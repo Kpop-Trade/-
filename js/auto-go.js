@@ -1863,50 +1863,50 @@ window.triggerAutoGoRecruitmentCloseIfNeeded = function(poolId, poolData) {
         overlay.id = "ag-reserve-done-modal";
         overlay.className = "fixed inset-0 z-[12000] flex items-center justify-center bg-gray-900/50 p-4 backdrop-blur-sm";
         overlay.style.zIndex = "12000";
-        overlay.innerHTML = `<section class="max-h-[90vh] w-full max-w-lg space-y-4 overflow-y-auto rounded-3xl border border-gray-100 bg-white p-5 shadow-2xl sm:p-6" role="dialog" aria-modal="true" aria-labelledby="ag-reserve-done-title">
+        overlay.innerHTML = `<section class="max-h-[90vh] w-full max-w-lg space-y-4 overflow-y-auto rounded-2xl border border-gray-100 bg-white p-5 shadow-2xl sm:p-6" role="dialog" aria-modal="true" aria-labelledby="ag-reserve-done-title">
           <header class="text-center">
-            <div class="mx-auto flex h-12 w-12 items-center justify-center rounded-full bg-emerald-50 text-2xl text-emerald-600">✓</div>
+            <div class="mx-auto flex h-12 w-12 items-center justify-center rounded-full bg-emerald-50 text-2xl font-black text-emerald-600" aria-hidden="true">✓</div>
             <p class="mt-3 inline-flex rounded-full bg-emerald-50 px-3 py-1 text-[11px] font-bold text-emerald-700">Auto-GO予約完了</p>
             <h3 id="ag-reserve-done-title" class="mt-2 text-xl font-black text-gray-900">予約が完了しました</h3>
           </header>
           <div class="grid grid-cols-2 gap-3">
-            <div class="rounded-2xl border border-gray-100 bg-gray-50 p-3">
-              <p class="text-[10px] font-bold text-gray-500">予約枠数</p>
+            <div class="rounded-xl border border-gray-100 bg-gray-50 p-3">
+              <p class="text-[10px] font-bold text-gray-500">今回の予約枠数</p>
               <p class="mt-1 text-lg font-black text-gray-900">1枠</p>
             </div>
-            <div class="rounded-2xl border border-pink-100 bg-pink-50/60 p-3">
+            <div class="rounded-xl border border-pink-100 bg-pink-50/60 p-3">
               <p class="text-[10px] font-bold text-pink-700">希望メンバー</p>
               <p class="mt-1 truncate text-lg font-black text-gray-900">${escapeAutoGoHtml(memberName)}</p>
             </div>
           </div>
-          <div class="rounded-2xl border border-gray-100 bg-white p-3">
+          <div class="rounded-xl border border-gray-100 bg-white p-3">
             <p class="mb-3 text-xs font-black text-gray-800">現在の進行ステップ</p>
-            <ol class="grid grid-cols-2 gap-3 text-[10px] sm:grid-cols-4">
-              <li class="flex flex-col items-center gap-1.5 text-center text-pink-700">
-                <span class="flex h-8 w-8 items-center justify-center rounded-full bg-pink-500 text-xs font-black text-white shadow-sm">✓</span>
-                <span class="font-black leading-tight">予約完了<br>現在地</span>
+            <ol class="grid grid-cols-2 gap-3 text-[10px] sm:grid-cols-4" aria-label="Auto-GOの進行状況">
+              <li class="flex flex-col items-center gap-1.5 text-center text-pink-700" aria-current="step">
+                <span class="flex h-8 w-8 items-center justify-center rounded-full bg-pink-500 text-xs font-black text-white shadow-sm" aria-hidden="true">✓</span>
+                <span class="font-black leading-tight">① 予約完了<br><span class="text-pink-600">現在地</span></span>
               </li>
               <li class="flex flex-col items-center gap-1.5 text-center text-gray-500">
-                <span class="flex h-8 w-8 items-center justify-center rounded-full bg-gray-100 text-xs font-black text-gray-500">2</span>
-                <span class="leading-tight">募集締切・<br>購入</span>
+                <span class="flex h-8 w-8 items-center justify-center rounded-full bg-gray-100 text-xs font-black text-gray-500" aria-hidden="true">②</span>
+                <span class="leading-tight">募集締切・購入</span>
               </li>
               <li class="flex flex-col items-center gap-1.5 text-center text-gray-500">
-                <span class="flex h-8 w-8 items-center justify-center rounded-full bg-gray-100 text-xs font-black text-gray-500">3</span>
-                <span class="leading-tight">到着・<br>開封登録</span>
+                <span class="flex h-8 w-8 items-center justify-center rounded-full bg-gray-100 text-xs font-black text-gray-500" aria-hidden="true">③</span>
+                <span class="leading-tight">到着・開封登録</span>
               </li>
               <li class="flex flex-col items-center gap-1.5 text-center text-gray-500">
-                <span class="flex h-8 w-8 items-center justify-center rounded-full bg-gray-100 text-xs font-black text-gray-500">4</span>
-                <span class="leading-tight">自動マッチング・<br>発送</span>
+                <span class="flex h-8 w-8 items-center justify-center rounded-full bg-gray-100 text-xs font-black text-gray-500" aria-hidden="true">④</span>
+                <span class="leading-tight">自動マッチング・発送</span>
               </li>
             </ol>
           </div>
-          <div class="rounded-2xl border border-purple-100 bg-purple-50/70 p-3 text-xs leading-relaxed text-purple-950">
-            <p class="font-black">次にやること</p>
+          <div class="rounded-xl border border-pink-100 bg-pink-50/60 p-3 text-xs leading-relaxed text-gray-800">
+            <p class="font-black text-pink-800">次にやること</p>
             <p class="mt-1">募集が締め切られるまでお待ちください。締切・購入完了時にプッシュ通知でお知らせします。</p>
-            <p class="mt-1 text-[10px] text-purple-800">${escapeAutoGoHtml(priceLine)}</p>
+            <p class="mt-1 text-[10px] text-gray-600">${escapeAutoGoHtml(priceLine)}</p>
           </div>
           <div class="grid grid-cols-1 gap-2 sm:grid-cols-2">
-            <button type="button" class="rounded-full bg-gradient-to-r from-purple-600 to-pink-500 px-4 py-3 text-xs font-black text-white shadow-sm" onclick="document.getElementById('ag-reserve-done-modal')?.remove(); window.__selectAutoGoPool?.('${escapeAutoGoHtml(activePoolId)}')">予約状況・進行画面を見る</button>
+            <button type="button" class="rounded-full bg-gradient-to-r from-pink-500 to-rose-500 px-4 py-3 text-xs font-black text-white shadow-sm" onclick="document.getElementById('ag-reserve-done-modal')?.remove(); window.__selectAutoGoPool?.('${escapeAutoGoHtml(activePoolId)}')">予約状況・進行画面を見る</button>
             <button type="button" class="rounded-full border border-gray-200 bg-white px-4 py-3 text-xs font-bold text-gray-700" onclick="document.getElementById('ag-reserve-done-modal')?.remove(); window.closeAutoGoModal?.(); window.switchTab?.('home')">ホームへ戻る</button>
           </div>
         </section>`;
