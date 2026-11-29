@@ -79,11 +79,84 @@ async function mirrorInbox(uid, item) {
   });
 }
 
-// ===== プッシュ送信（data のみ → 表示は firebase-messaging-sw.js に一本化） =====
-async function push(uid, title, body, link) {
-  const snap = await db.collection("users").doc(uid).collection("tokens").get();
-  const tokens = snap.docs.map((d) => d.id);
-  if (!tokens.length) return { tokenCount: 0, successCount: 0, failureCount: 0, errors: [] };
+function addFcmToken(records, value, tokenRef, uid) {
+  const token = typeof value === "string" ? value.trim() : "";
+  if (!token) return;
+  const record = records.get(token) || { token, refs: [], uids: [] };
+  if (tokenRef && !record.refs.some((ref) => ref.path === tokenRef.path)) {
+    record.refs.push(tokenRef);
+  }
+  if (uid && !record.uids.includes(uid)) record.uids.push(uid);
+  records.set(token, record);
+}
+
+function addUserFcmTokens(records, userData, uid) {
+  const data = userData || {};
+  addFcmToken(records, data.fcmToken, null, uid);
+  if (Array.isArray(data.fcmTokens)) {
+    data.fcmTokens.forEach((value) => addFcmToken(records, value && value.token ? value.token : value, null, uid));
+  }
+}
+
+function addTokenDocuments(records, tokenDocs) {
+  tokenDocs.forEach((doc) => {
+    const data = doc.data() || {};
+    const userRef = doc.ref.parent.parent;
+    const uid = userRef && userRef.id;
+    addFcmToken(records, doc.id, doc.ref, uid);
+    addFcmToken(records, data.token, doc.ref, uid);
+  });
+}
+
+async function getFcmTokenRecords(uid) {
+  const userRef = db.collection("users").doc(uid);
+  const [userSnap, tokensSnap] = await Promise.all([
+    userRef.get(),
+    userRef.collection("tokens").get()
+  ]);
+  const records = new Map();
+  if (userSnap.exists) addUserFcmTokens(records, userSnap.data(), uid);
+  addTokenDocuments(records, tokensSnap.docs);
+  return Array.from(records.values());
+}
+
+async function getAllFcmTokenRecords(userDocs) {
+  const records = new Map();
+  userDocs.forEach((userDoc) => addUserFcmTokens(records, userDoc.data(), userDoc.id));
+  const tokensSnap = await db.collectionGroup("tokens").get();
+  addTokenDocuments(records, tokensSnap.docs.filter((doc) =>
+    doc.ref.parent.parent && doc.ref.parent.parent.parent &&
+    doc.ref.parent.parent.parent.id === "users"
+  ));
+  return Array.from(records.values());
+}
+
+async function removeInvalidFcmToken(record) {
+  const deletes = record.refs.map((ref) => ref.delete().catch((error) => {
+    console.warn("FCM token document cleanup failed:", error.code || error.message);
+  }));
+  record.uids.forEach((uid) => {
+    const userRef = db.collection("users").doc(uid);
+    deletes.push(db.runTransaction(async (tx) => {
+      const userSnap = await tx.get(userRef);
+      if (!userSnap.exists) return;
+      const user = userSnap.data() || {};
+      const update = {};
+      if (user.fcmToken === record.token) update.fcmToken = FV.delete();
+      if (Array.isArray(user.fcmTokens)) {
+        const remainingTokens = user.fcmTokens.filter((token) =>
+          (typeof token === "string" ? token : token && token.token) !== record.token
+        );
+        if (remainingTokens.length !== user.fcmTokens.length) update.fcmTokens = remainingTokens;
+      }
+      if (Object.keys(update).length) tx.update(userRef, update);
+    }));
+  });
+  await Promise.all(deletes);
+}
+
+async function sendPushToTokenRecords(records, title, body, link) {
+  if (!records.length) return { tokenCount: 0, successCount: 0, failureCount: 0, errors: [] };
   const url = link && link.url
     ? String(link.url)
     : link && link.k === "trade"
@@ -94,37 +167,75 @@ async function push(uid, title, body, link) {
   const pushBody = link && link.purchaseUrl
     ? `購入URL: ${String(link.purchaseUrl)}（10時間以内に購入登録してください）`
     : String(body).slice(0, 200);
-  const res = await admin.messaging().sendEachForMulticast({
-    tokens,
-    data: {
-      title: String(title),
-      body: pushBody.slice(0, 200),
-      url,
-      ...(link && link.k === "autogo" && link.id
-        ? { type: "auto_go", goId: String(link.id) }
-        : {}),
-      tag: link && link.id ? String(link.id) : "general"
-    },
-    webpush: {
-      headers: { Urgency: "high" }
-    }
-  });
-  // 無効になったトークンを掃除
-  await Promise.all(res.responses.map((r, i) =>
-    (!r.success && /not-registered|invalid-registration|invalid-argument/.test((r.error && r.error.code) || ""))
-      ? snap.docs[i].ref.delete() : null));
-  if (res.failureCount) {
-    console.warn("FCM push delivery failures:", res.responses
-      .filter((response) => !response.success)
-      .map((response) => response.error && response.error.code));
+  const notificationTitle = String(title || "ILLIT Trade").slice(0, 100);
+  const notificationBody = pushBody.slice(0, 200);
+  const tag = link && link.id ? String(link.id) : "general";
+  let successCount = 0;
+  let failureCount = 0;
+  const errors = [];
+
+  for (let offset = 0; offset < records.length; offset += 500) {
+    const batch = records.slice(offset, offset + 500);
+    const result = await admin.messaging().sendEachForMulticast({
+      tokens: batch.map((record) => record.token),
+      notification: { title: notificationTitle, body: notificationBody },
+      data: {
+        title: notificationTitle,
+        body: notificationBody,
+        url,
+        ...(link && link.k === "autogo" && link.id
+          ? { type: "auto_go", goId: String(link.id) }
+          : {}),
+        tag
+      },
+      webpush: {
+        headers: { Urgency: "high", TTL: "86400" },
+        notification: {
+          title: notificationTitle,
+          body: notificationBody,
+          icon: SITE + "icon-192.png",
+          badge: SITE + "icon-192.png",
+          tag
+        },
+        fcmOptions: { link: url }
+      },
+      apns: {
+        headers: { "apns-priority": "10", "apns-push-type": "alert" },
+        payload: {
+          aps: {
+            alert: { title: notificationTitle, body: notificationBody },
+            sound: "default"
+          }
+        }
+      }
+    });
+    successCount += result.successCount;
+    failureCount += result.failureCount;
+    const cleanup = [];
+    result.responses.forEach((response, index) => {
+      if (response.success) return;
+      const code = response.error && response.error.code || "unknown";
+      errors.push(code);
+      if (/registration-token-not-registered|invalid-registration-token/.test(code)) {
+        cleanup.push(removeInvalidFcmToken(records[offset + index]));
+      }
+    });
+    await Promise.all(cleanup);
   }
+
+  if (failureCount) console.warn("FCM push delivery failures:", errors);
   return {
-    tokenCount: tokens.length,
-    successCount: res.successCount,
-    failureCount: res.failureCount,
-    errors: res.responses.filter((response) => !response.success)
-      .map((response) => response.error && response.error.code)
+    tokenCount: records.length,
+    successCount,
+    failureCount,
+    errors
   };
+}
+
+// Test and event notifications share token discovery and the same Web Push payload.
+async function push(uid, title, body, link) {
+  const records = await getFcmTokenRecords(uid);
+  return sendPushToTokenRecords(records, title, body, link);
 }
 
 exports.sendTestPush = onCall(async (request) => {
@@ -3260,20 +3371,10 @@ exports.adminBroadcast = onCall({ timeoutSeconds: 300, memory: "512MiB" }, async
     }));
   await bw.close();
 
-  // プッシュ（全トークン）
-  const tokens = [...new Set((await db.collectionGroup("tokens").get()).docs.map((d) => d.id))];
-  for (let i = 0; i < tokens.length; i += 500) {
-    const resp = await admin.messaging().sendEachForMulticast({
-      tokens: tokens.slice(i, i + 500),
-      data: { title: "運営からのお知らせ", body: String(message).slice(0, 200), url: SITE, tag: "admin" },
-      webpush: { headers: { Urgency: "high" } }
-    });
-    console.log("adminBroadcast push result:", JSON.stringify({
-      successCount: resp.successCount,
-      failureCount: resp.failureCount,
-      errors: resp.responses.filter(r => !r.success).map(r => ({ code: r.error?.code, msg: r.error?.message }))
-    }));
-  }
+  // Root-level and subcollection tokens use the same delivery path as individual notifications.
+  const tokenRecords = await getAllFcmTokenRecords(users.docs);
+  const pushResult = await sendPushToTokenRecords(tokenRecords, "運営からのお知らせ", message, { url: SITE });
+  console.log("adminBroadcast push result:", JSON.stringify(pushResult));
   return { count: users.size };
 });
 
