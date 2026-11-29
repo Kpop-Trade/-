@@ -117,6 +117,13 @@ async function getFcmTokenRecords(uid) {
   const records = new Map();
   if (userSnap.exists) addUserFcmTokens(records, userSnap.data(), uid);
   addTokenDocuments(records, tokensSnap.docs);
+  console.info("FCM token lookup", {
+    uid,
+    userDocumentExists: userSnap.exists,
+    rootTokenPresent: userSnap.exists && !!(userSnap.data() || {}).fcmToken,
+    tokenDocumentCount: tokensSnap.size,
+    tokenCount: records.size
+  });
   return Array.from(records.values());
 }
 
@@ -275,8 +282,18 @@ exports.sendTestPush = onCall(async (request) => {
 
 // アプリ内通知（サブコレクション）＋必要なら通知欄へコピー＋プッシュ
 async function notify(uid, { id, text, type = "info", link = null, title = "ILLIT Trade", once = false, guardTradeId = null, sentFlag = null }) {
-  if (!uid || isAutoGoDummyUid(uid)) return;
   const category = inboxCategory({ type, link, text, title });
+  const isAutoGo = category === "autogo";
+  if (!uid || isAutoGoDummyUid(uid)) {
+    if (isAutoGo) {
+      console.info("Auto-GO notification skipped", {
+        uid: uid || null,
+        title,
+        reason: uid ? "dummy_uid" : "missing_recipient"
+      });
+    }
+    return;
+  }
   const col = db.collection("users").doc(uid).collection("notifications");
   const ref = id ? col.doc(id) : col.doc();
   const notification = {
@@ -313,10 +330,14 @@ async function notify(uid, { id, text, type = "info", link = null, title = "ILLI
       tx.create(ref, notification);
       return true;
     });
-    if (!created) return;
+    if (!created) {
+      if (isAutoGo) console.info("Auto-GO notification skipped", { uid, id: id || null, title, reason: "already_exists_or_guard_failed" });
+      return;
+    }
   } else {
     await ref.set(notification);
   }
+  if (isAutoGo) console.info("Auto-GO notification queued", { uid, id: id || ref.id, title });
   const shouldMirror = category === "autogo" || (category === "trade" && !(link && link.k));
   if (shouldMirror) {
     await mirrorInbox(uid, { id: id || ref.id, text, type, link, title, category }).catch((e) => console.warn("inbox mirror", e));
@@ -324,16 +345,25 @@ async function notify(uid, { id, text, type = "info", link = null, title = "ILLI
   try {
     const result = await push(uid, title, text, link);
     if (!result.successCount) {
-      console.warn("FCM push was not delivered", {
+      console.warn(isAutoGo ? "Auto-GO push was not delivered" : "FCM push was not delivered", {
         uid,
         title,
+        reason: result.tokenCount === 0 ? "no_registered_tokens" : "delivery_failed",
         tokenCount: result.tokenCount,
         failureCount: result.failureCount,
         errors: result.errors
       });
+    } else if (isAutoGo) {
+      console.info("Auto-GO push delivered", {
+        uid,
+        title,
+        tokenCount: result.tokenCount,
+        successCount: result.successCount,
+        failureCount: result.failureCount
+      });
     }
   } catch (e) {
-    console.warn("push error", e);
+    console.warn(isAutoGo ? "Auto-GO push error" : "push error", { uid, title, error: e && (e.code || e.message) || e });
   }
 }
 
@@ -710,12 +740,60 @@ exports.onAutoGoArrivalOrRevealRegistered = onDocumentUpdated(
     const after = event.data.after.data() || {};
     const arrivalJustReported = before.status !== "arrived" && after.status === "arrived";
     const revealJustRegistered = !before.revealedAt && !!after.revealedAt;
+    const purchaseJustReported = before.status !== "purchased" && after.status === "purchased";
+    const delayJustReported = !before.delayReportedAt && !!after.delayReportedAt;
+    const shipmentJustRegistered = !before.shippedAt && !!after.shippedAt;
+    const matchJustRegistered = before.status !== "matched" && after.status === "matched";
+    if (!arrivalJustReported && !revealJustRegistered && !purchaseJustReported &&
+        !delayJustReported && !shipmentJustRegistered && !matchJustRegistered) return;
+
+    const uid = String(after.uid || event.params.uid);
+    console.info("Auto-GO entry status update", {
+      poolId: event.params.poolId,
+      entryId: event.params.uid,
+      uid,
+      statusBefore: before.status || null,
+      statusAfter: after.status || null,
+      purchaseJustReported,
+      delayJustReported,
+      arrivalJustReported,
+      revealJustRegistered,
+      shipmentJustRegistered,
+      matchJustRegistered
+    });
+    const poolRef = db.collection("auto_go_pools").doc(event.params.poolId);
+    const poolSnap = await poolRef.get();
+    const pool = poolSnap.exists ? poolSnap.data() : {};
+
+    if ((purchaseJustReported || arrivalJustReported) &&
+        !isAutoGoTestPool(pool) && !isAutoGoDummyUid(uid)) {
+      const eventLabel = purchaseJustReported ? "購入報告" : "到着報告";
+      const adminRecipients = ADMIN_UIDS.filter((adminUid) => adminUid !== uid);
+      console.info("Auto-GO admin notification routing", {
+        poolId: event.params.poolId,
+        uid,
+        event: eventLabel,
+        recipientCount: adminRecipients.length,
+        skippedSelf: ADMIN_UIDS.length - adminRecipients.length
+      });
+      await Promise.all(adminRecipients.map((adminUid) => notify(adminUid, {
+        id: `autogo_${purchaseJustReported ? "purchase_report" : "arrival_report"}_${event.params.poolId}_${uid}`,
+        text: `「${pool.title || "Auto-GO"}」で参加者が${eventLabel}を登録しました。運営画面で内容を確認してください。`,
+        type: "admin",
+        link: { k: "autogo", id: event.params.poolId },
+        title: `Auto-GO${eventLabel}`
+      })));
+    } else if ((purchaseJustReported || arrivalJustReported) && isAutoGoTestPool(pool)) {
+      console.info("Auto-GO admin notification skipped", {
+        poolId: event.params.poolId,
+        uid,
+        reason: "test_pool"
+      });
+    }
+
     if (!arrivalJustReported && !revealJustRegistered) return;
     const result = await tryStartAutoGoRevealWindow(event.params.poolId, {});
-    const poolRef = db.collection("auto_go_pools").doc(event.params.poolId);
     if (result.started) {
-      const poolSnap = await poolRef.get();
-      const pool = poolSnap.exists ? poolSnap.data() : {};
       const members = await poolRef.collection("entries").get();
       await Promise.all(members.docs
         .filter((entry) => entry.data().status !== "cancelled")
@@ -729,10 +807,7 @@ exports.onAutoGoArrivalOrRevealRegistered = onDocumentUpdated(
     }
 
     if (!revealJustRegistered) return;
-    const [poolSnap, entriesSnap] = await Promise.all([
-      poolRef.get(),
-      poolRef.collection("entries").get()
-    ]);
+    const entriesSnap = await poolRef.collection("entries").get();
     if (!poolSnap.exists || poolSnap.data().matchingClosedAt) return;
     const activeEntries = entriesSnap.docs.filter((entry) =>
       ["reserved", "confirmed", "purchased", "arrived", "delayed", "waiting_match", "self_pulled", "matched"]
@@ -1874,7 +1949,14 @@ exports.registerAutoGoDelay = onCall(async (request) => {
       delayedAt: FV.serverTimestamp()
     });
   });
-  await Promise.all(ADMIN_UIDS.map((adminUid) => notify(adminUid, {
+  const adminRecipients = ADMIN_UIDS.filter((adminUid) => adminUid !== request.auth.uid);
+  console.info("Auto-GO delay notification routing", {
+    poolId,
+    reporterUid: request.auth.uid,
+    recipientCount: adminRecipients.length,
+    skippedSelf: ADMIN_UIDS.length - adminRecipients.length
+  });
+  await Promise.all(adminRecipients.map((adminUid) => notify(adminUid, {
     id: `autogo_delay_${poolId}_${request.auth.uid}`,
     text: `Auto-GO「${poolId}」で遅延理由が登録されました（参加者UID: ${request.auth.uid}）：${reason}`,
     type: "admin",
@@ -1935,7 +2017,12 @@ exports.registerAutoGoShipment = onCall(async (request) => {
       });
     }
   });
-  if (notifyUid) {
+  if (notifyUid && notifyUid !== request.auth.uid) {
+    console.info("Auto-GO shipment notification routing", {
+      poolId,
+      senderUid: request.auth.uid,
+      recipientUid: notifyUid
+    });
     await notify(notifyUid, {
       id: `autogo_incoming_${poolId}_${request.auth.uid}`,
       text: `Auto-GOのトレカが発送されました。追跡番号: ${trackingNumber}`,
@@ -1943,6 +2030,13 @@ exports.registerAutoGoShipment = onCall(async (request) => {
       link: { k: "autogo", id: poolId },
       title: "📦 Auto-GO発送通知"
     }).catch((e) => console.warn("incoming ship notify", e));
+  } else {
+    console.info("Auto-GO shipment notification skipped", {
+      poolId,
+      senderUid: request.auth.uid,
+      recipientUid: notifyUid || null,
+      reason: notifyUid ? "self_recipient" : "no_matched_recipient"
+    });
   }
   return { ok: true };
 });
