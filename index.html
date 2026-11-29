@@ -10628,7 +10628,7 @@ function getAiCardVectors() {
             <p>・<strong>1人あたりメンバー1つまで：</strong>同じ企画につき、お一人様1メンバー（1枠）までのお申し込みとなります。</p>
             <p>・<strong>全メンバー均等達成で発動＆+3枠ずつ自動追加：</strong>5人グループは<strong>各メンバー4枠</strong>、4人グループは<strong>各メンバー5枠</strong>が全員分埋まった時点で共同購入が発動します。発動後は<strong>全メンバー一律+3枠ずつ</strong>新しい募集枠が追加解放され、以降も3枠ずつ全員分が埋まるたびに次の3枠が追加されます。</p>
             <p>・<strong>メンバー枠は完全先着順です：</strong>人気メンバーの枠は申し込み順に埋まり、上限に達したメンバーから受付終了となります。</p>
-            <p>・<strong>開封結果の登録期間：</strong>5人目がアルバム到着を報告すると4日間の登録期間が始まり、終了後に自動マッチングします。</p>
+            <p>・<strong>開封結果の登録期間：</strong>5人目が開封結果を登録すると4日間の登録期間が始まります。全員の登録完了時は待たずに自動マッチングします。</p>
             <p>・<strong>専用購入URL発行から10時間以内に購入＆完了報告：</strong>購入画面で日時とアルバムが見えるスクリーンショットを登録してください。期限を過ぎると自動キャンセル・ペナルティとなります。</p>
             <p>・<strong>開封結果の登録：</strong>自引きの場合も必ず結果を登録してください。到着や開封が遅れる場合は、期限前に遅延理由を報告してください。</p>
             <p>・<strong>成立後のキャンセル不可：</strong>枠が埋まりマッチング・購入が確定した後の自己都合キャンセルはできません（確定前であればキャンセル・希望変更が可能です）。</p>
@@ -10778,8 +10778,15 @@ function getAiCardVectors() {
   </div>
 </div>
 
+<div id="ag-image-preview-modal" class="fixed inset-0 z-[13000] hidden items-center justify-center bg-black/80 p-4" onclick="if(event.target===this) window.closeAutoGoImagePreview()">
+  <div class="relative flex max-h-[92vh] w-full max-w-3xl items-center justify-center">
+    <button type="button" aria-label="画像を閉じる" onclick="window.closeAutoGoImagePreview()" class="absolute -right-2 -top-12 flex h-10 w-10 items-center justify-center rounded-full bg-white text-xl font-bold text-gray-700 shadow">×</button>
+    <img id="ag-image-preview" alt="発送証明画像" class="max-h-[88vh] max-w-full rounded-2xl bg-white object-contain shadow-2xl">
+  </div>
+</div>
+
 <script src="./js/auto-go-home-hero.js?v=1795418710herofix1"></script>
-<script src="./js/auto-go.js?v=20261128autogofix1"></script>
+<script src="./js/auto-go.js?v=20261129autogopreview2"></script>
 <script src="./js/auto-go-admin-sim.js?v=20261122ship1"></script>
 
 
@@ -10906,7 +10913,7 @@ function getAiCardVectors() {
 
 <script src="./js/gllit-ticker.js?v=20261121"></script>
 
-<script src="./js/auto-go-received.js?v=20261121c"></script>
+<script src="./js/auto-go-received.js?v=20261129autogotiming1"></script>
 <div style="position:fixed;bottom:0;right:0;width:1px;height:1px;overflow:hidden;opacity:0.01;pointer-events:none;z-index:-1">
   <input type="checkbox" switch id="nativeHapticSwitch">
   <label for="nativeHapticSwitch" id="nativeHapticLabel">haptic</label>

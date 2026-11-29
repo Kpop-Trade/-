@@ -601,20 +601,40 @@ exports.onAutoGoArrivalOrRevealRegistered = onDocumentUpdated(
     const revealJustRegistered = !before.revealedAt && !!after.revealedAt;
     if (!arrivalJustReported && !revealJustRegistered) return;
     const result = await tryStartAutoGoRevealWindow(event.params.poolId, {});
-    if (!result.started) return;
     const poolRef = db.collection("auto_go_pools").doc(event.params.poolId);
-    const poolSnap = await poolRef.get();
-    const pool = poolSnap.exists ? poolSnap.data() : {};
-    const members = await poolRef.collection("entries").get();
-    await Promise.all(members.docs
-      .filter((entry) => entry.data().status !== "cancelled")
-      .map((entry) => notify(String(entry.data().uid || entry.id), {
-        id: `autogo_reveal_${event.params.poolId}`,
-        text: `「${pool.title || "Auto-GO"}」の開封結果登録期間が始まりました。期限は4日後です。自引きの場合も必ず登録してください。`,
-        type: "info",
-        link: { k: "autogo", id: event.params.poolId },
-        title: "📦 Auto-GO開封結果の登録開始"
-      })));
+    if (result.started) {
+      const poolSnap = await poolRef.get();
+      const pool = poolSnap.exists ? poolSnap.data() : {};
+      const members = await poolRef.collection("entries").get();
+      await Promise.all(members.docs
+        .filter((entry) => entry.data().status !== "cancelled")
+        .map((entry) => notify(String(entry.data().uid || entry.id), {
+          id: `autogo_reveal_${event.params.poolId}`,
+          text: `「${pool.title || "Auto-GO"}」の開封結果登録期間が始まりました。5人目の開封登録から4日後が目安です。全員の登録が完了すると即時マッチングします。`,
+          type: "info",
+          link: { k: "autogo", id: event.params.poolId },
+          title: "📦 Auto-GO開封結果の登録開始"
+        })));
+    }
+
+    if (!revealJustRegistered) return;
+    const [poolSnap, entriesSnap] = await Promise.all([
+      poolRef.get(),
+      poolRef.collection("entries").get()
+    ]);
+    if (!poolSnap.exists || poolSnap.data().matchingClosedAt) return;
+    const activeEntries = entriesSnap.docs.filter((entry) =>
+      ["reserved", "confirmed", "purchased", "arrived", "delayed", "waiting_match", "self_pulled", "matched"]
+        .includes(entry.data().status)
+    );
+    if (activeEntries.length > 0 && activeEntries.every((entry) => !!entry.data().revealedAt)) {
+      await closeAutoGoRevealWindow(
+        event.params.poolId,
+        poolRef,
+        poolSnap.data(),
+        { closeMatching: true }
+      );
+    }
   }
 );
 
@@ -797,6 +817,20 @@ async function closeAutoGoRevealWindow(poolId, poolRef, poolData, options) {
   const deadlinePassed = !!(poolData.revealDeadlineAt && timestampMillis(poolData.revealDeadlineAt) <= Date.now());
   const finalize = opts.finalize === false ? false : true;
   const reshuffleUnshipped = opts.reshuffleUnshipped === true;
+  const closeMatching = opts.closeMatching === true || finalize;
+  if (closeMatching && !reshuffleUnshipped) {
+    const claimed = await db.runTransaction(async (tx) => {
+      const current = await tx.get(poolRef);
+      if (!current.exists) return false;
+      const data = current.data() || {};
+      if (data.matchingClosedAt) return false;
+      if (data.matchingStartedAt &&
+          timestampMillis(data.matchingStartedAt) > Date.now() - 10 * 60 * 1000) return false;
+      tx.update(poolRef, { matchingStartedAt: FV.serverTimestamp() });
+      return true;
+    });
+    if (!claimed) return { matched: 0, unmatched: 0, finalized: false, alreadyClosed: true, deadlinePassed };
+  }
   const entriesRef = poolRef.collection("entries");
   const waitingSnap = await entriesRef.where("status", "==", "waiting_match").get();
   const matchedSnap = await entriesRef.where("status", "==", "matched").get();
@@ -912,8 +946,14 @@ async function closeAutoGoRevealWindow(poolId, poolRef, poolData, options) {
     updates.forEach(({ ref, data }) => writer.update(ref, data));
     await writer.close();
   }
-  if (finalize) {
-    const poolUpdate = { matchingClosedAt: FV.serverTimestamp() };
+  if (closeMatching) {
+    const poolUpdate = {
+      matchingClosedAt: FV.serverTimestamp(),
+      matchingStartedAt: FV.delete()
+    };
+    if (finalize) {
+      poolUpdate.revealWindowClosedAt = FV.serverTimestamp();
+    }
     if (isAutoGoTestPool(poolData)) {
       poolUpdate.dummyMatchFixedAt = FV.serverTimestamp();
     }
@@ -1092,11 +1132,22 @@ exports.processAutoGoDeadlines = onSchedule({
       }
     }
 
-    const revealDue = pool.revealDeadlineAt && timestampMillis(pool.revealDeadlineAt) <= now;
+    const openedFiveMs = timestampMillis(pool.fiveOpenedAt);
+    const fiveOpenedDeadline = pool.revealDeadlineTestShort
+      ? timestampMillis(pool.revealDeadlineAt)
+      : (openedFiveMs > 0
+        ? openedFiveMs + 4 * 24 * 60 * 60 * 1000
+        : timestampMillis(pool.revealDeadlineAt));
+    const revealDue = fiveOpenedDeadline > 0 && fiveOpenedDeadline <= now;
     const needsFirstMatch = revealDue && !pool.matchingClosedAt;
     const needsDummyRematch = revealDue && isAutoGoTestPool(pool) && !pool.dummyMatchFixedAt;
     if (needsFirstMatch || needsDummyRematch) {
-      await closeAutoGoRevealWindow(poolId, poolDoc.ref, pool);
+      await closeAutoGoRevealWindow(
+        poolId,
+        poolDoc.ref,
+        pool,
+        openedFiveMs > 0 ? { finalize: false, closeMatching: true } : undefined
+      );
     }
   }
 });
@@ -1275,7 +1326,7 @@ async function applyAutoGoRevealRegistration(poolId, uid, pulledMember) {
 }
 
 /**
- * 到着/開封が5人以上になったら開封登録期間（本番は約4日）を開始。
+ * 開封登録が5人以上になったら開封登録期間（本番は約4日）を開始。
  * shortTestMs を渡すと TEST 用の短縮締切（例: 3分）にできる。
  */
 async function tryStartAutoGoRevealWindow(poolId, opts) {
@@ -1285,34 +1336,40 @@ async function tryStartAutoGoRevealWindow(poolId, opts) {
   if (!poolSnap.exists) return { started: false, reason: "not_found" };
   const pool = poolSnap.data() || {};
   const wantShort = Number(options.shortTestMs) > 0 && isAutoGoTestPool(pool);
-  // 通常は一度きり。TEST＋短縮指定時のみ、トリガーで先に4日が入っても上書き可
-  if (pool.revealDeadlineAt && !wantShort) {
+  const entries = await poolRef.collection("entries").get();
+  const openedEntries = entries.docs.filter((entry) => {
+    const data = entry.data() || {};
+    return !!data.revealedAt && !["cancelled", "unshipped_penalty", "waitlist"].includes(data.status);
+  }).sort((a, b) => timestampMillis(a.data().revealedAt) - timestampMillis(b.data().revealedAt));
+  const openedCount = openedEntries.length;
+  if (openedCount < 5) {
+    return { started: false, reason: "need_five", openedCount, need: 5 - openedCount };
+  }
+  // Keep the original fifth-open timestamp; migrate older arrival-based windows when needed.
+  if (pool.fiveOpenedAt && !wantShort) {
     return {
       started: false,
       already: true,
       revealDeadlineAtMs: timestampMillis(pool.revealDeadlineAt),
-      revealOpenedAtMs: timestampMillis(pool.revealOpenedAt)
+      revealOpenedAtMs: timestampMillis(pool.fiveOpenedAt)
     };
-  }
-  const arrivals = await poolRef.collection("entries").get();
-  const arrivalCount = arrivals.docs.filter((entry) => {
-    const data = entry.data() || {};
-    return !!(data.albumReceivedAt || data.revealedAt);
-  }).length;
-  if (arrivalCount < 5) {
-    return { started: false, reason: "need_five", arrivalCount, need: 5 - arrivalCount };
   }
   const durationMs = wantShort
     ? Number(options.shortTestMs)
     : 4 * 24 * 60 * 60 * 1000;
-  const deadlineAt = admin.firestore.Timestamp.fromMillis(Date.now() + durationMs);
+  const fifthOpenedAt = openedEntries[4].data().revealedAt;
+  const openedAt = wantShort
+    ? admin.firestore.Timestamp.now()
+    : (timestampMillis(fifthOpenedAt) > 0 ? fifthOpenedAt : admin.firestore.Timestamp.now());
+  const deadlineAt = admin.firestore.Timestamp.fromMillis(openedAt.toMillis() + durationMs);
   const started = await db.runTransaction(async (tx) => {
     const current = await tx.get(poolRef);
     if (!current.exists) return false;
     const cur = current.data() || {};
-    if (cur.revealDeadlineAt && !wantShort) return false;
+    if (cur.fiveOpenedAt && !wantShort) return false;
     tx.update(poolRef, {
-      revealOpenedAt: cur.revealOpenedAt || FV.serverTimestamp(),
+      fiveOpenedAt: cur.fiveOpenedAt || fifthOpenedAt,
+      revealOpenedAt: cur.revealOpenedAt || openedAt,
       revealDeadlineAt: deadlineAt,
       recruitmentClosedAt: cur.recruitmentClosedAt || FV.serverTimestamp(),
       revealDeadlineTestShort: wantShort
@@ -1330,7 +1387,7 @@ async function tryStartAutoGoRevealWindow(poolId, opts) {
   }
   return {
     started: true,
-    arrivalCount,
+    openedCount,
     revealDeadlineAtMs: deadlineAt.toMillis(),
     durationMs,
     shortTest: wantShort,
@@ -1721,8 +1778,13 @@ exports.registerAutoGoShipment = onCall(async (request) => {
   const poolId = String((request.data || {}).poolId || "");
   if (!/^[\w-]{1,120}$/.test(poolId)) throw new HttpsError("invalid-argument", "invalid pool");
   const trackingNumber = String((request.data || {}).trackingNumber || "").replace(/\D/g, "");
+  const shippingMethod = String((request.data || {}).shippingMethod || "").trim();
+  const shippingMemo = String((request.data || {}).shippingMemo || "").trim();
   if (trackingNumber.length < 10) {
     throw new HttpsError("invalid-argument", "追跡番号は半角数字10桁以上で入力してください。");
+  }
+  if (!shippingMethod || shippingMethod.length > 80 || shippingMemo.length > 300) {
+    throw new HttpsError("invalid-argument", "発送方法を入力してください（80文字以内）。メモは300文字以内です。");
   }
   const entryRef = autoGoEntryRef(poolId, request.auth.uid);
   const entriesRef = entryRef.parent;
@@ -1748,7 +1810,9 @@ exports.registerAutoGoShipment = onCall(async (request) => {
     tx.update(entryRef, {
       shippedDone: true,
       shippedAt: FV.serverTimestamp(),
-      trackingNumber
+      trackingNumber,
+      shippingMethod,
+      shippingMemo
     });
     // 受取側が他人のエントリーを読まなくても追跡できるようコピー
     if (receiverRef) {
@@ -3103,7 +3167,7 @@ exports.adminSimAutoGoDummyRevealPhase = onCall({
     if (!countdown.started && !countdown.already && countdown.reason === "need_five") {
       throw new HttpsError(
         "failed-precondition",
-        `開封/到着が${countdown.arrivalCount || 0}人です。あと${countdown.need || 5}人必要です（購入→到着→開封の順でダミーを進めてください）`
+        `開封登録済みが${countdown.openedCount || 0}人です。あと${countdown.need || 5}人必要です（購入→到着→開封の順でダミーを進めてください）`
       );
     }
   } else {

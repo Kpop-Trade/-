@@ -847,7 +847,7 @@
     const after = await refs.getDocs(refs.collection(refs.db, "auto_go_pools", poolId, "entries"));
     const arrivalCount = after.docs.filter((d) => {
       const e = d.data() || {};
-      return !!(e.albumReceivedAt || e.revealedAt);
+      return !!e.revealedAt && !["cancelled", "unshipped_penalty", "waitlist"].includes(e.status);
     }).length;
 
     let countdown = { started: false, arrivalCount };
@@ -856,13 +856,15 @@
     if (arrivalCount < 5) {
       countdown = { started: false, reason: "need_five", arrivalCount, need: 5 - arrivalCount };
       if (mode === "five_plus") {
-        throw new Error(`開封/到着が${arrivalCount}人です。あと${5 - arrivalCount}人必要です`);
+        throw new Error(`開封登録済みが${arrivalCount}人です。あと${5 - arrivalCount}人必要です`);
       }
-    } else if (!poolNow.revealDeadlineAt || shortCountdown) {
+    } else if (!poolNow.fiveOpenedAt || shortCountdown) {
       const durationMs = shortCountdown ? 3 * 60 * 1000 : 4 * 24 * 60 * 60 * 1000;
-      const deadlineDate = new Date(Date.now() + durationMs);
+      const openedDate = new Date();
+      const deadlineDate = new Date(openedDate.getTime() + durationMs);
       await refs.updateDoc(poolRef, {
-        revealOpenedAt: poolNow.revealOpenedAt || stamp,
+        fiveOpenedAt: poolNow.fiveOpenedAt || openedDate,
+        revealOpenedAt: poolNow.revealOpenedAt || openedDate,
         revealDeadlineAt: deadlineDate,
         recruitmentClosedAt: poolNow.recruitmentClosedAt || stamp,
         revealDeadlineTestShort: !!shortCountdown
@@ -1006,7 +1008,7 @@
         </div>
         <div class="rounded-xl border border-sky-200 bg-sky-50/90 p-2.5 space-y-2">
           <p class="text-[10px] font-black text-sky-900">開封報告 → カウントダウン（5人以上）</p>
-          <p class="text-[9px] text-sky-800 leading-relaxed">本番は到着/開封が5人以上で開封登録期間（約4日）が始まります。短縮3分はTEST用の動作確認用です。</p>
+          <p class="text-[9px] text-sky-800 leading-relaxed">本番は開封登録が5人に達すると4日間の期間が始まり、全員登録完了で即時マッチングします。短縮3分はTEST用です。</p>
           <div class="grid grid-cols-1 sm:grid-cols-2 gap-2">
             <button type="button" onclick="window.adminSimAutoGoDummyRevealPhase('${id}','arrive_all',false)" class="min-h-[44px] px-3 py-2 rounded-xl bg-white border border-sky-300 text-[11px] font-bold text-sky-950">ダミー一括到着報告</button>
             <button type="button" onclick="window.adminSimAutoGoDummyRevealPhase('${id}','reveal_all',false)" class="min-h-[44px] px-3 py-2 rounded-xl bg-white border border-sky-300 text-[11px] font-bold text-sky-950">ダミー一括開封報告（トレカ）</button>

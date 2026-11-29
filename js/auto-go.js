@@ -14,6 +14,7 @@
   let unsubPoolsList = null;
   let unsubPool = null;
   let purchaseSubmitting = false;
+  let pendingShipmentPreview = null;
 
   window.__agTriggeredClosePools = window.__agTriggeredClosePools || {};
 window.triggerAutoGoRecruitmentCloseIfNeeded = function(poolId, poolData) {
@@ -61,6 +62,7 @@ window.triggerAutoGoRecruitmentCloseIfNeeded = function(poolId, poolData) {
   function agTimeMs(value) {
     if (!value) return 0;
     if (typeof value === "number") return value;
+    if (value instanceof Date) return value.getTime();
     if (typeof value.toMillis === "function") return value.toMillis();
     if (value.seconds) return value.seconds * 1000;
     if (typeof value === "string") {
@@ -79,6 +81,24 @@ window.triggerAutoGoRecruitmentCloseIfNeeded = function(poolId, poolData) {
     const minute = String(date.getMinutes()).padStart(2, "0");
     return month + "/" + day + " " + hour + ":" + minute;
   }
+  function clearPendingShipmentPreview() {
+    if (pendingShipmentPreview?.objectUrl) {
+      try { URL.revokeObjectURL(pendingShipmentPreview.objectUrl); } catch (e) {}
+    }
+    pendingShipmentPreview = null;
+  }
+  function updateAutoGoCountdown() {
+    const countdown = document.getElementById("ag-match-countdown");
+    const deadline = agTimeMs(currentPoolData?.revealDeadlineAt);
+    if (!countdown || !deadline) return;
+    const remaining = Math.max(0, deadline - Date.now());
+    const days = Math.floor(remaining / (24 * 60 * 60 * 1000));
+    const hours = Math.floor((remaining % (24 * 60 * 60 * 1000)) / (60 * 60 * 1000));
+    countdown.textContent = remaining === 0
+      ? "まもなく実行"
+      : `残り${days}日${hours}時間`;
+  }
+  setInterval(updateAutoGoCountdown, 60 * 1000);
   function agFirstChoicePercent(count, memberCount) {
     const members = Math.max(1, Number(memberCount) || 1);
     const baseline = 100 / members;
@@ -1198,6 +1218,9 @@ window.triggerAutoGoRecruitmentCloseIfNeeded = function(poolId, poolData) {
     if (unsubPool) { unsubPool(); unsubPool = null; }
     if (unsubEntry) { unsubEntry(); unsubEntry = null; }
     if (unsubEntries) { unsubEntries(); unsubEntries = null; }
+    if (pendingShipmentPreview && pendingShipmentPreview.poolId !== poolId) {
+      clearPendingShipmentPreview();
+    }
     // 切替中だけクリア（同プール再入時は上で return 済み）
     currentPoolData = null;
     currentEntryData = null;
@@ -1240,7 +1263,14 @@ window.triggerAutoGoRecruitmentCloseIfNeeded = function(poolId, poolData) {
         if (activePoolId !== poolId) return;
         const nextEntry = snap.exists() ? snap.data() : null;
         if (purchaseSubmitting && currentEntryData?.status === "purchased" && nextEntry?.status === "confirmed") return;
-        currentEntryData = nextEntry;
+        if (pendingShipmentPreview?.poolId === poolId && nextEntry?.shippedDone !== true) {
+          currentEntryData = { ...(nextEntry || {}), ...pendingShipmentPreview.patch };
+        } else {
+          currentEntryData = nextEntry;
+          if (pendingShipmentPreview?.poolId === poolId && nextEntry?.shippedDone === true) {
+            clearPendingShipmentPreview();
+          }
+        }
         window.__agCurrentEntryData = currentEntryData;
         renderAutoGoUI();
       });
@@ -1363,6 +1393,9 @@ window.triggerAutoGoRecruitmentCloseIfNeeded = function(poolId, poolData) {
       statusBox.classList.remove("hidden");
         const isActivated = currentPoolData.status === "active";
       let html = `<p class="text-sm text-gray-700">希望メンバー：${currentEntryData.wantedMember}</p>`;
+        if (currentPoolData.fiveOpenedAt && currentPoolData.revealDeadlineAt && !currentPoolData.matchingClosedAt) {
+          html += `<div class="rounded-xl border border-purple-100 bg-purple-50/70 px-3 py-2 text-[11px] text-purple-900"><span class="font-bold">自動マッチング予定</span>（<span id="ag-match-countdown">計算中</span> / 全員開封で即時実行）</div>`;
+        }
         if (currentEntryData.isDelayed === true) {
           html += `<p class="inline-flex items-center rounded-full bg-amber-100 px-2.5 py-1 text-[11px] font-bold text-amber-900">遅延中${currentEntryData.delayReason ? `：${escapeAutoGoHtml(currentEntryData.delayReason)}` : ""}</p>`;
         }
@@ -1520,6 +1553,23 @@ window.triggerAutoGoRecruitmentCloseIfNeeded = function(poolId, poolData) {
             : currentEntryData.openedCard ? "開封結果登録済み"
             : "開封結果を登録してください";
           html += `<p class="text-sm text-gray-700">${stageText}</p>`;
+          if (currentEntryData.shippedDone || currentEntryData.shippedAt) {
+            const proofUrl = currentEntryData.shippingProofUrl || "";
+            html += `<div class="rounded-2xl border border-emerald-100 bg-white p-3 shadow-sm space-y-2">
+              <div class="flex items-center justify-between gap-2">
+                <span class="text-xs font-black text-gray-900">登録済みの発送情報</span>
+                <span class="rounded-full bg-emerald-50 px-2 py-0.5 text-[10px] font-bold text-emerald-700">発送登録済み</span>
+              </div>
+              <div class="text-[11px] text-gray-700">配送方法：<span class="font-bold">${escapeAutoGoHtml(currentEntryData.shippingMethod || "追跡あり配送")}</span></div>
+              <div class="flex items-center justify-between gap-2 rounded-xl bg-gray-50 px-2.5 py-2">
+                <span class="min-w-0 break-all text-[11px] text-gray-800">追跡番号：<span class="font-bold">${escapeAutoGoHtml(currentEntryData.trackingNumber || "未登録")}</span></span>
+                ${currentEntryData.trackingNumber ? `<button type="button" onclick="copyAutoGoTracking(this.dataset.tracking)" data-tracking="${escapeAutoGoHtml(currentEntryData.trackingNumber)}" class="shrink-0 rounded-full border border-gray-200 bg-white px-2.5 py-1 text-[10px] font-bold text-gray-700">コピー</button>` : ""}
+              </div>
+              ${proofUrl ? `<button type="button" onclick="openAutoGoImagePreview(this.dataset.image)" data-image="${escapeAutoGoHtml(proofUrl)}" class="block text-left"><img src="${escapeAutoGoHtml(proofUrl)}" alt="発送証明画像" loading="lazy" class="h-24 w-24 rounded-xl border border-gray-200 object-cover"><span class="mt-1 block text-[10px] text-gray-500">タップして拡大</span></button>` : ""}
+              ${currentEntryData.shippingMemo ? `<div class="text-[11px] text-gray-700">メモ：${escapeAutoGoHtml(currentEntryData.shippingMemo)}</div>` : ""}
+              <div class="text-[10px] text-gray-500">登録日時：${escapeAutoGoHtml(agFormatTime(currentEntryData.shippedAt))}</div>
+            </div>`;
+          }
           if (!currentEntryData.noMatchResult) {
             html += currentEntryData.shippedAt
               ? `<p class="text-sm text-gray-700">受取元：${escapeAutoGoHtml(currentEntryData.receiveFromName || "参加者")} · ${escapeAutoGoHtml(currentEntryData.receivingCard || "トレカ")}</p>`
@@ -1551,9 +1601,18 @@ window.triggerAutoGoRecruitmentCloseIfNeeded = function(poolId, poolData) {
                   ? `<div class="text-center text-[11px] text-gray-600 py-2">発送完了</div>`
                   : `<div class="col-span-2 space-y-1"><label class="block text-[10px] text-gray-700">追跡番号（必須・ハイフンなし半角数字）
                       <input id="ag-shipping-tracking" type="text" inputmode="numeric" pattern="[0-9]{10,}" minlength="10" maxlength="30" required autocomplete="off" placeholder="例: 12345678901" class="block w-full mt-1 rounded border border-gray-300 px-2 py-1.5 text-xs text-gray-900">
-                    </label>                    <div class="space-y-1">
+                    </label>
+                    <label class="block text-[10px] text-gray-700">配送方法（必須）
+                      <input id="ag-shipping-method" type="text" maxlength="80" required placeholder="例：クリックポスト" class="block w-full mt-1 rounded-xl border border-gray-200 bg-white px-3 py-2 text-xs text-gray-900">
+                    </label>
+                    <label class="block text-[10px] text-gray-700">発送メモ（任意）
+                      <input id="ag-shipping-memo" type="text" maxlength="300" placeholder="梱包方法など" class="block w-full mt-1 rounded-xl border border-gray-200 bg-white px-3 py-2 text-xs text-gray-900">
+                    </label>
+                    <div class="space-y-1">
                       <p class="text-[10px] font-bold text-gray-700">発送写真</p>
-                      <div class="grid grid-cols-2 gap-1.5">
+                      ${currentEntryData.shippingProofUrl
+                        ? `<button type="button" onclick="openAutoGoImagePreview(this.dataset.image)" data-image="${escapeAutoGoHtml(currentEntryData.shippingProofUrl)}" class="inline-flex items-center gap-2 text-left"><img src="${escapeAutoGoHtml(currentEntryData.shippingProofUrl)}" alt="登録済み発送写真" class="h-14 w-14 rounded-lg border border-gray-200 object-cover"><span class="text-[10px] text-gray-600">登録済み画像を使用</span></button>`
+                        : `<div class="grid grid-cols-2 gap-1.5">
                         <label class="flex items-center justify-center min-h-[40px] rounded-lg border border-gray-300 bg-white text-[11px] font-bold text-gray-800">
                           📁 アルバム
                           <input id="ag-shipping-proof" type="file" accept="image/*" class="hidden">
@@ -1562,7 +1621,7 @@ window.triggerAutoGoRecruitmentCloseIfNeeded = function(poolId, poolData) {
                           📷 撮影
                           <input id="ag-shipping-proof-camera" type="file" accept="image/*" capture="environment" class="hidden">
                         </label>
-                      </div>
+                      </div>`}
                     </div><button type="button" onclick="markAutoGoShipped()" class="w-full border border-gray-300 text-gray-900 text-[11px] font-medium py-2">写真を登録して発送完了</button></div>`
                 }
                 ${currentEntryData.receivedDone
@@ -1589,6 +1648,7 @@ window.triggerAutoGoRecruitmentCloseIfNeeded = function(poolId, poolData) {
           }
       }
       statusBox.innerHTML = html;
+      updateAutoGoCountdown();
     } else {
       statusBox.classList.add("hidden");
       entrySec.classList.remove("hidden");
@@ -1801,16 +1861,55 @@ window.triggerAutoGoRecruitmentCloseIfNeeded = function(poolId, poolData) {
       try {
         const overlay = document.createElement("div");
         overlay.id = "ag-reserve-done-modal";
-        overlay.className = "fixed inset-0 z-[12000] bg-black/50 flex items-center justify-center p-4";
+        overlay.className = "fixed inset-0 z-[12000] flex items-center justify-center bg-gray-900/50 p-4 backdrop-blur-sm";
         overlay.style.zIndex = "12000";
-        overlay.innerHTML = `<div class="bg-white rounded-3xl max-w-sm w-full p-5 shadow-2xl space-y-3 text-center">
-          <div class="text-3xl">✅</div>
-          <h3 class="text-base font-black text-gray-900">予約完了</h3>
-          <p class="text-sm text-gray-700">希望メンバー：<strong>${escapeAutoGoHtml(memberName)}</strong></p>
-          <p class="text-xs text-gray-600">${escapeAutoGoHtml(priceLine)}</p>
-          <p class="text-[11px] text-gray-500">予約内容の通知をお送りします。最低人数に達すると企画が成立します。</p>
-          <button type="button" class="w-full py-2.5 rounded-full bg-gradient-to-r from-purple-600 to-pink-500 text-white text-sm font-bold" onclick="document.getElementById('ag-reserve-done-modal')?.remove()">閉じる</button>
-        </div>`;
+        overlay.innerHTML = `<section class="max-h-[90vh] w-full max-w-lg space-y-4 overflow-y-auto rounded-3xl border border-gray-100 bg-white p-5 shadow-2xl sm:p-6" role="dialog" aria-modal="true" aria-labelledby="ag-reserve-done-title">
+          <header class="text-center">
+            <div class="mx-auto flex h-12 w-12 items-center justify-center rounded-full bg-emerald-50 text-2xl text-emerald-600">✓</div>
+            <p class="mt-3 inline-flex rounded-full bg-emerald-50 px-3 py-1 text-[11px] font-bold text-emerald-700">Auto-GO予約完了</p>
+            <h3 id="ag-reserve-done-title" class="mt-2 text-xl font-black text-gray-900">予約が完了しました</h3>
+          </header>
+          <div class="grid grid-cols-2 gap-3">
+            <div class="rounded-2xl border border-gray-100 bg-gray-50 p-3">
+              <p class="text-[10px] font-bold text-gray-500">予約枠数</p>
+              <p class="mt-1 text-lg font-black text-gray-900">1枠</p>
+            </div>
+            <div class="rounded-2xl border border-pink-100 bg-pink-50/60 p-3">
+              <p class="text-[10px] font-bold text-pink-700">希望メンバー</p>
+              <p class="mt-1 truncate text-lg font-black text-gray-900">${escapeAutoGoHtml(memberName)}</p>
+            </div>
+          </div>
+          <div class="rounded-2xl border border-gray-100 bg-white p-3">
+            <p class="mb-3 text-xs font-black text-gray-800">現在の進行ステップ</p>
+            <ol class="grid grid-cols-2 gap-3 text-[10px] sm:grid-cols-4">
+              <li class="flex flex-col items-center gap-1.5 text-center text-pink-700">
+                <span class="flex h-8 w-8 items-center justify-center rounded-full bg-pink-500 text-xs font-black text-white shadow-sm">✓</span>
+                <span class="font-black leading-tight">予約完了<br>現在地</span>
+              </li>
+              <li class="flex flex-col items-center gap-1.5 text-center text-gray-500">
+                <span class="flex h-8 w-8 items-center justify-center rounded-full bg-gray-100 text-xs font-black text-gray-500">2</span>
+                <span class="leading-tight">募集締切・<br>購入</span>
+              </li>
+              <li class="flex flex-col items-center gap-1.5 text-center text-gray-500">
+                <span class="flex h-8 w-8 items-center justify-center rounded-full bg-gray-100 text-xs font-black text-gray-500">3</span>
+                <span class="leading-tight">到着・<br>開封登録</span>
+              </li>
+              <li class="flex flex-col items-center gap-1.5 text-center text-gray-500">
+                <span class="flex h-8 w-8 items-center justify-center rounded-full bg-gray-100 text-xs font-black text-gray-500">4</span>
+                <span class="leading-tight">自動マッチング・<br>発送</span>
+              </li>
+            </ol>
+          </div>
+          <div class="rounded-2xl border border-purple-100 bg-purple-50/70 p-3 text-xs leading-relaxed text-purple-950">
+            <p class="font-black">次にやること</p>
+            <p class="mt-1">募集が締め切られるまでお待ちください。締切・購入完了時にプッシュ通知でお知らせします。</p>
+            <p class="mt-1 text-[10px] text-purple-800">${escapeAutoGoHtml(priceLine)}</p>
+          </div>
+          <div class="grid grid-cols-1 gap-2 sm:grid-cols-2">
+            <button type="button" class="rounded-full bg-gradient-to-r from-purple-600 to-pink-500 px-4 py-3 text-xs font-black text-white shadow-sm" onclick="document.getElementById('ag-reserve-done-modal')?.remove(); window.__selectAutoGoPool?.('${escapeAutoGoHtml(activePoolId)}')">予約状況・進行画面を見る</button>
+            <button type="button" class="rounded-full border border-gray-200 bg-white px-4 py-3 text-xs font-bold text-gray-700" onclick="document.getElementById('ag-reserve-done-modal')?.remove(); window.closeAutoGoModal?.(); window.switchTab?.('home')">ホームへ戻る</button>
+          </div>
+        </section>`;
         overlay.onclick = (ev) => { if (ev.target === overlay) overlay.remove(); };
         document.body.appendChild(overlay);
       } catch (modalErr) {
@@ -2062,7 +2161,7 @@ window.triggerAutoGoRecruitmentCloseIfNeeded = function(poolId, poolData) {
       const refs = window.__autoGoRefs;
       if (!refs?.registerAutoGoReveal) throw new Error("Auto-GOの準備中です。");
       await refs.registerAutoGoReveal({ poolId: activePoolId, pulledMember: pulled });
-      showToast("開封結果を登録しました。登録期間の終了後に自動マッチングされます。", "success");
+      showToast("開封結果を登録しました。全員の登録完了で即時、5人目の登録から4日後に自動マッチングします。", "success");
     } catch (error) {
       console.error("submitAutoGoReveal error:", error);
       alert("開封結果の登録に失敗しました: " + (error?.message || error));
@@ -2106,20 +2205,109 @@ window.markAutoGoShipped = async function() {
     alert("追跡番号は半角数字10桁以上で入力してください。");
     return;
   }
+  const shippingMethod = String(document.getElementById("ag-shipping-method")?.value || "").trim();
+  const shippingMemo = String(document.getElementById("ag-shipping-memo")?.value || "").trim();
+  if (!shippingMethod || shippingMethod.length > 80 || shippingMemo.length > 300) {
+    alert("配送方法を入力してください（80文字以内）。発送メモは300文字以内です。");
+    return;
+  }
   const file = document.getElementById("ag-shipping-proof")?.files?.[0]
     || document.getElementById("ag-shipping-proof-camera")?.files?.[0];
-  if (!file) { alert("伝票の住所が見える写真を選択してください。"); return; }
+  const existingProofUrl = currentEntryData?.shippingProofUrl || "";
+  if (!file && !existingProofUrl) { alert("伝票の住所が見える写真を選択してください。"); return; }
+  if (!activePoolId || !currentEntryData) {
+    alert("発送対象の予約情報が見つかりません。画面を開き直してください。");
+    return;
+  }
+  const previousEntry = { ...currentEntryData };
+  const objectUrl = file ? URL.createObjectURL(file) : "";
+  const patch = {
+    shippedDone: true,
+    shippedAt: new Date(),
+    trackingNumber,
+    shippingMethod,
+    shippingMemo,
+    shippingProofUrl: objectUrl || existingProofUrl
+  };
+  pendingShipmentPreview = { poolId: activePoolId, objectUrl, patch };
+  currentEntryData = { ...currentEntryData, ...patch };
+  window.__agCurrentEntryData = currentEntryData;
+  renderAutoGoUI();
+  let shipmentRegistered = false;
+  let uploadedProofUrl = existingProofUrl;
   try {
     const refs = window.__autoGoRefs;
-    const dataUrl = await readAutoGoEvidence(file);
-    await refs.uploadAutoGoEvidence({ poolId: activePoolId, kind: "shipping", dataUrl });
-    await refs.registerAutoGoShipment({ poolId: activePoolId, trackingNumber });
+    if (file) {
+      const dataUrl = await readAutoGoEvidence(file);
+      const uploadResult = await refs.uploadAutoGoEvidence({ poolId: activePoolId, kind: "shipping", dataUrl });
+      if (uploadResult?.url && uploadResult.url !== "inline") {
+        uploadedProofUrl = uploadResult.url;
+      } else if (refs.getDoc && refs.doc) {
+        const savedEntry = await refs.getDoc(refs.doc(refs.db, "auto_go_pools", activePoolId, "entries", refs.auth.currentUser.uid));
+        if (savedEntry.exists() && savedEntry.data().shippingProofUrl) {
+          uploadedProofUrl = savedEntry.data().shippingProofUrl;
+        }
+      }
+      if (uploadedProofUrl) {
+        patch.shippingProofUrl = uploadedProofUrl;
+        currentEntryData = { ...currentEntryData, shippingProofUrl: uploadedProofUrl };
+        renderAutoGoUI();
+      }
+    }
+    await refs.registerAutoGoShipment({ poolId: activePoolId, trackingNumber, shippingMethod, shippingMemo });
+    shipmentRegistered = true;
+    try {
+      const savedEntry = await refs.getDoc(refs.doc(refs.db, "auto_go_pools", activePoolId, "entries", refs.auth.currentUser.uid));
+      if (savedEntry.exists()) {
+        currentEntryData = savedEntry.data();
+        window.__agCurrentEntryData = currentEntryData;
+        clearPendingShipmentPreview();
+        renderAutoGoUI();
+      }
+    } catch (refreshError) {
+      console.warn("Auto-GO shipment refresh:", refreshError?.code || refreshError);
+    }
     showToast("発送写真を登録しました", "success");
-    window.openAutoGoModal(activePoolId);
   } catch (error) {
     console.error("markAutoGoShipped error:", error);
+    if (shipmentRegistered) {
+      showToast("発送情報は登録済みです。画面を再読み込みして最新情報を確認してください。", "success");
+      return;
+    }
+    currentEntryData = { ...previousEntry, ...(uploadedProofUrl ? { shippingProofUrl: uploadedProofUrl } : {}) };
+    window.__agCurrentEntryData = currentEntryData;
+    clearPendingShipmentPreview();
+    renderAutoGoUI();
     alert("発送報告に失敗しました: " + (error?.message || error));
   }
+};
+
+window.copyAutoGoTracking = async function(trackingNumber) {
+  try {
+    if (!navigator.clipboard?.writeText) throw new Error("clipboard unavailable");
+    await navigator.clipboard.writeText(String(trackingNumber || ""));
+    showToast("追跡番号をコピーしました", "success");
+  } catch (error) {
+    console.error("copyAutoGoTracking error:", error);
+    alert("追跡番号をコピーできませんでした。");
+  }
+};
+
+window.openAutoGoImagePreview = function(imageUrl) {
+  const modal = document.getElementById("ag-image-preview-modal");
+  const image = document.getElementById("ag-image-preview");
+  if (!modal || !image || !imageUrl) return;
+  image.src = imageUrl;
+  modal.classList.remove("hidden");
+  modal.classList.add("flex");
+};
+window.closeAutoGoImagePreview = function() {
+  const modal = document.getElementById("ag-image-preview-modal");
+  const image = document.getElementById("ag-image-preview");
+  if (!modal || !image) return;
+  modal.classList.add("hidden");
+  modal.classList.remove("flex");
+  image.removeAttribute("src");
 };
 
 window.copyAutoGoDestination = async function() {
