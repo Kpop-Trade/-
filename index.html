@@ -1350,6 +1350,7 @@
             <span class="ag-hero-fallback-cta">開く ›</span>
           </button>
         </div>
+        <div id="autogo-home-status" class="hidden mt-1 px-2 text-center text-xs text-gray-600" role="status" aria-live="polite"></div>
       </div>
       
       <div class="hidden flex items-center justify-between px-2" style="margin:8px 0 6px">
@@ -2707,7 +2708,7 @@
   </div>
 
   <script src="./js/mycards-binder.js?v=20261121"></script>
-  <script type="module" src="./js/app-main.js?v=20261128autogofix1"></script>
+  <script type="module" src="./js/app-main.js?v=20261130homefeedswr1"></script>
 
   <div id="xlogin-help-modal" class="hidden fixed inset-0 z-[10040] modal-backdrop items-end sm:items-center justify-center p-3" style="padding-top: max(12px, env(safe-area-inset-top)); padding-bottom: max(12px, env(safe-area-inset-bottom));" onclick="if(event.target===this) closeGoogleLoginHelp()">
     <div id="xlogin-help-sheet" class="liquid-glass-heavy w-full max-w-sm rounded-[1.75rem] p-5 shadow-2xl border border-white" role="dialog" aria-modal="true" aria-labelledby="xlogin-help-title">
@@ -2968,7 +2969,7 @@ window.ILLIT_CARD_ALBUMS = ILLIT_CARD_ALBUMS;
       const d = ts.toDate(); return (d.getMonth() + 1) + "/" + d.getDate() + " " + String(d.getHours()).padStart(2, "0") + ":" + String(d.getMinutes()).padStart(2, "0");
     }
     function tsValue(ts) { return ts && ts.toMillis ? ts.toMillis() : Number.MAX_SAFE_INTEGER; }
-    function tsMillis(ts) { return ts && ts.toMillis ? ts.toMillis() : 0; }
+    function tsMillis(ts) { return ts && ts.toMillis ? ts.toMillis() : ts && Number.isFinite(ts.seconds) ? ts.seconds * 1000 : 0; }
     function todayStr() { const d = new Date(); return d.getFullYear() + "-" + String(d.getMonth() + 1).padStart(2, "0") + "-" + String(d.getDate()).padStart(2, "0"); }
     function isExpired(p) { return !!(p && p.deadline && p.deadline < todayStr()); }
     const JPEG_DATA_RE = /^data:image\/jpeg;base64,[A-Za-z0-9+\/=]+$/;
@@ -3847,9 +3848,12 @@ window.ILLIT_CARD_ALBUMS = ILLIT_CARD_ALBUMS;
       closeDetailModal();
       if (tab !== "home" && typeof window.closeHomeSearch === "function") window.closeHomeSearch();
     if (!currentUser && (tab === "post" || tab === "mycards")) { if (typeof showToast === "function") { showToast("ログインしてください", "error"); } else { alert("ログインしてください"); } return; }
+      const returningHome = tab === "home" && currentPageTab !== "home";
+      if (returningHome) window.resetFilters();
       currentPageTab = tab;
     document.body.classList.toggle("home-tab", tab === "home");
       if (tab === "home") loadActivePresentCampaigns(true).catch((error) => console.error("Home present campaign load failed:", error));
+    if (returningHome && typeof loadPosts === "function") loadPosts(true);
       if (tab === 'mycards' && !currentUser) {
         /* alert hidden */ console.log("ログインが必要です。");
         return;
@@ -6056,9 +6060,19 @@ window.ILLIT_CARD_ALBUMS = ILLIT_CARD_ALBUMS;
     window.closeFilterModal = function() { document.getElementById("filter-modal").classList.add("hidden"); renderPosts(); };
     window.resetFilters = function() {
       selectedMember = "すべて"; kindFilter = "all"; sortFilter = "random"; bundleFilter = "all"; searchText = ""; activeOnly = false;
+      window._randOrderMap = {};
       document.getElementById("search-input").value = "";
+      const mainInput = document.getElementById("main-search-input");
+      if (mainInput) mainInput.value = "";
+      const clearButton = document.getElementById("main-search-clear");
+      if (clearButton) clearButton.classList.add("hidden");
       document.getElementById("active-only-check").checked = false;
       renderFilters(); renderPosts();
+    };
+    window.resetHomeFiltersAndReload = function() {
+      window.resetFilters();
+      window._retriedInitialPosts = false;
+      if (window.loadPosts) window.loadPosts(true);
     };
 
     function getPostTypeKey(p) {
@@ -6113,6 +6127,11 @@ window.ILLIT_CARD_ALBUMS = ILLIT_CARD_ALBUMS;
 
     function renderPosts() {
       const container = document.getElementById("posts-container");
+      if (!postsHasLoaded && !postsLoadError) {
+        container.classList.add("home-feed-loading");
+        if (window.homeFeedSkeletonMarkup) container.innerHTML = window.homeFeedSkeletonMarkup;
+        return;
+      }
       container.classList.remove("home-feed-loading");
       const blocked = userData.blocked || []; const likes = userData.likes || [];
       const filtered = [];
@@ -6178,14 +6197,22 @@ window.ILLIT_CARD_ALBUMS = ILLIT_CARD_ALBUMS;
       });
       const shouldGroupHome = document.body.classList.contains("home-tab") && !searchText.trim()
         && kindFilter === "all" && selectedMember === "すべて";
-      if (shouldGroupHome && filtered.length && typeof window.renderHomeThemeSections === "function") {
+      if (shouldGroupHome && filtered.length && !postsLoadError && typeof window.renderHomeThemeSections === "function") {
         container.classList.add("home-theme-grouped");
         container.innerHTML = window.renderHomeThemeSections(filtered, new Map(filtered.map((entry, index) => [entry.p.id, cards[index]])));
       } else {
         container.classList.remove("home-theme-grouped");
-        container.innerHTML = cards.length === 0
-          ? (loadingPosts && allPosts.length === 0 ? '<div class="posts-status posts-loading-state col-span-full bg-white/50 rounded-xl"><p class="posts-loading-label text-xs text-indigo-600 font-bold animate-pulse mb-2">募集を読み込み中...</p><p class="text-[10px] text-gray-400 mb-2">しばらく待っても表示されない場合は下のボタンを押してください</p><button type="button" onclick="window._retriedInitialPosts=false; if(window.loadPosts) window.loadPosts(true);" class="text-[11px] text-indigo-600 underline font-bold">再試行する</button></div>' : '<p class="text-xs text-gray-500 col-span-full text-center py-8 font-medium bg-white/50 rounded-xl">条件に合う募集はありません。</p>')
-          : cards.join("");
+        const content = cards.length
+          ? cards.join("")
+          : !postsHasLoaded && !postsLoadError
+            ? '<div class="posts-status posts-loading-state col-span-full bg-white/50 rounded-xl"><p class="posts-loading-label text-xs text-indigo-600 font-bold animate-pulse mb-2">募集を読み込み中...</p><p class="text-[10px] text-gray-400 mb-2">しばらくお待ちください</p></div>'
+            : postsLoadError
+              ? ""
+              : '<p class="text-xs text-gray-500 col-span-full text-center py-8 font-medium bg-white/50 rounded-xl">条件に合う募集はありません。</p><button type="button" onclick="window.resetHomeFiltersAndReload && window.resetHomeFiltersAndReload()" class="col-span-full mx-auto mb-4 rounded-full bg-indigo-50 px-4 py-2 text-xs font-bold text-indigo-700">フィルターをリセット</button>';
+        const errorNotice = postsLoadError
+          ? `<div class="posts-status col-span-full p-4 m-2 bg-red-100 text-red-700 text-sm rounded-xl border border-red-300 text-center font-bold">⚠️ 通信エラーが発生しました<br><span class="text-xs font-normal">${escapeHtml(postsLoadError.message || "再読み込みしてください")}</span><br><button type="button" onclick="window._retriedInitialPosts=false; window.loadPosts && window.loadPosts(true)" class="mt-2 text-xs underline text-red-600">再読み込み</button></div>`
+          : "";
+        container.innerHTML = errorNotice + content;
       }
       renderSellTab();
     }
@@ -6222,12 +6249,40 @@ window.ILLIT_CARD_ALBUMS = ILLIT_CARD_ALBUMS;
 
     // 投稿はリアルタイム監視せず、50件ずつ取得（読み取り回数の節約）
     const POSTS_PAGE = 50;
-    let postsCursor = null, postsHasMore = false, loadingPosts = false;
+    const POSTS_CACHE_KEY = "kpop_trade_home_posts_v1";
+    let postsCursor = null, postsHasMore = false, loadingPosts = false, postsHasLoaded = false, postsLoadError = null;
+    function readPostsCache() {
+      try {
+        const cached = JSON.parse(localStorage.getItem(POSTS_CACHE_KEY) || "null");
+        return Array.isArray(cached?.posts) && cached.posts.every(post => post && typeof post.id === "string")
+          ? cached.posts
+          : null;
+      } catch (error) {
+        console.warn("Could not read cached home posts:", error);
+        return null;
+      }
+    }
+    function writePostsCache(posts) {
+      try {
+        localStorage.setItem(POSTS_CACHE_KEY, JSON.stringify({ savedAt: Date.now(), posts: posts.slice(0, POSTS_PAGE) }));
+      } catch (error) {
+        console.warn("Could not cache home posts:", error);
+      }
+    }
     async function loadPosts(reset = true) {
       console.log("loadPosts called, reset=", reset);
       if (loadingPosts) { console.log("loadPosts skipped (already loading)"); return; }
       loadingPosts = true;
-      if (reset) {
+      postsLoadError = null;
+      if (reset && !postsHasLoaded) {
+        const cachedPosts = readPostsCache();
+        if (cachedPosts) {
+          allPosts = cachedPosts;
+          postsHasLoaded = true;
+          renderPosts();
+        }
+      }
+      if (reset && !postsHasLoaded) {
         const container = document.getElementById("posts-container");
         if (container && window.homeFeedSkeletonMarkup) {
           container.classList.remove("home-theme-grouped");
@@ -6247,6 +6302,9 @@ window.ILLIT_CARD_ALBUMS = ILLIT_CARD_ALBUMS;
             new Promise((_, rej) => setTimeout(() => rej(new Error("通信がタイムアウトしました")), 20000))
           ]);
           snap = await fetchWithTimeout();
+          if (reset && snap.metadata?.fromCache && allPosts.length) {
+            throw new Error("最新データを確認できませんでした");
+          }
           if (reset && snap.empty && !window._retriedInitialPosts) {
             window._retriedInitialPosts = true;
             await new Promise(r => setTimeout(r, 1000));
@@ -6254,11 +6312,9 @@ window.ILLIT_CARD_ALBUMS = ILLIT_CARD_ALBUMS;
           }
         } catch (loadErr) {
           console.error("loadPosts query error:", loadErr);
-          const container = document.getElementById("posts-container");
-          if (container) {
-            container.innerHTML = `<div class="p-4 m-4 bg-red-100 text-red-700 text-sm rounded-xl border border-red-300 text-center font-bold">⚠️ データの読み込みに失敗しました<br><span class="text-xs font-normal">${loadErr.message}</span><br><button onclick="window.loadPosts && window.loadPosts(true)" class="mt-2 text-xs underline text-red-600">再試行</button></div>`;
-          }
           loadingPosts = false;
+          postsLoadError = loadErr instanceof Error ? loadErr : new Error(String(loadErr || "通信エラー"));
+          renderPosts();
           return;
         }
         const list = snap.docs.map(d => ({ id: d.id, ...d.data() }));
@@ -6271,6 +6327,9 @@ window.ILLIT_CARD_ALBUMS = ILLIT_CARD_ALBUMS;
           list.forEach(x => { if (!seen.has(x.id)) allPosts.push(x); });
           if (snap.docs.length) postsCursor = snap.docs[snap.docs.length - 1];
         }
+        postsHasLoaded = true;
+        postsLoadError = null;
+        writePostsCache(allPosts);
         postsHasMore = snap.docs.length === POSTS_PAGE;
         const wrap = document.getElementById("load-more-wrap");
         if (wrap) wrap.classList.toggle("hidden", !postsHasMore);
@@ -6292,6 +6351,7 @@ window.ILLIT_CARD_ALBUMS = ILLIT_CARD_ALBUMS;
         }
       } catch (err) {
         console.error("posts load error:", err);
+        postsLoadError = err instanceof Error ? err : new Error(String(err || "通信エラー"));
         showToast("投稿の読み込みに失敗しました。🔄で再読み込みしてください。", "error");
       } finally {
         if (loadingPosts) {
@@ -10785,8 +10845,8 @@ function getAiCardVectors() {
   </div>
 </div>
 
-<script src="./js/auto-go-home-hero.js?v=1795418710herofix1"></script>
-<script src="./js/auto-go.js?v=20261129autogopreview3"></script>
+<script src="./js/auto-go-home-hero.js?v=20261130homefeedswr1"></script>
+<script src="./js/auto-go.js?v=20261130homefeedswr1"></script>
 <script src="./js/auto-go-admin-sim.js?v=20261122ship1"></script>
 
 

@@ -7,6 +7,11 @@
   let activePoolId = initialAutoGoParams.get("goId") || initialAutoGoParams.get("pool") || "";
   let requestedPoolId = initialAutoGoParams.get("goId") || initialAutoGoParams.get("pool") || "";
   let allPools = [];
+  const POOLS_CACHE_KEY = "kpop_trade_auto_go_pools_v1";
+  let poolsHaveLoaded = false;
+  let poolsHaveLocalCache = false;
+  let isAutoGoLoading = false;
+  let autoGoLoadTimeout = null;
   let currentPoolData = null;
   let currentEntryData = null;
   let currentUserEntries = [];
@@ -38,6 +43,39 @@ window.triggerAutoGoRecruitmentCloseIfNeeded = function(poolId, poolData) {
   let subscribedPoolId = "";
   let poolsListenerReady = false;
   let selectPoolSeq = 0;
+
+  function visiblePools(pools) {
+    return pools.filter(function(pool) {
+      return pool.isTest !== true || (typeof window.__isAutoGoAdmin === "function" && window.__isAutoGoAdmin() === true);
+    });
+  }
+  function readPoolsCache() {
+    try {
+      const cached = JSON.parse(localStorage.getItem(POOLS_CACHE_KEY) || "null");
+      if (!Array.isArray(cached?.pools)) return null;
+      return visiblePools(cached.pools.filter(pool => pool && typeof pool.id === "string"));
+    } catch (error) {
+      console.warn("Could not read cached Auto-GO pools:", error);
+      return null;
+    }
+  }
+  function writePoolsCache(pools) {
+    try {
+      localStorage.setItem(POOLS_CACHE_KEY, JSON.stringify({ savedAt: Date.now(), pools: pools.slice(0, 50) }));
+    } catch (error) {
+      console.warn("Could not cache Auto-GO pools:", error);
+    }
+  }
+  function renderHomePools() {
+    renderPoolTabs();
+    if (typeof window.__renderAutoGoHomeHero === "function") {
+      try { window.__renderAutoGoHomeHero(allPools); } catch (heroErr) { console.warn(heroErr); }
+    }
+  }
+  function clearAutoGoLoadTimeout() {
+    if (autoGoLoadTimeout) clearTimeout(autoGoLoadTimeout);
+    autoGoLoadTimeout = null;
+  }
 
   function getActiveMembers() {
     return (currentPoolData && Array.isArray(currentPoolData.members) && currentPoolData.members.length)
@@ -1079,6 +1117,7 @@ window.triggerAutoGoRecruitmentCloseIfNeeded = function(poolId, poolData) {
 
     // すでに購読中なら、必要なら対象プールだけ切替して終了（毎回張り直ししない）
     if (poolsListenerReady && unsubPoolsList && !options.force) {
+      isAutoGoLoading = false;
       if (allPools.length && currentPoolData) {
         renderPoolTabs();
         renderAutoGoUI();
@@ -1089,6 +1128,28 @@ window.triggerAutoGoRecruitmentCloseIfNeeded = function(poolId, poolData) {
       }
       return;
     }
+    if (isAutoGoLoading && !options.force) return;
+
+    if (!poolsHaveLoaded) {
+      const cachedPools = readPoolsCache();
+      if (cachedPools) {
+        allPools = cachedPools;
+        poolsHaveLoaded = true;
+        poolsHaveLocalCache = true;
+        renderHomePools();
+      }
+    }
+    isAutoGoLoading = true;
+    clearAutoGoLoadTimeout();
+    autoGoLoadTimeout = setTimeout(function() {
+      if (!isAutoGoLoading) return;
+      isAutoGoLoading = false;
+      autoGoLoadTimeout = null;
+      if (typeof window.__setAutoGoHomeStatus === "function") {
+        window.__setAutoGoHomeStatus("error", "通信がタイムアウトしました");
+      }
+    }, 20000);
+    if (typeof window.__setAutoGoHomeStatus === "function") window.__setAutoGoHomeStatus("loading");
 
     if (unsubPoolsList) {
       unsubPoolsList();
@@ -1101,55 +1162,67 @@ window.triggerAutoGoRecruitmentCloseIfNeeded = function(poolId, poolData) {
 
     // 先に getDocs で一発描画 → その後 onSnapshot で追従（初回待ちを短縮）
     try {
-      const firstSnap = await refs.getDocs(poolsQuery);
-      allPools = firstSnap.docs.map(function(poolDoc) {
+      const firstSnap = await Promise.race([
+        refs.getDocs(poolsQuery),
+        new Promise((_, reject) => setTimeout(() => reject(new Error("通信がタイムアウトしました")), 15000))
+      ]);
+      const firstPools = visiblePools(firstSnap.docs.map(function(poolDoc) {
         const row = poolDoc.data();
         row.id = poolDoc.id;
         return row;
-      }).filter(function(row) {
-        // [TEST] プールは管理者以外の一覧に出さない
-        if (row.isTest === true) {
-          return typeof window.__isAutoGoAdmin === "function" && window.__isAutoGoAdmin() === true;
+      }));
+      if (!firstSnap.metadata?.fromCache || (!poolsHaveLocalCache && firstPools.length)) {
+        allPools = firstPools;
+        poolsHaveLoaded = true;
+        poolsHaveLocalCache = poolsHaveLocalCache || !!firstSnap.metadata?.fromCache;
+        if (!firstSnap.metadata?.fromCache) writePoolsCache(allPools);
+        renderHomePools();
+        if (!firstSnap.metadata?.fromCache) {
+          isAutoGoLoading = false;
+          clearAutoGoLoadTimeout();
+          if (typeof window.__setAutoGoHomeStatus === "function") window.__setAutoGoHomeStatus("ready");
         }
-        return true;
-      });
-      renderPoolTabs();
-      if (typeof window.__renderAutoGoHomeHero === "function") {
-        try { window.__renderAutoGoHomeHero(allPools); } catch (heroErr) { console.warn(heroErr); }
-      }
-      const stillVisible = allPools.some(function(p) { return p.id === activePoolId; });
-      if (requestedPoolId && activePoolId === requestedPoolId) {
-        await selectAutoGoPool(requestedPoolId);
-      } else if (!activePoolId || !stillVisible) {
-        if (allPools.length > 0) await selectAutoGoPool(allPools[0].id);
-        else {
-          if (titleEl) titleEl.textContent = "まだ開催中のプールがありません";
-          if (descEl) descEl.textContent = "管理者が公開すると、ここに参加できます。";
-          if (gridEl) gridEl.innerHTML = "";
+        const stillVisible = allPools.some(function(p) { return p.id === activePoolId; });
+        if (requestedPoolId && activePoolId === requestedPoolId) {
+          await selectAutoGoPool(requestedPoolId);
+        } else if (!activePoolId || !stillVisible) {
+          if (allPools.length > 0) await selectAutoGoPool(allPools[0].id);
+          else {
+            if (titleEl) titleEl.textContent = "まだ開催中のプールがありません";
+            if (descEl) descEl.textContent = "管理者が公開すると、ここに参加できます。";
+            if (gridEl) gridEl.innerHTML = "";
+          }
+        } else {
+          await selectAutoGoPool(activePoolId);
         }
-      } else {
-        await selectAutoGoPool(activePoolId);
       }
     } catch (bootErr) {
       console.warn("Auto-GO pools getDocs:", bootErr);
+      isAutoGoLoading = false;
+      clearAutoGoLoadTimeout();
+      if (typeof window.__setAutoGoHomeStatus === "function") {
+        window.__setAutoGoHomeStatus("error", bootErr?.message || "再読み込みしてください");
+      }
     }
 
     unsubPoolsList = refs.onSnapshot(poolsQuery, async function(snap) {
-      allPools = snap.docs.map(function(poolDoc) {
+      const nextPools = visiblePools(snap.docs.map(function(poolDoc) {
         const row = poolDoc.data();
         row.id = poolDoc.id;
         return row;
-      }).filter(function(row) {
-        if (row.isTest === true) {
-          return typeof window.__isAutoGoAdmin === "function" && window.__isAutoGoAdmin() === true;
-        }
-        return true;
-      });
-      poolsListenerReady = true;
-      renderPoolTabs();
-      if (typeof window.__renderAutoGoHomeHero === "function") {
-        try { window.__renderAutoGoHomeHero(allPools); } catch (heroErr) { console.warn(heroErr); }
+      }));
+      if (snap.metadata?.fromCache && (poolsHaveLocalCache || !nextPools.length)) return;
+      allPools = nextPools;
+      poolsHaveLoaded = true;
+      if (!snap.metadata?.fromCache) {
+        isAutoGoLoading = false;
+        clearAutoGoLoadTimeout();
+        poolsHaveLocalCache = false;
+        writePoolsCache(allPools);
+        if (typeof window.__setAutoGoHomeStatus === "function") window.__setAutoGoHomeStatus("ready");
       }
+      poolsListenerReady = true;
+      renderHomePools();
       const stillVisible = allPools.some(function(pool) { return pool.id === activePoolId; });
       if ((!activePoolId || (!stillVisible && allPools.length > 0)) &&
           !(requestedPoolId && activePoolId === requestedPoolId)) {
@@ -1169,7 +1242,10 @@ window.triggerAutoGoRecruitmentCloseIfNeeded = function(poolId, poolData) {
       }
     }, function(error) {
       console.error(error);
+      isAutoGoLoading = false;
+      clearAutoGoLoadTimeout();
       const message = error && error.message ? error.message : "取得に失敗しました";
+      if (typeof window.__setAutoGoHomeStatus === "function") window.__setAutoGoHomeStatus("error", message);
       if (titleEl) titleEl.textContent = "プールを読み込めませんでした";
       if (descEl) descEl.textContent = message;
       if (typeof showToast === "function") {

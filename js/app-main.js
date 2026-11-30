@@ -337,6 +337,10 @@ window.ILLIT_CARD_ALBUMS = ILLIT_CARD_ALBUMS;
         <p class="text-[12px] text-gray-500 mt-1.5 leading-relaxed">${hint || "条件を変えるか、右下の出品から投稿してみましょう"}</p>
       </div>`;
     }
+    function homePostsEmptyHtml() {
+      return `${postsEmptyHtml("条件に合う募集はありません", "フィルターを外すか、キーワードを変えてみてください")}
+        <button type="button" onclick="window.resetHomeFiltersAndReload && window.resetHomeFiltersAndReload()" class="col-span-full mx-auto mb-4 rounded-full bg-indigo-50 px-4 py-2 text-xs font-bold text-indigo-700">フィルターをリセット</button>`;
+    }
     let myTrades = [], myAutoGoEntries = [], myOwnedPosts = [], myAutoGoPools = {}, myTradeShipping = {}, myTodoReviews = {};
     let unsubTrades = null, unsubAutoGoEntries = null, unsubOwnedPosts = null, unsubTodoAutoGoPoolsList = null, unsubTodoAutoGoEntries = {}, todoAutoGoEntriesByPool = {}, unsubTodoTradeShipping = {}, unsubTodoReviews = {}, todoRefreshTimer = null;
     let groupJoins = {}, unsubJoins = null, currentTrade = null, roomMessages = [], unsubRoom = null, unsubMsgs = null, unsubTradeShipping = null, roomTradeShipping = {};
@@ -389,7 +393,7 @@ window.ILLIT_CARD_ALBUMS = ILLIT_CARD_ALBUMS;
       const d = ts.toDate(); return (d.getMonth() + 1) + "/" + d.getDate() + " " + String(d.getHours()).padStart(2, "0") + ":" + String(d.getMinutes()).padStart(2, "0");
     }
     function tsValue(ts) { return ts && ts.toMillis ? ts.toMillis() : Number.MAX_SAFE_INTEGER; }
-    function tsMillis(ts) { return ts && ts.toMillis ? ts.toMillis() : 0; }
+    function tsMillis(ts) { return ts && ts.toMillis ? ts.toMillis() : ts && Number.isFinite(ts.seconds) ? ts.seconds * 1000 : 0; }
     function todayStr() { const d = new Date(); return d.getFullYear() + "-" + String(d.getMonth() + 1).padStart(2, "0") + "-" + String(d.getDate()).padStart(2, "0"); }
     function isExpired(p) { return !!(p && p.deadline && p.deadline < todayStr()); }
     const JPEG_DATA_RE = /^data:image\/jpeg;base64,[A-Za-z0-9+\/=]+$/;
@@ -1309,6 +1313,8 @@ window.triggerHeartPop = function(button) {
       closeDetailModal();
       if (tab !== "home" && typeof window.closeHomeSearch === "function") window.closeHomeSearch();
       if (!currentUser && (tab === "post" || tab === "mycards")) { if (typeof showToast === "function") { showToast("ログインしてください", "error"); } else { alert("ログインしてください"); } return; }
+      const returningHome = tab === "home" && currentPageTab !== "home";
+      if (returningHome) window.resetFilters();
       currentPageTab = tab;
       document.body.classList.toggle("home-tab", tab === "home");
       const presentBanner = document.getElementById("home-present-banner");
@@ -1318,6 +1324,7 @@ window.triggerHeartPop = function(button) {
         presentBanner.classList.toggle("flex", showBanner);
       }
       if (tab === "home") loadActivePresentCampaigns(true).catch((error) => console.error("Home present campaign load failed:", error));
+      if (returningHome && typeof loadPosts === "function") loadPosts(true);
       const showList = tab === 'home' || tab === 'likes';
       document.getElementById("post-menu-section").classList.toggle("hidden", tab !== 'post');
       document.getElementById("post-list-section").classList.toggle("hidden", !showList);
@@ -5171,6 +5178,11 @@ document.addEventListener("DOMContentLoaded",()=>{const mi=document.getElementBy
       }
       renderFilters(); renderPosts();
     };
+    window.resetHomeFiltersAndReload = function() {
+      window.resetFilters();
+      window._retriedInitialPosts = false;
+      if (window.loadPosts) window.loadPosts(true);
+    };
     const searchUiWindowHandlers = {
       openSearchPage: window.openSearchPage,
       closeSearchPage: window.closeSearchPage,
@@ -5414,6 +5426,11 @@ window.renderHomeThemeSections = function(entries, cardHtmlById) {
       const isSearchResults = container.id === "search-results-container";
       const isHomeFeed = !isSearchResults && container.id === "posts-container";
       if (isHomeFeed && homeFeedSkeletonVisible) return;
+      if (isHomeFeed && !postsHasLoaded && !postsLoadError) {
+        container.classList.add("home-feed-loading");
+        container.innerHTML = homeFeedSkeletonHtml();
+        return;
+      }
       if (isHomeFeed) container.classList.remove("home-feed-loading");
       const blocked = userData.blocked || []; const likes = userData.likes || [];
       const imageRanks = getImageSearchPostRanks();
@@ -5507,18 +5524,23 @@ window.renderHomeThemeSections = function(entries, cardHtmlById) {
       const shouldGroupHome = !isSearchResults && container.id === "posts-container"
         && document.body.classList.contains("home-tab") && !searchText.trim()
         && kindFilter === "all" && selectedMember === "すべて" && !imageSearchState;
-      if (shouldGroupHome && filtered.length && typeof window.renderHomeThemeSections === "function") {
+      if (shouldGroupHome && filtered.length && !postsLoadError && typeof window.renderHomeThemeSections === "function") {
         container.classList.add("home-theme-grouped");
         container.innerHTML = window.renderHomeThemeSections(filtered, new Map(filtered.map((entry, index) => [entry.p.id, cards[index]])));
       } else {
         container.classList.remove("home-theme-grouped");
-        container.innerHTML = cards.length === 0
-          ? (loadingPosts && allPosts.length === 0
-          ? (isHomeFeed ? homeFeedSkeletonHtml() : postsSkeletonHtml(4)) + (isHomeFeed ? "" : `<div class="posts-status col-span-full text-center pt-1 pb-4"><button type="button" onclick="window._retriedInitialPosts=false; if(window.loadPosts) window.loadPosts(true);" class="text-[12px] text-indigo-600 underline font-bold">再試行する</button></div>`)
-            : imageSearchState
+        const content = cards.length
+          ? cards.join("")
+          : !postsHasLoaded && !postsLoadError
+            ? (isHomeFeed ? homeFeedSkeletonHtml() : postsSkeletonHtml(4))
+            : postsLoadError
+              ? ""
+              : imageSearchState
               ? postsEmptyHtml("類似する出品はありません", "別の画像を試すか、画像検索をリセットしてください")
-              : postsEmptyHtml("条件に合う募集はありません", "フィルターを外すか、キーワードを変えてみてください"))
-          : cards.join("");
+              : isHomeFeed
+                ? homePostsEmptyHtml()
+                : postsEmptyHtml("条件に合う募集はありません", "フィルターを外すか、キーワードを変えてみてください");
+        container.innerHTML = `${postsLoadError ? postsErrorHtml("通信エラーが発生しました", postsLoadError.message || "再読み込みしてください") : ""}${content}`;
       }
       if (!isSearchResults) {
         renderSellTab();
@@ -5536,9 +5558,29 @@ window.renderHomeThemeSections = function(entries, cardHtmlById) {
 
     // 投稿はリアルタイム監視せず、50件ずつ取得（読み取り回数の節約）
     const POSTS_PAGE = 50;
+    const POSTS_CACHE_KEY = "kpop_trade_home_posts_v1";
     let postsCursor = null, postsHasMore = false, loadingPosts = false, loadPostsGen = 0, homeFeedSkeletonVisible = false;
+    let postsHasLoaded = false, postsLoadError = null;
+    function readPostsCache() {
+      try {
+        const cached = JSON.parse(localStorage.getItem(POSTS_CACHE_KEY) || "null");
+        return Array.isArray(cached?.posts) && cached.posts.every(post => post && typeof post.id === "string")
+          ? cached.posts
+          : null;
+      } catch (error) {
+        console.warn("Could not read cached home posts:", error);
+        return null;
+      }
+    }
+    function writePostsCache(posts) {
+      try {
+        localStorage.setItem(POSTS_CACHE_KEY, JSON.stringify({ savedAt: Date.now(), posts: posts.slice(0, POSTS_PAGE) }));
+      } catch (error) {
+        console.warn("Could not cache home posts:", error);
+      }
+    }
     function postsErrorHtml(title, detail) {
-      return `<div class="posts-status p-4 m-4 bg-red-100 text-red-700 text-sm rounded-xl border border-red-300 text-center font-bold">⚠️ ${title}<br><span class="text-xs font-normal">${detail || ""}</span><br><button type="button" onclick="window.loadPosts && window.loadPosts(true)" class="mt-2 text-xs underline text-red-600">再試行</button></div>`;
+      return `<div class="posts-status col-span-full p-4 m-2 bg-red-100 text-red-700 text-sm rounded-xl border border-red-300 text-center font-bold">⚠️ ${title}<br><span class="text-xs font-normal">${escapeHtml(detail || "")}</span><br><button type="button" onclick="window._retriedInitialPosts=false; window.loadPosts && window.loadPosts(true)" class="mt-2 text-xs underline text-red-600">再読み込み</button></div>`;
     }
     async function fetchPostsSnap(reset, useOrderBy) {
       const timeoutMs = 12000;
@@ -5566,7 +5608,16 @@ window.renderHomeThemeSections = function(entries, cardHtmlById) {
       }
       const gen = ++loadPostsGen;
       loadingPosts = true;
-      if (reset) {
+      postsLoadError = null;
+      if (reset && !postsHasLoaded) {
+        const cachedPosts = readPostsCache();
+        if (cachedPosts) {
+          allPosts = cachedPosts;
+          postsHasLoaded = true;
+          renderPosts();
+        }
+      }
+      if (reset && !postsHasLoaded) {
         const container = document.getElementById("posts-container");
         if (container) {
           homeFeedSkeletonVisible = true;
@@ -5583,9 +5634,13 @@ window.renderHomeThemeSections = function(entries, cardHtmlById) {
           try {
             // 1回目・2回目は orderBy、3回目はフォールバック
             snap = await fetchPostsSnap(reset, attempt < 2);
+            if (reset && snap.metadata?.fromCache && allPosts.length) {
+              throw new Error("最新データを確認できませんでした");
+            }
             lastErr = null;
             break;
           } catch (e) {
+            snap = null;
             lastErr = e;
             console.warn("loadPosts attempt", attempt + 1, e?.message || e);
             await new Promise((r) => setTimeout(r, 180 * (attempt + 1)));
@@ -5595,14 +5650,8 @@ window.renderHomeThemeSections = function(entries, cardHtmlById) {
         if (!snap) {
           loadingPosts = false;
           homeFeedSkeletonVisible = false;
-          const container = document.getElementById("posts-container");
-          if (container) {
-            container.classList.remove("home-feed-loading");
-            container.innerHTML = postsErrorHtml(
-              "データの読み込みに失敗しました",
-              escapeHtml((lastErr && lastErr.message) || "通信エラー") + " · 再試行してください"
-            );
-          }
+          postsLoadError = lastErr || new Error("再読み込みしてください");
+          renderPosts();
           return;
         }
         if (reset && snap.empty && !window._retriedInitialPosts) {
@@ -5625,6 +5674,9 @@ window.renderHomeThemeSections = function(entries, cardHtmlById) {
           list.forEach(x => { if (!seen.has(x.id)) allPosts.push(x); });
           if (snap.docs.length) postsCursor = snap.docs[snap.docs.length - 1];
         }
+        postsHasLoaded = true;
+        postsLoadError = null;
+        writePostsCache(allPosts);
         postsHasMore = snap.docs.length === POSTS_PAGE;
         const wrap = document.getElementById("load-more-wrap");
         if (wrap) wrap.classList.toggle("hidden", !postsHasMore);
@@ -5655,16 +5707,8 @@ window.renderHomeThemeSections = function(entries, cardHtmlById) {
         if (gen === loadPostsGen) {
           loadingPosts = false;
           homeFeedSkeletonVisible = false;
-          const container = document.getElementById("posts-container");
-          if (container && allPosts.length === 0) {
-            container.classList.remove("home-feed-loading");
-            container.innerHTML = postsErrorHtml(
-              "投稿の読み込みに失敗しました",
-              escapeHtml(err?.message || "error") + " · 🔄 または下の再試行を押してください"
-            );
-          } else {
-            showToast("投稿の読み込みに失敗しました。🔄で再読み込みしてください。", "error");
-          }
+          postsLoadError = err instanceof Error ? err : new Error(String(err || "通信エラー"));
+          renderPosts();
         }
       } finally {
         // 失敗時のエラー文言を renderPosts で上書きしない（成功時は上で loadingPosts=false → render済み）

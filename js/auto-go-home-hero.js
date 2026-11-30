@@ -270,6 +270,27 @@
     }, { passive: true });
   }
 
+  window.__setAutoGoHomeStatus = function (state, detail) {
+    const status = document.getElementById("autogo-home-status");
+    if (!status) return;
+    if (state === "ready") {
+      status.classList.add("hidden");
+      status.innerHTML = "";
+      return;
+    }
+    status.classList.remove("hidden");
+    if (state === "error") {
+      const banner = document.getElementById("autogo-home-banner");
+      if (banner && !banner.querySelector(".ag-hero-card")) {
+        banner.querySelectorAll(".ag-hero-fallback-note").forEach((note) => note.remove());
+        lastPoolIds = "";
+      }
+      status.innerHTML = `通信エラーが発生しました${detail ? `：${esc(detail)}` : ""} <button type="button" class="ml-1 font-bold underline" onclick="window.__loadAutoGoPools && window.__loadAutoGoPools({force:true})">再読み込み</button>`;
+      return;
+    }
+    status.textContent = "募集中の募集を読み込み中...";
+  };
+
   window.__renderAutoGoHomeHero = function (allPools) {
     const wrap = document.getElementById("autogo-home-wrap");
     const banner = document.getElementById("autogo-home-banner");
