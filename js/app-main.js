@@ -3309,7 +3309,7 @@ window.triggerHeartPop = function(button) {
       let reg;
       try {
         reg = await navigator.serviceWorker.register("./firebase-messaging-sw.js");
-        await navigator.serviceWorker.ready;
+        reg = await navigator.serviceWorker.ready;
       } catch (swErr) {
         console.error("Service Worker 登録エラー:", swErr);
         throw new Error(`Service Worker を登録できません（${swErr && swErr.message || swErr}）。firebase-messaging-sw.js がサイトのルートから HTTPS で取得できるか確認してください。`);

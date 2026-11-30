@@ -94,7 +94,9 @@ function addUserFcmTokens(records, userData, uid) {
   const data = userData || {};
   addFcmToken(records, data.fcmToken, null, uid);
   if (Array.isArray(data.fcmTokens)) {
-    data.fcmTokens.forEach((value) => addFcmToken(records, value && value.token ? value.token : value, null, uid));
+    data.fcmTokens.forEach((value) =>
+      addFcmToken(records, typeof value === "string" ? value : value && (value.token || value.fcmToken), null, uid)
+    );
   }
 }
 
@@ -105,23 +107,29 @@ function addTokenDocuments(records, tokenDocs) {
     const uid = userRef && userRef.id;
     addFcmToken(records, doc.id, doc.ref, uid);
     addFcmToken(records, data.token, doc.ref, uid);
+    addFcmToken(records, data.fcmToken, doc.ref, uid);
+    if (Array.isArray(data.fcmTokens)) {
+      data.fcmTokens.forEach((value) =>
+        addFcmToken(records, typeof value === "string" ? value : value && (value.token || value.fcmToken), doc.ref, uid)
+      );
+    }
   });
 }
 
 async function getFcmTokenRecords(uid) {
   const userRef = db.collection("users").doc(uid);
-  const [userSnap, tokensSnap] = await Promise.all([
+  const [userSnap, ...tokenSnaps] = await Promise.all([
     userRef.get(),
-    userRef.collection("tokens").get()
+    ...["tokens", "fcmTokens"].map((collectionName) => userRef.collection(collectionName).get())
   ]);
   const records = new Map();
   if (userSnap.exists) addUserFcmTokens(records, userSnap.data(), uid);
-  addTokenDocuments(records, tokensSnap.docs);
-  console.info("FCM token lookup", {
+  tokenSnaps.forEach((tokensSnap) => addTokenDocuments(records, tokensSnap.docs));
+  console.log("FCM token lookup", {
     uid,
     userDocumentExists: userSnap.exists,
     rootTokenPresent: userSnap.exists && !!(userSnap.data() || {}).fcmToken,
-    tokenDocumentCount: tokensSnap.size,
+    tokenDocumentCount: tokenSnaps.reduce((count, snap) => count + snap.size, 0),
     tokenCount: records.size
   });
   return Array.from(records.values());
@@ -130,11 +138,15 @@ async function getFcmTokenRecords(uid) {
 async function getAllFcmTokenRecords(userDocs) {
   const records = new Map();
   userDocs.forEach((userDoc) => addUserFcmTokens(records, userDoc.data(), userDoc.id));
-  const tokensSnap = await db.collectionGroup("tokens").get();
-  addTokenDocuments(records, tokensSnap.docs.filter((doc) =>
-    doc.ref.parent.parent && doc.ref.parent.parent.parent &&
-    doc.ref.parent.parent.parent.id === "users"
-  ));
+  const tokenSnapshots = await Promise.all(
+    ["tokens", "fcmTokens"].map((collectionName) => db.collectionGroup(collectionName).get())
+  );
+  tokenSnapshots.forEach((tokensSnap) => {
+    addTokenDocuments(records, tokensSnap.docs.filter((doc) =>
+      doc.ref.parent.parent && doc.ref.parent.parent.parent &&
+      doc.ref.parent.parent.parent.id === "users"
+    ));
+  });
   return Array.from(records.values());
 }
 
@@ -152,7 +164,7 @@ async function removeInvalidFcmToken(record) {
       if (user.fcmToken === record.token) update.fcmToken = FV.delete();
       if (Array.isArray(user.fcmTokens)) {
         const remainingTokens = user.fcmTokens.filter((token) =>
-          (typeof token === "string" ? token : token && token.token) !== record.token
+          (typeof token === "string" ? token : token && (token.token || token.fcmToken)) !== record.token
         );
         if (remainingTokens.length !== user.fcmTokens.length) update.fcmTokens = remainingTokens;
       }
@@ -241,8 +253,35 @@ async function sendPushToTokenRecords(records, title, body, link) {
 
 // Test and event notifications share token discovery and the same Web Push payload.
 async function push(uid, title, body, link) {
+  if (!uid) {
+    console.log("FCM notification skipped", {
+      targetUid: null,
+      tokenCount: 0,
+      skipReason: "missing_recipient",
+      title
+    });
+    return { tokenCount: 0, successCount: 0, failureCount: 0, errors: [] };
+  }
   const records = await getFcmTokenRecords(uid);
-  return sendPushToTokenRecords(records, title, body, link);
+  const skipReason = records.length ? null : "no_registered_tokens";
+  console.log("FCM notification routing", {
+    targetUid: uid,
+    tokenCount: records.length,
+    skipReason,
+    title
+  });
+  if (!records.length) return { tokenCount: 0, successCount: 0, failureCount: 0, errors: [] };
+  const result = await sendPushToTokenRecords(records, title, body, link);
+  console.log("FCM notification delivery", {
+    targetUid: uid,
+    tokenCount: result.tokenCount,
+    successCount: result.successCount,
+    failureCount: result.failureCount,
+    skipReason: result.successCount ? null : "delivery_failed",
+    errors: result.errors,
+    title
+  });
+  return result;
 }
 
 exports.sendTestPush = onCall(async (request) => {
@@ -285,6 +324,12 @@ async function notify(uid, { id, text, type = "info", link = null, title = "ILLI
   const category = inboxCategory({ type, link, text, title });
   const isAutoGo = category === "autogo";
   if (!uid || isAutoGoDummyUid(uid)) {
+    console.log("FCM notification skipped", {
+      targetUid: uid || null,
+      tokenCount: 0,
+      skipReason: uid ? "dummy_uid" : "missing_recipient",
+      title
+    });
     if (isAutoGo) {
       console.info("Auto-GO notification skipped", {
         uid: uid || null,
@@ -331,6 +376,12 @@ async function notify(uid, { id, text, type = "info", link = null, title = "ILLI
       return true;
     });
     if (!created) {
+      console.log("FCM notification skipped", {
+        targetUid: uid,
+        tokenCount: null,
+        skipReason: "already_exists_or_guard_failed",
+        title
+      });
       if (isAutoGo) console.info("Auto-GO notification skipped", { uid, id: id || null, title, reason: "already_exists_or_guard_failed" });
       return;
     }
@@ -363,6 +414,13 @@ async function notify(uid, { id, text, type = "info", link = null, title = "ILLI
       });
     }
   } catch (e) {
+    console.log("FCM notification skipped", {
+      targetUid: uid,
+      tokenCount: null,
+      skipReason: "token_lookup_or_send_error",
+      error: e && (e.code || e.message) || String(e),
+      title
+    });
     console.warn(isAutoGo ? "Auto-GO push error" : "push error", { uid, title, error: e && (e.code || e.message) || e });
   }
 }
@@ -684,10 +742,27 @@ exports.onAutoGoEntryCreated = onDocumentCreated(
   async (event) => {
     const poolRef = db.collection("auto_go_pools").doc(event.params.poolId);
     const poolSnap = await poolRef.get();
-    if (!poolSnap.exists) return;
+    if (!poolSnap.exists) {
+      console.log("FCM notification trigger skipped", {
+        event: "onAutoGoEntryCreated",
+        targetUid: null,
+        tokenCount: null,
+        skipReason: "pool_not_found",
+        poolId: event.params.poolId
+      });
+      return;
+    }
     const pool = poolSnap.data();
     const entry = event.data.data() || {};
     const uid = String(entry.uid || event.params.uid);
+    console.log("FCM notification trigger", {
+      event: "onAutoGoEntryCreated",
+      targetUid: uid,
+      tokenCount: null,
+      poolId: event.params.poolId,
+      entryStatus: entry.status || null,
+      poolStatus: pool.status || null
+    });
     const recruitEndAt = timestampMillis(pool.recruitEndAt);
     if (pool.recruitmentClosedAt || (recruitEndAt && recruitEndAt <= Date.now())) {
       const entryRef = event.data.ref;
@@ -712,6 +787,13 @@ exports.onAutoGoEntryCreated = onDocumentCreated(
         link: { k: "autogo", id: event.params.poolId },
         title: "Auto-GO募集終了"
       });
+      else console.log("FCM notification trigger skipped", {
+        event: "onAutoGoEntryCreated",
+        targetUid: uid,
+        tokenCount: null,
+        skipReason: "entry_not_reserved_or_already_changed",
+        poolId: event.params.poolId
+      });
       return;
     }
     if (entry.status === "reserved" && !isAutoGoTestPool(pool) && !isAutoGoDummyUid(uid)) {
@@ -726,9 +808,25 @@ exports.onAutoGoEntryCreated = onDocumentCreated(
         link: { k: "autogo", id: event.params.poolId },
         title: "✅ Auto-GO予約完了"
       });
+    } else if (entry.status === "reserved") {
+      console.log("FCM notification trigger skipped", {
+        event: "onAutoGoEntryCreated",
+        targetUid: uid,
+        tokenCount: null,
+        skipReason: isAutoGoTestPool(pool) ? "test_pool" : "dummy_uid",
+        poolId: event.params.poolId
+      });
     }
     if ((pool.status === "active" || pool.status === "activating") && isAutoGoRecruitmentEnded(pool)) {
       await confirmAutoGoEntry(event.params.poolId, uid, pool, event.data.ref);
+    } else if (entry.status !== "reserved") {
+      console.log("FCM notification trigger skipped", {
+        event: "onAutoGoEntryCreated",
+        targetUid: uid,
+        tokenCount: null,
+        skipReason: "entry_status_not_notifiable",
+        poolId: event.params.poolId
+      });
     }
   }
 );
@@ -745,13 +843,25 @@ exports.onAutoGoArrivalOrRevealRegistered = onDocumentUpdated(
     const shipmentJustRegistered = !before.shippedAt && !!after.shippedAt;
     const matchJustRegistered = before.status !== "matched" && after.status === "matched";
     if (!arrivalJustReported && !revealJustRegistered && !purchaseJustReported &&
-        !delayJustReported && !shipmentJustRegistered && !matchJustRegistered) return;
+        !delayJustReported && !shipmentJustRegistered && !matchJustRegistered) {
+      console.log("FCM notification trigger skipped", {
+        event: "onAutoGoArrivalOrRevealRegistered",
+        targetUid: after.uid || event.params.uid,
+        tokenCount: null,
+        skipReason: "no_notifiable_status_transition",
+        poolId: event.params.poolId,
+        statusBefore: before.status || null,
+        statusAfter: after.status || null
+      });
+      return;
+    }
 
     const uid = String(after.uid || event.params.uid);
-    console.info("Auto-GO entry status update", {
+    console.log("FCM notification trigger", {
+      event: "onAutoGoArrivalOrRevealRegistered",
       poolId: event.params.poolId,
-      entryId: event.params.uid,
-      uid,
+      targetUid: uid,
+      tokenCount: null,
       statusBefore: before.status || null,
       statusAfter: after.status || null,
       purchaseJustReported,
@@ -1741,8 +1851,8 @@ exports.reserveAutoGoEntry = onCall(async (request) => {
   if (initialUserSnap.exists && initialUserSnap.data().autoGoBanned === true) {
     throw new HttpsError("permission-denied", "this account is banned from Auto-GO");
   }
-  const tokenSnap = await db.collection("users").doc(uid).collection("tokens").limit(1).get();
-  if (tokenSnap.empty) {
+  const tokenRecords = await getFcmTokenRecords(uid);
+  if (!tokenRecords.length) {
     throw new HttpsError("failed-precondition", "push notification registration is required");
   }
   const poolRef = db.collection("auto_go_pools").doc(poolId);
@@ -2072,10 +2182,25 @@ function isActiveTradeStatus(status) {
 // ===== 新しい申し込み／参加 → 出品者へ =====
 exports.onTradeCreated = onDocumentCreated("trades/{tradeId}", async (event) => {
   const tradeId = event.params.tradeId;
-  const tradeSnap = await db.collection("trades").doc(tradeId).get();
-  if (!tradeSnap.exists) return;
-  const t = tradeSnap.data();
-  if (!isActiveTradeStatus(t.status)) return;
+  const t = event.data.data() || {};
+  console.log("FCM notification trigger", {
+    event: "onTradeCreated",
+    tradeId,
+    targetUid: t.ownerId || null,
+    tokenCount: null,
+    status: t.status || null
+  });
+  if (!isActiveTradeStatus(t.status)) {
+    console.log("FCM notification trigger skipped", {
+      event: "onTradeCreated",
+      tradeId,
+      targetUid: t.ownerId || null,
+      tokenCount: null,
+      skipReason: "inactive_trade_status",
+      status: t.status || null
+    });
+    return;
+  }
   const isPurchaseRequest = t.isSell === true && t.isBuy !== true;
   if (isPurchaseRequest && (
     !t.ownerId ||
@@ -2084,7 +2209,28 @@ exports.onTradeCreated = onDocumentCreated("trades/{tradeId}", async (event) => 
     t.cancelRequest ||
     t.cancelledBy ||
     t.adminCancelled
-  )) return;
+  )) {
+    console.log("FCM notification trigger skipped", {
+      event: "onTradeCreated",
+      tradeId,
+      targetUid: t.ownerId || null,
+      tokenCount: null,
+      skipReason: "invalid_purchase_request",
+      status: t.status || null
+    });
+    return;
+  }
+  if (!t.ownerId) {
+    console.log("FCM notification trigger skipped", {
+      event: "onTradeCreated",
+      tradeId,
+      targetUid: null,
+      tokenCount: 0,
+      skipReason: "missing_owner_id",
+      status: t.status || null
+    });
+    return;
+  }
   const copy = tradePushCopy(t);
   await notify(t.ownerId, {
     ...(isPurchaseRequest ? {
@@ -2104,9 +2250,38 @@ exports.onTradeCreated = onDocumentCreated("trades/{tradeId}", async (event) => 
 exports.onMessageCreated = onDocumentCreated("trades/{tradeId}/messages/{msgId}", async (event) => {
   const m = event.data.data(), tid = event.params.tradeId;
   const ts = await db.collection("trades").doc(tid).get();
-  if (!ts.exists) return;
-  const to = (ts.data().participants || []).find((u) => u !== m.senderId);
-  if (!to) return;
+  if (!ts.exists) {
+    console.log("FCM notification trigger skipped", {
+      event: "onMessageCreated",
+      tradeId: tid,
+      targetUid: null,
+      tokenCount: null,
+      skipReason: "trade_not_found"
+    });
+    return;
+  }
+  const trade = ts.data() || {};
+  const participants = Array.isArray(trade.participants) && trade.participants.length
+    ? trade.participants
+    : [trade.ownerId, trade.applicantId].filter(Boolean);
+  const to = participants.find((uid) => uid && uid !== m.senderId);
+  console.log("FCM notification trigger", {
+    event: "onMessageCreated",
+    tradeId: tid,
+    targetUid: to || null,
+    tokenCount: null,
+    senderUid: m.senderId || null
+  });
+  if (!to) {
+    console.log("FCM notification trigger skipped", {
+      event: "onMessageCreated",
+      tradeId: tid,
+      targetUid: null,
+      tokenCount: null,
+      skipReason: "recipient_not_in_trade_participants"
+    });
+    return;
+  }
   const body = m.image && !m.text ? "📷 写真が届きました" : String(m.text || "").slice(0, 60);
   await notify(to, {
     id: "msg_" + tid,
@@ -2120,6 +2295,14 @@ exports.onMessageCreated = onDocumentCreated("trades/{tradeId}/messages/{msgId}"
 exports.onTradeUpdated = onDocumentUpdated("trades/{tradeId}", async (event) => {
   const b = event.data.before.data(), a = event.data.after.data(), tid = event.params.tradeId;
   const link = { k: "trade", id: tid }, both = [a.ownerId, a.applicantId];
+  console.log("FCM notification trigger", {
+    event: "onTradeUpdated",
+    tradeId: tid,
+    targetUid: both.filter(Boolean),
+    tokenCount: null,
+    statusBefore: b.status || null,
+    statusAfter: a.status || null
+  });
   const name = (u) => (u === a.ownerId ? a.ownerName : a.applicantName);
   const other = (u) => (u === a.ownerId ? a.applicantId : a.ownerId);
   const jobs = [];
@@ -2197,6 +2380,17 @@ exports.onTradeUpdated = onDocumentUpdated("trades/{tradeId}", async (event) => 
     if (a.shipped && a.shipped[u] && !(b.shipped && b.shipped[u])) {
       jobs.push(notify(other(u), { text: `${name(u)} さんが決済／発送を完了しました：${a.postGive || "取引"}`, link, title: "発送・決済の更新" }));
     }
+  }
+  if (!jobs.length) {
+    console.log("FCM notification trigger skipped", {
+      event: "onTradeUpdated",
+      tradeId: tid,
+      targetUid: both.filter(Boolean),
+      tokenCount: null,
+      skipReason: "no_notifiable_field_transition",
+      statusBefore: b.status || null,
+      statusAfter: a.status || null
+    });
   }
   await Promise.all(jobs);
 });
