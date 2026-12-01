@@ -641,11 +641,17 @@
     #room-modal:not(.hidden) {
       position: fixed !important;
       inset: 0 !important;
+      top: 0 !important;
+      left: 0 !important;
+      right: 0 !important;
+      bottom: 0 !important;
       z-index: 9999 !important;
       display: flex !important;
+      flex-direction: column;
       width: 100vw;
       height: 100vh;
       height: 100dvh;
+      min-height: 0;
       overflow: hidden;
       padding: 0;
       background: #fff !important;
@@ -655,11 +661,11 @@
     }
     #room-modal > .trade-room-page {
       display: flex;
-      flex: 1 1 auto;
+      flex: 1 1 0%;
       flex-direction: column;
       width: 100%;
       max-width: none;
-      height: 100%;
+      height: auto;
       min-height: 0;
       margin: 0;
       overflow: hidden;
@@ -671,6 +677,7 @@
       z-index: 1;
       box-sizing: content-box;
       flex: 0 0 auto;
+      flex-shrink: 0;
       height: 56px !important;
       background: #fff;
       padding-top: env(safe-area-inset-top, 0px);
@@ -681,7 +688,7 @@
       overflow-y: auto;
       overscroll-behavior-y: contain;
       -webkit-overflow-scrolling: touch;
-      padding-bottom: max(2rem, calc(1.5rem + env(safe-area-inset-bottom, 0px)));
+      padding-bottom: max(40px, env(safe-area-inset-bottom, 0px));
     }
     .trade-room-status-card {
       box-shadow: 0 1px 3px rgba(17, 24, 39, 0.06);
