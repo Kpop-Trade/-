@@ -912,20 +912,23 @@ window.triggerHeartPop = function(button) {
       updateNotifBadge();
       renderNotificationsList();
     };
-    document.getElementById("notifications-list")?.addEventListener("click", (e) => {
-      if (e.target.closest("[data-notif-url]")) return;
-      const card = e.target.closest("[data-notif-id]");
-      if (!card) return;
-      handleNotificationClick(card.dataset.notifId);
-    });
-    document.getElementById("notifications-list")?.addEventListener("keydown", (e) => {
-      if (e.key !== "Enter" && e.key !== " ") return;
-      if (e.target.closest("[data-notif-url]")) return;
-      const card = e.target.closest("[data-notif-id]");
-      if (!card) return;
-      e.preventDefault();
-      handleNotificationClick(card.dataset.notifId);
-    });
+    if (!window.__notificationListHandlersBound) {
+      window.__notificationListHandlersBound = true;
+      document.getElementById("notifications-list")?.addEventListener("click", (e) => {
+        if (e.target.closest("[data-notif-url]")) return;
+        const card = e.target.closest("[data-notif-id]");
+        if (!card) return;
+        handleNotificationClick(card.dataset.notifId);
+      });
+      document.getElementById("notifications-list")?.addEventListener("keydown", (e) => {
+        if (e.key !== "Enter" && e.key !== " ") return;
+        if (e.target.closest("[data-notif-url]")) return;
+        const card = e.target.closest("[data-notif-id]");
+        if (!card) return;
+        e.preventDefault();
+        handleNotificationClick(card.dataset.notifId);
+      });
+    }
 
     window.openFaq = function() { document.getElementById("faq-modal").classList.remove("hidden"); };
     window.closeFaq = function() { document.getElementById("faq-modal").classList.add("hidden"); };

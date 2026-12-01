@@ -323,6 +323,7 @@ exports.sendTestPush = onCall(async (request) => {
 async function notify(uid, { id, text, type = "info", link = null, title = "ILLIT Trade", once = false, guardTradeId = null, sentFlag = null }) {
   const category = inboxCategory({ type, link, text, title });
   const isAutoGo = category === "autogo";
+  const createOnce = once || isAutoGo;
   if (!uid || isAutoGoDummyUid(uid)) {
     console.log("FCM notification skipped", {
       targetUid: uid || null,
@@ -344,7 +345,7 @@ async function notify(uid, { id, text, type = "info", link = null, title = "ILLI
   const notification = {
     text, type, title, link, category, read: false, createdAt: FV.serverTimestamp(), expireAt: expireAt()
   };
-  if (once) {
+  if (createOnce) {
     const created = await db.runTransaction(async (tx) => {
       const [existing, tradeSnap] = await Promise.all([
         tx.get(ref),
@@ -1023,6 +1024,17 @@ exports.onAutoGoEntryCreated = onDocumentCreated(
         poolId: event.params.poolId
       });
     }
+    if (["reserved", "waitlist"].includes(entry.status) &&
+        !isAutoGoTestPool(pool) && !isAutoGoDummyUid(uid) &&
+        pool.createdBy && pool.createdBy !== uid) {
+      await notify(String(pool.createdBy), {
+        id: `autogo_entry_${event.params.poolId}_${event.params.uid}`,
+        text: `「${pool.title || "Auto-GO"}」に新しい参加申込がありました。希望メンバー: ${entry.wantedMember || "未設定"}。`,
+        type: "info",
+        link: { k: "autogo", id: event.params.poolId },
+        title: "⚡ Auto-GO新規参加申込"
+      });
+    }
     if ((pool.status === "active" || pool.status === "activating") && isAutoGoRecruitmentEnded(pool)) {
       await confirmAutoGoEntry(event.params.poolId, uid, pool, event.data.ref);
     } else if (entry.status !== "reserved") {
@@ -1084,13 +1096,16 @@ exports.onAutoGoArrivalOrRevealRegistered = onDocumentUpdated(
     if ((purchaseJustReported || arrivalJustReported) &&
         !isAutoGoTestPool(pool) && !isAutoGoDummyUid(uid)) {
       const eventLabel = purchaseJustReported ? "購入報告" : "到着報告";
-      const adminRecipients = ADMIN_UIDS.filter((adminUid) => adminUid !== uid);
+      const ownerUid = String(pool.createdBy || "");
+      const adminRecipients = Array.from(new Set([...ADMIN_UIDS, ownerUid]))
+        .filter((recipientUid) => recipientUid && recipientUid !== uid);
       console.info("Auto-GO admin notification routing", {
         poolId: event.params.poolId,
         uid,
+        ownerUid: ownerUid || null,
         event: eventLabel,
         recipientCount: adminRecipients.length,
-        skippedSelf: ADMIN_UIDS.length - adminRecipients.length
+        skippedSelf: ADMIN_UIDS.length + (ownerUid ? 1 : 0) - adminRecipients.length
       });
       await Promise.all(adminRecipients.map((adminUid) => notify(adminUid, {
         id: `autogo_${purchaseJustReported ? "purchase_report" : "arrival_report"}_${event.params.poolId}_${uid}`,
@@ -1104,6 +1119,17 @@ exports.onAutoGoArrivalOrRevealRegistered = onDocumentUpdated(
         poolId: event.params.poolId,
         uid,
         reason: "test_pool"
+      });
+    }
+
+    if (revealJustRegistered && !isAutoGoTestPool(pool) && !isAutoGoDummyUid(uid) &&
+        pool.createdBy && pool.createdBy !== uid) {
+      await notify(String(pool.createdBy), {
+        id: `autogo_reveal_report_${event.params.poolId}_${uid}`,
+        text: `「${pool.title || "Auto-GO"}」で参加者が開封結果を登録しました。`,
+        type: "info",
+        link: { k: "autogo", id: event.params.poolId },
+        title: "⚡ Auto-GO開封結果の登録"
       });
     }
 
@@ -2265,12 +2291,16 @@ exports.registerAutoGoDelay = onCall(async (request) => {
       delayedAt: FV.serverTimestamp()
     });
   });
-  const adminRecipients = ADMIN_UIDS.filter((adminUid) => adminUid !== request.auth.uid);
+  const poolSnap = await db.collection("auto_go_pools").doc(poolId).get();
+  const ownerUid = String((poolSnap.data() || {}).createdBy || "");
+  const adminRecipients = Array.from(new Set([...ADMIN_UIDS, ownerUid]))
+    .filter((recipientUid) => recipientUid && recipientUid !== request.auth.uid);
   console.info("Auto-GO delay notification routing", {
     poolId,
     reporterUid: request.auth.uid,
+    ownerUid: ownerUid || null,
     recipientCount: adminRecipients.length,
-    skippedSelf: ADMIN_UIDS.length - adminRecipients.length
+    skippedSelf: ADMIN_UIDS.length + (ownerUid ? 1 : 0) - adminRecipients.length
   });
   await Promise.all(adminRecipients.map((adminUid) => notify(adminUid, {
     id: `autogo_delay_${poolId}_${request.auth.uid}`,

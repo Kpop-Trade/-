@@ -3280,15 +3280,31 @@ window.ILLIT_CARD_ALBUMS = ILLIT_CARD_ALBUMS;
     window.handleNotificationClick = async function(notifId) {
       const n = (userData.notifications || []).find(x => x.id === notifId);
       if (!n) return;
+      const t = n.target || (n.link && n.link.k
+        ? { type: n.link.k === "autogo" ? "autogo" : n.link.k, id: n.link.id }
+        : null);
+      const category = n.category || (n.link?.k === "autogo" ? "autogo" : "");
       // mark read
       if (!n.read) {
         n.read = true;
         userData.notifications = [...userData.notifications];
         saveUserData({ notifications: userData.notifications }).catch(() => {});
+        if ((category === "autogo" || t?.type === "autogo") && currentUser) {
+          updateDoc(doc(db, "users", currentUser.uid, "notifications", notifId), { read: true })
+            .catch(error => console.warn("Auto-GO notification read update failed:", error?.code || error));
+        }
         updateNotifBadge();
       }
       closeNotificationsModal();
-      const t = n.target;
+      if (category === "autogo" || t?.type === "autogo") {
+        const poolId = String(t?.id || n.link?.id || "");
+        if (poolId && typeof window.openAutoGoModal === "function") {
+          window.openAutoGoModal(poolId);
+        } else if (!poolId) {
+          showToast("Auto-GOの企画情報が見つかりませんでした", "error");
+        }
+        return;
+      }
       if (!t || !t.type) return;
       if (t.type === "trade" && t.id) {
         openTrade(t.id);
