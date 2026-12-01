@@ -856,7 +856,7 @@ async function confirmAutoGoEntry(poolId, uid, poolData, entryRef) {
     return;
   }
   await notify(uid, {
-    id: `autogo_purchase_${poolId}`,
+    id: `autogo_purchase_${poolId}_${entryRef.id}`,
     text: `「${poolData.title || "Auto-GO"}」が成立しました。10時間以内に対象商品を購入し、購入日時と商品名が確認できる画面を登録してください。購入URL: ${poolData.purchaseUrl || SITE}`,
     type: "success",
     link: { k: "autogo", id: poolId, purchaseUrl: poolData.purchaseUrl || SITE },
@@ -1511,7 +1511,7 @@ async function closeAutoGoRevealWindow(poolId, poolRef, poolData, options) {
     }
     if (data.status === "matched") {
       return notify(recipientUid, {
-        id: `autogo_match_${poolId}`,
+        id: `autogo_match_${poolId}_${ref.id}`,
         text: data.noMatchResult === true
           ? `「${poolData.title || "Auto-GO"}」の自動マッチングが完了しました。今回は交換対象外となりました。`
           : `「${poolData.title || "Auto-GO"}」の発送先が決まりました。アプリで宛先をご確認ください。`,
@@ -1521,7 +1521,7 @@ async function closeAutoGoRevealWindow(poolId, poolRef, poolData, options) {
       });
     }
     return notify(recipientUid, {
-      id: `autogo_penalty_${poolId}`,
+      id: `autogo_penalty_${poolId}_${ref.id}`,
       text: `「${poolData.title || "Auto-GO"}」の商品内容が期限内に登録されなかったため、参加枠がキャンセルされました。`,
       type: "admin",
       link: { k: "autogo", id: poolId },
@@ -1572,7 +1572,7 @@ exports.processAutoGoDeadlines = onSchedule({
         await Promise.all(entries.docs
           .filter((entry) => entry.data().status !== "cancelled")
           .map((entry) => notify(entry.data().uid || entry.id, {
-            id: `autogo_cancelled_${poolId}`,
+            id: `autogo_cancelled_${poolId}_${entry.id}`,
             text: `「${pool.title || "Auto-GO"}」は募集終了までに最低${minimum}人に達しなかったため中止となりました。`,
             type: "info",
             link: { k: "autogo", id: poolId },
@@ -1627,14 +1627,14 @@ exports.processAutoGoDeadlines = onSchedule({
         if (penalized) {
           const notice = `Auto-GO「${pool.title || poolId}」でマッチング後72時間以内に発送伝票が登録されなかった参加者（UID: ${uid}）を自動除外し、永久参加停止にしました。`;
           await Promise.all(ADMIN_UIDS.map((adminUid) => notify(adminUid, {
-            id: `autogo_unshipped_${poolId}_${uid}`,
+            id: `autogo_unshipped_${poolId}_${entryDoc.id}`,
             text: notice,
             type: "admin",
             link: { k: "autogo", id: poolId },
             title: "⚠️ Auto-GO未発送・永久参加停止"
           })));
           await notify(uid, {
-            id: `autogo_unshipped_${poolId}`,
+            id: `autogo_unshipped_${poolId}_${entryDoc.id}`,
             text: "マッチング後72時間以内に発送伝票が登録されなかったため、Auto-GOへの参加を停止しました。",
             type: "admin",
             link: { k: "autogo", id: poolId },
@@ -1663,7 +1663,7 @@ exports.processAutoGoDeadlines = onSchedule({
         if (expired) {
           await recordAutoGoPenalty(uid, poolId);
           await notify(uid, {
-            id: `autogo_purchase_expired_${poolId}`,
+            id: `autogo_purchase_expired_${poolId}_${entry.id}`,
             text: `「${pool.title || "Auto-GO"}」の購入登録が10時間以内に完了しなかったため、参加枠がキャンセルされました。ペナルティが記録されました。`,
             type: "admin",
             link: { k: "autogo", id: poolId },
@@ -2109,19 +2109,16 @@ exports.reserveAutoGoEntry = onCall(async (request) => {
     ? poolRef.collection("reservationRequests").doc(`${uid}_${reservationId}`)
     : null;
   const isWonheeMember = (m) => /ウォンヒ|wonhee/i.test(String(m || ""));
-  const existingUserEntriesSnap = await poolRef.collection("entries").where("uid", "==", uid).get();
-  const hasPrimaryDoc = existingUserEntriesSnap.docs.some((d) => d.id === uid);
-  const entryDocId = hasPrimaryDoc ? `${uid}_${Date.now()}_${Math.random().toString(36).slice(2, 6)}` : uid;
-  const entryRef = poolRef.collection("entries").doc(entryDocId);
+  const primaryEntryRef = poolRef.collection("entries").doc(uid);
   const shippingRef = db.collection("users").doc(uid).collection("private").doc("shipping");
   let assignedMember = wantedMember;
   let assignedRank = 1;
   let duplicateRequest = false;
   let poolForResponse = {};
   await db.runTransaction(async (tx) => {
-    const [poolSnap, entrySnap, userSnap, privateShipSnap, reservationSnap, userEntriesSnap] = await Promise.all([
+    const [poolSnap, primaryEntrySnap, userSnap, privateShipSnap, reservationSnap, userEntriesSnap] = await Promise.all([
       tx.get(poolRef),
-      tx.get(entryRef),
+      tx.get(primaryEntryRef),
       tx.get(db.collection("users").doc(uid)),
       tx.get(shippingRef),
       reservationRef ? tx.get(reservationRef) : Promise.resolve(null),
@@ -2134,7 +2131,9 @@ exports.reserveAutoGoEntry = onCall(async (request) => {
       assignedMember = reservationSnap.data().wantedMember || wantedMember;
       return;
     }
-    if (entrySnap.exists) throw new HttpsError("already-exists", "already reserved this slot");
+    const hasPrimaryDoc = primaryEntrySnap.exists || userEntriesSnap.docs.some((entry) => entry.id === uid);
+    const entryDocId = hasPrimaryDoc ? `${uid}_${reservationId || randomUUID()}` : uid;
+    const entryRef = poolRef.collection("entries").doc(entryDocId);
     const user = userSnap.exists ? userSnap.data() : {};
     if (user.autoGoBanned === true) {
       throw new HttpsError("permission-denied", "this account is banned from Auto-GO");

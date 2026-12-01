@@ -3314,15 +3314,18 @@ ${currentPoolData.title}
       }
     }
 
-    const statusBox = document.getElementById("ag-status-box");
-    if (statusBox && activeMine.length > 0) {
+    const statusBox = document.getElementById("ag-my-status-box");
+    if (statusBox) {
       let badgeList = document.getElementById("ag-multi-slot-summary");
-      if (!badgeList) {
+      if (!activeMine.length) {
+        badgeList?.remove();
+      } else if (!badgeList) {
         badgeList = document.createElement("div");
         badgeList.id = "ag-multi-slot-summary";
         badgeList.className = "mb-2.5 rounded-2xl border border-purple-200 bg-purple-50/80 p-2.5 space-y-1.5";
         statusBox.prepend(badgeList);
       }
+      if (!activeMine.length) return;
       const poolRecruiting = typeof currentPoolData !== "undefined" && currentPoolData && currentPoolData.status === "recruiting";
       badgeList.innerHTML = `
         <div class="flex items-center justify-between text-[11px] font-black text-purple-950">
