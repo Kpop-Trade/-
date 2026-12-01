@@ -344,6 +344,7 @@ window.ILLIT_CARD_ALBUMS = ILLIT_CARD_ALBUMS;
     let myTrades = [], myAutoGoEntries = [], myOwnedPosts = [], myAutoGoPools = {}, myTradeShipping = {}, myTodoReviews = {};
     let unsubTrades = null, unsubAutoGoEntries = null, unsubOwnedPosts = null, unsubTodoAutoGoPoolsList = null, unsubTodoAutoGoEntries = {}, todoAutoGoEntriesByPool = {}, unsubTodoTradeShipping = {}, unsubTodoReviews = {}, todoRefreshTimer = null;
     let groupJoins = {}, unsubJoins = null, currentTrade = null, roomMessages = [], unsubRoom = null, unsubMsgs = null, unsubTradeShipping = null, roomTradeShipping = {};
+    let roomAddressEditing = false;
     let reviewState = { tradeId: null, done: null }, selectedRating = 0, sendingImage = false, roomBoxKey = null, userData = { profile: {}, blocked: [], likes: [], reads: {}, notifications: [], cancelHistory: [], myCards: {}, collectionPublic: false, customCards: [], cardWatch: {}, points: 0, pointHistory: [], inviteCode: "", loginStamps: [], lastLoginBonusDate: "", registrationBonusGranted: false, profileBonusGranted: false, referredBy: "" };
     let loginCalendarData = null;
     let dailyBonusRequestUid = null;
@@ -1474,6 +1475,13 @@ window.triggerHeartPop = function(button) {
       });
       return out;
     }
+    function pickTradeShippingFields(source) {
+      const out = {};
+      ["name", "zip", "address1", "address2", "phone"].forEach((key) => {
+        if (source && source[key] != null) out[key] = String(source[key]).trim();
+      });
+      return out;
+    }
     function stripShippingFromProfile(profile) {
       const next = { ...(profile || {}) };
       SHIPPING_PII_KEYS.forEach((key) => { delete next[key]; });
@@ -1528,18 +1536,8 @@ window.triggerHeartPop = function(button) {
         return profile;
       }
     }
-    async function clearTradeShippingDocs(tradeId) {
-      if (!tradeId) return;
-      try {
-        const snap = await getDocs(collection(db, "trades", tradeId, "shipping"));
-        await Promise.all(snap.docs.map((d) => deleteDoc(d.ref)));
-      } catch (e) {
-        console.warn("clear trade shipping:", e?.code || e);
-      }
-    }
     window.loadPrivateShipping = loadPrivateShipping;
     window.savePrivateShipping = savePrivateShipping;
-    window.clearTradeShippingDocs = clearTradeShippingDocs;
     window.pickShippingFields = pickShippingFields;
     function updateUserAvatar() {
       const avatar = document.getElementById("user-avatar");
@@ -3141,39 +3139,114 @@ window.triggerHeartPop = function(button) {
     }
     window.getMyShipping = getMyShipping;
 
-    window.sendMyAddress = async function() {
-      if (!currentTrade || !currentUser) return;
-      let ship = getMyShipping();
-      if (!ship.zip || !ship.address1 || !ship.name) {
-        try {
-          ship = { ...ship, ...(await loadPrivateShipping(currentUser.uid)) };
-          mergeShippingIntoLocalProfile(ship);
-        } catch (e) {}
+    async function shareMyAddress(fields) {
+      if (!currentTrade || currentTrade.status !== "shipping" || !currentUser) return;
+      const ship = pickTradeShippingFields(fields);
+      if (!ship.name || !ship.zip || !ship.address1) {
+        showToast("宛名・郵便番号・住所を入力してください", "error");
+        roomAddressEditing = true;
+        renderRoomAddressBox();
+        return;
       }
-      if (!ship.zip || !ship.address1 || !ship.name) {
-        /* alert hidden */ console.log("マイページから住所を入力してください。");
-        openProfileModal("address");
+      if (!/^\d{3}-?\d{4}$/.test(ship.zip)) {
+        showToast("郵便番号は7桁で入力してください", "error");
+        roomAddressEditing = true;
+        renderRoomAddressBox();
+        return;
+      }
+      await savePrivateShipping(fields);
+      await setDoc(tradeShippingRef(currentTrade.id, currentUser.uid), {
+        ...ship,
+        sharedAt: serverTimestamp(),
+        sharedBy: currentUser.uid
+      });
+      roomTradeShipping[currentUser.uid] = {
+        ...ship,
+        sharedAt: new Date(),
+        sharedBy: currentUser.uid
+      };
+      roomAddressEditing = false;
+      renderRoomAddressBox();
+      updateBadge();
+      renderTodoListIfOpen();
+      showToast("配送先をこの取引の相手に開示しました", "success");
+    }
+    window.sendMyAddress = async function() {
+      if (!currentTrade || currentTrade.status !== "shipping" || !currentUser) return;
+      let ship = getMyShipping();
+      try {
+        const privateShipping = await loadPrivateShipping(currentUser.uid);
+        ship = { ...ship, ...privateShipping };
+        mergeShippingIntoLocalProfile(ship);
+      } catch (e) {
+        console.warn("trade shipping address lookup:", e?.code || e);
+      }
+      if (!ship.name?.trim() || !ship.zip?.trim() || !ship.address1?.trim()) {
+        roomAddressEditing = true;
+        renderRoomAddressBox();
         return;
       }
       try {
-        await setDoc(tradeShippingRef(currentTrade.id, currentUser.uid), {
-          ...pickShippingFields(ship),
-          sharedAt: serverTimestamp(),
-          sharedBy: currentUser.uid
-        }, { merge: true });
-        await postMessage({
-          senderId: currentUser.uid,
-          senderName: getMyDisplayName(),
-          text: "【配送先情報を共有しました】取引ルーム上部の「配送先の共有」から確認できます。",
-          createdAt: serverTimestamp()
-        });
-        renderRoomAddressBox();
-        updateBadge();
-        renderTodoListIfOpen();
-        showToast("配送先を相手と共有しました", "success");
+        await shareMyAddress(ship);
       } catch (e) {
-        console.error(e);
+        console.error("share trade shipping address failed:", e);
         showToast("配送先の共有に失敗しました", "error");
+      }
+    };
+    window.editMyShipping = async function() {
+      if (!currentTrade || currentTrade.status !== "shipping" || !currentUser) return;
+      try {
+        mergeShippingIntoLocalProfile(await loadPrivateShipping(currentUser.uid));
+      } catch (e) {
+        console.warn("trade shipping address edit lookup:", e?.code || e);
+      }
+      roomAddressEditing = true;
+      renderRoomAddressBox();
+    };
+    window.cancelMyShippingEdit = function() {
+      roomAddressEditing = false;
+      renderRoomAddressBox();
+    };
+    window.saveAndShareMyAddress = async function(event) {
+      event?.preventDefault();
+      if (!currentTrade || currentTrade.status !== "shipping" || !currentUser) return;
+      const fields = {
+        name: document.getElementById("trade-shipping-name")?.value.trim() || "",
+        zip: document.getElementById("trade-shipping-zip")?.value.trim() || "",
+        address1: document.getElementById("trade-shipping-address1")?.value.trim() || "",
+        address2: document.getElementById("trade-shipping-address2")?.value.trim() || "",
+        phone: document.getElementById("trade-shipping-phone")?.value.trim() || ""
+      };
+      if (!fields.name || !fields.zip || !fields.address1) {
+        showToast("宛名・郵便番号・住所を入力してください", "error");
+        return;
+      }
+      if (!/^\d{3}-?\d{4}$/.test(fields.zip)) {
+        showToast("郵便番号は7桁で入力してください", "error");
+        return;
+      }
+      try {
+        await shareMyAddress(fields);
+      } catch (e) {
+        console.error("save and share trade shipping address failed:", e);
+        showToast("配送先の保存・共有に失敗しました", "error");
+      }
+    };
+    window.copyTradeShipping = async function(uid) {
+      const ship = roomTradeShipping[uid];
+      if (!ship || !ship.name || !ship.zip || !ship.address1) return;
+      const address = [
+        ship.name,
+        `〒${ship.zip}`,
+        `${ship.address1}${ship.address2 ? " " + ship.address2 : ""}`,
+        ...(ship.phone ? [`電話番号: ${ship.phone}`] : [])
+      ].join("\n");
+      try {
+        await navigator.clipboard.writeText(address);
+        showToast("配送先をコピーしました", "success");
+      } catch (e) {
+        console.warn("copy trade shipping address failed:", e);
+        showToast("コピーできませんでした。ブラウザの権限を確認してください", "error");
       }
     };
     window.copyPayPayId = function(idStr) { navigator.clipboard.writeText(idStr).then(()=>/* alert hidden */ console.log("コピーしました！")).catch(()=>{}); };
@@ -7379,6 +7452,8 @@ window.renderHomeThemeSections = function(entries, cardHtmlById) {
               senderName: getMyDisplayName(),
               text: imageIndex === 0 ? "交換を申し込みました" : "差し出しトレカ画像",
               image: exchangeSubmission.images[imageIndex],
+              isSystem: true,
+              systemType: "exchange_offer",
               createdAt: serverTimestamp(),
               deviceId: deviceId
             });
@@ -8168,6 +8243,7 @@ window.renderHomeThemeSections = function(entries, cardHtmlById) {
       if (unsubMsgs) { unsubMsgs(); unsubMsgs = null; }
       if (unsubTradeShipping) { unsubTradeShipping(); unsubTradeShipping = null; }
       roomTradeShipping = {};
+      roomAddressEditing = false;
       currentTrade = null; roomMessages = []; roomPhotos = []; roomPhotosFor = null; roomBoxKey = null; roomActionsKey = null; reviewState = { tradeId: null, done: null }; selectedRating = 0;
     }
     async function loadRoomPhotos(t) {
@@ -8180,7 +8256,7 @@ window.renderHomeThemeSections = function(entries, cardHtmlById) {
         <div>お名前: ${escapeHtml(ship.name)}</div>
         <div>郵便番号: 〒${escapeHtml(ship.zip)}</div>
         <div>住所: ${escapeHtml(ship.address1)}${ship.address2 ? " " + escapeHtml(ship.address2) : ""}</div>
-        <div>電話番号: ${escapeHtml(ship.phone || "なし")}</div>
+        ${ship.phone ? `<div>電話番号: ${escapeHtml(ship.phone)}</div>` : ""}
       </div>`;
     }
     function renderRoomAddressBox() {
@@ -8188,18 +8264,56 @@ window.renderHomeThemeSections = function(entries, cardHtmlById) {
       if (!el) return;
       if (!currentTrade || currentTrade.status !== "shipping") { el.innerHTML = ""; return; }
       const uid = currentUser?.uid;
+      if (!uid || !Array.isArray(currentTrade.participants) || !currentTrade.participants.includes(uid)) {
+        el.innerHTML = "";
+        return;
+      }
       const otherId = currentTrade.ownerId === uid ? currentTrade.applicantId : currentTrade.ownerId;
       const mine = (roomTradeShipping && roomTradeShipping[uid]) || {};
       const theirs = (roomTradeShipping && roomTradeShipping[otherId]) || {};
-      const myShared = !!(mine.name && mine.zip && mine.address1);
-      const theirShared = !!(theirs.name && theirs.zip && theirs.address1);
-      el.innerHTML = `<div class="bg-white/60 rounded-xl p-3 border border-white space-y-2 shadow-sm">
-        <div class="flex items-center justify-between gap-2">
-          <div class="text-xs font-medium text-gray-800">📦 配送先の共有</div>
-          <button onclick="sendMyAddress()" class="bg-white/80 hover:bg-white text-illit-darkPurple font-medium text-xs px-4 py-2 rounded-full transition shadow-md border border-white">${myShared ? "住所を再送する" : "住所を送る"}</button>
+      const myShared = !!(mine.sharedBy === uid && mine.sharedAt && mine.name && mine.zip && mine.address1);
+      const theirShared = !!(theirs.sharedBy === otherId && theirs.sharedAt && theirs.name && theirs.zip && theirs.address1);
+      const ship = getMyShipping();
+      const editor = roomAddressEditing ? `<form onsubmit="saveAndShareMyAddress(event)" class="rounded-xl border border-purple-200 bg-white/80 p-3 space-y-2">
+        <p class="text-[11px] font-bold text-gray-800">開示する配送先を確認してください</p>
+        <label class="block text-[10px] font-medium text-gray-600">宛名
+          <input id="trade-shipping-name" required maxlength="100" autocomplete="name" value="${escapeHtml(ship.name)}" class="mt-1 w-full rounded-lg border border-gray-200 px-3 py-2 text-sm text-gray-900">
+        </label>
+        <label class="block text-[10px] font-medium text-gray-600">郵便番号
+          <input id="trade-shipping-zip" required maxlength="8" inputmode="numeric" autocomplete="postal-code" placeholder="123-4567" value="${escapeHtml(ship.zip)}" class="mt-1 w-full rounded-lg border border-gray-200 px-3 py-2 text-sm text-gray-900">
+        </label>
+        <label class="block text-[10px] font-medium text-gray-600">住所
+          <input id="trade-shipping-address1" required maxlength="200" autocomplete="street-address" value="${escapeHtml(ship.address1)}" class="mt-1 w-full rounded-lg border border-gray-200 px-3 py-2 text-sm text-gray-900">
+        </label>
+        <label class="block text-[10px] font-medium text-gray-600">建物名・部屋番号（任意）
+          <input id="trade-shipping-address2" maxlength="200" value="${escapeHtml(ship.address2)}" class="mt-1 w-full rounded-lg border border-gray-200 px-3 py-2 text-sm text-gray-900">
+        </label>
+        <label class="block text-[10px] font-medium text-gray-600">電話番号（任意）
+          <input id="trade-shipping-phone" type="tel" maxlength="30" autocomplete="tel" value="${escapeHtml(ship.phone)}" class="mt-1 w-full rounded-lg border border-gray-200 px-3 py-2 text-sm text-gray-900">
+        </label>
+        <p class="text-[10px] text-gray-500">配送先情報はこの取引の相手だけに表示され、取引終了後に削除されます。</p>
+        <div class="flex gap-2">
+          <button type="submit" class="flex-1 rounded-full bg-purple-700 px-3 py-2 text-xs font-bold text-white">保存して相手に開示</button>
+          <button type="button" onclick="cancelMyShippingEdit()" class="rounded-full border border-gray-200 bg-white px-3 py-2 text-xs font-bold text-gray-600">キャンセル</button>
         </div>
-        <div class="text-[10px] text-gray-600">あなた: ${myShared ? "共有済み" : "未共有"} ／ 相手: ${theirShared ? "共有済み" : "未共有"}</div>
-        ${theirShared ? `<div class="text-[11px] font-bold text-gray-700">相手の配送先</div>${formatTradeShippingHtml(theirs)}` : `<p class="text-[10px] text-gray-500">相手が住所を送ると、ここに表示されます（公開プロフィールには保存されません）。</p>`}
+      </form>` : "";
+      const ownAction = myShared
+        ? `<button type="button" onclick="editMyShipping()" class="w-full rounded-xl border border-emerald-300 bg-emerald-50 px-3 py-2.5 text-xs font-bold text-emerald-800">✅ 配送先を開示済み（内容を確認・再編集）</button>`
+        : `<button type="button" onclick="sendMyAddress()" class="w-full rounded-xl border border-purple-300 bg-purple-700 px-3 py-2.5 text-xs font-bold text-white shadow-sm">📮 配送先情報を相手に開示する</button>`;
+      el.innerHTML = `<div class="rounded-2xl border border-purple-200 bg-gradient-to-br from-purple-50/95 to-white/90 p-3.5 shadow-sm space-y-3">
+        <div>
+          <div class="text-sm font-bold text-gray-900">📦 配送先情報の共有</div>
+          <p class="mt-1 text-[10px] leading-relaxed text-gray-600">入力した配送先は、この取引の相手だけに開示されます。</p>
+        </div>
+        ${ownAction}
+        ${myShared ? `<div class="rounded-xl border border-emerald-100 bg-white/70 p-2"><p class="text-[10px] font-bold text-emerald-800">あなたの開示済み配送先</p>${formatTradeShippingHtml(mine)}</div>` : ""}
+        ${editor}
+        <div class="rounded-xl border border-gray-200 bg-white/70 p-2.5">
+          <p class="text-[11px] font-bold text-gray-800">📦 相手の配送先情報</p>
+          ${theirShared
+            ? `${formatTradeShippingHtml(theirs)}<button type="button" onclick="copyTradeShipping('${escapeHtml(otherId)}')" class="mt-2 w-full rounded-full border border-purple-200 bg-white px-3 py-2 text-[11px] font-bold text-purple-800">ワンタップコピー</button>`
+            : `<p class="mt-1 text-[10px] text-gray-500">相手の配送先開示待ちです</p>`}
+        </div>
       </div>`;
     }
     const PAYPAY_LINK_RE = /^https:\/\/(pay\.)?paypay\.ne\.jp\/[^\s]+$/;
@@ -8318,17 +8432,28 @@ window.openAzukariApp = function() {
 
     window.copyAmount = function(amt) { navigator.clipboard.writeText(String(amt)).then(()=>/* alert hidden */ console.log(`コピー完了`)).catch(()=>{}); };
 
+    function syncRoomShippingSubscription(tradeId, status) {
+      if (status !== "shipping") {
+        if (unsubTradeShipping) { unsubTradeShipping(); unsubTradeShipping = null; }
+        roomTradeShipping = {};
+        renderRoomAddressBox();
+        return;
+      }
+      if (unsubTradeShipping) return;
+      unsubTradeShipping = onSnapshot(collection(db, "trades", tradeId, "shipping"), (snap) => {
+        roomTradeShipping = {};
+        snap.docs.forEach((d) => { roomTradeShipping[d.id] = d.data() || {}; });
+        renderRoomAddressBox();
+      }, (err) => console.warn("trade shipping snapshot:", err?.code || err));
+    }
     window.openTrade = function(id) {
       closeTradesModal(); closeDetailModal(); cleanupRoom();
       document.body.classList.add("trade-room-open");
       document.getElementById("room-messages").innerHTML = ""; document.getElementById("room-modal").classList.remove("hidden");
       unsubRoom = onSnapshot(doc(db, "trades", id), (snap) => {
         if (!snap.exists()) { closeRoom(); return; }
-        const prevStatus = currentTrade && currentTrade.status;
         currentTrade = { id: snap.id, ...snap.data() };
-        if (currentTrade.status === "completed" && prevStatus && prevStatus !== "completed") {
-          clearTradeShippingDocs(currentTrade.id);
-        }
+        syncRoomShippingSubscription(id, currentTrade.status);
         renderRoom();
     if (typeof renderRoomTaskBanner === "function") renderRoomTaskBanner();
         const boxKey = currentTrade.id + ":" + currentTrade.status;
@@ -8338,11 +8463,6 @@ window.openAzukariApp = function() {
         advanceIfNeeded(); checkReview();
       });
       unsubMsgs = onSnapshot(query(collection(db, "trades", id, "messages"), orderBy("createdAt", "asc")), (snap) => { roomMessages = snap.docs.map(d => d.data()); renderMessages(); });
-      unsubTradeShipping = onSnapshot(collection(db, "trades", id, "shipping"), (snap) => {
-        roomTradeShipping = {};
-        snap.docs.forEach((d) => { roomTradeShipping[d.id] = d.data() || {}; });
-        renderRoomAddressBox();
-      }, (err) => console.warn("trade shipping snapshot:", err?.code || err));
     };
     window.closeRoom = function() {
       document.getElementById("room-modal").classList.add("hidden");
@@ -8361,8 +8481,7 @@ window.openAzukariApp = function() {
       } else if (t.status === "shipping" && both("received")) { next = "completed"; }
       if (next) {
         updateDoc(doc(db, "trades", t.id), { status: next, updatedAt: serverTimestamp() })
-          .then(() => { if (next === "completed") clearTradeShippingDocs(t.id); })
-          .catch(()=>{});
+          .catch((error) => console.warn("advance trade status failed:", error?.code || error));
       }
     }
     function reviewFormHtml(buttonClass) {
@@ -8733,7 +8852,6 @@ window.openAzukariApp = function() {
             try {
               await updateDoc(doc(db, "trades", tradeId), { status: "completed", updatedAt: serverTimestamp() });
               currentTrade.status = "completed";
-              await clearTradeShippingDocs(tradeId);
             } catch (error) {
               console.error(error);
               showToast("取引完了の保存に失敗しました", "error");
@@ -8880,7 +8998,6 @@ window.openAzukariApp = function() {
         if (ownerReceived && applicantReceived && trade.status !== "completed" && trade.status !== "cancelled") {
           await updateDoc(doc(db, "trades", trade.id), { status: "completed", updatedAt: serverTimestamp() });
           trade.status = "completed";
-          await clearTradeShippingDocs(trade.id);
         }
         reviewState = { tradeId: trade.id, done: true };
         myTodoReviews[trade.id] = true;

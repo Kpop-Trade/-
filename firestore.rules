@@ -466,11 +466,33 @@ service cloud.firestore {
 
       // 取引当事者のみが読める配送先共有（完了後に自動削除）
       match /shipping/{userId} {
-        allow read: if isAdmin() || isTradeParticipant(tradeId);
+        allow read: if isTradeParticipant(tradeId)
+          && get(/databases/$(database)/documents/trades/$(tradeId)).data.status == 'shipping';
         allow create, update: if isNotSuspended()
           && request.auth.uid == userId
-          && isTradeParticipant(tradeId);
-        allow delete: if isAdmin() || isTradeParticipant(tradeId);
+          && isTradeParticipant(tradeId)
+          && get(/databases/$(database)/documents/trades/$(tradeId)).data.status == 'shipping'
+          && request.resource.data.keys().hasOnly([
+            'name', 'zip', 'address1', 'address2', 'phone', 'sharedAt', 'sharedBy'
+          ])
+          && request.resource.data.keys().hasAll([
+            'name', 'zip', 'address1', 'sharedAt', 'sharedBy'
+          ])
+          && request.resource.data.name is string
+          && request.resource.data.name.size() > 0
+          && request.resource.data.name.size() <= 100
+          && request.resource.data.zip is string
+          && request.resource.data.zip.matches('^[0-9]{3}-?[0-9]{4}$')
+          && request.resource.data.address1 is string
+          && request.resource.data.address1.size() > 0
+          && request.resource.data.address1.size() <= 200
+          && (!('address2' in request.resource.data) ||
+            (request.resource.data.address2 is string && request.resource.data.address2.size() <= 200))
+          && (!('phone' in request.resource.data) ||
+            (request.resource.data.phone is string && request.resource.data.phone.size() <= 30))
+          && request.resource.data.sharedAt is timestamp
+          && request.resource.data.sharedBy == request.auth.uid;
+        allow delete: if false;
       }
     }
 

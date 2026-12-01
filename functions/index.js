@@ -2454,7 +2454,23 @@ exports.onTradeCreated = onDocumentCreated("trades/{tradeId}", async (event) => 
 
 // ===== メッセージ → 相手へ（取引ごとに1件へ集約） =====
 exports.onMessageCreated = onDocumentCreated("trades/{tradeId}/messages/{msgId}", async (event) => {
-  const m = event.data.data(), tid = event.params.tradeId;
+  const m = event.data.data() || {}, tid = event.params.tradeId;
+  const messageType = String(m.type || m.messageType || "").toLowerCase();
+  const systemText = String(m.text || "").trim();
+  if (m.isSystem === true ||
+      m.system === true ||
+      ["system", "status", "trade_offer", "status_change"].includes(messageType) ||
+      /^(?:交換を申し込みました|差し出しトレカ画像|【配送先情報を共有しました】|合意が成立しました|取引が完了しました|(?:交換|取引)申請(?:が)?(?:届き|受け付け)|(?:ステータス|状態)(?:が|を).*(?:変更|更新))/.test(systemText)) {
+    console.info("FCM notification skipped", {
+      event: "onMessageCreated",
+      tradeId: tid,
+      messageId: event.params.msgId,
+      targetUid: null,
+      tokenCount: 0,
+      skipReason: "system_message"
+    });
+    return;
+  }
   const ts = await db.collection("trades").doc(tid).get();
   if (!ts.exists) {
     console.log("FCM notification trigger skipped", {
@@ -2579,6 +2595,7 @@ exports.onTradeUpdated = onDocumentUpdated("trades/{tradeId}", async (event) => 
         const by = a.cancelledBy || (a.cancelRequest && a.cancelRequest.by);
         if (by) jobs.push(notify(other(by), { text: `${name(by)} さんが取引をキャンセルしました：${a.postGive}`, link, title: "取引がキャンセル" }));
       }
+      jobs.push(clearTradeShippingCollection(tid));
     }
   }
 
