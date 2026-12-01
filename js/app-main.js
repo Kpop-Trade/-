@@ -1441,6 +1441,22 @@ window.triggerHeartPop = function(button) {
       } catch (e) { console.warn("announce load", e); }
     }
     function saveUserData(data) { return setDoc(doc(db, "users", currentUser.uid), data, { merge: true }); }
+    async function sendNotificationRequest(uid, requestId, data) {
+      if (!currentUser || !uid) throw new Error("通知の送信先またはログインユーザーが不明です");
+      if (data.source === "admin" &&
+          (typeof data.text !== "string" || !data.text.trim() || data.text.length > 300 ||
+           typeof data.title !== "string" || data.title.length > 100)) {
+        throw new Error("通知本文は1〜300文字、タイトルは100文字以内で入力してください");
+      }
+      const requestRef = requestId
+        ? doc(db, "users", uid, "notification_requests", requestId)
+        : doc(collection(db, "users", uid, "notification_requests"));
+      await setDoc(requestRef, {
+        ...data,
+        senderId: currentUser.uid,
+        createdAt: serverTimestamp()
+      });
+    }
 
     // ===== 配送先個人情報（非公開サブコレクション） =====
     const SHIPPING_PII_KEYS = ["name", "zip", "address1", "address2", "phone"];
@@ -2318,21 +2334,17 @@ window.triggerHeartPop = function(button) {
       const msg = prompt(`【${name}】への警告メッセージを入力してください:\n(相手の通知一覧に運営からのメッセージとして届きます)`);
       if (!msg) return;
       try {
-        const userRef = doc(db, "users", uid);
-        const snap = await getDoc(userRef);
-        const data = snap.exists() ? snap.data() : {};
-        const list = Array.isArray(data.notifications) ? [...data.notifications] : [];
-        list.unshift({ 
-          id: "admin_warn_" + Date.now(), 
-          text: `【運営より警告】${msg}`, 
-          type: "admin", 
-          read: false, 
-          createdAt: Date.now() 
+        await sendNotificationRequest(uid, null, {
+          source: "admin",
+          text: `【運営より警告】${msg}`,
+          title: "運営からの警告",
+          type: "admin"
         });
-        capNotifications(list);
-        await updateDoc(userRef, { notifications: list });
         /* alert hidden */ console.log("警告を送信しました。");
-      } catch (e) { /* alert hidden */ console.log("送信に失敗しました。"); }
+      } catch (e) {
+        console.error("adminSendWarning notification request failed:", e);
+        /* alert hidden */ console.log("送信に失敗しました。");
+      }
     };
 
     // 通報者・問い合わせ者などへの個別返信（通知に届く）
@@ -2342,24 +2354,15 @@ window.triggerHeartPop = function(button) {
       const msg = prompt(`【${label}】への返信を入力してください:\n(相手の通知一覧に「運営からの返信」として届きます)`);
       if (!msg || !msg.trim()) return;
       try {
-        const userRef = doc(db, "users", uid);
-        const snap = await getDoc(userRef);
-        if (!snap.exists()) return /* alert hidden */ console.log("ユーザーデータが見つかりません。");
-        const data = snap.data() || {};
-        const list = Array.isArray(data.notifications) ? [...data.notifications] : [];
-        list.unshift({
-          id: "admin_reply_" + Date.now(),
+        await sendNotificationRequest(uid, null, {
+          source: "admin",
           text: `【運営からの返信】${msg.trim()}`,
-          type: "admin",
-          read: false,
-          createdAt: Date.now()
+          title: "運営からの返信",
+          type: "admin"
         });
-        capNotifications(list);
-        await updateDoc(userRef, { notifications: list });
         /* alert hidden */ console.log("返信を送信しました。相手の通知一覧に届きます。");
       } catch (e) {
-        console.error("buildAndDownloadCardPackZip error:", e);
-        /* alert hidden */ console.log("ZIP生成エラー: " + (e && e.stack ? e.stack : (e.message || e)));
+        console.error("adminReplyUser notification request failed:", e);
         /* alert hidden */ console.log("返信の送信に失敗しました。\n" + (e?.message || e));
       }
     };
@@ -2463,15 +2466,12 @@ window.triggerHeartPop = function(button) {
         const replies = Array.isArray(data.replies) ? [...data.replies] : [];
         replies.push({ text: msg.trim(), at: Date.now(), by: currentUser.uid });
         await updateDoc(ref, { replies, status: "replied", updatedAt: serverTimestamp() });
-        // 通知
-        const userRef = doc(db, "users", uid);
-        const us = await getDoc(userRef);
-        if (us.exists()) {
-          const list = Array.isArray(us.data().notifications) ? [...us.data().notifications] : [];
-          list.unshift({ id: "admin_reply_" + Date.now(), text: "【運営からの返信】" + msg.trim(), type: "admin", read: false, createdAt: Date.now() });
-          capNotifications(list);
-          await updateDoc(userRef, { notifications: list });
-        }
+        await sendNotificationRequest(uid, null, {
+          source: "admin",
+          text: "【運営からの返信】" + msg.trim(),
+          title: "運営からの返信",
+          type: "admin"
+        });
         await logAdminAction("inquiry_reply", inquiryId, msg.trim().slice(0, 80));
         /* alert hidden */ console.log("返信しました。");
         loadAdminData();
@@ -2488,14 +2488,12 @@ window.triggerHeartPop = function(button) {
         const replies = Array.isArray(data.replies) ? [...data.replies] : [];
         replies.push({ text: msg.trim(), at: Date.now(), by: currentUser.uid });
         await updateDoc(ref, { replies, status: "replied", updatedAt: serverTimestamp() });
-        const userRef = doc(db, "users", reporterId);
-        const us = await getDoc(userRef);
-        if (us.exists()) {
-          const list = Array.isArray(us.data().notifications) ? [...us.data().notifications] : [];
-          list.unshift({ id: "admin_reply_" + Date.now(), text: "【運営からの返信】" + msg.trim(), type: "admin", read: false, createdAt: Date.now() });
-          capNotifications(list);
-          await updateDoc(userRef, { notifications: list });
-        }
+        await sendNotificationRequest(reporterId, null, {
+          source: "admin",
+          text: "【運営からの返信】" + msg.trim(),
+          title: "運営からの返信",
+          type: "admin"
+        });
         await logAdminAction("report_reply", reportId, msg.trim().slice(0, 80));
         /* alert hidden */ console.log("返信しました。");
         loadAdminData();
@@ -2639,23 +2637,29 @@ window.triggerHeartPop = function(button) {
         const usersSnap = await getDocs(collection(db, "users"));
         const total = usersSnap.size; let done = 0;
         statusEl.innerText = `送信中… 0 / ${total}`;
-        const notifItem = { id: "b_" + Date.now() + "_" + Math.random().toString(36).slice(2, 7), text: message, type: "admin", read: false, createdAt: Date.now() };
         const docs = usersSnap.docs; const chunkSize = 20;
+        let failed = 0;
         for (let i = 0; i < docs.length; i += chunkSize) {
           const chunk = docs.slice(i, i + chunkSize);
           await Promise.all(chunk.map(async (userDoc) => {
             try {
-              const data = userDoc.data() || {};
-              const list = Array.isArray(data.notifications) ? [...data.notifications] : [];
-              list.unshift(notifItem);
-              capNotifications(list);
-              await updateDoc(doc(db, "users", userDoc.id), { notifications: list });
-            } catch (e) {}
+              await sendNotificationRequest(userDoc.id, null, {
+                source: "admin",
+                text: message,
+                title: "運営からのお知らせ",
+                type: "admin"
+              });
+            } catch (e) {
+              failed++;
+              console.warn("broadcast notification request failed", userDoc.id, e?.code || e);
+            }
             done++; statusEl.innerText = `送信中… ${done} / ${total}`;
           }));
         }
-        statusEl.innerText = `✅ 完了！ ${total}人に送信しました。`;
-        showToast("一斉通知を送信しました！", "success");
+        statusEl.innerText = failed
+          ? `⚠️ ${total - failed}人に送信、${failed}人は失敗しました。`
+          : `✅ 完了！ ${total}人に送信しました。`;
+        showToast(failed ? `${failed}人への通知送信に失敗しました` : "一斉通知を送信しました！", failed ? "error" : "success");
         msgEl.value = "";
       } catch (e) {
         statusEl.innerText = "送信に失敗しました。";
@@ -4573,7 +4577,7 @@ window.triggerHeartPop = function(button) {
           }
           if (item.photos[0]?.full) enqueuePostImageVector(ref.id, item.photos[0].full);
           if (item.catalogCardId) {
-            notifyCardWatchers(item.catalogCardId, item.catalogCardName || item.give, ref.id).catch(function() {});
+            notifyCardWatchers(item.catalogCardId, ref.id).catch(function() {});
           }
         }
         if (typeof clearSellListingDraft === "function") clearSellListingDraft();
@@ -4591,30 +4595,20 @@ window.triggerHeartPop = function(button) {
       }
     };
 
-    async function notifyCardWatchers(cardId, cardName, postId) {
+    async function notifyCardWatchers(cardId, postId) {
       if (!cardId || !currentUser) return;
       try {
         const snap = await getDocs(collection(db, "cardWatchers", cardId, "users"));
         const targets = snap.docs.map(d => d.id).filter(uid => uid !== currentUser.uid);
         if (targets.length === 0) return;
-        const text = `「${cardName || "トレカ"}」が出品されました`;
-        const itemBase = {
-          id: "n_" + Date.now() + "_" + Math.random().toString(36).slice(2, 7),
-          text,
-          type: "card_list",
-          read: false,
-          createdAt: Date.now(),
-          target: { type: "post", id: postId }
-        };
         // 最大20人まで（負荷抑制）
         for (const uid of targets.slice(0, 20)) {
           try {
-            const uref = doc(db, "users", uid);
-            const us = await getDoc(uref);
-            const list = us.exists() ? [...(us.data().notifications || [])] : [];
-            list.unshift({ ...itemBase, id: "n_" + Date.now() + "_" + Math.random().toString(36).slice(2, 7) });
-            capNotifications(list);
-            await updateDoc(uref, { notifications: list });
+            await sendNotificationRequest(uid, `${postId}_${currentUser.uid}`, {
+              source: "card_watch",
+              postId,
+              cardId
+            });
           } catch (e) { console.warn("notify user failed", uid, e?.code || e); }
         }
       } catch (e) {
@@ -15125,7 +15119,7 @@ window.restoreLocalProfileCache = function(uid) {
 };
 
 window.ensureUserProfileLoaded = async function(uid, attempt = 0) {
-  if (!uid || typeof db === "undefined" || !db) return;
+  if (!uid || typeof db === "undefined" || !db || !auth.currentUser || auth.currentUser.uid !== uid) return;
   window.restoreLocalProfileCache(uid);
   try {
     const docRef = db.collection("users").doc(uid);

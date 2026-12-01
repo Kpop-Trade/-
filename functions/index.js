@@ -491,6 +491,146 @@ exports.onUserNotificationsWritten = onDocumentWritten("users/{uid}", async (eve
   }
 });
 
+exports.onNotificationRequestCreated = onDocumentCreated(
+  "users/{uid}/notification_requests/{requestId}",
+  async (event) => {
+    const requestRef = event.data.ref;
+    const requestData = event.data.data() || {};
+    const { uid, requestId } = event.params;
+    const senderId = requestData.senderId;
+    let text = "";
+    let title = "ILLIT Trade";
+    let type = "info";
+    let link = null;
+    let target = null;
+
+    if (requestData.source === "admin") {
+      if (!ADMIN_UIDS.includes(senderId) ||
+          requestData.type !== "admin" ||
+          typeof requestData.text !== "string" ||
+          !requestData.text.trim() ||
+          requestData.text.length > 300 ||
+          typeof requestData.title !== "string" ||
+          requestData.title.length > 100) {
+        console.warn("Notification request rejected", { uid, requestId, reason: "invalid_admin_request" });
+        return;
+      }
+      text = requestData.text.trim();
+      title = requestData.title || title;
+      type = "admin";
+    } else if (requestData.source === "card_watch") {
+      const { postId, cardId } = requestData;
+      if (typeof senderId !== "string" ||
+          typeof postId !== "string" ||
+          typeof cardId !== "string" ||
+          requestId !== `${postId}_${senderId}` ||
+          uid === senderId) {
+        console.warn("Notification request rejected", { uid, requestId, reason: "invalid_card_watch_request" });
+        return;
+      }
+
+      const [postSnap, watcherSnap] = await Promise.all([
+        db.collection("posts").doc(postId).get(),
+        db.collection("cardWatchers").doc(cardId).collection("users").doc(uid).get()
+      ]);
+      const post = postSnap.exists ? postSnap.data() || {} : {};
+      if (!postSnap.exists ||
+          !watcherSnap.exists ||
+          post.userId !== senderId ||
+          post.catalogCardId !== cardId) {
+        console.warn("Notification request rejected", { uid, requestId, reason: "card_watch_source_mismatch" });
+        return;
+      }
+
+      text = `「${String(post.catalogCardName || post.give || "トレカ").slice(0, 100)}」が出品されました`;
+      title = "ウォッチ中のカードが出品されました";
+      type = "card_list";
+      link = { url: SITE + "?post=" + encodeURIComponent(postId) };
+      target = { type: "post", id: postId };
+    } else {
+      console.warn("Notification request rejected", { uid, requestId, reason: "unknown_source" });
+      return;
+    }
+
+    const userRef = db.collection("users").doc(uid);
+    const notificationRef = userRef.collection("notifications").doc(requestId);
+    const requestSnap = await requestRef.get();
+    if (requestSnap.exists && requestSnap.data().pushAttemptedAt) return;
+
+    const category = inboxCategory({ type, link, text, title });
+    const createdAtMs = Date.now();
+    const notificationData = {
+      text,
+      type,
+      title,
+      category,
+      link,
+      target,
+      read: false,
+      createdAt: FV.serverTimestamp(),
+      expireAt: expireAt()
+    };
+    const rootNotification = {
+      id: requestId,
+      text,
+      type,
+      title,
+      category,
+      link,
+      target,
+      read: false,
+      createdAt: createdAtMs
+    };
+
+    const userExists = await db.runTransaction(async (tx) => {
+      const [userSnap, notificationSnap] = await Promise.all([
+        tx.get(userRef),
+        tx.get(notificationRef)
+      ]);
+      if (!userSnap.exists) return false;
+
+      const userData = userSnap.data() || {};
+      const now = Date.now();
+      const list = (Array.isArray(userData.notifications) ? userData.notifications : [])
+        .filter((item) => {
+          const createdAt = notifMillis(item && item.createdAt);
+          return !createdAt || now - createdAt < NOTIF_KEEP_MS;
+        });
+      const existingIndex = list.findIndex((item) => item && item.id === requestId);
+      if (existingIndex >= 0) list[existingIndex] = rootNotification;
+      else list.unshift(rootNotification);
+      if (list.length > 300) list.length = 300;
+
+      if (!notificationSnap.exists) tx.create(notificationRef, notificationData);
+      tx.update(userRef, { notifications: list });
+      return true;
+    });
+
+    if (!userExists) {
+      console.warn("Notification request skipped", { uid, requestId, reason: "recipient_user_missing" });
+      return;
+    }
+
+    const result = await push(uid, title, text, link);
+    await requestRef.update({
+      pushAttemptedAt: FV.serverTimestamp(),
+      pushTokenCount: result.tokenCount,
+      pushSuccessCount: result.successCount,
+      pushFailureCount: result.failureCount
+    });
+    if (!result.successCount) {
+      console.warn("Notification request push was not delivered", {
+        uid,
+        requestId,
+        reason: result.tokenCount === 0 ? "no_registered_tokens" : "delivery_failed",
+        tokenCount: result.tokenCount,
+        failureCount: result.failureCount,
+        errors: result.errors
+      });
+    }
+  }
+);
+
 const autoGoEntryRef = (poolId, uid) =>
   db.collection("auto_go_pools").doc(poolId).collection("entries").doc(uid);
 

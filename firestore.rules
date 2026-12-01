@@ -289,6 +289,55 @@ service cloud.firestore {
         allow delete: if isSignedIn() && (isAdmin() || request.auth.uid == userId);
       }
 
+      match /notification_requests/{requestId} {
+        allow create: if isNotSuspended()
+          && request.resource.data.createdAt is timestamp
+          && request.resource.data.createdAt == request.time
+          && (
+            (
+              isAdmin()
+              && request.resource.data.keys().hasOnly([
+                'source', 'senderId', 'text', 'title', 'type', 'createdAt'
+              ])
+              && request.resource.data.keys().hasAll([
+                'source', 'senderId', 'text', 'title', 'type', 'createdAt'
+              ])
+              && request.resource.data.source == 'admin'
+              && request.resource.data.senderId == request.auth.uid
+              && request.resource.data.type == 'admin'
+              && request.resource.data.text is string
+              && request.resource.data.text.size() > 0
+              && request.resource.data.text.size() <= 300
+              && request.resource.data.title is string
+              && request.resource.data.title.size() <= 100
+            )
+            ||
+            (
+              request.resource.data.keys().hasOnly([
+                'source', 'senderId', 'postId', 'cardId', 'createdAt'
+              ])
+              && request.resource.data.keys().hasAll([
+                'source', 'senderId', 'postId', 'cardId', 'createdAt'
+              ])
+              && request.resource.data.source == 'card_watch'
+              && request.resource.data.senderId == request.auth.uid
+              && request.resource.data.postId is string
+              && request.resource.data.postId.size() > 0
+              && request.resource.data.postId.size() <= 150
+              && request.resource.data.cardId is string
+              && request.resource.data.cardId.size() > 0
+              && request.resource.data.cardId.size() <= 150
+              && requestId == request.resource.data.postId + '_' + request.auth.uid
+              && userId != request.auth.uid
+              && exists(/databases/$(database)/documents/cardWatchers/$(request.resource.data.cardId)/users/$(userId))
+              && exists(/databases/$(database)/documents/posts/$(request.resource.data.postId))
+              && get(/databases/$(database)/documents/posts/$(request.resource.data.postId)).data.userId == request.auth.uid
+              && get(/databases/$(database)/documents/posts/$(request.resource.data.postId)).data.get('catalogCardId', '') == request.resource.data.cardId
+            )
+          );
+        allow read, update, delete: if false;
+      }
+
       // 配送先などの非公開個人情報（本人・管理者のみ）
       match /private/{docId} {
         allow read, write: if isSignedIn() &&
