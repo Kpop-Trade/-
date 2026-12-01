@@ -6268,11 +6268,13 @@ window.ILLIT_CARD_ALBUMS = ILLIT_CARD_ALBUMS;
     function renderPosts() {
       const container = document.getElementById("posts-container");
       if (!postsHasLoaded && !postsLoadError) {
+        container.classList.remove("home-feed-empty");
         container.classList.add("home-feed-loading");
         if (window.homeFeedSkeletonMarkup) container.innerHTML = window.homeFeedSkeletonMarkup;
         return;
       }
       container.classList.remove("home-feed-loading");
+      container.querySelectorAll(".posts-loading-state, .posts-loading-label").forEach((el) => el.remove());
       const blocked = userData.blocked || []; const likes = userData.likes || [];
       const filtered = [];
       allPosts.forEach((p, index) => {
@@ -6335,6 +6337,7 @@ window.ILLIT_CARD_ALBUMS = ILLIT_CARD_ALBUMS;
           </div>
         `;
       });
+      container.classList.toggle("home-feed-empty", cards.length === 0 && postsHasLoaded && !postsLoadError);
       const shouldGroupHome = document.body.classList.contains("home-tab") && !searchText.trim()
         && kindFilter === "all" && selectedMember === "すべて";
       if (shouldGroupHome && filtered.length && !postsLoadError && typeof window.renderHomeThemeSections === "function") {
@@ -6348,7 +6351,7 @@ window.ILLIT_CARD_ALBUMS = ILLIT_CARD_ALBUMS;
             ? '<div class="posts-status posts-loading-state col-span-full bg-white/50 rounded-xl"><p class="posts-loading-label text-xs text-indigo-600 font-bold animate-pulse mb-2">募集を読み込み中...</p><p class="text-[10px] text-gray-400 mb-2">しばらくお待ちください</p></div>'
             : postsLoadError
               ? ""
-              : '<p class="text-xs text-gray-500 col-span-full text-center py-8 font-medium bg-white/50 rounded-xl">条件に合う募集はありません。</p><button type="button" onclick="window.resetHomeFiltersAndReload && window.resetHomeFiltersAndReload()" class="col-span-full mx-auto mb-4 rounded-full bg-indigo-50 px-4 py-2 text-xs font-bold text-indigo-700">フィルターをリセット</button>';
+              : '<div class="posts-status home-posts-empty col-span-full"><p class="text-xs font-bold text-gray-700">条件に合う募集はありません。</p><p class="mt-1.5 text-[12px] leading-relaxed text-gray-500">フィルターをリセットするか、キーワードを変えてみてください。</p></div><button type="button" onclick="window.resetHomeFiltersAndReload && window.resetHomeFiltersAndReload()" class="col-span-full mx-auto mb-4 rounded-full bg-indigo-50 px-4 py-2 text-xs font-bold text-indigo-700">フィルターをリセット</button>';
         const errorNotice = postsLoadError
           ? `<div class="posts-status col-span-full p-4 m-2 bg-red-100 text-red-700 text-sm rounded-xl border border-red-300 text-center font-bold">⚠️ 通信エラーが発生しました<br><span class="text-xs font-normal">${escapeHtml(postsLoadError.message || "再読み込みしてください")}</span><br><button type="button" onclick="window._retriedInitialPosts=false; window.loadPosts && window.loadPosts(true)" class="mt-2 text-xs underline text-red-600">再読み込み</button></div>`
           : "";

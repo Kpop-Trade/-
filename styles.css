@@ -1782,3 +1782,22 @@ html, body {
 #gllit-carousel-track > .gllit-banner-slide:active {
   transform: none;
 }
+
+#posts-container:not(.home-theme-grouped) > .home-posts-empty {
+  box-sizing: border-box !important;
+  grid-column: 1 / -1 !important;
+  grid-row: auto / span 1 !important;
+  width: 100% !important;
+  height: auto !important;
+  min-height: 0 !important;
+  margin: 0 !important;
+  padding: 20px 16px !important;
+  border: 1px solid rgba(0, 0, 0, 0.08) !important;
+  border-radius: 12px !important;
+  background: rgba(255, 255, 255, 0.7) !important;
+}
+
+#posts-container.home-feed-empty {
+  grid-auto-rows: auto !important;
+  grid-auto-flow: row !important;
+}

@@ -331,14 +331,14 @@ window.ILLIT_CARD_ALBUMS = ILLIT_CARD_ALBUMS;
       </section>`;
       return `<div class="home-feed-skeleton posts-loading-state" aria-busy="true" aria-label="読み込み中">${section("is-odd")}${section("is-even")}<p class="posts-loading-label">募集を読み込み中...</p></div>`;
     }
-    function postsEmptyHtml(msg, hint) {
-      return `<div class="posts-status kp-empty col-span-full">
+    function postsEmptyHtml(msg, hint, extraClass = "") {
+      return `<div class="posts-status kp-empty ${extraClass} col-span-full">
         <p class="text-sm font-bold text-gray-700">${msg || "まだ募集がありません"}</p>
         <p class="text-[12px] text-gray-500 mt-1.5 leading-relaxed">${hint || "条件を変えるか、右下の出品から投稿してみましょう"}</p>
       </div>`;
     }
     function homePostsEmptyHtml() {
-      return `${postsEmptyHtml("条件に合う募集はありません", "フィルターを外すか、キーワードを変えてみてください")}
+      return `${postsEmptyHtml("条件に合う募集はありません", "フィルターを外すか、キーワードを変えてみてください", "home-posts-empty")}
         <button type="button" onclick="window.resetHomeFiltersAndReload && window.resetHomeFiltersAndReload()" class="col-span-full mx-auto mb-4 rounded-full bg-indigo-50 px-4 py-2 text-xs font-bold text-indigo-700">フィルターをリセット</button>`;
     }
     let myTrades = [], myAutoGoEntries = [], myOwnedPosts = [], myAutoGoPools = {}, myTradeShipping = {}, myTodoReviews = {};
@@ -5523,11 +5523,15 @@ window.renderHomeThemeSections = function(entries, cardHtmlById) {
       const isHomeFeed = !isSearchResults && container.id === "posts-container";
       if (isHomeFeed && homeFeedSkeletonVisible) return;
       if (isHomeFeed && !postsHasLoaded && !postsLoadError) {
+        container.classList.remove("home-feed-empty");
         container.classList.add("home-feed-loading");
         container.innerHTML = homeFeedSkeletonHtml();
         return;
       }
-      if (isHomeFeed) container.classList.remove("home-feed-loading");
+      if (isHomeFeed) {
+        container.classList.remove("home-feed-loading");
+        container.querySelectorAll(".posts-loading-state, .posts-loading-label").forEach((el) => el.remove());
+      }
       const blocked = userData.blocked || []; const likes = userData.likes || [];
       const imageRanks = getImageSearchPostRanks();
       const filtered = [];
@@ -5617,6 +5621,7 @@ window.renderHomeThemeSections = function(entries, cardHtmlById) {
           </div>
         `;
       });
+      if (isHomeFeed) container.classList.toggle("home-feed-empty", cards.length === 0 && postsHasLoaded && !postsLoadError);
       const shouldGroupHome = !isSearchResults && container.id === "posts-container"
         && document.body.classList.contains("home-tab") && !searchText.trim()
         && kindFilter === "all" && selectedMember === "すべて" && !imageSearchState;
