@@ -344,7 +344,7 @@ window.ILLIT_CARD_ALBUMS = ILLIT_CARD_ALBUMS;
     let myTrades = [], myAutoGoEntries = [], myOwnedPosts = [], myAutoGoPools = {}, myTradeShipping = {}, myTodoReviews = {};
     let unsubTrades = null, unsubAutoGoEntries = null, unsubOwnedPosts = null, unsubTodoAutoGoPoolsList = null, unsubTodoAutoGoEntries = {}, todoAutoGoEntriesByPool = {}, unsubTodoTradeShipping = {}, unsubTodoReviews = {}, todoRefreshTimer = null;
     let groupJoins = {}, unsubJoins = null, currentTrade = null, roomMessages = [], unsubRoom = null, unsubMsgs = null, unsubTradeShipping = null, roomTradeShipping = {};
-    let roomAddressEditing = false;
+    let roomAddressEditing = false, roomAddressExpanded = null;
     let reviewState = { tradeId: null, done: null }, selectedRating = 0, sendingImage = false, roomBoxKey = null, userData = { profile: {}, blocked: [], likes: [], reads: {}, notifications: [], cancelHistory: [], myCards: {}, collectionPublic: false, customCards: [], cardWatch: {}, points: 0, pointHistory: [], inviteCode: "", loginStamps: [], lastLoginBonusDate: "", registrationBonusGranted: false, profileBonusGranted: false, referredBy: "" };
     let loginCalendarData = null;
     let dailyBonusRequestUid = null;
@@ -3144,12 +3144,14 @@ window.triggerHeartPop = function(button) {
       const ship = pickTradeShippingFields(fields);
       if (!ship.name || !ship.zip || !ship.address1) {
         showToast("宛名・郵便番号・住所を入力してください", "error");
+        roomAddressExpanded = true;
         roomAddressEditing = true;
         renderRoomAddressBox();
         return;
       }
       if (!/^\d{3}-?\d{4}$/.test(ship.zip)) {
         showToast("郵便番号は7桁で入力してください", "error");
+        roomAddressExpanded = true;
         roomAddressEditing = true;
         renderRoomAddressBox();
         return;
@@ -3165,6 +3167,8 @@ window.triggerHeartPop = function(button) {
         sharedAt: new Date(),
         sharedBy: currentUser.uid
       };
+      const otherId = currentTrade.ownerId === currentUser.uid ? currentTrade.applicantId : currentTrade.ownerId;
+      roomAddressExpanded = !!roomTradeShipping[otherId];
       roomAddressEditing = false;
       renderRoomAddressBox();
       updateBadge();
@@ -3182,6 +3186,7 @@ window.triggerHeartPop = function(button) {
         console.warn("trade shipping address lookup:", e?.code || e);
       }
       if (!ship.name?.trim() || !ship.zip?.trim() || !ship.address1?.trim()) {
+        roomAddressExpanded = true;
         roomAddressEditing = true;
         renderRoomAddressBox();
         return;
@@ -3200,6 +3205,7 @@ window.triggerHeartPop = function(button) {
       } catch (e) {
         console.warn("trade shipping address edit lookup:", e?.code || e);
       }
+      roomAddressExpanded = true;
       roomAddressEditing = true;
       renderRoomAddressBox();
     };
@@ -3219,10 +3225,12 @@ window.triggerHeartPop = function(button) {
       };
       if (!fields.name || !fields.zip || !fields.address1) {
         showToast("宛名・郵便番号・住所を入力してください", "error");
+        roomAddressExpanded = true;
         return;
       }
       if (!/^\d{3}-?\d{4}$/.test(fields.zip)) {
         showToast("郵便番号は7桁で入力してください", "error");
+        roomAddressExpanded = true;
         return;
       }
       try {
@@ -8244,6 +8252,7 @@ window.renderHomeThemeSections = function(entries, cardHtmlById) {
       if (unsubTradeShipping) { unsubTradeShipping(); unsubTradeShipping = null; }
       roomTradeShipping = {};
       roomAddressEditing = false;
+      roomAddressExpanded = null;
       currentTrade = null; roomMessages = []; roomPhotos = []; roomPhotosFor = null; roomBoxKey = null; roomActionsKey = null; reviewState = { tradeId: null, done: null }; selectedRating = 0;
     }
     async function loadRoomPhotos(t) {
@@ -8259,6 +8268,10 @@ window.renderHomeThemeSections = function(entries, cardHtmlById) {
         ${ship.phone ? `<div>電話番号: ${escapeHtml(ship.phone)}</div>` : ""}
       </div>`;
     }
+    window.toggleRoomAddressDetails = function() {
+      roomAddressExpanded = !roomAddressExpanded;
+      renderRoomAddressBox();
+    };
     function renderRoomAddressBox() {
       const el = document.getElementById("room-address-box");
       if (!el) return;
@@ -8273,6 +8286,13 @@ window.renderHomeThemeSections = function(entries, cardHtmlById) {
       const theirs = (roomTradeShipping && roomTradeShipping[otherId]) || {};
       const myShared = !!(mine.sharedBy === uid && mine.sharedAt && mine.name && mine.zip && mine.address1);
       const theirShared = !!(theirs.sharedBy === otherId && theirs.sharedAt && theirs.name && theirs.zip && theirs.address1);
+      if (roomAddressExpanded === null) roomAddressExpanded = !myShared || theirShared;
+      if (!roomAddressExpanded) {
+        el.innerHTML = `<button type="button" onclick="toggleRoomAddressDetails()" aria-expanded="false" class="trade-address-summary w-full flex items-center justify-between gap-2 rounded-xl border border-emerald-200 bg-emerald-50/90 px-3 py-2 text-left text-[11px] font-bold text-emerald-900">
+          <span class="truncate">📦 配送先：${myShared ? "開示済み" : "未開示"} ／ 相手：${theirShared ? "開示済み" : "未開示"}</span><span class="shrink-0">詳細を開く ▼</span>
+        </button>`;
+        return;
+      }
       const ship = getMyShipping();
       const editor = roomAddressEditing ? `<form onsubmit="saveAndShareMyAddress(event)" class="rounded-xl border border-purple-200 bg-white/80 p-3 space-y-2">
         <p class="text-[11px] font-bold text-gray-800">開示する配送先を確認してください</p>
@@ -8300,10 +8320,11 @@ window.renderHomeThemeSections = function(entries, cardHtmlById) {
       const ownAction = myShared
         ? `<button type="button" onclick="editMyShipping()" class="w-full rounded-xl border border-emerald-300 bg-emerald-50 px-3 py-2.5 text-xs font-bold text-emerald-800">✅ 配送先を開示済み（内容を確認・再編集）</button>`
         : `<button type="button" onclick="sendMyAddress()" class="w-full rounded-xl border border-purple-300 bg-purple-700 px-3 py-2.5 text-xs font-bold text-white shadow-sm">📮 配送先情報を相手に開示する</button>`;
-      el.innerHTML = `<div class="rounded-2xl border border-purple-200 bg-gradient-to-br from-purple-50/95 to-white/90 p-3.5 shadow-sm space-y-3">
+      el.innerHTML = `<div class="trade-address-card rounded-xl border border-purple-200 bg-gradient-to-br from-purple-50/95 to-white/90 p-2.5 shadow-sm space-y-2">
+        <button type="button" onclick="toggleRoomAddressDetails()" aria-expanded="true" class="w-full flex items-center justify-between text-[10px] font-bold text-gray-600"><span>📦 配送先の詳細</span><span>折りたたむ ▲</span></button>
         <div>
-          <div class="text-sm font-bold text-gray-900">📦 配送先情報の共有</div>
-          <p class="mt-1 text-[10px] leading-relaxed text-gray-600">入力した配送先は、この取引の相手だけに開示されます。</p>
+          <div class="text-xs font-bold text-gray-900">配送先情報の共有</div>
+          <p class="mt-0.5 text-[10px] leading-snug text-gray-600">入力した配送先は、この取引の相手だけに開示されます。</p>
         </div>
         ${ownAction}
         ${myShared ? `<div class="rounded-xl border border-emerald-100 bg-white/70 p-2"><p class="text-[10px] font-bold text-emerald-800">あなたの開示済み配送先</p>${formatTradeShippingHtml(mine)}</div>` : ""}
@@ -8441,8 +8462,14 @@ window.openAzukariApp = function() {
       }
       if (unsubTradeShipping) return;
       unsubTradeShipping = onSnapshot(collection(db, "trades", tradeId, "shipping"), (snap) => {
+        const uid = currentUser?.uid;
+        const otherId = currentTrade && (currentTrade.ownerId === uid ? currentTrade.applicantId : currentTrade.ownerId);
+        const hadOtherAddress = !!(otherId && roomTradeShipping[otherId]?.sharedBy === otherId);
         roomTradeShipping = {};
         snap.docs.forEach((d) => { roomTradeShipping[d.id] = d.data() || {}; });
+        if (otherId && !hadOtherAddress && roomTradeShipping[otherId]?.sharedBy === otherId && roomAddressExpanded === false) {
+          roomAddressExpanded = true;
+        }
         renderRoomAddressBox();
       }, (err) => console.warn("trade shipping snapshot:", err?.code || err));
     }
@@ -8773,10 +8800,10 @@ window.openAzukariApp = function() {
     window.renderMessages = function() {
       const el = document.getElementById("room-messages"); if (!currentUser) return;
       if (roomMessages.length === 0) { el.innerHTML = '<p class="text-xs text-gray-600 text-center py-6 font-medium bg-white/30 rounded-xl p-4 shadow-inner">メッセージを送信してみましょう 👋</p>'; return; }
-      el.innerHTML = roomMessages.map((m) => {
+      el.innerHTML = roomMessages.map((m, index) => {
         const mine = m.senderId === currentUser.uid;
         const bubble = mine ? "bg-gradient-to-br from-illit-purple/90 to-illit-accent/90 backdrop-blur text-white border border-white/40 shadow-md" : "bg-white/80 backdrop-blur border border-white text-gray-800 shadow-sm";
-        const imgHtml = isJpegData(m.image) ? `<img src="${m.image}" onclick="viewImage(${roomMessages.indexOf(m)})" class="rounded-2xl max-h-48 w-auto cursor-pointer shadow-md border border-white/50 ${m.text ? 'mb-2' : ''}">` : "";
+        const imgHtml = isJpegData(m.image) ? `<img src="${m.image}" onclick="viewImage(${index})" class="room-message-image cursor-pointer shadow-sm border border-white/70 ${m.text ? 'mb-1.5' : ''}" alt="添付画像を拡大">` : "";
         let textContent = escapeHtml(m.text);
         if (m.text && m.text.includes("【PayPay受取用 ID】")) {
           const lines = m.text.split("\n"), paypayId = lines[1] ? lines[1].trim() : "";
@@ -8785,8 +8812,8 @@ window.openAzukariApp = function() {
           const lines = m.text.split("\n"), url = (lines[1] || "").trim(), amountLine = lines[2] || "";
           if (PAYPAY_LINK_RE.test(url)) textContent = `【PayPay請求リンク】<br><b class="text-pink-600">${escapeHtml(amountLine)}</b><br><a href="${escapeHtml(url)}" target="_blank" rel="noopener noreferrer" class="inline-block mt-2 bg-gradient-to-r from-pink-400 to-pink-500 text-white font-medium text-xs px-4 py-2 rounded-full no-underline shadow-md border border-white/50">⚡ 支払う</a>`;
         }
-        const textHtml = m.text ? `<div class="${bubble} px-4 py-2.5 rounded-[1.5rem] ${mine ? 'rounded-br-md' : 'rounded-bl-md'} text-[13px] whitespace-pre-wrap break-words font-medium leading-relaxed">${textContent}</div>` : "";
-        return `<div class="flex ${mine ? 'justify-end' : 'justify-start'} mb-1"><div class="max-w-[82%] flex flex-col ${mine ? 'items-end' : 'items-start'}">${!mine ? `<div class="text-[10px] font-medium text-gray-600 mb-1 ml-1">${escapeHtml(m.senderName)}</div>` : ''}${imgHtml}${textHtml}<div class="text-[9px] text-gray-500 mt-1 font-medium">${fmtTime(m.createdAt)}</div></div></div>`;
+        const textHtml = m.text ? `<div class="room-message-bubble ${bubble} px-3.5 py-2 rounded-[1.25rem] ${mine ? 'rounded-br-md' : 'rounded-bl-md'} text-[13px] whitespace-pre-wrap break-words font-medium leading-relaxed">${textContent}</div>` : "";
+        return `<div class="room-message-row flex ${mine ? 'justify-end' : 'justify-start'}"><div class="max-w-[84%] flex flex-col ${mine ? 'items-end' : 'items-start'}">${!mine ? `<div class="text-[10px] font-semibold text-gray-600 mb-1 ml-1">${escapeHtml(m.senderName)}</div>` : ''}${imgHtml}${textHtml}<div class="room-message-time text-[10px] text-gray-500 mt-1 font-medium">${fmtTime(m.createdAt)}</div></div></div>`;
       }).join("");
       el.querySelectorAll("[data-copy-paypay]").forEach(b => b.addEventListener("click", () => copyPayPayId(b.dataset.copyPaypay)));
       el.scrollTop = el.scrollHeight;

@@ -638,8 +638,59 @@
     }
 
     /* 取引ルーム送信バー / 固定フッターのセーフエリア */
+    #room-top-box {
+      max-height: 25%;
+      overscroll-behavior: contain;
+      scrollbar-width: thin;
+    }
+    #room-info,
+    #room-steps,
+    #room-actions,
+    #room-paypay-box,
+    #room-address-box,
+    #room-task-banner {
+      min-width: 0;
+    }
+    #room-actions > * {
+      margin-top: 0.35rem;
+    }
+    .trade-address-summary {
+      min-height: 36px;
+    }
+    .trade-address-card input {
+      padding-top: 0.35rem;
+      padding-bottom: 0.35rem;
+    }
+    .trade-room-messages {
+      padding-bottom: max(1.25rem, env(safe-area-inset-bottom, 0px));
+    }
+    .room-message-row {
+      margin-bottom: 0.35rem;
+    }
+    .room-message-bubble {
+      max-width: min(100%, 300px);
+      overflow-wrap: anywhere;
+    }
+    .room-message-image {
+      display: block;
+      max-width: 180px;
+      max-height: 180px;
+      width: auto;
+      height: auto;
+      object-fit: cover;
+      border-radius: 12px;
+    }
+    .room-message-time {
+      line-height: 1.25;
+      padding: 0 0.25rem;
+    }
+    .trade-room-quick-replies {
+      white-space: nowrap;
+      overscroll-behavior-x: contain;
+    }
     #room-composer {
-      padding-bottom: calc(0.75rem + env(safe-area-inset-bottom, 0px)) !important;
+      padding-top: 0.5rem !important;
+      padding-bottom: calc(0.5rem + env(safe-area-inset-bottom, 0px)) !important;
     }
     #trades-modal .bg-\[\#f3f4f6\],
     #trades-list {
