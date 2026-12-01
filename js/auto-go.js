@@ -27,6 +27,7 @@
   let unsubPool = null;
   let purchaseSubmitting = false;
   let pendingShipmentPreview = null;
+  let shippingPhotoPreviewUrl = "";
 
   window.__agTriggeredClosePools = window.__agTriggeredClosePools || {};
 window.triggerAutoGoRecruitmentCloseIfNeeded = function(poolId, poolData) {
@@ -401,6 +402,10 @@ window.triggerAutoGoRecruitmentCloseIfNeeded = function(poolId, poolData) {
       entry.cardImage
     ].forEach((url) => agPushImage(reveal, url));
     agPushImage(shipping, entry.shippingProofUrl);
+    agPushImage(shipping, entry.shippingPhotoUrl);
+    agPushImage(shipping, entry.shipmentPhotoUrl);
+    agPushImage(shipping, entry.incomingShippingPhotoUrl);
+    agPushImage(shipping, entry.incomingShipmentPhotoUrl);
     agPushImage(shipping, entry.shipPhoto);
     agPushImage(shipping, entry.shippingPhoto);
     return { purchase: purchase, shipping: shipping, reveal: reveal };
@@ -1833,10 +1838,12 @@ window.triggerAutoGoRecruitmentCloseIfNeeded = function(poolId, poolData) {
         if (activePoolId !== poolId) return;
         currentPrimaryEntry = snap.exists() ? { id: snap.id, ...(snap.data() || {}) } : null;
         mergeCurrentUserEntries();
-        const nextEntry = activeEntryId === user.uid ? currentEntryData : null;
-        if (pendingShipmentPreview?.poolId === poolId && nextEntry?.shippedDone !== true) {
+        const nextEntry = activeEntryId === currentEntryData?.id ? currentEntryData : null;
+        if (pendingShipmentPreview?.poolId === poolId &&
+            pendingShipmentPreview?.entryId === activeEntryId && nextEntry?.shippedDone !== true) {
           currentEntryData = { ...(nextEntry || {}), ...pendingShipmentPreview.patch };
-        } else if (pendingShipmentPreview?.poolId === poolId && nextEntry?.shippedDone === true) {
+        } else if (pendingShipmentPreview?.poolId === poolId &&
+            pendingShipmentPreview?.entryId === activeEntryId && nextEntry?.shippedDone === true) {
           clearPendingShipmentPreview();
         }
         window.__agCurrentEntryData = currentEntryData;
@@ -2130,7 +2137,7 @@ window.triggerAutoGoRecruitmentCloseIfNeeded = function(poolId, poolData) {
             : "商品内容を登録してください";
           html += `<p class="text-sm text-gray-700">${stageText}</p>`;
           if (currentEntryData.shippedDone || currentEntryData.shippedAt) {
-            const proofUrl = currentEntryData.shippingProofUrl || "";
+            const proofUrl = currentEntryData.shippingPhotoUrl || currentEntryData.shipmentPhotoUrl || currentEntryData.shippingProofUrl || "";
             html += `<div class="rounded-2xl border border-emerald-100 bg-white p-3 shadow-sm space-y-2">
               <div class="flex items-center justify-between gap-2">
                 <span class="text-xs font-black text-gray-900">登録済みの発送情報</span>
@@ -2141,7 +2148,7 @@ window.triggerAutoGoRecruitmentCloseIfNeeded = function(poolId, poolData) {
                 <span class="min-w-0 break-all text-[11px] text-gray-800">追跡番号：<span class="font-bold">${escapeAutoGoHtml(currentEntryData.trackingNumber || "未登録")}</span></span>
                 ${currentEntryData.trackingNumber ? `<button type="button" onclick="copyAutoGoTracking(this.dataset.tracking)" data-tracking="${escapeAutoGoHtml(currentEntryData.trackingNumber)}" class="shrink-0 rounded-full border border-gray-200 bg-white px-2.5 py-1 text-[10px] font-bold text-gray-700">コピー</button>` : ""}
               </div>
-              ${proofUrl ? `<button type="button" onclick="openAutoGoImagePreview(this.dataset.image)" data-image="${escapeAutoGoHtml(proofUrl)}" class="block text-left"><img src="${escapeAutoGoHtml(proofUrl)}" alt="発送証明画像" loading="lazy" class="h-24 w-24 rounded-xl border border-gray-200 object-cover"><span class="mt-1 block text-[10px] text-gray-500">タップして拡大</span></button>` : ""}
+              ${proofUrl ? `<button type="button" onclick="openAutoGoImagePreview(this.dataset.image)" data-image="${escapeAutoGoHtml(proofUrl)}" class="block text-left"><img src="${escapeAutoGoHtml(proofUrl)}" alt="発送完了写真" loading="lazy" class="h-24 w-24 rounded-xl border border-gray-200 object-cover"><span class="mt-1 block text-[10px] text-gray-500">発送完了写真・タップして拡大</span></button>` : ""}
               ${currentEntryData.shippingMemo ? `<div class="text-[11px] text-gray-700">メモ：${escapeAutoGoHtml(currentEntryData.shippingMemo)}</div>` : ""}
               <div class="text-[10px] text-gray-500">登録日時：${escapeAutoGoHtml(agFormatTime(currentEntryData.shippedAt))}</div>
             </div>`;
@@ -2154,10 +2161,20 @@ window.triggerAutoGoRecruitmentCloseIfNeeded = function(poolId, poolData) {
           const receiveTrackingNumber = String(
             currentEntryData.incomingTrackingNumber || ""
           ).replace(/\D/g, "");
-          if (currentEntryData.shippedAt && receiveTrackingNumber.length >= 10) {
+          if (receiveTrackingNumber.length >= 10) {
             html += `<div class="rounded-lg border border-blue-200 bg-blue-50 p-3 text-xs text-gray-900 dark:border-blue-800 dark:bg-blue-950/40 dark:text-gray-100">
-              <div class="mb-1 font-bold">相手の追跡番号：${escapeAutoGoHtml(receiveTrackingNumber)}</div>
+              <div class="mb-1 font-bold">交換相手の追跡番号：${escapeAutoGoHtml(receiveTrackingNumber)}</div>
               <a href="https://trackings.post.japanpost.jp/services/srv/search/direct?reqCodeNo1=${encodeURIComponent(receiveTrackingNumber)}&locale=ja" target="_blank" rel="noopener" class="inline-block rounded-lg bg-blue-700 px-3 py-2 font-bold text-white">📦 追跡状況を確認する（日本郵便）</a>
+            </div>`;
+          }
+          const incomingShippingPhoto = currentEntryData.incomingShippingPhotoUrl || currentEntryData.incomingShipmentPhotoUrl || "";
+          if (incomingShippingPhoto) {
+            html += `<div class="rounded-xl border border-blue-200 bg-blue-50/70 p-3 space-y-1">
+              <p class="text-[11px] font-black text-blue-900">交換相手の発送完了写真</p>
+              <button type="button" onclick="openAutoGoImagePreview(this.dataset.image)" data-image="${escapeAutoGoHtml(incomingShippingPhoto)}" class="block text-left">
+                <img src="${escapeAutoGoHtml(incomingShippingPhoto)}" alt="交換相手の発送完了写真" loading="lazy" class="h-24 w-24 rounded-xl border border-blue-200 object-cover">
+                <span class="mt-1 block text-[10px] text-blue-800">タップして拡大</span>
+              </button>
             </div>`;
           }
 
@@ -2185,19 +2202,21 @@ window.triggerAutoGoRecruitmentCloseIfNeeded = function(poolId, poolData) {
                       <input id="ag-shipping-memo" type="text" maxlength="300" placeholder="梱包方法など" class="block w-full mt-1 rounded-xl border border-gray-200 bg-white px-3 py-2 text-xs text-gray-900">
                     </label>
                     <div class="space-y-1">
-                      <p class="text-[10px] font-bold text-gray-700">発送写真</p>
-                      ${currentEntryData.shippingProofUrl
-                        ? `<button type="button" onclick="openAutoGoImagePreview(this.dataset.image)" data-image="${escapeAutoGoHtml(currentEntryData.shippingProofUrl)}" class="inline-flex items-center gap-2 text-left"><img src="${escapeAutoGoHtml(currentEntryData.shippingProofUrl)}" alt="登録済み発送写真" class="h-14 w-14 rounded-lg border border-gray-200 object-cover"><span class="text-[10px] text-gray-600">登録済み画像を使用</span></button>`
-                        : `<div class="grid grid-cols-2 gap-1.5">
+                      <p class="text-[10px] font-bold text-gray-700">発送完了写真（必須・梱包や伝票、投函時の確認写真）</p>
+                      ${(currentEntryData.shippingPhotoUrl || currentEntryData.shipmentPhotoUrl || currentEntryData.shippingProofUrl)
+                        ? `<button type="button" onclick="openAutoGoImagePreview(this.dataset.image)" data-image="${escapeAutoGoHtml(currentEntryData.shippingPhotoUrl || currentEntryData.shipmentPhotoUrl || currentEntryData.shippingProofUrl)}" class="inline-flex items-center gap-2 text-left"><img src="${escapeAutoGoHtml(currentEntryData.shippingPhotoUrl || currentEntryData.shipmentPhotoUrl || currentEntryData.shippingProofUrl)}" alt="登録済み発送写真" class="h-14 w-14 rounded-lg border border-gray-200 object-cover"><span class="text-[10px] text-gray-600">登録済み画像</span></button>`
+                        : ""}
+                      <div id="ag-shipping-photo-preview" class="hidden"></div>
+                      <div class="grid grid-cols-2 gap-1.5">
                         <label class="flex items-center justify-center min-h-[40px] rounded-lg border border-gray-300 bg-white text-[11px] font-bold text-gray-800">
                           📁 写真
-                          <input id="ag-shipping-proof" type="file" accept="image/*" class="hidden">
+                          <input id="ag-shipping-proof" type="file" accept="image/*" class="hidden" onchange="previewAutoGoShippingPhoto(this)">
                         </label>
                         <label class="flex items-center justify-center min-h-[40px] rounded-lg border border-purple-200 bg-purple-50 text-[11px] font-bold text-purple-800">
                           📷 撮影
-                          <input id="ag-shipping-proof-camera" type="file" accept="image/*" capture="environment" class="hidden">
+                          <input id="ag-shipping-proof-camera" type="file" accept="image/*" capture="environment" class="hidden" onchange="previewAutoGoShippingPhoto(this)">
                         </label>
-                      </div>`}
+                      </div>
                     </div><button type="button" onclick="markAutoGoShipped()" class="w-full border border-gray-300 text-gray-900 text-[11px] font-medium py-2">写真を登録して発送完了</button></div>`
                 }
                 ${currentEntryData.receivedDone
@@ -2971,7 +2990,24 @@ window.reportAutoGoDelay = async function() {
   }
 };
 
-window.markAutoGoShipped = async function() {
+window.previewAutoGoShippingPhoto = function(input) {
+  const file = input?.files?.[0];
+  if (!file) return;
+  const otherId = input.id === "ag-shipping-proof" ? "ag-shipping-proof-camera" : "ag-shipping-proof";
+  const otherInput = document.getElementById(otherId);
+  if (otherInput) otherInput.value = "";
+  if (shippingPhotoPreviewUrl) {
+    try { URL.revokeObjectURL(shippingPhotoPreviewUrl); } catch (error) {}
+  }
+  shippingPhotoPreviewUrl = URL.createObjectURL(file);
+  const preview = document.getElementById("ag-shipping-photo-preview");
+  if (preview) {
+    preview.classList.remove("hidden");
+    preview.innerHTML = `<button type="button" onclick="openAutoGoImagePreview(this.dataset.image)" data-image="${escapeAutoGoHtml(shippingPhotoPreviewUrl)}" class="inline-flex items-center gap-2 text-left"><img src="${escapeAutoGoHtml(shippingPhotoPreviewUrl)}" alt="発送完了写真プレビュー" class="h-20 w-20 rounded-lg border border-gray-200 object-cover"><span class="text-[10px] text-gray-600">選択した発送完了写真</span></button>`;
+  }
+};
+
+window.markAutoGoShipped = async function(entryId = activeEntryId) {
   const trackingInput = document.getElementById("ag-shipping-tracking");
   const trackingNumber = String(trackingInput?.value || "").replace(/\D/g, "");
   if (trackingInput) trackingInput.value = trackingNumber;
@@ -2987,25 +3023,40 @@ window.markAutoGoShipped = async function() {
   }
   const file = document.getElementById("ag-shipping-proof")?.files?.[0]
     || document.getElementById("ag-shipping-proof-camera")?.files?.[0];
-  const existingProofUrl = currentEntryData?.shippingProofUrl || "";
-  if (!file && !existingProofUrl) { alert("伝票の住所が見える写真を選択してください。"); return; }
-  if (!activePoolId || !currentEntryData) {
+  const existingProofUrl = currentEntryData?.shippingPhotoUrl ||
+    currentEntryData?.shipmentPhotoUrl || currentEntryData?.shippingProofUrl || "";
+  if (!file && !existingProofUrl) { alert("発送完了写真を選択してください。"); return; }
+  if (!activePoolId || !currentEntryData || !entryId || currentEntryData.id !== entryId) {
     alert("発送対象の予約情報が見つかりません。画面を開き直してください。");
     return;
   }
   const previousEntry = { ...currentEntryData };
-  const objectUrl = file ? URL.createObjectURL(file) : "";
+  const objectUrl = file ? (shippingPhotoPreviewUrl || URL.createObjectURL(file)) : "";
   const patch = {
     shippedDone: true,
     shippedAt: new Date(),
     trackingNumber,
     shippingMethod,
     shippingMemo,
+    shippingPhotoUrl: objectUrl || existingProofUrl,
     shippingProofUrl: objectUrl || existingProofUrl
   };
-  pendingShipmentPreview = { poolId: activePoolId, objectUrl, patch };
-  currentEntryData = { ...currentEntryData, ...patch };
-  window.__agCurrentEntryData = currentEntryData;
+  const syncEntryState = (entry) => {
+    let updated = false;
+    currentUserEntries = currentUserEntries.map((current) => {
+      if (current.id !== entryId) return current;
+      updated = true;
+      return entry;
+    });
+    if (!updated) currentUserEntries.push(entry);
+    currentPrimaryEntry = currentPrimaryEntry?.id === entryId ? entry : currentPrimaryEntry;
+    if (activeEntryId === entryId) {
+      currentEntryData = entry;
+      window.__agCurrentEntryData = currentEntryData;
+    }
+  };
+  pendingShipmentPreview = { poolId: activePoolId, entryId, objectUrl, patch };
+  syncEntryState({ ...previousEntry, ...patch });
   renderAutoGoUI();
   let shipmentRegistered = false;
   let uploadedProofUrl = existingProofUrl;
@@ -3013,44 +3064,75 @@ window.markAutoGoShipped = async function() {
     const refs = window.__autoGoRefs;
     if (file) {
       const dataUrl = await readAutoGoEvidence(file);
-      const uploadResult = await refs.uploadAutoGoEvidence({ poolId: activePoolId, kind: "shipping", dataUrl });
+      const uploadResult = await refs.uploadAutoGoEvidence({ poolId: activePoolId, entryId, kind: "shipping", dataUrl });
       if (uploadResult?.url && uploadResult.url !== "inline") {
         uploadedProofUrl = uploadResult.url;
       } else if (refs.getDoc && refs.doc) {
-        const savedEntry = await refs.getDoc(refs.doc(refs.db, "auto_go_pools", activePoolId, "entries", refs.auth.currentUser.uid));
-        if (savedEntry.exists() && savedEntry.data().shippingProofUrl) {
-          uploadedProofUrl = savedEntry.data().shippingProofUrl;
+        const savedEntry = await refs.getDoc(refs.doc(refs.db, "auto_go_pools", activePoolId, "entries", entryId));
+        if (savedEntry.exists() && (savedEntry.data().shippingPhotoUrl || savedEntry.data().shippingProofUrl)) {
+          uploadedProofUrl = savedEntry.data().shippingPhotoUrl || savedEntry.data().shippingProofUrl;
         }
       }
-      if (uploadedProofUrl) {
-        patch.shippingProofUrl = uploadedProofUrl;
-        currentEntryData = { ...currentEntryData, shippingProofUrl: uploadedProofUrl };
-        renderAutoGoUI();
-      }
+      if (!uploadedProofUrl || uploadedProofUrl === "inline") throw new Error("発送写真を保存できませんでした。もう一度お試しください。");
+      patch.shippingPhotoUrl = uploadedProofUrl;
+      patch.shippingProofUrl = uploadedProofUrl;
+      syncEntryState({
+        ...(currentUserEntries.find((entry) => entry.id === entryId) || previousEntry),
+        shippingPhotoUrl: uploadedProofUrl,
+        shippingProofUrl: uploadedProofUrl
+      });
+      renderAutoGoUI();
     }
-    await refs.registerAutoGoShipment({ poolId: activePoolId, trackingNumber, shippingMethod, shippingMemo });
+    await refs.registerAutoGoShipment({
+      poolId: activePoolId,
+      entryId,
+      trackingNumber,
+      shippingMethod,
+      shippingMemo,
+      shippingPhotoUrl: uploadedProofUrl
+    });
     shipmentRegistered = true;
+    syncEntryState({
+      ...(currentUserEntries.find((entry) => entry.id === entryId) || previousEntry),
+      ...patch,
+      shippedDone: true,
+      shippedAt: new Date(),
+      shippingPhotoUrl: uploadedProofUrl,
+      shippingProofUrl: uploadedProofUrl
+    });
+    clearPendingShipmentPreview();
+    if (shippingPhotoPreviewUrl) {
+      try { URL.revokeObjectURL(shippingPhotoPreviewUrl); } catch (error) {}
+      shippingPhotoPreviewUrl = "";
+    }
+    renderAutoGoUI();
     try {
-      const savedEntry = await refs.getDoc(refs.doc(refs.db, "auto_go_pools", activePoolId, "entries", refs.auth.currentUser.uid));
+      const savedEntry = await refs.getDoc(refs.doc(refs.db, "auto_go_pools", activePoolId, "entries", entryId));
       if (savedEntry.exists()) {
-        currentEntryData = savedEntry.data();
-        window.__agCurrentEntryData = currentEntryData;
-        clearPendingShipmentPreview();
+        const savedData = { id: entryId, ...(savedEntry.data() || {}) };
+        syncEntryState(savedData);
         renderAutoGoUI();
       }
     } catch (refreshError) {
       console.warn("Auto-GO shipment refresh:", refreshError?.code || refreshError);
     }
-    showToast("発送写真を登録しました", "success");
+    showToast("発送報告と写真を登録しました", "success");
   } catch (error) {
     console.error("markAutoGoShipped error:", error);
     if (shipmentRegistered) {
       showToast("発送情報は登録済みです。画面を再読み込みして最新情報を確認してください。", "success");
       return;
     }
-    currentEntryData = { ...previousEntry, ...(uploadedProofUrl ? { shippingProofUrl: uploadedProofUrl } : {}) };
-    window.__agCurrentEntryData = currentEntryData;
+    const restoredEntry = {
+      ...previousEntry,
+      ...(uploadedProofUrl ? { shippingPhotoUrl: uploadedProofUrl, shippingProofUrl: uploadedProofUrl } : {})
+    };
+    syncEntryState(restoredEntry);
     clearPendingShipmentPreview();
+    if (shippingPhotoPreviewUrl) {
+      try { URL.revokeObjectURL(shippingPhotoPreviewUrl); } catch (error) {}
+      shippingPhotoPreviewUrl = "";
+    }
     renderAutoGoUI();
     alert("発送報告に失敗しました: " + (error?.message || error));
   }
@@ -3439,6 +3521,10 @@ ${currentPoolData.title}
       packingPhoto: "梱包写真",
       packingImage: "梱包画像",
       shippingProofUrl: "発送証跡",
+      shippingPhotoUrl: "発送完了写真",
+      shipmentPhotoUrl: "発送完了写真",
+      incomingShippingPhotoUrl: "交換相手の発送完了写真",
+      incomingShipmentPhotoUrl: "交換相手の発送完了写真",
       shippingPhoto: "発送写真",
       shippingImage: "発送画像",
       receiptPhoto: "レシート・控え写真",

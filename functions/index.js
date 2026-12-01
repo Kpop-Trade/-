@@ -2040,7 +2040,7 @@ exports.uploadAutoGoEvidence = onCall({
     throw new HttpsError("invalid-argument", "image must be 4 MB or smaller");
   }
   const uid = request.auth.uid;
-  const entryId = kind === "shipping" ? uid : resolveAutoGoEntryId(request.data?.entryId, uid);
+  const entryId = resolveAutoGoEntryId(request.data?.entryId, uid);
   const entryRef = autoGoEntryRef(poolId, entryId);
   const entrySnap = await entryRef.get();
   if (!entrySnap.exists) throw new HttpsError("not-found", "Auto-GO entry not found");
@@ -2073,7 +2073,7 @@ exports.uploadAutoGoEvidence = onCall({
   }
 
   const extension = imageType === "jpeg" ? "jpg" : imageType;
-  const path = `auto-go/${poolId}/${uid}/${kind}-${Date.now()}.${extension}`;
+  const path = `auto-go/${poolId}/${entryId}/${kind}-${Date.now()}.${extension}`;
   const token = randomUUID();
 
   async function saveToStorageBucket(bucketName) {
@@ -2146,6 +2146,7 @@ exports.uploadAutoGoEvidence = onCall({
         createdAt: FV.serverTimestamp()
       });
       const shipPatch = {
+        shippingPhotoUrl: url,
         shippingProofUrl: url,
         shippingProofHash: hash,
         shippingProofSavedAt: FV.serverTimestamp(),
@@ -2439,7 +2440,10 @@ exports.registerAutoGoDelay = onCall(async (request) => {
 
 exports.registerAutoGoShipment = onCall(async (request) => {
   if (!request.auth) throw new HttpsError("unauthenticated", "login required");
-  const poolId = String((request.data || {}).poolId || "");
+  const data = request.data || {};
+  const poolId = String(data.poolId || "");
+  const entryId = resolveAutoGoEntryId(data.entryId, request.auth.uid);
+  const shippingPhotoUrl = String(data.shippingPhotoUrl || "");
   if (!/^[\w-]{1,120}$/.test(poolId)) throw new HttpsError("invalid-argument", "invalid pool");
   const trackingNumber = String((request.data || {}).trackingNumber || "").replace(/\D/g, "");
   const shippingMethod = String((request.data || {}).shippingMethod || "").trim();
@@ -2450,16 +2454,21 @@ exports.registerAutoGoShipment = onCall(async (request) => {
   if (!shippingMethod || shippingMethod.length > 80 || shippingMemo.length > 300) {
     throw new HttpsError("invalid-argument", "発送方法を入力してください（80文字以内）。メモは300文字以内です。");
   }
-  const entryRef = autoGoEntryRef(poolId, request.auth.uid);
+  if (!shippingPhotoUrl || shippingPhotoUrl.length > 2000000) {
+    throw new HttpsError("invalid-argument", "発送完了写真を登録してください。");
+  }
+  const entryRef = autoGoEntryRef(poolId, entryId);
   const entriesRef = entryRef.parent;
   let notifyUid = "";
   await db.runTransaction(async (tx) => {
     const [snap, entriesSnap] = await Promise.all([tx.get(entryRef), tx.get(entriesRef)]);
-    if (!snap.exists || snap.data().status !== "matched" || !snap.data().shipToAddress || !snap.data().shippingProofUrl) {
-      throw new HttpsError("failed-precondition", "shipping label evidence is required");
+    if (!snap.exists || String(snap.data().uid || snap.id) !== request.auth.uid ||
+        snap.data().status !== "matched" || !snap.data().shipToAddress ||
+        (snap.data().shippingPhotoUrl || snap.data().shippingProofUrl) !== shippingPhotoUrl) {
+      throw new HttpsError("failed-precondition", "発送完了写真を先にアップロードしてください。");
     }
     const duplicate = entriesSnap.docs.some((entry) =>
-      entry.id !== request.auth.uid &&
+      entry.id !== entryId &&
       String(entry.data().trackingNumber || "").replace(/\D/g, "") === trackingNumber
     );
     if (duplicate) {
@@ -2467,24 +2476,29 @@ exports.registerAutoGoShipment = onCall(async (request) => {
     }
     const sender = snap.data();
     const receiverRef = sender.sendToUid ? autoGoEntryRef(poolId, sender.sendToUid) : null;
+    let receiver = null;
     if (receiverRef) {
       // Firestore: トランザクション内の読み取りは書き込みより前に行う
-      await tx.get(receiverRef);
+      const receiverSnap = await tx.get(receiverRef);
+      receiver = receiverSnap.exists ? receiverSnap.data() : null;
     }
     tx.update(entryRef, {
       shippedDone: true,
       shippedAt: FV.serverTimestamp(),
       trackingNumber,
       shippingMethod,
-      shippingMemo
+      shippingMemo,
+      shippingPhotoUrl,
+      shippingProofUrl: shippingPhotoUrl
     });
     // 受取側が他人のエントリーを読まなくても追跡できるようコピー
     if (receiverRef) {
-      notifyUid = sender.sendToUid;
+      notifyUid = String(receiver?.uid || receiverRef.id);
       tx.update(receiverRef, {
         incomingTrackingNumber: trackingNumber,
         incomingShippedAt: FV.serverTimestamp(),
-        incomingShipperName: sender.userName || "参加者"
+        incomingShipperName: sender.userName || "参加者",
+        incomingShippingPhotoUrl: shippingPhotoUrl
       });
     }
   });
@@ -2495,8 +2509,8 @@ exports.registerAutoGoShipment = onCall(async (request) => {
       recipientUid: notifyUid
     });
     await notify(notifyUid, {
-      id: `autogo_incoming_${poolId}_${request.auth.uid}`,
-      text: `Auto-GOの割当商品が発送されました。追跡番号: ${trackingNumber}`,
+      id: `autogo_incoming_${poolId}_${entryId}`,
+      text: `Auto-GOの割当商品が発送されました。発送写真と追跡番号を取引画面で確認できます。`,
       type: "info",
       link: { k: "autogo", id: poolId },
       title: "📦 Auto-GO発送通知"
