@@ -661,6 +661,67 @@
     .trade-room-status-card {
       box-shadow: 0 1px 3px rgba(17, 24, 39, 0.06);
     }
+    .trade-status-steps {
+      display: grid;
+      grid-template-columns: repeat(3, minmax(0, 1fr));
+      gap: 0.5rem;
+    }
+    .trade-status-step {
+      display: flex;
+      min-width: 0;
+      align-items: center;
+      justify-content: center;
+      gap: 0.3rem;
+      border: 1px solid #e5e7eb;
+      border-radius: 9999px;
+      padding: 0.45rem 0.25rem;
+      color: #6b7280;
+      font-size: 0.7rem;
+      font-weight: 600;
+      white-space: nowrap;
+    }
+    .trade-status-step-number {
+      color: #9ca3af;
+      font-size: 0.65rem;
+    }
+    .trade-status-step.is-complete {
+      border-color: #bfdbfe;
+      background: #eff6ff;
+      color: #1d4ed8;
+    }
+    .trade-status-step.is-current {
+      border-color: #7c3aed;
+      background: #f5f3ff;
+      color: #5b21b6;
+      font-weight: 700;
+    }
+    .trade-status-step.is-current .trade-status-step-number {
+      color: #6d28d9;
+    }
+    .trade-progress-list {
+      display: grid;
+      gap: 0.3rem;
+    }
+    .trade-progress-badge {
+      width: max-content;
+      max-width: 100%;
+      border-radius: 9999px;
+      background: #f3f4f6;
+      padding: 0.35rem 0.6rem;
+      color: #4b5563;
+      font-size: 0.65rem;
+      white-space: nowrap;
+    }
+    .trade-progress-badge b {
+      margin-right: 0.2rem;
+      color: #1f2937;
+    }
+    .trade-detail-row {
+      display: grid;
+      grid-template-columns: minmax(6.5rem, 0.8fr) minmax(0, 1.4fr);
+      align-items: start;
+      gap: 0.75rem;
+    }
     .trade-room-counterparty {
       display: flex;
       align-items: center;

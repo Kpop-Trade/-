@@ -3267,6 +3267,17 @@ window.triggerHeartPop = function(button) {
         showToast("取引IDをコピーできませんでした", "error");
       }
     };
+    window.openRoomTradePost = function() {
+      const postId = currentTrade?.postId;
+      const index = postId ? (allPosts || []).findIndex((post) => post.id === postId) : -1;
+      if (index < 0) {
+        showToast("元の投稿を表示できません", "info");
+        return;
+      }
+      window.openDetailModal(index);
+      const modal = document.getElementById("detail-modal");
+      if (modal) modal.style.zIndex = "80";
+    };
     window.copyPayPayId = function(idStr) { navigator.clipboard.writeText(idStr).then(()=>/* alert hidden */ console.log("コピーしました！")).catch(()=>{}); };
 
     function loadImageFromFile(file) {
@@ -6238,6 +6249,7 @@ window.renderHomeThemeSections = function(entries, cardHtmlById) {
       const sheet = modal && modal.querySelector(".detail-sheet");
       if (sheet) { sheet.style.transition = "none"; sheet.style.transform = ""; }
       modal.classList.add("hidden");
+      modal.style.zIndex = "";
       currentDetailIndex = -1;
       currentDetailId = null;
       window._currentDetailPostId = null;
@@ -8294,12 +8306,49 @@ window.renderHomeThemeSections = function(entries, cardHtmlById) {
       const t = currentTrade;
       const post = (allPosts || []).find((item) => item.id === t.postId);
       const image = roomPhotos[0] || post?.thumb || "";
-      el.innerHTML = `<div class="flex items-center gap-3">
-        ${isJpegData(image) ? `<img src="${image}" alt="" class="h-16 w-16 shrink-0 rounded-xl border border-gray-200 object-cover">` : `<div class="flex h-16 w-16 shrink-0 items-center justify-center rounded-xl bg-gray-100 text-2xl">📦</div>`}
-        <div class="min-w-0 flex-1">
-          <div class="text-sm font-semibold text-gray-900">${escapeHtml(t.postGive || "取引アイテム")}</div>
-          <div class="mt-1 flex items-center gap-2 text-[11px] text-gray-500"><span class="truncate">取引ID: ${escapeHtml(t.id)}</span><button type="button" onclick="copyRoomTradeId()" class="shrink-0 rounded-full border border-gray-300 px-2 py-1 text-[10px] font-medium text-gray-700">コピー</button></div>
-        </div>
+      const itemTitle = t.postGive || post?.give || post?.title || "取引アイテム";
+      const isGroupTrade = t.kind === "group" || post?.kind === "group";
+      const tradeType = isGroupTrade ? "共同購入・Auto-GO" : t.isBundleRequest ? "まとめ購入" : t.isBundle ? "まとめ取引" : t.isBuy ? "買取" : t.isSell ? "譲渡・販売" : "交換";
+      const price = Number(t.postPrice ?? post?.price);
+      const exchangeItems = [
+        t.postGive || post?.give ? `出すもの：${t.postGive || post.give}` : "",
+        t.postWant || post?.want ? `希望するもの：${t.postWant || post.want}` : ""
+      ].filter(Boolean).join("\n");
+      const member = t.postMember && t.postMember !== "指定なし" ? t.postMember : post?.member && post.member !== "指定なし" ? post.member : "";
+      const groupName = post?.groupName || t.postGroupName;
+      const memberGroup = [groupName, member].filter((value) => String(value || "").trim()).join(" ／ ");
+      const shippingMethodKey = post?.shippingMethod || t.shippingMethod;
+      const shippingLabels = { consult: "相手と相談", regular: "普通郵便", clickpost: "クリックポスト", yuupacket: "ゆうパケット", letterpack: "レターパック（追跡あり）", takkyubin: "宅配便", other: "その他", azukari_anonymous: "アズカリ匿名配送" };
+      const shippingMethod = post?.shippingLabel || t.shippingLabel || (Object.prototype.hasOwnProperty.call(shippingLabels, shippingMethodKey) ? shippingLabels[shippingMethodKey] : shippingMethodKey) || "取引メッセージで相談";
+      const createdAtValue = t.createdAt?.toDate ? t.createdAt.toDate() : t.createdAt?.seconds ? new Date(t.createdAt.seconds * 1000) : t.createdAt != null ? new Date(t.createdAt) : null;
+      const createdAtParts = !createdAtValue || Number.isNaN(createdAtValue.getTime()) ? null : new Intl.DateTimeFormat("ja-JP", {
+        year: "numeric", month: "2-digit", day: "2-digit", hour: "2-digit", minute: "2-digit", hourCycle: "h23"
+      }).formatToParts(createdAtValue).reduce((parts, part) => {
+        if (part.type !== "literal") parts[part.type] = part.value;
+        return parts;
+      }, {});
+      const createdAt = createdAtParts
+        ? `${createdAtParts.year}年${createdAtParts.month}月${createdAtParts.day}日 ${createdAtParts.hour}:${createdAtParts.minute}`
+        : "";
+      const rows = [["取引種別", tradeType]];
+      if (tradeType === "交換" || tradeType === "まとめ取引") {
+        rows.push(["交換条件", exchangeItems || "取引メッセージで相談"]);
+      } else {
+        rows.push(["価格", Number.isFinite(price) ? `¥${price.toLocaleString("ja-JP")}` : "未設定"]);
+      }
+      if (memberGroup) rows.push(["メンバー / グループ", memberGroup]);
+      rows.push(["配送方法", shippingMethod]);
+      if (createdAt) rows.push(["取引開始日時", createdAt]);
+      el.innerHTML = `<div class="space-y-3">
+        <button type="button" onclick="openRoomTradePost()" class="trade-item-link flex w-full items-center gap-3 rounded-xl border border-gray-200 bg-white p-2.5 text-left hover:bg-gray-50">
+          ${isJpegData(image) ? `<img src="${image}" alt="" class="h-16 w-16 shrink-0 rounded-xl object-cover">` : `<span class="flex h-16 w-16 shrink-0 items-center justify-center rounded-xl bg-gray-100 text-2xl">📦</span>`}
+          <span class="min-w-0 flex-1 truncate text-sm font-semibold text-gray-900">${escapeHtml(itemTitle)}</span>
+          <span aria-hidden="true" class="text-xl text-gray-400">＞</span>
+        </button>
+        <dl class="trade-detail-list divide-y divide-gray-100">
+          ${rows.map(([label, value]) => `<div class="trade-detail-row py-2"><dt class="text-xs text-gray-500">${escapeHtml(label)}</dt><dd class="whitespace-pre-line break-words text-right text-xs font-medium text-gray-800">${escapeHtml(value)}</dd></div>`).join("")}
+          <div class="trade-detail-row py-2"><dt class="text-xs text-gray-500">取引ID</dt><dd class="flex min-w-0 items-center justify-end gap-2 text-xs font-medium text-gray-800"><span class="truncate">${escapeHtml(t.id)}</span><button type="button" onclick="copyRoomTradeId()" class="shrink-0 rounded-full border border-gray-300 px-2.5 py-1 text-[10px] font-semibold text-gray-700">コピー</button></dd></div>
+        </dl>
       </div>`;
     }
     function renderRoomCounterparty(t) {
@@ -8806,8 +8855,7 @@ window.openAzukariApp = function() {
       const roomTitleEl = document.getElementById("room-title");
       if (roomTitleEl) roomTitleEl.textContent = "取引画面";
       renderRoomCounterparty(t);
-      const order = ["negotiating", "shipping", "completed"], labels = payFlow ? ["① 開始", usesAzukariPayment(t) ? "② アズカリ決済・発送" : "② 送金・発送", "③ 完了"] : ["① 開始", "② 発送・受取", "③ 完了"];
-      const on = payFlow ? "bg-gradient-to-r from-pink-400 to-pink-500 text-white shadow-md border border-white/50" : "bg-gradient-to-r from-illit-purple to-illit-accent text-white shadow-md border border-white/50";
+      const order = ["negotiating", "shipping", "completed"];
       let idx = order.indexOf(t.status);
       if (t.status === "negotiating") {
         const bundleWait = Array.isArray(t.bundleIndexes) && t.bundleIndexes.length;
@@ -8822,11 +8870,14 @@ window.openAzukariApp = function() {
           }).catch(function () {});
         }
       }
-      document.getElementById("room-steps").innerHTML = t.status === "cancelled" ? '<div class="text-xs font-medium text-gray-600 bg-white/60 border border-white rounded-xl p-2 text-center shadow-sm">この取引はキャンセルされました</div>' : '<div class="flex space-x-2">' + labels.map((l, i) => `<div class="flex-1 text-center text-[10px] font-medium py-2 rounded-xl border ${i <= idx ? on : "bg-white/40 border-white text-gray-500"}">${l}</div>`).join("") + "</div>";
-      const mark = b => b ? "✅ 完了" : "⏳ 未完了";
-      document.getElementById("room-info").innerHTML = `<div class="space-y-2 text-xs">
-        <div class="flex items-center justify-between gap-2"><span class="text-gray-500">現在の状態</span><span class="font-bold text-gray-900">${t.status === "completed" ? "取引完了" : t.status === "negotiating" ? "合意待ち" : t.status === "cancelled" ? "キャンセル" : "発送・受取"}</span></div>
-        <div class="grid grid-cols-2 gap-2"><div class="rounded-lg bg-gray-50 px-2.5 py-2"><span class="block text-[10px] text-gray-500">決済・発送</span><span class="font-semibold text-gray-800">あなた ${mark(flag(t, "shipped", uid))} ／ 相手 ${mark(flag(t, "shipped", otherId))}</span></div><div class="rounded-lg bg-gray-50 px-2.5 py-2"><span class="block text-[10px] text-gray-500">受取確認</span><span class="font-semibold text-gray-800">あなた ${mark(flag(t, "received", uid))} ／ 相手 ${mark(flag(t, "received", otherId))}</span></div></div>
+      const stepLabels = ["開始", "発送・受取", "完了"];
+      document.getElementById("room-steps").innerHTML = t.status === "cancelled"
+        ? '<div class="text-center text-xs font-semibold text-gray-600">この取引はキャンセルされました</div>'
+        : `<div class="trade-status-steps" aria-label="取引の進行状況">${stepLabels.map((label, i) => `<div class="trade-status-step ${i < idx ? "is-complete" : i === idx ? "is-current" : ""}" ${i === idx ? 'aria-current="step"' : ""}><span class="trade-status-step-number">${["①", "②", "③"][i]}</span><span>${label}</span></div>`).join("")}</div>`;
+      const mark = b => b ? "完了" : "未完了";
+      document.getElementById("room-info").innerHTML = `<div class="trade-progress-list" aria-label="取引の進行状況">
+        <span class="trade-progress-badge"><b>発送：</b>あなた ${mark(flag(t, "shipped", uid))} ／ 相手 ${mark(flag(t, "shipped", otherId))}</span>
+        <span class="trade-progress-badge"><b>受取：</b>あなた ${mark(flag(t, "received", uid))} ／ 相手 ${mark(flag(t, "received", otherId))}</span>
       </div>`;
       const btn = "w-full font-medium py-3 rounded-full text-sm transition shadow-md border border-white/40 ", primary = btn + "bg-gradient-to-r from-illit-purple to-illit-accent text-white hover:opacity-90", pinkBtn = btn + "bg-gradient-to-r from-pink-400 to-pink-500 text-white hover:opacity-90";
       let html = "";
