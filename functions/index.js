@@ -637,7 +637,7 @@ exports.onNotificationRequestCreated = onDocumentCreated(
 const autoGoEntryRef = (poolId, uid) =>
   db.collection("auto_go_pools").doc(poolId).collection("entries").doc(uid);
 
-function resolveAutoGoPurchaseEntryId(value, uid) {
+function resolveAutoGoEntryId(value, uid) {
   if (value === undefined || value === null || value === "") return uid;
   if (typeof value !== "string" || !value || value.length > 1500 || value.includes("/")) {
     throw new HttpsError("invalid-argument", "invalid entry id");
@@ -1149,19 +1149,29 @@ exports.onAutoGoArrivalOrRevealRegistered = onDocumentUpdated(
       });
     }
 
-    if (!arrivalJustReported && !revealJustRegistered) return;
-    const result = await tryStartAutoGoRevealWindow(event.params.poolId, {});
-    if (result.started) {
+    if (arrivalJustReported) {
+      const result = await tryStartAutoGoArrivalWindow(event.params.poolId, {});
+      if (!result.started) {
+        console.info("Auto-GO arrival countdown status", {
+          poolId: event.params.poolId,
+          arrivalCount: result.arrivalCount || 0,
+          needed: result.need || 0,
+          deadlineAtMs: result.revealDeadlineAtMs || null
+        });
+      }
+      if (result.started) {
       const members = await poolRef.collection("entries").get();
       await Promise.all(members.docs
-        .filter((entry) => entry.data().status !== "cancelled")
+        .filter((entry) => entry.data().status !== "cancelled" &&
+          !isAutoGoDummyEntry(entry.data(), entry.data().uid || entry.id))
         .map((entry) => notify(String(entry.data().uid || entry.id), {
-          id: `autogo_reveal_${event.params.poolId}`,
-          text: `「${pool.title || "Auto-GO"}」の商品内容登録期間が始まりました。5人目の登録から4日後が目安です。全員の登録が完了すると即時マッチングします。`,
+          id: `autogo_arrival_deadline_${event.params.poolId}`,
+          text: `「${pool.title || "Auto-GO"}」で5件の到着報告が完了しました。96時間後に自動マッチングします。`,
           type: "info",
           link: { k: "autogo", id: event.params.poolId },
-          title: "📦 Auto-GO商品内容の登録開始"
+          title: "📦 Auto-GO自動マッチング開始"
         })));
+      }
     }
 
     if (!revealJustRegistered) return;
@@ -1358,7 +1368,8 @@ function autoGoNoMatchData() {
 
 async function closeAutoGoRevealWindow(poolId, poolRef, poolData, options) {
   const opts = options || {};
-  const deadlinePassed = !!(poolData.revealDeadlineAt && timestampMillis(poolData.revealDeadlineAt) <= Date.now());
+  const revealDeadline = poolData.matchingDeadlineAt || poolData.revealDeadlineAt;
+  const deadlinePassed = !!(revealDeadline && timestampMillis(revealDeadline) <= Date.now());
   const finalize = opts.finalize === false ? false : true;
   const reshuffleUnshipped = opts.reshuffleUnshipped === true;
   const closeMatching = opts.closeMatching === true || finalize;
@@ -1555,8 +1566,14 @@ exports.processAutoGoDeadlines = onSchedule({
     .where("status", "in", ["recruiting", "activating", "active"])
     .get();
   for (const poolDoc of pools.docs) {
-    const pool = poolDoc.data();
+    let pool = poolDoc.data();
     const poolId = poolDoc.id;
+    if (!pool.fiveArrivedAt || !(pool.matchingDeadlineAt || pool.revealDeadlineAt)) {
+      await tryStartAutoGoArrivalWindow(poolId, {});
+      const refreshedPool = await poolDoc.ref.get();
+      if (!refreshedPool.exists) continue;
+      pool = refreshedPool.data() || {};
+    }
     const minimum = Number(pool.minThreshold || pool.minParticipants || 20);
     if (pool.status === "recruiting" && isAutoGoRecruitmentEnded(pool, now)) {
       if (Number(pool.totalCount || 0) >= minimum) {
@@ -1676,13 +1693,8 @@ exports.processAutoGoDeadlines = onSchedule({
       }
     }
 
-    const openedFiveMs = timestampMillis(pool.fiveOpenedAt);
-    const fiveOpenedDeadline = pool.revealDeadlineTestShort
-      ? timestampMillis(pool.revealDeadlineAt)
-      : (openedFiveMs > 0
-        ? openedFiveMs + 4 * 24 * 60 * 60 * 1000
-        : timestampMillis(pool.revealDeadlineAt));
-    const revealDue = fiveOpenedDeadline > 0 && fiveOpenedDeadline <= now;
+    const matchingDeadlineMs = timestampMillis(pool.matchingDeadlineAt || pool.revealDeadlineAt);
+    const revealDue = matchingDeadlineMs > 0 && matchingDeadlineMs <= now;
     const needsFirstMatch = revealDue && !pool.matchingClosedAt;
     const needsDummyRematch = revealDue && isAutoGoTestPool(pool) && !pool.dummyMatchFixedAt;
     if (needsFirstMatch || needsDummyRematch) {
@@ -1690,7 +1702,7 @@ exports.processAutoGoDeadlines = onSchedule({
         poolId,
         poolDoc.ref,
         pool,
-        openedFiveMs > 0 ? { finalize: false, closeMatching: true } : undefined
+        { finalize: false, closeMatching: true }
       );
     }
   }
@@ -1700,10 +1712,10 @@ exports.processAutoGoDeadlines = onSchedule({
  * 購入証明画像の保存（GCS → 失敗時 Firestore inline）。
  * 本番 uploadAutoGoEvidence(kind=purchase) と同一ロジック。
  */
-async function saveAutoGoPurchaseProofImage(poolId, uid, buffer, imageType, logLabel, entryId = uid) {
+async function saveAutoGoPurchaseProofImage(poolId, uid, buffer, imageType, logLabel, entryId = uid, kind = "purchase") {
   const entryRef = autoGoEntryRef(poolId, entryId);
   const extension = imageType === "jpeg" ? "jpg" : imageType;
-  const path = `auto-go/${poolId}/${entryId}/purchase-${Date.now()}.${extension}`;
+  const path = `auto-go/${poolId}/${entryId}/${kind}-${Date.now()}.${extension}`;
   const token = randomUUID();
 
   async function saveToStorageBucket(bucketName) {
@@ -1756,16 +1768,13 @@ async function saveAutoGoPurchaseProofImage(poolId, uid, buffer, imageType, logL
     });
   }
 
+  const prefix = kind === "reveal" ? "revealPhoto" : "purchaseProof";
   const patch = {
-    purchaseProofUrl: url,
-    purchaseProofSavedAt: FV.serverTimestamp()
+    [`${prefix}Url`]: url,
+    [`${prefix}SavedAt`]: FV.serverTimestamp(),
+    [`${prefix}Storage`]: url.startsWith("data:") ? "firestore" : "gcs"
   };
-  if (url.startsWith("data:")) {
-    patch.purchaseProofStorage = "firestore";
-  } else {
-    patch.purchaseProofStorage = "gcs";
-    patch.purchaseProofPath = path;
-  }
+  if (!url.startsWith("data:")) patch[`${prefix}Path`] = path;
   await entryRef.update(patch);
   return {
     url: url.startsWith("data:") ? "inline" : url,
@@ -1818,14 +1827,17 @@ async function applyAutoGoReceiptRegistration(poolId, uid) {
 }
 
 /** registerAutoGoArrival と同じ到着報告（任意 UID） */
-async function applyAutoGoArrivalRegistration(poolId, uid) {
-  const entryRef = autoGoEntryRef(poolId, uid);
+async function applyAutoGoArrivalRegistration(poolId, uid, entryId = uid) {
+  const entryRef = autoGoEntryRef(poolId, entryId);
   await db.runTransaction(async (tx) => {
     const snap = await tx.get(entryRef);
     if (!snap.exists) {
       throw new HttpsError("failed-precondition", "purchase must be registered before arrival");
     }
     const entry = snap.data() || {};
+    if (String(entry.uid || snap.id) !== uid) {
+      throw new HttpsError("permission-denied", "cannot report arrival for another user's entry");
+    }
     if (entry.status === "arrived") return;
     const hasPurchaseRegistration = entry.status === "purchased" ||
       entry.status === "delayed" ||
@@ -1839,25 +1851,34 @@ async function applyAutoGoArrivalRegistration(poolId, uid) {
     tx.update(entryRef, {
       status: "arrived",
       isDelayed: false,
-      albumReceivedAt: FV.serverTimestamp()
+      albumReceivedAt: FV.serverTimestamp(),
+      arrivedAt: FV.serverTimestamp()
     });
   });
 }
 
 /** registerAutoGoReveal と同じ商品内容報告（任意 UID） */
-async function applyAutoGoRevealRegistration(poolId, uid, pulledMember) {
+async function applyAutoGoRevealRegistration(poolId, uid, pulledMember, entryId = uid) {
   const poolRef = db.collection("auto_go_pools").doc(poolId);
-  const entryRef = autoGoEntryRef(poolId, uid);
+  const entryRef = autoGoEntryRef(poolId, entryId);
   await db.runTransaction(async (tx) => {
     const [poolSnap, entrySnap] = await Promise.all([tx.get(poolRef), tx.get(entryRef)]);
     if (!poolSnap.exists || !entrySnap.exists || entrySnap.data().status !== "arrived") {
       throw new HttpsError("failed-precondition", "entry is not ready for reveal registration");
     }
+    const entry = entrySnap.data() || {};
+    if (String(entry.uid || entrySnap.id) !== uid) {
+      throw new HttpsError("permission-denied", "cannot register reveal for another user's entry");
+    }
+    if (!entry.revealPhotoUrl && !isAutoGoDummyEntry(entry, entrySnap.id)) {
+      throw new HttpsError("failed-precondition", "reveal photo must be uploaded first");
+    }
     const pool = poolSnap.data();
     if (!(pool.members || pool.memberNames || []).includes(pulledMember)) {
       throw new HttpsError("invalid-argument", "unknown member");
     }
-    if (pool.revealDeadlineAt && timestampMillis(pool.revealDeadlineAt) <= Date.now()) {
+    const revealDeadline = pool.matchingDeadlineAt || pool.revealDeadlineAt;
+    if (revealDeadline && timestampMillis(revealDeadline) <= Date.now()) {
       throw new HttpsError("deadline-exceeded", "reveal registration period has ended");
     }
     tx.update(entryRef, {
@@ -1870,10 +1891,10 @@ async function applyAutoGoRevealRegistration(poolId, uid, pulledMember) {
 }
 
 /**
- * 開封登録が5人以上になったら開封登録期間（本番は約4日）を開始。
+ * 5件目の到着報告時刻から96時間の自動マッチング期限を設定する。
  * shortTestMs を渡すと TEST 用の短縮締切（例: 3分）にできる。
  */
-async function tryStartAutoGoRevealWindow(poolId, opts) {
+async function tryStartAutoGoArrivalWindow(poolId, opts) {
   const options = opts || {};
   const poolRef = db.collection("auto_go_pools").doc(poolId);
   const poolSnap = await poolRef.get();
@@ -1881,39 +1902,50 @@ async function tryStartAutoGoRevealWindow(poolId, opts) {
   const pool = poolSnap.data() || {};
   const wantShort = Number(options.shortTestMs) > 0 && isAutoGoTestPool(pool);
   const entries = await poolRef.collection("entries").get();
-  const openedEntries = entries.docs.filter((entry) => {
+  const arrivedEntries = entries.docs.map((entry) => {
     const data = entry.data() || {};
-    return !!data.revealedAt && !["cancelled", "unshipped_penalty", "waitlist"].includes(data.status);
-  }).sort((a, b) => timestampMillis(a.data().revealedAt) - timestampMillis(b.data().revealedAt));
-  const openedCount = openedEntries.length;
-  if (openedCount < 5) {
-    return { started: false, reason: "need_five", openedCount, need: 5 - openedCount };
-  }
-  // Keep the original fifth-open timestamp; migrate older arrival-based windows when needed.
-  if (pool.fiveOpenedAt && !wantShort) {
+    const arrivedAt = data.arrivedAt || data.albumReceivedAt;
+    const arrivedAtMs = timestampMillis(arrivedAt);
+    if (!arrivedAtMs && data.status !== "arrived") return null;
+    return { ref: entry.ref, data, arrivedAt, arrivedAtMs };
+  }).filter(Boolean).sort((a, b) => {
+    if (a.arrivedAtMs && b.arrivedAtMs) return a.arrivedAtMs - b.arrivedAtMs;
+    return a.arrivedAtMs ? -1 : b.arrivedAtMs ? 1 : 0;
+  });
+  const arrivalCount = arrivedEntries.length;
+  if (arrivalCount < 5) {
+    if (Number(pool.arrivalReportCount) !== arrivalCount) {
+      await poolRef.update({ arrivalReportCount: arrivalCount });
+    }
     return {
       started: false,
-      already: true,
-      revealDeadlineAtMs: timestampMillis(pool.revealDeadlineAt),
-      revealOpenedAtMs: timestampMillis(pool.fiveOpenedAt)
+      reason: "need_five",
+      arrivalCount,
+      need: 5 - arrivalCount
     };
   }
+  const fifthArrival = arrivedEntries[4];
+  const latestKnownArrival = arrivedEntries
+    .map((entry) => entry.arrivedAtMs)
+    .filter((value) => value > 0)
+    .sort((a, b) => b - a)[0] || 0;
+  const fifthArrivalAtMs = wantShort
+    ? Date.now()
+    : fifthArrival.arrivedAtMs || latestKnownArrival || Date.now();
   const durationMs = wantShort
     ? Number(options.shortTestMs)
     : 4 * 24 * 60 * 60 * 1000;
-  const fifthOpenedAt = openedEntries[4].data().revealedAt;
-  const openedAt = wantShort
-    ? admin.firestore.Timestamp.now()
-    : (timestampMillis(fifthOpenedAt) > 0 ? fifthOpenedAt : admin.firestore.Timestamp.now());
-  const deadlineAt = admin.firestore.Timestamp.fromMillis(openedAt.toMillis() + durationMs);
+  const fifthArrivalAt = admin.firestore.Timestamp.fromMillis(fifthArrivalAtMs);
+  const deadlineAt = admin.firestore.Timestamp.fromMillis(fifthArrivalAtMs + durationMs);
   const started = await db.runTransaction(async (tx) => {
     const current = await tx.get(poolRef);
     if (!current.exists) return false;
     const cur = current.data() || {};
-    if (cur.fiveOpenedAt && !wantShort) return false;
+    if (cur.fiveArrivedAt && cur.matchingDeadlineAt && !wantShort) return false;
     tx.update(poolRef, {
-      fiveOpenedAt: cur.fiveOpenedAt || fifthOpenedAt,
-      revealOpenedAt: cur.revealOpenedAt || openedAt,
+      arrivalReportCount: arrivalCount,
+      fiveArrivedAt: wantShort ? admin.firestore.Timestamp.now() : (cur.fiveArrivedAt || fifthArrivalAt),
+      matchingDeadlineAt: deadlineAt,
       revealDeadlineAt: deadlineAt,
       recruitmentClosedAt: cur.recruitmentClosedAt || FV.serverTimestamp(),
       revealDeadlineTestShort: wantShort
@@ -1925,13 +1957,14 @@ async function tryStartAutoGoRevealWindow(poolId, opts) {
     const row = again.exists ? again.data() : {};
     return {
       started: false,
-      already: !!row.revealDeadlineAt,
-      revealDeadlineAtMs: timestampMillis(row.revealDeadlineAt)
+      already: !!(row.matchingDeadlineAt || row.revealDeadlineAt),
+      arrivalCount: Number(row.arrivalReportCount) || arrivalCount,
+      revealDeadlineAtMs: timestampMillis(row.matchingDeadlineAt || row.revealDeadlineAt)
     };
   }
   return {
     started: true,
-    openedCount,
+    arrivalCount,
     revealDeadlineAtMs: deadlineAt.toMillis(),
     durationMs,
     shortTest: wantShort,
@@ -1946,7 +1979,8 @@ exports.uploadAutoGoEvidence = onCall({
 }, async (request) => {
   if (!request.auth) throw new HttpsError("unauthenticated", "login required");
   const { poolId, kind, dataUrl } = request.data || {};
-  if (!/^[\w-]{1,120}$/.test(String(poolId || "")) || !["purchase", "shipping"].includes(kind)) {
+  if (!/^[\w-]{1,120}$/.test(String(poolId || "")) ||
+      !["purchase", "shipping", "reveal"].includes(kind)) {
     throw new HttpsError("invalid-argument", "invalid pool or evidence type");
   }
   if (typeof dataUrl !== "string" || !dataUrl) throw new HttpsError("invalid-argument", "image required");
@@ -1961,9 +1995,7 @@ exports.uploadAutoGoEvidence = onCall({
     throw new HttpsError("invalid-argument", "image must be 4 MB or smaller");
   }
   const uid = request.auth.uid;
-  const entryId = kind === "purchase"
-    ? resolveAutoGoPurchaseEntryId(request.data?.entryId, uid)
-    : uid;
+  const entryId = kind === "shipping" ? uid : resolveAutoGoEntryId(request.data?.entryId, uid);
   const entryRef = autoGoEntryRef(poolId, entryId);
   const entrySnap = await entryRef.get();
   if (!entrySnap.exists) throw new HttpsError("not-found", "Auto-GO entry not found");
@@ -1973,6 +2005,9 @@ exports.uploadAutoGoEvidence = onCall({
   }
   if (kind === "purchase" && entry.status !== "confirmed") {
     throw new HttpsError("failed-precondition", "purchase evidence is not expected");
+  }
+  if (kind === "reveal" && entry.status !== "arrived") {
+    throw new HttpsError("failed-precondition", "reveal photo is not expected");
   }
   if (kind === "shipping" && (entry.status !== "matched" || !entry.shipToAddress)) {
     throw new HttpsError("failed-precondition", "shipping evidence is not expected");
@@ -1985,6 +2020,11 @@ exports.uploadAutoGoEvidence = onCall({
 
   if (kind === "purchase") {
     return await saveAutoGoPurchaseProofImage(poolId, uid, buffer, imageType, "uploadAutoGoEvidence", entryId);
+  }
+  if (kind === "reveal") {
+    return await saveAutoGoPurchaseProofImage(
+      poolId, uid, buffer, imageType, "uploadAutoGoEvidence", entryId, "reveal"
+    );
   }
 
   const extension = imageType === "jpeg" ? "jpg" : imageType;
@@ -2084,7 +2124,7 @@ exports.uploadAutoGoEvidence = onCall({
 exports.registerAutoGoPurchase = onCall(async (request) => {
   if (!request.auth) throw new HttpsError("unauthenticated", "login required");
   const poolId = String((request.data || {}).poolId || "");
-  const entryId = resolveAutoGoPurchaseEntryId((request.data || {}).entryId, request.auth.uid);
+  const entryId = resolveAutoGoEntryId((request.data || {}).entryId, request.auth.uid);
   const orderNote = String((request.data || {}).orderNote || "").trim();
   if (!/^[\w-]{1,120}$/.test(poolId) || orderNote.length > 120) {
     throw new HttpsError("invalid-argument", "invalid purchase registration");
@@ -2288,10 +2328,12 @@ exports.cancelAutoGoEntry = onCall(async (request) => {
 exports.registerAutoGoReveal = onCall(async (request) => {
   if (!request.auth) throw new HttpsError("unauthenticated", "login required");
   const { poolId, pulledMember } = request.data || {};
-  if (typeof poolId !== "string" || typeof pulledMember !== "string") {
+  if (typeof poolId !== "string" || !/^[\w-]{1,120}$/.test(poolId) ||
+      typeof pulledMember !== "string" || !pulledMember) {
     throw new HttpsError("invalid-argument", "pool and member are required");
   }
-  await applyAutoGoRevealRegistration(poolId, request.auth.uid, pulledMember);
+  const entryId = resolveAutoGoEntryId((request.data || {}).entryId, request.auth.uid);
+  await applyAutoGoRevealRegistration(poolId, request.auth.uid, pulledMember, entryId);
   return { ok: true };
 });
 
@@ -2299,8 +2341,14 @@ exports.registerAutoGoArrival = onCall(async (request) => {
   if (!request.auth) throw new HttpsError("unauthenticated", "login required");
   const poolId = String((request.data || {}).poolId || "");
   if (!/^[\w-]{1,120}$/.test(poolId)) throw new HttpsError("invalid-argument", "invalid pool");
-  await applyAutoGoArrivalRegistration(poolId, request.auth.uid);
-  return { ok: true };
+  const entryId = resolveAutoGoEntryId((request.data || {}).entryId, request.auth.uid);
+  await applyAutoGoArrivalRegistration(poolId, request.auth.uid, entryId);
+  const arrivalWindow = await tryStartAutoGoArrivalWindow(poolId, {});
+  return {
+    ok: true,
+    arrivalCount: arrivalWindow.arrivalCount || 0,
+    matchingDeadlineAtMs: arrivalWindow.revealDeadlineAtMs || null
+  };
 });
 
 exports.registerAutoGoDelay = onCall(async (request) => {
@@ -3844,19 +3892,17 @@ exports.adminSimAutoGoDummyRevealPhase = onCall({
 
   let countdown = { started: false };
   if (mode === "five_plus") {
-    countdown = await tryStartAutoGoRevealWindow(poolId, {
+    countdown = await tryStartAutoGoArrivalWindow(poolId, {
       shortTestMs: shortCountdown ? 3 * 60 * 1000 : 0
     });
-    // まだ足りない場合は明示
     if (!countdown.started && !countdown.already && countdown.reason === "need_five") {
       throw new HttpsError(
         "failed-precondition",
-        `開封登録済みが${countdown.openedCount || 0}人です。あと${countdown.need || 5}人必要です（購入→到着→開封の順でダミーを進めてください）`
+        `到着報告済みが${countdown.arrivalCount || 0}件です。あと${countdown.need || 5}件必要です（購入→到着→開封の順でダミーを進めてください）`
       );
     }
   } else {
-    // 到着/開封のみでも、条件を満たしていれば本番トリガーと同様に開始を試みる
-    countdown = await tryStartAutoGoRevealWindow(poolId, {
+    countdown = await tryStartAutoGoArrivalWindow(poolId, {
       shortTestMs: shortCountdown ? 3 * 60 * 1000 : 0
     });
   }
@@ -3898,7 +3944,8 @@ exports.adminRunAutoGoMatch = onCall({
   if (!poolSnap.exists) throw new HttpsError("not-found", "pool not found");
   const pool = poolSnap.data() || {};
   // Production & [TEST] pools both allowed for admin dummy/simulation tools
-  const deadlinePassed = !!(pool.revealDeadlineAt && timestampMillis(pool.revealDeadlineAt) <= Date.now());
+  const revealDeadline = pool.matchingDeadlineAt || pool.revealDeadlineAt;
+  const deadlinePassed = !!(revealDeadline && timestampMillis(revealDeadline) <= Date.now());
   const result = await closeAutoGoRevealWindow(poolId, poolRef, pool, {
     finalize: deadlinePassed,
     reshuffleUnshipped: true

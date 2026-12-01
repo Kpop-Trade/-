@@ -49,6 +49,7 @@ window.triggerAutoGoRecruitmentCloseIfNeeded = function(poolId, poolData) {
   let subscribedPoolId = "";
   let poolsListenerReady = false;
   let selectPoolSeq = 0;
+  let revealSubmitting = false;
 
   function visiblePools(pools) {
     return pools.filter(function(pool) {
@@ -165,16 +166,28 @@ window.triggerAutoGoRecruitmentCloseIfNeeded = function(poolId, poolData) {
   }
   function updateAutoGoCountdown() {
     const countdown = document.getElementById("ag-match-countdown");
-    const deadline = agTimeMs(currentPoolData?.revealDeadlineAt);
+    const deadline = agTimeMs(currentPoolData?.matchingDeadlineAt || currentPoolData?.revealDeadlineAt);
     if (!countdown || !deadline) return;
     const remaining = Math.max(0, deadline - Date.now());
     const days = Math.floor(remaining / (24 * 60 * 60 * 1000));
     const hours = Math.floor((remaining % (24 * 60 * 60 * 1000)) / (60 * 60 * 1000));
-    countdown.textContent = remaining === 0
-      ? "まもなく実行"
-      : `残り${days}日${hours}時間`;
+    const minutes = Math.floor((remaining % (60 * 60 * 1000)) / (60 * 1000));
+    const seconds = Math.floor((remaining % (60 * 1000)) / 1000);
+    countdown.textContent = `残り${days}日${hours}時間${minutes}分${seconds}秒`;
   }
-  setInterval(updateAutoGoCountdown, 60 * 1000);
+  setInterval(updateAutoGoCountdown, 1000);
+
+  function renderAutoGoArrivalCountdown() {
+    if (currentPoolData?.matchingClosedAt) {
+      return `<div class="rounded-xl border border-emerald-100 bg-emerald-50/70 px-3 py-2 text-[11px] text-emerald-900">自動マッチング処理が開始しました。</div>`;
+    }
+    const arrivalCount = Math.max(0, Number(currentPoolData?.arrivalReportCount) || 0);
+    const deadline = agTimeMs(currentPoolData?.matchingDeadlineAt || currentPoolData?.revealDeadlineAt);
+    if (deadline) {
+      return `<div class="rounded-xl border border-purple-100 bg-purple-50/70 px-3 py-2 text-[11px] text-purple-900"><span class="font-bold">自動マッチングまで</span> <span id="ag-match-countdown"></span>（到着報告 ${Math.max(5, arrivalCount)}/5件）</div>`;
+    }
+    return `<div class="rounded-xl border border-gray-200 bg-gray-50 px-3 py-2 text-[11px] text-gray-700">到着報告5件達成で96時間のカウントダウン開始（現在 ${Math.min(5, arrivalCount)}/5件）</div>`;
+  }
   function agFirstChoicePercent(count, memberCount) {
     const members = Math.max(1, Number(memberCount) || 1);
     const baseline = 100 / members;
@@ -1518,21 +1531,28 @@ window.triggerAutoGoRecruitmentCloseIfNeeded = function(poolId, poolData) {
     if (entries.length < 2) return "";
     return `<div class="rounded-xl border border-purple-100 bg-purple-50/60 p-2.5 space-y-2">
       <p class="text-[11px] font-bold text-gray-700">申し込み済みのエントリー（全${entries.length}件）</p>
-      <div class="space-y-2">
+      <div class="flex gap-1.5 overflow-x-auto" role="group" aria-label="申し込みエントリーを選択">
         ${entries.map((entry, index) => {
           const member = entry.wantedMember || `エントリー ${index + 1}`;
           const status = joinedEntryStatus(entry, currentPoolData);
-          return `<section class="rounded-lg border border-purple-100 bg-white p-2.5 space-y-2">
-            <div class="flex items-center justify-between gap-2 text-[11px]">
-              <span class="min-w-0 truncate font-bold text-gray-800">枠${index + 1} · 希望：${escapeAutoGoHtml(member)}</span>
-              <span class="shrink-0 font-bold text-gray-500">${escapeAutoGoHtml(status.text)}</span>
-            </div>
-            ${renderAutoGoPurchaseEntryForm(entry, index)}
-          </section>`;
+          const selected = entry.id === activeEntryId;
+          return `<button type="button" onclick="window.selectAutoGoEntry('${escapeAutoGoHtml(entry.id)}')" aria-pressed="${selected}" class="shrink-0 rounded-lg border px-3 py-2 text-left ${selected ? "border-purple-600 bg-purple-600 text-white" : "border-purple-200 bg-white text-gray-700"}">
+            <span class="block text-[11px] font-bold">枠${index + 1} · ${escapeAutoGoHtml(member)}</span>
+            <span class="mt-0.5 block text-[10px] ${selected ? "text-purple-100" : "text-gray-500"}">${escapeAutoGoHtml(status.text)}</span>
+          </button>`;
         }).join("")}
       </div>
     </div>`;
   }
+
+  window.selectAutoGoEntry = function(entryId) {
+    const entry = currentUserEntries.find((item) => item.id === entryId);
+    if (!entry || ["cancelled", "canceled"].includes(String(entry.status || "").toLowerCase())) return;
+    activeEntryId = entry.id;
+    currentEntryData = entry;
+    window.__agCurrentEntryData = currentEntryData;
+    renderAutoGoUI();
+  };
 
   function renderAutoGoPurchaseEntryForm(entry, index) {
     const entryId = String(entry?.id || "");
@@ -1557,6 +1577,30 @@ window.triggerAutoGoRecruitmentCloseIfNeeded = function(poolId, poolData) {
       <div data-purchase-proof-preview-wrap class="${proofPreviewUrl ? "" : "hidden"}"><img data-purchase-proof-preview src="${escapeAutoGoHtml(proofPreviewUrl)}" alt="プレビュー" class="max-h-40 rounded-xl border border-gray-200" /></div>
       <input type="text" placeholder="注文番号（任意）" value="${escapeAutoGoHtml(orderNote)}" data-purchase-order-note oninput="window.saveAutoGoPurchaseOrderNote && window.saveAutoGoPurchaseOrderNote(this)" class="w-full rounded-xl border border-gray-300 px-3 py-2 text-xs" />
       <button type="button" onclick="window.markAutoGoPurchased && window.markAutoGoPurchased(this)" ${purchaseSubmitting ? "disabled" : ""} class="w-full rounded-xl bg-emerald-600 px-4 py-2.5 text-xs font-bold text-white disabled:opacity-60">${purchaseSubmitting ? "送信中..." : "購入を報告"}</button>
+    </section>`;
+  }
+
+  function renderAutoGoRevealForm(entry, index) {
+    const entryId = String(entry?.id || "");
+    if (!entryId || entry.status !== "arrived") return "";
+    const key = `${activePoolId}:${entryId}`;
+    const previewUrl = window.__agRevealPhotoObjectUrls?.[key] || "";
+    const hasPhoto = !!window.__agRevealPhotoFiles?.[key] || !!entry.revealPhotoUrl;
+    const slotLabel = autoGoSlotLabel(currentPoolData);
+    return `<section data-auto-go-reveal-entry data-pool-id="${escapeAutoGoHtml(activePoolId)}" data-entry-id="${escapeAutoGoHtml(entryId)}" class="space-y-2.5 rounded-2xl border border-pink-100 bg-pink-50/60 p-3">
+      <p class="text-[13px] font-black text-gray-900">商品内容登録 · 枠${index + 1} · 希望${escapeAutoGoHtml(slotLabel)}：${escapeAutoGoHtml(entry.wantedMember || "未設定")}</p>
+      <p class="text-[11px] text-gray-600">実際に確認した枠を選び、引いたトレカの実物写真をアップロードしてください。</p>
+      <select data-reveal-pulled-member class="w-full rounded-xl border border-gray-200 bg-white px-3 py-2.5 text-xs font-bold text-gray-800">
+        <option value="">確認した${escapeAutoGoHtml(slotLabel)}を選択...</option>
+        ${getActiveMembers().map((member) => `<option value="${escapeAutoGoHtml(member)}" ${entry.openedCard === member ? "selected" : ""}>${escapeAutoGoHtml(member)}</option>`).join("")}
+      </select>
+      <label class="block text-xs font-bold text-gray-800">引いたトレカの実物写真（必須）</label>
+      <input type="file" accept="image/*" capture="environment" required data-reveal-photo onchange="window.previewAutoGoRevealPhoto && window.previewAutoGoRevealPhoto(this)" class="block w-full text-xs text-gray-700" />
+      <div data-reveal-photo-preview-wrap class="${previewUrl ? "" : "hidden"}"><img data-reveal-photo-preview src="${escapeAutoGoHtml(previewUrl)}" alt="トレカ写真プレビュー" class="max-h-48 rounded-xl border border-gray-200 object-contain" /></div>
+      ${entry.revealPhotoUrl && !previewUrl ? `<p class="text-[10px] font-bold text-emerald-700">写真アップロード済み</p>` : ""}
+      <button type="button" onclick="window.submitAutoGoReveal && window.submitAutoGoReveal(this)" ${hasPhoto ? "" : "disabled"} class="flex w-full min-h-[48px] items-center justify-center rounded-full bg-gradient-to-r from-pink-500 to-rose-500 px-4 text-sm font-black text-white shadow-md disabled:cursor-not-allowed disabled:opacity-50">
+        <span>${revealSubmitting ? "写真を送信中..." : "商品内容を登録する"}</span>
+      </button>
     </section>`;
   }
 
@@ -1886,10 +1930,8 @@ window.triggerAutoGoRecruitmentCloseIfNeeded = function(poolId, poolData) {
       statusBox.classList.remove("hidden");
         const isActivated = currentPoolData.status === "active";
       let html = renderUserEntrySummary();
+      html += renderAutoGoArrivalCountdown();
       html += `<p class="text-sm text-gray-700">希望${escapeAutoGoHtml(slotLabel)}：${escapeAutoGoHtml(currentEntryData.wantedMember)}</p>`;
-        if (currentPoolData.fiveOpenedAt && currentPoolData.revealDeadlineAt && !currentPoolData.matchingClosedAt) {
-          html += `<div class="rounded-xl border border-purple-100 bg-purple-50/70 px-3 py-2 text-[11px] text-purple-900"><span class="font-bold">自動マッチング予定</span>（<span id="ag-match-countdown">計算中</span> / 全員の商品内容登録で即時実行）</div>`;
-        }
         if (currentEntryData.isDelayed === true) {
           html += `<p class="inline-flex items-center rounded-full bg-amber-100 px-2.5 py-1 text-[11px] font-bold text-amber-900">遅延中${currentEntryData.delayReason ? `：${escapeAutoGoHtml(currentEntryData.delayReason)}` : ""}</p>`;
         }
@@ -1943,7 +1985,7 @@ window.triggerAutoGoRecruitmentCloseIfNeeded = function(poolId, poolData) {
             </div>
           </div>
 
-          <button type="button" onclick="markAutoGoAlbumArrived()" class="mt-3 flex w-full min-h-[48px] items-center justify-center gap-2 rounded-full bg-gradient-to-r from-pink-500 to-rose-500 px-4 text-sm font-black text-white shadow-md transition active:scale-[0.99]">
+          <button type="button" onclick="markAutoGoAlbumArrived('${escapeAutoGoHtml(activeEntryId)}')" class="mt-3 flex w-full min-h-[48px] items-center justify-center gap-2 rounded-full bg-gradient-to-r from-pink-500 to-rose-500 px-4 text-sm font-black text-white shadow-md transition active:scale-[0.99]">
             <svg width="17" height="17" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.4" stroke-linecap="round" stroke-linejoin="round"><path d="M20 6 9 17l-5-5"/></svg>
             <span>到着を報告する</span>
           </button>
@@ -1972,19 +2014,8 @@ window.triggerAutoGoRecruitmentCloseIfNeeded = function(poolId, poolData) {
           <span class="flex items-center gap-1 text-pink-600"><span class="inline-flex h-4 w-4 items-center justify-center rounded-full bg-pink-500 text-white text-[10px]">3</span>商品内容登録</span>
         </div>
 
-        <div class="rounded-2xl border border-pink-100 bg-gradient-to-br from-pink-50/80 via-white to-rose-50/60 p-3.5 shadow-sm space-y-2.5">
-          <div>
-            <p class="text-[13px] font-black text-gray-900">商品内容を登録してください</p>
-            <p class="mt-0.5 text-[11px] text-gray-600">実際に確認した枠の種類・内容を選ぶと自動マッチングが始まります。</p>
-          </div>
-          <select id="ag-pulled-select" class="w-full rounded-xl border border-gray-200 bg-white px-3 py-2.5 text-xs font-bold text-gray-800 shadow-xs outline-none focus:border-pink-400">
-            <option value="">実際に確認した${escapeAutoGoHtml(slotLabel)}を選択...</option>
-            ${getActiveMembers().map(m => `<option value="${escapeAutoGoHtml(m)}">${escapeAutoGoHtml(m)}</option>`).join("")}
-          </select>
-          <button type="button" onclick="submitAutoGoReveal()" class="flex w-full min-h-[48px] items-center justify-center gap-2 rounded-full bg-gradient-to-r from-pink-500 to-rose-500 px-4 text-sm font-black text-white shadow-md transition active:scale-[0.99]">
-            <span>商品内容を登録する</span>
-          </button>
-        </div>
+        ${renderAutoGoRevealForm(currentEntryData, Math.max(0,
+          currentUserEntries.findIndex((entry) => entry.id === currentEntryData.id)))}
 
         <button type="button" onclick="reportAutoGoDelay()" class="flex w-full items-center justify-between rounded-2xl border border-amber-200/80 bg-amber-50/60 px-3.5 py-2.5 text-left transition active:scale-[0.99]">
           <div class="flex items-center gap-2.5">
@@ -2008,7 +2039,7 @@ window.triggerAutoGoRecruitmentCloseIfNeeded = function(poolId, poolData) {
           <p class="text-xs font-black text-amber-900">配送遅延を報告済みです</p>
           <p class="text-[11px] text-amber-700">${escapeAutoGoHtml(currentEntryData.delayReason || "運営・企画参加者に遅延報告が共有されています。")}</p>
         </div>
-        <button type="button" onclick="markAutoGoAlbumArrived()" class="w-full min-h-[48px] rounded-full bg-gradient-to-r from-pink-500 to-rose-500 px-4 text-sm font-black text-white shadow-md">到着を報告する</button>
+        <button type="button" onclick="markAutoGoAlbumArrived('${escapeAutoGoHtml(activeEntryId)}')" class="w-full min-h-[48px] rounded-full bg-gradient-to-r from-pink-500 to-rose-500 px-4 text-sm font-black text-white shadow-md">到着を報告する</button>
       </div>`;
       } else if (currentEntryData.status === "self_pulled") {
       const pulledLabel = currentEntryData.openedCard || currentEntryData.pulledMember || "";
@@ -2499,9 +2530,11 @@ window.triggerAutoGoRecruitmentCloseIfNeeded = function(poolId, poolData) {
     const msg = String(error?.message || error || "");
     const blob = (code + " " + msg).toLowerCase();
     if (/unauthenticated|login required/.test(blob)) return "ログインの有効期限が切れています。再ログインしてください";
-    if (/deadline-exceeded|deadline has passed/.test(blob)) return "購入登録の期限が過ぎています";
+    if (/deadline-exceeded|deadline has passed/.test(blob)) return "登録期限が過ぎています";
     if (/purchase evidence is not expected|failed-precondition.*purchase/.test(blob)) return "いまのステータスでは購入報告できません（専用URL発行後のみ）";
     if (/upload the purchase screenshot first/.test(blob)) return "購入証明画像のアップロードが完了していません。もう一度お試しください";
+    if (/reveal photo must be uploaded first/.test(blob)) return "トレカ写真のアップロードが完了していません。写真を選び直してください";
+    if (/reveal photo is not expected/.test(blob)) return "このエントリーでは現在、商品内容の写真を登録できません。画面を更新してください";
     if (/unsupported image/.test(blob)) return "対応していない画像形式です。JPG/PNGのスクリーンショットを選んでください";
     if (/resource-exhausted|too large for fallback/.test(blob)) return "画像が大きすぎて保存できません。画面の一部だけ写した小さめのスクショでもう一度お願いします";
     if (/4 mb or smaller|too large|413|payload/.test(blob)) return "画像が大きすぎます。別のスクリーンショットで再試行してください";
@@ -2674,7 +2707,40 @@ window.triggerAutoGoRecruitmentCloseIfNeeded = function(poolId, poolData) {
     }
   };
 
-  window.submitAutoGoReveal = async function() {
+  window.previewAutoGoRevealPhoto = function(input) {
+    const form = input?.closest("[data-auto-go-reveal-entry]");
+    const poolId = form?.dataset.poolId || activePoolId;
+    const entryId = form?.dataset.entryId || activeEntryId;
+    const key = `${poolId}:${entryId}`;
+    window.__agRevealPhotoFiles = window.__agRevealPhotoFiles || {};
+    window.__agRevealPhotoObjectUrls = window.__agRevealPhotoObjectUrls || {};
+    const wrap = form?.querySelector("[data-reveal-photo-preview-wrap]");
+    const image = form?.querySelector("[data-reveal-photo-preview]");
+    const submit = form?.querySelector("button[onclick*='submitAutoGoReveal']");
+    const previousUrl = window.__agRevealPhotoObjectUrls[key];
+    if (previousUrl) {
+      try { URL.revokeObjectURL(previousUrl); } catch (error) {}
+      delete window.__agRevealPhotoObjectUrls[key];
+    }
+    const file = input?.files?.[0] || null;
+    if (!file) {
+      delete window.__agRevealPhotoFiles[key];
+      if (wrap) wrap.classList.add("hidden");
+      if (image) image.removeAttribute("src");
+      const selectedEntry = currentUserEntries.find((entry) => entry.id === entryId) ||
+        (currentEntryData?.id === entryId ? currentEntryData : null);
+      if (submit) submit.disabled = !selectedEntry?.revealPhotoUrl;
+      return;
+    }
+    window.__agRevealPhotoFiles[key] = file;
+    const objectUrl = URL.createObjectURL(file);
+    window.__agRevealPhotoObjectUrls[key] = objectUrl;
+    if (image) image.src = objectUrl;
+    if (wrap) wrap.classList.remove("hidden");
+    if (submit) submit.disabled = false;
+  };
+
+  window.submitAutoGoReveal = async function(button) {
     if (typeof Notification === "undefined" || Notification.permission !== "granted") {
       if (typeof showToast === "function") {
         showToast("Auto-GOへの申し込みにはプッシュ通知のONが必須です", "error");
@@ -2686,25 +2752,80 @@ window.triggerAutoGoRecruitmentCloseIfNeeded = function(poolId, poolData) {
         return;
       }
     }
-    if (!activePoolId) return;
-    const pulled = document.getElementById("ag-pulled-select")?.value;
+    const form = button?.closest("[data-auto-go-reveal-entry]");
+    const poolId = form?.dataset.poolId || activePoolId;
+    const entryId = form?.dataset.entryId || activeEntryId || currentEntryData?.id || "";
+    const key = `${poolId}:${entryId}`;
+    const pulled = form?.querySelector("[data-reveal-pulled-member]")?.value;
+    const photoInput = form?.querySelector("[data-reveal-photo]");
+    const file = photoInput?.files?.[0] || window.__agRevealPhotoFiles?.[key];
     if (!pulled) { alert(`確認した${autoGoSlotLabel(currentPoolData)}を選択してください`); return; }
+    const selectedEntry = currentUserEntries.find((entry) => entry.id === entryId) || currentEntryData;
+    if (!file && !selectedEntry?.revealPhotoUrl) {
+      showToast("トレカの実物写真を選択してください", "error");
+      return;
+    }
+    if (!poolId || !entryId || !selectedEntry || selectedEntry.status !== "arrived") {
+      showToast("商品内容を登録するエントリーを確認できません。画面を開き直してください", "error");
+      return;
+    }
+    if (revealSubmitting) return;
+    revealSubmitting = true;
+    if (button) {
+      button.disabled = true;
+      button.textContent = "写真を送信中...";
+    }
     try {
       const refs = window.__autoGoRefs;
-      if (!refs?.registerAutoGoReveal) throw new Error("Auto-GOの準備中です。");
-      await refs.registerAutoGoReveal({ poolId: activePoolId, pulledMember: pulled });
-      showToast("商品内容を登録しました。全員の登録完了で即時、5人目の登録から4日後に自動マッチングします。", "success");
+      if (!refs?.registerAutoGoReveal || !refs?.uploadAutoGoEvidence) {
+        throw new Error("Auto-GOの準備中です。");
+      }
+      if (file) {
+        const dataUrl = await compressPoolImage(file);
+        if (!dataUrl) throw new Error("写真の読み込みに失敗しました。別の画像を選択してください");
+        await refs.uploadAutoGoEvidence({ poolId, entryId, kind: "reveal", dataUrl });
+      }
+      await refs.registerAutoGoReveal({ poolId, entryId, pulledMember: pulled });
+      delete window.__agRevealPhotoFiles?.[key];
+      const objectUrl = window.__agRevealPhotoObjectUrls?.[key];
+      if (objectUrl) {
+        try { URL.revokeObjectURL(objectUrl); } catch (error) {}
+        delete window.__agRevealPhotoObjectUrls[key];
+      }
+      const nextStatus = pulled === selectedEntry.wantedMember ? "self_pulled" : "waiting_match";
+      const updatedEntry = {
+        ...selectedEntry,
+        pulledMember: pulled,
+        openedCard: pulled,
+        status: nextStatus,
+        revealedAt: new Date()
+      };
+      currentUserEntries = currentUserEntries.map((entry) => entry.id === entryId ? updatedEntry : entry);
+      if (activePoolId === poolId && activeEntryId === entryId) {
+        currentEntryData = updatedEntry;
+        window.__agCurrentEntryData = currentEntryData;
+      }
+      renderAutoGoUI();
+      showToast("商品内容とトレカ写真を登録しました", "success");
     } catch (error) {
       console.error("submitAutoGoReveal error:", error);
-      alert("商品内容の登録に失敗しました: " + (error?.message || error));
+      alert("商品内容の登録に失敗しました: " + formatAutoGoCallableError(error));
+    } finally {
+      revealSubmitting = false;
+      if (button?.isConnected) {
+        button.disabled = false;
+        button.textContent = "商品内容を登録する";
+      }
+      renderAutoGoUI();
     }
 };
 
 window.saveAutoGoOpenedCard = window.submitAutoGoReveal;
 
-window.markAutoGoAlbumArrived = async function() {
+window.markAutoGoAlbumArrived = async function(entryId = activeEntryId) {
   try {
-    await window.__autoGoRefs.registerAutoGoArrival({ poolId: activePoolId });
+    if (!activePoolId || !entryId) throw new Error("到着を報告するエントリーが選択されていません");
+    await window.__autoGoRefs.registerAutoGoArrival({ poolId: activePoolId, entryId });
     showToast("商品到着を登録しました", "success");
     window.openAutoGoModal(activePoolId);
   } catch (error) {
