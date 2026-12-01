@@ -637,27 +637,50 @@
       font-size: 16px !important;
     }
 
-    /* Single-scroll trade room */
+    /* Full-screen trade room with a fixed header and independently scrolling content */
     #room-modal:not(.hidden) {
-      display: block !important;
+      position: fixed !important;
+      inset: 0 !important;
+      z-index: 9999 !important;
+      display: flex !important;
+      width: 100vw;
+      height: 100vh;
+      height: 100dvh;
+      overflow: hidden;
       padding: 0;
-      overscroll-behavior-y: contain;
-      -webkit-overflow-scrolling: touch;
+      background: #fff !important;
+      backdrop-filter: none !important;
+      -webkit-backdrop-filter: none !important;
+      overscroll-behavior: none;
     }
     #room-modal > .trade-room-page {
-      min-height: 100vh;
-      min-height: 100dvh;
+      display: flex;
+      flex: 1 1 auto;
+      flex-direction: column;
+      width: 100%;
+      max-width: none;
+      height: 100%;
+      min-height: 0;
+      margin: 0;
+      overflow: hidden;
       animation: none !important;
       transform: none !important;
     }
     .trade-room-header {
-      position: sticky;
-      top: 0;
-      z-index: 50;
+      position: relative;
+      z-index: 1;
+      box-sizing: content-box;
+      flex: 0 0 auto;
+      height: 56px !important;
       background: #fff;
       padding-top: env(safe-area-inset-top, 0px);
     }
     .trade-room-content {
+      flex: 1 1 auto;
+      min-height: 0;
+      overflow-y: auto;
+      overscroll-behavior-y: contain;
+      -webkit-overflow-scrolling: touch;
       padding-bottom: max(2rem, calc(1.5rem + env(safe-area-inset-bottom, 0px)));
     }
     .trade-room-status-card {

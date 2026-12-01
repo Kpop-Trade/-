@@ -8593,7 +8593,7 @@ window.openAzukariApp = function() {
       document.getElementById("room-messages").innerHTML = "";
       const room = document.getElementById("room-modal");
       room.classList.remove("hidden");
-      room.scrollTop = 0;
+      document.getElementById("room-content").scrollTop = 0;
       roomHasRenderedMessages = false;
       unsubRoom = onSnapshot(doc(db, "trades", id), (snap) => {
         if (!snap.exists()) { closeRoom(); return; }
@@ -8925,9 +8925,9 @@ window.openAzukariApp = function() {
 
     window.renderMessages = function() {
       const el = document.getElementById("room-messages"); if (!currentUser) return;
-      const room = document.getElementById("room-modal");
+      const roomContent = document.getElementById("room-content");
       const firstRender = !roomHasRenderedMessages;
-      const nearBottom = room.scrollHeight - room.clientHeight - room.scrollTop < 160;
+      const nearBottom = roomContent.scrollHeight - roomContent.clientHeight - roomContent.scrollTop < 160;
       if (roomMessages.length === 0) { roomHasRenderedMessages = true; el.innerHTML = '<p class="py-6 text-center text-sm text-gray-500">メッセージを送信してみましょう 👋</p>'; return; }
       roomHasRenderedMessages = true;
       el.innerHTML = roomMessages.map((m, index) => {
@@ -8957,7 +8957,7 @@ window.openAzukariApp = function() {
         return `<div class="room-message-row flex ${mine ? 'justify-end' : 'justify-start'} gap-2">${avatar}<div class="flex max-w-[84%] min-w-0 flex-col ${mine ? 'items-end' : 'items-start'}">${senderLabel}${imgHtml}${textHtml}<div class="room-message-time mt-1 px-1 text-[10px] text-gray-500">${messageTime}</div></div></div>`;
       }).join("");
       el.querySelectorAll("[data-copy-paypay]").forEach(b => b.addEventListener("click", () => copyPayPayId(b.dataset.copyPaypay)));
-      if (!firstRender && nearBottom) requestAnimationFrame(() => room.scrollTo({ top: room.scrollHeight, behavior: "smooth" }));
+      if (!firstRender && nearBottom) requestAnimationFrame(() => roomContent.scrollTo({ top: roomContent.scrollHeight, behavior: "smooth" }));
     };
 
     window.sendMessage = async function() {
