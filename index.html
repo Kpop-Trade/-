@@ -10609,24 +10609,30 @@ function getAiCardVectors() {
     <span class="text-sm font-bold text-purple-300">📷 1枚専用 ガイド枠カメラ（1:1.55）</span>
     <button type="button" onclick="closeSingleGuideCam()" class="px-3 py-1.5 rounded-full bg-white/15 text-xs font-bold">✕ 閉じる</button>
   </div>
-  <div class="relative flex-1 my-3 rounded-2xl overflow-hidden bg-zinc-950 flex items-center justify-center">
+  <div id="single-guide-stage" class="relative flex-1 my-3 rounded-2xl overflow-hidden bg-zinc-950 flex items-center justify-center">
     <video id="single-guide-vid" autoplay playsinline muted class="w-full h-full object-cover"></video>
-    <div class="mb-2.5 px-3.5 py-2 rounded-full bg-amber-400/95 text-gray-950 text-xs font-black shadow-lg flex items-center justify-center gap-1.5 tracking-tight">
+    <div id="single-guide-warning" class="mb-2.5 px-3.5 py-2 rounded-full bg-amber-400/95 text-gray-950 text-xs font-black shadow-lg flex items-center justify-center gap-1.5 tracking-tight">
       <span>⚠️</span><span>トレカはスリーブから外してください</span>
     </div>
     <div id="single-guide-frame" style="position:absolute;left:50%;top:50%;transform:translate(-50%,-50%);width:68%;max-width:280px;aspect-ratio:1/1.55;max-height:80%;border:3px dashed #22d3ee;background:rgba(34,211,238,0.08);border-radius:14px;box-shadow:0 0 0 9999px rgba(0,0,0,0.45);pointer-events:none;">
       <span style="position:absolute;top:6px;left:8px;background:rgba(0,0,0,0.75);color:#22d3ee;font-size:11px;font-weight:bold;padding:2px 6px;border-radius:6px;">枠内に合わせると自動撮影</span>
     </div>
+    <img id="single-guide-preview" alt="撮影した写真のプレビュー" class="hidden absolute inset-0 z-20 w-full h-full object-contain bg-black">
+    <div id="single-guide-error" class="hidden absolute bottom-3 left-3 right-3 z-30 rounded-lg bg-red-950/90 px-3 py-2 text-center text-xs text-white"></div>
   </div>
-  <div class="space-y-3 pb-2">
+  <div id="single-guide-live-controls" class="space-y-3 pb-2">
     <div class="flex items-center gap-2 text-xs">
       <span>明るさ</span>
       <input id="single-cam-bright" type="range" min="80" max="150" value="110" oninput="document.getElementById('single-guide-vid').style.filter='brightness('+this.value+'%) contrast(104%)'" class="flex-1">
     </div>
-    <button type="button" onclick="snapSingleGuideCam()" class="w-full py-3.5 rounded-full bg-gradient-to-r from-purple-600 to-cyan-500 text-white font-bold text-sm shadow-lg active:scale-95 transition">📸 枠内を撮影して決定</button>
+    <button id="single-guide-snap" type="button" onclick="snapSingleGuideCam()" class="w-full py-3.5 rounded-full bg-gradient-to-r from-purple-600 to-cyan-500 text-white font-bold text-sm shadow-lg active:scale-95 transition">📸 枠内を撮影</button>
+  </div>
+  <div id="single-guide-preview-actions" class="hidden space-y-3 pb-2">
+    <button type="button" onclick="useSingleGuidePhoto()" class="w-full py-3.5 rounded-full bg-gradient-to-r from-purple-600 to-cyan-500 text-white font-bold text-sm shadow-lg active:scale-95 transition">この写真を使う</button>
+    <button type="button" onclick="retakeSingleGuidePhoto()" class="w-full py-3 rounded-full bg-white/15 text-white font-bold text-sm active:scale-95 transition">撮り直す</button>
   </div>
 </div>
-<script src="./js/single-guide-cam.js?v=1795442728"></script>
+<script src="./js/single-guide-cam.js?v=20261201"></script>
 
 <script src="./js/guide-cam-mode-sync.js?v=1795442728"></script>
 
