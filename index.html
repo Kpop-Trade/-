@@ -6469,8 +6469,8 @@ window.ILLIT_CARD_ALBUMS = ILLIT_CARD_ALBUMS;
       }
       const nameOf = (id) => {
         try {
-          if (typeof findCardById === "function") {
-            const found = findCardById(id);
+          if (typeof window.findCardById === "function") {
+            const found = window.findCardById(id);
             if (found && found.card && found.card.name) return found.card.name;
           }
         } catch (_) {}
@@ -10122,7 +10122,7 @@ function getAiCardVectors() {
     };
 
     window.applyRecognizedCard = function(cardId, keepList) {
-      const found = findCardById(cardId);
+      const found = typeof window.findCardById === "function" ? window.findCardById(cardId) : null;
       if (!found) return;
       const { card, album } = found;
 

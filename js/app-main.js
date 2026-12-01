@@ -13967,6 +13967,7 @@ window.buildAndDownloadCardPackZip = async function() {
       }
       return null;
     }
+    window.findCardById = findCardById;
             async function openMyCardsPage() {
             // autoSwitchOwnedAlbum: 現在のアルバムに所持0件で他に所持があれば自動切替
             try {
