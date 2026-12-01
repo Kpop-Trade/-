@@ -637,11 +637,67 @@
       font-size: 16px !important;
     }
 
-    /* 取引ルーム送信バー / 固定フッターのセーフエリア */
+    /* Single-scroll trade room */
+    #room-modal:not(.hidden) {
+      display: block !important;
+      padding: 0;
+      overscroll-behavior-y: contain;
+      -webkit-overflow-scrolling: touch;
+    }
+    #room-modal > .trade-room-page {
+      min-height: 100vh;
+      min-height: 100dvh;
+    }
+    .trade-room-header {
+      position: sticky;
+      top: 0;
+      z-index: 40;
+      background: #fff;
+      padding-top: env(safe-area-inset-top, 0px);
+    }
+    .trade-room-content {
+      padding-bottom: max(2rem, calc(1.5rem + env(safe-area-inset-bottom, 0px)));
+    }
+    .trade-room-status-card {
+      box-shadow: 0 1px 3px rgba(17, 24, 39, 0.06);
+    }
+    .trade-room-counterparty {
+      display: flex;
+      align-items: center;
+      gap: 0.75rem;
+      min-height: 64px;
+      border: 1px solid #e5e7eb;
+      border-radius: 1rem;
+      background: #fff;
+      padding: 0.75rem;
+      text-align: left;
+    }
+    .trade-room-chat-section {
+      overflow: hidden;
+    }
+    .trade-room-messages {
+      min-height: 120px;
+    }
+    .trade-room-chip {
+      flex: 0 0 auto;
+      border: 1px solid #dbeafe;
+      border-radius: 9999px;
+      background: #eff6ff;
+      padding: 0.45rem 0.75rem;
+      color: #1e40af;
+      font-size: 0.75rem;
+      font-weight: 600;
+      white-space: nowrap;
+    }
+    .trade-room-input-wrap textarea {
+      padding-bottom: 2.75rem;
+    }
+    .trade-room-back {
+      touch-action: manipulation;
+    }
     #room-top-box {
-      max-height: 25%;
-      overscroll-behavior: contain;
-      scrollbar-width: thin;
+      max-height: none;
+      overflow: visible;
     }
     #room-info,
     #room-steps,
@@ -661,9 +717,6 @@
       padding-top: 0.35rem;
       padding-bottom: 0.35rem;
     }
-    .trade-room-messages {
-      padding-bottom: max(1.25rem, env(safe-area-inset-bottom, 0px));
-    }
     .room-message-row {
       margin-bottom: 0.35rem;
     }
@@ -678,19 +731,15 @@
       width: auto;
       height: auto;
       object-fit: cover;
-      border-radius: 12px;
+      border-radius: 10px;
     }
     .room-message-time {
       line-height: 1.25;
       padding: 0 0.25rem;
     }
-    .trade-room-quick-replies {
-      white-space: nowrap;
-      overscroll-behavior-x: contain;
-    }
     #room-composer {
-      padding-top: 0.5rem !important;
-      padding-bottom: calc(0.5rem + env(safe-area-inset-bottom, 0px)) !important;
+      padding-top: 0 !important;
+      padding-bottom: 0 !important;
     }
     #trades-modal .bg-\[\#f3f4f6\],
     #trades-list {
