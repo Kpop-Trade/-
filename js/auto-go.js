@@ -16,6 +16,9 @@
   let currentEntryData = null;
   let currentUserEntries = [];
   let currentEntries = [];
+  let userCampaignEntries = [];
+  let userCampaignPools = {};
+  let poolSelectionByUser = !!requestedPoolId;
   let unsubPoolsList = null;
   let unsubPool = null;
   let purchaseSubmitting = false;
@@ -1122,7 +1125,10 @@ window.triggerAutoGoRecruitmentCloseIfNeeded = function(poolId, poolData) {
         renderPoolTabs();
         renderAutoGoUI();
       }
-      const wantId = activePoolId || (allPools[0] && allPools[0].id) || "";
+      const preferredJoined = !poolSelectionByUser && !requestedPoolId
+        ? getJoinedAutoGoRows()[0]?.poolId
+        : "";
+      const wantId = requestedPoolId || preferredJoined || activePoolId || (allPools[0] && allPools[0].id) || "";
       if (wantId && wantId !== subscribedPoolId) {
         await selectAutoGoPool(wantId);
       }
@@ -1186,7 +1192,10 @@ window.triggerAutoGoRecruitmentCloseIfNeeded = function(poolId, poolData) {
         if (requestedPoolId && activePoolId === requestedPoolId) {
           await selectAutoGoPool(requestedPoolId);
         } else if (!activePoolId || !stillVisible) {
-          if (allPools.length > 0) await selectAutoGoPool(allPools[0].id);
+          const preferredJoined = !poolSelectionByUser && !requestedPoolId
+            ? getJoinedAutoGoRows()[0]?.poolId
+            : "";
+          if (preferredJoined || allPools.length > 0) await selectAutoGoPool(preferredJoined || allPools[0].id);
           else {
             if (titleEl) titleEl.textContent = "まだ開催中のプールがありません";
             if (descEl) descEl.textContent = "管理者が公開すると、ここに参加できます。";
@@ -1226,9 +1235,13 @@ window.triggerAutoGoRecruitmentCloseIfNeeded = function(poolId, poolData) {
       const stillVisible = allPools.some(function(pool) { return pool.id === activePoolId; });
       if ((!activePoolId || (!stillVisible && allPools.length > 0)) &&
           !(requestedPoolId && activePoolId === requestedPoolId)) {
-        if (allPools.length > 0) {
+        const preferredJoined = !poolSelectionByUser && !requestedPoolId
+          ? getJoinedAutoGoRows()[0]?.poolId
+          : "";
+        if (preferredJoined || allPools.length > 0) {
           // 未選択時だけ切替。毎回 select し直さない
-          if (subscribedPoolId !== allPools[0].id) await selectAutoGoPool(allPools[0].id);
+          const nextPoolId = preferredJoined || allPools[0].id;
+          if (subscribedPoolId !== nextPoolId) await selectAutoGoPool(nextPoolId);
         } else {
           if (titleEl) titleEl.textContent = "まだ開催中のプールがありません";
           if (descEl) descEl.textContent = "管理者が公開すると、ここに参加できます。";
@@ -1256,19 +1269,201 @@ window.triggerAutoGoRecruitmentCloseIfNeeded = function(poolId, poolData) {
 
   function renderPoolTabs() {
     const tabsEl = document.getElementById("ag-pool-tabs");
+    renderJoinedPoolSwitcher();
     if (!tabsEl) return;
+    const browseToggle = document.getElementById("ag-pool-browse-toggle");
+    const joinedCount = getJoinedAutoGoRows().length;
+    if (browseToggle) {
+      if (joinedCount > 1) {
+        browseToggle.classList.remove("hidden");
+        if (tabsEl.dataset.joinedSwitcher !== "1") {
+          tabsEl.dataset.joinedSwitcher = "1";
+          tabsEl.classList.add("hidden");
+          browseToggle.setAttribute("aria-expanded", "false");
+        }
+      } else {
+        browseToggle.classList.add("hidden");
+        tabsEl.dataset.joinedSwitcher = "";
+        tabsEl.classList.remove("hidden");
+        browseToggle.setAttribute("aria-expanded", "false");
+      }
+    }
     if (!allPools.length) {
       tabsEl.innerHTML = "";
       return;
     }
+    if (!tabsEl.dataset.poolClickBound) {
+      tabsEl.dataset.poolClickBound = "1";
+      tabsEl.addEventListener("click", (event) => {
+        const button = event.target.closest("[data-ag-pool-id]");
+        if (!button) return;
+        poolSelectionByUser = true;
+        window.selectAutoGoPool(button.dataset.agPoolId);
+      });
+    }
     tabsEl.innerHTML = allPools.map(p => {
       const isSelected = p.id === activePoolId;
       const testBadge = p.isTest === true ? "[TEST] " : "";
-      return `<button onclick="selectAutoGoPool('${p.id}')" class="shrink-0 px-3 py-1.5 rounded-full text-[11px] font-bold border transition ${isSelected ? 'bg-purple-600 text-white border-purple-600 shadow-sm' : (p.isTest ? 'bg-amber-50 text-amber-900 border-amber-300' : 'bg-white text-gray-700 border-gray-200 hover:bg-purple-50')}">
+      return `<button type="button" data-ag-pool-id="${escapeAutoGoHtml(p.id)}" aria-pressed="${isSelected}" class="shrink-0 px-3 py-1.5 rounded-full text-[11px] font-bold border transition ${isSelected ? 'bg-purple-600 text-white border-purple-600 shadow-sm' : (p.isTest ? 'bg-amber-50 text-amber-900 border-amber-300' : 'bg-white text-gray-700 border-gray-200 hover:bg-purple-50')}">
         ${testBadge}${escapeAutoGoHtml(p.title)} (${p.totalCount || 0}/${p.targetParticipants || 20})
       </button>`;
     }).join("");
   }
+
+  function getJoinedAutoGoRows() {
+    const uid = window.__autoGoRefs?.auth?.currentUser?.uid;
+    const grouped = new Map();
+    (Array.isArray(userCampaignEntries) ? userCampaignEntries : []).forEach((entry) => {
+      if (!entry || !entry.poolId || entry.isDummy === true ||
+          (uid && entry.uid && entry.uid !== uid)) return;
+      const status = String(entry.status || "").toLowerCase();
+      if (["cancelled", "canceled", "self_pulled"].includes(status) ||
+          (status === "matched" && entry.receivedDone === true)) return;
+      const poolId = String(entry.poolId);
+      const row = grouped.get(poolId) || { poolId, entries: [] };
+      if (!row.entries.some((existing) => existing.id === entry.id)) row.entries.push(entry);
+      grouped.set(poolId, row);
+    });
+
+    const poolOrder = new Map(allPools.map((pool, index) => [pool.id, index]));
+    return Array.from(grouped.values())
+      .map((row) => {
+        const pool = userCampaignPools[row.poolId] || allPools.find((item) => item.id === row.poolId) || {};
+        const isAdmin = typeof window.__isAutoGoAdmin === "function" && window.__isAutoGoAdmin();
+        if ((pool.isTest === true && !isAdmin) ||
+            ["cancelled", "canceled"].includes(String(pool.status || "").toLowerCase())) return null;
+        const actionable = row.entries.find((entry) => joinedEntryNeedsAction(entry, pool));
+        const entry = actionable || row.entries[0];
+        return {
+          ...row,
+          pool,
+          entry,
+          needsAction: !!actionable,
+          title: String(pool.title || entry.poolTitle || "Auto-GOの企画").replace(/全体プール/g, "").trim()
+        };
+      })
+      .filter(Boolean)
+      .sort((a, b) => (poolOrder.get(a.poolId) ?? Number.MAX_SAFE_INTEGER) -
+        (poolOrder.get(b.poolId) ?? Number.MAX_SAFE_INTEGER));
+  }
+
+  function joinedEntryNeedsAction(entry, pool) {
+    const status = String(entry.status || "").toLowerCase();
+    if (status === "unshipped_penalty" || status === "arrived") return true;
+    if (status === "confirmed") {
+      const endMs = agTimeMs(pool.recruitEndAt);
+      return !!pool.purchaseUrl || !!pool.recruitmentClosedAt || (endMs > 0 && endMs <= Date.now());
+    }
+    return status === "matched" && !entry.noMatchResult && !entry.receivedDone &&
+      !!(entry.shipToAddress || entry.shippedDone || entry.shippedAt);
+  }
+
+  function joinedEntryStatus(entry, pool) {
+    if (entry.receivedDone) return { text: "完了", className: "is-done" };
+    if (entry.status === "unshipped_penalty") return { text: "発送要確認", className: "is-alert" };
+    if (entry.status === "reserved" || entry.status === "waitlist") {
+      return { text: entry.status === "waitlist" ? "キャンセル待ち" : "予約中", className: "is-reserved" };
+    }
+    if (entry.status === "confirmed") {
+      return {
+        text: pool.purchaseUrl ? "購入報告待ち" : "成立・購入待ち",
+        className: "is-purchase"
+      };
+    }
+    if (entry.status === "purchased") return { text: "到着待ち", className: "is-purchase" };
+    if (entry.status === "arrived") return { text: "開封結果待ち", className: "is-action" };
+    if (entry.status === "delayed") return { text: "遅延報告中", className: "is-waiting" };
+    if (entry.status === "waiting_match") return { text: "マッチング待ち", className: "is-waiting" };
+    if (entry.status === "matched" && entry.noMatchResult) return { text: "対象外", className: "is-done" };
+    if (entry.status === "matched" && (entry.shippedDone || entry.shippedAt)) {
+      return { text: "受取確認", className: "is-action" };
+    }
+    if (entry.status === "matched" && entry.shipToAddress) return { text: "発送待ち", className: "is-action" };
+    return { text: agStatusFull(entry), className: "is-waiting" };
+  }
+
+  function renderJoinedPoolSwitcher() {
+    const switcher = document.getElementById("ag-my-pool-switcher");
+    if (!switcher) return;
+    const rows = getJoinedAutoGoRows();
+    if (rows.length < 2) {
+      switcher.classList.add("hidden");
+      switcher.innerHTML = "";
+      return;
+    }
+    switcher.classList.remove("hidden");
+    switcher.innerHTML = `
+      <div class="ag-my-pool-switcher__heading">
+        <span>参加中の企画 <strong>${rows.length}</strong></span>
+      </div>
+      <div class="ag-my-pool-switcher__track" role="group" aria-label="参加中の企画を切り替え">
+        ${rows.map((row, index) => {
+          const selected = row.poolId === activePoolId;
+          const status = joinedEntryStatus(row.entry, row.pool);
+          const member = row.entry.wantedMember ? `希望：${row.entry.wantedMember}` : `${row.entries.length}枠`;
+          const label = `企画 ${index + 1}/${rows.length}`;
+          return `<button type="button" data-ag-joined-pool-id="${escapeAutoGoHtml(row.poolId)}" aria-pressed="${selected}" aria-label="${escapeAutoGoHtml(`${label} ${row.title}、${status.text}${row.needsAction ? "、要対応" : ""}`)}" title="${escapeAutoGoHtml(row.title)}" class="ag-joined-pool-chip${selected ? " is-selected" : ""}${row.needsAction ? " has-action" : ""}">
+            <span class="ag-joined-pool-chip__top">
+              <span class="ag-joined-pool-chip__number">${label}</span>
+              ${row.needsAction ? '<span class="ag-joined-pool-chip__dot" aria-label="要対応"></span>' : ""}
+            </span>
+            <span class="ag-joined-pool-chip__title">${escapeAutoGoHtml(row.title)}</span>
+            <span class="ag-joined-pool-chip__bottom">
+              <span class="ag-joined-pool-chip__member">${escapeAutoGoHtml(member)}</span>
+              <span class="ag-joined-pool-chip__status ${status.className}">${escapeAutoGoHtml(status.text)}</span>
+            </span>
+          </button>`;
+        }).join("")}
+      </div>
+      <p class="ag-my-pool-switcher__footer">左右スワイプ／タップで切替（全${rows.length}件）</p>
+    `;
+    if (!switcher.dataset.clickBound) {
+      switcher.dataset.clickBound = "1";
+      switcher.addEventListener("click", (event) => {
+        const button = event.target.closest("[data-ag-joined-pool-id]");
+        if (!button) return;
+        const poolId = button.dataset.agJoinedPoolId;
+        if (!poolId) return;
+        poolSelectionByUser = true;
+        const detail = document.getElementById("ag-pool-detail-card");
+        Promise.resolve(window.selectAutoGoPool(poolId)).then(() => {
+          const modalBody = document.querySelector("#autogo-modal > div");
+          if (modalBody && typeof modalBody.scrollTo === "function") {
+            modalBody.scrollTo({ top: 0, behavior: "smooth" });
+          }
+          if (detail) {
+            detail.classList.remove("ag-pool-switch-enter");
+            void detail.offsetWidth;
+            detail.classList.add("ag-pool-switch-enter");
+          }
+        });
+      });
+    }
+  }
+
+  window.__updateAutoGoSwitcherData = function(entries, pools) {
+    userCampaignEntries = Array.isArray(entries) ? entries : [];
+    userCampaignPools = pools && typeof pools === "object" ? pools : {};
+    renderPoolTabs();
+    const joined = getJoinedAutoGoRows();
+    const modal = document.getElementById("autogo-modal");
+    if (joined.length && modal && !modal.classList.contains("hidden") &&
+        !poolSelectionByUser && !requestedPoolId && !window.__pendingAutoGoPoolId &&
+        !joined.some((row) => row.poolId === activePoolId)) {
+      window.selectAutoGoPool(joined[0].poolId);
+    }
+  };
+
+  window.toggleAutoGoPoolBrowse = function() {
+    const toggle = document.getElementById("ag-pool-browse-toggle");
+    const tabs = document.getElementById("ag-pool-tabs");
+    if (!toggle || !tabs) return;
+    const expanded = toggle.getAttribute("aria-expanded") !== "true";
+    toggle.setAttribute("aria-expanded", String(expanded));
+    tabs.classList.toggle("hidden", !expanded);
+    const arrow = document.getElementById("ag-pool-browse-arrow");
+    if (arrow) arrow.textContent = expanded ? "−" : "＋";
+  };
 
   window.selectAutoGoPool = async function(poolId) {
     if (!poolId || !window.__autoGoRefs) return;

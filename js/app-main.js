@@ -7674,6 +7674,8 @@ window.renderHomeThemeSections = function(entries, cardHtmlById) {
         todoAutoGoEntriesByPool = {};
       };
       stopSubscriptions();
+      myAutoGoPools = {};
+      publishAutoGoSwitcherData();
       const refreshEntries = (poolId) => {
         if (!currentUser || currentUser.uid !== uid) return;
         const entries = new Map();
@@ -7682,6 +7684,7 @@ window.renderHomeThemeSections = function(entries, cardHtmlById) {
         if (primaryEntry) entries.set(primaryEntry.id, primaryEntry);
         todoAutoGoEntriesByPool[poolId].entries = Array.from(entries.values());
         myAutoGoEntries = Object.values(todoAutoGoEntriesByPool).flatMap((poolEntries) => poolEntries.entries || []);
+        publishAutoGoSwitcherData();
         updateBadge();
         renderTodoListIfOpen();
       };
@@ -7726,9 +7729,15 @@ window.renderHomeThemeSections = function(entries, cardHtmlById) {
           }, (err) => console.error("Todo Auto-GO primary entry snapshot error:", poolId, err?.code, err?.message, err));
           unsubTodoAutoGoEntries[poolId] = [queryUnsubscribe, primaryUnsubscribe];
         });
+        publishAutoGoSwitcherData();
         updateBadge();
         renderTodoListIfOpen();
       }, (err) => console.error("Todo Auto-GO pools snapshot error:", err?.code, err?.message, err));
+    }
+    function publishAutoGoSwitcherData() {
+      if (typeof window.__updateAutoGoSwitcherData === "function") {
+        window.__updateAutoGoSwitcherData(myAutoGoEntries, myAutoGoPools);
+      }
     }
     function renderTodoListIfOpen() {
       const modal = document.getElementById("todo-modal");
@@ -7797,6 +7806,7 @@ window.renderHomeThemeSections = function(entries, cardHtmlById) {
       myTodoReviews = {};
       myAutoGoPools = {};
       myAutoGoEntries = [];
+      publishAutoGoSwitcherData();
       if (unsubAutoGoEntries) { unsubAutoGoEntries(); unsubAutoGoEntries = null; }
       if (todoRefreshTimer) { clearTimeout(todoRefreshTimer); todoRefreshTimer = null; }
     }

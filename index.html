@@ -32,7 +32,7 @@
   <script src="https://cdnjs.cloudflare.com/ajax/libs/jszip/3.10.1/jszip.min.js?v=20261121"></script>
 
   <script src="./js/tailwind-config.js?v=20261121"></script>
-  <link rel="stylesheet" href="./styles.css?v=20261128notif1">
+  <link rel="stylesheet" href="./styles.css?v=20261201ag-switcher1">
   <link rel="stylesheet" href="./liquid-glass.css?v=20261121">
   <link rel="stylesheet" href="./mycards-binder.css?v=20261121c">
 
@@ -2708,7 +2708,7 @@
   </div>
 
   <script src="./js/mycards-binder.js?v=20261121"></script>
-  <script type="module" src="./js/app-main.js?v=20261130pushfix1"></script>
+  <script type="module" src="./js/app-main.js?v=20261201ag-switcher1"></script>
 
   <div id="xlogin-help-modal" class="hidden fixed inset-0 z-[10040] modal-backdrop items-end sm:items-center justify-center p-3" style="padding-top: max(12px, env(safe-area-inset-top)); padding-bottom: max(12px, env(safe-area-inset-bottom));" onclick="if(event.target===this) closeGoogleLoginHelp()">
     <div id="xlogin-help-sheet" class="liquid-glass-heavy w-full max-w-sm rounded-[1.75rem] p-5 shadow-2xl border border-white" role="dialog" aria-modal="true" aria-labelledby="xlogin-help-title">
@@ -10649,6 +10649,7 @@ function getAiCardVectors() {
 <!-- Auto-GO メインモーダル -->
 <div id="autogo-modal" class="fixed inset-0 modal-backdrop hidden z-[10000] flex items-end md:items-center justify-center p-0 md:p-4 bg-black/60">
   <div class="bg-white w-full max-w-md rounded-t-xl md:rounded-xl p-5 space-y-4 max-h-[92vh] overflow-y-auto">
+      <div id="ag-my-pool-switcher" class="ag-my-pool-switcher hidden" role="region" aria-label="参加中のAuto-GO企画"></div>
       <!-- Auto-GO 仕組み解説アコーディオン -->
       <div class="hidden">
         <button type="button" onclick="const b=document.getElementById('autogo-guide-panel');const a=document.getElementById('autogo-guide-arrow');b.classList.toggle('hidden');a.textContent=b.classList.contains('hidden')?'▼ 開く':'▲ 閉じる';" class="w-full px-3.5 py-2.5 flex items-center justify-between text-left hover:bg-white/40 transition">
@@ -10730,8 +10731,14 @@ function getAiCardVectors() {
       <button onclick="closeAutoGoModal()" class="text-gray-400 hover:text-gray-700 text-2xl leading-none">&times;</button>
     </div>
 
-    <!-- 開催中プール切替リスト -->
-    <div id="ag-pool-tabs" class="flex gap-1.5 overflow-x-auto pb-1"></div>
+    <!-- 開催中プール一覧（参加中が複数ある場合は折りたたみ） -->
+    <div id="ag-pool-browse" class="ag-pool-browse">
+      <button id="ag-pool-browse-toggle" type="button" class="hidden" aria-expanded="false" aria-controls="ag-pool-tabs" onclick="window.toggleAutoGoPoolBrowse()">
+        <span>ほかの開催中企画を見る</span>
+        <span id="ag-pool-browse-arrow" aria-hidden="true">＋</span>
+      </button>
+      <div id="ag-pool-tabs" class="flex gap-1.5 overflow-x-auto pb-1" role="group" aria-label="開催中のAuto-GO企画"></div>
+    </div>
 
         <!-- 選択中プールの写真・タイトル・詳細カード -->
     <div id="ag-pool-detail-card" class="bg-white border border-gray-200 rounded-xl overflow-hidden">
@@ -10852,7 +10859,7 @@ function getAiCardVectors() {
 </div>
 
 <script src="./js/auto-go-home-hero.js?v=20261130homefeedswr1"></script>
-<script src="./js/auto-go.js?v=20261130homefeedswr1"></script>
+<script src="./js/auto-go.js?v=20261201ag-switcher1"></script>
 <script src="./js/auto-go-admin-sim.js?v=20261122ship1"></script>
 
 
