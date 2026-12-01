@@ -814,10 +814,11 @@ function allocateAutoGoMember(pool, wantedMember, preferenceOrder) {
   if (allFilled) {
     let remainingCapacity = maxParticipants
       ? Math.max(0, maxParticipants - members.reduce((sum, member) => sum + caps[member], 0))
-      : members.length * 3;
-    for (let i = 0; i < members.length * 3 && remainingCapacity > 0; i += 1) {
-      caps[members[i % members.length]] += 1;
-      remainingCapacity -= 1;
+      : members.length * 2;
+    for (const member of members) {
+      if (remainingCapacity < 2) break;
+      caps[member] += 2;
+      remainingCapacity -= 2;
     }
     targetParticipants = members.reduce((sum, member) => sum + caps[member], 0);
   }
