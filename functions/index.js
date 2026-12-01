@@ -174,7 +174,7 @@ async function removeInvalidFcmToken(record) {
   await Promise.all(deletes);
 }
 
-async function sendPushToTokenRecords(records, title, body, link) {
+async function sendPushToTokenRecords(records, title, body, link, notificationId) {
   if (!records.length) return { tokenCount: 0, successCount: 0, failureCount: 0, errors: [] };
   const url = link && link.url
     ? String(link.url)
@@ -188,7 +188,9 @@ async function sendPushToTokenRecords(records, title, body, link) {
     : String(body).slice(0, 200);
   const notificationTitle = String(title || "ILLIT Trade").slice(0, 100);
   const notificationBody = pushBody.slice(0, 200);
-  const tag = link && link.id ? String(link.id) : "general";
+  const tag = link && link.k === "autogo"
+    ? `${String(link.id || "autogo")}_${String(notificationId || randomUUID())}`
+    : link && link.id ? String(link.id) : "general";
   let successCount = 0;
   let failureCount = 0;
   const errors = [];
@@ -252,7 +254,7 @@ async function sendPushToTokenRecords(records, title, body, link) {
 }
 
 // Test and event notifications share token discovery and the same Web Push payload.
-async function push(uid, title, body, link) {
+async function push(uid, title, body, link, notificationId) {
   if (!uid) {
     console.log("FCM notification skipped", {
       targetUid: null,
@@ -271,7 +273,7 @@ async function push(uid, title, body, link) {
     title
   });
   if (!records.length) return { tokenCount: 0, successCount: 0, failureCount: 0, errors: [] };
-  const result = await sendPushToTokenRecords(records, title, body, link);
+  const result = await sendPushToTokenRecords(records, title, body, link, notificationId);
   console.log("FCM notification delivery", {
     targetUid: uid,
     tokenCount: result.tokenCount,
@@ -395,7 +397,7 @@ async function notify(uid, { id, text, type = "info", link = null, title = "ILLI
     await mirrorInbox(uid, { id: id || ref.id, text, type, link, title, category }).catch((e) => console.warn("inbox mirror", e));
   }
   try {
-    const result = await push(uid, title, text, link);
+    const result = await push(uid, title, text, link, id || ref.id);
     if (!result.successCount) {
       console.warn(isAutoGo ? "Auto-GO push was not delivered" : "FCM push was not delivered", {
         uid,
@@ -477,7 +479,7 @@ exports.onUserNotificationsWritten = onDocumentWritten("users/{uid}", async (eve
         ? { url: SITE + "?post=" + encodeURIComponent(target.id) }
         : { k: target.type, id: target.id }
       : null);
-    const result = await push(uid, item.title || "ILLIT Trade", item.text, link);
+    const result = await push(uid, item.title || "ILLIT Trade", item.text, link, item.id);
     if (!result.successCount) {
       console.warn("FCM push was not delivered", {
         event: "onUserNotificationsWritten",
@@ -612,7 +614,7 @@ exports.onNotificationRequestCreated = onDocumentCreated(
       return;
     }
 
-    const result = await push(uid, title, text, link);
+    const result = await push(uid, title, text, link, requestId);
     await requestRef.update({
       pushAttemptedAt: FV.serverTimestamp(),
       pushTokenCount: result.tokenCount,

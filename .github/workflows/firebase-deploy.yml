@@ -42,7 +42,8 @@ jobs:
           npx --yes firebase-tools@13 deploy \
             --only functions \
             --project illit-7ecd4 \
-            --non-interactive
+            --non-interactive \
+            --force
 
       - name: Deploy Hosting and Firestore Rules
         env:
