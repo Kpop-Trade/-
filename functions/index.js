@@ -3097,12 +3097,14 @@ function assertAdmin(req) {
 exports.adminRemoveAutoGoEntry = onCall(async (request) => {
   assertAdmin(request);
   const { poolId, uid } = request.data || {};
+  const entryId = String((request.data || {}).entryId || uid || "");
   if (typeof poolId !== "string" || !/^[\w-]{1,120}$/.test(poolId) ||
-      typeof uid !== "string" || !uid || uid.length > 128) {
+      typeof uid !== "string" || !uid || uid.length > 128 ||
+      !entryId || entryId.length > 1500 || entryId.includes("/")) {
     throw new HttpsError("invalid-argument", "pool and participant are required");
   }
   const poolRef = db.collection("auto_go_pools").doc(poolId);
-  const entryRef = autoGoEntryRef(poolId, uid);
+  const entryRef = autoGoEntryRef(poolId, entryId);
   let removedEntries = [];
   await db.runTransaction(async (tx) => {
     const [poolSnap, entrySnap] = await Promise.all([tx.get(poolRef), tx.get(entryRef)]);

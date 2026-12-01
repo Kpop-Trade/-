@@ -381,14 +381,27 @@ window.triggerAutoGoRecruitmentCloseIfNeeded = function(poolId, poolData) {
   function agImageList(entry) {
     const purchase = [];
     const shipping = [];
-    if (!entry) return { purchase: purchase, shipping: shipping };
+    const reveal = [];
+    if (!entry) return { purchase: purchase, shipping: shipping, reveal: reveal };
     agPushImage(purchase, entry.purchaseProofUrl);
     agPushImage(purchase, entry.purchasePhoto);
     agPushImage(purchase, entry.purchaseImage);
+    [
+      entry.revealPhotoUrl,
+      entry.cardPhotoUrl,
+      entry.revealImageUrl,
+      entry.openedPhotoUrl,
+      entry.openedImageUrl,
+      entry.revealPhoto,
+      entry.cardPhoto,
+      entry.openedPhoto,
+      entry.revealImage,
+      entry.cardImage
+    ].forEach((url) => agPushImage(reveal, url));
     agPushImage(shipping, entry.shippingProofUrl);
     agPushImage(shipping, entry.shipPhoto);
     agPushImage(shipping, entry.shippingPhoto);
-    return { purchase: purchase, shipping: shipping };
+    return { purchase: purchase, shipping: shipping, reveal: reveal };
   }
   function agRenderImages(title, urls) {
     if (!urls || !urls.length) {
@@ -416,7 +429,7 @@ window.triggerAutoGoRecruitmentCloseIfNeeded = function(poolId, poolData) {
     else if (latePurchase) lateLabel = "購入期限超過";
     else if (lateShip) lateLabel = "発送期限超過";
     const cls = late ? "ag-person-late border-2" : "bg-white border border-gray-200 text-gray-900";
-    return '<button type="button" data-ag-act="person" data-pool-id="' + escapeAutoGoHtml(poolId) + '" data-uid="' + escapeAutoGoHtml(entry.uid) + '" onclick="window.openAutoGoPerson(this.getAttribute(\'data-pool-id\'), this.getAttribute(\'data-uid\'))" class="' + cls + ' rounded-2xl px-2 py-2 min-h-[44px] w-[108px] shrink-0 text-left" style="position:relative;z-index:6;touch-action:manipulation;">'
+    return '<button type="button" data-ag-act="person" data-pool-id="' + escapeAutoGoHtml(poolId) + '" data-uid="' + escapeAutoGoHtml(entry.uid) + '" data-entry-id="' + escapeAutoGoHtml(entry.id || entry.uid) + '" onclick="window.openAutoGoPerson(this.getAttribute(\'data-pool-id\'), this.getAttribute(\'data-uid\'), this.getAttribute(\'data-entry-id\'))" class="' + cls + ' rounded-2xl px-2 py-2 min-h-[44px] w-[108px] shrink-0 text-left" style="position:relative;z-index:6;touch-action:manipulation;">'
       + face
       + '<div class="text-[11px] font-black truncate mt-1">' + escapeAutoGoHtml(name) + "</div>"
       + '<div class="text-[9px] truncate">希望 ' + escapeAutoGoHtml(entry.wantedMember || "-") + "</div>"
@@ -503,7 +516,7 @@ window.triggerAutoGoRecruitmentCloseIfNeeded = function(poolId, poolData) {
       const sendTo = entry.sendToName || "";
       return (
         (showArrow ? '<div class="flex justify-center py-0.5 text-purple-600 font-black text-lg leading-none" aria-hidden="true">↓ 発送</div>' : "") +
-        '<button type="button" data-ag-act="person" data-pool-id="' + escapeAutoGoHtml(pool.id) + '" data-uid="' + escapeAutoGoHtml(entry.uid) + '" onclick="window.openAutoGoPerson(this.getAttribute(\'data-pool-id\'), this.getAttribute(\'data-uid\'))" class="w-full text-left rounded-2xl border px-3 py-3 min-h-[64px] ' + (late ? "ag-person-late border-red-400 bg-red-50" : "border-purple-100 bg-white") + '" style="position:relative;z-index:6;touch-action:manipulation;">' +
+        '<button type="button" data-ag-act="person" data-pool-id="' + escapeAutoGoHtml(pool.id) + '" data-uid="' + escapeAutoGoHtml(entry.uid) + '" data-entry-id="' + escapeAutoGoHtml(entry.id || entry.uid) + '" onclick="window.openAutoGoPerson(this.getAttribute(\'data-pool-id\'), this.getAttribute(\'data-uid\'), this.getAttribute(\'data-entry-id\'))" class="w-full text-left rounded-2xl border px-3 py-3 min-h-[64px] ' + (late ? "ag-person-late border-red-400 bg-red-50" : "border-purple-100 bg-white") + '" style="position:relative;z-index:6;touch-action:manipulation;">' +
           '<div class="flex items-center gap-3">' +
             '<div class="w-11 h-11 rounded-full ' + (late ? "bg-red-100 text-red-700" : "bg-purple-100 text-purple-800") + ' flex items-center justify-center text-sm font-black shrink-0">' + escapeAutoGoHtml(String(name).slice(0, 1)) + '</div>' +
             '<div class="min-w-0 flex-1">' +
@@ -552,7 +565,7 @@ window.triggerAutoGoRecruitmentCloseIfNeeded = function(poolId, poolData) {
     html += '</div>';
     return html;
   }
-  window.openAutoGoPerson = function(poolId, uid) {
+  window.openAutoGoPerson = function(poolId, uid, entryId) {
     const modal = document.getElementById("ag-person-modal");
     const body = document.getElementById("ag-person-body");
     if (!modal || !body) return;
@@ -563,9 +576,9 @@ window.triggerAutoGoRecruitmentCloseIfNeeded = function(poolId, poolData) {
       modal.style.display = "flex";
       return;
     }
-    let entry = null;
+    let entry = cache.entries.find((item) => item && entryId && String(item.id || "") === String(entryId)) || null;
     for (let i = 0; i < cache.entries.length; i++) {
-      if (cache.entries[i].uid === uid) entry = cache.entries[i];
+      if (!entry && cache.entries[i].uid === uid) entry = cache.entries[i];
     }
     if (!entry) {
       body.innerHTML = "<p>この参加者の記録が見つかりません。</p>";
@@ -609,6 +622,7 @@ window.triggerAutoGoRecruitmentCloseIfNeeded = function(poolId, poolData) {
       + '<div class="rounded-xl border border-gray-200 p-2 space-y-1"><div class="font-bold">希望枠と登録内容</div><div>希望枠: ' + escapeAutoGoHtml(entry.wantedMember || "未登録") + "</div><div>登録内容: " + escapeAutoGoHtml(entry.pulledMember || entry.openedCard || "未登録") + "</div><div>発送相手: " + escapeAutoGoHtml(entry.sendToName || "未確定") + "</div><div>受取相手: " + escapeAutoGoHtml(entry.receiveFromName || "未確定") + "</div></div>"
       + '<div class="rounded-xl border border-gray-200 p-2 space-y-1"><div class="font-bold">購入登録</div><div>注文メモ: ' + escapeAutoGoHtml(entry.orderNote || "未登録") + "</div><div>購入報告: " + escapeAutoGoHtml(agFormatTime(entry.purchasedAt)) + "</div><div>購入期限: " + escapeAutoGoHtml(agFormatTime(agPurchaseDeadline(entry))) + "</div></div>"
       + agRenderImages("購入登録の写真", images.purchase)
+      + agRenderImages("開封登録の写真", images.reveal)
       + '<div class="rounded-xl border border-gray-200 p-2 space-y-1"><div class="font-bold">発送登録</div><div>追跡番号: ' + escapeAutoGoHtml(entry.trackingNumber || "未登録") + "</div><div>発送報告: " + (entry.shippedDone || entry.shippedAt ? "済み " + escapeAutoGoHtml(agFormatTime(entry.shippedAt)) : "まだ") + "</div><div>発送期限: " + escapeAutoGoHtml(agFormatTime(agShipDeadline(entry))) + "</div></div>"
       + agRenderImages("発送の写真", images.shipping)
       + '<div class="rounded-xl border border-gray-200 p-2 space-y-1"><div class="font-bold">この人の住所</div>' + addressHtml + "</div>"
@@ -904,7 +918,11 @@ window.triggerAutoGoRecruitmentCloseIfNeeded = function(poolId, poolData) {
     await Promise.all(pools.map(async (pool) => {
       try {
         const entriesSnap = await getDocs(collection(db, "auto_go_pools", pool.id, "entries"));
-        pool.entries = entriesSnap.docs.map(entry => ({ uid: entry.id, ...entry.data() }));
+        pool.entries = entriesSnap.docs.map(entry => ({
+          ...entry.data(),
+          id: entry.id,
+          uid: entry.data().uid || entry.data().userId || entry.id
+        }));
       } catch (error) {
         console.warn("Auto-GO participant list read warn:", pool.id, error);
         pool.entries = [];
@@ -952,9 +970,15 @@ window.triggerAutoGoRecruitmentCloseIfNeeded = function(poolId, poolData) {
             const canRemove = !["unshipped_penalty", "cancelled"].includes(entry.status);
             const late = agPurchaseLate(entry) || agShipLate(entry);
             return `<div class="flex items-center justify-between gap-2 text-[10px] border-t border-gray-100 py-1 ${late ? "ag-person-late rounded-lg px-1" : ""}">
-              <button type="button" data-ag-act="person" data-pool-id="${escapeAutoGoHtml(p.id)}" data-uid="${escapeAutoGoHtml(entry.uid)}" onclick="window.openAutoGoPerson(this.getAttribute('data-pool-id'), this.getAttribute('data-uid'))" class="truncate text-left font-bold ${late ? "text-red-700" : "text-gray-800"}" style="position:relative;z-index:6;touch-action:manipulation;">${escapeAutoGoHtml(entry.userName || "参加者")} · ${escapeAutoGoHtml(entry.wantedMember || "")} · ${escapeAutoGoHtml(entry.status || "")}${late ? " · 期限超過" : ""}</button>
+                <button type="button" data-ag-act="person" data-pool-id="${escapeAutoGoHtml(p.id)}" data-uid="${escapeAutoGoHtml(entry.uid)}" data-entry-id="${escapeAutoGoHtml(entry.id || entry.uid)}" onclick="window.openAutoGoPerson(this.getAttribute('data-pool-id'), this.getAttribute('data-uid'), this.getAttribute('data-entry-id'))" class="min-w-0 flex-1 truncate text-left font-bold ${late ? "text-red-700" : "text-gray-800"}" style="position:relative;z-index:6;touch-action:manipulation;">${escapeAutoGoHtml(entry.userName || "参加者")} · ${escapeAutoGoHtml(entry.wantedMember || "")} · 登録内容: ${escapeAutoGoHtml(entry.pulledMember || entry.openedCard || "未登録")} · ${escapeAutoGoHtml(entry.status || "")}${late ? " · 期限超過" : ""}</button>
+                ${(() => {
+                  const revealPhoto = agImageList(entry).reveal[0] || "";
+                  return revealPhoto
+                    ? `<button type="button" onclick="window.openAutoGoImagePreview(this.dataset.image)" data-image="${escapeAutoGoHtml(revealPhoto)}" aria-label="開封写真を拡大表示" class="shrink-0 rounded-lg border border-pink-200 bg-pink-50 p-0.5"><img src="${escapeAutoGoHtml(revealPhoto)}" alt="開封登録写真" loading="lazy" class="h-10 w-10 rounded-md object-cover"><span class="sr-only">開封写真を拡大</span></button>`
+                    : "";
+                })()}
                 ${xId ? `<a href="https://x.com/${encodeURIComponent(xId)}" target="_blank" rel="noopener" class="ml-1 text-blue-600 underline">@${escapeAutoGoHtml(xId)}</a>` : ""}
-              ${canRemove ? `<button type="button" data-pool="${escapeAutoGoHtml(p.id)}" data-uid="${escapeAutoGoHtml(entry.uid)}" onclick="window.adminRemoveAutoGoEntry(this.dataset.pool,this.dataset.uid)" class="shrink-0 text-red-600 underline">除外</button>` : ""}
+                ${canRemove ? `<button type="button" data-pool="${escapeAutoGoHtml(p.id)}" data-uid="${escapeAutoGoHtml(entry.uid)}" data-entry-id="${escapeAutoGoHtml(entry.id || entry.uid)}" onclick="window.adminRemoveAutoGoEntry(this.dataset.pool,this.dataset.uid,this.dataset.entryId)" class="shrink-0 text-red-600 underline">除外</button>` : ""}
             </div>`;
           }).join("");
           const isTest = p.isTest === true;
@@ -2451,14 +2475,14 @@ window.triggerAutoGoRecruitmentCloseIfNeeded = function(poolId, poolData) {
     }
   };
 
-  window.adminRemoveAutoGoEntry = async function(poolId, uid) {
+  window.adminRemoveAutoGoEntry = async function(poolId, uid, entryId = uid) {
     if (!window.__isAutoGoAdmin?.()) {
       showToast("管理者権限が必要です", "error");
       return;
     }
     if (!(await appConfirm("この参加者をAuto-GOから除外しますか？", "除外する", true))) return;
     try {
-      await window.__autoGoRefs.adminRemoveAutoGoEntry({ poolId, uid });
+      await window.__autoGoRefs.adminRemoveAutoGoEntry({ poolId, uid, entryId });
       showToast("参加者を除外しました", "success");
     } catch (error) {
       console.error("adminRemoveAutoGoEntry error:", error);
@@ -3240,6 +3264,23 @@ ${currentPoolData.title}
     return false;
   }
 
+  function getRevealPhotoUrl(entry) {
+    if (!entry || typeof entry !== "object") return "";
+    const candidates = [
+      entry.revealPhotoUrl,
+      entry.cardPhotoUrl,
+      entry.revealImageUrl,
+      entry.openedPhotoUrl,
+      entry.openedImageUrl,
+      entry.revealPhoto,
+      entry.cardPhoto,
+      entry.openedPhoto,
+      entry.revealImage,
+      entry.cardImage
+    ];
+    return candidates.find((url) => isImageLike(url)) || "";
+  }
+
   function collectAllPhotos(entry, userObj, profile) {
     const found = [];
     const seen = new Set();
@@ -3252,6 +3293,8 @@ ${currentPoolData.title}
       found.push({ label, url: clean });
     }
 
+    add("開封登録写真", getRevealPhotoUrl(entry));
+
     // 既存ヘルパー経由の画像
     if (typeof agImageList === "function") {
       try {
@@ -3261,6 +3304,9 @@ ${currentPoolData.title}
         }
         if (listObj && Array.isArray(listObj.shipping)) {
           listObj.shipping.forEach((u, i) => add("発送・梱包 #" + (i + 1), u));
+        }
+        if (listObj && Array.isArray(listObj.reveal)) {
+          listObj.reveal.forEach((u, i) => add("開封登録写真 #" + (i + 1), u));
         }
       } catch (_) {}
     }
@@ -3283,6 +3329,10 @@ ${currentPoolData.title}
       purchaseImage: "購入画像",
       purchaseImages: "購入画像",
       revealPhotoUrl: "商品内容確認写真",
+      cardPhotoUrl: "商品内容確認写真",
+      revealImageUrl: "商品内容確認写真",
+      openedPhotoUrl: "商品内容確認写真",
+      openedImageUrl: "商品内容確認画像",
       revealPhoto: "商品内容確認写真",
       revealImage: "商品内容確認画像",
       openedPhoto: "商品内容確認写真",
@@ -3334,7 +3384,7 @@ ${currentPoolData.title}
 
   window.closeAutoGoPersonModal = closePersonModal;
 
-  window.openAutoGoPerson = function(poolId, uid) {
+  window.openAutoGoPerson = function(poolId, uid, entryId) {
     closePersonModal();
 
     const cacheMap = window.__agAdminCache || {};
@@ -3343,7 +3393,8 @@ ${currentPoolData.title}
     const users = bundle.users || {};
     const pool = bundle.pool || {};
 
-    const entry = entries.find((e) => e && String(e.uid || e.userId || "") === String(uid || "")) || {};
+    const entry = entries.find((e) => e && entryId && String(e.id || "") === String(entryId)) ||
+      entries.find((e) => e && String(e.uid || e.userId || "") === String(uid || "")) || {};
     const userObj = users[uid] || {};
     const profile = userObj.profile || {};
     const shipping = userObj._privateShipping || profile.shipping || {};
@@ -3454,10 +3505,10 @@ ${currentPoolData.title}
           ${allPhotos.length ? `
             <div class="grid grid-cols-2 gap-2.5">
               ${allPhotos.map((p) => `
-                <a href="${esc(p.url)}" target="_blank" rel="noopener" class="group block overflow-hidden rounded-2xl border border-purple-100 bg-gray-50 shadow-xs">
+                <button type="button" onclick="window.openAutoGoImagePreview(this.dataset.image)" data-image="${esc(p.url)}" class="group block w-full overflow-hidden rounded-2xl border border-purple-100 bg-gray-50 text-left shadow-xs">
                   <img src="${esc(p.url)}" alt="${esc(p.label)}" class="h-32 w-full object-cover transition group-hover:scale-[1.02]">
                   <div class="px-2 py-1 text-[10px] font-bold text-gray-700 truncate bg-white border-t border-gray-100">${esc(p.label)}</div>
-                </a>
+                </button>
               `).join("")}
             </div>
           ` : `
@@ -3497,7 +3548,7 @@ ${currentPoolData.title}
 
         ${typeof window.adminRemoveAutoGoEntry === "function" ? `
           <div class="pt-1 border-t border-gray-100 flex justify-end">
-            <button type="button" onclick="window.closeAutoGoPersonModal(); window.adminRemoveAutoGoEntry('${esc(poolId)}', '${esc(uid)}');" class="rounded-xl bg-red-50 border border-red-200 px-3 py-2 text-xs font-bold text-red-600 hover:bg-red-100">
+            <button type="button" onclick="window.closeAutoGoPersonModal(); window.adminRemoveAutoGoEntry('${esc(poolId)}', '${esc(uid)}', '${esc(entry.id || uid)}');" class="rounded-xl bg-red-50 border border-red-200 px-3 py-2 text-xs font-bold text-red-600 hover:bg-red-100">
               この参加者をプールから除外
             </button>
           </div>
