@@ -2596,7 +2596,7 @@
   <!-- 取引ルーム -->
   <div id="room-modal" class="trade-room-overlay fixed inset-0 modal-backdrop hidden z-[70] overflow-y-auto">
     <div class="trade-room-page w-full max-w-2xl min-h-[100dvh] mx-auto bg-white shadow-2xl">
-      <div class="trade-room-header sticky top-0 z-40 flex h-[52px] items-center justify-between border-b border-gray-200 bg-white px-3">
+      <div class="trade-room-header sticky top-0 z-50 flex h-[52px] items-center justify-between border-b border-gray-200 bg-white px-3">
         <button type="button" onclick="closeRoom()" aria-label="取引一覧に戻る" class="trade-room-back flex h-9 w-9 items-center justify-center rounded-full border border-gray-300 bg-white text-xl text-gray-700">←</button>
         <h2 id="room-title" class="absolute left-1/2 -translate-x-1/2 text-sm font-bold text-gray-900">取引画面</h2>
         <span class="h-9 w-9" aria-hidden="true"></span>
@@ -8859,7 +8859,10 @@ window.openAzukariApp = function() {
     }
     window.openTrade = function(id) {
       closeTradesModal(); closeDetailModal(); cleanupRoom();
-      document.getElementById("room-messages").innerHTML = ""; document.getElementById("room-modal").classList.remove("hidden");
+      document.getElementById("room-messages").innerHTML = "";
+      const room = document.getElementById("room-modal");
+      room.classList.remove("hidden");
+      room.scrollTop = 0;
       roomHasRenderedMessages = false;
       unsubRoom = onSnapshot(doc(db, "trades", id), (snap) => {
         if (!snap.exists()) { closeRoom(); return; } currentTrade = { id: snap.id, ...snap.data() };
@@ -9185,7 +9188,7 @@ window.openAzukariApp = function() {
       const room = document.getElementById("room-modal");
       const firstRender = !roomHasRenderedMessages;
       const nearBottom = room.scrollHeight - room.clientHeight - room.scrollTop < 160;
-      if (roomMessages.length === 0) { roomHasRenderedMessages = false; el.innerHTML = '<p class="py-6 text-center text-sm text-gray-500">メッセージを送信してみましょう 👋</p>'; return; }
+      if (roomMessages.length === 0) { roomHasRenderedMessages = true; el.innerHTML = '<p class="py-6 text-center text-sm text-gray-500">メッセージを送信してみましょう 👋</p>'; return; }
       roomHasRenderedMessages = true;
       el.innerHTML = roomMessages.map((m, index) => {
         const mine = m.senderId === currentUser.uid;
@@ -9214,7 +9217,7 @@ window.openAzukariApp = function() {
         return `<div class="room-message-row flex ${mine ? 'justify-end' : 'justify-start'} gap-2">${avatar}<div class="flex max-w-[84%] min-w-0 flex-col ${mine ? 'items-end' : 'items-start'}">${senderLabel}${imgHtml}${textHtml}<div class="room-message-time mt-1 px-1 text-[10px] text-gray-500">${messageTime}</div></div></div>`;
       }).join("");
       el.querySelectorAll("[data-copy-paypay]").forEach(b => b.addEventListener("click", () => copyPayPayId(b.dataset.copyPaypay)));
-      if (firstRender || nearBottom) requestAnimationFrame(() => room.scrollTo({ top: room.scrollHeight, behavior: firstRender ? "auto" : "smooth" }));
+      if (!firstRender && nearBottom) requestAnimationFrame(() => room.scrollTo({ top: room.scrollHeight, behavior: "smooth" }));
     };
 
     window.sendMessage = async function() {
