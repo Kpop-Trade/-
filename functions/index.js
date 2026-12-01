@@ -637,6 +637,14 @@ exports.onNotificationRequestCreated = onDocumentCreated(
 const autoGoEntryRef = (poolId, uid) =>
   db.collection("auto_go_pools").doc(poolId).collection("entries").doc(uid);
 
+function resolveAutoGoPurchaseEntryId(value, uid) {
+  if (value === undefined || value === null || value === "") return uid;
+  if (typeof value !== "string" || !value || value.length > 1500 || value.includes("/")) {
+    throw new HttpsError("invalid-argument", "invalid entry id");
+  }
+  return value;
+}
+
 /** 非公開配送先（users/{uid}/private/shipping）を優先し、移行期間は公開profileもフォールバック */
 async function loadUserShippingAddress(uid) {
   const [userSnap, shipSnap] = await Promise.all([
@@ -1018,7 +1026,7 @@ exports.onAutoGoEntryCreated = onDocumentCreated(
       });
       return;
     }
-    if (entry.status === "reserved" && !isAutoGoTestPool(pool) && !isAutoGoDummyUid(uid)) {
+    if (entry.status === "reserved" && !isAutoGoDummyUid(uid)) {
       const priceYen = Number(pool.unitPriceYen || pool.albumPrice || pool.purchasePrice || 0);
       const priceText = priceYen > 0
         ? `金額の目安: ¥${priceYen.toLocaleString("ja-JP")}（後で自身で購入）`
@@ -1030,17 +1038,17 @@ exports.onAutoGoEntryCreated = onDocumentCreated(
         link: { k: "autogo", id: event.params.poolId },
         title: "✅ Auto-GO予約完了"
       });
-    } else if (entry.status === "reserved") {
+    } else if (entry.status === "reserved" && isAutoGoDummyUid(uid)) {
       console.log("FCM notification trigger skipped", {
         event: "onAutoGoEntryCreated",
         targetUid: uid,
         tokenCount: null,
-        skipReason: isAutoGoTestPool(pool) ? "test_pool" : "dummy_uid",
+        skipReason: "dummy_uid",
         poolId: event.params.poolId
       });
     }
     if (["reserved", "waitlist"].includes(entry.status) &&
-        !isAutoGoTestPool(pool) && !isAutoGoDummyUid(uid) &&
+        !isAutoGoDummyUid(uid) &&
         pool.createdBy && pool.createdBy !== uid) {
       await notify(String(pool.createdBy), {
         id: `autogo_entry_${event.params.poolId}_${event.params.uid}`,
@@ -1108,8 +1116,7 @@ exports.onAutoGoArrivalOrRevealRegistered = onDocumentUpdated(
     const poolSnap = await poolRef.get();
     const pool = poolSnap.exists ? poolSnap.data() : {};
 
-    if ((purchaseJustReported || arrivalJustReported) &&
-        !isAutoGoTestPool(pool) && !isAutoGoDummyUid(uid)) {
+    if ((purchaseJustReported || arrivalJustReported) && !isAutoGoDummyUid(uid)) {
       const eventLabel = purchaseJustReported ? "購入報告" : "到着報告";
       const ownerUid = String(pool.createdBy || "");
       const adminRecipients = Array.from(new Set([...ADMIN_UIDS, ownerUid]))
@@ -1123,24 +1130,18 @@ exports.onAutoGoArrivalOrRevealRegistered = onDocumentUpdated(
         skippedSelf: ADMIN_UIDS.length + (ownerUid ? 1 : 0) - adminRecipients.length
       });
       await Promise.all(adminRecipients.map((adminUid) => notify(adminUid, {
-        id: `autogo_${purchaseJustReported ? "purchase_report" : "arrival_report"}_${event.params.poolId}_${uid}`,
+        id: `autogo_${purchaseJustReported ? "purchase_report" : "arrival_report"}_${event.params.poolId}_${event.params.uid}`,
         text: `「${pool.title || "Auto-GO"}」で参加者が${eventLabel}を登録しました。運営画面で内容を確認してください。`,
         type: "admin",
         link: { k: "autogo", id: event.params.poolId },
         title: `Auto-GO${eventLabel}`
       })));
-    } else if ((purchaseJustReported || arrivalJustReported) && isAutoGoTestPool(pool)) {
-      console.info("Auto-GO admin notification skipped", {
-        poolId: event.params.poolId,
-        uid,
-        reason: "test_pool"
-      });
     }
 
-    if (revealJustRegistered && !isAutoGoTestPool(pool) && !isAutoGoDummyUid(uid) &&
+    if (revealJustRegistered && !isAutoGoDummyUid(uid) &&
         pool.createdBy && pool.createdBy !== uid) {
       await notify(String(pool.createdBy), {
-        id: `autogo_reveal_report_${event.params.poolId}_${uid}`,
+        id: `autogo_reveal_report_${event.params.poolId}_${event.params.uid}`,
         text: `「${pool.title || "Auto-GO"}」で参加者が商品内容を登録しました。`,
         type: "info",
         link: { k: "autogo", id: event.params.poolId },
@@ -1699,10 +1700,10 @@ exports.processAutoGoDeadlines = onSchedule({
  * 購入証明画像の保存（GCS → 失敗時 Firestore inline）。
  * 本番 uploadAutoGoEvidence(kind=purchase) と同一ロジック。
  */
-async function saveAutoGoPurchaseProofImage(poolId, uid, buffer, imageType, logLabel) {
-  const entryRef = autoGoEntryRef(poolId, uid);
+async function saveAutoGoPurchaseProofImage(poolId, uid, buffer, imageType, logLabel, entryId = uid) {
+  const entryRef = autoGoEntryRef(poolId, entryId);
   const extension = imageType === "jpeg" ? "jpg" : imageType;
-  const path = `auto-go/${poolId}/${uid}/purchase-${Date.now()}.${extension}`;
+  const path = `auto-go/${poolId}/${entryId}/purchase-${Date.now()}.${extension}`;
   const token = randomUUID();
 
   async function saveToStorageBucket(bucketName) {
@@ -1774,8 +1775,8 @@ async function saveAutoGoPurchaseProofImage(poolId, uid, buffer, imageType, logL
 }
 
 /** registerAutoGoPurchase と同じ決済完了ステータス更新（任意 UID） */
-async function applyAutoGoPurchaseRegistration(poolId, uid, orderNote) {
-  const entryRef = autoGoEntryRef(poolId, uid);
+async function applyAutoGoPurchaseRegistration(poolId, uid, orderNote, entryId = uid) {
+  const entryRef = autoGoEntryRef(poolId, entryId);
   await db.runTransaction(async (tx) => {
     const snap = await tx.get(entryRef);
     if (!snap.exists || snap.data().status !== "confirmed" || !snap.data().purchaseProofUrl) {
@@ -1960,10 +1961,16 @@ exports.uploadAutoGoEvidence = onCall({
     throw new HttpsError("invalid-argument", "image must be 4 MB or smaller");
   }
   const uid = request.auth.uid;
-  const entryRef = autoGoEntryRef(poolId, uid);
+  const entryId = kind === "purchase"
+    ? resolveAutoGoPurchaseEntryId(request.data?.entryId, uid)
+    : uid;
+  const entryRef = autoGoEntryRef(poolId, entryId);
   const entrySnap = await entryRef.get();
   if (!entrySnap.exists) throw new HttpsError("not-found", "Auto-GO entry not found");
   const entry = entrySnap.data();
+  if (String(entry.uid || entrySnap.id) !== uid) {
+    throw new HttpsError("permission-denied", "cannot upload evidence for another user's entry");
+  }
   if (kind === "purchase" && entry.status !== "confirmed") {
     throw new HttpsError("failed-precondition", "purchase evidence is not expected");
   }
@@ -1977,7 +1984,7 @@ exports.uploadAutoGoEvidence = onCall({
   }
 
   if (kind === "purchase") {
-    return await saveAutoGoPurchaseProofImage(poolId, uid, buffer, imageType, "uploadAutoGoEvidence");
+    return await saveAutoGoPurchaseProofImage(poolId, uid, buffer, imageType, "uploadAutoGoEvidence", entryId);
   }
 
   const extension = imageType === "jpeg" ? "jpg" : imageType;
@@ -2077,11 +2084,18 @@ exports.uploadAutoGoEvidence = onCall({
 exports.registerAutoGoPurchase = onCall(async (request) => {
   if (!request.auth) throw new HttpsError("unauthenticated", "login required");
   const poolId = String((request.data || {}).poolId || "");
+  const entryId = resolveAutoGoPurchaseEntryId((request.data || {}).entryId, request.auth.uid);
   const orderNote = String((request.data || {}).orderNote || "").trim();
   if (!/^[\w-]{1,120}$/.test(poolId) || orderNote.length > 120) {
     throw new HttpsError("invalid-argument", "invalid purchase registration");
   }
-  await applyAutoGoPurchaseRegistration(poolId, request.auth.uid, orderNote);
+  const entryRef = autoGoEntryRef(poolId, entryId);
+  const entrySnap = await entryRef.get();
+  if (!entrySnap.exists) throw new HttpsError("not-found", "Auto-GO entry not found");
+  if (String(entrySnap.data().uid || entrySnap.id) !== request.auth.uid) {
+    throw new HttpsError("permission-denied", "cannot register purchase for another user's entry");
+  }
+  await applyAutoGoPurchaseRegistration(poolId, request.auth.uid, orderNote, entryId);
   return { ok: true };
 });
 
@@ -3331,7 +3345,7 @@ exports.adminForceCancelAutoGoPool = onCall({ timeoutSeconds: 120 }, async (requ
       adminForceCancelledBy: request.auth.uid,
       adminForceCancelledAt: FV.serverTimestamp()
     });
-    if (!isAutoGoDummyUid(docSnap.id) && !isAutoGoTestPool(pool)) notifyUids.push(docSnap.id);
+    if (!isAutoGoDummyUid(String(entry.uid || docSnap.id))) notifyUids.push(String(entry.uid || docSnap.id));
   });
   await bw.close();
 

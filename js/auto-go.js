@@ -14,6 +14,9 @@
   let autoGoLoadTimeout = null;
   let currentPoolData = null;
   let currentEntryData = null;
+  let currentPrimaryEntry = null;
+  let activeEntryId = "";
+  let currentUserQueryEntries = [];
   let currentUserEntries = [];
   let currentEntries = [];
   let userCampaignEntries = [];
@@ -1484,6 +1487,79 @@ window.triggerAutoGoRecruitmentCloseIfNeeded = function(poolId, poolData) {
     return { text: agStatusFull(entry), className: "is-waiting" };
   }
 
+  function mergeCurrentUserEntries(entries) {
+    if (Array.isArray(entries)) currentUserQueryEntries = entries;
+    const merged = new Map();
+    currentUserQueryEntries.forEach((entry) => {
+      if (entry?.id) merged.set(entry.id, entry);
+    });
+    if (currentPrimaryEntry?.id) merged.set(currentPrimaryEntry.id, currentPrimaryEntry);
+    currentUserEntries = Array.from(merged.values());
+
+    let selected = activeEntryId
+      ? currentUserEntries.find((entry) => entry.id === activeEntryId)
+      : null;
+    if (!selected) {
+      selected = currentUserEntries.find((entry) => entry.status === "confirmed") ||
+        currentUserEntries.find((entry) => entry.id === window.__autoGoRefs?.auth?.currentUser?.uid) ||
+        currentUserEntries.find((entry) => !["cancelled", "canceled"].includes(String(entry.status || "").toLowerCase())) ||
+        currentUserEntries[0] || null;
+    }
+    activeEntryId = selected?.id || "";
+    if (!(purchaseSubmitting && currentEntryData?.status === "purchased" && selected?.status === "confirmed")) {
+      currentEntryData = selected;
+    }
+    window.__agCurrentEntryData = currentEntryData;
+  }
+
+  function renderUserEntrySummary() {
+    const entries = (currentUserEntries || []).filter((entry) =>
+      entry && !["cancelled", "canceled"].includes(String(entry.status || "").toLowerCase()));
+    if (entries.length < 2) return "";
+    return `<div class="rounded-xl border border-purple-100 bg-purple-50/60 p-2.5 space-y-2">
+      <p class="text-[11px] font-bold text-gray-700">申し込み済みのエントリー（全${entries.length}件）</p>
+      <div class="space-y-2">
+        ${entries.map((entry, index) => {
+          const member = entry.wantedMember || `エントリー ${index + 1}`;
+          const status = joinedEntryStatus(entry, currentPoolData);
+          return `<section class="rounded-lg border border-purple-100 bg-white p-2.5 space-y-2">
+            <div class="flex items-center justify-between gap-2 text-[11px]">
+              <span class="min-w-0 truncate font-bold text-gray-800">枠${index + 1} · 希望：${escapeAutoGoHtml(member)}</span>
+              <span class="shrink-0 font-bold text-gray-500">${escapeAutoGoHtml(status.text)}</span>
+            </div>
+            ${renderAutoGoPurchaseEntryForm(entry, index)}
+          </section>`;
+        }).join("")}
+      </div>
+    </div>`;
+  }
+
+  function renderAutoGoPurchaseEntryForm(entry, index) {
+    const entryId = String(entry?.id || "");
+    if (!entryId || entry?.status !== "confirmed") return "";
+    const recruitEndMs = agTimeMs(currentPoolData?.recruitEndAt);
+    const recruitEnded = !!(currentPoolData?.recruitmentClosedAt ||
+      (recruitEndMs > 0 && recruitEndMs <= Date.now()));
+    if (!recruitEnded) return "";
+    const purchaseKey = `${activePoolId}:${entryId}`;
+    const proofPreviewUrl = window.__agPurchaseProofObjectUrls?.[purchaseKey] || "";
+    const orderNote = window.__agPurchaseOrderNotes?.[purchaseKey] || "";
+    const slotLabel = autoGoSlotLabel(currentPoolData);
+    return `<section data-auto-go-purchase-entry data-pool-id="${escapeAutoGoHtml(activePoolId)}" data-entry-id="${escapeAutoGoHtml(entryId)}" class="space-y-2.5 rounded-2xl border border-emerald-200 bg-emerald-50/40 p-3">
+      <div>
+        <p class="text-xs font-black text-gray-900">購入登録 · 枠${index + 1}</p>
+        <p class="mt-0.5 text-[11px] text-gray-700">希望${escapeAutoGoHtml(slotLabel)}：${escapeAutoGoHtml(entry.wantedMember || "未設定")}</p>
+      </div>
+      ${currentPoolData?.purchaseUrl ? `<a href="${escapeAutoGoHtml(currentPoolData.purchaseUrl)}" target="_blank" rel="noopener noreferrer" class="inline-flex items-center justify-center rounded-xl bg-indigo-600 px-3 py-2 text-xs font-bold text-white">専用購入URLを開く</a>` : ""}
+      <label class="block text-xs font-bold text-gray-800">購入完了スクリーンショット（必須）</label>
+      <input type="file" accept="image/*" data-purchase-proof onchange="window.previewAutoGoPurchaseProof && window.previewAutoGoPurchaseProof(this)" class="block w-full text-xs text-gray-700" />
+      <input type="file" accept="image/*" capture="environment" data-purchase-proof-camera onchange="window.previewAutoGoPurchaseProof && window.previewAutoGoPurchaseProof(this)" class="hidden" />
+      <div data-purchase-proof-preview-wrap class="${proofPreviewUrl ? "" : "hidden"}"><img data-purchase-proof-preview src="${escapeAutoGoHtml(proofPreviewUrl)}" alt="プレビュー" class="max-h-40 rounded-xl border border-gray-200" /></div>
+      <input type="text" placeholder="注文番号（任意）" value="${escapeAutoGoHtml(orderNote)}" data-purchase-order-note oninput="window.saveAutoGoPurchaseOrderNote && window.saveAutoGoPurchaseOrderNote(this)" class="w-full rounded-xl border border-gray-300 px-3 py-2 text-xs" />
+      <button type="button" onclick="window.markAutoGoPurchased && window.markAutoGoPurchased(this)" ${purchaseSubmitting ? "disabled" : ""} class="w-full rounded-xl bg-emerald-600 px-4 py-2.5 text-xs font-bold text-white disabled:opacity-60">${purchaseSubmitting ? "送信中..." : "購入を報告"}</button>
+    </section>`;
+  }
+
   function renderJoinedPoolSwitcher() {
     const switcher = document.getElementById("ag-my-pool-switcher");
     if (!switcher) return;
@@ -1597,6 +1673,9 @@ window.triggerAutoGoRecruitmentCloseIfNeeded = function(poolId, poolData) {
     // 切替中だけクリア（同プール再入時は上で return 済み）
     currentPoolData = null;
     currentEntryData = null;
+    currentPrimaryEntry = null;
+    activeEntryId = "";
+    currentUserQueryEntries = [];
     currentUserEntries = [];
     window.__agCurrentEntryData = null;
     currentEntries = [];
@@ -1605,7 +1684,16 @@ window.triggerAutoGoRecruitmentCloseIfNeeded = function(poolId, poolData) {
     // getDoc で即描画 → onSnapshot で追従
     try {
       const reads = [getDoc(doc(db, "auto_go_pools", poolId))];
-      if (user) reads.push(getDoc(doc(db, "auto_go_pools", poolId, "entries", user.uid)));
+      if (user) {
+        reads.push(getDoc(doc(db, "auto_go_pools", poolId, "entries", user.uid)));
+        reads.push(refs.getDocs(query(
+          collection(db, "auto_go_pools", poolId, "entries"),
+          where("uid", "==", user.uid)
+        )).catch((error) => {
+          console.warn("Auto-GO user entries initial load:", error?.code || error);
+          return null;
+        }));
+      }
       const snaps = await Promise.all(reads);
       if (seq !== selectPoolSeq || activePoolId !== poolId) return;
       if (snaps[0].exists()) {
@@ -1617,8 +1705,13 @@ window.triggerAutoGoRecruitmentCloseIfNeeded = function(poolId, poolData) {
         if (descEl) descEl.textContent = "通知の対象となった企画は削除されたか、現在アクセスできません。";
       }
       if (user && snaps[1]) {
-        currentEntryData = snaps[1].exists() ? snaps[1].data() : null;
-        window.__agCurrentEntryData = currentEntryData;
+        currentPrimaryEntry = snaps[1].exists()
+          ? { id: snaps[1].id, ...(snaps[1].data() || {}) }
+          : null;
+        mergeCurrentUserEntries(snaps[2]?.docs.map((entry) => ({
+          id: entry.id,
+          ...(entry.data() || {})
+        })) || []);
       }
       if (currentPoolData) renderAutoGoUI();
     } catch (e) {
@@ -1635,15 +1728,13 @@ window.triggerAutoGoRecruitmentCloseIfNeeded = function(poolId, poolData) {
     if (user) {
       unsubEntry = onSnapshot(doc(db, "auto_go_pools", poolId, "entries", user.uid), (snap) => {
         if (activePoolId !== poolId) return;
-        const nextEntry = snap.exists() ? snap.data() : null;
-        if (purchaseSubmitting && currentEntryData?.status === "purchased" && nextEntry?.status === "confirmed") return;
+        currentPrimaryEntry = snap.exists() ? { id: snap.id, ...(snap.data() || {}) } : null;
+        mergeCurrentUserEntries();
+        const nextEntry = activeEntryId === user.uid ? currentEntryData : null;
         if (pendingShipmentPreview?.poolId === poolId && nextEntry?.shippedDone !== true) {
           currentEntryData = { ...(nextEntry || {}), ...pendingShipmentPreview.patch };
-        } else {
-          currentEntryData = nextEntry;
-          if (pendingShipmentPreview?.poolId === poolId && nextEntry?.shippedDone === true) {
-            clearPendingShipmentPreview();
-          }
+        } else if (pendingShipmentPreview?.poolId === poolId && nextEntry?.shippedDone === true) {
+          clearPendingShipmentPreview();
         }
         window.__agCurrentEntryData = currentEntryData;
         renderAutoGoUI();
@@ -1654,7 +1745,10 @@ window.triggerAutoGoRecruitmentCloseIfNeeded = function(poolId, poolData) {
       );
       unsubEntries = onSnapshot(userEntriesQuery, (snap) => {
         if (activePoolId !== poolId) return;
-        currentUserEntries = snap.docs.map((entry) => ({ id: entry.id, ...(entry.data() || {}) }));
+        mergeCurrentUserEntries(snap.docs.map((entry) => ({
+          id: entry.id,
+          ...(entry.data() || {})
+        })));
         renderAutoGoUI();
       }, (error) => console.warn("Auto-GO user entry limit listener:", error?.code || error));
     }
@@ -1791,7 +1885,8 @@ window.triggerAutoGoRecruitmentCloseIfNeeded = function(poolId, poolData) {
       }
       statusBox.classList.remove("hidden");
         const isActivated = currentPoolData.status === "active";
-      let html = `<p class="text-sm text-gray-700">希望${escapeAutoGoHtml(slotLabel)}：${escapeAutoGoHtml(currentEntryData.wantedMember)}</p>`;
+      let html = renderUserEntrySummary();
+      html += `<p class="text-sm text-gray-700">希望${escapeAutoGoHtml(slotLabel)}：${escapeAutoGoHtml(currentEntryData.wantedMember)}</p>`;
         if (currentPoolData.fiveOpenedAt && currentPoolData.revealDeadlineAt && !currentPoolData.matchingClosedAt) {
           html += `<div class="rounded-xl border border-purple-100 bg-purple-50/70 px-3 py-2 text-[11px] text-purple-900"><span class="font-bold">自動マッチング予定</span>（<span id="ag-match-countdown">計算中</span> / 全員の商品内容登録で即時実行）</div>`;
         }
@@ -1810,7 +1905,7 @@ window.triggerAutoGoRecruitmentCloseIfNeeded = function(poolId, poolData) {
         const isDeadlinePassed = !!(currentPoolData && (currentPoolData.recruitmentClosedAt || (endMsCheck > 0 && endMsCheck <= Date.now())));
         if (!isDeadlinePassed && currentEntryData.status === "reserved") {
           if (!isActivated) {
-            html += `<p class="text-sm text-gray-700">仮予約済み</p><button onclick="cancelAutoGoEntry()" class="w-full border border-gray-300 bg-white py-2 text-sm text-gray-900">仮予約をキャンセル</button>`;
+            html += `<p class="text-sm text-gray-700">仮予約済み</p><button onclick="cancelAutoGoEntry('${escapeAutoGoHtml(activeEntryId)}')" class="w-full border border-gray-300 bg-white py-2 text-sm text-gray-900">仮予約をキャンセル</button>`;
           } else {
             html += `<p class="text-sm text-gray-700">開催成立待ち（締切後に専用購入URLが発行されます）</p>`;
           }
@@ -1820,20 +1915,11 @@ window.triggerAutoGoRecruitmentCloseIfNeeded = function(poolId, poolData) {
           if (recruitEnded && activePoolId) { window.triggerAutoGoRecruitmentCloseIfNeeded(activePoolId, currentPoolData); }
           if (!recruitEnded) {
             html += "<p class=\"text-sm text-amber-800 font-bold\">募集期間終了と同時に専用購入URLが発行されます</p>";
+          } else if (activeUserEntries.length > 1) {
+            html += "<p class=\"text-sm text-gray-700\">各エントリーの購入登録は、上の枠ごとのフォームから行ってください。</p>";
           } else {
-            html += "<div class=\"space-y-3\">";
-            html += "<p class=\"text-sm font-bold text-gray-900\">専用購入URLが発行されました</p>";
-            if (currentPoolData && currentPoolData.purchaseUrl) {
-              html += "<a href=\"" + escapeAutoGoHtml(currentPoolData.purchaseUrl) + "\" target=\"_blank\" rel=\"noopener noreferrer\" class=\"inline-flex items-center justify-center rounded-xl bg-indigo-600 px-3 py-2 text-xs font-bold text-white\">専用購入URLを開く</a>";
-            }
-            html += "<div id=\"ag-purchase-active-actions\" class=\"space-y-2 rounded-2xl border border-gray-200 bg-white p-3\">";
-            html += "<label class=\"block text-xs font-bold text-gray-800\">購入完了スクリーンショット（必須）</label>";
-            html += "<input id=\"ag-purchase-proof\" type=\"file\" accept=\"image/*\" onchange=\"window.previewAutoGoPurchaseProof && window.previewAutoGoPurchaseProof(this)\" class=\"block w-full text-xs text-gray-700\" />";
-            html += "<input id=\"ag-purchase-proof-camera\" type=\"file\" accept=\"image/*\" capture=\"environment\" onchange=\"window.previewAutoGoPurchaseProof && window.previewAutoGoPurchaseProof(this)\" class=\"hidden\" />";
-            html += "<div id=\"ag-purchase-proof-preview-wrap\" class=\"hidden\"><img id=\"ag-purchase-proof-preview\" alt=\"プレビュー\" class=\"max-h-40 rounded-xl border border-gray-200\" /></div>";
-            html += "<input id=\"ag-purchase-order-note\" type=\"text\" placeholder=\"注文番号（任意）\" class=\"w-full rounded-xl border border-gray-300 px-3 py-2 text-xs\" />";
-            html += `<button type="button" onclick="window.markAutoGoPurchased && window.markAutoGoPurchased()" ${purchaseSubmitting ? "disabled" : ""} class="w-full rounded-xl bg-emerald-600 px-4 py-2.5 text-xs font-bold text-white disabled:opacity-60">${purchaseSubmitting ? "送信中..." : "購入を報告"}</button>`;
-            html += "</div></div>";
+            html += renderAutoGoPurchaseEntryForm(currentEntryData, Math.max(0,
+              currentUserEntries.findIndex((entry) => entry.id === currentEntryData.id)));
           }
         }
       } else if (currentEntryData.status === "purchased") {
@@ -2435,47 +2521,70 @@ window.triggerAutoGoRecruitmentCloseIfNeeded = function(poolId, poolData) {
 
   window.previewAutoGoPurchaseProof = function(input) {
     const file = input?.files?.[0] || null;
-    window.__agPurchaseProofFile = file;
-    const wrap = document.getElementById("ag-purchase-proof-preview-wrap");
-    const img = document.getElementById("ag-purchase-proof-preview");
-    if (window.__agPurchaseProofObjectUrl) {
-      try { URL.revokeObjectURL(window.__agPurchaseProofObjectUrl); } catch (e) {}
-      window.__agPurchaseProofObjectUrl = "";
+    const form = input?.closest("[data-auto-go-purchase-entry]");
+    const poolId = form?.dataset.poolId || activePoolId;
+    const entryId = form?.dataset.entryId || activeEntryId;
+    const key = `${poolId}:${entryId}`;
+    window.__agPurchaseProofFiles = window.__agPurchaseProofFiles || {};
+    window.__agPurchaseProofObjectUrls = window.__agPurchaseProofObjectUrls || {};
+    const wrap = form?.querySelector("[data-purchase-proof-preview-wrap]");
+    const img = form?.querySelector("[data-purchase-proof-preview]");
+    const previousUrl = window.__agPurchaseProofObjectUrls[key];
+    if (previousUrl) {
+      try { URL.revokeObjectURL(previousUrl); } catch (e) {}
+      delete window.__agPurchaseProofObjectUrls[key];
     }
     if (!file) {
-      window.__agPurchaseProofPreview = "";
+      delete window.__agPurchaseProofFiles[key];
       if (wrap) wrap.classList.add("hidden");
       if (img) img.removeAttribute("src");
       return;
     }
+    window.__agPurchaseProofFiles[key] = file;
     const url = URL.createObjectURL(file);
-    window.__agPurchaseProofObjectUrl = url;
-    window.__agPurchaseProofPreview = url;
+    window.__agPurchaseProofObjectUrls[key] = url;
     if (img) img.src = url;
     if (wrap) wrap.classList.remove("hidden");
   };
 
-  window.markAutoGoPurchased = async function() {
+  window.saveAutoGoPurchaseOrderNote = function(input) {
+    const form = input?.closest("[data-auto-go-purchase-entry]");
+    const key = `${form?.dataset.poolId || activePoolId}:${form?.dataset.entryId || activeEntryId}`;
+    window.__agPurchaseOrderNotes = window.__agPurchaseOrderNotes || {};
+    window.__agPurchaseOrderNotes[key] = String(input?.value || "");
+  };
+
+  window.markAutoGoPurchased = async function(button) {
     if (purchaseSubmitting) return;
-    const input = document.getElementById("ag-purchase-proof");
-    const cameraInput = document.getElementById("ag-purchase-proof-camera");
-    const file = input?.files?.[0] || cameraInput?.files?.[0] || window.__agPurchaseProofFile;
+    const form = button?.closest("[data-auto-go-purchase-entry]");
+    if (!form) {
+      showToast("購入対象のエントリーが見つかりません。画面を開き直してください", "error");
+      return;
+    }
+    const purchasePoolId = form.dataset.poolId || "";
+    const purchaseEntryId = form.dataset.entryId || "";
+    const purchaseKey = `${purchasePoolId}:${purchaseEntryId}`;
+    const input = form.querySelector("[data-purchase-proof]");
+    const cameraInput = form.querySelector("[data-purchase-proof-camera]");
+    const file = input?.files?.[0] || cameraInput?.files?.[0] ||
+      window.__agPurchaseProofFiles?.[purchaseKey];
     if (!file) {
       showToast("購入日時と商品名が確認できるスクリーンショットを選択してください", "error");
       return;
     }
     purchaseSubmitting = true;
-    const btn = document.querySelector("#ag-purchase-active-actions button[onclick*=\"markAutoGoPurchased\"]");
-    if (btn) {
-      btn.disabled = true;
-      btn.textContent = "確認中...";
+    if (button) {
+      button.disabled = true;
+      button.textContent = "確認中...";
     }
     let previousEntry = null;
     const orderNote = String(
-      document.getElementById("ag-purchase-order-note")?.value ||
-      window.__agPurchaseOrderNote ||
+      form.querySelector("[data-purchase-order-note]")?.value ||
+      window.__agPurchaseOrderNotes?.[purchaseKey] ||
       ""
     ).trim();
+    const submittedEntry = currentUserEntries.find((entry) => entry.id === purchaseEntryId) ||
+      (currentEntryData?.id === purchaseEntryId ? currentEntryData : null);
     const confirmMsg =
       "購入報告の確認\n\n" +
       "□ 購入日時が写真に写っていますか？\n" +
@@ -2490,9 +2599,9 @@ window.triggerAutoGoRecruitmentCloseIfNeeded = function(poolId, poolData) {
         : window.confirm(confirmMsg);
     } catch (error) {
       purchaseSubmitting = false;
-      if (btn) {
-        btn.disabled = false;
-        btn.textContent = "購入を報告";
+      if (button) {
+        button.disabled = false;
+        button.textContent = "購入を報告";
       }
       console.error("Auto-GO purchase confirmation failed:", error);
       showToast("購入報告の確認に失敗しました", "error");
@@ -2500,9 +2609,9 @@ window.triggerAutoGoRecruitmentCloseIfNeeded = function(poolId, poolData) {
     }
     if (!agreed) {
       purchaseSubmitting = false;
-      if (btn) {
-        btn.disabled = false;
-        btn.textContent = "購入を報告";
+      if (button) {
+        button.disabled = false;
+        button.textContent = "購入を報告";
       }
       return;
     }
@@ -2511,26 +2620,43 @@ window.triggerAutoGoRecruitmentCloseIfNeeded = function(poolId, poolData) {
       if (!refs?.uploadAutoGoEvidence || !refs?.registerAutoGoPurchase) {
         throw new Error("Auto-GOの準備中です。数秒後にもう一度お試しください。");
       }
-      if (!activePoolId) throw new Error("企画が選択されていません。画面を開き直してください。");
-      if (!currentEntryData) throw new Error("予約データが見つかりません。画面を開き直してください。");
-      previousEntry = { ...currentEntryData };
-      currentEntryData = { ...currentEntryData, status: "purchased", orderNote, purchasedAt: new Date() };
-      window.__agCurrentEntryData = currentEntryData;
-      renderAutoGoUI();
-      const dataUrl = await readAutoGoEvidence(file);
-      await refs.uploadAutoGoEvidence({ poolId: activePoolId, kind: "purchase", dataUrl });
-      await refs.registerAutoGoPurchase({ poolId: activePoolId, orderNote });
-      window.__agPurchaseProofFile = null;
-      window.__agPurchaseProofPreview = "";
-      window.__agPurchaseOrderNote = "";
-      if (window.__agPurchaseProofObjectUrl) {
-        try { URL.revokeObjectURL(window.__agPurchaseProofObjectUrl); } catch (e) {}
-        window.__agPurchaseProofObjectUrl = "";
+      if (!purchasePoolId || !purchaseEntryId) throw new Error("購入対象のエントリーが選択されていません。画面を開き直してください。");
+      if (!submittedEntry || (submittedEntry.id && submittedEntry.id !== purchaseEntryId)) {
+        throw new Error("購入対象のエントリーが切り替わりました。画面を開き直してください。");
       }
+      if (activePoolId === purchasePoolId && activeEntryId === purchaseEntryId) {
+        previousEntry = { ...currentEntryData };
+        currentEntryData = { ...currentEntryData, status: "purchased", orderNote, purchasedAt: new Date() };
+        window.__agCurrentEntryData = currentEntryData;
+        renderAutoGoUI();
+      }
+      const dataUrl = await readAutoGoEvidence(file);
+      await refs.uploadAutoGoEvidence({
+        poolId: purchasePoolId,
+        entryId: purchaseEntryId,
+        kind: "purchase",
+        dataUrl
+      });
+      await refs.registerAutoGoPurchase({ poolId: purchasePoolId, entryId: purchaseEntryId, orderNote });
+      delete window.__agPurchaseProofFiles?.[purchaseKey];
+      delete window.__agPurchaseOrderNotes?.[purchaseKey];
+      currentUserEntries = currentUserEntries.map((entry) => entry.id === purchaseEntryId
+        ? { ...entry, status: "purchased", orderNote, purchasedAt: new Date() }
+        : entry);
+      const proofUrl = window.__agPurchaseProofObjectUrls?.[purchaseKey];
+      if (proofUrl) {
+        try { URL.revokeObjectURL(proofUrl); } catch (e) {}
+        delete window.__agPurchaseProofObjectUrls[purchaseKey];
+      }
+      if (activePoolId === purchasePoolId && activeEntryId === purchaseEntryId) {
+        currentEntryData = currentUserEntries.find((entry) => entry.id === purchaseEntryId) || currentEntryData;
+        window.__agCurrentEntryData = currentEntryData;
+      }
+      renderAutoGoUI();
       showToast("購入スクリーンショットを登録しました", "success");
     } catch (error) {
       console.error("markAutoGoPurchased error:", error);
-      if (previousEntry) {
+      if (previousEntry && activePoolId === purchasePoolId && activeEntryId === purchaseEntryId) {
         currentEntryData = previousEntry;
         window.__agCurrentEntryData = currentEntryData;
         renderAutoGoUI();
@@ -2540,11 +2666,11 @@ window.triggerAutoGoRecruitmentCloseIfNeeded = function(poolId, poolData) {
       alert("購入報告エラー: " + friendly);
     } finally {
       purchaseSubmitting = false;
-      const currentButton = document.querySelector("#ag-purchase-active-actions button[onclick*=\"markAutoGoPurchased\"]");
-      if (currentButton) {
-        currentButton.disabled = false;
-        currentButton.textContent = "購入を報告";
+      if (button?.isConnected) {
+        button.disabled = false;
+        button.textContent = "購入を報告";
       }
+      renderAutoGoUI();
     }
   };
 
