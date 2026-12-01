@@ -62,7 +62,8 @@ service cloud.firestore {
       let oldN = resource.data.get('notifications', []);
       let newN = request.resource.data.notifications;
       let first = newN[0];
-      return first.keys().hasAll(['id', 'text', 'type', 'read', 'createdAt'])
+      return first.keys().hasOnly(['id', 'text', 'type', 'read', 'createdAt', 'target', 'category'])
+        && first.keys().hasAll(['id', 'text', 'type', 'read', 'createdAt'])
         && first.text is string
         && first.text.size() <= 200
         && first.type != 'admin'
@@ -158,7 +159,12 @@ service cloud.firestore {
       match /comments/{commentId} {
         allow read: if true;
         allow create: if isNotSuspended() && request.resource.data.userId == request.auth.uid;
-        allow update, delete: if isAdmin() || (isSignedIn() && resource.data.userId == request.auth.uid);
+        allow update: if isAdmin() || (
+          isSignedIn()
+          && resource.data.userId == request.auth.uid
+          && request.resource.data.userId == resource.data.userId
+        );
+        allow delete: if isAdmin() || (isSignedIn() && resource.data.userId == request.auth.uid);
       }
 
       match /offers/{offerId} {
@@ -167,9 +173,18 @@ service cloud.firestore {
           && request.resource.data.userId == request.auth.uid
           && isDeviceLinked();
         allow update: if isNotSuspended() && (
-          request.auth.uid == resource.data.userId ||
-          request.auth.uid == get(/databases/$(database)/documents/posts/$(postId)).data.userId ||
-          isAdmin()
+          isAdmin() ||
+          (
+            request.auth.uid == resource.data.userId
+            && request.resource.data.userId == resource.data.userId
+            && request.resource.data.diff(resource.data).affectedKeys().hasOnly(['price', 'createdAt'])
+          ) ||
+          (
+            request.auth.uid == get(/databases/$(database)/documents/posts/$(postId)).data.userId
+            && request.resource.data.userId == resource.data.userId
+            && request.resource.data.diff(resource.data).affectedKeys().hasOnly(['status'])
+            && request.resource.data.status in ['accepted', 'rejected']
+          )
         );
         allow delete: if isSignedIn() && (
           request.auth.uid == resource.data.userId ||
@@ -218,8 +233,17 @@ service cloud.firestore {
 
     // ===== users =====
     match /users/{userId} {
-      allow read: if isSignedIn();
-      allow create: if isSignedIn() && request.auth.uid == userId && isNotSuspended();
+      allow read: if isSignedIn() && (request.auth.uid == userId || isAdmin());
+      allow create: if isSignedIn()
+        && request.auth.uid == userId
+        && isNotSuspended()
+        && request.resource.data.keys().hasOnly([
+          'profile', 'notifications', 'terms', 'updatedAt', 'lastLoginAt',
+          'likes', 'blocked', 'reads', 'migrated', 'myCards', 'collectionPublic',
+          'customCards', 'cardWatch', 'watchSellers', 'fcmToken', 'fcmTokenUpdatedAt'
+        ])
+        && (!('fcmToken' in request.resource.data) || request.resource.data.fcmToken is string)
+        && (!('fcmTokenUpdatedAt' in request.resource.data) || request.resource.data.fcmTokenUpdatedAt is timestamp);
 
       allow update: if isSignedIn() && (
         (
@@ -231,7 +255,8 @@ service cloud.firestore {
               request.resource.data.diff(resource.data).affectedKeys()
                 .hasOnly(['profile', 'notifications', 'terms', 'cancelHistory', 'cancelTimestamps', 'cancelLockedUntil', 'updatedAt', 'lastLoginAt',
                           'likes', 'blocked', 'reads', 'migrated',
-                          'myCards', 'collectionPublic', 'customCards', 'cardWatch']) &&
+                          'myCards', 'collectionPublic', 'customCards', 'cardWatch',
+                          'watchSellers', 'fcmToken', 'fcmTokenUpdatedAt']) &&
               (
                 !('cancelLockedUntil' in request.resource.data.diff(resource.data).affectedKeys()) ||
                 (
@@ -245,6 +270,7 @@ service cloud.firestore {
         ||
         (
           isNotSuspended() &&
+          request.auth.uid == userId &&
           request.resource.data.diff(resource.data).affectedKeys().hasOnly(['notifications']) &&
           isOnePrependOnly()
         )
@@ -277,8 +303,14 @@ service cloud.firestore {
 
       allow create: if isNotSuspended()
         && request.resource.data.applicantId == request.auth.uid
+        && request.resource.data.ownerId is string
+        && request.resource.data.ownerId != request.auth.uid
+        && request.resource.data.ownerId in request.resource.data.participants
         && request.auth.uid in request.resource.data.participants
         && request.resource.data.participants.size() == 2
+        && request.resource.data.get('status', '') in ['negotiating', 'shipping']
+        && request.resource.data.get('received', {}) == {}
+        && request.resource.data.get('lastSenderId', request.auth.uid) == request.auth.uid
         && (isDeviceLinked() || request.resource.data.get('isXTrade', false) == true);
 
       allow update: if isNotSuspended()
@@ -304,20 +336,70 @@ service cloud.firestore {
             && request.resource.data.postId == resource.data.postId
             && request.resource.data.participants == resource.data.participants
             && (
+              !('status' in request.resource.data.diff(resource.data).affectedKeys()) ||
+              (
+                request.resource.data.status in ['negotiating', 'shipping', 'completed', 'cancelled']
+                && (
+                  (resource.data.status == 'negotiating' &&
+                    request.resource.data.status in ['negotiating', 'shipping', 'cancelled']) ||
+                  (resource.data.status == 'shipping' &&
+                    request.resource.data.status in ['shipping', 'completed', 'cancelled']) ||
+                  (resource.data.status in ['completed', 'cancelled'] &&
+                    request.resource.data.status == resource.data.status)
+                )
+              )
+            )
+            && (
+              !('status' in request.resource.data.diff(resource.data).affectedKeys()) ||
+              request.resource.data.status != 'completed' ||
+              (
+                request.resource.data.get('received', {}).get(resource.data.ownerId, false) == true &&
+                request.resource.data.get('received', {}).get(resource.data.applicantId, false) == true
+              )
+            )
+            && (
+              !('lastSenderId' in request.resource.data.diff(resource.data).affectedKeys()) ||
+              request.resource.data.lastSenderId == request.auth.uid
+            )
+            && (
+              !('cancelRequest' in request.resource.data.diff(resource.data).affectedKeys()) ||
+              request.resource.data.get('cancelRequest', {}).get('by', '') == request.auth.uid
+            )
+            && (
               !('cancelledBy' in request.resource.data.diff(resource.data).affectedKeys()) ||
               request.resource.data.cancelledBy == request.auth.uid
             )
             && (
               !('agreed' in request.resource.data.diff(resource.data).affectedKeys()) ||
-              request.resource.data.agreed.diff(resource.data.get('agreed', {})).affectedKeys().hasOnly([request.auth.uid])
+              (
+                request.resource.data.agreed.diff(resource.data.get('agreed', {})).affectedKeys().hasOnly([request.auth.uid]) &&
+                request.resource.data.agreed.get(request.auth.uid, false) is bool
+              )
             )
             && (
               !('shipped' in request.resource.data.diff(resource.data).affectedKeys()) ||
-              request.resource.data.shipped.diff(resource.data.get('shipped', {})).affectedKeys().hasOnly([request.auth.uid])
+              (
+                request.resource.data.shipped.diff(resource.data.get('shipped', {})).affectedKeys().hasOnly([request.auth.uid]) &&
+                request.resource.data.shipped.get(request.auth.uid, false) is bool
+              )
             )
             && (
               !('received' in request.resource.data.diff(resource.data).affectedKeys()) ||
-              request.resource.data.received.diff(resource.data.get('received', {})).affectedKeys().hasOnly([request.auth.uid])
+              (
+                request.resource.data.received.diff(resource.data.get('received', {})).affectedKeys().hasOnly([request.auth.uid]) &&
+                request.resource.data.received.get(request.auth.uid, false) is bool
+              )
+            )
+            && (
+              !('disputed' in request.resource.data.diff(resource.data).affectedKeys()) ||
+              (
+                request.resource.data.disputed.diff(resource.data.get('disputed', {})).affectedKeys().hasOnly([request.auth.uid]) &&
+                request.resource.data.disputed.get(request.auth.uid, false) is bool
+              )
+            )
+            && (
+              !('cancelAgreed' in request.resource.data.diff(resource.data).affectedKeys()) ||
+              request.resource.data.cancelAgreed is bool
             )
           )
         );
@@ -372,6 +454,16 @@ service cloud.firestore {
       allow write: if false;
     }
 
+    match /present_campaigns/{campaignId} {
+      allow read: if isAdmin() || resource.data.status == 'active';
+      allow create, update, delete: if isAdmin();
+
+      match /entries/{userId} {
+        allow read: if isAdmin() || (isSignedIn() && request.auth.uid == userId);
+        allow write: if false;
+      }
+    }
+
     match /raffles/{raffleId} {
       allow read: if true;
       allow write: if false;
@@ -389,12 +481,16 @@ service cloud.firestore {
 
       allow create: if isAdmin() || (
         isSignedIn()
+        && !exists(/databases/$(database)/documents/dailyActive/$(dayId)/visitors/$(request.auth.uid))
+        && existsAfter(/databases/$(database)/documents/dailyActive/$(dayId)/visitors/$(request.auth.uid))
         && request.resource.data.keys().hasOnly(["count", "updatedAt"])
         && request.resource.data.count == 1
       );
 
       allow update: if isAdmin() || (
         isSignedIn()
+        && !exists(/databases/$(database)/documents/dailyActive/$(dayId)/visitors/$(request.auth.uid))
+        && existsAfter(/databases/$(database)/documents/dailyActive/$(dayId)/visitors/$(request.auth.uid))
         && request.resource.data.diff(resource.data).affectedKeys().hasOnly(["count", "updatedAt"])
         && request.resource.data.count == resource.data.get("count", 0) + 1
       );
@@ -405,7 +501,8 @@ service cloud.firestore {
         allow read: if isAdmin() || (isSignedIn() && request.auth.uid == uid);
         allow create: if isSignedIn() && request.auth.uid == uid
           && request.resource.data.keys().hasOnly(["at", "uid"])
-          && request.resource.data.uid == request.auth.uid;
+          && request.resource.data.uid == request.auth.uid
+          && request.resource.data.at is timestamp;
         allow update, delete: if isAdmin();
       }
     }
@@ -420,6 +517,7 @@ service cloud.firestore {
         && request.resource.data.rating is number
         && request.resource.data.rating >= 1
         && request.resource.data.rating <= 5
+        && get(/databases/$(database)/documents/trades/$(request.resource.data.tradeId)).data.status == 'completed'
         && request.auth.uid in get(/databases/$(database)/documents/trades/$(request.resource.data.tradeId)).data.participants
         && request.resource.data.toId in get(/databases/$(database)/documents/trades/$(request.resource.data.tradeId)).data.participants
         && get(/databases/$(database)/documents/trades/$(request.resource.data.tradeId)).data.received[request.auth.uid] == true
