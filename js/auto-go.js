@@ -178,15 +178,10 @@ window.triggerAutoGoRecruitmentCloseIfNeeded = function(poolId, poolData) {
   setInterval(updateAutoGoCountdown, 1000);
 
   function renderAutoGoArrivalCountdown() {
-    if (currentPoolData?.matchingClosedAt) {
-      return `<div class="rounded-xl border border-emerald-100 bg-emerald-50/70 px-3 py-2 text-[11px] text-emerald-900">自動マッチング処理が開始しました。</div>`;
-    }
     const arrivalCount = Math.max(0, Number(currentPoolData?.arrivalReportCount) || 0);
     const deadline = agTimeMs(currentPoolData?.matchingDeadlineAt || currentPoolData?.revealDeadlineAt);
-    if (deadline) {
-      return `<div class="rounded-xl border border-purple-100 bg-purple-50/70 px-3 py-2 text-[11px] text-purple-900"><span class="font-bold">自動マッチングまで</span> <span id="ag-match-countdown"></span>（到着報告 ${Math.max(5, arrivalCount)}/5件）</div>`;
-    }
-    return `<div class="rounded-xl border border-gray-200 bg-gray-50 px-3 py-2 text-[11px] text-gray-700">到着報告5件達成で96時間のカウントダウン開始（現在 ${Math.min(5, arrivalCount)}/5件）</div>`;
+    if (arrivalCount < 5 || !deadline || currentPoolData?.matchingClosedAt) return "";
+    return `<div class="rounded-xl border border-purple-100 bg-purple-50/70 px-3 py-2 text-[11px] text-purple-900"><span class="font-bold">自動マッチング予定（</span><span id="ag-match-countdown"></span><span class="font-bold">）</span></div>`;
   }
   function agFirstChoicePercent(count, memberCount) {
     const members = Math.max(1, Number(memberCount) || 1);
@@ -1584,7 +1579,7 @@ window.triggerAutoGoRecruitmentCloseIfNeeded = function(poolId, poolData) {
     const recruitEndMs = agTimeMs(currentPoolData?.recruitEndAt);
     const recruitEnded = !!(currentPoolData?.recruitmentClosedAt ||
       (recruitEndMs > 0 && recruitEndMs <= Date.now()));
-    if (!recruitEnded) return "";
+    if (!recruitEnded && !currentPoolData?.purchaseUrl) return "";
     const purchaseKey = `${activePoolId}:${entryId}`;
     const proofPreviewUrl = window.__agPurchaseProofObjectUrls?.[purchaseKey] || "";
     const orderNote = window.__agPurchaseOrderNotes?.[purchaseKey] || "";
@@ -1954,7 +1949,6 @@ window.triggerAutoGoRecruitmentCloseIfNeeded = function(poolId, poolData) {
       statusBox.classList.remove("hidden");
         const isActivated = currentPoolData.status === "active";
       let html = renderUserEntrySummary();
-      html += renderAutoGoArrivalCountdown();
       html += `<p class="text-sm text-gray-700">希望${escapeAutoGoHtml(slotLabel)}：${escapeAutoGoHtml(currentEntryData.wantedMember)}</p>`;
         if (currentEntryData.isDelayed === true) {
           html += `<p class="inline-flex items-center rounded-full bg-amber-100 px-2.5 py-1 text-[11px] font-bold text-amber-900">遅延中${currentEntryData.delayReason ? `：${escapeAutoGoHtml(currentEntryData.delayReason)}` : ""}</p>`;
@@ -1979,10 +1973,8 @@ window.triggerAutoGoRecruitmentCloseIfNeeded = function(poolId, poolData) {
           const endMs = currentPoolData && currentPoolData.recruitEndAt ? agTimeMs(currentPoolData.recruitEndAt) : 0;
           const recruitEnded = !!(currentPoolData && (currentPoolData.recruitmentClosedAt || (endMs > 0 && endMs <= Date.now())));
           if (recruitEnded && activePoolId) { window.triggerAutoGoRecruitmentCloseIfNeeded(activePoolId, currentPoolData); }
-          if (!recruitEnded) {
+          if (!recruitEnded && !currentPoolData.purchaseUrl) {
             html += "<p class=\"text-sm text-amber-800 font-bold\">募集期間終了と同時に専用購入URLが発行されます</p>";
-          } else if (activeUserEntries.length > 1) {
-            html += "<p class=\"text-sm text-gray-700\">各エントリーの購入登録は、上の枠ごとのフォームから行ってください。</p>";
           } else {
             html += renderAutoGoPurchaseEntryForm(currentEntryData, Math.max(0,
               currentUserEntries.findIndex((entry) => entry.id === currentEntryData.id)));
@@ -2029,6 +2021,7 @@ window.triggerAutoGoRecruitmentCloseIfNeeded = function(poolId, poolData) {
         </button>
       </div>`;
     } else if (currentEntryData.status === "arrived") {
+      html += renderAutoGoArrivalCountdown();
       html += `<div class="space-y-3">
         <div class="flex items-center justify-between px-1 text-[11px] font-bold">
           <span class="flex items-center gap-1 text-emerald-600"><span class="inline-flex h-4 w-4 items-center justify-center rounded-full bg-emerald-100 text-[10px]">✓</span>購入完了</span>
