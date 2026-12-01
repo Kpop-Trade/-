@@ -88,9 +88,10 @@ window.triggerAutoGoRecruitmentCloseIfNeeded = function(poolId, poolData) {
   }
 
   function getActiveMembers() {
-    return (currentPoolData && Array.isArray(currentPoolData.members) && currentPoolData.members.length)
-      ? currentPoolData.members
-      : PRESET_4;
+    const pool = currentPoolData || {};
+    if (Array.isArray(pool.members) && pool.members.length) return pool.members;
+    if (Array.isArray(pool.memberNames) && pool.memberNames.length) return pool.memberNames;
+    return PRESET_4;
   }
 
   function escapeAutoGoHtml(value) {
@@ -156,6 +157,13 @@ window.triggerAutoGoRecruitmentCloseIfNeeded = function(poolId, poolData) {
       return pool.revealDeadlineAt || pool.matchingDeadlineAt;
     }
     return pool?.matchingDeadlineAt || pool?.revealDeadlineAt;
+  }
+  function agDateTimeLocalValue(value) {
+    const ms = typeof value === "number" ? value : agTimeMs(value);
+    if (!ms) return "";
+    const date = new Date(ms);
+    const pad = (n) => String(n).padStart(2, "0");
+    return date.getFullYear() + "-" + pad(date.getMonth() + 1) + "-" + pad(date.getDate()) + "T" + pad(date.getHours()) + ":" + pad(date.getMinutes());
   }
   function agFormatTime(value) {
     const ms = agTimeMs(value);
@@ -1013,6 +1021,14 @@ window.triggerAutoGoRecruitmentCloseIfNeeded = function(poolId, poolData) {
                 ${(p.status === "cancelled" || p.recruitmentClosedAt) ? `<button type="button" disabled class="text-[11px] font-bold text-gray-500 bg-gray-100 px-3 py-2 rounded-xl border border-gray-200 min-h-[40px]">募集終了済み</button>` : `<button type="button" data-ag-act="close" data-pool-id="${escapeAutoGoHtml(p.id)}" onclick="window.closeAdminAutoGoRecruit(this.getAttribute('data-pool-id'))" class="text-[11px] font-bold text-amber-900 bg-amber-100 px-3 py-2 rounded-xl border border-amber-300 min-h-[40px]" style="position:relative;z-index:6;touch-action:manipulation;">募集終了</button>`}
                 <button type="button" data-ag-act="delete" data-pool-id="${escapeAutoGoHtml(p.id)}" onclick="window.deleteAdminAutoGoPool(this.getAttribute('data-pool-id'))" class="text-[11px] font-bold text-white bg-red-500 px-3 py-2 rounded-xl min-h-[40px]" style="position:relative;z-index:6;touch-action:manipulation;">削除</button>
               </div>
+              <div class="rounded-xl border border-purple-100 bg-purple-50/60 p-2.5 space-y-1.5">
+                <p class="text-[10px] font-bold text-purple-800">現在の募集終了：${escapeAutoGoHtml(agTimeMs(p.recruitEndAt) ? agFormatTime(p.recruitEndAt) : "未設定")}${p.recruitmentClosedAt ? "（受付停止中）" : ""}</p>
+                <label class="block text-[10px] font-bold text-gray-700">募集期間を変更
+                  <input type="datetime-local" data-ag-recruit-end="${escapeAutoGoHtml(p.id)}" value="${escapeAutoGoHtml(agDateTimeLocalValue(p.recruitEndAt))}" class="mt-1 w-full liquid-glass-input px-2 py-2 text-xs text-gray-900">
+                </label>
+                <button type="button" data-pool-id="${escapeAutoGoHtml(p.id)}" onclick="window.updateAdminAutoGoRecruitEnd(this.getAttribute('data-pool-id'), this.parentElement.querySelector('[data-ag-recruit-end]'))" class="w-full text-[11px] font-bold text-white bg-purple-600 px-3 py-2 rounded-xl min-h-[40px]" style="position:relative;z-index:6;touch-action:manipulation;">募集期間を保存</button>
+                <p class="text-[10px] text-gray-500">未来の日時にすると募集を再開します。過去の日時にすると受付を止めて、参加者の購入登録を出せます。</p>
+              </div>
               <p class="text-[11px] text-gray-600 line-clamp-2">${escapeAutoGoHtml(p.description || "")}</p>
               <div class="text-[10px] font-bold text-purple-700 bg-purple-50/80 px-2.5 py-1.5 rounded-xl">${escapeAutoGoHtml(breakdown)}</div>
               ${agMatchDiagram(p)}
@@ -1211,6 +1227,43 @@ window.triggerAutoGoRecruitmentCloseIfNeeded = function(poolId, poolData) {
       if (typeof showToast === "function") showToast("募集終了に失敗しました: " + message, "error");
     }
   };
+  window.updateAdminAutoGoRecruitEnd = async function(poolId, inputEl) {
+    if (typeof window.__isAutoGoAdmin !== "function" || window.__isAutoGoAdmin() !== true) {
+      if (typeof showToast === "function") showToast("管理者だけが募集期間を変更できます", "error");
+      return;
+    }
+    const input = inputEl || document.querySelector('[data-ag-recruit-end="' + poolId + '"]');
+    const raw = String((input && input.value) || "").trim();
+    const ms = raw ? new Date(raw).getTime() : 0;
+    if (!ms || Number.isNaN(ms)) {
+      if (typeof showToast === "function") showToast("募集終了日時を入力してください", "error");
+      return;
+    }
+    const refs = window.__autoGoRefs || {};
+    if (!refs.db || typeof refs.doc !== "function" || typeof refs.updateDoc !== "function") {
+      if (typeof showToast === "function") showToast("更新の準備中です。数秒後にもう一度押してください", "error");
+      return;
+    }
+    const patch = { recruitEndAt: new Date(ms) };
+    if (ms <= Date.now()) {
+      patch.recruitmentClosedAt = typeof refs.serverTimestamp === "function" ? refs.serverTimestamp() : new Date();
+    } else {
+      patch.recruitmentClosedAt = null;
+      patch.entryLocked = false;
+      if (typeof refs.deleteField === "function") patch.recruitmentClosedAt = refs.deleteField();
+    }
+    try {
+      await refs.updateDoc(refs.doc(refs.db, "auto_go_pools", poolId), patch);
+      if (typeof showToast === "function") {
+        showToast(ms <= Date.now() ? "募集を終了に更新しました。購入登録を表示できます" : "募集期間を更新しました", "success");
+      }
+      await window.renderAdminAutoGoPanel();
+    } catch (error) {
+      console.error(error);
+      const message = error && error.message ? error.message : "失敗しました";
+      if (typeof showToast === "function") showToast("募集期間の更新に失敗しました: " + message, "error");
+    }
+  };
   window.__selectAutoGoPool = function(poolId) {
     if (typeof selectAutoGoPool === "function") {
       return selectAutoGoPool(poolId);
@@ -1230,6 +1283,34 @@ window.triggerAutoGoRecruitmentCloseIfNeeded = function(poolId, poolData) {
   }, 0);
 
   async function initPoolsListListener(opts) {
+    try {
+      return await loadAutoGoPoolsInner(opts);
+    } catch (error) {
+      console.error("Auto-GO load error:", error);
+      isAutoGoLoading = false;
+      clearAutoGoLoadTimeout();
+      const message = (error && error.message) ? error.message : "読み込めませんでした";
+      const pendingId = activePoolId || requestedPoolId || window.__pendingAutoGoPoolId || "";
+      if (pendingId && window.__autoGoRefs) {
+        try { await selectAutoGoPool(pendingId); } catch (selectError) { console.warn(selectError); }
+      }
+      if (currentPoolData) {
+        try { renderAutoGoUI(); } catch (renderError) { console.warn(renderError); }
+        return;
+      }
+      const titleEl = document.getElementById("ag-pool-title");
+      const descEl = document.getElementById("ag-pool-desc");
+      if (titleEl) titleEl.textContent = "Auto-GOを開けませんでした";
+      if (descEl) {
+        descEl.textContent = message;
+        descEl.classList.remove("hidden");
+      }
+      if (typeof window.__setAutoGoHomeStatus === "function") window.__setAutoGoHomeStatus("error", message);
+      if (typeof showToast === "function") showToast("Auto-GOの読み込みに失敗しました: " + message, "error");
+    }
+  }
+
+  async function loadAutoGoPoolsInner(opts) {
     const options = opts || {};
     const titleEl = document.getElementById("ag-pool-title");
     const descEl = document.getElementById("ag-pool-desc");
@@ -1259,11 +1340,32 @@ window.triggerAutoGoRecruitmentCloseIfNeeded = function(poolId, poolData) {
       return;
     }
     const refs = window.__autoGoRefs;
-    if (!refs.db || typeof refs.collection !== "function" || typeof refs.query !== "function" || typeof refs.orderBy !== "function" || typeof refs.limit !== "function" || typeof refs.onSnapshot !== "function") {
-      if (titleEl) titleEl.textContent = "Auto-GOを開けませんでした";
-      if (descEl) descEl.textContent = "必要な機能が読み込まれていません。ページを再読み込みしてください。";
-      if (typeof showToast === "function") {
-        showToast("Auto-GOの機能を読み込めませんでした。ページを再読み込みしてください", "error");
+    if (!refs.db || typeof refs.collection !== "function" || typeof refs.query !== "function" || typeof refs.orderBy !== "function" || typeof refs.limit !== "function" || typeof refs.onSnapshot !== "function" || typeof refs.getDocs !== "function" || typeof refs.doc !== "function") {
+      if (!options.prefetch) {
+        if (titleEl) titleEl.textContent = "Auto-GOを準備しています";
+        if (descEl) descEl.textContent = "通信の準備が終わるまで自動で再試行します…";
+      }
+      if (!window.__agPoolsRetryTimer) {
+        let tries = 0;
+        window.__agPoolsRetryTimer = setInterval(function() {
+          tries += 1;
+          if (tries > 80) {
+            clearInterval(window.__agPoolsRetryTimer);
+            window.__agPoolsRetryTimer = null;
+            if (titleEl && !currentPoolData) titleEl.textContent = "Auto-GOを開けませんでした";
+            if (descEl && !currentPoolData) {
+              descEl.textContent = "必要な機能が読み込まれていません。ページを再読み込みしてください。";
+              descEl.classList.remove("hidden");
+            }
+            return;
+          }
+          const ready = window.__autoGoRefs;
+          if (ready && ready.db && typeof ready.getDocs === "function" && typeof ready.onSnapshot === "function") {
+            clearInterval(window.__agPoolsRetryTimer);
+            window.__agPoolsRetryTimer = null;
+            initPoolsListListener(options);
+          }
+        }, 150);
       }
       return;
     }
@@ -1308,13 +1410,19 @@ window.triggerAutoGoRecruitmentCloseIfNeeded = function(poolId, poolData) {
     if (typeof window.__setAutoGoHomeStatus === "function") window.__setAutoGoHomeStatus("loading");
 
     if (unsubPoolsList) {
-      unsubPoolsList();
+      try { unsubPoolsList(); } catch (unsubError) { console.warn("Auto-GO unlist:", unsubError); }
       unsubPoolsList = null;
       poolsListenerReady = false;
     }
 
     // limit を多めに取り、[TEST] をクライアント除外しても本番プールが埋もれないようにする
-    const poolsQuery = refs.query(refs.collection(refs.db, "auto_go_pools"), refs.orderBy("createdAt", "desc"), refs.limit(50));
+    let poolsQuery;
+    try {
+      poolsQuery = refs.query(refs.collection(refs.db, "auto_go_pools"), refs.orderBy("createdAt", "desc"), refs.limit(50));
+    } catch (queryError) {
+      console.warn("Auto-GO ordered query:", queryError);
+      poolsQuery = refs.collection(refs.db, "auto_go_pools");
+    }
 
     // 先に getDocs で一発描画 → その後 onSnapshot で追従（初回待ちを短縮）
     try {
@@ -1362,8 +1470,13 @@ window.triggerAutoGoRecruitmentCloseIfNeeded = function(poolId, poolData) {
       if (typeof window.__setAutoGoHomeStatus === "function") {
         window.__setAutoGoHomeStatus("error", bootErr?.message || "再読み込みしてください");
       }
+      const fallbackId = activePoolId || requestedPoolId || "";
+      if (fallbackId) {
+        try { await selectAutoGoPool(fallbackId); } catch (selectError) { console.warn(selectError); }
+      }
     }
 
+    try {
     unsubPoolsList = refs.onSnapshot(poolsQuery, async function(snap) {
       const nextPools = visiblePools(snap.docs.map(function(poolDoc) {
         const row = poolDoc.data();
@@ -1403,7 +1516,7 @@ window.triggerAutoGoRecruitmentCloseIfNeeded = function(poolId, poolData) {
         // 一覧の人数表示だけ更新
         renderPoolTabs();
       }
-    }, function(error) {
+    }, async function(error) {
       console.error(error);
       isAutoGoLoading = false;
       clearAutoGoLoadTimeout();
@@ -1414,7 +1527,20 @@ window.triggerAutoGoRecruitmentCloseIfNeeded = function(poolId, poolData) {
       if (typeof showToast === "function") {
         showToast("Auto-GOの一覧を取得できませんでした: " + message, "error");
       }
+      const fallbackId = activePoolId || requestedPoolId || "";
+      if (fallbackId && !currentPoolData) {
+        try { await selectAutoGoPool(fallbackId); } catch (selectError) { console.warn(selectError); }
+      }
     });
+    } catch (snapshotError) {
+      console.error("Auto-GO snapshot setup:", snapshotError);
+      const fallbackId = activePoolId || requestedPoolId || "";
+      if (fallbackId) {
+        try { await selectAutoGoPool(fallbackId); } catch (selectError) { console.warn(selectError); }
+      } else {
+        throw snapshotError;
+      }
+    }
   }
 
   function renderPoolTabs() {
@@ -1754,6 +1880,25 @@ window.triggerAutoGoRecruitmentCloseIfNeeded = function(poolId, poolData) {
 
   window.selectAutoGoPool = async function(poolId) {
     if (!poolId || !window.__autoGoRefs) return;
+    try {
+      await selectAutoGoPoolNow(poolId);
+    } catch (error) {
+      console.error("Auto-GO select:", error);
+      if (currentPoolData) {
+        try { renderAutoGoUI(); } catch (renderError) { console.warn(renderError); }
+        return;
+      }
+      const titleEl = document.getElementById("ag-pool-title");
+      const descEl = document.getElementById("ag-pool-desc");
+      if (titleEl) titleEl.textContent = "Auto-GOを開けませんでした";
+      if (descEl) {
+        descEl.classList.remove("hidden");
+        descEl.textContent = (error && error.message) || "企画を読み込めませんでした";
+      }
+    }
+  };
+  async function selectAutoGoPoolNow(poolId) {
+    if (!poolId || !window.__autoGoRefs) return;
     if (requestedPoolId && poolId !== requestedPoolId) requestedPoolId = "";
     // 同じプールを再購読し直すと購入報告画面が一瞬消えて待ちが発生するためスキップ
     if (poolId === subscribedPoolId && currentPoolData && (unsubPool || unsubEntry)) {
@@ -1866,7 +2011,7 @@ window.triggerAutoGoRecruitmentCloseIfNeeded = function(poolId, poolData) {
 
     // 通常の企画画面には参加者一覧を出さない（管理者向けも管理パネルのみ）
     currentEntries = [];
-  };
+  }
 
   function renderAutoGoParticipants() {
     // 通常企画UIからは参加者を載せない
@@ -1878,6 +2023,38 @@ window.triggerAutoGoRecruitmentCloseIfNeeded = function(poolId, poolData) {
   }
 
   function renderAutoGoUI() {
+    try {
+      renderAutoGoUIBody();
+    } catch (error) {
+      console.error("Auto-GO render:", error);
+      const statusBox = document.getElementById("ag-my-status-box");
+      const entry = currentEntryData;
+      if (!statusBox || !entry) return;
+      const status = String(entry.status || "");
+      if (!["reserved", "confirmed", "purchased", "arrived"].includes(status)) return;
+      statusBox.classList.remove("hidden");
+      let html = "";
+      try {
+        if (status === "confirmed" || status === "reserved") html = renderAutoGoPurchaseEntryForm(entry, 0);
+        else if (status === "arrived") html = renderAutoGoRevealForm(entry, 0);
+      } catch (formError) {
+        console.warn(formError);
+        html = "";
+      }
+      if (!html && (status === "confirmed" || status === "reserved")) {
+        html = `<section data-auto-go-purchase-entry data-pool-id="${escapeAutoGoHtml(activePoolId)}" data-entry-id="${escapeAutoGoHtml(entry.id)}" class="space-y-2.5 rounded-2xl border border-emerald-200 bg-emerald-50/40 p-3">
+          <p class="text-xs font-black text-gray-900">購入登録</p>
+          ${currentPoolData && currentPoolData.purchaseUrl ? `<a href="${escapeAutoGoHtml(currentPoolData.purchaseUrl)}" target="_blank" rel="noopener noreferrer" class="inline-flex items-center justify-center rounded-xl bg-indigo-600 px-3 py-2 text-xs font-bold text-white">専用購入URLを開く</a>` : ""}
+          <label class="block text-xs font-bold text-gray-800">購入完了スクリーンショット（必須）</label>
+          <input type="file" accept="image/*" data-purchase-proof class="block w-full text-xs text-gray-700" />
+          <input type="text" placeholder="注文番号（任意）" data-purchase-order-note class="w-full rounded-xl border border-gray-300 px-3 py-2 text-xs" />
+          <button type="button" onclick="window.markAutoGoPurchased && window.markAutoGoPurchased(this)" class="w-full rounded-xl bg-emerald-600 px-4 py-2.5 text-xs font-bold text-white">購入を報告</button>
+        </section>`;
+      }
+      if (html) statusBox.innerHTML = html;
+    }
+  }
+  function renderAutoGoUIBody() {
     if (!currentPoolData) return;
     window.__agActivePoolId = activePoolId;
     window.__agCurrentEntryData = currentEntryData;
@@ -1899,16 +2076,18 @@ window.triggerAutoGoRecruitmentCloseIfNeeded = function(poolId, poolData) {
     const prob = probability.toFixed(1) + "%（参考値）";
 
   const rawTitle = (currentPoolData.title || "Auto-GO").replace(/全体プール/g, "").trim();
-  document.getElementById("ag-pool-title").textContent = rawTitle || "Auto-GO";
-  document.getElementById("ag-pool-desc").textContent = currentPoolData.description || "";
+  const titleNode = document.getElementById("ag-pool-title");
+  const descNode = document.getElementById("ag-pool-desc");
+  if (titleNode) titleNode.textContent = rawTitle || "Auto-GO";
+  if (descNode) descNode.textContent = currentPoolData.description || "";
   const imgEl = document.getElementById("ag-pool-image");
   const imgWrap = document.getElementById("ag-pool-image-wrap");
-  if (currentPoolData.imageUrl) {
+  if (imgEl && currentPoolData.imageUrl) {
     imgEl.src = currentPoolData.imageUrl;
     imgEl.alt = (currentPoolData.title || "Auto-GO") + " 商品";
     if (imgWrap) imgWrap.classList.remove("hidden");
     else imgEl.classList.remove("hidden");
-  } else {
+  } else if (imgEl) {
     imgEl.removeAttribute("src");
     if (imgWrap) imgWrap.classList.add("hidden");
     else imgEl.classList.add("hidden");
@@ -1923,12 +2102,19 @@ window.triggerAutoGoRecruitmentCloseIfNeeded = function(poolId, poolData) {
     <span class="text-[10px] text-gray-500">全体上限：${maxParticipants ? `${maxParticipants}枠` : "なし"} · 1人あたり：${maxEntriesPerUser ? `${maxEntriesPerUser}枠まで` : "上限なし"}</span>`;
   }
 
-  document.getElementById("ag-total-count").textContent = total;
-    document.getElementById("ag-target-count").textContent = targetP;
-    document.getElementById("ag-min-count").textContent = minP;
-    document.getElementById("ag-progress-bar").style.width = pct + "%";
-    document.getElementById("ag-prob-text").textContent = prob;
-    document.getElementById("ag-prob-text").title = "20人で82.5%、50人で88%となるよう補間した参考値です。獲得を保証するものではありません。";
+  const totalNode = document.getElementById("ag-total-count");
+    const targetNode = document.getElementById("ag-target-count");
+    const minNode = document.getElementById("ag-min-count");
+    const barNode = document.getElementById("ag-progress-bar");
+    const probNode = document.getElementById("ag-prob-text");
+    if (totalNode) totalNode.textContent = total;
+    if (targetNode) targetNode.textContent = targetP;
+    if (minNode) minNode.textContent = minP;
+    if (barNode) barNode.style.width = pct + "%";
+    if (probNode) {
+      probNode.textContent = prob;
+      probNode.title = "20人で82.5%、50人で88%となるよう補間した参考値です。獲得を保証するものではありません。";
+    }
     const agProbNote = document.querySelector("#ag-prob-svg + p");
     if (agProbNote) {
       agProbNote.innerHTML = "縦軸は確率（%）、横軸は参加人数です。緑の帯は" + minP + "人以降の<strong class=\"font-bold text-emerald-700\">ここから企画成立</strong>ゾーン。紫の点線がいまの人数。20人で82.5%、50人で88%の参考値で、獲得を保証するものではありません。";
@@ -1941,6 +2127,7 @@ window.triggerAutoGoRecruitmentCloseIfNeeded = function(poolId, poolData) {
     const isTestPool = currentPoolData.isTest === true;
     const entryLocked = currentPoolData.entryLocked === true;
     const isAdminViewer = typeof window.__isAutoGoAdmin === "function" && window.__isAutoGoAdmin() === true;
+    if (badge) {
     if (currentPoolData.status === "cancelled") {
       badge.textContent = "募集終了";
       badge.className = "font-medium text-gray-700 lg-badge";
@@ -1960,6 +2147,7 @@ window.triggerAutoGoRecruitmentCloseIfNeeded = function(poolId, poolData) {
       badge.textContent = "募集中";
       badge.className = "font-medium text-gray-700 lg-badge";
     }
+    }
     if (isTestPool) {
       const tEl = document.getElementById("ag-pool-title");
       if (tEl && !/^\[TEST\]/i.test(tEl.textContent || "")) {
@@ -1969,10 +2157,11 @@ window.triggerAutoGoRecruitmentCloseIfNeeded = function(poolId, poolData) {
 
     const statusBox = document.getElementById("ag-my-status-box");
     const entrySec = document.getElementById("ag-entry-section");
+    if (!statusBox) return;
 
     // テストプールは管理者以外参加不可。緊急ロック中も新規エントリー不可。
     if (!currentEntryData && ((isTestPool && !isAdminViewer) || entryLocked)) {
-      entrySec.classList.add("hidden");
+      if (entrySec) entrySec.classList.add("hidden");
       statusBox.classList.remove("hidden");
       statusBox.innerHTML = entryLocked
         ? `<p class="text-sm text-rose-700 font-bold">運営により新規エントリーが一時停止されています。</p>`
@@ -1989,10 +2178,12 @@ window.triggerAutoGoRecruitmentCloseIfNeeded = function(poolId, poolData) {
     const hasBlockedEntry = activeUserEntries.some((e) => e.status === "unshipped_penalty");
     const canAddMoreSlots = !hasBlockedEntry && ["recruiting", "activating", "active"].includes(currentPoolData.status) && !currentPoolData.entryLocked && !currentPoolData.recruitmentClosedAt;
     if (currentEntryData) {
+      if (entrySec) {
       if (canAddMoreSlots) {
         entrySec.classList.remove("hidden");
       } else {
         entrySec.classList.add("hidden");
+      }
       }
       statusBox.classList.remove("hidden");
         const isActivated = currentPoolData.status === "active";
@@ -2247,10 +2438,11 @@ window.triggerAutoGoRecruitmentCloseIfNeeded = function(poolId, poolData) {
       updateAutoGoCountdown();
     } else {
       statusBox.classList.add("hidden");
-      entrySec.classList.remove("hidden");
+      if (entrySec) entrySec.classList.remove("hidden");
     }
 
     const grid = document.getElementById("ag-member-grid");
+    if (!grid) return;
     const caps = currentPoolData.memberCaps || {};
     const counts = currentPoolData.memberCounts || {};
     const rulesAgreed = document.getElementById("ag-rules-consent")?.checked === true;

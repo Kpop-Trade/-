@@ -4,7 +4,7 @@
 <head><script src="./js/boot-globals.js?v=20261121"></script>
   <meta charset="UTF-8">
   <meta name="viewport" content="width=device-width, initial-scale=1.0, viewport-fit=cover">
-  <script src="./js/boot-error-overlay.js?v=20261122hero1"></script>
+  <script src="./js/boot-error-overlay.js?v=20261202ag-load-fix"></script>
   <title>ILLIT（アイリット）専用トレカフリマ・交換｜Kpop-Trade（ケポトレ）- K-Pop Photocard Market</title>
   <meta name="description" content="ILLIT（アイリット）専用のトレカフリマ・交換プラットフォーム「Kpop-Trade（ケポトレ）」。ユナ・ミンジュ・モカ・ウォンヒ・イロハの封入トレカ・ラキドロ・特典トレカの交換・売買（WTS / WTT / WTB）がサイト内で完結！カメラのガイド枠に合わせるだけのAI自動出品・画像検索・まとめ売りにも対応。">
   <meta property="og:title" content="KPOP TRADE">
@@ -2736,7 +2736,7 @@
   <script type="module">
     import { initializeApp } from "https://www.gstatic.com/firebasejs/10.8.0/firebase-app.js";
     import { getAuth, GoogleAuthProvider, signInWithPopup, signInWithRedirect, getRedirectResult, onAuthStateChanged, signOut } from "https://www.gstatic.com/firebasejs/10.8.0/firebase-auth.js";
-    import { getFirestore, collection, collectionGroup, addDoc, getDocs, getDoc, doc, setDoc, updateDoc, deleteDoc, query, where, orderBy, limit, startAfter, onSnapshot, serverTimestamp, increment, runTransaction, writeBatch } from "https://www.gstatic.com/firebasejs/10.8.0/firebase-firestore.js";
+    import { getFirestore, collection, collectionGroup, addDoc, getDocs, getDoc, doc, setDoc, updateDoc, deleteDoc, deleteField, query, where, orderBy, limit, startAfter, onSnapshot, serverTimestamp, increment, runTransaction, writeBatch } from "https://www.gstatic.com/firebasejs/10.8.0/firebase-firestore.js";
     import { getFunctions, httpsCallable } from "https://www.gstatic.com/firebasejs/10.8.0/firebase-functions.js";
 
 
@@ -2765,10 +2765,10 @@
       adminUploadPresentCampaignImage: httpsCallable(getFunctions(app, "asia-northeast1"), "adminUploadPresentCampaignImage", { timeout: 120000 }),
       sendTestPush: httpsCallable(getFunctions(app, "asia-northeast1"), "sendTestPush")
     };
-window.__autoGoRefs = {
+window.__autoGoRefs = Object.assign({
   app, auth,
   db: getFirestore(app),
-  collection, doc, getDoc, getDocs, setDoc, updateDoc,
+  collection, doc, getDoc, getDocs, setDoc, updateDoc, deleteField,
   query, where, orderBy, limit, onSnapshot, serverTimestamp, increment, runTransaction,
   uploadAutoGoEvidence: httpsCallable(getFunctions(app, "asia-northeast1"), "uploadAutoGoEvidence"),
   registerAutoGoPurchase: httpsCallable(getFunctions(app, "asia-northeast1"), "registerAutoGoPurchase"),
@@ -2780,7 +2780,7 @@ window.__autoGoRefs = {
   registerAutoGoShipment: httpsCallable(getFunctions(app, "asia-northeast1"), "registerAutoGoShipment"),
   registerAutoGoReceipt: httpsCallable(getFunctions(app, "asia-northeast1"), "registerAutoGoReceipt"),
   adminRemoveAutoGoEntry: httpsCallable(getFunctions(app, "asia-northeast1"), "adminRemoveAutoGoEntry")
-};
+}, window.__autoGoRefs || {});
 
   
     const db = getFirestore(app);
@@ -11234,7 +11234,7 @@ function getAiCardVectors() {
 </div>
 
 <script src="./js/auto-go-home-hero.js?v=20261201merch1"></script>
-<script src="./js/auto-go.js?v=20261202shipping-photo-upload-fix"></script>
+<script src="./js/auto-go.js?v=20261202ag-load-recruit-edit"></script>
 <script src="./js/auto-go-admin-sim.js?v=20261202admin-match-short-deadline"></script>
 
 

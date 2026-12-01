@@ -87,16 +87,40 @@
     var loadPools = function() {
       attempts += 1;
       if (typeof window.__loadAutoGoPools === "function") {
-        Promise.resolve(window.__loadAutoGoPools({ force: !!poolId })).catch(function(error) {
-          var message = error && error.message ? error.message : "読み込めませんでした";
-          var titleEl = document.getElementById("ag-pool-title");
-          var descEl = document.getElementById("ag-pool-desc");
-          if (titleEl) titleEl.textContent = "Auto-GOを開けませんでした";
-          if (descEl) descEl.textContent = message;
-          if (typeof showToast === "function") {
-            showToast("Auto-GOの読み込みに失敗しました: " + message, "error");
-          }
-        });
+        var run = function(left) {
+          Promise.resolve(window.__loadAutoGoPools({ force: false })).then(function() {
+            if (typeof window.__renderAutoGoCached === "function") {
+              try { window.__renderAutoGoCached(); } catch (e) {}
+            }
+          }).catch(function(error) {
+            if (left > 0) {
+              setTimeout(function() { run(left - 1); }, 500);
+              return;
+            }
+            var restored = false;
+            if (typeof window.__renderAutoGoCached === "function") {
+              try { restored = window.__renderAutoGoCached() === true; } catch (e) {}
+            }
+            if (restored || window.__agCurrentEntryData) {
+              if (typeof showToast === "function") {
+                showToast("一部の情報を再取得できませんでした。参加中の画面はそのまま使えます", "error");
+              }
+              return;
+            }
+            var message = error && error.message ? error.message : "読み込めませんでした";
+            var titleEl = document.getElementById("ag-pool-title");
+            var descEl = document.getElementById("ag-pool-desc");
+            if (titleEl) titleEl.textContent = "Auto-GOを開けませんでした";
+            if (descEl) {
+              descEl.textContent = message;
+              descEl.classList.remove("hidden");
+            }
+            if (typeof showToast === "function") {
+              showToast("Auto-GOの読み込みに失敗しました: " + message, "error");
+            }
+          });
+        };
+        run(2);
         return;
       }
       if (attempts < 40) {
