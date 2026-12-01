@@ -149,6 +149,12 @@ window.triggerAutoGoRecruitmentCloseIfNeeded = function(poolId, poolData) {
     }
     return 0;
   }
+  function agMatchingDeadline(pool) {
+    if (pool?.revealDeadlineTestShort === true) {
+      return pool.revealDeadlineAt || pool.matchingDeadlineAt;
+    }
+    return pool?.matchingDeadlineAt || pool?.revealDeadlineAt;
+  }
   function agFormatTime(value) {
     const ms = agTimeMs(value);
     if (!ms) return "未登録";
@@ -167,7 +173,7 @@ window.triggerAutoGoRecruitmentCloseIfNeeded = function(poolId, poolData) {
   }
   function updateAutoGoCountdown() {
     const countdown = document.getElementById("ag-match-countdown");
-    const deadline = agTimeMs(currentPoolData?.matchingDeadlineAt || currentPoolData?.revealDeadlineAt);
+    const deadline = agTimeMs(agMatchingDeadline(currentPoolData));
     if (!countdown || !deadline) return;
     const remaining = Math.max(0, deadline - Date.now());
     const days = Math.floor(remaining / (24 * 60 * 60 * 1000));
@@ -180,7 +186,7 @@ window.triggerAutoGoRecruitmentCloseIfNeeded = function(poolId, poolData) {
 
   function renderAutoGoArrivalCountdown() {
     const arrivalCount = Math.max(0, Number(currentPoolData?.arrivalReportCount) || 0);
-    const deadline = agTimeMs(currentPoolData?.matchingDeadlineAt || currentPoolData?.revealDeadlineAt);
+    const deadline = agTimeMs(agMatchingDeadline(currentPoolData));
     if (arrivalCount < 5 || !deadline || currentPoolData?.matchingClosedAt) return "";
     return `<div class="rounded-xl border border-purple-100 bg-purple-50/70 px-3 py-2 text-[11px] text-purple-900"><span class="font-bold">自動マッチング予定（</span><span id="ag-match-countdown"></span><span class="font-bold">）</span></div>`;
   }

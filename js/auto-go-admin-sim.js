@@ -845,10 +845,26 @@
     }
 
     const after = await refs.getDocs(refs.collection(refs.db, "auto_go_pools", poolId, "entries"));
-    const arrivalCount = after.docs.filter((d) => {
-      const e = d.data() || {};
-      return !!e.revealedAt && !["cancelled", "unshipped_penalty", "waitlist"].includes(e.status);
-    }).length;
+    const arrivalMillis = (value) => {
+      if (value && typeof value.toMillis === "function") return value.toMillis();
+      if (value instanceof Date) return value.getTime();
+      if (value && Number.isFinite(Number(value.seconds))) return Number(value.seconds) * 1000;
+      return Number(value) || 0;
+    };
+    const arrivalRows = after.docs.map((d) => {
+      const entry = d.data() || {};
+      const status = String(entry.status || "");
+      const arrivedAt = entry.arrivedAt || entry.albumReceivedAt;
+      return {
+        ref: d.ref,
+        status,
+        arrivedAtMs: arrivalMillis(arrivedAt),
+        isArrived: arrivalMillis(arrivedAt) > 0 ||
+          ["arrived", "self_pulled", "waiting_match", "matched"].includes(status)
+      };
+    }).filter((entry) => entry.isArrived &&
+      !["cancelled", "unshipped_penalty", "waitlist"].includes(entry.status));
+    const arrivalCount = arrivalRows.length;
 
     let countdown = { started: false, arrivalCount };
     const poolNowSnap = await refs.getDoc(poolRef);
@@ -858,29 +874,64 @@
       if (mode === "five_plus") {
         throw new Error(`開封登録済みが${arrivalCount}人です。あと${5 - arrivalCount}人必要です`);
       }
-    } else if (!poolNow.fiveOpenedAt || shortCountdown) {
-      const durationMs = shortCountdown ? 3 * 60 * 1000 : 4 * 24 * 60 * 60 * 1000;
-      const openedDate = new Date();
-      const deadlineDate = new Date(openedDate.getTime() + durationMs);
-      await refs.updateDoc(poolRef, {
-        fiveOpenedAt: poolNow.fiveOpenedAt || openedDate,
-        revealOpenedAt: poolNow.revealOpenedAt || openedDate,
-        revealDeadlineAt: deadlineDate,
-        recruitmentClosedAt: poolNow.recruitmentClosedAt || stamp,
-        revealDeadlineTestShort: !!shortCountdown
-      });
-      countdown = {
-        started: true,
-        arrivalCount,
-        revealDeadlineAtMs: deadlineDate.getTime(),
-        durationMs,
-        shortTest: !!shortCountdown
-      };
     } else {
-      const ms = poolNow.revealDeadlineAt && typeof poolNow.revealDeadlineAt.toMillis === "function"
-        ? poolNow.revealDeadlineAt.toMillis()
-        : Number(poolNow.revealDeadlineAt) || 0;
-      countdown = { started: false, already: true, arrivalCount, revealDeadlineAtMs: ms };
+      const existingDeadline = poolNow.revealDeadlineTestShort === true
+        ? (poolNow.revealDeadlineAt || poolNow.matchingDeadlineAt)
+        : (poolNow.matchingDeadlineAt || poolNow.revealDeadlineAt);
+      const preserveShortDeadline = poolNow.revealDeadlineTestShort === true && !!existingDeadline && !shortCountdown;
+      if (shortCountdown || (!preserveShortDeadline &&
+          (!poolNow.fiveArrivedAt || !poolNow.matchingDeadlineAt || !poolNow.revealDeadlineAt))) {
+        const knownArrivalTimes = arrivalRows.map((entry) => entry.arrivedAtMs)
+          .filter((value) => value > 0)
+          .sort((a, b) => a - b);
+        const fifthArrivalMs = knownArrivalTimes.length >= 5
+          ? knownArrivalTimes[4]
+          : knownArrivalTimes[knownArrivalTimes.length - 1] || Date.now();
+        const startDate = new Date(shortCountdown ? Date.now() : (poolNow.fiveArrivedAt
+          ? arrivalMillis(poolNow.fiveArrivedAt)
+          : fifthArrivalMs));
+        const durationMs = shortCountdown ? 3 * 60 * 1000 : 4 * 24 * 60 * 60 * 1000;
+        const deadlineDate = new Date(startDate.getTime() + durationMs);
+        const deadlineFields = {
+          matchingDeadlineAt: deadlineDate,
+          revealDeadlineAt: deadlineDate,
+          revealDeadlineTestShort: !!shortCountdown
+        };
+        await refs.updateDoc(poolRef, {
+          arrivalReportCount: arrivalCount,
+          fiveArrivedAt: shortCountdown ? startDate : (poolNow.fiveArrivedAt || startDate),
+          fiveOpenedAt: poolNow.fiveOpenedAt || startDate,
+          revealOpenedAt: poolNow.revealOpenedAt || startDate,
+          ...deadlineFields,
+          recruitmentClosedAt: poolNow.recruitmentClosedAt || stamp
+        });
+        for (const entry of arrivalRows) {
+          await refs.updateDoc(entry.ref, deadlineFields);
+        }
+        countdown = {
+          started: true,
+          arrivalCount,
+          revealDeadlineAtMs: deadlineDate.getTime(),
+          durationMs,
+          shortTest: !!shortCountdown
+        };
+      } else if (preserveShortDeadline) {
+        const deadlineMs = arrivalMillis(existingDeadline);
+        const deadlineDate = new Date(deadlineMs);
+        const deadlineFields = {
+          matchingDeadlineAt: deadlineDate,
+          revealDeadlineAt: deadlineDate,
+          revealDeadlineTestShort: true
+        };
+        await refs.updateDoc(poolRef, { ...deadlineFields, arrivalReportCount: arrivalCount });
+        for (const entry of arrivalRows) {
+          await refs.updateDoc(entry.ref, deadlineFields);
+        }
+        countdown = { started: false, already: true, arrivalCount, revealDeadlineAtMs: deadlineMs };
+      } else {
+        const ms = arrivalMillis(existingDeadline);
+        countdown = { started: false, already: true, arrivalCount, revealDeadlineAtMs: ms };
+      }
     }
 
     return {
@@ -950,7 +1001,12 @@
   window.adminRunAutoGoMatch = async function (poolId) {
     if (!isAgAdmin()) { toast("管理者権限が必要です", "error"); return; }
     if (!poolId) { toast("プールIDがありません", "error"); return; }
-    toast("ダミーを含むマッチングを実行中…", "info");
+    const confirmation = "このプールの自動マッチングを今すぐ強制実行しますか？";
+    const confirmed = typeof window.appConfirm === "function"
+      ? await window.appConfirm(confirmation, "強制実行する", true)
+      : window.confirm(confirmation);
+    if (!confirmed) return;
+    toast("開封済みエントリーのマッチングを実行中…", "info");
     const fn = agRefs().adminRunAutoGoMatch;
     if (typeof fn !== "function") {
       toast("マッチング関数がまだ読み込まれていません。ページを再読み込みしてください", "error");
@@ -1014,7 +1070,6 @@
             <button type="button" onclick="window.adminSimAutoGoDummyRevealPhase('${id}','reveal_all',false)" class="min-h-[44px] px-3 py-2 rounded-xl bg-white border border-sky-300 text-[11px] font-bold text-sky-950">ダミー一括開封報告（トレカ）</button>
             <button type="button" onclick="window.adminSimAutoGoDummyRevealPhase('${id}','five_plus',false)" class="min-h-[44px] px-3 py-2 rounded-xl bg-sky-600 text-white text-[11px] font-black sm:col-span-2">ダミー5人以上で開封期間カウント開始（本番相当・約4日）</button>
             <button type="button" onclick="window.adminSimAutoGoDummyRevealPhase('${id}','five_plus',true)" class="min-h-[44px] px-3 py-2 rounded-xl bg-indigo-700 text-white text-[11px] font-black sm:col-span-2">同上（短縮カウント3分・動作確認用）</button>
-            <button type="button" onclick="window.adminRunAutoGoMatch('${id}')" class="min-h-[44px] px-3 py-2 rounded-xl bg-fuchsia-700 text-white text-[11px] font-black sm:col-span-2">開封済みダミーを今すぐマッチング</button>
           </div>
         </div>
         <div id="adm-ag-audit-${id}" class="hidden"></div>
@@ -1036,7 +1091,16 @@
       return `<button type="button" onclick="window.adminPromptReassign('${id}','${esc(e.uid)}','${esc(members)}')" class="text-[10px] font-bold text-indigo-700 underline mr-2 mb-1">再割当:${esc(e.userName || e.uid.slice(0, 6))}(${esc(e.wantedMember || "")})</button>`;
     }).join("");
 
-    return `${testBlock}${failsafe}
+    const forceMatch = `
+      <div class="mt-2 rounded-xl border border-fuchsia-200 bg-fuchsia-50/80 p-3 space-y-1.5">
+        <button type="button" onclick="window.adminRunAutoGoMatch('${id}')"
+          class="w-full min-h-[44px] px-3 py-2 rounded-xl bg-fuchsia-700 text-white text-[11px] font-black">
+          強制マッチングを実行
+        </button>
+        <p class="text-[9px] text-fuchsia-900">開封登録済みの全エントリーを対象に、管理者権限でマッチングを再実行します。</p>
+      </div>`;
+
+    return `${testBlock}${forceMatch}${failsafe}
       <div class="mt-2 rounded-xl border border-indigo-100 bg-indigo-50/70 p-2.5">
         <p class="text-[10px] font-black text-indigo-900 mb-1">手動再割り当て（監査ログ付き）</p>
         <div class="flex flex-wrap">${reassignHint || '<span class="text-[10px] text-gray-400">対象参加者なし</span>'}</div>

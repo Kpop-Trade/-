@@ -1568,7 +1568,7 @@ exports.processAutoGoDeadlines = onSchedule({
   for (const poolDoc of pools.docs) {
     let pool = poolDoc.data();
     const poolId = poolDoc.id;
-    if (!pool.fiveArrivedAt || !(pool.matchingDeadlineAt || pool.revealDeadlineAt)) {
+    if (!pool.fiveArrivedAt || !(pool.matchingDeadlineAt && pool.revealDeadlineAt)) {
       await tryStartAutoGoArrivalWindow(poolId, {});
       const refreshedPool = await poolDoc.ref.get();
       if (!refreshedPool.exists) continue;
@@ -1904,6 +1904,7 @@ async function tryStartAutoGoArrivalWindow(poolId, opts) {
   const entries = await poolRef.collection("entries").get();
   const arrivedEntries = entries.docs.map((entry) => {
     const data = entry.data() || {};
+    if (["cancelled", "unshipped_penalty", "waitlist"].includes(String(data.status || ""))) return null;
     const arrivedAt = data.arrivedAt || data.albumReceivedAt;
     const arrivedAtMs = timestampMillis(arrivedAt);
     if (!arrivedAtMs && data.status !== "arrived") return null;
@@ -1941,7 +1942,9 @@ async function tryStartAutoGoArrivalWindow(poolId, opts) {
     const current = await tx.get(poolRef);
     if (!current.exists) return false;
     const cur = current.data() || {};
-    if (cur.fiveArrivedAt && cur.matchingDeadlineAt && !wantShort) return false;
+    if (!wantShort && cur.revealDeadlineTestShort &&
+        (cur.matchingDeadlineAt || cur.revealDeadlineAt)) return false;
+    if (cur.fiveArrivedAt && cur.matchingDeadlineAt && cur.revealDeadlineAt && !wantShort) return false;
     tx.update(poolRef, {
       arrivalReportCount: arrivalCount,
       fiveArrivedAt: wantShort ? admin.firestore.Timestamp.now() : (cur.fiveArrivedAt || fifthArrivalAt),
@@ -1952,23 +1955,65 @@ async function tryStartAutoGoArrivalWindow(poolId, opts) {
     });
     return true;
   });
+  const syncEntryDeadlines = async (deadline, shortTest) => {
+    const entryDeadline = {
+      matchingDeadlineAt: deadline,
+      revealDeadlineAt: deadline,
+      revealDeadlineTestShort: shortTest
+    };
+    const writer = db.bulkWriter();
+    entries.docs.forEach((entry) => {
+      const data = entry.data() || {};
+      const status = String(data.status || "");
+      const hasArrival = timestampMillis(data.arrivedAt || data.albumReceivedAt) > 0;
+      if (!["cancelled", "unshipped_penalty", "waitlist"].includes(status) &&
+          (hasArrival || ["arrived", "self_pulled", "waiting_match"].includes(status))) {
+        writer.update(entry.ref, entryDeadline);
+      }
+    });
+    await writer.close();
+  };
   if (!started) {
     const again = await poolRef.get();
     const row = again.exists ? again.data() : {};
+    const existingDeadline = row.revealDeadlineTestShort
+      ? (row.revealDeadlineAt || row.matchingDeadlineAt)
+      : (row.matchingDeadlineAt || row.revealDeadlineAt);
+    if (existingDeadline) {
+      const deadlineMs = timestampMillis(existingDeadline);
+      const shortTest = row.revealDeadlineTestShort === true;
+      const deadlineAt = admin.firestore.Timestamp.fromMillis(deadlineMs);
+      const fiveArrivedAt = row.fiveArrivedAt || admin.firestore.Timestamp.fromMillis(
+        deadlineMs - (shortTest ? 3 * 60 * 1000 : 4 * 24 * 60 * 60 * 1000)
+      );
+      if (timestampMillis(row.matchingDeadlineAt) !== deadlineMs ||
+          timestampMillis(row.revealDeadlineAt) !== deadlineMs ||
+          !row.fiveArrivedAt ||
+          Number(row.arrivalReportCount) !== arrivalCount) {
+        await poolRef.update({
+          matchingDeadlineAt: deadlineAt,
+          revealDeadlineAt: deadlineAt,
+          fiveArrivedAt,
+          arrivalReportCount: arrivalCount
+        });
+      }
+      await syncEntryDeadlines(deadlineAt, shortTest);
+    }
     return {
       started: false,
       already: !!(row.matchingDeadlineAt || row.revealDeadlineAt),
       arrivalCount: Number(row.arrivalReportCount) || arrivalCount,
-      revealDeadlineAtMs: timestampMillis(row.matchingDeadlineAt || row.revealDeadlineAt)
+      revealDeadlineAtMs: timestampMillis(existingDeadline)
     };
   }
+  await syncEntryDeadlines(deadlineAt, wantShort);
   return {
     started: true,
     arrivalCount,
     revealDeadlineAtMs: deadlineAt.toMillis(),
     durationMs,
     shortTest: wantShort,
-    resetShort: wantShort && !!pool.revealDeadlineAt
+    resetShort: wantShort && !!(pool.matchingDeadlineAt || pool.revealDeadlineAt)
   };
 }
 
