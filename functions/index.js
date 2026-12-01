@@ -1,5 +1,5 @@
 const { setGlobalOptions } = require("firebase-functions/v2");
-const { onDocumentCreated, onDocumentUpdated } = require("firebase-functions/v2/firestore");
+const { onDocumentCreated, onDocumentUpdated, onDocumentWritten } = require("firebase-functions/v2/firestore");
 const { onCall, HttpsError } = require("firebase-functions/v2/https");
 const { onSchedule } = require("firebase-functions/v2/scheduler");
 const admin = require("firebase-admin");
@@ -424,6 +424,72 @@ async function notify(uid, { id, text, type = "info", link = null, title = "ILLI
     console.warn(isAutoGo ? "Auto-GO push error" : "push error", { uid, title, error: e && (e.code || e.message) || e });
   }
 }
+
+exports.onUserNotificationsWritten = onDocumentWritten("users/{uid}", async (event) => {
+  const before = event.data.before.exists ? event.data.before.data() || {} : {};
+  const after = event.data.after.exists ? event.data.after.data() || {} : {};
+  const existingIds = new Set(
+    (Array.isArray(before.notifications) ? before.notifications : [])
+      .map((item) => item && typeof item.id === "string" ? item.id : "")
+      .filter(Boolean)
+  );
+  const added = (Array.isArray(after.notifications) ? after.notifications : [])
+    .filter((item) => item && typeof item.id === "string" && item.id && !existingIds.has(item.id));
+
+  for (const item of added) {
+    const uid = event.params.uid;
+    const targetType = item.target && item.target.type;
+    if (targetType === "trade") {
+      console.info("FCM notification skipped", {
+        event: "onUserNotificationsWritten",
+        targetUid: uid,
+        notificationId: item.id,
+        skipReason: "trade_notification_handled_by_trade_trigger"
+      });
+      continue;
+    }
+
+    const notificationRef = db.collection("users").doc(uid).collection("notifications").doc(item.id);
+    if ((await notificationRef.get()).exists) {
+      console.info("FCM notification skipped", {
+        event: "onUserNotificationsWritten",
+        targetUid: uid,
+        notificationId: item.id,
+        skipReason: "server_notification_already_handled"
+      });
+      continue;
+    }
+
+    if (typeof item.text !== "string" || !item.text.trim()) {
+      console.warn("FCM notification skipped", {
+        event: "onUserNotificationsWritten",
+        targetUid: uid,
+        notificationId: item.id,
+        skipReason: "missing_notification_text"
+      });
+      continue;
+    }
+
+    const target = item.target;
+    const link = item.link || (target && target.type && target.id
+      ? target.type === "post"
+        ? { url: SITE + "?post=" + encodeURIComponent(target.id) }
+        : { k: target.type, id: target.id }
+      : null);
+    const result = await push(uid, item.title || "ILLIT Trade", item.text, link);
+    if (!result.successCount) {
+      console.warn("FCM push was not delivered", {
+        event: "onUserNotificationsWritten",
+        uid,
+        notificationId: item.id,
+        reason: result.tokenCount === 0 ? "no_registered_tokens" : "delivery_failed",
+        tokenCount: result.tokenCount,
+        failureCount: result.failureCount,
+        errors: result.errors
+      });
+    }
+  }
+});
 
 const autoGoEntryRef = (poolId, uid) =>
   db.collection("auto_go_pools").doc(poolId).collection("entries").doc(uid);
