@@ -18,6 +18,7 @@
   let activeEntryId = "";
   let currentUserQueryEntries = [];
   let currentUserEntries = [];
+  const pendingAutoGoRevealUpdates = new Map();
   let currentEntries = [];
   let userCampaignEntries = [];
   let userCampaignPools = {};
@@ -1522,10 +1523,29 @@ window.triggerAutoGoRecruitmentCloseIfNeeded = function(poolId, poolData) {
   function mergeCurrentUserEntries(entries) {
     if (Array.isArray(entries)) currentUserQueryEntries = entries;
     const merged = new Map();
+    const resolvePendingReveal = (entry) => {
+      if (!entry?.id) return entry;
+      const key = `${activePoolId}:${entry.id}`;
+      const pending = pendingAutoGoRevealUpdates.get(key);
+      if (!pending) return entry;
+      if (entry.revealedAt || entry.status !== "arrived") {
+        pendingAutoGoRevealUpdates.delete(key);
+        const objectUrl = window.__agRevealPhotoObjectUrls?.[key];
+        if (entry.revealPhotoUrl && objectUrl) {
+          try { URL.revokeObjectURL(objectUrl); } catch (error) {}
+          delete window.__agRevealPhotoObjectUrls[key];
+          delete window.__agRevealPhotoFiles?.[key];
+        }
+        return entry;
+      }
+      return { ...entry, ...pending };
+    };
     currentUserQueryEntries.forEach((entry) => {
-      if (entry?.id) merged.set(entry.id, entry);
+      const resolved = resolvePendingReveal(entry);
+      if (resolved?.id) merged.set(resolved.id, resolved);
     });
-    if (currentPrimaryEntry?.id) merged.set(currentPrimaryEntry.id, currentPrimaryEntry);
+    const resolvedPrimary = resolvePendingReveal(currentPrimaryEntry);
+    if (resolvedPrimary?.id) merged.set(resolvedPrimary.id, resolvedPrimary);
     currentUserEntries = Array.from(merged.values());
 
     let selected = activeEntryId
@@ -1617,10 +1637,24 @@ window.triggerAutoGoRecruitmentCloseIfNeeded = function(poolId, poolData) {
       <input type="file" accept="image/*" capture="environment" required data-reveal-photo onchange="window.previewAutoGoRevealPhoto && window.previewAutoGoRevealPhoto(this)" class="block w-full text-xs text-gray-700" />
       <div data-reveal-photo-preview-wrap class="${previewUrl ? "" : "hidden"}"><img data-reveal-photo-preview src="${escapeAutoGoHtml(previewUrl)}" alt="トレカ写真プレビュー" class="max-h-48 rounded-xl border border-gray-200 object-contain" /></div>
       ${entry.revealPhotoUrl && !previewUrl ? `<p class="text-[10px] font-bold text-emerald-700">写真アップロード済み</p>` : ""}
-      <button type="button" onclick="window.submitAutoGoReveal && window.submitAutoGoReveal(this)" ${hasPhoto ? "" : "disabled"} class="flex w-full min-h-[48px] items-center justify-center rounded-full bg-gradient-to-r from-pink-500 to-rose-500 px-4 text-sm font-black text-white shadow-md disabled:cursor-not-allowed disabled:opacity-50">
-        <span>${revealSubmitting ? "写真を送信中..." : "商品内容を登録する"}</span>
+      <button type="button" onclick="window.submitAutoGoReveal && window.submitAutoGoReveal(this)" ${revealSubmitting || !hasPhoto ? "disabled" : ""} class="flex w-full min-h-[48px] items-center justify-center rounded-full bg-gradient-to-r from-pink-500 to-rose-500 px-4 text-sm font-black text-white shadow-md disabled:cursor-not-allowed disabled:opacity-50">
+        <span>${revealSubmitting ? "登録中..." : "商品内容を登録する"}</span>
       </button>
     </section>`;
+  }
+
+  function renderAutoGoRevealResult(entry) {
+    const entryId = String(entry?.id || "");
+    const photoUrl = entry?.revealPhotoUrl || entry?.cardPhotoUrl || entry?.revealImageUrl ||
+      entry?.openedPhotoUrl || entry?.openedImageUrl || entry?.revealPhoto || entry?.cardPhoto ||
+      entry?.openedPhoto || entry?.revealImage || entry?.cardImage ||
+      window.__agRevealPhotoObjectUrls?.[`${activePoolId}:${entryId}`] || "";
+    const member = entry?.pulledMember || entry?.openedCard || "";
+    return `<div class="rounded-2xl border border-emerald-100 bg-emerald-50/60 p-3 space-y-2">
+      <p class="text-xs font-black text-emerald-900">商品内容登録済み</p>
+      <p class="text-[11px] text-gray-700">登録したメンバー：<span class="font-bold">${escapeAutoGoHtml(member || "確認中")}</span></p>
+      ${photoUrl ? `<button type="button" onclick="window.openAutoGoImagePreview(this.dataset.image)" data-image="${escapeAutoGoHtml(photoUrl)}" class="inline-flex items-center gap-2 text-left"><img src="${escapeAutoGoHtml(photoUrl)}" alt="登録したトレカ写真" loading="lazy" class="h-16 w-16 rounded-lg border border-emerald-200 object-cover"><span class="text-[10px] font-bold text-emerald-800">登録したトレカ写真を拡大</span></button>` : ""}
+    </div>`;
   }
 
   function renderJoinedPoolSwitcher() {
@@ -1953,6 +1987,9 @@ window.triggerAutoGoRecruitmentCloseIfNeeded = function(poolId, poolData) {
         if (currentEntryData.isDelayed === true) {
           html += `<p class="inline-flex items-center rounded-full bg-amber-100 px-2.5 py-1 text-[11px] font-bold text-amber-900">遅延中${currentEntryData.delayReason ? `：${escapeAutoGoHtml(currentEntryData.delayReason)}` : ""}</p>`;
         }
+        if (currentEntryData.revealedAt || currentEntryData.openedCard || currentEntryData.pulledMember) {
+          html += renderAutoGoRevealResult(currentEntryData);
+        }
 
       if (currentEntryData.status === "cancelled") {
         html += `<p class="text-sm text-gray-700">予約はキャンセル済み${currentEntryData.penalty ? "（ペナルティ記録済み）" : ""}</p>`;
@@ -2076,7 +2113,7 @@ window.triggerAutoGoRecruitmentCloseIfNeeded = function(poolId, poolData) {
         </div>
       </div>`;
       } else if (currentEntryData.status === "waiting_match") {
-        html += `<p class="text-sm text-gray-700">商品内容を登録済み · マッチング待ち</p>`;
+        html += `<p class="text-sm text-gray-700">マッチング待ち</p>`;
       } else if (currentEntryData.status === "matched") {
         // 取引進捗ステップ判定（1:申込済, 2:商品内容登録済, 3:発送指令済, 4:発送/受取完了）
           const stageText = currentEntryData.receivedDone ? "取引完了"
@@ -2758,6 +2795,7 @@ window.triggerAutoGoRecruitmentCloseIfNeeded = function(poolId, poolData) {
   };
 
   window.submitAutoGoReveal = async function(button) {
+    if (revealSubmitting) return;
     if (typeof Notification === "undefined" || Notification.permission !== "granted") {
       if (typeof showToast === "function") {
         showToast("Auto-GOへの申し込みにはプッシュ通知のONが必須です", "error");
@@ -2769,6 +2807,7 @@ window.triggerAutoGoRecruitmentCloseIfNeeded = function(poolId, poolData) {
         return;
       }
     }
+    if (revealSubmitting) return;
     const form = button?.closest("[data-auto-go-reveal-entry]");
     const poolId = form?.dataset.poolId || activePoolId;
     const entryId = form?.dataset.entryId || activeEntryId || currentEntryData?.id || "";
@@ -2777,7 +2816,8 @@ window.triggerAutoGoRecruitmentCloseIfNeeded = function(poolId, poolData) {
     const photoInput = form?.querySelector("[data-reveal-photo]");
     const file = photoInput?.files?.[0] || window.__agRevealPhotoFiles?.[key];
     if (!pulled) { alert(`確認した${autoGoSlotLabel(currentPoolData)}を選択してください`); return; }
-    const selectedEntry = currentUserEntries.find((entry) => entry.id === entryId) || currentEntryData;
+    const selectedEntry = currentUserEntries.find((entry) => entry.id === entryId) ||
+      (currentEntryData?.id === entryId ? currentEntryData : null);
     if (!file && !selectedEntry?.revealPhotoUrl) {
       showToast("トレカの実物写真を選択してください", "error");
       return;
@@ -2786,44 +2826,102 @@ window.triggerAutoGoRecruitmentCloseIfNeeded = function(poolId, poolData) {
       showToast("商品内容を登録するエントリーを確認できません。画面を開き直してください", "error");
       return;
     }
-    if (revealSubmitting) return;
     revealSubmitting = true;
     if (button) {
       button.disabled = true;
-      button.textContent = "写真を送信中...";
+      button.textContent = "登録中...";
     }
     try {
       const refs = window.__autoGoRefs;
       if (!refs?.registerAutoGoReveal || !refs?.uploadAutoGoEvidence) {
         throw new Error("Auto-GOの準備中です。");
       }
+      let uploadedPhotoUrl = "";
       if (file) {
         const dataUrl = await compressPoolImage(file);
         if (!dataUrl) throw new Error("写真の読み込みに失敗しました。別の画像を選択してください");
-        await refs.uploadAutoGoEvidence({ poolId, entryId, kind: "reveal", dataUrl });
+        const uploadResult = await refs.uploadAutoGoEvidence({ poolId, entryId, kind: "reveal", dataUrl });
+        const uploadData = uploadResult?.data || uploadResult;
+        if (typeof uploadData?.url === "string" && /^(https?:\/\/|data:image\/)/i.test(uploadData.url)) {
+          uploadedPhotoUrl = uploadData.url;
+        }
       }
       await refs.registerAutoGoReveal({ poolId, entryId, pulledMember: pulled });
+      if (photoInput) photoInput.value = "";
       delete window.__agRevealPhotoFiles?.[key];
-      const objectUrl = window.__agRevealPhotoObjectUrls?.[key];
-      if (objectUrl) {
-        try { URL.revokeObjectURL(objectUrl); } catch (error) {}
-        delete window.__agRevealPhotoObjectUrls[key];
-      }
+      const objectUrl = window.__agRevealPhotoObjectUrls?.[key] || "";
       const nextStatus = pulled === selectedEntry.wantedMember ? "self_pulled" : "waiting_match";
       const updatedEntry = {
         ...selectedEntry,
+        ...(uploadedPhotoUrl ? { revealPhotoUrl: uploadedPhotoUrl } : {}),
         pulledMember: pulled,
         openedCard: pulled,
         status: nextStatus,
         revealedAt: new Date()
       };
-      currentUserEntries = currentUserEntries.map((entry) => entry.id === entryId ? updatedEntry : entry);
-      if (activePoolId === poolId && activeEntryId === entryId) {
-        currentEntryData = updatedEntry;
-        window.__agCurrentEntryData = currentEntryData;
+      pendingAutoGoRevealUpdates.set(key, updatedEntry);
+      if (activePoolId === poolId) {
+        const hasEntry = currentUserEntries.some((entry) => entry.id === entryId);
+        currentUserEntries = hasEntry
+          ? currentUserEntries.map((entry) => entry.id === entryId ? updatedEntry : entry)
+          : [...currentUserEntries, updatedEntry];
+        if (activeEntryId === entryId) {
+          currentEntryData = updatedEntry;
+          window.__agCurrentEntryData = currentEntryData;
+          renderAutoGoUI();
+        }
       }
-      renderAutoGoUI();
-      showToast("商品内容とトレカ写真を登録しました", "success");
+
+      let refreshFailed = false;
+      try {
+        const user = refs.auth?.currentUser;
+        if (!user || !refs.getDoc || !refs.getDocs || !refs.query || !refs.where ||
+            !refs.collection || !refs.doc) {
+          throw new Error("Firestore refresh is unavailable");
+        }
+        const [poolSnap, entrySnap, primarySnap, entriesSnap] = await Promise.all([
+          refs.getDoc(refs.doc(refs.db, "auto_go_pools", poolId)),
+          refs.getDoc(refs.doc(refs.db, "auto_go_pools", poolId, "entries", entryId)),
+          refs.getDoc(refs.doc(refs.db, "auto_go_pools", poolId, "entries", user.uid)),
+          refs.getDocs(refs.query(
+            refs.collection(refs.db, "auto_go_pools", poolId, "entries"),
+            refs.where("uid", "==", user.uid)
+          ))
+        ]);
+        if (activePoolId === poolId) {
+          if (poolSnap.exists()) currentPoolData = poolSnap.data();
+          const refreshedEntries = entriesSnap.docs.map((entryDoc) => ({
+            id: entryDoc.id,
+            ...(entryDoc.data() || {})
+          }));
+          if (entrySnap.exists() && !refreshedEntries.some((entry) => entry.id === entryId)) {
+            refreshedEntries.push({ id: entrySnap.id, ...(entrySnap.data() || {}) });
+          }
+          currentPrimaryEntry = primarySnap.exists()
+            ? { id: primarySnap.id, ...(primarySnap.data() || {}) }
+            : null;
+          mergeCurrentUserEntries(refreshedEntries);
+          const savedEntry = currentUserEntries.find((entry) => entry.id === entryId);
+          if (savedEntry?.revealPhotoUrl && objectUrl) {
+            try { URL.revokeObjectURL(objectUrl); } catch (error) {}
+            delete window.__agRevealPhotoObjectUrls?.[key];
+          }
+          if (activeEntryId === entryId && savedEntry) {
+            currentEntryData = savedEntry;
+            window.__agCurrentEntryData = savedEntry;
+          }
+          renderAutoGoUI();
+        }
+      } catch (refreshError) {
+        refreshFailed = true;
+        console.warn("Auto-GO reveal refresh failed after successful registration:", refreshError);
+      }
+      showToast(
+        refreshFailed
+          ? "商品内容は登録済みですが、最新表示を再取得できませんでした。画面を開き直してください"
+          : "商品内容とトレカ写真を登録しました",
+        refreshFailed ? "info" : "success"
+      );
     } catch (error) {
       console.error("submitAutoGoReveal error:", error);
       alert("商品内容の登録に失敗しました: " + formatAutoGoCallableError(error));
