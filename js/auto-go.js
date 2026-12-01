@@ -96,6 +96,38 @@ window.triggerAutoGoRecruitmentCloseIfNeeded = function(poolId, poolData) {
     })[char]);
   }
 
+  const AUTO_GO_CATEGORY_LABELS = {
+    album_bonus: "アルバム・封入特典枠",
+    official_goods: "MD・公式グッズ",
+    random_goods: "ランダムグッズ（アクスタ・缶バッジ等）",
+    store_bonus: "ラキドロ・店舗特典",
+    other: "その他グッズ"
+  };
+  const AUTO_GO_SHIPPING_LABELS = {
+    included: "商品価格に含む",
+    split: "参加者で均等分担",
+    organizer: "主催者負担",
+    each: "各自負担",
+    consult: "別途相談"
+  };
+  function autoGoCategoryLabel(pool) {
+    return AUTO_GO_CATEGORY_LABELS[pool?.productCategory] || AUTO_GO_CATEGORY_LABELS.album_bonus;
+  }
+  function autoGoSlotLabel(pool) {
+    const category = pool?.productCategory || "album_bonus";
+    if (category === "album_bonus") return "メンバー";
+    if (category === "official_goods") return "グッズ種類";
+    if (category === "random_goods") return "希望種類";
+    if (category === "store_bonus") return "特典枠";
+    return "希望枠";
+  }
+  function autoGoShippingLabel(pool) {
+    return AUTO_GO_SHIPPING_LABELS[pool?.shippingCostRule] || "取引メッセージで相談";
+  }
+  function autoGoUnitPrice(pool) {
+    return Number(pool?.unitPriceYen || pool?.albumPrice || pool?.purchasePrice || 0);
+  }
+
   function getAutoGoXId(profile) {
     return String(profile?.xId || profile?.twitter || profile?.xUsername || "").trim().replace(/^@/, "");
   }
@@ -463,7 +495,7 @@ window.triggerAutoGoRecruitmentCloseIfNeeded = function(poolId, poolData) {
                 '<span class="text-[13px] font-black text-gray-900 truncate">' + escapeAutoGoHtml(name) + '</span>' +
                 '<span class="shrink-0 text-[10px] font-bold px-2 py-0.5 rounded-full ' + (late ? "bg-red-600 text-white" : "bg-purple-100 text-purple-800") + '">' + escapeAutoGoHtml(status) + '</span>' +
               '</div>' +
-              '<div class="mt-0.5 text-[11px] text-gray-600 truncate">希望: ' + escapeAutoGoHtml(want) + (pulled ? " · 開封: " + escapeAutoGoHtml(pulled) : "") + '</div>' +
+              '<div class="mt-0.5 text-[11px] text-gray-600 truncate">希望: ' + escapeAutoGoHtml(want) + (pulled ? " · 登録内容: " + escapeAutoGoHtml(pulled) : "") + '</div>' +
               (sendTo ? '<div class="mt-0.5 text-[10px] text-purple-700 font-medium truncate">発送先 → ' + escapeAutoGoHtml(sendTo) + '</div>' : "") +
               (late ? '<div class="mt-0.5 text-[10px] font-bold text-red-700">期限超過</div>' : "") +
             '</div>' +
@@ -558,7 +590,7 @@ window.triggerAutoGoRecruitmentCloseIfNeeded = function(poolId, poolData) {
     if (lateShip) warn += '<div class="rounded-xl bg-red-50 border border-red-300 text-red-700 font-bold p-2">発送期限を過ぎています（期限 ' + escapeAutoGoHtml(agFormatTime(agShipDeadline(entry))) + "）</div>";
     body.innerHTML = '<div class="flex items-center gap-3">' + face + '<div><div class="text-sm font-black">' + escapeAutoGoHtml(name) + "</div><div class=\"text-[11px] text-gray-500\">" + escapeAutoGoHtml(entry.status || "") + "</div></div></div>"
       + warn
-      + '<div class="rounded-xl border border-gray-200 p-2 space-y-1"><div class="font-bold">希望と開封</div><div>第1希望: ' + escapeAutoGoHtml(entry.wantedMember || "未登録") + "</div><div>引いたメンバー: " + escapeAutoGoHtml(entry.pulledMember || entry.openedCard || "未登録") + "</div><div>発送相手: " + escapeAutoGoHtml(entry.sendToName || "未確定") + "</div><div>受取相手: " + escapeAutoGoHtml(entry.receiveFromName || "未確定") + "</div></div>"
+      + '<div class="rounded-xl border border-gray-200 p-2 space-y-1"><div class="font-bold">希望枠と登録内容</div><div>希望枠: ' + escapeAutoGoHtml(entry.wantedMember || "未登録") + "</div><div>登録内容: " + escapeAutoGoHtml(entry.pulledMember || entry.openedCard || "未登録") + "</div><div>発送相手: " + escapeAutoGoHtml(entry.sendToName || "未確定") + "</div><div>受取相手: " + escapeAutoGoHtml(entry.receiveFromName || "未確定") + "</div></div>"
       + '<div class="rounded-xl border border-gray-200 p-2 space-y-1"><div class="font-bold">購入登録</div><div>注文メモ: ' + escapeAutoGoHtml(entry.orderNote || "未登録") + "</div><div>購入報告: " + escapeAutoGoHtml(agFormatTime(entry.purchasedAt)) + "</div><div>購入期限: " + escapeAutoGoHtml(agFormatTime(agPurchaseDeadline(entry))) + "</div></div>"
       + agRenderImages("購入登録の写真", images.purchase)
       + '<div class="rounded-xl border border-gray-200 p-2 space-y-1"><div class="font-bold">発送登録</div><div>追跡番号: ' + escapeAutoGoHtml(entry.trackingNumber || "未登録") + "</div><div>発送報告: " + (entry.shippedDone || entry.shippedAt ? "済み " + escapeAutoGoHtml(agFormatTime(entry.shippedAt)) : "まだ") + "</div><div>発送期限: " + escapeAutoGoHtml(agFormatTime(agShipDeadline(entry))) + "</div></div>"
@@ -708,7 +740,7 @@ window.triggerAutoGoRecruitmentCloseIfNeeded = function(poolId, poolData) {
           const rawMembers = (document.getElementById("adm-ag-members")?.value || "").trim();
           const memberNames = Array.from(new Set(rawMembers.split(/[,、，\n\r]+/).map(name => name.trim()).filter(Boolean)));
           if (memberNames.length < 2) {
-            showToast("メンバーは2名以上入力してください", "error");
+            showToast("希望枠は2種類以上入力してください", "error");
             return;
           }
 
@@ -718,15 +750,44 @@ window.triggerAutoGoRecruitmentCloseIfNeeded = function(poolId, poolData) {
             showToast("募集終了日時は現在より後の日時を指定してください", "error");
             return;
           }
+          const productCategory = document.getElementById("adm-ag-category")?.value || "album_bonus";
+          if (!Object.prototype.hasOwnProperty.call(AUTO_GO_CATEGORY_LABELS, productCategory)) {
+            showToast("商品カテゴリを選択してください", "error");
+            return;
+          }
           const purchaseUrl = (document.getElementById("adm-ag-url")?.value || "").trim();
           if (!/^https:\/\//i.test(purchaseUrl)) {
-            showToast("有効なアルバム購入URL（https://）を入力してください", "error");
+            showToast("有効な商品購入URL（https://）を入力してください", "error");
             return;
           }
           const albumPriceRaw = document.getElementById("adm-ag-album-price")?.value;
           const albumPrice = albumPriceRaw === "" || albumPriceRaw == null ? 0 : Number(albumPriceRaw);
           if (Number.isNaN(albumPrice) || albumPrice < 0 || albumPrice > 100000) {
-            showToast("アルバム金額は0〜100000の数字で入力してください", "error");
+            showToast("商品価格は0〜100000の数字で入力してください", "error");
+            return;
+          }
+          const slotCap = Number(document.getElementById("adm-ag-slot-cap")?.value);
+          if (!Number.isInteger(slotCap) || slotCap < 1 || slotCap > 100) {
+            showToast("各枠の初期募集数は1〜100の整数で入力してください", "error");
+            return;
+          }
+          const maxParticipants = Number(document.getElementById("adm-ag-max-participants")?.value || 0);
+          if (!Number.isInteger(maxParticipants) || maxParticipants < 0 || maxParticipants > 1000) {
+            showToast("全体募集数は0〜1000の整数で入力してください（0は上限なし）", "error");
+            return;
+          }
+          if (maxParticipants > 0 && maxParticipants < minThreshold) {
+            showToast("全体募集数は最低成立人数以上にしてください", "error");
+            return;
+          }
+          const maxEntriesPerUser = Number(document.getElementById("adm-ag-max-per-user")?.value || 0);
+          if (!Number.isInteger(maxEntriesPerUser) || maxEntriesPerUser < 0 || maxEntriesPerUser > 50) {
+            showToast("1人あたりの上限は0〜50の整数で入力してください（0は上限なし）", "error");
+            return;
+          }
+          const shippingCostRule = document.getElementById("adm-ag-shipping-rule")?.value || "consult";
+          if (!Object.prototype.hasOwnProperty.call(AUTO_GO_SHIPPING_LABELS, shippingCostRule)) {
+            showToast("送料分担ルールを選択してください", "error");
             return;
           }
 
@@ -752,7 +813,7 @@ window.triggerAutoGoRecruitmentCloseIfNeeded = function(poolId, poolData) {
             });
           }
 
-          const initialCapPerMember = Math.max(1, Math.ceil(20 / memberNames.length));
+          const initialCapPerMember = slotCap;
           const minParticipants = initialCapPerMember * memberNames.length;
           const memberCounts = {};
           const memberCaps = {};
@@ -768,8 +829,13 @@ window.triggerAutoGoRecruitmentCloseIfNeeded = function(poolId, poolData) {
           await window.addDoc(refs.collection(refs.db, "auto_go_pools"), {
             title: finalTitle,
             description: desc,
+            productCategory,
             purchaseUrl,
+            unitPriceYen: albumPrice > 0 ? albumPrice : null,
             albumPrice: albumPrice > 0 ? albumPrice : null,
+            shippingCostRule,
+            maxParticipants,
+            maxEntriesPerUser,
             imageUrl,
             memberCountType: memberNames.length,
             memberNames,
@@ -779,7 +845,7 @@ window.triggerAutoGoRecruitmentCloseIfNeeded = function(poolId, poolData) {
             minParticipants,
             minThreshold,
             minCompletedTrades,
-            targetParticipants: minParticipants,
+            targetParticipants: maxParticipants > 0 ? Math.min(minParticipants, maxParticipants) : minParticipants,
             recruitEndAt,
             slotPerMember: initialCapPerMember,
             totalCount: 0,
@@ -863,6 +929,8 @@ window.triggerAutoGoRecruitmentCloseIfNeeded = function(poolId, poolData) {
           const counts = p.memberCounts || {};
           const caps = p.memberCaps || {};
           const breakdown = members.map(m => `${m}: ${counts[m] || 0}/${caps[m] || p.slotPerMember || 0}`).join(" / ");
+          const unitPrice = autoGoUnitPrice(p);
+          const maxParticipants = Number(p.maxParticipants) || 0;
           const participants = (p.entries || []).map(entry => {
             const xId = getAutoGoXId(entry);
             const canRemove = !["unshipped_penalty", "cancelled"].includes(entry.status);
@@ -885,19 +953,20 @@ window.triggerAutoGoRecruitmentCloseIfNeeded = function(poolId, poolData) {
                       ${isTest ? '<span class="text-[10px] font-bold px-2 py-0.5 rounded-full bg-amber-200 text-amber-900">[TEST]</span>' : ""}
                       ${locked ? '<span class="text-[10px] font-bold px-2 py-0.5 rounded-full bg-rose-200 text-rose-900">ENTRY LOCK</span>' : ""}
                       <span class="text-[10px] font-bold px-2 py-0.5 rounded-full ${p.status === 'recruiting' ? 'bg-green-100 text-green-700' : 'bg-purple-100 text-purple-700'}">${p.status === 'recruiting' ? '募集中' : p.status}</span>
-                      <span class="text-[11px] font-bold text-gray-500">${p.totalCount || 0} / ${p.targetParticipants || 20}人 · 成立${p.minThreshold || p.minParticipants || 20}</span>
+                      <span class="text-[11px] font-bold text-gray-500">${p.totalCount || 0} / ${maxParticipants || p.targetParticipants || 20}人 · 成立${p.minThreshold || p.minParticipants || 20}</span>
                     </div>
                     <p class="text-sm font-black text-gray-900 truncate mt-0.5">${escapeAutoGoHtml(p.title || "無題プール")}</p>
                   </div>
                 </div>
                 ${p.status === "active" ? `<span class="shrink-0 text-[11px] font-bold text-emerald-700 bg-emerald-50 px-2.5 py-1.5 rounded-xl border border-emerald-200">✅ 成立済</span>` : `<span class="shrink-0 text-[11px] font-bold text-amber-700 bg-amber-50 px-2.5 py-1.5 rounded-xl border border-amber-200">${p.status === "cancelled" || p.recruitmentClosedAt ? "募集終了" : "自動成立待ち"}</span>`}
               </div>
+              <p class="text-[10px] font-bold text-purple-700">${escapeAutoGoHtml(autoGoCategoryLabel(p))} · ${unitPrice > 0 ? `目安定価 ¥${unitPrice.toLocaleString("ja-JP")}` : "価格は商品ページ参照"} · 送料: ${escapeAutoGoHtml(autoGoShippingLabel(p))}</p>
               <div class="flex flex-wrap gap-2">
                 ${(p.status === "cancelled" || p.recruitmentClosedAt) ? `<button type="button" disabled class="text-[11px] font-bold text-gray-500 bg-gray-100 px-3 py-2 rounded-xl border border-gray-200 min-h-[40px]">募集終了済み</button>` : `<button type="button" data-ag-act="close" data-pool-id="${escapeAutoGoHtml(p.id)}" onclick="window.closeAdminAutoGoRecruit(this.getAttribute('data-pool-id'))" class="text-[11px] font-bold text-amber-900 bg-amber-100 px-3 py-2 rounded-xl border border-amber-300 min-h-[40px]" style="position:relative;z-index:6;touch-action:manipulation;">募集終了</button>`}
                 <button type="button" data-ag-act="delete" data-pool-id="${escapeAutoGoHtml(p.id)}" onclick="window.deleteAdminAutoGoPool(this.getAttribute('data-pool-id'))" class="text-[11px] font-bold text-white bg-red-500 px-3 py-2 rounded-xl min-h-[40px]" style="position:relative;z-index:6;touch-action:manipulation;">削除</button>
               </div>
               <p class="text-[11px] text-gray-600 line-clamp-2">${escapeAutoGoHtml(p.description || "")}</p>
-              <div class="text-[10px] font-bold text-purple-700 bg-purple-50/80 px-2.5 py-1.5 rounded-xl">${breakdown}</div>
+              <div class="text-[10px] font-bold text-purple-700 bg-purple-50/80 px-2.5 py-1.5 rounded-xl">${escapeAutoGoHtml(breakdown)}</div>
               ${agMatchDiagram(p)}
               <div class="rounded-xl border border-gray-100 px-2.5 py-1.5">
                 <p class="text-[10px] font-bold text-gray-600">参加者 ${p.entries?.length || 0}人</p>
@@ -939,22 +1008,55 @@ window.triggerAutoGoRecruitmentCloseIfNeeded = function(poolId, poolData) {
           </label>
 
           <div>
-            <label class="block text-[11px] font-bold text-gray-700 mb-1">イベント・アルバムタイトル</label>
-            <input id="adm-ag-title" type="text" placeholder="例: ILLIT 3rd Mini Album [bomb] 共同購入" class="w-full liquid-glass-input rounded-xl p-2.5 text-xs text-gray-900">
+            <label class="block text-[11px] font-bold text-gray-700 mb-1">商品名 / グッズ・アルバム名</label>
+            <input id="adm-ag-title" type="text" placeholder="例: ILLIT 公式ペンライト / ラキドロ特典 共同購入" class="w-full liquid-glass-input rounded-xl p-2.5 text-xs text-gray-900">
           </div>
 
           <div>
-            <label class="block text-[11px] font-bold text-gray-700 mb-1">アルバム購入URL</label>
+            <label class="block text-[11px] font-bold text-gray-700 mb-1">募集種別</label>
+            <select id="adm-ag-category" class="w-full liquid-glass-input rounded-xl p-2.5 text-xs text-gray-900">
+              <option value="album_bonus">アルバム・封入特典枠</option>
+              <option value="official_goods">MD・公式グッズ</option>
+              <option value="random_goods">ランダムグッズ（アクスタ・缶バッジ等）</option>
+              <option value="store_bonus">ラキドロ・店舗特典</option>
+              <option value="other">その他グッズ</option>
+            </select>
+          </div>
+
+          <div>
+            <label class="block text-[11px] font-bold text-gray-700 mb-1">商品購入URL</label>
             <input id="adm-ag-url" type="url" required placeholder="https://..." class="w-full liquid-glass-input rounded-xl p-2.5 text-xs text-gray-900">
           </div>
 
           <div class="grid grid-cols-2 gap-2">
-            <label class="block text-[11px] font-bold text-gray-700">アルバム金額の目安（円）
+            <label class="block text-[11px] font-bold text-gray-700">1点あたりの目安定価（円）
               <input id="adm-ag-album-price" type="number" min="0" max="100000" value="" placeholder="例: 3500" class="mt-1 w-full liquid-glass-input rounded-xl p-2.5 text-xs text-gray-900">
-              <span class="text-[9px] text-gray-400 font-medium">予約確認時に「後で自身で購入」と表示</span>
+              <span class="text-[9px] text-gray-400 font-medium">参加者が各自で購入する価格の目安</span>
             </label>
             <label class="block text-[11px] font-bold text-gray-700">最低成立人数
               <input id="adm-ag-min-threshold" type="number" min="2" max="100" value="20" class="mt-1 w-full liquid-glass-input rounded-xl p-2.5 text-xs text-gray-900">
+            </label>
+          </div>
+          <div class="grid grid-cols-2 gap-2">
+            <label class="block text-[11px] font-bold text-gray-700">各枠の初期募集数
+              <input id="adm-ag-slot-cap" type="number" min="1" max="100" value="4" class="mt-1 w-full liquid-glass-input rounded-xl p-2.5 text-xs text-gray-900">
+            </label>
+            <label class="block text-[11px] font-bold text-gray-700">全体の募集上限（0=なし）
+              <input id="adm-ag-max-participants" type="number" min="0" max="1000" value="0" class="mt-1 w-full liquid-glass-input rounded-xl p-2.5 text-xs text-gray-900">
+            </label>
+          </div>
+          <div class="grid grid-cols-2 gap-2">
+            <label class="block text-[11px] font-bold text-gray-700">1人あたり購入上限枠数（0=なし）
+              <input id="adm-ag-max-per-user" type="number" min="0" max="50" value="0" class="mt-1 w-full liquid-glass-input rounded-xl p-2.5 text-xs text-gray-900">
+            </label>
+            <label class="block text-[11px] font-bold text-gray-700">送料分担ルール
+              <select id="adm-ag-shipping-rule" class="mt-1 w-full liquid-glass-input rounded-xl p-2.5 text-xs text-gray-900">
+                <option value="included">商品価格に含む</option>
+                <option value="split">参加者で均等分担</option>
+                <option value="organizer">主催者負担</option>
+                <option value="each">各自負担</option>
+                <option value="consult" selected>別途相談</option>
+              </select>
             </label>
           </div>
           <div>
@@ -970,13 +1072,13 @@ window.triggerAutoGoRecruitmentCloseIfNeeded = function(poolId, poolData) {
 
           <div>
             <label class="block text-[11px] font-bold text-gray-700 mb-1">募集要項・説明文</label>
-            <textarea id="adm-ag-desc" rows="3" placeholder="例: Weverse Shop Global 予約特典トレカ共同購入です。20人到達で自動成立します。" class="w-full liquid-glass-input rounded-xl p-2.5 text-xs text-gray-900"></textarea>
+            <textarea id="adm-ag-desc" rows="3" placeholder="例: 公式MD共同購入。希望グッズ枠ごとに募集し、成立後に各自で購入します。" class="w-full liquid-glass-input rounded-xl p-2.5 text-xs text-gray-900"></textarea>
           </div>
 
           <div>
-                  <label class="block text-[11px] font-bold text-gray-700 mb-1">メンバー名（カンマ・読点・改行区切りで登録）</label>
-                  <textarea id="adm-ag-members" rows="2" placeholder="例：ユナ, ミンジュ, モカ, ウォンヒ, イロハ" class="w-full liquid-glass-input px-3 py-2 text-xs">ユナ, ミンジュ, モカ, ウォンヒ, イロハ</textarea>
-                  <p class="text-[10px] text-gray-400 mt-0.5">※ 入力した人数に合わせて自動的に枠数・メンバー選択肢が生成されます</p>
+                  <label class="block text-[11px] font-bold text-gray-700 mb-1">メンバー・グッズ種類別の枠名（カンマ・読点・改行区切り）</label>
+                  <textarea id="adm-ag-members" rows="2" placeholder="例：ユナ, A Ver., B Ver., アクスタ, 缶バッジ" class="w-full liquid-glass-input px-3 py-2 text-xs">ユナ, ミンジュ, モカ, ウォンヒ, イロハ</textarea>
+                  <p class="text-[10px] text-gray-400 mt-0.5">※ メンバー名のほか、〇〇Ver.・賞名・グッズ種類など自由な枠名を登録できます。各枠の募集数は上の初期募集数で設定します。</p>
                 </div>
                 <div>
                   <label class="block text-[11px] font-bold text-gray-700 mb-1">募集終了日時（締め切り）</label>
@@ -1371,7 +1473,7 @@ window.triggerAutoGoRecruitmentCloseIfNeeded = function(poolId, poolData) {
       };
     }
     if (entry.status === "purchased") return { text: "到着待ち", className: "is-purchase" };
-    if (entry.status === "arrived") return { text: "開封結果待ち", className: "is-action" };
+    if (entry.status === "arrived") return { text: "商品内容登録待ち", className: "is-action" };
     if (entry.status === "delayed") return { text: "遅延報告中", className: "is-waiting" };
     if (entry.status === "waiting_match") return { text: "マッチング待ち", className: "is-waiting" };
     if (entry.status === "matched" && entry.noMatchResult) return { text: "対象外", className: "is-done" };
@@ -1483,7 +1585,7 @@ window.triggerAutoGoRecruitmentCloseIfNeeded = function(poolId, poolData) {
     renderPoolTabs();
 
     const refs = window.__autoGoRefs;
-    const { db, auth, doc, getDoc, onSnapshot, collection } = refs;
+    const { db, auth, doc, getDoc, onSnapshot, collection, query, where } = refs;
     const user = auth.currentUser;
 
     if (unsubPool) { unsubPool(); unsubPool = null; }
@@ -1495,6 +1597,7 @@ window.triggerAutoGoRecruitmentCloseIfNeeded = function(poolId, poolData) {
     // 切替中だけクリア（同プール再入時は上で return 済み）
     currentPoolData = null;
     currentEntryData = null;
+    currentUserEntries = [];
     window.__agCurrentEntryData = null;
     currentEntries = [];
     subscribedPoolId = poolId;
@@ -1545,6 +1648,15 @@ window.triggerAutoGoRecruitmentCloseIfNeeded = function(poolId, poolData) {
         window.__agCurrentEntryData = currentEntryData;
         renderAutoGoUI();
       });
+      const userEntriesQuery = query(
+        collection(db, "auto_go_pools", poolId, "entries"),
+        where("uid", "==", user.uid)
+      );
+      unsubEntries = onSnapshot(userEntriesQuery, (snap) => {
+        if (activePoolId !== poolId) return;
+        currentUserEntries = snap.docs.map((entry) => ({ id: entry.id, ...(entry.data() || {}) }));
+        renderAutoGoUI();
+      }, (error) => console.warn("Auto-GO user entry limit listener:", error?.code || error));
     }
 
     // 通常の企画画面には参加者一覧を出さない（管理者向けも管理パネルのみ）
@@ -1566,13 +1678,17 @@ window.triggerAutoGoRecruitmentCloseIfNeeded = function(poolId, poolData) {
     window.__agCurrentEntryData = currentEntryData;
     const total = currentPoolData.totalCount || 0;
     const minP = currentPoolData.minThreshold || currentPoolData.minParticipants || 20;
-    const targetP = currentPoolData.targetParticipants || 20;
+    const maxParticipants = Number(currentPoolData.maxParticipants) || 0;
+    const configuredTarget = Number(currentPoolData.targetParticipants) || 20;
+    const targetP = maxParticipants ? Math.min(configuredTarget, maxParticipants) : configuredTarget;
+    const slotLabel = autoGoSlotLabel(currentPoolData);
     const pct = Math.min(100, Math.round((total / targetP) * 100));
     const recruitEndMs = currentPoolData.recruitEndAt?.toMillis
       ? currentPoolData.recruitEndAt.toMillis()
       : Number(currentPoolData.recruitEndAt);
     const recruitmentClosed = currentPoolData.status === "cancelled" || !!currentPoolData.recruitmentClosedAt ||
-      (recruitEndMs > 0 && Date.now() >= recruitEndMs);
+      (recruitEndMs > 0 && Date.now() >= recruitEndMs) ||
+      (maxParticipants > 0 && total >= maxParticipants);
     const memberCnt = Math.max(1, getActiveMembers().length);
     const probability = agFirstChoicePercent(total, memberCnt);
     const prob = probability.toFixed(1) + "%（参考値）";
@@ -1584,13 +1700,22 @@ window.triggerAutoGoRecruitmentCloseIfNeeded = function(poolId, poolData) {
   const imgWrap = document.getElementById("ag-pool-image-wrap");
   if (currentPoolData.imageUrl) {
     imgEl.src = currentPoolData.imageUrl;
-    imgEl.alt = (currentPoolData.title || "Auto-GO") + " アルバム";
+    imgEl.alt = (currentPoolData.title || "Auto-GO") + " 商品";
     if (imgWrap) imgWrap.classList.remove("hidden");
     else imgEl.classList.remove("hidden");
   } else {
     imgEl.removeAttribute("src");
     if (imgWrap) imgWrap.classList.add("hidden");
     else imgEl.classList.add("hidden");
+  }
+  const metaEl = document.getElementById("ag-pool-meta");
+  if (metaEl) {
+  const unitPrice = autoGoUnitPrice(currentPoolData);
+  const maxEntriesPerUser = Number(currentPoolData.maxEntriesPerUser) || 0;
+  metaEl.innerHTML = `<span class="inline-flex rounded-full bg-purple-50 px-2.5 py-1 text-[10px] font-bold text-purple-800">${escapeAutoGoHtml(autoGoCategoryLabel(currentPoolData))}</span>
+    <span class="text-[11px] font-bold text-gray-700">${unitPrice > 0 ? `1点あたり目安定価 ¥${unitPrice.toLocaleString("ja-JP")}` : "価格は商品ページをご確認ください"}</span>
+    <span class="text-[11px] text-gray-600">送料分担：${escapeAutoGoHtml(autoGoShippingLabel(currentPoolData))}</span>
+    <span class="text-[10px] text-gray-500">全体上限：${maxParticipants ? `${maxParticipants}枠` : "なし"} · 1人あたり：${maxEntriesPerUser ? `${maxEntriesPerUser}枠まで` : "上限なし"}</span>`;
   }
 
   document.getElementById("ag-total-count").textContent = total;
@@ -1652,7 +1777,10 @@ window.triggerAutoGoRecruitmentCloseIfNeeded = function(poolId, poolData) {
       return;
     }
 
-    const activeUserEntries = (currentUserEntries || []).filter((e) => e && e.status !== "cancelled");
+    const activeUserEntries = (currentUserEntries || []).filter((e) => e &&
+      !["cancelled", "canceled"].includes(String(e.status || "").toLowerCase()));
+    const maxEntriesPerUser = Number(currentPoolData.maxEntriesPerUser) || 0;
+    const userAtEntryLimit = maxEntriesPerUser > 0 && activeUserEntries.length >= maxEntriesPerUser;
     const hasBlockedEntry = activeUserEntries.some((e) => e.status === "unshipped_penalty");
     const canAddMoreSlots = !hasBlockedEntry && ["recruiting", "activating", "active"].includes(currentPoolData.status) && !currentPoolData.entryLocked && !currentPoolData.recruitmentClosedAt;
     if (currentEntryData) {
@@ -1663,9 +1791,9 @@ window.triggerAutoGoRecruitmentCloseIfNeeded = function(poolId, poolData) {
       }
       statusBox.classList.remove("hidden");
         const isActivated = currentPoolData.status === "active";
-      let html = `<p class="text-sm text-gray-700">希望メンバー：${currentEntryData.wantedMember}</p>`;
+      let html = `<p class="text-sm text-gray-700">希望${escapeAutoGoHtml(slotLabel)}：${escapeAutoGoHtml(currentEntryData.wantedMember)}</p>`;
         if (currentPoolData.fiveOpenedAt && currentPoolData.revealDeadlineAt && !currentPoolData.matchingClosedAt) {
-          html += `<div class="rounded-xl border border-purple-100 bg-purple-50/70 px-3 py-2 text-[11px] text-purple-900"><span class="font-bold">自動マッチング予定</span>（<span id="ag-match-countdown">計算中</span> / 全員開封で即時実行）</div>`;
+          html += `<div class="rounded-xl border border-purple-100 bg-purple-50/70 px-3 py-2 text-[11px] text-purple-900"><span class="font-bold">自動マッチング予定</span>（<span id="ag-match-countdown">計算中</span> / 全員の商品内容登録で即時実行）</div>`;
         }
         if (currentEntryData.isDelayed === true) {
           html += `<p class="inline-flex items-center rounded-full bg-amber-100 px-2.5 py-1 text-[11px] font-bold text-amber-900">遅延中${currentEntryData.delayReason ? `：${escapeAutoGoHtml(currentEntryData.delayReason)}` : ""}</p>`;
@@ -1715,7 +1843,7 @@ window.triggerAutoGoRecruitmentCloseIfNeeded = function(poolId, poolData) {
           <span class="h-[2px] flex-1 mx-2 bg-pink-200 rounded-full"></span>
           <span class="flex items-center gap-1 text-pink-600"><span class="inline-flex h-4 w-4 items-center justify-center rounded-full bg-pink-500 text-white text-[10px]">2</span>到着報告</span>
           <span class="h-[2px] flex-1 mx-2 bg-gray-200 rounded-full"></span>
-          <span class="flex items-center gap-1 text-gray-400"><span class="inline-flex h-4 w-4 items-center justify-center rounded-full bg-gray-100 text-gray-500 text-[10px]">3</span>開封登録</span>
+          <span class="flex items-center gap-1 text-gray-400"><span class="inline-flex h-4 w-4 items-center justify-center rounded-full bg-gray-100 text-gray-500 text-[10px]">3</span>商品内容登録</span>
         </div>
 
         <div class="rounded-2xl border border-pink-100 bg-gradient-to-br from-pink-50/80 via-white to-rose-50/60 p-3.5 shadow-sm">
@@ -1724,8 +1852,8 @@ window.triggerAutoGoRecruitmentCloseIfNeeded = function(poolId, poolData) {
               <svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M21 8a2 2 0 0 0-1-1.73l-7-4a2 2 0 0 0-2 0l-7 4A2 2 0 0 0 3 8v8a2 2 0 0 0 1 1.73l7 4a2 2 0 0 0 2 0l7-4A2 2 0 0 0 21 16Z"/><path d="m3.3 7 8.7 5 8.7-5"/><path d="M12 22V12"/></svg>
             </div>
             <div class="min-w-0 flex-1">
-              <p class="text-[13px] font-black text-gray-900">アルバムの到着を確認してください</p>
-              <p class="mt-0.5 text-[11px] leading-relaxed text-gray-600">手元に届いたら下のボタンから到着を報告し、そのままトレカの開封結果を登録できます。</p>
+              <p class="text-[13px] font-black text-gray-900">商品の到着を確認してください</p>
+              <p class="mt-0.5 text-[11px] leading-relaxed text-gray-600">商品が届いたら到着を報告し、登録した枠の種類・内容を選択してください。</p>
             </div>
           </div>
 
@@ -1755,20 +1883,20 @@ window.triggerAutoGoRecruitmentCloseIfNeeded = function(poolId, poolData) {
           <span class="h-[2px] flex-1 mx-2 bg-emerald-300 rounded-full"></span>
           <span class="flex items-center gap-1 text-emerald-600"><span class="inline-flex h-4 w-4 items-center justify-center rounded-full bg-emerald-100 text-[10px]">✓</span>到着済</span>
           <span class="h-[2px] flex-1 mx-2 bg-pink-200 rounded-full"></span>
-          <span class="flex items-center gap-1 text-pink-600"><span class="inline-flex h-4 w-4 items-center justify-center rounded-full bg-pink-500 text-white text-[10px]">3</span>開封登録</span>
+          <span class="flex items-center gap-1 text-pink-600"><span class="inline-flex h-4 w-4 items-center justify-center rounded-full bg-pink-500 text-white text-[10px]">3</span>商品内容登録</span>
         </div>
 
         <div class="rounded-2xl border border-pink-100 bg-gradient-to-br from-pink-50/80 via-white to-rose-50/60 p-3.5 shadow-sm space-y-2.5">
           <div>
-            <p class="text-[13px] font-black text-gray-900">開封結果を登録してください</p>
-            <p class="mt-0.5 text-[11px] text-gray-600">実際に引いたメンバーを選ぶと自動マッチングが始まります。</p>
+            <p class="text-[13px] font-black text-gray-900">商品内容を登録してください</p>
+            <p class="mt-0.5 text-[11px] text-gray-600">実際に確認した枠の種類・内容を選ぶと自動マッチングが始まります。</p>
           </div>
           <select id="ag-pulled-select" class="w-full rounded-xl border border-gray-200 bg-white px-3 py-2.5 text-xs font-bold text-gray-800 shadow-xs outline-none focus:border-pink-400">
-            <option value="">実際に引いたメンバーを選択...</option>
-            ${getActiveMembers().map(m => `<option value="${m}">${m}</option>`).join("")}
+            <option value="">実際に確認した${escapeAutoGoHtml(slotLabel)}を選択...</option>
+            ${getActiveMembers().map(m => `<option value="${escapeAutoGoHtml(m)}">${escapeAutoGoHtml(m)}</option>`).join("")}
           </select>
           <button type="button" onclick="submitAutoGoReveal()" class="flex w-full min-h-[48px] items-center justify-center gap-2 rounded-full bg-gradient-to-r from-pink-500 to-rose-500 px-4 text-sm font-black text-white shadow-md transition active:scale-[0.99]">
-            <span>開封結果を登録する</span>
+            <span>商品内容を登録する</span>
           </button>
         </div>
 
@@ -1792,7 +1920,7 @@ window.triggerAutoGoRecruitmentCloseIfNeeded = function(poolId, poolData) {
         </span>
         <div>
           <p class="text-xs font-black text-amber-900">配送遅延を報告済みです</p>
-          <p class="text-[11px] text-amber-700">${escapeAutoGoHtml(currentEntryData.delayReason || "運営・グループメンバーに遅延報告が共有されています。")}</p>
+          <p class="text-[11px] text-amber-700">${escapeAutoGoHtml(currentEntryData.delayReason || "運営・企画参加者に遅延報告が共有されています。")}</p>
         </div>
         <button type="button" onclick="markAutoGoAlbumArrived()" class="w-full min-h-[48px] rounded-full bg-gradient-to-r from-pink-500 to-rose-500 px-4 text-sm font-black text-white shadow-md">到着を報告する</button>
       </div>`;
@@ -1806,23 +1934,23 @@ window.triggerAutoGoRecruitmentCloseIfNeeded = function(poolId, poolData) {
           <div class="min-w-0 flex-1">
             <div class="inline-flex items-center gap-1 rounded-full bg-emerald-100 px-2.5 py-0.5 text-[10px] font-black text-emerald-700">
               <span>✓</span>
-              <span>自引き達成・取引完了</span>
+              <span>希望枠を確認・取引完了</span>
             </div>
             <p class="mt-1.5 text-sm font-black leading-snug text-gray-900">おめでとうございます🎉　取引は完了です！！</p>
-            <p class="mt-1 text-xs leading-relaxed text-gray-600">${pulledLabel ? `「${pulledLabel}」を自引きしました！` : "ご希望のメンバーを自引きしました！"}追加の発送やマッチング手続きは不要です。</p>
+            <p class="mt-1 text-xs leading-relaxed text-gray-600">${pulledLabel ? `希望していた「${escapeAutoGoHtml(pulledLabel)}」を確認しました。` : "希望枠の商品内容を確認しました。"}追加の発送やマッチング手続きは不要です。</p>
           </div>
         </div>
       </div>`;
       } else if (currentEntryData.status === "waiting_match") {
-        html += `<p class="text-sm text-gray-700">開封結果を登録済み · マッチング待ち</p>`;
+        html += `<p class="text-sm text-gray-700">商品内容を登録済み · マッチング待ち</p>`;
       } else if (currentEntryData.status === "matched") {
-        // 取引進捗ステップ判定（1:申込済, 2:開封登録済, 3:発送指令済, 4:発送/受取完了）
+        // 取引進捗ステップ判定（1:申込済, 2:商品内容登録済, 3:発送指令済, 4:発送/受取完了）
           const stageText = currentEntryData.receivedDone ? "取引完了"
             : (currentEntryData.shippedDone || currentEntryData.shippedAt) ? "発送済み・受取報告待ち"
             : currentEntryData.shipToAddress ? "発送してください"
             : currentEntryData.noMatchResult ? "マッチング対象外"
-            : currentEntryData.openedCard ? "開封結果登録済み"
-            : "開封結果を登録してください";
+            : currentEntryData.openedCard ? "商品内容登録済み"
+            : "商品内容を登録してください";
           html += `<p class="text-sm text-gray-700">${stageText}</p>`;
           if (currentEntryData.shippedDone || currentEntryData.shippedAt) {
             const proofUrl = currentEntryData.shippingProofUrl || "";
@@ -1843,7 +1971,7 @@ window.triggerAutoGoRecruitmentCloseIfNeeded = function(poolId, poolData) {
           }
           if (!currentEntryData.noMatchResult) {
             html += currentEntryData.shippedAt
-              ? `<p class="text-sm text-gray-700">受取元：${escapeAutoGoHtml(currentEntryData.receiveFromName || "参加者")} · ${escapeAutoGoHtml(currentEntryData.receivingCard || "トレカ")}</p>`
+              ? `<p class="text-sm text-gray-700">受取元：${escapeAutoGoHtml(currentEntryData.receiveFromName || "参加者")} · ${escapeAutoGoHtml(currentEntryData.receivingCard || "割当商品")}</p>`
               : `<p class="text-xs text-gray-500">※あなたの発送伝票を登録すると表示されます</p>`;
           }
           const receiveTrackingNumber = String(
@@ -1885,7 +2013,7 @@ window.triggerAutoGoRecruitmentCloseIfNeeded = function(poolId, poolData) {
                         ? `<button type="button" onclick="openAutoGoImagePreview(this.dataset.image)" data-image="${escapeAutoGoHtml(currentEntryData.shippingProofUrl)}" class="inline-flex items-center gap-2 text-left"><img src="${escapeAutoGoHtml(currentEntryData.shippingProofUrl)}" alt="登録済み発送写真" class="h-14 w-14 rounded-lg border border-gray-200 object-cover"><span class="text-[10px] text-gray-600">登録済み画像を使用</span></button>`
                         : `<div class="grid grid-cols-2 gap-1.5">
                         <label class="flex items-center justify-center min-h-[40px] rounded-lg border border-gray-300 bg-white text-[11px] font-bold text-gray-800">
-                          📁 アルバム
+                          📁 写真
                           <input id="ag-shipping-proof" type="file" accept="image/*" class="hidden">
                         </label>
                         <label class="flex items-center justify-center min-h-[40px] rounded-lg border border-purple-200 bg-purple-50 text-[11px] font-bold text-purple-800">
@@ -1902,14 +2030,14 @@ window.triggerAutoGoRecruitmentCloseIfNeeded = function(poolId, poolData) {
               </div>
             </div>`;
           } else if (currentEntryData.noMatchResult) {
-            html += `<p class="text-sm text-gray-700">割り当て対象外：${currentEntryData.openedCard || "トレカ"}</p>`;
+            html += `<p class="text-sm text-gray-700">割り当て対象外：${escapeAutoGoHtml(currentEntryData.openedCard || "対象商品")}</p>`;
           } else {
             const membersOpt = (typeof getActiveMembers === "function" ? getActiveMembers() : ["ミンジュ","ウォンヒ","モカ","イロハ","ユナ"])
-              .map(m => `<option value="${m}" ${currentEntryData.openedCard === m ? "selected" : ""}>${m}</option>`).join("");
+            .map(m => `<option value="${escapeAutoGoHtml(m)}" ${currentEntryData.openedCard === m ? "selected" : ""}>${escapeAutoGoHtml(m)}</option>`).join("");
             html += `<div class="space-y-2">
               <div class="flex gap-1.5">
                 <select id="ag-opened-select" class="flex-1 text-xs border border-gray-300 px-2 py-1.5 bg-white">
-                  <option value="">出たメンバーを選択...</option>
+                <option value="">確認した${escapeAutoGoHtml(slotLabel)}を選択...</option>
                   ${membersOpt}
                 </select>
                 <button type="button" onclick="saveAutoGoOpenedCard()" class="border border-gray-300 text-gray-900 text-xs px-3 py-1.5 whitespace-nowrap">登録</button>
@@ -1931,38 +2059,39 @@ window.triggerAutoGoRecruitmentCloseIfNeeded = function(poolId, poolData) {
     const rulesAgreed = document.getElementById("ag-rules-consent")?.checked === true;
     const shipAgreed = document.getElementById("ag-auto-ship-consent")?.checked === true;
     const consentsOk = rulesAgreed && shipAgreed;
-    const albumPrice = Number(currentPoolData.albumPrice || currentPoolData.purchasePrice || 0);
-    const priceHint = albumPrice > 0
-      ? `成立後に各自購入 · 目安 ¥${albumPrice.toLocaleString()}`
+    const unitPrice = autoGoUnitPrice(currentPoolData);
+    const priceHint = unitPrice > 0
+      ? `成立後に各自購入 · 目安 ¥${unitPrice.toLocaleString("ja-JP")}`
       : "成立後に各自でショップ購入";
     grid.innerHTML = getActiveMembers().map(m => {
       const cap = caps[m] ?? Math.max(1, Math.ceil((currentPoolData.targetParticipants || 20) / Math.max(1, getActiveMembers().length)));
       const cnt = counts[m] ?? 0;
       const rem = Math.max(0, cap - cnt);
       const isFull = rem === 0;
-      const unavailable = isFull || recruitmentClosed || entryLocked || (isTestPool && !isAdminViewer);
+      const unavailable = isFull || recruitmentClosed || entryLocked || userAtEntryLimit || (isTestPool && !isAdminViewer);
       // 同意未チェックでもボタンは押せる（クリック時に同意へ誘導）。満枠・受付終了のみ disabled。
       const pct = cap > 0 ? Math.min(100, Math.round((cnt / cap) * 100)) : 0;
-      const safeName = String(m).replace(/\\/g, "\\\\").replace(/'/g, "\\'");
+      const safeName = escapeAutoGoHtml(JSON.stringify(String(m)));
       return `<div class="rounded-2xl border ${unavailable ? "border-gray-200 bg-gray-50" : "border-pink-100 bg-white"} p-3 shadow-sm">
         <div class="flex items-center justify-between gap-2">
           <div class="min-w-0">
             <p class="text-[15px] font-black text-gray-900 truncate">${escapeAutoGoHtml(m)}</p>
             <p class="text-[11px] text-gray-500 mt-0.5">残り <span class="font-bold text-gray-800">${rem}</span> / ${cap} 枠 · ${escapeAutoGoHtml(priceHint)}</p>
           </div>
-          <button type="button" onclick="reserveAutoGoMember('${safeName}', this)" data-unavailable="${unavailable}" ${unavailable ? "disabled" : ""}
+          <button type="button" onclick="reserveAutoGoMember(${safeName}, this)" data-unavailable="${unavailable}" ${unavailable ? "disabled" : ""}
             class="shrink-0 min-h-[44px] px-4 py-2.5 rounded-full text-[13px] font-black transition touch-manipulation ${
               unavailable
                 ? "bg-gray-200 text-gray-400 cursor-not-allowed"
                 : "bg-gradient-to-r from-pink-500 to-rose-500 text-white shadow-md active:scale-[0.98]"
             }" style="position:relative;z-index:6;touch-action:manipulation;">
-            ${isFull ? "満枠" : (recruitmentClosed ? "受付終了" : "このメンバーで予約")}
+            ${isFull ? "満枠" : (userAtEntryLimit ? "1人あたり上限" : (recruitmentClosed ? "受付終了" : "この枠で予約"))}
           </button>
         </div>
         <div class="mt-2 h-1.5 rounded-full bg-gray-100 overflow-hidden">
           <div class="h-full rounded-full ${isFull ? "bg-gray-400" : "bg-pink-400"}" style="width:${pct}%"></div>
         </div>
         ${!unavailable ? `<p data-ag-need-consent class="text-[10px] text-amber-700 mt-1.5 font-medium ${consentsOk ? "hidden" : ""}">上の同意チェックを両方入れると予約できます</p>` : ""}
+        ${userAtEntryLimit ? `<p class="text-[10px] text-amber-700 mt-1">1人あたりの予約上限（${maxEntriesPerUser}枠）に達しています</p>` : ""}
       </div>`;
     }).join("");
   }
@@ -2108,12 +2237,12 @@ window.triggerAutoGoRecruitmentCloseIfNeeded = function(poolId, poolData) {
           return;
         }
       }
-      const albumPrice = Number(currentPoolData?.albumPrice || currentPoolData?.purchasePrice || 0);
-      const priceLine = albumPrice > 0
-        ? `金額の目安：¥${albumPrice.toLocaleString()}（後で自身で購入）`
+      const unitPrice = autoGoUnitPrice(currentPoolData);
+      const priceLine = unitPrice > 0
+        ? `1点あたり目安定価：¥${unitPrice.toLocaleString("ja-JP")}（後で自身で購入）`
         : "金額：ショップ掲載価格（後で自身で購入）";
       const poolTitle = (currentPoolData?.title || "Auto-GO").replace(/全体プール/g, "").trim() || "Auto-GO";
-      const confirmMsg = `予約を確定しますか？\n\n企画：${poolTitle}\n希望メンバー：${memberName}\n${priceLine}\n\n※今はお支払いは発生しません。企画成立後に各自でCDを購入します。`;
+      const confirmMsg = `予約を確定しますか？\n\n企画：${poolTitle}\n希望${autoGoSlotLabel(currentPoolData)}：${memberName}\n${priceLine}\n送料分担：${autoGoShippingLabel(currentPoolData)}\n\n※今はお支払いは発生しません。企画成立後に各自で商品を購入します。`;
       const agreed = typeof window.appConfirm === "function"
         ? await window.appConfirm(confirmMsg, "予約を確定する", false)
         : window.confirm(confirmMsg);
@@ -2128,7 +2257,7 @@ window.triggerAutoGoRecruitmentCloseIfNeeded = function(poolId, poolData) {
         consent: true,
         reservationId
       });
-      showToast("予約完了！希望メンバー「" + memberName + "」で仮予約しました", "success");
+      showToast(`予約完了！希望${autoGoSlotLabel(currentPoolData)}「${memberName}」で仮予約しました`, "success");
       try {
         const overlay = document.createElement("div");
         overlay.id = "ag-reserve-done-modal";
@@ -2146,7 +2275,7 @@ window.triggerAutoGoRecruitmentCloseIfNeeded = function(poolId, poolData) {
               <p class="mt-1 text-lg font-black text-gray-900">1枠</p>
             </div>
             <div class="rounded-xl border border-pink-100 bg-pink-50/60 p-3">
-              <p class="text-[10px] font-bold text-pink-700">希望メンバー</p>
+              <p class="text-[10px] font-bold text-pink-700">希望${escapeAutoGoHtml(autoGoSlotLabel(currentPoolData))}</p>
               <p class="mt-1 truncate text-lg font-black text-gray-900">${escapeAutoGoHtml(memberName)}</p>
             </div>
           </div>
@@ -2163,7 +2292,7 @@ window.triggerAutoGoRecruitmentCloseIfNeeded = function(poolId, poolData) {
               </li>
               <li class="flex flex-col items-center gap-1.5 text-center text-gray-500">
                 <span class="flex h-8 w-8 items-center justify-center rounded-full bg-gray-100 text-xs font-black text-gray-500" aria-hidden="true">③</span>
-                <span class="leading-tight">到着・開封登録</span>
+                <span class="leading-tight">到着・商品内容登録</span>
               </li>
               <li class="flex flex-col items-center gap-1.5 text-center text-gray-500">
                 <span class="flex h-8 w-8 items-center justify-center rounded-full bg-gray-100 text-xs font-black text-gray-500" aria-hidden="true">④</span>
@@ -2193,6 +2322,12 @@ window.triggerAutoGoRecruitmentCloseIfNeeded = function(poolId, poolData) {
       if (/push notification|failed-precondition/i.test(code + " " + msg)) {
         window.syncAutoGoPushBanner?.();
         showToast("通知の登録が完了していません。もう一度「通知をONにする」を押してから予約してください", "error");
+      } else if (/per-user entry limit/i.test(msg)) {
+        showToast(`この企画の1人あたり上限（${Number(currentPoolData?.maxEntriesPerUser) || 0}枠）に達しています`, "error");
+      } else if (/total participant limit/i.test(msg)) {
+        showToast("この企画の全体募集上限に達しました", "error");
+      } else if (/member slots are full/i.test(msg)) {
+        showToast("選択した枠は満枠になりました。画面を更新してください", "error");
       } else {
         showToast("予約に失敗しました: " + msg, "error");
       }
@@ -2218,7 +2353,7 @@ window.triggerAutoGoRecruitmentCloseIfNeeded = function(poolId, poolData) {
     if (!activePoolId || !(await appConfirm("成立前の仮予約をキャンセルしますか？"))) return;
     try {
       await window.__autoGoRefs.cancelAutoGoEntry({ poolId: activePoolId });
-      showToast("仮予約をキャンセルしました。別のメンバー枠を選べます。", "success");
+      showToast("仮予約をキャンセルしました。別の希望枠を選べます。", "success");
     } catch (error) {
       console.error("cancelAutoGoEntry error:", error);
       showToast("キャンセルできませんでした: " + (error?.message || error), "error");
@@ -2326,7 +2461,7 @@ window.triggerAutoGoRecruitmentCloseIfNeeded = function(poolId, poolData) {
     const cameraInput = document.getElementById("ag-purchase-proof-camera");
     const file = input?.files?.[0] || cameraInput?.files?.[0] || window.__agPurchaseProofFile;
     if (!file) {
-      showToast("購入日時とアルバムが見えるスクリーンショットを選択してください", "error");
+      showToast("購入日時と商品名が確認できるスクリーンショットを選択してください", "error");
       return;
     }
     purchaseSubmitting = true;
@@ -2344,7 +2479,7 @@ window.triggerAutoGoRecruitmentCloseIfNeeded = function(poolId, poolData) {
     const confirmMsg =
       "購入報告の確認\n\n" +
       "□ 購入日時が写真に写っていますか？\n" +
-      "□ アルバム名（商品名）が確認できますか？\n" +
+      "□ 商品名が確認できますか？\n" +
       "□ 自分の注文完了／購入履歴画面ですか？\n" +
       (orderNote ? `□ 注文番号: ${orderNote}\n` : "□ 注文番号: （未入力・任意）\n") +
       "\n内容に問題なければ「報告する」を押してください。";
@@ -2427,15 +2562,15 @@ window.triggerAutoGoRecruitmentCloseIfNeeded = function(poolId, poolData) {
     }
     if (!activePoolId) return;
     const pulled = document.getElementById("ag-pulled-select")?.value;
-    if (!pulled) { alert("引いたメンバーを選択してください"); return; }
+    if (!pulled) { alert(`確認した${autoGoSlotLabel(currentPoolData)}を選択してください`); return; }
     try {
       const refs = window.__autoGoRefs;
       if (!refs?.registerAutoGoReveal) throw new Error("Auto-GOの準備中です。");
       await refs.registerAutoGoReveal({ poolId: activePoolId, pulledMember: pulled });
-      showToast("開封結果を登録しました。全員の登録完了で即時、5人目の登録から4日後に自動マッチングします。", "success");
+      showToast("商品内容を登録しました。全員の登録完了で即時、5人目の登録から4日後に自動マッチングします。", "success");
     } catch (error) {
       console.error("submitAutoGoReveal error:", error);
-      alert("開封結果の登録に失敗しました: " + (error?.message || error));
+      alert("商品内容の登録に失敗しました: " + (error?.message || error));
     }
 };
 
@@ -2444,7 +2579,7 @@ window.saveAutoGoOpenedCard = window.submitAutoGoReveal;
 window.markAutoGoAlbumArrived = async function() {
   try {
     await window.__autoGoRefs.registerAutoGoArrival({ poolId: activePoolId });
-    showToast("アルバム到着を登録しました", "success");
+    showToast("商品到着を登録しました", "success");
     window.openAutoGoModal(activePoolId);
   } catch (error) {
     console.error("markAutoGoAlbumArrived error:", error);
@@ -2455,7 +2590,7 @@ window.markAutoGoAlbumArrived = async function() {
 };
 
 window.reportAutoGoDelay = async function() {
-  const reason = prompt("到着または開封が遅れている理由を入力してください:", "");
+  const reason = prompt("商品到着または内容確認が遅れている理由を入力してください:", "");
   if (reason === null) return;
   if (!reason.trim()) { alert("遅延理由を入力してください。"); return; }
   try {
@@ -2599,7 +2734,7 @@ window.copyAutoGoDestination = async function() {
 };
 
 window.markAutoGoReceived = async function() {
-  if (!(await appConfirm("トレカを受け取ったことを報告しますか？"))) return;
+  if (!(await appConfirm("割り当てられた商品を受け取ったことを報告しますか？"))) return;
   try {
     await window.__autoGoRefs.registerAutoGoReceipt({ poolId: activePoolId });
     showToast("受取完了を登録しました", "success");
@@ -2640,7 +2775,7 @@ window.copyAutoGoInviteUrl = function() {
       `【抱き合わせゼロ・定価共同購入】
 ${currentPoolData.title}
 現在${total}人参加（${rem > 0 ? `あと${rem}人で発動！` : "開催確定・参加者募集中！"}）
-#ILLIT #トレカ交換 #共同購入
+#KPOP #共同購入 #推し活
 `
     );
     const url = encodeURIComponent(`${location.origin}/?pool=${activePoolId}`);
@@ -2900,13 +3035,13 @@ ${currentPoolData.title}
       purchasePhoto: "購入写真",
       purchaseImage: "購入画像",
       purchaseImages: "購入画像",
-      revealPhotoUrl: "開封結果写真",
-      revealPhoto: "開封結果写真",
-      revealImage: "開封結果画像",
-      openedPhoto: "開封結果写真",
-      openedImage: "開封結果画像",
-      cardPhoto: "トレカ写真",
-      cardImage: "トレカ画像",
+      revealPhotoUrl: "商品内容確認写真",
+      revealPhoto: "商品内容確認写真",
+      revealImage: "商品内容確認画像",
+      openedPhoto: "商品内容確認写真",
+      openedImage: "商品内容確認画像",
+      cardPhoto: "商品写真",
+      cardImage: "商品画像",
       packingPhoto: "梱包写真",
       packingImage: "梱包画像",
       shippingProofUrl: "発送証跡",
@@ -2992,8 +3127,8 @@ ${currentPoolData.title}
     const rows = [
       ["進行ステータス", statusText],
       ["内部statusコード", entry.status || "-"],
-      ["希望メンバー", entry.wantedMember || entry.targetMember || "-"],
-      ["開封 / 自引き結果", entry.pulledMember || entry.openedCard || "-"],
+      ["希望枠", entry.wantedMember || entry.targetMember || "-"],
+      ["登録内容 / 確認結果", entry.pulledMember || entry.openedCard || "-"],
       ["マッチ状態", entry.noMatchResult ? "マッチング対象外" : (entry.matchedWithName || entry.matchedUid || "-")],
       ["送付先 / 相手", entry.sendToName || entry.sendToUid || "-"],
       ["受取元 / 相手", entry.receiveFromName || entry.receiveFromUid || "-"],
@@ -3004,7 +3139,7 @@ ${currentPoolData.title}
       ["ポイント / 決済", entry.paidPoints != null ? entry.paidPoints + " pt" : (entry.paymentMethod || "-")],
       ["エントリー日時", fmtDate(entry.createdAt || entry.joinedAt) || "-"],
       ["購入期限 / 完了", fmtDate(entry.purchaseDeadlineAt || entry.purchasedAt) || "-"],
-      ["開封登録日時", fmtDate(entry.revealedAt || entry.openedAt) || "-"],
+      ["商品内容登録日時", fmtDate(entry.revealedAt || entry.openedAt) || "-"],
       ["マッチング日時", fmtDate(entry.matchedAt) || "-"],
       ["発送期限 / 完了", fmtDate(entry.shippedAt || entry.shipDeadlineAt) || "-"],
       ["受取完了日時", fmtDate(entry.receivedAt) || "-"],
@@ -3247,7 +3382,7 @@ window.__agAdminOpsHtml = function(p) {
         </button>
         <button type="button" onclick="window.runAdminAutoGoSimReveal('${pid}')"
           class="min-h-[34px] rounded-lg bg-white border border-indigo-200 text-indigo-800 text-[10px] font-bold px-2 active:scale-[0.98]">
-          ダミー到着/開封
+          ダミー到着・内容登録
         </button>
         <button type="button" onclick="window.runAdminAutoGoForceClose('${pid}')"
           class="min-h-[34px] rounded-lg bg-emerald-600 text-white text-[10px] font-black px-2 active:scale-[0.98]">
@@ -3299,11 +3434,11 @@ window.runAdminAutoGoSimReveal = async function(poolId) {
   try {
     const fn = refs.httpsCallable(refs.functions, "adminSimulateAutoGoReveal");
     await fn({ poolId, mode: "five_plus", arrived: true, revealed: true, shortCountdown: true });
-    if (typeof showToast === "function") showToast("ダミーの到着・開封を反映しました", "success");
+    if (typeof showToast === "function") showToast("ダミーの商品到着・内容登録を反映しました", "success");
     if (typeof window.renderAdminAutoGoPanel === "function") await window.renderAdminAutoGoPanel();
   } catch (err) {
     console.error(err);
-    if (typeof showToast === "function") showToast("開封シミュエラー: " + (err?.message || "失敗しました"), "error");
+    if (typeof showToast === "function") showToast("商品内容登録シミュレーションエラー: " + (err?.message || "失敗しました"), "error");
   }
 };
 

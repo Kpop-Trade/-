@@ -37,6 +37,27 @@
     return 0;
   }
 
+  const categoryLabels = {
+    album_bonus: "アルバム・封入特典枠",
+    official_goods: "MD・公式グッズ",
+    random_goods: "ランダムグッズ",
+    store_bonus: "ラキドロ・店舗特典",
+    other: "その他グッズ"
+  };
+  const shippingLabels = {
+    included: "商品価格に含む",
+    split: "参加者で均等分担",
+    organizer: "主催者負担",
+    each: "各自負担",
+    consult: "別途相談"
+  };
+  function categoryLabel(pool) {
+    return categoryLabels[pool?.productCategory] || categoryLabels.album_bonus;
+  }
+  function shippingLabel(pool) {
+    return shippingLabels[pool?.shippingCostRule] || "取引メッセージで相談";
+  }
+
   function formatCountdown(ms) {
     const remain = Math.max(0, ms - Date.now());
     if (remain <= 0) return { text: "締切済み", urgent: true, done: true };
@@ -58,6 +79,9 @@
     if (!pool || !pool.id) return false;
     if (isTestPool(pool) && !isAdmin()) return false;
     const status = String(pool.status || "");
+    const maxParticipants = Number(pool.maxParticipants) || 0;
+    const total = Number(pool.totalCount) || 0;
+    if (maxParticipants > 0 && total >= maxParticipants) return false;
     // コードベースは recruiting / activating（仕様書の open 相当）
     if (status === "cancelled") return false;
     if (!["recruiting", "activating", "active"].includes(status)) return false;
@@ -77,7 +101,6 @@
     if (pool.recruitmentClosedAt) return false;
     if (endMs > 0 && endMs <= Date.now()) return false;
     const target = Number(pool.targetParticipants) || Number(pool.minThreshold || pool.minParticipants) || 20;
-    const total = Number(pool.totalCount) || 0;
     if (total >= target) return false;
     return true;
   }
@@ -90,7 +113,7 @@
     return `<button type="button" class="ag-hero-fallback" data-ag-hero-open="1">
       <div class="ag-hero-fallback-text">
         <div class="ag-hero-fallback-title">⚡ Auto-GO</div>
-        <p class="ag-hero-fallback-sub">${esc(options.sub || "抱き合わせゼロ・定価共同購入 · 希望メンバー枠で参加")}</p>
+        <p class="ag-hero-fallback-sub">${esc(options.sub || "アルバム・MD・グッズを定価で共同購入 · 希望枠を選んで参加")}</p>
       </div>
       <span class="ag-hero-fallback-cta">開く ›</span>
     </button>${note}`;
@@ -115,7 +138,9 @@
   function capacityInfo(pool) {
     const total = Number(pool.totalCount) || 0;
     const minP = Number(pool.minThreshold || pool.minParticipants) || 20;
-    const targetP = Number(pool.targetParticipants) || minP;
+    const configuredTarget = Number(pool.targetParticipants) || minP;
+    const maxParticipants = Number(pool.maxParticipants) || 0;
+    const targetP = maxParticipants ? Math.min(configuredTarget, maxParticipants) : configuredTarget;
     const gaugeMax = Math.max(minP, targetP);
     const remainingToMin = Math.max(0, minP - total);
     const remainingToTarget = Math.max(0, targetP - total);
@@ -125,9 +150,9 @@
   }
 
   function priceLabel(pool) {
-    const price = Number(pool.albumPrice || pool.purchasePrice || 0);
-    if (price > 0) return `目安 ¥${price.toLocaleString("ja-JP")}（各自購入）`;
-    return "定価・各自ショップ購入";
+    const price = Number(pool.unitPriceYen || pool.albumPrice || pool.purchasePrice || 0);
+    if (price > 0) return `1点あたり目安定価 ¥${price.toLocaleString("ja-JP")}（各自購入） · 送料: ${shippingLabel(pool)}`;
+    return `価格は商品ページ参照 · 送料: ${shippingLabel(pool)}`;
   }
 
   function perkSummary(pool) {
@@ -136,8 +161,8 @@
     const members = (Array.isArray(pool.members) && pool.members.length)
       ? pool.members
       : (Array.isArray(pool.memberNames) ? pool.memberNames : []);
-    if (members.length) return `対象メンバー：${members.slice(0, 5).join(" / ")}`;
-    return "抱き合わせゼロ・希望メンバー枠で参加できる自動共同購入";
+    if (members.length) return `希望枠：${members.slice(0, 5).join(" / ")}`;
+    return "希望するメンバー・グッズ種類枠を選んで参加";
   }
 
   function renderCard(pool, idx, totalCards) {
@@ -165,7 +190,7 @@
           <span class="ag-hero-brand">⚡ Auto-GO</span>
         </div>
         <h3 class="ag-hero-title">${esc(title)}</h3>
-        <p class="ag-hero-perk">${esc(perkSummary(pool))}</p>
+        <p class="ag-hero-perk"><strong>${esc(categoryLabel(pool))}</strong> · ${esc(perkSummary(pool))}</p>
         <p class="ag-hero-price">${esc(priceLabel(pool))}</p>
 
         <div class="ag-hero-gauge-block">
@@ -176,7 +201,7 @@
           <div class="ag-hero-gauge" aria-hidden="true">
             <div class="ag-hero-gauge-fill ${gaugeClass}" style="width:${cap.pct}%"></div>
           </div>
-          <p class="ag-hero-gauge-sub">定員目安 ${cap.targetP}人 · 最低成立 ${cap.minP}人</p>
+          <p class="ag-hero-gauge-sub">定員目安 ${cap.targetP}人 · 最低成立 ${cap.minP}人${Number(pool.maxEntriesPerUser) > 0 ? ` · 1人 ${Number(pool.maxEntriesPerUser)}枠まで` : ""}</p>
         </div>
 
         <div class="ag-hero-countdown ${cd.urgent ? "is-urgent" : ""}" data-ag-countdown="${endMs || ""}">
@@ -184,7 +209,7 @@
         </div>
 
         <button type="button" class="ag-hero-cta" data-ag-hero-join="${esc(pool.id)}">
-          希望メンバーを選んで参加する →
+          希望枠を選んで参加する →
         </button>
         ${totalCards > 1 ? `<p class="ag-hero-swipe-hint">${idx + 1} / ${totalCards} · 左右にスワイプ</p>` : ""}
       </div>
@@ -307,7 +332,7 @@
       // 募集0件でもバナー自体は残す（旧UIと同じ常時CTA）
       if (lastPoolIds !== "__fallback__") {
         banner.innerHTML = renderFallbackBanner({
-          sub: "抱き合わせゼロ・定価共同購入 · 希望メンバー枠で参加",
+          sub: "アルバム・MD・グッズを定価で共同購入 · 希望枠を選んで参加",
           note: "いま受付中の募集はありません。詳細・次回案内はここから確認できます"
         });
         bindFallbackOpen(banner);
@@ -342,6 +367,12 @@
           fill.classList.toggle("is-urgent", remainNum <= 3 && remainNum > 0);
           fill.classList.toggle("is-ok", !!cap.established && !(remainNum <= 3 && remainNum > 0));
         }
+        const perk = card.querySelector(".ag-hero-perk");
+        if (perk) perk.innerHTML = `<strong>${esc(categoryLabel(pool))}</strong> · ${esc(perkSummary(pool))}`;
+        const price = card.querySelector(".ag-hero-price");
+        if (price) price.textContent = priceLabel(pool);
+        const gaugeSub = card.querySelector(".ag-hero-gauge-sub");
+        if (gaugeSub) gaugeSub.textContent = `定員目安 ${cap.targetP}人 · 最低成立 ${cap.minP}人${Number(pool.maxEntriesPerUser) > 0 ? ` · 1人 ${Number(pool.maxEntriesPerUser)}枠まで` : ""}`;
       });
       tickCountdowns();
       return;

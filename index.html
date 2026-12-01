@@ -1249,7 +1249,7 @@
         <button type="button" onclick="dismissFirstVisitWelcome()" aria-label="閉じる" class="absolute top-2 right-2 w-7 h-7 rounded-full bg-gray-100 text-gray-500 font-bold leading-none">×</button>
         <p class="text-xs font-bold text-gray-900">3秒でわかる ILLIT Trade</p>
         <ul class="mt-1.5 space-y-1 text-[11px] leading-snug text-gray-700">
-          <li>① 各自購入トレカの自動交換マッチング（Auto-GO）</li>
+          <li>① アルバム・MD・グッズの共同購入・枠割当（Auto-GO）</li>
           <li>② アズカリ決済対応で安全取引</li>
           <li>③ 所持・求トレカのバインダー管理</li>
         </ul>
@@ -1345,7 +1345,7 @@
           <button type="button" class="ag-hero-fallback" data-ag-hero-open="1">
             <div class="ag-hero-fallback-text">
               <div class="ag-hero-fallback-title">⚡ Auto-GO</div>
-              <p class="ag-hero-fallback-sub">抱き合わせゼロ・定価共同購入 · 希望メンバー枠で参加</p>
+              <p class="ag-hero-fallback-sub">アルバム・MD・グッズを定価で共同購入 · 希望枠を選んで参加</p>
             </div>
             <span class="ag-hero-fallback-cta">開く ›</span>
           </button>
@@ -8349,7 +8349,7 @@ window.ILLIT_CARD_ALBUMS = ILLIT_CARD_ALBUMS;
         const entryStatus = String(entry.status || "").toLowerCase();
         const poolStatus = String(pool.status || "").toLowerCase();
         if (["cancelled", "unshipped_penalty"].includes(entryStatus) || poolStatus === "cancelled") return;
-        const item = pool.title || entry.poolTitle || "Auto-GOのアルバム";
+        const item = pool.title || entry.poolTitle || "Auto-GOの商品";
         const member = entry.wantedMember ? `「${entry.wantedMember}」` : "";
         if (entryStatus === "reserved") {
           addTask("autogo", `Auto-GO ${member}の成立状況を確認してください`, item, null, { poolId: entry.poolId, id: entry.id });
@@ -8357,12 +8357,12 @@ window.ILLIT_CARD_ALBUMS = ILLIT_CARD_ALBUMS;
           const deadline = entry.purchaseDeadlineAt || pool.purchaseDeadlineAt;
           addTask("autogo", `Auto-GO ${member}の購入と入金を報告してください`, item, deadline, { poolId: entry.poolId, id: entry.id });
         } else if (entryStatus === "purchased" || entryStatus === "delayed") {
-          addTask("autogo", `Auto-GO ${member}のアルバム到着を報告してください`, item, null, { poolId: entry.poolId, id: entry.id });
+          addTask("autogo", `Auto-GO ${member}枠の商品到着を報告してください`, item, null, { poolId: entry.poolId, id: entry.id });
         } else if (entryStatus === "arrived") {
           const deadline = pool.revealDeadlineAt || entry.revealDeadlineAt;
           const due = todoDeadlineInfo(deadline);
           if (!due.at || due.at > Date.now()) {
-            addTask("autogo", `Auto-GO ${member}の開封結果を登録してください`, item, deadline, { poolId: entry.poolId, id: entry.id });
+            addTask("autogo", `Auto-GO ${member}枠の商品内容を登録してください`, item, deadline, { poolId: entry.poolId, id: entry.id });
           }
         }
         if (entryStatus === "waiting_match" || entryStatus === "arrived") {
@@ -8376,9 +8376,9 @@ window.ILLIT_CARD_ALBUMS = ILLIT_CARD_ALBUMS;
           if (entry.shipToAddress && !entry.shippedDone && !entry.shippedAt && !entry.receivedDone) {
             const deadline = entry.shipDeadlineAt || entry.shippingDeadlineAt ||
               (entry.matchedAt ? todoDeadlineInfo(entry.matchedAt).at + 72 * 60 * 60 * 1000 : null);
-            addTask("autogo", `Auto-GO ${member}のトレカを発送してください`, item, deadline, { poolId: entry.poolId, id: entry.id });
+            addTask("autogo", `Auto-GO ${member}枠の商品を発送してください`, item, deadline, { poolId: entry.poolId, id: entry.id });
           } else if ((entry.shippedDone || entry.shippedAt) && !entry.receivedDone) {
-            addTask("autogo", `Auto-GO ${member}のトレカ受取を報告してください`, item, null, { poolId: entry.poolId, id: entry.id });
+            addTask("autogo", `Auto-GO ${member}枠の商品受取を報告してください`, item, null, { poolId: entry.poolId, id: entry.id });
           }
         }
       });
@@ -11032,7 +11032,7 @@ function getAiCardVectors() {
             <span class="w-6 h-6 rounded-lg bg-purple-600 text-white text-xs font-black flex items-center justify-center shrink-0">？</span>
             <div>
               <div class="text-xs font-black text-purple-950">Auto-GO（自動枠埋め共同購入）の仕組み</div>
-              <div class="text-[10px] text-purple-700">抱き合わせゼロ・推し確定で共同購入できる流れ</div>
+              <div class="text-[10px] text-purple-700">アルバム・MD・グッズを希望枠で共同購入する流れ</div>
             </div>
           </div>
           <span id="autogo-guide-arrow" class="text-[11px] font-bold text-purple-700 bg-white/80 px-2 py-1 rounded-full border border-purple-200 shrink-0">▼ 開く</span>
@@ -11043,8 +11043,8 @@ function getAiCardVectors() {
             <div class="flex items-start gap-2.5 p-2 rounded-xl bg-white border border-purple-100">
               <span class="w-5 h-5 rounded-full bg-purple-600 text-white text-[10px] font-black flex items-center justify-center shrink-0 mt-0.5">1</span>
               <div>
-                <p class="font-bold text-gray-900">希望メンバーを1人選んでエントリー</p>
-                <p class="text-[10px] text-gray-500 mt-0.5">同じ企画で申し込めるのは1人1枠です（この時点ではまだ決済されません）。</p>
+                <p class="font-bold text-gray-900">希望するメンバー・グッズ種類枠を選んでエントリー</p>
+                <p class="text-[10px] text-gray-500 mt-0.5">予約上限は企画ごとに異なり、詳細画面に表示されます（この時点ではまだ決済されません）。</p>
               </div>
             </div>
 
@@ -11052,29 +11052,28 @@ function getAiCardVectors() {
               <span class="w-5 h-5 rounded-full bg-purple-600 text-white text-[10px] font-black flex items-center justify-center shrink-0 mt-0.5">2</span>
               <div>
                 <p class="font-bold text-gray-900">全員分の枠が埋まった瞬間に「自動マッチング」</p>
-                <p class="text-[10px] text-gray-500 mt-0.5">同じグループ内で異なるメンバーを希望する参加者同士をシステムが自動で組み合わせ、目標人数に達すると共同購入が確定します。</p>
+                <p class="text-[10px] text-gray-500 mt-0.5">主催者が設定したメンバー・グッズ種類・Ver.・賞などの枠を募集します。必要人数に達すると共同購入が確定します。</p>
               </div>
             </div>
 
             <div class="flex items-start gap-2.5 p-2 rounded-xl bg-white border border-purple-100">
               <span class="w-5 h-5 rounded-full bg-purple-600 text-white text-[10px] font-black flex items-center justify-center shrink-0 mt-0.5">3</span>
               <div>
-                <p class="font-bold text-gray-900">アルバム・シリアルもそのまま手元に！抱き合わせゼロで推しが届く</p>
-                <p class="text-[10px] text-gray-500 mt-0.5">購入枚数分の<strong>アルバム本体・シリアルコード（応募券等）もそのまま自分のもの</strong>として受け取れます。不要メンバーの抱き合わせは一切なく、希望メンバーの特典トレカも揃います。</p>
-              </div><div class="p-2 rounded-xl bg-white border border-purple-100 text-[11px]"><p class="font-bold text-gray-900">🎯 第一希望のトレカがもらえる確率の目安</p><div class="mt-1 text-gray-700"><div class="flex justify-between border-b border-purple-100 py-0.5 text-[10px] text-gray-500"><span>全体の人数</span><span></span><span>第一希望確率</span></div><div class="flex justify-between py-0.5"><span>20人</span><span></span><span class="font-bold">約82.5%</span></div><div class="flex justify-between py-0.5"><span>50人</span><span></span><span class="font-bold">約88%</span></div><p class="text-[9px] text-gray-500 mt-1">人数ごとの表示はこの2点を基準に補間した参考値です。獲得を保証するものではありません。</p></div></div>
+                <p class="font-bold text-gray-900">アルバム・MD・グッズを必要な枠ごとに共同購入</p>
+                <p class="text-[10px] text-gray-500 mt-0.5">各参加者が商品を購入し、希望したメンバー・種類・特典枠に沿って進行します。商品代金や送料の分担ルールは企画詳細で確認できます。</p>
+              </div><div class="p-2 rounded-xl bg-white border border-purple-100 text-[11px]"><p class="font-bold text-gray-900">📋 企画ごとの募集条件</p><p class="mt-1 text-gray-700">商品カテゴリ・枠ごとの募集数・全体上限・1人あたりの上限・送料分担は、それぞれの企画詳細で確認できます。</p></div>
             </div>
           </div>
 
           <div class="p-2.5 rounded-xl bg-amber-50/90 border border-amber-200/80 text-[10px] text-amber-900 space-y-1.5 leading-relaxed">
             <p class="font-black text-amber-950">⚠️ ご参加前の注意点・ルール</p>
-            <p>・<strong>1人あたりメンバー1つまで：</strong>同じ企画につき、お一人様1メンバー（1枠）までのお申し込みとなります。</p>
-            <p>・<strong>全メンバー均等達成で発動＆+3枠ずつ自動追加：</strong>5人グループは<strong>各メンバー4枠</strong>、4人グループは<strong>各メンバー5枠</strong>が全員分埋まった時点で共同購入が発動します。発動後は<strong>全メンバー一律+3枠ずつ</strong>新しい募集枠が追加解放され、以降も3枠ずつ全員分が埋まるたびに次の3枠が追加されます。</p>
-            <p>・<strong>メンバー枠は完全先着順です：</strong>人気メンバーの枠は申し込み順に埋まり、上限に達したメンバーから受付終了となります。</p>
-            <p>・<strong>開封結果の登録期間：</strong>5人目が開封結果を登録すると4日間の登録期間が始まります。全員の登録完了時は待たずに自動マッチングします。</p>
-            <p>・<strong>専用購入URL発行から10時間以内に購入＆完了報告：</strong>購入画面で日時とアルバムが見えるスクリーンショットを登録してください。期限を過ぎると自動キャンセル・ペナルティとなります。</p>
-            <p>・<strong>開封結果の登録：</strong>自引きの場合も必ず結果を登録してください。到着や開封が遅れる場合は、期限前に遅延理由を報告してください。</p>
+            <p>・<strong>1人あたりの参加上限：</strong>企画ごとに設定された上限枠数まで参加できます（詳細画面で確認できます）。</p>
+            <p>・<strong>枠数と全体募集数：</strong>各枠は先着順です。枠が一巡して追加募集される場合も、設定された全体募集上限を超えて受付することはありません。</p>
+            <p>・<strong>商品内容の登録期間：</strong>企画ごとの開始条件を満たすと登録期間が始まります。全員の登録完了時は待たずに自動マッチングします。</p>
+            <p>・<strong>専用購入URL発行から10時間以内に購入＆完了報告：</strong>購入画面で日時と商品名が確認できるスクリーンショットを登録してください。期限を過ぎると自動キャンセル・ペナルティとなります。</p>
+            <p>・<strong>商品内容の登録：</strong>指定された種類・枠を必ず登録してください。到着や内容確認が遅れる場合は、期限前に遅延理由を報告してください。</p>
             <p>・<strong>成立後のキャンセル不可：</strong>枠が埋まりマッチング・購入が確定した後の自己都合キャンセルはできません（確定前であればキャンセル・希望変更が可能です）。</p>
-            <p>・<strong>シェアで成立率アップ：</strong>他のメンバー希望者が集まるほど全体枠が早く埋まります（下の「Xでシェアして枠を埋める」で募集を広げられます）。</p>
+            <p>・<strong>シェアで成立率アップ：</strong>希望枠の参加者が集まるほど募集が成立しやすくなります（下の「Xでシェアして枠を埋める」で募集を広げられます）。</p>
           </div>
         </div>
       </div>
@@ -11122,6 +11121,7 @@ function getAiCardVectors() {
       </div>
       <div class="py-2 px-0.5">
         <h3 id="ag-pool-title" class="font-semibold text-lg text-gray-900">Auto-GO</h3>
+        <div id="ag-pool-meta" class="mt-2 flex flex-wrap items-center gap-1.5"></div>
         <p id="ag-pool-desc" class="hidden"></p>
       </div>
     </div>
@@ -11153,16 +11153,16 @@ function getAiCardVectors() {
           <div>
             <h4 class="mb-2 font-black">【Auto-GOの仕組み】</h4>
             <ol class="space-y-3">
-              <li class="flex items-start gap-2"><span class="shrink-0 rounded-full bg-red-600 px-2 py-0.5 font-bold text-white">1.</span><div><h5 class="font-bold">仮予約（エントリー）</h5><ul class="list-disc space-y-1 pl-4"><li>希望メンバーを1人選んで仮予約します（参加には配送先住所とXアカウントの登録が必要です）。</li><li>募集締切までに最低成立人数（通常20人）に達すると企画が成立し、本確定となります。未達の場合は自動キャンセルされ、購入は不要です。</li></ul></div></li>
-              <li class="flex items-start gap-2"><span class="shrink-0 rounded-full bg-red-600 px-2 py-0.5 font-bold text-white">2.</span><div><h5 class="font-bold">企画成立後、購入用URLが届くので各自でCDを購入・報告</h5><ul class="list-disc space-y-1 pl-4"><li>企画成立後、プッシュ通知・アプリ内通知（およびX等）にて対象ショップの購入用URLが届きます。</li><li>指定期限までにそのURLから各自でCDを1枚購入し、購入完了スクリーンショットを登録してください。</li></ul></div></li>
-              <li class="flex items-start gap-2"><span class="shrink-0 rounded-full bg-red-600 px-2 py-0.5 font-bold text-white">3.</span><div><h5 class="font-bold">到着報告・開封結果の登録（※自引きの場合も必須）</h5><ul class="list-disc space-y-1 pl-4"><li>手元にCDが届いたら到着報告を行い、封入されていたランダムトレカのメンバー（開封結果）を必ず登録してください。</li><li>※希望メンバーを「自引き」した場合でも、全体の集計・自動割り当て確定のために開封結果の登録が必須です（登録完了後、自引きの方は発送不要でそのまま終了となります）。</li></ul></div></li>
-              <li class="flex items-start gap-2"><span class="shrink-0 rounded-full bg-red-600 px-2 py-0.5 font-bold text-white">4.</span><div><h5 class="font-bold">最短ルート自動割り当て</h5><ul class="list-disc space-y-1 pl-4"><li>自引き以外のメンバー同士をシステムが最短の循環ルートで自動割り当てし、1回の発送で希望トレカが届くように配送先を指定します。</li><li>※組み合わせの都合上割り当て対象外となった場合は、手元のトレカをそのままお持ち帰りとなります（発送不要）。</li></ul></div></li>
+              <li class="flex items-start gap-2"><span class="shrink-0 rounded-full bg-red-600 px-2 py-0.5 font-bold text-white">1.</span><div><h5 class="font-bold">希望枠を選んで仮予約</h5><ul class="list-disc space-y-1 pl-4"><li>メンバー・グッズ種類・Ver.・賞など、企画に登録された枠を選びます（参加には配送先住所とXアカウントの登録が必要です）。</li><li>募集締切までに最低成立人数に達すると企画が成立します。未達の場合は自動キャンセルされ、購入は不要です。</li></ul></div></li>
+              <li class="flex items-start gap-2"><span class="shrink-0 rounded-full bg-red-600 px-2 py-0.5 font-bold text-white">2.</span><div><h5 class="font-bold">企画成立後、購入用URLから各自で商品を購入・報告</h5><ul class="list-disc space-y-1 pl-4"><li>企画成立後、プッシュ通知・アプリ内通知で対象ショップの購入用URLが届きます。</li><li>指定期限までに商品を購入し、購入完了スクリーンショットを登録してください。</li></ul></div></li>
+              <li class="flex items-start gap-2"><span class="shrink-0 rounded-full bg-red-600 px-2 py-0.5 font-bold text-white">3.</span><div><h5 class="font-bold">到着報告・商品内容の登録</h5><ul class="list-disc space-y-1 pl-4"><li>商品が届いたら到着を報告し、企画の枠に対応する種類・内容を登録してください。</li><li>登録内容に応じてシステムが自動割り当てを行います。企画詳細に表示される発送方法・送料分担ルールをご確認ください。</li></ul></div></li>
+              <li class="flex items-start gap-2"><span class="shrink-0 rounded-full bg-red-600 px-2 py-0.5 font-bold text-white">4.</span><div><h5 class="font-bold">必要な場合は自動割り当て・発送</h5><ul class="list-disc space-y-1 pl-4"><li>交換・分配が必要な企画では、登録内容に応じて送り先を自動指定します。指定がない場合は発送不要です。</li><li>割り当て対象外となった場合は、画面の案内に従ってください。</li></ul></div></li>
               <li class="flex items-start gap-2"><span class="shrink-0 rounded-full bg-red-600 px-2 py-0.5 font-bold text-white">5.</span><div><h5 class="font-bold">発送・受取完了</h5><ul class="list-disc space-y-1 pl-4"><li>マッチング確定から72時間以内に、割り当てられた相手へトレカを発送し、発送伝票（または投函・追跡証明）の写真を登録します。</li><li>※あなたの発送伝票を登録するまで、自分宛てに送ってくれる相手の情報はロックされます。</li><li>双方の受取完了をもって取引終了です。</li></ul></div></li>
             </ol>
           </div>
           <div class="rounded-lg border border-red-300 bg-red-100 p-3 font-bold text-red-900 dark:border-red-800 dark:bg-red-900/40 dark:text-red-100">
-            <p>※個人間のチャットや交渉は一切不要です。システムが自動で割り当てた送り先住所へそのまま発送するだけで希望メンバーのトレカが届きます</p>
-            <p class="mt-2">開封結果の未登録・期限超過は進行の妨げとなるためペナルティ対象となります</p>
+            <p>※個人間のチャットや交渉が不要な企画では、システムが自動で送り先を指定します。参加する商品の種類や分担ルールは企画詳細で確認してください。</p>
+            <p class="mt-2">商品内容の未登録・期限超過は進行の妨げとなるためペナルティ対象となります</p>
           </div>
           <div class="border-t border-red-200 pt-3 dark:border-red-800">
             <h4 class="mb-2 font-black">【必ず守るルール】</h4>
@@ -11181,7 +11181,7 @@ function getAiCardVectors() {
         <p class="text-[12px] font-black text-gray-800">① 同意してから予約</p>
         <label class="flex items-start gap-2 cursor-pointer">
           <input type="checkbox" id="ag-auto-ship-consent" required onchange="toggleAutoGoRulesConsent()" class="mt-0.5 rounded accent-pink-600">
-          <span class="text-[11px] text-gray-700 leading-snug">開封結果を期限内に登録し、発送先が指定されたら指定先へ発送します（住所は発送先に共有されます）</span>
+          <span class="text-[11px] text-gray-700 leading-snug">商品内容を期限内に登録し、発送先が指定されたら指定先へ発送します（住所は発送先に共有されます）</span>
         </label>
         <label class="flex items-start gap-2 cursor-pointer rounded-lg border border-red-200 bg-red-50 p-2.5">
           <input type="checkbox" id="ag-rules-consent" required onchange="toggleAutoGoRulesConsent()" class="mt-0.5 shrink-0 rounded accent-red-600">
@@ -11191,7 +11191,7 @@ function getAiCardVectors() {
 
       <div>
         <div class="flex items-end justify-between mb-2 px-0.5">
-          <p class="text-[12px] font-black text-gray-800">② 希望メンバーを選んで予約</p>
+          <p class="text-[12px] font-black text-gray-800">② 希望枠を選んで予約</p>
           <p class="text-[10px] text-gray-500">今は支払いなし</p>
         </div>
         <div id="ag-member-grid" class="grid grid-cols-1 gap-2"></div>
@@ -11233,8 +11233,8 @@ function getAiCardVectors() {
   </div>
 </div>
 
-<script src="./js/auto-go-home-hero.js?v=20261130homefeedswr1"></script>
-<script src="./js/auto-go.js?v=20261201ag-switcher1"></script>
+<script src="./js/auto-go-home-hero.js?v=20261201merch1"></script>
+<script src="./js/auto-go.js?v=20261201merch1"></script>
 <script src="./js/auto-go-admin-sim.js?v=20261122ship1"></script>
 
 

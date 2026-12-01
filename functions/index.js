@@ -778,6 +778,11 @@ function shuffleArray(list) {
 function allocateAutoGoMember(pool, wantedMember, preferenceOrder) {
   const members = poolMemberList(pool);
   if (!members.length) throw new HttpsError("failed-precondition", "pool has no members");
+  const maxParticipants = Math.max(0, Number(pool.maxParticipants) || 0);
+  const currentTotal = Math.max(0, Number(pool.totalCount) || 0);
+  if (maxParticipants && currentTotal >= maxParticipants) {
+    throw new HttpsError("resource-exhausted", "total participant limit reached");
+  }
   const defaultCap = members.length === 5 ? 4 : members.length === 4 ? 5 : 0;
   const caps = { ...(pool.memberCaps || {}) };
   const counts = { ...(pool.memberCounts || {}) };
@@ -804,9 +809,16 @@ function allocateAutoGoMember(pool, wantedMember, preferenceOrder) {
 
   counts[assigned] += 1;
   const allFilled = members.every((member) => counts[member] >= caps[member]);
-  let targetParticipants = Number(pool.targetParticipants) || members.reduce((sum, member) => sum + caps[member], 0);
+  let targetParticipants = Number(pool.targetParticipants) ||
+    members.reduce((sum, member) => sum + caps[member], 0);
   if (allFilled) {
-    members.forEach((member) => { caps[member] += 3; });
+    let remainingCapacity = maxParticipants
+      ? Math.max(0, maxParticipants - members.reduce((sum, member) => sum + caps[member], 0))
+      : members.length * 3;
+    for (let i = 0; i < members.length * 3 && remainingCapacity > 0; i += 1) {
+      caps[members[i % members.length]] += 1;
+      remainingCapacity -= 1;
+    }
     targetParticipants = members.reduce((sum, member) => sum + caps[member], 0);
   }
   return { assigned, assignedRank, preferenceOrder: order, caps, counts, targetParticipants, members };
@@ -844,7 +856,7 @@ async function confirmAutoGoEntry(poolId, uid, poolData, entryRef) {
   }
   await notify(uid, {
     id: `autogo_purchase_${poolId}`,
-    text: `「${poolData.title || "Auto-GO"}」が成立しました。10時間以内にアルバムを購入し、購入日時とアルバムが確認できる画面を登録してください。購入URL: ${poolData.purchaseUrl || SITE}`,
+    text: `「${poolData.title || "Auto-GO"}」が成立しました。10時間以内に対象商品を購入し、購入日時と商品名が確認できる画面を登録してください。購入URL: ${poolData.purchaseUrl || SITE}`,
     type: "success",
     link: { k: "autogo", id: poolId, purchaseUrl: poolData.purchaseUrl || SITE },
     title: "⚡ Auto-GO共同購入成立"
@@ -1004,13 +1016,13 @@ exports.onAutoGoEntryCreated = onDocumentCreated(
       return;
     }
     if (entry.status === "reserved" && !isAutoGoTestPool(pool) && !isAutoGoDummyUid(uid)) {
-      const priceYen = Number(pool.albumPrice || pool.purchasePrice || 0);
+      const priceYen = Number(pool.unitPriceYen || pool.albumPrice || pool.purchasePrice || 0);
       const priceText = priceYen > 0
         ? `金額の目安: ¥${priceYen.toLocaleString("ja-JP")}（後で自身で購入）`
         : "金額はショップの掲載価格です（後で自身で購入）";
       await notify(uid, {
         id: `autogo_reserved_${event.params.poolId}_${event.params.uid}`,
-        text: `「${pool.title || "Auto-GO"}」に仮予約しました。希望メンバー: ${entry.wantedMember || "未設定"}。${priceText}。最低人数に達すると企画成立し、購入URLが届きます。`,
+        text: `「${pool.title || "Auto-GO"}」に仮予約しました。希望枠: ${entry.wantedMember || "未設定"}。${priceText}。最低人数に達すると企画成立し、購入URLが届きます。`,
         type: "success",
         link: { k: "autogo", id: event.params.poolId },
         title: "✅ Auto-GO予約完了"
@@ -1029,7 +1041,7 @@ exports.onAutoGoEntryCreated = onDocumentCreated(
         pool.createdBy && pool.createdBy !== uid) {
       await notify(String(pool.createdBy), {
         id: `autogo_entry_${event.params.poolId}_${event.params.uid}`,
-        text: `「${pool.title || "Auto-GO"}」に新しい参加申込がありました。希望メンバー: ${entry.wantedMember || "未設定"}。`,
+        text: `「${pool.title || "Auto-GO"}」に新しい参加申込がありました。希望枠: ${entry.wantedMember || "未設定"}。`,
         type: "info",
         link: { k: "autogo", id: event.params.poolId },
         title: "⚡ Auto-GO新規参加申込"
@@ -1126,10 +1138,10 @@ exports.onAutoGoArrivalOrRevealRegistered = onDocumentUpdated(
         pool.createdBy && pool.createdBy !== uid) {
       await notify(String(pool.createdBy), {
         id: `autogo_reveal_report_${event.params.poolId}_${uid}`,
-        text: `「${pool.title || "Auto-GO"}」で参加者が開封結果を登録しました。`,
+        text: `「${pool.title || "Auto-GO"}」で参加者が商品内容を登録しました。`,
         type: "info",
         link: { k: "autogo", id: event.params.poolId },
-        title: "⚡ Auto-GO開封結果の登録"
+        title: "⚡ Auto-GO商品内容の登録"
       });
     }
 
@@ -1141,10 +1153,10 @@ exports.onAutoGoArrivalOrRevealRegistered = onDocumentUpdated(
         .filter((entry) => entry.data().status !== "cancelled")
         .map((entry) => notify(String(entry.data().uid || entry.id), {
           id: `autogo_reveal_${event.params.poolId}`,
-          text: `「${pool.title || "Auto-GO"}」の開封結果登録期間が始まりました。5人目の開封登録から4日後が目安です。全員の登録が完了すると即時マッチングします。`,
+          text: `「${pool.title || "Auto-GO"}」の商品内容登録期間が始まりました。5人目の登録から4日後が目安です。全員の登録が完了すると即時マッチングします。`,
           type: "info",
           link: { k: "autogo", id: event.params.poolId },
-          title: "📦 Auto-GO開封結果の登録開始"
+          title: "📦 Auto-GO商品内容の登録開始"
         })));
     }
 
@@ -1509,7 +1521,7 @@ async function closeAutoGoRevealWindow(poolId, poolRef, poolData, options) {
     }
     return notify(recipientUid, {
       id: `autogo_penalty_${poolId}`,
-      text: `「${poolData.title || "Auto-GO"}」の開封結果が期限内に登録されなかったため、参加枠がキャンセルされました。`,
+      text: `「${poolData.title || "Auto-GO"}」の商品内容が期限内に登録されなかったため、参加枠がキャンセルされました。`,
       type: "admin",
       link: { k: "autogo", id: poolId },
       title: "⚠️ Auto-GO登録期限切れ"
@@ -1793,7 +1805,7 @@ async function applyAutoGoReceiptRegistration(poolId, uid) {
   if (senderUid && senderUid !== uid) {
     await notify(senderUid, {
       id: `autogo_received_${poolId}_${uid}`,
-      text: `Auto-GO「${poolId}」のトレカが相手に受け取られました。`,
+      text: `Auto-GO「${poolId}」の割当商品が相手に受け取られました。`,
       type: "success",
       link: { k: "autogo", id: poolId },
       title: "✅ Auto-GO受取完了"
@@ -1828,7 +1840,7 @@ async function applyAutoGoArrivalRegistration(poolId, uid) {
   });
 }
 
-/** registerAutoGoReveal と同じ開封（トレカ）報告（任意 UID） */
+/** registerAutoGoReveal と同じ商品内容報告（任意 UID） */
 async function applyAutoGoRevealRegistration(poolId, uid, pulledMember) {
   const poolRef = db.collection("auto_go_pools").doc(poolId);
   const entryRef = autoGoEntryRef(poolId, uid);
@@ -2097,12 +2109,6 @@ exports.reserveAutoGoEntry = onCall(async (request) => {
     : null;
   const isWonheeMember = (m) => /ウォンヒ|wonhee/i.test(String(m || ""));
   const existingUserEntriesSnap = await poolRef.collection("entries").where("uid", "==", uid).get();
-  const activeUserEntries = existingUserEntriesSnap.docs
-    .map((d) => ({ id: d.id, ...(d.data() || {}) }))
-    .filter((e) => e.status !== "cancelled");
-  if (isWonheeMember(wantedMember) && activeUserEntries.some((e) => isWonheeMember(e.wantedMember))) {
-    throw new HttpsError("already-exists", "ウォンヒは1人1枠までです（他のメンバーは同一メンバーで複数枠可能です）");
-  }
   const hasPrimaryDoc = existingUserEntriesSnap.docs.some((d) => d.id === uid);
   const entryDocId = hasPrimaryDoc ? `${uid}_${Date.now()}_${Math.random().toString(36).slice(2, 6)}` : uid;
   const entryRef = poolRef.collection("entries").doc(entryDocId);
@@ -2112,12 +2118,13 @@ exports.reserveAutoGoEntry = onCall(async (request) => {
   let duplicateRequest = false;
   let poolForResponse = {};
   await db.runTransaction(async (tx) => {
-    const [poolSnap, entrySnap, userSnap, privateShipSnap, reservationSnap] = await Promise.all([
+    const [poolSnap, entrySnap, userSnap, privateShipSnap, reservationSnap, userEntriesSnap] = await Promise.all([
       tx.get(poolRef),
       tx.get(entryRef),
       tx.get(db.collection("users").doc(uid)),
       tx.get(shippingRef),
-      reservationRef ? tx.get(reservationRef) : Promise.resolve(null)
+      reservationRef ? tx.get(reservationRef) : Promise.resolve(null),
+      tx.get(poolRef.collection("entries").where("uid", "==", uid))
     ]);
     if (!poolSnap.exists) throw new HttpsError("not-found", "pool not found");
     poolForResponse = poolSnap.data();
@@ -2137,6 +2144,13 @@ exports.reserveAutoGoEntry = onCall(async (request) => {
     }
     if (pool.entryLocked === true) {
       throw new HttpsError("failed-precondition", "new entries are temporarily locked by admin");
+    }
+    const activeEntries = userEntriesSnap.docs
+      .map((entry) => entry.data() || {})
+      .filter((entry) => entry.status !== "cancelled" && entry.status !== "canceled");
+    const maxEntriesPerUser = Math.max(0, Number(pool.maxEntriesPerUser) || 0);
+    if (maxEntriesPerUser && activeEntries.length >= maxEntriesPerUser) {
+      throw new HttpsError("resource-exhausted", "per-user entry limit reached");
     }
     if (!["recruiting", "activating", "active"].includes(pool.status) || pool.recruitmentClosedAt) {
       throw new HttpsError("failed-precondition", "recruitment is closed");
@@ -2168,7 +2182,9 @@ exports.reserveAutoGoEntry = onCall(async (request) => {
     const alloc = allocateAutoGoMember(pool, wantedMember, [wantedMember]);
     assignedMember = alloc.assigned;
     assignedRank = alloc.assignedRank;
-    if (isWonheeMember(assignedMember) && activeUserEntries.some((e) => isWonheeMember(e.wantedMember))) {
+    const usesAlbumMemberSlots = !pool.productCategory || pool.productCategory === "album_bonus";
+    if (usesAlbumMemberSlots && isWonheeMember(assignedMember) &&
+        activeEntries.some((e) => isWonheeMember(e.wantedMember))) {
       throw new HttpsError("already-exists", "ウォンヒは1人1枠までです");
     }
     tx.update(poolRef, {
@@ -2211,7 +2227,7 @@ exports.reserveAutoGoEntry = onCall(async (request) => {
     }).catch(() => {});
     return { ok: true, wantedMember: assignedMember, albumPrice: null, test: true };
   }
-  const priceYen = Number(pool.albumPrice || pool.purchasePrice || 0);
+  const priceYen = Number(pool.unitPriceYen || pool.albumPrice || pool.purchasePrice || 0);
   return { ok: true, wantedMember: assignedMember, albumPrice: priceYen || null };
 });
 
@@ -2371,7 +2387,7 @@ exports.registerAutoGoShipment = onCall(async (request) => {
     });
     await notify(notifyUid, {
       id: `autogo_incoming_${poolId}_${request.auth.uid}`,
-      text: `Auto-GOのトレカが発送されました。追跡番号: ${trackingNumber}`,
+      text: `Auto-GOの割当商品が発送されました。追跡番号: ${trackingNumber}`,
       type: "info",
       link: { k: "autogo", id: poolId },
       title: "📦 Auto-GO発送通知"
@@ -3644,7 +3660,7 @@ exports.adminSimAutoGoDummyShipments = onCall({
     if (notifyUid && !isAutoGoDummyUid(notifyUid)) {
       await notify(notifyUid, {
         id: "autogo_incoming_" + poolId + "_" + entry.uid,
-        text: "Auto-GOのトレカが発送されました。追跡番号: " + trackingNumber,
+        text: "Auto-GOの割当商品が発送されました。追跡番号: " + trackingNumber,
         type: "info",
         link: { k: "autogo", id: poolId },
         title: "📦 Auto-GO発送通知"
