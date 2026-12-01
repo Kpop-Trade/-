@@ -26,6 +26,7 @@
   let unsubPoolsList = null;
   let unsubPool = null;
   let purchaseSubmitting = false;
+  let shipmentSubmitting = false;
   let pendingShipmentPreview = null;
   let shippingPhotoPreviewUrl = "";
 
@@ -2217,7 +2218,7 @@ window.triggerAutoGoRecruitmentCloseIfNeeded = function(poolId, poolData) {
                           <input id="ag-shipping-proof-camera" type="file" accept="image/*" capture="environment" class="hidden" onchange="previewAutoGoShippingPhoto(this)">
                         </label>
                       </div>
-                    </div><button type="button" onclick="markAutoGoShipped()" class="w-full border border-gray-300 text-gray-900 text-[11px] font-medium py-2">写真を登録して発送完了</button></div>`
+                    </div><button id="ag-shipping-submit" type="button" onclick="markAutoGoShipped()" class="w-full border border-gray-300 text-gray-900 text-[11px] font-medium py-2">写真を登録して発送完了</button></div>`
                 }
                 ${currentEntryData.receivedDone
                   ? `<div class="text-center text-[11px] text-gray-600 py-2">受取完了</div>`
@@ -3008,6 +3009,7 @@ window.previewAutoGoShippingPhoto = function(input) {
 };
 
 window.markAutoGoShipped = async function(entryId = activeEntryId) {
+  if (shipmentSubmitting) return;
   const trackingInput = document.getElementById("ag-shipping-tracking");
   const trackingNumber = String(trackingInput?.value || "").replace(/\D/g, "");
   if (trackingInput) trackingInput.value = trackingNumber;
@@ -3030,7 +3032,14 @@ window.markAutoGoShipped = async function(entryId = activeEntryId) {
     alert("発送対象の予約情報が見つかりません。画面を開き直してください。");
     return;
   }
+  shipmentSubmitting = true;
+  const submitButton = document.getElementById("ag-shipping-submit");
+  if (submitButton) {
+    submitButton.disabled = true;
+    submitButton.textContent = "発送報告中...";
+  }
   const previousEntry = { ...currentEntryData };
+  const shipmentPoolId = activePoolId;
   const objectUrl = file ? (shippingPhotoPreviewUrl || URL.createObjectURL(file)) : "";
   const patch = {
     shippedDone: true,
@@ -3042,6 +3051,7 @@ window.markAutoGoShipped = async function(entryId = activeEntryId) {
     shippingProofUrl: objectUrl || existingProofUrl
   };
   const syncEntryState = (entry) => {
+    if (activePoolId !== shipmentPoolId) return;
     let updated = false;
     currentUserEntries = currentUserEntries.map((current) => {
       if (current.id !== entryId) return current;
@@ -3055,41 +3065,44 @@ window.markAutoGoShipped = async function(entryId = activeEntryId) {
       window.__agCurrentEntryData = currentEntryData;
     }
   };
-  pendingShipmentPreview = { poolId: activePoolId, entryId, objectUrl, patch };
+  pendingShipmentPreview = { poolId: shipmentPoolId, entryId, objectUrl, patch };
   syncEntryState({ ...previousEntry, ...patch });
   renderAutoGoUI();
   let shipmentRegistered = false;
   let uploadedProofUrl = existingProofUrl;
+  let uploadedProofHash = currentEntryData?.shippingProofHash || "";
   try {
     const refs = window.__autoGoRefs;
     if (file) {
       const dataUrl = await readAutoGoEvidence(file);
-      const uploadResult = await refs.uploadAutoGoEvidence({ poolId: activePoolId, entryId, kind: "shipping", dataUrl });
+      const uploadResult = await refs.uploadAutoGoEvidence({ poolId: shipmentPoolId, entryId, kind: "shipping", dataUrl });
       if (uploadResult?.url && uploadResult.url !== "inline") {
         uploadedProofUrl = uploadResult.url;
-      } else if (refs.getDoc && refs.doc) {
-        const savedEntry = await refs.getDoc(refs.doc(refs.db, "auto_go_pools", activePoolId, "entries", entryId));
-        if (savedEntry.exists() && (savedEntry.data().shippingPhotoUrl || savedEntry.data().shippingProofUrl)) {
-          uploadedProofUrl = savedEntry.data().shippingPhotoUrl || savedEntry.data().shippingProofUrl;
-        }
+        uploadedProofHash = String(uploadResult.hash || "");
       }
       if (!uploadedProofUrl || uploadedProofUrl === "inline") throw new Error("発送写真を保存できませんでした。もう一度お試しください。");
+      if (!/^[a-f0-9]{64}$/i.test(uploadedProofHash)) {
+        throw new Error("発送写真のアップロードを確認できませんでした。もう一度お試しください。");
+      }
       patch.shippingPhotoUrl = uploadedProofUrl;
       patch.shippingProofUrl = uploadedProofUrl;
+      patch.shippingProofHash = uploadedProofHash;
       syncEntryState({
         ...(currentUserEntries.find((entry) => entry.id === entryId) || previousEntry),
         shippingPhotoUrl: uploadedProofUrl,
-        shippingProofUrl: uploadedProofUrl
+        shippingProofUrl: uploadedProofUrl,
+        shippingProofHash: uploadedProofHash
       });
       renderAutoGoUI();
     }
     await refs.registerAutoGoShipment({
-      poolId: activePoolId,
+      poolId: shipmentPoolId,
       entryId,
       trackingNumber,
       shippingMethod,
       shippingMemo,
-      shippingPhotoUrl: uploadedProofUrl
+      shippingPhotoUrl: uploadedProofUrl,
+      shippingPhotoHash: uploadedProofHash
     });
     shipmentRegistered = true;
     syncEntryState({
@@ -3098,7 +3111,8 @@ window.markAutoGoShipped = async function(entryId = activeEntryId) {
       shippedDone: true,
       shippedAt: new Date(),
       shippingPhotoUrl: uploadedProofUrl,
-      shippingProofUrl: uploadedProofUrl
+      shippingProofUrl: uploadedProofUrl,
+      shippingProofHash: uploadedProofHash
     });
     clearPendingShipmentPreview();
     if (shippingPhotoPreviewUrl) {
@@ -3107,7 +3121,7 @@ window.markAutoGoShipped = async function(entryId = activeEntryId) {
     }
     renderAutoGoUI();
     try {
-      const savedEntry = await refs.getDoc(refs.doc(refs.db, "auto_go_pools", activePoolId, "entries", entryId));
+      const savedEntry = await refs.getDoc(refs.doc(refs.db, "auto_go_pools", shipmentPoolId, "entries", entryId));
       if (savedEntry.exists()) {
         const savedData = { id: entryId, ...(savedEntry.data() || {}) };
         syncEntryState(savedData);
@@ -3125,7 +3139,11 @@ window.markAutoGoShipped = async function(entryId = activeEntryId) {
     }
     const restoredEntry = {
       ...previousEntry,
-      ...(uploadedProofUrl ? { shippingPhotoUrl: uploadedProofUrl, shippingProofUrl: uploadedProofUrl } : {})
+      ...(uploadedProofUrl ? {
+        shippingPhotoUrl: uploadedProofUrl,
+        shippingProofUrl: uploadedProofUrl,
+        shippingProofHash: uploadedProofHash
+      } : {})
     };
     syncEntryState(restoredEntry);
     clearPendingShipmentPreview();
@@ -3135,6 +3153,13 @@ window.markAutoGoShipped = async function(entryId = activeEntryId) {
     }
     renderAutoGoUI();
     alert("発送報告に失敗しました: " + (error?.message || error));
+  } finally {
+    shipmentSubmitting = false;
+    const currentButton = document.getElementById("ag-shipping-submit");
+    if (currentButton) {
+      currentButton.disabled = false;
+      currentButton.textContent = "写真を登録して発送完了";
+    }
   }
 };
 

@@ -1708,11 +1708,17 @@ exports.processAutoGoDeadlines = onSchedule({
   }
 });
 
-/**
- * 購入証明画像の保存（GCS → 失敗時 Firestore inline）。
- * 本番 uploadAutoGoEvidence(kind=purchase) と同一ロジック。
- */
-async function saveAutoGoPurchaseProofImage(poolId, uid, buffer, imageType, logLabel, entryId = uid, kind = "purchase") {
+/** Auto-GOの購入・開封・発送証拠画像を同じGCS/inline経路で保存する。 */
+async function saveAutoGoPurchaseProofImage(
+  poolId,
+  uid,
+  buffer,
+  imageType,
+  logLabel,
+  entryId = uid,
+  kind = "purchase",
+  options = {}
+) {
   const entryRef = autoGoEntryRef(poolId, entryId);
   const extension = imageType === "jpeg" ? "jpg" : imageType;
   const path = `auto-go/${poolId}/${entryId}/${kind}-${Date.now()}.${extension}`;
@@ -1757,29 +1763,32 @@ async function saveAutoGoPurchaseProofImage(poolId, uid, buffer, imageType, logL
     if (buffer.length > MAX_INLINE) {
       throw new HttpsError(
         "resource-exhausted",
-        "failed to save purchase image (storage unavailable, image too large for fallback). please retry with a smaller screenshot"
+        "failed to save image (storage unavailable, image too large for fallback). please retry with a smaller image"
       );
     }
     url = `data:image/${imageType};base64,${buffer.toString("base64")}`;
     console.warn((logLabel || "saveAutoGoPurchaseProofImage") + " falling back to Firestore inline image", {
-      kind: "purchase",
+      kind,
       bytes: buffer.length,
       storageError: lastStorageError && lastStorageError.message ? lastStorageError.message : String(lastStorageError || "")
     });
   }
 
-  const prefix = kind === "reveal" ? "revealPhoto" : "purchaseProof";
+  const prefix = kind === "reveal" ? "revealPhoto" :
+    kind === "shipping" ? "shippingPhoto" : "purchaseProof";
   const patch = {
     [`${prefix}Url`]: url,
     [`${prefix}SavedAt`]: FV.serverTimestamp(),
     [`${prefix}Storage`]: url.startsWith("data:") ? "firestore" : "gcs"
   };
+  if (kind === "shipping") patch.shippingProofUrl = url;
   if (!url.startsWith("data:")) patch[`${prefix}Path`] = path;
-  await entryRef.update(patch);
+  if (options.persist !== false) await entryRef.update(patch);
   return {
-    url: url.startsWith("data:") ? "inline" : url,
+    url: options.persist === false || !url.startsWith("data:") ? url : "inline",
     storage: url.startsWith("data:") ? "firestore" : "gcs",
-    path: url.startsWith("data:") ? null : path
+    path: url.startsWith("data:") ? null : path,
+    bucketName: bucket ? bucket.name : null
   };
 }
 
@@ -2072,99 +2081,67 @@ exports.uploadAutoGoEvidence = onCall({
     );
   }
 
-  const extension = imageType === "jpeg" ? "jpg" : imageType;
-  const path = `auto-go/${poolId}/${entryId}/${kind}-${Date.now()}.${extension}`;
-  const token = randomUUID();
-
-  async function saveToStorageBucket(bucketName) {
-    const bucket = admin.storage().bucket(bucketName);
-    await bucket.file(path).save(buffer, {
-      resumable: false,
-      validation: false,
-      metadata: {
-        contentType: `image/${imageType}`,
-        cacheControl: "private, max-age=0",
-        metadata: { firebaseStorageDownloadTokens: token }
-      }
-    });
-    return bucket;
-  }
-
-  let bucket = null;
-  let lastStorageError = null;
-  for (const bucketName of STORAGE_BUCKET_CANDIDATES) {
-    try {
-      bucket = await saveToStorageBucket(bucketName);
-      lastStorageError = null;
-      break;
-    } catch (storageError) {
-      lastStorageError = storageError;
-      console.error("uploadAutoGoEvidence storage save failed:", bucketName, storageError && storageError.message ? storageError.message : storageError);
-    }
-  }
-
-  let url = "";
-  if (bucket) {
-    url = `https://firebasestorage.googleapis.com/v0/b/${bucket.name}/o/${encodeURIComponent(path)}?alt=media&token=${token}`;
-  } else {
-    const MAX_INLINE = 700 * 1024;
-    if (buffer.length > MAX_INLINE) {
-      throw new HttpsError(
-        "resource-exhausted",
-        "failed to save purchase image (storage unavailable, image too large for fallback). please retry with a smaller screenshot"
-      );
-    }
-    url = `data:image/${imageType};base64,${buffer.toString("base64")}`;
-    console.warn("uploadAutoGoEvidence falling back to Firestore inline image", {
-      kind,
-      bytes: buffer.length,
-      storageError: lastStorageError && lastStorageError.message ? lastStorageError.message : String(lastStorageError || "")
-    });
-  }
-
+  const uploaded = await saveAutoGoPurchaseProofImage(
+    poolId,
+    uid,
+    buffer,
+    imageType,
+    "uploadAutoGoEvidence",
+    entryId,
+    "shipping",
+    { persist: false }
+  );
   const hash = createHash("sha256").update(buffer).digest("hex");
   const hashRef = db.collection("auto_go_shipping_hashes").doc(hash);
+  let result;
   try {
-    await db.runTransaction(async (tx) => {
+    result = await db.runTransaction(async (tx) => {
       const [hashSnap, currentEntry] = await Promise.all([
         tx.get(hashRef),
         tx.get(entryRef)
       ]);
-      if (hashSnap.exists) {
-        throw new HttpsError("already-exists", "shipping image has already been used");
-      }
-      if (!currentEntry.exists || currentEntry.data().status !== "matched" ||
-          !currentEntry.data().shipToAddress) {
+      if (!currentEntry.exists || String(currentEntry.data().uid || currentEntry.id) !== uid ||
+          currentEntry.data().status !== "matched" || !currentEntry.data().shipToAddress) {
         throw new HttpsError("failed-precondition", "shipping evidence is no longer expected");
+      }
+      if (hashSnap.exists) {
+        const previous = hashSnap.data() || {};
+        if (previous.poolId === poolId && previous.uid === uid &&
+            previous.entryId === entryId && previous.kind === "shipping" && previous.url) {
+          return { url: previous.url, duplicate: true };
+        }
+        throw new HttpsError("already-exists", "shipping image has already been used");
       }
       tx.create(hashRef, {
         poolId,
         uid,
+        entryId,
         kind: "shipping",
         sha256: hash,
-        storagePath: url.startsWith("data:") ? "inline" : path,
+        url: uploaded.url,
+        storagePath: uploaded.path || "inline",
         createdAt: FV.serverTimestamp()
       });
-      const shipPatch = {
-        shippingPhotoUrl: url,
-        shippingProofUrl: url,
-        shippingProofHash: hash,
-        shippingProofSavedAt: FV.serverTimestamp(),
-        shippingProofStorage: url.startsWith("data:") ? "firestore" : "gcs"
-      };
-      tx.update(entryRef, shipPatch);
+      return { url: uploaded.url, duplicate: false };
     });
   } catch (error) {
-    if (bucket) {
-      try {
-        await bucket.file(path).delete({ ignoreNotFound: true });
-      } catch (cleanupError) {
-        console.error("Duplicate shipping evidence cleanup failed:", cleanupError);
-      }
+    if (uploaded.path && uploaded.bucketName) {
+      await admin.storage().bucket(uploaded.bucketName).file(uploaded.path)
+        .delete({ ignoreNotFound: true })
+        .catch((cleanupError) => console.error("Shipping evidence cleanup failed:", cleanupError));
     }
     throw error;
   }
-  return { url: url.startsWith("data:") ? "inline" : url, storage: url.startsWith("data:") ? "firestore" : "gcs" };
+  if (result.duplicate && uploaded.path && uploaded.bucketName) {
+    await admin.storage().bucket(uploaded.bucketName).file(uploaded.path)
+      .delete({ ignoreNotFound: true })
+      .catch((error) => console.warn("Duplicate shipping evidence cleanup failed:", error));
+  }
+  return {
+    url: result.url,
+    hash,
+    storage: result.url.startsWith("data:") ? "firestore" : "gcs"
+  };
 });
 
 exports.registerAutoGoPurchase = onCall(async (request) => {
@@ -2444,6 +2421,7 @@ exports.registerAutoGoShipment = onCall(async (request) => {
   const poolId = String(data.poolId || "");
   const entryId = resolveAutoGoEntryId(data.entryId, request.auth.uid);
   const shippingPhotoUrl = String(data.shippingPhotoUrl || "");
+  const shippingPhotoHash = String(data.shippingPhotoHash || "");
   if (!/^[\w-]{1,120}$/.test(poolId)) throw new HttpsError("invalid-argument", "invalid pool");
   const trackingNumber = String((request.data || {}).trackingNumber || "").replace(/\D/g, "");
   const shippingMethod = String((request.data || {}).shippingMethod || "").trim();
@@ -2457,15 +2435,38 @@ exports.registerAutoGoShipment = onCall(async (request) => {
   if (!shippingPhotoUrl || shippingPhotoUrl.length > 2000000) {
     throw new HttpsError("invalid-argument", "発送完了写真を登録してください。");
   }
+  if (!/^[a-f0-9]{64}$/i.test(shippingPhotoHash)) {
+    throw new HttpsError("invalid-argument", "発送完了写真のアップロードをやり直してください。");
+  }
   const entryRef = autoGoEntryRef(poolId, entryId);
   const entriesRef = entryRef.parent;
+  const photoHashRef = db.collection("auto_go_shipping_hashes").doc(shippingPhotoHash);
   let notifyUid = "";
   await db.runTransaction(async (tx) => {
-    const [snap, entriesSnap] = await Promise.all([tx.get(entryRef), tx.get(entriesRef)]);
+    const [snap, entriesSnap, photoHashSnap] = await Promise.all([
+      tx.get(entryRef),
+      tx.get(entriesRef),
+      tx.get(photoHashRef)
+    ]);
     if (!snap.exists || String(snap.data().uid || snap.id) !== request.auth.uid ||
-        snap.data().status !== "matched" || !snap.data().shipToAddress ||
-        (snap.data().shippingPhotoUrl || snap.data().shippingProofUrl) !== shippingPhotoUrl) {
+        snap.data().status !== "matched" || !snap.data().shipToAddress) {
       throw new HttpsError("failed-precondition", "発送完了写真を先にアップロードしてください。");
+    }
+    const savedPhotoUrl = snap.data().shippingPhotoUrl || snap.data().shippingProofUrl;
+    if (savedPhotoUrl && savedPhotoUrl !== shippingPhotoUrl) {
+      throw new HttpsError("failed-precondition", "発送完了写真を先にアップロードしてください。");
+    }
+    if (!photoHashSnap.exists) {
+      throw new HttpsError("failed-precondition", "発送写真のアップロードを確認できませんでした。");
+    }
+    const photoRecord = photoHashSnap.data() || {};
+    if (photoRecord.poolId !== poolId || photoRecord.uid !== request.auth.uid ||
+        photoRecord.kind !== "shipping" ||
+        (photoRecord.entryId && photoRecord.entryId !== entryId) ||
+        (photoRecord.url && photoRecord.url !== shippingPhotoUrl) ||
+        (!photoRecord.url &&
+          (snap.data().shippingPhotoUrl || snap.data().shippingProofUrl) !== shippingPhotoUrl)) {
+      throw new HttpsError("permission-denied", "発送写真がこのエントリー用にアップロードされていません。");
     }
     const duplicate = entriesSnap.docs.some((entry) =>
       entry.id !== entryId &&
@@ -2489,8 +2490,12 @@ exports.registerAutoGoShipment = onCall(async (request) => {
       shippingMethod,
       shippingMemo,
       shippingPhotoUrl,
-      shippingProofUrl: shippingPhotoUrl
+      shippingProofUrl: shippingPhotoUrl,
+      shippingProofHash: shippingPhotoHash,
+      shippingProofSavedAt: FV.serverTimestamp(),
+      shippingProofStorage: shippingPhotoUrl.startsWith("data:") ? "firestore" : "gcs"
     });
+    tx.update(photoHashRef, { entryId, usedAt: FV.serverTimestamp() });
     // 受取側が他人のエントリーを読まなくても追跡できるようコピー
     if (receiverRef) {
       notifyUid = String(receiver?.uid || receiverRef.id);
