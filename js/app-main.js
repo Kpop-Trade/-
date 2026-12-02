@@ -100,6 +100,7 @@ window.__autoGoRefs = {
   registerAutoGoReceipt: httpsCallable(getFunctions(app, "asia-northeast1"), "registerAutoGoReceipt"),
   adminRemoveAutoGoEntry: httpsCallable(getFunctions(app, "asia-northeast1"), "adminRemoveAutoGoEntry"),
   adminInjectAutoGoDummies: httpsCallable(getFunctions(app, "asia-northeast1"), "adminInjectAutoGoDummies", { timeout: 120000 }),
+  adminRemoveAutoGoDummies: httpsCallable(getFunctions(app, "asia-northeast1"), "adminRemoveAutoGoDummies", { timeout: 120000 }),
   adminResetAutoGoTestPool: httpsCallable(getFunctions(app, "asia-northeast1"), "adminResetAutoGoTestPool", { timeout: 120000 }),
   adminSetAutoGoEntryLock: httpsCallable(getFunctions(app, "asia-northeast1"), "adminSetAutoGoEntryLock"),
   adminForceCancelAutoGoPool: httpsCallable(getFunctions(app, "asia-northeast1"), "adminForceCancelAutoGoPool", { timeout: 120000 }),

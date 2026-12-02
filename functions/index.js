@@ -3221,7 +3221,7 @@ exports.adminRemoveAutoGoEntry = onCall(async (request) => {
   return { ok: true };
 });
 
-/** テスト用：ダミー参加者を1人〜N人、本番と同じ枠カウント経路で投入 */
+/** テスト用：ダミー参加者を1人〜N人、本番と同じ枠カウント経路で投入。本番プールでも管理者は追加できる */
 exports.adminInjectAutoGoDummies = onCall({ timeoutSeconds: 120 }, async (request) => {
   assertAdmin(request);
   const data = request.data || {};
@@ -3253,9 +3253,6 @@ exports.adminInjectAutoGoDummies = onCall({ timeoutSeconds: 120 }, async (reques
         const poolSnap = await tx.get(poolRef);
         if (!poolSnap.exists) throw new HttpsError("not-found", "pool not found");
         const pool = poolSnap.data();
-        if (!isAutoGoTestPool(pool)) {
-          throw new HttpsError("failed-precondition", "not a test pool");
-        }
         if (pool.entryLocked === true || pool.recruitmentClosedAt) {
           throw new HttpsError("failed-precondition", "recruitment locked/closed");
         }
@@ -3353,6 +3350,71 @@ exports.adminInjectAutoGoDummies = onCall({ timeoutSeconds: 120 }, async (reques
   }).catch(() => {});
 
   return { ok: true, injected, results };
+});
+
+/** 未マッチのbotだけを新しい順に外す。マッチ済みの本番参加者は触らない */
+exports.adminRemoveAutoGoDummies = onCall({ timeoutSeconds: 120 }, async (request) => {
+  assertAdmin(request);
+  const data = request.data || {};
+  const poolId = String(data.poolId || "");
+  const count = Math.min(50, Math.max(1, Number(data.count) || 1));
+  if (!/^[\w-]{1,120}$/.test(poolId)) throw new HttpsError("invalid-argument", "invalid pool");
+
+  const poolRef = db.collection("auto_go_pools").doc(poolId);
+  const poolSnap0 = await poolRef.get();
+  if (!poolSnap0.exists) throw new HttpsError("not-found", "pool not found");
+
+  const entriesSnap = await poolRef.collection("entries").get();
+  const removable = entriesSnap.docs
+    .map((docSnap) => ({ id: docSnap.id, ...(docSnap.data() || {}) }))
+    .filter((entry) => {
+      const dummy = entry.isDummy === true || isAutoGoDummyUid(entry.id);
+      const blocked = ["cancelled", "unshipped_penalty", "matched"].includes(entry.status)
+        || entry.shippedAt || entry.receivedDone || entry.matchRoomId;
+      return dummy && !blocked;
+    })
+    .sort((first, second) => (Number(second.entrySeq) || 0) - (Number(first.entrySeq) || 0))
+    .slice(0, count);
+
+  let removed = 0;
+  for (const entry of removable) {
+    const didRemove = await db.runTransaction(async (tx) => {
+      const poolSnap = await tx.get(poolRef);
+      const entryRef = poolRef.collection("entries").doc(entry.id);
+      const entrySnap = await tx.get(entryRef);
+      if (!poolSnap.exists || !entrySnap.exists) return false;
+      const current = entrySnap.data() || {};
+      const blocked = ["cancelled", "unshipped_penalty", "matched"].includes(current.status)
+        || current.shippedAt || current.receivedDone || current.matchRoomId;
+      if (blocked) return false;
+      const pool = poolSnap.data() || {};
+      const counts = { ...(pool.memberCounts || {}) };
+      if (current.wantedMember) {
+        counts[current.wantedMember] = Math.max(0, (Number(counts[current.wantedMember]) || 0) - 1);
+      }
+      tx.update(poolRef, {
+        totalCount: Math.max(0, (Number(pool.totalCount) || 0) - 1),
+        memberCounts: counts
+      });
+      tx.update(entryRef, {
+        status: "cancelled",
+        cancellationReason: "admin_removed_dummy",
+        adminRemovedBy: request.auth.uid,
+        adminRemovedAt: FV.serverTimestamp()
+      });
+      return true;
+    });
+    if (didRemove) removed += 1;
+  }
+
+  await writeAutoGoAuditLog(poolId, {
+    action: "dummy_remove_batch",
+    actorUid: request.auth.uid,
+    removed,
+    requested: count
+  }).catch(() => {});
+
+  return { ok: true, removed, requested: count };
 });
 
 /** テスト用プールとダミー／監査ログを完全削除 */

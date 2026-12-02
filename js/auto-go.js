@@ -4106,7 +4106,7 @@ window.runAdminAutoGoDummyInject = async function(poolId, count, fillToMin) {
       throw new Error("Functionsが未初期化です");
     }
     if (typeof showToast === "function") showToast("ダミー参加者を投入中...", "info");
-    const fn = refs.httpsCallable(refs.functions, "adminInjectAutoGoDummy");
+    const fn = refs.httpsCallable(refs.functions, "adminInjectAutoGoDummies");
     const res = await fn({ poolId, count: Number(count || 1), fillToMin: !!fillToMin });
     const data = (res && res.data) || {};
     if (typeof showToast === "function") {

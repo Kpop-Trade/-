@@ -159,16 +159,13 @@
           const poolSnap = await tx.get(poolRef);
           if (!poolSnap.exists()) throw new Error("プールが見つかりません");
           const pool = poolSnap.data() || {};
-          if (!isTestPoolData(pool)) throw new Error("テストプール（isTest / [TEST]）だけ投入できます");
           if (pool.entryLocked === true || pool.recruitmentClosedAt) {
             throw new Error("エントリー停止中／募集終了です");
           }
           if (!["recruiting", "activating", "active"].includes(String(pool.status || ""))) {
             throw new Error("このステータスでは投入できません: " + pool.status);
           }
-          // 古いテストプールで isTest 欠落している場合は補完
           const patch = {};
-          if (pool.isTest !== true) patch.isTest = true;
           if (fillToMin) {
             const minCount = Number(pool.minThreshold || pool.minParticipants || 20);
             if (Number(pool.totalCount || 0) >= minCount) return null;
@@ -234,7 +231,7 @@
 
   function shouldFallbackToFirestore(error) {
     const blob = (String(error?.code || "") + " " + String(error?.message || "")).toLowerCase();
-    return /not-found|not_found|unimplemented|unavailable|internal|cors|failed to fetch|deadline|timeout|404|does not exist|not been deployed/.test(blob);
+    return /not-found|not_found|unimplemented|unavailable|internal|cors|failed to fetch|deadline|timeout|404|does not exist|not been deployed|not a test pool|テストプール/.test(blob);
   }
 
   window.adminInjectAutoGoDummies = async function (poolId, count, fillToMin) {
@@ -271,6 +268,82 @@
     } catch (error) {
       console.error(error);
       toast("ダミー投入失敗: " + callableErrorText(error), "error");
+    }
+  };
+
+  async function removeDummiesViaFirestore(poolId, count) {
+    const refs = agRefs();
+    const poolRef = refs.doc(refs.db, "auto_go_pools", poolId);
+    const snap = await refs.getDocs(refs.collection(refs.db, "auto_go_pools", poolId, "entries"));
+    const wanted = Math.min(50, Math.max(1, Number(count) || 1));
+    const targets = snap.docs
+      .map((docSnap) => ({ id: docSnap.id, ...(docSnap.data() || {}) }))
+      .filter((entry) => {
+        const dummy = entry.isDummy === true || String(entry.id || "").startsWith("dummy_");
+        const blocked = ["cancelled", "unshipped_penalty", "matched"].includes(entry.status)
+          || entry.shippedAt || entry.receivedDone || entry.matchRoomId;
+        return dummy && !blocked;
+      })
+      .sort((first, second) => (Number(second.entrySeq) || 0) - (Number(first.entrySeq) || 0))
+      .slice(0, wanted);
+    let removed = 0;
+    for (const entry of targets) {
+      const didRemove = await refs.runTransaction(refs.db, async (tx) => {
+        const poolSnap = await tx.get(poolRef);
+        const entryRef = refs.doc(refs.db, "auto_go_pools", poolId, "entries", entry.id);
+        const entrySnap = await tx.get(entryRef);
+        if (!poolSnap.exists() || !entrySnap.exists()) return false;
+        const current = entrySnap.data() || {};
+        const blocked = ["cancelled", "unshipped_penalty", "matched"].includes(current.status)
+          || current.shippedAt || current.receivedDone || current.matchRoomId;
+        if (blocked) return false;
+        const pool = poolSnap.data() || {};
+        const counts = { ...(pool.memberCounts || {}) };
+        if (current.wantedMember) counts[current.wantedMember] = Math.max(0, (Number(counts[current.wantedMember]) || 0) - 1);
+        tx.update(poolRef, {
+          totalCount: Math.max(0, (Number(pool.totalCount) || 0) - 1),
+          memberCounts: counts
+        });
+        tx.update(entryRef, {
+          status: "cancelled",
+          cancellationReason: "admin_removed_dummy",
+          adminRemovedAt: refs.serverTimestamp ? refs.serverTimestamp() : new Date()
+        });
+        return true;
+      });
+      if (didRemove) removed += 1;
+    }
+    return { ok: true, removed, via: "firestore" };
+  }
+
+  window.adminRemoveAutoGoDummies = async function (poolId, count) {
+    if (!isAgAdmin()) { toast("管理者権限が必要です", "error"); return; }
+    if (!poolId) { toast("プールIDがありません", "error"); return; }
+    const n = Math.min(50, Math.max(1, Number(count) || 1));
+    toast(`bot ${n}人を外しています…`, "info");
+    const fn = agRefs().adminRemoveAutoGoDummies;
+    try {
+      let data = null;
+      if (typeof fn === "function") {
+        try {
+          const res = await fn({ poolId, count: n });
+          data = res?.data || res || {};
+          data.via = data.via || "functions";
+        } catch (callErr) {
+          console.warn("adminRemoveAutoGoDummies callable failed, trying Firestore:", callErr);
+          if (!shouldFallbackToFirestore(callErr)) throw callErr;
+          data = await removeDummiesViaFirestore(poolId, n);
+        }
+      } else {
+        data = await removeDummiesViaFirestore(poolId, n);
+      }
+      const removed = Number(data && data.removed) || 0;
+      toast(removed ? `bot ${removed}人を外しました` : "外せる未マッチのbotがいません", removed ? "success" : "error");
+      if (typeof window.renderAdminAutoGoPanel === "function") await window.renderAdminAutoGoPanel();
+      return data;
+    } catch (error) {
+      console.error(error);
+      toast("bot削除失敗: " + callableErrorText(error), "error");
     }
   };
 
@@ -1037,6 +1110,26 @@
     const isTest = isTestPoolData(pool);
     const locked = pool.entryLocked === true;
     const members = (pool.memberNames || pool.members || []).join("|");
+    const entries = Array.isArray(pool.entries) ? pool.entries : [];
+    const botCount = entries.filter((entry) => {
+      const uid = String((entry && (entry.uid || entry.id)) || "");
+      const dummy = entry && (entry.isDummy === true || uid.startsWith("dummy_"));
+      return dummy && !["cancelled", "unshipped_penalty"].includes(entry.status);
+    }).length;
+    const botBlock = `
+      <div class="mt-2 rounded-2xl border border-slate-300 bg-white p-3 space-y-2">
+        <div class="flex items-center justify-between gap-2">
+          <p class="text-[11px] font-black text-slate-900">bot参加者</p>
+          <span class="text-[10px] font-bold text-slate-500">${isTest ? "テスト" : "本番"} · いま ${botCount}人</span>
+        </div>
+        <div class="grid grid-cols-4 gap-2">
+          <button type="button" onclick="window.adminRemoveAutoGoDummies('${id}',1)" class="min-h-[44px] rounded-xl bg-white border border-slate-300 text-[12px] font-black text-slate-800">−1</button>
+          <button type="button" onclick="window.adminRemoveAutoGoDummies('${id}',5)" class="min-h-[44px] rounded-xl bg-white border border-slate-300 text-[12px] font-black text-slate-800">−5</button>
+          <button type="button" onclick="window.adminInjectAutoGoDummies('${id}',1,false)" class="min-h-[44px] rounded-xl bg-slate-900 text-white text-[12px] font-black">+1</button>
+          <button type="button" onclick="window.adminInjectAutoGoDummies('${id}',5,false)" class="min-h-[44px] rounded-xl bg-slate-900 text-white text-[12px] font-black">+5</button>
+        </div>
+        <p class="text-[9px] text-slate-500 leading-relaxed">本番プールでも追加できます。減らすときは、まだマッチしていないbotだけを外します。</p>
+      </div>`;
     const testBlock = isTest ? `
       <div class="mt-2 rounded-2xl border-2 border-dashed border-amber-300 bg-amber-50/90 p-3 space-y-2">
         <div class="flex items-center justify-between gap-2">
@@ -1100,7 +1193,7 @@
         <p class="text-[9px] text-fuchsia-900">開封登録済みの全エントリーを対象に、管理者権限でマッチングを再実行します。</p>
       </div>`;
 
-    return `${testBlock}${forceMatch}${failsafe}
+    return `${botBlock}${testBlock}${forceMatch}${failsafe}
       <div class="mt-2 rounded-xl border border-indigo-100 bg-indigo-50/70 p-2.5">
         <p class="text-[10px] font-black text-indigo-900 mb-1">手動再割り当て（監査ログ付き）</p>
         <div class="flex flex-wrap">${reassignHint || '<span class="text-[10px] text-gray-400">対象参加者なし</span>'}</div>
