@@ -41,7 +41,6 @@ jobs:
           printf '%s' "$FIREBASE_SERVICE_ACCOUNT" > "$RUNNER_TEMP/firebase-sa.json"
           export GOOGLE_APPLICATION_CREDENTIALS="$RUNNER_TEMP/firebase-sa.json"
           node <<'NODE'
-          const fs = require("fs");
           const { GoogleAuth } = require("google-auth-library");
 
           const projectId = "illit-7ecd4";
@@ -65,8 +64,6 @@ jobs:
           }
 
           async function main() {
-            const credentials = JSON.parse(fs.readFileSync(process.env.GOOGLE_APPLICATION_CREDENTIALS, "utf8"));
-            const deployer = `serviceAccount:${credentials.client_email}`;
             const auth = new GoogleAuth({ scopes: ["https://www.googleapis.com/auth/cloud-platform"] });
             const client = await auth.getClient();
             const access = await client.getAccessToken();
@@ -94,21 +91,14 @@ jobs:
             }
             const policy = JSON.parse(policyRes.text);
             addMember(policy, "roles/aiplatform.user", runtimeMember);
-            addMember(policy, "roles/serviceusage.serviceUsageAdmin", deployer);
             const setRes = await call(`https://cloudresourcemanager.googleapis.com/v1/projects/${projectId}:setIamPolicy`, { policy });
             console.log("setIamPolicy", setRes.status);
             if (setRes.status !== 200) console.log("setIamPolicy message", shortReason(setRes.text));
 
-            for (let attempt = 1; attempt <= 5; attempt += 1) {
-              await new Promise((resolve) => setTimeout(resolve, attempt === 1 ? 8000 : 15000));
-              const enable = await call(`https://serviceusage.googleapis.com/v1/projects/${projectId}/services/aiplatform.googleapis.com:enable`, {});
-              console.log("enable aiplatform", attempt, enable.status);
-              if (enable.status === 200) {
-                console.log("aiplatform enabled");
-                return;
-              }
-              console.log("enable message", shortReason(enable.text));
-            }
+            const enable = await call(`https://serviceusage.googleapis.com/v1/projects/${projectId}/services/aiplatform.googleapis.com:enable`, {});
+            console.log("enable aiplatform", enable.status);
+            if (enable.status === 200) console.log("aiplatform enabled");
+            else console.log("enable message", shortReason(enable.text));
           }
 
           main().catch((error) => {
