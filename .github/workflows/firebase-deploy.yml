@@ -29,6 +29,78 @@ jobs:
         working-directory: functions
         run: npm ci
 
+      - name: Allow Cloud Functions to call Gemini
+        working-directory: functions
+        env:
+          FIREBASE_SERVICE_ACCOUNT: ${{ secrets.FIREBASE_SERVICE_ACCOUNT }}
+        run: |
+          if [ -z "$FIREBASE_SERVICE_ACCOUNT" ]; then
+            echo "FIREBASE_SERVICE_ACCOUNT secret is missing" >&2
+            exit 1
+          fi
+          printf '%s' "$FIREBASE_SERVICE_ACCOUNT" > "$RUNNER_TEMP/firebase-sa.json"
+          export GOOGLE_APPLICATION_CREDENTIALS="$RUNNER_TEMP/firebase-sa.json"
+          node <<'NODE'
+          const { GoogleAuth } = require("google-auth-library");
+
+          const projectId = "illit-7ecd4";
+          const projectNumber = "1060277997826";
+          const members = [
+            `serviceAccount:${projectNumber}-compute@developer.gserviceaccount.com`,
+            `serviceAccount:${projectId}@appspot.gserviceaccount.com`,
+          ];
+
+          async function main() {
+            const auth = new GoogleAuth({ scopes: ["https://www.googleapis.com/auth/cloud-platform"] });
+            const client = await auth.getClient();
+            const access = await client.getAccessToken();
+            const token = access && access.token ? access.token : access;
+            const headers = {
+              Authorization: `Bearer ${token}`,
+              "Content-Type": "application/json",
+            };
+
+            const enable = await fetch(`https://serviceusage.googleapis.com/v1/projects/${projectId}/services/aiplatform.googleapis.com:enable`, {
+              method: "POST",
+              headers,
+              body: "{}",
+            });
+            console.log("enable aiplatform", enable.status, (await enable.text()).slice(0, 500));
+
+            const policyRes = await fetch(`https://cloudresourcemanager.googleapis.com/v1/projects/${projectId}:getIamPolicy`, {
+              method: "POST",
+              headers,
+              body: JSON.stringify({ options: { requestedPolicyVersion: 3 } }),
+            });
+            const policyText = await policyRes.text();
+            if (!policyRes.ok) {
+              console.log("getIamPolicy failed", policyRes.status, policyText.slice(0, 500));
+              return;
+            }
+            const policy = JSON.parse(policyText);
+            policy.bindings = Array.isArray(policy.bindings) ? policy.bindings : [];
+            let binding = policy.bindings.find((item) => item.role === "roles/aiplatform.user" && !item.condition);
+            if (!binding) {
+              binding = { role: "roles/aiplatform.user", members: [] };
+              policy.bindings.push(binding);
+            }
+            binding.members = Array.isArray(binding.members) ? binding.members : [];
+            for (const member of members) {
+              if (!binding.members.includes(member)) binding.members.push(member);
+            }
+            const setRes = await fetch(`https://cloudresourcemanager.googleapis.com/v1/projects/${projectId}:setIamPolicy`, {
+              method: "POST",
+              headers,
+              body: JSON.stringify({ policy }),
+            });
+            console.log("setIamPolicy", setRes.status, (await setRes.text()).slice(0, 300));
+          }
+
+          main().catch((error) => {
+            console.error(error instanceof Error ? error.message : error);
+          });
+          NODE
+
       - name: Deploy Cloud Functions
         env:
           FIREBASE_SERVICE_ACCOUNT: ${{ secrets.FIREBASE_SERVICE_ACCOUNT }}

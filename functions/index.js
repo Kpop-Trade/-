@@ -4104,3 +4104,5 @@ exports.remindUnshippedSales = onSchedule("every 1 hours", async () => {
     }
   }
 });
+
+exports.parseShiftSheet = require("./parseShiftSheet").parseShiftSheet;
