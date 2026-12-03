@@ -1,6 +1,6 @@
 (function () {
-  if (window.__hqFixedV2) return;
-  window.__hqFixedV2 = true;
+  if (window.__hqFixedV3) return;
+  window.__hqFixedV3 = true;
 
   const load = (s) =>
     new Promise((r, j) => {
@@ -13,14 +13,27 @@
     });
 
   const pinOf = (id) => {
-    let h = 0;
-    const s = String(id || "KPOP");
-    for (let i = 0; i < s.length; i++) h = (h * 31 + s.charCodeAt(i)) % 900000;
-    return String(100000 + Math.abs(h));
+    const chars = "ABCDEFGHJKLMNPQRSTUVWXYZ23456789";
+    const s = String(id || "KPOP-TRADE-SECURE");
+    let h1 = 2166136261, h2 = 16777619;
+    for (let i = 0; i < s.length; i++) {
+      h1 = Math.imul(h1 ^ s.charCodeAt(i), 16777619);
+      h2 = Math.imul(h2 ^ (s.charCodeAt(i) + i * 17), 2246822519);
+    }
+    let raw = "";
+    let seed = (Math.abs(h1) ^ Math.abs(h2)) >>> 0;
+    for (let i = 0; i < 12; i++) {
+      seed = (Math.imul(seed, 1664525) + 1013904223) >>> 0;
+      raw += chars[seed % chars.length];
+    }
+    return raw.slice(0, 4) + "-" + raw.slice(4, 8) + "-" + raw.slice(8, 12);
   };
 
   const getTrade = () => window.currentTrade || window.activeTrade || {};
-  const getUid = () => (window.currentUser && window.currentUser.uid) || "";
+  const getUid = () =>
+    (window.currentUser && (window.currentUser.uid || window.currentUser.id)) ||
+    (window.auth && window.auth.currentUser && window.auth.currentUser.uid) ||
+    "";
 
   const roomIdOf = () => {
     const t = getTrade();
@@ -38,6 +51,7 @@
 
   let stream = null;
   let timer = null;
+  let manualMode = null; // null = 自動判定, "seller" = QR発行, "buyer" = QR読取
 
   function stopCam() {
     if (timer) clearInterval(timer);
@@ -47,21 +61,41 @@
     document.getElementById("hq-cam-box")?.classList.add("hidden");
   }
 
-  // ログインユーザーが「出品側(owner)」か「受取側(applicant)」かを自動判定して表示を切り替え
-  function syncRoleView() {
+  function detectIsSeller() {
+    if (manualMode === "seller") return true;
+    if (manualMode === "buyer") return false;
     const t = getTrade();
-    const uid = getUid();
-    const tabRow = document.querySelector("#hq-body .grid.grid-cols-2");
-    if (tabRow) tabRow.classList.add("hidden"); // 不要な手動切り替えタブを非表示
+    const uid = String(getUid() || "").trim();
+    const owner = String(t.ownerId || t.sellerId || t.creatorId || t.userId || "").trim();
+    const applicant = String(t.applicantId || t.buyerId || "").trim();
+    if (uid && owner) return uid === owner;
+    if (uid && applicant) return uid !== applicant;
+    return false;
+  }
 
-    const isOwner = uid && t.ownerId ? uid === t.ownerId : false;
-    const isApplicant = uid && t.applicantId ? uid === t.applicantId : false;
+  function ensureSwitchButton() {
+    const body = document.getElementById("hq-body");
+    if (!body || document.getElementById("hq-role-switch")) return;
+    const btn = document.createElement("button");
+    btn.type = "button";
+    btn.id = "hq-role-switch";
+    btn.className = "mt-2 text-[11px] text-slate-400 underline block ml-auto";
+    btn.textContent = "表示を切り替え（QR発行 / 読取）";
+    body.appendChild(btn);
+  }
+
+  function syncRoleView() {
+    ensureSwitchButton();
+    const tabRow = document.querySelector("#hq-body .grid.grid-cols-2");
+    if (tabRow) tabRow.classList.add("hidden");
 
     const sellerView = document.getElementById("hq-view-s");
     const buyerView = document.getElementById("hq-view-b");
     if (!sellerView || !buyerView) return;
 
-    if (isOwner && !isApplicant) {
+    const isSeller = detectIsSeller();
+    if (isSeller) {
+      stopCam();
       sellerView.classList.remove("hidden");
       buyerView.classList.add("hidden");
       void drawQR();
@@ -92,21 +126,18 @@
     }
   }
 
-  // アプリ本来の取引完了ステータスへ正式に遷移させ、評価画面（room-review-slot）を表示
   async function finishHandover(rid) {
     stopCam();
     const t = getTrade();
-    const ownerId = t.ownerId || getUid() || "owner";
-    const applicantId = t.applicantId || getUid() || "applicant";
+    const ownerId = t.ownerId || t.sellerId || getUid() || "owner";
+    const applicantId = t.applicantId || t.buyerId || getUid() || "applicant";
 
-    // メモリ上の currentTrade を即座に完了状態へ更新
     t.handoverCompleted = true;
     t.handoverMethod = "handover";
     t.status = "completed";
     t.shipped = Object.assign({}, t.shipped, { [ownerId]: true, [applicantId]: true });
     t.received = Object.assign({}, t.received, { [ownerId]: true, [applicantId]: true });
 
-    // Firestoreへ保存（Modular SDK / Compat SDK 両対応）
     try {
       if (window.db && rid) {
         const payload = {
@@ -127,12 +158,10 @@
       console.warn("Handover Firestore sync:", e);
     }
 
-    // 取引ルーム全体のUI（上部ステータス・アクションボタン・評価欄）を正式な完了状態へ再描画
     if (typeof window.renderRoom === "function") window.renderRoom(t);
     else if (typeof window.updateRoomUI === "function") window.updateRoomUI(t);
     else if (typeof window.openTradeRoom === "function" && rid) window.openTradeRoom(rid);
 
-    // 上部ステータス表示と赤い「発送した」ボタンを即座に完了表示へ切り替え
     const steps = document.getElementById("room-steps");
     if (steps) {
       steps.innerHTML = `
@@ -150,7 +179,6 @@
       reviewSlot.scrollIntoView({ behavior: "smooth", block: "center" });
     }
 
-    // チャットへ自動完了通知を送信
     const inp = document.getElementById("room-input");
     const snd = document.getElementById("room-send");
     if (inp && snd) {
@@ -167,14 +195,27 @@
     const t = e.target;
 
     if (t.closest("#hq-toggle")) {
+      manualMode = null;
       const b = document.getElementById("hq-body");
       const btn = document.getElementById("hq-toggle");
       if (!b || !btn) return;
       const open = b.classList.contains("hidden");
       b.classList.toggle("hidden");
       btn.textContent = open ? "閉じる" : "開く";
-      if (open) syncRoleView();
-      else stopCam();
+      if (open) {
+        syncRoleView();
+        // currentTrade の非同期反映に備えて少し遅れても再判定
+        setTimeout(syncRoleView, 250);
+      } else {
+        stopCam();
+      }
+      return;
+    }
+
+    if (t.closest("#hq-role-switch")) {
+      const currentlySeller = detectIsSeller();
+      manualMode = currentlySeller ? "buyer" : "seller";
+      syncRoleView();
       return;
     }
 
@@ -185,11 +226,12 @@
 
     if (t.closest("#hq-ok")) {
       const rid = roomIdOf();
-      const val = (document.getElementById("hq-in")?.value || "").trim();
-      if (val === pinOf(rid)) {
+      const norm = (x) => String(x || "").toUpperCase().replace(/[^A-Z0-9]/g, "");
+      const val = norm(document.getElementById("hq-in")?.value);
+      if (val && val === norm(pinOf(rid))) {
         await finishHandover(rid);
       } else {
-        alert("確認コードが一致しません。出品側の画面に表示されている6桁を確認してください。");
+        alert("セキュリティコードが一致しません。出品側の画面に表示されている12桁を確認してください。");
       }
       return;
     }
@@ -222,7 +264,7 @@
           }
         }, 280);
       } catch {
-        alert("カメラを起動できませんでした。下の6桁確認コードを入力してください。");
+        alert("カメラを起動できませんでした。下の12桁セキュリティコードを入力してください。");
       }
     }
   });
