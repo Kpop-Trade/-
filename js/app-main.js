@@ -3453,13 +3453,16 @@ window.triggerHeartPop = function(button) {
     }
 
     async function saveToken() {
+      const user = currentUser;
+      if (!user) throw new Error("通知を設定するにはログインが必要です。");
       const environmentError = pushEnvironmentError();
       if (environmentError) throw new Error(environmentError);
 
       let reg;
       try {
-        reg = await navigator.serviceWorker.register("./firebase-messaging-sw.js");
-        reg = await navigator.serviceWorker.ready;
+        reg = await navigator.serviceWorker.register("/firebase-messaging-sw.js", { scope: "/", updateViaCache: "none" });
+        await navigator.serviceWorker.ready;
+        if (!reg.active) throw new Error("Firebase Messaging Service Worker が有効になっていません。");
       } catch (swErr) {
         console.error("Service Worker 登録エラー:", swErr);
         throw new Error(`Service Worker を登録できません（${swErr && swErr.message || swErr}）。firebase-messaging-sw.js がサイトのルートから HTTPS で取得できるか確認してください。`);
@@ -3474,18 +3477,20 @@ window.triggerHeartPop = function(button) {
         throw new Error(describePushError(error));
       }
       if (!token) throw new Error("通知トークンの取得に失敗しました。");
+      if (currentUser?.uid !== user.uid) return;
 
-      await setDoc(doc(db, "users", currentUser.uid, "tokens", token), { 
+      await setDoc(doc(db, "users", user.uid, "tokens", token), {
         token, 
         ua: navigator.userAgent.slice(0, 120), 
         updatedAt: serverTimestamp() 
       });
-      await setDoc(doc(db, "users", currentUser.uid), {
+      await setDoc(doc(db, "users", user.uid), {
         fcmToken: token,
         fcmTokenUpdatedAt: serverTimestamp()
       }, { merge: true });
-      localStorage.setItem(pushStorageKey(), token);
+      localStorage.setItem(`illit_push_${user.uid}`, token);
       bindForegroundPush();
+      updatePushUI();
     }
 
     function describePushError(error) {
@@ -3508,13 +3513,14 @@ window.triggerHeartPop = function(button) {
     // アプリを開いている間はOSの通知が出ないため、トーストで知らせる
     let fgPushBound = false;
     function bindForegroundPush() {
-      if (fgPushBound) return;
+      if (fgPushBound || window.__kpForegroundPushBound) return;
       try {
         onMessage(getMessaging(app), (payload) => {
           const n = payload.notification || payload.data || {};
           showToast("🔔 " + [n.title, n.body].filter(Boolean).join(" "), "info");
         });
         fgPushBound = true;
+        window.__kpForegroundPushBound = true;
       } catch (e) { console.warn("onMessage bind error:", e); }
     }
 
@@ -3661,16 +3667,30 @@ window.triggerHeartPop = function(button) {
 
     async function removePushToken() {
       if (!currentUser) return;
-      const token = localStorage.getItem(pushStorageKey());
-      try { 
-        if (token) await deleteDoc(doc(db, "users", currentUser.uid, "tokens", token)); 
-        if ("serviceWorker" in navigator && "Notification" in window) await deleteToken(getMessaging(app)); 
-      } catch(e){}
-      localStorage.removeItem(pushStorageKey());
+      const user = currentUser;
+      const storageKey = `illit_push_${user.uid}`;
+      const token = localStorage.getItem(storageKey);
+      if (token) {
+        await deleteDoc(doc(db, "users", user.uid, "tokens", token));
+        const userRef = doc(db, "users", user.uid);
+        const userSnap = await getDoc(userRef);
+        if (userSnap.exists() && userSnap.data().fcmToken === token) {
+          await updateDoc(userRef, { fcmToken: deleteField(), fcmTokenUpdatedAt: deleteField() });
+        }
+      }
+      if ("serviceWorker" in navigator && "Notification" in window) await deleteToken(getMessaging(app));
+      localStorage.removeItem(storageKey);
+      updatePushUI();
     }
 
     window.disablePush = async function() { 
-      await removePushToken(); 
+      try {
+        await removePushToken();
+      } catch (error) {
+        console.error("プッシュ通知解除エラー:", error);
+        showPushError(error.message || "通知を解除できませんでした。");
+        return;
+      }
       updatePushUI(); 
       renderSellTab(); showToast("通知をオフにしました。", "info");
     };
@@ -3904,7 +3924,16 @@ window.triggerHeartPop = function(button) {
       });
     };
    
-    window.logout = async function() { closeRoom(); await removePushToken(); signOut(auth); };
+    window.logout = async function() {
+      closeRoom();
+      try {
+        await removePushToken();
+      } catch (error) {
+        console.error("ログアウト時の通知解除エラー:", error);
+        showPushError(error.message || "通知トークンを解除できませんでした。");
+      }
+      await signOut(auth);
+    };
 window.login = function() { if (typeof window.loginWithGoogle === "function") return window.loginWithGoogle(); };
 
     // ===== DAU（日次アクティブ）記録 =====
@@ -4008,7 +4037,7 @@ window.login = function() { if (typeof window.loginWithGoogle === "function") re
         subscribeUserData(); subscribeTrades(); subscribeAutoGoEntries(); subscribeSuspension();
         if (typeof loadPosts === "function") loadPosts(true);
         setTimeout(() => { if (typeof updateUserAvatar === "function") updateUserAvatar(); }, 800);
-        if ("Notification" in window && Notification.permission === "granted" && localStorage.getItem(pushStorageKey())) {
+        if ("Notification" in window && Notification.permission === "granted") {
           saveToken().catch((error) => {
             console.error("FCMトークン再取得エラー:", error);
             showPushError(error.message || "通知トークンを更新できませんでした。");
