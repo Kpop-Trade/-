@@ -2942,16 +2942,14 @@ window.__autoGoRefs = Object.assign({
       const cached = localStorage.getItem("kp_cached_top_banners");
       if (cached) {
         window._adminTopBanners = JSON.parse(cached);
-        setTimeout(() => {
-          if (typeof renderGllitMercariCarousel === "function") renderGllitMercariCarousel(window._lastGllitCarouselEvents || []);
-        }, 300);
+        if (typeof window.renderGllitMercariCarousel === "function") window.renderGllitMercariCarousel(window._lastGllitCarouselEvents || []);
       }
     } catch(e) {}
 
     const applyBanners = (items) => {
       window._adminTopBanners = items;
       try { localStorage.setItem("kp_cached_top_banners", JSON.stringify(items)); } catch(e) {}
-      if (typeof renderGllitMercariCarousel === "function") renderGllitMercariCarousel(window._lastGllitCarouselEvents || []);
+      if (typeof window.renderGllitMercariCarousel === "function") window.renderGllitMercariCarousel(window._lastGllitCarouselEvents || []);
       if (typeof window.renderAdminTopBannerList === "function") window.renderAdminTopBannerList();
     };
 
@@ -2964,10 +2962,6 @@ window.__autoGoRefs = Object.assign({
       });
     } catch (e) {}
 
-    window.addEventListener("DOMContentLoaded", async () => {
-      const items = await window._nativeLoadTopBanners();
-      if (items && items.length) applyBanners(items);
-    });
   })();
   window._globalFirestoreModular = { db, doc, getDoc, setDoc, onSnapshot };
   window._modularTopBannerHelpers = { doc, getDoc, setDoc, onSnapshot };

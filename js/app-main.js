@@ -34,16 +34,6 @@ function ensureMyPageLoginButton(user) {
 
 // === 広告バナー永続化・リロード消滅防止パッチ ===
 (function() {
-  try {
-    const raw = localStorage.getItem("kp_cached_top_banners");
-    if (raw) {
-      const parsed = JSON.parse(raw);
-      if (Array.isArray(parsed) && parsed.length > 0) {
-        window._adminTopBanners = parsed;
-      }
-    }
-  } catch (e) {}
-
   window._persistAndSyncTopBanners = async function(nextList) {
     window._adminTopBanners = nextList;
     try { localStorage.setItem("kp_cached_top_banners", JSON.stringify(nextList)); } catch (e) {}
@@ -57,33 +47,6 @@ function ensureMyPageLoginButton(user) {
     }
   };
 
-  window._reloadTopBannersFromServer = async function() {
-    try {
-      let serverItems = null;
-      if (typeof window._nativeLoadTopBanners === "function") {
-        serverItems = await window._nativeLoadTopBanners();
-      } else {
-        const fsMod = await import("https://www.gstatic.com/firebasejs/10.8.0/firebase-firestore.js");
-        const appMod = await import("https://www.gstatic.com/firebasejs/10.8.0/firebase-app.js");
-        const activeDb = (typeof db !== "undefined" && db) || window.db || fsMod.getFirestore(appMod.getApps()[0]);
-        const snap = await fsMod.getDoc(fsMod.doc(activeDb, "siteConfig", "topBanners"));
-        serverItems = (snap.exists() && Array.isArray(snap.data().items)) ? snap.data().items : [];
-      }
-      if (Array.isArray(serverItems) && serverItems.length > 0) {
-        window._adminTopBanners = serverItems;
-        try { localStorage.setItem("kp_cached_top_banners", JSON.stringify(serverItems)); } catch (e) {}
-      }
-      if (typeof renderGllitMercariCarousel === "function") renderGllitMercariCarousel(window._lastGllitCarouselEvents || []);
-      if (typeof window.renderAdminTopBannerList === "function") window.renderAdminTopBannerList();
-    } catch (e) {
-      console.warn("_reloadTopBannersFromServer:", e);
-    }
-  };
-
-  // 起動後 0.4秒 / 1.5秒 / 3.0秒 のタイミングでサーバーから再取得＆カルーセル再描画を保証
-  setTimeout(window._reloadTopBannersFromServer, 400);
-  setTimeout(window._reloadTopBannersFromServer, 1500);
-  setTimeout(window._reloadTopBannersFromServer, 3000);
 })();
 
     import { initializeApp } from "https://www.gstatic.com/firebasejs/10.8.0/firebase-app.js";
@@ -15149,12 +15112,23 @@ window.renderMyCardsPieCharts = function() {
 function renderGllitMercariCarousel(upcomingList) {
   window._lastGllitCarouselEvents = upcomingList || [];
   const track = document.getElementById("gllit-carousel-track");
+  if (!track) return;
+
+  const banners = Array.isArray(window._adminTopBanners) ? window._adminTopBanners : [];
+  const signature = JSON.stringify(banners.map((banner) => [
+    banner.id || "",
+    banner.imageUrl || "",
+    banner.title || "",
+    (banner.link || "").trim()
+  ]));
+  if (track.dataset.bannerSignature === signature) return;
+  track.dataset.bannerSignature = signature;
+
   const dotsWrap = document.getElementById("gllit-carousel-dots");
   if (dotsWrap) {
     dotsWrap.innerHTML = "";
     dotsWrap.style.display = "none";
   }
-  if (!track) return;
 
   const outerWrap = track.closest("section, div");
   if (outerWrap) {
@@ -15162,7 +15136,6 @@ function renderGllitMercariCarousel(upcomingList) {
   }
 
   // 管理者から登録されたバナーのみを表示（予定は混ぜない）
-  const banners = Array.isArray(window._adminTopBanners) ? window._adminTopBanners : [];
   if (!banners.length) {
     track.innerHTML = "";
     if (track.parentElement) track.parentElement.style.display = "none";
@@ -15200,6 +15173,7 @@ function renderGllitMercariCarousel(upcomingList) {
   }).join("");
 
 }
+window.renderGllitMercariCarousel = renderGllitMercariCarousel;
 
 // === 管理者トップ広告バナー（写真＋リンク）管理 ===
 window._adminTopBanners = window._adminTopBanners || [];
@@ -15376,21 +15350,6 @@ window.handleCarouselSlideTap = function(el) {
     openIllitCalendar();
   }
 };
-
-// 起動時に Firestore の topBanners を購読してカルーセルへ即反映
-setTimeout(function() {
-  if (typeof db !== "undefined" && db && db.collection) {
-    db.collection("config").doc("topBanners").onSnapshot(function(snap) {
-      window._adminTopBanners = (snap.exists && Array.isArray(snap.data().items)) ? snap.data().items : [];
-      if (typeof renderGllitMercariCarousel === "function") {
-        renderGllitMercariCarousel(window._lastGllitCarouselEvents || []);
-      }
-      if (typeof window.renderAdminTopBannerList === "function") {
-        window.renderAdminTopBannerList();
-      }
-    }, function() {});
-  }
-}, 1200);
 
 // === 取引一覧ステータスフィルター ===
 window._tradesFilterMode = window._tradesFilterMode || "all";
@@ -15713,21 +15672,6 @@ window.deleteAdminTopBanner = async function(idx) {
     if (typeof renderGllitMercariCarousel === "function") renderGllitMercariCarousel(window._lastGllitCarouselEvents || []);
   } catch (e) {}
 };
-
-setTimeout(function() {
-  const ref = window._getTopBannersRef();
-  const h = window._globalFirestoreModular || window._modularTopBannerHelpers;
-  if (ref && h && h.onSnapshot) {
-    h.onSnapshot(ref, function(snap) {
-      const exists = typeof snap.exists === "function" ? snap.exists() : !!snap.exists;
-      window._adminTopBanners = (exists && Array.isArray(snap.data().items)) ? snap.data().items : [];
-      if (typeof renderGllitMercariCarousel === "function") renderGllitMercariCarousel(window._lastGllitCarouselEvents || []);
-      if (typeof window.renderAdminTopBannerList === "function") window.renderAdminTopBannerList();
-    });
-  } else {
-    window.loadAdminTopBanners();
-  }
-}, 1500);
 
 // === 募集一覧（loadPosts）0秒即表示キャッシュ ===
 window._fastPostsCacheApplied = true;
@@ -16263,9 +16207,6 @@ window._changeSavedBannerPhoto = function(idx, input) {
   }, { passive: true });
 
   window._startTopBannerAutoRotate();
-  setInterval(function() {
-    if (!window._topBannerAutoTimer) window._startTopBannerAutoRotate();
-  }, 4000);
 })();
 
 
@@ -17271,15 +17212,5 @@ function ensureLoginUiVisible() {
   }
   if (banner) banner.classList.toggle("hidden", Boolean(user));
 
-  // 予約画面などの上にログイン案内モーダルを最前面で出す
-  document.querySelectorAll("[id*="login"], [id*="auth"], .fixed").forEach((el) => {
-    if (el.classList.contains("hidden") || el.offsetParent === null) return;
-    const txt = el.textContent || "";
-    if (txt.includes("ログイン") && (txt.includes("Google") || txt.includes("必要") || txt.includes("登録"))) {
-      if (getComputedStyle(el).position === "fixed") {
-        el.style.zIndex = "2147483647";
-      }
-    }
-  });
 }
 setInterval(ensureLoginUiVisible, 400);

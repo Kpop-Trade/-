@@ -26,6 +26,9 @@
   let unsubPoolsList = null;
   let unsubPool = null;
   let purchaseSubmitting = false;
+  let arrivalSubmitting = false;
+  let delaySubmitting = false;
+  let receiptSubmitting = false;
   let shipmentSubmitting = false;
   let pendingShipmentPreview = null;
   let shippingPhotoPreviewUrl = "";
@@ -1702,6 +1705,83 @@ window.triggerAutoGoRecruitmentCloseIfNeeded = function(poolId, poolData) {
     window.__agCurrentEntryData = currentEntryData;
   }
 
+  async function refreshAutoGoAfterEntryAction(poolId, entryId, localPatch) {
+    const optimisticEntry = activePoolId === poolId
+      ? {
+          ...(currentUserEntries.find((entry) => entry.id === entryId) ||
+            (currentEntryData?.id === entryId ? currentEntryData : {})),
+          ...(localPatch || {}),
+          id: entryId
+        }
+      : null;
+    const selectedEntryId = activePoolId === poolId ? (activeEntryId || entryId) : "";
+    if (optimisticEntry) {
+      const hasEntry = currentUserEntries.some((entry) => entry.id === entryId);
+      currentUserEntries = hasEntry
+        ? currentUserEntries.map((entry) => entry.id === entryId ? optimisticEntry : entry)
+        : [...currentUserEntries, optimisticEntry];
+      currentUserQueryEntries = currentUserQueryEntries.some((entry) => entry.id === entryId)
+        ? currentUserQueryEntries.map((entry) => entry.id === entryId ? optimisticEntry : entry)
+        : [...currentUserQueryEntries, optimisticEntry];
+      currentPrimaryEntry = currentPrimaryEntry?.id === entryId ? optimisticEntry : currentPrimaryEntry;
+      if (activeEntryId === entryId) {
+        currentEntryData = optimisticEntry;
+        window.__agCurrentEntryData = currentEntryData;
+      }
+      renderAutoGoUI();
+    }
+
+    const refs = window.__autoGoRefs;
+    const user = refs?.auth?.currentUser;
+    if (!user || !refs.getDoc || !refs.getDocs || !refs.query || !refs.where ||
+        !refs.collection || !refs.doc) {
+      console.warn("Auto-GO refresh skipped after successful action: Firestore is unavailable");
+      return;
+    }
+    try {
+      const [poolSnap, entrySnap, primarySnap, entriesSnap] = await Promise.all([
+        refs.getDoc(refs.doc(refs.db, "auto_go_pools", poolId)),
+        refs.getDoc(refs.doc(refs.db, "auto_go_pools", poolId, "entries", entryId)),
+        refs.getDoc(refs.doc(refs.db, "auto_go_pools", poolId, "entries", user.uid)),
+        refs.getDocs(refs.query(
+          refs.collection(refs.db, "auto_go_pools", poolId, "entries"),
+          refs.where("uid", "==", user.uid)
+        ))
+      ]);
+      if (activePoolId !== poolId) return;
+      if (poolSnap.exists()) currentPoolData = poolSnap.data();
+      const refreshedEntries = entriesSnap.docs.map((entryDoc) => ({
+        id: entryDoc.id,
+        ...(entryDoc.data() || {})
+      }));
+      const serverEntry = entrySnap.exists()
+        ? { id: entrySnap.id, ...(entrySnap.data() || {}) }
+        : null;
+      const latestEntry = serverEntry
+        ? { ...(optimisticEntry || {}), ...serverEntry, id: entryId }
+        : optimisticEntry;
+      if (latestEntry) {
+        const index = refreshedEntries.findIndex((entry) => entry.id === entryId);
+        if (index >= 0) refreshedEntries[index] = latestEntry;
+        else refreshedEntries.push(latestEntry);
+      }
+      currentPrimaryEntry = primarySnap.exists()
+        ? { id: primarySnap.id, ...(primarySnap.data() || {}) }
+        : null;
+      if (currentPrimaryEntry?.id === entryId && latestEntry) currentPrimaryEntry = latestEntry;
+      mergeCurrentUserEntries(refreshedEntries);
+      const selectedEntry = currentUserEntries.find((entry) => entry.id === selectedEntryId);
+      if (selectedEntry) {
+        activeEntryId = selectedEntryId;
+        currentEntryData = selectedEntry;
+        window.__agCurrentEntryData = currentEntryData;
+      }
+      renderAutoGoUI();
+    } catch (error) {
+      console.warn("Auto-GO refresh failed after successful action:", error?.code || error);
+    }
+  }
+
   function renderUserEntrySummary() {
     const entries = (currentUserEntries || []).filter((entry) =>
       entry && !["cancelled", "canceled"].includes(String(entry.status || "").toLowerCase()));
@@ -2243,13 +2323,13 @@ window.triggerAutoGoRecruitmentCloseIfNeeded = function(poolId, poolData) {
             </div>
           </div>
 
-          <button type="button" onclick="markAutoGoAlbumArrived('${escapeAutoGoHtml(activeEntryId)}')" class="mt-3 flex w-full min-h-[48px] items-center justify-center gap-2 rounded-full bg-gradient-to-r from-pink-500 to-rose-500 px-4 text-sm font-black text-white shadow-md transition active:scale-[0.99]">
+          <button id="ag-arrival-submit" type="button" onclick="markAutoGoAlbumArrived('${escapeAutoGoHtml(activeEntryId)}')" class="mt-3 flex w-full min-h-[48px] items-center justify-center gap-2 rounded-full bg-gradient-to-r from-pink-500 to-rose-500 px-4 text-sm font-black text-white shadow-md transition active:scale-[0.99]">
             <svg width="17" height="17" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.4" stroke-linecap="round" stroke-linejoin="round"><path d="M20 6 9 17l-5-5"/></svg>
             <span>到着を報告する</span>
           </button>
         </div>
 
-        <button type="button" onclick="reportAutoGoDelay()" class="flex w-full items-center justify-between rounded-2xl border border-amber-200/80 bg-amber-50/60 px-3.5 py-2.5 text-left transition active:scale-[0.99]">
+        <button id="ag-delay-submit" type="button" onclick="reportAutoGoDelay(this)" class="flex w-full items-center justify-between rounded-2xl border border-amber-200/80 bg-amber-50/60 px-3.5 py-2.5 text-left transition active:scale-[0.99]">
           <div class="flex items-center gap-2.5">
             <span class="flex h-7 w-7 shrink-0 items-center justify-center rounded-full bg-amber-100 text-amber-700">
               <svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round"><circle cx="12" cy="12" r="10"/><polyline points="12 6 12 12 16 14"/></svg>
@@ -2276,7 +2356,7 @@ window.triggerAutoGoRecruitmentCloseIfNeeded = function(poolId, poolData) {
         ${renderAutoGoRevealForm(currentEntryData, Math.max(0,
           currentUserEntries.findIndex((entry) => entry.id === currentEntryData.id)))}
 
-        <button type="button" onclick="reportAutoGoDelay()" class="flex w-full items-center justify-between rounded-2xl border border-amber-200/80 bg-amber-50/60 px-3.5 py-2.5 text-left transition active:scale-[0.99]">
+        <button id="ag-delay-submit" type="button" onclick="reportAutoGoDelay(this)" class="flex w-full items-center justify-between rounded-2xl border border-amber-200/80 bg-amber-50/60 px-3.5 py-2.5 text-left transition active:scale-[0.99]">
           <div class="flex items-center gap-2.5">
             <span class="flex h-7 w-7 shrink-0 items-center justify-center rounded-full bg-amber-100 text-amber-700">
               <svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round"><circle cx="12" cy="12" r="10"/><polyline points="12 6 12 12 16 14"/></svg>
@@ -2298,7 +2378,7 @@ window.triggerAutoGoRecruitmentCloseIfNeeded = function(poolId, poolData) {
           <p class="text-xs font-black text-amber-900">配送遅延を報告済みです</p>
           <p class="text-[11px] text-amber-700">${escapeAutoGoHtml(currentEntryData.delayReason || "運営・企画参加者に遅延報告が共有されています。")}</p>
         </div>
-        <button type="button" onclick="markAutoGoAlbumArrived('${escapeAutoGoHtml(activeEntryId)}')" class="w-full min-h-[48px] rounded-full bg-gradient-to-r from-pink-500 to-rose-500 px-4 text-sm font-black text-white shadow-md">到着を報告する</button>
+        <button id="ag-arrival-submit" type="button" onclick="markAutoGoAlbumArrived('${escapeAutoGoHtml(activeEntryId)}')" class="w-full min-h-[48px] rounded-full bg-gradient-to-r from-pink-500 to-rose-500 px-4 text-sm font-black text-white shadow-md">到着を報告する</button>
       </div>`;
       } else if (currentEntryData.status === "self_pulled") {
       const pulledLabel = currentEntryData.openedCard || currentEntryData.pulledMember || "";
@@ -2413,7 +2493,7 @@ window.triggerAutoGoRecruitmentCloseIfNeeded = function(poolId, poolData) {
                 }
                 ${currentEntryData.receivedDone
                   ? `<div class="text-center text-[11px] text-gray-600 py-2">受取完了</div>`
-                  : `<button type="button" onclick="markAutoGoReceived()" class="${currentEntryData.shippedDone || currentEntryData.shippedAt ? "" : "hidden"} border border-gray-300 text-gray-900 text-[11px] font-medium py-2">受取を報告</button>`
+                  : `<button id="ag-receipt-submit" type="button" onclick="markAutoGoReceived(this)" class="${currentEntryData.shippedDone || currentEntryData.shippedAt ? "" : "hidden"} border border-gray-300 text-gray-900 text-[11px] font-medium py-2">受取を報告</button>`
                 }
               </div>
             </div>`;
@@ -2606,7 +2686,7 @@ window.triggerAutoGoRecruitmentCloseIfNeeded = function(poolId, poolData) {
     const overlay = document.createElement("div");
     overlay.id = "ag-web-gate-modal";
     overlay.className = "fixed inset-0 flex items-end sm:items-center justify-center bg-gray-900/55 p-3";
-    overlay.style.zIndex = "14000";
+    overlay.style.zIndex = "2147483647";
     overlay.innerHTML = `<section class="max-h-[92vh] w-full max-w-md overflow-y-auto rounded-3xl bg-white p-5 shadow-2xl" role="dialog" aria-modal="true" aria-labelledby="ag-web-gate-title">
         <h3 id="ag-web-gate-title" class="text-lg font-black text-gray-900">${title}</h3>
         ${bodyHtml}
@@ -3146,7 +3226,6 @@ window.triggerAutoGoRecruitmentCloseIfNeeded = function(poolId, poolData) {
       button.disabled = true;
       button.textContent = "確認中...";
     }
-    let previousEntry = null;
     const orderNote = String(
       form.querySelector("[data-purchase-order-note]")?.value ||
       window.__agPurchaseOrderNotes?.[purchaseKey] ||
@@ -3193,43 +3272,34 @@ window.triggerAutoGoRecruitmentCloseIfNeeded = function(poolId, poolData) {
       if (!submittedEntry || (submittedEntry.id && submittedEntry.id !== purchaseEntryId)) {
         throw new Error("購入対象のエントリーが切り替わりました。画面を開き直してください。");
       }
-      if (activePoolId === purchasePoolId && activeEntryId === purchaseEntryId) {
-        previousEntry = { ...currentEntryData };
-        currentEntryData = { ...currentEntryData, status: "purchased", orderNote, purchasedAt: new Date() };
-        window.__agCurrentEntryData = currentEntryData;
-        renderAutoGoUI();
-      }
       const dataUrl = await readAutoGoEvidence(file);
-      await refs.uploadAutoGoEvidence({
+      const uploadResult = await refs.uploadAutoGoEvidence({
         poolId: purchasePoolId,
         entryId: purchaseEntryId,
         kind: "purchase",
         dataUrl
       });
+      const uploadData = uploadResult?.data || uploadResult || {};
+      const purchaseProofUrl = typeof uploadData.url === "string" && uploadData.url !== "inline"
+        ? uploadData.url
+        : dataUrl;
       await refs.registerAutoGoPurchase({ poolId: purchasePoolId, entryId: purchaseEntryId, orderNote });
       delete window.__agPurchaseProofFiles?.[purchaseKey];
       delete window.__agPurchaseOrderNotes?.[purchaseKey];
-      currentUserEntries = currentUserEntries.map((entry) => entry.id === purchaseEntryId
-        ? { ...entry, status: "purchased", orderNote, purchasedAt: new Date() }
-        : entry);
       const proofUrl = window.__agPurchaseProofObjectUrls?.[purchaseKey];
       if (proofUrl) {
         try { URL.revokeObjectURL(proofUrl); } catch (e) {}
         delete window.__agPurchaseProofObjectUrls[purchaseKey];
       }
-      if (activePoolId === purchasePoolId && activeEntryId === purchaseEntryId) {
-        currentEntryData = currentUserEntries.find((entry) => entry.id === purchaseEntryId) || currentEntryData;
-        window.__agCurrentEntryData = currentEntryData;
-      }
-      renderAutoGoUI();
+      await refreshAutoGoAfterEntryAction(purchasePoolId, purchaseEntryId, {
+        status: "purchased",
+        orderNote,
+        purchasedAt: new Date(),
+        purchaseProofUrl
+      });
       showToast("購入スクリーンショットを登録しました", "success");
     } catch (error) {
       console.error("markAutoGoPurchased error:", error);
-      if (previousEntry && activePoolId === purchasePoolId && activeEntryId === purchaseEntryId) {
-        currentEntryData = previousEntry;
-        window.__agCurrentEntryData = currentEntryData;
-        renderAutoGoUI();
-      }
       const friendly = formatAutoGoCallableError(error);
       showToast("購入報告エラー: " + friendly, "error");
       alert("購入報告エラー: " + friendly);
@@ -3326,6 +3396,8 @@ window.triggerAutoGoRecruitmentCloseIfNeeded = function(poolId, poolData) {
         const uploadData = uploadResult?.data || uploadResult;
         if (typeof uploadData?.url === "string" && /^(https?:\/\/|data:image\/)/i.test(uploadData.url)) {
           uploadedPhotoUrl = uploadData.url;
+        } else if (uploadData?.url === "inline") {
+          uploadedPhotoUrl = dataUrl;
         }
       }
       await refs.registerAutoGoReveal({ poolId, entryId, pulledMember: pulled });
@@ -3333,76 +3405,23 @@ window.triggerAutoGoRecruitmentCloseIfNeeded = function(poolId, poolData) {
       delete window.__agRevealPhotoFiles?.[key];
       const objectUrl = window.__agRevealPhotoObjectUrls?.[key] || "";
       const nextStatus = pulled === selectedEntry.wantedMember ? "self_pulled" : "waiting_match";
-      const updatedEntry = {
-        ...selectedEntry,
-        ...(uploadedPhotoUrl ? { revealPhotoUrl: uploadedPhotoUrl } : {}),
+      const patch = {
         pulledMember: pulled,
         openedCard: pulled,
         status: nextStatus,
         revealedAt: new Date()
       };
-      pendingAutoGoRevealUpdates.set(key, updatedEntry);
-      if (activePoolId === poolId) {
-        const hasEntry = currentUserEntries.some((entry) => entry.id === entryId);
-        currentUserEntries = hasEntry
-          ? currentUserEntries.map((entry) => entry.id === entryId ? updatedEntry : entry)
-          : [...currentUserEntries, updatedEntry];
-        if (activeEntryId === entryId) {
-          currentEntryData = updatedEntry;
-          window.__agCurrentEntryData = currentEntryData;
-          renderAutoGoUI();
-        }
+      if (uploadedPhotoUrl) patch.revealPhotoUrl = uploadedPhotoUrl;
+      delete window.__agRevealPhotoFiles?.[key];
+      delete window.__agRevealPhotoObjectUrls?.[key];
+      pendingAutoGoRevealUpdates.delete(key);
+      if (objectUrl) {
+        try { URL.revokeObjectURL(objectUrl); } catch (error) {}
       }
-
-      let refreshFailed = false;
-      try {
-        const user = refs.auth?.currentUser;
-        if (!user || !refs.getDoc || !refs.getDocs || !refs.query || !refs.where ||
-            !refs.collection || !refs.doc) {
-          throw new Error("Firestore refresh is unavailable");
-        }
-        const [poolSnap, entrySnap, primarySnap, entriesSnap] = await Promise.all([
-          refs.getDoc(refs.doc(refs.db, "auto_go_pools", poolId)),
-          refs.getDoc(refs.doc(refs.db, "auto_go_pools", poolId, "entries", entryId)),
-          refs.getDoc(refs.doc(refs.db, "auto_go_pools", poolId, "entries", user.uid)),
-          refs.getDocs(refs.query(
-            refs.collection(refs.db, "auto_go_pools", poolId, "entries"),
-            refs.where("uid", "==", user.uid)
-          ))
-        ]);
-        if (activePoolId === poolId) {
-          if (poolSnap.exists()) currentPoolData = poolSnap.data();
-          const refreshedEntries = entriesSnap.docs.map((entryDoc) => ({
-            id: entryDoc.id,
-            ...(entryDoc.data() || {})
-          }));
-          if (entrySnap.exists() && !refreshedEntries.some((entry) => entry.id === entryId)) {
-            refreshedEntries.push({ id: entrySnap.id, ...(entrySnap.data() || {}) });
-          }
-          currentPrimaryEntry = primarySnap.exists()
-            ? { id: primarySnap.id, ...(primarySnap.data() || {}) }
-            : null;
-          mergeCurrentUserEntries(refreshedEntries);
-          const savedEntry = currentUserEntries.find((entry) => entry.id === entryId);
-          if (savedEntry?.revealPhotoUrl && objectUrl) {
-            try { URL.revokeObjectURL(objectUrl); } catch (error) {}
-            delete window.__agRevealPhotoObjectUrls?.[key];
-          }
-          if (activeEntryId === entryId && savedEntry) {
-            currentEntryData = savedEntry;
-            window.__agCurrentEntryData = savedEntry;
-          }
-          renderAutoGoUI();
-        }
-      } catch (refreshError) {
-        refreshFailed = true;
-        console.warn("Auto-GO reveal refresh failed after successful registration:", refreshError);
-      }
+      await refreshAutoGoAfterEntryAction(poolId, entryId, patch);
       showToast(
-        refreshFailed
-          ? "商品内容は登録済みですが、最新表示を再取得できませんでした。画面を開き直してください"
-          : "商品内容とトレカ写真を登録しました",
-        refreshFailed ? "info" : "success"
+        "商品内容とトレカ写真を登録しました",
+        "success"
       );
     } catch (error) {
       console.error("submitAutoGoReveal error:", error);
@@ -3420,30 +3439,77 @@ window.triggerAutoGoRecruitmentCloseIfNeeded = function(poolId, poolData) {
 window.saveAutoGoOpenedCard = window.submitAutoGoReveal;
 
 window.markAutoGoAlbumArrived = async function(entryId = activeEntryId) {
+  if (arrivalSubmitting) return;
+  const poolId = activePoolId;
+  const button = document.getElementById("ag-arrival-submit");
+  if (!poolId || !entryId) {
+    showToast("到着を報告するエントリーが選択されていません", "error");
+    return;
+  }
+  arrivalSubmitting = true;
+  if (button) {
+    button.disabled = true;
+    button.textContent = "報告中...";
+  }
   try {
-    if (!activePoolId || !entryId) throw new Error("到着を報告するエントリーが選択されていません");
-    await window.__autoGoRefs.registerAutoGoArrival({ poolId: activePoolId, entryId });
+    await window.__autoGoRefs.registerAutoGoArrival({ poolId, entryId });
+    const now = new Date();
+    await refreshAutoGoAfterEntryAction(poolId, entryId, {
+      status: "arrived",
+      isDelayed: false,
+      albumReceivedAt: now,
+      arrivedAt: now
+    });
     showToast("商品到着を登録しました", "success");
-    window.openAutoGoModal(activePoolId);
   } catch (error) {
     console.error("markAutoGoAlbumArrived error:", error);
     const code = error?.code || "unknown";
     const message = error?.message || String(error);
     alert(`到着報告に失敗しました [${code}]: ${message}`);
+  } finally {
+    arrivalSubmitting = false;
+    const currentButton = document.getElementById("ag-arrival-submit");
+    if (currentButton) {
+      currentButton.disabled = false;
+      currentButton.textContent = "到着を報告する";
+    }
   }
 };
 
-window.reportAutoGoDelay = async function() {
+window.reportAutoGoDelay = async function(button) {
+  if (delaySubmitting) return;
+  const poolId = activePoolId;
+  const entryId = activeEntryId;
   const reason = prompt("商品到着または内容確認が遅れている理由を入力してください:", "");
   if (reason === null) return;
   if (!reason.trim()) { alert("遅延理由を入力してください。"); return; }
+  if (!poolId || !entryId) { alert("遅延を報告するエントリーが選択されていません。"); return; }
+  delaySubmitting = true;
+  const submitButton = button || document.getElementById("ag-delay-submit");
+  if (submitButton) {
+    submitButton.disabled = true;
+    submitButton.textContent = "送信中...";
+  }
   try {
-    await window.__autoGoRefs.registerAutoGoDelay({ poolId: activePoolId, reason: reason.trim() });
+    await window.__autoGoRefs.registerAutoGoDelay({ poolId, entryId, reason: reason.trim() });
+    const now = new Date();
+    await refreshAutoGoAfterEntryAction(poolId, entryId, {
+      isDelayed: true,
+      delayReason: reason.trim(),
+      delayReportedAt: now,
+      delayedAt: now
+    });
     showToast("遅延理由を登録しました。運営からの案内をお待ちください。", "success");
-    window.openAutoGoModal(activePoolId);
   } catch (error) {
     console.error("reportAutoGoDelay error:", error);
     alert("遅延理由の登録に失敗しました: " + (error?.message || error));
+  } finally {
+    delaySubmitting = false;
+    const currentButton = document.getElementById("ag-delay-submit");
+    if (currentButton) {
+      currentButton.disabled = false;
+      currentButton.innerHTML = submitButton?.innerHTML || "配送遅延・未着を報告";
+    }
   }
 };
 
@@ -3496,6 +3562,7 @@ window.markAutoGoShipped = async function(entryId = activeEntryId) {
   }
   const previousEntry = { ...currentEntryData };
   const shipmentPoolId = activePoolId;
+  const existingProofHash = previousEntry.shippingProofHash || "";
   const objectUrl = file ? (shippingPhotoPreviewUrl || URL.createObjectURL(file)) : "";
   const patch = {
     shippedDone: true,
@@ -3524,9 +3591,8 @@ window.markAutoGoShipped = async function(entryId = activeEntryId) {
   pendingShipmentPreview = { poolId: shipmentPoolId, entryId, objectUrl, patch };
   syncEntryState({ ...previousEntry, ...patch });
   renderAutoGoUI();
-  let shipmentRegistered = false;
   let uploadedProofUrl = existingProofUrl;
-  let uploadedProofHash = currentEntryData?.shippingProofHash || "";
+  let uploadedProofHash = existingProofHash;
   try {
     const refs = window.__autoGoRefs;
     if (file) {
@@ -3560,39 +3626,29 @@ window.markAutoGoShipped = async function(entryId = activeEntryId) {
       shippingPhotoUrl: uploadedProofUrl,
       shippingPhotoHash: uploadedProofHash
     });
-    shipmentRegistered = true;
-    syncEntryState({
-      ...(currentUserEntries.find((entry) => entry.id === entryId) || previousEntry),
+    const shipmentPatch = {
       ...patch,
       shippedDone: true,
       shippedAt: new Date(),
       shippingPhotoUrl: uploadedProofUrl,
       shippingProofUrl: uploadedProofUrl,
       shippingProofHash: uploadedProofHash
-    });
+    };
+    if (activePoolId === shipmentPoolId) {
+      syncEntryState({
+        ...(currentUserEntries.find((entry) => entry.id === entryId) || previousEntry),
+        ...shipmentPatch
+      });
+    }
     clearPendingShipmentPreview();
     if (shippingPhotoPreviewUrl) {
       try { URL.revokeObjectURL(shippingPhotoPreviewUrl); } catch (error) {}
       shippingPhotoPreviewUrl = "";
     }
-    renderAutoGoUI();
-    try {
-      const savedEntry = await refs.getDoc(refs.doc(refs.db, "auto_go_pools", shipmentPoolId, "entries", entryId));
-      if (savedEntry.exists()) {
-        const savedData = { id: entryId, ...(savedEntry.data() || {}) };
-        syncEntryState(savedData);
-        renderAutoGoUI();
-      }
-    } catch (refreshError) {
-      console.warn("Auto-GO shipment refresh:", refreshError?.code || refreshError);
-    }
+    await refreshAutoGoAfterEntryAction(shipmentPoolId, entryId, shipmentPatch);
     showToast("発送報告と写真を登録しました", "success");
   } catch (error) {
     console.error("markAutoGoShipped error:", error);
-    if (shipmentRegistered) {
-      showToast("発送情報は登録済みです。画面を再読み込みして最新情報を確認してください。", "success");
-      return;
-    }
     const restoredEntry = {
       ...previousEntry,
       ...(uploadedProofUrl ? {
@@ -3664,15 +3720,38 @@ window.copyAutoGoDestination = async function() {
   }
 };
 
-window.markAutoGoReceived = async function() {
+window.markAutoGoReceived = async function(button) {
+  if (receiptSubmitting) return;
+  const poolId = activePoolId;
+  const entryId = activeEntryId;
+  if (!poolId || !entryId) {
+    showToast("受取を報告するエントリーが選択されていません", "error");
+    return;
+  }
   if (!(await appConfirm("割り当てられた商品を受け取ったことを報告しますか？"))) return;
+  receiptSubmitting = true;
+  const submitButton = button || document.getElementById("ag-receipt-submit");
+  if (submitButton) {
+    submitButton.disabled = true;
+    submitButton.textContent = "報告中...";
+  }
   try {
-    await window.__autoGoRefs.registerAutoGoReceipt({ poolId: activePoolId });
+    await window.__autoGoRefs.registerAutoGoReceipt({ poolId, entryId });
+    await refreshAutoGoAfterEntryAction(poolId, entryId, {
+      receivedDone: true,
+      receivedAt: new Date()
+    });
     showToast("受取完了を登録しました", "success");
-    window.openAutoGoModal(activePoolId);
   } catch (error) {
     console.error("markAutoGoReceived error:", error);
     alert("受取報告に失敗しました: " + (error?.message || error));
+  } finally {
+    receiptSubmitting = false;
+    const currentButton = document.getElementById("ag-receipt-submit");
+    if (currentButton) {
+      currentButton.disabled = false;
+      currentButton.textContent = "受取を報告";
+    }
   }
 };
 

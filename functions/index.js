@@ -1813,20 +1813,28 @@ async function applyAutoGoPurchaseRegistration(poolId, uid, orderNote, entryId =
 }
 
 /** registerAutoGoReceipt と同じ受取完了更新（任意 UID） */
-async function applyAutoGoReceiptRegistration(poolId, uid) {
-  const entryRef = autoGoEntryRef(poolId, uid);
+async function applyAutoGoReceiptRegistration(poolId, uid, entryId = uid) {
+  const entryRef = autoGoEntryRef(poolId, entryId);
   let senderUid = "";
   await db.runTransaction(async (tx) => {
     const snap = await tx.get(entryRef);
-    if (!snap.exists || snap.data().status !== "matched") {
+    if (!snap.exists || String(snap.data().uid || snap.id) !== uid ||
+        snap.data().status !== "matched") {
       throw new HttpsError("failed-precondition", "entry is not matched");
     }
-    senderUid = String(snap.data().receiveFromUid || "");
+    const senderEntryId = String(snap.data().receiveFromUid || "");
+    if (senderEntryId) {
+      const senderRef = autoGoEntryRef(poolId, senderEntryId);
+      const senderSnap = await tx.get(senderRef);
+      senderUid = senderSnap.exists
+        ? String(senderSnap.data().uid || senderSnap.id)
+        : senderEntryId;
+    }
     tx.update(entryRef, { receivedDone: true, receivedAt: FV.serverTimestamp() });
   });
   if (senderUid && senderUid !== uid) {
     await notify(senderUid, {
-      id: `autogo_received_${poolId}_${uid}`,
+      id: `autogo_received_${poolId}_${entryId}`,
       text: `Auto-GO「${poolId}」の割当商品が相手に受け取られました。`,
       type: "success",
       link: { k: "autogo", id: poolId },
@@ -2376,15 +2384,18 @@ exports.registerAutoGoArrival = onCall(async (request) => {
 
 exports.registerAutoGoDelay = onCall(async (request) => {
   if (!request.auth) throw new HttpsError("unauthenticated", "login required");
-  const poolId = String((request.data || {}).poolId || "");
-  const reason = String((request.data || {}).reason || "").trim();
+  const data = request.data || {};
+  const poolId = String(data.poolId || "");
+  const entryId = resolveAutoGoEntryId(data.entryId, request.auth.uid);
+  const reason = String(data.reason || "").trim();
   if (!/^[\w-]{1,120}$/.test(poolId) || !reason || reason.length > 500) {
     throw new HttpsError("invalid-argument", "a delay reason is required");
   }
-  const entryRef = autoGoEntryRef(poolId, request.auth.uid);
+  const entryRef = autoGoEntryRef(poolId, entryId);
   await db.runTransaction(async (tx) => {
     const snap = await tx.get(entryRef);
-    if (!snap.exists || !["purchased", "arrived"].includes(snap.data().status)) {
+    if (!snap.exists || String(snap.data().uid || snap.id) !== request.auth.uid ||
+        !["purchased", "arrived", "delayed"].includes(snap.data().status)) {
       throw new HttpsError("failed-precondition", "delay cannot be reported for this entry");
     }
     tx.update(entryRef, {
@@ -2406,7 +2417,7 @@ exports.registerAutoGoDelay = onCall(async (request) => {
     skippedSelf: ADMIN_UIDS.length + (ownerUid ? 1 : 0) - adminRecipients.length
   });
   await Promise.all(adminRecipients.map((adminUid) => notify(adminUid, {
-    id: `autogo_delay_${poolId}_${request.auth.uid}`,
+    id: `autogo_delay_${poolId}_${entryId}`,
     text: `Auto-GO「${poolId}」で遅延理由が登録されました（参加者UID: ${request.auth.uid}）：${reason}`,
     type: "admin",
     link: { k: "autogo", id: poolId },
@@ -2534,8 +2545,9 @@ exports.registerAutoGoShipment = onCall(async (request) => {
 exports.registerAutoGoReceipt = onCall(async (request) => {
   if (!request.auth) throw new HttpsError("unauthenticated", "login required");
   const poolId = String((request.data || {}).poolId || "");
+  const entryId = resolveAutoGoEntryId((request.data || {}).entryId, request.auth.uid);
   if (!/^[\w-]{1,120}$/.test(poolId)) throw new HttpsError("invalid-argument", "invalid pool");
-  await applyAutoGoReceiptRegistration(poolId, request.auth.uid);
+  await applyAutoGoReceiptRegistration(poolId, request.auth.uid, entryId);
   return { ok: true };
 });
 
