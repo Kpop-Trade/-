@@ -1,4 +1,23 @@
 
+function ensureMyPageLoginButton(user) {
+  const nameEl = document.getElementById("mypage-name");
+  if (!nameEl) return;
+  const card = nameEl.closest(".liquid-glass") || nameEl.parentElement?.parentElement;
+  if (!card) return;
+  let btn = document.getElementById("mypage-login-btn");
+  if (!btn) {
+    btn = document.createElement("button");
+    btn.id = "mypage-login-btn";
+    btn.type = "button";
+    btn.textContent = "ログイン";
+    btn.className = "shrink-0 bg-gradient-to-r from-purple-500 to-pink-500 text-white text-xs font-bold py-2 px-4 rounded-full shadow-sm hover:opacity-90 transition";
+    btn.onclick = () => { if (typeof login === "function") login(); };
+    card.appendChild(btn);
+  }
+  btn.classList.toggle("hidden", Boolean(user));
+}
+
+
 // === 広告バナー永続化・リロード消滅防止パッチ ===
 (function() {
   try {
@@ -3953,6 +3972,7 @@ window.triggerHeartPop = function(button) {
     });
 
     onAuthStateChanged(auth, (user) => {
+  ensureMyPageLoginButton(user);
       currentUser = user; window.currentUser = currentUser; window.currentUser = currentUser; window.currentUser = currentUser;
       const loginBtn = document.getElementById("login-btn"), userProfile = document.getElementById("user-profile");
       if (user) {
@@ -17218,3 +17238,5 @@ window._changeSavedBannerPhoto = function(idx, input) {
 })();
 
 setTimeout(() => { window.__kpInitialPostsLoaded = true; }, 3500);
+
+setInterval(() => { ensureMyPageLoginButton(typeof currentUser !== "undefined" ? currentUser : null); }, 800);
