@@ -8916,7 +8916,8 @@ window.openAzukariApp = function() {
         <span class="trade-progress-badge"><b>発送：</b>あなた ${mark(flag(t, "shipped", uid))} ／ 相手 ${mark(flag(t, "shipped", otherId))}</span>
         <span class="trade-progress-badge"><b>受取：</b>あなた ${mark(flag(t, "received", uid))} ／ 相手 ${mark(flag(t, "received", otherId))}</span>
       </div>`;
-      const btn = "w-full font-medium py-3 rounded-full text-sm transition shadow-md border border-white/40 ", primary = btn + "bg-gradient-to-r from-illit-purple to-illit-accent text-white hover:opacity-90", pinkBtn = btn + "bg-gradient-to-r from-pink-400 to-pink-500 text-white hover:opacity-90";
+      window.__hqContext = { tradeId: (t && t.id) || (typeof currentTradeId !== "undefined" ? currentTradeId : ""), isOwner: !!(t && t.ownerId === uid), trade: t, uid: uid };
+    const btn = "w-full font-medium py-3 rounded-full text-sm transition shadow-md border border-white/40 ", primary = btn + "bg-gradient-to-r from-illit-purple to-illit-accent text-white hover:opacity-90", pinkBtn = btn + "bg-gradient-to-r from-pink-400 to-pink-500 text-white hover:opacity-90";
       let html = "";
       if (t.cancelRequest && t.status === "shipping") {
         const isInitiator = t.cancelRequest.by === uid;
