@@ -1,6 +1,6 @@
 (function () {
-  if (window.__hqFixedV3) return;
-  window.__hqFixedV3 = true;
+  if (window.__hqFixedV4) return;
+  window.__hqFixedV4 = true;
 
   const load = (s) =>
     new Promise((r, j) => {
@@ -33,6 +33,7 @@
   const getUid = () =>
     (window.currentUser && (window.currentUser.uid || window.currentUser.id)) ||
     (window.auth && window.auth.currentUser && window.auth.currentUser.uid) ||
+    localStorage.getItem("uid") ||
     "";
 
   const roomIdOf = () => {
@@ -51,7 +52,7 @@
 
   let stream = null;
   let timer = null;
-  let manualMode = null; // null = 自動判定, "seller" = QR発行, "buyer" = QR読取
+  let selectedMode = null; // "seller" (QR表示) | "buyer" (カメラ読取)
 
   function stopCam() {
     if (timer) clearInterval(timer);
@@ -61,47 +62,53 @@
     document.getElementById("hq-cam-box")?.classList.add("hidden");
   }
 
-  function detectIsSeller() {
-    if (manualMode === "seller") return true;
-    if (manualMode === "buyer") return false;
+  function detectInitialRole() {
     const t = getTrade();
     const uid = String(getUid() || "").trim();
     const owner = String(t.ownerId || t.sellerId || t.creatorId || t.userId || "").trim();
     const applicant = String(t.applicantId || t.buyerId || "").trim();
-    if (uid && owner) return uid === owner;
-    if (uid && applicant) return uid !== applicant;
-    return false;
+    if (uid && owner) return uid === owner ? "seller" : "buyer";
+    if (uid && applicant) return uid === applicant ? "buyer" : "seller";
+    // フォールバック：画面内のテキストから「出品者」判定
+    const infoTxt = document.getElementById("room-info")?.textContent || "";
+    if (infoTxt.includes("あなたの出品")) return "seller";
+    return "seller"; // デフォルトはまずQR表示側を見せる
   }
 
-  function ensureSwitchButton() {
-    const body = document.getElementById("hq-body");
-    if (!body || document.getElementById("hq-role-switch")) return;
-    const btn = document.createElement("button");
-    btn.type = "button";
-    btn.id = "hq-role-switch";
-    btn.className = "mt-2 text-[11px] text-slate-400 underline block ml-auto";
-    btn.textContent = "表示を切り替え（QR発行 / 読取）";
-    body.appendChild(btn);
-  }
-
-  function syncRoleView() {
-    ensureSwitchButton();
-    const tabRow = document.querySelector("#hq-body .grid.grid-cols-2");
-    if (tabRow) tabRow.classList.add("hidden");
-
+  function renderMode(mode) {
+    selectedMode = mode;
     const sellerView = document.getElementById("hq-view-s");
     const buyerView = document.getElementById("hq-view-b");
     if (!sellerView || !buyerView) return;
 
-    const isSeller = detectIsSeller();
-    if (isSeller) {
+    // わかりやすい切り替えバーを必ず上部に用意
+    const body = document.getElementById("hq-body");
+    if (body && !document.getElementById("hq-mode-bar")) {
+      const bar = document.createElement("div");
+      bar.id = "hq-mode-bar";
+      bar.className = "grid grid-cols-2 gap-1.5 p-1 rounded-xl bg-slate-100 mb-3";
+      bar.innerHTML = `
+        <button type="button" id="hq-btn-seller" class="py-2 rounded-lg text-xs font-extrabold transition">📱 QRコードを見せる</button>
+        <button type="button" id="hq-btn-buyer" class="py-2 rounded-lg text-xs font-extrabold transition">📷 QRを読み取る</button>
+      `;
+      body.insertBefore(bar, body.firstChild);
+    }
+
+    const btnS = document.getElementById("hq-btn-seller");
+    const btnB = document.getElementById("hq-btn-buyer");
+
+    if (mode === "seller") {
       stopCam();
       sellerView.classList.remove("hidden");
       buyerView.classList.add("hidden");
+      if (btnS) btnS.className = "py-2 rounded-lg text-xs font-extrabold bg-white text-slate-900 shadow-sm";
+      if (btnB) btnB.className = "py-2 rounded-lg text-xs font-bold text-slate-500";
       void drawQR();
     } else {
       buyerView.classList.remove("hidden");
       sellerView.classList.add("hidden");
+      if (btnB) btnB.className = "py-2 rounded-lg text-xs font-extrabold bg-white text-slate-900 shadow-sm";
+      if (btnS) btnS.className = "py-2 rounded-lg text-xs font-bold text-slate-500";
     }
   }
 
@@ -195,7 +202,6 @@
     const t = e.target;
 
     if (t.closest("#hq-toggle")) {
-      manualMode = null;
       const b = document.getElementById("hq-body");
       const btn = document.getElementById("hq-toggle");
       if (!b || !btn) return;
@@ -203,19 +209,20 @@
       b.classList.toggle("hidden");
       btn.textContent = open ? "閉じる" : "開く";
       if (open) {
-        syncRoleView();
-        // currentTrade の非同期反映に備えて少し遅れても再判定
-        setTimeout(syncRoleView, 250);
+        renderMode(detectInitialRole());
       } else {
         stopCam();
       }
       return;
     }
 
-    if (t.closest("#hq-role-switch")) {
-      const currentlySeller = detectIsSeller();
-      manualMode = currentlySeller ? "buyer" : "seller";
-      syncRoleView();
+    if (t.closest("#hq-btn-seller")) {
+      renderMode("seller");
+      return;
+    }
+
+    if (t.closest("#hq-btn-buyer")) {
+      renderMode("buyer");
       return;
     }
 
@@ -231,7 +238,7 @@
       if (val && val === norm(pinOf(rid))) {
         await finishHandover(rid);
       } else {
-        alert("セキュリティコードが一致しません。出品側の画面に表示されている12桁を確認してください。");
+        alert("セキュリティコードが一致しません。相手の画面に表示されている12桁を確認してください。");
       }
       return;
     }
