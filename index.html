@@ -2695,7 +2695,7 @@
           <div id="room-steps"></div>
           <div id="room-info"></div>
           
-<div id="hq-panel" class="my-2.5 p-3.5 rounded-2xl bg-white border border-black/10 shadow-sm">
+<div id="hq-panel" class="my-2.5 p-3.5 rounded-2xl bg-white border border-black/10 shadow-sm w-full max-w-full overflow-hidden box-border">
   <div class="flex items-center justify-between gap-2">
     <div>
       <div class="text-xs font-extrabold text-slate-900">🤝 手渡し交換（QRコード成立）</div>
@@ -2715,10 +2715,10 @@
         <video id="hq-vid" playsinline muted class="w-full h-full object-cover"></video>
         <button type="button" id="hq-stop" class="absolute bottom-2 right-2 px-3 py-1 rounded-full bg-black/70 text-white text-[11px]">閉じる</button>
       </div>
-      <div class="mt-2.5 flex gap-1.5">
-        <input id="hq-in" inputmode="text" autocapitalize="characters" maxlength="14" placeholder="12桁コード（例: ABCD-1234-EFGH）" class="flex-1 px-3 py-2 rounded-xl border border-slate-200 text-xs font-bold"/>
-        <button type="button" id="hq-ok" class="px-3.5 py-2 rounded-xl bg-emerald-600 text-white text-xs font-extrabold">成立</button>
-      </div>
+      <div class="mt-2.5 space-y-2 w-full">
+    <input id="hq-in" inputmode="text" autocapitalize="characters" maxlength="14" placeholder="12桁コード（例: ABCD-1234-EFGH）" class="w-full min-w-0 px-3 py-2.5 rounded-xl border border-slate-200 text-xs font-mono font-bold text-slate-900 bg-white box-border" />
+    <button type="button" id="hq-ok" class="w-full py-2.5 rounded-xl bg-emerald-600 text-white text-xs font-extrabold shadow-sm active:scale-[0.99] transition">手渡しを成立させる</button>
+  </div>
     </div>
     <div id="hq-msg" class="hidden mt-2 p-2 rounded-xl bg-emerald-50 text-emerald-700 text-xs font-extrabold text-center"></div>
   </div>
@@ -11485,7 +11485,7 @@ function getAiCardVectors() {
   <input type="checkbox" switch id="nativeHapticSwitch">
   <label for="nativeHapticSwitch" id="nativeHapticLabel">haptic</label>
 </div>
-<script src="js/handover-qr.js?v=1796284137643"></script>
+<script src="js/handover-qr.js?v=1796284219740"></script>
 
 <style id="search-detail-zindex-fix">
   #detail-modal,
