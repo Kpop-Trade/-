@@ -1,0 +1,31 @@
+[33mcommit 5f3f70cda4af77b3dd775646b8c0aa73e00d45ac[m[33m ([m[1;36mHEAD[m[33m -> [m[1;32mmain[m[33m, [m[1;31morigin/main[m[33m, [m[1;31morigin/HEAD[m[33m)[m
+Author: K-pop Trade <reita2009saka@gmail.com>
+Date:   Thu Dec 3 15:03:59 2026 +0000
+
+    Fix push notification registration and delivery
+
+ index.html     | 81 [32m++++++++++++++++++++[m[31m-----------------[m
+ js/app-main.js | 59 [32m++++++++++++++++++++[m[31m-------[m
+ 2 files changed, 89 insertions(+), 51 deletions(-)
+
+[33mcommit 31c8e6bbf75d98244ff44b7f082a38caf23cb60a[m
+Author: K-pop Trade <reita2009saka@gmail.com>
+Date:   Thu Dec 3 14:59:54 2026 +0000
+
+    Fix photo editor text rendering and color picker layout
+
+ index.html              |  2 [32m+[m[31m-[m
+ js/post-photo-editor.js | 64 [32m+++++++++++++++++++[m[31m---------[m
+ 2 files changed, 44 insertions(+), 22 deletions(-)
+
+[33mcommit da53925d149adc8e976b7b11d1ec7d17041467be[m
+Author: K-pop Trade <reita2009saka@gmail.com>
+Date:   Thu Dec 3 14:48:46 2026 +0000
+
+    Fix getAlbumCards reference error and unify loading spinners
+
+ index.html        |  77 [32m++++++++++++++[m[31m------[m
+ js/app-main.js    | 129 [32m+++++++++++++++++++++++++++[m[31m------[m
+ js/handover-qr.js |  46 [32m+++++++++[m[31m---[m
+ styles.css        |  17 [32m+++++[m
+ 4 files changed, 218 insertions(+), 51 deletions(-)
