@@ -17256,3 +17256,30 @@ setTimeout(() => { window.__kpInitialPostsLoaded = true; }, 3500);
 setInterval(() => { ensureMyPageLoginButton(typeof currentUser !== "undefined" ? currentUser : null); }, 800);
 
 setInterval(() => { syncGuestLoginBanner(typeof currentUser !== "undefined" ? currentUser : null); }, 600);
+
+
+function ensureLoginUiVisible() {
+  const user = typeof currentUser !== "undefined" ? currentUser : null;
+  let banner = document.getElementById("guest-login-banner");
+  const rewards = document.getElementById("mypage-rewards-area") || document.getElementById("points-row");
+  if (!banner && rewards && rewards.parentElement) {
+    banner = document.createElement("div");
+    banner.id = "guest-login-banner";
+    banner.className = "flex items-center justify-between gap-3 bg-white rounded-2xl p-4 border border-purple-200 shadow-sm mb-3";
+    banner.innerHTML = `<div class="min-w-0"><div class="font-bold text-sm text-gray-900">ゲストさん（未ログイン）</div><div class="text-[11px] text-gray-500 mt-0.5">ログインすると予約・出品・取引が利用できます</div></div><button type="button" onclick="login()" class="shrink-0 bg-gradient-to-r from-purple-500 to-pink-500 text-white text-xs font-bold py-2.5 px-4 rounded-full shadow-sm hover:opacity-90 transition">ログイン</button>`;
+    rewards.parentElement.insertBefore(banner, rewards);
+  }
+  if (banner) banner.classList.toggle("hidden", Boolean(user));
+
+  // 予約画面などの上にログイン案内モーダルを最前面で出す
+  document.querySelectorAll("[id*="login"], [id*="auth"], .fixed").forEach((el) => {
+    if (el.classList.contains("hidden") || el.offsetParent === null) return;
+    const txt = el.textContent || "";
+    if (txt.includes("ログイン") && (txt.includes("Google") || txt.includes("必要") || txt.includes("登録"))) {
+      if (getComputedStyle(el).position === "fixed") {
+        el.style.zIndex = "2147483647";
+      }
+    }
+  });
+}
+setInterval(ensureLoginUiVisible, 400);

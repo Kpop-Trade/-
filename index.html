@@ -1107,6 +1107,11 @@
     box-shadow: -8px 0 28px rgba(0, 0, 0, 0.08);
   }
 </style>
+<style id="login-zindex-fix">
+  [id*="login"][id*="modal"], [id*="auth"][id*="modal"], #login-modal, #auth-modal, #guest-login-modal {
+    z-index: 2147483647 !important;
+  }
+</style>
 </head>
 <body class="bg-illit-bg min-h-screen text-gray-800 relative overflow-x-hidden home-tab">
   <div id="app-splash-screen" role="status" aria-label="K-pop Tradeを読み込み中">
