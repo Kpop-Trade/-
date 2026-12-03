@@ -3877,6 +3877,7 @@ window.triggerHeartPop = function(button) {
     };
    
     window.logout = async function() { closeRoom(); await removePushToken(); signOut(auth); };
+window.login = function() { if (typeof window.loginWithGoogle === "function") return window.loginWithGoogle(); };
 
     // ===== DAU（日次アクティブ）記録 =====
     function tokyoDateKey(dateObj) {
