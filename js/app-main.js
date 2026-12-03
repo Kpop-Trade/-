@@ -8307,7 +8307,6 @@ window.renderHomeThemeSections = function(entries, cardHtmlById) {
       if (!el) return;
       el.replaceChildren();
       if (!message) { el.classList.add("hidden"); return; }
-      if (typeof window.setHandoverQrLoadError === "function") window.setHandoverQrLoadError(message);
       el.append(document.createTextNode(message));
       if (retryTradeId) {
         const button = document.createElement("button");
@@ -8318,6 +8317,13 @@ window.renderHomeThemeSections = function(entries, cardHtmlById) {
         el.append(button);
       }
       el.classList.remove("hidden");
+    }
+    function applyHandoverQrRoleSafely() {
+      try {
+        window.applyHandoverQrRole?.();
+      } catch (error) {
+        console.error("Handover QR role could not be updated:", error);
+      }
     }
     function cleanupRoom() {
       roomLoadToken += 1;
@@ -8331,7 +8337,7 @@ window.renderHomeThemeSections = function(entries, cardHtmlById) {
       roomHasRenderedMessages = false;
       currentTrade = null; roomMessages = []; roomPhotos = []; roomPhotosFor = null; roomBoxKey = null; roomActionsKey = null; reviewState = { tradeId: null, done: null }; selectedRating = 0;
       window.__hqContext = null;
-      if (typeof window.applyHandoverQrRole === "function") window.applyHandoverQrRole();
+      applyHandoverQrRoleSafely();
     }
     async function loadRoomPhotos(t) {
       const el = document.getElementById("room-photos");
@@ -8647,12 +8653,20 @@ window.openAzukariApp = function() {
       if (!tradeId) { setRoomLoadStatus("取引IDを確認できません。取引一覧から開き直してください。"); return; }
       if (!currentUser?.uid) { setRoomLoadStatus("ログイン状態を確認できません。ログイン後に再試行してください。", tradeId); return; }
       const requestToken = ++roomLoadToken;
+      let tradeRendered = false;
       setRoomLoadStatus("取引情報を確認しています…");
       roomLoadTimeout = window.setTimeout(() => {
-        if (requestToken !== roomLoadToken) return;
+        if (requestToken !== roomLoadToken || tradeRendered) return;
         roomLoadTimeout = null;
         setRoomLoadStatus("取引情報の取得に時間がかかっています。通信状態を確認して再試行してください。", tradeId);
       }, 12000);
+      const runRoomSideEffect = (label, effect) => {
+        try {
+          Promise.resolve(effect()).catch((error) => console.error(`${label}:`, error));
+        } catch (error) {
+          console.error(`${label}:`, error);
+        }
+      };
       try {
         unsubRoom = onSnapshot(doc(db, "trades", tradeId), (snap) => {
           if (requestToken !== roomLoadToken) return;
@@ -8664,24 +8678,36 @@ window.openAzukariApp = function() {
           }
           try {
             currentTrade = { id: snap.id, ...snap.data() };
-            syncRoomShippingSubscription(tradeId, currentTrade.status);
             renderRoom();
-            if (typeof renderRoomTaskBanner === "function") renderRoomTaskBanner();
-            const boxKey = currentTrade.id + ":" + currentTrade.status;
-            if (boxKey !== roomBoxKey) { roomBoxKey = boxKey; renderRoomAddressBox(); renderRoomPayPayBox(); }
-            markTradeRead(currentTrade);
-            if (roomPhotosFor !== currentTrade.id) { roomPhotosFor = currentTrade.id; loadRoomPhotos(currentTrade); }
-            advanceIfNeeded(); checkReview();
+            tradeRendered = true;
             setRoomLoadStatus("");
           } catch (error) {
             console.error("Trade room could not be rendered:", error);
-            setRoomLoadStatus("取引画面を表示できませんでした。再試行してください。", tradeId);
+            if (!tradeRendered) setRoomLoadStatus("取引画面を表示できませんでした。再試行してください。", tradeId);
+            return;
           }
+          runRoomSideEffect("Trade shipping subscription could not be updated", () => syncRoomShippingSubscription(tradeId, currentTrade.status));
+          if (typeof renderRoomTaskBanner === "function") {
+            runRoomSideEffect("Trade task banner could not be rendered", () => renderRoomTaskBanner());
+          }
+          const boxKey = currentTrade.id + ":" + currentTrade.status;
+          if (boxKey !== roomBoxKey) {
+            roomBoxKey = boxKey;
+            runRoomSideEffect("Trade address panel could not be rendered", renderRoomAddressBox);
+            runRoomSideEffect("Trade payment panel could not be rendered", renderRoomPayPayBox);
+          }
+          runRoomSideEffect("Trade read status could not be updated", () => markTradeRead(currentTrade));
+          if (roomPhotosFor !== currentTrade.id) {
+            roomPhotosFor = currentTrade.id;
+            runRoomSideEffect("Trade photos could not be loaded", () => loadRoomPhotos(currentTrade));
+          }
+          runRoomSideEffect("Trade progress could not be updated", advanceIfNeeded);
+          runRoomSideEffect("Trade review status could not be updated", checkReview);
         }, (error) => {
           if (requestToken !== roomLoadToken) return;
           if (roomLoadTimeout) { clearTimeout(roomLoadTimeout); roomLoadTimeout = null; }
           console.error("Trade information could not be loaded:", error);
-          setRoomLoadStatus("取引情報を読み込めませんでした。通信状態・ログイン状態を確認して再試行してください。", tradeId);
+          if (!tradeRendered) setRoomLoadStatus("取引情報を読み込めませんでした。通信状態・ログイン状態を確認して再試行してください。", tradeId);
         });
         unsubMsgs = onSnapshot(query(collection(db, "trades", tradeId, "messages"), orderBy("createdAt", "asc")), (snap) => {
           if (requestToken !== roomLoadToken) return;
@@ -8979,7 +9005,7 @@ window.openAzukariApp = function() {
         <span class="trade-progress-badge"><b>受取：</b>あなた ${mark(flag(t, "received", uid))} ／ 相手 ${mark(flag(t, "received", otherId))}</span>
       </div>`;
       window.__hqContext = { tradeId: (t && t.id) || (typeof currentTradeId !== "undefined" ? currentTradeId : ""), isOwner: !!(t && t.ownerId === uid), trade: t, uid: uid };
-      if (typeof window.applyHandoverQrRole === "function") window.applyHandoverQrRole();
+      applyHandoverQrRoleSafely();
     const btn = "w-full font-medium py-3 rounded-full text-sm transition shadow-md border border-white/40 ", primary = btn + "bg-gradient-to-r from-illit-purple to-illit-accent text-white hover:opacity-90", pinkBtn = btn + "bg-gradient-to-r from-pink-400 to-pink-500 text-white hover:opacity-90";
       let html = "";
       if (t.cancelRequest && t.status === "shipping") {
@@ -14342,6 +14368,7 @@ window.buildAndDownloadCardPackZip = async function() {
       });
       return Array.from(byId.values());
     }
+    window.getAlbumCards = getAlbumCards;
     function findCardById(cardId) {
       for (const a of ILLIT_CARD_ALBUMS) {
         const hit = getAlbumCards(a.id).find(c => c.id === cardId);

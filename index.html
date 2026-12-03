@@ -2849,7 +2849,7 @@
   </div>
 
   <script src="./js/mycards-binder.js?v=20261121"></script>
-  <script type="module" src="./js/app-main.js?v=20261203-handover-context-fix"></script>
+  <script type="module" src="./js/app-main.js?v=20261203-album-cards-global-fix"></script>
 
   <div id="xlogin-help-modal" class="hidden fixed inset-0 z-[10040] modal-backdrop items-end sm:items-center justify-center p-3" style="padding-top: max(12px, env(safe-area-inset-top)); padding-bottom: max(12px, env(safe-area-inset-bottom));" onclick="if(event.target===this) closeGoogleLoginHelp()">
     <div id="xlogin-help-sheet" class="liquid-glass-heavy w-full max-w-sm rounded-[1.75rem] p-5 shadow-2xl border border-white" role="dialog" aria-modal="true" aria-labelledby="xlogin-help-title">
@@ -8698,7 +8698,6 @@ window.ILLIT_CARD_ALBUMS = ILLIT_CARD_ALBUMS;
       if (!el) return;
       el.replaceChildren();
       if (!message) { el.classList.add("hidden"); return; }
-      if (typeof window.setHandoverQrLoadError === "function") window.setHandoverQrLoadError(message);
       el.append(document.createTextNode(message));
       if (retryTradeId) {
         const button = document.createElement("button");
@@ -8709,6 +8708,13 @@ window.ILLIT_CARD_ALBUMS = ILLIT_CARD_ALBUMS;
         el.append(button);
       }
       el.classList.remove("hidden");
+    }
+    function applyHandoverQrRoleSafely() {
+      try {
+        window.applyHandoverQrRole?.();
+      } catch (error) {
+        console.error("Handover QR role could not be updated:", error);
+      }
     }
     function cleanupRoom() {
       roomLoadToken += 1;
@@ -8723,7 +8729,7 @@ window.ILLIT_CARD_ALBUMS = ILLIT_CARD_ALBUMS;
       roomAddressDraft = null;
       currentTrade = null; roomMessages = []; roomPhotos = []; roomPhotosFor = null; roomBoxKey = null; roomActionsKey = null; reviewState = { tradeId: null, done: null }; selectedRating = 0;
       window.__hqContext = null;
-      if (typeof window.applyHandoverQrRole === "function") window.applyHandoverQrRole();
+      applyHandoverQrRoleSafely();
     }
     async function loadRoomPhotos(t) {
       const el = document.getElementById("room-photos");
@@ -9038,12 +9044,20 @@ window.openAzukariApp = function() {
       if (!tradeId) { setRoomLoadStatus("取引IDを確認できません。取引一覧から開き直してください。"); return; }
       if (!currentUser?.uid) { setRoomLoadStatus("ログイン状態を確認できません。ログイン後に再試行してください。", tradeId); return; }
       const requestToken = ++roomLoadToken;
+      let tradeRendered = false;
       setRoomLoadStatus("取引情報を確認しています…");
       roomLoadTimeout = window.setTimeout(() => {
-        if (requestToken !== roomLoadToken) return;
+        if (requestToken !== roomLoadToken || tradeRendered) return;
         roomLoadTimeout = null;
         setRoomLoadStatus("取引情報の取得に時間がかかっています。通信状態を確認して再試行してください。", tradeId);
       }, 12000);
+      const runRoomSideEffect = (label, effect) => {
+        try {
+          Promise.resolve(effect()).catch((error) => console.error(`${label}:`, error));
+        } catch (error) {
+          console.error(`${label}:`, error);
+        }
+      };
       try {
         unsubRoom = onSnapshot(doc(db, "trades", tradeId), (snap) => {
           if (requestToken !== roomLoadToken) return;
@@ -9055,24 +9069,36 @@ window.openAzukariApp = function() {
           }
           try {
             currentTrade = { id: snap.id, ...snap.data() };
-            syncRoomShippingSubscription(tradeId, currentTrade.status);
             renderRoom();
-            if (typeof renderRoomTaskBanner === "function") renderRoomTaskBanner();
-            const boxKey = currentTrade.id + ":" + currentTrade.status;
-            if (boxKey !== roomBoxKey) { roomBoxKey = boxKey; renderRoomAddressBox(); renderRoomPayPayBox(); }
-            markTradeRead(currentTrade);
-            if (roomPhotosFor !== currentTrade.id) { roomPhotosFor = currentTrade.id; loadRoomPhotos(currentTrade); }
-            advanceIfNeeded(); checkReview();
+            tradeRendered = true;
             setRoomLoadStatus("");
           } catch (error) {
             console.error("Trade room could not be rendered:", error);
-            setRoomLoadStatus("取引画面を表示できませんでした。再試行してください。", tradeId);
+            if (!tradeRendered) setRoomLoadStatus("取引画面を表示できませんでした。再試行してください。", tradeId);
+            return;
           }
+          runRoomSideEffect("Trade shipping subscription could not be updated", () => syncRoomShippingSubscription(tradeId, currentTrade.status));
+          if (typeof renderRoomTaskBanner === "function") {
+            runRoomSideEffect("Trade task banner could not be rendered", () => renderRoomTaskBanner());
+          }
+          const boxKey = currentTrade.id + ":" + currentTrade.status;
+          if (boxKey !== roomBoxKey) {
+            roomBoxKey = boxKey;
+            runRoomSideEffect("Trade address panel could not be rendered", renderRoomAddressBox);
+            runRoomSideEffect("Trade payment panel could not be rendered", renderRoomPayPayBox);
+          }
+          runRoomSideEffect("Trade read status could not be updated", () => markTradeRead(currentTrade));
+          if (roomPhotosFor !== currentTrade.id) {
+            roomPhotosFor = currentTrade.id;
+            runRoomSideEffect("Trade photos could not be loaded", () => loadRoomPhotos(currentTrade));
+          }
+          runRoomSideEffect("Trade progress could not be updated", advanceIfNeeded);
+          runRoomSideEffect("Trade review status could not be updated", checkReview);
         }, (error) => {
           if (requestToken !== roomLoadToken) return;
           if (roomLoadTimeout) { clearTimeout(roomLoadTimeout); roomLoadTimeout = null; }
           console.error("Trade information could not be loaded:", error);
-          setRoomLoadStatus("取引情報を読み込めませんでした。通信状態・ログイン状態を確認して再試行してください。", tradeId);
+          if (!tradeRendered) setRoomLoadStatus("取引情報を読み込めませんでした。通信状態・ログイン状態を確認して再試行してください。", tradeId);
         });
         unsubMsgs = onSnapshot(query(collection(db, "trades", tradeId, "messages"), orderBy("createdAt", "asc")), (snap) => {
           if (requestToken !== roomLoadToken) return;
@@ -9361,7 +9387,7 @@ window.openAzukariApp = function() {
         <span class="trade-progress-badge"><b>受取：</b>あなた ${mark(flag(t, "received", uid))} ／ 相手 ${mark(flag(t, "received", otherId))}</span>
       </div>`;
       window.__hqContext = { tradeId: t.id, isOwner: iAmOwner, trade: t, uid };
-      if (typeof window.applyHandoverQrRole === "function") window.applyHandoverQrRole();
+      applyHandoverQrRoleSafely();
       const btn = "w-full font-medium py-3 rounded-full text-sm transition shadow-md border border-white/40 ", primary = btn + "bg-gradient-to-r from-illit-purple to-illit-accent text-white hover:opacity-90", pinkBtn = btn + "bg-gradient-to-r from-pink-400 to-pink-500 text-white hover:opacity-90";
       let html = "";
       if (t.cancelRequest && t.status === "shipping") {
@@ -10370,6 +10396,20 @@ function getAiCardVectors() {
       return Math.max(1, Math.min(99, Math.round(((dot - 0.88) / 0.12) * 70 + 29)));
     }
 
+    function getImageSearchAlbumCards(albumId) {
+      if (typeof window.getAlbumCards === "function") {
+        try {
+          const cards = window.getAlbumCards(albumId);
+          if (Array.isArray(cards)) return cards;
+        } catch (error) {
+          console.warn("Album card lookup failed; using built-in album cards:", error);
+        }
+      }
+      const albums = Array.isArray(window.ILLIT_CARD_ALBUMS) ? window.ILLIT_CARD_ALBUMS : [];
+      const album = albums.find((item) => item && item.id === albumId);
+      return Array.isArray(album?.cards) ? album.cards : [];
+    }
+
     async function findSimilarCardsWithAI(dataUrl) {
       try {
         return await _findSimilarCardsWithAIRaw(dataUrl);
@@ -10405,7 +10445,7 @@ function getAiCardVectors() {
         if (c && c.id && !seen.has(c.id)) { seen.add(c.id); allCards.push(c); }
       };
       (window.ILLIT_CARD_ALBUMS || (typeof ILLIT_CARD_ALBUMS !== "undefined" ? ILLIT_CARD_ALBUMS : [])).forEach(a => {
-        if (typeof getAlbumCards === "function") getAlbumCards(a.id).forEach(pushCard);
+        getImageSearchAlbumCards(a.id).forEach(pushCard);
       });
       (staticPackCards || []).forEach(pushCard);
       (catalogCardsCache || []).forEach(pushCard);
@@ -10481,7 +10521,7 @@ function getAiCardVectors() {
       const albumNameMap = {};
       for (const a of ILLIT_CARD_ALBUMS) {
         albumNameMap[a.id] = a.name;
-        getAlbumCards(a.id).forEach(c => {
+        getImageSearchAlbumCards(a.id).forEach(c => {
           if (c.custom) return;
           if (seenIds.has(c.id)) return;
           seenIds.add(c.id);
@@ -11562,7 +11602,7 @@ function getAiCardVectors() {
   <input type="checkbox" switch id="nativeHapticSwitch">
   <label for="nativeHapticSwitch" id="nativeHapticLabel">haptic</label>
 </div>
-<script src="js/handover-qr.js?v=20261203-handover-load-fix"></script>
+<script src="js/handover-qr.js?v=20261203-handover-false-alert-fix"></script>
 
 <style id="search-detail-zindex-fix">
   #detail-modal,

@@ -58,9 +58,6 @@
     }
     document.getElementById("hq-retry")?.classList.toggle("hidden", !canRetry);
   }
-  window.setHandoverQrLoadError = function (message) {
-    if (!ctx().trade) showMessage(message, true);
-  };
   function stopCam() {
     if (timer) clearInterval(timer);
     timer = null;
