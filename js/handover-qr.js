@@ -13,10 +13,20 @@
     });
 
   const pinOf = (id) => {
-    let h = 0;
-    const s = String(id || "KPOP");
-    for (let i = 0; i < s.length; i++) h = (h * 31 + s.charCodeAt(i)) % 900000;
-    return String(100000 + Math.abs(h));
+    const chars = "ABCDEFGHJKLMNPQRSTUVWXYZ23456789";
+    const s = String(id || "KPOP-TRADE-SECURE");
+    let h1 = 2166136261, h2 = 16777619;
+    for (let i = 0; i < s.length; i++) {
+      h1 = Math.imul(h1 ^ s.charCodeAt(i), 16777619);
+      h2 = Math.imul(h2 ^ (s.charCodeAt(i) + i * 17), 2246822519);
+    }
+    let raw = "";
+    let seed = (Math.abs(h1) ^ Math.abs(h2)) >>> 0;
+    for (let i = 0; i < 12; i++) {
+      seed = (Math.imul(seed, 1664525) + 1013904223) >>> 0;
+      raw += chars[seed % chars.length];
+    }
+    return raw.slice(0, 4) + "-" + raw.slice(4, 8) + "-" + raw.slice(8, 12);
   };
 
   const roomIdOf = () => {
@@ -128,8 +138,9 @@
 
     if (t.closest("#hq-ok")) {
       const rid = roomIdOf();
-      const val = (document.getElementById("hq-in")?.value || "").trim();
-      if (val === pinOf(rid)) {
+      const norm = (x) => String(x || "").toUpperCase().replace(/[^A-Z0-9]/g, "");
+      const val = norm(document.getElementById("hq-in")?.value);
+      if (val && val === norm(pinOf(rid))) {
         await finishHandover(rid);
       } else {
         alert("確認コードが一致しません。出品側画面の6桁を確認してください。");
