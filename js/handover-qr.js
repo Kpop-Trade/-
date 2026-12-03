@@ -24,13 +24,25 @@
     if (stream) stream.getTracks().forEach((t) => t.stop()); stream = null;
     document.getElementById("hq-cam-box")?.classList.add("hidden");
   }
+  function resolveIsOwner() {
+    const c = ctx();
+    const uid = (window.currentUser && window.currentUser.uid) || (window.firebase && window.firebase.auth && window.firebase.auth().currentUser && window.firebase.auth().currentUser.uid) || "";
+    const t = c && c.trade;
+    if (uid && t) {
+      const sellerIds = [t.ownerId, t.sellerId, t.postOwnerId, t.authorId, t.creatorId, t.hostId, t.userId].filter(Boolean);
+      if (sellerIds.includes(uid)) return true;
+      if (t.buyerId && t.buyerId === uid) return false;
+      if (t.applicantId && t.applicantId === uid) return false;
+    }
+    return Boolean(c && c.isOwner);
+  }
   function applyRoleOnly() {
     document.getElementById("hq-mode-bar")?.remove();
     document.getElementById("hq-role-switch")?.remove();
     document.querySelector("#hq-body .grid.grid-cols-2")?.remove();
     const sV = document.getElementById("hq-view-s"), bV = document.getElementById("hq-view-b");
     if (!sV || !bV) return;
-    if (ctx().isOwner) {
+    if (resolveIsOwner()) {
       stopCam(); sV.classList.remove("hidden"); bV.classList.add("hidden"); void drawQR();
     } else {
       bV.classList.remove("hidden"); sV.classList.add("hidden");
@@ -109,4 +121,5 @@
   });
 })();
 
-setInterval(() => { const b = document.getElementById("hq-body"); if (b && !b.classList.contains("hidden") && window.__hqContext) { const sV = document.getElementById("hq-view-s"), bV = document.getElementById("hq-view-b"); if (sV && bV) { const wantSeller = !!window.__hqContext.isOwner; if (wantSeller && sV.classList.contains("hidden")) { document.getElementById("hq-toggle")?.click(); document.getElementById("hq-toggle")?.click(); } } } }, 600);
+
+setInterval(() => { const b = document.getElementById("hq-body"); if (b && !b.classList.contains("hidden")) applyRoleOnly(); }, 700);
