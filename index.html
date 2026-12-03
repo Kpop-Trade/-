@@ -11451,5 +11451,37 @@ function getAiCardVectors() {
   <label for="nativeHapticSwitch" id="nativeHapticLabel">haptic</label>
 </div>
 <script src="js/handover-qr.js"></script>
+
+<style id="search-detail-zindex-fix">
+  #detail-modal,
+  #post-detail-modal,
+  [id*="detail"][class*="fixed"],
+  [id*="modal"][class*="fixed"] {
+    z-index: 9990 !important;
+  }
+  #search-modal,
+  #search-overlay,
+  #search-view {
+    z-index: 60 !important;
+  }
+</style>
+<script>
+(function () {
+  document.addEventListener("click", function (e) {
+    var item = e.target.closest("#search-results-container > *, #search-results-view [onclick], #search-results-view a, #search-results-view button");
+    if (!item) return;
+    // フィルターや戻るボタン以外の投稿カードタップ時、直後に開く詳細モーダルを最前面へ引き上げる
+    if (item.closest("#search-token-row") || item.id === "search-active-only-check") return;
+    setTimeout(function () {
+      var detail = document.getElementById("detail-modal") || document.getElementById("post-detail-modal") || document.querySelector("[id*=\"detail\"][class*=\"fixed\"]:not(.hidden)");
+      if (detail) {
+        detail.classList.remove("hidden");
+        detail.style.zIndex = "9999";
+      }
+    }, 30);
+  }, true);
+})();
+</script>
+
 </body>
 
