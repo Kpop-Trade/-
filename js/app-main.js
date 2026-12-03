@@ -17283,3 +17283,19 @@ function ensureLoginUiVisible() {
   });
 }
 setInterval(ensureLoginUiVisible, 400);
+
+
+setInterval(() => {
+  document.querySelectorAll("div, section, aside").forEach((el) => {
+    if (!el.textContent || !el.textContent.includes("Auto-GOの予約にはログインが必要です")) return;
+    // 最外枠の fixed オーバーレイを探す
+    let overlay = el.closest(".fixed") || el;
+    while (overlay.parentElement && overlay.parentElement !== document.body && getComputedStyle(overlay.parentElement).position === "fixed") {
+      overlay = overlay.parentElement;
+    }
+    if (getComputedStyle(overlay).position === "fixed") {
+      if (overlay.parentElement !== document.body) document.body.appendChild(overlay);
+      overlay.style.zIndex = "2147483647";
+    }
+  });
+}, 250);
