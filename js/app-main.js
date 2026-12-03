@@ -7687,7 +7687,6 @@ window.renderHomeThemeSections = function(entries, cardHtmlById) {
       if (!prev || !currentUser) return null;
       const uid = currentUser.uid;
       const iAmOwner = uid === t.ownerId;
-window.__hqContext={tradeId:typeof currentTradeId!=="undefined"?currentTradeId:(t&&t.id),isOwner:!!iAmOwner,trade:t,uid:typeof uid!=="undefined"?uid:""};
       const otherName = clipNotice(iAmOwner ? (t.applicantName || "相手") : (t.ownerName || "相手"), 16);
       const item = tradeItemLabel(t);
       if (prev.status !== (t.status || "")) {
@@ -8636,6 +8635,7 @@ window.openAzukariApp = function() {
       unsubMsgs = onSnapshot(query(collection(db, "trades", id, "messages"), orderBy("createdAt", "asc")), (snap) => { roomMessages = snap.docs.map(d => d.data()); renderMessages(); });
     };
     window.closeRoom = function() {
+      if (typeof window.stopHandoverCamera === "function") window.stopHandoverCamera();
       document.getElementById("room-modal").classList.add("hidden");
       document.body.classList.remove("trade-room-open");
       closeImageViewer();
@@ -8914,6 +8914,7 @@ window.openAzukariApp = function() {
         <span class="trade-progress-badge"><b>受取：</b>あなた ${mark(flag(t, "received", uid))} ／ 相手 ${mark(flag(t, "received", otherId))}</span>
       </div>`;
       window.__hqContext = { tradeId: (t && t.id) || (typeof currentTradeId !== "undefined" ? currentTradeId : ""), isOwner: !!(t && t.ownerId === uid), trade: t, uid: uid };
+      if (typeof window.applyHandoverQrRole === "function") window.applyHandoverQrRole();
     const btn = "w-full font-medium py-3 rounded-full text-sm transition shadow-md border border-white/40 ", primary = btn + "bg-gradient-to-r from-illit-purple to-illit-accent text-white hover:opacity-90", pinkBtn = btn + "bg-gradient-to-r from-pink-400 to-pink-500 text-white hover:opacity-90";
       let html = "";
       if (t.cancelRequest && t.status === "shipping") {
