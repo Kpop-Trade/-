@@ -540,6 +540,23 @@
       animation: pullspin .75s linear infinite;
     }
     @keyframes pullspin { to { transform: rotate(360deg); } }
+    .kp-loading-indicator {
+      display: inline-flex;
+      align-items: center;
+      justify-content: center;
+      gap: 0.5rem;
+    }
+    .kp-loading-spinner {
+      display: inline-block;
+      width: 1em;
+      height: 1em;
+      flex: 0 0 auto;
+      border: 2px solid currentColor;
+      border-right-color: transparent;
+      border-radius: 50%;
+      animation: kp-loading-spin 0.75s linear infinite;
+    }
+    @keyframes kp-loading-spin { to { transform: rotate(360deg); } }
     #mycards-album-tabs button, #mycards-member-tabs button {
       border-radius: 999px !important;
       min-width: 0 !important;

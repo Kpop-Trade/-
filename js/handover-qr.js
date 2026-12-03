@@ -46,17 +46,31 @@
   const roomIdOf = () => String(ctx().tradeId || ctx().trade?.id || "");
   const currentUid = () => window.currentUser?.uid || window.firebase?.auth?.()?.currentUser?.uid || "";
   let stream = null, timer = null, pendingQr = null, finishingHandover = false, appliedRole = null, appliedRoomId = "";
-  function showMessage(message, isError, canRetry = false) {
+  function showMessage(message, isError, canRetry = false, isLoading = false) {
     const el = document.getElementById("hq-msg");
     if (el) {
-      el.textContent = message;
+      if (isLoading && typeof window.kpSetLoadingStatus === "function") {
+        window.kpSetLoadingStatus(el, message, true);
+      } else {
+        el.replaceChildren();
+        el.setAttribute("aria-busy", "false");
+        if (message) el.textContent = message;
+      }
       el.classList.toggle("hidden", !message);
       el.classList.toggle("bg-red-50", !!isError);
       el.classList.toggle("text-red-700", !!isError);
-      el.classList.toggle("bg-emerald-50", !isError);
-      el.classList.toggle("text-emerald-700", !isError);
+      el.classList.toggle("bg-emerald-50", !isError && !isLoading);
+      el.classList.toggle("text-emerald-700", !isError && !isLoading);
+      el.classList.toggle("bg-gray-50", isLoading);
+      el.classList.toggle("text-gray-700", isLoading);
     }
     document.getElementById("hq-retry")?.classList.toggle("hidden", !canRetry);
+  }
+  function clearMessageSpinner() {
+    const el = document.getElementById("hq-msg");
+    if (!el) return;
+    el.querySelector(".kp-loading-spinner")?.remove();
+    el.setAttribute("aria-busy", "false");
   }
   function stopCam() {
     if (timer) clearInterval(timer);
@@ -87,7 +101,7 @@
     const trade = ctx().trade;
     if (!roomIdOf() || !trade) {
       stopCam(); sV.classList.add("hidden"); bV.classList.add("hidden");
-      showMessage("取引情報を確認しています。", true);
+      showMessage("取引情報を確認しています。", false, false, true);
       return;
     }
     if (trade.status !== "shipping") {
@@ -150,7 +164,13 @@
     if (pendingQr?.roomId === rid) return pendingQr.promise;
     wrap.removeAttribute("data-room-id");
     showMessage("");
-    wrap.innerHTML = `<span class="text-xs text-slate-400">QR生成中...</span>`;
+    const loading = document.createElement("span");
+    loading.className = "kp-loading-indicator text-xs text-slate-400";
+    loading.setAttribute("role", "status");
+    loading.setAttribute("aria-live", "polite");
+    loading.setAttribute("aria-busy", "true");
+    loading.innerHTML = `<span class="kp-loading-spinner" aria-hidden="true"></span><span>QR生成中...</span>`;
+    wrap.replaceChildren(loading);
     const pin = pinOf(rid);
     const data = JSON.stringify({ app: "kpop-trade", type: "handover", roomId: rid, pin });
     const promise = (async () => {
@@ -167,7 +187,7 @@
       wrap.replaceChildren();
       showMessage(error.message || "QRコードを表示できませんでした。通信状態を確認してください。", true, true);
       console.error("Handover QR could not be displayed:", error);
-    });
+    }).finally(() => loading.remove());
     const task = { roomId: rid, promise };
     pendingQr = task;
     return promise.finally(() => { if (pendingQr === task) pendingQr = null; });
@@ -194,6 +214,7 @@
     }
     finishingHandover = true;
     stopCam();
+    showMessage("手渡しを成立させています...", false, false, true);
     try {
       const update = { status: "completed", updatedAt: typeof window.serverTimestamp === "function" ? window.serverTimestamp() : new Date().toISOString() };
       update[`shipped.${uid}`] = true;
@@ -210,6 +231,7 @@
       console.error("Handover completion could not be saved:", error);
     } finally {
       finishingHandover = false;
+      clearMessageSpinner();
     }
   }
   document.addEventListener("click", async (e) => {
@@ -238,14 +260,17 @@
       if (resolveIsOwner() || stream) return;
       const rid = roomIdOf();
       if (!rid) { showMessage("取引情報を確認できません。", true); return; }
+      showMessage("QR読み取りを準備しています...", false, false, true);
       try {
         await load("https://cdn.jsdelivr.net/npm/jsqr@1.4.0/dist/jsQR.min.js", "jsQR");
-        if (resolveIsOwner() || rid !== roomIdOf()) return;
-        const v = document.getElementById("hq-vid"); if (!v) return;
+        if (resolveIsOwner() || rid !== roomIdOf()) { showMessage(""); return; }
+        const v = document.getElementById("hq-vid");
+        if (!v) { showMessage("QR読み取り画面を準備できませんでした。", true); return; }
         stream = await navigator.mediaDevices.getUserMedia({ video: { facingMode: "environment" } });
         v.srcObject = stream;
         await v.play();
         document.getElementById("hq-cam-box")?.classList.remove("hidden");
+        showMessage("");
         const canvas = document.createElement("canvas"), context = canvas.getContext("2d");
         timer = setInterval(() => {
           if (v.readyState !== v.HAVE_ENOUGH_DATA || !context || finishingHandover) return;
@@ -254,6 +279,7 @@
           const result = window.jsQR?.(context.getImageData(0, 0, canvas.width, canvas.height).data, canvas.width, canvas.height);
           if (!result?.data) return;
           stopCam();
+          showMessage("QRコードの情報を確認しています...", false, false, true);
           try {
             const data = JSON.parse(result.data);
             if (data.app === "kpop-trade" && data.type === "handover" && data.roomId === rid && data.pin === pinOf(rid)) {
@@ -268,6 +294,8 @@
       } catch (error) {
         stopCam();
         showMessage("カメラを起動できませんでした。下の12桁コードを入力してください。", true);
+      } finally {
+        clearMessageSpinner();
       }
     }
   });

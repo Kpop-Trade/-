@@ -281,6 +281,33 @@ window.ILLIT_CARD_ALBUMS = ILLIT_CARD_ALBUMS;
     };
 
     let currentUser = null, allPosts = [], unsubPosts = null, selectedMember = "すべて", kindFilter = "all", sortFilter = "random", bundleFilter = "all", searchText = "", activeOnly = false, currentDetailIndex = -1, imageSearchState = null, imageSearchToken = 0, imageSearchLoading = false, postImageVectorQueue = Promise.resolve(); window.currentUser = currentUser; window.currentUser = currentUser; window.currentUser = currentUser;
+    window.kpSetLoadingStatus = function (element, message, loading = true) {
+      if (!element) return;
+      element.setAttribute("aria-busy", String(loading));
+      let indicator = element.querySelector(":scope > .kp-loading-indicator");
+      if (loading) {
+        indicator = document.createElement("span");
+        indicator.className = "kp-loading-indicator";
+        indicator.setAttribute("role", "status");
+        indicator.setAttribute("aria-live", "polite");
+        const spinner = document.createElement("span");
+        spinner.className = "kp-loading-spinner";
+        spinner.setAttribute("aria-hidden", "true");
+        const label = document.createElement("span");
+        label.className = "kp-loading-label";
+        label.textContent = message;
+        indicator.append(spinner, label);
+        element.replaceChildren(indicator);
+        element.classList.remove("hidden");
+        return;
+      }
+      if (indicator) {
+        const label = indicator.querySelector(".kp-loading-label");
+        if (message && label) label.textContent = message;
+        indicator.querySelector(".kp-loading-spinner")?.remove();
+        if (!message) indicator.remove();
+      }
+    };
     let searchPageOpen = false, searchResultMode = false, searchHomeState = null, searchEasyFilter = "all", searchQuickMode = "";
     const SEARCH_HISTORY_KEY = "kpop_trade_search_history_v1";
     const SAVED_SEARCHES_KEY = "kpop_trade_saved_searches_v1";
@@ -312,7 +339,7 @@ window.ILLIT_CARD_ALBUMS = ILLIT_CARD_ALBUMS;
         <div style="display:grid;grid-template-columns:repeat(3, 1fr);grid-auto-flow:row;gap:${gap}px">
           ${Array.from({ length: 6 }).map((_, index) => `<div class="kp-skel aspect-square ${index === 0 ? "col-span-2 row-span-2" : ""}" style="border-radius:10px;overflow:hidden"></div>`).join("")}
         </div>
-        <p class="posts-loading-label text-[12px] text-gray-500 font-medium mt-3">募集を読み込み中...</p>
+        <p class="posts-loading-label text-[12px] text-gray-500 font-medium mt-3"><span class="kp-loading-spinner" aria-hidden="true"></span> 募集を読み込み中...</p>
       </div>`;
     }
     function homeFeedSkeletonHtml() {
@@ -326,7 +353,7 @@ window.ILLIT_CARD_ALBUMS = ILLIT_CARD_ALBUMS;
         </div>
         <div class="home-feed-skeleton-grid ${layout}">${Array.from({ length: 6 }, () => '<div class="kpop-skeleton-box"></div>').join("")}</div>
       </section>`;
-      return `<div class="home-feed-skeleton posts-loading-state" aria-busy="true" aria-label="読み込み中">${section("is-odd")}${section("is-even")}<p class="posts-loading-label">募集を読み込み中...</p></div>`;
+      return `<div class="home-feed-skeleton posts-loading-state" aria-busy="true" aria-label="読み込み中">${section("is-odd")}${section("is-even")}<p class="posts-loading-label"><span class="kp-loading-spinner" aria-hidden="true"></span> 募集を読み込み中...</p></div>`;
     }
     
 window.__kpInitialPostsLoaded = window.__kpInitialPostsLoaded || false;
@@ -5236,6 +5263,10 @@ document.addEventListener("DOMContentLoaded",()=>{const mi=document.getElementBy
         imageSearchState = null;
         imageSearchLoading = false;
         updateImageSearchControls(false);
+        ["similar-cards-suggest", "mycards-image-search-result"].forEach((id) => {
+          const el = document.getElementById(id);
+          if (el) window.kpSetLoadingStatus(el, "", false);
+        });
       }
       searchText = v.trim().toLowerCase();
       renderPosts();
@@ -5247,7 +5278,15 @@ document.addEventListener("DOMContentLoaded",()=>{const mi=document.getElementBy
       const reset = document.getElementById("image-search-reset");
       if (header) header.classList.toggle("image-search-active", active);
       if (badge) {
-        badge.textContent = label || "画像検索結果（一致度順）";
+        badge.replaceChildren();
+        if (active && imageSearchLoading) {
+          const spinner = document.createElement("span");
+          spinner.className = "kp-loading-spinner";
+          spinner.setAttribute("aria-hidden", "true");
+          badge.append(spinner, document.createTextNode(" "));
+        }
+        badge.append(document.createTextNode(label || "画像検索結果（一致度順）"));
+        badge.setAttribute("aria-busy", String(active && imageSearchLoading));
         badge.classList.toggle("hidden", !active);
       }
       if (reset) reset.classList.toggle("hidden", !active);
@@ -5257,6 +5296,10 @@ document.addEventListener("DOMContentLoaded",()=>{const mi=document.getElementBy
       imageSearchState = null;
       imageSearchLoading = false;
       updateImageSearchControls(false);
+      ["similar-cards-suggest", "mycards-image-search-result"].forEach((id) => {
+        const el = document.getElementById(id);
+        if (el) window.kpSetLoadingStatus(el, "", false);
+      });
       renderPosts();
     };
     window.syncSearch = function(v) {
@@ -8203,7 +8246,7 @@ window.renderHomeThemeSections = function(entries, cardHtmlById) {
       if (!tradesLoaded) {
         el.innerHTML = `<div class="space-y-3" aria-busy="true" aria-label="取引一覧を読み込み中">
           ${Array.from({ length: 4 }).map(() => `<div class="kp-skel-card p-3.5 space-y-2"><div class="flex items-start gap-3"><div class="kp-skel w-11 h-11 rounded-full shrink-0"></div><div class="flex-1 space-y-2"><div class="kp-skel h-3" style="width:55%"></div><div class="kp-skel h-2.5" style="width:80%"></div><div class="kp-skel h-2.5" style="width:40%"></div></div></div></div>`).join("")}
-          <p class="text-center text-[12px] text-gray-500 font-medium pt-1">取引一覧を読み込み中...</p>
+          <p class="text-center text-[12px] text-gray-500 font-medium pt-1"><span class="kp-loading-spinner" aria-hidden="true"></span> 取引一覧を読み込み中...</p>
         </div>`;
         return;
       }
@@ -8302,12 +8345,22 @@ window.renderHomeThemeSections = function(entries, cardHtmlById) {
       ].join("");
     };
 
-    function setRoomLoadStatus(message, retryTradeId = "") {
+    function setRoomLoadStatus(message, retryTradeId = "", loading = false) {
       const el = document.getElementById("room-load-status");
       if (!el) return;
       el.replaceChildren();
-      if (!message) { el.classList.add("hidden"); return; }
-      el.append(document.createTextNode(message));
+      if (!message) { el.setAttribute("aria-busy", "false"); el.classList.add("hidden"); return; }
+      if (loading) window.kpSetLoadingStatus(el, message, true);
+      else {
+        el.setAttribute("aria-busy", "false");
+        el.append(document.createTextNode(message));
+      }
+      el.classList.toggle("border-red-200", !loading);
+      el.classList.toggle("bg-red-50", !loading);
+      el.classList.toggle("text-red-700", !loading);
+      el.classList.toggle("border-gray-200", loading);
+      el.classList.toggle("bg-gray-50", loading);
+      el.classList.toggle("text-gray-700", loading);
       if (retryTradeId) {
         const button = document.createElement("button");
         button.type = "button";
@@ -8654,7 +8707,7 @@ window.openAzukariApp = function() {
       if (!currentUser?.uid) { setRoomLoadStatus("ログイン状態を確認できません。ログイン後に再試行してください。", tradeId); return; }
       const requestToken = ++roomLoadToken;
       let tradeRendered = false;
-      setRoomLoadStatus("取引情報を確認しています…");
+      setRoomLoadStatus("取引情報を確認しています…", "", true);
       roomLoadTimeout = window.setTimeout(() => {
         if (requestToken !== roomLoadToken || tradeRendered) return;
         roomLoadTimeout = null;
@@ -10023,7 +10076,7 @@ function getAiCardVectors() {
       const updateStatus = (msg) => {
         ["similar-cards-suggest", "mycards-image-search-result"].forEach(id => {
           const el = document.getElementById(id);
-          if (el) { el.classList.remove("hidden"); el.textContent = msg; }
+          if (el) window.kpSetLoadingStatus(el, msg, true);
         });
       };
       
@@ -10031,9 +10084,17 @@ function getAiCardVectors() {
       
       // タイムアウト監視付きインポート (20秒)
       const importPromise = import("https://cdn.jsdelivr.net/npm/@huggingface/transformers@3.4.1");
-      const timeoutP = new Promise((_, rej) => setTimeout(() => rej(new Error("AIライブラリの読み込みがタイムアウトしました。通信環境を確認してください。")), 20000));
-      
-      const { pipeline, env } = await Promise.race([importPromise, timeoutP]);
+      let importTimeoutId = null;
+      const timeoutP = new Promise((_, rej) => {
+        importTimeoutId = setTimeout(() => rej(new Error("AIライブラリの読み込みがタイムアウトしました。通信環境を確認してください。")), 20000);
+      });
+      let transformers;
+      try {
+        transformers = await Promise.race([importPromise, timeoutP]);
+      } finally {
+        if (importTimeoutId) clearTimeout(importTimeoutId);
+      }
+      const { pipeline, env } = transformers;
       
       // ブラウザ環境でのキャッシュ設定最適化
       env.allowLocalModels = false;
@@ -10057,16 +10118,23 @@ function getAiCardVectors() {
       });
       
       // 進行状況が35秒間一切更新されない場合の強制ガード
+      let modelTimeoutId = null;
       const modelTimeoutP = new Promise((_, rej) => {
-        const timer = setInterval(() => {
+        modelTimeoutId = setInterval(() => {
           if (Date.now() - lastProgressTime > 35000) {
-            clearInterval(timer);
+            clearInterval(modelTimeoutId);
+            modelTimeoutId = null;
             rej(new Error("AIモデルのダウンロードがネットワークまたはブラウザの制限により停止しました。"));
           }
         }, 1000);
       });
       
-      const extractor = await Promise.race([modelPromise, modelTimeoutP]);
+      let extractor;
+      try {
+        extractor = await Promise.race([modelPromise, modelTimeoutP]);
+      } finally {
+        if (modelTimeoutId) clearInterval(modelTimeoutId);
+      }
       updateStatus("✅ DINOv2モデルの準備が完了しました！");
       return extractor;
     })().catch(e => {
@@ -10353,7 +10421,7 @@ function getAiCardVectors() {
       const vecMap = await getAiCardVectors();
       if (!vecMap || !Object.keys(vecMap).length) return null;
       const resEl = document.getElementById("mycards-image-search-result");
-      if (resEl) resEl.textContent = "🤖 AIモデル準備＆解析中（初回のみ数秒）...";
+      if (resEl) window.kpSetLoadingStatus(resEl, "🤖 AIモデル準備＆解析中（初回のみ数秒）...", true);
       const extractor = await getAiClipExtractor();
       const views = await cardQueryViews(dataUrl);
       const qVecs = [];
@@ -10437,6 +10505,7 @@ function getAiCardVectors() {
       const requestToken = ++imageSearchToken;
       imageSearchState = null;
       imageSearchLoading = true;
+      try {
       updateImageSearchControls(true, "画像解析中");
       searchText = "";
       selectedMember = "すべて";
@@ -10455,7 +10524,6 @@ function getAiCardVectors() {
       renderFilters();
       window.switchTab("home");
 
-      try {
         const source = await new Promise((resolve, reject) => {
           const reader = new FileReader();
           reader.onload = () => resolve(reader.result);
@@ -10497,6 +10565,15 @@ function getAiCardVectors() {
         updateImageSearchControls(false);
         showToast("画像検索に失敗しました。再度お試しください", "error");
         renderPosts();
+      } finally {
+        if (requestToken === imageSearchToken) {
+          imageSearchLoading = false;
+          updateImageSearchControls(!!imageSearchState, imageSearchState ? "画像検索結果（一致度順）" : undefined);
+          ["similar-cards-suggest", "mycards-image-search-result"].forEach((id) => {
+            const el = document.getElementById(id);
+            if (el) window.kpSetLoadingStatus(el, "", false);
+          });
+        }
       }
     };
     async function findSimilarCards(uploadedDataUrl, skipAI) {
@@ -10657,19 +10734,20 @@ function getAiCardVectors() {
 
     window.runCardImageRecognition = async function(uploadedDataUrl) {
       const container = document.getElementById("similar-cards-suggest");
+      let overallTimeoutId = null;
+      let completionMessage = "解析完了";
       const updateStatus = (msg) => {
         ["similar-cards-suggest", "mycards-image-search-result"].forEach(id => {
           const el = document.getElementById(id);
           if (el) {
-            el.classList.remove("hidden");
-            el.textContent = msg;
+            window.kpSetLoadingStatus(el, msg, true);
           }
         });
       };
 
       // 全体タイムアウト（モバイルでモデルDLが固まる対策）
       const overallTimeout = new Promise((_, reject) =>
-        setTimeout(() => reject(new Error("AI準備がタイムアウトしました。軽量検索に切り替えます")), 180000)
+        overallTimeoutId = setTimeout(() => reject(new Error("AI準備がタイムアウトしました。軽量検索に切り替えます")), 180000)
       );
 
       try {
@@ -10702,6 +10780,7 @@ function getAiCardVectors() {
         }
         return matches || [];
       } catch (e) {
+        completionMessage = "解析に失敗しました";
         console.error("AI Recognition Error:", e);
         updateStatus("⚠️ 解析エラー: " + (e.message || e));
         if (container) {
@@ -10709,6 +10788,12 @@ function getAiCardVectors() {
           container.innerHTML = `<div class="text-[11px] text-red-500 py-1.5 text-center">解析エラー: ${e.message || e}</div>`;
         }
         return [];
+      } finally {
+        if (overallTimeoutId) clearTimeout(overallTimeoutId);
+        const status = document.getElementById("mycards-image-search-result");
+        if (status) window.kpSetLoadingStatus(status, completionMessage, false);
+        const suggestion = document.getElementById("similar-cards-suggest");
+        if (suggestion) window.kpSetLoadingStatus(suggestion, "", false);
       }
     };
 
@@ -10716,7 +10801,7 @@ function getAiCardVectors() {
   window._runCardImageRecognition_orig = async function(uploadedDataUrl) {
       const container = document.getElementById("similar-cards-suggest");
       if (!container) return;
-      container.innerHTML = `<div class="text-[11px] text-purple-600 font-bold py-2 px-2 bg-purple-50 rounded-xl text-center">🤖 AIがトレカを解析中...</div>`;
+      window.kpSetLoadingStatus(container, "🤖 AIがトレカを解析中...", true);
       try {
         await ensureCatalogCardsLoaded();
         const matches = await findSimilarCardsWithAI(uploadedDataUrl);
@@ -10728,6 +10813,8 @@ function getAiCardVectors() {
       } catch (e) {
         console.warn("runCardImageRecognition AI error:", e);
         container.innerHTML = `<div class="text-[11px] text-gray-400 py-1 text-center">AI解析をスキップしました</div>`;
+      } finally {
+        window.kpSetLoadingStatus(container, "", false);
       }
     };
 
