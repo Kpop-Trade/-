@@ -10,13 +10,14 @@
   let activeTextIdx = -1;
   let penMode = false, penColor = "#111111";
   let drawing = false, draggingText = false, draggingImg = false;
+  let draftText = "";
   let lastX = 0, lastY = 0;
 
   function ensureModal(){
     if(document.getElementById("pe-modal")) return;
     const m = document.createElement("div");
     m.id = "pe-modal";
-    m.className = "hidden fixed inset-0 z-[9999] bg-black/85 backdrop-blur-sm flex flex-col justify-between p-4 text-white";
+    m.className = "hidden fixed inset-0 z-[9999] box-border overflow-x-hidden overflow-y-auto bg-black/85 backdrop-blur-sm flex flex-col justify-between gap-3 p-3 sm:p-4 text-white";
     m.innerHTML = `
       <div class="flex items-center justify-between">
         <button type="button" id="pe-cancel" class="px-3 py-1.5 rounded-full bg-white/15 text-xs font-bold">キャンセル</button>
@@ -24,22 +25,22 @@
         <button type="button" id="pe-save" class="px-4 py-1.5 rounded-full bg-white text-black text-xs font-extrabold">完了</button>
       </div>
 
-      <div class="my-auto flex flex-col items-center">
+      <div class="my-auto flex w-full flex-col items-center">
         <canvas id="pe-canvas" width="720" height="720" class="w-full max-w-[340px] aspect-square rounded-2xl bg-neutral-900 border border-white/20 touch-none shadow-2xl"></canvas>
         <div class="mt-2 text-[11px] text-white/70">指でドラッグして位置調整 / テキスト移動</div>
       </div>
 
-      <div class="space-y-2.5 bg-neutral-900/95 p-3.5 rounded-3xl border border-white/10">
+      <div class="w-full max-w-md box-border self-center space-y-2.5 overflow-x-hidden bg-neutral-900/95 p-3 rounded-3xl border border-white/10">
         <!-- テキスト入力バー -->
-        <div class="flex gap-1.5">
-          <input id="pe-text-in" type="text" placeholder="文字を入力（例：@ID / 譲 / 求 / 12.03）" class="flex-1 px-3 py-2 rounded-xl bg-white/10 border border-white/15 text-xs text-white placeholder-white/50 font-bold" />
-          <select id="pe-text-color" class="px-2 py-2 rounded-xl bg-white/10 border border-white/15 text-xs font-bold text-white">
+        <div class="grid w-full grid-cols-[minmax(0,1fr)_auto_auto] gap-1.5">
+          <input id="pe-text-in" type="text" placeholder="文字を入力（例：@ID / 譲 / 求 / 12.03）" class="min-w-0 w-full box-border px-3 py-2.5 rounded-xl bg-white/10 border border-white/15 text-xs text-white placeholder-white/50 font-bold" />
+          <select id="pe-text-color" aria-label="文字色" class="w-[5.5rem] min-w-0 box-border px-1.5 py-2.5 rounded-xl bg-white/10 border border-white/15 text-xs font-bold text-white">
             <option value="#ffffff" class="text-black">白文字</option>
             <option value="#111111" class="text-black">黒文字</option>
             <option value="#ff2d55" class="text-black">ピンク</option>
             <option value="#ffcc00" class="text-black">イエロー</option>
           </select>
-          <button type="button" id="pe-add-text" class="px-3 py-2 rounded-xl bg-white text-black text-xs font-extrabold shrink-0">＋文字</button>
+          <button type="button" id="pe-add-text" class="min-h-11 px-2.5 rounded-xl bg-white text-black text-xs font-extrabold shrink-0">＋文字</button>
         </div>
 
         <!-- ツールボタン群 -->
@@ -97,17 +98,23 @@
 
       // テキスト描画（縁取り付きで見やすく）
       texts.forEach(t => {
-        ctx.save();
-        ctx.font = "900 42px sans-serif";
-        ctx.textAlign = "center";
-        ctx.textBaseline = "middle";
-        ctx.lineWidth = 7;
-        ctx.strokeStyle = t.color === "#111111" ? "rgba(255,255,255,0.9)" : "rgba(0,0,0,0.75)";
-        ctx.strokeText(t.text, t.x, t.y);
-        ctx.fillStyle = t.color;
-        ctx.fillText(t.text, t.x, t.y);
-        ctx.restore();
+        drawText(t);
       });
+      if(draftText) drawText({ text: draftText, x: W / 2, y: H / 2, color: document.getElementById("pe-text-color").value });
+    }
+
+    function drawText(t){
+      const W = canvas.width;
+      ctx.save();
+      ctx.font = "900 42px sans-serif";
+      ctx.textAlign = "center";
+      ctx.textBaseline = "middle";
+      ctx.lineWidth = 7;
+      ctx.strokeStyle = t.color === "#111111" ? "rgba(255,255,255,0.9)" : "rgba(0,0,0,0.75)";
+      ctx.fillStyle = t.color;
+      ctx.strokeText(t.text, t.x, t.y, W - 24);
+      ctx.fillText(t.text, t.x, t.y, W - 24);
+      ctx.restore();
     }
 
     function getPos(e){
@@ -120,6 +127,7 @@
     }
 
     canvas.addEventListener("pointerdown", e => {
+      canvas.setPointerCapture(e.pointerId);
       const p = getPos(e);
       lastX = p.x; lastY = p.y;
       // テキストの上をタップしたか判定
@@ -155,14 +163,26 @@
       render();
     });
 
-    window.addEventListener("pointerup", () => { drawing = false; draggingText = false; draggingImg = false; });
+    const stopPointerAction = () => { drawing = false; draggingText = false; draggingImg = false; };
+    canvas.addEventListener("pointerup", stopPointerAction);
+    canvas.addEventListener("pointercancel", stopPointerAction);
 
+    document.getElementById("pe-text-in").addEventListener("input", e => {
+      draftText = e.target.value;
+      render();
+    });
+    document.getElementById("pe-text-color").addEventListener("change", e => {
+      if(activeTextIdx >= 0 && texts[activeTextIdx]) texts[activeTextIdx].color = e.target.value;
+      render();
+    });
     document.getElementById("pe-add-text").onclick = () => {
       const inp = document.getElementById("pe-text-in");
       const val = (inp.value || "").trim();
       if(!val) return;
       const color = document.getElementById("pe-text-color").value;
-      texts.push({ text: val, x: 360, y: 360 + (texts.length * 48) % 200, color });
+      texts.push({ text: val, x: canvas.width / 2, y: canvas.height / 2, color });
+      activeTextIdx = texts.length - 1;
+      draftText = "";
       inp.value = "";
       penMode = false;
       document.getElementById("pe-pen").classList.remove("bg-pink-600");
@@ -182,7 +202,8 @@
       render();
     };
     document.getElementById("pe-reset").onclick = () => {
-      rot = 0; zoom = 1; offX = 0; offY = 0; bright = 100; strokes = []; texts = [];
+      rot = 0; zoom = 1; offX = 0; offY = 0; bright = 100; strokes = []; texts = []; activeTextIdx = -1; draftText = "";
+      document.getElementById("pe-text-in").value = "";
       document.getElementById("pe-zoom").value = "1";
       render();
     };
@@ -203,7 +224,8 @@
 
     window.__openPhotoEditor = (file, inputEl) => {
       targetInput = inputEl;
-      rot = 0; zoom = 1; offX = 0; offY = 0; bright = 100; strokes = []; texts = [];
+      rot = 0; zoom = 1; offX = 0; offY = 0; bright = 100; strokes = []; texts = []; activeTextIdx = -1; draftText = "";
+      document.getElementById("pe-text-in").value = "";
       document.getElementById("pe-zoom").value = "1";
       const reader = new FileReader();
       reader.onload = ev => {
