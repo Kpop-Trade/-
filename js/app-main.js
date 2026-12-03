@@ -3669,9 +3669,16 @@ window.triggerHeartPop = function(button) {
         };
       }
       if (isInAppBrowser() || /disallowed_useragent/i.test(joined)) {
+        const android = /Android/i.test(String(navigator.userAgent || ""));
+        if (android) {
+          return {
+            title: "Googleで開いてください",
+            lead: "Xの画面右上の「⋯」から「Chromeで開く」または「ブラウザで開く」を選んで、Google（Chrome）に移動してください。"
+          };
+        }
         return {
-          title: "Safariで開くとGoogleログインできます",
-          lead: "Xの画面右下にあるコンパスマーク（または『⋯』メニュー）から『ブラウザで開く（Safari）』を選択してください"
+          title: "Safariで開いてください",
+          lead: "Xの画面右下のコンパスマーク（または「…」メニュー）から「Safariで開く」を選んで、Safariに移動してください。"
         };
       }
       return {
@@ -3758,7 +3765,8 @@ window.triggerHeartPop = function(button) {
       }
       if (status) {
         if (copied) {
-          status.textContent = "コピーしました！Safariのアドレスバーに貼り付けて開いてください";
+          const browserName = /Android/i.test(String(navigator.userAgent || "")) ? "Google（Chrome）" : "Safari";
+          status.textContent = "コピーしました。" + browserName + "のアドレスバーに貼り付けて開いてください";
         } else {
           status.textContent = "コピーできませんでした。アドレスバーのURLを長押ししてコピーしてください。";
         }

@@ -2520,6 +2520,61 @@ window.triggerAutoGoRecruitmentCloseIfNeeded = function(poolId, poolData) {
     }
   }
 
+  function isAndroidDevice() {
+    return /Android/i.test(String(navigator.userAgent || ""));
+  }
+
+  function isOpenedInXWeb() {
+    const ua = String(navigator.userAgent || "");
+    if (/Twitter/i.test(ua) || /\bX\//i.test(ua)) return true;
+    if (typeof window.isInAppBrowser === "function" && window.isInAppBrowser()) return true;
+    const iosWebView = /iPhone|iPad|iPod/i.test(ua)
+      && /AppleWebKit/i.test(ua)
+      && !/Safari|CriOS|FxiOS|EdgiOS|OPiOS/i.test(ua);
+    if (!iosWebView) return false;
+    try {
+      if (sessionStorage.getItem("illit_x_inbound") === "1") return true;
+    } catch (_) {}
+    return typeof window.isXInboundVisit === "function" && window.isXInboundVisit() === true;
+  }
+
+  function reservePageUrl(poolId) {
+    try {
+      const url = new URL(location.href);
+      if (poolId) url.searchParams.set("pool", poolId);
+      url.searchParams.set("from", "x");
+      return url.toString();
+    } catch (_) {
+      return String(location.href || "");
+    }
+  }
+
+  async function copyTextToClipboard(text) {
+    try {
+      if (navigator.clipboard && navigator.clipboard.writeText) {
+        await navigator.clipboard.writeText(text);
+        return true;
+      }
+    } catch (_) {}
+    try {
+      const area = document.createElement("textarea");
+      area.value = text;
+      area.setAttribute("readonly", "readonly");
+      area.style.position = "fixed";
+      area.style.top = "0";
+      area.style.left = "0";
+      area.style.opacity = "0";
+      document.body.appendChild(area);
+      area.focus();
+      area.select();
+      const copied = document.execCommand("copy");
+      area.remove();
+      return !!copied;
+    } catch (_) {
+      return false;
+    }
+  }
+
   function readAgWebGate() {
     try {
       return JSON.parse(sessionStorage.getItem(AG_WEB_GATE_KEY) || "null");
@@ -2558,6 +2613,54 @@ window.triggerAutoGoRecruitmentCloseIfNeeded = function(poolId, poolData) {
         <div class="mt-4 space-y-2">${buttonsHtml}</div>
       </section>`;
     document.body.appendChild(overlay);
+  }
+
+  function openAutoGoLeaveXGate(memberName) {
+    const pool = activePoolId;
+    writeAgWebGate(null);
+    if (typeof window.__agRememberPoolForLogin === "function") {
+      window.__agRememberPoolForLogin(pool);
+    }
+    const android = isAndroidDevice();
+    const browserName = android ? "Google（Chrome）" : "Safari";
+    const ua = String(navigator.userAgent || "");
+    let insideX = /Twitter/i.test(ua) || /\bX\//i.test(ua);
+    try {
+      if (sessionStorage.getItem("illit_x_inbound") === "1") insideX = true;
+    } catch (_) {}
+    const where = insideX ? "Xの画面の中" : "アプリ内ブラウザ";
+    const steps = android
+      ? `<ol class="mt-1 list-decimal space-y-1 pl-4">
+          <li>画面右上の「⋯」をタップ</li>
+          <li>「Chromeで開く」または「ブラウザで開く」を選ぶ</li>
+          <li>Google（Chrome）で開いたページから予約する</li>
+        </ol>`
+      : `<ol class="mt-1 list-decimal space-y-1 pl-4">
+          <li>画面右下のコンパスマークをタップ</li>
+          <li>コンパスが無いときは、右上の「…」から「Safariで開く」を選ぶ</li>
+          <li>Safariで開いたページから予約する</li>
+        </ol>`;
+    agGateShell(
+      android ? "Googleで開いてください" : "Safariで開いてください",
+      `<p class="mt-2 text-sm leading-relaxed text-gray-700">いまは${where}で開いています。予約は${browserName}に移動してから行ってください。</p>
+      <div class="mt-3 rounded-2xl bg-gray-50 p-3 text-xs leading-relaxed text-gray-800">
+        <p class="font-black text-gray-900">${browserName}への移動</p>
+        ${steps}
+      </div>
+      <p id="ag-web-gate-copy-status" class="mt-2 min-h-[1em] text-[11px] font-bold text-gray-500"></p>`,
+      `<button type="button" id="ag-web-gate-copy" class="min-h-[44px] w-full rounded-full bg-gray-900 py-3 text-sm font-black text-white">URLをコピーして${browserName}で開く</button>
+       <button type="button" id="ag-web-gate-later" class="min-h-[44px] w-full rounded-full border border-gray-200 py-3 text-sm font-bold text-gray-600">閉じる</button>`
+    );
+    document.getElementById("ag-web-gate-later").onclick = () => removeAgWebGateModal();
+    document.getElementById("ag-web-gate-copy").onclick = async () => {
+      const status = document.getElementById("ag-web-gate-copy-status");
+      const copied = await copyTextToClipboard(reservePageUrl(pool));
+      if (status) {
+        status.textContent = copied
+          ? `コピーしました。${browserName}のアドレスバーに貼り付けて開いてください`
+          : "コピーできませんでした。アドレスバーのURLを長押ししてコピーしてください。";
+      }
+    };
   }
 
   function openAutoGoLoginGate(memberName) {
@@ -2608,7 +2711,7 @@ window.triggerAutoGoRecruitmentCloseIfNeeded = function(poolId, poolData) {
             <li>追加したアイコンから開く</li>
           </ol>
         </div>
-        <p class="text-[11px] leading-relaxed text-gray-500">XやLINEの画面で開いているときは、先にSafariまたはChromeで開き直してから追加してください。</p>
+        <p class="text-[11px] leading-relaxed text-gray-500">Xで開いているときは、iPhoneはSafari、AndroidはGoogle（Chrome）に移動してから追加してください。</p>
       </div>`;
   }
 
@@ -2697,6 +2800,10 @@ window.triggerAutoGoRecruitmentCloseIfNeeded = function(poolId, poolData) {
     // ウェブサイトからの予約は、未ログインならログイン案内、その後（ログイン済みならすぐ）アプリ登録のやり方を出す。
     // ホーム画面のアプリ内では案内しない。
     if (!agSkipWebGate && !isAutoGoInstalledApp()) {
+      if (isOpenedInXWeb()) {
+        openAutoGoLeaveXGate(memberName);
+        return;
+      }
       if (!currentAgUser()) {
         openAutoGoLoginGate(memberName);
         return;
