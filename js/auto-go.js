@@ -2508,6 +2508,149 @@ window.triggerAutoGoRecruitmentCloseIfNeeded = function(poolId, poolData) {
   };
 
   let autoGoReservationInFlight = false;
+  let agSkipWebGate = false;
+  const AG_WEB_GATE_KEY = "ag_web_reserve_gate";
+
+  function isAutoGoInstalledApp() {
+    try {
+      return window.matchMedia("(display-mode: standalone)").matches
+        || window.navigator.standalone === true;
+    } catch (_) {
+      return false;
+    }
+  }
+
+  function readAgWebGate() {
+    try {
+      return JSON.parse(sessionStorage.getItem(AG_WEB_GATE_KEY) || "null");
+    } catch (_) {
+      return null;
+    }
+  }
+
+  function writeAgWebGate(gate) {
+    try {
+      if (!gate) sessionStorage.removeItem(AG_WEB_GATE_KEY);
+      else sessionStorage.setItem(AG_WEB_GATE_KEY, JSON.stringify(gate));
+    } catch (_) {}
+  }
+
+  function currentAgUser() {
+    return (window.__autoGoRefs && window.__autoGoRefs.auth && window.__autoGoRefs.auth.currentUser)
+      || window.currentUser
+      || null;
+  }
+
+  function removeAgWebGateModal() {
+    const modal = document.getElementById("ag-web-gate-modal");
+    if (modal) modal.remove();
+  }
+
+  function agGateShell(title, bodyHtml, buttonsHtml) {
+    removeAgWebGateModal();
+    const overlay = document.createElement("div");
+    overlay.id = "ag-web-gate-modal";
+    overlay.className = "fixed inset-0 flex items-end sm:items-center justify-center bg-gray-900/55 p-3";
+    overlay.style.zIndex = "14000";
+    overlay.innerHTML = `<section class="max-h-[92vh] w-full max-w-md overflow-y-auto rounded-3xl bg-white p-5 shadow-2xl" role="dialog" aria-modal="true" aria-labelledby="ag-web-gate-title">
+        <h3 id="ag-web-gate-title" class="text-lg font-black text-gray-900">${title}</h3>
+        ${bodyHtml}
+        <div class="mt-4 space-y-2">${buttonsHtml}</div>
+      </section>`;
+    document.body.appendChild(overlay);
+  }
+
+  function openAutoGoLoginGate(memberName) {
+    writeAgWebGate({ poolId: activePoolId, member: memberName, phase: "login" });
+    if (typeof window.__agRememberPoolForLogin === "function") {
+      window.__agRememberPoolForLogin(activePoolId);
+    }
+    agGateShell(
+      "ログインしてください",
+      `<p class="mt-2 text-sm leading-relaxed text-gray-700">Auto-GOの予約にはログインが必要です。ログインしたあと、アプリの登録方法を案内します。</p>`,
+      `<button type="button" id="ag-web-gate-login" class="min-h-[44px] w-full rounded-full bg-gray-900 py-3 text-sm font-black text-white">ログインする</button>
+       <button type="button" id="ag-web-gate-cancel" class="min-h-[44px] w-full rounded-full border border-gray-200 py-3 text-sm font-bold text-gray-600">キャンセル</button>`
+    );
+    document.getElementById("ag-web-gate-cancel").onclick = () => {
+      writeAgWebGate(null);
+      removeAgWebGateModal();
+    };
+    document.getElementById("ag-web-gate-login").onclick = () => {
+      const btn = document.getElementById("ag-web-gate-login");
+      if (btn) {
+        btn.disabled = true;
+        btn.textContent = "ログイン画面を開いています…";
+      }
+      writeAgWebGate({ poolId: activePoolId, member: memberName, phase: "after-login" });
+      removeAgWebGateModal();
+      if (typeof window.loginWithGoogle === "function") window.loginWithGoogle();
+      else alert("ログインしてください");
+    };
+  }
+
+  function autoGoInstallStepsHtml() {
+    return `<p class="mt-2 text-sm leading-relaxed text-gray-700">通知を受け取るため、ホーム画面に追加してアプリとして使ってください。</p>
+      <div class="mt-3 space-y-3 rounded-2xl bg-gray-50 p-3 text-xs leading-relaxed text-gray-800">
+        <div>
+          <p class="font-black text-gray-900">iPhone（Safari）のやり方</p>
+          <ol class="mt-1 list-decimal space-y-1 pl-4">
+            <li>画面下の共有ボタン（四角に上矢印）をタップ</li>
+            <li>「ホーム画面に追加」をタップ</li>
+            <li>右上の「追加」をタップ</li>
+            <li>ホーム画面のアイコンから開く</li>
+          </ol>
+        </div>
+        <div>
+          <p class="font-black text-gray-900">Android（Chrome）のやり方</p>
+          <ol class="mt-1 list-decimal space-y-1 pl-4">
+            <li>画面右上のメニュー（⋮）をタップ</li>
+            <li>「ホーム画面に追加」または「アプリをインストール」をタップ</li>
+            <li>追加したアイコンから開く</li>
+          </ol>
+        </div>
+        <p class="text-[11px] leading-relaxed text-gray-500">XやLINEの画面で開いているときは、先にSafariまたはChromeで開き直してから追加してください。</p>
+      </div>`;
+  }
+
+  function openAutoGoInstallGate(memberName, poolId) {
+    const pool = poolId || activePoolId;
+    writeAgWebGate({ poolId: pool, member: memberName, phase: "install" });
+    agGateShell(
+      "アプリ登録してください",
+      autoGoInstallStepsHtml(),
+      `<button type="button" id="ag-web-gate-continue" class="min-h-[44px] w-full rounded-full bg-gray-900 py-3 text-sm font-black text-white">確認して予約を続ける</button>
+       <button type="button" id="ag-web-gate-later" class="min-h-[44px] w-full rounded-full border border-gray-200 py-3 text-sm font-bold text-gray-600">閉じる</button>`
+    );
+    document.getElementById("ag-web-gate-later").onclick = () => {
+      writeAgWebGate(null);
+      removeAgWebGateModal();
+    };
+    document.getElementById("ag-web-gate-continue").onclick = () => {
+      writeAgWebGate(null);
+      removeAgWebGateModal();
+      agSkipWebGate = true;
+      const resume = () => window.reserveAutoGoMember(memberName);
+      if (pool && pool !== activePoolId && typeof window.selectAutoGoPool === "function") {
+        Promise.resolve(window.selectAutoGoPool(pool)).finally(resume);
+      } else {
+        resume();
+      }
+    };
+  }
+
+  function maybeShowInstallAfterLogin() {
+    const gate = readAgWebGate();
+    if (!gate || gate.phase !== "after-login" || !gate.member) return;
+    if (!currentAgUser()) return;
+    const terms = document.getElementById("terms-modal");
+    if (terms && !terms.classList.contains("hidden")) return;
+    const help = document.getElementById("xlogin-help-modal");
+    if (help && !help.classList.contains("hidden")) return;
+    openAutoGoInstallGate(gate.member, gate.poolId);
+  }
+
+  setInterval(maybeShowInstallAfterLogin, 700);
+
   window.reserveAutoGoMember = async function(memberName, clickedButton) {
     if (autoGoReservationInFlight) return;
     autoGoReservationInFlight = true;
@@ -2551,10 +2694,24 @@ window.triggerAutoGoRecruitmentCloseIfNeeded = function(poolId, poolData) {
       return;
     }
     if (!activePoolId) return;
+    // ウェブサイトからの予約は、未ログインならログイン案内、その後（ログイン済みならすぐ）アプリ登録のやり方を出す。
+    // ホーム画面のアプリ内では案内しない。
+    if (!agSkipWebGate && !isAutoGoInstalledApp()) {
+      if (!currentAgUser()) {
+        openAutoGoLoginGate(memberName);
+        return;
+      }
+      openAutoGoInstallGate(memberName, activePoolId);
+      return;
+    }
+    agSkipWebGate = false;
     // サイト利用規約の「同意して利用する」ボタン必須（その後アプリ登録案内）
     if (typeof window.requireTermsAgreement === "function" &&
         !window.requireTermsAgreement({
-          resume: function() { window.reserveAutoGoMember(memberName); }
+          resume: function() {
+            agSkipWebGate = true;
+            window.reserveAutoGoMember(memberName);
+          }
         })) {
       return;
     }
