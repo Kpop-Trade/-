@@ -46,16 +46,21 @@
   const roomIdOf = () => String(ctx().tradeId || ctx().trade?.id || "");
   const currentUid = () => window.currentUser?.uid || window.firebase?.auth?.()?.currentUser?.uid || "";
   let stream = null, timer = null, pendingQr = null, finishingHandover = false, appliedRole = null, appliedRoomId = "";
-  function showMessage(message, isError) {
+  function showMessage(message, isError, canRetry = false) {
     const el = document.getElementById("hq-msg");
-    if (!el) return;
-    el.textContent = message;
-    el.classList.toggle("hidden", !message);
-    el.classList.toggle("bg-red-50", !!isError);
-    el.classList.toggle("text-red-700", !!isError);
-    el.classList.toggle("bg-emerald-50", !isError);
-    el.classList.toggle("text-emerald-700", !isError);
+    if (el) {
+      el.textContent = message;
+      el.classList.toggle("hidden", !message);
+      el.classList.toggle("bg-red-50", !!isError);
+      el.classList.toggle("text-red-700", !!isError);
+      el.classList.toggle("bg-emerald-50", !isError);
+      el.classList.toggle("text-emerald-700", !isError);
+    }
+    document.getElementById("hq-retry")?.classList.toggle("hidden", !canRetry);
   }
+  window.setHandoverQrLoadError = function (message) {
+    if (!ctx().trade) showMessage(message, true);
+  };
   function stopCam() {
     if (timer) clearInterval(timer);
     timer = null;
@@ -115,8 +120,12 @@
       image.alt = "手渡し確認QRコード";
       image.className = "w-40 h-40";
       await new Promise((resolve, reject) => {
-        image.onload = resolve;
-        image.onerror = () => reject(error);
+        const timeout = window.setTimeout(() => {
+          image.src = "";
+          reject(new Error("QRコードの生成がタイムアウトしました"));
+        }, 15000);
+        image.onload = () => { window.clearTimeout(timeout); resolve(); };
+        image.onerror = () => { window.clearTimeout(timeout); reject(error); };
         image.src = `https://api.qrserver.com/v1/create-qr-code/?size=168x168&data=${encodeURIComponent(data)}`;
       });
       return image;
@@ -143,6 +152,7 @@
     if (wrap.dataset.roomId === rid && wrap.querySelector("canvas, img")) return Promise.resolve();
     if (pendingQr?.roomId === rid) return pendingQr.promise;
     wrap.removeAttribute("data-room-id");
+    showMessage("");
     wrap.innerHTML = `<span class="text-xs text-slate-400">QR生成中...</span>`;
     const pin = pinOf(rid);
     const data = JSON.stringify({ app: "kpop-trade", type: "handover", roomId: rid, pin });
@@ -158,7 +168,7 @@
       showMessage("出品者側の受け渡し確認を保存しました。QRを相手に読み取ってもらってください。");
     })().catch((error) => {
       wrap.replaceChildren();
-      showMessage(error.message || "QRコードを表示できませんでした。通信状態を確認してください。", true);
+      showMessage(error.message || "QRコードを表示できませんでした。通信状態を確認してください。", true, true);
       console.error("Handover QR could not be displayed:", error);
     });
     const task = { roomId: rid, promise };
@@ -216,6 +226,10 @@
       return;
     }
     if (target.closest("#hq-stop")) { stopCam(); return; }
+    if (target.closest("#hq-retry")) {
+      if (resolveIsOwner()) void drawQR();
+      return;
+    }
     if (target.closest("#hq-ok")) {
       if (resolveIsOwner()) return;
       const rid = roomIdOf(), norm = (value) => String(value || "").toUpperCase().replace(/[^A-Z0-9]/g, "");

@@ -357,6 +357,7 @@ function postsEmptyHtml(msg, hint, extraClass = "") {
     let myTrades = [], myAutoGoEntries = [], myOwnedPosts = [], myAutoGoPools = {}, myTradeShipping = {}, myTodoReviews = {};
     let unsubTrades = null, unsubAutoGoEntries = null, unsubOwnedPosts = null, unsubTodoAutoGoPoolsList = null, unsubTodoAutoGoEntries = {}, todoAutoGoEntriesByPool = {}, unsubTodoTradeShipping = {}, unsubTodoReviews = {}, todoRefreshTimer = null;
     let groupJoins = {}, unsubJoins = null, currentTrade = null, roomMessages = [], unsubRoom = null, unsubMsgs = null, unsubTradeShipping = null, roomTradeShipping = {};
+    let roomLoadTimeout = null, roomLoadToken = 0;
     let roomAddressEditing = false, roomAddressExpanded = null, roomHasRenderedMessages = false;
     let reviewState = { tradeId: null, done: null }, selectedRating = 0, sendingImage = false, roomBoxKey = null, userData = { profile: {}, blocked: [], likes: [], reads: {}, notifications: [], cancelHistory: [], myCards: {}, collectionPublic: false, customCards: [], cardWatch: {}, points: 0, pointHistory: [], inviteCode: "", loginStamps: [], lastLoginBonusDate: "", registrationBonusGranted: false, profileBonusGranted: false, referredBy: "" };
     let loginCalendarData = null;
@@ -8301,7 +8302,26 @@ window.renderHomeThemeSections = function(entries, cardHtmlById) {
       ].join("");
     };
 
+    function setRoomLoadStatus(message, retryTradeId = "") {
+      const el = document.getElementById("room-load-status");
+      if (!el) return;
+      el.replaceChildren();
+      if (!message) { el.classList.add("hidden"); return; }
+      if (typeof window.setHandoverQrLoadError === "function") window.setHandoverQrLoadError(message);
+      el.append(document.createTextNode(message));
+      if (retryTradeId) {
+        const button = document.createElement("button");
+        button.type = "button";
+        button.textContent = "再試行";
+        button.className = "ml-2 underline underline-offset-2";
+        button.addEventListener("click", () => window.openTrade(retryTradeId), { once: true });
+        el.append(button);
+      }
+      el.classList.remove("hidden");
+    }
     function cleanupRoom() {
+      roomLoadToken += 1;
+      if (roomLoadTimeout) { clearTimeout(roomLoadTimeout); roomLoadTimeout = null; }
       if (unsubRoom) { unsubRoom(); unsubRoom = null; }
       if (unsubMsgs) { unsubMsgs(); unsubMsgs = null; }
       if (unsubTradeShipping) { unsubTradeShipping(); unsubTradeShipping = null; }
@@ -8310,6 +8330,8 @@ window.renderHomeThemeSections = function(entries, cardHtmlById) {
       roomAddressExpanded = null;
       roomHasRenderedMessages = false;
       currentTrade = null; roomMessages = []; roomPhotos = []; roomPhotosFor = null; roomBoxKey = null; roomActionsKey = null; reviewState = { tradeId: null, done: null }; selectedRating = 0;
+      window.__hqContext = null;
+      if (typeof window.applyHandoverQrRole === "function") window.applyHandoverQrRole();
     }
     async function loadRoomPhotos(t) {
       const el = document.getElementById("room-photos");
@@ -8621,19 +8643,61 @@ window.openAzukariApp = function() {
       room.classList.remove("hidden");
       document.getElementById("room-content").scrollTop = 0;
       roomHasRenderedMessages = false;
-      unsubRoom = onSnapshot(doc(db, "trades", id), (snap) => {
-        if (!snap.exists()) { closeRoom(); return; }
-        currentTrade = { id: snap.id, ...snap.data() };
-        syncRoomShippingSubscription(id, currentTrade.status);
-        renderRoom();
-    if (typeof renderRoomTaskBanner === "function") renderRoomTaskBanner();
-        const boxKey = currentTrade.id + ":" + currentTrade.status;
-        if (boxKey !== roomBoxKey) { roomBoxKey = boxKey; renderRoomAddressBox(); renderRoomPayPayBox(); }
-        markTradeRead(currentTrade);
-        if (roomPhotosFor !== currentTrade.id) { roomPhotosFor = currentTrade.id; loadRoomPhotos(currentTrade); }
-        advanceIfNeeded(); checkReview();
-      });
-      unsubMsgs = onSnapshot(query(collection(db, "trades", id, "messages"), orderBy("createdAt", "asc")), (snap) => { roomMessages = snap.docs.map(d => d.data()); renderMessages(); });
+      const tradeId = typeof id === "string" ? id.trim() : "";
+      if (!tradeId) { setRoomLoadStatus("取引IDを確認できません。取引一覧から開き直してください。"); return; }
+      if (!currentUser?.uid) { setRoomLoadStatus("ログイン状態を確認できません。ログイン後に再試行してください。", tradeId); return; }
+      const requestToken = ++roomLoadToken;
+      setRoomLoadStatus("取引情報を確認しています…");
+      roomLoadTimeout = window.setTimeout(() => {
+        if (requestToken !== roomLoadToken) return;
+        roomLoadTimeout = null;
+        setRoomLoadStatus("取引情報の取得に時間がかかっています。通信状態を確認して再試行してください。", tradeId);
+      }, 12000);
+      try {
+        unsubRoom = onSnapshot(doc(db, "trades", tradeId), (snap) => {
+          if (requestToken !== roomLoadToken) return;
+          if (roomLoadTimeout) { clearTimeout(roomLoadTimeout); roomLoadTimeout = null; }
+          if (!snap.exists()) {
+            cleanupRoom();
+            setRoomLoadStatus("取引が見つかりません。取引一覧を更新して再試行してください。", tradeId);
+            return;
+          }
+          try {
+            currentTrade = { id: snap.id, ...snap.data() };
+            syncRoomShippingSubscription(tradeId, currentTrade.status);
+            renderRoom();
+            if (typeof renderRoomTaskBanner === "function") renderRoomTaskBanner();
+            const boxKey = currentTrade.id + ":" + currentTrade.status;
+            if (boxKey !== roomBoxKey) { roomBoxKey = boxKey; renderRoomAddressBox(); renderRoomPayPayBox(); }
+            markTradeRead(currentTrade);
+            if (roomPhotosFor !== currentTrade.id) { roomPhotosFor = currentTrade.id; loadRoomPhotos(currentTrade); }
+            advanceIfNeeded(); checkReview();
+            setRoomLoadStatus("");
+          } catch (error) {
+            console.error("Trade room could not be rendered:", error);
+            setRoomLoadStatus("取引画面を表示できませんでした。再試行してください。", tradeId);
+          }
+        }, (error) => {
+          if (requestToken !== roomLoadToken) return;
+          if (roomLoadTimeout) { clearTimeout(roomLoadTimeout); roomLoadTimeout = null; }
+          console.error("Trade information could not be loaded:", error);
+          setRoomLoadStatus("取引情報を読み込めませんでした。通信状態・ログイン状態を確認して再試行してください。", tradeId);
+        });
+        unsubMsgs = onSnapshot(query(collection(db, "trades", tradeId, "messages"), orderBy("createdAt", "asc")), (snap) => {
+          if (requestToken !== roomLoadToken) return;
+          roomMessages = snap.docs.map(d => d.data());
+          renderMessages();
+        }, (error) => {
+          if (requestToken === roomLoadToken) {
+            console.error("Trade messages could not be loaded:", error);
+            showToast("取引メッセージを読み込めませんでした", "error");
+          }
+        });
+      } catch (error) {
+        if (roomLoadTimeout) { clearTimeout(roomLoadTimeout); roomLoadTimeout = null; }
+        console.error("Trade room subscription could not be started:", error);
+        setRoomLoadStatus("取引情報を読み込めませんでした。再試行してください。", tradeId);
+      }
     };
     window.closeRoom = function() {
       if (typeof window.stopHandoverCamera === "function") window.stopHandoverCamera();
