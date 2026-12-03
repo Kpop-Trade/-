@@ -1,4 +1,18 @@
 
+function syncGuestLoginBanner(user) {
+  let banner = document.getElementById("guest-login-banner");
+  const rewards = document.getElementById("mypage-rewards-area") || document.getElementById("points-row");
+  if (!banner && rewards && rewards.parentElement) {
+    banner = document.createElement("div");
+    banner.id = "guest-login-banner";
+    banner.className = "flex items-center justify-between gap-3 bg-white/90 rounded-2xl p-4 border border-purple-200 shadow-sm mb-3";
+    banner.innerHTML = `<div class="min-w-0"><div class="font-bold text-sm text-gray-900">ゲストさん（未ログイン）</div><div class="text-[11px] text-gray-500 mt-0.5">ログインすると取引・出品・手渡しQRが利用できます</div></div><button type="button" onclick="login()" class="shrink-0 bg-gradient-to-r from-purple-500 to-pink-500 text-white text-xs font-bold py-2.5 px-4 rounded-full shadow-sm hover:opacity-90 transition">ログイン</button>`;
+    rewards.parentElement.insertBefore(banner, rewards);
+  }
+  if (banner) banner.classList.toggle("hidden", Boolean(user));
+}
+
+
 function ensureMyPageLoginButton(user) {
   const nameEl = document.getElementById("mypage-name");
   if (!nameEl) return;
@@ -17240,3 +17254,5 @@ window._changeSavedBannerPhoto = function(idx, input) {
 setTimeout(() => { window.__kpInitialPostsLoaded = true; }, 3500);
 
 setInterval(() => { ensureMyPageLoginButton(typeof currentUser !== "undefined" ? currentUser : null); }, 800);
+
+setInterval(() => { syncGuestLoginBanner(typeof currentUser !== "undefined" ? currentUser : null); }, 600);
