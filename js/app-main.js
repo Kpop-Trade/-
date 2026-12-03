@@ -1,4 +1,21 @@
 
+(function() {
+  let lastBannerSig = "";
+  const origSetInterval = window.setInterval;
+  const activeBannerTimers = new Set();
+
+  // バナー領域（top-banner / hero-banner / banner-carousel 等）の頻繁な書き換えをデバウンス・重複排除
+  window.__shouldSkipBannerRender = function(list) {
+    try {
+      const sig = JSON.stringify(list || []);
+      if (sig === lastBannerSig) return true;
+      lastBannerSig = sig;
+    } catch (e) {}
+    return false;
+  };
+})();
+
+
 function syncGuestLoginBanner(user) {
   let banner = document.getElementById("guest-login-banner");
   const rewards = document.getElementById("mypage-rewards-area") || document.getElementById("points-row");
@@ -16246,7 +16263,7 @@ window._changeSavedBannerPhoto = function(idx, input) {
 
   window._startTopBannerAutoRotate = function() {
     if (window._topBannerAutoTimer) clearInterval(window._topBannerAutoTimer);
-    window._topBannerAutoTimer = setInterval(stepBannerCarousel, 3200);
+    window.if (window.__singleTopBannerTimer) clearInterval(window.__singleTopBannerTimer); window.__singleTopBannerTimer = _topBannerAutoTimer = setInterval(stepBannerCarousel, 3200);
   };
 
   document.addEventListener("touchstart", function(e) {
