@@ -3976,7 +3976,7 @@ window.triggerHeartPop = function(button) {
             await claimRegistrationAndInviteBonus(user);
           })();
         }
-        loginBtn.classList.add("hidden"); userProfile.classList.remove("hidden");
+        loginBtn?.classList.add("hidden"); userProfile?.classList.remove("hidden"); document.getElementById("mypage-login-btn")?.classList.add("hidden");
         document.getElementById("user-name").innerText = getMyDisplayName();
         updateUserAvatar();
         subscribeUserData(); subscribeTrades(); subscribeAutoGoEntries(); subscribeSuspension();
