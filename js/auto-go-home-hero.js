@@ -297,7 +297,15 @@
 
   window.__setAutoGoHomeStatus = function (state, detail) {
     const status = document.getElementById("autogo-home-status");
+    const hasCache = !!(window.__swrAutoGoPainted || (window.SWR && window.SWR.readAutoGo && window.SWR.readAutoGo()));
+    if (window.SWR && (state === "ready" || state === "error")) window.SWR.setSyncing(false, "autogo");
     if (!status) return;
+    if (state === "syncing" || (state === "loading" && hasCache)) {
+      status.classList.add("hidden");
+      status.innerHTML = "";
+      if (window.SWR) window.SWR.setSyncing(true, "autogo");
+      return;
+    }
     if (state === "ready") {
       status.classList.add("hidden");
       status.innerHTML = "";
@@ -305,6 +313,10 @@
     }
     status.classList.remove("hidden");
     if (state === "error") {
+      if (hasCache) {
+        status.classList.add("hidden");
+        return;
+      }
       const banner = document.getElementById("autogo-home-banner");
       if (banner && !banner.querySelector(".ag-hero-card")) {
         banner.querySelectorAll(".ag-hero-fallback-note").forEach((note) => note.remove());

@@ -2,6 +2,7 @@
 <!DOCTYPE html>
 <html lang="ja">
 <head><script src="./js/boot-globals.js?v=20261121"></script>
+  <script src="./js/swr-feed-cache.js?v=20261204-swr"></script>
   <meta charset="UTF-8">
   <meta name="viewport" content="width=device-width, initial-scale=1.0, viewport-fit=cover">
   <script src="./js/boot-error-overlay.js?v=20261202ag-load-fix"></script>
@@ -2829,7 +2830,7 @@
   </div>
 
   <script src="./js/mycards-binder.js?v=20261121"></script>
-  <script type="module" src="./js/app-main.js?v=20261203-push-sync"></script>
+  <script type="module" src="./js/app-main.js?v=20261204-swr"></script>
 
   <div id="xlogin-help-modal" class="hidden fixed inset-0 z-[10040] modal-backdrop items-end sm:items-center justify-center p-3" style="padding-top: max(12px, env(safe-area-inset-top)); padding-bottom: max(12px, env(safe-area-inset-bottom));" onclick="if(event.target===this) closeGoogleLoginHelp()">
     <div id="xlogin-help-sheet" class="liquid-glass-heavy w-full max-w-sm rounded-[1.75rem] p-5 shadow-2xl border border-white" role="dialog" aria-modal="true" aria-labelledby="xlogin-help-title">
@@ -3048,6 +3049,10 @@ window.ILLIT_CARD_ALBUMS = ILLIT_CARD_ALBUMS;
     };
 
     let currentUser = null, allPosts = [], unsubPosts = null, selectedMember = "すべて", kindFilter = "all", sortFilter = "random", bundleFilter = "all", searchText = "", activeOnly = false, currentDetailIndex = -1; window.currentUser = currentUser; window.currentUser = currentUser; window.currentUser = currentUser;
+    try {
+      const bootPosts = (window.SWR && window.SWR.readPosts && window.SWR.readPosts()) || window.__swrBootPosts;
+      if (Array.isArray(bootPosts) && bootPosts.length) allPosts = bootPosts.slice();
+    } catch (_) {}
     let autoGoDeepLinkHandled = false;
     let pendingPostId = new URLSearchParams(location.search).get("post");
     let postMode = "exchange", postPhotos = [], processingPhotos = false, submittingPost = false, submittingGroup = false, detailPhotos = [], roomPhotos = [], roomPhotosFor = null;
@@ -6172,6 +6177,15 @@ window.ILLIT_CARD_ALBUMS = ILLIT_CARD_ALBUMS;
             bundleTotal: useBundle ? bundleBoxes.length : 0,
             bundleLeft: useBundle ? bundleBoxes.length : 0
           });
+          rememberListedPost(ref.id, {
+            kind: kind, isBuy: isBuy, isSell: isSell && !isBuy, member: member,
+            give: item.give, want: item.want, price: (isBuy || isSell) ? price : 0,
+            description: desc, condition: condition, status: "active",
+            photoCount: item.photos.length, userId: currentUser.uid,
+            userName: getMyDisplayName(), likesCount: 0,
+            createdAt: { seconds: Math.floor(Date.now() / 1000) },
+            catalogCardId: item.catalogCardId, catalogCardName: item.catalogCardName
+          });
           for (let photoIndex = 0; photoIndex < item.photos.length; photoIndex++) {
             await addDoc(collection(db, "posts", ref.id, "photos"), {
               data: item.photos[photoIndex].full,
@@ -6262,13 +6276,19 @@ window.ILLIT_CARD_ALBUMS = ILLIT_CARD_ALBUMS;
       if (!give || (!isBuy && !isSell && !want) || ((isBuy || isSell) && (!price || price <= 0)) || (dl && dl < todayStr())) return /* alert hidden */ console.log("正しく入力してください。");
       submittingSerial = true; const sbtn = document.getElementById("serial-submit-btn"); if (sbtn) sbtn.disabled = true;
       try {
-        await addDoc(collection(db, "posts"), {
+        const serialRef = await addDoc(collection(db, "posts"), {
           kind: "serial", isBuy, isSell, member, give, want: (isBuy || isSell) ? "" : want, price: (isBuy || isSell) ? price : 0,
           deadline: dl, description: note, status: "active",
           userId: currentUser.uid, userName: getMyDisplayName(), userPhoto: getMyProfile()?.photo || "",
           likesCount: 0, createdAt: serverTimestamp(),
           deviceId: getOrCreateDeviceId(),
           paymentMethod: "azukari"
+        });
+        rememberListedPost(serialRef.id, {
+          kind: "serial", isBuy, isSell, member, give, want: (isBuy || isSell) ? "" : want,
+          price: (isBuy || isSell) ? price : 0, deadline: dl, description: note, status: "active",
+          userId: currentUser.uid, userName: getMyDisplayName(), likesCount: 0,
+          createdAt: { seconds: Math.floor(Date.now() / 1000) }
         });
         
         showToast("出品が完了しました！詳細画面からXでシェアできます", "success");
@@ -6307,7 +6327,13 @@ window.ILLIT_CARD_ALBUMS = ILLIT_CARD_ALBUMS;
           paymentMethod: "azukari"
         });
         for (let i = 0; i < postPhotos.length; i++) await addDoc(collection(db, "posts", ref.id, "photos"), { data: postPhotos[i].full, order: i, createdAt: serverTimestamp() });
-        
+        rememberListedPost(ref.id, {
+          kind: "group", isBuy: false, member, give, want: "", price, target, bundle,
+          bundleNote: bundle === "ng" ? "" : bundleNote, shipping: ship, deadline: dl,
+          description: desc, status: "active", joinsCount: 0, photoCount: postPhotos.length,
+          userId: currentUser.uid, userName: getMyDisplayName(), likesCount: 0,
+          createdAt: { seconds: Math.floor(Date.now() / 1000) }
+        });
         showToast("共同購入の募集を開始しました！詳細画面からXでシェアできます", "success");
         
         closeGroupPostModal(); loadPosts(true); switchTab('home');
@@ -6421,6 +6447,14 @@ window.ILLIT_CARD_ALBUMS = ILLIT_CARD_ALBUMS;
     }
 
     function renderPosts() {
+      if (!postsHasLoaded && !postsLoadError && allPosts.length) postsHasLoaded = true;
+      if (!postsHasLoaded && !postsLoadError) {
+        const cached = (window.SWR && window.SWR.readPosts && window.SWR.readPosts()) || window.__swrBootPosts;
+        if (Array.isArray(cached) && cached.length) {
+          if (!allPosts.length) allPosts = cached.slice();
+          postsHasLoaded = true;
+        }
+      }
       const container = document.getElementById("posts-container");
       if (!postsHasLoaded && !postsLoadError) {
         container.classList.remove("home-feed-empty");
@@ -6551,27 +6585,49 @@ window.ILLIT_CARD_ALBUMS = ILLIT_CARD_ALBUMS;
     let postsCursor = null, postsHasMore = false, loadingPosts = false, postsHasLoaded = false, postsLoadError = null;
     function readPostsCache() {
       try {
+        if (window.SWR && typeof window.SWR.readPosts === "function") return window.SWR.readPosts();
         const cached = JSON.parse(localStorage.getItem(POSTS_CACHE_KEY) || "null");
         return Array.isArray(cached?.posts) && cached.posts.every(post => post && typeof post.id === "string")
           ? cached.posts
           : null;
       } catch (error) {
         console.warn("Could not read cached home posts:", error);
+        try { localStorage.removeItem(POSTS_CACHE_KEY); } catch (_) {}
         return null;
       }
     }
     function writePostsCache(posts) {
       try {
-        localStorage.setItem(POSTS_CACHE_KEY, JSON.stringify({ savedAt: Date.now(), posts: posts.slice(0, POSTS_PAGE) }));
+        if (window.SWR && typeof window.SWR.writePosts === "function") {
+          window.SWR.writePosts(posts);
+          return;
+        }
+        localStorage.setItem(POSTS_CACHE_KEY, JSON.stringify({ v: 2, savedAt: Date.now(), posts: posts.slice(0, POSTS_PAGE) }));
       } catch (error) {
         console.warn("Could not cache home posts:", error);
       }
     }
+    function rememberListedPost(id, fields) {
+      if (!id) return;
+      const post = Object.assign({ id: id }, fields || {});
+      const idx = allPosts.findIndex((item) => item && item.id === id);
+      if (idx >= 0) allPosts[idx] = Object.assign({}, allPosts[idx], post);
+      else allPosts.unshift(post);
+      postsHasLoaded = true;
+      try { if (window.SWR) window.SWR.upsertPost(idx >= 0 ? allPosts[idx] : post); } catch (_) {}
+      try { renderPosts(); } catch (_) {}
+    }
+    function forgetListedPost(id) {
+      allPosts = allPosts.filter((item) => item && item.id !== id);
+      try { if (window.SWR) window.SWR.removePost(id); } catch (_) {}
+    }
     async function loadPosts(reset = true) {
       console.log("loadPosts called, reset=", reset);
-      if (loadingPosts) { console.log("loadPosts skipped (already loading)"); return; }
+      if (loadingPosts && !reset) { console.log("loadPosts skipped (already loading)"); return; }
       loadingPosts = true;
       postsLoadError = null;
+      if (window.SWR) window.SWR.setSyncing(true, "posts");
+      if (reset && !postsHasLoaded && allPosts.length) postsHasLoaded = true;
       if (reset && !postsHasLoaded) {
         const cachedPosts = readPostsCache();
         if (cachedPosts) {
@@ -6601,8 +6657,17 @@ window.ILLIT_CARD_ALBUMS = ILLIT_CARD_ALBUMS;
           ]);
           snap = await fetchWithTimeout();
           if (reset && snap.metadata?.fromCache && allPosts.length) {
-            throw new Error("最新データを確認できませんでした");
+            postsHasLoaded = true;
+            loadingPosts = false;
+            if ((window.__swrServerAttempts || 0) < 2) {
+              window.__swrServerAttempts = (window.__swrServerAttempts || 0) + 1;
+              setTimeout(function () { loadPosts(true); }, 1200);
+            } else if (window.SWR) {
+              window.SWR.setSyncing(false, "posts");
+            }
+            return;
           }
+          window.__swrServerAttempts = 0;
           if (reset && snap.empty && !window._retriedInitialPosts) {
             window._retriedInitialPosts = true;
             await new Promise(r => setTimeout(r, 1000));
@@ -6611,6 +6676,11 @@ window.ILLIT_CARD_ALBUMS = ILLIT_CARD_ALBUMS;
         } catch (loadErr) {
           console.error("loadPosts query error:", loadErr);
           loadingPosts = false;
+          if (window.SWR) window.SWR.setSyncing(false, "posts");
+          if (allPosts.length && postsHasLoaded) {
+            renderPosts();
+            return;
+          }
           postsLoadError = loadErr instanceof Error ? loadErr : new Error(String(loadErr || "通信エラー"));
           renderPosts();
           return;
@@ -6632,6 +6702,7 @@ window.ILLIT_CARD_ALBUMS = ILLIT_CARD_ALBUMS;
         const wrap = document.getElementById("load-more-wrap");
         if (wrap) wrap.classList.toggle("hidden", !postsHasMore);
         loadingPosts = false;
+        if (window.SWR) window.SWR.setSyncing(false, "posts");
         renderPosts();
         notifyWatchedListings();
         scheduleHealSoldPosts();
@@ -6649,9 +6720,12 @@ window.ILLIT_CARD_ALBUMS = ILLIT_CARD_ALBUMS;
         }
       } catch (err) {
         console.error("posts load error:", err);
-        postsLoadError = err instanceof Error ? err : new Error(String(err || "通信エラー"));
-        showToast("投稿の読み込みに失敗しました。🔄で再読み込みしてください。", "error");
+        if (!(allPosts.length && postsHasLoaded)) {
+          postsLoadError = err instanceof Error ? err : new Error(String(err || "通信エラー"));
+          showToast("投稿の読み込みに失敗しました。🔄で再読み込みしてください。", "error");
+        }
       } finally {
+        if (window.SWR) window.SWR.setSyncing(false, "posts");
         if (loadingPosts) {
           loadingPosts = false;
           renderPosts();
@@ -7409,7 +7483,7 @@ window.ILLIT_CARD_ALBUMS = ILLIT_CARD_ALBUMS;
         if (p.kind === "group") { try { const js = await getDocs(collection(db, "posts", p.id, "joins")); await Promise.all(js.docs.map(d => deleteDoc(d.ref))); } catch(e) { console.warn("joins delete:", e?.code || e); } }
         await deleteDoc(doc(db, "posts", p.id));
         delete photoCache[p.id];
-        allPosts = allPosts.filter(x => x.id !== p.id);
+        forgetListedPost(p.id);
         closeDetailModal(); renderPosts();
       } catch(e) { /* alert hidden */ console.log("失敗しました。"); }
     };
@@ -7471,7 +7545,7 @@ window.ILLIT_CARD_ALBUMS = ILLIT_CARD_ALBUMS;
     window.toggleGroupClosed = async function(index) {
       const p = allPosts[index]; if (!p || !currentUser || p.userId !== currentUser.uid) return;
       const nextStatus = p.status === "closed" ? "active" : "closed";
-      try { await updateDoc(doc(db, "posts", p.id), { status: nextStatus }); p.status = nextStatus; closeDetailModal(); renderPosts(); } catch(e) {}
+      try { await updateDoc(doc(db, "posts", p.id), { status: nextStatus }); p.status = nextStatus; rememberListedPost(p.id, p); closeDetailModal(); renderPosts(); } catch(e) {}
     };
 
     window.onEditBundleChange = function() { document.getElementById("edit-bundle-note-box").classList.toggle("hidden", document.getElementById("edit-bundle").value === "ng"); };
@@ -7505,7 +7579,18 @@ window.ILLIT_CARD_ALBUMS = ILLIT_CARD_ALBUMS;
       if (p.kind === "serial" || p.kind === "group") data.deadline = document.getElementById("edit-deadline").value;
       if (p.kind === "group") { data.target = Number(document.getElementById("edit-target").value); data.bundle = document.getElementById("edit-bundle").value; data.bundleNote = data.bundle === "ng" ? "" : document.getElementById("edit-bundle-note").value.trim().slice(0, 100); }
       data.updatedAt = serverTimestamp();
-      try { await updateDoc(doc(db, "posts", p.id), data); /* alert hidden */ console.log("更新しました！"); closeEditModal(); loadPosts(true); } catch(e) { /* alert hidden */ console.log("更新失敗"); }
+      try {
+        await updateDoc(doc(db, "posts", p.id), data);
+        Object.assign(p, {
+          give: data.give, want: data.want, price: data.price, description: data.description,
+          condition: data.condition, deadline: data.deadline, target: data.target,
+          bundle: data.bundle, bundleNote: data.bundleNote
+        });
+        rememberListedPost(p.id, p);
+        console.log("更新しました！");
+        closeEditModal();
+        loadPosts(true);
+      } catch(e) { /* alert hidden */ console.log("更新失敗"); }
     };
 
     // 売却出品の「購入を確定」確認ステップ
@@ -11513,8 +11598,8 @@ function getAiCardVectors() {
   </div>
 </div>
 
-<script src="./js/auto-go-home-hero.js?v=20261201merch1"></script>
-<script src="./js/auto-go.js?v=20261203x-browser"></script>
+<script src="./js/auto-go-home-hero.js?v=20261204-swr"></script>
+<script src="./js/auto-go.js?v=20261204-swr"></script>
 <script src="./js/auto-go-admin-sim.js?v=20261202bot-adjust"></script>
 
 

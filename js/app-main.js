@@ -281,6 +281,10 @@ window.ILLIT_CARD_ALBUMS = ILLIT_CARD_ALBUMS;
     };
 
     let currentUser = null, allPosts = [], unsubPosts = null, selectedMember = "すべて", kindFilter = "all", sortFilter = "random", bundleFilter = "all", searchText = "", activeOnly = false, currentDetailIndex = -1, imageSearchState = null, imageSearchToken = 0, imageSearchLoading = false, postImageVectorQueue = Promise.resolve(); window.currentUser = currentUser; window.currentUser = currentUser; window.currentUser = currentUser;
+    try {
+      const bootPosts = (window.SWR && window.SWR.readPosts && window.SWR.readPosts()) || window.__swrBootPosts;
+      if (Array.isArray(bootPosts) && bootPosts.length) allPosts = bootPosts.slice();
+    } catch (_) {}
     window.kpSetLoadingStatus = function (element, message, loading = true) {
       if (!element) return;
       element.setAttribute("aria-busy", String(loading));
@@ -4745,6 +4749,15 @@ window.login = function() { if (typeof window.loginWithGoogle === "function") re
             bundleTotal: useBundle ? bundleBoxes.length : 0,
             bundleLeft: useBundle ? bundleBoxes.length : 0
           });
+          rememberListedPost(ref.id, {
+            kind: kind, isBuy: isBuy, isSell: isSell && !isBuy, member: member,
+            give: item.give, want: item.want, price: (isBuy || isSell) ? price : 0,
+            description: desc, condition: condition, status: "active",
+            photoCount: item.photos.length, userId: currentUser.uid,
+            userName: getMyDisplayName(), likesCount: 0,
+            createdAt: { seconds: Math.floor(Date.now() / 1000) },
+            catalogCardId: item.catalogCardId, catalogCardName: item.catalogCardName
+          });
           for (let photoIndex = 0; photoIndex < item.photos.length; photoIndex++) {
             await addDoc(collection(db, "posts", ref.id, "photos"), {
               data: item.photos[photoIndex].full,
@@ -4824,13 +4837,19 @@ window.login = function() { if (typeof window.loginWithGoogle === "function") re
       if (!give || (!isBuy && !isSell && !want) || ((isBuy || isSell) && (!price || price <= 0)) || (dl && dl < todayStr())) return /* alert hidden */ console.log("正しく入力してください。");
       submittingSerial = true; const sbtn = document.getElementById("serial-submit-btn"); if (sbtn) sbtn.disabled = true;
       try {
-        await addDoc(collection(db, "posts"), {
+        const serialRef = await addDoc(collection(db, "posts"), {
           kind: "serial", isBuy, isSell, member, give, want: (isBuy || isSell) ? "" : want, price: (isBuy || isSell) ? price : 0,
           deadline: dl, description: note, status: "active",
           userId: currentUser.uid, userName: getMyDisplayName(), userPhoto: getMyProfile()?.photo || "",
           likesCount: 0, createdAt: serverTimestamp(),
           deviceId: getOrCreateDeviceId(),
           paymentMethod: "azukari"
+        });
+        rememberListedPost(serialRef.id, {
+          kind: "serial", isBuy, isSell, member, give, want: (isBuy || isSell) ? "" : want,
+          price: (isBuy || isSell) ? price : 0, deadline: dl, description: note, status: "active",
+          userId: currentUser.uid, userName: getMyDisplayName(), likesCount: 0,
+          createdAt: { seconds: Math.floor(Date.now() / 1000) }
         });
         
         showToast("出品が完了しました！詳細画面からXでシェアできます", "success");
@@ -4870,7 +4889,13 @@ window.login = function() { if (typeof window.loginWithGoogle === "function") re
         });
         for (let i = 0; i < postPhotos.length; i++) await addDoc(collection(db, "posts", ref.id, "photos"), { data: postPhotos[i].full, order: i, createdAt: serverTimestamp() });
         if (postPhotos[0]?.full) enqueuePostImageVector(ref.id, postPhotos[0].full);
-        
+        rememberListedPost(ref.id, {
+          kind: "group", isBuy: false, member, give, want: "", price, target, bundle,
+          bundleNote: bundle === "ng" ? "" : bundleNote, shipping: ship, deadline: dl,
+          description: desc, status: "active", joinsCount: 0, photoCount: postPhotos.length,
+          userId: currentUser.uid, userName: getMyDisplayName(), likesCount: 0,
+          createdAt: { seconds: Math.floor(Date.now() / 1000) }
+        });
         showToast("共同購入の募集を開始しました！詳細画面からXでシェアできます", "success");
         
         closeGroupPostModal(); loadPosts(true); switchTab('home');
@@ -5616,6 +5641,14 @@ window.renderHomeThemeSections = function(entries, cardHtmlById) {
     };
 
     function renderPosts(targetContainer = null) {
+      if (!postsHasLoaded && !postsLoadError && allPosts.length) postsHasLoaded = true;
+      if (!postsHasLoaded && !postsLoadError) {
+        const cached = (window.SWR && window.SWR.readPosts && window.SWR.readPosts()) || window.__swrBootPosts;
+        if (Array.isArray(cached) && cached.length) {
+          if (!allPosts.length) allPosts = cached.slice();
+          postsHasLoaded = true;
+        }
+      }
       const container = targetContainer || document.getElementById("posts-container");
       if (!container) return;
       const isSearchResults = container.id === "search-results-container";
@@ -5763,21 +5796,41 @@ window.renderHomeThemeSections = function(entries, cardHtmlById) {
     let postsHasLoaded = false, postsLoadError = null;
     function readPostsCache() {
       try {
+        if (window.SWR && typeof window.SWR.readPosts === "function") return window.SWR.readPosts();
         const cached = JSON.parse(localStorage.getItem(POSTS_CACHE_KEY) || "null");
         return Array.isArray(cached?.posts) && cached.posts.every(post => post && typeof post.id === "string")
           ? cached.posts
           : null;
       } catch (error) {
         console.warn("Could not read cached home posts:", error);
+        try { localStorage.removeItem(POSTS_CACHE_KEY); } catch (_) {}
         return null;
       }
     }
     function writePostsCache(posts) {
       try {
-        localStorage.setItem(POSTS_CACHE_KEY, JSON.stringify({ savedAt: Date.now(), posts: posts.slice(0, POSTS_PAGE) }));
+        if (window.SWR && typeof window.SWR.writePosts === "function") {
+          window.SWR.writePosts(posts);
+          return;
+        }
+        localStorage.setItem(POSTS_CACHE_KEY, JSON.stringify({ v: 2, savedAt: Date.now(), posts: posts.slice(0, POSTS_PAGE) }));
       } catch (error) {
         console.warn("Could not cache home posts:", error);
       }
+    }
+    function rememberListedPost(id, fields) {
+      if (!id) return;
+      const post = Object.assign({ id: id }, fields || {});
+      const idx = allPosts.findIndex((item) => item && item.id === id);
+      if (idx >= 0) allPosts[idx] = Object.assign({}, allPosts[idx], post);
+      else allPosts.unshift(post);
+      postsHasLoaded = true;
+      try { if (window.SWR) window.SWR.upsertPost(idx >= 0 ? allPosts[idx] : post); } catch (_) {}
+      try { renderPosts(); } catch (_) {}
+    }
+    function forgetListedPost(id) {
+      allPosts = allPosts.filter((item) => item && item.id !== id);
+      try { if (window.SWR) window.SWR.removePost(id); } catch (_) {}
     }
     function postsErrorHtml(title, detail) {
       return `<div class="posts-status col-span-full p-4 m-2 bg-red-100 text-red-700 text-sm rounded-xl border border-red-300 text-center font-bold">⚠️ ${title}<br><span class="text-xs font-normal">${escapeHtml(detail || "")}</span><br><button type="button" onclick="window._retriedInitialPosts=false; window.loadPosts && window.loadPosts(true)" class="mt-2 text-xs underline text-red-600">再読み込み</button></div>`;
@@ -5809,6 +5862,8 @@ window.renderHomeThemeSections = function(entries, cardHtmlById) {
       const gen = ++loadPostsGen;
       loadingPosts = true;
       postsLoadError = null;
+      if (window.SWR) window.SWR.setSyncing(true, "posts");
+      if (reset && !postsHasLoaded && allPosts.length) postsHasLoaded = true;
       if (reset && !postsHasLoaded) {
         const cachedPosts = readPostsCache();
         if (cachedPosts) {
@@ -5835,7 +5890,9 @@ window.renderHomeThemeSections = function(entries, cardHtmlById) {
             // 1回目・2回目は orderBy、3回目はフォールバック
             snap = await fetchPostsSnap(reset, attempt < 2);
             if (reset && snap.metadata?.fromCache && allPosts.length) {
-              throw new Error("最新データを確認できませんでした");
+              lastErr = new Error("cache-only");
+              snap = null;
+              continue;
             }
             lastErr = null;
             break;
@@ -5850,6 +5907,13 @@ window.renderHomeThemeSections = function(entries, cardHtmlById) {
         if (!snap) {
           loadingPosts = false;
           homeFeedSkeletonVisible = false;
+          if (window.SWR) window.SWR.setSyncing(false, "posts");
+          if (allPosts.length && lastErr && lastErr.message === "cache-only") {
+            postsHasLoaded = true;
+            postsLoadError = null;
+            renderPosts();
+            return;
+          }
           postsLoadError = lastErr || new Error("再読み込みしてください");
           renderPosts();
           return;
@@ -5883,6 +5947,7 @@ window.renderHomeThemeSections = function(entries, cardHtmlById) {
         if (gen === loadPostsGen) {
           loadingPosts = false;
           homeFeedSkeletonVisible = false;
+          if (window.SWR) window.SWR.setSyncing(false, "posts");
         }
         renderPosts();
         if (searchPageOpen && !searchResultMode) {
@@ -5907,10 +5972,14 @@ window.renderHomeThemeSections = function(entries, cardHtmlById) {
         if (gen === loadPostsGen) {
           loadingPosts = false;
           homeFeedSkeletonVisible = false;
-          postsLoadError = err instanceof Error ? err : new Error(String(err || "通信エラー"));
+          if (window.SWR) window.SWR.setSyncing(false, "posts");
+          if (!(allPosts.length && postsHasLoaded)) {
+            postsLoadError = err instanceof Error ? err : new Error(String(err || "通信エラー"));
+          }
           renderPosts();
         }
       } finally {
+        if (gen === loadPostsGen && window.SWR) window.SWR.setSyncing(false, "posts");
         // 失敗時のエラー文言を renderPosts で上書きしない（成功時は上で loadingPosts=false → render済み）
         if (gen === loadPostsGen && loadingPosts) loadingPosts = false;
         if (typeof renderGllitHub === "function") renderGllitHub();
@@ -6887,7 +6956,7 @@ window.renderHomeThemeSections = function(entries, cardHtmlById) {
         if (p.kind === "group") { try { const js = await getDocs(collection(db, "posts", p.id, "joins")); await Promise.all(js.docs.map(d => deleteDoc(d.ref))); } catch(e) { console.warn("joins delete:", e?.code || e); } }
         await deleteDoc(doc(db, "posts", p.id));
         delete photoCache[p.id];
-        allPosts = allPosts.filter(x => x.id !== p.id);
+        forgetListedPost(p.id);
         closeDetailModal(); renderPosts();
       } catch(e) { /* alert hidden */ console.log("失敗しました。"); }
     };
@@ -6949,7 +7018,7 @@ window.renderHomeThemeSections = function(entries, cardHtmlById) {
     window.toggleGroupClosed = async function(index) {
       const p = allPosts[index]; if (!p || !currentUser || p.userId !== currentUser.uid) return;
       const nextStatus = p.status === "closed" ? "active" : "closed";
-      try { await updateDoc(doc(db, "posts", p.id), { status: nextStatus }); p.status = nextStatus; closeDetailModal(); renderPosts(); } catch(e) {}
+      try { await updateDoc(doc(db, "posts", p.id), { status: nextStatus }); p.status = nextStatus; rememberListedPost(p.id, p); closeDetailModal(); renderPosts(); } catch(e) {}
     };
 
     window.onEditBundleChange = function() { document.getElementById("edit-bundle-note-box").classList.toggle("hidden", document.getElementById("edit-bundle").value === "ng"); };
@@ -6983,7 +7052,18 @@ window.renderHomeThemeSections = function(entries, cardHtmlById) {
       if (p.kind === "serial" || p.kind === "group") data.deadline = document.getElementById("edit-deadline").value;
       if (p.kind === "group") { data.target = Number(document.getElementById("edit-target").value); data.bundle = document.getElementById("edit-bundle").value; data.bundleNote = data.bundle === "ng" ? "" : document.getElementById("edit-bundle-note").value.trim().slice(0, 100); }
       data.updatedAt = serverTimestamp();
-      try { await updateDoc(doc(db, "posts", p.id), data); /* alert hidden */ console.log("更新しました！"); closeEditModal(); loadPosts(true); } catch(e) { /* alert hidden */ console.log("更新失敗"); }
+      try {
+        await updateDoc(doc(db, "posts", p.id), data);
+        Object.assign(p, {
+          give: data.give, want: data.want, price: data.price, description: data.description,
+          condition: data.condition, deadline: data.deadline, target: data.target,
+          bundle: data.bundle, bundleNote: data.bundleNote
+        });
+        rememberListedPost(p.id, p);
+        console.log("更新しました！");
+        closeEditModal();
+        loadPosts(true);
+      } catch(e) { /* alert hidden */ console.log("更新失敗"); }
     };
 
     // 売却出品の「購入を確定」確認ステップ

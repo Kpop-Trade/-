@@ -74,10 +74,50 @@ window.triggerAutoGoRecruitmentCloseIfNeeded = function(poolId, poolData) {
   }
   function writePoolsCache(pools) {
     try {
+      if (window.SWR && typeof window.SWR.writeAutoGo === "function") {
+        const prev = window.SWR.readAutoGo() || {};
+        window.SWR.writeAutoGo({
+          pools: pools,
+          activePoolId: activePoolId || prev.activePoolId || "",
+          views: prev.views || {},
+          userEntries: (Array.isArray(userCampaignEntries) && userCampaignEntries.length) ? userCampaignEntries : (prev.userEntries || [])
+        });
+        return;
+      }
       localStorage.setItem(POOLS_CACHE_KEY, JSON.stringify({ savedAt: Date.now(), pools: pools.slice(0, 50) }));
     } catch (error) {
       console.warn("Could not cache Auto-GO pools:", error);
     }
+  }
+  function persistAutoGoCache() {
+    try {
+      if (!window.SWR || typeof window.SWR.writeAutoGo !== "function") {
+        writePoolsCache(allPools);
+        return;
+      }
+      const prev = window.SWR.readAutoGo() || { views: {}, userEntries: [] };
+      const views = Object.assign({}, prev.views || {});
+      if (activePoolId && currentPoolData) {
+        views[activePoolId] = {
+          pool: Object.assign({ id: activePoolId }, currentPoolData),
+          myEntries: Array.isArray(currentUserEntries) ? currentUserEntries.slice(0, 12) : []
+        };
+      }
+      window.SWR.writeAutoGo({
+        pools: allPools,
+        activePoolId: activePoolId || prev.activePoolId || "",
+        views: views,
+        userEntries: (Array.isArray(userCampaignEntries) && userCampaignEntries.length) ? userCampaignEntries : (prev.userEntries || [])
+      });
+    } catch (error) {
+      console.warn("Auto-GO cache persist:", error);
+    }
+  }
+  window.__persistAutoGoCache = persistAutoGoCache;
+  let autoGoCacheTimer = null;
+  function scheduleAutoGoCache() {
+    if (autoGoCacheTimer) clearTimeout(autoGoCacheTimer);
+    autoGoCacheTimer = setTimeout(persistAutoGoCache, 250);
   }
   function renderHomePools() {
     renderPoolTabs();
@@ -734,6 +774,19 @@ window.triggerAutoGoRecruitmentCloseIfNeeded = function(poolId, poolData) {
         createdBy: user.uid,
         createdAt: serverTimestamp()
       });
+      const optimisticPool = {
+        id: newId, title, description: desc, purchaseUrl, members, memberCaps, memberCounts,
+        minParticipants: minP, minThreshold: minP, targetParticipants, totalCount: 0,
+        status: "recruiting", isTest: false, entryLocked: false, createdBy: user.uid,
+        createdAt: { seconds: Math.floor(Date.now() / 1000) }
+      };
+      if (typeof imageUrl === "string" && /^https?:\/\//i.test(imageUrl)) optimisticPool.imageUrl = imageUrl;
+      allPools = [optimisticPool].concat(allPools.filter(function (pool) { return pool && pool.id !== newId; }));
+      activePoolId = newId;
+      currentPoolData = optimisticPool;
+      poolsHaveLoaded = true;
+      poolsHaveLocalCache = true;
+      try { persistAutoGoCache(); renderHomePools(); renderAutoGoUI(); } catch (_) {}
 
       document.getElementById("ag-new-title").value = "";
       document.getElementById("ag-new-desc").value = "";
@@ -1193,6 +1246,12 @@ window.triggerAutoGoRecruitmentCloseIfNeeded = function(poolId, poolData) {
         await deleteFn(entrySnap.docs[i].ref);
       }
       await deleteFn(docFn(database, "auto_go_pools", poolId));
+      allPools = allPools.filter(function (pool) { return pool && pool.id !== poolId; });
+      if (activePoolId === poolId) {
+        activePoolId = allPools[0] ? allPools[0].id : "";
+        currentPoolData = allPools[0] || null;
+      }
+      try { persistAutoGoCache(); renderHomePools(); } catch (_) {}
       if (typeof showToast === "function") showToast("プールを削除しました", "info");
       await window.renderAdminAutoGoPanel();
     } catch (error) {
@@ -1222,6 +1281,10 @@ window.triggerAutoGoRecruitmentCloseIfNeeded = function(poolId, poolData) {
       await refs.updateDoc(refs.doc(refs.db, "auto_go_pools", poolId), {
         recruitmentClosedAt: refs.serverTimestamp ? refs.serverTimestamp() : new Date()
       });
+      const closedAt = Date.now();
+      allPools.forEach(function (pool) { if (pool && pool.id === poolId) pool.recruitmentClosedAt = closedAt; });
+      if (currentPoolData && (activePoolId === poolId || currentPoolData.id === poolId)) currentPoolData.recruitmentClosedAt = closedAt;
+      try { persistAutoGoCache(); renderAutoGoUI(); renderPoolTabs(); } catch (_) {}
       if (typeof showToast === "function") showToast("新規の募集を終了しました", "success");
       await window.renderAdminAutoGoPanel();
     } catch (error) {
@@ -1257,6 +1320,18 @@ window.triggerAutoGoRecruitmentCloseIfNeeded = function(poolId, poolData) {
     }
     try {
       await refs.updateDoc(refs.doc(refs.db, "auto_go_pools", poolId), patch);
+      allPools.forEach(function (pool) {
+        if (!pool || pool.id !== poolId) return;
+        pool.recruitEndAt = ms;
+        if (ms <= Date.now()) pool.recruitmentClosedAt = Date.now();
+        else { pool.recruitmentClosedAt = null; pool.entryLocked = false; }
+      });
+      if (currentPoolData && (activePoolId === poolId || currentPoolData.id === poolId)) {
+        currentPoolData.recruitEndAt = ms;
+        if (ms <= Date.now()) currentPoolData.recruitmentClosedAt = Date.now();
+        else { currentPoolData.recruitmentClosedAt = null; currentPoolData.entryLocked = false; }
+      }
+      try { persistAutoGoCache(); renderAutoGoUI(); } catch (_) {}
       if (typeof showToast === "function") {
         showToast(ms <= Date.now() ? "募集を終了に更新しました。購入登録を表示できます" : "募集期間を更新しました", "success");
       }
@@ -1280,6 +1355,35 @@ window.triggerAutoGoRecruitmentCloseIfNeeded = function(poolId, poolData) {
     return false;
   };
   window.__loadAutoGoPools = initPoolsListListener;
+  function hydrateAutoGoFromLocalCache() {
+    let snap = null;
+    try { snap = window.SWR && window.SWR.readAutoGo && window.SWR.readAutoGo(); } catch (_) {}
+    if (!snap && window.__swrBootAutoGo && Array.isArray(window.__swrBootAutoGo.pools)) snap = window.__swrBootAutoGo;
+    if (!snap || !Array.isArray(snap.pools) || !snap.pools.length) return false;
+    allPools = snap.pools;
+    poolsHaveLoaded = true;
+    poolsHaveLocalCache = true;
+    const viewId = snap.activePoolId && snap.views && snap.views[snap.activePoolId]
+      ? snap.activePoolId
+      : (allPools[0] && allPools[0].id);
+    if (viewId && snap.views && snap.views[viewId] && snap.views[viewId].pool) {
+      if (!requestedPoolId) activePoolId = viewId;
+      currentPoolData = snap.views[viewId].pool;
+      currentUserEntries = Array.isArray(snap.views[viewId].myEntries) ? snap.views[viewId].myEntries.slice() : [];
+      currentPrimaryEntry = currentUserEntries[0] || null;
+      currentEntryData = currentPrimaryEntry;
+    } else if (!activePoolId && allPools[0]) {
+      activePoolId = allPools[0].id;
+      currentPoolData = allPools[0];
+    }
+    if (Array.isArray(snap.userEntries) && snap.userEntries.length && !userCampaignEntries.length) {
+      userCampaignEntries = snap.userEntries.slice();
+    }
+    try { renderHomePools(); } catch (_) {}
+    try { if (currentPoolData) renderAutoGoUI(); } catch (_) {}
+    return true;
+  }
+  hydrateAutoGoFromLocalCache();
   // ホーム表示中に先読みして、開いた瞬間すぐ出るようにする
   setTimeout(function() {
     try { initPoolsListListener({ prefetch: true }); } catch (e) {}
@@ -1324,7 +1428,7 @@ window.triggerAutoGoRecruitmentCloseIfNeeded = function(poolId, poolData) {
       window.__pendingAutoGoPoolId = "";
     }
     if (!window.__autoGoRefs) {
-      if (!options.prefetch) {
+      if (!options.prefetch && !poolsHaveLocalCache && !currentPoolData) {
         if (titleEl) titleEl.textContent = "Auto-GOを準備しています";
         if (descEl) descEl.textContent = "通信の準備が終わるまで自動で再試行します…";
       }
@@ -1344,7 +1448,7 @@ window.triggerAutoGoRecruitmentCloseIfNeeded = function(poolId, poolData) {
     }
     const refs = window.__autoGoRefs;
     if (!refs.db || typeof refs.collection !== "function" || typeof refs.query !== "function" || typeof refs.orderBy !== "function" || typeof refs.limit !== "function" || typeof refs.onSnapshot !== "function" || typeof refs.getDocs !== "function" || typeof refs.doc !== "function") {
-      if (!options.prefetch) {
+      if (!options.prefetch && !poolsHaveLocalCache && !currentPoolData) {
         if (titleEl) titleEl.textContent = "Auto-GOを準備しています";
         if (descEl) descEl.textContent = "通信の準備が終わるまで自動で再試行します…";
       }
@@ -1410,7 +1514,9 @@ window.triggerAutoGoRecruitmentCloseIfNeeded = function(poolId, poolData) {
         window.__setAutoGoHomeStatus("error", "通信がタイムアウトしました");
       }
     }, 20000);
-    if (typeof window.__setAutoGoHomeStatus === "function") window.__setAutoGoHomeStatus("loading");
+    if (typeof window.__setAutoGoHomeStatus === "function") {
+      window.__setAutoGoHomeStatus(poolsHaveLocalCache || currentPoolData ? "syncing" : "loading");
+    }
 
     if (unsubPoolsList) {
       try { unsubPoolsList(); } catch (unsubError) { console.warn("Auto-GO unlist:", unsubError); }
@@ -2004,16 +2110,29 @@ window.triggerAutoGoRecruitmentCloseIfNeeded = function(poolId, poolData) {
     if (pendingShipmentPreview && pendingShipmentPreview.poolId !== poolId) {
       clearPendingShipmentPreview();
     }
-    // 切替中だけクリア（同プール再入時は上で return 済み）
-    currentPoolData = null;
+    // キャッシュがあれば枠・人数を残したままサーバと同期する
+    const cachedSnap = (window.SWR && window.SWR.readAutoGo && window.SWR.readAutoGo()) || null;
+    const cachedView = cachedSnap && cachedSnap.views ? cachedSnap.views[poolId] : null;
     currentEntryData = null;
     currentPrimaryEntry = null;
     activeEntryId = "";
     currentUserQueryEntries = [];
-    currentUserEntries = [];
-    window.__agCurrentEntryData = null;
     currentEntries = [];
+    if (cachedView && cachedView.pool) {
+      currentPoolData = cachedView.pool;
+      currentUserEntries = Array.isArray(cachedView.myEntries) ? cachedView.myEntries.slice() : [];
+      currentPrimaryEntry = currentUserEntries[0] || null;
+      currentEntryData = currentPrimaryEntry;
+    } else {
+      const listed = allPools.find(function (pool) { return pool && pool.id === poolId; });
+      currentPoolData = listed || null;
+      currentUserEntries = [];
+    }
+    window.__agCurrentEntryData = currentEntryData;
     subscribedPoolId = poolId;
+    if (currentPoolData) {
+      try { renderAutoGoUI(); } catch (_) {}
+    }
 
     // getDoc で即描画 → onSnapshot で追従
     try {
@@ -2105,6 +2224,7 @@ window.triggerAutoGoRecruitmentCloseIfNeeded = function(poolId, poolData) {
   function renderAutoGoUI() {
     try {
       renderAutoGoUIBody();
+      scheduleAutoGoCache();
     } catch (error) {
       console.error("Auto-GO render:", error);
       const statusBox = document.getElementById("ag-my-status-box");
@@ -2990,6 +3110,27 @@ window.triggerAutoGoRecruitmentCloseIfNeeded = function(poolId, poolData) {
         consent: true,
         reservationId
       });
+      const optimisticEntry = {
+        id: reservationId, poolId: activePoolId, uid: user.uid,
+        wantedMember: memberName, status: "reserved"
+      };
+      currentUserEntries = (currentUserEntries || []).concat([optimisticEntry]);
+      currentPrimaryEntry = optimisticEntry;
+      currentEntryData = optimisticEntry;
+      if (currentPoolData) {
+        currentPoolData.totalCount = (Number(currentPoolData.totalCount) || 0) + 1;
+        const counts = Object.assign({}, currentPoolData.memberCounts || {});
+        counts[memberName] = (Number(counts[memberName]) || 0) + 1;
+        currentPoolData.memberCounts = counts;
+      }
+      allPools.forEach(function (pool) {
+        if (pool && pool.id === activePoolId && currentPoolData) {
+          pool.totalCount = currentPoolData.totalCount;
+          pool.memberCounts = currentPoolData.memberCounts;
+        }
+      });
+      userCampaignEntries = (userCampaignEntries || []).concat([optimisticEntry]);
+      try { persistAutoGoCache(); renderAutoGoUI(); renderPoolTabs(); } catch (_) {}
       showToast(`予約完了！希望${autoGoSlotLabel(currentPoolData)}「${memberName}」で仮予約しました`, "success");
       try {
         const overlay = document.createElement("div");
@@ -3082,10 +3223,31 @@ window.triggerAutoGoRecruitmentCloseIfNeeded = function(poolId, poolData) {
     }
   };
 
+  window.__swrAfterAutoGoCancel = function (entryId) {
+    const drop = function (entry) {
+      if (!entry) return entry;
+      if (!entryId || entry.id === entryId || entry.entryId === entryId) {
+        return Object.assign({}, entry, { status: "cancelled" });
+      }
+      return entry;
+    };
+    currentUserEntries = (currentUserEntries || []).map(drop);
+    userCampaignEntries = (userCampaignEntries || []).map(drop);
+    currentEntryData = (currentUserEntries || []).find(function (entry) {
+      return entry && !["cancelled", "canceled"].includes(String(entry.status || "").toLowerCase());
+    }) || null;
+    currentPrimaryEntry = currentEntryData;
+    if (currentPoolData) currentPoolData.totalCount = Math.max(0, (Number(currentPoolData.totalCount) || 1) - 1);
+    allPools.forEach(function (pool) {
+      if (pool && pool.id === activePoolId && currentPoolData) pool.totalCount = currentPoolData.totalCount;
+    });
+    try { persistAutoGoCache(); renderAutoGoUI(); renderPoolTabs(); } catch (_) {}
+  };
   window.cancelAutoGoEntry = async function() {
     if (!activePoolId || !(await appConfirm("成立前の仮予約をキャンセルしますか？"))) return;
     try {
       await window.__autoGoRefs.cancelAutoGoEntry({ poolId: activePoolId });
+      window.__swrAfterAutoGoCancel();
       showToast("仮予約をキャンセルしました。別の希望枠を選べます。", "success");
     } catch (error) {
       console.error("cancelAutoGoEntry error:", error);
@@ -4318,6 +4480,7 @@ ${currentPoolData.title}
     if (!activePoolId || !(await appConfirm("この枠の仮予約をキャンセルしますか？"))) return;
     try {
       await window.__autoGoRefs.cancelAutoGoEntry({ poolId: activePoolId, entryId });
+      if (typeof window.__swrAfterAutoGoCancel === "function") window.__swrAfterAutoGoCancel(entryId);
       showToast("予約枠をキャンセルしました。", "success");
     } catch (error) {
       console.error("cancelAutoGoEntry error:", error);
