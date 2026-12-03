@@ -332,13 +332,29 @@ window.ILLIT_CARD_ALBUMS = ILLIT_CARD_ALBUMS;
       </section>`;
       return `<div class="home-feed-skeleton posts-loading-state" aria-busy="true" aria-label="読み込み中">${section("is-odd")}${section("is-even")}<p class="posts-loading-label">募集を読み込み中...</p></div>`;
     }
-    function postsEmptyHtml(msg, hint, extraClass = "") {
+    
+window.__kpInitialPostsLoaded = window.__kpInitialPostsLoaded || false;
+function __kpSkeletonCardsHTML() {
+  let s = "";
+  for (let i = 0; i < 6; i++) {
+    s += `<div class="rounded-2xl bg-white border border-gray-100 p-2 space-y-2 animate-pulse">
+      <div class="w-full aspect-square rounded-xl bg-gray-200/80"></div>
+      <div class="h-3 w-4/5 rounded bg-gray-200/80"></div>
+      <div class="h-2.5 w-1/2 rounded bg-gray-100"></div>
+    </div>`;
+  }
+  return s;
+}
+
+function postsEmptyHtml(msg, hint, extraClass = "") {
+  if (!window.__kpInitialPostsLoaded) return __kpSkeletonCardsHTML();
       return `<div class="posts-status kp-empty ${extraClass} col-span-full">
         <p class="text-sm font-bold text-gray-700">${msg || "まだ募集がありません"}</p>
         <p class="text-[12px] text-gray-500 mt-1.5 leading-relaxed">${hint || "条件を変えるか、右下の出品から投稿してみましょう"}</p>
       </div>`;
     }
     function homePostsEmptyHtml() {
+  if (!window.__kpInitialPostsLoaded) return __kpSkeletonCardsHTML();
       return `${postsEmptyHtml("条件に合う募集はありません", "フィルターを外すか、キーワードを変えてみてください", "home-posts-empty")}
         <button type="button" onclick="window.resetHomeFiltersAndReload && window.resetHomeFiltersAndReload()" class="col-span-full mx-auto mb-4 rounded-full bg-indigo-50 px-4 py-2 text-xs font-bold text-indigo-700">フィルターをリセット</button>`;
     }
@@ -17198,3 +17214,5 @@ window._changeSavedBannerPhoto = function(idx, input) {
   }
   setInterval(bindAll, 300);
 })();
+
+setTimeout(() => { window.__kpInitialPostsLoaded = true; }, 3500);
