@@ -1724,19 +1724,27 @@
   </div>
 
   
+
+
 <style id="kpop-pill-nav-style">
+  #kpop-bottom-nav {
+    background: #ffffff !important;
+  }
+  /* 既存のガラスピル要素があれば非表示にして二重表示を防ぐ */
+  #kpop-bottom-nav .nav-glass-pill,
+  #kpop-bottom-nav [class*="glass-pill"] {
+    display: none !important;
+  }
   #kpop-bottom-nav .kpop-nav-btn {
     color: #111111 !important;
     background: transparent !important;
+    box-shadow: none !important;
   }
-  #kpop-bottom-nav .kpop-nav-btn.is-active,
-  #kpop-bottom-nav .kpop-nav-btn.bg-white,
-  #kpop-bottom-nav .kpop-nav-btn[aria-current="page"] {
+  #kpop-bottom-nav .kpop-nav-btn.kpop-only-active {
     background: #ededef !important;
     color: #000000 !important;
   }
-  #kpop-bottom-nav .kpop-nav-btn.is-active svg,
-  #kpop-bottom-nav .kpop-nav-btn.bg-white svg {
+  #kpop-bottom-nav .kpop-nav-btn.kpop-only-active svg {
     fill: #111111;
     stroke: #111111;
   }
@@ -1745,7 +1753,6 @@
     height: 23px;
     stroke-width: 2.1;
   }
-  /* 未読バッジ（赤丸・数字あり/なし両対応） */
   #kpop-bottom-nav [id*="badge"],
   #kpop-bottom-nav .badge,
   #kpop-bottom-nav span[class*="bg-red"] {
@@ -1764,7 +1771,6 @@
     display: inline-flex !important;
     align-items: center;
     justify-content: center;
-    box-shadow: 0 2px 6px rgba(255, 59, 48, 0.35);
   }
   #kpop-bottom-nav [id*="badge"]:empty,
   #kpop-bottom-nav span[class*="bg-red"]:empty {
@@ -1776,7 +1782,31 @@
     right: calc(50% - 16px) !important;
   }
 </style>
-<nav id="kpop-bottom-nav" class="fixed bottom-4 left-1/2 -translate-x-1/2 z-50 w-[min(460px,calc(100%-24px))] rounded-full bg-white/95 backdrop-blur-xl border border-black/[0.08] shadow-[0_8px_28px_rgba(0,0,0,0.08)] p-1.5 flex items-center justify-between gap-1">
+<script>
+(function () {
+  function setSingleActive(targetBtn) {
+    var btns = document.querySelectorAll("#kpop-bottom-nav .kpop-nav-btn");
+    btns.forEach(function (b) {
+      b.classList.remove("kpop-only-active", "is-active", "bg-white", "shadow-sm");
+    });
+    if (targetBtn) targetBtn.classList.add("kpop-only-active");
+  }
+
+  document.addEventListener("click", function (e) {
+    var btn = e.target.closest("#kpop-bottom-nav .kpop-nav-btn");
+    if (!btn) return;
+    setSingleActive(btn);
+    setTimeout(function () { setSingleActive(btn); }, 30);
+  }, true);
+
+  window.addEventListener("DOMContentLoaded", function () {
+    var first = document.querySelector("#kpop-bottom-nav .kpop-nav-btn");
+    if (first) setSingleActive(first);
+  });
+})();
+</script>
+
+<nav id="kpop-bottom-nav" class="fixed bottom-4 left-1/2 -translate-x-1/2 z-50 w-[min(460px,calc(100%-24px))] rounded-full bg-white border border-black/[0.08] shadow-[0_8px_28px_rgba(0,0,0,0.08)] p-1.5 flex items-center justify-between gap-1">
     <span id="nav-glass" aria-hidden="true"></span>
     <button id="nav-home" onclick="switchTab('home')" class="kpop-nav-btn relative flex-1 h-[54px] rounded-full flex flex-col items-center justify-center gap-0.5 text-[#111111] transition-all duration-200 active:scale-95">
       <svg class="w-6 h-6 mb-0.5" fill="currentColor" viewBox="0 0 24 24"><path d="M10 20v-6h4v6h5v-8h3L12 3 2 12h3v8z"/></svg>
@@ -1799,35 +1829,7 @@
       <span class="text-[10.5px] tracking-tight text-[#111111] font-bold">マイページ</span>
     </button>
   </nav>
-<script>
-(function() {
-  function syncPillNavActive() {
-    var nav = document.getElementById("kpop-bottom-nav");
-    if (!nav) return;
-    var btns = nav.querySelectorAll(".kpop-nav-btn");
-    btns.forEach(function(btn) {
-      var cls = btn.className || "";
-      var active = cls.includes("text-blue") || cls.includes("text-indigo") || cls.includes("text-pink") || cls.includes("bg-white") || cls.includes("shadow") || btn.getAttribute("aria-selected") === "true";
-      if (active) btn.classList.add("is-active");
-    });
-  }
-  document.addEventListener("click", function(e) {
-    var btn = e.target.closest("#kpop-bottom-nav .kpop-nav-btn");
-    if (!btn) return;
-    document.querySelectorAll("#kpop-bottom-nav .kpop-nav-btn").forEach(function(b) {
-      b.classList.remove("is-active");
-    });
-    btn.classList.add("is-active");
-  }, true);
-  window.addEventListener("DOMContentLoaded", function() {
-    syncPillNavActive();
-    var first = document.querySelector("#kpop-bottom-nav .kpop-nav-btn");
-    if (first && !document.querySelector("#kpop-bottom-nav .kpop-nav-btn.is-active")) {
-      first.classList.add("is-active");
-    }
-  });
-})();
-</script>
+
 
 
   <footer class="max-w-5xl mx-auto px-4 pb-32 text-center text-[11px] text-gray-500 space-x-3 drop-shadow-sm font-bold flex flex-wrap justify-center gap-y-2">
