@@ -86,3 +86,102 @@
     }
   });
 })();
+
+// 3. 取引ルーム「取引情報」の画像補完＆タップで元投稿詳細モーダルを開く修正
+(function () {
+  function getPostImage(post) {
+    if (!post) return "";
+    if (Array.isArray(post.images) && post.images[0]) return post.images[0];
+    if (Array.isArray(post.imageUrls) && post.imageUrls[0]) return post.imageUrls[0];
+    return post.imageUrl || post.image || post.photoUrl || post.thumbnail || "";
+  }
+
+  function findPostByTrade(t) {
+    if (!t) return null;
+    const all = [].concat(window.allPosts || [], window.posts || [], window.cachedPosts || []);
+    if (t.postId) {
+      const hit = all.find((p) => p && (p.id === t.postId || p.postId === t.postId));
+      if (hit) return hit;
+    }
+    const title = (t.postTitle || t.title || t.giveItem || "").trim();
+    if (title) {
+      return all.find((p) => p && (p.title === title || p.giveItem === title)) || null;
+    }
+    return null;
+  }
+
+  async function enhanceRoomTradeInfo() {
+    const infoBox = document.getElementById("room-info");
+    if (!infoBox) return;
+    const t = window.currentTrade || window.activeTrade || {};
+    let post = findPostByTrade(t);
+    let imgUrl = t.postImage || t.imageUrl || t.image || getPostImage(post);
+
+    // キャッシュに無い場合はFirestoreのpostsコレクションから1回だけ取得
+    if (!imgUrl && t.postId && !infoBox.dataset.fetchedPost) {
+      infoBox.dataset.fetchedPost = "1";
+      try {
+        const db = window.db || (window.firebase && window.firebase.firestore && window.firebase.firestore());
+        if (db && typeof db.collection === "function") {
+          const snap = await db.collection("posts").doc(t.postId).get();
+          if (snap.exists) {
+            post = { id: snap.id, ...snap.data() };
+            imgUrl = getPostImage(post);
+          }
+        }
+      } catch {}
+    }
+
+    // 📦 絵文字アイコンを実際の投稿写真サムネイルに差し替え
+    if (imgUrl) {
+      const nodes = infoBox.querySelectorAll("div, span");
+      for (const el of nodes) {
+        if (el.children.length === 0 && el.textContent.trim() === "📦") {
+          el.innerHTML = `<img src="${imgUrl}" alt="" class="w-11 h-11 rounded-xl object-cover border border-black/10" />`;
+          break;
+        }
+      }
+    }
+
+    // 「>」付きの取引情報カードをタップしたら元の投稿詳細モーダルを最前面で開く
+    const clickableRow =
+      infoBox.querySelector("[onclick], a, button") ||
+      Array.from(infoBox.querySelectorAll("div")).find((d) => d.textContent.includes(">") && d.clientHeight > 36 && d.clientHeight < 120);
+
+    if (clickableRow && !clickableRow.dataset.detailBound) {
+      clickableRow.dataset.detailBound = "1";
+      clickableRow.style.cursor = "pointer";
+      clickableRow.addEventListener("click", (e) => {
+        e.preventDefault();
+        e.stopPropagation();
+        const pid = t.postId || (post && post.id);
+        if (!pid) {
+          if (typeof window.showToast === "function") window.showToast("元の投稿データが見つかりません", "error");
+          return;
+        }
+        if (typeof window.openDetailModal === "function") window.openDetailModal(pid);
+        else if (typeof window.openPostDetail === "function") window.openPostDetail(pid);
+        else if (typeof window.showPostDetail === "function") window.showPostDetail(pid);
+
+        // room-modal より確実に手前に表示
+        setTimeout(() => {
+          const detail =
+            document.getElementById("detail-modal") ||
+            document.getElementById("post-detail-modal") ||
+            document.querySelector('[id*="detail"][class*="fixed"]');
+          if (detail) {
+            detail.classList.remove("hidden");
+            detail.style.zIndex = "10010";
+          }
+        }, 40);
+      }, true);
+    }
+  }
+
+  window.addEventListener("DOMContentLoaded", () => {
+    const infoBox = document.getElementById("room-info");
+    if (infoBox) {
+      new MutationObserver(() => void enhanceRoomTradeInfo()).observe(infoBox, { childList: true, subtree: true });
+    }
+  });
+})();
