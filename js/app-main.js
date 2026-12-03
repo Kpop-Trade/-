@@ -7690,6 +7690,7 @@ window.renderHomeThemeSections = function(entries, cardHtmlById) {
       if (!prev || !currentUser) return null;
       const uid = currentUser.uid;
       const iAmOwner = uid === t.ownerId;
+window.__hqContext={tradeId:typeof currentTradeId!=="undefined"?currentTradeId:(t&&t.id),isOwner:!!iAmOwner,trade:t,uid:typeof uid!=="undefined"?uid:""};
       const otherName = clipNotice(iAmOwner ? (t.applicantName || "相手") : (t.ownerName || "相手"), 16);
       const item = tradeItemLabel(t);
       if (prev.status !== (t.status || "")) {
