@@ -108,3 +108,5 @@
     }
   });
 })();
+
+setInterval(() => { const b = document.getElementById("hq-body"); if (b && !b.classList.contains("hidden") && window.__hqContext) { const sV = document.getElementById("hq-view-s"), bV = document.getElementById("hq-view-b"); if (sV && bV) { const wantSeller = !!window.__hqContext.isOwner; if (wantSeller && sV.classList.contains("hidden")) { document.getElementById("hq-toggle")?.click(); document.getElementById("hq-toggle")?.click(); } } } }, 600);
