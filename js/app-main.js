@@ -36,7 +36,10 @@ function ensureMyPageLoginButton(user) {
 (function() {
   window._persistAndSyncTopBanners = async function(nextList) {
     window._adminTopBanners = nextList;
-    try { localStorage.setItem("kp_cached_top_banners", JSON.stringify(nextList)); } catch (e) {}
+    try {
+      if (window.SWR && window.SWR.writeBanners) window.SWR.writeBanners(nextList);
+      else localStorage.setItem("kp_cached_top_banners", JSON.stringify(nextList));
+    } catch (e) {}
     if (typeof window._nativeSaveTopBanners === "function") {
       await window._nativeSaveTopBanners(nextList);
     } else {

@@ -2,7 +2,7 @@
 <!DOCTYPE html>
 <html lang="ja">
 <head><script src="./js/boot-globals.js?v=20261121"></script>
-  <script src="./js/swr-feed-cache.js?v=20261204-swr"></script>
+  <script src="./js/swr-feed-cache.js?v=20261204-swr2"></script>
   <meta charset="UTF-8">
   <meta name="viewport" content="width=device-width, initial-scale=1.0, viewport-fit=cover">
   <script src="./js/boot-error-overlay.js?v=20261202ag-load-fix"></script>
@@ -2904,17 +2904,21 @@ window.__autoGoRefs = Object.assign({
   
   window._nativeSaveTopBanners = async function(items) {
     await setDoc(doc(db, "siteConfig", "topBanners"), { items: items, updatedAt: Date.now() }, { merge: true });
-    try { localStorage.setItem("kp_cached_top_banners", JSON.stringify(items)); } catch(e) {}
+    try {
+      if (window.SWR && window.SWR.writeBanners) window.SWR.writeBanners(items);
+      else localStorage.setItem("kp_cached_top_banners", JSON.stringify(items));
+    } catch (e) {}
   };
   window._nativeLoadTopBanners = async function() {
     try {
       const snap = await getDoc(doc(db, "siteConfig", "topBanners"));
       const items = (snap.exists() && Array.isArray(snap.data().items)) ? snap.data().items : [];
-      try { localStorage.setItem("kp_cached_top_banners", JSON.stringify(items)); } catch(e) {}
+      try { if (window.SWR && window.SWR.writeBanners) window.SWR.writeBanners(items); } catch (e) {}
       return items;
     } catch (e) {
       console.error("topBanners load error:", e);
       try {
+        if (window.SWR && window.SWR.readBanners) return window.SWR.readBanners() || [];
         const cached = localStorage.getItem("kp_cached_top_banners");
         return cached ? JSON.parse(cached) : [];
       } catch(_) { return []; }
@@ -2922,16 +2926,17 @@ window.__autoGoRefs = Object.assign({
   };
   (function initTopBannersSync() {
     try {
-      const cached = localStorage.getItem("kp_cached_top_banners");
-      if (cached) {
-        window._adminTopBanners = JSON.parse(cached);
+      const cached = (window.SWR && window.SWR.readBanners && window.SWR.readBanners()) || window.__swrBootBanners;
+      if (Array.isArray(cached) && cached.length) {
+        window._adminTopBanners = cached;
         if (typeof window.renderGllitMercariCarousel === "function") window.renderGllitMercariCarousel(window._lastGllitCarouselEvents || []);
+        if (window.SWR) window.SWR.setSyncing(true, "banners");
       }
     } catch(e) {}
 
     const applyBanners = (items) => {
       window._adminTopBanners = items;
-      try { localStorage.setItem("kp_cached_top_banners", JSON.stringify(items)); } catch(e) {}
+      try { if (window.SWR && window.SWR.writeBanners) window.SWR.writeBanners(items); } catch(e) {}
       if (typeof window.renderGllitMercariCarousel === "function") window.renderGllitMercariCarousel(window._lastGllitCarouselEvents || []);
       if (typeof window.renderAdminTopBannerList === "function") window.renderAdminTopBannerList();
     };
@@ -2939,12 +2944,17 @@ window.__autoGoRefs = Object.assign({
     try {
       onSnapshot(doc(db, "siteConfig", "topBanners"), (snap) => {
         const items = (snap.exists() && Array.isArray(snap.data().items)) ? snap.data().items : [];
+        if (snap.metadata && snap.metadata.fromCache && window.__swrBannersPainted && !items.length) return;
         applyBanners(items);
+        if (!snap.metadata || !snap.metadata.fromCache) {
+          if (window.SWR) window.SWR.setSyncing(false, "banners");
+        }
       }, (err) => {
         console.error("topBanners onSnapshot error:", err);
+        if (window.SWR) window.SWR.setSyncing(false, "banners");
       });
     } catch (e) {}
-
+    setTimeout(function () { if (window.SWR) window.SWR.setSyncing(false, "banners"); }, 20000);
   })();
   window._globalFirestoreModular = { db, doc, getDoc, setDoc, onSnapshot };
   window._modularTopBannerHelpers = { doc, getDoc, setDoc, onSnapshot };

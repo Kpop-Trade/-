@@ -3,8 +3,12 @@
 (function () {
   var POSTS_KEY = "kpop_trade_home_posts_v1";
   var AUTOGO_KEY = "kpop_trade_auto_go_pools_v1";
+  var BANNERS_KEY = "kp_cached_top_banners";
   var POSTS_MAX = 80;
   var POOLS_MAX = 40;
+  var BANNER_MAX = 6;
+  var BANNER_IMG_MAX = 180000;
+  var BANNER_TOTAL_MAX = 700000;
   var SCHEMA = 2;
   var DROP_KEYS = {
     imageVector: 1, vector: 1, embedding: 1, imageData: 1, dataUrl: 1,
@@ -45,6 +49,110 @@
       if (next !== undefined && next !== "") out[key] = next;
     }
     return out;
+  }
+
+  function slimBanner(banner) {
+    if (!banner || typeof banner !== "object") return null;
+    var imageUrl = "";
+    if (typeof banner.imageUrl === "string") {
+      if (/^https?:\/\//i.test(banner.imageUrl) && banner.imageUrl.length < 2000) imageUrl = banner.imageUrl;
+      else if (/^data:image\//i.test(banner.imageUrl) && banner.imageUrl.length <= BANNER_IMG_MAX) imageUrl = banner.imageUrl;
+    }
+    var row = {
+      id: String(banner.id || ""),
+      title: typeof banner.title === "string" ? banner.title.slice(0, 80) : "",
+      link: typeof banner.link === "string" ? banner.link.slice(0, 500) : "",
+      imageUrl: imageUrl
+    };
+    if (!row.id && !row.title && !row.link && !row.imageUrl) return null;
+    return row;
+  }
+
+  function readBanners() {
+    try {
+      var raw = localStorage.getItem(BANNERS_KEY);
+      if (!raw) return null;
+      var parsed = JSON.parse(raw);
+      var list = Array.isArray(parsed) ? parsed : (parsed && Array.isArray(parsed.items) ? parsed.items : null);
+      if (!list) return null;
+      var out = [];
+      for (var i = 0; i < list.length && out.length < BANNER_MAX; i++) {
+        var row = slimBanner(list[i]);
+        if (row) out.push(row);
+      }
+      return out.length ? out : null;
+    } catch (error) {
+      console.warn("SWR banner cache read failed:", error);
+      try { localStorage.removeItem(BANNERS_KEY); } catch (_) {}
+      return null;
+    }
+  }
+
+  function writeBanners(items) {
+    var src = Array.isArray(items) ? items : [];
+    var attempt = [];
+    for (var i = 0; i < src.length && attempt.length < BANNER_MAX; i++) {
+      var row = slimBanner(src[i]);
+      if (row) attempt.push(row);
+    }
+    for (var n = 0; n < 14; n++) {
+      var payload = "[]";
+      try { payload = JSON.stringify(attempt); } catch (_) { return false; }
+      var overBudget = payload.length > BANNER_TOTAL_MAX;
+      if (!overBudget) {
+        try {
+          localStorage.setItem(BANNERS_KEY, payload);
+          return true;
+        } catch (error) {
+          console.warn("SWR banner cache trimmed:", error && error.name);
+        }
+      }
+      if (!attempt.length) return false;
+      var stripped = false;
+      for (var j = attempt.length - 1; j >= 0; j--) {
+        if (attempt[j].imageUrl) {
+          attempt[j] = { id: attempt[j].id, title: attempt[j].title, link: attempt[j].link, imageUrl: "" };
+          stripped = true;
+          break;
+        }
+      }
+      if (!stripped) attempt.pop();
+    }
+    return false;
+  }
+
+  function paintBanners() {
+    var banners = readBanners();
+    var track = document.getElementById("gllit-carousel-track");
+    if (!banners || !track) return false;
+    window.__swrBootBanners = banners;
+    window._adminTopBanners = banners;
+    var multi = banners.length > 1;
+    track.innerHTML = banners.map(function (banner) {
+      var img = banner.imageUrl || "";
+      var title = banner.title || "";
+      var link = (banner.link || "").trim();
+      var safeImg = img.replace(/['"\\]/g, "");
+      var bg = safeImg
+        ? (title
+          ? "background-image:linear-gradient(to top, rgba(0,0,0,.72), rgba(0,0,0,0) 55%), url('" + safeImg + "');background-size:cover;background-position:center;"
+          : "background-image:url('" + safeImg + "');background-size:cover;background-position:center;")
+        : "background:linear-gradient(135deg,#1e1b4b,#312e81);";
+      var size = multi
+        ? "width:calc(100vw - 64px);min-width:calc(100vw - 64px);flex:0 0 calc(100vw - 64px);border-radius:14px;"
+        : "width:100%;min-width:100%;flex:0 0 100%;border-radius:0;";
+      return '<div onclick="window.handleCarouselSlideTap && window.handleCarouselSlideTap(this)" data-link="' + esc(link) + '" data-swr-banner="1" class="gllit-banner-slide snap-center shrink-0 relative flex flex-col justify-end p-4 text-white" style="' + bg + size + 'min-height:226px;height:226px;">' +
+        (title ? '<div class="text-sm font-black leading-snug drop-shadow">' + esc(title) + "</div>" : "") +
+        (link ? '<span class="absolute top-2.5 right-2.5 bg-black/55 text-white text-[10px] font-bold px-2 py-0.5">詳細 ›</span>' : "") +
+        "</div>";
+    }).join("");
+    track.dataset.bannerSignature = JSON.stringify(banners.map(function (banner) {
+      return [banner.id || "", banner.imageUrl || "", banner.title || "", (banner.link || "").trim()];
+    }));
+    if (track.parentElement) track.parentElement.style.display = "";
+    window.__swrBannersPainted = true;
+    setSyncing(true, "banners");
+    return true;
   }
 
   function readRaw(key) {
@@ -323,6 +431,7 @@
   function boot() {
     try { paintPosts(); } catch (error) { console.warn("SWR posts paint:", error); }
     try { paintAutoGo(); } catch (error) { console.warn("SWR Auto-GO paint:", error); }
+    try { paintBanners(); } catch (error) { console.warn("SWR banner paint:", error); }
   }
 
   var style = document.createElement("style");
@@ -339,6 +448,8 @@
     patchPost: patchPost,
     readAutoGo: readAutoGo,
     writeAutoGo: writeAutoGo,
+    readBanners: readBanners,
+    writeBanners: writeBanners,
     setSyncing: setSyncing,
     paintPosts: paintPosts,
     paintAutoGo: paintAutoGo,
