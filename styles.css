@@ -621,7 +621,6 @@
     body:has(#detail-modal:not(.hidden)) > nav.lg-nav,
     body:has(#group-post-modal:not(.hidden)) > nav.lg-nav,
     body:has(#trades-modal:not(.hidden)) > nav.lg-nav,
-    body:has(#autogo-modal:not(.hidden)) > nav.lg-nav,
     body:has(#ag-person-modal:not(.hidden)) > nav.lg-nav,
     body:has(#post-type-sheet:not(.hidden)) > nav.lg-nav,
     body:has(#post-modal:not(.hidden)) > nav.lg-nav,
