@@ -46,19 +46,9 @@
       left: 0 !important;
       right: 0 !important;
       z-index: 1000 !important;
-      background: linear-gradient(135deg, #006cb7 0%, #0074b6 58%, #007bb8 100%) !important;
+      background: var(--home-header-background, linear-gradient(135deg, #006cb7 0%, #0074b6 58%, #007bb8 100%)) !important;
       color: var(--home-header-ink, #ffffff) !important;
       isolation: isolate;
-    }
-    body.home-tab .kp-market-header::before {
-      position: absolute;
-      z-index: 0;
-      inset: 0;
-      background: #ffffff;
-      content: "";
-      opacity: var(--home-header-white-progress, 0);
-      transition: opacity .08s linear;
-      pointer-events: none;
     }
     body.home-tab .kp-market-header-inner,
     body.home-tab #home-search-panel {
@@ -70,37 +60,34 @@
     }
     body.home-tab #header-searchbar {
       border-color: rgba(255, 255, 255, .35) !important;
-      background: var(--home-header-search-bg, rgba(255, 255, 255, .2)) !important;
-      color: var(--home-header-ink, #ffffff) !important;
+      background: rgba(255, 255, 255, .92) !important;
+      color: #1e293b !important;
     }
     body.home-tab #header-searchbar button {
-      color: var(--home-header-ink, #ffffff) !important;
+      color: #1e293b !important;
     }
-    body.home-tab #main-search-input,
-    body.home-tab #main-search-input::placeholder,
-    body.home-tab #main-search-input::-webkit-search-cancel-button,
     body.home-tab .header-photo-search,
     body.home-tab .kp-market-header #user-profile button {
       color: var(--home-header-ink, #ffffff) !important;
     }
-    body.home-tab #main-search-input::placeholder {
+    body.home-tab #header-searchbar #main-search-input,
+    body.home-tab #header-searchbar #main-search-input::-webkit-search-cancel-button {
+      color: #1e293b !important;
+    }
+    body.home-tab #header-searchbar #main-search-input::placeholder {
       opacity: 1;
-      color: var(--home-header-placeholder, #ffffff) !important;
+      color: #64748b !important;
     }
     body.home-tab .kp-market-header #user-profile svg [stroke],
     body.home-tab #home-search-back svg [stroke] {
       stroke: var(--home-header-ink, #ffffff) !important;
     }
     body.home-tab .kp-market-header.is-searching {
-      --home-header-white-progress: 1 !important;
       --home-header-ink: #222222 !important;
-      --home-header-placeholder: #888888 !important;
-      --home-header-search-bg: #f3f4f6 !important;
-      background: #ffffff !important;
       color: #222222 !important;
     }
     body:not(.home-tab) .kp-market-header { display: none !important; }
-    body.home-tab > main { padding-top: calc(58px + env(safe-area-inset-top, 0px)) !important; }
+    body.home-tab > main { padding-top: calc(52px + env(safe-area-inset-top, 0px)) !important; }
     #posts-container {
       display: grid !important;
       grid-template-columns: repeat(3, minmax(0, 1fr)) !important;
@@ -217,7 +204,7 @@
       border-radius: 0 0 20px 20px;
       background: linear-gradient(135deg, #006cb7 0%, #0074b6 58%, #007bb8 100%);
       color: #ffffff;
-      padding: 14px 14px 12px;
+      padding: 6px 14px 12px;
       box-shadow: 0 6px 16px rgba(0, 110, 180, .16);
     }
     .home-campaign-shortcut {
@@ -1231,10 +1218,6 @@ body {
 
 
 <style id="gllit-peek-banner-fix">
-  header.kp-market-header,
-  .lg-header {
-    padding-bottom: 6px !important;
-  }
   main {
     padding-top: calc(52px + env(safe-area-inset-top, 0px)) !important;
   }
@@ -12528,10 +12511,13 @@ function getAiCardVectors() {
       ? 1
       : Math.min(1, Math.max(0, (window.scrollY || document.documentElement.scrollTop || 0) / 180));
     const color = (from, to) => `rgb(${mix(from, to, progress)}, ${mix(from, to, progress)}, ${mix(from, to, progress)})`;
-    header.style.setProperty("--home-header-white-progress", progress.toFixed(3));
+    const blendToWhite = ([red, green, blue]) =>
+      `rgb(${mix(red, 255, progress)}, ${mix(green, 255, progress)}, ${mix(blue, 255, progress)})`;
+    header.style.setProperty(
+      "--home-header-background",
+      `linear-gradient(135deg, ${blendToWhite([0, 108, 183])} 0%, ${blendToWhite([0, 116, 182])} 58%, ${blendToWhite([0, 123, 184])} 100%)`
+    );
     header.style.setProperty("--home-header-ink", color(255, 34));
-    header.style.setProperty("--home-header-placeholder", color(255, 126));
-    header.style.setProperty("--home-header-search-bg", `rgba(255, 255, 255, ${(0.2 + progress * 0.78).toFixed(3)})`);
     const themeColor = document.querySelector('meta[name="theme-color"]');
     if (themeColor) {
       themeColor.content = `rgb(${mix(0, 255, progress)}, ${mix(108, 255, progress)}, ${mix(183, 255, progress)})`;
