@@ -1,6 +1,7 @@
 (function() {
   let xtType = "exchange";
   let pendingXTradePayload = null;
+  let createdTradeId = "";
 
   function encodePayload(obj) {
     const json = JSON.stringify(obj);
@@ -19,21 +20,65 @@
     return JSON.parse(new TextDecoder().decode(bytes));
   }
 
+  function getCurrentUser() {
+    return window.__autoGoRefs?.auth?.currentUser || window.currentUser || null;
+  }
+
+  function showMessage(message, type) {
+    if (typeof window.showToast === "function") {
+      window.showToast(message, type);
+    } else {
+      console.error(message);
+    }
+  }
+
+  async function copyText(text) {
+    if (navigator.clipboard?.writeText) {
+      try {
+        await navigator.clipboard.writeText(text);
+        return;
+      } catch (error) {
+        console.warn("Clipboard API failed; using selection fallback:", error);
+      }
+    }
+
+    const field = document.createElement("textarea");
+    field.value = text;
+    field.setAttribute("readonly", "");
+    field.style.position = "fixed";
+    field.style.opacity = "0";
+    document.body.appendChild(field);
+    field.select();
+    const copied = document.execCommand("copy");
+    field.remove();
+    if (!copied) throw new Error("コピーに失敗しました");
+  }
+
   window.openXTradeCreateModal = function() {
     const modal = document.getElementById("xtrade-create-modal");
-    if (!modal) return;
-    if (!window.currentUser) {
-      if (typeof showToast === "function") showToast("先にログインしてください", "error");
+    if (!modal) {
+      showMessage("取引ルーム作成画面を開けませんでした", "error");
       return;
     }
+    const user = getCurrentUser();
+    modal.classList.remove("hidden");
+    modal.style.display = "flex";
+    modal.style.pointerEvents = "auto";
+    modal.style.zIndex = "9999";
+    const loginMessage = document.getElementById("xt-login-required");
+    loginMessage?.classList.toggle("hidden", !!user);
     const resBox = document.getElementById("xt-result-box");
     if (resBox) resBox.classList.add("hidden");
-    modal.classList.remove("hidden");
+    createdTradeId = "";
+    if (!user) showMessage("取引ルーム作成にはログインが必要です", "error");
   };
 
   window.closeXTradeCreateModal = function() {
     const modal = document.getElementById("xtrade-create-modal");
-    if (modal) modal.classList.add("hidden");
+    if (modal) {
+      modal.classList.add("hidden");
+      modal.style.display = "none";
+    }
   };
 
   window.setXTradeType = function(type) {
@@ -55,9 +100,17 @@
     }
   };
 
-  window.generateXTradeLink = function() {
-    if (!window.currentUser) {
-      if (typeof showToast === "function") showToast("先にログインしてください", "error");
+  window.generateXTradeLink = async function() {
+    const user = getCurrentUser();
+    if (!user) {
+      showMessage("取引ルーム作成にはログインが必要です", "error");
+      return;
+    }
+    const rawRecipientX = (document.getElementById("xt-recipient-x")?.value || "").trim();
+    const recipientX = rawRecipientX.startsWith("@") ? rawRecipientX.slice(1) : rawRecipientX;
+    if (!/^[A-Za-z0-9_]{1,15}$/.test(recipientX)) {
+      showMessage("相手のXユーザーIDを正しく入力してください（@を含めて15文字以内）", "error");
+      document.getElementById("xt-recipient-x")?.focus();
       return;
     }
     const give = (document.getElementById("xt-give").value || "").trim();
@@ -66,64 +119,159 @@
     const memo = (document.getElementById("xt-memo").value || "").trim();
 
     if (!give) {
-      if (typeof showToast === "function") showToast("「こちらが譲るもの」を入力してください", "error");
+      showMessage("「こちらが譲るもの」を入力してください", "error");
       return;
     }
     if (xtType === "exchange" && !want) {
-      if (typeof showToast === "function") showToast("「相手から受け取るもの」を入力してください", "error");
+      showMessage("「相手から受け取るもの」を入力してください", "error");
       return;
     }
     if (xtType === "sell" && price <= 0) {
-      if (typeof showToast === "function") showToast("合意金額を入力してください", "error");
+      showMessage("合意金額を入力してください", "error");
       return;
     }
 
     const myName = (window.currentUserProfile && (window.currentUserProfile.nickname || window.currentUserProfile.displayName))
-      || window.currentUser.displayName
+      || user.displayName
       || "出品者";
 
-    const payload = {
-      v: 1,
-      oid: window.currentUser.uid,
-      oname: myName,
-      t: xtType,
-      g: give,
-      w: xtType === "exchange" ? want : "",
-      p: xtType === "sell" ? price : 0,
-      m: memo,
-      ts: Date.now()
-    };
+    const refs = window.__autoGoRefs || {};
+    const db = window.db || refs.db;
+    const collection = window.collection || refs.collection;
+    const addDoc = window.addDoc || refs.addDoc;
+    const serverTimestamp = window.serverTimestamp || refs.serverTimestamp;
+    const createButton = document.getElementById("xt-generate-btn");
+    if (!db || typeof collection !== "function" || typeof addDoc !== "function") {
+      showMessage("データベースの準備ができていません。再読み込みしてお試しください", "error");
+      return;
+    }
 
-    const token = encodePayload(payload);
-    const url = `${location.origin}/?xtrade=${token}`;
-    document.getElementById("xt-generated-url").value = url;
-    document.getElementById("xt-result-box").classList.remove("hidden");
-    if (typeof showToast === "function") showToast("招待URLを作成しました！", "success");
+    if (createButton) {
+      createButton.disabled = true;
+      createButton.textContent = "取引ルームを作成中...";
+    }
+    try {
+      const timestamp = typeof serverTimestamp === "function" ? serverTimestamp : () => new Date();
+      const createdAt = Date.now();
+      const placeholderId = `xinvite_${user.uid}_${createdAt}`;
+      const tradeDoc = {
+        kind: xtType === "sell" ? "card_sell" : "card_exchange",
+        isBuy: false,
+        isSell: xtType === "sell",
+        isXTrade: true,
+        xTradeInvitePending: true,
+        xTradeCreatorId: user.uid,
+        xTradeRecipient: recipientX,
+        postId: `xtrade_${createdAt}`,
+        postGive: give,
+        postWant: xtType === "exchange" ? want : "",
+        postPrice: xtType === "sell" ? price : 0,
+        postMember: "X合意取引",
+        postMemo: memo,
+        ownerId: placeholderId,
+        ownerName: `@${recipientX}`,
+        applicantId: user.uid,
+        applicantName: myName,
+        participants: [user.uid, placeholderId],
+        status: "negotiating",
+        agreed: { [user.uid]: true },
+        shipped: {},
+        received: {},
+        lastSenderId: user.uid,
+        createdAt: timestamp(),
+        updatedAt: timestamp(),
+        lastMessageAt: timestamp()
+      };
+      const tradeRef = await addDoc(collection(db, "trades"), tradeDoc);
+      createdTradeId = tradeRef.id;
+      const payload = {
+        v: 2,
+        id: tradeRef.id,
+        oid: user.uid,
+        oname: myName,
+        rx: recipientX,
+        t: xtType,
+        g: give,
+        w: tradeDoc.postWant,
+        p: tradeDoc.postPrice,
+        m: memo,
+        ts: createdAt
+      };
+      const token = encodePayload(payload);
+      const inviteUrl = new URL(location.href);
+      inviteUrl.search = "";
+      inviteUrl.searchParams.set("xtrade", token);
+      inviteUrl.hash = "";
+      document.getElementById("xt-generated-url").value = inviteUrl.href;
+      document.getElementById("xt-recipient-label").textContent = `招待先: @${recipientX}`;
+      document.getElementById("xt-result-box").classList.remove("hidden");
+      showMessage("取引ルームを作成しました。招待URLを相手に送ってください", "success");
+    } catch (error) {
+      console.error("X trade room creation failed:", error);
+      const message = error?.code === "permission-denied"
+        ? "プロフィールのX IDが招待先IDと一致しているか確認してください"
+        : error?.code || error?.message || "不明なエラー";
+      showMessage("取引ルームを作成できませんでした: " + message, "error");
+    } finally {
+      if (createButton) {
+        createButton.disabled = false;
+        createButton.textContent = "🔗 専用ルームを作成する";
+      }
+    }
+  };
+
+  window.openXTradeCreatedRoom = function() {
+    if (!createdTradeId) {
+      showMessage("先に招待URLを発行してください", "error");
+      return;
+    }
+    if (typeof window.openTrade !== "function") {
+      showMessage("取引ルーム画面を開けませんでした", "error");
+      return;
+    }
+    const tradeId = createdTradeId;
+    window.closeXTradeCreateModal();
+    window.openTrade(tradeId);
   };
 
   window.copyXTradeUrlOnly = async function() {
-    const url = document.getElementById("xt-generated-url").value;
-    if (!url) return;
-    await navigator.clipboard.writeText(url);
-    if (typeof showToast === "function") showToast("URLをコピーしました", "success");
+    const url = document.getElementById("xt-generated-url")?.value || "";
+    if (!url) return showMessage("先に招待URLを発行してください", "error");
+    try {
+      await copyText(url);
+      showMessage("URLをコピーしました", "success");
+    } catch (error) {
+      console.error("X trade URL copy failed:", error);
+      showMessage("URLをコピーできませんでした。手動で選択してコピーしてください", "error");
+    }
   };
 
   window.copyXTradeDmText = async function() {
-    const url = document.getElementById("xt-generated-url").value;
+    const url = document.getElementById("xt-generated-url")?.value || "";
+    if (!url) return showMessage("先に招待URLを発行してください", "error");
     const give = (document.getElementById("xt-give").value || "").trim();
     const want = (document.getElementById("xt-want").value || "").trim();
     const price = Number(document.getElementById("xt-price").value || 0);
+    const recipientX = (document.getElementById("xt-recipient-label")?.textContent || "").replace(/^招待先:\s*@?/, "");
     const detail = xtType === "exchange"
       ? `【譲】${give}\n【求】${want}`
       : `【お譲り】${give}（${price.toLocaleString()}円）`;
-    const msg = `お取引ありがとうございます！\n安全に住所交換・発送連絡ができる専用取引ルームを用意しました👇\n\n${detail}\n\nこちらから入室をお願いします：\n${url}`;
-    await navigator.clipboard.writeText(msg);
-    if (typeof showToast === "function") showToast("DM案内文をコピーしました！", "success");
+    const msg = `@${recipientX} さん\nお取引ありがとうございます！\n安全に住所交換・発送連絡ができる専用取引ルームへの招待です👇\n\n${detail}\n\nこちらから入室をお願いします：\n${url}`;
+    try {
+      await copyText(msg);
+      showMessage("DM案内文をコピーしました", "success");
+    } catch (error) {
+      console.error("X trade DM copy failed:", error);
+      showMessage("DM案内文をコピーできませんでした", "error");
+    }
   };
 
   window.closeXTradeJoinModal = function() {
     const modal = document.getElementById("xtrade-join-modal");
-    if (modal) modal.classList.add("hidden");
+    if (modal) {
+      modal.classList.add("hidden");
+      modal.style.display = "none";
+    }
     const u = new URL(location.href);
     u.searchParams.delete("xtrade");
     history.replaceState(null, "", u.pathname + u.search);
@@ -140,6 +288,13 @@
       document.getElementById("xtj-badge").innerText = data.t === "sell" ? "💰 買取・譲渡" : "🔄 トレカ交換";
       document.getElementById("xtj-owner").innerText = data.oname || "出品者";
       document.getElementById("xtj-give").innerText = data.g;
+      const recipientRow = document.getElementById("xtj-recipient-row");
+      if (data.rx) {
+        document.getElementById("xtj-recipient-x").innerText = `@${data.rx}`;
+        recipientRow.classList.remove("hidden");
+      } else {
+        recipientRow.classList.add("hidden");
+      }
 
       if (data.t === "sell") {
         document.getElementById("xtj-want-row").classList.add("hidden");
@@ -158,7 +313,11 @@
         document.getElementById("xtj-memo-row").classList.add("hidden");
       }
 
-      document.getElementById("xtrade-join-modal").classList.remove("hidden");
+      const joinModal = document.getElementById("xtrade-join-modal");
+      joinModal.classList.remove("hidden");
+      joinModal.style.display = "flex";
+      joinModal.style.pointerEvents = "auto";
+      joinModal.style.zIndex = "9999";
     } catch (e) {
       console.error("Invalid xtrade param:", e);
     }
@@ -166,98 +325,132 @@
 
   window.confirmJoinXTrade = async function() {
     if (!pendingXTradePayload) return;
-    if (!window.currentUser) {
-      alert("先にログインしてから入室してください。");
+    const user = getCurrentUser();
+    if (!user) {
+      showMessage("先にログインしてから入室してください", "error");
       return;
     }
     const d = pendingXTradePayload;
-    if (d.oid === window.currentUser.uid) {
-      alert("これはあなたが作成した招待URLです。\n別のアカウント（取引相手）でこのURLを開くと取引ルームが作成されます。");
+    if (d.oid === user.uid) {
+      showMessage("これはご自身で発行した招待URLです。相手にURLを送ってください", "error");
       return;
     }
 
     const btn = document.getElementById("xtj-confirm-btn");
-    btn.disabled = true;
-    btn.innerText = "取引ルームを作成中...";
-
-    try {
-      const myName = (window.currentUserProfile && (window.currentUserProfile.nickname || window.currentUserProfile.displayName))
-        || window.currentUser.displayName
-        || "取引相手";
-
-      const tradeDoc = {
-        kind: d.t === "sell" ? "card_sell" : "card_exchange",
-        isBuy: false,
-        isSell: d.t === "sell",
-        isXTrade: true,
-        postId: "xtrade_" + (d.ts || Date.now()),
-        postGive: d.g,
-        postWant: d.w || "",
-        postPrice: Number(d.p || 0),
-        postMember: "X合意取引",
-        postMemo: d.m || "",
-        ownerId: d.oid,
-        ownerName: d.oname || "出品者",
-        applicantId: window.currentUser.uid,
-        applicantName: myName,
-        participants: [d.oid, window.currentUser.uid],
-        status: "shipping",
-        agreed: {
-          [d.oid]: true,
-          [window.currentUser.uid]: true
-        },
-        shipped: {},
-        received: {},
-        createdAt: window.serverTimestamp ? window.serverTimestamp() : new Date(),
-        updatedAt: window.serverTimestamp ? window.serverTimestamp() : new Date()
-      };
-
-      const refs = window.__autoGoRefs || {};
-    const _db = window.db || refs.db;
-    const _col = window.collection || refs.collection;
-    const _add = window.addDoc || refs.addDoc;
-    const _ts = window.serverTimestamp || refs.serverTimestamp;
-    if (!_db || !_col || !_add) {
-      alert("システム読込中です。数秒後にもう一度お試しください。");
+    if (!btn) {
+      showMessage("入室ボタンを確認できませんでした", "error");
       return;
     }
-    tradeDoc.createdAt = _ts ? _ts() : new Date();
-    tradeDoc.updatedAt = _ts ? _ts() : new Date();
-    const btn = document.getElementById("xtj-confirm-btn") || event?.target;
-    if (btn) { btn.disabled = true; btn.textContent = "入室処理中..."; }
+    btn.disabled = true;
+    btn.innerText = "取引ルームを作成中...";
+    const refs = window.__autoGoRefs || {};
+    const db = window.db || refs.db;
+    const collection = window.collection || refs.collection;
+    const addDoc = window.addDoc || refs.addDoc;
+    const doc = window.doc || refs.doc;
+    const updateDoc = window.updateDoc || refs.updateDoc;
+    const serverTimestamp = window.serverTimestamp || refs.serverTimestamp;
+    if (!db || typeof collection !== "function" || typeof addDoc !== "function" ||
+        (d.id && (typeof doc !== "function" || typeof updateDoc !== "function"))) {
+      btn.disabled = false;
+      btn.innerText = "🤝 この内容で取引ルームに入る";
+      showMessage("データベースの準備ができていません。再読み込みしてお試しください", "error");
+      return;
+    }
+
     try {
-      const ref = await _add(_col(_db, "trades"), tradeDoc);
+      const timestamp = typeof serverTimestamp === "function" ? serverTimestamp : () => new Date();
+      const myName = (window.currentUserProfile && (window.currentUserProfile.nickname || window.currentUserProfile.displayName))
+        || user.displayName
+        || "取引相手";
+      let tradeId = d.id || "";
+      if (tradeId) {
+        await updateDoc(doc(db, "trades", tradeId), {
+          ownerId: d.oid,
+          ownerName: d.oname || "出品者",
+          applicantId: user.uid,
+          applicantName: myName,
+          participants: [d.oid, user.uid],
+          status: "shipping",
+          agreed: { [d.oid]: true, [user.uid]: true },
+          xTradeInvitePending: false,
+          lastSenderId: user.uid,
+          updatedAt: timestamp(),
+          lastMessageAt: timestamp()
+        });
+      } else {
+        const legacyTrade = {
+          kind: d.t === "sell" ? "card_sell" : "card_exchange",
+          isBuy: false,
+          isSell: d.t === "sell",
+          isXTrade: true,
+          postId: "xtrade_" + (d.ts || Date.now()),
+          postGive: d.g,
+          postWant: d.w || "",
+          postPrice: Number(d.p || 0),
+          postMember: "X合意取引",
+          postMemo: d.m || "",
+          ownerId: d.oid,
+          ownerName: d.oname || "出品者",
+          applicantId: user.uid,
+          applicantName: myName,
+          participants: [d.oid, user.uid],
+          status: "shipping",
+          agreed: { [d.oid]: true, [user.uid]: true },
+          shipped: {},
+          received: {},
+          lastSenderId: user.uid,
+          createdAt: timestamp(),
+          updatedAt: timestamp(),
+          lastMessageAt: timestamp()
+        };
+        const tradeRef = await addDoc(collection(db, "trades"), legacyTrade);
+        tradeId = tradeRef.id;
+      }
+      let memoFailed = false;
+      if (d.m) {
+        try {
+          await addDoc(collection(db, "trades", tradeId, "messages"), {
+            senderId: user.uid,
+            senderName: myName,
+            text: `【X合意ルーム開設】\n条件メモ：${d.m}`,
+            createdAt: timestamp()
+          });
+        } catch (error) {
+          console.error("X trade memo message could not be saved:", error);
+          memoFailed = true;
+        }
+      }
 
-    if (d.m) {
-      await _add(_col(_db, "trades", ref.id, "messages"), {
-        senderId: window.currentUser.uid,
-        text: `【X合意ルーム開設】
-条件メモ：${d.m}`,
-        createdAt: _ts ? _ts() : new Date()
-      });
-    }
-
-      closeXTradeJoinModal();
-    } catch (err) {
-      console.error(err);
-      alert("取引ルーム作成エラー: " + (err.message || err));
-    } finally {
-      if (btn) { btn.disabled = false; btn.textContent = "この内容で取引ルームに入る"; }
-    }
-      if (typeof showToast === "function") showToast("取引ルームを作成しました！", "success");
+      pendingXTradePayload = null;
+      window.closeXTradeJoinModal();
+      let successMessage = `取引ルームに参加しました（ID: ${tradeId}）`;
       if (typeof window.openTrade === "function") {
-        setTimeout(() => window.openTrade(ref.id), 300);
+        window.openTrade(tradeId);
+        successMessage = "取引ルームを開きました";
       }
-    } catch (e) {
-      console.error("confirmJoinXTrade error:", e);
-      if (typeof showToast === "function") {
-        showToast("ルーム作成に失敗しました: " + (e?.code || e?.message || ""), "error");
-      }
+      showMessage(
+        memoFailed ? "取引ルームを作成しましたが、条件メモを送信できませんでした" : successMessage,
+        memoFailed ? "error" : "success"
+      );
+    } catch (error) {
+      console.error("X trade room creation failed:", error);
+      const message = error?.code === "permission-denied"
+        ? "プロフィールのX IDが招待先IDと一致しているか確認してください"
+        : error?.code || error?.message || "不明なエラー";
+      showMessage("取引ルームを作成できませんでした: " + message, "error");
     } finally {
       btn.disabled = false;
       btn.innerText = "🤝 この内容で取引ルームに入る";
     }
   };
+
+  const createButton = document.getElementById("open-xtrade-create-button");
+  createButton?.addEventListener("click", (event) => {
+    event.preventDefault();
+    event.stopPropagation();
+    window.openXTradeCreateModal();
+  });
 
   window.addEventListener("DOMContentLoaded", () => {
     setTimeout(checkIncomingXTrade, 700);

@@ -440,6 +440,49 @@ service cloud.firestore {
 
     // ===== trades =====
     match /trades/{tradeId} {
+      function isXTradeInviteRecipient() {
+        let profilePath = /databases/$(database)/documents/users/$(request.auth.uid);
+        return isNotSuspended()
+          && resource.data.get('isXTrade', false) == true
+          && resource.data.get('xTradeInvitePending', false) == true
+          && resource.data.get('xTradeRecipient', '') is string
+          && resource.data.get('xTradeRecipient', '') != ''
+          && resource.data.get('xTradeCreatorId', '') == resource.data.applicantId
+          && request.auth.uid != resource.data.applicantId
+          && exists(profilePath)
+          && get(profilePath).data.get('profile', {}).get('xId', '') == resource.data.xTradeRecipient;
+      }
+
+      function isValidXTradeInviteClaim() {
+        let changed = request.resource.data.diff(resource.data).affectedKeys();
+        return isXTradeInviteRecipient()
+          && changed.hasOnly([
+            'ownerId',
+            'ownerName',
+            'applicantId',
+            'applicantName',
+            'participants',
+            'status',
+            'agreed',
+            'xTradeInvitePending',
+            'lastSenderId',
+            'lastMessageAt',
+            'updatedAt'
+          ])
+          && request.resource.data.ownerId == resource.data.applicantId
+          && request.resource.data.ownerName == resource.data.applicantName
+          && request.resource.data.applicantId == request.auth.uid
+          && request.resource.data.applicantName is string
+          && request.resource.data.participants.size() == 2
+          && request.resource.data.participants.hasAll([resource.data.applicantId, request.auth.uid])
+          && request.resource.data.status == 'shipping'
+          && request.resource.data.agreed.keys().hasOnly([resource.data.applicantId, request.auth.uid])
+          && request.resource.data.agreed.get(resource.data.applicantId, false) == true
+          && request.resource.data.agreed.get(request.auth.uid, false) == true
+          && request.resource.data.xTradeInvitePending == false
+          && request.resource.data.lastSenderId == request.auth.uid;
+      }
+
       allow read: if isSignedIn() &&
         (isAdmin() || request.auth.uid in resource.data.participants);
 
@@ -456,9 +499,10 @@ service cloud.firestore {
         && (isDeviceLinked() || request.resource.data.get('isXTrade', false) == true);
 
       allow update: if isNotSuspended()
-        && (isAdmin() || request.auth.uid in resource.data.participants)
+        && (isAdmin() || request.auth.uid in resource.data.participants || isValidXTradeInviteClaim())
         && (
           isAdmin() ||
+          isValidXTradeInviteClaim() ||
           (
             request.resource.data.diff(resource.data).affectedKeys().hasOnly([
               'status',
