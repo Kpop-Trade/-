@@ -14,7 +14,7 @@
   <script type="application/ld+json">
     {"@context":"https://schema.org","@type":"WebSite","name":"K-pop Trade","url":"https://kpop-trade.jp/"}
   </script>
-  <meta name="theme-color" id="theme-color-meta" content="#007AFF">
+  <meta name="theme-color" id="theme-color-meta" content="#87CEFA">
   <meta name="apple-mobile-web-app-capable" content="yes">
   <meta name="apple-mobile-web-app-status-bar-style" content="black-translucent">
   <meta name="apple-mobile-web-app-title" content="ILLIT Trade">
@@ -42,7 +42,7 @@
 
   <style id="kpop-grid-override">
     :root {
-      --banner-top-color: #007AFF;
+      --banner-top-color: #87CEFA;
     }
     html {
       background-color: var(--banner-top-color);
@@ -263,20 +263,46 @@
     body.home-tab #home-event-campaign {
       position: relative;
       z-index: 2;
+      display: flex;
+      flex-direction: column;
+      justify-content: space-between;
       background: linear-gradient(180deg,
         var(--banner-top-color) 0%,
-        #087EFF 8%,
-        #137FFF 16%,
-        #1F80FF 24%,
-        #2B83F5 32%,
-        #3787EB 40%,
-        #438BE1 48%,
-        #4F90D8 56%,
-        #5B96D0 64%,
-        #69A2D2 72%,
-        #A7C9E5 84%,
+        #78C7F8 55%,
+        #B9E6FB 84%,
         #FFFFFF 100%);
-      padding-top: calc(env(safe-area-inset-top, 0px) + 56px);
+      min-height: 45svh;
+      padding-top: calc(env(safe-area-inset-top, 0px) + 72px);
+      padding-bottom: 18px;
+    }
+    .home-feed-tabs {
+      display: flex;
+      gap: 3px;
+      overflow-x: auto;
+      margin: 0 0 16px;
+      padding: 4px;
+      border: 1px solid rgba(255, 255, 255, .55);
+      border-radius: 999px;
+      background: rgba(255, 255, 255, .32);
+      scrollbar-width: none;
+    }
+    .home-feed-tabs::-webkit-scrollbar { display: none; }
+    .home-feed-tab {
+      flex: 1 0 auto;
+      min-width: 0;
+      border-radius: 999px;
+      padding: 8px 7px;
+      color: #174968;
+      font-size: 11px;
+      font-weight: 800;
+      line-height: 1;
+      white-space: nowrap;
+      transition: background-color .18s ease, color .18s ease, box-shadow .18s ease;
+    }
+    .home-feed-tab[aria-selected="true"] {
+      background: #ffffff;
+      color: #176ca5;
+      box-shadow: 0 2px 6px rgba(0, 82, 145, .14);
     }
     body.home-tab #post-list-section {
       position: relative;
@@ -1703,6 +1729,10 @@ body {
         <button type="button" onclick="showSearchQuickOptions('categories')" class="rounded-full bg-gray-100 px-3 py-2.5 text-xs font-bold text-gray-700">カテゴリー（トレカ・アルバム等）</button>
       </div>
       <div id="search-suggestions" class="space-y-1"></div>
+      <section id="saved-searches-section" class="mt-5">
+        <h3 class="mb-2 text-sm font-bold text-gray-800">保存した検索</h3>
+        <div id="saved-searches-list" class="divide-y divide-gray-100"></div>
+      </section>
       <section id="search-history-section" class="mt-5">
         <h3 class="mb-2 text-sm font-bold text-gray-800">検索履歴</h3>
         <div id="search-history-list" class="divide-y divide-gray-100"></div>
@@ -1744,7 +1774,13 @@ body {
 
   <main id="main-content" class="max-w-5xl mx-auto px-4 pb-6 space-y-6">
     <section id="home-event-campaign" aria-label="キャンペーン">
-      <div class="mb-2 flex items-center justify-between gap-2">
+      <nav class="home-feed-tabs" role="tablist" aria-label="ホームの投稿カテゴリ">
+        <button type="button" class="home-feed-tab" data-home-feed-tab="recommended" role="tab" aria-selected="true" onclick="window.setHomeFeedTab('recommended')">おすすめ</button>
+        <button type="button" class="home-feed-tab" data-home-feed-tab="likes" role="tab" aria-selected="false" onclick="window.setHomeFeedTab('likes')">いいね！</button>
+        <button type="button" class="home-feed-tab" data-home-feed-tab="saved" role="tab" aria-selected="false" onclick="window.setHomeFeedTab('saved')">保存検索</button>
+        <button type="button" class="home-feed-tab" data-home-feed-tab="following" role="tab" aria-selected="false" onclick="window.setHomeFeedTab('following')">フォロー中</button>
+      </nav>
+      <div class="mb-3 flex items-center justify-between gap-2">
         <div>
           <p class="text-[10px] font-bold tracking-wider text-white/85">K-POP TRADE CAMPAIGN</p>
           <h2 class="text-sm font-black leading-tight">毎日のおトクをチェック！</h2>
@@ -3713,6 +3749,7 @@ window.ILLIT_CARD_ALBUMS = ILLIT_CARD_ALBUMS;
     };
 
     let currentUser = null, allPosts = [], unsubPosts = null, selectedMember = "すべて", kindFilter = "all", sortFilter = "random", bundleFilter = "all", searchText = "", activeOnly = false, currentDetailIndex = -1; window.currentUser = currentUser; window.currentUser = currentUser; window.currentUser = currentUser;
+    let homeFeedMode = "recommended";
     try {
       const bootPosts = (window.SWR && window.SWR.readPosts && window.SWR.readPosts()) || window.__swrBootPosts;
       if (Array.isArray(bootPosts) && bootPosts.length) allPosts = bootPosts.slice();
@@ -4734,7 +4771,32 @@ window.ILLIT_CARD_ALBUMS = ILLIT_CARD_ALBUMS;
     window.closeMyPage = function() { switchTab('home'); };
     loadActivePresentCampaigns(true).catch((error) => console.error("Home present campaign load failed:", error));
 
+    function updateHomeFeedTabs(selected) {
+      document.querySelectorAll("[data-home-feed-tab]").forEach((button) => {
+        button.setAttribute("aria-selected", button.dataset.homeFeedTab === selected ? "true" : "false");
+      });
+    }
+    window.syncHomeFeedTabSelection = function() {
+      updateHomeFeedTabs(homeFeedMode);
+    };
+    window.setHomeFeedTab = function(mode) {
+      if (mode === "saved") {
+        updateHomeFeedTabs("saved");
+        if (typeof window.openSavedSearches === "function") window.openSavedSearches();
+        return;
+      }
+      if (!["recommended", "likes", "following"].includes(mode)) return;
+      if (currentPageTab !== "home") window.switchTab("home");
+      homeFeedMode = mode;
+      kindFilter = mode === "likes" ? "likes" : "all";
+      updateHomeFeedTabs(mode);
+      renderPosts();
+    };
     window.switchTab = function(tab) {
+      if (tab === "home") {
+        homeFeedMode = "recommended";
+        updateHomeFeedTabs("recommended");
+      }
       closeDetailModal();
       if (tab !== "home" && typeof window.closeHomeSearch === "function") window.closeHomeSearch();
     if (!currentUser && (tab === "post" || tab === "mycards")) { if (typeof showToast === "function") { showToast("ログインしてください", "error"); } else { alert("ログインしてください"); } return; }
@@ -4800,6 +4862,8 @@ window.ILLIT_CARD_ALBUMS = ILLIT_CARD_ALBUMS;
         document.getElementById("list-section-title").innerText = "♡ いいねした募集";
         scheduleTabWork(() => { renderFilters(); renderPosts(); });
       } else if (tab === 'home' && !returningHome) {
+        homeFeedMode = "recommended";
+        updateHomeFeedTabs("recommended");
         kindFilter = 'all';
         document.getElementById("list-section-title").innerText = "最新の募集";
         scheduleTabWork(() => { renderFilters(); renderPosts(); });
@@ -7600,9 +7664,11 @@ window.ILLIT_CARD_ALBUMS = ILLIT_CARD_ALBUMS;
       container.classList.remove("home-feed-loading");
       container.querySelectorAll(".posts-loading-state, .posts-loading-label").forEach((el) => el.remove());
       const blocked = userData.blocked || []; const likes = userData.likes || [];
+      const watchedSellers = Array.isArray(userData.watchSellers) ? userData.watchSellers : [];
       const filtered = [];
       allPosts.forEach((p, index) => {
         if (blocked.includes(p.userId)) return;
+        if (document.body.classList.contains("home-tab") && homeFeedMode === "following" && !watchedSellers.includes(p.userId)) return;
         // 審査中（hidden）は本人・管理者以外に見せない
         if (p.status === "hidden" && !(currentUser && (p.userId === currentUser.uid || isAdmin()))) return;
         if (activeOnly && p.status !== "active") return;
@@ -13192,13 +13258,11 @@ function getAiCardVectors() {
   const campaign = document.getElementById("home-event-campaign");
   const white = [255, 255, 255];
   const bannerStops = [
-    [0, null], [8, "#087EFF"], [16, "#137FFF"], [24, "#1F80FF"],
-    [32, "#2B83F5"], [40, "#3787EB"], [48, "#438BE1"], [56, "#4F90D8"],
-    [64, "#5B96D0"], [72, "#69A2D2"], [84, "#A7C9E5"], [100, "#FFFFFF"]
+    [0, null], [55, "#78C7F8"], [84, "#B9E6FB"], [100, "#FFFFFF"]
   ];
   const parseColor = (value) => {
     const match = /^#?([\da-f]{2})([\da-f]{2})([\da-f]{2})$/i.exec(value.trim());
-    return match ? match.slice(1).map(channel => parseInt(channel, 16)) : [0, 122, 255];
+    return match ? match.slice(1).map(channel => parseInt(channel, 16)) : [135, 206, 250];
   };
   const interpolateColor = (from, to, progress) => from.map((channel, index) =>
     Math.round(channel + (to[index] - channel) * progress)
@@ -13226,18 +13290,18 @@ function getAiCardVectors() {
   function updateTopStatusBarColor() {
     const scrollTop = Math.max(0, window.scrollY || document.documentElement.scrollTop || 0);
     const topColorValue = getComputedStyle(document.documentElement).getPropertyValue("--banner-top-color").trim();
-    const topColor = parseColor(topColorValue || "#007AFF");
+    const topColor = parseColor(topColorValue || "#87CEFA");
     observedBannerTopColor = topColorValue;
     const searchPanel = document.getElementById("home-search-panel");
     const hasOpenOverlay = isOpen("notifications-modal") || isOpen("search-page") ||
       isOpen("todo-modal") || header.classList.contains("is-searching") ||
       searchPanel?.getAttribute("aria-hidden") === "false";
     const isHome = document.body.classList.contains("home-tab");
-    const scrollRange = Math.max(1, (campaign?.offsetHeight || 1) * 0.8);
+    const scrollRange = Math.max(1, (campaign?.offsetHeight || 1) - header.offsetHeight);
     const progress = hasOpenOverlay || !isHome ? 1 : Math.min(Math.max(scrollTop / scrollRange, 0), 1);
     const currentColor = hasOpenOverlay || !isHome ? white : sampleBannerColor(progress, topColor);
     const isHomeTop = !hasOpenOverlay && isHome && scrollTop <= 0;
-    const currentColorCss = isHomeTop ? (topColorValue || "#007AFF") : colorString(currentColor);
+    const currentColorCss = isHomeTop ? (topColorValue || "#87CEFA") : colorString(currentColor);
     const iconProgress = Math.min(Math.max((progress - 0.78) / 0.22, 0), 1);
     const iconColor = colorString(interpolateColor([255, 255, 255], [34, 34, 34], iconProgress));
     const searchProgress = Math.min(progress / 0.78, 1);
@@ -13263,6 +13327,7 @@ function getAiCardVectors() {
       updateTopStatusBarColor();
     });
   }, { passive: true });
+  window.addEventListener("resize", updateTopStatusBarColor, { passive: true });
   const observeAttributes = (element, attributes) => {
     if (!element) return;
     new MutationObserver(updateTopStatusBarColor).observe(element, {

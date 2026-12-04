@@ -5379,6 +5379,17 @@ window.login = function() { if (typeof window.loginWithGoogle === "function") re
       if (!lists.length) return;
       const saved = readSavedSearches();
       const history = readSearchHistory();
+      const savedList = document.getElementById("saved-searches-list");
+      if (savedList) {
+        savedList.innerHTML = saved.length ? saved.map(item => {
+          const encoded = escapeHtml(item.query);
+          return `<div class="flex items-center gap-2 py-2.5">
+            <span class="text-pink-500" aria-hidden="true">♥</span>
+            <button type="button" data-search-action="run" data-query="${encoded}" class="min-w-0 flex-1 truncate text-left text-sm text-gray-700">${encoded}</button>
+            <button type="button" data-search-action="remove-saved" data-query="${encoded}" aria-label="保存した検索を削除" class="px-1 text-lg text-gray-400">×</button>
+          </div>`;
+        }).join("") : '<p class="py-3 text-xs text-gray-400">保存した検索はありません</p>';
+      }
       const html = history.length ? history.map(query => {
         const isSaved = saved.some(item => item.query.toLowerCase() === query.toLowerCase());
         const encoded = escapeHtml(query);
@@ -5529,7 +5540,7 @@ window.login = function() { if (typeof window.loginWithGoogle === "function") re
       window.syncSearch(query);
       window.closeHomeSearch();
     };
-    window.openSearchPage = function() {
+    window.openSearchPage = function(options = {}) {
       if (!searchPageOpen) {
         searchHomeState = { searchText, activeOnly, selectedMember, kindFilter, bundleFilter, sortFilter, imageSearchState };
       }
@@ -5563,7 +5574,15 @@ window.login = function() { if (typeof window.loginWithGoogle === "function") re
           if (searchPageOpen && !searchResultMode) renderSearchSuggestions(input?.value || "");
         }).catch(error => console.warn("Search card suggestions could not be loaded:", error));
       }
-      setTimeout(() => input && input.focus(), 0);
+      if (options.focus !== false) setTimeout(() => input && input.focus(), 0);
+    };
+    window.openSavedSearches = function() {
+      window.openSearchPage({ focus: false });
+      requestAnimationFrame(() => {
+        const content = document.getElementById("search-home-content");
+        const section = document.getElementById("saved-searches-section");
+        if (content && section) content.scrollTop = section.offsetTop - content.offsetTop;
+      });
     };
     window.closeSearchPage = function() {
       const page = document.getElementById("search-page");
@@ -5593,6 +5612,7 @@ window.login = function() { if (typeof window.loginWithGoogle === "function") re
       if (homeCheck) homeCheck.checked = activeOnly;
       updateImageSearchControls(!!imageSearchState);
       renderPosts();
+      if (typeof window.syncHomeFeedTabSelection === "function") window.syncHomeFeedTabSelection();
     };
     window.showSearchQuickOptions = function(mode) {
       searchQuickMode = mode === "members" || mode === "categories" ? mode : "";
@@ -5694,6 +5714,10 @@ document.addEventListener("DOMContentLoaded",()=>{const mi=document.getElementBy
           if (!exists) window.triggerHaptic([15, 40, 25]);
           showToast(exists ? "保存した検索を解除しました" : "検索を保存しました", "success");
         }
+        renderSearchHistory();
+      } else if (button.dataset.searchAction === "remove-saved") {
+        const next = readSavedSearches().filter(item => item.query.toLowerCase() !== query.toLowerCase());
+        if (writeSearchStorage(SAVED_SEARCHES_KEY, next)) showToast("保存した検索を削除しました", "success");
         renderSearchHistory();
       } else if (button.dataset.searchAction === "remove-token") {
         const terms = searchText.trim().split(/\s+/).filter(Boolean);
