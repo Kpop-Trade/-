@@ -13,7 +13,6 @@ window.isNewSignupFlow = false;
 let profileUid = "";
 let profileBusy = false;
 let chosenJpeg = null;
-let preparedJpeg = null;
 let checkingProfile = false;
 
 function skipped() {
@@ -62,6 +61,39 @@ function isJpegData(value) {
   return typeof value === "string" && value.length < 1000000 && JPEG_DATA_RE.test(value);
 }
 
+function isProfilePhotoSource(value) {
+  return typeof value === "string" && value.length < 1500000 &&
+    (isJpegData(value) ||
+      /^https?:\/\/\S+$/i.test(value) ||
+      /^data:image\/(?:jpeg|png|webp|gif);base64,[A-Za-z0-9+/=]+$/i.test(value));
+}
+
+function getFirestoreProfilePhoto(data, user) {
+  const profile = data && data.profile && typeof data.profile === "object" ? data.profile : {};
+  if (profile.photoUpdatedAt) {
+    return isProfilePhotoSource(profile.photo) ? profile.photo : "";
+  }
+  const aliases = ["avatar", "avatarUrl", "avatarURL", "icon", "iconUrl", "iconURL", "image", "imageUrl", "imageURL", "profilePhoto", "profileImage", "photoUrl", "photoURL"];
+  const explicitCandidates = [profile, data || {}]
+    .flatMap(source => aliases.map(field => source[field]))
+    .filter(isProfilePhotoSource);
+  const photoCandidates = [profile.photo, data && data.photo].filter(isProfilePhotoSource);
+  const authPhoto = user && user.photoURL;
+  return explicitCandidates.find(photo => photo !== authPhoto) ||
+    photoCandidates.find(photo => photo !== authPhoto) ||
+    explicitCandidates[0] || photoCandidates[0] || null;
+}
+
+function getFirestoreProfileName(data) {
+  const profile = data && data.profile && typeof data.profile === "object" ? data.profile : {};
+  const fields = ["nickname", "nickName", "username", "userName", "user_name", "displayName", "display_name", "name", "fullName"];
+  const candidates = [profile, data || {}]
+    .flatMap(source => fields.map(field => source[field]))
+    .filter(value => typeof value === "string" && value.trim())
+    .map(value => value.trim());
+  return candidates[0] || "";
+}
+
 function loadImageFromFile(file) {
   return new Promise((resolve, reject) => {
     const reader = new FileReader();
@@ -94,19 +126,6 @@ function compressFromImage(img, opt) {
     quality = Math.max(0.4, quality - 0.07);
   }
   throw new Error("画像大");
-}
-
-function jpegFromUrl(url) {
-  return new Promise((resolve, reject) => {
-    const img = new Image();
-    img.crossOrigin = "anonymous";
-    img.onload = () => {
-      try { resolve(compressFromImage(img, PROFILE_PHOTO)); }
-      catch (error) { reject(error); }
-    };
-    img.onerror = () => reject(new Error("photo"));
-    img.src = url;
-  });
 }
 
 function ensureStyle() {
@@ -521,14 +540,14 @@ function setProfileError(message) {
   if (el) el.textContent = message || "";
 }
 
-function openProfile(user, profile) {
+function openProfile(user, profile, userData = {}) {
   if (profileUid === user.uid && profileEl() && !profileEl().hidden) return;
   ensureProfileScreen();
   profileUid = user.uid;
   profileBusy = false;
   chosenJpeg = null;
-  preparedJpeg = null;
-  const existingName = cleanName(profile && profile.nickname);
+  const existingName = getFirestoreProfileName(userData) ||
+    cleanName(profile && profile.nickname);
   const preset = existingName || cleanName(user.displayName);
   const input = document.getElementById("signup-profile-name");
   input.value = preset;
@@ -536,15 +555,11 @@ function openProfile(user, profile) {
   submit.disabled = false;
   submit.textContent = "この内容で登録してはじめる";
   setProfileError("");
-  const existingPhoto = profile && isJpegData(profile.photo) ? profile.photo : "";
-  setPhotoPreview(existingPhoto || user.photoURL || "");
+  const existingPhoto = getFirestoreProfilePhoto(userData, user);
+  const photoWasCleared = !!(profile && profile.photoUpdatedAt && !existingPhoto);
+  setPhotoPreview(photoWasCleared ? "" : (existingPhoto || user.photoURL || ""));
   showProfile();
   hideScreen();
-  if (!existingPhoto && user.photoURL && /^https?:/i.test(user.photoURL)) {
-    jpegFromUrl(user.photoURL).then((jpeg) => {
-      if (profileUid === user.uid && !chosenJpeg && isJpegData(jpeg)) preparedJpeg = jpeg;
-    }).catch(() => {});
-  }
 }
 
 async function onPhotoPicked(event) {
@@ -557,7 +572,6 @@ async function onPhotoPicked(event) {
     const data = compressFromImage(img, PROFILE_PHOTO);
     if (!isJpegData(data)) throw new Error("format");
     chosenJpeg = data;
-    preparedJpeg = null;
     setPhotoPreview(data);
     setProfileError("");
   } catch (error) {
@@ -590,22 +604,22 @@ async function onProfileSubmit(event) {
     const db = getFirestore(getApp());
     const ref = doc(db, "users", user.uid);
     const fresh = await getDoc(ref);
-    const prev = fresh.exists() && fresh.data().profile && typeof fresh.data().profile === "object"
-      ? fresh.data().profile
+    const previousData = fresh.exists() ? fresh.data() : {};
+    const prev = previousData.profile && typeof previousData.profile === "object"
+      ? previousData.profile
       : {};
     const next = Object.assign({}, prev, { nickname });
-    const photo = chosenJpeg || (!prev.photo && preparedJpeg ? preparedJpeg : "");
-    if (isJpegData(photo)) next.photo = photo;
+    if (isJpegData(chosenJpeg)) {
+      next.photo = chosenJpeg;
+      next.photoUpdatedAt = serverTimestamp();
+    }
     await setDoc(ref, { profile: next, updatedAt: serverTimestamp() }, { merge: true });
     try {
-      const authPatch = { displayName: nickname };
-      if (user.photoURL && /^https?:/i.test(user.photoURL) && user.photoURL.length < 900) {
-        authPatch.photoURL = user.photoURL;
-      }
-      await updateProfile(user, authPatch);
+      await updateProfile(user, { displayName: nickname });
     } catch (error) {
       console.warn("updateProfile failed", error);
     }
+    window.refreshCurrentProfileUI?.({ ...previousData, profile: next });
     const nameEl = document.getElementById("user-name");
     if (nameEl) nameEl.textContent = nickname;
     setSignupFlow(false);
@@ -640,11 +654,10 @@ async function maybeShowProfile(user) {
     hideProfile();
     return;
   }
-  const profile = snap && snap.exists() && snap.data().profile && typeof snap.data().profile === "object"
-    ? snap.data().profile
-    : {};
-  const unset = !snap || !snap.exists() || !cleanName(profile.nickname);
-  if (signup || unset) openProfile(user, profile);
+  const userData = snap && snap.exists() ? snap.data() : {};
+  const profile = userData.profile && typeof userData.profile === "object" ? userData.profile : {};
+  const unset = !snap || !snap.exists() || !getFirestoreProfileName(userData);
+  if (signup || unset) openProfile(user, profile, userData);
   else {
     setSignupFlow(false);
     hideProfile();

@@ -409,6 +409,7 @@ function postsEmptyHtml(msg, hint, extraClass = "") {
     }
     let doublePointActive = false;
     let unsubUser = null, unsubNotifs = null, editingPostId = null, migratingLocal = false, photoCache = {};
+    let profileDataUid = null, profileDataServerConfirmedUid = null;
     let notifTab = "all";
     let serverNotifs = [];
     let pendingProfilePhoto = null;
@@ -1026,8 +1027,8 @@ window.triggerHeartPop = function(button) {
       const placeholder = document.getElementById("mypage-avatar-placeholder");
       if (!nameEl) return;
       nameEl.innerText = currentUser ? getMyDisplayName() : "ゲスト";
-      const photo = getMyProfile()?.photo;
-      if (photo && isJpegData(photo)) {
+      const photo = getMyProfilePhoto();
+      if (photo && isProfilePhotoSource(photo)) {
         avatar.src = photo; avatar.classList.remove("hidden"); placeholder.classList.add("hidden");
       } else {
         avatar.classList.add("hidden"); placeholder.classList.remove("hidden");
@@ -1610,8 +1611,8 @@ window.triggerHeartPop = function(button) {
       const avatar = document.getElementById("user-avatar");
       if (!avatar) return;
       const placeholder = document.getElementById("user-avatar-placeholder");
-      const photo = getMyProfile()?.photo;
-      if (photo && isJpegData(photo)) {
+      const photo = getMyProfilePhoto();
+      if (photo && isProfilePhotoSource(photo)) {
         avatar.src = photo; avatar.classList.remove("hidden");
         if (placeholder) placeholder.classList.add("hidden");
       } else {
@@ -1691,8 +1692,11 @@ window.triggerHeartPop = function(button) {
           profileSetupCheckInFlight = false;
         }
       };
-      unsubUser = onSnapshot(ref, (snap) => {
+      unsubUser = onSnapshot(ref, { includeMetadataChanges: true }, (snap) => {
+        if (currentUser?.uid !== subscribedUser.uid) return;
         const d = snap.exists() ? snap.data() : {};
+        profileDataUid = subscribedUser.uid;
+        if (!snap.metadata?.fromCache) profileDataServerConfirmedUid = subscribedUser.uid;
         if (snap.metadata && !snap.metadata.fromCache) checkInitialProfileSetup();
         if (d.migrated === undefined && !migratingLocal) {
           migratingLocal = true;
@@ -1714,10 +1718,12 @@ window.triggerHeartPop = function(button) {
         if (Array.isArray(d.notifications) && storedNotifs.length !== d.notifications.length) {
           saveUserData({ notifications: storedNotifs }).catch(() => {});
         }
-        userData = { profile: d.profile || {}, blocked: d.blocked || [], likes: d.likes || [], reads: d.reads || {}, notifications: storedNotifs, cancelHistory: d.cancelHistory || [], myCards: d.myCards || {}, collectionPublic: !!d.collectionPublic, customCards: Array.isArray(d.customCards) ? d.customCards : [], cardWatch: d.cardWatch && typeof d.cardWatch === "object" ? d.cardWatch : {}, shipping: userData.shipping || {}, points: Number(d.points) || 0, pointHistory: Array.isArray(d.pointHistory) ? d.pointHistory : [], inviteCode: d.inviteCode || "", loginStamps: Array.isArray(d.loginStamps) ? d.loginStamps : [], lastLoginBonusDate: d.lastLoginBonusDate || "", registrationBonusGranted: !!d.registrationBonusGranted, profileBonusGranted: !!d.profileBonusGranted, referredBy: d.referredBy || "" };
+        userData = { firestoreDocument: d, profile: d.profile || {}, blocked: d.blocked || [], likes: d.likes || [], reads: d.reads || {}, notifications: storedNotifs, cancelHistory: d.cancelHistory || [], myCards: d.myCards || {}, collectionPublic: !!d.collectionPublic, customCards: Array.isArray(d.customCards) ? d.customCards : [], cardWatch: d.cardWatch && typeof d.cardWatch === "object" ? d.cardWatch : {}, shipping: userData.shipping || {}, points: Number(d.points) || 0, pointHistory: Array.isArray(d.pointHistory) ? d.pointHistory : [], inviteCode: d.inviteCode || "", loginStamps: Array.isArray(d.loginStamps) ? d.loginStamps : [], lastLoginBonusDate: d.lastLoginBonusDate || "", registrationBonusGranted: !!d.registrationBonusGranted, profileBonusGranted: !!d.profileBonusGranted, referredBy: d.referredBy || "" };
         if (currentUser) {
           document.getElementById("user-name").innerText = getMyDisplayName();
           updateUserAvatar();
+          fillMyPageHeader();
+          refreshProfilePhotoPreview();
         }
         syncTermsRecord(d);
         const adminBtn = document.getElementById("admin-panel-btn"); if (adminBtn) adminBtn.classList.toggle("hidden", !isAdmin());
@@ -3110,6 +3116,23 @@ window.triggerHeartPop = function(button) {
 
     window.openProfileModal = async function(section = "basic") {
       if (!currentUser) return;
+      const openingUid = currentUser.uid;
+      if (profileDataServerConfirmedUid !== openingUid) {
+        try {
+          const snap = await getDocFromServer(doc(db, "users", openingUid));
+          if (currentUser?.uid !== openingUid) return;
+          const data = snap.exists() ? snap.data() : {};
+          userData.profile = data.profile && typeof data.profile === "object" ? data.profile : {};
+          userData.firestoreDocument = data;
+          profileDataUid = openingUid;
+          profileDataServerConfirmedUid = openingUid;
+          window.refreshCurrentProfileUI();
+        } catch (error) {
+          console.error("Profile could not be loaded before editing:", error);
+          showToast("プロフィール情報を取得できませんでした。時間をおいて再度お試しください。", "error");
+          return;
+        }
+      }
       profileSection = section;
       const titles = { basic: "✏️ プロフィール・写真", address: "📦 住所・配送先", paypay: "🔒 アズカリ決済ガイド", push: "📢 プッシュ通知", block: "🚫 ブロック管理" };
       document.getElementById("profile-modal-title").innerText = titles[section] || "設定";
@@ -3125,9 +3148,9 @@ window.triggerHeartPop = function(button) {
       }
       const s = userData.profile || {};
       pendingProfilePhoto = null;
-      document.getElementById("profile-nickname").value = s.nickname || "";
+      document.getElementById("profile-nickname").value = s.nickname || getMyDisplayName();
       const pp = document.getElementById("profile-paypay"); if (pp) pp.value = s.paypay || "";
-      document.getElementById("profile-name").value = s.name || currentUser.displayName || "";
+      document.getElementById("profile-name").value = s.name || getMyDisplayName();
       document.getElementById("profile-zip").value = s.zip ? formatProfileZipDisplay(s.zip) : "";
       document.getElementById("profile-address1").value = s.address1 || "";
       document.getElementById("profile-xid").value = s.xId || s.twitter || s.xUsername || "";
@@ -3137,8 +3160,9 @@ window.triggerHeartPop = function(button) {
       bindProfileZipLookup();
       const preview = document.getElementById("profile-photo-preview");
       const clearBtn = document.getElementById("profile-photo-clear");
-      if (s.photo && isJpegData(s.photo)) {
-        preview.innerHTML = `<img src="${s.photo}" class="w-full h-full object-cover">`;
+      const photo = getMyProfilePhoto();
+      if (photo && isProfilePhotoSource(photo)) {
+        preview.innerHTML = `<img src="${photo}" class="w-full h-full object-cover">`;
         clearBtn.classList.remove("hidden");
       } else {
         preview.innerHTML = "👤"; clearBtn.classList.add("hidden");
@@ -3198,6 +3222,7 @@ window.triggerHeartPop = function(button) {
         };
         if (pendingProfilePhoto !== null) {
           p.photo = pendingProfilePhoto; // "" の場合は写真削除
+          p.photoUpdatedAt = serverTimestamp();
         }
         // 写真を触っていないときは既存 photo を維持（上書きしない）
       } else if (profileSection === "paypay") {
@@ -3226,7 +3251,10 @@ window.triggerHeartPop = function(button) {
             phone: phone || ""
           };
         }
-        if (pendingProfilePhoto !== null) p.photo = pendingProfilePhoto;
+        if (pendingProfilePhoto !== null) {
+          p.photo = pendingProfilePhoto;
+          p.photoUpdatedAt = serverTimestamp();
+        }
       }
 
       try {
@@ -3239,6 +3267,9 @@ window.triggerHeartPop = function(button) {
         if (shippingPatch) mergeShippingIntoLocalProfile(shippingPatch);
         const profileCompleted = hasRegisteredProfileName(currentUser, { profile: mergedPublic });
         await saveUserData({ profile: mergedPublic, profileCompleted });
+        userData.firestoreDocument = { ...(userData.firestoreDocument || {}), profile: mergedPublic };
+        profileDataUid = currentUser.uid;
+        profileDataServerConfirmedUid = currentUser.uid;
         if (profileCompleted) {
           rememberProfileSetupComplete(currentUser.uid);
           window.__profileSetupPromptedUid = null;
@@ -3262,13 +3293,98 @@ window.triggerHeartPop = function(button) {
       if (currentUser) {
         document.getElementById("user-name").innerText = getMyDisplayName();
         updateUserAvatar();
+        fillMyPageHeader();
       }
       updateBadge();
       renderTodoListIfOpen();
       if (currentTrade) { renderRoomAddressBox(); renderRoomPayPayBox(); }
     };
-    function getMyProfile() { return currentUser && userData.profile && Object.keys(userData.profile).length ? userData.profile : null; }
-    function getMyDisplayName() { return getMyProfile()?.nickname || currentUser?.displayName || "匿名ファン"; }
+    function isProfilePhotoSource(value) {
+      return typeof value === "string" && value.length < 1500000 &&
+        (isJpegData(value) ||
+          /^https?:\/\/\S+$/i.test(value) ||
+          /^data:image\/(?:jpeg|png|webp|gif);base64,[A-Za-z0-9+/=]+$/i.test(value));
+    }
+    function getFirestoreProfilePhoto(data) {
+      const profile = data?.profile && typeof data.profile === "object" ? data.profile : {};
+      if (profile.photoUpdatedAt) {
+        return isProfilePhotoSource(profile.photo) ? profile.photo : "";
+      }
+      const aliases = ["avatar", "avatarUrl", "avatarURL", "icon", "iconUrl", "iconURL", "image", "imageUrl", "imageURL", "profilePhoto", "profileImage", "photoUrl", "photoURL"];
+      const explicitCandidates = [profile, data || {}]
+        .flatMap(source => aliases.map(field => source[field]))
+        .filter(isProfilePhotoSource);
+      const photoCandidates = [profile.photo, data?.photo].filter(isProfilePhotoSource);
+      const authPhoto = currentUser?.photoURL || "";
+      return explicitCandidates.find(photo => photo !== authPhoto) ||
+        photoCandidates.find(photo => photo !== authPhoto) ||
+        explicitCandidates[0] || photoCandidates[0] || null;
+    }
+    function getFirestoreProfileName(data) {
+      const profile = data?.profile && typeof data.profile === "object" ? data.profile : {};
+      const fields = ["nickname", "nickName", "username", "userName", "user_name", "displayName", "display_name", "name", "fullName"];
+      const candidates = [profile, data || {}]
+        .flatMap(source => fields.map(field => source[field]))
+        .filter(value => typeof value === "string" && value.trim())
+        .map(value => value.trim());
+      return candidates[0] || "";
+    }
+    function getMyProfile() {
+      return currentUser && profileDataUid === currentUser.uid &&
+        userData.profile && Object.keys(userData.profile).length ? userData.profile : null;
+    }
+    function getMyProfilePhoto() {
+      if (!currentUser) return "";
+      const sameUserData = profileDataUid === currentUser.uid;
+      const data = sameUserData ? (userData.firestoreDocument || { profile: userData.profile }) : {};
+      const storedPhoto = getFirestoreProfilePhoto(data);
+      if (storedPhoto !== null) return storedPhoto;
+      return profileDataServerConfirmedUid === currentUser.uid && isProfilePhotoSource(currentUser.photoURL)
+        ? currentUser.photoURL
+        : "";
+    }
+    function refreshProfilePhotoPreview() {
+      const preview = document.getElementById("profile-photo-preview");
+      const clearButton = document.getElementById("profile-photo-clear");
+      const modal = document.getElementById("profile-modal");
+      if (!preview || modal?.classList.contains("hidden") || pendingProfilePhoto !== null) return;
+      const photo = getMyProfilePhoto();
+      if (photo && isProfilePhotoSource(photo)) {
+        preview.innerHTML = `<img src="${photo}" class="w-full h-full object-cover">`;
+        clearButton?.classList.remove("hidden");
+      } else {
+        preview.innerHTML = "👤";
+        clearButton?.classList.add("hidden");
+      }
+    }
+    function getMyDisplayName() {
+      if (!currentUser) return "匿名ファン";
+      const data = profileDataUid === currentUser.uid
+        ? (userData.firestoreDocument || { profile: userData.profile })
+        : {};
+      const storedName = getFirestoreProfileName(data);
+      if (storedName) return storedName;
+      return profileDataServerConfirmedUid === currentUser.uid
+        ? (String(currentUser.displayName || "").trim() || "匿名ファン")
+        : "匿名ファン";
+    }
+    window.refreshCurrentProfileUI = function(firestoreData) {
+      if (!currentUser) return;
+      if (firestoreData && typeof firestoreData === "object") {
+        userData.firestoreDocument = { ...(userData.firestoreDocument || {}), ...firestoreData };
+        if (firestoreData.profile && typeof firestoreData.profile === "object") {
+          userData.profile = firestoreData.profile;
+        }
+        profileDataUid = currentUser.uid;
+        profileDataServerConfirmedUid = currentUser.uid;
+      }
+      const name = getMyDisplayName();
+      const nameElement = document.getElementById("user-name");
+      if (nameElement) nameElement.textContent = name;
+      updateUserAvatar();
+      fillMyPageHeader();
+      refreshProfilePhotoPreview();
+    };
     function getMyShipping() {
       const fromPrivate = userData.shipping || {};
       const fromProfile = userData.profile || {};
@@ -4107,6 +4223,10 @@ window.login = function() { if (typeof window.loginWithGoogle === "function") re
 
     onAuthStateChanged(auth, (user) => {
   ensureMyPageLoginButton(user);
+      if (currentUser?.uid !== user?.uid) {
+        profileDataUid = null;
+        profileDataServerConfirmedUid = null;
+      }
       currentUser = user; window.currentUser = currentUser; window.currentUser = currentUser; window.currentUser = currentUser;
       const loginBtn = document.getElementById("login-btn"), userProfile = document.getElementById("user-profile");
       if (user) {
@@ -4133,6 +4253,7 @@ window.login = function() { if (typeof window.loginWithGoogle === "function") re
         loginBtn?.classList.add("hidden"); userProfile?.classList.remove("hidden"); document.getElementById("mypage-login-btn")?.classList.add("hidden");
         document.getElementById("user-name").innerText = getMyDisplayName();
         updateUserAvatar();
+        fillMyPageHeader();
         subscribeUserData(); subscribeTrades(); subscribeAutoGoEntries(); subscribeSuspension();
         if (typeof loadPosts === "function") loadPosts(true);
         setTimeout(() => { if (typeof updateUserAvatar === "function") updateUserAvatar(); }, 800);
@@ -4834,7 +4955,7 @@ window.login = function() { if (typeof window.loginWithGoogle === "function") re
             thumb: item.photos.length > 0 ? item.photos[0].thumb : "",
             userId: currentUser.uid,
             userName: getMyDisplayName(),
-            userPhoto: getMyProfile() ? (getMyProfile().photo || "") : "",
+            userPhoto: getMyProfilePhoto(),
             likesCount: 0,
             createdAt: serverTimestamp(),
             deviceId: getOrCreateDeviceId(),
@@ -4936,7 +5057,7 @@ window.login = function() { if (typeof window.loginWithGoogle === "function") re
         const serialRef = await addDoc(collection(db, "posts"), {
           kind: "serial", isBuy, isSell, member, give, want: (isBuy || isSell) ? "" : want, price: (isBuy || isSell) ? price : 0,
           deadline: dl, description: note, status: "active",
-          userId: currentUser.uid, userName: getMyDisplayName(), userPhoto: getMyProfile()?.photo || "",
+          userId: currentUser.uid, userName: getMyDisplayName(), userPhoto: getMyProfilePhoto(),
           likesCount: 0, createdAt: serverTimestamp(),
           deviceId: getOrCreateDeviceId(),
           paymentMethod: "azukari"
@@ -4978,7 +5099,7 @@ window.login = function() { if (typeof window.loginWithGoogle === "function") re
           kind: "group", photoCount: postPhotos.length, thumb: postPhotos.length > 0 ? postPhotos[0].thumb : "",
           isBuy: false, member, give, want: "", price, target, bundle, bundleNote: bundle === "ng" ? "" : bundleNote,
           shipping: ship, deadline: dl, description: desc, status: "active", joinsCount: 0,
-          userId: currentUser.uid, userName: getMyDisplayName(), userPhoto: getMyProfile()?.photo || "",
+          userId: currentUser.uid, userName: getMyDisplayName(), userPhoto: getMyProfilePhoto(),
           likesCount: 0, createdAt: serverTimestamp(),
           deviceId: getOrCreateDeviceId(),
           paymentMethod: "azukari"
@@ -6373,13 +6494,16 @@ window.renderHomeThemeSections = function(entries, cardHtmlById) {
       const _relTime = formatRelativeTimeJa(p.updatedAt || p.createdAt);
       const timeEl = document.getElementById("detail-time");
       if (timeEl) timeEl.textContent = _relTime || "";
-      document.getElementById("detail-user").innerText = p.userName || "";
+      document.getElementById("detail-user").innerText = p.userId === currentUser?.uid
+        ? getMyDisplayName()
+        : (p.userName || "");
       trackPostView(p);
       updateDetailLikeUI(p.id);
       const avatarEl = document.getElementById("detail-user-avatar");
       const placeholder = document.getElementById("detail-user-avatar-placeholder");
-      if (p.userPhoto && isJpegData(p.userPhoto)) {
-        avatarEl.src = p.userPhoto; avatarEl.classList.remove("hidden"); placeholder.classList.add("hidden");
+      const sellerPhoto = p.userId === currentUser?.uid ? getMyProfilePhoto() : p.userPhoto;
+      if (sellerPhoto && isProfilePhotoSource(sellerPhoto)) {
+        avatarEl.src = sellerPhoto; avatarEl.classList.remove("hidden"); placeholder.classList.add("hidden");
       } else {
         avatarEl.classList.add("hidden"); avatarEl.removeAttribute("src"); placeholder.classList.remove("hidden");
       }
@@ -6939,7 +7063,12 @@ window.renderHomeThemeSections = function(entries, cardHtmlById) {
     window.openSellerProfileFromDetail = function() {
       const p = (currentDetailIndex >= 0) ? allPosts[currentDetailIndex] : null;
       if (!p || !p.userId) return;
-      openUserProfile(p.userId, p.userName || "出品者", p.userPhoto || "");
+      const isSelf = p.userId === currentUser?.uid;
+      openUserProfile(
+        p.userId,
+        isSelf ? getMyDisplayName() : (p.userName || "出品者"),
+        isSelf ? getMyProfilePhoto() : (p.userPhoto || "")
+      );
     };
     window.openSellerProfileFromRoom = function() {
       const t = currentTrade; if (!t || !currentUser) return;
@@ -6980,9 +7109,11 @@ window.renderHomeThemeSections = function(entries, cardHtmlById) {
       // 公開中の出品（クライアント側の allPosts から）
       const listings = (allPosts || []).filter(p => p.userId === userId && p.status !== "traded" && !isExpired(p));
 
-      let photo = photoUrl || "";
-      if ((!photo || !isJpegData(photo)) && listings.length) {
-        const hit = listings.find(p => p.userPhoto && isJpegData(p.userPhoto));
+      const isSelf = userId === currentUser?.uid;
+      const profileName = isSelf ? getMyDisplayName() : (displayName || "ユーザー");
+      let photo = isSelf ? getMyProfilePhoto() : (photoUrl || "");
+      if (!isSelf && (!photo || !isProfilePhotoSource(photo)) && listings.length) {
+        const hit = listings.find(p => p.userPhoto && isProfilePhotoSource(p.userPhoto));
         if (hit) photo = hit.userPhoto;
       }
 
@@ -6991,7 +7122,7 @@ window.renderHomeThemeSections = function(entries, cardHtmlById) {
         return [1,2,3,4,5].map(i => i <= r ? "★" : "☆").join("");
       };
 
-      const avatarHtml = (photo && typeof isJpegData === "function" && isJpegData(photo))
+      const avatarHtml = photo && isProfilePhotoSource(photo)
         ? `<img src="${photo}" class="w-14 h-14 rounded-full object-cover border-2 border-white shadow-md">`
         : `<div class="w-14 h-14 rounded-full bg-white/70 border border-white flex items-center justify-center text-2xl shadow-md">👤</div>`;
 
@@ -7027,7 +7158,7 @@ window.renderHomeThemeSections = function(entries, cardHtmlById) {
         <div class="flex items-center gap-3 bg-white/50 border border-white rounded-2xl p-3">
           ${avatarHtml}
           <div class="min-w-0 flex-1">
-            <div class="font-bold text-sm text-gray-900 truncate">${escapeHtml(displayName || "ユーザー")}</div>
+            <div class="font-bold text-sm text-gray-900 truncate">${escapeHtml(profileName)}</div>
             <div class="text-yellow-500 font-bold text-sm mt-0.5">${count ? ("⭐ " + avg.toFixed(1) + "（" + count + "件）") : "評価なし"}</div>
           </div>
         </div>
@@ -7043,7 +7174,7 @@ window.renderHomeThemeSections = function(entries, cardHtmlById) {
           <button type="button" onclick="blockUser(window._profileTarget.id, window._profileTarget.name)" class="py-2.5 rounded-full border border-gray-200 bg-white text-sm text-gray-700">ブロック</button>
           <button type="button" id="seller-notify-btn" onclick="toggleSellerNotify(window._profileTarget.id)" class="py-2.5 rounded-full border border-gray-200 bg-white text-sm text-gray-800">${(userData.watchSellers || []).includes(userId) ? "通知オン" : "通知"}</button>
         </div>` : ""}`;
-      window._profileTarget = { id: userId, name: displayName || "ユーザー" };
+      window._profileTarget = { id: userId, name: profileName };
     };
 
     window.deletePost = async function(index) {
@@ -8680,11 +8811,11 @@ window.renderHomeThemeSections = function(entries, cardHtmlById) {
       const isOwner = currentUser.uid === t.ownerId;
       const otherId = isOwner ? t.applicantId : t.ownerId;
       const name = isOwner ? t.applicantName : t.ownerName;
-      const post = (allPosts || []).find((item) => item.userId === otherId && isJpegData(item.userPhoto));
-      const photo = isJpegData(isOwner ? t.applicantPhoto : t.ownerPhoto)
+      const post = (allPosts || []).find((item) => item.userId === otherId && isProfilePhotoSource(item.userPhoto));
+      const photo = isProfilePhotoSource(isOwner ? t.applicantPhoto : t.ownerPhoto)
         ? (isOwner ? t.applicantPhoto : t.ownerPhoto)
         : post?.userPhoto || "";
-      el.innerHTML = `${isJpegData(photo)
+      el.innerHTML = `${isProfilePhotoSource(photo)
         ? `<img src="${photo}" alt="" class="h-10 w-10 shrink-0 rounded-full border border-gray-200 object-cover">`
         : `<span class="flex h-10 w-10 shrink-0 items-center justify-center rounded-full bg-gray-100 text-lg">👤</span>`}
         <span class="min-w-0 flex-1 text-left"><span class="block text-[11px] text-gray-500">取引相手</span><span class="block truncate text-sm font-semibold text-gray-900">${escapeHtml(name || "相手")}</span></span>
@@ -9317,12 +9448,12 @@ window.openAzukariApp = function() {
         const mine = m.senderId === currentUser.uid;
         const bubble = mine ? "bg-blue-100 text-gray-900" : "bg-gray-100 border border-gray-200 text-gray-900";
         const peerPhoto = mine
-          ? getMyProfile()?.photo
+          ? getMyProfilePhoto()
           : m.senderId === currentTrade?.ownerId
-            ? currentTrade.ownerPhoto || (allPosts || []).find((post) => post.userId === m.senderId && isJpegData(post.userPhoto))?.userPhoto
-            : currentTrade?.applicantPhoto || (allPosts || []).find((post) => post.userId === m.senderId && isJpegData(post.userPhoto))?.userPhoto;
+            ? currentTrade.ownerPhoto || (allPosts || []).find((post) => post.userId === m.senderId && isProfilePhotoSource(post.userPhoto))?.userPhoto
+            : currentTrade?.applicantPhoto || (allPosts || []).find((post) => post.userId === m.senderId && isProfilePhotoSource(post.userPhoto))?.userPhoto;
         const senderLabel = mine ? "" : `<div class="mb-1 text-[11px] font-semibold text-gray-600">${escapeHtml(m.senderName || "取引相手")}</div>`;
-        const avatar = !mine ? `<span class="mt-4 flex h-8 w-8 shrink-0 items-center justify-center overflow-hidden rounded-full bg-gray-200 text-base">${isJpegData(peerPhoto) ? `<img src="${peerPhoto}" alt="" class="h-full w-full object-cover">` : "👤"}</span>` : "";
+        const avatar = !mine ? `<span class="mt-4 flex h-8 w-8 shrink-0 items-center justify-center overflow-hidden rounded-full bg-gray-200 text-base">${isProfilePhotoSource(peerPhoto) ? `<img src="${peerPhoto}" alt="" class="h-full w-full object-cover">` : "👤"}</span>` : "";
         const imgHtml = isJpegData(m.image) ? `<img src="${m.image}" onclick="viewImage(${index})" class="room-message-image cursor-pointer shadow-sm border border-white/70 ${m.text ? 'mb-1.5' : ''}" alt="添付画像を拡大">` : "";
         const dateValue = m.createdAt?.toDate ? m.createdAt.toDate() : new Date(m.createdAt || Date.now());
         const messageTime = Number.isNaN(dateValue.getTime()) ? "" : new Intl.DateTimeFormat("ja-JP", {
