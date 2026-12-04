@@ -12694,31 +12694,60 @@ function getAiCardVectors() {
     const el = document.getElementById(id);
     return !!el && !el.classList.contains("hidden") && el.style.display !== "none";
   };
+  const toRgb = (hex) => [
+    parseInt(hex.slice(1, 3), 16),
+    parseInt(hex.slice(3, 5), 16),
+    parseInt(hex.slice(5, 7), 16)
+  ];
+  const mixRgb = (start, end, progress) => `rgb(${start.map((channel, index) =>
+    Math.round(channel + (end[index] - channel) * progress)
+  ).join(", ")})`;
+  const blueRgb = toRgb(blue);
+  const whiteRgb = toRgb(white);
+  const darkRgb = toRgb("#111827");
+  const searchRgb = toRgb("#F2F4F7");
+
   function updateTopStatusBarColor() {
     const scrollTop = Math.max(0, window.scrollY || document.documentElement.scrollTop || 0);
     const searchPanel = document.getElementById("home-search-panel");
     const hasOpenOverlay = isOpen("notifications-modal") || isOpen("search-page") ||
       isOpen("todo-modal") || header.classList.contains("is-searching") ||
       searchPanel?.getAttribute("aria-hidden") === "false";
-    const isHomeTop = !hasOpenOverlay && document.body.classList.contains("home-tab") && scrollTop <= 5;
-    const progress = hasOpenOverlay || !document.body.classList.contains("home-tab")
+    const isHome = document.body.classList.contains("home-tab");
+    const campaign = document.getElementById("home-event-campaign");
+    const scrollRange = Math.max(1, campaign?.offsetHeight || 200);
+    const progress = hasOpenOverlay || !isHome
       ? 1
-      : Math.min(Math.max(scrollTop / 100, 0), 1);
-    const color = (from, to) => `rgb(${mix(from, to, progress)}, ${mix(from, to, progress)}, ${mix(from, to, progress)})`;
-    header.style.setProperty("--home-header-background", progress ? `rgba(255, 255, 255, ${progress})` : "transparent");
-    header.style.setProperty("--home-header-border", progress ? `1px solid rgba(0, 0, 0, ${progress * 0.08})` : "none");
-    header.style.setProperty("--home-header-shadow", progress ? `0 1px 2px rgba(0, 0, 0, ${progress * 0.06})` : "none");
-    header.style.setProperty("--home-header-search-background", color(255, 245));
-    header.style.setProperty("--home-header-icon-color", color(255, 51));
-    header.style.setProperty("--home-header-ink", color(255, 34));
-    const pageBackground = isHomeTop ? blue : white;
-    document.documentElement.style.backgroundColor = pageBackground;
-    document.body.style.backgroundColor = pageBackground;
+      : Math.min(Math.max(scrollTop / scrollRange, 0), 1);
+    const currentColor = mixRgb(blueRgb, whiteRgb, progress);
+    const iconProgress = progress <= 0.55 ? 0 : (progress - 0.55) / 0.45;
+    const headerSearchProgress = Math.min(progress / 0.55, 1);
+    const searchBackground = mixRgb(whiteRgb, searchRgb, headerSearchProgress);
+    const iconColor = mixRgb(whiteRgb, darkRgb, iconProgress);
+
+    header.style.setProperty("--home-header-background", progress === 0 ? "transparent" : currentColor);
+    header.style.setProperty("--home-header-border", progress === 0 ? "none" : `1px solid rgba(0, 0, 0, ${progress * 0.08})`);
+    header.style.setProperty("--home-header-shadow", progress === 0 ? "none" : `0 1px 2px rgba(0, 0, 0, ${progress * 0.06})`);
+    header.style.setProperty("--home-header-search-background", searchBackground);
+    header.style.setProperty("--home-header-icon-color", iconColor);
+    header.style.setProperty("--home-header-ink", iconColor);
+    document.documentElement.style.backgroundColor = currentColor;
+    document.body.style.backgroundColor = currentColor;
     const themeColor = document.getElementById("theme-color-meta");
-    if (themeColor) themeColor.content = pageBackground;
+    if (themeColor) themeColor.content = currentColor;
   }
+
+  let scrollUpdateScheduled = false;
+  const scheduleScrollUpdate = () => {
+    if (scrollUpdateScheduled) return;
+    scrollUpdateScheduled = true;
+    requestAnimationFrame(() => {
+      scrollUpdateScheduled = false;
+      updateTopStatusBarColor();
+    });
+  };
   window.updateTopStatusBarColor = updateTopStatusBarColor;
-  window.addEventListener("scroll", updateTopStatusBarColor, { passive: true });
+  window.addEventListener("scroll", scheduleScrollUpdate, { passive: true });
   const observeAttributes = (element, attributes) => {
     if (!element) return;
     new MutationObserver(updateTopStatusBarColor).observe(element, {
