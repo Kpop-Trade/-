@@ -412,7 +412,7 @@ function postsEmptyHtml(msg, hint, extraClass = "") {
     let groupJoins = {}, unsubJoins = null, currentTrade = null, roomMessages = [], unsubRoom = null, unsubMsgs = null, unsubTradeShipping = null, roomTradeShipping = {}, roomPaymentLinkData = null, roomPaymentLinkTradeId = "", roomPaymentLinkSubmitting = false;
     let roomLoadTimeout = null, roomLoadToken = 0;
     let roomAddressEditing = false, roomAddressExpanded = null, roomHasRenderedMessages = false;
-    let reviewState = { tradeId: null, done: null }, selectedRating = 0, sendingImage = false, roomBoxKey = null, userData = { profile: {}, blocked: [], likes: [], reads: {}, notifications: [], cancelHistory: [], myCards: {}, collectionPublic: false, customCards: [], cardWatch: {}, points: 0, pointHistory: [], inviteCode: "", loginStamps: [], lastLoginBonusDate: "", lastDailyLotteryDate: "", lastDailyLotteryPoints: 0, registrationBonusGranted: false, profileBonusGranted: false, referredBy: "" };
+    let reviewState = { tradeId: null, done: null }, selectedRating = 0, sendingImage = false, roomBoxKey = null, userData = { profile: {}, blocked: [], likes: [], reads: {}, notifications: [], cancelHistory: [], myCards: {}, myCardDetails: {}, collectionPublic: false, customCards: [], cardWatch: {}, points: 0, pointHistory: [], inviteCode: "", loginStamps: [], lastLoginBonusDate: "", lastDailyLotteryDate: "", lastDailyLotteryPoints: 0, registrationBonusGranted: false, profileBonusGranted: false, referredBy: "" };
     let loginCalendarData = null;
     let dailyBonusRequestUid = null;
     let activePresentCampaigns = [];
@@ -1792,7 +1792,7 @@ window.triggerHeartPop = function(button) {
         if (Array.isArray(d.notifications) && storedNotifs.length !== d.notifications.length) {
           saveUserData({ notifications: storedNotifs }).catch(() => {});
         }
-        userData = { firestoreDocument: d, profile: d.profile || {}, blocked: d.blocked || [], likes: d.likes || [], reads: d.reads || {}, notifications: storedNotifs, cancelHistory: d.cancelHistory || [], myCards: d.myCards || {}, collectionPublic: !!d.collectionPublic, customCards: Array.isArray(d.customCards) ? d.customCards : [], cardWatch: d.cardWatch && typeof d.cardWatch === "object" ? d.cardWatch : {}, shipping: userData.shipping || {}, points: Number(d.points) || 0, pointHistory: Array.isArray(d.pointHistory) ? d.pointHistory : [], inviteCode: d.inviteCode || "", loginStamps: Array.isArray(d.loginStamps) ? d.loginStamps : [], lastLoginBonusDate: d.lastLoginBonusDate || "", lastDailyLotteryDate: d.lastDailyLotteryDate || "", lastDailyLotteryPoints: Number(d.lastDailyLotteryPoints) || 0, registrationBonusGranted: !!d.registrationBonusGranted, profileBonusGranted: !!d.profileBonusGranted, referredBy: d.referredBy || "" };
+        userData = { firestoreDocument: d, profile: d.profile || {}, blocked: d.blocked || [], likes: d.likes || [], reads: d.reads || {}, notifications: storedNotifs, cancelHistory: d.cancelHistory || [], myCards: d.myCards || {}, myCardDetails: d.myCardDetails && typeof d.myCardDetails === "object" ? d.myCardDetails : {}, collectionPublic: !!d.collectionPublic, customCards: Array.isArray(d.customCards) ? d.customCards : [], cardWatch: d.cardWatch && typeof d.cardWatch === "object" ? d.cardWatch : {}, shipping: userData.shipping || {}, points: Number(d.points) || 0, pointHistory: Array.isArray(d.pointHistory) ? d.pointHistory : [], inviteCode: d.inviteCode || "", loginStamps: Array.isArray(d.loginStamps) ? d.loginStamps : [], lastLoginBonusDate: d.lastLoginBonusDate || "", lastDailyLotteryDate: d.lastDailyLotteryDate || "", lastDailyLotteryPoints: Number(d.lastDailyLotteryPoints) || 0, registrationBonusGranted: !!d.registrationBonusGranted, profileBonusGranted: !!d.profileBonusGranted, referredBy: d.referredBy || "" };
         if (currentUser) {
           document.getElementById("user-name").innerText = getMyDisplayName();
           updateUserAvatar();
@@ -4374,7 +4374,7 @@ window.login = function() { if (typeof window.loginWithGoogle === "function") re
         if (typeof loadPosts === "function" && allPosts.length === 0) loadPosts(true);
         if (unsubSusp) { unsubSusp(); unsubSusp = null; }
         document.getElementById("suspended-modal").classList.add("hidden");
-        userData = { profile: {}, blocked: [], likes: [], reads: {}, notifications: [], cancelHistory: [], myCards: {}, collectionPublic: false, customCards: [], cardWatch: {}, points: 0, pointHistory: [], inviteCode: "", loginStamps: [], lastLoginBonusDate: "", lastDailyLotteryDate: "", lastDailyLotteryPoints: 0, registrationBonusGranted: false, profileBonusGranted: false, referredBy: "" }; myTrades = []; myAutoGoEntries = []; updateUserAvatar(); updateBadge(); updateNotifBadge();
+        userData = { profile: {}, blocked: [], likes: [], reads: {}, notifications: [], cancelHistory: [], myCards: {}, myCardDetails: {}, collectionPublic: false, customCards: [], cardWatch: {}, points: 0, pointHistory: [], inviteCode: "", loginStamps: [], lastLoginBonusDate: "", lastDailyLotteryDate: "", lastDailyLotteryPoints: 0, registrationBonusGranted: false, profileBonusGranted: false, referredBy: "" }; myTrades = []; myAutoGoEntries = []; updateUserAvatar(); updateBadge(); updateNotifBadge();
         window.renderRewards();
         prevUnreadCount = -1; prevTradeCountAsOwner = -1;
         window._tradeWatchReady = false;
@@ -15394,6 +15394,14 @@ window.buildAndDownloadCardPackZip = async function() {
       if (c === 1) return "owned";
       return c;
     }
+    function ensureCardRegistrationDate(cardId) {
+      const details = { ...(userData.myCardDetails || {}) };
+      const current = details[cardId] || {};
+      if (!current.registeredAt) {
+        details[cardId] = { ...current, registeredAt: new Date().toISOString().slice(0, 10) };
+      }
+      return details;
+    }
     function getAlbumCards(albumId) {
       const album = ILLIT_CARD_ALBUMS.find(a => a.id === albumId);
       if (!album) return [];
@@ -15579,6 +15587,15 @@ window.buildAndDownloadCardPackZip = async function() {
     function renderMyCardsList() {
       const el = document.getElementById("mycards-list");
       if (!el) return;
+      if (!el.dataset.cardTapBound) {
+        el.addEventListener("click", event => {
+          const target = event.target instanceof Element ? event.target.closest("button[data-card-id]") : null;
+          if (!target || !el.contains(target)) return;
+          event.preventDefault();
+          window.openCardDetailModal(target.dataset.cardId);
+        });
+        el.dataset.cardTapBound = "true";
+      }
       const allAlbumCards = getAlbumCards(myCardsAlbum);
       const norm = s => String(s || "").split(/[ (]/)[0];
       const rateCards = myCardsMember === "ALL"
@@ -15618,14 +15635,15 @@ window.buildAndDownloadCardPackZip = async function() {
             const watching = !!(userData.cardWatch || {})[c.id];
             const isListing = listingCardIds.has(c.id);
             const nameLabel = String(c.member || "").split(/[ (]/)[0] || "";
+            const displayName = (userData.myCardDetails || {})[c.id]?.name || c.name;
             const pocketClass = isOwned ? "is-owned" : (isWant ? "is-want" : "is-missing");
             const imgHtml = photo
-              ? `<img src="${escapeHtml(photo)}" loading="lazy" decoding="async" alt="${escapeHtml(c.name)}" width="110" height="170" style="filter:none;-webkit-filter:none;opacity:1">`
-              : `<div class="binder-fallback"><span>🃏</span><span>${escapeHtml(nameLabel || c.name || "")}</span></div>`;
+              ? `<img src="${escapeHtml(photo)}" loading="lazy" decoding="async" alt="${escapeHtml(displayName)}" width="110" height="170" style="filter:none;-webkit-filter:none;opacity:1">`
+              : `<div class="binder-fallback"><span>🃏</span><span>${escapeHtml(nameLabel || displayName || "")}</span></div>`;
             const countPill = isOwned && count >= 2
               ? `<span class="binder-count-pill">×${count}</span>`
               : (isOwned ? `<span class="binder-count-pill" style="background:rgba(16,185,129,.9)">✓</span>` : (isWant ? `<span class="binder-count-pill" style="background:rgba(236,72,153,.9)">欲</span>` : `<span class="binder-count-pill" style="background:rgba(0,0,0,.4)">未</span>`));
-            return `<button type="button" data-card-id="${escapeHtml(c.id)}" onclick="openCardDetailModal('${escapeHtml(c.id)}')" class="binder-pocket ${pocketClass}" aria-label="${escapeHtml(c.name)}">
+            return `<button type="button" data-card-id="${escapeHtml(c.id)}" class="binder-pocket ${pocketClass}" aria-label="${escapeHtml(displayName)}">
               ${isListing ? `<span class="binder-listing-tag">出品中</span>` : ""}
               ${imgHtml}
               ${countPill}
@@ -15638,20 +15656,30 @@ window.buildAndDownloadCardPackZip = async function() {
     }
 
     window.openCardDetailModal = function(cardId) {
+      if (!cardId || !findCardById(cardId)) return;
       detailCardId = cardId;
+      detailEditing = false;
       renderCardDetailModal();
       const modal = document.getElementById("card-detail-modal");
-      if (modal) modal.classList.remove("hidden");
+      if (modal) {
+        modal.classList.remove("hidden");
+        modal.setAttribute("aria-hidden", "false");
+      }
     };
 
     window.closeCardDetailModal = function() {
       detailCardId = null;
+      detailEditing = false;
       const modal = document.getElementById("card-detail-modal");
-      if (modal) modal.classList.add("hidden");
+      if (modal) {
+        modal.classList.add("hidden");
+        modal.setAttribute("aria-hidden", "true");
+      }
     
       if (typeof renderMyCardsPieCharts === "function") renderMyCardsPieCharts();
     };
 
+    let detailEditing = false;
     function renderCardDetailModal() {
       if (!detailCardId) return;
       const found = findCardById(detailCardId);
@@ -15664,13 +15692,28 @@ window.buildAndDownloadCardPackZip = async function() {
       const isCustom = !!card.custom;
       const photo = getCardPhoto(card.id);
       const watching = !!(userData.cardWatch || {})[card.id];
+      const details = (userData.myCardDetails || {})[card.id] || {};
+      const displayName = details.name || card.name || "";
+      const rarity = details.rarity || card.rarity || card.rare || card.cardRarity || "未登録";
+      const registeredDate = details.registeredAt || card.registeredAt || card.createdAt || "";
+      const dateObject = registeredDate && typeof registeredDate.toDate === "function"
+        ? registeredDate.toDate()
+        : (typeof registeredDate === "number"
+          ? new Date(registeredDate < 1000000000000 ? registeredDate * 1000 : registeredDate)
+          : (registeredDate ? new Date(registeredDate) : null));
+      const registeredDateLabel = dateObject && !Number.isNaN(dateObject.getTime())
+        ? new Intl.DateTimeFormat("ja-JP", { year: "numeric", month: "2-digit", day: "2-digit" }).format(dateObject)
+        : "記録なし";
+      const registeredDateInput = dateObject && !Number.isNaN(dateObject.getTime())
+        ? dateObject.toISOString().slice(0, 10)
+        : "";
 
       const bigImg = photo
-        ? `<div class="binder-holo w-48 mx-auto aspect-[55/85] rounded-2xl overflow-hidden shadow-lg border-2 border-white bg-white" id="binder-holo-card">
-             <img src="${escapeHtml(photo)}" alt="${escapeHtml(card.name)}" loading="eager" decoding="async">
+        ? `<button type="button" class="binder-detail-image binder-holo mx-auto rounded-2xl overflow-hidden shadow-lg border-2 border-white bg-white" id="binder-holo-card" onclick="toggleCardDetailImageZoom()" aria-label="カード画像を拡大・縮小">
+             <img src="${escapeHtml(photo)}" alt="${escapeHtml(displayName)}" loading="eager" decoding="async">
              <span class="binder-holo-sheen" aria-hidden="true"></span>
-           </div>`
-        : `<div class="w-48 mx-auto aspect-[55/85] rounded-2xl bg-gradient-to-br from-purple-50 to-pink-50 border-2 border-white shadow-inner flex flex-col items-center justify-center text-purple-300">
+           </button>`
+        : `<div class="binder-detail-image mx-auto rounded-2xl bg-gradient-to-br from-purple-50 to-pink-50 border-2 border-white shadow-inner flex flex-col items-center justify-center text-purple-300">
              <span class="text-4xl mb-1">🃏</span>
              <span class="text-xs text-gray-400">画像未登録</span>
            </div>`;
@@ -15689,9 +15732,37 @@ window.buildAndDownloadCardPackZip = async function() {
           ${bigImg}
           <div class="text-center space-y-0.5">
             <div class="text-[12px] text-gray-600">${escapeHtml(album.name || "")}${card.member ? "　" + escapeHtml(String(card.member).split(/[ (]/)[0]) : ""}</div>
-            <h3 class="text-base font-bold text-gray-900">${escapeHtml(card.name)}</h3>
+            <h3 class="text-base font-bold text-gray-900">${escapeHtml(displayName)}</h3>
             <div class="pt-0.5"><button type="button" onclick="navigator.clipboard?.writeText('${escapeHtml(card.id)}');this.textContent='ID: ${escapeHtml(card.id)} (コピー済)'" class="inline-block text-[11px] font-mono text-gray-500 bg-gray-100 hover:bg-gray-200 px-2 py-0.5 rounded-md border border-gray-200">ID: ${escapeHtml(card.id)}</button></div>
           </div>
+
+          ${detailEditing ? `
+            <div class="space-y-2 rounded-xl border border-gray-200 bg-white/70 p-3">
+              <label class="block text-[11px] font-bold text-gray-600">カード名
+                <input id="card-detail-edit-name" maxlength="80" value="${escapeHtml(displayName)}" class="mt-1 w-full rounded-lg border border-gray-200 bg-white px-3 py-2 text-sm text-gray-900">
+              </label>
+              <label class="block text-[11px] font-bold text-gray-600">レアリティ
+                <input id="card-detail-edit-rarity" maxlength="40" value="${escapeHtml(details.rarity || card.rarity || card.rare || card.cardRarity || "")}" placeholder="例：通常、レア" class="mt-1 w-full rounded-lg border border-gray-200 bg-white px-3 py-2 text-sm text-gray-900">
+              </label>
+              <label class="block text-[11px] font-bold text-gray-600">登録日
+                <input id="card-detail-edit-date" type="date" value="${registeredDateInput}" class="mt-1 w-full rounded-lg border border-gray-200 bg-white px-3 py-2 text-sm text-gray-900">
+              </label>
+              <label class="block text-[11px] font-bold text-gray-600">メモ
+                <textarea id="card-detail-edit-memo" maxlength="500" rows="3" placeholder="カードの状態や保管場所など" class="mt-1 w-full resize-y rounded-lg border border-gray-200 bg-white px-3 py-2 text-sm text-gray-900">${escapeHtml(details.memo || "")}</textarea>
+              </label>
+              <div class="flex gap-2">
+                <button type="button" onclick="cancelCardDetailsEdit()" class="flex-1 rounded-lg border border-gray-200 bg-white py-2 text-xs font-bold text-gray-600">キャンセル</button>
+                <button type="button" onclick="saveCardDetailsEdit()" class="flex-1 rounded-lg bg-gray-900 py-2 text-xs font-bold text-white">保存</button>
+              </div>
+            </div>
+          ` : `
+            <div class="space-y-1 rounded-xl border border-gray-200 bg-white/70 p-3 text-xs">
+              <div class="flex justify-between gap-3"><span class="shrink-0 text-gray-500">レアリティ</span><span class="text-right font-medium text-gray-800">${escapeHtml(rarity)}</span></div>
+              <div class="flex justify-between gap-3"><span class="shrink-0 text-gray-500">登録日</span><span class="text-right font-medium text-gray-800">${escapeHtml(registeredDateLabel)}</span></div>
+              <div class="pt-1 text-gray-500">メモ</div>
+              <div class="whitespace-pre-wrap break-words text-gray-800">${escapeHtml(details.memo || "メモはありません")}</div>
+            </div>
+          `}
 
           <div class="space-y-1.5">
             <div class="text-[11px] font-bold text-gray-600 px-0.5">所持ステータス</div>
@@ -15719,17 +15790,99 @@ window.buildAndDownloadCardPackZip = async function() {
             <span>${watching ? "🔔 出品通知 ON（出品されたら通知）" : "🔕 出品されたら通知を受け取る"}</span>
           </button>
 
-          <button type="button" onclick="searchCardInListings('${escapeHtml(card.name)}')" class="w-full py-2.5 rounded-xl bg-teal-50 text-teal-700 border border-teal-200 font-bold text-xs hover:bg-teal-100 transition">
-            🔍 このトレカの現在の出品を探す
-          </button>
-          <button type="button" onclick="sellThisCard('${escapeHtml(card.id)}')" class="w-full py-2.5 rounded-xl bg-[#ff4d4f] text-white font-bold text-xs">
-            このトレカを出品する
-          </button>
-
-          ${isCustom ? `<button type="button" onclick="removeCustomCardFromDetail('${escapeHtml(card.id)}')" class="w-full py-1.5 text-[11px] text-red-500 underline">このカスタムカードを削除</button>` : ""}
+          ${detailEditing ? "" : `
+            <button type="button" onclick="searchCardByIdFromDetail('${escapeHtml(card.id)}')" class="w-full py-2.5 rounded-xl bg-teal-50 text-teal-700 border border-teal-200 font-bold text-xs hover:bg-teal-100 transition">
+              🔍 このトレカの現在の出品を探す
+            </button>
+            <div class="grid grid-cols-2 gap-2">
+              <button type="button" onclick="sellThisCard('${escapeHtml(card.id)}')" class="py-2.5 rounded-xl bg-[#ff4d4f] text-white font-bold text-xs">このトレカを出品</button>
+              <button type="button" onclick="tradeThisCard('${escapeHtml(card.id)}')" class="py-2.5 rounded-xl bg-indigo-600 text-white font-bold text-xs">交換に出す</button>
+            </div>
+            <div class="grid grid-cols-2 gap-2">
+              <button type="button" onclick="startCardDetailsEdit()" class="rounded-xl border border-gray-200 bg-white py-2.5 text-xs font-bold text-gray-700">情報を編集</button>
+              ${(st !== "none" || isCustom) ? `<button type="button" onclick="removeCardFromCollection('${escapeHtml(card.id)}')" class="rounded-xl border border-red-200 bg-red-50 py-2.5 text-xs font-bold text-red-600">削除</button>` : ""}
+            </div>
+          `}
         </div>`;
       if (typeof window.bindBinderHolo === "function") window.bindBinderHolo();
     }
+
+    window.toggleCardDetailImageZoom = function() {
+      document.getElementById("binder-holo-card")?.classList.toggle("is-zoomed");
+    };
+    window.startCardDetailsEdit = function() {
+      detailEditing = true;
+      renderCardDetailModal();
+      document.getElementById("card-detail-edit-name")?.focus();
+    };
+    window.cancelCardDetailsEdit = function() {
+      detailEditing = false;
+      renderCardDetailModal();
+    };
+    window.saveCardDetailsEdit = async function() {
+      if (!currentUser || !detailCardId) return;
+      const found = findCardById(detailCardId);
+      if (!found) return;
+      const name = document.getElementById("card-detail-edit-name")?.value.trim();
+      if (!name) {
+        showToast("カード名を入力してください", "error");
+        return;
+      }
+      const previous = userData.myCardDetails || {};
+      const details = { ...previous };
+      details[detailCardId] = {
+        ...(details[detailCardId] || {}),
+        name: name === found.card.name ? "" : name,
+        rarity: document.getElementById("card-detail-edit-rarity")?.value.trim() || "",
+        registeredAt: document.getElementById("card-detail-edit-date")?.value || "",
+        memo: document.getElementById("card-detail-edit-memo")?.value.trim() || ""
+      };
+      userData.myCardDetails = details;
+      detailEditing = false;
+      renderCardDetailModal();
+      renderMyCardsList();
+      try {
+        await saveUserData({ myCardDetails: details });
+        showToast("カード情報を保存しました", "success");
+      } catch (error) {
+        console.error("Myトレカ情報の保存に失敗しました:", error);
+        userData.myCardDetails = previous;
+        detailEditing = true;
+        renderCardDetailModal();
+        showToast("カード情報の保存に失敗しました", "error");
+      }
+    };
+
+    window.removeCardFromCollection = async function(cardId) {
+      if (!currentUser || !cardId) return;
+      if (!(await appConfirm("このカードをMyトレカから削除しますか？", "削除する", true))) return;
+      const previousCards = userData.myCards || {};
+      const previousDetails = userData.myCardDetails || {};
+      const previousCustomCards = userData.customCards || [];
+      const cards = { ...previousCards };
+      const details = { ...previousDetails };
+      const customCards = previousCustomCards.filter(card => card.id !== cardId);
+      delete cards[cardId];
+      delete details[cardId];
+      userData.myCards = cards;
+      userData.myCardDetails = details;
+      userData.customCards = customCards;
+      renderMyCardsList();
+      renderMyCardsShareStats();
+      try {
+        await saveUserData({ myCards: cards, myCardDetails: details, customCards });
+        closeCardDetailModal();
+        showToast("Myトレカから削除しました", "success");
+      } catch (error) {
+        console.error("Myトレカの削除に失敗しました:", error);
+        userData.myCards = previousCards;
+        userData.myCardDetails = previousDetails;
+        userData.customCards = previousCustomCards;
+        renderMyCardsList();
+        renderMyCardsShareStats();
+        showToast("削除に失敗しました", "error");
+      }
+    };
 
     window.adjustCardCount = async function(cardId, delta) {
       if (!currentUser || !cardId) return;
@@ -15742,6 +15895,11 @@ window.buildAndDownloadCardPackZip = async function() {
       }
       next = Math.max(0, Math.min(99, next));
       const map = { ...(userData.myCards || {}) };
+      let details = userData.myCardDetails || {};
+      if (next > 0 && st !== "owned" && !(details[cardId] || {}).registeredAt) {
+        details = ensureCardRegistrationDate(cardId);
+        userData.myCardDetails = details;
+      }
       const enc = encodeOwnedCount(next);
       if (enc == null) {
         if (st === "want") map[cardId] = "want";
@@ -15753,7 +15911,7 @@ window.buildAndDownloadCardPackZip = async function() {
       renderCardDetailModal();
       renderMyCardsList();
       renderMyCardsShareStats();
-      try { await saveUserData({ myCards: map }); } catch (e) { showToast("保存に失敗しました", "error"); }
+      try { await saveUserData({ myCards: map, myCardDetails: details }); } catch (e) { showToast("保存に失敗しました", "error"); }
     };
 
     window.sellThisCard = async function(cardId) {
@@ -15762,9 +15920,20 @@ window.buildAndDownloadCardPackZip = async function() {
       await openPostModal("card_sell");
       if (typeof selectPostCard === "function") selectPostCard(cardId);
     };
+    window.tradeThisCard = async function(cardId) {
+      if (typeof closeCardDetailModal === "function") closeCardDetailModal();
+      if (typeof openPostModal !== "function") return;
+      await openPostModal("exchange");
+      if (typeof selectPostCard === "function") selectPostCard(cardId);
+    };
     window.setCardStatusFromDetail = async function(cardId, nextStatus) {
       if (!currentUser) return;
       const map = { ...(userData.myCards || {}) };
+      let details = userData.myCardDetails || {};
+      if (nextStatus === "owned" && getCardStatus(cardId) !== "owned" && !(details[cardId] || {}).registeredAt) {
+        details = ensureCardRegistrationDate(cardId);
+        userData.myCardDetails = details;
+      }
       if (nextStatus === "none") delete map[cardId];
       else if (nextStatus === "owned") {
         const cur = getCardCount(cardId);
@@ -15774,7 +15943,7 @@ window.buildAndDownloadCardPackZip = async function() {
       renderCardDetailModal();
       renderMyCardsList();
       renderMyCardsShareStats();
-      try { await saveUserData({ myCards: map }); } catch (e) { showToast("保存に失敗しました", "error"); }
+      try { await saveUserData({ myCards: map, myCardDetails: details }); } catch (e) { showToast("保存に失敗しました", "error"); }
     };
 
     window.closeBinderShareModal = function() {
@@ -15910,8 +16079,7 @@ window.buildAndDownloadCardPackZip = async function() {
     }
 
     window.removeCustomCardFromDetail = async function(cardId) {
-      closeCardDetailModal();
-      await removeCustomCard(cardId);
+      await window.removeCardFromCollection(cardId);
     };
 
     window.searchCardInListings = function(cardName) {
@@ -15921,6 +16089,12 @@ window.buildAndDownloadCardPackZip = async function() {
       if (searchEl) searchEl.value = cardName;
       setSearch(cardName);
       showToast(`「${cardName}」で絞り込みました`, "info");
+    };
+    window.searchCardByIdFromDetail = function(cardId) {
+      const found = findCardById(cardId);
+      if (!found) return;
+      const details = (userData.myCardDetails || {})[cardId] || {};
+      window.searchCardInListings(details.name || found.card.name);
     };
 
     window.toggleCardWatch = async function(cardId) {
@@ -15979,13 +16153,15 @@ window.buildAndDownloadCardPackZip = async function() {
       const id = "custom_" + Date.now() + "_" + Math.random().toString(36).slice(2, 6);
       const list = [...(userData.customCards || [])];
       list.push({ id, name, member, albumId, custom: true });
+      const details = { ...(userData.myCardDetails || {}), [id]: { registeredAt: new Date().toISOString().slice(0, 10) } };
       userData.customCards = list;
       userData.myCards = { ...(userData.myCards || {}), [id]: "owned" };
+      userData.myCardDetails = details;
       closeAddCustomCard();
       myCardsAlbum = albumId;
       renderMyCardsAlbumTabs();
       renderMyCardsList();
-      try { await saveUserData({ customCards: list, myCards: userData.myCards }); showToast("追加しました", "success"); }
+      try { await saveUserData({ customCards: list, myCards: userData.myCards, myCardDetails: details }); showToast("追加しました", "success"); }
       catch (e) { showToast("保存に失敗しました", "error"); }
     };
     window.removeCustomCard = async function(cardId) {

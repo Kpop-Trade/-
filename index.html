@@ -12814,9 +12814,12 @@ function getAiCardVectors() {
   </div>
 
   <!-- トレカ拡大・所持/通知設定モーダル -->
-  <div id="card-detail-modal" class="hidden fixed inset-0 z-[75] modal-backdrop flex items-center justify-center p-4" onclick="if(event.target===this) closeCardDetailModal()">
-    <div class="liquid-glass-heavy rounded-[2rem] max-w-sm w-full p-5 space-y-4 shadow-2xl border border-white relative max-h-[92vh] overflow-y-auto">
-      <button onclick="closeCardDetailModal()" class="absolute top-3.5 right-3.5 w-8 h-8 rounded-full bg-white/80 text-gray-600 flex items-center justify-center font-bold shadow-sm hover:bg-white z-10">✕</button>
+  <div id="card-detail-modal" class="hidden fixed inset-0 z-[9999] modal-backdrop flex items-center justify-center card-detail-modal" role="dialog" aria-modal="true" aria-hidden="true" aria-label="Myトレカ詳細" onclick="if(event.target===this) closeCardDetailModal()">
+    <div class="liquid-glass-heavy card-detail-dialog rounded-[2rem] max-w-sm w-full p-5 space-y-4 shadow-2xl border border-white relative">
+      <div class="card-detail-dialog-header">
+        <h3 class="text-sm font-bold text-gray-800">Myトレカ詳細</h3>
+        <button type="button" onclick="closeCardDetailModal()" aria-label="閉じる" class="w-8 h-8 rounded-full bg-white text-gray-600 flex items-center justify-center font-bold shadow-sm">✕</button>
+      </div>
       <div id="card-detail-body"></div>
     </div>
   </div>
