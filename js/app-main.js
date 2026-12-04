@@ -1603,9 +1603,37 @@ window.triggerHeartPop = function(button) {
         if (placeholder) placeholder.classList.remove("hidden");
       }
     }
+    function hasRegisteredProfileName(user, data) {
+      const profile = data.profile && typeof data.profile === "object" ? data.profile : {};
+      const authNames = Array.isArray(user?.providerData) ? user.providerData.map((provider) => provider?.displayName) : [];
+      return [
+        data.username, data.userName, data.displayName, data.name, data.nickname,
+        profile.username, profile.userName, profile.displayName, profile.name, profile.nickname,
+        user?.displayName, ...authNames
+      ].some((name) => typeof name === "string" && name.trim().length > 0);
+    }
+    function handleInitialProfileSetup(user, snap) {
+      if (!user || currentUser?.uid !== user.uid) return;
+      const data = snap.exists() ? snap.data() : {};
+      if (hasRegisteredProfileName(user, data)) {
+        if (data.profileCompleted !== true) {
+          setDoc(doc(db, "users", user.uid), { profileCompleted: true }, { merge: true })
+            .catch((error) => console.warn("Profile completion flag could not be updated:", error?.code || error));
+        }
+        return;
+      }
+      if (data.profileCompleted === true) {
+        setDoc(doc(db, "users", user.uid), { profileCompleted: false }, { merge: true })
+          .catch((error) => console.warn("Profile completion flag could not be updated:", error?.code || error));
+      }
+      if (typeof window.openProfileModal !== "function" || window.__profileSetupPromptedUid === user.uid) return;
+      window.__profileSetupPromptedUid = user.uid;
+      window.openProfileModal("basic");
+    }
     function subscribeUserData() {
       if (unsubUser) unsubUser();
-      const ref = doc(db, "users", currentUser.uid);
+      const subscribedUser = currentUser;
+      const ref = doc(db, "users", subscribedUser.uid);
       unsubUser = onSnapshot(ref, (snap) => {
         const d = snap.exists() ? snap.data() : {};
         if (d.migrated === undefined && !migratingLocal) {
@@ -1629,6 +1657,7 @@ window.triggerHeartPop = function(button) {
           saveUserData({ notifications: storedNotifs }).catch(() => {});
         }
         userData = { profile: d.profile || {}, blocked: d.blocked || [], likes: d.likes || [], reads: d.reads || {}, notifications: storedNotifs, cancelHistory: d.cancelHistory || [], myCards: d.myCards || {}, collectionPublic: !!d.collectionPublic, customCards: Array.isArray(d.customCards) ? d.customCards : [], cardWatch: d.cardWatch && typeof d.cardWatch === "object" ? d.cardWatch : {}, shipping: userData.shipping || {}, points: Number(d.points) || 0, pointHistory: Array.isArray(d.pointHistory) ? d.pointHistory : [], inviteCode: d.inviteCode || "", loginStamps: Array.isArray(d.loginStamps) ? d.loginStamps : [], lastLoginBonusDate: d.lastLoginBonusDate || "", registrationBonusGranted: !!d.registrationBonusGranted, profileBonusGranted: !!d.profileBonusGranted, referredBy: d.referredBy || "" };
+        handleInitialProfileSetup(subscribedUser, snap);
         if (currentUser) {
           document.getElementById("user-name").innerText = getMyDisplayName();
           updateUserAvatar();
@@ -3150,7 +3179,8 @@ window.triggerHeartPop = function(button) {
         const mergedPublic = stripShippingFromProfile({ ...prev, ...p });
         userData.profile = mergedPublic;
         if (shippingPatch) mergeShippingIntoLocalProfile(shippingPatch);
-        await saveUserData({ profile: mergedPublic });
+        const profileCompleted = hasRegisteredProfileName(currentUser, { profile: mergedPublic });
+        await saveUserData({ profile: mergedPublic, profileCompleted });
       } catch (e) {
         console.error(e);
         return /* alert hidden */ console.log("失敗しました。\n" + (e?.code || e?.message || ""));
@@ -4082,6 +4112,7 @@ window.login = function() { if (typeof window.loginWithGoogle === "function") re
         if (typeof window.closeGoogleLoginHelp === "function") window.closeGoogleLoginHelp();
         syncFirstVisitWelcome();
       } else {
+        window.__profileSetupPromptedUid = null;
         dailyBonusRequestUid = null;
         loginCalendarData = null;
         window.closeLoginCalendar();
