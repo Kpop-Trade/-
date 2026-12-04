@@ -45,11 +45,7 @@
   const ctx = () => window.__hqContext || {};
   const roomIdOf = () => String(ctx().tradeId || ctx().trade?.id || "");
   const currentUid = () => window.currentUser?.uid || window.firebase?.auth?.()?.currentUser?.uid || "";
-  let stream = null, timer = null, pendingQr = null, pendingPaymentQr = null, finishingHandover = false, appliedRole = null, appliedRoomId = "";
-  const paymentQrTokens = new Map();
-  function isManagedPaymentQrTrade(trade = ctx().trade) {
-    return !!(trade && trade.paymentFlowVersion === 1 && trade.isSell === true && trade.fulfillmentMethod === "in_person_qr");
-  }
+  let stream = null, timer = null, pendingQr = null, finishingHandover = false, appliedRole = null, appliedRoomId = "";
   function showMessage(message, isError, canRetry = false, isLoading = false) {
     const el = document.getElementById("hq-msg");
     if (el) {
@@ -101,16 +97,12 @@
     const body = document.getElementById("hq-body");
     const panel = document.getElementById("hq-panel");
     const trade = ctx().trade;
-    if (trade?.paymentFlowVersion === 1 && trade.isSell === true && trade.fulfillmentMethod !== "in_person_qr") {
+    if (trade && (trade.isBuy || trade.isSell || trade.kind === "group" || trade.isBundleRequest)) {
       stopCam();
       panel?.classList.add("hidden");
       return;
     }
     panel?.classList.remove("hidden");
-    if (isManagedPaymentQrTrade(trade)) {
-      applyManagedPaymentQrRole(trade);
-      return;
-    }
     if (!body || body.classList.contains("hidden")) return;
     const sV = document.getElementById("hq-view-s"), bV = document.getElementById("hq-view-b");
     if (!sV || !bV) return;
@@ -135,14 +127,13 @@
       bV.classList.remove("hidden"); sV.classList.add("hidden");
     }
   }
-  async function makeQrNode(data, allowRemoteFallback = true) {
+  async function makeQrNode(data) {
     try {
       await load("https://cdn.jsdelivr.net/npm/qrcode@1.5.3/build/qrcode.min.js", "QRCode");
       const canvas = document.createElement("canvas");
       await window.QRCode.toCanvas(canvas, data, { width: 168, margin: 1 });
       return canvas;
     } catch (error) {
-      if (!allowRemoteFallback) throw error;
       const image = document.createElement("img");
       image.alt = "手渡し確認QRコード";
       image.className = "w-40 h-40";
@@ -157,155 +148,6 @@
       });
       return image;
     }
-  }
-  async function drawPaymentQr(tradeId) {
-    const wrap = document.getElementById("hq-qr");
-    if (!tradeId || !wrap) return;
-    if (wrap.dataset.paymentQrTradeId === tradeId && wrap.querySelector("canvas")) return;
-    if (pendingPaymentQr?.tradeId === tradeId) return pendingPaymentQr.promise;
-    wrap.removeAttribute("data-payment-qr-trade-id");
-    showMessage("認証QRを準備しています...", false, false, true);
-    const task = (async () => {
-      let token = paymentQrTokens.get(tradeId);
-      if (!token) {
-        const issueToken = window.__autoGoRefs?.issueTradePaymentQrToken;
-        if (typeof issueToken !== "function") throw new Error("QR認証を利用できません。再読み込みしてください。");
-        const result = await issueToken({ tradeId });
-        token = String(result?.data?.token || "");
-        if (!/^[a-f0-9]{64}$/.test(token)) throw new Error("QR認証コードを取得できませんでした。");
-        paymentQrTokens.set(tradeId, token);
-      }
-      const data = JSON.stringify({ app: "kpop-trade", type: "payment_unlock", tradeId, token });
-      const node = await makeQrNode(data, false);
-      if (roomIdOf() !== tradeId || !isManagedPaymentQrTrade(ctx().trade) || ctx().trade.paymentStatus !== "locked_qr_pending") return;
-      wrap.replaceChildren(node);
-      wrap.dataset.paymentQrTradeId = tradeId;
-      const codeLabel = document.getElementById("hq-code-label");
-      if (codeLabel) codeLabel.textContent = "手動認証コード（カメラが使えない場合）";
-      const code = document.getElementById("hq-pin");
-      if (code) code.textContent = token.match(/.{1,4}/g).join("-");
-      showMessage("購入者の認証QRコードを出品者に読み取ってもらってください。", false);
-    })().catch((error) => {
-      wrap.replaceChildren();
-      showMessage(error.message || "認証QRを表示できませんでした。", true, true);
-      console.error("Payment QR could not be displayed:", error);
-    }).finally(() => {
-      if (pendingPaymentQr?.tradeId === tradeId) pendingPaymentQr = null;
-      clearMessageSpinner();
-    });
-    pendingPaymentQr = { tradeId, promise: task };
-    return task;
-  }
-  async function completePaymentQr(tradeId, token) {
-    const trade = ctx().trade || {};
-    const buyerId = trade.isBuy === true ? trade.ownerId : trade.applicantId;
-    const sellerId = trade.isBuy === true ? trade.applicantId : trade.ownerId;
-    if (!currentUid() || currentUid() !== sellerId || trade.id !== tradeId || !isManagedPaymentQrTrade(trade) ||
-        trade.status !== "shipping" || trade.paymentStatus !== "locked_qr_pending" || !/^[a-f0-9]{64}$/i.test(token)) {
-      showMessage("この取引のQR認証を確認できません。", true);
-      return;
-    }
-    if (finishingHandover) return;
-    finishingHandover = true;
-    stopCam();
-    showMessage("QR認証を検証しています...", false, false, true);
-    try {
-      const unlock = window.__autoGoRefs?.unlockTradePaymentQr;
-      if (typeof unlock !== "function") throw new Error("QR認証機能を利用できません。");
-      await unlock({ tradeId, token: token.toLowerCase() });
-      paymentQrTokens.delete(tradeId);
-      trade.paymentStatus = "unlocked_completed";
-      trade.status = "completed";
-      const pin = document.getElementById("hq-pin");
-      if (pin) pin.textContent = "";
-      showMessage("✅ QR認証完了・ロックが解除されました", false);
-      if (typeof window.showToast === "function") window.showToast("QR認証が完了し、送金リンクを公開しました", "success");
-      applyRoleOnly();
-    } catch (error) {
-      console.error("Payment QR unlock failed:", error);
-      showMessage("QR認証に失敗しました。コードと取引状態を確認してください。", true);
-    } finally {
-      finishingHandover = false;
-      clearMessageSpinner();
-    }
-  }
-  function applyManagedPaymentQrRole(trade) {
-    const body = document.getElementById("hq-body");
-    const sellerView = document.getElementById("hq-view-s");
-    const buyerView = document.getElementById("hq-view-b");
-    const uid = currentUid();
-    const buyerId = trade.isBuy === true ? trade.ownerId : trade.applicantId;
-    const sellerId = trade.isBuy === true ? trade.applicantId : trade.ownerId;
-    const isBuyer = uid === buyerId;
-    const pending = trade.status === "shipping" && trade.paymentStatus === "locked_qr_pending";
-    const toggle = document.getElementById("hq-toggle");
-    const title = document.getElementById("hq-title");
-    const description = document.getElementById("hq-description");
-    if (title) title.textContent = isBuyer && pending
-      ? "対面受け取り用 認証QRコード"
-      : "🤝 対面受け取り（QR認証）";
-    if (description) description.textContent = "購入者の認証QRを出品者が読み取ると送金リンクが公開されます。";
-    if (toggle) {
-      toggle.textContent = pending
-        ? (isBuyer ? "認証QRを表示" : "対面受け取りQRを読み取る（ロック解除）")
-        : (trade.paymentStatus === "unlocked_completed" ? "QR認証完了" : "対面受け取りQR");
-    }
-    if (!body || body.classList.contains("hidden")) return;
-    if (!pending) {
-      stopCam();
-      sellerView?.classList.add("hidden");
-      buyerView?.classList.add("hidden");
-      if (trade.paymentStatus === "unlocked_completed") {
-        paymentQrTokens.delete(trade.id);
-        showMessage("✅ QR認証完了・ロックが解除されました", false);
-        if (toggle) toggle.textContent = "QR認証完了";
-      } else {
-        showMessage("送金リンクを事前ロックすると認証QRが表示されます。", false);
-        if (toggle) toggle.textContent = "対面受け取りQR";
-      }
-      return;
-    }
-    if (isBuyer) {
-      stopCam();
-      appliedRole = true;
-      appliedRoomId = trade.id;
-      sellerView?.classList.remove("hidden");
-      buyerView?.classList.add("hidden");
-      const scan = document.getElementById("hq-scan");
-      if (scan) scan.textContent = "📷 対面受け取りQRを読み取る（ロック解除）";
-      if (toggle) toggle.textContent = "認証QRを表示";
-      void drawPaymentQr(trade.id);
-      return;
-    }
-    if (uid === sellerId) {
-      appliedRole = false;
-      appliedRoomId = trade.id;
-      sellerView?.classList.add("hidden");
-      buyerView?.classList.remove("hidden");
-      const wrap = document.getElementById("hq-qr");
-      wrap?.replaceChildren();
-      if (wrap) wrap.removeAttribute("data-payment-qr-trade-id");
-      const code = document.getElementById("hq-pin");
-      if (code) code.textContent = "";
-      const codeLabel = document.getElementById("hq-code-label");
-      if (codeLabel) codeLabel.textContent = "手動認証コード";
-      const input = document.getElementById("hq-in");
-      if (input) {
-        input.value = "";
-        input.placeholder = "購入者の手動認証コードを入力";
-      }
-      const scan = document.getElementById("hq-scan");
-      if (scan) scan.textContent = "📷 対面受け取りQRを読み取る（ロック解除）";
-      const ok = document.getElementById("hq-ok");
-      if (ok) ok.textContent = "手動認証コードでロック解除";
-      if (toggle) toggle.textContent = "対面受け取りQRを読み取る（ロック解除）";
-      showMessage("購入者のQRコードを読み取るか、手動認証コードを入力してください。", false);
-      return;
-    }
-    stopCam();
-    sellerView?.classList.add("hidden");
-    buyerView?.classList.add("hidden");
-    showMessage("この取引の参加者のみQR認証を利用できます。", true);
   }
   async function markSellerHandover(rid) {
     const trade = ctx().trade || {};
@@ -358,7 +200,12 @@
     return promise.finally(() => { if (pendingQr === task) pendingQr = null; });
   }
   window.applyHandoverQrRole = function () {
-    applyRoleOnly();
+    const trade = ctx().trade;
+    if (trade && (trade.isBuy || trade.isSell || trade.kind === "group" || trade.isBundleRequest)) {
+      applyRoleOnly();
+    } else if (!document.getElementById("hq-body")?.classList.contains("hidden")) {
+      applyRoleOnly();
+    }
   };
   window.stopHandoverCamera = stopCam;
   async function finishHandover(rid) {
@@ -407,40 +254,14 @@
       const open = b.classList.contains("hidden"); b.classList.toggle("hidden");
       btn.textContent = open ? "閉じる" : "開く";
       if (open) applyRoleOnly(); else stopCam();
-      if (isManagedPaymentQrTrade(ctx().trade)) {
-        const trade = ctx().trade;
-        const buyerId = trade.isBuy === true ? trade.ownerId : trade.applicantId;
-        btn.textContent = open ? "閉じる" : (currentUid() === buyerId ? "認証QRを表示" : "対面受け取りQRを読み取る（ロック解除）");
-        const sellerId = trade.isBuy === true ? trade.applicantId : trade.ownerId;
-        if (open && currentUid() === sellerId && trade.paymentStatus === "locked_qr_pending") {
-          document.getElementById("hq-scan")?.click();
-        }
-      }
       return;
     }
     if (target.closest("#hq-stop")) { stopCam(); return; }
     if (target.closest("#hq-retry")) {
-      if (isManagedPaymentQrTrade(ctx().trade)) {
-        const trade = ctx().trade;
-        const buyerId = trade.isBuy === true ? trade.ownerId : trade.applicantId;
-        if (currentUid() === buyerId) void drawPaymentQr(roomIdOf());
-      } else if (resolveIsOwner()) void drawQR();
+      if (resolveIsOwner()) void drawQR();
       return;
     }
     if (target.closest("#hq-ok")) {
-      if (isManagedPaymentQrTrade(ctx().trade)) {
-        const trade = ctx().trade;
-        const sellerId = trade.isBuy === true ? trade.applicantId : trade.ownerId;
-        const rid = roomIdOf();
-        const code = String(document.getElementById("hq-in")?.value || "").replace(/[^a-f0-9]/gi, "").toLowerCase();
-        if (currentUid() !== sellerId || !/^[a-f0-9]{64}$/.test(code)) {
-          showMessage("購入者の手動認証コードを正しく入力してください。", true);
-          return;
-        }
-        document.getElementById("hq-in").value = "";
-        void completePaymentQr(rid, code);
-        return;
-      }
       if (resolveIsOwner()) return;
       const rid = roomIdOf(), norm = (value) => String(value || "").toUpperCase().replace(/[^A-Z0-9]/g, "");
       if (norm(document.getElementById("hq-in")?.value) === norm(pinOf(rid))) await finishHandover(rid);
@@ -448,16 +269,13 @@
       return;
     }
     if (target.closest("#hq-scan")) {
-      const managedQrTrade = ctx().trade;
-      const managedQr = isManagedPaymentQrTrade(managedQrTrade);
-      const managedSellerId = managedQrTrade?.isBuy === true ? managedQrTrade.applicantId : managedQrTrade?.ownerId;
-      if ((managedQr ? currentUid() !== managedSellerId : resolveIsOwner()) || stream) return;
+      if (resolveIsOwner() || stream) return;
       const rid = roomIdOf();
       if (!rid) { showMessage("取引情報を確認できません。", true); return; }
       showMessage("QR読み取りを準備しています...", false, false, true);
       try {
         await load("https://cdn.jsdelivr.net/npm/jsqr@1.4.0/dist/jsQR.min.js", "jsQR");
-        if ((!managedQr && resolveIsOwner()) || (managedQr && currentUid() !== managedSellerId) || rid !== roomIdOf()) {
+        if (resolveIsOwner() || rid !== roomIdOf()) {
           showMessage("");
           return;
         }
@@ -479,13 +297,7 @@
           showMessage("QRコードの情報を確認しています...", false, false, true);
           try {
             const data = JSON.parse(result.data);
-            if (managedQr) {
-              if (data.app === "kpop-trade" && data.type === "payment_unlock" && data.tradeId === rid && /^[a-f0-9]{64}$/i.test(data.token || "")) {
-                void completePaymentQr(rid, data.token);
-              } else {
-                showMessage("この取引の認証QRではありません。", true);
-              }
-            } else if (data.app === "kpop-trade" && data.type === "handover" && data.roomId === rid && data.pin === pinOf(rid)) {
+            if (data.app === "kpop-trade" && data.type === "handover" && data.roomId === rid && data.pin === pinOf(rid)) {
               void finishHandover(rid);
             } else {
               showMessage("この取引のQRコードではありません。", true);
@@ -496,9 +308,7 @@
         }, 280);
       } catch (error) {
         stopCam();
-        showMessage(managedQr
-          ? "カメラを起動できませんでした。下の手動認証コードを入力してください。"
-          : "カメラを起動できませんでした。下の12桁コードを入力してください。", true);
+        showMessage("カメラを起動できませんでした。下の12桁コードを入力してください。", true);
       } finally {
         clearMessageSpinner();
       }

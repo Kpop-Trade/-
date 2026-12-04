@@ -99,9 +99,6 @@ window.__autoGoRefs = {
   registerAutoGoDelay: httpsCallable(getFunctions(app, "asia-northeast1"), "registerAutoGoDelay"),
   registerAutoGoShipment: httpsCallable(getFunctions(app, "asia-northeast1"), "registerAutoGoShipment"),
   registerAutoGoReceipt: httpsCallable(getFunctions(app, "asia-northeast1"), "registerAutoGoReceipt"),
-  lockTradePaymentLinkQr: httpsCallable(getFunctions(app, "asia-northeast1"), "lockTradePaymentLinkQr"),
-  issueTradePaymentQrToken: httpsCallable(getFunctions(app, "asia-northeast1"), "issueTradePaymentQrToken"),
-  unlockTradePaymentQr: httpsCallable(getFunctions(app, "asia-northeast1"), "unlockTradePaymentQr"),
   adminRemoveAutoGoEntry: httpsCallable(getFunctions(app, "asia-northeast1"), "adminRemoveAutoGoEntry"),
   adminInjectAutoGoDummies: httpsCallable(getFunctions(app, "asia-northeast1"), "adminInjectAutoGoDummies", { timeout: 120000 }),
   adminRemoveAutoGoDummies: httpsCallable(getFunctions(app, "asia-northeast1"), "adminRemoveAutoGoDummies", { timeout: 120000 }),
@@ -469,6 +466,18 @@ function postsEmptyHtml(msg, hint, extraClass = "") {
     function isJpegData(s) { return typeof s === "string" && s.length < 1000000 && JPEG_DATA_RE.test(s); }
     function isPayTrade(t) { return !!(t && (t.isBuy || t.isSell || t.kind === "group" || t.isBundleRequest)); }
     function isManagedPaymentTrade(t) { return !!(t && t.paymentFlowVersion === 1 && isPayTrade(t)); }
+    function paymentMethodName(method) {
+      return ({
+        azukari: "アズカリ",
+        bank_transfer: "銀行振込",
+        other_link: "その他送金リンク",
+        other: "その他",
+        paypay: "PayPay"
+      })[method] || "アズカリ";
+    }
+    function requiresPaymentLinkLock(method) {
+      return ["azukari", "other_link", "paypay"].includes(method || "azukari");
+    }
     function joinsOf(postId) { return groupJoins[postId] || []; }
     function needsCondition(kind) { return kind === "card" || kind === "album" || kind === "dearlit"; }
 
@@ -4446,7 +4455,7 @@ window.login = function() { if (typeof window.loginWithGoogle === "function") re
         if (_byId(id)) _byId(id).value = "";
       });
       if (_byId("input-shipping")) _byId("input-shipping").value = "";
-      if (_byId("sell-fulfillment-method")) _byId("sell-fulfillment-method").value = "shipping";
+      if (_byId("sell-payment-method")) _byId("sell-payment-method").value = "azukari";
       postPhotos = [];
       if (typeof renderPostPhotoPreview === "function") renderPostPhotoPreview();
       selectedPostCard = null;
@@ -4529,11 +4538,11 @@ window.login = function() { if (typeof window.loginWithGoogle === "function") re
     }
     function syncShippingRow(isActualSell, isExchange) {
       const row = document.getElementById("shipping-row");
-      const fulfillmentRow = document.getElementById("sell-fulfillment-row");
+      const paymentMethodRow = document.getElementById("sell-payment-method-row");
       const sellFixed = document.getElementById("shipping-sell-fixed");
       const exSelect = document.getElementById("shipping-exchange-select");
       const show = !!(isActualSell || isExchange);
-      if (fulfillmentRow) fulfillmentRow.classList.toggle("hidden", !isActualSell);
+      if (paymentMethodRow) paymentMethodRow.classList.toggle("hidden", !isActualSell);
       if (row) row.classList.toggle("hidden", !show);
       // 売却のみアズカリ固定表示。交換では絶対に出さない
       if (sellFixed) {
@@ -4585,7 +4594,7 @@ window.login = function() { if (typeof window.loginWithGoogle === "function") re
               "input-condition": d.condition,
               "input-member": d.member,
               "input-shipping": d.shipping,
-              "sell-fulfillment-method": d.fulfillmentMethod
+              "sell-payment-method": d.paymentMethod
             };
             Object.keys(map).forEach((id) => {
               const el = document.getElementById(id);
@@ -4631,7 +4640,7 @@ window.login = function() { if (typeof window.loginWithGoogle === "function") re
           condition: (document.getElementById("input-condition") || {}).value || "",
           member: (document.getElementById("input-member") || {}).value || "",
           shipping: (document.getElementById("input-shipping") || {}).value || "",
-          fulfillmentMethod: (document.getElementById("sell-fulfillment-method") || {}).value || "shipping",
+          paymentMethod: (document.getElementById("sell-payment-method") || {}).value || "azukari",
           savedAt: Date.now()
         };
         localStorage.setItem(POST_DRAFT_KEY, JSON.stringify(draft));
@@ -4872,14 +4881,14 @@ window.login = function() { if (typeof window.loginWithGoogle === "function") re
       const condition = conditionInput.value;
       const isActualSellPost = postMode.endsWith("_sell");
       const isExchangePost = postMode === "exchange";
-      const fulfillmentMethod = isActualSellPost && document.getElementById("sell-fulfillment-method")?.value === "in_person_qr"
-        ? "in_person_qr"
-        : "shipping";
+      const paymentMethod = isActualSellPost
+        ? (document.getElementById("sell-payment-method")?.value || "azukari")
+        : "azukari";
       const shippingMethod = isActualSellPost
-        ? (fulfillmentMethod === "in_person_qr" ? "in_person_qr" : "azukari_anonymous")
+        ? "azukari_anonymous"
         : (isExchangePost ? String((shippingInput && shippingInput.value) || "").trim() : "");
       const shippingLabel = isActualSellPost
-        ? (fulfillmentMethod === "in_person_qr" ? "対面受け取り（QR認証）" : "アズカリ匿名配送")
+        ? "アズカリ匿名配送"
         : (isExchangePost ? (EXCHANGE_SHIPPING_LABEL[shippingMethod] || shippingMethod) : "");
       if (isExchangePost && !shippingMethod) {
         showToast("配送方法を選択してください", "info");
@@ -5001,9 +5010,8 @@ window.login = function() { if (typeof window.loginWithGoogle === "function") re
             shippingMethod: shippingMethod || null,
             shippingLabel: shippingLabel || null,
             shippingTrackingRequired: isActualSellPost
-              ? fulfillmentMethod !== "in_person_qr"
+              ? true
               : (isExchangePost ? !!EXCHANGE_SHIPPING_TRACKED[shippingMethod] : false),
-            fulfillmentMethod: fulfillmentMethod,
             status: "active",
             photoCount: item.photos.length,
             thumb: item.photos.length > 0 ? item.photos[0].thumb : "",
@@ -5013,7 +5021,7 @@ window.login = function() { if (typeof window.loginWithGoogle === "function") re
             likesCount: 0,
             createdAt: serverTimestamp(),
             deviceId: getOrCreateDeviceId(),
-            paymentMethod: "azukari",
+            paymentMethod: paymentMethod,
             catalogCardId: item.catalogCardId,
             catalogCardName: item.catalogCardName,
             bundleBoxes: useBundle ? bundleBoxes : [],
@@ -5024,8 +5032,8 @@ window.login = function() { if (typeof window.loginWithGoogle === "function") re
           rememberListedPost(ref.id, {
             kind: kind, isBuy: isBuy, isSell: isSell && !isBuy, member: member,
             give: item.give, want: item.want, price: (isBuy || isSell) ? price : 0,
-            fulfillmentMethod: fulfillmentMethod,
-            shippingTrackingRequired: isActualSellPost && fulfillmentMethod !== "in_person_qr",
+            paymentMethod: paymentMethod,
+            shippingTrackingRequired: isActualSellPost,
             shippingMethod: shippingMethod || null, shippingLabel: shippingLabel || null,
             description: desc, condition: condition, status: "active",
             photoCount: item.photos.length, userId: currentUser.uid,
@@ -7412,8 +7420,8 @@ window.renderHomeThemeSections = function(entries, cardHtmlById) {
       if (!currentUser || !p || !p.isSell) return applyToPost(index);
       const price = Number(p.price || 0);
       const priceText = price > 0 ? `¥${price.toLocaleString()}` : "価格未設定";
-      const methodText = p.fulfillmentMethod === "in_person_qr" ? "対面受け取り（QR認証で送金リンクを解除）" : "発送";
-      const msg = `【購入を確定しますか？】\n\n商品：${p.give || "（内容なし）"}\n金額：${priceText}\n受け渡し方法：${methodText}\n\n確定すると取引ルームが作成されます。購入後に送金リンクを提出してください。リンクは指定の確認まで出品者には公開されません。`;
+      const methodText = paymentMethodName(p.paymentMethod || (usesAzukariPayment(p) ? "azukari" : "paypay"));
+      const msg = `【購入を確定しますか？】\n\n商品：${p.give || "（内容なし）"}\n金額：${priceText}\n決済方法：${methodText}\n\n確定すると取引ルームが作成されます。決済の詳細は取引ルームで確認してください。`;
       const ok = await appConfirm(msg, "購入を確定", false);
       if (!ok) return;
       return applyToPost(index);
@@ -7613,8 +7621,7 @@ window.renderHomeThemeSections = function(entries, cardHtmlById) {
       if (typeof checkCancelAccountLock === "function" && checkCancelAccountLock()) return;
       const p = allPosts[index];
       if (!currentUser || !p) return;
-      const qrHandover = p.isSell && p.fulfillmentMethod === "in_person_qr";
-      if (!qrHandover && !requireShippingInfo()) return;
+      if (!requireShippingInfo()) return;
       if (!(await checkDeviceLock())) return;
       const boxesNow = listingBoxes(p);
       const picks = [...(window._bundlePick || [])].map(Number).filter(i => boxesNow[i] && (!boxesNow[i].state || boxesNow[i].state === "open"));
@@ -7646,8 +7653,9 @@ window.renderHomeThemeSections = function(entries, cardHtmlById) {
         const ref = await addDoc(collection(db, "trades"), {
           kind: p.kind, isBuy: false, isSell: !!p.isSell, isBundle: true, postId: p.id,
           postGive: p.give, postWant: p.want || "", postPrice: p.price || 0, postMember: p.member || "指定なし",
-          bundleIndexes: picks, bundlePhotoApplied: false, paymentFlowVersion: isPayTrade(p) ? 1 : 0, paymentMethod: p.paymentMethod || "azukari",
-          fulfillmentMethod: qrHandover ? "in_person_qr" : "shipping",
+          bundleIndexes: picks, bundlePhotoApplied: false,
+          paymentFlowVersion: isPayTrade(p) && requiresPaymentLinkLock(p.paymentMethod) ? 1 : 0,
+          paymentMethod: p.paymentMethod || (usesAzukariPayment(p) ? "azukari" : "paypay"),
           shippingMethod: p.shippingMethod || null, shippingLabel: p.shippingLabel || null,
           ownerId: p.userId, ownerName: p.userName, applicantId: currentUser.uid, applicantName: getMyDisplayName(),
           participants: [p.userId, currentUser.uid], status: "negotiating",
@@ -7914,8 +7922,7 @@ window.renderHomeThemeSections = function(entries, cardHtmlById) {
       pendingExchangeSubmission = null;
       if (typeof checkCancelAccountLock === "function" && checkCancelAccountLock()) return;
       const p = allPosts[index]; if (!currentUser || !p || !p.userId) return;
-      const qrHandover = p.isSell && p.fulfillmentMethod === "in_person_qr";
-      if (!qrHandover && !requireShippingInfo()) return;
+      if (!requireShippingInfo()) return;
       if (p.kind === "group") return joinGroup(index);
       if (!(await checkDeviceLock())) return;
 
@@ -7977,8 +7984,7 @@ window.renderHomeThemeSections = function(entries, cardHtmlById) {
           kind: p.kind,
           isBuy: !!p.isBuy,
           isSell: !!p.isSell,
-          paymentFlowVersion: isPayTrade(p) ? 1 : 0,
-          fulfillmentMethod: qrHandover ? "in_person_qr" : "shipping",
+          paymentFlowVersion: isPayTrade(p) && requiresPaymentLinkLock(p.paymentMethod) ? 1 : 0,
           postId: p.id,
           postGive: p.give,
           postWant: p.want || "",
@@ -8097,7 +8103,7 @@ window.renderHomeThemeSections = function(entries, cardHtmlById) {
           paymentMethod: p.paymentMethod || (usesAzukariPayment(p) ? "azukari" : "paypay"),
           ownerId: p.userId, ownerName: p.userName, applicantId: currentUser.uid, applicantName: getMyDisplayName(),
           participants: [p.userId, currentUser.uid], status: "shipping",
-          paymentFlowVersion: isPayTrade(p) ? 1 : 0,
+          paymentFlowVersion: isPayTrade(p) && requiresPaymentLinkLock(p.paymentMethod) ? 1 : 0,
           agreed: { [p.userId]: true, [currentUser.uid]: true },
           shipped: {}, received: {}, disputed: {},
           lastMessageAt: serverTimestamp(), lastSenderId: currentUser.uid,
@@ -8891,7 +8897,7 @@ window.renderHomeThemeSections = function(entries, cardHtmlById) {
       const groupName = post?.groupName || t.postGroupName;
       const memberGroup = [groupName, member].filter((value) => String(value || "").trim()).join(" ／ ");
       const shippingMethodKey = post?.shippingMethod || t.shippingMethod;
-      const shippingLabels = { consult: "相手と相談", regular: "普通郵便", clickpost: "クリックポスト", yuupacket: "ゆうパケット", letterpack: "レターパック（追跡あり）", takkyubin: "宅配便", other: "その他", azukari_anonymous: "アズカリ匿名配送", in_person_qr: "対面受け取り（QR認証）" };
+      const shippingLabels = { consult: "相手と相談", regular: "普通郵便", clickpost: "クリックポスト", yuupacket: "ゆうパケット", letterpack: "レターパック（追跡あり）", takkyubin: "宅配便", other: "その他", azukari_anonymous: "アズカリ匿名配送" };
       const shippingMethod = post?.shippingLabel || t.shippingLabel || (Object.prototype.hasOwnProperty.call(shippingLabels, shippingMethodKey) ? shippingLabels[shippingMethodKey] : shippingMethodKey) || "取引メッセージで相談";
       const createdAtValue = t.createdAt?.toDate ? t.createdAt.toDate() : t.createdAt?.seconds ? new Date(t.createdAt.seconds * 1000) : t.createdAt != null ? new Date(t.createdAt) : null;
       const createdAtParts = !createdAtValue || Number.isNaN(createdAtValue.getTime()) ? null : new Intl.DateTimeFormat("ja-JP", {
@@ -8958,10 +8964,6 @@ window.renderHomeThemeSections = function(entries, cardHtmlById) {
       const el = document.getElementById("room-address-box");
       if (!el) return;
       if (!currentTrade || currentTrade.status !== "shipping") { el.innerHTML = ""; return; }
-      if (currentTrade.fulfillmentMethod === "in_person_qr") {
-        el.innerHTML = '<div class="rounded-xl border border-blue-200 bg-blue-50 p-3 text-xs text-blue-900">対面受け取りのため、配送先情報は不要です。</div>';
-        return;
-      }
       const uid = currentUser?.uid;
       if (!uid || !Array.isArray(currentTrade.participants) || !currentTrade.participants.includes(uid)) {
         el.innerHTML = "";
@@ -9029,21 +9031,22 @@ window.renderHomeThemeSections = function(entries, cardHtmlById) {
       if (!el) return;
       const trade = currentTrade;
       const managedFlow = isManagedPaymentTrade(trade);
-      if (!trade || (trade.status !== "shipping" && !(managedFlow && trade.status === "completed"))) { el.innerHTML = ""; return; }
+      if (!trade || (trade.status !== "shipping" && !(isPayTrade(trade) && trade.status === "completed"))) { el.innerHTML = ""; return; }
       if (!isPayTrade(currentTrade) && (!currentTrade.kind || currentTrade.kind !== "bundle") && (!currentTrade.type || currentTrade.type !== "bundle")) { el.innerHTML = ""; return; }
       if (managedFlow) {
         const uid = currentUser?.uid;
         if (!uid) { el.innerHTML = ""; return; }
         const buyerId = trade.isBuy ? trade.ownerId : trade.applicantId;
         const isBuyer = uid === buyerId;
-        const adminCanReviewLockedLink = isAdmin() && !isBuyer && ["locked_by_admin", "locked_qr_pending"].includes(trade.paymentStatus);
+        const methodName = paymentMethodName(trade.paymentMethod);
+        const adminCanReviewLockedLink = isAdmin() && !isBuyer && trade.paymentStatus === "locked_by_admin";
         if (trade.paymentStatus === "unlocked_completed" || adminCanReviewLockedLink) {
           if (roomPaymentLinkTradeId !== trade.id || !roomPaymentLinkData) {
             el.innerHTML = '<p class="rounded-xl border border-gray-200 bg-white p-3 text-xs text-gray-600">送金リンクを読み込んでいます…</p>';
             try {
               const paymentSnap = await getDoc(doc(db, "trades", trade.id, "private", "paymentLink"));
               if (currentTrade?.id !== trade.id ||
-                  (currentTrade.paymentStatus !== "unlocked_completed" && !(isAdmin() && ["locked_by_admin", "locked_qr_pending"].includes(currentTrade.paymentStatus)))) return;
+                  (currentTrade.paymentStatus !== "unlocked_completed" && !(isAdmin() && currentTrade.paymentStatus === "locked_by_admin"))) return;
               if (!paymentSnap.exists() || typeof paymentSnap.data().paymentLink !== "string") {
                 throw new Error("unlocked payment link is missing");
               }
@@ -9060,7 +9063,7 @@ window.renderHomeThemeSections = function(entries, cardHtmlById) {
           const paymentLink = roomPaymentLinkData.paymentLink;
           if (adminCanReviewLockedLink) {
             el.innerHTML = `<div class="space-y-2 rounded-xl border border-amber-200 bg-amber-50 p-3">
-              <p class="text-xs font-bold text-amber-900">🔒 運営確認用・出品者には非公開</p>
+              <p class="text-xs font-bold text-amber-900">決済方法：${escapeHtml(methodName)} ・ 🔒 運営確認用・出品者には非公開</p>
               <p class="break-all whitespace-pre-wrap rounded-lg bg-white p-2 text-xs text-gray-800">${escapeHtml(paymentLink)}</p>
               <button type="button" onclick="copyTradePaymentLink()" class="w-full rounded-full border border-amber-300 bg-white px-3 py-2 text-xs font-bold text-amber-900">📋 リンクをコピー</button>
             </div>`;
@@ -9068,7 +9071,7 @@ window.renderHomeThemeSections = function(entries, cardHtmlById) {
           }
           const openUrl = /^https?:\/\/\S+$/i.test(paymentLink) ? paymentLink : "";
           el.innerHTML = `<div class="space-y-2 rounded-xl border border-emerald-200 bg-emerald-50 p-3">
-            <p class="text-xs font-bold text-emerald-900">🔓 受取確認済み・送金リンク公開中</p>
+            <p class="text-xs font-bold text-emerald-900">決済方法：${escapeHtml(methodName)} ・ 🔓 受取確認済み・送金リンク公開中</p>
             <p class="break-all whitespace-pre-wrap rounded-lg bg-white p-2 text-xs text-gray-800">${escapeHtml(paymentLink)}</p>
             <div class="flex gap-2">
               <button type="button" onclick="copyTradePaymentLink()" class="flex-1 rounded-full border border-emerald-300 bg-white px-3 py-2 text-xs font-bold text-emerald-800">📋 コピー</button>
@@ -9080,26 +9083,21 @@ window.renderHomeThemeSections = function(entries, cardHtmlById) {
         if (isBuyer) {
           el.innerHTML = trade.paymentStatus === "locked_by_admin"
             ? `<div class="space-y-2 rounded-xl border border-blue-200 bg-blue-50 p-3">
+                <p class="text-xs font-bold text-blue-900">決済方法：${escapeHtml(methodName)}</p>
                 <p class="text-xs font-bold text-blue-900">✅ 送金リンクを提出しました（運営が安全にロック・お預かり中です。受取確認完了まで出品者には公開されません）</p>
                 <p class="text-[10px] text-gray-600">リンクの閲覧を制限する機能です。送金資金を当サービスが預かるものではありません。</p>
               </div>`
-            : trade.paymentStatus === "locked_qr_pending"
-              ? `<div class="space-y-2 rounded-xl border border-blue-200 bg-blue-50 p-3">
-                  <p class="text-xs font-bold text-blue-900">✅ 送金リンクを事前ロックしました。対面受け渡し時に下の認証QRを出品者に見せてください。</p>
-                  <p class="text-[10px] text-gray-600">ロック中は出品者に送金リンクは公開されません。送金資金を当サービスが預かるものではありません。</p>
-                </div>`
             : `<form onsubmit="submitTradePaymentLink(event)" class="space-y-2 rounded-xl border border-blue-200 bg-blue-50 p-3">
-                <label for="trade-payment-link" class="block text-xs font-bold text-blue-900">${trade.fulfillmentMethod === "in_person_qr" ? "送金リンクを入力して事前ロックする" : "送金リンクを入力して支払う"}</label>
+                <p class="text-xs font-bold text-blue-900">決済方法：${escapeHtml(methodName)}</p>
+                <label for="trade-payment-link" class="block text-xs font-bold text-blue-900">送金リンクを入力して支払う</label>
                 <input id="trade-payment-link" type="text" inputmode="url" maxlength="2048" required autocomplete="url" placeholder="送金リンクまたは受け取りリンク" class="w-full rounded-lg border border-blue-200 bg-white px-3 py-2 text-sm text-gray-900">
-                <p class="text-[10px] text-gray-600">${trade.fulfillmentMethod === "in_person_qr" ? "対面受け渡し時に購入者のQRコードを読み取ると公開されます。" : "提出したリンクは商品受取の確認まで出品者には公開されません。"}送金資金を当サービスが預かる機能ではありません。</p>
-                    <button id="trade-payment-link-submit" type="submit" class="w-full rounded-full bg-blue-700 px-4 py-3 text-sm font-bold text-white">${trade.fulfillmentMethod === "in_person_qr" ? "送金リンクを事前ロックする" : "送金リンクを提出する"}</button>
+                <p class="text-[10px] text-gray-600">提出したリンクは商品受取の確認まで出品者には公開されません。送金資金を当サービスが預かる機能ではありません。</p>
+                <button id="trade-payment-link-submit" type="submit" class="w-full rounded-full bg-blue-700 px-4 py-3 text-sm font-bold text-white">送金リンクを提出する</button>
               </form>`;
         } else {
           el.innerHTML = trade.paymentStatus === "locked_by_admin"
-            ? '<div class="rounded-xl border border-amber-200 bg-amber-50 p-3 text-xs font-medium leading-relaxed text-amber-900">🔒 購入者から送金リンクが提出されました（運営ロック中：購入者の受取確認完了後に自動公開されます）。商品を発送してください。</div>'
-            : trade.paymentStatus === "locked_qr_pending"
-              ? '<div class="rounded-xl border border-amber-200 bg-amber-50 p-3 text-xs font-medium leading-relaxed text-amber-900">🔒 購入者が送金リンクを事前ロックしました。対面受け渡し時に購入者のQRコードを読み取るとロックが解除されます。</div>'
-            : '<div class="rounded-xl border border-gray-200 bg-white p-3 text-xs text-gray-600">購入者から送金リンクが提出されると、発送通知を行えます。</div>';
+            ? `<div class="rounded-xl border border-amber-200 bg-amber-50 p-3 text-xs font-medium leading-relaxed text-amber-900">決済方法：${escapeHtml(methodName)}<br>🔒 購入者から送金リンクが提出されました（運営ロック中：購入者の受取確認完了後に自動公開されます）。商品を発送してください。</div>`
+            : `<div class="rounded-xl border border-gray-200 bg-white p-3 text-xs text-gray-600">決済方法：${escapeHtml(methodName)}<br>購入者から送金リンクが提出されると、発送通知を行えます。</div>`;
         }
         return;
       }
@@ -9107,6 +9105,22 @@ window.renderHomeThemeSections = function(entries, cardHtmlById) {
       const az = usesAzukariPayment(currentTrade);
       const iAmOwner = currentUser.uid === currentTrade.ownerId;
       const iAmPayer = currentTrade.isBuy ? iAmOwner : !iAmOwner;
+      const methodName = paymentMethodName(currentTrade.paymentMethod || (az ? "azukari" : "paypay"));
+
+      if (["bank_transfer", "other"].includes(currentTrade.paymentMethod)) {
+        const detailMessage = currentTrade.paymentMethod === "bank_transfer"
+          ? "振込先・金額・振込期限などは取引メッセージで確認してください。"
+          : "決済の詳細は取引メッセージで確認してください。";
+        const sellerPrompt = currentTrade.paymentMethod === "bank_transfer"
+          ? "【銀行振込のご案内】振込先・金額・振込期限を取引メッセージでご案内します。"
+          : "【決済方法のご案内】決済の詳細を取引メッセージでご案内します。";
+        el.innerHTML = `<div class="space-y-2 rounded-xl border border-blue-200 bg-blue-50 p-3 text-xs text-blue-900">
+          <p class="font-bold">決済方法：${escapeHtml(methodName)}</p>
+          <p>${detailMessage}</p>
+          ${!iAmPayer ? `<button type="button" onclick="sendQuickMsg('${sellerPrompt}')" class="w-full rounded-full bg-blue-700 px-3 py-2 font-bold text-white">取引メッセージで決済情報を案内</button>` : ""}
+        </div>`;
+        return;
+      }
 
       if (!az) {
         // ===== 既存取引：PayPay =====
@@ -9184,16 +9198,6 @@ window.renderHomeThemeSections = function(entries, cardHtmlById) {
       const submitButton = document.getElementById("trade-payment-link-submit");
       if (submitButton) setBusyButton(submitButton, true, "運営ロック中…");
       try {
-        if (trade.fulfillmentMethod === "in_person_qr") {
-          const submitQrLock = window.__autoGoRefs?.lockTradePaymentLinkQr;
-          if (typeof submitQrLock !== "function") throw new Error("QRロック機能を利用できません");
-          await submitQrLock({ tradeId: trade.id, paymentLink });
-          trade.paymentStatus = "locked_qr_pending";
-          roomActionsKey = "";
-          renderRoom();
-          showToast("送金リンクを事前ロックしました。対面受け渡し時にQR認証してください。", "success");
-          return;
-        }
         const batch = writeBatch(db);
         batch.set(doc(db, "trades", trade.id, "private", "paymentLink"), {
           paymentLink,
@@ -9220,7 +9224,7 @@ window.renderHomeThemeSections = function(entries, cardHtmlById) {
       }
     };
     window.copyTradePaymentLink = async function() {
-      const adminCanReviewLockedLink = currentTrade && isAdmin() && ["locked_by_admin", "locked_qr_pending"].includes(currentTrade.paymentStatus);
+      const adminCanReviewLockedLink = currentTrade && isAdmin() && currentTrade.paymentStatus === "locked_by_admin";
       if (!currentTrade || (currentTrade.paymentStatus !== "unlocked_completed" && !adminCanReviewLockedLink) ||
           roomPaymentLinkTradeId !== currentTrade.id || typeof roomPaymentLinkData?.paymentLink !== "string") {
         showToast("公開済みの送金リンクを確認できません", "error");
@@ -9358,7 +9362,7 @@ window.openAzukariApp = function() {
           if (typeof renderRoomTaskBanner === "function") {
             runRoomSideEffect("Trade task banner could not be rendered", () => renderRoomTaskBanner());
           }
-          const boxKey = currentTrade.id + ":" + currentTrade.status;
+          const boxKey = [currentTrade.id, currentTrade.status, currentTrade.paymentStatus || "", currentTrade.paymentMethod || ""].join(":");
           if (boxKey !== roomBoxKey) {
             roomBoxKey = boxKey;
             runRoomSideEffect("Trade address panel could not be rendered", renderRoomAddressBox);
@@ -9696,11 +9700,7 @@ window.openAzukariApp = function() {
         const myS = flag(t, "shipped", uid), otherS = flag(t, "shipped", otherId);
         const myR = flag(t, "received", uid), otherR = flag(t, "received", otherId);
         if (isManagedPaymentTrade(t)) {
-          if (t.fulfillmentMethod === "in_person_qr") {
-            if (t.paymentStatus === "locked_qr_pending") {
-              html += `<p class="rounded-xl bg-blue-50 p-3 text-center text-xs text-blue-900">${iAmPayer ? "対面受け渡し時に認証QRを出品者へ提示してください。" : "購入者のQRコードを読み取ると送金リンクが公開されます。上のQRボタンを開いてください。"}</p>`;
-            }
-          } else if (iAmPayer) {
+          if (iAmPayer) {
             if (otherS && !myR && t.paymentStatus === "locked_by_admin") {
               html += `<button type="button" onclick="tradeAction('received')" class="${btn} bg-green-600 text-white hover:bg-green-700">商品を受け取りました（受取確認・ロック解除）</button>`;
             } else if (myR) {
@@ -9714,7 +9714,7 @@ window.openAzukariApp = function() {
             html += '<p class="rounded-xl bg-amber-50 p-3 text-center text-xs text-amber-900">発送通知済みです。購入者の受取確認後に送金リンクが公開されます。</p>';
           }
         } else {
-          html += `${!myS ? `<button onclick="tradeAction('shipped')" class="${payFlow ? pinkBtn : primary}">${payFlow ? (usesAzukariPayment(t) ? (iAmPayer ? 'アズカリ支払い完了' : '発送した・支払い確認') : (iAmPayer ? '送金した' : '送った・確認した')) : '発送した'}</button>` : ''}${otherS && !myR ? `<button onclick="tradeAction('received')" class="${btn} bg-green-600 text-white hover:bg-green-700">受取確認する</button>` : ''}`;
+          html += `${!myS ? `<button onclick="tradeAction('shipped')" class="${payFlow ? pinkBtn : primary}">${payFlow ? (iAmPayer ? `${escapeHtml(paymentMethodName(t.paymentMethod || (usesAzukariPayment(t) ? "azukari" : "paypay")))}の支払い完了` : "支払いを確認して発送") : "発送した"}</button>` : ''}${otherS && !myR ? `<button onclick="tradeAction('received')" class="${btn} bg-green-600 text-white hover:bg-green-700">受取確認する</button>` : ''}`;
         }
       } else if (t.status === "completed") {
         html += `<p class="text-xs text-green-700 font-medium text-center bg-white/60 p-3 rounded-xl border border-white shadow-sm">🎉 取引が完了しました！下の評価を送ると取引を終えられます。</p>`;
@@ -9805,10 +9805,6 @@ window.openAzukariApp = function() {
       const tradeId = currentTrade.id;
       const userId = currentUser.uid;
       if (isManagedPaymentTrade(currentTrade)) {
-        if (currentTrade.fulfillmentMethod === "in_person_qr" && (field === "shipped" || field === "received")) {
-          showToast("この取引は対面QR認証で受け渡しを完了してください", "error");
-          return;
-        }
         const buyerId = currentTrade.isBuy ? currentTrade.ownerId : currentTrade.applicantId;
         if (field === "shipped" && (userId === buyerId || currentTrade.paymentStatus !== "locked_by_admin")) {
           showToast("購入者の送金リンク提出後に発送通知できます", "error");
@@ -10060,7 +10056,7 @@ window.openAzukariApp = function() {
       return ms >= new Date(PAYMENT_SWITCH_AT).getTime();
     }
     function paymentLabel(entity) {
-      return usesAzukariPayment(entity) ? "アズカリ" : "PayPay";
+      return paymentMethodName(entity?.paymentMethod || (usesAzukariPayment(entity) ? "azukari" : "paypay"));
     }
     const TERMS_VERSION = "2026-11-09", TERMS_KEY = "illit_terms_version"; let termsSaving = false;
     let pendingAfterTerms = null;
