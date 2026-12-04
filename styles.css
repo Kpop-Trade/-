@@ -1055,6 +1055,10 @@
       font-size: 8px !important;
       line-height: 1 !important;
     }
+    #notif-badge {
+      top: -4px !important;
+      right: -5px !important;
+    }
     #login-btn {
       background: rgba(255,255,255,0.38) !important;
       color: #222 !important;
