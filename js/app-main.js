@@ -4487,7 +4487,7 @@ window.login = function() { if (typeof window.loginWithGoogle === "function") re
       if (_byId("input-condition")) _byId("input-condition").classList.add("is-placeholder");
       if (_byId("listing-description-templates")) _byId("listing-description-templates").classList.add("hidden");
       if (_byId("listing-template-button")) _byId("listing-template-button").classList.toggle("hidden", !isActualSell);
-      if (_byId("sell-ai-search-button")) _byId("sell-ai-search-button").classList.toggle("hidden", !isActualSell);
+      if (_byId("sell-ai-search-button")) _byId("sell-ai-search-button").classList.add("hidden");
       if (_byId("input-shipping")) _byId("input-shipping").value = "";
       if (_byId("sell-payment-method")) _byId("sell-payment-method").value = "azukari";
       postPhotos = [];

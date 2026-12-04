@@ -1595,14 +1595,22 @@ html, body {
   font-weight: 800;
   box-shadow: none !important;
 }
+#post-modal.post-modal--actual-sell #post-photo-btns {
+  gap: 10px;
+}
+#post-modal.post-modal--actual-sell #post-photo-btns > button {
+  min-height: 48px;
+}
+#post-modal.post-modal--actual-sell .sell-price-row {
+  padding: 16px;
+}
+#post-modal.post-modal--actual-sell #post-modal-actions > button {
+  min-height: 48px;
+}
 #post-modal.post-modal--actual-sell #post-modal-header > div > button:first-child,
 #post-modal.post-modal--actual-sell #handover-post-toggle,
 #post-modal.post-modal--actual-sell #listing-guide-card,
 #post-modal.post-modal--actual-sell #exchange-style-box,
-#post-modal.post-modal--actual-sell #photo-section-label,
-#post-modal.post-modal--actual-sell #post-guide-figure,
-#post-modal.post-modal--actual-sell #post-photo-btns,
-#post-modal.post-modal--actual-sell #inline-guide-cam-box,
 #post-modal.post-modal--actual-sell #bulk-slot-setup-box,
 #post-modal.post-modal--actual-sell #bundle-box,
 #post-modal.post-modal--actual-sell #similar-cards-suggest,
@@ -1611,14 +1619,20 @@ html, body {
   display: none !important;
 }
 #post-modal.post-modal--actual-sell #post-modal-body {
-  gap: 16px;
-  padding: 16px 16px 20px;
+  display: flex;
+  flex-direction: column;
+  gap: 20px;
+  padding: 16px 16px calc(100px + env(safe-area-inset-bottom, 0px));
 }
 #post-modal.post-modal--actual-sell #post-modal-body > * {
   margin-top: 0 !important;
 }
 #post-modal.post-modal--actual-sell #post-photo-section {
+  display: flex;
+  flex-direction: column;
+  gap: 16px;
   margin: 0;
+  padding: 16px;
 }
 #post-modal.post-modal--actual-sell #post-photo-section > * {
   margin-top: 0 !important;
@@ -1683,7 +1697,7 @@ html, body {
 #post-modal.post-modal--actual-sell #input-give,
 #post-modal.post-modal--actual-sell #input-desc {
   width: 100%;
-  min-height: 46px;
+  min-height: 48px;
   padding: 12px !important;
   border: 1px solid #e5e5e5 !important;
   border-radius: 10px !important;
@@ -1763,7 +1777,7 @@ html, body {
   position: relative;
   z-index: 2;
   width: min(100%, 170px);
-  min-height: 42px;
+  min-height: 46px;
   padding: 9px 10px !important;
   border: 1px solid #d5d9df !important;
   border-radius: 9px !important;
