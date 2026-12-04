@@ -13580,6 +13580,7 @@ function getAiCardVectors() {
   if (!header) return;
   const campaign = document.getElementById("home-event-campaign");
   let observedBannerTopColor = "";
+  let lastColorStep = null;
   const isOpen = (id) => {
     const el = document.getElementById(id);
     return !!el && !el.classList.contains("hidden") && el.style.display !== "none";
@@ -13601,14 +13602,15 @@ function getAiCardVectors() {
     const MAX_SCROLL = Math.max(0, heroBottom - header.offsetHeight);
     const isHomeTransition = isHome && !hasOpenOverlay;
     const rawRatio = MAX_SCROLL > 0 ? Math.min(1, Math.max(0, scrollTop / MAX_SCROLL)) : 1;
-    const step = isHomeTransition ? Math.round(rawRatio * 12) : 12;
-    const progress = step / 12;
+    const step = isHomeTransition ? Math.round(rawRatio * 60) : 60;
+    if (step === lastColorStep) return;
+    const progress = step / 60;
     const r = Math.round(135 + (255 - 135) * progress);
     const g = Math.round(206 + (255 - 206) * progress);
     const b = Math.round(250 + (255 - 250) * progress);
-    const backgroundColor = step === 12 ? "#FFFFFF" : `rgb(${r}, ${g}, ${b})`;
-    const iconColor = isHomeTransition && step < 6 ? "#FFFFFF" : "#222222";
-    const searchColor = isHomeTransition && step < 6 ? "#FFFFFF" : "#F2F4F7";
+    const backgroundColor = step === 60 ? "#FFFFFF" : `rgb(${r}, ${g}, ${b})`;
+    const iconColor = isHomeTransition && step < 30 ? "#FFFFFF" : "#222222";
+    const searchColor = isHomeTransition && step < 30 ? "#FFFFFF" : "#F2F4F7";
     header.style.setProperty("--home-header-background", backgroundColor);
     header.style.setProperty("--home-header-border", step === 0 && isHomeTransition ? "none" : "1px solid rgba(0, 0, 0, 0.08)");
     header.style.setProperty("--home-header-shadow", step === 0 && isHomeTransition ? "none" : "0 1px 2px rgba(0, 0, 0, 0.06)");
@@ -13624,6 +13626,7 @@ function getAiCardVectors() {
     document.body.style.backgroundColor = backgroundColor;
     const themeColor = document.getElementById("theme-color-meta");
     if (themeColor) themeColor.content = backgroundColor;
+    lastColorStep = step;
   }
   window.updateTopStatusBarColor = updateTopStatusBarColor;
   let scrollUpdateScheduled = false;
