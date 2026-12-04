@@ -54,7 +54,7 @@
       position: absolute;
       top: 0;
       left: calc(50% - 50vw);
-      z-index: 0;
+      z-index: 1;
       width: 100vw;
       height: 0;
       background: linear-gradient(135deg, #006cb7 0%, #0074b6 58%, #007bb8 100%);
@@ -103,6 +103,7 @@
     body:not(.home-tab) .kp-market-header { display: none !important; }
     body.home-tab > main {
       position: relative;
+      isolation: isolate;
       padding-top: calc(52px + env(safe-area-inset-top, 0px)) !important;
     }
     #posts-container {
@@ -218,8 +219,12 @@
     }
     body.home-tab #home-event-campaign {
       position: relative;
-      z-index: 1;
+      z-index: 2;
       background: transparent;
+    }
+    body.home-tab #post-list-section {
+      position: relative;
+      z-index: 2;
     }
     #home-event-campaign {
       overflow: hidden;
