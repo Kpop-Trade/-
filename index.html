@@ -940,6 +940,7 @@ body {
   let ptrCandidate = false;
   let ptrEngaged = false;
   let ptrTriggered = false;
+  let isRefreshing = false;
   let ptrPendingDistance = 0;
   let ptrAnimationFrame = 0;
   let ptrRestoreTimer = 0;
@@ -949,6 +950,8 @@ body {
   const PULL_THRESHOLD = 70;
   const HOLD_OFFSET = 56;
   const MAX_PULL_OFFSET = 130;
+  const REFRESH_TIMEOUT_MS = 5000;
+  const MIN_SPINNER_DURATION_MS = 600;
   const SPRING_TRANSITION_MS = 250;
   const SPRING_EASING = "cubic-bezier(0.2, 0.8, 0.2, 1)";
 
@@ -1168,36 +1171,63 @@ body {
   }
 
   async function runRefresh() {
+    if (isRefreshing) return;
+    isRefreshing = true;
     const startedAt = Date.now();
     ptrTriggered = true;
     ptrCandidate = false;
     ptrEngaged = false;
-    ensureIndicator();
-    indicator.classList.remove("kp-ptr-armed");
-    indicator.classList.add("kp-ptr-visible", "kp-ptr-refreshing");
-    Array.from(spinner.querySelectorAll("line")).forEach(bar => { bar.style.opacity = "0.9"; });
-    applyPullTransform(HOLD_OFFSET);
-
     let refreshError = null;
+    let refreshTimeoutId;
     try {
-      await refreshVisibleData();
+      ensureIndicator();
+      indicator.classList.remove("kp-ptr-armed");
+      indicator.classList.add("kp-ptr-visible", "kp-ptr-refreshing");
+      Array.from(spinner.querySelectorAll("line")).forEach(bar => { bar.style.opacity = "0.9"; });
+      applyPullTransform(HOLD_OFFSET);
+
+      const refreshTimeout = new Promise((_, reject) => {
+        refreshTimeoutId = setTimeout(
+          () => reject(new Error(`Pull-to-refresh timed out after ${REFRESH_TIMEOUT_MS}ms`)),
+          REFRESH_TIMEOUT_MS
+        );
+      });
+      await Promise.race([
+        refreshVisibleData(),
+        refreshTimeout
+      ]);
     } catch (error) {
       refreshError = error;
       console.error("Pull-to-refresh failed:", error);
+    } finally {
+      clearTimeout(refreshTimeoutId);
+      try {
+        const remainingSpinnerDuration = MIN_SPINNER_DURATION_MS - (Date.now() - startedAt);
+        if (remainingSpinnerDuration > 0) {
+          await new Promise(resolve => setTimeout(resolve, remainingSpinnerDuration));
+        }
+        if (refreshError && typeof window.showToast === "function") {
+          window.showToast("最新データを更新できませんでした。時間をおいて再度お試しください。", "error");
+        }
+      } finally {
+        try {
+          restoreTargets();
+          if (indicator) indicator.classList.remove("kp-ptr-visible", "kp-ptr-refreshing");
+          await new Promise(resolve => setTimeout(resolve, SPRING_TRANSITION_MS));
+        } finally {
+          try {
+            finishGestureState();
+          } finally {
+            ptrTriggered = false;
+            isRefreshing = false;
+          }
+        }
+      }
     }
-    await new Promise(resolve => setTimeout(resolve, Math.max(0, 600 - (Date.now() - startedAt))));
-    if (refreshError && typeof window.showToast === "function") {
-      window.showToast("最新データを更新できませんでした。時間をおいて再度お試しください。", "error");
-    }
-    restoreTargets();
-    if (indicator) indicator.classList.remove("kp-ptr-visible", "kp-ptr-refreshing");
-    await new Promise(resolve => setTimeout(resolve, SPRING_TRANSITION_MS));
-    finishGestureState();
-    ptrTriggered = false;
   }
 
   document.addEventListener("touchstart", function(e) {
-    if (ptrTriggered) return;
+    if (ptrTriggered || isRefreshing) return;
     finishTargetRestore();
     if (!e.touches || e.touches.length !== 1) {
       resetGesture();
@@ -1218,7 +1248,7 @@ body {
   }, { passive: true });
 
   document.addEventListener("touchmove", function(e) {
-    if (!ptrCandidate || ptrTriggered) return;
+    if (!ptrCandidate || ptrTriggered || isRefreshing) return;
     if (!e.touches || e.touches.length !== 1) {
       resetGesture();
       return;
@@ -1243,7 +1273,7 @@ body {
   }, { passive: false });
 
   document.addEventListener("touchend", function(e) {
-    if (!ptrCandidate || ptrTriggered) {
+    if (!ptrCandidate || ptrTriggered || isRefreshing) {
       return;
     }
     const changed = e.changedTouches && e.changedTouches[0];
@@ -1264,7 +1294,7 @@ body {
   }, { passive: true });
 
   document.addEventListener("touchcancel", function() {
-    if (!ptrTriggered) resetGesture();
+    if (!ptrTriggered && !isRefreshing) resetGesture();
   }, { passive: true });
 })();
 </script>
