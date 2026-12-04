@@ -13476,6 +13476,75 @@ function getAiCardVectors() {
   #detail-modal {
     z-index: 800 !important;
   }
+  body:has(#detail-modal:not(.hidden)) header.kp-market-header {
+    display: none !important;
+  }
+  body:has(#detail-modal:not(.hidden)) #detail-modal {
+    z-index: 800 !important;
+  }
+  body:has(#detail-modal:not(.hidden)) #detail-header {
+    display: flex !important;
+    visibility: visible !important;
+    min-height: 48px !important;
+    background: #ffffff !important;
+  }
+  body:has(#detail-modal:not(.hidden)) #detail-header > button,
+  body:has(#detail-modal:not(.hidden)) #detail-more-btn {
+    display: flex !important;
+    visibility: visible !important;
+    width: 38px !important;
+    height: 38px !important;
+    min-width: 38px !important;
+    min-height: 38px !important;
+    align-items: center !important;
+    justify-content: center !important;
+    border: 0 !important;
+    border-radius: 50% !important;
+    background: #f3f4f6 !important;
+    color: #222222 !important;
+    box-shadow: none !important;
+  }
+  body:has(#detail-modal:not(.hidden)) #kpop-bottom-nav {
+    display: flex !important;
+    visibility: visible !important;
+    opacity: 1 !important;
+    z-index: 900 !important;
+    pointer-events: auto !important;
+  }
+  #detail-photo-wrap {
+    margin-top: 12px !important;
+    border-radius: 12px !important;
+    overflow: hidden !important;
+  }
+  #detail-photos,
+  #detail-photos .detail-film,
+  #detail-photos .detail-film .shot,
+  #detail-photos .detail-film .bundle-frame,
+  #detail-photos .detail-film img {
+    border-radius: 12px !important;
+  }
+  #detail-photos,
+  #detail-photos .detail-film .shot,
+  #detail-photos .detail-film .bundle-frame,
+  #detail-photos .detail-film img {
+    overflow: hidden !important;
+  }
+  #detail-like-btn,
+  #detail-comment-btn {
+    display: inline-flex !important;
+    align-items: center !important;
+    justify-content: center !important;
+    width: 44px !important;
+    height: 44px !important;
+    min-width: 44px !important;
+    min-height: 44px !important;
+    padding: 0 !important;
+    border: 0 !important;
+    border-radius: 50% !important;
+    background: #f3f4f6 !important;
+    color: #262626 !important;
+    box-shadow: none !important;
+  }
   #image-viewer {
     z-index: 1000 !important;
   }
