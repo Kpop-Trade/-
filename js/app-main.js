@@ -54,7 +54,7 @@ function ensureMyPageLoginButton(user) {
 
     import { initializeApp } from "https://www.gstatic.com/firebasejs/10.8.0/firebase-app.js";
     import { getAuth, GoogleAuthProvider, signInWithPopup, signInWithRedirect, getRedirectResult, onAuthStateChanged, signOut, createUserWithEmailAndPassword, signInWithEmailAndPassword } from "https://www.gstatic.com/firebasejs/10.8.0/firebase-auth.js";
-    import { getFirestore, collection, collectionGroup, addDoc, getDocs, getDoc, doc, setDoc, updateDoc, deleteDoc, query, where, orderBy, limit, startAfter, onSnapshot, serverTimestamp, increment, runTransaction, writeBatch, getCountFromServer, documentId } from "https://www.gstatic.com/firebasejs/10.8.0/firebase-firestore.js";
+    import { getFirestore, collection, collectionGroup, addDoc, getDocs, getDoc, getDocFromServer, doc, setDoc, updateDoc, deleteDoc, query, where, orderBy, limit, startAfter, onSnapshot, serverTimestamp, increment, runTransaction, writeBatch, getCountFromServer, documentId } from "https://www.gstatic.com/firebasejs/10.8.0/firebase-firestore.js";
     import { getFunctions, httpsCallable } from "https://www.gstatic.com/firebasejs/10.8.0/firebase-functions.js";
 
 
@@ -1617,19 +1617,44 @@ window.triggerHeartPop = function(button) {
         if (placeholder) placeholder.classList.remove("hidden");
       }
     }
+    function hasCompletedProfileSetup(uid) {
+      try {
+        return localStorage.getItem(`profile_setup_done_${uid}`) === "true";
+      } catch (error) {
+        console.warn("Profile setup completion cache could not be read:", error?.message || error);
+        return false;
+      }
+    }
+    function rememberProfileSetupComplete(uid) {
+      try {
+        localStorage.setItem(`profile_setup_done_${uid}`, "true");
+      } catch (error) {
+        console.warn("Profile setup completion cache could not be saved:", error?.message || error);
+      }
+    }
+    function getCachedProfile(uid) {
+      try {
+        const cached = JSON.parse(localStorage.getItem(`illit_profile_${uid}`) || "null");
+        return cached && typeof cached === "object" && !Array.isArray(cached) ? cached : {};
+      } catch (error) {
+        console.warn("Cached profile could not be read:", error?.message || error);
+        return {};
+      }
+    }
     function hasRegisteredProfileName(user, data) {
       const profile = data.profile && typeof data.profile === "object" ? data.profile : {};
       const authNames = Array.isArray(user?.providerData) ? user.providerData.map((provider) => provider?.displayName) : [];
       return [
-        data.username, data.userName, data.displayName, data.name, data.nickname,
-        profile.username, profile.userName, profile.displayName, profile.name, profile.nickname,
+        data.username, data.userName, data.user_name, data.displayName, data.display_name, data.name, data.nickname, data.nickName,
+        profile.username, profile.userName, profile.user_name, profile.displayName, profile.display_name, profile.name, profile.nickname, profile.nickName,
         user?.displayName, ...authNames
       ].some((name) => typeof name === "string" && name.trim().length > 0);
     }
     function handleInitialProfileSetup(user, snap) {
-      if (!user || currentUser?.uid !== user.uid) return;
+      if (!user || currentUser?.uid !== user.uid || hasCompletedProfileSetup(user.uid)) return;
       const data = snap.exists() ? snap.data() : {};
-      if (hasRegisteredProfileName(user, data)) {
+      if (hasRegisteredProfileName(user, data) || hasRegisteredProfileName(user, { profile: getCachedProfile(user.uid) })) {
+        rememberProfileSetupComplete(user.uid);
         if (data.profileCompleted !== true) {
           setDoc(doc(db, "users", user.uid), { profileCompleted: true }, { merge: true })
             .catch((error) => console.warn("Profile completion flag could not be updated:", error?.code || error));
@@ -1648,8 +1673,25 @@ window.triggerHeartPop = function(button) {
       if (unsubUser) unsubUser();
       const subscribedUser = currentUser;
       const ref = doc(db, "users", subscribedUser.uid);
+      let profileSetupCheckComplete = false;
+      let profileSetupCheckInFlight = false;
+      const checkInitialProfileSetup = async () => {
+        if (profileSetupCheckComplete || profileSetupCheckInFlight || hasCompletedProfileSetup(subscribedUser.uid)) return;
+        profileSetupCheckInFlight = true;
+        try {
+          const snap = await getDocFromServer(ref);
+          if (currentUser?.uid !== subscribedUser.uid) return;
+          handleInitialProfileSetup(subscribedUser, snap);
+          profileSetupCheckComplete = true;
+        } catch (error) {
+          console.warn("Initial profile setup check failed; leaving modal closed:", error?.code || error);
+        } finally {
+          profileSetupCheckInFlight = false;
+        }
+      };
       unsubUser = onSnapshot(ref, (snap) => {
         const d = snap.exists() ? snap.data() : {};
+        if (snap.metadata && !snap.metadata.fromCache) checkInitialProfileSetup();
         if (d.migrated === undefined && !migratingLocal) {
           migratingLocal = true;
           const read = (k, def) => { try { const v = JSON.parse(localStorage.getItem(k + currentUser.uid)); return v ?? def; } catch(e){ return def; } };
@@ -1671,7 +1713,6 @@ window.triggerHeartPop = function(button) {
           saveUserData({ notifications: storedNotifs }).catch(() => {});
         }
         userData = { profile: d.profile || {}, blocked: d.blocked || [], likes: d.likes || [], reads: d.reads || {}, notifications: storedNotifs, cancelHistory: d.cancelHistory || [], myCards: d.myCards || {}, collectionPublic: !!d.collectionPublic, customCards: Array.isArray(d.customCards) ? d.customCards : [], cardWatch: d.cardWatch && typeof d.cardWatch === "object" ? d.cardWatch : {}, shipping: userData.shipping || {}, points: Number(d.points) || 0, pointHistory: Array.isArray(d.pointHistory) ? d.pointHistory : [], inviteCode: d.inviteCode || "", loginStamps: Array.isArray(d.loginStamps) ? d.loginStamps : [], lastLoginBonusDate: d.lastLoginBonusDate || "", registrationBonusGranted: !!d.registrationBonusGranted, profileBonusGranted: !!d.profileBonusGranted, referredBy: d.referredBy || "" };
-        handleInitialProfileSetup(subscribedUser, snap);
         if (currentUser) {
           document.getElementById("user-name").innerText = getMyDisplayName();
           updateUserAvatar();
@@ -1702,6 +1743,7 @@ window.triggerHeartPop = function(button) {
           }
         })();
       }, (err) => console.warn("user snapshot error:", err?.code || err));
+      checkInitialProfileSetup();
       subscribeNotifInbox();
     }
     function mapServerNotif(d) {
@@ -3195,6 +3237,10 @@ window.triggerHeartPop = function(button) {
         if (shippingPatch) mergeShippingIntoLocalProfile(shippingPatch);
         const profileCompleted = hasRegisteredProfileName(currentUser, { profile: mergedPublic });
         await saveUserData({ profile: mergedPublic, profileCompleted });
+        if (profileCompleted) {
+          rememberProfileSetupComplete(currentUser.uid);
+          window.__profileSetupPromptedUid = null;
+        }
       } catch (e) {
         console.error(e);
         return /* alert hidden */ console.log("失敗しました。\n" + (e?.code || e?.message || ""));

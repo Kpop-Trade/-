@@ -2905,7 +2905,7 @@
   </div>
 
   <script src="./js/mycards-binder.js?v=20261121"></script>
-  <script type="module" src="./js/app-main.js?v=20261205-home-nav"></script>
+  <script type="module" src="./js/app-main.js?v=20261204-profile-setup-check"></script>
   <script type="module" src="./js/guest-login-screen.js?v=20261204-front"></script>
 
   <div id="xlogin-help-modal" class="hidden fixed inset-0 z-[10040] modal-backdrop items-end sm:items-center justify-center p-3" style="padding-top: max(12px, env(safe-area-inset-top)); padding-bottom: max(12px, env(safe-area-inset-bottom));" onclick="if(event.target===this) closeGoogleLoginHelp()">
@@ -2928,7 +2928,7 @@
   <script type="module">
     import { initializeApp } from "https://www.gstatic.com/firebasejs/10.8.0/firebase-app.js";
     import { getAuth, GoogleAuthProvider, signInWithPopup, signInWithRedirect, getRedirectResult, onAuthStateChanged, signOut } from "https://www.gstatic.com/firebasejs/10.8.0/firebase-auth.js";
-    import { getFirestore, collection, collectionGroup, addDoc, getDocs, getDoc, doc, setDoc, updateDoc, deleteDoc, deleteField, query, where, orderBy, limit, startAfter, onSnapshot, serverTimestamp, increment, runTransaction, writeBatch } from "https://www.gstatic.com/firebasejs/10.8.0/firebase-firestore.js";
+    import { getFirestore, collection, collectionGroup, addDoc, getDocs, getDoc, getDocFromServer, doc, setDoc, updateDoc, deleteDoc, deleteField, query, where, orderBy, limit, startAfter, onSnapshot, serverTimestamp, increment, runTransaction, writeBatch } from "https://www.gstatic.com/firebasejs/10.8.0/firebase-firestore.js";
     import { getFunctions, httpsCallable } from "https://www.gstatic.com/firebasejs/10.8.0/firebase-functions.js";
 
 
@@ -4210,19 +4210,44 @@ window.ILLIT_CARD_ALBUMS = ILLIT_CARD_ALBUMS;
       } catch (e) { console.warn("announce load", e); }
     }
     function saveUserData(data) { return setDoc(doc(db, "users", currentUser.uid), data, { merge: true }); }
+    function hasCompletedProfileSetup(uid) {
+      try {
+        return localStorage.getItem(`profile_setup_done_${uid}`) === "true";
+      } catch (error) {
+        console.warn("Profile setup completion cache could not be read:", error?.message || error);
+        return false;
+      }
+    }
+    function rememberProfileSetupComplete(uid) {
+      try {
+        localStorage.setItem(`profile_setup_done_${uid}`, "true");
+      } catch (error) {
+        console.warn("Profile setup completion cache could not be saved:", error?.message || error);
+      }
+    }
+    function getCachedProfile(uid) {
+      try {
+        const cached = JSON.parse(localStorage.getItem(`illit_profile_${uid}`) || "null");
+        return cached && typeof cached === "object" && !Array.isArray(cached) ? cached : {};
+      } catch (error) {
+        console.warn("Cached profile could not be read:", error?.message || error);
+        return {};
+      }
+    }
     function hasRegisteredProfileName(user, data) {
       const profile = data.profile && typeof data.profile === "object" ? data.profile : {};
       const authNames = Array.isArray(user?.providerData) ? user.providerData.map((provider) => provider?.displayName) : [];
       return [
-        data.username, data.userName, data.displayName, data.name, data.nickname,
-        profile.username, profile.userName, profile.displayName, profile.name, profile.nickname,
+        data.username, data.userName, data.user_name, data.displayName, data.display_name, data.name, data.nickname, data.nickName,
+        profile.username, profile.userName, profile.user_name, profile.displayName, profile.display_name, profile.name, profile.nickname, profile.nickName,
         user?.displayName, ...authNames
       ].some((name) => typeof name === "string" && name.trim().length > 0);
     }
     function handleInitialProfileSetup(user, snap) {
-      if (!user || currentUser?.uid !== user.uid) return;
+      if (!user || currentUser?.uid !== user.uid || hasCompletedProfileSetup(user.uid)) return;
       const data = snap.exists() ? snap.data() : {};
-      if (hasRegisteredProfileName(user, data)) {
+      if (hasRegisteredProfileName(user, data) || hasRegisteredProfileName(user, { profile: getCachedProfile(user.uid) })) {
+        rememberProfileSetupComplete(user.uid);
         if (data.profileCompleted !== true) {
           setDoc(doc(db, "users", user.uid), { profileCompleted: true }, { merge: true })
             .catch((error) => console.warn("Profile completion flag could not be updated:", error?.code || error));
@@ -4254,8 +4279,25 @@ window.ILLIT_CARD_ALBUMS = ILLIT_CARD_ALBUMS;
       if (unsubUser) unsubUser();
       const subscribedUser = currentUser;
       const ref = doc(db, "users", subscribedUser.uid);
+      let profileSetupCheckComplete = false;
+      let profileSetupCheckInFlight = false;
+      const checkInitialProfileSetup = async () => {
+        if (profileSetupCheckComplete || profileSetupCheckInFlight || hasCompletedProfileSetup(subscribedUser.uid)) return;
+        profileSetupCheckInFlight = true;
+        try {
+          const snap = await getDocFromServer(ref);
+          if (currentUser?.uid !== subscribedUser.uid) return;
+          handleInitialProfileSetup(subscribedUser, snap);
+          profileSetupCheckComplete = true;
+        } catch (error) {
+          console.warn("Initial profile setup check failed; leaving modal closed:", error?.code || error);
+        } finally {
+          profileSetupCheckInFlight = false;
+        }
+      };
       unsubUser = onSnapshot(ref, (snap) => {
         const d = snap.exists() ? snap.data() : {};
+        if (snap.metadata && !snap.metadata.fromCache) checkInitialProfileSetup();
         if (d.migrated === undefined && !migratingLocal) {
           migratingLocal = true;
           const read = (k, def) => { try { const v = JSON.parse(localStorage.getItem(k + currentUser.uid)); return v ?? def; } catch(e){ return def; } };
@@ -4273,7 +4315,6 @@ window.ILLIT_CARD_ALBUMS = ILLIT_CARD_ALBUMS;
           setDoc(ref, payload, { merge: true }).finally(() => migratingLocal = false);
         }
         userData = { profile: d.profile || {}, blocked: d.blocked || [], likes: d.likes || [], reads: d.reads || {}, notifications: d.notifications || [], cancelHistory: d.cancelHistory || [], myCards: d.myCards || {}, collectionPublic: !!d.collectionPublic, customCards: Array.isArray(d.customCards) ? d.customCards : [], cardWatch: d.cardWatch && typeof d.cardWatch === "object" ? d.cardWatch : {}, points: Number(d.points) || 0, pointHistory: Array.isArray(d.pointHistory) ? d.pointHistory : [], inviteCode: d.inviteCode || "", loginStamps: Array.isArray(d.loginStamps) ? d.loginStamps : [], lastLoginBonusDate: d.lastLoginBonusDate || "", registrationBonusGranted: !!d.registrationBonusGranted, profileBonusGranted: !!d.profileBonusGranted, referredBy: d.referredBy || "" };
-        handleInitialProfileSetup(subscribedUser, snap);
         if (currentUser) {
           document.getElementById("user-name").innerText = getMyDisplayName();
           updateUserAvatar();
@@ -4290,6 +4331,7 @@ window.ILLIT_CARD_ALBUMS = ILLIT_CARD_ALBUMS;
         if (!document.getElementById("wallet-modal").classList.contains("hidden")) renderWallet();
         if (!document.getElementById("notifications-modal").classList.contains("hidden")) renderNotificationsList();
       }, (err) => console.warn("user snapshot error:", err?.code || err));
+      checkInitialProfileSetup();
     }
     // 共同購入の参加者は、詳細を開いたときにその投稿の分だけ取得
     const joinsFresh = {};
@@ -5264,6 +5306,10 @@ window.ILLIT_CARD_ALBUMS = ILLIT_CARD_ALBUMS;
         if (shippingPatch) ["name", "zip", "address1", "address2", "phone"].forEach((key) => delete userData.profile[key]);
         const profileCompleted = hasRegisteredProfileName(currentUser, { profile: userData.profile });
         await saveUserData({ profile: userData.profile, profileCompleted });
+        if (profileCompleted) {
+          rememberProfileSetupComplete(currentUser.uid);
+          window.__profileSetupPromptedUid = null;
+        }
       } catch (e) {
         console.error(e);
         return /* alert hidden */ console.log("失敗しました。\n" + (e?.code || e?.message || ""));
