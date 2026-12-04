@@ -1611,6 +1611,7 @@ html, body {
 #post-modal.post-modal--actual-sell #handover-post-toggle,
 #post-modal.post-modal--actual-sell #listing-guide-card,
 #post-modal.post-modal--actual-sell #exchange-style-box,
+#post-modal.post-modal--actual-sell #member-field-wrap,
 #post-modal.post-modal--actual-sell #bulk-slot-setup-box,
 #post-modal.post-modal--actual-sell #bundle-box,
 #post-modal.post-modal--actual-sell #similar-cards-suggest,
@@ -1709,7 +1710,6 @@ html, body {
   min-height: 120px;
   resize: vertical;
 }
-#post-modal.post-modal--actual-sell #member-field-wrap,
 #post-modal.post-modal--actual-sell #condition-container {
   position: relative;
   display: flex;
@@ -1718,7 +1718,6 @@ html, body {
   gap: 12px;
   border-bottom: 1px solid #ededed;
 }
-#post-modal.post-modal--actual-sell #member-field-wrap label,
 #post-modal.post-modal--actual-sell #condition-container label {
   flex: 0 0 auto;
   margin: 0;
@@ -1726,7 +1725,6 @@ html, body {
   font-weight: 600;
   color: #222;
 }
-#post-modal.post-modal--actual-sell #member-field-wrap select,
 #post-modal.post-modal--actual-sell #condition-container select {
   width: auto;
   max-width: 62%;
@@ -1741,7 +1739,6 @@ html, body {
   font-size: 14px !important;
   text-align: right;
 }
-#post-modal.post-modal--actual-sell #member-field-wrap select.is-placeholder,
 #post-modal.post-modal--actual-sell #condition-container select.is-placeholder {
   color: #999;
 }

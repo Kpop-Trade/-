@@ -4480,8 +4480,8 @@ window.login = function() { if (typeof window.loginWithGoogle === "function") re
         } else {
           categorySelect.innerHTML = categorySelect.dataset.defaultOptions;
         }
-        categorySelect.value = isActualSell ? "" : (categorySelect.options[1]?.value || "");
-        categorySelect.required = isActualSell;
+        categorySelect.value = isActualSell ? "トレーディングカード" : (categorySelect.options[1]?.value || "");
+        categorySelect.required = false;
         categorySelect.classList.toggle("is-placeholder", !categorySelect.value);
       }
       if (_byId("input-condition")) _byId("input-condition").classList.add("is-placeholder");
@@ -4998,7 +4998,7 @@ window.login = function() { if (typeof window.loginWithGoogle === "function") re
         showToast("入力欄を読み込めませんでした。画面を開き直してください", "error");
         return;
       }
-      const member = memberInput.value;
+      const member = postMode.endsWith("_sell") ? "トレーディングカード" : memberInput.value;
       const bundleMode = postMode === "exchange" && window.exchangeStyle === "bundle";
       let give = giveInput.value.trim();
       let want = wantInput.value.trim();
@@ -5034,10 +5034,6 @@ window.login = function() { if (typeof window.loginWithGoogle === "function") re
       }
       if ((isBuy || isSell) && (!price || price <= 0)) {
         showToast("価格を入力してください", "info");
-        return;
-      }
-      if (isActualSellPost && !member) {
-        showToast("カテゴリーを選択してください", "info");
         return;
       }
       if (!condition) {
