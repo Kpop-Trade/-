@@ -594,14 +594,17 @@ service cloud.firestore {
               !('status' in request.resource.data.diff(resource.data).affectedKeys()) ||
               request.resource.data.status != 'completed' ||
               (
+                resource.data.get('paymentStatus', '') != 'locked_qr_pending' &&
                 (
-                  request.resource.data.get('received', {}).get(resource.data.ownerId, false) == true &&
-                  request.resource.data.get('received', {}).get(resource.data.applicantId, false) == true
-                ) ||
-                (
-                  resource.data.get('paymentFlowVersion', 0) == 1 &&
-                  request.resource.data.paymentStatus == 'unlocked_completed' &&
-                  request.resource.data.get('received', {}).get(managedPaymentBuyerId(), false) == true
+                  (
+                    request.resource.data.get('received', {}).get(resource.data.ownerId, false) == true &&
+                    request.resource.data.get('received', {}).get(resource.data.applicantId, false) == true
+                  ) ||
+                  (
+                    resource.data.get('paymentFlowVersion', 0) == 1 &&
+                    request.resource.data.paymentStatus == 'unlocked_completed' &&
+                    request.resource.data.get('received', {}).get(managedPaymentBuyerId(), false) == true
+                  )
                 )
               )
             )
