@@ -68,7 +68,7 @@
       min-height: calc(60px + env(safe-area-inset-top, 0px)) !important;
       max-height: calc(60px + env(safe-area-inset-top, 0px)) !important;
       padding: calc(env(safe-area-inset-top, 0px) + 8px) 0 0 !important;
-      background: var(--home-header-background, rgba(255, 255, 255, 0)) !important;
+      background: var(--home-header-background, transparent) !important;
       border: var(--home-header-border, none) !important;
       box-shadow: var(--home-header-shadow, none) !important;
       color: var(--home-header-ink, #ffffff) !important;
@@ -285,7 +285,7 @@
     #home-event-campaign {
       overflow: hidden;
       border-radius: 0 0 20px 20px;
-      background: linear-gradient(135deg, #006cb7 0%, #0074b6 58%, #007bb8 100%);
+      background: transparent;
       color: #ffffff;
       padding: 6px 14px 12px;
       box-shadow: 0 6px 16px rgba(0, 110, 180, .16);
@@ -12787,19 +12787,18 @@ function getAiCardVectors() {
       isOpen("todo-modal") || header.classList.contains("is-searching") ||
       searchPanel?.getAttribute("aria-hidden") === "false";
     const isHome = document.body.classList.contains("home-tab");
-    const scrollRange = Math.max(1, campaign?.offsetHeight || 1);
+    const scrollRange = Math.max(1, (campaign?.offsetHeight || 1) * 0.8);
     const progress = hasOpenOverlay || !isHome ? 1 : Math.min(Math.max(scrollTop / scrollRange, 0), 1);
     const currentColor = hasOpenOverlay || !isHome ? white : sampleBannerColor(progress, topColor);
-    const currentColorCss = progress === 0 && !hasOpenOverlay && isHome
-      ? (topColorValue || "#007AFF")
-      : colorString(currentColor);
+    const isHomeTop = !hasOpenOverlay && isHome && scrollTop <= 0;
+    const currentColorCss = isHomeTop ? (topColorValue || "#007AFF") : colorString(currentColor);
     const iconProgress = Math.min(Math.max((progress - 0.78) / 0.22, 0), 1);
     const iconColor = colorString(interpolateColor([255, 255, 255], [17, 24, 39], iconProgress));
     const searchProgress = Math.min(progress / 0.78, 1);
     const searchColor = colorString(interpolateColor([255, 255, 255], [242, 244, 247], searchProgress));
-    header.style.setProperty("--home-header-background", currentColorCss);
-    header.style.setProperty("--home-header-border", progress ? `1px solid rgba(0, 0, 0, ${progress * 0.08})` : "none");
-    header.style.setProperty("--home-header-shadow", progress ? `0 1px 2px rgba(0, 0, 0, ${progress * 0.06})` : "none");
+    header.style.setProperty("--home-header-background", isHomeTop ? "transparent" : currentColorCss);
+    header.style.setProperty("--home-header-border", isHomeTop ? "none" : `1px solid rgba(0, 0, 0, ${progress * 0.08})`);
+    header.style.setProperty("--home-header-shadow", isHomeTop ? "none" : `0 1px 2px rgba(0, 0, 0, ${progress * 0.06})`);
     header.style.setProperty("--home-header-search-background", searchColor);
     header.style.setProperty("--home-header-icon-color", iconColor);
     header.style.setProperty("--home-header-ink", iconColor);
