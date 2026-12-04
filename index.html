@@ -4,7 +4,7 @@
 <head><script src="./js/boot-globals.js?v=20261121"></script>
   <script src="./js/swr-feed-cache.js?v=20261204-swr2"></script>
   <meta charset="UTF-8">
-  <meta name="viewport" content="width=device-width, initial-scale=1.0, viewport-fit=cover">
+  <meta name="viewport" content="width=device-width, initial-scale=1.0, maximum-scale=1.0, user-scalable=no, viewport-fit=cover">
   <script src="./js/boot-error-overlay.js?v=20261202ag-load-fix"></script>
   <title>ILLIT（アイリット）専用トレカフリマ・交換｜Kpop-Trade（ケポトレ）- K-Pop Photocard Market</title>
   <meta name="description" content="ILLIT（アイリット）専用のトレカフリマ・交換プラットフォーム「Kpop-Trade（ケポトレ）」。ユナ・ミンジュ・モカ・ウォンヒ・イロハの封入トレカ・ラキドロ・特典トレカの交換・売買（WTS / WTT / WTB）がサイト内で完結！カメラのガイド枠に合わせるだけのAI自動出品・画像検索・まとめ売りにも対応。">
@@ -14,8 +14,9 @@
   <script type="application/ld+json">
     {"@context":"https://schema.org","@type":"WebSite","name":"K-pop Trade","url":"https://kpop-trade.jp/"}
   </script>
-  <meta name="theme-color" content="#ffffff">
+  <meta name="theme-color" id="theme-color-meta" content="#0073E6">
   <meta name="apple-mobile-web-app-capable" content="yes">
+  <meta name="apple-mobile-web-app-status-bar-style" content="black-translucent">
   <meta name="apple-mobile-web-app-title" content="ILLIT Trade">
   <meta name="application-name" content="ILLIT Trade">
   <meta name="mobile-web-app-capable" content="yes">
@@ -40,6 +41,19 @@
 
 
   <style id="kpop-grid-override">
+    html {
+      background-color: #0073E6;
+      margin: 0;
+      padding: 0;
+    }
+    body.bg-illit-bg {
+      background-color: #0073E6;
+      margin: 0;
+      padding: 0;
+    }
+    #main-content {
+      background-color: #ffffff;
+    }
     body.home-tab .kp-market-header {
       position: fixed !important;
       top: 0 !important;
@@ -47,10 +61,10 @@
       right: 0 !important;
       z-index: 1000 !important;
       box-sizing: border-box !important;
-      height: calc(52px + env(safe-area-inset-top, 0px)) !important;
-      min-height: calc(52px + env(safe-area-inset-top, 0px)) !important;
-      max-height: calc(52px + env(safe-area-inset-top, 0px)) !important;
-      padding: env(safe-area-inset-top, 0px) 0 0 !important;
+      height: calc(60px + env(safe-area-inset-top, 0px)) !important;
+      min-height: calc(60px + env(safe-area-inset-top, 0px)) !important;
+      max-height: calc(60px + env(safe-area-inset-top, 0px)) !important;
+      padding: calc(env(safe-area-inset-top, 0px) + 8px) 0 0 !important;
       background: var(--home-header-background, rgba(255, 255, 255, 0)) !important;
       border-bottom: var(--home-header-border, 1px solid rgba(0, 0, 0, 0)) !important;
       color: var(--home-header-ink, #ffffff) !important;
@@ -222,8 +236,8 @@
     body.home-tab #home-event-campaign {
       position: relative;
       z-index: 2;
-      background: linear-gradient(180deg, #0077e6 0%, #0095f6 60%, #e8f4fd 100%);
-      padding-top: calc(52px + env(safe-area-inset-top, 0px) + 6px);
+      background: linear-gradient(180deg, #0073E6 0%, #0095f6 60%, #e8f4fd 100%);
+      padding-top: calc(60px + env(safe-area-inset-top, 0px) + 6px);
     }
     body.home-tab #post-list-section {
       position: relative;
@@ -515,10 +529,10 @@
     }
     #home-search-panel {
       position: absolute;
-      top: calc(52px + env(safe-area-inset-top, 0px));
+      top: calc(60px + env(safe-area-inset-top, 0px));
       right: 0;
       left: 0;
-      max-height: calc(100dvh - 52px - env(safe-area-inset-top, 0px));
+      max-height: calc(100dvh - 60px - env(safe-area-inset-top, 0px));
       overflow-y: auto;
       padding: 12px 16px 24px;
       background: #fff;
@@ -12554,19 +12568,24 @@ function getAiCardVectors() {
   const mix = (start, end, progress) => Math.round(start + (end - start) * progress);
   function updateHeader() {
     const scrollTop = Math.max(0, window.scrollY || document.documentElement.scrollTop || 0);
+    const isHomeTop = document.body.classList.contains("home-tab") &&
+      !header.classList.contains("is-searching") && scrollTop <= 10;
     const shouldShowOpaqueHeader =
       !document.body.classList.contains("home-tab") || header.classList.contains("is-searching");
-    const progress = shouldShowOpaqueHeader ? 1 : Math.min(Math.max(scrollTop / 100, 0), 1);
+    const progress = shouldShowOpaqueHeader ? 1 : Math.min(Math.max((scrollTop - 10) / 90, 0), 1);
     const color = (from, to) => `rgb(${mix(from, to, progress)}, ${mix(from, to, progress)}, ${mix(from, to, progress)})`;
     header.style.setProperty("--home-header-background", `rgba(255, 255, 255, ${progress.toFixed(3)})`);
     header.style.setProperty("--home-header-border", `1px solid rgba(0, 0, 0, ${(progress * 0.08).toFixed(3)})`);
     header.style.setProperty("--home-header-search-background", color(255, 245));
     header.style.setProperty("--home-header-icon-color", color(255, 51));
     header.style.setProperty("--home-header-ink", color(255, 34));
-    const themeColor = document.querySelector('meta[name="theme-color"]');
-    if (themeColor) {
-      themeColor.content = `rgb(${mix(0, 255, progress)}, ${mix(108, 255, progress)}, ${mix(183, 255, progress)})`;
-    }
+    const pageBackground = isHomeTop
+      ? "#0073E6"
+      : `rgb(${mix(0x00, 255, progress)}, ${mix(0x73, 255, progress)}, ${mix(0xE6, 255, progress)})`;
+    document.documentElement.style.backgroundColor = pageBackground;
+    document.body.style.backgroundColor = pageBackground;
+    const themeColor = document.getElementById("theme-color-meta");
+    if (themeColor) themeColor.content = pageBackground;
   }
   window.addEventListener("scroll", updateHeader, { passive: true });
   new MutationObserver(updateHeader).observe(header, { attributes: true, attributeFilter: ["class"] });
