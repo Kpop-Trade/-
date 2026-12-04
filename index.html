@@ -46,10 +46,21 @@
       left: 0 !important;
       right: 0 !important;
       z-index: 1000 !important;
-      background: var(--home-header-background, linear-gradient(135deg, #006cb7 0%, #0074b6 58%, #007bb8 100%)) !important;
+      background: var(--home-header-background, transparent) !important;
       color: var(--home-header-ink, #ffffff) !important;
       isolation: isolate;
     }
+    body.home-tab #home-campaign-background {
+      position: absolute;
+      top: 0;
+      left: calc(50% - 50vw);
+      z-index: 0;
+      width: 100vw;
+      height: 0;
+      background: linear-gradient(135deg, #006cb7 0%, #0074b6 58%, #007bb8 100%);
+      pointer-events: none;
+    }
+    body:not(.home-tab) #home-campaign-background { display: none !important; }
     body.home-tab .kp-market-header-inner,
     body.home-tab #home-search-panel {
       position: relative;
@@ -74,6 +85,9 @@
     body.home-tab #header-searchbar #main-search-input::-webkit-search-cancel-button {
       color: #1e293b !important;
     }
+    body.home-tab #header-searchbar #main-search-input {
+      background: rgba(255, 255, 255, .92) !important;
+    }
     body.home-tab #header-searchbar #main-search-input::placeholder {
       opacity: 1;
       color: #64748b !important;
@@ -87,7 +101,10 @@
       color: #222222 !important;
     }
     body:not(.home-tab) .kp-market-header { display: none !important; }
-    body.home-tab > main { padding-top: calc(52px + env(safe-area-inset-top, 0px)) !important; }
+    body.home-tab > main {
+      position: relative;
+      padding-top: calc(52px + env(safe-area-inset-top, 0px)) !important;
+    }
     #posts-container {
       display: grid !important;
       grid-template-columns: repeat(3, minmax(0, 1fr)) !important;
@@ -198,6 +215,11 @@
     main.space-y-6 > #home-event-campaign {
       margin: 0 -16px 16px !important;
       width: calc(100% + 32px);
+    }
+    body.home-tab #home-event-campaign {
+      position: relative;
+      z-index: 1;
+      background: transparent;
     }
     #home-event-campaign {
       overflow: hidden;
@@ -1558,6 +1580,7 @@ body {
   </button>
 
   <main id="main-content" class="max-w-5xl mx-auto px-4 pb-6 space-y-6">
+    <div id="home-campaign-background" aria-hidden="true"></div>
     <section id="home-event-campaign" aria-label="キャンペーン">
       <div class="mb-2 flex items-center justify-between gap-2">
         <div>
@@ -12505,7 +12528,17 @@ function getAiCardVectors() {
 (function() {
   const header = document.querySelector(".kp-market-header");
   if (!header) return;
+  const campaignBackdrop = document.getElementById("home-campaign-background");
+  const main = document.getElementById("main-content");
+  const campaign = document.getElementById("home-event-campaign");
   const mix = (start, end, progress) => Math.round(start + (end - start) * progress);
+  function updateCampaignBackdrop() {
+    if (!campaignBackdrop || !main || !campaign) return;
+    const mainTop = main.getBoundingClientRect().top + window.scrollY;
+    const campaignBottom = campaign.getBoundingClientRect().bottom + window.scrollY;
+    campaignBackdrop.style.top = `${-mainTop}px`;
+    campaignBackdrop.style.height = `${Math.max(0, campaignBottom)}px`;
+  }
   function updateHeader() {
     const progress = !document.body.classList.contains("home-tab") || header.classList.contains("is-searching")
       ? 1
@@ -12515,7 +12548,9 @@ function getAiCardVectors() {
       `rgb(${mix(red, 255, progress)}, ${mix(green, 255, progress)}, ${mix(blue, 255, progress)})`;
     header.style.setProperty(
       "--home-header-background",
-      `linear-gradient(135deg, ${blendToWhite([0, 108, 183])} 0%, ${blendToWhite([0, 116, 182])} 58%, ${blendToWhite([0, 123, 184])} 100%)`
+      progress === 0
+        ? "transparent"
+        : `linear-gradient(135deg, ${blendToWhite([0, 108, 183])} 0%, ${blendToWhite([0, 116, 182])} 58%, ${blendToWhite([0, 123, 184])} 100%)`
     );
     header.style.setProperty("--home-header-ink", color(255, 34));
     const themeColor = document.querySelector('meta[name="theme-color"]');
@@ -12525,7 +12560,23 @@ function getAiCardVectors() {
   }
   window.addEventListener("scroll", updateHeader, { passive: true });
   new MutationObserver(updateHeader).observe(header, { attributes: true, attributeFilter: ["class"] });
-  new MutationObserver(updateHeader).observe(document.body, { attributes: true, attributeFilter: ["class"] });
+  new MutationObserver(() => {
+    updateHeader();
+    updateCampaignBackdrop();
+  }).observe(document.body, { attributes: true, attributeFilter: ["class"] });
+  if (campaignBackdrop && main && campaign) {
+    if (typeof ResizeObserver === "function") {
+      const backdropResizeObserver = new ResizeObserver(updateCampaignBackdrop);
+      backdropResizeObserver.observe(main);
+      backdropResizeObserver.observe(campaign);
+      const presentBanner = document.getElementById("home-present-banner");
+      if (presentBanner) backdropResizeObserver.observe(presentBanner);
+    } else {
+      window.addEventListener("load", updateCampaignBackdrop, { once: true });
+    }
+    window.addEventListener("resize", updateCampaignBackdrop, { passive: true });
+    updateCampaignBackdrop();
+  }
   updateHeader();
 })();
 </script>
