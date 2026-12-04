@@ -1620,91 +1620,46 @@ window.triggerHeartPop = function(button) {
         if (placeholder) placeholder.classList.remove("hidden");
       }
     }
-    function hasCompletedProfileSetup(uid) {
-      try {
-        return localStorage.getItem(`profile_setup_done_${uid}`) === "true";
-      } catch (error) {
-        console.warn("Profile setup completion cache could not be read:", error?.message || error);
-        return false;
-      }
+    function getInitialUserProfileName(user) {
+      const providerNames = Array.isArray(user?.providerData)
+        ? user.providerData.map((provider) => provider?.displayName)
+        : [];
+      return [user?.displayName, ...providerNames]
+        .find((name) => typeof name === "string" && name.trim())?.trim() || "匿名ファン";
     }
-    function rememberProfileSetupComplete(uid) {
-      try {
-        localStorage.setItem(`profile_setup_done_${uid}`, "true");
-      } catch (error) {
-        console.warn("Profile setup completion cache could not be saved:", error?.message || error);
-      }
-    }
-    function getCachedProfile(uid) {
-      try {
-        const cached = JSON.parse(localStorage.getItem(`illit_profile_${uid}`) || "null");
-        return cached && typeof cached === "object" && !Array.isArray(cached) ? cached : {};
-      } catch (error) {
-        console.warn("Cached profile could not be read:", error?.message || error);
-        return {};
-      }
-    }
-    function hasRegisteredProfileName(user, data) {
-      const profile = data.profile && typeof data.profile === "object" ? data.profile : {};
-      const authNames = Array.isArray(user?.providerData) ? user.providerData.map((provider) => provider?.displayName) : [];
-      return [
-        data.username, data.userName, data.user_name, data.displayName, data.display_name, data.name, data.nickname, data.nickName,
-        profile.username, profile.userName, profile.user_name, profile.displayName, profile.display_name, profile.name, profile.nickname, profile.nickName,
-        user?.displayName, ...authNames
-      ].some((name) => typeof name === "string" && name.trim().length > 0);
-    }
-    function handleInitialProfileSetup(user, snap) {
-      if (!user || currentUser?.uid !== user.uid || hasCompletedProfileSetup(user.uid)) return;
-      const data = snap.exists() ? snap.data() : {};
-      if (hasRegisteredProfileName(user, data) || hasRegisteredProfileName(user, { profile: getCachedProfile(user.uid) })) {
-        rememberProfileSetupComplete(user.uid);
-        if (data.profileCompleted !== true) {
-          setDoc(doc(db, "users", user.uid), { profileCompleted: true }, { merge: true })
-            .catch((error) => console.warn("Profile completion flag could not be updated:", error?.code || error));
-        }
-        return;
-      }
-      if (data.profileCompleted === true) {
-        setDoc(doc(db, "users", user.uid), { profileCompleted: false }, { merge: true })
-          .catch((error) => console.warn("Profile completion flag could not be updated:", error?.code || error));
-      }
-      if (typeof window.openProfileModal !== "function" || window.__profileSetupPromptedUid === user.uid) return;
-      window.__profileSetupPromptedUid = user.uid;
-      window.openProfileModal("basic");
+    async function initializeMissingUserProfile(user, ref) {
+      const nickname = getInitialUserProfileName(user);
+      await runTransaction(db, async (transaction) => {
+        const snap = await transaction.get(ref);
+        if (snap.exists()) return;
+        transaction.set(ref, { profile: { nickname }, updatedAt: serverTimestamp() }, { merge: true });
+      });
     }
     function subscribeUserData() {
       if (unsubUser) unsubUser();
       const subscribedUser = currentUser;
       const ref = doc(db, "users", subscribedUser.uid);
-      let profileSetupCheckComplete = false;
-      let profileSetupCheckInFlight = false;
-      const checkInitialProfileSetup = async () => {
-        if (profileSetupCheckComplete || profileSetupCheckInFlight || hasCompletedProfileSetup(subscribedUser.uid)) return;
-        profileSetupCheckInFlight = true;
-        try {
-          const snap = await getDocFromServer(ref);
-          if (currentUser?.uid !== subscribedUser.uid) return;
-          handleInitialProfileSetup(subscribedUser, snap);
-          profileSetupCheckComplete = true;
-        } catch (error) {
-          console.warn("Initial profile setup check failed; leaving modal closed:", error?.code || error);
-        } finally {
-          profileSetupCheckInFlight = false;
-        }
-      };
+      let missingProfileInitializationStarted = false;
       unsubUser = onSnapshot(ref, { includeMetadataChanges: true }, (snap) => {
         if (currentUser?.uid !== subscribedUser.uid) return;
         const d = snap.exists() ? snap.data() : {};
         profileDataUid = subscribedUser.uid;
         if (!snap.metadata?.fromCache) profileDataServerConfirmedUid = subscribedUser.uid;
-        if (snap.metadata && !snap.metadata.fromCache) checkInitialProfileSetup();
-        if (d.migrated === undefined && !migratingLocal) {
+        if (snap.metadata && !snap.metadata.fromCache && !snap.exists() && !missingProfileInitializationStarted) {
+          missingProfileInitializationStarted = true;
+          initializeMissingUserProfile(subscribedUser, ref).catch((error) => {
+            console.error("New user profile initialization failed:", error?.code || error);
+          });
+        }
+        if (snap.metadata && !snap.metadata.fromCache && snap.exists() && d.migrated === undefined && !migratingLocal) {
           migratingLocal = true;
           const read = (k, def) => { try { const v = JSON.parse(localStorage.getItem(k + currentUser.uid)); return v ?? def; } catch(e){ return def; } };
           const localProfile = read("illit_profile_", {});
           const firestoreProfile = d.profile && typeof d.profile === "object" ? d.profile : {};
+          const hasFirestoreProfile = Object.keys(firestoreProfile).length > 0 ||
+            !!getFirestoreProfileName(d) || getFirestoreProfilePhoto(d) !== null;
           // Firestoreに既に中身がある場合は絶対に潰さない。空のときだけlocalStorageから補完
-          const p = Object.keys(firestoreProfile).length > 0
+          const p = hasFirestoreProfile
             ? firestoreProfile
             : (localProfile && Object.keys(localProfile).length > 0 ? localProfile : firestoreProfile);
           const b = (d.blocked && d.blocked.length > 0) ? d.blocked : read("illit_blocked_", []);
@@ -1712,7 +1667,9 @@ window.triggerHeartPop = function(button) {
           const payload = { migrated: true, blocked: b, likes: l };
           // profileは中身があるときだけ書く（空オブジェクトで上書きしない）
           if (p && Object.keys(p).length > 0) payload.profile = p;
-          setDoc(ref, payload, { merge: true }).finally(() => migratingLocal = false);
+          setDoc(ref, payload, { merge: true })
+            .catch((error) => console.warn("Local user data migration failed:", error?.code || error))
+            .finally(() => migratingLocal = false);
         }
         const storedNotifs = trimNotifications(d.notifications || []);
         if (Array.isArray(d.notifications) && storedNotifs.length !== d.notifications.length) {
@@ -1751,7 +1708,6 @@ window.triggerHeartPop = function(button) {
           }
         })();
       }, (err) => console.warn("user snapshot error:", err?.code || err));
-      checkInitialProfileSetup();
       subscribeNotifInbox();
     }
     function mapServerNotif(d) {
@@ -3265,15 +3221,10 @@ window.triggerHeartPop = function(button) {
         const mergedPublic = stripShippingFromProfile({ ...prev, ...p });
         userData.profile = mergedPublic;
         if (shippingPatch) mergeShippingIntoLocalProfile(shippingPatch);
-        const profileCompleted = hasRegisteredProfileName(currentUser, { profile: mergedPublic });
-        await saveUserData({ profile: mergedPublic, profileCompleted });
+        await saveUserData({ profile: mergedPublic });
         userData.firestoreDocument = { ...(userData.firestoreDocument || {}), profile: mergedPublic };
         profileDataUid = currentUser.uid;
         profileDataServerConfirmedUid = currentUser.uid;
-        if (profileCompleted) {
-          rememberProfileSetupComplete(currentUser.uid);
-          window.__profileSetupPromptedUid = null;
-        }
       } catch (e) {
         console.error(e);
         return /* alert hidden */ console.log("失敗しました。\n" + (e?.code || e?.message || ""));
@@ -4295,7 +4246,6 @@ window.login = function() { if (typeof window.loginWithGoogle === "function") re
         if (typeof window.closeGoogleLoginHelp === "function") window.closeGoogleLoginHelp();
         syncFirstVisitWelcome();
       } else {
-        window.__profileSetupPromptedUid = null;
         dailyBonusRequestUid = null;
         loginCalendarData = null;
         window.closeLoginCalendar();
