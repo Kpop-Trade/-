@@ -915,11 +915,9 @@ body {
   width: 100%;
   height: 100%;
 }
-#kp-ptr-indicator.kp-ptr-armed #kp-ptr-spinner,
 #kp-ptr-indicator.kp-ptr-refreshing #kp-ptr-spinner {
   animation: kpPtrSpin 0.75s linear infinite;
 }
-#kp-ptr-indicator.kp-ptr-armed #kp-ptr-spinner line,
 #kp-ptr-indicator.kp-ptr-refreshing #kp-ptr-spinner line {
   opacity: 0.9 !important;
 }
@@ -927,7 +925,6 @@ body {
   to { transform: rotate(360deg); }
 }
 @media (prefers-reduced-motion: reduce) {
-  #kp-ptr-indicator.kp-ptr-armed #kp-ptr-spinner,
   #kp-ptr-indicator.kp-ptr-refreshing #kp-ptr-spinner {
     animation-duration: 1.5s;
   }
@@ -937,15 +934,12 @@ body {
 (function() {
   let ptrStartY = 0;
   let ptrStartX = 0;
-  let ptrStartTarget = null;
   let ptrScrollContainer = null;
   let ptrTargets = [];
   let ptrTargetStyles = [];
   let ptrCandidate = false;
   let ptrEngaged = false;
   let ptrTriggered = false;
-  let hasTriggeredThresholdHaptic = false;
-  let ptrPullDistance = 0;
   let ptrPendingDistance = 0;
   let ptrAnimationFrame = 0;
   let ptrRestoreTimer = 0;
@@ -955,22 +949,14 @@ body {
   const PULL_THRESHOLD = 70;
   const HOLD_OFFSET = 56;
   const MAX_PULL_OFFSET = 130;
-  const SPRING_TRANSITION_MS = 300;
-  const SPRING_EASING = "cubic-bezier(0.22, 1, 0.36, 1)";
+  const SPRING_TRANSITION_MS = 250;
+  const SPRING_EASING = "cubic-bezier(0.2, 0.8, 0.2, 1)";
 
-  function triggerHaptic() {
+  function triggerReleaseHaptic() {
     try {
-      if (typeof window.triggerHaptic === "function") {
-        window.triggerHaptic("light");
-        return;
-      }
+      document.getElementById("ptr-haptic-label")?.click();
     } catch (error) {
-      console.debug("Haptic feedback is unavailable:", error);
-    }
-    try {
-      document.getElementById("ios-haptic-label")?.click();
-    } catch (error) {
-      console.debug("Native haptic switch is unavailable:", error);
+      console.debug("Pull-to-refresh haptic trigger is unavailable:", error);
     }
     try {
       navigator.vibrate?.(15);
@@ -978,7 +964,7 @@ body {
       console.debug("Vibration is unavailable:", error);
     }
   }
-  window.triggerHeavyHaptic = triggerHaptic;
+  window.triggerHeavyHaptic = triggerReleaseHaptic;
 
   function ensureIndicator() {
     if (indicator) return;
@@ -1062,7 +1048,7 @@ body {
   }
 
   function applyPullTransform(distance) {
-    if (!ptrTargetStyles.length) prepareTargets();
+    if (!ptrTargetStyles.length) return;
     const offset = `translate3d(0, ${distance}px, 0)`;
     ptrTargetStyles.forEach(({ element, computedTransform }) => {
       element.style.transform = computedTransform === "none"
@@ -1076,22 +1062,8 @@ body {
     if (ptrAnimationFrame) return;
     ptrAnimationFrame = requestAnimationFrame(() => {
       ptrAnimationFrame = 0;
-      if (!ptrTargetStyles.length) prepareTargets();
       applyPullTransform(ptrPendingDistance);
-      updateIndicatorProgress(ptrPendingDistance);
     });
-  }
-
-  function updateIndicatorProgress(distance) {
-    ensureIndicator();
-    indicator.classList.add("kp-ptr-visible");
-    indicator.classList.remove("kp-ptr-refreshing");
-    const progress = Math.min(Math.max(distance / PULL_THRESHOLD, 0), 1);
-    const litBars = Math.ceil(progress * 12);
-    Array.from(spinner.querySelectorAll("line")).forEach((bar, index) => {
-      bar.style.opacity = index < litBars ? String(0.35 + (index + 1) / 12 * 0.55) : "0.14";
-    });
-    indicator.classList.toggle("kp-ptr-armed", distance >= PULL_THRESHOLD);
   }
 
   function clearPendingFrame() {
@@ -1138,10 +1110,7 @@ body {
   function finishGestureState() {
     ptrCandidate = false;
     ptrEngaged = false;
-    hasTriggeredThresholdHaptic = false;
-    ptrPullDistance = 0;
     ptrPendingDistance = 0;
-    ptrStartTarget = null;
     ptrScrollContainer = null;
     if (indicator) indicator.classList.remove("kp-ptr-visible", "kp-ptr-armed", "kp-ptr-refreshing");
   }
@@ -1208,7 +1177,6 @@ body {
     indicator.classList.add("kp-ptr-visible", "kp-ptr-refreshing");
     Array.from(spinner.querySelectorAll("line")).forEach(bar => { bar.style.opacity = "0.9"; });
     applyPullTransform(HOLD_OFFSET);
-    triggerHaptic();
 
     let refreshError = null;
     try {
@@ -1244,11 +1212,9 @@ body {
     }
     ptrStartY = e.touches[0].clientY;
     ptrStartX = e.touches[0].clientX;
-    ptrStartTarget = e.target;
     ptrCandidate = true;
     ptrEngaged = false;
-    hasTriggeredThresholdHaptic = false;
-    ptrPullDistance = 0;
+    prepareTargets();
   }, { passive: true });
 
   document.addEventListener("touchmove", function(e) {
@@ -1273,16 +1239,7 @@ body {
     if (dy < 4 || dy <= dx * 1.1) return;
 
     ptrEngaged = true;
-    ptrPullDistance = Math.min(MAX_PULL_OFFSET, dy * 0.45);
-    schedulePullTransform(ptrPullDistance);
-
-    const isOverThreshold = ptrPullDistance >= PULL_THRESHOLD;
-    if (isOverThreshold && !hasTriggeredThresholdHaptic) {
-      triggerHaptic();
-      hasTriggeredThresholdHaptic = true;
-    } else if (!isOverThreshold) {
-      hasTriggeredThresholdHaptic = false;
-    }
+    schedulePullTransform(Math.min(MAX_PULL_OFFSET, dy * 0.45));
   }, { passive: false });
 
   document.addEventListener("touchend", function(e) {
@@ -1294,11 +1251,11 @@ body {
     const dx = changed ? Math.abs(changed.clientX - ptrStartX) : 0;
     const releasedDistance = Math.min(MAX_PULL_OFFSET, dy * 0.45);
     clearPendingFrame();
-    ptrPullDistance = releasedDistance;
     if (ptrEngaged && releasedDistance > 0) applyPullTransform(releasedDistance);
     if (ptrEngaged && getScrollTop(ptrScrollContainer) <= 0 &&
         (ptrScrollContainer || window.scrollY <= 0) &&
         releasedDistance >= PULL_THRESHOLD && dy > dx * 1.1) {
+      triggerReleaseHaptic();
       runRefresh();
     } else {
       restoreTargets();
@@ -1601,6 +1558,10 @@ body {
 </style>
 </head>
 <body class="bg-illit-bg min-h-screen text-gray-800 relative overflow-x-hidden home-tab">
+  <div aria-hidden="true" style="position:fixed;top:0;left:0;width:1px;height:1px;overflow:hidden;opacity:0;pointer-events:none;z-index:0">
+    <input type="checkbox" switch id="ptr-haptic-trigger" tabindex="-1">
+    <label for="ptr-haptic-trigger" id="ptr-haptic-label"></label>
+  </div>
   <div id="app-splash-screen" role="status" aria-label="K-pop Tradeを読み込み中">
     <div id="app-splash-content">
       <img id="app-splash-logo" src="icon-192.png" alt="K-pop Trade" onerror="this.hidden=true; document.getElementById('app-splash-fallback').style.display='flex';">
