@@ -25,6 +25,8 @@
   let poolSelectionByUser = !!requestedPoolId;
   let unsubPoolsList = null;
   let unsubPool = null;
+  let unsubAutoGoLotterySettings = null;
+  let autoGoLotterySettings = { isActive: false, prizeTitle: "", targetMode: "all_active", poolIds: [] };
   let purchaseSubmitting = false;
   let arrivalSubmitting = false;
   let delaySubmitting = false;
@@ -61,6 +63,37 @@ window.triggerAutoGoRecruitmentCloseIfNeeded = function(poolId, poolData) {
     return pools.filter(function(pool) {
       return pool.isTest !== true || (typeof window.__isAutoGoAdmin === "function" && window.__isAutoGoAdmin() === true);
     });
+  }
+  function autoGoLotteryApplies(poolId, pool) {
+    if (!autoGoLotterySettings.isActive || !pool || pool.isTest === true) return false;
+    if (!["recruiting", "activating", "active"].includes(pool.status)) return false;
+    if (autoGoLotterySettings.targetMode === "all_active") return true;
+    return autoGoLotterySettings.targetMode === "specific" &&
+      Array.isArray(autoGoLotterySettings.poolIds) &&
+      autoGoLotterySettings.poolIds.includes(poolId);
+  }
+  function subscribeAutoGoLotterySettings() {
+    if (unsubAutoGoLotterySettings) return;
+    const refs = window.__autoGoRefs;
+    if (!refs || !refs.db || typeof refs.onSnapshot !== "function" || typeof refs.doc !== "function") return;
+    unsubAutoGoLotterySettings = refs.onSnapshot(
+      refs.doc(refs.db, "app_settings", "auto_go_lottery"),
+      (settingsSnap) => {
+        const settings = settingsSnap.exists() ? settingsSnap.data() || {} : {};
+        autoGoLotterySettings = {
+          isActive: settings.isActive === true,
+          prizeTitle: String(settings.prizeTitle || ""),
+          targetMode: settings.targetMode === "specific" ? "specific" : "all_active",
+          poolIds: Array.isArray(settings.poolIds) ? settings.poolIds.filter((id) => typeof id === "string") : []
+        };
+        try { renderAutoGoUI(); } catch (error) { console.warn("Auto-GO lottery campaign render:", error); }
+      },
+      (error) => {
+        console.error("Auto-GO lottery settings listener failed:", error);
+        autoGoLotterySettings = { isActive: false, prizeTitle: "", targetMode: "all_active", poolIds: [] };
+        try { renderAutoGoUI(); } catch (renderError) { console.warn("Auto-GO lottery fallback render:", renderError); }
+      }
+    );
   }
   function readPoolsCache() {
     try {
@@ -974,17 +1007,92 @@ window.triggerAutoGoRecruitmentCloseIfNeeded = function(poolId, poolData) {
         }
       };
 
+  window.saveAutoGoLotterySettings = async function() {
+    const refs = window.__autoGoRefs || {};
+    if (typeof refs.adminSetAutoGoLotterySettings !== "function") {
+      showToast("抽選キャンペーン設定の準備中です。数秒後にもう一度お試しください", "error");
+      return;
+    }
+    const isActive = document.getElementById("admin-ag-lottery-active")?.checked === true;
+    const prizeTitle = String(document.getElementById("admin-ag-lottery-prize")?.value || "").trim();
+    const targetMode = document.getElementById("admin-ag-lottery-target-mode")?.value || "all_active";
+    const selectedPoolId = String(document.getElementById("admin-ag-lottery-pools")?.value || "");
+    const poolIds = selectedPoolId ? [selectedPoolId] : [];
+    try {
+      await refs.adminSetAutoGoLotterySettings({ isActive, prizeTitle, targetMode, poolIds });
+      autoGoLotterySettings = { isActive, prizeTitle, targetMode, poolIds };
+      try { renderAutoGoUI(); } catch (error) { console.warn("Auto-GO campaign UI refresh:", error); }
+      showToast(isActive ? "抽選キャンペーンを開催中にしました" : "抽選キャンペーンを停止しました", "success");
+      await window.renderAdminAutoGoPanel();
+    } catch (error) {
+      console.error("saveAutoGoLotterySettings failed:", error);
+      showToast("抽選キャンペーン設定の保存に失敗しました: " + (error.message || "エラー"), "error");
+      await window.renderAdminAutoGoPanel();
+    }
+  };
+  window.adminDrawAutoGoLottery = async function(poolId) {
+    const refs = window.__autoGoRefs || {};
+    if (typeof refs.adminDrawAutoGoLotteryWinner !== "function") {
+      showToast("抽選機能の準備中です。数秒後にもう一度お試しください", "error");
+      return;
+    }
+    const confirmed = typeof window.appConfirm === "function"
+      ? await window.appConfirm("同意済み参加者から当選者を1名抽選し、当選を確定します。この操作は取り消せません。", "抽選を実行する", true)
+      : window.confirm("同意済み参加者から当選者を1名抽選し、当選を確定します。この操作は取り消せません。");
+    if (!confirmed) return;
+    try {
+      const result = await refs.adminDrawAutoGoLotteryWinner({ poolId });
+      const winner = result.data?.winner || {};
+      showToast(
+        result.data?.notificationSent === false
+          ? `${winner.userName || "当選者"}さんに当選確定。通知送信に失敗したため、通知設定を確認してください`
+          : `${winner.userName || "参加者"}さんが当選しました`,
+        result.data?.notificationSent === false ? "error" : "success"
+      );
+      await window.renderAdminAutoGoPanel();
+    } catch (error) {
+      console.error("adminDrawAutoGoLottery failed:", error);
+      showToast("抽選に失敗しました: " + (error.message || "エラー"), "error");
+    }
+  };
+  window.adminSetAutoGoLotteryShipment = async function(poolId, entryId, shipped) {
+    const refs = window.__autoGoRefs || {};
+    if (typeof refs.adminSetAutoGoLotteryShipmentStatus !== "function") {
+      showToast("発送状況の更新機能が準備中です", "error");
+      return;
+    }
+    try {
+      await refs.adminSetAutoGoLotteryShipmentStatus({ poolId, entryId, shipped: shipped === true });
+      showToast(shipped ? "発送済みにしました" : "未発送に戻しました", "success");
+      await window.renderAdminAutoGoPanel();
+    } catch (error) {
+      console.error("adminSetAutoGoLotteryShipment failed:", error);
+      showToast("発送状況の更新に失敗しました: " + (error.message || "エラー"), "error");
+    }
+  };
+
   window.renderAdminAutoGoPanel = async function(container) {
     if (!container) container = document.getElementById("admin-content");
     if (!container) return;
     const pools = [];
     let permWarn = "";
+    let lotterySettings = { isActive: false, prizeTitle: "トレカ", targetMode: "all_active", poolIds: [] };
     try {
       const snap = await getDocs(collection(db, "auto_go_pools"));
       snap.forEach(d => pools.push({ id: d.id, ...d.data() }));
     } catch (err) {
       console.warn("auto_go_pools read warn:", err);
       permWarn = `<div class="bg-amber-50 border border-amber-200 text-amber-800 text-[11px] font-bold rounded-xl p-2.5">⚠️ Firestoreルールに auto_go_pools の許可を追加してください（現在のUID: ${window.currentUser?.uid || "未ログイン"}）（${err?.code || "error"}: ${err?.message || ""}）</div>`;
+    }
+    try {
+      const settingsSnap = await getDoc(doc(db, "app_settings", "auto_go_lottery"));
+      if (settingsSnap.exists()) {
+        lotterySettings = { ...lotterySettings, ...settingsSnap.data() };
+        if (!Array.isArray(lotterySettings.poolIds)) lotterySettings.poolIds = [];
+      }
+    } catch (error) {
+      console.error("Auto-GO lottery settings read failed:", error);
+      permWarn += `<div class="rounded-xl border border-amber-200 bg-amber-50 p-2.5 text-[11px] font-bold text-amber-800">抽選キャンペーン設定を読み込めませんでした（${escapeAutoGoHtml(error?.code || "error")}）。</div>`;
     }
     pools.sort((a, b) => (b.createdAt?.seconds || 0) - (a.createdAt?.seconds || 0));
     await Promise.all(pools.map(async (pool) => {
@@ -1028,6 +1136,41 @@ window.triggerAutoGoRecruitmentCloseIfNeeded = function(poolId, poolData) {
       window.__agAdminCache[pool.id] = { entries: pool.entries, users: pool.userDocs, pool: pool };
     }));
 
+    const selectablePools = pools.filter((pool) => pool.isTest !== true);
+    const selectedLotteryPoolId = String(lotterySettings.poolIds[0] || "");
+    const lotteryPoolOptions = selectablePools.map((pool) =>
+      `<option value="${escapeAutoGoHtml(pool.id)}" ${pool.id === selectedLotteryPoolId ? "selected" : ""}>${escapeAutoGoHtml(pool.title || pool.id)}（${escapeAutoGoHtml(pool.id)}）</option>`
+    ).join("");
+    const lotterySettingsHtml = `
+      <section class="space-y-3 rounded-2xl border border-pink-200 bg-gradient-to-br from-pink-50 to-white p-4 shadow-sm">
+        <div class="flex items-start justify-between gap-3">
+          <div>
+            <h3 class="text-sm font-black text-pink-950">🎁 Auto-GO トレカ抽選キャンペーン管理</h3>
+            <p class="mt-1 text-[10px] leading-relaxed text-pink-900">開催中に対象Auto-GOの予約画面へ参加・住所公開同意を表示します。停止後も同意済み参加者の抽選は実行できます。</p>
+          </div>
+          <label class="flex shrink-0 items-center gap-2 rounded-full border border-pink-200 bg-white px-3 py-2 text-[11px] font-black text-pink-900">
+            <input id="admin-ag-lottery-active" type="checkbox" ${lotterySettings.isActive === true ? "checked" : ""} onchange="window.saveAutoGoLotterySettings()" class="h-4 w-4 accent-pink-600">
+            ${lotterySettings.isActive === true ? "開催中（ON）" : "停止中（OFF）"}
+          </label>
+        </div>
+        <label class="block text-[11px] font-bold text-gray-700">今回のプレゼント内容
+          <input id="admin-ag-lottery-prize" type="text" maxlength="120" value="${escapeAutoGoHtml(lotterySettings.prizeTitle || "")}" placeholder="例：〇〇 限定トレカ 1枚" class="mt-1 w-full rounded-xl border border-pink-200 bg-white px-3 py-2.5 text-xs text-gray-900">
+        </label>
+        <label class="block text-[11px] font-bold text-gray-700">対象設定
+          <select id="admin-ag-lottery-target-mode" onchange="document.getElementById('admin-ag-lottery-specific-wrap').classList.toggle('hidden', this.value !== 'specific')" class="mt-1 w-full rounded-xl border border-pink-200 bg-white px-3 py-2.5 text-xs text-gray-900">
+            <option value="all_active" ${lotterySettings.targetMode !== "specific" ? "selected" : ""}>開催中のすべてのAuto-GO</option>
+            <option value="specific" ${lotterySettings.targetMode === "specific" ? "selected" : ""}>特定のAuto-GO</option>
+          </select>
+        </label>
+        <label id="admin-ag-lottery-specific-wrap" class="block text-[11px] font-bold text-gray-700 ${lotterySettings.targetMode === "specific" ? "" : "hidden"}">対象Auto-GO
+          <select id="admin-ag-lottery-pools" class="mt-1 w-full rounded-xl border border-pink-200 bg-white px-3 py-2.5 text-xs text-gray-900">
+            <option value="">選択してください</option>
+            ${lotteryPoolOptions}
+          </select>
+        </label>
+        <button type="button" onclick="window.saveAutoGoLotterySettings()" class="w-full rounded-xl bg-pink-600 px-4 py-2.5 text-xs font-black text-white">キャンペーン内容を保存</button>
+      </section>`;
+
     const poolRows = pools.length === 0
       ? '<p class="text-xs text-gray-400 text-center py-6 bg-white/60 rounded-2xl border border-white">登録済みのAuto-GOプールはまだありません</p>'
       : pools.map(p => {
@@ -1053,6 +1196,48 @@ window.triggerAutoGoRecruitmentCloseIfNeeded = function(poolId, poolData) {
                 ${canRemove ? `<button type="button" data-pool="${escapeAutoGoHtml(p.id)}" data-uid="${escapeAutoGoHtml(entry.uid)}" data-entry-id="${escapeAutoGoHtml(entry.id || entry.uid)}" onclick="window.adminRemoveAutoGoEntry(this.dataset.pool,this.dataset.uid,this.dataset.entryId)" class="shrink-0 text-red-600 underline">除外</button>` : ""}
             </div>`;
           }).join("");
+          const lotteryEntries = (p.entries || []).filter((entry) => entry.agreedAddressDisclosure === true);
+          const lotteryWinner = lotteryEntries.find((entry) => entry.lotteryWinner === true);
+          const lotteryTargeted = p.isTest !== true && lotterySettings.isActive === true &&
+            ["recruiting", "activating", "active"].includes(p.status) &&
+            (
+              lotterySettings.targetMode === "all_active" ||
+              (lotterySettings.targetMode === "specific" &&
+                Array.isArray(lotterySettings.poolIds) &&
+                lotterySettings.poolIds.includes(p.id))
+            );
+          const lotteryEligible = lotteryEntries.filter((entry) =>
+            !["cancelled", "canceled", "unshipped_penalty"].includes(String(entry.status || ""))
+          );
+          const lotteryParticipantsHtml = lotteryEntries.length
+            ? lotteryEntries.map((entry) => `
+              <div class="rounded-lg border border-pink-100 bg-white p-2 text-[10px]">
+                <p class="font-black text-gray-900">${escapeAutoGoHtml(entry.userName || "参加者")} · UID ${escapeAutoGoHtml(entry.uid)}</p>
+                <p class="mt-0.5 text-gray-600">同意日時：${escapeAutoGoHtml(agFormatTime(entry.agreedAt) || "不明")}${entry.lotteryWinner ? " · 🎉 当選" : ""}</p>
+              </div>`).join("")
+            : '<p class="text-[10px] text-gray-500">同意済み参加者はいません。</p>';
+          const lotteryAddress = lotteryWinner && lotteryWinner.lotteryAddress || {};
+          const lotteryWinnerHtml = lotteryWinner
+            ? `<div class="space-y-1 rounded-xl border border-emerald-200 bg-emerald-50 p-2.5 text-[10px] text-gray-800">
+                <p class="font-black text-emerald-900">🎉 当選者：${escapeAutoGoHtml(lotteryWinner.userName || "参加者")} · UID ${escapeAutoGoHtml(lotteryWinner.uid)}</p>
+                <p>同意日時：${escapeAutoGoHtml(agFormatTime(lotteryWinner.agreedAt) || "不明")}</p>
+                <p>郵便番号：${escapeAutoGoHtml(lotteryAddress.zip || "未入力")}</p>
+                <p>住所：${escapeAutoGoHtml([lotteryAddress.prefecture, lotteryAddress.cityAddress].filter(Boolean).join(" ") || "未入力")}</p>
+                <p>宛名：${escapeAutoGoHtml(lotteryAddress.name || "未入力")} · 電話番号：${escapeAutoGoHtml(lotteryAddress.phone || "未入力")}</p>
+                <p class="font-bold">発送ステータス：${lotteryWinner.lotteryShipped === true ? "発送済み" : "未発送"}</p>
+                <button type="button" onclick="window.adminSetAutoGoLotteryShipment('${escapeAutoGoHtml(p.id)}','${escapeAutoGoHtml(lotteryWinner.id)}',${lotteryWinner.lotteryShipped !== true})" class="mt-1 rounded-lg bg-emerald-700 px-3 py-2 font-bold text-white">${lotteryWinner.lotteryShipped === true ? "未発送に戻す" : "発送済みにする"}</button>
+              </div>`
+            : "";
+          const lotteryManagementHtml = lotteryTargeted || lotteryEntries.length
+            ? `<section class="space-y-2 rounded-xl border border-pink-200 bg-pink-50/70 p-2.5">
+                <div class="flex items-center justify-between gap-2">
+                  <p class="text-[11px] font-black text-pink-950">🎁 抽選キャンペーン参加者（同意済み ${lotteryEntries.length}人）</p>
+                  <button type="button" onclick="window.adminDrawAutoGoLottery('${escapeAutoGoHtml(p.id)}')" ${!lotteryEligible.length || lotteryWinner ? "disabled" : ""} class="shrink-0 rounded-lg bg-pink-600 px-3 py-2 text-[10px] font-black text-white disabled:bg-gray-300">🎲 ランダム抽選を実行する</button>
+                </div>
+                ${lotteryParticipantsHtml}
+                ${lotteryWinnerHtml}
+              </section>`
+            : "";
           const isTest = p.isTest === true;
           const locked = p.entryLocked === true;
           return `
@@ -1092,6 +1277,7 @@ window.triggerAutoGoRecruitmentCloseIfNeeded = function(poolId, poolData) {
                 <p class="text-[10px] font-bold text-gray-600">参加者 ${p.entries?.length || 0}人</p>
                 ${participants || '<p class="text-[10px] text-gray-400 py-1">参加者はいません</p>'}
               </div>
+              ${lotteryManagementHtml}
               ${typeof window.__agAdminOpsHtml === "function" ? window.__agAdminOpsHtml(p) : ""}
             </div>
           `;
@@ -1100,6 +1286,7 @@ window.triggerAutoGoRecruitmentCloseIfNeeded = function(poolId, poolData) {
     container.innerHTML = `
       <div class="space-y-4">
         ${permWarn}
+        ${lotterySettingsHtml}
         <button onclick="openAgGuide()" class="w-full py-3 rounded-2xl bg-red-500 text-white font-black text-sm shadow-sm min-h-[48px]">📖 仕組み（必ずお読みください）</button>
 
         <div class="bg-amber-50 rounded-2xl p-4 border-2 border-dashed border-amber-300 space-y-3">
@@ -1476,6 +1663,7 @@ window.triggerAutoGoRecruitmentCloseIfNeeded = function(poolId, poolData) {
       }
       return;
     }
+    subscribeAutoGoLotterySettings();
 
     // すでに購読中なら、必要なら対象プールだけ切替して終了（毎回張り直ししない）
     if (poolsListenerReady && unsubPoolsList && !options.force) {
@@ -2221,6 +2409,29 @@ window.triggerAutoGoRecruitmentCloseIfNeeded = function(poolId, poolData) {
     }
   }
 
+  function renderAutoGoLotteryWinner(entry) {
+    if (!entry || entry.lotteryWinner !== true) return "";
+    const address = entry.lotteryAddress || {};
+    const field = (key, label, value, options = "") => `
+      <label class="block text-[10px] font-bold text-gray-700">${label}
+        <input data-lottery-address-field="${key}" ${options} value="${escapeAutoGoHtml(value || "")}" class="mt-1 w-full rounded-xl border border-gray-200 bg-white px-3 py-2 text-xs text-gray-900">
+      </label>`;
+    return `<section data-ag-lottery-address-form data-pool-id="${escapeAutoGoHtml(activePoolId)}" data-entry-id="${escapeAutoGoHtml(entry.id || activeEntryId)}" class="space-y-2 rounded-2xl border border-pink-200 bg-pink-50 p-3">
+      <p class="text-sm font-black text-pink-900">🎉 トレカ抽選に当選しました！発送のため配送先住所を確認・入力してください</p>
+      <p class="text-[11px] text-pink-900">景品：${escapeAutoGoHtml(entry.lotteryPrizeTitle || autoGoLotterySettings.prizeTitle || "トレカ")}</p>
+      ${entry.lotteryShipped === true ? '<p class="rounded-lg bg-emerald-100 p-2 text-xs font-bold text-emerald-800">発送済みです</p>' : ""}
+      <div class="grid grid-cols-2 gap-2">
+        ${field("zip", "郵便番号", address.zip, 'autocomplete="postal-code" inputmode="numeric" maxlength="8" required')}
+        ${field("prefecture", "都道府県", address.prefecture, 'autocomplete="address-level1" maxlength="20" required')}
+        ${field("cityAddress", "市区町村以降の住所", address.cityAddress, 'autocomplete="street-address" maxlength="300" required')}
+        ${field("name", "宛名", address.name, 'autocomplete="name" maxlength="100" required')}
+        ${field("phone", "電話番号", address.phone, 'autocomplete="tel" inputmode="tel" maxlength="30" required')}
+      </div>
+      <button type="button" onclick="window.submitAutoGoLotteryAddress(this)" class="w-full rounded-xl bg-pink-600 px-4 py-2.5 text-xs font-black text-white">配送先住所を確認・保存</button>
+      <p data-lottery-address-status class="text-[10px] text-gray-600">登録済みの住所がある場合は入力欄に反映されています。</p>
+    </section>`;
+  }
+
   function renderAutoGoUI() {
     try {
       renderAutoGoUIBody();
@@ -2301,6 +2512,25 @@ window.triggerAutoGoRecruitmentCloseIfNeeded = function(poolId, poolData) {
     <span class="text-[11px] text-gray-600">送料分担：${escapeAutoGoHtml(autoGoShippingLabel(currentPoolData))}</span>
     <span class="text-[10px] text-gray-500">全体上限：${maxParticipants ? `${maxParticipants}枠` : "なし"} · 1人あたり：${maxEntriesPerUser ? `${maxEntriesPerUser}枠まで` : "上限なし"}</span>`;
   }
+
+  const lotteryBanner = document.getElementById("ag-lottery-banner");
+  const lotteryConsentLabel = document.getElementById("ag-lottery-consent-label");
+  const lotteryConsentTitle = document.getElementById("ag-lottery-consent-title");
+  const lotteryConsentInput = document.getElementById("ag-lottery-consent");
+  const showLottery = autoGoLotteryApplies(activePoolId, currentPoolData) && !!autoGoLotterySettings.prizeTitle.trim();
+  if (lotteryBanner) {
+    lotteryBanner.classList.toggle("hidden", !showLottery);
+    lotteryBanner.innerHTML = showLottery
+      ? `<strong>🎁 トレカ抽選キャンペーン開催中</strong><br>今回のプレゼント：${escapeAutoGoHtml(autoGoLotterySettings.prizeTitle)}`
+      : "";
+  }
+  if (lotteryConsentLabel) lotteryConsentLabel.classList.toggle("hidden", !showLottery);
+  if (lotteryConsentTitle) {
+    lotteryConsentTitle.textContent = showLottery
+      ? `🎁 抽選キャンペーンに参加する（今回の景品：${autoGoLotterySettings.prizeTitle}）`
+      : "";
+  }
+  if (!showLottery && lotteryConsentInput) lotteryConsentInput.checked = false;
 
   const totalNode = document.getElementById("ag-total-count");
     const targetNode = document.getElementById("ag-target-count");
@@ -2388,6 +2618,10 @@ window.triggerAutoGoRecruitmentCloseIfNeeded = function(poolId, poolData) {
       statusBox.classList.remove("hidden");
         const isActivated = currentPoolData.status === "active";
       let html = renderUserEntrySummary();
+        const lotteryWinnerEntry = currentEntryData.lotteryWinner === true
+          ? currentEntryData
+          : (currentUserEntries || []).find((entry) => entry && entry.lotteryWinner === true);
+        html += renderAutoGoLotteryWinner(lotteryWinnerEntry);
       html += `<p class="text-sm text-gray-700">希望${escapeAutoGoHtml(slotLabel)}：${escapeAutoGoHtml(currentEntryData.wantedMember)}</p>`;
         if (currentEntryData.isDelayed === true) {
           html += `<p class="inline-flex items-center rounded-full bg-amber-100 px-2.5 py-1 text-[11px] font-bold text-amber-900">遅延中${currentEntryData.delayReason ? `：${escapeAutoGoHtml(currentEntryData.delayReason)}` : ""}</p>`;
@@ -2707,6 +2941,43 @@ window.triggerAutoGoRecruitmentCloseIfNeeded = function(poolId, poolData) {
     });
   };
 
+  window.submitAutoGoLotteryAddress = async function(button) {
+    const form = button && button.closest("[data-ag-lottery-address-form]");
+    if (!form) return;
+    const refs = window.__autoGoRefs || {};
+    if (typeof refs.submitAutoGoLotteryAddress !== "function") {
+      showToast("住所登録の準備中です。数秒後にもう一度お試しください", "error");
+      return;
+    }
+    const address = {};
+    form.querySelectorAll("[data-lottery-address-field]").forEach((input) => {
+      address[input.getAttribute("data-lottery-address-field")] = String(input.value || "").trim();
+    });
+    const status = form.querySelector("[data-lottery-address-status]");
+    button.disabled = true;
+    try {
+      const result = await refs.submitAutoGoLotteryAddress({
+        poolId: form.dataset.poolId,
+        entryId: form.dataset.entryId,
+        address
+      });
+      if (currentEntryData && currentEntryData.id === form.dataset.entryId) {
+        currentEntryData.lotteryAddress = result.data.address;
+      }
+      currentUserEntries = (currentUserEntries || []).map((entry) =>
+        entry.id === form.dataset.entryId ? { ...entry, lotteryAddress: result.data.address } : entry
+      );
+      if (status) status.textContent = "配送先住所を保存しました。運営は発送のためにこの住所を確認できます。";
+      showToast("配送先住所を保存しました", "success");
+    } catch (error) {
+      console.error("submitAutoGoLotteryAddress failed:", error);
+      if (status) status.textContent = "住所を保存できませんでした。入力内容を確認して再度お試しください。";
+      showToast("配送先住所の保存に失敗しました: " + (error.message || "エラー"), "error");
+    } finally {
+      button.disabled = false;
+    }
+  };
+
   let autoGoReservationInFlight = false;
   let agSkipWebGate = false;
   const AG_WEB_GATE_KEY = "ag_web_reserve_gate";
@@ -2988,6 +3259,7 @@ window.triggerAutoGoRecruitmentCloseIfNeeded = function(poolId, poolData) {
   async function submitAutoGoMemberReservation(memberName) {
     const rulesOk = document.getElementById("ag-rules-consent")?.checked === true;
     const shipOk = document.getElementById("ag-auto-ship-consent")?.checked === true;
+    const agreedAddressDisclosure = document.getElementById("ag-lottery-consent")?.checked === true;
     if (!rulesOk || !shipOk) {
       window.focusAutoGoConsent(
         !shipOk && !rulesOk
@@ -3082,7 +3354,10 @@ window.triggerAutoGoRecruitmentCloseIfNeeded = function(poolId, poolData) {
         ? `1点あたり目安定価：¥${unitPrice.toLocaleString("ja-JP")}（後で自身で購入）`
         : "金額：ショップ掲載価格（後で自身で購入）";
       const poolTitle = (currentPoolData?.title || "Auto-GO").replace(/全体プール/g, "").trim() || "Auto-GO";
-      const confirmMsg = `予約を確定しますか？\n\n企画：${poolTitle}\n希望${autoGoSlotLabel(currentPoolData)}：${memberName}\n${priceLine}\n送料分担：${autoGoShippingLabel(currentPoolData)}\n\n※今はお支払いは発生しません。企画成立後に各自で商品を購入します。`;
+      const lotteryNotice = agreedAddressDisclosure
+        ? `\n🎁 抽選キャンペーンに参加します（${autoGoLotterySettings.prizeTitle}）。当選時の住所公開に同意しました。`
+        : "";
+      const confirmMsg = `予約を確定しますか？\n\n企画：${poolTitle}\n希望${autoGoSlotLabel(currentPoolData)}：${memberName}\n${priceLine}\n送料分担：${autoGoShippingLabel(currentPoolData)}${lotteryNotice}\n\n※今はお支払いは発生しません。企画成立後に各自で商品を購入します。`;
       const agreed = typeof window.appConfirm === "function"
         ? await window.appConfirm(confirmMsg, "予約を確定する", false)
         : window.confirm(confirmMsg);
@@ -3095,11 +3370,18 @@ window.triggerAutoGoRecruitmentCloseIfNeeded = function(poolId, poolData) {
         poolId: activePoolId,
         wantedMember: memberName,
         consent: true,
+        agreedAddressDisclosure,
         reservationId
       });
       const optimisticEntry = {
         id: reservationId, poolId: activePoolId, uid: user.uid,
-        wantedMember: memberName, status: "reserved"
+        wantedMember: memberName, status: "reserved",
+        ...(agreedAddressDisclosure
+          ? {
+              agreedAddressDisclosure: true,
+              lotteryPrizeTitle: autoGoLotterySettings.prizeTitle
+            }
+          : {})
       };
       currentUserEntries = (currentUserEntries || []).concat([optimisticEntry]);
       currentPrimaryEntry = optimisticEntry;
@@ -3118,7 +3400,12 @@ window.triggerAutoGoRecruitmentCloseIfNeeded = function(poolId, poolData) {
       });
       userCampaignEntries = (userCampaignEntries || []).concat([optimisticEntry]);
       try { persistAutoGoCache(); renderAutoGoUI(); renderPoolTabs(); } catch (_) {}
-      showToast(`予約完了！希望${autoGoSlotLabel(currentPoolData)}「${memberName}」で仮予約しました`, "success");
+      showToast(
+        agreedAddressDisclosure
+          ? `予約と抽選参加が完了しました。希望${autoGoSlotLabel(currentPoolData)}「${memberName}」で仮予約しました`
+          : `予約完了！希望${autoGoSlotLabel(currentPoolData)}「${memberName}」で仮予約しました`,
+        "success"
+      );
       try {
         const overlay = document.createElement("div");
         overlay.id = "ag-reserve-done-modal";

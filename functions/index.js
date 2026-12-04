@@ -2172,9 +2172,10 @@ exports.registerAutoGoPurchase = onCall(async (request) => {
 
 exports.reserveAutoGoEntry = onCall(async (request) => {
   if (!request.auth) throw new HttpsError("unauthenticated", "login required");
-  const { poolId, wantedMember, consent } = request.data || {};
+  const { poolId, wantedMember, consent, agreedAddressDisclosure } = request.data || {};
   if (typeof poolId !== "string" || !/^[\w-]{1,120}$/.test(poolId) ||
-      typeof wantedMember !== "string" || !wantedMember || consent !== true) {
+      typeof wantedMember !== "string" || !wantedMember || consent !== true ||
+      (agreedAddressDisclosure !== undefined && typeof agreedAddressDisclosure !== "boolean")) {
     throw new HttpsError("invalid-argument", "pool, member and consent are required");
   }
   const uid = request.auth.uid;
@@ -2191,6 +2192,7 @@ exports.reserveAutoGoEntry = onCall(async (request) => {
   const reservationRef = reservationId
     ? poolRef.collection("reservationRequests").doc(`${uid}_${reservationId}`)
     : null;
+  const lotterySettingsRef = db.collection("app_settings").doc("auto_go_lottery");
   const isWonheeMember = (m) => /ウォンヒ|wonhee/i.test(String(m || ""));
   const primaryEntryRef = poolRef.collection("entries").doc(uid);
   const shippingRef = db.collection("users").doc(uid).collection("private").doc("shipping");
@@ -2199,13 +2201,14 @@ exports.reserveAutoGoEntry = onCall(async (request) => {
   let duplicateRequest = false;
   let poolForResponse = {};
   await db.runTransaction(async (tx) => {
-    const [poolSnap, primaryEntrySnap, userSnap, privateShipSnap, reservationSnap, userEntriesSnap] = await Promise.all([
+    const [poolSnap, primaryEntrySnap, userSnap, privateShipSnap, reservationSnap, userEntriesSnap, lotterySettingsSnap] = await Promise.all([
       tx.get(poolRef),
       tx.get(primaryEntryRef),
       tx.get(db.collection("users").doc(uid)),
       tx.get(shippingRef),
       reservationRef ? tx.get(reservationRef) : Promise.resolve(null),
-      tx.get(poolRef.collection("entries").where("uid", "==", uid))
+      tx.get(poolRef.collection("entries").where("uid", "==", uid)),
+      agreedAddressDisclosure === true ? tx.get(lotterySettingsRef) : Promise.resolve(null)
     ]);
     if (!poolSnap.exists) throw new HttpsError("not-found", "pool not found");
     poolForResponse = poolSnap.data();
@@ -2222,6 +2225,11 @@ exports.reserveAutoGoEntry = onCall(async (request) => {
       throw new HttpsError("permission-denied", "this account is banned from Auto-GO");
     }
     const pool = poolSnap.data();
+    const lotterySettings = lotterySettingsSnap && lotterySettingsSnap.exists ? lotterySettingsSnap.data() : {};
+    const lotteryTargeted = isAutoGoLotteryTarget(lotterySettings, poolId, pool);
+    if (agreedAddressDisclosure === true && !lotteryTargeted) {
+      throw new HttpsError("failed-precondition", "the Auto-GO lottery campaign is not active for this pool");
+    }
     if (isAutoGoTestPool(pool) && !isAdminUser) {
       throw new HttpsError("permission-denied", "test pool is admin-only");
     }
@@ -2276,7 +2284,7 @@ exports.reserveAutoGoEntry = onCall(async (request) => {
       memberCaps: alloc.caps,
       targetParticipants: alloc.targetParticipants
     });
-    tx.create(entryRef, {
+    const entryData = {
       uid,
       wantedMember: assignedMember,
       preferenceOrder: [wantedMember],
@@ -2287,7 +2295,13 @@ exports.reserveAutoGoEntry = onCall(async (request) => {
       userName: profile.nickname || request.auth.token.name || "参加者",
       xId,
       createdAt: FV.serverTimestamp()
-    });
+    };
+    if (agreedAddressDisclosure === true) {
+      entryData.agreedAddressDisclosure = true;
+      entryData.agreedAt = FV.serverTimestamp();
+      entryData.lotteryPrizeTitle = String(lotterySettings.prizeTitle || "").slice(0, 120);
+    }
+    tx.create(entryRef, entryData);
     if (reservationRef) {
       tx.create(reservationRef, {
         entryId: entryRef.id,
@@ -3292,6 +3306,212 @@ exports.onCancelPenalty = onDocumentUpdated("users/{uid}", async (event) => {
 function assertAdmin(req) {
   if (!req.auth || !ADMIN_UIDS.includes(req.auth.uid)) throw new HttpsError("permission-denied", "admin only");
 }
+
+function validateAutoGoLotteryPoolId(value) {
+  if (typeof value !== "string" || !/^[\w-]{1,120}$/.test(value)) {
+    throw new HttpsError("invalid-argument", "valid poolId is required");
+  }
+  return value;
+}
+
+function isAutoGoLotteryTarget(settings, poolId, pool) {
+  if (!settings || settings.isActive !== true || !pool || pool.isTest === true) return false;
+  if (!["recruiting", "activating", "active"].includes(pool.status)) return false;
+  if (settings.targetMode === "all_active") return true;
+  return settings.targetMode === "specific" &&
+    Array.isArray(settings.poolIds) &&
+    settings.poolIds.includes(poolId);
+}
+
+exports.adminSetAutoGoLotterySettings = onCall(async (request) => {
+  assertAdmin(request);
+  const data = request.data || {};
+  const isActive = data.isActive;
+  const prizeTitle = typeof data.prizeTitle === "string" ? data.prizeTitle.trim() : "";
+  const targetMode = data.targetMode;
+  const poolIds = Array.isArray(data.poolIds)
+    ? Array.from(new Set(data.poolIds.map((id) => String(id || "").trim())))
+    : [];
+  if (typeof isActive !== "boolean" ||
+      prizeTitle.length > 120 ||
+      (isActive && !prizeTitle) ||
+      !["all_active", "specific"].includes(targetMode) ||
+      poolIds.length > 200 ||
+      poolIds.some((id) => !/^[\w-]{1,120}$/.test(id)) ||
+      (isActive && targetMode === "specific" && !poolIds.length)) {
+    throw new HttpsError("invalid-argument", "invalid Auto-GO lottery settings");
+  }
+  await db.collection("app_settings").doc("auto_go_lottery").set({
+    isActive,
+    prizeTitle,
+    targetMode,
+    poolIds: targetMode === "specific" ? poolIds : [],
+    updatedAt: FV.serverTimestamp(),
+    updatedBy: request.auth.uid
+  }, { merge: true });
+  return { ok: true };
+});
+
+exports.adminDrawAutoGoLotteryWinner = onCall(async (request) => {
+  assertAdmin(request);
+  const poolId = validateAutoGoLotteryPoolId((request.data || {}).poolId);
+  const poolRef = db.collection("auto_go_pools").doc(poolId);
+  const winnerRef = poolRef.collection("lottery").doc("current");
+  let winner;
+  await db.runTransaction(async (tx) => {
+    const entriesQuery = poolRef.collection("entries")
+      .where("agreedAddressDisclosure", "==", true);
+    const [poolSnap, existingWinnerSnap, entriesSnap] = await Promise.all([
+      tx.get(poolRef),
+      tx.get(winnerRef),
+      tx.get(entriesQuery)
+    ]);
+    if (!poolSnap.exists) throw new HttpsError("not-found", "Auto-GO pool not found");
+    if (existingWinnerSnap.exists) {
+      throw new HttpsError("failed-precondition", "a winner has already been drawn for this Auto-GO");
+    }
+    const eligible = entriesSnap.docs.filter((entryDoc) => {
+      const entry = entryDoc.data() || {};
+      const uid = String(entry.uid || entryDoc.id);
+      return entry.agreedAddressDisclosure === true &&
+        !["cancelled", "canceled", "unshipped_penalty"].includes(String(entry.status || "")) &&
+        !isAutoGoDummyUid(uid);
+    });
+    if (!eligible.length) throw new HttpsError("failed-precondition", "no eligible consenting participants");
+    const selected = eligible[randomInt(eligible.length)];
+    const entry = selected.data() || {};
+    const uid = String(entry.uid || selected.id);
+    const [userSnap, shippingSnap] = await Promise.all([
+      tx.get(db.collection("users").doc(uid)),
+      tx.get(db.collection("users").doc(uid).collection("private").doc("shipping"))
+    ]);
+    const user = userSnap.exists ? userSnap.data() || {} : {};
+    const profile = user.profile || {};
+    const privateShipping = shippingSnap.exists ? shippingSnap.data() || {} : {};
+    const address1 = String(privateShipping.address1 || profile.address1 || "").trim();
+    const prefecture = String(
+      privateShipping.prefecture ||
+      profile.prefecture ||
+      (address1.match(/^(東京都|北海道|(?:京都|大阪)府|.{2,3}県)/) || [])[0] ||
+      ""
+    ).trim();
+    const address = {
+      zip: String(privateShipping.zip || profile.zip || "").trim(),
+      prefecture,
+      cityAddress: [
+        String(privateShipping.city || profile.city || "").trim(),
+        address1.replace(prefecture, "").trim(),
+        String(privateShipping.address2 || profile.address2 || "").trim()
+      ].filter(Boolean).join(" "),
+      name: String(privateShipping.name || profile.name || "").trim(),
+      phone: String(privateShipping.phone || profile.phone || "").trim()
+    };
+    const prizeTitle = String(entry.lotteryPrizeTitle || "").trim();
+    winner = {
+      entryId: selected.id,
+      uid,
+      userName: String(entry.userName || profile.nickname || "参加者"),
+      prizeTitle,
+      address
+    };
+    tx.create(winnerRef, {
+      entryId: selected.id,
+      uid,
+      userName: winner.userName,
+      prizeTitle,
+      shipped: false,
+      drawnAt: FV.serverTimestamp(),
+      drawnBy: request.auth.uid
+    });
+    tx.update(selected.ref, {
+      lotteryWinner: true,
+      lotteryDrawnAt: FV.serverTimestamp(),
+      lotteryShipped: false,
+      lotteryPrizeTitle: prizeTitle,
+      lotteryAddress: address
+    });
+  });
+  let notificationSent = true;
+  try {
+    await notify(winner.uid, {
+      id: `auto_go_lottery_${poolId}_${winner.entryId}`.slice(0, 120),
+      text: "🎉 トレカ抽選に当選しました！発送のため配送先住所を確認・入力してください",
+      title: "🎉 トレカ抽選に当選しました！",
+      type: "info",
+      link: { k: "autogo", id: poolId }
+    });
+  } catch (error) {
+    notificationSent = false;
+    console.error("Auto-GO lottery winner notification failed:", poolId, winner.uid, error);
+  }
+  return { ok: true, winner, notificationSent };
+});
+
+exports.submitAutoGoLotteryAddress = onCall(async (request) => {
+  if (!request.auth) throw new HttpsError("unauthenticated", "login required");
+  const data = request.data || {};
+  const poolId = validateAutoGoLotteryPoolId(data.poolId);
+  const entryId = resolveAutoGoEntryId(data.entryId, request.auth.uid);
+  const address = data.address || {};
+  const normalized = {
+    zip: String(address.zip || "").trim(),
+    prefecture: String(address.prefecture || "").trim(),
+    cityAddress: String(address.cityAddress || "").trim(),
+    name: String(address.name || "").trim(),
+    phone: String(address.phone || "").trim()
+  };
+  if (!/^[0-9]{3}-?[0-9]{4}$/.test(normalized.zip) ||
+      !normalized.prefecture || normalized.prefecture.length > 20 ||
+      !normalized.cityAddress || normalized.cityAddress.length > 300 ||
+      !normalized.name || normalized.name.length > 100 ||
+      !/^[0-9+() -]{8,30}$/.test(normalized.phone)) {
+    throw new HttpsError("invalid-argument", "valid shipping address fields are required");
+  }
+  const entryRef = autoGoEntryRef(poolId, entryId);
+  const entrySnap = await entryRef.get();
+  if (!entrySnap.exists) throw new HttpsError("not-found", "Auto-GO entry not found");
+  const entry = entrySnap.data() || {};
+  if (String(entry.uid || entrySnap.id) !== request.auth.uid || entry.lotteryWinner !== true) {
+    throw new HttpsError("permission-denied", "only the selected winner may submit this address");
+  }
+  await entryRef.update({
+    lotteryAddress: normalized,
+    lotteryAddressUpdatedAt: FV.serverTimestamp()
+  });
+  return { ok: true, address: normalized };
+});
+
+exports.adminSetAutoGoLotteryShipmentStatus = onCall(async (request) => {
+  assertAdmin(request);
+  const data = request.data || {};
+  const poolId = validateAutoGoLotteryPoolId(data.poolId);
+  const entryId = resolveAutoGoEntryId(data.entryId, "");
+  if (typeof data.shipped !== "boolean") {
+    throw new HttpsError("invalid-argument", "shipped status is required");
+  }
+  const poolRef = db.collection("auto_go_pools").doc(poolId);
+  const entryRef = autoGoEntryRef(poolId, entryId);
+  const winnerRef = poolRef.collection("lottery").doc("current");
+  await db.runTransaction(async (tx) => {
+    const [entrySnap, winnerSnap] = await Promise.all([tx.get(entryRef), tx.get(winnerRef)]);
+    if (!entrySnap.exists || !winnerSnap.exists ||
+        entrySnap.data().lotteryWinner !== true ||
+        winnerSnap.data().entryId !== entryId) {
+      throw new HttpsError("not-found", "lottery winner not found");
+    }
+    const status = {
+      lotteryShipped: data.shipped,
+      lotteryShippedAt: data.shipped ? FV.serverTimestamp() : FV.delete()
+    };
+    tx.update(entryRef, status);
+    tx.update(winnerRef, {
+      shipped: data.shipped,
+      shippedAt: data.shipped ? FV.serverTimestamp() : FV.delete(),
+      updatedAt: FV.serverTimestamp()
+    });
+  });
+  return { ok: true };
+});
 
 exports.adminRemoveAutoGoEntry = onCall(async (request) => {
   assertAdmin(request);

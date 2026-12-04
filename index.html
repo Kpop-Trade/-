@@ -3271,7 +3271,7 @@ body {
   </div>
 
   <script src="./js/mycards-binder.js?v=20261121"></script>
-  <script type="module" src="./js/app-main.js?v=20261205-home-campaign"></script>
+  <script type="module" src="./js/app-main.js?v=20261205-home-campaign-ag-lottery"></script>
   <script type="module" src="./js/guest-login-screen.js?v=20261204-profile-setup-removed"></script>
 
   <div id="xlogin-help-modal" class="hidden fixed inset-0 z-[10040] modal-backdrop items-end sm:items-center justify-center p-3" style="padding-top: max(12px, env(safe-area-inset-top)); padding-bottom: max(12px, env(safe-area-inset-bottom));" onclick="if(event.target===this) closeGoogleLoginHelp()">
@@ -3339,7 +3339,11 @@ window.__autoGoRefs = Object.assign({
   registerAutoGoDelay: httpsCallable(getFunctions(app, "asia-northeast1"), "registerAutoGoDelay"),
   registerAutoGoShipment: httpsCallable(getFunctions(app, "asia-northeast1"), "registerAutoGoShipment"),
   registerAutoGoReceipt: httpsCallable(getFunctions(app, "asia-northeast1"), "registerAutoGoReceipt"),
-  adminRemoveAutoGoEntry: httpsCallable(getFunctions(app, "asia-northeast1"), "adminRemoveAutoGoEntry")
+  adminRemoveAutoGoEntry: httpsCallable(getFunctions(app, "asia-northeast1"), "adminRemoveAutoGoEntry"),
+  adminSetAutoGoLotterySettings: httpsCallable(getFunctions(app, "asia-northeast1"), "adminSetAutoGoLotterySettings"),
+  adminDrawAutoGoLotteryWinner: httpsCallable(getFunctions(app, "asia-northeast1"), "adminDrawAutoGoLotteryWinner"),
+  submitAutoGoLotteryAddress: httpsCallable(getFunctions(app, "asia-northeast1"), "submitAutoGoLotteryAddress"),
+  adminSetAutoGoLotteryShipmentStatus: httpsCallable(getFunctions(app, "asia-northeast1"), "adminSetAutoGoLotteryShipmentStatus")
 }, window.__autoGoRefs || {});
 
   
@@ -12227,6 +12231,7 @@ function getAiCardVectors() {
       <div class="py-2 px-0.5">
         <h3 id="ag-pool-title" class="font-semibold text-lg text-gray-900">Auto-GO</h3>
         <div id="ag-pool-meta" class="mt-2 flex flex-wrap items-center gap-1.5"></div>
+        <div id="ag-lottery-banner" class="hidden mt-2 rounded-xl border border-pink-200 bg-pink-50 p-2.5 text-[11px] leading-relaxed text-pink-950"></div>
         <p id="ag-pool-desc" class="hidden"></p>
       </div>
     </div>
@@ -12292,6 +12297,13 @@ function getAiCardVectors() {
           <input type="checkbox" id="ag-rules-consent" required onchange="toggleAutoGoRulesConsent()" class="mt-0.5 shrink-0 rounded accent-red-600">
           <span class="text-[11px] font-bold leading-snug text-gray-900">仕組み・ルールを確認し同意します（成立後キャンセル不可・72時間以内発送）</span>
         </label>
+        <label id="ag-lottery-consent-label" class="hidden flex items-start gap-2 cursor-pointer rounded-lg border border-pink-200 bg-white p-2.5">
+          <input type="checkbox" id="ag-lottery-consent" onchange="toggleAutoGoRulesConsent()" class="mt-0.5 shrink-0 rounded accent-pink-600">
+          <span>
+            <span id="ag-lottery-consent-title" class="block text-[11px] font-bold leading-snug text-gray-900"></span>
+            <span class="mt-1 block text-[10px] leading-relaxed text-gray-700">Auto-GO成立後にランダムで当選した場合、発送のため配送先住所を運営に公開することに同意します</span>
+          </span>
+        </label>
       </div>
 
       <div>
@@ -12339,7 +12351,7 @@ function getAiCardVectors() {
 </div>
 
 <script src="./js/auto-go-home-hero.js?v=20261204-swr"></script>
-<script src="./js/auto-go.js?v=20261204-notifications-optional"></script>
+<script src="./js/auto-go.js?v=20261204-lottery-campaign"></script>
 <script src="./js/auto-go-admin-sim.js?v=20261202bot-adjust"></script>
 
 

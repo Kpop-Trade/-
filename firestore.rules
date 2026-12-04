@@ -613,6 +613,11 @@ service cloud.firestore {
       allow write: if isAdmin();
     }
 
+    match /app_settings/auto_go_lottery {
+      allow read: if true;
+      allow write: if false;
+    }
+
     match /config/{docId} {
       allow read: if docId == "pointCampaign";
       allow write: if false;
