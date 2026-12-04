@@ -396,7 +396,7 @@ function postsEmptyHtml(msg, hint, extraClass = "") {
     }
     let myTrades = [], myAutoGoEntries = [], myOwnedPosts = [], myAutoGoPools = {}, myTradeShipping = {}, myTodoReviews = {};
     let unsubTrades = null, unsubAutoGoEntries = null, unsubOwnedPosts = null, unsubTodoAutoGoPoolsList = null, unsubTodoAutoGoEntries = {}, todoAutoGoEntriesByPool = {}, unsubTodoTradeShipping = {}, unsubTodoReviews = {}, todoRefreshTimer = null;
-    let groupJoins = {}, unsubJoins = null, currentTrade = null, roomMessages = [], unsubRoom = null, unsubMsgs = null, unsubTradeShipping = null, roomTradeShipping = {};
+    let groupJoins = {}, unsubJoins = null, currentTrade = null, roomMessages = [], unsubRoom = null, unsubMsgs = null, unsubTradeShipping = null, roomTradeShipping = {}, roomPaymentLinkData = null, roomPaymentLinkTradeId = "", roomPaymentLinkSubmitting = false;
     let roomLoadTimeout = null, roomLoadToken = 0;
     let roomAddressEditing = false, roomAddressExpanded = null, roomHasRenderedMessages = false;
     let reviewState = { tradeId: null, done: null }, selectedRating = 0, sendingImage = false, roomBoxKey = null, userData = { profile: {}, blocked: [], likes: [], reads: {}, notifications: [], cancelHistory: [], myCards: {}, collectionPublic: false, customCards: [], cardWatch: {}, points: 0, pointHistory: [], inviteCode: "", loginStamps: [], lastLoginBonusDate: "", lastDailyLotteryDate: "", lastDailyLotteryPoints: 0, registrationBonusGranted: false, profileBonusGranted: false, referredBy: "" };
@@ -465,6 +465,7 @@ function postsEmptyHtml(msg, hint, extraClass = "") {
     const JPEG_DATA_RE = /^data:image\/jpeg;base64,[A-Za-z0-9+\/=]+$/;
     function isJpegData(s) { return typeof s === "string" && s.length < 1000000 && JPEG_DATA_RE.test(s); }
     function isPayTrade(t) { return !!(t && (t.isBuy || t.isSell || t.kind === "group" || t.isBundleRequest)); }
+    function isManagedPaymentTrade(t) { return !!(t && t.paymentFlowVersion === 1 && isPayTrade(t)); }
     function joinsOf(postId) { return groupJoins[postId] || []; }
     function needsCondition(kind) { return kind === "card" || kind === "album" || kind === "dearlit"; }
 
@@ -6864,6 +6865,7 @@ window.renderHomeThemeSections = function(entries, cardHtmlById) {
           isBuy: false,
           isSell: false,
           isBundleRequest: true,
+          paymentFlowVersion: 1,
           postId: current.id,
           postIds: items.map(item => item.postId),
           bundleItems: items,
@@ -7395,7 +7397,7 @@ window.renderHomeThemeSections = function(entries, cardHtmlById) {
       if (!currentUser || !p || !p.isSell) return applyToPost(index);
       const price = Number(p.price || 0);
       const priceText = price > 0 ? `¥${price.toLocaleString()}` : "価格未設定";
-      const msg = `【購入を確定しますか？】\n\n商品：${p.give || "（内容なし）"}\n金額：${priceText}\n\n確定すると取引ルームが作成され、出品者との取引が始まります。\n（アズカリ決済が原則です）`;
+      const msg = `【購入を確定しますか？】\n\n商品：${p.give || "（内容なし）"}\n金額：${priceText}\n\n確定すると取引ルームが作成されます。購入後に取引ルームで送金リンクを提出してください。リンクは商品受取の確認まで出品者には公開されません。`;
       const ok = await appConfirm(msg, "購入を確定", false);
       if (!ok) return;
       return applyToPost(index);
@@ -7627,7 +7629,7 @@ window.renderHomeThemeSections = function(entries, cardHtmlById) {
         const ref = await addDoc(collection(db, "trades"), {
           kind: p.kind, isBuy: false, isSell: !!p.isSell, isBundle: true, postId: p.id,
           postGive: p.give, postWant: p.want || "", postPrice: p.price || 0, postMember: p.member || "指定なし",
-          bundleIndexes: picks, bundlePhotoApplied: false, paymentMethod: p.paymentMethod || "azukari",
+          bundleIndexes: picks, bundlePhotoApplied: false, paymentFlowVersion: isPayTrade(p) ? 1 : 0, paymentMethod: p.paymentMethod || "azukari",
           ownerId: p.userId, ownerName: p.userName, applicantId: currentUser.uid, applicantName: getMyDisplayName(),
           participants: [p.userId, currentUser.uid], status: "negotiating",
           agreed: {}, shipped: {}, received: {}, disputed: {},
@@ -7955,6 +7957,7 @@ window.renderHomeThemeSections = function(entries, cardHtmlById) {
           kind: p.kind,
           isBuy: !!p.isBuy,
           isSell: !!p.isSell,
+          paymentFlowVersion: isPayTrade(p) ? 1 : 0,
           postId: p.id,
           postGive: p.give,
           postWant: p.want || "",
@@ -8071,6 +8074,7 @@ window.renderHomeThemeSections = function(entries, cardHtmlById) {
           paymentMethod: p.paymentMethod || (usesAzukariPayment(p) ? "azukari" : "paypay"),
           ownerId: p.userId, ownerName: p.userName, applicantId: currentUser.uid, applicantName: getMyDisplayName(),
           participants: [p.userId, currentUser.uid], status: "shipping",
+          paymentFlowVersion: isPayTrade(p) ? 1 : 0,
           agreed: { [p.userId]: true, [currentUser.uid]: true },
           shipped: {}, received: {}, disputed: {},
           lastMessageAt: serverTimestamp(), lastSenderId: currentUser.uid,
@@ -8816,6 +8820,9 @@ window.renderHomeThemeSections = function(entries, cardHtmlById) {
       if (unsubMsgs) { unsubMsgs(); unsubMsgs = null; }
       if (unsubTradeShipping) { unsubTradeShipping(); unsubTradeShipping = null; }
       roomTradeShipping = {};
+      roomPaymentLinkData = null;
+      roomPaymentLinkTradeId = "";
+      roomPaymentLinkSubmitting = false;
       roomAddressEditing = false;
       roomAddressExpanded = null;
       roomHasRenderedMessages = false;
@@ -8992,8 +8999,76 @@ window.renderHomeThemeSections = function(entries, cardHtmlById) {
     const PAYPAY_LINK_RE = /^https:\/\/(pay\.)?paypay\.ne\.jp\/[^\s]+$/;
         async function renderRoomPayPayBox() {
       const el = document.getElementById("room-paypay-box");
-      if (!currentTrade || currentTrade.status !== "shipping") { el.innerHTML = ""; return; }
+      if (!el) return;
+      const trade = currentTrade;
+      const managedFlow = isManagedPaymentTrade(trade);
+      if (!trade || (trade.status !== "shipping" && !(managedFlow && trade.status === "completed"))) { el.innerHTML = ""; return; }
       if (!isPayTrade(currentTrade) && (!currentTrade.kind || currentTrade.kind !== "bundle") && (!currentTrade.type || currentTrade.type !== "bundle")) { el.innerHTML = ""; return; }
+      if (managedFlow) {
+        const uid = currentUser?.uid;
+        if (!uid) { el.innerHTML = ""; return; }
+        const buyerId = trade.isBuy ? trade.ownerId : trade.applicantId;
+        const isBuyer = uid === buyerId;
+        const adminCanReviewLockedLink = isAdmin() && !isBuyer && trade.paymentStatus === "locked_by_admin";
+        if (trade.paymentStatus === "unlocked_completed" || adminCanReviewLockedLink) {
+          if (roomPaymentLinkTradeId !== trade.id || !roomPaymentLinkData) {
+            el.innerHTML = '<p class="rounded-xl border border-gray-200 bg-white p-3 text-xs text-gray-600">送金リンクを読み込んでいます…</p>';
+            try {
+              const paymentSnap = await getDoc(doc(db, "trades", trade.id, "private", "paymentLink"));
+              if (currentTrade?.id !== trade.id ||
+                  (currentTrade.paymentStatus !== "unlocked_completed" && !(isAdmin() && currentTrade.paymentStatus === "locked_by_admin"))) return;
+              if (!paymentSnap.exists() || typeof paymentSnap.data().paymentLink !== "string") {
+                throw new Error("unlocked payment link is missing");
+              }
+              roomPaymentLinkData = paymentSnap.data();
+              roomPaymentLinkTradeId = trade.id;
+            } catch (error) {
+              console.error("Unlocked payment link could not be loaded:", error);
+              if (currentTrade?.id === trade.id) {
+                el.innerHTML = '<p class="rounded-xl border border-red-200 bg-red-50 p-3 text-xs text-red-700">送金リンクを読み込めませんでした。再読み込みしてください。</p>';
+              }
+              return;
+            }
+          }
+          const paymentLink = roomPaymentLinkData.paymentLink;
+          if (adminCanReviewLockedLink) {
+            el.innerHTML = `<div class="space-y-2 rounded-xl border border-amber-200 bg-amber-50 p-3">
+              <p class="text-xs font-bold text-amber-900">🔒 運営確認用・出品者には非公開</p>
+              <p class="break-all whitespace-pre-wrap rounded-lg bg-white p-2 text-xs text-gray-800">${escapeHtml(paymentLink)}</p>
+              <button type="button" onclick="copyTradePaymentLink()" class="w-full rounded-full border border-amber-300 bg-white px-3 py-2 text-xs font-bold text-amber-900">📋 リンクをコピー</button>
+            </div>`;
+            return;
+          }
+          const openUrl = /^https?:\/\/\S+$/i.test(paymentLink) ? paymentLink : "";
+          el.innerHTML = `<div class="space-y-2 rounded-xl border border-emerald-200 bg-emerald-50 p-3">
+            <p class="text-xs font-bold text-emerald-900">🔓 受取確認済み・送金リンク公開中</p>
+            <p class="break-all whitespace-pre-wrap rounded-lg bg-white p-2 text-xs text-gray-800">${escapeHtml(paymentLink)}</p>
+            <div class="flex gap-2">
+              <button type="button" onclick="copyTradePaymentLink()" class="flex-1 rounded-full border border-emerald-300 bg-white px-3 py-2 text-xs font-bold text-emerald-800">📋 コピー</button>
+              ${openUrl ? `<a href="${escapeHtml(openUrl)}" target="_blank" rel="noopener noreferrer" class="flex-1 rounded-full bg-emerald-700 px-3 py-2 text-center text-xs font-bold text-white no-underline">リンクを開く</a>` : ""}
+            </div>
+          </div>`;
+          return;
+        }
+        if (isBuyer) {
+          el.innerHTML = trade.paymentStatus === "locked_by_admin"
+            ? `<div class="space-y-2 rounded-xl border border-blue-200 bg-blue-50 p-3">
+                <p class="text-xs font-bold text-blue-900">✅ 送金リンクを提出しました（運営が安全にロック・お預かり中です。受取確認完了まで出品者には公開されません）</p>
+                <p class="text-[10px] text-gray-600">リンクの閲覧を制限する機能です。送金資金を当サービスが預かるものではありません。</p>
+              </div>`
+            : `<form onsubmit="submitTradePaymentLink(event)" class="space-y-2 rounded-xl border border-blue-200 bg-blue-50 p-3">
+                <label for="trade-payment-link" class="block text-xs font-bold text-blue-900">送金リンクを入力して支払う</label>
+                <input id="trade-payment-link" type="text" inputmode="url" maxlength="2048" required autocomplete="url" placeholder="送金リンクまたは受け取りリンク" class="w-full rounded-lg border border-blue-200 bg-white px-3 py-2 text-sm text-gray-900">
+                <p class="text-[10px] text-gray-600">提出したリンクは商品受取の確認まで出品者には公開されません。送金資金を当サービスが預かる機能ではありません。</p>
+                <button id="trade-payment-link-submit" type="submit" class="w-full rounded-full bg-blue-700 px-4 py-3 text-sm font-bold text-white">送金リンクを提出する</button>
+              </form>`;
+        } else {
+          el.innerHTML = trade.paymentStatus === "locked_by_admin"
+            ? '<div class="rounded-xl border border-amber-200 bg-amber-50 p-3 text-xs font-medium leading-relaxed text-amber-900">🔒 購入者から送金リンクが提出されました（運営ロック中：購入者の受取確認完了後に自動公開されます）。商品を発送してください。</div>'
+            : '<div class="rounded-xl border border-gray-200 bg-white p-3 text-xs text-gray-600">購入者から送金リンクが提出されると、発送通知を行えます。</div>';
+        }
+        return;
+      }
       const amtTxt = "￥" + Number(currentTrade.postPrice || 0).toLocaleString();
       const az = usesAzukariPayment(currentTrade);
       const iAmOwner = currentUser.uid === currentTrade.ownerId;
@@ -9019,7 +9094,7 @@ window.renderHomeThemeSections = function(entries, cardHtmlById) {
         return;
       }
 
-      // ===== 新規取引：アズカリ =====
+      // ===== 切り替え前の取引：アズカリ =====
       const roleHint = iAmPayer
         ? "あなたが支払い側です。下のボタンからアズカリを開き、約束メモを作成／支払いしてください。"
         : "相手がアズカリで支払います。約束メモのリンクが届いたら確認し、商品到着後にロック解除してもらってください。";
@@ -9051,6 +9126,71 @@ window.renderHomeThemeSections = function(entries, cardHtmlById) {
 
     
     
+    window.submitTradePaymentLink = async function(event) {
+      event?.preventDefault();
+      const trade = currentTrade;
+      const uid = currentUser?.uid;
+      const buyerId = trade?.isBuy ? trade.ownerId : trade?.applicantId;
+      const input = document.getElementById("trade-payment-link");
+      const paymentLink = input?.value.trim() || "";
+      if (!trade || !uid || !isManagedPaymentTrade(trade) || uid !== buyerId || trade.status !== "shipping") {
+        showToast("この取引では送金リンクを提出できません", "error");
+        return;
+      }
+      if (trade.paymentStatus) {
+        showToast("送金リンクはすでに提出されています", "info");
+        return;
+      }
+      if (!paymentLink || paymentLink.length > 2048) {
+        showToast("送金リンクを1〜2048文字で入力してください", "error");
+        return;
+      }
+      if (roomPaymentLinkSubmitting) return;
+      roomPaymentLinkSubmitting = true;
+      const submitButton = document.getElementById("trade-payment-link-submit");
+      if (submitButton) setBusyButton(submitButton, true, "運営ロック中…");
+      try {
+        const batch = writeBatch(db);
+        batch.set(doc(db, "trades", trade.id, "private", "paymentLink"), {
+          paymentLink,
+          buyerId: uid,
+          status: "locked_by_admin",
+          submittedAt: serverTimestamp()
+        });
+        batch.update(doc(db, "trades", trade.id), {
+          paymentStatus: "locked_by_admin",
+          paymentLinkSubmittedAt: serverTimestamp(),
+          updatedAt: serverTimestamp()
+        });
+        await batch.commit();
+        trade.paymentStatus = "locked_by_admin";
+        roomActionsKey = "";
+        renderRoom();
+        showToast("送金リンクを提出しました。商品到着後に受取確認してください。", "success");
+      } catch (error) {
+        console.error("Trade payment link submission failed:", error);
+        showToast("送金リンクを提出できませんでした。時間をおいて再度お試しください。", "error");
+        if (submitButton) setBusyButton(submitButton, false);
+      } finally {
+        roomPaymentLinkSubmitting = false;
+      }
+    };
+    window.copyTradePaymentLink = async function() {
+      const adminCanReviewLockedLink = currentTrade && isAdmin() && currentTrade.paymentStatus === "locked_by_admin";
+      if (!currentTrade || (currentTrade.paymentStatus !== "unlocked_completed" && !adminCanReviewLockedLink) ||
+          roomPaymentLinkTradeId !== currentTrade.id || typeof roomPaymentLinkData?.paymentLink !== "string") {
+        showToast("公開済みの送金リンクを確認できません", "error");
+        return;
+      }
+      try {
+        await navigator.clipboard.writeText(roomPaymentLinkData.paymentLink);
+        showToast("送金リンクをコピーしました", "success");
+      } catch (error) {
+        console.error("Trade payment link copy failed:", error);
+        showToast("リンクをコピーできませんでした", "error");
+      }
+    };
+
     window.sendPayPayLink = async function() {
       if (!currentTrade || !currentUser) return;
       const url = document.getElementById("chat-paypay-link")?.value.trim();
@@ -9511,7 +9651,23 @@ window.openAzukariApp = function() {
       } else if (t.status === "shipping" || t.status === "negotiating") {
         const myS = flag(t, "shipped", uid), otherS = flag(t, "shipped", otherId);
         const myR = flag(t, "received", uid), otherR = flag(t, "received", otherId);
-        html += `${!myS ? `<button onclick="tradeAction('shipped')" class="${payFlow ? pinkBtn : primary}">${payFlow ? (usesAzukariPayment(t) ? (iAmPayer ? 'アズカリ支払い完了' : '発送した・支払い確認') : (iAmPayer ? '送金した' : '送った・確認した')) : '発送した'}</button>` : ''}${otherS && !myR ? `<button onclick="tradeAction('received')" class="${btn} bg-green-600 text-white hover:bg-green-700">受取確認する</button>` : ''}`;
+        if (isManagedPaymentTrade(t)) {
+          if (iAmPayer) {
+            if (otherS && !myR && t.paymentStatus === "locked_by_admin") {
+              html += `<button type="button" onclick="tradeAction('received')" class="${btn} bg-green-600 text-white hover:bg-green-700">商品を受け取りました（受取確認・ロック解除）</button>`;
+            } else if (myR) {
+              html += '<p class="rounded-xl bg-emerald-50 p-3 text-center text-xs font-medium text-emerald-800">受取確認済みです。送金リンクのロックを解除しました。</p>';
+            }
+          } else if (!myS && t.paymentStatus === "locked_by_admin") {
+            html += `<button type="button" onclick="tradeAction('shipped')" class="${primary}">発送通知を行う</button>`;
+          } else if (!myS) {
+            html += '<p class="rounded-xl bg-gray-50 p-3 text-center text-xs text-gray-600">購入者から送金リンクが提出されると発送通知を行えます。</p>';
+          } else if (t.paymentStatus === "locked_by_admin") {
+            html += '<p class="rounded-xl bg-amber-50 p-3 text-center text-xs text-amber-900">発送通知済みです。購入者の受取確認後に送金リンクが公開されます。</p>';
+          }
+        } else {
+          html += `${!myS ? `<button onclick="tradeAction('shipped')" class="${payFlow ? pinkBtn : primary}">${payFlow ? (usesAzukariPayment(t) ? (iAmPayer ? 'アズカリ支払い完了' : '発送した・支払い確認') : (iAmPayer ? '送金した' : '送った・確認した')) : '発送した'}</button>` : ''}${otherS && !myR ? `<button onclick="tradeAction('received')" class="${btn} bg-green-600 text-white hover:bg-green-700">受取確認する</button>` : ''}`;
+        }
       } else if (t.status === "completed") {
         html += `<p class="text-xs text-green-700 font-medium text-center bg-white/60 p-3 rounded-xl border border-white shadow-sm">🎉 取引が完了しました！下の評価を送ると取引を終えられます。</p>`;
       }
@@ -9600,6 +9756,54 @@ window.openAzukariApp = function() {
       }
       const tradeId = currentTrade.id;
       const userId = currentUser.uid;
+      if (isManagedPaymentTrade(currentTrade)) {
+        const buyerId = currentTrade.isBuy ? currentTrade.ownerId : currentTrade.applicantId;
+        if (field === "shipped" && (userId === buyerId || currentTrade.paymentStatus !== "locked_by_admin")) {
+          showToast("購入者の送金リンク提出後に発送通知できます", "error");
+          return;
+        }
+        if (field === "received") {
+          if (userId !== buyerId || currentTrade.paymentStatus !== "locked_by_admin" ||
+              !flag(currentTrade, "shipped", userId === currentTrade.ownerId ? currentTrade.applicantId : currentTrade.ownerId)) {
+            showToast("出品者の発送通知後に受取確認できます", "error");
+            return;
+          }
+          if (!window.confirm("受取確認を行うと送金リンクの運営ロックが解除され、出品者へ公開されます。受取確認を続けますか？")) return;
+          tradeActing = true;
+          const actionBtns = Array.from(document.querySelectorAll("#room-actions button")).filter(b => (b.getAttribute("onclick") || "").includes("tradeAction"));
+          actionBtns.forEach(b => setBusyButton(b, true, "確認中…"));
+          try {
+            const batch = writeBatch(db);
+            batch.update(doc(db, "trades", tradeId), {
+              [`received.${userId}`]: true,
+              paymentStatus: "unlocked_completed",
+              status: "completed",
+              updatedAt: serverTimestamp()
+            });
+            batch.update(doc(db, "trades", tradeId, "private", "paymentLink"), {
+              status: "unlocked_completed",
+              releasedAt: serverTimestamp()
+            });
+            await batch.commit();
+            currentTrade.received = { ...(currentTrade.received || {}), [userId]: true };
+            currentTrade.paymentStatus = "unlocked_completed";
+            currentTrade.status = "completed";
+            roomPaymentLinkData = null;
+            roomPaymentLinkTradeId = "";
+            roomActionsKey = "";
+            renderRoom();
+            checkReview();
+            showToast("受取確認が完了し、送金リンクを公開しました", "success");
+          } catch (error) {
+            console.error("Managed payment receipt confirmation failed:", error);
+            showToast("受取確認を保存できませんでした。時間をおいて再度お試しください。", "error");
+            actionBtns.forEach(b => setBusyButton(b, false));
+          } finally {
+            tradeActing = false;
+          }
+          return;
+        }
+      }
       const updateData = {};
       updateData[field + "." + userId] = true;
       updateData.updatedAt = serverTimestamp();

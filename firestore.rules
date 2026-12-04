@@ -440,6 +440,51 @@ service cloud.firestore {
 
     // ===== trades =====
     match /trades/{tradeId} {
+      function managedPaymentBuyerId() {
+        return resource.data.get('isBuy', false) == true
+          ? resource.data.ownerId
+          : resource.data.applicantId;
+      }
+
+      function managedPaymentLinkPath() {
+        return /databases/$(database)/documents/trades/$(tradeId)/private/paymentLink;
+      }
+
+      function validManagedPaymentSubmission() {
+        let changed = request.resource.data.diff(resource.data).affectedKeys();
+        return resource.data.get('paymentFlowVersion', 0) == 1
+          && request.auth.uid == managedPaymentBuyerId()
+          && resource.data.status == 'shipping'
+          && !resource.data.keys().hasAny(['paymentStatus'])
+          && changed.hasAll(['paymentStatus', 'paymentLinkSubmittedAt'])
+          && changed.hasOnly(['paymentStatus', 'paymentLinkSubmittedAt', 'updatedAt'])
+          && request.resource.data.paymentStatus == 'locked_by_admin'
+          && request.resource.data.paymentLinkSubmittedAt is timestamp
+          && getAfter(managedPaymentLinkPath()).data.buyerId == request.auth.uid
+          && getAfter(managedPaymentLinkPath()).data.status == 'locked_by_admin';
+      }
+
+      function validManagedPaymentUnlock() {
+        let changed = request.resource.data.diff(resource.data).affectedKeys();
+        return resource.data.get('paymentFlowVersion', 0) == 1
+          && resource.data.paymentStatus == 'locked_by_admin'
+          && request.auth.uid == managedPaymentBuyerId()
+          && changed.hasAll(['received', 'paymentStatus', 'status'])
+          && changed.hasOnly(['received', 'paymentStatus', 'status', 'updatedAt'])
+          && request.resource.data.paymentStatus == 'unlocked_completed'
+          && request.resource.data.status == 'completed'
+          && request.resource.data.get('received', {}).get(request.auth.uid, false) == true
+          && request.resource.data.diff(resource.data).affectedKeys().hasAny(['received'])
+          && getAfter(managedPaymentLinkPath()).data.status == 'unlocked_completed';
+      }
+
+      function validManagedPaymentFields() {
+        let changed = request.resource.data.diff(resource.data).affectedKeys();
+        return !changed.hasAny(['paymentStatus', 'paymentLinkSubmittedAt'])
+          || validManagedPaymentSubmission()
+          || validManagedPaymentUnlock();
+      }
+
       function isXTradeInviteRecipient() {
         let profilePath = /databases/$(database)/documents/users/$(request.auth.uid);
         return isNotSuspended()
@@ -509,6 +554,8 @@ service cloud.firestore {
               'agreed',
               'shipped',
               'received',
+              'paymentStatus',
+              'paymentLinkSubmittedAt',
               'disputed',
               'cancelRequest',
               'cancelAgreed',
@@ -539,10 +586,18 @@ service cloud.firestore {
               !('status' in request.resource.data.diff(resource.data).affectedKeys()) ||
               request.resource.data.status != 'completed' ||
               (
-                request.resource.data.get('received', {}).get(resource.data.ownerId, false) == true &&
-                request.resource.data.get('received', {}).get(resource.data.applicantId, false) == true
+                (
+                  request.resource.data.get('received', {}).get(resource.data.ownerId, false) == true &&
+                  request.resource.data.get('received', {}).get(resource.data.applicantId, false) == true
+                ) ||
+                (
+                  resource.data.get('paymentFlowVersion', 0) == 1 &&
+                  request.resource.data.paymentStatus == 'unlocked_completed' &&
+                  request.resource.data.get('received', {}).get(managedPaymentBuyerId(), false) == true
+                )
               )
             )
+            && validManagedPaymentFields()
             && (
               !('lastSenderId' in request.resource.data.diff(resource.data).affectedKeys()) ||
               request.resource.data.lastSenderId == request.auth.uid
@@ -591,6 +646,61 @@ service cloud.firestore {
         );
 
       allow delete: if isAdmin();
+
+      match /private/{docId} {
+        function parentTrade() {
+          return get(/databases/$(database)/documents/trades/$(tradeId)).data;
+        }
+
+        function paymentBuyerId() {
+          return parentTrade().get('isBuy', false) == true
+            ? parentTrade().ownerId
+            : parentTrade().applicantId;
+        }
+
+        allow read: if docId == 'paymentLink'
+          && isSignedIn()
+          && (
+            isAdmin()
+            || request.auth.uid == paymentBuyerId()
+            || (
+              request.auth.uid in parentTrade().participants
+              && request.auth.uid != paymentBuyerId()
+              && parentTrade().paymentStatus == 'unlocked_completed'
+            )
+          );
+        allow create: if docId == 'paymentLink'
+          && isNotSuspended()
+          && parentTrade().get('paymentFlowVersion', 0) == 1
+          && parentTrade().status == 'shipping'
+          && !parentTrade().keys().hasAny(['paymentStatus'])
+          && request.auth.uid == paymentBuyerId()
+          && request.resource.data.keys().hasOnly([
+            'paymentLink', 'buyerId', 'status', 'submittedAt'
+          ])
+          && request.resource.data.keys().hasAll([
+            'paymentLink', 'buyerId', 'status', 'submittedAt'
+          ])
+          && request.resource.data.paymentLink is string
+          && request.resource.data.paymentLink.size() > 0
+          && request.resource.data.paymentLink.size() <= 2048
+          && request.resource.data.buyerId == request.auth.uid
+          && request.resource.data.status == 'locked_by_admin'
+          && request.resource.data.submittedAt is timestamp;
+        allow update: if docId == 'paymentLink'
+          && isNotSuspended()
+          && request.auth.uid == paymentBuyerId()
+          && resource.data.status == 'locked_by_admin'
+          && request.resource.data.diff(resource.data).affectedKeys().hasOnly([
+            'status', 'releasedAt'
+          ])
+          && request.resource.data.status == 'unlocked_completed'
+          && request.resource.data.releasedAt is timestamp
+          && getAfter(/databases/$(database)/documents/trades/$(tradeId)).data.paymentStatus == 'unlocked_completed'
+          && getAfter(/databases/$(database)/documents/trades/$(tradeId)).data.status == 'completed'
+          && getAfter(/databases/$(database)/documents/trades/$(tradeId)).data.get('received', {}).get(request.auth.uid, false) == true;
+        allow delete: if isAdmin();
+      }
 
       match /messages/{messageId} {
         allow read: if isAdmin() || isTradeParticipant(tradeId);
