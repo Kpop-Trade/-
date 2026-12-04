@@ -857,19 +857,13 @@ body {
 }
 #kp-ptr-indicator {
   position: fixed;
-  top: calc(-48px - env(safe-area-inset-top, 0px));
+  top: calc(env(safe-area-inset-top, 0px) + 8px);
   left: 50%;
   z-index: 10001;
-  display: flex;
-  width: 40px;
-  height: 40px;
-  align-items: center;
-  justify-content: center;
-  border-radius: 50%;
-  background: #ffffff;
-  box-shadow: 0 2px 8px rgba(0, 0, 0, 0.15);
+  width: 28px;
+  height: 28px;
   transform: translateX(-50%) scale(0.88);
-  transition: top 0.16s cubic-bezier(0.22, 1, 0.36, 1), opacity 0.14s ease, transform 0.14s ease;
+  transition: opacity 0.14s ease, transform 0.14s ease;
   opacity: 0;
   pointer-events: none;
 }
@@ -878,22 +872,49 @@ body {
   transform: translateX(-50%) scale(1);
 }
 #kp-ptr-spinner {
-  width: 19px;
-  height: 19px;
-  border: 2px solid #d1d5db;
-  border-top-color: #4b5563;
-  border-radius: 50%;
-  transition: transform 0.1s linear;
+  position: relative;
+  display: block;
+  width: 100%;
+  height: 100%;
 }
+#kp-ptr-spinner > span {
+  position: absolute;
+  top: calc(50% - 3.5px);
+  left: calc(50% - 1px);
+  width: 2px;
+  height: 7px;
+  border-radius: 2px;
+  background: #475569;
+  opacity: 0.14;
+  transform: rotate(var(--kp-ptr-angle)) translateY(-10px);
+}
+#kp-ptr-indicator.kp-ptr-armed #kp-ptr-spinner,
 #kp-ptr-indicator.kp-ptr-refreshing #kp-ptr-spinner {
-  border-color: #d1d5db;
-  border-top-color: #374151;
-  animation: kpPtrSpin 0.65s linear infinite;
+  animation: kpPtrSpin 0.75s steps(12) infinite;
 }
-.kp-ptr-content {
-  transition: transform 0.25s cubic-bezier(0.2, 0.8, 0.2, 1);
+#kp-ptr-indicator.kp-ptr-armed #kp-ptr-spinner > span,
+#kp-ptr-indicator.kp-ptr-refreshing #kp-ptr-spinner > span {
+  opacity: 0.9 !important;
 }
-.kp-ptr-content.kp-ptr-dragging {
+body > .kp-market-header,
+body > #home-present-banner,
+#main-content,
+body > #kpop-bottom-nav,
+body > footer {
+  transition: translate 0.25s cubic-bezier(0.2, 0.8, 0.2, 1);
+}
+body.kp-ptr-moving > .kp-market-header,
+body.kp-ptr-moving > #home-present-banner,
+body.kp-ptr-moving > #main-content,
+body.kp-ptr-moving > #kpop-bottom-nav,
+body.kp-ptr-moving > footer {
+  translate: 0 var(--kp-ptr-offset, 0px);
+}
+body.kp-ptr-dragging > .kp-market-header,
+body.kp-ptr-dragging > #home-present-banner,
+body.kp-ptr-dragging > #main-content,
+body.kp-ptr-dragging > #kpop-bottom-nav,
+body.kp-ptr-dragging > footer {
   transition: none;
 }
 @keyframes kpPtrSpin {
@@ -905,46 +926,32 @@ body {
   let ptrStartY = 0;
   let ptrStartX = 0;
   let ptrStartTarget = null;
-  let ptrContent = null;
   let ptrCandidate = false;
   let ptrEngaged = false;
   let ptrTriggered = false;
-  let ptrOverThreshold = false;
+  let ptrThresholdHapticPlayed = false;
+  let ptrPullDistance = 0;
   let indicator = null;
   let spinner = null;
 
-  const THRESHOLD_DY = 65;
-  const HIDDEN_TOP = "-48px";
-  const HOLD_TOP = 55;
+  const PULL_THRESHOLD = 70;
+  const HOLD_OFFSET = 56;
+  const MAX_PULL_OFFSET = 112;
+  const SPRING_TRANSITION_MS = 280;
 
-  function ensureHapticSwitch() {
-    let label = document.getElementById("haptic-trigger");
-    if (label) return label;
-    label = document.createElement("label");
-    label.id = "haptic-trigger";
-    label.style.cssText = "position:fixed;top:-100px;left:0;opacity:0;pointer-events:none;";
-    label.innerHTML = '<input type="checkbox" switch />';
-    document.body.appendChild(label);
-    return label;
-  }
-
-  function triggerHeavyHaptic() {
+  function triggerPullHaptic() {
     try {
-      if (navigator.vibrate) navigator.vibrate([45, 30, 60]);
-    } catch (error) {
-      console.debug("Strong vibration is unavailable:", error);
-    }
-
-    try {
-      const label = ensureHapticSwitch();
-      label.click();
-      setTimeout(() => label.click(), 40);
+      document.getElementById("ios-haptic-label")?.click();
     } catch (error) {
       console.debug("Native haptic switch is unavailable:", error);
     }
+    try {
+      navigator.vibrate?.(15);
+    } catch (error) {
+      console.debug("Vibration is unavailable:", error);
+    }
   }
-  window.triggerHeavyHaptic = triggerHeavyHaptic;
-  ensureHapticSwitch();
+  window.triggerHeavyHaptic = triggerPullHaptic;
 
   function ensureIndicator() {
     if (indicator) return;
@@ -953,7 +960,8 @@ body {
     indicator.setAttribute("role", "status");
     indicator.setAttribute("aria-live", "polite");
     indicator.setAttribute("aria-label", "更新中");
-    indicator.innerHTML = '<span id="kp-ptr-spinner" aria-hidden="true"></span>';
+    indicator.innerHTML = `<span id="kp-ptr-spinner" aria-hidden="true">${Array.from({ length: 12 }, (_, index) =>
+      `<span style="--kp-ptr-angle:${index * 30}deg"></span>`).join("")}</span>`;
     document.body.appendChild(indicator);
     spinner = document.getElementById("kp-ptr-spinner");
   }
@@ -970,18 +978,6 @@ body {
     return document.scrollingElement?.scrollTop || window.scrollY || 0;
   }
 
-  function getPullContent(target) {
-    let current = target;
-    while (current && current !== document.body && current !== document.documentElement) {
-      const style = window.getComputedStyle(current);
-      if (/(auto|scroll)/.test(style.overflowY) && current.scrollHeight > current.clientHeight + 1) {
-        return current;
-      }
-      current = current.parentElement;
-    }
-    return document.getElementById("main-content");
-  }
-
   function isInsideHorizontalScroller(target) {
     let cur = target;
     while (cur && cur !== document.body && cur !== document.documentElement) {
@@ -989,7 +985,6 @@ body {
       const style = window.getComputedStyle(cur);
       if (
         idCls.includes("carousel") ||
-        idCls.includes("banner") ||
         idCls.includes("swiper") ||
         idCls.includes("slider") ||
         cur.dataset?.topBannerTrack !== undefined ||
@@ -1011,29 +1006,47 @@ body {
     });
   }
 
-  function resetIndicator() {
+  function setPullOffset(distance, dragging) {
+    const body = document.body;
+    body.classList.add("kp-ptr-moving");
+    body.classList.toggle("kp-ptr-dragging", dragging);
+    body.style.setProperty("--kp-ptr-offset", `${distance}px`);
+  }
+
+  function updateIndicatorProgress(distance) {
+    ensureIndicator();
+    indicator.classList.add("kp-ptr-visible");
+    indicator.classList.remove("kp-ptr-refreshing");
+    const progress = Math.min(Math.max(distance / PULL_THRESHOLD, 0), 1);
+    const litBars = Math.ceil(progress * 12);
+    Array.from(spinner.children).forEach((bar, index) => {
+      bar.style.opacity = index < litBars ? String(0.4 + (index + 1) / 12 * 0.5) : "0.14";
+    });
+  }
+
+  function releasePull() {
+    const body = document.body;
+    if (body.classList.contains("kp-ptr-moving")) {
+      body.classList.remove("kp-ptr-dragging");
+      body.style.setProperty("--kp-ptr-offset", "0px");
+    }
+    if (indicator) indicator.classList.remove("kp-ptr-visible", "kp-ptr-armed", "kp-ptr-refreshing");
+    setTimeout(() => {
+      if (!body.classList.contains("kp-ptr-dragging") &&
+          body.style.getPropertyValue("--kp-ptr-offset") === "0px") {
+        body.classList.remove("kp-ptr-moving");
+        body.style.removeProperty("--kp-ptr-offset");
+      }
+    }, SPRING_TRANSITION_MS);
+  }
+
+  function resetGesture() {
     ptrCandidate = false;
     ptrEngaged = false;
-    ptrOverThreshold = false;
+    ptrThresholdHapticPlayed = false;
+    ptrPullDistance = 0;
     ptrStartTarget = null;
-    const content = ptrContent;
-    if (content && (content.classList.contains("kp-ptr-dragging") ||
-        (content.style.transform && content.style.transform !== "translateY(0px)"))) {
-      content.classList.remove("kp-ptr-dragging");
-      content.style.transform = "translateY(0px)";
-      setTimeout(() => {
-        if (content.style.transform === "translateY(0px)" &&
-            !content.classList.contains("kp-ptr-dragging")) {
-          content.style.transform = "";
-          content.classList.remove("kp-ptr-content");
-        }
-      }, 260);
-    }
-    ptrContent = null;
-    if (!indicator) return;
-    indicator.classList.remove("kp-ptr-visible", "kp-ptr-refreshing");
-    indicator.style.top = `calc(${HIDDEN_TOP} - env(safe-area-inset-top, 0px))`;
-    if (spinner) spinner.style.transform = "";
+    releasePull();
   }
 
   function isVisible(id) {
@@ -1074,15 +1087,10 @@ body {
     } else if (!updates.length) {
       throw new Error("最新データの再取得機能を利用できません。");
     }
+    if (typeof window.refreshHomeCampaigns === "function") {
+      updates.push(window.refreshHomeCampaigns());
+    }
     await Promise.all(updates);
-  }
-
-  function setContentPull(distance, dragging) {
-    const content = ptrContent;
-    if (!content) return;
-    content.classList.add("kp-ptr-content");
-    content.classList.toggle("kp-ptr-dragging", dragging);
-    content.style.transform = `translateY(${distance}px)`;
   }
 
   async function runRefresh() {
@@ -1091,11 +1099,10 @@ body {
     ptrCandidate = false;
     ptrEngaged = false;
     ensureIndicator();
-    indicator.style.top = `calc(${HOLD_TOP}px + env(safe-area-inset-top, 0px))`;
+    indicator.classList.remove("kp-ptr-armed");
     indicator.classList.add("kp-ptr-visible", "kp-ptr-refreshing");
-    if (spinner) spinner.style.transform = "";
-    setContentPull(HOLD_TOP, false);
-    triggerHeavyHaptic();
+    Array.from(spinner.children).forEach(bar => { bar.style.opacity = "0.9"; });
+    setPullOffset(HOLD_OFFSET, false);
 
     let refreshError = null;
     try {
@@ -1104,75 +1111,65 @@ body {
       refreshError = error;
       console.error("Pull-to-refresh failed:", error);
     }
-    await new Promise(resolve => setTimeout(resolve, Math.max(0, 500 - (Date.now() - startedAt))));
+    await new Promise(resolve => setTimeout(resolve, Math.max(0, 600 - (Date.now() - startedAt))));
     if (refreshError && typeof window.showToast === "function") {
       window.showToast("最新データを更新できませんでした。時間をおいて再度お試しください。", "error");
     }
-    triggerHeavyHaptic();
-    resetIndicator();
+    releasePull();
+    await new Promise(resolve => setTimeout(resolve, SPRING_TRANSITION_MS));
     ptrTriggered = false;
   }
 
   document.addEventListener("touchstart", function(e) {
     if (ptrTriggered) return;
     if (!e.touches || e.touches.length !== 1) {
-      resetIndicator();
+      resetGesture();
       return;
     }
-    if (getScrollTop(e.target) > 2 || window.scrollY > 2 ||
+    if (getScrollTop(e.target) > 0 || window.scrollY > 0 ||
         hasBlockingOpenModal() || isInsideHorizontalScroller(e.target)) {
-      resetIndicator();
+      resetGesture();
       return;
     }
     ptrStartY = e.touches[0].clientY;
     ptrStartX = e.touches[0].clientX;
     ptrStartTarget = e.target;
-    ptrContent = getPullContent(e.target);
     ptrCandidate = true;
     ptrEngaged = false;
-    ptrOverThreshold = false;
+    ptrThresholdHapticPlayed = false;
+    ptrPullDistance = 0;
   }, { passive: true });
 
   document.addEventListener("touchmove", function(e) {
     if (!ptrCandidate || ptrTriggered) return;
     if (!e.touches || e.touches.length !== 1) {
-      resetIndicator();
+      resetGesture();
       return;
     }
     const dy = e.touches[0].clientY - ptrStartY;
     const dx = Math.abs(e.touches[0].clientX - ptrStartX);
-    if (getScrollTop(ptrStartTarget) > 2 || window.scrollY > 2) {
-      resetIndicator();
+    if (getScrollTop(ptrStartTarget) > 0 || window.scrollY > 0) {
+      resetGesture();
       return;
     }
 
-    if (dy <= 0 || dx > 18 || (dx > 8 && dx >= dy * 0.45)) {
-      resetIndicator();
+    if (dy <= 0 || (dx > 5 && dx >= dy * 0.8)) {
+      resetGesture();
       return;
     }
+    if (dy >= 2 && dy > dx * 1.1 && e.cancelable) e.preventDefault();
+    if (dy < 4 || dy <= dx * 1.1) return;
 
-    if (dy > dx * 2.2) {
-      if (e.cancelable) e.preventDefault();
-    } else {
-      return;
-    }
+    ptrEngaged = true;
+    ptrPullDistance = Math.min(MAX_PULL_OFFSET, dy * 0.45);
+    setPullOffset(ptrPullDistance, true);
+    updateIndicatorProgress(ptrPullDistance);
 
-    const pullDistance = Math.min(130, dy * 0.45);
-    ptrEngaged = dy >= 18;
-    setContentPull(pullDistance, true);
-
-    if (dy >= 18) {
-      ensureIndicator();
-      const topPos = Math.max(-20, pullDistance - 20);
-      indicator.style.top = `calc(${topPos}px + env(safe-area-inset-top, 0px))`;
-      indicator.classList.add("kp-ptr-visible");
-      indicator.classList.remove("kp-ptr-refreshing");
-      if (spinner) spinner.style.transform = `rotate(${Math.min(360, pullDistance * 2.8)}deg)`;
-      const isOverThreshold = dy >= THRESHOLD_DY;
-      if (isOverThreshold && !ptrOverThreshold) {
-        triggerHeavyHaptic();
-      }
-      ptrOverThreshold = isOverThreshold;
+    const isOverThreshold = ptrPullDistance >= PULL_THRESHOLD;
+    indicator.classList.toggle("kp-ptr-armed", isOverThreshold);
+    if (isOverThreshold && !ptrThresholdHapticPlayed) {
+      triggerPullHaptic();
+      ptrThresholdHapticPlayed = true;
     }
   }, { passive: false });
 
@@ -1183,17 +1180,18 @@ body {
     const changed = e.changedTouches && e.changedTouches[0];
     const dy = changed ? (changed.clientY - ptrStartY) : 0;
     const dx = changed ? Math.abs(changed.clientX - ptrStartX) : 0;
+    const releasedDistance = Math.min(MAX_PULL_OFFSET, Math.max(ptrPullDistance, dy * 0.45));
 
-    if (ptrEngaged && getScrollTop(ptrStartTarget) <= 2 && window.scrollY <= 2 &&
-        dy >= THRESHOLD_DY && dy > dx * 2.2) {
+    if (ptrEngaged && getScrollTop(ptrStartTarget) <= 0 && window.scrollY <= 0 &&
+        releasedDistance >= PULL_THRESHOLD && dy > dx * 1.1) {
       runRefresh();
     } else {
-      resetIndicator();
+      resetGesture();
     }
   }, { passive: true });
 
   document.addEventListener("touchcancel", function() {
-    if (!ptrTriggered) resetIndicator();
+    if (!ptrTriggered) resetGesture();
   }, { passive: true });
 })();
 </script>
@@ -4679,6 +4677,9 @@ window.ILLIT_CARD_ALBUMS = ILLIT_CARD_ALBUMS;
         }
       } catch (e) { console.warn("announce load", e); }
     }
+    window.refreshHomeCampaigns = async function() {
+      await Promise.all([loadActivePresentCampaigns(false), loadSiteAnnouncement()]);
+    };
     function saveUserData(data) { return setDoc(doc(db, "users", currentUser.uid), data, { merge: true }); }
     function getInitialUserProfileName(user) {
       const providerNames = Array.isArray(user?.providerData)
@@ -12522,9 +12523,10 @@ function getAiCardVectors() {
 <script src="./js/gllit-ticker.js?v=20261121"></script>
 
 <script src="./js/auto-go-received.js?v=20261129autogotiming1"></script>
-<div style="position:fixed;bottom:0;right:0;width:1px;height:1px;overflow:hidden;opacity:0.01;pointer-events:none;z-index:-1">
-  <input type="checkbox" switch id="nativeHapticSwitch">
-  <label for="nativeHapticSwitch" id="nativeHapticLabel">haptic</label>
+<div style="position:fixed;top:-100px;left:-100px;width:1px;height:1px;overflow:hidden;opacity:0;pointer-events:none;z-index:-1">
+  <input type="checkbox" switch id="ios-haptic-trigger">
+  <label for="ios-haptic-trigger" id="ios-haptic-label"></label>
+  <label for="ios-haptic-trigger" id="nativeHapticLabel"></label>
 </div>
 <script src="js/handover-qr.js?v=20261203-loading-spinner"></script>
 

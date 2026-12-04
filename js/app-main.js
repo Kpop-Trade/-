@@ -1585,6 +1585,9 @@ window.triggerHeartPop = function(button) {
         }
       } catch (e) { console.warn("announce load", e); }
     }
+    window.refreshHomeCampaigns = async function() {
+      await Promise.all([loadActivePresentCampaigns(false), loadSiteAnnouncement()]);
+    };
     function saveUserData(data) { return setDoc(doc(db, "users", currentUser.uid), data, { merge: true }); }
     async function sendNotificationRequest(uid, requestId, data) {
       if (!currentUser || !uid) throw new Error("通知の送信先またはログインユーザーが不明です");
