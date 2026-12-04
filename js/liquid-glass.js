@@ -211,15 +211,10 @@
     setTimeout(syncAll, 400);
   }
 
-  /* ---------- Nav glass spring (enhance existing #nav-glass) ---------- */
+  /* ---------- Bottom nav modal visibility hook ---------- */
   function enhanceNavGlass() {
-    var glass = document.getElementById("nav-glass");
-    var nav = document.querySelector("body > nav");
-    if (!nav) return;
-    nav.classList.add("lg-nav");
-    if (!glass) return;
-    glass.style.transition =
-      "transform 0.42s " + SPRING + ", width 0.42s " + SPRING;
+    var nav = document.getElementById("kpop-bottom-nav");
+    if (nav) nav.classList.add("lg-nav");
   }
 
   /* ---------- Mark search ---------- */
