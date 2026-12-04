@@ -497,25 +497,5 @@
     };
   }
 
-  // 出品モーダル内のファイル選択時に「✏️ 写真を編集する（文字入れ・回転・隠しペン）」ボタンを表示
-  document.addEventListener("change", e => {
-    const inp = e.target;
-    if(!inp || inp.type !== "file" || !inp.files || !inp.files[0]) return;
-    if(!inp.closest("#post-modal, #post-modal-sheet, #post-modal-body")) return;
-    ensureModal();
-
-    let btn = document.getElementById("open-photo-editor-btn");
-    if(!btn){
-      btn = document.createElement("button");
-      btn.type = "button";
-      btn.id = "open-photo-editor-btn";
-      btn.className = "w-full py-2.5 px-4 my-2 rounded-2xl bg-neutral-900 text-white text-xs font-extrabold flex items-center justify-center gap-1.5 shadow-sm active:scale-95 transition";
-      btn.innerHTML = "<span>✏️ 写真を編集する（テキスト入力・回転・隠しペン）</span>";
-      inp.parentElement?.appendChild(btn);
-    }
-    const currentFile = inp.files[0];
-    btn.onclick = () => window.__openPhotoEditor(currentFile, inp);
-  }, true);
-
   window.addEventListener("DOMContentLoaded", ensureModal);
 })();

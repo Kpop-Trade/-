@@ -338,7 +338,7 @@ window.ILLIT_CARD_ALBUMS = ILLIT_CARD_ALBUMS;
     const SEARCH_HISTORY_KEY = "kpop_trade_search_history_v1";
     const SAVED_SEARCHES_KEY = "kpop_trade_saved_searches_v1";
     let pendingPostId = new URLSearchParams(location.search).get("post");
-    let postMode = "exchange", postPhotos = [], processingPhotos = false, submittingPost = false, submittingGroup = false, detailPhotos = [], roomPhotos = [], roomPhotosFor = null;
+    let postMode = "exchange", postPhotos = [], photoSourceFiles = new WeakMap(), processingPhotos = false, submittingPost = false, submittingGroup = false, detailPhotos = [], roomPhotos = [], roomPhotosFor = null;
     let sendingChatMessage = false, tradeActing = false, applyingToPost = false, submittingReview = false, submittingPriceOffer = false, submittingComment = false;
 
     /** 二重送信防止：ボタンをロックしてラベルを一時変更 */
@@ -4487,10 +4487,10 @@ window.login = function() { if (typeof window.loginWithGoogle === "function") re
       if (_byId("input-condition")) _byId("input-condition").classList.add("is-placeholder");
       if (_byId("listing-description-templates")) _byId("listing-description-templates").classList.add("hidden");
       if (_byId("listing-template-button")) _byId("listing-template-button").classList.toggle("hidden", !isActualSell);
-      if (_byId("sell-ai-search-button")) _byId("sell-ai-search-button").classList.add("hidden");
       if (_byId("input-shipping")) _byId("input-shipping").value = "";
       if (_byId("sell-payment-method")) _byId("sell-payment-method").value = "azukari";
       postPhotos = [];
+      photoSourceFiles = new WeakMap();
       window._requestSellAiSearch = false;
       window._pendingRecogImage = null;
       window._sellCardSearchQuery = "";
@@ -4860,25 +4860,40 @@ window.login = function() { if (typeof window.loginWithGoogle === "function") re
       const el1 = document.getElementById("post-photo-preview"), el2 = document.getElementById("group-photo-preview");
       const actualSell = postMode.endsWith("_sell");
       const photoLimit = getPostPhotoLimit();
-      let html = postPhotos.map((p, i) => `<div class="relative w-20 h-20"><img src="${p.thumb}" class="w-20 h-20 object-cover rounded-xl shadow-sm border border-white/50"><button type="button" onclick="removePostPhoto(${i})" class="absolute -top-1.5 -right-1.5 bg-gray-700/80 backdrop-blur text-white text-xs font-bold w-5 h-5 rounded-full hover:scale-110">×</button></div>`).join("");
+      let html = postPhotos.map((p, i) => {
+        const canEdit = !!photoSourceFiles.get(p);
+        return `<div class="relative w-20 h-20"><img src="${p.thumb}" class="w-20 h-20 object-cover rounded-xl shadow-sm border border-white/50">${canEdit ? `<button type="button" onclick="openPostPhotoEditor(${i})" aria-label="写真を編集" class="absolute -top-1.5 -left-1.5 bg-white text-gray-700 text-xs font-bold w-5 h-5 rounded-full shadow">✎</button>` : ""}<button type="button" onclick="removePostPhoto(${i})" aria-label="写真を削除" class="absolute -top-1.5 -right-1.5 bg-gray-700/80 backdrop-blur text-white text-xs font-bold w-5 h-5 rounded-full hover:scale-110">×</button></div>`;
+      }).join("");
       if (processingPhotos) html += '<div class="w-20 h-20 rounded-xl bg-white/50 flex items-center justify-center text-xl shadow-sm">⏳</div>';
-      if (actualSell && !processingPhotos && postPhotos.length < photoLimit) {
-        html += `<button type="button" onclick="document.getElementById('post-photo-input').click()" aria-label="商品画像を追加（最大20枚）" class="listing-photo-add ${postPhotos.length ? "" : "is-empty"}"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M4 7.5h3l1.5-2h7l1.5 2h3A1.5 1.5 0 0 1 21.5 9v9A1.5 1.5 0 0 1 20 19.5H4A1.5 1.5 0 0 1 2.5 18V9A1.5 1.5 0 0 1 4 7.5Z"/><circle cx="12" cy="13.5" r="3.5"/></svg><span>1〜20枚</span></button>`;
-      }
-      if (el1) el1.innerHTML = html;
+      const addButton = !processingPhotos && postPhotos.length < photoLimit
+        ? `<button type="button" onclick="document.getElementById('post-photo-input').click()" aria-label="商品画像を追加" class="w-20 h-20 rounded-xl border border-white bg-white/40 text-purple-600 text-xs font-medium flex flex-col items-center justify-center hover:bg-white/60 transition shadow-sm"><span class="text-2xl leading-none">＋</span>追加</button>`
+        : "";
+      if (el1) el1.innerHTML = html + addButton;
       if (el2) {
         if (actualSell) el2.innerHTML = "";
-        else {
-          let more = html;
-          if (!processingPhotos && postPhotos.length < photoLimit) more += `<button type="button" onclick="document.getElementById('post-photo-input').click()" class="w-20 h-20 rounded-xl border border-white bg-white/40 text-purple-600 text-xs font-medium flex flex-col items-center justify-center hover:bg-white/60 transition shadow-sm"><span class="text-2xl leading-none">＋</span>追加</button>`;
-          el2.innerHTML = more;
-        }
+        else el2.innerHTML = html + addButton;
       }
     }
+    window.openPostPhotoEditor = function(index) {
+      const photo = postPhotos[index];
+      const file = photo && photoSourceFiles.get(photo);
+      const input = document.getElementById("post-photo-input");
+      if (!file || !input || typeof window.__openPhotoEditor !== "function") {
+        showToast("この写真を編集できません。画像を選び直してください。", "info");
+        return;
+      }
+      window.__openPhotoEditor(file, input);
+    };
         window.addPostPhotos = async function(inputEl) {
       const files = Array.from(inputEl.files || []); inputEl.value = "";
       if (files.length === 0 || processingPhotos) return;
-      const targets = files.filter(f => f.type.startsWith("image/")).slice(0, getPostPhotoLimit() - postPhotos.length);
+      const editedSourceFile = window.__photoEditorSourceFile || null;
+      window.__photoEditorSourceFile = null;
+      const replacementIndex = editedSourceFile
+        ? postPhotos.findIndex(photo => photoSourceFiles.get(photo) === editedSourceFile)
+        : -1;
+      const targets = files.filter(f => f.type.startsWith("image/"))
+        .slice(0, getPostPhotoLimit() - postPhotos.length + (replacementIndex >= 0 ? 1 : 0));
       if (targets.length === 0) return;
       const isFirstPhoto = postPhotos.length === 0;
       const shouldRecognize = isFirstPhoto || !!window.__fromGuide || !!window._requestSellAiSearch;
@@ -4888,7 +4903,10 @@ window.login = function() { if (typeof window.loginWithGoogle === "function") re
         for (const [index, file] of targets.entries()) {
           const img = await loadImageFromFile(file);
           const full = compressFromImage(img, PHOTO_FULL);
-          postPhotos.push({ full, thumb: compressFromImage(img, PHOTO_THUMB) });
+          const photo = { full, thumb: compressFromImage(img, PHOTO_THUMB) };
+          photoSourceFiles.set(photo, file);
+          if (index === 0 && replacementIndex >= 0) postPhotos[replacementIndex] = photo;
+          else postPhotos.push(photo);
           if (index === 0 && shouldRecognize) {
             window._pendingRecogImage = compressFromImage(img, { maxSide: 1400, quality: 0.92, maxChars: 1200000 });
           }
@@ -4908,22 +4926,6 @@ window.login = function() { if (typeof window.loginWithGoogle === "function") re
         processingPhotos = false;
         renderPostPhotoPreview();
       }
-    };
-
-    window.runSellCardImageSearch = function() {
-      if (!postMode.endsWith("_sell")) return;
-      const image = postPhotos[0]?.full || window._pendingRecogImage;
-      if (image && typeof runCardImageRecognition === "function") {
-        runCardImageRecognition(image);
-        return;
-      }
-      const input = document.getElementById("post-camera-input");
-      if (!input) {
-        showToast("画像を選択できませんでした。画面を開き直してください。", "error");
-        return;
-      }
-      window._requestSellAiSearch = true;
-      input.click();
     };
 
     window.removePostPhoto = function(i) {

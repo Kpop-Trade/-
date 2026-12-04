@@ -34,7 +34,7 @@
   <script src="https://cdnjs.cloudflare.com/ajax/libs/jszip/3.10.1/jszip.min.js?v=20261121"></script>
 
   <script src="./js/tailwind-config.js?v=20261121"></script>
-  <link rel="stylesheet" href="./styles.css?v=20261204-remove-listing-category">
+  <link rel="stylesheet" href="./styles.css?v=20261204-clean-photo-upload">
   <link rel="stylesheet" href="./liquid-glass.css?v=20261121">
   <link rel="stylesheet" href="./mycards-binder.css?v=20261121c">
 
@@ -2885,18 +2885,6 @@ body {
                       <img src="./guide-pictogram.svg?v=12" alt="机に置いて、明るくして、真上から撮る" class="w-full h-auto object-contain">
                       <figcaption class="px-2.5 py-1.5 text-[11px] text-gray-600">机に置いて、明るくして、真上から撮る</figcaption>
                     </figure>
-                    <div id="post-photo-btns" class="grid grid-cols-2 gap-2">
-                        <button type="button" id="sell-ai-search-button" onclick="runSellCardImageSearch()" class="hidden col-span-2 bg-gradient-to-r from-purple-600 to-indigo-600 text-white font-bold py-2.5 px-3 rounded-xl shadow-sm active:scale-95 transition text-xs">
-                            <span>✨</span><span>AI画像検索でカードを特定</span>
-                        </button>
-                        <button type="button" onclick="document.getElementById('post-camera-input').click()" class="bg-gradient-to-r from-illit-purple to-illit-accent text-white font-bold py-2.5 px-3 rounded-xl shadow-sm active:scale-95 transition flex items-center justify-center gap-1.5 text-xs">
-                            <span>📸</span><span>カメラで撮る</span>
-                        </button>
-                        <button type="button" onclick="document.getElementById('post-photo-input').click()" class="bg-white text-gray-700 border border-purple-200 font-bold py-2.5 px-3 rounded-xl shadow-sm active:scale-95 transition flex items-center justify-center gap-1.5 text-xs">
-                            <span>🖼️</span><span>アルバムから選択</span>
-                        </button>
-                        <button type="button" onclick="openSingleGuideCam('post')" class="col-span-2 bg-zinc-900 border border-purple-400/60 text-white font-bold py-2.5 px-3 rounded-xl shadow-sm active:scale-95 transition flex items-center justify-center gap-1.5 text-xs"><span>📷</span><span>ガイド枠カメラで撮影（AI自動判定）</span></button>
-                    </div>
                     <input id="post-camera-input" type="file" accept="image/*" capture="environment" class="hidden" onchange="addPostPhotos(this)">
                     <input id="post-photo-input" type="file" accept="image/*" multiple class="hidden" onchange="addPostPhotos(this)">
                     <div id="post-photo-preview" class="flex flex-wrap gap-2"></div>
@@ -3500,7 +3488,7 @@ body {
   </div>
 
   <script src="./js/mycards-binder.js?v=20261121"></script>
-  <script type="module" src="./js/app-main.js?v=20261204-remove-listing-category"></script>
+  <script type="module" src="./js/app-main.js?v=20261204-clean-photo-upload"></script>
   <script type="module" src="./js/guest-login-screen.js?v=20261204-profile-setup-removed"></script>
 
   <div id="xlogin-help-modal" class="hidden fixed inset-0 z-[10040] modal-backdrop items-end sm:items-center justify-center p-3" style="padding-top: max(12px, env(safe-area-inset-top)); padding-bottom: max(12px, env(safe-area-inset-bottom));" onclick="if(event.target===this) closeGoogleLoginHelp()">
@@ -6844,8 +6832,6 @@ window.ILLIT_CARD_ALBUMS = ILLIT_CARD_ALBUMS;
       }
       const sellCard = _byId("sell-price-card");
       if (sellCard) sellCard.classList.toggle("hidden", !isActualSell);
-      const aiSearchButton = _byId("sell-ai-search-button");
-      if (aiSearchButton) aiSearchButton.classList.add("hidden");
       if (_byId("label-price")) _byId("label-price").classList.toggle("hidden", isActualSell);
       const inputPrice = _byId("input-price");
       const buyPriceHost = _byId("price-input-host-buy");
@@ -7075,21 +7061,30 @@ window.ILLIT_CARD_ALBUMS = ILLIT_CARD_ALBUMS;
       const el1 = document.getElementById("post-photo-preview"), el2 = document.getElementById("group-photo-preview");
       const actualSell = postMode.endsWith("_sell");
       const photoLimit = getPostPhotoLimit();
-      let html = postPhotos.map((p, i) => `<div class="relative w-20 h-20"><img src="${p.thumb}" class="w-20 h-20 object-cover rounded-xl shadow-sm border border-white/50"><button type="button" onclick="removePostPhoto(${i})" class="absolute -top-1.5 -right-1.5 bg-gray-700/80 backdrop-blur text-white text-xs font-bold w-5 h-5 rounded-full hover:scale-110">×</button></div>`).join("");
+      let html = postPhotos.map((p, i) => {
+        const canEdit = !!photoSourceFiles.get(p);
+        return `<div class="relative w-20 h-20"><img src="${p.thumb}" class="w-20 h-20 object-cover rounded-xl shadow-sm border border-white/50">${canEdit ? `<button type="button" onclick="openPostPhotoEditor(${i})" aria-label="写真を編集" class="absolute -top-1.5 -left-1.5 bg-white text-gray-700 text-xs font-bold w-5 h-5 rounded-full shadow">✎</button>` : ""}<button type="button" onclick="removePostPhoto(${i})" aria-label="写真を削除" class="absolute -top-1.5 -right-1.5 bg-gray-700/80 backdrop-blur text-white text-xs font-bold w-5 h-5 rounded-full hover:scale-110">×</button></div>`;
+      }).join("");
       if (processingPhotos) html += '<div class="w-20 h-20 rounded-xl bg-white/50 flex items-center justify-center text-xl shadow-sm">⏳</div>';
-      if (actualSell && !processingPhotos && postPhotos.length < photoLimit) {
-        html += `<button type="button" onclick="document.getElementById('post-photo-input').click()" aria-label="商品画像を追加（最大20枚）" class="listing-photo-add ${postPhotos.length ? "" : "is-empty"}"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M4 7.5h3l1.5-2h7l1.5 2h3A1.5 1.5 0 0 1 21.5 9v9A1.5 1.5 0 0 1 20 19.5H4A1.5 1.5 0 0 1 2.5 18V9A1.5 1.5 0 0 1 4 7.5Z"/><circle cx="12" cy="13.5" r="3.5"/></svg><span>1〜20枚</span></button>`;
-      }
-      if (el1) el1.innerHTML = html;
+      const addButton = !processingPhotos && postPhotos.length < photoLimit
+        ? `<button type="button" onclick="document.getElementById('post-photo-input').click()" aria-label="商品画像を追加" class="w-20 h-20 rounded-xl border border-white bg-white/40 text-purple-600 text-xs font-medium flex flex-col items-center justify-center hover:bg-white/60 transition shadow-sm"><span class="text-2xl leading-none">＋</span>追加</button>`
+        : "";
+      if (el1) el1.innerHTML = html + addButton;
       if (el2) {
         if (actualSell) el2.innerHTML = "";
-        else {
-          let more = html;
-          if (!processingPhotos && postPhotos.length < photoLimit) more += `<button type="button" onclick="document.getElementById('post-photo-input').click()" class="w-20 h-20 rounded-xl border border-white bg-white/40 text-purple-600 text-xs font-medium flex flex-col items-center justify-center hover:bg-white/60 transition shadow-sm"><span class="text-2xl leading-none">＋</span>追加</button>`;
-          el2.innerHTML = more;
-        }
+        else el2.innerHTML = html + addButton;
       }
     }
+    window.openPostPhotoEditor = function(index) {
+      const photo = postPhotos[index];
+      const file = photo && photoSourceFiles.get(photo);
+      const input = document.getElementById("post-photo-input");
+      if (!file || !input || typeof window.__openPhotoEditor !== "function") {
+        showToast("この写真を編集できません。画像を選び直してください。", "info");
+        return;
+      }
+      window.__openPhotoEditor(file, input);
+    };
     window.addPostPhotos = async function(inputEl) {
       const files = Array.from(inputEl.files || []);
       inputEl.value = "";
@@ -7107,8 +7102,6 @@ window.ILLIT_CARD_ALBUMS = ILLIT_CARD_ALBUMS;
       const isFirstPhoto = postPhotos.length === 0;
       const shouldRecognize = isFirstPhoto || replacementIndex === 0 || !!window.__fromGuide || !!window._requestSellAiSearch;
       processingPhotos = true;
-      const editorButton = document.getElementById("open-photo-editor-btn");
-      if (editorButton) editorButton.disabled = true;
       renderPostPhotoPreview();
       try {
         for (const [index, file] of targets.entries()) {
@@ -7135,25 +7128,8 @@ window.ILLIT_CARD_ALBUMS = ILLIT_CARD_ALBUMS;
         window.__fromGuide = false;
         window._requestSellAiSearch = false;
         processingPhotos = false;
-        if (editorButton) editorButton.disabled = false;
         renderPostPhotoPreview();
       }
-    };
-
-    window.runSellCardImageSearch = function() {
-      if (!postMode.endsWith("_sell")) return;
-      const image = postPhotos[0]?.full || window._pendingRecogImage;
-      if (image && typeof runCardImageRecognition === "function") {
-        runCardImageRecognition(image);
-        return;
-      }
-      const input = document.getElementById("post-camera-input");
-      if (!input) {
-        showToast("画像を選択できませんでした。画面を開き直してください。", "error");
-        return;
-      }
-      window._requestSellAiSearch = true;
-      input.click();
     };
 
     window.removePostPhoto = function(i) {
@@ -13427,7 +13403,7 @@ function getAiCardVectors() {
 })();
 </script>
 
-<script src="js/post-photo-editor.js?v=20261204-photo-editor-safe-area"></script>
+<script src="js/post-photo-editor.js?v=20261204-preview-photo-editor"></script>
   <script src="js/ui-stability-fix.js?v=1796283780956"></script>
 <script>
 (function() {
