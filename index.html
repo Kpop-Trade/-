@@ -41,13 +41,16 @@
 
 
   <style id="kpop-grid-override">
+    :root {
+      --banner-top-color: #007AFF;
+    }
     html {
-      background-color: #007AFF;
+      background-color: var(--banner-top-color);
       margin: 0;
       padding: 0;
     }
     body.bg-illit-bg {
-      background-color: #007AFF;
+      background-color: var(--banner-top-color);
       margin: 0;
       padding: 0;
     }
@@ -261,19 +264,17 @@
       position: relative;
       z-index: 2;
       background: linear-gradient(180deg,
-        #007AFF 0%,
-        #1484FF 7.692%,
-        #278EFF 15.385%,
-        #3B99FF 23.077%,
-        #4EA3FF 30.769%,
-        #62ADFF 38.462%,
-        #76B7FF 46.154%,
-        #89C2FF 53.846%,
-        #9DCCFF 61.538%,
-        #B1D6FF 69.231%,
-        #C4E0FF 76.923%,
-        #D8EBFF 84.615%,
-        #EBF5FF 92.308%,
+        var(--banner-top-color) 0%,
+        #087EFF 8%,
+        #137FFF 16%,
+        #1F80FF 24%,
+        #2B83F5 32%,
+        #3787EB 40%,
+        #438BE1 48%,
+        #4F90D8 56%,
+        #5B96D0 64%,
+        #69A2D2 72%,
+        #A7C9E5 84%,
         #FFFFFF 100%);
       padding-top: calc(env(safe-area-inset-top, 0px) + 56px);
     }
@@ -2322,7 +2323,6 @@ body {
     var btn = e.target.closest("#kpop-bottom-nav .kpop-nav-btn");
     if (!btn) return;
     setSingleActive(btn);
-    setTimeout(function () { setSingleActive(btn); }, 30);
   }, true);
 
   window.addEventListener("DOMContentLoaded", function () {
@@ -2334,7 +2334,25 @@ body {
 
 
 <style id="kpop-pill-nav-style">
-  #kpop-bottom-nav { background: #ffffff !important; }
+  #kpop-bottom-nav {
+    height: 66px;
+    box-sizing: border-box;
+    background: #ffffff !important;
+    touch-action: manipulation;
+    -webkit-tap-highlight-color: transparent;
+    user-select: none;
+    -webkit-user-select: none;
+  }
+  #kpop-bottom-nav .kpop-nav-btn {
+    flex: 1 1 0%;
+    height: 100%;
+    min-width: 0;
+    touch-action: manipulation;
+    -webkit-tap-highlight-color: transparent;
+    user-select: none;
+    -webkit-user-select: none;
+  }
+  #kpop-bottom-nav .kpop-nav-btn > * { pointer-events: none; }
   #kpop-bottom-nav .nav-glass-pill,
   #kpop-bottom-nav [class*="glass-pill"] { display: none !important; }
   #kpop-bottom-nav button {
@@ -2375,11 +2393,15 @@ body {
     });
     btn.classList.add("kpop-only-active");
   }
+  document.addEventListener("pointerdown", function(e){
+    var b = e.target.closest("#kpop-bottom-nav button");
+    if(!b || b.id === "nav-post") return;
+    activateOne(b);
+  }, true);
   document.addEventListener("click", function(e){
     var b = e.target.closest("#kpop-bottom-nav button");
     if(!b || b.id === "nav-post") return; // 出品モーダルボタンはタブ切替ではないので元のタブを維持
     activateOne(b);
-    setTimeout(function(){ activateOne(b); }, 50);
   }, true);
   window.addEventListener("DOMContentLoaded", function(){
     var home = document.getElementById("nav-home") || document.querySelector("#kpop-bottom-nav button");
@@ -4665,15 +4687,11 @@ window.ILLIT_CARD_ALBUMS = ILLIT_CARD_ALBUMS;
       if (tab !== "home" && typeof window.closeHomeSearch === "function") window.closeHomeSearch();
     if (!currentUser && (tab === "post" || tab === "mycards")) { if (typeof showToast === "function") { showToast("ログインしてください", "error"); } else { alert("ログインしてください"); } return; }
       const returningHome = tab === "home" && currentPageTab !== "home";
-      if (returningHome) window.resetFilters();
       currentPageTab = tab;
     document.body.classList.toggle("home-tab", tab === "home");
-      if (tab === "home") loadActivePresentCampaigns(true).catch((error) => console.error("Home present campaign load failed:", error));
-    if (returningHome && typeof loadPosts === "function") loadPosts(true);
-      if (tab === 'mycards' && !currentUser) {
-        /* alert hidden */ console.log("ログインが必要です。");
-        return;
-      }
+      const scheduleTabWork = work => requestAnimationFrame(() => {
+        if (currentPageTab === tab) work();
+      });
       const showList = tab === 'home' || tab === 'likes';
       document.getElementById("post-menu-section").classList.toggle("hidden", tab !== 'post');
       document.getElementById("post-list-section").classList.toggle("hidden", !showList);
@@ -4691,13 +4709,21 @@ window.ILLIT_CARD_ALBUMS = ILLIT_CARD_ALBUMS;
       const fab = document.getElementById("sell-fab");
       fab.classList.toggle("hidden", tab !== 'post');
       fab.classList.toggle("flex", tab === 'post');
-      if (tab === 'post') renderSellTab();
+      if (tab === 'post') scheduleTabWork(() => renderSellTab());
       if (tab === 'mypage') {
-        fillMyPageHeader();
         document.getElementById("mypage-account-area").classList.toggle("hidden", !currentUser);
-        window.renderRewards();
+        scheduleTabWork(() => {
+          fillMyPageHeader();
+          window.renderRewards();
+        });
       }
-      if (tab === 'mycards') openMyCardsPage();
+      if (tab === 'mycards') scheduleTabWork(() => openMyCardsPage());
+      if (tab === "home") scheduleTabWork(() => loadActivePresentCampaigns(true)
+        .catch((error) => console.error("Home present campaign load failed:", error)));
+      if (returningHome) scheduleTabWork(() => {
+        window.resetFilters();
+        if (typeof loadPosts === "function") loadPosts(true);
+      });
 
       const setNav = (id, on, activeColor) => {
         const el = document.getElementById(id);
@@ -4720,11 +4746,11 @@ window.ILLIT_CARD_ALBUMS = ILLIT_CARD_ALBUMS;
       if (tab === 'likes') {
         kindFilter = 'likes';
         document.getElementById("list-section-title").innerText = "♡ いいねした募集";
-        renderFilters(); renderPosts();
-      } else if (tab === 'home') {
+        scheduleTabWork(() => { renderFilters(); renderPosts(); });
+      } else if (tab === 'home' && !returningHome) {
         kindFilter = 'all';
         document.getElementById("list-section-title").innerText = "最新の募集";
-        renderFilters(); renderPosts();
+        scheduleTabWork(() => { renderFilters(); renderPosts(); });
       }
       window.scrollTo({ top: 0, behavior: 'smooth' });
       if (typeof window.syncNavGlass === "function") window.syncNavGlass();
@@ -12717,38 +12743,81 @@ function getAiCardVectors() {
 (function() {
   const header = document.querySelector(".kp-market-header");
   if (!header) return;
-  const mix = (start, end, progress) => Math.round(start + (end - start) * progress);
-  const blue = "#007AFF";
-  const white = "#FFFFFF";
+  const campaign = document.getElementById("home-event-campaign");
+  const white = [255, 255, 255];
+  const bannerStops = [
+    [0, null], [8, "#087EFF"], [16, "#137FFF"], [24, "#1F80FF"],
+    [32, "#2B83F5"], [40, "#3787EB"], [48, "#438BE1"], [56, "#4F90D8"],
+    [64, "#5B96D0"], [72, "#69A2D2"], [84, "#A7C9E5"], [100, "#FFFFFF"]
+  ];
+  const parseColor = (value) => {
+    const match = /^#?([\da-f]{2})([\da-f]{2})([\da-f]{2})$/i.exec(value.trim());
+    return match ? match.slice(1).map(channel => parseInt(channel, 16)) : [0, 122, 255];
+  };
+  const interpolateColor = (from, to, progress) => from.map((channel, index) =>
+    Math.round(channel + (to[index] - channel) * progress)
+  );
+  const colorString = color => `rgb(${color.join(", ")})`;
+  let observedBannerTopColor = "";
+  const sampleBannerColor = (progress, topColor) => {
+    const position = progress * 100;
+    for (let index = 1; index < bannerStops.length; index += 1) {
+      const [endPosition, endHex] = bannerStops[index];
+      if (position <= endPosition) {
+        const [startPosition, startHex] = bannerStops[index - 1];
+        const startColor = startHex ? parseColor(startHex) : topColor;
+        const endColor = parseColor(endHex);
+        const segmentProgress = (position - startPosition) / (endPosition - startPosition);
+        return interpolateColor(startColor, endColor, segmentProgress);
+      }
+    }
+    return white;
+  };
   const isOpen = (id) => {
     const el = document.getElementById(id);
     return !!el && !el.classList.contains("hidden") && el.style.display !== "none";
   };
   function updateTopStatusBarColor() {
     const scrollTop = Math.max(0, window.scrollY || document.documentElement.scrollTop || 0);
+    const topColorValue = getComputedStyle(document.documentElement).getPropertyValue("--banner-top-color").trim();
+    const topColor = parseColor(topColorValue || "#007AFF");
+    observedBannerTopColor = topColorValue;
     const searchPanel = document.getElementById("home-search-panel");
     const hasOpenOverlay = isOpen("notifications-modal") || isOpen("search-page") ||
       isOpen("todo-modal") || header.classList.contains("is-searching") ||
       searchPanel?.getAttribute("aria-hidden") === "false";
-    const isHomeTop = !hasOpenOverlay && document.body.classList.contains("home-tab") && scrollTop <= 5;
-    const progress = hasOpenOverlay || !document.body.classList.contains("home-tab")
-      ? 1
-      : Math.min(Math.max(scrollTop / 100, 0), 1);
-    const color = (from, to) => `rgb(${mix(from, to, progress)}, ${mix(from, to, progress)}, ${mix(from, to, progress)})`;
-    header.style.setProperty("--home-header-background", progress ? `rgba(255, 255, 255, ${progress})` : "transparent");
+    const isHome = document.body.classList.contains("home-tab");
+    const scrollRange = Math.max(1, campaign?.offsetHeight || 1);
+    const progress = hasOpenOverlay || !isHome ? 1 : Math.min(Math.max(scrollTop / scrollRange, 0), 1);
+    const currentColor = hasOpenOverlay || !isHome ? white : sampleBannerColor(progress, topColor);
+    const currentColorCss = progress === 0 && !hasOpenOverlay && isHome
+      ? (topColorValue || "#007AFF")
+      : colorString(currentColor);
+    const iconProgress = Math.min(Math.max((progress - 0.78) / 0.22, 0), 1);
+    const iconColor = colorString(interpolateColor([255, 255, 255], [17, 24, 39], iconProgress));
+    const searchProgress = Math.min(progress / 0.78, 1);
+    const searchColor = colorString(interpolateColor([255, 255, 255], [242, 244, 247], searchProgress));
+    header.style.setProperty("--home-header-background", currentColorCss);
     header.style.setProperty("--home-header-border", progress ? `1px solid rgba(0, 0, 0, ${progress * 0.08})` : "none");
     header.style.setProperty("--home-header-shadow", progress ? `0 1px 2px rgba(0, 0, 0, ${progress * 0.06})` : "none");
-    header.style.setProperty("--home-header-search-background", color(255, 245));
-    header.style.setProperty("--home-header-icon-color", color(255, 51));
-    header.style.setProperty("--home-header-ink", color(255, 34));
-    const pageBackground = isHomeTop ? blue : white;
-    document.documentElement.style.backgroundColor = pageBackground;
-    document.body.style.backgroundColor = pageBackground;
+    header.style.setProperty("--home-header-search-background", searchColor);
+    header.style.setProperty("--home-header-icon-color", iconColor);
+    header.style.setProperty("--home-header-ink", iconColor);
+    document.documentElement.style.backgroundColor = currentColorCss;
+    document.body.style.backgroundColor = currentColorCss;
     const themeColor = document.getElementById("theme-color-meta");
-    if (themeColor) themeColor.content = pageBackground;
+    if (themeColor) themeColor.content = currentColorCss;
   }
   window.updateTopStatusBarColor = updateTopStatusBarColor;
-  window.addEventListener("scroll", updateTopStatusBarColor, { passive: true });
+  let scrollUpdateScheduled = false;
+  window.addEventListener("scroll", () => {
+    if (scrollUpdateScheduled) return;
+    scrollUpdateScheduled = true;
+    requestAnimationFrame(() => {
+      scrollUpdateScheduled = false;
+      updateTopStatusBarColor();
+    });
+  }, { passive: true });
   const observeAttributes = (element, attributes) => {
     if (!element) return;
     new MutationObserver(updateTopStatusBarColor).observe(element, {
@@ -12758,9 +12827,14 @@ function getAiCardVectors() {
   };
   observeAttributes(header, ["class"]);
   observeAttributes(document.body, ["class"]);
+  observeAttributes(campaign, ["style", "class"]);
   ["notifications-modal", "search-page", "todo-modal", "home-search-panel"].forEach((id) => {
     observeAttributes(document.getElementById(id), ["class", "style", "aria-hidden"]);
   });
+  new MutationObserver(() => {
+    const nextTopColor = getComputedStyle(document.documentElement).getPropertyValue("--banner-top-color").trim();
+    if (nextTopColor !== observedBannerTopColor) updateTopStatusBarColor();
+  }).observe(document.documentElement, { attributes: true, attributeFilter: ["style"] });
   updateTopStatusBarColor();
 })();
 </script>

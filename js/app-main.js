@@ -1448,17 +1448,17 @@ window.triggerHeartPop = function(button) {
       if (tab !== "home" && typeof window.closeHomeSearch === "function") window.closeHomeSearch();
       if (!currentUser && (tab === "post" || tab === "mycards")) { if (typeof showToast === "function") { showToast("ログインしてください", "error"); } else { alert("ログインしてください"); } return; }
       const returningHome = tab === "home" && currentPageTab !== "home";
-      if (returningHome) window.resetFilters();
       currentPageTab = tab;
       document.body.classList.toggle("home-tab", tab === "home");
+      const scheduleTabWork = work => requestAnimationFrame(() => {
+        if (currentPageTab === tab) work();
+      });
       const presentBanner = document.getElementById("home-present-banner");
       if (presentBanner) {
         const showBanner = tab === "home" && activePresentCampaigns.length > 0;
         presentBanner.classList.toggle("hidden", !showBanner);
         presentBanner.classList.toggle("flex", showBanner);
       }
-      if (tab === "home") loadActivePresentCampaigns(true).catch((error) => console.error("Home present campaign load failed:", error));
-      if (returningHome && typeof loadPosts === "function") loadPosts(true);
       const showList = tab === 'home' || tab === 'likes';
       document.getElementById("post-menu-section").classList.toggle("hidden", tab !== 'post');
       document.getElementById("post-list-section").classList.toggle("hidden", !showList);
@@ -1476,12 +1476,22 @@ window.triggerHeartPop = function(button) {
       const fab = document.getElementById("sell-fab");
       fab.classList.toggle("hidden", tab !== 'post');
       fab.classList.toggle("flex", tab === 'post');
-      if (tab === 'post') renderSellTab();
+      if (tab === 'post') scheduleTabWork(() => renderSellTab());
       if (tab === 'mypage') {
-        fillMyPageHeader();
-        window.renderRewards();
+        scheduleTabWork(() => {
+          fillMyPageHeader();
+          window.renderRewards();
+        });
       }
-      if (tab === 'mycards') openMyCardsPage();
+      if (tab === 'mycards') scheduleTabWork(() => openMyCardsPage());
+      if (tab === "home") scheduleTabWork(() => loadActivePresentCampaigns(true)
+        .catch((error) => console.error("Home present campaign load failed:", error)));
+      if (returningHome) scheduleTabWork(() => {
+        window.resetFilters();
+        if (typeof loadPosts === "function") loadPosts(true);
+        renderFilters();
+        renderPosts();
+      });
 
       const setNav = (id, on, activeColor) => {
         const el = document.getElementById(id);
@@ -1504,11 +1514,11 @@ window.triggerHeartPop = function(button) {
       if (tab === 'likes') {
         kindFilter = 'likes';
         document.getElementById("list-section-title").innerText = "♡ いいねした募集";
-        renderFilters(); renderPosts();
-      } else if (tab === 'home') {
+        scheduleTabWork(() => { renderFilters(); renderPosts(); });
+      } else if (tab === 'home' && !returningHome) {
         kindFilter = 'all';
         document.getElementById("list-section-title").innerText = "最新の募集";
-        renderFilters(); renderPosts();
+        scheduleTabWork(() => { renderFilters(); renderPosts(); });
       }
       window.scrollTo({ top: 0, behavior: 'smooth' });
       if (typeof window.syncNavGlass === "function") window.syncNavGlass();
