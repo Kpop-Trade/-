@@ -19,20 +19,25 @@
     if(document.getElementById("pe-modal")) return;
     const m = document.createElement("div");
     m.id = "pe-modal";
-    m.className = "hidden fixed inset-0 z-[9999] box-border overflow-x-hidden overflow-y-auto bg-black/85 backdrop-blur-sm flex flex-col justify-between gap-3 p-3 sm:p-4 text-white";
+    m.className = "hidden fixed inset-0 z-[10000] box-border overflow-hidden bg-black/85 backdrop-blur-sm flex flex-col text-white";
+    m.style.cssText = "position:fixed;inset:0;z-index:10000;height:100vh;height:100dvh;display:none;flex-direction:column;overflow:hidden;box-sizing:border-box;padding:0";
     m.innerHTML = `
-      <div class="flex items-center justify-between">
-        <button type="button" id="pe-cancel" class="px-3 py-1.5 rounded-full bg-white/15 text-xs font-bold">キャンセル</button>
-        <div class="text-xs font-extrabold">✏️ 出品写真の編集</div>
-        <button type="button" id="pe-save" class="px-4 py-1.5 rounded-full bg-white text-black text-xs font-extrabold">完了</button>
+      <div id="pe-header" style="flex:0 0 auto;padding-top:calc(12px + env(safe-area-inset-top, 0px));padding-bottom:12px;padding-left:16px;padding-right:16px;display:flex;justify-content:space-between;align-items:center;">
+        <div class="flex w-16 justify-start">
+          <button type="button" id="pe-cancel" aria-label="編集をキャンセル" class="flex h-10 w-10 items-center justify-center rounded-full bg-white/15 text-2xl font-bold leading-none">×</button>
+        </div>
+        <div class="flex-1 text-center text-sm font-extrabold">写真を編集</div>
+        <div class="flex w-16 justify-end">
+          <button type="button" id="pe-save" class="h-9 w-16 rounded-full bg-[#FF3B30] text-sm font-extrabold text-white shadow-lg active:scale-95">完了</button>
+        </div>
       </div>
 
-      <div class="my-auto flex w-full flex-col items-center">
-        <canvas id="pe-canvas" width="720" height="720" class="w-full max-w-[340px] aspect-square rounded-2xl bg-neutral-900 border border-white/20 touch-none shadow-2xl"></canvas>
-        <div class="mt-2 text-[11px] text-white/70">写真・文字をドラッグ／2本指で拡大縮小</div>
+      <div id="pe-preview-area" class="flex w-full flex-1 min-h-0 flex-col items-center justify-center gap-2 overflow-hidden px-3 py-2" style="flex:1;min-height:0;display:flex;flex-direction:column;align-items:center;justify-content:center;gap:8px;overflow:hidden;padding:8px 12px;box-sizing:border-box;">
+        <canvas id="pe-canvas" width="720" height="720" class="block w-full max-w-[340px] rounded-2xl border border-white/20 bg-neutral-900 shadow-2xl touch-none" style="height:auto;max-height:100%;aspect-ratio:1 / 1;flex:0 1 auto;"></canvas>
+        <div class="shrink-0 text-[11px] text-white/70">写真・文字をドラッグ／2本指で拡大縮小</div>
       </div>
 
-      <div class="w-full max-w-md box-border self-center space-y-2.5 overflow-x-hidden bg-neutral-900/95 p-3 rounded-3xl border border-white/10">
+      <div id="pe-tools" class="w-full max-w-md box-border self-center space-y-2.5 overflow-x-hidden overflow-y-auto rounded-3xl border border-white/10 bg-neutral-900/95 p-3" style="flex:0 1 auto;min-height:0;max-height:48vh;max-height:48dvh;padding-bottom:calc(12px + env(safe-area-inset-bottom, 0px));box-sizing:border-box;overscroll-behavior:contain;">
         <!-- テキスト入力バー -->
         <div class="grid w-full grid-cols-[minmax(0,1fr)_auto_auto] gap-1.5">
           <input id="pe-text-in" type="text" placeholder="文字を入力（例：@ID / 譲 / 求 / 12.03）" class="min-w-0 w-full box-border px-3 py-2.5 rounded-xl bg-white/10 border border-white/15 text-xs text-white placeholder-white/50 font-bold" />
@@ -412,25 +417,61 @@
       syncTextControls();
       render();
     };
-    document.getElementById("pe-cancel").onclick = () => m.classList.add("hidden");
+    function closeEditor(){
+      m.classList.add("hidden");
+      m.style.display = "none";
+      targetInput = null;
+      baseImg = null;
+      window.__photoEditorSourceFile = null;
+      pointerPositions.clear();
+      gestureMode = "";
+      gestureStart = null;
+      drawingPointerId = null;
+    }
+
+    document.getElementById("pe-cancel").onclick = closeEditor;
 
     document.getElementById("pe-save").onclick = () => {
+      if(!targetInput || !baseImg) {
+        window.showToast?.("写真を編集できません。画像を選び直してください。", "error");
+        return;
+      }
+      const input = targetInput;
+      const saveButton = document.getElementById("pe-save");
+      saveButton.disabled = true;
       render(false);
-      canvas.toBlob(blob => {
-        if(blob && targetInput){
-          const file = new File([blob], "edited_card.jpg", { type: "image/jpeg" });
-          const dt = new DataTransfer();
-          dt.items.add(file);
-          targetInput.files = dt.files;
-          targetInput.dispatchEvent(new Event("change", { bubbles: true }));
-        }
+      try {
+        canvas.toBlob(blob => {
+          saveButton.disabled = false;
+          if(!blob) {
+            window.showToast?.("編集した写真を書き出せませんでした。もう一度お試しください。", "error");
+            render();
+            return;
+          }
+          try {
+            const file = new File([blob], "edited_card.jpg", { type: "image/jpeg" });
+            const dt = new DataTransfer();
+            dt.items.add(file);
+            input.files = dt.files;
+            input.dispatchEvent(new Event("change", { bubbles: true }));
+            closeEditor();
+          } catch(error) {
+            console.error("Edited photo could not be applied:", error);
+            window.showToast?.("編集した写真を反映できませんでした。もう一度お試しください。", "error");
+            render();
+          }
+        }, "image/jpeg", 0.92);
+      } catch(error) {
+        saveButton.disabled = false;
+        console.error("Edited photo could not be exported:", error);
+        window.showToast?.("編集した写真を書き出せませんでした。もう一度お試しください。", "error");
         render();
-        m.classList.add("hidden");
-      }, "image/jpeg", 0.92);
+      }
     };
 
     window.__openPhotoEditor = (file, inputEl) => {
       targetInput = inputEl;
+      window.__photoEditorSourceFile = file;
       rot = 0; zoom = 1; offX = 0; offY = 0; bright = 100; strokes = []; texts = []; activeTextIdx = -1; draftText = "";
       pointerPositions.clear();
       gestureMode = "";
@@ -447,6 +488,7 @@
         img.onload = () => {
           baseImg = img;
           m.classList.remove("hidden");
+          m.style.display = "flex";
           render();
         };
         img.src = ev.target.result;

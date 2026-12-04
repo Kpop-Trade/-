@@ -3756,7 +3756,7 @@ window.ILLIT_CARD_ALBUMS = ILLIT_CARD_ALBUMS;
     } catch (_) {}
     let autoGoDeepLinkHandled = false;
     let pendingPostId = new URLSearchParams(location.search).get("post");
-    let postMode = "exchange", postPhotos = [], processingPhotos = false, submittingPost = false, submittingGroup = false, detailPhotos = [], roomPhotos = [], roomPhotosFor = null;
+    let postMode = "exchange", postPhotos = [], photoSourceFiles = new WeakMap(), processingPhotos = false, submittingPost = false, submittingGroup = false, detailPhotos = [], roomPhotos = [], roomPhotosFor = null;
     let myTrades = [], myAutoGoEntries = [], myOwnedPosts = [], myAutoGoPools = {}, myTradeShipping = {}, myTodoReviews = {};
     let unsubTrades = null, unsubAutoGoEntries = null, unsubOwnedPosts = null, unsubTodoTradeShipping = {}, unsubTodoReviews = {}, unsubTodoAutoGoEntries = {}, todoAutoGoEntriesByPool = {}, unsubTodoAutoGoPoolsList = null, todoRefreshTimer = null;
     let groupJoins = {}, unsubJoins = null, currentTrade = null, roomMessages = [], unsubRoom = null, unsubMsgs = null, unsubTradeShipping = null, roomTradeShipping = {}, roomPaymentLinkData = null, roomPaymentLinkTradeId = "", roomPaymentLinkSubmitting = false;
@@ -7090,25 +7090,39 @@ window.ILLIT_CARD_ALBUMS = ILLIT_CARD_ALBUMS;
         }
       }
     }
-        window.addPostPhotos = async function(inputEl) {
-      const files = Array.from(inputEl.files || []); inputEl.value = "";
+    window.addPostPhotos = async function(inputEl) {
+      const files = Array.from(inputEl.files || []);
+      inputEl.value = "";
       if (files.length === 0 || processingPhotos) return;
-      const targets = files.filter(f => f.type.startsWith("image/")).slice(0, getPostPhotoLimit() - postPhotos.length);
+
+      const editedSourceFile = window.__photoEditorSourceFile || null;
+      window.__photoEditorSourceFile = null;
+      const replacementIndex = editedSourceFile
+        ? postPhotos.findIndex(photo => photoSourceFiles.get(photo) === editedSourceFile)
+        : -1;
+      const targets = files.filter(f => f.type.startsWith("image/"))
+        .slice(0, getPostPhotoLimit() - postPhotos.length + (replacementIndex >= 0 ? 1 : 0));
       if (targets.length === 0) return;
+
       const isFirstPhoto = postPhotos.length === 0;
-      const shouldRecognize = isFirstPhoto || !!window.__fromGuide || !!window._requestSellAiSearch;
+      const shouldRecognize = isFirstPhoto || replacementIndex === 0 || !!window.__fromGuide || !!window._requestSellAiSearch;
       processingPhotos = true;
+      const editorButton = document.getElementById("open-photo-editor-btn");
+      if (editorButton) editorButton.disabled = true;
       renderPostPhotoPreview();
       try {
-      for (const [index, file] of targets.entries()) {
-        const img = await loadImageFromFile(file);
-        const full = compressFromImage(img, PHOTO_FULL);
-        postPhotos.push({ full, thumb: compressFromImage(img, PHOTO_THUMB) });
-        if (index === 0 && shouldRecognize) {
-          window._pendingRecogImage = compressFromImage(img, { maxSide: 1400, quality: 0.92, maxChars: 1200000 });
+        for (const [index, file] of targets.entries()) {
+          const img = await loadImageFromFile(file);
+          const full = compressFromImage(img, PHOTO_FULL);
+          const photo = { full, thumb: compressFromImage(img, PHOTO_THUMB) };
+          photoSourceFiles.set(photo, file);
+          if (index === 0 && replacementIndex >= 0) postPhotos[replacementIndex] = photo;
+          else postPhotos.push(photo);
+          if (index === 0 && shouldRecognize) {
+            window._pendingRecogImage = compressFromImage(img, { maxSide: 1400, quality: 0.92, maxChars: 1200000 });
+          }
         }
-        }
-      if (shouldRecognize && window._pendingRecogImage && typeof runCardImageRecognition === "function" && !(postMode === "exchange" && window.exchangeStyle === "bundle")) {
+        if (shouldRecognize && window._pendingRecogImage && typeof runCardImageRecognition === "function" && !(postMode === "exchange" && window.exchangeStyle === "bundle")) {
           runCardImageRecognition(window._pendingRecogImage);
         }
         if (isFirstPhoto && postMode === "exchange" && window.exchangeStyle === "bundle" && postPhotos[0] && !window.__fromGuide) {
@@ -7121,6 +7135,7 @@ window.ILLIT_CARD_ALBUMS = ILLIT_CARD_ALBUMS;
         window.__fromGuide = false;
         window._requestSellAiSearch = false;
         processingPhotos = false;
+        if (editorButton) editorButton.disabled = false;
         renderPostPhotoPreview();
       }
     };
@@ -13411,7 +13426,7 @@ function getAiCardVectors() {
 })();
 </script>
 
-<script src="js/post-photo-editor.js?v=20261204-touch-gestures"></script>
+<script src="js/post-photo-editor.js?v=20261204-photo-editor-safe-area"></script>
   <script src="js/ui-stability-fix.js?v=1796283780956"></script>
 <script>
 (function() {
