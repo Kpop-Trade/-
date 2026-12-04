@@ -443,6 +443,16 @@ function postsEmptyHtml(msg, hint, extraClass = "") {
     }
     function tsValue(ts) { return ts && ts.toMillis ? ts.toMillis() : Number.MAX_SAFE_INTEGER; }
     function tsMillis(ts) { return ts && ts.toMillis ? ts.toMillis() : ts && Number.isFinite(ts.seconds) ? ts.seconds * 1000 : 0; }
+    function isRecentPost(post, now = Date.now()) {
+      const value = post?.createdAt;
+      const createdAt = value && typeof value.toMillis === "function" ? value.toMillis()
+        : value && Number.isFinite(value.seconds) ? value.seconds * 1000
+          : value instanceof Date ? value.getTime()
+            : typeof value === "number" ? value
+              : typeof value === "string" ? Date.parse(value) : 0;
+      const age = now - createdAt;
+      return createdAt > 0 && age >= 0 && age <= 48 * 60 * 60 * 1000;
+    }
     function todayStr() { const d = new Date(); return d.getFullYear() + "-" + String(d.getMonth() + 1).padStart(2, "0") + "-" + String(d.getDate()).padStart(2, "0"); }
     function isExpired(p) { return !!(p && p.deadline && p.deadline < todayStr()); }
     const JPEG_DATA_RE = /^data:image\/jpeg;base64,[A-Za-z0-9+\/=]+$/;
@@ -1410,8 +1420,12 @@ window.triggerHeartPop = function(button) {
       setNav("nav-home", tab === 'home');
       setNav("nav-likes", tab === 'likes', "text-pink-500");
       setNav("nav-post", tab === 'post');
-      setNav("nav-mycards", tab === 'mycards');
-      setNav("nav-mypage", tab === 'mypage');
+      setNav("nav-autogo", false);
+      setNav("nav-mypage", tab === 'mypage' || tab === 'mycards');
+      const activeNavId = tab === 'mycards' ? "nav-mypage" : `nav-${tab}`;
+      document.querySelectorAll("#kpop-bottom-nav .kpop-nav-btn").forEach((button) => {
+        button.classList.toggle("kpop-only-active", button.id === activeNavId);
+      });
 
       if (tab === 'likes') {
         kindFilter = 'likes';
@@ -5757,6 +5771,7 @@ window.renderHomeThemeSections = function(entries, cardHtmlById) {
         const isLiked = likes.includes(p.id);
         const isSold = p.status === "traded";
         const dim = isExpired(p) || p.status === "closed" || isSold;
+        const newRibbon = isRecentPost(p) ? `<span class="home-post-new-ribbon">NEW</span>` : "";
         const price = Number(p.price || p.startPrice || p.startingPrice || 0);
         const priceText = price > 0 ? "¥" + price.toLocaleString() : "交換";
         const cardAttributes = isSearchResults
@@ -5768,7 +5783,7 @@ window.renderHomeThemeSections = function(entries, cardHtmlById) {
 
         const hasPhoto = p.photoCount && isJpegData(p.thumb);
         const photoBlock = hasPhoto
-          ? `<img src="${p.thumb}" alt="" style="width:100%;height:100%;object-fit:cover;display:block;border-radius:10px;overflow:hidden" class="${isSold ? "opacity-50 grayscale" : ""}">`
+          ? `<img src="${p.thumb}" alt="" style="width:100%;height:100%;object-fit:cover;display:block;border-radius:10px;overflow:hidden" class="home-post-thumb ${isSold ? "opacity-50 grayscale" : ""}">`
           : `<div style="width:100%;height:100%;display:block;border-radius:10px;overflow:hidden" class="bg-gradient-to-br from-purple-50 to-pink-50"></div>`;
         const cardStyle = "margin:0;padding:0;width:100%;height:100%;aspect-ratio:1/1;object-fit:cover;display:block;border-radius:10px;overflow:hidden";
 
@@ -5776,6 +5791,7 @@ window.renderHomeThemeSections = function(entries, cardHtmlById) {
           <div ${cardAttributes} data-home-post-card style="${cardStyle}" class="relative cursor-pointer overflow-hidden rounded-[10px] bg-gray-50 ${dim ? "opacity-60" : ""}">
             <div class="absolute inset-0 overflow-hidden">
               ${photoBlock}
+              ${newRibbon}
               <span class="absolute right-2 top-2 z-10 flex h-8 w-8 items-center justify-center drop-shadow">
                 <svg width="25" height="25" viewBox="0 0 24 24" aria-hidden="true">
                   <path d="M20.8 4.9a5.5 5.5 0 0 0-7.8 0L12 5.9l-1-1a5.5 5.5 0 0 0-7.8 7.8L12 21l8.8-8.3a5.5 5.5 0 0 0 0-7.8Z" fill="${isLiked ? "#ec4899" : "rgba(255,255,255,0.08)"}" stroke="#ffffff" stroke-width="1.8" stroke-linejoin="round"/>
@@ -17333,9 +17349,9 @@ window._changeSavedBannerPhoto = function(idx, input) {
   const TAB_ORDER = ["home", "post", "mycards", "mypage"];
 
   function getActiveTab() {
-    if (document.getElementById("nav-post")?.classList.contains("active") || document.getElementById("nav-post")?.classList.contains("text-black")) return "post";
-    if (document.getElementById("nav-mycards")?.classList.contains("active") || document.getElementById("nav-mycards")?.classList.contains("text-black")) return "mycards";
-    if (document.getElementById("nav-mypage")?.classList.contains("active") || document.getElementById("nav-mypage")?.classList.contains("text-black")) return "mypage";
+    if (!document.getElementById("mycards-section")?.classList.contains("hidden")) return "mycards";
+    if (document.getElementById("nav-post")?.classList.contains("active") || document.getElementById("nav-post")?.classList.contains("text-black") || document.getElementById("nav-post")?.classList.contains("kpop-only-active")) return "post";
+    if (document.getElementById("nav-mypage")?.classList.contains("active") || document.getElementById("nav-mypage")?.classList.contains("text-black") || document.getElementById("nav-mypage")?.classList.contains("kpop-only-active")) return "mypage";
     return "home";
   }
 

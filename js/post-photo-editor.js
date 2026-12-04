@@ -9,9 +9,11 @@
   let texts = [];
   let activeTextIdx = -1;
   let penMode = false, penColor = "#111111";
-  let drawing = false, draggingText = false, draggingImg = false;
+  let pointerPositions = new Map();
+  let gestureMode = "";
+  let gestureStart = null;
+  let drawingPointerId = null;
   let draftText = "";
-  let lastX = 0, lastY = 0;
 
   function ensureModal(){
     if(document.getElementById("pe-modal")) return;
@@ -27,7 +29,7 @@
 
       <div class="my-auto flex w-full flex-col items-center">
         <canvas id="pe-canvas" width="720" height="720" class="w-full max-w-[340px] aspect-square rounded-2xl bg-neutral-900 border border-white/20 touch-none shadow-2xl"></canvas>
-        <div class="mt-2 text-[11px] text-white/70">指でドラッグして位置調整 / テキスト移動</div>
+        <div class="mt-2 text-[11px] text-white/70">写真・文字をドラッグ／2本指で拡大縮小</div>
       </div>
 
       <div class="w-full max-w-md box-border self-center space-y-2.5 overflow-x-hidden bg-neutral-900/95 p-3 rounded-3xl border border-white/10">
@@ -42,6 +44,11 @@
           </select>
           <button type="button" id="pe-add-text" class="min-h-11 px-2.5 rounded-xl bg-white text-black text-xs font-extrabold shrink-0">＋文字</button>
         </div>
+        <div class="flex items-center gap-2 text-[11px]">
+          <span class="text-white/70 shrink-0">文字サイズ</span>
+          <input id="pe-text-size" type="range" min="12" max="160" step="1" value="42" class="flex-1 accent-white" />
+          <span id="pe-text-size-value" class="w-8 text-right text-white/70">42</span>
+        </div>
 
         <!-- ツールボタン群 -->
         <div class="grid grid-cols-5 gap-1.5 text-[11px] font-bold">
@@ -55,7 +62,7 @@
         <!-- 拡大スライダー -->
         <div class="flex items-center gap-2 text-[11px]">
           <span class="text-white/70 shrink-0">拡大</span>
-          <input id="pe-zoom" type="range" min="0.8" max="2.5" step="0.05" value="1" class="flex-1 accent-white" />
+          <input id="pe-zoom" type="range" min="1" max="4" step="0.05" value="1" class="flex-1 accent-white" />
         </div>
       </div>
     `;
@@ -63,8 +70,9 @@
 
     const canvas = document.getElementById("pe-canvas");
     const ctx = canvas.getContext("2d");
+    m.style.overscrollBehavior = "contain";
 
-    function render(){
+    function render(showSelection = true){
       const W = canvas.width, H = canvas.height;
       ctx.clearRect(0, 0, W, H);
       ctx.fillStyle = "#111111";
@@ -97,75 +105,252 @@
       ctx.restore();
 
       // テキスト描画（縁取り付きで見やすく）
-      texts.forEach(t => {
-        drawText(t);
+      texts.forEach((t, i) => {
+        drawText(t, showSelection && i === activeTextIdx);
       });
-      if(draftText) drawText({ text: draftText, x: W / 2, y: H / 2, color: document.getElementById("pe-text-color").value });
+      if(draftText) drawText({
+        text: draftText,
+        x: W / 2,
+        y: H / 2,
+        color: document.getElementById("pe-text-color").value,
+        size: Number(document.getElementById("pe-text-size").value) || 42
+      });
     }
 
-    function drawText(t){
-      const W = canvas.width;
+    function getTextBounds(t){
+      const size = Math.max(12, Number(t.size) || 42);
       ctx.save();
-      ctx.font = "900 42px sans-serif";
+      ctx.font = `900 ${size}px sans-serif`;
+      const width = Math.min(ctx.measureText(t.text).width, canvas.width - 24);
+      ctx.restore();
+      return { width, height: size * 1.35, padding: 14, size };
+    }
+
+    function drawText(t, selected = false){
+      const bounds = getTextBounds(t);
+      ctx.save();
+      ctx.translate(t.x, t.y);
+      ctx.rotate(Number(t.rotation) || 0);
+      ctx.font = `900 ${bounds.size}px sans-serif`;
       ctx.textAlign = "center";
       ctx.textBaseline = "middle";
-      ctx.lineWidth = 7;
+      ctx.lineWidth = Math.max(3, bounds.size * 0.16);
       ctx.strokeStyle = t.color === "#111111" ? "rgba(255,255,255,0.9)" : "rgba(0,0,0,0.75)";
       ctx.fillStyle = t.color;
-      ctx.strokeText(t.text, t.x, t.y, W - 24);
-      ctx.fillText(t.text, t.x, t.y, W - 24);
+      ctx.strokeText(t.text, 0, 0, canvas.width - 24);
+      ctx.fillText(t.text, 0, 0, canvas.width - 24);
+      if(selected){
+        ctx.setLineDash([9, 6]);
+        ctx.lineWidth = 3;
+        ctx.strokeStyle = "#60a5fa";
+        ctx.strokeRect(
+          -bounds.width / 2 - bounds.padding,
+          -bounds.height / 2 - bounds.padding,
+          bounds.width + bounds.padding * 2,
+          bounds.height + bounds.padding * 2
+        );
+        ctx.setLineDash([]);
+      }
       ctx.restore();
     }
 
     function getPos(e){
       const rect = canvas.getBoundingClientRect();
-      const touch = e.touches ? e.touches[0] : e;
       return {
-        x: ((touch.clientX - rect.left) / rect.width) * canvas.width,
-        y: ((touch.clientY - rect.top) / rect.height) * canvas.height
+        x: ((e.clientX - rect.left) / rect.width) * canvas.width,
+        y: ((e.clientY - rect.top) / rect.height) * canvas.height
       };
     }
 
-    canvas.addEventListener("pointerdown", e => {
+    function hitTestText(p, t){
+      const dx = p.x - t.x, dy = p.y - t.y;
+      const angle = Number(t.rotation) || 0;
+      const localX = dx * Math.cos(angle) + dy * Math.sin(angle);
+      const localY = -dx * Math.sin(angle) + dy * Math.cos(angle);
+      const bounds = getTextBounds(t);
+      return Math.abs(localX) <= bounds.width / 2 + bounds.padding &&
+        Math.abs(localY) <= bounds.height / 2 + bounds.padding;
+    }
+
+    function midpoint(a, b){
+      return { x: (a.x + b.x) / 2, y: (a.y + b.y) / 2 };
+    }
+
+    function pointerPair(){
+      return Array.from(pointerPositions.values()).slice(0, 2);
+    }
+
+    function pointerDistance(a, b){
+      return Math.max(1, Math.hypot(b.x - a.x, b.y - a.y));
+    }
+
+    function normalizeAngle(angle){
+      while(angle > Math.PI) angle -= Math.PI * 2;
+      while(angle < -Math.PI) angle += Math.PI * 2;
+      return angle;
+    }
+
+    function imagePointAt(p){
+      const dx = p.x - (canvas.width / 2 + offX);
+      const dy = p.y - (canvas.height / 2 + offY);
+      const angle = (rot * Math.PI) / 180;
+      return {
+        x: (dx * Math.cos(angle) + dy * Math.sin(angle)) / zoom,
+        y: (-dx * Math.sin(angle) + dy * Math.cos(angle)) / zoom
+      };
+    }
+
+    function setImageZoomAt(nextZoom, p, imagePoint = imagePointAt(p)){
+      zoom = Math.max(1, Math.min(4, nextZoom));
+      const angle = (rot * Math.PI) / 180;
+      const scaledX = imagePoint.x * zoom;
+      const scaledY = imagePoint.y * zoom;
+      offX = p.x - canvas.width / 2 - (scaledX * Math.cos(angle) - scaledY * Math.sin(angle));
+      offY = p.y - canvas.height / 2 - (scaledX * Math.sin(angle) + scaledY * Math.cos(angle));
+    }
+
+    function beginPinch(){
+      const [a, b] = pointerPair();
+      if(!a || !b) return;
+      const center = midpoint(a, b);
+      const activeText = texts[activeTextIdx];
+      gestureMode = "pinch";
+      gestureStart = {
+        distance: pointerDistance(a, b),
+        angle: Math.atan2(b.y - a.y, b.x - a.x),
+        zoom,
+        imagePoint: imagePointAt(center),
+        textSize: activeText ? (Number(activeText.size) || 42) : 0,
+        textRotation: activeText ? (Number(activeText.rotation) || 0) : 0
+      };
+    }
+
+    function resetGestureForPointers(){
+      if(pointerPositions.size === 0){
+        gestureMode = "";
+        gestureStart = null;
+        drawingPointerId = null;
+        return;
+      }
+      if(pointerPositions.size >= 2 && !penMode){
+        beginPinch();
+        return;
+      }
+      const [pointerId, p] = pointerPositions.entries().next().value;
+      gestureStart = { pointerId, x: p.x, y: p.y };
+      if(penMode){
+        gestureMode = "draw";
+        drawingPointerId = pointerId;
+      } else {
+        gestureMode = activeTextIdx >= 0 ? "text" : "image";
+        drawingPointerId = null;
+      }
+    }
+
+    function onPointerDown(e){
+      if(e.cancelable) e.preventDefault();
+      if(penMode && pointerPositions.size > 0) return;
       canvas.setPointerCapture(e.pointerId);
       const p = getPos(e);
-      lastX = p.x; lastY = p.y;
-      // テキストの上をタップしたか判定
-      activeTextIdx = -1;
-      for(let i = texts.length - 1; i >= 0; i--){
-        if(Math.abs(p.x - texts[i].x) < 150 && Math.abs(p.y - texts[i].y) < 45){
-          activeTextIdx = i;
-          draggingText = true;
-          return;
+      pointerPositions.set(e.pointerId, p);
+      if(pointerPositions.size === 1){
+        if(penMode){
+          activeTextIdx = -1;
+          gestureMode = "draw";
+          drawingPointerId = e.pointerId;
+          strokes.push({ color: penColor, pts: [p] });
+          syncTextControls();
+        } else {
+          activeTextIdx = -1;
+          for(let i = texts.length - 1; i >= 0; i--){
+            if(hitTestText(p, texts[i])){
+              activeTextIdx = i;
+              break;
+            }
+          }
+          gestureMode = activeTextIdx >= 0 ? "text" : "image";
+          drawingPointerId = null;
+          if(activeTextIdx >= 0) syncTextControls();
         }
+        gestureStart = { pointerId: e.pointerId, x: p.x, y: p.y };
+      } else if(!penMode){
+        beginPinch();
       }
-      if(penMode){
-        drawing = true;
-        strokes.push({ color: penColor, pts: [p] });
-      } else {
-        draggingImg = true;
-      }
-    });
-
-    canvas.addEventListener("pointermove", e => {
-      if(!drawing && !draggingText && !draggingImg) return;
-      const p = getPos(e);
-      if(draggingText && activeTextIdx >= 0){
-        texts[activeTextIdx].x += (p.x - lastX);
-        texts[activeTextIdx].y += (p.y - lastY);
-      } else if(drawing){
-        strokes[strokes.length - 1].pts.push(p);
-      } else if(draggingImg){
-        offX += (p.x - lastX);
-        offY += (p.y - lastY);
-      }
-      lastX = p.x; lastY = p.y;
       render();
-    });
+    }
 
-    const stopPointerAction = () => { drawing = false; draggingText = false; draggingImg = false; };
-    canvas.addEventListener("pointerup", stopPointerAction);
-    canvas.addEventListener("pointercancel", stopPointerAction);
+    function onPointerMove(e){
+      if(!pointerPositions.has(e.pointerId)) return;
+      if(e.cancelable) e.preventDefault();
+      const p = getPos(e);
+      pointerPositions.set(e.pointerId, p);
+      if(gestureMode === "pinch" && gestureStart){
+        const [a, b] = pointerPair();
+        if(!a || !b) return;
+        const center = midpoint(a, b);
+        const ratio = pointerDistance(a, b) / gestureStart.distance;
+        if(activeTextIdx >= 0 && texts[activeTextIdx]){
+          const text = texts[activeTextIdx];
+          text.size = Math.max(12, Math.min(160, gestureStart.textSize * ratio));
+          const angle = Math.atan2(b.y - a.y, b.x - a.x);
+          text.rotation = gestureStart.textRotation + normalizeAngle(angle - gestureStart.angle);
+          syncTextControls();
+        } else {
+          setImageZoomAt(gestureStart.zoom * ratio, center, gestureStart.imagePoint);
+          document.getElementById("pe-zoom").value = String(zoom);
+        }
+      } else if(gestureStart && gestureStart.pointerId === e.pointerId){
+        const dx = p.x - gestureStart.x, dy = p.y - gestureStart.y;
+        if(gestureMode === "text" && activeTextIdx >= 0 && texts[activeTextIdx]){
+          texts[activeTextIdx].x += dx;
+          texts[activeTextIdx].y += dy;
+        } else if(gestureMode === "draw" && drawingPointerId === e.pointerId){
+          strokes[strokes.length - 1].pts.push(p);
+        } else if(gestureMode === "image"){
+          offX += dx;
+          offY += dy;
+        }
+        gestureStart.x = p.x;
+        gestureStart.y = p.y;
+      }
+      render();
+    }
+
+    function onPointerUp(e){
+      if(!pointerPositions.has(e.pointerId)) return;
+      pointerPositions.delete(e.pointerId);
+      resetGestureForPointers();
+      render();
+    }
+
+    canvas.style.touchAction = "none";
+    canvas.style.userSelect = "none";
+    canvas.addEventListener("pointerdown", onPointerDown);
+    canvas.addEventListener("pointermove", onPointerMove);
+    canvas.addEventListener("pointerup", onPointerUp);
+    canvas.addEventListener("pointercancel", onPointerUp);
+    canvas.addEventListener("lostpointercapture", onPointerUp);
+    canvas.addEventListener("wheel", e => {
+      if(activeTextIdx >= 0 || !baseImg) return;
+      if(e.cancelable) e.preventDefault();
+      const p = getPos(e);
+      const imagePoint = imagePointAt(p);
+      setImageZoomAt(zoom * Math.exp(-e.deltaY * 0.0015), p, imagePoint);
+      document.getElementById("pe-zoom").value = String(zoom);
+      render();
+    }, { passive: false });
+
+    function syncTextControls(){
+      const text = texts[activeTextIdx];
+      const colorControl = document.getElementById("pe-text-color");
+      const sizeControl = document.getElementById("pe-text-size");
+      const sizeValue = document.getElementById("pe-text-size-value");
+      if(text){
+        colorControl.value = text.color;
+        sizeControl.value = String(Math.round(Number(text.size) || 42));
+      }
+      sizeValue.textContent = sizeControl.value;
+    }
 
     document.getElementById("pe-text-in").addEventListener("input", e => {
       draftText = e.target.value;
@@ -175,17 +360,24 @@
       if(activeTextIdx >= 0 && texts[activeTextIdx]) texts[activeTextIdx].color = e.target.value;
       render();
     });
+    document.getElementById("pe-text-size").addEventListener("input", e => {
+      document.getElementById("pe-text-size-value").textContent = e.target.value;
+      if(activeTextIdx >= 0 && texts[activeTextIdx]) texts[activeTextIdx].size = Number(e.target.value);
+      render();
+    });
     document.getElementById("pe-add-text").onclick = () => {
       const inp = document.getElementById("pe-text-in");
       const val = (inp.value || "").trim();
       if(!val) return;
       const color = document.getElementById("pe-text-color").value;
-      texts.push({ text: val, x: canvas.width / 2, y: canvas.height / 2, color });
+      const size = Number(document.getElementById("pe-text-size").value) || 42;
+      texts.push({ text: val, x: canvas.width / 2, y: canvas.height / 2, color, size, rotation: 0 });
       activeTextIdx = texts.length - 1;
       draftText = "";
       inp.value = "";
       penMode = false;
       document.getElementById("pe-pen").classList.remove("bg-pink-600");
+      syncTextControls();
       render();
     };
 
@@ -195,21 +387,35 @@
       penMode = !penMode;
       this.classList.toggle("bg-pink-600", penMode);
     };
-    document.getElementById("pe-zoom").oninput = function(){ zoom = parseFloat(this.value); render(); };
+    document.getElementById("pe-zoom").oninput = function(){
+      zoom = Math.max(1, Math.min(4, parseFloat(this.value) || 1));
+      this.value = String(zoom);
+      render();
+    };
     document.getElementById("pe-undo").onclick = () => {
       if(texts.length) texts.pop();
       else if(strokes.length) strokes.pop();
+      if(activeTextIdx >= texts.length) activeTextIdx = texts.length - 1;
+      syncTextControls();
       render();
     };
     document.getElementById("pe-reset").onclick = () => {
       rot = 0; zoom = 1; offX = 0; offY = 0; bright = 100; strokes = []; texts = []; activeTextIdx = -1; draftText = "";
+      pointerPositions.clear();
+      gestureMode = "";
+      gestureStart = null;
+      drawingPointerId = null;
       document.getElementById("pe-text-in").value = "";
       document.getElementById("pe-zoom").value = "1";
+      document.getElementById("pe-text-color").value = "#ffffff";
+      document.getElementById("pe-text-size").value = "42";
+      syncTextControls();
       render();
     };
     document.getElementById("pe-cancel").onclick = () => m.classList.add("hidden");
 
     document.getElementById("pe-save").onclick = () => {
+      render(false);
       canvas.toBlob(blob => {
         if(blob && targetInput){
           const file = new File([blob], "edited_card.jpg", { type: "image/jpeg" });
@@ -218,6 +424,7 @@
           targetInput.files = dt.files;
           targetInput.dispatchEvent(new Event("change", { bubbles: true }));
         }
+        render();
         m.classList.add("hidden");
       }, "image/jpeg", 0.92);
     };
@@ -225,7 +432,14 @@
     window.__openPhotoEditor = (file, inputEl) => {
       targetInput = inputEl;
       rot = 0; zoom = 1; offX = 0; offY = 0; bright = 100; strokes = []; texts = []; activeTextIdx = -1; draftText = "";
+      pointerPositions.clear();
+      gestureMode = "";
+      gestureStart = null;
+      drawingPointerId = null;
       document.getElementById("pe-text-in").value = "";
+      document.getElementById("pe-text-color").value = "#ffffff";
+      document.getElementById("pe-text-size").value = "42";
+      syncTextControls();
       document.getElementById("pe-zoom").value = "1";
       const reader = new FileReader();
       reader.onload = ev => {

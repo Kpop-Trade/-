@@ -150,6 +150,43 @@
       aspect-ratio: auto !important;
       object-fit: cover !important;
     }
+    body.home-tab #home-present-banner,
+    body.home-tab #intro-section,
+    body.home-tab #gllit-hub,
+    body.home-tab #autogo-home-wrap {
+      display: none !important;
+    }
+    body:not(.home-tab) #home-quick-menu { display: none !important; }
+    body.home-tab > main > #post-list-section { margin-top: 0 !important; }
+    #posts-container .home-post-thumb,
+    #search-results-container .home-post-thumb,
+    .home-theme-grid .home-post-thumb {
+      display: block !important;
+      width: 100% !important;
+      height: 100% !important;
+      max-width: none !important;
+      max-height: none !important;
+      object-fit: cover !important;
+    }
+    .home-post-new-ribbon {
+      position: absolute;
+      top: 12px;
+      left: -28px;
+      z-index: 20;
+      display: flex;
+      width: 100px;
+      height: 24px;
+      align-items: center;
+      justify-content: center;
+      transform: rotate(-45deg);
+      background: #0095ee;
+      box-shadow: 0 1px 4px rgba(0, 0, 0, .2);
+      color: #ffffff;
+      font-size: 10px;
+      font-weight: 900;
+      letter-spacing: .04em;
+      pointer-events: none;
+    }
     @keyframes kpopSkeletonShimmer {
       0% { background-position: -200% 0; }
       100% { background-position: 200% 0; }
@@ -1119,7 +1156,7 @@
           <circle cx="10.8" cy="10.8" r="6.8" stroke="currentColor" stroke-width="1.6"/>
           <path d="m16 16 4.2 4.2" stroke="currentColor" stroke-width="1.6" stroke-linecap="round"/>
         </svg>
-        <input type="search" id="main-search-input" onpointerdown="window.openHomeSearch(event)" ontouchend="window.openHomeSearch(event)" onclick="window.openHomeSearch(event)" onfocus="window.openHomeSearch()" oninput="window.updateHomeSearch(this.value)" onkeydown="if(event.key==='Enter'){event.preventDefault();window.submitHomeSearch()}" placeholder="キーワードからさがす" aria-label="トレカをさがす" style="font-size:13px;text-overflow:ellipsis">
+        <input type="search" id="main-search-input" onpointerdown="window.openHomeSearch(event)" ontouchend="window.openHomeSearch(event)" onclick="window.openHomeSearch(event)" onfocus="window.openHomeSearch()" oninput="window.updateHomeSearch(this.value)" onkeydown="if(event.key==='Enter'){event.preventDefault();window.submitHomeSearch()}" placeholder="商品をさがす" aria-label="トレカをさがす" style="font-size:13px;text-overflow:ellipsis">
         <button type="button" id="main-search-clear" onclick="window.clearHomeSearchQuery()" aria-label="検索をクリア" class="hidden">×</button>
         <span id="image-search-badge" class="hidden" title="画像検索結果（一致度順）" aria-label="画像検索結果（一致度順）">画像検索結果（一致度順）</span>
         <button type="button" id="image-search-reset" class="hidden" onclick="clearListingImageSearch()" aria-label="画像検索をリセット">×</button>
@@ -1240,9 +1277,32 @@
           <li>③ 所持・求トレカのバインダー管理</li>
         </ul>
       </div>
-      <div id="site-announcement" class="hidden bg-amber-50/90 border border-amber-200 rounded-2xl p-3 text-xs text-amber-900 leading-relaxed">
-        <div class="font-bold mb-0.5">📢 お知らせ</div>
-        <div id="site-announcement-text" class="whitespace-pre-wrap"></div>
+      <div id="home-quick-menu" class="rounded-2xl border border-white/80 bg-gradient-to-br from-sky-100 via-cyan-50 to-white p-3 shadow-sm">
+        <div class="grid grid-cols-4 gap-1" role="group" aria-label="ホームのショートカット">
+          <button type="button" onclick="window.openAutoGoModal && window.openAutoGoModal()" class="flex min-w-0 flex-col items-center gap-1 rounded-xl py-1 text-[10px] font-bold text-gray-800 active:scale-95">
+            <span class="flex h-10 w-10 items-center justify-center rounded-full bg-white text-xl shadow-sm">⚡</span>
+            <span class="truncate">Auto-GO</span>
+          </button>
+          <button type="button" onclick="window.openSearchPage && window.openSearchPage()" class="flex min-w-0 flex-col items-center gap-1 rounded-xl py-1 text-[10px] font-bold text-gray-800 active:scale-95">
+            <span class="flex h-10 w-10 items-center justify-center rounded-full bg-white text-xl shadow-sm">🔎</span>
+            <span class="truncate">トレカ検索</span>
+          </button>
+          <button type="button" onclick="window.openPostTypeSheet && window.openPostTypeSheet()" class="flex min-w-0 flex-col items-center gap-1 rounded-xl py-1 text-[10px] font-bold text-gray-800 active:scale-95">
+            <span class="flex h-10 w-10 items-center justify-center rounded-full bg-white text-xl shadow-sm">🔄</span>
+            <span class="truncate">交換募集</span>
+          </button>
+          <button type="button" onclick="window.openLoginCalendar && window.openLoginCalendar()" class="flex min-w-0 flex-col items-center gap-1 rounded-xl py-1 text-[10px] font-bold text-gray-800 active:scale-95">
+            <span class="flex h-10 w-10 items-center justify-center rounded-full bg-white text-xl shadow-sm">🎁</span>
+            <span class="truncate">ログイン特典</span>
+          </button>
+        </div>
+      </div>
+      <div id="site-announcement" class="hidden flex items-start gap-2 rounded-xl border border-sky-100 bg-white px-3 py-2.5 text-xs leading-relaxed text-gray-700 shadow-sm">
+        <span aria-hidden="true">📢</span>
+        <div class="min-w-0 flex-1">
+          <div class="mb-0.5 font-bold text-gray-900">お知らせ</div>
+          <div id="site-announcement-text" class="whitespace-pre-wrap"></div>
+        </div>
       </div>
     </section>
 
@@ -1752,13 +1812,28 @@
   #kpop-bottom-nav .nav-glass-pill,
   #kpop-bottom-nav [class*="glass-pill"] { display: none !important; }
   #kpop-bottom-nav button {
+    position: relative;
+    isolation: isolate;
     background: transparent !important;
     box-shadow: none !important;
     color: #111111 !important;
   }
   #kpop-bottom-nav button.kpop-only-active {
-    background: #ededef !important;
+    background: transparent !important;
     color: #000000 !important;
+  }
+  #kpop-bottom-nav button.kpop-only-active::before {
+    position: absolute;
+    inset: 6px 4px;
+    z-index: 0;
+    border-radius: 9999px;
+    background: #ededef;
+    content: "";
+    pointer-events: none;
+  }
+  #kpop-bottom-nav button.kpop-only-active > * {
+    position: relative;
+    z-index: 1;
   }
 </style>
 <script>
@@ -1791,15 +1866,15 @@
     </button>
     <button id="nav-likes" onclick="switchTab('likes')" class="kpop-nav-btn relative flex-1 h-[54px] rounded-full flex flex-col items-center justify-center gap-0.5 text-[#111111] transition-all duration-200 active:scale-95">
       <svg class="w-6 h-6 mb-0.5" fill="none" stroke="currentColor" stroke-width="2" viewBox="0 0 24 24"><path d="M4.318 6.318a4.5 4.5 0 000 6.364L12 20.364l7.682-7.682a4.5 4.5 0 00-6.364-6.364L12 7.636l-1.318-1.318a4.5 4.5 0 00-6.364 0z"/></svg>
-      <span class="text-[10.5px] tracking-tight text-[#111111] font-bold">いいね</span>
+      <span class="text-[10.5px] tracking-tight text-[#111111] font-bold">いいね！</span>
     </button>
     <button id="nav-post" onclick="switchTab('post')" class="kpop-nav-btn relative flex-1 h-[54px] rounded-full flex flex-col items-center justify-center gap-0.5 text-[#111111] transition-all duration-200 active:scale-95">
       <svg class="w-6 h-6 mb-0.5" fill="none" stroke="currentColor" stroke-width="2" viewBox="0 0 24 24"><path stroke-linecap="round" stroke-linejoin="round" d="M3 9a2 2 0 012-2h.93a2 2 0 001.664-.89l.812-1.22A2 2 0 0110.07 4h3.86a2 2 0 011.664.89l.812 1.22A2 2 0 0018.07 7H19a2 2 0 012 2v9a2 2 0 01-2 2H5a2 2 0 01-2-2V9z"/><circle cx="12" cy="13" r="4"/></svg>
       <span class="text-[10.5px] tracking-tight text-[#111111] font-bold">出品</span>
     </button>
-    <button id="nav-mycards" onclick="switchTab('mycards')" class="kpop-nav-btn relative flex-1 h-[54px] rounded-full flex flex-col items-center justify-center gap-0.5 text-[#111111] transition-all duration-200 active:scale-95">
-      <svg class="w-6 h-6 mb-0.5" fill="none" stroke="currentColor" stroke-width="2" viewBox="0 0 24 24"><path stroke-linecap="round" stroke-linejoin="round" d="M19 11H5m14 0a2 2 0 012 2v6a2 2 0 01-2 2H5a2 2 0 01-2-2v-6a2 2 0 012-2m14 0V9a2 2 0 00-2-2M5 11V9a2 2 0 012-2m0 0V5a2 2 0 012-2h6a2 2 0 012 2v2M7 7h10"/></svg>
-      <span class="text-[10.5px] tracking-tight text-[#111111] font-bold">Myトレカ</span>
+    <button id="nav-autogo" type="button" onclick="if(window.closeSearchPage)window.closeSearchPage();if(window.closeHomeSearch)window.closeHomeSearch();if(window.openAutoGoModal)window.openAutoGoModal()" class="kpop-nav-btn relative flex-1 h-[54px] rounded-full flex flex-col items-center justify-center gap-0.5 text-[#111111] transition-all duration-200 active:scale-95">
+      <svg class="w-6 h-6 mb-0.5" fill="currentColor" viewBox="0 0 24 24" aria-hidden="true"><path d="M13 2 4.5 13h6L9.5 22 19 10h-6l0-8z"/></svg>
+      <span class="text-[10.5px] tracking-tight text-[#111111] font-bold">Auto-GO</span>
     </button>
     <button id="nav-mypage" onclick="switchTab('mypage')" class="kpop-nav-btn relative flex-1 h-[54px] rounded-full flex flex-col items-center justify-center gap-0.5 text-[#111111] transition-all duration-200 active:scale-95">
       <svg class="w-6 h-6 mb-0.5" fill="none" stroke="currentColor" stroke-width="2" viewBox="0 0 24 24"><path stroke-linecap="round" stroke-linejoin="round" d="M16 7a4 4 0 11-8 0 4 4 0 018 0zM12 14a7 7 0 00-7 7h14a7 7 0 00-7-7z"/></svg>
@@ -2830,7 +2905,7 @@
   </div>
 
   <script src="./js/mycards-binder.js?v=20261121"></script>
-  <script type="module" src="./js/app-main.js?v=20261204-swr"></script>
+  <script type="module" src="./js/app-main.js?v=20261205-home-nav"></script>
   <script type="module" src="./js/guest-login-screen.js?v=20261204-front"></script>
 
   <div id="xlogin-help-modal" class="hidden fixed inset-0 z-[10040] modal-backdrop items-end sm:items-center justify-center p-3" style="padding-top: max(12px, env(safe-area-inset-top)); padding-bottom: max(12px, env(safe-area-inset-bottom));" onclick="if(event.target===this) closeGoogleLoginHelp()">
@@ -3103,6 +3178,16 @@ window.ILLIT_CARD_ALBUMS = ILLIT_CARD_ALBUMS;
     }
     function tsValue(ts) { return ts && ts.toMillis ? ts.toMillis() : Number.MAX_SAFE_INTEGER; }
     function tsMillis(ts) { return ts && ts.toMillis ? ts.toMillis() : ts && Number.isFinite(ts.seconds) ? ts.seconds * 1000 : 0; }
+    function isRecentPost(post, now = Date.now()) {
+      const value = post?.createdAt;
+      const createdAt = value && typeof value.toMillis === "function" ? value.toMillis()
+        : value && Number.isFinite(value.seconds) ? value.seconds * 1000
+          : value instanceof Date ? value.getTime()
+            : typeof value === "number" ? value
+              : typeof value === "string" ? Date.parse(value) : 0;
+      const age = now - createdAt;
+      return createdAt > 0 && age >= 0 && age <= 48 * 60 * 60 * 1000;
+    }
     function todayStr() { const d = new Date(); return d.getFullYear() + "-" + String(d.getMonth() + 1).padStart(2, "0") + "-" + String(d.getDate()).padStart(2, "0"); }
     function isExpired(p) { return !!(p && p.deadline && p.deadline < todayStr()); }
     const JPEG_DATA_RE = /^data:image\/jpeg;base64,[A-Za-z0-9+\/=]+$/;
@@ -4041,8 +4126,12 @@ window.ILLIT_CARD_ALBUMS = ILLIT_CARD_ALBUMS;
       setNav("nav-home", tab === 'home');
       setNav("nav-likes", tab === 'likes', "text-pink-500");
       setNav("nav-post", tab === 'post');
-      setNav("nav-mycards", tab === 'mycards');
-      setNav("nav-mypage", tab === 'mypage');
+      setNav("nav-autogo", false);
+      setNav("nav-mypage", tab === 'mypage' || tab === 'mycards');
+      const activeNavId = tab === 'mycards' ? "nav-mypage" : `nav-${tab}`;
+      document.querySelectorAll("#kpop-bottom-nav .kpop-nav-btn").forEach((button) => {
+        button.classList.toggle("kpop-only-active", button.id === activeNavId);
+      });
 
       if (tab === 'likes') {
         kindFilter = 'likes';
@@ -6544,12 +6633,13 @@ window.ILLIT_CARD_ALBUMS = ILLIT_CARD_ALBUMS;
         const isLiked = likes.includes(p.id);
         const isSold = p.status === "traded";
         const dim = isExpired(p) || p.status === "closed" || isSold;
+        const newRibbon = isRecentPost(p) ? `<span class="home-post-new-ribbon">NEW</span>` : "";
         const price = Number(p.price || p.startPrice || p.startingPrice || 0);
         const priceText = price > 0 ? "¥" + price.toLocaleString() : "交換";
 
         const hasPhoto = p.photoCount && isJpegData(p.thumb);
         const photoBlock = hasPhoto
-          ? `<img src="${p.thumb}" alt="" style="width:100%;height:100%;object-fit:cover;display:block;border-radius:10px;overflow:hidden" class="${isSold ? "opacity-50 grayscale" : ""}">`
+          ? `<img src="${p.thumb}" alt="" style="width:100%;height:100%;object-fit:cover;display:block;border-radius:10px;overflow:hidden" class="home-post-thumb ${isSold ? "opacity-50 grayscale" : ""}">`
           : `<div style="width:100%;height:100%;display:block;border-radius:10px;overflow:hidden" class="bg-gradient-to-br from-purple-50 to-pink-50"></div>`;
         const cardStyle = "margin:0;padding:0;width:100%;height:100%;aspect-ratio:1/1;object-fit:cover;display:block;border-radius:10px;overflow:hidden";
 
@@ -6557,6 +6647,7 @@ window.ILLIT_CARD_ALBUMS = ILLIT_CARD_ALBUMS;
           <div onclick="openDetailModal(${index})" data-home-post-card style="${cardStyle}" class="relative cursor-pointer overflow-hidden rounded-[10px] bg-gray-50 ${dim ? "opacity-60" : ""}">
             <div class="absolute inset-0 overflow-hidden">
               ${photoBlock}
+              ${newRibbon}
               <span class="absolute right-2 top-2 z-10 flex h-8 w-8 items-center justify-center drop-shadow">
                 <svg width="25" height="25" viewBox="0 0 24 24" aria-hidden="true">
                   <path d="M20.8 4.9a5.5 5.5 0 0 0-7.8 0L12 5.9l-1-1a5.5 5.5 0 0 0-7.8 7.8L12 21l8.8-8.3a5.5 5.5 0 0 0 0-7.8Z" fill="${isLiked ? "#ec4899" : "rgba(255,255,255,0.08)"}" stroke="#ffffff" stroke-width="1.8" stroke-linejoin="round"/>
@@ -11806,7 +11897,7 @@ function getAiCardVectors() {
 })();
 </script>
 
-<script src="js/post-photo-editor.js?v=20261203-text-preview"></script>
+<script src="js/post-photo-editor.js?v=20261204-touch-gestures"></script>
   <script src="js/ui-stability-fix.js?v=1796283780956"></script>
 </body>
 
