@@ -2844,6 +2844,133 @@ exports.claimDailyLoginBonus = onCall(async (request) => {
   });
 });
 
+exports.claimDailyLottery = onCall(async (request) => {
+  if (!request.auth) throw new HttpsError("unauthenticated", "authentication required");
+  const uid = request.auth.uid;
+  const today = jstDate();
+  const userRef = db.collection("users").doc(uid);
+  const roll = randomInt(100);
+  const pointsAdded = roll < 45 ? 5 : roll < 75 ? 10 : roll < 93 ? 20 : roll < 99 ? 50 : 100;
+
+  return db.runTransaction(async (tx) => {
+    const userSnap = await tx.get(userRef);
+    const user = userSnap.exists ? userSnap.data() : {};
+    const totalPoints = Number(user.points) || 0;
+    if (user.lastDailyLotteryDate === today) {
+      return {
+        awarded: false,
+        pointsAdded: 0,
+        previousPointsAdded: Number(user.lastDailyLotteryPoints) || 0,
+        totalPoints,
+        lastDailyLotteryDate: today
+      };
+    }
+
+    tx.set(userRef, {
+      points: totalPoints + pointsAdded,
+      lastDailyLotteryDate: today,
+      lastDailyLotteryPoints: pointsAdded,
+      pointHistory: appendPointHistory(user.pointHistory, pointsAdded, "daily_lottery", "毎日くじ")
+    }, { merge: true });
+    return {
+      awarded: true,
+      pointsAdded,
+      totalPoints: totalPoints + pointsAdded,
+      lastDailyLotteryDate: today
+    };
+  });
+});
+
+exports.claimListingCampaignBonus = onCall(async (request) => {
+  if (!request.auth) throw new HttpsError("unauthenticated", "authentication required");
+  const uid = request.auth.uid;
+  const postIds = [...new Set(
+    Array.isArray(request.data?.postIds)
+      ? request.data.postIds.filter((id) => typeof id === "string" && id.length > 0 && !id.includes("/"))
+      : []
+  )].slice(0, 20);
+  if (postIds.length === 0) throw new HttpsError("invalid-argument", "postIds required");
+
+  let awardedPoints = 0;
+  let eligibleCount = 0;
+  let limitedCount = 0;
+  let totalPoints = null;
+  const now = Date.now();
+
+  for (const postId of postIds) {
+    const postRef = db.collection("posts").doc(postId);
+    const result = await db.runTransaction(async (tx) => {
+      const postSnap = await tx.get(postRef);
+      if (!postSnap.exists) throw new HttpsError("not-found", "post not found");
+      const post = postSnap.data() || {};
+      if (post.userId !== uid) throw new HttpsError("permission-denied", "post owner required");
+      const userRef = db.collection("users").doc(uid);
+      if (post.listingCampaignBonusStatus === "awarded" ||
+          post.listingCampaignBonusStatus === "daily_limit") {
+        return { alreadyProcessed: true };
+      }
+
+      const isEligibleType = post.status === "active" &&
+        post.kind !== "group" &&
+        post.isBuy === false &&
+        (post.isSell === true || post.isSell === false);
+      const createdAtMs = timestampMillis(post.createdAt);
+      const ageMs = now - createdAtMs;
+      const hasRequiredPhoto = post.kind === "serial" || Number(post.photoCount) > 0;
+      if (!isEligibleType || !createdAtMs || ageMs < -5 * 60 * 1000 ||
+          ageMs > 24 * 60 * 60 * 1000 || !hasRequiredPhoto) {
+        return { eligible: false };
+      }
+
+      const campaignDate = jstDate(new Date(createdAtMs));
+      const usageRef = db.collection("listingCampaignDailyUsage").doc(`${uid}_${campaignDate}`);
+      const [userSnap, usageSnap] = await Promise.all([tx.get(userRef), tx.get(usageRef)]);
+      const user = userSnap.exists ? userSnap.data() : {};
+      const usage = usageSnap.exists ? usageSnap.data() : {};
+      const awardedToday = Number(usage.count) || 0;
+      if (awardedToday >= 3) {
+        tx.update(postRef, {
+          listingCampaignBonusStatus: "daily_limit",
+          listingCampaignBonusDate: campaignDate,
+          listingCampaignBonusPoints: 0
+        });
+        return { eligible: true, limited: true, totalPoints: Number(user.points) || 0 };
+      }
+
+      const points = 20;
+      const updatedPoints = (Number(user.points) || 0) + points;
+      tx.set(userRef, {
+        points: updatedPoints,
+        pointHistory: appendPointHistory(user.pointHistory, points, "listing_campaign", "出品キャンペーン（販売・交換募集）")
+      }, { merge: true });
+      tx.set(usageRef, { count: awardedToday + 1, date: campaignDate }, { merge: true });
+      tx.update(postRef, {
+        listingCampaignBonusStatus: "awarded",
+        listingCampaignBonusDate: campaignDate,
+        listingCampaignBonusPoints: points,
+        listingCampaignBonusAt: FV.serverTimestamp()
+      });
+      return {
+        awarded: true,
+        points,
+        totalPoints: updatedPoints,
+        remainingToday: 2 - awardedToday
+      };
+    });
+
+    if (result.awarded) {
+      awardedPoints += result.points;
+      eligibleCount += 1;
+    } else if (result.limited) {
+      limitedCount += 1;
+      eligibleCount += 1;
+    }
+    if (Number.isFinite(result.totalPoints)) totalPoints = result.totalPoints;
+  }
+
+  return { awardedPoints, eligibleCount, limitedCount, totalPoints };
+});
+
 async function claimRegistrationAndInviteBonus(request) {
   if (!request.auth) throw new HttpsError("unauthenticated", "authentication required");
   const uid = request.auth.uid;

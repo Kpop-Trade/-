@@ -73,6 +73,8 @@ function ensureMyPageLoginButton(user) {
     const auth = getAuth(app);
     const rewardCalls = {
       claimDailyLoginBonus: httpsCallable(getFunctions(app, "asia-northeast1"), "claimDailyLoginBonus"),
+      claimDailyLottery: httpsCallable(getFunctions(app, "asia-northeast1"), "claimDailyLottery"),
+      claimListingCampaignBonus: httpsCallable(getFunctions(app, "asia-northeast1"), "claimListingCampaignBonus"),
       claimRegistrationAndInviteBonus: httpsCallable(getFunctions(app, "asia-northeast1"), "claimRegistrationAndInviteBonus"),
       claimProfileBonus: httpsCallable(getFunctions(app, "asia-northeast1"), "claimProfileBonus"),
       enterPresentCampaign: httpsCallable(getFunctions(app, "asia-northeast1"), "enterPresentCampaign"),
@@ -393,7 +395,7 @@ function postsEmptyHtml(msg, hint, extraClass = "") {
     let groupJoins = {}, unsubJoins = null, currentTrade = null, roomMessages = [], unsubRoom = null, unsubMsgs = null, unsubTradeShipping = null, roomTradeShipping = {};
     let roomLoadTimeout = null, roomLoadToken = 0;
     let roomAddressEditing = false, roomAddressExpanded = null, roomHasRenderedMessages = false;
-    let reviewState = { tradeId: null, done: null }, selectedRating = 0, sendingImage = false, roomBoxKey = null, userData = { profile: {}, blocked: [], likes: [], reads: {}, notifications: [], cancelHistory: [], myCards: {}, collectionPublic: false, customCards: [], cardWatch: {}, points: 0, pointHistory: [], inviteCode: "", loginStamps: [], lastLoginBonusDate: "", registrationBonusGranted: false, profileBonusGranted: false, referredBy: "" };
+    let reviewState = { tradeId: null, done: null }, selectedRating = 0, sendingImage = false, roomBoxKey = null, userData = { profile: {}, blocked: [], likes: [], reads: {}, notifications: [], cancelHistory: [], myCards: {}, collectionPublic: false, customCards: [], cardWatch: {}, points: 0, pointHistory: [], inviteCode: "", loginStamps: [], lastLoginBonusDate: "", lastDailyLotteryDate: "", lastDailyLotteryPoints: 0, registrationBonusGranted: false, profileBonusGranted: false, referredBy: "" };
     let loginCalendarData = null;
     let dailyBonusRequestUid = null;
     let activePresentCampaigns = [];
@@ -1287,6 +1289,68 @@ window.triggerHeartPop = function(button) {
         button.disabled = false;
       }
     };
+    window.openDailyLottery = function() {
+      const parts = formatJstDateParts();
+      const today = `${parts.year}-${parts.month}-${parts.day}`;
+      const alreadyClaimed = userData.lastDailyLotteryDate === today;
+      const button = document.getElementById("daily-lottery-claim-btn");
+      const result = document.getElementById("daily-lottery-result");
+      document.getElementById("daily-lottery-wheel").classList.remove("is-spinning");
+      button.disabled = !currentUser || alreadyClaimed;
+      button.textContent = !currentUser ? "ログインしてくじを引く" : alreadyClaimed ? "本日のくじは終了しました" : "くじを引く";
+      result.textContent = !currentUser
+        ? "ポイントを受け取るにはログインしてください"
+        : alreadyClaimed ? `本日のくじは引きました（+${Number(userData.lastDailyLotteryPoints) || 0}pt）` : "";
+      document.getElementById("daily-lottery-modal").classList.remove("hidden");
+    };
+    window.closeDailyLottery = function() {
+      document.getElementById("daily-lottery-modal").classList.add("hidden");
+    };
+    window.claimDailyLottery = async function() {
+      if (!currentUser) {
+        showToast("くじを引くにはログインしてください", "info");
+        return;
+      }
+      const button = document.getElementById("daily-lottery-claim-btn");
+      const wheel = document.getElementById("daily-lottery-wheel");
+      const result = document.getElementById("daily-lottery-result");
+      button.disabled = true;
+      wheel.classList.remove("is-spinning");
+      void wheel.offsetWidth;
+      wheel.classList.add("is-spinning");
+      result.textContent = "抽選中…";
+      const startedAt = Date.now();
+      try {
+        const { data } = await rewardCalls.claimDailyLottery();
+        await new Promise((resolve) => setTimeout(resolve, Math.max(0, 1200 - (Date.now() - startedAt))));
+        wheel.classList.remove("is-spinning");
+        userData.points = Number(data.totalPoints) || 0;
+        userData.lastDailyLotteryDate = data.lastDailyLotteryDate || userData.lastDailyLotteryDate;
+        userData.lastDailyLotteryPoints = data.awarded
+          ? Number(data.pointsAdded) || 0
+          : Number(data.previousPointsAdded) || userData.lastDailyLotteryPoints || 0;
+        updateBadge();
+        const pointsBalance = document.getElementById("points-balance");
+        if (pointsBalance) pointsBalance.textContent = String(userData.points);
+        result.textContent = data.awarded
+          ? `おめでとうございます！ +${Number(data.pointsAdded) || 0}pt`
+          : `本日のくじは引きました（+${Number(data.previousPointsAdded) || 0}pt）`;
+        button.textContent = "本日のくじは終了しました";
+        await window.renderRewards();
+      } catch (error) {
+        wheel.classList.remove("is-spinning");
+        console.error("Daily lottery claim failed:", error);
+        result.textContent = "くじを引けませんでした。時間をおいて再度お試しください。";
+        showToast("毎日くじを引けませんでした", "error");
+        button.disabled = false;
+      }
+    };
+    window.openListingCampaign = function() {
+      document.getElementById("listing-campaign-modal").classList.remove("hidden");
+    };
+    window.closeListingCampaign = function() {
+      document.getElementById("listing-campaign-modal").classList.add("hidden");
+    };
     window.claimProfileBonus = async function() {
       if (!currentUser) return;
       try {
@@ -1500,11 +1564,17 @@ window.triggerHeartPop = function(button) {
         const snap = await getDoc(doc(db, "siteConfig", "announcement"));
         const box = document.getElementById("site-announcement");
         const textEl = document.getElementById("site-announcement-text");
+        const tickerText = document.getElementById("home-campaign-announcement");
         if (!box || !textEl) return;
-        if (snap.exists() && snap.data().active && (snap.data().text || "").trim()) {
-          textEl.textContent = String(snap.data().text || "");
+        const announcement = snap.exists() && snap.data().active
+          ? String(snap.data().text || "").trim()
+          : "";
+        if (announcement) {
+          textEl.textContent = announcement;
+          if (tickerText) tickerText.textContent = announcement;
           box.classList.remove("hidden");
         } else {
+          if (tickerText) tickerText.textContent = "最新のお知らせはありません";
           box.classList.add("hidden");
         }
       } catch (e) { console.warn("announce load", e); }
@@ -1675,7 +1745,7 @@ window.triggerHeartPop = function(button) {
         if (Array.isArray(d.notifications) && storedNotifs.length !== d.notifications.length) {
           saveUserData({ notifications: storedNotifs }).catch(() => {});
         }
-        userData = { firestoreDocument: d, profile: d.profile || {}, blocked: d.blocked || [], likes: d.likes || [], reads: d.reads || {}, notifications: storedNotifs, cancelHistory: d.cancelHistory || [], myCards: d.myCards || {}, collectionPublic: !!d.collectionPublic, customCards: Array.isArray(d.customCards) ? d.customCards : [], cardWatch: d.cardWatch && typeof d.cardWatch === "object" ? d.cardWatch : {}, shipping: userData.shipping || {}, points: Number(d.points) || 0, pointHistory: Array.isArray(d.pointHistory) ? d.pointHistory : [], inviteCode: d.inviteCode || "", loginStamps: Array.isArray(d.loginStamps) ? d.loginStamps : [], lastLoginBonusDate: d.lastLoginBonusDate || "", registrationBonusGranted: !!d.registrationBonusGranted, profileBonusGranted: !!d.profileBonusGranted, referredBy: d.referredBy || "" };
+        userData = { firestoreDocument: d, profile: d.profile || {}, blocked: d.blocked || [], likes: d.likes || [], reads: d.reads || {}, notifications: storedNotifs, cancelHistory: d.cancelHistory || [], myCards: d.myCards || {}, collectionPublic: !!d.collectionPublic, customCards: Array.isArray(d.customCards) ? d.customCards : [], cardWatch: d.cardWatch && typeof d.cardWatch === "object" ? d.cardWatch : {}, shipping: userData.shipping || {}, points: Number(d.points) || 0, pointHistory: Array.isArray(d.pointHistory) ? d.pointHistory : [], inviteCode: d.inviteCode || "", loginStamps: Array.isArray(d.loginStamps) ? d.loginStamps : [], lastLoginBonusDate: d.lastLoginBonusDate || "", lastDailyLotteryDate: d.lastDailyLotteryDate || "", lastDailyLotteryPoints: Number(d.lastDailyLotteryPoints) || 0, registrationBonusGranted: !!d.registrationBonusGranted, profileBonusGranted: !!d.profileBonusGranted, referredBy: d.referredBy || "" };
         if (currentUser) {
           document.getElementById("user-name").innerText = getMyDisplayName();
           updateUserAvatar();
@@ -4257,7 +4327,7 @@ window.login = function() { if (typeof window.loginWithGoogle === "function") re
         if (typeof loadPosts === "function" && allPosts.length === 0) loadPosts(true);
         if (unsubSusp) { unsubSusp(); unsubSusp = null; }
         document.getElementById("suspended-modal").classList.add("hidden");
-        userData = { profile: {}, blocked: [], likes: [], reads: {}, notifications: [], cancelHistory: [], myCards: {}, collectionPublic: false, customCards: [], cardWatch: {}, points: 0, pointHistory: [], inviteCode: "", loginStamps: [], lastLoginBonusDate: "", registrationBonusGranted: false, profileBonusGranted: false, referredBy: "" }; myTrades = []; myAutoGoEntries = []; updateUserAvatar(); updateBadge(); updateNotifBadge();
+        userData = { profile: {}, blocked: [], likes: [], reads: {}, notifications: [], cancelHistory: [], myCards: {}, collectionPublic: false, customCards: [], cardWatch: {}, points: 0, pointHistory: [], inviteCode: "", loginStamps: [], lastLoginBonusDate: "", lastDailyLotteryDate: "", lastDailyLotteryPoints: 0, registrationBonusGranted: false, profileBonusGranted: false, referredBy: "" }; myTrades = []; myAutoGoEntries = []; updateUserAvatar(); updateBadge(); updateNotifBadge();
         window.renderRewards();
         prevUnreadCount = -1; prevTradeCountAsOwner = -1;
         window._tradeWatchReady = false;
@@ -4828,6 +4898,7 @@ window.login = function() { if (typeof window.loginWithGoogle === "function") re
           catalogCardId: catalogCardId || null,
           catalogCardName: catalogCardName || null
         }];
+        const campaignPostIds = [];
         if (isExchange) {
           bundleExtras.forEach(function(row) {
             items.push({
@@ -4916,6 +4987,7 @@ window.login = function() { if (typeof window.loginWithGoogle === "function") re
             bundleTotal: useBundle ? bundleBoxes.length : 0,
             bundleLeft: useBundle ? bundleBoxes.length : 0
           });
+          campaignPostIds.push(ref.id);
           rememberListedPost(ref.id, {
             kind: kind, isBuy: isBuy, isSell: isSell && !isBuy, member: member,
             give: item.give, want: item.want, price: (isBuy || isSell) ? price : 0,
@@ -4946,7 +5018,33 @@ window.login = function() { if (typeof window.loginWithGoogle === "function") re
           }
         }
         if (typeof clearSellListingDraft === "function") clearSellListingDraft();
-        showToast(items.length > 1 ? items.length + "件出品しました" : "出品が完了しました", "success");
+        let campaignAwardedPoints = 0;
+        let campaignClaimFailed = false;
+        let campaignLimitReached = false;
+        try {
+          const { data } = await rewardCalls.claimListingCampaignBonus({ postIds: campaignPostIds });
+          campaignAwardedPoints = Number(data.awardedPoints) || 0;
+          campaignLimitReached = Number(data.limitedCount) > 0;
+          if (Number.isFinite(data.totalPoints)) {
+            userData.points = Number(data.totalPoints);
+            updateBadge();
+            const pointsBalance = document.getElementById("points-balance");
+            if (pointsBalance) pointsBalance.textContent = String(userData.points);
+          }
+        } catch (error) {
+          campaignClaimFailed = true;
+          console.error("Listing campaign bonus claim failed:", error);
+        }
+        const postSuccessText = items.length > 1 ? items.length + "件出品しました" : "出品が完了しました";
+        if (campaignAwardedPoints > 0) {
+          showToast(`${postSuccessText}（キャンペーン +${campaignAwardedPoints}pt）`, "success");
+        } else if (campaignClaimFailed) {
+          showToast(postSuccessText + "。ただしキャンペーンポイントを確認できませんでした", "error");
+        } else if (campaignLimitReached) {
+          showToast(`${postSuccessText}（本日のポイント上限に達しています）`, "info");
+        } else {
+          showToast(postSuccessText, "success");
+        }
         closePostModal();
         loadPosts(true);
         switchTab("home");
@@ -5018,8 +5116,29 @@ window.login = function() { if (typeof window.loginWithGoogle === "function") re
           userId: currentUser.uid, userName: getMyDisplayName(), likesCount: 0,
           createdAt: { seconds: Math.floor(Date.now() / 1000) }
         });
-        
-        showToast("出品が完了しました！詳細画面からXでシェアできます", "success");
+        let rewardText = "";
+        let rewardFailed = false;
+        if (!isBuy) {
+          try {
+            const { data } = await rewardCalls.claimListingCampaignBonus({ postIds: [serialRef.id] });
+            if (Number(data.awardedPoints) > 0) {
+              userData.points = Number(data.totalPoints) || userData.points;
+              updateBadge();
+              const pointsBalance = document.getElementById("points-balance");
+              if (pointsBalance) pointsBalance.textContent = String(userData.points);
+              rewardText = `（キャンペーン +${Number(data.awardedPoints)}pt）`;
+            } else if (Number(data.limitedCount) > 0) {
+              rewardText = "（本日のポイント上限に達しています）";
+            }
+          } catch (error) {
+            rewardFailed = true;
+            console.error("Serial listing campaign bonus claim failed:", error);
+          }
+        }
+        showToast(
+          `出品が完了しました！詳細画面からXでシェアできます${rewardFailed ? "。ただしキャンペーンポイントを確認できませんでした" : rewardText}`,
+          rewardFailed ? "error" : "success"
+        );
         
         closeSerialPostModal(); loadPosts(true); switchTab('home');
       } catch(e) { /* alert hidden */ console.log("失敗しました"); } finally { submittingSerial = false; if (sbtn) sbtn.disabled = false; }

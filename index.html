@@ -46,10 +46,61 @@
       left: 0 !important;
       right: 0 !important;
       z-index: 1000 !important;
+      background: linear-gradient(135deg, #006cb7 0%, #0074b6 58%, #007bb8 100%) !important;
+      color: var(--home-header-ink, #ffffff) !important;
+      isolation: isolate;
+    }
+    body.home-tab .kp-market-header::before {
+      position: absolute;
+      z-index: 0;
+      inset: 0;
+      background: #ffffff;
+      content: "";
+      opacity: var(--home-header-white-progress, 0);
+      transition: opacity .08s linear;
+      pointer-events: none;
+    }
+    body.home-tab .kp-market-header-inner,
+    body.home-tab #home-search-panel {
+      position: relative;
+      z-index: 1;
+    }
+    body.home-tab #home-search-panel {
+      z-index: 2;
+    }
+    body.home-tab #header-searchbar {
+      border-color: rgba(255, 255, 255, .35) !important;
+      background: var(--home-header-search-bg, rgba(255, 255, 255, .2)) !important;
+      color: var(--home-header-ink, #ffffff) !important;
+    }
+    body.home-tab #header-searchbar button {
+      color: var(--home-header-ink, #ffffff) !important;
+    }
+    body.home-tab #main-search-input,
+    body.home-tab #main-search-input::placeholder,
+    body.home-tab #main-search-input::-webkit-search-cancel-button,
+    body.home-tab .header-photo-search,
+    body.home-tab .kp-market-header #user-profile button {
+      color: var(--home-header-ink, #ffffff) !important;
+    }
+    body.home-tab #main-search-input::placeholder {
+      opacity: 1;
+      color: var(--home-header-placeholder, #ffffff) !important;
+    }
+    body.home-tab .kp-market-header #user-profile svg [stroke],
+    body.home-tab #home-search-back svg [stroke] {
+      stroke: var(--home-header-ink, #ffffff) !important;
+    }
+    body.home-tab .kp-market-header.is-searching {
+      --home-header-white-progress: 1 !important;
+      --home-header-ink: #222222 !important;
+      --home-header-placeholder: #888888 !important;
+      --home-header-search-bg: #f3f4f6 !important;
       background: #ffffff !important;
+      color: #222222 !important;
     }
     body:not(.home-tab) .kp-market-header { display: none !important; }
-    body.home-tab > main { padding-top: 64px !important; }
+    body.home-tab > main { padding-top: calc(58px + env(safe-area-inset-top, 0px)) !important; }
     #posts-container {
       display: grid !important;
       grid-template-columns: repeat(3, minmax(0, 1fr)) !important;
@@ -155,6 +206,89 @@
     body.home-tab #gllit-hub,
     body.home-tab #autogo-home-wrap {
       display: none !important;
+    }
+    body:not(.home-tab) #home-event-campaign { display: none !important; }
+    main.space-y-6 > #home-event-campaign {
+      margin: 0 -16px 16px !important;
+      width: calc(100% + 32px);
+    }
+    #home-event-campaign {
+      overflow: hidden;
+      border-radius: 0 0 20px 20px;
+      background: linear-gradient(135deg, #006cb7 0%, #0074b6 58%, #007bb8 100%);
+      color: #ffffff;
+      padding: 14px 14px 12px;
+      box-shadow: 0 6px 16px rgba(0, 110, 180, .16);
+    }
+    .home-campaign-shortcut {
+      display: flex;
+      min-width: 0;
+      flex-direction: column;
+      align-items: center;
+      gap: 5px;
+      border-radius: 14px;
+      padding: 3px 2px 5px;
+      color: #ffffff;
+      font-size: 10px;
+      font-weight: 800;
+      line-height: 1.2;
+      text-align: center;
+    }
+    .home-campaign-shortcut:active { transform: scale(.96); }
+    .home-campaign-shortcut-icon {
+      display: flex;
+      width: 42px;
+      height: 42px;
+      align-items: center;
+      justify-content: center;
+      border: 1px solid rgba(255, 255, 255, .85);
+      border-radius: 50%;
+      background: #ffffff;
+      box-shadow: 0 3px 8px rgba(0, 82, 145, .16);
+      font-size: 21px;
+    }
+    .home-campaign-ticker {
+      height: 30px;
+      overflow: hidden;
+      border-radius: 10px;
+      background: #ffffff;
+      color: #18415e;
+      box-shadow: 0 2px 7px rgba(0, 82, 145, .12);
+    }
+    .home-campaign-ticker-track {
+      animation: homeCampaignTicker 12s ease-in-out infinite;
+    }
+    .home-campaign-ticker-track > div {
+      display: flex;
+      height: 30px;
+      align-items: center;
+      gap: 7px;
+      padding: 0 11px;
+      font-size: 10px;
+      font-weight: 800;
+      white-space: nowrap;
+    }
+    @keyframes homeCampaignTicker {
+      0%, 18% { transform: translateY(0); }
+      25%, 43% { transform: translateY(-30px); }
+      50%, 68% { transform: translateY(-60px); }
+      75%, 93% { transform: translateY(-90px); }
+      100% { transform: translateY(0); }
+    }
+    .daily-lottery-wheel {
+      display: grid;
+      width: 132px;
+      height: 132px;
+      place-items: center;
+      border: 8px solid #ffffff;
+      border-radius: 50%;
+      background: conic-gradient(#facc15 0 72deg, #fb7185 72deg 144deg, #60a5fa 144deg 216deg, #a78bfa 216deg 288deg, #34d399 288deg 360deg);
+      box-shadow: 0 5px 16px rgba(15, 23, 42, .16);
+      font-size: 44px;
+    }
+    .daily-lottery-wheel.is-spinning { animation: dailyLotterySpin 1.2s cubic-bezier(.15, .7, .15, 1) both; }
+    @keyframes dailyLotterySpin {
+      to { transform: rotate(1260deg); }
     }
     body:not(.home-tab) #home-quick-menu { display: none !important; }
     body.home-tab > main > #post-list-section { margin-top: 0 !important; }
@@ -765,7 +899,7 @@ body {
 
   function triggerHeavyHaptic() {
     try {
-      if (navigator.vibrate) navigator.vibrate([50, 25, 70]);
+      if (navigator.vibrate) navigator.vibrate([45, 30, 60]);
     } catch (error) {
       console.debug("Strong vibration is unavailable:", error);
     }
@@ -892,7 +1026,7 @@ body {
         ? Promise.resolve(postsRefresh).then(() => window.renderSellTab())
         : postsRefresh);
     }
-    if ((isVisible("autogo-modal") || isVisible("autogo-home-wrap")) &&
+    if ((postListVisible || isVisible("autogo-modal") || isVisible("autogo-home-wrap")) &&
         typeof window.__loadAutoGoPools === "function") {
       updates.push(window.__loadAutoGoPools({ force: true }));
     }
@@ -1323,7 +1457,7 @@ body {
 
 
   <div id="toast-container" class="fixed top-20 left-1/2 -translate-x-1/2 z-[110] space-y-2 w-[92%] max-w-sm pointer-events-none"></div>
-  <header class="kp-market-header lg-header" style="position:fixed;top:0;left:0;right:0;z-index:1000;background:#ffffff">
+  <header class="kp-market-header lg-header" style="position:fixed;top:0;left:0;right:0;z-index:1000">
     <div class="kp-market-header-inner">
       <div id="header-searchbar">
         <button type="button" id="home-search-back" onclick="window.closeHomeSearch()" aria-label="検索を閉じる">←</button>
@@ -1441,7 +1575,41 @@ body {
   </button>
 
   <main id="main-content" class="max-w-5xl mx-auto px-4 pb-6 space-y-6">
-    <div id="pull-gap" aria-hidden="true"><div class="pull-spin-wrap"><div class="pull-spin"></div></div></div>
+    <section id="home-event-campaign" aria-label="キャンペーン">
+      <div class="mb-2 flex items-center justify-between gap-2">
+        <div>
+          <p class="text-[10px] font-bold tracking-wider text-white/85">K-POP TRADE CAMPAIGN</p>
+          <h2 class="text-sm font-black leading-tight">毎日のおトクをチェック！</h2>
+        </div>
+        <span class="rounded-full bg-white/20 px-2.5 py-1 text-[9px] font-black">開催中</span>
+      </div>
+      <div class="mb-2 grid grid-cols-4 gap-1" role="group" aria-label="キャンペーンメニュー">
+        <button type="button" onclick="window.openDailyLottery && window.openDailyLottery()" class="home-campaign-shortcut">
+          <span class="home-campaign-shortcut-icon" aria-hidden="true">🎯</span>
+          <span>毎日くじ</span>
+        </button>
+        <button type="button" onclick="window.openListingCampaign && window.openListingCampaign()" class="home-campaign-shortcut">
+          <span class="home-campaign-shortcut-icon" aria-hidden="true">📦</span>
+          <span>出品で20pt</span>
+        </button>
+        <button type="button" onclick="window.openPointsModal && window.openPointsModal()" class="home-campaign-shortcut">
+          <span class="home-campaign-shortcut-icon" aria-hidden="true">🤝</span>
+          <span>取引ボーナス</span>
+        </button>
+        <button type="button" onclick="window.openAutoGoModal && window.openAutoGoModal()" class="home-campaign-shortcut">
+          <span class="home-campaign-shortcut-icon" aria-hidden="true">⚡</span>
+          <span>Auto-GO</span>
+        </button>
+      </div>
+      <div class="home-campaign-ticker" role="status" aria-label="キャンペーン情報">
+        <div class="home-campaign-ticker-track">
+          <div><span aria-hidden="true">📢</span><span>毎日くじで最大100ptが当たるチャンス</span></div>
+          <div><span aria-hidden="true">🎁</span><span>販売・交換の募集投稿で1件20pt（1日3件まで）</span></div>
+          <div><span aria-hidden="true">✨</span><span>取引完了ポイントやAuto-GOの募集もチェック</span></div>
+          <div><span aria-hidden="true">📣</span><span id="home-campaign-announcement">最新のお知らせをお届けします</span></div>
+        </div>
+      </div>
+    </section>
     <section id="intro-section" class="space-y-3">
       <div id="first-visit-welcome" class="hidden relative rounded-2xl border border-purple-100 bg-white/90 px-3 py-2.5 pr-10 shadow-sm">
         <button type="button" onclick="dismissFirstVisitWelcome()" aria-label="閉じる" class="absolute top-2 right-2 w-7 h-7 rounded-full bg-gray-100 text-gray-500 font-bold leading-none">×</button>
@@ -1796,6 +1964,29 @@ body {
       <div id="login-calendar-grid" class="grid grid-cols-7 gap-1.5"></div>
       <p id="login-calendar-award" class="text-center text-sm font-bold text-purple-700 min-h-5"></p>
       <button type="button" onclick="closeLoginCalendar()" class="w-full rounded-full bg-purple-600 py-2.5 text-sm font-bold text-white">閉じる</button>
+    </div>
+  </div>
+  <div id="daily-lottery-modal" class="fixed inset-0 modal-backdrop hidden z-[90] flex items-center justify-center p-3" onclick="if(event.target===this)closeDailyLottery()">
+    <div class="liquid-glass-heavy w-full max-w-sm rounded-3xl p-5 text-center">
+      <div class="mb-4 flex items-center justify-between gap-2 text-left">
+        <h3 class="font-black text-gray-900">🎯 毎日くじ</h3>
+        <button type="button" onclick="closeDailyLottery()" aria-label="閉じる" class="h-9 w-9 rounded-full bg-white/80 text-xl text-gray-600">&times;</button>
+      </div>
+      <div id="daily-lottery-wheel" class="daily-lottery-wheel mx-auto" aria-hidden="true">🎁</div>
+      <p class="mt-4 text-xs text-gray-600">1日1回、ポイントが当たります（最大100pt）</p>
+      <p id="daily-lottery-result" class="mt-2 min-h-6 text-sm font-black text-purple-700" role="status"></p>
+      <button id="daily-lottery-claim-btn" type="button" onclick="claimDailyLottery()" class="mt-2 w-full rounded-full bg-gradient-to-r from-sky-500 to-blue-600 py-3 text-sm font-black text-white disabled:bg-gray-300">くじを引く</button>
+    </div>
+  </div>
+  <div id="listing-campaign-modal" class="fixed inset-0 modal-backdrop hidden z-[90] flex items-center justify-center p-3" onclick="if(event.target===this)closeListingCampaign()">
+    <div class="liquid-glass-heavy w-full max-w-sm rounded-3xl p-5">
+      <div class="mb-3 flex items-center justify-between gap-2">
+        <h3 class="font-black text-gray-900">📦 出品キャンペーン</h3>
+        <button type="button" onclick="closeListingCampaign()" aria-label="閉じる" class="h-9 w-9 rounded-full bg-white/80 text-xl text-gray-600">&times;</button>
+      </div>
+      <p class="text-sm font-bold leading-relaxed text-gray-800">販売・交換の募集投稿が完了すると、1件につき20ptをプレゼント。</p>
+      <p class="mt-2 rounded-xl bg-sky-50 p-3 text-xs leading-relaxed text-sky-900">対象は販売・交換の募集です。お一人につき1日3件まで、最大60pt獲得できます。購入希望・共同購入募集は対象外です。</p>
+      <button type="button" onclick="window.closeListingCampaign(); window.openPostTypeSheet && window.openPostTypeSheet()" class="mt-4 w-full rounded-full bg-gradient-to-r from-sky-500 to-blue-600 py-3 text-sm font-black text-white">出品・交換募集へ進む</button>
     </div>
   </div>
     <div id="points-modal" class="fixed inset-0 modal-backdrop hidden z-[75] flex items-center justify-center p-3" onclick="if(event.target===this)closePointsModal()">
@@ -3080,7 +3271,7 @@ body {
   </div>
 
   <script src="./js/mycards-binder.js?v=20261121"></script>
-  <script type="module" src="./js/app-main.js?v=20261204-profile-setup-removed"></script>
+  <script type="module" src="./js/app-main.js?v=20261205-home-campaign"></script>
   <script type="module" src="./js/guest-login-screen.js?v=20261204-profile-setup-removed"></script>
 
   <div id="xlogin-help-modal" class="hidden fixed inset-0 z-[10040] modal-backdrop items-end sm:items-center justify-center p-3" style="padding-top: max(12px, env(safe-area-inset-top)); padding-bottom: max(12px, env(safe-area-inset-bottom));" onclick="if(event.target===this) closeGoogleLoginHelp()">
@@ -3122,6 +3313,8 @@ body {
     const auth = getAuth(app);
     const rewardCalls = {
       claimDailyLoginBonus: httpsCallable(getFunctions(app, "asia-northeast1"), "claimDailyLoginBonus"),
+      claimDailyLottery: httpsCallable(getFunctions(app, "asia-northeast1"), "claimDailyLottery"),
+      claimListingCampaignBonus: httpsCallable(getFunctions(app, "asia-northeast1"), "claimListingCampaignBonus"),
       claimRegistrationAndInviteBonus: httpsCallable(getFunctions(app, "asia-northeast1"), "claimRegistrationAndInviteBonus"),
       claimProfileBonus: httpsCallable(getFunctions(app, "asia-northeast1"), "claimProfileBonus"),
       enterPresentCampaign: httpsCallable(getFunctions(app, "asia-northeast1"), "enterPresentCampaign"),
@@ -3322,7 +3515,7 @@ window.ILLIT_CARD_ALBUMS = ILLIT_CARD_ALBUMS;
     let groupJoins = {}, unsubJoins = null, currentTrade = null, roomMessages = [], unsubRoom = null, unsubMsgs = null, unsubTradeShipping = null, roomTradeShipping = {};
     let roomLoadTimeout = null, roomLoadToken = 0;
     let roomAddressEditing = false, roomAddressDraft = null, roomAddressExpanded = null, roomHasRenderedMessages = false;
-    let reviewState = { tradeId: null, done: null }, selectedRating = 0, sendingImage = false, roomBoxKey = null, userData = { profile: {}, blocked: [], likes: [], reads: {}, notifications: [], cancelHistory: [], myCards: {}, collectionPublic: false, customCards: [], cardWatch: {}, points: 0, pointHistory: [], inviteCode: "", loginStamps: [], lastLoginBonusDate: "", registrationBonusGranted: false, profileBonusGranted: false, referredBy: "" };
+    let reviewState = { tradeId: null, done: null }, selectedRating = 0, sendingImage = false, roomBoxKey = null, userData = { profile: {}, blocked: [], likes: [], reads: {}, notifications: [], cancelHistory: [], myCards: {}, collectionPublic: false, customCards: [], cardWatch: {}, points: 0, pointHistory: [], inviteCode: "", loginStamps: [], lastLoginBonusDate: "", lastDailyLotteryDate: "", lastDailyLotteryPoints: 0, registrationBonusGranted: false, profileBonusGranted: false, referredBy: "" };
     let unsubUser = null, editingPostId = null, migratingLocal = false, photoCache = {};
     let profileDataUid = null, profileDataServerConfirmedUid = null;
     let pendingProfilePhoto = null;
@@ -4058,6 +4251,68 @@ window.ILLIT_CARD_ALBUMS = ILLIT_CARD_ALBUMS;
         button.disabled = false;
       }
     };
+    window.openDailyLottery = function() {
+      const parts = formatJstDateParts();
+      const today = `${parts.year}-${parts.month}-${parts.day}`;
+      const alreadyClaimed = userData.lastDailyLotteryDate === today;
+      const button = document.getElementById("daily-lottery-claim-btn");
+      const result = document.getElementById("daily-lottery-result");
+      document.getElementById("daily-lottery-wheel").classList.remove("is-spinning");
+      button.disabled = !currentUser || alreadyClaimed;
+      button.textContent = !currentUser ? "ログインしてくじを引く" : alreadyClaimed ? "本日のくじは終了しました" : "くじを引く";
+      result.textContent = !currentUser
+        ? "ポイントを受け取るにはログインしてください"
+        : alreadyClaimed ? `本日のくじは引きました（+${Number(userData.lastDailyLotteryPoints) || 0}pt）` : "";
+      document.getElementById("daily-lottery-modal").classList.remove("hidden");
+    };
+    window.closeDailyLottery = function() {
+      document.getElementById("daily-lottery-modal").classList.add("hidden");
+    };
+    window.claimDailyLottery = async function() {
+      if (!currentUser) {
+        showToast("くじを引くにはログインしてください", "info");
+        return;
+      }
+      const button = document.getElementById("daily-lottery-claim-btn");
+      const wheel = document.getElementById("daily-lottery-wheel");
+      const result = document.getElementById("daily-lottery-result");
+      button.disabled = true;
+      wheel.classList.remove("is-spinning");
+      void wheel.offsetWidth;
+      wheel.classList.add("is-spinning");
+      result.textContent = "抽選中…";
+      const startedAt = Date.now();
+      try {
+        const { data } = await rewardCalls.claimDailyLottery();
+        await new Promise((resolve) => setTimeout(resolve, Math.max(0, 1200 - (Date.now() - startedAt))));
+        wheel.classList.remove("is-spinning");
+        userData.points = Number(data.totalPoints) || 0;
+        userData.lastDailyLotteryDate = data.lastDailyLotteryDate || userData.lastDailyLotteryDate;
+        userData.lastDailyLotteryPoints = data.awarded
+          ? Number(data.pointsAdded) || 0
+          : Number(data.previousPointsAdded) || userData.lastDailyLotteryPoints || 0;
+        updateBadge();
+        const pointsBalance = document.getElementById("points-balance");
+        if (pointsBalance) pointsBalance.textContent = String(userData.points);
+        result.textContent = data.awarded
+          ? `おめでとうございます！ +${Number(data.pointsAdded) || 0}pt`
+          : `本日のくじは引きました（+${Number(data.previousPointsAdded) || 0}pt）`;
+        button.textContent = "本日のくじは終了しました";
+        await window.renderRewards();
+      } catch (error) {
+        wheel.classList.remove("is-spinning");
+        console.error("Daily lottery claim failed:", error);
+        result.textContent = "くじを引けませんでした。時間をおいて再度お試しください。";
+        showToast("毎日くじを引けませんでした", "error");
+        button.disabled = false;
+      }
+    };
+    window.openListingCampaign = function() {
+      document.getElementById("listing-campaign-modal").classList.remove("hidden");
+    };
+    window.closeListingCampaign = function() {
+      document.getElementById("listing-campaign-modal").classList.add("hidden");
+    };
     window.claimProfileBonus = async function() {
       if (!currentUser) return;
       try {
@@ -4376,11 +4631,17 @@ window.ILLIT_CARD_ALBUMS = ILLIT_CARD_ALBUMS;
         const snap = await getDoc(doc(db, "siteConfig", "announcement"));
         const box = document.getElementById("site-announcement");
         const textEl = document.getElementById("site-announcement-text");
+        const tickerText = document.getElementById("home-campaign-announcement");
         if (!box || !textEl) return;
-        if (snap.exists() && snap.data().active && (snap.data().text || "").trim()) {
-          textEl.textContent = String(snap.data().text || "");
+        const announcement = snap.exists() && snap.data().active
+          ? String(snap.data().text || "").trim()
+          : "";
+        if (announcement) {
+          textEl.textContent = announcement;
+          if (tickerText) tickerText.textContent = announcement;
           box.classList.remove("hidden");
         } else {
+          if (tickerText) tickerText.textContent = "最新のお知らせはありません";
           box.classList.add("hidden");
         }
       } catch (e) { console.warn("announce load", e); }
@@ -4450,7 +4711,7 @@ window.ILLIT_CARD_ALBUMS = ILLIT_CARD_ALBUMS;
             .catch((error) => console.warn("Local user data migration failed:", error?.code || error))
             .finally(() => migratingLocal = false);
         }
-        userData = { firestoreDocument: d, profile: d.profile || {}, blocked: d.blocked || [], likes: d.likes || [], reads: d.reads || {}, notifications: d.notifications || [], cancelHistory: d.cancelHistory || [], myCards: d.myCards || {}, collectionPublic: !!d.collectionPublic, customCards: Array.isArray(d.customCards) ? d.customCards : [], cardWatch: d.cardWatch && typeof d.cardWatch === "object" ? d.cardWatch : {}, points: Number(d.points) || 0, pointHistory: Array.isArray(d.pointHistory) ? d.pointHistory : [], inviteCode: d.inviteCode || "", loginStamps: Array.isArray(d.loginStamps) ? d.loginStamps : [], lastLoginBonusDate: d.lastLoginBonusDate || "", registrationBonusGranted: !!d.registrationBonusGranted, profileBonusGranted: !!d.profileBonusGranted, referredBy: d.referredBy || "" };
+        userData = { firestoreDocument: d, profile: d.profile || {}, blocked: d.blocked || [], likes: d.likes || [], reads: d.reads || {}, notifications: d.notifications || [], cancelHistory: d.cancelHistory || [], myCards: d.myCards || {}, collectionPublic: !!d.collectionPublic, customCards: Array.isArray(d.customCards) ? d.customCards : [], cardWatch: d.cardWatch && typeof d.cardWatch === "object" ? d.cardWatch : {}, points: Number(d.points) || 0, pointHistory: Array.isArray(d.pointHistory) ? d.pointHistory : [], inviteCode: d.inviteCode || "", loginStamps: Array.isArray(d.loginStamps) ? d.loginStamps : [], lastLoginBonusDate: d.lastLoginBonusDate || "", lastDailyLotteryDate: d.lastDailyLotteryDate || "", lastDailyLotteryPoints: Number(d.lastDailyLotteryPoints) || 0, registrationBonusGranted: !!d.registrationBonusGranted, profileBonusGranted: !!d.profileBonusGranted, referredBy: d.referredBy || "" };
         if (currentUser) {
           document.getElementById("user-name").innerText = getMyDisplayName();
           updateUserAvatar();
@@ -6205,7 +6466,7 @@ window.ILLIT_CARD_ALBUMS = ILLIT_CARD_ALBUMS;
         if (typeof loadPosts === "function" && allPosts.length === 0) { loadingPosts = false; loadPosts(true); }
         if (unsubSusp) { unsubSusp(); unsubSusp = null; }
         document.getElementById("suspended-modal").classList.add("hidden");
-        userData = { profile: {}, blocked: [], likes: [], reads: {}, notifications: [], cancelHistory: [], myCards: {}, collectionPublic: false, customCards: [], cardWatch: {}, points: 0, pointHistory: [], inviteCode: "", loginStamps: [], lastLoginBonusDate: "", registrationBonusGranted: false, profileBonusGranted: false, referredBy: "" }; myTrades = []; myAutoGoEntries = []; updateBadge(); updateNotifBadge();
+        userData = { profile: {}, blocked: [], likes: [], reads: {}, notifications: [], cancelHistory: [], myCards: {}, collectionPublic: false, customCards: [], cardWatch: {}, points: 0, pointHistory: [], inviteCode: "", loginStamps: [], lastLoginBonusDate: "", lastDailyLotteryDate: "", lastDailyLotteryPoints: 0, registrationBonusGranted: false, profileBonusGranted: false, referredBy: "" }; myTrades = []; myAutoGoEntries = []; updateBadge(); updateNotifBadge();
         window.renderRewards();
         prevUnreadCount = -1; prevTradeCountAsOwner = -1;
         updateUserAvatar();
@@ -6518,6 +6779,7 @@ window.ILLIT_CARD_ALBUMS = ILLIT_CARD_ALBUMS;
           catalogCardId: catalogCardId || null,
           catalogCardName: catalogCardName || null
         }];
+        const campaignPostIds = [];
         if (isExchange) {
           bundleExtras.forEach(function(row) {
             items.push({
@@ -6600,6 +6862,7 @@ window.ILLIT_CARD_ALBUMS = ILLIT_CARD_ALBUMS;
             bundleTotal: useBundle ? bundleBoxes.length : 0,
             bundleLeft: useBundle ? bundleBoxes.length : 0
           });
+          campaignPostIds.push(ref.id);
           rememberListedPost(ref.id, {
             kind: kind, isBuy: isBuy, isSell: isSell && !isBuy, member: member,
             give: item.give, want: item.want, price: (isBuy || isSell) ? price : 0,
@@ -6628,7 +6891,33 @@ window.ILLIT_CARD_ALBUMS = ILLIT_CARD_ALBUMS;
             notifyCardWatchers(item.catalogCardId, item.catalogCardName || item.give, ref.id).catch(function() {});
           }
         }
-        showToast(items.length > 1 ? items.length + "件出品しました" : "出品が完了しました", "success");
+        let campaignAwardedPoints = 0;
+        let campaignClaimFailed = false;
+        let campaignLimitReached = false;
+        try {
+          const { data } = await rewardCalls.claimListingCampaignBonus({ postIds: campaignPostIds });
+          campaignAwardedPoints = Number(data.awardedPoints) || 0;
+          campaignLimitReached = Number(data.limitedCount) > 0;
+          if (Number.isFinite(data.totalPoints)) {
+            userData.points = Number(data.totalPoints);
+            updateBadge();
+            const pointsBalance = document.getElementById("points-balance");
+            if (pointsBalance) pointsBalance.textContent = String(userData.points);
+          }
+        } catch (error) {
+          campaignClaimFailed = true;
+          console.error("Listing campaign bonus claim failed:", error);
+        }
+        const postSuccessText = items.length > 1 ? items.length + "件出品しました" : "出品が完了しました";
+        if (campaignAwardedPoints > 0) {
+          showToast(`${postSuccessText}（キャンペーン +${campaignAwardedPoints}pt）`, "success");
+        } else if (campaignClaimFailed) {
+          showToast(postSuccessText + "。ただしキャンペーンポイントを確認できませんでした", "error");
+        } else if (campaignLimitReached) {
+          showToast(`${postSuccessText}（本日のポイント上限に達しています）`, "info");
+        } else {
+          showToast(postSuccessText, "success");
+        }
         closePostModal();
         loadPosts(true);
         switchTab("home");
@@ -6713,8 +7002,29 @@ window.ILLIT_CARD_ALBUMS = ILLIT_CARD_ALBUMS;
           userId: currentUser.uid, userName: getMyDisplayName(), likesCount: 0,
           createdAt: { seconds: Math.floor(Date.now() / 1000) }
         });
-        
-        showToast("出品が完了しました！詳細画面からXでシェアできます", "success");
+        let rewardText = "";
+        let rewardFailed = false;
+        if (!isBuy) {
+          try {
+            const { data } = await rewardCalls.claimListingCampaignBonus({ postIds: [serialRef.id] });
+            if (Number(data.awardedPoints) > 0) {
+              userData.points = Number(data.totalPoints) || userData.points;
+              updateBadge();
+              const pointsBalance = document.getElementById("points-balance");
+              if (pointsBalance) pointsBalance.textContent = String(userData.points);
+              rewardText = `（キャンペーン +${Number(data.awardedPoints)}pt）`;
+            } else if (Number(data.limitedCount) > 0) {
+              rewardText = "（本日のポイント上限に達しています）";
+            }
+          } catch (error) {
+            rewardFailed = true;
+            console.error("Serial listing campaign bonus claim failed:", error);
+          }
+        }
+        showToast(
+          `出品が完了しました！詳細画面からXでシェアできます${rewardFailed ? "。ただしキャンペーンポイントを確認できませんでした" : rewardText}`,
+          rewardFailed ? "error" : "success"
+        );
         
         closeSerialPostModal(); loadPosts(true); switchTab('home');
       } catch(e) { /* alert hidden */ console.log("失敗しました"); } finally { submittingSerial = false; if (sbtn) sbtn.disabled = false; }
@@ -11700,7 +12010,7 @@ function getAiCardVectors() {
     }
   </script>
 
-<script src="./js/global-error-handler.js?v=20261121"></script>
+<script src="./js/global-error-handler.js?v=20261205-ptr-cleanup"></script>
 
 
 <div id="illit-calendar-modal" class="fixed inset-0 bg-black/60 backdrop-blur-sm z-50 hidden flex items-center justify-center p-4">
@@ -12196,5 +12506,30 @@ function getAiCardVectors() {
 
 <script src="js/post-photo-editor.js?v=20261204-touch-gestures"></script>
   <script src="js/ui-stability-fix.js?v=1796283780956"></script>
+<script>
+(function() {
+  const header = document.querySelector(".kp-market-header");
+  if (!header) return;
+  const mix = (start, end, progress) => Math.round(start + (end - start) * progress);
+  function updateHeader() {
+    const progress = !document.body.classList.contains("home-tab") || header.classList.contains("is-searching")
+      ? 1
+      : Math.min(1, Math.max(0, (window.scrollY || document.documentElement.scrollTop || 0) / 180));
+    const color = (from, to) => `rgb(${mix(from, to, progress)}, ${mix(from, to, progress)}, ${mix(from, to, progress)})`;
+    header.style.setProperty("--home-header-white-progress", progress.toFixed(3));
+    header.style.setProperty("--home-header-ink", color(255, 34));
+    header.style.setProperty("--home-header-placeholder", color(255, 126));
+    header.style.setProperty("--home-header-search-bg", `rgba(255, 255, 255, ${(0.2 + progress * 0.78).toFixed(3)})`);
+    const themeColor = document.querySelector('meta[name="theme-color"]');
+    if (themeColor) {
+      themeColor.content = `rgb(${mix(0, 255, progress)}, ${mix(108, 255, progress)}, ${mix(183, 255, progress)})`;
+    }
+  }
+  window.addEventListener("scroll", updateHeader, { passive: true });
+  new MutationObserver(updateHeader).observe(header, { attributes: true, attributeFilter: ["class"] });
+  new MutationObserver(updateHeader).observe(document.body, { attributes: true, attributeFilter: ["class"] });
+  updateHeader();
+})();
+</script>
 </body>
 
