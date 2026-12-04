@@ -1486,10 +1486,12 @@ window.triggerHeartPop = function(button) {
         presentBanner.classList.toggle("hidden", !showBanner);
         presentBanner.classList.toggle("flex", showBanner);
       }
-      const showList = tab === 'home' || tab === 'likes';
+      const showList = tab === 'home';
       document.getElementById("post-menu-section").classList.toggle("hidden", tab !== 'post');
       document.getElementById("post-list-section").classList.toggle("hidden", !showList);
-      document.getElementById("intro-section").classList.toggle("hidden", tab !== 'home' && tab !== 'likes');
+      const likesList = document.getElementById("likes-list-section");
+      if (likesList) likesList.classList.toggle("hidden", tab !== "likes");
+      document.getElementById("intro-section").classList.toggle("hidden", tab !== 'home');
       const hub = document.getElementById("gllit-hub");
       if (hub) hub.classList.toggle("hidden", tab !== "home");
       const mycardsSec = document.getElementById("mycards-section");
@@ -1511,13 +1513,13 @@ window.triggerHeartPop = function(button) {
         });
       }
       if (tab === 'mycards') scheduleTabWork(() => openMyCardsPage());
-      if (tab === "home") scheduleTabWork(() => loadActivePresentCampaigns(true)
-        .catch((error) => console.error("Home present campaign load failed:", error)));
-      if (returningHome) scheduleTabWork(() => {
+      if (tab === "home") scheduleTabWork(() => {
         window.resetFilters();
-        if (typeof loadPosts === "function") loadPosts(true);
         renderFilters();
         renderPosts();
+        if (returningHome && typeof loadPosts === "function") loadPosts(true);
+        loadActivePresentCampaigns(true)
+          .catch((error) => console.error("Home present campaign load failed:", error));
       });
 
       const setNav = (id, on, activeColor) => {
@@ -1540,14 +1542,13 @@ window.triggerHeartPop = function(button) {
 
       if (tab === 'likes') {
         kindFilter = 'likes';
-        document.getElementById("list-section-title").innerText = "♡ いいねした募集";
-        scheduleTabWork(() => { renderFilters(); renderPosts(); });
-      } else if (tab === 'home' && !returningHome) {
-        kindFilter = 'all';
-        document.getElementById("list-section-title").innerText = "最新の募集";
-        scheduleTabWork(() => { renderFilters(); renderPosts(); });
+        scheduleTabWork(() => {
+          renderFilters();
+          renderPosts(document.getElementById("likes-posts-container"));
+        });
       }
-      window.scrollTo({ top: 0, behavior: 'smooth' });
+      window.scrollTo(0, 0);
+      if (typeof window.updateTopStatusBarColor === "function") window.updateTopStatusBarColor();
       if (typeof window.syncNavGlass === "function") window.syncNavGlass();
     };
     window.openHeaderImageSearch = function() {

@@ -170,6 +170,22 @@
       margin: 0 !important;
       grid-auto-flow: dense !important;
     }
+    #likes-posts-container {
+      display: grid;
+      grid-template-columns: repeat(3, minmax(0, 1fr));
+      grid-auto-rows: calc((100vw - 18px) / 3);
+      gap: 6px;
+      padding: 0 6px;
+      width: 100%;
+    }
+    #likes-posts-container > div[data-post-card-id] {
+      display: block;
+      width: 100%;
+      height: 100%;
+      min-width: 0;
+      aspect-ratio: auto;
+      overflow: hidden;
+    }
     #posts-container > div[onclick] {
       display: block !important;
       width: 100% !important;
@@ -2020,6 +2036,11 @@ body {
       <div id="load-more-wrap" class="hidden text-center pt-2">
         <button onclick="window.loadMorePosts && window.loadMorePosts()" class="liquid-glass-input text-xs font-medium text-illit-darkPurple px-6 py-2.5 rounded-full hover:bg-white/70 transition shadow-sm active:scale-95">もっと見る</button>
       </div>
+    </section>
+
+    <section id="likes-list-section" class="hidden space-y-3 pb-8" aria-label="いいねした募集">
+      <h2 class="px-2 pt-2 text-base font-bold text-gray-800">♡ いいねした募集</h2>
+      <div id="likes-posts-container" class="likes-feed-container"></div>
     </section>
 
     <!-- Myトレカ ページ（バインダーUI） -->
@@ -4805,10 +4826,12 @@ window.ILLIT_CARD_ALBUMS = ILLIT_CARD_ALBUMS;
       const scheduleTabWork = work => requestAnimationFrame(() => {
         if (currentPageTab === tab) work();
       });
-      const showList = tab === 'home' || tab === 'likes';
+      const showList = tab === 'home';
       document.getElementById("post-menu-section").classList.toggle("hidden", tab !== 'post');
       document.getElementById("post-list-section").classList.toggle("hidden", !showList);
-      document.getElementById("intro-section").classList.toggle("hidden", tab !== 'home' && tab !== 'likes');
+      const likesList = document.getElementById("likes-list-section");
+      if (likesList) likesList.classList.toggle("hidden", tab !== "likes");
+      document.getElementById("intro-section").classList.toggle("hidden", tab !== 'home');
       const hub = document.getElementById("gllit-hub");
       if (hub) hub.classList.toggle("hidden", tab !== "home");
       const mycardsSec = document.getElementById("mycards-section");
@@ -4831,11 +4854,13 @@ window.ILLIT_CARD_ALBUMS = ILLIT_CARD_ALBUMS;
         });
       }
       if (tab === 'mycards') scheduleTabWork(() => openMyCardsPage());
-      if (tab === "home") scheduleTabWork(() => loadActivePresentCampaigns(true)
-        .catch((error) => console.error("Home present campaign load failed:", error)));
-      if (returningHome) scheduleTabWork(() => {
+      if (tab === "home") scheduleTabWork(() => {
         window.resetFilters();
-        if (typeof loadPosts === "function") loadPosts(true);
+        renderFilters();
+        renderPosts();
+        if (returningHome && typeof loadPosts === "function") loadPosts(true);
+        loadActivePresentCampaigns(true)
+          .catch((error) => console.error("Home present campaign load failed:", error));
       });
 
       const setNav = (id, on, activeColor) => {
@@ -4858,16 +4883,13 @@ window.ILLIT_CARD_ALBUMS = ILLIT_CARD_ALBUMS;
 
       if (tab === 'likes') {
         kindFilter = 'likes';
-        document.getElementById("list-section-title").innerText = "♡ いいねした募集";
-        scheduleTabWork(() => { renderFilters(); renderPosts(); });
-      } else if (tab === 'home' && !returningHome) {
-        homeFeedMode = "recommended";
-        updateHomeFeedTabs("recommended");
-        kindFilter = 'all';
-        document.getElementById("list-section-title").innerText = "最新の募集";
-        scheduleTabWork(() => { renderFilters(); renderPosts(); });
+        scheduleTabWork(() => {
+          renderFilters();
+          renderPosts(document.getElementById("likes-posts-container"));
+        });
       }
-      window.scrollTo({ top: 0, behavior: 'smooth' });
+      window.scrollTo(0, 0);
+      if (typeof window.updateTopStatusBarColor === "function") window.updateTopStatusBarColor();
       if (typeof window.syncNavGlass === "function") window.syncNavGlass();
     };
 
@@ -7655,6 +7677,9 @@ window.ILLIT_CARD_ALBUMS = ILLIT_CARD_ALBUMS;
     window.closeFilterModal = function() { document.getElementById("filter-modal").classList.add("hidden"); renderPosts(); };
     window.resetFilters = function() {
       selectedMember = "すべて"; kindFilter = "all"; sortFilter = "random"; bundleFilter = "all"; searchText = ""; activeOnly = false;
+      homeFeedMode = "recommended";
+      updateHomeFeedTabs("recommended");
+      if (typeof window.clearListingImageSearch === "function") window.clearListingImageSearch();
       window._randOrderMap = {};
       document.getElementById("search-input").value = "";
       const mainInput = document.getElementById("main-search-input");
@@ -7720,7 +7745,7 @@ window.ILLIT_CARD_ALBUMS = ILLIT_CARD_ALBUMS;
       setStatus("sell-status-push", !!(currentUser && localStorage.getItem(pushStorageKey())), "✅ オン", currentUser ? "オフ" : "ログインすると設定できます");
     }
 
-    function renderPosts() {
+    function renderPosts(targetContainer = null) {
       if (!postsHasLoaded && !postsLoadError && allPosts.length) postsHasLoaded = true;
       if (!postsHasLoaded && !postsLoadError) {
         const cached = (window.SWR && window.SWR.readPosts && window.SWR.readPosts()) || window.__swrBootPosts;
@@ -7729,14 +7754,20 @@ window.ILLIT_CARD_ALBUMS = ILLIT_CARD_ALBUMS;
           postsHasLoaded = true;
         }
       }
-      const container = document.getElementById("posts-container");
+      const container = targetContainer || document.getElementById(currentPageTab === "likes" ? "likes-posts-container" : "posts-container");
+      if (!container) return;
+      const isHomeFeed = container.id === "posts-container";
       if (!postsHasLoaded && !postsLoadError) {
-        container.classList.remove("home-feed-empty");
-        container.classList.add("home-feed-loading");
-        if (window.homeFeedSkeletonMarkup) container.innerHTML = window.homeFeedSkeletonMarkup;
+        if (isHomeFeed) {
+          container.classList.remove("home-feed-empty");
+          container.classList.add("home-feed-loading");
+          if (window.homeFeedSkeletonMarkup) container.innerHTML = window.homeFeedSkeletonMarkup;
+        } else {
+          container.innerHTML = '<div class="col-span-full py-10 text-center text-sm text-gray-500">募集を読み込み中...</div>';
+        }
         return;
       }
-      container.classList.remove("home-feed-loading");
+      if (isHomeFeed) container.classList.remove("home-feed-loading");
       container.querySelectorAll(".posts-loading-state, .posts-loading-label").forEach((el) => el.remove());
       const blocked = userData.blocked || []; const likes = userData.likes || [];
       const watchedSellers = Array.isArray(userData.watchSellers) ? userData.watchSellers : [];
@@ -7805,8 +7836,8 @@ window.ILLIT_CARD_ALBUMS = ILLIT_CARD_ALBUMS;
           </div>
         `;
       });
-      container.classList.toggle("home-feed-empty", cards.length === 0 && postsHasLoaded && !postsLoadError);
-      const shouldGroupHome = document.body.classList.contains("home-tab") && !searchText.trim()
+      if (isHomeFeed) container.classList.toggle("home-feed-empty", cards.length === 0 && postsHasLoaded && !postsLoadError);
+      const shouldGroupHome = isHomeFeed && document.body.classList.contains("home-tab") && !searchText.trim()
         && kindFilter === "all" && selectedMember === "すべて";
       if (shouldGroupHome && filtered.length && !postsLoadError && typeof window.renderHomeThemeSections === "function") {
         container.classList.add("home-theme-grouped");
@@ -7821,7 +7852,9 @@ window.ILLIT_CARD_ALBUMS = ILLIT_CARD_ALBUMS;
             ? '<div class="posts-status posts-loading-state col-span-full bg-white/50 rounded-xl" aria-busy="true"><p class="posts-loading-label text-xs text-indigo-600 font-bold mb-2"><span class="kp-loading-spinner" aria-hidden="true"></span> 募集を読み込み中...</p><p class="text-[10px] text-gray-400 mb-2">しばらくお待ちください</p></div>'
             : postsLoadError
               ? ""
-              : '<div class="posts-status home-posts-empty col-span-full"><p class="text-xs font-bold text-gray-700">条件に合う募集はありません。</p><p class="mt-1.5 text-[12px] leading-relaxed text-gray-500">フィルターをリセットするか、キーワードを変えてみてください。</p></div><button type="button" onclick="window.resetHomeFiltersAndReload && window.resetHomeFiltersAndReload()" class="col-span-full mx-auto mb-4 rounded-full bg-indigo-50 px-4 py-2 text-xs font-bold text-indigo-700">フィルターをリセット</button>';
+              : container.id === "likes-posts-container"
+                ? '<div class="posts-status col-span-full py-10 text-center text-sm text-gray-500">いいねした募集はありません。</div>'
+                : '<div class="posts-status home-posts-empty col-span-full"><p class="text-xs font-bold text-gray-700">条件に合う募集はありません。</p><p class="mt-1.5 text-[12px] leading-relaxed text-gray-500">フィルターをリセットするか、キーワードを変えてみてください。</p></div><button type="button" onclick="window.resetHomeFiltersAndReload && window.resetHomeFiltersAndReload()" class="col-span-full mx-auto mb-4 rounded-full bg-indigo-50 px-4 py-2 text-xs font-bold text-indigo-700">フィルターをリセット</button>';
         const errorNotice = postsLoadError
           ? `<div class="posts-status col-span-full p-4 m-2 bg-red-100 text-red-700 text-sm rounded-xl border border-red-300 text-center font-bold">⚠️ 通信エラーが発生しました<br><span class="text-xs font-normal">${escapeHtml(postsLoadError.message || "再読み込みしてください")}</span><br><button type="button" onclick="window._retriedInitialPosts=false; window.loadPosts && window.loadPosts(true)" class="mt-2 text-xs underline text-red-600">再読み込み</button></div>`
           : "";
