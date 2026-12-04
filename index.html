@@ -528,7 +528,7 @@
       pointer-events: auto !important;
     }
     #detail-modal .detail-scroll {
-      padding-bottom: 150px !important;
+      padding-bottom: calc(96px + env(safe-area-inset-bottom, 0px)) !important;
     }
     #detail-actions .detail-action-row {
       display: flex !important;
@@ -548,14 +548,20 @@
       padding: 0 !important;
     }
     #detail-actions .detail-bundle-request {
-      height: 48px !important;
-      border: 1px solid #ff3b4e !important;
-      border-radius: 999px !important;
+      height: 46px !important;
+      border: 1px solid #ff3b30 !important;
+      border-radius: 8px !important;
       background: #ffffff !important;
-      color: #ff3b4e !important;
+      color: #ff3b30 !important;
       box-shadow: none !important;
       font-size: 12px !important;
       font-weight: 700 !important;
+    }
+    #detail-actions .detail-action-row > div button {
+      height: 46px !important;
+      border-radius: 8px !important;
+      padding-top: 0 !important;
+      padding-bottom: 0 !important;
     }
     #posts-container > div[onclick] > div:first-child,
     #posts-container > div[onclick] img {
@@ -2492,7 +2498,7 @@ body {
       <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><path stroke-linecap="round" stroke-linejoin="round" d="M3 9a2 2 0 012-2h.93a2 2 0 001.664-.89l.812-1.22A2 2 0 0110.07 4h3.86a2 2 0 011.664.89l.812 1.22A2 2 0 0118.07 7H19a2 2 0 012 2v9a2 2 0 01-2 2H5a2 2 0 01-2-2V9z"/><circle cx="12" cy="13" r="4"/></svg>
       <span class="text-[10.5px] tracking-tight text-[#111111] font-bold">出品</span>
     </button>
-    <button id="nav-autogo" type="button" onclick="if(window.closeSearchPage)window.closeSearchPage();if(window.closeHomeSearch)window.closeHomeSearch();if(window.openAutoGoModal)window.openAutoGoModal()" class="kpop-nav-btn flex-1 rounded-full flex flex-col items-center justify-center gap-0.5">
+    <button id="nav-autogo" type="button" onclick="if(window.closeDetailModal)window.closeDetailModal();if(window.closeSearchPage)window.closeSearchPage();if(window.closeHomeSearch)window.closeHomeSearch();if(window.openAutoGoModal)window.openAutoGoModal()" class="kpop-nav-btn flex-1 rounded-full flex flex-col items-center justify-center gap-0.5">
       <svg viewBox="0 0 24 24" aria-hidden="true"><path d="M13 2 4.5 13h6L9.5 22 19 10h-6l0-8z"/></svg>
       <span class="text-[10.5px] tracking-tight text-[#111111] font-bold">Auto-GO</span>
     </button>
@@ -3213,17 +3219,17 @@ body {
   <div id="detail-modal" class="fixed inset-0 bg-white hidden z-[70] flex flex-col">
     <div class="detail-sheet">
       <div id="detail-header" class="sticky top-0 z-20 flex items-center justify-between gap-2 px-3 h-12 bg-white shrink-0">
-        <button onclick="closeDetailModal()" class="w-9 h-9 rounded-full bg-[#f5f5f5] text-gray-700 text-lg leading-none flex items-center justify-center" aria-label="戻る">←</button>
+        <button onclick="closeDetailModal()" class="w-[38px] h-[38px] rounded-full border-0 bg-[#f3f4f6] text-[#222222] text-lg leading-none flex items-center justify-center" aria-label="戻る">←</button>
         <div id="detail-head-summary" class="pointer-events-none absolute left-1/2 flex min-w-0 max-w-[65%] -translate-x-1/2 items-center gap-2 opacity-0 transition-opacity duration-200">
           <h3 id="detail-title" class="min-w-0 truncate text-center text-sm font-bold text-gray-900">募集の詳細</h3>
           <span id="detail-price-head" class="shrink-0 text-xs font-bold text-gray-900"></span>
         </div>
-        <div class="relative w-9 h-9 shrink-0">
-          <button id="detail-more-btn" type="button" onclick="toggleDetailMenu(event)" class="w-9 h-9 rounded-full border border-gray-300 bg-white shadow-sm flex items-center justify-center" aria-label="その他">
+        <div class="relative w-[38px] h-[38px] shrink-0">
+          <button id="detail-more-btn" type="button" onclick="toggleDetailMenu(event)" class="w-[38px] h-[38px] rounded-full border-0 bg-[#f3f4f6] shadow-none text-[#222222] flex items-center justify-center" aria-label="その他">
             <span class="flex flex-col items-center gap-[3px]">
-              <span class="w-[5px] h-[5px] rounded-full bg-gray-900"></span>
-              <span class="w-[5px] h-[5px] rounded-full bg-gray-900"></span>
-              <span class="w-[5px] h-[5px] rounded-full bg-gray-900"></span>
+              <span class="w-[5px] h-[5px] rounded-full bg-[#222222]"></span>
+              <span class="w-[5px] h-[5px] rounded-full bg-[#222222]"></span>
+              <span class="w-[5px] h-[5px] rounded-full bg-[#222222]"></span>
             </span>
           </button>
           <div id="detail-menu" class="hidden absolute right-0 top-11 min-w-[128px] bg-white border border-gray-200 rounded-xl shadow-lg py-1 z-30">
@@ -3235,20 +3241,23 @@ body {
         <div class="pb-2">
           <div id="detail-photo-wrap" class="relative overflow-hidden rounded-xl" style="border-radius:12px">
             <div id="detail-photos"></div>
-            <span id="detail-photo-count" class="hidden absolute bottom-3 right-3 z-10 rounded-full bg-black/60 px-2.5 py-1 text-[11px] font-bold text-white"></span>
+            <button type="button" id="detail-image-search-btn" onclick="closeDetailModal(); window.openHeaderImageSearch && window.openHeaderImageSearch()" aria-label="画像から商品を検索" class="hidden absolute bottom-3 left-3 z-10 flex h-10 w-10 items-center justify-center rounded-full bg-black/55 text-white">
+              <svg width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><circle cx="10.8" cy="10.8" r="6.8"/><path d="m16 16 4.2 4.2"/></svg>
+            </button>
+            <span id="detail-photo-count" class="hidden absolute bottom-3 right-3 z-10 flex items-center gap-1.5 rounded-full bg-black/55 px-2.5 py-1 text-[11px] font-bold text-white"></span>
           </div>
           <div class="px-4 pt-3 pb-2 space-y-3">
             <div class="flex items-center justify-between pt-0.5">
           <div class="flex items-center gap-4">
             <div class="flex items-center gap-2">
-              <button id="detail-like-btn" type="button" class="relative overflow-hidden w-12 h-12 rounded-full bg-[#efefef] active:scale-90 transition-transform flex items-center justify-center">
+              <button id="detail-like-btn" type="button" class="relative overflow-hidden w-11 h-11 rounded-full bg-[#f3f4f6] active:scale-90 transition-transform flex items-center justify-center">
                 <span id="detail-like-icon" class="inline-flex items-center justify-center"><svg width="22" height="22" viewBox="0 0 24 24" fill="none" stroke="#262626" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"><path d="M12 20.5C12 20.5 3.5 15.1 3.5 8.8C3.5 6.1 5.6 4 8.2 4C9.8 4 11.2 4.8 12 6C12.8 4.8 14.2 4 15.8 4C18.4 4 20.5 6.1 20.5 8.8C20.5 15.1 12 20.5 12 20.5Z"/></svg></span>
                 <input type="checkbox" switch class="haptic-switch-overlay" aria-label="いいね" onclick="event.stopPropagation()" onchange="event.stopPropagation(); if(this.checked) window.triggerHeartPop(this.parentElement); window.toggleDetailLike()">
               </button>
               <span id="detail-like-count" class="text-[15px] font-normal text-[#555555]">0</span>
             </div>
             <div class="flex items-center gap-2">
-              <button id="detail-comment-btn" type="button" onclick="document.getElementById('detail-comment-input').focus()" class="w-12 h-12 rounded-full bg-[#efefef] active:scale-90 transition-transform flex items-center justify-center text-[#262626]"><svg width="21" height="21" viewBox="0 0 24 24" fill="none" aria-hidden="true"><path d="M5.5 5.5H18.5C19.6 5.5 20.5 6.4 20.5 7.5V15.5C20.5 16.6 19.6 17.5 18.5 17.5H13.2L10.2 20.5V17.5H5.5C4.4 17.5 3.5 16.6 3.5 15.5V7.5C3.5 6.4 4.4 5.5 5.5 5.5Z" stroke="#262626" stroke-width="1.8" stroke-linejoin="round"/></svg></button>
+              <button id="detail-comment-btn" type="button" onclick="document.getElementById('detail-comment-input').focus()" class="w-11 h-11 rounded-full bg-[#f3f4f6] active:scale-90 transition-transform flex items-center justify-center text-[#262626]"><svg width="21" height="21" viewBox="0 0 24 24" fill="none" aria-hidden="true"><path d="M5.5 5.5H18.5C19.6 5.5 20.5 6.4 20.5 7.5V15.5C20.5 16.6 19.6 17.5 18.5 17.5H13.2L10.2 20.5V17.5H5.5C4.4 17.5 3.5 16.6 3.5 15.5V7.5C3.5 6.4 4.4 5.5 5.5 5.5Z" stroke="#262626" stroke-width="1.8" stroke-linejoin="round"/></svg></button>
               <span id="detail-comment-count" class="text-[15px] font-normal text-[#555555]">0</span>
             </div>
           </div>
@@ -3257,7 +3266,7 @@ body {
             <h2 id="detail-item-title" class="text-[18px] font-extrabold text-[#222222] leading-[1.45] tracking-[-0.01em]"></h2>
             <div id="detail-condition-box" class="hidden text-[13px] text-[#555555] mt-1.5"><span id="detail-condition"></span></div>
             <div class="flex items-center gap-1 text-[12px] text-[#888888] mt-1"><svg class="w-3.5 h-3.5 shrink-0" fill="none" stroke="currentColor" stroke-width="1.8" viewBox="0 0 24 24"><circle cx="12" cy="12" r="9"/><path stroke-linecap="round" stroke-linejoin="round" d="M12 7v5l3 2"/></svg><span id="detail-time"></span></div>
-            <div id="detail-price-box" class="hidden mt-3 flex items-baseline gap-2"><span id="detail-price" class="text-[24px] font-extrabold text-[#222222] tracking-tight leading-none"></span><span id="detail-price-note" class="text-[11px] text-gray-500"></span></div>
+            <div id="detail-price-box" class="hidden mt-3 flex items-baseline"><span id="detail-price" class="text-[24px] font-extrabold text-[#222222] tracking-tight leading-none"></span><span id="detail-price-note" class="text-[11px] text-gray-500"></span></div>
             <div class="text-[13px] text-gray-500">メンバー <span id="detail-member" class="text-gray-800"></span></div>
             <div id="detail-give-box" class="hidden"><span></span><span id="detail-give"></span></div>
             <div id="detail-want-box" class="text-[14px] text-gray-700"><span class="text-gray-400">希望</span> <span id="detail-want"></span></div>
@@ -8230,10 +8239,13 @@ window.ILLIT_CARD_ALBUMS = ILLIT_CARD_ALBUMS;
     async function loadDetailPhotos(p, index) {
       const el = document.getElementById("detail-photos"); detailPhotos = [];
       const countBadge = document.getElementById("detail-photo-count");
+      const searchButton = document.getElementById("detail-image-search-btn");
       if (countBadge) countBadge.classList.add("hidden");
+      if (searchButton) searchButton.classList.add("hidden");
       if (p.kind === "serial" || !p.photoCount) { el.innerHTML = ""; return; }
       const paint = function (list) {
-        if (!list.length) { el.innerHTML = ""; return; }
+        if (!list.length) { el.innerHTML = ""; if (searchButton) searchButton.classList.add("hidden"); return; }
+        if (searchButton) searchButton.classList.remove("hidden");
         const boxes = listingBoxes(p);
         const picks = window._bundlePick || new Set();
         const shots = list.map((src, i) => {
@@ -8246,18 +8258,21 @@ window.ILLIT_CARD_ALBUMS = ILLIT_CARD_ALBUMS;
               return `<button type="button" class="bundle-hit ${cls}" style="left:${b.x * 100}%;top:${b.y * 100}%;width:${b.w * 100}%;height:${b.h * 100}%" onclick="event.stopPropagation(); toggleBundleBox(${bi})">${sold || hold || on ? "<span>×</span>" : ""}</button>`;
             }).join("");
             el.style.height = "64vh";
-            return `<div class="shot" style="flex:0 0 100%;scroll-snap-align:start"><div class="bundle-frame"><img src="${src}" alt="">${hits}</div></div>`;
+            return `<div class="shot"><div class="bundle-frame"><img src="${src}" alt="">${hits}</div></div>`;
           }
-          return `<div class="shot" style="flex:0 0 100%;scroll-snap-align:start"><img src="${src}" alt="" style="display:block;width:100%;height:100%;object-fit:contain" onclick="viewPhoto('detail', ${i})"></div>`;
+          return `<div class="shot"><img src="${src}" alt="" onclick="viewPhoto('detail', ${i})"></div>`;
         }).join("");
         if (!(boxes.length > 1)) el.style.height = "";
-        el.innerHTML = `<div class="detail-film" style="display:flex;overflow-x:auto;scroll-snap-type:x mandatory;aspect-ratio:1/1;border-radius:12px">${shots}</div>`;
+        el.innerHTML = `<div class="detail-film detail-carousel" style="display:flex;overflow-x:auto;scroll-snap-type:x mandatory;border-radius:12px">${shots}</div>`;
         const film = el.querySelector(".detail-film");
+        film.classList.toggle("single-slide", list.length === 1);
         const updateCount = () => {
           if (!countBadge) return;
-          const current = Math.min(list.length, Math.round(film.scrollLeft / Math.max(1, film.clientWidth)) + 1);
-          countBadge.textContent = `${current}/${list.length}`;
-          countBadge.classList.toggle("hidden", list.length < 2);
+          const firstSlide = film.querySelector(".shot");
+          const stepWidth = firstSlide ? firstSlide.getBoundingClientRect().width + 8 : film.clientWidth;
+          const current = Math.min(list.length, Math.round(film.scrollLeft / Math.max(1, stepWidth)) + 1);
+          countBadge.innerHTML = `<svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><rect x="3.5" y="3.5" width="7" height="7" rx="1"/><rect x="13.5" y="3.5" width="7" height="7" rx="1"/><rect x="3.5" y="13.5" width="7" height="7" rx="1"/><rect x="13.5" y="13.5" width="7" height="7" rx="1"/></svg><span>${current} / ${list.length}</span>`;
+          countBadge.classList.toggle("hidden", list.length < 1);
         };
         film.addEventListener("scroll", updateCount, { passive: true });
         updateCount();
@@ -8404,7 +8419,7 @@ window.ILLIT_CARD_ALBUMS = ILLIT_CARD_ALBUMS;
           const pillWrap = document.getElementById("detail-pricecut-pill-wrap");
       if (pillWrap) {
         if (p.isSell && (!currentUser || p.userId !== currentUser.uid)) {
-          pillWrap.innerHTML = `<button type="button" onclick="proposePriceCutById('${escapeHtml(p.id)}')" class="inline-flex items-center gap-1.5 rounded-full bg-[#f5f5f5] hover:bg-[#ebebeb] active:scale-95 transition px-3.5 py-2 text-[12px] font-bold text-[#333333]"><span class="w-4 h-4 rounded-full border border-[#555555] inline-flex items-center justify-center text-[10px] leading-none">¥</span><span>値下げ・条件相談</span></button>`;
+          pillWrap.innerHTML = `<button type="button" onclick="proposePriceCutById('${escapeHtml(p.id)}')" class="inline-flex items-center gap-1.5 rounded-full bg-[#f3f4f6] hover:bg-[#e9eaec] active:scale-95 transition px-4 py-2 text-[12px] font-bold text-[#333333]"><span class="w-4 h-4 rounded-full border border-[#555555] inline-flex items-center justify-center text-[10px] leading-none">¥</span><span>値下げ・条件相談</span></button>`;
         } else {
           pillWrap.innerHTML = "";
         }
@@ -8412,7 +8427,7 @@ window.ILLIT_CARD_ALBUMS = ILLIT_CARD_ALBUMS;
       const btnLabel = isGroup ? "応募する" : (p.isSell ? "購入へ" : (isStandardExchangePost(p) ? "交換申請へ" : "申し込む"));
       const onclick = isGroup ? `joinGroup(${index})` : (p.isSell ? `confirmPurchase(${index})` : `applyToPost(${index})`);
       if (p.isSell && (!currentUser || p.userId !== currentUser.uid)) {
-        actions.innerHTML = `<div class="px-3 py-2.5"><button type="button" onclick="${onclick}" class="w-full rounded-full bg-[#ff3b4e] py-3 font-bold text-white">${btnLabel}</button></div>`;
+        actions.innerHTML = `<div class="px-3 py-2.5"><button type="button" onclick="${onclick}" class="w-full rounded-lg bg-[#ff3b30] py-3 font-bold text-white">${btnLabel}</button></div>`;
       } else {
         const btnGrad = isGroup ? "from-teal-400 to-teal-500" : "from-illit-purple to-illit-accent";
         actions.innerHTML = `<div class="px-3 py-2.5"><button type="button" onclick="${onclick}" class="w-full bg-gradient-to-r ${btnGrad} text-white font-bold py-3 rounded-full shadow-md border border-white/30">${btnLabel}</button></div>`;
@@ -13457,6 +13472,12 @@ function getAiCardVectors() {
   [id*="detail"][class*="fixed"],
   [id*="modal"][class*="fixed"] {
     z-index: 9990 !important;
+  }
+  #detail-modal {
+    z-index: 800 !important;
+  }
+  #image-viewer {
+    z-index: 1000 !important;
   }
   #search-modal,
   #search-overlay,

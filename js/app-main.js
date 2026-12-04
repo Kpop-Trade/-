@@ -6708,10 +6708,13 @@ window.renderHomeThemeSections = function(entries, cardHtmlById) {
     async function loadDetailPhotos(p, index) {
       const el = document.getElementById("detail-photos"); detailPhotos = [];
       const countBadge = document.getElementById("detail-photo-count");
+      const searchButton = document.getElementById("detail-image-search-btn");
       if (countBadge) countBadge.classList.add("hidden");
+      if (searchButton) searchButton.classList.add("hidden");
       if (p.kind === "serial" || !p.photoCount) { el.innerHTML = ""; return; }
       const paint = function (list) {
-        if (!list.length) { el.innerHTML = ""; return; }
+        if (!list.length) { el.innerHTML = ""; if (searchButton) searchButton.classList.add("hidden"); return; }
+        if (searchButton) searchButton.classList.remove("hidden");
         const boxes = listingBoxes(p);
         const picks = window._bundlePick || new Set();
         const shots = list.map((src, i) => {
@@ -6724,18 +6727,21 @@ window.renderHomeThemeSections = function(entries, cardHtmlById) {
               return `<button type="button" class="bundle-hit ${cls}" style="left:${b.x * 100}%;top:${b.y * 100}%;width:${b.w * 100}%;height:${b.h * 100}%" onclick="event.stopPropagation(); toggleBundleBox(${bi})">${sold || hold || on ? "<span>×</span>" : ""}</button>`;
             }).join("");
             el.style.height = "64vh";
-            return `<div class="shot" style="flex:0 0 100%;scroll-snap-align:start"><div class="bundle-frame"><img src="${src}" alt="">${hits}</div></div>`;
+            return `<div class="shot"><div class="bundle-frame"><img src="${src}" alt="">${hits}</div></div>`;
           }
-          return `<div class="shot" style="flex:0 0 100%;scroll-snap-align:start"><img src="${src}" alt="" style="display:block;width:100%;height:100%;object-fit:contain" onclick="viewPhoto('detail', ${i})"></div>`;
+          return `<div class="shot"><img src="${src}" alt="" onclick="viewPhoto('detail', ${i})"></div>`;
         }).join("");
         if (!(boxes.length > 1)) el.style.height = "";
-        el.innerHTML = `<div class="detail-film" style="display:flex;overflow-x:auto;scroll-snap-type:x mandatory;aspect-ratio:1/1;border-radius:12px">${shots}</div>`;
+        el.innerHTML = `<div class="detail-film detail-carousel" style="display:flex;overflow-x:auto;scroll-snap-type:x mandatory;border-radius:12px">${shots}</div>`;
         const film = el.querySelector(".detail-film");
+        film.classList.toggle("single-slide", list.length === 1);
         const updateCount = () => {
           if (!countBadge) return;
-          const current = Math.min(list.length, Math.round(film.scrollLeft / Math.max(1, film.clientWidth)) + 1);
-          countBadge.textContent = `${current}/${list.length}`;
-          countBadge.classList.toggle("hidden", list.length < 2);
+          const firstSlide = film.querySelector(".shot");
+          const stepWidth = firstSlide ? firstSlide.getBoundingClientRect().width + 8 : film.clientWidth;
+          const current = Math.min(list.length, Math.round(film.scrollLeft / Math.max(1, stepWidth)) + 1);
+          countBadge.innerHTML = `<svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><rect x="3.5" y="3.5" width="7" height="7" rx="1"/><rect x="13.5" y="3.5" width="7" height="7" rx="1"/><rect x="3.5" y="13.5" width="7" height="7" rx="1"/><rect x="13.5" y="13.5" width="7" height="7" rx="1"/></svg><span>${current} / ${list.length}</span>`;
+          countBadge.classList.toggle("hidden", list.length < 1);
         };
         film.addEventListener("scroll", updateCount, { passive: true });
         updateCount();
@@ -6886,15 +6892,19 @@ window.renderHomeThemeSections = function(entries, cardHtmlById) {
           const pillWrap = document.getElementById("detail-pricecut-pill-wrap");
       if (pillWrap) {
         if (p.isSell && (!currentUser || p.userId !== currentUser.uid)) {
-          pillWrap.innerHTML = `<button type="button" onclick="proposePriceCutById('${escapeHtml(p.id)}')" class="inline-flex items-center gap-1.5 rounded-full bg-[#f5f5f5] hover:bg-[#ebebeb] active:scale-95 transition px-3.5 py-2 text-[12px] font-bold text-[#333333]"><span class="w-4 h-4 rounded-full border border-[#555555] inline-flex items-center justify-center text-[10px] leading-none">¥</span><span>値下げ・条件相談</span></button>`;
+          pillWrap.innerHTML = `<button type="button" onclick="proposePriceCutById('${escapeHtml(p.id)}')" class="inline-flex items-center gap-1.5 rounded-full bg-[#f3f4f6] hover:bg-[#e9eaec] active:scale-95 transition px-4 py-2 text-[12px] font-bold text-[#333333]"><span class="w-4 h-4 rounded-full border border-[#555555] inline-flex items-center justify-center text-[10px] leading-none">¥</span><span>値下げ・条件相談</span></button>`;
         } else {
           pillWrap.innerHTML = "";
         }
       }
       const btnLabel = isGroup ? "応募する" : (p.isSell ? "購入へ" : (isStandardExchangePost(p) ? "交換申請へ" : "申し込む"));
       const onclick = isGroup ? `joinGroup(${index})` : (p.isSell ? `confirmPurchase(${index})` : `applyToPost(${index})`);
-      const btnGrad = isGroup ? "from-teal-400 to-teal-500" : "from-illit-purple to-illit-accent";
-      actions.innerHTML = `<div class="px-3 py-2.5"><button type="button" onclick="${onclick}" class="w-full bg-gradient-to-r ${btnGrad} text-white font-bold py-3 rounded-full shadow-md border border-white/30">${btnLabel}</button></div>`;
+      if (p.isSell) {
+        actions.innerHTML = `<div class="px-3 py-2.5"><button type="button" onclick="${onclick}" class="w-full rounded-lg bg-[#ff3b30] py-3 font-bold text-white">${btnLabel}</button></div>`;
+      } else {
+        const btnGrad = isGroup ? "from-teal-400 to-teal-500" : "from-illit-purple to-illit-accent";
+        actions.innerHTML = `<div class="px-3 py-2.5"><button type="button" onclick="${onclick}" class="w-full bg-gradient-to-r ${btnGrad} text-white font-bold py-3 rounded-full shadow-md border border-white/30">${btnLabel}</button></div>`;
+      }
         }
       }
       const primaryActions = actions.innerHTML;
