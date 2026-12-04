@@ -67,12 +67,18 @@
       height: calc(60px + env(safe-area-inset-top, 0px)) !important;
       min-height: calc(60px + env(safe-area-inset-top, 0px)) !important;
       max-height: calc(60px + env(safe-area-inset-top, 0px)) !important;
-      padding: calc(env(safe-area-inset-top, 0px) + 8px) 0 0 !important;
-      background: var(--home-header-background, transparent) !important;
+      padding: env(safe-area-inset-top, 0px) 0 0 !important;
+      background: var(--home-header-background, #87CEFA) !important;
       border: var(--home-header-border, none) !important;
       box-shadow: var(--home-header-shadow, none) !important;
       color: var(--home-header-ink, #ffffff) !important;
+      transition: none !important;
       isolation: isolate;
+    }
+    body.home-tab .kp-market-header-inner {
+      box-sizing: border-box;
+      height: 60px;
+      padding: 8px 12px 0;
     }
     body.home-tab .kp-market-header-inner,
     body.home-tab #home-search-panel {
@@ -298,17 +304,17 @@
       min-width: 0;
       border-radius: 999px;
       padding: 8px 7px;
-      color: #174968;
+      color: var(--home-feed-tab-color, #174968);
       font-size: 11px;
       font-weight: 800;
       line-height: 1;
       white-space: nowrap;
-      transition: background-color .18s ease, color .18s ease, box-shadow .18s ease;
+      transition: background-color .18s ease, box-shadow .18s ease;
     }
     .home-feed-tab[aria-selected="true"] {
-      background: #ffffff;
-      color: #176ca5;
-      box-shadow: 0 2px 6px rgba(0, 82, 145, .14);
+      background: var(--home-feed-tab-active-background, #ffffff);
+      color: var(--home-feed-tab-active-color, #176ca5);
+      box-shadow: var(--home-feed-tab-shadow, 0 2px 6px rgba(0, 82, 145, .14));
     }
     body.home-tab #post-list-section {
       position: relative;
@@ -4791,6 +4797,7 @@ window.ILLIT_CARD_ALBUMS = ILLIT_CARD_ALBUMS;
       const returningHome = tab === "home" && currentPageTab !== "home";
       currentPageTab = tab;
     document.body.classList.toggle("home-tab", tab === "home");
+      if (typeof window.updateTopStatusBarColor === "function") window.updateTopStatusBarColor();
       const scheduleTabWork = work => requestAnimationFrame(() => {
         if (currentPageTab === tab) work();
       });
@@ -13410,33 +13417,7 @@ function getAiCardVectors() {
   const header = document.querySelector(".kp-market-header");
   if (!header) return;
   const campaign = document.getElementById("home-event-campaign");
-  const white = [255, 255, 255];
-  const bannerStops = [
-    [0, null], [55, "#78C7F8"], [84, "#B9E6FB"], [100, "#FFFFFF"]
-  ];
-  const parseColor = (value) => {
-    const match = /^#?([\da-f]{2})([\da-f]{2})([\da-f]{2})$/i.exec(value.trim());
-    return match ? match.slice(1).map(channel => parseInt(channel, 16)) : [135, 206, 250];
-  };
-  const interpolateColor = (from, to, progress) => from.map((channel, index) =>
-    Math.round(channel + (to[index] - channel) * progress)
-  );
-  const colorString = color => `rgb(${color.join(", ")})`;
   let observedBannerTopColor = "";
-  const sampleBannerColor = (progress, topColor) => {
-    const position = progress * 100;
-    for (let index = 1; index < bannerStops.length; index += 1) {
-      const [endPosition, endHex] = bannerStops[index];
-      if (position <= endPosition) {
-        const [startPosition, startHex] = bannerStops[index - 1];
-        const startColor = startHex ? parseColor(startHex) : topColor;
-        const endColor = parseColor(endHex);
-        const segmentProgress = (position - startPosition) / (endPosition - startPosition);
-        return interpolateColor(startColor, endColor, segmentProgress);
-      }
-    }
-    return white;
-  };
   const isOpen = (id) => {
     const el = document.getElementById(id);
     return !!el && !el.classList.contains("hidden") && el.style.display !== "none";
@@ -13444,32 +13425,38 @@ function getAiCardVectors() {
   function updateTopStatusBarColor() {
     const scrollTop = Math.max(0, window.scrollY || document.documentElement.scrollTop || 0);
     const topColorValue = getComputedStyle(document.documentElement).getPropertyValue("--banner-top-color").trim();
-    const topColor = parseColor(topColorValue || "#87CEFA");
+    const topColor = topColorValue || "#87CEFA";
     observedBannerTopColor = topColorValue;
     const searchPanel = document.getElementById("home-search-panel");
-    const hasOpenOverlay = isOpen("notifications-modal") || isOpen("search-page") ||
-      isOpen("todo-modal") || header.classList.contains("is-searching") ||
+    const visibleBackdrop = Array.from(document.querySelectorAll(".modal-backdrop"))
+      .some(element => !element.classList.contains("hidden") && element.style.display !== "none");
+    const hasOpenOverlay = visibleBackdrop || isOpen("notifications-modal") || isOpen("search-page") ||
+      isOpen("todo-modal") || isOpen("post-modal") || isOpen("post-type-sheet") ||
+      isOpen("detail-modal") || isOpen("filter-modal") || isOpen("autogo-modal") ||
+      header.classList.contains("is-searching") ||
       searchPanel?.getAttribute("aria-hidden") === "false";
     const isHome = document.body.classList.contains("home-tab");
-    const scrollRange = Math.max(1, (campaign?.offsetHeight || 1) - header.offsetHeight);
-    const progress = hasOpenOverlay || !isHome ? 1 : Math.min(Math.max(scrollTop / scrollRange, 0), 1);
-    const currentColor = hasOpenOverlay || !isHome ? white : sampleBannerColor(progress, topColor);
-    const isHomeTop = !hasOpenOverlay && isHome && scrollTop <= 0;
-    const currentColorCss = isHomeTop ? (topColorValue || "#87CEFA") : colorString(currentColor);
-    const iconProgress = Math.min(Math.max((progress - 0.78) / 0.22, 0), 1);
-    const iconColor = colorString(interpolateColor([255, 255, 255], [34, 34, 34], iconProgress));
-    const searchProgress = Math.min(progress / 0.78, 1);
-    const searchColor = colorString(interpolateColor([255, 255, 255], [242, 244, 247], searchProgress));
-    header.style.setProperty("--home-header-background", isHomeTop ? "transparent" : currentColorCss);
-    header.style.setProperty("--home-header-border", isHomeTop ? "none" : `1px solid rgba(0, 0, 0, ${progress * 0.08})`);
-    header.style.setProperty("--home-header-shadow", isHomeTop ? "none" : `0 1px 2px rgba(0, 0, 0, ${progress * 0.06})`);
+    const heroBottom = campaign ? campaign.getBoundingClientRect().bottom + scrollTop : 0;
+    const switchToWhiteAt = Math.max(0, heroBottom - header.offsetHeight);
+    const isHomeTop = isHome && !hasOpenOverlay && scrollTop < switchToWhiteAt;
+    const backgroundColor = isHomeTop ? topColor : "#FFFFFF";
+    const iconColor = isHomeTop ? "#FFFFFF" : "#222222";
+    const searchColor = isHomeTop ? "#FFFFFF" : "#F2F4F7";
+    header.style.setProperty("--home-header-background", backgroundColor);
+    header.style.setProperty("--home-header-border", isHomeTop ? "none" : "1px solid rgba(0, 0, 0, 0.08)");
+    header.style.setProperty("--home-header-shadow", isHomeTop ? "none" : "0 1px 2px rgba(0, 0, 0, 0.06)");
     header.style.setProperty("--home-header-search-background", searchColor);
     header.style.setProperty("--home-header-icon-color", iconColor);
     header.style.setProperty("--home-header-ink", iconColor);
-    document.documentElement.style.backgroundColor = currentColorCss;
-    document.body.style.backgroundColor = currentColorCss;
+    header.style.setProperty("background-color", backgroundColor, "important");
+    document.body.style.setProperty("--home-feed-tab-color", iconColor);
+    document.body.style.setProperty("--home-feed-tab-active-background", isHomeTop ? "rgba(255, 255, 255, 0.18)" : "#FFFFFF");
+    document.body.style.setProperty("--home-feed-tab-active-color", iconColor);
+    document.body.style.setProperty("--home-feed-tab-shadow", isHomeTop ? "none" : "0 2px 6px rgba(0, 82, 145, 0.14)");
+    document.documentElement.style.backgroundColor = backgroundColor;
+    document.body.style.backgroundColor = backgroundColor;
     const themeColor = document.getElementById("theme-color-meta");
-    if (themeColor) themeColor.content = currentColorCss;
+    if (themeColor) themeColor.content = backgroundColor;
   }
   window.updateTopStatusBarColor = updateTopStatusBarColor;
   let scrollUpdateScheduled = false;
@@ -13492,7 +13479,10 @@ function getAiCardVectors() {
   observeAttributes(header, ["class"]);
   observeAttributes(document.body, ["class"]);
   observeAttributes(campaign, ["style", "class"]);
-  ["notifications-modal", "search-page", "todo-modal", "home-search-panel"].forEach((id) => {
+  document.querySelectorAll(".modal-backdrop").forEach(element => {
+    observeAttributes(element, ["class", "style", "aria-hidden"]);
+  });
+  ["notifications-modal", "search-page", "todo-modal", "home-search-panel", "detail-modal", "autogo-modal"].forEach((id) => {
     observeAttributes(document.getElementById(id), ["class", "style", "aria-hidden"]);
   });
   new MutationObserver(() => {
