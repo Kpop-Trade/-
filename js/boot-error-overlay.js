@@ -51,10 +51,8 @@
       }
       return;
     }
-    var rulesConsent = document.getElementById("ag-rules-consent");
-    var shipConsent = document.getElementById("ag-auto-ship-consent");
-    if (rulesConsent) rulesConsent.checked = false;
-    if (shipConsent) shipConsent.checked = false;
+    var termsConsent = document.getElementById("ag-terms-consent");
+    if (termsConsent) termsConsent.checked = false;
     window.toggleAutoGoRulesConsent?.();
     if (modal.parentElement !== document.body) {
       document.body.appendChild(modal);

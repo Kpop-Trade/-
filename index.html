@@ -12301,20 +12301,11 @@ function getAiCardVectors() {
       </details>
 
       <div id="ag-consent-box" class="rounded-xl border border-gray-200 bg-white p-3 space-y-2.5">
-        <p class="text-[12px] font-black text-gray-800">① 同意してから予約</p>
-        <label class="flex items-start gap-2 cursor-pointer">
-          <input type="checkbox" id="ag-auto-ship-consent" required onchange="toggleAutoGoRulesConsent()" class="mt-0.5 rounded accent-pink-600">
-          <span class="text-[11px] text-gray-700 leading-snug">商品内容を期限内に登録し、発送先が指定されたら指定先へ発送します（住所は発送先に共有されます）</span>
-        </label>
-        <label class="flex items-start gap-2 cursor-pointer rounded-lg border border-red-200 bg-red-50 p-2.5">
-          <input type="checkbox" id="ag-rules-consent" required onchange="toggleAutoGoRulesConsent()" class="mt-0.5 shrink-0 rounded accent-red-600">
-          <span class="text-[11px] font-bold leading-snug text-gray-900">仕組み・ルールを確認し同意します（成立後キャンセル不可・72時間以内発送）</span>
-        </label>
-        <label id="ag-lottery-consent-label" class="hidden flex items-start gap-2 cursor-pointer rounded-lg border border-pink-200 bg-white p-2.5">
-          <input type="checkbox" id="ag-lottery-consent" onchange="toggleAutoGoRulesConsent()" class="mt-0.5 shrink-0 rounded accent-pink-600">
+        <label class="flex items-center gap-2 cursor-pointer text-[12px] font-bold text-gray-800">
+          <input type="checkbox" id="ag-terms-consent" required onchange="toggleAutoGoRulesConsent()" class="shrink-0 rounded accent-pink-600">
           <span>
-            <span id="ag-lottery-consent-title" class="block text-[11px] font-bold leading-snug text-gray-900"></span>
-            <span class="mt-1 block text-[10px] leading-relaxed text-gray-700">Auto-GO成立後にランダムで当選した場合、発送のため配送先住所を運営に公開することに同意します</span>
+            <button type="button" onclick="event.preventDefault(); event.stopPropagation(); window.openAutoGoTerms()" class="text-pink-700 underline underline-offset-2">Auto-GO 利用規約</button>
+            に同意する
           </span>
         </label>
       </div>
@@ -12342,6 +12333,32 @@ function getAiCardVectors() {
     <div class="pt-2 border-t border-gray-200/70 flex gap-2">
       <button onclick="copyAutoGoInviteUrl()" class="flex-1 bg-gray-100 hover:bg-gray-200 text-gray-800 text-xs font-bold py-2.5 rounded-full transition">🔗 招待URLをコピー</button>
       <button onclick="shareAutoGoToX()" class="flex-1 bg-black hover:bg-zinc-800 text-white text-xs font-bold py-2.5 rounded-full transition">𝕏 で他ペンを呼ぶ</button>
+    </div>
+  </div>
+</div>
+
+<div id="ag-terms-modal" class="fixed inset-0 z-[11000] hidden items-end justify-center bg-black/55 p-0 sm:items-center sm:p-4" role="dialog" aria-modal="true" aria-labelledby="ag-terms-title" onclick="if(event.target===this) window.closeAutoGoTerms()">
+  <div class="flex max-h-[88vh] w-full max-w-md flex-col overflow-hidden rounded-t-3xl bg-white shadow-2xl sm:rounded-3xl">
+    <div class="flex items-center justify-between border-b border-gray-100 px-4 py-3">
+      <h2 id="ag-terms-title" class="text-base font-black text-gray-900">Auto-GO 利用規約</h2>
+      <button type="button" onclick="window.closeAutoGoTerms()" aria-label="閉じる" class="flex h-9 w-9 items-center justify-center rounded-full bg-gray-100 text-xl text-gray-600">×</button>
+    </div>
+    <div class="space-y-4 overflow-y-auto px-4 py-4 text-xs leading-relaxed text-gray-700">
+      <section>
+        <h3 class="mb-1 font-black text-gray-900">1. 仕組みと成立条件</h3>
+        <p>希望メンバー・トレカなどの募集枠を選んで参加します。募集枠が埋まり、企画ごとの成立条件を満たすと、自動でグループ取引（GO）が成立します。成立前に支払いは発生せず、成立後は案内に従って各自で商品を購入・登録します。</p>
+      </section>
+      <section>
+        <h3 class="mb-1 font-black text-gray-900">2. キャンセル・取引ルール</h3>
+        <p>GO成立後の自己都合によるキャンセルや無断放置はできません。購入報告・商品内容の登録・発送など、画面に表示される期限と手順を守ってください。発送先が指定された場合は指定先へ発送し、必要な発送証明を登録してください。</p>
+      </section>
+      <section>
+        <h3 class="mb-1 font-black text-gray-900">3. トレカ抽選時の配送先情報</h3>
+        <p>運営が抽選キャンペーンを開催している対象Auto-GOでは、この利用規約への同意をもって抽選参加となります。当選した場合、賞品発送のため、登録済みの配送先住所・氏名・電話番号など必要な情報を運営へ開示することに同意するものとします。</p>
+      </section>
+    </div>
+    <div class="border-t border-gray-100 p-4">
+      <button type="button" onclick="window.closeAutoGoTerms(true)" class="w-full rounded-full bg-gradient-to-r from-pink-500 to-rose-500 px-4 py-3 text-sm font-black text-white shadow-sm">利用規約に同意して閉じる</button>
     </div>
   </div>
 </div>

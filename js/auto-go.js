@@ -2514,9 +2514,6 @@ window.triggerAutoGoRecruitmentCloseIfNeeded = function(poolId, poolData) {
   }
 
   const lotteryBanner = document.getElementById("ag-lottery-banner");
-  const lotteryConsentLabel = document.getElementById("ag-lottery-consent-label");
-  const lotteryConsentTitle = document.getElementById("ag-lottery-consent-title");
-  const lotteryConsentInput = document.getElementById("ag-lottery-consent");
   const showLottery = autoGoLotteryApplies(activePoolId, currentPoolData) && !!autoGoLotterySettings.prizeTitle.trim();
   if (lotteryBanner) {
     lotteryBanner.classList.toggle("hidden", !showLottery);
@@ -2524,13 +2521,6 @@ window.triggerAutoGoRecruitmentCloseIfNeeded = function(poolId, poolData) {
       ? `<strong>🎁 トレカ抽選キャンペーン開催中</strong><br>今回のプレゼント：${escapeAutoGoHtml(autoGoLotterySettings.prizeTitle)}`
       : "";
   }
-  if (lotteryConsentLabel) lotteryConsentLabel.classList.toggle("hidden", !showLottery);
-  if (lotteryConsentTitle) {
-    lotteryConsentTitle.textContent = showLottery
-      ? `🎁 抽選キャンペーンに参加する（今回の景品：${autoGoLotterySettings.prizeTitle}）`
-      : "";
-  }
-  if (!showLottery && lotteryConsentInput) lotteryConsentInput.checked = false;
 
   const totalNode = document.getElementById("ag-total-count");
     const targetNode = document.getElementById("ag-target-count");
@@ -2879,9 +2869,7 @@ window.triggerAutoGoRecruitmentCloseIfNeeded = function(poolId, poolData) {
     if (!grid) return;
     const caps = currentPoolData.memberCaps || {};
     const counts = currentPoolData.memberCounts || {};
-    const rulesAgreed = document.getElementById("ag-rules-consent")?.checked === true;
-    const shipAgreed = document.getElementById("ag-auto-ship-consent")?.checked === true;
-    const consentsOk = rulesAgreed && shipAgreed;
+    const termsAgreed = document.getElementById("ag-terms-consent")?.checked === true;
     const unitPrice = autoGoUnitPrice(currentPoolData);
     const priceHint = unitPrice > 0
       ? `成立後に各自購入 · 目安 ¥${unitPrice.toLocaleString("ja-JP")}`
@@ -2892,7 +2880,7 @@ window.triggerAutoGoRecruitmentCloseIfNeeded = function(poolId, poolData) {
       const rem = Math.max(0, cap - cnt);
       const isFull = rem === 0;
       const unavailable = isFull || recruitmentClosed || entryLocked || userAtEntryLimit || (isTestPool && !isAdminViewer);
-      // 同意未チェックでもボタンは押せる（クリック時に同意へ誘導）。満枠・受付終了のみ disabled。
+      const reserveDisabled = unavailable || !termsAgreed;
       const pct = cap > 0 ? Math.min(100, Math.round((cnt / cap) * 100)) : 0;
       const safeName = escapeAutoGoHtml(JSON.stringify(String(m)));
       return `<div class="rounded-2xl border ${unavailable ? "border-gray-200 bg-gray-50" : "border-pink-100 bg-white"} p-3 shadow-sm">
@@ -2901,9 +2889,9 @@ window.triggerAutoGoRecruitmentCloseIfNeeded = function(poolId, poolData) {
             <p class="text-[15px] font-black text-gray-900 truncate">${escapeAutoGoHtml(m)}</p>
             <p class="text-[11px] text-gray-500 mt-0.5">残り <span class="font-bold text-gray-800">${rem}</span> / ${cap} 枠 · ${escapeAutoGoHtml(priceHint)}</p>
           </div>
-          <button type="button" onclick="reserveAutoGoMember(${safeName}, this)" data-unavailable="${unavailable}" ${unavailable ? "disabled" : ""}
+          <button type="button" onclick="reserveAutoGoMember(${safeName}, this)" data-unavailable="${unavailable}" ${reserveDisabled ? "disabled" : ""}
             class="shrink-0 min-h-[44px] px-4 py-2.5 rounded-full text-[13px] font-black transition touch-manipulation ${
-              unavailable
+              reserveDisabled
                 ? "bg-gray-200 text-gray-400 cursor-not-allowed"
                 : "bg-gradient-to-r from-pink-500 to-rose-500 text-white shadow-md active:scale-[0.98]"
             }" style="position:relative;z-index:6;touch-action:manipulation;">
@@ -2913,7 +2901,6 @@ window.triggerAutoGoRecruitmentCloseIfNeeded = function(poolId, poolData) {
         <div class="mt-2 h-1.5 rounded-full bg-gray-100 overflow-hidden">
           <div class="h-full rounded-full ${isFull ? "bg-gray-400" : "bg-pink-400"}" style="width:${pct}%"></div>
         </div>
-        ${!unavailable ? `<p data-ag-need-consent class="text-[10px] text-amber-700 mt-1.5 font-medium ${consentsOk ? "hidden" : ""}">上の同意チェックを両方入れると予約できます</p>` : ""}
         ${userAtEntryLimit ? `<p class="text-[10px] text-amber-700 mt-1">1人あたりの予約上限（${maxEntriesPerUser}枠）に達しています</p>` : ""}
       </div>`;
     }).join("");
@@ -2933,12 +2920,43 @@ window.triggerAutoGoRecruitmentCloseIfNeeded = function(poolId, poolData) {
   };
 
   window.toggleAutoGoRulesConsent = function() {
-    const rulesAgreed = document.getElementById("ag-rules-consent")?.checked === true;
-    const shipAgreed = document.getElementById("ag-auto-ship-consent")?.checked === true;
-    const consentsOk = rulesAgreed && shipAgreed;
-    document.querySelectorAll("#ag-member-grid [data-ag-need-consent]").forEach(hint => {
-      hint.classList.toggle("hidden", consentsOk);
+    const termsAgreed = document.getElementById("ag-terms-consent")?.checked === true;
+    document.querySelectorAll("#ag-member-grid button[onclick*='reserveAutoGoMember']").forEach(button => {
+      const unavailable = button.dataset.unavailable === "true";
+      const disabled = unavailable || !termsAgreed;
+      button.disabled = disabled;
+      button.classList.toggle("bg-gray-200", disabled);
+      button.classList.toggle("text-gray-400", disabled);
+      button.classList.toggle("cursor-not-allowed", disabled);
+      button.classList.toggle("bg-gradient-to-r", !disabled);
+      button.classList.toggle("from-pink-500", !disabled);
+      button.classList.toggle("to-rose-500", !disabled);
+      button.classList.toggle("text-white", !disabled);
+      button.classList.toggle("shadow-md", !disabled);
+      button.classList.toggle("active:scale-[0.98]", !disabled);
     });
+  };
+
+  window.openAutoGoTerms = function() {
+    const modal = document.getElementById("ag-terms-modal");
+    if (!modal) {
+      showToast("Auto-GO利用規約を表示できませんでした", "error");
+      return;
+    }
+    modal.classList.remove("hidden");
+    modal.classList.add("flex");
+  };
+  window.closeAutoGoTerms = function(agree = false) {
+    const modal = document.getElementById("ag-terms-modal");
+    if (agree) {
+      const checkbox = document.getElementById("ag-terms-consent");
+      if (checkbox) checkbox.checked = true;
+    }
+    if (modal) {
+      modal.classList.add("hidden");
+      modal.classList.remove("flex");
+    }
+    if (agree) window.toggleAutoGoRulesConsent();
   };
 
   window.submitAutoGoLotteryAddress = async function(button) {
@@ -3257,15 +3275,12 @@ window.triggerAutoGoRecruitmentCloseIfNeeded = function(poolId, poolData) {
   };
 
   async function submitAutoGoMemberReservation(memberName) {
-    const rulesOk = document.getElementById("ag-rules-consent")?.checked === true;
-    const shipOk = document.getElementById("ag-auto-ship-consent")?.checked === true;
-    const agreedAddressDisclosure = document.getElementById("ag-lottery-consent")?.checked === true;
-    if (!rulesOk || !shipOk) {
-      window.focusAutoGoConsent(
-        !shipOk && !rulesOk
-          ? "先に上の同意チェックを2つ入れてください"
-          : (!shipOk ? "発送同意のチェックを入れてください" : "仕組み・ルール同意のチェックを入れてください")
-      );
+    const termsAgreed = document.getElementById("ag-terms-consent")?.checked === true;
+    const agreedAddressDisclosure = termsAgreed &&
+      autoGoLotteryApplies(activePoolId, currentPoolData) &&
+      !!autoGoLotterySettings.prizeTitle.trim();
+    if (!termsAgreed) {
+      window.focusAutoGoConsent("Auto-GO 利用規約に同意してください");
       return;
     }
     if (!activePoolId) return;
