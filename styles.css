@@ -1581,13 +1581,16 @@ html, body {
   box-shadow: none !important;
 }
 #post-modal.post-modal--actual-sell #post-modal-header {
-  min-height: 60px;
+  box-sizing: border-box;
+  min-height: calc(60px + env(safe-area-inset-top, 0px));
+  padding: calc(12px + env(safe-area-inset-top, 0px)) 16px 12px;
 }
 #post-modal.post-modal--actual-sell #post-modal-close {
   position: absolute;
+  z-index: 20;
   left: 12px;
-  top: 50%;
-  transform: translateY(-50%);
+  top: calc(12px + env(safe-area-inset-top, 0px));
+  transform: none;
   width: 36px;
   height: 36px;
   border: 1px solid #e5e5e5;

@@ -417,6 +417,7 @@ function postsEmptyHtml(msg, hint, extraClass = "") {
     let dailyBonusRequestUid = null;
     let activePresentCampaigns = [];
     let currentPageTab = "home";
+    let postModalReturnTab = null;
     const pendingInviteStorageKey = "pending-registration-invite-code";
     try {
       const urlInviteCode = new URLSearchParams(location.search).get("ref");
@@ -4415,11 +4416,13 @@ window.login = function() { if (typeof window.loginWithGoogle === "function") re
 
     window.openPostModal = async function(mode) {
       if (!currentUser) return /* alert hidden */ console.log("ログインが必要です。");
+      const returnTab = currentPageTab;
       try {
         if (typeof checkDeviceLock === "function" && !(await checkDeviceLock())) return;
       } catch (lockErr) {
         console.warn("checkDeviceLock skipped:", lockErr);
       }
+      postModalReturnTab = returnTab;
       postMode = mode;
       const isBuy = mode === "buy";
       const isAlbum = mode.startsWith("album");
@@ -4754,8 +4757,9 @@ window.login = function() { if (typeof window.loginWithGoogle === "function") re
         if (bulkSetup && !window.__fromBulkBtn) bulkSetup.classList.add("hidden");
       }
     };
-    window.closePostModal = function() {
+    window.closePostModal = function(returnToPrevious = false) {
       if (typeof mountBundleCropTool === "function") mountBundleCropTool(false);
+      if (document.activeElement instanceof HTMLElement) document.activeElement.blur();
       window.__isBulkMode = false;
       window.isBulkMode = false;
       window.exchangeStyle = "single";
@@ -4769,6 +4773,14 @@ window.login = function() { if (typeof window.loginWithGoogle === "function") re
         pm.classList.remove("post-modal--actual-sell");
       }
       selectedPostCard = null;
+      const returnTab = postModalReturnTab;
+      postModalReturnTab = null;
+      if (!returnToPrevious) return;
+      if (returnTab && typeof window.switchTab === "function") {
+        if (returnTab !== currentPageTab) window.switchTab(returnTab);
+      } else if (window.history.length > 1) {
+        window.history.back();
+      }
     };
     function renderPostCardPicker() {
       const tabsEl = document.getElementById("post-card-album-tabs");
