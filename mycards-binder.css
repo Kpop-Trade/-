@@ -265,7 +265,7 @@
 }
 
 #card-detail-modal {
-  z-index: 9999;
+  z-index: 99999 !important;
   padding: calc(12px + env(safe-area-inset-top)) 16px calc(12px + env(safe-area-inset-bottom));
 }
 #card-detail-modal .card-detail-dialog {
@@ -289,9 +289,9 @@
 .binder-detail-image {
   position: relative;
   display: flex;
-  width: min(52vw, 220px);
+  width: min(78vw, 320px);
   height: auto;
-  max-height: 52dvh;
+  max-height: 44dvh;
   aspect-ratio: 55 / 85;
   flex-direction: column;
   padding: 0;

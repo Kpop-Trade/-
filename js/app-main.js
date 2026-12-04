@@ -11877,20 +11877,21 @@ function getAiCardVectors() {
     }
 
     function getCardPhoto(cardId) {
-  if (!cardId) return null;
-  if (cardPhotoCache[cardId]) return cardPhotoCache[cardId];
-  const fromCatalog = (Array.isArray(catalogCardsCache) ? catalogCardsCache : []).find(c => c && c.id === cardId);
+  if (cardId == null) return null;
+  const normalizedId = String(cardId);
+  if (cardPhotoCache[normalizedId]) return cardPhotoCache[normalizedId];
+  const fromCatalog = (Array.isArray(catalogCardsCache) ? catalogCardsCache : []).find(c => c && String(c.id) === normalizedId);
   if (fromCatalog && (fromCatalog.image || fromCatalog.photo || fromCatalog.img)) {
     return fromCatalog.image || fromCatalog.photo || fromCatalog.img;
   }
   const fromStatic = (typeof staticPackCards !== "undefined" && Array.isArray(staticPackCards))
-    ? staticPackCards.find(c => c && c.id === cardId)
+    ? staticPackCards.find(c => c && String(c.id) === normalizedId)
     : null;
   if (fromStatic && (fromStatic.image || fromStatic.photo || fromStatic.img)) {
     return fromStatic.image || fromStatic.photo || fromStatic.img;
   }
   const fromCustom = (userData && Array.isArray(userData.customCards))
-    ? userData.customCards.find(c => c && c.id === cardId)
+    ? userData.customCards.find(c => c && String(c.id) === normalizedId)
     : null;
   if (fromCustom && (fromCustom.image || fromCustom.photo || fromCustom.img)) {
     return fromCustom.image || fromCustom.photo || fromCustom.img;
@@ -15386,6 +15387,7 @@ window.buildAndDownloadCardPackZip = async function() {
     window.jumpToSearchedCard = function(cardId) {
       const found = typeof findCardById === "function" ? findCardById(cardId) : null;
       if (!found || !found.card) return;
+      const targetId = String(cardId);
       myCardsImageFilterIds = null;
       myCardsAlbum = found.card.albumId || (found.album && found.album.id) || myCardsAlbum;
       myCardsMember = "ALL";
@@ -15394,7 +15396,8 @@ window.buildAndDownloadCardPackZip = async function() {
       renderMyCardsList();
       openCardDetailModal(cardId);
       setTimeout(function () {
-        const el = document.querySelector('[data-card-id="' + cardId.replace(/"/g, "") + '"]');
+        const el = Array.from(document.querySelectorAll("[data-my-toreca-id]"))
+          .find(card => card.dataset.myTorecaId === targetId);
         if (el) el.scrollIntoView({ behavior: "smooth", block: "center" });
       }, 60);
     };
@@ -15443,15 +15446,18 @@ window.buildAndDownloadCardPackZip = async function() {
       // 同じIDは1件だけ（優先: 定義 → 静的パック → 管理者登録 → カスタム）
       const byId = new Map();
       base.concat(statics).concat(adminCards).concat(customs).forEach(c => {
-        if (!c || !c.id) return;
-        if (!byId.has(c.id)) byId.set(c.id, c);
+        if (!c || c.id == null || String(c.id) === "") return;
+        const cardId = String(c.id);
+        if (!byId.has(cardId)) byId.set(cardId, c);
       });
       return Array.from(byId.values());
     }
     window.getAlbumCards = getAlbumCards;
     function findCardById(cardId) {
+      if (cardId == null) return null;
+      const targetId = String(cardId);
       for (const a of ILLIT_CARD_ALBUMS) {
-        const hit = getAlbumCards(a.id).find(c => c.id === cardId);
+        const hit = getAlbumCards(a.id).find(c => String(c.id) === targetId);
         if (hit) return { card: hit, album: a };
       }
       return null;
@@ -15620,10 +15626,10 @@ window.buildAndDownloadCardPackZip = async function() {
       if (!el) return;
       if (!el.dataset.cardTapBound) {
         el.addEventListener("click", event => {
-          const target = event.target instanceof Element ? event.target.closest("button[data-card-id]") : null;
+          const target = event.target instanceof Element ? event.target.closest("[data-my-toreca-id]") : null;
           if (!target || !el.contains(target)) return;
           event.preventDefault();
-          window.openCardDetailModal(target.dataset.cardId);
+          window.openCardDetailModal(target.dataset.myTorecaId);
         });
         el.dataset.cardTapBound = "true";
       }
@@ -15669,12 +15675,12 @@ window.buildAndDownloadCardPackZip = async function() {
             const displayName = (userData.myCardDetails || {})[c.id]?.name || c.name;
             const pocketClass = isOwned ? "is-owned" : (isWant ? "is-want" : "is-missing");
             const imgHtml = photo
-              ? `<img src="${escapeHtml(photo)}" loading="lazy" decoding="async" alt="${escapeHtml(displayName)}" width="110" height="170" style="filter:none;-webkit-filter:none;opacity:1">`
+              ? `<img src="${escapeHtml(photo)}" data-my-toreca-id="${escapeHtml(String(c.id))}" loading="lazy" decoding="async" alt="${escapeHtml(displayName)}" width="110" height="170" style="filter:none;-webkit-filter:none;opacity:1;cursor:pointer;pointer-events:none">`
               : `<div class="binder-fallback"><span>🃏</span><span>${escapeHtml(nameLabel || displayName || "")}</span></div>`;
             const countPill = isOwned && count >= 2
               ? `<span class="binder-count-pill">×${count}</span>`
               : (isOwned ? `<span class="binder-count-pill" style="background:rgba(16,185,129,.9)">✓</span>` : (isWant ? `<span class="binder-count-pill" style="background:rgba(236,72,153,.9)">欲</span>` : `<span class="binder-count-pill" style="background:rgba(0,0,0,.4)">未</span>`));
-            return `<button type="button" data-card-id="${escapeHtml(c.id)}" class="binder-pocket ${pocketClass}" aria-label="${escapeHtml(displayName)}">
+            return `<button type="button" data-card-id="${escapeHtml(String(c.id))}" data-my-toreca-id="${escapeHtml(String(c.id))}" class="binder-pocket ${pocketClass}" style="cursor:pointer" aria-label="${escapeHtml(displayName)}">
               ${isListing ? `<span class="binder-listing-tag">出品中</span>` : ""}
               ${imgHtml}
               ${countPill}
@@ -15687,15 +15693,38 @@ window.buildAndDownloadCardPackZip = async function() {
     }
 
     window.openCardDetailModal = function(cardId) {
-      if (!cardId || !findCardById(cardId)) return;
-      detailCardId = cardId;
+      if (cardId == null || String(cardId) === "") return;
+      const normalizedId = String(cardId);
+      if (!findCardById(normalizedId)) return;
+      let modal = document.getElementById("card-detail-modal");
+      if (!modal) {
+        modal = document.createElement("div");
+        modal.id = "card-detail-modal";
+        modal.className = "fixed inset-0 flex items-center justify-center modal-backdrop card-detail-modal";
+        modal.setAttribute("role", "dialog");
+        modal.setAttribute("aria-modal", "true");
+        modal.setAttribute("aria-hidden", "true");
+        modal.setAttribute("aria-label", "Myトレカ詳細");
+        modal.innerHTML = `<div class="liquid-glass-heavy card-detail-dialog rounded-[2rem] max-w-sm w-full p-5 space-y-4 shadow-2xl border border-white relative"><div class="card-detail-dialog-header"><h3 class="text-sm font-bold text-gray-800">Myトレカ詳細</h3><button type="button" onclick="closeCardDetailModal()" aria-label="閉じる" class="w-8 h-8 rounded-full bg-white text-gray-600 flex items-center justify-center font-bold shadow-sm">✕</button></div><div id="card-detail-body"></div></div>`;
+        modal.addEventListener("click", event => {
+          if (event.target === modal) window.closeCardDetailModal();
+        });
+      }
+      if (modal.parentElement !== document.body) document.body.appendChild(modal);
+      modal.classList.remove("hidden");
+      modal.style.setProperty("position", "fixed", "important");
+      modal.style.setProperty("inset", "0", "important");
+      modal.style.setProperty("display", "flex", "important");
+      modal.style.setProperty("visibility", "visible", "important");
+      modal.style.setProperty("opacity", "1", "important");
+      modal.style.setProperty("z-index", "99999", "important");
+      modal.style.setProperty("padding-top", "calc(12px + env(safe-area-inset-top, 0px))", "important");
+      modal.style.setProperty("padding-bottom", "calc(12px + env(safe-area-inset-bottom, 0px))", "important");
+      modal.style.setProperty("pointer-events", "auto", "important");
+      modal.setAttribute("aria-hidden", "false");
+      detailCardId = normalizedId;
       detailEditing = false;
       renderCardDetailModal();
-      const modal = document.getElementById("card-detail-modal");
-      if (modal) {
-        modal.classList.remove("hidden");
-        modal.setAttribute("aria-hidden", "false");
-      }
     };
 
     window.closeCardDetailModal = function() {
@@ -15704,6 +15733,9 @@ window.buildAndDownloadCardPackZip = async function() {
       const modal = document.getElementById("card-detail-modal");
       if (modal) {
         modal.classList.add("hidden");
+        modal.style.setProperty("display", "none", "important");
+        modal.style.setProperty("visibility", "hidden", "important");
+        modal.style.setProperty("opacity", "0", "important");
         modal.setAttribute("aria-hidden", "true");
       }
     
@@ -15826,12 +15858,12 @@ window.buildAndDownloadCardPackZip = async function() {
               🔍 このトレカの現在の出品を探す
             </button>
             <div class="grid grid-cols-2 gap-2">
-              <button type="button" onclick="sellThisCard('${escapeHtml(card.id)}')" class="py-2.5 rounded-xl bg-[#ff4d4f] text-white font-bold text-xs">このトレカを出品</button>
-              <button type="button" onclick="tradeThisCard('${escapeHtml(card.id)}')" class="py-2.5 rounded-xl bg-indigo-600 text-white font-bold text-xs">交換に出す</button>
+              <button type="button" onclick="sellThisCard('${escapeHtml(String(card.id))}')" class="py-2.5 rounded-xl bg-[#ff4d4f] text-white font-bold text-xs">このカードで出品する</button>
+              <button type="button" onclick="tradeThisCard('${escapeHtml(String(card.id))}')" class="py-2.5 rounded-xl bg-indigo-600 text-white font-bold text-xs">このカードで交換募集する</button>
             </div>
             <div class="grid grid-cols-2 gap-2">
-              <button type="button" onclick="startCardDetailsEdit()" class="rounded-xl border border-gray-200 bg-white py-2.5 text-xs font-bold text-gray-700">情報を編集</button>
-              ${(st !== "none" || isCustom) ? `<button type="button" onclick="removeCardFromCollection('${escapeHtml(card.id)}')" class="rounded-xl border border-red-200 bg-red-50 py-2.5 text-xs font-bold text-red-600">削除</button>` : ""}
+              <button type="button" onclick="startCardDetailsEdit()" class="rounded-xl border border-gray-200 bg-white py-2.5 text-xs font-bold text-gray-700">編集する</button>
+              <button type="button" onclick="removeCardFromCollection('${escapeHtml(String(card.id))}')" class="rounded-xl border border-red-200 bg-red-50 py-2.5 text-xs font-bold text-red-600">削除する</button>
             </div>
           `}
         </div>`;
