@@ -64,6 +64,8 @@ function forceShowSingleGuideModal() {
       error.textContent = message;
       setVisible(error, true);
     }
+    const fallback = document.getElementById("single-guide-fallback");
+    if (fallback) setVisible(fallback, singleMode === "post", "inline-flex");
   }
 
   function hideError() {
@@ -72,6 +74,8 @@ function forceShowSingleGuideModal() {
       error.textContent = "";
       setVisible(error, false);
     }
+    const fallback = document.getElementById("single-guide-fallback");
+    if (fallback) setVisible(fallback, false);
   }
 
   function setLiveView(visible) {
@@ -97,8 +101,11 @@ function forceShowSingleGuideModal() {
     hideError();
 
     try {
+      if (!navigator.mediaDevices || typeof navigator.mediaDevices.getUserMedia !== "function") {
+        throw new Error("この環境ではカメラを利用できません。画像を選択してください。");
+      }
       const stream = await navigator.mediaDevices.getUserMedia({
-        video: { facingMode: { ideal: "environment" } },
+        video: { facingMode: "environment" },
         audio: false
       });
       const modal = document.getElementById("single-guide-modal");
@@ -157,6 +164,20 @@ function forceShowSingleGuideModal() {
   };
 
   window.closeSingleGuideCam = forceCloseModal;
+
+  window.chooseSingleGuideFallback = function () {
+    const mode = window.__singleGuideMode || singleMode || "post";
+    const input = mode === "mycards"
+      ? document.querySelector("input[onchange*='runMyCardsImageSearch']")
+      : document.getElementById("post-camera-input");
+    if (!input) {
+      showError("画像を選択できませんでした。画面を閉じて、もう一度お試しください。");
+      return;
+    }
+    if (mode === "post") window._requestSellAiSearch = true;
+    forceCloseModal();
+    input.click();
+  };
 
   function dispatchGuideShotFile(file) {
     const dt = new DataTransfer();

@@ -4473,16 +4473,28 @@ window.login = function() { if (typeof window.loginWithGoogle === "function") re
         if (_byId(id)) _byId(id).value = "";
       });
       if (_byId("input-member")) {
-        _byId("input-member").value = isActualSell ? "" : (_byId("input-member").options[1]?.value || "");
-        _byId("input-member").required = isActualSell;
-        _byId("input-member").classList.toggle("is-placeholder", !_byId("input-member").value);
+        const categorySelect = _byId("input-member");
+        if (!categorySelect.dataset.defaultOptions) categorySelect.dataset.defaultOptions = categorySelect.innerHTML;
+        if (isActualSell) {
+          categorySelect.replaceChildren(new Option("必須", ""), new Option("トレーディングカード", "トレーディングカード"));
+        } else {
+          categorySelect.innerHTML = categorySelect.dataset.defaultOptions;
+        }
+        categorySelect.value = isActualSell ? "" : (categorySelect.options[1]?.value || "");
+        categorySelect.required = isActualSell;
+        categorySelect.classList.toggle("is-placeholder", !categorySelect.value);
       }
       if (_byId("input-condition")) _byId("input-condition").classList.add("is-placeholder");
       if (_byId("listing-description-templates")) _byId("listing-description-templates").classList.add("hidden");
       if (_byId("listing-template-button")) _byId("listing-template-button").classList.toggle("hidden", !isActualSell);
+      if (_byId("sell-ai-search-button")) _byId("sell-ai-search-button").classList.toggle("hidden", !isActualSell);
       if (_byId("input-shipping")) _byId("input-shipping").value = "";
       if (_byId("sell-payment-method")) _byId("sell-payment-method").value = "azukari";
       postPhotos = [];
+      window._requestSellAiSearch = false;
+      window._pendingRecogImage = null;
+      window._sellCardSearchQuery = "";
+      window._sellAiCandidates = [];
       if (typeof renderPostPhotoPreview === "function") renderPostPhotoPreview();
       selectedPostCard = null;
       postCardAlbum = "srm";
@@ -4869,23 +4881,56 @@ window.login = function() { if (typeof window.loginWithGoogle === "function") re
       const targets = files.filter(f => f.type.startsWith("image/")).slice(0, getPostPhotoLimit() - postPhotos.length);
       if (targets.length === 0) return;
       const isFirstPhoto = postPhotos.length === 0;
-      processingPhotos = true; renderPostPhotoPreview();
+      const shouldRecognize = isFirstPhoto || !!window.__fromGuide || !!window._requestSellAiSearch;
+      processingPhotos = true;
+      renderPostPhotoPreview();
       try {
-        for (const f of targets) {
-          const img = await loadImageFromFile(f);
-          postPhotos.push({ full: compressFromImage(img, PHOTO_FULL), thumb: compressFromImage(img, PHOTO_THUMB) });
-          if (isFirstPhoto) window._pendingRecogImage = compressFromImage(img, { maxSide: 1400, quality: 0.92, maxChars: 1200000 });
+        for (const [index, file] of targets.entries()) {
+          const img = await loadImageFromFile(file);
+          const full = compressFromImage(img, PHOTO_FULL);
+          postPhotos.push({ full, thumb: compressFromImage(img, PHOTO_THUMB) });
+          if (index === 0 && shouldRecognize) {
+            window._pendingRecogImage = compressFromImage(img, { maxSide: 1400, quality: 0.92, maxChars: 1200000 });
+          }
         }
-        if (isFirstPhoto && window._pendingRecogImage && typeof runCardImageRecognition === "function" && !(postMode === "exchange" && window.exchangeStyle === "bundle")) {
+        if (shouldRecognize && window._pendingRecogImage && typeof runCardImageRecognition === "function" && !(postMode === "exchange" && window.exchangeStyle === "bundle")) {
           runCardImageRecognition(window._pendingRecogImage);
         }
         if (isFirstPhoto && postMode === "exchange" && window.exchangeStyle === "bundle" && postPhotos[0] && !window.__fromGuide) {
           if (typeof openBundleFrameEditor === "function") openBundleFrameEditor();
         }
-      } catch(e) {} finally { window.__fromGuide = false; processingPhotos = false; renderPostPhotoPreview(); }
+      } catch(e) {
+        console.warn("商品画像を読み込めませんでした:", e);
+        showToast("画像を読み込めませんでした。別の画像を選んでください。", "error");
+      } finally {
+        window.__fromGuide = false;
+        window._requestSellAiSearch = false;
+        processingPhotos = false;
+        renderPostPhotoPreview();
+      }
     };
 
-    window.removePostPhoto = function(i) { postPhotos.splice(i, 1); renderPostPhotoPreview(); };
+    window.runSellCardImageSearch = function() {
+      if (!postMode.endsWith("_sell")) return;
+      const image = postPhotos[0]?.full || window._pendingRecogImage;
+      if (image && typeof runCardImageRecognition === "function") {
+        runCardImageRecognition(image);
+        return;
+      }
+      const input = document.getElementById("post-camera-input");
+      if (!input) {
+        showToast("画像を選択できませんでした。画面を開き直してください。", "error");
+        return;
+      }
+      window._requestSellAiSearch = true;
+      input.click();
+    };
+
+    window.removePostPhoto = function(i) {
+      postPhotos.splice(i, 1);
+      window._pendingRecogImage = postPhotos[0]?.full || null;
+      renderPostPhotoPreview();
+    };
 
     let bundleExtras = [];
     function renderBundleList() {
@@ -10375,6 +10420,7 @@ window.openAzukariApp = function() {
         const data = await res.json();
         const items = Array.isArray(data) ? data : (Array.isArray(data.cards) ? data.cards : []);
         staticPackCards = items.map(c => ({
+          ...c,
           id: String(c.id || ""),
           albumId: String(c.albumId || "other"),
           name: String(c.name || ""),
@@ -11483,9 +11529,104 @@ function getAiCardVectors() {
       return card.albumId || "";
     }
 
+    function getCardAlbumLabel(card) {
+      if (card && card.albumName) return card.albumName;
+      const album = ILLIT_CARD_ALBUMS.find(item => item.id === (card && card.albumId));
+      return album ? album.name : (card && card.albumId) || "";
+    }
+
+    function getSellCardPriceReference(card) {
+      const cardId = String(card && card.id || "");
+      if (!cardId) return { price: 0, count: 0 };
+      const prices = (allPosts || [])
+        .filter(post => post && post.status === "active" && post.isSell && String(post.catalogCardId || "") === cardId)
+        .map(post => Number(post.price))
+        .filter(price => Number.isFinite(price) && price > 0)
+        .sort((a, b) => a - b);
+      if (!prices.length) return { price: 0, count: 0 };
+      const middle = Math.floor(prices.length / 2);
+      const price = prices.length % 2
+        ? prices[middle]
+        : Math.round((prices[middle - 1] + prices[middle]) / 2);
+      return { price, count: prices.length };
+    }
+
+    function renderSellCardCandidateList(container, matches, fromSearch = false) {
+      const list = container && container.querySelector("#sell-card-candidate-list");
+      if (!list) return;
+      if (!Array.isArray(matches) || matches.length === 0) {
+        list.innerHTML = `<div class="text-[11px] text-gray-500 py-2 text-center">${fromSearch ? "検索条件に一致するカードがありません" : "一致する候補が見つかりませんでした。キーワードで検索できます"}</div>`;
+        return;
+      }
+      list.innerHTML = matches.slice(0, 6).map(match => {
+        const card = match.card || {};
+        const album = getCardAlbumLabel(card);
+        const model = card.cardNo || card.model || card.number || card.code || "情報なし";
+        const rarity = card.rarity || card.rare || card.cardRarity || "情報なし";
+        const reference = getSellCardPriceReference(card);
+        const priceText = reference.price
+          ? `掲載価格中央値 ¥${reference.price.toLocaleString()}（${reference.count}件）`
+          : "アプリ内の掲載価格データなし";
+        const image = (typeof getCardPhoto === "function" && getCardPhoto(card.id)) || card.img || card.photoUrl || match.photoUrl || "";
+        const score = Number(match.score) > 0 ? `<span class="shrink-0 rounded-full bg-purple-100 px-2 py-0.5 text-[10px] font-bold text-purple-700">${Math.round(Number(match.score))}%</span>` : "";
+        return `<button type="button" onclick="applyRecognizedCard('${escapeHtml(card.id)}', true)" class="flex w-full items-center gap-2 rounded-xl border border-gray-200 bg-white p-2 text-left shadow-sm active:scale-[.99]">
+          <div class="h-[68px] w-[52px] shrink-0 overflow-hidden rounded-lg bg-gray-100">${image ? `<img src="${escapeHtml(image)}" alt="" class="h-full w-full object-cover" loading="lazy">` : `<div class="flex h-full items-center justify-center text-[9px] text-gray-400">画像なし</div>`}</div>
+          <div class="min-w-0 flex-1">
+            <div class="flex items-start justify-between gap-1"><span class="truncate text-[12px] font-bold text-gray-900">${escapeHtml([card.member, card.name].filter(Boolean).join(" ") || card.id || "カード")}</span>${score}</div>
+            <div class="truncate text-[10px] text-gray-600">収録弾: ${escapeHtml(album || "情報なし")}</div>
+            <div class="truncate text-[10px] text-gray-500">型番: ${escapeHtml(model)} · レアリティ: ${escapeHtml(rarity)}</div>
+            <div class="truncate text-[10px] font-semibold text-indigo-700">${escapeHtml(priceText)}</div>
+          </div>
+        </button>`;
+      }).join("");
+    }
+
+    window.searchSellCardCandidates = function(query) {
+      const container = document.getElementById("similar-cards-suggest");
+      if (!container) return;
+      const term = String(query || "").trim().toLocaleLowerCase();
+      window._sellCardSearchQuery = String(query || "");
+      if (!term) {
+        renderSellCardCandidateList(container, window._sellAiCandidates || []);
+        return;
+      }
+      const allCards = [];
+      const seen = new Set();
+      const addCard = (card, albumName) => {
+        if (!card || !card.id || seen.has(String(card.id))) return;
+        seen.add(String(card.id));
+        allCards.push({ ...card, albumName: card.albumName || albumName || getCardAlbumLabel(card) });
+      };
+      ILLIT_CARD_ALBUMS.forEach(album => (getAlbumCards(album.id) || []).forEach(card => addCard(card, album.name)));
+      (typeof staticPackCards !== "undefined" ? staticPackCards : []).forEach(card => addCard(card));
+      (typeof catalogCardsCache !== "undefined" ? catalogCardsCache : []).forEach(card => addCard(card));
+      const matches = allCards.filter(card => [
+        card.id, card.name, card.member, card.albumName, card.cardNo, card.model, card.number, card.code, card.rarity, card.rare
+      ].some(value => String(value || "").toLocaleLowerCase().includes(term)))
+        .slice(0, 6)
+        .map(card => ({ card, score: 0, photoUrl: card.photoUrl || "" }));
+      renderSellCardCandidateList(container, matches, true);
+    };
+
     function renderAiCandidates(container, matches) {
       if (!container) return;
       const esc = window.escapeHtml || ((s) => String(s || "").replace(/[&<>"']/g, m => ({"&":"&amp;","<":"&lt;",">":"&gt;","\"":"&quot;","'":"&#39;"}[m] || m)));
+      if (postMode.endsWith("_sell")) {
+        window._sellAiCandidates = Array.isArray(matches) ? matches : [];
+        window._sellCardSearchQuery = "";
+        container.classList.remove("hidden");
+        container.innerHTML = `
+          <div class="mb-1.5 flex items-center justify-between text-[11px] font-bold text-purple-700">
+            <span>✨ AI候補（タップで自動入力）</span>
+            <span class="text-[10px] text-gray-400">${window._sellAiCandidates.length}件</span>
+          </div>
+          <input type="search" aria-label="カード名・収録弾・型番で検索" placeholder="カード名・収録弾・型番で再検索" oninput="searchSellCardCandidates(this.value)" class="mb-2 w-full rounded-lg border border-gray-200 bg-white px-3 py-2 text-[12px] text-gray-800">
+          <div id="sell-card-candidate-list" class="space-y-1.5"></div>
+          <div class="mt-2 text-center text-[10px] text-gray-500">価格は同一カードのアプリ内掲載価格中央値です。登録がない場合は表示しません。</div>
+        `;
+        renderSellCardCandidateList(container, window._sellAiCandidates);
+        return;
+      }
       if (!Array.isArray(matches) || matches.length === 0) {
         container.classList.remove("hidden");
         container.innerHTML = `<div class="text-[11px] text-gray-400 py-1.5 text-center">一致する候補が見つかりませんでした（手動で選択してください）</div>`;
@@ -11547,7 +11688,7 @@ function getAiCardVectors() {
       );
 
       try {
-        updateStatus("🤖 AIモデルを準備中...");
+        updateStatus("AIがカード名・レアリティ・相場を検索中...");
 
         // カタログを先にロード
         if (typeof ensureCatalogCardsLoaded === "function") {
@@ -11571,7 +11712,7 @@ function getAiCardVectors() {
         const raw = best ? Number(best.raw || 0) : 0;
         const gap = second ? raw - Number(second.raw || 0) : 1;
         // 十分自信があるときだけ1位を仮入力（候補リストは残してワンタップ修正可能）
-        if (best && best.card && best.card.id && (raw >= 0.92 || (raw >= 0.88 && gap >= 0.025) || (Number(best.score) >= 88 && gap >= 0.02))) {
+        if (!postMode.endsWith("_sell") && best && best.card && best.card.id && (raw >= 0.92 || (raw >= 0.88 && gap >= 0.025) || (Number(best.score) >= 88 && gap >= 0.02))) {
           applyRecognizedCard(best.card.id, true);
         }
         return matches || [];
@@ -11623,11 +11764,25 @@ function getAiCardVectors() {
         selectPostCard(card.id);
       }
       const giveEl = document.getElementById("input-give");
-      const albumName = (album && album.name) || "";
+      const albumName = (album && album.name) || getCardAlbumLabel(card);
       if (giveEl) {
-        giveEl.value = [albumName, card.member || ""].filter(Boolean).join(" / ");
+        giveEl.value = [albumName, card.member || "", card.name || ""].filter(Boolean).join(" / ").slice(0, giveEl.maxLength || 40);
       }
-      if (card.member) {
+      if (postMode.endsWith("_sell")) {
+        const memEl = document.getElementById("input-member");
+        if (memEl && Array.from(memEl.options).some(option => option.value === "トレーディングカード")) {
+          memEl.value = "トレーディングカード";
+          memEl.classList.toggle("is-placeholder", !memEl.value);
+        }
+        const priceInput = document.getElementById("input-price");
+        const reference = getSellCardPriceReference(card);
+        if (priceInput && reference.price > 0) {
+          priceInput.value = String(reference.price);
+          priceInput.dispatchEvent(new Event("input", { bubbles: true }));
+          priceInput.dispatchEvent(new Event("change", { bubbles: true }));
+          if (typeof window.updateSellFeePreview === "function") window.updateSellFeePreview();
+        }
+      } else if (card.member) {
         const memEl = document.getElementById("input-member");
         if (memEl) {
           const hit = Array.from(memEl.options).find(o => o.value.includes(card.member) || card.member.includes(String(o.value).split(" ")[0]));
@@ -11636,7 +11791,7 @@ function getAiCardVectors() {
       }
 
       const container = document.getElementById("similar-cards-suggest");
-      const noteText = "「" + (card.member || "") + " / " + (card.name || "") + "」を入力しました";
+      const noteText = "「" + [albumName, card.member, card.name].filter(Boolean).join(" / ") + "」を入力しました";
       if (keepList && container) {
         let note = document.getElementById("ai-autofill-note");
         if (!note) {
