@@ -4520,6 +4520,7 @@ window.login = function() { if (typeof window.loginWithGoogle === "function") re
         window.isBulkMode = false;
         window.exchangeStyle = "single";
       }
+      if (typeof window.syncGuideCamByMode === "function") window.syncGuideCamByMode();
       bundleExtras = [];
       window._pendingBundleBoxes = [];
       window.__presetGuideBoxes = null;
@@ -4862,7 +4863,7 @@ window.login = function() { if (typeof window.loginWithGoogle === "function") re
       const photoLimit = getPostPhotoLimit();
       let html = postPhotos.map((p, i) => {
         const canEdit = !!photoSourceFiles.get(p);
-        return `<div class="relative w-20 h-20"><img src="${p.thumb}" class="w-20 h-20 object-cover rounded-xl shadow-sm border border-white/50">${canEdit ? `<button type="button" onclick="openPostPhotoEditor(${i})" aria-label="写真を編集" class="absolute -top-1.5 -left-1.5 bg-white text-gray-700 text-xs font-bold w-5 h-5 rounded-full shadow">✎</button>` : ""}<button type="button" onclick="removePostPhoto(${i})" aria-label="写真を削除" class="absolute -top-1.5 -right-1.5 bg-gray-700/80 backdrop-blur text-white text-xs font-bold w-5 h-5 rounded-full hover:scale-110">×</button></div>`;
+        return `<div class="relative w-20 h-20"><img src="${p.thumb}" class="w-20 h-20 object-cover rounded-xl shadow-sm border border-white/50">${canEdit ? `<div style="position:absolute;top:-6px;left:-6px;z-index:20;pointer-events:auto"><button type="button" onclick="event.stopPropagation();window.openPostPhotoEditor(${i})" aria-label="写真を編集" style="position:relative;z-index:20;pointer-events:auto" class="bg-white text-gray-700 text-xs font-bold w-5 h-5 rounded-full shadow">✎</button></div>` : ""}<button type="button" onclick="event.stopPropagation();window.removePostPhoto(${i})" aria-label="写真を削除" style="position:absolute;top:-6px;right:-6px;z-index:21;pointer-events:auto" class="bg-gray-700/80 backdrop-blur text-white text-xs font-bold w-5 h-5 rounded-full hover:scale-110">×</button></div>`;
       }).join("");
       if (processingPhotos) html += '<div class="w-20 h-20 rounded-xl bg-white/50 flex items-center justify-center text-xl shadow-sm">⏳</div>';
       const addButton = !processingPhotos && postPhotos.length < photoLimit
@@ -4872,6 +4873,10 @@ window.login = function() { if (typeof window.loginWithGoogle === "function") re
       if (el2) {
         if (actualSell) el2.innerHTML = "";
         else el2.innerHTML = html + addButton;
+      }
+      const aiButton = document.getElementById("post-ai-card-search");
+      if (aiButton) {
+        aiButton.disabled = processingPhotos || postPhotos.length === 0;
       }
     }
     window.openPostPhotoEditor = function(index) {
@@ -4883,6 +4888,32 @@ window.login = function() { if (typeof window.loginWithGoogle === "function") re
         return;
       }
       window.__openPhotoEditor(file, input);
+    };
+    window.searchPostCardWithAI = async function() {
+      if (processingPhotos) return;
+      const image = window._pendingRecogImage || (postPhotos[0] && postPhotos[0].full);
+      if (!image) {
+        showToast("先にトレカ写真を追加してください", "info");
+        return;
+      }
+      if (typeof window.runCardImageRecognition !== "function") {
+        showToast("AI画像検索を起動できません。画面を再読み込みしてください", "error");
+        return;
+      }
+      window._pendingRecogImage = image;
+      window._requestSellAiSearch = true;
+      const button = document.getElementById("post-ai-card-search");
+      if (button) button.disabled = true;
+      try {
+        const matches = await window.runCardImageRecognition(image);
+        if (!matches || matches.length === 0) showToast("カード候補が見つかりませんでした", "info");
+      } catch (error) {
+        console.error("AI画像検索に失敗しました:", error);
+        showToast("AI画像検索に失敗しました", "error");
+      } finally {
+        window._requestSellAiSearch = false;
+        if (button) button.disabled = processingPhotos || postPhotos.length === 0;
+      }
     };
         window.addPostPhotos = async function(inputEl) {
       const files = Array.from(inputEl.files || []); inputEl.value = "";
@@ -4896,7 +4927,7 @@ window.login = function() { if (typeof window.loginWithGoogle === "function") re
         .slice(0, getPostPhotoLimit() - postPhotos.length + (replacementIndex >= 0 ? 1 : 0));
       if (targets.length === 0) return;
       const isFirstPhoto = postPhotos.length === 0;
-      const shouldRecognize = isFirstPhoto || !!window.__fromGuide || !!window._requestSellAiSearch;
+      const shouldRecognize = targets.length > 0 && !(postMode === "exchange" && window.exchangeStyle === "bundle");
       processingPhotos = true;
       renderPostPhotoPreview();
       try {
@@ -4911,8 +4942,8 @@ window.login = function() { if (typeof window.loginWithGoogle === "function") re
             window._pendingRecogImage = compressFromImage(img, { maxSide: 1400, quality: 0.92, maxChars: 1200000 });
           }
         }
-        if (shouldRecognize && window._pendingRecogImage && typeof runCardImageRecognition === "function" && !(postMode === "exchange" && window.exchangeStyle === "bundle")) {
-          runCardImageRecognition(window._pendingRecogImage);
+        if (shouldRecognize && window._pendingRecogImage && typeof window.runCardImageRecognition === "function") {
+          window.runCardImageRecognition(window._pendingRecogImage);
         }
         if (isFirstPhoto && postMode === "exchange" && window.exchangeStyle === "bundle" && postPhotos[0] && !window.__fromGuide) {
           if (typeof openBundleFrameEditor === "function") openBundleFrameEditor();
@@ -11715,7 +11746,7 @@ function getAiCardVectors() {
         const raw = best ? Number(best.raw || 0) : 0;
         const gap = second ? raw - Number(second.raw || 0) : 1;
         // 十分自信があるときだけ1位を仮入力（候補リストは残してワンタップ修正可能）
-        if (!postMode.endsWith("_sell") && best && best.card && best.card.id && (raw >= 0.92 || (raw >= 0.88 && gap >= 0.025) || (Number(best.score) >= 88 && gap >= 0.02))) {
+        if (best && best.card && best.card.id && (raw >= 0.92 || (raw >= 0.88 && gap >= 0.025) || (Number(best.score) >= 88 && gap >= 0.02))) {
           applyRecognizedCard(best.card.id, true);
         }
         return matches || [];

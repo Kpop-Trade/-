@@ -2894,6 +2894,10 @@ body {
                     <input id="post-camera-input" type="file" accept="image/*" capture="environment" class="hidden" onchange="addPostPhotos(this)">
                     <input id="post-photo-input" type="file" accept="image/*" multiple class="hidden" onchange="addPostPhotos(this)">
                     <div id="post-photo-preview" class="flex flex-wrap gap-2"></div>
+                    <div class="grid grid-cols-2 gap-2">
+                      <button type="button" onclick="window.openSingleGuideCam('post')" class="rounded-xl border border-purple-200 bg-white px-3 py-2.5 text-xs font-bold text-purple-700 shadow-sm">📷 ガイド枠カメラ</button>
+                      <button type="button" id="post-ai-card-search" onclick="window.searchPostCardWithAI()" disabled class="rounded-xl bg-purple-600 px-3 py-2.5 text-xs font-bold text-white shadow-sm disabled:cursor-not-allowed disabled:opacity-40">✨ AI画像検索</button>
+                    </div>
           <div id="inline-guide-cam-box" class="mb-3 rounded-2xl overflow-hidden bg-zinc-950 border border-purple-400/40 shadow-md"><div class="flex items-center justify-between px-2.5 py-1.5 bg-zinc-900 text-white text-xs"><div class="flex gap-1" id="cam-grid-btns"><button type="button" data-g="1x3" class="px-2 py-0.5 rounded bg-white/15 font-bold">1×3</button><button type="button" data-g="2x2" class="px-2 py-0.5 rounded bg-white/15 font-bold">2×2</button><button type="button" data-g="2x3" class="px-2 py-0.5 rounded bg-purple-600 font-bold">2×3</button><button type="button" data-g="3x3" class="px-2 py-0.5 rounded bg-white/15 font-bold">3×3</button></div><div class="flex items-center gap-1 bg-white/10 px-1.5 py-0.5 rounded"><span class="text-[10px] text-white/80">枚数</span><button type="button" id="cam-cnt-minus" class="px-1.5 bg-white/20 rounded font-bold">-</button><span id="cam-cnt-val" class="w-4 text-center font-bold text-cyan-300">6</span><button type="button" id="cam-cnt-plus" class="px-1.5 bg-white/20 rounded font-bold">+</button></div><button type="button" id="cam-torch-btn" class="px-2 py-0.5 rounded bg-white/15 font-bold">🔦 ライト</button></div><div class="relative w-full aspect-[4/3] bg-black flex items-center justify-center"><video id="guide-cam-vid" autoplay playsinline muted class="w-full h-full object-cover"></video><div id="guide-cam-ov" class="absolute inset-0 pointer-events-none"></div><div id="cam-start-msg" class="absolute inset-0 flex flex-col items-center justify-center bg-black/75 text-white text-xs gap-2"><button type="button" id="manual-cam-start" class="px-4 py-2 rounded-full bg-purple-600 font-bold shadow active:scale-95">📷 ガイド枠カメラを起動</button><span class="text-[10px] text-white/70">トレカを枠に合わせて撮影できます</span></div></div><div class="flex items-center justify-between gap-2 px-3 py-2 bg-zinc-900 text-white text-xs"><div class="flex items-center gap-1.5 flex-1"><span>☀️</span><input type="range" id="cam-bright" min="70" max="180" value="115" class="w-full accent-yellow-400"><span id="cam-bright-val" class="w-8 font-mono">115%</span></div><button type="button" id="snap-guide-cam" class="px-4 py-1.5 rounded-full bg-gradient-to-r from-cyan-500 to-purple-600 font-bold text-white shadow active:scale-95 shrink-0">📸 枠ごと撮影</button></div></div><div id="bulk-slot-setup-box" class="hidden mt-2 p-3 rounded-2xl bg-purple-50/90 border border-purple-200 space-y-2">
             <div class="flex items-center justify-between">
               <span class="text-xs font-bold text-purple-900">📦 まとめて出品：トレカ枠設定</span>
@@ -6923,6 +6927,7 @@ window.ILLIT_CARD_ALBUMS = ILLIT_CARD_ALBUMS;
       const styleBox = document.getElementById("exchange-style-box");
       if (styleBox) styleBox.classList.toggle("hidden", mode !== "exchange");
       if (mode === "exchange" && typeof setExchangeStyle === "function") setExchangeStyle("single");
+      if (typeof window.syncGuideCamByMode === "function") window.syncGuideCamByMode();
       bundleExtras = [];
       window._pendingBundleBoxes = [];
       const detectEl = document.getElementById("bundle-detect");
@@ -7070,7 +7075,7 @@ window.ILLIT_CARD_ALBUMS = ILLIT_CARD_ALBUMS;
       const photoLimit = getPostPhotoLimit();
       let html = postPhotos.map((p, i) => {
         const canEdit = !!photoSourceFiles.get(p);
-        return `<div class="relative w-20 h-20"><img src="${p.thumb}" class="w-20 h-20 object-cover rounded-xl shadow-sm border border-white/50">${canEdit ? `<button type="button" onclick="openPostPhotoEditor(${i})" aria-label="写真を編集" class="absolute -top-1.5 -left-1.5 bg-white text-gray-700 text-xs font-bold w-5 h-5 rounded-full shadow">✎</button>` : ""}<button type="button" onclick="removePostPhoto(${i})" aria-label="写真を削除" class="absolute -top-1.5 -right-1.5 bg-gray-700/80 backdrop-blur text-white text-xs font-bold w-5 h-5 rounded-full hover:scale-110">×</button></div>`;
+        return `<div class="relative w-20 h-20"><img src="${p.thumb}" class="w-20 h-20 object-cover rounded-xl shadow-sm border border-white/50">${canEdit ? `<div style="position:absolute;top:-6px;left:-6px;z-index:20;pointer-events:auto"><button type="button" onclick="event.stopPropagation();window.openPostPhotoEditor(${i})" aria-label="写真を編集" style="position:relative;z-index:20;pointer-events:auto" class="bg-white text-gray-700 text-xs font-bold w-5 h-5 rounded-full shadow">✎</button></div>` : ""}<button type="button" onclick="event.stopPropagation();window.removePostPhoto(${i})" aria-label="写真を削除" style="position:absolute;top:-6px;right:-6px;z-index:21;pointer-events:auto" class="bg-gray-700/80 backdrop-blur text-white text-xs font-bold w-5 h-5 rounded-full hover:scale-110">×</button></div>`;
       }).join("");
       if (processingPhotos) html += '<div class="w-20 h-20 rounded-xl bg-white/50 flex items-center justify-center text-xl shadow-sm">⏳</div>';
       const addButton = !processingPhotos && postPhotos.length < photoLimit
@@ -7080,6 +7085,10 @@ window.ILLIT_CARD_ALBUMS = ILLIT_CARD_ALBUMS;
       if (el2) {
         if (actualSell) el2.innerHTML = "";
         else el2.innerHTML = html + addButton;
+      }
+      const aiButton = document.getElementById("post-ai-card-search");
+      if (aiButton) {
+        aiButton.disabled = processingPhotos || postPhotos.length === 0;
       }
     }
     window.openPostPhotoEditor = function(index) {
@@ -7091,6 +7100,32 @@ window.ILLIT_CARD_ALBUMS = ILLIT_CARD_ALBUMS;
         return;
       }
       window.__openPhotoEditor(file, input);
+    };
+    window.searchPostCardWithAI = async function() {
+      if (processingPhotos) return;
+      const image = window._pendingRecogImage || (postPhotos[0] && postPhotos[0].full);
+      if (!image) {
+        showToast("先にトレカ写真を追加してください", "info");
+        return;
+      }
+      if (typeof window.runCardImageRecognition !== "function") {
+        showToast("AI画像検索を起動できません。画面を再読み込みしてください", "error");
+        return;
+      }
+      window._pendingRecogImage = image;
+      window._requestSellAiSearch = true;
+      const button = document.getElementById("post-ai-card-search");
+      if (button) button.disabled = true;
+      try {
+        const matches = await window.runCardImageRecognition(image);
+        if (!matches || matches.length === 0) showToast("カード候補が見つかりませんでした", "info");
+      } catch (error) {
+        console.error("AI画像検索に失敗しました:", error);
+        showToast("AI画像検索に失敗しました", "error");
+      } finally {
+        window._requestSellAiSearch = false;
+        if (button) button.disabled = processingPhotos || postPhotos.length === 0;
+      }
     };
     window.addPostPhotos = async function(inputEl) {
       const files = Array.from(inputEl.files || []);
@@ -7107,7 +7142,7 @@ window.ILLIT_CARD_ALBUMS = ILLIT_CARD_ALBUMS;
       if (targets.length === 0) return;
 
       const isFirstPhoto = postPhotos.length === 0;
-      const shouldRecognize = isFirstPhoto || replacementIndex === 0 || !!window.__fromGuide || !!window._requestSellAiSearch;
+      const shouldRecognize = targets.length > 0 && !(postMode === "exchange" && window.exchangeStyle === "bundle");
       processingPhotos = true;
       renderPostPhotoPreview();
       try {
@@ -7122,8 +7157,8 @@ window.ILLIT_CARD_ALBUMS = ILLIT_CARD_ALBUMS;
             window._pendingRecogImage = compressFromImage(img, { maxSide: 1400, quality: 0.92, maxChars: 1200000 });
           }
         }
-        if (shouldRecognize && window._pendingRecogImage && typeof runCardImageRecognition === "function" && !(postMode === "exchange" && window.exchangeStyle === "bundle")) {
-          runCardImageRecognition(window._pendingRecogImage);
+        if (shouldRecognize && window._pendingRecogImage && typeof window.runCardImageRecognition === "function") {
+          window.runCardImageRecognition(window._pendingRecogImage);
         }
         if (isFirstPhoto && postMode === "exchange" && window.exchangeStyle === "bundle" && postPhotos[0] && !window.__fromGuide) {
           if (typeof openBundleFrameEditor === "function") openBundleFrameEditor();
@@ -12384,7 +12419,7 @@ function getAiCardVectors() {
         const second = matches && matches[1];
         const raw = best ? Number(best.raw || 0) : 0;
         const gap = second ? raw - Number(second.raw || 0) : 1;
-        if (!postMode.endsWith("_sell") && best && best.card && best.card.id && (raw >= 0.9 || (raw >= 0.86 && gap >= 0.015) || Number(best.score) >= 60)) {
+        if (best && best.card && best.card.id && (raw >= 0.9 || (raw >= 0.86 && gap >= 0.015) || Number(best.score) >= 60)) {
           applyRecognizedCard(best.card.id, true);
         }
         return matches || [];
