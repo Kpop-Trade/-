@@ -46,6 +46,11 @@
       left: 0 !important;
       right: 0 !important;
       z-index: 1000 !important;
+      box-sizing: border-box !important;
+      height: calc(52px + env(safe-area-inset-top, 0px)) !important;
+      min-height: calc(52px + env(safe-area-inset-top, 0px)) !important;
+      max-height: calc(52px + env(safe-area-inset-top, 0px)) !important;
+      padding: env(safe-area-inset-top, 0px) 0 0 !important;
       background: var(--home-header-background, rgba(255, 255, 255, 0)) !important;
       border-bottom: var(--home-header-border, 1px solid rgba(0, 0, 0, 0)) !important;
       color: var(--home-header-ink, #ffffff) !important;
@@ -61,8 +66,15 @@
     }
     body.home-tab #header-searchbar {
       border-color: rgba(255, 255, 255, .35) !important;
-      background: rgba(255, 255, 255, .92) !important;
+      background: var(--home-header-search-background, #ffffff) !important;
       color: #1e293b !important;
+    }
+    body.home-tab #notif-btn svg [stroke],
+    body.home-tab .header-icon-button svg [stroke] {
+      stroke: var(--home-header-icon-color, #ffffff) !important;
+    }
+    body.home-tab .header-icon-button svg [fill] {
+      fill: var(--home-header-icon-color, #ffffff) !important;
     }
     body.home-tab #header-searchbar button {
       color: #1e293b !important;
@@ -76,7 +88,7 @@
       color: #1e293b !important;
     }
     body.home-tab #header-searchbar #main-search-input {
-      background: rgba(255, 255, 255, .92) !important;
+      background: transparent !important;
     }
     body.home-tab #header-searchbar #main-search-input::placeholder {
       opacity: 1;
@@ -12528,10 +12540,12 @@ function getAiCardVectors() {
     const scrollTop = Math.max(0, window.scrollY || document.documentElement.scrollTop || 0);
     const shouldShowOpaqueHeader =
       !document.body.classList.contains("home-tab") || header.classList.contains("is-searching");
-    const progress = shouldShowOpaqueHeader ? 1 : Math.min(Math.max(scrollTop / 120, 0), 1);
+    const progress = shouldShowOpaqueHeader ? 1 : Math.min(Math.max(scrollTop / 100, 0), 1);
     const color = (from, to) => `rgb(${mix(from, to, progress)}, ${mix(from, to, progress)}, ${mix(from, to, progress)})`;
     header.style.setProperty("--home-header-background", `rgba(255, 255, 255, ${progress.toFixed(3)})`);
     header.style.setProperty("--home-header-border", `1px solid rgba(0, 0, 0, ${(progress * 0.08).toFixed(3)})`);
+    header.style.setProperty("--home-header-search-background", color(255, 245));
+    header.style.setProperty("--home-header-icon-color", color(255, 51));
     header.style.setProperty("--home-header-ink", color(255, 34));
     const themeColor = document.querySelector('meta[name="theme-color"]');
     if (themeColor) {
