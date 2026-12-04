@@ -1580,6 +1580,212 @@ html, body {
   font-weight: 800;
   box-shadow: none !important;
 }
+#post-modal.post-modal--actual-sell #post-modal-header {
+  min-height: 60px;
+}
+#post-modal.post-modal--actual-sell #post-modal-close {
+  position: absolute;
+  left: 12px;
+  top: 50%;
+  transform: translateY(-50%);
+  width: 36px;
+  height: 36px;
+  border: 1px solid #e5e5e5;
+  border-radius: 999px;
+  background: #f3f3f3;
+  color: #555;
+  font-size: 22px;
+  line-height: 1;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+}
+#post-modal.post-modal--actual-sell #post-modal-header > div > button:first-child,
+#post-modal.post-modal--actual-sell #handover-post-toggle,
+#post-modal.post-modal--actual-sell #listing-guide-card,
+#post-modal.post-modal--actual-sell #exchange-style-box,
+#post-modal.post-modal--actual-sell #photo-section-label,
+#post-modal.post-modal--actual-sell #post-guide-figure,
+#post-modal.post-modal--actual-sell #post-photo-btns,
+#post-modal.post-modal--actual-sell #inline-guide-cam-box,
+#post-modal.post-modal--actual-sell #bulk-slot-setup-box,
+#post-modal.post-modal--actual-sell #bundle-box,
+#post-modal.post-modal--actual-sell #similar-cards-suggest,
+#post-modal.post-modal--actual-sell #shipping-row,
+#post-modal.post-modal--actual-sell #sell-payment-method-row {
+  display: none !important;
+}
+#post-modal.post-modal--actual-sell #post-modal-body {
+  gap: 16px;
+  padding: 16px 16px 20px;
+}
+#post-modal.post-modal--actual-sell #post-modal-body > * {
+  margin-top: 0 !important;
+}
+#post-modal.post-modal--actual-sell #post-photo-section {
+  margin: 0;
+}
+#post-modal.post-modal--actual-sell #post-photo-section > * {
+  margin-top: 0 !important;
+}
+#post-modal.post-modal--actual-sell #post-photo-preview {
+  display: flex;
+  justify-content: center;
+  flex-wrap: wrap;
+  gap: 8px;
+  margin: 0;
+}
+#post-modal.post-modal--actual-sell .listing-photo-add {
+  display: flex;
+  width: 80px;
+  height: 80px;
+  flex: 0 0 auto;
+  flex-direction: column;
+  align-items: center;
+  justify-content: center;
+  gap: 6px;
+  border: 1px dashed #cbd0d7;
+  border-radius: 12px;
+  background: #f7f7f8;
+  color: #3b82f6;
+  font-size: 12px;
+  font-weight: 700;
+}
+#post-modal.post-modal--actual-sell .listing-photo-add.is-empty {
+  width: 148px;
+  height: 148px;
+  border-radius: 16px;
+}
+#post-modal.post-modal--actual-sell .listing-photo-add svg {
+  width: 25px;
+  height: 25px;
+}
+#post-modal.post-modal--actual-sell #post-photo-preview img {
+  border-radius: 12px;
+}
+#post-modal.post-modal--actual-sell #listing-template-button:not(.hidden) {
+  display: block;
+}
+#post-modal.post-modal--actual-sell .listing-template-option {
+  display: block;
+  width: 100%;
+  padding: 10px 12px;
+  border-radius: 9px;
+  color: #333;
+  font-size: 13px;
+  text-align: left;
+}
+#post-modal.post-modal--actual-sell .listing-template-option + .listing-template-option {
+  border-top: 1px solid #f0f0f0;
+}
+#post-modal.post-modal--actual-sell #label-give,
+#post-modal.post-modal--actual-sell #label-desc {
+  display: block;
+  margin-bottom: 7px;
+  font-size: 14px;
+  font-weight: 700;
+}
+#post-modal.post-modal--actual-sell #input-give,
+#post-modal.post-modal--actual-sell #input-desc {
+  width: 100%;
+  min-height: 46px;
+  padding: 12px !important;
+  border: 1px solid #e5e5e5 !important;
+  border-radius: 10px !important;
+  background: #fff !important;
+  color: #222 !important;
+  font-size: 14px !important;
+}
+#post-modal.post-modal--actual-sell #input-desc {
+  min-height: 120px;
+  resize: vertical;
+}
+#post-modal.post-modal--actual-sell #member-field-wrap,
+#post-modal.post-modal--actual-sell #condition-container {
+  position: relative;
+  display: flex;
+  min-height: 56px;
+  align-items: center;
+  gap: 12px;
+  border-bottom: 1px solid #ededed;
+}
+#post-modal.post-modal--actual-sell #member-field-wrap label,
+#post-modal.post-modal--actual-sell #condition-container label {
+  flex: 0 0 auto;
+  margin: 0;
+  font-size: 14px;
+  font-weight: 600;
+  color: #222;
+}
+#post-modal.post-modal--actual-sell #member-field-wrap select,
+#post-modal.post-modal--actual-sell #condition-container select {
+  width: auto;
+  max-width: 62%;
+  margin-left: auto;
+  padding: 10px 22px 10px 4px !important;
+  border: 0 !important;
+  border-radius: 0 !important;
+  appearance: none;
+  background: transparent !important;
+  box-shadow: none !important;
+  color: #222;
+  font-size: 14px !important;
+  text-align: right;
+}
+#post-modal.post-modal--actual-sell #member-field-wrap select.is-placeholder,
+#post-modal.post-modal--actual-sell #condition-container select.is-placeholder {
+  color: #999;
+}
+#post-modal.post-modal--actual-sell .listing-select-arrow {
+  display: block;
+  position: absolute;
+  right: 0;
+  color: #999;
+  font-size: 17px;
+  pointer-events: none;
+}
+.listing-select-arrow {
+  display: none;
+}
+#post-modal.post-modal--actual-sell .sell-price-card-head {
+  display: none;
+}
+#post-modal.post-modal--actual-sell .sell-price-card {
+  border-color: #d7dce2;
+  background: #f7f8fa;
+}
+#post-modal.post-modal--actual-sell .sell-price-row--input {
+  min-height: 62px;
+}
+#post-modal.post-modal--actual-sell .sell-price-input-wrap {
+  position: relative;
+  z-index: 1;
+  flex: 1;
+  justify-content: flex-end;
+  pointer-events: auto;
+}
+#post-modal.post-modal--actual-sell #input-price.sell-price-input {
+  position: relative;
+  z-index: 2;
+  width: min(100%, 170px);
+  min-height: 42px;
+  padding: 9px 10px !important;
+  border: 1px solid #d5d9df !important;
+  border-radius: 9px !important;
+  background: #fff !important;
+  color: #222 !important;
+  font-size: 16px !important;
+  pointer-events: auto !important;
+  touch-action: manipulation;
+}
+#post-modal.post-modal--actual-sell #post-modal-actions {
+  position: sticky;
+  bottom: 0;
+  padding-bottom: calc(12px + env(safe-area-inset-bottom, 0px));
+}
+#post-modal.post-modal--actual-sell #post-modal-actions > * {
+  margin: 0;
+}
 #xlogin-help-modal:not(.hidden) {
   display: flex;
   overflow: hidden;

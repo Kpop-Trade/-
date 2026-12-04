@@ -2813,7 +2813,7 @@ body {
         <h3 id="post-modal-title" class="font-bold text-base text-gray-800">🃏 トレカの出品</h3>
         <div class="flex items-center gap-2">
           <button type="button" onclick="document.getElementById('listing-guide-card').classList.remove('hidden')" class="w-8 h-8 rounded-full bg-[#f5f5f7] text-base" aria-label="出品ガイドを表示">🔰</button>
-          <button type="button" onclick="closePostModal()" class="text-gray-400 hover:text-gray-600 font-bold text-xl leading-none" aria-label="閉じる">&times;</button>
+          <button type="button" id="post-modal-close" onclick="closePostModal()" class="text-gray-400 hover:text-gray-600 font-bold text-xl leading-none" aria-label="閉じる">&times;</button>
         </div>
       </div>
       <div id="post-modal-body" class="space-y-3 text-xs md:text-sm overflow-y-auto overscroll-contain flex-1 min-h-0">
@@ -2883,14 +2883,21 @@ body {
                     </div>
                     <div id="similar-cards-suggest" class="hidden mt-1 bg-pink-50/90 border border-pink-200 rounded-xl p-2.5"></div>
                 </div>
+        <button type="button" id="listing-template-button" class="hidden w-full rounded-xl border border-gray-300 bg-white px-4 py-3 text-left text-sm font-bold text-gray-800" onclick="window.toggleListingDescriptionTemplates()">📝 テンプレート</button>
+        <div id="listing-description-templates" class="hidden rounded-xl border border-gray-200 bg-white p-2">
+          <button type="button" class="listing-template-option" onclick="window.insertListingDescriptionTemplate('sleeved')">スリーブに入れて保管していました。状態は写真をご確認ください。</button>
+          <button type="button" class="listing-template-option" onclick="window.insertListingDescriptionTemplate('opened')">開封後すぐに保管しています。目立つ傷や汚れはありません。</button>
+          <button type="button" class="listing-template-option" onclick="window.insertListingDescriptionTemplate('check')">商品は写真の状態です。気になる点があれば購入前にご確認ください。</button>
+        </div>
         <div id="give-field-wrap">
           <label id="label-give" class="block font-medium text-gray-700 mb-1">【譲】（出すもの）</label>
           <input type="text" id="input-give" maxlength="160" class="liquid-glass-input w-full rounded-xl p-2.5 text-gray-800" placeholder="">
         </div>
         <div id="want-container"><label id="label-want" class="block font-medium text-gray-700 mb-1">【求】（希望するもの）</label><input type="text" id="input-want" maxlength="100" class="liquid-glass-input w-full rounded-xl p-2.5 text-gray-800"></div>
         <div id="member-field-wrap">
-          <label class="block font-medium text-gray-700 mb-1" id="label-member">対象メンバー</label>
-          <select id="input-member" class="liquid-glass-input w-full rounded-xl p-2.5 text-gray-800">
+          <label for="input-member" class="block font-medium text-gray-700 mb-1" id="label-member">対象メンバー</label>
+          <select id="input-member" class="liquid-glass-input w-full rounded-xl p-2.5 text-gray-800 is-placeholder" onchange="this.classList.toggle('is-placeholder', !this.value)">
+            <option value="">必須</option>
             <option value="ウォニ (Wonhee)">ウォニ (Wonhee)</option>
             <option value="ミンジュ (Minju)">ミンジュ (Minju)</option>
             <option value="イロハ (Iroha)">イロハ (Iroha)</option>
@@ -2898,6 +2905,7 @@ body {
             <option value="ユナ (Yuna)">ユナ (Yuna)</option>
             <option value="指定なし">指定なし</option>
           </select>
+          <span class="listing-select-arrow" aria-hidden="true">→</span>
         </div>
         <div id="shipping-row" class="hidden">
           <div id="shipping-sell-fixed" class="hidden sell-row">
@@ -2934,14 +2942,16 @@ body {
           <p class="text-[11px] text-gray-500">銀行振込・その他は取引メッセージで詳細を確認してください。</p>
         </div>
         <div id="condition-container">
-          <label class="block font-medium text-gray-700 mb-1" id="label-condition">商品の状態 <span class="text-pink-600">必須</span></label>
-          <select id="input-condition" class="liquid-glass-input w-full rounded-xl p-2.5 text-gray-800">
-            <option value="">選択してください</option>
-            <option value="s">S：新品同様・未使用</option>
-            <option value="a">A：美品</option>
-            <option value="b">B：傷・汚れあり</option>
-            <option value="c">C：状態要確認</option>
+          <label for="input-condition" class="block font-medium text-gray-700 mb-1" id="label-condition">商品の状態</label>
+          <select id="input-condition" class="liquid-glass-input w-full rounded-xl p-2.5 text-gray-800 is-placeholder" onchange="this.classList.toggle('is-placeholder', !this.value)">
+            <option value="">必須</option>
+            <option value="new">新品、未使用</option>
+            <option value="near_new">未使用に近い</option>
+            <option value="good">目立った傷や汚れなし</option>
+            <option value="fair">やや傷や汚れあり</option>
+            <option value="poor">傷や汚れあり</option>
           </select>
+          <span class="listing-select-arrow" aria-hidden="true">→</span>
         </div>
         <div id="desc-field-wrap">
           <label id="label-desc" class="block font-medium text-gray-700 mb-1">説明文・備考（任意）</label>
@@ -2950,7 +2960,7 @@ body {
         <div id="price-container" class="hidden">
           <label id="label-price" class="block font-medium text-gray-700 mb-1">希望価格（円）</label>
           <div id="price-input-host-buy" class="hidden">
-            <input type="number" id="input-price" min="1" max="100000" class="liquid-glass-input w-full rounded-xl p-2.5 text-gray-800" inputmode="text" autocapitalize="characters" placeholder="希望価格" oninput="typeof updateSellFeePreview==='function'&&updateSellFeePreview()">
+            <input type="text" id="input-price" class="liquid-glass-input w-full rounded-xl p-2.5 text-gray-800" inputmode="numeric" pattern="[0-9]*" autocomplete="off" placeholder="希望価格" oninput="if(this.type==='text')this.value=this.value.replace(/[^0-9]/g,'');if(typeof updateSellFeePreview==='function')updateSellFeePreview()">
           </div>
           <div id="sell-price-card" class="hidden">
             <div class="sell-price-card">
@@ -2958,23 +2968,22 @@ body {
                 <span class="sell-radio-dot" aria-hidden="true"></span>
                 <div>
                   <div class="font-bold text-[14px] text-gray-900">価格を設定する</div>
-                  <div class="text-[11px] text-gray-500 mt-0.5">売却が成立したときのみ手数料 4.4%</div>
+                  <div class="text-[11px] text-gray-500 mt-0.5">販売手数料 10%</div>
                 </div>
               </div>
               <div class="sell-price-rows">
                 <div class="sell-price-row sell-price-row--input">
                   <span>販売価格</span>
                   <div class="sell-price-input-wrap" id="price-input-host-sell">
-                    <span class="text-gray-500 font-bold">¥</span>
                   </div>
                 </div>
                 <div class="sell-price-row">
-                  <span>販売手数料 <span class="text-[10px] text-gray-400">（4.4%）</span></span>
-                  <span id="sell-fee-display" class="text-gray-400">—</span>
+                  <span>販売手数料 <span class="text-[10px] text-gray-400">（10%）</span></span>
+                  <span id="sell-fee-display" class="text-gray-400">-</span>
                 </div>
                 <div class="sell-price-row sell-price-row--profit">
                   <span>販売利益</span>
-                  <span id="sell-profit-display" class="text-gray-400">—</span>
+                  <span id="sell-profit-display" class="text-gray-400">-</span>
                 </div>
               </div>
             </div>
@@ -3651,7 +3660,17 @@ getRedirectResult(auth)
     ];
     const BUNDLE_LABEL = { only: "🔒 抱き合わせ限定", prefer: "⭐ 抱き合わせ優先", ok: "🔗 どちらでも可", ng: "🚫 単品のみ" };
     const BUNDLE_CLASS = { only: "bg-purple-100 border-purple-200 text-purple-700", prefer: "bg-pink-100 border-pink-200 text-pink-700", ok: "bg-green-100 border-green-200 text-green-700", ng: "bg-gray-100 border-gray-200 text-gray-500" };
-    const CONDITION_LABEL = { s: "S：新品同様・未使用", a: "A：美品", b: "B：傷・汚れあり", c: "C：状態要確認" };
+    const CONDITION_LABEL = {
+      s: "S：新品同様・未使用",
+      a: "A：美品",
+      b: "B：傷・汚れあり",
+      c: "C：状態要確認",
+      new: "新品、未使用",
+      near_new: "未使用に近い",
+      good: "目立った傷や汚れなし",
+      fair: "やや傷や汚れあり",
+      poor: "傷や汚れあり"
+    };
     const CONDITION_CLASS = { s: "bg-emerald-100 text-emerald-800 border-emerald-200", a: "bg-blue-100 text-blue-800 border-blue-200", b: "bg-amber-100 text-amber-800 border-amber-200", c: "bg-gray-100 text-gray-700 border-gray-200" };
     const INQUIRY_SUBJECT_LABEL = { bug: "不具合・バグ報告", account: "アカウント関連", report: "悪質ユーザー報告", other: "その他" };
     const CANCEL_REASON_LABEL = { no_contact: "相手から連絡がない", condition: "商品の状態が説明と違う", personal: "都合が悪くなった", other: "その他" };
@@ -3662,6 +3681,9 @@ getRedirectResult(auth)
     const CHAT_PHOTO = { maxSide: 1000, quality: 0.75, maxChars: 600000 };
     const PROFILE_PHOTO = { maxSide: 300, quality: 0.72, maxChars: 90000 };
     const MAX_POST_PHOTOS = 3;
+    function getPostPhotoLimit() {
+      return postMode.endsWith("_sell") ? 20 : MAX_POST_PHOTOS;
+    }
     const MAX_NOTIFICATIONS = 50;
 
     const ILLIT_MEMBERS = ["ユナ", "ミンジュ", "モカ", "ウォニ", "イロハ", "OT5"];
@@ -6699,24 +6721,119 @@ window.ILLIT_CARD_ALBUMS = ILLIT_CARD_ALBUMS;
       const isActualSell = mode.endsWith("_sell");
       const _byId = (id) => document.getElementById(id);
       const paymentMethodRow = _byId("sell-payment-method-row");
-      if (paymentMethodRow) paymentMethodRow.classList.toggle("hidden", !isActualSell);
+      if (paymentMethodRow) paymentMethodRow.classList.add("hidden");
       if (_byId("sell-payment-method")) _byId("sell-payment-method").value = "azukari";
       let title = "🔄 トレカ交換の出品";
       if (mode === "buy") title = "🤝 トレカの買取（購入希望）";
       else if (mode === "card_sell") title = "💰 トレカ売却";
       else if (mode === "album_sell") title = "💿 アルバム売却";
       else if (mode === "dearlit_sell") title = "❤️ DEARLiT売却";
+      if (isActualSell) title = "商品の情報を入力";
 
       if (_byId("post-modal-title")) _byId("post-modal-title").innerText = title;
-      if (_byId("label-give")) _byId("label-give").innerText = isBuy ? "【求】（買いたいもの）" : "【譲】（出すもの）";
+      if (_byId("label-give")) _byId("label-give").innerText = isActualSell ? "商品名" : (isBuy ? "【求】（買いたいもの）" : "【譲】（出すもの）");
+      if (_byId("input-give")) {
+        _byId("input-give").placeholder = isActualSell ? "40字以内" : "40字以内、例）ILLIT ミンジュ 封入トレカ";
+        _byId("input-give").maxLength = 40;
+      }
+      if (_byId("label-member")) _byId("label-member").innerText = isActualSell ? "カテゴリー" : "カテゴリー（メンバー）";
+      if (_byId("label-desc")) {
+        _byId("label-desc").innerHTML = '商品の説明 <span class="text-[10px] font-bold text-gray-500 bg-gray-100 px-1.5 py-0.5 rounded-full ml-1">任意</span>';
+      }
+      if (_byId("input-desc")) {
+        _byId("input-desc").placeholder = isActualSell
+          ? "1,000字以内、商品の状態やサイズ、購入時期などを記載してください"
+          : "1,000字以内、例）スリーブ保管・折れなし。写真の状態です。";
+        _byId("input-desc").maxLength = 1000;
+        _byId("input-desc").rows = 5;
+      }
       if (_byId("want-container")) _byId("want-container").classList.toggle("hidden", isBuy || isSell);
       if (_byId("price-container")) _byId("price-container").classList.toggle("hidden", !(isBuy || isSell));
-      if (_byId("photo-req-label")) _byId("photo-req-label").innerText = (isBuy) ? "（任意・最大3枚）" : "（必須・最大3枚）";
+      if (_byId("photo-req-label")) _byId("photo-req-label").innerText = isActualSell ? "（1〜20枚）" : ((isBuy) ? "（任意・最大3枚）" : "（必須・最大3枚）");
       if (_byId("condition-container")) _byId("condition-container").classList.remove("hidden");
 
       ["input-give", "input-want", "input-price", "input-desc", "input-condition"].forEach(id => {
         if (_byId(id)) _byId(id).value = "";
       });
+      if (_byId("input-member")) {
+        _byId("input-member").value = isActualSell ? "" : (_byId("input-member").options[1]?.value || "");
+        _byId("input-member").required = isActualSell;
+        _byId("input-member").classList.toggle("is-placeholder", !_byId("input-member").value);
+      }
+      if (_byId("input-condition")) _byId("input-condition").classList.add("is-placeholder");
+      if (_byId("listing-description-templates")) _byId("listing-description-templates").classList.add("hidden");
+      if (_byId("listing-template-button")) _byId("listing-template-button").classList.toggle("hidden", !isActualSell);
+      const modal = _byId("post-modal");
+      if (modal) {
+        modal.classList.add("post-modal--listing");
+        modal.classList.toggle("post-modal--actual-sell", isActualSell);
+      }
+      const sellCard = _byId("sell-price-card");
+      if (sellCard) sellCard.classList.toggle("hidden", !isActualSell);
+      if (_byId("label-price")) _byId("label-price").classList.toggle("hidden", isActualSell);
+      const inputPrice = _byId("input-price");
+      const buyPriceHost = _byId("price-input-host-buy");
+      const sellPriceHost = _byId("price-input-host-sell");
+      if (inputPrice && buyPriceHost && sellPriceHost) {
+        inputPrice.disabled = false;
+        inputPrice.readOnly = false;
+        inputPrice.type = isActualSell ? "text" : "number";
+        inputPrice.inputMode = "numeric";
+        inputPrice.style.pointerEvents = "auto";
+        inputPrice.style.position = "relative";
+        inputPrice.style.zIndex = "1";
+        if (isActualSell) {
+          sellPriceHost.appendChild(inputPrice);
+          inputPrice.className = "sell-price-input";
+          inputPrice.removeAttribute("min");
+          inputPrice.removeAttribute("max");
+          inputPrice.pattern = "[0-9]*";
+          inputPrice.maxLength = 6;
+          inputPrice.placeholder = "¥300〜";
+          buyPriceHost.classList.add("hidden");
+        } else {
+          buyPriceHost.appendChild(inputPrice);
+          inputPrice.className = "liquid-glass-input w-full rounded-xl p-2.5 text-gray-800";
+          inputPrice.min = "1";
+          inputPrice.max = "100000";
+          inputPrice.removeAttribute("pattern");
+          inputPrice.maxLength = 100;
+          inputPrice.placeholder = "希望価格";
+          buyPriceHost.classList.remove("hidden");
+        }
+      }
+      const shippingRow = _byId("shipping-row");
+      if (shippingRow) shippingRow.classList.toggle("hidden", mode !== "exchange");
+      if (_byId("shipping-sell-fixed")) _byId("shipping-sell-fixed").classList.add("hidden");
+      if (_byId("shipping-exchange-select")) _byId("shipping-exchange-select").classList.toggle("hidden", mode !== "exchange");
+      try {
+        const draft = JSON.parse(localStorage.getItem("illit_listing_draft_v2") || "null");
+        if (draft && draft.postMode === postMode) {
+          const draftFields = {
+            "input-give": draft.give,
+            "input-want": draft.want,
+            "input-desc": draft.desc,
+            "input-price": draft.price,
+            "input-condition": draft.condition,
+            "input-member": draft.member,
+            "input-shipping": draft.shipping,
+            "sell-payment-method": draft.paymentMethod
+          };
+          Object.entries(draftFields).forEach(([id, value]) => {
+            const field = _byId(id);
+            if (field && value != null && value !== "") field.value = value;
+          });
+        }
+      } catch (error) {
+        console.warn("Listing draft restore failed:", error);
+      }
+      if (_byId("input-member")) _byId("input-member").classList.toggle("is-placeholder", !_byId("input-member").value);
+      if (_byId("input-condition")) _byId("input-condition").classList.toggle("is-placeholder", !_byId("input-condition").value);
+      if (typeof window.updateSellFeePreview === "function") window.updateSellFeePreview();
+      if (_byId("post-secondary-btn")) {
+        _byId("post-secondary-btn").textContent = "下書きに保存";
+        _byId("post-secondary-btn").onclick = function() { if (typeof window.saveListingDraft === "function") window.saveListingDraft(); };
+      }
       postPhotos = [];
       if (typeof renderPostPhotoPreview === "function") renderPostPhotoPreview();
       selectedPostCard = null;
@@ -6745,6 +6862,28 @@ window.ILLIT_CARD_ALBUMS = ILLIT_CARD_ALBUMS;
         /* alert hidden */ console.log("エラー: post-modal が見つかりません");
       }
     };
+    window.saveListingDraft = function() {
+      try {
+        const draft = {
+          postMode,
+          give: document.getElementById("input-give")?.value || "",
+          want: document.getElementById("input-want")?.value || "",
+          desc: document.getElementById("input-desc")?.value || "",
+          price: document.getElementById("input-price")?.value || "",
+          condition: document.getElementById("input-condition")?.value || "",
+          member: document.getElementById("input-member")?.value || "",
+          shipping: document.getElementById("input-shipping")?.value || "",
+          paymentMethod: document.getElementById("sell-payment-method")?.value || "azukari",
+          savedAt: Date.now()
+        };
+        localStorage.setItem("illit_listing_draft_v2", JSON.stringify(draft));
+        showToast("下書きを保存しました", "success");
+      } catch (error) {
+        console.error("Listing draft save failed:", error);
+        showToast("下書きの保存に失敗しました", "error");
+      }
+    };
+    window.saveSellListingDraft = window.saveListingDraft;
     window.setExchangeStyle = function(style) {
       window.exchangeStyle = style === "bundle" ? "bundle" : "single"; setTimeout(function(){ try{ if(typeof window.syncGuideCamByMode==="function") window.syncGuideCamByMode(); }catch(e){} },0);
       const bundle = window.exchangeStyle === "bundle";
@@ -6773,7 +6912,12 @@ window.ILLIT_CARD_ALBUMS = ILLIT_CARD_ALBUMS;
     };
     window.closePostModal = function() {
       if (typeof mountBundleCropTool === "function") mountBundleCropTool(false);
-      document.getElementById("post-modal").classList.add("hidden");
+      const modal = document.getElementById("post-modal");
+      if (modal) {
+        modal.classList.add("hidden");
+        modal.classList.remove("post-modal--listing");
+        modal.classList.remove("post-modal--actual-sell");
+      }
       selectedPostCard = null;
     };
     function renderPostCardPicker() {
@@ -6824,7 +6968,10 @@ window.ILLIT_CARD_ALBUMS = ILLIT_CARD_ALBUMS;
           if (memEl) {
             const opts = Array.from(memEl.options);
             const hit = opts.find(o => o.value.includes(found.member) || found.member.includes(o.value.split(" ")[0]));
-            if (hit) memEl.value = hit.value;
+            if (hit) {
+              memEl.value = hit.value;
+              memEl.classList.toggle("is-placeholder", !memEl.value);
+            }
           }
         }
       }
@@ -6837,19 +6984,27 @@ window.ILLIT_CARD_ALBUMS = ILLIT_CARD_ALBUMS;
 
     function renderPostPhotoPreview() {
       const el1 = document.getElementById("post-photo-preview"), el2 = document.getElementById("group-photo-preview");
-      let html = postPhotos.map((p, i) => `<div class="relative w-20 h-20"><img src="${p.thumb}" class="w-20 h-20 object-cover rounded-xl shadow-sm border border-white/50"><button onclick="removePostPhoto(${i})" class="absolute -top-1.5 -right-1.5 bg-gray-700/80 backdrop-blur text-white text-xs font-bold w-5 h-5 rounded-full hover:scale-110">×</button></div>`).join("");
+      const actualSell = postMode.endsWith("_sell");
+      const photoLimit = getPostPhotoLimit();
+      let html = postPhotos.map((p, i) => `<div class="relative w-20 h-20"><img src="${p.thumb}" class="w-20 h-20 object-cover rounded-xl shadow-sm border border-white/50"><button type="button" onclick="removePostPhoto(${i})" class="absolute -top-1.5 -right-1.5 bg-gray-700/80 backdrop-blur text-white text-xs font-bold w-5 h-5 rounded-full hover:scale-110">×</button></div>`).join("");
       if (processingPhotos) html += '<div class="w-20 h-20 rounded-xl bg-white/50 flex items-center justify-center text-xl shadow-sm">⏳</div>';
+      if (actualSell && !processingPhotos && postPhotos.length < photoLimit) {
+        html += `<button type="button" onclick="document.getElementById('post-photo-input').click()" aria-label="商品画像を追加（最大20枚）" class="listing-photo-add ${postPhotos.length ? "" : "is-empty"}"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M4 7.5h3l1.5-2h7l1.5 2h3A1.5 1.5 0 0 1 21.5 9v9A1.5 1.5 0 0 1 20 19.5H4A1.5 1.5 0 0 1 2.5 18V9A1.5 1.5 0 0 1 4 7.5Z"/><circle cx="12" cy="13.5" r="3.5"/></svg><span>1〜20枚</span></button>`;
+      }
       if (el1) el1.innerHTML = html;
       if (el2) {
-        let more = html;
-        if (!processingPhotos && postPhotos.length < MAX_POST_PHOTOS) more += `<button onclick="document.getElementById('post-photo-input').click()" class="w-20 h-20 rounded-xl border border-white bg-white/40 text-purple-600 text-xs font-medium flex flex-col items-center justify-center hover:bg-white/60 transition shadow-sm"><span class="text-2xl leading-none">＋</span>追加</button>`;
-        el2.innerHTML = more;
+        if (actualSell) el2.innerHTML = "";
+        else {
+          let more = html;
+          if (!processingPhotos && postPhotos.length < photoLimit) more += `<button type="button" onclick="document.getElementById('post-photo-input').click()" class="w-20 h-20 rounded-xl border border-white bg-white/40 text-purple-600 text-xs font-medium flex flex-col items-center justify-center hover:bg-white/60 transition shadow-sm"><span class="text-2xl leading-none">＋</span>追加</button>`;
+          el2.innerHTML = more;
+        }
       }
     }
         window.addPostPhotos = async function(inputEl) {
       const files = Array.from(inputEl.files || []); inputEl.value = "";
       if (files.length === 0 || processingPhotos) return;
-      const targets = files.filter(f => f.type.startsWith("image/")).slice(0, MAX_POST_PHOTOS - postPhotos.length);
+      const targets = files.filter(f => f.type.startsWith("image/")).slice(0, getPostPhotoLimit() - postPhotos.length);
       if (targets.length === 0) return;
       const isFirstPhoto = postPhotos.length === 0;
       processingPhotos = true; renderPostPhotoPreview();
@@ -6954,8 +7109,12 @@ window.ILLIT_CARD_ALBUMS = ILLIT_CARD_ALBUMS;
         if (!want) want = "複数希望（枠指定）";
       }
       const price = (isBuy || isSell) ? Number(priceInput ? priceInput.value : 0) : 0;
-      const desc = descInput.value.trim().slice(0, 200);
+      const desc = descInput.value.trim().slice(0, 1000);
       const condition = conditionInput.value;
+      if (isActualSellPost && !member) {
+        showToast("カテゴリーを選択してください", "info");
+        return;
+      }
       if (!give) {
         showToast("出すものを入力してください", "info");
         return;

@@ -185,7 +185,17 @@ getRedirectResult(auth)
     ];
     const BUNDLE_LABEL = { only: "🔒 抱き合わせ限定", prefer: "⭐ 抱き合わせ優先", ok: "🔗 どちらでも可", ng: "🚫 単品のみ" };
     const BUNDLE_CLASS = { only: "bg-purple-100 border-purple-200 text-purple-700", prefer: "bg-pink-100 border-pink-200 text-pink-700", ok: "bg-green-100 border-green-200 text-green-700", ng: "bg-gray-100 border-gray-200 text-gray-500" };
-    const CONDITION_LABEL = { s: "S：新品同様・未使用", a: "A：美品", b: "B：傷・汚れあり", c: "C：状態要確認" };
+    const CONDITION_LABEL = {
+      s: "S：新品同様・未使用",
+      a: "A：美品",
+      b: "B：傷・汚れあり",
+      c: "C：状態要確認",
+      new: "新品、未使用",
+      near_new: "未使用に近い",
+      good: "目立った傷や汚れなし",
+      fair: "やや傷や汚れあり",
+      poor: "傷や汚れあり"
+    };
     const CONDITION_CLASS = { s: "bg-emerald-100 text-emerald-800 border-emerald-200", a: "bg-blue-100 text-blue-800 border-blue-200", b: "bg-amber-100 text-amber-800 border-amber-200", c: "bg-gray-100 text-gray-700 border-gray-200" };
     const INQUIRY_SUBJECT_LABEL = { bug: "不具合・バグ報告", account: "アカウント関連", report: "悪質ユーザー報告", other: "その他" };
     const CANCEL_REASON_LABEL = { no_contact: "相手から連絡がない", condition: "商品の状態が説明と違う", personal: "都合が悪くなった", other: "その他" };
@@ -196,6 +206,9 @@ getRedirectResult(auth)
     const CHAT_PHOTO = { maxSide: 1000, quality: 0.75, maxChars: 600000 };
     const PROFILE_PHOTO = { maxSide: 300, quality: 0.72, maxChars: 90000 };
     const MAX_POST_PHOTOS = 3;
+    function getPostPhotoLimit() {
+      return postMode.endsWith("_sell") ? 20 : MAX_POST_PHOTOS;
+    }
     const NOTIF_KEEP_MS = 30 * 24 * 60 * 60 * 1000;
     const MAX_NOTIFICATIONS = 300;
     function notifCreatedMs(n) {
@@ -4427,7 +4440,7 @@ window.login = function() { if (typeof window.loginWithGoogle === "function") re
           : (isActualSell ? "商品名" : "商品名（譲）");
       }
       if (_byId("input-give")) {
-        _byId("input-give").placeholder = "40字以内、例）ILLIT ミンジュ 封入トレカ";
+        _byId("input-give").placeholder = isActualSell ? "40字以内" : "40字以内、例）ILLIT ミンジュ 封入トレカ";
         _byId("input-give").maxLength = 40;
       }
       if (_byId("label-want")) {
@@ -4436,12 +4449,14 @@ window.login = function() { if (typeof window.loginWithGoogle === "function") re
       if (_byId("input-want")) {
         _byId("input-want").placeholder = "例）同じメンバーの別衣装トレカ";
       }
-      if (_byId("label-member")) _byId("label-member").innerText = "カテゴリー（メンバー）";
+      if (_byId("label-member")) _byId("label-member").innerText = isActualSell ? "カテゴリー" : "カテゴリー（メンバー）";
       if (_byId("label-desc")) {
         _byId("label-desc").innerHTML = '商品の説明 <span class="text-[10px] font-bold text-gray-500 bg-gray-100 px-1.5 py-0.5 rounded-full ml-1">任意</span>';
       }
       if (_byId("input-desc")) {
-        _byId("input-desc").placeholder = "1,000字以内、例）スリーブ保管・折れなし。写真の状態です。";
+        _byId("input-desc").placeholder = isActualSell
+          ? "1,000字以内、商品の状態やサイズ、購入時期などを記載してください"
+          : "1,000字以内、例）スリーブ保管・折れなし。写真の状態です。";
         _byId("input-desc").maxLength = 1000;
         _byId("input-desc").rows = 5;
       }
@@ -4454,6 +4469,14 @@ window.login = function() { if (typeof window.loginWithGoogle === "function") re
       ["input-give", "input-want", "input-price", "input-desc", "input-condition"].forEach(id => {
         if (_byId(id)) _byId(id).value = "";
       });
+      if (_byId("input-member")) {
+        _byId("input-member").value = isActualSell ? "" : (_byId("input-member").options[1]?.value || "");
+        _byId("input-member").required = isActualSell;
+        _byId("input-member").classList.toggle("is-placeholder", !_byId("input-member").value);
+      }
+      if (_byId("input-condition")) _byId("input-condition").classList.add("is-placeholder");
+      if (_byId("listing-description-templates")) _byId("listing-description-templates").classList.add("hidden");
+      if (_byId("listing-template-button")) _byId("listing-template-button").classList.toggle("hidden", !isActualSell);
       if (_byId("input-shipping")) _byId("input-shipping").value = "";
       if (_byId("sell-payment-method")) _byId("sell-payment-method").value = "azukari";
       postPhotos = [];
@@ -4497,7 +4520,7 @@ window.login = function() { if (typeof window.loginWithGoogle === "function") re
       }
     };
 
-    const SELL_FEE_RATE = 0.044;
+    const SELL_FEE_RATE = 0.1;
     const POST_DRAFT_KEY = "illit_listing_draft_v2";
     const EXCHANGE_SHIPPING_LABEL = {
       consult: "相手と相談",
@@ -4524,14 +4547,29 @@ window.login = function() { if (typeof window.loginWithGoogle === "function") re
       const buyHost = document.getElementById("price-input-host-buy");
       const sellHost = document.getElementById("price-input-host-sell");
       if (!input || !buyHost || !sellHost) return;
+      input.disabled = false;
+      input.readOnly = false;
+      input.type = isActualSell ? "text" : "number";
+      input.inputMode = "numeric";
+      input.style.pointerEvents = "auto";
+      input.style.position = "relative";
+      input.style.zIndex = "1";
       if (isActualSell) {
         if (input.parentElement !== sellHost) sellHost.appendChild(input);
         input.className = "sell-price-input";
-        input.placeholder = "300〜";
+        input.removeAttribute("min");
+        input.removeAttribute("max");
+        input.pattern = "[0-9]*";
+        input.maxLength = 6;
+        input.placeholder = "¥300〜";
         buyHost.classList.add("hidden");
       } else {
         if (input.parentElement !== buyHost) buyHost.appendChild(input);
         input.className = "liquid-glass-input w-full rounded-xl p-2.5 text-gray-800";
+        input.min = "1";
+        input.max = "100000";
+        input.removeAttribute("pattern");
+        input.maxLength = 100;
         input.placeholder = "希望価格";
         buyHost.classList.remove("hidden");
       }
@@ -4541,13 +4579,11 @@ window.login = function() { if (typeof window.loginWithGoogle === "function") re
       const paymentMethodRow = document.getElementById("sell-payment-method-row");
       const sellFixed = document.getElementById("shipping-sell-fixed");
       const exSelect = document.getElementById("shipping-exchange-select");
-      const show = !!(isActualSell || isExchange);
-      if (paymentMethodRow) paymentMethodRow.classList.toggle("hidden", !isActualSell);
-      if (row) row.classList.toggle("hidden", !show);
-      // 売却のみアズカリ固定表示。交換では絶対に出さない
+      if (paymentMethodRow) paymentMethodRow.classList.add("hidden");
+      if (row) row.classList.toggle("hidden", !isExchange);
       if (sellFixed) {
-        sellFixed.classList.toggle("hidden", !isActualSell);
-        sellFixed.setAttribute("aria-hidden", isActualSell ? "false" : "true");
+        sellFixed.classList.add("hidden");
+        sellFixed.setAttribute("aria-hidden", "true");
       }
       if (exSelect) exSelect.classList.toggle("hidden", !isExchange);
       const shipLabel = document.getElementById("label-shipping");
@@ -4567,6 +4603,7 @@ window.login = function() { if (typeof window.loginWithGoogle === "function") re
       if (modal) {
         modal.classList.add("post-modal--listing");
         modal.classList.remove("post-modal--sell");
+        modal.classList.toggle("post-modal--actual-sell", isActualSell);
       }
       if (sellCard) sellCard.classList.toggle("hidden", !isActualSell);
       if (labelPrice) labelPrice.classList.toggle("hidden", !!isActualSell);
@@ -4580,6 +4617,8 @@ window.login = function() { if (typeof window.loginWithGoogle === "function") re
         submit.textContent = "出品する";
         submit.className = "flex-1 text-white font-medium py-3 transition";
       }
+      const templateButton = document.getElementById("listing-template-button");
+      if (templateButton) templateButton.classList.toggle("hidden", !isActualSell);
       updateSellFeePreview();
       try {
         const raw = localStorage.getItem(POST_DRAFT_KEY);
@@ -4600,11 +4639,33 @@ window.login = function() { if (typeof window.loginWithGoogle === "function") re
               const el = document.getElementById(id);
               if (el && map[id] != null && map[id] !== "") el.value = map[id];
             });
+            const member = document.getElementById("input-member");
+            const condition = document.getElementById("input-condition");
+            if (member) member.classList.toggle("is-placeholder", !member.value);
+            if (condition) condition.classList.toggle("is-placeholder", !condition.value);
             updateSellFeePreview();
           }
         }
       } catch (_) {}
     }
+    window.toggleListingDescriptionTemplates = function() {
+      const templates = document.getElementById("listing-description-templates");
+      if (templates) templates.classList.toggle("hidden");
+    };
+    window.insertListingDescriptionTemplate = function(key) {
+      const templates = {
+        sleeved: "スリーブに入れて保管していました。状態は写真をご確認ください。",
+        opened: "開封後すぐに保管しています。目立つ傷や汚れはありません。",
+        check: "商品は写真の状態です。気になる点があれば購入前にご確認ください。"
+      };
+      const text = templates[key];
+      const description = document.getElementById("input-desc");
+      if (!text || !description) return;
+      description.value = [description.value.trim(), text].filter(Boolean).join("\n").slice(0, 1000);
+      description.dispatchEvent(new Event("input", { bubbles: true }));
+      document.getElementById("listing-description-templates")?.classList.add("hidden");
+      description.focus();
+    };
     // 旧名互換
     function applySellListingLayout(isActualSell, isBuy) {
       applyListingLayout({ isActualSell, isBuy, isExchange: postMode === "exchange" });
@@ -4616,9 +4677,9 @@ window.login = function() { if (typeof window.loginWithGoogle === "function") re
       if (!feeEl || !profitEl) return;
       const price = Number(input && input.value);
       if (!price || price <= 0) {
-        feeEl.textContent = "—";
+        feeEl.textContent = "-";
         feeEl.className = "text-gray-400";
-        profitEl.textContent = "—";
+        profitEl.textContent = "-";
         profitEl.className = "text-gray-400";
         return;
       }
@@ -4705,6 +4766,7 @@ window.login = function() { if (typeof window.loginWithGoogle === "function") re
         pm.classList.add("hidden");
         pm.classList.remove("post-modal--sell");
         pm.classList.remove("post-modal--listing");
+        pm.classList.remove("post-modal--actual-sell");
       }
       selectedPostCard = null;
     };
@@ -4756,7 +4818,10 @@ window.login = function() { if (typeof window.loginWithGoogle === "function") re
           if (memEl) {
             const opts = Array.from(memEl.options);
             const hit = opts.find(o => o.value.includes(found.member) || found.member.includes(o.value.split(" ")[0]));
-            if (hit) memEl.value = hit.value;
+            if (hit) {
+              memEl.value = hit.value;
+              memEl.classList.toggle("is-placeholder", !memEl.value);
+            }
           }
         }
       }
@@ -4769,19 +4834,27 @@ window.login = function() { if (typeof window.loginWithGoogle === "function") re
 
     function renderPostPhotoPreview() {
       const el1 = document.getElementById("post-photo-preview"), el2 = document.getElementById("group-photo-preview");
-      let html = postPhotos.map((p, i) => `<div class="relative w-20 h-20"><img src="${p.thumb}" class="w-20 h-20 object-cover rounded-xl shadow-sm border border-white/50"><button onclick="removePostPhoto(${i})" class="absolute -top-1.5 -right-1.5 bg-gray-700/80 backdrop-blur text-white text-xs font-bold w-5 h-5 rounded-full hover:scale-110">×</button></div>`).join("");
+      const actualSell = postMode.endsWith("_sell");
+      const photoLimit = getPostPhotoLimit();
+      let html = postPhotos.map((p, i) => `<div class="relative w-20 h-20"><img src="${p.thumb}" class="w-20 h-20 object-cover rounded-xl shadow-sm border border-white/50"><button type="button" onclick="removePostPhoto(${i})" class="absolute -top-1.5 -right-1.5 bg-gray-700/80 backdrop-blur text-white text-xs font-bold w-5 h-5 rounded-full hover:scale-110">×</button></div>`).join("");
       if (processingPhotos) html += '<div class="w-20 h-20 rounded-xl bg-white/50 flex items-center justify-center text-xl shadow-sm">⏳</div>';
+      if (actualSell && !processingPhotos && postPhotos.length < photoLimit) {
+        html += `<button type="button" onclick="document.getElementById('post-photo-input').click()" aria-label="商品画像を追加（最大20枚）" class="listing-photo-add ${postPhotos.length ? "" : "is-empty"}"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M4 7.5h3l1.5-2h7l1.5 2h3A1.5 1.5 0 0 1 21.5 9v9A1.5 1.5 0 0 1 20 19.5H4A1.5 1.5 0 0 1 2.5 18V9A1.5 1.5 0 0 1 4 7.5Z"/><circle cx="12" cy="13.5" r="3.5"/></svg><span>1〜20枚</span></button>`;
+      }
       if (el1) el1.innerHTML = html;
       if (el2) {
-        let more = html;
-        if (!processingPhotos && postPhotos.length < MAX_POST_PHOTOS) more += `<button onclick="document.getElementById('post-photo-input').click()" class="w-20 h-20 rounded-xl border border-white bg-white/40 text-purple-600 text-xs font-medium flex flex-col items-center justify-center hover:bg-white/60 transition shadow-sm"><span class="text-2xl leading-none">＋</span>追加</button>`;
-        el2.innerHTML = more;
+        if (actualSell) el2.innerHTML = "";
+        else {
+          let more = html;
+          if (!processingPhotos && postPhotos.length < photoLimit) more += `<button type="button" onclick="document.getElementById('post-photo-input').click()" class="w-20 h-20 rounded-xl border border-white bg-white/40 text-purple-600 text-xs font-medium flex flex-col items-center justify-center hover:bg-white/60 transition shadow-sm"><span class="text-2xl leading-none">＋</span>追加</button>`;
+          el2.innerHTML = more;
+        }
       }
     }
         window.addPostPhotos = async function(inputEl) {
       const files = Array.from(inputEl.files || []); inputEl.value = "";
       if (files.length === 0 || processingPhotos) return;
-      const targets = files.filter(f => f.type.startsWith("image/")).slice(0, MAX_POST_PHOTOS - postPhotos.length);
+      const targets = files.filter(f => f.type.startsWith("image/")).slice(0, getPostPhotoLimit() - postPhotos.length);
       if (targets.length === 0) return;
       const isFirstPhoto = postPhotos.length === 0;
       processingPhotos = true; renderPostPhotoPreview();
@@ -4904,6 +4977,10 @@ window.login = function() { if (typeof window.loginWithGoogle === "function") re
       }
       if ((isBuy || isSell) && (!price || price <= 0)) {
         showToast("価格を入力してください", "info");
+        return;
+      }
+      if (isActualSellPost && !member) {
+        showToast("カテゴリーを選択してください", "info");
         return;
       }
       if (!condition) {
