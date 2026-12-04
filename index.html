@@ -14,13 +14,13 @@
   <script type="application/ld+json">
     {"@context":"https://schema.org","@type":"WebSite","name":"K-pop Trade","url":"https://kpop-trade.jp/"}
   </script>
-  <meta name="theme-color" id="theme-color-meta" content="#0073E6">
+  <meta name="theme-color" id="theme-color-meta" content="#007AFF">
   <meta name="apple-mobile-web-app-capable" content="yes">
   <meta name="apple-mobile-web-app-status-bar-style" content="black-translucent">
   <meta name="apple-mobile-web-app-title" content="ILLIT Trade">
   <meta name="application-name" content="ILLIT Trade">
   <meta name="mobile-web-app-capable" content="yes">
-  <link rel="manifest" href="manifest.json?v=20261204-ios-blue-statusbar">
+  <link rel="manifest" href="manifest.json?v=20261204-statusbar-overlays">
   <!-- App Icons generated from official ILLIT Trade logo -->
   <link rel="icon" type="image/png" sizes="48x48" href="/favicon-kpop.png">
   <link rel="icon" type="image/png" sizes="192x192" href="/favicon-kpop.png">
@@ -42,12 +42,12 @@
 
   <style id="kpop-grid-override">
     html {
-      background-color: #0073E6;
+      background-color: #007AFF;
       margin: 0;
       padding: 0;
     }
     body.bg-illit-bg {
-      background-color: #0073E6;
+      background-color: #007AFF;
       margin: 0;
       padding: 0;
     }
@@ -237,7 +237,21 @@
     body.home-tab #home-event-campaign {
       position: relative;
       z-index: 2;
-      background: linear-gradient(180deg, #0073E6 0%, #0095f6 60%, #e8f4fd 100%);
+      background: linear-gradient(180deg,
+        #007AFF 0%,
+        #1484FF 7.692%,
+        #278EFF 15.385%,
+        #3B99FF 23.077%,
+        #4EA3FF 30.769%,
+        #62ADFF 38.462%,
+        #76B7FF 46.154%,
+        #89C2FF 53.846%,
+        #9DCCFF 61.538%,
+        #B1D6FF 69.231%,
+        #C4E0FF 76.923%,
+        #D8EBFF 84.615%,
+        #EBF5FF 92.308%,
+        #FFFFFF 100%);
       padding-top: calc(env(safe-area-inset-top, 0px) + 56px);
     }
     body.home-tab #post-list-section {
@@ -1529,6 +1543,25 @@ body {
   }
   #todo-modal.kp-slide-page {
     box-shadow: -8px 0 28px rgba(0, 0, 0, 0.08);
+  }
+</style>
+<style id="status-bar-overlay-style">
+  #search-page,
+  #notifications-modal,
+  #todo-modal:not(.hidden) {
+    z-index: 11000 !important;
+    background: #FFFFFF !important;
+  }
+  #search-page > div:first-child {
+    padding-top: calc(env(safe-area-inset-top, 0px) + 8px);
+    background: #FFFFFF;
+  }
+  #notifications-modal .notifications-page,
+  #notifications-modal .notifications-header {
+    background: #FFFFFF;
+  }
+  #notifications-modal .notifications-header {
+    padding-top: calc(env(safe-area-inset-top, 0px) + 8px);
   }
 </style>
 <style id="login-zindex-fix">
@@ -3194,9 +3227,9 @@ body {
     </div>
   </div>
 
-  <div id="todo-modal" class="hidden flex flex-col" style="position:fixed;inset:0;background:#ffffff;z-index:1200;flex-direction:column;padding-bottom:80px;display:none" onclick="if(event.target===this)closeTodoModal()">
-    <div style="position:relative;display:flex;align-items:center;height:56px;min-height:56px;padding:0 12px;background:#ffffff;border-bottom:1px solid #efefef">
-        <button type="button" onclick="closeTodoModal()" style="width:36px;height:36px;border-radius:50%;background:#f5f5f5;display:flex;align-items:center;justify-content:center;color:#111111;font-size:20px;line-height:1" aria-label="戻る">←</button>
+  <div id="todo-modal" class="hidden flex flex-col" style="position:fixed;inset:0;background:#ffffff;z-index:11000;flex-direction:column;padding-bottom:80px;display:none" onclick="if(event.target===this)closeTodoModal()">
+    <div style="position:relative;display:flex;align-items:center;min-height:calc(56px + env(safe-area-inset-top, 0px));padding:calc(env(safe-area-inset-top, 0px) + 8px) 12px 8px;box-sizing:border-box;background:#ffffff;border-bottom:1px solid #efefef">
+        <button type="button" onclick="closeTodoModal();if(window.switchTab)window.switchTab('home');setTimeout(()=>window.updateTopStatusBarColor&&window.updateTopStatusBarColor(),320)" style="width:44px;height:44px;min-width:44px;min-height:44px;border-radius:50%;background:#f5f5f5;display:flex;align-items:center;justify-content:center;color:#111111;font-size:20px;line-height:1" aria-label="戻る">←</button>
         <h3 style="position:absolute;left:50%;transform:translateX(-50%);margin:0;font-size:16px;font-weight:700;color:#222222;white-space:nowrap">やることリスト</h3>
       </div>
       <div id="todo-list" style="flex:1;min-height:0;overflow-y:auto;padding:12px 14px 80px"></div>
@@ -12646,28 +12679,50 @@ function getAiCardVectors() {
   const header = document.querySelector(".kp-market-header");
   if (!header) return;
   const mix = (start, end, progress) => Math.round(start + (end - start) * progress);
-  function updateHeader() {
+  const blue = "#007AFF";
+  const white = "#FFFFFF";
+  const isOpen = (id) => {
+    const el = document.getElementById(id);
+    return !!el && !el.classList.contains("hidden") && el.style.display !== "none";
+  };
+  function updateTopStatusBarColor() {
     const scrollTop = Math.max(0, window.scrollY || document.documentElement.scrollTop || 0);
-    const isHomeTop = document.body.classList.contains("home-tab") &&
-      !header.classList.contains("is-searching") && scrollTop <= 5;
-    const progress = isHomeTop ? 0 : 1;
+    const searchPanel = document.getElementById("home-search-panel");
+    const hasOpenOverlay = isOpen("notifications-modal") || isOpen("search-page") ||
+      isOpen("todo-modal") || header.classList.contains("is-searching") ||
+      searchPanel?.getAttribute("aria-hidden") === "false";
+    const isHomeTop = !hasOpenOverlay && document.body.classList.contains("home-tab") && scrollTop <= 5;
+    const progress = hasOpenOverlay || !document.body.classList.contains("home-tab")
+      ? 1
+      : Math.min(Math.max(scrollTop / 100, 0), 1);
     const color = (from, to) => `rgb(${mix(from, to, progress)}, ${mix(from, to, progress)}, ${mix(from, to, progress)})`;
-    header.style.setProperty("--home-header-background", isHomeTop ? "transparent" : "#FFFFFF");
-    header.style.setProperty("--home-header-border", progress ? "1px solid rgba(0, 0, 0, 0.08)" : "none");
-    header.style.setProperty("--home-header-shadow", progress ? "0 1px 2px rgba(0, 0, 0, 0.06)" : "none");
+    header.style.setProperty("--home-header-background", progress ? `rgba(255, 255, 255, ${progress})` : "transparent");
+    header.style.setProperty("--home-header-border", progress ? `1px solid rgba(0, 0, 0, ${progress * 0.08})` : "none");
+    header.style.setProperty("--home-header-shadow", progress ? `0 1px 2px rgba(0, 0, 0, ${progress * 0.06})` : "none");
     header.style.setProperty("--home-header-search-background", color(255, 245));
     header.style.setProperty("--home-header-icon-color", color(255, 51));
     header.style.setProperty("--home-header-ink", color(255, 34));
-    const pageBackground = isHomeTop ? "#0073E6" : "#FFFFFF";
+    const pageBackground = isHomeTop ? blue : white;
     document.documentElement.style.backgroundColor = pageBackground;
     document.body.style.backgroundColor = pageBackground;
     const themeColor = document.getElementById("theme-color-meta");
     if (themeColor) themeColor.content = pageBackground;
   }
-  window.addEventListener("scroll", updateHeader, { passive: true });
-  new MutationObserver(updateHeader).observe(header, { attributes: true, attributeFilter: ["class"] });
-  new MutationObserver(updateHeader).observe(document.body, { attributes: true, attributeFilter: ["class"] });
-  updateHeader();
+  window.updateTopStatusBarColor = updateTopStatusBarColor;
+  window.addEventListener("scroll", updateTopStatusBarColor, { passive: true });
+  const observeAttributes = (element, attributes) => {
+    if (!element) return;
+    new MutationObserver(updateTopStatusBarColor).observe(element, {
+      attributes: true,
+      attributeFilter: attributes
+    });
+  };
+  observeAttributes(header, ["class"]);
+  observeAttributes(document.body, ["class"]);
+  ["notifications-modal", "search-page", "todo-modal", "home-search-panel"].forEach((id) => {
+    observeAttributes(document.getElementById(id), ["class", "style", "aria-hidden"]);
+  });
+  updateTopStatusBarColor();
 })();
 </script>
 </body>
