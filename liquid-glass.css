@@ -627,7 +627,7 @@ header.kp-market-header::after {
   display: flex;
   flex: 0 0 auto;
   align-items: center;
-  gap: 10px;
+  gap: 14px;
 }
 
 #notif-btn,
@@ -641,15 +641,15 @@ header.kp-market-header::after {
 }
 
 .header-profile-button {
-  width: 32px;
-  height: 32px;
+  width: 30px;
+  height: 30px;
   overflow: hidden;
   border-radius: 50%;
 }
 
 header.kp-market-header #user-avatar {
-  width: 32px;
-  height: 32px;
+  width: 30px;
+  height: 30px;
   border-radius: 50%;
   object-fit: cover;
 }
@@ -664,8 +664,8 @@ header.kp-market-header #user-avatar:not(.hidden) {
 
 #user-avatar-placeholder {
   display: flex;
-  width: 32px;
-  height: 32px;
+  width: 30px;
+  height: 30px;
   align-items: center;
   justify-content: center;
   border-radius: 50%;
@@ -685,7 +685,7 @@ header.kp-market-header #user-avatar:not(.hidden) {
   }
 
   .kp-market-actions {
-    gap: 8px;
+    gap: 14px;
   }
 }
 
