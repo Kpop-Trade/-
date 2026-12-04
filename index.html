@@ -11715,22 +11715,14 @@ function getAiCardVectors() {
         </div>
       </div>
 
-      <!-- Auto-GO プッシュ通知必須チェックバナー -->
-            <div id="ag-push-req-box" class="mb-2 py-2">
-        <div id="ag-push-off-view" class="flex items-center justify-between gap-2.5">
-          <div class="flex items-start gap-2">
-            <div>
-                    <p id="ag-push-required-message" class="text-sm text-gray-700">参加には通知の許可が必要です</p>
-            </div>
-          </div>
-                <button type="button" class="relative shrink-0 overflow-hidden px-3 py-2 border border-gray-300 text-sm text-gray-900">
-            通知をONにする
-            <input type="checkbox" switch class="haptic-switch-overlay" aria-label="Auto-GO通知をオンにする" onclick="event.stopPropagation()" onchange="event.stopPropagation(); if(this.checked) { this.checked = false; window.triggerHaptic([20, 30, 20]); requestAutoGoPushPermission(); }">
-          </button>
+      <!-- 通知は任意。表示や参加を妨げない案内 -->
+      <div id="ag-push-req-box" class="hidden mb-3 rounded-xl border border-sky-100 bg-sky-50 px-3 py-2.5 text-xs text-gray-700">
+        <div class="flex items-start gap-2">
+          <span aria-hidden="true">🔔</span>
+          <p id="ag-push-message" class="min-w-0 flex-1 leading-relaxed">通知をオンにすると枠確定やメッセージを見逃しません。</p>
+          <button type="button" onclick="window.dismissAutoGoPushBanner && window.dismissAutoGoPushBanner()" aria-label="通知案内を閉じる" class="shrink-0 rounded-full px-1 text-base leading-none text-gray-500">×</button>
         </div>
-              <div id="ag-push-on-view" class="hidden flex items-center gap-2 text-sm text-gray-600">
-                <p>通知ON</p>
-        </div>
+        <button type="button" onclick="window.requestAutoGoPushPermission && window.requestAutoGoPushPermission()" class="mt-1 pl-5 font-bold text-sky-800 underline underline-offset-2">設定する</button>
       </div>
 
     <!-- ヘッダー＆公式開催トグル -->
@@ -11804,7 +11796,7 @@ function getAiCardVectors() {
           <div class="border-t border-red-200 pt-3 dark:border-red-800">
             <h4 class="mb-2 font-black">【必ず守るルール】</h4>
             <ul class="list-disc space-y-2 pl-4">
-              <li>事前登録・通知設定の必須化：エントリー前に「氏名・郵便番号・住所」「XアカウントID」の登録、および「プッシュ通知のオン」が必要です。</li>
+              <li>事前登録：エントリー前に「氏名・郵便番号・住所」「XアカウントID」の登録が必要です。プッシュ通知は任意で、オンにすると枠確定やメッセージを受け取りやすくなります。</li>
               <li>成立後のキャンセル不可：最低人数に達して企画が成立した後は、自己都合での購入キャンセルはできません。</li>
               <li class="rounded-lg bg-red-100 p-2 font-bold text-red-900 dark:bg-red-900/40 dark:text-red-100">72時間以内の発送義務：マッチング確定後、72時間以内に発送および伝票写真の登録を行ってください。期限超過は永久停止の対象です。</li>
               <li>伝票画像の使い回し禁止：発送証明画像は重複検知されます。</li>
@@ -11871,7 +11863,7 @@ function getAiCardVectors() {
 </div>
 
 <script src="./js/auto-go-home-hero.js?v=20261204-swr"></script>
-<script src="./js/auto-go.js?v=20261204-swr"></script>
+<script src="./js/auto-go.js?v=20261204-notifications-optional"></script>
 <script src="./js/auto-go-admin-sim.js?v=20261202bot-adjust"></script>
 
 
@@ -11991,7 +11983,7 @@ function getAiCardVectors() {
 <script src="./js/x-trade-share.js?v=20261121"></script>
 
 
-<script src="./js/auto-go-push.js?v=20261127tokenfix"></script>
+<script src="./js/auto-go-push.js?v=20261204-notifications-optional"></script>
 
 
 <script src="./js/auto-go-timers.js?v=20261121"></script>

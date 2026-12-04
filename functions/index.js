@@ -2183,10 +2183,6 @@ exports.reserveAutoGoEntry = onCall(async (request) => {
   if (initialUserSnap.exists && initialUserSnap.data().autoGoBanned === true) {
     throw new HttpsError("permission-denied", "this account is banned from Auto-GO");
   }
-  const tokenRecords = await getFcmTokenRecords(uid);
-  if (!tokenRecords.length) {
-    throw new HttpsError("failed-precondition", "push notification registration is required");
-  }
   const poolRef = db.collection("auto_go_pools").doc(poolId);
   const reservationId = String((request.data || {}).reservationId || "");
   if (reservationId && !/^[A-Za-z0-9_-]{16,80}$/.test(reservationId)) {

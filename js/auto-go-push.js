@@ -1,86 +1,94 @@
 (function() {
-  function agLocalPushToken() {
-    try {
-      const uid = (window.currentUser && window.currentUser.uid) ||
-        (window.__autoGoRefs && window.__autoGoRefs.auth && window.__autoGoRefs.auth.currentUser && window.__autoGoRefs.auth.currentUser.uid) || "";
-      if (!uid) return "";
-      return String(localStorage.getItem("illit_push_" + uid) || "").trim();
-    } catch (e) {}
-    return "";
+  function isIOSDevice() {
+    const userAgent = navigator.userAgent || "";
+    return /iPhone|iPad|iPod/i.test(userAgent) ||
+      (navigator.platform === "MacIntel" && navigator.maxTouchPoints > 1);
   }
 
-  window.isAutoGoPushReady = function() {
-    const granted = (typeof Notification !== "undefined" && Notification.permission === "granted");
-    return granted && !!agLocalPushToken();
-  };
+  function isStandalone() {
+    return navigator.standalone === true ||
+      !!window.matchMedia?.("(display-mode: standalone)").matches;
+  }
+
+  function isIOSBrowserWithoutPwa() {
+    return isIOSDevice() && !isStandalone();
+  }
+
+  function showInfo(message) {
+    if (typeof window.showToast === "function") window.showToast(message, "info");
+  }
 
   window.syncAutoGoPushBanner = function() {
     const box = document.getElementById("ag-push-req-box");
-    const offView = document.getElementById("ag-push-off-view");
-    const onView = document.getElementById("ag-push-on-view");
-    if (!box || !offView || !onView) return;
-    const ready = window.isAutoGoPushReady();
-    const grantedOnly = (typeof Notification !== "undefined" && Notification.permission === "granted");
-    if (ready) {
-      box.className = "mb-3 p-2.5 rounded-2xl bg-emerald-50 border border-emerald-200 transition";
-      offView.classList.add("hidden");
-      onView.classList.remove("hidden");
-      const onText = onView.querySelector("p");
-      if (onText) onText.textContent = "通知ON";
-    } else if (grantedOnly) {
-      // 権限はあるがトークン未保存 → 「もう一度オン」ではなく準備中扱い
-      box.className = "mb-3 p-2.5 rounded-2xl bg-amber-50 border border-amber-200 transition";
-      offView.classList.add("hidden");
-      onView.classList.remove("hidden");
-      const onText = onView.querySelector("p");
-      if (onText) onText.textContent = "通知準備中（予約時に自動完了します）";
-    } else {
-      box.className = "mb-3 p-3 rounded-2xl bg-rose-50 border border-rose-200 shadow-sm transition";
-      offView.classList.remove("hidden");
-      onView.classList.add("hidden");
+    if (!box) return;
+
+    const permission = typeof Notification === "undefined"
+      ? "unsupported"
+      : Notification.permission;
+    const shouldShow = permission !== "granted" || isIOSBrowserWithoutPwa();
+    let dismissed = false;
+    try {
+      dismissed = sessionStorage.getItem("ag-push-banner-dismissed") === "1";
+    } catch (error) {
+      console.warn("Auto-GO notification banner state unavailable:", error);
     }
+    box.classList.toggle("hidden", !shouldShow || dismissed);
   };
 
-  window.ensureAutoGoPushReady = async function() {
-    if (window.isAutoGoPushReady()) {
-      window.syncAutoGoPushBanner();
-      return true;
-    }
+  window.dismissAutoGoPushBanner = function() {
     try {
-      if (typeof enablePush === "function") {
-        await enablePush();
-      } else if (typeof window.enablePush === "function") {
-        await window.enablePush();
-      } else if (typeof Notification !== "undefined" && Notification.requestPermission) {
-        await Notification.requestPermission();
-      }
-      // 権限だけ付いてトークン未保存のとき、もう一度保存を試す
-      if (typeof Notification !== "undefined" && Notification.permission === "granted" && !agLocalPushToken()) {
-        if (typeof enablePush === "function") await enablePush();
-        else if (typeof window.enablePush === "function") await window.enablePush();
-      }
-    } catch (e) {
-      console.error("ensureAutoGoPushReady error:", e);
+      sessionStorage.setItem("ag-push-banner-dismissed", "1");
+    } catch (error) {
+      console.warn("Auto-GO notification banner dismissal could not be saved:", error);
     }
-    window.syncAutoGoPushBanner();
-    return window.isAutoGoPushReady() ||
-      (typeof Notification !== "undefined" && Notification.permission === "granted" && !!agLocalPushToken());
+    document.getElementById("ag-push-req-box")?.classList.add("hidden");
   };
 
   window.requestAutoGoPushPermission = async function() {
-    const ok = await window.ensureAutoGoPushReady();
-    if (!ok && typeof Notification !== "undefined" && Notification.permission !== "granted") {
-      if (typeof showToast === "function") {
-        showToast("ブラウザまたは端末の設定から通知を許可してください（iPhoneはホーム画面に追加後に通知ONできます）", "error");
+    if (isIOSBrowserWithoutPwa()) {
+      window.openPwaGuideModal?.();
+      showInfo("iPhoneで通知を受け取るには、共有ボタンから「ホーム画面に追加」をしてください。通知なしでもAuto-GOを利用できます。");
+      return;
+    }
+
+    if (
+      typeof Notification === "undefined" ||
+      typeof Notification.requestPermission !== "function" ||
+      !("serviceWorker" in navigator)
+    ) {
+      showInfo("このブラウザでは通知を設定できませんが、Auto-GOの閲覧・募集・参加はそのまま利用できます。");
+      return;
+    }
+
+    if (Notification.permission === "denied") {
+      showInfo("通知はブラウザまたは端末の設定から変更できます。通知をオフのままでもAuto-GOを利用できます。");
+      return;
+    }
+
+    if (!window.currentUser) {
+      showInfo("ログイン後に通知を設定できます。通知なしでもAuto-GOを利用できます。");
+      return;
+    }
+
+    try {
+      const permission = Notification.permission === "granted"
+        ? "granted"
+        : await Notification.requestPermission();
+      if (permission === "granted" && typeof window.enablePush === "function") {
+        await window.enablePush(true);
+      } else if (permission !== "granted") {
+        showInfo("通知はオフのままです。通知なしでもAuto-GOを利用できます。");
       }
-    } else if (ok && typeof showToast === "function") {
-      showToast("通知の準備ができました", "success");
+    } catch (error) {
+      console.error("Optional Auto-GO notification setup failed:", error);
+      showInfo("通知を設定できませんでしたが、Auto-GOはこのまま利用できます。");
+    } finally {
+      window.syncAutoGoPushBanner();
     }
   };
 
-  // Auto-GOモーダルが開かれたタイミングでバナー状態を最新化
-  document.addEventListener("click", function(e) {
-    if (e.target && e.target.closest && e.target.closest('[onclick*="openAutoGoModal"]')) {
+  document.addEventListener("click", function(event) {
+    if (event.target?.closest?.('[onclick*="openAutoGoModal"]')) {
       setTimeout(window.syncAutoGoPushBanner, 50);
     }
   });

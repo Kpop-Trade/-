@@ -3063,19 +3063,6 @@ window.triggerAutoGoRecruitmentCloseIfNeeded = function(poolId, poolData) {
         window.openProfileModal?.("address");
         return;
       }
-      // 通知ON済みでもトークン未保存のことがあるため、拒否せず再取得を試みる
-      const pushReady = typeof window.ensureAutoGoPushReady === "function"
-        ? await window.ensureAutoGoPushReady()
-        : (typeof Notification !== "undefined" && Notification.permission === "granted");
-      if (!pushReady) {
-        const pushBox = document.getElementById("ag-push-req-box");
-        const pushMessage = document.getElementById("ag-push-required-message");
-        if (pushMessage) pushMessage.textContent = "企画成立後の購入URL通知や発送期限のお知らせを受け取るため、プッシュ通知をオンにしてから申し込んでください";
-        window.syncAutoGoPushBanner?.();
-        pushBox?.scrollIntoView({ behavior: "smooth", block: "center" });
-        showToast("先に通知をオンにしてください", "error");
-        return;
-      }
       const minCompletedTrades = Number(currentPoolData?.minCompletedTrades) || 0;
       if (minCompletedTrades > 0) {
         const tradesSnap = await refs.getDocs(refs.query(
@@ -3509,18 +3496,6 @@ window.triggerAutoGoRecruitmentCloseIfNeeded = function(poolId, poolData) {
   };
 
   window.submitAutoGoReveal = async function(button) {
-    if (revealSubmitting) return;
-    if (typeof Notification === "undefined" || Notification.permission !== "granted") {
-      if (typeof showToast === "function") {
-        showToast("Auto-GOへの申し込みにはプッシュ通知のONが必須です", "error");
-      }
-      if (typeof window.requestAutoGoPushPermission === "function") {
-        await window.requestAutoGoPushPermission();
-      }
-      if (typeof Notification === "undefined" || Notification.permission !== "granted") {
-        return;
-      }
-    }
     if (revealSubmitting) return;
     const form = button?.closest("[data-auto-go-reveal-entry]");
     const poolId = form?.dataset.poolId || activePoolId;
