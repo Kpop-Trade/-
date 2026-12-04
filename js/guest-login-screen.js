@@ -1,0 +1,260 @@
+import { getApp } from "https://www.gstatic.com/firebasejs/10.8.0/firebase-app.js";
+import { getAuth, onAuthStateChanged } from "https://www.gstatic.com/firebasejs/10.8.0/firebase-auth.js";
+
+const SKIP_KEY = "kpop_login_gate_skipped";
+
+function skipped() {
+  try { return sessionStorage.getItem(SKIP_KEY) === "1"; }
+  catch (e) { return false; }
+}
+
+function ensureScreen() {
+  if (document.getElementById("guest-login-screen")) return;
+  const style = document.createElement("style");
+  style.id = "guest-login-screen-style";
+  style.textContent = `
+    #guest-login-screen {
+      position: fixed;
+      inset: 0;
+      z-index: 12000;
+      display: flex;
+      flex-direction: column;
+      align-items: center;
+      box-sizing: border-box;
+      overflow-y: auto;
+      background: #f5f5f5;
+      padding: calc(36px + env(safe-area-inset-top)) 16px calc(28px + env(safe-area-inset-bottom));
+      font-family: "Hiragino Sans", "Hiragino Kaku Gothic ProN", "Noto Sans JP", Meiryo, sans-serif;
+      -webkit-font-smoothing: antialiased;
+    }
+    #guest-login-screen[hidden] { display: none !important; }
+    #guest-login-screen .gl-logo {
+      display: flex;
+      flex-direction: column;
+      align-items: center;
+      gap: 10px;
+      margin: 8px 0 28px;
+      text-align: center;
+    }
+    #guest-login-screen .gl-logo img {
+      width: 72px;
+      height: 72px;
+      border-radius: 18px;
+      display: block;
+    }
+    #guest-login-screen .gl-word {
+      margin: 0;
+      color: #111111;
+      font-size: 32px;
+      font-weight: 800;
+      letter-spacing: -0.03em;
+      line-height: 1.15;
+    }
+    #guest-login-screen .gl-card {
+      width: 100%;
+      max-width: 400px;
+      box-sizing: border-box;
+      background: #ffffff;
+      border-radius: 12px;
+      padding: 28px 20px 22px;
+    }
+    #guest-login-screen .gl-lead {
+      margin: 0 0 14px;
+      text-align: center;
+      color: #8d8d8d;
+      font-size: 13px;
+      font-weight: 400;
+      line-height: 1.5;
+    }
+    #guest-login-screen .gl-register {
+      appearance: none;
+      -webkit-appearance: none;
+      width: 100%;
+      box-sizing: border-box;
+      margin: 0;
+      border: 0;
+      border-radius: 8px;
+      background: #0099e8;
+      color: #ffffff;
+      font-size: 16px;
+      font-weight: 700;
+      line-height: 1.2;
+      padding: 15px 16px;
+      cursor: pointer;
+    }
+    #guest-login-screen .gl-register:active { filter: brightness(0.96); }
+    #guest-login-screen .gl-divider {
+      display: flex;
+      align-items: center;
+      gap: 12px;
+      margin: 28px 0 18px;
+      color: #222222;
+      font-size: 14px;
+      font-weight: 700;
+      white-space: nowrap;
+    }
+    #guest-login-screen .gl-divider::before,
+    #guest-login-screen .gl-divider::after {
+      content: "";
+      flex: 1 1 auto;
+      height: 1px;
+      background: #e3e3e3;
+    }
+    #guest-login-screen .gl-google {
+      appearance: none;
+      -webkit-appearance: none;
+      position: relative;
+      width: 100%;
+      box-sizing: border-box;
+      margin: 0;
+      min-height: 48px;
+      border-radius: 8px;
+      border: 1px solid #ccc;
+      background: #ffffff;
+      color: #222222;
+      font-size: 15px;
+      font-weight: 500;
+      line-height: 1.2;
+      padding: 12px 44px;
+      cursor: pointer;
+      display: flex;
+      align-items: center;
+      justify-content: center;
+    }
+    #guest-login-screen .gl-google:active { background: #fafafa; }
+    #guest-login-screen .gl-google svg {
+      position: absolute;
+      left: 14px;
+      width: 20px;
+      height: 20px;
+      display: block;
+    }
+    #guest-login-screen .gl-skip {
+      appearance: none;
+      -webkit-appearance: none;
+      display: block;
+      margin: 22px auto 0;
+      padding: 6px 8px;
+      border: 0;
+      background: transparent;
+      color: #8a8a8a;
+      font-size: 13px;
+      font-weight: 400;
+      text-decoration: underline;
+      text-underline-offset: 3px;
+      cursor: pointer;
+    }
+    body.guest-login-auth-flow #terms-modal,
+    body.guest-login-auth-flow #pwa-modal,
+    body.guest-login-auth-flow #xlogin-help-modal {
+      z-index: 13050 !important;
+    }
+  `;
+  document.body.appendChild(style);
+
+  const root = document.createElement("div");
+  root.id = "guest-login-screen";
+  root.hidden = true;
+  root.setAttribute("role", "dialog");
+  root.setAttribute("aria-modal", "true");
+  root.setAttribute("aria-labelledby", "guest-login-title");
+  root.innerHTML = `
+    <div class="gl-logo">
+      <img src="./icon-192.png" alt="" width="72" height="72">
+      <h1 id="guest-login-title" class="gl-word">K-pop Trade</h1>
+    </div>
+    <div class="gl-card">
+      <p class="gl-lead">アカウントをお持ちでない方はこちら</p>
+      <button type="button" class="gl-register" id="guest-login-register">新規会員登録</button>
+      <div class="gl-divider">アカウントをお持ちの方</div>
+      <button type="button" class="gl-google" id="guest-login-google">
+        <svg viewBox="0 0 48 48" aria-hidden="true">
+          <path fill="#FFC107" d="M43.611 20.083H42V20H24v8h11.303C33.654 32.657 29.223 36 24 36c-6.627 0-12-5.373-12-12s5.373-12 12-12c3.059 0 5.842 1.154 7.961 3.039l5.657-5.657C34.046 6.053 29.268 4 24 4 12.955 4 4 12.955 4 24s8.955 20 20 20 20-8.955 20-20c0-1.341-.138-2.65-.389-3.917z"/>
+          <path fill="#FF3D00" d="M6.306 14.691l6.571 4.819C14.655 15.108 18.961 12 24 12c3.059 0 5.842 1.154 7.961 3.039l5.657-5.657C34.046 6.053 29.268 4 24 4 16.318 4 9.656 8.337 6.306 14.691z"/>
+          <path fill="#4CAF50" d="M24 44c5.166 0 9.86-1.977 13.409-5.192l-6.19-5.238C29.211 35.091 26.715 36 24 36c-5.202 0-9.619-3.317-11.283-7.946l-6.522 5.025C9.505 39.556 16.227 44 24 44z"/>
+          <path fill="#1976D2" d="M43.611 20.083H42V20H24v8h11.303a12.04 12.04 0 0 1-4.087 5.571l.003-.002 6.19 5.238C36.971 39.205 44 34 44 24c0-1.341-.138-2.65-.389-3.917z"/>
+        </svg>
+        <span>Googleでログイン</span>
+      </button>
+      <button type="button" class="gl-skip" id="guest-login-skip">スキップして見る</button>
+    </div>
+  `;
+  document.body.appendChild(root);
+  document.getElementById("guest-login-register").addEventListener("click", startGoogleLogin);
+  document.getElementById("guest-login-google").addEventListener("click", startGoogleLogin);
+  document.getElementById("guest-login-skip").addEventListener("click", skipScreen);
+}
+
+function screenEl() {
+  return document.getElementById("guest-login-screen");
+}
+
+function showScreen() {
+  ensureScreen();
+  const el = screenEl();
+  el.hidden = false;
+  el.setAttribute("aria-hidden", "false");
+  document.documentElement.classList.add("guest-login-open");
+  document.body.style.overflow = "hidden";
+}
+
+function hideScreen() {
+  const el = screenEl();
+  if (el) {
+    el.hidden = true;
+    el.setAttribute("aria-hidden", "true");
+  }
+  document.documentElement.classList.remove("guest-login-open");
+  document.body.classList.remove("guest-login-auth-flow");
+  document.body.style.overflow = "";
+}
+
+function skipScreen() {
+  try { sessionStorage.setItem(SKIP_KEY, "1"); } catch (e) {}
+  hideScreen();
+}
+
+function startGoogleLogin() {
+  document.body.classList.add("guest-login-auth-flow");
+  if (typeof window.loginWithGoogle === "function") {
+    window.loginWithGoogle();
+    return;
+  }
+  let tries = 0;
+  const timer = setInterval(function () {
+    tries += 1;
+    if (typeof window.loginWithGoogle === "function") {
+      clearInterval(timer);
+      window.loginWithGoogle();
+    } else if (tries > 40) {
+      clearInterval(timer);
+    }
+  }, 150);
+}
+
+function applyAuth(user) {
+  if (user) {
+    hideScreen();
+    return;
+  }
+  if (skipped()) {
+    hideScreen();
+    return;
+  }
+  showScreen();
+}
+
+function watchAuth(attempt) {
+  try {
+    const auth = getAuth(getApp());
+    onAuthStateChanged(auth, function (user) {
+      applyAuth(user);
+    });
+  } catch (error) {
+    if (attempt < 40) setTimeout(function () { watchAuth(attempt + 1); }, 200);
+    else console.warn("guest login screen: auth not ready", error);
+  }
+}
+
+ensureScreen();
+watchAuth(0);
