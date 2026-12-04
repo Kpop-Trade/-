@@ -446,6 +446,12 @@ service cloud.firestore {
           : resource.data.applicantId;
       }
 
+      function managedPaymentSellerId() {
+        return resource.data.get('isBuy', false) == true
+          ? resource.data.applicantId
+          : resource.data.ownerId;
+      }
+
       function managedPaymentLinkPath() {
         return /databases/$(database)/documents/trades/$(tradeId)/private/paymentLink;
       }
@@ -468,6 +474,8 @@ service cloud.firestore {
         let changed = request.resource.data.diff(resource.data).affectedKeys();
         return resource.data.get('paymentFlowVersion', 0) == 1
           && resource.data.paymentStatus == 'locked_by_admin'
+          && resource.data.status == 'shipping'
+          && resource.data.get('shipped', {}).get(managedPaymentSellerId(), false) == true
           && request.auth.uid == managedPaymentBuyerId()
           && changed.hasAll(['received', 'paymentStatus', 'status'])
           && changed.hasOnly(['received', 'paymentStatus', 'status', 'updatedAt'])
@@ -621,7 +629,15 @@ service cloud.firestore {
               !('shipped' in request.resource.data.diff(resource.data).affectedKeys()) ||
               (
                 request.resource.data.shipped.diff(resource.data.get('shipped', {})).affectedKeys().hasOnly([request.auth.uid]) &&
-                request.resource.data.shipped.get(request.auth.uid, false) is bool
+                request.resource.data.shipped.get(request.auth.uid, false) is bool &&
+                (
+                  resource.data.get('paymentFlowVersion', 0) != 1 ||
+                  (
+                    resource.data.status == 'shipping' &&
+                    resource.data.paymentStatus == 'locked_by_admin' &&
+                    request.auth.uid == managedPaymentSellerId()
+                  )
+                )
               )
             )
             && (
