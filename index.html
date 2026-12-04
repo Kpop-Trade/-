@@ -2211,7 +2211,10 @@ body.kp-ptr-dragging > footer {
   }
   #kpop-bottom-nav button.kpop-only-active {
     background: transparent !important;
-    color: #000000 !important;
+    color: #6b21a8 !important;
+  }
+  #kpop-bottom-nav button.kpop-only-active > span {
+    color: #6b21a8 !important;
   }
   #kpop-bottom-nav button.kpop-only-active::before {
     position: absolute;
@@ -2249,7 +2252,7 @@ body.kp-ptr-dragging > footer {
 })();
 </script>
 
-<nav id="kpop-bottom-nav" class="fixed bottom-4 left-1/2 -translate-x-1/2 z-50 w-[min(460px,calc(100%-24px))] rounded-full bg-white border border-black/[0.08] shadow-[0_8px_28px_rgba(0,0,0,0.08)] p-1.5 flex items-center justify-between gap-1">
+<nav id="kpop-bottom-nav" class="fixed left-1/2 -translate-x-1/2 w-[min(460px,calc(100%-24px))] rounded-full bg-white border border-black/[0.08] shadow-[0_8px_28px_rgba(0,0,0,0.08)] p-1.5 flex items-center justify-between gap-1" style="bottom:calc(env(safe-area-inset-bottom, 0px) + 8px);z-index:1001">
     <span id="nav-glass" aria-hidden="true"></span>
     <button id="nav-home" onclick="switchTab('home')" class="kpop-nav-btn relative flex-1 h-[54px] rounded-full flex flex-col items-center justify-center gap-0.5 text-[#111111] transition-all duration-200 active:scale-95">
       <svg class="w-6 h-6 mb-0.5" fill="currentColor" viewBox="0 0 24 24"><path d="M10 20v-6h4v6h5v-8h3L12 3 2 12h3v8z"/></svg>
@@ -12170,7 +12173,7 @@ function getAiCardVectors() {
 
 <!-- Auto-GO 専用ページ -->
 <div id="autogo-modal" class="hidden w-full">
-  <div class="mx-auto w-full max-w-5xl space-y-4 px-4 pb-28 pt-4">
+  <div class="mx-auto w-full max-w-5xl space-y-4 px-4 pt-4" style="padding-bottom:calc(88px + env(safe-area-inset-bottom, 0px))">
       <div id="ag-my-pool-switcher" class="ag-my-pool-switcher hidden" role="region" aria-label="参加中のAuto-GO企画"></div>
       <!-- Auto-GO 仕組み解説アコーディオン -->
       <div class="hidden">
