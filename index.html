@@ -920,7 +920,7 @@ body {
   let ptrCandidate = false;
   let ptrEngaged = false;
   let ptrTriggered = false;
-  let ptrThresholdHapticPlayed = false;
+  let hasTriggeredThresholdHaptic = false;
   let ptrPullDistance = 0;
   let ptrPendingDistance = 0;
   let ptrAnimationFrame = 0;
@@ -928,15 +928,23 @@ body {
   let indicator = null;
   let spinner = null;
 
-  const PULL_THRESHOLD = 65;
+  const PULL_THRESHOLD = 70;
   const HOLD_OFFSET = 56;
   const MAX_PULL_OFFSET = 130;
   const SPRING_TRANSITION_MS = 300;
   const SPRING_EASING = "cubic-bezier(0.22, 1, 0.36, 1)";
 
-  function triggerPullHaptic() {
+  function triggerHaptic() {
     try {
-      document.getElementById("haptic-label")?.click();
+      if (typeof window.triggerHaptic === "function") {
+        window.triggerHaptic("light");
+        return;
+      }
+    } catch (error) {
+      console.debug("Haptic feedback is unavailable:", error);
+    }
+    try {
+      document.getElementById("ios-haptic-label")?.click();
     } catch (error) {
       console.debug("Native haptic switch is unavailable:", error);
     }
@@ -946,7 +954,7 @@ body {
       console.debug("Vibration is unavailable:", error);
     }
   }
-  window.triggerHeavyHaptic = triggerPullHaptic;
+  window.triggerHeavyHaptic = triggerHaptic;
 
   function ensureIndicator() {
     if (indicator) return;
@@ -1106,7 +1114,7 @@ body {
   function finishGestureState() {
     ptrCandidate = false;
     ptrEngaged = false;
-    ptrThresholdHapticPlayed = false;
+    hasTriggeredThresholdHaptic = false;
     ptrPullDistance = 0;
     ptrPendingDistance = 0;
     ptrStartTarget = null;
@@ -1176,6 +1184,7 @@ body {
     indicator.classList.add("kp-ptr-visible", "kp-ptr-refreshing");
     Array.from(spinner.querySelectorAll("line")).forEach(bar => { bar.style.opacity = "0.9"; });
     applyPullTransform(HOLD_OFFSET);
+    triggerHaptic();
 
     let refreshError = null;
     try {
@@ -1214,7 +1223,7 @@ body {
     ptrStartTarget = e.target;
     ptrCandidate = true;
     ptrEngaged = false;
-    ptrThresholdHapticPlayed = false;
+    hasTriggeredThresholdHaptic = false;
     ptrPullDistance = 0;
   }, { passive: true });
 
@@ -1244,9 +1253,11 @@ body {
     schedulePullTransform(ptrPullDistance);
 
     const isOverThreshold = ptrPullDistance >= PULL_THRESHOLD;
-    if (isOverThreshold && !ptrThresholdHapticPlayed) {
-      triggerPullHaptic();
-      ptrThresholdHapticPlayed = true;
+    if (isOverThreshold && !hasTriggeredThresholdHaptic) {
+      triggerHaptic();
+      hasTriggeredThresholdHaptic = true;
+    } else if (!isOverThreshold) {
+      hasTriggeredThresholdHaptic = false;
     }
   }, { passive: false });
 
@@ -1261,11 +1272,6 @@ body {
     clearPendingFrame();
     ptrPullDistance = releasedDistance;
     if (ptrEngaged && releasedDistance > 0) applyPullTransform(releasedDistance);
-    if (releasedDistance >= PULL_THRESHOLD && !ptrThresholdHapticPlayed) {
-      triggerPullHaptic();
-      ptrThresholdHapticPlayed = true;
-    }
-
     if (ptrEngaged && getScrollTop(ptrScrollContainer) <= 0 &&
         (ptrScrollContainer || window.scrollY <= 0) &&
         releasedDistance >= PULL_THRESHOLD && dy > dx * 1.1) {
