@@ -686,10 +686,10 @@ function postsEmptyHtml(msg, hint, extraClass = "") {
     window.showToast = showToast;
 
     let hapticAudioContext = null;
-    window.triggerHaptic = function() {
+    window.triggerHaptic = function(mode) {
       if (typeof navigator !== "undefined" && typeof navigator.vibrate === "function") {
         try {
-          navigator.vibrate(25);
+          navigator.vibrate(mode === "light" ? 12 : 25);
         } catch (error) {
           console.debug("Vibration is unavailable:", error);
         }
@@ -700,6 +700,8 @@ function postsEmptyHtml(msg, hint, extraClass = "") {
       } catch (error) {
         console.debug("Native haptic switch is unavailable:", error);
       }
+
+      if (mode === "light") return;
 
       try {
         const AudioContextConstructor = window.AudioContext || window.webkitAudioContext;
@@ -5571,6 +5573,7 @@ document.addEventListener("DOMContentLoaded",()=>{const mi=document.getElementBy
       const azEl = document.getElementById("sell-status-azukari"); if (azEl) { azEl.innerText = "✅ 推奨決済方法"; azEl.className = "text-[11px] font-bold mt-1 text-green-600"; }
       setStatus("sell-status-push", !!(currentUser && localStorage.getItem(pushStorageKey())), "✅ オン", currentUser ? "オフ" : "ログインすると設定できます");
     }
+    window.renderSellTab = renderSellTab;
 
     const POST_IMAGE_SIMILARITY_THRESHOLD = 0.5;
     function normalizeImageSearchText(value) {
@@ -6247,7 +6250,10 @@ window.renderHomeThemeSections = function(entries, cardHtmlById) {
     function subscribePosts() { loadPosts(true); }
     window.loadMorePosts = function() { loadPosts(false); };
     window.loadMoreSearchPosts = function() { loadPosts(false); };
-    window.refreshPosts = async function() { await loadPosts(true); showToast("最新の情報に更新しました。", "info"); };
+    window.refreshPosts = async function(options = {}) {
+      await loadPosts(true);
+      if (!options.quiet) showToast("最新の情報に更新しました。", "info");
+    };
 
     function asUnitBoxes(list) {
       return (Array.isArray(list) ? list : []).map(function(b) {
@@ -14708,6 +14714,16 @@ window.buildAndDownloadCardPackZip = async function() {
       const sec = document.getElementById("mycards-section");
       return sec && !sec.classList.contains("hidden");
     }
+    window.refreshMyCardsView = async function() {
+      if (!isMyCardsPageOpen() || !currentUser) return;
+      await Promise.all([ensureCardPhotosLoaded(myCardsAlbum), ensureCatalogCardsLoaded()]);
+      renderMyCardsAlbumTabs();
+      renderMyCardsMemberTabs();
+      renderMyCardsList();
+      const pub = document.getElementById("mycards-public");
+      if (pub) pub.checked = !!userData.collectionPublic;
+      renderMyCardsShareStats();
+    };
     window.setMyCardsTab = function(tab) {
       myCardsTab = tab;
       document.getElementById("mycards-own-panel").classList.toggle("hidden", tab !== "own");
@@ -17356,6 +17372,7 @@ window._changeSavedBannerPhoto = function(idx, input) {
     if (typeof window.triggerHaptic === "function" && !window.triggerHaptic.__boosted) {
       const origHaptic = window.triggerHaptic;
       const boosted = function(pattern) {
+        if (pattern === "light") return origHaptic.apply(this, arguments);
         try {
           if (navigator.vibrate) {
             navigator.vibrate(Array.isArray(pattern) ? pattern.map(n => Math.max(45, n * 2)) : [50, 25, 65]);

@@ -686,40 +686,44 @@
 
 
 <style id="kp-ptr-style">
+html,
+body {
+  overscroll-behavior-y: contain;
+}
 #kp-ptr-indicator {
   position: fixed;
-  top: -56px;
+  top: calc(-48px - env(safe-area-inset-top, 0px));
   left: 50%;
-  transform: translateX(-50%);
-  z-index: 9999;
+  z-index: 10001;
   display: flex;
+  width: 40px;
+  height: 40px;
   align-items: center;
-  gap: 8px;
-  padding: 8px 16px;
-  border-radius: 9999px;
-  background: rgba(255, 255, 255, 0.96);
-  border: 1px solid rgba(147, 51, 234, 0.22);
-  box-shadow: 0 8px 24px rgba(15, 23, 42, 0.14);
-  color: #6b21a8;
-  font-size: 12px;
-  font-weight: 800;
-  transition: top 0.2s cubic-bezier(0.22, 1, 0.36, 1), opacity 0.2s ease;
+  justify-content: center;
+  border-radius: 50%;
+  background: #ffffff;
+  box-shadow: 0 2px 8px rgba(0, 0, 0, 0.15);
+  transform: translateX(-50%) scale(0.88);
+  transition: top 0.16s cubic-bezier(0.22, 1, 0.36, 1), opacity 0.14s ease, transform 0.14s ease;
   opacity: 0;
   pointer-events: none;
 }
 #kp-ptr-indicator.kp-ptr-visible {
   opacity: 1;
+  transform: translateX(-50%) scale(1);
 }
 #kp-ptr-spinner {
-  width: 15px;
-  height: 15px;
-  border: 2.2px solid rgba(147, 51, 234, 0.25);
-  border-top-color: #7e22ce;
+  width: 19px;
+  height: 19px;
+  border: 2px solid #d1d5db;
+  border-top-color: #4b5563;
   border-radius: 50%;
-  transition: transform 0.12s linear;
+  transition: transform 0.1s linear;
 }
 #kp-ptr-indicator.kp-ptr-refreshing #kp-ptr-spinner {
-  animation: kpPtrSpin 0.7s linear infinite;
+  border-color: #d1d5db;
+  border-top-color: #374151;
+  animation: kpPtrSpin 0.65s linear infinite;
 }
 @keyframes kpPtrSpin {
   to { transform: rotate(360deg); }
@@ -729,23 +733,40 @@
 (function() {
   let ptrStartY = 0;
   let ptrStartX = 0;
+  let ptrStartTarget = null;
   let ptrCandidate = false;
   let ptrEngaged = false;
   let ptrTriggered = false;
+  let ptrOverThreshold = false;
   let indicator = null;
   let spinner = null;
-  let label = null;
 
-  const THRESHOLD_DY = 125;
+  const THRESHOLD_DY = 65;
+  const HIDDEN_TOP = "-48px";
+  const HOLD_TOP = 64;
 
   function ensureIndicator() {
     if (indicator) return;
     indicator = document.createElement("div");
     indicator.id = "kp-ptr-indicator";
-    indicator.innerHTML = '<span id="kp-ptr-spinner"></span><span id="kp-ptr-label">下にしっかり引いて更新</span>';
+    indicator.setAttribute("role", "status");
+    indicator.setAttribute("aria-live", "polite");
+    indicator.setAttribute("aria-label", "更新中");
+    indicator.innerHTML = '<span id="kp-ptr-spinner" aria-hidden="true"></span>';
     document.body.appendChild(indicator);
     spinner = document.getElementById("kp-ptr-spinner");
-    label = document.getElementById("kp-ptr-label");
+  }
+
+  function getScrollTop(target) {
+    let current = target;
+    while (current && current !== document.body && current !== document.documentElement) {
+      const style = window.getComputedStyle(current);
+      if (/(auto|scroll)/.test(style.overflowY) && current.scrollHeight > current.clientHeight + 1) {
+        return current.scrollTop;
+      }
+      current = current.parentElement;
+    }
+    return document.scrollingElement?.scrollTop || window.scrollY || 0;
   }
 
   function isInsideHorizontalScroller(target) {
@@ -767,9 +788,9 @@
     return false;
   }
 
-  function hasOpenModal() {
+  function hasBlockingOpenModal() {
     return Array.from(document.querySelectorAll(".fixed.inset-0, [id*='modal'], [id*='Modal']")).some(el => {
-      if (el.id === "kp-ptr-indicator") return false;
+      if (el.id === "kp-ptr-indicator" || el.id === "autogo-modal") return false;
       if (el.classList.contains("hidden") || el.style.display === "none") return false;
       const r = el.getBoundingClientRect();
       return r.width > 0 && r.height > 0;
@@ -779,74 +800,143 @@
   function resetIndicator() {
     ptrCandidate = false;
     ptrEngaged = false;
+    ptrOverThreshold = false;
+    ptrStartTarget = null;
     if (!indicator) return;
     indicator.classList.remove("kp-ptr-visible", "kp-ptr-refreshing");
-    indicator.style.top = "-56px";
+    indicator.style.top = `calc(${HIDDEN_TOP} - env(safe-area-inset-top, 0px))`;
     if (spinner) spinner.style.transform = "";
   }
 
+  function isVisible(id) {
+    const element = document.getElementById(id);
+    return !!element && !element.classList.contains("hidden") && window.getComputedStyle(element).display !== "none";
+  }
+
+  async function refreshVisibleData() {
+    const updates = [];
+    const postMenuVisible = isVisible("post-menu-section");
+    if ((isVisible("post-list-section") || postMenuVisible) && typeof window.refreshPosts === "function") {
+      const postsRefresh = window.refreshPosts({ quiet: true });
+      updates.push(postMenuVisible && typeof window.renderSellTab === "function"
+        ? Promise.resolve(postsRefresh).then(() => window.renderSellTab())
+        : postsRefresh);
+    }
+    if (isVisible("autogo-modal") && typeof window.__loadAutoGoPools === "function") {
+      updates.push(window.__loadAutoGoPools({ force: true }));
+    }
+    if (isVisible("mypage-section") && typeof window.renderRewards === "function") {
+      updates.push(window.renderRewards());
+    }
+    if (isVisible("mycards-section") && typeof window.refreshMyCardsView === "function") {
+      updates.push(window.refreshMyCardsView());
+    }
+    if (!updates.length && typeof window.refreshPosts === "function") {
+      updates.push(window.refreshPosts({ quiet: true }));
+    }
+    await Promise.all(updates);
+  }
+
+  function lightHaptic() {
+    if (typeof window.triggerHaptic === "function") window.triggerHaptic("light");
+  }
+
+  async function runRefresh() {
+    const startedAt = Date.now();
+    ptrTriggered = true;
+    ptrCandidate = false;
+    ptrEngaged = false;
+    ensureIndicator();
+    indicator.style.top = `calc(${HOLD_TOP}px + env(safe-area-inset-top, 0px))`;
+    indicator.classList.add("kp-ptr-visible", "kp-ptr-refreshing");
+    if (spinner) spinner.style.transform = "";
+
+    let refreshError = null;
+    try {
+      await refreshVisibleData();
+    } catch (error) {
+      refreshError = error;
+      console.error("Pull-to-refresh failed:", error);
+    }
+    await new Promise(resolve => setTimeout(resolve, Math.max(0, 500 - (Date.now() - startedAt))));
+    if (refreshError && typeof window.showToast === "function") {
+      window.showToast("最新データを更新できませんでした。時間をおいて再度お試しください。", "error");
+    }
+    lightHaptic();
+    resetIndicator();
+    ptrTriggered = false;
+  }
+
   document.addEventListener("touchstart", function(e) {
-    if (ptrTriggered || !e.touches || e.touches.length !== 1) return;
-    if (window.scrollY > 2 || hasOpenModal() || isInsideHorizontalScroller(e.target)) {
-      ptrCandidate = false;
-      ptrEngaged = false;
+    if (ptrTriggered) return;
+    if (!e.touches || e.touches.length !== 1) {
+      resetIndicator();
+      return;
+    }
+    if (getScrollTop(e.target) > 2 || hasBlockingOpenModal() || isInsideHorizontalScroller(e.target)) {
+      resetIndicator();
       return;
     }
     ptrStartY = e.touches[0].clientY;
     ptrStartX = e.touches[0].clientX;
+    ptrStartTarget = e.target;
     ptrCandidate = true;
     ptrEngaged = false;
+    ptrOverThreshold = false;
   }, { passive: true });
 
   document.addEventListener("touchmove", function(e) {
-    if (!ptrCandidate || ptrTriggered || !e.touches || e.touches.length !== 1) return;
-    if (window.scrollY > 2) {
+    if (!ptrCandidate || ptrTriggered) return;
+    if (!e.touches || e.touches.length !== 1) {
       resetIndicator();
       return;
     }
     const dy = e.touches[0].clientY - ptrStartY;
     const dx = Math.abs(e.touches[0].clientX - ptrStartX);
-
-    // 少しでも横方向（dx > 18px）または縦より横が優勢なら即キャンセル
-    if (dx > 18 || (dx > 8 && dx >= dy * 0.45)) {
+    if (getScrollTop(ptrStartTarget) > 2) {
       resetIndicator();
       return;
     }
 
-    // 明確にほぼ真下へ 24px 以上引いた場合のみ Pull-to-Refresh 状態に入る
-    if (dy >= 24 && dy > dx * 2.2) {
+    if (dy <= 0 || dx > 18 || (dx > 8 && dx >= dy * 0.45)) {
+      resetIndicator();
+      return;
+    }
+
+    if (dy > dx * 2.2) {
+      if (e.cancelable) e.preventDefault();
+    } else {
+      return;
+    }
+
+    if (dy >= 18) {
       ptrEngaged = true;
       ensureIndicator();
-      const clamped = Math.min(dy, 170);
-      const topPos = Math.min(18, -56 + (clamped - 24) * 0.52);
-      indicator.style.top = topPos + "px";
+      const clamped = Math.min(dy, 140);
+      const topPos = Math.min(HOLD_TOP, -20 + clamped * 1.3);
+      indicator.style.top = `calc(${topPos}px + env(safe-area-inset-top, 0px))`;
       indicator.classList.add("kp-ptr-visible");
       indicator.classList.remove("kp-ptr-refreshing");
-      if (spinner) spinner.style.transform = "rotate(" + Math.min(360, clamped * 2.5) + "deg)";
-      if (label) {
-        label.textContent = dy >= THRESHOLD_DY ? "離して更新" : "下にしっかり引いて更新";
+      if (spinner) spinner.style.transform = `rotate(${Math.min(360, clamped * 5)}deg)`;
+      const isOverThreshold = dy >= THRESHOLD_DY;
+      if (isOverThreshold && !ptrOverThreshold) {
+        lightHaptic();
       }
+      ptrOverThreshold = isOverThreshold;
     }
-  }, { passive: true });
+  }, { passive: false });
 
   document.addEventListener("touchend", function(e) {
     if (!ptrCandidate || ptrTriggered) {
-      resetIndicator();
       return;
     }
     const changed = e.changedTouches && e.changedTouches[0];
     const dy = changed ? (changed.clientY - ptrStartY) : 0;
     const dx = changed ? Math.abs(changed.clientX - ptrStartX) : 0;
 
-    if (ptrEngaged && window.scrollY <= 2 && dy >= THRESHOLD_DY && dy > dx * 2.2) {
-      ptrTriggered = true;
-      ensureIndicator();
-      indicator.style.top = "18px";
-      indicator.classList.add("kp-ptr-visible", "kp-ptr-refreshing");
-      if (label) label.textContent = "更新中...";
-      setTimeout(function() {
-        window.location.reload();
-      }, 180);
+    if (ptrEngaged && getScrollTop(ptrStartTarget) <= 2 && dy >= THRESHOLD_DY && dy > dx * 2.2) {
+      if (!ptrOverThreshold) lightHaptic();
+      runRefresh();
     } else {
       resetIndicator();
     }
@@ -2905,7 +2995,7 @@
   </div>
 
   <script src="./js/mycards-binder.js?v=20261121"></script>
-  <script type="module" src="./js/app-main.js?v=20261204-profile-setup-check"></script>
+  <script type="module" src="./js/app-main.js?v=20261204-ptr-haptics"></script>
   <script type="module" src="./js/guest-login-screen.js?v=20261204-front"></script>
 
   <div id="xlogin-help-modal" class="hidden fixed inset-0 z-[10040] modal-backdrop items-end sm:items-center justify-center p-3" style="padding-top: max(12px, env(safe-area-inset-top)); padding-bottom: max(12px, env(safe-area-inset-bottom));" onclick="if(event.target===this) closeGoogleLoginHelp()">
@@ -7061,7 +7151,10 @@ window.ILLIT_CARD_ALBUMS = ILLIT_CARD_ALBUMS;
 
     function subscribePosts() { loadPosts(true); }
     window.loadMorePosts = function() { loadPosts(false); };
-    window.refreshPosts = async function() { await loadPosts(true); showToast("最新の情報に更新しました。", "info"); };
+    window.refreshPosts = async function(options = {}) {
+      await loadPosts(true);
+      if (!options.quiet) showToast("最新の情報に更新しました。", "info");
+    };
 
     function asUnitBoxes(list) {
       return (Array.isArray(list) ? list : []).map(function(b) {
