@@ -44,29 +44,22 @@
   });
 
   window.openAutoGoModal = function(poolId) {
-    var modal = document.getElementById("autogo-modal");
-    if (!modal) {
+    var page = document.getElementById("autogo-modal");
+    if (!page) {
       if (typeof showToast === "function") {
         showToast("Auto-GOの画面が見つかりませんでした", "error");
       }
       return;
     }
-    var termsConsent = document.getElementById("ag-terms-consent");
+    var termsConsent = document.getElementById("autog-terms-checkbox");
     if (termsConsent) termsConsent.checked = false;
     window.toggleAutoGoRulesConsent?.();
-    if (modal.parentElement !== document.body) {
-      document.body.appendChild(modal);
+    var content = document.getElementById("main-content");
+    if (content && page.parentElement !== content) {
+      content.appendChild(page);
     }
-    modal.classList.remove("hidden");
-    modal.classList.add("is-open");
-    modal.style.setProperty("display", "flex", "important");
-    modal.style.setProperty("visibility", "visible", "important");
-    modal.style.setProperty("opacity", "1", "important");
-    modal.style.setProperty("pointer-events", "auto", "important");
-    modal.style.setProperty("position", "fixed", "important");
-    modal.style.setProperty("inset", "0px", "important");
-    modal.style.setProperty("z-index", "10000", "important");
-    document.body.style.overflow = "hidden";
+    if (typeof window.switchTab === "function") window.switchTab("autogo");
+    else page.classList.remove("hidden");
     if (poolId) window.__pendingAutoGoPoolId = poolId;
 
     // キャッシュ済みなら即描画（待ち時間を短縮）
@@ -130,11 +123,9 @@
     loadPools();
   };
   window.closeAutoGoModal = function() {
-    var modal = document.getElementById("autogo-modal");
-    if (!modal) return;
-    modal.classList.add("hidden");
-    modal.classList.remove("is-open");
-    modal.style.setProperty("display", "none", "important");
-    document.body.style.overflow = "";
+    var page = document.getElementById("autogo-modal");
+    if (!page) return;
+    if (typeof window.switchTab === "function") window.switchTab("home");
+    else page.classList.add("hidden");
   };
   // ホームヒーローの CTA は auto-go-home-hero.js がプール単位でバインドする

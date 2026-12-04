@@ -2869,7 +2869,7 @@ window.triggerAutoGoRecruitmentCloseIfNeeded = function(poolId, poolData) {
     if (!grid) return;
     const caps = currentPoolData.memberCaps || {};
     const counts = currentPoolData.memberCounts || {};
-    const termsAgreed = document.getElementById("ag-terms-consent")?.checked === true;
+    const termsAgreed = document.getElementById("autog-terms-checkbox")?.checked === true;
     const unitPrice = autoGoUnitPrice(currentPoolData);
     const priceHint = unitPrice > 0
       ? `成立後に各自購入 · 目安 ¥${unitPrice.toLocaleString("ja-JP")}`
@@ -2895,7 +2895,7 @@ window.triggerAutoGoRecruitmentCloseIfNeeded = function(poolId, poolData) {
                 ? "bg-gray-200 text-gray-400 cursor-not-allowed"
                 : "bg-gradient-to-r from-pink-500 to-rose-500 text-white shadow-md active:scale-[0.98]"
             }" style="position:relative;z-index:6;touch-action:manipulation;">
-            ${isFull ? "満枠" : (userAtEntryLimit ? "1人あたり上限" : (recruitmentClosed ? "受付終了" : "この枠で予約"))}
+            ${isFull ? "満枠" : (userAtEntryLimit ? "1人あたり上限" : (recruitmentClosed ? "受付終了" : "予約"))}
           </button>
         </div>
         <div class="mt-2 h-1.5 rounded-full bg-gray-100 overflow-hidden">
@@ -2920,7 +2920,7 @@ window.triggerAutoGoRecruitmentCloseIfNeeded = function(poolId, poolData) {
   };
 
   window.toggleAutoGoRulesConsent = function() {
-    const termsAgreed = document.getElementById("ag-terms-consent")?.checked === true;
+    const termsAgreed = document.getElementById("autog-terms-checkbox")?.checked === true;
     document.querySelectorAll("#ag-member-grid button[onclick*='reserveAutoGoMember']").forEach(button => {
       const unavailable = button.dataset.unavailable === "true";
       const disabled = unavailable || !termsAgreed;
@@ -2949,7 +2949,7 @@ window.triggerAutoGoRecruitmentCloseIfNeeded = function(poolId, poolData) {
   window.closeAutoGoTerms = function(agree = false) {
     const modal = document.getElementById("ag-terms-modal");
     if (agree) {
-      const checkbox = document.getElementById("ag-terms-consent");
+      const checkbox = document.getElementById("autog-terms-checkbox");
       if (checkbox) checkbox.checked = true;
     }
     if (modal) {
@@ -2958,6 +2958,14 @@ window.triggerAutoGoRecruitmentCloseIfNeeded = function(poolId, poolData) {
     }
     if (agree) window.toggleAutoGoRulesConsent();
   };
+  const autoGoTermsButton = document.getElementById("open-autog-terms-btn");
+  if (autoGoTermsButton) {
+    autoGoTermsButton.addEventListener("click", (event) => {
+      event.preventDefault();
+      event.stopPropagation();
+      window.openAutoGoTerms();
+    });
+  }
 
   window.submitAutoGoLotteryAddress = async function(button) {
     const form = button && button.closest("[data-ag-lottery-address-form]");
@@ -3275,7 +3283,7 @@ window.triggerAutoGoRecruitmentCloseIfNeeded = function(poolId, poolData) {
   };
 
   async function submitAutoGoMemberReservation(memberName) {
-    const termsAgreed = document.getElementById("ag-terms-consent")?.checked === true;
+    const termsAgreed = document.getElementById("autog-terms-checkbox")?.checked === true;
     const agreedAddressDisclosure = termsAgreed &&
       autoGoLotteryApplies(activePoolId, currentPoolData) &&
       !!autoGoLotterySettings.prizeTitle.trim();

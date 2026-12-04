@@ -1467,9 +1467,11 @@ window.triggerHeartPop = function(button) {
       const mycardsSec = document.getElementById("mycards-section");
       const mypageSec = document.getElementById("mypage-section");
       const adminSec = document.getElementById("admin-section");
+      const autoGoPage = document.getElementById("autogo-modal");
       if (mycardsSec) mycardsSec.classList.toggle("hidden", tab !== 'mycards');
       if (mypageSec) mypageSec.classList.toggle("hidden", tab !== 'mypage');
       if (adminSec) adminSec.classList.toggle("hidden", tab !== 'admin');
+      if (autoGoPage) autoGoPage.classList.toggle("hidden", tab !== 'autogo');
       const fab = document.getElementById("sell-fab");
       fab.classList.toggle("hidden", tab !== 'post');
       fab.classList.toggle("flex", tab === 'post');
@@ -1491,7 +1493,7 @@ window.triggerHeartPop = function(button) {
       setNav("nav-home", tab === 'home');
       setNav("nav-likes", tab === 'likes', "text-pink-500");
       setNav("nav-post", tab === 'post');
-      setNav("nav-autogo", false);
+      setNav("nav-autogo", tab === 'autogo');
       setNav("nav-mypage", tab === 'mypage' || tab === 'mycards');
       const activeNavId = tab === 'mycards' ? "nav-mypage" : `nav-${tab}`;
       document.querySelectorAll("#kpop-bottom-nav .kpop-nav-btn").forEach((button) => {
