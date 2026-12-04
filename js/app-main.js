@@ -6208,7 +6208,7 @@ window.renderHomeThemeSections = function(entries, cardHtmlById) {
           return tsMillis(b.p.createdAt) - tsMillis(a.p.createdAt);
         });
       }
-      const cards = filtered.map(({ p, index }) => {
+      const cards = filtered.map(({ p, index }, position) => {
         const isLiked = likes.includes(p.id);
         const isSold = p.status === "traded";
         const dim = isExpired(p) || p.status === "closed" || isSold;
@@ -6222,14 +6222,15 @@ window.renderHomeThemeSections = function(entries, cardHtmlById) {
           ? `window.toggleSearchResultLike('${escapeHtml(p.id)}')`
           : `toggleDetailLikeFromCard('${escapeHtml(p.id)}')`;
 
-        const hasPhoto = p.photoCount && isJpegData(p.thumb);
+        const hasPhoto = p.photoCount && (isJpegData(p.thumb) || /^https?:\/\//i.test(String(p.thumb || "")));
+        const imageAttrs = position < 8 ? 'loading="eager" fetchpriority="high"' : 'loading="lazy" decoding="async"';
         const photoBlock = hasPhoto
-          ? `<img src="${p.thumb}" alt="" style="width:100%;height:100%;object-fit:cover;display:block;border-radius:10px;overflow:hidden" class="home-post-thumb ${isSold ? "opacity-50 grayscale" : ""}">`
+          ? `<img src="${escapeHtml(p.thumb)}" alt="" ${imageAttrs} style="width:100%;height:100%;object-fit:cover;display:block;border-radius:10px;overflow:hidden" class="home-post-thumb kpop-feed-image ${isSold ? "opacity-50 grayscale" : ""}">`
           : `<div style="width:100%;height:100%;display:block;border-radius:10px;overflow:hidden" class="bg-gradient-to-br from-purple-50 to-pink-50"></div>`;
         const cardStyle = "margin:0;padding:0;width:100%;height:100%;aspect-ratio:1/1;object-fit:cover;display:block;border-radius:10px;overflow:hidden";
 
         return `
-          <div ${cardAttributes} data-home-post-card style="${cardStyle}" class="relative cursor-pointer overflow-hidden rounded-[10px] bg-gray-50 ${dim ? "opacity-60" : ""}">
+          <div ${cardAttributes} data-post-card-id="${escapeHtml(p.id)}" data-home-post-card style="${cardStyle}" class="relative cursor-pointer overflow-hidden rounded-[10px] bg-gray-50 ${dim ? "opacity-60" : ""}">
             <div class="absolute inset-0 overflow-hidden">
               ${photoBlock}
               ${newRibbon}
@@ -6250,7 +6251,9 @@ window.renderHomeThemeSections = function(entries, cardHtmlById) {
         && kindFilter === "all" && selectedMember === "すべて" && !imageSearchState;
       if (shouldGroupHome && filtered.length && !postsLoadError && typeof window.renderHomeThemeSections === "function") {
         container.classList.add("home-theme-grouped");
-        container.innerHTML = window.renderHomeThemeSections(filtered, new Map(filtered.map((entry, index) => [entry.p.id, cards[index]])));
+        const markup = window.renderHomeThemeSections(filtered, new Map(filtered.map((entry, index) => [entry.p.id, cards[index]])));
+        if (window.SWR && window.SWR.renderMarkup) window.SWR.renderMarkup(container, markup);
+        else container.innerHTML = markup;
       } else {
         container.classList.remove("home-theme-grouped");
         const content = cards.length
@@ -6264,7 +6267,9 @@ window.renderHomeThemeSections = function(entries, cardHtmlById) {
               : isHomeFeed
                 ? homePostsEmptyHtml()
                 : postsEmptyHtml("条件に合う募集はありません", "フィルターを外すか、キーワードを変えてみてください");
-        container.innerHTML = `${postsLoadError ? postsErrorHtml("通信エラーが発生しました", postsLoadError.message || "再読み込みしてください") : ""}${content}`;
+        const markup = `${postsLoadError ? postsErrorHtml("通信エラーが発生しました", postsLoadError.message || "再読み込みしてください") : ""}${content}`;
+        if (window.SWR && window.SWR.renderMarkup) window.SWR.renderMarkup(container, markup);
+        else container.innerHTML = markup;
       }
       if (!isSearchResults) {
         renderSellTab();

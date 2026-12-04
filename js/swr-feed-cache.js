@@ -9,7 +9,14 @@
   var BANNER_MAX = 6;
   var BANNER_IMG_MAX = 180000;
   var BANNER_TOTAL_MAX = 700000;
+  var THUMB_DATA_MAX = 40000;
+  var AVATAR_DATA_MAX = 16000;
+  var IMAGE_BLOB_MAX = 80;
+  var IMAGE_BLOB_BYTES_MAX = 24000000;
   var SCHEMA = 2;
+  var imageBlobs = new Map();
+  var imageFetches = new Map();
+  var imageBlobBytes = 0;
   var DROP_KEYS = {
     imageVector: 1, vector: 1, embedding: 1, imageData: 1, dataUrl: 1,
     photos: 1, photoData: 1, full: 1, proofImage: 1, screenshot: 1,
@@ -42,7 +49,9 @@
       if (DROP_KEYS[key] || key.charAt(0) === "_") continue;
       if (key === "thumb" || key === "userPhoto" || key === "imageUrl" || key === "photo" || key === "icon") {
         var url = value[key];
+        var dataLimit = key === "thumb" ? THUMB_DATA_MAX : AVATAR_DATA_MAX;
         if (typeof url === "string" && /^https?:\/\//i.test(url) && url.length < 2000) out[key] = url;
+        else if (typeof url === "string" && url.length <= dataLimit && /^data:image\/(?:jpeg|png|webp|gif);base64,/i.test(url)) out[key] = url;
         continue;
       }
       var next = slimValue(value[key], depth + 1);
@@ -357,23 +366,217 @@
       .replace(/'/g, "\u0026#39;");
   }
 
+  function imageSource(img) {
+    var actual = img.getAttribute("src") || "";
+    var original = img.dataset.kpopImageSource || "";
+    var cached = original && imageBlobs.get(original);
+    if (img.dataset.kpopImageUsingBlob === "1" && cached && actual === cached.url) return original;
+    if (actual !== original) {
+      img.dataset.kpopImageUsingBlob = "";
+      img.dataset.kpopImageSource = actual;
+      img.dataset.kpopImageTracked = "";
+      return actual;
+    }
+    return original || actual;
+  }
+
+  function trimImageBlobs() {
+    var attempts = 0;
+    while (imageBlobs.size > IMAGE_BLOB_MAX || imageBlobBytes > IMAGE_BLOB_BYTES_MAX) {
+      var first = imageBlobs.entries().next().value;
+      if (!first) break;
+      var source = first[0];
+      var cached = first[1];
+      var inUse = Array.prototype.some.call(document.querySelectorAll("img"), function (img) {
+        return img.getAttribute("src") === cached.url;
+      });
+      imageBlobs.delete(source);
+      if (inUse) {
+        imageBlobs.set(source, cached);
+        if (++attempts >= imageBlobs.size) break;
+      } else {
+        imageBlobBytes -= cached.size;
+        URL.revokeObjectURL(cached.url);
+        attempts = 0;
+      }
+    }
+  }
+
+  function storeImageBlob(source, blob) {
+    if (!blob || !blob.size) return null;
+    var old = imageBlobs.get(source);
+    if (old) {
+      imageBlobBytes -= old.size;
+      URL.revokeObjectURL(old.url);
+      imageBlobs.delete(source);
+    }
+    var entry = { url: URL.createObjectURL(blob), size: blob.size };
+    imageBlobs.set(source, entry);
+    imageBlobBytes += entry.size;
+    trimImageBlobs();
+    return entry.url;
+  }
+
+  function preloadImage(source) {
+    if (!/^https?:\/\//i.test(source)) return Promise.resolve(null);
+    var cached = imageBlobs.get(source);
+    if (cached) {
+      imageBlobs.delete(source);
+      imageBlobs.set(source, cached);
+      return Promise.resolve(cached.url);
+    }
+    if (imageFetches.has(source)) return imageFetches.get(source);
+    var loading = fetch(source, { cache: "force-cache", mode: "cors" })
+      .then(function (response) {
+        if (!response.ok) return null;
+        return response.blob();
+      })
+      .then(function (blob) { return blob ? storeImageBlob(source, blob) : null; })
+      .catch(function () { return null; })
+      .finally(function () { imageFetches.delete(source); });
+    imageFetches.set(source, loading);
+    return loading;
+  }
+
+  function scanImages(root) {
+    if (!root) return;
+    var images = [];
+    if (root.nodeType === 1 && root.tagName === "IMG") images.push(root);
+    if (root.querySelectorAll) images = images.concat(Array.prototype.slice.call(root.querySelectorAll("img")));
+    images.forEach(function (img) {
+      var source = imageSource(img);
+      if (!source) return;
+      if (img.dataset.kpopImageTracked !== source) {
+        img.dataset.kpopImageTracked = source;
+        img.addEventListener("load", function () {
+          if (img.classList.contains("kpop-feed-image") && imageSource(img) === source) img.classList.add("kpop-image-loaded");
+          preloadImage(source);
+        }, { once: true });
+        img.addEventListener("error", function () {
+          if (img.classList.contains("kpop-feed-image")) img.classList.remove("kpop-image-loaded");
+        }, { once: true });
+      }
+      if (img.complete && img.naturalWidth) {
+        if (img.classList.contains("kpop-feed-image")) img.classList.add("kpop-image-loaded");
+        if (/^https?:\/\//i.test(source)) preloadImage(source);
+      }
+      if (img.hasAttribute("srcset") || img.dataset.kpopImageUsingBlob === "1") return;
+      var cached = imageBlobs.get(source);
+      if (cached) {
+        img.dataset.kpopImageUsingBlob = "1";
+        img.setAttribute("src", cached.url);
+      }
+    });
+  }
+
+  function syncImageAttributes(current, next) {
+    var source = imageSource(current);
+    var currentSrc = current.getAttribute("src") || "";
+    var cached = imageBlobs.get(source);
+    var keepBlob = current.dataset.kpopImageUsingBlob === "1" && cached && currentSrc === cached.url;
+    var loaded = current.classList.contains("kpop-image-loaded") || (current.complete && current.naturalWidth > 0);
+    Array.prototype.slice.call(current.attributes).forEach(function (attr) {
+      if (attr.name === "src" || attr.name.indexOf("data-kpop-image-") === 0 || next.hasAttribute(attr.name)) return;
+      current.removeAttribute(attr.name);
+    });
+    Array.prototype.forEach.call(next.attributes, function (attr) {
+      if (attr.name !== "src" && attr.name.indexOf("data-kpop-image-") !== 0) current.setAttribute(attr.name, attr.value);
+    });
+    current.dataset.kpopImageSource = source;
+    current.dataset.kpopImageTracked = source;
+    current.dataset.kpopImageUsingBlob = keepBlob ? "1" : "";
+    current.setAttribute("src", keepBlob ? cached.url : currentSrc);
+    if (loaded) current.classList.add("kpop-image-loaded");
+  }
+
+  function renderMarkup(container, markup) {
+    if (!container) return;
+    var template = document.createElement("template");
+    template.innerHTML = String(markup || "");
+    var existing = new Map();
+    container.querySelectorAll("[data-post-card-id]").forEach(function (card) {
+      var id = card.getAttribute("data-post-card-id");
+      if (id) existing.set(id, card);
+    });
+    template.content.querySelectorAll("[data-post-card-id]").forEach(function (nextCard) {
+      var id = nextCard.getAttribute("data-post-card-id");
+      var oldCard = existing.get(id);
+      if (!id || !oldCard) return;
+      var oldImages = new Map();
+      oldCard.querySelectorAll("img").forEach(function (img) {
+        var src = imageSource(img);
+        if (!oldImages.has(src)) oldImages.set(src, []);
+        oldImages.get(src).push(img);
+      });
+      nextCard.querySelectorAll("img").forEach(function (img) {
+        var matches = oldImages.get(img.getAttribute("src") || "");
+        if (matches && matches.length) {
+          var current = matches.shift();
+          syncImageAttributes(current, img);
+          img.replaceWith(current);
+        }
+      });
+      Array.prototype.slice.call(oldCard.attributes).forEach(function (attr) {
+        if (!nextCard.hasAttribute(attr.name)) oldCard.removeAttribute(attr.name);
+      });
+      Array.prototype.forEach.call(nextCard.attributes, function (attr) {
+        oldCard.setAttribute(attr.name, attr.value);
+      });
+      oldCard.replaceChildren.apply(oldCard, Array.prototype.slice.call(nextCard.childNodes));
+      nextCard.replaceWith(oldCard);
+      existing.delete(id);
+    });
+    container.replaceChildren.apply(container, Array.prototype.slice.call(template.content.childNodes));
+    scanImages(container);
+  }
+
+  window.KpopImageCache = {
+    scan: scanImages,
+    preload: preloadImage,
+    get: function (source) {
+      var cached = imageBlobs.get(source);
+      return cached ? cached.url : null;
+    }
+  };
+  if ("serviceWorker" in navigator && /^https?:$/.test(location.protocol)) {
+    navigator.serviceWorker.register("/firebase-messaging-sw.js", { scope: "/", updateViaCache: "none" })
+      .catch(function (error) { console.warn("Image cache service worker registration failed:", error); });
+  }
+  if (window.MutationObserver && document.documentElement) {
+    var imageObserver = new MutationObserver(function (records) {
+      records.forEach(function (record) {
+        if (record.type === "attributes") scanImages(record.target);
+        else Array.prototype.forEach.call(record.addedNodes, scanImages);
+      });
+    });
+    imageObserver.observe(document.documentElement, {
+      childList: true,
+      subtree: true,
+      attributes: true,
+      attributeFilter: ["src"]
+    });
+    scanImages(document.documentElement);
+  }
+
   function paintPosts() {
     var posts = readPosts();
     var container = document.getElementById("posts-container");
     if (!posts || !container) return false;
     window.__swrBootPosts = posts;
-    var html = posts.slice(0, 60).map(function (post) {
+    var html = posts.slice(0, 60).map(function (post, index) {
       var price = Number(post.price || post.startPrice || post.startingPrice || 0);
       var priceText = price > 0 ? "¥" + price.toLocaleString("ja-JP") : "交換";
-      var thumb = typeof post.thumb === "string" && /^https?:\/\//i.test(post.thumb) ? post.thumb : "";
+      var thumb = typeof post.thumb === "string" && (/^https?:\/\//i.test(post.thumb) || /^data:image\/(?:jpeg|png|webp|gif);base64,/i.test(post.thumb)) ? post.thumb : "";
+      var imageAttrs = index < 8 ? 'loading="eager" fetchpriority="high"' : 'loading="lazy" decoding="async"';
       var photo = thumb
-        ? '<img src="' + esc(thumb) + '" alt="" style="width:100%;height:100%;object-fit:cover;display:block">'
+        ? '<img src="' + esc(thumb) + '" alt="" class="kpop-feed-image" ' + imageAttrs + ' style="width:100%;height:100%;object-fit:cover;display:block">'
         : '<div style="width:100%;height:100%;background:linear-gradient(135deg,#faf5ff,#fce7f3)"></div>';
-      return '<div data-home-post-card data-swr-cached="1" style="margin:0;padding:0;width:100%;height:100%;aspect-ratio:1/1;display:block;border-radius:10px;overflow:hidden;position:relative;background:#f9fafb">' +
+      return '<div data-post-card-id="' + esc(post.id) + '" data-home-post-card data-swr-cached="1" style="margin:0;padding:0;width:100%;height:100%;aspect-ratio:1/1;display:block;border-radius:10px;overflow:hidden;position:relative;background:#f9fafb">' +
         photo + '<span class="price-badge">' + esc(priceText) + "</span></div>";
     }).join("");
     container.classList.remove("home-feed-loading");
-    container.innerHTML = html;
+    container.classList.remove("home-theme-grouped");
+    renderMarkup(container, html);
     window.__swrPostsPainted = true;
     return true;
   }
@@ -435,7 +638,7 @@
   }
 
   var style = document.createElement("style");
-  style.textContent = "@keyframes swrbar{from{background-position:0 0}to{background-position:200% 0}}";
+  style.textContent = "@keyframes swrbar{from{background-position:0 0}to{background-position:200% 0}}.kpop-feed-image{background-color:#F3F4F6;opacity:0;transition:opacity .18s ease-out}.kpop-feed-image.kpop-image-loaded{opacity:1}.kpop-feed-image.kpop-image-loaded.opacity-50{opacity:.5}";
   document.head.appendChild(style);
   if (document.readyState === "loading") document.addEventListener("DOMContentLoaded", boot);
   else boot();
@@ -453,6 +656,7 @@
     setSyncing: setSyncing,
     paintPosts: paintPosts,
     paintAutoGo: paintAutoGo,
-    slim: slimValue
+    slim: slimValue,
+    renderMarkup: renderMarkup
   };
 })();

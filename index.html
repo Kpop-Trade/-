@@ -2,7 +2,7 @@
 <!DOCTYPE html>
 <html lang="ja">
 <head><script src="./js/boot-globals.js?v=20261121"></script>
-  <script src="./js/swr-feed-cache.js?v=20261204-swr2"></script>
+  <script src="./js/swr-feed-cache.js?v=20261204-image-cache"></script>
   <meta charset="UTF-8">
   <meta name="viewport" content="width=device-width, initial-scale=1.0, maximum-scale=1.0, user-scalable=no, viewport-fit=cover">
   <script src="./js/boot-error-overlay.js?v=20261202ag-load-fix"></script>
@@ -3500,7 +3500,7 @@ body {
   </div>
 
   <script src="./js/mycards-binder.js?v=20261121"></script>
-  <script type="module" src="./js/app-main.js?v=20261205-home-campaign-ag-lottery"></script>
+  <script type="module" src="./js/app-main.js?v=20261204-image-cache"></script>
   <script type="module" src="./js/guest-login-screen.js?v=20261204-profile-setup-removed"></script>
 
   <div id="xlogin-help-modal" class="hidden fixed inset-0 z-[10040] modal-backdrop items-end sm:items-center justify-center p-3" style="padding-top: max(12px, env(safe-area-inset-top)); padding-bottom: max(12px, env(safe-area-inset-bottom));" onclick="if(event.target===this) closeGoogleLoginHelp()">
@@ -7760,7 +7760,7 @@ window.ILLIT_CARD_ALBUMS = ILLIT_CARD_ALBUMS;
           return tsMillis(b.p.createdAt) - tsMillis(a.p.createdAt);
         });
       }
-      const cards = filtered.map(({ p, index }) => {
+      const cards = filtered.map(({ p, index }, position) => {
         const isLiked = likes.includes(p.id);
         const isSold = p.status === "traded";
         const dim = isExpired(p) || p.status === "closed" || isSold;
@@ -7768,14 +7768,15 @@ window.ILLIT_CARD_ALBUMS = ILLIT_CARD_ALBUMS;
         const price = Number(p.price || p.startPrice || p.startingPrice || 0);
         const priceText = price > 0 ? "¥" + price.toLocaleString() : "交換";
 
-        const hasPhoto = p.photoCount && isJpegData(p.thumb);
+        const hasPhoto = p.photoCount && (isJpegData(p.thumb) || /^https?:\/\//i.test(String(p.thumb || "")));
+        const imageAttrs = position < 8 ? 'loading="eager" fetchpriority="high"' : 'loading="lazy" decoding="async"';
         const photoBlock = hasPhoto
-          ? `<img src="${p.thumb}" alt="" style="width:100%;height:100%;object-fit:cover;display:block;border-radius:10px;overflow:hidden" class="home-post-thumb ${isSold ? "opacity-50 grayscale" : ""}">`
+          ? `<img src="${escapeHtml(p.thumb)}" alt="" ${imageAttrs} style="width:100%;height:100%;object-fit:cover;display:block;border-radius:10px;overflow:hidden" class="home-post-thumb kpop-feed-image ${isSold ? "opacity-50 grayscale" : ""}">`
           : `<div style="width:100%;height:100%;display:block;border-radius:10px;overflow:hidden" class="bg-gradient-to-br from-purple-50 to-pink-50"></div>`;
         const cardStyle = "margin:0;padding:0;width:100%;height:100%;aspect-ratio:1/1;object-fit:cover;display:block;border-radius:10px;overflow:hidden";
 
         return `
-          <div onclick="openDetailModal(${index})" data-home-post-card style="${cardStyle}" class="relative cursor-pointer overflow-hidden rounded-[10px] bg-gray-50 ${dim ? "opacity-60" : ""}">
+          <div onclick="openDetailModal(${index})" data-post-card-id="${escapeHtml(p.id)}" data-home-post-card style="${cardStyle}" class="relative cursor-pointer overflow-hidden rounded-[10px] bg-gray-50 ${dim ? "opacity-60" : ""}">
             <div class="absolute inset-0 overflow-hidden">
               ${photoBlock}
               ${newRibbon}
@@ -7795,7 +7796,9 @@ window.ILLIT_CARD_ALBUMS = ILLIT_CARD_ALBUMS;
         && kindFilter === "all" && selectedMember === "すべて";
       if (shouldGroupHome && filtered.length && !postsLoadError && typeof window.renderHomeThemeSections === "function") {
         container.classList.add("home-theme-grouped");
-        container.innerHTML = window.renderHomeThemeSections(filtered, new Map(filtered.map((entry, index) => [entry.p.id, cards[index]])));
+        const markup = window.renderHomeThemeSections(filtered, new Map(filtered.map((entry, index) => [entry.p.id, cards[index]])));
+        if (window.SWR && window.SWR.renderMarkup) window.SWR.renderMarkup(container, markup);
+        else container.innerHTML = markup;
       } else {
         container.classList.remove("home-theme-grouped");
         const content = cards.length
@@ -7808,7 +7811,9 @@ window.ILLIT_CARD_ALBUMS = ILLIT_CARD_ALBUMS;
         const errorNotice = postsLoadError
           ? `<div class="posts-status col-span-full p-4 m-2 bg-red-100 text-red-700 text-sm rounded-xl border border-red-300 text-center font-bold">⚠️ 通信エラーが発生しました<br><span class="text-xs font-normal">${escapeHtml(postsLoadError.message || "再読み込みしてください")}</span><br><button type="button" onclick="window._retriedInitialPosts=false; window.loadPosts && window.loadPosts(true)" class="mt-2 text-xs underline text-red-600">再読み込み</button></div>`
           : "";
-        container.innerHTML = errorNotice + content;
+        const markup = errorNotice + content;
+        if (window.SWR && window.SWR.renderMarkup) window.SWR.renderMarkup(container, markup);
+        else container.innerHTML = markup;
       }
       renderSellTab();
     }
