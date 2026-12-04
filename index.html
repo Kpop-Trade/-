@@ -107,8 +107,8 @@
     }
     body.home-tab #notif-btn svg,
     body.home-tab .header-icon-button svg {
-      width: 26px;
-      height: 26px;
+      width: 24px;
+      height: 24px;
     }
     body.home-tab #notif-btn svg [stroke],
     body.home-tab .header-icon-button svg [stroke] {
@@ -1647,16 +1647,16 @@ body {
       <div id="user-profile" class="kp-market-actions">
         <button id="notif-btn" type="button" onclick="openNotificationsModal()" onpointerdown="this.classList.add('holding')" onpointerup="this.classList.remove('holding')" onpointerleave="this.classList.remove('holding')" onpointercancel="this.classList.remove('holding')" aria-label="通知">
           <span class="notif-ring"></span>
-          <svg width="26" height="26" viewBox="0 0 24 24" fill="none" aria-hidden="true">
-            <circle cx="12" cy="3.5" r="1.5" stroke="currentColor" stroke-width="2"/>
-            <path d="M12 5v1.25M12 6.25A5.75 5.75 0 0 0 6.25 12v3.5c0 1.1-.4 2.1-1.25 2.75h14c-.85-.65-1.25-1.65-1.25-2.75V12A5.75 5.75 0 0 0 12 6.25Z" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"/>
-            <path d="M10 18.25c0 1.2.9 2 2 2s2-.8 2-2" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round"/>
+          <svg width="24" height="24" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
+            <path d="M10.2 5a1.8 1.8 0 1 1 3.6 0" />
+            <path d="M6.5 10.5a5.5 5.5 0 0 1 11 0v4l1.5 2.2a.8.8 0 0 1-.65 1.3H5.65a.8.8 0 0 1-.65-1.3L6.5 14.5v-4Z" />
+            <path d="M9.8 18a2.3 2.3 0 0 0 4.4 0" />
           </svg>
           <span id="notif-badge" class="hidden absolute -top-0.5 -right-0.5 bg-red-500 text-white text-[9px] font-bold rounded-full min-w-[16px] h-4 flex items-center justify-center px-1 border border-white">0</span>
         </button>
         <button type="button" class="header-icon-button" onclick="openTodoModal()" aria-label="やることリスト">
-          <svg width="26" height="26" viewBox="0 0 24 24" fill="none" aria-hidden="true">
-            <path d="M9.6 18.4a1.5 1.5 0 0 1-2.12 0l-3.7-3.7a1.5 1.5 0 0 1 0-2.12l.78-.78a1.5 1.5 0 0 1 2.12 0l1.86 1.86 7.48-7.48a1.5 1.5 0 0 1 2.12 0l.78.78a1.5 1.5 0 0 1 0 2.12l-9.32 9.32Z" fill="#ffffff" stroke="#333333" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"/>
+          <svg width="24" height="24" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
+            <polyline points="5 12.5 9.8 17.2 19.5 7.5" />
           </svg>
           <span id="todo-badge" class="hidden absolute -top-0.5 -right-0.5 bg-red-500 text-white text-[9px] font-bold rounded-full min-w-[16px] h-4 flex items-center justify-center px-1 border border-white">0</span>
         </button>
@@ -13068,7 +13068,7 @@ function getAiCardVectors() {
     const isHomeTop = !hasOpenOverlay && isHome && scrollTop <= 0;
     const currentColorCss = isHomeTop ? (topColorValue || "#007AFF") : colorString(currentColor);
     const iconProgress = Math.min(Math.max((progress - 0.78) / 0.22, 0), 1);
-    const iconColor = colorString(interpolateColor([255, 255, 255], [17, 24, 39], iconProgress));
+    const iconColor = colorString(interpolateColor([255, 255, 255], [34, 34, 34], iconProgress));
     const searchProgress = Math.min(progress / 0.78, 1);
     const searchColor = colorString(interpolateColor([255, 255, 255], [242, 244, 247], searchProgress));
     header.style.setProperty("--home-header-background", isHomeTop ? "transparent" : currentColorCss);
