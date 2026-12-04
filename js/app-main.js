@@ -804,6 +804,7 @@ window.triggerHeartPop = function(button) {
       badge.innerText = unread > 99 ? "99+" : unread;
       badge.classList.toggle("hidden", unread === 0);
     }
+    window.refreshNotificationBadge = function() { updateNotifBadge(); };
 
     function paintNotifTabs() {
       const all = inboxNotifications();
