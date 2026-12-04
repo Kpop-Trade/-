@@ -6892,7 +6892,7 @@ window.renderHomeThemeSections = function(entries, cardHtmlById) {
           const pillWrap = document.getElementById("detail-pricecut-pill-wrap");
       if (pillWrap) {
         if (p.isSell && (!currentUser || p.userId !== currentUser.uid)) {
-          pillWrap.innerHTML = `<button type="button" onclick="proposePriceCutById('${escapeHtml(p.id)}')" class="inline-flex items-center gap-1.5 rounded-full bg-[#f3f4f6] hover:bg-[#e9eaec] active:scale-95 transition px-4 py-2 text-[12px] font-bold text-[#333333]"><span class="w-4 h-4 rounded-full border border-[#555555] inline-flex items-center justify-center text-[10px] leading-none">¥</span><span>値下げ・条件相談</span></button>`;
+          pillWrap.innerHTML = `<button type="button" onclick="proposePriceCutById('${escapeHtml(p.id)}')" class="inline-flex items-center gap-1.5 rounded-full bg-[#efefef] hover:bg-[#e6e6e6] active:scale-95 transition px-4 py-2 text-[12px] font-bold text-[#333333]"><span class="w-4 h-4 rounded-full border border-[#555555] inline-flex items-center justify-center text-[10px] leading-none">¥</span><span>値下げ・条件相談</span></button>`;
         } else {
           pillWrap.innerHTML = "";
         }
