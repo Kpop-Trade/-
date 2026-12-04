@@ -2,8 +2,9 @@ import { getApp } from "https://www.gstatic.com/firebasejs/10.8.0/firebase-app.j
 import { getAuth, onAuthStateChanged, updateProfile } from "https://www.gstatic.com/firebasejs/10.8.0/firebase-auth.js";
 import { getFirestore, doc, getDoc, setDoc, serverTimestamp } from "https://www.gstatic.com/firebasejs/10.8.0/firebase-firestore.js";
 
-const SKIP_KEY = "kpop_login_gate_skipped";
+const SKIP_KEY = "kpop_login_gate_skipped_v2";
 const SIGNUP_KEY = "kpop_is_new_signup_flow";
+const AUTH_SEEN_KEY = "kpop_last_auth";
 const PROFILE_PHOTO = { maxSide: 300, quality: 0.72, maxChars: 90000 };
 const JPEG_DATA_RE = /^data:image\/jpeg;base64,[A-Za-z0-9+/=]+$/;
 
@@ -22,16 +23,35 @@ function skipped() {
 
 function signupFlow() {
   if (window.isNewSignupFlow) return true;
-  try { return sessionStorage.getItem(SIGNUP_KEY) === "1"; }
-  catch (e) { return false; }
+  try {
+    if (sessionStorage.getItem(SIGNUP_KEY) === "1") return true;
+    const started = Number(localStorage.getItem(SIGNUP_KEY) || 0);
+    if (started && Date.now() - started < 30 * 60 * 1000) return true;
+  } catch (e) {}
+  return false;
 }
 
 function setSignupFlow(on) {
   window.isNewSignupFlow = !!on;
   try {
-    if (on) sessionStorage.setItem(SIGNUP_KEY, "1");
-    else sessionStorage.removeItem(SIGNUP_KEY);
+    if (on) {
+      sessionStorage.setItem(SIGNUP_KEY, "1");
+      localStorage.setItem(SIGNUP_KEY, String(Date.now()));
+    } else {
+      sessionStorage.removeItem(SIGNUP_KEY);
+      localStorage.removeItem(SIGNUP_KEY);
+    }
   } catch (e) {}
+}
+
+function likelySignedIn() {
+  try { return localStorage.getItem(AUTH_SEEN_KEY) === "1"; }
+  catch (e) { return false; }
+}
+
+function rememberAuth(user) {
+  try { localStorage.setItem(AUTH_SEEN_KEY, user ? "1" : "0"); }
+  catch (e) {}
 }
 
 function cleanName(value) {
@@ -97,7 +117,7 @@ function ensureStyle() {
     #guest-login-screen, #signup-profile-screen {
       position: fixed;
       inset: 0;
-      z-index: 12000;
+      z-index: 1000000 !important;
       display: flex;
       flex-direction: column;
       align-items: center;
@@ -109,7 +129,7 @@ function ensureStyle() {
       -webkit-font-smoothing: antialiased;
       color: #222;
     }
-    #signup-profile-screen { z-index: 12500; }
+    #signup-profile-screen { z-index: 1000001 !important; }
     #guest-login-screen[hidden], #signup-profile-screen[hidden] { display: none !important; }
     #guest-login-screen .gl-logo, #signup-profile-screen .sp-logo {
       display: flex;
@@ -294,7 +314,7 @@ function ensureStyle() {
     body.guest-profile-open #terms-modal,
     body.guest-profile-open #pwa-modal,
     body.guest-profile-open #xlogin-help-modal {
-      z-index: 13050 !important;
+      z-index: 1000002 !important;
     }
   `;
   document.body.appendChild(style);
@@ -381,6 +401,14 @@ function ensureProfileScreen() {
   document.getElementById("signup-profile-form").addEventListener("submit", onProfileSubmit);
 }
 
+function dismissSplash() {
+  const splash = document.getElementById("app-splash-screen");
+  if (!splash) return;
+  splash.classList.add("is-hiding");
+  splash.style.display = "none";
+  splash.style.pointerEvents = "none";
+}
+
 function screenEl() {
   return document.getElementById("guest-login-screen");
 }
@@ -391,6 +419,7 @@ function profileEl() {
 
 function showScreen() {
   ensureScreen();
+  dismissSplash();
   const el = screenEl();
   el.hidden = false;
   el.setAttribute("aria-hidden", "false");
@@ -413,6 +442,7 @@ function hideScreen() {
 
 function showProfile() {
   ensureProfileScreen();
+  dismissSplash();
   const el = profileEl();
   el.hidden = false;
   el.setAttribute("aria-hidden", "false");
@@ -622,6 +652,7 @@ async function maybeShowProfile(user) {
 }
 
 function applyAuth(user) {
+  rememberAuth(user);
   if (user) {
     hideScreen();
     maybeShowProfile(user);
@@ -649,4 +680,5 @@ function watchAuth(attempt) {
 
 ensureScreen();
 ensureProfileScreen();
+if (!skipped() && !likelySignedIn()) showScreen();
 watchAuth(0);
