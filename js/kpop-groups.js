@@ -1,0 +1,274 @@
+(function () {
+  "use strict";
+
+  const GROUP_CATEGORIES = [
+    {
+      label: "ガールズ",
+      groups: [
+        "ILLIT", "LE SSERAFIM", "aespa", "IVE", "NewJeans", "TWICE",
+        "BLACKPINK", "BABYMONSTER", "NMIXX", "ITZY", "Kep1er", "ME:I",
+        "IS:SUE", "NiziU", "Hearts2Hearts"
+      ]
+    },
+    {
+      label: "ボーイズ",
+      groups: [
+        "Stray Kids", "SEVENTEEN", "TXT", "ENHYPEN", "BTS", "NCT",
+        "RIIZE", "BOYNEXTDOOR", "ZEROBASEONE", "TWS", "&TEAM", "TREASURE",
+        "ATEEZ", "THE BOYZ"
+      ]
+    },
+    { label: "その他", groups: ["その他 K-POP"] }
+  ];
+  const ALL_GROUPS = GROUP_CATEGORIES.flatMap((category) => category.groups);
+  const KNOWN_GROUPS = new Set(ALL_GROUPS);
+  const FAVORITES_KEY = "kpop-trade-favorite-groups-v1";
+  const FILTER_KEY = "kpop-trade-active-group-filter-v1";
+  const GROUP_MEMBERS = {
+    ILLIT: ["ユナ", "ミンジュ", "モカ", "ウォニ", "イロハ", "OT5"],
+    Hearts2Hearts: ["ジウ", "カルメン", "ユハ", "ステラ", "ジュウン", "エイナ", "イアン", "イェオン"]
+  };
+  let draftFavorites = [];
+  let isFirstVisit = false;
+
+  function escapeHtml(value) {
+    return String(value || "").replace(/[&<>"']/g, (character) => ({
+      "&": "&amp;",
+      "<": "&lt;",
+      ">": "&gt;",
+      '"': "&quot;",
+      "'": "&#39;"
+    })[character]);
+  }
+
+  function normalizeGroup(value) {
+    const group = String(value || "").trim();
+    if (!group || group === "指定なし") return "ILLIT";
+    return group === "その他" ? "その他 K-POP" : group;
+  }
+
+  function validGroup(value) {
+    const group = String(value || "").trim();
+    return group && group !== "すべて" && group.length <= 40;
+  }
+
+  function getFavorites() {
+    try {
+      const saved = JSON.parse(localStorage.getItem(FAVORITES_KEY) || "null");
+      if (!Array.isArray(saved)) return [];
+      return [...new Set(saved.map((group) => String(group || "").trim()).filter(validGroup))];
+    } catch (error) {
+      console.error("Favorite K-pop groups could not be loaded:", error);
+      return [];
+    }
+  }
+
+  function getChoices(extraGroup) {
+    const favorites = getFavorites();
+    const extra = String(extraGroup || "").trim();
+    return [...new Set([...favorites.filter((group) => !KNOWN_GROUPS.has(group)), ...ALL_GROUPS, ...(extra && !KNOWN_GROUPS.has(extra) ? [extra] : [])])];
+  }
+
+  function getInitialGroup() {
+    return getFavorites()[0] || "ILLIT";
+  }
+
+  function getActiveFilter() {
+    try {
+      const saved = String(localStorage.getItem(FILTER_KEY) || "");
+      if (saved === "すべて" || getChoices().includes(saved)) return saved;
+    } catch (error) {
+      console.error("Active group filter could not be loaded:", error);
+    }
+    return getFavorites()[0] || "すべて";
+  }
+
+  function setActiveFilter(group) {
+    const selected = group === "すべて" ? "すべて" : normalizeGroup(group);
+    if (selected !== "すべて" && !getChoices(selected).includes(selected)) return;
+    try {
+      localStorage.setItem(FILTER_KEY, selected);
+    } catch (error) {
+      console.error("Active group filter could not be saved:", error);
+      window.showToast?.("グループ絞り込みを保存できませんでした", "error");
+      return;
+    }
+    renderHomeTabs();
+    window.dispatchEvent(new CustomEvent("kpop-group-filter-change", { detail: { group: selected } }));
+  }
+
+  function renderHomeTabs() {
+    const host = document.getElementById("kpop-group-filter-tabs");
+    if (!host) return;
+    const favorites = getFavorites();
+    const order = [...favorites, "すべて", ...ALL_GROUPS.filter((group) => !favorites.includes(group))];
+    const active = getActiveFilter();
+    host.innerHTML = [...new Set(order)].map((group) =>
+      `<button type="button" class="kpop-group-chip${group === active ? " is-active" : ""}" data-kpop-group-filter="${escapeHtml(group)}" aria-pressed="${group === active}">${escapeHtml(group)}</button>`
+    ).join("");
+  }
+
+  function renderPreferenceGroups() {
+    const host = document.getElementById("kpop-group-preference-list");
+    if (!host) return;
+    host.innerHTML = GROUP_CATEGORIES.map((category) => `
+      <section class="kpop-group-category">
+        <h3>${escapeHtml(category.label)}</h3>
+        <div class="kpop-group-options">
+          ${category.groups.map((group) => {
+            const selected = draftFavorites.includes(group);
+            return `<button type="button" class="kpop-group-option${selected ? " is-selected" : ""}" data-kpop-pref-group="${escapeHtml(group)}" aria-pressed="${selected}">${escapeHtml(group)}</button>`;
+          }).join("")}
+        </div>
+      </section>
+    `).join("") + draftFavorites.filter((group) => !KNOWN_GROUPS.has(group)).map((group) =>
+      `<button type="button" class="kpop-group-option is-selected" data-kpop-pref-group="${escapeHtml(group)}" aria-pressed="true">${escapeHtml(group)} ×</button>`
+    ).join("");
+  }
+
+  function renderGroupOptions(selectedGroup) {
+    const selected = normalizeGroup(selectedGroup);
+    const groups = getChoices(selected);
+    return groups.map((group) =>
+      `<option value="${escapeHtml(group)}"${group === selected ? " selected" : ""}>${escapeHtml(group)}</option>`
+    ).join("");
+  }
+
+  function syncGroupSelects(preferredGroup, forcePreferred) {
+    const preferred = normalizeGroup(preferredGroup || getInitialGroup());
+    document.querySelectorAll("[data-kpop-group-select]").forEach((select) => {
+      const current = select.value;
+      const selected = !forcePreferred && getChoices().includes(current) ? current : preferred;
+      select.innerHTML = renderGroupOptions(selected);
+      if (!forcePreferred && getChoices().includes(current)) select.value = current;
+      else select.value = preferred;
+      syncMemberSelect(select);
+    });
+  }
+
+  function syncMemberSelect(groupSelect) {
+    const targetId = groupSelect.dataset.kpopMemberTarget;
+    const memberSelect = targetId && document.getElementById(targetId);
+    if (!memberSelect) return;
+    if (!memberSelect.dataset.defaultOptions) memberSelect.dataset.defaultOptions = memberSelect.innerHTML;
+    const current = memberSelect.value;
+    const group = normalizeGroup(groupSelect.value);
+    const members = GROUP_MEMBERS[group];
+    if (group === "ILLIT") {
+      memberSelect.innerHTML = memberSelect.dataset.defaultOptions;
+    } else {
+      memberSelect.innerHTML = '<option value="指定なし">指定なし</option>' +
+        (members || []).map((member) => `<option value="${escapeHtml(member)}">${escapeHtml(member)}</option>`).join("");
+    }
+    memberSelect.value = [...memberSelect.options].some((option) => option.value === current)
+      ? current
+      : memberSelect.options[0]?.value || "";
+  }
+
+  function openPreferences(initial) {
+    const modal = document.getElementById("kpop-group-onboarding");
+    if (!modal) return;
+    isFirstVisit = !!initial;
+    draftFavorites = initial ? [] : getFavorites();
+    renderPreferenceGroups();
+    modal.classList.remove("hidden");
+    document.body.classList.add("kpop-group-preferences-open");
+  }
+
+  function closePreferences() {
+    if (isFirstVisit) return;
+    document.getElementById("kpop-group-onboarding")?.classList.add("hidden");
+    document.body.classList.remove("kpop-group-preferences-open");
+  }
+
+  function savePreferences(skipSelection) {
+    if (skipSelection) draftFavorites = [];
+    const favorites = [...new Set(draftFavorites.filter(validGroup))];
+    const active = favorites[0] || "すべて";
+    try {
+      localStorage.setItem(FAVORITES_KEY, JSON.stringify(favorites));
+      localStorage.setItem(FILTER_KEY, active);
+    } catch (error) {
+      console.error("Favorite K-pop groups could not be saved:", error);
+      window.showToast?.("推しグループを保存できませんでした。ブラウザの保存設定をご確認ください。", "error");
+      return;
+    }
+    isFirstVisit = false;
+    document.getElementById("kpop-group-onboarding")?.classList.add("hidden");
+    document.body.classList.remove("kpop-group-preferences-open");
+    renderHomeTabs();
+    syncGroupSelects(favorites[0] || "ILLIT", true);
+    window.dispatchEvent(new CustomEvent("kpop-groups-updated", { detail: { favorites } }));
+    window.dispatchEvent(new CustomEvent("kpop-group-filter-change", { detail: { group: active } }));
+  }
+
+  window.KPOP_GROUP_CATEGORIES = GROUP_CATEGORIES;
+  window.KPOP_GROUPS = ALL_GROUPS;
+  window.KPOP_GROUP_MEMBERS = GROUP_MEMBERS;
+  window.getFavoriteKpopGroups = getFavorites;
+  window.getKpopGroupChoices = getChoices;
+  window.getKpopGroupOptionsHtml = renderGroupOptions;
+  window.getInitialKpopGroup = getInitialGroup;
+  window.getActiveKpopGroupFilter = getActiveFilter;
+  window.normalizeKpopGroup = normalizeGroup;
+  window.getKpopPostGroup = (post) => normalizeGroup(post?.kpopGroup);
+  window.getKpopGroupMembers = (group) => GROUP_MEMBERS[normalizeGroup(group)] || [];
+  window.setHomeKpopGroupFilter = setActiveFilter;
+  window.openKpopGroupPreferences = () => openPreferences(false);
+  window.closeKpopGroupPreferences = closePreferences;
+  window.saveKpopGroupPreferences = savePreferences;
+  window.toggleKpopGroupPreference = function (group) {
+    const selected = normalizeGroup(group);
+    draftFavorites = draftFavorites.includes(selected)
+      ? draftFavorites.filter((item) => item !== selected)
+      : [...draftFavorites, selected];
+    renderPreferenceGroups();
+  };
+  window.addKpopCustomGroupPreference = function () {
+    const input = document.getElementById("kpop-custom-group-input");
+    const group = String(input?.value || "").trim().slice(0, 40);
+    if (!group) return;
+    if (!draftFavorites.includes(group)) draftFavorites.push(group);
+    if (input) input.value = "";
+    renderPreferenceGroups();
+  };
+
+  function bindEvents() {
+    document.getElementById("kpop-group-filter-tabs")?.addEventListener("click", (event) => {
+      const button = event.target.closest("[data-kpop-group-filter]");
+      if (button) setActiveFilter(button.dataset.kpopGroupFilter);
+    });
+    document.getElementById("kpop-group-preference-list")?.addEventListener("click", (event) => {
+      const button = event.target.closest("[data-kpop-pref-group]");
+      if (button) window.toggleKpopGroupPreference(button.dataset.kpopPrefGroup);
+    });
+    document.getElementById("kpop-custom-group-add")?.addEventListener("click", window.addKpopCustomGroupPreference);
+    document.querySelectorAll("[data-kpop-group-select]").forEach((select) => {
+      select.addEventListener("change", () => syncMemberSelect(select));
+    });
+    document.getElementById("kpop-custom-group-input")?.addEventListener("keydown", (event) => {
+      if (event.key === "Enter") {
+        event.preventDefault();
+        window.addKpopCustomGroupPreference();
+      }
+    });
+    document.getElementById("kpop-group-onboarding")?.addEventListener("click", (event) => {
+      if (event.target.id === "kpop-group-onboarding" && !isFirstVisit) closePreferences();
+    });
+    renderHomeTabs();
+    syncGroupSelects();
+    window.addEventListener("kpop-groups-updated", () => syncGroupSelects());
+    try {
+      if (localStorage.getItem(FAVORITES_KEY) === null) openPreferences(true);
+    } catch (error) {
+      console.error("K-pop group onboarding state could not be read:", error);
+      openPreferences(true);
+    }
+  }
+
+  if (document.readyState === "loading") {
+    document.addEventListener("DOMContentLoaded", bindEvents, { once: true });
+  } else {
+    bindEvents();
+  }
+})();

@@ -307,7 +307,7 @@ window.ILLIT_CARD_ALBUMS = ILLIT_CARD_ALBUMS;
       want: "bg-pink-100 text-pink-700 border-pink-200"
     };
 
-    let currentUser = null, allPosts = [], unsubPosts = null, selectedMember = "すべて", kindFilter = "all", sortFilter = "random", bundleFilter = "all", searchText = "", activeOnly = false, currentDetailIndex = -1, imageSearchState = null, imageSearchToken = 0, imageSearchLoading = false, postImageVectorQueue = Promise.resolve(); window.currentUser = currentUser; window.currentUser = currentUser; window.currentUser = currentUser;
+    let currentUser = null, allPosts = [], unsubPosts = null, selectedMember = "すべて", selectedKpopGroup = window.getActiveKpopGroupFilter?.() || "すべて", kindFilter = "all", sortFilter = "random", bundleFilter = "all", searchText = "", activeOnly = false, currentDetailIndex = -1, imageSearchState = null, imageSearchToken = 0, imageSearchLoading = false, postImageVectorQueue = Promise.resolve(); window.currentUser = currentUser; window.currentUser = currentUser; window.currentUser = currentUser;
     window.getMyListingPosts = function() {
       if (!currentUser?.uid) return [];
       return allPosts
@@ -317,7 +317,8 @@ window.ILLIT_CARD_ALBUMS = ILLIT_CARD_ALBUMS;
           title: String(post.give || post.title || post.description || "出品中のカード"),
           image: String(post.thumb || post.imageUrl || post.imageURL || post.photoUrl || ""),
           member: String(post.member || post.memberName || ""),
-          status: String(post.status || "")
+          status: String(post.status || ""),
+          kpopGroup: window.normalizeKpopGroup?.(post.kpopGroup) || "ILLIT"
         }));
     };
     try {
@@ -456,7 +457,7 @@ function postsEmptyHtml(msg, hint, extraClass = "") {
     let currentDetailId = null, submittingSerial = false;
     let roomActionsKey = null, cancellingTrade = false;
     let pendingExchangePostIndex = -1, pendingExchangeSubmission = null, exchangeImageUrls = [], submittingExchangeApply = false;
-    let myCardsAlbum = "srm", myCardsMember = "ALL", myCardsTab = "own";
+    let myCardsAlbum = "srm", myCardsMember = "ALL", myCardsTab = "own", myCardsGroup = window.getInitialKpopGroup?.() || "ILLIT";
     let myCardsFilterMissingOnly = false;
     let myCardsFilterListingOnly = false;
     let cardPhotoCache = {}; // cardId -> jpeg dataURL
@@ -645,7 +646,8 @@ function postsEmptyHtml(msg, hint, extraClass = "") {
       const yen = "¥" + Number(p.price || 0).toLocaleString();
       const mem = (p.member && p.member !== "指定なし") ? p.member.split(" ")[0] : "";
       const memTag = mem ? "（" + mem + "）" : "";
-      const L = ["ILLIT アイリット " + (SHARE_HEAD[type] || "交換")];
+      const group = window.getKpopPostGroup?.(p) || "ILLIT";
+      const L = [group + " " + (SHARE_HEAD[type] || "交換")];
       if (type === "group_buy") {
         L.push(p.give + memTag, "", "🌟募集は" + p.target + "人のみ🌟", "");
         L.push("求 " + yen + (SHARE_SHIPPING[p.shipping] ? " ＋" + SHARE_SHIPPING[p.shipping] : ""));
@@ -666,7 +668,7 @@ function postsEmptyHtml(msg, hint, extraClass = "") {
       if (p.kind === "serial" && p.deadline) L.push("有効期限 " + p.deadline.slice(5).replace("-", "/"));
       if (p.description) L.push("", p.description);
       if (link) L.push("", "詳細・申込はこちら", link);
-      L.push("", "#ILLIT #アイリット " + (SHARE_TAG[type] || "#交換"));
+      L.push("", "#KPOP #トレカ交換 " + (SHARE_TAG[type] || "#交換"));
       return L.join("\n");
     }
     function dataUrlToFile(dataUrl, name) {
@@ -4602,12 +4604,20 @@ window.login = function() { if (typeof window.loginWithGoogle === "function") re
       const isSell = mode.endsWith("_sell") || mode === "buy";
       const isActualSell = mode.endsWith("_sell");
       const isExchange = mode === "exchange";
+      const _byId = (id) => document.getElementById(id);
+      const groupSelect = _byId("input-kpop-group");
+      if (groupSelect) {
+        groupSelect.innerHTML = typeof window.getKpopGroupOptionsHtml === "function"
+          ? window.getKpopGroupOptionsHtml(window.getInitialKpopGroup?.() || "ILLIT")
+          : '<option value="ILLIT">ILLIT</option>';
+        groupSelect.value = window.getInitialKpopGroup?.() || "ILLIT";
+        groupSelect.dispatchEvent(new Event("change", { bubbles: true }));
+      }
       let title = "商品の情報を入力";
       if (mode === "buy") title = "商品の情報を入力";
       else if (isExchange) title = "商品の情報を入力";
       else if (isActualSell) title = "商品の情報を入力";
 
-      const _byId = (id) => document.getElementById(id);
       if (_byId("post-modal-title")) _byId("post-modal-title").innerText = title;
       if (_byId("label-give")) {
         _byId("label-give").innerText = isBuy
@@ -4615,7 +4625,7 @@ window.login = function() { if (typeof window.loginWithGoogle === "function") re
           : (isActualSell ? "商品名" : "商品名（譲）");
       }
       if (_byId("input-give")) {
-        _byId("input-give").placeholder = isActualSell ? "40字以内" : "40字以内、例）ILLIT ミンジュ 封入トレカ";
+        _byId("input-give").placeholder = isActualSell ? "40字以内" : "40字以内、例）グループ名 メンバー名 封入トレカ";
         _byId("input-give").maxLength = 40;
       }
       if (_byId("label-want")) {
@@ -5196,6 +5206,7 @@ window.login = function() { if (typeof window.loginWithGoogle === "function") re
       const price = (isBuy || isSell) ? Number(priceInput ? priceInput.value : 0) : 0;
       const desc = descInput.value.trim().slice(0, 1000);
       const condition = conditionInput.value;
+      const kpopGroup = window.normalizeKpopGroup?.(document.getElementById("input-kpop-group")?.value) || "ILLIT";
       const isActualSellPost = postMode.endsWith("_sell");
       const isExchangePost = postMode === "exchange";
       const paymentMethod = isActualSellPost
@@ -5312,6 +5323,7 @@ window.login = function() { if (typeof window.loginWithGoogle === "function") re
             ? { isBulk: true, bulkSlots: JSON.parse(JSON.stringify(window.__bulkSlots)) }
             : { isBulk: false };
           const postData = {
+            kpopGroup: kpopGroup,
             isBulk: bulkExtra.isBulk,
             bulkSlots: bulkExtra.bulkSlots || [],
             kind: kind,
@@ -5352,7 +5364,7 @@ window.login = function() { if (typeof window.loginWithGoogle === "function") re
           await setDoc(ref, postData);
           campaignPostIds.push(ref.id);
           rememberListedPost(ref.id, {
-            kind: kind, isBuy: isBuy, isSell: isSell && !isBuy, member: member,
+            kind: kind, kpopGroup: kpopGroup, isBuy: isBuy, isSell: isSell && !isBuy, member: member,
             give: item.give, want: item.want, price: (isBuy || isSell) ? price : 0,
             paymentMethod: paymentMethod,
             privatePaymentInfoVersion: isActualSellPost
@@ -5468,12 +5480,12 @@ window.login = function() { if (typeof window.loginWithGoogle === "function") re
     window.submitSerialPost = async function() {
       if (submittingSerial || !(await checkDeviceLock())) return;
       const isSell = postMode === "sell", isBuy = postMode === "buy";
-      const member = document.getElementById("serial-member").value, give = document.getElementById("serial-give").value.trim(), want = document.getElementById("serial-want").value.trim(), price = Number(document.getElementById("serial-price").value), dl = document.getElementById("serial-deadline").value, note = document.getElementById("serial-note").value.trim().slice(0, 200);
+      const member = document.getElementById("serial-member").value, kpopGroup = window.normalizeKpopGroup?.(document.getElementById("serial-kpop-group")?.value) || "ILLIT", give = document.getElementById("serial-give").value.trim(), want = document.getElementById("serial-want").value.trim(), price = Number(document.getElementById("serial-price").value), dl = document.getElementById("serial-deadline").value, note = document.getElementById("serial-note").value.trim().slice(0, 200);
       if (!give || (!isBuy && !isSell && !want) || ((isBuy || isSell) && (!price || price <= 0)) || (dl && dl < todayStr())) return /* alert hidden */ console.log("正しく入力してください。");
       submittingSerial = true; const sbtn = document.getElementById("serial-submit-btn"); if (sbtn) sbtn.disabled = true;
       try {
         const serialRef = await addDoc(collection(db, "posts"), {
-          kind: "serial", isBuy, isSell, member, give, want: (isBuy || isSell) ? "" : want, price: (isBuy || isSell) ? price : 0,
+          kind: "serial", kpopGroup, isBuy, isSell, member, give, want: (isBuy || isSell) ? "" : want, price: (isBuy || isSell) ? price : 0,
           deadline: dl, description: note, status: "active",
           userId: currentUser.uid, userName: getMyDisplayName(), userPhoto: getMyProfilePhoto(),
           likesCount: 0, createdAt: serverTimestamp(),
@@ -5481,7 +5493,7 @@ window.login = function() { if (typeof window.loginWithGoogle === "function") re
           paymentMethod: "azukari"
         });
         rememberListedPost(serialRef.id, {
-          kind: "serial", isBuy, isSell, member, give, want: (isBuy || isSell) ? "" : want,
+          kind: "serial", kpopGroup, isBuy, isSell, member, give, want: (isBuy || isSell) ? "" : want,
           price: (isBuy || isSell) ? price : 0, deadline: dl, description: note, status: "active",
           userId: currentUser.uid, userName: getMyDisplayName(), likesCount: 0,
           createdAt: { seconds: Math.floor(Date.now() / 1000) }
@@ -5528,14 +5540,14 @@ window.login = function() { if (typeof window.loginWithGoogle === "function") re
     window.closeGroupPostModal = function() { document.getElementById("group-post-modal").classList.add("hidden"); };
     window.submitGroupPost = async function() {
       if (submittingGroup || processingPhotos || !(await checkDeviceLock())) return;
-      const member = document.getElementById("group-member").value, give = document.getElementById("group-give").value.trim(), price = Number(document.getElementById("group-price").value), target = Number(document.getElementById("group-target").value), bundle = document.getElementById("group-bundle").value, bundleNote = document.getElementById("group-bundle-note").value.trim().slice(0, 100), ship = document.getElementById("group-shipping").value, dl = document.getElementById("group-deadline").value, desc = document.getElementById("group-desc").value.trim().slice(0, 200);
+      const member = document.getElementById("group-member").value, kpopGroup = window.normalizeKpopGroup?.(document.getElementById("group-kpop-group")?.value) || "ILLIT", give = document.getElementById("group-give").value.trim(), price = Number(document.getElementById("group-price").value), target = Number(document.getElementById("group-target").value), bundle = document.getElementById("group-bundle").value, bundleNote = document.getElementById("group-bundle-note").value.trim().slice(0, 100), ship = document.getElementById("group-shipping").value, dl = document.getElementById("group-deadline").value, desc = document.getElementById("group-desc").value.trim().slice(0, 200);
       if (!give || !price || price <= 0 || !Number.isInteger(target) || target < 1 || target > 100) return /* alert hidden */ console.log("正しく入力してください。");
       if (!dl) return /* alert hidden */ console.log("募集締切を設定してください。");
       if (dl < todayStr()) return /* alert hidden */ console.log("締切は今日以降の日付を指定してください。");
       submittingGroup = true; const btn = document.getElementById("group-submit-btn"); btn.disabled = true; btn.innerText = "投稿中…";
       try {
         const ref = await addDoc(collection(db, "posts"), {
-          kind: "group", photoCount: postPhotos.length, thumb: postPhotos.length > 0 ? postPhotos[0].thumb : "",
+          kind: "group", kpopGroup, photoCount: postPhotos.length, thumb: postPhotos.length > 0 ? postPhotos[0].thumb : "",
           isBuy: false, member, give, want: "", price, target, bundle, bundleNote: bundle === "ng" ? "" : bundleNote,
           shipping: ship, deadline: dl, description: desc, status: "active", joinsCount: 0,
           userId: currentUser.uid, userName: getMyDisplayName(), userPhoto: getMyProfilePhoto(),
@@ -5546,7 +5558,7 @@ window.login = function() { if (typeof window.loginWithGoogle === "function") re
         for (let i = 0; i < postPhotos.length; i++) await addDoc(collection(db, "posts", ref.id, "photos"), { data: postPhotos[i].full, order: i, createdAt: serverTimestamp() });
         if (postPhotos[0]?.full) enqueuePostImageVector(ref.id, postPhotos[0].full);
         rememberListedPost(ref.id, {
-          kind: "group", isBuy: false, member, give, want: "", price, target, bundle,
+          kind: "group", kpopGroup, isBuy: false, member, give, want: "", price, target, bundle,
           bundleNote: bundle === "ng" ? "" : bundleNote, shipping: ship, deadline: dl,
           description: desc, status: "active", joinsCount: 0, photoCount: postPhotos.length,
           userId: currentUser.uid, userName: getMyDisplayName(), likesCount: 0,
@@ -5578,6 +5590,10 @@ window.login = function() { if (typeof window.loginWithGoogle === "function") re
     window.setMember = function(i) { selectedMember = MEMBERS[i]; renderFilters(); renderPosts(); };
     window.setKind = function(k) { kindFilter = k; renderFilters(); renderPosts(); };
         window.setBundle = function(k) { bundleFilter = k; renderFilters(); renderPosts(); };
+    window.addEventListener("kpop-group-filter-change", (event) => {
+      selectedKpopGroup = event.detail?.group || "すべて";
+      renderPosts();
+    });
     function readSearchHistory() {
       try {
         const items = JSON.parse(localStorage.getItem(SEARCH_HISTORY_KEY) || "[]");
@@ -6062,6 +6078,7 @@ document.addEventListener("DOMContentLoaded",()=>{const mi=document.getElementBy
       imageSearchLoading = false;
       updateImageSearchControls(false);
       selectedMember = "すべて"; kindFilter = "all"; sortFilter = "random"; bundleFilter = "all"; searchText = ""; activeOnly = false; searchEasyFilter = "all";
+      if (selectedKpopGroup !== "すべて") window.setHomeKpopGroupFilter?.("すべて");
       document.querySelectorAll("[data-home-feed-tab]").forEach((button) => {
         button.setAttribute("aria-selected", button.dataset.homeFeedTab === "recommended" ? "true" : "false");
       });
@@ -6235,20 +6252,24 @@ document.addEventListener("DOMContentLoaded",()=>{const mi=document.getElementBy
 
   entries.forEach(entry => {
     const p = entry.p || {};
-    // 1. メンバー：p.member に明示指定されたもののみ厳密に入れ、カッコ表記を除去して「ILLIT-メンバー名」に統一
+    // 1. メンバー：p.member に明示指定されたもののみグループ別に分類
     let rawMember = (p.member || p.memberName || "").trim();
     rawMember = rawMember.replace(/\s*[（(][^）)]*[）)]\s*/g, "").trim();
     if (rawMember && !["すべて", "指定なし", "未指定", "全体", "ALL"].includes(rawMember)) {
-      const cleanName = rawMember.replace(/^ILLIT[-\s]*/i, "").trim();
-      const memberLabel = `ILLIT-${cleanName}`;
-      addTopic("member:" + cleanName.toLocaleLowerCase(), memberLabel, cleanName, 10, entry);
+      const group = window.getKpopPostGroup?.(p) || "ILLIT";
+      const cleanName = rawMember.toLocaleLowerCase().startsWith(group.toLocaleLowerCase())
+        ? rawMember.slice(group.length).replace(/^[-\s]*/, "").trim()
+        : rawMember;
+      const memberLabel = `${group}-${cleanName}`;
+      addTopic(`member:${group}:${cleanName.toLocaleLowerCase()}`, memberLabel, cleanName, 10, entry);
     }
 
     // 2. アルバム：これまで通りアルバム種別・キーワードでグループ化
     const titleText = [p.title, p.albumName].filter(Boolean).join(" ");
     const lowerText = titleText.toLocaleLowerCase();
     if (p.kind === "album" || lowerText.includes("アルバム") || lowerText.includes("album") || lowerText.includes("形態")) {
-      addTopic("album:illit-album", "ILLIT-アルバム", "アルバム", 8, entry);
+      const group = window.getKpopPostGroup?.(p) || "ILLIT";
+      addTopic(`album:${group}`, `${group}-アルバム`, "アルバム", 8, entry);
     }
   });
 
@@ -6368,6 +6389,7 @@ window.renderHomeThemeSections = function(entries, cardHtmlById) {
         const type = getPostTypeKey(p);
         const okKind = kindFilter === "all" || kindFilter === type;
         const okMember = selectedMember === "すべて" || p.member === selectedMember;
+        const okGroup = selectedKpopGroup === "すべて" || (window.getKpopPostGroup?.(p) || "ILLIT") === selectedKpopGroup;
         const okBundle = kindFilter !== "group_buy" || bundleFilter === "all" || p.bundle === bundleFilter;
         const searchCategory = {
           card_exchange: "トレカ交換",
@@ -6387,7 +6409,7 @@ window.renderHomeThemeSections = function(entries, cardHtmlById) {
           || (searchEasyFilter === "card" && !["album", "serial", "group", "dearlit"].includes(p.kind))
           || (searchEasyFilter === "album" && p.kind === "album")
           || (searchEasyFilter === "unopened" && /未開封|新品|未使用/.test(searchBlob));
-        if (!okKind || !okMember || !okText || !okBundle || !okEasyFilter) return;
+        if (!okKind || !okMember || !okGroup || !okText || !okBundle || !okEasyFilter) return;
         filtered.push({ p, index });
       });
       if (imageSearchState) {
@@ -8357,6 +8379,11 @@ window.renderHomeThemeSections = function(entries, cardHtmlById) {
     }
       const p = allPosts[index]; if (!p || !currentUser || (p.userId !== currentUser.uid && !isAdmin())) return;
       closeDetailModal(); editingPostId = p.id;
+      const groupSelect = document.getElementById("edit-kpop-group");
+      if (groupSelect) {
+        groupSelect.innerHTML = window.getKpopGroupOptionsHtml?.(p.kpopGroup || "ILLIT") || '<option value="ILLIT">ILLIT</option>';
+        groupSelect.value = window.getKpopPostGroup?.(p) || "ILLIT";
+      }
       document.getElementById("edit-give").value = p.give || ""; document.getElementById("edit-want").value = p.want || ""; document.getElementById("edit-price").value = p.price || ""; document.getElementById("edit-deadline").value = p.deadline || ""; document.getElementById("edit-desc").value = p.description || "";
       document.getElementById("edit-want-container").classList.toggle("hidden", !!p.isBuy || p.kind === "group" || !!p.isSell);
       document.getElementById("edit-price-container").classList.toggle("hidden", !(!!p.isBuy || p.kind === "group" || !!p.isSell));
@@ -8370,7 +8397,7 @@ window.renderHomeThemeSections = function(entries, cardHtmlById) {
     window.closeEditModal = function() { document.getElementById("edit-modal").classList.add("hidden"); editingPostId = null; };
     window.submitEditPost = async function() {
       const p = allPosts.find(x => x.id === editingPostId); if (!p || !currentUser || (p.userId !== currentUser.uid && !isAdmin())) return;
-      const data = { give: document.getElementById("edit-give").value.trim(), want: (!!p.isBuy || p.kind === "group" || !!p.isSell) ? "" : document.getElementById("edit-want").value.trim(), price: (!!p.isBuy || p.kind === "group" || !!p.isSell) ? Number(document.getElementById("edit-price").value) : 0, description: document.getElementById("edit-desc").value.trim().slice(0, 200), editedAt: serverTimestamp() };
+      const data = { kpopGroup: window.normalizeKpopGroup?.(document.getElementById("edit-kpop-group")?.value) || "ILLIT", give: document.getElementById("edit-give").value.trim(), want: (!!p.isBuy || p.kind === "group" || !!p.isSell) ? "" : document.getElementById("edit-want").value.trim(), price: (!!p.isBuy || p.kind === "group" || !!p.isSell) ? Number(document.getElementById("edit-price").value) : 0, description: document.getElementById("edit-desc").value.trim().slice(0, 200), editedAt: serverTimestamp() };
       if (!data.give) return /* alert hidden */ console.log("内容を入力してください。");
       if (needsCondition(p.kind)) {
         data.condition = document.getElementById("edit-condition").value;
@@ -8382,7 +8409,7 @@ window.renderHomeThemeSections = function(entries, cardHtmlById) {
       try {
         await updateDoc(doc(db, "posts", p.id), data);
         Object.assign(p, {
-          give: data.give, want: data.want, price: data.price, description: data.description,
+          kpopGroup: data.kpopGroup, give: data.give, want: data.want, price: data.price, description: data.description,
           condition: data.condition, deadline: data.deadline, target: data.target,
           bundle: data.bundle, bundleNote: data.bundleNote
         });
@@ -17209,6 +17236,11 @@ window.buildAndDownloadCardPackZip = async function() {
     function renderMyCardsAlbumTabs() {
       const chips = document.getElementById("mycards-album-tabs");
       const sel = document.getElementById("mycards-album-select");
+      const groupSel = document.getElementById("mycards-group-select");
+      if (groupSel && typeof window.getKpopGroupOptionsHtml === "function") {
+        groupSel.innerHTML = window.getKpopGroupOptionsHtml(myCardsGroup);
+        groupSel.value = myCardsGroup;
+      }
       if (sel) {
         sel.innerHTML = ILLIT_CARD_ALBUMS.map(a =>
           `<option value="${a.id}" ${a.id === myCardsAlbum ? "selected" : ""}>${escapeHtml(a.name)}</option>`
@@ -17223,12 +17255,15 @@ window.buildAndDownloadCardPackZip = async function() {
     function renderMyCardsMemberTabs() {
       const chips = document.getElementById("mycards-member-tabs");
       const sel = document.getElementById("mycards-member-select");
-      const cards = getAlbumCards(myCardsAlbum);
-      const order = ["ウォニ", "ミンジュ", "イロハ", "モカ", "ユナ", "OT5"];
+      const cards = getAlbumCards(myCardsAlbum).filter(c =>
+        (window.normalizeKpopGroup?.(c.kpopGroup) || "ILLIT") === myCardsGroup
+      );
+      const groupMembers = window.getKpopGroupMembers?.(myCardsGroup) || [];
+      const order = groupMembers.length ? groupMembers : ["ウォニ", "ミンジュ", "イロハ", "モカ", "ユナ", "OT5"];
       const existing = new Set(cards.map(c => String(c.member || "").split(/[ (]/)[0]).filter(Boolean));
       const sorted = [...order];
       existing.forEach(m => { if (!sorted.includes(m)) sorted.push(m); });
-      const tabsFinal = [{ key: "ALL", label: "全員" }, ...sorted.filter(m => existing.has(m)).map(m => ({ key: m, label: m }))];
+      const tabsFinal = [{ key: "ALL", label: "全員" }, ...sorted.filter(m => groupMembers.includes(m) || existing.has(m)).map(m => ({ key: m, label: m }))];
       if (sel) {
         sel.innerHTML = tabsFinal.map(t =>
           `<option value="${escapeHtml(t.key)}" ${t.key === myCardsMember ? "selected" : ""}>${escapeHtml(t.label)}</option>`
@@ -17266,6 +17301,20 @@ window.buildAndDownloadCardPackZip = async function() {
       renderMyCardsMemberTabs();
       renderMyCardsList();
     };
+    window.setMyCardsGroup = function(group) {
+      myCardsGroup = window.normalizeKpopGroup?.(group) || "ILLIT";
+      myCardsMember = "ALL";
+      renderMyCardsAlbumTabs();
+      renderMyCardsMemberTabs();
+      renderMyCardsList();
+    };
+    window.addEventListener("kpop-groups-updated", (event) => {
+      myCardsGroup = event.detail?.favorites?.[0] || "ILLIT";
+      myCardsMember = "ALL";
+      renderMyCardsAlbumTabs();
+      renderMyCardsMemberTabs();
+      renderMyCardsList();
+    });
 
 
       
@@ -17281,7 +17330,9 @@ window.buildAndDownloadCardPackZip = async function() {
         });
         el.dataset.cardTapBound = "true";
       }
-      const allAlbumCards = getAlbumCards(myCardsAlbum);
+      const allAlbumCards = getAlbumCards(myCardsAlbum).filter(c =>
+        (window.normalizeKpopGroup?.(c.kpopGroup) || "ILLIT") === myCardsGroup
+      );
       const norm = s => String(s || "").split(/[ (]/)[0];
       const rateCards = myCardsMember === "ALL"
         ? allAlbumCards
@@ -17681,13 +17732,13 @@ window.buildAndDownloadCardPackZip = async function() {
       try {
         const blob = await (await fetch(_binderShareDataUrl)).blob();
         const file = new File([blob], "illit-trade-want-give.png", { type: "image/png" });
-        const text = "ILLIT Trade 譲・求リスト #ILLIT #トレカ交換";
+        const text = "Kpop-Trade 譲・求リスト #トレカ交換 #KPOP";
         if (navigator.share && navigator.canShare && navigator.canShare({ files: [file] })) {
-          await navigator.share({ files: [file], text, title: "ILLIT Trade 譲・求" });
+          await navigator.share({ files: [file], text, title: "Kpop-Trade 譲・求" });
           return;
         }
       } catch (_) {}
-      const url = "https://twitter.com/intent/tweet?text=" + encodeURIComponent("ILLIT Trade 譲・求リスト #ILLIT #トレカ交換\nhttps://kpop-trade.jp/");
+      const url = "https://twitter.com/intent/tweet?text=" + encodeURIComponent("Kpop-Trade 譲・求リスト #トレカ交換 #KPOP\nhttps://kpop-trade.jp/");
       window.open(url, "_blank", "noopener");
       showToast("画像を保存してからXに添付してください", "info");
     };
@@ -17720,7 +17771,7 @@ window.buildAndDownloadCardPackZip = async function() {
       ctx.fillRect(0, 0, W, H);
       ctx.fillStyle = "#111827";
       ctx.font = "800 54px Quicksand, sans-serif";
-      ctx.fillText("ILLIT Trade", 56, 90);
+      ctx.fillText("Kpop-Trade", 56, 90);
       ctx.font = "700 28px sans-serif";
       ctx.fillStyle = "#6b7280";
       ctx.fillText("譲・求リスト", 56, 132);
@@ -17847,10 +17898,24 @@ window.buildAndDownloadCardPackZip = async function() {
       renderMyCardsShareStats();
       try { await saveUserData({ myCards: map }); } catch (e) { showToast("保存に失敗しました", "error"); }
     };
+    window.updateCustomCardMembers = function(group) {
+      const memberSelect = document.getElementById("add-card-member");
+      if (!memberSelect) return;
+      const members = window.getKpopGroupMembers?.(group) || [];
+      memberSelect.innerHTML = '<option value="">指定なし</option>' + members.map(member =>
+        `<option value="${escapeHtml(member)}">${escapeHtml(member)}</option>`
+      ).join("");
+    };
     window.openAddCustomCard = function() {
       const sel = document.getElementById("add-card-album");
       sel.innerHTML = ILLIT_CARD_ALBUMS.map(a => `<option value="${a.id}">${a.name}</option>`).join("");
       sel.value = myCardsAlbum || "other";
+      const groupSel = document.getElementById("add-card-kpop-group");
+      if (groupSel) {
+        groupSel.innerHTML = window.getKpopGroupOptionsHtml?.(myCardsGroup) || '<option value="ILLIT">ILLIT</option>';
+        groupSel.value = myCardsGroup;
+        window.updateCustomCardMembers?.(myCardsGroup);
+      }
       document.getElementById("add-card-name").value = "";
       document.getElementById("add-card-member").value = "";
       document.getElementById("add-card-modal").classList.remove("hidden");
@@ -17863,14 +17928,17 @@ window.buildAndDownloadCardPackZip = async function() {
       if (!name) return /* alert hidden */ console.log("カード名を入力してください。");
       const id = "custom_" + Date.now() + "_" + Math.random().toString(36).slice(2, 6);
       const list = [...(userData.customCards || [])];
-      list.push({ id, name, member, albumId, custom: true });
+      const kpopGroup = window.normalizeKpopGroup?.(document.getElementById("add-card-kpop-group")?.value) || myCardsGroup;
+      list.push({ id, name, member, albumId, kpopGroup, custom: true });
       const details = { ...(userData.myCardDetails || {}), [id]: { registeredAt: new Date().toISOString().slice(0, 10) } };
       userData.customCards = list;
       userData.myCards = { ...(userData.myCards || {}), [id]: "owned" };
       userData.myCardDetails = details;
       closeAddCustomCard();
       myCardsAlbum = albumId;
+      myCardsGroup = kpopGroup;
       renderMyCardsAlbumTabs();
+      renderMyCardsMemberTabs();
       renderMyCardsList();
       try { await saveUserData({ customCards: list, myCards: userData.myCards, myCardDetails: details }); showToast("追加しました", "success"); }
       catch (e) { showToast("保存に失敗しました", "error"); }

@@ -6,10 +6,10 @@
   <meta charset="UTF-8">
   <meta name="viewport" content="width=device-width, initial-scale=1.0, maximum-scale=1.0, user-scalable=no, viewport-fit=cover">
   <script src="./js/boot-error-overlay.js?v=20261202ag-load-fix"></script>
-  <title>ILLIT（アイリット）専用トレカフリマ・交換｜Kpop-Trade（ケポトレ）- K-Pop Photocard Market</title>
-  <meta name="description" content="ILLIT（アイリット）専用のトレカフリマ・交換プラットフォーム「Kpop-Trade（ケポトレ）」。ユナ・ミンジュ・モカ・ウォンヒ・イロハの封入トレカ・ラキドロ・特典トレカの交換・売買（WTS / WTT / WTB）がサイト内で完結！カメラのガイド枠に合わせるだけのAI自動出品・画像検索・まとめ売りにも対応。">
+  <title>K-POPトレカ交換・売買｜Kpop-Trade（ケポトレ）</title>
+  <meta name="description" content="Kpop-TradeはILLIT / LE SSERAFIM / aespa / IVE / Stray Kids / SEVENTEENほか全K-POPグループ対応のトレカ交換・売買・会場手渡しプラットフォームです。">
   <meta property="og:title" content="KPOP TRADE">
-  <meta property="og:description" content="ILLIT（アイリット）専用のトレカフリマ・交換プラットフォーム「Kpop-Trade（ケポトレ）」。ユナ・ミンジュ・モカ・ウォンヒ・イロハの封入トレカ・ラキドロ・特典トレカの交換・売買（WTS / WTT / WTB）がサイト内で完結！カメラのガイド枠に合わせるだけのAI自動出品・画像検索・まとめ売りにも対応。">
+  <meta property="og:description" content="ILLIT / LE SSERAFIM / aespa / IVE / Stray Kids / SEVENTEENほか全K-POPグループ対応。トレカの交換・売買・会場手渡しをKpop-Tradeで。">
   <meta property="og:image" content="https://kpop-trade.jp/icon-192.png?v=20261121">
   <script type="application/ld+json">
     {"@context":"https://schema.org","@type":"WebSite","name":"K-pop Trade","url":"https://kpop-trade.jp/"}
@@ -17,11 +17,11 @@
   <meta name="theme-color" id="theme-color-meta" content="#87CEFA">
   <meta name="apple-mobile-web-app-capable" content="yes">
   <meta name="apple-mobile-web-app-status-bar-style" content="black-translucent">
-  <meta name="apple-mobile-web-app-title" content="ILLIT Trade">
-  <meta name="application-name" content="ILLIT Trade">
+  <meta name="apple-mobile-web-app-title" content="Kpop-Trade">
+  <meta name="application-name" content="Kpop-Trade">
   <meta name="mobile-web-app-capable" content="yes">
   <link rel="manifest" href="manifest.json?v=20261205-hero-blue-zone">
-  <!-- App Icons generated from official ILLIT Trade logo -->
+  <!-- App icons for the Kpop-Trade platform -->
   <link rel="icon" type="image/png" sizes="48x48" href="/favicon-kpop.png">
   <link rel="icon" type="image/png" sizes="192x192" href="/favicon-kpop.png">
   <link rel="icon" type="image/png" sizes="512x512" href="/favicon-kpop.png">
@@ -38,6 +38,7 @@
   <link rel="stylesheet" href="./liquid-glass.css?v=20261121">
   <link rel="stylesheet" href="./mycards-binder.css?v=20261121c">
   <link rel="stylesheet" href="./digital-binder.css?v=20261205">
+  <link rel="stylesheet" href="./kpop-groups.css?v=20261206">
 
 
 
@@ -1740,7 +1741,7 @@ body {
     <div id="app-splash-content">
       <img id="app-splash-logo" src="icon-192.png" alt="K-pop Trade" onerror="this.hidden=true; document.getElementById('app-splash-fallback').style.display='flex';">
       <div id="app-splash-fallback" style="display:none" aria-hidden="true">K</div>
-      <p id="app-splash-name" class="brand-logo brand-logo--splash" aria-label="ILLIT Trade"><span class="brand-logo-illit">ILLIT</span><span class="brand-logo-trade">Trade</span></p>
+      <p id="app-splash-name" class="brand-logo brand-logo--splash" aria-label="Kpop-Trade"><span class="brand-logo-illit">Kpop</span><span class="brand-logo-trade">Trade</span></p>
     </div>
   </div>
   <script src="./js/splash.js?v=20261204-front"></script>
@@ -1875,6 +1876,10 @@ body {
   </button>
 
   <main id="main-content" class="max-w-5xl mx-auto px-4 pb-6 space-y-6">
+    <div id="kpop-group-filter-row" class="kpop-group-filter-row" aria-label="K-POPグループ絞り込み">
+      <button type="button" class="kpop-group-chip" onclick="window.openKpopGroupPreferences()" aria-label="推しグループを設定">⚙ 推し設定</button>
+      <div id="kpop-group-filter-tabs" class="kpop-group-filter-tabs" role="group" aria-label="グループ"></div>
+    </div>
     <section id="home-event-campaign" aria-label="キャンペーン">
       <nav class="home-feed-tabs" role="tablist" aria-label="ホームの投稿カテゴリ">
         <button type="button" class="home-feed-tab" data-home-feed-tab="recommended" role="tab" aria-selected="true" onclick="window.setHomeFeedTab('recommended')">おすすめ</button>
@@ -1919,7 +1924,7 @@ body {
     <section id="intro-section" class="space-y-3">
       <div id="first-visit-welcome" class="hidden relative rounded-2xl border border-purple-100 bg-white/90 px-3 py-2.5 pr-10 shadow-sm">
         <button type="button" onclick="dismissFirstVisitWelcome()" aria-label="閉じる" class="absolute top-2 right-2 w-7 h-7 rounded-full bg-gray-100 text-gray-500 font-bold leading-none">×</button>
-        <p class="text-xs font-bold text-gray-900">3秒でわかる ILLIT Trade</p>
+        <p class="text-xs font-bold text-gray-900">3秒でわかる Kpop-Trade</p>
         <ul class="mt-1.5 space-y-1 text-[11px] leading-snug text-gray-700">
           <li>① アルバム・MD・グッズの共同購入・枠割当（Auto-GO）</li>
           <li>② 送金リンクを受取確認まで出品者に非公開</li>
@@ -2141,6 +2146,10 @@ body {
         <img src="./guide-pictogram.svg?v=12" alt="机に置いて、明るくして、真上から撮る" class="w-full h-auto object-contain rounded-xl border border-gray-200 bg-white">
         <div id="mycards-image-search-result" class="hidden"></div>
 
+        <div class="space-y-1.5">
+          <label class="block text-[11px] font-bold text-gray-500 px-1" for="mycards-group-select">グループ</label>
+          <select id="mycards-group-select" class="liquid-glass-input w-full rounded-xl p-2.5 text-sm text-gray-800" onchange="window.setMyCardsGroup(this.value)"></select>
+        </div>
         <div class="space-y-1.5">
           <div class="text-[11px] font-bold text-gray-500 px-1">アルバム</div>
           <div id="mycards-album-tabs" class="binder-chip-row" role="tablist" aria-label="アルバム別"></div>
@@ -2586,7 +2595,7 @@ body {
     <a href="#" onclick="openPrivacy(); return false;" class="underline hover:text-gray-700">プライバシーポリシー</a>
     <a href="#" onclick="openFaq(); return false;" class="underline hover:text-gray-700">FAQ</a>
     <a href="#" onclick="openInquiry(); return false;" class="underline hover:text-gray-700">お問い合わせ</a>
-    <span class="w-full mt-2 block">ILLIT Trade（ファン有志による非公式サービス）</span>
+    <span class="w-full mt-2 block">Kpop-Trade（K-POPファン有志による非公式サービス）</span>
   </footer>
 
   <!-- アプリ登録案内モーダル -->
@@ -2794,6 +2803,10 @@ body {
       </div>
       <div class="space-y-2 text-xs">
         <div>
+          <label class="block font-medium text-gray-700 mb-1" for="add-card-kpop-group">K-POPグループ</label>
+          <select id="add-card-kpop-group" data-kpop-group-select class="liquid-glass-input w-full rounded-xl p-2.5" onchange="window.updateCustomCardMembers(this.value)"></select>
+        </div>
+        <div>
           <label class="block font-medium text-gray-700 mb-1">アルバム／カテゴリ</label>
           <select id="add-card-album" class="liquid-glass-input w-full rounded-xl p-2.5"></select>
         </div>
@@ -2803,15 +2816,7 @@ body {
         </div>
         <div>
           <label class="block font-medium text-gray-700 mb-1">メンバー（任意）</label>
-          <select id="add-card-member" class="liquid-glass-input w-full rounded-xl p-2.5">
-            <option value="">指定なし</option>
-            <option value="ウォニ">ウォニ</option>
-            <option value="ミンジュ">ミンジュ</option>
-            <option value="イロハ">イロハ</option>
-            <option value="モカ">モカ</option>
-            <option value="ユナ">ユナ</option>
-            <option value="OT5">OT5</option>
-          </select>
+          <select id="add-card-member" class="liquid-glass-input w-full rounded-xl p-2.5"><option value="">指定なし</option></select>
         </div>
       </div>
       <div class="flex gap-2">
@@ -3028,6 +3033,10 @@ body {
           <input type="text" id="input-give" maxlength="160" class="liquid-glass-input w-full rounded-xl p-2.5 text-gray-800" placeholder="">
         </div>
         <div id="want-container"><label id="label-want" class="block font-medium text-gray-700 mb-1">【求】（希望するもの）</label><input type="text" id="input-want" maxlength="100" class="liquid-glass-input w-full rounded-xl p-2.5 text-gray-800"></div>
+        <div id="kpop-group-field-wrap">
+          <label for="input-kpop-group" class="block font-medium text-gray-700 mb-1">K-POPグループ</label>
+          <select id="input-kpop-group" data-kpop-group-select data-kpop-member-target="input-member" class="liquid-glass-input w-full rounded-xl p-2.5 text-gray-800"></select>
+        </div>
         <div id="member-field-wrap">
           <label for="input-member" class="block font-medium text-gray-700 mb-1" id="label-member">対象メンバー</label>
           <select id="input-member" class="liquid-glass-input w-full rounded-xl p-2.5 text-gray-800 is-placeholder" onchange="this.classList.toggle('is-placeholder', !this.value)">
@@ -3039,6 +3048,7 @@ body {
             <option value="ユナ (Yuna)">ユナ (Yuna)</option>
             <option value="指定なし">指定なし</option>
           </select>
+          <input id="input-member-custom" type="text" maxlength="40" class="hidden liquid-glass-input w-full rounded-xl p-2.5 text-gray-800" placeholder="メンバー名（任意）">
           <span class="listing-select-arrow" aria-hidden="true">→</span>
         </div>
         <div id="shipping-row" class="hidden">
@@ -3191,6 +3201,7 @@ body {
         <button onclick="closeSerialPostModal()" class="text-gray-400 hover:text-gray-600 font-bold text-xl leading-none">&times;</button>
       </div>
       <div class="space-y-3 text-xs md:text-sm">
+        <div><label class="block font-medium text-gray-700 mb-1" for="serial-kpop-group">K-POPグループ</label><select id="serial-kpop-group" data-kpop-group-select data-kpop-member-target="serial-member" class="liquid-glass-input w-full rounded-xl p-2.5 text-gray-800"></select></div>
         <div><label class="block font-medium text-gray-700 mb-1">対象メンバー</label><select id="serial-member" class="liquid-glass-input w-full rounded-xl p-2.5 text-gray-800"><option value="指定なし">指定なし</option><option value="ウォニ (Wonhee)">ウォニ (Wonhee)</option><option value="ミンジュ (Minju)">ミンジュ (Minju)</option><option value="イロハ (Iroha)">イロハ (Iroha)</option><option value="モカ (Moka)">モカ (Moka)</option><option value="ユナ (Yuna)">ユナ (Yuna)</option></select></div>
         <div><label id="serial-label-give" class="block font-medium text-gray-700 mb-1">【譲】出せるシリアル</label><input type="text" id="serial-give" class="liquid-glass-input w-full rounded-xl p-2.5 text-gray-800"></div>
         <div id="serial-want-container"><label id="serial-label-want" class="block font-medium text-gray-700 mb-1">【求】求めたいトレカ</label><input type="text" id="serial-want" class="liquid-glass-input w-full rounded-xl p-2.5 text-gray-800"></div>
@@ -3213,6 +3224,7 @@ body {
         <button onclick="closeGroupPostModal()" class="text-gray-400 hover:text-gray-600 font-bold text-xl leading-none">&times;</button>
       </div>
       <div class="space-y-3 text-xs md:text-sm">
+        <div><label class="block font-medium text-gray-700 mb-1" for="group-kpop-group">K-POPグループ</label><select id="group-kpop-group" data-kpop-group-select data-kpop-member-target="group-member" class="liquid-glass-input w-full rounded-xl p-2.5 text-gray-800"></select></div>
         <div><label class="block font-medium text-gray-700 mb-1">対象メンバー</label><select id="group-member" class="liquid-glass-input w-full rounded-xl p-2.5 text-gray-800"><option value="指定なし">指定なし</option><option value="ウォニ (Wonhee)">ウォニ (Wonhee)</option><option value="ミンジュ (Minju)">ミンジュ (Minju)</option><option value="イロハ (Iroha)">イロハ (Iroha)</option><option value="モカ (Moka)">モカ (Moka)</option><option value="ユナ (Yuna)">ユナ (Yuna)</option></select></div>
         <div><label class="block font-medium text-gray-700 mb-1">【商品】</label><input type="text" id="group-give" class="liquid-glass-input w-full rounded-xl p-2.5 text-gray-800"></div>
         <div><label class="block font-medium text-gray-700 mb-1">1人あたりの金額（円）</label><input type="number" id="group-price" class="liquid-glass-input w-full rounded-xl p-2.5 text-gray-800"></div>
@@ -3239,6 +3251,7 @@ body {
         <button onclick="closeEditModal()" class="text-gray-400 hover:text-gray-600 font-bold text-xl leading-none">&times;</button>
       </div>
       <div class="space-y-3 text-xs md:text-sm">
+        <div><label class="block font-medium text-gray-700 mb-1" for="edit-kpop-group">K-POPグループ</label><select id="edit-kpop-group" data-kpop-group-select class="liquid-glass-input w-full rounded-xl p-2.5 text-gray-800"></select></div>
         <div><label class="block font-medium text-gray-700 mb-1">【譲】</label><input type="text" id="edit-give" class="liquid-glass-input w-full rounded-xl p-2.5 text-gray-800"></div>
         <div id="edit-want-container"><label class="block font-medium text-gray-700 mb-1">【求】</label><input type="text" id="edit-want" class="liquid-glass-input w-full rounded-xl p-2.5 text-gray-800"></div>
         <div id="edit-price-container" class="hidden"><label class="block font-medium text-gray-700 mb-1">希望価格</label><input type="number" id="edit-price" class="liquid-glass-input w-full rounded-xl p-2.5 text-gray-800"></div>
@@ -3682,7 +3695,7 @@ body {
       </div>
       <p id="terms-lead" class="text-xs text-gray-600 shrink-0 font-medium">ご利用の前に、以下の規約をすべてお読みのうえ、同意をお願いします。</p>
       <div class="flex-1 overflow-y-auto text-[12px] text-gray-700 leading-relaxed space-y-4 bg-white/40 border border-white/60 rounded-xl p-3 shadow-inner">
-        <div><p class="font-bold text-gray-800 mb-1">1. 本サービスについて</p><p>ILLIT Tradeは、ILLITのファン有志が運営する非公式の交流・取引プラットフォームです。公式とは一切関係ありません。手数料は無料です。</p></div>
+        <div><p class="font-bold text-gray-800 mb-1">1. 本サービスについて</p><p>Kpop-Tradeは、K-POPファン有志が運営する非公式の交流・取引プラットフォームです。公式とは一切関係ありません。手数料は無料です。</p></div>
         <div>
           <p class="font-bold text-gray-800 mb-1">2. 免責事項（外部要因による被害を含む）</p>
           <ul class="list-disc pl-4 space-y-1">
@@ -3722,7 +3735,8 @@ body {
   </div>
 
   <script src="./js/mycards-binder.js?v=20261121"></script>
-  <script type="module" src="./js/app-main.js?v=20261205-venue-profile-icon"></script>
+  <script src="./js/kpop-groups.js?v=20261206"></script>
+  <script type="module" src="./js/app-main.js?v=20261206-kpop-groups"></script>
   <script type="module" src="./js/guest-login-screen.js?v=20261204-profile-setup-removed"></script>
 
   <div id="xlogin-help-modal" class="hidden fixed inset-0 z-[10040] modal-backdrop items-end sm:items-center justify-center p-3" style="padding-top: max(12px, env(safe-area-inset-top)); padding-bottom: max(12px, env(safe-area-inset-bottom));" onclick="if(event.target===this) closeGoogleLoginHelp()">
@@ -3975,7 +3989,7 @@ window.ILLIT_CARD_ALBUMS = ILLIT_CARD_ALBUMS;
       want: "bg-pink-100 text-pink-700 border-pink-200"
     };
 
-    let currentUser = null, allPosts = [], unsubPosts = null, selectedMember = "すべて", kindFilter = "all", sortFilter = "random", bundleFilter = "all", searchText = "", activeOnly = false, currentDetailIndex = -1; window.currentUser = currentUser; window.currentUser = currentUser; window.currentUser = currentUser;
+    let currentUser = null, allPosts = [], unsubPosts = null, selectedMember = "すべて", selectedKpopGroup = window.getActiveKpopGroupFilter?.() || "すべて", kindFilter = "all", sortFilter = "random", bundleFilter = "all", searchText = "", activeOnly = false, currentDetailIndex = -1; window.currentUser = currentUser; window.currentUser = currentUser; window.currentUser = currentUser;
     window.getMyListingPosts = function() {
       if (!currentUser?.uid) return [];
       return allPosts
@@ -3985,7 +3999,8 @@ window.ILLIT_CARD_ALBUMS = ILLIT_CARD_ALBUMS;
           title: String(post.give || post.title || post.description || "出品中のカード"),
           image: String(post.thumb || post.imageUrl || post.imageURL || post.photoUrl || ""),
           member: String(post.member || post.memberName || ""),
-          status: String(post.status || "")
+          status: String(post.status || ""),
+          kpopGroup: window.normalizeKpopGroup?.(post.kpopGroup) || "ILLIT"
         }));
     };
     let homeFeedMode = "recommended";
@@ -4197,7 +4212,8 @@ window.ILLIT_CARD_ALBUMS = ILLIT_CARD_ALBUMS;
       const yen = "¥" + Number(p.price || 0).toLocaleString();
       const mem = (p.member && p.member !== "指定なし") ? p.member.split(" ")[0] : "";
       const memTag = mem ? "（" + mem + "）" : "";
-      const L = ["ILLIT アイリット " + (SHARE_HEAD[type] || "交換")];
+      const group = window.getKpopPostGroup?.(p) || "ILLIT";
+      const L = [group + " " + (SHARE_HEAD[type] || "交換")];
       if (type === "group_buy") {
         L.push(p.give + memTag, "", "🌟募集は" + p.target + "人のみ🌟", "");
         L.push("求 " + yen + (SHARE_SHIPPING[p.shipping] ? " ＋" + SHARE_SHIPPING[p.shipping] : ""));
@@ -4219,7 +4235,7 @@ window.ILLIT_CARD_ALBUMS = ILLIT_CARD_ALBUMS;
       if (p.description) L.push("", p.description);
       if (p.isBuy || p.isSell || p.kind === "group") L.push("", usesAzukariPayment(p) ? "・アズカリ決済" : "・PayPay");
       if (link) L.push("", "詳細・申込はこちら", link);
-      L.push("", "#ILLIT #アイリット " + (SHARE_TAG[type] || "#交換"));
+      L.push("", "#KPOP #トレカ交換 " + (SHARE_TAG[type] || "#交換"));
       return L.join("\n");
     }
     function dataUrlToFile(dataUrl, name) {
@@ -7174,6 +7190,14 @@ window.ILLIT_CARD_ALBUMS = ILLIT_CARD_ALBUMS;
       const isSell = mode.endsWith("_sell") || mode === "buy";
       const isActualSell = mode.endsWith("_sell");
       const _byId = (id) => document.getElementById(id);
+      const groupSelect = _byId("input-kpop-group");
+      if (groupSelect) {
+        groupSelect.innerHTML = typeof window.getKpopGroupOptionsHtml === "function"
+          ? window.getKpopGroupOptionsHtml(window.getInitialKpopGroup?.() || "ILLIT")
+          : '<option value="ILLIT">ILLIT</option>';
+        groupSelect.value = window.getInitialKpopGroup?.() || "ILLIT";
+        groupSelect.dispatchEvent(new Event("change", { bubbles: true }));
+      }
       const paymentMethodRow = _byId("sell-payment-method-row");
       if (paymentMethodRow) paymentMethodRow.classList.toggle("hidden", !isActualSell);
       if (_byId("sell-payment-method")) _byId("sell-payment-method").value = "azukari";
@@ -7187,7 +7211,7 @@ window.ILLIT_CARD_ALBUMS = ILLIT_CARD_ALBUMS;
       if (_byId("post-modal-title")) _byId("post-modal-title").innerText = title;
       if (_byId("label-give")) _byId("label-give").innerText = isActualSell ? "商品名" : (isBuy ? "【求】（買いたいもの）" : "【譲】（出すもの）");
       if (_byId("input-give")) {
-        _byId("input-give").placeholder = isActualSell ? "40字以内" : "40字以内、例）ILLIT ミンジュ 封入トレカ";
+        _byId("input-give").placeholder = isActualSell ? "40字以内" : "40字以内、例）グループ名 メンバー名 封入トレカ";
         _byId("input-give").maxLength = 40;
       }
       if (_byId("label-member")) _byId("label-member").innerText = isActualSell ? "カテゴリー" : "カテゴリー（メンバー）";
@@ -7661,6 +7685,7 @@ window.ILLIT_CARD_ALBUMS = ILLIT_CARD_ALBUMS;
       const price = (isBuy || isSell) ? Number(priceInput ? priceInput.value : 0) : 0;
       const desc = descInput.value.trim().slice(0, 1000);
       const condition = conditionInput.value;
+      const kpopGroup = window.normalizeKpopGroup?.(document.getElementById("input-kpop-group")?.value) || "ILLIT";
       if (!give) {
         showToast("出すものを入力してください", "info");
         return;
@@ -7765,6 +7790,7 @@ window.ILLIT_CARD_ALBUMS = ILLIT_CARD_ALBUMS;
             ? { isBulk: true, bulkSlots: JSON.parse(JSON.stringify(window.__bulkSlots)) }
             : { isBulk: false };
           const postData = {
+            kpopGroup: kpopGroup,
             isBulk: bulkExtra.isBulk,
             bulkSlots: bulkExtra.bulkSlots || [],
             kind: kind,
@@ -7803,7 +7829,7 @@ window.ILLIT_CARD_ALBUMS = ILLIT_CARD_ALBUMS;
           await setDoc(ref, postData);
           campaignPostIds.push(ref.id);
           rememberListedPost(ref.id, {
-            kind: kind, isBuy: isBuy, isSell: isSell && !isBuy, member: member,
+            kind: kind, kpopGroup: kpopGroup, isBuy: isBuy, isSell: isSell && !isBuy, member: member,
             give: item.give, want: item.want, price: (isBuy || isSell) ? price : 0,
             paymentMethod: paymentMethod,
             privatePaymentInfoVersion: isActualSellPost
@@ -7930,12 +7956,12 @@ window.ILLIT_CARD_ALBUMS = ILLIT_CARD_ALBUMS;
     window.submitSerialPost = async function() {
       if (submittingSerial || !(await checkDeviceLock())) return;
       const isSell = postMode === "sell", isBuy = postMode === "buy";
-      const member = document.getElementById("serial-member").value, give = document.getElementById("serial-give").value.trim(), want = document.getElementById("serial-want").value.trim(), price = Number(document.getElementById("serial-price").value), dl = document.getElementById("serial-deadline").value, note = document.getElementById("serial-note").value.trim().slice(0, 200);
+      const member = document.getElementById("serial-member").value, kpopGroup = window.normalizeKpopGroup?.(document.getElementById("serial-kpop-group")?.value) || "ILLIT", give = document.getElementById("serial-give").value.trim(), want = document.getElementById("serial-want").value.trim(), price = Number(document.getElementById("serial-price").value), dl = document.getElementById("serial-deadline").value, note = document.getElementById("serial-note").value.trim().slice(0, 200);
       if (!give || (!isBuy && !isSell && !want) || ((isBuy || isSell) && (!price || price <= 0)) || (dl && dl < todayStr())) return /* alert hidden */ console.log("正しく入力してください。");
       submittingSerial = true; const sbtn = document.getElementById("serial-submit-btn"); if (sbtn) sbtn.disabled = true;
       try {
         const serialRef = await addDoc(collection(db, "posts"), {
-          kind: "serial", isBuy, isSell, member, give, want: (isBuy || isSell) ? "" : want, price: (isBuy || isSell) ? price : 0,
+          kind: "serial", kpopGroup, isBuy, isSell, member, give, want: (isBuy || isSell) ? "" : want, price: (isBuy || isSell) ? price : 0,
           deadline: dl, description: note, status: "active",
           userId: currentUser.uid, userName: getMyDisplayName(), userPhoto: getMyProfilePhoto(),
           likesCount: 0, createdAt: serverTimestamp(),
@@ -7943,7 +7969,7 @@ window.ILLIT_CARD_ALBUMS = ILLIT_CARD_ALBUMS;
           paymentMethod: "azukari"
         });
         rememberListedPost(serialRef.id, {
-          kind: "serial", isBuy, isSell, member, give, want: (isBuy || isSell) ? "" : want,
+          kind: "serial", kpopGroup, isBuy, isSell, member, give, want: (isBuy || isSell) ? "" : want,
           price: (isBuy || isSell) ? price : 0, deadline: dl, description: note, status: "active",
           userId: currentUser.uid, userName: getMyDisplayName(), likesCount: 0,
           createdAt: { seconds: Math.floor(Date.now() / 1000) }
@@ -7990,14 +8016,14 @@ window.ILLIT_CARD_ALBUMS = ILLIT_CARD_ALBUMS;
     window.closeGroupPostModal = function() { document.getElementById("group-post-modal").classList.add("hidden"); };
     window.submitGroupPost = async function() {
       if (submittingGroup || processingPhotos || !(await checkDeviceLock())) return;
-      const member = document.getElementById("group-member").value, give = document.getElementById("group-give").value.trim(), price = Number(document.getElementById("group-price").value), target = Number(document.getElementById("group-target").value), bundle = document.getElementById("group-bundle").value, bundleNote = document.getElementById("group-bundle-note").value.trim().slice(0, 100), ship = document.getElementById("group-shipping").value, dl = document.getElementById("group-deadline").value, desc = document.getElementById("group-desc").value.trim().slice(0, 200);
+      const member = document.getElementById("group-member").value, kpopGroup = window.normalizeKpopGroup?.(document.getElementById("group-kpop-group")?.value) || "ILLIT", give = document.getElementById("group-give").value.trim(), price = Number(document.getElementById("group-price").value), target = Number(document.getElementById("group-target").value), bundle = document.getElementById("group-bundle").value, bundleNote = document.getElementById("group-bundle-note").value.trim().slice(0, 100), ship = document.getElementById("group-shipping").value, dl = document.getElementById("group-deadline").value, desc = document.getElementById("group-desc").value.trim().slice(0, 200);
       if (!give || !price || price <= 0 || !Number.isInteger(target) || target < 1 || target > 100) return /* alert hidden */ console.log("正しく入力してください。");
       if (!dl) return /* alert hidden */ console.log("募集締切を設定してください。");
       if (dl < todayStr()) return /* alert hidden */ console.log("締切は今日以降の日付を指定してください。");
       submittingGroup = true; const btn = document.getElementById("group-submit-btn"); btn.disabled = true; btn.innerText = "投稿中…";
       try {
         const ref = await addDoc(collection(db, "posts"), {
-          kind: "group", photoCount: postPhotos.length, thumb: postPhotos.length > 0 ? postPhotos[0].thumb : "",
+          kind: "group", kpopGroup, photoCount: postPhotos.length, thumb: postPhotos.length > 0 ? postPhotos[0].thumb : "",
           isBuy: false, member, give, want: "", price, target, bundle, bundleNote: bundle === "ng" ? "" : bundleNote,
           shipping: ship, deadline: dl, description: desc, status: "active", joinsCount: 0,
           userId: currentUser.uid, userName: getMyDisplayName(), userPhoto: getMyProfilePhoto(),
@@ -8007,7 +8033,7 @@ window.ILLIT_CARD_ALBUMS = ILLIT_CARD_ALBUMS;
         });
         for (let i = 0; i < postPhotos.length; i++) await addDoc(collection(db, "posts", ref.id, "photos"), { data: postPhotos[i].full, order: i, createdAt: serverTimestamp() });
         rememberListedPost(ref.id, {
-          kind: "group", isBuy: false, member, give, want: "", price, target, bundle,
+          kind: "group", kpopGroup, isBuy: false, member, give, want: "", price, target, bundle,
           bundleNote: bundle === "ng" ? "" : bundleNote, shipping: ship, deadline: dl,
           description: desc, status: "active", joinsCount: 0, photoCount: postPhotos.length,
           userId: currentUser.uid, userName: getMyDisplayName(), likesCount: 0,
@@ -8039,6 +8065,10 @@ window.ILLIT_CARD_ALBUMS = ILLIT_CARD_ALBUMS;
     window.setMember = function(i) { selectedMember = MEMBERS[i]; renderFilters(); renderPosts(); };
     window.setKind = function(k) { kindFilter = k; renderFilters(); renderPosts(); };
         window.setBundle = function(k) { bundleFilter = k; renderFilters(); renderPosts(); };
+    window.addEventListener("kpop-group-filter-change", (event) => {
+      selectedKpopGroup = event.detail?.group || "すべて";
+      renderPosts();
+    });
     window.setSearch = function(v) { searchText = v.trim().toLowerCase(); renderPosts(); };
     window.syncSearch = function(v) {
       const mainInput = document.getElementById("main-search-input");
@@ -8060,6 +8090,7 @@ window.ILLIT_CARD_ALBUMS = ILLIT_CARD_ALBUMS;
     window.closeFilterModal = function() { document.getElementById("filter-modal").classList.add("hidden"); renderPosts(); };
     window.resetFilters = function() {
       selectedMember = "すべて"; kindFilter = "all"; sortFilter = "random"; bundleFilter = "all"; searchText = ""; activeOnly = false;
+      if (selectedKpopGroup !== "すべて") window.setHomeKpopGroupFilter?.("すべて");
       homeFeedMode = "recommended";
       updateHomeFeedTabs("recommended");
       if (typeof window.clearListingImageSearch === "function") window.clearListingImageSearch();
@@ -8176,9 +8207,10 @@ window.ILLIT_CARD_ALBUMS = ILLIT_CARD_ALBUMS;
         const type = getPostTypeKey(p);
         const okKind = kindFilter === "all" || kindFilter === type;
         const okMember = selectedMember === "すべて" || p.member === selectedMember;
+        const okGroup = selectedKpopGroup === "すべて" || (window.getKpopPostGroup?.(p) || "ILLIT") === selectedKpopGroup;
         const okBundle = kindFilter !== "group_buy" || bundleFilter === "all" || p.bundle === bundleFilter;
         const okText = !searchText || (p.give + " " + p.want + " " + p.userName + " " + (p.price || "")).toLowerCase().includes(searchText);
-        if (!okKind || !okMember || !okText || !okBundle) return;
+        if (!okKind || !okMember || !okGroup || !okText || !okBundle) return;
         filtered.push({ p, index });
       });
       if (sortFilter === "random") {
@@ -9525,6 +9557,11 @@ window.ILLIT_CARD_ALBUMS = ILLIT_CARD_ALBUMS;
     }
       const p = allPosts[index]; if (!p || !currentUser || (p.userId !== currentUser.uid && !isAdmin())) return;
       closeDetailModal(); editingPostId = p.id;
+      const groupSelect = document.getElementById("edit-kpop-group");
+      if (groupSelect) {
+        groupSelect.innerHTML = window.getKpopGroupOptionsHtml?.(p.kpopGroup || "ILLIT") || '<option value="ILLIT">ILLIT</option>';
+        groupSelect.value = window.getKpopPostGroup?.(p) || "ILLIT";
+      }
       document.getElementById("edit-give").value = p.give || ""; document.getElementById("edit-want").value = p.want || ""; document.getElementById("edit-price").value = p.price || ""; document.getElementById("edit-deadline").value = p.deadline || ""; document.getElementById("edit-desc").value = p.description || "";
       document.getElementById("edit-want-container").classList.toggle("hidden", !!p.isBuy || p.kind === "group" || !!p.isSell);
       document.getElementById("edit-price-container").classList.toggle("hidden", !(!!p.isBuy || p.kind === "group" || !!p.isSell));
@@ -9538,7 +9575,7 @@ window.ILLIT_CARD_ALBUMS = ILLIT_CARD_ALBUMS;
     window.closeEditModal = function() { document.getElementById("edit-modal").classList.add("hidden"); editingPostId = null; };
     window.submitEditPost = async function() {
       const p = allPosts.find(x => x.id === editingPostId); if (!p || !currentUser || (p.userId !== currentUser.uid && !isAdmin())) return;
-      const data = { give: document.getElementById("edit-give").value.trim(), want: (!!p.isBuy || p.kind === "group" || !!p.isSell) ? "" : document.getElementById("edit-want").value.trim(), price: (!!p.isBuy || p.kind === "group" || !!p.isSell) ? Number(document.getElementById("edit-price").value) : 0, description: document.getElementById("edit-desc").value.trim().slice(0, 200), editedAt: serverTimestamp() };
+      const data = { kpopGroup: window.normalizeKpopGroup?.(document.getElementById("edit-kpop-group")?.value) || "ILLIT", give: document.getElementById("edit-give").value.trim(), want: (!!p.isBuy || p.kind === "group" || !!p.isSell) ? "" : document.getElementById("edit-want").value.trim(), price: (!!p.isBuy || p.kind === "group" || !!p.isSell) ? Number(document.getElementById("edit-price").value) : 0, description: document.getElementById("edit-desc").value.trim().slice(0, 200), editedAt: serverTimestamp() };
       if (!data.give) return /* alert hidden */ console.log("内容を入力してください。");
       if (needsCondition(p.kind)) {
         data.condition = document.getElementById("edit-condition").value;
@@ -9550,7 +9587,7 @@ window.ILLIT_CARD_ALBUMS = ILLIT_CARD_ALBUMS;
       try {
         await updateDoc(doc(db, "posts", p.id), data);
         Object.assign(p, {
-          give: data.give, want: data.want, price: data.price, description: data.description,
+          kpopGroup: data.kpopGroup, give: data.give, want: data.want, price: data.price, description: data.description,
           condition: data.condition, deadline: data.deadline, target: data.target,
           bundle: data.bundle, bundleNote: data.bundleNote
         });
@@ -14489,6 +14526,29 @@ function getAiCardVectors() {
     </div>
   </div>
 
+  <div id="kpop-group-onboarding" class="hidden" role="dialog" aria-modal="true" aria-labelledby="kpop-group-onboarding-title">
+    <section class="kpop-group-onboarding-card">
+      <header class="flex items-start justify-between gap-3 border-b border-gray-100 px-4 py-4">
+        <div>
+          <h2 id="kpop-group-onboarding-title" class="text-lg font-black text-gray-900">あなたの推しグループを選択してください</h2>
+          <p class="mt-1 text-xs leading-relaxed text-gray-500">複数選択できます。ホームの投稿や出品、Myトレカをあなた向けに設定します。</p>
+        </div>
+        <button type="button" onclick="window.closeKpopGroupPreferences()" class="flex h-8 w-8 shrink-0 items-center justify-center rounded-full bg-gray-100 text-lg text-gray-600" aria-label="閉じる">×</button>
+      </header>
+      <div class="kpop-group-onboarding-content">
+        <div id="kpop-group-preference-list"></div>
+        <div class="kpop-custom-group-row">
+          <input id="kpop-custom-group-input" type="text" maxlength="40" placeholder="その他のグループ名を入力">
+          <button type="button" id="kpop-custom-group-add">追加</button>
+        </div>
+      </div>
+      <footer class="kpop-group-onboarding-footer">
+        <button type="button" onclick="window.saveKpopGroupPreferences(true)" class="border border-gray-200 bg-white text-gray-600">選択せずすべて見る</button>
+        <button type="button" onclick="window.saveKpopGroupPreferences(false)" class="bg-gray-900 text-white">はじめる</button>
+      </footer>
+    </section>
+  </div>
+
   <!-- 譲・求リスト画像プレビュー -->
   <div id="digital-binder-page" class="digital-binder-page hidden" role="dialog" aria-modal="true" aria-labelledby="digital-binder-heading">
     <header class="digital-binder-header">
@@ -14498,6 +14558,8 @@ function getAiCardVectors() {
     </header>
     <div id="digital-binder-owner" class="digital-binder-owner"></div>
     <main class="digital-binder-main">
+      <label class="digital-binder-label" for="digital-binder-group">K-POPグループ</label>
+      <select id="digital-binder-group" class="digital-binder-text-input" onchange="window.updateDigitalBinderGroup(this.value)"></select>
       <label class="digital-binder-label" for="digital-binder-title">画像タイトル</label>
       <input id="digital-binder-title" class="digital-binder-text-input" maxlength="60" placeholder="〇〇 交換リスト / 会場手渡し・郵送" oninput="window.updateDigitalBinderTitle(this.value)">
       <div class="digital-binder-section-head">
@@ -15008,12 +15070,12 @@ function getAiCardVectors() {
 
       <div>
         <label class="block text-[11px] font-bold text-gray-700 mb-1">こちらが譲るもの（必須）</label>
-        <input id="xt-give" type="text" placeholder="例：ILLIT ミンジュ サウェ特典トレカ 1枚" class="w-full px-3 py-2.5 rounded-xl border border-gray-200 text-xs bg-white focus:outline-none focus:border-purple-400">
+        <input id="xt-give" type="text" placeholder="例：グループ名 メンバー名 サウェ特典トレカ 1枚" class="w-full px-3 py-2.5 rounded-xl border border-gray-200 text-xs bg-white focus:outline-none focus:border-purple-400">
       </div>
 
       <div id="xt-want-wrap">
         <label class="block text-[11px] font-bold text-gray-700 mb-1">相手から受け取るもの</label>
-        <input id="xt-want" type="text" placeholder="例：ILLIT モカ タワレコ特典 1枚" class="w-full px-3 py-2.5 rounded-xl border border-gray-200 text-xs bg-white focus:outline-none focus:border-purple-400">
+        <input id="xt-want" type="text" placeholder="例：グループ名 メンバー名 タワレコ特典 1枚" class="w-full px-3 py-2.5 rounded-xl border border-gray-200 text-xs bg-white focus:outline-none focus:border-purple-400">
       </div>
 
       <div id="xt-price-wrap" class="hidden">
@@ -15399,7 +15461,7 @@ function getAiCardVectors() {
   updateTopStatusBarColor();
 })();
 </script>
-<script src="./js/digital-binder.js?v=20261205"></script>
+<script src="./js/digital-binder.js?v=20261206-kpop-groups"></script>
 <script src="./js/ios-page-transitions.js?v=20261205-ios-page-transitions"></script>
 </body>
 

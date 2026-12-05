@@ -55,6 +55,7 @@
   function defaultData() {
     return {
       title: `${username()} 交換リスト / 会場手渡し・郵送`,
+      group: window.getInitialKpopGroup?.() || "ILLIT",
       theme: "white",
       mode: "give",
       pages: { give: 0, want: 0 },
@@ -76,6 +77,7 @@
     const want = normalizeList(lists.want);
     return {
       title: typeof stored.title === "string" ? stored.title.slice(0, 60) : fresh.title,
+      group: window.normalizeKpopGroup?.(stored.group) || fresh.group,
       theme: THEMES[stored.theme] ? stored.theme : "white",
       mode: ["give", "want", "combined"].includes(stored.mode) ? stored.mode : "give",
       pages: {
@@ -208,7 +210,12 @@
   function render() {
     if (!data) return;
     const title = byId("digital-binder-title");
+    const group = byId("digital-binder-group");
     if (title && title.value !== data.title) title.value = data.title;
+    if (group) {
+      group.innerHTML = window.getKpopGroupOptionsHtml?.(data.group) || `<option value="ILLIT">ILLIT</option>`;
+      group.value = data.group;
+    }
     const page = byId("digital-binder-page");
     if (page) {
       page.style.setProperty("--digital-binder-background", THEMES[data.theme].background);
@@ -392,6 +399,13 @@
     window.clearTimeout(persistTimer);
     setStatus("変更を保存中…");
     persistTimer = window.setTimeout(persist, 250);
+  };
+
+  window.updateDigitalBinderGroup = function (value) {
+    if (!data) return;
+    data.group = window.normalizeKpopGroup?.(value) || "ILLIT";
+    persist();
+    render();
   };
 
   window.setDigitalBinderTheme = function (theme) {
@@ -654,7 +668,7 @@
     context.fillText(truncateCanvasText(context, data.title, 980), 48, 142);
     context.fillStyle = "#6b7280";
     context.font = "600 15px sans-serif";
-    context.fillText("K-POP TRADE LIST", 50, 172);
+    context.fillText(`${data.group || "ILLIT"}  ·  K-POP TRADE LIST`, 50, 172);
 
     let missingImages = 0;
     if (combined) {
