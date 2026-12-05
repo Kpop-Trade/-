@@ -9347,7 +9347,7 @@ window.ILLIT_CARD_ALBUMS = ILLIT_CARD_ALBUMS;
       requestAnimationFrame(() => {
         if (requestId === window._userProfileRequestId) modal.classList.add("profile-visible");
       });
-      if (!window._profileSwipeCloseBound) {
+      if (!window._profileSwipeCloseBound && !window.KPPageTransitions?.handles(modal)) {
         window._profileSwipeCloseBound = true;
         let swipeStart = null;
         modal.addEventListener("pointerdown", (event) => {

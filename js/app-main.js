@@ -8181,7 +8181,7 @@ window.renderHomeThemeSections = function(entries, cardHtmlById) {
       requestAnimationFrame(() => {
         if (requestId === window._userProfileRequestId) modal.classList.add("profile-visible");
       });
-      if (!window._profileSwipeCloseBound) {
+      if (!window._profileSwipeCloseBound && !window.KPPageTransitions?.handles(modal)) {
         window._profileSwipeCloseBound = true;
         let swipeStart = null;
         modal.addEventListener("pointerdown", (event) => {
@@ -19268,6 +19268,7 @@ window._changeSavedBannerPhoto = function(idx, input) {
   function setup(){
     const modal=document.getElementById("detail-modal");
     if(!modal)return;
+    if(window.KPPageTransitions?.handles(modal))return;
     const oldBackdrop=document.getElementById("detail-swipe-backdrop");
     if(oldBackdrop)oldBackdrop.remove();
     if(modal.dataset.swipeBound==="2")return;

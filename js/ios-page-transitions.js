@@ -86,7 +86,7 @@
 
   function setPagePosition(el, x, transition) {
     setTransition(el, transition);
-    el.style.transform = `translate3d(${x}, 0, 0)`;
+    el.style.transform = `translateX(${x})`;
   }
 
   function baseLayers() {
@@ -174,7 +174,7 @@
     state.opening = false;
     if (state.hideWithDisplay) el.style.display = "none";
     el.classList.add("hidden");
-    el.style.transform = "translate3d(100%, 0, 0)";
+    el.style.transform = "translateX(100%)";
     const index = stack.lastIndexOf(el.id);
     if (index !== -1) stack.splice(index, 1);
     state.underlay = null;
@@ -258,17 +258,18 @@
   document.addEventListener("touchstart", (event) => {
     if (!event.touches || event.touches.length !== 1) return;
     const page = activeTopPage();
-    if (!page || page.id === "detail-modal" || page.id === "user-profile-modal") return;
+    if (!page) return;
     const target = event.target;
-    if (target.closest?.("input, textarea, select, [data-no-page-swipe]")) return;
+    if (target.closest?.("input, textarea, select, #detail-photos, #detail-image-track, .detail-carousel, .detail-film, [data-carousel], [data-no-page-swipe]")) return;
     const touch = event.touches[0];
-    if (touch.clientX > 24) return;
+    if (touch.clientX > 40) return;
     gesture = {
       page,
       startX: touch.clientX,
       startY: touch.clientY,
       startAt: Date.now(),
-      dx: 0
+      dx: 0,
+      isSwiping: false
     };
   }, { passive: true });
 
@@ -277,26 +278,33 @@
     const touch = event.touches[0];
     const dx = touch.clientX - gesture.startX;
     const dy = touch.clientY - gesture.startY;
-    if (dx <= 0 || Math.abs(dx) <= Math.abs(dy) * 1.25) return;
+    if (dx <= 0) return;
+    if (!gesture.isSwiping) {
+      if (dx < 8 || dx <= Math.abs(dy) * 1.5) return;
+      gesture.isSwiping = true;
+    }
     gesture.dx = dx;
     const state = stateFor(gesture.page);
     setPagePosition(gesture.page, `${dx}px`, false);
+    const progress = Math.min(dx / Math.max(1, window.innerWidth), 1);
+    const underlayX = `${-25 + progress * 25}%`;
     if (state.underlay?.type === "page") {
-      setPagePosition(state.underlay.el, `${-0.25 * window.innerWidth * (1 - Math.min(dx / window.innerWidth, 1))}px`, false);
+      setPagePosition(state.underlay.el, underlayX, false);
     } else if (state.underlay?.type === "base") {
-      state.underlay.elements.forEach(({ el, transform }) => {
+      state.underlay.elements.forEach(({ el }) => {
         setTransition(el, false);
-        const offset = -0.25 * window.innerWidth * (1 - Math.min(dx / window.innerWidth, 1));
-        el.style.transform = offset === 0 ? transform : `translate3d(${offset}px, 0, 0)`;
+        el.style.transform = `translateX(${underlayX})`;
       });
     }
   }, { passive: true });
 
   function finishGesture() {
     if (!gesture) return;
-    const { page, dx, startAt } = gesture;
+    const { page, dx, startAt, isSwiping } = gesture;
     gesture = null;
-    if (dx > Math.min(110, window.innerWidth * 0.28) || dx / Math.max(1, Date.now() - startAt) > 0.45) {
+    if (!isSwiping) return;
+    const velocity = dx / Math.max(1, Date.now() - startAt);
+    if (dx >= window.innerWidth * 0.3 || (dx >= 40 && velocity > 0.45)) {
       closeAction(page);
       return;
     }
