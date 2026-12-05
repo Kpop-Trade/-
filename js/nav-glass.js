@@ -79,75 +79,89 @@
     });
   }
 
-  function animateDetailHero(snapshot) {
-    const detailImage = modal.querySelector("#detail-photos .detail-film .shot:first-child img");
-    const targetRect = detailImage?.getBoundingClientRect();
-    if (!detailImage || !targetRect || targetRect.width < 40 || targetRect.height < 40) return;
-
-    const photoWrap = document.getElementById("detail-photo-wrap");
-    const info = photoWrap?.nextElementSibling;
-    const fadeTargets = [document.getElementById("detail-header"), photoWrap, info].filter(Boolean);
-    const imageStyles = preserveInlineStyles(detailImage, ["opacity", "transition"]);
-    const fadeStyles = fadeTargets.map(element => ({
-      element,
-      styles: preserveInlineStyles(element, ["opacity", "transition"])
-    }));
-    const clone = document.createElement("img");
-    const dx = targetRect.left - snapshot.rect.left;
-    const dy = targetRect.top - snapshot.rect.top;
-    const sx = targetRect.width / snapshot.rect.width;
-    const sy = targetRect.height / snapshot.rect.height;
-    let finished = false;
-    let fallbackTimer = 0;
-
-    detailImage.style.setProperty("opacity", "0", "important");
-    fadeTargets.forEach(element => {
-      element.style.setProperty("transition", "none", "important");
-      element.style.setProperty("opacity", "0", "important");
-    });
-    clone.alt = "";
-    clone.src = snapshot.src;
-    clone.draggable = false;
-    clone.style.cssText = [
-      "position:fixed",
-      "z-index:9999",
-      "pointer-events:none",
-      "margin:0",
-      "left:" + snapshot.rect.left + "px",
-      "top:" + snapshot.rect.top + "px",
-      "width:" + snapshot.rect.width + "px",
-      "height:" + snapshot.rect.height + "px",
-      "object-fit:cover",
-      "overflow:hidden",
-      "border-radius:" + snapshot.radius,
-      "transform:translate3d(0,0,0) scale(1,1)",
-      "transform-origin:top left",
-      "will-change:transform,border-radius",
-      "transition:transform 0.38s cubic-bezier(0.22, 1, 0.36, 1), border-radius 0.38s cubic-bezier(0.22, 1, 0.36, 1)",
-      "box-shadow:0 12px 32px rgba(0,0,0,.16)"
-    ].join(";");
-    document.body.appendChild(clone);
-
-    const finish = () => {
-      if (finished) return;
-      finished = true;
-      clearTimeout(fallbackTimer);
-      detailImage.style.setProperty("opacity", "1", "important");
-      clone.remove();
-      restoreInlineStyles(detailImage, imageStyles);
-      fadeStyles.forEach(({ element, styles }) => restoreInlineStyles(element, styles));
-    };
-    clone.addEventListener("transitionend", event => {
-      if (event.target === clone && event.propertyName === "transform") finish();
-    });
-    clone.addEventListener("error", finish, { once: true });
-    fallbackTimer = window.setTimeout(finish, 500);
+  function animateDetailHero(snapshot, originalModalOpacity) {
     requestAnimationFrame(() => requestAnimationFrame(() => {
-      clone.style.transform = `translate3d(${dx}px, ${dy}px, 0) scale(${sx}, ${sy})`;
-      clone.style.borderRadius = getComputedStyle(detailImage).borderRadius || "12px";
+      const targetFrame = modal.querySelector("#detail-photos .detail-film .shot:first-child");
+      const detailImage = targetFrame?.querySelector("img");
+      const targetRect = targetFrame?.getBoundingClientRect();
+      if (!detailImage || !targetRect || targetRect.width < 40 || targetRect.height < 40) {
+        restoreInlineStyles(modal, originalModalOpacity);
+        return;
+      }
+
+      const photoWrap = document.getElementById("detail-photo-wrap");
+      const info = photoWrap?.nextElementSibling;
+      const fadeTargets = [document.getElementById("detail-header"), info].filter(Boolean);
+      const photoWrapStyles = preserveInlineStyles(photoWrap, ["opacity", "transition"]);
+      const fadeStyles = fadeTargets.map(element => ({
+        element,
+        styles: preserveInlineStyles(element, ["opacity", "transition"])
+      }));
+      const clone = document.createElement("div");
+      const cloneImage = document.createElement("img");
+      let finished = false;
+      let fallbackTimer = 0;
+
+      photoWrap.style.setProperty("opacity", "0", "important");
       fadeTargets.forEach(element => {
-        element.style.setProperty("transition", "opacity 0.38s cubic-bezier(0.22, 1, 0.36, 1)", "important");
-        element.style.setProperty("opacity", "1", "important");
+        element.style.setProperty("transition", "none", "important");
+        element.style.setProperty("opacity", "0", "important");
+      });
+
+      clone.className = "hero-photo-clone";
+      cloneImage.alt = "";
+      cloneImage.src = snapshot.src;
+      cloneImage.draggable = false;
+      cloneImage.style.cssText = "display:block;width:100%;height:100%;object-fit:cover;";
+      clone.appendChild(cloneImage);
+      clone.style.cssText = [
+        "position:fixed",
+        "z-index:9999",
+        "pointer-events:none",
+        "margin:0",
+        "left:" + snapshot.rect.left + "px",
+        "top:" + snapshot.rect.top + "px",
+        "width:" + snapshot.rect.width + "px",
+        "height:" + snapshot.rect.height + "px",
+        "overflow:hidden",
+        "border-radius:" + snapshot.radius,
+        "will-change:left,top,width,height,border-radius",
+        "transition:left 0.36s cubic-bezier(0.22, 1, 0.36, 1), top 0.36s cubic-bezier(0.22, 1, 0.36, 1), width 0.36s cubic-bezier(0.22, 1, 0.36, 1), height 0.36s cubic-bezier(0.22, 1, 0.36, 1), border-radius 0.36s cubic-bezier(0.22, 1, 0.36, 1)"
+      ].join(";");
+      document.body.appendChild(clone);
+      restoreInlineStyles(modal, originalModalOpacity);
+
+      const finish = () => {
+        if (finished) return;
+        finished = true;
+        clearTimeout(fallbackTimer);
+        const finalImage = modal.querySelector("#detail-photos .detail-film .shot:first-child img");
+        if (finalImage) finalImage.style.setProperty("object-fit", "cover", "important");
+        restoreInlineStyles(photoWrap, photoWrapStyles);
+        clone.remove();
+        fadeStyles.forEach(({ element, styles }) => restoreInlineStyles(element, styles));
+      };
+      clone.addEventListener("transitionend", event => {
+        if (event.target === clone && ["left", "top", "width", "height", "border-radius"].includes(event.propertyName)) finish();
+      });
+      cloneImage.addEventListener("error", finish, { once: true });
+      fallbackTimer = window.setTimeout(finish, 480);
+      requestAnimationFrame(() => {
+        if (finished) return;
+        const destRect = targetFrame.getBoundingClientRect();
+        if (destRect.width < 40 || destRect.height < 40) {
+          finish();
+          return;
+        }
+        clone.style.left = destRect.left + "px";
+        clone.style.top = destRect.top + "px";
+        clone.style.width = destRect.width + "px";
+        clone.style.height = destRect.height + "px";
+        clone.style.borderRadius = getComputedStyle(targetFrame).borderRadius || "12px";
+        fadeTargets.forEach(element => {
+          element.style.setProperty("transition", "opacity 0.36s cubic-bezier(0.22, 1, 0.36, 1)", "important");
+          element.style.setProperty("opacity", "1", "important");
+        });
       });
     }));
   }
@@ -158,8 +172,10 @@
     const wrappedOpen = function (...args) {
       const snapshot = tappedImage && performance.now() - tappedImage.time < 1200 ? tappedImage : null;
       tappedImage = null;
+      const originalModalOpacity = preserveInlineStyles(modal, ["opacity"]);
+      if (snapshot) modal.style.setProperty("opacity", "0", "important");
       const result = originalOpen.apply(this, args);
-      if (snapshot) animateDetailHero(snapshot);
+      if (snapshot) animateDetailHero(snapshot, originalModalOpacity);
       return result;
     };
     wrappedOpen._heroFlipPatched = true;
