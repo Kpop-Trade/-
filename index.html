@@ -3467,6 +3467,14 @@ body {
             <canvas id="venue-my-qr" class="h-full w-full p-3" aria-label="10分ごとに更新される交換用QRコード"></canvas>
             <p id="venue-qr-status" class="hidden px-5 text-center text-sm text-gray-500"></p>
           </div>
+          <div class="w-full rounded-2xl border border-indigo-100 bg-indigo-50/70 p-3 text-center">
+            <p class="text-xs font-bold text-gray-600">バックアップコード（10分ごとに自動更新）</p>
+            <div class="mt-2 flex items-center justify-center gap-2">
+              <code id="venue-backup-code" class="text-lg font-black tracking-[0.12em] text-indigo-900">----</code>
+              <button type="button" onclick="window.copyVenueBackupCode()" class="rounded-lg border border-indigo-200 bg-white px-3 py-2 text-xs font-bold text-indigo-800">コピー</button>
+            </div>
+            <p id="venue-code-status" class="mt-1 min-h-4 text-[10px] text-gray-500" role="status" aria-live="polite"></p>
+          </div>
           <p id="venue-qr-countdown" class="text-center text-sm font-bold text-indigo-900">有効期限：残り --分--秒（10分ごとに自動更新）</p>
           <button type="button" onclick="window.refreshVenueQr()" class="w-full rounded-2xl border border-gray-200 bg-white py-3 text-sm font-bold text-gray-800">QRを再描画</button>
           <button type="button" id="venue-scan-start" onclick="window.startVenueQrScanner()" class="w-full rounded-2xl bg-indigo-600 py-4 text-base font-black text-white shadow-sm active:scale-[0.99]">相手のQRを読み取る</button>
@@ -3476,6 +3484,14 @@ body {
               <div class="pointer-events-none absolute inset-8 rounded-2xl border-4 border-white/80"></div>
             </div>
             <button type="button" onclick="window.stopVenueQrScanner()" class="mt-3 w-full rounded-2xl bg-gray-100 py-3 text-sm font-bold text-gray-800">読み取りをやめる</button>
+          </div>
+          <div class="w-full rounded-2xl border border-gray-200 bg-gray-50 p-4">
+            <h3 class="text-sm font-black text-gray-800">QRが読み込めない場合</h3>
+            <label for="venue-backup-code-input" class="mt-2 block text-xs font-bold text-gray-600">12桁の英数字コードを入力</label>
+            <div class="mt-2 flex gap-2">
+              <input id="venue-backup-code-input" type="text" maxlength="24" autocomplete="one-time-code" autocapitalize="characters" spellcheck="false" placeholder="例：A7K9-M2X4-91P8" class="min-w-0 flex-1 rounded-xl border border-gray-300 bg-white px-3 py-3 text-sm font-bold uppercase tracking-wider text-gray-900 outline-none focus:border-indigo-500 focus:ring-2 focus:ring-indigo-100">
+              <button id="venue-backup-code-submit" type="button" onclick="window.submitVenueBackupCode()" class="shrink-0 rounded-xl bg-indigo-600 px-4 py-3 text-sm font-black text-white">確認する</button>
+            </div>
           </div>
           <p id="venue-scan-message" class="hidden w-full rounded-xl bg-amber-50 p-3 text-center text-sm font-bold text-amber-800" role="status" aria-live="polite"></p>
           <div id="venue-partner-promises" class="w-full space-y-3"></div>
@@ -3756,6 +3772,8 @@ window.__autoGoRefs = Object.assign({
   collection, doc, getDoc, getDocs, setDoc, updateDoc, deleteField,
   query, where, orderBy, limit, onSnapshot, serverTimestamp, increment, runTransaction,
   finalizeBlindTradeRating: httpsCallable(getFunctions(app, "asia-northeast1"), "finalizeBlindTradeRating"),
+  syncVenueExchangeCode: httpsCallable(getFunctions(app, "asia-northeast1"), "syncVenueExchangeCode"),
+  resolveVenueExchangeCode: httpsCallable(getFunctions(app, "asia-northeast1"), "resolveVenueExchangeCode"),
   uploadAutoGoEvidence: httpsCallable(getFunctions(app, "asia-northeast1"), "uploadAutoGoEvidence"),
   registerAutoGoPurchase: httpsCallable(getFunctions(app, "asia-northeast1"), "registerAutoGoPurchase"),
   reserveAutoGoEntry: httpsCallable(getFunctions(app, "asia-northeast1"), "reserveAutoGoEntry"),

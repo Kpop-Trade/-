@@ -17,7 +17,8 @@
     detector: null,
     lastSlot: null,
     renderingSlot: null,
-    promiseLoadToken: 0
+    promiseLoadToken: 0,
+    backupCode: ""
   };
 
   const escapeHtml = (value) => String(value ?? "").replace(/[&<>'"]/g, (char) => ({
@@ -35,7 +36,9 @@
     where: window.where,
     limit: window.limit,
     updateDoc: window.updateDoc,
-    serverTimestamp: window.serverTimestamp
+    serverTimestamp: window.serverTimestamp,
+    syncVenueExchangeCode: window.__autoGoRefs?.syncVenueExchangeCode,
+    resolveVenueExchangeCode: window.__autoGoRefs?.resolveVenueExchangeCode
   });
 
   function showMessage(message, isError = false) {
@@ -57,6 +60,47 @@
       status.classList.toggle("hidden", !message);
     }
     if (canvas) canvas.classList.toggle("hidden", !!message);
+  }
+
+  async function venueCodeFor(uid, slot) {
+    if (!window.crypto?.subtle) throw new Error("この端末ではバックアップコードを生成できません。");
+    const bytes = new TextEncoder().encode(`${uid}:${slot}`);
+    const digest = new Uint8Array(await window.crypto.subtle.digest("SHA-256", bytes));
+    const hex = Array.from(digest, (byte) => byte.toString(16).padStart(2, "0")).join("");
+    return BigInt(`0x${hex}`).toString(36).toUpperCase().slice(0, 12);
+  }
+
+  function formatVenueCode(code) {
+    return code.match(/.{4}/g)?.join("-") || code;
+  }
+
+  async function renderBackupCode(user, slot) {
+    const codeElement = document.getElementById("venue-backup-code");
+    const status = document.getElementById("venue-code-status");
+    state.backupCode = "";
+    if (codeElement) codeElement.textContent = "同期中…";
+    try {
+      const code = await venueCodeFor(user.uid, slot);
+      if (currentUser()?.uid !== user.uid || currentSlot() !== slot) return "";
+      if (status) status.textContent = "コードを同期しています…";
+      const { syncVenueExchangeCode } = dbApi();
+      if (typeof syncVenueExchangeCode !== "function") throw new Error("コード同期機能を読み込めませんでした。");
+      await syncVenueExchangeCode({ code, slot });
+      if (currentUser()?.uid === user.uid && currentSlot() === slot) {
+        state.backupCode = code;
+        if (codeElement) codeElement.textContent = formatVenueCode(code);
+        if (status) status.textContent = "コピーして相手に共有できます";
+      }
+      return code;
+    } catch (error) {
+      state.backupCode = "";
+      if (codeElement) codeElement.textContent = "----";
+      if (status && currentUser()?.uid === user.uid && currentSlot() === slot) {
+        status.textContent = "コードを同期できません。通信状態をご確認のうえ、QRを再描画してください。";
+      }
+      console.error("Venue backup code could not be generated or synced:", error);
+      return "";
+    }
   }
 
   function updateMyProfile() {
@@ -120,10 +164,13 @@
     state.lastSlot = slot;
     setQrStatus("QRコードを準備しています…");
     try {
+      const codePromise = renderBackupCode(user, slot);
       await loadScript("https://cdn.jsdelivr.net/npm/qrcode@1.5.3/build/qrcode.min.js", "QRCode");
       const modal = document.getElementById("venue-exchange-modal");
-      if (currentUser()?.uid === user.uid && modal && !modal.classList.contains("hidden")) {
-        const payload = JSON.stringify({ app: "kpop-trade", type: "venue-exchange", uid: user.uid, slot });
+      if (currentUser()?.uid === user.uid && currentSlot() === slot &&
+          modal && !modal.classList.contains("hidden")) {
+        const code = await codePromise;
+        const payload = JSON.stringify({ app: "kpop-trade", type: "venue-exchange", uid: user.uid, slot, code });
         await window.QRCode.toCanvas(canvas, payload, {
           width: 280,
           margin: 2,
@@ -533,12 +580,79 @@
       showMessage(result.error, true);
       return;
     }
-    state.partnerUid = result.uid;
+    showPartnerPromises(result.uid);
+  }
+
+  function showPartnerPromises(uid) {
+    if (!uid || uid === currentUser()?.uid) {
+      showMessage("このコードは読み取れません。相手の最新のQRまたはコードを確認してください。", true);
+      return;
+    }
+    state.partnerUid = uid;
     state.promises = [];
     state.partnerPromises = [];
     showMessage("約束した交換予定を確認しています…");
-    void loadPromises(result.uid);
+    void loadPromises(uid);
   }
+
+  const INVALID_BACKUP_CODE_MESSAGE = "⚠️ コードが無効または有効期限切れ（10分経過）です。相手に最新のコードを確認してください";
+
+  window.copyVenueBackupCode = async function () {
+    if (!state.backupCode) {
+      window.showToast?.("バックアップコードを準備できていません", "error");
+      return;
+    }
+    try {
+      if (!navigator.clipboard?.writeText) throw new Error("クリップボードを利用できません。");
+      await navigator.clipboard.writeText(formatVenueCode(state.backupCode));
+      const status = document.getElementById("venue-code-status");
+      if (status) status.textContent = "コピーしました";
+      window.showToast?.("コピーしました", "success");
+    } catch (error) {
+      console.error("Venue backup code could not be copied:", error);
+      window.showToast?.("コードをコピーできませんでした", "error");
+    }
+  };
+
+  window.submitVenueBackupCode = async function () {
+    const input = document.getElementById("venue-backup-code-input");
+    const button = document.getElementById("venue-backup-code-submit");
+    const code = String(input?.value || "").replace(/[\s-]/g, "").toUpperCase();
+    if (!/^[A-Z0-9]{12}$/.test(code)) {
+      showMessage(INVALID_BACKUP_CODE_MESSAGE, true);
+      input?.focus();
+      return;
+    }
+    if (button) {
+      button.disabled = true;
+      button.textContent = "確認中…";
+    }
+    showMessage("コードを確認しています…");
+    try {
+      const { resolveVenueExchangeCode } = dbApi();
+      if (typeof resolveVenueExchangeCode !== "function") throw new Error("コード確認機能を読み込めませんでした。");
+      const result = await resolveVenueExchangeCode({ code });
+      const uid = result?.data?.uid;
+      if (typeof uid !== "string" || !uid || uid === currentUser()?.uid) {
+        showMessage(INVALID_BACKUP_CODE_MESSAGE, true);
+      } else {
+        window.stopVenueQrScanner();
+        showPartnerPromises(uid);
+      }
+    } catch (error) {
+      if (error?.code === "functions/not-found" || error?.code === "functions/invalid-argument") {
+        showMessage(INVALID_BACKUP_CODE_MESSAGE, true);
+      } else {
+        console.error("Venue backup code lookup failed:", error);
+        showMessage(error?.message || "コードを確認できませんでした。通信状態をご確認ください。", true);
+      }
+    } finally {
+      if (button) {
+        button.disabled = false;
+        button.textContent = "確認する";
+      }
+    }
+  };
 
   async function scanFrame() {
     if (!state.stream) return;

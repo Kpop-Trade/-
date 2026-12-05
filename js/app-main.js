@@ -92,6 +92,8 @@ window.__autoGoRefs = {
   collection, doc, getDoc, getDocs, setDoc, updateDoc, deleteDoc,
   query, where, orderBy, limit, onSnapshot, serverTimestamp, increment, runTransaction,
   finalizeBlindTradeRating: httpsCallable(getFunctions(app, "asia-northeast1"), "finalizeBlindTradeRating"),
+  syncVenueExchangeCode: httpsCallable(getFunctions(app, "asia-northeast1"), "syncVenueExchangeCode"),
+  resolveVenueExchangeCode: httpsCallable(getFunctions(app, "asia-northeast1"), "resolveVenueExchangeCode"),
   uploadAutoGoEvidence: httpsCallable(getFunctions(app, "asia-northeast1"), "uploadAutoGoEvidence", { timeout: 180000 }),
   registerAutoGoPurchase: httpsCallable(getFunctions(app, "asia-northeast1"), "registerAutoGoPurchase", { timeout: 60000 }),
   reserveAutoGoEntry: httpsCallable(getFunctions(app, "asia-northeast1"), "reserveAutoGoEntry"),

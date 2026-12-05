@@ -1589,6 +1589,10 @@ service cloud.firestore {
       allow read, write: if false;
     }
 
+    match /venue_codes/{codeId} {
+      allow read, write: if false;
+    }
+
     match /kawatte_members/{memberId} {
       allow read: if signedIn() && isRoomAdmin(resource.data.roomId);
       allow create: if signedIn()

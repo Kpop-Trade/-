@@ -2879,6 +2879,62 @@ exports.getPublicProfileStats = onCall(async (request) => {
   };
 });
 
+function venueExchangeCodeFor(uid, slot) {
+  const hash = createHash("sha256").update(`${uid}:${slot}`).digest("hex");
+  return BigInt(`0x${hash}`).toString(36).toUpperCase().slice(0, 12);
+}
+
+function venueExchangeCodeDocumentId(uid, slot) {
+  const uidHash = createHash("sha256").update(uid).digest("hex");
+  return `${uidHash}_${slot % 2}`;
+}
+
+function normalizeVenueExchangeCode(value) {
+  return typeof value === "string" ? value.replace(/[\s-]/g, "").toUpperCase() : "";
+}
+
+const invalidVenueExchangeCode = "コードが無効または有効期限切れ（10分経過）です。相手に最新のコードを確認してください";
+
+exports.syncVenueExchangeCode = onCall(async (request) => {
+  if (!request.auth) throw new HttpsError("unauthenticated", "ログインが必要です");
+  const uid = request.auth.uid;
+  const slot = Number(request.data?.slot);
+  const code = normalizeVenueExchangeCode(request.data?.code);
+  const currentSlot = Math.floor(Date.now() / (10 * 60 * 1000));
+  if (!Number.isSafeInteger(slot) || slot < currentSlot - 1 || slot > currentSlot ||
+      !/^[A-Z0-9]{12}$/.test(code) || code !== venueExchangeCodeFor(uid, slot)) {
+    throw new HttpsError("invalid-argument", "会場交換コードを同期できませんでした。QRを再描画してください");
+  }
+  await Promise.all([currentSlot, currentSlot - 1].map((validSlot) =>
+    db.collection("venue_codes").doc(venueExchangeCodeDocumentId(uid, validSlot)).set({
+      uid,
+      code: venueExchangeCodeFor(uid, validSlot),
+      slot: validSlot,
+      updatedAt: FV.serverTimestamp()
+    })
+  ));
+  return { synced: true };
+});
+
+exports.resolveVenueExchangeCode = onCall(async (request) => {
+  if (!request.auth) throw new HttpsError("unauthenticated", "ログインが必要です");
+  const code = normalizeVenueExchangeCode(request.data?.code);
+  if (!/^[A-Z0-9]{12}$/.test(code)) throw new HttpsError("not-found", invalidVenueExchangeCode);
+  const currentSlot = Math.floor(Date.now() / (10 * 60 * 1000));
+  const snapshot = await db.collection("venue_codes").where("code", "==", code).limit(2).get();
+  const matches = snapshot.docs.filter((document) => {
+    const data = document.data();
+    return typeof data.uid === "string" &&
+      data.uid !== request.auth.uid &&
+      Number.isSafeInteger(data.slot) &&
+      data.slot >= currentSlot - 1 &&
+      data.slot <= currentSlot &&
+      venueExchangeCodeFor(data.uid, data.slot) === code;
+  });
+  if (matches.length !== 1) throw new HttpsError("not-found", invalidVenueExchangeCode);
+  return { uid: matches[0].data().uid };
+});
+
 function publicReviewTradeType(trade, recipientId) {
   if (trade.kind === "group" || trade.isBuy === true || trade.isSell === true || trade.isBundleRequest === true) {
     const buyerId = trade.isBuy === true ? trade.ownerId : trade.applicantId;
