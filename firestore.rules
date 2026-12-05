@@ -636,7 +636,10 @@ service cloud.firestore {
             && existsAfter(postPath)
             && getAfter(postPath).data.userId == request.resource.data.ownerId
             && getAfter(postPath).data.paymentMethod == 'payment_link'
-            && getAfter(postPath).data.status == 'traded'
+            && getAfter(postPath).data.status == 'sold'
+            && getAfter(postPath).data.isSold == true
+            && getAfter(postPath).data.sold == true
+            && getAfter(postPath).data.soldAt is timestamp
             && getAfter(postPath).data.tradedByTradeId == tradeId
             && existsAfter(linkPath)
             && getAfter(linkPath).data.sellerId == request.resource.data.ownerId
@@ -720,13 +723,19 @@ service cloud.firestore {
 
       function validBlindRatingFields() {
         let changed = request.resource.data.diff(resource.data).affectedKeys();
-        return !changed.hasAny(['buyerRated', 'sellerRated', 'ratingsRevealed'])
+        return (
+          !changed.hasAny(['buyerRated', 'sellerRated', 'ratingsRevealed'])
+          && !(
+            resource.data.get('listingPaymentInfoVersion', 0) == 3
+            && changed.hasAny(['paymentStatus'])
+          )
+        )
           || (
             resource.data.get('isSell', false) == true
             && resource.data.status == 'shipping'
             && (
               (
-                changed.hasOnly(['buyerRated', 'ratingsRevealed', 'updatedAt'])
+                changed.hasOnly(['buyerRated', 'ratingsRevealed', 'paymentStatus', 'updatedAt'])
                 && request.auth.uid == managedPaymentBuyerId()
                 && resource.data.get('buyerRated', false) != true
                 && request.resource.data.buyerRated == true
@@ -734,6 +743,20 @@ service cloud.firestore {
                 && existsAfter(blindBuyerRatingPath())
                 && getAfter(blindBuyerRatingPath()).data.fromId == request.auth.uid
                 && getAfter(blindBuyerRatingPath()).data.toId == managedPaymentSellerId()
+                && (
+                  (
+                    resource.data.get('listingPaymentInfoVersion', 0) == 3
+                    && resource.data.paymentMethod == 'payment_link'
+                    && changed.hasAny(['paymentStatus'])
+                    && request.resource.data.paymentStatus == 'unlocked_after_buyer_rating'
+                    && existsAfter(managedPaymentLinkPath())
+                    && getAfter(managedPaymentLinkPath()).data.status == 'unlocked_after_buyer_rating'
+                  )
+                  || (
+                    resource.data.get('listingPaymentInfoVersion', 0) != 3
+                    && !changed.hasAny(['paymentStatus'])
+                  )
+                )
               )
               || (
                 changed.hasOnly(['sellerRated', 'ratingsRevealed', 'status', 'paymentStatus', 'updatedAt'])
@@ -796,7 +819,15 @@ service cloud.firestore {
         let changed = request.resource.data.diff(resource.data).affectedKeys();
         return !changed.hasAny(['paymentStatus', 'paymentLinkSubmittedAt'])
           || validManagedPaymentSubmission()
-          || validManagedPaymentUnlock();
+          || validManagedPaymentUnlock()
+          || (
+            resource.data.get('listingPaymentInfoVersion', 0) == 3
+            && resource.data.paymentMethod == 'payment_link'
+            && changed.hasAny(['paymentStatus'])
+            && request.resource.data.paymentStatus == 'unlocked_after_buyer_rating'
+            && request.resource.data.get('buyerRated', false) == true
+            && request.resource.data.get('ratingsRevealed', false) == false
+          );
       }
 
       function isXTradeInviteRecipient() {
@@ -1004,13 +1035,17 @@ service cloud.firestore {
             docId == 'paymentLink'
             && parentTrade().get('listingPaymentInfoVersion', 0) == 3
             && parentTrade().paymentMethod == 'payment_link'
-            && parentTrade().status == 'completed'
-            && parentTrade().get('ratingsRevealed', false) == true
+            && parentTrade().status in ['shipping', 'completed']
+            && parentTrade().get('buyerRated', false) == true
+            && (
+              parentTrade().status != 'completed'
+              || parentTrade().get('ratingsRevealed', false) == true
+            )
             && request.auth.uid == parentTrade().ownerId
             && parentTrade().get('received', {}).get(paymentBuyerId(), false) == true
             && resource.data.sellerId == parentTrade().ownerId
             && resource.data.buyerId == paymentBuyerId()
-            && resource.data.status == 'locked_until_receipt'
+            && resource.data.status in ['unlocked_after_buyer_rating', 'locked_until_receipt']
           )
           ||
           (
@@ -1153,6 +1188,23 @@ service cloud.firestore {
           && getAfter(/databases/$(database)/documents/trades/$(tradeId)).data.paymentInfoDisclosed == true
         );
         allow update: if (
+          docId == 'paymentLink'
+          && isNotSuspended()
+          && parentTrade().get('listingPaymentInfoVersion', 0) == 3
+          && parentTrade().paymentMethod == 'payment_link'
+          && parentTrade().status == 'shipping'
+          && request.auth.uid == paymentBuyerId()
+          && resource.data.status == 'locked_until_receipt'
+          && request.resource.data.diff(resource.data).affectedKeys().hasOnly([
+            'status', 'releasedAt'
+          ])
+          && request.resource.data.status == 'unlocked_after_buyer_rating'
+          && request.resource.data.releasedAt == request.time
+          && getAfter(/databases/$(database)/documents/trades/$(tradeId)).data.get('buyerRated', false) == true
+          && getAfter(/databases/$(database)/documents/trades/$(tradeId)).data.get('ratingsRevealed', false) == false
+          && getAfter(/databases/$(database)/documents/trades/$(tradeId)).data.get('received', {}).get(paymentBuyerId(), false) == true
+          && existsAfter(/databases/$(database)/documents/trades/$(tradeId)/ratings/$(paymentBuyerId()))
+        ) || (
           docId == 'paymentLink'
           && isNotSuspended()
           && request.auth.uid == paymentBuyerId()

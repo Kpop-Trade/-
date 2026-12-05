@@ -2898,6 +2898,11 @@ exports.finalizeBlindTradeRating = onCall(async (request) => {
     if (!buyerRatingSnap.exists || sellerRatingSnap.exists || buyerReviewSnap.exists || sellerReviewSnap.exists) {
       throw new HttpsError("failed-precondition", "評価状態が更新されています。再読み込みしてください");
     }
+    if (trade.listingPaymentInfoVersion === 3 && trade.paymentMethod === "payment_link" &&
+        (!paymentLinkSnap.exists ||
+          !["unlocked_after_buyer_rating", "locked_until_receipt"].includes(paymentLinkSnap.data()?.status))) {
+      throw new HttpsError("failed-precondition", "購入者の受け取り評価後に決済リンクが公開されます");
+    }
     const buyerRating = buyerRatingSnap.data();
     if (buyerRating.fromId !== buyerId || buyerRating.toId !== sellerId ||
         buyerRating.tradeId !== tradeId || !Number.isInteger(Number(buyerRating.rating)) ||
@@ -2935,6 +2940,13 @@ exports.finalizeBlindTradeRating = onCall(async (request) => {
       }
       tradeUpdate.paymentStatus = "unlocked_completed";
       tx.update(paymentLinkRef, { status: "unlocked_completed", releasedAt: FV.serverTimestamp() });
+    }
+    if (trade.listingPaymentInfoVersion === 3 && trade.paymentMethod === "payment_link" &&
+        paymentLinkSnap.data()?.status === "locked_until_receipt") {
+      tx.update(paymentLinkRef, {
+        status: "unlocked_after_buyer_rating",
+        releasedAt: FV.serverTimestamp()
+      });
     }
     if (trade.listingPaymentInfoVersion === 2 && trade.paymentMethod === "bank_transfer" &&
         trade.paymentInfoDisclosed === true && bankInfoSnap.exists) {

@@ -6917,7 +6917,7 @@ window.renderHomeThemeSections = function(entries, cardHtmlById) {
       }
       const paymentLock = document.getElementById("detail-payment-lock");
       if (paymentLock) {
-        paymentLock.textContent = "🔒 購入者が提出する決済リンクは受取確認までロックされます";
+        paymentLock.textContent = "🔒 購入者が提出する決済リンクは受け取り評価までロックされます";
         paymentLock.classList.toggle("hidden", !p.isSell || p.paymentMethod !== "payment_link");
       }
       document.getElementById("detail-give").innerText = p.give;
@@ -9518,27 +9518,28 @@ window.renderHomeThemeSections = function(entries, cardHtmlById) {
         }
         if (isBuyer) {
           el.innerHTML = trade.ratingsRevealed === true || trade.status === "completed"
-            ? '<div class="rounded-xl border border-gray-200 bg-gray-50 p-3 text-xs text-gray-700">取引完了（決済リンクは出品者へ引き渡されました）</div>'
+            ? '<div class="rounded-xl border border-gray-200 bg-gray-50 p-3 text-xs text-gray-700">取引完了（双方の評価が公開されました）</div>'
             : trade.buyerRated === true
-              ? '<div class="rounded-xl border border-amber-200 bg-amber-50 p-3 text-xs text-amber-900">🔒 決済リンクはロック中です。出品者の評価完了後に出品者だけへ公開されます。</div>'
-              : '<div class="rounded-xl border border-amber-200 bg-amber-50 p-3 text-xs text-amber-900">🔒 決済リンクは安全にロックされました（双方の評価が完了するまで出品者に公開されません）</div>';
+              ? '<div class="rounded-xl border border-emerald-200 bg-emerald-50 p-3 text-xs text-emerald-900">受け取り評価が完了し、決済リンクのロックが解除されました。出品者の評価をお待ちください。</div>'
+              : '<div class="rounded-xl border border-amber-200 bg-amber-50 p-3 text-xs text-amber-900">🔒 決済リンクは受け取り評価が完了するまでロックされています。</div>';
           return;
         }
-        if (trade.ratingsRevealed !== true || !buyerReceived) {
-          el.innerHTML = '<div class="rounded-xl border border-amber-200 bg-amber-50 p-3 text-xs text-amber-900">🔒 購入者が提出した決済リンクはロック中です（出品者が評価を完了し、双方の評価が公開された後にロック解除されます）</div>';
+        if (trade.buyerRated !== true || !buyerReceived) {
+          el.innerHTML = '<div class="rounded-xl border border-amber-200 bg-amber-50 p-3 text-xs text-amber-900">🔒 購入者の受け取り評価が完了すると、決済リンクが出品者に公開されます。</div>';
           return;
         }
         if (roomListingPaymentInfoTradeId !== trade.id || !roomListingPaymentInfo) {
           el.innerHTML = '<p class="rounded-xl border border-gray-200 bg-white p-3 text-xs text-gray-600">決済リンクのロックを解除しています…</p>';
           try {
             const paymentSnap = await getDoc(doc(db, "trades", trade.id, "private", "paymentLink"));
-            if (currentTrade?.id !== trade.id || currentTrade.status !== "completed" ||
-                currentTrade.ratingsRevealed !== true || !flag(currentTrade, "received", buyerId) ||
+            if (currentTrade?.id !== trade.id || currentTrade.buyerRated !== true ||
+                !flag(currentTrade, "received", buyerId) ||
                 currentUser?.uid !== currentTrade.ownerId) return;
             const info = paymentSnap.exists() ? paymentSnap.data() : null;
             const parsedLink = new URL(info?.paymentLink || "");
             if (!info || info.sellerId !== trade.ownerId || info.buyerId !== buyerId ||
-                info.status !== "locked_until_receipt" || parsedLink.protocol !== "https:" || !parsedLink.hostname) {
+                !["unlocked_after_buyer_rating", "locked_until_receipt"].includes(info.status) ||
+                parsedLink.protocol !== "https:" || !parsedLink.hostname) {
               throw new Error("buyer-submitted payment link is invalid or unavailable");
             }
             roomListingPaymentInfo = info;
@@ -9546,7 +9547,7 @@ window.renderHomeThemeSections = function(entries, cardHtmlById) {
           } catch (error) {
             console.error("Buyer-submitted payment link could not be loaded:", error);
             if (currentTrade?.id === trade.id) {
-              el.innerHTML = '<p class="rounded-xl border border-red-200 bg-red-50 p-3 text-xs text-red-700">受取確認後の決済リンクを読み込めませんでした。再読み込みしてください。</p>';
+              el.innerHTML = '<p class="rounded-xl border border-red-200 bg-red-50 p-3 text-xs text-red-700">受け取り評価後の決済リンクを読み込めませんでした。再読み込みしてください。</p>';
             }
             return;
           }
@@ -10388,7 +10389,7 @@ window.openAzukariApp = function() {
         if (userId === sellerId && trade.buyerRated === true && trade.sellerRated !== true) {
           const key = trade.id + ":seller-rating";
           if (host.getAttribute("data-review-key") !== key) {
-            host.innerHTML = `<div class="mb-3 rounded-xl border border-amber-200 bg-amber-50 p-3 text-xs leading-relaxed text-amber-900">購入者から受け取り評価が届きました！購入者を評価すると、お互いの評価が公開され取引完了となります（※あなたが評価を完了するまで、購入者からの評価内容は閲覧できません）</div>${reviewFormHtml(buttonClass, "購入者を評価してください", "評価を送信して取引を完了する")}`;
+            host.innerHTML = `<div class="mb-3 rounded-xl border border-amber-200 bg-amber-50 p-3 text-xs leading-relaxed text-amber-900">購入者から受け取り評価が届き、決済リンクのロックが解除されました。リンクを確認後、購入者を評価すると、お互いの評価が公開され取引完了となります（※あなたが評価を完了するまで、購入者からの評価内容は閲覧できません）</div>${reviewFormHtml(buttonClass, "購入者を評価してください", "評価を送信して取引を完了する")}`;
             host.setAttribute("data-review-key", key);
             if (selectedRating > 0) window.setRating(selectedRating);
           }
@@ -10635,13 +10636,12 @@ window.openAzukariApp = function() {
       const sellerId = t.isBuy ? t.applicantId : t.ownerId;
       const buyerSubmittedPaymentLink = isBuyerSubmittedPaymentLinkTrade(t);
       const stepLabels = buyerSubmittedPaymentLink
-        ? ["購入確定（リンク提出・ロック済み）", "発送通知", "受け取り評価", "購入者評価・ロック解除"]
+        ? ["購入確定（リンク提出・ロック済み）", "発送通知", "受け取り評価・ロック解除", "購入者評価・取引完了"]
         : ["開始", "発送・受取", "完了"];
       const stepIndex = buyerSubmittedPaymentLink
         ? (t.status === "completed" ? stepLabels.length
           : t.buyerRated === true ? 3
-            : flag(t, "received", buyerId) ? 2
-              : flag(t, "shipped", sellerId) ? 1 : 0)
+            : flag(t, "shipped", sellerId) ? 2 : 1)
         : idx;
       document.getElementById("room-steps").innerHTML = t.status === "cancelled"
         ? '<div class="text-center text-xs font-semibold text-gray-600">この取引はキャンセルされました</div>'
@@ -10683,12 +10683,12 @@ window.openAzukariApp = function() {
             } else if (!otherS) {
               html += '<p class="rounded-xl bg-gray-50 p-3 text-center text-xs text-gray-600">発送待ち（出品者の発送通知をお待ちください）</p>';
             } else if (myR) {
-              html += `<p class="rounded-xl bg-emerald-50 p-3 text-center text-xs font-medium text-emerald-800">${t.buyerRated === true ? "受け取り評価を送信しました。出品者の評価をお待ちください。" : "受取確認済みです。下のフォームから受け取り評価を送信してください。"}</p>`;
+              html += `<p class="rounded-xl bg-emerald-50 p-3 text-center text-xs font-medium text-emerald-800">${t.buyerRated === true ? "受け取り評価を送信しました。決済リンクのロックが解除され、出品者の評価をお待ちしています。" : "受取確認済みです。下のフォームから受け取り評価を送信してください。"}</p>`;
             }
           } else if (uid === sellerId && !myS) {
             html += `<button type="button" onclick="tradeAction('shipped')" class="${primary}">発送通知をする</button>`;
           } else if (uid === sellerId) {
-            html += '<p class="rounded-xl bg-gray-50 p-3 text-center text-xs text-gray-600">発送通知済みです。購入者の受け取り評価をお待ちください。</p>';
+            html += `<p class="rounded-xl bg-gray-50 p-3 text-center text-xs text-gray-600">${t.buyerRated === true ? "購入者の受け取り評価が届きました。決済リンクを確認し、下のフォームから購入者を評価して取引を完了してください。" : "発送通知済みです。購入者の受け取り評価をお待ちください。"}</p>`;
           }
         } else if (isManagedPaymentTrade(t)) {
           if (iAmPayer) {
@@ -11071,17 +11071,32 @@ window.openAzukariApp = function() {
               createdAt: serverTimestamp(),
               deviceId: getOrCreateDeviceId()
             });
-            batch.update(doc(db, "trades", trade.id), {
+            const buyerRatingUpdates = {
               buyerRated: true,
               ratingsRevealed: false,
               updatedAt: serverTimestamp()
-            });
+            };
+            if (isBuyerSubmittedPaymentLinkTrade(trade)) {
+              buyerRatingUpdates.paymentStatus = "unlocked_after_buyer_rating";
+              batch.update(doc(db, "trades", trade.id, "private", "paymentLink"), {
+                status: "unlocked_after_buyer_rating",
+                releasedAt: serverTimestamp()
+              });
+            }
+            batch.update(doc(db, "trades", trade.id), buyerRatingUpdates);
             await batch.commit();
             trade.buyerRated = true;
             trade.ratingsRevealed = false;
+            if (isBuyerSubmittedPaymentLinkTrade(trade)) {
+              trade.paymentStatus = "unlocked_after_buyer_rating";
+              roomListingPaymentInfo = null;
+              roomListingPaymentInfoTradeId = "";
+            }
             roomActionsKey = "";
             renderRoom();
-            showToast("受け取り評価を送信しました。出品者の評価をお待ちください。", "success");
+            showToast(isBuyerSubmittedPaymentLinkTrade(trade)
+              ? "受け取り評価を送信し、決済リンクのロックを解除しました。出品者の評価をお待ちください。"
+              : "受け取り評価を送信しました。出品者の評価をお待ちください。", "success");
             return;
           }
           const sellerId = trade.isBuy ? trade.applicantId : trade.ownerId;
