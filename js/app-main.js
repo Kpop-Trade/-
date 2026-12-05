@@ -9070,7 +9070,9 @@ window.renderHomeThemeSections = function(entries, cardHtmlById) {
       reviewIds.forEach((tradeId) => {
         if (unsubTodoReviews[tradeId]) return;
         unsubTodoReviews[tradeId] = onSnapshot(doc(db, "reviews", tradeId + "_" + uid), (snap) => {
-          myTodoReviews[tradeId] = snap.exists();
+          const trade = myTrades.find((item) => item.id === tradeId);
+          myTodoReviews[tradeId] = snap.exists() || myTodoReviews[tradeId] === true ||
+            (trade && hasCompletedRatingForTodo(trade, uid));
           updateBadge();
           renderTodoListIfOpen();
         }, (err) => console.warn("Todo review snapshot error:", err?.code || err));
@@ -9113,6 +9115,27 @@ window.renderHomeThemeSections = function(entries, cardHtmlById) {
         hour: "2-digit", minute: "2-digit"
       }).format(new Date(at));
       return { label: `${at <= Date.now() ? "期限超過" : "期限"}: ${label}`, at };
+    }
+    function hasCompletedRatingForTodo(trade, userId) {
+      if (!trade || !userId) return false;
+      if (trade.status === "completed" || trade.status === "done") return true;
+      if (myTodoReviews[trade.id] === true ||
+          trade.ratedBy?.[userId] === true ||
+          trade.reviewedBy?.[userId] === true ||
+          trade.ratingsSent?.[userId] === true) return true;
+      const buyerId = trade.isBuy ? trade.ownerId : trade.applicantId;
+      const sellerId = trade.isBuy ? trade.applicantId : trade.ownerId;
+      if (userId === buyerId) return trade.buyerRated === true || Boolean(trade.buyerRating);
+      if (userId === sellerId) return trade.sellerRated === true || Boolean(trade.sellerRating);
+      return false;
+    }
+    function markTradeRatingCompleteLocally(trade, updates) {
+      Object.assign(trade, updates);
+      const cachedTrade = myTrades.find((item) => item.id === trade.id);
+      if (cachedTrade && cachedTrade !== trade) Object.assign(cachedTrade, updates);
+      myTodoReviews[trade.id] = true;
+      updateBadge();
+      renderTodoListIfOpen();
     }
     function getTodoTasks() {
       if (!currentUser) return [];
@@ -9167,8 +9190,9 @@ window.renderHomeThemeSections = function(entries, cardHtmlById) {
             addTask("profile", "PayPayの受取情報を登録してください", title, null, { section: "paypay" });
           }
         }
-        if (t.status !== "cancelled" && (t.status === "completed" || t.status === "done" || flag(t, "received", uid)) &&
-            myTodoReviews[t.id] !== true) {
+        if (t.status !== "cancelled" &&
+            (t.status === "completed" || t.status === "done" || flag(t, "received", uid)) &&
+            !hasCompletedRatingForTodo(t, uid)) {
           addTask("trade", "取引相手を評価して取引を完了してください", title, null, { id: t.id });
         }
       });
@@ -11291,6 +11315,13 @@ window.openAzukariApp = function() {
               roomListingPaymentInfo = null;
               roomListingPaymentInfoTradeId = "";
             }
+            markTradeRatingCompleteLocally(trade, {
+              buyerRated: true,
+              ratingsRevealed: false,
+              ...(isBuyerSubmittedPaymentLinkTrade(trade)
+                ? { paymentStatus: trade.paymentStatus }
+                : {})
+            });
             roomActionsKey = "";
             renderRoom();
             showToast(isBuyerSubmittedPaymentLinkTrade(trade)
@@ -11320,14 +11351,18 @@ window.openAzukariApp = function() {
           if (trade.paymentFlowVersion === 1 && trade.paymentStatus === "locked_by_admin") {
             trade.paymentStatus = "unlocked_completed";
           }
+          markTradeRatingCompleteLocally(trade, {
+            buyerRated: true,
+            sellerRated: true,
+            ratingsRevealed: true,
+            status: "completed",
+            paymentStatus: trade.paymentStatus
+          });
           roomPaymentLinkData = null;
           roomPaymentLinkTradeId = "";
           roomListingPaymentInfo = null;
           roomListingPaymentInfoTradeId = "";
           reviewState = { tradeId: trade.id, done: true };
-          myTodoReviews[trade.id] = true;
-          updateBadge();
-          renderTodoListIfOpen();
           roomActionsKey = "";
           const host = document.getElementById("room-review-slot");
           if (host) host.removeAttribute("data-review-key");
@@ -11354,9 +11389,7 @@ window.openAzukariApp = function() {
           trade.status = "completed";
         }
         reviewState = { tradeId: trade.id, done: true };
-        myTodoReviews[trade.id] = true;
-        updateBadge();
-        renderTodoListIfOpen();
+        markTradeRatingCompleteLocally(trade, { status: trade.status });
         const host = document.getElementById("room-review-slot");
         if (host) {
           host.removeAttribute("data-review-key");
