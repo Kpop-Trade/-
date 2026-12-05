@@ -1612,8 +1612,7 @@ html, body {
 #post-modal.post-modal--actual-sell #bulk-slot-setup-box,
 #post-modal.post-modal--actual-sell #bundle-box,
 #post-modal.post-modal--actual-sell #similar-cards-suggest,
-#post-modal.post-modal--actual-sell #shipping-row,
-#post-modal.post-modal--actual-sell #sell-payment-method-row {
+#post-modal.post-modal--actual-sell #shipping-row {
   display: none !important;
 }
 #post-modal.post-modal--actual-sell #post-modal-body {
@@ -1621,6 +1620,9 @@ html, body {
   flex-direction: column;
   gap: 20px;
   padding: 16px 16px calc(100px + env(safe-area-inset-bottom, 0px));
+}
+#post-modal.post-modal--actual-sell #sell-payment-method-row:not(.hidden) {
+  display: block !important;
 }
 #post-modal.post-modal--actual-sell #post-modal-body > * {
   margin-top: 0 !important;
