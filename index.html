@@ -3018,13 +3018,29 @@ body {
         </div>
         <div id="sell-payment-method-row" class="hidden space-y-1.5">
           <label for="sell-payment-method" class="block font-medium text-gray-700">対応決済方法</label>
-          <select id="sell-payment-method" class="liquid-glass-input w-full rounded-xl p-2.5 text-gray-800">
-            <option value="azukari">アズカリ</option>
+          <select id="sell-payment-method" onchange="window.onSellPaymentMethodChange()" class="liquid-glass-input w-full rounded-xl p-2.5 text-gray-800">
+            <option value="azukari">アズカリ（外部決済）</option>
             <option value="bank_transfer">銀行振込</option>
-            <option value="other_link">その他送金リンク</option>
-            <option value="other">その他</option>
+            <option value="payment_link">決済リンク</option>
           </select>
-          <p class="text-[11px] text-gray-500">銀行振込・その他は取引メッセージで詳細を確認してください。</p>
+          <div id="sell-bank-account-fields" class="hidden space-y-2 rounded-xl border border-gray-200 bg-white/70 p-3">
+            <p class="text-xs font-bold text-gray-800">振込先口座情報</p>
+            <input id="sell-bank-name" type="text" maxlength="50" autocomplete="off" placeholder="銀行名" class="liquid-glass-input w-full rounded-lg p-2.5 text-sm text-gray-800">
+            <input id="sell-bank-branch" type="text" maxlength="50" autocomplete="off" placeholder="支店名" class="liquid-glass-input w-full rounded-lg p-2.5 text-sm text-gray-800">
+            <select id="sell-bank-account-type" class="liquid-glass-input w-full rounded-lg p-2.5 text-sm text-gray-800">
+              <option value="">口座種別を選択</option>
+              <option value="普通">普通</option>
+              <option value="当座">当座</option>
+              <option value="貯蓄">貯蓄</option>
+            </select>
+            <input id="sell-bank-account-number" type="text" inputmode="numeric" pattern="[0-9]*" maxlength="20" autocomplete="off" placeholder="口座番号" class="liquid-glass-input w-full rounded-lg p-2.5 text-sm text-gray-800">
+            <input id="sell-bank-account-holder" type="text" maxlength="80" autocomplete="off" placeholder="口座名義" class="liquid-glass-input w-full rounded-lg p-2.5 text-sm text-gray-800">
+            <p class="text-[10px] leading-relaxed text-gray-500">口座情報は出品者の非公開情報として保存され、購入確定後は取引中の購入者にのみ表示されます。</p>
+          </div>
+          <div id="sell-payment-link-fields" class="hidden space-y-1.5">
+            <input id="sell-payment-link" type="url" inputmode="url" maxlength="2048" autocomplete="url" placeholder="https://..." class="liquid-glass-input w-full rounded-xl p-2.5 text-gray-800">
+            <p class="text-[10px] leading-relaxed text-gray-500">※商業利用可能な決済サービスのリンクをご指定ください（各サービスの規約に反するリンクの利用は禁止されています）</p>
+          </div>
         </div>
         <div id="condition-container">
           <label for="input-condition" class="block font-medium text-gray-700 mb-1" id="label-condition">商品の状態</label>
@@ -3290,6 +3306,7 @@ body {
             <div id="detail-condition-box" class="hidden text-[13px] text-[#555555] mt-1.5"><span id="detail-condition"></span></div>
             <div class="flex items-center gap-1 text-[12px] text-[#888888] mt-1"><svg class="w-3.5 h-3.5 shrink-0" fill="none" stroke="currentColor" stroke-width="1.8" viewBox="0 0 24 24"><circle cx="12" cy="12" r="9"/><path stroke-linecap="round" stroke-linejoin="round" d="M12 7v5l3 2"/></svg><span id="detail-time"></span></div>
             <div id="detail-price-box" class="hidden mt-3 flex items-baseline"><span id="detail-price" class="text-[24px] font-extrabold text-[#222222] tracking-tight leading-none"></span><span id="detail-price-note" class="text-[11px] text-gray-500"></span></div>
+            <p id="detail-payment-lock" class="hidden mt-2 rounded-lg bg-gray-50 px-3 py-2 text-[11px] font-medium text-gray-600">🔒 購入確定後に決済リンクがロック解除されます</p>
             <div class="text-[13px] text-gray-500">メンバー <span id="detail-member" class="text-gray-800"></span></div>
             <div id="detail-give-box" class="hidden"><span></span><span id="detail-give"></span></div>
             <div id="detail-want-box" class="text-[14px] text-gray-700"><span class="text-gray-400">希望</span> <span id="detail-want"></span></div>
@@ -3811,7 +3828,7 @@ window.ILLIT_CARD_ALBUMS = ILLIT_CARD_ALBUMS;
     let postMode = "exchange", postPhotos = [], photoSourceFiles = new WeakMap(), processingPhotos = false, submittingPost = false, submittingGroup = false, detailPhotos = [], roomPhotos = [], roomPhotosFor = null;
     let myTrades = [], myAutoGoEntries = [], myOwnedPosts = [], myAutoGoPools = {}, myTradeShipping = {}, myTodoReviews = {};
     let unsubTrades = null, unsubAutoGoEntries = null, unsubOwnedPosts = null, unsubTodoTradeShipping = {}, unsubTodoReviews = {}, unsubTodoAutoGoEntries = {}, todoAutoGoEntriesByPool = {}, unsubTodoAutoGoPoolsList = null, todoRefreshTimer = null;
-    let groupJoins = {}, unsubJoins = null, currentTrade = null, roomMessages = [], unsubRoom = null, unsubMsgs = null, unsubTradeShipping = null, roomTradeShipping = {}, roomPaymentLinkData = null, roomPaymentLinkTradeId = "", roomPaymentLinkSubmitting = false;
+    let groupJoins = {}, unsubJoins = null, currentTrade = null, roomMessages = [], unsubRoom = null, unsubMsgs = null, unsubTradeShipping = null, roomTradeShipping = {}, roomPaymentLinkData = null, roomPaymentLinkTradeId = "", roomListingPaymentInfo = null, roomListingPaymentInfoTradeId = "", roomPaymentLinkSubmitting = false;
     let roomLoadTimeout = null, roomLoadToken = 0;
     let roomAddressEditing = false, roomAddressDraft = null, roomAddressExpanded = null, roomHasRenderedMessages = false;
     let reviewState = { tradeId: null, done: null }, selectedRating = 0, sendingImage = false, roomBoxKey = null, userData = { profile: {}, blocked: [], likes: [], reads: {}, notifications: [], cancelHistory: [], myCards: {}, collectionPublic: false, customCards: [], cardWatch: {}, points: 0, pointHistory: [], inviteCode: "", loginStamps: [], lastLoginBonusDate: "", lastDailyLotteryDate: "", lastDailyLotteryPoints: 0, registrationBonusGranted: false, profileBonusGranted: false, referredBy: "" };
@@ -3864,15 +3881,16 @@ window.ILLIT_CARD_ALBUMS = ILLIT_CARD_ALBUMS;
     function isManagedPaymentTrade(t) { return !!(t && t.paymentFlowVersion === 1 && isPayTrade(t)); }
     function paymentMethodName(method) {
       return ({
-        azukari: "アズカリ",
+        azukari: "アズカリ（外部決済）",
         bank_transfer: "銀行振込",
+        payment_link: "決済リンク",
         other_link: "その他送金リンク",
         other: "その他",
         paypay: "PayPay"
       })[method] || "アズカリ";
     }
     function requiresPaymentLinkLock(method) {
-      return ["azukari", "other_link", "paypay"].includes(method || "azukari");
+      return ["other_link", "paypay"].includes(method || "azukari");
     }
     function joinsOf(postId) { return groupJoins[postId] || []; }
     function needsCondition(kind) { return kind === "card" || kind === "album" || kind === "dearlit"; }
@@ -6825,6 +6843,44 @@ window.ILLIT_CARD_ALBUMS = ILLIT_CARD_ALBUMS;
       }
     });
 
+    window.syncSellPaymentFields = function() {
+      const method = document.getElementById("sell-payment-method")?.value || "azukari";
+      const bankFields = document.getElementById("sell-bank-account-fields");
+      const linkFields = document.getElementById("sell-payment-link-fields");
+      const isBank = method === "bank_transfer";
+      const isLink = method === "payment_link";
+      bankFields?.classList.toggle("hidden", !isBank);
+      linkFields?.classList.toggle("hidden", !isLink);
+      ["sell-bank-name", "sell-bank-branch", "sell-bank-account-type", "sell-bank-account-number", "sell-bank-account-holder"].forEach((id) => {
+        const input = document.getElementById(id);
+        if (input) input.required = isBank;
+      });
+      const linkInput = document.getElementById("sell-payment-link");
+      if (linkInput) linkInput.required = isLink;
+    };
+    window.loadListingBankAccount = async function() {
+      if (!currentUser || typeof window.loadPrivateBankAccount !== "function") return {};
+      const account = await window.loadPrivateBankAccount(currentUser.uid);
+      const inputKeys = {
+        bankName: "sell-bank-name",
+        branchName: "sell-bank-branch",
+        accountType: "sell-bank-account-type",
+        accountNumber: "sell-bank-account-number",
+        accountHolder: "sell-bank-account-holder"
+      };
+      Object.entries(inputKeys).forEach(([key, id]) => {
+        const input = document.getElementById(id);
+        if (input && !input.value && account[key]) input.value = account[key];
+      });
+      return account;
+    };
+    window.onSellPaymentMethodChange = async function() {
+      window.syncSellPaymentFields();
+      if (document.getElementById("sell-payment-method")?.value === "bank_transfer") {
+        await window.loadListingBankAccount();
+      }
+    };
+
     window.openPostModal = async function(mode) {
       if (!currentUser) return /* alert hidden */ console.log("ログインが必要です。");
       const returnTab = currentPageTab;
@@ -6842,8 +6898,11 @@ window.ILLIT_CARD_ALBUMS = ILLIT_CARD_ALBUMS;
       const isActualSell = mode.endsWith("_sell");
       const _byId = (id) => document.getElementById(id);
       const paymentMethodRow = _byId("sell-payment-method-row");
-      if (paymentMethodRow) paymentMethodRow.classList.add("hidden");
+      if (paymentMethodRow) paymentMethodRow.classList.toggle("hidden", !isActualSell);
       if (_byId("sell-payment-method")) _byId("sell-payment-method").value = "azukari";
+      ["sell-bank-name", "sell-bank-branch", "sell-bank-account-type", "sell-bank-account-number", "sell-bank-account-holder", "sell-payment-link"].forEach((id) => {
+        if (_byId(id)) _byId(id).value = "";
+      });
       let title = "🔄 トレカ交換の出品";
       if (mode === "buy") title = "🤝 トレカの買取（購入希望）";
       else if (mode === "card_sell") title = "💰 トレカ売却";
@@ -6874,6 +6933,9 @@ window.ILLIT_CARD_ALBUMS = ILLIT_CARD_ALBUMS;
       if (_byId("condition-container")) _byId("condition-container").classList.remove("hidden");
 
       ["input-give", "input-want", "input-price", "input-desc", "input-condition"].forEach(id => {
+        if (_byId(id)) _byId(id).value = "";
+      });
+      ["sell-bank-name", "sell-bank-branch", "sell-bank-account-type", "sell-bank-account-number", "sell-bank-account-holder", "sell-payment-link"].forEach((id) => {
         if (_byId(id)) _byId(id).value = "";
       });
       if (_byId("input-member")) {
@@ -6954,6 +7016,14 @@ window.ILLIT_CARD_ALBUMS = ILLIT_CARD_ALBUMS;
         }
       } catch (error) {
         console.warn("Listing draft restore failed:", error);
+      }
+      const selectedPaymentMethod = _byId("sell-payment-method");
+      if (selectedPaymentMethod && !["azukari", "bank_transfer", "payment_link"].includes(selectedPaymentMethod.value)) {
+        selectedPaymentMethod.value = ["other_link", "other"].includes(selectedPaymentMethod.value) ? "payment_link" : "azukari";
+      }
+      window.syncSellPaymentFields();
+      if (isActualSell && selectedPaymentMethod?.value === "bank_transfer") {
+        window.loadListingBankAccount().catch((error) => console.warn("listing bank account prefill:", error));
       }
       if (_byId("input-member")) _byId("input-member").classList.toggle("is-placeholder", !_byId("input-member").value);
       if (_byId("input-condition")) _byId("input-condition").classList.toggle("is-placeholder", !_byId("input-condition").value);
@@ -7291,6 +7361,14 @@ window.ILLIT_CARD_ALBUMS = ILLIT_CARD_ALBUMS;
       const paymentMethod = isActualSellPost
         ? (document.getElementById("sell-payment-method")?.value || "azukari")
         : "azukari";
+      const bankAccount = {
+        bankName: String(document.getElementById("sell-bank-name")?.value || "").trim(),
+        branchName: String(document.getElementById("sell-bank-branch")?.value || "").trim(),
+        accountType: String(document.getElementById("sell-bank-account-type")?.value || "").trim(),
+        accountNumber: String(document.getElementById("sell-bank-account-number")?.value || "").replace(/[\s-]/g, ""),
+        accountHolder: String(document.getElementById("sell-bank-account-holder")?.value || "").trim()
+      };
+      const paymentLink = String(document.getElementById("sell-payment-link")?.value || "").trim();
       const shippingMethod = isActualSellPost
         ? "azukari_anonymous"
         : "";
@@ -7337,6 +7415,27 @@ window.ILLIT_CARD_ALBUMS = ILLIT_CARD_ALBUMS;
         showToast("商品の状態を選択してください", "info");
         return;
       }
+      if (isActualSellPost && paymentMethod === "bank_transfer") {
+        if (!bankAccount.bankName || !bankAccount.branchName || !bankAccount.accountType || !bankAccount.accountNumber || !bankAccount.accountHolder) {
+          showToast("振込先口座情報をすべて入力してください", "info");
+          return;
+        }
+        if (!["普通", "当座", "貯蓄"].includes(bankAccount.accountType) || !/^\d{1,20}$/.test(bankAccount.accountNumber)) {
+          showToast("口座種別または口座番号を確認してください", "info");
+          return;
+        }
+      }
+      let validatedPaymentLink = "";
+      if (isActualSellPost && paymentMethod === "payment_link") {
+        try {
+          const parsedLink = new URL(paymentLink);
+          if (parsedLink.protocol !== "https:" || !parsedLink.hostname || parsedLink.username || parsedLink.password) throw new Error("Invalid payment URL");
+          validatedPaymentLink = parsedLink.href;
+        } catch (_) {
+          showToast("決済リンクには有効なHTTPS URLを入力してください", "info");
+          return;
+        }
+      }
       if (!isBuy && postPhotos.length < 1) {
         showToast("写真を1枚以上追加してください", "info");
         return;
@@ -7360,6 +7459,9 @@ window.ILLIT_CARD_ALBUMS = ILLIT_CARD_ALBUMS;
         submitButton.innerText = "投稿中…";
       }
       try {
+        if (isActualSellPost && paymentMethod === "bank_transfer") {
+          await window.savePrivateBankAccount(bankAccount);
+        }
         const catalogCardId = selectedPostCard ? selectedPostCard.id : "";
         const catalogCardName = selectedPostCard ? selectedPostCard.name : "";
         const items = [{
@@ -7424,7 +7526,7 @@ window.ILLIT_CARD_ALBUMS = ILLIT_CARD_ALBUMS;
           const bulkExtra = (bundleMode && Array.isArray(window.__bulkSlots) && window.__bulkSlots.length > 0)
             ? { isBulk: true, bulkSlots: JSON.parse(JSON.stringify(window.__bulkSlots)) }
             : { isBulk: false };
-          const ref = await addDoc(collection(db, "posts"), {
+          const postData = {
             isBulk: bulkExtra.isBulk,
             bulkSlots: bulkExtra.bulkSlots || [],
             kind: kind,
@@ -7449,17 +7551,34 @@ window.ILLIT_CARD_ALBUMS = ILLIT_CARD_ALBUMS;
             createdAt: serverTimestamp(),
             deviceId: getOrCreateDeviceId(),
             paymentMethod: paymentMethod,
+            privatePaymentInfoVersion: isActualSellPost && ["bank_transfer", "payment_link"].includes(paymentMethod) ? 1 : 0,
             catalogCardId: item.catalogCardId,
             catalogCardName: item.catalogCardName,
             bundleBoxes: useBundle ? bundleBoxes : [],
             bundleTotal: useBundle ? bundleBoxes.length : 0,
             bundleLeft: useBundle ? bundleBoxes.length : 0
-          });
+          };
+          const ref = doc(collection(db, "posts"));
+          if (isActualSellPost && ["bank_transfer", "payment_link"].includes(paymentMethod)) {
+            const batch = writeBatch(db);
+            batch.set(ref, postData);
+            batch.set(doc(db, "posts", ref.id, "private", "paymentInfo"), {
+              ownerUid: currentUser.uid,
+              paymentMethod,
+              bankAccount: paymentMethod === "bank_transfer" ? bankAccount : null,
+              paymentLink: paymentMethod === "payment_link" ? validatedPaymentLink : null,
+              createdAt: serverTimestamp()
+            });
+            await batch.commit();
+          } else {
+            await setDoc(ref, postData);
+          }
           campaignPostIds.push(ref.id);
           rememberListedPost(ref.id, {
             kind: kind, isBuy: isBuy, isSell: isSell && !isBuy, member: member,
             give: item.give, want: item.want, price: (isBuy || isSell) ? price : 0,
             paymentMethod: paymentMethod,
+            privatePaymentInfoVersion: isActualSellPost && ["bank_transfer", "payment_link"].includes(paymentMethod) ? 1 : 0,
             shippingTrackingRequired: isActualSellPost,
             shippingMethod: shippingMethod || null, shippingLabel: shippingLabel || null,
             description: desc, condition: condition, status: "active",
@@ -8363,6 +8482,8 @@ window.ILLIT_CARD_ALBUMS = ILLIT_CARD_ALBUMS;
       if (priceHead) priceHead.innerText = priceValue > 0 ? "¥" + priceValue.toLocaleString() : "交換";
       document.getElementById("detail-price").innerText = priceValue > 0 ? "¥" + priceValue.toLocaleString() : "交換";
       document.getElementById("detail-price-note").innerText = priceValue > 0 ? "送料込み" : "";
+      const paymentLock = document.getElementById("detail-payment-lock");
+      if (paymentLock) paymentLock.classList.toggle("hidden", !p.isSell || p.paymentMethod !== "payment_link");
       document.getElementById("detail-give").innerText = p.give;
       document.getElementById("detail-want").innerText = p.want || "（なし）";
       document.getElementById("detail-member").innerText = p.member || "指定なし";
@@ -8978,7 +9099,8 @@ window.ILLIT_CARD_ALBUMS = ILLIT_CARD_ALBUMS;
       const price = Number(p.price || 0);
       const priceText = price > 0 ? `¥${price.toLocaleString()}` : "価格未設定";
       const methodText = paymentMethodName(p.paymentMethod || (usesAzukariPayment(p) ? "azukari" : "paypay"));
-      const msg = `【購入を確定しますか？】\n\n商品：${p.give || "（内容なし）"}\n金額：${priceText}\n決済方法：${methodText}\n\n確定すると取引ルームが作成されます。決済の詳細は取引ルームで確認してください。`;
+      const paymentNotice = p.paymentMethod === "payment_link" ? "\n🔒 購入確定後に決済リンクがロック解除されます。" : "";
+      const msg = `【購入を確定しますか？】\n\n商品：${p.give || "（内容なし）"}\n金額：${priceText}\n決済方法：${methodText}${paymentNotice}\n\n確定すると取引ルームが作成されます。決済の詳細は取引ルームで確認してください。`;
       const ok = await appConfirm(msg, "購入を確定", false);
       if (!ok) return;
       return applyToPost(index);
@@ -9506,6 +9628,48 @@ window.ILLIT_CARD_ALBUMS = ILLIT_CARD_ALBUMS;
       }
 
       const deviceId = getOrCreateDeviceId();
+      const isDirectSale = !!p.isSell;
+      const directSaleTradeRef = isDirectSale ? doc(collection(db, "trades")) : null;
+      const needsPaymentClaim = p.privatePaymentInfoVersion === 1
+        && isDirectSale
+        && ["bank_transfer", "payment_link"].includes(p.paymentMethod);
+      const agreedMap = normalExchange
+        ? { [currentUser.uid]: true }
+        : { [p.userId]: true, [currentUser.uid]: true };
+      const directSaleTradeData = isDirectSale ? {
+        kind: p.kind,
+        isBuy: !!p.isBuy,
+        isSell: !!p.isSell,
+        paymentFlowVersion: isPayTrade(p) && requiresPaymentLinkLock(p.paymentMethod) ? 1 : 0,
+        listingPaymentInfoVersion: p.privatePaymentInfoVersion === 1 ? 1 : 0,
+        postId: p.id,
+        postGive: p.give,
+        postWant: p.want || "",
+        postPrice: p.price || 0,
+        postMember: p.member || "指定なし",
+        postDeadline: p.deadline || "",
+        postPhotoCount: p.photoCount || 0,
+        postCondition: p.condition || "",
+        paymentMethod: p.paymentMethod || (usesAzukariPayment(p) ? "azukari" : "paypay"),
+        shippingMethod: p.shippingMethod || null,
+        shippingLabel: p.shippingLabel || null,
+        ownerId: p.userId,
+        ownerName: p.userName,
+        applicantId: currentUser.uid,
+        applicantName: getMyDisplayName(),
+        participants: [p.userId, currentUser.uid],
+        status: "shipping",
+        agreed: agreedMap,
+        shipped: {},
+        received: {},
+        disputed: {},
+        lastMessageAt: serverTimestamp(),
+        lastSenderId: currentUser.uid,
+        createdAt: serverTimestamp(),
+        updatedAt: serverTimestamp(),
+        deviceId: deviceId
+      } : null;
+      let createdTradeId = null;
       // 先着：出品が active のときだけ traded にして確保（同時申込の二重取引を防ぐ）
       let claimed = false;
       try {
@@ -9514,27 +9678,46 @@ window.ILLIT_CARD_ALBUMS = ILLIT_CARD_ALBUMS;
           const ps = await tx.get(postRef);
           if (!ps.exists()) throw new Error("notfound");
           if (ps.data().status !== "active") throw new Error("notactive");
-          tx.update(postRef, { status: "traded" });
+          tx.update(postRef, isDirectSale
+            ? { status: "traded", tradedByTradeId: directSaleTradeRef.id }
+            : { status: "traded" });
+          if (isDirectSale) {
+            tx.set(directSaleTradeRef, directSaleTradeData);
+            if (needsPaymentClaim) {
+              tx.set(doc(db, "posts", p.id, "private", "paymentClaims", currentUser.uid, "claim"), {
+                postId: p.id,
+                tradeId: directSaleTradeRef.id,
+                buyerId: currentUser.uid,
+                createdAt: serverTimestamp()
+              });
+            }
+          }
         });
-        if (!p.isBulk) { claimed = true; p.status = "traded"; renderPosts(); }
+        if (isDirectSale || !p.isBulk) {
+          claimed = true;
+          p.status = "traded";
+          createdTradeId = directSaleTradeRef?.id || null;
+          renderPosts();
+        }
       } catch (claimErr) {
         if (claimErr && (claimErr.message === "notactive" || claimErr.message === "notfound")) {
           return /* alert hidden */ console.log("この出品はすでに取引中、または終了しています。");
         }
+        if (isDirectSale) {
+          console.error("sale purchase transaction failed:", claimErr);
+          showToast("購入を確定できませんでした。時間をおいて再度お試しください。", "error");
+          return;
+        }
         console.warn("post claim failed:", claimErr?.code || claimErr); // 権限などは従来どおり続行
       }
-      let createdTradeId = null;
       try {
         // 売却は合意ステップをスキップし、即「取引・発送中」でルームを開く
-        const direct = true;
-        const agreedMap = normalExchange
-          ? { [currentUser.uid]: true }
-          : { [p.userId]: true, [currentUser.uid]: true };
-        const ref = await addDoc(collection(db, "trades"), {
+        const tradeData = directSaleTradeData || {
           kind: p.kind,
           isBuy: !!p.isBuy,
           isSell: !!p.isSell,
           paymentFlowVersion: isPayTrade(p) && requiresPaymentLinkLock(p.paymentMethod) ? 1 : 0,
+          listingPaymentInfoVersion: p.privatePaymentInfoVersion === 1 ? 1 : 0,
           postId: p.id,
           postGive: p.give,
           postWant: p.want || "",
@@ -9561,7 +9744,12 @@ window.ILLIT_CARD_ALBUMS = ILLIT_CARD_ALBUMS;
           createdAt: serverTimestamp(),
           updatedAt: serverTimestamp(),
           deviceId: deviceId
-        });
+        };
+        let ref = directSaleTradeRef;
+        if (!ref) {
+          ref = doc(collection(db, "trades"));
+          await setDoc(ref, tradeData);
+        }
         createdTradeId = ref.id;
 
         claimed = false; // 取引作成まで成功
@@ -10214,6 +10402,8 @@ window.ILLIT_CARD_ALBUMS = ILLIT_CARD_ALBUMS;
       roomTradeShipping = {};
       roomPaymentLinkData = null;
       roomPaymentLinkTradeId = "";
+      roomListingPaymentInfo = null;
+      roomListingPaymentInfoTradeId = "";
       roomPaymentLinkSubmitting = false;
       roomAddressEditing = false;
       roomAddressExpanded = null;
@@ -10396,6 +10586,75 @@ window.ILLIT_CARD_ALBUMS = ILLIT_CARD_ALBUMS;
       if (!el) return;
       const trade = currentTrade;
       const managedFlow = isManagedPaymentTrade(trade);
+      const hasListingPaymentInfo = !!(trade && trade.listingPaymentInfoVersion === 1 && ["bank_transfer", "payment_link"].includes(trade.paymentMethod));
+      if (hasListingPaymentInfo) {
+        const uid = currentUser?.uid;
+        const buyerId = trade.isBuy ? trade.ownerId : trade.applicantId;
+        const isBuyer = !!uid && uid === buyerId;
+        if (trade.status !== "shipping") {
+          roomListingPaymentInfo = null;
+          roomListingPaymentInfoTradeId = "";
+          const endedText = trade.status === "completed" ? "取引完了のため非表示になりました" : "取引キャンセルのため非表示になりました";
+          el.innerHTML = `<div class="rounded-xl border border-gray-200 bg-gray-50 p-3 text-xs text-gray-600"><p class="font-bold">決済方法：${escapeHtml(paymentMethodName(trade.paymentMethod))}</p><p class="mt-1">${escapeHtml(endedText)}</p></div>`;
+          return;
+        }
+        if (!isBuyer) {
+          el.innerHTML = `<div class="rounded-xl border border-gray-200 bg-gray-50 p-3 text-xs text-gray-600"><p class="font-bold">決済方法：${escapeHtml(paymentMethodName(trade.paymentMethod))}</p><p class="mt-1">決済情報は取引中の購入者にのみ表示されます。</p></div>`;
+          return;
+        }
+        if (roomListingPaymentInfoTradeId !== trade.id || !roomListingPaymentInfo) {
+          el.innerHTML = '<p class="rounded-xl border border-gray-200 bg-white p-3 text-xs text-gray-600">決済情報を読み込んでいます…</p>';
+          try {
+            const paymentSnap = await getDoc(doc(db, "posts", trade.postId, "private", "paymentInfo"));
+            if (currentTrade?.id !== trade.id || currentTrade.status !== "shipping" || currentUser?.uid !== buyerId) return;
+            const info = paymentSnap.exists() ? paymentSnap.data() : null;
+            if (!info || info.ownerUid !== trade.ownerId || info.paymentMethod !== trade.paymentMethod) {
+              throw new Error("active listing payment information is missing or mismatched");
+            }
+            if (trade.paymentMethod === "bank_transfer" && (!info.bankAccount || typeof info.bankAccount.accountNumber !== "string")) {
+              throw new Error("bank account information is incomplete");
+            }
+            if (trade.paymentMethod === "payment_link" && (typeof info.paymentLink !== "string" || !info.paymentLink.startsWith("https://"))) {
+              throw new Error("payment link is invalid");
+            }
+            roomListingPaymentInfo = info;
+            roomListingPaymentInfoTradeId = trade.id;
+          } catch (error) {
+            console.error("Listing payment information could not be loaded:", error);
+            if (currentTrade?.id === trade.id) {
+              el.innerHTML = '<p class="rounded-xl border border-red-200 bg-red-50 p-3 text-xs text-red-700">決済情報を読み込めませんでした。再読み込みしてください。</p>';
+            }
+            return;
+          }
+        }
+        const info = roomListingPaymentInfo;
+        if (trade.paymentMethod === "bank_transfer") {
+          const account = info.bankAccount;
+          el.innerHTML = `<div class="space-y-2 rounded-xl border border-blue-200 bg-blue-50 p-3">
+            <p class="text-xs font-bold text-blue-900">振込先口座情報（取引完了までの一時表示）</p>
+            <dl class="space-y-1 rounded-lg bg-white p-3 text-xs text-gray-800">
+              <div class="flex justify-between gap-3"><dt class="text-gray-500">銀行名</dt><dd class="text-right font-medium">${escapeHtml(account.bankName)}</dd></div>
+              <div class="flex justify-between gap-3"><dt class="text-gray-500">支店名</dt><dd class="text-right font-medium">${escapeHtml(account.branchName)}</dd></div>
+              <div class="flex justify-between gap-3"><dt class="text-gray-500">口座種別</dt><dd class="text-right font-medium">${escapeHtml(account.accountType)}</dd></div>
+              <div class="flex justify-between gap-3"><dt class="text-gray-500">口座番号</dt><dd class="text-right font-medium">${escapeHtml(account.accountNumber)}</dd></div>
+              <div class="flex justify-between gap-3"><dt class="text-gray-500">口座名義</dt><dd class="text-right font-medium">${escapeHtml(account.accountHolder)}</dd></div>
+            </dl>
+            <p class="text-[10px] leading-relaxed text-gray-600">取引完了またはキャンセル後は口座情報が非公開になります。</p>
+            <button type="button" onclick="copyListingPaymentInfo('bankAccount')" class="w-full rounded-full border border-blue-300 bg-white px-3 py-2 text-xs font-bold text-blue-800">📋 振込先をコピー</button>
+          </div>`;
+        } else {
+          const paymentLink = info.paymentLink;
+          el.innerHTML = `<div class="space-y-2 rounded-xl border border-emerald-200 bg-emerald-50 p-3">
+            <p class="text-xs font-bold text-emerald-900">決済リンク（購入確定後にロック解除）</p>
+            <p class="break-all rounded-lg bg-white p-2 text-xs text-gray-800">${escapeHtml(paymentLink)}</p>
+            <div class="flex gap-2">
+              <button type="button" onclick="copyListingPaymentInfo('paymentLink')" class="flex-1 rounded-full border border-emerald-300 bg-white px-3 py-2 text-xs font-bold text-emerald-800">📋 コピー</button>
+              <a href="${escapeHtml(paymentLink)}" target="_blank" rel="noopener noreferrer" class="flex-1 rounded-full bg-emerald-700 px-3 py-2 text-center text-xs font-bold text-white no-underline">決済リンクを開く</a>
+            </div>
+          </div>`;
+        }
+        return;
+      }
       if (!trade || (trade.status !== "shipping" && !(isPayTrade(trade) && trade.status === "completed"))) { el.innerHTML = ""; return; }
       if (!isPayTrade(currentTrade) && (!currentTrade.kind || currentTrade.kind !== "bundle") && (!currentTrade.type || currentTrade.type !== "bundle")) { el.innerHTML = ""; return; }
       if (managedFlow) {
@@ -10586,6 +10845,39 @@ window.ILLIT_CARD_ALBUMS = ILLIT_CARD_ALBUMS;
         if (submitButton) setBusyButton(submitButton, false);
       } finally {
         roomPaymentLinkSubmitting = false;
+      }
+    };
+    window.copyListingPaymentInfo = async function(field) {
+      const trade = currentTrade;
+      const buyerId = trade?.isBuy ? trade?.ownerId : trade?.applicantId;
+      const info = roomListingPaymentInfoTradeId === trade?.id ? roomListingPaymentInfo : null;
+      if (!trade || trade.status !== "shipping" || currentUser?.uid !== buyerId || !info) {
+        showToast("取引中の決済情報を確認できません", "error");
+        return;
+      }
+      let text = "";
+      if (field === "paymentLink" && trade.paymentMethod === "payment_link" && typeof info.paymentLink === "string" && info.paymentLink.startsWith("https://")) {
+        text = info.paymentLink;
+      } else if (field === "bankAccount" && trade.paymentMethod === "bank_transfer" && info.bankAccount) {
+        const account = info.bankAccount;
+        text = [
+          `銀行名: ${account.bankName}`,
+          `支店名: ${account.branchName}`,
+          `口座種別: ${account.accountType}`,
+          `口座番号: ${account.accountNumber}`,
+          `口座名義: ${account.accountHolder}`
+        ].join("\n");
+      }
+      if (!text) {
+        showToast("決済情報をコピーできません", "error");
+        return;
+      }
+      try {
+        await navigator.clipboard.writeText(text);
+        showToast(field === "paymentLink" ? "決済リンクをコピーしました" : "振込先口座情報をコピーしました", "success");
+      } catch (error) {
+        console.error("Listing payment information copy failed:", error);
+        showToast("決済情報をコピーできませんでした", "error");
       }
     };
     window.copyTradePaymentLink = async function() {

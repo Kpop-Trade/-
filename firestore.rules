@@ -204,14 +204,19 @@ service cloud.firestore {
           request.resource.data.get('viewsCount', 0) == resource.data.get('viewsCount', 0) + 1
         ) ||
         (
-          request.resource.data.diff(resource.data).affectedKeys().hasOnly(['status', 'updatedAt']) &&
+          request.resource.data.diff(resource.data).affectedKeys().hasOnly(['status', 'tradedByTradeId', 'updatedAt']) &&
           resource.data.status == "active" &&
           request.resource.data.status == "traded" &&
           (
             resource.data.userId == request.auth.uid ||
             (
               'tradedByTradeId' in request.resource.data &&
-              request.auth.uid in get(/databases/$(database)/documents/trades/$(request.resource.data.tradedByTradeId)).data.participants
+              existsAfter(/databases/$(database)/documents/trades/$(request.resource.data.tradedByTradeId)) &&
+              getAfter(/databases/$(database)/documents/trades/$(request.resource.data.tradedByTradeId)).data.postId == postId &&
+              getAfter(/databases/$(database)/documents/trades/$(request.resource.data.tradedByTradeId)).data.ownerId == resource.data.userId &&
+              getAfter(/databases/$(database)/documents/trades/$(request.resource.data.tradedByTradeId)).data.applicantId == request.auth.uid &&
+              getAfter(/databases/$(database)/documents/trades/$(request.resource.data.tradedByTradeId)).data.status == 'shipping' &&
+              request.auth.uid in getAfter(/databases/$(database)/documents/trades/$(request.resource.data.tradedByTradeId)).data.participants
             )
           )
         ) ||
@@ -230,6 +235,150 @@ service cloud.firestore {
 
       allow delete: if isSignedIn() &&
         (resource.data.userId == request.auth.uid || isAdmin());
+
+      function paymentInfoPath() {
+        return /databases/$(database)/documents/posts/$(postId)/private/paymentInfo;
+      }
+
+      function paymentClaimPath(buyerId) {
+        return /databases/$(database)/documents/posts/$(postId)/private/paymentClaims/$(buyerId)/claim;
+      }
+
+      function paymentClaimIsActive(claim) {
+        let tradePath = /databases/$(database)/documents/trades/$(claim.tradeId);
+        return claim.postId == postId
+          && claim.buyerId == request.auth.uid
+          && claim.tradeId is string
+          && exists(tradePath)
+          && get(tradePath).data.postId == postId
+          && get(tradePath).data.applicantId == request.auth.uid
+          && get(tradePath).data.ownerId == get(/databases/$(database)/documents/posts/$(postId)).data.userId
+          && get(tradePath).data.listingPaymentInfoVersion == 1
+          && get(tradePath).data.status == 'shipping'
+          && get(/databases/$(database)/documents/posts/$(postId)).data.status == 'traded'
+          && get(/databases/$(database)/documents/posts/$(postId)).data.tradedByTradeId == claim.tradeId
+          && get(tradePath).data.paymentMethod in ['bank_transfer', 'payment_link'];
+      }
+
+      function hasActivePaymentClaim() {
+        let claimPath = paymentClaimPath(request.auth.uid);
+        return isSignedIn()
+          && exists(claimPath)
+          && paymentClaimIsActive(get(claimPath).data);
+      }
+
+      match /private/{docId} {
+        allow read: if docId == 'paymentInfo'
+          && isSignedIn()
+          && (
+            isAdmin()
+            || request.auth.uid == resource.data.ownerUid
+            || (
+              hasActivePaymentClaim()
+              && resource.data.paymentMethod == get(/databases/$(database)/documents/posts/$(postId)).data.paymentMethod
+            )
+          );
+        allow create: if docId == 'paymentInfo'
+          && isNotSuspended()
+          && request.resource.data.keys().hasOnly([
+            'ownerUid', 'paymentMethod', 'bankAccount', 'paymentLink', 'createdAt'
+          ])
+          && request.resource.data.keys().hasAll([
+            'ownerUid', 'paymentMethod', 'bankAccount', 'paymentLink', 'createdAt'
+          ])
+          && request.resource.data.ownerUid == request.auth.uid
+          && request.resource.data.paymentMethod in ['bank_transfer', 'payment_link']
+          && getAfter(/databases/$(database)/documents/posts/$(postId)).data.userId == request.auth.uid
+          && getAfter(/databases/$(database)/documents/posts/$(postId)).data.privatePaymentInfoVersion == 1
+          && getAfter(/databases/$(database)/documents/posts/$(postId)).data.paymentMethod == request.resource.data.paymentMethod
+          && request.resource.data.createdAt == request.time
+          && (
+            (
+              request.resource.data.paymentMethod == 'bank_transfer'
+              && request.resource.data.paymentLink == null
+              && request.resource.data.bankAccount is map
+              && request.resource.data.bankAccount.keys().hasOnly([
+                'bankName', 'branchName', 'accountType', 'accountNumber', 'accountHolder'
+              ])
+              && request.resource.data.bankAccount.keys().hasAll([
+                'bankName', 'branchName', 'accountType', 'accountNumber', 'accountHolder'
+              ])
+              && request.resource.data.bankAccount.bankName is string
+              && request.resource.data.bankAccount.bankName.size() > 0
+              && request.resource.data.bankAccount.bankName.size() <= 50
+              && request.resource.data.bankAccount.branchName is string
+              && request.resource.data.bankAccount.branchName.size() > 0
+              && request.resource.data.bankAccount.branchName.size() <= 50
+              && request.resource.data.bankAccount.accountType in ['普通', '当座', '貯蓄']
+              && request.resource.data.bankAccount.accountNumber.matches('^[0-9]{1,20}$')
+              && request.resource.data.bankAccount.accountHolder is string
+              && request.resource.data.bankAccount.accountHolder.size() > 0
+              && request.resource.data.bankAccount.accountHolder.size() <= 80
+            )
+            || (
+              request.resource.data.paymentMethod == 'payment_link'
+              && request.resource.data.bankAccount == null
+              && request.resource.data.paymentLink is string
+              && request.resource.data.paymentLink.size() <= 2048
+              && request.resource.data.paymentLink.matches('^https://.+')
+            )
+          );
+        allow update: if false;
+        allow delete: if isSignedIn() &&
+          (request.auth.uid == resource.data.ownerUid || isAdmin());
+      }
+
+      match /private/{collectionName}/{buyerId}/{claimDoc} {
+        allow read: if false;
+        allow create: if collectionName == 'paymentClaims'
+          && claimDoc == 'claim'
+          && isNotSuspended()
+          && buyerId == request.auth.uid
+          && request.resource.data.keys().hasOnly(['postId', 'tradeId', 'buyerId', 'createdAt'])
+          && request.resource.data.keys().hasAll(['postId', 'tradeId', 'buyerId', 'createdAt'])
+          && request.resource.data.postId == postId
+          && request.resource.data.buyerId == request.auth.uid
+          && request.resource.data.tradeId is string
+          && request.resource.data.createdAt == request.time
+          && get(/databases/$(database)/documents/posts/$(postId)).data.privatePaymentInfoVersion == 1
+          && getAfter(/databases/$(database)/documents/posts/$(postId)).data.status == 'traded'
+          && getAfter(/databases/$(database)/documents/posts/$(postId)).data.tradedByTradeId == request.resource.data.tradeId
+          && exists(paymentInfoPath())
+          && existsAfter(/databases/$(database)/documents/trades/$(request.resource.data.tradeId))
+          && get(paymentInfoPath()).data.paymentMethod == getAfter(/databases/$(database)/documents/trades/$(request.resource.data.tradeId)).data.paymentMethod
+          && getAfter(/databases/$(database)/documents/trades/$(request.resource.data.tradeId)).data.postId == postId
+          && getAfter(/databases/$(database)/documents/trades/$(request.resource.data.tradeId)).data.applicantId == request.auth.uid
+          && getAfter(/databases/$(database)/documents/trades/$(request.resource.data.tradeId)).data.ownerId == get(/databases/$(database)/documents/posts/$(postId)).data.userId
+          && getAfter(/databases/$(database)/documents/trades/$(request.resource.data.tradeId)).data.listingPaymentInfoVersion == 1
+          && getAfter(/databases/$(database)/documents/trades/$(request.resource.data.tradeId)).data.status == 'shipping'
+          && getAfter(/databases/$(database)/documents/trades/$(request.resource.data.tradeId)).data.paymentMethod in ['bank_transfer', 'payment_link'];
+        allow update: if collectionName == 'paymentClaims'
+          && claimDoc == 'claim'
+          && isNotSuspended()
+          && buyerId == request.auth.uid
+          && resource.data.buyerId == request.auth.uid
+          && request.resource.data.keys().hasOnly(['postId', 'tradeId', 'buyerId', 'createdAt'])
+          && request.resource.data.keys().hasAll(['postId', 'tradeId', 'buyerId', 'createdAt'])
+          && request.resource.data.postId == postId
+          && request.resource.data.buyerId == request.auth.uid
+          && request.resource.data.tradeId is string
+          && request.resource.data.createdAt == request.time
+          && exists(/databases/$(database)/documents/trades/$(resource.data.tradeId))
+          && get(/databases/$(database)/documents/trades/$(resource.data.tradeId)).data.status in ['completed', 'cancelled']
+          && get(/databases/$(database)/documents/posts/$(postId)).data.privatePaymentInfoVersion == 1
+          && getAfter(/databases/$(database)/documents/posts/$(postId)).data.status == 'traded'
+          && getAfter(/databases/$(database)/documents/posts/$(postId)).data.tradedByTradeId == request.resource.data.tradeId
+          && exists(paymentInfoPath())
+          && existsAfter(/databases/$(database)/documents/trades/$(request.resource.data.tradeId))
+          && get(paymentInfoPath()).data.paymentMethod == getAfter(/databases/$(database)/documents/trades/$(request.resource.data.tradeId)).data.paymentMethod
+          && getAfter(/databases/$(database)/documents/trades/$(request.resource.data.tradeId)).data.postId == postId
+          && getAfter(/databases/$(database)/documents/trades/$(request.resource.data.tradeId)).data.applicantId == request.auth.uid
+          && getAfter(/databases/$(database)/documents/trades/$(request.resource.data.tradeId)).data.ownerId == get(/databases/$(database)/documents/posts/$(postId)).data.userId
+          && getAfter(/databases/$(database)/documents/trades/$(request.resource.data.tradeId)).data.listingPaymentInfoVersion == 1
+          && getAfter(/databases/$(database)/documents/trades/$(request.resource.data.tradeId)).data.status == 'shipping'
+          && getAfter(/databases/$(database)/documents/trades/$(request.resource.data.tradeId)).data.paymentMethod in ['bank_transfer', 'payment_link'];
+        allow delete: if false;
+      }
 
       match /photos/{photoId} {
         allow read: if true;
