@@ -188,11 +188,10 @@
 
   const homeTargets = [
     document.getElementById("main-content"),
-    document.querySelector(".kp-market-header"),
-    document.getElementById("kpop-bottom-nav")
+    document.querySelector(".kp-market-header")
   ].filter(Boolean);
-  const EASING = "cubic-bezier(0.22, 1, 0.36, 1)";
-  const ANIMATION_MS = 280;
+  const RELEASE_EASING = "cubic-bezier(0.16, 1, 0.3, 1)";
+  const CANCEL_EASING = "cubic-bezier(0.22, 1, 0.36, 1)";
   let tracking = false;
   let swiping = false;
   let startX = 0;
@@ -201,6 +200,7 @@
   let lastTime = 0;
   let deltaX = 0;
   let velocityX = 0;
+  let cachedWidth = 1;
   let frame = 0;
   let pendingDelta = 0;
   let animationTimer = 0;
@@ -257,15 +257,15 @@
   function renderSwipeFrame() {
     frame = 0;
     if (!tracking) return;
-    const width = Math.max(1, window.innerWidth);
-    const dx = Math.min(width, Math.max(0, pendingDelta));
-    const progress = dx / width;
-    const homeOffset = -0.28 * width * (1 - progress);
+    const dx = Math.min(cachedWidth, Math.max(0, pendingDelta));
+    const progress = dx / cachedWidth;
+    const homeOffset = -0.26 * cachedWidth * (1 - progress);
     sheet.style.transform = `translate3d(${dx}px, 0, 0)`;
     homeTargets.forEach(element => {
       element.style.transform = `translate3d(${homeOffset}px, 0, 0)`;
     });
     modal.style.setProperty("background-color", `rgba(0, 0, 0, ${0.18 * (1 - progress)})`, "important");
+    sheet.style.boxShadow = `-8px 0 24px rgba(0, 0, 0, ${0.14 * (1 - progress)})`;
   }
 
   function scheduleSwipeFrame(dx) {
@@ -273,7 +273,7 @@
     if (!frame) frame = requestAnimationFrame(renderSwipeFrame);
   }
 
-  function finishGesture(shouldClose) {
+  function finishGesture(shouldClose, velocity = 0) {
     if (frame) {
       cancelAnimationFrame(frame);
       frame = 0;
@@ -281,18 +281,24 @@
     }
     tracking = false;
     swiping = false;
-    const width = Math.max(1, window.innerWidth);
-    const targetX = shouldClose ? width : 0;
-    sheet.style.transition = `transform ${ANIMATION_MS}ms ${EASING}, border-radius ${ANIMATION_MS}ms ${EASING}, box-shadow ${ANIMATION_MS}ms ${EASING}`;
+    const speed = Math.max(0, velocity);
+    const animationMs = shouldClose
+      ? Math.round(340 - Math.min(1, speed / 0.8) * 120)
+      : 280;
+    const easing = shouldClose ? RELEASE_EASING : CANCEL_EASING;
+    const targetX = shouldClose ? cachedWidth : 0;
+    const finalRadius = originalSheetStyles?.borderRadius || "0px";
+    const finalShadow = originalSheetStyles?.boxShadow || "none";
+    sheet.style.transition = `transform ${animationMs}ms ${easing}, border-radius ${animationMs}ms ${easing}, box-shadow ${animationMs}ms ${easing}`;
     sheet.style.transform = `translate3d(${targetX}px, 0, 0)`;
-    sheet.style.borderRadius = "0";
-    sheet.style.boxShadow = "none";
+    sheet.style.borderRadius = shouldClose ? "0px" : finalRadius;
+    sheet.style.boxShadow = shouldClose ? "none" : finalShadow;
     homeTargets.forEach((element, index) => {
-      element.style.transition = `transform ${ANIMATION_MS}ms ${EASING}`;
+      element.style.transition = `transform ${animationMs}ms ${easing}`;
       const originalTransform = originalHomeStyles?.[index]?.transform || "";
       element.style.transform = originalTransform || "translate3d(0, 0, 0)";
     });
-    modal.style.transition = `background-color ${ANIMATION_MS}ms ${EASING}`;
+    modal.style.transition = `background-color ${animationMs}ms ${easing}`;
     modal.style.setProperty("background-color", shouldClose ? "rgba(0, 0, 0, 0)" : "rgba(0, 0, 0, 0.18)", "important");
     animationTimer = window.setTimeout(() => {
       animationTimer = 0;
@@ -301,7 +307,7 @@
       }
       modal.style.removeProperty("transition");
       restoreStyles();
-    }, ANIMATION_MS + 30);
+    }, animationMs + 30);
   }
 
   window.closeDetailModalWithTransition = function () {
@@ -310,6 +316,7 @@
       return;
     }
     if (!originalSheetStyles) {
+      cachedWidth = Math.max(1, window.innerWidth);
       rememberStyles();
     }
     finishGesture(true);
@@ -318,9 +325,10 @@
   modal.addEventListener("touchstart", event => {
     if (modal.classList.contains("hidden") || !event.touches || event.touches.length !== 1) return;
     const touch = event.touches[0];
-    if (touch.clientX > 40) return;
+    if (touch.clientX > 56) return;
     if (animationTimer) restoreStyles();
     rememberStyles();
+    cachedWidth = Math.max(1, window.innerWidth);
     startX = touch.clientX;
     startY = touch.clientY;
     lastX = touch.clientX;
@@ -340,17 +348,30 @@
     const dx = touch.clientX - startX;
     const dy = touch.clientY - startY;
     if (!swiping) {
-      if (dx <= 8) return;
-      if (Math.abs(dy) > 14 && Math.abs(dy) >= dx) {
-        tracking = false;
-        restoreStyles();
+      if (dx <= 0) {
+        if (Math.abs(dy) > 14 || dx < -8) {
+          tracking = false;
+          restoreStyles();
+        }
         return;
       }
+      if (Math.abs(dx) <= Math.abs(dy) * 1.1) {
+        if (Math.abs(dy) > 14) {
+          tracking = false;
+          restoreStyles();
+        }
+        return;
+      }
+      if (dx <= 2) return;
       swiping = true;
       sheet.style.borderRadius = "36px 0 0 0";
       sheet.style.boxShadow = "-8px 0 24px rgba(0, 0, 0, 0.14)";
     }
-    if (dx < 0) return;
+    if (dx < 0) {
+      tracking = false;
+      restoreStyles();
+      return;
+    }
     deltaX = dx;
     const now = performance.now();
     const elapsed = Math.max(1, now - lastTime);
@@ -373,8 +394,18 @@
       restoreStyles();
       return;
     }
-    const shouldClose = deltaX >= window.innerWidth * 0.35 || velocityX >= 0.65;
-    finishGesture(shouldClose);
+    const endTouch = event.changedTouches?.[0];
+    if (endTouch) {
+      const endTime = performance.now();
+      const finalDelta = endTouch.clientX - lastX;
+      if (Math.abs(finalDelta) > 0.5) {
+        const elapsed = Math.max(1, endTime - lastTime);
+        velocityX = finalDelta / elapsed;
+      }
+      deltaX = endTouch.clientX - startX;
+    }
+    const shouldClose = deltaX > cachedWidth * 0.30 || velocityX > 0.35;
+    finishGesture(shouldClose, velocityX);
   }
 
   modal.addEventListener("touchend", onTouchEnd, { passive: true });
