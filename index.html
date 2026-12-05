@@ -3374,17 +3374,16 @@ body {
               <div id="detail-desc-box" class="text-[14px] text-[#222222] whitespace-pre-wrap leading-[1.65]"></div>
               <button type="button" id="detail-desc-more" onclick="toggleDetailDescription()" class="hidden mt-2 text-xs font-bold text-gray-500">もっと見る</button>
             </div>
-            <div class="flex items-center gap-2 py-2">
+            <div class="flex items-center gap-3 py-2">
               <button type="button" id="detail-seller-btn" onclick="openSellerProfileFromDetail()" class="flex min-w-0 flex-1 items-center gap-3 text-left">
-                <img id="detail-user-avatar" src="" alt="" class="w-11 h-11 rounded-full object-cover hidden shrink-0">
-                <div id="detail-user-avatar-placeholder" class="w-11 h-11 rounded-full bg-gray-100 flex items-center justify-center text-sm shrink-0">👤</div>
+                <img id="detail-user-avatar" src="" alt="" class="h-12 w-12 rounded-full object-cover hidden shrink-0">
+                <div id="detail-user-avatar-placeholder" class="h-12 w-12 rounded-full bg-gray-100 flex items-center justify-center text-sm shrink-0">👤</div>
                 <div class="min-w-0 flex-1">
-                  <div class="text-[11px] text-[#888888] leading-none mb-0.5">出品者</div>
-                  <div id="detail-user" class="text-[14px] font-bold text-[#222222] truncate"></div>
-                  <div id="detail-rating" class="text-[12px] text-gray-400"></div>
+                  <div id="detail-user" class="truncate text-[14px] font-bold text-gray-900"></div>
+                  <div id="detail-rating" class="mt-1 flex items-center gap-1.5" aria-live="polite"></div>
                 </div>
               </button>
-              <button id="detail-follow-btn" type="button" onclick="toggleSellerFollow()" class="shrink-0 rounded-full border border-gray-300 bg-white px-3 py-2 text-xs font-bold text-gray-700">+ フォロー</button>
+              <button id="detail-follow-btn" type="button" onclick="toggleSellerFollow()" aria-pressed="false" class="inline-flex shrink-0 items-center gap-1.5 rounded-xl border border-gray-200 bg-white px-3 py-2 text-xs font-bold text-gray-700">＋ フォロー</button>
             </div>
             <div id="detail-seller-items" class="text-[13px]"></div>
             <div>
@@ -9039,16 +9038,35 @@ window.ILLIT_CARD_ALBUMS = ILLIT_CARD_ALBUMS;
       } catch (e) { showToast("拒否処理に失敗しました", "error"); }
     };
 
+    function renderDetailRating(el, average, total, status = "loaded") {
+      const score = Math.max(0, Math.min(5, Number(average) || 0));
+      const count = Math.max(0, Math.floor(Number(total) || 0));
+      const stars = Array.from({ length: 5 }, (_, index) => {
+        const fill = Math.round(Math.max(0, Math.min(1, score - index)) * 100);
+        return `<span style="background:linear-gradient(90deg,#FFB800 ${fill}%,#D1D5DB ${fill}%);background-clip:text;-webkit-background-clip:text;-webkit-text-fill-color:transparent">★</span>`;
+      }).join("");
+      const ratingLabel = status === "loading"
+        ? "評価を読み込み中"
+        : status === "error" ? "評価を読み込めませんでした" : count ? `評価平均 ${score.toFixed(1)} / 5` : "評価なし";
+      const countLabel = status === "loaded" ? count : "—";
+      el.innerHTML = `<span class="inline-flex items-center gap-px text-[14px] leading-none" role="img" aria-label="${ratingLabel}">${stars}</span><span class="text-[11px] font-semibold text-gray-500" aria-label="${status === "loaded" ? `${count}件の評価` : ratingLabel}">${countLabel}</span>`;
+    }
+
     async function loadRating(userId, index) {
+      const el = document.getElementById("detail-rating");
+      if (!el) return;
+      renderDetailRating(el, 0, null, "loading");
       try {
         const snap = await getDocs(query(collection(db, "reviews"), where("toId", "==", userId)));
         if (currentDetailIndex !== index) return;
-        const el = document.getElementById("detail-rating"); if (snap.empty) { el.innerText = "評価なし"; return; }
         let good = 0, bad = 0;
         snap.forEach(d => { const kind = profileRatingKind(d.data()); if (kind === "good") good++; else if (kind === "bad") bad++; });
         const total = good + bad;
-        el.innerText = total ? `⭐ ${((good * 5 + bad) / total).toFixed(1)}（😊 ${good} / 😞 ${bad}）` : "評価なし";
-      } catch(e){}
+        renderDetailRating(el, total ? (good * 5 + bad) / total : 0, total);
+      } catch (error) {
+        if (currentDetailIndex === index) renderDetailRating(el, 0, null, "error");
+        console.warn("Seller ratings could not be loaded:", error);
+      }
     }
 
     window.openSellerProfileFromDetail = function() {

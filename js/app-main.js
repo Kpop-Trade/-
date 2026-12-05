@@ -7121,10 +7121,13 @@ window.renderHomeThemeSections = function(entries, cardHtmlById) {
         console.warn("Follow list could not be read:", error);
       };
       const isFollowed = followed.includes(sellerId);
-      button.textContent = isFollowed ? "フォロー中" : "+ フォロー";
-      button.classList.toggle("bg-gray-900", isFollowed);
-      button.classList.toggle("text-white", isFollowed);
-      button.classList.toggle("bg-white", !isFollowed);
+      button.setAttribute("aria-pressed", String(isFollowed));
+      button.className = `inline-flex shrink-0 items-center gap-1.5 rounded-xl border px-3 py-2 text-xs font-bold ${
+        isFollowed ? "border-gray-100 bg-gray-100 text-gray-800" : "border-gray-200 bg-white text-gray-700"
+      }`;
+      button.innerHTML = isFollowed
+        ? '<svg class="h-3.5 w-3.5" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.5" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="m5 12 4 4L19 6"/></svg><span>フォロー中</span>'
+        : '<span aria-hidden="true">＋</span><span>フォロー</span>';
     }
     window.toggleSellerFollow = function() {
       const post = allPosts.find(item => item.id === window._currentDetailPostId);
@@ -7503,16 +7506,35 @@ window.renderHomeThemeSections = function(entries, cardHtmlById) {
       } catch (e) { showToast("拒否処理に失敗しました", "error"); }
     };
 
+    function renderDetailRating(el, average, total, status = "loaded") {
+      const score = Math.max(0, Math.min(5, Number(average) || 0));
+      const count = Math.max(0, Math.floor(Number(total) || 0));
+      const stars = Array.from({ length: 5 }, (_, index) => {
+        const fill = Math.round(Math.max(0, Math.min(1, score - index)) * 100);
+        return `<span style="background:linear-gradient(90deg,#FFB800 ${fill}%,#D1D5DB ${fill}%);background-clip:text;-webkit-background-clip:text;-webkit-text-fill-color:transparent">★</span>`;
+      }).join("");
+      const ratingLabel = status === "loading"
+        ? "評価を読み込み中"
+        : status === "error" ? "評価を読み込めませんでした" : count ? `評価平均 ${score.toFixed(1)} / 5` : "評価なし";
+      const countLabel = status === "loaded" ? count : "—";
+      el.innerHTML = `<span class="inline-flex items-center gap-px text-[14px] leading-none" role="img" aria-label="${ratingLabel}">${stars}</span><span class="text-[11px] font-semibold text-gray-500" aria-label="${status === "loaded" ? `${count}件の評価` : ratingLabel}">${countLabel}</span>`;
+    }
+
     async function loadRating(userId, index) {
+      const el = document.getElementById("detail-rating");
+      if (!el) return;
+      renderDetailRating(el, 0, null, "loading");
       try {
         const snap = await getDocs(query(collection(db, "reviews"), where("toId", "==", userId)));
         if (currentDetailIndex !== index) return;
-        const el = document.getElementById("detail-rating"); if (snap.empty) { el.innerText = "評価なし"; return; }
         let good = 0, bad = 0;
         snap.forEach(d => { const kind = profileRatingKind(d.data()); if (kind === "good") good++; else if (kind === "bad") bad++; });
         const total = good + bad;
-        el.innerText = total ? `⭐ ${((good * 5 + bad) / total).toFixed(1)}（😊 ${good} / 😞 ${bad}）` : "評価なし";
-      } catch(e){}
+        renderDetailRating(el, total ? (good * 5 + bad) / total : 0, total);
+      } catch (error) {
+        if (currentDetailIndex === index) renderDetailRating(el, 0, null, "error");
+        console.warn("Seller ratings could not be loaded:", error);
+      }
     }
 
     window.openSellerProfileFromDetail = function() {
