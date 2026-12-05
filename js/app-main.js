@@ -10381,6 +10381,12 @@ window.openAzukariApp = function() {
           }
           return;
         }
+        if (isBuyer && isBuyerSubmittedPaymentLinkTrade(trade)) {
+          host.innerHTML = "";
+          host.removeAttribute("data-review-key");
+          host.classList.add("hidden");
+          return;
+        }
         if (isBuyer && trade.buyerRated === true) {
           host.innerHTML = '<p class="rounded-xl bg-emerald-50 p-3 text-center text-xs leading-relaxed text-emerald-800">受け取り評価を送信しました。出品者の評価が完了するとお互いの評価が公開され、取引完了となります。</p>';
           host.setAttribute("data-review-key", trade.id + ":buyer-rated");
@@ -10676,14 +10682,14 @@ window.openAzukariApp = function() {
         const myR = flag(t, "received", uid), otherR = flag(t, "received", otherId);
         if (buyerSubmittedPaymentLink) {
           if (uid === buyerId) {
-            if (t.paymentLinkExpired === true && !myR) {
+            if (t.buyerRated === true) {
+              html += '<p class="rounded-xl bg-emerald-50 p-3 text-center text-xs font-medium text-emerald-800">受け取り評価を送信しました。出品者の評価が完了すると取引完了となります。</p>';
+            } else if (t.paymentLinkExpired === true) {
               html += '<p class="rounded-xl bg-amber-50 p-3 text-center text-xs text-amber-900">決済リンクの期限が切れています。新しいリンクを再登録するまで受け取り評価はできません。</p>';
-            } else if (otherS && !myR) {
-              html += `<button type="button" onclick="tradeAction('received')" class="${btn} bg-green-600 text-white hover:bg-green-700">受け取り評価をする</button>`;
             } else if (!otherS) {
               html += '<p class="rounded-xl bg-gray-50 p-3 text-center text-xs text-gray-600">発送待ち（出品者の発送通知をお待ちください）</p>';
-            } else if (myR) {
-              html += `<p class="rounded-xl bg-emerald-50 p-3 text-center text-xs font-medium text-emerald-800">${t.buyerRated === true ? "受け取り評価を送信しました。決済リンクのロックが解除され、出品者の評価をお待ちしています。" : "受取確認済みです。下のフォームから受け取り評価を送信してください。"}</p>`;
+            } else {
+              html += `<button type="button" onclick="openBuyerReceiptRatingModal()" class="${btn} bg-green-600 text-white hover:bg-green-700">受け取り評価をする</button>`;
             }
           } else if (uid === sellerId && !myS) {
             html += `<button type="button" onclick="tradeAction('shipped')" class="${primary}">発送通知をする</button>`;

@@ -735,11 +735,30 @@ service cloud.firestore {
             && resource.data.status == 'shipping'
             && (
               (
-                changed.hasOnly(['buyerRated', 'ratingsRevealed', 'paymentStatus', 'updatedAt'])
+                changed.hasOnly([
+                  'buyerRated',
+                  'ratingsRevealed',
+                  'paymentStatus',
+                  'received',
+                  'receivedAt',
+                  'updatedAt'
+                ])
                 && request.auth.uid == managedPaymentBuyerId()
                 && resource.data.get('buyerRated', false) != true
                 && request.resource.data.buyerRated == true
                 && request.resource.data.ratingsRevealed == false
+                && (
+                  (
+                    resource.data.get('listingPaymentInfoVersion', 0) == 3
+                    && changed.hasAny(['receivedAt'])
+                    && request.resource.data.get('received', {}).get(managedPaymentBuyerId(), false) == true
+                    && request.resource.data.receivedAt == request.time
+                  )
+                  || (
+                    resource.data.get('listingPaymentInfoVersion', 0) != 3
+                    && !changed.hasAny(['received', 'receivedAt'])
+                  )
+                )
                 && existsAfter(blindBuyerRatingPath())
                 && getAfter(blindBuyerRatingPath()).data.fromId == request.auth.uid
                 && getAfter(blindBuyerRatingPath()).data.toId == managedPaymentSellerId()
@@ -900,6 +919,7 @@ service cloud.firestore {
               'agreed',
               'shipped',
               'received',
+              'receivedAt',
               'paymentStatus',
               'paymentLinkSubmittedAt',
               'paymentInfoDisclosed',
@@ -1304,7 +1324,11 @@ service cloud.firestore {
           && parentTrade().get('isSell', false) == true
           && parentTrade().status == 'shipping'
           && request.auth.uid == buyerId()
-          && parentTrade().get('received', {}).get(buyerId(), false) == true
+          && getAfter(/databases/$(database)/documents/trades/$(tradeId)).data.get('received', {}).get(buyerId(), false) == true
+          && (
+            parentTrade().get('listingPaymentInfoVersion', 0) != 3
+            || getAfter(/databases/$(database)/documents/trades/$(tradeId)).data.get('receivedAt', null) == request.time
+          )
           && parentTrade().get('paymentLinkExpired', false) != true
           && parentTrade().get('buyerRated', false) != true
           && validRatingPayload(
