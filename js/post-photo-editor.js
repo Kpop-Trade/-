@@ -13,7 +13,9 @@
   let gestureMode = "";
   let gestureStart = null;
   let drawingPointerId = null;
-  let draftText = "";
+  let lastTextTap = null;
+  let tapCandidate = null;
+  let renderFrame = 0;
 
   function ensureModal(){
     if(document.getElementById("pe-modal")) return;
@@ -34,12 +36,12 @@
 
       <div id="pe-preview-area" class="flex w-full flex-1 min-h-0 flex-col items-center justify-center gap-2 overflow-hidden px-3 py-2" style="flex:1;min-height:0;display:flex;flex-direction:column;align-items:center;justify-content:center;gap:8px;overflow:hidden;padding:8px 12px;box-sizing:border-box;">
         <canvas id="pe-canvas" width="720" height="720" class="block w-full max-w-[340px] rounded-2xl border border-white/20 bg-neutral-900 shadow-2xl touch-none" style="height:auto;max-height:100%;aspect-ratio:1 / 1;flex:0 1 auto;"></canvas>
-        <div class="shrink-0 text-[11px] text-white/70">写真・文字をドラッグ／2本指で拡大縮小</div>
+        <div class="shrink-0 text-center text-[11px] text-white/70">文字はタップで選択・再タップで編集／ドラッグ・2本指で移動、拡大、回転</div>
       </div>
 
       <div id="pe-tools" class="w-full max-w-md box-border self-center space-y-2.5 overflow-x-hidden overflow-y-auto rounded-3xl border border-white/10 bg-neutral-900/95 p-3" style="flex:0 1 auto;min-height:0;max-height:48vh;max-height:48dvh;padding-bottom:calc(12px + env(safe-area-inset-bottom, 0px));box-sizing:border-box;overscroll-behavior:contain;">
         <!-- テキスト入力バー -->
-        <div class="grid w-full grid-cols-[minmax(0,1fr)_auto_auto] gap-1.5">
+        <div class="grid w-full grid-cols-[minmax(0,1fr)_auto] gap-1.5">
           <input id="pe-text-in" type="text" placeholder="文字を入力（例：@ID / 譲 / 求 / 12.03）" class="min-w-0 w-full box-border px-3 py-2.5 rounded-xl bg-white/10 border border-white/15 text-xs text-white placeholder-white/50 font-bold" />
           <select id="pe-text-color" aria-label="文字色" class="w-[5.5rem] min-w-0 box-border px-1.5 py-2.5 rounded-xl bg-white/10 border border-white/15 text-xs font-bold text-white">
             <option value="#ffffff" class="text-black">白文字</option>
@@ -47,12 +49,31 @@
             <option value="#ff2d55" class="text-black">ピンク</option>
             <option value="#ffcc00" class="text-black">イエロー</option>
           </select>
-          <button type="button" id="pe-add-text" class="min-h-11 px-2.5 rounded-xl bg-white text-black text-xs font-extrabold shrink-0">＋文字</button>
+        </div>
+        <div class="grid grid-cols-3 gap-1.5">
+          <select id="pe-text-font" aria-label="フォント" class="min-w-0 box-border px-2 py-2.5 rounded-xl bg-white/10 border border-white/15 text-xs font-bold text-white">
+            <option value="sans-serif" class="text-black">ゴシック</option>
+            <option value="serif" class="text-black">明朝</option>
+            <option value="monospace" class="text-black">等幅</option>
+            <option value="cursive" class="text-black">手書き風</option>
+          </select>
+          <select id="pe-text-background" aria-label="文字背景色" class="min-w-0 box-border px-2 py-2.5 rounded-xl bg-white/10 border border-white/15 text-xs font-bold text-white">
+            <option value="transparent" class="text-black">背景なし</option>
+            <option value="#ffffff" class="text-black">白背景</option>
+            <option value="#111111" class="text-black">黒背景</option>
+            <option value="#0f52ba" class="text-black">青背景</option>
+          </select>
+          <select id="pe-text-align" aria-label="文字揃え" class="min-w-0 box-border px-2 py-2.5 rounded-xl bg-white/10 border border-white/15 text-xs font-bold text-white">
+            <option value="center" class="text-black">中央揃え</option>
+            <option value="left" class="text-black">左揃え</option>
+            <option value="right" class="text-black">右揃え</option>
+          </select>
         </div>
         <div class="flex items-center gap-2 text-[11px]">
           <span class="text-white/70 shrink-0">文字サイズ</span>
           <input id="pe-text-size" type="range" min="12" max="160" step="1" value="42" class="flex-1 accent-white" />
           <span id="pe-text-size-value" class="w-8 text-right text-white/70">42</span>
+          <button type="button" id="pe-delete-text" aria-label="選択中の文字を削除" class="rounded-lg bg-rose-600/80 px-2.5 py-2 font-bold disabled:opacity-40">🗑</button>
         </div>
 
         <!-- ツールボタン群 -->
@@ -113,22 +134,25 @@
       texts.forEach((t, i) => {
         drawText(t, showSelection && i === activeTextIdx);
       });
-      if(draftText) drawText({
-        text: draftText,
-        x: W / 2,
-        y: H / 2,
-        color: document.getElementById("pe-text-color").value,
-        size: Number(document.getElementById("pe-text-size").value) || 42
+    }
+
+    function scheduleRender(){
+      if(renderFrame) return;
+      renderFrame = requestAnimationFrame(() => {
+        renderFrame = 0;
+        render();
       });
     }
 
     function getTextBounds(t){
       const size = Math.max(12, Number(t.size) || 42);
       ctx.save();
-      ctx.font = `900 ${size}px sans-serif`;
+      ctx.font = `900 ${size}px ${t.fontFamily || "sans-serif"}`;
       const width = Math.min(ctx.measureText(t.text).width, canvas.width - 24);
       ctx.restore();
-      return { width, height: size * 1.35, padding: 14, size };
+      const align = t.align || "center";
+      const left = align === "left" ? 0 : align === "right" ? -width : -width / 2;
+      return { width, height: size * 1.35, padding: 14, size, left };
     }
 
     function drawText(t, selected = false){
@@ -136,24 +160,37 @@
       ctx.save();
       ctx.translate(t.x, t.y);
       ctx.rotate(Number(t.rotation) || 0);
-      ctx.font = `900 ${bounds.size}px sans-serif`;
-      ctx.textAlign = "center";
+      ctx.font = `900 ${bounds.size}px ${t.fontFamily || "sans-serif"}`;
+      ctx.textAlign = t.align || "center";
       ctx.textBaseline = "middle";
+      const frameLeft = bounds.left - bounds.padding;
+      const frameTop = -bounds.height / 2 - bounds.padding;
+      const frameWidth = bounds.width + bounds.padding * 2;
+      const frameHeight = bounds.height + bounds.padding * 2;
+      if(t.backgroundColor && t.backgroundColor !== "transparent"){
+        ctx.fillStyle = t.backgroundColor;
+        ctx.fillRect(frameLeft, frameTop, frameWidth, frameHeight);
+      }
       ctx.lineWidth = Math.max(3, bounds.size * 0.16);
       ctx.strokeStyle = t.color === "#111111" ? "rgba(255,255,255,0.9)" : "rgba(0,0,0,0.75)";
       ctx.fillStyle = t.color;
       ctx.strokeText(t.text, 0, 0, canvas.width - 24);
       ctx.fillText(t.text, 0, 0, canvas.width - 24);
       if(selected){
-        ctx.setLineDash([9, 6]);
-        ctx.lineWidth = 3;
-        ctx.strokeStyle = "#60a5fa";
-        ctx.strokeRect(
-          -bounds.width / 2 - bounds.padding,
-          -bounds.height / 2 - bounds.padding,
-          bounds.width + bounds.padding * 2,
-          bounds.height + bounds.padding * 2
-        );
+        ctx.setLineDash([]);
+        ctx.lineWidth = 1.5;
+        ctx.strokeStyle = "rgba(255, 255, 255, 0.85)";
+        ctx.strokeRect(frameLeft, frameTop, frameWidth, frameHeight);
+        const right = frameLeft + frameWidth, bottom = frameTop + frameHeight;
+        const corner = Math.min(14, frameWidth / 3, frameHeight / 3);
+        ctx.lineWidth = 4;
+        ctx.lineCap = "square";
+        ctx.beginPath();
+        ctx.moveTo(frameLeft, frameTop + corner); ctx.lineTo(frameLeft, frameTop); ctx.lineTo(frameLeft + corner, frameTop);
+        ctx.moveTo(right - corner, frameTop); ctx.lineTo(right, frameTop); ctx.lineTo(right, frameTop + corner);
+        ctx.moveTo(frameLeft, bottom - corner); ctx.lineTo(frameLeft, bottom); ctx.lineTo(frameLeft + corner, bottom);
+        ctx.moveTo(right - corner, bottom); ctx.lineTo(right, bottom); ctx.lineTo(right, bottom - corner);
+        ctx.stroke();
         ctx.setLineDash([]);
       }
       ctx.restore();
@@ -173,7 +210,8 @@
       const localX = dx * Math.cos(angle) + dy * Math.sin(angle);
       const localY = -dx * Math.sin(angle) + dy * Math.cos(angle);
       const bounds = getTextBounds(t);
-      return Math.abs(localX) <= bounds.width / 2 + bounds.padding &&
+      return localX >= bounds.left - bounds.padding &&
+        localX <= bounds.left + bounds.width + bounds.padding &&
         Math.abs(localY) <= bounds.height / 2 + bounds.padding;
     }
 
@@ -223,8 +261,11 @@
       gestureStart = {
         distance: pointerDistance(a, b),
         angle: Math.atan2(b.y - a.y, b.x - a.x),
+        center,
         zoom,
         imagePoint: imagePointAt(center),
+        textX: activeText ? activeText.x : 0,
+        textY: activeText ? activeText.y : 0,
         textSize: activeText ? (Number(activeText.size) || 42) : 0,
         textRotation: activeText ? (Number(activeText.rotation) || 0) : 0
       };
@@ -261,11 +302,14 @@
       if(pointerPositions.size === 1){
         if(penMode){
           activeTextIdx = -1;
+          tapCandidate = null;
+          lastTextTap = null;
           gestureMode = "draw";
           drawingPointerId = e.pointerId;
           strokes.push({ color: penColor, pts: [p] });
           syncTextControls();
         } else {
+          const previousActiveTextIdx = activeTextIdx;
           activeTextIdx = -1;
           for(let i = texts.length - 1; i >= 0; i--){
             if(hitTestText(p, texts[i])){
@@ -275,10 +319,30 @@
           }
           gestureMode = activeTextIdx >= 0 ? "text" : "image";
           drawingPointerId = null;
-          if(activeTextIdx >= 0) syncTextControls();
+          if(activeTextIdx >= 0){
+            const now = performance.now();
+            const previousTap = lastTextTap;
+            const doubleTap = previousTap && previousTap.index === activeTextIdx &&
+              now - previousTap.at <= 450 &&
+              Math.hypot(e.clientX - previousTap.x, e.clientY - previousTap.y) <= 24;
+            tapCandidate = {
+              pointerId: e.pointerId,
+              index: activeTextIdx,
+              x: e.clientX,
+              y: e.clientY,
+              shouldFocus: previousActiveTextIdx === activeTextIdx || doubleTap,
+              moved: false
+            };
+            syncTextControls();
+          } else {
+            tapCandidate = null;
+            lastTextTap = null;
+            syncTextControls();
+          }
         }
         gestureStart = { pointerId: e.pointerId, x: p.x, y: p.y };
       } else if(!penMode){
+        tapCandidate = null;
         beginPinch();
       }
       render();
@@ -287,6 +351,10 @@
     function onPointerMove(e){
       if(!pointerPositions.has(e.pointerId)) return;
       if(e.cancelable) e.preventDefault();
+      if(tapCandidate && tapCandidate.pointerId === e.pointerId &&
+        Math.hypot(e.clientX - tapCandidate.x, e.clientY - tapCandidate.y) > 10){
+        tapCandidate.moved = true;
+      }
       const p = getPos(e);
       pointerPositions.set(e.pointerId, p);
       if(gestureMode === "pinch" && gestureStart){
@@ -296,9 +364,12 @@
         const ratio = pointerDistance(a, b) / gestureStart.distance;
         if(activeTextIdx >= 0 && texts[activeTextIdx]){
           const text = texts[activeTextIdx];
+          text.x = gestureStart.textX + center.x - gestureStart.center.x;
+          text.y = gestureStart.textY + center.y - gestureStart.center.y;
           text.size = Math.max(12, Math.min(160, gestureStart.textSize * ratio));
           const angle = Math.atan2(b.y - a.y, b.x - a.x);
-          text.rotation = gestureStart.textRotation + normalizeAngle(angle - gestureStart.angle);
+          const nextRotation = gestureStart.textRotation + normalizeAngle(angle - gestureStart.angle);
+          text.rotation = Math.abs(normalizeAngle(nextRotation)) < Math.PI / 60 ? 0 : nextRotation;
           syncTextControls();
         } else {
           setImageZoomAt(gestureStart.zoom * ratio, center, gestureStart.imagePoint);
@@ -318,14 +389,36 @@
         gestureStart.x = p.x;
         gestureStart.y = p.y;
       }
-      render();
+      scheduleRender();
     }
 
     function onPointerUp(e){
       if(!pointerPositions.has(e.pointerId)) return;
+      let focusTextInput = false;
+      if(tapCandidate && tapCandidate.pointerId === e.pointerId){
+        const moved = tapCandidate.moved ||
+          Math.hypot(e.clientX - tapCandidate.x, e.clientY - tapCandidate.y) > 10;
+        if(!moved && e.type === "pointerup"){
+          if(tapCandidate.shouldFocus){
+            focusTextInput = true;
+            lastTextTap = null;
+          } else {
+            lastTextTap = {
+              index: tapCandidate.index,
+              at: performance.now(),
+              x: e.clientX,
+              y: e.clientY
+            };
+          }
+        } else {
+          lastTextTap = null;
+        }
+        tapCandidate = null;
+      }
       pointerPositions.delete(e.pointerId);
       resetGestureForPointers();
       render();
+      if(focusTextInput) focusSelectedTextInput();
     }
 
     canvas.style.touchAction = "none";
@@ -335,6 +428,14 @@
     canvas.addEventListener("pointerup", onPointerUp);
     canvas.addEventListener("pointercancel", onPointerUp);
     canvas.addEventListener("lostpointercapture", onPointerUp);
+    document.getElementById("pe-preview-area").addEventListener("pointerdown", e => {
+      if(e.target === canvas || canvas.contains(e.target) || activeTextIdx < 0) return;
+      activeTextIdx = -1;
+      tapCandidate = null;
+      lastTextTap = null;
+      syncTextControls();
+      render();
+    });
     canvas.addEventListener("wheel", e => {
       if(activeTextIdx >= 0 || !baseImg) return;
       if(e.cancelable) e.preventDefault();
@@ -347,22 +448,79 @@
 
     function syncTextControls(){
       const text = texts[activeTextIdx];
+      const textInput = document.getElementById("pe-text-in");
       const colorControl = document.getElementById("pe-text-color");
+      const fontControl = document.getElementById("pe-text-font");
+      const backgroundControl = document.getElementById("pe-text-background");
+      const alignControl = document.getElementById("pe-text-align");
       const sizeControl = document.getElementById("pe-text-size");
       const sizeValue = document.getElementById("pe-text-size-value");
+      const deleteButton = document.getElementById("pe-delete-text");
       if(text){
+        if(textInput.value !== text.text) textInput.value = text.text;
         colorControl.value = text.color;
+        fontControl.value = text.fontFamily || "sans-serif";
+        backgroundControl.value = text.backgroundColor || "transparent";
+        alignControl.value = text.align || "center";
         sizeControl.value = String(Math.round(Number(text.size) || 42));
+      } else {
+        textInput.value = "";
       }
       sizeValue.textContent = sizeControl.value;
+      deleteButton.disabled = !text;
+    }
+
+    function focusSelectedTextInput(){
+      const text = texts[activeTextIdx];
+      if(!text) return;
+      const textInput = document.getElementById("pe-text-in");
+      textInput.focus({ preventScroll: true });
+      textInput.select();
     }
 
     document.getElementById("pe-text-in").addEventListener("input", e => {
-      draftText = e.target.value;
+      const value = e.target.value;
+      let text = texts[activeTextIdx];
+      if(!value.trim()){
+        if(text){
+          texts.splice(activeTextIdx, 1);
+          activeTextIdx = -1;
+        }
+      } else if(text){
+        text.text = value;
+      } else {
+        texts.push({
+          text: value,
+          x: canvas.width / 2,
+          y: canvas.height / 2,
+          color: document.getElementById("pe-text-color").value,
+          size: Number(document.getElementById("pe-text-size").value) || 42,
+          fontFamily: document.getElementById("pe-text-font").value,
+          backgroundColor: document.getElementById("pe-text-background").value,
+          align: document.getElementById("pe-text-align").value,
+          rotation: 0
+        });
+        activeTextIdx = texts.length - 1;
+        penMode = false;
+        document.getElementById("pe-pen").classList.remove("bg-pink-600");
+      }
+      syncTextControls();
       render();
     });
     document.getElementById("pe-text-color").addEventListener("change", e => {
       if(activeTextIdx >= 0 && texts[activeTextIdx]) texts[activeTextIdx].color = e.target.value;
+      render();
+    });
+    document.getElementById("pe-text-font").addEventListener("change", e => {
+      if(activeTextIdx >= 0 && texts[activeTextIdx]) texts[activeTextIdx].fontFamily = e.target.value;
+      render();
+    });
+    document.getElementById("pe-text-background").addEventListener("change", e => {
+      if(activeTextIdx >= 0 && texts[activeTextIdx]) texts[activeTextIdx].backgroundColor = e.target.value;
+      render();
+    });
+    document.getElementById("pe-text-align").addEventListener("change", e => {
+      if(activeTextIdx >= 0 && texts[activeTextIdx]) texts[activeTextIdx].align = e.target.value;
       render();
     });
     document.getElementById("pe-text-size").addEventListener("input", e => {
@@ -370,18 +528,11 @@
       if(activeTextIdx >= 0 && texts[activeTextIdx]) texts[activeTextIdx].size = Number(e.target.value);
       render();
     });
-    document.getElementById("pe-add-text").onclick = () => {
-      const inp = document.getElementById("pe-text-in");
-      const val = (inp.value || "").trim();
-      if(!val) return;
-      const color = document.getElementById("pe-text-color").value;
-      const size = Number(document.getElementById("pe-text-size").value) || 42;
-      texts.push({ text: val, x: canvas.width / 2, y: canvas.height / 2, color, size, rotation: 0 });
-      activeTextIdx = texts.length - 1;
-      draftText = "";
-      inp.value = "";
-      penMode = false;
-      document.getElementById("pe-pen").classList.remove("bg-pink-600");
+    document.getElementById("pe-delete-text").onclick = () => {
+      if(activeTextIdx < 0 || !texts[activeTextIdx]) return;
+      texts.splice(activeTextIdx, 1);
+      activeTextIdx = -1;
+      lastTextTap = null;
       syncTextControls();
       render();
     };
@@ -405,14 +556,19 @@
       render();
     };
     document.getElementById("pe-reset").onclick = () => {
-      rot = 0; zoom = 1; offX = 0; offY = 0; bright = 100; strokes = []; texts = []; activeTextIdx = -1; draftText = "";
+      rot = 0; zoom = 1; offX = 0; offY = 0; bright = 100; strokes = []; texts = []; activeTextIdx = -1;
       pointerPositions.clear();
       gestureMode = "";
       gestureStart = null;
       drawingPointerId = null;
+      lastTextTap = null;
+      tapCandidate = null;
       document.getElementById("pe-text-in").value = "";
       document.getElementById("pe-zoom").value = "1";
       document.getElementById("pe-text-color").value = "#ffffff";
+      document.getElementById("pe-text-font").value = "sans-serif";
+      document.getElementById("pe-text-background").value = "transparent";
+      document.getElementById("pe-text-align").value = "center";
       document.getElementById("pe-text-size").value = "42";
       syncTextControls();
       render();
@@ -420,6 +576,10 @@
     function closeEditor(){
       m.classList.add("hidden");
       m.style.display = "none";
+      if(renderFrame){
+        cancelAnimationFrame(renderFrame);
+        renderFrame = 0;
+      }
       targetInput = null;
       baseImg = null;
       window.__photoEditorSourceFile = null;
@@ -427,6 +587,8 @@
       gestureMode = "";
       gestureStart = null;
       drawingPointerId = null;
+      lastTextTap = null;
+      tapCandidate = null;
     }
 
     document.getElementById("pe-cancel").onclick = closeEditor;
@@ -472,13 +634,18 @@
     window.__openPhotoEditor = (file, inputEl) => {
       targetInput = inputEl;
       window.__photoEditorSourceFile = file;
-      rot = 0; zoom = 1; offX = 0; offY = 0; bright = 100; strokes = []; texts = []; activeTextIdx = -1; draftText = "";
+      rot = 0; zoom = 1; offX = 0; offY = 0; bright = 100; strokes = []; texts = []; activeTextIdx = -1;
       pointerPositions.clear();
       gestureMode = "";
       gestureStart = null;
       drawingPointerId = null;
+      lastTextTap = null;
+      tapCandidate = null;
       document.getElementById("pe-text-in").value = "";
       document.getElementById("pe-text-color").value = "#ffffff";
+      document.getElementById("pe-text-font").value = "sans-serif";
+      document.getElementById("pe-text-background").value = "transparent";
+      document.getElementById("pe-text-align").value = "center";
       document.getElementById("pe-text-size").value = "42";
       syncTextControls();
       document.getElementById("pe-zoom").value = "1";
