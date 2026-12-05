@@ -18130,7 +18130,7 @@ window._changeSavedBannerPhoto = function(idx, input) {
         "transition:all .26s cubic-bezier(.22,1,.36,1)"
       ].join(";");
 
-      const labelText = (mainInput && mainInput.value) ? mainInput.value : "キーワードからさがす";
+      const labelText = (mainInput && mainInput.value) ? mainInput.value : "Kpop-Tradeで探す";
       ghost.innerHTML = '<svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="#9ca3af" stroke-width="2"><circle cx="11" cy="11" r="7"/><path d="M20 20l-3.5-3.5" stroke-linecap="round"/></svg><span style="white-space:nowrap;overflow:hidden;text-overflow:ellipsis;"></span>';
       ghost.querySelector("span").textContent = labelText;
       document.body.appendChild(ghost);

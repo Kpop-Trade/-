@@ -14,7 +14,7 @@
   <script type="application/ld+json">
     {"@context":"https://schema.org","@type":"WebSite","name":"K-pop Trade","url":"https://kpop-trade.jp/"}
   </script>
-  <meta name="theme-color" id="theme-color-meta" content="#87CEFA">
+  <meta name="theme-color" id="theme-color-meta" content="#FF9EB5">
   <meta name="apple-mobile-web-app-capable" content="yes">
   <meta name="apple-mobile-web-app-status-bar-style" content="black-translucent">
   <meta name="apple-mobile-web-app-title" content="ILLIT Trade">
@@ -42,7 +42,7 @@
 
   <style id="kpop-grid-override">
     :root {
-      --banner-top-color: #87CEFA;
+      --banner-top-color: #FF9EB5;
     }
     html {
       background-color: var(--banner-top-color);
@@ -68,7 +68,7 @@
       min-height: calc(60px + env(safe-area-inset-top, 0px)) !important;
       max-height: calc(60px + env(safe-area-inset-top, 0px)) !important;
       padding: env(safe-area-inset-top, 0px) 0 0 !important;
-      background: var(--home-header-background, #87CEFA) !important;
+      background: var(--home-header-background, #FF9EB5) !important;
       border: var(--home-header-border, none) !important;
       box-shadow: var(--home-header-shadow, none) !important;
       color: var(--home-header-ink, #ffffff) !important;
@@ -296,8 +296,8 @@
       justify-content: space-between;
       background: linear-gradient(180deg,
         var(--banner-top-color) 0%,
-        #78C7F8 55%,
-        #B9E6FB 84%,
+        #FFB8C8 55%,
+        #FFE1E8 84%,
         #FFFFFF 100%);
       min-height: 45svh;
       padding-top: calc(env(safe-area-inset-top, 0px) + 72px);
@@ -342,7 +342,7 @@
       background: transparent;
       color: #ffffff;
       padding: 6px 14px 12px;
-      box-shadow: 0 6px 16px rgba(0, 110, 180, .16);
+      box-shadow: 0 6px 16px rgba(190, 60, 90, .16);
     }
     .home-campaign-shortcut {
       display: flex;
@@ -1714,7 +1714,7 @@ body {
           <circle cx="10.8" cy="10.8" r="6.8" stroke="currentColor" stroke-width="1.6"/>
           <path d="m16 16 4.2 4.2" stroke="currentColor" stroke-width="1.6" stroke-linecap="round"/>
         </svg>
-        <input type="search" id="main-search-input" onpointerdown="window.openHomeSearch(event)" ontouchend="window.openHomeSearch(event)" onclick="window.openHomeSearch(event)" onfocus="window.openHomeSearch()" oninput="window.updateHomeSearch(this.value)" onkeydown="if(event.key==='Enter'){event.preventDefault();window.submitHomeSearch()}" placeholder="商品をさがす" aria-label="トレカをさがす" style="font-size:13px;text-overflow:ellipsis">
+        <input type="search" id="main-search-input" onpointerdown="window.openHomeSearch(event)" ontouchend="window.openHomeSearch(event)" onclick="window.openHomeSearch(event)" onfocus="window.openHomeSearch()" oninput="window.updateHomeSearch(this.value)" onkeydown="if(event.key==='Enter'){event.preventDefault();window.submitHomeSearch()}" placeholder="Kpop-Tradeで探す" aria-label="Kpop-Tradeで探す" style="font-size:13px;text-overflow:ellipsis">
         <button type="button" id="main-search-clear" onclick="window.clearHomeSearchQuery()" aria-label="検索をクリア" class="hidden">×</button>
         <span id="image-search-badge" class="hidden" title="画像検索結果（一致度順）" aria-label="画像検索結果（一致度順）">画像検索結果（一致度順）</span>
         <button type="button" id="image-search-reset" class="hidden" onclick="clearListingImageSearch()" aria-label="画像検索をリセット">×</button>
@@ -1773,7 +1773,7 @@ body {
       <button type="button" onclick="closeSearchPage()" aria-label="戻る" class="h-9 w-9 shrink-0 rounded-full bg-gray-100 text-lg text-gray-700">←</button>
       <div class="flex min-w-0 flex-1 items-center gap-2 rounded-full bg-[#f5f5f7] px-4 py-2.5">
         <svg width="18" height="18" viewBox="0 0 24 24" fill="none" class="shrink-0 text-gray-500" aria-hidden="true"><circle cx="10.8" cy="10.8" r="6.8" stroke="currentColor" stroke-width="1.7"/><path d="m16 16 4.2 4.2" stroke="currentColor" stroke-width="1.7" stroke-linecap="round"/></svg>
-        <input id="search-page-input" type="text" oninput="updateSearchSuggestions()" onkeydown="if(event.key==='Enter') runSearchFromInput()" placeholder="キーワードからさがす" class="min-w-0 flex-1 bg-transparent text-sm outline-none placeholder:text-gray-400">
+        <input id="search-page-input" type="text" oninput="updateSearchSuggestions()" onkeydown="if(event.key==='Enter') runSearchFromInput()" placeholder="Kpop-Tradeで探す" class="min-w-0 flex-1 bg-transparent text-sm outline-none placeholder:text-gray-400">
         <div id="search-query-chips" class="hidden min-w-0 flex-1 flex-wrap gap-1"></div>
         <button type="button" onclick="clearSearchQuery()" aria-label="検索をクリア" class="shrink-0 text-lg leading-none text-gray-400">×</button>
       </div>
@@ -13936,9 +13936,9 @@ function getAiCardVectors() {
     const step = isHomeTransition ? Math.round(rawRatio * 60) : 60;
     if (step === lastColorStep) return;
     const progress = step / 60;
-    const r = Math.round(135 + (255 - 135) * progress);
-    const g = Math.round(206 + (255 - 206) * progress);
-    const b = Math.round(250 + (255 - 250) * progress);
+    const r = Math.round(255 + (255 - 255) * progress);
+    const g = Math.round(158 + (255 - 158) * progress);
+    const b = Math.round(181 + (255 - 181) * progress);
     const backgroundColor = step === 60 ? "#FFFFFF" : `rgb(${r}, ${g}, ${b})`;
     const iconColor = isHomeTransition && step < 30 ? "#FFFFFF" : "#222222";
     const searchColor = isHomeTransition && step < 30 ? "#FFFFFF" : "#F2F4F7";

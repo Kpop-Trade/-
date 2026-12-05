@@ -4,8 +4,8 @@
   "description": "ILLITファン同士のトレカ・シリアル・アルバム交換・買取・共同購入。手数料0円の非公式プラットフォーム",
   "start_url": "./",
   "display": "standalone",
-  "background_color": "#007AFF",
-  "theme_color": "#007AFF",
+  "background_color": "#FF9EB5",
+  "theme_color": "#FF9EB5",
   "orientation": "portrait-primary",
   "icons": [
     {
