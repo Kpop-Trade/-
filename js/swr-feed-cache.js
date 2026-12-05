@@ -633,7 +633,7 @@
       var price = Number(post.price || post.startPrice || post.startingPrice || 0);
       var priceText = price > 0 ? "¥" + price.toLocaleString("ja-JP") : "交換";
       var thumb = typeof post.thumb === "string" && (/^https?:\/\//i.test(post.thumb) || /^data:image\/(?:jpeg|png|webp|gif);base64,/i.test(post.thumb)) ? post.thumb : "";
-      var imageAttrs = index < 8 ? 'loading="eager" fetchpriority="high"' : 'loading="lazy" decoding="async"';
+      var imageAttrs = index < 6 ? 'loading="eager" decoding="async" fetchpriority="high"' : 'loading="lazy" decoding="async"';
       var photo = thumb
         ? '<img src="' + esc(thumb) + '" alt="" class="kpop-feed-image" ' + imageAttrs + ' style="width:100%;height:100%;object-fit:cover;display:block">'
         : '<div style="width:100%;height:100%;background:linear-gradient(135deg,#faf5ff,#fce7f3)"></div>';

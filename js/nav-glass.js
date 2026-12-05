@@ -259,13 +259,8 @@
     if (!tracking) return;
     const dx = Math.min(cachedWidth, Math.max(0, pendingDelta));
     const progress = dx / cachedWidth;
-    const homeOffset = -0.26 * cachedWidth * (1 - progress);
     sheet.style.transform = `translate3d(${dx}px, 0, 0)`;
-    homeTargets.forEach(element => {
-      element.style.transform = `translate3d(${homeOffset}px, 0, 0)`;
-    });
-    modal.style.setProperty("background-color", `rgba(0, 0, 0, ${0.18 * (1 - progress)})`, "important");
-    sheet.style.boxShadow = `-8px 0 24px rgba(0, 0, 0, ${0.14 * (1 - progress)})`;
+    modal.style.setProperty("background-color", `rgba(17, 24, 39, ${0.28 * (1 - progress)})`, "important");
   }
 
   function scheduleSwipeFrame(dx) {
@@ -288,16 +283,10 @@
     const easing = shouldClose ? RELEASE_EASING : CANCEL_EASING;
     const targetX = shouldClose ? cachedWidth : 0;
     const finalRadius = originalSheetStyles?.borderRadius || "0px";
-    const finalShadow = originalSheetStyles?.boxShadow || "none";
-    sheet.style.transition = `transform ${animationMs}ms ${easing}, border-radius ${animationMs}ms ${easing}, box-shadow ${animationMs}ms ${easing}`;
+    sheet.style.transition = `transform ${animationMs}ms ${easing}`;
     sheet.style.transform = `translate3d(${targetX}px, 0, 0)`;
     sheet.style.borderRadius = shouldClose ? "0px" : finalRadius;
-    sheet.style.boxShadow = shouldClose ? "none" : finalShadow;
-    homeTargets.forEach((element, index) => {
-      element.style.transition = `transform ${animationMs}ms ${easing}`;
-      const originalTransform = originalHomeStyles?.[index]?.transform || "";
-      element.style.transform = originalTransform || "translate3d(0, 0, 0)";
-    });
+    sheet.style.boxShadow = "none";
     modal.style.transition = `background-color ${animationMs}ms ${easing}`;
     modal.style.setProperty("background-color", shouldClose ? "rgba(0, 0, 0, 0)" : "rgba(0, 0, 0, 0.18)", "important");
     animationTimer = window.setTimeout(() => {
@@ -325,7 +314,7 @@
   modal.addEventListener("touchstart", event => {
     if (modal.classList.contains("hidden") || !event.touches || event.touches.length !== 1) return;
     const touch = event.touches[0];
-    if (touch.clientX > 24) return;
+    if (touch.clientX <= 32 || touch.clientX > 88) return;
     if (event.target instanceof Element && event.target.closest("#detail-photos .detail-film")) return;
     if (animationTimer) restoreStyles();
     rememberStyles();

@@ -1525,7 +1525,9 @@ window.triggerHeartPop = function(button) {
         ? `window.toggleSearchResultLike('${escapeHtml(p.id)}')`
         : `toggleDetailLikeFromCard('${escapeHtml(p.id)}')`;
       const hasPhoto = p.photoCount && (isJpegData(p.thumb) || /^https?:\/\//i.test(String(p.thumb || "")));
-      const imageAttrs = position < 8 ? 'loading="eager" fetchpriority="high"' : 'loading="lazy" decoding="async"';
+      const imageAttrs = position < 6
+        ? 'loading="eager" decoding="async" fetchpriority="high"'
+        : 'loading="lazy" decoding="async"';
       const photoBlock = hasPhoto
         ? `<img src="${escapeHtml(p.thumb)}" alt="" ${imageAttrs} style="width:100%;height:100%;object-fit:cover;display:block;border-radius:10px;overflow:hidden" class="home-post-thumb kpop-feed-image ${isSold ? "opacity-50 grayscale" : ""}">`
         : '<div style="width:100%;height:100%;display:block;border-radius:10px;overflow:hidden" class="bg-gradient-to-br from-purple-50 to-pink-50"></div>';
@@ -6356,6 +6358,9 @@ window.renderHomeThemeSections = function(entries, cardHtmlById) {
       }).join("");
     };
 
+    window.addEventListener("pageshow", (event) => {
+      if (event.persisted) window.__skipFeedRepaintUntil = Date.now() + 700;
+    });
     function renderPosts(targetContainer = null) {
       if (!postsHasLoaded && !postsLoadError && allPosts.length) postsHasLoaded = true;
       if (!postsHasLoaded && !postsLoadError) {
@@ -6437,9 +6442,34 @@ window.renderHomeThemeSections = function(entries, cardHtmlById) {
           return tsMillis(b.p.createdAt) - tsMillis(a.p.createdAt);
         });
       }
+      const feedSig = [
+        container.id,
+        kindFilter,
+        selectedMember,
+        selectedKpopGroup,
+        sortFilter,
+        searchText,
+        bundleFilter,
+        activeOnly ? 1 : 0,
+        imageSearchState ? 1 : 0,
+        postsLoadError ? 1 : 0,
+        filtered.map(({ p }) => [
+          p.id,
+          p.status || "",
+          p.likesCount || 0,
+          p.thumb ? 1 : 0,
+          (userData.likes || []).includes(p.id) ? 1 : 0,
+          isSoldPost(p) ? 1 : 0
+        ].join(":")).join(",")
+      ].join("|");
+      const keepPaintedList = container.childElementCount > 0 && (
+        container.dataset.kpFeedSig === feedSig || window.__skipFeedRepaintUntil > Date.now()
+      );
+      if (!keepPaintedList) {
       const cards = filtered.map(({ p, index }, position) =>
         renderPostCard(p, index, position, isSearchResults)
       );
+      container.dataset.kpFeedSig = feedSig;
       if (isHomeFeed) container.classList.toggle("home-feed-empty", cards.length === 0 && postsHasLoaded && !postsLoadError);
       const shouldGroupHome = !isSearchResults && container.id === "posts-container"
         && document.body.classList.contains("home-tab") && !searchText.trim()
@@ -6465,6 +6495,7 @@ window.renderHomeThemeSections = function(entries, cardHtmlById) {
         const markup = `${postsLoadError ? postsErrorHtml("通信エラーが発生しました", postsLoadError.message || "再読み込みしてください") : ""}${content}`;
         if (window.SWR && window.SWR.renderMarkup) window.SWR.renderMarkup(container, markup);
         else if (container.innerHTML !== markup) container.innerHTML = markup;
+      }
       }
       if (!isSearchResults) {
         renderSellTab();
@@ -19568,9 +19599,9 @@ window._changeSavedBannerPhoto = function(idx, input) {
     modal.addEventListener("touchstart",(e)=>{
       if(e.touches.length!==1||modal.classList.contains("hidden"))return;
       const t=e.touches[0];
-      const fromEdge=t.clientX<=52;
+      if(t.clientX<=32)return;
       const inCarousel=!!e.target.closest("#detail-image-track,.detail-carousel,[data-carousel]");
-      if(inCarousel&&!fromEdge)return;
+      if(inCarousel)return;
       startX=t.clientX;startY=t.clientY;dx=0;dragging=false;locked=false;startTime=Date.now();
     },{passive:true});
     modal.addEventListener("touchmove",(e)=>{
@@ -19589,7 +19620,7 @@ window._changeSavedBannerPhoto = function(idx, input) {
       }
       if(dragging){
         dx=Math.max(0,diffX);
-        modal.style.transform="translateX("+dx+"px)";
+        modal.style.transform="translate3d("+dx+"px,0,0)";
       }
     },{passive:true});
     const finish=()=>{
@@ -19604,7 +19635,7 @@ window._changeSavedBannerPhoto = function(idx, input) {
         else modal.classList.add("hidden");
       }else{
         modal.style.transition="transform 0.28s cubic-bezier(0.22, 1, 0.36, 1)";
-        modal.style.transform="translateX(0px)";
+        modal.style.transform="translate3d(0,0,0)";
         modal.style.borderRadius="";
         setTimeout(()=>{modal.style.transition="";modal.style.boxShadow="";},300);
       }

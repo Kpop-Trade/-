@@ -2,7 +2,7 @@
 <!DOCTYPE html>
 <html lang="ja">
 <head><script src="./js/boot-globals.js?v=20261121"></script>
-  <script src="./js/swr-feed-cache.js?v=20261204-image-cache"></script>
+  <script src="./js/swr-feed-cache.js?v=20261206-swipe"></script>
   <meta charset="UTF-8">
   <meta name="viewport" content="width=device-width, initial-scale=1.0, maximum-scale=1.0, user-scalable=no, viewport-fit=cover">
   <script src="./js/boot-error-overlay.js?v=20261202ag-load-fix"></script>
@@ -37,8 +37,8 @@
   <script src="https://cdnjs.cloudflare.com/ajax/libs/jszip/3.10.1/jszip.min.js?v=20261121"></script>
 
   <script src="./js/tailwind-config.js?v=20261121"></script>
-  <link rel="stylesheet" href="./styles.css?v=20261205-carousel-swipe">
-  <link rel="stylesheet" href="./liquid-glass.css?v=20261121">
+  <link rel="stylesheet" href="./styles.css?v=20261206-swipe">
+  <link rel="stylesheet" href="./liquid-glass.css?v=20261206-swipe">
   <link rel="stylesheet" href="./mycards-binder.css?v=20261121c">
   <link rel="stylesheet" href="./digital-binder.css?v=20261205">
   <link rel="stylesheet" href="./kpop-groups.css?v=20261206-mypage">
@@ -958,7 +958,7 @@
     if (!modal) return;
     const t = e.touches[0];
     // 画面左端22px以内はSafari標準のブラウザバックと干渉するため少し内側から反応させる
-    if (t.clientX < 18) return;
+    if (t.clientX <= 32) return;
     startX = t.clientX;
     startY = t.clientY;
     currentDx = 0;
@@ -986,7 +986,7 @@
 
     if (isSwiping && dx > 0) {
       currentDx = dx;
-      activeSheet.style.transform = "translateX(" + dx + "px)";
+      activeSheet.style.transform = "translate3d(" + dx + "px, 0, 0)";
       activeSheet.style.setProperty("--kp-drag-x", dx + "px");
     }
   }, { passive: true });
@@ -1000,7 +1000,7 @@
       } else {
         // 距離が足りなければ元の位置へ滑らかに戻す
         activeSheet.style.transition = "transform 0.2s cubic-bezier(0.22, 1, 0.36, 1)";
-        activeSheet.style.transform = "translateX(0px)";
+        activeSheet.style.transform = "translate3d(0, 0, 0)";
         activeSheet.style.setProperty("--kp-drag-x", "0px");
       }
     }
@@ -1072,6 +1072,7 @@ body {
   let ptrTargetStyles = [];
   let ptrCandidate = false;
   let ptrEngaged = false;
+  let ptrPrepared = false;
   let ptrTriggered = false;
   let isRefreshing = false;
   let ptrPendingDistance = 0;
@@ -1258,6 +1259,7 @@ body {
   function finishGestureState() {
     ptrCandidate = false;
     ptrEngaged = false;
+    ptrPrepared = false;
     ptrPendingDistance = 0;
     ptrScrollContainer = null;
     if (indicator) indicator.classList.remove("kp-ptr-visible", "kp-ptr-armed", "kp-ptr-refreshing");
@@ -1376,23 +1378,21 @@ body {
 
   document.addEventListener("touchstart", function(e) {
     if (ptrTriggered || isRefreshing) return;
-    finishTargetRestore();
     if (!e.touches || e.touches.length !== 1) {
       resetGesture();
       return;
     }
-    ptrScrollContainer = getScrollContainer(e.target);
-    if (getScrollTop(ptrScrollContainer) > 0 ||
-        (!ptrScrollContainer && window.scrollY > 0) ||
-        hasBlockingOpenModal() || isInsideHorizontalScroller(e.target)) {
+    const touch = e.touches[0];
+    if (touch.clientX <= 32) {
       resetGesture();
       return;
     }
-    ptrStartY = e.touches[0].clientY;
-    ptrStartX = e.touches[0].clientX;
+    ptrStartY = touch.clientY;
+    ptrStartX = touch.clientX;
     ptrCandidate = true;
     ptrEngaged = false;
-    prepareTargets();
+    ptrScrollContainer = null;
+    ptrPrepared = false;
   }, { passive: true });
 
   document.addEventListener("touchmove", function(e) {
@@ -1401,20 +1401,29 @@ body {
       resetGesture();
       return;
     }
+    if (ptrStartX <= 32) {
+      resetGesture();
+      return;
+    }
     const dy = e.touches[0].clientY - ptrStartY;
     const dx = Math.abs(e.touches[0].clientX - ptrStartX);
-    if (getScrollTop(ptrScrollContainer) > 0 ||
-        (!ptrScrollContainer && window.scrollY > 0)) {
+    if (dy <= 0 || (dx > 8 && dx >= dy * 0.85)) {
       resetGesture();
       return;
     }
-
-    if (dy <= 0 || (dx > 5 && dx >= dy * 0.8)) {
-      resetGesture();
-      return;
+    if (dy < 12 || dy <= dx * 1.15) return;
+    if (!ptrPrepared) {
+      ptrScrollContainer = getScrollContainer(e.target);
+      if (getScrollTop(ptrScrollContainer) > 0 ||
+          (!ptrScrollContainer && window.scrollY > 0) ||
+          hasBlockingOpenModal() || isInsideHorizontalScroller(e.target)) {
+        resetGesture();
+        return;
+      }
+      prepareTargets();
+      ptrPrepared = true;
     }
-    if (dy >= 2 && dy > dx * 1.1 && e.cancelable) e.preventDefault();
-    if (dy < 4 || dy <= dx * 1.1) return;
+    if (e.cancelable) e.preventDefault();
 
     ptrEngaged = true;
     schedulePullTransform(Math.min(MAX_PULL_OFFSET, dy * 0.45));
@@ -3762,7 +3771,7 @@ body {
 
   <script src="./js/mycards-binder.js?v=20261121"></script>
   <script src="./js/kpop-groups.js?v=20261206-mypage"></script>
-  <script type="module" src="./js/app-main.js?v=20261206-mybias"></script>
+  <script type="module" src="./js/app-main.js?v=20261206-swipe"></script>
   <script type="module" src="./js/guest-login-screen.js?v=20261206-after-login"></script>
 
   <div id="xlogin-help-modal" class="hidden fixed inset-0 z-[10040] modal-backdrop items-end sm:items-center justify-center p-3" style="padding-top: max(12px, env(safe-area-inset-top)); padding-bottom: max(12px, env(safe-area-inset-bottom));" onclick="if(event.target===this) closeGoogleLoginHelp()">
@@ -14712,7 +14721,7 @@ function getAiCardVectors() {
   </div>
 </div>
 <script src="./js/illit-calendar.js?v=20261121"></script>
-<script src="./js/nav-glass.js?v=20261205-carousel-swipe"></script>
+<script src="./js/nav-glass.js?v=20261206-swipe"></script>
 <script src="./js/liquid-glass.js?v=20261121"></script>
 
 
@@ -15488,6 +15497,6 @@ function getAiCardVectors() {
 })();
 </script>
 <script src="./js/digital-binder.js?v=20261206-mybias"></script>
-<script src="./js/ios-page-transitions.js?v=20261205-ios-page-transitions"></script>
+<script src="./js/ios-page-transitions.js?v=20261206-swipe"></script>
 </body>
 

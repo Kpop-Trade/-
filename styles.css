@@ -1111,8 +1111,6 @@
     #detail-modal .detail-sheet,
     #main-content,
     .kp-market-header {
-      transform: translate3d(0, 0, 0);
-      will-change: transform;
       backface-visibility: hidden;
       -webkit-backface-visibility: hidden;
     }
@@ -1187,7 +1185,7 @@
 /* 投稿詳細モーダル横ズレ完全防止 */
 html, body {
   max-width: 100%;
-  overflow-x: hidden;
+  overflow-x: clip;
 }
 #detail-modal {
   width: 100% !important;

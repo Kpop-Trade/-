@@ -87,7 +87,8 @@
 
   function setPagePosition(el, x, transition) {
     setTransition(el, transition);
-    el.style.transform = `translateX(${x})`;
+    const value = /px|%$/.test(String(x)) ? x : `${x}px`;
+    el.style.transform = `translate3d(${value}, 0, 0)`;
   }
 
   function baseLayers() {
@@ -109,8 +110,8 @@
     underlay.elements.forEach((entry) => {
       setTransition(entry.el, transition);
       entry.el.style.transform = position === "0%"
-        ? entry.transform
-        : "translate3d(-25%, 0, 0)";
+        ? (entry.transform || "translate3d(0, 0, 0)")
+        : "translate3d(-18%, 0, 0)";
       if (position === "0%") {
         window.setTimeout(() => {
           if (entry.el.style.transform === entry.transform) {
@@ -125,16 +126,10 @@
     const parentPage = getParentPage(state.el.id);
     if (parentPage) {
       state.underlay = { type: "page", el: parentPage };
-      setPagePosition(parentPage, "-25%", true);
+      setPagePosition(parentPage, "-18%", true);
       return;
     }
-    const elements = baseLayers().map((el) => ({
-      el,
-      transform: el.style.transform,
-      transition: el.style.transition
-    }));
-    state.underlay = { type: "base", elements };
-    setUnderlayPosition(state, "-25%", true);
+    state.underlay = null;
   }
 
   function restoreUnderlay(state, transition) {
@@ -175,7 +170,7 @@
     state.opening = false;
     if (state.hideWithDisplay) el.style.display = "none";
     el.classList.add("hidden");
-    el.style.transform = "translateX(100%)";
+    el.style.transform = "translate3d(100%, 0, 0)";
     const index = stack.lastIndexOf(el.id);
     if (index !== -1) stack.splice(index, 1);
     state.underlay = null;
@@ -257,14 +252,16 @@
   }
 
   let gesture = null;
+  let gestureFrame = 0;
+  const EDGE_GUARD_PX = 32;
   document.addEventListener("touchstart", (event) => {
     if (!event.touches || event.touches.length !== 1) return;
     const page = activeTopPage();
-    if (!page) return;
+    if (!page || page.id === "detail-modal") return;
     const target = event.target;
     if (target.closest?.("input, textarea, select, #detail-photos, #detail-image-track, .detail-carousel, .detail-film, [data-carousel], [data-no-page-swipe]")) return;
     const touch = event.touches[0];
-    if (touch.clientX > 40) return;
+    if (touch.clientX <= EDGE_GUARD_PX || touch.clientX > 96) return;
     gesture = {
       page,
       startX: touch.clientX,
@@ -282,28 +279,33 @@
     const dy = touch.clientY - gesture.startY;
     if (dx <= 0) return;
     if (!gesture.isSwiping) {
-      if (dx < 8 || dx <= Math.abs(dy) * 1.5) return;
+      if (dx < 10 || dx <= Math.abs(dy) * 1.5) return;
       gesture.isSwiping = true;
+      gesture.page.classList.add("is-dragging");
     }
     gesture.dx = dx;
-    const state = stateFor(gesture.page);
-    setPagePosition(gesture.page, `${dx}px`, false);
-    const progress = Math.min(dx / Math.max(1, window.innerWidth), 1);
-    const underlayX = `${-25 + progress * 25}%`;
-    if (state.underlay?.type === "page") {
-      setPagePosition(state.underlay.el, underlayX, false);
-    } else if (state.underlay?.type === "base") {
-      state.underlay.elements.forEach(({ el }) => {
-        setTransition(el, false);
-        el.style.transform = `translateX(${underlayX})`;
-      });
-    }
+    if (gestureFrame) return;
+    gestureFrame = requestAnimationFrame(() => {
+      gestureFrame = 0;
+      if (!gesture || !gesture.isSwiping) return;
+      const state = stateFor(gesture.page);
+      setPagePosition(gesture.page, `${gesture.dx}px`, false);
+      if (state.underlay?.type === "page") {
+        const progress = Math.min(gesture.dx / Math.max(1, window.innerWidth), 1);
+        setPagePosition(state.underlay.el, `${-18 + progress * 18}%`, false);
+      }
+    });
   }, { passive: true });
 
   function finishGesture() {
+    if (gestureFrame) {
+      cancelAnimationFrame(gestureFrame);
+      gestureFrame = 0;
+    }
     if (!gesture) return;
     const { page, dx, startAt, isSwiping } = gesture;
     gesture = null;
+    page.classList.remove("is-dragging");
     if (!isSwiping) return;
     const velocity = dx / Math.max(1, Date.now() - startAt);
     if (dx >= window.innerWidth * 0.3 || (dx >= 40 && velocity > 0.45)) {
@@ -312,7 +314,7 @@
     }
     const state = stateFor(page);
     setPagePosition(page, "0%", true);
-    setUnderlayPosition(state, "-25%", true);
+    setUnderlayPosition(state, "-18%", true);
   }
   document.addEventListener("touchend", finishGesture, { passive: true });
   document.addEventListener("touchcancel", finishGesture, { passive: true });
