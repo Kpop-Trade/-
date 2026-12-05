@@ -484,7 +484,7 @@
     const image = safeImage(src);
     return image
       ? `<img src="${escapeHtml(image)}" alt="" class="${size} shrink-0 rounded-full object-cover">`
-      : `<span class="${size} shrink-0 flex items-center justify-center rounded-full bg-indigo-100 text-lg font-black text-indigo-700">${escapeHtml((name || "交").slice(0, 1))}</span>`;
+      : `<span class="${size} shrink-0 flex items-center justify-center rounded-full bg-gray-100 text-lg font-black text-gray-600">${escapeHtml((name || "交").slice(0, 1))}</span>`;
   }
 
   function itemMarkup(label, name, image, compact = false) {
@@ -502,11 +502,11 @@
     const partner = `<button type="button" class="flex min-w-0 items-center gap-2 text-left" onclick="window.openVenueTrade('${escapeHtml(trade.id)}')">
       ${avatarMarkup(trade.partnerPhoto, trade.partnerName, "h-10 w-10")}
       <span class="min-w-0 truncate text-sm font-bold text-gray-900">${escapeHtml(trade.partnerName)}</span>
-      <span class="shrink-0 text-xs text-indigo-600">チャット ›</span>
+      <span class="shrink-0 text-xs text-gray-600">チャット ›</span>
     </button>`;
     const action = checklist
       ? `<button type="button" onclick="window.toggleVenueChecklist('${escapeHtml(trade.id)}')" aria-pressed="${checked}" class="w-full rounded-xl ${checked ? "bg-emerald-600 text-white" : "bg-gray-100 text-gray-800"} py-3 text-sm font-black">${checked ? "✓ 持った！" : "○ 持った！"}</button>`
-      : `<button type="button" data-venue-complete="${escapeHtml(trade.id)}" onclick="window.completeVenueExchange('${escapeHtml(trade.id)}')" class="w-full rounded-xl bg-indigo-600 py-3 text-sm font-black text-white active:scale-[0.99]">受け渡し完了（交換完了にする）</button>`;
+      : `<button type="button" data-venue-complete="${escapeHtml(trade.id)}" onclick="window.completeVenueExchange('${escapeHtml(trade.id)}')" class="w-full rounded-xl bg-gray-900 py-3 text-sm font-black text-white active:scale-[0.99]">受け渡し完了（交換完了にする）</button>`;
     return `<article class="space-y-3 rounded-2xl border border-gray-200 bg-white p-3 shadow-sm ${checked && checklist ? "border-emerald-300 bg-emerald-50/40" : ""}">
       <div class="flex items-center justify-between gap-2">${partner}${trade.meetingDate ? `<span class="shrink-0 text-[10px] text-gray-500">${escapeHtml(trade.meetingDate)}</span>` : ""}</div>
       ${itemMarkup(checklist ? "会場に持っていくトレカ（あなたが渡すもの）" : "あなたが渡すトレカ", trade.giveName, trade.givePhoto)}
