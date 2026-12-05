@@ -88,10 +88,10 @@ self.addEventListener('push', (event) => {
     ...(data.type ? { type: String(data.type) } : {}),
     ...(data.goId ? { goId: String(data.goId) } : {})
   };
-  const title = String(notification.title || data.title || 'ILLIT Trade');
+  const title = String(notification.title || data.title || 'MyBias');
   const options = {
     body: String(notification.body || data.body || '新しい通知があります'),
-    icon: String(notification.icon || data.icon || './icon-192.png'),
+    icon: String(notification.icon || data.icon || './icon-192.png?v=20261206-mybias'),
     data: notificationData
   };
   if (notification.image || data.image) options.image = notification.image || data.image;

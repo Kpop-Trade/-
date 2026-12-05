@@ -676,7 +676,7 @@
     context.fillRect(0, 0, width, height);
     context.fillStyle = theme.accent;
     context.font = "900 34px sans-serif";
-    context.fillText("Kpop-Trade", 48, 56);
+    context.fillText("MyBias", 48, 56);
     context.fillStyle = "#6b7280";
     context.font = "600 18px sans-serif";
     context.fillText(username(), 50, 90);
@@ -685,7 +685,7 @@
     context.fillText(truncateCanvasText(context, data.title, 980), 48, 142);
     context.fillStyle = "#6b7280";
     context.font = "600 15px sans-serif";
-    context.fillText(`${data.group || "ILLIT"}  ·  K-POP TRADE LIST`, 50, 172);
+    context.fillText(`${data.group || "ILLIT"}  ·  K-POP COLLECTION`, 50, 172);
 
     let missingImages = 0;
     if (combined) {
@@ -698,7 +698,7 @@
     context.textAlign = "right";
     context.fillStyle = "rgba(17, 24, 39, .68)";
     context.font = "700 14px sans-serif";
-    context.fillText(`Created with Kpop-Trade  ·  ID: ${uid().slice(0, 18)}`, width - 48, height - 24);
+    context.fillText(`Created with MyBias  ·  ID: ${uid().slice(0, 18)}`, width - 48, height - 24);
     context.textAlign = "left";
     return new Promise((resolve, reject) => {
       canvas.toBlob((blob) => blob ? resolve({ blob, missingImages }) : reject(new Error("PNG画像を書き出せませんでした")), "image/png");
@@ -710,7 +710,7 @@
     try {
       const { blob, missingImages } = await createExportBlob();
       if (missingImages) notify(`${missingImages}枚の画像を読み込めず、一部は文字表示で出力します`, "info");
-      const file = typeof File === "function" ? new File([blob], "kpop-trade-binder.png", { type: "image/png" }) : null;
+      const file = typeof File === "function" ? new File([blob], "mybias-binder.png", { type: "image/png" }) : null;
       let shareable = false;
       if (file && navigator.share && typeof navigator.canShare === "function") {
         try {
@@ -723,8 +723,8 @@
         try {
           await navigator.share({
             files: [file],
-            title: "Kpop-Trade 譲・求リスト",
-            text: `${data.title} #トレカ交換 #KpopTrade`
+            title: "MyBias 譲・求リスト",
+            text: `${data.title} #トレカ交換 #MyBias`
           });
           notify("画像を共有しました", "success");
           return;
@@ -736,7 +736,7 @@
       const url = URL.createObjectURL(blob);
       const link = document.createElement("a");
       link.href = url;
-      link.download = "kpop-trade-binder.png";
+      link.download = "mybias-binder.png";
       document.body.appendChild(link);
       link.click();
       link.remove();

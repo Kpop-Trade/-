@@ -14448,8 +14448,8 @@ function getAiCardVectors() {
             cctx.textBaseline = "middle";
             cctx.translate(dw / 2, dh / 2);
             cctx.rotate(-Math.PI / 6);
-            cctx.strokeText("ILLIT TRADE SAMPLE", 0, 0);
-            cctx.fillText("ILLIT TRADE SAMPLE", 0, 0);
+            cctx.strokeText("MYBIAS SAMPLE", 0, 0);
+            cctx.fillText("MYBIAS SAMPLE", 0, 0);
             cctx.restore();
 
             const wmBlob = await new Promise(res => cropCanvas.toBlob(res, "image/jpeg", 0.78));
@@ -17811,14 +17811,14 @@ window.buildAndDownloadCardPackZip = async function() {
       if (!_binderShareDataUrl) return;
       try {
         const blob = await (await fetch(_binderShareDataUrl)).blob();
-        const file = new File([blob], "illit-trade-want-give.png", { type: "image/png" });
-        const text = "Kpop-Trade 譲・求リスト #トレカ交換 #KPOP";
+        const file = new File([blob], "mybias-want-give.png", { type: "image/png" });
+        const text = "MyBias 譲・求リスト #トレカ交換 #KPOP #MyBias";
         if (navigator.share && navigator.canShare && navigator.canShare({ files: [file] })) {
-          await navigator.share({ files: [file], text, title: "Kpop-Trade 譲・求" });
+          await navigator.share({ files: [file], text, title: "MyBias 譲・求" });
           return;
         }
       } catch (_) {}
-      const url = "https://twitter.com/intent/tweet?text=" + encodeURIComponent("Kpop-Trade 譲・求リスト #トレカ交換 #KPOP\nhttps://kpop-trade.jp/");
+      const url = "https://twitter.com/intent/tweet?text=" + encodeURIComponent("MyBias 譲・求リスト #トレカ交換 #KPOP #MyBias\nhttps://kpop-trade.jp/");
       window.open(url, "_blank", "noopener");
       showToast("画像を保存してからXに添付してください", "info");
     };
@@ -17857,7 +17857,7 @@ window.buildAndDownloadCardPackZip = async function() {
       ctx.fillRect(0, 0, W, H);
       ctx.fillStyle = "#111827";
       ctx.font = "800 54px Quicksand, sans-serif";
-      ctx.fillText("Kpop-Trade", 56, 90);
+      ctx.fillText("MyBias", 56, 90);
       ctx.font = "700 28px sans-serif";
       ctx.fillStyle = "#6b7280";
       ctx.fillText(myCardsGroup + " 譲・求リスト", 56, 132);
@@ -17922,7 +17922,7 @@ window.buildAndDownloadCardPackZip = async function() {
       await drawCol("譲", giveSlice, 560, "#059669");
       ctx.fillStyle = "rgba(17,24,39,0.45)";
       ctx.font = "600 20px sans-serif";
-      ctx.fillText("kpop-trade.jp  ·  非公式ファンサービス", 56, H - 40);
+      ctx.fillText("MyBias  ·  非公式ファンサービス", 56, H - 40);
       return canvas.toDataURL("image/png");
     }
 
@@ -19720,7 +19720,7 @@ window._changeSavedBannerPhoto = function(idx, input) {
         "transition:all .26s cubic-bezier(.22,1,.36,1)"
       ].join(";");
 
-      const labelText = (mainInput && mainInput.value) ? mainInput.value : "Kpop-Tradeで探す";
+      const labelText = (mainInput && mainInput.value) ? mainInput.value : "MyBiasで探す";
       ghost.innerHTML = '<svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="#9ca3af" stroke-width="2"><circle cx="11" cy="11" r="7"/><path d="M20 20l-3.5-3.5" stroke-linecap="round"/></svg><span style="white-space:nowrap;overflow:hidden;text-overflow:ellipsis;"></span>';
       ghost.querySelector("span").textContent = labelText;
       document.body.appendChild(ghost);
