@@ -325,7 +325,8 @@
   modal.addEventListener("touchstart", event => {
     if (modal.classList.contains("hidden") || !event.touches || event.touches.length !== 1) return;
     const touch = event.touches[0];
-    if (touch.clientX > 56) return;
+    if (touch.clientX > 24) return;
+    if (event.target instanceof Element && event.target.closest("#detail-photos .detail-film")) return;
     if (animationTimer) restoreStyles();
     rememberStyles();
     cachedWidth = Math.max(1, window.innerWidth);
