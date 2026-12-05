@@ -14,13 +14,13 @@
   <script type="application/ld+json">
     {"@context":"https://schema.org","@type":"WebSite","name":"K-pop Trade","url":"https://kpop-trade.jp/"}
   </script>
-  <meta name="theme-color" id="theme-color-meta" content="#4DA6FF">
+  <meta name="theme-color" id="theme-color-meta" content="#87CEFA">
   <meta name="apple-mobile-web-app-capable" content="yes">
   <meta name="apple-mobile-web-app-status-bar-style" content="black-translucent">
   <meta name="apple-mobile-web-app-title" content="ILLIT Trade">
   <meta name="application-name" content="ILLIT Trade">
   <meta name="mobile-web-app-capable" content="yes">
-  <link rel="manifest" href="manifest.json?v=20261204-statusbar-overlays">
+  <link rel="manifest" href="manifest.json?v=20261205-hero-blue-zone">
   <!-- App Icons generated from official ILLIT Trade logo -->
   <link rel="icon" type="image/png" sizes="48x48" href="/favicon-kpop.png">
   <link rel="icon" type="image/png" sizes="192x192" href="/favicon-kpop.png">
@@ -42,7 +42,7 @@
 
   <style id="kpop-grid-override">
     :root {
-      --banner-top-color: #4DA6FF;
+      --banner-top-color: #87CEFA;
     }
     html {
       background-color: var(--banner-top-color);
@@ -68,7 +68,7 @@
       min-height: calc(60px + env(safe-area-inset-top, 0px)) !important;
       max-height: calc(60px + env(safe-area-inset-top, 0px)) !important;
       padding: env(safe-area-inset-top, 0px) 0 0 !important;
-      background: var(--home-header-background, #4DA6FF) !important;
+      background: var(--home-header-background, #87CEFA) !important;
       border: var(--home-header-border, none) !important;
       box-shadow: var(--home-header-shadow, none) !important;
       color: var(--home-header-ink, #ffffff) !important;
@@ -296,21 +296,22 @@
       justify-content: space-between;
       background: linear-gradient(180deg,
         var(--banner-top-color) 0%,
-        #55AAFF 6.25%,
-        #5CAFFF 12.5%,
-        #62B3FF 18.75%,
-        #69B7FF 25%,
-        #6BB7FF 31.25%,
-        #75BEFF 37.5%,
-        #81C3FF 43.75%,
-        #8EC8FF 50%,
-        #9CCFFF 56.25%,
-        #AAD6FF 62.5%,
-        #B8DDFF 68.75%,
-        #C6E4FF 75%,
-        #D4EBFF 81.25%,
-        #E2F2FF 87.5%,
-        #F0F9FF 93.75%,
+        #87CEFA 45%,
+        #8FD1FA 48.44%,
+        #96D4FB 51.88%,
+        #9ED7FB 55.31%,
+        #A5DAFB 58.75%,
+        #ADDDFC 62.19%,
+        #B4E0FC 65.63%,
+        #BCE3FC 69.06%,
+        #C3E7FD 72.5%,
+        #CBEAFD 75.94%,
+        #D2EDFD 79.38%,
+        #DAF0FD 82.81%,
+        #E1F3FE 86.25%,
+        #E9F6FE 89.69%,
+        #F0F9FE 93.13%,
+        #F8FCFF 96.56%,
         #FFFFFF 100%);
       min-height: 45svh;
       padding-top: calc(env(safe-area-inset-top, 0px) + 72px);
@@ -334,7 +335,7 @@
       border-radius: 999px;
       padding: 8px 7px;
       color: var(--home-feed-tab-color, #174968);
-      text-shadow: 0 1px 2px rgba(0, 65, 130, .25);
+      text-shadow: 0 1px 2px rgba(0, 75, 145, .25);
       font-size: 11px;
       font-weight: 800;
       line-height: 1;
@@ -347,7 +348,7 @@
       box-shadow: var(--home-feed-tab-shadow, 0 2px 6px rgba(0, 82, 145, .14));
     }
     #home-event-campaign .font-black {
-      text-shadow: 0 1px 2px rgba(0, 65, 130, .25);
+      text-shadow: 0 1px 2px rgba(0, 75, 145, .25);
     }
     body.home-tab #post-list-section {
       position: relative;
@@ -13950,9 +13951,9 @@ function getAiCardVectors() {
     const progress = isHomeTransition && MAX_SCROLL > 0
       ? Math.min(1, Math.max(0, scrollTop / MAX_SCROLL))
       : 1;
-    const r = Math.round(77 + (255 - 77) * progress);
-    const g = Math.round(166 + (255 - 166) * progress);
-    const b = Math.round(255 + (255 - 255) * progress);
+    const r = Math.round(135 + (255 - 135) * progress);
+    const g = Math.round(206 + (255 - 206) * progress);
+    const b = Math.round(250 + (255 - 250) * progress);
     const colorHex = `#${r.toString(16).padStart(2, "0")}${g.toString(16).padStart(2, "0")}${b.toString(16).padStart(2, "0")}`;
     if (colorHex === lastColorHex) return;
     const backgroundColor = colorHex;
