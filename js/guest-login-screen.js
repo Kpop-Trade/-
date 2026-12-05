@@ -54,6 +54,21 @@ function ensureStyle() {
       border-radius: 18px;
       display: block;
     }
+    #guest-login-screen .gl-legal {
+      display: flex;
+      gap: 16px;
+      margin-top: 18px;
+      font-size: 12px;
+      font-weight: 700;
+    }
+    #guest-login-screen .gl-legal button {
+      border: 0;
+      background: transparent;
+      color: #6b7280;
+      text-decoration: underline;
+      font: inherit;
+      padding: 0;
+    }
     #guest-login-screen .gl-word {
       margin: 0;
       color: #111111;
@@ -200,11 +215,17 @@ function ensureScreen() {
       </button>
     </div>
     <button type="button" class="gl-skip" id="guest-login-skip">スキップして見る</button>
+    <div class="gl-legal">
+      <button type="button" id="guest-legal-terms">利用規約</button>
+      <button type="button" id="guest-legal-privacy">プライバシーポリシー</button>
+    </div>
   `;
   document.body.appendChild(root);
   document.getElementById("guest-login-register").addEventListener("click", startRegister);
   document.getElementById("guest-login-google").addEventListener("click", startExistingLogin);
   document.getElementById("guest-login-skip").addEventListener("click", skipScreen);
+  document.getElementById("guest-legal-terms").addEventListener("click", () => window.openTerms?.(true));
+  document.getElementById("guest-legal-privacy").addEventListener("click", () => window.openPrivacy?.());
 }
 
 function dismissSplash() {

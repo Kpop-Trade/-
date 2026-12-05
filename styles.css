@@ -2074,3 +2074,31 @@ body {
   grid-auto-rows: auto !important;
   grid-auto-flow: row !important;
 }
+
+.legal-modal { z-index: 1000010 !important; }
+.legal-tabs { display: flex; gap: 6px; }
+.legal-tabs button {
+  flex: 1;
+  border: 1px solid #e5e7eb;
+  border-radius: 999px;
+  background: #fff;
+  color: #374151;
+  font-size: 12px;
+  font-weight: 800;
+  padding: 8px 10px;
+}
+.legal-tabs button[aria-selected="true"] { background: #111827; color: #fff; border-color: #111827; }
+.legal-toc { display: flex; flex-wrap: wrap; gap: 6px; margin-bottom: 12px; }
+.legal-toc button {
+  border: 0;
+  border-radius: 999px;
+  background: #fff;
+  color: #9d3b63;
+  font-size: 10px;
+  font-weight: 800;
+  padding: 4px 8px;
+}
+.legal-article h4 { margin: 0 0 4px; color: #1f2937; font-weight: 800; }
+.legal-ol { margin: 0; padding-left: 1.15rem; }
+.legal-ol li + li { margin-top: 4px; }
+

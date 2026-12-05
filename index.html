@@ -37,7 +37,7 @@
   <script src="https://cdnjs.cloudflare.com/ajax/libs/jszip/3.10.1/jszip.min.js?v=20261121"></script>
 
   <script src="./js/tailwind-config.js?v=20261121"></script>
-  <link rel="stylesheet" href="./styles.css?v=20261206-icon2">
+  <link rel="stylesheet" href="./styles.css?v=20261206-terms">
   <link rel="stylesheet" href="./liquid-glass.css?v=20261206-swipe-back">
   <link rel="stylesheet" href="./mycards-binder.css?v=20261121c">
   <link rel="stylesheet" href="./digital-binder.css?v=20261205">
@@ -2250,6 +2250,7 @@ body {
         <button onclick="openFaq()" class="w-full liquid-glass-input rounded-2xl p-4 flex items-center justify-between hover:bg-white/70 transition text-left"><span class="font-medium text-sm text-gray-800">❓ FAQ</span><span class="text-gray-400">›</span></button>
         <button onclick="openInquiry()" class="w-full liquid-glass-input rounded-2xl p-4 flex items-center justify-between hover:bg-white/70 transition text-left"><span class="font-medium text-sm text-gray-800">📩 運営に問い合わせ</span><span class="text-gray-400">›</span></button>
         <button onclick="openTerms(true)" class="w-full liquid-glass-input rounded-2xl p-4 flex items-center justify-between hover:bg-white/70 transition text-left"><span class="font-medium text-sm text-gray-800">📜 利用規約</span><span class="text-gray-400">›</span></button>
+        <button onclick="openPrivacy()" class="w-full liquid-glass-input rounded-2xl p-4 flex items-center justify-between hover:bg-white/70 transition text-left"><span class="font-medium text-sm text-gray-800">🔒 プライバシーポリシー</span><span class="text-gray-400">›</span></button>
         <button onclick="logout()" class="w-full bg-white border border-gray-200 text-gray-600 font-medium py-3 rounded-full text-sm">ログアウト</button>
       </div>
     </section>
@@ -3771,45 +3772,80 @@ body {
     </div>
   </div>
 
-  <!-- 利用規約 -->
-  <div id="terms-modal" class="fixed inset-0 modal-backdrop hidden z-[11050] flex items-center justify-center p-4">
+  <!-- 利用規約 / プライバシーポリシー -->
+  <div id="terms-modal" class="legal-modal fixed inset-0 modal-backdrop hidden flex items-center justify-center p-4">
     <div class="liquid-glass-heavy w-full max-w-md rounded-[2rem] p-5 space-y-3 shadow-xl max-h-[92vh] flex flex-col">
-      <div class="flex justify-between items-center border-b border-purple-200/50 pb-2 shrink-0">
-        <h3 class="font-bold text-base text-gray-800">📜 ご利用規約</h3>
-        <button id="terms-close-btn" onclick="closeTerms()" class="hidden text-gray-400 hover:text-gray-600 font-bold text-xl leading-none">&times;</button>
+      <div class="flex justify-between items-center shrink-0">
+        <h3 id="legal-title" class="font-bold text-base text-gray-800">利用規約</h3>
+        <button id="terms-close-btn" onclick="closeTerms()" class="hidden text-gray-400 hover:text-gray-600 font-bold text-xl leading-none" aria-label="閉じる">&times;</button>
       </div>
-      <p id="terms-lead" class="text-xs text-gray-600 shrink-0 font-medium">ご利用の前に、以下の規約をすべてお読みのうえ、同意をお願いします。</p>
-      <div class="flex-1 overflow-y-auto text-[12px] text-gray-700 leading-relaxed space-y-4 bg-white/40 border border-white/60 rounded-xl p-3 shadow-inner">
-        <div><p class="font-bold text-gray-800 mb-1">1. 本サービスについて</p><p>MyBias（マイバイアス）は、全K-POPグループに対応した非公式のトレカ交流・取引プラットフォームです。公式とは一切関係ありません。手数料は無料です。</p></div>
-        <div>
-          <p class="font-bold text-gray-800 mb-1">2. 免責事項（外部要因による被害を含む）</p>
-          <ul class="list-disc pl-4 space-y-1">
-            <li>ユーザー間で発生したトラブル・損害・未発送・詐欺などについて、<b>運営は一切の責任を負いません。</b>取引はすべて自己責任で行ってください。</li>
-            <li><b>本人の意図しないアカウントの乗っ取り、ハッキング、不正アクセス、その他の外部要因</b>によって発生した取引の不成立、未発送、金銭的損害等についても、運営は一切の責任・補償を負わないものとします。ユーザーは自己の責任においてアカウントおよびデバイスの安全管理を行ってください。</li>
-          </ul>
+      <div class="legal-tabs" role="tablist" aria-label="規約の種類">
+        <button type="button" id="legal-tab-terms" role="tab" aria-selected="true" onclick="window.setLegalTab('terms')">利用規約</button>
+        <button type="button" id="legal-tab-privacy" role="tab" aria-selected="false" onclick="window.setLegalTab('privacy')">プライバシーポリシー</button>
+      </div>
+      <p id="terms-lead" class="text-xs text-gray-600 shrink-0 font-medium">ご利用の前に、利用規約とプライバシーポリシーをお読みのうえ、同意をお願いします。</p>
+      <div id="legal-scroll" class="flex-1 overflow-y-auto text-[12px] text-gray-700 leading-relaxed bg-white/40 border border-white/60 rounded-xl p-3 shadow-inner">
+        <div id="legal-panel-terms">
+          <nav class="legal-toc" aria-label="利用規約の目次">
+            <button type="button" onclick="window.scrollLegalTo('terms-a1')">第1条</button>
+            <button type="button" onclick="window.scrollLegalTo('terms-a2')">第2条</button>
+            <button type="button" onclick="window.scrollLegalTo('terms-a3')">第3条</button>
+            <button type="button" onclick="window.scrollLegalTo('terms-a4')">第4条</button>
+            <button type="button" onclick="window.scrollLegalTo('terms-a5')">第5条</button>
+            <button type="button" onclick="window.scrollLegalTo('terms-a6')">第6条</button>
+            <button type="button" onclick="window.scrollLegalTo('terms-a7')">第7条</button>
+            <button type="button" onclick="window.scrollLegalTo('terms-a8')">第8条</button>
+            <button type="button" onclick="window.scrollLegalTo('terms-a9')">第9条</button>
+            <button type="button" onclick="window.scrollLegalTo('terms-a10')">第10条</button>
+            <button type="button" onclick="window.scrollLegalTo('terms-a11')">第11条</button>
+            <button type="button" onclick="window.scrollLegalTo('terms-a12')">第12条</button>
+            <button type="button" onclick="window.scrollLegalTo('terms-a13')">第13条</button>
+            <button type="button" onclick="window.scrollLegalTo('terms-a14')">第14条</button>
+          </nav>
+          <div class="space-y-4">
+            <section id="terms-a1" class="legal-article"><h4>第1条（本サービスについて・適用）</h4><ol class="legal-ol"><li>MyBias（マイバイアス）は、全K-POPグループに対応した非公式のトレカ交流・取引プラットフォームです。公式事務所・アーティストとは一切関係ありません。手数料は無料です。</li><li>本規約は、MyBias運営事務局（以下「当事務局」といいます）が提供する本サービスの利用条件を定めるものであり、ユーザーは本サービスを利用することにより、本規約のすべての内容に同意したものとみなされます。</li></ol></section>
+            <section id="terms-a2" class="legal-article"><h4>第2条（アカウントおよびログインについて）</h4><ol class="legal-ol"><li>本サービスの利用には、原則としてGoogleアカウントでのログインが必要です。</li><li>登録希望者は真実かつ正確な情報を提供するものとし、未成年者が本サービスを利用する場合は、親権者等の法定代理人の同意を得た上で利用するものとします。</li><li>ユーザーは自己の責任においてアカウントおよび認証情報を管理するものとし、第三者への譲渡・貸与・共有をしてはなりません。</li></ol></section>
+            <section id="terms-a3" class="legal-article"><h4>第3条（取引および決済方法について）</h4><ol class="legal-ol"><li>本サービスはユーザー間のトレーディングカード等の交換・売買・共同購入に関する情報掲載およびマッチングの場を提供するものであり、当事務局は個別取引の当事者とはなりません。</li><li>代金のやり取りは原則「アズカリ（エスクロー決済）」または双方合意の所定の方法とします。取引合意前であれば双方の合意によりキャンセル可能です。</li><li>ユーザーは、掲載・出品する商品について公式品・非公式品（韓流ショップ品・マスター制作物・コピー品等）の区別、状態、付属品の有無を正確に記載しなければならず、非公式品や不正シリアル商品を公式品と偽って出品すること、および無在庫出品を禁止します。</li></ol></section>
+            <section id="terms-a4" class="legal-article"><h4>第4条（合意後のキャンセルと自動ロック・ペナルティ）</h4><ol class="legal-ol"><li>取引成立（合意）後、特に発送段階以降にキャンセルを申請する場合は相手方の同意が必要であり、キャンセルを申請した側にペナルティが付与されます。</li><li>取引成立後の自己都合キャンセルは相手方への重大な迷惑行為となります。</li><li>直近7日間以内に取引を2回キャンセルした場合、システムにより自動的に24時間のアカウントロック（新規投稿・購入確定・交換申し込み・共同購入への参加制限）が適用されます。</li><li>悪質なキャンセルや無断放置が繰り返される場合、当事務局の判断によりアカウントの永久利用停止とする場合があります。</li></ol></section>
+            <section id="terms-a5" class="legal-article"><h4>第5条（禁止事項）</h4><p>ユーザーは、本サービスの利用にあたり、以下の行為を行ってはなりません。</p><ol class="legal-ol"><li>詐欺、虚偽の出品、連絡放棄、未発送行為</li><li>偽造品・非公式品の公式詐称出品、不正シリアル・使用済みシリアルの出品</li><li>他のユーザーに対する誹謗中傷、脅迫、嫌がらせ、ストーカー行為</li><li>複数アカウントの作成、他者へのなりすまし行為</li><li>商業目的の大量出品、組織的な転売行為</li><li>決済リンクを用いた取引において、決済リンクの提出（登録）完了後に、外部決済サービス側で当該決済リンクの取り消し・キャンセル・無効化等を行い、出品者が正当に代金を受領できない状態にする行為（以下「不正キャンセル行為」といいます）</li><li>取引を通じて知り得た相手方の住所、氏名、電話番号、SNSアカウント、QRコード等の個人情報を、取引履行以外の目的で利用し、またはSNS・掲示板等へ無断で公開・晒す行為</li><li>他のユーザーまたは第三者の著作権、商標権、肖像権、パブリシティ権、プライバシー権その他の知的財産権を侵害する行為</li><li>本サービスのサーバー・システムへの不正アクセス、過度な負荷をかける行為、リバースエンジニアリング</li><li>反社会的勢力等への利益供与その他一切の関与、および法令・公序良俗に反する行為</li></ol></section>
+            <section id="terms-a6" class="legal-article"><h4>第6条（利用制限・アカウント永久停止）</h4><p>不正キャンセル行為を含む本規約違反が確認された場合、当事務局は事前の通知なく、投稿データの削除、取引の強制取消、アカウントの一時停止または永久利用停止等の措置を講じることができます。悪質な場合は、警察・関係機関への通報および法的措置等の対象となることがあります。</p></section>
+            <section id="terms-a7" class="legal-article"><h4>第7条（投稿コンテンツ・トレカ画像の権利および削除措置）</h4><ol class="legal-ol"><li>ユーザーが本サービスにアップロード・投稿する画像（トレカ写真・プロフィール画像等）については、ユーザー自身が適法な権利を有し、第三者の権利を侵害していないことを保証するものとします。</li><li>ユーザーは、投稿データについて、当事務局が本サービスの提供・表示・システム改善のために無償で使用（複製、圧縮、リサイズ、表示等）することを許諾するものとします。</li><li>権利者からの削除要請（著作権・肖像権侵害の申し立て等）があった場合、または本規約に違反すると当事務局が判断した場合、当事務局は事前通知なく当該データを削除・非公開化できるものとします。</li></ol></section>
+            <section id="terms-a8" class="legal-article"><h4>第8条（会場手渡し・郵送取引に関するルール）</h4><p>ライブ会場やイベント会場等での直接手渡しを行う場合、ユーザーは会場施設のルールおよび公序良俗を遵守し、自己の責任と安全管理のもとで取引を行うものとします。郵送取引の場合は、双方合意した梱包方法・発送期限を遵守するものとします。</p></section>
+            <section id="terms-a9" class="legal-article"><h4>第9条（免責事項・外部要因による被害を含む）</h4><ol class="legal-ol"><li>ユーザー間で発生したトラブル・損害・未発送・郵送事故・すり替え・詐欺・会場での紛争などについて、当事務局は一切の責任を負いません。取引はすべて自己責任で行ってください。</li><li>本人の意図しないアカウントの乗っ取り、ハッキング、不正アクセス、外部決済サービスの障害・仕様変更、その他の外部要因によって発生した取引の不成立、未発送、金銭的損害等についても、当事務局は一切の責任・補償を負わないものとします。ユーザーは自己の責任においてアカウントおよびデバイスの安全管理を行ってください。</li><li>当事務局は、システム保守、障害、天災地変その他運営上の都合により、事前通知なく本サービスの全部または一部を変更・中断・終了できるものとし、これによりユーザーに生じた損害について一切責任を負いません。</li></ol></section>
+            <section id="terms-a10" class="legal-article"><h4>第10条（個人情報の取り扱い）</h4><p>ユーザーの住所・氏名・電話番号などの個人情報は、取引の履行に必要な範囲でのみ取引相手に共有され、詳細は別途定める「プライバシーポリシー」に従い適切に管理されます。</p></section>
+            <section id="terms-a11" class="legal-article"><h4>第11条（通知・お問い合わせ・仲裁の不実施）</h4><ol class="legal-ol"><li>お問い合わせへの返信には、内容や混雑状況により数日〜1週間程度かかる場合があります。</li><li>当事務局は、ユーザー間で発生した個別トラブルの仲介・仲裁・返金代行等は原則として行いません。</li></ol></section>
+            <section id="terms-a12" class="legal-article"><h4>第12条（損害賠償）</h4><p>ユーザーが本規約に違反したことにより当事務局に損害（弁護士費用・システム対応費用を含みます）を与えた場合、ユーザーはその一切の損害を賠償する責任を負います。</p></section>
+            <section id="terms-a13" class="legal-article"><h4>第13条（規約の変更）</h4><p>本規約は、法令の改正やサービス内容の変更等に応じて、当事務局の判断により必要に応じて改定できるものとし、改定後の規約は本サービス上に掲示した時点から効力を生じるものとします。</p></section>
+            <section id="terms-a14" class="legal-article"><h4>第14条（分離可能性および準拠法・管轄裁判所）</h4><ol class="legal-ol"><li>本規約の一部が法令により無効と判断された場合でも、その他の条項は引き続き有効に存続します。</li><li>本規約は日本法に準拠し、本サービスに関して紛争が生じた場合は、当事務局所在地を管轄する地方裁判所または簡易裁判所を第一審の専属的合意管轄裁判所とします。</li></ol></section>
+          </div>
         </div>
-        <div><p class="font-bold text-gray-800 mb-1">3. 禁止事項</p><ul class="list-disc pl-4 space-y-1"><li>詐欺、虚偽の出品、連絡放棄、未発送</li><li>偽造品・不正シリアルの出品</li><li>誹謗中傷、嫌がらせ</li><li>複数アカウントの作成、なりすまし</li><li>商業目的の大量出品・転売</li><li>決済リンクを用いた取引において、決済リンクの提出（登録）完了後に、外部決済サービス側で当該決済リンクの取り消し・キャンセル・無効化等を行い、出品者が正当に代金を受領できない状態にする行為（以下「不正キャンセル行為」といいます）。</li></ul></div>
-        <div><p class="font-bold text-gray-800 mb-1">4. アカウントについて</p><p>Googleアカウントでのログインが必要です。</p></div>
-        <div><p class="font-bold text-gray-800 mb-1">5. 取引について</p><p>代金のやり取りは原則アズカリ（エスクロー決済）とします。合意前であれば双方合意でキャンセル可能です。</p></div>
-        <div>
-          <p class="font-bold text-gray-800 mb-1">6. 合意後のキャンセルとペナルティ</p>
-          <p>合意後（発送段階）にキャンセルを申請する場合は、相手の同意が必要です。<b>申請した側にペナルティが付きます。</b></p>
-          <ul class="list-disc pl-4 space-y-1 mt-1">
-            <li>取引成立後の自己都合キャンセルは相手方への重大な迷惑行為となります。</li>
-                        <li><b>直近7日間以内に取引を2回キャンセルした場合、自動的に24時間のアカウントロック（新規投稿・購入確定・交換申し込み・共同購入への参加制限）が適用されます。</b></li>
-            <li>悪質なキャンセルや無断放置が繰り返される場合、運営の判断により永久利用停止とする場合があります。</li>
-          </ul>
+        <div id="legal-panel-privacy" hidden>
+          <nav class="legal-toc" aria-label="プライバシーポリシーの目次">
+            <button type="button" onclick="window.scrollLegalTo('privacy-a1')">1. 基本方針</button>
+            <button type="button" onclick="window.scrollLegalTo('privacy-a2')">2. 取得する情報</button>
+            <button type="button" onclick="window.scrollLegalTo('privacy-a3')">3. 利用目的</button>
+            <button type="button" onclick="window.scrollLegalTo('privacy-a4')">4. 第三者提供</button>
+            <button type="button" onclick="window.scrollLegalTo('privacy-a5')">5. 外部サービス</button>
+            <button type="button" onclick="window.scrollLegalTo('privacy-a6')">6. 安全管理</button>
+            <button type="button" onclick="window.scrollLegalTo('privacy-a7')">7. 開示・Cookie</button>
+            <button type="button" onclick="window.scrollLegalTo('privacy-a8')">8. 改定・問合せ</button>
+          </nav>
+          <div class="space-y-4">
+            <section id="privacy-a1" class="legal-article"><h4>1. 基本方針</h4><p>当事務局は、個人情報保護法その他の関連法令を遵守し、ユーザーの個人情報を適切に取り扱います。</p></section>
+            <section id="privacy-a2" class="legal-article"><h4>2. 取得する情報</h4><ol class="legal-ol"><li>Googleアカウント認証情報（メールアドレス、ユーザーID、表示名、アイコン画像）</li><li>プロフィール・設定情報（ニックネーム、自己紹介文、選択グループ設定、任意連携のSNSリンク）</li><li>配送先情報（「住所一覧」等に任意登録された氏名、フリガナ、郵便番号、住所、電話番号）</li><li>投稿・取引データ（トレカ画像、募集・出品情報、マイコレクション、取引メッセージ、キャンセル・ロック履歴、評価・通報記録）</li><li>端末・アクセス情報（IPアドレス、ブラウザ種別、OS、Cookie・ローカルストレージ、アクセスログ）</li></ol></section>
+            <section id="privacy-a3" class="legal-article"><h4>3. 利用目的</h4><p>本人認証・アカウント管理、取引・配送履行支援、7日間キャンセル制限や不正キャンセル等の規約違反防止・セキュリティ確保、お問い合わせ対応、サービス品質向上のために利用します。</p></section>
+            <section id="privacy-a4" class="legal-article"><h4>4. 第三者提供の制限</h4><p>取引履行に必要な範囲でユーザー自身の操作に基づき取引相手へ共有される場合、および法令・公的機関からの正当な開示要請に基づく場合を除き、本人の同意なく第三者に個人情報を提供しません。</p></section>
+            <section id="privacy-a5" class="legal-article"><h4>5. 外部クラウドサービスの利用</h4><p>認証・データベース・ホスティング等のため信頼できる外部クラウドサービス（Firebase / Google Cloud等）を利用し、データが国外サーバーに保存される場合があります。</p></section>
+            <section id="privacy-a6" class="legal-article"><h4>6. 安全管理措置</h4><p>SSL/TLS通信暗号化、アクセス権限管理、セキュリティルール設定により不正アクセス・漏えい防止に努めます。</p></section>
+            <section id="privacy-a7" class="legal-article"><h4>7. 開示・訂正・削除およびCookie等の利用</h4><p>ユーザーはアカウント設定・住所一覧等から自己の情報をいつでも確認・変更・削除できます。ログイン維持や設定保存のためCookieおよびローカルストレージを使用します。</p></section>
+            <section id="privacy-a8" class="legal-article"><h4>8. 改定およびお問い合わせ</h4><p>本ポリシーは必要に応じて改定されます。お問い合わせはサービス内窓口よりご連絡ください（返信には数日〜1週間程度かかる場合があります）。</p></section>
+          </div>
         </div>
-        <div><p class="font-bold text-gray-800 mb-1">7. 利用制限・アカウント停止</p><p>不正キャンセル行為を含む本規約違反が確認された場合、当社は事前の通知なく、アカウントの永久停止または当該取引の強制取消等の措置を講じることがあります。悪質な場合は、法的措置等の対象となることがあります。</p></div>
-        <div><p class="font-bold text-gray-800 mb-1">8. 個人情報の取り扱い</p><p>住所・電話番号などは取引に必要な範囲でのみ相手に共有されます。</p></div>
-        <div><p class="font-bold text-gray-800 mb-1">9. 通知・お問い合わせ</p><p>お問い合わせには返信に数日〜1週間程度かかる場合があります。ユーザー間トラブルの仲裁は行いません。</p></div>
-        <div><p class="font-bold text-gray-800 mb-1">10. 規約の変更</p><p>本規約は必要に応じて改定します。</p></div>
-        <div><p class="font-bold text-gray-800 mb-1">11. 準拠法</p><p>本規約は日本法に準拠します。</p></div>
       </div>
       <div id="terms-agree-area" class="space-y-2 shrink-0">
         <label class="flex items-start space-x-2 text-xs text-gray-700 font-medium">
           <input type="checkbox" id="terms-check" onchange="onTermsCheck()" class="mt-0.5 rounded">
-          <span>利用規約をすべて読み、同意します。</span>
+          <span>利用規約およびプライバシーポリシーをすべて読み、同意します。</span>
         </label>
         <div class="flex space-x-2">
           <button onclick="declineTerms()" class="flex-1 bg-white/60 text-gray-700 border border-white font-medium py-2.5 rounded-full hover:bg-white transition text-sm">同意しない</button>
@@ -3818,11 +3854,35 @@ body {
       </div>
     </div>
   </div>
+  <script>
+    window.setLegalTab = function(tab) {
+      var privacy = tab === "privacy";
+      var termsPanel = document.getElementById("legal-panel-terms");
+      var privacyPanel = document.getElementById("legal-panel-privacy");
+      var termsTab = document.getElementById("legal-tab-terms");
+      var privacyTab = document.getElementById("legal-tab-privacy");
+      var title = document.getElementById("legal-title");
+      var scroller = document.getElementById("legal-scroll");
+      if (termsPanel) termsPanel.hidden = privacy;
+      if (privacyPanel) privacyPanel.hidden = !privacy;
+      if (termsTab) termsTab.setAttribute("aria-selected", privacy ? "false" : "true");
+      if (privacyTab) privacyTab.setAttribute("aria-selected", privacy ? "true" : "false");
+      if (title) title.textContent = privacy ? "プライバシーポリシー" : "利用規約";
+      if (scroller) scroller.scrollTop = 0;
+    };
+    window.scrollLegalTo = function(id) {
+      var el = document.getElementById(id);
+      var scroller = document.getElementById("legal-scroll");
+      if (!el || !scroller) return;
+      var top = el.getBoundingClientRect().top - scroller.getBoundingClientRect().top + scroller.scrollTop - 8;
+      scroller.scrollTo({ top: Math.max(0, top), behavior: "smooth" });
+    };
+  </script>
 
   <script src="./js/mycards-binder.js?v=20261121"></script>
   <script src="./js/kpop-groups.js?v=20261206-group-select"></script>
-  <script type="module" src="./js/app-main.js?v=20261206-icon2"></script>
-  <script type="module" src="./js/guest-login-screen.js?v=20261206-icon2"></script>
+  <script type="module" src="./js/app-main.js?v=20261206-terms"></script>
+  <script type="module" src="./js/guest-login-screen.js?v=20261206-terms"></script>
 
   <div id="xlogin-help-modal" class="hidden fixed inset-0 z-[10040] modal-backdrop items-end sm:items-center justify-center p-3" style="padding-top: max(12px, env(safe-area-inset-top)); padding-bottom: max(12px, env(safe-area-inset-bottom));" onclick="if(event.target===this) closeGoogleLoginHelp()">
     <div id="xlogin-help-sheet" class="liquid-glass-heavy w-full max-w-sm rounded-[1.75rem] p-5 shadow-2xl border border-white" role="dialog" aria-modal="true" aria-labelledby="xlogin-help-title">
@@ -4560,7 +4620,14 @@ window.ILLIT_CARD_ALBUMS = ILLIT_CARD_ALBUMS;
 
     window.openFaq = function() { document.getElementById("faq-modal").classList.remove("hidden"); };
     window.closeFaq = function() { document.getElementById("faq-modal").classList.add("hidden"); };
-    window.openPrivacy = function() { document.getElementById("privacy-modal").classList.remove("hidden"); };
+    window.openPrivacy = function() {
+      const agreed = (function() { try { return localStorage.getItem("illit_terms_version") === "2026-12-06"; } catch (e) { return false; } })();
+      document.getElementById("terms-agree-area")?.classList.toggle("hidden", agreed);
+      document.getElementById("terms-close-btn")?.classList.toggle("hidden", !agreed);
+      document.getElementById("terms-lead")?.classList.toggle("hidden", agreed);
+      document.getElementById("terms-modal")?.classList.remove("hidden");
+      window.setLegalTab?.("privacy");
+    };
     window.closePrivacy = function() { document.getElementById("privacy-modal").classList.add("hidden"); };
     window.openInquiry = function() {
       if (!currentUser) return /* alert hidden */ console.log("ログインが必要です。");
@@ -13060,12 +13127,14 @@ if(field==="received"){window.__localReceivedTrades=window.__localReceivedTrades
     function paymentLabel(entity) {
       return paymentMethodName(entity?.paymentMethod || (usesAzukariPayment(entity) ? "azukari" : "paypay"));
     }
-    const TERMS_VERSION = "2026-11-09", TERMS_KEY = "illit_terms_version"; let termsSaving = false;
+    const TERMS_VERSION = "2026-12-06", TERMS_KEY = "illit_terms_version"; let termsSaving = false;
     function hasAgreedLocally() { try { return localStorage.getItem(TERMS_KEY) === TERMS_VERSION; } catch(e){ return false; } }
     window.openTerms = function(readOnly) {
       const view = !!readOnly && hasAgreedLocally();
       document.getElementById("terms-agree-area").classList.toggle("hidden", view); document.getElementById("terms-close-btn").classList.toggle("hidden", !view); document.getElementById("terms-lead").classList.toggle("hidden", view);
-      document.getElementById("terms-check").checked = false; document.getElementById("terms-agree-btn").disabled = true; document.getElementById("terms-modal").classList.remove("hidden");
+      document.getElementById("terms-check").checked = false; document.getElementById("terms-agree-btn").disabled = true;
+      window.setLegalTab?.("terms");
+      document.getElementById("terms-modal").classList.remove("hidden");
     };
     window.closeTerms = function() { if (hasAgreedLocally()) document.getElementById("terms-modal").classList.add("hidden"); };
     window.onTermsCheck = function() { document.getElementById("terms-agree-btn").disabled = !document.getElementById("terms-check").checked; };

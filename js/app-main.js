@@ -1071,7 +1071,14 @@ window.triggerHeartPop = function(button) {
 
     window.openFaq = function() { document.getElementById("faq-modal").classList.remove("hidden"); };
     window.closeFaq = function() { document.getElementById("faq-modal").classList.add("hidden"); };
-    window.openPrivacy = function() { document.getElementById("privacy-modal").classList.remove("hidden"); };
+    window.openPrivacy = function() {
+      const agreed = (function() { try { return localStorage.getItem("illit_terms_version") === "2026-12-06"; } catch (e) { return false; } })();
+      document.getElementById("terms-agree-area")?.classList.toggle("hidden", agreed);
+      document.getElementById("terms-close-btn")?.classList.toggle("hidden", !agreed);
+      document.getElementById("terms-lead")?.classList.toggle("hidden", agreed);
+      document.getElementById("terms-modal")?.classList.remove("hidden");
+      window.setLegalTab?.("privacy");
+    };
     window.closePrivacy = function() { document.getElementById("privacy-modal").classList.add("hidden"); };
     window.openInquiry = function() {
       if (!currentUser) return /* alert hidden */ console.log("ログインが必要です。");
@@ -11975,7 +11982,7 @@ window.openAzukariApp = function() {
     function paymentLabel(entity) {
       return paymentMethodName(entity?.paymentMethod || (usesAzukariPayment(entity) ? "azukari" : "paypay"));
     }
-    const TERMS_VERSION = "2026-11-09", TERMS_KEY = "illit_terms_version"; let termsSaving = false;
+    const TERMS_VERSION = "2026-12-06", TERMS_KEY = "illit_terms_version"; let termsSaving = false;
     let pendingAfterTerms = null;
     let termsOnboardingRunning = false;
     function hasAgreedLocally() { try { return localStorage.getItem(TERMS_KEY) === TERMS_VERSION; } catch(e){ return false; } }
@@ -12048,6 +12055,7 @@ window.openAzukariApp = function() {
       document.getElementById("terms-lead").classList.toggle("hidden", view);
       document.getElementById("terms-check").checked = false;
       document.getElementById("terms-agree-btn").disabled = true;
+      window.setLegalTab?.("terms");
       document.getElementById("terms-modal").classList.remove("hidden");
     };
     window.closeTerms = function() {
@@ -12067,7 +12075,7 @@ window.openAzukariApp = function() {
       const check = document.getElementById("terms-check");
       const btn = document.getElementById("terms-agree-btn");
       if (!check || !check.checked) {
-        if (typeof showToast === "function") showToast("「利用規約をすべて読み、同意します」にチェックを入れてください", "error");
+        if (typeof showToast === "function") showToast("「利用規約およびプライバシーポリシーをすべて読み、同意します」にチェックを入れてください", "error");
         return;
       }
       if (btn) btn.disabled = true;
