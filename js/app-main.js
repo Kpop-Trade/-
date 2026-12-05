@@ -1482,6 +1482,98 @@ window.triggerHeartPop = function(button) {
     window.closeMyPage = function() { switchTab('home'); };
     loadActivePresentCampaigns(true).catch((error) => console.error("Home present campaign load failed:", error));
 
+    function renderPostCard(p, index, position, isSearchResult = false) {
+      const isLiked = (userData.likes || []).includes(p.id);
+      const isSold = p.status === "traded";
+      const dim = isExpired(p) || p.status === "closed" || isSold;
+      const newRibbon = isRecentPost(p) ? '<span class="home-post-new-ribbon">NEW</span>' : "";
+      const price = Number(p.price || p.startPrice || p.startingPrice || 0);
+      const priceText = price > 0 ? "¥" + price.toLocaleString() : "交換";
+      const cardAttributes = isSearchResult
+        ? `data-search-post-id="${escapeHtml(p.id)}"`
+        : `onclick="openDetailModal(${index})"`;
+      const likeAction = isSearchResult
+        ? `window.toggleSearchResultLike('${escapeHtml(p.id)}')`
+        : `toggleDetailLikeFromCard('${escapeHtml(p.id)}')`;
+      const hasPhoto = p.photoCount && (isJpegData(p.thumb) || /^https?:\/\//i.test(String(p.thumb || "")));
+      const imageAttrs = position < 8 ? 'loading="eager" fetchpriority="high"' : 'loading="lazy" decoding="async"';
+      const photoBlock = hasPhoto
+        ? `<img src="${escapeHtml(p.thumb)}" alt="" ${imageAttrs} style="width:100%;height:100%;object-fit:cover;display:block;border-radius:10px;overflow:hidden" class="home-post-thumb kpop-feed-image ${isSold ? "opacity-50 grayscale" : ""}">`
+        : '<div style="width:100%;height:100%;display:block;border-radius:10px;overflow:hidden" class="bg-gradient-to-br from-purple-50 to-pink-50"></div>';
+      const cardStyle = "margin:0;padding:0;width:100%;height:100%;aspect-ratio:1/1;object-fit:cover;display:block;border-radius:10px;overflow:hidden";
+      return `
+        <div ${cardAttributes} data-post-card-id="${escapeHtml(p.id)}" data-home-post-card style="${cardStyle}" class="relative cursor-pointer overflow-hidden rounded-[10px] bg-gray-50 ${dim ? "opacity-60" : ""}">
+          <div class="absolute inset-0 overflow-hidden">
+            ${photoBlock}
+            ${newRibbon}
+            <span class="absolute right-2 top-2 z-10 flex h-8 w-8 items-center justify-center drop-shadow">
+              <svg width="25" height="25" viewBox="0 0 24 24" aria-hidden="true">
+                <path d="M20.8 4.9a5.5 5.5 0 0 0-7.8 0L12 5.9l-1-1a5.5 5.5 0 0 0-7.8 7.8L12 21l8.8-8.3a5.5 5.5 0 0 0 0-7.8Z" fill="${isLiked ? "#ec4899" : "rgba(255,255,255,0.08)"}" stroke="#ffffff" stroke-width="1.8" stroke-linejoin="round"/>
+              </svg>
+              <input type="checkbox" switch ${isLiked ? "checked" : ""} aria-label="${isLiked ? "いいねを解除" : "いいね"}" class="haptic-switch-overlay" onclick="event.stopPropagation()" onchange="event.stopPropagation(); if(this.checked) window.triggerHeartPop(this.parentElement); ${likeAction}">
+            </span>
+            <span class="price-badge">${priceText}</span>
+          </div>
+        </div>`;
+    }
+
+    function renderHomeFeed() {
+      const container = document.getElementById("posts-container");
+      if (!container) return;
+      if (kindFilter === "likes") kindFilter = "all";
+      renderPosts(container);
+    }
+    window.renderHomeFeed = renderHomeFeed;
+    function renderLikesTab(targetContainer = null) {
+      const container = targetContainer || document.getElementById("likes-posts-container");
+      if (!container) return;
+      if (!postsHasLoaded && !postsLoadError && allPosts.length) postsHasLoaded = true;
+      if (!postsHasLoaded && !postsLoadError) {
+        const cached = (window.SWR && window.SWR.readPosts && window.SWR.readPosts()) || window.__swrBootPosts;
+        if (Array.isArray(cached) && cached.length) {
+          if (!allPosts.length) allPosts = cached.slice();
+          postsHasLoaded = true;
+        }
+      }
+      if (!postsHasLoaded && !postsLoadError) {
+        const markup = '<div class="col-span-full py-10 text-center text-sm text-gray-500">募集を読み込み中...</div>';
+        if (window.SWR && window.SWR.renderMarkup) window.SWR.renderMarkup(container, markup);
+        else if (container.innerHTML !== markup) container.innerHTML = markup;
+        return;
+      }
+      const likedIds = new Set(userData.likes || []);
+      const blocked = userData.blocked || [];
+      const entries = allPosts.map((p, index) => ({ p, index }))
+        .filter(({ p }) => likedIds.has(p.id)
+          && !blocked.includes(p.userId)
+          && !(p.kind === "group" && Number(p.target || 0) > 0
+            && Math.max(0, typeof p.joinsCount === "number" ? p.joinsCount : joinsOf(p.id).length) >= Number(p.target)
+            && !(currentUser && (p.userId === currentUser.uid || isAdmin())))
+          && (p.status !== "hidden" || (currentUser && (p.userId === currentUser.uid || isAdmin()))))
+        .sort((a, b) => tsMillis(b.p.createdAt) - tsMillis(a.p.createdAt));
+      const cards = entries.map(({ p, index }, position) => renderPostCard(p, index, position)).join("");
+      const content = cards || (postsLoadError
+        ? postsErrorHtml("募集を読み込めませんでした", postsLoadError.message || "再読み込みしてください")
+        : '<div class="posts-status col-span-full py-10 text-center text-sm text-gray-500">いいねした募集はありません。</div>');
+      container.classList.remove("home-feed-loading", "home-theme-grouped");
+      if (container.id === "posts-container") {
+        container.classList.toggle("home-feed-empty", !cards && !postsLoadError);
+      }
+      if (window.SWR && window.SWR.renderMarkup) window.SWR.renderMarkup(container, content);
+      else if (container.innerHTML !== content) container.innerHTML = content;
+    }
+    window.renderLikesTab = renderLikesTab;
+    function renderActivePostViews() {
+      if (currentPageTab === "likes") {
+        renderLikesTab();
+      } else if (currentPageTab === "home" &&
+          document.querySelector('[data-home-feed-tab][aria-selected="true"]')?.dataset.homeFeedTab === "likes") {
+        renderLikesTab(document.getElementById("posts-container"));
+      } else {
+        renderHomeFeed();
+      }
+    }
+
     window.switchTab = function(tab) {
       closeDetailModal();
       if (tab !== "home" && typeof window.closeHomeSearch === "function") window.closeHomeSearch();
@@ -1525,14 +1617,13 @@ window.triggerHeartPop = function(button) {
         });
       }
       if (tab === 'mycards') scheduleTabWork(() => openMyCardsPage());
-      if (tab === "home") scheduleTabWork(() => {
+      if (tab === "home") {
         window.resetFilters();
-        renderFilters();
-        renderPosts();
+        renderHomeFeed();
         if (returningHome && typeof loadPosts === "function") loadPosts(true);
         loadActivePresentCampaigns(true)
           .catch((error) => console.error("Home present campaign load failed:", error));
-      });
+      }
 
       const setNav = (id, on, activeColor) => {
         const el = document.getElementById(id);
@@ -1551,10 +1642,8 @@ window.triggerHeartPop = function(button) {
       });
 
       if (tab === 'likes') {
-        kindFilter = 'likes';
         scheduleTabWork(() => {
-          renderFilters();
-          renderPosts(document.getElementById("likes-posts-container"));
+          renderLikesTab();
         });
       }
       window.scrollTo(0, 0);
@@ -1844,7 +1933,7 @@ window.triggerHeartPop = function(button) {
         }
         syncTermsRecord(d);
         const adminBtn = document.getElementById("admin-panel-btn"); if (adminBtn) adminBtn.classList.toggle("hidden", !isAdmin());
-        renderPosts(); renderBlockedBox(); updateBadge(); updateNotifBadge();
+        renderActivePostViews(); renderBlockedBox(); updateBadge(); updateNotifBadge();
         if (!document.getElementById("mypage-section").classList.contains("hidden")) window.renderRewards();
         if (!document.getElementById("login-calendar-modal").classList.contains("hidden")) {
           loginCalendarData = { ...(loginCalendarData || {}), loginStamps: userData.loginStamps };
@@ -3062,7 +3151,7 @@ window.triggerHeartPop = function(button) {
         console.warn("like error:", e?.code || e);
         showToast("いいねに失敗しました。時間をおいてもう一度お試しください。", "error");
       } finally { likeBusy.delete(p.id); }
-      updateDetailLikeUI(p.id); renderPosts();
+      updateDetailLikeUI(p.id); renderActivePostViews();
     }
     window.toggleDetailLike = function() { doToggleLike(allPosts[currentDetailIndex]); };
     function updateDetailLikeUI(postId) {
@@ -5938,6 +6027,9 @@ document.addEventListener("DOMContentLoaded",()=>{const mi=document.getElementBy
       imageSearchLoading = false;
       updateImageSearchControls(false);
       selectedMember = "すべて"; kindFilter = "all"; sortFilter = "random"; bundleFilter = "all"; searchText = ""; activeOnly = false; searchEasyFilter = "all";
+      document.querySelectorAll("[data-home-feed-tab]").forEach((button) => {
+        button.setAttribute("aria-selected", button.dataset.homeFeedTab === "recommended" ? "true" : "false");
+      });
       document.getElementById("search-input").value = "";
       const mainInput = document.getElementById("main-search-input");
       if (mainInput) mainInput.value = "";
@@ -6213,7 +6305,6 @@ window.renderHomeThemeSections = function(entries, cardHtmlById) {
       if (!container) return;
       const isSearchResults = container.id === "search-results-container";
       const isHomeFeed = !isSearchResults && container.id === "posts-container";
-      if (isHomeFeed && homeFeedSkeletonVisible) return;
       if (isHomeFeed && !postsHasLoaded && !postsLoadError) {
         container.classList.remove("home-feed-empty");
         container.classList.add("home-feed-loading");
@@ -6226,7 +6317,7 @@ window.renderHomeThemeSections = function(entries, cardHtmlById) {
         container.classList.remove("home-feed-loading");
         container.querySelectorAll(".posts-loading-state, .posts-loading-label").forEach((el) => el.remove());
       }
-      const blocked = userData.blocked || []; const likes = userData.likes || [];
+      const blocked = userData.blocked || [];
       const imageRanks = getImageSearchPostRanks();
       const filtered = [];
       allPosts.forEach((p, index) => {
@@ -6240,7 +6331,7 @@ window.renderHomeThemeSections = function(entries, cardHtmlById) {
           if (jcnt >= Number(p.target) && !(currentUser && (p.userId === currentUser.uid || isAdmin()))) return;
         }
         const type = getPostTypeKey(p);
-        const okKind = kindFilter === "all" || (kindFilter === "likes" ? likes.includes(p.id) : kindFilter === type);
+        const okKind = kindFilter === "all" || kindFilter === type;
         const okMember = selectedMember === "すべて" || p.member === selectedMember;
         const okBundle = kindFilter !== "group_buy" || bundleFilter === "all" || p.bundle === bundleFilter;
         const searchCategory = {
@@ -6281,43 +6372,9 @@ window.renderHomeThemeSections = function(entries, cardHtmlById) {
           return tsMillis(b.p.createdAt) - tsMillis(a.p.createdAt);
         });
       }
-      const cards = filtered.map(({ p, index }, position) => {
-        const isLiked = likes.includes(p.id);
-        const isSold = p.status === "traded";
-        const dim = isExpired(p) || p.status === "closed" || isSold;
-        const newRibbon = isRecentPost(p) ? `<span class="home-post-new-ribbon">NEW</span>` : "";
-        const price = Number(p.price || p.startPrice || p.startingPrice || 0);
-        const priceText = price > 0 ? "¥" + price.toLocaleString() : "交換";
-        const cardAttributes = isSearchResults
-          ? `data-search-post-id="${escapeHtml(p.id)}"`
-          : `onclick="openDetailModal(${index})"`;
-        const likeAction = isSearchResults
-          ? `window.toggleSearchResultLike('${escapeHtml(p.id)}')`
-          : `toggleDetailLikeFromCard('${escapeHtml(p.id)}')`;
-
-        const hasPhoto = p.photoCount && (isJpegData(p.thumb) || /^https?:\/\//i.test(String(p.thumb || "")));
-        const imageAttrs = position < 8 ? 'loading="eager" fetchpriority="high"' : 'loading="lazy" decoding="async"';
-        const photoBlock = hasPhoto
-          ? `<img src="${escapeHtml(p.thumb)}" alt="" ${imageAttrs} style="width:100%;height:100%;object-fit:cover;display:block;border-radius:10px;overflow:hidden" class="home-post-thumb kpop-feed-image ${isSold ? "opacity-50 grayscale" : ""}">`
-          : `<div style="width:100%;height:100%;display:block;border-radius:10px;overflow:hidden" class="bg-gradient-to-br from-purple-50 to-pink-50"></div>`;
-        const cardStyle = "margin:0;padding:0;width:100%;height:100%;aspect-ratio:1/1;object-fit:cover;display:block;border-radius:10px;overflow:hidden";
-
-        return `
-          <div ${cardAttributes} data-post-card-id="${escapeHtml(p.id)}" data-home-post-card style="${cardStyle}" class="relative cursor-pointer overflow-hidden rounded-[10px] bg-gray-50 ${dim ? "opacity-60" : ""}">
-            <div class="absolute inset-0 overflow-hidden">
-              ${photoBlock}
-              ${newRibbon}
-              <span class="absolute right-2 top-2 z-10 flex h-8 w-8 items-center justify-center drop-shadow">
-                <svg width="25" height="25" viewBox="0 0 24 24" aria-hidden="true">
-                  <path d="M20.8 4.9a5.5 5.5 0 0 0-7.8 0L12 5.9l-1-1a5.5 5.5 0 0 0-7.8 7.8L12 21l8.8-8.3a5.5 5.5 0 0 0 0-7.8Z" fill="${isLiked ? "#ec4899" : "rgba(255,255,255,0.08)"}" stroke="#ffffff" stroke-width="1.8" stroke-linejoin="round"/>
-                </svg>
-                <input type="checkbox" switch ${isLiked ? "checked" : ""} aria-label="${isLiked ? "いいねを解除" : "いいね"}" class="haptic-switch-overlay" onclick="event.stopPropagation()" onchange="event.stopPropagation(); if(this.checked) window.triggerHeartPop(this.parentElement); ${likeAction}">
-              </span>
-              <span class="price-badge">${priceText}</span>
-            </div>
-          </div>
-        `;
-      });
+      const cards = filtered.map(({ p, index }, position) =>
+        renderPostCard(p, index, position, isSearchResults)
+      );
       if (isHomeFeed) container.classList.toggle("home-feed-empty", cards.length === 0 && postsHasLoaded && !postsLoadError);
       const shouldGroupHome = !isSearchResults && container.id === "posts-container"
         && document.body.classList.contains("home-tab") && !searchText.trim()
@@ -6395,7 +6452,7 @@ window.renderHomeThemeSections = function(entries, cardHtmlById) {
       else allPosts.unshift(post);
       postsHasLoaded = true;
       try { if (window.SWR) window.SWR.upsertPost(idx >= 0 ? allPosts[idx] : post); } catch (_) {}
-      try { renderPosts(); } catch (_) {}
+      try { renderActivePostViews(); } catch (_) {}
     }
     function forgetListedPost(id) {
       allPosts = allPosts.filter((item) => item && item.id !== id);
@@ -6438,7 +6495,7 @@ window.renderHomeThemeSections = function(entries, cardHtmlById) {
         if (cachedPosts) {
           allPosts = cachedPosts;
           postsHasLoaded = true;
-          renderPosts();
+          renderActivePostViews();
         }
       }
       if (reset && !postsHasLoaded) {
@@ -6482,11 +6539,11 @@ window.renderHomeThemeSections = function(entries, cardHtmlById) {
           if (allPosts.length && lastErr && lastErr.message === "cache-only") {
             postsHasLoaded = true;
             postsLoadError = null;
-            renderPosts();
+            renderActivePostViews();
             return;
           }
           postsLoadError = lastErr || new Error("再読み込みしてください");
-          renderPosts();
+          renderActivePostViews();
           return;
         }
         if (reset && snap.empty && !window._retriedInitialPosts) {
@@ -6520,7 +6577,7 @@ window.renderHomeThemeSections = function(entries, cardHtmlById) {
           homeFeedSkeletonVisible = false;
           if (window.SWR) window.SWR.setSyncing(false, "posts");
         }
-        renderPosts();
+        renderActivePostViews();
         if (searchPageOpen && !searchResultMode) {
           renderSearchSuggestions(document.getElementById("search-page-input")?.value || "");
         }
@@ -6547,7 +6604,7 @@ window.renderHomeThemeSections = function(entries, cardHtmlById) {
           if (!(allPosts.length && postsHasLoaded)) {
             postsLoadError = err instanceof Error ? err : new Error(String(err || "通信エラー"));
           }
-          renderPosts();
+          renderActivePostViews();
         }
       } finally {
         if (gen === loadPostsGen && window.SWR) window.SWR.setSyncing(false, "posts");
