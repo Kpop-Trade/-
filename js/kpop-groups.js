@@ -24,6 +24,7 @@
   const KNOWN_GROUPS = new Set(ALL_GROUPS);
   const FAVORITES_KEY = "kpop-trade-favorite-groups-v1";
   const FAVORITES_UPDATED_KEY = "kpop-trade-favorite-groups-updated-at-v1";
+  const ONBOARDING_DONE_KEY = "kpop-trade-group-onboarding-done-v1";
   const FILTER_KEY = "kpop-trade-active-group-filter-v1";
   const GROUP_MEMBERS = {
     ILLIT: ["ユナ", "ミンジュ", "モカ", "ウォンヒ", "イロハ"],
@@ -119,6 +120,7 @@
   }
 
   function renderHomeTabs() {
+    renderMyPageFavorites();
     const host = document.getElementById("kpop-group-filter-tabs");
     if (!host) return;
     const favorites = getFavorites();
@@ -189,8 +191,14 @@
   function openPreferences(initial) {
     const modal = document.getElementById("kpop-group-onboarding");
     if (!modal) return;
-    isFirstVisit = !!initial;
-    draftFavorites = initial ? [] : getFavorites();
+    isFirstVisit = !!initial && !onboardingCompleted();
+    draftFavorites = initial && !onboardingCompleted() ? [] : getFavorites();
+    const title = document.getElementById("kpop-group-onboarding-title");
+    const saveBtn = document.getElementById("kpop-group-save");
+    const skipBtn = document.getElementById("kpop-group-save-skip");
+    if (title) title.textContent = isFirstVisit ? "あなたの推しグループを選択してください" : "推しグループを変更";
+    if (saveBtn) saveBtn.textContent = isFirstVisit ? "はじめる" : "保存する";
+    if (skipBtn) skipBtn.hidden = !isFirstVisit;
     renderPreferenceGroups();
     modal.classList.remove("hidden");
     document.body.classList.add("kpop-group-preferences-open");
@@ -210,6 +218,7 @@
     try {
       localStorage.setItem(FAVORITES_KEY, JSON.stringify(favorites));
       localStorage.setItem(FAVORITES_UPDATED_KEY, String(savedAt));
+      localStorage.setItem(ONBOARDING_DONE_KEY, "1");
       localStorage.setItem(FILTER_KEY, active);
     } catch (error) {
       console.error("Favorite K-pop groups could not be saved:", error);
@@ -302,6 +311,28 @@
     catch (error) { return false; }
   }
 
+  function onboardingCompleted() {
+    try {
+      if (localStorage.getItem(ONBOARDING_DONE_KEY) === "1") return true;
+      if (localStorage.getItem(FAVORITES_KEY) !== null) {
+        localStorage.setItem(ONBOARDING_DONE_KEY, "1");
+        return true;
+      }
+    } catch (error) {}
+    return false;
+  }
+
+  function renderMyPageFavorites() {
+    const label = document.getElementById("mypage-favorite-groups-label");
+    if (!label) return;
+    const favorites = getFavorites();
+    if (!onboardingCompleted()) {
+      label.textContent = "タップして選択";
+      return;
+    }
+    label.textContent = favorites.length ? favorites.join("、") : "未選択";
+  }
+
   function localUpdatedAt() {
     try {
       const value = Number(localStorage.getItem(FAVORITES_UPDATED_KEY) || 0);
@@ -320,6 +351,7 @@
     const active = favorites[0] || "すべて";
     localStorage.setItem(FAVORITES_KEY, JSON.stringify(favorites));
     localStorage.setItem(FAVORITES_UPDATED_KEY, String(savedAt || Date.now()));
+    localStorage.setItem(ONBOARDING_DONE_KEY, "1");
     localStorage.setItem(FILTER_KEY, active);
     renderHomeTabs();
     syncGroupSelects(favorites[0] || "ILLIT", true);
@@ -328,14 +360,14 @@
   }
 
   function dismissAutoOnboardingIfSaved() {
-    if (!hasSavedChoice() || !isFirstVisit) return;
+    if (!onboardingCompleted() || !isFirstVisit) return;
     isFirstVisit = false;
     document.getElementById("kpop-group-onboarding")?.classList.add("hidden");
     document.body.classList.remove("kpop-group-preferences-open");
   }
 
   function maybeShowOnboarding() {
-    if (!gatePassed || hasSavedChoice()) {
+    if (!gatePassed || onboardingCompleted()) {
       dismissAutoOnboardingIfSaved();
       return;
     }
@@ -479,7 +511,7 @@
       if (!refs) return;
       refs.onAuthStateChanged(refs.auth, (user) => {
         if (!gatePassed) return;
-        enqueueReconcile(!user ? false : !hasSavedChoice());
+        enqueueReconcile(Boolean(user) && !onboardingCompleted());
       });
     }).catch((error) => {
       console.error("Favorite K-pop group account sync could not start:", error);

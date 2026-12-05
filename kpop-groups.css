@@ -43,6 +43,29 @@ body.home-tab .kpop-group-filter-row {
   color: #fff;
 }
 
+#mypage-favorite-groups {
+  gap: 12px;
+}
+
+.mypage-favorite-groups-side {
+  display: flex;
+  min-width: 0;
+  align-items: center;
+  gap: 8px;
+  color: #9ca3af;
+  font-size: 18px;
+}
+
+#mypage-favorite-groups-label {
+  max-width: min(52vw, 240px);
+  overflow: hidden;
+  color: #6d28d9;
+  font-size: 12px;
+  font-weight: 800;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
 .kpop-group-preferences-open {
   overflow: hidden;
 }
