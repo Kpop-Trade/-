@@ -609,6 +609,27 @@ service cloud.firestore {
         return /databases/$(database)/documents/trades/$(tradeId)/private/listingPaymentInfo;
       }
 
+      function validBuyerSubmittedPaymentLinkCreate() {
+        let linkPath = managedPaymentLinkPath();
+        let postPath = /databases/$(database)/documents/posts/$(request.resource.data.get('postId', '__no_post__'));
+        return request.resource.data.get('listingPaymentInfoVersion', 0) != 3
+          || (
+            request.resource.data.isSell == true
+            && request.resource.data.paymentMethod == 'payment_link'
+            && request.resource.data.status == 'shipping'
+            && request.resource.data.applicantId == request.auth.uid
+            && existsAfter(postPath)
+            && getAfter(postPath).data.userId == request.resource.data.ownerId
+            && getAfter(postPath).data.paymentMethod == 'payment_link'
+            && getAfter(postPath).data.status == 'traded'
+            && getAfter(postPath).data.tradedByTradeId == tradeId
+            && existsAfter(linkPath)
+            && getAfter(linkPath).data.sellerId == request.resource.data.ownerId
+            && getAfter(linkPath).data.buyerId == request.auth.uid
+            && getAfter(linkPath).data.status == 'locked_until_receipt'
+          );
+      }
+
       function validListingPaymentDisclosure() {
         let changed = request.resource.data.diff(resource.data).affectedKeys();
         let linkPath = managedPaymentLinkPath();
@@ -646,9 +667,32 @@ service cloud.firestore {
           : tradeListingPaymentInfoPath();
         return !changed.hasAny(['status'])
           || !(request.resource.data.status in ['completed', 'cancelled'])
-          || resource.data.get('listingPaymentInfoVersion', 0) != 2
-          || resource.data.get('paymentInfoDisclosed', false) != true
-          || !existsAfter(privatePath);
+          || (
+            resource.data.get('listingPaymentInfoVersion', 0) == 2
+            && (
+              resource.data.get('paymentInfoDisclosed', false) != true
+              || !existsAfter(privatePath)
+            )
+          )
+          || (
+            resource.data.get('listingPaymentInfoVersion', 0) == 3
+            && resource.data.paymentMethod == 'payment_link'
+            && (
+              (
+                request.resource.data.status == 'cancelled'
+                && !existsAfter(privatePath)
+              )
+              || (
+                request.resource.data.status == 'completed'
+                && request.resource.data.get('received', {}).get(managedPaymentBuyerId(), false) == true
+                && existsAfter(privatePath)
+              )
+            )
+          )
+          || (
+            resource.data.get('listingPaymentInfoVersion', 0) != 2
+            && resource.data.get('listingPaymentInfoVersion', 0) != 3
+          );
       }
 
       function validManagedPaymentSubmission() {
@@ -744,7 +788,8 @@ service cloud.firestore {
         && request.resource.data.get('status', '') in ['negotiating', 'shipping']
         && request.resource.data.get('received', {}) == {}
         && request.resource.data.get('lastSenderId', request.auth.uid) == request.auth.uid
-        && (isDeviceLinked() || request.resource.data.get('isXTrade', false) == true);
+        && (isDeviceLinked() || request.resource.data.get('isXTrade', false) == true)
+        && validBuyerSubmittedPaymentLinkCreate();
 
       allow update: if isNotSuspended()
         && (isAdmin() || request.auth.uid in resource.data.participants || isValidXTradeInviteClaim())
@@ -878,6 +923,18 @@ service cloud.firestore {
         allow read: if isSignedIn() && (
           (
             docId == 'paymentLink'
+            && parentTrade().get('listingPaymentInfoVersion', 0) == 3
+            && parentTrade().paymentMethod == 'payment_link'
+            && parentTrade().status in ['shipping', 'completed']
+            && request.auth.uid == parentTrade().ownerId
+            && parentTrade().get('received', {}).get(paymentBuyerId(), false) == true
+            && resource.data.sellerId == parentTrade().ownerId
+            && resource.data.buyerId == paymentBuyerId()
+            && resource.data.status == 'locked_until_receipt'
+          )
+          ||
+          (
+            docId == 'paymentLink'
             && parentTrade().get('listingPaymentInfoVersion', 0) == 2
             && parentTrade().paymentMethod == 'payment_link'
             && parentTrade().status == 'shipping'
@@ -904,7 +961,7 @@ service cloud.firestore {
           )
           || (
             docId == 'paymentLink'
-            && parentTrade().get('listingPaymentInfoVersion', 0) != 2
+            && parentTrade().get('listingPaymentInfoVersion', 0) in [0, 1]
             && (
               isAdmin()
               || request.auth.uid == paymentBuyerId()
@@ -917,6 +974,29 @@ service cloud.firestore {
           )
         );
         allow create: if (
+          docId == 'paymentLink'
+          && isNotSuspended()
+          && getAfter(/databases/$(database)/documents/trades/$(tradeId)).data.get('listingPaymentInfoVersion', 0) == 3
+          && getAfter(/databases/$(database)/documents/trades/$(tradeId)).data.paymentMethod == 'payment_link'
+          && getAfter(/databases/$(database)/documents/trades/$(tradeId)).data.isSell == true
+          && getAfter(/databases/$(database)/documents/trades/$(tradeId)).data.status == 'shipping'
+          && getAfter(/databases/$(database)/documents/trades/$(tradeId)).data.ownerId is string
+          && getAfter(/databases/$(database)/documents/trades/$(tradeId)).data.applicantId == request.auth.uid
+          && request.resource.data.keys().hasOnly([
+            'paymentLink', 'sellerId', 'buyerId', 'status', 'submittedAt'
+          ])
+          && request.resource.data.keys().hasAll([
+            'paymentLink', 'sellerId', 'buyerId', 'status', 'submittedAt'
+          ])
+          && request.resource.data.paymentLink is string
+          && request.resource.data.paymentLink.size() > 0
+          && request.resource.data.paymentLink.size() <= 2048
+          && request.resource.data.paymentLink.matches('^https://[^/@?#]+([/?#].*)?$')
+          && request.resource.data.sellerId == getAfter(/databases/$(database)/documents/trades/$(tradeId)).data.ownerId
+          && request.resource.data.buyerId == request.auth.uid
+          && request.resource.data.status == 'locked_until_receipt'
+          && request.resource.data.submittedAt == request.time
+        ) || (
           docId == 'paymentLink'
           && isNotSuspended()
           && parentTrade().get('paymentFlowVersion', 0) == 1
@@ -995,7 +1075,7 @@ service cloud.firestore {
         allow update: if docId == 'paymentLink'
           && isNotSuspended()
           && request.auth.uid == paymentBuyerId()
-          && parentTrade().get('listingPaymentInfoVersion', 0) != 2
+          && parentTrade().get('listingPaymentInfoVersion', 0) in [0, 1]
           && resource.data.status == 'locked_by_admin'
           && request.resource.data.diff(resource.data).affectedKeys().hasOnly([
             'status', 'releasedAt'
@@ -1008,11 +1088,21 @@ service cloud.firestore {
         allow delete: if isAdmin() || (
           isSignedIn()
           && docId in ['paymentLink', 'listingPaymentInfo']
-          && parentTrade().get('listingPaymentInfoVersion', 0) == 2
           && request.auth.uid in parentTrade().participants
           && (
-            parentTrade().status in ['completed', 'cancelled']
-            || getAfter(/databases/$(database)/documents/trades/$(tradeId)).data.status in ['completed', 'cancelled']
+            (
+              parentTrade().get('listingPaymentInfoVersion', 0) == 2
+              && (
+                parentTrade().status in ['completed', 'cancelled']
+                || getAfter(/databases/$(database)/documents/trades/$(tradeId)).data.status in ['completed', 'cancelled']
+              )
+            )
+            || (
+              docId == 'paymentLink'
+              && parentTrade().get('listingPaymentInfoVersion', 0) == 3
+              && parentTrade().paymentMethod == 'payment_link'
+              && getAfter(/databases/$(database)/documents/trades/$(tradeId)).data.status == 'cancelled'
+            )
           )
         );
       }
