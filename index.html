@@ -3257,7 +3257,7 @@ body {
   <div id="detail-modal" class="fixed inset-0 bg-white hidden z-[70] flex flex-col">
     <div class="detail-sheet">
       <div id="detail-header" class="sticky top-0 z-20 flex items-center justify-between gap-2 px-3 h-12 bg-white shrink-0">
-        <button onclick="closeDetailModal()" class="w-[38px] h-[38px] rounded-full border-0 bg-[#f3f4f6] text-[#222222] text-lg leading-none flex items-center justify-center" aria-label="戻る">←</button>
+        <button onclick="closeDetailModalWithTransition()" class="w-[38px] h-[38px] rounded-full border-0 bg-[#f3f4f6] text-[#222222] text-lg leading-none flex items-center justify-center" aria-label="戻る">←</button>
         <div id="detail-head-summary" class="pointer-events-none absolute left-1/2 flex min-w-0 max-w-[65%] -translate-x-1/2 items-center gap-2 opacity-0 transition-opacity duration-200">
           <h3 id="detail-title" class="min-w-0 truncate text-center text-sm font-bold text-gray-900">募集の詳細</h3>
           <span id="detail-price-head" class="shrink-0 text-xs font-bold text-gray-900"></span>
@@ -14444,9 +14444,11 @@ function getAiCardVectors() {
   }
   #detail-modal {
     z-index: 800 !important;
+    background-color: rgba(0, 0, 0, 0.18) !important;
   }
   body:has(#detail-modal:not(.hidden)) header.kp-market-header {
-    display: none !important;
+    display: flex !important;
+    z-index: 700 !important;
   }
   body:has(#detail-modal:not(.hidden)) #detail-modal {
     z-index: 800 !important;
@@ -14477,7 +14479,7 @@ function getAiCardVectors() {
     display: flex !important;
     visibility: visible !important;
     opacity: 1 !important;
-    z-index: 900 !important;
+    z-index: 700 !important;
     pointer-events: auto !important;
   }
   #detail-photo-wrap {
