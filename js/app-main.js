@@ -19306,18 +19306,16 @@ window._changeSavedBannerPhoto = function(idx, input) {
       const elapsed=Math.max(1,Date.now()-startTime);
       const velocity=dx/elapsed;
       const shouldClose=dx>window.innerWidth*0.28||(dx>45&&velocity>0.45);
-      modal.style.transition="transform .24s cubic-bezier(.22,1,.36,1), border-radius .24s ease";
       if(shouldClose){
-        modal.style.transform="translateX(100%)";
-        setTimeout(()=>{
-          if(typeof window.closeDetailModal==="function")window.closeDetailModal();
-          else modal.classList.add("hidden");
-          modal.style.transition="";modal.style.transform="";modal.style.borderRadius="";modal.style.boxShadow="";
-        },230);
+        modal.style.borderRadius="";
+        modal.style.boxShadow="";
+        if(typeof window.closeDetailModal==="function")window.closeDetailModal();
+        else modal.classList.add("hidden");
       }else{
+        modal.style.transition="transform 0.28s cubic-bezier(0.22, 1, 0.36, 1)";
         modal.style.transform="translateX(0px)";
         modal.style.borderRadius="";
-        setTimeout(()=>{modal.style.transition="";modal.style.boxShadow="";},240);
+        setTimeout(()=>{modal.style.transition="";modal.style.boxShadow="";},300);
       }
       dragging=false;startX=0;dx=0;
     };
@@ -19818,6 +19816,8 @@ window._changeSavedBannerPhoto = function(idx, input) {
 
 /* === Smooth Right-to-Left Slide Transition for Notifications & Todo Modals === */
 (function() {
+  if (window.KPPageTransitions) return;
+
   function animateSlideOpen(el) {
     if (!el) return;
     clearTimeout(el._kpCloseTimer);
@@ -20062,6 +20062,8 @@ window._changeSavedBannerPhoto = function(idx, input) {
 
 /* === Guaranteed Slide-In/Out Observer & Wrapper for Notifications (#notifications-modal) & Todo (#todo-modal) === */
 (function() {
+  if (window.KPPageTransitions) return;
+
   function runSlideIn(el) {
     if (!el || el._kpSlidingOpen) return;
     el._kpSlidingOpen = true;

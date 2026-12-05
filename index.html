@@ -858,6 +858,7 @@
 
   function isSlideTargetModal(el) {
     if (!el || el.nodeType !== 1) return false;
+    if (window.KPPageTransitions?.handles(el)) return false;
     const id = (el.id || "").toLowerCase();
     const textHint = (el.getAttribute("data-modal") || "").toLowerCase();
     if (targetKeywords.some(k => id.includes(k) || textHint.includes(k))) {
@@ -15312,5 +15313,6 @@ function getAiCardVectors() {
   updateTopStatusBarColor();
 })();
 </script>
+<script src="./js/ios-page-transitions.js?v=20261205-ios-page-transitions"></script>
 </body>
 

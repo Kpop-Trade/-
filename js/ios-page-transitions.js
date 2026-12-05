@@ -1,0 +1,351 @@
+(function () {
+  const PAGE_IDS = [
+    "detail-modal",
+    "user-profile-modal",
+    "trades-modal",
+    "room-modal",
+    "post-modal",
+    "serial-post-modal",
+    "group-post-modal",
+    "profile-modal",
+    "venue-exchange-modal",
+    "notifications-modal",
+    "todo-modal",
+    "search-page"
+  ];
+  const DURATION_MS = 280;
+  const EASING = "cubic-bezier(0.22, 1, 0.36, 1)";
+  const states = new Map();
+  const stack = [];
+
+  if (window.KPPageTransitions) return;
+
+  const style = document.createElement("style");
+  style.id = "kp-ios-page-transition-style";
+  style.textContent = `
+    .kp-ios-transition-layer {
+      backface-visibility: hidden;
+      -webkit-backface-visibility: hidden;
+      will-change: transform;
+    }
+    @media (prefers-reduced-motion: reduce) {
+      .kp-ios-transition-layer { will-change: auto; }
+    }
+  `;
+  document.head.appendChild(style);
+
+  function isVisible(el) {
+    return !!el &&
+      !el.classList.contains("hidden") &&
+      el.style.display !== "none";
+  }
+
+  function stateFor(el) {
+    let state = states.get(el.id);
+    if (!state) {
+      state = {
+        el,
+        visible: isVisible(el),
+        closing: false,
+        opening: false,
+        hideWithDisplay: false,
+        displayBeforeClose: "",
+        closeTimer: 0,
+        profileVisible: el.classList.contains("profile-visible"),
+        underlay: null
+      };
+      states.set(el.id, state);
+    }
+    return state;
+  }
+
+  function getPage(id) {
+    return document.getElementById(id);
+  }
+
+  function getParentPage(excludingId) {
+    for (let i = stack.length - 1; i >= 0; i--) {
+      const id = stack[i];
+      if (id === excludingId) continue;
+      const page = getPage(id);
+      const state = page && stateFor(page);
+      if (page && state && state.visible && !state.closing && isVisible(page)) {
+        return page;
+      }
+    }
+    return null;
+  }
+
+  function setTransition(el, enabled) {
+    if (!el) return;
+    el.classList.add("kp-ios-transition-layer");
+    el.style.transition = enabled
+      ? `transform ${DURATION_MS / 1000}s ${EASING}`
+      : "none";
+  }
+
+  function setPagePosition(el, x, transition) {
+    setTransition(el, transition);
+    el.style.transform = `translate3d(${x}, 0, 0)`;
+  }
+
+  function baseLayers() {
+    return [
+      document.getElementById("main-content"),
+      document.getElementById("home-present-banner"),
+      document.querySelector("header.kp-market-header"),
+      document.getElementById("kpop-bottom-nav")
+    ].filter(Boolean);
+  }
+
+  function setUnderlayPosition(state, position, transition) {
+    const underlay = state.underlay;
+    if (!underlay) return;
+    if (underlay.type === "page") {
+      setPagePosition(underlay.el, position, transition);
+      return;
+    }
+    underlay.elements.forEach((entry) => {
+      setTransition(entry.el, transition);
+      entry.el.style.transform = position === "0%"
+        ? entry.transform
+        : "translate3d(-25%, 0, 0)";
+      if (position === "0%") {
+        window.setTimeout(() => {
+          if (entry.el.style.transform === entry.transform) {
+            entry.el.style.transition = entry.transition;
+          }
+        }, DURATION_MS + 20);
+      }
+    });
+  }
+
+  function prepareUnderlay(state) {
+    const parentPage = getParentPage(state.el.id);
+    if (parentPage) {
+      state.underlay = { type: "page", el: parentPage };
+      setPagePosition(parentPage, "-25%", true);
+      return;
+    }
+    const elements = baseLayers().map((el) => ({
+      el,
+      transform: el.style.transform,
+      transition: el.style.transition
+    }));
+    state.underlay = { type: "base", elements };
+    setUnderlayPosition(state, "-25%", true);
+  }
+
+  function restoreUnderlay(state, transition) {
+    setUnderlayPosition(state, "0%", transition);
+  }
+
+  function openPage(el) {
+    const state = stateFor(el);
+    clearTimeout(state.closeTimer);
+    state.closing = false;
+    state.opening = true;
+    state.visible = true;
+    state.hideWithDisplay = false;
+    state.displayBeforeClose = el.style.display === "none" ? "" : el.style.display;
+    el.classList.add("kp-ios-transition-layer");
+    if (el.id === "todo-modal" && el.style.display === "none") {
+      el.style.display = "flex";
+    }
+    state.underlay = null;
+    prepareUnderlay(state);
+    const existingIndex = stack.indexOf(el.id);
+    if (existingIndex !== -1) stack.splice(existingIndex, 1);
+    stack.push(el.id);
+    setPagePosition(el, "100%", false);
+    void el.offsetWidth;
+    requestAnimationFrame(() => {
+      if (state.closing || !isVisible(el)) return;
+      setPagePosition(el, "0%", true);
+      window.setTimeout(() => {
+        state.opening = false;
+      }, DURATION_MS + 40);
+    });
+  }
+
+  function finishClose(el, state) {
+    state.visible = false;
+    state.closing = false;
+    state.opening = false;
+    if (state.hideWithDisplay) el.style.display = "none";
+    el.classList.add("hidden");
+    el.style.transform = "translate3d(100%, 0, 0)";
+    const index = stack.lastIndexOf(el.id);
+    if (index !== -1) stack.splice(index, 1);
+    state.underlay = null;
+  }
+
+  function closePage(el, hideWithDisplay) {
+    const state = stateFor(el);
+    if (state.closing || !state.visible) return;
+    state.closing = true;
+    state.opening = false;
+    state.hideWithDisplay = !!hideWithDisplay;
+    if (el.id === "todo-modal" && el.style.display !== "none") {
+      state.hideWithDisplay = true;
+      state.displayBeforeClose = el.style.display;
+    }
+    if (el.classList.contains("hidden")) el.classList.remove("hidden");
+    if (state.hideWithDisplay && el.style.display === "none") {
+      el.style.display = state.displayBeforeClose || "flex";
+    }
+    restoreUnderlay(state, true);
+    setPagePosition(el, "100%", true);
+    clearTimeout(state.closeTimer);
+    state.closeTimer = window.setTimeout(() => finishClose(el, state), DURATION_MS + 20);
+  }
+
+  function syncPage(el) {
+    if (!el || !PAGE_IDS.includes(el.id)) return;
+    const state = stateFor(el);
+    const visible = isVisible(el);
+    const profileVisible = el.classList.contains("profile-visible");
+
+    if (state.closing) {
+      state.profileVisible = profileVisible;
+      return;
+    }
+    if (visible && !state.visible) {
+      openPage(el);
+    } else if (!visible && state.visible) {
+      closePage(el, el.style.display === "none");
+    } else if (
+      visible &&
+      el.id === "user-profile-modal" &&
+      state.profileVisible &&
+      !profileVisible
+    ) {
+      closePage(el, false);
+    }
+    state.profileVisible = profileVisible;
+  }
+
+  function closeAction(el) {
+    const actionNames = {
+      "detail-modal": "closeDetailModal",
+      "user-profile-modal": "closeUserProfileModal",
+      "trades-modal": "closeTradesModal",
+      "room-modal": "closeRoom",
+      "post-modal": "closePostModal",
+      "serial-post-modal": "closeSerialPostModal",
+      "group-post-modal": "closeGroupPostModal",
+      "profile-modal": "closeProfileModal",
+      "venue-exchange-modal": "closeVenueExchange",
+      "notifications-modal": "closeNotificationsModal",
+      "todo-modal": "closeTodoModal",
+      "search-page": "closeSearchPage"
+    };
+    const action = window[actionNames[el.id]];
+    if (typeof action === "function") action();
+    else el.classList.add("hidden");
+  }
+
+  function activeTopPage() {
+    for (let i = stack.length - 1; i >= 0; i--) {
+      const el = getPage(stack[i]);
+      const state = el && stateFor(el);
+      if (el && state && state.visible && !state.closing && isVisible(el)) return el;
+    }
+    return null;
+  }
+
+  let gesture = null;
+  document.addEventListener("touchstart", (event) => {
+    if (!event.touches || event.touches.length !== 1) return;
+    const page = activeTopPage();
+    if (!page || page.id === "detail-modal" || page.id === "user-profile-modal") return;
+    const target = event.target;
+    if (target.closest?.("input, textarea, select, [data-no-page-swipe]")) return;
+    const touch = event.touches[0];
+    if (touch.clientX > 24) return;
+    gesture = {
+      page,
+      startX: touch.clientX,
+      startY: touch.clientY,
+      startAt: Date.now(),
+      dx: 0
+    };
+  }, { passive: true });
+
+  document.addEventListener("touchmove", (event) => {
+    if (!gesture || !event.touches || event.touches.length !== 1) return;
+    const touch = event.touches[0];
+    const dx = touch.clientX - gesture.startX;
+    const dy = touch.clientY - gesture.startY;
+    if (dx <= 0 || Math.abs(dx) <= Math.abs(dy) * 1.25) return;
+    gesture.dx = dx;
+    const state = stateFor(gesture.page);
+    setPagePosition(gesture.page, `${dx}px`, false);
+    if (state.underlay?.type === "page") {
+      setPagePosition(state.underlay.el, `${-0.25 * window.innerWidth * (1 - Math.min(dx / window.innerWidth, 1))}px`, false);
+    } else if (state.underlay?.type === "base") {
+      state.underlay.elements.forEach(({ el, transform }) => {
+        setTransition(el, false);
+        const offset = -0.25 * window.innerWidth * (1 - Math.min(dx / window.innerWidth, 1));
+        el.style.transform = offset === 0 ? transform : `translate3d(${offset}px, 0, 0)`;
+      });
+    }
+  }, { passive: true });
+
+  function finishGesture() {
+    if (!gesture) return;
+    const { page, dx, startAt } = gesture;
+    gesture = null;
+    if (dx > Math.min(110, window.innerWidth * 0.28) || dx / Math.max(1, Date.now() - startAt) > 0.45) {
+      closeAction(page);
+      return;
+    }
+    const state = stateFor(page);
+    setPagePosition(page, "0%", true);
+    setUnderlayPosition(state, "-25%", true);
+  }
+  document.addEventListener("touchend", finishGesture, { passive: true });
+  document.addEventListener("touchcancel", finishGesture, { passive: true });
+
+  const observer = new MutationObserver((mutations) => {
+    const changed = new Set();
+    mutations.forEach((mutation) => {
+      if (mutation.type === "attributes") {
+        if (PAGE_IDS.includes(mutation.target.id)) changed.add(mutation.target);
+      } else {
+        mutation.addedNodes.forEach((node) => {
+          if (node.nodeType !== 1) return;
+          if (PAGE_IDS.includes(node.id)) changed.add(node);
+          node.querySelectorAll?.(PAGE_IDS.map((id) => `#${id}`).join(",")).forEach((el) => changed.add(el));
+        });
+      }
+    });
+    changed.forEach(syncPage);
+  });
+  observer.observe(document.body, {
+    attributes: true,
+    attributeFilter: ["class", "style"],
+    childList: true,
+    subtree: true
+  });
+
+  PAGE_IDS.forEach((id) => {
+    const el = getPage(id);
+    if (el) stateFor(el);
+  });
+
+  window.KPPageTransitions = {
+    handles: (elementOrId) => {
+      const id = typeof elementOrId === "string" ? elementOrId : elementOrId?.id;
+      return PAGE_IDS.includes(id);
+    },
+    close: (id) => {
+      const el = getPage(id);
+      if (el) closeAction(el);
+    }
+  };
+
+  window.closeDetailModalWithTransition = function () {
+    window.closeDetailModal?.();
+  };
+})();
