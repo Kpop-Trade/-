@@ -7311,10 +7311,12 @@ window.renderHomeThemeSections = function(entries, cardHtmlById) {
       el.innerHTML = "";
       try {
         let snap;
-        try { snap = await getDocs(query(collection(db, "posts", postId, "comments"), orderBy("createdAt", "asc"))); }
+        try { snap = await getDocs(query(collection(db, "posts", postId, "comments"), orderBy("createdAt", "desc"))); }
         catch (e) { snap = await getDocs(collection(db, "posts", postId, "comments")); }
         if (currentDetailId !== postId) return;
-        const rows = snap.docs.map(d => d.data());
+        const commentTime = value => typeof value === "number" ? value : tsMillis(value);
+        const rows = snap.docs.map(d => d.data())
+          .sort((a, b) => commentTime(b.createdAt) - commentTime(a.createdAt));
         const countEl = document.getElementById("detail-comment-count");
         if (countEl) countEl.textContent = String(rows.length);
         const headingCount = document.getElementById("detail-comment-heading-count");
@@ -8708,7 +8710,7 @@ window.renderHomeThemeSections = function(entries, cardHtmlById) {
       unsubTrades = onSnapshot(query(collection(db, "trades"), where("participants", "array-contains", currentUser.uid)), (snap) => {
         myTrades = snap.docs.map(d => ({ id: d.id, ...d.data() }));
         tradesLoaded = true;
-        const lastAct = t => Math.max(tsValue(t.updatedAt), tsMillis(t.lastMessageAt));
+        const lastAct = t => Math.max(tsMillis(t.updatedAt), tsMillis(t.lastMessageAt), tsMillis(t.createdAt));
         myTrades.sort((a, b) => lastAct(b) - lastAct(a));
         const unread = myTrades.filter(t => isUnread(t)).length;
         syncTodoTradeSubscriptions();
@@ -10722,7 +10724,7 @@ window.openAzukariApp = function() {
       const roomContent = document.getElementById("room-content");
       const firstRender = !roomHasRenderedMessages;
       const nearBottom = roomContent.scrollHeight - roomContent.clientHeight - roomContent.scrollTop < 160;
-      if (roomMessages.length === 0) { roomHasRenderedMessages = true; el.innerHTML = '<p class="py-6 text-center text-sm text-gray-500">メッセージを送信してみましょう 👋</p>'; return; }
+      if (roomMessages.length === 0) { roomHasRenderedMessages = false; el.innerHTML = '<p class="py-6 text-center text-sm text-gray-500">メッセージを送信してみましょう 👋</p>'; return; }
       roomHasRenderedMessages = true;
       el.innerHTML = roomMessages.map((m, index) => {
         const mine = m.senderId === currentUser.uid;
@@ -10751,7 +10753,12 @@ window.openAzukariApp = function() {
         return `<div class="room-message-row flex ${mine ? 'justify-end' : 'justify-start'} gap-2">${avatar}<div class="flex max-w-[84%] min-w-0 flex-col ${mine ? 'items-end' : 'items-start'}">${senderLabel}${imgHtml}${textHtml}<div class="room-message-time mt-1 px-1 text-[10px] text-gray-500">${messageTime}</div></div></div>`;
       }).join("");
       el.querySelectorAll("[data-copy-paypay]").forEach(b => b.addEventListener("click", () => copyPayPayId(b.dataset.copyPaypay)));
-      if (!firstRender && nearBottom) requestAnimationFrame(() => roomContent.scrollTo({ top: roomContent.scrollHeight, behavior: "smooth" }));
+      if (firstRender) {
+        roomContent.scrollTop = roomContent.scrollHeight;
+        requestAnimationFrame(() => { roomContent.scrollTop = roomContent.scrollHeight; });
+      } else if (nearBottom) {
+        requestAnimationFrame(() => roomContent.scrollTo({ top: roomContent.scrollHeight, behavior: "smooth" }));
+      }
     };
 
     window.sendMessage = async function() {
