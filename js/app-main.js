@@ -7586,11 +7586,11 @@ window.renderHomeThemeSections = function(entries, cardHtmlById) {
           : `<p class="rounded-xl bg-gray-50 px-3 py-4 text-center text-xs text-gray-500">まだ取引コメントはありません</p>`;
       const countLabel = Number.isSafeInteger(completedCount) && completedCount >= 0 ? `${completedCount}件` : "--件";
       return `<section class="space-y-3">
-        <div class="grid grid-cols-3 gap-2 rounded-2xl border border-indigo-100 bg-gradient-to-br from-white to-indigo-50 p-3 text-center shadow-sm">
+        <button type="button" onclick="window.openAllReviews('${escapeHtml(userId)}')" aria-label="すべての評価を見る" class="grid w-full grid-cols-3 gap-2 rounded-2xl border border-indigo-100 bg-gradient-to-br from-white to-indigo-50 p-3 text-center shadow-sm">
           <div class="min-w-0"><p class="text-[10px] font-bold text-gray-500">評価平均</p><p class="mt-1 truncate text-base font-black text-indigo-900">★ ${average}</p></div>
           <div class="min-w-0 border-x border-indigo-100"><p class="text-[10px] font-bold text-gray-500">取引完了</p><p class="mt-1 truncate text-base font-black text-gray-900">${countLabel}</p></div>
           <div class="min-w-0"><p class="text-[10px] font-bold text-gray-500">高評価率</p><p class="mt-1 truncate text-base font-black text-emerald-700">${highRate}</p><p class="mt-0.5 whitespace-nowrap text-[9px] font-bold text-gray-500">😊 ${reviewLoadError ? "-" : good} / 😞 ${reviewLoadError ? "-" : bad}</p></div>
-        </div>
+        </button>
         <div class="space-y-2">
           <h4 class="text-xs font-black text-gray-800">直近の取引コメント</h4>
           ${commentsHtml}
@@ -7663,10 +7663,14 @@ window.renderHomeThemeSections = function(entries, cardHtmlById) {
         const kind = profileRatingKind(review);
         return kind && (filter === "all" || kind === filter);
       });
+      const goodCount = reviews.filter((review) => profileRatingKind(review) === "good").length;
+      const badCount = reviews.filter((review) => profileRatingKind(review) === "bad").length;
+      const tabLabels = { all: `すべて（${goodCount + badCount}件）`, good: `😊 良い（${goodCount}件）`, bad: `😞 残念（${badCount}件）` };
       list.innerHTML = filtered.length
         ? filtered.map(profileReviewCard).join("")
         : `<p class="rounded-xl bg-gray-50 px-3 py-8 text-center text-xs text-gray-500">該当する評価はありません</p>`;
       document.querySelectorAll("[data-review-filter]").forEach((button) => {
+        button.textContent = tabLabels[button.dataset.reviewFilter];
         const active = button.dataset.reviewFilter === filter;
         button.classList.toggle("bg-gray-900", active);
         button.classList.toggle("text-white", active);
@@ -7685,13 +7689,18 @@ window.renderHomeThemeSections = function(entries, cardHtmlById) {
       if (!modal || !list || !userId) return;
       window._allReviewsTargetUid = userId;
       window._allReviewsFilter = "all";
+      document.body.appendChild(modal);
+      modal.style.setProperty("z-index", "99999", "important");
       modal.classList.remove("hidden");
       modal.classList.add("flex");
       list.innerHTML = `<p class="py-8 text-center text-xs text-gray-500">評価を読み込んでいます…</p>`;
+      const requestId = (window._allReviewsRequestId || 0) + 1;
+      window._allReviewsRequestId = requestId;
       try {
         if (!profileReviewsByUid.has(userId)) await fetchProfileReviews(userId);
-        if (window._allReviewsTargetUid === userId) renderAllReviewsList();
+        if (requestId === window._allReviewsRequestId && window._allReviewsTargetUid === userId) renderAllReviewsList();
       } catch (error) {
+        if (requestId !== window._allReviewsRequestId) return;
         console.error("All profile reviews failed to load:", error);
         list.innerHTML = `<p class="rounded-xl bg-red-50 px-3 py-6 text-center text-xs text-red-700">評価を読み込めませんでした。時間をおいて再度お試しください。</p>`;
       }

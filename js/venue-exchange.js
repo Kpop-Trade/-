@@ -130,27 +130,189 @@
     state.uid = uid;
   }
 
-  function loadScript(src, globalName) {
+  function loadScript(sources, globalName) {
     if (window[globalName]) return Promise.resolve();
-    return new Promise((resolve, reject) => {
-      const script = document.createElement("script");
-      const timeout = window.setTimeout(() => {
-        script.remove();
-        reject(new Error("QR機能を読み込めませんでした。通信状態をご確認ください。"));
-      }, 15000);
-      script.src = src;
-      script.async = true;
-      script.onload = () => {
-        window.clearTimeout(timeout);
-        window[globalName] ? resolve() : reject(new Error("QR機能を初期化できませんでした。"));
-      };
-      script.onerror = () => {
-        window.clearTimeout(timeout);
-        script.remove();
-        reject(new Error("QR機能を読み込めませんでした。通信状態をご確認ください。"));
-      };
-      document.head.appendChild(script);
+    const candidates = Array.isArray(sources) ? sources : [sources];
+    return candidates.reduce((attempt, source) => attempt.catch(() =>
+      new Promise((resolve, reject) => {
+        const script = document.createElement("script");
+        const timeout = window.setTimeout(() => {
+          script.remove();
+          reject(new Error("外部スクリプトを読み込めませんでした"));
+        }, 8000);
+        script.src = source;
+        script.async = true;
+        script.onload = () => {
+          window.clearTimeout(timeout);
+          if (window[globalName]) resolve();
+          else {
+            script.remove();
+            reject(new Error("外部スクリプトを初期化できませんでした"));
+          }
+        };
+        script.onerror = () => {
+          window.clearTimeout(timeout);
+          script.remove();
+          reject(new Error("外部スクリプトを読み込めませんでした"));
+        };
+        document.head.appendChild(script);
+      })
+    ), Promise.reject(new Error("QR読み取りライブラリを読み込めませんでした。コードを手動入力してください。")));
+  }
+
+  function qrGeneratorPolynomial(degree) {
+    const exp = new Uint8Array(512);
+    const log = new Uint8Array(256);
+    let value = 1;
+    for (let i = 0; i < 255; i++) {
+      exp[i] = value;
+      log[value] = i;
+      value <<= 1;
+      if (value & 0x100) value ^= 0x11d;
+    }
+    for (let i = 255; i < exp.length; i++) exp[i] = exp[i - 255];
+    const multiply = (a, b) => (!a || !b ? 0 : exp[log[a] + log[b]]);
+    let polynomial = [1];
+    for (let i = 0; i < degree; i++) {
+      const next = new Array(polynomial.length + 1).fill(0);
+      polynomial.forEach((coefficient, index) => {
+        next[index] ^= coefficient;
+        next[index + 1] ^= multiply(coefficient, exp[i]);
+      });
+      polynomial = next;
+    }
+    return { polynomial, multiply };
+  }
+
+  function qrV5LCodewords(payload) {
+    const bytes = Array.from(new TextEncoder().encode(payload));
+    if (bytes.length > 106) throw new Error("交換QRデータが長すぎます。");
+    const bits = [];
+    const appendBits = (value, length) => {
+      for (let i = length - 1; i >= 0; i--) bits.push((value >>> i) & 1);
+    };
+    appendBits(0b0100, 4);
+    appendBits(bytes.length, 8);
+    bytes.forEach((byte) => appendBits(byte, 8));
+    const capacity = 108 * 8;
+    for (let i = 0; i < Math.min(4, capacity - bits.length); i++) bits.push(0);
+    while (bits.length % 8) bits.push(0);
+    const data = [];
+    for (let i = 0; i < bits.length; i += 8) {
+      data.push(bits.slice(i, i + 8).reduce((value, bit) => (value << 1) | bit, 0));
+    }
+    for (let pad = 0xec; data.length < 108; pad ^= 0xec ^ 0x11) data.push(pad);
+
+    const { polynomial, multiply } = qrGeneratorPolynomial(26);
+    const remainder = new Array(26).fill(0);
+    data.forEach((byte) => {
+      const factor = byte ^ remainder.shift();
+      remainder.push(0);
+      for (let i = 0; i < remainder.length; i++) remainder[i] ^= multiply(polynomial[i + 1], factor);
     });
+    return data.concat(remainder);
+  }
+
+  function makeVenueQrMatrix(payload) {
+    const size = 37;
+    const modules = Array.from({ length: size }, () => new Array(size).fill(false));
+    const reserved = Array.from({ length: size }, () => new Array(size).fill(false));
+    const setFunction = (x, y, dark) => {
+      if (x >= 0 && y >= 0 && x < size && y < size) {
+        modules[y][x] = dark;
+        reserved[y][x] = true;
+      }
+    };
+    const drawFinder = (centerX, centerY) => {
+      for (let dy = -1; dy <= 7; dy++) {
+        for (let dx = -1; dx <= 7; dx++) {
+          const x = centerX + dx;
+          const y = centerY + dy;
+          const inside = dx >= 0 && dx <= 6 && dy >= 0 && dy <= 6;
+          const dark = inside &&
+            (dx === 0 || dx === 6 || dy === 0 || dy === 6 ||
+             (dx >= 2 && dx <= 4 && dy >= 2 && dy <= 4));
+          setFunction(x, y, dark);
+        }
+      }
+    };
+    drawFinder(0, 0);
+    drawFinder(size - 7, 0);
+    drawFinder(0, size - 7);
+    for (let i = 8; i < size - 8; i++) {
+      if (!reserved[6][i]) setFunction(i, 6, i % 2 === 0);
+      if (!reserved[i][6]) setFunction(6, i, i % 2 === 0);
+    }
+    for (const centerY of [6, 30]) {
+      for (const centerX of [6, 30]) {
+        if (reserved[centerY][centerX]) continue;
+        for (let dy = -2; dy <= 2; dy++) {
+          for (let dx = -2; dx <= 2; dx++) {
+            setFunction(centerX + dx, centerY + dy, Math.max(Math.abs(dx), Math.abs(dy)) !== 1);
+          }
+        }
+      }
+    }
+    const formatData = 0b01000;
+    let formatRemainder = formatData << 10;
+    for (let bit = 14; bit >= 10; bit--) {
+      if ((formatRemainder >>> bit) & 1) formatRemainder ^= 0x537 << (bit - 10);
+    }
+    const format = ((formatData << 10) | formatRemainder) ^ 0x5412;
+    const writeFormat = (value) => {
+      const formatBit = (index) => ((value >>> index) & 1) !== 0;
+      for (let i = 0; i <= 5; i++) setFunction(8, i, formatBit(i));
+      setFunction(8, 7, formatBit(6));
+      setFunction(8, 8, formatBit(7));
+      setFunction(7, 8, formatBit(8));
+      for (let i = 9; i < 15; i++) setFunction(14 - i, 8, formatBit(i));
+      for (let i = 0; i < 8; i++) setFunction(size - 1 - i, 8, formatBit(i));
+      for (let i = 8; i < 15; i++) setFunction(8, size - 15 + i, formatBit(i));
+    };
+    writeFormat(0);
+    setFunction(8, size - 8, true);
+
+    const codewords = qrV5LCodewords(payload);
+    const dataBits = codewords.flatMap((byte) =>
+      Array.from({ length: 8 }, (_, index) => (byte >>> (7 - index)) & 1)
+    );
+    let bitIndex = 0;
+    let upward = true;
+    for (let right = size - 1; right >= 1; right -= 2) {
+      if (right === 6) right = 5;
+      for (let offset = 0; offset < size; offset++) {
+        const y = upward ? size - 1 - offset : offset;
+        for (let side = 0; side < 2; side++) {
+          const x = right - side;
+          if (reserved[y][x]) continue;
+          const bit = bitIndex < dataBits.length ? dataBits[bitIndex++] : 0;
+          modules[y][x] = Boolean(bit ^ ((x + y) % 2 === 0 ? 1 : 0));
+        }
+      }
+      upward = !upward;
+    }
+
+    writeFormat(format);
+    return modules;
+  }
+
+  function drawVenueQr(canvas, payload) {
+    const modules = makeVenueQrMatrix(payload);
+    canvas.width = 280;
+    canvas.height = 280;
+    const context = canvas.getContext("2d");
+    if (!context) throw new Error("QRコードを描画できませんでした。");
+    const size = modules.length;
+    const quietZone = 4;
+    const total = size + quietZone * 2;
+    const unit = canvas.width / total;
+    context.fillStyle = "#ffffff";
+    context.fillRect(0, 0, canvas.width, canvas.height);
+    context.fillStyle = "#111827";
+    context.imageSmoothingEnabled = false;
+    modules.forEach((row, y) => row.forEach((dark, x) => {
+      if (dark) context.fillRect((x + quietZone) * unit, (y + quietZone) * unit, unit + 0.2, unit + 0.2);
+    }));
   }
 
   async function renderQr(force = false) {
@@ -164,24 +326,18 @@
     state.lastSlot = slot;
     setQrStatus("QRコードを準備しています…");
     try {
-      const codePromise = renderBackupCode(user, slot);
-      await loadScript("https://cdn.jsdelivr.net/npm/qrcode@1.5.3/build/qrcode.min.js", "QRCode");
+      void renderBackupCode(user, slot);
       const modal = document.getElementById("venue-exchange-modal");
       if (currentUser()?.uid === user.uid && currentSlot() === slot &&
           modal && !modal.classList.contains("hidden")) {
-        const code = await codePromise;
-        const payload = JSON.stringify({ app: "kpop-trade", type: "venue-exchange", uid: user.uid, slot, code });
-        await window.QRCode.toCanvas(canvas, payload, {
-          width: 280,
-          margin: 2,
-          color: { dark: "#111827", light: "#ffffff" }
-        });
+        const payload = `KTV1|${user.uid}|${slot}`;
+        drawVenueQr(canvas, payload);
         canvas.dataset.slot = String(slot);
         state.lastSlot = slot;
         setQrStatus("");
       }
     } catch (error) {
-      setQrStatus(error?.message || "QRコードを表示できませんでした。");
+      setQrStatus(error?.message || "QRコードを描画できませんでした。");
       console.error("Venue exchange QR rendering failed:", error);
     } finally {
       if (state.renderingSlot === slot) state.renderingSlot = null;
@@ -555,7 +711,13 @@
 
   function parseVenueQr(raw) {
     try {
-      const data = JSON.parse(raw);
+      let data;
+      if (raw.startsWith("KTV1|")) {
+        const [, uid, rawSlot] = raw.split("|");
+        data = { app: "kpop-trade", type: "venue-exchange", uid, slot: Number(rawSlot) };
+      } else {
+        data = JSON.parse(raw);
+      }
       if (data?.app !== "kpop-trade" || data?.type !== "venue-exchange" ||
           typeof data.uid !== "string" || !data.uid || !Number.isSafeInteger(data.slot)) {
         return { error: "会場交換用ではないQRコードです。" };
@@ -654,6 +816,13 @@
     }
   };
 
+  window.focusVenueBackupCodeInput = function () {
+    window.stopVenueQrScanner();
+    const input = document.getElementById("venue-backup-code-input");
+    input?.scrollIntoView({ behavior: "smooth", block: "center" });
+    input?.focus({ preventScroll: true });
+  };
+
   async function scanFrame() {
     if (!state.stream) return;
     const video = document.getElementById("venue-camera-video");
@@ -688,8 +857,12 @@
   }
 
   window.startVenueQrScanner = async function () {
+    if (!window.isSecureContext) {
+      showMessage("カメラの許可が必要です。HTTPS接続で開き直すか、下の12桁コードを手動入力してください。", true);
+      return;
+    }
     if (!navigator.mediaDevices?.getUserMedia) {
-      showMessage("この端末ではカメラを利用できません。HTTPS接続をご確認ください。", true);
+      showMessage("カメラの許可が必要です。このブラウザはカメラに対応していないため、下の12桁コードを入力してください。", true);
       return;
     }
     window.stopVenueQrScanner();
@@ -703,7 +876,6 @@
           state.detector = null;
         }
       }
-      if (!state.detector) await loadScript("https://cdn.jsdelivr.net/npm/jsqr@1.4.0/dist/jsQR.min.js", "jsQR");
       state.stream = await navigator.mediaDevices.getUserMedia({ video: { facingMode: { ideal: "environment" } }, audio: false });
       const video = document.getElementById("venue-camera-video");
       if (!video) throw new Error("カメラ画面を準備できませんでした。");
@@ -711,11 +883,24 @@
       await video.play();
       document.getElementById("venue-camera-box")?.classList.remove("hidden");
       document.getElementById("venue-scan-start")?.classList.add("hidden");
+      if (!state.detector) {
+        showMessage("QR読み取り機能を準備しています…");
+        await loadScript([
+          "https://cdn.jsdelivr.net/npm/jsqr@1.4.0/dist/jsQR.min.js",
+          "https://unpkg.com/jsqr@1.4.0/dist/jsQR.js",
+          "https://cdnjs.cloudflare.com/ajax/libs/jsQR/1.4.0/jsQR.min.js"
+        ], "jsQR");
+      }
       showMessage("QRコードを枠内に合わせてください");
       state.scanFrame = requestAnimationFrame(scanFrame);
     } catch (error) {
       window.stopVenueQrScanner();
-      showMessage(error?.message || "カメラを起動できませんでした。カメラの使用を許可してください。", true);
+      const message = error?.name === "NotAllowedError" || error?.name === "SecurityError"
+        ? "カメラの許可が必要です。ブラウザのサイト設定でカメラを許可してください。12桁コードも利用できます。"
+        : error?.name === "NotFoundError"
+          ? "カメラが見つかりません。12桁コードを手動入力してください。"
+          : error?.message || "カメラを起動できませんでした。カメラの許可を確認するか、12桁コードを入力してください。";
+      showMessage(message, true);
       console.error("Venue QR camera could not start:", error);
     }
   };
