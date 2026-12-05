@@ -296,22 +296,7 @@
       justify-content: space-between;
       background: linear-gradient(180deg,
         var(--banner-top-color) 0%,
-        #87CEFA 45%,
-        #8FD1FA 48.44%,
-        #96D4FB 51.88%,
-        #9ED7FB 55.31%,
-        #A5DAFB 58.75%,
-        #ADDDFC 62.19%,
-        #B4E0FC 65.63%,
-        #BCE3FC 69.06%,
-        #C3E7FD 72.5%,
-        #CBEAFD 75.94%,
-        #D2EDFD 79.38%,
-        #DAF0FD 82.81%,
-        #E1F3FE 86.25%,
-        #E9F6FE 89.69%,
-        #F0F9FE 93.13%,
-        #F8FCFF 96.56%,
+        #87CEFA 38%,
         #FFFFFF 100%);
       min-height: 45svh;
       padding-top: calc(env(safe-area-inset-top, 0px) + 72px);
@@ -335,7 +320,7 @@
       border-radius: 999px;
       padding: 8px 7px;
       color: var(--home-feed-tab-color, #174968);
-      text-shadow: 0 1px 2px rgba(0, 75, 145, .25);
+      text-shadow: 0 1px 2px rgba(0, 70, 140, 0.25);
       font-size: 11px;
       font-weight: 800;
       line-height: 1;
@@ -348,7 +333,7 @@
       box-shadow: var(--home-feed-tab-shadow, 0 2px 6px rgba(0, 82, 145, .14));
     }
     #home-event-campaign .font-black {
-      text-shadow: 0 1px 2px rgba(0, 75, 145, .25);
+      text-shadow: 0 1px 2px rgba(0, 70, 140, 0.25);
     }
     body.home-tab #post-list-section {
       position: relative;
@@ -13928,6 +13913,21 @@ function getAiCardVectors() {
   const campaign = document.getElementById("home-event-campaign");
   let observedBannerTopColor = "";
   let lastColorHex = null;
+  function applyHeroGradient() {
+    if (!campaign) return;
+    const stops = ["#87CEFA 0%", "#87CEFA 38%"];
+    for (let i = 0; i <= 100; i++) {
+      const progress = i / 100;
+      const r = Math.round(135 + (255 - 135) * progress);
+      const g = Math.round(206 + (255 - 206) * progress);
+      const b = Math.round(250 + (255 - 250) * progress);
+      const color = `#${r.toString(16).padStart(2, "0")}${g.toString(16).padStart(2, "0")}${b.toString(16).padStart(2, "0")}`;
+      const position = 38 + (62 * progress);
+      stops.push(`${color} ${position.toFixed(2)}%`);
+    }
+    campaign.style.background = `linear-gradient(180deg, ${stops.join(", ")})`;
+  }
+  applyHeroGradient();
   const isOpen = (id) => {
     const el = document.getElementById(id);
     return !!el && !el.classList.contains("hidden") && el.style.display !== "none";
