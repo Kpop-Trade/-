@@ -18,6 +18,158 @@
   const sheet = modal && modal.querySelector(".detail-sheet");
   if (!modal || !sheet) return;
 
+  let tappedImage = null;
+  let pressedImage = null;
+  document.addEventListener("pointerdown", event => {
+    tappedImage = null;
+    pressedImage = null;
+    if (!(event.target instanceof Element)) return;
+    const card = event.target.closest("[onclick*='openDetailModal'], [data-post-card-id], [data-search-post-id], .post-card, .kpop-card");
+    if (!card) return;
+    const control = event.target.closest("button, input, a");
+    if (control && control !== card && !control.matches("[onclick*='openDetailModal']")) return;
+    const image = card.querySelector("img.home-post-thumb, img.kpop-feed-image, img");
+    if (!image || !image.complete || !image.naturalWidth || !image.currentSrc && !image.src) return;
+    const rect = image.getBoundingClientRect();
+    if (rect.width < 20 || rect.height < 20) return;
+    const imageStyle = getComputedStyle(image);
+    tappedImage = {
+      src: image.currentSrc || image.src,
+      rect: { left: rect.left, top: rect.top, width: rect.width, height: rect.height },
+      radius: imageStyle.borderRadius || "12px",
+      time: performance.now()
+    };
+    pressedImage = image;
+  }, true);
+  document.addEventListener("pointerup", () => {
+    if (!pressedImage?.isConnected) return;
+    const rect = pressedImage.getBoundingClientRect();
+    if (rect.width >= 20 && rect.height >= 20) {
+      tappedImage = {
+        src: pressedImage.currentSrc || pressedImage.src,
+        rect: { left: rect.left, top: rect.top, width: rect.width, height: rect.height },
+        radius: getComputedStyle(pressedImage).borderRadius || "12px",
+        time: performance.now()
+      };
+    }
+    pressedImage = null;
+  }, true);
+  document.addEventListener("pointercancel", () => {
+    pressedImage = null;
+    tappedImage = null;
+  }, true);
+
+  function preserveInlineStyles(element, properties) {
+    return properties.reduce((saved, property) => {
+      saved[property] = {
+        value: element.style.getPropertyValue(property),
+        priority: element.style.getPropertyPriority(property)
+      };
+      return saved;
+    }, {});
+  }
+
+  function restoreInlineStyles(element, saved) {
+    Object.entries(saved).forEach(([property, declaration]) => {
+      if (declaration.value) {
+        element.style.setProperty(property, declaration.value, declaration.priority);
+      } else {
+        element.style.removeProperty(property);
+      }
+    });
+  }
+
+  function animateDetailHero(snapshot) {
+    const detailImage = modal.querySelector("#detail-photos .detail-film .shot:first-child img");
+    const targetRect = detailImage?.getBoundingClientRect();
+    if (!detailImage || !targetRect || targetRect.width < 40 || targetRect.height < 40) return;
+
+    const photoWrap = document.getElementById("detail-photo-wrap");
+    const info = photoWrap?.nextElementSibling;
+    const fadeTargets = [document.getElementById("detail-header"), photoWrap, info].filter(Boolean);
+    const imageStyles = preserveInlineStyles(detailImage, ["opacity", "transition"]);
+    const fadeStyles = fadeTargets.map(element => ({
+      element,
+      styles: preserveInlineStyles(element, ["opacity", "transition"])
+    }));
+    const clone = document.createElement("img");
+    const dx = targetRect.left - snapshot.rect.left;
+    const dy = targetRect.top - snapshot.rect.top;
+    const sx = targetRect.width / snapshot.rect.width;
+    const sy = targetRect.height / snapshot.rect.height;
+    let finished = false;
+    let fallbackTimer = 0;
+
+    detailImage.style.setProperty("opacity", "0", "important");
+    fadeTargets.forEach(element => {
+      element.style.setProperty("transition", "none", "important");
+      element.style.setProperty("opacity", "0", "important");
+    });
+    clone.alt = "";
+    clone.src = snapshot.src;
+    clone.draggable = false;
+    clone.style.cssText = [
+      "position:fixed",
+      "z-index:9999",
+      "pointer-events:none",
+      "margin:0",
+      "left:" + snapshot.rect.left + "px",
+      "top:" + snapshot.rect.top + "px",
+      "width:" + snapshot.rect.width + "px",
+      "height:" + snapshot.rect.height + "px",
+      "object-fit:cover",
+      "overflow:hidden",
+      "border-radius:" + snapshot.radius,
+      "transform:translate3d(0,0,0) scale(1,1)",
+      "transform-origin:top left",
+      "will-change:transform,border-radius",
+      "transition:transform 0.38s cubic-bezier(0.22, 1, 0.36, 1), border-radius 0.38s cubic-bezier(0.22, 1, 0.36, 1)",
+      "box-shadow:0 12px 32px rgba(0,0,0,.16)"
+    ].join(";");
+    document.body.appendChild(clone);
+
+    const finish = () => {
+      if (finished) return;
+      finished = true;
+      clearTimeout(fallbackTimer);
+      detailImage.style.setProperty("opacity", "1", "important");
+      clone.remove();
+      restoreInlineStyles(detailImage, imageStyles);
+      fadeStyles.forEach(({ element, styles }) => restoreInlineStyles(element, styles));
+    };
+    clone.addEventListener("transitionend", event => {
+      if (event.target === clone && event.propertyName === "transform") finish();
+    });
+    clone.addEventListener("error", finish, { once: true });
+    fallbackTimer = window.setTimeout(finish, 500);
+    requestAnimationFrame(() => requestAnimationFrame(() => {
+      clone.style.transform = `translate3d(${dx}px, ${dy}px, 0) scale(${sx}, ${sy})`;
+      clone.style.borderRadius = getComputedStyle(detailImage).borderRadius || "12px";
+      fadeTargets.forEach(element => {
+        element.style.setProperty("transition", "opacity 0.38s cubic-bezier(0.22, 1, 0.36, 1)", "important");
+        element.style.setProperty("opacity", "1", "important");
+      });
+    }));
+  }
+
+  function patchDetailOpen() {
+    if (typeof window.openDetailModal !== "function" || window.openDetailModal._heroFlipPatched) return;
+    const originalOpen = window.openDetailModal;
+    const wrappedOpen = function (...args) {
+      const snapshot = tappedImage && performance.now() - tappedImage.time < 1200 ? tappedImage : null;
+      tappedImage = null;
+      const result = originalOpen.apply(this, args);
+      if (snapshot) animateDetailHero(snapshot);
+      return result;
+    };
+    wrappedOpen._heroFlipPatched = true;
+    window.openDetailModal = wrappedOpen;
+  }
+
+  patchDetailOpen();
+  window.addEventListener("DOMContentLoaded", patchDetailOpen, { once: true });
+  window.setTimeout(patchDetailOpen, 500);
+
   const homeTargets = [
     document.getElementById("main-content"),
     document.querySelector(".kp-market-header"),
