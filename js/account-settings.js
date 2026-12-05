@@ -287,6 +287,13 @@
     }
   });
 
+  document.addEventListener("click", (event) => {
+    const button = event.target.closest?.("[data-open-group-preferences]");
+    if (!button) return;
+    event.preventDefault();
+    window.openKpopGroupPreferences?.();
+  });
+
   document.addEventListener("click", async (event) => {
     const edit = event.target.closest?.("[data-address-edit]");
     const remove = event.target.closest?.("[data-address-delete]");

@@ -1890,7 +1890,7 @@ body {
 
   <main id="main-content" class="max-w-5xl mx-auto px-4 pb-6 space-y-6">
     <div id="kpop-group-filter-row" class="kpop-group-filter-row" aria-label="K-POPグループ絞り込み">
-      <button type="button" class="kpop-group-chip" onclick="window.openKpopGroupPreferences()" aria-label="推しグループを設定">⚙ 推し設定</button>
+      <button type="button" class="kpop-group-chip" onclick="window.openKpopGroupPreferences()" aria-label="グループを選択">⚙ 推し設定</button>
       <div id="kpop-group-filter-tabs" class="kpop-group-filter-tabs" role="group" aria-label="グループ"></div>
     </div>
     <section id="home-event-campaign" aria-label="キャンペーン">
@@ -2270,7 +2270,7 @@ body {
         <button type="button" class="account-row" onclick="window.openVenueExchange()">マイQRコード（会場手渡し用）<span class="account-row-side" aria-hidden="true">›</span></button>
         <button type="button" class="account-row" onclick="window.openAddressBook()">住所一覧<span class="account-row-side" aria-hidden="true">›</span></button>
         <button type="button" class="account-row" onclick="window.openProfileModal('push')">プッシュ通知設定<span class="account-row-side" aria-hidden="true">›</span></button>
-        <button type="button" class="account-row" onclick="window.openKpopGroupPreferences()">推しグループ選択<span class="account-row-side"><span id="mypage-favorite-groups-label" class="account-row-note">タップして選択</span><span aria-hidden="true">›</span></span></button>
+        <button type="button" class="account-row" data-open-group-preferences onclick="window.openKpopGroupPreferences()">グループを選択<span class="account-row-side"><span id="mypage-favorite-groups-label" class="account-row-note">タップして選択</span><span aria-hidden="true">›</span></span></button>
       </div>
     </div>
   </div>
@@ -3824,7 +3824,7 @@ body {
   </div>
 
   <script src="./js/mycards-binder.js?v=20261121"></script>
-  <script src="./js/kpop-groups.js?v=20261206-mypage"></script>
+  <script src="./js/kpop-groups.js?v=20261206-group-select"></script>
   <script type="module" src="./js/app-main.js?v=20261206-account"></script>
   <script type="module" src="./js/guest-login-screen.js?v=20261206-after-login"></script>
 
@@ -14620,7 +14620,7 @@ function getAiCardVectors() {
     <section class="kpop-group-onboarding-card">
       <header class="flex items-start justify-between gap-3 border-b border-gray-100 px-4 py-4">
         <div>
-          <h2 id="kpop-group-onboarding-title" class="text-lg font-black text-gray-900">あなたの推しグループを選択してください</h2>
+          <h2 id="kpop-group-onboarding-title" class="text-lg font-black text-gray-900">グループを選択</h2>
           <p class="mt-1 text-xs leading-relaxed text-gray-500">複数選択できます。ホームの投稿や出品、Myトレカをあなた向けに設定します。</p>
         </div>
         <button type="button" onclick="window.closeKpopGroupPreferences()" class="flex h-8 w-8 shrink-0 items-center justify-center rounded-full bg-gray-100 text-lg text-gray-600" aria-label="閉じる">×</button>
@@ -15551,7 +15551,7 @@ function getAiCardVectors() {
   updateTopStatusBarColor();
 })();
 </script>
-<script src="./js/account-settings.js?v=20261206-account"></script>
+<script src="./js/account-settings.js?v=20261206-group-select"></script>
 <script src="./js/digital-binder.js?v=20261206-mybias"></script>
 <script src="./js/ios-page-transitions.js?v=20261206-account"></script>
 </body>

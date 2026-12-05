@@ -191,23 +191,36 @@
   function openPreferences(initial) {
     const modal = document.getElementById("kpop-group-onboarding");
     if (!modal) return;
-    isFirstVisit = !!initial && !onboardingCompleted();
-    draftFavorites = initial && !onboardingCompleted() ? [] : getFavorites();
+    const manual = initial !== true;
+    isFirstVisit = !manual && !onboardingCompleted();
+    draftFavorites = isFirstVisit ? [] : getFavorites();
     const title = document.getElementById("kpop-group-onboarding-title");
     const saveBtn = document.getElementById("kpop-group-save");
     const skipBtn = document.getElementById("kpop-group-save-skip");
-    if (title) title.textContent = isFirstVisit ? "あなたの推しグループを選択してください" : "推しグループを変更";
+    if (title) title.textContent = "グループを選択";
     if (saveBtn) saveBtn.textContent = isFirstVisit ? "はじめる" : "保存する";
     if (skipBtn) skipBtn.hidden = !isFirstVisit;
     renderPreferenceGroups();
+    if (modal.parentElement !== document.body) document.body.appendChild(modal);
+    modal.style.setProperty("position", "fixed", "important");
+    modal.style.setProperty("inset", "0", "important");
+    modal.style.setProperty("z-index", "2147483647", "important");
+    modal.hidden = false;
     modal.classList.remove("hidden");
+    modal.style.setProperty("display", "flex", "important");
     document.body.classList.add("kpop-group-preferences-open");
+  }
+
+  function hidePreferences() {
+    const modal = document.getElementById("kpop-group-onboarding");
+    modal?.classList.add("hidden");
+    modal?.style.removeProperty("display");
+    document.body.classList.remove("kpop-group-preferences-open");
   }
 
   function closePreferences() {
     if (isFirstVisit) return;
-    document.getElementById("kpop-group-onboarding")?.classList.add("hidden");
-    document.body.classList.remove("kpop-group-preferences-open");
+    hidePreferences();
   }
 
   function savePreferences(skipSelection) {
@@ -226,8 +239,7 @@
       return;
     }
     isFirstVisit = false;
-    document.getElementById("kpop-group-onboarding")?.classList.add("hidden");
-    document.body.classList.remove("kpop-group-preferences-open");
+    hidePreferences();
     renderHomeTabs();
     syncGroupSelects(favorites[0] || "ILLIT", true);
     window.dispatchEvent(new CustomEvent("kpop-groups-updated", { detail: { favorites } }));
@@ -362,8 +374,7 @@
   function dismissAutoOnboardingIfSaved() {
     if (!onboardingCompleted() || !isFirstVisit) return;
     isFirstVisit = false;
-    document.getElementById("kpop-group-onboarding")?.classList.add("hidden");
-    document.body.classList.remove("kpop-group-preferences-open");
+    hidePreferences();
   }
 
   function maybeShowOnboarding() {
