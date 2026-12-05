@@ -37,6 +37,7 @@
   <link rel="stylesheet" href="./styles.css?v=20261205-carousel-swipe">
   <link rel="stylesheet" href="./liquid-glass.css?v=20261121">
   <link rel="stylesheet" href="./mycards-binder.css?v=20261121c">
+  <link rel="stylesheet" href="./digital-binder.css?v=20261205">
 
 
 
@@ -2220,6 +2221,7 @@ body {
       <div class="space-y-2">
         <button onclick="openTradesModal()" class="w-full liquid-glass-input rounded-2xl p-4 flex items-center justify-between hover:bg-white/70 transition text-left"><span class="font-medium text-sm text-gray-800">💬 取引一覧</span><span class="text-gray-400">›</span></button>
         <button type="button" onclick="window.openVenueExchange()" class="w-full rounded-2xl border border-gray-200 bg-white p-4 flex items-center justify-between text-left active:scale-[0.99] transition"><span class="font-bold text-sm text-gray-900">🤝 会場交換（QR・持ち物リスト）</span><span class="text-gray-400 text-xl">›</span></button>
+        <button type="button" onclick="window.openDigitalBinderPage()" class="w-full rounded-2xl border border-gray-200 bg-white p-4 flex items-center justify-between text-left active:scale-[0.99] transition"><span class="font-bold text-sm text-gray-900">📒 デジタルバインダー（求・譲リスト作成）</span><span class="text-gray-400 text-xl">›</span></button>
         <button onclick="switchTab('mycards')" class="w-full liquid-glass-input rounded-2xl p-4 flex items-center justify-between hover:bg-white/70 transition text-left"><span class="font-medium text-sm text-gray-800">🃏 Myトレカ（所持管理）</span><span class="text-gray-400">›</span></button>
         <button onclick="openPwaGuideModal()" class="w-full liquid-glass-input rounded-2xl p-4 flex items-center justify-between hover:bg-white/70 transition text-left"><span class="font-medium text-sm text-gray-800">📱 アプリ登録（ホーム画面追加）</span><span class="text-gray-400">›</span></button>
         <button onclick="openProfileModal('basic')" class="w-full liquid-glass-input rounded-2xl p-4 flex items-center justify-between hover:bg-white/70 transition text-left"><span class="font-medium text-sm text-gray-800">✏️ プロフィール・写真</span><span class="text-gray-400">›</span></button>
@@ -3974,6 +3976,18 @@ window.ILLIT_CARD_ALBUMS = ILLIT_CARD_ALBUMS;
     };
 
     let currentUser = null, allPosts = [], unsubPosts = null, selectedMember = "すべて", kindFilter = "all", sortFilter = "random", bundleFilter = "all", searchText = "", activeOnly = false, currentDetailIndex = -1; window.currentUser = currentUser; window.currentUser = currentUser; window.currentUser = currentUser;
+    window.getMyListingPosts = function() {
+      if (!currentUser?.uid) return [];
+      return allPosts
+        .filter((post) => post && post.userId === currentUser.uid && !["sold", "closed", "cancelled", "completed", "deleted"].includes(String(post.status || "").toLowerCase()))
+        .map((post) => ({
+          id: String(post.id || ""),
+          title: String(post.give || post.title || post.description || "出品中のカード"),
+          image: String(post.thumb || post.imageUrl || post.imageURL || post.photoUrl || ""),
+          member: String(post.member || post.memberName || ""),
+          status: String(post.status || "")
+        }));
+    };
     let homeFeedMode = "recommended";
     try {
       const bootPosts = (window.SWR && window.SWR.readPosts && window.SWR.readPosts()) || window.__swrBootPosts;
@@ -14476,6 +14490,78 @@ function getAiCardVectors() {
   </div>
 
   <!-- 譲・求リスト画像プレビュー -->
+  <div id="digital-binder-page" class="digital-binder-page hidden" role="dialog" aria-modal="true" aria-labelledby="digital-binder-heading">
+    <header class="digital-binder-header">
+      <button type="button" onclick="window.closeDigitalBinderPage()" class="digital-binder-back" aria-label="戻る">←</button>
+      <h1 id="digital-binder-heading">デジタルバインダー</h1>
+      <span class="digital-binder-header-spacer" aria-hidden="true"></span>
+    </header>
+    <div id="digital-binder-owner" class="digital-binder-owner"></div>
+    <main class="digital-binder-main">
+      <label class="digital-binder-label" for="digital-binder-title">画像タイトル</label>
+      <input id="digital-binder-title" class="digital-binder-text-input" maxlength="60" placeholder="〇〇 交換リスト / 会場手渡し・郵送" oninput="window.updateDigitalBinderTitle(this.value)">
+      <div class="digital-binder-section-head">
+        <span class="digital-binder-label">テーマ</span>
+        <span class="digital-binder-helper">保存して次回も使えます</span>
+      </div>
+      <div class="digital-binder-theme-row" role="group" aria-label="背景テーマ">
+        <button type="button" data-theme="white" onclick="window.setDigitalBinderTheme('white')">白</button>
+        <button type="button" data-theme="pink" onclick="window.setDigitalBinderTheme('pink')">ピンク</button>
+        <button type="button" data-theme="lavender" onclick="window.setDigitalBinderTheme('lavender')">ラベンダー</button>
+        <button type="button" data-theme="sky" onclick="window.setDigitalBinderTheme('sky')">スカイ</button>
+        <button type="button" data-theme="mono" onclick="window.setDigitalBinderTheme('mono')">モノトーン</button>
+      </div>
+      <div class="digital-binder-tabs" role="tablist" aria-label="バインダー表示">
+        <button type="button" data-mode="give" onclick="window.setDigitalBinderMode('give')">譲</button>
+        <button type="button" data-mode="want" onclick="window.setDigitalBinderMode('want')">求</button>
+        <button type="button" data-mode="combined" onclick="window.setDigitalBinderMode('combined')">求・譲まとめ</button>
+      </div>
+      <p class="digital-binder-intro">空きポケットに写真を追加。カードをタップすると、枚数・ステータス・内容を編集できます。</p>
+      <div id="digital-binder-grids"></div>
+      <p id="digital-binder-status" class="digital-binder-status" role="status" aria-live="polite"></p>
+    </main>
+    <footer class="digital-binder-footer">
+      <button type="button" onclick="window.exportDigitalBinderImage()">X投稿用の画像を保存する</button>
+    </footer>
+    <input id="digital-binder-files" type="file" accept="image/*" multiple hidden>
+    <div id="digital-binder-editor" class="digital-binder-overlay hidden" data-no-page-swipe onclick="if(event.target===this)window.closeDigitalBinderEditor()">
+      <section class="digital-binder-dialog" role="dialog" aria-modal="true" aria-labelledby="digital-binder-editor-title">
+        <div class="digital-binder-dialog-head">
+          <h2 id="digital-binder-editor-title">カードを追加</h2>
+          <button type="button" onclick="window.closeDigitalBinderEditor()" aria-label="閉じる">×</button>
+        </div>
+        <label class="digital-binder-label" for="digital-binder-card-title">メンバー名・特典名</label>
+        <input id="digital-binder-card-title" class="digital-binder-text-input" maxlength="70" placeholder="例：ミンジュ / 店舗特典トレカ">
+        <label class="digital-binder-label" for="digital-binder-card-qty">枚数</label>
+        <input id="digital-binder-card-qty" class="digital-binder-text-input" type="number" inputmode="numeric" min="1" max="99" value="1">
+        <label class="digital-binder-label" for="digital-binder-card-status">ステータス</label>
+        <select id="digital-binder-card-status" class="digital-binder-text-input">
+          <option value="give">譲</option>
+          <option value="want">求</option>
+          <option value="hot">激求</option>
+          <option value="done">決まりました（済）</option>
+        </select>
+        <div id="digital-binder-card-preview" class="digital-binder-card-preview"></div>
+        <div class="digital-binder-dialog-actions">
+          <button id="digital-binder-card-delete" type="button" class="digital-binder-delete hidden" onclick="window.deleteDigitalBinderCard()">削除</button>
+          <button type="button" class="digital-binder-secondary" onclick="window.closeDigitalBinderEditor()">キャンセル</button>
+          <button type="button" class="digital-binder-primary" onclick="window.saveDigitalBinderCard()">保存</button>
+        </div>
+        <input id="digital-binder-card-file" type="file" accept="image/*" hidden>
+        <button type="button" class="digital-binder-secondary digital-binder-image-pick" onclick="document.getElementById('digital-binder-card-file').click()">写真を選択</button>
+      </section>
+    </div>
+    <div id="digital-binder-listing-picker" class="digital-binder-overlay hidden" data-no-page-swipe onclick="if(event.target===this)window.closeDigitalBinderListingPicker()">
+      <section class="digital-binder-dialog" role="dialog" aria-modal="true" aria-labelledby="digital-binder-listing-heading">
+        <div class="digital-binder-dialog-head">
+          <h2 id="digital-binder-listing-heading">出品中のカードから追加</h2>
+          <button type="button" onclick="window.closeDigitalBinderListingPicker()" aria-label="閉じる">×</button>
+        </div>
+        <div id="digital-binder-listings" class="digital-binder-listings"></div>
+      </section>
+    </div>
+  </div>
+
   <div id="binder-share-modal" class="hidden fixed inset-0 z-[80] modal-backdrop flex items-end sm:items-center justify-center p-0 sm:p-4" onclick="if(event.target===this) closeBinderShareModal()">
     <div class="liquid-glass-heavy w-full max-w-md rounded-t-[2rem] sm:rounded-[2rem] p-5 space-y-3 shadow-2xl">
       <div class="flex items-center justify-between">
@@ -15313,6 +15399,7 @@ function getAiCardVectors() {
   updateTopStatusBarColor();
 })();
 </script>
+<script src="./js/digital-binder.js?v=20261205"></script>
 <script src="./js/ios-page-transitions.js?v=20261205-ios-page-transitions"></script>
 </body>
 

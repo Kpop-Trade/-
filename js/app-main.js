@@ -308,6 +308,18 @@ window.ILLIT_CARD_ALBUMS = ILLIT_CARD_ALBUMS;
     };
 
     let currentUser = null, allPosts = [], unsubPosts = null, selectedMember = "すべて", kindFilter = "all", sortFilter = "random", bundleFilter = "all", searchText = "", activeOnly = false, currentDetailIndex = -1, imageSearchState = null, imageSearchToken = 0, imageSearchLoading = false, postImageVectorQueue = Promise.resolve(); window.currentUser = currentUser; window.currentUser = currentUser; window.currentUser = currentUser;
+    window.getMyListingPosts = function() {
+      if (!currentUser?.uid) return [];
+      return allPosts
+        .filter((post) => post && post.userId === currentUser.uid && !["sold", "closed", "cancelled", "completed", "deleted"].includes(String(post.status || "").toLowerCase()))
+        .map((post) => ({
+          id: String(post.id || ""),
+          title: String(post.give || post.title || post.description || "出品中のカード"),
+          image: String(post.thumb || post.imageUrl || post.imageURL || post.photoUrl || ""),
+          member: String(post.member || post.memberName || ""),
+          status: String(post.status || "")
+        }));
+    };
     try {
       const bootPosts = (window.SWR && window.SWR.readPosts && window.SWR.readPosts()) || window.__swrBootPosts;
       if (Array.isArray(bootPosts) && bootPosts.length) allPosts = bootPosts.slice();
