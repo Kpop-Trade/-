@@ -34,7 +34,7 @@
   <script src="https://cdnjs.cloudflare.com/ajax/libs/jszip/3.10.1/jszip.min.js?v=20261121"></script>
 
   <script src="./js/tailwind-config.js?v=20261121"></script>
-  <link rel="stylesheet" href="./styles.css?v=20261205-payment-disclosure">
+  <link rel="stylesheet" href="./styles.css?v=20261205-detail-gallery-cover">
   <link rel="stylesheet" href="./liquid-glass.css?v=20261121">
   <link rel="stylesheet" href="./mycards-binder.css?v=20261121c">
 
@@ -14485,6 +14485,7 @@ function getAiCardVectors() {
   }
   #detail-photo-wrap {
     margin-top: 12px !important;
+    background: #ffffff !important;
     border-radius: 12px !important;
     overflow: hidden !important;
   }
@@ -14492,6 +14493,25 @@ function getAiCardVectors() {
     height: 42vh;
     min-height: 240px;
     max-height: 520px;
+    background: #ffffff !important;
+  }
+  #detail-photos .detail-film,
+  #detail-photos .detail-film .shot,
+  #detail-photos .detail-film .bundle-frame {
+    background: #ffffff !important;
+    border-radius: 12px !important;
+    overflow: hidden !important;
+  }
+  #detail-photos .detail-film .shot > img,
+  #detail-photos .detail-film .bundle-frame > img {
+    display: block !important;
+    width: 100% !important;
+    height: 100% !important;
+    max-width: none !important;
+    max-height: none !important;
+    object-fit: cover !important;
+    background: transparent !important;
+    border-radius: 12px !important;
   }
   #detail-photos,
   #detail-photos .detail-film,
