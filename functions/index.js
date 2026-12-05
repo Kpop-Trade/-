@@ -2713,6 +2713,8 @@ exports.onMessageCreated = onDocumentCreated("trades/{tradeId}/messages/{msgId}"
 exports.onTradeUpdated = onDocumentUpdated("trades/{tradeId}", async (event) => {
   const b = event.data.before.data(), a = event.data.after.data(), tid = event.params.tradeId;
   const link = { k: "trade", id: tid }, both = [a.ownerId, a.applicantId];
+  const tradeBuyerId = a.isBuy === true ? a.ownerId : a.applicantId;
+  const tradeSellerId = a.isBuy === true ? a.applicantId : a.ownerId;
   console.log("FCM notification trigger", {
     event: "onTradeUpdated",
     tradeId: tid,
@@ -2725,8 +2727,22 @@ exports.onTradeUpdated = onDocumentUpdated("trades/{tradeId}", async (event) => 
   const other = (u) => (u === a.ownerId ? a.applicantId : a.ownerId);
   const jobs = [];
 
+  if (a.isSell === true && a.buyerRated === true && b.buyerRated !== true && tradeSellerId) {
+    jobs.push(notify(tradeSellerId, {
+      id: `buyer_rated_${tid}`,
+      once: true,
+      text: "購入者から受け取り評価が届きました。購入者を評価すると、お互いの評価が公開され取引完了となります。",
+      type: "success",
+      link,
+      title: "受け取り評価が届きました"
+    }));
+  }
+
+  const blindSaleCompleted = a.isSell === true && a.ratingsRevealed === true;
+  const bothParticipantsReceived = a.received &&
+    a.received[a.ownerId] === true && a.received[a.applicantId] === true;
   if (a.status === "completed" && b.status !== "completed" &&
-      a.received && a.received[a.ownerId] === true && a.received[a.applicantId] === true &&
+      (blindSaleCompleted || bothParticipantsReceived) &&
       a.ownerId && a.applicantId && a.ownerId !== a.applicantId) {
     const userIds = [a.ownerId, a.applicantId].sort();
     const completedAt = event.data.after.updateTime?.toDate() || new Date();
@@ -2748,7 +2764,12 @@ exports.onTradeUpdated = onDocumentUpdated("trades/{tradeId}", async (event) => 
       const campaignSnap = rest[4];
       if (!tradeSnap.exists || tradeSnap.data().pointsAwarded !== undefined) return;
       const currentTrade = tradeSnap.data();
-      if (!currentTrade.received ||
+      const currentBuyerId = currentTrade.isBuy === true
+        ? currentTrade.ownerId
+        : currentTrade.applicantId;
+      if (currentTrade.isSell === true && currentTrade.ratingsRevealed === true) {
+        if (currentTrade.received?.[currentBuyerId] !== true) return;
+      } else if (!currentTrade.received ||
           currentTrade.received[userIds[0]] !== true ||
           currentTrade.received[userIds[1]] !== true) return;
       if (pairSnap.exists || usageSnaps.some((snap) => Number(snap.data()?.count || 0) >= 5)) {
@@ -2782,7 +2803,26 @@ exports.onTradeUpdated = onDocumentUpdated("trades/{tradeId}", async (event) => 
     if (a.status === "shipping") {
       both.forEach((u) => jobs.push(notify(u, { text: `合意が成立しました。決済・発送へ進んでください：${a.postGive}`, type: "success", link, title: "合意が成立" })));
     } else if (a.status === "completed") {
-      both.forEach((u) => jobs.push(notify(u, { text: `取引が完了しました。相手の評価をお願いします：${a.postGive}`, type: "success", link, title: "取引が完了" })));
+      if (a.isSell === true && a.ratingsRevealed === true) {
+        jobs.push(notify(tradeBuyerId, {
+          id: `blind_rating_completed_${tid}`,
+          once: true,
+          text: "出品者が評価を完了し、取引が完了しました（評価が公開されました）",
+          type: "success",
+          link,
+          title: "取引が完了しました"
+        }));
+        jobs.push(notify(tradeSellerId, {
+          id: `blind_rating_completed_seller_${tid}`,
+          once: true,
+          text: `お互いの評価が公開され、取引が完了しました：${a.postGive || "取引"}`,
+          type: "success",
+          link,
+          title: "取引が完了しました"
+        }));
+      } else {
+        both.forEach((u) => jobs.push(notify(u, { text: `取引が完了しました。相手の評価をお願いします：${a.postGive}`, type: "success", link, title: "取引が完了" })));
+      }
       jobs.push(clearTradeShippingCollection(tid));
     } else if (a.status === "cancelled") {
       if (a.adminCancelled) {
@@ -2812,6 +2852,98 @@ exports.onTradeUpdated = onDocumentUpdated("trades/{tradeId}", async (event) => 
     });
   }
   await Promise.all(jobs);
+});
+
+exports.finalizeBlindTradeRating = onCall(async (request) => {
+  if (!request.auth) throw new HttpsError("unauthenticated", "ログインが必要です");
+  const uid = request.auth.uid;
+  const tradeId = typeof request.data?.tradeId === "string" ? request.data.tradeId.trim() : "";
+  const rating = Number(request.data?.rating);
+  const comment = typeof request.data?.comment === "string" ? request.data.comment.trim().slice(0, 200) : "";
+  const fromName = typeof request.data?.fromName === "string" ? request.data.fromName.trim().slice(0, 100) : "";
+  const deviceId = typeof request.data?.deviceId === "string" ? request.data.deviceId.slice(0, 200) : "";
+  if (!tradeId || tradeId.length > 200 || !Number.isInteger(rating) || rating < 1 || rating > 5 || !fromName) {
+    throw new HttpsError("invalid-argument", "評価内容を確認してください");
+  }
+
+  const tradeRef = db.collection("trades").doc(tradeId);
+  let buyerId = "";
+  await db.runTransaction(async (tx) => {
+    const tradeSnap = await tx.get(tradeRef);
+    if (!tradeSnap.exists) throw new HttpsError("not-found", "取引が見つかりません");
+    const trade = tradeSnap.data() || {};
+    buyerId = trade.isBuy === true ? trade.ownerId : trade.applicantId;
+    const sellerId = trade.isBuy === true ? trade.applicantId : trade.ownerId;
+    if (trade.isSell !== true || trade.status !== "shipping" || sellerId !== uid ||
+        !buyerId || buyerId === uid || trade.buyerRated !== true || trade.sellerRated === true ||
+        trade.ratingsRevealed === true || !trade.received?.[buyerId] || trade.paymentLinkExpired === true) {
+      throw new HttpsError("failed-precondition", "購入者の受け取り評価後に、出品者のみ評価を送信できます");
+    }
+
+    const buyerRatingRef = tradeRef.collection("ratings").doc(buyerId);
+    const sellerRatingRef = tradeRef.collection("ratings").doc(uid);
+    const buyerReviewRef = db.collection("reviews").doc(`${tradeId}_${buyerId}`);
+    const sellerReviewRef = db.collection("reviews").doc(`${tradeId}_${uid}`);
+    const paymentLinkRef = tradeRef.collection("private").doc("paymentLink");
+    const bankInfoRef = tradeRef.collection("private").doc("listingPaymentInfo");
+    const [buyerRatingSnap, sellerRatingSnap, buyerReviewSnap, sellerReviewSnap, paymentLinkSnap, bankInfoSnap] =
+      await Promise.all([
+        tx.get(buyerRatingRef),
+        tx.get(sellerRatingRef),
+        tx.get(buyerReviewRef),
+        tx.get(sellerReviewRef),
+        tx.get(paymentLinkRef),
+        tx.get(bankInfoRef)
+      ]);
+    if (!buyerRatingSnap.exists || sellerRatingSnap.exists || buyerReviewSnap.exists || sellerReviewSnap.exists) {
+      throw new HttpsError("failed-precondition", "評価状態が更新されています。再読み込みしてください");
+    }
+    const buyerRating = buyerRatingSnap.data();
+    if (buyerRating.fromId !== buyerId || buyerRating.toId !== sellerId ||
+        buyerRating.tradeId !== tradeId || !Number.isInteger(Number(buyerRating.rating)) ||
+        Number(buyerRating.rating) < 1 || Number(buyerRating.rating) > 5 ||
+        typeof buyerRating.comment !== "string") {
+      throw new HttpsError("failed-precondition", "購入者の評価データを確認できません");
+    }
+
+    const sellerRating = {
+      tradeId,
+      fromId: uid,
+      fromName,
+      toId: buyerId,
+      rating,
+      comment,
+      createdAt: FV.serverTimestamp(),
+      deviceId
+    };
+    const publicBuyerRating = { ...buyerRating, createdAt: FV.serverTimestamp() };
+    const publicSellerRating = { ...sellerRating, createdAt: FV.serverTimestamp() };
+    tx.create(sellerRatingRef, sellerRating);
+    tx.create(buyerReviewRef, publicBuyerRating);
+    tx.create(sellerReviewRef, publicSellerRating);
+
+    const tradeUpdate = {
+      buyerRated: true,
+      sellerRated: true,
+      ratingsRevealed: true,
+      status: "completed",
+      updatedAt: FV.serverTimestamp()
+    };
+    if (trade.paymentFlowVersion === 1 && trade.paymentStatus === "locked_by_admin") {
+      if (!paymentLinkSnap.exists || trade.paymentLinkExpired === true) {
+        throw new HttpsError("failed-precondition", "決済リンクが期限切れです。購入者の再登録をお待ちください");
+      }
+      tradeUpdate.paymentStatus = "unlocked_completed";
+      tx.update(paymentLinkRef, { status: "unlocked_completed", releasedAt: FV.serverTimestamp() });
+    }
+    if (trade.listingPaymentInfoVersion === 2 && trade.paymentMethod === "bank_transfer" &&
+        trade.paymentInfoDisclosed === true && bankInfoSnap.exists) {
+      tx.delete(bankInfoRef);
+    }
+    tx.update(tradeRef, tradeUpdate);
+  });
+
+  return { completed: true, ratingsRevealed: true, buyerId };
 });
 
 exports.claimDailyLoginBonus = onCall(async (request) => {
