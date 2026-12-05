@@ -1334,8 +1334,7 @@ service cloud.firestore {
             && request.resource.data.fromName.size() <= 100
             && request.resource.data.toId == expectedTo
             && request.resource.data.rating is number
-            && request.resource.data.rating >= 1
-            && request.resource.data.rating <= 5
+            && request.resource.data.rating in [1, 5]
             && request.resource.data.comment is string
             && request.resource.data.comment.size() <= 200
             && request.resource.data.createdAt == request.time
@@ -1504,8 +1503,9 @@ service cloud.firestore {
         && request.resource.data.toId != request.auth.uid
         && reviewId == request.resource.data.tradeId + '_' + request.auth.uid
         && request.resource.data.rating is number
-        && request.resource.data.rating >= 1
-        && request.resource.data.rating <= 5
+        && request.resource.data.rating in [1, 5]
+        && request.resource.data.ratingType == (request.resource.data.rating == 5 ? 'good' : 'bad')
+        && request.resource.data.tradeType in ['購入', '出品', '交換']
         && get(/databases/$(database)/documents/trades/$(request.resource.data.tradeId)).data.status == 'completed'
         && request.auth.uid in get(/databases/$(database)/documents/trades/$(request.resource.data.tradeId)).data.participants
         && request.resource.data.toId in get(/databases/$(database)/documents/trades/$(request.resource.data.tradeId)).data.participants

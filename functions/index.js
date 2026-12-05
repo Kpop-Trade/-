@@ -2854,6 +2854,40 @@ exports.onTradeUpdated = onDocumentUpdated("trades/{tradeId}", async (event) => 
   await Promise.all(jobs);
 });
 
+exports.getPublicProfileStats = onCall(async (request) => {
+  const uid = typeof request.data?.uid === "string" ? request.data.uid.trim() : "";
+  if (!uid || uid.length > 128 || /[\/\s]/.test(uid)) {
+    throw new HttpsError("invalid-argument", "ユーザーIDを確認してください");
+  }
+  const trades = await db.collection("trades")
+    .where("participants", "array-contains", uid)
+    .select("status", "isBuy", "isSell", "isBundleRequest", "kind", "ownerId", "applicantId")
+    .get();
+  const reviews = await db.collection("reviews")
+    .where("toId", "==", uid)
+    .select("tradeId")
+    .get();
+  const reviewedTradeIds = new Set(reviews.docs.map((review) => review.data().tradeId).filter(Boolean));
+  const tradeTypes = new Map();
+  trades.docs.forEach((snapshot) => {
+    if (reviewedTradeIds.has(snapshot.id)) tradeTypes.set(snapshot.id, publicReviewTradeType(snapshot.data(), uid));
+  });
+  return {
+    completedCount: trades.docs.reduce((count, trade) =>
+      count + (["completed", "done"].includes(trade.data().status) ? 1 : 0), 0),
+    tradeTypes: Object.fromEntries(tradeTypes)
+  };
+});
+
+function publicReviewTradeType(trade, recipientId) {
+  if (trade.kind === "group" || trade.isBuy === true || trade.isSell === true || trade.isBundleRequest === true) {
+    const buyerId = trade.isBuy === true ? trade.ownerId : trade.applicantId;
+    const sellerId = trade.isBuy === true ? trade.applicantId : trade.ownerId;
+    return recipientId === sellerId ? "出品" : recipientId === buyerId ? "購入" : "購入";
+  }
+  return "交換";
+}
+
 exports.finalizeBlindTradeRating = onCall(async (request) => {
   if (!request.auth) throw new HttpsError("unauthenticated", "ログインが必要です");
   const uid = request.auth.uid;
@@ -2862,7 +2896,7 @@ exports.finalizeBlindTradeRating = onCall(async (request) => {
   const comment = typeof request.data?.comment === "string" ? request.data.comment.trim().slice(0, 200) : "";
   const fromName = typeof request.data?.fromName === "string" ? request.data.fromName.trim().slice(0, 100) : "";
   const deviceId = typeof request.data?.deviceId === "string" ? request.data.deviceId.slice(0, 200) : "";
-  if (!tradeId || tradeId.length > 200 || !Number.isInteger(rating) || rating < 1 || rating > 5 || !fromName) {
+  if (!tradeId || tradeId.length > 200 || ![1, 5].includes(rating) || !fromName) {
     throw new HttpsError("invalid-argument", "評価内容を確認してください");
   }
 
@@ -2906,7 +2940,7 @@ exports.finalizeBlindTradeRating = onCall(async (request) => {
     const buyerRating = buyerRatingSnap.data();
     if (buyerRating.fromId !== buyerId || buyerRating.toId !== sellerId ||
         buyerRating.tradeId !== tradeId || !Number.isInteger(Number(buyerRating.rating)) ||
-        Number(buyerRating.rating) < 1 || Number(buyerRating.rating) > 5 ||
+        ![1, 5].includes(Number(buyerRating.rating)) ||
         typeof buyerRating.comment !== "string") {
       throw new HttpsError("failed-precondition", "購入者の評価データを確認できません");
     }
@@ -2921,8 +2955,18 @@ exports.finalizeBlindTradeRating = onCall(async (request) => {
       createdAt: FV.serverTimestamp(),
       deviceId
     };
-    const publicBuyerRating = { ...buyerRating, createdAt: FV.serverTimestamp() };
-    const publicSellerRating = { ...sellerRating, createdAt: FV.serverTimestamp() };
+    const publicBuyerRating = {
+      ...buyerRating,
+      ratingType: Number(buyerRating.rating) === 5 ? "good" : "bad",
+      tradeType: publicReviewTradeType(trade, sellerId),
+      createdAt: FV.serverTimestamp()
+    };
+    const publicSellerRating = {
+      ...sellerRating,
+      ratingType: rating === 5 ? "good" : "bad",
+      tradeType: publicReviewTradeType(trade, buyerId),
+      createdAt: FV.serverTimestamp()
+    };
     tx.create(sellerRatingRef, sellerRating);
     tx.create(buyerReviewRef, publicBuyerRating);
     tx.create(sellerReviewRef, publicSellerRating);

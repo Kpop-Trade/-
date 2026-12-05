@@ -2194,6 +2194,7 @@ body {
         <button id="mypage-login-btn" type="button" onclick="login()" class="shrink-0 bg-gradient-to-r from-purple-500 to-pink-500 text-white text-xs font-bold py-2 px-3.5 rounded-full shadow-sm hover:opacity-90 transition">ログイン</button>
       </div>
       </div>
+      <div id="mypage-trust-summary" class="hidden"></div>
       
                     <div id="guest-login-banner" class="flex items-center justify-between gap-3 bg-white/90 rounded-2xl p-4 border border-purple-200 shadow-sm mb-3">
                         <div class="min-w-0">
@@ -3279,6 +3280,21 @@ body {
         <p class="text-center text-gray-500 py-8">読み込み中...</p>
       </div>
     </div>
+
+    <div id="all-reviews-modal" class="fixed inset-0 hidden flex items-end justify-center bg-black/50 p-0 sm:items-center sm:p-4" style="position:fixed;inset:0;z-index:99990" onclick="if(event.target===this)window.closeAllReviews()">
+      <section class="flex max-h-[92vh] w-full max-w-md flex-col rounded-t-3xl bg-white p-4 shadow-2xl sm:rounded-3xl" role="dialog" aria-modal="true" aria-labelledby="all-reviews-title" style="padding-bottom:calc(16px + env(safe-area-inset-bottom))">
+        <header class="mb-3 flex shrink-0 items-center justify-between border-b border-gray-100 pb-3">
+          <h3 id="all-reviews-title" class="text-base font-black text-gray-900">すべての評価</h3>
+          <button type="button" onclick="window.closeAllReviews()" aria-label="閉じる" class="flex h-9 w-9 items-center justify-center rounded-full bg-gray-100 text-xl text-gray-600">×</button>
+        </header>
+        <div class="mb-3 grid shrink-0 grid-cols-3 gap-2">
+          <button type="button" data-review-filter="all" onclick="window.setAllReviewsFilter('all')" class="rounded-xl bg-gray-900 py-2.5 text-xs font-bold text-white">すべて</button>
+          <button type="button" data-review-filter="good" onclick="window.setAllReviewsFilter('good')" class="rounded-xl bg-gray-100 py-2.5 text-xs font-bold text-gray-700">😊 良い</button>
+          <button type="button" data-review-filter="bad" onclick="window.setAllReviewsFilter('bad')" class="rounded-xl bg-gray-100 py-2.5 text-xs font-bold text-gray-700">😞 残念</button>
+        </div>
+        <div id="all-reviews-list" class="min-h-0 flex-1 space-y-2 overflow-y-auto"></div>
+      </section>
+    </div>
   </div>
 
   <!-- 詳細モーダル -->
@@ -3584,10 +3600,9 @@ body {
         <button type="button" onclick="closeBuyerReceiptRatingModal()" aria-label="閉じる" class="flex h-9 w-9 items-center justify-center rounded-full bg-gray-100 text-xl text-gray-600">×</button>
       </div>
       <p class="text-xs text-gray-600">商品の受け取り確認と評価をまとめて送信します。</p>
-      <div class="grid grid-cols-3 gap-2">
-        <button type="button" data-buyer-rating="5" aria-pressed="false" onclick="setBuyerReceiptRating(5)" class="rounded-xl border border-gray-200 bg-white px-2 py-3 text-sm font-bold text-gray-700">良かった</button>
-        <button type="button" data-buyer-rating="3" aria-pressed="false" onclick="setBuyerReceiptRating(3)" class="rounded-xl border border-gray-200 bg-white px-2 py-3 text-sm font-bold text-gray-700">普通</button>
-        <button type="button" data-buyer-rating="1" aria-pressed="false" onclick="setBuyerReceiptRating(1)" class="rounded-xl border border-gray-200 bg-white px-2 py-3 text-sm font-bold text-gray-700">残念だった</button>
+      <div class="grid grid-cols-2 gap-2">
+        <button type="button" data-buyer-rating="5" aria-pressed="false" onclick="setBuyerReceiptRating(5)" class="rounded-xl border border-gray-200 bg-white px-2 py-3 text-sm font-bold text-gray-700">😊 良い</button>
+        <button type="button" data-buyer-rating="1" aria-pressed="false" onclick="setBuyerReceiptRating(1)" class="rounded-xl border border-gray-200 bg-white px-2 py-3 text-sm font-bold text-gray-700">😞 残念</button>
       </div>
       <textarea id="buyer-receipt-rating-comment" rows="3" maxlength="200" placeholder="評価コメント（任意）" class="w-full rounded-xl border border-gray-200 p-3 text-sm text-gray-800"></textarea>
       <button id="buyer-receipt-rating-submit" type="button" onclick="submitReview()" disabled class="w-full rounded-full bg-green-600 py-3 text-sm font-bold text-white disabled:cursor-not-allowed disabled:opacity-40">評価を送信する</button>
@@ -3726,6 +3741,7 @@ body {
       claimListingCampaignBonus: httpsCallable(getFunctions(app, "asia-northeast1"), "claimListingCampaignBonus"),
       claimRegistrationAndInviteBonus: httpsCallable(getFunctions(app, "asia-northeast1"), "claimRegistrationAndInviteBonus"),
       claimProfileBonus: httpsCallable(getFunctions(app, "asia-northeast1"), "claimProfileBonus"),
+      getPublicProfileStats: httpsCallable(getFunctions(app, "asia-northeast1"), "getPublicProfileStats"),
       enterPresentCampaign: httpsCallable(getFunctions(app, "asia-northeast1"), "enterPresentCampaign"),
       finishPresentCampaign: httpsCallable(getFunctions(app, "asia-northeast1"), "finishPresentCampaign", { timeout: 300000 }),
       setDoublePointDates: httpsCallable(getFunctions(app, "asia-northeast1"), "setDoublePointDates"),
@@ -5126,6 +5142,7 @@ window.ILLIT_CARD_ALBUMS = ILLIT_CARD_ALBUMS;
         scheduleTabWork(() => {
           fillMyPageHeader();
           window.renderRewards();
+          window.renderMyPageTrustSummary();
         });
       }
       if (tab === 'mycards') scheduleTabWork(() => openMyCardsPage());
@@ -5923,11 +5940,14 @@ window.ILLIT_CARD_ALBUMS = ILLIT_CARD_ALBUMS;
         const name = u.profile?.nickname || "名無し";
         const cancelHist = Array.isArray(u.cancelHistory) ? u.cancelHistory : [];
         const blocked = Array.isArray(u.blocked) ? u.blocked.length : 0;
-        let avg = 0, rc = reviewsSnap.size;
-        if (rc) {
-          let sum = 0; reviewsSnap.forEach(d => { sum += Number(d.data().rating) || 0; });
-          avg = sum / rc;
-        }
+        let goodRatings = 0, badRatings = 0;
+        reviewsSnap.forEach(d => {
+          const kind = profileRatingKind(d.data());
+          if (kind === "good") goodRatings++;
+          else if (kind === "bad") badRatings++;
+        });
+        const rc = goodRatings + badRatings;
+        const avg = rc ? (goodRatings * 5 + badRatings) / rc : 0;
         const trades = tradesSnap.docs.map(d => ({ id: d.id, ...d.data() }));
         const completed = trades.filter(t => t.status === "completed").length;
         const activeT = trades.filter(t => t.status === "negotiating" || t.status === "shipping").length;
@@ -8996,7 +9016,10 @@ window.ILLIT_CARD_ALBUMS = ILLIT_CARD_ALBUMS;
         const snap = await getDocs(query(collection(db, "reviews"), where("toId", "==", userId)));
         if (currentDetailIndex !== index) return;
         const el = document.getElementById("detail-rating"); if (snap.empty) { el.innerText = "評価なし"; return; }
-        let sum = 0; snap.forEach(d => { sum += d.data().rating || 0; }); el.innerText = "⭐ " + (sum / snap.size).toFixed(1) + "（" + snap.size + "）";
+        let good = 0, bad = 0;
+        snap.forEach(d => { const kind = profileRatingKind(d.data()); if (kind === "good") good++; else if (kind === "bad") bad++; });
+        const total = good + bad;
+        el.innerText = total ? `⭐ ${((good * 5 + bad) / total).toFixed(1)}（😊 ${good} / 😞 ${bad}）` : "評価なし";
       } catch(e){}
     }
 
@@ -9019,6 +9042,174 @@ window.ILLIT_CARD_ALBUMS = ILLIT_CARD_ALBUMS;
       const profileModal = document.getElementById("user-profile-modal");
       if (profileModal) profileModal.style.zIndex = "80";
     };
+    const profileReviewsByUid = window.__profileReviewsByUid || (window.__profileReviewsByUid = new Map());
+    function profileRatingKind(review) {
+      const type = String(review?.ratingType || "").toLowerCase();
+      if (["good", "positive", "良い"].includes(type)) return "good";
+      if (["bad", "negative", "残念"].includes(type)) return "bad";
+      const rating = Number(review?.rating);
+      if (!Number.isFinite(rating) || rating <= 0) return null;
+      return rating >= 3 ? "good" : "bad";
+    }
+    function profileReviewMillis(value) {
+      if (typeof value?.toMillis === "function") return value.toMillis();
+      if (Number.isFinite(value?.seconds)) return value.seconds * 1000;
+      if (value instanceof Date) return value.getTime();
+      if (typeof value === "number") return value;
+      const parsed = Date.parse(value || "");
+      return Number.isFinite(parsed) ? parsed : 0;
+    }
+    function profileRelativeDate(value) {
+      const millis = profileReviewMillis(value);
+      if (!millis) return "";
+      const days = Math.floor(Math.max(0, Date.now() - millis) / 86400000);
+      if (days < 1) return "今日";
+      if (days < 7) return `${days}日前`;
+      if (days < 30) return `${Math.floor(days / 7)}週間前`;
+      if (days < 365) return `${Math.floor(days / 30)}か月前`;
+      return `${Math.floor(days / 365)}年前`;
+    }
+    function profileReviewBadge(review) {
+      const kind = profileRatingKind(review);
+      return kind === "good"
+        ? `<span class="rounded-full bg-emerald-50 px-2 py-1 text-[11px] font-black text-emerald-800">😊 良い</span>`
+        : kind === "bad"
+          ? `<span class="rounded-full bg-rose-50 px-2 py-1 text-[11px] font-black text-rose-800">😞 残念</span>`
+          : `<span class="rounded-full bg-gray-100 px-2 py-1 text-[11px] font-bold text-gray-600">評価</span>`;
+    }
+    function profileReviewCard(review) {
+      const tradeType = ["購入", "出品", "交換"].includes(review.tradeType) ? review.tradeType : "取引";
+      const comment = String(review.comment || "").trim();
+      return `<article class="space-y-2 rounded-xl border border-gray-100 bg-white p-3">
+        <div class="flex flex-wrap items-center gap-2">${profileReviewBadge(review)}<span class="rounded-full bg-gray-100 px-2 py-1 text-[10px] font-bold text-gray-600">${tradeType}</span></div>
+        <p class="line-clamp-2 whitespace-pre-wrap break-words text-xs leading-relaxed text-gray-800">${escapeHtml(comment || "コメントなし")}</p>
+        <div class="flex items-center justify-between gap-2 text-[10px] text-gray-500"><span class="truncate">${escapeHtml(review.fromName || "取引相手")}</span><span class="shrink-0">${escapeHtml(profileRelativeDate(review.createdAt))}</span></div>
+      </article>`;
+    }
+    function profileTrustMarkup(userId, reviews, completedCount, reviewLoadError = "") {
+      const usable = reviewLoadError ? [] : reviews.filter((review) => profileRatingKind(review));
+      const good = usable.filter((review) => profileRatingKind(review) === "good").length;
+      const bad = usable.length - good;
+      const average = reviewLoadError ? "—" : usable.length ? ((good * 5 + bad) / usable.length).toFixed(1) : "-.-";
+      const highRate = reviewLoadError ? "—%" : usable.length ? `${Math.round(good / usable.length * 100)}%` : "-%";
+      const commentReviews = usable.filter((review) => String(review.comment || "").trim()).slice(0, 3);
+      const commentsHtml = reviewLoadError
+        ? `<p class="rounded-xl bg-red-50 px-3 py-4 text-center text-xs text-red-700">評価コメントを読み込めませんでした。</p>`
+        : commentReviews.length
+          ? commentReviews.map(profileReviewCard).join("")
+          : `<p class="rounded-xl bg-gray-50 px-3 py-4 text-center text-xs text-gray-500">まだ取引コメントはありません</p>`;
+      const countLabel = Number.isSafeInteger(completedCount) && completedCount >= 0 ? `${completedCount}件` : "--件";
+      return `<section class="space-y-3">
+        <div class="grid grid-cols-3 gap-2 rounded-2xl border border-indigo-100 bg-gradient-to-br from-white to-indigo-50 p-3 text-center shadow-sm">
+          <div class="min-w-0"><p class="text-[10px] font-bold text-gray-500">評価平均</p><p class="mt-1 truncate text-base font-black text-indigo-900">★ ${average}</p></div>
+          <div class="min-w-0 border-x border-indigo-100"><p class="text-[10px] font-bold text-gray-500">取引完了</p><p class="mt-1 truncate text-base font-black text-gray-900">${countLabel}</p></div>
+          <div class="min-w-0"><p class="text-[10px] font-bold text-gray-500">高評価率</p><p class="mt-1 truncate text-base font-black text-emerald-700">${highRate}</p><p class="mt-0.5 whitespace-nowrap text-[9px] font-bold text-gray-500">😊 ${reviewLoadError ? "-" : good} / 😞 ${reviewLoadError ? "-" : bad}</p></div>
+        </div>
+        <div class="space-y-2">
+          <h4 class="text-xs font-black text-gray-800">直近の取引コメント</h4>
+          ${commentsHtml}
+        </div>
+        <button type="button" onclick="window.openAllReviews('${escapeHtml(userId)}')" class="w-full rounded-xl border border-gray-200 bg-white py-3 text-xs font-bold text-indigo-800">すべての評価を見る（全${reviewLoadError ? "取得不可" : `${usable.length}件`}） ›</button>
+      </section>`;
+    }
+    async function fetchProfileReviews(userId) {
+      const snapshot = await getDocs(query(collection(db, "reviews"), where("toId", "==", userId)));
+      const reviews = snapshot.docs.map((item) => ({ id: item.id, ...item.data() }))
+        .sort((a, b) => profileReviewMillis(b.createdAt) - profileReviewMillis(a.createdAt));
+      profileReviewsByUid.set(userId, reviews);
+      return reviews;
+    }
+    async function fetchProfileCompletedCount(userId) {
+      const result = await rewardCalls.getPublicProfileStats({ uid: userId });
+      const count = Number(result?.data?.completedCount);
+      if (!Number.isSafeInteger(count) || count < 0) throw new Error("取引完了件数を取得できませんでした");
+      const tradeTypes = result?.data?.tradeTypes && typeof result.data.tradeTypes === "object"
+        ? result.data.tradeTypes
+        : {};
+      return { completedCount: count, tradeTypes };
+    }
+    window.renderMyPageTrustSummary = async function() {
+      const host = document.getElementById("mypage-trust-summary");
+      const uid = currentUser?.uid;
+      if (!host) return;
+      if (!uid) {
+        host.classList.add("hidden");
+        return;
+      }
+      host.classList.remove("hidden");
+      host.innerHTML = `<p class="rounded-xl bg-white/70 p-4 text-center text-xs text-gray-500">取引実績を読み込んでいます…</p>`;
+      const requestId = (window._myPageTrustRequestId || 0) + 1;
+      window._myPageTrustRequestId = requestId;
+      const [reviewsResult, countResult] = await Promise.allSettled([
+        fetchProfileReviews(uid),
+        fetchProfileCompletedCount(uid)
+      ]);
+      if (requestId !== window._myPageTrustRequestId || currentUser?.uid !== uid) return;
+      const reviews = reviewsResult.status === "fulfilled" ? reviewsResult.value : [];
+      if (reviewsResult.status === "rejected") console.error("My profile reviews failed to load:", reviewsResult.reason);
+      if (countResult.status === "rejected") console.error("My completed trade count failed to load:", countResult.reason);
+      if (countResult.status === "fulfilled") {
+        reviews.forEach((review) => {
+          if (!["購入", "出品", "交換"].includes(review.tradeType)) {
+            review.tradeType = countResult.value.tradeTypes[review.tradeId] || "取引";
+          }
+        });
+      }
+      host.innerHTML = profileTrustMarkup(
+        uid,
+        reviews,
+        countResult.status === "fulfilled" ? countResult.value.completedCount : null,
+        reviewsResult.status === "rejected"
+      );
+    };
+    window.closeAllReviews = function() {
+      const modal = document.getElementById("all-reviews-modal");
+      modal?.classList.add("hidden");
+      modal?.classList.remove("flex");
+    };
+    function renderAllReviewsList() {
+      const uid = window._allReviewsTargetUid;
+      const list = document.getElementById("all-reviews-list");
+      if (!list) return;
+      const reviews = profileReviewsByUid.get(uid) || [];
+      const filter = window._allReviewsFilter || "all";
+      const filtered = reviews.filter((review) => {
+        const kind = profileRatingKind(review);
+        return kind && (filter === "all" || kind === filter);
+      });
+      list.innerHTML = filtered.length
+        ? filtered.map(profileReviewCard).join("")
+        : `<p class="rounded-xl bg-gray-50 px-3 py-8 text-center text-xs text-gray-500">該当する評価はありません</p>`;
+      document.querySelectorAll("[data-review-filter]").forEach((button) => {
+        const active = button.dataset.reviewFilter === filter;
+        button.classList.toggle("bg-gray-900", active);
+        button.classList.toggle("text-white", active);
+        button.classList.toggle("bg-gray-100", !active);
+        button.classList.toggle("text-gray-700", !active);
+      });
+    }
+    window.setAllReviewsFilter = function(filter) {
+      if (!["all", "good", "bad"].includes(filter)) return;
+      window._allReviewsFilter = filter;
+      renderAllReviewsList();
+    };
+    window.openAllReviews = async function(userId) {
+      const modal = document.getElementById("all-reviews-modal");
+      const list = document.getElementById("all-reviews-list");
+      if (!modal || !list || !userId) return;
+      window._allReviewsTargetUid = userId;
+      window._allReviewsFilter = "all";
+      modal.classList.remove("hidden");
+      modal.classList.add("flex");
+      list.innerHTML = `<p class="py-8 text-center text-xs text-gray-500">評価を読み込んでいます…</p>`;
+      try {
+        if (!profileReviewsByUid.has(userId)) await fetchProfileReviews(userId);
+        if (window._allReviewsTargetUid === userId) renderAllReviewsList();
+      } catch (error) {
+        console.error("All profile reviews failed to load:", error);
+        list.innerHTML = `<p class="rounded-xl bg-red-50 px-3 py-6 text-center text-xs text-red-700">評価を読み込めませんでした。時間をおいて再度お試しください。</p>`;
+      }
+    };
     window.closeUserProfileModal = function() {
       const m = document.getElementById("user-profile-modal");
       if (m) { m.classList.add("hidden"); m.style.zIndex = ""; }
@@ -9028,23 +9219,26 @@ window.ILLIT_CARD_ALBUMS = ILLIT_CARD_ALBUMS;
       const modal = document.getElementById("user-profile-modal");
       const body = document.getElementById("user-profile-body");
       if (!modal || !body) return;
+      const requestId = (window._userProfileRequestId || 0) + 1;
+      window._userProfileRequestId = requestId;
       modal.classList.remove("hidden");
       body.innerHTML = `<p class="text-center text-gray-500 py-8">読み込み中...</p>`;
 
-      let avg = 0, count = 0, reviews = [];
-      try {
-        const snap = await getDocs(query(collection(db, "reviews"), where("toId", "==", userId)));
-        reviews = snap.docs.map(d => ({ id: d.id, ...d.data() }));
-        reviews.sort((a, b) => {
-          const ta = a.createdAt?.toMillis ? a.createdAt.toMillis() : (a.createdAt || 0);
-          const tb = b.createdAt?.toMillis ? b.createdAt.toMillis() : (b.createdAt || 0);
-          return tb - ta;
+      const [reviewsResult, countResult] = await Promise.allSettled([
+        fetchProfileReviews(userId),
+        fetchProfileCompletedCount(userId)
+      ]);
+      if (requestId !== window._userProfileRequestId) return;
+      const reviews = reviewsResult.status === "fulfilled" ? reviewsResult.value : [];
+      if (reviewsResult.status === "rejected") console.error("User profile reviews failed to load:", reviewsResult.reason);
+      if (countResult.status === "rejected") console.error("User profile completed trade count failed to load:", countResult.reason);
+      if (countResult.status === "fulfilled") {
+        reviews.forEach((review) => {
+          if (!["購入", "出品", "交換"].includes(review.tradeType)) {
+            review.tradeType = countResult.value.tradeTypes[review.tradeId] || "取引";
+          }
         });
-        count = reviews.length;
-        if (count) {
-          avg = reviews.reduce((s, r) => s + (Number(r.rating) || 0), 0) / count;
-        }
-      } catch (e) { console.warn("reviews load", e); }
+      }
 
       // 公開中の出品（クライアント側の allPosts から）
       const listings = (allPosts || []).filter(p => p.userId === userId && !isSoldPost(p) && !isExpired(p));
@@ -9057,30 +9251,16 @@ window.ILLIT_CARD_ALBUMS = ILLIT_CARD_ALBUMS;
         if (hit) photo = hit.userPhoto;
       }
 
-      const stars = (n) => {
-        const r = Math.round(Number(n) || 0);
-        return [1,2,3,4,5].map(i => i <= r ? "★" : "☆").join("");
-      };
-
       const avatarHtml = photo && isProfilePhotoSource(photo)
         ? `<img src="${photo}" class="w-14 h-14 rounded-full object-cover border-2 border-white shadow-md">`
         : `<div class="w-14 h-14 rounded-full bg-white/70 border border-white flex items-center justify-center text-2xl shadow-md">👤</div>`;
 
-      const reviewsHtml = reviews.length
-        ? reviews.slice(0, 30).map(r => {
-            const comment = (r.comment || "").trim();
-            const when = fmtTime(r.createdAt);
-            const from = r.fromName ? escapeHtml(r.fromName) : "取引相手";
-            return `<div class="bg-white/70 border border-white rounded-xl p-3 space-y-1">
-              <div class="flex justify-between items-center gap-2">
-                <span class="text-yellow-500 font-bold tracking-tight">${stars(r.rating)}</span>
-                <span class="text-[10px] text-gray-400">${escapeHtml(when)}</span>
-              </div>
-              <div class="text-[11px] text-gray-500">${from} さん</div>
-              ${comment ? `<div class="text-xs text-gray-800 leading-relaxed whitespace-pre-wrap">${escapeHtml(comment)}</div>` : `<div class="text-[11px] text-gray-400">コメントなし</div>`}
-            </div>`;
-          }).join("")
-        : `<p class="text-center text-gray-500 py-3 bg-white/40 rounded-xl">まだ評価がありません</p>`;
+      const trustSummary = profileTrustMarkup(
+        userId,
+        reviews,
+        countResult.status === "fulfilled" ? countResult.value.completedCount : null,
+        reviewsResult.status === "rejected"
+      );
 
       const listHtml = listings.length
         ? `<div class="grid grid-cols-2 gap-2">${listings.slice(0, 20).map(p => {
@@ -9099,13 +9279,9 @@ window.ILLIT_CARD_ALBUMS = ILLIT_CARD_ALBUMS;
           ${avatarHtml}
           <div class="min-w-0 flex-1">
             <div class="font-bold text-sm text-gray-900 truncate">${escapeHtml(profileName)}</div>
-            <div class="text-yellow-500 font-bold text-sm mt-0.5">${count ? ("⭐ " + avg.toFixed(1) + "（" + count + "件）") : "評価なし"}</div>
           </div>
         </div>
-        <div>
-          <div class="font-bold text-sm text-gray-800 mb-2">評価・コメント</div>
-          <div class="space-y-2">${reviewsHtml}</div>
-        </div>
+        ${trustSummary}
         <div>
           <div class="font-bold text-sm text-gray-800 mb-2">出品中（${listings.length}）</div>
           ${listHtml}
@@ -11597,12 +11773,9 @@ window.openAzukariApp = function() {
     function reviewFormHtml(buttonClass, heading = "相手を評価してください", submitLabel = "評価を送信して取引を完了する") {
       return `<div class="bg-white rounded-2xl p-4 border border-gray-200 space-y-3 shadow-md">
         <div class="text-xs font-medium text-gray-700 text-center">${escapeHtml(heading)}</div>
-        <div class="flex justify-center space-x-2">
-          <button type="button" data-star="1" onclick="setRating(1)" class="text-3xl text-gray-300">★</button>
-          <button type="button" data-star="2" onclick="setRating(2)" class="text-3xl text-gray-300">★</button>
-          <button type="button" data-star="3" onclick="setRating(3)" class="text-3xl text-gray-300">★</button>
-          <button type="button" data-star="4" onclick="setRating(4)" class="text-3xl text-gray-300">★</button>
-          <button type="button" data-star="5" onclick="setRating(5)" class="text-3xl text-gray-300">★</button>
+        <div class="grid grid-cols-2 gap-2">
+          <button type="button" data-star="5" aria-pressed="false" onclick="setRating(5)" class="rounded-xl border border-gray-200 bg-white px-3 py-2 text-sm font-bold text-gray-700">😊 良い</button>
+          <button type="button" data-star="1" aria-pressed="false" onclick="setRating(1)" class="rounded-xl border border-gray-200 bg-white px-3 py-2 text-sm font-bold text-gray-700">😞 残念</button>
         </div>
         <textarea id="review-comment" rows="2" maxlength="200" placeholder="任意：取引の感想コメント（相手のプロフィールに表示されます）" class="w-full liquid-glass-input rounded-xl p-2.5 text-xs text-gray-800"></textarea>
         <button type="button" id="review-submit-btn" onclick="submitReview()" class="${buttonClass}">${escapeHtml(submitLabel)}</button>
@@ -12375,6 +12548,7 @@ if(field==="received"){window.__localReceivedTrades=window.__localReceivedTrades
       selectedRating = 0;
     };
     window.setBuyerReceiptRating = function(rating) {
+      if (![1, 5].includes(Number(rating))) return;
       selectedRating = Number(rating);
       document.querySelectorAll("[data-buyer-rating]").forEach(button => {
         const selected = Number(button.dataset.buyerRating) === selectedRating;
@@ -12389,7 +12563,23 @@ if(field==="received"){window.__localReceivedTrades=window.__localReceivedTrades
       const submit = document.getElementById("buyer-receipt-rating-submit");
       if (submit) submit.disabled = selectedRating < 1;
     };
-    window.setRating = function(n) { selectedRating = n; document.querySelectorAll("[data-star]").forEach(b => b.className = "text-3xl transition drop-shadow-sm hover:scale-110 " + (Number(b.dataset.star) <= n ? "text-yellow-400" : "text-gray-300")); };
+    function getReviewTradeType(trade, recipientId) {
+      if (trade.kind === "group" || trade.isBuy === true || trade.isSell === true || trade.isBundleRequest === true) {
+        const buyerId = trade.isBuy === true ? trade.ownerId : trade.applicantId;
+        const sellerId = trade.isBuy === true ? trade.applicantId : trade.ownerId;
+        return recipientId === sellerId ? "出品" : "購入";
+      }
+      return "交換";
+    }
+    window.setRating = function(n) {
+      if (![1, 5].includes(Number(n))) return;
+      selectedRating = Number(n);
+      document.querySelectorAll("[data-star]").forEach(button => {
+        const selected = Number(button.dataset.star) === selectedRating;
+        button.setAttribute("aria-pressed", String(selected));
+        button.className = `rounded-xl border px-3 py-2 text-sm font-bold transition ${selected ? "border-indigo-600 bg-indigo-50 text-indigo-800" : "border-gray-200 bg-white text-gray-700"}`;
+      });
+    };
     window.submitReview = async function() {
       if (window._tradeReviewSubmitting) return;
       const trade = currentTrade;
@@ -12397,7 +12587,7 @@ if(field==="received"){window.__localReceivedTrades=window.__localReceivedTrades
         showToast("取引情報を読み込めませんでした", "error");
         return;
       }
-      if (selectedRating < 1) {
+      if (![1, 5].includes(selectedRating)) {
         showToast("評価を選んでください", "info");
         return;
       }
@@ -12515,6 +12705,8 @@ if(field==="received"){window.__localReceivedTrades=window.__localReceivedTrades
           fromName: getMyDisplayName(),
           toId: toId,
           rating: selectedRating,
+          ratingType: selectedRating === 5 ? "good" : "bad",
+          tradeType: getReviewTradeType(trade, toId),
           comment: comment,
           createdAt: serverTimestamp(),
           deviceId: getOrCreateDeviceId()
