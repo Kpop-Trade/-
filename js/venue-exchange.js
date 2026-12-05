@@ -1,0 +1,623 @@
+(function () {
+  "use strict";
+
+  const SLOT_MS = 10 * 60 * 1000;
+  const STORAGE_KEY = "kp_venue_exchange_checks_v1";
+  const publicPhotoCache = new Map();
+  const state = {
+    uid: "",
+    partnerUid: "",
+    promises: [],
+    partnerPromises: [],
+    listLoaded: false,
+    timer: null,
+    stream: null,
+    scanFrame: 0,
+    scanBusy: false,
+    detector: null,
+    lastSlot: null,
+    renderingSlot: null,
+    promiseLoadToken: 0
+  };
+
+  const escapeHtml = (value) => String(value ?? "").replace(/[&<>'"]/g, (char) => ({
+    "&": "&amp;", "<": "&lt;", ">": "&gt;", "'": "&#39;", '"': "&quot;"
+  })[char]);
+  const currentUser = () => window.currentUser || null;
+  const currentSlot = () => Math.floor(Date.now() / SLOT_MS);
+  const dbApi = () => ({
+    db: window.db,
+    collection: window.collection,
+    doc: window.doc,
+    getDocs: window.getDocs,
+    getDoc: window.getDoc,
+    query: window.query,
+    where: window.where,
+    limit: window.limit,
+    updateDoc: window.updateDoc,
+    serverTimestamp: window.serverTimestamp
+  });
+
+  function showMessage(message, isError = false) {
+    const element = document.getElementById("venue-scan-message");
+    if (!element) return;
+    element.textContent = message;
+    element.classList.toggle("hidden", !message);
+    element.classList.toggle("bg-amber-50", !isError);
+    element.classList.toggle("text-amber-800", !isError);
+    element.classList.toggle("bg-red-50", isError);
+    element.classList.toggle("text-red-700", isError);
+  }
+
+  function setQrStatus(message) {
+    const status = document.getElementById("venue-qr-status");
+    const canvas = document.getElementById("venue-my-qr");
+    if (status) {
+      status.textContent = message;
+      status.classList.toggle("hidden", !message);
+    }
+    if (canvas) canvas.classList.toggle("hidden", !!message);
+  }
+
+  function updateMyProfile() {
+    const user = currentUser();
+    const uid = user?.uid || "";
+    if (state.uid && state.uid !== uid) {
+      state.promises = [];
+      state.partnerPromises = [];
+      state.listLoaded = false;
+      state.partnerUid = "";
+    }
+    const name = document.getElementById("mypage-name")?.textContent?.trim() ||
+      user?.displayName || user?.email || "ユーザー";
+    const avatar = document.getElementById("venue-my-avatar");
+    const fallback = document.getElementById("venue-my-avatar-fallback");
+    const image = user?.photoURL || document.getElementById("mypage-avatar")?.src || "";
+    const nameEl = document.getElementById("venue-my-name");
+    if (nameEl) nameEl.textContent = name;
+    if (avatar && image && image !== location.href) {
+      avatar.src = image;
+      avatar.classList.remove("hidden");
+      fallback?.classList.add("hidden");
+    } else {
+      avatar?.classList.add("hidden");
+      fallback?.classList.remove("hidden");
+    }
+    state.uid = uid;
+  }
+
+  function loadScript(src, globalName) {
+    if (window[globalName]) return Promise.resolve();
+    return new Promise((resolve, reject) => {
+      const script = document.createElement("script");
+      const timeout = window.setTimeout(() => {
+        script.remove();
+        reject(new Error("QR機能を読み込めませんでした。通信状態をご確認ください。"));
+      }, 15000);
+      script.src = src;
+      script.async = true;
+      script.onload = () => {
+        window.clearTimeout(timeout);
+        window[globalName] ? resolve() : reject(new Error("QR機能を初期化できませんでした。"));
+      };
+      script.onerror = () => {
+        window.clearTimeout(timeout);
+        script.remove();
+        reject(new Error("QR機能を読み込めませんでした。通信状態をご確認ください。"));
+      };
+      document.head.appendChild(script);
+    });
+  }
+
+  async function renderQr(force = false) {
+    const user = currentUser();
+    const canvas = document.getElementById("venue-my-qr");
+    if (!user || !canvas) return;
+    const slot = currentSlot();
+    if (!force && state.lastSlot === slot && canvas.dataset.slot === String(slot)) return;
+    if (state.renderingSlot === slot) return;
+    state.renderingSlot = slot;
+    state.lastSlot = slot;
+    setQrStatus("QRコードを準備しています…");
+    try {
+      await loadScript("https://cdn.jsdelivr.net/npm/qrcode@1.5.3/build/qrcode.min.js", "QRCode");
+      const modal = document.getElementById("venue-exchange-modal");
+      if (currentUser()?.uid === user.uid && modal && !modal.classList.contains("hidden")) {
+        const payload = JSON.stringify({ app: "kpop-trade", type: "venue-exchange", uid: user.uid, slot });
+        await window.QRCode.toCanvas(canvas, payload, {
+          width: 280,
+          margin: 2,
+          color: { dark: "#111827", light: "#ffffff" }
+        });
+        canvas.dataset.slot = String(slot);
+        state.lastSlot = slot;
+        setQrStatus("");
+      }
+    } catch (error) {
+      setQrStatus(error?.message || "QRコードを表示できませんでした。");
+      console.error("Venue exchange QR rendering failed:", error);
+    } finally {
+      if (state.renderingSlot === slot) state.renderingSlot = null;
+    }
+  }
+
+  function updateCountdown() {
+    const remaining = SLOT_MS - (Date.now() % SLOT_MS);
+    const minutes = Math.floor(remaining / 60000);
+    const seconds = Math.floor((remaining % 60000) / 1000);
+    const countdown = document.getElementById("venue-qr-countdown");
+    if (countdown) countdown.textContent = `有効期限：残り ${minutes}分${String(seconds).padStart(2, "0")}秒（10分ごとに自動更新）`;
+    if (currentSlot() !== state.lastSlot) void renderQr(true);
+  }
+
+  function getChecks() {
+    try {
+      const checks = JSON.parse(localStorage.getItem(STORAGE_KEY) || "{}");
+      return checks && typeof checks === "object" ? checks : {};
+    } catch (error) {
+      console.error("Venue checklist could not be read:", error);
+      return {};
+    }
+  }
+
+  function isExchangePromise(trade, uid) {
+    if (!trade || !uid || trade.isSell === true || trade.isBuy === true || trade.isBundle === true ||
+        trade.isBundleRequest === true || trade.kind === "group") return false;
+    if (trade.status !== "shipping") return false;
+    const participants = Array.isArray(trade.participants) ? trade.participants : [trade.ownerId, trade.applicantId];
+    return participants.includes(uid) &&
+      [trade.ownerId, trade.applicantId].includes(uid) &&
+      [trade.ownerId, trade.applicantId].some((id) => id && id !== uid);
+  }
+
+  function safeImage(value) {
+    const image = String(value || "");
+    if (/^https:\/\/[^ ]+$/i.test(image) || /^data:image\/(?:jpeg|png|webp);base64,[a-z0-9+/=]+$/i.test(image)) return image;
+    return "";
+  }
+
+  function photoFromPost(post) {
+    return safeImage(post?.thumb || post?.photos?.[0]?.thumb || post?.photos?.[0]?.full || "");
+  }
+
+  function photoFromOffer(message) {
+    return safeImage(message?.image || message?.photo || message?.data || "");
+  }
+
+  function dateLabel(value) {
+    const date = value?.toDate ? value.toDate()
+      : Number.isFinite(value?.seconds) ? new Date(value.seconds * 1000)
+        : value ? new Date(value) : null;
+    if (!date || Number.isNaN(date.getTime())) return "";
+    return new Intl.DateTimeFormat("ja-JP", { month: "numeric", day: "numeric", hour: "2-digit", minute: "2-digit" }).format(date);
+  }
+
+  async function enrichPromise(trade, uid) {
+    const { db, doc, getDoc, collection, getDocs, query, where, limit } = dbApi();
+    let post = {};
+    let offerMessage = {};
+    let applicantPhoto = safeImage(trade.applicantPhoto || trade.applicantAvatar || "");
+    const reads = [];
+    if (trade.postId && getDoc && doc && db) {
+      reads.push(getDoc(doc(db, "posts", trade.postId)).then((snapshot) => {
+        if (snapshot.exists()) post = snapshot.data();
+      }));
+      reads.push(getDocs(query(
+        collection(db, "trades", trade.id, "messages"),
+        where("systemType", "==", "exchange_offer"),
+        limit(1)
+      )).then((snapshot) => {
+        offerMessage = snapshot.docs[0]?.data() || {};
+      }));
+    }
+    if (trade.ownerId === uid && trade.applicantId && !applicantPhoto && db && collection && getDocs && query && where && limit) {
+      if (!publicPhotoCache.has(trade.applicantId)) {
+        publicPhotoCache.set(trade.applicantId, getDocs(query(
+          collection(db, "posts"),
+          where("userId", "==", trade.applicantId),
+          limit(1)
+        )).then((snapshot) => safeImage(snapshot.docs[0]?.data()?.userPhoto || ""))
+          .catch((error) => {
+            console.warn("Exchange partner avatar could not be loaded:", error?.code || error);
+            return "";
+          }));
+      }
+      reads.push(publicPhotoCache.get(trade.applicantId).then((photo) => { applicantPhoto = photo; }));
+    }
+    const settled = await Promise.allSettled(reads);
+    settled.forEach((result) => {
+      if (result.status === "rejected") console.warn("Venue exchange details could not be loaded:", result.reason?.code || result.reason);
+    });
+    const isOwner = trade.ownerId === uid;
+    const ownerPhoto = photoFromPost(post) || safeImage(trade.ownerPhoto || trade.ownerAvatar || "");
+    const offerPhoto = photoFromOffer(offerMessage) || safeImage(trade.applicantPhoto || trade.applicantAvatar || "");
+    const giveName = isOwner
+      ? trade.postGive || post.give || "交換するトレカ"
+      : trade.exchangeOfferName || trade.postWant || post.want || "差し出しトレカ";
+    const receiveName = isOwner
+      ? trade.postWant || post.want || "希望トレカ"
+      : trade.postGive || post.give || "受け取るトレカ";
+    const giveMember = isOwner ? (trade.postMember || post.member) : (trade.exchangeOfferMember || "");
+    const receiveMember = isOwner ? "" : (trade.postMember || post.member);
+    const memo = String(trade.exchangeMemo || trade.memo || trade.note || post.exchangeMemo || "").replace(/\s+/g, " ").trim();
+    const partnerUid = isOwner ? trade.applicantId : trade.ownerId;
+    const partnerName = isOwner ? (trade.applicantName || "交換相手") : (trade.ownerName || post.userName || "交換相手");
+    const partnerPhoto = isOwner
+      ? applicantPhoto
+      : ownerPhoto;
+    return {
+      ...trade,
+      partnerUid,
+      partnerName,
+      partnerPhoto,
+      isOwner,
+      cardCount: Math.max(1, Array.isArray(trade.bundleIndexes) ? trade.bundleIndexes.length : Number(trade.bundleTotal) || 1),
+      giveName: [giveName, giveMember].filter(Boolean).join(" · "),
+      receiveName: [receiveName, receiveMember].filter(Boolean).join(" · "),
+      givePhoto: isOwner ? ownerPhoto : offerPhoto,
+      receivePhoto: isOwner ? offerPhoto : ownerPhoto,
+      memo,
+      meetingDate: dateLabel(trade.createdAt)
+    };
+  }
+
+  async function fetchPromises() {
+    const user = currentUser();
+    const { db, collection, getDocs, query, where } = dbApi();
+    if (!user || !db || !collection || !getDocs || !query || !where) throw new Error("交換予定を読み込めません。再読み込みしてください。");
+    const snapshot = await getDocs(query(
+      collection(db, "trades"),
+      where("participants", "array-contains", user.uid)
+    ));
+    const trades = snapshot.docs
+      .map((item) => ({ id: item.id, ...item.data() }))
+      .filter((trade) => isExchangePromise(trade, user.uid));
+    return Promise.all(trades.map((trade) => enrichPromise(trade, user.uid)));
+  }
+
+  function avatarMarkup(src, name, size = "h-11 w-11") {
+    const image = safeImage(src);
+    return image
+      ? `<img src="${escapeHtml(image)}" alt="" class="${size} shrink-0 rounded-full object-cover">`
+      : `<span class="${size} shrink-0 flex items-center justify-center rounded-full bg-indigo-100 text-lg font-black text-indigo-700">${escapeHtml((name || "交").slice(0, 1))}</span>`;
+  }
+
+  function itemMarkup(label, name, image, compact = false) {
+    const size = compact ? "h-12 w-12" : "h-16 w-16";
+    return `<div class="flex min-w-0 items-center gap-3">
+      ${safeImage(image) ? `<img src="${escapeHtml(image)}" alt="" class="${size} shrink-0 rounded-xl bg-gray-100 object-cover">` : `<span class="${size} shrink-0 flex items-center justify-center rounded-xl bg-gray-100 text-2xl">🃏</span>`}
+      <div class="min-w-0"><p class="${compact ? "text-[10px]" : "text-[11px]"} font-bold text-gray-500">${label}</p><p class="${compact ? "text-xs" : "text-sm"} mt-0.5 break-words font-bold text-gray-900">${escapeHtml(name)}</p></div>
+    </div>`;
+  }
+
+  function renderPromiseCard(trade, checklist = false) {
+    const checks = getChecks();
+    const checkKey = `${state.uid}:${trade.id}`;
+    const checked = checks[checkKey] === true;
+    const partner = `<button type="button" class="flex min-w-0 items-center gap-2 text-left" onclick="window.openVenueTrade('${escapeHtml(trade.id)}')">
+      ${avatarMarkup(trade.partnerPhoto, trade.partnerName, "h-10 w-10")}
+      <span class="min-w-0 truncate text-sm font-bold text-gray-900">${escapeHtml(trade.partnerName)}</span>
+      <span class="shrink-0 text-xs text-indigo-600">チャット ›</span>
+    </button>`;
+    const action = checklist
+      ? `<button type="button" onclick="window.toggleVenueChecklist('${escapeHtml(trade.id)}')" aria-pressed="${checked}" class="w-full rounded-xl ${checked ? "bg-emerald-600 text-white" : "bg-gray-100 text-gray-800"} py-3 text-sm font-black">${checked ? "✓ 持った！" : "○ 持った！"}</button>`
+      : `<button type="button" data-venue-complete="${escapeHtml(trade.id)}" onclick="window.completeVenueExchange('${escapeHtml(trade.id)}')" class="w-full rounded-xl bg-indigo-600 py-3 text-sm font-black text-white active:scale-[0.99]">受け渡し完了（交換完了にする）</button>`;
+    return `<article class="space-y-3 rounded-2xl border border-gray-200 bg-white p-3 shadow-sm ${checked && checklist ? "border-emerald-300 bg-emerald-50/40" : ""}">
+      <div class="flex items-center justify-between gap-2">${partner}${trade.meetingDate ? `<span class="shrink-0 text-[10px] text-gray-500">${escapeHtml(trade.meetingDate)}</span>` : ""}</div>
+      ${itemMarkup(checklist ? "会場に持っていくトレカ（あなたが渡すもの）" : "あなたが渡すトレカ", trade.giveName, trade.givePhoto)}
+      ${itemMarkup(checklist ? "相手からもらうトレカ" : "相手からもらうトレカ", trade.receiveName, trade.receivePhoto, true)}
+      ${trade.memo ? `<p class="truncate rounded-lg bg-gray-50 px-3 py-2 text-xs text-gray-600">メモ：${escapeHtml(trade.memo)}</p>` : ""}
+      ${action}
+    </article>`;
+  }
+
+  function updateTabCount() {
+    const button = document.getElementById("venue-tab-list");
+    if (button) button.textContent = `交換約束リスト（${state.promises.length}件）`;
+  }
+
+  function renderChecklist() {
+    const list = document.getElementById("venue-promises-list");
+    const summary = document.getElementById("venue-list-summary");
+    if (summary) {
+      const people = new Set(state.promises.map((trade) => trade.partnerUid)).size;
+      const cardCount = state.promises.reduce((total, trade) => total + trade.cardCount, 0);
+      summary.textContent = `会場に持っていくトレカ：合計 ${cardCount}枚（${people}人と約束中）`;
+    }
+    if (!list) return;
+    list.innerHTML = state.promises.length
+      ? state.promises.map((trade) => renderPromiseCard(trade, true)).join("")
+      : `<p class="rounded-2xl bg-gray-50 px-4 py-8 text-center text-sm font-bold text-gray-600">約束済みの交換予定はありません</p>`;
+  }
+
+  function renderPartnerPromises() {
+    const list = document.getElementById("venue-partner-promises");
+    if (!list) return;
+    if (!state.partnerUid) {
+      list.innerHTML = "";
+      return;
+    }
+    const matches = state.partnerPromises;
+    list.innerHTML = matches.length
+      ? matches.map((trade) => renderPromiseCard(trade, false)).join("")
+      : `<p class="rounded-2xl bg-gray-50 px-4 py-6 text-center text-sm font-bold leading-relaxed text-gray-600">このユーザーとの約束済みの交換予定は見つかりませんでした</p>`;
+  }
+
+  async function loadPromises(partnerUid = "") {
+    const requestToken = ++state.promiseLoadToken;
+    const list = partnerUid
+      ? document.getElementById("venue-partner-promises")
+      : document.getElementById("venue-promises-list");
+    if (list) list.innerHTML = `<p class="py-6 text-center text-sm text-gray-500">交換予定を読み込んでいます…</p>`;
+    try {
+      const promises = await fetchPromises();
+      if (requestToken !== state.promiseLoadToken) return;
+      state.promises = promises;
+      state.listLoaded = true;
+      updateTabCount();
+      renderChecklist();
+      state.partnerPromises = partnerUid
+        ? state.promises.filter((trade) => trade.partnerUid === partnerUid)
+        : [];
+      if (partnerUid) {
+        renderPartnerPromises();
+      } else {
+        state.partnerPromises = state.partnerUid
+          ? state.promises.filter((trade) => trade.partnerUid === state.partnerUid)
+          : [];
+        renderPartnerPromises();
+      }
+      showMessage("");
+    } catch (error) {
+      if (requestToken !== state.promiseLoadToken) return;
+      console.error("Venue exchange promises could not be loaded:", error);
+      if (list) list.innerHTML = `<p class="rounded-xl bg-red-50 p-4 text-center text-sm font-bold text-red-700">${escapeHtml(error?.message || "交換予定を読み込めませんでした。")}</p>`;
+    }
+  }
+
+  window.openVenueExchange = function () {
+    const user = currentUser();
+    if (!user?.uid) {
+      window.showToast?.("会場交換を使うにはログインしてください", "info");
+      if (typeof window.login === "function") window.login();
+      return;
+    }
+    updateMyProfile();
+    window.stopVenueQrScanner();
+    state.promises = [];
+    state.partnerPromises = [];
+    state.partnerUid = "";
+    state.listLoaded = false;
+    updateTabCount();
+    showMessage("");
+    const partnerList = document.getElementById("venue-partner-promises");
+    if (partnerList) partnerList.innerHTML = "";
+    const modal = document.getElementById("venue-exchange-modal");
+    if (!modal) return;
+    document.body.appendChild(modal);
+    modal.style.setProperty("position", "fixed", "important");
+    modal.style.setProperty("inset", "0", "important");
+    modal.style.setProperty("z-index", "99999", "important");
+    modal.classList.remove("hidden");
+    state.lastSlot = null;
+    void renderQr(true);
+    updateCountdown();
+    if (state.timer) clearInterval(state.timer);
+    state.timer = window.setInterval(updateCountdown, 1000);
+    window.setVenueExchangeTab("qr");
+  };
+
+  window.closeVenueExchange = function () {
+    document.getElementById("venue-exchange-modal")?.classList.add("hidden");
+    if (state.timer) clearInterval(state.timer);
+    state.timer = null;
+    window.stopVenueQrScanner();
+  };
+
+  window.setVenueExchangeTab = function (tab) {
+    const isList = tab === "list";
+    document.getElementById("venue-tab-qr")?.classList.toggle("bg-gray-900", !isList);
+    document.getElementById("venue-tab-qr")?.classList.toggle("text-white", !isList);
+    document.getElementById("venue-tab-qr")?.classList.toggle("bg-gray-100", isList);
+    document.getElementById("venue-tab-qr")?.classList.toggle("text-gray-700", isList);
+    document.getElementById("venue-tab-list")?.classList.toggle("bg-gray-900", isList);
+    document.getElementById("venue-tab-list")?.classList.toggle("text-white", isList);
+    document.getElementById("venue-tab-list")?.classList.toggle("bg-gray-100", !isList);
+    document.getElementById("venue-tab-list")?.classList.toggle("text-gray-700", !isList);
+    document.getElementById("venue-qr-panel")?.classList.toggle("hidden", isList);
+    document.getElementById("venue-list-panel")?.classList.toggle("hidden", !isList);
+    if (isList && !state.listLoaded) void loadPromises();
+    if (isList) window.stopVenueQrScanner();
+  };
+
+  window.refreshVenueQr = function () {
+    state.lastSlot = null;
+    void renderQr(true);
+  };
+
+  window.refreshVenuePromises = function () {
+    state.listLoaded = false;
+    void loadPromises();
+  };
+
+  window.toggleVenueChecklist = function (tradeId) {
+    const checks = getChecks();
+    const key = `${state.uid}:${tradeId}`;
+    if (checks[key]) delete checks[key];
+    else checks[key] = true;
+    try {
+      localStorage.setItem(STORAGE_KEY, JSON.stringify(checks));
+    } catch (error) {
+      console.error("Venue checklist could not be saved:", error);
+      window.showToast?.("持ち物チェックを保存できませんでした", "error");
+      return;
+    }
+    renderChecklist();
+  };
+
+  window.openVenueTrade = function (tradeId) {
+    window.closeVenueExchange();
+    if (typeof window.openTrade === "function") window.openTrade(tradeId);
+  };
+
+  window.completeVenueExchange = async function (tradeId) {
+    const user = currentUser();
+    const { db, doc, updateDoc, serverTimestamp } = dbApi();
+    const trade = state.partnerPromises.find((item) => item.id === tradeId && item.partnerUid === state.partnerUid);
+    if (!user?.uid || !trade || ![trade.ownerId, trade.applicantId].includes(user.uid) ||
+        !db || !doc || !updateDoc || !serverTimestamp) {
+      window.showToast?.("交換予定を確認できません。QRを読み取り直してください。", "error");
+      return;
+    }
+    const button = Array.from(document.querySelectorAll("[data-venue-complete]"))
+      .find((element) => element.dataset.venueComplete === tradeId);
+    if (button) {
+      button.disabled = true;
+      button.textContent = "完了を保存しています…";
+    }
+    try {
+      await updateDoc(doc(db, "trades", tradeId), {
+        status: "completed",
+        [`received.${user.uid}`]: true,
+        venueExchangeCompletedBy: user.uid,
+        venueExchangeCompletedAt: serverTimestamp(),
+        updatedAt: serverTimestamp()
+      });
+      state.promises = state.promises.filter((item) => item.id !== tradeId);
+      state.partnerPromises = state.partnerPromises.filter((item) => item.id !== tradeId);
+      updateTabCount();
+      renderChecklist();
+      renderPartnerPromises();
+      window.closeVenueExchange();
+      window.showToast?.("交換完了！取引画面で評価をお願いします", "success");
+      if (typeof window.openTrade === "function") {
+        window.openTrade(tradeId);
+        window.setTimeout(() => {
+          document.getElementById("room-review-slot")?.scrollIntoView({ behavior: "smooth", block: "center" });
+        }, 500);
+      }
+    } catch (error) {
+      console.error("Venue exchange completion failed:", error);
+      window.showToast?.("交換完了を保存できませんでした。通信状態をご確認ください。", "error");
+      if (button) {
+        button.disabled = false;
+        button.textContent = "受け渡し完了（交換完了にする）";
+      }
+    }
+  };
+
+  function parseVenueQr(raw) {
+    try {
+      const data = JSON.parse(raw);
+      if (data?.app !== "kpop-trade" || data?.type !== "venue-exchange" ||
+          typeof data.uid !== "string" || !data.uid || !Number.isSafeInteger(data.slot)) {
+        return { error: "会場交換用ではないQRコードです。" };
+      }
+      const slot = currentSlot();
+      if (data.slot < slot - 1) {
+        return { error: "⚠️ このQRコードは有効期限切れ（10分経過）です。相手に最新のQRを表示してもらってください" };
+      }
+      if (data.slot > slot || data.uid === currentUser()?.uid) {
+        return { error: "このQRコードは読み取れません。相手の最新のQRを確認してください。" };
+      }
+      return { uid: data.uid };
+    } catch {
+      return { error: "QRコードを読み取れませんでした。もう一度お試しください。" };
+    }
+  }
+
+  function handleScannedQr(raw) {
+    const result = parseVenueQr(raw);
+    window.stopVenueQrScanner();
+    if (result.error) {
+      showMessage(result.error, true);
+      return;
+    }
+    state.partnerUid = result.uid;
+    state.promises = [];
+    state.partnerPromises = [];
+    showMessage("約束した交換予定を確認しています…");
+    void loadPromises(result.uid);
+  }
+
+  async function scanFrame() {
+    if (!state.stream) return;
+    const video = document.getElementById("venue-camera-video");
+    if (!video || video.readyState < video.HAVE_ENOUGH_DATA || state.scanBusy) {
+      state.scanFrame = requestAnimationFrame(scanFrame);
+      return;
+    }
+    state.scanBusy = true;
+    try {
+      let raw = "";
+      if (state.detector) {
+        const codes = await state.detector.detect(video);
+        raw = codes?.[0]?.rawValue || "";
+      } else if (window.jsQR) {
+        const canvas = document.createElement("canvas");
+        canvas.width = video.videoWidth;
+        canvas.height = video.videoHeight;
+        const context = canvas.getContext("2d", { willReadFrequently: true });
+        context.drawImage(video, 0, 0, canvas.width, canvas.height);
+        raw = window.jsQR(context.getImageData(0, 0, canvas.width, canvas.height).data, canvas.width, canvas.height)?.data || "";
+      }
+      if (raw) {
+        handleScannedQr(raw);
+        return;
+      }
+    } catch (error) {
+      console.warn("Venue QR scan frame failed:", error);
+    } finally {
+      state.scanBusy = false;
+    }
+    state.scanFrame = requestAnimationFrame(scanFrame);
+  }
+
+  window.startVenueQrScanner = async function () {
+    if (!navigator.mediaDevices?.getUserMedia) {
+      showMessage("この端末ではカメラを利用できません。HTTPS接続をご確認ください。", true);
+      return;
+    }
+    window.stopVenueQrScanner();
+    showMessage("カメラを起動しています…");
+    try {
+      if ("BarcodeDetector" in window && typeof window.BarcodeDetector.getSupportedFormats === "function") {
+        try {
+          const supported = await window.BarcodeDetector.getSupportedFormats();
+          if (supported.includes("qr_code")) state.detector = new window.BarcodeDetector({ formats: ["qr_code"] });
+        } catch {
+          state.detector = null;
+        }
+      }
+      if (!state.detector) await loadScript("https://cdn.jsdelivr.net/npm/jsqr@1.4.0/dist/jsQR.min.js", "jsQR");
+      state.stream = await navigator.mediaDevices.getUserMedia({ video: { facingMode: { ideal: "environment" } }, audio: false });
+      const video = document.getElementById("venue-camera-video");
+      if (!video) throw new Error("カメラ画面を準備できませんでした。");
+      video.srcObject = state.stream;
+      await video.play();
+      document.getElementById("venue-camera-box")?.classList.remove("hidden");
+      document.getElementById("venue-scan-start")?.classList.add("hidden");
+      showMessage("QRコードを枠内に合わせてください");
+      state.scanFrame = requestAnimationFrame(scanFrame);
+    } catch (error) {
+      window.stopVenueQrScanner();
+      showMessage(error?.message || "カメラを起動できませんでした。カメラの使用を許可してください。", true);
+      console.error("Venue QR camera could not start:", error);
+    }
+  };
+
+  window.stopVenueQrScanner = function () {
+    if (state.scanFrame) cancelAnimationFrame(state.scanFrame);
+    state.scanFrame = 0;
+    state.scanBusy = false;
+    if (state.stream) state.stream.getTracks().forEach((track) => track.stop());
+    state.stream = null;
+    const video = document.getElementById("venue-camera-video");
+    if (video) {
+      video.pause();
+      video.srcObject = null;
+    }
+    document.getElementById("venue-camera-box")?.classList.add("hidden");
+    document.getElementById("venue-scan-start")?.classList.remove("hidden");
+  };
+})();

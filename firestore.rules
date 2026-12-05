@@ -713,6 +713,32 @@ service cloud.firestore {
           );
       }
 
+      function validVenueExchangeCompletion() {
+        let changed = request.resource.data.diff(resource.data).affectedKeys();
+        return !changed.hasAny(['venueExchangeCompletedBy', 'venueExchangeCompletedAt'])
+          || (
+            changed.hasOnly([
+              'status',
+              'received',
+              'venueExchangeCompletedBy',
+              'venueExchangeCompletedAt',
+              'updatedAt'
+            ])
+            && resource.data.status == 'shipping'
+            && request.resource.data.status == 'completed'
+            && resource.data.get('isBuy', false) != true
+            && resource.data.get('isSell', false) != true
+            && resource.data.get('isBundle', false) != true
+            && resource.data.get('isBundleRequest', false) != true
+            && resource.data.get('kind', '') != 'group'
+            && request.auth.uid in resource.data.participants
+            && request.resource.data.venueExchangeCompletedBy == request.auth.uid
+            && request.resource.data.venueExchangeCompletedAt == request.time
+            && request.resource.data.get('received', {}).get(request.auth.uid, false) == true
+            && request.resource.data.get('received', {}).diff(resource.data.get('received', {})).affectedKeys().hasOnly([request.auth.uid])
+          );
+      }
+
       function blindBuyerRatingPath() {
         return /databases/$(database)/documents/trades/$(tradeId)/ratings/$(managedPaymentBuyerId());
       }
@@ -927,6 +953,8 @@ service cloud.firestore {
               'buyerRated',
               'sellerRated',
               'ratingsRevealed',
+              'venueExchangeCompletedBy',
+              'venueExchangeCompletedAt',
               'disputed',
               'cancelRequest',
               'cancelAgreed',
@@ -973,11 +1001,13 @@ service cloud.firestore {
                     resource.data.get('paymentFlowVersion', 0) == 1 &&
                     request.resource.data.paymentStatus == 'unlocked_completed' &&
                     request.resource.data.get('received', {}).get(managedPaymentBuyerId(), false) == true
-                    )
+                    ) ||
+                    validVenueExchangeCompletion()
                   ))
                 )
               )
             )
+            && validVenueExchangeCompletion()
             && validBlindRatingFields()
             && validManagedPaymentFields()
             && validListingPaymentDisclosure()
