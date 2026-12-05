@@ -2859,23 +2859,92 @@ exports.getPublicProfileStats = onCall(async (request) => {
   if (!uid || uid.length > 128 || /[\/\s]/.test(uid)) {
     throw new HttpsError("invalid-argument", "ユーザーIDを確認してください");
   }
-  const trades = await db.collection("trades")
-    .where("participants", "array-contains", uid)
-    .select("status", "isBuy", "isSell", "isBundleRequest", "kind", "ownerId", "applicantId")
-    .get();
-  const reviews = await db.collection("reviews")
-    .where("toId", "==", uid)
-    .select("tradeId")
-    .get();
+  const follows = db.collection("profile_follows");
+  const viewerUid = request.auth?.uid || "";
+  const followId = viewerUid
+    ? createHash("sha256").update(`${viewerUid}\0${uid}`).digest("hex")
+    : "";
+  const [trades, reviews, followers, following, listings, userSnapshot, followSnapshot] = await Promise.all([
+    db.collection("trades")
+      .where("participants", "array-contains", uid)
+      .select("status", "isBuy", "isSell", "isBundleRequest", "kind", "ownerId", "applicantId")
+      .get(),
+    db.collection("reviews")
+      .where("toId", "==", uid)
+      .select("tradeId")
+      .get(),
+    follows.where("followingUid", "==", uid).count().get(),
+    follows.where("followerUid", "==", uid).count().get(),
+    db.collection("posts").where("userId", "==", uid).count().get(),
+    db.collection("users").doc(uid).get(),
+    viewerUid ? follows.doc(followId).get() : Promise.resolve(null)
+  ]);
   const reviewedTradeIds = new Set(reviews.docs.map((review) => review.data().tradeId).filter(Boolean));
   const tradeTypes = new Map();
   trades.docs.forEach((snapshot) => {
     if (reviewedTradeIds.has(snapshot.id)) tradeTypes.set(snapshot.id, publicReviewTradeType(snapshot.data(), uid));
   });
+  const profile = userSnapshot.exists && userSnapshot.get("profile") && typeof userSnapshot.get("profile") === "object"
+    ? userSnapshot.get("profile")
+    : {};
+  const displayName = typeof profile.nickname === "string" ? profile.nickname.trim().slice(0, 80) : "";
+  const avatarUrl = profile.photoUpdatedAt && typeof profile.photo === "string" &&
+    (/^https:\/\/\S+$/i.test(profile.photo) || /^data:image\/(?:jpeg|png|webp|gif);base64,[A-Za-z0-9+/=]+$/i.test(profile.photo))
+    ? profile.photo
+    : "";
   return {
     completedCount: trades.docs.reduce((count, trade) =>
       count + (["completed", "done"].includes(trade.data().status) ? 1 : 0), 0),
-    tradeTypes: Object.fromEntries(tradeTypes)
+    tradeTypes: Object.fromEntries(tradeTypes),
+    displayName,
+    avatarUrl,
+    bio: typeof profile.bio === "string" ? profile.bio.trim().slice(0, 500) : "",
+    followerCount: followers.data().count,
+    followingCount: following.data().count,
+    listingCount: listings.data().count,
+    isFollowing: !!followSnapshot?.exists
+  };
+});
+
+exports.setPublicProfileFollow = onCall(async (request) => {
+  const followerUid = request.auth?.uid;
+  const followingUid = typeof request.data?.uid === "string" ? request.data.uid.trim() : "";
+  if (!followerUid) throw new HttpsError("unauthenticated", "ログインしてください");
+  if (!followingUid || followingUid.length > 128 || /[\/\s]/.test(followingUid)) {
+    throw new HttpsError("invalid-argument", "ユーザーIDを確認してください");
+  }
+  if (followerUid === followingUid) {
+    throw new HttpsError("failed-precondition", "自分自身はフォローできません");
+  }
+  if (typeof request.data?.following !== "boolean") {
+    throw new HttpsError("invalid-argument", "フォロー状態を確認してください");
+  }
+  const targetUser = await db.collection("users").doc(followingUid).get();
+  if (!targetUser.exists) throw new HttpsError("not-found", "プロフィールが見つかりません");
+
+  const followId = createHash("sha256").update(`${followerUid}\0${followingUid}`).digest("hex");
+  const followRef = db.collection("profile_follows").doc(followId);
+  await db.runTransaction(async (transaction) => {
+    const snapshot = await transaction.get(followRef);
+    if (request.data.following && !snapshot.exists) {
+      transaction.create(followRef, {
+        followerUid,
+        followingUid,
+        createdAt: FV.serverTimestamp()
+      });
+    } else if (!request.data.following && snapshot.exists) {
+      transaction.delete(followRef);
+    }
+  });
+
+  const [followers, following] = await Promise.all([
+    db.collection("profile_follows").where("followingUid", "==", followingUid).count().get(),
+    db.collection("profile_follows").where("followerUid", "==", followerUid).count().get()
+  ]);
+  return {
+    isFollowing: request.data.following,
+    followerCount: followers.data().count,
+    followingCount: following.data().count
   };
 });
 

@@ -602,6 +602,11 @@ service cloud.firestore {
       }
     }
 
+    // Follow edges are only accessed through authenticated Cloud Functions.
+    match /profile_follows/{followId} {
+      allow read, write: if false;
+    }
+
     // ===== trades =====
     match /trades/{tradeId} {
       function managedPaymentBuyerId() {

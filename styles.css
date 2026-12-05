@@ -1142,6 +1142,16 @@
     #detail-actions button { width: 100%; height: 48px; border-radius: 999px !important; background: #ff4d4f !important; color: #fff !important; font-weight: 700; box-shadow: 0 10px 24px rgba(0,0,0,0.18) !important; }
     #detail-actions button.bg-white\/80, #detail-actions button.bg-red-50, #detail-actions button.bg-teal-50 { background: #fff !important; color: #333 !important; border: 1px solid #eee; margin-top: 8px; }
     #detail-like-btn, #detail-comment-btn { width: auto; height: 32px; background: transparent !important; color: #444 !important; border: 0; border-radius: 999px !important; box-shadow: none !important; padding: 0 8px; font-size: 14px; font-weight: 500; gap: 4px; }
+    #user-profile-modal {
+      transform: translateX(100%);
+      transition: transform .28s cubic-bezier(.22, 1, .36, 1);
+      touch-action: pan-y;
+      will-change: transform;
+    }
+    #user-profile-modal.profile-visible { transform: translateX(0); }
+    @media (prefers-reduced-motion: reduce) {
+      #user-profile-modal { transition-duration: .01ms; }
+    }
 
     @keyframes uiRise {
       from { opacity: 0; transform: translateY(10px); }

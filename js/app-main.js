@@ -78,6 +78,7 @@ function ensureMyPageLoginButton(user) {
       claimRegistrationAndInviteBonus: httpsCallable(getFunctions(app, "asia-northeast1"), "claimRegistrationAndInviteBonus"),
       claimProfileBonus: httpsCallable(getFunctions(app, "asia-northeast1"), "claimProfileBonus"),
       getPublicProfileStats: httpsCallable(getFunctions(app, "asia-northeast1"), "getPublicProfileStats"),
+      setPublicProfileFollow: httpsCallable(getFunctions(app, "asia-northeast1"), "setPublicProfileFollow"),
       enterPresentCampaign: httpsCallable(getFunctions(app, "asia-northeast1"), "enterPresentCampaign"),
       finishPresentCampaign: httpsCallable(getFunctions(app, "asia-northeast1"), "finishPresentCampaign", { timeout: 300000 }),
       setDoublePointDates: httpsCallable(getFunctions(app, "asia-northeast1"), "setDoublePointDates"),
@@ -3372,6 +3373,7 @@ window.triggerHeartPop = function(button) {
       const s = userData.profile || {};
       pendingProfilePhoto = null;
       document.getElementById("profile-nickname").value = s.nickname || getMyDisplayName();
+      document.getElementById("profile-bio").value = s.bio || "";
       const pp = document.getElementById("profile-paypay"); if (pp) pp.value = s.paypay || "";
       document.getElementById("profile-name").value = s.name || getMyDisplayName();
       document.getElementById("profile-zip").value = s.zip ? formatProfileZipDisplay(s.zip) : "";
@@ -3441,7 +3443,8 @@ window.triggerHeartPop = function(button) {
         if (!/^\d{3}-?\d{4}$/.test(shippingPatch.zip)) return /* alert hidden */ console.log("郵便番号は7桁の数字で入力してください。（例: 123-4567）");
       } else if (profileSection === "basic") {
         p = {
-          nickname: document.getElementById("profile-nickname").value.trim()
+          nickname: document.getElementById("profile-nickname").value.trim(),
+          bio: document.getElementById("profile-bio").value.trim().slice(0, 500)
         };
         if (pendingProfilePhoto !== null) {
           p.photo = pendingProfilePhoto; // "" の場合は写真削除
@@ -4452,6 +4455,7 @@ window.login = function() { if (typeof window.loginWithGoogle === "function") re
         profileDataServerConfirmedUid = null;
       }
       currentUser = user; window.currentUser = currentUser; window.currentUser = currentUser; window.currentUser = currentUser;
+      window.openProfileFromDeepLink?.(user);
       const loginBtn = document.getElementById("login-btn"), userProfile = document.getElementById("user-profile");
       if (user) {
         if (dailyBonusRequestUid !== user.uid) {
@@ -7116,11 +7120,17 @@ window.renderHomeThemeSections = function(entries, cardHtmlById) {
     window.updateSellerFollowButton = function(sellerId) {
       const button = document.getElementById("detail-follow-btn");
       if (!button) return;
+      if (currentUser?.uid === sellerId) {
+        button.classList.add("hidden");
+        return;
+      }
+      button.classList.remove("hidden");
       let followed = [];
       try { followed = JSON.parse(localStorage.getItem("kpop_trade_followed_sellers") || "[]"); } catch (error) {
         console.warn("Follow list could not be read:", error);
       };
-      const isFollowed = followed.includes(sellerId);
+      const cachedState = window._publicProfileFollowStateByUid?.[sellerId];
+      const isFollowed = typeof cachedState === "boolean" ? cachedState : followed.includes(sellerId);
       button.setAttribute("aria-pressed", String(isFollowed));
       button.className = `inline-flex shrink-0 items-center gap-1.5 rounded-xl border px-3 py-2 text-xs font-bold ${
         isFollowed ? "border-gray-100 bg-gray-100 text-gray-800" : "border-gray-200 bg-white text-gray-700"
@@ -7129,20 +7139,37 @@ window.renderHomeThemeSections = function(entries, cardHtmlById) {
         ? '<svg class="h-3.5 w-3.5" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.5" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="m5 12 4 4L19 6"/></svg><span>フォロー中</span>'
         : '<span aria-hidden="true">＋</span><span>フォロー</span>';
     }
-    window.toggleSellerFollow = function() {
+    window.toggleSellerFollow = async function() {
       const post = allPosts.find(item => item.id === window._currentDetailPostId);
       if (!post || !post.userId) return;
+      if (post.userId === currentUser?.uid) return;
+      if (!currentUser) {
+        showToast("フォローするにはログインしてください", "info");
+        return;
+      }
+      const button = document.getElementById("detail-follow-btn");
+      if (button) button.disabled = true;
       try {
-        const key = "kpop_trade_followed_sellers";
-        const followed = JSON.parse(localStorage.getItem(key) || "[]");
-        const next = followed.includes(post.userId)
-          ? followed.filter(id => id !== post.userId)
-          : [...followed, post.userId];
-        localStorage.setItem(key, JSON.stringify(next));
+        const currentlyFollowing = window._publicProfileFollowStateByUid?.[post.userId] ??
+          (() => {
+            try { return JSON.parse(localStorage.getItem("kpop_trade_followed_sellers") || "[]").includes(post.userId); }
+            catch (error) { console.warn("Follow list could not be read:", error); return false; }
+          })();
+        const result = await rewardCalls.setPublicProfileFollow({ uid: post.userId, following: !currentlyFollowing });
+        const isFollowing = result.data?.isFollowing === true;
+        window._publicProfileFollowStateByUid = window._publicProfileFollowStateByUid || {};
+        window._publicProfileFollowStateByUid[post.userId] = isFollowing;
+        window.syncPublicProfileFollowCache(post.userId, isFollowing);
+        if (window._publicProfileState?.userId === post.userId) {
+          window._publicProfileState.isFollowing = isFollowing;
+          window._publicProfileState.followerCount = Number(result.data?.followerCount) || 0;
+        }
         window.updateSellerFollowButton(post.userId);
       } catch (error) {
-        console.error("Could not save seller follow state:", error);
-        showToast("フォロー設定を保存できませんでした", "error");
+        console.error("Seller follow update failed:", error);
+        showToast("フォロー状態を更新できませんでした。時間をおいて再度お試しください。", "error");
+      } finally {
+        if (button) button.disabled = false;
       }
     };
 
@@ -7553,8 +7580,6 @@ window.renderHomeThemeSections = function(entries, cardHtmlById) {
       const otherName = currentUser.uid === t.ownerId ? t.applicantName : t.ownerName;
       if (!otherId) return;
       openUserProfile(otherId, otherName || "相手", "");
-      const profileModal = document.getElementById("user-profile-modal");
-      if (profileModal) profileModal.style.zIndex = "80";
     };
     const profileReviewsByUid = window.__profileReviewsByUid || (window.__profileReviewsByUid = new Map());
     function profileRatingKind(review) {
@@ -7626,6 +7651,355 @@ window.renderHomeThemeSections = function(entries, cardHtmlById) {
         <button type="button" onclick="window.openAllReviews('${escapeHtml(userId)}')" class="w-full rounded-xl border border-gray-200 bg-white py-3 text-xs font-bold text-indigo-800">すべての評価を見る（全${reviewLoadError ? "取得不可" : `${usable.length}件`}） ›</button>
       </section>`;
     }
+    window.publicProfileRatingMarkup = function(userId, reviews, loadError = false) {
+      const usable = loadError ? [] : reviews.filter((review) => profileRatingKind(review));
+      const good = usable.filter((review) => profileRatingKind(review) === "good").length;
+      const bad = usable.length - good;
+      const average = usable.length ? (good * 5 + bad) / usable.length : 0;
+      const stars = Array.from({ length: 5 }, (_, index) => {
+        const fill = Math.round(Math.max(0, Math.min(1, average - index)) * 100);
+        return `<span style="background:linear-gradient(90deg,#FFB800 ${fill}%,#D1D5DB ${fill}%);background-clip:text;-webkit-background-clip:text;-webkit-text-fill-color:transparent">★</span>`;
+      }).join("");
+      const count = loadError ? "—" : usable.length.toLocaleString("ja-JP");
+      const scoreLabel = usable.length ? `評価平均 ${average.toFixed(1)} / 5` : "評価なし";
+      return `<button type="button" onclick="window.openAllReviews('${escapeHtml(userId)}')" class="inline-flex cursor-pointer items-center gap-1.5 text-left" aria-label="${loadError ? "評価件数を読み込めませんでした" : `${scoreLabel}、${usable.length}件。評価詳細を開く`}">
+        <span class="inline-flex items-center gap-px text-[15px] leading-none" role="img" aria-label="${scoreLabel}">${stars}</span>
+        <span class="text-sm font-bold text-blue-600">${count}</span>
+      </button>`;
+    };
+    window.loadPublicProfileListingsPage = async function() {
+      const state = window._publicProfileState;
+      if (!state || state.loading || (!state.hasMore && !state.loadError)) return;
+      state.loading = true;
+      state.loadError = false;
+      window.renderPublicProfileListings();
+      try {
+        const constraints = [collection(db, "posts"), where("userId", "==", state.userId)];
+        if (state.cursor) constraints.push(startAfter(state.cursor));
+        constraints.push(limit(30));
+        const snapshot = await getDocs(query(...constraints));
+        const merged = new Map(state.listings.map((post) => [post.id, post]));
+        snapshot.docs.forEach((postDoc) => merged.set(postDoc.id, { id: postDoc.id, ...postDoc.data() }));
+        state.listings = [...merged.values()];
+        state.cursor = snapshot.docs[snapshot.docs.length - 1] || state.cursor;
+        state.hasMore = snapshot.docs.length === 30;
+      } catch (error) {
+        console.error("Public profile listings failed to load:", error);
+        state.loadError = true;
+        showToast("出品一覧を読み込めませんでした。再度お試しください。", "error");
+      } finally {
+        state.loading = false;
+        window.renderPublicProfileListings();
+      }
+    };
+    window.renderPublicProfileListings = function() {
+      const state = window._publicProfileState;
+      const host = document.getElementById("public-profile-listings");
+      if (!state || !host) return;
+      const list = state.listings.filter((post) => !state.activeOnly ||
+        (!isSoldPost(post) && !isExpired(post) && post.status !== "closed" && post.status !== "cancelled"));
+      list.sort((a, b) => {
+        if (state.sort === "newest") return profileReviewMillis(b.createdAt || b.updatedAt) - profileReviewMillis(a.createdAt || a.updatedAt);
+        const scoreA = Math.max(0, Number(a.likesCount) || 0) * 4 + Math.max(0, Number(a.viewsCount) || 0);
+        const scoreB = Math.max(0, Number(b.likesCount) || 0) * 4 + Math.max(0, Number(b.viewsCount) || 0);
+        return scoreB - scoreA || profileReviewMillis(b.createdAt || b.updatedAt) - profileReviewMillis(a.createdAt || a.updatedAt);
+      });
+      const count = document.getElementById("public-profile-visible-count");
+      if (count) count.textContent = list.length.toLocaleString("ja-JP");
+      const footer = document.getElementById("public-profile-listings-footer");
+      if (footer) {
+        footer.innerHTML = state.loading || state.hasMore || state.loadError
+          ? `<button type="button" onclick="window.loadPublicProfileListingsPage()" ${state.loading ? "disabled" : ""} class="rounded-full border border-gray-200 bg-white px-4 py-2 text-xs font-bold text-gray-700 disabled:opacity-50">${state.loading ? "読み込み中..." : state.loadError ? "再読み込み" : "さらに表示"}</button>`
+          : "";
+      }
+      const checked = document.getElementById("public-profile-active-only");
+      if (checked) checked.checked = state.activeOnly;
+      document.querySelectorAll("[data-public-profile-sort]").forEach((button) => {
+        const active = button.dataset.publicProfileSort === state.sort;
+        button.setAttribute("aria-pressed", String(active));
+        button.className = `rounded-full px-3 py-1.5 text-[11px] font-bold transition ${
+          active ? "bg-gray-900 text-white" : "bg-gray-100 text-gray-600"
+        }`;
+      });
+      if (!list.length) {
+        host.innerHTML = `<p class="col-span-3 py-10 text-center text-xs text-gray-500">${state.loading ? "出品を読み込んでいます…" : state.activeOnly ? "販売中の商品はありません" : "出品商品はありません"}</p>`;
+        return;
+      }
+      host.innerHTML = list.map((post) => {
+        const name = String(post.give || post.title || post.member || "商品");
+        const priceValue = Number(post.price || post.startPrice || post.startingPrice || 0);
+        const priceLabel = priceValue > 0 ? `¥${priceValue.toLocaleString("ja-JP")}` : "交換";
+        const photo = String(post.thumb || "");
+        const hasPhoto = /^(data:image\/|https?:\/\/)/i.test(photo);
+        const liked = (userData.likes || []).includes(post.id);
+        const sold = isSoldPost(post);
+        return `<article class="relative aspect-square min-w-0 overflow-hidden rounded-xl border border-gray-200 bg-gray-100">
+          ${hasPhoto ? `<img src="${escapeHtml(photo)}" alt="" loading="lazy" decoding="async" class="absolute inset-0 h-full w-full object-cover">` : `<div class="absolute inset-0 flex items-center justify-center bg-gray-100 text-3xl text-gray-300">🃏</div>`}
+          <button type="button" onclick="window.openPublicProfileListing('${escapeHtml(post.id)}')" aria-label="${escapeHtml(name)}の詳細を開く" class="absolute inset-0 z-[1]"></button>
+          ${sold ? `<span class="home-post-sold-ribbon pointer-events-none z-[3]">SOLD</span>` : ""}
+          <button type="button" onclick="event.stopPropagation(); const op=window.toggleDetailLikeFromCard('${escapeHtml(post.id)}'); if(op&&op.finally)op.finally(()=>window.renderPublicProfileListings()); setTimeout(()=>window.renderPublicProfileListings(),250)" aria-label="${liked ? "いいねを解除" : "いいね"}" aria-pressed="${liked}" class="absolute right-2 top-2 z-10 flex h-8 w-8 items-center justify-center rounded-full bg-black/35 text-white">
+            <svg class="h-5 w-5" viewBox="0 0 24 24" fill="${liked ? "#ff2d55" : "none"}" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M20.8 4.9a5.5 5.5 0 0 0-7.8 0L12 5.9l-1-1a5.5 5.5 0 0 0-7.8 7.8L12 21l8.8-8.3a5.5 5.5 0 0 0 0-7.8Z"/></svg>
+          </button>
+          <div class="pointer-events-none absolute inset-x-0 bottom-0 z-[2] bg-gradient-to-t from-black/75 to-transparent px-2 pb-2 pt-8">
+            <p class="line-clamp-2 text-[10px] font-bold leading-snug text-white">${escapeHtml(name)}</p>
+            <span class="mt-1 inline-flex rounded-full bg-white/95 px-2 py-0.5 text-[10px] font-black text-gray-900">${escapeHtml(priceLabel)}</span>
+          </div>
+        </article>`;
+      }).join("");
+    };
+    window.setPublicProfileSort = function(sort) {
+      if (!["recommended", "newest"].includes(sort) || !window._publicProfileState) return;
+      window._publicProfileState.sort = sort;
+      window.renderPublicProfileListings();
+    };
+    window.setPublicProfileActiveOnly = function(activeOnly) {
+      if (!window._publicProfileState) return;
+      window._publicProfileState.activeOnly = !!activeOnly;
+      window.renderPublicProfileListings();
+    };
+    window.togglePublicProfileBio = function() {
+      const bio = document.getElementById("public-profile-bio");
+      const button = document.getElementById("public-profile-bio-toggle");
+      if (!bio || !button) return;
+      const expanded = bio.dataset.expanded === "true";
+      bio.dataset.expanded = String(!expanded);
+      bio.classList.toggle("line-clamp-3", expanded);
+      button.textContent = expanded ? "...さらに表示" : "閉じる";
+    };
+    window.openPublicProfileListing = function(postId) {
+      const statePost = window._publicProfileState?.listings.find((post) => post.id === postId);
+      if (!statePost) return;
+      let index = allPosts.findIndex((post) => post.id === postId);
+      if (index < 0) {
+        allPosts.unshift(statePost);
+        index = 0;
+      }
+      window.closeUserProfileModal();
+      setTimeout(() => {
+        const currentIndex = allPosts.findIndex((post) => post.id === postId);
+        if (currentIndex >= 0) window.openDetailModal(currentIndex);
+      }, 300);
+    };
+    window.syncPublicProfileFollowCache = function(uid, isFollowing) {
+      try {
+        const key = "kpop_trade_followed_sellers";
+        const current = JSON.parse(localStorage.getItem(key) || "[]");
+        const next = new Set(Array.isArray(current) ? current : []);
+        if (isFollowing) next.add(uid);
+        else next.delete(uid);
+        localStorage.setItem(key, JSON.stringify([...next]));
+      } catch (error) {
+        console.warn("Public profile follow cache could not be updated:", error);
+      }
+    };
+    window.getPublicProfileFollowCache = function(uid) {
+      try {
+        const current = JSON.parse(localStorage.getItem("kpop_trade_followed_sellers") || "[]");
+        return Array.isArray(current) && current.includes(uid);
+      } catch (error) {
+        console.warn("Follow list could not be read:", error);
+        return false;
+      }
+    };
+    window.togglePublicProfileFollow = async function() {
+      const state = window._publicProfileState;
+      const button = document.getElementById("public-profile-follow");
+      if (!state || !button) return;
+      if (!currentUser) {
+        showToast("フォローするにはログインしてください", "info");
+        return;
+      }
+      const targetUid = state.userId;
+      const isFollowing = !state.isFollowing;
+      button.disabled = true;
+      try {
+        const result = await rewardCalls.setPublicProfileFollow({ uid: targetUid, following: isFollowing });
+        state.isFollowing = !!result.data?.isFollowing;
+        state.followerCount = Number(result.data?.followerCount) || 0;
+        window._publicProfileFollowStateByUid = window._publicProfileFollowStateByUid || {};
+        window._publicProfileFollowStateByUid[targetUid] = state.isFollowing;
+        window.syncPublicProfileFollowCache(targetUid, state.isFollowing);
+        const count = document.getElementById("public-profile-followers");
+        if (count) count.textContent = state.followerCount.toLocaleString("ja-JP");
+        const followingCount = document.getElementById("public-profile-following");
+        if (followingCount && targetUid === currentUser.uid) {
+          followingCount.textContent = Number(result.data?.followingCount || 0).toLocaleString("ja-JP");
+        }
+        button.innerHTML = state.isFollowing
+          ? '<svg class="h-4 w-4" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="m5 12 4 4L19 6"/></svg><span>フォロー中</span>'
+          : '<span aria-hidden="true">＋</span><span>フォローする</span>';
+        button.setAttribute("aria-pressed", String(state.isFollowing));
+        button.className = `inline-flex w-full items-center justify-center gap-2 rounded-xl border px-3 py-2.5 text-xs font-bold ${
+          state.isFollowing ? "border-gray-300 bg-white text-gray-800" : "border-gray-300 bg-white text-gray-800"
+        }`;
+      } catch (error) {
+        console.error("Public profile follow update failed:", error);
+        showToast("フォロー状態を更新できませんでした。時間をおいて再度お試しください。", "error");
+      } finally {
+        button.disabled = false;
+      }
+    };
+    window.editPublicProfile = function() {
+      window.closeUserProfileModal();
+      setTimeout(() => window.openProfileModal?.("basic"), 300);
+    };
+    window.previewMyPublicProfile = function() {
+      if (!currentUser) {
+        showToast("プロフィールを表示するにはログインしてください", "info");
+        return;
+      }
+      window.openUserProfile(currentUser.uid, getMyDisplayName(), window.getAppProfilePhoto?.() || "");
+    };
+    window.shareUserProfile = async function() {
+      const target = window._profileTarget;
+      if (!target?.id) return;
+      const url = new URL(window.location.href);
+      url.searchParams.set("profile", target.id);
+      const shareData = { title: `${target.name || "ユーザー"}さんのプロフィール`, url: url.toString() };
+      try {
+        if (navigator.share) await navigator.share(shareData);
+        else {
+          let copied = false;
+          if (navigator.clipboard?.writeText) {
+            try {
+              await navigator.clipboard.writeText(shareData.url);
+              copied = true;
+            } catch (error) {
+              console.warn("Clipboard API could not copy the profile URL:", error);
+            }
+          }
+          if (!copied) {
+            const input = document.createElement("textarea");
+            input.value = shareData.url;
+            input.setAttribute("readonly", "");
+            input.style.position = "fixed";
+            input.style.opacity = "0";
+            document.body.appendChild(input);
+            try {
+              input.select();
+              copied = document.execCommand("copy");
+            } finally {
+              input.remove();
+            }
+          }
+          if (!copied) throw new Error("URLをコピーできませんでした");
+          showToast("プロフィールURLをコピーしました", "success");
+        }
+      } catch (error) {
+        if (error?.name === "AbortError") return;
+        console.error("Profile sharing failed:", error);
+        showToast("プロフィールを共有できませんでした", "error");
+      }
+    };
+    window.openProfileFromDeepLink = function(user) {
+      const authUid = user?.uid || "";
+      const authChanged = window._profileAuthUid !== authUid;
+      if (!authChanged && window._publicProfileDeepLinkHandled) return;
+      window._profileAuthUid = authUid;
+      const params = new URLSearchParams(location.search);
+      const userId = params.get("profile");
+      if (userId && !window._publicProfileDeepLinkHandled) {
+        window._publicProfileDeepLinkHandled = true;
+        const post = allPosts.find((item) => item.userId === userId);
+        const name = user?.uid === userId ? getMyDisplayName() : post?.userName || "ユーザー";
+        const photo = user?.uid === userId ? (window.getAppProfilePhoto?.() || "") : post?.userPhoto || "";
+        window.openUserProfile(userId, name, photo);
+        return;
+      }
+      const modal = document.getElementById("user-profile-modal");
+      const target = window._profileTarget;
+      if (authChanged && modal && !modal.classList.contains("hidden") && target?.id) {
+        const post = allPosts.find((item) => item.userId === target.id);
+        const name = user?.uid === target.id ? getMyDisplayName() : post?.userName || target.name || "ユーザー";
+        const photo = user?.uid === target.id ? (window.getAppProfilePhoto?.() || "") : post?.userPhoto || "";
+        window.openUserProfile(target.id, name, photo);
+      }
+    };
+    window.renderPublicProfilePage = function({
+      userId, profileName, photo, listings, reviews, profileStats, reviewLoadError, statsLoadError
+    }) {
+      const body = document.getElementById("user-profile-body");
+      if (!body) return;
+      const isSelf = userId === currentUser?.uid;
+      const stats = profileStats || {};
+      const ratingReviews = reviewLoadError ? [] : reviews.filter((review) => profileRatingKind(review));
+      const good = ratingReviews.filter((review) => profileRatingKind(review) === "good").length;
+      const bad = ratingReviews.length - good;
+      const average = ratingReviews.length ? (good * 5 + bad) / ratingReviews.length : 0;
+      const completed = Number.isSafeInteger(stats.completedCount) ? stats.completedCount : null;
+      const bio = String(stats.bio || (isSelf ? userData.profile?.bio || "" : "")).trim().slice(0, 500);
+      const avatar = photo && isProfilePhotoSource(photo)
+        ? `<img src="${escapeHtml(photo)}" alt="" class="h-[72px] w-[72px] shrink-0 rounded-full border border-gray-200 object-cover">`
+        : `<div class="flex h-[72px] w-[72px] shrink-0 items-center justify-center rounded-full border border-gray-200 bg-gray-100 text-3xl">👤</div>`;
+      const badges = [
+        ratingReviews.length >= 5 && average >= 4.5
+          ? `<span class="inline-flex items-center gap-1 rounded-full border border-blue-100 bg-blue-50 px-2.5 py-1 text-[11px] font-bold text-blue-700">★ 高評価</span>`
+          : "",
+        completed !== null && completed >= 10
+          ? `<span class="inline-flex items-center gap-1 rounded-full border border-gray-200 bg-gray-50 px-2.5 py-1 text-[11px] font-bold text-gray-700">✓ 取引実績 ${completed.toLocaleString("ja-JP")}件</span>`
+          : ""
+      ].filter(Boolean).join("");
+      const followButton = isSelf
+        ? `<button type="button" onclick="window.editPublicProfile()" class="inline-flex w-full items-center justify-center rounded-xl border border-gray-300 bg-white px-3 py-2.5 text-xs font-bold text-gray-800">プロフィールを編集</button>`
+        : currentUser && statsLoadError
+          ? `<button type="button" disabled class="inline-flex w-full cursor-not-allowed items-center justify-center rounded-xl border border-gray-200 bg-gray-50 px-3 py-2.5 text-xs font-bold text-gray-400">フォロー状態を取得できません</button>`
+        : currentUser
+          ? `<button type="button" id="public-profile-follow" onclick="window.togglePublicProfileFollow()" aria-pressed="${!!stats.isFollowing}" class="inline-flex w-full items-center justify-center gap-2 rounded-xl border border-gray-300 bg-white px-3 py-2.5 text-xs font-bold text-gray-800">${stats.isFollowing ? '<svg class="h-4 w-4" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="m5 12 4 4L19 6"/></svg><span>フォロー中</span>' : '<span aria-hidden="true">＋</span><span>フォローする</span>'}</button>`
+          : `<button type="button" onclick="loginWithGoogle()" class="inline-flex w-full items-center justify-center rounded-xl border border-gray-300 bg-white px-3 py-2.5 text-xs font-bold text-gray-800">ログインしてフォロー</button>`;
+      const listingCount = (statsLoadError ? listings.length : Number(stats.listingCount ?? listings.length)).toLocaleString("ja-JP");
+      const followerCount = statsLoadError ? "—" : Number(stats.followerCount || 0).toLocaleString("ja-JP");
+      const followingCount = statsLoadError ? "—" : Number(stats.followingCount || 0).toLocaleString("ja-JP");
+      const bioHtml = bio
+        ? `<section class="mt-4"><p id="public-profile-bio" class="line-clamp-3 whitespace-pre-wrap break-words text-sm leading-relaxed text-gray-700">${escapeHtml(bio)}</p>${bio.length > 100 ? `<button id="public-profile-bio-toggle" type="button" onclick="window.togglePublicProfileBio()" class="mt-1 text-xs font-bold text-blue-600">...さらに表示</button>` : ""}</section>`
+        : "";
+      window._profileTarget = { id: userId, name: profileName };
+      window._publicProfileFollowStateByUid = window._publicProfileFollowStateByUid || {};
+      if (!statsLoadError) window._publicProfileFollowStateByUid[userId] = !!stats.isFollowing;
+      window._publicProfileState = {
+        userId, listings, activeOnly: true, sort: "recommended", loading: false, loadError: false, hasMore: true, cursor: null,
+        isFollowing: !!stats.isFollowing,
+        followerCount: statsLoadError ? 0 : Number(stats.followerCount) || 0
+      };
+      body.innerHTML = `
+        <div class="mx-auto max-w-2xl px-4 pb-6 pt-5">
+          <section class="flex items-center gap-4">
+            ${avatar}
+            <div class="min-w-0 flex-1">
+              <h3 class="truncate text-base font-black text-gray-900">${escapeHtml(profileName)}</h3>
+              <div class="mt-1">${window.publicProfileRatingMarkup(userId, reviews, reviewLoadError)}</div>
+              <div class="mt-2">${followButton}</div>
+            </div>
+          </section>
+          <section class="mt-5 grid grid-cols-3 divide-x divide-gray-200 border-y border-gray-100 py-3 text-center">
+            <div><strong class="block text-base font-black text-gray-900">${listingCount}</strong><span class="text-[11px] text-gray-500">出品</span></div>
+            <div><strong id="public-profile-followers" class="block text-base font-black text-gray-900">${followerCount}</strong><span class="text-[11px] text-gray-500">フォロワー</span></div>
+            <div><strong id="public-profile-following" class="block text-base font-black text-gray-900">${followingCount}</strong><span class="text-[11px] text-gray-500">フォロー中</span></div>
+          </section>
+          ${badges ? `<div class="mt-3 flex flex-wrap gap-2">${badges}</div>` : ""}
+          ${bioHtml}
+        </div>
+        <section class="border-t border-gray-200">
+          <div class="flex items-center justify-between gap-2 px-4 py-3">
+            <label class="inline-flex items-center gap-2 text-xs font-semibold text-gray-700"><input id="public-profile-active-only" type="checkbox" checked onchange="window.setPublicProfileActiveOnly(this.checked)" class="h-4 w-4 rounded border-gray-300 text-blue-600 focus:ring-blue-500">販売中のみ表示</label>
+            <div class="flex shrink-0 items-center gap-1">
+              <button type="button" data-public-profile-sort="recommended" onclick="window.setPublicProfileSort('recommended')" aria-pressed="true" class="rounded-full bg-gray-900 px-3 py-1.5 text-[11px] font-bold text-white">↑↓ おすすめ順</button>
+              <button type="button" data-public-profile-sort="newest" onclick="window.setPublicProfileSort('newest')" aria-pressed="false" class="rounded-full bg-gray-100 px-3 py-1.5 text-[11px] font-bold text-gray-600">新着順</button>
+            </div>
+          </div>
+          <div class="px-1">
+            <div id="public-profile-listings" class="grid grid-cols-3 gap-1"></div>
+          </div>
+          <div class="px-4 pt-3 text-[10px] text-gray-400"><span id="public-profile-visible-count">0</span>件を表示</div>
+          <div id="public-profile-listings-footer" class="flex justify-center px-4 pb-4"></div>
+        </section>
+        ${currentUser && !isSelf ? `<div class="mx-auto grid max-w-2xl grid-cols-2 gap-2 px-4 py-4">
+          <button type="button" onclick="blockUser(window._profileTarget.id, window._profileTarget.name)" class="rounded-xl border border-gray-200 bg-white py-2.5 text-sm text-gray-700">ブロック</button>
+          <button type="button" id="seller-notify-btn" onclick="toggleSellerNotify(window._profileTarget.id)" class="rounded-xl border border-gray-200 bg-white py-2.5 text-sm text-gray-800">${(userData.watchSellers || []).includes(userId) ? "通知オン" : "通知"}</button>
+        </div>` : ""}`;
+      window.renderPublicProfileListings();
+      window.loadPublicProfileListingsPage();
+    };
+
     async function fetchProfileReviews(userId) {
       const snapshot = await getDocs(query(collection(db, "reviews"), where("toId", "==", userId)));
       const reviews = snapshot.docs.map((item) => ({ id: item.id, ...item.data() }))
@@ -7635,12 +8009,31 @@ window.renderHomeThemeSections = function(entries, cardHtmlById) {
     }
     async function fetchProfileCompletedCount(userId) {
       const result = await rewardCalls.getPublicProfileStats({ uid: userId });
-      const count = Number(result?.data?.completedCount);
+      const data = result?.data || {};
+      const count = Number(data.completedCount);
       if (!Number.isSafeInteger(count) || count < 0) throw new Error("取引完了件数を取得できませんでした");
-      const tradeTypes = result?.data?.tradeTypes && typeof result.data.tradeTypes === "object"
-        ? result.data.tradeTypes
+      const followerCount = Number(data.followerCount);
+      const followingCount = Number(data.followingCount);
+      const listingCount = Number(data.listingCount);
+      if (!Number.isSafeInteger(followerCount) || followerCount < 0 ||
+          !Number.isSafeInteger(followingCount) || followingCount < 0 ||
+          !Number.isSafeInteger(listingCount) || listingCount < 0) {
+        throw new Error("公開プロフィール情報を取得できませんでした");
+      }
+      const tradeTypes = data.tradeTypes && typeof data.tradeTypes === "object"
+        ? data.tradeTypes
         : {};
-      return { completedCount: count, tradeTypes };
+      return {
+        completedCount: count,
+        tradeTypes,
+        followerCount,
+        followingCount,
+        listingCount,
+        isFollowing: data.isFollowing === true,
+        displayName: typeof data.displayName === "string" ? data.displayName.slice(0, 80) : "",
+        avatarUrl: typeof data.avatarUrl === "string" ? data.avatarUrl : "",
+        bio: typeof data.bio === "string" ? data.bio.slice(0, 500) : ""
+      };
     }
     window.renderMyPageTrustSummary = async function() {
       const host = document.getElementById("mypage-trust-summary");
@@ -7711,6 +8104,24 @@ window.renderHomeThemeSections = function(entries, cardHtmlById) {
       window._allReviewsFilter = filter;
       renderAllReviewsList();
     };
+    function renderAllReviewsSummary(reviews) {
+      const host = document.getElementById("all-reviews-summary");
+      if (!host) return;
+      const usable = reviews.filter((review) => profileRatingKind(review));
+      const good = usable.filter((review) => profileRatingKind(review) === "good").length;
+      const bad = usable.length - good;
+      const average = usable.length ? ((good * 5 + bad) / usable.length).toFixed(1) : "-.-";
+      const recent = usable.filter((review) => String(review.comment || "").trim()).slice(0, 3);
+      host.innerHTML = `<section class="rounded-2xl border border-gray-200 bg-gray-50 p-3">
+        <div class="grid grid-cols-3 text-center">
+          <div><p class="text-[10px] font-bold text-gray-500">評価平均</p><p class="mt-1 text-sm font-black text-gray-900">★ ${average}</p></div>
+          <div class="border-x border-gray-200"><p class="text-[10px] font-bold text-gray-500">😊 良い</p><p class="mt-1 text-sm font-black text-gray-900">${good.toLocaleString("ja-JP")}</p></div>
+          <div><p class="text-[10px] font-bold text-gray-500">😞 残念</p><p class="mt-1 text-sm font-black text-gray-900">${bad.toLocaleString("ja-JP")}</p></div>
+        </div>
+        <p class="mt-2 text-center text-[10px] text-gray-500">公開済み評価 ${usable.length.toLocaleString("ja-JP")}件</p>
+        ${recent.length ? `<div class="mt-3 space-y-2 border-t border-gray-200 pt-3"><h4 class="text-[11px] font-bold text-gray-700">直近の取引コメント</h4>${recent.map(profileReviewCard).join("")}</div>` : `<p class="mt-3 border-t border-gray-200 pt-3 text-center text-[11px] text-gray-500">まだ取引コメントはありません</p>`}
+      </section>`;
+    }
     window.openAllReviews = async function(userId) {
       const modal = document.getElementById("all-reviews-modal");
       const list = document.getElementById("all-reviews-list");
@@ -7726,25 +8137,68 @@ window.renderHomeThemeSections = function(entries, cardHtmlById) {
       window._allReviewsRequestId = requestId;
       try {
         if (!profileReviewsByUid.has(userId)) await fetchProfileReviews(userId);
-        if (requestId === window._allReviewsRequestId && window._allReviewsTargetUid === userId) renderAllReviewsList();
+        if (requestId === window._allReviewsRequestId && window._allReviewsTargetUid === userId) {
+          renderAllReviewsSummary(profileReviewsByUid.get(userId) || []);
+          renderAllReviewsList();
+        }
       } catch (error) {
         if (requestId !== window._allReviewsRequestId) return;
         console.error("All profile reviews failed to load:", error);
+        const summary = document.getElementById("all-reviews-summary");
+        if (summary) summary.innerHTML = `<p class="rounded-xl bg-red-50 px-3 py-4 text-center text-xs text-red-700">評価の概要を読み込めませんでした。</p>`;
         list.innerHTML = `<p class="rounded-xl bg-red-50 px-3 py-6 text-center text-xs text-red-700">評価を読み込めませんでした。時間をおいて再度お試しください。</p>`;
       }
     };
     window.closeUserProfileModal = function() {
       const m = document.getElementById("user-profile-modal");
-      if (m) { m.classList.add("hidden"); m.style.zIndex = ""; }
+      if (!m) return;
+      clearTimeout(window._profileCloseTimer);
+      window._userProfileRequestId = (window._userProfileRequestId || 0) + 1;
+      m.classList.remove("profile-visible");
+      window._profileCloseTimer = setTimeout(() => {
+        if (!m.classList.contains("profile-visible")) m.classList.add("hidden");
+      }, 300);
+      const url = new URL(location.href);
+      if (url.searchParams.get("profile") === window._profileTarget?.id) {
+        url.searchParams.delete("profile");
+        history.replaceState(history.state, "", url);
+        window._publicProfileDeepLinkHandled = false;
+      }
     };
     window.openUserProfile = async function(userId, displayName, photoUrl) {
       if (!userId) return;
       const modal = document.getElementById("user-profile-modal");
       const body = document.getElementById("user-profile-body");
       if (!modal || !body) return;
+      clearTimeout(window._profileCloseTimer);
+      document.body.appendChild(modal);
       const requestId = (window._userProfileRequestId || 0) + 1;
       window._userProfileRequestId = requestId;
+      window._profileTarget = { id: userId, name: displayName || "ユーザー" };
       modal.classList.remove("hidden");
+      modal.classList.remove("profile-visible");
+      void modal.offsetWidth;
+      requestAnimationFrame(() => {
+        if (requestId === window._userProfileRequestId) modal.classList.add("profile-visible");
+      });
+      if (!window._profileSwipeCloseBound) {
+        window._profileSwipeCloseBound = true;
+        let swipeStart = null;
+        modal.addEventListener("pointerdown", (event) => {
+          swipeStart = event.clientX <= 24 ? { x: event.clientX, y: event.clientY } : null;
+        });
+        modal.addEventListener("pointerup", (event) => {
+          if (!swipeStart) return;
+          const dx = event.clientX - swipeStart.x;
+          const dy = event.clientY - swipeStart.y;
+          swipeStart = null;
+          if (dx > 90 && Math.abs(dy) < 70) window.closeUserProfileModal();
+        });
+        modal.addEventListener("pointercancel", () => { swipeStart = null; });
+      }
+      const title = document.getElementById("user-profile-title");
+      if (title) title.textContent = "プロフィール";
+      body.scrollTop = 0;
       body.innerHTML = `<p class="text-center text-gray-500 py-8">読み込み中...</p>`;
 
       const [reviewsResult, countResult] = await Promise.allSettled([
@@ -7755,6 +8209,7 @@ window.renderHomeThemeSections = function(entries, cardHtmlById) {
       const reviews = reviewsResult.status === "fulfilled" ? reviewsResult.value : [];
       if (reviewsResult.status === "rejected") console.error("User profile reviews failed to load:", reviewsResult.reason);
       if (countResult.status === "rejected") console.error("User profile completed trade count failed to load:", countResult.reason);
+      let profileStats = countResult.status === "fulfilled" ? { ...countResult.value } : {};
       if (countResult.status === "fulfilled") {
         reviews.forEach((review) => {
           if (!["購入", "出品", "交換"].includes(review.tradeType)) {
@@ -7763,57 +8218,45 @@ window.renderHomeThemeSections = function(entries, cardHtmlById) {
         });
       }
 
-      // 公開中の出品（クライアント側の allPosts から）
-      const listings = (allPosts || []).filter(p => p.userId === userId && !isSoldPost(p) && !isExpired(p));
+      if (countResult.status === "fulfilled" && currentUser && currentUser.uid !== userId &&
+          !profileStats.isFollowing && window.getPublicProfileFollowCache(userId)) {
+        try {
+          const migration = await rewardCalls.setPublicProfileFollow({ uid: userId, following: true });
+          profileStats = { ...profileStats, isFollowing: true, followerCount: Number(migration.data?.followerCount) || profileStats.followerCount };
+        } catch (error) {
+          console.error("Legacy profile follow migration failed:", error);
+          profileStats.isFollowing = true;
+          showToast("以前のフォロー状態を同期できませんでした。", "error");
+        }
+      }
+      if (requestId !== window._userProfileRequestId) return;
+      if (currentUser && currentUser.uid !== userId && profileStats.isFollowing) {
+        window.syncPublicProfileFollowCache(userId, true);
+      }
+      window._publicProfileFollowStateByUid = window._publicProfileFollowStateByUid || {};
+      if (countResult.status === "fulfilled") window._publicProfileFollowStateByUid[userId] = !!profileStats.isFollowing;
+
+      const listings = (allPosts || []).filter(p => p.userId === userId);
 
       const isSelf = userId === currentUser?.uid;
-      const profileName = isSelf ? getMyDisplayName() : (displayName || "ユーザー");
-      let photo = isSelf ? getMyProfilePhoto() : (photoUrl || "");
+      const profileName = isSelf
+        ? getMyDisplayName()
+        : (displayName && displayName !== "ユーザー" ? displayName : profileStats.displayName || "ユーザー");
+      let photo = isSelf ? (window.getAppProfilePhoto?.() || profileStats.avatarUrl || "") : (profileStats.avatarUrl || photoUrl || "");
       if (!isSelf && (!photo || !isProfilePhotoSource(photo)) && listings.length) {
         const hit = listings.find(p => p.userPhoto && isProfilePhotoSource(p.userPhoto));
         if (hit) photo = hit.userPhoto;
       }
 
-      const avatarHtml = photo && isProfilePhotoSource(photo)
-        ? `<img src="${photo}" class="w-14 h-14 rounded-full object-cover border-2 border-white shadow-md">`
-        : `<div class="w-14 h-14 rounded-full bg-white/70 border border-white flex items-center justify-center text-2xl shadow-md">👤</div>`;
-
-      const trustSummary = profileTrustMarkup(
-        userId,
-        reviews,
-        countResult.status === "fulfilled" ? countResult.value.completedCount : null,
-        reviewsResult.status === "rejected"
-      );
-
-      const listHtml = listings.length
-        ? `<div class="grid grid-cols-2 gap-2">${listings.slice(0, 20).map(p => {
-            const price = (p.isSell || p.isBuy || p.kind === "group") && p.price != null
-              ? `<div class="text-[10px] font-bold text-pink-600">￥${Number(p.price).toLocaleString()}</div>` : "";
-            return `<button type="button" onclick="closeUserProfileModal(); const i=allPosts.findIndex(x=>x.id==='${escapeHtml(p.id)}'); if(i>=0) openDetailModal(i);" class="text-left bg-white/70 border border-white rounded-xl p-2.5 hover:bg-white transition space-y-1">
-              <div class="text-[11px] font-bold text-gray-900 line-clamp-2 leading-snug">${escapeHtml(p.give || "")}</div>
-              ${price}
-              <div class="text-[10px] text-gray-500">${escapeHtml(p.member || "")}</div>
-            </button>`;
-          }).join("")}</div>`
-        : `<p class="text-center text-gray-500 py-3 bg-white/40 rounded-xl">公開中の出品はありません</p>`;
-
-      body.innerHTML = `
-        <div class="flex items-center gap-3 bg-white/50 border border-white rounded-2xl p-3">
-          ${avatarHtml}
-          <div class="min-w-0 flex-1">
-            <div class="font-bold text-sm text-gray-900 truncate">${escapeHtml(profileName)}</div>
-          </div>
-        </div>
-        ${trustSummary}
-        <div>
-          <div class="font-bold text-sm text-gray-800 mb-2">出品中（${listings.length}）</div>
-          ${listHtml}
-        </div>
-        ${currentUser && currentUser.uid !== userId ? `<div class="grid grid-cols-2 gap-2">
-          <button type="button" onclick="blockUser(window._profileTarget.id, window._profileTarget.name)" class="py-2.5 rounded-full border border-gray-200 bg-white text-sm text-gray-700">ブロック</button>
-          <button type="button" id="seller-notify-btn" onclick="toggleSellerNotify(window._profileTarget.id)" class="py-2.5 rounded-full border border-gray-200 bg-white text-sm text-gray-800">${(userData.watchSellers || []).includes(userId) ? "通知オン" : "通知"}</button>
-        </div>` : ""}`;
-      window._profileTarget = { id: userId, name: profileName };
+      if (requestId === window._userProfileRequestId) {
+        window._profileTarget = { id: userId, name: profileName };
+        window.renderPublicProfilePage({
+          userId, profileName, photo, listings, reviews,
+          profileStats,
+          reviewLoadError: reviewsResult.status === "rejected",
+          statsLoadError: countResult.status === "rejected"
+        });
+      }
     };
 
     window.deletePost = async function(index) {

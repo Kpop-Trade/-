@@ -2198,6 +2198,7 @@ body {
       </div>
       </div>
       <div id="mypage-trust-summary" class="hidden"></div>
+      <button type="button" onclick="window.previewMyPublicProfile()" class="w-full rounded-xl border border-gray-200 bg-white px-4 py-3 text-left text-sm font-bold text-gray-800">公開プロフィールをプレビュー <span class="float-right text-gray-400">›</span></button>
       
                     <div id="guest-login-banner" class="flex items-center justify-between gap-3 bg-white/90 rounded-2xl p-4 border border-purple-200 shadow-sm mb-3">
                         <div class="min-w-0">
@@ -2876,6 +2877,7 @@ body {
       </div>
       <div id="profile-section-basic" class="space-y-3 text-xs md:text-sm hidden">
         <div><label class="block font-medium text-gray-700 mb-1">サイト内ニックネーム</label><input type="text" id="profile-nickname" maxlength="30" placeholder="例: 芋けんぴ推し" class="liquid-glass-input w-full rounded-xl p-2.5 text-gray-800"></div>
+        <div><label for="profile-bio" class="block font-medium text-gray-700 mb-1">自己紹介（公開プロフィールに表示）</label><textarea id="profile-bio" maxlength="500" rows="3" placeholder="好きなメンバーや取引についてご記入ください" class="liquid-glass-input w-full resize-y rounded-xl p-2.5 text-gray-800"></textarea></div>
         <div>
           <label class="block font-medium text-gray-700 mb-1">プロフィール写真</label>
           <div class="flex items-center space-x-3">
@@ -3272,17 +3274,19 @@ body {
     </div>
   </div>
 
-  <!-- ユーザープロフィール（評価・コメント・出品） -->
-  <div id="user-profile-modal" class="fixed inset-0 modal-backdrop hidden z-[60] flex items-center justify-center p-4" onclick="if(event.target===this) closeUserProfileModal()">
-    <div class="liquid-glass-heavy w-full max-w-md rounded-[2rem] p-5 space-y-4 shadow-2xl max-h-[92vh] flex flex-col">
-      <div class="flex justify-between items-center border-b border-purple-200/50 pb-3 shrink-0">
-        <h3 class="font-bold text-base text-gray-800">出品者プロフィール</h3>
-        <button onclick="closeUserProfileModal()" class="text-gray-400 hover:text-gray-600 font-bold text-xl leading-none">&times;</button>
-      </div>
-      <div id="user-profile-body" class="flex-1 overflow-y-auto space-y-4 text-xs">
-        <p class="text-center text-gray-500 py-8">読み込み中...</p>
-      </div>
-    </div>
+  <!-- 公開プロフィール（フルスクリーン） -->
+  <div id="user-profile-modal" class="fixed inset-0 z-[9990] hidden flex flex-col bg-white" role="dialog" aria-modal="true" aria-labelledby="user-profile-title">
+    <header class="relative flex shrink-0 items-center justify-between border-b border-gray-200 bg-white px-4" style="padding-top:env(safe-area-inset-top);min-height:calc(56px + env(safe-area-inset-top))">
+      <button type="button" onclick="window.closeUserProfileModal()" aria-label="戻る" class="flex h-10 w-10 items-center justify-center rounded-full bg-gray-100 text-xl text-gray-800">←</button>
+      <h2 id="user-profile-title" class="absolute left-1/2 -translate-x-1/2 text-base font-black text-gray-900">プロフィール</h2>
+      <button type="button" onclick="window.shareUserProfile()" class="inline-flex items-center gap-1.5 rounded-full border border-gray-200 bg-white px-3 py-2 text-xs font-bold text-gray-700" aria-label="プロフィールを共有">
+        <svg class="h-4 w-4" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><circle cx="18" cy="5" r="3"/><circle cx="6" cy="12" r="3"/><circle cx="18" cy="19" r="3"/><path d="m8.7 10.7 6.6-4.4m-6.6 7 6.6 4.4"/></svg>
+        共有
+      </button>
+    </header>
+    <main id="user-profile-body" class="min-h-0 flex-1 overflow-y-auto bg-white" style="padding-bottom:calc(20px + env(safe-area-inset-bottom))">
+      <p class="py-8 text-center text-sm text-gray-500">読み込み中...</p>
+    </main>
 
     <div id="all-reviews-modal" class="fixed inset-0 hidden flex items-end justify-center bg-black/50 p-0 sm:items-center sm:p-4" style="position:fixed;inset:0;z-index:99990" onclick="if(event.target===this)window.closeAllReviews()">
       <section class="flex max-h-[92vh] w-full max-w-md flex-col rounded-t-3xl bg-white p-4 shadow-2xl sm:rounded-3xl" role="dialog" aria-modal="true" aria-labelledby="all-reviews-title" style="padding-bottom:calc(16px + env(safe-area-inset-bottom))">
@@ -3290,6 +3294,7 @@ body {
           <h3 id="all-reviews-title" class="text-base font-black text-gray-900">すべての評価</h3>
           <button type="button" onclick="window.closeAllReviews()" aria-label="閉じる" class="flex h-9 w-9 items-center justify-center rounded-full bg-gray-100 text-xl text-gray-600">×</button>
         </header>
+        <div id="all-reviews-summary" class="mb-3 shrink-0"></div>
         <div class="mb-3 grid shrink-0 grid-cols-3 gap-2">
           <button type="button" data-review-filter="all" onclick="window.setAllReviewsFilter('all')" class="rounded-xl bg-gray-900 py-2.5 text-xs font-bold text-white">すべて</button>
           <button type="button" data-review-filter="good" onclick="window.setAllReviewsFilter('good')" class="rounded-xl bg-gray-100 py-2.5 text-xs font-bold text-gray-700">😊 良い</button>
@@ -3761,6 +3766,7 @@ body {
       claimRegistrationAndInviteBonus: httpsCallable(getFunctions(app, "asia-northeast1"), "claimRegistrationAndInviteBonus"),
       claimProfileBonus: httpsCallable(getFunctions(app, "asia-northeast1"), "claimProfileBonus"),
       getPublicProfileStats: httpsCallable(getFunctions(app, "asia-northeast1"), "getPublicProfileStats"),
+      setPublicProfileFollow: httpsCallable(getFunctions(app, "asia-northeast1"), "setPublicProfileFollow"),
       enterPresentCampaign: httpsCallable(getFunctions(app, "asia-northeast1"), "enterPresentCampaign"),
       finishPresentCampaign: httpsCallable(getFunctions(app, "asia-northeast1"), "finishPresentCampaign", { timeout: 300000 }),
       setDoublePointDates: httpsCallable(getFunctions(app, "asia-northeast1"), "setDoublePointDates"),
@@ -6265,6 +6271,7 @@ window.ILLIT_CARD_ALBUMS = ILLIT_CARD_ALBUMS;
       const s = section === "address" ? { ...profile, ...shipping } : profile;
       pendingProfilePhoto = null;
       document.getElementById("profile-nickname").value = s.nickname || getMyDisplayName();
+      document.getElementById("profile-bio").value = s.bio || "";
       const pp = document.getElementById("profile-paypay"); if (pp) pp.value = s.paypay || "";
       document.getElementById("profile-name").value = s.name || getMyDisplayName();
       document.getElementById("profile-zip").value = s.zip || "";
@@ -6324,7 +6331,8 @@ window.ILLIT_CARD_ALBUMS = ILLIT_CARD_ALBUMS;
         if (!/^\d{3}-?\d{4}$/.test(shippingPatch.zip)) return /* alert hidden */ console.log("郵便番号は7桁の数字で入力してください。（例: 123-4567）");
       } else if (profileSection === "basic") {
         p = {
-          nickname: document.getElementById("profile-nickname").value.trim()
+          nickname: document.getElementById("profile-nickname").value.trim(),
+          bio: document.getElementById("profile-bio").value.trim().slice(0, 500)
         };
         if (pendingProfilePhoto !== null) {
           p.photo = pendingProfilePhoto; // "" の場合は写真削除
@@ -7044,6 +7052,7 @@ window.ILLIT_CARD_ALBUMS = ILLIT_CARD_ALBUMS;
         profileDataServerConfirmedUid = null;
       }
       currentUser = user; window.currentUser = currentUser; window.currentUser = currentUser; window.currentUser = currentUser;
+      window.openProfileFromDeepLink?.(user);
       if (!autoGoDeepLinkHandled) {
         const params = new URLSearchParams(location.search);
         const goId = params.get("goId");
@@ -9085,8 +9094,6 @@ window.ILLIT_CARD_ALBUMS = ILLIT_CARD_ALBUMS;
       const otherName = currentUser.uid === t.ownerId ? t.applicantName : t.ownerName;
       if (!otherId) return;
       openUserProfile(otherId, otherName || "相手", "");
-      const profileModal = document.getElementById("user-profile-modal");
-      if (profileModal) profileModal.style.zIndex = "80";
     };
     const profileReviewsByUid = window.__profileReviewsByUid || (window.__profileReviewsByUid = new Map());
     function profileRatingKind(review) {
@@ -9167,12 +9174,31 @@ window.ILLIT_CARD_ALBUMS = ILLIT_CARD_ALBUMS;
     }
     async function fetchProfileCompletedCount(userId) {
       const result = await rewardCalls.getPublicProfileStats({ uid: userId });
-      const count = Number(result?.data?.completedCount);
+      const data = result?.data || {};
+      const count = Number(data.completedCount);
       if (!Number.isSafeInteger(count) || count < 0) throw new Error("取引完了件数を取得できませんでした");
-      const tradeTypes = result?.data?.tradeTypes && typeof result.data.tradeTypes === "object"
-        ? result.data.tradeTypes
+      const followerCount = Number(data.followerCount);
+      const followingCount = Number(data.followingCount);
+      const listingCount = Number(data.listingCount);
+      if (!Number.isSafeInteger(followerCount) || followerCount < 0 ||
+          !Number.isSafeInteger(followingCount) || followingCount < 0 ||
+          !Number.isSafeInteger(listingCount) || listingCount < 0) {
+        throw new Error("公開プロフィール情報を取得できませんでした");
+      }
+      const tradeTypes = data.tradeTypes && typeof data.tradeTypes === "object"
+        ? data.tradeTypes
         : {};
-      return { completedCount: count, tradeTypes };
+      return {
+        completedCount: count,
+        tradeTypes,
+        followerCount,
+        followingCount,
+        listingCount,
+        isFollowing: data.isFollowing === true,
+        displayName: typeof data.displayName === "string" ? data.displayName.slice(0, 80) : "",
+        avatarUrl: typeof data.avatarUrl === "string" ? data.avatarUrl : "",
+        bio: typeof data.bio === "string" ? data.bio.slice(0, 500) : ""
+      };
     }
     window.renderMyPageTrustSummary = async function() {
       const host = document.getElementById("mypage-trust-summary");
@@ -9243,6 +9269,24 @@ window.ILLIT_CARD_ALBUMS = ILLIT_CARD_ALBUMS;
       window._allReviewsFilter = filter;
       renderAllReviewsList();
     };
+    function renderAllReviewsSummary(reviews) {
+      const host = document.getElementById("all-reviews-summary");
+      if (!host) return;
+      const usable = reviews.filter((review) => profileRatingKind(review));
+      const good = usable.filter((review) => profileRatingKind(review) === "good").length;
+      const bad = usable.length - good;
+      const average = usable.length ? ((good * 5 + bad) / usable.length).toFixed(1) : "-.-";
+      const recent = usable.filter((review) => String(review.comment || "").trim()).slice(0, 3);
+      host.innerHTML = `<section class="rounded-2xl border border-gray-200 bg-gray-50 p-3">
+        <div class="grid grid-cols-3 text-center">
+          <div><p class="text-[10px] font-bold text-gray-500">評価平均</p><p class="mt-1 text-sm font-black text-gray-900">★ ${average}</p></div>
+          <div class="border-x border-gray-200"><p class="text-[10px] font-bold text-gray-500">😊 良い</p><p class="mt-1 text-sm font-black text-gray-900">${good.toLocaleString("ja-JP")}</p></div>
+          <div><p class="text-[10px] font-bold text-gray-500">😞 残念</p><p class="mt-1 text-sm font-black text-gray-900">${bad.toLocaleString("ja-JP")}</p></div>
+        </div>
+        <p class="mt-2 text-center text-[10px] text-gray-500">公開済み評価 ${usable.length.toLocaleString("ja-JP")}件</p>
+        ${recent.length ? `<div class="mt-3 space-y-2 border-t border-gray-200 pt-3"><h4 class="text-[11px] font-bold text-gray-700">直近の取引コメント</h4>${recent.map(profileReviewCard).join("")}</div>` : `<p class="mt-3 border-t border-gray-200 pt-3 text-center text-[11px] text-gray-500">まだ取引コメントはありません</p>`}
+      </section>`;
+    }
     window.openAllReviews = async function(userId) {
       const modal = document.getElementById("all-reviews-modal");
       const list = document.getElementById("all-reviews-list");
@@ -9258,25 +9302,68 @@ window.ILLIT_CARD_ALBUMS = ILLIT_CARD_ALBUMS;
       window._allReviewsRequestId = requestId;
       try {
         if (!profileReviewsByUid.has(userId)) await fetchProfileReviews(userId);
-        if (requestId === window._allReviewsRequestId && window._allReviewsTargetUid === userId) renderAllReviewsList();
+        if (requestId === window._allReviewsRequestId && window._allReviewsTargetUid === userId) {
+          renderAllReviewsSummary(profileReviewsByUid.get(userId) || []);
+          renderAllReviewsList();
+        }
       } catch (error) {
         if (requestId !== window._allReviewsRequestId) return;
         console.error("All profile reviews failed to load:", error);
+        const summary = document.getElementById("all-reviews-summary");
+        if (summary) summary.innerHTML = `<p class="rounded-xl bg-red-50 px-3 py-4 text-center text-xs text-red-700">評価の概要を読み込めませんでした。</p>`;
         list.innerHTML = `<p class="rounded-xl bg-red-50 px-3 py-6 text-center text-xs text-red-700">評価を読み込めませんでした。時間をおいて再度お試しください。</p>`;
       }
     };
     window.closeUserProfileModal = function() {
       const m = document.getElementById("user-profile-modal");
-      if (m) { m.classList.add("hidden"); m.style.zIndex = ""; }
+      if (!m) return;
+      clearTimeout(window._profileCloseTimer);
+      window._userProfileRequestId = (window._userProfileRequestId || 0) + 1;
+      m.classList.remove("profile-visible");
+      window._profileCloseTimer = setTimeout(() => {
+        if (!m.classList.contains("profile-visible")) m.classList.add("hidden");
+      }, 300);
+      const url = new URL(location.href);
+      if (url.searchParams.get("profile") === window._profileTarget?.id) {
+        url.searchParams.delete("profile");
+        history.replaceState(history.state, "", url);
+        window._publicProfileDeepLinkHandled = false;
+      }
     };
     window.openUserProfile = async function(userId, displayName, photoUrl) {
       if (!userId) return;
       const modal = document.getElementById("user-profile-modal");
       const body = document.getElementById("user-profile-body");
       if (!modal || !body) return;
+      clearTimeout(window._profileCloseTimer);
+      document.body.appendChild(modal);
       const requestId = (window._userProfileRequestId || 0) + 1;
       window._userProfileRequestId = requestId;
+      window._profileTarget = { id: userId, name: displayName || "ユーザー" };
       modal.classList.remove("hidden");
+      modal.classList.remove("profile-visible");
+      void modal.offsetWidth;
+      requestAnimationFrame(() => {
+        if (requestId === window._userProfileRequestId) modal.classList.add("profile-visible");
+      });
+      if (!window._profileSwipeCloseBound) {
+        window._profileSwipeCloseBound = true;
+        let swipeStart = null;
+        modal.addEventListener("pointerdown", (event) => {
+          swipeStart = event.clientX <= 24 ? { x: event.clientX, y: event.clientY } : null;
+        });
+        modal.addEventListener("pointerup", (event) => {
+          if (!swipeStart) return;
+          const dx = event.clientX - swipeStart.x;
+          const dy = event.clientY - swipeStart.y;
+          swipeStart = null;
+          if (dx > 90 && Math.abs(dy) < 70) window.closeUserProfileModal();
+        });
+        modal.addEventListener("pointercancel", () => { swipeStart = null; });
+      }
+      const title = document.getElementById("user-profile-title");
+      if (title) title.textContent = "プロフィール";
+      body.scrollTop = 0;
       body.innerHTML = `<p class="text-center text-gray-500 py-8">読み込み中...</p>`;
 
       const [reviewsResult, countResult] = await Promise.allSettled([
@@ -9287,6 +9374,7 @@ window.ILLIT_CARD_ALBUMS = ILLIT_CARD_ALBUMS;
       const reviews = reviewsResult.status === "fulfilled" ? reviewsResult.value : [];
       if (reviewsResult.status === "rejected") console.error("User profile reviews failed to load:", reviewsResult.reason);
       if (countResult.status === "rejected") console.error("User profile completed trade count failed to load:", countResult.reason);
+      let profileStats = countResult.status === "fulfilled" ? { ...countResult.value } : {};
       if (countResult.status === "fulfilled") {
         reviews.forEach((review) => {
           if (!["購入", "出品", "交換"].includes(review.tradeType)) {
@@ -9295,57 +9383,45 @@ window.ILLIT_CARD_ALBUMS = ILLIT_CARD_ALBUMS;
         });
       }
 
-      // 公開中の出品（クライアント側の allPosts から）
-      const listings = (allPosts || []).filter(p => p.userId === userId && !isSoldPost(p) && !isExpired(p));
+      if (countResult.status === "fulfilled" && currentUser && currentUser.uid !== userId &&
+          !profileStats.isFollowing && window.getPublicProfileFollowCache(userId)) {
+        try {
+          const migration = await rewardCalls.setPublicProfileFollow({ uid: userId, following: true });
+          profileStats = { ...profileStats, isFollowing: true, followerCount: Number(migration.data?.followerCount) || profileStats.followerCount };
+        } catch (error) {
+          console.error("Legacy profile follow migration failed:", error);
+          profileStats.isFollowing = true;
+          showToast("以前のフォロー状態を同期できませんでした。", "error");
+        }
+      }
+      if (requestId !== window._userProfileRequestId) return;
+      if (currentUser && currentUser.uid !== userId && profileStats.isFollowing) {
+        window.syncPublicProfileFollowCache(userId, true);
+      }
+      window._publicProfileFollowStateByUid = window._publicProfileFollowStateByUid || {};
+      if (countResult.status === "fulfilled") window._publicProfileFollowStateByUid[userId] = !!profileStats.isFollowing;
+
+      const listings = (allPosts || []).filter(p => p.userId === userId);
 
       const isSelf = userId === currentUser?.uid;
-      const profileName = isSelf ? getMyDisplayName() : (displayName || "ユーザー");
-      let photo = isSelf ? getMyProfilePhoto() : (photoUrl || "");
+      const profileName = isSelf
+        ? getMyDisplayName()
+        : (displayName && displayName !== "ユーザー" ? displayName : profileStats.displayName || "ユーザー");
+      let photo = isSelf ? (window.getAppProfilePhoto?.() || profileStats.avatarUrl || "") : (profileStats.avatarUrl || photoUrl || "");
       if (!isSelf && (!photo || !isProfilePhotoSource(photo)) && listings.length) {
         const hit = listings.find(p => p.userPhoto && isProfilePhotoSource(p.userPhoto));
         if (hit) photo = hit.userPhoto;
       }
 
-      const avatarHtml = photo && isProfilePhotoSource(photo)
-        ? `<img src="${photo}" class="w-14 h-14 rounded-full object-cover border-2 border-white shadow-md">`
-        : `<div class="w-14 h-14 rounded-full bg-white/70 border border-white flex items-center justify-center text-2xl shadow-md">👤</div>`;
-
-      const trustSummary = profileTrustMarkup(
-        userId,
-        reviews,
-        countResult.status === "fulfilled" ? countResult.value.completedCount : null,
-        reviewsResult.status === "rejected"
-      );
-
-      const listHtml = listings.length
-        ? `<div class="grid grid-cols-2 gap-2">${listings.slice(0, 20).map(p => {
-            const price = (p.isSell || p.isBuy || p.kind === "group") && p.price != null
-              ? `<div class="text-[10px] font-bold text-pink-600">￥${Number(p.price).toLocaleString()}</div>` : "";
-            return `<button type="button" onclick="closeUserProfileModal(); const i=allPosts.findIndex(x=>x.id==='${escapeHtml(p.id)}'); if(i>=0) openDetailModal(i);" class="text-left bg-white/70 border border-white rounded-xl p-2.5 hover:bg-white transition space-y-1">
-              <div class="text-[11px] font-bold text-gray-900 line-clamp-2 leading-snug">${escapeHtml(p.give || "")}</div>
-              ${price}
-              <div class="text-[10px] text-gray-500">${escapeHtml(p.member || "")}</div>
-            </button>`;
-          }).join("")}</div>`
-        : `<p class="text-center text-gray-500 py-3 bg-white/40 rounded-xl">公開中の出品はありません</p>`;
-
-      body.innerHTML = `
-        <div class="flex items-center gap-3 bg-white/50 border border-white rounded-2xl p-3">
-          ${avatarHtml}
-          <div class="min-w-0 flex-1">
-            <div class="font-bold text-sm text-gray-900 truncate">${escapeHtml(profileName)}</div>
-          </div>
-        </div>
-        ${trustSummary}
-        <div>
-          <div class="font-bold text-sm text-gray-800 mb-2">出品中（${listings.length}）</div>
-          ${listHtml}
-        </div>
-        ${currentUser && currentUser.uid !== userId ? `<div class="grid grid-cols-2 gap-2">
-          <button type="button" onclick="blockUser(window._profileTarget.id, window._profileTarget.name)" class="py-2.5 rounded-full border border-gray-200 bg-white text-sm text-gray-700">ブロック</button>
-          <button type="button" id="seller-notify-btn" onclick="toggleSellerNotify(window._profileTarget.id)" class="py-2.5 rounded-full border border-gray-200 bg-white text-sm text-gray-800">${(userData.watchSellers || []).includes(userId) ? "通知オン" : "通知"}</button>
-        </div>` : ""}`;
-      window._profileTarget = { id: userId, name: profileName };
+      if (requestId === window._userProfileRequestId) {
+        window._profileTarget = { id: userId, name: profileName };
+        window.renderPublicProfilePage({
+          userId, profileName, photo, listings, reviews,
+          profileStats,
+          reviewLoadError: reviewsResult.status === "rejected",
+          statsLoadError: countResult.status === "rejected"
+        });
+      }
     };
 
     window.deletePost = async function(index) {
