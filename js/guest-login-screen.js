@@ -187,8 +187,8 @@ function ensureScreen() {
   root.setAttribute("aria-labelledby", "guest-login-title");
   root.innerHTML = `
     <div class="gl-logo">
-      <img src="./icon-192.png" alt="" width="72" height="72">
-      <h1 id="guest-login-title" class="gl-word">K-pop Trade</h1>
+      <img src="./icon-192.png?v=20261206-icon2" alt="" width="72" height="72">
+      <h1 id="guest-login-title" class="gl-word">MyBias</h1>
     </div>
     <div class="gl-card">
       <p class="gl-lead">アカウントをお持ちでない方はこちら</p>

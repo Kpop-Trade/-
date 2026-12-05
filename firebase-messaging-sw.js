@@ -91,7 +91,7 @@ self.addEventListener('push', (event) => {
   const title = String(notification.title || data.title || 'MyBias');
   const options = {
     body: String(notification.body || data.body || '新しい通知があります'),
-    icon: String(notification.icon || data.icon || './icon-192.png?v=20261206-mybias'),
+    icon: String(notification.icon || data.icon || './icon-192.png?v=20261206-icon2'),
     data: notificationData
   };
   if (notification.image || data.image) options.image = notification.image || data.image;
