@@ -296,15 +296,21 @@
       justify-content: space-between;
       background: linear-gradient(180deg,
         var(--banner-top-color) 0%,
-        #93D3FB 10%,
-        #9FD8FB 20%,
-        #ABDDFC 30%,
-        #B7E2FC 40%,
+        #8FD1FA 6.25%,
+        #96D4FB 12.5%,
+        #9ED7FB 18.75%,
+        #A5DAFB 25%,
+        #ADDDFC 31.25%,
+        #B4E0FC 37.5%,
+        #BCE3FC 43.75%,
         #C3E7FD 50%,
-        #CFEBFD 60%,
-        #DBF0FE 70%,
-        #E7F5FE 80%,
-        #F3FAFF 90%,
+        #CBEAFD 56.25%,
+        #D2EDFD 62.5%,
+        #DAF0FD 68.75%,
+        #E1F3FE 75%,
+        #E9F6FE 81.25%,
+        #F0F9FE 87.5%,
+        #F8FCFF 93.75%,
         #FFFFFF 100%);
       min-height: 45svh;
       padding-top: calc(env(safe-area-inset-top, 0px) + 72px);
@@ -13939,14 +13945,15 @@ function getAiCardVectors() {
     const heroBottom = campaign ? campaign.getBoundingClientRect().bottom + scrollTop : 0;
     const MAX_SCROLL = Math.max(0, heroBottom - header.offsetHeight);
     const isHomeTransition = isHome && !hasOpenOverlay;
-    const rawRatio = MAX_SCROLL > 0 ? Math.min(1, Math.max(0, scrollTop / MAX_SCROLL)) : 1;
-    const progress = isHomeTransition ? rawRatio : 1;
+    const progress = isHomeTransition && MAX_SCROLL > 0
+      ? Math.min(1, Math.max(0, scrollTop / MAX_SCROLL))
+      : 1;
     const r = Math.round(135 + (255 - 135) * progress);
     const g = Math.round(206 + (255 - 206) * progress);
     const b = Math.round(250 + (255 - 250) * progress);
     const colorHex = `#${r.toString(16).padStart(2, "0")}${g.toString(16).padStart(2, "0")}${b.toString(16).padStart(2, "0")}`;
     if (colorHex === lastColorHex) return;
-    const backgroundColor = `rgb(${r}, ${g}, ${b})`;
+    const backgroundColor = colorHex;
     const iconColor = isHomeTransition && progress < 0.5 ? "#FFFFFF" : "#222222";
     const searchColor = isHomeTransition && progress < 0.5 ? "#FFFFFF" : "#F2F4F7";
     header.style.setProperty("--home-header-background", backgroundColor);
