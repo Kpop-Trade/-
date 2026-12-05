@@ -4568,7 +4568,6 @@ window.login = function() { if (typeof window.loginWithGoogle === "function") re
       }
     };
 
-    const SELL_FEE_RATE = 0.1;
     const POST_DRAFT_KEY = "illit_listing_draft_v2";
     const EXCHANGE_SHIPPING_LABEL = {
       consult: "相手と相談",
@@ -4667,7 +4666,6 @@ window.login = function() { if (typeof window.loginWithGoogle === "function") re
       }
       const templateButton = document.getElementById("listing-template-button");
       if (templateButton) templateButton.classList.toggle("hidden", !isActualSell);
-      updateSellFeePreview();
       try {
         const raw = localStorage.getItem(POST_DRAFT_KEY);
         if (raw) {
@@ -4695,7 +4693,6 @@ window.login = function() { if (typeof window.loginWithGoogle === "function") re
             const condition = document.getElementById("input-condition");
             if (member) member.classList.toggle("is-placeholder", !member.value);
             if (condition) condition.classList.toggle("is-placeholder", !condition.value);
-            updateSellFeePreview();
           }
         }
       } catch (_) {}
@@ -4723,26 +4720,6 @@ window.login = function() { if (typeof window.loginWithGoogle === "function") re
     function applySellListingLayout(isActualSell, isBuy) {
       applyListingLayout({ isActualSell, isBuy, isExchange: postMode === "exchange" });
     }
-    window.updateSellFeePreview = function() {
-      const input = document.getElementById("input-price");
-      const feeEl = document.getElementById("sell-fee-display");
-      const profitEl = document.getElementById("sell-profit-display");
-      if (!feeEl || !profitEl) return;
-      const price = Number(input && input.value);
-      if (!price || price <= 0) {
-        feeEl.textContent = "-";
-        feeEl.className = "text-gray-400";
-        profitEl.textContent = "-";
-        profitEl.className = "text-gray-400";
-        return;
-      }
-      const fee = Math.floor(price * SELL_FEE_RATE);
-      const profit = Math.max(0, price - fee);
-      feeEl.textContent = "¥" + fee.toLocaleString();
-      feeEl.className = "text-gray-700 font-medium";
-      profitEl.textContent = "¥" + profit.toLocaleString();
-      profitEl.className = "text-gray-900 font-bold";
-    };
     window.saveListingDraft = function() {
       try {
         const draft = {
@@ -5204,7 +5181,6 @@ window.login = function() { if (typeof window.loginWithGoogle === "function") re
             give: item.give,
             want: item.want,
             price: (isBuy || isSell) ? price : 0,
-            sellFeeRate: (isSell && !isBuy) ? SELL_FEE_RATE : null,
             description: desc,
             condition: condition,
             shippingMethod: shippingMethod || null,
@@ -12274,7 +12250,6 @@ function getAiCardVectors() {
           priceInput.value = String(reference.price);
           priceInput.dispatchEvent(new Event("input", { bubbles: true }));
           priceInput.dispatchEvent(new Event("change", { bubbles: true }));
-          if (typeof window.updateSellFeePreview === "function") window.updateSellFeePreview();
         }
       } else if (card.member) {
         const memEl = document.getElementById("input-member");

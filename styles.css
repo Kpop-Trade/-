@@ -1561,7 +1561,6 @@ html, body {
   border-bottom: 1px solid #f0f0f0;
 }
 .sell-price-row:last-child { border-bottom: 0; }
-.sell-price-row--profit { font-weight: 700; }
 .sell-price-input-wrap {
   display: inline-flex;
   align-items: center;

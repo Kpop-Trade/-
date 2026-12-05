@@ -3049,7 +3049,7 @@ body {
         <div id="price-container" class="hidden">
           <label id="label-price" class="block font-medium text-gray-700 mb-1">希望価格（円）</label>
           <div id="price-input-host-buy" class="hidden">
-            <input type="text" id="input-price" class="liquid-glass-input w-full rounded-xl p-2.5 text-gray-800" inputmode="numeric" pattern="[0-9]*" autocomplete="off" placeholder="希望価格" oninput="if(this.type==='text')this.value=this.value.replace(/[^0-9]/g,'');if(typeof updateSellFeePreview==='function')updateSellFeePreview()">
+            <input type="text" id="input-price" class="liquid-glass-input w-full rounded-xl p-2.5 text-gray-800" inputmode="numeric" pattern="[0-9]*" autocomplete="off" placeholder="希望価格" oninput="if(this.type==='text')this.value=this.value.replace(/[^0-9]/g,'')">
           </div>
           <div id="sell-price-card" class="hidden">
             <div class="sell-price-card">
@@ -3057,7 +3057,7 @@ body {
                 <span class="sell-radio-dot" aria-hidden="true"></span>
                 <div>
                   <div class="font-bold text-[14px] text-gray-900">価格を設定する</div>
-                  <div class="text-[11px] text-gray-500 mt-0.5">販売手数料 10%</div>
+                  <div class="text-[11px] text-gray-500 mt-0.5">販売手数料：無料（0円）</div>
                 </div>
               </div>
               <div class="sell-price-rows">
@@ -3065,14 +3065,6 @@ body {
                   <span>販売価格</span>
                   <div class="sell-price-input-wrap" id="price-input-host-sell">
                   </div>
-                </div>
-                <div class="sell-price-row">
-                  <span>販売手数料 <span class="text-[10px] text-gray-400">（10%）</span></span>
-                  <span id="sell-fee-display" class="text-gray-400">-</span>
-                </div>
-                <div class="sell-price-row sell-price-row--profit">
-                  <span>販売利益</span>
-                  <span id="sell-profit-display" class="text-gray-400">-</span>
                 </div>
               </div>
             </div>
@@ -3558,7 +3550,7 @@ body {
   </div>
 
   <script src="./js/mycards-binder.js?v=20261121"></script>
-  <script type="module" src="./js/app-main.js?v=20261205-smooth-nav-pill"></script>
+  <script type="module" src="./js/app-main.js?v=20261205-zero-sales-fee"></script>
   <script type="module" src="./js/guest-login-screen.js?v=20261204-profile-setup-removed"></script>
 
   <div id="xlogin-help-modal" class="hidden fixed inset-0 z-[10040] modal-backdrop items-end sm:items-center justify-center p-3" style="padding-top: max(12px, env(safe-area-inset-top)); padding-bottom: max(12px, env(safe-area-inset-bottom));" onclick="if(event.target===this) closeGoogleLoginHelp()">
@@ -6987,7 +6979,6 @@ window.ILLIT_CARD_ALBUMS = ILLIT_CARD_ALBUMS;
       window.syncSellPaymentFields();
       if (_byId("input-member")) _byId("input-member").classList.toggle("is-placeholder", !_byId("input-member").value);
       if (_byId("input-condition")) _byId("input-condition").classList.toggle("is-placeholder", !_byId("input-condition").value);
-      if (typeof window.updateSellFeePreview === "function") window.updateSellFeePreview();
       if (_byId("post-secondary-btn")) {
         _byId("post-secondary-btn").textContent = "下書きに保存";
         _byId("post-secondary-btn").onclick = function() { if (typeof window.saveListingDraft === "function") window.saveListingDraft(); };
@@ -13028,7 +13019,6 @@ function getAiCardVectors() {
           priceInput.value = String(reference.price);
           priceInput.dispatchEvent(new Event("input", { bubbles: true }));
           priceInput.dispatchEvent(new Event("change", { bubbles: true }));
-          if (typeof window.updateSellFeePreview === "function") window.updateSellFeePreview();
         }
       } else if (card.member) {
         const memEl = document.getElementById("input-member");
