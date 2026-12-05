@@ -12,7 +12,10 @@
     "venue-exchange-modal",
     "notifications-modal",
     "todo-modal",
-    "search-page"
+    "search-page",
+    "account-settings-page",
+    "address-book-page",
+    "address-editor-page"
   ];
   const DURATION_MS = 280;
   const EASING = "cubic-bezier(0.22, 1, 0.36, 1)";
@@ -235,7 +238,10 @@
       "venue-exchange-modal": "closeVenueExchange",
       "notifications-modal": "closeNotificationsModal",
       "todo-modal": "closeTodoModal",
-      "search-page": "closeSearchPage"
+      "search-page": "closeSearchPage",
+      "account-settings-page": "closeAccountSettings",
+      "address-book-page": "closeAddressBook",
+      "address-editor-page": "closeAddressEditor"
     };
     const action = window[actionNames[el.id]];
     if (typeof action === "function") action();

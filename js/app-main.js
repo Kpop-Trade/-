@@ -543,7 +543,9 @@ function postsEmptyHtml(msg, hint, extraClass = "") {
       if (hasShippingInfo()) return true;
       /* alert hidden */ console.log("申し込み・参加には、お名前・郵便番号・住所の登録が必要です。\n先に「住所・配送先」を登録してください。");
       closeDetailModal();
-      openProfileModal("address");
+      window.showToast?.("発送には住所の登録が必要です", "info");
+      if (typeof window.openAddressBook === "function") window.openAddressBook();
+      else openProfileModal("address");
       return false;
     }
 
@@ -3396,6 +3398,10 @@ window.triggerHeartPop = function(button) {
       pendingProfilePhoto = null;
       document.getElementById("profile-nickname").value = s.nickname || getMyDisplayName();
       document.getElementById("profile-bio").value = s.bio || "";
+      const snsX = document.getElementById("profile-sns-x");
+      const snsIg = document.getElementById("profile-sns-instagram");
+      if (snsX) snsX.value = s.xId || s.twitter || s.xUsername || "";
+      if (snsIg) snsIg.value = s.instagram || "";
       const pp = document.getElementById("profile-paypay"); if (pp) pp.value = s.paypay || "";
       document.getElementById("profile-name").value = s.name || getMyDisplayName();
       document.getElementById("profile-zip").value = s.zip ? formatProfileZipDisplay(s.zip) : "";
@@ -3464,9 +3470,13 @@ window.triggerHeartPop = function(button) {
         if (!shippingPatch.name || !shippingPatch.zip || !shippingPatch.address1) return /* alert hidden */ console.log("お名前・郵便番号・住所は必須です。");
         if (!/^\d{3}-?\d{4}$/.test(shippingPatch.zip)) return /* alert hidden */ console.log("郵便番号は7桁の数字で入力してください。（例: 123-4567）");
       } else if (profileSection === "basic") {
+        const snsX = document.getElementById("profile-sns-x");
+        const snsIg = document.getElementById("profile-sns-instagram");
         p = {
           nickname: document.getElementById("profile-nickname").value.trim(),
-          bio: document.getElementById("profile-bio").value.trim().slice(0, 500)
+          bio: document.getElementById("profile-bio").value.trim().slice(0, 500),
+          xId: snsX ? snsX.value.trim().replace(/^@/, "") : (prev.xId || ""),
+          instagram: snsIg ? snsIg.value.trim().replace(/^@/, "") : (prev.instagram || "")
         };
         if (pendingProfilePhoto !== null) {
           p.photo = pendingProfilePhoto; // "" の場合は写真削除
