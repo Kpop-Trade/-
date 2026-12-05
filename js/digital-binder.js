@@ -503,16 +503,56 @@
     }
   }
 
+  function placeDigitalBinderPage(page) {
+    if (!page) return null;
+    if (page.parentElement !== document.body) document.body.appendChild(page);
+    page.style.zIndex = "1000020";
+    page.style.pointerEvents = "auto";
+    page.style.removeProperty("display");
+    return page;
+  }
+
+  let lastBinderOpenAt = 0;
+
   window.openDigitalBinderPage = function () {
-    loadData();
-    render();
-    byId("digital-binder-page")?.classList.remove("hidden");
+    const now = Date.now();
+    if (now - lastBinderOpenAt < 500) return;
+    lastBinderOpenAt = now;
+    console.log("[digital-binder] open requested");
+    let page = byId("digital-binder-page");
+    if (!page) {
+      console.error("[digital-binder] #digital-binder-page is not in the document");
+      notify("デジタルバインダー画面が見つかりません。ページを再読み込みしてください。", "error");
+      return;
+    }
+    placeDigitalBinderPage(page);
+    try {
+      loadData();
+      render();
+    } catch (error) {
+      console.error("[digital-binder] render failed:", error);
+      notify("バインダーの表示を準備できませんでしたが、画面を開きます。", "error");
+    }
+    page = byId("digital-binder-page") || page;
+    placeDigitalBinderPage(page);
+    page.classList.remove("hidden");
+    page.setAttribute("aria-hidden", "false");
+    window.setTimeout(() => {
+      if (!page.isConnected || page.classList.contains("hidden")) return;
+      if ((page.style.transform || "").includes("100%")) {
+        page.style.transition = "transform 0.28s cubic-bezier(0.22, 1, 0.36, 1)";
+        page.style.transform = "translate3d(0, 0, 0)";
+      }
+    }, 360);
   };
 
   window.closeDigitalBinderPage = function () {
     byId("digital-binder-editor")?.classList.add("hidden");
     byId("digital-binder-listing-picker")?.classList.add("hidden");
-    byId("digital-binder-page")?.classList.add("hidden");
+    const page = byId("digital-binder-page");
+    if (!page) return;
+    page.classList.add("hidden");
+    page.setAttribute("aria-hidden", "true");
   };
 
   function drawRoundedRect(context, x, y, width, height, radius) {
@@ -766,5 +806,13 @@
       console.error("Binder card photo could not be processed:", error);
       notify("写真を読み込めませんでした", "error");
     }
+  });
+
+  document.addEventListener("click", (event) => {
+    const trigger = event.target.closest?.("[data-open-digital-binder]");
+    if (!trigger) return;
+    if (event.defaultPrevented) return;
+    event.preventDefault();
+    window.openDigitalBinderPage();
   });
 })();
