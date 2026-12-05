@@ -3753,7 +3753,7 @@ window.triggerHeartPop = function(button) {
       }
       window.openDetailModal(index);
       const modal = document.getElementById("detail-modal");
-      if (modal) modal.style.zIndex = "80";
+      if (modal) modal.style.setProperty("z-index", "10010", "important");
     };
     window.copyPayPayId = function(idStr) { navigator.clipboard.writeText(idStr).then(()=>/* alert hidden */ console.log("コピーしました！")).catch(()=>{}); };
 
