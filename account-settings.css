@@ -250,3 +250,35 @@ body:has(#account-settings-page:not(.hidden)) #profile-modal {
   font-size: 12px;
   line-height: 1.5;
 }
+
+.mypage-avatar-btn {
+  position: relative;
+  flex: 0 0 auto;
+  border: 0;
+  padding: 0;
+  background: transparent;
+  border-radius: 999px;
+  line-height: 0;
+}
+
+.mypage-avatar-btn:active {
+  transform: scale(0.96);
+}
+
+.mypage-avatar-badge {
+  position: absolute;
+  right: -2px;
+  bottom: -2px;
+  display: flex;
+  width: 18px;
+  height: 18px;
+  align-items: center;
+  justify-content: center;
+  border: 2px solid #fff;
+  border-radius: 999px;
+  background: #111;
+  color: #fff;
+  font-size: 11px;
+  line-height: 1;
+}
+
