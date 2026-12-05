@@ -403,9 +403,11 @@
 
   window.updateDigitalBinderGroup = function (value) {
     if (!data) return;
-    data.group = window.normalizeKpopGroup?.(value) || "ILLIT";
+    const next = window.normalizeKpopGroup?.(value) || "ILLIT";
+    data.group = next;
     persist();
     render();
+    if (window.getActiveKpopGroupFilter?.() !== next) window.setHomeKpopGroupFilter?.(next);
   };
 
   window.setDigitalBinderTheme = function (theme) {
@@ -514,6 +516,18 @@
 
   let lastBinderOpenAt = 0;
 
+  function syncBinderToActiveGroup(group) {
+    const selected = window.normalizeKpopGroup?.(group) || "";
+    if (!selected || selected === "すべて") return;
+    if (!data) loadData();
+    if (!data || data.group === selected) return;
+    data.group = selected;
+    persist();
+    const page = byId("digital-binder-page");
+    if (page && !page.classList.contains("hidden")) render();
+  }
+  window.syncDigitalBinderGroup = syncBinderToActiveGroup;
+
   window.openDigitalBinderPage = function () {
     const now = Date.now();
     if (now - lastBinderOpenAt < 500) return;
@@ -528,6 +542,8 @@
     placeDigitalBinderPage(page);
     try {
       loadData();
+      const active = window.getKpopCatalogGroup?.() || window.getActiveKpopGroupFilter?.();
+      if (active && active !== "すべて") syncBinderToActiveGroup(active);
       render();
     } catch (error) {
       console.error("[digital-binder] render failed:", error);

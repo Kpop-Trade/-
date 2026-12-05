@@ -458,7 +458,7 @@ function postsEmptyHtml(msg, hint, extraClass = "") {
     let currentDetailId = null, submittingSerial = false;
     let roomActionsKey = null, cancellingTrade = false;
     let pendingExchangePostIndex = -1, pendingExchangeSubmission = null, exchangeImageUrls = [], submittingExchangeApply = false;
-    let myCardsGroup = window.getInitialKpopGroup?.() || "ILLIT";
+    let myCardsGroup = window.getKpopCatalogGroup?.() || window.getInitialKpopGroup?.() || "ILLIT";
     let myCardsAlbum = myCardsGroup === "ILLIT" ? "srm" : "other", myCardsMember = "ALL", myCardsTab = "own";
     let myCardsFilterMissingOnly = false;
     let myCardsFilterListingOnly = false;
@@ -1584,8 +1584,10 @@ window.triggerHeartPop = function(button) {
       }
       const likedIds = new Set(userData.likes || []);
       const blocked = userData.blocked || [];
+      const activeGroup = window.getActiveKpopGroupFilter?.() || selectedKpopGroup || "すべて";
       const entries = allPosts.map((p, index) => ({ p, index }))
         .filter(({ p }) => likedIds.has(p.id)
+          && (window.postMatchesKpopGroup ? window.postMatchesKpopGroup(p, activeGroup) : activeGroup === "すべて" || (window.getKpopPostGroup?.(p) || "ILLIT") === activeGroup)
           && !blocked.includes(p.userId)
           && !(p.kind === "group" && Number(p.target || 0) > 0
             && Math.max(0, typeof p.joinsCount === "number" ? p.joinsCount : joinsOf(p.id).length) >= Number(p.target)
@@ -5618,9 +5620,50 @@ window.login = function() { if (typeof window.loginWithGoogle === "function") re
     window.setKind = function(k) { kindFilter = k; renderFilters(); renderPosts(); };
         window.setBundle = function(k) { bundleFilter = k; renderFilters(); renderPosts(); };
     window.addEventListener("kpop-group-filter-change", (event) => {
-      selectedKpopGroup = event.detail?.group || "すべて";
-      renderPosts();
+      window.applyKpopGroupSelection?.(event.detail?.group || window.getActiveKpopGroupFilter?.() || "すべて");
     });
+    function syncMyCardsGroup(group, renderNow) {
+      const next = window.normalizeKpopGroup?.(group) || group || "ILLIT";
+      if (!next || next === "すべて") return;
+      const changed = next !== myCardsGroup;
+      myCardsGroup = next;
+      if (changed) {
+        myCardsAlbum = next === "ILLIT" ? "srm" : "other";
+        myCardsMember = "ALL";
+      }
+      const pageOpen = typeof isMyCardsPageOpen === "function" && isMyCardsPageOpen();
+      if (renderNow || pageOpen) {
+        renderMyCardsAlbumTabs();
+        renderMyCardsMemberTabs();
+        renderMyCardsList();
+      }
+    }
+    let applyingGroupSelection = false;
+    window.applyKpopGroupSelection = function(group) {
+      if (applyingGroupSelection) return;
+      applyingGroupSelection = true;
+      try {
+        selectedKpopGroup = group || window.getActiveKpopGroupFilter?.() || "すべて";
+        ["posts-container", "search-results-container", "likes-posts-container"].forEach((id) => {
+          const container = document.getElementById(id);
+          if (container) delete container.dataset.kpFeedSig;
+        });
+        window.__skipFeedRepaintUntil = 0;
+        try {
+          const catalog = window.getKpopCatalogGroup?.() || (selectedKpopGroup !== "すべて" ? selectedKpopGroup : myCardsGroup);
+          syncMyCardsGroup(catalog, false);
+        } catch (error) { console.error("Myトレカ group sync failed:", error); }
+        try {
+          if (selectedKpopGroup && selectedKpopGroup !== "すべて") window.syncDigitalBinderGroup?.(selectedKpopGroup);
+        } catch (error) { console.error("Digital binder group sync failed:", error); }
+        try { renderPosts(); } catch (error) { console.error("Group feed render failed:", error); }
+        try { if (currentPageTab === "likes") renderLikesTab(); } catch (error) { console.error("Group likes render failed:", error); }
+      } catch (error) {
+        console.error("K-pop group selection could not be applied:", error);
+      } finally {
+        applyingGroupSelection = false;
+      }
+    };
     function readSearchHistory() {
       try {
         const items = JSON.parse(localStorage.getItem(SEARCH_HISTORY_KEY) || "[]");
@@ -6105,7 +6148,6 @@ document.addEventListener("DOMContentLoaded",()=>{const mi=document.getElementBy
       imageSearchLoading = false;
       updateImageSearchControls(false);
       selectedMember = "すべて"; kindFilter = "all"; sortFilter = "random"; bundleFilter = "all"; searchText = ""; activeOnly = false; searchEasyFilter = "all";
-      if (selectedKpopGroup !== "すべて") window.setHomeKpopGroupFilter?.("すべて");
       document.querySelectorAll("[data-home-feed-tab]").forEach((button) => {
         button.setAttribute("aria-selected", button.dataset.homeFeedTab === "recommended" ? "true" : "false");
       });
@@ -6379,6 +6421,9 @@ window.renderHomeThemeSections = function(entries, cardHtmlById) {
       if (event.persisted) window.__skipFeedRepaintUntil = Date.now() + 700;
     });
     function renderPosts(targetContainer = null) {
+      if (typeof window.getActiveKpopGroupFilter === "function") {
+        selectedKpopGroup = window.getActiveKpopGroupFilter();
+      }
       if (!postsHasLoaded && !postsLoadError && allPosts.length) postsHasLoaded = true;
       if (!postsHasLoaded && !postsLoadError) {
         const cached = (window.SWR && window.SWR.readPosts && window.SWR.readPosts()) || window.__swrBootPosts;
@@ -6419,7 +6464,9 @@ window.renderHomeThemeSections = function(entries, cardHtmlById) {
         const type = getPostTypeKey(p);
         const okKind = kindFilter === "all" || kindFilter === type;
         const okMember = selectedMember === "すべて" || p.member === selectedMember;
-        const okGroup = selectedKpopGroup === "すべて" || (window.getKpopPostGroup?.(p) || "ILLIT") === selectedKpopGroup;
+        const okGroup = window.postMatchesKpopGroup
+          ? window.postMatchesKpopGroup(p, selectedKpopGroup)
+          : (selectedKpopGroup === "すべて" || (window.getKpopPostGroup?.(p) || "ILLIT") === selectedKpopGroup);
         const okBundle = kindFilter !== "group_buy" || bundleFilter === "all" || p.bundle === bundleFilter;
         const searchCategory = {
           card_exchange: "トレカ交換",
@@ -17197,14 +17244,20 @@ window.buildAndDownloadCardPackZip = async function() {
       });
       return Array.from(byId.values());
     }
+    function cardBelongsToGroup(card, selectedGroup) {
+      const raw = String(card?.kpopGroup || card?.group || card?.groupId || card?.groupName || "").trim();
+      if (!raw || raw === "指定なし" || raw === "すべて") return selectedGroup === "ILLIT";
+      const normalized = window.normalizeKpopGroup?.(raw) || raw;
+      return normalized === selectedGroup;
+    }
     function getCardsForGroup(group) {
       const selectedGroup = window.normalizeKpopGroup?.(group) || "ILLIT";
       const cards = selectedGroup === "ILLIT"
-        ? ILLIT_CARD_ALBUMS.flatMap(album => getAlbumCards(album.id))
+        ? ILLIT_CARD_ALBUMS.flatMap(album => getAlbumCards(album.id)).filter(card => cardBelongsToGroup(card, "ILLIT"))
         : [];
       cards.push(
-        ...catalogCardsCache.filter(card => (window.normalizeKpopGroup?.(card.kpopGroup) || "ILLIT") === selectedGroup),
-        ...(userData.customCards || []).filter(card => (window.normalizeKpopGroup?.(card.kpopGroup) || "ILLIT") === selectedGroup)
+        ...catalogCardsCache.filter(card => cardBelongsToGroup(card, selectedGroup)),
+        ...(userData.customCards || []).filter(card => cardBelongsToGroup(card, selectedGroup))
       );
       const unique = new Map();
       cards.forEach(card => {
@@ -17221,6 +17274,10 @@ window.buildAndDownloadCardPackZip = async function() {
         const hit = getAlbumCards(a.id).find(c => String(c.id) === targetId);
         if (hit) return { card: hit, album: a };
       }
+      const catalog = (catalogCardsCache || []).find(c => c && String(c.id) === targetId);
+      if (catalog) return { card: catalog, album: { id: catalog.albumId || "other", name: catalog.albumName || "登録カード" } };
+      const custom = (userData.customCards || []).find(c => c && String(c.id) === targetId);
+      if (custom) return { card: custom, album: { id: custom.albumId || "other", name: "登録カード" } };
       return null;
     }
     window.findCardById = findCardById;
@@ -17243,16 +17300,26 @@ window.buildAndDownloadCardPackZip = async function() {
       });
     };
             async function openMyCardsPage() {
+            const activeCatalogGroup = window.getKpopCatalogGroup?.() || myCardsGroup;
+            if (activeCatalogGroup && activeCatalogGroup !== myCardsGroup) {
+              myCardsGroup = window.normalizeKpopGroup?.(activeCatalogGroup) || activeCatalogGroup;
+              myCardsAlbum = myCardsGroup === "ILLIT" ? "srm" : "other";
+              myCardsMember = "ALL";
+            }
             // autoSwitchOwnedAlbum: 現在のアルバムに所持0件で他に所持があれば自動切替
             try {
+                if (myCardsGroup === "ILLIT") {
                 const ownedIds = Object.keys(userData.myCards || {}).filter(id => getCardStatus(id) === "owned");
                 if (ownedIds.length > 0 && typeof findCardById === "function") {
                     const curCards = typeof getAlbumCards === "function" ? getAlbumCards(myCardsAlbum) : [];
                     const hasCurOwned = curCards.some(c => getCardStatus(c.id) === "owned");
                     if (!hasCurOwned) {
                         const found = findCardById(ownedIds[ownedIds.length - 1]);
-                        if (found && found.card) myCardsAlbum = found.card.albumId || found.album?.id || myCardsAlbum;
+                        if (found && found.card && (window.normalizeKpopGroup?.(found.card.kpopGroup) || "ILLIT") === "ILLIT") {
+                          myCardsAlbum = found.card.albumId || found.album?.id || myCardsAlbum;
+                        }
                     }
+                }
                 }
             } catch (_) {}
       if (!currentUser) return;
@@ -17417,20 +17484,26 @@ window.buildAndDownloadCardPackZip = async function() {
       renderMyCardsList();
     };
     window.setMyCardsGroup = function(group) {
-      myCardsGroup = window.normalizeKpopGroup?.(group) || "ILLIT";
-      myCardsAlbum = myCardsGroup === "ILLIT" ? "srm" : "other";
+      const next = window.normalizeKpopGroup?.(group) || "ILLIT";
+      myCardsGroup = next;
+      myCardsAlbum = next === "ILLIT" ? "srm" : "other";
       myCardsMember = "ALL";
-      renderMyCardsAlbumTabs();
-      renderMyCardsMemberTabs();
-      renderMyCardsList();
+      if (window.getActiveKpopGroupFilter?.() !== next) window.setHomeKpopGroupFilter?.(next);
+      const paint = () => {
+        if (myCardsGroup !== next) return;
+        renderMyCardsAlbumTabs();
+        renderMyCardsMemberTabs();
+        renderMyCardsList();
+      };
+      paint();
+      Promise.all([
+        typeof ensureCatalogCardsLoaded === "function" ? ensureCatalogCardsLoaded() : Promise.resolve(),
+        next === "ILLIT" && typeof ensureCardPhotosLoaded === "function" ? ensureCardPhotosLoaded(myCardsAlbum) : Promise.resolve(),
+        typeof ensureCustomCardPhotosLoaded === "function" ? ensureCustomCardPhotosLoaded() : Promise.resolve()
+      ]).then(paint).catch((error) => console.warn("Myトレカ group switch:", error));
     };
-    window.addEventListener("kpop-groups-updated", (event) => {
-      myCardsGroup = event.detail?.favorites?.[0] || "ILLIT";
-      myCardsAlbum = myCardsGroup === "ILLIT" ? "srm" : "other";
-      myCardsMember = "ALL";
-      renderMyCardsAlbumTabs();
-      renderMyCardsMemberTabs();
-      renderMyCardsList();
+    window.addEventListener("kpop-groups-updated", () => {
+      syncMyCardsGroup(window.getKpopCatalogGroup?.() || myCardsGroup, true);
     });
 
 
@@ -17469,7 +17542,7 @@ window.buildAndDownloadCardPackZip = async function() {
       if (listBtn) listBtn.classList.toggle("is-on", !!myCardsFilterListingOnly);
 
       if (cards.length === 0) {
-        el.innerHTML = `<div class="binder-sheet"><p class="text-xs text-gray-500 text-center py-8">該当するカードがありません。<br>フィルタを外すか、「トレカを登録する」から追加できます。</p></div>`;
+        el.innerHTML = `<div class="binder-sheet"><p class="text-sm font-bold text-gray-800 text-center pt-8">${escapeHtml(myCardsGroup)}</p><p class="text-xs text-gray-500 text-center py-4">このグループのトレカはまだありません。<br>下の「＋ トレカを追加」から追加できます。</p></div>`;
         return;
       }
 

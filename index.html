@@ -2183,7 +2183,7 @@ body {
 
         <div id="mycards-progress" class="binder-progress-card"></div>
         <div id="mycards-list" class="space-y-2"></div>
-        <button type="button" onclick="openAddCustomCard()" class="w-full text-[13px] font-bold text-indigo-700 bg-white border border-indigo-100 rounded-xl py-3 shadow-sm">＋ トレカを登録する</button>
+        <button type="button" onclick="openAddCustomCard()" class="w-full text-[13px] font-bold text-indigo-700 bg-white border border-indigo-100 rounded-xl py-3 shadow-sm">＋ トレカを追加</button>
       </div>
       <div id="mycards-share-panel" class="space-y-3 hidden">
         <div class="bg-white/50 rounded-xl p-3 border border-white space-y-2">
@@ -3854,8 +3854,8 @@ body {
   </script>
 
   <script src="./js/mycards-binder.js?v=20261121"></script>
-  <script src="./js/kpop-groups.js?v=20261206-group-select"></script>
-  <script type="module" src="./js/app-main.js?v=20261206-terms"></script>
+  <script src="./js/kpop-groups.js?v=20261206-group-sync"></script>
+  <script type="module" src="./js/app-main.js?v=20261206-group-sync"></script>
   <script type="module" src="./js/guest-login-screen.js?v=20261206-terms"></script>
 
   <div id="xlogin-help-modal" class="hidden fixed inset-0 z-[10040] modal-backdrop items-end sm:items-center justify-center p-3" style="padding-top: max(12px, env(safe-area-inset-top)); padding-bottom: max(12px, env(safe-area-inset-bottom));" onclick="if(event.target===this) closeGoogleLoginHelp()">
@@ -8197,7 +8197,8 @@ window.ILLIT_CARD_ALBUMS = ILLIT_CARD_ALBUMS;
     window.setKind = function(k) { kindFilter = k; renderFilters(); renderPosts(); };
         window.setBundle = function(k) { bundleFilter = k; renderFilters(); renderPosts(); };
     window.addEventListener("kpop-group-filter-change", (event) => {
-      selectedKpopGroup = event.detail?.group || "すべて";
+      selectedKpopGroup = event.detail?.group || window.getActiveKpopGroupFilter?.() || "すべて";
+      if (typeof window.getActiveKpopGroupFilter === "function") selectedKpopGroup = window.getActiveKpopGroupFilter();
       renderPosts();
     });
     window.setSearch = function(v) { searchText = v.trim().toLowerCase(); renderPosts(); };
@@ -8221,7 +8222,6 @@ window.ILLIT_CARD_ALBUMS = ILLIT_CARD_ALBUMS;
     window.closeFilterModal = function() { document.getElementById("filter-modal").classList.add("hidden"); renderPosts(); };
     window.resetFilters = function() {
       selectedMember = "すべて"; kindFilter = "all"; sortFilter = "random"; bundleFilter = "all"; searchText = ""; activeOnly = false;
-      if (selectedKpopGroup !== "すべて") window.setHomeKpopGroupFilter?.("すべて");
       homeFeedMode = "recommended";
       updateHomeFeedTabs("recommended");
       if (typeof window.clearListingImageSearch === "function") window.clearListingImageSearch();
@@ -8294,6 +8294,9 @@ window.ILLIT_CARD_ALBUMS = ILLIT_CARD_ALBUMS;
     }
 
     function renderPosts(targetContainer = null) {
+      if (typeof window.getActiveKpopGroupFilter === "function") {
+        selectedKpopGroup = window.getActiveKpopGroupFilter();
+      }
       if (!postsHasLoaded && !postsLoadError && allPosts.length) postsHasLoaded = true;
       if (!postsHasLoaded && !postsLoadError) {
         const cached = (window.SWR && window.SWR.readPosts && window.SWR.readPosts()) || window.__swrBootPosts;
@@ -8338,7 +8341,9 @@ window.ILLIT_CARD_ALBUMS = ILLIT_CARD_ALBUMS;
         const type = getPostTypeKey(p);
         const okKind = kindFilter === "all" || kindFilter === type;
         const okMember = selectedMember === "すべて" || p.member === selectedMember;
-        const okGroup = selectedKpopGroup === "すべて" || (window.getKpopPostGroup?.(p) || "ILLIT") === selectedKpopGroup;
+        const okGroup = window.postMatchesKpopGroup
+          ? window.postMatchesKpopGroup(p, selectedKpopGroup)
+          : (selectedKpopGroup === "すべて" || (window.getKpopPostGroup?.(p) || "ILLIT") === selectedKpopGroup);
         const okBundle = kindFilter !== "group_buy" || bundleFilter === "all" || p.bundle === bundleFilter;
         const okText = !searchText || (p.give + " " + p.want + " " + p.userName + " " + (p.price || "")).toLowerCase().includes(searchText);
         if (!okKind || !okMember || !okGroup || !okText || !okBundle) return;
@@ -15594,7 +15599,7 @@ function getAiCardVectors() {
 })();
 </script>
 <script src="./js/account-settings.js?v=20261206-group-select"></script>
-<script src="./js/digital-binder.js?v=20261206-binder-open"></script>
+<script src="./js/digital-binder.js?v=20261206-group-sync"></script>
 <script src="./js/ios-page-transitions.js?v=20261206-swipe-back"></script>
 </body>
 

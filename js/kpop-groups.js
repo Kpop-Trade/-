@@ -26,6 +26,7 @@
   const FAVORITES_UPDATED_KEY = "kpop-trade-favorite-groups-updated-at-v1";
   const ONBOARDING_DONE_KEY = "kpop-trade-group-onboarding-done-v1";
   const FILTER_KEY = "kpop-trade-active-group-filter-v1";
+  const CATALOG_GROUP_KEY = "kpop-trade-last-catalog-group-v1";
   const GROUP_MEMBERS = {
     ILLIT: ["ユナ", "ミンジュ", "モカ", "ウォンヒ", "イロハ"],
     Hearts2Hearts: ["ジウ", "カルメン", "ユハ", "ステラ", "ジュウン", "エイナ", "イアン", "イェオン"],
@@ -47,6 +48,7 @@
   };
   let draftFavorites = [];
   let isFirstVisit = false;
+  let lastAddedFavorite = "";
 
   function escapeHtml(value) {
     return String(value || "").replace(/[&<>"']/g, (character) => ({
@@ -58,10 +60,53 @@
     })[character]);
   }
 
-  function normalizeGroup(value) {
+  function canonicalGroup(value) {
     const group = String(value || "").trim();
-    if (!group || group === "指定なし") return "ILLIT";
-    return group === "その他" ? "その他 K-POP" : group;
+    if (!group || group === "指定なし" || group === "すべて") return "";
+    const aliased = group === "その他" ? "その他 K-POP" : group;
+    return ALL_GROUPS.find((item) => item.toLowerCase() === aliased.toLowerCase()) || aliased;
+  }
+
+  function normalizeGroup(value) {
+    return canonicalGroup(value) || "ILLIT";
+  }
+
+  function groupsEqual(left, right) {
+    const a = String(left || "").trim() === "すべて" ? "すべて" : (canonicalGroup(left) || "ILLIT");
+    const b = String(right || "").trim() === "すべて" ? "すべて" : (canonicalGroup(right) || "ILLIT");
+    return a.toLowerCase() === b.toLowerCase();
+  }
+
+  function postGroup(post) {
+    const explicit = canonicalGroup(post?.kpopGroup);
+    if (explicit) return explicit;
+    const favorites = getFavorites();
+    for (const value of [post?.group, post?.groupId, post?.groupName, post?.kpop_group]) {
+      const canonical = canonicalGroup(value);
+      if (canonical && (KNOWN_GROUPS.has(canonical) || favorites.includes(canonical))) return canonical;
+    }
+    return "ILLIT";
+  }
+
+  function postMatchesGroup(post, selected) {
+    if (!selected || selected === "すべて") return true;
+    return groupsEqual(postGroup(post), selected);
+  }
+
+  function rememberCatalogGroup(group) {
+    const selected = canonicalGroup(group);
+    if (!selected) return;
+    try { localStorage.setItem(CATALOG_GROUP_KEY, selected); } catch (error) {}
+  }
+
+  function getCatalogGroup() {
+    const active = getActiveFilter();
+    if (active && active !== "すべて") return normalizeGroup(active);
+    try {
+      const saved = localStorage.getItem(CATALOG_GROUP_KEY);
+      if (saved) return normalizeGroup(saved);
+    } catch (error) {}
+    return getInitialGroup();
   }
 
   function normalizeMember(group, value) {
@@ -105,17 +150,35 @@
     return getFavorites()[0] || "すべて";
   }
 
+  function chooseActiveFavorite(favorites) {
+    if (lastAddedFavorite && (favorites.includes(lastAddedFavorite) || KNOWN_GROUPS.has(lastAddedFavorite))) return lastAddedFavorite;
+    try {
+      const saved = String(localStorage.getItem(FILTER_KEY) || "");
+      if (saved === "すべて") return "すべて";
+      const normalized = saved ? normalizeGroup(saved) : "";
+      if (normalized && (favorites.includes(normalized) || KNOWN_GROUPS.has(normalized) || getChoices(normalized).includes(normalized))) return normalized;
+    } catch (error) {}
+    return favorites[0] || "すべて";
+  }
+
   function setActiveFilter(group) {
     const selected = group === "すべて" ? "すべて" : normalizeGroup(group);
     if (selected !== "すべて" && !getChoices(selected).includes(selected)) return;
+    if (window.__kpopFilterApplied === selected && getActiveFilter() === selected) {
+      renderHomeTabs();
+      return;
+    }
     try {
       localStorage.setItem(FILTER_KEY, selected);
+      if (selected !== "すべて") rememberCatalogGroup(selected);
     } catch (error) {
       console.error("Active group filter could not be saved:", error);
       window.showToast?.("グループ絞り込みを保存できませんでした", "error");
       return;
     }
+    window.__kpopFilterApplied = selected;
     renderHomeTabs();
+    if (selected !== "すべて") syncGroupSelects(selected, true);
     window.dispatchEvent(new CustomEvent("kpop-group-filter-change", { detail: { group: selected } }));
   }
 
@@ -127,7 +190,7 @@
     const order = [...favorites, "すべて", ...ALL_GROUPS.filter((group) => !favorites.includes(group))];
     const active = getActiveFilter();
     host.innerHTML = [...new Set(order)].map((group) =>
-      `<button type="button" class="kpop-group-chip${group === active ? " is-active" : ""}" data-kpop-group-filter="${escapeHtml(group)}" aria-pressed="${group === active}">${escapeHtml(group)}</button>`
+      `<button type="button" class="kpop-group-chip${group === active ? " is-active" : ""}" data-kpop-group-filter="${escapeHtml(group)}" aria-pressed="${group === active}" onclick="window.setHomeKpopGroupFilter && window.setHomeKpopGroupFilter(this.getAttribute('data-kpop-group-filter'))">${escapeHtml(group)}</button>`
     ).join("");
   }
 
@@ -194,6 +257,7 @@
     const manual = initial !== true;
     isFirstVisit = !manual && !onboardingCompleted();
     draftFavorites = isFirstVisit ? [] : getFavorites();
+    lastAddedFavorite = "";
     const title = document.getElementById("kpop-group-onboarding-title");
     const saveBtn = document.getElementById("kpop-group-save");
     const skipBtn = document.getElementById("kpop-group-save-skip");
@@ -226,22 +290,25 @@
   function savePreferences(skipSelection) {
     if (skipSelection) draftFavorites = [];
     const favorites = [...new Set(draftFavorites.filter(validGroup))].slice(0, 40);
-    const active = favorites[0] || "すべて";
+    const active = chooseActiveFavorite(favorites);
     const savedAt = Date.now();
     try {
       localStorage.setItem(FAVORITES_KEY, JSON.stringify(favorites));
       localStorage.setItem(FAVORITES_UPDATED_KEY, String(savedAt));
       localStorage.setItem(ONBOARDING_DONE_KEY, "1");
       localStorage.setItem(FILTER_KEY, active);
+      if (active !== "すべて") rememberCatalogGroup(active);
     } catch (error) {
       console.error("Favorite K-pop groups could not be saved:", error);
       window.showToast?.("推しグループを保存できませんでした。ブラウザの保存設定をご確認ください。", "error");
       return;
     }
     isFirstVisit = false;
+    lastAddedFavorite = "";
     hidePreferences();
+    window.__kpopFilterApplied = active;
     renderHomeTabs();
-    syncGroupSelects(favorites[0] || "ILLIT", true);
+    syncGroupSelects(active === "すべて" ? (favorites[0] || "ILLIT") : active, active !== "すべて");
     window.dispatchEvent(new CustomEvent("kpop-groups-updated", { detail: { favorites } }));
     window.dispatchEvent(new CustomEvent("kpop-group-filter-change", { detail: { group: active } }));
     syncFavoritesToAccount(favorites, savedAt);
@@ -257,7 +324,10 @@
   window.getActiveKpopGroupFilter = getActiveFilter;
   window.normalizeKpopGroup = normalizeGroup;
   window.normalizeKpopMember = normalizeMember;
-  window.getKpopPostGroup = (post) => normalizeGroup(post?.kpopGroup);
+  window.getKpopPostGroup = postGroup;
+  window.postMatchesKpopGroup = postMatchesGroup;
+  window.kpopGroupsEqual = groupsEqual;
+  window.getKpopCatalogGroup = getCatalogGroup;
   window.getKpopGroupMembers = (group) => GROUP_MEMBERS[normalizeGroup(group)] || [];
   window.setHomeKpopGroupFilter = setActiveFilter;
   window.openKpopGroupPreferences = () => openPreferences(false);
@@ -265,25 +335,31 @@
   window.saveKpopGroupPreferences = savePreferences;
   window.toggleKpopGroupPreference = function (group) {
     const selected = normalizeGroup(group);
+    lastAddedFavorite = selected;
     draftFavorites = draftFavorites.includes(selected)
       ? draftFavorites.filter((item) => item !== selected)
       : [...draftFavorites, selected];
+    if (!draftFavorites.includes(selected)) lastAddedFavorite = "";
     renderPreferenceGroups();
   };
   window.addKpopCustomGroupPreference = function () {
     const input = document.getElementById("kpop-custom-group-input");
     const group = String(input?.value || "").trim().slice(0, 40);
     if (!group) return;
-    if (!draftFavorites.includes(group)) draftFavorites.push(group);
+    if (!draftFavorites.includes(group)) {
+      draftFavorites.push(group);
+      lastAddedFavorite = normalizeGroup(group);
+    }
     if (input) input.value = "";
     renderPreferenceGroups();
   };
 
   function bindEvents() {
-    document.getElementById("kpop-group-filter-tabs")?.addEventListener("click", (event) => {
-      const button = event.target.closest("[data-kpop-group-filter]");
-      if (button) setActiveFilter(button.dataset.kpopGroupFilter);
-    });
+    document.addEventListener("click", (event) => {
+      const button = event.target instanceof Element ? event.target.closest("[data-kpop-group-filter]") : null;
+      if (!button) return;
+      setActiveFilter(button.getAttribute("data-kpop-group-filter") || "");
+    }, true);
     document.getElementById("kpop-group-preference-list")?.addEventListener("click", (event) => {
       const button = event.target.closest("[data-kpop-pref-group]");
       if (button) window.toggleKpopGroupPreference(button.dataset.kpopPrefGroup);
@@ -302,7 +378,8 @@
       if (event.target.id === "kpop-group-onboarding" && !isFirstVisit) closePreferences();
     });
     renderHomeTabs();
-    syncGroupSelects();
+    const bootGroup = getActiveFilter();
+    syncGroupSelects(bootGroup === "すべて" ? getCatalogGroup() : bootGroup, bootGroup !== "すべて");
     window.addEventListener("kpop-groups-updated", () => syncGroupSelects());
     window.addEventListener("kpop-auth-gate-passed", () => {
       gatePassed = true;
@@ -360,13 +437,15 @@
   }
 
   function applySavedFavorites(favorites, savedAt) {
-    const active = favorites[0] || "すべて";
+    const active = chooseActiveFavorite(favorites);
     localStorage.setItem(FAVORITES_KEY, JSON.stringify(favorites));
     localStorage.setItem(FAVORITES_UPDATED_KEY, String(savedAt || Date.now()));
     localStorage.setItem(ONBOARDING_DONE_KEY, "1");
     localStorage.setItem(FILTER_KEY, active);
+    if (active !== "すべて") rememberCatalogGroup(active);
+    window.__kpopFilterApplied = active;
     renderHomeTabs();
-    syncGroupSelects(favorites[0] || "ILLIT", true);
+    syncGroupSelects(active === "すべて" ? (favorites[0] || "ILLIT") : active, active !== "すべて");
     window.dispatchEvent(new CustomEvent("kpop-groups-updated", { detail: { favorites } }));
     window.dispatchEvent(new CustomEvent("kpop-group-filter-change", { detail: { group: active } }));
   }
