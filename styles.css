@@ -715,6 +715,10 @@
       grid-template-columns: repeat(3, minmax(0, 1fr));
       gap: 0.5rem;
     }
+    .trade-status-steps-four {
+      grid-template-columns: repeat(4, minmax(0, 1fr));
+      gap: 0.25rem;
+    }
     .trade-status-step {
       display: flex;
       min-width: 0;
@@ -728,6 +732,17 @@
       font-size: 0.7rem;
       font-weight: 600;
       white-space: nowrap;
+    }
+    .trade-status-steps-four .trade-status-step {
+      flex-direction: column;
+      gap: 0.15rem;
+      min-height: 3.5rem;
+      padding: 0.35rem 0.2rem;
+      font-size: 0.6rem;
+      line-height: 1.2;
+      text-align: center;
+      white-space: normal;
+      overflow-wrap: anywhere;
     }
     .trade-status-step-number {
       color: #9ca3af;

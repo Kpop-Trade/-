@@ -3879,6 +3879,9 @@ window.ILLIT_CARD_ALBUMS = ILLIT_CARD_ALBUMS;
     function isJpegData(s) { return typeof s === "string" && s.length < 1000000 && JPEG_DATA_RE.test(s); }
     function isPayTrade(t) { return !!(t && (t.isBuy || t.isSell || t.kind === "group" || t.isBundleRequest)); }
     function isManagedPaymentTrade(t) { return !!(t && t.paymentFlowVersion === 1 && isPayTrade(t)); }
+    function isBuyerSubmittedPaymentLinkTrade(t) {
+      return !!(t && t.isSell === true && t.listingPaymentInfoVersion === 3 && t.paymentMethod === "payment_link");
+    }
     function paymentMethodName(method) {
       return ({
         azukari: "アズカリ（外部決済）",
@@ -11799,10 +11802,21 @@ window.openAzukariApp = function() {
           }).catch(function () {});
         }
       }
-      const stepLabels = ["開始", "発送・受取", "完了"];
+      const buyerId = t.isBuy ? t.ownerId : t.applicantId;
+      const sellerId = t.isBuy ? t.applicantId : t.ownerId;
+      const buyerSubmittedPaymentLink = isBuyerSubmittedPaymentLinkTrade(t);
+      const stepLabels = buyerSubmittedPaymentLink
+        ? ["購入確定（リンク提出・ロック済み）", "発送通知", "受け取り評価", "購入者評価・ロック解除"]
+        : ["開始", "発送・受取", "完了"];
+      const stepIndex = buyerSubmittedPaymentLink
+        ? (t.status === "completed" ? stepLabels.length
+          : t.buyerRated === true ? 3
+            : flag(t, "received", buyerId) ? 2
+              : flag(t, "shipped", sellerId) ? 1 : 0)
+        : idx;
       document.getElementById("room-steps").innerHTML = t.status === "cancelled"
         ? '<div class="text-center text-xs font-semibold text-gray-600">この取引はキャンセルされました</div>'
-        : `<div class="trade-status-steps" aria-label="取引の進行状況">${stepLabels.map((label, i) => `<div class="trade-status-step ${i < idx ? "is-complete" : i === idx ? "is-current" : ""}" ${i === idx ? 'aria-current="step"' : ""}><span class="trade-status-step-number">${["①", "②", "③"][i]}</span><span>${label}</span></div>`).join("")}</div>`;
+        : `<div class="trade-status-steps${buyerSubmittedPaymentLink ? " trade-status-steps-four" : ""}" aria-label="取引の進行状況">${stepLabels.map((label, i) => `<div class="trade-status-step ${i < stepIndex ? "is-complete" : i === stepIndex ? "is-current" : ""}" ${i === stepIndex ? 'aria-current="step"' : ""}><span class="trade-status-step-number">${["①", "②", "③", "④"][i]}</span><span>${label}</span></div>`).join("")}</div>`;
       const mark = b => b ? "完了" : "未完了";
       document.getElementById("room-info").innerHTML = `<div class="trade-progress-list" aria-label="取引の進行状況">
         <span class="trade-progress-badge"><b>発送：</b>あなた ${mark(flag(t, "shipped", uid))} ／ 相手 ${mark(flag(t, "shipped", otherId))}</span>
@@ -11831,7 +11845,23 @@ window.openAzukariApp = function() {
       } else if (t.status === "shipping" || t.status === "negotiating") {
         const myS = flag(t, "shipped", uid), otherS = flag(t, "shipped", otherId);
         const myR = flag(t, "received", uid), otherR = flag(t, "received", otherId);
-        if (isManagedPaymentTrade(t)) {
+        if (buyerSubmittedPaymentLink) {
+          if (uid === buyerId) {
+            if (t.paymentLinkExpired === true && !myR) {
+              html += '<p class="rounded-xl bg-amber-50 p-3 text-center text-xs text-amber-900">決済リンクの有効期限が切れています。新しいリンクを再登録するまで受け取り評価はできません。</p>';
+            } else if (otherS && !myR) {
+              html += `<button type="button" onclick="tradeAction('received')" class="${btn} bg-green-600 text-white hover:bg-green-700">受け取り評価をする</button>`;
+            } else if (!otherS) {
+              html += '<p class="rounded-xl bg-gray-50 p-3 text-center text-xs text-gray-600">発送待ち（出品者の発送通知をお待ちください）</p>';
+            } else if (myR) {
+              html += `<p class="rounded-xl bg-emerald-50 p-3 text-center text-xs font-medium text-emerald-800">${t.buyerRated === true ? "受け取り評価を送信しました。出品者の評価をお待ちください。" : "受取確認済みです。下のフォームから受け取り評価を送信してください。"}</p>`;
+            }
+          } else if (uid === sellerId && !myS) {
+            html += `<button type="button" onclick="tradeAction('shipped')" class="${primary}">発送通知をする</button>`;
+          } else if (uid === sellerId) {
+            html += '<p class="rounded-xl bg-gray-50 p-3 text-center text-xs text-gray-600">発送通知済みです。購入者の受け取り評価をお待ちください。</p>';
+          }
+        } else if (isManagedPaymentTrade(t)) {
           if (iAmPayer) {
             if (t.isSell === true && t.paymentLinkExpired === true && !myR) {
               html += '<p class="rounded-xl bg-amber-50 p-3 text-center text-xs text-amber-900">決済リンクの期限が切れています。新しいリンクを再登録するまで受け取り評価はできません。</p>';
@@ -11920,11 +11950,24 @@ window.openAzukariApp = function() {
       }
       const tradeId = currentTrade.id;
       const userId = currentUser.uid;
+      if (isBuyerSubmittedPaymentLinkTrade(currentTrade)) {
+        const buyerId = currentTrade.isBuy ? currentTrade.ownerId : currentTrade.applicantId;
+        const sellerId = currentTrade.isBuy ? currentTrade.applicantId : currentTrade.ownerId;
+        if (field === "shipped" && userId !== sellerId) {
+          showToast("発送通知は出品者のみ行えます", "error");
+          return;
+        }
+        if (field === "received" &&
+            (userId !== buyerId || !flag(currentTrade, "shipped", sellerId) || flag(currentTrade, "received", buyerId))) {
+          showToast("出品者の発送通知後に受け取り評価へ進めます", "error");
+          return;
+        }
+      }
       if (field === "received" && currentTrade.isSell === true && currentTrade.paymentLinkExpired === true) {
         showToast("決済リンクの期限切れ中は受け取り評価できません。新しいリンクを再登録してください。", "error");
         return;
       }
-      if (isManagedPaymentTrade(currentTrade)) {
+      if (!isBuyerSubmittedPaymentLinkTrade(currentTrade) && isManagedPaymentTrade(currentTrade)) {
         const buyerId = currentTrade.isBuy ? currentTrade.ownerId : currentTrade.applicantId;
         if (field === "shipped" && (userId === buyerId || currentTrade.paymentStatus !== "locked_by_admin")) {
           showToast("購入者の送金リンク提出後に発送通知できます", "error");
