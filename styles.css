@@ -1459,6 +1459,23 @@ html, body {
 #post-modal.post-modal--listing .sell-row.hidden {
   display: none !important;
 }
+#post-modal.post-modal--actual-sell .sell-payment-option {
+  width: 100%;
+  min-height: 44px;
+  padding: 10px 12px;
+  border: 1px solid #e5e7eb;
+  border-radius: 12px;
+  background: #fff;
+  color: #374151;
+  font-size: 13px;
+  font-weight: 600;
+  text-align: left;
+}
+#post-modal.post-modal--actual-sell .sell-payment-option.is-selected {
+  border-color: #2563eb;
+  background: #eff6ff;
+  color: #1d4ed8;
+}
 #post-modal.post-modal--listing .sell-row-label {
   font-size: 14px;
   font-weight: 600;
