@@ -2889,14 +2889,17 @@ window.triggerAutoGoRecruitmentCloseIfNeeded = function(poolId, poolData) {
             <p class="text-[15px] font-black text-gray-900 truncate">${escapeAutoGoHtml(m)}</p>
             <p class="text-[11px] text-gray-500 mt-0.5">残り <span class="font-bold text-gray-800">${rem}</span> / ${cap} 枠 · ${escapeAutoGoHtml(priceHint)}</p>
           </div>
-          <button type="button" onclick="reserveAutoGoMember(${safeName}, this)" data-unavailable="${unavailable}" ${reserveDisabled ? "disabled" : ""}
-            class="shrink-0 min-h-[44px] px-4 py-2.5 rounded-full text-[13px] font-black transition touch-manipulation ${
+          <div class="flex shrink-0 flex-col items-end gap-1">
+            <button type="button" onclick="reserveAutoGoMember(${safeName}, this)" data-unavailable="${unavailable}" aria-disabled="${reserveDisabled}" ${unavailable ? "disabled" : ""}
+            class="min-h-[44px] px-4 py-2.5 rounded-full text-[13px] font-black transition touch-manipulation ${
               reserveDisabled
                 ? "bg-gray-200 text-gray-400 cursor-not-allowed"
                 : "bg-gradient-to-r from-pink-500 to-rose-500 text-white shadow-md active:scale-[0.98]"
             }" style="position:relative;z-index:6;touch-action:manipulation;">
             ${isFull ? "満枠" : (userAtEntryLimit ? "1人あたり上限" : (recruitmentClosed ? "受付終了" : "予約"))}
-          </button>
+            </button>
+            <p class="ag-consent-warning ${!termsAgreed && !unavailable ? "" : "hidden"} text-right text-[13px] font-bold text-red-500" aria-live="polite">同意してください</p>
+          </div>
         </div>
         <div class="mt-2 h-1.5 rounded-full bg-gray-100 overflow-hidden">
           <div class="h-full rounded-full ${isFull ? "bg-gray-400" : "bg-pink-400"}" style="width:${pct}%"></div>
@@ -2923,17 +2926,20 @@ window.triggerAutoGoRecruitmentCloseIfNeeded = function(poolId, poolData) {
     const termsAgreed = document.getElementById("autog-terms-checkbox")?.checked === true;
     document.querySelectorAll("#ag-member-grid button[onclick*='reserveAutoGoMember']").forEach(button => {
       const unavailable = button.dataset.unavailable === "true";
-      const disabled = unavailable || !termsAgreed;
-      button.disabled = disabled;
-      button.classList.toggle("bg-gray-200", disabled);
-      button.classList.toggle("text-gray-400", disabled);
-      button.classList.toggle("cursor-not-allowed", disabled);
-      button.classList.toggle("bg-gradient-to-r", !disabled);
-      button.classList.toggle("from-pink-500", !disabled);
-      button.classList.toggle("to-rose-500", !disabled);
-      button.classList.toggle("text-white", !disabled);
-      button.classList.toggle("shadow-md", !disabled);
-      button.classList.toggle("active:scale-[0.98]", !disabled);
+      const disabledAppearance = unavailable || !termsAgreed;
+      button.disabled = unavailable;
+      button.setAttribute("aria-disabled", String(disabledAppearance));
+      button.classList.toggle("bg-gray-200", disabledAppearance);
+      button.classList.toggle("text-gray-400", disabledAppearance);
+      button.classList.toggle("cursor-not-allowed", disabledAppearance);
+      button.classList.toggle("bg-gradient-to-r", !disabledAppearance);
+      button.classList.toggle("from-pink-500", !disabledAppearance);
+      button.classList.toggle("to-rose-500", !disabledAppearance);
+      button.classList.toggle("text-white", !disabledAppearance);
+      button.classList.toggle("shadow-md", !disabledAppearance);
+      button.classList.toggle("active:scale-[0.98]", !disabledAppearance);
+      const warning = button.parentElement?.querySelector(".ag-consent-warning");
+      if (warning) warning.classList.toggle("hidden", termsAgreed || unavailable);
     });
   };
 
@@ -3252,6 +3258,17 @@ window.triggerAutoGoRecruitmentCloseIfNeeded = function(poolId, poolData) {
   setInterval(maybeShowInstallAfterLogin, 700);
 
   window.reserveAutoGoMember = async function(memberName, clickedButton) {
+    if (document.getElementById("autog-terms-checkbox")?.checked !== true) {
+      const warning = clickedButton?.parentElement?.querySelector(".ag-consent-warning");
+      if (warning) {
+        warning.classList.remove("is-highlighted");
+        void warning.offsetWidth;
+        warning.classList.add("is-highlighted");
+        window.setTimeout(() => warning.classList.remove("is-highlighted"), 700);
+      }
+      window.focusAutoGoConsent();
+      return;
+    }
     if (autoGoReservationInFlight) return;
     autoGoReservationInFlight = true;
     const buttons = Array.from(document.querySelectorAll("#ag-member-grid button[onclick*='reserveAutoGoMember']"));

@@ -1951,6 +1951,14 @@ html, body {
 .ag-joined-pool-chip__status.is-waiting { background: #e0f2fe; color: #075985; }
 .ag-joined-pool-chip__status.is-done { background: #dcfce7; color: #166534; }
 .ag-joined-pool-chip__status.is-alert { background: #fee2e2; color: #b91c1c; }
+.ag-consent-warning.is-highlighted {
+  animation: ag-consent-warning-nudge 0.18s ease-in-out 2;
+}
+@keyframes ag-consent-warning-nudge {
+  0%, 100% { transform: translateX(0); }
+  25% { transform: translateX(-3px); }
+  75% { transform: translateX(3px); }
+}
 .ag-joined-pool-chip.is-selected .ag-joined-pool-chip__status {
   background: rgba(255, 255, 255, 0.95);
   color: #5b21b6;
