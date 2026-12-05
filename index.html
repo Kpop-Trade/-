@@ -546,17 +546,18 @@
       width: 100% !important;
       max-width: none !important;
       box-sizing: border-box !important;
-      background: rgba(255, 255, 255, 0.96) !important;
-      backdrop-filter: blur(8px) !important;
-      -webkit-backdrop-filter: blur(8px) !important;
-      border-top: 1px solid #eeeeee !important;
+      background: transparent !important;
+      backdrop-filter: none !important;
+      -webkit-backdrop-filter: none !important;
+      border-top: 0 !important;
+      box-shadow: none !important;
       padding: 8px 12px !important;
       display: flex !important;
       gap: 10px !important;
       pointer-events: auto !important;
     }
     #detail-modal .detail-scroll {
-      padding-bottom: calc(96px + env(safe-area-inset-bottom, 0px)) !important;
+      padding-bottom: calc(160px + env(safe-area-inset-bottom, 0px)) !important;
     }
     #detail-actions .detail-action-row {
       display: flex !important;
@@ -14479,7 +14480,7 @@ function getAiCardVectors() {
     display: flex !important;
     visibility: visible !important;
     opacity: 1 !important;
-    z-index: 700 !important;
+    z-index: 1200 !important;
     pointer-events: auto !important;
   }
   #detail-photo-wrap {
