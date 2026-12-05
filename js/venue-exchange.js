@@ -116,7 +116,9 @@
       user?.displayName || user?.email || "ユーザー";
     const avatar = document.getElementById("venue-my-avatar");
     const fallback = document.getElementById("venue-my-avatar-fallback");
-    const image = user?.photoURL || document.getElementById("mypage-avatar")?.src || "";
+    const image = typeof window.getAppProfilePhoto === "function"
+      ? window.getAppProfilePhoto()
+      : "";
     const nameEl = document.getElementById("venue-my-name");
     if (nameEl) nameEl.textContent = name;
     if (avatar && image && image !== location.href) {

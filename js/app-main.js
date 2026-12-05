@@ -3561,6 +3561,12 @@ window.triggerHeartPop = function(button) {
         ? currentUser.photoURL
         : "";
     }
+    window.getAppProfilePhoto = function() {
+      if (!currentUser || profileDataUid !== currentUser.uid) return "";
+      const data = userData.firestoreDocument || { profile: userData.profile };
+      const photo = getFirestoreProfilePhoto(data);
+      return typeof photo === "string" && isProfilePhotoSource(photo) ? photo : "";
+    };
     function refreshProfilePhotoPreview() {
       const preview = document.getElementById("profile-photo-preview");
       const clearButton = document.getElementById("profile-photo-clear");
