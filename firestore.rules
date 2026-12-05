@@ -14,6 +14,19 @@ service cloud.firestore {
       ];
     }
 
+    function favoriteGroupsShapeOk() {
+      return !('favoriteGroups' in request.resource.data)
+        || (
+          request.resource.data.favoriteGroups is list
+          && request.resource.data.favoriteGroups.size() <= 40
+        );
+    }
+
+    function favoriteGroupsTimestampOk() {
+      return !('favoriteGroupsUpdatedAt' in request.resource.data)
+        || request.resource.data.favoriteGroupsUpdatedAt is timestamp;
+    }
+
     // ===== kawatte（シフト交代）=====
     // 本番ルールは ILLIT Trade と同じ Firestore に載せる。ここだけを単独デプロイしない。
     function signedIn() {
@@ -497,10 +510,13 @@ service cloud.firestore {
         && request.resource.data.keys().hasOnly([
           'profile', 'notifications', 'terms', 'updatedAt', 'lastLoginAt',
           'likes', 'blocked', 'reads', 'migrated', 'myCards', 'collectionPublic',
-          'customCards', 'myCardDetails', 'cardWatch', 'watchSellers', 'fcmToken', 'fcmTokenUpdatedAt'
+          'customCards', 'myCardDetails', 'cardWatch', 'watchSellers', 'fcmToken', 'fcmTokenUpdatedAt',
+          'favoriteGroups', 'favoriteGroupsUpdatedAt'
         ])
         && (!('fcmToken' in request.resource.data) || request.resource.data.fcmToken is string)
-        && (!('fcmTokenUpdatedAt' in request.resource.data) || request.resource.data.fcmTokenUpdatedAt is timestamp);
+        && (!('fcmTokenUpdatedAt' in request.resource.data) || request.resource.data.fcmTokenUpdatedAt is timestamp)
+        && favoriteGroupsShapeOk()
+        && favoriteGroupsTimestampOk();
 
       allow update: if isSignedIn() && (
         (
@@ -509,11 +525,14 @@ service cloud.firestore {
             isAdmin() ||
             (
               isNotSuspended() &&
+              favoriteGroupsShapeOk() &&
+              favoriteGroupsTimestampOk() &&
               request.resource.data.diff(resource.data).affectedKeys()
                 .hasOnly(['profile', 'notifications', 'terms', 'cancelHistory', 'cancelTimestamps', 'cancelLockedUntil', 'updatedAt', 'lastLoginAt',
                           'likes', 'blocked', 'reads', 'migrated',
                           'myCards', 'collectionPublic', 'customCards', 'myCardDetails', 'cardWatch',
-                          'watchSellers', 'fcmToken', 'fcmTokenUpdatedAt']) &&
+                          'watchSellers', 'fcmToken', 'fcmTokenUpdatedAt',
+                          'favoriteGroups', 'favoriteGroupsUpdatedAt']) &&
               (
                 !('cancelLockedUntil' in request.resource.data.diff(resource.data).affectedKeys()) ||
                 (

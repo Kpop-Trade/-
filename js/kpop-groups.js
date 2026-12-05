@@ -23,6 +23,7 @@
   const ALL_GROUPS = GROUP_CATEGORIES.flatMap((category) => category.groups);
   const KNOWN_GROUPS = new Set(ALL_GROUPS);
   const FAVORITES_KEY = "kpop-trade-favorite-groups-v1";
+  const FAVORITES_UPDATED_KEY = "kpop-trade-favorite-groups-updated-at-v1";
   const FILTER_KEY = "kpop-trade-active-group-filter-v1";
   const GROUP_MEMBERS = {
     ILLIT: ["ユナ", "ミンジュ", "モカ", "ウォンヒ", "イロハ"],
@@ -203,10 +204,12 @@
 
   function savePreferences(skipSelection) {
     if (skipSelection) draftFavorites = [];
-    const favorites = [...new Set(draftFavorites.filter(validGroup))];
+    const favorites = [...new Set(draftFavorites.filter(validGroup))].slice(0, 40);
     const active = favorites[0] || "すべて";
+    const savedAt = Date.now();
     try {
       localStorage.setItem(FAVORITES_KEY, JSON.stringify(favorites));
+      localStorage.setItem(FAVORITES_UPDATED_KEY, String(savedAt));
       localStorage.setItem(FILTER_KEY, active);
     } catch (error) {
       console.error("Favorite K-pop groups could not be saved:", error);
@@ -220,6 +223,7 @@
     syncGroupSelects(favorites[0] || "ILLIT", true);
     window.dispatchEvent(new CustomEvent("kpop-groups-updated", { detail: { favorites } }));
     window.dispatchEvent(new CustomEvent("kpop-group-filter-change", { detail: { group: active } }));
+    syncFavoritesToAccount(favorites, savedAt);
   }
 
   window.KPOP_GROUP_CATEGORIES = GROUP_CATEGORIES;
@@ -279,12 +283,207 @@
     renderHomeTabs();
     syncGroupSelects();
     window.addEventListener("kpop-groups-updated", () => syncGroupSelects());
+    window.addEventListener("kpop-auth-gate-passed", () => {
+      gatePassed = true;
+      enqueueReconcile(true);
+    });
+    watchAccountSync();
+    window.setTimeout(() => {
+      if (gatePassed) return;
+      const gate = document.getElementById("guest-login-screen");
+      if (gate && !gate.hidden) return;
+      gatePassed = true;
+      enqueueReconcile(true);
+    }, 8000);
+  }
+
+  function hasSavedChoice() {
+    try { return localStorage.getItem(FAVORITES_KEY) !== null; }
+    catch (error) { return false; }
+  }
+
+  function localUpdatedAt() {
     try {
-      if (localStorage.getItem(FAVORITES_KEY) === null) openPreferences(true);
+      const value = Number(localStorage.getItem(FAVORITES_UPDATED_KEY) || 0);
+      return Number.isFinite(value) ? value : 0;
     } catch (error) {
-      console.error("K-pop group onboarding state could not be read:", error);
-      openPreferences(true);
+      return 0;
     }
+  }
+
+  function sanitizeFavorites(list) {
+    if (!Array.isArray(list)) return [];
+    return [...new Set(list.map((group) => String(group || "").trim()).filter(validGroup))].slice(0, 40);
+  }
+
+  function applySavedFavorites(favorites, savedAt) {
+    const active = favorites[0] || "すべて";
+    localStorage.setItem(FAVORITES_KEY, JSON.stringify(favorites));
+    localStorage.setItem(FAVORITES_UPDATED_KEY, String(savedAt || Date.now()));
+    localStorage.setItem(FILTER_KEY, active);
+    renderHomeTabs();
+    syncGroupSelects(favorites[0] || "ILLIT", true);
+    window.dispatchEvent(new CustomEvent("kpop-groups-updated", { detail: { favorites } }));
+    window.dispatchEvent(new CustomEvent("kpop-group-filter-change", { detail: { group: active } }));
+  }
+
+  function dismissAutoOnboardingIfSaved() {
+    if (!hasSavedChoice() || !isFirstVisit) return;
+    isFirstVisit = false;
+    document.getElementById("kpop-group-onboarding")?.classList.add("hidden");
+    document.body.classList.remove("kpop-group-preferences-open");
+  }
+
+  function maybeShowOnboarding() {
+    if (!gatePassed || hasSavedChoice()) {
+      dismissAutoOnboardingIfSaved();
+      return;
+    }
+    const gate = document.getElementById("guest-login-screen");
+    if (gate && !gate.hidden) return;
+    if (document.documentElement.classList.contains("guest-login-open")) return;
+    const modal = document.getElementById("kpop-group-onboarding");
+    if (modal && !modal.classList.contains("hidden")) return;
+    openPreferences(true);
+  }
+
+  async function firebaseRefs() {
+    const appMod = await import("https://www.gstatic.com/firebasejs/10.8.0/firebase-app.js");
+    const authMod = await import("https://www.gstatic.com/firebasejs/10.8.0/firebase-auth.js");
+    const fsMod = await import("https://www.gstatic.com/firebasejs/10.8.0/firebase-firestore.js");
+    const apps = appMod.getApps();
+    if (!apps.length) return null;
+    const app = apps[0];
+    return {
+      auth: authMod.getAuth(app),
+      db: (window.db) || fsMod.getFirestore(app),
+      doc: fsMod.doc,
+      getDoc: fsMod.getDoc,
+      setDoc: fsMod.setDoc,
+      serverTimestamp: fsMod.serverTimestamp,
+      onAuthStateChanged: authMod.onAuthStateChanged
+    };
+  }
+
+  async function waitForFirebase(maxTries) {
+    for (let attempt = 0; attempt < maxTries; attempt += 1) {
+      try {
+        const refs = await firebaseRefs();
+        if (refs) return refs;
+      } catch (error) {}
+      await new Promise((resolve) => window.setTimeout(resolve, 200));
+    }
+    return null;
+  }
+
+  function currentAuthUser(refs) {
+    if (refs.auth.currentUser) return Promise.resolve(refs.auth.currentUser);
+    return new Promise((resolve) => {
+      let settled = false;
+      const unsub = refs.onAuthStateChanged(refs.auth, (user) => {
+        if (settled) return;
+        settled = true;
+        unsub();
+        resolve(user || null);
+      });
+      window.setTimeout(() => {
+        if (settled) return;
+        settled = true;
+        try { unsub(); } catch (error) {}
+        resolve(refs.auth.currentUser || null);
+      }, 4000);
+    });
+  }
+
+  async function readAccountFavorites(refs, user) {
+    const snap = await refs.getDoc(refs.doc(refs.db, "users", user.uid));
+    if (!snap.exists()) return null;
+    const data = snap.data() || {};
+    if (!Object.prototype.hasOwnProperty.call(data, "favoriteGroups") || !Array.isArray(data.favoriteGroups)) return null;
+    const timestamp = data.favoriteGroupsUpdatedAt;
+    const remoteTs = timestamp && typeof timestamp.toMillis === "function"
+      ? timestamp.toMillis()
+      : (typeof timestamp === "number" ? timestamp : 0);
+    return { favorites: sanitizeFavorites(data.favoriteGroups), updatedAt: remoteTs };
+  }
+
+  async function writeAccountFavorites(refs, user, favorites) {
+    await refs.setDoc(refs.doc(refs.db, "users", user.uid), {
+      favoriteGroups: favorites,
+      favoriteGroupsUpdatedAt: refs.serverTimestamp()
+    }, { merge: true });
+  }
+
+  async function syncFavoritesToAccount(favorites) {
+    try {
+      const refs = await waitForFirebase(20);
+      if (!refs) return;
+      const user = refs.auth.currentUser;
+      if (!user) return;
+      await writeAccountFavorites(refs, user, favorites);
+    } catch (error) {
+      console.error("Favorite K-pop groups could not be synced to the account:", error);
+    }
+  }
+
+  async function reconcileWithAccount() {
+    const refs = await waitForFirebase(30);
+    if (!refs) return;
+    const user = await currentAuthUser(refs);
+    if (!user) return;
+    const remote = await readAccountFavorites(refs, user);
+    const localExists = hasSavedChoice();
+    const localTs = localUpdatedAt();
+    if (!localExists && remote) {
+      applySavedFavorites(remote.favorites, remote.updatedAt || Date.now());
+      return;
+    }
+    if (localExists && !remote) {
+      await writeAccountFavorites(refs, user, getFavorites());
+      if (!localTs) localStorage.setItem(FAVORITES_UPDATED_KEY, String(Date.now()));
+      return;
+    }
+    if (localExists && remote) {
+      if (localTs > remote.updatedAt) {
+        await writeAccountFavorites(refs, user, getFavorites());
+        return;
+      }
+      if (remote.updatedAt > localTs) {
+        applySavedFavorites(remote.favorites, remote.updatedAt);
+        return;
+      }
+      await writeAccountFavorites(refs, user, getFavorites());
+    }
+  }
+
+  let gatePassed = false;
+  let reconcileQueue = Promise.resolve();
+  let accountWatchStarted = false;
+
+  function enqueueReconcile(showIfNeeded) {
+    reconcileQueue = reconcileQueue
+      .then(() => reconcileWithAccount())
+      .catch((error) => {
+        console.error("Favorite K-pop groups could not be reconciled:", error);
+      })
+      .then(() => {
+        if (showIfNeeded) maybeShowOnboarding();
+        else dismissAutoOnboardingIfSaved();
+      });
+  }
+
+  function watchAccountSync() {
+    if (accountWatchStarted) return;
+    accountWatchStarted = true;
+    waitForFirebase(40).then((refs) => {
+      if (!refs) return;
+      refs.onAuthStateChanged(refs.auth, (user) => {
+        if (!gatePassed) return;
+        enqueueReconcile(!user ? false : !hasSavedChoice());
+      });
+    }).catch((error) => {
+      console.error("Favorite K-pop group account sync could not start:", error);
+    });
   }
 
   if (document.readyState === "loading") {

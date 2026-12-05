@@ -161,6 +161,9 @@ function ensureStyle() {
     body.guest-login-auth-flow #xlogin-help-modal {
       z-index: 1000002 !important;
     }
+    html.guest-login-open #kpop-group-onboarding {
+      display: none !important;
+    }
   `;
   document.body.appendChild(style);
 }
@@ -237,9 +240,17 @@ function hideScreen() {
   document.body.style.overflow = "";
 }
 
+let gateNotified = false;
+function notifyGate(reason) {
+  if (gateNotified) return;
+  gateNotified = true;
+  window.dispatchEvent(new CustomEvent("kpop-auth-gate-passed", { detail: { reason: reason } }));
+}
+
 function skipScreen() {
   try { sessionStorage.setItem(SKIP_KEY, "1"); } catch (e) {}
   hideScreen();
+  notifyGate("skip");
 }
 
 function startGoogleLogin() {
@@ -272,10 +283,12 @@ function applyAuth(user) {
   rememberAuth(user);
   if (user) {
     hideScreen();
+    notifyGate("login");
     return;
   }
   if (skipped()) {
     hideScreen();
+    notifyGate("skip");
     return;
   }
   showScreen();
