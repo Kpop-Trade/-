@@ -477,6 +477,7 @@ function postsEmptyHtml(msg, hint, extraClass = "") {
     }
     function todayStr() { const d = new Date(); return d.getFullYear() + "-" + String(d.getMonth() + 1).padStart(2, "0") + "-" + String(d.getDate()).padStart(2, "0"); }
     function isExpired(p) { return !!(p && p.deadline && p.deadline < todayStr()); }
+    function isSoldPost(p) { return !!(p && (p.status === "sold" || p.isSold === true || p.sold === true || p.status === "traded")); }
     const JPEG_DATA_RE = /^data:image\/jpeg;base64,[A-Za-z0-9+\/=]+$/;
     function isJpegData(s) { return typeof s === "string" && s.length < 1000000 && JPEG_DATA_RE.test(s); }
     function isPayTrade(t) { return !!(t && (t.isBuy || t.isSell || t.kind === "group" || t.isBundleRequest)); }
@@ -536,9 +537,11 @@ function postsEmptyHtml(msg, hint, extraClass = "") {
               const pData = ps.data();
               const slots = Array.isArray(pData.bulkSlots) ? pData.bulkSlots : [];
               const rolledBack = slots.map(s => (targetTradeId && s.tradeId === targetTradeId) ? { ...s, sold: false, tradeId: null } : s);
-              tx.update(postRef, { bulkSlots: rolledBack, status: "active" });
+              tx.update(postRef, { bulkSlots: rolledBack, status: "active", isSold: false, sold: false });
               lpCheck.bulkSlots = rolledBack;
               lpCheck.status = "active";
+              lpCheck.isSold = false;
+              lpCheck.sold = false;
             });
             renderPosts();
           } catch (e) { console.warn("bulk rollback error:", e); }
@@ -558,9 +561,9 @@ function postsEmptyHtml(msg, hint, extraClass = "") {
         return;
       }
       try {
-        await updateDoc(doc(db, "posts", postId), { status: "active" });
+        await updateDoc(doc(db, "posts", postId), { status: "active", isSold: false, sold: false });
         const lp = allPosts.find(x => x.id === postId);
-        if (lp) { lp.status = "active"; renderPosts(); }
+        if (lp) { lp.status = "active"; lp.isSold = false; lp.sold = false; renderPosts(); }
       } catch (e) {
         // 申込者側は権限で失敗することがある → 出品者側の自動復旧で戻る
         console.warn("restorePostToActive error:", e?.code || e);
@@ -578,7 +581,7 @@ function postsEmptyHtml(msg, hint, extraClass = "") {
     async function healSoldPosts() {
       if (!currentUser || !tradesLoaded || healing) return;
       const uid = currentUser.uid;
-      const findTargets = (busy) => allPosts.filter(p => p.userId === uid && p.kind !== "group" && p.status === "traded" && !busy.has(p.id));
+      const findTargets = (busy) => allPosts.filter(p => p.userId === uid && p.kind !== "group" && isSoldPost(p) && !busy.has(p.id));
       const localBusy = new Set(myTrades.filter(t => t.status !== "cancelled").map(t => t.postId));
       if (findTargets(localBusy).length === 0) return;
       healing = true;
@@ -587,7 +590,7 @@ function postsEmptyHtml(msg, hint, extraClass = "") {
         const fresh = await getDocs(query(collection(db, "trades"), where("participants", "array-contains", uid)));
         const busy = new Set(fresh.docs.map(d => d.data()).filter(t => t.status !== "cancelled").map(t => t.postId));
         for (const p of findTargets(busy)) {
-          try { await updateDoc(doc(db, "posts", p.id), { status: "active" }); p.status = "active"; renderPosts(); }
+          try { await updateDoc(doc(db, "posts", p.id), { status: "active", isSold: false, sold: false }); p.status = "active"; p.isSold = false; p.sold = false; renderPosts(); }
           catch (e) { console.warn("healSoldPosts error:", e?.code || e); }
         }
       } catch (e) { console.warn("healSoldPosts fetch error:", e?.code || e); }
@@ -1487,9 +1490,8 @@ window.triggerHeartPop = function(button) {
 
     function renderPostCard(p, index, position, isSearchResult = false) {
       const isLiked = (userData.likes || []).includes(p.id);
-      const isSold = p.status === "traded";
-      const dim = isExpired(p) || p.status === "closed" || isSold;
-      const newRibbon = isRecentPost(p) ? '<span class="home-post-new-ribbon">NEW</span>' : "";
+      const isSold = isSoldPost(p);
+      const newRibbon = !isSold && isRecentPost(p) ? '<span class="home-post-new-ribbon">NEW</span>' : "";
       const price = Number(p.price || p.startPrice || p.startingPrice || 0);
       const priceText = price > 0 ? "¥" + price.toLocaleString() : "交換";
       const cardAttributes = isSearchResult
@@ -1505,9 +1507,10 @@ window.triggerHeartPop = function(button) {
         : '<div style="width:100%;height:100%;display:block;border-radius:10px;overflow:hidden" class="bg-gradient-to-br from-purple-50 to-pink-50"></div>';
       const cardStyle = "margin:0;padding:0;width:100%;height:100%;aspect-ratio:1/1;object-fit:cover;display:block;border-radius:10px;overflow:hidden";
       return `
-        <div ${cardAttributes} data-post-card-id="${escapeHtml(p.id)}" data-home-post-card style="${cardStyle}" class="relative cursor-pointer overflow-hidden rounded-[10px] bg-gray-50 ${dim ? "opacity-60" : ""}">
+        <div ${cardAttributes} data-post-card-id="${escapeHtml(p.id)}" data-home-post-card style="${cardStyle}" class="relative cursor-pointer overflow-hidden rounded-[10px] bg-gray-50 ${isExpired(p) || p.status === "closed" ? "opacity-60" : ""}">
           <div class="absolute inset-0 overflow-hidden">
             ${photoBlock}
+            ${isSold ? '<span class="home-post-sold-ribbon">SOLD</span>' : ""}
             ${newRibbon}
             <span class="absolute right-2 top-2 z-10 flex h-8 w-8 items-center justify-center drop-shadow">
               <svg width="25" height="25" viewBox="0 0 24 24" aria-hidden="true">
@@ -6960,7 +6963,7 @@ window.renderHomeThemeSections = function(entries, cardHtmlById) {
       }
       const followButton = document.getElementById("detail-follow-btn");
       if (followButton) window.updateSellerFollowButton(p.userId);
-      const joins = isGroup ? joinsOf(p.id) : []; const target = Number(p.target || 0); const joinCount = isGroup ? Math.max(0, typeof p.joinsCount === "number" ? p.joinsCount : joins.length) : 0; const full = isGroup && target > 0 && joinCount >= target; const closed = isGroup && p.status === "closed"; const isSold = p.status === "traded"; const joined = !!(isGroup && currentUser && joins.some(j => j.id === currentUser.uid));
+      const joins = isGroup ? joinsOf(p.id) : []; const target = Number(p.target || 0); const joinCount = isGroup ? Math.max(0, typeof p.joinsCount === "number" ? p.joinsCount : joins.length) : 0; const full = isGroup && target > 0 && joinCount >= target; const closed = isGroup && p.status === "closed"; const isSold = isSoldPost(p); const joined = !!(isGroup && currentUser && joins.some(j => j.id === currentUser.uid));
       let extra = "";
       if (p.kind === "serial" && p.deadline) extra += `<div>有効期限: <b>${escapeHtml(p.deadline)}</b></div>`;
       if (p.shippingLabel) {
@@ -6982,7 +6985,7 @@ window.renderHomeThemeSections = function(entries, cardHtmlById) {
         const loginLabel = isGroup ? "ログインして応募" : (isDirectPurchase ? "ログインして購入を確定" : "ログインして申し込む");
         actions.innerHTML = `<button onclick="loginWithGoogle()" class="w-full bg-gradient-to-r from-illit-purple to-illit-accent text-white font-medium py-3 rounded-full shadow-md border border-white/30">${loginLabel}</button>`;
       } else if (p.userId === currentUser.uid) {
-        const hasAnyTradeOrSold = isSold || p.status === "traded" || p.status === "closed" || myTrades.some(t => t.postId === p.id && t.status !== "cancelled");
+        const hasAnyTradeOrSold = isSold || p.status === "closed" || myTrades.some(t => t.postId === p.id && t.status !== "cancelled");
       const editBtnHtml = hasAnyTradeOrSold
         ? `<div class="w-full bg-gray-100/80 border border-gray-200 text-gray-400 text-xs font-bold py-3 rounded-full text-center">🔒 購入・取引開始済みのため編集不可</div>`
         : `<button onclick="openEditPost(${index})" class="w-full bg-white/80 border border-white text-illit-darkPurple font-medium py-3 rounded-full hover:bg-white transition shadow-sm">✏️ 編集</button>`;
@@ -7398,7 +7401,7 @@ window.renderHomeThemeSections = function(entries, cardHtmlById) {
       const box = document.getElementById("detail-offers");
       if (!box) return;
       box.innerHTML = "";
-      if (!p || !p.isSell || !p.id || p.status === "traded") return;
+      if (!p || !p.isSell || !p.id || isSoldPost(p)) return;
       try {
         const snap = await getDocs(collection(db, "posts", p.id, "offers"));
         if (currentDetailId !== p.id) return;
@@ -7543,7 +7546,7 @@ window.renderHomeThemeSections = function(entries, cardHtmlById) {
       } catch (e) { console.warn("reviews load", e); }
 
       // 公開中の出品（クライアント側の allPosts から）
-      const listings = (allPosts || []).filter(p => p.userId === userId && p.status !== "traded" && !isExpired(p));
+      const listings = (allPosts || []).filter(p => p.userId === userId && !isSoldPost(p) && !isExpired(p));
 
       const isSelf = userId === currentUser?.uid;
       const profileName = isSelf ? getMyDisplayName() : (displayName || "ユーザー");
@@ -7693,7 +7696,7 @@ window.renderHomeThemeSections = function(entries, cardHtmlById) {
     window.onEditBundleChange = function() { document.getElementById("edit-bundle-note-box").classList.toggle("hidden", document.getElementById("edit-bundle").value === "ng"); };
     window.openEditPost = function(index) {
     const _ep = allPosts[index];
-    if (_ep && (_ep.status === "traded" || _ep.status === "closed" || myTrades.some(t => t.postId === _ep.id && t.status !== "cancelled"))) {
+    if (_ep && (isSoldPost(_ep) || _ep.status === "closed" || myTrades.some(t => t.postId === _ep.id && t.status !== "cancelled"))) {
       showToast("購入・取引が開始された投稿は編集できません", "error");
       return;
     }
@@ -8382,7 +8385,7 @@ window.renderHomeThemeSections = function(entries, cardHtmlById) {
         deviceId: deviceId
       } : null;
       let createdTradeId = null;
-      // 先着：出品が active のときだけ traded にして確保（同時申込の二重取引を防ぐ）
+      // 先着：出品が active のときだけ確保し、売却購入と取引作成を同一トランザクションで確定する
       let claimed = false;
       try {
         await runTransaction(db, async (tx) => {
@@ -8391,7 +8394,7 @@ window.renderHomeThemeSections = function(entries, cardHtmlById) {
           if (!ps.exists()) throw new Error("notfound");
           if (ps.data().status !== "active") throw new Error("notactive");
           tx.update(postRef, isDirectSale
-            ? { status: "traded", tradedByTradeId: directSaleTradeRef.id }
+            ? { status: "sold", isSold: true, sold: true, soldAt: serverTimestamp(), tradedByTradeId: directSaleTradeRef.id }
             : { status: "traded" });
           if (isDirectSale) {
             tx.set(directSaleTradeRef, directSaleTradeData);
@@ -8416,7 +8419,8 @@ window.renderHomeThemeSections = function(entries, cardHtmlById) {
         });
         if (isDirectSale || !p.isBulk) {
           claimed = true;
-          p.status = "traded";
+          p.status = isDirectSale ? "sold" : "traded";
+          if (isDirectSale) { p.isSold = true; p.sold = true; }
           createdTradeId = directSaleTradeRef?.id || null;
           renderPosts();
         }

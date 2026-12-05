@@ -204,9 +204,24 @@ service cloud.firestore {
           request.resource.data.get('viewsCount', 0) == resource.data.get('viewsCount', 0) + 1
         ) ||
         (
-          request.resource.data.diff(resource.data).affectedKeys().hasOnly(['status', 'tradedByTradeId', 'updatedAt']) &&
+          request.resource.data.diff(resource.data).affectedKeys().hasOnly([
+            'status',
+            'tradedByTradeId',
+            'updatedAt',
+            'isSold',
+            'sold',
+            'soldAt'
+          ]) &&
           resource.data.status == "active" &&
-          request.resource.data.status == "traded" &&
+          (
+            request.resource.data.status == "traded" ||
+            (
+              request.resource.data.status == "sold" &&
+              request.resource.data.isSold == true &&
+              request.resource.data.sold == true &&
+              request.resource.data.soldAt is timestamp
+            )
+          ) &&
           (
             resource.data.userId == request.auth.uid ||
             (

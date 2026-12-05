@@ -17,7 +17,7 @@
       if (Array.isArray(window.allPosts)) {
         const now = Date.now();
         window.allPosts = window.allPosts.filter((p) => {
-          if (p && p.status === "traded") {
+          if (p && (p.status === "traded" || p.status === "sold" || p.isSold === true || p.sold === true)) {
             const ms = getPostMillis(p);
             if (ms > 0 && (now - ms) >= THIRTY_DAYS_MS) {
               if (window.currentUser && p.userId === window.currentUser.uid && typeof deleteDoc === "function" && typeof doc === "function") {
