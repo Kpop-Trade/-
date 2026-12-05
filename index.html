@@ -3532,7 +3532,7 @@ body {
     </div>
   </div>
 
-  <div id="buyer-receipt-rating-modal" class="fixed inset-0 z-[10001] hidden flex items-end justify-center bg-black/50 p-0 sm:items-center sm:p-4" onclick="if(event.target===this)closeBuyerReceiptRatingModal()">
+  <div id="buyer-receipt-rating-modal" class="fixed inset-0 z-[99999] hidden flex items-end justify-center bg-black/50 p-0 sm:items-center sm:p-4" style="position:fixed;inset:0;z-index:99999" onclick="if(event.target===this)closeBuyerReceiptRatingModal()">
     <section class="w-full max-w-md space-y-4 rounded-t-3xl bg-white p-5 shadow-2xl sm:rounded-3xl" role="dialog" aria-modal="true" aria-labelledby="buyer-receipt-rating-title" style="padding-bottom:calc(20px + env(safe-area-inset-bottom))">
       <div class="flex items-center justify-between">
         <h3 id="buyer-receipt-rating-title" class="text-base font-bold text-gray-900">受け取り評価</h3>
@@ -3546,6 +3546,17 @@ body {
       </div>
       <textarea id="buyer-receipt-rating-comment" rows="3" maxlength="200" placeholder="評価コメント（任意）" class="w-full rounded-xl border border-gray-200 p-3 text-sm text-gray-800"></textarea>
       <button id="buyer-receipt-rating-submit" type="button" onclick="submitReview()" disabled class="w-full rounded-full bg-green-600 py-3 text-sm font-bold text-white disabled:cursor-not-allowed disabled:opacity-40">評価を送信する</button>
+    </section>
+  </div>
+
+  <div id="seller-receipt-rating-modal" class="fixed inset-0 z-[99999] hidden flex items-end justify-center bg-black/50 p-0 sm:items-center sm:p-4" style="position:fixed;inset:0;z-index:99999" onclick="if(event.target===this)closeSellerReceiptRatingModal()">
+    <section class="w-full max-w-md space-y-4 rounded-t-3xl bg-white p-5 shadow-2xl sm:rounded-3xl" role="dialog" aria-modal="true" aria-labelledby="seller-receipt-rating-title" style="padding-bottom:calc(20px + env(safe-area-inset-bottom))">
+      <div class="flex items-center justify-between">
+        <h3 id="seller-receipt-rating-title" class="text-base font-bold text-gray-900">取引評価</h3>
+        <button type="button" onclick="closeSellerReceiptRatingModal()" aria-label="閉じる" class="flex h-9 w-9 items-center justify-center rounded-full bg-gray-100 text-xl text-gray-600">×</button>
+      </div>
+      <p class="text-xs text-gray-600">受け取り評価（購入者の評価）を確認し、取引相手への評価を送信してください。</p>
+      <div id="seller-receipt-rating-form"></div>
     </section>
   </div>
 
@@ -11642,7 +11653,7 @@ window.openAzukariApp = function() {
         if (userId === sellerId && trade.buyerRated === true && trade.sellerRated !== true) {
           const key = trade.id + ":seller-rating";
           if (host.getAttribute("data-review-key") !== key) {
-            host.innerHTML = `<div class="mb-3 rounded-xl border border-amber-200 bg-amber-50 p-3 text-xs leading-relaxed text-amber-900">購入者から受け取り評価が届き、決済リンクのロックが解除されました。リンクを確認後、購入者を評価すると、お互いの評価が公開され取引完了となります（※あなたが評価を完了するまで、購入者からの評価内容は閲覧できません）</div>${reviewFormHtml(buttonClass, "購入者を評価してください", "評価を送信して取引を完了する")}`;
+            host.innerHTML = `<div class="mb-3 rounded-xl border border-amber-200 bg-amber-50 p-3 text-xs leading-relaxed text-amber-900">購入者から受け取り評価（購入者の評価）が届き、決済リンクのロックが解除されました。リンクを確認後、取引相手への評価を送信すると、双方の評価が公開され取引完了となります（※あなたが評価を送信するまで、受け取り評価の内容は閲覧できません）。</div><button type="button" onclick="openSellerReceiptRatingModal()" class="${buttonClass}">受け取り評価を確認して評価を送信する</button>`;
             host.setAttribute("data-review-key", key);
             if (selectedRating > 0) window.setRating(selectedRating);
           }
@@ -11889,7 +11900,7 @@ window.openAzukariApp = function() {
       const sellerId = t.isBuy ? t.applicantId : t.ownerId;
       const buyerSubmittedPaymentLink = isBuyerSubmittedPaymentLinkTrade(t);
       const stepLabels = buyerSubmittedPaymentLink
-        ? ["購入確定（リンク提出・ロック済み）", "発送通知", "受け取り評価・ロック解除", "購入者評価・取引完了"]
+        ? ["購入確定（リンク提出・ロック済み）", "発送通知", "受け取り評価・ロック解除", "受け取り評価・取引完了"]
         : ["開始", "発送・受取", "完了"];
       const stepIndex = buyerSubmittedPaymentLink
         ? (t.status === "completed" ? stepLabels.length
@@ -11941,7 +11952,7 @@ window.openAzukariApp = function() {
           } else if (uid === sellerId && !myS) {
             html += `<button type="button" onclick="tradeAction('shipped')" class="${primary}">発送通知をする</button>`;
           } else if (uid === sellerId) {
-            html += `<p class="rounded-xl bg-gray-50 p-3 text-center text-xs text-gray-600">${t.buyerRated === true ? "購入者の受け取り評価が届きました。決済リンクを確認し、下のフォームから購入者を評価して取引を完了してください。" : "発送通知済みです。購入者の受け取り評価をお待ちください。"}</p>`;
+            html += `<p class="rounded-xl bg-gray-50 p-3 text-center text-xs text-gray-600">${t.buyerRated === true ? "受け取り評価（購入者の評価）が届きました。決済リンクを確認し、取引画面下の評価ボタンから評価を送信して取引を完了してください。" : "発送通知済みです。購入者の受け取り評価をお待ちください。"}</p>`;
           }
         } else if (isManagedPaymentTrade(t)) {
           if (iAmPayer) {
@@ -12269,7 +12280,10 @@ if(field==="received"){window.__localReceivedTrades=window.__localReceivedTrades
       const comment = document.getElementById("buyer-receipt-rating-comment");
       if (comment) comment.value = "";
       const modal = document.getElementById("buyer-receipt-rating-modal");
-      if (modal) modal.classList.remove("hidden");
+      if (modal) {
+        mountRatingModalOnTop(modal);
+        modal.classList.remove("hidden");
+      }
       document.querySelectorAll("[data-buyer-rating]").forEach(button => {
         button.setAttribute("aria-pressed", "false");
         button.classList.remove("border-green-600", "bg-green-50", "text-green-800");
@@ -12280,6 +12294,37 @@ if(field==="received"){window.__localReceivedTrades=window.__localReceivedTrades
     };
     window.closeBuyerReceiptRatingModal = function() {
       document.getElementById("buyer-receipt-rating-modal")?.classList.add("hidden");
+      selectedRating = 0;
+    };
+    function mountRatingModalOnTop(modal) {
+      if (modal.parentElement !== document.body) document.body.appendChild(modal);
+      modal.style.setProperty("position", "fixed", "important");
+      modal.style.setProperty("inset", "0", "important");
+      modal.style.setProperty("z-index", "99999", "important");
+    }
+    window.openSellerReceiptRatingModal = function() {
+      const trade = currentTrade;
+      const sellerId = trade && (trade.isBuy ? trade.applicantId : trade.ownerId);
+      if (!trade || !currentUser || currentUser.uid !== sellerId ||
+          !isBlindSaleTrade(trade) || trade.buyerRated !== true || trade.sellerRated === true) {
+        showToast("取引評価を開始できません", "error");
+        return;
+      }
+      selectedRating = 0;
+      const form = document.getElementById("seller-receipt-rating-form");
+      if (form) form.innerHTML = reviewFormHtml(
+        "w-full rounded-full bg-green-600 py-3 text-sm font-bold text-white",
+        "受け取り評価（購入者の評価）を確認しました。取引相手を評価してください",
+        "評価を送信して取引を完了する"
+      );
+      const modal = document.getElementById("seller-receipt-rating-modal");
+      if (modal) {
+        mountRatingModalOnTop(modal);
+        modal.classList.remove("hidden");
+      }
+    };
+    window.closeSellerReceiptRatingModal = function() {
+      document.getElementById("seller-receipt-rating-modal")?.classList.add("hidden");
       selectedRating = 0;
     };
     window.setBuyerReceiptRating = function(rating) {
@@ -12412,6 +12457,7 @@ if(field==="received"){window.__localReceivedTrades=window.__localReceivedTrades
           roomActionsKey = "";
           const host = document.getElementById("room-review-slot");
           if (host) host.removeAttribute("data-review-key");
+          closeSellerReceiptRatingModal();
           renderRoom();
           showToast("評価を公開し、取引を完了しました", "success");
           return;
@@ -14728,6 +14774,12 @@ function getAiCardVectors() {
   #search-overlay,
   #search-view {
     z-index: 60 !important;
+  }
+  #buyer-receipt-rating-modal,
+  #seller-receipt-rating-modal {
+    position: fixed !important;
+    inset: 0 !important;
+    z-index: 99999 !important;
   }
 </style>
 <script>

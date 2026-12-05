@@ -10395,7 +10395,7 @@ window.openAzukariApp = function() {
         if (userId === sellerId && trade.buyerRated === true && trade.sellerRated !== true) {
           const key = trade.id + ":seller-rating";
           if (host.getAttribute("data-review-key") !== key) {
-            host.innerHTML = `<div class="mb-3 rounded-xl border border-amber-200 bg-amber-50 p-3 text-xs leading-relaxed text-amber-900">購入者から受け取り評価が届き、決済リンクのロックが解除されました。リンクを確認後、購入者を評価すると、お互いの評価が公開され取引完了となります（※あなたが評価を完了するまで、購入者からの評価内容は閲覧できません）</div>${reviewFormHtml(buttonClass, "購入者を評価してください", "評価を送信して取引を完了する")}`;
+            host.innerHTML = `<div class="mb-3 rounded-xl border border-amber-200 bg-amber-50 p-3 text-xs leading-relaxed text-amber-900">購入者から受け取り評価（購入者の評価）が届き、決済リンクのロックが解除されました。リンクを確認後、取引相手への評価を送信すると、双方の評価が公開され取引完了となります（※あなたが評価を送信するまで、受け取り評価の内容は閲覧できません）。</div><button type="button" onclick="openSellerReceiptRatingModal()" class="${buttonClass}">受け取り評価を確認して評価を送信する</button>`;
             host.setAttribute("data-review-key", key);
             if (selectedRating > 0) window.setRating(selectedRating);
           }
@@ -10642,7 +10642,7 @@ window.openAzukariApp = function() {
       const sellerId = t.isBuy ? t.applicantId : t.ownerId;
       const buyerSubmittedPaymentLink = isBuyerSubmittedPaymentLinkTrade(t);
       const stepLabels = buyerSubmittedPaymentLink
-        ? ["購入確定（リンク提出・ロック済み）", "発送通知", "受け取り評価・ロック解除", "購入者評価・取引完了"]
+        ? ["購入確定（リンク提出・ロック済み）", "発送通知", "受け取り評価・ロック解除", "受け取り評価・取引完了"]
         : ["開始", "発送・受取", "完了"];
       const stepIndex = buyerSubmittedPaymentLink
         ? (t.status === "completed" ? stepLabels.length
@@ -10694,7 +10694,7 @@ window.openAzukariApp = function() {
           } else if (uid === sellerId && !myS) {
             html += `<button type="button" onclick="tradeAction('shipped')" class="${primary}">発送通知をする</button>`;
           } else if (uid === sellerId) {
-            html += `<p class="rounded-xl bg-gray-50 p-3 text-center text-xs text-gray-600">${t.buyerRated === true ? "購入者の受け取り評価が届きました。決済リンクを確認し、下のフォームから購入者を評価して取引を完了してください。" : "発送通知済みです。購入者の受け取り評価をお待ちください。"}</p>`;
+            html += `<p class="rounded-xl bg-gray-50 p-3 text-center text-xs text-gray-600">${t.buyerRated === true ? "受け取り評価（購入者の評価）が届きました。決済リンクを確認し、取引画面下の評価ボタンから評価を送信して取引を完了してください。" : "発送通知済みです。購入者の受け取り評価をお待ちください。"}</p>`;
           }
         } else if (isManagedPaymentTrade(t)) {
           if (iAmPayer) {
