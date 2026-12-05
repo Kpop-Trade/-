@@ -10652,11 +10652,13 @@ window.openAzukariApp = function() {
       document.getElementById("room-steps").innerHTML = t.status === "cancelled"
         ? '<div class="text-center text-xs font-semibold text-gray-600">この取引はキャンセルされました</div>'
         : `<div class="trade-status-steps${buyerSubmittedPaymentLink ? " trade-status-steps-four" : ""}" aria-label="取引の進行状況">${stepLabels.map((label, i) => `<div class="trade-status-step ${i < stepIndex ? "is-complete" : i === stepIndex ? "is-current" : ""}" ${i === stepIndex ? 'aria-current="step"' : ""}><span class="trade-status-step-number">${["①", "②", "③", "④"][i]}</span><span>${label}</span></div>`).join("")}</div>`;
-      const mark = b => b ? "完了" : "未完了";
-      document.getElementById("room-info").innerHTML = `<div class="trade-progress-list" aria-label="取引の進行状況">
-        <span class="trade-progress-badge"><b>発送：</b>あなた ${mark(flag(t, "shipped", uid))} ／ 相手 ${mark(flag(t, "shipped", otherId))}</span>
-        <span class="trade-progress-badge"><b>受取：</b>あなた ${mark(flag(t, "received", uid))} ／ 相手 ${mark(flag(t, "received", otherId))}</span>
-      </div>`;
+      const roomInfo = document.getElementById("room-info");
+      const showMutualProgress = !isPayTrade(t);
+      roomInfo.classList.toggle("hidden", !showMutualProgress);
+      roomInfo.innerHTML = showMutualProgress ? `<div class="trade-progress-list" aria-label="取引の進行状況">
+        <span class="trade-progress-badge"><b>発送：</b>あなた ${flag(t, "shipped", uid) ? "完了" : "未完了"} ／ 相手 ${flag(t, "shipped", otherId) ? "完了" : "未完了"}</span>
+        <span class="trade-progress-badge"><b>受取：</b>あなた ${flag(t, "received", uid) ? "完了" : "未完了"} ／ 相手 ${flag(t, "received", otherId) ? "完了" : "未完了"}</span>
+      </div>` : "";
       window.__hqContext = { tradeId: (t && t.id) || (typeof currentTradeId !== "undefined" ? currentTradeId : ""), isOwner: !!(t && t.ownerId === uid), trade: t, uid: uid };
       applyHandoverQrRoleSafely();
     const btn = "w-full font-medium py-3 rounded-full text-sm transition shadow-md border border-white/40 ", primary = btn + "bg-gradient-to-r from-illit-purple to-illit-accent text-white hover:opacity-90", pinkBtn = btn + "bg-gradient-to-r from-pink-400 to-pink-500 text-white hover:opacity-90";
