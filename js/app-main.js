@@ -19609,9 +19609,9 @@ window._changeSavedBannerPhoto = function(idx, input) {
     modal.addEventListener("touchstart",(e)=>{
       if(e.touches.length!==1||modal.classList.contains("hidden"))return;
       const t=e.touches[0];
-      if(t.clientX<=32)return;
+      if(t.clientX>36)return;
       const inCarousel=!!e.target.closest("#detail-image-track,.detail-carousel,[data-carousel]");
-      if(inCarousel)return;
+      if(inCarousel&&t.clientX>16)return;
       startX=t.clientX;startY=t.clientY;dx=0;dragging=false;locked=false;startTime=Date.now();
     },{passive:true});
     modal.addEventListener("touchmove",(e)=>{

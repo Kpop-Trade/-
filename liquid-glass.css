@@ -526,7 +526,6 @@ header.kp-market-header::after {
 /* Phone / iOS: drop live backdrop blur so swipe-back stays on the GPU. */
 @media (max-width: 900px) {
   html, body {
-    overflow-x: clip;
     overscroll-behavior-x: auto;
   }
   .liquid-glass,

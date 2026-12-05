@@ -1183,9 +1183,14 @@
   #posts-container>div:only-child,#posts-container .text-center,#posts-container>.posts-status,#posts-container .posts-status{grid-column:1/-1!important;grid-row:auto!important;width:100%!important;max-width:100%!important;text-align:center!important;display:flex!important;flex-direction:column!important;align-items:center!important;justify-content:center!important;height:auto!important;min-height:0!important}
   #posts-container>.posts-status:nth-child(6n+1),#posts-container>.posts-status{grid-column:1/-1!important;grid-row:span 1!important}
 /* 投稿詳細モーダル横ズレ完全防止 */
-html, body {
+html {
   max-width: 100%;
-  overflow-x: clip;
+  overflow-x: hidden;
+}
+body {
+  max-width: 100%;
+  overflow-x: visible;
+  overscroll-behavior-x: auto;
 }
 #detail-modal {
   width: 100% !important;

@@ -259,15 +259,15 @@
 
   let gesture = null;
   let gestureFrame = 0;
-  const EDGE_GUARD_PX = 32;
+  const EDGE_START_PX = 44;
   document.addEventListener("touchstart", (event) => {
     if (!event.touches || event.touches.length !== 1) return;
     const page = activeTopPage();
     if (!page || page.id === "detail-modal") return;
     const target = event.target;
-    if (target.closest?.("input, textarea, select, #detail-photos, #detail-image-track, .detail-carousel, .detail-film, [data-carousel], [data-no-page-swipe]")) return;
+    if (target.closest?.("input, textarea, select, [data-carousel], [data-no-page-swipe]")) return;
     const touch = event.touches[0];
-    if (touch.clientX <= EDGE_GUARD_PX || touch.clientX > 96) return;
+    if (touch.clientX > EDGE_START_PX) return;
     gesture = {
       page,
       startX: touch.clientX,
