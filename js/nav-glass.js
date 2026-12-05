@@ -1,7 +1,7 @@
 (function () {
   const nav = document.getElementById("kpop-bottom-nav");
-  const glass = document.getElementById("nav-glass");
-  if (!nav || !glass) return;
+  const pill = document.getElementById("nav-active-pill");
+  if (!nav || !pill) return;
   const buttons = Array.from(nav.querySelectorAll("button"));
   function activeBtn() {
     return buttons.find(function (b) { return b.classList.contains("kpop-only-active"); }) || buttons[0];
@@ -9,14 +9,8 @@
   function sync() {
     const btn = activeBtn();
     if (!btn) return;
-    const nr = nav.getBoundingClientRect();
-    const br = btn.getBoundingClientRect();
-    const navStyle = getComputedStyle(nav);
-    const glassStyle = getComputedStyle(glass);
-    const leftOffset = parseFloat(navStyle.borderLeftWidth) + parseFloat(glassStyle.left);
-    glass.style.transition = "transform .22s cubic-bezier(.25,1,.5,1), width .22s cubic-bezier(.25,1,.5,1)";
-    glass.style.width = br.width + "px";
-    glass.style.transform = "translate3d(" + (br.left - nr.left - leftOffset) + "px,0,0)";
+    pill.style.width = btn.offsetWidth + "px";
+    pill.style.transform = "translate3d(" + btn.offsetLeft + "px,0,0)";
   }
   window.syncNavGlass = function () { requestAnimationFrame(sync); };
   window.addEventListener("resize", window.syncNavGlass);

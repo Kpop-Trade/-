@@ -14,7 +14,7 @@
   <script type="application/ld+json">
     {"@context":"https://schema.org","@type":"WebSite","name":"K-pop Trade","url":"https://kpop-trade.jp/"}
   </script>
-  <meta name="theme-color" id="theme-color-meta" content="#87CEFA">
+  <meta name="theme-color" id="theme-color-meta" content="#4DA6FF">
   <meta name="apple-mobile-web-app-capable" content="yes">
   <meta name="apple-mobile-web-app-status-bar-style" content="black-translucent">
   <meta name="apple-mobile-web-app-title" content="ILLIT Trade">
@@ -42,7 +42,7 @@
 
   <style id="kpop-grid-override">
     :root {
-      --banner-top-color: #87CEFA;
+      --banner-top-color: #4DA6FF;
     }
     html {
       background-color: var(--banner-top-color);
@@ -68,7 +68,7 @@
       min-height: calc(60px + env(safe-area-inset-top, 0px)) !important;
       max-height: calc(60px + env(safe-area-inset-top, 0px)) !important;
       padding: env(safe-area-inset-top, 0px) 0 0 !important;
-      background: var(--home-header-background, #87CEFA) !important;
+      background: var(--home-header-background, #4DA6FF) !important;
       border: var(--home-header-border, none) !important;
       box-shadow: var(--home-header-shadow, none) !important;
       color: var(--home-header-ink, #ffffff) !important;
@@ -296,21 +296,21 @@
       justify-content: space-between;
       background: linear-gradient(180deg,
         var(--banner-top-color) 0%,
-        #8FD1FA 6.25%,
-        #96D4FB 12.5%,
-        #9ED7FB 18.75%,
-        #A5DAFB 25%,
-        #ADDDFC 31.25%,
-        #B4E0FC 37.5%,
-        #BCE3FC 43.75%,
-        #C3E7FD 50%,
-        #CBEAFD 56.25%,
-        #D2EDFD 62.5%,
-        #DAF0FD 68.75%,
-        #E1F3FE 75%,
-        #E9F6FE 81.25%,
-        #F0F9FE 87.5%,
-        #F8FCFF 93.75%,
+        #55AAFF 6.25%,
+        #5CAFFF 12.5%,
+        #62B3FF 18.75%,
+        #69B7FF 25%,
+        #6BB7FF 31.25%,
+        #75BEFF 37.5%,
+        #81C3FF 43.75%,
+        #8EC8FF 50%,
+        #9CCFFF 56.25%,
+        #AAD6FF 62.5%,
+        #B8DDFF 68.75%,
+        #C6E4FF 75%,
+        #D4EBFF 81.25%,
+        #E2F2FF 87.5%,
+        #F0F9FF 93.75%,
         #FFFFFF 100%);
       min-height: 45svh;
       padding-top: calc(env(safe-area-inset-top, 0px) + 72px);
@@ -334,6 +334,7 @@
       border-radius: 999px;
       padding: 8px 7px;
       color: var(--home-feed-tab-color, #174968);
+      text-shadow: 0 1px 2px rgba(0, 65, 130, .25);
       font-size: 11px;
       font-weight: 800;
       line-height: 1;
@@ -342,8 +343,11 @@
     }
     .home-feed-tab[aria-selected="true"] {
       background: var(--home-feed-tab-active-background, #ffffff);
-      color: var(--home-feed-tab-active-color, #176ca5);
+      color: var(--home-feed-tab-active-color, #0F52BA);
       box-shadow: var(--home-feed-tab-shadow, 0 2px 6px rgba(0, 82, 145, .14));
+    }
+    #home-event-campaign .font-black {
+      text-shadow: 0 1px 2px rgba(0, 65, 130, .25);
     }
     body.home-tab #post-list-section {
       position: relative;
@@ -355,7 +359,7 @@
       background: transparent;
       color: #ffffff;
       padding: 6px 14px 12px;
-      box-shadow: 0 6px 16px rgba(190, 60, 90, .16);
+      box-shadow: 0 6px 16px rgba(0, 65, 130, .18);
     }
     .home-campaign-shortcut {
       display: flex;
@@ -365,9 +369,9 @@
       gap: 5px;
       border-radius: 14px;
       padding: 3px 2px 5px;
-      color: #ffffff;
+      color: #1E3A5F;
       font-size: 10px;
-      font-weight: 800;
+      font-weight: 600;
       line-height: 1.2;
       text-align: center;
     }
@@ -381,7 +385,7 @@
       border: 1px solid rgba(255, 255, 255, .85);
       border-radius: 50%;
       background: #ffffff;
-      box-shadow: 0 3px 8px rgba(0, 82, 145, .16);
+      box-shadow: 0 3px 8px rgba(0, 65, 130, .2);
       font-size: 21px;
       animation: floatIcon 2.8s ease-in-out infinite;
       will-change: transform;
@@ -2470,9 +2474,6 @@ body {
     transform: none !important;
     transition: none !important;
   }
-  #kpop-bottom-nav button[class~="bg-white/70"] svg {
-    animation: none !important;
-  }
   #kpop-bottom-nav .kpop-nav-btn > span {
     color: #777777 !important;
     font-weight: 500 !important;
@@ -2501,27 +2502,28 @@ body {
     fill: currentColor !important;
   }
   #kpop-bottom-nav .kpop-nav-btn > * { pointer-events: none; }
-  #kpop-bottom-nav #nav-glass {
+  #kpop-bottom-nav .nav-active-pill {
     position: absolute;
     top: 4px;
     bottom: 4px;
-    left: 4px;
+    left: 0;
     z-index: 0;
-    width: calc((100% - 8px) / 5);
+    width: 0;
     border-radius: 9999px;
     background: #efefef !important;
     box-shadow: none !important;
     -webkit-backdrop-filter: none !important;
     backdrop-filter: none !important;
     transform: translate3d(0, 0, 0);
-    transition: transform .22s cubic-bezier(.25, 1, .5, 1) !important,
-      width .22s cubic-bezier(.25, 1, .5, 1) !important;
+    transition: transform .32s cubic-bezier(.22, 1, .36, 1),
+      width .32s cubic-bezier(.22, 1, .36, 1) !important;
+    will-change: transform, width;
     pointer-events: none;
   }
 </style>
 
 <nav id="kpop-bottom-nav" class="flex items-center" aria-label="メインメニュー">
-    <span id="nav-glass" aria-hidden="true"></span>
+    <span id="nav-active-pill" class="nav-active-pill" aria-hidden="true"></span>
     <button id="nav-home" onclick="switchTab('home')" class="kpop-nav-btn kpop-only-active flex-1 rounded-full flex flex-col items-center justify-center gap-0.5">
       <svg viewBox="0 0 24 24"><path d="M10 20v-6h4v6h5v-8h3L12 3 2 12h3v8z"/></svg>
       <span class="text-[10.5px] tracking-tight text-[#111111] font-bold">ホーム</span>
@@ -3582,7 +3584,7 @@ body {
   </div>
 
   <script src="./js/mycards-binder.js?v=20261121"></script>
-  <script type="module" src="./js/app-main.js?v=20261204-clean-photo-upload"></script>
+  <script type="module" src="./js/app-main.js?v=20261205-smooth-nav-pill"></script>
   <script type="module" src="./js/guest-login-screen.js?v=20261204-profile-setup-removed"></script>
 
   <div id="xlogin-help-modal" class="hidden fixed inset-0 z-[10040] modal-backdrop items-end sm:items-center justify-center p-3" style="padding-top: max(12px, env(safe-area-inset-top)); padding-bottom: max(12px, env(safe-area-inset-bottom));" onclick="if(event.target===this) closeGoogleLoginHelp()">
@@ -13308,7 +13310,7 @@ function getAiCardVectors() {
   </div>
 </div>
 <script src="./js/illit-calendar.js?v=20261121"></script>
-<script src="./js/nav-glass.js?v=20261121b"></script>
+<script src="./js/nav-glass.js?v=20261205-smooth-nav-pill"></script>
 <script src="./js/liquid-glass.js?v=20261121"></script>
 
 
@@ -13948,9 +13950,9 @@ function getAiCardVectors() {
     const progress = isHomeTransition && MAX_SCROLL > 0
       ? Math.min(1, Math.max(0, scrollTop / MAX_SCROLL))
       : 1;
-    const r = Math.round(135 + (255 - 135) * progress);
-    const g = Math.round(206 + (255 - 206) * progress);
-    const b = Math.round(250 + (255 - 250) * progress);
+    const r = Math.round(77 + (255 - 77) * progress);
+    const g = Math.round(166 + (255 - 166) * progress);
+    const b = Math.round(255 + (255 - 255) * progress);
     const colorHex = `#${r.toString(16).padStart(2, "0")}${g.toString(16).padStart(2, "0")}${b.toString(16).padStart(2, "0")}`;
     if (colorHex === lastColorHex) return;
     const backgroundColor = colorHex;
@@ -13964,8 +13966,8 @@ function getAiCardVectors() {
     header.style.setProperty("--home-header-ink", iconColor);
     header.style.setProperty("background-color", backgroundColor, "important");
     document.body.style.setProperty("--home-feed-tab-color", iconColor);
-    document.body.style.setProperty("--home-feed-tab-active-background", isHomeTransition && progress < 0.1 ? "rgba(255, 255, 255, 0.18)" : "#FFFFFF");
-    document.body.style.setProperty("--home-feed-tab-active-color", iconColor);
+    document.body.style.setProperty("--home-feed-tab-active-background", isHomeTransition && progress < 0.5 ? "rgba(255, 255, 255, 0.94)" : "#FFFFFF");
+    document.body.style.setProperty("--home-feed-tab-active-color", isHomeTransition && progress < 0.5 ? "#0F52BA" : "#222222");
     document.body.style.setProperty("--home-feed-tab-shadow", isHomeTransition && progress < 0.1 ? "none" : "0 2px 6px rgba(0, 82, 145, 0.14)");
     document.documentElement.style.backgroundColor = backgroundColor;
     document.body.style.backgroundColor = backgroundColor;

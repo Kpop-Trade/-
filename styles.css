@@ -580,18 +580,19 @@
       min-height: 32px;
     }
 
-    #nav-glass {
+    #nav-active-pill {
       position: absolute;
       z-index: 0;
       pointer-events: none;
-      top: 6px;
-      bottom: 6px;
+      top: 4px;
+      bottom: 4px;
       left: 0;
-      width: 60px;
+      width: 0;
       border-radius: 999px;
-      background: rgba(120, 120, 128, 0.16);
-      transform: translate3d(8px, 0, 0);
-      transition: transform .28s cubic-bezier(.2,.8,.2,1), width .28s cubic-bezier(.2,.8,.2,1);
+      background: #efefef;
+      transform: translate3d(0, 0, 0);
+      transition: transform .32s cubic-bezier(.22, 1, .36, 1), width .32s cubic-bezier(.22, 1, .36, 1);
+      will-change: transform, width;
     }
     body > nav { position: fixed; overflow: visible; }
     body > nav button { position: relative; z-index: 1; background: transparent !important; box-shadow: none !important; }

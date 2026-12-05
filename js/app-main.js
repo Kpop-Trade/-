@@ -1526,8 +1526,6 @@ window.triggerHeartPop = function(button) {
       const setNav = (id, on, activeColor) => {
         const el = document.getElementById(id);
         if (!el) return;
-        el.classList.toggle("bg-white/70", on);
-        el.classList.toggle("shadow-sm", on);
         el.classList.toggle(activeColor || "text-illit-darkPurple", on);
         el.classList.toggle("text-gray-500", !on);
       };
