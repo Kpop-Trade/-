@@ -475,10 +475,22 @@ body > nav {
 /* Never glass-blur listing cards (GPU safety) */
 #posts-container > div,
 #posts-container .aspect-square,
+#posts-container [data-post-card-id],
+#likes-posts-container [data-post-card-id],
+#search-results-container [data-post-card-id],
+#sell-my-list [data-post-card-id],
 #sell-my-list > div,
 #mycards-grid > div {
   -webkit-backdrop-filter: none !important;
   backdrop-filter: none !important;
+}
+
+#posts-container [data-post-card-id],
+#likes-posts-container [data-post-card-id],
+#search-results-container [data-post-card-id],
+#sell-my-list [data-post-card-id] {
+  transform: translateZ(0);
+  -webkit-backface-visibility: hidden;
 }
 
 /* Reduced motion */

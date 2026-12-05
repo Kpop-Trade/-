@@ -472,61 +472,127 @@
   function syncImageAttributes(current, next) {
     var source = imageSource(current);
     var currentSrc = current.getAttribute("src") || "";
+    var hasNextSource = next.hasAttribute("src");
+    var nextSource = next.getAttribute("src") || "";
+    var sameSource = source === nextSource;
     var cached = imageBlobs.get(source);
     var keepBlob = current.dataset.kpopImageUsingBlob === "1" && cached && currentSrc === cached.url;
-    var loaded = current.classList.contains("kpop-image-loaded") || (current.complete && current.naturalWidth > 0);
+    var loaded = sameSource && (current.classList.contains("kpop-image-loaded") || (current.complete && current.naturalWidth > 0));
     Array.prototype.slice.call(current.attributes).forEach(function (attr) {
       if (attr.name === "src" || attr.name.indexOf("data-kpop-image-") === 0 || next.hasAttribute(attr.name)) return;
       current.removeAttribute(attr.name);
     });
     Array.prototype.forEach.call(next.attributes, function (attr) {
-      if (attr.name !== "src" && attr.name.indexOf("data-kpop-image-") !== 0) current.setAttribute(attr.name, attr.value);
+      if (attr.name === "src" || attr.name.indexOf("data-kpop-image-") === 0) return;
+      var value = attr.value;
+      if (attr.name === "class" && loaded && next.classList.contains("kpop-feed-image")) {
+        value = (value + " kpop-image-loaded").trim();
+      }
+      if (current.getAttribute(attr.name) !== value) current.setAttribute(attr.name, value);
     });
-    current.dataset.kpopImageSource = source;
-    current.dataset.kpopImageTracked = source;
-    current.dataset.kpopImageUsingBlob = keepBlob ? "1" : "";
-    current.setAttribute("src", keepBlob ? cached.url : currentSrc);
-    if (loaded) current.classList.add("kpop-image-loaded");
+    if (sameSource) {
+      if (current.dataset.kpopImageSource !== source) current.dataset.kpopImageSource = source;
+      if (current.dataset.kpopImageTracked !== source) current.dataset.kpopImageTracked = source;
+      var usingBlob = keepBlob ? "1" : "";
+      if (current.dataset.kpopImageUsingBlob !== usingBlob) current.dataset.kpopImageUsingBlob = usingBlob;
+      if (keepBlob && currentSrc !== cached.url) current.setAttribute("src", cached.url);
+      else if (!keepBlob && hasNextSource && currentSrc !== nextSource) current.setAttribute("src", nextSource);
+    } else {
+      if (current.dataset.kpopImageSource !== nextSource) current.dataset.kpopImageSource = nextSource;
+      if (current.dataset.kpopImageTracked) current.dataset.kpopImageTracked = "";
+      if (current.dataset.kpopImageUsingBlob) current.dataset.kpopImageUsingBlob = "";
+      if (hasNextSource && currentSrc !== nextSource) current.setAttribute("src", nextSource);
+      else if (!hasNextSource && current.hasAttribute("src")) current.removeAttribute("src");
+    }
+  }
+
+  function nodeKey(node) {
+    if (!node || node.nodeType !== 1) return "";
+    var postId = node.getAttribute("data-post-card-id");
+    if (postId) return "post:" + postId;
+    var themeKey = node.getAttribute("data-home-theme-key");
+    return themeKey ? "theme:" + themeKey : "";
+  }
+
+  function sameNodeKind(current, next) {
+    return current && next && current.nodeType === next.nodeType &&
+      (current.nodeType !== 1 || current.tagName === next.tagName);
+  }
+
+  function createNodeForReconciliation(next) {
+    return next.nodeType === 1 ? next.cloneNode(false) : next.cloneNode(true);
+  }
+
+  function syncNode(current, next, postCards) {
+    if (!sameNodeKind(current, next)) return next.cloneNode(true);
+    if (current.nodeType === 3 || current.nodeType === 8) {
+      if (current.nodeValue !== next.nodeValue) current.nodeValue = next.nodeValue;
+      return current;
+    }
+    if (current.tagName === "IMG") {
+      syncImageAttributes(current, next);
+    } else {
+      Array.prototype.slice.call(current.attributes).forEach(function (attr) {
+        if (attr.name.indexOf("data-kpop-image-") !== 0 && !next.hasAttribute(attr.name)) current.removeAttribute(attr.name);
+      });
+      Array.prototype.forEach.call(next.attributes, function (attr) {
+        if (attr.name.indexOf("data-kpop-image-") === 0) return;
+        if (current.getAttribute(attr.name) !== attr.value) current.setAttribute(attr.name, attr.value);
+      });
+      if (current.tagName === "INPUT" && current.checked !== next.checked) current.checked = next.checked;
+    }
+    reconcileChildren(current, next, postCards);
+    return current;
+  }
+
+  function reconcileChildren(currentParent, nextParent, postCards) {
+    var localKeys = new Map();
+    Array.prototype.forEach.call(currentParent.childNodes, function (node) {
+      var key = nodeKey(node);
+      if (key && key.indexOf("post:") !== 0) localKeys.set(key, node);
+    });
+    var used = new Set();
+    var cursor = currentParent.firstChild;
+    Array.prototype.forEach.call(Array.from(nextParent.childNodes), function (nextNode) {
+      var key = nodeKey(nextNode);
+      var current = null;
+      if (key && key.indexOf("post:") === 0) {
+        current = postCards.get(key.slice(5)) || null;
+        if (current) postCards.delete(key.slice(5));
+      } else if (key) {
+        current = localKeys.get(key) || null;
+      } else {
+        var candidate = cursor;
+        while (candidate && (used.has(candidate) || nodeKey(candidate) || !sameNodeKind(candidate, nextNode))) {
+          candidate = candidate.nextSibling;
+        }
+        current = candidate;
+      }
+
+      if (!current || used.has(current)) current = createNodeForReconciliation(nextNode);
+      current = syncNode(current, nextNode, postCards);
+
+      if (current !== cursor) currentParent.insertBefore(current, cursor);
+      used.add(current);
+      cursor = current.nextSibling;
+    });
+    while (cursor) {
+      var next = cursor.nextSibling;
+      currentParent.removeChild(cursor);
+      cursor = next;
+    }
   }
 
   function renderMarkup(container, markup) {
     if (!container) return;
     var template = document.createElement("template");
     template.innerHTML = String(markup || "");
-    var existing = new Map();
+    var postCards = new Map();
     container.querySelectorAll("[data-post-card-id]").forEach(function (card) {
       var id = card.getAttribute("data-post-card-id");
-      if (id) existing.set(id, card);
+      if (id) postCards.set(id, card);
     });
-    template.content.querySelectorAll("[data-post-card-id]").forEach(function (nextCard) {
-      var id = nextCard.getAttribute("data-post-card-id");
-      var oldCard = existing.get(id);
-      if (!id || !oldCard) return;
-      var oldImages = new Map();
-      oldCard.querySelectorAll("img").forEach(function (img) {
-        var src = imageSource(img);
-        if (!oldImages.has(src)) oldImages.set(src, []);
-        oldImages.get(src).push(img);
-      });
-      nextCard.querySelectorAll("img").forEach(function (img) {
-        var matches = oldImages.get(img.getAttribute("src") || "");
-        if (matches && matches.length) {
-          var current = matches.shift();
-          syncImageAttributes(current, img);
-          img.replaceWith(current);
-        }
-      });
-      Array.prototype.slice.call(oldCard.attributes).forEach(function (attr) {
-        if (!nextCard.hasAttribute(attr.name)) oldCard.removeAttribute(attr.name);
-      });
-      Array.prototype.forEach.call(nextCard.attributes, function (attr) {
-        oldCard.setAttribute(attr.name, attr.value);
-      });
-      oldCard.replaceChildren.apply(oldCard, Array.prototype.slice.call(nextCard.childNodes));
-      nextCard.replaceWith(oldCard);
-      existing.delete(id);
-    });
-    container.replaceChildren.apply(container, Array.prototype.slice.call(template.content.childNodes));
+    reconcileChildren(container, template.content, postCards);
     scanImages(container);
   }
 
@@ -638,7 +704,7 @@
   }
 
   var style = document.createElement("style");
-  style.textContent = "@keyframes swrbar{from{background-position:0 0}to{background-position:200% 0}}.kpop-feed-image{background-color:#F3F4F6;opacity:0;transition:opacity .18s ease-out}.kpop-feed-image.kpop-image-loaded{opacity:1}.kpop-feed-image.kpop-image-loaded.opacity-50{opacity:.5}";
+  style.textContent = "@keyframes swrbar{from{background-position:0 0}to{background-position:200% 0}}.kpop-feed-image{background-color:#F3F4F6;opacity:1;transition:none}.kpop-feed-image.kpop-image-loaded{opacity:1;transition:none}.kpop-feed-image.opacity-50{opacity:.5}";
   document.head.appendChild(style);
   if (document.readyState === "loading") document.addEventListener("DOMContentLoaded", boot);
   else boot();

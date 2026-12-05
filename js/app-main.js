@@ -5981,14 +5981,17 @@ document.addEventListener("DOMContentLoaded",()=>{const mi=document.getElementBy
       document.getElementById("sell-list-count").innerText = mine.length;
       document.getElementById("sell-count-trading").innerText = trading;
       document.getElementById("sell-count-done").innerText = done;
-      document.getElementById("sell-my-list").innerHTML = mine.length === 0
+      const list = document.getElementById("sell-my-list");
+      const markup = mine.length === 0
         ? '<p class="col-span-3 text-xs text-gray-500 text-center py-6">出品中の商品はありません</p>'
         : mine.map(({ p, i }) => {
             const isGroup = p.kind === "group";
             const photo = (p.photoCount && isJpegData(p.thumb)) ? `<img src="${p.thumb}" alt="" class="w-full h-full object-cover">` : `<div class="w-full h-full flex items-center justify-center text-2xl text-purple-200 bg-gradient-to-br from-purple-50 to-pink-50">${isGroup ? "🛍" : (p.kind === "serial" ? "🎫" : "🃏")}</div>`;
             const price = (p.isBuy || p.isSell || isGroup) && Number(p.price || 0) > 0 ? `<span class="price-badge">¥${Number(p.price).toLocaleString()}</span>` : "";
-            return `<div onclick="openDetailModal(${i})" class="bg-white rounded-xl overflow-hidden shadow-sm border border-gray-100 cursor-pointer active:scale-95 transition"><div class="relative aspect-square bg-gray-50 overflow-hidden">${photo}${price}<span class="absolute top-1 right-1 bg-black/65 text-white text-[9px] font-bold px-1.5 py-0.5 rounded-full">👁 ${Math.max(0, Number(p.viewsCount) || 0)}</span></div><div class="p-1.5 space-y-0.5"><p class="text-[10px] font-medium text-gray-900 line-clamp-2 leading-snug">${escapeHtml(p.give || "")}</p>${formatRelativeTimeJa(p.updatedAt || p.createdAt) ? `<p class="text-[9px] text-gray-400">🕒 ${formatRelativeTimeJa(p.updatedAt || p.createdAt)}</p>` : ""}</div></div>`;
+            return `<div data-post-card-id="${escapeHtml(p.id)}" onclick="openDetailModal(${i})" class="bg-white rounded-xl overflow-hidden shadow-sm border border-gray-100 cursor-pointer active:scale-95 transition"><div class="relative aspect-square bg-gray-50 overflow-hidden">${photo}${price}<span class="absolute top-1 right-1 bg-black/65 text-white text-[9px] font-bold px-1.5 py-0.5 rounded-full">👁 ${Math.max(0, Number(p.viewsCount) || 0)}</span></div><div class="p-1.5 space-y-0.5"><p class="text-[10px] font-medium text-gray-900 line-clamp-2 leading-snug">${escapeHtml(p.give || "")}</p>${formatRelativeTimeJa(p.updatedAt || p.createdAt) ? `<p class="text-[9px] text-gray-400">🕒 ${formatRelativeTimeJa(p.updatedAt || p.createdAt)}</p>` : ""}</div></div>`;
           }).join("");
+      if (list && window.SWR && window.SWR.renderMarkup) window.SWR.renderMarkup(list, markup);
+      else if (list && list.innerHTML !== markup) list.innerHTML = markup;
       const setStatus = (id, ok, okText, ngText) => { const el = document.getElementById(id); if (!el) return; el.innerText = ok ? okText : ngText; el.className = "text-[11px] font-bold mt-1 " + (ok ? "text-green-600" : "text-pink-600"); };
       const prof = getMyProfile();
       setStatus("sell-status-address", !!(currentUser && hasShippingInfo()), "✅ 登録済み", currentUser ? "⚠️ 未登録（申し込みに必要です）" : "ログインすると設定できます");
@@ -6146,7 +6149,7 @@ window.renderHomeThemeSections = function(entries, cardHtmlById) {
       return sections.map((section, index) => {
         const saved = savedQueries.has(section.query.toLocaleLowerCase());
         const cards = section.entries.map(entry => cardHtmlById.get(entry.p.id) || "").join("");
-        return `<section class="home-theme-section">
+        return `<section class="home-theme-section" data-home-theme-key="home-${index}">
           <div class="home-theme-section-header">
             <button type="button" class="home-theme-title" data-home-theme-action="search" data-theme-query="${escapeHtml(section.query)}">${escapeHtml(section.label)}</button>
             <div class="flex shrink-0 items-center gap-2">
@@ -6176,7 +6179,9 @@ window.renderHomeThemeSections = function(entries, cardHtmlById) {
       if (isHomeFeed && !postsHasLoaded && !postsLoadError) {
         container.classList.remove("home-feed-empty");
         container.classList.add("home-feed-loading");
-        container.innerHTML = homeFeedSkeletonHtml();
+        const skeletonMarkup = homeFeedSkeletonHtml();
+        if (window.SWR && window.SWR.renderMarkup) window.SWR.renderMarkup(container, skeletonMarkup);
+        else if (container.innerHTML !== skeletonMarkup) container.innerHTML = skeletonMarkup;
         return;
       }
       if (isHomeFeed) {
@@ -6283,7 +6288,7 @@ window.renderHomeThemeSections = function(entries, cardHtmlById) {
         container.classList.add("home-theme-grouped");
         const markup = window.renderHomeThemeSections(filtered, new Map(filtered.map((entry, index) => [entry.p.id, cards[index]])));
         if (window.SWR && window.SWR.renderMarkup) window.SWR.renderMarkup(container, markup);
-        else container.innerHTML = markup;
+        else if (container.innerHTML !== markup) container.innerHTML = markup;
       } else {
         container.classList.remove("home-theme-grouped");
         const content = cards.length
@@ -6299,7 +6304,7 @@ window.renderHomeThemeSections = function(entries, cardHtmlById) {
                 : postsEmptyHtml("条件に合う募集はありません", "フィルターを外すか、キーワードを変えてみてください");
         const markup = `${postsLoadError ? postsErrorHtml("通信エラーが発生しました", postsLoadError.message || "再読み込みしてください") : ""}${content}`;
         if (window.SWR && window.SWR.renderMarkup) window.SWR.renderMarkup(container, markup);
-        else container.innerHTML = markup;
+        else if (container.innerHTML !== markup) container.innerHTML = markup;
       }
       if (!isSearchResults) {
         renderSellTab();
@@ -6404,7 +6409,9 @@ window.renderHomeThemeSections = function(entries, cardHtmlById) {
           homeFeedSkeletonVisible = true;
           container.classList.remove("home-theme-grouped");
           container.classList.add("home-feed-loading");
-          container.innerHTML = homeFeedSkeletonHtml();
+          const skeletonMarkup = homeFeedSkeletonHtml();
+          if (window.SWR && window.SWR.renderMarkup) window.SWR.renderMarkup(container, skeletonMarkup);
+          else if (container.innerHTML !== skeletonMarkup) container.innerHTML = skeletonMarkup;
         }
       }
       try {
