@@ -14,7 +14,7 @@
   <script type="application/ld+json">
     {"@context":"https://schema.org","@type":"WebSite","name":"K-pop Trade","url":"https://kpop-trade.jp/"}
   </script>
-  <meta name="theme-color" id="theme-color-meta" content="#FF9EB5">
+  <meta name="theme-color" id="theme-color-meta" content="#87CEFA">
   <meta name="apple-mobile-web-app-capable" content="yes">
   <meta name="apple-mobile-web-app-status-bar-style" content="black-translucent">
   <meta name="apple-mobile-web-app-title" content="ILLIT Trade">
@@ -42,7 +42,7 @@
 
   <style id="kpop-grid-override">
     :root {
-      --banner-top-color: #FF9EB5;
+      --banner-top-color: #87CEFA;
     }
     html {
       background-color: var(--banner-top-color);
@@ -68,7 +68,7 @@
       min-height: calc(60px + env(safe-area-inset-top, 0px)) !important;
       max-height: calc(60px + env(safe-area-inset-top, 0px)) !important;
       padding: env(safe-area-inset-top, 0px) 0 0 !important;
-      background: var(--home-header-background, #FF9EB5) !important;
+      background: var(--home-header-background, #87CEFA) !important;
       border: var(--home-header-border, none) !important;
       box-shadow: var(--home-header-shadow, none) !important;
       color: var(--home-header-ink, #ffffff) !important;
@@ -296,15 +296,15 @@
       justify-content: space-between;
       background: linear-gradient(180deg,
         var(--banner-top-color) 0%,
-        #FFA8BC 10%,
-        #FFB1C4 20%,
-        #FFBBCB 30%,
-        #FFC5D3 40%,
-        #FFCFDA 50%,
-        #FFD8E1 60%,
-        #FFE2E9 70%,
-        #FFECF0 80%,
-        #FFF5F8 90%,
+        #93D3FB 10%,
+        #9FD8FB 20%,
+        #ABDDFC 30%,
+        #B7E2FC 40%,
+        #C3E7FD 50%,
+        #CFEBFD 60%,
+        #DBF0FE 70%,
+        #E7F5FE 80%,
+        #F3FAFF 90%,
         #FFFFFF 100%);
       min-height: 45svh;
       padding-top: calc(env(safe-area-inset-top, 0px) + 72px);
@@ -13941,9 +13941,9 @@ function getAiCardVectors() {
     const isHomeTransition = isHome && !hasOpenOverlay;
     const rawRatio = MAX_SCROLL > 0 ? Math.min(1, Math.max(0, scrollTop / MAX_SCROLL)) : 1;
     const progress = isHomeTransition ? rawRatio : 1;
-    const r = 255;
-    const g = Math.round(158 + (255 - 158) * progress);
-    const b = Math.round(181 + (255 - 181) * progress);
+    const r = Math.round(135 + (255 - 135) * progress);
+    const g = Math.round(206 + (255 - 206) * progress);
+    const b = Math.round(250 + (255 - 250) * progress);
     const colorHex = `#${r.toString(16).padStart(2, "0")}${g.toString(16).padStart(2, "0")}${b.toString(16).padStart(2, "0")}`;
     if (colorHex === lastColorHex) return;
     const backgroundColor = `rgb(${r}, ${g}, ${b})`;
