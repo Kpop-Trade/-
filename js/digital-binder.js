@@ -196,7 +196,7 @@
       <div class="digital-binder-grid">${pockets}</div>
       <div class="digital-binder-grid-actions">
         <button type="button" data-action="choose-photos" data-kind="${kind}">＋ 写真から追加</button>
-        ${kind === "give" ? `<button type="button" data-action="choose-listing" data-kind="${kind}">出品中から引用</button>` : ""}
+        <button type="button" data-action="choose-listing" data-kind="${kind}">${kind === "give" ? "出品中・Myトレカから引用" : "Myトレカから引用"}</button>
         <button type="button" data-action="add-page" data-kind="${kind}">ページを追加</button>
       </div>
       <div class="digital-binder-pager">
@@ -422,19 +422,36 @@
     render();
   };
 
-  window.openDigitalBinderListingPicker = function (kind) {
+  window.openDigitalBinderListingPicker = async function (kind) {
     listingKind = kind || "give";
-    listingOptions = typeof window.getMyListingPosts === "function" ? window.getMyListingPosts() : [];
+    if (typeof window.ensureMyCardPhotosLoaded === "function") {
+      try {
+        await window.ensureMyCardPhotosLoaded();
+      } catch (error) {
+        console.error("Myトレカ画像を読み込めませんでした:", error);
+        notify("Myトレカ画像を読み込めませんでした", "error");
+      }
+    }
+    const rawListingPosts = listingKind === "give" && typeof window.getMyListingPosts === "function"
+      ? window.getMyListingPosts()
+      : [];
+    const listingPosts = Array.isArray(rawListingPosts)
+      ? rawListingPosts.map(item => ({ ...item, sourceType: "listing" }))
+      : [];
+    const myCards = typeof window.getMyCardsForDigitalBinder === "function"
+      ? window.getMyCardsForDigitalBinder(listingKind)
+      : [];
+    listingOptions = [...listingPosts, ...myCards];
     const container = byId("digital-binder-listings");
     if (!listingOptions.length) {
-      container.innerHTML = `<p class="digital-binder-helper">出品中の商品がありません。まずは出品するか、写真から追加してください。</p>`;
+      container.innerHTML = `<p class="digital-binder-helper">${listingKind === "want" ? "求に登録したMyトレカがありません。Myトレカから追加するか、写真を選択してください。" : "出品中の商品や譲に登録したMyトレカがありません。写真から追加してください。"}</p>`;
     } else {
       container.innerHTML = listingOptions.map((item, index) => {
         const image = item.image
           ? `<img src="${escapeHtml(item.image)}" alt="" loading="lazy">`
           : `<span class="digital-binder-listing-placeholder">🃏</span>`;
         return `<button type="button" class="digital-binder-listing-row" data-action="import-listing" data-index="${index}">
-          ${image}<span><strong>${escapeHtml(item.title || "出品中のカード")}</strong><small>${escapeHtml(item.member || "出品中")}</small></span>
+          ${image}<span><strong>${escapeHtml(item.title || "トレカ")}</strong><small>${escapeHtml(item.sourceType === "my-card" ? [item.member, item.series, "Myトレカ"].filter(Boolean).join(" · ") : item.member || "出品中")}</small></span>
         </button>`;
       }).join("");
     }
@@ -448,7 +465,7 @@
   function importListing(index) {
     const listing = listingOptions[index];
     if (!listing) return;
-    const title = [listing.member, listing.title].filter(Boolean).join(" / ");
+    const title = [listing.member, listing.series, listing.title].filter(Boolean).join(" / ");
     addItems(listingKind, [{
       id: newId(),
       sourceId: listing.id,
@@ -458,7 +475,7 @@
       status: listingKind === "want" ? "want" : "give"
     }]);
     window.closeDigitalBinderListingPicker();
-    notify("出品中の商品を追加しました", "success");
+    notify(listing.sourceType === "my-card" ? "Myトレカから追加しました" : "出品中の商品を追加しました", "success");
   }
 
   function handleGridClick(event) {

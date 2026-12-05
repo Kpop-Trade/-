@@ -25,8 +25,23 @@
   const FAVORITES_KEY = "kpop-trade-favorite-groups-v1";
   const FILTER_KEY = "kpop-trade-active-group-filter-v1";
   const GROUP_MEMBERS = {
-    ILLIT: ["ユナ", "ミンジュ", "モカ", "ウォニ", "イロハ", "OT5"],
-    Hearts2Hearts: ["ジウ", "カルメン", "ユハ", "ステラ", "ジュウン", "エイナ", "イアン", "イェオン"]
+    ILLIT: ["ユナ", "ミンジュ", "モカ", "ウォンヒ", "イロハ"],
+    Hearts2Hearts: ["ジウ", "カルメン", "ユハ", "ステラ", "ジュウン", "エイナ", "イアン", "イェオン"],
+    "LE SSERAFIM": ["サクラ", "チェウォン", "ユンジン", "カズハ", "ウンチェ"],
+    aespa: ["カリナ", "ジゼル", "ウィンター", "ニンニン"],
+    IVE: ["ユジン", "ガウル", "レイ", "ウォニョン", "リズ", "イソ"],
+    NewJeans: ["ミンジ", "ハニ", "ダニエル", "ヘリン", "ヘイン"],
+    TWICE: ["ナヨン", "ジョンヨン", "モモ", "サナ", "ジヒョ", "ミナ", "ダヒョン", "チェヨン", "ツウィ"],
+    "Stray Kids": ["バンチャン", "リノ", "チャンビン", "ヒョンジン", "ハン", "フィリックス", "スンミン", "アイエン"],
+    SEVENTEEN: ["エスクプス", "ジョンハン", "ジョシュア", "ジュン", "ホシ", "ウォヌ", "ウジ", "ディエイト", "ミンギュ", "ドギョム", "スングァン", "バーノン", "ディノ"],
+    TXT: ["スビン", "ヨンジュン", "ボムギュ", "テヒョン", "ヒュニンカイ"],
+    ENHYPEN: ["ジョンウォン", "ヒスン", "ジェイ", "ジェイク", "ソンフン", "ソヌ", "ニキ"],
+    RIIZE: ["ショウタロウ", "ウンソク", "ソンチャン", "ウォンビン", "ソヒ", "アントン"],
+    BOYNEXTDOOR: ["ソンホ", "リウ", "ジェヒョン", "テサン", "イハン", "ウンハク"],
+    ZEROBASEONE: ["ハンビン", "ジウン", "ジャンハオ", "マシュー", "テレ", "リッキー", "ギュビン", "ゴヌク", "ユジン"]
+  };
+  const MEMBER_ALIASES = {
+    ILLIT: { "ウォニ": "ウォンヒ", Wonhee: "ウォンヒ" }
   };
   let draftFavorites = [];
   let isFirstVisit = false;
@@ -45,6 +60,11 @@
     const group = String(value || "").trim();
     if (!group || group === "指定なし") return "ILLIT";
     return group === "その他" ? "その他 K-POP" : group;
+  }
+
+  function normalizeMember(group, value) {
+    const member = String(value || "").trim();
+    return MEMBER_ALIASES[normalizeGroup(group)]?.[member] || member;
   }
 
   function validGroup(value) {
@@ -211,6 +231,7 @@
   window.getInitialKpopGroup = getInitialGroup;
   window.getActiveKpopGroupFilter = getActiveFilter;
   window.normalizeKpopGroup = normalizeGroup;
+  window.normalizeKpopMember = normalizeMember;
   window.getKpopPostGroup = (post) => normalizeGroup(post?.kpopGroup);
   window.getKpopGroupMembers = (group) => GROUP_MEMBERS[normalizeGroup(group)] || [];
   window.setHomeKpopGroupFilter = setActiveFilter;

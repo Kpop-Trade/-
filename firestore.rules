@@ -497,7 +497,7 @@ service cloud.firestore {
         && request.resource.data.keys().hasOnly([
           'profile', 'notifications', 'terms', 'updatedAt', 'lastLoginAt',
           'likes', 'blocked', 'reads', 'migrated', 'myCards', 'collectionPublic',
-          'customCards', 'cardWatch', 'watchSellers', 'fcmToken', 'fcmTokenUpdatedAt'
+          'customCards', 'myCardDetails', 'cardWatch', 'watchSellers', 'fcmToken', 'fcmTokenUpdatedAt'
         ])
         && (!('fcmToken' in request.resource.data) || request.resource.data.fcmToken is string)
         && (!('fcmTokenUpdatedAt' in request.resource.data) || request.resource.data.fcmTokenUpdatedAt is timestamp);
@@ -512,7 +512,7 @@ service cloud.firestore {
               request.resource.data.diff(resource.data).affectedKeys()
                 .hasOnly(['profile', 'notifications', 'terms', 'cancelHistory', 'cancelTimestamps', 'cancelLockedUntil', 'updatedAt', 'lastLoginAt',
                           'likes', 'blocked', 'reads', 'migrated',
-                          'myCards', 'collectionPublic', 'customCards', 'cardWatch',
+                          'myCards', 'collectionPublic', 'customCards', 'myCardDetails', 'cardWatch',
                           'watchSellers', 'fcmToken', 'fcmTokenUpdatedAt']) &&
               (
                 !('cancelLockedUntil' in request.resource.data.diff(resource.data).affectedKeys()) ||
@@ -534,6 +534,20 @@ service cloud.firestore {
       );
 
       allow delete: if isAdmin();
+
+      match /myCardPhotos/{cardId} {
+        allow read: if isSignedIn() && (request.auth.uid == userId || isAdmin());
+        allow create, update: if isSignedIn()
+          && request.auth.uid == userId
+          && isNotSuspended()
+          && request.resource.data.keys().hasOnly(['data', 'contentType', 'updatedAt'])
+          && request.resource.data.keys().hasAll(['data', 'contentType', 'updatedAt'])
+          && request.resource.data.data is string
+          && request.resource.data.data.size() <= 120000
+          && request.resource.data.contentType == 'image/jpeg'
+          && request.resource.data.updatedAt is timestamp;
+        allow delete: if isSignedIn() && (request.auth.uid == userId || isAdmin());
+      }
 
       match /tokens/{tokenId} {
         allow read, write: if isSignedIn() &&

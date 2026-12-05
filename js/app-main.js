@@ -300,11 +300,12 @@ window.ILLIT_CARD_ALBUMS = ILLIT_CARD_ALBUMS;
 
 
 
-    const CARD_STATUS = { owned: "所持", none: "未所持", want: "欲しい" };
+    const CARD_STATUS = { owned: "所持", none: "未所持", want: "欲しい", trade: "譲" };
     const CARD_STATUS_CLASS = {
       owned: "bg-emerald-100 text-emerald-800 border-emerald-200",
       none: "bg-gray-100 text-gray-500 border-gray-200",
-      want: "bg-pink-100 text-pink-700 border-pink-200"
+      want: "bg-pink-100 text-pink-700 border-pink-200",
+      trade: "bg-blue-100 text-blue-700 border-blue-200"
     };
 
     let currentUser = null, allPosts = [], unsubPosts = null, selectedMember = "すべて", selectedKpopGroup = window.getActiveKpopGroupFilter?.() || "すべて", kindFilter = "all", sortFilter = "random", bundleFilter = "all", searchText = "", activeOnly = false, currentDetailIndex = -1, imageSearchState = null, imageSearchToken = 0, imageSearchLoading = false, postImageVectorQueue = Promise.resolve(); window.currentUser = currentUser; window.currentUser = currentUser; window.currentUser = currentUser;
@@ -457,10 +458,15 @@ function postsEmptyHtml(msg, hint, extraClass = "") {
     let currentDetailId = null, submittingSerial = false;
     let roomActionsKey = null, cancellingTrade = false;
     let pendingExchangePostIndex = -1, pendingExchangeSubmission = null, exchangeImageUrls = [], submittingExchangeApply = false;
-    let myCardsAlbum = "srm", myCardsMember = "ALL", myCardsTab = "own", myCardsGroup = window.getInitialKpopGroup?.() || "ILLIT";
+    let myCardsGroup = window.getInitialKpopGroup?.() || "ILLIT";
+    let myCardsAlbum = myCardsGroup === "ILLIT" ? "srm" : "other", myCardsMember = "ALL", myCardsTab = "own";
     let myCardsFilterMissingOnly = false;
     let myCardsFilterListingOnly = false;
     let cardPhotoCache = {}; // cardId -> jpeg dataURL
+    let customCardPhotosLoadedUid = "";
+    let pendingCustomCardImageData = "";
+    let pendingCustomCardImagePromise = Promise.resolve("");
+    let customCardImageRequestId = 0;
     let _binderShareDataUrl = "";
 
     let adminCardsAlbum = "srm";
@@ -4548,6 +4554,8 @@ window.login = function() { if (typeof window.loginWithGoogle === "function") re
         if (typeof loadPosts === "function" && allPosts.length === 0) loadPosts(true);
         if (unsubSusp) { unsubSusp(); unsubSusp = null; }
         document.getElementById("suspended-modal").classList.add("hidden");
+        Object.keys(cardPhotoCache).filter(cardId => cardId.startsWith("custom_")).forEach(cardId => delete cardPhotoCache[cardId]);
+        customCardPhotosLoadedUid = "";
         userData = { profile: {}, blocked: [], likes: [], reads: {}, notifications: [], cancelHistory: [], myCards: {}, myCardDetails: {}, collectionPublic: false, customCards: [], cardWatch: {}, points: 0, pointHistory: [], inviteCode: "", loginStamps: [], lastLoginBonusDate: "", lastDailyLotteryDate: "", lastDailyLotteryPoints: 0, registrationBonusGranted: false, profileBonusGranted: false, referredBy: "" }; myTrades = []; myAutoGoEntries = []; updateUserAvatar(); updateBadge(); updateNotifBadge();
         window.renderRewards();
         prevUnreadCount = -1; prevTradeCountAsOwner = -1;
@@ -13573,6 +13581,19 @@ function getAiCardVectors() {
   }
   return null;
 }
+    async function ensureCustomCardPhotosLoaded() {
+      if (!currentUser || customCardPhotosLoadedUid === currentUser.uid) return;
+      Object.keys(cardPhotoCache).filter(cardId => cardId.startsWith("custom_")).forEach(cardId => delete cardPhotoCache[cardId]);
+      const snapshot = await getDocs(collection(db, "users", currentUser.uid, "myCardPhotos"));
+      snapshot.forEach(photoDoc => {
+        const data = photoDoc.data();
+        if (typeof data.data === "string" && data.data.startsWith("data:image/")) {
+          cardPhotoCache[photoDoc.id] = data.data;
+        }
+      });
+      customCardPhotosLoadedUid = currentUser.uid;
+    }
+    window.ensureMyCardPhotosLoaded = ensureCustomCardPhotosLoaded;
     function isAdminCatalogCard(cardId) {
       return catalogCardsCache.some(c => c.id === cardId);
     }
@@ -17089,7 +17110,7 @@ window.buildAndDownloadCardPackZip = async function() {
         function getCardStatus(cardId) {
       const s = (userData.myCards || {})[cardId];
       if (typeof s === "number" && s > 0) return "owned";
-      return s === "owned" || s === "want" ? s : "none";
+          return s === "owned" || s === "want" || s === "trade" ? s : "none";
     }
     function getCardCount(cardId) {
       const s = (userData.myCards || {})[cardId];
@@ -17127,7 +17148,23 @@ window.buildAndDownloadCardPackZip = async function() {
       });
       return Array.from(byId.values());
     }
+    function getCardsForGroup(group) {
+      const selectedGroup = window.normalizeKpopGroup?.(group) || "ILLIT";
+      const cards = selectedGroup === "ILLIT"
+        ? ILLIT_CARD_ALBUMS.flatMap(album => getAlbumCards(album.id))
+        : [];
+      cards.push(
+        ...catalogCardsCache.filter(card => (window.normalizeKpopGroup?.(card.kpopGroup) || "ILLIT") === selectedGroup),
+        ...(userData.customCards || []).filter(card => (window.normalizeKpopGroup?.(card.kpopGroup) || "ILLIT") === selectedGroup)
+      );
+      const unique = new Map();
+      cards.forEach(card => {
+        if (card && card.id != null && !unique.has(String(card.id))) unique.set(String(card.id), card);
+      });
+      return Array.from(unique.values());
+    }
     window.getAlbumCards = getAlbumCards;
+    window.getMyCardsForGroup = getCardsForGroup;
     function findCardById(cardId) {
       if (cardId == null) return null;
       const targetId = String(cardId);
@@ -17138,16 +17175,34 @@ window.buildAndDownloadCardPackZip = async function() {
       return null;
     }
     window.findCardById = findCardById;
+    window.getMyCardsForDigitalBinder = function(kind) {
+      return Object.entries(userData.myCards || {}).flatMap(([cardId]) => {
+        const status = getCardStatus(cardId);
+        const isEligible = kind === "want"
+          ? status === "want"
+          : status === "owned" || status === "trade";
+        const found = isEligible ? findCardById(cardId) : null;
+        if (!found) return [];
+        return [{
+          id: String(cardId),
+          sourceType: "my-card",
+          title: (userData.myCardDetails || {})[cardId]?.name || found.card.name || "トレカ",
+          member: found.card.member || "",
+          series: found.card.series || "",
+          image: getCardPhoto(cardId) || ""
+        }];
+      });
+    };
             async function openMyCardsPage() {
             // autoSwitchOwnedAlbum: 現在のアルバムに所持0件で他に所持があれば自動切替
             try {
-                const ownedIds = Object.keys(userData.myCards || {}).filter(id => userData.myCards[id] === "owned");
+                const ownedIds = Object.keys(userData.myCards || {}).filter(id => getCardStatus(id) === "owned");
                 if (ownedIds.length > 0 && typeof findCardById === "function") {
                     const curCards = typeof getAlbumCards === "function" ? getAlbumCards(myCardsAlbum) : [];
-                    const hasCurOwned = curCards.some(c => userData.myCards[c.id] === "owned");
+                    const hasCurOwned = curCards.some(c => getCardStatus(c.id) === "owned");
                     if (!hasCurOwned) {
                         const found = findCardById(ownedIds[ownedIds.length - 1]);
-                        if (found && found.card && found.card.albumId) myCardsAlbum = found.card.albumId;
+                        if (found && found.card) myCardsAlbum = found.card.albumId || found.album?.id || myCardsAlbum;
                     }
                 }
             } catch (_) {}
@@ -17160,8 +17215,11 @@ window.buildAndDownloadCardPackZip = async function() {
       renderMyCardsList();
 
       try {
-        await Promise.all([ensureCardPhotosLoaded(myCardsAlbum), ensureCatalogCardsLoaded()]);
-      } catch (e) { console.warn("mycards load:", e); }
+        await Promise.all([ensureCardPhotosLoaded(myCardsAlbum), ensureCatalogCardsLoaded(), ensureCustomCardPhotosLoaded()]);
+      } catch (e) {
+        console.warn("mycards load:", e);
+        showToast("トレカ情報の一部を読み込めませんでした", "error");
+      }
 
       renderMyCardsAlbumTabs();
       renderMyCardsMemberTabs();
@@ -17179,7 +17237,12 @@ window.buildAndDownloadCardPackZip = async function() {
     }
     window.refreshMyCardsView = async function() {
       if (!isMyCardsPageOpen() || !currentUser) return;
-      await Promise.all([ensureCardPhotosLoaded(myCardsAlbum), ensureCatalogCardsLoaded()]);
+      try {
+        await Promise.all([ensureCardPhotosLoaded(myCardsAlbum), ensureCatalogCardsLoaded(), ensureCustomCardPhotosLoaded()]);
+      } catch (error) {
+        console.error("Myトレカの再読み込みに失敗しました:", error);
+        showToast("トレカ情報の一部を読み込めませんでした", "error");
+      }
       renderMyCardsAlbumTabs();
       renderMyCardsMemberTabs();
       renderMyCardsList();
@@ -17222,7 +17285,9 @@ window.buildAndDownloadCardPackZip = async function() {
       if (!el) return;
       const album = ILLIT_CARD_ALBUMS.find(a => a.id === myCardsAlbum);
       const pct = total ? Math.round((owned / total) * 100) : 0;
-      const title = (album ? album.name : "アルバム") + (myCardsMember !== "ALL" ? " / " + myCardsMember : "");
+      const title = myCardsGroup === "ILLIT"
+        ? (album ? album.name : "アルバム") + (myCardsMember !== "ALL" ? " / " + myCardsMember : "")
+        : myCardsGroup + (myCardsMember !== "ALL" ? " / " + myCardsMember : "");
       const complete = total > 0 && owned >= total;
       el.innerHTML = `<div class="binder-progress-top">
           <div>
@@ -17241,13 +17306,16 @@ window.buildAndDownloadCardPackZip = async function() {
         groupSel.innerHTML = window.getKpopGroupOptionsHtml(myCardsGroup);
         groupSel.value = myCardsGroup;
       }
+      const albums = myCardsGroup === "ILLIT"
+        ? ILLIT_CARD_ALBUMS
+        : [{ id: "other", name: "登録カード" }];
       if (sel) {
-        sel.innerHTML = ILLIT_CARD_ALBUMS.map(a =>
+        sel.innerHTML = albums.map(a =>
           `<option value="${a.id}" ${a.id === myCardsAlbum ? "selected" : ""}>${escapeHtml(a.name)}</option>`
         ).join("");
       }
       if (chips) {
-        chips.innerHTML = ILLIT_CARD_ALBUMS.map(a =>
+        chips.innerHTML = albums.map(a =>
           `<button type="button" class="binder-chip ${a.id === myCardsAlbum ? "is-on" : ""}" onclick="setMyCardsAlbum('${escapeHtml(a.id)}')">${escapeHtml(a.name)}</button>`
         ).join("");
       }
@@ -17255,12 +17323,10 @@ window.buildAndDownloadCardPackZip = async function() {
     function renderMyCardsMemberTabs() {
       const chips = document.getElementById("mycards-member-tabs");
       const sel = document.getElementById("mycards-member-select");
-      const cards = getAlbumCards(myCardsAlbum).filter(c =>
-        (window.normalizeKpopGroup?.(c.kpopGroup) || "ILLIT") === myCardsGroup
-      );
+      const cards = getCardsForGroup(myCardsGroup);
       const groupMembers = window.getKpopGroupMembers?.(myCardsGroup) || [];
-      const order = groupMembers.length ? groupMembers : ["ウォニ", "ミンジュ", "イロハ", "モカ", "ユナ", "OT5"];
-      const existing = new Set(cards.map(c => String(c.member || "").split(/[ (]/)[0]).filter(Boolean));
+      const order = groupMembers.length ? groupMembers : [];
+      const existing = new Set(cards.map(c => window.normalizeKpopMember?.(myCardsGroup, String(c.member || "").split(/[ (]/)[0]) || String(c.member || "").split(/[ (]/)[0]).filter(Boolean));
       const sorted = [...order];
       existing.forEach(m => { if (!sorted.includes(m)) sorted.push(m); });
       const tabsFinal = [{ key: "ALL", label: "全員" }, ...sorted.filter(m => groupMembers.includes(m) || existing.has(m)).map(m => ({ key: m, label: m }))];
@@ -17292,7 +17358,7 @@ window.buildAndDownloadCardPackZip = async function() {
       const el = document.getElementById("mycards-list");
       if (el) el.innerHTML = `<div class="binder-sheet"><p class="text-xs text-gray-500 text-center py-8">読み込み中...</p></div>`;
       await ensureCatalogCardsLoaded();
-      await ensureCardPhotosLoaded(id);
+      await Promise.all([ensureCardPhotosLoaded(id), ensureCustomCardPhotosLoaded()]);
       renderMyCardsMemberTabs();
       renderMyCardsList();
     };
@@ -17303,6 +17369,7 @@ window.buildAndDownloadCardPackZip = async function() {
     };
     window.setMyCardsGroup = function(group) {
       myCardsGroup = window.normalizeKpopGroup?.(group) || "ILLIT";
+      myCardsAlbum = myCardsGroup === "ILLIT" ? "srm" : "other";
       myCardsMember = "ALL";
       renderMyCardsAlbumTabs();
       renderMyCardsMemberTabs();
@@ -17310,6 +17377,7 @@ window.buildAndDownloadCardPackZip = async function() {
     };
     window.addEventListener("kpop-groups-updated", (event) => {
       myCardsGroup = event.detail?.favorites?.[0] || "ILLIT";
+      myCardsAlbum = myCardsGroup === "ILLIT" ? "srm" : "other";
       myCardsMember = "ALL";
       renderMyCardsAlbumTabs();
       renderMyCardsMemberTabs();
@@ -17330,10 +17398,10 @@ window.buildAndDownloadCardPackZip = async function() {
         });
         el.dataset.cardTapBound = "true";
       }
-      const allAlbumCards = getAlbumCards(myCardsAlbum).filter(c =>
-        (window.normalizeKpopGroup?.(c.kpopGroup) || "ILLIT") === myCardsGroup
-      );
-      const norm = s => String(s || "").split(/[ (]/)[0];
+      const allAlbumCards = myCardsGroup === "ILLIT"
+        ? getAlbumCards(myCardsAlbum).filter(card => (window.normalizeKpopGroup?.(card.kpopGroup) || "ILLIT") === "ILLIT")
+        : getCardsForGroup(myCardsGroup);
+      const norm = s => window.normalizeKpopMember?.(myCardsGroup, String(s || "").split(/[ (]/)[0]) || String(s || "").split(/[ (]/)[0];
       const rateCards = myCardsMember === "ALL"
         ? allAlbumCards
         : allAlbumCards.filter(c => norm(c.member) === myCardsMember);
@@ -17352,7 +17420,7 @@ window.buildAndDownloadCardPackZip = async function() {
       if (listBtn) listBtn.classList.toggle("is-on", !!myCardsFilterListingOnly);
 
       if (cards.length === 0) {
-        el.innerHTML = `<div class="binder-sheet"><p class="text-xs text-gray-500 text-center py-8">該当するカードがありません。<br>フィルタを外すか、下からカスタム追加できます。</p></div>`;
+        el.innerHTML = `<div class="binder-sheet"><p class="text-xs text-gray-500 text-center py-8">該当するカードがありません。<br>フィルタを外すか、「トレカを登録する」から追加できます。</p></div>`;
         return;
       }
 
@@ -17367,18 +17435,19 @@ window.buildAndDownloadCardPackZip = async function() {
             const count = getCardCount(c.id);
             const isOwned = st === "owned";
             const isWant = st === "want";
+            const isTrade = st === "trade";
             const photo = getCardPhoto(c.id);
             const watching = !!(userData.cardWatch || {})[c.id];
             const isListing = listingCardIds.has(c.id);
-            const nameLabel = String(c.member || "").split(/[ (]/)[0] || "";
+            const nameLabel = window.normalizeKpopMember?.(myCardsGroup, String(c.member || "").split(/[ (]/)[0]) || String(c.member || "").split(/[ (]/)[0] || "";
             const displayName = (userData.myCardDetails || {})[c.id]?.name || c.name;
-            const pocketClass = isOwned ? "is-owned" : (isWant ? "is-want" : "is-missing");
+            const pocketClass = isOwned ? "is-owned" : (isWant ? "is-want" : (isTrade ? "is-trade" : "is-missing"));
             const imgHtml = photo
               ? `<img src="${escapeHtml(photo)}" data-my-toreca-id="${escapeHtml(String(c.id))}" loading="lazy" decoding="async" alt="${escapeHtml(displayName)}" width="110" height="170" style="filter:none;-webkit-filter:none;opacity:1;cursor:pointer;pointer-events:none">`
               : `<div class="binder-fallback"><span>🃏</span><span>${escapeHtml(nameLabel || displayName || "")}</span></div>`;
             const countPill = isOwned && count >= 2
               ? `<span class="binder-count-pill">×${count}</span>`
-              : (isOwned ? `<span class="binder-count-pill" style="background:rgba(16,185,129,.9)">✓</span>` : (isWant ? `<span class="binder-count-pill" style="background:rgba(236,72,153,.9)">欲</span>` : `<span class="binder-count-pill" style="background:rgba(0,0,0,.4)">未</span>`));
+              : (isOwned ? `<span class="binder-count-pill" style="background:rgba(16,185,129,.9)">✓</span>` : (isWant ? `<span class="binder-count-pill" style="background:rgba(236,72,153,.9)">欲</span>` : (isTrade ? `<span class="binder-count-pill" style="background:rgba(59,130,246,.9)">譲</span>` : `<span class="binder-count-pill" style="background:rgba(0,0,0,.4)">未</span>`)));
             return `<button type="button" data-card-id="${escapeHtml(String(c.id))}" data-my-toreca-id="${escapeHtml(String(c.id))}" class="binder-pocket ${pocketClass}" style="cursor:pointer" aria-label="${escapeHtml(displayName)}">
               ${isListing ? `<span class="binder-listing-tag">出品中</span>` : ""}
               ${imgHtml}
@@ -17493,7 +17562,7 @@ window.buildAndDownloadCardPackZip = async function() {
         <div class="pt-1 space-y-3">
           ${bigImg}
           <div class="text-center space-y-0.5">
-            <div class="text-[12px] text-gray-600">${escapeHtml(album.name || "")}${card.member ? "　" + escapeHtml(String(card.member).split(/[ (]/)[0]) : ""}</div>
+            <div class="text-[12px] text-gray-600">${escapeHtml(album.name || "")}${card.member ? "　" + escapeHtml(window.normalizeKpopMember?.(card.kpopGroup || "ILLIT", String(card.member).split(/[ (]/)[0]) || String(card.member).split(/[ (]/)[0]) : ""}</div>
             <h3 class="text-base font-bold text-gray-900">${escapeHtml(displayName)}</h3>
             <div class="pt-0.5"><button type="button" onclick="navigator.clipboard?.writeText('${escapeHtml(card.id)}');this.textContent='ID: ${escapeHtml(card.id)} (コピー済)'" class="inline-block text-[11px] font-mono text-gray-500 bg-gray-100 hover:bg-gray-200 px-2 py-0.5 rounded-md border border-gray-200">ID: ${escapeHtml(card.id)}</button></div>
           </div>
@@ -17532,6 +17601,7 @@ window.buildAndDownloadCardPackZip = async function() {
               ${statusBtn("none", "未所持", "bg-gray-600 text-white border-gray-600")}
               ${statusBtn("owned", "✓ 所持", "bg-emerald-500 text-white border-emerald-500")}
               ${statusBtn("want", "♥ 欲しい", "bg-pink-500 text-white border-pink-500")}
+              ${statusBtn("trade", "⇄ 譲", "bg-blue-500 text-white border-blue-500")}
             </div>
           </div>
 
@@ -17633,8 +17703,18 @@ window.buildAndDownloadCardPackZip = async function() {
       renderMyCardsShareStats();
       try {
         await saveUserData({ myCards: cards, myCardDetails: details, customCards });
+        let photoDeleteFailed = false;
+        if (previousCustomCards.some(card => String(card.id) === String(cardId))) {
+          try {
+            await deleteDoc(doc(db, "users", currentUser.uid, "myCardPhotos", String(cardId)));
+            delete cardPhotoCache[String(cardId)];
+          } catch (photoError) {
+            console.warn("カスタムカード画像の削除に失敗しました:", photoError);
+            photoDeleteFailed = true;
+          }
+        }
         closeCardDetailModal();
-        showToast("Myトレカから削除しました", "success");
+        showToast(photoDeleteFailed ? "カードは削除しましたが、画像の削除に失敗しました" : "Myトレカから削除しました", photoDeleteFailed ? "error" : "success");
       } catch (error) {
         console.error("Myトレカの削除に失敗しました:", error);
         userData.myCards = previousCards;
@@ -17689,7 +17769,7 @@ window.buildAndDownloadCardPackZip = async function() {
       if (typeof selectPostCard === "function") selectPostCard(cardId);
     };
     window.setCardStatusFromDetail = async function(cardId, nextStatus) {
-      if (!currentUser) return;
+      if (!currentUser || !["none", "owned", "want", "trade"].includes(nextStatus)) return;
       const map = { ...(userData.myCards || {}) };
       let details = userData.myCardDetails || {};
       if (nextStatus === "owned" && getCardStatus(cardId) !== "owned" && !(details[cardId] || {}).registeredAt) {
@@ -17745,15 +17825,21 @@ window.buildAndDownloadCardPackZip = async function() {
     async function buildTradeWantShareCanvas() {
       const wants = [];
       const gives = [];
-      const albums = ILLIT_CARD_ALBUMS || [];
-      albums.forEach(a => {
-        getAlbumCards(a.id).forEach(c => {
-          const st = getCardStatus(c.id);
-          const cnt = getCardCount(c.id);
-          const photo = getCardPhoto(c.id);
-          if (st !== "owned") wants.push({ card: c, album: a, photo });
-          else if (cnt >= 2) gives.push({ card: c, album: a, photo, count: cnt });
-        });
+      await ensureCustomCardPhotosLoaded();
+      getCardsForGroup(myCardsGroup).forEach(card => {
+        const status = getCardStatus(card.id);
+        const count = getCardCount(card.id);
+        const photo = getCardPhoto(card.id);
+        const album = ILLIT_CARD_ALBUMS.find(item => item.id === card.albumId) || { name: card.series || "登録カード" };
+        const displayCard = {
+          ...card,
+          name: (userData.myCardDetails || {})[card.id]?.name || card.name
+        };
+        if (status === "want" || (myCardsGroup === "ILLIT" && status === "none")) {
+          wants.push({ card: displayCard, album, photo });
+        } else if (status === "trade" || (status === "owned" && count >= 2)) {
+          gives.push({ card: displayCard, album, photo, count });
+        }
       });
       const maxRows = 12;
       const wantSlice = wants.slice(0, maxRows);
@@ -17774,9 +17860,9 @@ window.buildAndDownloadCardPackZip = async function() {
       ctx.fillText("Kpop-Trade", 56, 90);
       ctx.font = "700 28px sans-serif";
       ctx.fillStyle = "#6b7280";
-      ctx.fillText("譲・求リスト", 56, 132);
+      ctx.fillText(myCardsGroup + " 譲・求リスト", 56, 132);
       ctx.font = "600 22px sans-serif";
-      ctx.fillText("求 = 未所持　／　譲 = 2枚以上", 56, 168);
+      ctx.fillText("求 = 求ステータス　／　譲 = 譲ステータス・2枚以上", 56, 168);
 
       async function drawCol(title, items, x0, color) {
         ctx.fillStyle = color;
@@ -17887,7 +17973,7 @@ window.buildAndDownloadCardPackZip = async function() {
     };
     window.cycleCardStatus = async function(cardId) {
       if (!currentUser) return;
-      const order = ["none", "owned", "want"];
+      const order = ["none", "owned", "want", "trade"];
       const cur = getCardStatus(cardId);
       const next = order[(order.indexOf(cur) + 1) % order.length];
       const map = { ...(userData.myCards || {}) };
@@ -17899,49 +17985,157 @@ window.buildAndDownloadCardPackZip = async function() {
       try { await saveUserData({ myCards: map }); } catch (e) { showToast("保存に失敗しました", "error"); }
     };
     window.updateCustomCardMembers = function(group) {
-      const memberSelect = document.getElementById("add-card-member");
-      if (!memberSelect) return;
-      const members = window.getKpopGroupMembers?.(group) || [];
-      memberSelect.innerHTML = '<option value="">指定なし</option>' + members.map(member =>
-        `<option value="${escapeHtml(member)}">${escapeHtml(member)}</option>`
-      ).join("");
+      const selectedGroup = window.normalizeKpopGroup?.(group) || "ILLIT";
+      const members = window.getKpopGroupMembers?.(selectedGroup) || [];
+      const options = document.getElementById("add-card-member-options");
+      if (options) {
+        options.innerHTML = members.map(member =>
+          `<button type="button" class="binder-chip" onclick="window.selectCustomCardMember('${escapeHtml(member)}')">${escapeHtml(member)}</button>`
+        ).join("");
+      }
+      const albumSelect = document.getElementById("add-card-album");
+      if (albumSelect) {
+        const albums = selectedGroup === "ILLIT" ? ILLIT_CARD_ALBUMS : [{ id: "other", name: "登録カード" }];
+        const currentAlbum = albumSelect.value;
+        albumSelect.innerHTML = albums.map(album =>
+          `<option value="${escapeHtml(album.id)}">${escapeHtml(album.name)}</option>`
+        ).join("");
+        albumSelect.value = albums.some(album => album.id === currentAlbum) ? currentAlbum : "other";
+      }
+    };
+    window.selectCustomCardMember = function(member) {
+      const input = document.getElementById("add-card-member");
+      if (input) input.value = member;
+    };
+    window.prepareCustomCardImage = function(input) {
+      const requestId = ++customCardImageRequestId;
+      pendingCustomCardImageData = "";
+      pendingCustomCardImagePromise = (async () => {
+        const file = input?.files?.[0];
+        const preview = document.getElementById("add-card-image-preview");
+        const status = document.getElementById("add-card-image-status");
+        if (!file) {
+          if (preview) { preview.removeAttribute("src"); preview.classList.add("hidden"); }
+          if (status) status.textContent = "画像は圧縮して本人専用の領域に保存されます。";
+          return "";
+        }
+        try {
+          const compressed = await compressImage(file, { maxSide: 800, quality: 0.72, maxChars: 120000 });
+          if (requestId !== customCardImageRequestId) return "";
+          pendingCustomCardImageData = compressed;
+          if (preview) {
+            preview.src = compressed;
+            preview.classList.remove("hidden");
+          }
+          if (status) status.textContent = "画像を圧縮しました。";
+          return compressed;
+        } catch (error) {
+          if (requestId !== customCardImageRequestId) return "";
+          console.error("カスタムトレカ画像の圧縮に失敗しました:", error);
+          if (status) status.textContent = "画像を処理できませんでした。別の画像を選択してください。";
+          showToast("画像を圧縮できませんでした", "error");
+          return "";
+        }
+      })();
+      return pendingCustomCardImagePromise;
     };
     window.openAddCustomCard = function() {
-      const sel = document.getElementById("add-card-album");
-      sel.innerHTML = ILLIT_CARD_ALBUMS.map(a => `<option value="${a.id}">${a.name}</option>`).join("");
-      sel.value = myCardsAlbum || "other";
+      customCardImageRequestId++;
       const groupSel = document.getElementById("add-card-kpop-group");
       if (groupSel) {
         groupSel.innerHTML = window.getKpopGroupOptionsHtml?.(myCardsGroup) || '<option value="ILLIT">ILLIT</option>';
         groupSel.value = myCardsGroup;
         window.updateCustomCardMembers?.(myCardsGroup);
+        const albumSelect = document.getElementById("add-card-album");
+        if (myCardsGroup === "ILLIT" && albumSelect && Array.from(albumSelect.options).some(option => option.value === myCardsAlbum)) {
+          albumSelect.value = myCardsAlbum;
+        }
       }
       document.getElementById("add-card-name").value = "";
       document.getElementById("add-card-member").value = "";
+      document.getElementById("add-card-series").value = "";
+      document.getElementById("add-card-status").value = "owned";
+      document.getElementById("add-card-image").value = "";
+      document.getElementById("add-card-image-preview").removeAttribute("src");
+      document.getElementById("add-card-image-preview").classList.add("hidden");
+      document.getElementById("add-card-image-status").textContent = "画像は圧縮して本人専用の領域に保存されます。";
+      pendingCustomCardImageData = "";
+      pendingCustomCardImagePromise = Promise.resolve("");
       document.getElementById("add-card-modal").classList.remove("hidden");
     };
-    window.closeAddCustomCard = function() { document.getElementById("add-card-modal").classList.add("hidden"); };
+    window.closeAddCustomCard = function() {
+      customCardImageRequestId++;
+      document.getElementById("add-card-modal").classList.add("hidden");
+      pendingCustomCardImageData = "";
+      pendingCustomCardImagePromise = Promise.resolve("");
+    };
     window.submitAddCustomCard = async function() {
-      const albumId = document.getElementById("add-card-album").value;
+      if (!currentUser) {
+        showToast("トレカを登録するにはログインしてください", "error");
+        return;
+      }
+      const fileInput = document.getElementById("add-card-image");
+      if (fileInput?.files?.[0] && !pendingCustomCardImageData) {
+        await pendingCustomCardImagePromise;
+        if (!pendingCustomCardImageData) {
+          showToast("画像を処理できませんでした。別の画像を選択してください", "error");
+          return;
+        }
+      }
+      const image = pendingCustomCardImageData;
+      const albumId = document.getElementById("add-card-album").value || "other";
       const name = document.getElementById("add-card-name").value.trim();
-      const member = document.getElementById("add-card-member").value;
-      if (!name) return /* alert hidden */ console.log("カード名を入力してください。");
-      const id = "custom_" + Date.now() + "_" + Math.random().toString(36).slice(2, 6);
-      const list = [...(userData.customCards || [])];
+      const member = document.getElementById("add-card-member").value.trim();
+      const series = document.getElementById("add-card-series").value.trim();
+      const status = document.getElementById("add-card-status").value;
+      if (!image) {
+        showToast("トレカ画像を選択してください", "error");
+        return;
+      }
+      if (!name) {
+        showToast("カード名・特典名を入力してください", "error");
+        return;
+      }
+      if (!["owned", "want", "trade"].includes(status)) {
+        showToast("ステータスを選択してください", "error");
+        return;
+      }
       const kpopGroup = window.normalizeKpopGroup?.(document.getElementById("add-card-kpop-group")?.value) || myCardsGroup;
-      list.push({ id, name, member, albumId, kpopGroup, custom: true });
-      const details = { ...(userData.myCardDetails || {}), [id]: { registeredAt: new Date().toISOString().slice(0, 10) } };
-      userData.customCards = list;
-      userData.myCards = { ...(userData.myCards || {}), [id]: "owned" };
-      userData.myCardDetails = details;
-      closeAddCustomCard();
-      myCardsAlbum = albumId;
-      myCardsGroup = kpopGroup;
-      renderMyCardsAlbumTabs();
-      renderMyCardsMemberTabs();
-      renderMyCardsList();
-      try { await saveUserData({ customCards: list, myCards: userData.myCards, myCardDetails: details }); showToast("追加しました", "success"); }
-      catch (e) { showToast("保存に失敗しました", "error"); }
+      const id = "custom_" + Date.now() + "_" + Math.random().toString(36).slice(2, 8);
+      const card = { id, name, member, series, albumId, kpopGroup, custom: true };
+      const list = [...(userData.customCards || []), card];
+      const cards = { ...(userData.myCards || {}), [id]: status };
+      const details = {
+        ...(userData.myCardDetails || {}),
+        [id]: { registeredAt: new Date().toISOString().slice(0, 10), member, series }
+      };
+      const photoRef = doc(db, "users", currentUser.uid, "myCardPhotos", id);
+      let photoSaved = false;
+      try {
+        await setDoc(photoRef, { data: image, contentType: "image/jpeg", updatedAt: serverTimestamp() });
+        photoSaved = true;
+        await saveUserData({ customCards: list, myCards: cards, myCardDetails: details });
+        userData.customCards = list;
+        userData.myCards = cards;
+        userData.myCardDetails = details;
+        cardPhotoCache[id] = image;
+        customCardPhotosLoadedUid = currentUser.uid;
+        myCardsAlbum = kpopGroup === "ILLIT" ? albumId : "other";
+        myCardsGroup = kpopGroup;
+        closeAddCustomCard();
+        renderMyCardsAlbumTabs();
+        renderMyCardsMemberTabs();
+        renderMyCardsList();
+        renderMyCardsShareStats();
+        showToast("トレカを登録しました", "success");
+      } catch (error) {
+        console.error("カスタムトレカの保存に失敗しました:", error);
+        if (photoSaved) {
+          try { await deleteDoc(photoRef); }
+          catch (cleanupError) { console.warn("保存に失敗した画像の後片付けに失敗しました:", cleanupError); }
+        }
+        showToast("トレカを保存できませんでした。通信状態をご確認ください。", "error");
+      }
     };
     window.removeCustomCard = async function(cardId) {
       if (!(await appConfirm("このカスタムカードを削除しますか？", "削除する", true))) return;
@@ -17955,6 +18149,10 @@ window.buildAndDownloadCardPackZip = async function() {
     
     // ===== 全体＆アルバム別コンプ率ドーナツ円グラフ =====
     window.renderMyCardsPieCharts = function() {
+      if (myCardsGroup !== "ILLIT") {
+        document.getElementById("my-cards-pie-dashboard")?.replaceChildren();
+        return;
+      }
       if (!Array.isArray(ILLIT_CARD_ALBUMS)) return;
 
       const anchorEl =
@@ -18093,13 +18291,21 @@ window.buildAndDownloadCardPackZip = async function() {
       const el = document.getElementById("mycards-share-stats");
       if (!el) return;
       const map = userData.myCards || {};
-      let owned = 0, want = 0;
-      Object.values(map).forEach(v => { if (v === "owned") owned++; else if (v === "want") want++; });
-      const totalDefined = ILLIT_CARD_ALBUMS.reduce((s, a) => s + a.cards.length, 0) + staticPackCards.length + catalogCardsCache.length + (userData.customCards || []).length;
+      const groupCardIds = new Set(getCardsForGroup(myCardsGroup).map(card => String(card.id)));
+      let owned = 0, want = 0, trade = 0;
+      Object.keys(map).forEach(id => {
+        if (!groupCardIds.has(String(id))) return;
+        const status = getCardStatus(id);
+        if (status === "owned") owned++;
+        else if (status === "want") want++;
+        else if (status === "trade") trade++;
+      });
+      const totalDefined = getCardsForGroup(myCardsGroup).length;
       el.innerHTML = `<div class="liquid-glass-input rounded-xl p-3 space-y-1">
+        <div class="font-bold text-gray-800">${escapeHtml(myCardsGroup)} のコレクション</div>
         <div>所持: <b class="text-emerald-700">${owned}</b> 枚</div>
-        <div>欲しい: <b class="text-pink-600">${want}</b> 枚</div>
-        <div class="text-[10px] text-gray-500">登録カード種（定義＋カスタム）: ${totalDefined}</div>
+        <div>求: <b class="text-pink-600">${want}</b> 枚　譲: <b class="text-blue-700">${trade}</b> 枚</div>
+        <div class="text-[10px] text-gray-500">このグループの登録カード種: ${totalDefined}</div>
       </div>`;
     
       try {
@@ -18119,6 +18325,10 @@ window.buildAndDownloadCardPackZip = async function() {
 window.renderMyCardsPieCharts = function() {
   const container = document.getElementById("mycards-pie-charts");
   if (!container) return;
+  if (myCardsGroup !== "ILLIT") {
+    container.innerHTML = "";
+    return;
+  }
 
   const map = (typeof userData !== "undefined" && userData && userData.myCards) ? userData.myCards : {};
   const albums = window.ILLIT_CARD_ALBUMS || [];
