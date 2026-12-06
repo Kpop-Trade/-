@@ -98,14 +98,18 @@
   function scoreNameMatch(albumName, candidateName, aliases) {
     const left = normalizeText(albumName);
     const right = normalizeText(candidateName);
-    if (!left || !right) return 0;
-    if (left === right) return 100;
-    if (left.includes(right) || right.includes(left)) return 80;
+    if (!right) return 0;
+    if (left) {
+      if (left === right) return 100;
+      if (left.includes(right) || right.includes(left)) return 80;
+    }
+    // aliases are alternate names for the album; they must match the candidate, not only the iTunes title
     const aliasHit = (aliases || []).some((alias) => {
       const a = normalizeText(alias);
-      return a && (left === a || left.includes(a) || a.includes(left));
+      return a && (right === a || right.includes(a) || a.includes(right));
     });
     if (aliasHit) return 90;
+    if (!left) return 0;
     const leftTokens = new Set(left.split(" ").filter(Boolean));
     const rightTokens = right.split(" ").filter(Boolean);
     if (!rightTokens.length) return 0;
@@ -391,33 +395,43 @@
     if (!album || !card) return true;
     const localId = String(album.localAlbumId || "");
     const cardAlbumId = String(card.albumId || "");
-    if (localId && cardAlbumId && localId === cardAlbumId) return true;
-    if (String(card.itunesCollectionId || "") === String(album.collectionId || "")) return true;
+    if (String(card.itunesCollectionId || "") && String(card.itunesCollectionId) === String(album.collectionId || "")) {
+      return true;
+    }
+    // Mapped catalog albums (srm/ily/bomb/...): filter by albumId only.
+    // Fuzzy name matching previously matched every card because aliases hit the iTunes title itself.
+    if (localId && !localId.startsWith("itunes_")) {
+      return !!cardAlbumId && cardAlbumId === localId;
+    }
+    const aliases = localId ? (LOCAL_ALBUM_ALIASES[localId] || []) : [];
     const names = [
       card.albumName,
       card.series,
-      card.name,
       (window.ILLIT_CARD_ALBUMS || []).find((a) => a.id === cardAlbumId)?.name
-    ];
-    return names.some((name) => scoreNameMatch(album.collectionName, name, album.localAlbumId ? LOCAL_ALBUM_ALIASES[album.localAlbumId] : []) >= 60);
+    ].filter(Boolean);
+    return names.some((name) => scoreNameMatch(album.collectionName, name, aliases) >= 70);
   }
 
   function albumMatchesPost(album, post) {
     if (!album || !post) return true;
-    const hay = [
+    const localId = String(album.localAlbumId || "");
+    if (String(post.itunesCollectionId || "") && String(post.itunesCollectionId) === String(album.collectionId || "")) {
+      return true;
+    }
+    if (localId && !localId.startsWith("itunes_") && String(post.albumId || "") === localId) {
+      return true;
+    }
+    const aliases = localId ? (LOCAL_ALBUM_ALIASES[localId] || []) : [];
+    const names = [
       post.albumName,
-      post.albumId,
+      post.series,
       post.catalogCardName,
       post.give,
-      post.want,
-      post.series,
-      post.description
-    ].filter(Boolean).join(" ");
-    if (!hay) return false;
-    if (String(post.albumId || "") === String(album.localAlbumId || "")) return true;
-    if (String(post.itunesCollectionId || "") === String(album.collectionId || "")) return true;
-    return scoreNameMatch(album.collectionName, hay, album.localAlbumId ? LOCAL_ALBUM_ALIASES[album.localAlbumId] : []) >= 55
-      || normalizeText(hay).includes(normalizeText(album.localAlbumName || album.collectionName));
+      post.want
+    ].filter(Boolean);
+    if (!names.length) return false;
+    return names.some((name) => scoreNameMatch(album.collectionName, name, aliases) >= 70)
+      || names.some((name) => normalizeText(name).includes(normalizeText(album.localAlbumName || album.collectionName)));
   }
 
   function applyAlbumToForm(album) {
