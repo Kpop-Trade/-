@@ -1621,6 +1621,15 @@ window.triggerHeartPop = function(button) {
       closeDetailModal();
       if (tab !== "home" && typeof window.closeHomeSearch === "function") window.closeHomeSearch();
       if (!currentUser && (tab === "post" || tab === "mycards")) { if (typeof showToast === "function") { showToast("ログインしてください", "error"); } else { alert("ログインしてください"); } return; }
+      if (tab === "mycards") {
+        window.openMyCardsModal();
+        return;
+      }
+      const mycardsOverlay = document.getElementById("mycards-section");
+      if (mycardsOverlay && !mycardsOverlay.classList.contains("hidden")) {
+        mycardsOverlay.classList.add("hidden");
+        mycardsOverlay.setAttribute("aria-hidden", "true");
+      }
       const returningHome = tab === "home" && currentPageTab !== "home";
       currentPageTab = tab;
       document.body.classList.toggle("home-tab", tab === "home");
@@ -1641,11 +1650,9 @@ window.triggerHeartPop = function(button) {
       document.getElementById("intro-section").classList.toggle("hidden", tab !== 'home');
       const hub = document.getElementById("gllit-hub");
       if (hub) hub.classList.toggle("hidden", tab !== "home");
-      const mycardsSec = document.getElementById("mycards-section");
       const mypageSec = document.getElementById("mypage-section");
       const adminSec = document.getElementById("admin-section");
       const autoGoPage = document.getElementById("autogo-modal");
-      if (mycardsSec) mycardsSec.classList.toggle("hidden", tab !== 'mycards');
       if (mypageSec) mypageSec.classList.toggle("hidden", tab !== 'mypage');
       if (adminSec) adminSec.classList.toggle("hidden", tab !== 'admin');
       if (autoGoPage) autoGoPage.classList.toggle("hidden", tab !== 'autogo');
@@ -1660,7 +1667,6 @@ window.triggerHeartPop = function(button) {
           window.renderMyPageTrustSummary();
         });
       }
-      if (tab === 'mycards') scheduleTabWork(() => openMyCardsPage());
       if (tab === "home") {
         window.resetFilters();
         renderHomeFeed();
@@ -1679,8 +1685,8 @@ window.triggerHeartPop = function(button) {
       setNav("nav-likes", tab === 'likes', "text-pink-500");
       setNav("nav-post", tab === 'post');
       setNav("nav-autogo", tab === 'autogo');
-      setNav("nav-mypage", tab === 'mypage' || tab === 'mycards');
-      const activeNavId = tab === 'mycards' ? "nav-mypage" : `nav-${tab}`;
+      setNav("nav-mypage", tab === 'mypage');
+      const activeNavId = `nav-${tab}`;
       document.querySelectorAll("#kpop-bottom-nav .kpop-nav-btn").forEach((button) => {
         button.classList.toggle("kpop-only-active", button.id === activeNavId);
       });
@@ -17345,8 +17351,28 @@ window.buildAndDownloadCardPackZip = async function() {
       renderMyCardsShareStats();
     }
 
-    window.openMyCardsModal = function() { switchTab('mycards'); };
-    window.closeMyCardsModal = function() { switchTab('home'); };
+    window.openMyCardsModal = function() {
+      if (!currentUser) {
+        if (typeof showToast === "function") showToast("ログインしてください", "error");
+        else alert("ログインしてください");
+        return;
+      }
+      if (currentPageTab !== "mypage" && typeof window.switchTab === "function") window.switchTab("mypage");
+      const sec = document.getElementById("mycards-section");
+      if (!sec) return;
+      if (sec.parentElement !== document.body) document.body.appendChild(sec);
+      sec.classList.remove("hidden");
+      sec.setAttribute("aria-hidden", "false");
+      openMyCardsPage();
+    };
+    window.closeMyCardsModal = function() {
+      const sec = document.getElementById("mycards-section");
+      if (sec) {
+        sec.classList.add("hidden");
+        sec.setAttribute("aria-hidden", "true");
+      }
+      if (currentPageTab !== "mypage" && typeof window.switchTab === "function") window.switchTab("mypage");
+    };
     function isMyCardsPageOpen() {
       const sec = document.getElementById("mycards-section");
       return sec && !sec.classList.contains("hidden");

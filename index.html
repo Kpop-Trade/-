@@ -39,7 +39,7 @@
   <script src="./js/tailwind-config.js?v=20261206-brand-palette"></script>
   <link rel="stylesheet" href="./styles.css?v=20261206-brand-palette">
   <link rel="stylesheet" href="./liquid-glass.css?v=20261206-brand-palette">
-  <link rel="stylesheet" href="./mycards-binder.css?v=20261121c">
+  <link rel="stylesheet" href="./mycards-binder.css?v=20261206-mycards-back">
   <link rel="stylesheet" href="./digital-binder.css?v=20261206-binder-slots">
   <link rel="stylesheet" href="./kpop-groups.css?v=20261206-single-refresh">
   <link rel="stylesheet" href="./account-settings.css?v=20261206-mypage-layout">
@@ -2151,11 +2151,13 @@ body {
     </section>
 
     <!-- Myトレカ ページ（バインダーUI） -->
-    <section id="mycards-section" class="hidden space-y-3 pb-8 binder-page">
-      <div class="flex items-center justify-between px-1 gap-2">
-        <h2 class="font-bold text-lg text-gray-900">Myトレカ</h2>
-        <button type="button" onclick="generateTradeWantShareImage()" class="shrink-0 text-[11px] font-bold px-3 py-1.5 rounded-full bg-gray-900 text-white shadow-sm active:scale-95">譲・求画像</button>
-      </div>
+    <section id="mycards-section" class="mycards-page binder-page hidden" role="dialog" aria-modal="true" aria-labelledby="mycards-heading" aria-hidden="true">
+      <header class="mycards-page-header">
+        <button type="button" id="mycards-back-btn" class="mycards-back" onclick="window.closeMyCardsModal()" aria-label="戻る">←</button>
+        <h2 id="mycards-heading">Myトレカ</h2>
+        <button type="button" onclick="generateTradeWantShareImage()" class="mycards-header-action">譲・求画像</button>
+      </header>
+      <div class="mycards-page-body space-y-3">
       <div class="grid grid-cols-2 gap-1 p-1 bg-[#f2f2f2] rounded-full lg-pill-track lg-segment">
         <button id="mycards-tab-own" onclick="setMyCardsTab('own')" class="py-2 rounded-full text-[13px] font-medium bg-white text-gray-900 shadow-sm">所持</button>
         <button id="mycards-tab-share" onclick="setMyCardsTab('share')" class="py-2 rounded-full text-[13px] font-medium text-gray-500">共有</button>
@@ -2212,6 +2214,7 @@ body {
         <button onclick="shareMyCollectionText()" class="w-full bg-black text-white font-medium py-3 rounded-full text-sm shadow-md">𝕏 で所持状況をシェア</button>
         <button onclick="copyMyCollectionLink()" class="w-full bg-white/80 border border-white text-illit-darkPurple font-medium py-2.5 rounded-full text-sm">共有リンクをコピー</button>
       </div>
+      </div>
     </section>
 
     <!-- マイページ -->
@@ -2256,7 +2259,7 @@ body {
       <button type="button" class="account-entry" onclick="window.openAccountSettings()">アカウント設定 <span aria-hidden="true">›</span></button>
       <div class="space-y-2">
         <button type="button" id="mypage-digital-binder-btn" data-open-digital-binder="1" onclick="window.openDigitalBinderPage()" class="w-full rounded-2xl border-0 bg-transparent p-4 flex items-center justify-between text-left shadow-none active:scale-[0.99] transition" style="position:relative;z-index:2;pointer-events:auto;touch-action:manipulation"><span class="font-bold text-sm text-gray-900">📒 デジタルバインダー（求・譲リスト作成）</span><span class="text-gray-400 text-xl">›</span></button>
-        <button onclick="switchTab('mycards')" class="w-full liquid-glass-input rounded-2xl p-4 flex items-center justify-between hover:bg-white/70 transition text-left"><span class="font-medium text-sm text-gray-800">🃏 Myトレカ（所持管理）</span><span class="text-gray-400">›</span></button>
+        <button type="button" onclick="window.openMyCardsModal()" class="w-full liquid-glass-input rounded-2xl p-4 flex items-center justify-between hover:bg-white/70 transition text-left"><span class="font-medium text-sm text-gray-800">🃏 Myトレカ（所持管理）</span><span class="text-gray-400">›</span></button>
         <button onclick="openPwaGuideModal()" class="w-full liquid-glass-input rounded-2xl p-4 flex items-center justify-between hover:bg-white/70 transition text-left"><span class="font-medium text-sm text-gray-800">📱 アプリ登録（ホーム画面追加）</span><span class="text-gray-400">›</span></button>
         <button onclick="openAzukariGuide()" class="w-full liquid-glass-input rounded-2xl p-4 flex items-center justify-between hover:bg-white/70 transition text-left"><span class="font-medium text-sm text-gray-800">🔒 アズカリ決済ガイド</span><span class="text-gray-400">›</span></button>
         <button onclick="openProfileModal('block')" class="w-full liquid-glass-input rounded-2xl p-4 flex items-center justify-between hover:bg-white/70 transition text-left"><span class="font-medium text-sm text-gray-800">🚫 ブロック管理</span><span class="text-gray-400">›</span></button>
@@ -3867,7 +3870,7 @@ body {
 
   <script src="./js/mycards-binder.js?v=20261121"></script>
   <script src="./js/kpop-groups.js?v=20261206-single-refresh"></script>
-  <script type="module" src="./js/app-main.js?v=20261206-group-sync"></script>
+  <script type="module" src="./js/app-main.js?v=20261206-mycards-back"></script>
   <script type="module" src="./js/guest-login-screen.js?v=20261206-terms"></script>
 
   <div id="xlogin-help-modal" class="hidden fixed inset-0 z-[10040] modal-backdrop items-end sm:items-center justify-center p-3" style="padding-top: max(12px, env(safe-area-inset-top)); padding-bottom: max(12px, env(safe-area-inset-bottom));" onclick="if(event.target===this) closeGoogleLoginHelp()">
@@ -5311,6 +5314,15 @@ window.ILLIT_CARD_ALBUMS = ILLIT_CARD_ALBUMS;
       closeDetailModal();
       if (tab !== "home" && typeof window.closeHomeSearch === "function") window.closeHomeSearch();
     if (!currentUser && (tab === "post" || tab === "mycards")) { if (typeof showToast === "function") { showToast("ログインしてください", "error"); } else { alert("ログインしてください"); } return; }
+      if (tab === "mycards") {
+        if (typeof window.openMyCardsModal === "function") window.openMyCardsModal();
+        return;
+      }
+      const mycardsOverlay = document.getElementById("mycards-section");
+      if (mycardsOverlay && !mycardsOverlay.classList.contains("hidden")) {
+        mycardsOverlay.classList.add("hidden");
+        mycardsOverlay.setAttribute("aria-hidden", "true");
+      }
       const returningHome = tab === "home" && currentPageTab !== "home";
       currentPageTab = tab;
     document.body.classList.toggle("home-tab", tab === "home");
@@ -5326,11 +5338,9 @@ window.ILLIT_CARD_ALBUMS = ILLIT_CARD_ALBUMS;
       document.getElementById("intro-section").classList.toggle("hidden", tab !== 'home');
       const hub = document.getElementById("gllit-hub");
       if (hub) hub.classList.toggle("hidden", tab !== "home");
-      const mycardsSec = document.getElementById("mycards-section");
       const mypageSec = document.getElementById("mypage-section");
       const adminSec = document.getElementById("admin-section");
       const autoGoPage = document.getElementById("autogo-modal");
-      if (mycardsSec) mycardsSec.classList.toggle("hidden", tab !== 'mycards');
       if (mypageSec) mypageSec.classList.toggle("hidden", tab !== 'mypage');
       if (adminSec) adminSec.classList.toggle("hidden", tab !== 'admin');
       if (autoGoPage) autoGoPage.classList.toggle("hidden", tab !== 'autogo');
@@ -5346,7 +5356,6 @@ window.ILLIT_CARD_ALBUMS = ILLIT_CARD_ALBUMS;
           window.renderMyPageTrustSummary();
         });
       }
-      if (tab === 'mycards') scheduleTabWork(() => openMyCardsPage());
       if (tab === "home") {
         window.resetFilters();
         renderHomeFeed();
@@ -5367,8 +5376,8 @@ window.ILLIT_CARD_ALBUMS = ILLIT_CARD_ALBUMS;
       setNav("nav-likes", tab === 'likes', "text-pink-500");
       setNav("nav-post", tab === 'post');
       setNav("nav-autogo", tab === 'autogo');
-      setNav("nav-mypage", tab === 'mypage' || tab === 'mycards');
-      const activeNavId = tab === 'mycards' ? "nav-mypage" : `nav-${tab}`;
+      setNav("nav-mypage", tab === 'mypage');
+      const activeNavId = `nav-${tab}`;
       document.querySelectorAll("#kpop-bottom-nav .kpop-nav-btn").forEach((button) => {
         button.classList.toggle("kpop-only-active", button.id === activeNavId);
       });
@@ -15639,6 +15648,6 @@ function getAiCardVectors() {
 </script>
 <script src="./js/account-settings.js?v=20261206-group-select"></script>
 <script src="./js/digital-binder.js?v=20261206-binder-slots"></script>
-<script src="./js/ios-page-transitions.js?v=20261206-detail-swipe-flash"></script>
+<script src="./js/ios-page-transitions.js?v=20261206-mycards-back"></script>
 </body>
 

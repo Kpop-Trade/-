@@ -1,5 +1,70 @@
 /* Myトレカ — コレクトブック / 9ポケット・バインダー UI */
 
+.mycards-page {
+  position: fixed;
+  inset: 0;
+  z-index: 1000;
+  display: flex;
+  flex-direction: column;
+  overflow: hidden;
+  background: #f7f4ef;
+  color: #111827;
+}
+
+.mycards-page.hidden {
+  display: none !important;
+}
+
+.mycards-page-header {
+  display: grid;
+  grid-template-columns: 44px 1fr auto;
+  align-items: center;
+  gap: 8px;
+  min-height: calc(52px + env(safe-area-inset-top, 0px));
+  padding: env(safe-area-inset-top, 0px) 10px 0;
+  border-bottom: 1px solid #eee;
+  background: #fff;
+}
+
+.mycards-page-header h2 {
+  margin: 0;
+  text-align: center;
+  font-size: 16px;
+  font-weight: 800;
+}
+
+.mycards-back {
+  width: 40px;
+  height: 40px;
+  border: 0;
+  border-radius: 50%;
+  background: #f3f4f6;
+  color: #222;
+  font-size: 20px;
+  font-weight: 700;
+}
+
+.mycards-header-action {
+  min-height: 34px;
+  padding: 0 12px;
+  border: 0;
+  border-radius: 999px;
+  background: #111827;
+  color: #fff;
+  font-size: 11px;
+  font-weight: 800;
+}
+
+.mycards-page-body {
+  min-height: 0;
+  flex: 1;
+  overflow-x: hidden;
+  overflow-y: auto;
+  overscroll-behavior: contain;
+  -webkit-overflow-scrolling: touch;
+  padding: 12px 14px calc(28px + env(safe-area-inset-bottom, 0px));
+}
+
 .binder-page {
   --binder-gap: 8px;
   --binder-radius: 10px;
