@@ -2202,14 +2202,14 @@ window.triggerHeartPop = function(button) {
     window.openAdminModal = function() { 
       if (!isAdmin()) return; 
       // 通常ページとして開く（浮きモーダルにしない）
-      switchTab('admin');
-      switchAdminTab(adminTab || 'stats');
+      if (typeof window.switchTab === "function") window.switchTab("admin");
+      if (typeof window.switchAdminTab === "function") window.switchAdminTab(adminTab || "stats");
     };
     
     window.closeAdminModal = function() { 
       const adminSec = document.getElementById("admin-section");
       if (adminSec) adminSec.classList.add("hidden");
-      switchTab('home');
+      if (typeof window.switchTab === "function") window.switchTab("home");
     };
 
     window.switchAdminTab = function(tab) {
@@ -2450,19 +2450,20 @@ window.triggerHeartPop = function(button) {
           const todayDau = dauSeries.length ? dauSeries[dauSeries.length - 1].count : 0;
           const last7 = dauSeries.slice(-7);
           const avg7 = last7.length ? Math.round(last7.reduce((s, x) => s + x.count, 0) / last7.length) : 0;
-          const maxDau = Math.max(1, ...dauSeries.map((x) => x.count));
+          const peakDau = dauSeries.reduce((m, x) => Math.max(m, Number(x.count) || 0), 0);
+          const chartMaxDau = Math.max(1, peakDau);
           const chartW = 320, chartH = 140, padL = 28, padR = 8, padT = 12, padB = 28;
           const plotW = chartW - padL - padR, plotH = chartH - padT - padB;
           const points = dauSeries.map((x, i) => {
             const px = padL + (dauSeries.length === 1 ? plotW / 2 : (i / (dauSeries.length - 1)) * plotW);
-            const py = padT + plotH - (x.count / maxDau) * plotH;
+            const py = padT + plotH - (x.count / chartMaxDau) * plotH;
             return { ...x, px, py };
           });
           const polyline = points.map((p) => p.px.toFixed(1) + "," + p.py.toFixed(1)).join(" ");
           const areaPath = points.length
             ? `M ${points[0].px.toFixed(1)} ${(padT + plotH).toFixed(1)} L ${points.map((p) => p.px.toFixed(1) + " " + p.py.toFixed(1)).join(" L ")} L ${points[points.length - 1].px.toFixed(1)} ${(padT + plotH).toFixed(1)} Z`
             : "";
-          const yTicks = [0, Math.round(maxDau / 2), maxDau];
+          const yTicks = [0, Math.round(chartMaxDau / 2), chartMaxDau];
           const xLabelIdx = [0, Math.floor((points.length - 1) / 2), points.length - 1].filter((v, i, a) => a.indexOf(v) === i);
 
           el.innerHTML = `
@@ -2501,7 +2502,7 @@ window.triggerHeartPop = function(button) {
                 </div>
                 <div class="text-right">
                   <div class="text-[10px] text-gray-500">ピーク</div>
-                  <div class="text-sm font-bold text-indigo-700">${maxDau.toLocaleString()} 人</div>
+                  <div class="text-sm font-bold text-indigo-700">${peakDau.toLocaleString()} 人</div>
                 </div>
               </div>
               <div class="w-full overflow-x-auto">
@@ -2513,7 +2514,7 @@ window.triggerHeartPop = function(button) {
                     </linearGradient>
                   </defs>
                   ${yTicks.map((t) => {
-                    const y = padT + plotH - (t / maxDau) * plotH;
+                    const y = padT + plotH - (t / chartMaxDau) * plotH;
                     return `<line x1="${padL}" y1="${y}" x2="${chartW - padR}" y2="${y}" stroke="#e5e7eb" stroke-width="1"/>
                       <text x="${padL - 4}" y="${y + 3}" text-anchor="end" font-size="9" fill="#9ca3af">${t}</text>`;
                   }).join("")}
@@ -2529,7 +2530,7 @@ window.triggerHeartPop = function(button) {
               </div>
               <div class="mt-2 grid grid-cols-7 gap-1">
                 ${last7.map((x) => {
-                  const h = Math.max(4, Math.round((x.count / maxDau) * 36));
+                  const h = Math.max(4, Math.round((x.count / chartMaxDau) * 36));
                   return `<div class="flex flex-col items-center gap-0.5" title="${x.key}: ${x.count}人">
                     <div class="w-full flex items-end justify-center h-9">
                       <div class="w-3/5 rounded-t bg-indigo-500/80" style="height:${h}px"></div>
@@ -2821,6 +2822,11 @@ window.triggerHeartPop = function(button) {
         el.innerHTML = `<div class="bg-amber-50 border border-amber-200 rounded-xl p-3 text-xs text-amber-900 text-center"><p class="font-bold mb-1">一部のFirestoreデータを取得できませんでした</p><p class="text-[11px] opacity-80">${escapeHtml(e && e.message ? e.message : "権限またはインデックス未設定")}</p></div>`;
       }
     }
+
+    // index.html の重複管理モジュールから委譲される正しい読み込み口
+    window.__loadAdminDataMain = loadAdminData;
+    window.__setAdminSearchQuery = function(q) { adminSearchQuery = String(q || "").trim().toLowerCase(); };
+    window.__getAdminTab = function() { return adminTab; };
 
     window.adminSendWarning = async function(uid, name) {
       const msg = prompt(`【${name}】への警告メッセージを入力してください:\n(相手の通知一覧に運営からのメッセージとして届きます)`);
@@ -4574,9 +4580,13 @@ window.login = function() { if (typeof window.loginWithGoogle === "function") re
     }
     function tokyoDateKeysLastN(n) {
       const keys = [];
-      const now = Date.now();
+      const today = tokyoDateKey();
+      const parts = today.split("-").map(Number);
+      const y = parts[0], m = parts[1], d = parts[2];
+      // Asia/Tokyo の暦日で遡る（UTCミリ秒差分による日付ズレを避ける）
       for (let i = n - 1; i >= 0; i--) {
-        keys.push(tokyoDateKey(new Date(now - i * 86400000)));
+        const utc = Date.UTC(y, m - 1, d - i, 3, 0, 0); // 正午JST付近
+        keys.push(tokyoDateKey(new Date(utc)));
       }
       return keys;
     }
@@ -4588,19 +4598,16 @@ window.login = function() { if (typeof window.loginWithGoogle === "function") re
       try {
         const visitorRef = doc(db, "dailyActive", day, "visitors", currentUser.uid);
         const dayRef = doc(db, "dailyActive", day);
-        // Firestore トランザクションは「全読み取り → 全書き込み」の順が必須。
-        // 以前は visitor 書き込み後に day を読んで失敗し、DAU がほぼ記録されていなかった。
+        // visitor の有無だけ読み、日次 count は increment(1) で競合に強くする。
         let recorded = false;
         await runTransaction(db, async (tx) => {
           const visitorSnap = await tx.get(visitorRef);
-          const daySnap = await tx.get(dayRef);
           if (visitorSnap.exists()) {
             recorded = false;
             return;
           }
-          const prev = daySnap.exists() ? (Number(daySnap.data().count) || 0) : 0;
           tx.set(visitorRef, { at: serverTimestamp(), uid: currentUser.uid });
-          tx.set(dayRef, { count: prev + 1, updatedAt: serverTimestamp() }, { merge: true });
+          tx.set(dayRef, { count: increment(1), updatedAt: serverTimestamp() }, { merge: true });
           recorded = true;
         });
         localStorage.setItem(localKey, "1");

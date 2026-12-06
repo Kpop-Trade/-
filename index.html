@@ -4065,7 +4065,7 @@ html.kp-ptr-pulling body {
 
   <script src="./js/mycards-binder.js?v=20261121"></script>
   <script src="./js/kpop-groups.js?v=20261206-single-refresh"></script>
-  <script type="module" src="./js/app-main.js?v=20261206-binder-public-cards"></script>
+  <script type="module" src="./js/app-main.js?v=20261206-admin-dau"></script>
   <script type="module" src="./js/guest-login-screen.js?v=20261206-splash-suck"></script>
 
   <div id="xlogin-help-modal" class="hidden fixed inset-0 z-[10040] modal-backdrop items-end sm:items-center justify-center p-3" style="padding-top: max(12px, env(safe-area-inset-top)); padding-bottom: max(12px, env(safe-area-inset-bottom));" onclick="if(event.target===this) closeGoogleLoginHelp()">
@@ -5865,21 +5865,46 @@ window.ILLIT_CARD_ALBUMS = ILLIT_CARD_ALBUMS;
     window.openAdminModal = function() { 
       if (!isAdmin()) return; 
       // 通常ページとして開く（浮きモーダルにしない）
-      switchTab('admin');
-      switchAdminTab(adminTab || 'stats');
+      if (typeof window.switchTab === "function") window.switchTab("admin");
+      if (typeof window.switchAdminTab === "function") window.switchAdminTab(adminTab || "stats");
     };
     
     window.closeAdminModal = function() { 
       const adminSec = document.getElementById("admin-section");
       if (adminSec) adminSec.classList.add("hidden");
-      switchTab('home');
+      if (typeof window.switchTab === "function") window.switchTab("home");
     };
 
-    /* duplicate switchAdminTab removed */
+    /* duplicate switchAdminTab removed — keep local adminTab in sync with app-main */
+    (function installAdminTabSync() {
+      function install() {
+        if (typeof window.switchAdminTab !== "function") return;
+        if (window.switchAdminTab.__indexTabSynced) return;
+        const orig = window.switchAdminTab;
+        const wrapped = function(tab) {
+          adminTab = tab || "stats";
+          adminSearchQuery = "";
+          return orig.apply(this, arguments);
+        };
+        wrapped.__indexTabSynced = true;
+        if (orig.__guarded) wrapped.__guarded = true;
+        window.switchAdminTab = wrapped;
+      }
+      install();
+      setInterval(install, 500);
+    })();
 
-    window.adminSearch = function(v) { adminSearchQuery = String(v || "").trim().toLowerCase(); loadAdminData(); };
+    window.adminSearch = function(v) {
+      adminSearchQuery = String(v || "").trim().toLowerCase();
+      if (typeof window.__setAdminSearchQuery === "function") window.__setAdminSearchQuery(adminSearchQuery);
+      loadAdminData();
+    };
 
     async function loadAdminData() {
+      // app-main の DAU 対応実装を優先（古い limit(200) 統計で上書きしない）
+      if (typeof window.__loadAdminDataMain === "function") {
+        return window.__loadAdminDataMain();
+      }
       const el = document.getElementById("admin-content"); 
       el.innerHTML = '<div class="flex justify-center items-center h-full"><p class="text-gray-500 font-medium">⏳ データ読み込み中...</p></div>';
       
