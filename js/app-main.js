@@ -454,6 +454,7 @@ function postsEmptyHtml(msg, hint, extraClass = "") {
     let dailyBonusRequestUid = null;
     let activePresentCampaigns = [];
     let currentPageTab = "home";
+    window.currentPageTab = currentPageTab;
     let postModalReturnTab = null;
     const pendingInviteStorageKey = "pending-registration-invite-code";
     try {
@@ -1725,8 +1726,12 @@ window.triggerHeartPop = function(button) {
         mycardsOverlay.classList.add("hidden");
         mycardsOverlay.setAttribute("aria-hidden", "true");
       }
+      if (tab !== "binder" && typeof window.closeDigitalBinderPage === "function") {
+        window.closeDigitalBinderPage({ fromTabSwitch: true });
+      }
       const returningHome = tab === "home" && currentPageTab !== "home";
       currentPageTab = tab;
+      window.currentPageTab = tab;
       document.body.classList.toggle("home-tab", tab === "home");
       const scheduleTabWork = work => requestAnimationFrame(() => {
         if (currentPageTab === tab) work();
@@ -1769,6 +1774,11 @@ window.triggerHeartPop = function(button) {
         loadActivePresentCampaigns(true)
           .catch((error) => console.error("Home present campaign load failed:", error));
       }
+      if (tab === "binder") {
+        scheduleTabWork(() => {
+          if (typeof window.openDigitalBinderPage === "function") window.openDigitalBinderPage();
+        });
+      }
 
       const setNav = (id, on, activeColor) => {
         const el = document.getElementById(id);
@@ -1777,9 +1787,9 @@ window.triggerHeartPop = function(button) {
         el.classList.toggle("text-gray-500", !on);
       };
       setNav("nav-home", tab === 'home');
-      setNav("nav-likes", tab === 'likes', "text-pink-500");
-      setNav("nav-post", tab === 'post');
       setNav("nav-autogo", tab === 'autogo');
+      setNav("nav-post", tab === 'post');
+      setNav("nav-binder", tab === 'binder');
       setNav("nav-mypage", tab === 'mypage');
       const activeNavId = `nav-${tab}`;
       document.querySelectorAll("#kpop-bottom-nav .kpop-nav-btn").forEach((button) => {

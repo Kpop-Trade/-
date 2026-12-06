@@ -1689,16 +1689,21 @@
     }, 360);
   };
 
-  window.closeDigitalBinderPage = function () {
+  window.closeDigitalBinderPage = function (options = {}) {
     byId("digital-binder-editor")?.classList.add("hidden");
     byId("digital-binder-listing-picker")?.classList.add("hidden");
     byId("digital-binder-limit-modal")?.classList.add("hidden");
     byId("digital-binder-export-modal")?.classList.add("hidden");
     const page = byId("digital-binder-page");
     if (!page) return;
+    const wasOpen = !page.classList.contains("hidden");
     page.classList.add("hidden");
     page.setAttribute("aria-hidden", "true");
     viewMode = "library";
+    // ナビのバインダータブから戻るときはホームへ
+    if (!options.fromTabSwitch && wasOpen && window.currentPageTab === "binder" && typeof window.switchTab === "function") {
+      window.switchTab("home");
+    }
   };
 
   const MYBIAS_SHARE_URL = "https://mybias.jp/";

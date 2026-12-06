@@ -2428,7 +2428,6 @@ html.kp-ptr-pulling body {
       </div>
       <button type="button" class="account-entry" onclick="window.openAccountSettings()">アカウント設定 <span aria-hidden="true">›</span></button>
       <div class="space-y-2">
-        <button type="button" id="mypage-digital-binder-btn" data-open-digital-binder="1" onclick="window.openDigitalBinderPage()" class="w-full rounded-2xl border-0 bg-transparent p-4 flex items-center justify-between text-left shadow-none active:scale-[0.99] transition" style="position:relative;z-index:2;pointer-events:auto;touch-action:manipulation"><span class="font-bold text-sm text-gray-900">📒 デジタルバインダー（求・譲リスト作成）</span><span class="text-gray-400 text-xl">›</span></button>
         <button type="button" onclick="window.openMyCardsModal()" class="w-full liquid-glass-input rounded-2xl p-4 flex items-center justify-between hover:bg-white/70 transition text-left"><span class="font-medium text-sm text-gray-800">🃏 Myトレカ（所持管理）</span><span class="text-gray-400">›</span></button>
         <button onclick="openPwaGuideModal()" class="w-full liquid-glass-input rounded-2xl p-4 flex items-center justify-between hover:bg-white/70 transition text-left"><span class="font-medium text-sm text-gray-800">📱 アプリ登録（ホーム画面追加）</span><span class="text-gray-400">›</span></button>
         <button onclick="openAzukariGuide()" class="w-full liquid-glass-input rounded-2xl p-4 flex items-center justify-between hover:bg-white/70 transition text-left"><span class="font-medium text-sm text-gray-800">🔒 アズカリ決済ガイド</span><span class="text-gray-400">›</span></button>
@@ -2837,17 +2836,17 @@ html.kp-ptr-pulling body {
       <svg viewBox="0 0 24 24"><path d="M10 20v-6h4v6h5v-8h3L12 3 2 12h3v8z"/></svg>
       <span class="text-[10.5px] tracking-tight text-[#111111] font-bold">ホーム</span>
     </button>
-    <button id="nav-likes" onclick="switchTab('likes')" class="kpop-nav-btn flex-1 rounded-full flex flex-col items-center justify-center gap-0.5">
-      <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><path d="M4.318 6.318a4.5 4.5 0 000 6.364L12 20.364l7.682-7.682a4.5 4.5 0 00-6.364-6.364L12 7.636l-1.318-1.318a4.5 4.5 0 00-6.364 0z"/></svg>
-      <span class="text-[10.5px] tracking-tight text-[#111111] font-bold">いいね！</span>
+    <button id="nav-autogo" type="button" onclick="if(window.closeDetailModal)window.closeDetailModal();if(window.closeSearchPage)window.closeSearchPage();if(window.closeHomeSearch)window.closeHomeSearch();if(window.openAutoGoModal)window.openAutoGoModal()" class="kpop-nav-btn flex-1 rounded-full flex flex-col items-center justify-center gap-0.5">
+      <svg viewBox="0 0 24 24" aria-hidden="true"><path d="M13 2 4.5 13h6L9.5 22 19 10h-6l0-8z"/></svg>
+      <span class="text-[10.5px] tracking-tight text-[#111111] font-bold">Auto-GO</span>
     </button>
     <button id="nav-post" onclick="switchTab('post')" class="kpop-nav-btn flex-1 rounded-full flex flex-col items-center justify-center gap-0.5">
       <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><path stroke-linecap="round" stroke-linejoin="round" d="M3 9a2 2 0 012-2h.93a2 2 0 001.664-.89l.812-1.22A2 2 0 0110.07 4h3.86a2 2 0 011.664.89l.812 1.22A2 2 0 0118.07 7H19a2 2 0 012 2v9a2 2 0 01-2 2H5a2 2 0 01-2-2V9z"/><circle cx="12" cy="13" r="4"/></svg>
       <span class="text-[10.5px] tracking-tight text-[#111111] font-bold">出品</span>
     </button>
-    <button id="nav-autogo" type="button" onclick="if(window.closeDetailModal)window.closeDetailModal();if(window.closeSearchPage)window.closeSearchPage();if(window.closeHomeSearch)window.closeHomeSearch();if(window.openAutoGoModal)window.openAutoGoModal()" class="kpop-nav-btn flex-1 rounded-full flex flex-col items-center justify-center gap-0.5">
-      <svg viewBox="0 0 24 24" aria-hidden="true"><path d="M13 2 4.5 13h6L9.5 22 19 10h-6l0-8z"/></svg>
-      <span class="text-[10.5px] tracking-tight text-[#111111] font-bold">Auto-GO</span>
+    <button id="nav-binder" type="button" onclick="switchTab('binder')" class="kpop-nav-btn flex-1 rounded-full flex flex-col items-center justify-center gap-0.5">
+      <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" aria-hidden="true"><path stroke-linecap="round" stroke-linejoin="round" d="M4 19.5A2.5 2.5 0 016.5 17H20"/><path stroke-linecap="round" stroke-linejoin="round" d="M6.5 2H20v20H6.5A2.5 2.5 0 014 19.5v-15A2.5 2.5 0 016.5 2z"/><path stroke-linecap="round" d="M8 7h8M8 11h8"/></svg>
+      <span class="text-[10.5px] tracking-tight text-[#111111] font-bold">バインダー</span>
     </button>
     <button id="nav-mypage" onclick="switchTab('mypage')" class="kpop-nav-btn flex-1 rounded-full flex flex-col items-center justify-center gap-0.5">
       <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><path stroke-linecap="round" stroke-linejoin="round" d="M16 7a4 4 0 11-8 0 4 4 0 018 0zM12 14a7 7 0 00-7 7h14a7 7 0 00-7-7z"/></svg>
@@ -4065,7 +4064,7 @@ html.kp-ptr-pulling body {
 
   <script src="./js/mycards-binder.js?v=20261121"></script>
   <script src="./js/kpop-groups.js?v=20261206-single-refresh"></script>
-  <script type="module" src="./js/app-main.js?v=20261206-admin-dau"></script>
+  <script type="module" src="./js/app-main.js?v=20261206-nav-autogo-binder"></script>
   <script type="module" src="./js/guest-login-screen.js?v=20261206-splash-suck"></script>
 
   <div id="xlogin-help-modal" class="hidden fixed inset-0 z-[10040] modal-backdrop items-end sm:items-center justify-center p-3" style="padding-top: max(12px, env(safe-area-inset-top)); padding-bottom: max(12px, env(safe-area-inset-bottom));" onclick="if(event.target===this) closeGoogleLoginHelp()">
@@ -4954,6 +4953,7 @@ window.ILLIT_CARD_ALBUMS = ILLIT_CARD_ALBUMS;
     let registrationBonusRequestUid = null;
     let activePresentCampaigns = [];
     let currentPageTab = "home";
+    window.currentPageTab = currentPageTab;
     let postModalReturnTab = null;
     const pendingInviteStorageKey = "pending-registration-invite-code";
     try {
@@ -5614,8 +5614,12 @@ window.ILLIT_CARD_ALBUMS = ILLIT_CARD_ALBUMS;
         mycardsOverlay.classList.add("hidden");
         mycardsOverlay.setAttribute("aria-hidden", "true");
       }
+      if (tab !== "binder" && typeof window.closeDigitalBinderPage === "function") {
+        window.closeDigitalBinderPage({ fromTabSwitch: true });
+      }
       const returningHome = tab === "home" && currentPageTab !== "home";
       currentPageTab = tab;
+      window.currentPageTab = tab;
     document.body.classList.toggle("home-tab", tab === "home");
       if (typeof window.updateTopStatusBarColor === "function") window.updateTopStatusBarColor();
       const scheduleTabWork = work => requestAnimationFrame(() => {
@@ -5654,6 +5658,11 @@ window.ILLIT_CARD_ALBUMS = ILLIT_CARD_ALBUMS;
         loadActivePresentCampaigns(true)
           .catch((error) => console.error("Home present campaign load failed:", error));
       }
+      if (tab === "binder") {
+        scheduleTabWork(() => {
+          if (typeof window.openDigitalBinderPage === "function") window.openDigitalBinderPage();
+        });
+      }
 
       const setNav = (id, on, activeColor) => {
         const el = document.getElementById(id);
@@ -5664,9 +5673,9 @@ window.ILLIT_CARD_ALBUMS = ILLIT_CARD_ALBUMS;
         el.classList.toggle("text-gray-500", !on);
       };
       setNav("nav-home", tab === 'home');
-      setNav("nav-likes", tab === 'likes', "text-pink-500");
-      setNav("nav-post", tab === 'post');
       setNav("nav-autogo", tab === 'autogo');
+      setNav("nav-post", tab === 'post');
+      setNav("nav-binder", tab === 'binder');
       setNav("nav-mypage", tab === 'mypage');
       const activeNavId = `nav-${tab}`;
       document.querySelectorAll("#kpop-bottom-nav .kpop-nav-btn").forEach((button) => {
@@ -16313,7 +16322,7 @@ function getAiCardVectors() {
 })();
 </script>
 <script src="./js/account-settings.js?v=20261206-group-select"></script>
-<script src="./js/digital-binder.js?v=20261206-binder-no-delete-exported"></script>
+<script src="./js/digital-binder.js?v=20261206-nav-autogo-binder"></script>
 <script src="./js/ios-page-transitions.js?v=20261206-mycards-back"></script>
 </body>
 
