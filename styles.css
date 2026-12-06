@@ -1582,6 +1582,14 @@ body {
       animation-play-state: paused;
     }
 
+/* 出品モーダル表示中は背面の出品FAB・タブ操作を塞がない */
+body:has(#post-modal:not(.hidden)) #sell-fab,
+body:has(#serial-post-modal:not(.hidden)) #sell-fab,
+body:has(#group-post-modal:not(.hidden)) #sell-fab {
+  display: none !important;
+  pointer-events: none !important;
+}
+
 /* ===== 出品モーダル：メルカリ風（全モード共通） ===== */
 #post-modal.post-modal--listing {
   align-items: stretch;

@@ -115,7 +115,11 @@
     return null;
   }
 
-  /** モーダル閉鎖時: フォーム本体を外して裏側の常駐コストを切る（React の unmount 相当） */
+  /**
+   * モーダル閉鎖時: 重いプレビューだけ捨てる。
+   * #post-modal-body 自体は外さない（外すと閉じアニメ再表示と競合し、
+   * タイトル＋ボタンだけの空シェルが出品タブの上に残って投稿不能になる）。
+   */
   function unmountListingForm() {
     previewUrls.forEach((url) => {
       try { URL.revokeObjectURL(url); } catch (_) {}
@@ -126,12 +130,7 @@
     window._sellAiCandidates = [];
     lastPostItunesGroup = "";
     clearHeavyListingDom();
-
-    const body = stashBodyFromDom() || bodyStash;
-    if (body && body.parentElement) {
-      bodyStash = body;
-      body.remove();
-    }
+    stashBodyFromDom();
   }
 
   /** モーダル開放時: 外していたフォームを戻す */

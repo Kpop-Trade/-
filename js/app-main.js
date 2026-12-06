@@ -4938,10 +4938,14 @@ window.login = function() { if (typeof window.loginWithGoogle === "function") re
       const isActualSell = mode.endsWith("_sell");
       const isExchange = mode === "exchange";
       const _byId = (id) => document.getElementById(id);
-      // unmount 済みだと getElementById が null になるため、要素取得より先に戻す
+      // フォーム本体が外れていると入力欄が取れないため、要素取得より先に戻す
       try { window.ListingFormPerf?.ensureListingFormMounted?.() || window.ListingFormPerf?.remountListingForm?.(); } catch (_) {}
       try { window.ListingFormPerf?.resetPostItunesGroupCache?.(); } catch (_) {}
       try { window.__resetPostFormItunesGroup?.(); } catch (_) {}
+      if (!_byId("post-modal-body") || !_byId("input-give") || !_byId("post-submit-btn")) {
+        if (typeof showToast === "function") showToast("出品画面を開けませんでした。画面を再読み込みしてください", "error");
+        return;
+      }
       const groupSelect = _byId("input-kpop-group");
       if (groupSelect) {
         groupSelect.innerHTML = typeof window.getKpopGroupOptionsHtml === "function"

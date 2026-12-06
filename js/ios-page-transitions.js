@@ -1,12 +1,12 @@
 (function () {
+  // Overlay listing modals (post/serial/group) stay out of this list on purpose:
+  // liquid-glass forces transform:none on .modal-backdrop, so the slide close
+  // path only re-shows an empty shell over the sell tab instead of animating.
   const PAGE_IDS = [
     "detail-modal",
     "user-profile-modal",
     "trades-modal",
     "room-modal",
-    "post-modal",
-    "serial-post-modal",
-    "group-post-modal",
     "profile-modal",
     "digital-binder-page",
     "mycards-section",
@@ -264,9 +264,6 @@
       "user-profile-modal": "closeUserProfileModal",
       "trades-modal": "closeTradesModal",
       "room-modal": "closeRoom",
-      "post-modal": "closePostModal",
-      "serial-post-modal": "closeSerialPostModal",
-      "group-post-modal": "closeGroupPostModal",
       "profile-modal": "closeProfileModal",
       "digital-binder-page": "closeDigitalBinderPage",
       "mycards-section": "closeMyCardsModal",

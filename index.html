@@ -46,7 +46,7 @@
   <script src="https://cdnjs.cloudflare.com/ajax/libs/jszip/3.10.1/jszip.min.js?v=20261121"></script>
 
   <script src="./js/tailwind-config.js?v=20261206-brand-palette"></script>
-  <link rel="stylesheet" href="./styles.css?v=20261206-draft-feedback">
+  <link rel="stylesheet" href="./styles.css?v=20261206-listing-shell">
   <link rel="stylesheet" href="./liquid-glass.css?v=20261206-brand-palette">
   <link rel="stylesheet" href="./mycards-binder.css?v=20261206-owner-rank">
   <link rel="stylesheet" href="./digital-binder.css?v=20261206-binder-hub">
@@ -4152,7 +4152,7 @@ html.kp-ptr-pulling body {
   <script src="./js/mycards-binder.js?v=20261121"></script>
   <script src="./js/kpop-groups.js?v=20261206-single-refresh"></script>
   <script src="./js/itunes-albums.js?v=20261206-post-text-albums"></script>
-  <script type="module" src="./js/app-main.js?v=20261206-post-text-albums"></script>
+  <script type="module" src="./js/app-main.js?v=20261206-listing-shell"></script>
   <script type="module" src="./js/guest-login-screen.js?v=20261206-splash-suck"></script>
 
   <div id="xlogin-help-modal" class="hidden fixed inset-0 z-[10040] modal-backdrop items-end sm:items-center justify-center p-3" style="padding-top: max(12px, env(safe-area-inset-top)); padding-bottom: max(12px, env(safe-area-inset-bottom));" onclick="if(event.target===this) closeGoogleLoginHelp()">
@@ -7787,7 +7787,7 @@ window.ILLIT_CARD_ALBUMS = ILLIT_CARD_ALBUMS;
       } catch (lockErr) {
         console.warn("checkDeviceLock skipped:", lockErr);
       }
-      // unmount 済みだと入力欄が取れないため、要素取得より先にフォームを戻す
+      // フォーム本体が外れていると入力欄が取れないため、要素取得より先にフォームを戻す
       try { window.ListingFormPerf?.ensureListingFormMounted?.() || window.ListingFormPerf?.remountListingForm?.(); } catch (_) {}
       try { window.ListingFormPerf?.resetPostItunesGroupCache?.(); } catch (_) {}
       try { window.__resetPostFormItunesGroup?.(); } catch (_) {}
@@ -7800,6 +7800,10 @@ window.ILLIT_CARD_ALBUMS = ILLIT_CARD_ALBUMS;
       const isSell = mode.endsWith("_sell") || mode === "buy";
       const isActualSell = mode.endsWith("_sell");
       const _byId = (id) => document.getElementById(id);
+      if (!_byId("post-modal-body") || !_byId("input-give") || !_byId("post-submit-btn")) {
+        if (typeof showToast === "function") showToast("出品画面を開けませんでした。画面を再読み込みしてください", "error");
+        return;
+      }
       const groupSelect = _byId("input-kpop-group");
       if (groupSelect) {
         groupSelect.innerHTML = typeof window.getKpopGroupOptionsHtml === "function"
@@ -15442,7 +15446,7 @@ function getAiCardVectors() {
       `;
     }
   </script>
-  <script src="./js/listing-form-perf.js?v=20261206-draft-click"></script>
+  <script src="./js/listing-form-perf.js?v=20261206-listing-shell"></script>
 
   <!-- 👇 案内用のポップアップモーダル（サイトのデザインに合わせた綺麗な見た目） 👇 -->
   <div id="inAppBrowserPrompt" class="hidden fixed inset-0 z-[9999] modal-backdrop flex items-center justify-center p-4">
@@ -16512,6 +16516,6 @@ function getAiCardVectors() {
 <script src="./js/account-settings.js?v=20261206-group-select"></script>
 <script src="./js/digital-binder.js?v=20261206-itunes-albums"></script>
 <script src="./js/binder-hub.js?v=20261206-binder-vanish-fix"></script>
-<script src="./js/ios-page-transitions.js?v=20261206-mycards-back"></script>
+<script src="./js/ios-page-transitions.js?v=20261206-listing-shell"></script>
 </body>
 
