@@ -1125,33 +1125,44 @@ html.kp-ptr-pulling body {
   // いいねと同じ仕組み: ユーザー操作の対象が checkbox[switch] のときだけ iOS Taptic が鳴る。
   // main を label で結び、カード画像などの非インタラクティブ部分へのタップ/プル解放が
   // スイッチ切り替えになるようにする（ハートの input 自体は label より優先される）。
-  function ensurePtrCatcher() {
-    if (ptrCatcherInput && ptrCatcherInput.isConnected) return ptrCatcherInput;
-    ptrCatcherInput = document.createElement("input");
-    ptrCatcherInput.type = "checkbox";
-    ptrCatcherInput.setAttribute("switch", "");
-    ptrCatcherInput.id = "ptr-catcher-input";
-    ptrCatcherInput.className = "haptic-switch-overlay";
-    ptrCatcherInput.tabIndex = -1;
-    ptrCatcherInput.disabled = true;
-    ptrCatcherInput.setAttribute("aria-hidden", "true");
-    ptrCatcherInput.style.cssText = "position:fixed;left:6px;top:6px;width:44px;height:44px;opacity:0.01;margin:0;z-index:1;";
-    document.body.appendChild(ptrCatcherInput);
-
+  function wrapMainInPtrLabel() {
+    if (document.getElementById("ptr-catcher-label")) return;
     const main = document.getElementById("main-content");
-    if (main && main.parentElement && !document.getElementById("ptr-catcher-label")) {
-      const label = document.createElement("label");
-      label.id = "ptr-catcher-label";
-      label.htmlFor = "ptr-catcher-input";
-      label.style.display = "contents";
-      main.parentElement.insertBefore(label, main);
-      label.appendChild(main);
+    if (!main || !main.parentElement) return;
+    const label = document.createElement("label");
+    label.id = "ptr-catcher-label";
+    label.htmlFor = "ptr-catcher-input";
+    label.style.display = "contents";
+    main.parentElement.insertBefore(label, main);
+    label.appendChild(main);
+  }
+
+  function ensurePtrCatcher() {
+    // This script lives in <head>; body / #main-content may not exist yet.
+    if (!document.body) return null;
+    if (!(ptrCatcherInput && ptrCatcherInput.isConnected)) {
+      ptrCatcherInput = document.createElement("input");
+      ptrCatcherInput.type = "checkbox";
+      ptrCatcherInput.setAttribute("switch", "");
+      ptrCatcherInput.id = "ptr-catcher-input";
+      ptrCatcherInput.className = "haptic-switch-overlay";
+      ptrCatcherInput.tabIndex = -1;
+      ptrCatcherInput.disabled = true;
+      ptrCatcherInput.setAttribute("aria-hidden", "true");
+      ptrCatcherInput.style.cssText = "position:fixed;left:6px;top:6px;width:44px;height:44px;opacity:0.01;margin:0;z-index:1;";
+      document.body.appendChild(ptrCatcherInput);
     }
+    // Keep retrying until the label can wrap #main-content.
+    wrapMainInPtrLabel();
     return ptrCatcherInput;
   }
 
   function triggerPtrHaptic(strength) {
     const input = ensurePtrCatcher();
+    if (!input) {
+      try { navigator.vibrate?.(strength === "light" ? 14 : [20, 28, 24]); } catch (error) {}
+      return;
+    }
     const wasDisabled = input.disabled;
     input.disabled = false;
     try {
@@ -1167,19 +1178,26 @@ html.kp-ptr-pulling body {
 
   function armPtrCatcherForRelease() {
     const input = ensurePtrCatcher();
-    input.disabled = false;
+    if (input) input.disabled = false;
   }
 
   function disarmPtrCatcher() {
     const input = ensurePtrCatcher();
-    input.disabled = true;
+    if (input) input.disabled = true;
   }
 
   function triggerReleaseHaptic() {
     triggerPtrHaptic("strong");
   }
   window.triggerHeavyHaptic = function () { triggerReleaseHaptic(); };
-  ensurePtrCatcher();
+  function bootPtrCatcher() {
+    ensurePtrCatcher();
+  }
+  if (document.body) {
+    bootPtrCatcher();
+  } else {
+    document.addEventListener("DOMContentLoaded", bootPtrCatcher, { once: true });
+  }
 
   function ensureIndicator() {
     if (indicator) return;
@@ -1231,8 +1249,15 @@ html.kp-ptr-pulling body {
 
   function hasBlockingOpenModal() {
     return Array.from(document.querySelectorAll(".fixed.inset-0, [id*='modal'], [id*='Modal']")).some(el => {
-      if (el.id === "kp-ptr-indicator" || el.id === "autogo-modal") return false;
-      if (el.classList.contains("hidden") || el.style.display === "none") return false;
+      if (!el || el.id === "kp-ptr-indicator" || el.id === "autogo-modal" || el.id === "bg-blobs") return false;
+      if (el.hasAttribute("hidden") || el.getAttribute("aria-hidden") === "true") return false;
+      if (el.classList.contains("hidden") || el.style.display === "none" || el.style.visibility === "hidden") return false;
+      const style = window.getComputedStyle(el);
+      // Decorative full-screen layers (bg blobs, toasts, etc.) must not block PTR.
+      if (style.display === "none" || style.visibility === "hidden" || style.pointerEvents === "none") return false;
+      if (Number.parseFloat(style.opacity || "1") === 0) return false;
+      const z = Number.parseInt(style.zIndex, 10);
+      if (Number.isFinite(z) && z < 0) return false;
       const r = el.getBoundingClientRect();
       return r.width > 0 && r.height > 0;
     });
@@ -1501,9 +1526,11 @@ html.kp-ptr-pulling body {
     if (dy < 12 || dy <= dx * 1.15) return;
     if (!ptrPrepared) {
       ptrScrollContainer = getScrollContainer(e.target);
+      // Horizontal carousels (home banner) still allow PTR when the gesture is clearly vertical.
+      const horizontalBlock = isInsideHorizontalScroller(e.target) && dx > 10 && dx >= dy * 0.55;
       if (getScrollTop(ptrScrollContainer) > 0 ||
           (!ptrScrollContainer && window.scrollY > 0) ||
-          hasBlockingOpenModal() || isInsideHorizontalScroller(e.target)) {
+          hasBlockingOpenModal() || horizontalBlock) {
         resetGesture();
         return;
       }
