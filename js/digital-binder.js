@@ -5,12 +5,13 @@
   const INDEX_PREFIX = "kpop-trade-digital-binder-index-v1:";
   const PAGE_SIZE = 9;
   const THEMES = {
-    white: { label: "白", background: "#ffffff", accent: "#111827", panel: "#ffffff" },
-    pink: { label: "ピンク", background: "#fff5f8", accent: "#be185d", panel: "#fffafd" },
-    lavender: { label: "ラベンダー", background: "#f7f5ff", accent: "#6d5bd0", panel: "#fcfbff" },
-    sky: { label: "スカイ", background: "#f1f9ff", accent: "#0369a1", panel: "#fbfdff" },
-    mono: { label: "モノトーン", background: "#f4f4f5", accent: "#18181b", panel: "#ffffff" }
+    white: { label: "白", background: "#ffffff", accent: "#2a2430", panel: "#ffffff", coverA: "#ffffff", coverB: "#f3f4f6" },
+    pink: { label: "ピンク", background: "#fff5f8", accent: "#de587c", panel: "#fffafd", coverA: "#fcd5e2", coverB: "#de587c" },
+    lavender: { label: "ラベンダー", background: "#f7f5ff", accent: "#b8a8e8", panel: "#fcfbff", coverA: "#efeafc", coverB: "#b8a8e8" },
+    sky: { label: "スカイ", background: "#f1f9ff", accent: "#0ea5e9", panel: "#fbfdff", coverA: "#e8f6ff", coverB: "#7dd3fc" },
+    mono: { label: "モノ", background: "#f4f4f5", accent: "#52525b", panel: "#ffffff", coverA: "#f4f4f5", coverB: "#52525b" }
   };
+  const COVER_ICONS = ["📒", "💖", "✨", "🎀", "🌸"];
   const STATUS_LABELS = {
     give: "譲",
     want: "求",
@@ -320,7 +321,7 @@
     const icon = avatar
       ? `<img src="${escapeHtml(avatar)}" alt="">`
       : `<span class="digital-binder-owner-placeholder" aria-hidden="true">👤</span>`;
-    owner.innerHTML = `${icon}<span><strong>${escapeHtml(username())}</strong><small>この端末に自動保存</small></span>`;
+    owner.innerHTML = `${icon}<span><strong>${escapeHtml(username())} のバインダー</strong><small>編集内容は自動で保存されます</small></span>`;
   }
 
   function renderTabs() {
@@ -338,21 +339,30 @@
     const items = currentPageItems(kind);
     const start = data.pages[kind] * PAGE_SIZE;
     const total = data.lists[kind].filter(Boolean).length;
-    const heading = kind === "give" ? "譲（手持ち・交換可）" : "求（ウィッシュリスト）";
+    const isWant = kind === "want";
+    const heading = isWant ? "欲しいカード" : "譲れるカード";
+    const modePill = `<span class="digital-binder-mode-pill ${isWant ? "is-want" : ""}">${isWant ? "求" : "譲"}</span>`;
     const pockets = Array.from({ length: PAGE_SIZE }, (_, slot) => {
       const index = start + slot;
       const item = items[slot];
       if (!item) {
-        return `<button type="button" class="digital-binder-pocket digital-binder-pocket-add" data-action="add-pocket" data-kind="${kind}" data-index="${index}" aria-label="空きポケットに追加">＋ 追加</button>`;
+        return `<button type="button" class="digital-binder-pocket digital-binder-pocket-add" data-action="add-pocket" data-kind="${kind}" data-index="${index}" aria-label="空きポケットに追加"><span class="digital-binder-pocket-add-plus" aria-hidden="true">＋</span><span>タップして追加</span></button>`;
       }
       const status = STATUS_LABELS[item.status] || STATUS_LABELS[kind];
+      const statusClass = item.status === "hot"
+        ? "is-hot"
+        : item.status === "done"
+          ? "is-done"
+          : (item.status === "want" || (isWant && item.status !== "give"))
+            ? "is-want"
+            : "";
       const stamp = item.status === "done" ? `<span class="digital-binder-done-stamp">済</span>` : "";
       const image = item.image
         ? `<img src="${escapeHtml(item.image)}" alt="" loading="lazy" decoding="async">`
         : `<span class="digital-binder-pocket-placeholder">🃏</span>`;
       return `<button type="button" class="digital-binder-pocket" data-action="edit-pocket" data-kind="${kind}" data-id="${escapeHtml(item.id)}" aria-label="${escapeHtml(item.title || "カード")}を編集">
         ${image}
-        <span class="digital-binder-pocket-status ${item.status === "hot" ? "is-hot" : ""} ${item.status === "done" ? "is-done" : ""}">${status}</span>
+        <span class="digital-binder-pocket-status ${statusClass}">${status}</span>
         <span class="digital-binder-pocket-qty">×${Math.max(1, Number(item.qty) || 1)}</span>
         ${stamp}
         <span class="digital-binder-pocket-copy"><span class="digital-binder-pocket-title">${escapeHtml(item.title || "トレカ")}</span></span>
@@ -361,14 +371,14 @@
 
     return `<section class="digital-binder-grid-section">
       <div class="digital-binder-grid-heading">
-        <h2>${heading}</h2>
-        <span>${total}枚・${data.pages[kind] + 1}/${getPageCount(kind)}ページ</span>
+        <h2>${modePill}${heading}</h2>
+        <span>${total}枚 · ${data.pages[kind] + 1}/${getPageCount(kind)}ページ</span>
       </div>
       <div class="digital-binder-grid">${pockets}</div>
       <div class="digital-binder-grid-actions">
-        <button type="button" data-action="choose-photos" data-kind="${kind}">＋ 写真から追加</button>
-        <button type="button" data-action="choose-listing" data-kind="${kind}">${kind === "give" ? "出品中・Myトレカから引用" : "Myトレカから引用"}</button>
-        <button type="button" data-action="add-page" data-kind="${kind}">ページを追加</button>
+        <button type="button" data-action="choose-photos" data-kind="${kind}">📷 写真を追加</button>
+        <button type="button" data-action="choose-listing" data-kind="${kind}">${kind === "give" ? "出品・所持から選ぶ" : "所持から選ぶ"}</button>
+        <button type="button" data-action="add-page" data-kind="${kind}">＋ ページ</button>
       </div>
       <div class="digital-binder-pager">
         <button type="button" data-action="previous-page" data-kind="${kind}" ${data.pages[kind] === 0 ? "disabled" : ""}>‹ 前へ</button>
@@ -404,23 +414,44 @@
       <p class="digital-binder-unlock-badge">${badge}</p>`;
   }
 
+  function coverStyle(themeKey) {
+    const theme = THEMES[themeKey] || THEMES.pink;
+    return `--cover-a:${theme.coverA};--cover-b:${theme.coverB}`;
+  }
+
   function renderLibrary() {
     loadLibrary();
     renderUnlockPanel();
     const list = byId("digital-binder-library-list");
     if (!list) return;
     if (!library.length) {
-      list.innerHTML = `<p class="digital-binder-helper">まだバインダーがありません。「＋ 新しいバインダーを作成」から始めましょう。</p>`;
+      list.innerHTML = `
+        <div class="digital-binder-library-empty">
+          <span class="digital-binder-empty-mark" aria-hidden="true">📒</span>
+          <strong>まだバインダーがありません</strong>
+          <p>下のボタンから最初の1冊を作成して、<br>譲・求リストをかわいくまとめましょう。</p>
+        </div>`;
       return;
     }
-    list.innerHTML = library.map((item) => `
+    list.innerHTML = library.map((item, index) => {
+      const icon = COVER_ICONS[index % COVER_ICONS.length];
+      const count = Number(item.cardCount) || 0;
+      return `
       <article class="digital-binder-library-card">
         <button type="button" class="digital-binder-library-open" data-action="open-binder" data-id="${escapeHtml(item.id)}">
-          <strong>${escapeHtml(item.title || "無題のバインダー")}</strong>
-          <small>${escapeHtml(item.group || "ILLIT")} · ${Number(item.cardCount) || 0}枚</small>
+          <span class="digital-binder-cover" style="${coverStyle(item.theme)}" aria-hidden="true">${icon}</span>
+          <span>
+            <strong>${escapeHtml(item.title || "無題のバインダー")}</strong>
+            <small>${escapeHtml(item.group || "ILLIT")}</small>
+            <span class="digital-binder-library-meta">
+              <span class="digital-binder-chip">${count}枚入り</span>
+              <span class="digital-binder-chip">${escapeHtml((THEMES[item.theme] || THEMES.pink).label)}</span>
+            </span>
+          </span>
         </button>
         <button type="button" class="digital-binder-library-delete" data-action="delete-binder" data-id="${escapeHtml(item.id)}" aria-label="バインダーを削除">削除</button>
-      </article>`).join("");
+      </article>`;
+    }).join("");
   }
 
   function showLibraryView() {
