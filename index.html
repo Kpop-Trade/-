@@ -46,7 +46,7 @@
   <script src="https://cdnjs.cloudflare.com/ajax/libs/jszip/3.10.1/jszip.min.js?v=20261121"></script>
 
   <script src="./js/tailwind-config.js?v=20261206-brand-palette"></script>
-  <link rel="stylesheet" href="./styles.css?v=20261206-purchase-success">
+  <link rel="stylesheet" href="./styles.css?v=20261206-listing-success">
   <link rel="stylesheet" href="./liquid-glass.css?v=20261206-brand-palette">
   <link rel="stylesheet" href="./mycards-binder.css?v=20261206-owner-rank">
   <link rel="stylesheet" href="./digital-binder.css?v=20261206-binder-hub">
@@ -1958,7 +1958,18 @@ html.kp-ptr-pulling body {
   </div>
 
 
-  <div id="toast-container" class="fixed top-20 left-1/2 -translate-x-1/2 z-[12050] space-y-2 w-[92%] max-w-sm pointer-events-none"></div>
+  <div id="toast-container" class="fixed top-20 left-1/2 -translate-x-1/2 z-[13050] space-y-2 w-[92%] max-w-sm pointer-events-none"></div>
+  <div id="listing-success-modal" class="listing-success-modal fixed inset-0 hidden items-center justify-center p-4" aria-hidden="true">
+    <div class="listing-success-card w-full max-w-sm rounded-3xl bg-white p-6 text-center shadow-2xl" role="dialog" aria-modal="true" aria-labelledby="listing-success-title">
+      <div class="listing-success-icon mx-auto flex h-16 w-16 items-center justify-center rounded-full bg-emerald-500 text-3xl font-black text-white" aria-hidden="true">✓</div>
+      <h3 id="listing-success-title" class="mt-4 text-lg font-black text-gray-900">出品が完了しました</h3>
+      <p id="listing-success-msg" class="mt-2 text-sm font-medium leading-relaxed text-gray-600">ホームとマイページから確認できます</p>
+      <div class="mt-5 flex gap-2">
+        <button type="button" id="listing-success-close" class="flex-1 rounded-full border border-gray-200 bg-white py-3 text-sm font-bold text-gray-700">閉じる</button>
+        <button type="button" id="listing-success-view" class="flex-1 rounded-full bg-emerald-600 py-3 text-sm font-bold text-white">出品を見る</button>
+      </div>
+    </div>
+  </div>
   <header class="kp-market-header lg-header" style="position:fixed;top:0;left:0;right:0;z-index:1000">
     <div class="kp-market-header-inner">
       <div id="header-searchbar">
@@ -4167,7 +4178,7 @@ html.kp-ptr-pulling body {
   <script src="./js/mycards-binder.js?v=20261121"></script>
   <script src="./js/kpop-groups.js?v=20261206-single-refresh"></script>
   <script src="./js/itunes-albums.js?v=20261206-post-text-albums"></script>
-  <script type="module" src="./js/app-main.js?v=20261206-purchase-success"></script>
+  <script type="module" src="./js/app-main.js?v=20261206-listing-success"></script>
   <script type="module" src="./js/guest-login-screen.js?v=20261206-splash-suck"></script>
 
   <div id="xlogin-help-modal" class="hidden fixed inset-0 z-[10040] modal-backdrop items-end sm:items-center justify-center p-3" style="padding-top: max(12px, env(safe-area-inset-top)); padding-bottom: max(12px, env(safe-area-inset-bottom));" onclick="if(event.target===this) closeGoogleLoginHelp()">
@@ -4889,7 +4900,7 @@ window.ILLIT_CARD_ALBUMS = ILLIT_CARD_ALBUMS;
     }
     window.appConfirm = appConfirm;
 
-    function showToast(message, type = "info") {
+    function showToast(message, type = "info", options = {}) {
       const container = document.getElementById("toast-container");
       if (!container) return;
       const toast = document.createElement("div");
@@ -4901,13 +4912,65 @@ window.ILLIT_CARD_ALBUMS = ILLIT_CARD_ALBUMS;
       toast.className = `pointer-events-auto px-5 py-3 rounded-2xl shadow-xl text-sm font-bold text-center border toast-enter ${colorMap[type] || colorMap.info}`;
       toast.textContent = message;
       container.appendChild(toast);
+      const holdMs = Number(options.durationMs) > 0 ? Number(options.durationMs) : 3400;
       setTimeout(() => {
         toast.classList.remove("toast-enter");
         toast.classList.add("toast-leave");
         setTimeout(() => toast.remove(), 260);
-      }, 3400);
+      }, holdMs);
     }
     window.showToast = showToast;
+
+    window.closeListingSuccessFeedback = function(openPost = false) {
+      const modal = document.getElementById("listing-success-modal");
+      const postIds = Array.isArray(window._listingSuccessPostIds) ? window._listingSuccessPostIds : [];
+      window._listingSuccessPostIds = null;
+      if (modal) {
+        modal.classList.add("hidden");
+        modal.classList.remove("is-open", "flex");
+        modal.setAttribute("aria-hidden", "true");
+        modal.style.removeProperty("display");
+      }
+      if (!openPost || !postIds.length) return;
+      const idx = allPosts.findIndex((post) => post && post.id === postIds[0]);
+      if (idx >= 0 && typeof window.openDetailModal === "function") {
+        window.openDetailModal(idx);
+      } else if (typeof showToast === "function") {
+        showToast("出品一覧から確認できます", "info");
+      }
+    };
+    window.showListingSuccessFeedback = function(options = {}) {
+      const postIds = Array.isArray(options.postIds)
+        ? options.postIds.filter(Boolean)
+        : (options.postId ? [options.postId] : []);
+      const title = String(options.title || "出品が完了しました");
+      const message = String(options.message || "ホームとマイページから確認できます");
+      const toastType = options.toastType || "success";
+      window._listingSuccessPostIds = postIds;
+      const modal = document.getElementById("listing-success-modal");
+      const titleEl = document.getElementById("listing-success-title");
+      const msgEl = document.getElementById("listing-success-msg");
+      const closeBtn = document.getElementById("listing-success-close");
+      const viewBtn = document.getElementById("listing-success-view");
+      if (titleEl) titleEl.textContent = title;
+      if (msgEl) msgEl.textContent = message;
+      if (viewBtn) {
+        viewBtn.classList.toggle("hidden", postIds.length === 0);
+        viewBtn.onclick = () => window.closeListingSuccessFeedback(true);
+      }
+      if (closeBtn) closeBtn.onclick = () => window.closeListingSuccessFeedback(false);
+      if (modal) {
+        modal.classList.remove("hidden");
+        modal.classList.add("is-open", "flex");
+        modal.setAttribute("aria-hidden", "false");
+        modal.style.setProperty("display", "flex", "important");
+        modal.onclick = (event) => {
+          if (event.target === modal) window.closeListingSuccessFeedback(false);
+        };
+      }
+      showToast(title + (message ? `。${message}` : ""), toastType, { durationMs: 5200 });
+      try { window.triggerHaptic?.(); } catch (_) {}
+    };
 
     function addNotification(text, type = "info", target = null) {
       if (!currentUser) return;
@@ -8739,19 +8802,35 @@ window.ILLIT_CARD_ALBUMS = ILLIT_CARD_ALBUMS;
           campaignClaimFailed = true;
           console.error("Listing campaign bonus claim failed:", error);
         }
-        const postSuccessText = items.length > 1 ? items.length + "件出品しました" : "出品が完了しました";
+        const postSuccessTitle = items.length > 1 ? `${items.length}件の出品が完了しました` : "出品が完了しました";
+        let postSuccessMsg = "ホームとマイページから確認できます";
+        let toastType = "success";
         if (campaignAwardedPoints > 0) {
-          showToast(`${postSuccessText}（キャンペーン +${campaignAwardedPoints}pt）`, "success");
+          postSuccessMsg = `キャンペーン +${campaignAwardedPoints}pt を獲得しました`;
         } else if (campaignClaimFailed) {
-          showToast(postSuccessText + "。ただしキャンペーンポイントを確認できませんでした", "error");
+          postSuccessMsg = "出品は完了しました。キャンペーンポイントだけ確認できませんでした";
+          toastType = "error";
         } else if (campaignLimitReached) {
-          showToast(`${postSuccessText}（本日のポイント上限に達しています）`, "info");
-        } else {
-          showToast(postSuccessText, "success");
+          postSuccessMsg = "本日のポイント上限に達しています";
+          toastType = "info";
+        }
+        if (submitButton) {
+          submitButton.disabled = true;
+          submitButton.innerText = "出品完了";
         }
         closePostModal();
         loadPosts(true);
         switchTab("home");
+        if (typeof window.showListingSuccessFeedback === "function") {
+          window.showListingSuccessFeedback({
+            postIds: campaignPostIds,
+            title: postSuccessTitle,
+            message: postSuccessMsg,
+            toastType
+          });
+        } else {
+          showToast(`${postSuccessTitle}。${postSuccessMsg}`, toastType, { durationMs: 5200 });
+        }
       } catch (error) {
         console.error(error);
         const errorText = error && error.message ? error.message : "失敗しました";
@@ -8852,12 +8931,22 @@ window.ILLIT_CARD_ALBUMS = ILLIT_CARD_ALBUMS;
             console.error("Serial listing campaign bonus claim failed:", error);
           }
         }
-        showToast(
-          `出品が完了しました！詳細画面からXでシェアできます${rewardFailed ? "。ただしキャンペーンポイントを確認できませんでした" : rewardText}`,
-          rewardFailed ? "error" : "success"
-        );
-        
         closeSerialPostModal(); loadPosts(true); switchTab('home');
+        if (typeof window.showListingSuccessFeedback === "function") {
+          window.showListingSuccessFeedback({
+            postIds: [serialRef.id],
+            title: "出品が完了しました",
+            message: rewardFailed
+              ? "キャンペーンポイントを確認できませんでした。詳細画面からシェアできます"
+              : (rewardText ? rewardText.replace(/[（）]/g, "").trim() + "。詳細画面からシェアできます" : "詳細画面からシェアできます"),
+            toastType: rewardFailed ? "error" : "success"
+          });
+        } else {
+          showToast(
+            `出品が完了しました！詳細画面からXでシェアできます${rewardFailed ? "。ただしキャンペーンポイントを確認できませんでした" : rewardText}`,
+            rewardFailed ? "error" : "success"
+          );
+        }
       } catch(e) { /* alert hidden */ console.log("失敗しました"); } finally { submittingSerial = false; if (sbtn) sbtn.disabled = false; }
     };
 
@@ -8898,9 +8987,16 @@ window.ILLIT_CARD_ALBUMS = ILLIT_CARD_ALBUMS;
           userId: currentUser.uid, userName: getMyDisplayName(), likesCount: 0,
           createdAt: { seconds: Math.floor(Date.now() / 1000) }
         });
-        showToast("共同購入の募集を開始しました！詳細画面からXでシェアできます", "success");
-        
         closeGroupPostModal(); loadPosts(true); switchTab('home');
+        if (typeof window.showListingSuccessFeedback === "function") {
+          window.showListingSuccessFeedback({
+            postIds: [ref.id],
+            title: "共同購入の募集を開始しました",
+            message: "詳細画面からシェアできます"
+          });
+        } else {
+          showToast("共同購入の募集を開始しました！詳細画面からXでシェアできます", "success");
+        }
       } catch(e) { /* alert hidden */ console.log("失敗しました"); } finally { submittingGroup = false; btn.disabled = false; btn.innerText = "主催する"; }
     };
 

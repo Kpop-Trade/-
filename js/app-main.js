@@ -987,7 +987,7 @@ function postsEmptyHtml(msg, hint, extraClass = "") {
     }
     window.appConfirm = appConfirm;
 
-    function showToast(message, type = "info") {
+    function showToast(message, type = "info", options = {}) {
       const container = document.getElementById("toast-container");
       if (!container) return;
       const toast = document.createElement("div");
@@ -999,13 +999,65 @@ function postsEmptyHtml(msg, hint, extraClass = "") {
       toast.className = `pointer-events-auto px-5 py-3 rounded-2xl shadow-xl text-sm font-bold text-center border toast-enter ${colorMap[type] || colorMap.info}`;
       toast.textContent = message;
       container.appendChild(toast);
+      const holdMs = Number(options.durationMs) > 0 ? Number(options.durationMs) : 3400;
       setTimeout(() => {
         toast.classList.remove("toast-enter");
         toast.classList.add("toast-leave");
         setTimeout(() => toast.remove(), 260);
-      }, 3400);
+      }, holdMs);
     }
     window.showToast = showToast;
+
+    window.closeListingSuccessFeedback = function(openPost = false) {
+      const modal = document.getElementById("listing-success-modal");
+      const postIds = Array.isArray(window._listingSuccessPostIds) ? window._listingSuccessPostIds : [];
+      window._listingSuccessPostIds = null;
+      if (modal) {
+        modal.classList.add("hidden");
+        modal.classList.remove("is-open", "flex");
+        modal.setAttribute("aria-hidden", "true");
+        modal.style.removeProperty("display");
+      }
+      if (!openPost || !postIds.length) return;
+      const idx = allPosts.findIndex((post) => post && post.id === postIds[0]);
+      if (idx >= 0 && typeof window.openDetailModal === "function") {
+        window.openDetailModal(idx);
+      } else if (typeof showToast === "function") {
+        showToast("出品一覧から確認できます", "info");
+      }
+    };
+    window.showListingSuccessFeedback = function(options = {}) {
+      const postIds = Array.isArray(options.postIds)
+        ? options.postIds.filter(Boolean)
+        : (options.postId ? [options.postId] : []);
+      const title = String(options.title || "出品が完了しました");
+      const message = String(options.message || "ホームとマイページから確認できます");
+      const toastType = options.toastType || "success";
+      window._listingSuccessPostIds = postIds;
+      const modal = document.getElementById("listing-success-modal");
+      const titleEl = document.getElementById("listing-success-title");
+      const msgEl = document.getElementById("listing-success-msg");
+      const closeBtn = document.getElementById("listing-success-close");
+      const viewBtn = document.getElementById("listing-success-view");
+      if (titleEl) titleEl.textContent = title;
+      if (msgEl) msgEl.textContent = message;
+      if (viewBtn) {
+        viewBtn.classList.toggle("hidden", postIds.length === 0);
+        viewBtn.onclick = () => window.closeListingSuccessFeedback(true);
+      }
+      if (closeBtn) closeBtn.onclick = () => window.closeListingSuccessFeedback(false);
+      if (modal) {
+        modal.classList.remove("hidden");
+        modal.classList.add("is-open", "flex");
+        modal.setAttribute("aria-hidden", "false");
+        modal.style.setProperty("display", "flex", "important");
+        modal.onclick = (event) => {
+          if (event.target === modal) window.closeListingSuccessFeedback(false);
+        };
+      }
+      showToast(title + (message ? `。${message}` : ""), toastType, { durationMs: 5200 });
+      try { window.triggerHaptic?.(); } catch (_) {}
+    };
 
     let hapticAudioContext = null;
     window.triggerHaptic = function(mode) {
@@ -6350,19 +6402,31 @@ window.login = function() { if (typeof window.loginWithGoogle === "function") re
           campaignClaimFailed = true;
           console.error("Listing campaign bonus claim failed:", error);
         }
-        const postSuccessText = items.length > 1 ? items.length + "件出品しました" : "出品が完了しました";
+        const postSuccessTitle = items.length > 1 ? `${items.length}件の出品が完了しました` : "出品が完了しました";
+        let postSuccessMsg = "ホームとマイページから確認できます";
+        let toastType = "success";
         if (campaignAwardedPoints > 0) {
-          showToast(`${postSuccessText}（キャンペーン +${campaignAwardedPoints}pt）`, "success");
+          postSuccessMsg = `キャンペーン +${campaignAwardedPoints}pt を獲得しました`;
         } else if (campaignClaimFailed) {
-          showToast(postSuccessText + "。ただしキャンペーンポイントを確認できませんでした", "error");
+          postSuccessMsg = "出品は完了しました。キャンペーンポイントだけ確認できませんでした";
+          toastType = "error";
         } else if (campaignLimitReached) {
-          showToast(`${postSuccessText}（本日のポイント上限に達しています）`, "info");
-        } else {
-          showToast(postSuccessText, "success");
+          postSuccessMsg = "本日のポイント上限に達しています";
+          toastType = "info";
         }
         closePostModal();
         loadPosts(true);
         switchTab("home");
+        if (typeof window.showListingSuccessFeedback === "function") {
+          window.showListingSuccessFeedback({
+            postIds: campaignPostIds,
+            title: postSuccessTitle,
+            message: postSuccessMsg,
+            toastType
+          });
+        } else {
+          showToast(`${postSuccessTitle}。${postSuccessMsg}`, toastType, { durationMs: 5200 });
+        }
       } catch (error) {
         console.error(error);
         const errorText = error && error.message ? error.message : "失敗しました";
@@ -6450,12 +6514,22 @@ window.login = function() { if (typeof window.loginWithGoogle === "function") re
             console.error("Serial listing campaign bonus claim failed:", error);
           }
         }
-        showToast(
-          `出品が完了しました！詳細画面からXでシェアできます${rewardFailed ? "。ただしキャンペーンポイントを確認できませんでした" : rewardText}`,
-          rewardFailed ? "error" : "success"
-        );
-        
         closeSerialPostModal(); loadPosts(true); switchTab('home');
+        if (typeof window.showListingSuccessFeedback === "function") {
+          window.showListingSuccessFeedback({
+            postIds: [serialRef.id],
+            title: "出品が完了しました",
+            message: rewardFailed
+              ? "キャンペーンポイントを確認できませんでした。詳細画面からシェアできます"
+              : (rewardText ? rewardText.replace(/[（）]/g, "").trim() + "。詳細画面からシェアできます" : "詳細画面からシェアできます"),
+            toastType: rewardFailed ? "error" : "success"
+          });
+        } else {
+          showToast(
+            `出品が完了しました！詳細画面からXでシェアできます${rewardFailed ? "。ただしキャンペーンポイントを確認できませんでした" : rewardText}`,
+            rewardFailed ? "error" : "success"
+          );
+        }
       } catch(e) { /* alert hidden */ console.log("失敗しました"); } finally { submittingSerial = false; if (sbtn) sbtn.disabled = false; }
     };
 
@@ -6497,9 +6571,16 @@ window.login = function() { if (typeof window.loginWithGoogle === "function") re
           userId: currentUser.uid, userName: getMyDisplayName(), likesCount: 0,
           createdAt: { seconds: Math.floor(Date.now() / 1000) }
         });
-        showToast("共同購入の募集を開始しました！詳細画面からXでシェアできます", "success");
-        
         closeGroupPostModal(); loadPosts(true); switchTab('home');
+        if (typeof window.showListingSuccessFeedback === "function") {
+          window.showListingSuccessFeedback({
+            postIds: [ref.id],
+            title: "共同購入の募集を開始しました",
+            message: "詳細画面からシェアできます"
+          });
+        } else {
+          showToast("共同購入の募集を開始しました！詳細画面からXでシェアできます", "success");
+        }
       } catch(e) { /* alert hidden */ console.log("失敗しました"); } finally { submittingGroup = false; btn.disabled = false; btn.innerText = "主催する"; }
     };
 
