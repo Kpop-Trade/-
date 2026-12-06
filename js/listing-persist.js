@@ -144,32 +144,35 @@
     return url;
   }
 
+  async function withTimeout(promise, ms, label) {
+    let timer = null;
+    try {
+      return await Promise.race([
+        promise,
+        new Promise((_, reject) => {
+          timer = setTimeout(() => reject(new Error(label || ("timeout:" + ms))), ms);
+        })
+      ]);
+    } finally {
+      if (timer) clearTimeout(timer);
+    }
+  }
+
   async function uploadListingPhotoSet(options) {
     const photo = options && options.photo;
     const payload = listingPhotoPayload(photo);
     if (!payload.full) throw new Error("保存できる画像データがありません");
+    const timeoutMs = Math.max(800, Number(options && options.timeoutMs) || 2500);
 
-    const fullUrl = await uploadListingImage({
+    // 速度優先: full だけ上げて thumb にも流用（二重アップロードしない）
+    const fullUrl = await withTimeout(uploadListingImage({
       ...options,
       index: options.index,
       source: payload.full,
       kind: "full"
-    });
+    }), timeoutMs, "storage-upload-timeout");
 
-    let thumbUrl = fullUrl;
-    if (payload.thumb && payload.thumb !== payload.full) {
-      try {
-        thumbUrl = await uploadListingImage({
-          ...options,
-          index: options.index,
-          source: payload.thumb,
-          kind: "thumb"
-        });
-      } catch (_) {
-        thumbUrl = fullUrl;
-      }
-    }
-    return { full: fullUrl, thumb: thumbUrl };
+    return { full: fullUrl, thumb: fullUrl };
   }
 
   window.ListingPersist = {
@@ -180,6 +183,7 @@
     sanitizeFirestoreData,
     listingPhotoPayload,
     uploadListingImage,
-    uploadListingPhotoSet
+    uploadListingPhotoSet,
+    withTimeout
   };
 })();

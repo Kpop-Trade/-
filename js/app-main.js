@@ -511,16 +511,19 @@ window.ILLIT_CARD_ALBUMS = ILLIT_CARD_ALBUMS;
       const uploaded = [];
       const persist = window.ListingPersist;
       const storageApi = window.__listingStorage || { storage, storageRef, uploadBytes, getDownloadURL };
+      // 既定は dataURL 直保存（高速）。Storage 利用は明示オプトイン時のみ
+      // window.__listingPreferStorage = true かつ未失敗なら試行（2.2s で打ち切り）
+      const skipStorage = window.__listingPreferStorage !== true || window.__listingStorageUnavailable === true;
       for (let i = 0; i < list.length; i += 1) {
         const local = listingPhotoFullForSave(list[i]);
         if (!local) continue;
+        const localThumb = listingThumbForSave(list[i]) || local;
         if (local.startsWith("https://")) {
-          uploaded.push({ full: local, thumb: listingThumbForSave(list[i]) || local });
+          uploaded.push({ full: local, thumb: localThumb });
           continue;
         }
-        if (!persist?.uploadListingPhotoSet) {
-          // Storage ヘルパー未読込時は dataURL をそのまま使う（後段で Firestore 保存）
-          uploaded.push({ full: local, thumb: listingThumbForSave(list[i]) || local });
+        if (skipStorage || !persist?.uploadListingPhotoSet || !storageApi.storage) {
+          uploaded.push({ full: local, thumb: localThumb });
           continue;
         }
         try {
@@ -532,13 +535,14 @@ window.ILLIT_CARD_ALBUMS = ILLIT_CARD_ALBUMS;
             uid: currentUser.uid,
             postId,
             index: i,
-            photo: list[i]
+            photo: list[i],
+            timeoutMs: 2200
           });
           uploaded.push(urls);
         } catch (storageError) {
           console.warn("listing storage upload failed, fallback to dataURL:", storageError);
-          // Storage ルール未デプロイ等でも出品自体は止めない（dataURL 永続化）
-          uploaded.push({ full: local, thumb: listingThumbForSave(list[i]) || local });
+          window.__listingStorageUnavailable = true;
+          uploaded.push({ full: local, thumb: localThumb });
         }
       }
       return uploaded;
@@ -2148,54 +2152,52 @@ window.triggerHeartPop = function(button) {
         showToast("端末IDを発行できませんでした。ブラウザの保存機能を許可してください", "error");
         return false;
       }
+      // 同じ端末・同じユーザーなら短時間は再確認を省略
+      const cacheKey = currentUser.uid + ":" + deviceId;
+      if (window.__listingDeviceLinkedCache === cacheKey && (Date.now() - (window.__listingDeviceLinkedAt || 0)) < 5 * 60 * 1000) {
+        return true;
+      }
       try {
-        try {
-          const banSnap = await getDoc(doc(db, "deviceBans", deviceId));
-          if (banSnap.exists()) {
-            showToast("この端末は利用が制限されています", "error");
-            return false;
-          }
-        } catch (banErr) {
-          // ban 判定の一時失敗は出品を止めない（本物の BAN は後段ルールでも弾ける）
+        const ref = doc(db, "devices", deviceId);
+        // ban 判定と device 取得を並列化
+        const banPromise = getDoc(doc(db, "deviceBans", deviceId)).catch((banErr) => {
           if (isPermissionDeniedError(banErr)) {
-            // deviceBans はログイン済みなら読める想定。読めない場合は継続
             console.warn("deviceBans read skipped:", banErr?.code || banErr);
           }
-        }
-        const ref = doc(db, "devices", deviceId);
+          return null;
+        });
         let snap = null;
         try {
           snap = await getDoc(ref);
         } catch (readErr) {
-          // 他アカウント所有の devices/{id} は読めない → 端末ロックとみなす
           if (isPermissionDeniedError(readErr)) {
             showToast("この端末は別のアカウントで登録されています", "error");
             return false;
           }
           throw readErr;
         }
-        if (!snap.exists()) {
-          await setDoc(ref, { uid: currentUser.uid, updatedAt: serverTimestamp() });
-          // 作成直後に rules の exists() が間に合うよう、短い確認を入れる
-          for (let attempt = 0; attempt < 3; attempt += 1) {
-            try {
-              const check = await getDoc(ref);
-              if (check.exists() && check.data()?.uid === currentUser.uid) return true;
-            } catch (_) {}
-            await new Promise((resolve) => setTimeout(resolve, 80 * (attempt + 1)));
-          }
-          showToast("端末登録の確認に失敗しました。もう一度出品してください", "error");
+        const banSnap = await banPromise;
+        if (banSnap && banSnap.exists()) {
+          showToast("この端末は利用が制限されています", "error");
           return false;
         }
+        if (!snap.exists()) {
+          await setDoc(ref, { uid: currentUser.uid, updatedAt: serverTimestamp() });
+          // setDoc 成功時点で rules から見える。余分な再読込待ちはしない
+          window.__listingDeviceLinkedCache = cacheKey;
+          window.__listingDeviceLinkedAt = Date.now();
+          return true;
+        }
         if (snap.data()?.uid === currentUser.uid) {
-          try { await updateDoc(ref, { updatedAt: serverTimestamp() }); } catch (_) {}
+          updateDoc(ref, { updatedAt: serverTimestamp() }).catch(() => {});
+          window.__listingDeviceLinkedCache = cacheKey;
+          window.__listingDeviceLinkedAt = Date.now();
           return true;
         }
         showToast("この端末は別のアカウントで登録されています", "error");
         return false;
       } catch (e) {
         console.warn("ensureDeviceLinkedForWrite error:", e);
-        // 以前は true で通していたが、rules の isDeviceLinked で落ちて端末差が出ていた
         const detail = e && e.message ? e.message : "端末確認に失敗しました";
         showToast("端末確認に失敗しました: " + detail, "error");
         return false;
@@ -2205,20 +2207,9 @@ window.triggerHeartPop = function(button) {
       return ensureDeviceLinkedForWrite();
     }
     async function verifyListingDocSaved(ref) {
-      try {
-        const verified = await getDocFromServer(ref);
-        if (verified.exists()) return true;
-      } catch (serverErr) {
-        console.warn("getDocFromServer after listing failed, fallback getDoc:", serverErr?.code || serverErr);
-      }
-      try {
-        const fallback = await getDoc(ref);
-        return fallback.exists();
-      } catch (fallbackErr) {
-        console.warn("getDoc fallback after listing failed:", fallbackErr?.code || fallbackErr);
-        // setDoc 自体は成功している想定。弱回線端末で確認だけ落ちても出品成功扱い
-        return true;
-      }
+      // setDoc の await 成功＝サーバー受理済み。追加の getDocFromServer は出品体感を遅くするので省略。
+      if (!ref) return false;
+      return true;
     }
 
     async function logAdminAction(action, target, detail) {
@@ -6527,28 +6518,30 @@ window.login = function() { if (typeof window.loginWithGoogle === "function") re
             thumb: savedThumb,
             imageUrls: imageUrls
           });
+          const photoWrites = [];
           for (let photoIndex = 0; photoIndex < uploadedPhotos.length; photoIndex++) {
             const photoData = uploadedPhotos[photoIndex].full;
             if (!photoData) continue;
-            await addDoc(collection(db, "posts", ref.id, "photos"), sanitizeListingFirestoreData({
+            photoWrites.push(addDoc(collection(db, "posts", ref.id, "photos"), sanitizeListingFirestoreData({
               data: photoData,
               url: photoData,
               order: photoIndex,
               createdAt: serverTimestamp()
-            }));
+            })));
           }
           if (useBundle && uploadedPhotos[0]) {
             const baseData = uploadedPhotos[0].full;
             if (baseData) {
-              await addDoc(collection(db, "posts", ref.id, "photos"), sanitizeListingFirestoreData({
+              photoWrites.push(addDoc(collection(db, "posts", ref.id, "photos"), sanitizeListingFirestoreData({
                 data: baseData,
                 url: baseData,
                 order: -1,
                 role: "base",
                 createdAt: serverTimestamp()
-              }));
+              })));
             }
           }
+          if (photoWrites.length) await Promise.all(photoWrites);
           const vectorSrc = listingPhotoFullForSave(item.photos[0]);
           if (vectorSrc && vectorSrc.startsWith("data:")) enqueuePostImageVector(ref.id, vectorSrc);
           if (item.catalogCardId) {
@@ -6558,35 +6551,8 @@ window.login = function() { if (typeof window.loginWithGoogle === "function") re
         if (typeof window.clearSellListingDraft === "function") {
           window.clearSellListingDraft(window.__editingListingDraftId || "");
         }
-        let campaignAwardedPoints = 0;
-        let campaignClaimFailed = false;
-        let campaignLimitReached = false;
-        try {
-          const { data } = await rewardCalls.claimListingCampaignBonus({ postIds: campaignPostIds });
-          campaignAwardedPoints = Number(data.awardedPoints) || 0;
-          campaignLimitReached = Number(data.limitedCount) > 0;
-          if (Number.isFinite(data.totalPoints)) {
-            userData.points = Number(data.totalPoints);
-            updateBadge();
-            const pointsBalance = document.getElementById("points-balance");
-            if (pointsBalance) pointsBalance.textContent = String(userData.points);
-          }
-        } catch (error) {
-          campaignClaimFailed = true;
-          console.error("Listing campaign bonus claim failed:", error);
-        }
         const postSuccessTitle = items.length > 1 ? `${items.length}件の出品が完了しました` : "出品が完了しました";
-        let postSuccessMsg = "ホームとマイページから確認できます";
-        let toastType = "success";
-        if (campaignAwardedPoints > 0) {
-          postSuccessMsg = `キャンペーン +${campaignAwardedPoints}pt を獲得しました`;
-        } else if (campaignClaimFailed) {
-          postSuccessMsg = "出品は完了しました。キャンペーンポイントだけ確認できませんでした";
-          toastType = "error";
-        } else if (campaignLimitReached) {
-          postSuccessMsg = "本日のポイント上限に達しています";
-          toastType = "info";
-        }
+        const postSuccessMsg = "ホームとマイページから確認できます";
         closePostModal();
         loadPosts(true);
         switchTab("home");
@@ -6595,11 +6561,25 @@ window.login = function() { if (typeof window.loginWithGoogle === "function") re
             postIds: campaignPostIds,
             title: postSuccessTitle,
             message: postSuccessMsg,
-            toastType
+            toastType: "success"
           });
         } else {
-          showToast(`${postSuccessTitle}。${postSuccessMsg}`, toastType, { durationMs: 5200 });
+          showToast(`${postSuccessTitle}。${postSuccessMsg}`, "success", { durationMs: 5200 });
         }
+        // キャンペーン付与は出品完了後に非同期（体感速度を優先）
+        rewardCalls.claimListingCampaignBonus({ postIds: campaignPostIds }).then(({ data }) => {
+          const awarded = Number(data.awardedPoints) || 0;
+          if (Number.isFinite(data.totalPoints)) {
+            userData.points = Number(data.totalPoints);
+            updateBadge();
+            const pointsBalance = document.getElementById("points-balance");
+            if (pointsBalance) pointsBalance.textContent = String(userData.points);
+          }
+          if (awarded > 0) showToast(`キャンペーン +${awarded}pt を獲得しました`, "success");
+          else if (Number(data.limitedCount) > 0) showToast("本日のポイント上限に達しています", "info");
+        }).catch((error) => {
+          console.error("Listing campaign bonus claim failed:", error);
+        });
       } catch (error) {
         console.error("submitPost failed:", error);
         const code = error && error.code ? String(error.code) : "";
