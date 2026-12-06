@@ -9848,15 +9848,23 @@ window.renderHomeThemeSections = function(entries, cardHtmlById) {
       if (!groupEl || !memberEl) return;
       const rawGroup = String(groupEl.value || "").trim();
       const group = rawGroup ? (window.normalizeKpopGroup?.(rawGroup) || rawGroup) : "";
-      const members = group && typeof window.getKpopGroupMembers === "function"
-        ? window.getKpopGroupMembers(group)
-        : [];
+      let members = [];
+      if (group && typeof window.getKpopGroupMembers === "function") {
+        members = window.getKpopGroupMembers(group) || [];
+      } else if (group && window.KPOP_GROUP_MEMBERS && typeof window.KPOP_GROUP_MEMBERS === "object") {
+        members = window.KPOP_GROUP_MEMBERS[group] || [];
+      }
       const keep = String(selectedMember || memberEl.value || "").trim();
       memberEl.innerHTML = `<option value="">未設定</option>` + members.map((member) =>
         `<option value="${escapeHtml(member)}"${member === keep ? " selected" : ""}>${escapeHtml(member)}</option>`
       ).join("");
       if (keep && members.includes(keep)) memberEl.value = keep;
-      else memberEl.value = "";
+      else if (keep) {
+        memberEl.insertAdjacentHTML("beforeend", `<option value="${escapeHtml(keep)}" selected>${escapeHtml(keep)}</option>`);
+        memberEl.value = keep;
+      } else {
+        memberEl.value = "";
+      }
       memberEl.disabled = !group;
     };
 
@@ -9864,7 +9872,16 @@ window.renderHomeThemeSections = function(entries, cardHtmlById) {
       const groupEl = document.getElementById("profile-oshi-group");
       const memberEl = document.getElementById("profile-oshi-member");
       if (!groupEl || !memberEl) return;
-      const groups = Array.isArray(window.KPOP_GROUPS) ? window.KPOP_GROUPS.slice() : [];
+      let groups = [];
+      try {
+        if (typeof window.getKpopGroupChoices === "function") {
+          groups = window.getKpopGroupChoices().slice();
+        }
+      } catch (_) {}
+      if (!groups.length && Array.isArray(window.KPOP_GROUPS)) groups = window.KPOP_GROUPS.slice();
+      if (!groups.length && Array.isArray(window.KPOP_GROUP_CATEGORIES)) {
+        groups = window.KPOP_GROUP_CATEGORIES.flatMap((category) => Array.isArray(category?.groups) ? category.groups : []);
+      }
       const selectedRaw = String(oshiGroup || "").trim();
       const selected = selectedRaw ? (window.normalizeKpopGroup?.(selectedRaw) || selectedRaw) : "";
       if (selected && !groups.includes(selected)) groups.unshift(selected);

@@ -4198,7 +4198,7 @@ html.kp-ptr-pulling body {
   <script src="./js/kpop-groups.js?v=20261206-single-refresh"></script>
   <script src="./js/itunes-albums.js?v=20261206-post-text-albums"></script>
   <script src="./js/listing-persist.js?v=20261206-listing-points"></script>
-  <script type="module" src="./js/app-main.js?v=20261207-profile-owned-cards"></script>
+  <script type="module" src="./js/app-main.js?v=20261207-profile-oshi-options"></script>
   <script type="module" src="./js/guest-login-screen.js?v=20261206-splash-suck"></script>
 
   <div id="xlogin-help-modal" class="hidden fixed inset-0 z-[10040] modal-backdrop items-end sm:items-center justify-center p-3" style="padding-top: max(12px, env(safe-area-inset-top)); padding-bottom: max(12px, env(safe-area-inset-bottom));" onclick="if(event.target===this) closeGoogleLoginHelp()">
@@ -7172,6 +7172,13 @@ window.ILLIT_CARD_ALBUMS = ILLIT_CARD_ALBUMS;
       pendingProfilePhoto = null;
       document.getElementById("profile-nickname").value = s.nickname || getMyDisplayName();
       document.getElementById("profile-bio").value = s.bio || "";
+      const snsX = document.getElementById("profile-sns-x");
+      const snsIg = document.getElementById("profile-sns-instagram");
+      if (snsX) snsX.value = s.xId || s.twitter || s.xUsername || "";
+      if (snsIg) snsIg.value = s.instagram || "";
+      if (typeof window.fillProfileOshiFields === "function") {
+        window.fillProfileOshiFields(s.oshiGroup || "", s.oshiMember || "");
+      }
       const pp = document.getElementById("profile-paypay"); if (pp) pp.value = s.paypay || "";
       document.getElementById("profile-name").value = s.name || getMyDisplayName();
       document.getElementById("profile-zip").value = s.zip || "";
@@ -7230,9 +7237,22 @@ window.ILLIT_CARD_ALBUMS = ILLIT_CARD_ALBUMS;
         if (!shippingPatch.name || !shippingPatch.zip || !shippingPatch.address1) return /* alert hidden */ console.log("お名前・郵便番号・住所は必須です。");
         if (!/^\d{3}-?\d{4}$/.test(shippingPatch.zip)) return /* alert hidden */ console.log("郵便番号は7桁の数字で入力してください。（例: 123-4567）");
       } else if (profileSection === "basic") {
+        const snsX = document.getElementById("profile-sns-x");
+        const snsIg = document.getElementById("profile-sns-instagram");
+        const oshiGroupEl = document.getElementById("profile-oshi-group");
+        const oshiMemberEl = document.getElementById("profile-oshi-member");
+        const rawOshiGroup = String(oshiGroupEl?.value || "").trim();
+        const oshiGroup = rawOshiGroup
+          ? (window.normalizeKpopGroup?.(rawOshiGroup) || rawOshiGroup).slice(0, 40)
+          : "";
+        const oshiMember = oshiGroup ? String(oshiMemberEl?.value || "").trim().slice(0, 40) : "";
         p = {
           nickname: document.getElementById("profile-nickname").value.trim(),
-          bio: document.getElementById("profile-bio").value.trim().slice(0, 500)
+          bio: document.getElementById("profile-bio").value.trim().slice(0, 500),
+          xId: snsX ? snsX.value.trim().replace(/^@/, "") : (prev.xId || ""),
+          instagram: snsIg ? snsIg.value.trim().replace(/^@/, "") : (prev.instagram || ""),
+          oshiGroup,
+          oshiMember
         };
         if (pendingProfilePhoto !== null) {
           p.photo = pendingProfilePhoto; // "" の場合は写真削除
