@@ -136,13 +136,14 @@
       mode: ["give", "want", "combined"].includes(binderData.mode) ? binderData.mode : "give",
       cardCount: countCards(binderData),
       locked: Boolean(binderData.locked),
+      exportedAt: Number(binderData.exportedAt) || 0,
       createdAt: Number(binderData.createdAt) || Number(binderData.updatedAt) || Date.now(),
       updatedAt: Number(binderData.updatedAt) || Date.now()
     };
   }
 
   function isBinderLocked(binderData = data) {
-    return Boolean(binderData?.locked);
+    return Boolean(binderData?.locked) || Number(binderData?.exportedAt) > 0;
   }
 
   function maxBindersForListings(listings, guest = !isLoggedIn()) {
@@ -317,19 +318,39 @@
     try { localStorage.removeItem(overageKey()); } catch (error) {}
   }
 
+  function isExportedBinder(itemOrId) {
+    if (!itemOrId) return false;
+    if (typeof itemOrId === "object") {
+      return Boolean(itemOrId.locked) || Number(itemOrId.exportedAt) > 0;
+    }
+    const id = String(itemOrId);
+    const fromIndex = library.find((item) => item.id === id);
+    if (fromIndex && (Boolean(fromIndex.locked) || Number(fromIndex.exportedAt) > 0)) return true;
+    try {
+      const raw = JSON.parse(localStorage.getItem(binderStoreKey(id)) || "null");
+      return Boolean(raw?.locked) || Number(raw?.exportedAt) > 0;
+    } catch (error) {
+      return Boolean(fromIndex?.locked);
+    }
+  }
+
   function pruneNewestBinders(maxKeep) {
     loadLibrary();
     const keep = Math.max(0, Number(maxKeep) || 0);
     if (library.length <= keep) return 0;
-    const newestFirst = [...library].sort((a, b) => {
-      const aCreated = Number(a.createdAt) || Number(a.updatedAt) || 0;
-      const bCreated = Number(b.createdAt) || Number(b.updatedAt) || 0;
-      return bCreated - aCreated;
-    });
+    // 出力済み（固定）は削除対象外。未出力の新しい冊から削る。
+    const newestFirst = [...library]
+      .filter((item) => !isExportedBinder(item))
+      .sort((a, b) => {
+        const aCreated = Number(a.createdAt) || Number(a.updatedAt) || 0;
+        const bCreated = Number(b.createdAt) || Number(b.updatedAt) || 0;
+        return bCreated - aCreated;
+      });
     let removed = 0;
     while (library.length > keep && newestFirst.length) {
       const victim = newestFirst.shift();
       if (!victim?.id) continue;
+      if (isExportedBinder(victim)) continue;
       const wasActive = activeBinderId === victim.id;
       removeLibraryEntry(victim.id);
       if (wasActive) {
@@ -515,6 +536,7 @@
           mode: item.mode,
           cardCount: item.cardCount,
           locked: Boolean(item.locked),
+          exportedAt: Number(item.exportedAt) || 0,
           createdAt: Number(item.createdAt) || Number(item.updatedAt) || Date.now(),
           updatedAt: item.updatedAt
         }))
@@ -570,6 +592,7 @@
             mode: ["give", "want", "combined"].includes(item.mode) ? item.mode : "give",
             cardCount: Math.max(0, Number(item.cardCount) || 0),
             locked: Boolean(item.locked),
+            exportedAt: Number(item.exportedAt) || 0,
             createdAt: Number(item.createdAt) || Number(item.updatedAt) || Date.now(),
             updatedAt: Number(item.updatedAt) || Date.now()
           }))
@@ -875,7 +898,9 @@
             </span>
           </span>
         </button>
-        <button type="button" class="digital-binder-library-delete" data-action="delete-binder" data-id="${escapeHtml(item.id)}" aria-label="バインダーを削除">削除</button>
+        ${item.locked
+          ? `<span class="digital-binder-library-locked-note" title="出力済みのバインダーは削除できません">削除不可</span>`
+          : `<button type="button" class="digital-binder-library-delete" data-action="delete-binder" data-id="${escapeHtml(item.id)}" aria-label="バインダーを削除">削除</button>`}
       </article>`;
     }).join("");
   }
@@ -1221,7 +1246,17 @@
 
   window.deleteDigitalBinderById = function (binderId) {
     if (!binderId) return;
+    loadLibrary();
+    if (isExportedBinder(binderId)) {
+      notify("出力済みのバインダーは削除できません", "info");
+      return;
+    }
     if (!window.confirm("このバインダーを削除しますか？この操作は取り消せません。")) return;
+    // 確認中に出力された場合も守る
+    if (isExportedBinder(binderId)) {
+      notify("出力済みのバインダーは削除できません", "info");
+      return;
+    }
     removeLibraryEntry(binderId);
     if (activeBinderId === binderId) {
       activeBinderId = "";

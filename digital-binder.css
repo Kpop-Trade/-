@@ -240,6 +240,21 @@
   font-weight: 800;
 }
 
+.digital-binder-library-locked-note {
+  align-self: center;
+  min-height: 40px;
+  margin-right: 10px;
+  padding: 8px 12px;
+  border: 1px solid #e8e0ef;
+  border-radius: 12px;
+  background: #f7f4fa;
+  color: #8b7a96;
+  font-size: 12px;
+  font-weight: 800;
+  display: inline-flex;
+  align-items: center;
+}
+
 .digital-binder-create-btn {
   width: 100%;
   min-height: 52px;
