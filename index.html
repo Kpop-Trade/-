@@ -48,7 +48,7 @@
   <script src="./js/tailwind-config.js?v=20261206-brand-palette"></script>
   <link rel="stylesheet" href="./styles.css?v=20261206-drafts-nav">
   <link rel="stylesheet" href="./liquid-glass.css?v=20261206-brand-palette">
-  <link rel="stylesheet" href="./mycards-binder.css?v=20261206-binder-hub">
+  <link rel="stylesheet" href="./mycards-binder.css?v=20261206-owner-rank">
   <link rel="stylesheet" href="./digital-binder.css?v=20261206-binder-hub">
   <link rel="stylesheet" href="./binder-hub.css?v=20261206-binder-hub">
   <link rel="stylesheet" href="./kpop-groups.css?v=20261206-hide-group-bar">
@@ -2392,6 +2392,13 @@ html.kp-ptr-pulling body {
         <div id="mycards-own-rate" class="hidden" aria-hidden="true"></div>
 
         <div id="mycards-progress" class="binder-progress-card"></div>
+        <section class="mycards-ranking-card" aria-label="所持トレカ数ランキング">
+          <div class="flex items-center justify-between gap-2 mb-1.5">
+            <h3 class="text-[12px] font-extrabold text-gray-800">所持トレカ数ランキング</h3>
+            <button type="button" class="text-[10px] font-bold text-[#DE587C]" onclick="window.refreshOwnedCardRanking && window.refreshOwnedCardRanking(true)">更新</button>
+          </div>
+          <div id="mycards-owned-ranking" class="mycards-ranking-list"><div class="text-[11px] text-gray-500 text-center py-3">読み込み中...</div></div>
+        </section>
         <div id="mycards-list" class="space-y-2"></div>
         <button type="button" onclick="openAddCustomCard()" class="w-full text-[13px] font-bold text-indigo-700 bg-white border border-indigo-100 rounded-xl py-3 shadow-sm">＋ トレカを追加</button>
       </div>
@@ -2404,6 +2411,13 @@ html.kp-ptr-pulling body {
           <p class="text-[11px] text-gray-500">公開すると、プロフィールや共有リンクから所持状況を見られるようになります。</p>
         </div>
         <div id="mycards-share-stats" class="text-xs text-gray-700 space-y-1"></div>
+        <section class="mycards-ranking-card" aria-label="所持トレカ数ランキング">
+          <div class="flex items-center justify-between gap-2 mb-1.5">
+            <h3 class="text-[12px] font-extrabold text-gray-800">所持トレカ数ランキング</h3>
+            <button type="button" class="text-[10px] font-bold text-[#DE587C]" onclick="window.refreshOwnedCardRanking && window.refreshOwnedCardRanking(true)">更新</button>
+          </div>
+          <div id="mycards-owned-ranking-share" class="mycards-ranking-list"><div class="text-[11px] text-gray-500 text-center py-3">読み込み中...</div></div>
+        </section>
       <div id="mycards-pie-charts" class="mt-3"></div>
         <button onclick="shareMyCollectionText()" class="w-full bg-black text-white font-medium py-3 rounded-full text-sm shadow-md">𝕏 で所持状況をシェア</button>
         <button onclick="copyMyCollectionLink()" class="w-full bg-white/80 border border-white text-illit-darkPurple font-medium py-2.5 rounded-full text-sm">共有リンクをコピー</button>
@@ -4098,7 +4112,7 @@ html.kp-ptr-pulling body {
   <script src="./js/mycards-binder.js?v=20261121"></script>
   <script src="./js/kpop-groups.js?v=20261206-single-refresh"></script>
   <script src="./js/itunes-albums.js?v=20261206-album-filter-fix"></script>
-  <script type="module" src="./js/app-main.js?v=20261206-itunes-albums"></script>
+  <script type="module" src="./js/app-main.js?v=20261206-owner-rank"></script>
   <script type="module" src="./js/guest-login-screen.js?v=20261206-splash-suck"></script>
 
   <div id="xlogin-help-modal" class="hidden fixed inset-0 z-[10040] modal-backdrop items-end sm:items-center justify-center p-3" style="padding-top: max(12px, env(safe-area-inset-top)); padding-bottom: max(12px, env(safe-area-inset-bottom));" onclick="if(event.target===this) closeGoogleLoginHelp()">

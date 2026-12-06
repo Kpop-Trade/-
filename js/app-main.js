@@ -2136,6 +2136,7 @@ window.triggerHeartPop = function(button) {
         renderTodoListIfOpen();
         if (!document.getElementById("wallet-modal").classList.contains("hidden")) renderWallet();
         if (!document.getElementById("notifications-modal").classList.contains("hidden")) renderNotificationsList();
+        try { syncOwnedCardRanking(); } catch (_) {}
         // 公開プロフィールから配送先PIIを分離し、非公開サブコレクションをローカルへマージ
         (async () => {
           try {
@@ -13580,6 +13581,10 @@ window.openAzukariApp = function() {
             kpopGroup: String(raw.kpopGroup || "ILLIT"),
             source: "binder-export",
             binderId: String(raw.binderId || ""),
+            createdBy: String(raw.createdBy || raw.ownerUid || ""),
+            ownerUid: String(raw.ownerUid || raw.createdBy || ""),
+            ownerName: String(raw.ownerName || ""),
+            ownerPhoto: String(raw.ownerPhoto || ""),
             admin: false
           };
           if (!seen.has(card.id)) {
@@ -13719,6 +13724,10 @@ window.openAzukariApp = function() {
             source: "binder-export",
             binderId: String(binderData.id || ""),
             photoUrl: cleanDataUrl || wmDataUrl,
+            createdBy: currentUser.uid,
+            ownerUid: currentUser.uid,
+            ownerName: getMyDisplayName(),
+            ownerPhoto: getMyProfilePhoto(),
             admin: false
           };
           if (!(catalogCardsCache || []).some((card) => String(card.id) === cardId)) {
@@ -18342,6 +18351,136 @@ window.buildAndDownloadCardPackZip = async function() {
       if (s === "owned") return 1;
       return 0;
     }
+    function countOwnedCards(map) {
+      const source = map || userData.myCards || {};
+      let total = 0;
+      Object.keys(source).forEach((cardId) => {
+        const status = source[cardId];
+        if (typeof status === "number" && status > 0) total += Math.floor(status);
+        else if (status === "owned") total += 1;
+      });
+      return total;
+    }
+    function isUserRegisteredCard(card) {
+      if (!card) return false;
+      if (card.custom || card.source === "binder-export") return true;
+      if (card.staticPack || card.admin) return false;
+      return !!(card.ownerUid || card.createdBy || card.ownerName || card.ownerPhoto);
+    }
+    function getCardOwnerMeta(card) {
+      if (!card) return { uid: "", name: "", photo: "" };
+      const selfUid = currentUser?.uid || "";
+      const ownerUid = String(card.ownerUid || card.createdBy || "");
+      if (card.custom || (selfUid && ownerUid && ownerUid === selfUid)) {
+        return {
+          uid: selfUid,
+          name: getMyDisplayName(),
+          photo: getMyProfilePhoto()
+        };
+      }
+      let photo = String(card.ownerPhoto || "");
+      let name = String(card.ownerName || "");
+      if ((!photo || !name) && ownerUid && Array.isArray(allPosts)) {
+        const hit = allPosts.find((post) => post && post.userId === ownerUid && (post.userPhoto || post.userName));
+        if (hit) {
+          if (!photo) photo = String(hit.userPhoto || "");
+          if (!name) name = String(hit.userName || "");
+        }
+      }
+      return { uid: ownerUid, name: name || "ユーザー", photo };
+    }
+    async function syncOwnedCardRanking() {
+      if (!currentUser?.uid) return;
+      try {
+        const ownedCount = countOwnedCards(userData.myCards);
+        await setDoc(doc(db, "collectionRankings", currentUser.uid), {
+          uid: currentUser.uid,
+          displayName: String(getMyDisplayName() || "ユーザー").slice(0, 80),
+          photoURL: String(getMyProfilePhoto() || "").slice(0, 2000),
+          ownedCount,
+          public: !!userData.collectionPublic,
+          updatedAt: serverTimestamp()
+        }, { merge: true });
+      } catch (error) {
+        console.warn("owned card ranking sync skipped:", error?.code || error);
+      }
+    }
+    window.syncOwnedCardRanking = syncOwnedCardRanking;
+
+    let _collectionRankingCache = null;
+    let _collectionRankingPromise = null;
+    async function loadCollectionRankings(force = false) {
+      if (!force && Array.isArray(_collectionRankingCache)) return _collectionRankingCache;
+      if (!force && _collectionRankingPromise) return _collectionRankingPromise;
+      _collectionRankingPromise = (async () => {
+        try {
+          const snap = await getDocs(query(
+            collection(db, "collectionRankings"),
+            orderBy("ownedCount", "desc"),
+            limit(30)
+          ));
+          const rows = [];
+          snap.forEach((docSnap) => {
+            const raw = docSnap.data() || {};
+            const ownedCount = Math.max(0, Math.floor(Number(raw.ownedCount) || 0));
+            if (ownedCount <= 0) return;
+            rows.push({
+              uid: String(raw.uid || docSnap.id),
+              displayName: String(raw.displayName || "ユーザー").slice(0, 80),
+              photoURL: String(raw.photoURL || ""),
+              ownedCount,
+              public: raw.public !== false
+            });
+          });
+          _collectionRankingCache = rows;
+          return rows;
+        } catch (error) {
+          console.warn("collection rankings load skipped:", error?.code || error);
+          _collectionRankingCache = _collectionRankingCache || [];
+          return _collectionRankingCache;
+        } finally {
+          _collectionRankingPromise = null;
+        }
+      })();
+      return _collectionRankingPromise;
+    }
+
+    function renderOwnedCardRanking(rows) {
+      const hosts = [
+        document.getElementById("mycards-owned-ranking"),
+        document.getElementById("mycards-owned-ranking-share")
+      ].filter(Boolean);
+      if (!hosts.length) return;
+      const list = Array.isArray(rows) ? rows.slice(0, 20) : [];
+      const myUid = currentUser?.uid || "";
+      const html = !list.length
+        ? `<div class="text-[11px] text-gray-500 text-center py-3">まだランキングデータがありません。<br>所持登録するとここに反映されます。</div>`
+        : `<ol class="space-y-1.5">${list.map((row, index) => {
+          const rank = index + 1;
+          const isMe = myUid && row.uid === myUid;
+          const photo = row.photoURL
+            ? `<img src="${escapeHtml(row.photoURL)}" alt="" class="w-8 h-8 rounded-full object-cover border border-white shadow-sm" onerror="this.remove()">`
+            : `<span class="w-8 h-8 rounded-full bg-gray-200 text-[12px] flex items-center justify-center">👤</span>`;
+          const openProfile = row.uid
+            ? `onclick="window.openUserProfile && window.openUserProfile('${escapeHtml(row.uid)}', '${escapeHtml(row.displayName)}', '${escapeHtml(row.photoURL || "")}')"`
+            : "";
+          return `<li class="flex items-center gap-2 rounded-xl px-2 py-1.5 ${isMe ? "bg-pink-50 border border-pink-200" : "bg-white/80 border border-white"}">
+            <span class="w-6 text-center text-[12px] font-black ${rank <= 3 ? "text-[#DE587C]" : "text-gray-500"}">${rank}</span>
+            <button type="button" class="flex items-center gap-2 min-w-0 flex-1 text-left" ${openProfile}>
+              ${photo}
+              <span class="min-w-0 flex-1 truncate text-[12px] font-bold text-gray-800">${escapeHtml(row.displayName)}${isMe ? "（あなた）" : ""}</span>
+            </button>
+            <span class="shrink-0 text-[12px] font-extrabold text-gray-900">${row.ownedCount.toLocaleString("ja-JP")}<span class="text-[10px] font-bold text-gray-500">枚</span></span>
+          </li>`;
+        }).join("")}</ol>`;
+      hosts.forEach((host) => { host.innerHTML = html; });
+    }
+
+    window.refreshOwnedCardRanking = async function(force = false) {
+      try { await syncOwnedCardRanking(); } catch (_) {}
+      const rows = await loadCollectionRankings(force);
+      renderOwnedCardRanking(rows);
+    };
     function encodeOwnedCount(n) {
       const c = Math.max(0, Math.floor(Number(n) || 0));
       if (c <= 0) return null;
@@ -18471,6 +18610,7 @@ window.buildAndDownloadCardPackZip = async function() {
       const pub = document.getElementById("mycards-public");
       if (pub) pub.checked = !!userData.collectionPublic;
       renderMyCardsShareStats();
+      try { window.refreshOwnedCardRanking?.(); } catch (_) {}
     }
     window.openMyCardsPage = openMyCardsPage;
 
@@ -18522,6 +18662,7 @@ window.buildAndDownloadCardPackZip = async function() {
       const pub = document.getElementById("mycards-public");
       if (pub) pub.checked = !!userData.collectionPublic;
       renderMyCardsShareStats();
+      try { window.refreshOwnedCardRanking?.(); } catch (_) {}
     };
     window.setMyCardsTab = function(tab) {
       myCardsTab = tab;
@@ -18532,6 +18673,23 @@ window.buildAndDownloadCardPackZip = async function() {
       document.getElementById("mycards-tab-own").className = tab === "own" ? active : normal;
       document.getElementById("mycards-tab-share").className = tab === "share" ? active : normal;
       if (tab === "share") renderMyCardsShareStats();
+      try { window.refreshOwnedCardRanking?.(tab === "share"); } catch (_) {}
+    };
+    window.toggleCollectionPublic = async function(checked) {
+      if (!currentUser) return;
+      userData.collectionPublic = !!checked;
+      try {
+        await saveUserData({ collectionPublic: !!checked });
+        await syncOwnedCardRanking();
+        window.refreshOwnedCardRanking?.(true);
+        showToast(checked ? "コレクションを公開しました" : "コレクションを非公開にしました", "success");
+      } catch (error) {
+        console.error("collectionPublic save failed:", error);
+        userData.collectionPublic = !checked;
+        const pub = document.getElementById("mycards-public");
+        if (pub) pub.checked = !checked;
+        showToast("公開設定の保存に失敗しました", "error");
+      }
     };
     window.toggleMyCardsPicker = function(which) {
       const album = document.getElementById("mycards-album-tabs");
@@ -18750,18 +18908,25 @@ window.buildAndDownloadCardPackZip = async function() {
             const nameLabel = window.normalizeKpopMember?.(myCardsGroup, String(c.member || "").split(/[ (]/)[0]) || String(c.member || "").split(/[ (]/)[0] || "";
             const displayName = (userData.myCardDetails || {})[c.id]?.name || c.name;
             const pocketClass = isOwned ? "is-owned" : (isWant ? "is-want" : (isTrade ? "is-trade" : "is-missing"));
+            const owner = isUserRegisteredCard(c) ? getCardOwnerMeta(c) : null;
+            const ownerBadge = owner
+              ? (owner.photo
+                ? `<span class="binder-owner-avatar" title="${escapeHtml(owner.name || "登録ユーザー")}"><img src="${escapeHtml(owner.photo)}" alt="" loading="lazy" decoding="async" onerror="this.parentElement.classList.add('is-fallback');this.remove()"></span>`
+                : `<span class="binder-owner-avatar is-fallback" title="${escapeHtml(owner.name || "登録ユーザー")}">👤</span>`)
+              : "";
             const imgHtml = photo
               ? `<img src="${escapeHtml(photo)}" data-my-toreca-id="${escapeHtml(String(c.id))}" loading="lazy" decoding="async" alt="${escapeHtml(displayName)}" width="110" height="170" style="filter:none;-webkit-filter:none;opacity:1;cursor:pointer;pointer-events:none">`
               : `<div class="binder-fallback"><span>🃏</span><span>${escapeHtml(nameLabel || displayName || "")}</span></div>`;
             const countPill = isOwned && count >= 2
               ? `<span class="binder-count-pill">×${count}</span>`
               : (isOwned ? `<span class="binder-count-pill" style="background:rgba(16,185,129,.9)">✓</span>` : (isWant ? `<span class="binder-count-pill" style="background:rgba(236,72,153,.9)">欲</span>` : (isTrade ? `<span class="binder-count-pill" style="background:rgba(59,130,246,.9)">譲</span>` : `<span class="binder-count-pill" style="background:rgba(0,0,0,.4)">未</span>`)));
-            return `<button type="button" data-card-id="${escapeHtml(String(c.id))}" data-my-toreca-id="${escapeHtml(String(c.id))}" class="binder-pocket ${pocketClass}" style="cursor:pointer" aria-label="${escapeHtml(displayName)}">
+            return `<button type="button" data-card-id="${escapeHtml(String(c.id))}" data-my-toreca-id="${escapeHtml(String(c.id))}" class="binder-pocket ${pocketClass}${owner ? " has-owner" : ""}" style="cursor:pointer" aria-label="${escapeHtml(displayName)}">
               ${isListing ? `<span class="binder-listing-tag">出品中</span>` : ""}
               ${imgHtml}
               ${countPill}
               ${watching ? `<span class="binder-watch-dot">🔔</span>` : ""}
-              ${nameLabel ? `<span class="binder-member-chip">${escapeHtml(nameLabel)}</span>` : ""}
+              ${ownerBadge}
+              ${nameLabel ? `<span class="binder-member-chip${owner ? " with-owner" : ""}">${escapeHtml(nameLabel)}</span>` : ""}
             </button>`;
           }).join("")}
         </div>
@@ -18835,6 +19000,7 @@ window.buildAndDownloadCardPackZip = async function() {
       const displayName = details.name || card.name || "";
       const rarity = details.rarity || card.rarity || card.rare || card.cardRarity || "未登録";
       const registeredDate = details.registeredAt || card.registeredAt || card.createdAt || "";
+      const owner = isUserRegisteredCard(card) ? getCardOwnerMeta(card) : null;
       const dateObject = registeredDate && typeof registeredDate.toDate === "function"
         ? registeredDate.toDate()
         : (typeof registeredDate === "number"
@@ -18856,6 +19022,16 @@ window.buildAndDownloadCardPackZip = async function() {
              <span class="text-4xl mb-1">🃏</span>
              <span class="text-xs text-gray-400">画像未登録</span>
            </div>`;
+      const ownerBlock = owner ? `
+        <button type="button" class="binder-detail-owner" ${owner.uid ? `onclick="window.openUserProfile && window.openUserProfile('${escapeHtml(owner.uid)}', '${escapeHtml(owner.name || "ユーザー")}', '${escapeHtml(owner.photo || "")}')"` : ""}>
+          ${owner.photo
+            ? `<img src="${escapeHtml(owner.photo)}" alt="" class="binder-detail-owner-photo" onerror="this.replaceWith(Object.assign(document.createElement('span'),{className:'binder-detail-owner-photo is-fallback',textContent:'👤'}))">`
+            : `<span class="binder-detail-owner-photo is-fallback">👤</span>`}
+          <span class="min-w-0 text-left">
+            <span class="block text-[10px] font-bold text-gray-500">登録ユーザー</span>
+            <span class="block text-[13px] font-extrabold text-gray-900 truncate">${escapeHtml(owner.name || "ユーザー")}</span>
+          </span>
+        </button>` : "";
 
       const statusBtn = (key, label, activeStyle) => {
         const active = st === key;
@@ -18872,6 +19048,7 @@ window.buildAndDownloadCardPackZip = async function() {
           <div class="text-center space-y-0.5">
             <div class="text-[12px] text-gray-600">${escapeHtml(album.name || "")}${card.member ? "　" + escapeHtml(window.normalizeKpopMember?.(card.kpopGroup || "ILLIT", String(card.member).split(/[ (]/)[0]) || String(card.member).split(/[ (]/)[0]) : ""}</div>
             <h3 class="text-base font-bold text-gray-900">${escapeHtml(displayName)}</h3>
+            ${ownerBlock}
             <div class="pt-0.5"><button type="button" onclick="navigator.clipboard?.writeText('${escapeHtml(card.id)}');this.textContent='ID: ${escapeHtml(card.id)} (コピー済)'" class="inline-block text-[11px] font-mono text-gray-500 bg-gray-100 hover:bg-gray-200 px-2 py-0.5 rounded-md border border-gray-200">ID: ${escapeHtml(card.id)}</button></div>
           </div>
 
@@ -19022,6 +19199,8 @@ window.buildAndDownloadCardPackZip = async function() {
           }
         }
         closeCardDetailModal();
+        syncOwnedCardRanking();
+        window.refreshOwnedCardRanking?.(true);
         showToast(photoDeleteFailed ? "カードは削除しましたが、画像の削除に失敗しました" : "Myトレカから削除しました", photoDeleteFailed ? "error" : "success");
       } catch (error) {
         console.error("Myトレカの削除に失敗しました:", error);
@@ -19061,7 +19240,11 @@ window.buildAndDownloadCardPackZip = async function() {
       renderCardDetailModal();
       renderMyCardsList();
       renderMyCardsShareStats();
-      try { await saveUserData({ myCards: map, myCardDetails: details }); } catch (e) { showToast("保存に失敗しました", "error"); }
+      try {
+        await saveUserData({ myCards: map, myCardDetails: details });
+        syncOwnedCardRanking();
+        window.refreshOwnedCardRanking?.(true);
+      } catch (e) { showToast("保存に失敗しました", "error"); }
     };
 
     window.sellThisCard = async function(cardId) {
@@ -19093,7 +19276,11 @@ window.buildAndDownloadCardPackZip = async function() {
       renderCardDetailModal();
       renderMyCardsList();
       renderMyCardsShareStats();
-      try { await saveUserData({ myCards: map, myCardDetails: details }); } catch (e) { showToast("保存に失敗しました", "error"); }
+      try {
+        await saveUserData({ myCards: map, myCardDetails: details });
+        syncOwnedCardRanking();
+        window.refreshOwnedCardRanking?.(true);
+      } catch (e) { showToast("保存に失敗しました", "error"); }
     };
 
     window.closeBinderShareModal = function() {
@@ -19502,7 +19689,10 @@ window.buildAndDownloadCardPackZip = async function() {
         itunesCollectionId: itunesAlbum?.collectionId || "",
         itunesArtworkUrl: itunesAlbum?.artworkUrl || "",
         kpopGroup,
-        custom: true
+        custom: true,
+        ownerUid: currentUser.uid,
+        ownerName: getMyDisplayName(),
+        ownerPhoto: getMyProfilePhoto()
       };
       const list = [...(userData.customCards || []), card];
       const cards = { ...(userData.myCards || {}), [id]: status };
@@ -19528,6 +19718,8 @@ window.buildAndDownloadCardPackZip = async function() {
         renderMyCardsMemberTabs();
         renderMyCardsList();
         renderMyCardsShareStats();
+        syncOwnedCardRanking();
+        window.refreshOwnedCardRanking?.(true);
         showToast("トレカを登録しました", "success");
       } catch (error) {
         console.error("カスタムトレカの保存に失敗しました:", error);

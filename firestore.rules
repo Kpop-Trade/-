@@ -1590,6 +1590,28 @@ service cloud.firestore {
       allow write: if isAdmin();
     }
 
+    // 所持トレカ数ランキング（公開プロフィール相当の集計）
+    match /collectionRankings/{uid} {
+      allow read: if true;
+      allow create, update: if isSignedIn()
+        && request.auth.uid == uid
+        && isNotSuspended()
+        && request.resource.data.keys().hasOnly([
+          'uid', 'displayName', 'photoURL', 'ownedCount', 'updatedAt', 'public'
+        ])
+        && request.resource.data.uid == uid
+        && request.resource.data.displayName is string
+        && request.resource.data.displayName.size() <= 80
+        && request.resource.data.photoURL is string
+        && request.resource.data.photoURL.size() <= 2000
+        && request.resource.data.ownedCount is int
+        && request.resource.data.ownedCount >= 0
+        && request.resource.data.ownedCount <= 100000
+        && request.resource.data.updatedAt is timestamp
+        && request.resource.data.public is bool;
+      allow delete: if isSignedIn() && (request.auth.uid == uid || isAdmin());
+    }
+
     match /cardVectors/{id} {
       allow read: if true;
       allow write: if false;

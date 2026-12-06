@@ -3092,6 +3092,14 @@ exports.registerBinderExportCard = onCall({
   const cardRef = db.collection("cardCatalog").doc();
   const cardId = cardRef.id;
   const cardName = title || member || "バインダー登録カード";
+  let ownerName = "";
+  let ownerPhoto = "";
+  try {
+    const userSnap = await db.collection("users").doc(uid).get();
+    const profile = (userSnap.exists ? (userSnap.data() || {}).profile : null) || {};
+    ownerName = String(profile.nickname || profile.name || "").trim().slice(0, 80);
+    ownerPhoto = String(profile.photoURL || profile.photoUrl || profile.avatarUrl || "").trim().slice(0, 2000);
+  } catch (_) {}
 
   const batch = db.batch();
   batch.set(cardRef, {
@@ -3104,7 +3112,10 @@ exports.registerBinderExportCard = onCall({
     binderCardId,
     binderSourceKey,
     createdAt: FV.serverTimestamp(),
-    createdBy: uid
+    createdBy: uid,
+    ownerUid: uid,
+    ownerName,
+    ownerPhoto
   });
   batch.set(db.collection("cardPhotos").doc(cardId), {
     data: photoData,
