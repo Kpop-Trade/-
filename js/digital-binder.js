@@ -4,6 +4,40 @@
   const STORE_PREFIX = "kpop-trade-digital-binder-v1:";
   const INDEX_PREFIX = "kpop-trade-digital-binder-index-v1:";
   const PAGE_SIZE = 9;
+  // Standard trading-card proportion (approx. 63×88 mm).
+  const CARD_RATIO = 63 / 88;
+  const WIZARD_STEPS = [
+    {
+      id: "group",
+      short: "グループ",
+      title: "グループを選んでください",
+      hint: "このバインダーでまとめるK-POPグループを1つ選びます。あとから変更もできます。"
+    },
+    {
+      id: "title",
+      short: "タイトル",
+      title: "タイトルをつけてください",
+      hint: "例：ILLIT 交換リスト / 会場手渡しOK。X投稿画像にも表示されます。"
+    },
+    {
+      id: "theme",
+      short: "カラー",
+      title: "テーマカラーを選んでください",
+      hint: "バインダーの雰囲気に合う色を選ぶと、画面とX投稿画像の色味が揃います。"
+    },
+    {
+      id: "mode",
+      short: "譲/求",
+      title: "譲るのか、求めるのかを選んでください",
+      hint: "「譲」は手持ちカード、「求」は欲しいカード、「まとめ」は両方を1冊にします。"
+    },
+    {
+      id: "photos",
+      short: "写真",
+      title: "写真を登録してください",
+      hint: "トレカをガイド枠で撮影するか、アルバムから追加してください。いま追加しなくても、あとからいつでも追加できます。"
+    }
+  ];
   const THEMES = {
     white: { label: "白", background: "#ffffff", accent: "#2a2430", panel: "#ffffff", coverA: "#ffffff", coverB: "#f3f4f6" },
     pink: { label: "ピンク", background: "#fff5f8", accent: "#de587c", panel: "#fffafd", coverA: "#fcd5e2", coverB: "#de587c" },
@@ -30,6 +64,7 @@
   let listingOptions = [];
   let bulkKind = "give";
   let persistTimer = 0;
+  let wizardStep = 0;
 
   const byId = (id) => document.getElementById(id);
 
@@ -74,13 +109,14 @@
   function defaultData() {
     return {
       id: newId(),
-      title: `${username()} 交換リスト / 会場手渡し・郵送`,
+      title: "",
       group: window.getInitialKpopGroup?.() || "ILLIT",
-      theme: "white",
+      theme: "pink",
       mode: "give",
       pages: { give: 0, want: 0 },
       pageCounts: { give: 1, want: 1 },
       lists: { give: [], want: [] },
+      setupComplete: false,
       updatedAt: Date.now()
     };
   }
@@ -201,6 +237,8 @@
         give,
         want
       },
+      // Existing binders are treated as already set up.
+      setupComplete: stored.setupComplete !== false,
       updatedAt: Number(stored.updatedAt) || Date.now()
     };
   }
@@ -490,17 +528,215 @@
     renderLibrary();
   }
 
+  function isWizardActive() {
+    return !!data && data.setupComplete === false;
+  }
+
+  function setWizardChrome(active) {
+    byId("digital-binder-wizard")?.classList.toggle("hidden", !active);
+    byId("digital-binder-editor-content")?.classList.toggle("hidden", active);
+    byId("digital-binder-footer")?.classList.toggle("hidden", active);
+    byId("digital-binder-owner")?.classList.toggle("hidden", active);
+  }
+
+  function renderWizardProgress() {
+    const host = byId("digital-binder-wizard-progress");
+    if (!host) return;
+    host.innerHTML = WIZARD_STEPS.map((step, index) => {
+      const num = index + 1;
+      const state = num < wizardStep ? "is-done" : num === wizardStep ? "is-current" : "";
+      return `<li class="digital-binder-wizard-step ${state}" aria-current="${num === wizardStep ? "step" : "false"}">
+        <span class="digital-binder-wizard-step-dot">${num < wizardStep ? "✓" : num}</span>
+        <span class="digital-binder-wizard-step-label">${escapeHtml(step.short)}</span>
+      </li>`;
+    }).join("");
+  }
+
+  function renderWizardBody() {
+    const body = byId("digital-binder-wizard-body");
+    const step = WIZARD_STEPS[wizardStep - 1];
+    if (!body || !step || !data) return;
+    if (step.id === "group") {
+      body.innerHTML = `
+        <label class="digital-binder-label" for="digital-binder-wizard-group">グループを選択してください</label>
+        <select id="digital-binder-wizard-group" class="digital-binder-text-input">${window.getKpopGroupOptionsHtml?.(data.group) || '<option value="ILLIT">ILLIT</option>'}</select>
+        <p class="digital-binder-helper">推しグループを選ぶと、あとからの整理がしやすくなります。</p>`;
+      const select = byId("digital-binder-wizard-group");
+      if (select) select.value = data.group;
+      return;
+    }
+    if (step.id === "title") {
+      body.innerHTML = `
+        <label class="digital-binder-label" for="digital-binder-wizard-title-input">タイトルを入力してください</label>
+        <input id="digital-binder-wizard-title-input" class="digital-binder-text-input" maxlength="60" placeholder="例：ILLIT 交換リスト / 会場手渡しOK" value="${escapeHtml(data.title || "")}">
+        <p class="digital-binder-helper">わかりやすい名前にすると、あとで探しやすくなります。</p>`;
+      requestAnimationFrame(() => byId("digital-binder-wizard-title-input")?.focus({ preventScroll: true }));
+      return;
+    }
+    if (step.id === "theme") {
+      body.innerHTML = `
+        <p class="digital-binder-label">好きなテーマカラーを選んでください</p>
+        <div class="digital-binder-theme-row" role="group" aria-label="テーマカラー">
+          ${Object.keys(THEMES).map((key) => `
+            <button type="button" data-theme="${key}" data-wizard-theme="${key}" class="${data.theme === key ? "is-active" : ""}">
+              <span class="digital-binder-theme-swatch" aria-hidden="true"></span>${escapeHtml(THEMES[key].label)}
+            </button>`).join("")}
+        </div>`;
+      return;
+    }
+    if (step.id === "mode") {
+      body.innerHTML = `
+        <p class="digital-binder-label">このバインダーの用途を選んでください</p>
+        <div class="digital-binder-wizard-mode-grid" role="radiogroup" aria-label="譲・求">
+          <button type="button" data-wizard-mode="give" class="digital-binder-wizard-mode ${data.mode === "give" ? "is-active" : ""}" aria-pressed="${data.mode === "give"}">
+            <strong>💝 譲</strong>
+            <span>手持ち・交換できるカードをまとめます</span>
+          </button>
+          <button type="button" data-wizard-mode="want" class="digital-binder-wizard-mode ${data.mode === "want" ? "is-active" : ""}" aria-pressed="${data.mode === "want"}">
+            <strong>💫 求</strong>
+            <span>欲しいカードのウィッシュリストにします</span>
+          </button>
+          <button type="button" data-wizard-mode="combined" class="digital-binder-wizard-mode ${data.mode === "combined" ? "is-active" : ""}" aria-pressed="${data.mode === "combined"}">
+            <strong>📒 まとめ</strong>
+            <span>譲と求を1冊にまとめて管理します</span>
+          </button>
+        </div>`;
+      return;
+    }
+    const photoKind = data.mode === "want" ? "want" : "give";
+    const count = data.lists[photoKind].filter(Boolean).length
+      + (data.mode === "combined" ? data.lists.want.filter(Boolean).length : 0);
+    body.innerHTML = `
+      <p class="digital-binder-label">トレカ写真を追加してください</p>
+      <div class="digital-binder-wizard-photo-actions">
+        <button type="button" class="digital-binder-primary" onclick="window.digitalBinderOpenGuideCam('${photoKind}')">📷 ガイド枠カメラで撮影</button>
+        <button type="button" class="digital-binder-secondary" onclick="window.digitalBinderChoosePhotos('${photoKind}')">アルバムから選ぶ</button>
+        ${data.mode === "combined" ? `<button type="button" class="digital-binder-secondary" onclick="window.digitalBinderChoosePhotos('want')">求の写真も追加</button>` : ""}
+      </div>
+      <p class="digital-binder-helper">登録済み：${count}枚。ガイド枠はトレカサイズ（約63×88）に合わせて切れにくく撮影できます。</p>`;
+  }
+
+  function renderWizard() {
+    if (!isWizardActive()) {
+      setWizardChrome(false);
+      return;
+    }
+    if (!wizardStep) wizardStep = 1;
+    setWizardChrome(true);
+    const step = WIZARD_STEPS[wizardStep - 1];
+    const kicker = byId("digital-binder-wizard-kicker");
+    const title = byId("digital-binder-wizard-title");
+    const hint = byId("digital-binder-wizard-hint");
+    const next = byId("digital-binder-wizard-next");
+    const skip = byId("digital-binder-wizard-skip");
+    const back = byId("digital-binder-wizard-back");
+    if (kicker) kicker.textContent = `ステップ ${wizardStep} / ${WIZARD_STEPS.length}`;
+    if (title) title.textContent = step.title;
+    if (hint) hint.textContent = step.hint;
+    if (next) next.textContent = wizardStep >= WIZARD_STEPS.length ? "作成を完了する" : "次へ";
+    if (skip) skip.classList.toggle("hidden", step.id !== "photos");
+    if (back) back.disabled = wizardStep <= 1;
+    renderWizardProgress();
+    renderWizardBody();
+  }
+
+  function readWizardStepIntoData() {
+    if (!data) return true;
+    const step = WIZARD_STEPS[wizardStep - 1];
+    if (!step) return true;
+    if (step.id === "group") {
+      const select = byId("digital-binder-wizard-group");
+      const value = window.normalizeKpopGroup?.(select?.value) || data.group || "ILLIT";
+      data.group = value;
+      return true;
+    }
+    if (step.id === "title") {
+      const input = byId("digital-binder-wizard-title-input");
+      const value = String(input?.value || "").trim().slice(0, 60);
+      if (!value) {
+        notify("タイトルを入力してください", "info");
+        input?.focus();
+        return false;
+      }
+      data.title = value;
+      return true;
+    }
+    if (step.id === "theme") {
+      if (!THEMES[data.theme]) data.theme = "pink";
+      return true;
+    }
+    if (step.id === "mode") {
+      if (!["give", "want", "combined"].includes(data.mode)) data.mode = "give";
+      return true;
+    }
+    return true;
+  }
+
+  function finishWizard() {
+    if (!data) return;
+    if (!String(data.title || "").trim()) {
+      data.title = `${username()} 交換リスト`;
+    }
+    data.setupComplete = true;
+    wizardStep = 0;
+    persist();
+    setWizardChrome(false);
+    render();
+    notify("バインダーの準備ができました。写真を追加していきましょう", "success");
+  }
+
+  window.digitalBinderWizardNext = function () {
+    if (!isWizardActive()) return;
+    if (!readWizardStepIntoData()) return;
+    persist();
+    if (wizardStep >= WIZARD_STEPS.length) {
+      finishWizard();
+      return;
+    }
+    wizardStep += 1;
+    renderWizard();
+  };
+
+  window.digitalBinderWizardBack = function () {
+    if (!isWizardActive() || wizardStep <= 1) return;
+    readWizardStepIntoData();
+    persist();
+    wizardStep -= 1;
+    renderWizard();
+  };
+
+  window.digitalBinderWizardSkipPhotos = function () {
+    if (!isWizardActive()) return;
+    finishWizard();
+  };
+
   function showEditorView() {
     viewMode = "editor";
     byId("digital-binder-library")?.classList.add("hidden");
     byId("digital-binder-editor-view")?.classList.remove("hidden");
     const heading = byId("digital-binder-heading");
-    if (heading) heading.textContent = data?.title || "バインダー編集";
+    if (heading) heading.textContent = data?.setupComplete === false ? "新しいバインダー" : (data?.title || "バインダー編集");
+    if (isWizardActive()) {
+      wizardStep = Math.min(Math.max(wizardStep || 1, 1), WIZARD_STEPS.length);
+      renderWizard();
+      const page = byId("digital-binder-page");
+      if (page) {
+        page.style.setProperty("--digital-binder-background", THEMES[data.theme].background);
+        page.style.setProperty("--digital-binder-surface", THEMES[data.theme].panel);
+      }
+      return;
+    }
+    setWizardChrome(false);
     render();
   }
 
   function render() {
     if (!data) return;
+    if (isWizardActive()) {
+      renderWizard();
+      return;
+    }
+    setWizardChrome(false);
     const title = byId("digital-binder-title");
     const group = byId("digital-binder-group");
     if (title && title.value !== data.title) title.value = data.title;
@@ -569,9 +805,10 @@
     activeBinderId = binder.id;
     storeKey = binderStoreKey(binder.id);
     data = binder;
+    wizardStep = 1;
     persist();
     showEditorView();
-    notify("新しいバインダーを作成しました", "success");
+    notify("案内に沿ってバインダーを作成しましょう", "success");
   };
 
   window.openDigitalBinderById = function (binderId) {
@@ -658,7 +895,8 @@
     data.pageCounts[kind] = Math.max(getPageCount(kind), Math.ceil(data.lists[kind].length / PAGE_SIZE));
     data.pages[kind] = Math.max(0, Math.floor((cursor - 1) / PAGE_SIZE));
     persist();
-    render();
+    if (isWizardActive()) renderWizard();
+    else render();
   }
 
   window.digitalBinderChoosePhotos = function (kind) {
@@ -703,6 +941,7 @@
       })));
       addItems(bulkKind, items);
       setStatus(`${items.length}枚を追加しました`);
+      if (isWizardActive()) renderWizard();
     } catch (error) {
       console.error("Binder photos could not be processed:", error);
       setStatus("写真を追加できませんでした。画像形式を確認してください。");
@@ -920,9 +1159,14 @@
 
   window.handleDigitalBinderBack = function () {
     if (viewMode === "editor") {
+      if (isWizardActive() && wizardStep > 1) {
+        window.digitalBinderWizardBack();
+        return;
+      }
       if (data) persist();
       byId("digital-binder-editor")?.classList.add("hidden");
       byId("digital-binder-listing-picker")?.classList.add("hidden");
+      wizardStep = 0;
       showLibraryView();
       return;
     }
@@ -1079,21 +1323,16 @@
     context.restore();
   }
 
-  function drawCoverImage(context, image, x, y, width, height) {
-    const scale = Math.max(width / image.width, height / image.height);
-    const sourceW = width / scale;
-    const sourceH = height / scale;
-    context.drawImage(
-      image,
-      (image.width - sourceW) / 2,
-      (image.height - sourceH) / 2,
-      sourceW,
-      sourceH,
-      x,
-      y,
-      width,
-      height
-    );
+  function drawCardImage(context, image, x, y, width, height) {
+    // Fit the whole trading card inside the pocket (no top/bottom crop).
+    const scale = Math.min(width / image.width, height / image.height);
+    const drawW = image.width * scale;
+    const drawH = image.height * scale;
+    const dx = x + (width - drawW) / 2;
+    const dy = y + (height - drawH) / 2;
+    context.fillStyle = "#ffffff";
+    context.fillRect(x, y, width, height);
+    context.drawImage(image, dx, dy, drawW, drawH);
   }
 
   async function drawBinderCard(context, item, x, y, width, height, theme) {
@@ -1117,7 +1356,7 @@
     drawRoundedRect(context, photoX, photoY, photoW, photoH, 16);
     context.clip();
     if (image) {
-      drawCoverImage(context, image, photoX, photoY, photoW, photoH);
+      drawCardImage(context, image, photoX, photoY, photoW, photoH);
     } else {
       const empty = context.createLinearGradient(photoX, photoY, photoX, photoY + photoH);
       empty.addColorStop(0, "#fff7fb");
@@ -1193,13 +1432,11 @@
     return !!(item?.image && !image);
   }
 
-  async function drawGridSection(context, kind, startY, cellHeight, theme, canvasWidth) {
+  async function drawGridSection(context, kind, startY, cellWidth, cellHeight, theme, canvasWidth) {
     const title = kind === "give" ? "💝 譲リスト" : "💫 求リスト";
     const entries = currentPageItems(kind);
     const left = 36;
     const gap = 14;
-    const gridWidth = canvasWidth - left * 2;
-    const width = (gridWidth - gap * 2) / 3;
 
     drawRoundedRect(context, left, startY, 168, 34, 17);
     context.fillStyle = kind === "give" ? "rgba(222, 88, 124, 0.14)" : "rgba(184, 168, 232, 0.22)";
@@ -1218,9 +1455,9 @@
     for (let index = 0; index < PAGE_SIZE; index++) {
       const row = Math.floor(index / 3);
       const col = index % 3;
-      const x = left + col * (width + gap);
+      const x = left + col * (cellWidth + gap);
       const y = top + row * (cellHeight + gap);
-      if (await drawBinderCard(context, entries[index] || null, x, y, width, cellHeight, theme)) missingImages++;
+      if (await drawBinderCard(context, entries[index] || null, x, y, cellWidth, cellHeight, theme)) missingImages++;
     }
     return { bottom: top + 3 * cellHeight + 2 * gap, missingImages };
   }
@@ -1262,7 +1499,13 @@
     const footerReserve = 168;
     const sectionLabel = 46;
     const gap = 14;
-    const height = combined ? 1920 : 1350;
+    const left = 36;
+    const gridWidth = width - left * 2;
+    const cellWidth = (gridWidth - gap * 2) / 3;
+    // Keep trading-card proportions so photos are not square-cropped.
+    const cellHeight = cellWidth / CARD_RATIO;
+    const sectionHeight = sectionLabel + 3 * cellHeight + 2 * gap;
+    const height = Math.ceil(headerH + (combined ? sectionHeight * 2 + 18 : sectionHeight) + footerReserve);
     const scale = 1.5;
     const canvas = document.createElement("canvas");
     canvas.width = Math.round(width * scale);
@@ -1302,16 +1545,12 @@
     context.fillText(`${data.group || "ILLIT"}`, width - 58, 131);
     context.textAlign = "left";
 
-    const usable = height - headerH - footerReserve;
     let missingImages = 0;
     if (combined) {
-      const sectionUsable = (usable - 18) / 2;
-      const cellHeight = Math.floor((sectionUsable - sectionLabel - gap * 2) / 3);
-      missingImages += (await drawGridSection(context, "give", headerH, cellHeight, theme, width)).missingImages;
-      missingImages += (await drawGridSection(context, "want", headerH + sectionUsable + 18, cellHeight, theme, width)).missingImages;
+      missingImages += (await drawGridSection(context, "give", headerH, cellWidth, cellHeight, theme, width)).missingImages;
+      missingImages += (await drawGridSection(context, "want", headerH + sectionHeight + 18, cellWidth, cellHeight, theme, width)).missingImages;
     } else {
-      const cellHeight = Math.floor((usable - sectionLabel - gap * 2) / 3);
-      missingImages += (await drawGridSection(context, data.mode, headerH, cellHeight, theme, width)).missingImages;
+      missingImages += (await drawGridSection(context, data.mode, headerH, cellWidth, cellHeight, theme, width)).missingImages;
     }
 
     await drawExportFooter(context, width, height, theme);
@@ -1396,5 +1635,32 @@
     if (event.defaultPrevented) return;
     event.preventDefault();
     window.openDigitalBinderPage();
+  });
+
+  byId("digital-binder-wizard")?.addEventListener("click", (event) => {
+    const themeBtn = event.target.closest?.("[data-wizard-theme]");
+    if (themeBtn && data) {
+      const theme = themeBtn.getAttribute("data-wizard-theme");
+      if (THEMES[theme]) {
+        data.theme = theme;
+        persist();
+        const page = byId("digital-binder-page");
+        if (page) {
+          page.style.setProperty("--digital-binder-background", THEMES[theme].background);
+          page.style.setProperty("--digital-binder-surface", THEMES[theme].panel);
+        }
+        renderWizardBody();
+      }
+      return;
+    }
+    const modeBtn = event.target.closest?.("[data-wizard-mode]");
+    if (modeBtn && data) {
+      const mode = modeBtn.getAttribute("data-wizard-mode");
+      if (["give", "want", "combined"].includes(mode)) {
+        data.mode = mode;
+        persist();
+        renderWizardBody();
+      }
+    }
   });
 })();
