@@ -5,11 +5,11 @@
   var dismissed = false;
   var hapticFired = false;
   var finished = false;
-  // cards peek → sudden icon burst → fade
-  var PEEK_MS = 720;
-  var BURST_MS = 1180;
-  var FADE_MS = 1750;
-  var HIDE_MS = 2100;
+  // peek → come forward → hand exchange → fade
+  var PEEK_MS = 700;
+  var EXCHANGE_MS = 1350;
+  var FADE_MS = 2450;
+  var HIDE_MS = 2900;
 
   function prefersReducedMotion() {
     try {
@@ -115,12 +115,9 @@
     splash.classList.add("is-card-peek");
     armGestureHaptic();
 
-    // Haptic on the icon burst (after cards have peeked).
-    window.setTimeout(function () {
-      splash.classList.add("is-icon-burst");
-      pulseAndroidVibrate();
-    }, BURST_MS);
+    // Soft pulse on peek, stronger feel when cards cross (exchange).
     window.setTimeout(pulseAndroidVibrate, PEEK_MS);
+    window.setTimeout(pulseAndroidVibrate, EXCHANGE_MS);
 
     window.setTimeout(fadeOut, FADE_MS);
     window.setTimeout(function () {
