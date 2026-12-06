@@ -4189,8 +4189,8 @@ html.kp-ptr-pulling body {
   <script src="./js/mycards-binder.js?v=20261121"></script>
   <script src="./js/kpop-groups.js?v=20261206-single-refresh"></script>
   <script src="./js/itunes-albums.js?v=20261206-post-text-albums"></script>
-  <script src="./js/listing-persist.js?v=20261206-listing-persist"></script>
-  <script type="module" src="./js/app-main.js?v=20261206-listing-persist"></script>
+  <script src="./js/listing-persist.js?v=20261206-device-compat"></script>
+  <script type="module" src="./js/app-main.js?v=20261206-device-compat"></script>
   <script type="module" src="./js/guest-login-screen.js?v=20261206-splash-suck"></script>
 
   <div id="xlogin-help-modal" class="hidden fixed inset-0 z-[10040] modal-backdrop items-end sm:items-center justify-center p-3" style="padding-top: max(12px, env(safe-area-inset-top)); padding-bottom: max(12px, env(safe-area-inset-bottom));" onclick="if(event.target===this) closeGoogleLoginHelp()">
@@ -6013,36 +6013,106 @@ window.ILLIT_CARD_ALBUMS = ILLIT_CARD_ALBUMS;
     };
 
     function getOrCreateDeviceId() {
-      let did = localStorage.getItem("illit_device_id");
-      if (!did) { did = "dev_" + Math.random().toString(36).substring(2) + Date.now().toString(36); localStorage.setItem("illit_device_id", did); }
+      // Safari プライベート等で localStorage が落ちても、同一セッション内は安定した ID を返す
+      const readStore = (store) => {
+        try { return store && store.getItem ? store.getItem("illit_device_id") : ""; } catch (_) { return ""; }
+      };
+      const writeStore = (store, value) => {
+        try { if (store && store.setItem) store.setItem("illit_device_id", value); } catch (_) {}
+      };
+      let did = "";
+      try { did = readStore(window.localStorage); } catch (_) { did = ""; }
+      if (!did) {
+        try { did = readStore(window.sessionStorage); } catch (_) { did = ""; }
+      }
+      if (!did && window.__illitDeviceId) did = String(window.__illitDeviceId || "");
+      if (!did) {
+        did = "dev_" + Math.random().toString(36).substring(2) + Date.now().toString(36);
+      }
+      window.__illitDeviceId = did;
+      writeStore(window.localStorage, did);
+      writeStore(window.sessionStorage, did);
       return did;
     }
-    async function checkDeviceLock() {
-      if (!currentUser || isAdmin()) return true;
+    function isPermissionDeniedError(error) {
+      const code = String(error && error.code || "");
+      const message = String(error && error.message || "");
+      return code === "permission-denied" || /permission|insufficient permissions/i.test(message);
+    }
+    async function ensureDeviceLinkedForWrite() {
+      if (!currentUser) {
+        showToast("ログインが必要です", "error");
+        return false;
+      }
+      if (typeof isAdmin === "function" && isAdmin()) return true;
+      const deviceId = getOrCreateDeviceId();
+      if (!deviceId) {
+        showToast("端末IDを発行できませんでした。ブラウザの保存機能を許可してください", "error");
+        return false;
+      }
       try {
-        const deviceId = getOrCreateDeviceId();
-        // 端末BANチェック
         try {
           const banSnap = await getDoc(doc(db, "deviceBans", deviceId));
           if (banSnap.exists()) {
             showToast("この端末は利用が制限されています", "error");
             return false;
           }
-        } catch (_) {}
+        } catch (banErr) {
+          if (isPermissionDeniedError(banErr)) {
+            console.warn("deviceBans read skipped:", banErr?.code || banErr);
+          }
+        }
         const ref = doc(db, "devices", deviceId);
-        const snap = await getDoc(ref);
+        let snap = null;
+        try {
+          snap = await getDoc(ref);
+        } catch (readErr) {
+          if (isPermissionDeniedError(readErr)) {
+            showToast("この端末は別のアカウントで登録されています", "error");
+            return false;
+          }
+          throw readErr;
+        }
         if (!snap.exists()) {
           await setDoc(ref, { uid: currentUser.uid, updatedAt: serverTimestamp() });
-          return true;
+          for (let attempt = 0; attempt < 3; attempt += 1) {
+            try {
+              const check = await getDoc(ref);
+              if (check.exists() && check.data()?.uid === currentUser.uid) return true;
+            } catch (_) {}
+            await new Promise((resolve) => setTimeout(resolve, 80 * (attempt + 1)));
+          }
+          showToast("端末登録の確認に失敗しました。もう一度出品してください", "error");
+          return false;
         }
-        if (snap.data().uid === currentUser.uid) {
+        if (snap.data()?.uid === currentUser.uid) {
           try { await updateDoc(ref, { updatedAt: serverTimestamp() }); } catch (_) {}
           return true;
         }
         showToast("この端末は別のアカウントで登録されています", "error");
         return false;
       } catch (e) {
-        console.warn("checkDeviceLock error:", e);
+        console.warn("ensureDeviceLinkedForWrite error:", e);
+        const detail = e && e.message ? e.message : "端末確認に失敗しました";
+        showToast("端末確認に失敗しました: " + detail, "error");
+        return false;
+      }
+    }
+    async function checkDeviceLock() {
+      return ensureDeviceLinkedForWrite();
+    }
+    async function verifyListingDocSaved(ref) {
+      try {
+        const verified = await getDocFromServer(ref);
+        if (verified.exists()) return true;
+      } catch (serverErr) {
+        console.warn("getDocFromServer after listing failed, fallback getDoc:", serverErr?.code || serverErr);
+      }
+      try {
+        const fallback = await getDoc(ref);
+        return fallback.exists();
+      } catch (fallbackErr) {
+        console.warn("getDoc fallback after listing failed:", fallbackErr?.code || fallbackErr);
         return true;
       }
     }
@@ -8578,10 +8648,11 @@ window.ILLIT_CARD_ALBUMS = ILLIT_CARD_ALBUMS;
       }
       let deviceOk = false;
       try {
-        deviceOk = await checkDeviceLock();
+        deviceOk = await ensureDeviceLinkedForWrite();
       } catch (lockErr) {
-        console.warn("checkDeviceLock skipped:", lockErr);
-        deviceOk = true;
+        console.warn("ensureDeviceLinkedForWrite failed:", lockErr);
+        deviceOk = false;
+        showToast("端末確認に失敗しました。通信環境を確認して再試行してください", "error");
       }
       if (!deviceOk) {
         if (submitButtonEarly) {
@@ -8839,9 +8910,9 @@ window.ILLIT_CARD_ALBUMS = ILLIT_CARD_ALBUMS;
             bundleLeft: useBundle ? bundleBoxes.length : 0
           });
           await setDoc(ref, postData);
-          // サーバー反映を確認してからローカルリストへ載せる
-          const verified = await getDocFromServer(ref);
-          if (!verified.exists()) {
+          // サーバー反映を確認してからローカルリストへ載せる（弱回線では getDoc フォールバック）
+          const savedOk = await verifyListingDocSaved(ref);
+          if (!savedOk) {
             throw new Error("出品データの保存を確認できませんでした。再試行してください");
           }
           campaignPostIds.push(ref.id);
@@ -8941,7 +9012,10 @@ window.ILLIT_CARD_ALBUMS = ILLIT_CARD_ALBUMS;
       } catch (error) {
         console.error("submitPost failed:", error);
         const code = error && error.code ? String(error.code) : "";
-        const errorText = error && error.message ? error.message : "失敗しました";
+        let errorText = error && error.message ? error.message : "失敗しました";
+        if (code === "permission-denied" || /permission|insufficient permissions/i.test(errorText)) {
+          errorText = "権限エラーです。別アカウントで使った端末の場合は、そのアカウントでログインするか端末登録を見直してください";
+        }
         const detail = code ? `${errorText} (${code})` : errorText;
         showToast("出品できませんでした: " + detail, "error");
         // 入力・写真は消さない（モーダルを閉じない）ので再試行できる
@@ -15886,7 +15960,7 @@ function getAiCardVectors() {
       `;
     }
   </script>
-  <script src="./js/listing-form-perf.js?v=20261206-listing-persist"></script>
+  <script src="./js/listing-form-perf.js?v=20261206-device-compat"></script>
 
   <!-- 👇 案内用のポップアップモーダル（サイトのデザインに合わせた綺麗な見た目） 👇 -->
   <div id="inAppBrowserPrompt" class="hidden fixed inset-0 z-[9999] modal-backdrop flex items-center justify-center p-4">
