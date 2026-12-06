@@ -5,11 +5,11 @@
   var dismissed = false;
   var hapticFired = false;
   var finished = false;
-  // people enter → cards swap → fade
-  var ENTER_MS = 550;
-  var EXCHANGE_MS = 1400;
-  var FADE_MS = 2750;
-  var HIDE_MS = 3200;
+  // people enter → smooth card swap → fade
+  var ENTER_MS = 500;
+  var EXCHANGE_MS = 1300;
+  var FADE_MS = 2700;
+  var HIDE_MS = 3100;
 
   function prefersReducedMotion() {
     try {
