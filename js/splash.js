@@ -5,10 +5,11 @@
   var dismissed = false;
   var hapticFired = false;
   var finished = false;
-  // peek hold → enlarge peak → door-open → fade
-  var PEEK_MS = 1180;
-  var FADE_MS = 2750;
-  var HIDE_MS = 3300;
+  // cards peek → icon burst-open → fade
+  var PEEK_MS = 720;
+  var BURST_MS = 980;
+  var FADE_MS = 2100;
+  var HIDE_MS = 2550;
 
   function prefersReducedMotion() {
     try {
@@ -114,14 +115,11 @@
     splash.classList.add("is-card-peek");
     armGestureHaptic();
 
-    var rightCard = splash.querySelector(".app-splash-card--right");
-    if (rightCard && typeof rightCard.addEventListener === "function") {
-      rightCard.addEventListener("animationstart", function onPeekStart() {
-        rightCard.removeEventListener("animationstart", onPeekStart);
-        // Haptic when cards enlarge after the peek.
-        window.setTimeout(pulseAndroidVibrate, 820);
-      });
-    }
+    // Haptic on the icon burst (after cards have peeked).
+    window.setTimeout(function () {
+      splash.classList.add("is-icon-burst");
+      pulseAndroidVibrate();
+    }, BURST_MS);
     window.setTimeout(pulseAndroidVibrate, PEEK_MS);
 
     window.setTimeout(fadeOut, FADE_MS);
