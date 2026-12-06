@@ -5201,6 +5201,7 @@ window.login = function() { if (typeof window.loginWithGoogle === "function") re
         submit.classList.remove("is-busy");
         submit.style.pointerEvents = "auto";
       }
+      try { window.clearListingValidationErrors?.(); } catch (_) {}
       const templateButton = document.getElementById("listing-template-button");
       if (templateButton) templateButton.classList.toggle("hidden", !isActualSell);
       try {
@@ -6096,30 +6097,56 @@ window.login = function() { if (typeof window.loginWithGoogle === "function") re
       const shippingLabel = isActualSellPost
         ? "送料込み（出品者負担）"
         : (isExchangePost ? (EXCHANGE_SHIPPING_LABEL[shippingMethod] || shippingMethod) : "");
-      if (isExchangePost && !shippingMethod) {
-        showToast("配送方法を選択してください", "info");
-        return;
+      const readyPhotos = liveListingPostPhotos().filter((photo) => listingPhotoFullForSave(photo));
+      const requiredIssues = [];
+      if (!isBuy && readyPhotos.length < 1) {
+        requiredIssues.push({
+          target: "post-photo-section",
+          label: "商品写真",
+          message: "写真を1枚以上追加してください"
+        });
       }
       if (!give) {
-        showToast("出すものを入力してください", "info");
-        return;
+        requiredIssues.push({
+          target: giveInput,
+          label: isActualSellPost ? "商品名" : "出すもの",
+          message: isActualSellPost ? "商品名を入力してください" : "出すものを入力してください"
+        });
       }
       if (!isBuy && !isSell && !want) {
-        showToast("希望するものを入力してください", "info");
-        return;
+        requiredIssues.push({
+          target: wantInput,
+          label: "希望するもの",
+          message: "希望するものを入力してください"
+        });
       }
-      if ((isBuy || isSell) && (!price || price <= 0)) {
-        showToast("価格を入力してください", "info");
-        return;
+      if (!isActualSellPost && !String(member || "").trim()) {
+        requiredIssues.push({
+          target: memberInput,
+          label: "カテゴリー（メンバー）",
+          message: "カテゴリー（メンバー）を選択してください"
+        });
+      }
+      if (isExchangePost && !shippingMethod) {
+        requiredIssues.push({
+          target: shippingInput || "shipping-exchange-select",
+          label: "配送方法",
+          message: "配送方法を選択してください"
+        });
       }
       if (!condition) {
-        showToast("商品の状態を選択してください", "info");
-        return;
+        requiredIssues.push({
+          target: conditionInput,
+          label: "商品の状態",
+          message: "商品の状態を選択してください"
+        });
       }
-      const readyPhotos = liveListingPostPhotos().filter((photo) => listingPhotoFullForSave(photo));
-      if (!isBuy && readyPhotos.length < 1) {
-        showToast("写真を1枚以上追加してください", "info");
-        return;
+      if ((isBuy || isSell) && (!price || price <= 0)) {
+        requiredIssues.push({
+          target: priceInput || "sell-price-card",
+          label: "価格",
+          message: "価格を入力してください"
+        });
       }
       const isExchange = postMode === "exchange";
       if (isExchange) {
@@ -6128,11 +6155,23 @@ window.login = function() { if (typeof window.loginWithGoogle === "function") re
           const rowGive = String(row.give || "").trim();
           const rowWant = String(row.want || "").trim();
           if (!rowGive || !rowWant || !row.full) {
-            showToast("追加したカードは、出すもの・希望・写真をすべて入れてください", "info");
-            return;
+            requiredIssues.push({
+              target: "bundle-list",
+              label: `${rowIndex + 2}枚目の追加カード`,
+              message: "追加したカードは、出すもの・希望・写真をすべて入れてください"
+            });
           }
         }
       }
+      if (requiredIssues.length) {
+        if (typeof window.reportListingRequiredErrors === "function") {
+          window.reportListingRequiredErrors(requiredIssues);
+        } else {
+          showToast(requiredIssues.map((item) => item.label).join("、") + "を入力してください", "error");
+        }
+        return;
+      }
+      try { window.clearListingValidationErrors?.(); } catch (_) {}
       const submitButton = document.getElementById("post-submit-btn");
       submittingPost = true;
       setBusyButton(submitButton, true, "出品中…");

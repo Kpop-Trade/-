@@ -175,6 +175,88 @@
     lastPostItunesGroup = "";
   }
 
+  function clearListingValidationErrors() {
+    document.querySelectorAll("#post-modal .listing-field-error").forEach((el) => {
+      el.classList.remove("listing-field-error");
+      el.removeAttribute("aria-invalid");
+    });
+    document.querySelectorAll("#post-modal .listing-field-error-msg").forEach((el) => el.remove());
+    const banner = document.getElementById("listing-required-banner");
+    const list = document.getElementById("listing-required-list");
+    if (banner) banner.hidden = true;
+    if (list) list.innerHTML = "";
+  }
+
+  function markListingFieldError(target, message) {
+    if (!target) return null;
+    const el = typeof target === "string" ? document.getElementById(target) : target;
+    if (!el) return null;
+    el.classList.add("listing-field-error");
+    el.setAttribute("aria-invalid", "true");
+    const host = el.closest("#post-photo-section, #sell-price-card, #condition-container, #shipping-exchange-select, #member-field-wrap, #give-field-wrap, #want-container, #price-container, #desc-field-wrap") || el.parentElement || el;
+    if (host && host !== el) host.classList.add("listing-field-error");
+    if (message) {
+      const anchor = host || el;
+      let tip = anchor.querySelector(":scope > .listing-field-error-msg");
+      if (!tip) {
+        tip = document.createElement("div");
+        tip.className = "listing-field-error-msg";
+        anchor.appendChild(tip);
+      }
+      tip.textContent = message;
+    }
+    return el;
+  }
+
+  /**
+   * @param {Array<{target?: string|Element, label: string, message?: string}>} issues
+   * @returns {boolean} true if issues were shown
+   */
+  function reportListingRequiredErrors(issues) {
+    clearListingValidationErrors();
+    const list = Array.isArray(issues) ? issues.filter((item) => item && item.label) : [];
+    if (!list.length) return false;
+
+    const banner = document.getElementById("listing-required-banner");
+    const listEl = document.getElementById("listing-required-list");
+    if (listEl) {
+      listEl.replaceChildren();
+      list.forEach((item) => {
+        const li = document.createElement("li");
+        li.textContent = String(item.label);
+        listEl.appendChild(li);
+      });
+    }
+    if (banner) banner.hidden = false;
+
+    let firstEl = null;
+    list.forEach((item) => {
+      const marked = markListingFieldError(item.target, item.message || item.label);
+      if (!firstEl && marked) firstEl = marked;
+    });
+
+    const toastMsg = list.length === 1
+      ? `必須：${list[0].label}`
+      : `必須項目が ${list.length} 件未入力です（${list.map((item) => item.label).join("、")}）`;
+    if (typeof window.showToast === "function") window.showToast(toastMsg, "error");
+
+    try {
+      if (firstEl && typeof firstEl.scrollIntoView === "function") {
+        firstEl.scrollIntoView({ behavior: "smooth", block: "center" });
+      } else if (banner && typeof banner.scrollIntoView === "function") {
+        banner.scrollIntoView({ behavior: "smooth", block: "nearest" });
+      }
+      if (firstEl && typeof firstEl.focus === "function") {
+        setTimeout(() => {
+          try { firstEl.focus({ preventScroll: true }); } catch (_) {
+            try { firstEl.focus(); } catch (__) {}
+          }
+        }, 180);
+      }
+    } catch (_) {}
+    return true;
+  }
+
   function installFeedGates() {
     if (typeof window.renderPosts === "function" && !window.renderPosts.__listingPerfGated) {
       const orig = window.renderPosts;
@@ -220,6 +302,7 @@
       const origClose = window.closePostModal;
       window.closePostModal = function wrappedClosePostModal() {
         // 先に閉じ処理（要素参照・crop 復帰）を終え、その後で unmount する
+        clearListingValidationErrors();
         const result = origClose.apply(this, arguments);
         try { unmountListingForm(); } catch (error) { console.warn("listing unmount:", error); }
         return result;
@@ -246,18 +329,54 @@
     }
   }
 
+  function clearErrorOnEdit(event) {
+    const target = event && event.target;
+    if (!target || !target.closest) return;
+    if (!document.getElementById("post-modal") || document.getElementById("post-modal").classList.contains("hidden")) return;
+    const field = target.closest("input, select, textarea, #post-photo-section, #sell-price-card, #condition-container, #shipping-exchange-select, #member-field-wrap");
+    if (!field) return;
+    field.classList.remove("listing-field-error");
+    field.removeAttribute("aria-invalid");
+    const host = field.closest("#post-photo-section, #sell-price-card, #condition-container, #shipping-exchange-select, #member-field-wrap, #give-field-wrap, #want-container, #price-container");
+    if (host) {
+      host.classList.remove("listing-field-error");
+      const tip = host.querySelector(":scope > .listing-field-error-msg");
+      if (tip) tip.remove();
+    }
+    const tipNear = field.parentElement && field.parentElement.querySelector(":scope > .listing-field-error-msg");
+    if (tipNear) tipNear.remove();
+    const remaining = document.querySelectorAll("#post-modal .listing-field-error").length;
+    if (!remaining) {
+      const banner = document.getElementById("listing-required-banner");
+      const list = document.getElementById("listing-required-list");
+      if (banner) banner.hidden = true;
+      if (list) list.innerHTML = "";
+    }
+  }
+
+  function installValidationClearOnEdit() {
+    const modal = document.getElementById("post-modal");
+    if (!modal || modal.__listingValidationBound) return;
+    modal.addEventListener("input", clearErrorOnEdit, true);
+    modal.addEventListener("change", clearErrorOnEdit, true);
+    modal.__listingValidationBound = true;
+  }
+
   function boot() {
     remountListingForm();
     wrapOpenClose();
     installFeedGates();
+    installValidationClearOnEdit();
     // 二重モジュールの後勝ち定義にも追従
     setTimeout(() => {
       wrapOpenClose();
       installFeedGates();
+      installValidationClearOnEdit();
     }, 0);
     setTimeout(() => {
       wrapOpenClose();
       installFeedGates();
+      installValidationClearOnEdit();
     }, 1200);
   }
 
@@ -275,8 +394,13 @@
     shouldRefreshPostItunes,
     resetPostItunesGroupCache,
     clearHeavyListingDom,
+    clearListingValidationErrors,
+    markListingFieldError,
+    reportListingRequiredErrors,
     installFeedGates
   };
+  window.clearListingValidationErrors = clearListingValidationErrors;
+  window.reportListingRequiredErrors = reportListingRequiredErrors;
   window.isListingModalOpen = isListingModalOpen;
 
   if (document.readyState === "loading") document.addEventListener("DOMContentLoaded", boot);

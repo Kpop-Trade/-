@@ -46,7 +46,7 @@
   <script src="https://cdnjs.cloudflare.com/ajax/libs/jszip/3.10.1/jszip.min.js?v=20261121"></script>
 
   <script src="./js/tailwind-config.js?v=20261206-brand-palette"></script>
-  <link rel="stylesheet" href="./styles.css?v=20261206-submit-click">
+  <link rel="stylesheet" href="./styles.css?v=20261206-required-feedback">
   <link rel="stylesheet" href="./liquid-glass.css?v=20261206-brand-palette">
   <link rel="stylesheet" href="./mycards-binder.css?v=20261206-owner-rank">
   <link rel="stylesheet" href="./digital-binder.css?v=20261206-binder-hub">
@@ -3515,6 +3515,10 @@ html.kp-ptr-pulling body {
           </div>
         </div>
       </div>
+      <div id="listing-required-banner" class="listing-required-banner" hidden role="alert" aria-live="assertive">
+        <div class="listing-required-banner__title">必須項目が未入力です</div>
+        <ul id="listing-required-list" class="listing-required-banner__list"></ul>
+      </div>
       <div id="post-modal-actions" class="flex space-x-2 pt-2 shrink-0">
         <button type="button" id="post-secondary-btn" onclick="window.handlePostSecondaryBtn && window.handlePostSecondaryBtn(event)" class="flex-1 bg-white/60 text-gray-700 border border-white font-medium py-3 rounded-full hover:bg-white transition shadow-sm">キャンセル</button>
         <button type="button" id="post-submit-btn" onclick="event.preventDefault(); event.stopPropagation(); (window.submitPost||submitPost)()" class="flex-1 bg-gradient-to-r from-illit-purple to-illit-accent text-white font-medium py-3 rounded-full hover:opacity-90 transition shadow-md border border-white/30" style="position:relative;z-index:20;pointer-events:auto;touch-action:manipulation">出品する</button>
@@ -4156,7 +4160,7 @@ html.kp-ptr-pulling body {
   <script src="./js/mycards-binder.js?v=20261121"></script>
   <script src="./js/kpop-groups.js?v=20261206-single-refresh"></script>
   <script src="./js/itunes-albums.js?v=20261206-post-text-albums"></script>
-  <script type="module" src="./js/app-main.js?v=20261206-submit-click"></script>
+  <script type="module" src="./js/app-main.js?v=20261206-required-feedback"></script>
   <script type="module" src="./js/guest-login-screen.js?v=20261206-splash-suck"></script>
 
   <div id="xlogin-help-modal" class="hidden fixed inset-0 z-[10040] modal-backdrop items-end sm:items-center justify-center p-3" style="padding-top: max(12px, env(safe-area-inset-top)); padding-bottom: max(12px, env(safe-area-inset-bottom));" onclick="if(event.target===this) closeGoogleLoginHelp()">
@@ -8001,6 +8005,7 @@ window.ILLIT_CARD_ALBUMS = ILLIT_CARD_ALBUMS;
         _byId("post-submit-btn").innerText = "出品する";
         _byId("post-submit-btn").classList.remove("is-busy");
       }
+      try { window.clearListingValidationErrors?.(); } catch (_) {}
       if (!resumeDraftId) {
         syncListingPostPhotos([]);
         photoSourceFiles = new WeakMap();
@@ -8466,30 +8471,56 @@ window.ILLIT_CARD_ALBUMS = ILLIT_CARD_ALBUMS;
       const desc = descInput.value.trim().slice(0, 1000);
       const condition = conditionInput.value;
       const kpopGroup = window.normalizeKpopGroup?.(document.getElementById("input-kpop-group")?.value) || "ILLIT";
-      if (isExchangePost && !shippingMethod) {
-        showToast("配送方法を選択してください", "info");
-        return;
+      const readyPhotos = postPhotos.filter((photo) => listingPhotoFullForSave(photo));
+      const requiredIssues = [];
+      if (!isBuy && readyPhotos.length < 1) {
+        requiredIssues.push({
+          target: "post-photo-section",
+          label: "商品写真",
+          message: "写真を1枚以上追加してください"
+        });
       }
       if (!give) {
-        showToast("出すものを入力してください", "info");
-        return;
+        requiredIssues.push({
+          target: giveInput,
+          label: isActualSellPost ? "商品名" : "出すもの",
+          message: isActualSellPost ? "商品名を入力してください" : "出すものを入力してください"
+        });
       }
       if (!isBuy && !isSell && !want) {
-        showToast("希望するものを入力してください", "info");
-        return;
+        requiredIssues.push({
+          target: wantInput,
+          label: "希望するもの",
+          message: "希望するものを入力してください"
+        });
       }
-      if ((isBuy || isSell) && (!price || price <= 0)) {
-        showToast("価格を入力してください", "info");
-        return;
+      if (!isActualSellPost && !String(member || "").trim()) {
+        requiredIssues.push({
+          target: memberInput,
+          label: "カテゴリー（メンバー）",
+          message: "カテゴリー（メンバー）を選択してください"
+        });
+      }
+      if (isExchangePost && !shippingMethod) {
+        requiredIssues.push({
+          target: shippingInput || "shipping-exchange-select",
+          label: "配送方法",
+          message: "配送方法を選択してください"
+        });
       }
       if (!condition) {
-        showToast("商品の状態を選択してください", "info");
-        return;
+        requiredIssues.push({
+          target: conditionInput,
+          label: "商品の状態",
+          message: "商品の状態を選択してください"
+        });
       }
-      const readyPhotos = postPhotos.filter((photo) => listingPhotoFullForSave(photo));
-      if (!isBuy && readyPhotos.length < 1) {
-        showToast("写真を1枚以上追加してください", "info");
-        return;
+      if ((isBuy || isSell) && (!price || price <= 0)) {
+        requiredIssues.push({
+          target: priceInput || "sell-price-card",
+          label: "価格",
+          message: "価格を入力してください"
+        });
       }
       const isExchange = postMode === "exchange";
       if (isExchange) {
@@ -8498,11 +8529,23 @@ window.ILLIT_CARD_ALBUMS = ILLIT_CARD_ALBUMS;
           const rowGive = String(row.give || "").trim();
           const rowWant = String(row.want || "").trim();
           if (!rowGive || !rowWant || !row.full) {
-            showToast("追加したカードは、出すもの・希望・写真をすべて入れてください", "info");
-            return;
+            requiredIssues.push({
+              target: "bundle-list",
+              label: `${rowIndex + 2}枚目の追加カード`,
+              message: "追加したカードは、出すもの・希望・写真をすべて入れてください"
+            });
           }
         }
       }
+      if (requiredIssues.length) {
+        if (typeof window.reportListingRequiredErrors === "function") {
+          window.reportListingRequiredErrors(requiredIssues);
+        } else {
+          showToast(requiredIssues.map((item) => item.label).join("、") + "を入力してください", "error");
+        }
+        return;
+      }
+      try { window.clearListingValidationErrors?.(); } catch (_) {}
       const submitButton = document.getElementById("post-submit-btn");
       submittingPost = true;
       if (submitButton) {
@@ -15549,7 +15592,7 @@ function getAiCardVectors() {
       `;
     }
   </script>
-  <script src="./js/listing-form-perf.js?v=20261206-fix-submit"></script>
+  <script src="./js/listing-form-perf.js?v=20261206-required-feedback"></script>
 
   <!-- 👇 案内用のポップアップモーダル（サイトのデザインに合わせた綺麗な見た目） 👇 -->
   <div id="inAppBrowserPrompt" class="hidden fixed inset-0 z-[9999] modal-backdrop flex items-center justify-center p-4">
