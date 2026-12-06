@@ -5,9 +5,10 @@
   var dismissed = false;
   var hapticFired = false;
   var finished = false;
-  var PEEK_MS = 640;
-  var FADE_MS = 1400;
-  var HIDE_MS = 1900;
+  // peek (~0.5s) → enlarge (~1.0s) → open (~1.8s) → fade
+  var PEEK_MS = 980;
+  var FADE_MS = 2200;
+  var HIDE_MS = 2700;
 
   function prefersReducedMotion() {
     try {
@@ -117,7 +118,8 @@
     if (rightCard && typeof rightCard.addEventListener === "function") {
       rightCard.addEventListener("animationstart", function onPeekStart() {
         rightCard.removeEventListener("animationstart", onPeekStart);
-        window.setTimeout(pulseAndroidVibrate, 480);
+        // Haptic when cards enlarge after the peek.
+        window.setTimeout(pulseAndroidVibrate, 820);
       });
     }
     window.setTimeout(pulseAndroidVibrate, PEEK_MS);
