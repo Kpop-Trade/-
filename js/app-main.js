@@ -4938,10 +4938,11 @@ window.login = function() { if (typeof window.loginWithGoogle === "function") re
       const isActualSell = mode.endsWith("_sell");
       const isExchange = mode === "exchange";
       const _byId = (id) => document.getElementById(id);
-      const groupSelect = _byId("input-kpop-group");
-      try { window.ListingFormPerf?.remountListingForm?.(); } catch (_) {}
+      // unmount 済みだと getElementById が null になるため、要素取得より先に戻す
+      try { window.ListingFormPerf?.ensureListingFormMounted?.() || window.ListingFormPerf?.remountListingForm?.(); } catch (_) {}
       try { window.ListingFormPerf?.resetPostItunesGroupCache?.(); } catch (_) {}
       try { window.__resetPostFormItunesGroup?.(); } catch (_) {}
+      const groupSelect = _byId("input-kpop-group");
       if (groupSelect) {
         groupSelect.innerHTML = typeof window.getKpopGroupOptionsHtml === "function"
           ? window.getKpopGroupOptionsHtml(window.getInitialKpopGroup?.() || "ILLIT")
@@ -5559,15 +5560,29 @@ window.login = function() { if (typeof window.loginWithGoogle === "function") re
       if (typeof window.switchTab === "function" && currentPageTab !== "post") {
         try { window.switchTab("post"); } catch (_) {}
       }
+      // 直前の close で unmount されていても、下書き適用前にフォームを戻す
+      try {
+        window.ListingFormPerf?.ensureListingFormMounted?.() || window.ListingFormPerf?.remountListingForm?.();
+      } catch (_) {}
       window.__resumeListingDraftId = draft.id;
       window.__editingListingDraftId = draft.id;
       window.__listingPostMode = draft.postMode || "exchange";
       postMode = window.__listingPostMode;
-      if (typeof window.openPostModal === "function") {
-        await window.openPostModal(draft.postMode || "exchange");
+      try {
+        if (typeof window.openPostModal === "function") {
+          await window.openPostModal(draft.postMode || "exchange");
+        }
+      } catch (error) {
+        console.error("openListingDraftById openPostModal failed:", error);
+        if (typeof window.showToast === "function") window.showToast("出品画面を開けませんでした。もう一度お試しください", "error");
+        return;
       }
+      try {
+        window.ListingFormPerf?.ensureListingFormMounted?.() || window.ListingFormPerf?.remountListingForm?.();
+      } catch (_) {}
       const modal = document.getElementById("post-modal");
-      if (!modal || modal.classList.contains("hidden")) {
+      const formReady = !!(document.getElementById("post-modal-body") && document.getElementById("input-give"));
+      if (!modal || modal.classList.contains("hidden") || !formReady) {
         if (typeof window.showToast === "function") window.showToast("出品画面を開けませんでした。もう一度お試しください", "error");
         return;
       }
@@ -5667,7 +5682,6 @@ window.login = function() { if (typeof window.loginWithGoogle === "function") re
       window.exchangeStyle = "single";
       window.__presetGuideBoxes = null;
       try { if (typeof window.syncGuideCamByMode === "function") window.syncGuideCamByMode(); } catch (e) {}
-      try { window.ListingFormPerf?.unmountListingForm?.(); } catch (_) {}
       const pm = document.getElementById("post-modal");
       if (pm) {
         pm.classList.add("hidden");
@@ -5686,6 +5700,8 @@ window.login = function() { if (typeof window.loginWithGoogle === "function") re
       if (draftFeedback) draftFeedback.hidden = true;
       window.__editingListingDraftId = "";
       selectedPostCard = null;
+      // crop 復帰・ボタン復帰のあとで unmount（先に外すと下書き再開でフォームが戻らない）
+      try { window.ListingFormPerf?.unmountListingForm?.(); } catch (_) {}
       const returnTab = postModalReturnTab;
       postModalReturnTab = null;
       if (!returnToPrevious) return;

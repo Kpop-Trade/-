@@ -4150,8 +4150,8 @@ html.kp-ptr-pulling body {
 
   <script src="./js/mycards-binder.js?v=20261121"></script>
   <script src="./js/kpop-groups.js?v=20261206-single-refresh"></script>
-  <script src="./js/itunes-albums.js?v=20261206-listing-perf"></script>
-  <script type="module" src="./js/app-main.js?v=20261206-listing-perf"></script>
+  <script src="./js/itunes-albums.js?v=20261206-draft-open"></script>
+  <script type="module" src="./js/app-main.js?v=20261206-draft-open"></script>
   <script type="module" src="./js/guest-login-screen.js?v=20261206-splash-suck"></script>
 
   <div id="xlogin-help-modal" class="hidden fixed inset-0 z-[10040] modal-backdrop items-end sm:items-center justify-center p-3" style="padding-top: max(12px, env(safe-area-inset-top)); padding-bottom: max(12px, env(safe-area-inset-bottom));" onclick="if(event.target===this) closeGoogleLoginHelp()">
@@ -7786,7 +7786,8 @@ window.ILLIT_CARD_ALBUMS = ILLIT_CARD_ALBUMS;
       } catch (lockErr) {
         console.warn("checkDeviceLock skipped:", lockErr);
       }
-      try { window.ListingFormPerf?.remountListingForm?.(); } catch (_) {}
+      // unmount 済みだと入力欄が取れないため、要素取得より先にフォームを戻す
+      try { window.ListingFormPerf?.ensureListingFormMounted?.() || window.ListingFormPerf?.remountListingForm?.(); } catch (_) {}
       try { window.ListingFormPerf?.resetPostItunesGroupCache?.(); } catch (_) {}
       try { window.__resetPostFormItunesGroup?.(); } catch (_) {}
       postModalReturnTab = returnTab;
@@ -8066,7 +8067,6 @@ window.ILLIT_CARD_ALBUMS = ILLIT_CARD_ALBUMS;
     window.closePostModal = function(returnToPrevious = false) {
       if (typeof mountBundleCropTool === "function") mountBundleCropTool(false);
       if (document.activeElement instanceof HTMLElement) document.activeElement.blur();
-      try { window.ListingFormPerf?.unmountListingForm?.(); } catch (_) {}
       const modal = document.getElementById("post-modal");
       if (modal) {
         modal.classList.add("hidden");
@@ -8080,6 +8080,8 @@ window.ILLIT_CARD_ALBUMS = ILLIT_CARD_ALBUMS;
       }
       window.__editingListingDraftId = "";
       selectedPostCard = null;
+      // 閉じ処理のあとに unmount（先に外すと下書き再開でフォームが空になる）
+      try { window.ListingFormPerf?.unmountListingForm?.(); } catch (_) {}
       const returnTab = postModalReturnTab;
       postModalReturnTab = null;
       if (!returnToPrevious) return;
@@ -15439,7 +15441,7 @@ function getAiCardVectors() {
       `;
     }
   </script>
-  <script src="./js/listing-form-perf.js?v=20261206-listing-perf"></script>
+  <script src="./js/listing-form-perf.js?v=20261206-draft-open"></script>
 
   <!-- 👇 案内用のポップアップモーダル（サイトのデザインに合わせた綺麗な見た目） 👇 -->
   <div id="inAppBrowserPrompt" class="hidden fixed inset-0 z-[9999] modal-backdrop flex items-center justify-center p-4">

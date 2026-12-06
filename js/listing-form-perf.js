@@ -98,21 +98,36 @@
     if (detect) detect.textContent = "";
   }
 
-  /** モーダル閉鎖時: フォーム本体を外して裏側の常駐コストを切る（React の unmount 相当） */
-  function unmountListingForm() {
+  /** 二重モジュールの postPhotos 参照を切らないよう、配列は差し替えず中身だけ空にする */
+  function clearSharedListingPhotos() {
     const photos = Array.isArray(window.__listingPostPhotos) ? window.__listingPostPhotos : [];
     revokeListingPhotos(photos);
+    photos.length = 0;
+    window.__listingPostPhotos = photos;
+  }
+
+  function stashBodyFromDom() {
+    const body = document.getElementById("post-modal-body");
+    if (body && body.parentElement) {
+      bodyStash = body;
+      return body;
+    }
+    return null;
+  }
+
+  /** モーダル閉鎖時: フォーム本体を外して裏側の常駐コストを切る（React の unmount 相当） */
+  function unmountListingForm() {
     previewUrls.forEach((url) => {
       try { URL.revokeObjectURL(url); } catch (_) {}
     });
     previewUrls.clear();
-    window.__listingPostPhotos = [];
+    clearSharedListingPhotos();
     window._pendingRecogImage = null;
     window._sellAiCandidates = [];
     lastPostItunesGroup = "";
     clearHeavyListingDom();
 
-    const body = document.getElementById("post-modal-body");
+    const body = stashBodyFromDom() || bodyStash;
     if (body && body.parentElement) {
       bodyStash = body;
       body.remove();
@@ -121,12 +136,32 @@
 
   /** モーダル開放時: 外していたフォームを戻す */
   function remountListingForm() {
-    if (!bodyStash || bodyStash.isConnected) return;
+    const existing = document.getElementById("post-modal-body");
+    if (existing && existing.isConnected) {
+      bodyStash = existing;
+      return existing;
+    }
+    const body = bodyStash;
+    if (!body) return null;
     const sheet = document.getElementById("post-modal-sheet");
+    if (!sheet) return null;
     const actions = document.getElementById("post-modal-actions");
-    if (!sheet) return;
-    if (actions && actions.parentElement === sheet) sheet.insertBefore(bodyStash, actions);
-    else sheet.appendChild(bodyStash);
+    if (actions && actions.parentElement === sheet) sheet.insertBefore(body, actions);
+    else {
+      const header = document.getElementById("post-modal-header");
+      if (header && header.parentElement === sheet && header.nextSibling) {
+        sheet.insertBefore(body, header.nextSibling);
+      } else {
+        sheet.appendChild(body);
+      }
+    }
+    bodyStash = body;
+    return body;
+  }
+
+  function ensureListingFormMounted() {
+    const body = remountListingForm();
+    return !!(body && body.isConnected && document.getElementById("input-give"));
   }
 
   function shouldRefreshPostItunes(group) {
@@ -173,7 +208,8 @@
     if (typeof window.openPostModal === "function" && !window.openPostModal.__listingPerfWrapped) {
       const origOpen = window.openPostModal;
       window.openPostModal = async function wrappedOpenPostModal() {
-        remountListingForm();
+        // 下書き再開・再オープン前に必ずフォーム本体を戻す
+        ensureListingFormMounted();
         resetPostItunesGroupCache();
         const result = await origOpen.apply(this, arguments);
         installFeedGates();
@@ -184,16 +220,18 @@
     if (typeof window.closePostModal === "function" && !window.closePostModal.__listingPerfWrapped) {
       const origClose = window.closePostModal;
       window.closePostModal = function wrappedClosePostModal() {
+        // 先に閉じ処理（要素参照・crop 復帰）を終え、その後で unmount する
+        const result = origClose.apply(this, arguments);
         try { unmountListingForm(); } catch (error) { console.warn("listing unmount:", error); }
-        return origClose.apply(this, arguments);
+        return result;
       };
       window.closePostModal.__listingPerfWrapped = true;
     }
     if (typeof window.refreshPostFormItunesAlbums === "function" && !window.refreshPostFormItunesAlbums.__listingPerfWrapped) {
       const orig = window.refreshPostFormItunesAlbums;
       window.refreshPostFormItunesAlbums = function wrappedRefreshPostItunes(group) {
-        // 閉じているときは出品フォーム用 iTunes を動かさない
-        if (!isListingModalOpen()) return;
+        // フォーム本体が外れているときだけスキップ（open 中の change は許可）
+        if (!document.getElementById("post-modal-body")) return;
         return orig.apply(this, arguments);
       };
       window.refreshPostFormItunesAlbums.__listingPerfWrapped = true;
@@ -219,6 +257,7 @@
     isListingModalOpen,
     remountListingForm,
     unmountListingForm,
+    ensureListingFormMounted,
     createPreviewObjectUrl,
     previewUrlFromDataUrl,
     displayPhotoSrc,
