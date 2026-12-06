@@ -50,7 +50,7 @@
       const docRef = await window.addDoc(refs.collection(refs.db, "auto_go_pools"), {
         title: `[TEST] シミュレーション用（成立 ${minP}人）`,
         description: "管理者専用のドライランプールです。一般ユーザー一覧・通知には出しません。",
-        purchaseUrl: "https://kpop-trade.jp/?pool=test",
+        purchaseUrl: "https://mybias.jp/?pool=test",
         albumPrice: 0,
         imageUrl: "",
         memberCountType: members.length,

@@ -18323,7 +18323,7 @@ window.buildAndDownloadCardPackZip = async function() {
           return;
         }
       } catch (_) {}
-      const url = "https://twitter.com/intent/tweet?text=" + encodeURIComponent("MyBias 譲・求リスト #トレカ交換 #KPOP #MyBias\nhttps://kpop-trade.jp/");
+      const url = "https://twitter.com/intent/tweet?text=" + encodeURIComponent("MyBias 譲・求リスト #トレカ交換 #KPOP #MyBias\nhttps://mybias.jp/");
       window.open(url, "_blank", "noopener");
       showToast("画像を保存してからXに添付してください", "info");
     };

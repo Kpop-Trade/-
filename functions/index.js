@@ -23,8 +23,8 @@ const DUMMY_PURCHASE_PROOF_PNG = Buffer.from(
   "base64"
 );
 
-// ★ 要変更：実際のサイトURL（https・末尾 / まで）
-const SITE = "https://kpop-trade.jp/";
+// 公開サイトURL（https・末尾 / まで）— プッシュの click_action / icon もここを参照
+const SITE = "https://mybias.jp/";
 const ADMIN_UIDS = ["Ay6VCS8HTgM3RqjDYZ0wKdHrSKz1", "GvVhAmT56GZjsWrl1YRaStB81im1"];
 const NOTIF_KEEP_MS = 30 * 86400000;
 const expireAt = () => admin.firestore.Timestamp.fromMillis(Date.now() + NOTIF_KEEP_MS);
@@ -885,6 +885,112 @@ function isAutoGoRecruitmentEnded(pool, nowMs = Date.now()) {
   return false;
 }
 
+function autoGoPoolTitle(pool) {
+  return String((pool && pool.title) || "Auto-GO").trim() || "Auto-GO";
+}
+
+function autoGoMinimumCount(pool) {
+  return Number((pool && (pool.minThreshold || pool.minParticipants)) || 20);
+}
+
+/**
+ * 募集期限までに最小催行人数未達 → 不成立キャンセル＋主催者/参加者へ通知（冪等）。
+ * Cloud Functions の定期スケジュールから確実に実行し、アプリを閉じているユーザーにも届ける。
+ */
+async function cancelAutoGoPoolForInsufficientParticipants(poolRef, poolId, poolSnapshot, nowMs = Date.now()) {
+  const claimed = await db.runTransaction(async (tx) => {
+    const snap = await tx.get(poolRef);
+    if (!snap.exists) return null;
+    const current = snap.data() || {};
+    if (current.cancelNotified === true) return null;
+
+    const minimum = autoGoMinimumCount(current);
+    const total = Number(current.totalCount || 0);
+    const recruitingEnded = isAutoGoRecruitmentEnded(current, nowMs);
+
+    if (current.status === "recruiting") {
+      if (!recruitingEnded || total >= minimum) return null;
+      tx.update(poolRef, {
+        status: "cancelled",
+        cancelledAt: FV.serverTimestamp(),
+        cancellationReason: "minimum_not_reached",
+        cancelNotified: true,
+        cancelNotifiedAt: FV.serverTimestamp()
+      });
+      return current;
+    }
+
+    // 既にキャンセル済みだが通知フラグが無い場合の補修（重複は cancelNotified / notify once で防止）
+    if (current.status === "cancelled" &&
+        (current.cancellationReason === "minimum_not_reached" || recruitingEnded) &&
+        total < minimum) {
+      tx.update(poolRef, {
+        cancellationReason: current.cancellationReason || "minimum_not_reached",
+        cancelNotified: true,
+        cancelNotifiedAt: FV.serverTimestamp()
+      });
+      return current;
+    }
+
+    return null;
+  });
+
+  if (!claimed) return { cancelled: false, notified: 0 };
+
+  const poolTitle = autoGoPoolTitle(claimed);
+  const entries = await poolRef.collection("entries").get();
+  const writer = db.bulkWriter();
+  const memberRecipients = [];
+  entries.docs.forEach((entryDoc) => {
+    const data = entryDoc.data() || {};
+    if (data.status !== "cancelled") {
+      writer.update(entryDoc.ref, {
+        status: "cancelled",
+        cancellationReason: "minimum_not_reached"
+      });
+    }
+    const uid = String(data.uid || entryDoc.id || "").trim();
+    if (!uid || isAutoGoDummyUid(uid) || data.isDummy === true) return;
+    memberRecipients.push({ uid, entryId: entryDoc.id });
+  });
+  await writer.close();
+
+  const hostUid = String(claimed.createdBy || poolSnapshot?.createdBy || "").trim();
+  const jobs = [];
+
+  if (hostUid && !isAutoGoDummyUid(hostUid)) {
+    jobs.push(notify(hostUid, {
+      id: `autogo_cancel_host_${poolId}`,
+      title: "【Auto-GO不成立】募集期限終了のお知らせ",
+      text: `「${poolTitle}」は締切までに必要人数に達しなかったため自動キャンセルとなりました。`,
+      type: "info",
+      link: { k: "autogo", id: poolId },
+      once: true
+    }));
+  }
+
+  memberRecipients.forEach(({ uid, entryId }) => {
+    jobs.push(notify(uid, {
+      id: `autogo_cancel_member_${poolId}_${entryId}`,
+      title: "【Auto-GOキャンセル】参加中の共同購入が不成立となりました",
+      text: `参加していた「${poolTitle}」は締切までに人数が満たなかったため自動キャンセルとなりました。`,
+      type: "info",
+      link: { k: "autogo", id: poolId },
+      once: true
+    }));
+  });
+
+  const results = await Promise.allSettled(jobs);
+  const notified = results.filter((result) => result.status === "fulfilled").length;
+  console.info("Auto-GO insufficient-participant cancel notified", {
+    poolId,
+    hostUid: hostUid || null,
+    memberCount: memberRecipients.length,
+    notified
+  });
+  return { cancelled: true, notified };
+}
+
 async function activateAutoGoPool(poolId) {
   const poolRef = db.collection("auto_go_pools").doc(poolId);
   const now = Date.now();
@@ -928,10 +1034,12 @@ exports.closeAutoGoRecruitmentNow = onCall({ cors: true }, async (request) => {
   if (!isAutoGoRecruitmentEnded(pool, Date.now())) {
     return { ok: false, reason: "not_ended" };
   }
-  const minimum = Number(pool.minThreshold || pool.minParticipants || 20);
+  const minimum = autoGoMinimumCount(pool);
   if (["recruiting", "activating"].includes(pool.status) && Number(pool.totalCount || 0) >= minimum) {
     await poolRef.update({ recruitmentClosedAt: pool.recruitmentClosedAt || FV.serverTimestamp() });
     await activateAutoGoPool(poolId);
+  } else if (pool.status === "recruiting" && Number(pool.totalCount || 0) < minimum) {
+    await cancelAutoGoPoolForInsufficientParticipants(poolRef, poolId, pool, Date.now());
   }
   const latestSnap = await poolRef.get();
   const latestPool = latestSnap.data() || pool;
@@ -946,9 +1054,11 @@ exports.closeAutoGoRecruitmentNow = onCall({ cors: true }, async (request) => {
 exports.onAutoGoPoolUpdated = onDocumentUpdated("auto_go_pools/{poolId}", async (event) => {
   const pool = event.data.after.data();
   if (!pool) return;
-  const minimum = Number(pool.minThreshold || pool.minParticipants || 20);
+  const minimum = autoGoMinimumCount(pool);
   if (Number(pool.totalCount || 0) >= minimum && ["recruiting", "activating"].includes(pool.status) && isAutoGoRecruitmentEnded(pool)) {
     await activateAutoGoPool(event.params.poolId);
+  } else if (pool.status === "recruiting" && Number(pool.totalCount || 0) < minimum && isAutoGoRecruitmentEnded(pool) && pool.cancelNotified !== true) {
+    await cancelAutoGoPoolForInsufficientParticipants(event.data.after.ref, event.params.poolId, pool, Date.now());
   } else if (pool.status === "active" && isAutoGoRecruitmentEnded(pool)) {
     if (!pool.recruitmentClosedAt) {
       await event.data.after.ref.update({ recruitmentClosedAt: FV.serverTimestamp() });
@@ -1574,30 +1684,13 @@ exports.processAutoGoDeadlines = onSchedule({
       if (!refreshedPool.exists) continue;
       pool = refreshedPool.data() || {};
     }
-    const minimum = Number(pool.minThreshold || pool.minParticipants || 20);
+    const minimum = autoGoMinimumCount(pool);
     if (pool.status === "recruiting" && isAutoGoRecruitmentEnded(pool, now)) {
       if (Number(pool.totalCount || 0) >= minimum) {
         await poolDoc.ref.update({ recruitmentClosedAt: pool.recruitmentClosedAt || FV.serverTimestamp() });
         await activateAutoGoPool(poolId);
       } else {
-        await poolDoc.ref.update({ status: "cancelled", cancelledAt: FV.serverTimestamp() });
-        const entries = await poolDoc.ref.collection("entries").get();
-        const writer = db.bulkWriter();
-        entries.docs.forEach((entry) => {
-          if (entry.data().status !== "cancelled") {
-            writer.update(entry.ref, { status: "cancelled", cancellationReason: "minimum_not_reached" });
-          }
-        });
-        await writer.close();
-        await Promise.all(entries.docs
-          .filter((entry) => entry.data().status !== "cancelled")
-          .map((entry) => notify(entry.data().uid || entry.id, {
-            id: `autogo_cancelled_${poolId}_${entry.id}`,
-            text: `「${pool.title || "Auto-GO"}」は募集終了までに最低${minimum}人に達しなかったため中止となりました。`,
-            type: "info",
-            link: { k: "autogo", id: poolId },
-            title: "Auto-GO募集終了"
-          })));
+        await cancelAutoGoPoolForInsufficientParticipants(poolDoc.ref, poolId, pool, now);
       }
     } else if (pool.status === "activating") {
       await activateAutoGoPool(poolId);
@@ -1705,6 +1798,28 @@ exports.processAutoGoDeadlines = onSchedule({
         { finalize: false, closeMatching: true }
       );
     }
+  }
+
+  // 補修: 既に cancelled だが cancelNotified が無いプールへ通知を送る（重複はフラグで防止）
+  try {
+    const cancelledSnap = await db.collection("auto_go_pools")
+      .where("status", "==", "cancelled")
+      .limit(40)
+      .get();
+    for (const cancelledDoc of cancelledSnap.docs) {
+      const data = cancelledDoc.data() || {};
+      if (data.cancelNotified === true) continue;
+      if (data.cancellationReason && data.cancellationReason !== "minimum_not_reached") continue;
+      if (Number(data.totalCount || 0) >= autoGoMinimumCount(data)) continue;
+      await cancelAutoGoPoolForInsufficientParticipants(
+        cancelledDoc.ref,
+        cancelledDoc.id,
+        data,
+        now
+      );
+    }
+  } catch (repairError) {
+    console.warn("Auto-GO cancel notification repair failed:", repairError);
   }
 });
 
