@@ -48,8 +48,9 @@
   <script src="./js/tailwind-config.js?v=20261206-brand-palette"></script>
   <link rel="stylesheet" href="./styles.css?v=20261206-drafts-nav">
   <link rel="stylesheet" href="./liquid-glass.css?v=20261206-brand-palette">
-  <link rel="stylesheet" href="./mycards-binder.css?v=20261206-mycards-back">
-  <link rel="stylesheet" href="./digital-binder.css?v=20261206-binder-no-delete-exported">
+  <link rel="stylesheet" href="./mycards-binder.css?v=20261206-binder-hub">
+  <link rel="stylesheet" href="./digital-binder.css?v=20261206-binder-hub">
+  <link rel="stylesheet" href="./binder-hub.css?v=20261206-binder-hub">
   <link rel="stylesheet" href="./kpop-groups.css?v=20261206-hide-group-bar">
   <link rel="stylesheet" href="./account-settings.css?v=20261206-mypage-layout">
 
@@ -2320,11 +2321,24 @@ html.kp-ptr-pulling body {
       <div id="likes-posts-container" class="likes-feed-container"></div>
     </section>
 
-    <!-- Myトレカ ページ（バインダーUI） -->
-    <section id="mycards-section" class="mycards-page binder-page hidden" role="dialog" aria-modal="true" aria-labelledby="mycards-heading" aria-hidden="true">
+    <!-- バインダーハブ（トレカ一覧 / バインダー） -->
+    <section id="binder-hub-section" class="binder-hub-section hidden" aria-label="バインダー">
+      <div class="binder-hub-top">
+        <h2 class="binder-hub-title">バインダー</h2>
+        <div class="binder-hub-tabs" role="tablist" aria-label="バインダーの表示切替">
+          <button type="button" id="binder-hub-tab-cards" role="tab" aria-selected="true" class="is-active" onclick="window.setBinderHubTab('cards')">トレカ一覧</button>
+          <button type="button" id="binder-hub-tab-binder" role="tab" aria-selected="false" onclick="window.setBinderHubTab('binder')">バインダー</button>
+        </div>
+      </div>
+      <div id="binder-hub-cards-panel" class="binder-hub-panel" role="tabpanel" aria-labelledby="binder-hub-tab-cards"></div>
+      <div id="binder-hub-binder-panel" class="binder-hub-panel hidden" role="tabpanel" aria-labelledby="binder-hub-tab-binder"></div>
+    </section>
+
+    <!-- Myトレカ ページ（バインダーハブ内のトレカ一覧） -->
+    <section id="mycards-section" class="mycards-page binder-page hidden" role="region" aria-labelledby="mycards-heading" aria-hidden="true">
       <header class="mycards-page-header">
         <button type="button" id="mycards-back-btn" class="mycards-back" onclick="window.closeMyCardsModal()" aria-label="戻る">←</button>
-        <h2 id="mycards-heading">Myトレカ</h2>
+        <h2 id="mycards-heading">トレカ一覧</h2>
         <button type="button" onclick="generateTradeWantShareImage()" class="mycards-header-action">譲・求画像</button>
       </header>
       <div class="mycards-page-body space-y-3">
@@ -2428,7 +2442,6 @@ html.kp-ptr-pulling body {
       </div>
       <button type="button" class="account-entry" onclick="window.openAccountSettings()">アカウント設定 <span aria-hidden="true">›</span></button>
       <div class="space-y-2">
-        <button type="button" onclick="window.openMyCardsModal()" class="w-full liquid-glass-input rounded-2xl p-4 flex items-center justify-between hover:bg-white/70 transition text-left"><span class="font-medium text-sm text-gray-800">🃏 Myトレカ（所持管理）</span><span class="text-gray-400">›</span></button>
         <button onclick="openPwaGuideModal()" class="w-full liquid-glass-input rounded-2xl p-4 flex items-center justify-between hover:bg-white/70 transition text-left"><span class="font-medium text-sm text-gray-800">📱 アプリ登録（ホーム画面追加）</span><span class="text-gray-400">›</span></button>
         <button onclick="openAzukariGuide()" class="w-full liquid-glass-input rounded-2xl p-4 flex items-center justify-between hover:bg-white/70 transition text-left"><span class="font-medium text-sm text-gray-800">🔒 アズカリ決済ガイド</span><span class="text-gray-400">›</span></button>
         <button onclick="openProfileModal('block')" class="w-full liquid-glass-input rounded-2xl p-4 flex items-center justify-between hover:bg-white/70 transition text-left"><span class="font-medium text-sm text-gray-800">🚫 ブロック管理</span><span class="text-gray-400">›</span></button>
@@ -4064,7 +4077,7 @@ html.kp-ptr-pulling body {
 
   <script src="./js/mycards-binder.js?v=20261121"></script>
   <script src="./js/kpop-groups.js?v=20261206-single-refresh"></script>
-  <script type="module" src="./js/app-main.js?v=20261206-nav-autogo-binder"></script>
+  <script type="module" src="./js/app-main.js?v=20261206-binder-hub"></script>
   <script type="module" src="./js/guest-login-screen.js?v=20261206-splash-suck"></script>
 
   <div id="xlogin-help-modal" class="hidden fixed inset-0 z-[10040] modal-backdrop items-end sm:items-center justify-center p-3" style="padding-top: max(12px, env(safe-area-inset-top)); padding-bottom: max(12px, env(safe-area-inset-bottom));" onclick="if(event.target===this) closeGoogleLoginHelp()">
@@ -5614,8 +5627,9 @@ window.ILLIT_CARD_ALBUMS = ILLIT_CARD_ALBUMS;
         mycardsOverlay.classList.add("hidden");
         mycardsOverlay.setAttribute("aria-hidden", "true");
       }
-      if (tab !== "binder" && typeof window.closeDigitalBinderPage === "function") {
-        window.closeDigitalBinderPage({ fromTabSwitch: true });
+      if (tab !== "binder") {
+        if (typeof window.closeBinderHubContent === "function") window.closeBinderHubContent();
+        else if (typeof window.closeDigitalBinderPage === "function") window.closeDigitalBinderPage({ fromTabSwitch: true });
       }
       const returningHome = tab === "home" && currentPageTab !== "home";
       currentPageTab = tab;
@@ -5636,9 +5650,11 @@ window.ILLIT_CARD_ALBUMS = ILLIT_CARD_ALBUMS;
       const mypageSec = document.getElementById("mypage-section");
       const adminSec = document.getElementById("admin-section");
       const autoGoPage = document.getElementById("autogo-modal");
+      const binderHub = document.getElementById("binder-hub-section");
       if (mypageSec) mypageSec.classList.toggle("hidden", tab !== 'mypage');
       if (adminSec) adminSec.classList.toggle("hidden", tab !== 'admin');
       if (autoGoPage) autoGoPage.classList.toggle("hidden", tab !== 'autogo');
+      if (binderHub) binderHub.classList.toggle("hidden", tab !== "binder");
       const fab = document.getElementById("sell-fab");
       fab.classList.toggle("hidden", tab !== 'post');
       fab.classList.toggle("flex", tab === 'post');
@@ -5660,7 +5676,8 @@ window.ILLIT_CARD_ALBUMS = ILLIT_CARD_ALBUMS;
       }
       if (tab === "binder") {
         scheduleTabWork(() => {
-          if (typeof window.openDigitalBinderPage === "function") window.openDigitalBinderPage();
+          if (typeof window.openBinderHub === "function") window.openBinderHub();
+          else if (typeof window.openDigitalBinderPage === "function") window.openDigitalBinderPage();
         });
       }
 
@@ -16322,7 +16339,8 @@ function getAiCardVectors() {
 })();
 </script>
 <script src="./js/account-settings.js?v=20261206-group-select"></script>
-<script src="./js/digital-binder.js?v=20261206-nav-autogo-binder"></script>
+<script src="./js/digital-binder.js?v=20261206-binder-hub"></script>
+<script src="./js/binder-hub.js?v=20261206-binder-hub"></script>
 <script src="./js/ios-page-transitions.js?v=20261206-mycards-back"></script>
 </body>
 

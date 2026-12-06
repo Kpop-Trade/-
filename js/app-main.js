@@ -1726,8 +1726,9 @@ window.triggerHeartPop = function(button) {
         mycardsOverlay.classList.add("hidden");
         mycardsOverlay.setAttribute("aria-hidden", "true");
       }
-      if (tab !== "binder" && typeof window.closeDigitalBinderPage === "function") {
-        window.closeDigitalBinderPage({ fromTabSwitch: true });
+      if (tab !== "binder") {
+        if (typeof window.closeBinderHubContent === "function") window.closeBinderHubContent();
+        else if (typeof window.closeDigitalBinderPage === "function") window.closeDigitalBinderPage({ fromTabSwitch: true });
       }
       const returningHome = tab === "home" && currentPageTab !== "home";
       currentPageTab = tab;
@@ -1753,9 +1754,11 @@ window.triggerHeartPop = function(button) {
       const mypageSec = document.getElementById("mypage-section");
       const adminSec = document.getElementById("admin-section");
       const autoGoPage = document.getElementById("autogo-modal");
+      const binderHub = document.getElementById("binder-hub-section");
       if (mypageSec) mypageSec.classList.toggle("hidden", tab !== 'mypage');
       if (adminSec) adminSec.classList.toggle("hidden", tab !== 'admin');
       if (autoGoPage) autoGoPage.classList.toggle("hidden", tab !== 'autogo');
+      if (binderHub) binderHub.classList.toggle("hidden", tab !== "binder");
       const fab = document.getElementById("sell-fab");
       fab.classList.toggle("hidden", tab !== 'post');
       fab.classList.toggle("flex", tab === 'post');
@@ -1776,7 +1779,8 @@ window.triggerHeartPop = function(button) {
       }
       if (tab === "binder") {
         scheduleTabWork(() => {
-          if (typeof window.openDigitalBinderPage === "function") window.openDigitalBinderPage();
+          if (typeof window.openBinderHub === "function") window.openBinderHub();
+          else if (typeof window.openDigitalBinderPage === "function") window.openDigitalBinderPage();
         });
       }
 
@@ -18200,6 +18204,7 @@ window.buildAndDownloadCardPackZip = async function() {
       if (pub) pub.checked = !!userData.collectionPublic;
       renderMyCardsShareStats();
     }
+    window.openMyCardsPage = openMyCardsPage;
 
     window.openMyCardsModal = function() {
       if (!currentUser) {
@@ -18207,19 +18212,27 @@ window.buildAndDownloadCardPackZip = async function() {
         else alert("ログインしてください");
         return;
       }
-      if (currentPageTab !== "mypage" && typeof window.switchTab === "function") window.switchTab("mypage");
-      const sec = document.getElementById("mycards-section");
-      if (!sec) return;
-      if (sec.parentElement !== document.body) document.body.appendChild(sec);
-      sec.classList.remove("hidden");
-      sec.setAttribute("aria-hidden", "false");
-      openMyCardsPage();
+      window.__binderHubPreferredTab = "cards";
+      if (typeof window.switchTab === "function") window.switchTab("binder");
+      else if (typeof window.openBinderHub === "function") window.openBinderHub("cards");
+      else {
+        const sec = document.getElementById("mycards-section");
+        if (!sec) return;
+        sec.classList.remove("hidden");
+        sec.setAttribute("aria-hidden", "false");
+        openMyCardsPage();
+      }
     };
     window.closeMyCardsModal = function() {
       const sec = document.getElementById("mycards-section");
       if (sec) {
         sec.classList.add("hidden");
         sec.setAttribute("aria-hidden", "true");
+      }
+      // ハブ内では戻るボタンは非表示。互換のため呼ばれたらバインダータブに留まる
+      if (window.currentPageTab === "binder" && typeof window.setBinderHubTab === "function") {
+        window.setBinderHubTab("binder");
+        return;
       }
       if (currentPageTab !== "mypage" && typeof window.switchTab === "function") window.switchTab("mypage");
     };

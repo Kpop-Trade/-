@@ -909,8 +909,11 @@
     viewMode = "library";
     byId("digital-binder-library")?.classList.remove("hidden");
     byId("digital-binder-editor-view")?.classList.add("hidden");
+    const page = byId("digital-binder-page");
+    page?.classList.add("is-library-mode");
+    page?.classList.remove("is-editor-mode");
     const heading = byId("digital-binder-heading");
-    if (heading) heading.textContent = "デジタルバインダー";
+    if (heading) heading.textContent = "バインダー";
     syncBinderOverageState({ quiet: true });
     renderLibrary();
   }
@@ -1089,6 +1092,9 @@
     viewMode = "editor";
     byId("digital-binder-library")?.classList.add("hidden");
     byId("digital-binder-editor-view")?.classList.remove("hidden");
+    const pageEl = byId("digital-binder-page");
+    pageEl?.classList.remove("is-library-mode");
+    pageEl?.classList.add("is-editor-mode");
     const heading = byId("digital-binder-heading");
     if (heading) {
       const base = data?.setupComplete === false ? "新しいバインダー" : (data?.title || "バインダー編集");
@@ -1097,10 +1103,9 @@
     if (isWizardActive()) {
       wizardStep = Math.min(Math.max(wizardStep || 1, 1), WIZARD_STEPS.length);
       renderWizard();
-      const page = byId("digital-binder-page");
-      if (page) {
-        page.style.setProperty("--digital-binder-background", THEMES[data.theme].background);
-        page.style.setProperty("--digital-binder-surface", THEMES[data.theme].panel);
+      if (pageEl) {
+        pageEl.style.setProperty("--digital-binder-background", THEMES[data.theme].background);
+        pageEl.style.setProperty("--digital-binder-surface", THEMES[data.theme].panel);
       }
       return;
     }
@@ -1616,9 +1621,22 @@
     }
   }
 
-  function placeDigitalBinderPage(page) {
+  function placeDigitalBinderPage(page, options = {}) {
     if (!page) return null;
+    const embedded = Boolean(options.embedded) || page.classList.contains("is-hub-panel")
+      || (byId("binder-hub-section") && !byId("binder-hub-section").classList.contains("hidden"));
+    if (embedded) {
+      const panel = byId("binder-hub-binder-panel");
+      if (panel && page.parentElement !== panel) panel.appendChild(page);
+      page.classList.add("is-hub-panel");
+      page.style.removeProperty("z-index");
+      page.style.pointerEvents = "auto";
+      page.style.removeProperty("display");
+      page.style.removeProperty("transform");
+      return page;
+    }
     if (page.parentElement !== document.body) document.body.appendChild(page);
+    page.classList.remove("is-hub-panel");
     page.style.zIndex = "1000020";
     page.style.pointerEvents = "auto";
     page.style.removeProperty("display");
@@ -1653,12 +1671,29 @@
       showLibraryView();
       return;
     }
+    const page = byId("digital-binder-page");
+    if (page?.classList.contains("is-hub-panel")) {
+      // ハブの一覧モードでは外側ナビで移動する
+      return;
+    }
     window.closeDigitalBinderPage();
   };
 
-  window.openDigitalBinderPage = function () {
+  window.openDigitalBinderPage = function (options = {}) {
+    const embedded = Boolean(options.embedded);
+    const hub = byId("binder-hub-section");
+    const hubVisible = !!(hub && !hub.classList.contains("hidden"));
+    if (!embedded && !hubVisible && typeof window.switchTab === "function") {
+      window.__binderHubPreferredTab = "binder";
+      window.switchTab("binder");
+      return;
+    }
+    if (!embedded && hubVisible && typeof window.setBinderHubTab === "function" && window.getBinderHubTab?.() !== "binder") {
+      window.setBinderHubTab("binder");
+      return;
+    }
     const now = Date.now();
-    if (now - lastBinderOpenAt < 500) return;
+    if (now - lastBinderOpenAt < 400) return;
     lastBinderOpenAt = now;
     console.log("[digital-binder] open requested");
     let page = byId("digital-binder-page");
@@ -1667,7 +1702,7 @@
       notify("デジタルバインダー画面が見つかりません。ページを再読み込みしてください。", "error");
       return;
     }
-    placeDigitalBinderPage(page);
+    placeDigitalBinderPage(page, { embedded: embedded || hubVisible });
     try {
       migrateGuestBindersToUser();
       loadLibrary();
@@ -1677,7 +1712,7 @@
       notify("バインダーの表示を準備できませんでしたが、画面を開きます。", "error");
     }
     page = byId("digital-binder-page") || page;
-    placeDigitalBinderPage(page);
+    placeDigitalBinderPage(page, { embedded: embedded || hubVisible });
     page.classList.remove("hidden");
     page.setAttribute("aria-hidden", "false");
     window.setTimeout(() => {
@@ -1700,8 +1735,8 @@
     page.classList.add("hidden");
     page.setAttribute("aria-hidden", "true");
     viewMode = "library";
-    // ナビのバインダータブから戻るときはホームへ
-    if (!options.fromTabSwitch && wasOpen && window.currentPageTab === "binder" && typeof window.switchTab === "function") {
+    // フルスクリーン時のみホームへ。ハブ内はタブ切替で閉じる
+    if (!options.fromTabSwitch && wasOpen && !page.classList.contains("is-hub-panel") && window.currentPageTab === "binder" && typeof window.switchTab === "function") {
       window.switchTab("home");
     }
   };

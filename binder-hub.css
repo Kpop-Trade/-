@@ -1,0 +1,178 @@
+/* Binder hub — main tab page with トレカ一覧 / バインダー */
+
+.binder-hub-section {
+  display: flex;
+  flex-direction: column;
+  gap: 12px;
+  min-height: calc(100vh - 140px);
+  padding-bottom: calc(88px + env(safe-area-inset-bottom, 0px));
+}
+
+.binder-hub-section.hidden {
+  display: none !important;
+}
+
+.binder-hub-top {
+  display: flex;
+  flex-direction: column;
+  gap: 10px;
+  padding: 4px 2px 0;
+}
+
+.binder-hub-title {
+  margin: 0;
+  font-size: 18px;
+  font-weight: 900;
+  color: #1f1730;
+  letter-spacing: .01em;
+}
+
+.binder-hub-tabs {
+  display: grid;
+  grid-template-columns: 1fr 1fr;
+  gap: 4px;
+  padding: 4px;
+  border-radius: 999px;
+  background: #f2f2f2;
+}
+
+.binder-hub-tabs button {
+  min-height: 40px;
+  border: 0;
+  border-radius: 999px;
+  background: transparent;
+  color: #6b7280;
+  font-size: 13px;
+  font-weight: 800;
+  transition: background .16s ease, color .16s ease, box-shadow .16s ease;
+}
+
+.binder-hub-tabs button.is-active,
+.binder-hub-tabs button[aria-selected="true"] {
+  background: #fff;
+  color: #111827;
+  box-shadow: 0 1px 4px rgba(17, 24, 39, .08);
+}
+
+.binder-hub-panel {
+  min-width: 0;
+}
+
+.binder-hub-panel.hidden {
+  display: none !important;
+}
+
+.binder-hub-guest {
+  display: flex;
+  flex-direction: column;
+  gap: 10px;
+  margin-top: 8px;
+  padding: 20px 18px;
+  border: 1px solid #eee;
+  border-radius: 20px;
+  background: #fff;
+  box-shadow: 0 8px 24px rgba(17, 24, 39, .05);
+}
+
+.binder-hub-guest.hidden {
+  display: none !important;
+}
+
+.binder-hub-guest strong {
+  font-size: 15px;
+  font-weight: 900;
+  color: #111827;
+}
+
+.binder-hub-guest p {
+  margin: 0;
+  font-size: 12px;
+  line-height: 1.6;
+  color: #6b7280;
+}
+
+.binder-hub-guest button {
+  align-self: flex-start;
+  min-height: 42px;
+  padding: 0 18px;
+  border: 0;
+  border-radius: 999px;
+  background: linear-gradient(135deg, #a855f7, #ec4899);
+  color: #fff;
+  font-size: 13px;
+  font-weight: 800;
+}
+
+/* Embed Myトレカ + digital binder into the hub page */
+.mycards-page.is-hub-panel {
+  position: relative;
+  inset: auto;
+  z-index: auto;
+  display: flex;
+  flex-direction: column;
+  min-height: 0;
+  overflow: visible;
+  background: transparent;
+  color: inherit;
+}
+
+.mycards-page.is-hub-panel.hidden {
+  display: none !important;
+}
+
+.mycards-page.is-hub-panel .mycards-page-header {
+  position: sticky;
+  top: 0;
+  z-index: 2;
+  min-height: 52px;
+  padding-top: 0;
+  border: 1px solid #eee;
+  border-radius: 16px;
+  background: rgba(255, 255, 255, .94);
+}
+
+.mycards-page.is-hub-panel .mycards-back {
+  visibility: hidden;
+  pointer-events: none;
+}
+
+.mycards-page.is-hub-panel .mycards-page-body {
+  flex: none;
+  overflow: visible;
+  padding: 12px 0 8px;
+}
+
+.digital-binder-page.is-hub-panel {
+  position: relative;
+  inset: auto;
+  z-index: auto;
+  display: flex;
+  flex-direction: column;
+  min-height: 62vh;
+  overflow: hidden;
+  border: 1px solid rgba(222, 88, 124, .12);
+  border-radius: 22px;
+  box-shadow: 0 10px 28px rgba(222, 88, 124, .08);
+}
+
+.digital-binder-page.is-hub-panel.hidden {
+  display: none !important;
+}
+
+.digital-binder-page.is-hub-panel .digital-binder-header {
+  min-height: 52px;
+  padding-top: 0;
+  border-top-left-radius: 22px;
+  border-top-right-radius: 22px;
+}
+
+.digital-binder-page.is-hub-panel.is-library-mode .digital-binder-back {
+  visibility: hidden;
+  pointer-events: none;
+}
+
+.digital-binder-page.is-hub-panel .digital-binder-library,
+.digital-binder-page.is-hub-panel .digital-binder-editor-view {
+  border-bottom-left-radius: 22px;
+  border-bottom-right-radius: 22px;
+}
