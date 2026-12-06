@@ -208,16 +208,8 @@
   }
 
   function ensureSwitchers() {
-    let headerHost = document.getElementById("i18n-switcher-header");
-    if (!headerHost) {
-      const actions = document.getElementById("user-profile") || document.querySelector(".kp-market-actions");
-      if (actions) {
-        headerHost = document.createElement("div");
-        headerHost.id = "i18n-switcher-header";
-        actions.insertBefore(headerHost, actions.firstChild);
-      }
-    }
-    if (headerHost) renderSwitcher(headerHost, "header");
+    // Language settings live on My Page only (not home header).
+    document.getElementById("i18n-switcher-header")?.remove();
 
     let mypageHost = document.getElementById("i18n-switcher-mypage");
     if (!mypageHost) {
