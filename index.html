@@ -46,7 +46,7 @@
   <script src="https://cdnjs.cloudflare.com/ajax/libs/jszip/3.10.1/jszip.min.js?v=20261121"></script>
 
   <script src="./js/tailwind-config.js?v=20261206-brand-palette"></script>
-  <link rel="stylesheet" href="./styles.css?v=20261206-listing-success">
+  <link rel="stylesheet" href="./styles.css?v=20261207-ai-scan-on-photo">
   <link rel="stylesheet" href="./liquid-glass.css?v=20261206-brand-palette">
   <link rel="stylesheet" href="./mycards-binder.css?v=20261207-register-slot">
   <link rel="stylesheet" href="./digital-binder.css?v=20261206-binder-hub">
@@ -56,7 +56,7 @@
   <link rel="stylesheet" href="./account-settings.css?v=20261206-mypage-layout">
   <link rel="stylesheet" href="./i18n.css?v=20261206-i18n-full">
   <script src="./js/i18n-phrases.js?v=20261206-i18n-full"></script>
-  <script src="./js/i18n.js?v=20261207-register-slot"></script>
+  <script src="./js/i18n.js?v=20261207-collection-public-default"></script>
 
 
 
@@ -1991,6 +1991,7 @@ html.kp-ptr-pulling body {
         </svg>
         <input type="search" id="main-search-input" onpointerdown="window.openHomeSearch(event)" ontouchend="window.openHomeSearch(event)" onclick="window.openHomeSearch(event)" onfocus="window.openHomeSearch()" oninput="window.updateHomeSearch(this.value)" onkeydown="if(event.key==='Enter'){event.preventDefault();window.submitHomeSearch()}" placeholder="MyBiasで探す" aria-label="MyBiasで探す" data-i18n-placeholder="common.search" data-i18n-aria="common.search" style="font-size:13px;text-overflow:ellipsis">
         <button type="button" id="main-search-clear" onclick="window.clearHomeSearchQuery()" aria-label="検索をクリア" class="hidden">×</button>
+        <div id="image-search-query-preview" class="image-search-query-preview ai-scan-target hidden" aria-hidden="true"></div>
         <span id="image-search-badge" class="hidden" title="画像検索結果（一致度順）" aria-label="画像検索結果（一致度順）">画像検索結果（一致度順）</span>
         <button type="button" id="image-search-reset" class="hidden" onclick="clearListingImageSearch()" aria-label="画像検索をリセット">×</button>
         <button type="button" class="header-photo-search" onclick="openHeaderImageSearch()" aria-label="写真からトレカを検索">
@@ -3185,7 +3186,9 @@ html.kp-ptr-pulling body {
           <div>
             <label class="block font-medium text-gray-700 mb-1" for="add-card-image">トレカ画像（先に登録）</label>
             <input type="file" id="add-card-image" accept="image/*" class="liquid-glass-input w-full rounded-xl p-2" onchange="window.prepareCustomCardImage(this)">
-            <img id="add-card-image-preview" class="hidden mt-2 h-32 w-full rounded-xl border border-gray-200 bg-white object-contain" alt="選択したトレカ画像のプレビュー">
+            <div id="add-card-image-preview-wrap" class="ai-scan-target mt-2 hidden overflow-hidden rounded-xl border border-gray-200 bg-white">
+              <img id="add-card-image-preview" class="h-32 w-full object-contain" alt="選択したトレカ画像のプレビュー">
+            </div>
             <p id="add-card-image-status" class="mt-1 text-[10px] text-gray-500">画像登録後に似ている既存カードを表示します。同じでも違うなら続行できます。</p>
           </div>
           <div id="add-card-similar-panel" class="hidden space-y-2 rounded-2xl border border-amber-200 bg-amber-50/80 p-2.5" aria-live="polite">
@@ -4198,7 +4201,7 @@ html.kp-ptr-pulling body {
   <script src="./js/kpop-groups.js?v=20261206-single-refresh"></script>
   <script src="./js/itunes-albums.js?v=20261206-post-text-albums"></script>
   <script src="./js/listing-persist.js?v=20261206-listing-points"></script>
-  <script type="module" src="./js/app-main.js?v=20261207-collection-public-default"></script>
+  <script type="module" src="./js/app-main.js?v=20261207-ai-scan-on-photo"></script>
   <script type="module" src="./js/guest-login-screen.js?v=20261206-splash-suck"></script>
 
   <div id="xlogin-help-modal" class="hidden fixed inset-0 z-[10040] modal-backdrop items-end sm:items-center justify-center p-3" style="padding-top: max(12px, env(safe-area-inset-top)); padding-bottom: max(12px, env(safe-area-inset-bottom));" onclick="if(event.target===this) closeGoogleLoginHelp()">
@@ -16362,7 +16365,7 @@ function getAiCardVectors() {
 <script src="./js/guide-cam-mode-sync.js?v=20261206-listing-perf"></script>
 
 
-<script id="ai-scan-anim-script" src="./js/ai-scan-anim.js?v=20261206-site-perf"></script>
+<script id="ai-scan-anim-script" src="./js/ai-scan-anim.js?v=20261207-ai-scan-on-photo"></script>
   <script src="./card-frame-detector.js?v=20261121"></script>
 
 <script src="./js/member-field-toggle.js?v=20261206-listing-perf"></script>

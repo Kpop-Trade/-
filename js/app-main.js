@@ -7509,7 +7509,10 @@ document.addEventListener("DOMContentLoaded",()=>{const mi=document.getElementBy
       imageSearchToken++;
       imageSearchState = null;
       imageSearchLoading = false;
+      window.imageSearchLoading = false;
       updateImageSearchControls(false);
+      window.hideListingQueryPreview?.();
+      window.setAiScanBusy?.(false);
       ["similar-cards-suggest", "mycards-image-search-result"].forEach((id) => {
         const el = document.getElementById(id);
         if (el) window.kpSetLoadingStatus(el, "", false);
@@ -15423,6 +15426,8 @@ window.openAzukariApp = function() {
       const requestToken = ++imageSearchToken;
       imageSearchState = null;
       imageSearchLoading = true;
+      window.imageSearchLoading = true;
+      let queryPreview = null;
       try {
       updateImageSearchControls(true, "画像解析中");
       searchText = "";
@@ -15448,8 +15453,11 @@ window.openAzukariApp = function() {
           reader.onerror = reject;
           reader.readAsDataURL(file);
         });
+        queryPreview = window.ensureListingQueryPreview?.(source) || document.getElementById("image-search-query-preview");
+        window.setAiScanBusy?.(true, queryPreview);
         const image = await loadImageFromFile(file);
         const query = compressFromImage(image, { maxSide: 1400, quality: 0.92, maxChars: 1200000 }) || source;
+        if (queryPreview) window.ensureListingQueryPreview?.(query);
         let vectors = [];
         try {
           vectors = await extractListingImageVectors(query);
@@ -15466,27 +15474,37 @@ window.openAzukariApp = function() {
         }
         if (requestToken !== imageSearchToken) return;
         imageSearchLoading = false;
+        window.imageSearchLoading = false;
         if (!cards.length && !vectors.length) {
           updateImageSearchControls(false);
+          window.hideListingQueryPreview?.();
+          window.setAiScanBusy?.(false);
           showToast("画像を解析できませんでした。再度お試しください", "error");
           renderPosts();
           return;
         }
         imageSearchState = { cards, vectors };
         updateImageSearchControls(true, "画像検索結果（一致度順）");
+        window.setAiScanBusy?.(false);
         renderPosts();
         if (!vectors.length) showToast("出品画像の類似検索を利用できないため、カード候補のみ表示しています", "info");
       } catch (error) {
         if (requestToken !== imageSearchToken) return;
         imageSearchLoading = false;
+        window.imageSearchLoading = false;
         console.error("Listing image search failed:", error);
         updateImageSearchControls(false);
+        window.hideListingQueryPreview?.();
+        window.setAiScanBusy?.(false);
         showToast("画像検索に失敗しました。再度お試しください", "error");
         renderPosts();
       } finally {
         if (requestToken === imageSearchToken) {
           imageSearchLoading = false;
+          window.imageSearchLoading = false;
           updateImageSearchControls(!!imageSearchState, imageSearchState ? "画像検索結果（一致度順）" : undefined);
+          window.setAiScanBusy?.(false);
+          if (!imageSearchState) window.hideListingQueryPreview?.();
           ["similar-cards-suggest", "mycards-image-search-result"].forEach((id) => {
             const el = document.getElementById(id);
             if (el) window.kpSetLoadingStatus(el, "", false);
@@ -15757,6 +15775,9 @@ window.openAzukariApp = function() {
       const container = document.getElementById("similar-cards-suggest");
       let overallTimeoutId = null;
       let completionMessage = "解析完了";
+      const photoTargets = [
+        ...document.querySelectorAll("#post-photo-preview .post-photo-thumb, #group-photo-preview .post-photo-thumb")
+      ].slice(0, 1);
       const updateStatus = (msg) => {
         ["similar-cards-suggest", "mycards-image-search-result"].forEach(id => {
           const el = document.getElementById(id);
@@ -15772,6 +15793,7 @@ window.openAzukariApp = function() {
       );
 
       try {
+        window.setAiScanBusy?.(true, photoTargets);
         updateStatus("AIがカード名・レアリティ・相場を検索中...");
 
         // カタログを先にロード
@@ -15811,6 +15833,7 @@ window.openAzukariApp = function() {
         return [];
       } finally {
         if (overallTimeoutId) clearTimeout(overallTimeoutId);
+        window.setAiScanBusy?.(false);
         const status = document.getElementById("mycards-image-search-result");
         if (status) window.kpSetLoadingStatus(status, completionMessage, false);
         const suggestion = document.getElementById("similar-cards-suggest");
@@ -19623,10 +19646,7 @@ window.buildAndDownloadCardPackZip = async function() {
       if (!file) return;
       const resultEl = document.getElementById("mycards-image-search-result");
       const clearBtn = document.getElementById("mycards-image-search-clear");
-      if (resultEl) {
-        resultEl.classList.remove("hidden");
-        resultEl.innerHTML = '<div class="text-center py-2">🔍 画像から検索中...</div>';
-      }
+      let scanWrap = null;
       try {
         const dataUrl = await new Promise((resolve, reject) => {
           const fr = new FileReader();
@@ -19634,12 +19654,28 @@ window.buildAndDownloadCardPackZip = async function() {
           fr.onerror = reject;
           fr.readAsDataURL(file);
         });
+        if (resultEl) {
+          resultEl.classList.remove("hidden");
+          resultEl.innerHTML = `
+            <div class="bg-white border border-gray-200 rounded-2xl p-3 flex gap-3 items-center">
+              <div id="mycards-query-scan-wrap" class="ai-scan-target">
+                <img src="${dataUrl}" alt="検索中のトレカ写真">
+              </div>
+              <div class="min-w-0 flex-1">
+                <div class="text-[13px] font-medium text-gray-900">画像から検索中...</div>
+                <div class="text-[12px] text-gray-500 mt-0.5">AIがトレカ写真をスキャンしています</div>
+              </div>
+            </div>`;
+          scanWrap = document.getElementById("mycards-query-scan-wrap");
+          window.setAiScanBusy?.(true, scanWrap);
+        }
         const img = await loadImageFromFile(file);
         const query = compressFromImage(img, { maxSide: 1400, quality: 0.92, maxChars: 1200000 }) || dataUrl;
         const matches = await recognizeCardImage(query);
+        window.setAiScanBusy?.(false);
         if (!matches || !matches.length) {
           myCardsImageFilterIds = null;
-          if (resultEl) resultEl.innerHTML = `<div class="bg-white border border-gray-200 rounded-2xl p-3 flex gap-3 items-center"><img src="${dataUrl}" alt="" class="w-16 h-20 object-cover rounded-lg bg-gray-100"><div class="text-[13px] text-gray-500">一致するトレカが見つかりませんでした</div></div>`;
+          if (resultEl) resultEl.innerHTML = `<div class="bg-white border border-gray-200 rounded-2xl p-3 flex gap-3 items-center"><div id="mycards-query-scan-wrap" class="ai-scan-target"><img src="${dataUrl}" alt=""></div><div class="text-[13px] text-gray-500">一致するトレカが見つかりませんでした</div></div>`;
           if (clearBtn) clearBtn.classList.remove("hidden");
           renderMyCardsList();
           return;
@@ -19652,7 +19688,7 @@ window.buildAndDownloadCardPackZip = async function() {
           resultEl.innerHTML = `
             <div class="bg-white border border-gray-200 rounded-2xl p-3">
               <div class="flex gap-3 items-center mb-3">
-                <img src="${dataUrl}" alt="" class="w-16 h-20 object-cover rounded-lg bg-gray-100">
+                <div id="mycards-query-scan-wrap" class="ai-scan-target"><img src="${dataUrl}" alt=""></div>
                 <div>
                   <div class="text-[13px] font-medium text-gray-900">検索した画像</div>
                   <div class="text-[12px] text-gray-500 mt-0.5">候補トップ${top3.length}（タップで開く）</div>
@@ -19681,6 +19717,7 @@ window.buildAndDownloadCardPackZip = async function() {
         if (clearBtn) clearBtn.classList.remove("hidden");
       } catch (e) {
         console.error(e);
+        window.setAiScanBusy?.(false);
         if (resultEl) resultEl.innerHTML = '<div class="text-center py-2 text-red-500">検索に失敗しました</div>';
         /* alert hidden */ console.log("画像検索に失敗しました: " + (e && e.message ? e.message : e));
       }
@@ -21351,6 +21388,9 @@ window.buildAndDownloadCardPackZip = async function() {
         hint.textContent = "画像から似ている既存カードを探しています。同じアルバム・メンバーでも複数枚ある場合があります。";
       }
       if (status) status.textContent = "類似カードを検索しています…";
+      const previewWrap = document.getElementById("add-card-image-preview-wrap")
+        || document.getElementById("add-card-image-preview");
+      window.setAiScanBusy?.(true, previewWrap);
 
       try {
         const parts = getAddCardFilterParts();
@@ -21411,6 +21451,8 @@ window.buildAndDownloadCardPackZip = async function() {
         if (confirmBtn) confirmBtn.classList.add("hidden");
         if (status) status.textContent = "画像を圧縮しました。";
         unlockAddCardNewDetails();
+      } finally {
+        if (requestId === customCardImageRequestId) window.setAiScanBusy?.(false);
       }
     }
 
@@ -21533,9 +21575,12 @@ window.buildAndDownloadCardPackZip = async function() {
       pendingCustomCardImagePromise = (async () => {
         const file = input?.files?.[0];
         const preview = document.getElementById("add-card-image-preview");
+        const previewWrap = document.getElementById("add-card-image-preview-wrap");
         const status = document.getElementById("add-card-image-status");
         if (!file) {
-          if (preview) { preview.removeAttribute("src"); preview.classList.add("hidden"); }
+          if (preview) preview.removeAttribute("src");
+          preview?.classList.add("hidden");
+          previewWrap?.classList.add("hidden");
           if (status) status.textContent = "画像登録後に似ている既存カードを表示します。同じでも違うなら続行できます。";
           return "";
         }
@@ -21547,6 +21592,7 @@ window.buildAndDownloadCardPackZip = async function() {
             preview.src = compressed;
             preview.classList.remove("hidden");
           }
+          previewWrap?.classList.remove("hidden");
           if (status) status.textContent = "画像を圧縮しました。類似カードを確認します…";
           const newPanel = document.getElementById("add-card-new-panel");
           if (newPanel?.classList.contains("hidden")) {
@@ -21584,9 +21630,11 @@ window.buildAndDownloadCardPackZip = async function() {
       document.getElementById("add-card-series").value = "";
       document.getElementById("add-card-status").value = "owned";
       document.getElementById("add-card-image").value = "";
-      document.getElementById("add-card-image-preview").removeAttribute("src");
-      document.getElementById("add-card-image-preview").classList.add("hidden");
+      document.getElementById("add-card-image-preview")?.removeAttribute("src");
+      document.getElementById("add-card-image-preview")?.classList.add("hidden");
+      document.getElementById("add-card-image-preview-wrap")?.classList.add("hidden");
       document.getElementById("add-card-image-status").textContent = "画像登録後に似ている既存カードを表示します。同じでも違うなら続行できます。";
+      window.setAiScanBusy?.(false);
       const newPanel = document.getElementById("add-card-new-panel");
       if (newPanel) {
         newPanel.classList.add("hidden");
