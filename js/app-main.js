@@ -52,10 +52,11 @@ function ensureMyPageLoginButton(user) {
 
 })();
 
-    import { initializeApp } from "https://www.gstatic.com/firebasejs/10.8.0/firebase-app.js";
+    import { initializeApp, getApps, getApp } from "https://www.gstatic.com/firebasejs/10.8.0/firebase-app.js";
     import { getAuth, GoogleAuthProvider, signInWithPopup, signInWithRedirect, getRedirectResult, onAuthStateChanged, signOut, createUserWithEmailAndPassword, signInWithEmailAndPassword } from "https://www.gstatic.com/firebasejs/10.8.0/firebase-auth.js";
     import { getFirestore, collection, collectionGroup, addDoc, getDocs, getDoc, getDocFromServer, doc, setDoc, updateDoc, deleteDoc, query, where, orderBy, limit, startAfter, onSnapshot, serverTimestamp, increment, runTransaction, writeBatch, getCountFromServer, documentId } from "https://www.gstatic.com/firebasejs/10.8.0/firebase-firestore.js";
     import { getFunctions, httpsCallable } from "https://www.gstatic.com/firebasejs/10.8.0/firebase-functions.js";
+    import { getStorage, ref as storageRef, uploadBytes, getDownloadURL } from "https://www.gstatic.com/firebasejs/10.8.0/firebase-storage.js";
 
 
 
@@ -69,7 +70,10 @@ function ensureMyPageLoginButton(user) {
       messagingSenderId: "1060277997826",
       appId: "1:1060277997826:web:e47d21d9edc538bb86321b"
     };
-    const app = initializeApp(firebaseConfig);
+    // 二重モジュールでも DEFAULT app を共有（2回目の initializeApp 例外で片方の出品ロジックが死ぬのを防ぐ）
+    const app = getApps().length ? getApp() : initializeApp(firebaseConfig);
+    const storage = getStorage(app);
+    window.__listingStorage = { storage, storageRef, uploadBytes, getDownloadURL };
     const auth = getAuth(app);
     const rewardCalls = {
       claimDailyLoginBonus: httpsCallable(getFunctions(app, "asia-northeast1"), "claimDailyLoginBonus"),
@@ -366,13 +370,26 @@ window.ILLIT_CARD_ALBUMS = ILLIT_CARD_ALBUMS;
       trade: "bg-blue-100 text-blue-700 border-blue-200"
     };
 
-    let currentUser = null, allPosts = [], unsubPosts = null, selectedMember = "すべて", selectedKpopGroup = window.getActiveKpopGroupFilter?.() || "すべて", kindFilter = "all", sortFilter = "random", bundleFilter = "all", searchText = "", activeOnly = false, currentDetailIndex = -1, imageSearchState = null, imageSearchToken = 0, imageSearchLoading = false, postImageVectorQueue = Promise.resolve(); window.currentUser = currentUser; window.currentUser = currentUser; window.currentUser = currentUser;
+    if (!Array.isArray(window.__sharedAllPosts)) window.__sharedAllPosts = [];
+    let currentUser = null, allPosts = window.__sharedAllPosts, unsubPosts = null, selectedMember = "すべて", selectedKpopGroup = window.getActiveKpopGroupFilter?.() || "すべて", kindFilter = "all", sortFilter = "random", bundleFilter = "all", searchText = "", activeOnly = false, currentDetailIndex = -1, imageSearchState = null, imageSearchToken = 0, imageSearchLoading = false, postImageVectorQueue = Promise.resolve(); window.currentUser = currentUser; window.currentUser = currentUser; window.currentUser = currentUser;
+    function assignAllPosts(next) {
+      const list = Array.isArray(next) ? next : [];
+      if (!Array.isArray(window.__sharedAllPosts)) window.__sharedAllPosts = [];
+      if (allPosts === window.__sharedAllPosts) {
+        allPosts.length = 0;
+        for (let i = 0; i < list.length; i += 1) allPosts.push(list[i]);
+      } else {
+        window.__sharedAllPosts = list.slice();
+        allPosts = window.__sharedAllPosts;
+      }
+      return allPosts;
+    }
     try {
       Object.defineProperty(window, "allPosts", {
         configurable: true,
         enumerable: true,
-        get() { return allPosts; },
-        set(value) { allPosts = Array.isArray(value) ? value : []; }
+        get() { return window.__sharedAllPosts; },
+        set(value) { assignAllPosts(value); }
       });
     } catch (error) {
       window.allPosts = allPosts;
@@ -393,7 +410,7 @@ window.ILLIT_CARD_ALBUMS = ILLIT_CARD_ALBUMS;
     };
     try {
       const bootPosts = (window.SWR && window.SWR.readPosts && window.SWR.readPosts()) || window.__swrBootPosts;
-      if (Array.isArray(bootPosts) && bootPosts.length) allPosts = bootPosts.slice();
+      if (Array.isArray(bootPosts) && bootPosts.length) assignAllPosts(bootPosts.slice());
     } catch (_) {}
     window.kpSetLoadingStatus = function (element, message, loading = true) {
       if (!element) return;
@@ -454,22 +471,77 @@ window.ILLIT_CARD_ALBUMS = ILLIT_CARD_ALBUMS;
       return postPhotos;
     }
     function listingThumbForSave(photo) {
+      if (window.ListingPersist?.listingPhotoPayload) {
+        return window.ListingPersist.listingPhotoPayload(photo).thumb || "";
+      }
       if (!photo) return "";
       const thumbData = String(photo.thumbData || "");
-      if (thumbData.startsWith("data:")) return thumbData;
+      if (thumbData.startsWith("data:") || thumbData.startsWith("https://")) return thumbData;
       const full = String(photo.full || "");
-      if (full.startsWith("data:")) return full;
+      if (full.startsWith("data:") || full.startsWith("https://")) return full;
       const thumb = String(photo.thumb || "");
-      if (thumb.startsWith("data:")) return thumb;
+      if (thumb.startsWith("data:") || thumb.startsWith("https://")) return thumb;
       return "";
     }
     function listingPhotoFullForSave(photo) {
+      if (window.ListingPersist?.listingPhotoPayload) {
+        return window.ListingPersist.listingPhotoPayload(photo).full || "";
+      }
       if (!photo) return "";
       const full = String(photo.full || "");
-      if (full.startsWith("data:")) return full;
+      if (full.startsWith("data:") || full.startsWith("https://")) return full;
       const thumbData = String(photo.thumbData || "");
-      if (thumbData.startsWith("data:")) return thumbData;
+      if (thumbData.startsWith("data:") || thumbData.startsWith("https://")) return thumbData;
       return "";
+    }
+    function sanitizeListingFirestoreData(data) {
+      if (typeof window.ListingPersist?.sanitizeFirestoreData === "function") {
+        return window.ListingPersist.sanitizeFirestoreData(data);
+      }
+      if (!data || typeof data !== "object") return data;
+      const out = Array.isArray(data) ? [] : {};
+      Object.keys(data).forEach((key) => {
+        const value = data[key];
+        if (value !== undefined) out[key] = value;
+      });
+      return out;
+    }
+    async function persistListingPhotosToStorage(postId, photos) {
+      const list = Array.isArray(photos) ? photos : [];
+      const uploaded = [];
+      const persist = window.ListingPersist;
+      const storageApi = window.__listingStorage || { storage, storageRef, uploadBytes, getDownloadURL };
+      for (let i = 0; i < list.length; i += 1) {
+        const local = listingPhotoFullForSave(list[i]);
+        if (!local) continue;
+        if (local.startsWith("https://")) {
+          uploaded.push({ full: local, thumb: listingThumbForSave(list[i]) || local });
+          continue;
+        }
+        if (!persist?.uploadListingPhotoSet) {
+          // Storage ヘルパー未読込時は dataURL をそのまま使う（後段で Firestore 保存）
+          uploaded.push({ full: local, thumb: listingThumbForSave(list[i]) || local });
+          continue;
+        }
+        try {
+          const urls = await persist.uploadListingPhotoSet({
+            storage: storageApi.storage,
+            storageRef: storageApi.storageRef,
+            uploadBytes: storageApi.uploadBytes,
+            getDownloadURL: storageApi.getDownloadURL,
+            uid: currentUser.uid,
+            postId,
+            index: i,
+            photo: list[i]
+          });
+          uploaded.push(urls);
+        } catch (storageError) {
+          console.warn("listing storage upload failed, fallback to dataURL:", storageError);
+          // Storage ルール未デプロイ等でも出品自体は止めない（dataURL 永続化）
+          uploaded.push({ full: local, thumb: listingThumbForSave(list[i]) || local });
+        }
+      }
+      return uploaded;
     }
     let sendingChatMessage = false, tradeActing = false, applyingToPost = false, submittingReview = false, submittingPriceOffer = false, submittingComment = false;
 
@@ -671,7 +743,12 @@ function postsEmptyHtml(msg, hint, extraClass = "") {
     function isExpired(p) { return !!(p && p.deadline && p.deadline < todayStr()); }
     function isSoldPost(p) { return !!(p && (p.status === "sold" || p.isSold === true || p.sold === true || p.status === "traded")); }
     const JPEG_DATA_RE = /^data:image\/(?:jpeg|webp);base64,[A-Za-z0-9+/=]+$/i;
-    function isJpegData(s) { return typeof s === "string" && s.length < 1000000 && JPEG_DATA_RE.test(s); }
+    function isJpegData(s) {
+      if (typeof window.ListingPersist?.isPersistableImageSrc === "function") {
+        return window.ListingPersist.isPersistableImageSrc(s);
+      }
+      return typeof s === "string" && s.length < 1000000 && (JPEG_DATA_RE.test(s) || /^https:\/\//i.test(s));
+    }
     function getPostListImageSrc(p) {
       if (!p) return "";
       const cached = photoCache[p.id];
@@ -1875,7 +1952,7 @@ window.triggerHeartPop = function(button) {
       if (!postsHasLoaded && !postsLoadError) {
         const cached = (window.SWR && window.SWR.readPosts && window.SWR.readPosts()) || window.__swrBootPosts;
         if (Array.isArray(cached) && cached.length) {
-          if (!allPosts.length) allPosts = cached.slice();
+          if (!allPosts.length) assignAllPosts(cached.slice());
           postsHasLoaded = true;
         }
       }
@@ -6294,40 +6371,52 @@ window.login = function() { if (typeof window.loginWithGoogle === "function") re
             ? { isBulk: true, bulkSlots: JSON.parse(JSON.stringify(window.__bulkSlots)) }
             : { isBulk: false };
           const itunesAlbum = window.getItunesAlbumSelection?.("post-form")?.album || window.__selectedItunesAlbum || null;
-          const postData = {
-            kpopGroup: kpopGroup,
-            isBulk: bulkExtra.isBulk,
+          const ref = doc(collection(db, "posts"));
+          // 先に Storage へ上げ、HTTPS URL だけを Firestore に書く（blob: は絶対に保存しない）
+          const uploadedPhotos = await persistListingPhotosToStorage(ref.id, item.photos);
+          if (!isBuy && uploadedPhotos.length < 1) {
+            throw new Error("画像のアップロードに失敗しました。通信環境を確認して再試行してください");
+          }
+          const savedThumb = uploadedPhotos.length > 0
+            ? (uploadedPhotos[0].thumb || uploadedPhotos[0].full || "")
+            : "";
+          const imageUrls = uploadedPhotos.map((photo) => photo.full).filter(Boolean);
+          const postData = sanitizeListingFirestoreData({
+            kpopGroup: kpopGroup || "ILLIT",
+            isBulk: !!bulkExtra.isBulk,
             bulkSlots: bulkExtra.bulkSlots || [],
-            kind: kind,
-            isBuy: isBuy,
-            isSell: isSell && !isBuy,
-            member: member,
-            give: item.give,
-            want: item.want,
-            price: (isBuy || isSell) ? price : 0,
-            description: desc,
-            condition: condition,
+            kind: kind || "card",
+            isBuy: !!isBuy,
+            isSell: !!(isSell && !isBuy),
+            member: member || "",
+            give: item.give || "",
+            want: item.want || "",
+            price: (isBuy || isSell) ? (Number(price) || 0) : 0,
+            description: desc || "",
+            condition: condition || "",
             shippingMethod: shippingMethod || null,
             shippingLabel: shippingLabel || null,
-            shippingIncluded: isActualSellPost,
+            shippingIncluded: !!isActualSellPost,
             shippingTrackingRequired: isActualSellPost
               ? true
               : (isExchangePost ? !!EXCHANGE_SHIPPING_TRACKED[shippingMethod] : false),
             status: "active",
-            photoCount: item.photos.length,
-            thumb: item.photos.length > 0 ? listingThumbForSave(item.photos[0]) : "",
+            photoCount: uploadedPhotos.length,
+            thumb: savedThumb,
+            imageUrls: imageUrls,
             userId: currentUser.uid,
-            userName: getMyDisplayName(),
-            userPhoto: getMyProfilePhoto(),
+            userName: getMyDisplayName() || "匿名ファン",
+            userPhoto: getMyProfilePhoto() || "",
             likesCount: 0,
+            joinsCount: 0,
             createdAt: serverTimestamp(),
-            deviceId: getOrCreateDeviceId(),
-            paymentMethod: paymentMethod,
+            deviceId: getOrCreateDeviceId() || "",
+            paymentMethod: paymentMethod || "azukari",
             privatePaymentInfoVersion: isActualSellPost
               ? (paymentMethod === "payment_link" ? 3 : paymentMethod === "bank_transfer" ? 2 : 0)
               : 0,
-            catalogCardId: item.catalogCardId,
-            catalogCardName: item.catalogCardName,
+            catalogCardId: item.catalogCardId == null ? null : item.catalogCardId,
+            catalogCardName: item.catalogCardName == null ? null : item.catalogCardName,
             albumId: itunesAlbum?.localAlbumId || item.albumId || "",
             albumName: itunesAlbum?.localAlbumName || itunesAlbum?.collectionName || item.albumName || "",
             itunesCollectionId: itunesAlbum?.collectionId || "",
@@ -6335,9 +6424,13 @@ window.login = function() { if (typeof window.loginWithGoogle === "function") re
             bundleBoxes: useBundle ? bundleBoxes : [],
             bundleTotal: useBundle ? bundleBoxes.length : 0,
             bundleLeft: useBundle ? bundleBoxes.length : 0
-          };
-          const ref = doc(collection(db, "posts"));
+          });
           await setDoc(ref, postData);
+          // サーバー反映を確認してからローカルリストへ載せる（楽観的だけの「再読込で消える」を防ぐ）
+          const verified = await getDocFromServer(ref);
+          if (!verified.exists()) {
+            throw new Error("出品データの保存を確認できませんでした。再試行してください");
+          }
           campaignPostIds.push(ref.id);
           rememberListedPost(ref.id, {
             kind: kind, kpopGroup: kpopGroup, isBuy: isBuy, isSell: isSell && !isBuy, member: member,
@@ -6350,34 +6443,37 @@ window.login = function() { if (typeof window.loginWithGoogle === "function") re
             shippingMethod: shippingMethod || null, shippingLabel: shippingLabel || null,
             shippingIncluded: isActualSellPost,
             description: desc, condition: condition, status: "active",
-            photoCount: item.photos.length, userId: currentUser.uid,
+            photoCount: uploadedPhotos.length, userId: currentUser.uid,
             userName: getMyDisplayName(), likesCount: 0,
             createdAt: { seconds: Math.floor(Date.now() / 1000) },
             catalogCardId: item.catalogCardId, catalogCardName: item.catalogCardName,
-            thumb: postData.thumb
+            thumb: savedThumb,
+            imageUrls: imageUrls
           });
-          for (let photoIndex = 0; photoIndex < item.photos.length; photoIndex++) {
-            const photoData = listingPhotoFullForSave(item.photos[photoIndex]);
+          for (let photoIndex = 0; photoIndex < uploadedPhotos.length; photoIndex++) {
+            const photoData = uploadedPhotos[photoIndex].full;
             if (!photoData) continue;
-            await addDoc(collection(db, "posts", ref.id, "photos"), {
+            await addDoc(collection(db, "posts", ref.id, "photos"), sanitizeListingFirestoreData({
               data: photoData,
+              url: photoData,
               order: photoIndex,
               createdAt: serverTimestamp()
-            });
+            }));
           }
-          if (useBundle && item.photos[0]) {
-            const baseData = listingPhotoFullForSave(item.photos[0]);
+          if (useBundle && uploadedPhotos[0]) {
+            const baseData = uploadedPhotos[0].full;
             if (baseData) {
-              await addDoc(collection(db, "posts", ref.id, "photos"), {
+              await addDoc(collection(db, "posts", ref.id, "photos"), sanitizeListingFirestoreData({
                 data: baseData,
+                url: baseData,
                 order: -1,
                 role: "base",
                 createdAt: serverTimestamp()
-              });
+              }));
             }
           }
           const vectorSrc = listingPhotoFullForSave(item.photos[0]);
-          if (vectorSrc) enqueuePostImageVector(ref.id, vectorSrc);
+          if (vectorSrc && vectorSrc.startsWith("data:")) enqueuePostImageVector(ref.id, vectorSrc);
           if (item.catalogCardId) {
             notifyCardWatchers(item.catalogCardId, ref.id).catch(function() {});
           }
@@ -6428,9 +6524,12 @@ window.login = function() { if (typeof window.loginWithGoogle === "function") re
           showToast(`${postSuccessTitle}。${postSuccessMsg}`, toastType, { durationMs: 5200 });
         }
       } catch (error) {
-        console.error(error);
+        console.error("submitPost failed:", error);
+        const code = error && error.code ? String(error.code) : "";
         const errorText = error && error.message ? error.message : "失敗しました";
-        showToast("出品できませんでした: " + errorText, "error");
+        const detail = code ? `${errorText} (${code})` : errorText;
+        showToast("出品できませんでした: " + detail, "error");
+        // 入力・写真は消さない（モーダルを閉じない）ので再試行できる
       } finally {
         submittingPost = false;
         setBusyButton(submitButton, false);
@@ -6530,7 +6629,11 @@ window.login = function() { if (typeof window.loginWithGoogle === "function") re
             rewardFailed ? "error" : "success"
           );
         }
-      } catch(e) { /* alert hidden */ console.log("失敗しました"); } finally { submittingSerial = false; if (sbtn) sbtn.disabled = false; }
+      } catch(e) {
+        console.error("submitSerialPost failed:", e);
+        const detail = (e && e.message) ? e.message : "失敗しました";
+        if (typeof showToast === "function") showToast("出品できませんでした: " + detail, "error");
+      } finally { submittingSerial = false; if (sbtn) sbtn.disabled = false; }
     };
 
     window.onGroupBundleChange = function() { document.getElementById("group-bundle-note-box").classList.toggle("hidden", document.getElementById("group-bundle").value === "ng"); };
@@ -6581,7 +6684,11 @@ window.login = function() { if (typeof window.loginWithGoogle === "function") re
         } else {
           showToast("共同購入の募集を開始しました！詳細画面からXでシェアできます", "success");
         }
-      } catch(e) { /* alert hidden */ console.log("失敗しました"); } finally { submittingGroup = false; btn.disabled = false; btn.innerText = "主催する"; }
+      } catch(e) {
+        console.error("submitGroupPost failed:", e);
+        const detail = (e && e.message) ? e.message : "失敗しました";
+        if (typeof showToast === "function") showToast("募集を開始できませんでした: " + detail, "error");
+      } finally { submittingGroup = false; btn.disabled = false; btn.innerText = "主催する"; }
     };
 
     function renderFilters() {
@@ -7575,7 +7682,7 @@ window.renderHomeThemeSections = function(entries, cardHtmlById) {
       if (!postsHasLoaded && !postsLoadError) {
         const cached = (window.SWR && window.SWR.readPosts && window.SWR.readPosts()) || window.__swrBootPosts;
         if (Array.isArray(cached) && cached.length) {
-          if (!allPosts.length) allPosts = cached.slice();
+          if (!allPosts.length) assignAllPosts(cached.slice());
           postsHasLoaded = true;
         }
       }
@@ -7794,7 +7901,7 @@ window.renderHomeThemeSections = function(entries, cardHtmlById) {
       try { renderActivePostViews(); } catch (_) {}
     }
     function forgetListedPost(id) {
-      allPosts = allPosts.filter((item) => item && item.id !== id);
+      assignAllPosts(allPosts.filter((item) => item && item.id !== id));
       try { if (window.SWR) window.SWR.removePost(id); } catch (_) {}
     }
     function postsErrorHtml(title, detail) {
@@ -7832,7 +7939,7 @@ window.renderHomeThemeSections = function(entries, cardHtmlById) {
       if (reset && !postsHasLoaded) {
         const cachedPosts = readPostsCache();
         if (cachedPosts) {
-          allPosts = cachedPosts;
+          assignAllPosts(cachedPosts);
           postsHasLoaded = true;
           renderActivePostViews();
         }
@@ -7897,7 +8004,7 @@ window.renderHomeThemeSections = function(entries, cardHtmlById) {
           list.sort((a, b) => tsMillis(b.createdAt) - tsMillis(a.createdAt));
         }
         if (reset) {
-          allPosts = list;
+          assignAllPosts(list);
           Object.keys(joinsFresh).forEach(k => delete joinsFresh[k]);
           postsCursor = snap.docs.length ? snap.docs[snap.docs.length - 1] : null;
         } else {
@@ -8143,7 +8250,12 @@ window.renderHomeThemeSections = function(entries, cardHtmlById) {
     }
     async function getPhotos(postId) {
       if (photoCache[postId]) return photoCache[postId];
-      try { const snap = await getDocs(collection(db, "posts", postId, "photos")); const list = snap.docs.map(d => d.data()).filter(d => d.role !== "base").sort((a,b)=>(a.order||0)-(b.order||0)).map(d=>d.data).filter(isJpegData); photoCache[postId] = list; return list; } catch(e) { return []; }
+      try {
+        const snap = await getDocs(collection(db, "posts", postId, "photos"));
+        const list = snap.docs.map(d => d.data()).filter(d => d.role !== "base").sort((a,b)=>(a.order||0)-(b.order||0)).map(d => d.data || d.url).filter(isJpegData);
+        photoCache[postId] = list;
+        return list;
+      } catch(e) { return []; }
     }
     window.viewPhoto = function(kind, i) { const arr = kind === "room" ? roomPhotos : detailPhotos; if (isJpegData(arr[i])) { document.getElementById("image-viewer-img").src = arr[i]; document.getElementById("image-viewer").classList.remove("hidden"); } };
     async function loadDetailPhotos(p, index) {
