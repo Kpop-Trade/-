@@ -37,7 +37,7 @@
   <script src="https://cdnjs.cloudflare.com/ajax/libs/jszip/3.10.1/jszip.min.js?v=20261121"></script>
 
   <script src="./js/tailwind-config.js?v=20261121"></script>
-  <link rel="stylesheet" href="./styles.css?v=20261206-terms">
+  <link rel="stylesheet" href="./styles.css?v=20261206-card-peek">
   <link rel="stylesheet" href="./liquid-glass.css?v=20261206-swipe-back">
   <link rel="stylesheet" href="./mycards-binder.css?v=20261121c">
   <link rel="stylesheet" href="./digital-binder.css?v=20261206-binder-open">
@@ -1751,12 +1751,22 @@ body {
   </div>
   <div id="app-splash-screen" role="status" aria-label="MyBiasを読み込み中">
     <div id="app-splash-content">
-      <img id="app-splash-logo" src="icon-512.png?v=20261206-icon2" alt="MyBias" onerror="this.hidden=true; document.getElementById('app-splash-fallback').style.display='flex';">
-      <div id="app-splash-fallback" style="display:none" aria-hidden="true">M</div>
+      <div id="app-splash-stage" aria-hidden="true">
+        <div class="app-splash-card app-splash-card--left">
+          <span class="app-splash-card-shine"></span>
+          <span class="app-splash-card-face"></span>
+        </div>
+        <div class="app-splash-card app-splash-card--right">
+          <span class="app-splash-card-shine"></span>
+          <span class="app-splash-card-face app-splash-card-face--alt"></span>
+        </div>
+        <img id="app-splash-logo" src="icon-512.png?v=20261206-icon2" alt="MyBias" onerror="this.hidden=true; document.getElementById('app-splash-fallback').style.display='flex';">
+        <div id="app-splash-fallback" style="display:none" aria-hidden="true">M</div>
+      </div>
       <p id="app-splash-name" class="brand-logo brand-logo--splash" aria-label="MyBias"><span class="brand-logo-illit">My</span><span class="brand-logo-trade">Bias</span></p>
     </div>
   </div>
-  <script src="./js/splash.js?v=20261204-front"></script>
+  <script src="./js/splash.js?v=20261206-card-peek"></script>
   <div id="bg-blobs" class="fixed inset-0 -z-10 overflow-hidden pointer-events-none">
     <div class="absolute top-[-10%] left-[-10%] w-[50vw] h-[50vw] bg-pink-300/40 rounded-full mix-blend-multiply filter blur-[80px] animate-blob"></div>
     <div class="absolute top-[20%] right-[-10%] w-[60vw] h-[60vw] bg-purple-300/40 rounded-full mix-blend-multiply filter blur-[80px] animate-blob animation-delay-2000"></div>
