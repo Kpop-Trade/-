@@ -253,8 +253,13 @@
     return "linear-gradient(145deg, hsl(" + hue + " 72% 72%), hsl(" + ((hue + 40) % 360) + " 58% 48%))";
   }
 
-  function skeletonHtml(count) {
+  function skeletonHtml(count, hideArtwork) {
     const n = Math.max(4, count || 6);
+    if (hideArtwork) {
+      return Array.from({ length: n }).map(() =>
+        '<div class="itunes-album-skel itunes-album-skel--text" aria-hidden="true"><div class="itunes-album-skel-label"></div></div>'
+      ).join("");
+    }
     return Array.from({ length: n }).map(() =>
       '<div class="itunes-album-skel" aria-hidden="true"><div class="itunes-album-skel-art"></div><div class="itunes-album-skel-label"></div></div>'
     ).join("");
@@ -266,6 +271,8 @@
     const albums = Array.isArray(state.albums) ? state.albums : [];
     const selected = getSelection(state.context);
     const includeAll = state.includeAll !== false;
+    const hideArtwork = !!state.hideArtwork;
+    host.classList.toggle("itunes-album-host--text-only", hideArtwork);
     const items = [];
     if (includeAll) {
       items.push({
@@ -288,17 +295,19 @@
 
     if (state.loading) {
       host.innerHTML =
-        '<div class="itunes-album-rail" role="list" aria-busy="true" aria-label="アルバム読み込み中">' +
-        skeletonHtml(7) +
+        '<div class="itunes-album-rail' + (hideArtwork ? " itunes-album-rail--text" : "") + '" role="list" aria-busy="true" aria-label="アルバム読み込み中">' +
+        skeletonHtml(7, hideArtwork) +
         "</div>";
       return;
     }
 
     if (state.error || (!albums.length && group && group !== "すべて")) {
       host.innerHTML =
-        '<div class="itunes-album-rail" role="list" aria-label="アルバム">' +
+        '<div class="itunes-album-rail' + (hideArtwork ? " itunes-album-rail--text" : "") + '" role="list" aria-label="アルバム">' +
         (includeAll
-          ? '<button type="button" class="itunes-album-card' + (selected.key === "ALL" ? " is-selected" : "") + '" data-itunes-key="ALL" aria-pressed="' + (selected.key === "ALL") + '"><span class="itunes-album-art" style="background:' + escapeHtml(themeFallback(group)) + '"><span class="itunes-album-fallback-glyph">♪</span></span><span class="itunes-album-name">すべて</span></button>'
+          ? (hideArtwork
+            ? '<button type="button" class="itunes-album-card itunes-album-card--text' + (selected.key === "ALL" ? " is-selected" : "") + '" data-itunes-key="ALL" aria-pressed="' + (selected.key === "ALL") + '"><span class="itunes-album-name">すべて</span></button>'
+            : '<button type="button" class="itunes-album-card' + (selected.key === "ALL" ? " is-selected" : "") + '" data-itunes-key="ALL" aria-pressed="' + (selected.key === "ALL") + '"><span class="itunes-album-art" style="background:' + escapeHtml(themeFallback(group)) + '"><span class="itunes-album-fallback-glyph">♪</span></span><span class="itunes-album-name">すべて</span></button>')
           : "") +
         '<div class="itunes-album-empty-note">' + escapeHtml(state.error ? "アルバムを取得できませんでした" : "公式アルバムが見つかりませんでした") + "</div>" +
         "</div>";
@@ -306,9 +315,16 @@
     }
 
     host.innerHTML =
-      '<div class="itunes-album-rail" role="list" aria-label="アルバムジャケット">' +
+      '<div class="itunes-album-rail' + (hideArtwork ? " itunes-album-rail--text" : "") + '" role="list" aria-label="' + (hideArtwork ? "アルバム" : "アルバムジャケット") + '">' +
       items.map((item) => {
         const on = selected.key === item.key;
+        if (hideArtwork) {
+          return (
+            '<button type="button" class="itunes-album-card itunes-album-card--text' + (on ? " is-selected" : "") + '" data-itunes-key="' + escapeHtml(item.key) + '" aria-pressed="' + on + '" title="' + escapeHtml(item.label) + '">' +
+              '<span class="itunes-album-name">' + escapeHtml(item.label) + "</span>" +
+            "</button>"
+          );
+        }
         const art = item.artworkUrl
           ? '<img src="' + escapeHtml(item.artworkUrl) + '" alt="" loading="lazy" decoding="async" class="itunes-album-img" onerror="this.remove()">'
           : '<span class="itunes-album-fallback-glyph">' + (item.key === "ALL" ? "ALL" : "♪") + "</span>";
@@ -346,29 +362,36 @@
       setSelection(context, "ALL", null);
     }
 
+    const railState = {
+      context,
+      group,
+      includeAll: opts.includeAll,
+      hideArtwork: !!opts.hideArtwork
+    };
+
     // localStorage ヒット時はスケルトンもネットワークも出さず即描画
     const cachedAlbums = peekCachedAlbums(group);
     if (cachedAlbums) {
-      renderRail(host, { context, group, albums: cachedAlbums, loading: false, includeAll: opts.includeAll });
+      renderRail(host, { ...railState, albums: cachedAlbums, loading: false });
       if (typeof opts.onLoaded === "function") opts.onLoaded(cachedAlbums, getSelection(context));
       return cachedAlbums;
     }
 
-    renderRail(host, { context, group, albums: [], loading: true, includeAll: opts.includeAll });
+    renderRail(host, { ...railState, albums: [], loading: true });
 
     try {
       const albums = await fetchItunesAlbums(group);
       const current = hosts.get(context);
       if (!current || current.host !== host) return albums;
       if ((window.normalizeKpopGroup?.(current.group) || current.group) !== group) return albums;
-      renderRail(host, { context, group, albums, loading: false, includeAll: opts.includeAll });
+      renderRail(host, { ...railState, albums, loading: false });
       if (typeof opts.onLoaded === "function") opts.onLoaded(albums, getSelection(context));
       return albums;
     } catch (error) {
       console.warn("iTunes album fetch failed:", error);
       const current = hosts.get(context);
       if (current && current.host === host) {
-        renderRail(host, { context, group, albums: [], loading: false, error: true, includeAll: opts.includeAll });
+        renderRail(host, { ...railState, albums: [], loading: false, error: true });
       }
       if (typeof opts.onError === "function") opts.onError(error);
       return [];
@@ -401,7 +424,8 @@
         group,
         albums,
         loading: false,
-        includeAll: !(entry && entry.options && entry.options.includeAll === false)
+        includeAll: !(entry && entry.options && entry.options.includeAll === false),
+        hideArtwork: !!(entry && entry.options && entry.options.hideArtwork)
       });
       if (entry && typeof entry.options.onSelect === "function") {
         entry.options.onSelect(getSelection(context));

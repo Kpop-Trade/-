@@ -137,6 +137,53 @@
   line-height: 1.35;
 }
 
+/* 出品フォームなど: ジャケット写真なし・名前チップのみ */
+.itunes-album-host--text-only .itunes-album-rail,
+.itunes-album-rail--text {
+  gap: 8px;
+  padding-bottom: 4px;
+}
+
+.itunes-album-card--text {
+  width: auto;
+  max-width: 148px;
+  min-height: 34px;
+  padding: 8px 12px;
+  border-radius: 999px;
+  border: 1px solid #e5e7eb;
+  background: #fff;
+  box-shadow: none;
+}
+
+.itunes-album-card--text .itunes-album-name {
+  margin-top: 0;
+  max-width: 124px;
+  font-size: 11px;
+  color: #374151;
+}
+
+.itunes-album-card--text.is-selected {
+  border-color: #DE587C;
+  background: rgba(222, 88, 124, .08);
+  box-shadow: none;
+  transform: none;
+}
+
+.itunes-album-card--text.is-selected .itunes-album-name {
+  color: #DE587C;
+}
+
+.itunes-album-skel--text {
+  width: 88px;
+}
+
+.itunes-album-skel--text .itunes-album-skel-label {
+  width: 88px;
+  height: 34px;
+  margin: 0;
+  border-radius: 999px;
+}
+
 .itunes-album-empty-hero {
   display: flex;
   flex-direction: column;

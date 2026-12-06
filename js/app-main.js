@@ -6493,10 +6493,12 @@ window.login = function() { if (typeof window.loginWithGoogle === "function") re
       if (_lastPostFormItunesGroup === g) return;
       _lastPostFormItunesGroup = g;
       try { window.ListingFormPerf?.shouldRefreshPostItunes?.(g); } catch (_) {}
+      // 出品フォームは名前選択のみ（ジャケット写真は出さない）
       window.mountAlbumJacketRail("post-itunes-albums", {
         context: "post-form",
         group: g,
         includeAll: true,
+        hideArtwork: true,
         onSelect: (sel) => {
           if (sel && sel.album) window.MyBiasItunesAlbums?.applyAlbumToForm?.(sel.album);
         }
@@ -6569,9 +6571,6 @@ window.login = function() { if (typeof window.loginWithGoogle === "function") re
       document.addEventListener("change", (event) => {
         const select = event.target;
         if (!(select instanceof HTMLSelectElement)) return;
-        if (select.id === "input-kpop-group" || select.getAttribute("data-kpop-member-target") === "input-member") {
-          try { window.refreshPostFormItunesAlbums?.(select.value); } catch (_) {}
-        }
         if (select.id === "add-card-kpop-group") {
           try { window.refreshAddCardItunesAlbums?.(select.value); } catch (_) {}
         }
