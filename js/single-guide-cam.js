@@ -58,6 +58,18 @@ function forceShowSingleGuideModal() {
     }
   }
 
+  function binderModes() {
+    return singleMode === "binder" || singleMode === "binder-card";
+  }
+
+  function syncFallbackLabel() {
+    const fallback = document.getElementById("single-guide-fallback");
+    if (!fallback) return;
+    if (binderModes()) fallback.textContent = "画像を選択";
+    else if (singleMode === "mycards") fallback.textContent = "画像を選択して検索";
+    else fallback.textContent = "画像を選択してAI検索";
+  }
+
   function showError(message) {
     const error = document.getElementById("single-guide-error");
     if (error) {
@@ -65,7 +77,7 @@ function forceShowSingleGuideModal() {
       setVisible(error, true);
     }
     const fallback = document.getElementById("single-guide-fallback");
-    if (fallback) setVisible(fallback, singleMode === "post", "inline-flex");
+    if (fallback) setVisible(fallback, singleMode === "post" || binderModes(), "inline-flex");
   }
 
   function hideError() {
@@ -159,17 +171,25 @@ function forceShowSingleGuideModal() {
     if (!modal) return;
     clearPreview();
     hideError();
+    syncFallbackLabel();
+    const fallback = document.getElementById("single-guide-fallback");
+    if (fallback) setVisible(fallback, binderModes(), "inline-flex");
     setLiveView(true);
     await startSingleStream();
   };
 
   window.closeSingleGuideCam = forceCloseModal;
 
+  function guideShotInputForMode(mode) {
+    if (mode === "mycards") return document.querySelector("input[onchange*='runMyCardsImageSearch']");
+    if (mode === "binder") return document.getElementById("digital-binder-files");
+    if (mode === "binder-card") return document.getElementById("digital-binder-card-file");
+    return document.getElementById("post-photo-input") || document.getElementById("post-camera-input");
+  }
+
   window.chooseSingleGuideFallback = function () {
     const mode = window.__singleGuideMode || singleMode || "post";
-    const input = mode === "mycards"
-      ? document.querySelector("input[onchange*='runMyCardsImageSearch']")
-      : document.getElementById("post-camera-input");
+    const input = guideShotInputForMode(mode);
     if (!input) {
       showError("画像を選択できませんでした。画面を閉じて、もう一度お試しください。");
       return;
@@ -184,21 +204,11 @@ function forceShowSingleGuideModal() {
     dt.items.add(file);
     const mode = window.__singleGuideMode || singleMode || "post";
     forceCloseModal();
-    if (mode === "mycards") {
-      const input = document.querySelector("input[onchange*='runMyCardsImageSearch']");
-      if (input) {
-        window.__fromGuide = true;
-        input.files = dt.files;
-        input.dispatchEvent(new Event("change", { bubbles: true }));
-      }
-    } else {
-      const input = document.getElementById("post-photo-input") || document.getElementById("post-camera-input");
-      if (input) {
-        window.__fromGuide = true;
-        input.files = dt.files;
-        input.dispatchEvent(new Event("change", { bubbles: true }));
-      }
-    }
+    const input = guideShotInputForMode(mode);
+    if (!input) return;
+    window.__fromGuide = true;
+    input.files = dt.files;
+    input.dispatchEvent(new Event("change", { bubbles: true }));
   }
 
   window.__dispatchGuideShotFile = dispatchGuideShotFile;

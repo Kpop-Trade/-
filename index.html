@@ -35,7 +35,7 @@
   <link rel="stylesheet" href="./styles.css?v=20261206-empty-bg">
   <link rel="stylesheet" href="./liquid-glass.css?v=20261206-brand-palette">
   <link rel="stylesheet" href="./mycards-binder.css?v=20261206-mycards-back">
-  <link rel="stylesheet" href="./digital-binder.css?v=20261206-binder-cute">
+  <link rel="stylesheet" href="./digital-binder.css?v=20261206-binder-guide">
   <link rel="stylesheet" href="./kpop-groups.css?v=20261206-single-refresh">
   <link rel="stylesheet" href="./account-settings.css?v=20261206-mypage-layout">
 
@@ -15121,7 +15121,10 @@ function getAiCardVectors() {
           <button type="button" class="digital-binder-primary" onclick="window.saveDigitalBinderCard()">保存</button>
         </div>
         <input id="digital-binder-card-file" type="file" accept="image/*" hidden>
-        <button type="button" class="digital-binder-secondary digital-binder-image-pick" onclick="document.getElementById('digital-binder-card-file').click()">写真を選択</button>
+        <div class="digital-binder-photo-actions">
+          <button type="button" class="digital-binder-secondary digital-binder-image-pick" onclick="document.getElementById('digital-binder-card-file').click()">写真を選択</button>
+          <button type="button" class="digital-binder-secondary digital-binder-image-pick digital-binder-guide-cam" onclick="window.digitalBinderOpenGuideCamForCard()">📷 ガイド枠カメラ</button>
+        </div>
       </section>
     </div>
     <div id="digital-binder-listing-picker" class="digital-binder-overlay hidden" data-no-page-swipe onclick="if(event.target===this)window.closeDigitalBinderListingPicker()">
@@ -15284,7 +15287,7 @@ function getAiCardVectors() {
     <button type="button" onclick="retakeSingleGuidePhoto()" class="w-full py-3 rounded-full bg-white/15 text-white font-bold text-sm active:scale-95 transition">撮り直す</button>
   </div>
 </div>
-<script src="./js/single-guide-cam.js?v=20261201"></script>
+<script src="./js/single-guide-cam.js?v=20261206-binder-guide"></script>
 
 <script src="./js/guide-cam-mode-sync.js?v=1795442728"></script>
 
@@ -15978,7 +15981,7 @@ function getAiCardVectors() {
 })();
 </script>
 <script src="./js/account-settings.js?v=20261206-group-select"></script>
-<script src="./js/digital-binder.js?v=20261206-binder-cute"></script>
+<script src="./js/digital-binder.js?v=20261206-binder-guide"></script>
 <script src="./js/ios-page-transitions.js?v=20261206-mycards-back"></script>
 </body>
 

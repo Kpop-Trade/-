@@ -731,11 +731,17 @@
   font-weight: 800;
 }
 
-.digital-binder-grid-actions button[data-action="choose-photos"] {
+.digital-binder-grid-actions button[data-action="choose-photos"],
+.digital-binder-grid-actions button[data-action="guide-cam"] {
   border: 0;
   background: linear-gradient(135deg, var(--db-pink), #e87898);
   color: #fff;
   box-shadow: 0 6px 14px rgba(222, 88, 124, .22);
+}
+
+.digital-binder-grid-actions button[data-action="guide-cam"] {
+  background: linear-gradient(135deg, #7c3aed, #06b6d4);
+  box-shadow: 0 6px 14px rgba(124, 58, 237, .22);
 }
 
 .digital-binder-pager {
@@ -885,11 +891,25 @@
   background: #fff7f8;
 }
 
+.digital-binder-photo-actions {
+  display: grid;
+  grid-template-columns: 1fr 1fr;
+  gap: 8px;
+  margin-top: 8px;
+}
+
 .digital-binder-image-pick {
   width: 100%;
-  margin-top: 8px;
+  margin-top: 0;
   border-style: dashed;
   color: var(--db-pink);
+}
+
+.digital-binder-guide-cam {
+  border-style: solid;
+  border-color: rgba(124, 58, 237, .28);
+  background: linear-gradient(135deg, rgba(124, 58, 237, .08), rgba(6, 182, 212, .1));
+  color: #6d28d9;
 }
 
 .digital-binder-listings {

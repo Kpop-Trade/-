@@ -377,6 +377,7 @@
       <div class="digital-binder-grid">${pockets}</div>
       <div class="digital-binder-grid-actions">
         <button type="button" data-action="choose-photos" data-kind="${kind}">📷 写真を追加</button>
+        <button type="button" data-action="guide-cam" data-kind="${kind}">📷 ガイド枠カメラ</button>
         <button type="button" data-action="choose-listing" data-kind="${kind}">${kind === "give" ? "出品・所持から選ぶ" : "所持から選ぶ"}</button>
         <button type="button" data-action="add-page" data-kind="${kind}">＋ ページ</button>
       </div>
@@ -642,6 +643,27 @@
     input.click();
   };
 
+  window.digitalBinderOpenGuideCam = function (kind) {
+    bulkKind = kind || (data?.mode === "want" ? "want" : "give");
+    if (typeof window.openSingleGuideCam !== "function") {
+      notify("ガイド枠カメラを起動できませんでした", "error");
+      return;
+    }
+    window.openSingleGuideCam("binder");
+  };
+
+  window.digitalBinderOpenGuideCamForCard = function () {
+    if (!editorDraft) {
+      notify("先にカード編集を開いてください", "info");
+      return;
+    }
+    if (typeof window.openSingleGuideCam !== "function") {
+      notify("ガイド枠カメラを起動できませんでした", "error");
+      return;
+    }
+    window.openSingleGuideCam("binder-card");
+  };
+
   async function handleBulkFiles(files) {
     if (!files.length) return;
     setStatus("写真を準備しています…");
@@ -827,6 +849,7 @@
     if (action === "add-pocket") openEditor(kind, "", Number(button.dataset.index));
     if (action === "edit-pocket") openEditor(kind, id);
     if (action === "choose-photos") window.digitalBinderChoosePhotos(kind);
+    if (action === "guide-cam") window.digitalBinderOpenGuideCam(kind);
     if (action === "choose-listing") window.openDigitalBinderListingPicker(kind);
     if (action === "import-listing") importListing(Number(button.dataset.index));
     if (action === "add-page") {
