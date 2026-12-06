@@ -30,12 +30,6 @@
       short: "譲/求",
       title: "譲るのか、求めるのかを選んでください",
       hint: "「譲」は手持ちカード、「求」は欲しいカード、「まとめ」は両方を1冊にします。"
-    },
-    {
-      id: "photos",
-      short: "写真",
-      title: "写真を登録してください",
-      hint: "トレカをガイド枠で撮影するか、アルバムから追加してください。いま追加しなくても、あとからいつでも追加できます。"
     }
   ];
   const THEMES = {
@@ -601,19 +595,7 @@
             <span>譲と求を1冊にまとめて管理します</span>
           </button>
         </div>`;
-      return;
     }
-    const photoKind = data.mode === "want" ? "want" : "give";
-    const count = data.lists[photoKind].filter(Boolean).length
-      + (data.mode === "combined" ? data.lists.want.filter(Boolean).length : 0);
-    body.innerHTML = `
-      <p class="digital-binder-label">トレカ写真を追加してください</p>
-      <div class="digital-binder-wizard-photo-actions">
-        <button type="button" class="digital-binder-primary" onclick="window.digitalBinderOpenGuideCam('${photoKind}')">📷 ガイド枠カメラで撮影</button>
-        <button type="button" class="digital-binder-secondary" onclick="window.digitalBinderChoosePhotos('${photoKind}')">アルバムから選ぶ</button>
-        ${data.mode === "combined" ? `<button type="button" class="digital-binder-secondary" onclick="window.digitalBinderChoosePhotos('want')">求の写真も追加</button>` : ""}
-      </div>
-      <p class="digital-binder-helper">登録済み：${count}枚。ガイド枠はトレカサイズ（約63×88）に合わせて切れにくく撮影できます。</p>`;
   }
 
   function renderWizard() {
@@ -634,7 +616,7 @@
     if (title) title.textContent = step.title;
     if (hint) hint.textContent = step.hint;
     if (next) next.textContent = wizardStep >= WIZARD_STEPS.length ? "作成を完了する" : "次へ";
-    if (skip) skip.classList.toggle("hidden", step.id !== "photos");
+    if (skip) skip.classList.add("hidden");
     if (back) back.disabled = wizardStep <= 1;
     renderWizardProgress();
     renderWizardBody();
