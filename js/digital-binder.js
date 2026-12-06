@@ -103,26 +103,47 @@
     };
   }
 
+  function collectUnlockListingPosts() {
+    const buckets = [];
+    if (typeof window.getMyOwnedPosts === "function") {
+      try {
+        const owned = window.getMyOwnedPosts();
+        if (Array.isArray(owned) && owned.length) buckets.push(owned);
+      } catch (error) {}
+    }
+    if (Array.isArray(window.myOwnedPosts) && window.myOwnedPosts.length) {
+      buckets.push(window.myOwnedPosts);
+    }
+    if (Array.isArray(window.allPosts) && window.allPosts.length) {
+      buckets.push(window.allPosts);
+    }
+    return buckets;
+  }
+
   function countUnlockListings() {
-    const userId = window.currentUser?.uid;
+    const userId = String(window.currentUser?.uid || "");
     if (!userId) return 0;
-    const posts = Array.isArray(window.allPosts) ? window.allPosts : [];
     const seen = new Set();
     let count = 0;
-    posts.forEach((post) => {
-      if (!post || post.userId !== userId || !post.id || seen.has(post.id)) return;
-      const status = String(post.status || "active").toLowerCase();
-      if (EXCLUDED_LISTING_STATUSES.has(status)) return;
-      const completed = Boolean(post.isSold || post.sold) || COUNTED_LISTING_STATUSES.has(status);
-      if (!completed && status !== "active") return;
-      // Ignore empty spam shells that were deleted immediately after create.
-      const hasBody = Boolean(
-        post.give || post.want || post.title || post.description || post.thumb
-        || post.imageUrl || post.photoUrl || (Array.isArray(post.photos) && post.photos.length)
-      );
-      if (!hasBody && !COUNTED_LISTING_STATUSES.has(status) && !(post.isSold || post.sold)) return;
-      seen.add(post.id);
-      count += 1;
+    collectUnlockListingPosts().forEach((posts) => {
+      posts.forEach((post) => {
+        if (!post || !post.id || seen.has(post.id)) return;
+        const ownerId = String(post.userId || post.uid || post.ownerId || "");
+        if (ownerId !== userId) return;
+        const status = String(post.status || "active").toLowerCase();
+        if (EXCLUDED_LISTING_STATUSES.has(status)) return;
+        const completed = Boolean(post.isSold || post.sold) || COUNTED_LISTING_STATUSES.has(status);
+        if (!completed && status !== "active") return;
+        // Ignore empty spam shells that were deleted immediately after create.
+        const hasBody = Boolean(
+          post.give || post.want || post.title || post.description || post.thumb
+          || post.imageUrl || post.imageURL || post.photoUrl || post.photoCount
+          || (Array.isArray(post.photos) && post.photos.length)
+        );
+        if (!hasBody && !COUNTED_LISTING_STATUSES.has(status) && !(post.isSold || post.sold)) return;
+        seen.add(post.id);
+        count += 1;
+      });
     });
     return count;
   }
@@ -142,6 +163,11 @@
   }
 
   window.getDigitalBinderUnlockState = getUnlockState;
+  window.refreshDigitalBinderUnlockPanel = function () {
+    if (byId("digital-binder-page") && !byId("digital-binder-page").classList.contains("hidden")) {
+      renderUnlockPanel();
+    }
+  };
 
   function normalizeData(stored, preferredId) {
     const fresh = defaultData();

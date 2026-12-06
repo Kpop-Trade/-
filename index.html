@@ -4021,7 +4021,7 @@ html.kp-ptr-pulling body {
 
   <script src="./js/mycards-binder.js?v=20261121"></script>
   <script src="./js/kpop-groups.js?v=20261206-single-refresh"></script>
-  <script type="module" src="./js/app-main.js?v=20261206-mycards-clear"></script>
+  <script type="module" src="./js/app-main.js?v=20261206-binder-count"></script>
   <script type="module" src="./js/guest-login-screen.js?v=20261206-splash-suck"></script>
 
   <div id="xlogin-help-modal" class="hidden fixed inset-0 z-[10040] modal-backdrop items-end sm:items-center justify-center p-3" style="padding-top: max(12px, env(safe-area-inset-top)); padding-bottom: max(12px, env(safe-area-inset-bottom));" onclick="if(event.target===this) closeGoogleLoginHelp()">
@@ -4281,10 +4281,21 @@ window.ILLIT_CARD_ALBUMS = ILLIT_CARD_ALBUMS;
     };
 
     let currentUser = null, allPosts = [], unsubPosts = null, selectedMember = "すべて", selectedKpopGroup = window.getActiveKpopGroupFilter?.() || "すべて", kindFilter = "all", sortFilter = "random", bundleFilter = "all", searchText = "", activeOnly = false, currentDetailIndex = -1; window.currentUser = currentUser; window.currentUser = currentUser; window.currentUser = currentUser;
+    try {
+      Object.defineProperty(window, "allPosts", {
+        configurable: true,
+        enumerable: true,
+        get() { return allPosts; },
+        set(value) { allPosts = Array.isArray(value) ? value : []; }
+      });
+    } catch (error) {
+      window.allPosts = allPosts;
+    }
     window.getMyListingPosts = function() {
       if (!currentUser?.uid) return [];
-      return allPosts
-        .filter((post) => post && post.userId === currentUser.uid && !["sold", "closed", "cancelled", "completed", "deleted"].includes(String(post.status || "").toLowerCase()))
+      const source = (Array.isArray(myOwnedPosts) && myOwnedPosts.length) ? myOwnedPosts : allPosts;
+      return source
+        .filter((post) => post && post.userId === currentUser.uid && !["sold", "closed", "cancelled", "completed", "deleted", "hidden", "draft"].includes(String(post.status || "").toLowerCase()))
         .map((post) => ({
           id: String(post.id || ""),
           title: String(post.give || post.title || post.description || "出品中のカード"),
@@ -4303,6 +4314,10 @@ window.ILLIT_CARD_ALBUMS = ILLIT_CARD_ALBUMS;
     let pendingPostId = new URLSearchParams(location.search).get("post");
     let postMode = "exchange", postPhotos = [], photoSourceFiles = new WeakMap(), processingPhotos = false, submittingPost = false, submittingGroup = false, detailPhotos = [], roomPhotos = [], roomPhotosFor = null;
     let myTrades = [], myAutoGoEntries = [], myOwnedPosts = [], myAutoGoPools = {}, myTradeShipping = {}, myTodoReviews = {};
+    window.myOwnedPosts = myOwnedPosts;
+    window.getMyOwnedPosts = function () {
+      return Array.isArray(myOwnedPosts) ? myOwnedPosts.slice() : [];
+    };
     let unsubTrades = null, unsubAutoGoEntries = null, unsubOwnedPosts = null, unsubTodoTradeShipping = {}, unsubTodoReviews = {}, unsubTodoAutoGoEntries = {}, todoAutoGoEntriesByPool = {}, unsubTodoAutoGoPoolsList = null, todoRefreshTimer = null;
     let groupJoins = {}, unsubJoins = null, currentTrade = null, roomMessages = [], unsubRoom = null, unsubMsgs = null, unsubTradeShipping = null, roomTradeShipping = {}, roomPaymentLinkData = null, roomPaymentLinkTradeId = "", roomListingPaymentInfo = null, roomListingPaymentInfoTradeId = "", roomPaymentLinkSubmitting = false;
     let roomLoadTimeout = null, roomLoadToken = 0;
@@ -8580,7 +8595,20 @@ window.ILLIT_CARD_ALBUMS = ILLIT_CARD_ALBUMS;
       const sec = document.getElementById("post-menu-section");
       if (!sec || sec.classList.contains("hidden")) return;
       const uid = currentUser ? currentUser.uid : null;
-      const mine = uid ? allPosts.map((p, i) => ({ p, i })).filter(x => x.p.userId === uid && x.p.status === "active") : [];
+      let mine = uid ? allPosts.map((p, i) => ({ p, i })).filter(x => x.p.userId === uid && x.p.status === "active") : [];
+      if (uid && Array.isArray(myOwnedPosts) && myOwnedPosts.length) {
+        const seen = new Set(mine.map(({ p }) => p.id));
+        myOwnedPosts.forEach((p) => {
+          if (!p || !p.id || p.userId !== uid || String(p.status || "active").toLowerCase() !== "active" || seen.has(p.id)) return;
+          const i = allPosts.findIndex((post) => post && post.id === p.id);
+          if (i >= 0) mine.push({ p: allPosts[i], i });
+          else {
+            allPosts.push(p);
+            mine.push({ p, i: allPosts.length - 1 });
+          }
+          seen.add(p.id);
+        });
+      }
       const trading = myTrades.filter(t => t.status === "negotiating" || t.status === "shipping").length;
       let draftCount = 0;
       try {
@@ -11035,11 +11063,19 @@ window.ILLIT_CARD_ALBUMS = ILLIT_CARD_ALBUMS;
     function subscribeTodoOwnedPosts() {
       if (unsubOwnedPosts) unsubOwnedPosts();
       myOwnedPosts = [];
+      window.myOwnedPosts = myOwnedPosts;
       if (!currentUser) return;
       unsubOwnedPosts = onSnapshot(query(collection(db, "posts"), where("userId", "==", currentUser.uid)), (snap) => {
         myOwnedPosts = snap.docs.map((postDoc) => ({ id: postDoc.id, ...postDoc.data() }));
+        window.myOwnedPosts = myOwnedPosts;
         updateBadge();
         renderTodoListIfOpen();
+        try {
+          if (typeof window.refreshDigitalBinderUnlockPanel === "function") {
+            window.refreshDigitalBinderUnlockPanel();
+          }
+          if (typeof window.renderSellTab === "function") window.renderSellTab();
+        } catch (error) {}
       }, (err) => console.warn("Todo owned-post snapshot error:", err?.code || err));
     }
     function syncTodoTradeSubscriptions() {
@@ -16019,7 +16055,7 @@ function getAiCardVectors() {
 })();
 </script>
 <script src="./js/account-settings.js?v=20261206-group-select"></script>
-<script src="./js/digital-binder.js?v=20261206-binder-guide"></script>
+<script src="./js/digital-binder.js?v=20261206-binder-count"></script>
 <script src="./js/ios-page-transitions.js?v=20261206-mycards-back"></script>
 </body>
 

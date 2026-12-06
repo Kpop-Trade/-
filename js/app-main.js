@@ -311,10 +311,21 @@ window.ILLIT_CARD_ALBUMS = ILLIT_CARD_ALBUMS;
     };
 
     let currentUser = null, allPosts = [], unsubPosts = null, selectedMember = "すべて", selectedKpopGroup = window.getActiveKpopGroupFilter?.() || "すべて", kindFilter = "all", sortFilter = "random", bundleFilter = "all", searchText = "", activeOnly = false, currentDetailIndex = -1, imageSearchState = null, imageSearchToken = 0, imageSearchLoading = false, postImageVectorQueue = Promise.resolve(); window.currentUser = currentUser; window.currentUser = currentUser; window.currentUser = currentUser;
+    try {
+      Object.defineProperty(window, "allPosts", {
+        configurable: true,
+        enumerable: true,
+        get() { return allPosts; },
+        set(value) { allPosts = Array.isArray(value) ? value : []; }
+      });
+    } catch (error) {
+      window.allPosts = allPosts;
+    }
     window.getMyListingPosts = function() {
       if (!currentUser?.uid) return [];
-      return allPosts
-        .filter((post) => post && post.userId === currentUser.uid && !["sold", "closed", "cancelled", "completed", "deleted"].includes(String(post.status || "").toLowerCase()))
+      const source = (Array.isArray(myOwnedPosts) && myOwnedPosts.length) ? myOwnedPosts : allPosts;
+      return source
+        .filter((post) => post && post.userId === currentUser.uid && !["sold", "closed", "cancelled", "completed", "deleted", "hidden", "draft"].includes(String(post.status || "").toLowerCase()))
         .map((post) => ({
           id: String(post.id || ""),
           title: String(post.give || post.title || post.description || "出品中のカード"),
@@ -429,6 +440,10 @@ function postsEmptyHtml(msg, hint, extraClass = "") {
         <button type="button" onclick="window.resetHomeFiltersAndReload && window.resetHomeFiltersAndReload()" class="col-span-full mx-auto mb-4 rounded-full bg-indigo-50 px-4 py-2 text-xs font-bold text-indigo-700">フィルターをリセット</button>`;
     }
     let myTrades = [], myAutoGoEntries = [], myOwnedPosts = [], myAutoGoPools = {}, myTradeShipping = {}, myTodoReviews = {};
+    window.myOwnedPosts = myOwnedPosts;
+    window.getMyOwnedPosts = function () {
+      return Array.isArray(myOwnedPosts) ? myOwnedPosts.slice() : [];
+    };
     let unsubTrades = null, unsubAutoGoEntries = null, unsubOwnedPosts = null, unsubTodoAutoGoPoolsList = null, unsubTodoAutoGoEntries = {}, todoAutoGoEntriesByPool = {}, unsubTodoTradeShipping = {}, unsubTodoReviews = {}, todoRefreshTimer = null;
     let groupJoins = {}, unsubJoins = null, currentTrade = null, roomMessages = [], unsubRoom = null, unsubMsgs = null, unsubTradeShipping = null, roomTradeShipping = {}, roomPaymentLinkData = null, roomPaymentLinkTradeId = "", roomListingPaymentInfo = null, roomListingPaymentInfoTradeId = "", roomPaymentLinkSubmitting = false;
     let roomLoadTimeout = null, roomLoadToken = 0;
@@ -6533,7 +6548,21 @@ document.addEventListener("DOMContentLoaded",()=>{const mi=document.getElementBy
       const sec = document.getElementById("post-menu-section");
       if (!sec || sec.classList.contains("hidden")) return;
       const uid = currentUser ? currentUser.uid : null;
-      const mine = uid ? allPosts.map((p, i) => ({ p, i })).filter(x => x.p.userId === uid && x.p.status === "active") : [];
+      let mine = uid ? allPosts.map((p, i) => ({ p, i })).filter(x => x.p.userId === uid && x.p.status === "active") : [];
+      if (uid && Array.isArray(myOwnedPosts) && myOwnedPosts.length) {
+        const seen = new Set(mine.map(({ p }) => p.id));
+        myOwnedPosts.forEach((p) => {
+          if (!p || !p.id || p.userId !== uid || String(p.status || "active").toLowerCase() !== "active" || seen.has(p.id)) return;
+          // Keep owned listings visible even when they are outside the current home-feed page.
+          const i = allPosts.findIndex((post) => post && post.id === p.id);
+          if (i >= 0) mine.push({ p: allPosts[i], i });
+          else {
+            allPosts.push(p);
+            mine.push({ p, i: allPosts.length - 1 });
+          }
+          seen.add(p.id);
+        });
+      }
       const trading = myTrades.filter(t => t.status === "negotiating" || t.status === "shipping").length;
       const draftCount = readListingDrafts().length;
       document.getElementById("sell-list-count").innerText = mine.length;
@@ -9953,11 +9982,19 @@ window.renderHomeThemeSections = function(entries, cardHtmlById) {
     function subscribeTodoOwnedPosts() {
       if (unsubOwnedPosts) unsubOwnedPosts();
       myOwnedPosts = [];
+      window.myOwnedPosts = myOwnedPosts;
       if (!currentUser) return;
       unsubOwnedPosts = onSnapshot(query(collection(db, "posts"), where("userId", "==", currentUser.uid)), (snap) => {
         myOwnedPosts = snap.docs.map((postDoc) => ({ id: postDoc.id, ...postDoc.data() }));
+        window.myOwnedPosts = myOwnedPosts;
         updateBadge();
         renderTodoListIfOpen();
+        try {
+          if (typeof window.refreshDigitalBinderUnlockPanel === "function") {
+            window.refreshDigitalBinderUnlockPanel();
+          }
+          if (typeof window.renderSellTab === "function") window.renderSellTab();
+        } catch (error) {}
       }, (err) => console.warn("Todo owned-post snapshot error:", err?.code || err));
     }
     function syncTodoTradeSubscriptions() {
