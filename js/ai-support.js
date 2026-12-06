@@ -160,8 +160,9 @@
 
   const UI = {
     ja: {
-      title: "🎀 MyBias AIサポート",
-      subtitle: "24時間自動一次対応（受験・夜間もOK）",
+      title: "🎀 MyBias AIサポート（24時間自動応答）",
+      subtitle: "受験期間・夜間も一次対応",
+      back: "← 戻る",
       placeholder: "質問を入力…",
       send: "送信",
       chips: "よくある質問",
@@ -173,7 +174,7 @@
       ticketSubject: "種別",
       ticketBody: "詳細（必須）",
       ticketSubmit: "チケットを送信",
-      ticketCancel: "戻る",
+      ticketCancel: "閉じる",
       ticketSent: "チケットを受け付けました。優先度に応じて確認します。",
       needLogin: "チケット送信にはログインが必要です。",
       needDetail: "もう少し詳しく書いてください（10文字以上）。",
@@ -187,8 +188,9 @@
       }
     },
     en: {
-      title: "🎀 MyBias AI Support",
-      subtitle: "24/7 first-response desk",
+      title: "🎀 MyBias AI Support (24h auto reply)",
+      subtitle: "First-response desk anytime",
+      back: "← Back",
       placeholder: "Type your question…",
       send: "Send",
       chips: "Quick questions",
@@ -200,7 +202,7 @@
       ticketSubject: "Type",
       ticketBody: "Details (required)",
       ticketSubmit: "Submit ticket",
-      ticketCancel: "Back",
+      ticketCancel: "Close",
       ticketSent: "Ticket received. We’ll review by priority.",
       needLogin: "Please log in to submit a ticket.",
       needDetail: "Please add more detail (10+ characters).",
@@ -214,8 +216,9 @@
       }
     },
     ko: {
-      title: "🎀 MyBias AI 지원",
-      subtitle: "24시간 자동 1차 응대",
+      title: "🎀 MyBias AI 지원 (24시간 자동응답)",
+      subtitle: "시험·야간에도 1차 응대",
+      back: "← 뒤로",
       placeholder: "질문을 입력…",
       send: "보내기",
       chips: "자주 묻는 질문",
@@ -227,7 +230,7 @@
       ticketSubject: "유형",
       ticketBody: "상세 내용 (필수)",
       ticketSubmit: "티켓 보내기",
-      ticketCancel: "뒤로",
+      ticketCancel: "닫기",
       ticketSent: "티켓을 접수했어요. 우선순위에 따라 확인합니다.",
       needLogin: "티켓 전송에는 로그인이 필요합니다.",
       needDetail: "조금 더 자세히 적어 주세요 (10자 이상).",
@@ -246,7 +249,10 @@
     open: false,
     messages: [],
     pendingTicketHint: "",
-    forceCategory: ""
+    forceCategory: "",
+    returnTab: "mypage",
+    navWasHidden: false,
+    fabWasHidden: false
   };
 
   function lang() {
@@ -391,26 +397,32 @@
     const style = document.createElement("style");
     style.id = "ai-support-style";
     style.textContent = `
-      #ai-support-modal{z-index:12050}
-      .ai-support-shell{display:flex;flex-direction:column;max-height:min(92vh,760px);width:100%;max-width:28rem;border-radius:1.75rem;overflow:hidden}
-      .ai-support-head{padding:14px 16px 10px;border-bottom:1px solid rgba(252,213,226,.7);background:linear-gradient(180deg,#fff7fb,#ffffff)}
-      .ai-support-head h3{margin:0;font-size:15px;font-weight:900;color:#2a2430}
-      .ai-support-head p{margin:4px 0 0;font-size:11px;font-weight:700;color:#8b7f90}
-      .ai-support-chips{display:flex;gap:8px;overflow-x:auto;padding:10px 12px;border-bottom:1px solid rgba(240,215,225,.7);background:#fffafd;-webkit-overflow-scrolling:touch}
+      #ai-support{position:fixed;inset:0;z-index:12040;display:none;flex-direction:column;background:linear-gradient(180deg,#fff5f8 0%,#ffffff 38%);color:#2a2430}
+      #ai-support.is-open{display:flex}
+      #ai-support-modal{display:none!important}
+      body.ai-support-open{overflow:hidden}
+      body.ai-support-open #kpop-bottom-nav,
+      body.ai-support-open #sell-fab{display:none!important}
+      .ai-support-page-head{position:sticky;top:0;z-index:2;display:grid;grid-template-columns:auto 1fr;align-items:center;gap:10px;padding:calc(10px + env(safe-area-inset-top,0px)) 14px 10px;border-bottom:1px solid rgba(252,213,226,.75);background:rgba(255,247,251,.96);backdrop-filter:blur(10px)}
+      .ai-support-back{border:1px solid rgba(222,88,124,.2);background:#fff;color:#5c5260;border-radius:999px;padding:8px 12px;font-size:12px;font-weight:900;white-space:nowrap}
+      .ai-support-head-copy{min-width:0;text-align:center}
+      .ai-support-head-copy h1{margin:0;font-size:14px;font-weight:900;line-height:1.35;color:#2a2430}
+      .ai-support-head-copy p{margin:3px 0 0;font-size:11px;font-weight:700;color:#8b7f90}
+      .ai-support-chips{display:flex;gap:8px;overflow-x:auto;padding:10px 12px;border-bottom:1px solid rgba(240,215,225,.7);background:#fffafd;-webkit-overflow-scrolling:touch;flex:0 0 auto}
       .ai-support-chip{flex:0 0 auto;border:1px solid rgba(222,88,124,.22);background:#fff;color:#5c5260;border-radius:999px;padding:8px 12px;font-size:11px;font-weight:800;white-space:nowrap}
       .ai-support-chip:active{transform:scale(.98)}
-      .ai-support-log{flex:1;min-height:220px;overflow-y:auto;padding:14px 12px;background:linear-gradient(180deg,#fff5f8 0%,#ffffff 42%);display:flex;flex-direction:column;gap:10px}
+      .ai-support-log{flex:1;min-height:0;overflow-y:auto;padding:14px 12px 18px;display:flex;flex-direction:column;gap:10px;-webkit-overflow-scrolling:touch}
       .ai-bubble{max-width:86%;padding:10px 12px;border-radius:16px;font-size:13px;line-height:1.55;white-space:pre-wrap;word-break:break-word}
       .ai-bubble.is-bot{align-self:flex-start;background:#fff;border:1px solid rgba(222,88,124,.14);color:#2a2430;border-bottom-left-radius:6px;box-shadow:0 4px 12px rgba(42,36,48,.05)}
       .ai-bubble.is-user{align-self:flex-end;background:linear-gradient(135deg,#de587c,#f0a8bf);color:#fff;border-bottom-right-radius:6px}
       .ai-feedback{display:flex;flex-wrap:wrap;gap:8px;margin-top:8px}
       .ai-feedback button{border-radius:999px;padding:7px 10px;font-size:11px;font-weight:800;border:1px solid rgba(222,88,124,.25);background:#fff7fb;color:#7a3148}
-      .ai-support-compose{display:flex;gap:8px;padding:10px 12px calc(10px + env(safe-area-inset-bottom,0px));border-top:1px solid rgba(240,215,225,.8);background:#fff}
-      .ai-support-compose input{flex:1;min-width:0;border:1px solid #f0d7e1;border-radius:999px;padding:11px 14px;font-size:14px;outline:none}
+      .ai-support-compose{position:sticky;bottom:0;z-index:3;display:flex;gap:8px;padding:10px 12px calc(10px + env(safe-area-inset-bottom,0px));border-top:1px solid rgba(240,215,225,.8);background:rgba(255,255,255,.97);backdrop-filter:blur(10px)}
+      .ai-support-compose input{flex:1;min-width:0;border:1px solid #f0d7e1;border-radius:999px;padding:11px 14px;font-size:14px;outline:none;background:#fff}
       .ai-support-compose button{border:0;border-radius:999px;padding:0 16px;font-weight:900;font-size:12px;color:#fff;background:linear-gradient(135deg,#de587c,#b8a8e8)}
-      .ai-ticket-box{margin-top:8px;padding:10px;border-radius:14px;background:#fff7fb;border:1px solid rgba(222,88,124,.18)}
+      .ai-ticket-box{margin-top:8px;padding:10px;border-radius:14px;background:#fff7fb;border:1px solid rgba(222,88,124,.18);box-sizing:border-box;width:100%;max-width:100%}
       .ai-ticket-box label{display:block;margin:6px 0 4px;font-size:11px;font-weight:800;color:#5c5260}
-      .ai-ticket-box select,.ai-ticket-box textarea{width:100%;border:1px solid #f0d7e1;border-radius:12px;padding:8px 10px;font-size:13px;background:#fff}
+      .ai-ticket-box select,.ai-ticket-box textarea{box-sizing:border-box;width:100%;max-width:100%;border:1px solid #f0d7e1;border-radius:12px;padding:8px 10px;font-size:13px;background:#fff}
       .ai-ticket-actions{display:flex;gap:8px;margin-top:10px}
       .ai-ticket-actions button{flex:1;border-radius:999px;padding:10px;font-size:12px;font-weight:900}
       .ai-ticket-actions .is-primary{border:0;color:#fff;background:linear-gradient(135deg,#de587c,#b8a8e8)}
@@ -423,49 +435,49 @@
     document.head.appendChild(style);
   }
 
-  function ensureModal() {
+  function ensurePage() {
     ensureStyles();
-    let modal = document.getElementById("ai-support-modal");
-    if (modal) return modal;
-    modal = document.createElement("div");
-    modal.id = "ai-support-modal";
-    modal.className = "fixed inset-0 modal-backdrop hidden flex items-end sm:items-center justify-center p-3";
-    modal.setAttribute("role", "dialog");
-    modal.setAttribute("aria-modal", "true");
-    modal.innerHTML = `
-      <div class="liquid-glass-heavy ai-support-shell shadow-2xl">
-        <div class="ai-support-head flex items-start justify-between gap-3">
-          <div>
-            <h3 data-ai-support-title></h3>
-            <p data-ai-support-subtitle></p>
-          </div>
-          <button type="button" class="text-gray-400 hover:text-gray-600 font-bold text-xl leading-none" data-ai-support-close aria-label="close">&times;</button>
+    document.getElementById("ai-support-modal")?.remove();
+    let page = document.getElementById("ai-support");
+    if (page) return page;
+    page = document.createElement("section");
+    page.id = "ai-support";
+    page.className = "ai-support-page";
+    page.setAttribute("role", "region");
+    page.setAttribute("aria-label", "MyBias AI Support");
+    page.innerHTML = `
+      <header class="ai-support-page-head">
+        <button type="button" class="ai-support-back" data-ai-support-back></button>
+        <div class="ai-support-head-copy">
+          <h1 data-ai-support-title></h1>
+          <p data-ai-support-subtitle></p>
         </div>
-        <div class="ai-support-chips" data-ai-support-chips></div>
-        <div class="ai-support-log" data-ai-support-log aria-live="polite"></div>
-        <form class="ai-support-compose" data-ai-support-form>
-          <input type="text" maxlength="500" autocomplete="off" data-ai-support-input>
-          <button type="submit" data-ai-support-send></button>
-        </form>
-      </div>`;
-    modal.addEventListener("click", (event) => {
-      if (event.target === modal) closeAiSupport();
-    });
-    modal.querySelector("[data-ai-support-close]")?.addEventListener("click", closeAiSupport);
-    modal.querySelector("[data-ai-support-form]")?.addEventListener("submit", (event) => {
+      </header>
+      <div class="ai-support-chips" data-ai-support-chips></div>
+      <div class="ai-support-log" data-ai-support-log aria-live="polite"></div>
+      <form class="ai-support-compose" data-ai-support-form>
+        <input type="text" maxlength="500" autocomplete="off" data-ai-support-input>
+        <button type="submit" data-ai-support-send></button>
+      </form>`;
+    page.querySelector("[data-ai-support-back]")?.addEventListener("click", closeAiSupport);
+    page.querySelector("[data-ai-support-form]")?.addEventListener("submit", (event) => {
       event.preventDefault();
-      const input = modal.querySelector("[data-ai-support-input]");
+      const input = page.querySelector("[data-ai-support-input]");
       const text = String(input?.value || "").trim();
       if (!text) return;
       input.value = "";
       handleUserMessage(text);
     });
-    document.body.appendChild(modal);
-    return modal;
+    document.body.appendChild(page);
+    return page;
+  }
+
+  function pageRoot() {
+    return document.getElementById("ai-support");
   }
 
   function renderChips() {
-    const host = document.querySelector("[data-ai-support-chips]");
+    const host = pageRoot()?.querySelector("[data-ai-support-chips]");
     if (!host) return;
     host.innerHTML = FAQ_CHIPS.map((chip) =>
       `<button type="button" class="ai-support-chip" data-chip-id="${escapeHtml(chip.id)}">${escapeHtml(chipLabel(chip))}</button>`
@@ -480,7 +492,7 @@
   }
 
   function renderMessages() {
-    const log = document.querySelector("[data-ai-support-log]");
+    const log = pageRoot()?.querySelector("[data-ai-support-log]");
     if (!log) return;
     log.innerHTML = state.messages.map((msg, index) => {
       if (msg.type === "ticket") {
@@ -589,7 +601,7 @@
     const typing = { role: "bot", text: tUi("typing") };
     state.messages.push(typing);
     renderMessages();
-    await new Promise((resolve) => setTimeout(resolve, 180));
+    await new Promise((resolve) => setTimeout(resolve, 500));
     const answer = buildAnswer(text, chip?.id || "");
     typing.text = answer.text;
     typing.showFeedback = true;
@@ -650,30 +662,58 @@
   }
 
   function localizeShell() {
-    const modal = ensureModal();
-    modal.querySelector("[data-ai-support-title]").textContent = tUi("title");
-    modal.querySelector("[data-ai-support-subtitle]").textContent = tUi("subtitle");
-    modal.querySelector("[data-ai-support-input]").placeholder = tUi("placeholder");
-    modal.querySelector("[data-ai-support-send]").textContent = tUi("send");
+    const page = ensurePage();
+    const back = page.querySelector("[data-ai-support-back]");
+    if (back) back.textContent = tUi("back");
+    page.querySelector("[data-ai-support-title]").textContent = tUi("title");
+    page.querySelector("[data-ai-support-subtitle]").textContent = tUi("subtitle");
+    page.querySelector("[data-ai-support-input]").placeholder = tUi("placeholder");
+    page.querySelector("[data-ai-support-send]").textContent = tUi("send");
     renderChips();
   }
 
+  function setSupportHash(open) {
+    try {
+      if (open) {
+        if (location.hash !== "#ai-support") {
+          history.pushState({ aiSupport: true }, "", "#ai-support");
+        }
+      } else if (location.hash === "#ai-support") {
+        history.replaceState(null, "", location.pathname + location.search);
+      }
+    } catch (_) {}
+  }
+
   function openAiSupport() {
-    ensureModal();
+    ensurePage();
     localizeShell();
+    const currentTab = window.currentPageTab || "mypage";
+    if (currentTab !== "ai-support") state.returnTab = currentTab;
     state.open = true;
     if (!state.messages.length) {
       state.messages = [{ role: "bot", text: tUi("welcome") }];
     }
     renderMessages();
-    document.getElementById("ai-support-modal")?.classList.remove("hidden");
+    const page = pageRoot();
+    page?.classList.add("is-open");
+    document.body.classList.add("ai-support-open");
     document.getElementById("inquiry-modal")?.classList.add("hidden");
-    requestAnimationFrame(() => document.querySelector("[data-ai-support-input]")?.focus({ preventScroll: true }));
+    document.getElementById("ai-support-modal")?.remove();
+    setSupportHash(true);
+    requestAnimationFrame(() => {
+      pageRoot()?.querySelector("[data-ai-support-log]")?.scrollTo(0, 0);
+      pageRoot()?.querySelector("[data-ai-support-input]")?.focus({ preventScroll: true });
+    });
   }
 
   function closeAiSupport() {
+    if (!state.open && !pageRoot()?.classList.contains("is-open")) return;
     state.open = false;
-    document.getElementById("ai-support-modal")?.classList.add("hidden");
+    pageRoot()?.classList.remove("is-open");
+    document.body.classList.remove("ai-support-open");
+    document.getElementById("inquiry-modal")?.classList.add("hidden");
+    setSupportHash(false);
+    // 下のタブ画面はそのまま残しているので、戻る＝専用ページを閉じるだけ
   }
 
   function categoryLabel(category) {
@@ -767,15 +807,37 @@
       closeAiSupport();
       document.getElementById("inquiry-modal")?.classList.add("hidden");
     };
+    // 旧モーダルは残存しても開かない
+    const oldModal = document.getElementById("inquiry-modal");
+    if (oldModal) {
+      oldModal.classList.add("hidden");
+      oldModal.setAttribute("aria-hidden", "true");
+      oldModal.style.display = "none";
+    }
   }
   bindInquiryEntryPoints();
-  // index.html 内の後勝ち定義があっても AI サポートへ寄せる
+  // index.html 内の後勝ち定義があっても AI サポート専用ページへ寄せる
   if (document.readyState === "loading") {
     document.addEventListener("DOMContentLoaded", bindInquiryEntryPoints, { once: true });
   }
   setTimeout(bindInquiryEntryPoints, 0);
   setTimeout(bindInquiryEntryPoints, 800);
   setTimeout(bindInquiryEntryPoints, 2500);
+
+  function syncFromHash() {
+    if (location.hash === "#ai-support") {
+      if (!state.open) openAiSupport();
+    } else if (state.open) {
+      state.open = false;
+      pageRoot()?.classList.remove("is-open");
+      document.body.classList.remove("ai-support-open");
+    }
+  }
+  window.addEventListener("hashchange", syncFromHash);
+  window.addEventListener("popstate", syncFromHash);
+  if (location.hash === "#ai-support") {
+    setTimeout(syncFromHash, 0);
+  }
 
   document.addEventListener("i18n-changed", () => {
     if (state.open) {

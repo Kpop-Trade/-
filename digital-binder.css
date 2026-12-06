@@ -1342,3 +1342,19 @@
   cursor: default;
   pointer-events: none;
 }
+
+/* Setup card fit: group / title / mode tabs / helper must stay inside white card */
+.digital-binder-setup,
+.digital-binder-setup #digital-binder-group,
+.digital-binder-setup #digital-binder-title,
+.digital-binder-setup .digital-binder-text-input,
+.digital-binder-setup .digital-binder-tabs,
+.digital-binder-setup .digital-binder-helper,
+.digital-binder-setup .digital-binder-label,
+.digital-binder-setup .digital-binder-section-head,
+.digital-binder-setup .itunes-album-host {
+  box-sizing: border-box;
+  width: 100%;
+  max-width: 100%;
+  min-width: 0;
+}

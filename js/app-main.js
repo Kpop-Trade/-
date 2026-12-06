@@ -1479,10 +1479,7 @@ window.triggerHeartPop = function(button) {
         window.openAiSupport();
         return;
       }
-      if (!currentUser) return /* alert hidden */ console.log("ログインが必要です。");
-      document.getElementById("inquiry-body").value = "";
-      document.getElementById("inquiry-subject").value = "other";
-      document.getElementById("inquiry-modal").classList.remove("hidden");
+      console.log("AIサポートページを読み込み中です。");
     };
     window.closeInquiry = function() {
       if (typeof window.closeAiSupport === "function") window.closeAiSupport();
