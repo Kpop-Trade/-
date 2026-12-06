@@ -624,7 +624,14 @@ function postsEmptyHtml(msg, hint, extraClass = "") {
     let groupJoins = {}, unsubJoins = null, currentTrade = null, roomMessages = [], unsubRoom = null, unsubMsgs = null, unsubTradeShipping = null, roomTradeShipping = {}, roomPaymentLinkData = null, roomPaymentLinkTradeId = "", roomListingPaymentInfo = null, roomListingPaymentInfoTradeId = "", roomPaymentLinkSubmitting = false;
     let roomLoadTimeout = null, roomLoadToken = 0;
     let roomAddressEditing = false, roomAddressExpanded = null, roomHasRenderedMessages = false;
-    let reviewState = { tradeId: null, done: null }, selectedRating = 0, sendingImage = false, roomBoxKey = null, userData = { profile: {}, blocked: [], likes: [], reads: {}, notifications: [], cancelHistory: [], myCards: {}, myCardDetails: {}, collectionPublic: false, customCards: [], cardWatch: {}, points: 0, pointHistory: [], inviteCode: "", loginStamps: [], lastLoginBonusDate: "", lastDailyLotteryDate: "", lastDailyLotteryPoints: 0, registrationBonusGranted: false, profileBonusGranted: false, referredBy: "" };
+    function resolveCollectionPublic(value, hasExplicit) {
+      if (hasExplicit === false) return true;
+      if (hasExplicit === true) return !!value;
+      if (value === undefined || value === null) return true;
+      return !!value;
+    }
+    window.resolveCollectionPublic = resolveCollectionPublic;
+    let reviewState = { tradeId: null, done: null }, selectedRating = 0, sendingImage = false, roomBoxKey = null, userData = { profile: {}, blocked: [], likes: [], reads: {}, notifications: [], cancelHistory: [], myCards: {}, myCardDetails: {}, collectionPublic: true, customCards: [], cardWatch: {}, points: 0, pointHistory: [], inviteCode: "", loginStamps: [], lastLoginBonusDate: "", lastDailyLotteryDate: "", lastDailyLotteryPoints: 0, registrationBonusGranted: false, profileBonusGranted: false, referredBy: "" };
     let loginCalendarData = null;
     let dailyBonusRequestUid = null;
     let activePresentCampaigns = [];
@@ -2453,7 +2460,12 @@ window.triggerHeartPop = function(button) {
         const nextBlocked = Array.isArray(d.blocked) ? d.blocked : [];
         const likesChanged = nextLikes.join("\0") !== (userData.likes || []).join("\0");
         const blockedChanged = nextBlocked.join("\0") !== (userData.blocked || []).join("\0");
-        userData = { firestoreDocument: d, profile: d.profile || {}, blocked: nextBlocked, likes: nextLikes, reads: d.reads || {}, notifications: storedNotifs, cancelHistory: d.cancelHistory || [], myCards: d.myCards || {}, myCardDetails: d.myCardDetails && typeof d.myCardDetails === "object" ? d.myCardDetails : {}, collectionPublic: !!d.collectionPublic, customCards: Array.isArray(d.customCards) ? d.customCards : [], cardWatch: d.cardWatch && typeof d.cardWatch === "object" ? d.cardWatch : {}, shipping: userData.shipping || {}, points: Number(d.points) || 0, pointHistory: Array.isArray(d.pointHistory) ? d.pointHistory : [], inviteCode: d.inviteCode || "", loginStamps: Array.isArray(d.loginStamps) ? d.loginStamps : [], lastLoginBonusDate: d.lastLoginBonusDate || "", lastDailyLotteryDate: d.lastDailyLotteryDate || "", lastDailyLotteryPoints: Number(d.lastDailyLotteryPoints) || 0, registrationBonusGranted: !!d.registrationBonusGranted, profileBonusGranted: !!d.profileBonusGranted, referredBy: d.referredBy || "" };
+        const hasExplicitCollectionPublic = Object.prototype.hasOwnProperty.call(d, "collectionPublic");
+        const nextCollectionPublic = resolveCollectionPublic(d.collectionPublic, hasExplicitCollectionPublic);
+        userData = { firestoreDocument: d, profile: d.profile || {}, blocked: nextBlocked, likes: nextLikes, reads: d.reads || {}, notifications: storedNotifs, cancelHistory: d.cancelHistory || [], myCards: d.myCards || {}, myCardDetails: d.myCardDetails && typeof d.myCardDetails === "object" ? d.myCardDetails : {}, collectionPublic: nextCollectionPublic, customCards: Array.isArray(d.customCards) ? d.customCards : [], cardWatch: d.cardWatch && typeof d.cardWatch === "object" ? d.cardWatch : {}, shipping: userData.shipping || {}, points: Number(d.points) || 0, pointHistory: Array.isArray(d.pointHistory) ? d.pointHistory : [], inviteCode: d.inviteCode || "", loginStamps: Array.isArray(d.loginStamps) ? d.loginStamps : [], lastLoginBonusDate: d.lastLoginBonusDate || "", lastDailyLotteryDate: d.lastDailyLotteryDate || "", lastDailyLotteryPoints: Number(d.lastDailyLotteryPoints) || 0, registrationBonusGranted: !!d.registrationBonusGranted, profileBonusGranted: !!d.profileBonusGranted, referredBy: d.referredBy || "" };
+        if (!hasExplicitCollectionPublic && nextCollectionPublic) {
+          saveUserData({ collectionPublic: true }).catch(() => {});
+        }
         if (currentUser) {
           document.getElementById("user-name").innerText = getMyDisplayName();
           updateUserAvatar();
@@ -5107,7 +5119,7 @@ window.login = function() { if (typeof window.loginWithGoogle === "function") re
         document.getElementById("suspended-modal").classList.add("hidden");
         Object.keys(cardPhotoCache).filter(cardId => cardId.startsWith("custom_")).forEach(cardId => delete cardPhotoCache[cardId]);
         customCardPhotosLoadedUid = "";
-        userData = { profile: {}, blocked: [], likes: [], reads: {}, notifications: [], cancelHistory: [], myCards: {}, myCardDetails: {}, collectionPublic: false, customCards: [], cardWatch: {}, points: 0, pointHistory: [], inviteCode: "", loginStamps: [], lastLoginBonusDate: "", lastDailyLotteryDate: "", lastDailyLotteryPoints: 0, registrationBonusGranted: false, profileBonusGranted: false, referredBy: "" }; myTrades = []; myAutoGoEntries = []; updateUserAvatar(); updateBadge(); updateNotifBadge();
+        userData = { profile: {}, blocked: [], likes: [], reads: {}, notifications: [], cancelHistory: [], myCards: {}, myCardDetails: {}, collectionPublic: true, customCards: [], cardWatch: {}, points: 0, pointHistory: [], inviteCode: "", loginStamps: [], lastLoginBonusDate: "", lastDailyLotteryDate: "", lastDailyLotteryPoints: 0, registrationBonusGranted: false, profileBonusGranted: false, referredBy: "" }; myTrades = []; myAutoGoEntries = []; updateUserAvatar(); updateBadge(); updateNotifBadge();
         window.renderRewards();
         prevUnreadCount = -1; prevTradeCountAsOwner = -1;
         window._tradeWatchReady = false;
@@ -9768,7 +9780,7 @@ window.renderHomeThemeSections = function(entries, cardHtmlById) {
         instagram: typeof data.instagram === "string" ? data.instagram.replace(/^@+/, "").slice(0, 50) : "",
         oshiGroup: typeof data.oshiGroup === "string" ? data.oshiGroup.slice(0, 40) : "",
         oshiMember: typeof data.oshiMember === "string" ? data.oshiMember.slice(0, 40) : "",
-        collectionPublic: data.collectionPublic === true,
+        collectionPublic: resolveCollectionPublic(data.collectionPublic),
         ownedCardIds: Array.isArray(data.ownedCardIds)
           ? data.ownedCardIds.map((id) => String(id || "").slice(0, 120)).filter(Boolean).slice(0, 300)
           : []

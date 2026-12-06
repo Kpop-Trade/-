@@ -75,7 +75,7 @@
     "binder.ranking": { ja: "所持トレカ数ランキング", en: "Owned PC ranking", ko: "보유 포카 수 랭킹" },
     "binder.refresh": { ja: "更新", en: "Refresh", ko: "새로고침" },
     "binder.publicCollection": { ja: "コレクションを他のユーザーに公開する", en: "Make my catalog public", ko: "도감을 다른 유저에게 공개" },
-    "binder.publicHint": { ja: "公開すると、プロフィールや共有リンクから所持状況を見られるようになります。", en: "When public, others can see your owned list from your profile or share link.", ko: "공개하면 프로필·공유 링크로 보유 현황을 볼 수 있어요." },
+    "binder.publicHint": { ja: "初期設定は公開です。オフにするとプロフィールから所持状況が見られなくなります。", en: "Public by default. Turn off to hide your owned list from your profile.", ko: "기본은 공개입니다. 끄면 프로필에서 보유 현황이 보이지 않습니다." },
     "binder.shareX": { ja: "𝕏 で所持状況をシェア", en: "Share owned list on 𝕏", ko: "𝕏로 보유 현황 공유" },
     "binder.copyLink": { ja: "共有リンクをコピー", en: "Copy share link", ko: "공유 링크 복사" },
 

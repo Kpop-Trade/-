@@ -2436,10 +2436,10 @@ html.kp-ptr-pulling body {
       <div id="mycards-share-panel" class="space-y-3 hidden">
         <div class="bg-white/50 rounded-xl p-3 border border-white space-y-2">
           <label class="flex items-center gap-2 text-sm font-medium text-gray-800">
-            <input type="checkbox" id="mycards-public" onchange="toggleCollectionPublic(this.checked)" class="w-4 h-4 rounded border-gray-300 text-illit-accent">
+            <input type="checkbox" id="mycards-public" checked onchange="toggleCollectionPublic(this.checked)" class="w-4 h-4 rounded border-gray-300 text-illit-accent">
             <span data-i18n="binder.publicCollection">コレクションを他のユーザーに公開する</span>
           </label>
-          <p class="text-[11px] text-gray-500" data-i18n="binder.publicHint">公開すると、プロフィールや共有リンクから所持状況を見られるようになります。</p>
+          <p class="text-[11px] text-gray-500" data-i18n="binder.publicHint">初期設定は公開です。オフにするとプロフィールから所持状況が見られなくなります。</p>
         </div>
         <div id="mycards-share-stats" class="text-xs text-gray-700 space-y-1"></div>
         <section class="mycards-ranking-card" aria-label="所持トレカ数ランキング" data-i18n-aria="binder.ranking">
@@ -4198,7 +4198,7 @@ html.kp-ptr-pulling body {
   <script src="./js/kpop-groups.js?v=20261206-single-refresh"></script>
   <script src="./js/itunes-albums.js?v=20261206-post-text-albums"></script>
   <script src="./js/listing-persist.js?v=20261206-listing-points"></script>
-  <script type="module" src="./js/app-main.js?v=20261207-profile-oshi-options"></script>
+  <script type="module" src="./js/app-main.js?v=20261207-collection-public-default"></script>
   <script type="module" src="./js/guest-login-screen.js?v=20261206-splash-suck"></script>
 
   <div id="xlogin-help-modal" class="hidden fixed inset-0 z-[10040] modal-backdrop items-end sm:items-center justify-center p-3" style="padding-top: max(12px, env(safe-area-inset-top)); padding-bottom: max(12px, env(safe-area-inset-bottom));" onclick="if(event.target===this) closeGoogleLoginHelp()">
@@ -4632,7 +4632,7 @@ window.ILLIT_CARD_ALBUMS = ILLIT_CARD_ALBUMS;
     let groupJoins = {}, unsubJoins = null, currentTrade = null, roomMessages = [], unsubRoom = null, unsubMsgs = null, unsubTradeShipping = null, roomTradeShipping = {}, roomPaymentLinkData = null, roomPaymentLinkTradeId = "", roomListingPaymentInfo = null, roomListingPaymentInfoTradeId = "", roomPaymentLinkSubmitting = false;
     let roomLoadTimeout = null, roomLoadToken = 0;
     let roomAddressEditing = false, roomAddressDraft = null, roomAddressExpanded = null, roomHasRenderedMessages = false;
-    let reviewState = { tradeId: null, done: null }, selectedRating = 0, sendingImage = false, roomBoxKey = null, userData = { profile: {}, blocked: [], likes: [], reads: {}, notifications: [], cancelHistory: [], myCards: {}, collectionPublic: false, customCards: [], cardWatch: {}, points: 0, pointHistory: [], inviteCode: "", loginStamps: [], lastLoginBonusDate: "", lastDailyLotteryDate: "", lastDailyLotteryPoints: 0, registrationBonusGranted: false, profileBonusGranted: false, referredBy: "" };
+    let reviewState = { tradeId: null, done: null }, selectedRating = 0, sendingImage = false, roomBoxKey = null, userData = { profile: {}, blocked: [], likes: [], reads: {}, notifications: [], cancelHistory: [], myCards: {}, collectionPublic: true, customCards: [], cardWatch: {}, points: 0, pointHistory: [], inviteCode: "", loginStamps: [], lastLoginBonusDate: "", lastDailyLotteryDate: "", lastDailyLotteryPoints: 0, registrationBonusGranted: false, profileBonusGranted: false, referredBy: "" };
     let unsubUser = null, editingPostId = null, migratingLocal = false, photoCache = {};
     let profileDataUid = null, profileDataServerConfirmedUid = null;
     let pendingProfilePhoto = null;
@@ -6221,7 +6221,14 @@ window.ILLIT_CARD_ALBUMS = ILLIT_CARD_ALBUMS;
             .catch((error) => console.warn("Local user data migration failed:", error?.code || error))
             .finally(() => migratingLocal = false);
         }
-        userData = { firestoreDocument: d, profile: d.profile || {}, blocked: d.blocked || [], likes: d.likes || [], reads: d.reads || {}, notifications: d.notifications || [], cancelHistory: d.cancelHistory || [], myCards: d.myCards || {}, collectionPublic: !!d.collectionPublic, customCards: Array.isArray(d.customCards) ? d.customCards : [], cardWatch: d.cardWatch && typeof d.cardWatch === "object" ? d.cardWatch : {}, points: Number(d.points) || 0, pointHistory: Array.isArray(d.pointHistory) ? d.pointHistory : [], inviteCode: d.inviteCode || "", loginStamps: Array.isArray(d.loginStamps) ? d.loginStamps : [], lastLoginBonusDate: d.lastLoginBonusDate || "", lastDailyLotteryDate: d.lastDailyLotteryDate || "", lastDailyLotteryPoints: Number(d.lastDailyLotteryPoints) || 0, registrationBonusGranted: !!d.registrationBonusGranted, profileBonusGranted: !!d.profileBonusGranted, referredBy: d.referredBy || "" };
+        const hasExplicitCollectionPublic = Object.prototype.hasOwnProperty.call(d, "collectionPublic");
+        const nextCollectionPublic = (typeof window.resolveCollectionPublic === "function")
+          ? window.resolveCollectionPublic(d.collectionPublic, hasExplicitCollectionPublic)
+          : (hasExplicitCollectionPublic ? !!d.collectionPublic : true);
+        userData = { firestoreDocument: d, profile: d.profile || {}, blocked: d.blocked || [], likes: d.likes || [], reads: d.reads || {}, notifications: d.notifications || [], cancelHistory: d.cancelHistory || [], myCards: d.myCards || {}, collectionPublic: nextCollectionPublic, customCards: Array.isArray(d.customCards) ? d.customCards : [], cardWatch: d.cardWatch && typeof d.cardWatch === "object" ? d.cardWatch : {}, points: Number(d.points) || 0, pointHistory: Array.isArray(d.pointHistory) ? d.pointHistory : [], inviteCode: d.inviteCode || "", loginStamps: Array.isArray(d.loginStamps) ? d.loginStamps : [], lastLoginBonusDate: d.lastLoginBonusDate || "", lastDailyLotteryDate: d.lastDailyLotteryDate || "", lastDailyLotteryPoints: Number(d.lastDailyLotteryPoints) || 0, registrationBonusGranted: !!d.registrationBonusGranted, profileBonusGranted: !!d.profileBonusGranted, referredBy: d.referredBy || "" };
+        if (!hasExplicitCollectionPublic && nextCollectionPublic) {
+          saveUserData({ collectionPublic: true }).catch(() => {});
+        }
         if (currentUser) {
           document.getElementById("user-name").innerText = getMyDisplayName();
           updateUserAvatar();
@@ -8061,7 +8068,7 @@ window.ILLIT_CARD_ALBUMS = ILLIT_CARD_ALBUMS;
         if (typeof loadPosts === "function" && allPosts.length === 0) { loadingPosts = false; loadPosts(true); }
         if (unsubSusp) { unsubSusp(); unsubSusp = null; }
         document.getElementById("suspended-modal").classList.add("hidden");
-        userData = { profile: {}, blocked: [], likes: [], reads: {}, notifications: [], cancelHistory: [], myCards: {}, collectionPublic: false, customCards: [], cardWatch: {}, points: 0, pointHistory: [], inviteCode: "", loginStamps: [], lastLoginBonusDate: "", lastDailyLotteryDate: "", lastDailyLotteryPoints: 0, registrationBonusGranted: false, profileBonusGranted: false, referredBy: "" }; myTrades = []; myAutoGoEntries = []; updateBadge(); updateNotifBadge();
+        userData = { profile: {}, blocked: [], likes: [], reads: {}, notifications: [], cancelHistory: [], myCards: {}, collectionPublic: true, customCards: [], cardWatch: {}, points: 0, pointHistory: [], inviteCode: "", loginStamps: [], lastLoginBonusDate: "", lastDailyLotteryDate: "", lastDailyLotteryPoints: 0, registrationBonusGranted: false, profileBonusGranted: false, referredBy: "" }; myTrades = []; myAutoGoEntries = []; updateBadge(); updateNotifBadge();
         window.renderRewards();
         prevUnreadCount = -1; prevTradeCountAsOwner = -1;
         updateUserAvatar();
@@ -10501,7 +10508,9 @@ window.ILLIT_CARD_ALBUMS = ILLIT_CARD_ALBUMS;
         instagram: typeof data.instagram === "string" ? data.instagram.replace(/^@+/, "").slice(0, 50) : "",
         oshiGroup: typeof data.oshiGroup === "string" ? data.oshiGroup.slice(0, 40) : "",
         oshiMember: typeof data.oshiMember === "string" ? data.oshiMember.slice(0, 40) : "",
-        collectionPublic: data.collectionPublic === true,
+        collectionPublic: (typeof window.resolveCollectionPublic === "function")
+          ? window.resolveCollectionPublic(data.collectionPublic)
+          : data.collectionPublic !== false,
         ownedCardIds: Array.isArray(data.ownedCardIds)
           ? data.ownedCardIds.map((id) => String(id || "").slice(0, 120)).filter(Boolean).slice(0, 300)
           : []

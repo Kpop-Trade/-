@@ -3015,7 +3015,10 @@ exports.getPublicProfileStats = onCall(async (request) => {
   const instagram = sanitizeHandle(profile.instagram || "");
   const oshiGroup = typeof profile.oshiGroup === "string" ? profile.oshiGroup.trim().slice(0, 40) : "";
   const oshiMember = typeof profile.oshiMember === "string" ? profile.oshiMember.trim().slice(0, 40) : "";
-  const collectionPublic = userSnapshot.exists ? !!userSnapshot.get("collectionPublic") : false;
+  // 未設定は公開扱い（明示的に false のときだけ非公開）
+  const collectionPublic = !userSnapshot.exists
+    ? true
+    : userSnapshot.get("collectionPublic") !== false;
   const myCards = userSnapshot.exists && userSnapshot.get("myCards") && typeof userSnapshot.get("myCards") === "object"
     ? userSnapshot.get("myCards")
     : {};
