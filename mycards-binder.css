@@ -259,6 +259,91 @@
     inset 0 0 0 1px rgba(120, 90, 60, 0.14),
     0 4px 10px rgba(0, 0, 0, 0.05);
 }
+.mycards-multiselect-toggle {
+  display: inline-flex;
+  align-items: center;
+  gap: 6px;
+  font-size: 11px;
+  font-weight: 700;
+  color: #4b5563;
+  user-select: none;
+  cursor: pointer;
+  white-space: nowrap;
+}
+.mycards-multiselect-toggle input {
+  width: 15px;
+  height: 15px;
+  margin: 0;
+  accent-color: #059669;
+  cursor: pointer;
+}
+.mycards-multiselect-bar {
+  margin-top: 8px;
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  justify-content: space-between;
+  gap: 8px;
+  padding: 8px 10px;
+  border-radius: 12px;
+  background: rgba(236, 253, 245, 0.95);
+  border: 1px solid rgba(16, 185, 129, 0.28);
+}
+.mycards-multiselect-count {
+  font-size: 11px;
+  font-weight: 800;
+  color: #047857;
+}
+.mycards-multiselect-actions {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 6px;
+}
+.mycards-multiselect-actions button {
+  border: 1px solid rgba(16, 185, 129, 0.3);
+  background: #fff;
+  color: #065f46;
+  border-radius: 999px;
+  padding: 4px 10px;
+  font-size: 10px;
+  font-weight: 800;
+  line-height: 1.2;
+}
+.mycards-multiselect-actions button.is-muted {
+  color: #6b7280;
+  border-color: rgba(156, 163, 175, 0.45);
+}
+.binder-pocket.is-selectable {
+  outline: 1px dashed rgba(16, 185, 129, 0.35);
+}
+.binder-pocket.is-selected {
+  outline: 2px solid rgba(16, 185, 129, 0.95);
+  box-shadow:
+    inset 0 0 0 1.5px rgba(16, 185, 129, 0.7),
+    0 8px 16px rgba(16, 185, 129, 0.18);
+}
+.binder-select-box {
+  position: absolute;
+  top: 5px;
+  left: 5px;
+  z-index: 3;
+  width: 18px;
+  height: 18px;
+  border-radius: 5px;
+  border: 1.5px solid rgba(255, 255, 255, 0.95);
+  background: rgba(15, 23, 42, 0.45);
+  color: #fff;
+  font-size: 11px;
+  font-weight: 900;
+  line-height: 15px;
+  text-align: center;
+  pointer-events: none;
+  box-shadow: 0 1px 4px rgba(0, 0, 0, 0.2);
+}
+.binder-pocket.is-selected .binder-select-box {
+  background: #059669;
+  border-color: #ecfdf5;
+}
 .binder-pocket.is-add-slot {
   display: flex;
   flex-direction: column;

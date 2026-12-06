@@ -663,6 +663,8 @@ function postsEmptyHtml(msg, hint, extraClass = "") {
     let myCardsAlbum = myCardsGroup === "ILLIT" ? "srm" : "other", myCardsMember = "ALL", myCardsTab = "own";
     let myCardsFilterMissingOnly = false;
     let myCardsFilterListingOnly = false;
+    let myCardsMultiSelect = false;
+    let myCardsSelectedIds = new Set();
     const MY_CARDS_PAGE_SIZE = 30;
     let myCardsVisibleCount = MY_CARDS_PAGE_SIZE;
     let myCardsFilteredCache = [];
@@ -20275,6 +20277,8 @@ window.buildAndDownloadCardPackZip = async function() {
       }
       disconnectMyCardsLoadMoreObserver();
       resetMyCardsVisibleCount();
+      myCardsMultiSelect = false;
+      myCardsSelectedIds = new Set();
       // 閉じた図鑑グリッドを解放（再オープン時に描き直す）
       const list = document.getElementById("mycards-list");
       if (list) list.innerHTML = "";
@@ -20494,6 +20498,7 @@ window.buildAndDownloadCardPackZip = async function() {
       const photo = getCardPhoto(c.id);
       const watching = !!(userData.cardWatch || {})[c.id];
       const isListing = listingCardIds.has(c.id);
+      const isSelected = myCardsMultiSelect && myCardsSelectedIds.has(String(c.id));
       const nameLabel = window.normalizeKpopMember?.(myCardsGroup, String(c.member || "").split(/[ (]/)[0]) || String(c.member || "").split(/[ (]/)[0] || "";
       const displayName = (userData.myCardDetails || {})[c.id]?.name || c.name;
       const pocketClass = isOwned ? "is-owned" : (isWant ? "is-want" : (isTrade ? "is-trade" : "is-missing"));
@@ -20510,7 +20515,8 @@ window.buildAndDownloadCardPackZip = async function() {
       const countPill = isOwned && count >= 2
         ? `<span class="binder-count-pill">×${count}</span>`
         : (isOwned ? `<span class="binder-count-pill" style="background:rgba(16,185,129,.9)">✓</span>` : (isWant ? `<span class="binder-count-pill" style="background:rgba(236,72,153,.9)">欲</span>` : (isTrade ? `<span class="binder-count-pill" style="background:rgba(59,130,246,.9)">譲</span>` : `<span class="binder-count-pill" style="background:rgba(0,0,0,.4)">未</span>`)));
-      return `<button type="button" data-card-id="${escapeHtml(String(c.id))}" data-my-toreca-id="${escapeHtml(String(c.id))}" class="binder-pocket ${pocketClass}${owner ? " has-owner" : ""}" style="cursor:pointer" aria-label="${escapeHtml(displayName)}">
+      return `<button type="button" data-card-id="${escapeHtml(String(c.id))}" data-my-toreca-id="${escapeHtml(String(c.id))}" class="binder-pocket ${pocketClass}${owner ? " has-owner" : ""}${myCardsMultiSelect ? " is-selectable" : ""}${isSelected ? " is-selected" : ""}" style="cursor:pointer" aria-pressed="${isSelected ? "true" : "false"}" aria-label="${escapeHtml(displayName)}">
+        ${myCardsMultiSelect ? `<span class="binder-select-box" aria-hidden="true">${isSelected ? "✓" : ""}</span>` : ""}
         ${isListing ? `<span class="binder-listing-tag">出品中</span>` : ""}
         ${imgHtml}
         ${countPill}
@@ -20519,6 +20525,109 @@ window.buildAndDownloadCardPackZip = async function() {
         ${nameLabel ? `<span class="binder-member-chip${owner ? " with-owner" : ""}">${escapeHtml(nameLabel)}</span>` : ""}
       </button>`;
     }
+
+    function buildMyCardsMultiSelectToggleHtml() {
+      return `<label class="mycards-multiselect-toggle">
+          <input type="checkbox" id="mycards-multiselect" ${myCardsMultiSelect ? "checked" : ""} onchange="window.setMyCardsMultiSelect(this.checked)">
+          <span>複数選択</span>
+        </label>`;
+    }
+    function buildMyCardsMultiSelectBarHtml() {
+      if (!myCardsMultiSelect) return "";
+      return `<div class="mycards-multiselect-bar" data-mycards-multiselect-bar>
+          <span class="mycards-multiselect-count">${myCardsSelectedIds.size}枚選択中</span>
+          <div class="mycards-multiselect-actions">
+            <button type="button" onclick="window.applyMyCardsSelectionStatus('owned')">所持</button>
+            <button type="button" onclick="window.applyMyCardsSelectionStatus('want')">欲しい</button>
+            <button type="button" onclick="window.applyMyCardsSelectionStatus('trade')">譲</button>
+            <button type="button" onclick="window.applyMyCardsSelectionStatus('none')">未所持</button>
+            <button type="button" class="is-muted" onclick="window.clearMyCardsSelection()">解除</button>
+          </div>
+        </div>`;
+    }
+
+    window.setMyCardsMultiSelect = function(enabled) {
+      myCardsMultiSelect = !!enabled;
+      if (!myCardsMultiSelect) myCardsSelectedIds = new Set();
+      renderMyCardsList({ preserveLimit: true });
+    };
+    window.toggleMyCardsSelection = function(cardId) {
+      if (!myCardsMultiSelect || cardId == null || String(cardId) === "") return;
+      const id = String(cardId);
+      if (myCardsSelectedIds.has(id)) myCardsSelectedIds.delete(id);
+      else myCardsSelectedIds.add(id);
+      const pocket = document.querySelector(`#mycards-list .binder-pocket[data-card-id="${CSS.escape ? CSS.escape(id) : id.replace(/"/g, '\\"')}"]`);
+      if (pocket) {
+        const on = myCardsSelectedIds.has(id);
+        pocket.classList.toggle("is-selected", on);
+        pocket.setAttribute("aria-pressed", on ? "true" : "false");
+        let box = pocket.querySelector(".binder-select-box");
+        if (!box) {
+          box = document.createElement("span");
+          box.className = "binder-select-box";
+          box.setAttribute("aria-hidden", "true");
+          pocket.prepend(box);
+        }
+        box.textContent = on ? "✓" : "";
+      }
+      const countEl = document.querySelector("#mycards-list .mycards-multiselect-count");
+      if (countEl) countEl.textContent = `${myCardsSelectedIds.size}枚選択中`;
+    };
+    window.clearMyCardsSelection = function() {
+      myCardsSelectedIds = new Set();
+      document.querySelectorAll("#mycards-list .binder-pocket.is-selected").forEach((pocket) => {
+        pocket.classList.remove("is-selected");
+        pocket.setAttribute("aria-pressed", "false");
+        const box = pocket.querySelector(".binder-select-box");
+        if (box) box.textContent = "";
+      });
+      const countEl = document.querySelector("#mycards-list .mycards-multiselect-count");
+      if (countEl) countEl.textContent = "0枚選択中";
+    };
+    window.applyMyCardsSelectionStatus = async function(nextStatus) {
+      if (!currentUser) {
+        showToast("ログインしてください", "error");
+        return;
+      }
+      if (!["none", "owned", "want", "trade"].includes(nextStatus)) return;
+      const ids = Array.from(myCardsSelectedIds);
+      if (!ids.length) {
+        showToast("カードを選択してください", "info");
+        return;
+      }
+      const map = { ...(userData.myCards || {}) };
+      let details = { ...(userData.myCardDetails || {}) };
+      ids.forEach((cardId) => {
+        if (nextStatus === "none") {
+          delete map[cardId];
+          return;
+        }
+        if (nextStatus === "owned") {
+          const cur = typeof map[cardId] === "number" && map[cardId] > 0
+            ? Math.floor(map[cardId])
+            : (map[cardId] === "owned" ? 1 : 0);
+          map[cardId] = encodeOwnedCount(Math.max(1, cur || 1));
+          if (!(details[cardId] || {}).registeredAt) {
+            details[cardId] = { ...(details[cardId] || {}), registeredAt: new Date().toISOString().slice(0, 10) };
+          }
+        } else {
+          map[cardId] = nextStatus;
+        }
+      });
+      userData.myCards = map;
+      userData.myCardDetails = details;
+      renderMyCardsList({ preserveLimit: true });
+      try {
+        await saveUserData({ myCards: map, myCardDetails: details });
+        syncOwnedCardRanking();
+        window.refreshOwnedCardRanking?.(true);
+        const label = nextStatus === "owned" ? "所持" : (nextStatus === "want" ? "欲しい" : (nextStatus === "trade" ? "譲" : "未所持"));
+        showToast(`${ids.length}枚を${label}に更新しました`, "success");
+      } catch (error) {
+        console.warn(error);
+        showToast("一括更新に失敗しました", "error");
+      }
+    };
 
     // 所持状態など1枚だけの更新時、他カードの img 再デコードを避ける（React.memo 相当）
     function patchMyCardsPocket(cardId) {
@@ -20683,6 +20792,10 @@ window.buildAndDownloadCardPackZip = async function() {
           const target = event.target instanceof Element ? event.target.closest("[data-my-toreca-id]") : null;
           if (!target || !el.contains(target)) return;
           event.preventDefault();
+          if (myCardsMultiSelect) {
+            window.toggleMyCardsSelection?.(target.dataset.myTorecaId);
+            return;
+          }
           window.openCardDetailModal(target.dataset.myTorecaId);
         });
         el.dataset.cardTapBound = "true";
@@ -20757,7 +20870,12 @@ window.buildAndDownloadCardPackZip = async function() {
             if (node) frag.appendChild(node);
           });
           grid.appendChild(frag);
-          meta.textContent = `9ポケット風バインダー · ${cards.length}枠 · 表示 ${Math.min(myCardsVisibleCount, cards.length)}/${cards.length}`;
+          const metaLabel = meta.querySelector("[data-mycards-meta-label]");
+          if (metaLabel) {
+            metaLabel.textContent = `9ポケット風バインダー · ${cards.length}枠 · 表示 ${Math.min(myCardsVisibleCount, cards.length)}/${cards.length}`;
+          } else {
+            meta.innerHTML = `<div class="flex items-center justify-between gap-2 text-[11px] font-bold text-gray-600"><span data-mycards-meta-label>9ポケット風バインダー · ${cards.length}枠 · 表示 ${Math.min(myCardsVisibleCount, cards.length)}/${cards.length}</span>${buildMyCardsMultiSelectToggleHtml()}</div>${buildMyCardsMultiSelectBarHtml()}`;
+          }
           let wrap = el.querySelector(".mycards-load-more-wrap");
           if (hasMore) {
             if (!wrap) {
@@ -20776,10 +20894,13 @@ window.buildAndDownloadCardPackZip = async function() {
       }
 
       disconnectMyCardsLoadMoreObserver();
-      el.innerHTML = `<div class="binder-sheet">
-        <div class="flex items-center justify-between text-[11px] font-bold text-gray-600 mb-2 px-0.5" data-mycards-meta>
-          <span>9ポケット風バインダー · ${cards.length}枠 · 表示 ${Math.min(myCardsVisibleCount, cards.length)}/${cards.length}</span>
-          <span class="text-[10px] font-normal text-gray-500">タップで拡大</span>
+      el.innerHTML = `<div class="binder-sheet${myCardsMultiSelect ? " is-multiselect" : ""}">
+        <div class="mycards-binder-meta mb-2 px-0.5" data-mycards-meta>
+          <div class="flex items-center justify-between gap-2 text-[11px] font-bold text-gray-600">
+            <span data-mycards-meta-label>9ポケット風バインダー · ${cards.length}枠 · 表示 ${Math.min(myCardsVisibleCount, cards.length)}/${cards.length}</span>
+            ${buildMyCardsMultiSelectToggleHtml()}
+          </div>
+          ${buildMyCardsMultiSelectBarHtml()}
         </div>
         <div class="binder-grid">
           ${addPocketHtml}${pocketsHtml}
