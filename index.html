@@ -4151,7 +4151,7 @@ html.kp-ptr-pulling body {
   <script src="./js/mycards-binder.js?v=20261121"></script>
   <script src="./js/kpop-groups.js?v=20261206-single-refresh"></script>
   <script src="./js/itunes-albums.js?v=20261206-catalog-merge"></script>
-  <script type="module" src="./js/app-main.js?v=20261206-draft-restore"></script>
+  <script type="module" src="./js/app-main.js?v=20261206-draft-open-fix"></script>
   <script type="module" src="./js/guest-login-screen.js?v=20261206-splash-suck"></script>
 
   <div id="xlogin-help-modal" class="hidden fixed inset-0 z-[10040] modal-backdrop items-end sm:items-center justify-center p-3" style="padding-top: max(12px, env(safe-area-inset-top)); padding-bottom: max(12px, env(safe-area-inset-bottom));" onclick="if(event.target===this) closeGoogleLoginHelp()">
@@ -4444,7 +4444,18 @@ window.ILLIT_CARD_ALBUMS = ILLIT_CARD_ALBUMS;
     } catch (_) {}
     let autoGoDeepLinkHandled = false;
     let pendingPostId = new URLSearchParams(location.search).get("post");
-    let postMode = "exchange", postPhotos = [], photoSourceFiles = new WeakMap(), processingPhotos = false, submittingPost = false, submittingGroup = false, detailPhotos = [], roomPhotos = [], roomPhotosFor = null;
+    // app-main と写真配列を共有（後勝ちの openPostModal / submitPost でも下書き写真を見えるようにする）
+    let postMode = "exchange";
+    let postPhotos = Array.isArray(window.__listingPostPhotos) ? window.__listingPostPhotos : [];
+    window.__listingPostPhotos = postPhotos;
+    let photoSourceFiles = (window.__listingPhotoSourceFiles instanceof WeakMap) ? window.__listingPhotoSourceFiles : new WeakMap();
+    window.__listingPhotoSourceFiles = photoSourceFiles;
+    let processingPhotos = false, submittingPost = false, submittingGroup = false, detailPhotos = [], roomPhotos = [], roomPhotosFor = null;
+    function syncListingPostPhotos(next) {
+      postPhotos = Array.isArray(next) ? next : [];
+      window.__listingPostPhotos = postPhotos;
+      return postPhotos;
+    }
     let myTrades = [], myAutoGoEntries = [], myOwnedPosts = [], myAutoGoPools = {}, myTradeShipping = {}, myTodoReviews = {};
     window.myOwnedPosts = myOwnedPosts;
     window.getMyOwnedPosts = function () {
@@ -7888,26 +7899,29 @@ window.ILLIT_CARD_ALBUMS = ILLIT_CARD_ALBUMS;
         _byId("shipping-sell-fixed").setAttribute("aria-hidden", String(!isActualSell));
       }
       if (_byId("shipping-exchange-select")) _byId("shipping-exchange-select").classList.toggle("hidden", mode !== "exchange");
-      try {
-        const draft = JSON.parse(localStorage.getItem("illit_listing_draft_v2") || "null");
-        if (draft && draft.postMode === postMode) {
-          const draftFields = {
-            "input-give": draft.give,
-            "input-want": draft.want,
-            "input-desc": draft.desc,
-            "input-price": draft.price,
-            "input-condition": draft.condition,
-            "input-member": draft.member,
-            "input-shipping": draft.shipping,
-            "sell-payment-method": draft.paymentMethod
-          };
-          Object.entries(draftFields).forEach(([id, value]) => {
-            const field = _byId(id);
-            if (field && value != null && value !== "") field.value = value;
-          });
+      // 指定下書きの再開中は最新v2の自動復元をしない（別下書きの内容で上書きされるのを防ぐ）
+      if (!resumeDraftId) {
+        try {
+          const draft = JSON.parse(localStorage.getItem("illit_listing_draft_v2") || "null");
+          if (draft && draft.postMode === postMode) {
+            const draftFields = {
+              "input-give": draft.give,
+              "input-want": draft.want,
+              "input-desc": draft.desc,
+              "input-price": draft.price,
+              "input-condition": draft.condition,
+              "input-member": draft.member,
+              "input-shipping": draft.shipping,
+              "sell-payment-method": draft.paymentMethod
+            };
+            Object.entries(draftFields).forEach(([id, value]) => {
+              const field = _byId(id);
+              if (field && value != null && value !== "") field.value = value;
+            });
+          }
+        } catch (error) {
+          console.warn("Listing draft restore failed:", error);
         }
-      } catch (error) {
-        console.warn("Listing draft restore failed:", error);
       }
       const selectedPaymentMethod = _byId("sell-payment-method");
       if (selectedPaymentMethod && !["azukari", "bank_transfer", "payment_link"].includes(selectedPaymentMethod.value)) {
@@ -7920,7 +7934,11 @@ window.ILLIT_CARD_ALBUMS = ILLIT_CARD_ALBUMS;
         _byId("post-secondary-btn").textContent = "下書きに保存";
         _byId("post-secondary-btn").dataset.action = "save-draft";
       }
-      postPhotos = [];
+      if (!resumeDraftId) {
+        syncListingPostPhotos([]);
+        photoSourceFiles = new WeakMap();
+        window.__listingPhotoSourceFiles = photoSourceFiles;
+      }
       window._requestSellAiSearch = false;
       window._pendingRecogImage = null;
       window._sellCardSearchQuery = "";
@@ -7928,6 +7946,7 @@ window.ILLIT_CARD_ALBUMS = ILLIT_CARD_ALBUMS;
       if (typeof renderPostPhotoPreview === "function") renderPostPhotoPreview();
       selectedPostCard = null;
       postCardAlbum = "srm";
+      window.__listingPostMode = postMode;
 
       // カタログ／AIベクトルは AI検索タップ時に遅延ロード
 
@@ -7944,6 +7963,9 @@ window.ILLIT_CARD_ALBUMS = ILLIT_CARD_ALBUMS;
       const detectEl = document.getElementById("bundle-detect");
       if (detectEl) detectEl.textContent = "";
       renderBundleList();
+      if (resumeDraftId && typeof window.__applyResumeListingDraft === "function") {
+        try { window.__applyResumeListingDraft(resumeDraftId); } catch (_) {}
+      }
       if (_pm) {
         _pm.classList.remove("hidden");
         _pm.style.display = "";
@@ -8126,8 +8148,15 @@ window.ILLIT_CARD_ALBUMS = ILLIT_CARD_ALBUMS;
     };
 
     function renderPostPhotoPreview() {
+      // 共有配列を優先（下書き復元後に app-main 側で差し替わっても追従）
+      if (Array.isArray(window.__listingPostPhotos) && window.__listingPostPhotos !== postPhotos) {
+        postPhotos = window.__listingPostPhotos;
+      }
+      if (window.__listingPhotoSourceFiles instanceof WeakMap) {
+        photoSourceFiles = window.__listingPhotoSourceFiles;
+      }
       const el1 = document.getElementById("post-photo-preview"), el2 = document.getElementById("group-photo-preview");
-      const actualSell = postMode.endsWith("_sell");
+      const actualSell = String(window.__listingPostMode || postMode || "").endsWith("_sell");
       const photoLimit = getPostPhotoLimit();
       let html = postPhotos.map((p, i) => {
         const canEdit = !!photoSourceFiles.get(p);
@@ -8146,8 +8175,11 @@ window.ILLIT_CARD_ALBUMS = ILLIT_CARD_ALBUMS;
       if (aiButton) {
         aiButton.disabled = processingPhotos || postPhotos.length === 0;
       }
+      window.__listingPostPhotos = postPhotos;
     }
+    window.renderPostPhotoPreview = renderPostPhotoPreview;
     window.openPostPhotoEditor = function(index) {
+      if (Array.isArray(window.__listingPostPhotos)) postPhotos = window.__listingPostPhotos;
       const photo = postPhotos[index];
       const file = photo && photoSourceFiles.get(photo);
       const input = document.getElementById("post-photo-input");
@@ -8226,12 +8258,17 @@ window.ILLIT_CARD_ALBUMS = ILLIT_CARD_ALBUMS;
         window.__fromGuide = false;
         window._requestSellAiSearch = false;
         processingPhotos = false;
+        syncListingPostPhotos(postPhotos);
         renderPostPhotoPreview();
       }
     };
 
     window.removePostPhoto = function(i) {
+      if (Array.isArray(window.__listingPostPhotos) && window.__listingPostPhotos !== postPhotos) {
+        postPhotos = window.__listingPostPhotos;
+      }
       postPhotos.splice(i, 1);
+      syncListingPostPhotos(postPhotos);
       window._pendingRecogImage = postPhotos[0]?.full || null;
       renderPostPhotoPreview();
     };
@@ -8283,6 +8320,10 @@ window.ILLIT_CARD_ALBUMS = ILLIT_CARD_ALBUMS;
         showToast("写真の準備が終わるまで待ってください", "info");
         return;
       }
+      if (Array.isArray(window.__listingPostPhotos)) {
+        postPhotos = window.__listingPostPhotos;
+      }
+      if (window.__listingPostMode) postMode = window.__listingPostMode;
       if (!(await checkDeviceLock())) return;
       const isBuy = postMode === "buy";
       const isAlbum = postMode.startsWith("album");
@@ -8644,7 +8685,7 @@ window.ILLIT_CARD_ALBUMS = ILLIT_CARD_ALBUMS;
       if (!currentUser) return /* alert hidden */ console.log("ログインが必要です。");
       if (!(await checkDeviceLock())) return;
       document.getElementById("group-give").value = ""; document.getElementById("group-price").value = ""; document.getElementById("group-target").value = ""; document.getElementById("group-deadline").value = ""; document.getElementById("group-bundle").value = "ok"; document.getElementById("group-bundle-note").value = ""; document.getElementById("group-desc").value = "";
-      postPhotos = []; renderPostPhotoPreview(); onGroupBundleChange();
+      syncListingPostPhotos([]); renderPostPhotoPreview(); onGroupBundleChange();
             const suggestEl = document.getElementById("similar-cards-suggest");
       if (suggestEl) { suggestEl.classList.add("hidden"); suggestEl.innerHTML = ""; }
 

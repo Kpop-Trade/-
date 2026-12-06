@@ -426,7 +426,21 @@ window.ILLIT_CARD_ALBUMS = ILLIT_CARD_ALBUMS;
     const SEARCH_HISTORY_KEY = "kpop_trade_search_history_v1";
     const SAVED_SEARCHES_KEY = "kpop_trade_saved_searches_v1";
     let pendingPostId = new URLSearchParams(location.search).get("post");
-    let postMode = "exchange", postPhotos = [], photoSourceFiles = new WeakMap(), processingPhotos = false, submittingPost = false, submittingGroup = false, detailPhotos = [], roomPhotos = [], roomPhotosFor = null;
+    // index.html の後勝ちモジュールと写真配列を共有（下書き保存/復元の分断を防ぐ）
+    let postMode = "exchange";
+    let postPhotos = Array.isArray(window.__listingPostPhotos) ? window.__listingPostPhotos : [];
+    window.__listingPostPhotos = postPhotos;
+    let photoSourceFiles = (window.__listingPhotoSourceFiles instanceof WeakMap) ? window.__listingPhotoSourceFiles : new WeakMap();
+    window.__listingPhotoSourceFiles = photoSourceFiles;
+    let processingPhotos = false, submittingPost = false, submittingGroup = false, detailPhotos = [], roomPhotos = [], roomPhotosFor = null;
+    function syncListingPostPhotos(next) {
+      postPhotos = Array.isArray(next) ? next : [];
+      window.__listingPostPhotos = postPhotos;
+      return postPhotos;
+    }
+    function liveListingPostPhotos() {
+      return Array.isArray(window.__listingPostPhotos) ? window.__listingPostPhotos : postPhotos;
+    }
     let sendingChatMessage = false, tradeActing = false, applyingToPost = false, submittingReview = false, submittingPriceOffer = false, submittingComment = false;
 
     /** 二重送信防止：ボタンをロックしてラベルを一時変更 */
@@ -4976,8 +4990,12 @@ window.login = function() { if (typeof window.loginWithGoogle === "function") re
       if (_byId("listing-template-button")) _byId("listing-template-button").classList.toggle("hidden", !isActualSell);
       if (_byId("input-shipping")) _byId("input-shipping").value = "";
       if (_byId("sell-payment-method")) _byId("sell-payment-method").value = "azukari";
-      postPhotos = [];
-      photoSourceFiles = new WeakMap();
+      // 下書き再開時は写真をここでは消さない（openListingDraftById が復元する）
+      if (!resumeDraftId) {
+        syncListingPostPhotos([]);
+        photoSourceFiles = new WeakMap();
+        window.__listingPhotoSourceFiles = photoSourceFiles;
+      }
       window._requestSellAiSearch = false;
       window._pendingRecogImage = null;
       window._sellCardSearchQuery = "";
@@ -4985,6 +5003,7 @@ window.login = function() { if (typeof window.loginWithGoogle === "function") re
       if (typeof renderPostPhotoPreview === "function") renderPostPhotoPreview();
       selectedPostCard = null;
       postCardAlbum = "srm";
+      window.__listingPostMode = postMode;
 
       // カタログ／AIベクトルは AI検索タップ時に遅延ロード（開いた瞬間の重さを避ける）
 
@@ -5013,6 +5032,10 @@ window.login = function() { if (typeof window.loginWithGoogle === "function") re
       if (detectEl) detectEl.textContent = "";
       renderBundleList();
       if (typeof applyListingLayout === "function") applyListingLayout({ isActualSell, isBuy, isExchange });
+      // 下書き再開中は applyListingLayout の v2 自動復元を、指定下書きで上書きする
+      if (resumeDraftId && typeof window.__applyResumeListingDraft === "function") {
+        try { window.__applyResumeListingDraft(resumeDraftId); } catch (_) {}
+      }
       if (_pm) {
         _pm.classList.remove("hidden");
         _pm.style.display = "";
@@ -5124,7 +5147,9 @@ window.login = function() { if (typeof window.loginWithGoogle === "function") re
         const raw = localStorage.getItem(POST_DRAFT_KEY);
         if (raw) {
           const d = JSON.parse(raw);
-          if (d && d.postMode === postMode) {
+          const editingId = String(window.__editingListingDraftId || "");
+          const sameDraft = !editingId || String(d?.id || "") === editingId;
+          if (d && d.postMode === postMode && sameDraft) {
             const map = {
               "input-give": d.give,
               "input-want": d.want,
@@ -5265,9 +5290,11 @@ window.login = function() { if (typeof window.loginWithGoogle === "function") re
     }
 
     function collectListingDraftFromForm(existingId) {
+      const photos = liveListingPostPhotos();
+      const mode = window.__listingPostMode || postMode || "exchange";
       return {
         id: existingId || window.__editingListingDraftId || newDraftId(),
-        postMode: postMode || "exchange",
+        postMode: mode,
         give: document.getElementById("input-give")?.value || "",
         want: document.getElementById("input-want")?.value || "",
         desc: document.getElementById("input-desc")?.value || "",
@@ -5278,16 +5305,19 @@ window.login = function() { if (typeof window.loginWithGoogle === "function") re
         paymentMethod: document.getElementById("sell-payment-method")?.value || "azukari",
         kpopGroup: document.getElementById("input-kpop-group")?.value || "",
         exchangeStyle: window.exchangeStyle === "bundle" ? "bundle" : "single",
-        photoCount: Array.isArray(postPhotos) ? postPhotos.length : 0,
+        photoCount: Array.isArray(photos) ? photos.length : 0,
         savedAt: Date.now()
       };
     }
 
     function applyListingDraftToForm(draft) {
       if (!draft) return;
+      const activeMode = window.__listingPostMode || postMode || draft.postMode || "exchange";
+      postMode = activeMode;
+      window.__listingPostMode = activeMode;
       if (draft.exchangeStyle === "bundle" || draft.exchangeStyle === "single") {
         window.exchangeStyle = draft.exchangeStyle;
-        if (typeof window.setExchangeStyle === "function" && postMode === "exchange") {
+        if (typeof window.setExchangeStyle === "function" && activeMode === "exchange") {
           try { window.setExchangeStyle(draft.exchangeStyle); } catch (_) {}
         }
       }
@@ -5363,8 +5393,10 @@ window.login = function() { if (typeof window.loginWithGoogle === "function") re
 
     window.saveListingDraft = async function() {
       try {
+        const livePhotos = liveListingPostPhotos();
+        syncListingPostPhotos(livePhotos);
         const draft = collectListingDraftFromForm(window.__editingListingDraftId);
-        if (![draft.give, draft.want, draft.desc, draft.price, draft.member, draft.condition].some((value) => String(value || "").trim()) && !(Array.isArray(postPhotos) && postPhotos.length)) {
+        if (![draft.give, draft.want, draft.desc, draft.price, draft.member, draft.condition].some((value) => String(value || "").trim()) && !(Array.isArray(livePhotos) && livePhotos.length)) {
           if (typeof window.showToast === "function") window.showToast("保存する内容を入力してください", "info");
           return false;
         }
@@ -5372,7 +5404,7 @@ window.login = function() { if (typeof window.loginWithGoogle === "function") re
         drafts.unshift(draft);
         writeListingDrafts(drafts);
         window.__editingListingDraftId = draft.id;
-        await saveListingDraftPhotos(draft.id, postPhotos);
+        await saveListingDraftPhotos(draft.id, livePhotos);
         flashDraftSaveSuccess();
         if (typeof window.showToast === "function") {
           window.showToast("下書きを保存しました。出品タブの「下書き」から再開できます", "success");
@@ -5463,6 +5495,32 @@ window.login = function() { if (typeof window.loginWithGoogle === "function") re
       panel.classList.remove("hidden");
     };
 
+    async function restoreListingDraftPhotos(draftId) {
+      const savedPhotos = await loadListingDraftPhotos(draftId);
+      const next = (savedPhotos || []).map((photo) => ({
+        full: photo.full || photo.thumb,
+        thumb: photo.thumb || photo.full
+      })).filter((photo) => photo.full || photo.thumb);
+      syncListingPostPhotos(next);
+      photoSourceFiles = new WeakMap();
+      window.__listingPhotoSourceFiles = photoSourceFiles;
+      window._pendingRecogImage = next[0]?.full || null;
+      if (typeof window.renderPostPhotoPreview === "function") window.renderPostPhotoPreview();
+      else if (typeof renderPostPhotoPreview === "function") renderPostPhotoPreview();
+      return next;
+    }
+
+    window.__applyResumeListingDraft = function(draftId) {
+      const id = String(draftId || "").trim();
+      const draft = readListingDrafts().find((item) => String(item.id) === id);
+      if (!draft) return null;
+      window.__editingListingDraftId = draft.id;
+      window.__listingPostMode = draft.postMode || postMode || "exchange";
+      postMode = window.__listingPostMode;
+      applyListingDraftToForm(draft);
+      return draft;
+    };
+
     window.openListingDraftById = async function(draftId) {
       const id = String(draftId || "").trim();
       const draft = readListingDrafts().find((item) => String(item.id) === id);
@@ -5480,6 +5538,8 @@ window.login = function() { if (typeof window.loginWithGoogle === "function") re
       }
       window.__resumeListingDraftId = draft.id;
       window.__editingListingDraftId = draft.id;
+      window.__listingPostMode = draft.postMode || "exchange";
+      postMode = window.__listingPostMode;
       if (typeof window.openPostModal === "function") {
         await window.openPostModal(draft.postMode || "exchange");
       }
@@ -5493,16 +5553,14 @@ window.login = function() { if (typeof window.loginWithGoogle === "function") re
       requestAnimationFrame(() => applyListingDraftToForm(draft));
       setTimeout(() => applyListingDraftToForm(draft), 120);
 
-      const savedPhotos = await loadListingDraftPhotos(draft.id);
-      if (savedPhotos.length) {
-        postPhotos = savedPhotos.map((photo) => ({
-          full: photo.full || photo.thumb,
-          thumb: photo.thumb || photo.full
-        }));
-        photoSourceFiles = new WeakMap();
-        window._pendingRecogImage = postPhotos[0]?.full || null;
-        if (typeof renderPostPhotoPreview === "function") renderPostPhotoPreview();
-      }
+      await restoreListingDraftPhotos(draft.id);
+      // 後勝ちモジュール側の postPhotos 参照を再同期してプレビューを描き直す
+      requestAnimationFrame(() => {
+        const live = liveListingPostPhotos();
+        syncListingPostPhotos(live);
+        if (typeof window.renderPostPhotoPreview === "function") window.renderPostPhotoPreview();
+        else if (typeof renderPostPhotoPreview === "function") renderPostPhotoPreview();
+      });
       window.__editingListingDraftId = draft.id;
       const secondary = document.getElementById("post-secondary-btn");
       if (secondary) {
@@ -5676,8 +5734,14 @@ window.login = function() { if (typeof window.loginWithGoogle === "function") re
     };
 
     function renderPostPhotoPreview() {
+      if (Array.isArray(window.__listingPostPhotos) && window.__listingPostPhotos !== postPhotos) {
+        postPhotos = window.__listingPostPhotos;
+      }
+      if (window.__listingPhotoSourceFiles instanceof WeakMap) {
+        photoSourceFiles = window.__listingPhotoSourceFiles;
+      }
       const el1 = document.getElementById("post-photo-preview"), el2 = document.getElementById("group-photo-preview");
-      const actualSell = postMode.endsWith("_sell");
+      const actualSell = String(window.__listingPostMode || postMode || "").endsWith("_sell");
       const photoLimit = getPostPhotoLimit();
       let html = postPhotos.map((p, i) => {
         const canEdit = !!photoSourceFiles.get(p);
@@ -5696,8 +5760,13 @@ window.login = function() { if (typeof window.loginWithGoogle === "function") re
       if (aiButton) {
         aiButton.disabled = processingPhotos || postPhotos.length === 0;
       }
+      window.__listingPostPhotos = postPhotos;
+    }
+    if (typeof window.renderPostPhotoPreview !== "function") {
+      window.renderPostPhotoPreview = renderPostPhotoPreview;
     }
     window.openPostPhotoEditor = function(index) {
+      if (Array.isArray(window.__listingPostPhotos)) postPhotos = window.__listingPostPhotos;
       const photo = postPhotos[index];
       const file = photo && photoSourceFiles.get(photo);
       const input = document.getElementById("post-photo-input");
@@ -5709,6 +5778,7 @@ window.login = function() { if (typeof window.loginWithGoogle === "function") re
     };
     window.searchPostCardWithAI = async function() {
       if (processingPhotos) return;
+      if (Array.isArray(window.__listingPostPhotos)) postPhotos = window.__listingPostPhotos;
       const image = window._pendingRecogImage || (postPhotos[0] && postPhotos[0].full);
       if (!image) {
         showToast("先にトレカ写真を追加してください", "info");
@@ -5780,7 +5850,11 @@ window.login = function() { if (typeof window.loginWithGoogle === "function") re
     };
 
     window.removePostPhoto = function(i) {
+      if (Array.isArray(window.__listingPostPhotos) && window.__listingPostPhotos !== postPhotos) {
+        postPhotos = window.__listingPostPhotos;
+      }
       postPhotos.splice(i, 1);
+      syncListingPostPhotos(postPhotos);
       window._pendingRecogImage = postPhotos[0]?.full || null;
       renderPostPhotoPreview();
     };
@@ -6194,7 +6268,7 @@ window.login = function() { if (typeof window.loginWithGoogle === "function") re
       if (!currentUser) return /* alert hidden */ console.log("ログインが必要です。");
       if (!(await checkDeviceLock())) return;
       document.getElementById("group-give").value = ""; document.getElementById("group-price").value = ""; document.getElementById("group-target").value = ""; document.getElementById("group-deadline").value = ""; document.getElementById("group-bundle").value = "ok"; document.getElementById("group-bundle-note").value = ""; document.getElementById("group-desc").value = "";
-      postPhotos = []; renderPostPhotoPreview(); onGroupBundleChange();
+      syncListingPostPhotos([]); renderPostPhotoPreview(); onGroupBundleChange();
             const suggestEl = document.getElementById("similar-cards-suggest");
       if (suggestEl) { suggestEl.classList.add("hidden"); suggestEl.innerHTML = ""; }
 
