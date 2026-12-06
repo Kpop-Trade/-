@@ -157,16 +157,36 @@
 
   const PHRASES = window.__I18N_PHRASES || {};
   const PHRASE_BY_ANY = new Map();
+  // en/ko → ja に戻す置換用（長い語句から優先。同じ訳語の衝突はより長い日本語を採用）
+  const demoteBest = new Map();
   Object.keys(PHRASES).forEach((ja) => {
     const entry = PHRASES[ja];
+    if (!entry || entry.ja == null) return;
+    const jaText = String(entry.ja);
     ["ja", "en", "ko"].forEach((lang) => {
       const val = String(entry[lang] || "").trim();
-      if (val) PHRASE_BY_ANY.set(val, entry);
+      if (!val) return;
+      const prev = PHRASE_BY_ANY.get(val);
+      if (!prev || val === jaText || String(prev.ja || "").length < jaText.length) {
+        PHRASE_BY_ANY.set(val, entry);
+      }
+    });
+    ["en", "ko"].forEach((lang) => {
+      const val = String(entry[lang] || "");
+      if (!val || val === jaText) return;
+      const prev = demoteBest.get(val);
+      if (!prev || prev.length < jaText.length) demoteBest.set(val, jaText);
     });
   });
+  const DEMOTE_PAIRS = Array.from(demoteBest.entries())
+    .map(([from, to]) => ({ from, to }))
+    .sort((a, b) => b.from.length - a.from.length || b.to.length - a.to.length);
 
   let currentLang = "ja";
   let phraseKeysSorted = Object.keys(PHRASES).sort((a, b) => b.length - a.length);
+  // テキストノードの原文（日本語）を保持し、切替のたびに混ざらないようにする
+  const TEXT_SOURCE = new WeakMap();
+  const ATTR_SOURCE = new WeakMap();
 
   function normalizeLang(raw) {
     const value = String(raw || "").trim().toLowerCase();
@@ -211,6 +231,31 @@
     });
   }
 
+  function demoteToJapanese(text) {
+    let out = String(text || "");
+    if (!out) return out;
+    for (let i = 0; i < DEMOTE_PAIRS.length; i++) {
+      const pair = DEMOTE_PAIRS[i];
+      if (pair.from.length < 2 || out.indexOf(pair.from) === -1) continue;
+      out = out.split(pair.from).join(pair.to);
+    }
+    return out;
+  }
+
+  function promoteFromJapanese(jaText) {
+    let out = String(jaText || "");
+    if (!out || currentLang === "ja") return out;
+    for (let i = 0; i < phraseKeysSorted.length; i++) {
+      const ja = phraseKeysSorted[i];
+      if (ja.length < 2 || out.indexOf(ja) === -1) continue;
+      const entry = PHRASES[ja];
+      const rep = entry && entry[currentLang];
+      if (rep == null) continue;
+      out = out.split(ja).join(rep);
+    }
+    return out;
+  }
+
   function tr(text) {
     if (text == null) return text;
     const raw = String(text);
@@ -227,16 +272,10 @@
       return entry[currentLang];
     }
     if (raw.includes("\n")) return raw.split("\n").map(tr).join("\n");
-    if (currentLang === "ja") return raw;
-    let out = raw;
-    for (let i = 0; i < phraseKeysSorted.length; i++) {
-      const ja = phraseKeysSorted[i];
-      if (ja.length < 2 || out.indexOf(ja) === -1) continue;
-      const rep = PHRASES[ja][currentLang];
-      if (rep == null) continue;
-      out = out.split(ja).join(rep);
-    }
-    return out;
+    // いったん日本語原文に戻してから目標言語へ（EN↔KO↔JA を繰り返しても混ざらない）
+    const source = demoteToJapanese(raw);
+    if (currentLang === "ja") return source;
+    return promoteFromJapanese(source);
   }
 
   function t(key, vars) {
@@ -264,20 +303,42 @@
     if (title) node.setAttribute("title", t(title));
   }
 
+  function getAttrSource(el, attr, current) {
+    let map = ATTR_SOURCE.get(el);
+    if (!map) {
+      map = Object.create(null);
+      ATTR_SOURCE.set(el, map);
+    }
+    if (map[attr] == null) {
+      // 現在値が既に翻訳済みでも、辞書から日本語原文へ戻して保持する
+      map[attr] = demoteToJapanese(current);
+    }
+    return map[attr];
+  }
+
   function localizeAttributes(el) {
     if (!el || el.nodeType !== 1) return;
     ["placeholder", "aria-label", "title"].forEach((attr) => {
       if (!el.hasAttribute(attr)) return;
       const cur = el.getAttribute(attr);
       if (!cur) return;
-      const next = tr(cur);
+      const source = getAttrSource(el, attr, cur);
+      const next = tr(source);
       if (next !== cur) el.setAttribute(attr, next);
     });
     if (el.childNodes.length === 1 && el.childNodes[0].nodeType === 3) {
-      const cur = el.childNodes[0].nodeValue;
-      const next = tr(cur);
-      if (next !== cur) el.childNodes[0].nodeValue = next;
+      localizeTextNode(el.childNodes[0]);
     }
+  }
+
+  function localizeTextNode(node) {
+    if (!node || node.nodeType !== 3 || node.nodeValue == null) return;
+    if (!TEXT_SOURCE.has(node)) {
+      TEXT_SOURCE.set(node, demoteToJapanese(node.nodeValue));
+    }
+    const source = TEXT_SOURCE.get(node);
+    const next = tr(source);
+    if (next !== node.nodeValue) node.nodeValue = next;
   }
 
   function localizeDom(root) {
@@ -296,12 +357,20 @@
           if (tag === "SCRIPT" || tag === "STYLE" || tag === "NOSCRIPT" || tag === "TEXTAREA" || tag === "CODE" || tag === "PRE") {
             return NodeFilter.FILTER_REJECT;
           }
+          if (parent.hasAttribute && parent.hasAttribute("data-i18n")) {
+            return NodeFilter.FILTER_REJECT;
+          }
           if (parent.closest && parent.closest("[data-i18n-ugc], .i18n-ugc-result, #detail-desc-box, #detail-item-title, #detail-give, #detail-want, .room-message-bubble")) {
             return NodeFilter.FILTER_REJECT;
           }
           const trimmed = node.nodeValue.trim();
           if (!trimmed) return NodeFilter.FILTER_REJECT;
-          if (PHRASES[trimmed] || PHRASE_BY_ANY.has(trimmed) || /[\u3040-\u30ff\u3400-\u9fff]/.test(node.nodeValue)) {
+          if (
+            TEXT_SOURCE.has(node) ||
+            PHRASES[trimmed] ||
+            PHRASE_BY_ANY.has(trimmed) ||
+            /[\u3040-\u30ff\u3400-\u9fff]/.test(node.nodeValue)
+          ) {
             return NodeFilter.FILTER_ACCEPT;
           }
           return NodeFilter.FILTER_REJECT;
@@ -309,10 +378,7 @@
       });
       const nodes = [];
       while (walker.nextNode()) nodes.push(walker.currentNode);
-      nodes.forEach((node) => {
-        const next = tr(node.nodeValue);
-        if (next !== node.nodeValue) node.nodeValue = next;
-      });
+      nodes.forEach(localizeTextNode);
     } catch (_) {}
   }
 
@@ -329,9 +395,16 @@
     const next = normalizeLang(lang) || "en";
     if (!LANGS.includes(next)) return currentLang;
     const silent = !!(options && options.silent);
+    if (next === currentLang) {
+      applyI18n(document);
+      return currentLang;
+    }
     currentLang = next;
     try { localStorage.setItem(STORAGE_KEY, next); } catch (_) {}
     applyI18n(document);
+    // switcher 再描画などはここで完結。i18n-changed 側でもう一度 apply しない（二重適用で混線しやすい）
+    ensureSwitchers();
+    decorateUserGeneratedText();
     window.dispatchEvent(new CustomEvent("i18n-changed", { detail: { lang: next } }));
     if (!silent && typeof window.showToast === "function") {
       window.showToast(t("toast.langChanged"), "success");
@@ -526,9 +599,7 @@
   else boot();
 
   window.addEventListener("i18n-changed", () => {
-    ensureSwitchers();
-    applyI18n(document);
-    decorateUserGeneratedText();
+    // setLanguage 内で DOM 適用済み。外側リスナーはランタイム補助の追従だけにする。
     patchRuntimeHelpers();
   });
   // 一度ラップできれば十分。常時1.5秒ポーリングは避ける
