@@ -61,6 +61,8 @@
   let bulkKind = "give";
   let persistTimer = 0;
   let wizardStep = 0;
+  let binderAlbumRailMountedFor = "";
+  let binderWizardAlbumRailMountedFor = "";
 
   const byId = (id) => document.getElementById(id);
 
@@ -102,6 +104,21 @@
     return STORE_PREFIX + encodeURIComponent(uid());
   }
 
+  function serializeItunesAlbum(album) {
+    if (!album || typeof album !== "object") return null;
+    const artworkUrl = String(album.artworkUrl || "").trim();
+    const collectionId = String(album.collectionId || "").trim();
+    const localAlbumId = String(album.localAlbumId || "").trim();
+    if (!artworkUrl && !collectionId && !localAlbumId) return null;
+    return {
+      collectionId,
+      collectionName: String(album.collectionName || "").slice(0, 120),
+      artworkUrl: artworkUrl.slice(0, 2000),
+      localAlbumId: localAlbumId.slice(0, 80),
+      localAlbumName: String(album.localAlbumName || "").slice(0, 120)
+    };
+  }
+
   function defaultData() {
     const now = Date.now();
     return {
@@ -113,12 +130,24 @@
       pages: { give: 0, want: 0 },
       pageCounts: { give: 1, want: 1 },
       lists: { give: [], want: [] },
+      itunesAlbum: null,
+      showAlbumJacket: true,
       setupComplete: false,
       locked: false,
       exportedAt: 0,
       createdAt: now,
       updatedAt: now
     };
+  }
+
+  function binderJacketUrl(binderData = data) {
+    const album = binderData?.itunesAlbum;
+    const url = String(album?.artworkUrl || "").trim();
+    return url || "";
+  }
+
+  function binderShouldShowJacket(binderData = data) {
+    return binderData?.showAlbumJacket !== false && !!binderJacketUrl(binderData);
   }
 
   function countCards(binderData) {
@@ -523,6 +552,8 @@
         give,
         want
       },
+      itunesAlbum: serializeItunesAlbum(stored.itunesAlbum),
+      showAlbumJacket: stored.showAlbumJacket !== false,
       // Existing binders are treated as already set up.
       setupComplete: stored.setupComplete !== false,
       locked: Boolean(stored.locked),
@@ -700,10 +731,17 @@
       data = null;
       activeBinderId = "";
       storeKey = "";
+      binderAlbumRailMountedFor = "";
+      binderWizardAlbumRailMountedFor = "";
       return;
     }
+    const binderChanged = activeBinderId !== targetId;
     activeBinderId = targetId;
     storeKey = binderStoreKey(targetId);
+    if (binderChanged) {
+      binderAlbumRailMountedFor = "";
+      binderWizardAlbumRailMountedFor = "";
+    }
     try {
       data = normalizeData(JSON.parse(localStorage.getItem(storeKey) || "null"), targetId);
       data.id = targetId;
@@ -764,7 +802,98 @@
     const lockedNote = isBinderLocked()
       ? "出力済みのため固定されています（編集不可）"
       : "編集内容は自動で保存されます";
-    owner.innerHTML = `${icon}<span><strong>${escapeHtml(username())} のバインダー</strong><small>${lockedNote}</small></span>`;
+    const jacketUrl = binderShouldShowJacket() ? binderJacketUrl() : "";
+    const jacket = jacketUrl
+      ? `<img class="digital-binder-owner-jacket" src="${escapeHtml(jacketUrl)}" alt="${escapeHtml(data?.itunesAlbum?.localAlbumName || data?.itunesAlbum?.collectionName || "アルバムジャケット")}" loading="lazy" decoding="async" referrerpolicy="no-referrer" onerror="this.remove()">`
+      : "";
+    owner.classList.toggle("has-jacket", !!jacket);
+    owner.innerHTML = `${icon}<span><strong>${escapeHtml(username())} のバインダー</strong><small>${lockedNote}</small></span>${jacket}`;
+  }
+
+  function syncJacketToggleUi(prefix = "") {
+    const wrap = byId(prefix ? `${prefix}-jacket-toggle-wrap` : "digital-binder-jacket-toggle-wrap");
+    const input = byId(prefix ? `${prefix}-show-jacket` : "digital-binder-show-jacket");
+    const hasAlbum = !!binderJacketUrl();
+    if (wrap) wrap.classList.toggle("hidden", !hasAlbum);
+    if (input) {
+      input.checked = data?.showAlbumJacket !== false;
+      input.disabled = isBinderLocked();
+    }
+  }
+
+  function handleBinderAlbumSelect(sel, options = {}) {
+    if (!data) return;
+    if (isBinderLocked() && !options.allowLockedRestore) return;
+    const nextAlbum = sel?.album ? serializeItunesAlbum(sel.album) : null;
+    const prevUrl = binderJacketUrl();
+    data.itunesAlbum = nextAlbum;
+    if (!nextAlbum) {
+      // keep showAlbumJacket preference for next selection
+    } else if (data.showAlbumJacket == null) {
+      data.showAlbumJacket = true;
+    }
+    if (!options.skipPersist && !isBinderLocked()) persist();
+    syncJacketToggleUi();
+    syncJacketToggleUi("digital-binder-wizard");
+    if (prevUrl !== binderJacketUrl() || options.forceOwner) renderOwner();
+  }
+
+  async function mountBinderAlbumRail(hostId, context, options = {}) {
+    const host = byId(hostId);
+    if (!host || !data || typeof window.mountAlbumJacketRail !== "function") return;
+    const group = data.group || window.getInitialKpopGroup?.() || "ILLIT";
+    const mountKey = `${activeBinderId || data.id || ""}:${context}:${group}`;
+    const isWizard = context === "digital-binder-wizard";
+    if (!options.force && (isWizard ? binderWizardAlbumRailMountedFor : binderAlbumRailMountedFor) === mountKey) {
+      syncJacketToggleUi(options.togglePrefix || "");
+      return;
+    }
+    if (isWizard) binderWizardAlbumRailMountedFor = mountKey;
+    else binderAlbumRailMountedFor = mountKey;
+
+    let restored = false;
+    const restore = async (albums) => {
+      if (restored) {
+        syncJacketToggleUi(options.togglePrefix || "");
+        if (options.forceOwner !== false) renderOwner();
+        return;
+      }
+      restored = true;
+      if (data?.itunesAlbum) {
+        const key = window.MyBiasItunesAlbums?.albumKey?.(data.itunesAlbum);
+        const match = Array.isArray(albums)
+          ? albums.find((album) => window.MyBiasItunesAlbums?.albumKey?.(album) === key)
+          : null;
+        if (key && match) {
+          window.MyBiasItunesAlbums?.setSelection?.(context, key, match);
+          await window.mountAlbumJacketRail?.(host, {
+            context,
+            group,
+            includeAll: true,
+            onSelect: (sel) => handleBinderAlbumSelect(sel)
+          });
+        } else if (key && data.itunesAlbum.artworkUrl) {
+          window.MyBiasItunesAlbums?.setSelection?.(context, key, data.itunesAlbum);
+        }
+      } else {
+        window.MyBiasItunesAlbums?.setSelection?.(context, "ALL", null);
+      }
+      syncJacketToggleUi(options.togglePrefix || "");
+      if (options.forceOwner !== false) renderOwner();
+    };
+    try {
+      const albums = await window.mountAlbumJacketRail(host, {
+        context,
+        group,
+        includeAll: true,
+        onSelect: (sel) => handleBinderAlbumSelect(sel),
+        onLoaded: (loaded) => { restore(loaded); }
+      });
+      if (Array.isArray(albums)) await restore(albums);
+    } catch (error) {
+      console.warn("Digital binder setup albums:", error);
+      syncJacketToggleUi(options.togglePrefix || "");
+    }
   }
 
   function ensureEditable(actionLabel) {
@@ -997,9 +1126,23 @@
       body.innerHTML = `
         <label class="digital-binder-label" for="digital-binder-wizard-group">グループを選択してください</label>
         <select id="digital-binder-wizard-group" class="digital-binder-text-input">${window.getKpopGroupOptionsHtml?.(data.group) || '<option value="ILLIT">ILLIT</option>'}</select>
-        <p class="digital-binder-helper">推しグループを選ぶと、あとからの整理がしやすくなります。</p>`;
+        <p class="digital-binder-helper">推しグループを選ぶと、あとからの整理がしやすくなります。</p>
+        <label class="digital-binder-label" for="digital-binder-wizard-itunes-albums">アルバム（任意）</label>
+        <div id="digital-binder-wizard-itunes-albums" class="itunes-album-host" aria-live="polite"></div>
+        <div id="digital-binder-wizard-jacket-toggle-wrap" class="digital-binder-jacket-toggle-wrap hidden">
+          <label class="digital-binder-jacket-toggle" for="digital-binder-wizard-show-jacket">
+            <input type="checkbox" id="digital-binder-wizard-show-jacket" ${data.showAlbumJacket !== false ? "checked" : ""} onchange="window.updateDigitalBinderShowJacket(this.checked)">
+            <span>🖼️ バインダー右上にアルバムジャケットを表示</span>
+          </label>
+        </div>`;
       const select = byId("digital-binder-wizard-group");
       if (select) select.value = data.group;
+      binderWizardAlbumRailMountedFor = "";
+      mountBinderAlbumRail("digital-binder-wizard-itunes-albums", "digital-binder-wizard", {
+        togglePrefix: "digital-binder-wizard",
+        forceOwner: false,
+        force: true
+      });
       return;
     }
     if (step.id === "title") {
@@ -1072,7 +1215,17 @@
     if (step.id === "group") {
       const select = byId("digital-binder-wizard-group");
       const value = window.normalizeKpopGroup?.(select?.value) || data.group || "ILLIT";
-      data.group = value;
+      if (value !== data.group) {
+        data.group = value;
+        data.itunesAlbum = null;
+      } else {
+        data.group = value;
+      }
+      const jacketToggle = byId("digital-binder-wizard-show-jacket");
+      if (jacketToggle) data.showAlbumJacket = !!jacketToggle.checked;
+      const sel = window.getItunesAlbumSelection?.("digital-binder-wizard");
+      if (sel?.album) data.itunesAlbum = serializeItunesAlbum(sel.album);
+      else if (sel?.key === "ALL") data.itunesAlbum = null;
       return true;
     }
     if (step.id === "title") {
@@ -1197,7 +1350,11 @@
     document.querySelectorAll(".digital-binder-theme-row button, .digital-binder-tabs button").forEach((button) => {
       button.disabled = locked;
     });
+    const setupAlbumHost = byId("digital-binder-setup-itunes-albums");
+    if (setupAlbumHost) setupAlbumHost.classList.toggle("is-disabled", locked);
     renderOwner();
+    syncJacketToggleUi();
+    mountBinderAlbumRail("digital-binder-setup-itunes-albums", "digital-binder-setup");
     renderTabs();
     const grids = byId("digital-binder-grids");
     if (!grids) return;
@@ -1280,6 +1437,8 @@
     activeBinderId = binder.id;
     storeKey = binderStoreKey(binder.id);
     data = binder;
+    binderAlbumRailMountedFor = "";
+    binderWizardAlbumRailMountedFor = "";
     wizardStep = 1;
     persist();
     showEditorView();
@@ -1576,10 +1735,34 @@
   window.updateDigitalBinderGroup = function (value) {
     if (!data || !ensureEditable("グループ変更")) return;
     const next = window.normalizeKpopGroup?.(value) || "ILLIT";
-    data.group = next;
+    if (next !== data.group) {
+      data.group = next;
+      data.itunesAlbum = null;
+      binderAlbumRailMountedFor = "";
+      binderWizardAlbumRailMountedFor = "";
+      window.MyBiasItunesAlbums?.setSelection?.("digital-binder-setup", "ALL", null);
+      window.MyBiasItunesAlbums?.setSelection?.("digital-binder-wizard", "ALL", null);
+    } else {
+      data.group = next;
+    }
     persist();
     render();
     if (window.getActiveKpopGroupFilter?.() !== next) window.setHomeKpopGroupFilter?.(next);
+  };
+
+  window.updateDigitalBinderShowJacket = function (enabled) {
+    if (!data) return;
+    if (isBinderLocked()) {
+      syncJacketToggleUi();
+      syncJacketToggleUi("digital-binder-wizard");
+      notify("このバインダーは出力済みのため固定されています。", "info");
+      return;
+    }
+    data.showAlbumJacket = !!enabled;
+    persist();
+    syncJacketToggleUi();
+    syncJacketToggleUi("digital-binder-wizard");
+    renderOwner();
   };
 
   window.setDigitalBinderTheme = function (theme) {
@@ -1852,6 +2035,55 @@
       image.onerror = () => resolve(null);
       image.src = source;
     });
+  }
+
+  async function loadJacketImageForExport(source) {
+    const src = String(source || "").trim();
+    if (!src) return null;
+    try {
+      const image = await loadCanvasImage(src);
+      if (!image) return null;
+      // Touch natural size so a broken decode fails soft before draw
+      if (!image.naturalWidth || !image.naturalHeight) return null;
+      return image;
+    } catch (_) {
+      return null;
+    }
+  }
+
+  async function drawAlbumJacketBadge(context, canvasWidth) {
+    if (!binderShouldShowJacket()) return false;
+    const url = binderJacketUrl();
+    const image = await loadJacketImageForExport(url);
+    if (!image) return false;
+    const size = 62;
+    const x = canvasWidth - 44 - size;
+    const y = 26;
+    try {
+      context.save();
+      context.shadowColor = "rgba(42, 36, 48, 0.22)";
+      context.shadowBlur = 14;
+      context.shadowOffsetY = 5;
+      drawRoundedRect(context, x - 2, y - 2, size + 4, size + 4, 12);
+      context.fillStyle = "#ffffff";
+      context.fill();
+      context.restore();
+
+      context.save();
+      drawRoundedRect(context, x, y, size, size, 10);
+      context.clip();
+      context.drawImage(image, x, y, size, size);
+      context.restore();
+
+      drawRoundedRect(context, x - 2, y - 2, size + 4, size + 4, 12);
+      context.strokeStyle = "#ffffff";
+      context.lineWidth = 2;
+      context.stroke();
+      return true;
+    } catch (error) {
+      console.warn("Album jacket draw skipped:", error);
+      return false;
+    }
   }
 
   function loadQrCodeLibrary() {
@@ -2134,12 +2366,16 @@
     context.font = "700 16px \"Zen Maru Gothic\", sans-serif";
     context.fillText(`@${truncateCanvasText(context, username(), 420)}`, 46, 86);
 
+    // Right-side album jacket (skip silently on CORS/load failure so export still succeeds)
+    await drawAlbumJacketBadge(context, width);
+
     drawRoundedRect(context, 40, 104, width - 80, 42, 21);
     context.fillStyle = "rgba(255,255,255,0.82)";
     context.fill();
     context.fillStyle = "#2a2430";
     context.font = "800 20px \"Zen Maru Gothic\", sans-serif";
-    context.fillText(truncateCanvasText(context, data.title || "交換リスト", width - 140), 58, 132);
+    const jacketReserve = binderShouldShowJacket() ? 84 : 140;
+    context.fillText(truncateCanvasText(context, data.title || "交換リスト", width - jacketReserve), 58, 132);
     context.fillStyle = "rgba(42, 36, 48, 0.5)";
     context.font = "700 13px Quicksand, sans-serif";
     context.textAlign = "right";

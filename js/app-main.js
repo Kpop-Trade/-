@@ -7053,6 +7053,19 @@ window.login = function() { if (typeof window.loginWithGoogle === "function") re
               includeAll: true
             });
           } catch (_) {}
+          try {
+            const setupHost = select.id === "digital-binder-wizard-group"
+              ? "digital-binder-wizard-itunes-albums"
+              : "digital-binder-setup-itunes-albums";
+            const setupContext = select.id === "digital-binder-wizard-group"
+              ? "digital-binder-wizard"
+              : "digital-binder-setup";
+            window.mountAlbumJacketRail?.(setupHost, {
+              context: setupContext,
+              group: select.value,
+              includeAll: true
+            });
+          } catch (_) {}
         }
       }, true);
       const bootItunesRails = () => {

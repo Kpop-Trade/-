@@ -49,7 +49,7 @@
   <link rel="stylesheet" href="./styles.css?v=20261207-smooth-ai-scan">
   <link rel="stylesheet" href="./liquid-glass.css?v=20261206-brand-palette">
   <link rel="stylesheet" href="./mycards-binder.css?v=20261207-multiselect">
-  <link rel="stylesheet" href="./digital-binder.css?v=20261206-binder-hub">
+  <link rel="stylesheet" href="./digital-binder.css?v=20261207-album-jacket">
   <link rel="stylesheet" href="./binder-hub.css?v=20261206-binder-hub">
   <link rel="stylesheet" href="./kpop-groups.css?v=20261206-hide-group-bar">
   <link rel="stylesheet" href="./itunes-albums.css?v=20261206-post-text-albums">
@@ -4206,7 +4206,7 @@ html.kp-ptr-pulling body {
 
   <script src="./js/mycards-binder.js?v=20261121"></script>
   <script src="./js/kpop-groups.js?v=20261206-single-refresh"></script>
-  <script src="./js/itunes-albums.js?v=20261206-post-text-albums"></script>
+  <script src="./js/itunes-albums.js?v=20261207-album-jacket"></script>
   <script src="./js/listing-persist.js?v=20261206-listing-points"></script>
   <script type="module" src="./js/app-main.js?v=20261207-multiselect"></script>
   <script type="module" src="./js/guest-login-screen.js?v=20261206-splash-suck"></script>
@@ -16125,6 +16125,15 @@ function getAiCardVectors() {
           <section class="digital-binder-setup" aria-label="バインダー設定">
             <label class="digital-binder-label" for="digital-binder-group">グループ</label>
             <select id="digital-binder-group" class="digital-binder-text-input" onchange="window.updateDigitalBinderGroup(this.value)"></select>
+            <label class="digital-binder-label" for="digital-binder-setup-itunes-albums">アルバム（任意）</label>
+            <div id="digital-binder-setup-itunes-albums" class="itunes-album-host" aria-live="polite"></div>
+            <p class="digital-binder-helper">未選択でも作成できます。公式ジャケットは iTunes キャッシュから取得します。</p>
+            <div id="digital-binder-jacket-toggle-wrap" class="digital-binder-jacket-toggle-wrap hidden">
+              <label class="digital-binder-jacket-toggle" for="digital-binder-show-jacket">
+                <input type="checkbox" id="digital-binder-show-jacket" checked onchange="window.updateDigitalBinderShowJacket(this.checked)">
+                <span>🖼️ バインダー右上にアルバムジャケットを表示</span>
+              </label>
+            </div>
             <label class="digital-binder-label" for="digital-binder-title">タイトル</label>
             <input id="digital-binder-title" class="digital-binder-text-input" maxlength="60" placeholder="例：ILLIT 交換リスト / 会場手渡しOK" oninput="window.updateDigitalBinderTitle(this.value)">
             <div class="digital-binder-section-head">
@@ -17109,7 +17118,7 @@ function getAiCardVectors() {
 })();
 </script>
 <script src="./js/account-settings.js?v=20261206-group-select"></script>
-<script src="./js/digital-binder.js?v=20261206-itunes-albums"></script>
+<script src="./js/digital-binder.js?v=20261207-album-jacket"></script>
 <script src="./js/binder-hub.js?v=20261206-binder-vanish-fix"></script>
 <script src="./js/ios-page-transitions.js?v=20261206-listing-shell"></script>
 </body>

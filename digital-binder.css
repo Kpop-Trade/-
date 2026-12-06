@@ -334,6 +334,51 @@
   border-radius: 16px;
   background: rgba(255, 255, 255, .82);
 }
+.digital-binder-owner.has-jacket {
+  padding-right: 10px;
+}
+.digital-binder-owner-jacket {
+  margin-left: auto;
+  width: 56px;
+  height: 56px;
+  flex: 0 0 56px;
+  object-fit: cover;
+  border-radius: 10px;
+  border: 2px solid #ffffff;
+  box-shadow: 0 6px 14px rgba(42, 36, 48, 0.16);
+  background: #f3f4f6;
+}
+.digital-binder-jacket-toggle-wrap {
+  margin-top: 2px;
+}
+.digital-binder-jacket-toggle {
+  display: flex;
+  align-items: flex-start;
+  gap: 8px;
+  padding: 10px 12px;
+  border: 1px solid rgba(222, 88, 124, 0.18);
+  border-radius: 14px;
+  background: rgba(255, 247, 250, 0.92);
+  color: var(--db-ink);
+  font-size: 12px;
+  font-weight: 800;
+  line-height: 1.35;
+  cursor: pointer;
+  user-select: none;
+}
+.digital-binder-jacket-toggle input {
+  margin-top: 2px;
+  width: 16px;
+  height: 16px;
+  flex: 0 0 16px;
+  accent-color: #de587c;
+  cursor: pointer;
+}
+#digital-binder-setup-itunes-albums.is-disabled,
+#digital-binder-wizard-itunes-albums.is-disabled {
+  pointer-events: none;
+  opacity: 0.55;
+}
 
 .digital-binder-owner img,
 .digital-binder-owner-placeholder {
