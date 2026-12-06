@@ -26,134 +26,197 @@
   const KB = {
     ja: [
       {
-        id: "pwa",
-        tags: ["ホーム画面", "アプリ追加", "pwa", "インストール", "ホームに追加", "ショートカット"],
-        title: "ホーム画面にアプリを追加する方法",
-        body: "MyBiasはブラウザからホーム画面に追加できます。\n\n【iPhone / Safari】共有ボタン →「ホーム画面に追加」→「追加」\n【Android / Chrome】メニュー（︙）→「アプリをインストール」または「ホーム画面に追加」\n\n追加すると次回から全画面で開け、プッシュ通知も受け取りやすくなります。"
+        id: "compensation",
+        priority: 20,
+        tags: ["保証", "補償", "返金", "詐欺", "騙された", "だまされた", "届かない", "トラブル", "仲介", "仲裁", "弁償", "金銭", "お金", "保証して", "補償して", "refund", "scam", "guarantee", "compensation", "사기", "보상", "환불"],
+        title: "金銭補償・トラブル仲介・詐欺被害について",
+        body: "MyBiasは有志運営のプラットフォームのため、ユーザー間の取引における金銭補償・返金保証・個別トラブルの仲介は原則行っておりません。高額な売買や金銭取引を行う場合は、マイページの「🔒 アズカリ決済ガイド」をご確認のうえ、安全なエスクロー決済等のご利用を強くおすすめします。万が一悪質な詐欺行為があった場合は、該当ユーザーの通報および「運営へ報告する」から詳細をお知らせください（アカウント停止等の対応を行います）。"
+      },
+      {
+        id: "azukari",
+        priority: 12,
+        tags: ["アズカリ", "あずかり", "決済", "支払い", "支払", "手数料", "無料", "料金", "振込", "エスクロー", "pay", "fee", "free", "수수료", "결제"],
+        title: "アズカリ決済・支払い方法・手数料",
+        body: "MyBias自体のアプリ利用料・出品手数料・取引成約手数料はすべて「完全無料（0円）」です！金銭の受け渡しが必要な売買取引では、マイページ内の「🔒 アズカリ決済ガイド」の手順に沿って安全にお取引いただけます。"
+      },
+      {
+        id: "shipping",
+        priority: 8,
+        tags: ["発送", "配送", "郵送", "梱包", "硬質ケース", "スリーブ", "郵便", "追跡", "クリックポスト", "レターパック", "shipping", "delivery", "배송", "포장"],
+        title: "配送方法・梱包・発送について",
+        body: "トレカの発送時は、水濡れ・折れ防止のため「スリーブ＋硬質ケース（または厚紙補強）＋OPP袋」での梱包を推奨しています。高額トレカの場合は追跡可能な配送方法（クリックポスト・メルカリ便・レターパック等）をご利用ください。"
+      },
+      {
+        id: "cancel",
+        priority: 10,
+        tags: ["キャンセル", "取消", "取り消し", "連絡つかない", "連絡がつかない", "返信ない", "返信がない", "放置", "評価", "無断キャンセル", "cancel", "no reply", "취소", "연락"],
+        title: "取引キャンセル・相手と連絡がつかない場合",
+        body: "取引成立後の無断キャンセルはマナー違反となります。やむを得ずキャンセルする場合は必ず取引チャットで相手に相談してください。相手から数日以上返信がない場合は、取引画面のキャンセル機能または「運営へ報告する」からご連絡ください。"
       },
       {
         id: "binder",
-        tags: ["バインダー", "枠", "上限", "デジタルバインダー", "ページ", "増やす"],
-        title: "デジタルバインダーの枠を増やすには",
-        body: "バインダー作成枠は「成立した出品数 ＋ いま出品中の件数」で決まります。\n\n・〜3件：2冊 / 3ページ\n・4件以上：4冊 / 4ページ\n・10件以上：8冊 / 6ページ\n\n削除済み・下書きはカウントされません。出品して成立させるほど枠が広がります。"
+        priority: 10,
+        tags: ["バインダー", "枚数", "上限", "枠", "増やす", "解放", "ジャケット", "qr", "デジタルバインダー", "binder", "limit", "slot", "바인더", "한도"],
+        title: "デジタルバインダーの作成上限・解放条件",
+        body: "デジタルバインダーは初期状態で「最大2枚」まで作成でき、有効な出品数が5個以上で「最大10枚」、10個以上で「最大20枚」まで自動解放されます！作成画面ではグループ選択後に公式アルバムジャケットの右上表示ON/OFFや、QRコード付きのX投稿用画像の保存も可能です。"
       },
       {
         id: "autogo",
-        tags: ["auto-go", "オートゴー", "共同購入", "自動キャンセル", "キャンセル", "枠"],
-        title: "共同購入（Auto-GO）の自動キャンセル",
-        body: "Auto-GOでは、募集条件や支払い期限を満たさない場合に自動キャンセルされることがあります。\n\nよくある理由：\n・募集人数が集まらなかった\n・支払い期限を過ぎた\n・主催側が募集を締め切った\n\n詳細は各募集の案内と通知をご確認ください。返金ルールは案件ごとに異なります。"
+        priority: 10,
+        tags: ["auto-go", "autogo", "オートゴー", "共同購入", "人数", "不成立", "自動キャンセル", "締切", "最小催行", "group order", "공동구매", "공구"],
+        title: "共同購入（Auto-GO）の仕組み・自動キャンセル",
+        body: "共同購入（Auto-GO）は、募集締切までに最小催行人数に達しなかった場合、自動的に不成立（キャンセル）となり主催者・参加者全員に通知が届きます。"
       },
       {
-        id: "listing",
-        tags: ["出品", "投稿できない", "保存できない", "エラー"],
-        title: "出品できないとき",
-        body: "出品できない場合は次を確認してください。\n\n1. ログイン済みか\n2. グループとアルバムが選択されているか\n3. 写真サイズが大きすぎないか（再圧縮されることがあります）\n4. 通信状態\n\nそれでもダメな場合は「不具合報告」から端末・再現手順を送ってください。"
-      },
-      {
-        id: "trade",
-        tags: ["取引", "メッセージ", "相手", "トラブル", "仲裁"],
-        title: "取引トラブルについて",
-        body: "ユーザー間の個別トラブルの仲裁・補償は原則行っていません。\n\nまずは取引ルームで事実を整理し、規約に沿って対応してください。悪質行為は通報機能をご利用ください。"
+        id: "pwa",
+        priority: 10,
+        tags: ["ホーム画面", "アプリ", "インストール", "通知", "届かない", "pwa", "iphone", "safari", "ホームに追加", "プッシュ通知", "install", "notification", "알림", "홈화면"],
+        title: "ホーム画面追加（PWA）・プッシュ通知",
+        body: "XやLINEから開いている場合は画面下の共有ボタン（□に↑）から、Safariの場合は下部メニュー「…」＞「共有」から「ホーム画面に追加」をタップすると、全画面アプリとして使えてプッシュ通知も届くようになります！"
       },
       {
         id: "takedown",
-        tags: ["削除依頼", "権利者", "著作権", "肖像権", "著作", "無断転載"],
-        title: "画像の削除依頼・権利者窓口",
-        body: "権利侵害の可能性がある画像は、削除依頼として受け付けます。\n\n必要事項：\n・対象投稿URLまたは投稿ID\n・権利の内容（著作権・肖像権など）\n・権利者である根拠\n・ご連絡先\n\n下の「解決しない・運営へ報告する」から詳細を送ってください。優先度高で確認します。"
+        priority: 14,
+        tags: ["ブロック", "通報", "退会", "アカウント削除", "削除依頼", "著作権", "権利者", "肖像権", "block", "report", "delete", "copyright", "차단", "신고", "탈퇴"],
+        title: "ブロック・通報・退会・権利者削除依頼",
+        body: "悪質ユーザーはプロフィール画面から「ブロック」できます。画像等の権利者様からの削除依頼や緊急の通報は、下の「👎 解決しない・運営へ報告する」ボタンから送信いただければ、自動審査システムが最優先（高緊急度）として受け付けます。"
       },
       {
-        id: "account",
-        tags: ["ログイン", "アカウント", "退会", "パスワード"],
-        title: "アカウント関連",
-        body: "ログインはマイページから行えます。端末を変えた場合も同じアカウントで入れます。\n退会やデータの扱いについてはプライバシーポリシーをご確認ください。"
+        id: "listing",
+        priority: 4,
+        tags: ["出品", "投稿できない", "保存できない", "エラー", "出品できない"],
+        title: "出品できないとき",
+        body: "出品できない場合は次を確認してください。\n\n1. ログイン済みか\n2. グループとアルバムが選択されているか\n3. 写真サイズが大きすぎないか（再圧縮されることがあります）\n4. 通信状態\n\nそれでもダメな場合は「不具合報告」から端末・再現手順を送ってください。"
       }
     ],
     en: [
       {
-        id: "pwa",
-        tags: ["home screen", "install", "pwa", "add to home", "app"],
-        title: "How to add MyBias to your Home Screen",
-        body: "You can install MyBias from the browser.\n\n【iPhone / Safari】Share → Add to Home Screen → Add\n【Android / Chrome】Menu (︙) → Install app / Add to Home screen\n\nThis opens MyBias fullscreen and makes push notifications easier."
+        id: "compensation",
+        priority: 20,
+        tags: ["guarantee", "compensation", "refund", "scam", "fraud", "ripped off", "not delivered", "trouble", "mediate", "mediation", "money", "payment dispute", "保証", "補償", "詐欺", "사기", "보상", "환불"],
+        title: "Compensation, disputes, and scam reports",
+        body: "MyBias is volunteer-run, so we generally do not provide money compensation, refund guarantees, or mediation for disputes between users. For high-value trades, check My Page → “🔒 Azukari payment guide” and use safer escrow-style payment when possible. If you face a scam, report the user and send details via “Not resolved / report to staff” so we can take account actions such as suspension."
+      },
+      {
+        id: "azukari",
+        priority: 12,
+        tags: ["azukari", "payment", "pay", "fee", "fees", "free", "charge", "transfer", "escrow", "commission", "수수료", "결제", "アズカリ", "手数料"],
+        title: "Azukari payment, fees, and payouts",
+        body: "MyBias app usage, listing fees, and deal completion fees are all completely free (¥0). For buy/sell trades that need money transfer, follow the “🔒 Azukari payment guide” on My Page for safer settlement steps."
+      },
+      {
+        id: "shipping",
+        priority: 8,
+        tags: ["shipping", "delivery", "pack", "packing", "sleeve", "toploader", "mail", "tracking", "postal", "배송", "포장", "発送", "梱包"],
+        title: "Shipping, packing, and delivery",
+        body: "When shipping photocards, we recommend sleeve + toploader (or thick cardboard) + OPP bag to prevent water damage and bends. For high-value cards, use a tracked method (e.g. Click Post, Mercari shipping, Letter Pack)."
+      },
+      {
+        id: "cancel",
+        priority: 10,
+        tags: ["cancel", "cancellation", "no reply", "no response", "ignored", "ghosting", "rating", "review", "취소", "연락", "キャンセル"],
+        title: "Cancellations and no-reply counterparties",
+        body: "Canceling without notice after a deal is agreed is against etiquette. If you must cancel, always talk in the trade chat first. If there is no reply for several days, use the cancel option in the trade screen or contact us via “Not resolved / report to staff”."
       },
       {
         id: "binder",
-        tags: ["binder", "limit", "slot", "page", "digital binder"],
-        title: "How to unlock more digital binders",
-        body: "Binder slots are based on completed listings + currently active listings.\n\n・Up to 3: 2 binders / 3 pages\n・4+: 4 binders / 4 pages\n・10+: 8 binders / 6 pages\n\nDeleted/draft listings do not count."
+        priority: 10,
+        tags: ["binder", "limit", "slot", "slots", "unlock", "jacket", "qr", "album jacket", "바인더", "한도", "バインダー", "枠"],
+        title: "Digital binder limits and unlocks",
+        body: "Digital binders start at up to 2. With 5+ active listings you unlock up to 10, and with 10+ active listings up to 20. On the create screen you can toggle the official album jacket (top-right) after choosing a group, and save an X-ready image with QR code."
       },
       {
         id: "autogo",
-        tags: ["auto-go", "group order", "auto cancel", "cancel"],
-        title: "Auto-GO automatic cancellation",
-        body: "Auto-GO may auto-cancel when requirements are not met (quota, payment deadline, host closing the run).\n\nCheck each listing’s rules and your notifications. Refund rules vary by run."
+        priority: 10,
+        tags: ["auto-go", "autogo", "group order", "group buy", "quota", "auto cancel", "deadline", "minimum people", "공동구매", "공구", "共同購入"],
+        title: "Auto-GO / group order auto-cancel",
+        body: "Auto-GO (group order) automatically fails (cancels) if the minimum participant count is not reached by the deadline, and everyone (host + joiners) is notified."
       },
       {
-        id: "listing",
-        tags: ["listing", "cannot post", "upload", "error", "sell"],
-        title: "When listing fails",
-        body: "Please check login, group/album selection, image size, and network. If it still fails, report a bug with your device and steps to reproduce."
-      },
-      {
-        id: "trade",
-        tags: ["trade", "dispute", "message", "scam"],
-        title: "Trade disputes",
-        body: "MyBias generally does not mediate or compensate private user disputes. Use the trade room first, and report abusive behavior if needed."
+        id: "pwa",
+        priority: 10,
+        tags: ["home screen", "install", "app", "notification", "notifications", "pwa", "iphone", "safari", "push", "알림", "홈화면", "ホーム画面"],
+        title: "Add to Home Screen (PWA) and push notifications",
+        body: "If you opened MyBias from X or LINE, use the share button (□↑). In Safari, open “…” → Share → Add to Home Screen. This enables fullscreen use and makes push notifications more reliable."
       },
       {
         id: "takedown",
-        tags: ["takedown", "copyright", "rights", "remove image", "dmca"],
-        title: "Image takedown / rights holder desk",
-        body: "Send the post URL/ID, right claimed, proof of ownership, and contact details via “Not resolved / report to staff”. High priority review."
+        priority: 14,
+        tags: ["block", "report", "delete account", "withdraw", "takedown", "copyright", "rights holder", "dmca", "차단", "신고", "탈퇴", "削除依頼", "著作権"],
+        title: "Block, report, account deletion, rights takedown",
+        body: "You can block abusive users from their profile. Rights-holder image takedown requests and urgent reports can be sent with “👎 Not resolved / report to staff”; our auto-triage treats them as highest priority."
       },
       {
-        id: "account",
-        tags: ["login", "account", "password", "delete account"],
-        title: "Account help",
-        body: "Log in from My Page. See the Privacy Policy for account/data handling."
+        id: "listing",
+        priority: 4,
+        tags: ["listing", "cannot post", "upload", "error", "cannot sell"],
+        title: "When listing fails",
+        body: "Please check login, group/album selection, image size, and network. If it still fails, report a bug with your device and steps to reproduce."
       }
     ],
     ko: [
       {
-        id: "pwa",
-        tags: ["홈 화면", "설치", "pwa", "앱 추가", "바로가기"],
-        title: "홈 화면에 앱 추가하는 방법",
-        body: "브라우저에서 MyBias를 홈 화면에 추가할 수 있어요.\n\n【iPhone / Safari】공유 → 홈 화면에 추가 → 추가\n【Android / Chrome】메뉴(︙) → 앱 설치 / 홈 화면에 추가\n\n다음부터 전체 화면으로 열리고 알림도 받기 쉬워집니다."
+        id: "compensation",
+        priority: 20,
+        tags: ["사기", "보상", "환불", "보증", "금전", "돈", "중재", "분쟁", "안 옴", "속았", "guarantee", "compensation", "refund", "scam", "保証", "補償", "詐欺"],
+        title: "금전 보상·분쟁 중재·사기 피해",
+        body: "MyBias는 자원 운영 플랫폼이라 이용자 간 거래의 금전 보상·환불 보증·개별 분쟁 중재는 원칙적으로 하지 않습니다. 고액 거래는 마이페이지의 「🔒 아즈카리 결제 가이드」를 확인하고 안전한 에스크로성 결제를 권장합니다. 악질 사기가 있었다면 해당 유저를 신고하고 「운영 보고」로 자세한 내용을 보내 주세요(계정 정지 등 조치)."
+      },
+      {
+        id: "azukari",
+        priority: 12,
+        tags: ["아즈카리", "결제", "지불", "수수료", "무료", "요금", "송금", "pay", "fee", "free", "アズカリ", "手数料"],
+        title: "아즈카리 결제·지불·수수료",
+        body: "MyBias 앱 이용료·판매 등록 수수료·거래 성사 수수료는 모두 완전 무료(0원)입니다! 금전 전달이 필요한 거래는 마이페이지의 「🔒 아즈카리 결제 가이드」 절차를 따라 안전하게 진행해 주세요."
+      },
+      {
+        id: "shipping",
+        priority: 8,
+        tags: ["배송", "발송", "포장", "슬리브", "하드케이스", "우편", "추적", "shipping", "delivery", "発送", "梱包"],
+        title: "배송·포장·발송 안내",
+        body: "포카 발송 시 물·꺾임 방지를 위해 「슬리브 + 하드케이스(또는 두꺼운 종이 보강) + OPP 봉투」 포장을 권장합니다. 고액 포카는 추적이 가능한 배송(클릭포스트·메루카리 배송·레터팩 등)을 이용해 주세요."
+      },
+      {
+        id: "cancel",
+        priority: 10,
+        tags: ["취소", "연락", "답장 없음", "무응답", "방치", "평가", "일방 취소", "cancel", "no reply", "キャンセル"],
+        title: "거래 취소·상대 연락 두절",
+        body: "거래 성사 후 무단 취소는 매너 위반입니다. 부득이하게 취소할 때는 반드시 거래 채팅으로 상대와 상의해 주세요. 며칠 이상 답장이 없으면 거래 화면의 취소 기능 또는 「운영 보고」로 연락해 주세요."
       },
       {
         id: "binder",
-        tags: ["바인더", "한도", "디지털 바인더", "페이지", "늘리기"],
-        title: "디지털 바인더 한도 늘리기",
-        body: "바인더 한도는 ‘성사된 판매글 + 현재 판매중’ 개수로 정해집니다.\n\n・~3건: 2권 / 3페이지\n・4건+: 4권 / 4페이지\n・10건+: 8권 / 6페이지\n\n삭제·임시저장은 포함되지 않습니다."
+        priority: 10,
+        tags: ["바인더", "한도", "슬롯", "늘리기", "해제", "재킷", "qr", "binder", "limit", "slot", "バインダー", "枠"],
+        title: "디지털 바인더 한도·해제 조건",
+        body: "디지털 바인더는 초기 최대 2개까지 만들 수 있고, 유효 판매글이 5개 이상이면 최대 10개, 10개 이상이면 최대 20개까지 자동 해제됩니다! 생성 화면에서 그룹 선택 후 공식 앨범 재킷 우측 상단 표시 ON/OFF와 QR 포함 X 업로드용 이미지 저장도 가능합니다."
       },
       {
         id: "autogo",
-        tags: ["auto-go", "공동구매", "자동 취소", "취소"],
-        title: "Auto-GO 자동 취소",
-        body: "모집 조건·결제 기한을 못 지키면 자동 취소될 수 있어요. 각 모집 안내와 알림을 확인해 주세요. 환불 규칙은 건마다 다릅니다."
+        priority: 10,
+        tags: ["auto-go", "autogo", "공동구매", "공구", "인원", "미성사", "자동 취소", "마감", "group order", "共同購入"],
+        title: "공동구매(Auto-GO) 자동 취소",
+        body: "공동구매(Auto-GO)는 모집 마감까지 최소 진행 인원에 도달하지 못하면 자동으로 미성사(취소)되며 주최자·참가자 전원에게 알림이 갑니다."
       },
       {
-        id: "listing",
-        tags: ["판매", "업로드", "오류", "등록 안됨"],
-        title: "판매글이 안 올라갈 때",
-        body: "로그인, 그룹/앨범 선택, 이미지 크기, 네트워크를 확인해 주세요. 계속되면 버그 신고로 기기와 재현 절차를 보내 주세요."
-      },
-      {
-        id: "trade",
-        tags: ["거래", "분쟁", "메시지", "사기"],
-        title: "거래 분쟁",
-        body: "이용자 간 개별 분쟁의 중재·보상은 원칙적으로 하지 않습니다. 거래 룸에서 먼저 정리하고, 악성 행위는 신고해 주세요."
+        id: "pwa",
+        priority: 10,
+        tags: ["홈화면", "홈 화면", "앱", "설치", "알림", "푸시", "pwa", "iphone", "safari", "install", "notification", "ホーム画面"],
+        title: "홈 화면 추가(PWA)·푸시 알림",
+        body: "X·LINE에서 연 경우 하단 공유 버튼(□↑)으로, Safari에서는 「…」→「공유」→「홈 화면에 추가」를 누르면 전체 화면 앱처럼 사용할 수 있고 푸시 알림도 받기 쉬워집니다!"
       },
       {
         id: "takedown",
-        tags: ["삭제 요청", "저작권", "권리자", "초상권"],
-        title: "이미지 삭제 요청 / 권리자 창구",
-        body: "게시글 URL/ID, 권리 내용, 권리 근거, 연락처를 ‘해결 안 됨·운영 보고’로 보내 주세요. 높은 우선순위로 확인합니다."
+        priority: 14,
+        tags: ["차단", "신고", "탈퇴", "계정 삭제", "삭제 요청", "저작권", "권리자", "block", "report", "copyright", "削除依頼", "著作権"],
+        title: "차단·신고·탈퇴·권리자 삭제 요청",
+        body: "악질 이용자는 프로필에서 「차단」할 수 있습니다. 이미지 권리자 삭제 요청이나 긴급 신고는 「👎 해결 안 됨·운영 보고」로 보내 주시면 자동 심사에서 최우선(높은 긴급도)으로 접수합니다."
       },
       {
-        id: "account",
-        tags: ["로그인", "계정", "탈퇴", "비밀번호"],
-        title: "계정 관련",
-        body: "마이페이지에서 로그인할 수 있어요. 계정/데이터 처리는 개인정보처리방침을 확인해 주세요."
+        id: "listing",
+        priority: 4,
+        tags: ["판매", "업로드", "오류", "등록 안됨", "안 올라감"],
+        title: "판매글이 안 올라갈 때",
+        body: "로그인, 그룹/앨범 선택, 이미지 크기, 네트워크를 확인해 주세요. 계속되면 버그 신고로 기기와 재현 절차를 보내 주세요."
       }
     ]
   };
@@ -292,33 +355,72 @@
     return (map[lang()] || map.ja)[chip.id] || chip.id;
   }
 
+  function toHiragana(text) {
+    return String(text || "").replace(/[\u30a1-\u30f6]/g, (ch) =>
+      String.fromCharCode(ch.charCodeAt(0) - 0x60)
+    );
+  }
+
   function normalize(text) {
-    return String(text || "")
+    return toHiragana(String(text || "")
       .toLowerCase()
-      .normalize("NFKC")
+      .normalize("NFKC"))
       .replace(/[^\p{L}\p{N}\s+#._-]/gu, " ")
       .replace(/\s+/g, " ")
       .trim();
   }
 
+  function compact(text) {
+    return normalize(text).replace(/\s+/g, "");
+  }
+
   function scoreEntry(entry, query) {
     const q = normalize(query);
-    if (!q) return 0;
+    const qCompact = compact(query);
+    if (!qCompact) return { score: 0, hits: 0 };
     let score = 0;
+    let hits = 0;
     const title = normalize(entry.title);
-    if (title && q.includes(title)) score += 12;
+    const titleCompact = compact(entry.title);
+    if (titleCompact && (qCompact.includes(titleCompact) || titleCompact.includes(qCompact))) score += 14;
+
+    const seen = new Set();
     (entry.tags || []).forEach((tag) => {
       const t = normalize(tag);
-      if (!t) return;
-      if (q.includes(t) || t.includes(q)) score += 8;
+      const tCompact = compact(tag);
+      if (!tCompact || seen.has(tCompact)) return;
+      seen.add(tCompact);
+      let hit = false;
+      if (qCompact.includes(tCompact)) {
+        // 長いキーワードほど高得点（例: アズカリ / 自動キャンセル）
+        score += Math.min(18, 6 + tCompact.length);
+        hit = true;
+      } else if (tCompact.length >= 4 && tCompact.includes(qCompact) && qCompact.length >= 3) {
+        score += 5;
+        hit = true;
+      }
+      // 空白区切りトークン（EN 等）の部分一致
       q.split(" ").forEach((token) => {
-        if (token.length >= 2 && t.includes(token)) score += 2;
+        if (token.length < 2) return;
+        if (t.includes(token) || token.includes(t)) {
+          score += 3;
+          hit = true;
+        }
       });
+      if (hit) hits += 1;
     });
-    normalize(entry.body).split(" ").slice(0, 40).forEach((token) => {
-      if (token.length >= 3 && q.includes(token)) score += 1;
+
+    // 複数キーワード同時ヒットを強く加点（「金銭」+「保証」など）
+    if (hits >= 2) score += 12 + (hits - 2) * 4;
+    if (hits >= 3) score += 6;
+
+    // タイトル語が質問に含まれる場合の補助
+    title.split(" ").forEach((token) => {
+      if (token.length >= 2 && qCompact.includes(token.replace(/\s+/g, ""))) score += 1;
     });
-    return score;
+
+    score += Number(entry.priority) || 0;
+    return { score, hits };
   }
 
   function findKnowledge(query, preferredId) {
@@ -329,14 +431,20 @@
     }
     let best = null;
     let bestScore = 0;
+    let bestHits = 0;
     list.forEach((item) => {
-      const score = scoreEntry(item, query);
-      if (score > bestScore) {
+      const { score, hits } = scoreEntry(item, query);
+      if (score > bestScore || (score === bestScore && hits > bestHits)) {
         best = item;
         bestScore = score;
+        bestHits = hits;
       }
     });
-    return bestScore >= 6 ? best : null;
+    // 1キーワードでも明確ヒットなら返す（複数ヒットはより確実）
+    if (bestHits >= 2 && bestScore >= 18) return best;
+    if (bestHits >= 1 && bestScore >= 22) return best;
+    if (bestScore >= 28) return best;
+    return null;
   }
 
   function detectForceCategory(text) {
