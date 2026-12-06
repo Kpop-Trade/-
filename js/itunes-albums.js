@@ -207,7 +207,7 @@
     const request = (async () => {
       const url = "https://itunes.apple.com/search?term=" + encodeURIComponent(group) +
         "&entity=album&country=JP&limit=30";
-      const res = await fetch(url, { cache: "no-store" });
+      const res = await fetch(url, { cache: "force-cache" });
       if (!res.ok) throw new Error("iTunes HTTP " + res.status);
       const data = await res.json();
       const albums = normalizeItunesResults(data && data.results, group);

@@ -1189,7 +1189,7 @@ window.triggerAutoGoRecruitmentCloseIfNeeded = function(poolId, poolData) {
                 ${(() => {
                   const revealPhoto = agImageList(entry).reveal[0] || "";
                   return revealPhoto
-                    ? `<button type="button" onclick="window.openAutoGoImagePreview(this.dataset.image)" data-image="${escapeAutoGoHtml(revealPhoto)}" aria-label="開封写真を拡大表示" class="shrink-0 rounded-lg border border-pink-200 bg-pink-50 p-0.5"><img src="${escapeAutoGoHtml(revealPhoto)}" alt="開封登録写真" loading="lazy" class="h-10 w-10 rounded-md object-cover"><span class="sr-only">開封写真を拡大</span></button>`
+                    ? `<button type="button" onclick="window.openAutoGoImagePreview(this.dataset.image)" data-image="${escapeAutoGoHtml(revealPhoto)}" aria-label="開封写真を拡大表示" class="shrink-0 rounded-lg border border-pink-200 bg-pink-50 p-0.5"><img src="${escapeAutoGoHtml(revealPhoto)}" alt="開封登録写真" loading="lazy" decoding="async" class="h-10 w-10 rounded-md object-cover"><span class="sr-only">開封写真を拡大</span></button>`
                     : "";
                 })()}
                 ${xId ? `<a href="https://x.com/${encodeURIComponent(xId)}" target="_blank" rel="noopener" class="ml-1 text-blue-600 underline">@${escapeAutoGoHtml(xId)}</a>` : ""}
@@ -1244,7 +1244,7 @@ window.triggerAutoGoRecruitmentCloseIfNeeded = function(poolId, poolData) {
             <div class="bg-white/85 rounded-2xl p-3.5 border ${isTest ? "border-amber-300 ring-1 ring-amber-200" : "border-white"} shadow-sm space-y-2">
               <div class="flex items-start justify-between gap-2">
                 <div class="flex items-center gap-2.5 min-w-0">
-                  ${p.imageUrl ? `<img src="${p.imageUrl}" class="w-12 h-12 rounded-xl object-cover shrink-0 border border-gray-100">` : '<div class="w-12 h-12 rounded-xl bg-purple-100 flex items-center justify-center text-lg shrink-0">⚡</div>'}
+                  ${p.imageUrl ? `<img src="${p.imageUrl}" loading="lazy" decoding="async" class="w-12 h-12 rounded-xl object-cover shrink-0 border border-gray-100">` : '<div class="w-12 h-12 rounded-xl bg-purple-100 flex items-center justify-center text-lg shrink-0">⚡</div>'}
                   <div class="min-w-0">
                     <div class="flex items-center gap-1.5 flex-wrap">
                       ${isTest ? '<span class="text-[10px] font-bold px-2 py-0.5 rounded-full bg-amber-200 text-amber-900">[TEST]</span>' : ""}
@@ -1715,10 +1715,10 @@ window.triggerAutoGoRecruitmentCloseIfNeeded = function(poolId, poolData) {
     // limit を多めに取り、[TEST] をクライアント除外しても本番プールが埋もれないようにする
     let poolsQuery;
     try {
-      poolsQuery = refs.query(refs.collection(refs.db, "auto_go_pools"), refs.orderBy("createdAt", "desc"), refs.limit(50));
+      poolsQuery = refs.query(refs.collection(refs.db, "auto_go_pools"), refs.orderBy("createdAt", "desc"), refs.limit(30));
     } catch (queryError) {
       console.warn("Auto-GO ordered query:", queryError);
-      poolsQuery = refs.collection(refs.db, "auto_go_pools");
+      poolsQuery = refs.query(refs.collection(refs.db, "auto_go_pools"), refs.limit(30));
     }
 
     // 先に getDocs で一発描画 → その後 onSnapshot で追従（初回待ちを短縮）
@@ -2165,7 +2165,7 @@ window.triggerAutoGoRecruitmentCloseIfNeeded = function(poolId, poolData) {
     return `<div class="rounded-2xl border border-emerald-100 bg-emerald-50/60 p-3 space-y-2">
       <p class="text-xs font-black text-emerald-900">商品内容登録済み</p>
       <p class="text-[11px] text-gray-700">登録したメンバー：<span class="font-bold">${escapeAutoGoHtml(member || "確認中")}</span></p>
-      ${photoUrl ? `<button type="button" onclick="window.openAutoGoImagePreview(this.dataset.image)" data-image="${escapeAutoGoHtml(photoUrl)}" class="inline-flex items-center gap-2 text-left"><img src="${escapeAutoGoHtml(photoUrl)}" alt="登録したトレカ写真" loading="lazy" class="h-16 w-16 rounded-lg border border-emerald-200 object-cover"><span class="text-[10px] font-bold text-emerald-800">登録したトレカ写真を拡大</span></button>` : ""}
+      ${photoUrl ? `<button type="button" onclick="window.openAutoGoImagePreview(this.dataset.image)" data-image="${escapeAutoGoHtml(photoUrl)}" class="inline-flex items-center gap-2 text-left"><img src="${escapeAutoGoHtml(photoUrl)}" alt="登録したトレカ写真" loading="lazy" decoding="async" class="h-16 w-16 rounded-lg border border-emerald-200 object-cover"><span class="text-[10px] font-bold text-emerald-800">登録したトレカ写真を拡大</span></button>` : ""}
     </div>`;
   }
 
@@ -2764,7 +2764,7 @@ window.triggerAutoGoRecruitmentCloseIfNeeded = function(poolId, poolData) {
                 <span class="min-w-0 break-all text-[11px] text-gray-800">追跡番号：<span class="font-bold">${escapeAutoGoHtml(currentEntryData.trackingNumber || "未登録")}</span></span>
                 ${currentEntryData.trackingNumber ? `<button type="button" onclick="copyAutoGoTracking(this.dataset.tracking)" data-tracking="${escapeAutoGoHtml(currentEntryData.trackingNumber)}" class="shrink-0 rounded-full border border-gray-200 bg-white px-2.5 py-1 text-[10px] font-bold text-gray-700">コピー</button>` : ""}
               </div>
-              ${proofUrl ? `<button type="button" onclick="openAutoGoImagePreview(this.dataset.image)" data-image="${escapeAutoGoHtml(proofUrl)}" class="block text-left"><img src="${escapeAutoGoHtml(proofUrl)}" alt="発送完了写真" loading="lazy" class="h-24 w-24 rounded-xl border border-gray-200 object-cover"><span class="mt-1 block text-[10px] text-gray-500">発送完了写真・タップして拡大</span></button>` : ""}
+              ${proofUrl ? `<button type="button" onclick="openAutoGoImagePreview(this.dataset.image)" data-image="${escapeAutoGoHtml(proofUrl)}" class="block text-left"><img src="${escapeAutoGoHtml(proofUrl)}" alt="発送完了写真" loading="lazy" decoding="async" class="h-24 w-24 rounded-xl border border-gray-200 object-cover"><span class="mt-1 block text-[10px] text-gray-500">発送完了写真・タップして拡大</span></button>` : ""}
               ${currentEntryData.shippingMemo ? `<div class="text-[11px] text-gray-700">メモ：${escapeAutoGoHtml(currentEntryData.shippingMemo)}</div>` : ""}
               <div class="text-[10px] text-gray-500">登録日時：${escapeAutoGoHtml(agFormatTime(currentEntryData.shippedAt))}</div>
             </div>`;
@@ -2788,7 +2788,7 @@ window.triggerAutoGoRecruitmentCloseIfNeeded = function(poolId, poolData) {
             html += `<div class="rounded-xl border border-blue-200 bg-blue-50/70 p-3 space-y-1">
               <p class="text-[11px] font-black text-blue-900">交換相手の発送完了写真</p>
               <button type="button" onclick="openAutoGoImagePreview(this.dataset.image)" data-image="${escapeAutoGoHtml(incomingShippingPhoto)}" class="block text-left">
-                <img src="${escapeAutoGoHtml(incomingShippingPhoto)}" alt="交換相手の発送完了写真" loading="lazy" class="h-24 w-24 rounded-xl border border-blue-200 object-cover">
+                <img src="${escapeAutoGoHtml(incomingShippingPhoto)}" alt="交換相手の発送完了写真" loading="lazy" decoding="async" class="h-24 w-24 rounded-xl border border-blue-200 object-cover">
                 <span class="mt-1 block text-[10px] text-blue-800">タップして拡大</span>
               </button>
             </div>`;
@@ -4713,7 +4713,7 @@ ${currentPoolData.title}
             <div class="grid grid-cols-2 gap-2.5">
               ${allPhotos.map((p) => `
                 <button type="button" onclick="window.openAutoGoImagePreview(this.dataset.image)" data-image="${esc(p.url)}" class="group block w-full overflow-hidden rounded-2xl border border-purple-100 bg-gray-50 text-left shadow-xs">
-                  <img src="${esc(p.url)}" alt="${esc(p.label)}" class="h-32 w-full object-cover transition group-hover:scale-[1.02]">
+                  <img src="${esc(p.url)}" alt="${esc(p.label)}" loading="lazy" decoding="async" class="h-32 w-full object-cover transition group-hover:scale-[1.02]">
                   <div class="px-2 py-1 text-[10px] font-bold text-gray-700 truncate bg-white border-t border-gray-100">${esc(p.label)}</div>
                 </button>
               `).join("")}

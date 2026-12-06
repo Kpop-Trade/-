@@ -1099,7 +1099,11 @@ window.triggerHeartPop = function(button) {
       notifTab = tab;
       renderNotificationsList();
     };
-    window.closeNotificationsModal = function() { document.getElementById("notifications-modal").classList.add("hidden"); };
+    window.closeNotificationsModal = function() {
+      document.getElementById("notifications-modal").classList.add("hidden");
+      const list = document.getElementById("notifications-list");
+      if (list) list.innerHTML = "";
+    };
     function renderNotificationsList() {
       const el = document.getElementById("notifications-list");
       if (!el) return;
@@ -1132,8 +1136,8 @@ window.triggerHeartPop = function(button) {
         );
         const imageSrc = rawImage ? (isJpegData(rawImage) ? rawImage : safeHttpUrl(rawImage)) : "";
         const icon = imageSrc
-          ? `<img src="${escapeHtml(imageSrc)}" alt="" class="notif-icon-image is-thumbnail">`
-          : `<img src="./icon-192.png?v=3" alt="" class="notif-icon-image is-app-icon">`;
+          ? `<img src="${escapeHtml(imageSrc)}" alt="" loading="lazy" decoding="async" class="notif-icon-image is-thumbnail">`
+          : `<img src="./icon-192.png?v=3" alt="" loading="lazy" decoding="async" class="notif-icon-image is-app-icon">`;
         const blob = String((n.type || "") + " " + (n.title || "") + " " + (n.text || ""));
         const badge = /auto[\s_-]?go|共同\s*購入/i.test(blob) ? "⚡"
           : /like|いいね/i.test(blob) ? "♥"
@@ -1214,7 +1218,7 @@ window.triggerHeartPop = function(button) {
       updateNotifBadge();
       renderNotificationsList();
       try {
-        const snap = await getDocs(query(collection(db, "users", uid, "notifications"), limit(200)));
+        const snap = await getDocs(query(collection(db, "users", uid, "notifications"), limit(30)));
         const batch = writeBatch(db);
         let hasWrites = false;
         if (originalUnreadIds.size) {
@@ -1795,15 +1799,26 @@ window.triggerHeartPop = function(button) {
       else if (container.innerHTML !== content) container.innerHTML = content;
     }
     window.renderLikesTab = renderLikesTab;
-    function renderActivePostViews() {
-      if (currentPageTab === "likes") {
-        renderLikesTab();
-      } else if (currentPageTab === "home" &&
-          document.querySelector('[data-home-feed-tab][aria-selected="true"]')?.dataset.homeFeedTab === "likes") {
-        renderLikesTab(document.getElementById("posts-container"));
-      } else {
-        renderHomeFeed();
+    let _activePostViewsTimer = 0;
+    function renderActivePostViews(force) {
+      // 非表示タブではフィード再計算しない（見た目は同じ、メインスレッドだけ軽くする）
+      if (!force && currentPageTab !== "home" && currentPageTab !== "likes") return;
+      const run = () => {
+        if (currentPageTab === "likes") {
+          renderLikesTab();
+        } else if (currentPageTab === "home" &&
+            document.querySelector('[data-home-feed-tab][aria-selected="true"]')?.dataset.homeFeedTab === "likes") {
+          renderLikesTab(document.getElementById("posts-container"));
+        } else if (currentPageTab === "home") {
+          renderHomeFeed();
+        }
+      };
+      if (force) {
+        run();
+        return;
       }
+      clearTimeout(_activePostViewsTimer);
+      _activePostViewsTimer = setTimeout(run, 48);
     }
 
     window.switchTab = function(tab) {
@@ -2176,7 +2191,11 @@ window.triggerHeartPop = function(button) {
         if (Array.isArray(d.notifications) && storedNotifs.length !== d.notifications.length) {
           saveUserData({ notifications: storedNotifs }).catch(() => {});
         }
-        userData = { firestoreDocument: d, profile: d.profile || {}, blocked: d.blocked || [], likes: d.likes || [], reads: d.reads || {}, notifications: storedNotifs, cancelHistory: d.cancelHistory || [], myCards: d.myCards || {}, myCardDetails: d.myCardDetails && typeof d.myCardDetails === "object" ? d.myCardDetails : {}, collectionPublic: !!d.collectionPublic, customCards: Array.isArray(d.customCards) ? d.customCards : [], cardWatch: d.cardWatch && typeof d.cardWatch === "object" ? d.cardWatch : {}, shipping: userData.shipping || {}, points: Number(d.points) || 0, pointHistory: Array.isArray(d.pointHistory) ? d.pointHistory : [], inviteCode: d.inviteCode || "", loginStamps: Array.isArray(d.loginStamps) ? d.loginStamps : [], lastLoginBonusDate: d.lastLoginBonusDate || "", lastDailyLotteryDate: d.lastDailyLotteryDate || "", lastDailyLotteryPoints: Number(d.lastDailyLotteryPoints) || 0, registrationBonusGranted: !!d.registrationBonusGranted, profileBonusGranted: !!d.profileBonusGranted, referredBy: d.referredBy || "" };
+        const nextLikes = Array.isArray(d.likes) ? d.likes : [];
+        const nextBlocked = Array.isArray(d.blocked) ? d.blocked : [];
+        const likesChanged = nextLikes.join("\0") !== (userData.likes || []).join("\0");
+        const blockedChanged = nextBlocked.join("\0") !== (userData.blocked || []).join("\0");
+        userData = { firestoreDocument: d, profile: d.profile || {}, blocked: nextBlocked, likes: nextLikes, reads: d.reads || {}, notifications: storedNotifs, cancelHistory: d.cancelHistory || [], myCards: d.myCards || {}, myCardDetails: d.myCardDetails && typeof d.myCardDetails === "object" ? d.myCardDetails : {}, collectionPublic: !!d.collectionPublic, customCards: Array.isArray(d.customCards) ? d.customCards : [], cardWatch: d.cardWatch && typeof d.cardWatch === "object" ? d.cardWatch : {}, shipping: userData.shipping || {}, points: Number(d.points) || 0, pointHistory: Array.isArray(d.pointHistory) ? d.pointHistory : [], inviteCode: d.inviteCode || "", loginStamps: Array.isArray(d.loginStamps) ? d.loginStamps : [], lastLoginBonusDate: d.lastLoginBonusDate || "", lastDailyLotteryDate: d.lastDailyLotteryDate || "", lastDailyLotteryPoints: Number(d.lastDailyLotteryPoints) || 0, registrationBonusGranted: !!d.registrationBonusGranted, profileBonusGranted: !!d.profileBonusGranted, referredBy: d.referredBy || "" };
         if (currentUser) {
           document.getElementById("user-name").innerText = getMyDisplayName();
           updateUserAvatar();
@@ -2185,7 +2204,9 @@ window.triggerHeartPop = function(button) {
         }
         syncTermsRecord(d);
         const adminBtn = document.getElementById("admin-panel-btn"); if (adminBtn) adminBtn.classList.toggle("hidden", !isAdmin());
-        renderActivePostViews(); renderBlockedBox(); updateBadge(); updateNotifBadge();
+        // likes/blocked が変わったときだけフィード再計算（メタデータのみの snapshot で全画面を触らない）
+        if (likesChanged || blockedChanged) renderActivePostViews();
+        renderBlockedBox(); updateBadge(); updateNotifBadge();
         if (!document.getElementById("mypage-section").classList.contains("hidden")) window.renderRewards();
         if (!document.getElementById("login-calendar-modal").classList.contains("hidden")) {
           loginCalendarData = { ...(loginCalendarData || {}), loginStamps: userData.loginStamps };
@@ -2275,12 +2296,12 @@ window.triggerHeartPop = function(button) {
       };
       const fallback = () => {
         if (unsubNotifs) unsubNotifs();
-        unsubNotifs = onSnapshot(query(colRef, limit(200)), apply, (err2) => {
+        unsubNotifs = onSnapshot(query(colRef, limit(30)), apply, (err2) => {
           console.warn("notif inbox", err2?.code || err2);
           serverNotifs = [];
         });
       };
-      unsubNotifs = onSnapshot(query(colRef, orderBy("createdAt", "desc"), limit(200)), apply, (err) => {
+      unsubNotifs = onSnapshot(query(colRef, orderBy("createdAt", "desc"), limit(30)), apply, (err) => {
         console.warn("notif inbox order", err?.code || err);
         fallback();
       });
@@ -7321,7 +7342,8 @@ window.renderHomeThemeSections = function(entries, cardHtmlById) {
       }
       scheduleFeedThumbUpgrades(container);
       if (!isSearchResults) {
-        renderSellTab();
+        // 出品タブ表示中だけ再描画（ホーム再計算のたびに出品DOMを触らない）
+        if (currentPageTab === "post") renderSellTab();
         if (searchPageOpen && searchResultMode) {
         renderPosts(document.getElementById("search-results-container"));
         }
@@ -7334,8 +7356,35 @@ window.renderHomeThemeSections = function(entries, cardHtmlById) {
     window.toggleDetailLikeFromCard = function(postId) { doToggleLike(allPosts.find(x => x.id === postId)); };
     window.toggleSearchResultLike = function(postId) { doToggleLike(allPosts.find(x => x.id === postId)); };
 
-    // 投稿はリアルタイム監視せず、50件ずつ取得（読み取り回数の節約）
-    const POSTS_PAGE = 50;
+    // 投稿はリアルタイム監視せず、30件ずつ取得（読み取り回数の節約）
+    const POSTS_PAGE = 30;
+    let _postsLoadMoreIO = null;
+    let _searchLoadMoreIO = null;
+    function ensurePostsLoadMoreObserver() {
+      if (typeof IntersectionObserver !== "function") return;
+      const wrap = document.getElementById("load-more-wrap");
+      if (wrap && !_postsLoadMoreIO) {
+        _postsLoadMoreIO = new IntersectionObserver((entries) => {
+          if (!entries.some((entry) => entry.isIntersecting)) return;
+          if (!postsHasMore || loadingPosts) return;
+          if (typeof window.loadMorePosts === "function") window.loadMorePosts();
+        }, { rootMargin: "240px 0px", threshold: 0.01 });
+        _postsLoadMoreIO.observe(wrap);
+      }
+      const searchWrap = document.getElementById("search-load-more");
+      if (searchWrap && !_searchLoadMoreIO) {
+        _searchLoadMoreIO = new IntersectionObserver((entries) => {
+          if (!entries.some((entry) => entry.isIntersecting)) return;
+          if (!postsHasMore || loadingPosts) return;
+          if (typeof window.loadMoreSearchPosts === "function") window.loadMoreSearchPosts();
+        }, { rootMargin: "240px 0px", threshold: 0.01 });
+        _searchLoadMoreIO.observe(searchWrap);
+      }
+    }
+    ensurePostsLoadMoreObserver();
+    if (document.readyState === "loading") {
+      document.addEventListener("DOMContentLoaded", ensurePostsLoadMoreObserver, { once: true });
+    }
     const POSTS_CACHE_KEY = "kpop_trade_home_posts_v1";
     let postsCursor = null, postsHasMore = false, loadingPosts = false, loadPostsGen = 0, homeFeedSkeletonVisible = false;
     let postsHasLoaded = false, postsLoadError = null;
@@ -7739,6 +7788,7 @@ window.renderHomeThemeSections = function(entries, cardHtmlById) {
         const boxes = listingBoxes(p);
         const picks = window._bundlePick || new Set();
         const shots = list.map((src, i) => {
+          const lazyAttrs = i === 0 ? 'loading="eager" decoding="async"' : 'loading="lazy" decoding="async"';
           if (i === 0 && boxes.length > 1) {
             const hits = boxes.map((b, bi) => {
               const sold = b.state === "sold";
@@ -7748,9 +7798,9 @@ window.renderHomeThemeSections = function(entries, cardHtmlById) {
               return `<button type="button" class="bundle-hit ${cls}" style="left:${b.x * 100}%;top:${b.y * 100}%;width:${b.w * 100}%;height:${b.h * 100}%" onclick="event.stopPropagation(); toggleBundleBox(${bi})">${sold || hold || on ? "<span>×</span>" : ""}</button>`;
             }).join("");
             el.style.height = "64vh";
-            return `<div class="shot"><div class="bundle-frame"><img src="${src}" alt="">${hits}</div></div>`;
+            return `<div class="shot"><div class="bundle-frame"><img src="${src}" alt="" ${lazyAttrs}>${hits}</div></div>`;
           }
-          return `<div class="shot"><img src="${src}" alt="" onclick="viewPhoto('detail', ${i})"></div>`;
+          return `<div class="shot"><img src="${src}" alt="" ${lazyAttrs} onclick="viewPhoto('detail', ${i})"></div>`;
         }).join("");
         if (!(boxes.length > 1)) el.style.height = "";
         el.innerHTML = `<div class="detail-film detail-carousel" style="display:flex;overflow-x:auto;scroll-snap-type:x mandatory;border-radius:12px">${shots}</div>`;
@@ -8013,6 +8063,12 @@ window.renderHomeThemeSections = function(entries, cardHtmlById) {
       currentDetailIndex = -1;
       currentDetailId = null;
       window._currentDetailPostId = null;
+      // 閉じた詳細の画像・スクロールリスナを解放（見た目は閉じたまま）
+      detailPhotos = [];
+      const photosEl = document.getElementById("detail-photos");
+      if (photosEl) photosEl.innerHTML = "";
+      const countBadge = document.getElementById("detail-photo-count");
+      if (countBadge) { countBadge.classList.add("hidden"); countBadge.innerHTML = ""; }
     };
 
     window.toggleDetailDescription = function() {
@@ -10479,7 +10535,7 @@ window.renderHomeThemeSections = function(entries, cardHtmlById) {
         }
         prevUnreadCount = unread;
         updateBadge();
-        renderSellTab();
+        if (currentPageTab === "post") renderSellTab();
         scheduleHealSoldPosts();
         if (!document.getElementById("trades-modal").classList.contains("hidden")) renderTradesList();
         renderTodoListIfOpen();
@@ -10521,7 +10577,7 @@ window.renderHomeThemeSections = function(entries, cardHtmlById) {
         renderTodoListIfOpen();
       };
       unsubAutoGoEntries = stopSubscriptions;
-      unsubTodoAutoGoPoolsList = onSnapshot(collection(db, "auto_go_pools"), (poolsSnap) => {
+      const onPoolsSnap = (poolsSnap) => {
         if (!currentUser || currentUser.uid !== uid) return;
         const poolIds = new Set(poolsSnap.docs.map((poolDoc) => poolDoc.id));
         Object.keys(unsubTodoAutoGoEntries).forEach((poolId) => {
@@ -10539,7 +10595,8 @@ window.renderHomeThemeSections = function(entries, cardHtmlById) {
           todoAutoGoEntriesByPool[poolId] = { queryEntries: [], primaryEntry: null, entries: [] };
           const entriesQuery = query(
             collection(db, "auto_go_pools", poolId, "entries"),
-            where("uid", "==", uid)
+            where("uid", "==", uid),
+            limit(30)
           );
           const queryUnsubscribe = onSnapshot(entriesQuery, (entriesSnap) => {
             if (!currentUser || currentUser.uid !== uid || !todoAutoGoEntriesByPool[poolId]) return;
@@ -10564,7 +10621,29 @@ window.renderHomeThemeSections = function(entries, cardHtmlById) {
         publishAutoGoSwitcherData();
         updateBadge();
         renderTodoListIfOpen();
-      }, (err) => console.error("Todo Auto-GO pools snapshot error:", err?.code, err?.message, err));
+      };
+      const onPoolsErr = (err) => console.error("Todo Auto-GO pools snapshot error:", err?.code, err?.message, err);
+      try {
+        unsubTodoAutoGoPoolsList = onSnapshot(
+          query(collection(db, "auto_go_pools"), orderBy("createdAt", "desc"), limit(30)),
+          onPoolsSnap,
+          (err) => {
+            console.warn("Todo Auto-GO pools ordered snapshot fallback:", err?.code || err);
+            if (unsubTodoAutoGoPoolsList) unsubTodoAutoGoPoolsList();
+            unsubTodoAutoGoPoolsList = onSnapshot(
+              query(collection(db, "auto_go_pools"), limit(30)),
+              onPoolsSnap,
+              onPoolsErr
+            );
+          }
+        );
+      } catch (error) {
+        unsubTodoAutoGoPoolsList = onSnapshot(
+          query(collection(db, "auto_go_pools"), limit(30)),
+          onPoolsSnap,
+          onPoolsErr
+        );
+      }
     }
     function publishAutoGoSwitcherData() {
       if (typeof window.__updateAutoGoSwitcherData === "function") {
@@ -10583,7 +10662,7 @@ window.renderHomeThemeSections = function(entries, cardHtmlById) {
       window.myOwnedPosts = myOwnedPosts;
       window.__myOwnedPostsReady = false;
       if (!currentUser) return;
-      unsubOwnedPosts = onSnapshot(query(collection(db, "posts"), where("userId", "==", currentUser.uid)), (snap) => {
+      const applyOwned = (snap) => {
         myOwnedPosts = snap.docs.map((postDoc) => ({ id: postDoc.id, ...postDoc.data() }));
         window.myOwnedPosts = myOwnedPosts;
         window.__myOwnedPostsReady = true;
@@ -10595,9 +10674,19 @@ window.renderHomeThemeSections = function(entries, cardHtmlById) {
           } else if (typeof window.refreshDigitalBinderUnlockPanel === "function") {
             window.refreshDigitalBinderUnlockPanel();
           }
-          if (typeof window.renderSellTab === "function") window.renderSellTab();
+          if (currentPageTab === "post" && typeof window.renderSellTab === "function") window.renderSellTab();
         } catch (error) {}
-      }, (err) => console.warn("Todo owned-post snapshot error:", err?.code || err));
+      };
+      const ownedBase = [collection(db, "posts"), where("userId", "==", currentUser.uid)];
+      try {
+        unsubOwnedPosts = onSnapshot(query(...ownedBase, orderBy("createdAt", "desc"), limit(30)), applyOwned, (err) => {
+          console.warn("Todo owned-post ordered snapshot fallback:", err?.code || err);
+          if (unsubOwnedPosts) unsubOwnedPosts();
+          unsubOwnedPosts = onSnapshot(query(...ownedBase, limit(30)), applyOwned, (err2) => console.warn("Todo owned-post snapshot error:", err2?.code || err2));
+        });
+      } catch (error) {
+        unsubOwnedPosts = onSnapshot(query(...ownedBase, limit(30)), applyOwned, (err) => console.warn("Todo owned-post snapshot error:", err?.code || err));
+      }
     }
     function syncTodoTradeSubscriptions() {
       const uid = currentUser && currentUser.uid;
@@ -10910,6 +10999,8 @@ window.renderHomeThemeSections = function(entries, cardHtmlById) {
       const modal = document.getElementById("todo-modal");
       modal.classList.add("hidden");
       modal.style.display = "none";
+      const list = document.getElementById("todo-list");
+      if (list) list.innerHTML = "";
     };
     window.renderTodoList = function() {
       const el = document.getElementById("todo-list");
@@ -11155,7 +11246,7 @@ window.renderHomeThemeSections = function(entries, cardHtmlById) {
         const list = await getPhotos(t.postId);
         if (currentTrade?.id !== t.id) return;
         roomPhotos = list;
-        el.innerHTML = list.length ? `<div class="flex gap-2 overflow-x-auto pb-1 hide-scrollbar">${list.map((src, i) => `<img src="${src}" onclick="viewPhoto('room', ${i})" class="h-20 w-20 shrink-0 cursor-pointer rounded-xl border border-gray-200 object-cover" alt="取引アイテム画像 ${i + 1}">`).join("")}</div>` : "";
+        el.innerHTML = list.length ? `<div class="flex gap-2 overflow-x-auto pb-1 hide-scrollbar">${list.map((src, i) => `<img src="${src}" onclick="viewPhoto('room', ${i})" loading="${i === 0 ? "eager" : "lazy"}" decoding="async" class="h-20 w-20 shrink-0 cursor-pointer rounded-xl border border-gray-200 object-cover" alt="取引アイテム画像 ${i + 1}">`).join("")}</div>` : "";
         renderRoomTradeSummary();
       } catch (e) {
         el.innerHTML = "";
@@ -14648,7 +14739,7 @@ window.openAzukariApp = function() {
         const image = (typeof getCardPhoto === "function" && getCardPhoto(card.id)) || card.img || card.photoUrl || match.photoUrl || "";
         const score = Number(match.score) > 0 ? `<span class="shrink-0 rounded-full bg-purple-100 px-2 py-0.5 text-[10px] font-bold text-purple-700">${Math.round(Number(match.score))}%</span>` : "";
         return `<button type="button" onclick="applyRecognizedCard('${escapeHtml(card.id)}', true)" class="flex w-full items-center gap-2 rounded-xl border border-gray-200 bg-white p-2 text-left shadow-sm active:scale-[.99]">
-          <div class="h-[68px] w-[52px] shrink-0 overflow-hidden rounded-lg bg-gray-100">${image ? `<img src="${escapeHtml(image)}" alt="" class="h-full w-full object-cover" loading="lazy">` : `<div class="flex h-full items-center justify-center text-[9px] text-gray-400">画像なし</div>`}</div>
+          <div class="h-[68px] w-[52px] shrink-0 overflow-hidden rounded-lg bg-gray-100">${image ? `<img src="${escapeHtml(image)}" alt="" class="h-full w-full object-cover" loading="lazy" decoding="async">` : `<div class="flex h-full items-center justify-center text-[9px] text-gray-400">画像なし</div>`}</div>
           <div class="min-w-0 flex-1">
             <div class="flex items-start justify-between gap-1"><span class="truncate text-[12px] font-bold text-gray-900">${escapeHtml([card.member, card.name].filter(Boolean).join(" ") || card.id || "カード")}</span>${score}</div>
             <div class="truncate text-[10px] text-gray-600">収録弾: ${escapeHtml(album || "情報なし")}</div>
@@ -14726,7 +14817,7 @@ window.openAzukariApp = function() {
             const rank = idx === 0 ? "1位" : idx === 1 ? "2位" : "3位";
             return `<button type="button" onclick="applyRecognizedCard('${esc(c.id)}')" class="bg-white border-2 ${idx === 0 ? "border-purple-500" : "border-purple-200"} hover:border-purple-600 rounded-xl p-1.5 text-left shadow-md transition active:scale-95">
               <div class="relative aspect-[3/4] bg-gray-100 rounded-lg overflow-hidden mb-1">
-                ${img ? `<img src="${esc(img)}" class="w-full h-full object-cover" loading="lazy">` : `<div class="w-full h-full flex items-center justify-center text-[10px] text-gray-400">No Img</div>`}
+                ${img ? `<img src="${esc(img)}" class="w-full h-full object-cover" loading="lazy" decoding="async">` : `<div class="w-full h-full flex items-center justify-center text-[10px] text-gray-400">No Img</div>`}
                 <span class="absolute top-1 left-1 bg-black/70 text-white text-[9px] font-bold px-1 rounded">${rank}</span>
                 <span class="absolute top-1 right-1 bg-purple-600 text-white text-[9px] font-bold px-1 rounded">${pct}%</span>
               </div>
@@ -18660,7 +18751,7 @@ window.buildAndDownloadCardPackZip = async function() {
                   const pct = Math.max(0, Math.min(99, Number(m.score) || 0));
                   return `<button type="button" onclick="jumpToSearchedCard('${esc(c.id)}')" class="text-left">
                     <div class="relative aspect-[3/4] bg-gray-100 rounded-lg overflow-hidden">
-                      ${img ? `<img src="${esc(img)}" class="w-full h-full object-cover" loading="lazy">` : ""}
+                      ${img ? `<img src="${esc(img)}" class="w-full h-full object-cover" loading="lazy" decoding="async">` : ""}
                       <span class="absolute top-1 right-1 bg-purple-600 text-white text-[9px] font-bold px-1 rounded">${pct}%</span>
                       <span class="absolute top-1 left-1 bg-black/70 text-white text-[9px] font-bold px-1 rounded">${idx + 1}位</span>
                     </div>
@@ -19004,6 +19095,9 @@ window.buildAndDownloadCardPackZip = async function() {
         sec.classList.add("hidden");
         sec.setAttribute("aria-hidden", "true");
       }
+      // 閉じた図鑑グリッドを解放（再オープン時に描き直す）
+      const list = document.getElementById("mycards-list");
+      if (list) list.innerHTML = "";
       // ハブ内では戻るボタンは非表示。互換のため呼ばれたらバインダータブに留まる
       if (window.currentPageTab === "binder" && typeof window.setBinderHubTab === "function") {
         window.setBinderHubTab("binder");
@@ -19202,6 +19296,7 @@ window.buildAndDownloadCardPackZip = async function() {
     function renderMyCardsList() {
       const el = document.getElementById("mycards-list");
       if (!el) return;
+      if (typeof isMyCardsPageOpen === "function" && !isMyCardsPageOpen()) return;
       if (!el.dataset.cardTapBound) {
         el.addEventListener("click", event => {
           const target = event.target instanceof Element ? event.target.closest("[data-my-toreca-id]") : null;
@@ -20335,7 +20430,7 @@ window.buildAndDownloadCardPackZip = async function() {
         return (
           '<button type="button" data-pie-album="' + safeId + '" onclick="selectAlbumFromPieChart(this.dataset.pieAlbum)" ' +
           'class="text-left bg-white/95 hover:bg-white border ' + (isComp ? 'border-amber-300 ring-1 ring-amber-200' : 'border-pink-100') + ' rounded-2xl p-2 flex items-center gap-2 shadow-xs transition active:scale-95">' +
-            '<img src="' + coverSrc + '" alt="" class="w-11 h-11 rounded-xl object-cover shrink-0 border border-pink-100 shadow-xs bg-gray-50" onerror="this.style.display=\'none\'">' +
+            '<img src="' + coverSrc + '" alt="" loading="lazy" decoding="async" class="w-11 h-11 rounded-xl object-cover shrink-0 border border-pink-100 shadow-xs bg-gray-50" onerror="this.style.display=\'none\'">' +
             '<div class="relative w-11 h-11 rounded-full shrink-0 flex items-center justify-center" style="' + ringBg + '">' +
               '<div class="w-7 h-7 rounded-full bg-white flex items-center justify-center text-[9px] font-extrabold ' + (isComp ? 'text-amber-600' : 'text-gray-800') + '">' +
                 st.pct + '%' +
@@ -20499,7 +20594,7 @@ window.renderMyCardsPieCharts = function() {
     return (
       '<button type="button" data-pie-album="' + safeId + '" onclick="if(typeof selectAlbumFromPieChart===\'function\'){selectAlbumFromPieChart(this.dataset.pieAlbum)}else if(typeof setMyCardsAlbum===\'function\'){setMyCardsAlbum(this.dataset.pieAlbum)}" ' +
       'class="text-left bg-white/95 hover:bg-white border ' + (isComp ? 'border-amber-300 ring-1 ring-amber-200' : 'border-pink-100') + ' rounded-2xl p-2 flex items-center gap-2 shadow-xs transition active:scale-95">' +
-        '<img src="' + coverSrc + '" alt="" class="w-11 h-11 rounded-xl object-cover shrink-0 border border-pink-100 shadow-xs bg-gray-50" onerror="this.style.display=\'none\'">' +
+        '<img src="' + coverSrc + '" alt="" loading="lazy" decoding="async" class="w-11 h-11 rounded-xl object-cover shrink-0 border border-pink-100 shadow-xs bg-gray-50" onerror="this.style.display=\'none\'">' +
         '<div class="relative w-11 h-11 rounded-full shrink-0 flex items-center justify-center" style="' + ringBg + '">' +
           '<div class="w-7 h-7 rounded-full bg-white flex items-center justify-center text-[9px] font-extrabold ' + (isComp ? 'text-amber-600' : 'text-gray-800') + '">' +
             st.pct + '%' +
@@ -21605,6 +21700,8 @@ window._changeSavedBannerPhoto = function(idx, input) {
 
   function stepBannerCarousel() {
     if (window._topBannerIsTouching) return;
+    if (document.hidden) return;
+    if (window.currentPageTab && window.currentPageTab !== "home") return;
     const track = findBannerTrack();
     if (!track) return;
     const maxScroll = track.scrollWidth - track.clientWidth;
