@@ -10188,14 +10188,18 @@ window.renderHomeThemeSections = function(entries, cardHtmlById) {
       if (unsubOwnedPosts) unsubOwnedPosts();
       myOwnedPosts = [];
       window.myOwnedPosts = myOwnedPosts;
+      window.__myOwnedPostsReady = false;
       if (!currentUser) return;
       unsubOwnedPosts = onSnapshot(query(collection(db, "posts"), where("userId", "==", currentUser.uid)), (snap) => {
         myOwnedPosts = snap.docs.map((postDoc) => ({ id: postDoc.id, ...postDoc.data() }));
         window.myOwnedPosts = myOwnedPosts;
+        window.__myOwnedPostsReady = true;
         updateBadge();
         renderTodoListIfOpen();
         try {
-          if (typeof window.refreshDigitalBinderUnlockPanel === "function") {
+          if (typeof window.onDigitalBinderListingsChanged === "function") {
+            window.onDigitalBinderListingsChanged();
+          } else if (typeof window.refreshDigitalBinderUnlockPanel === "function") {
             window.refreshDigitalBinderUnlockPanel();
           }
           if (typeof window.renderSellTab === "function") window.renderSellTab();
@@ -10267,6 +10271,8 @@ window.renderHomeThemeSections = function(entries, cardHtmlById) {
       unsubTodoTradeShipping = {};
       unsubTodoReviews = {};
       myOwnedPosts = [];
+      window.myOwnedPosts = myOwnedPosts;
+      window.__myOwnedPostsReady = false;
       myTradeShipping = {};
       myTodoReviews = {};
       myAutoGoPools = {};

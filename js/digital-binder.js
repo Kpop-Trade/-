@@ -376,6 +376,10 @@
         return { pruned: 0, overLimit: false };
       }
       loadLibrary();
+      // 出品スナップショット未取得の間は上限超過とみなさない（誤って削除しない）
+      if (!isOwnedListingsReady()) {
+        return { pruned: 0, overLimit: false, deferred: true, state: getUnlockState() };
+      }
       const state = getUnlockState();
       if (library.length <= state.maxBinders) {
         if (readOverageRecord()) clearOverageRecord();
@@ -407,6 +411,10 @@
       }
 
       if (overage && Date.now() >= overage.deadlineAt) {
+        // 期限到来でも、出品データが取れていない場合は削除しない
+        if (!isOwnedListingsReady()) {
+          return { pruned: 0, overLimit: true, deferred: true, overage, state };
+        }
         const pruned = pruneNewestBinders(state.maxBinders);
         clearOverageRecord();
         if (pruned) {
@@ -577,6 +585,37 @@
     }
   }
 
+  function recoverLibraryFromStorage() {
+    const userId = uid();
+    if (!userId) return 0;
+    const prefix = STORE_PREFIX + encodeURIComponent(userId) + ":";
+    const byBinderId = new Map(library.map((item) => [item.id, item]));
+    let recovered = 0;
+    try {
+      for (let i = 0; i < localStorage.length; i++) {
+        const key = localStorage.key(i);
+        if (!key || !key.startsWith(prefix)) continue;
+        const binderId = decodeURIComponent(key.slice(prefix.length));
+        if (!binderId || byBinderId.has(binderId)) continue;
+        try {
+          const raw = JSON.parse(localStorage.getItem(key) || "null");
+          const binder = normalizeData(raw, binderId);
+          binder.id = binderId;
+          byBinderId.set(binderId, summarizeBinder(binder));
+          recovered += 1;
+        } catch (_) {}
+      }
+    } catch (error) {
+      console.warn("Binder storage scan failed:", error);
+      return 0;
+    }
+    if (!recovered) return 0;
+    library = Array.from(byBinderId.values()).sort((a, b) => (b.updatedAt || 0) - (a.updatedAt || 0));
+    saveLibraryIndex();
+    console.info("[digital-binder] recovered", recovered, "binder(s) into index");
+    return recovered;
+  }
+
   function loadLibrary() {
     library = [];
     try {
@@ -603,6 +642,14 @@
       library = [];
     }
     if (!library.length) migrateLegacyBinder();
+    recoverLibraryFromStorage();
+  }
+
+  function isOwnedListingsReady() {
+    if (!isLoggedIn()) return true;
+    if (window.__myOwnedPostsReady === true) return true;
+    // Snapshot not ready yet — do not treat missing posts as「出品0」.
+    return false;
   }
 
   function migrateGuestBindersToUser() {
@@ -1692,16 +1739,26 @@
       window.setBinderHubTab("binder");
       return;
     }
-    const now = Date.now();
-    if (now - lastBinderOpenAt < 400) return;
-    lastBinderOpenAt = now;
-    console.log("[digital-binder] open requested");
     let page = byId("digital-binder-page");
     if (!page) {
       console.error("[digital-binder] #digital-binder-page is not in the document");
       notify("デジタルバインダー画面が見つかりません。ページを再読み込みしてください。", "error");
       return;
     }
+    const wasHidden = page.classList.contains("hidden");
+    const now = Date.now();
+    // 表示中の連打だけ抑止。非表示→再表示は必ず通す（ハブ内タブ切替で消えたままになるのを防ぐ）
+    if (!wasHidden && now - lastBinderOpenAt < 400) {
+      try {
+        loadLibrary();
+        if (viewMode === "library") renderLibrary();
+        else if (viewMode === "editor" && data) render();
+        renderUnlockPanel();
+      } catch (_) {}
+      return;
+    }
+    lastBinderOpenAt = now;
+    console.log("[digital-binder] open requested");
     placeDigitalBinderPage(page, { embedded: embedded || hubVisible });
     try {
       migrateGuestBindersToUser();

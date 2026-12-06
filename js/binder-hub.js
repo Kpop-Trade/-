@@ -109,12 +109,20 @@
     const cardsPanel = byId("binder-hub-cards-panel");
     const binderPanel = byId("binder-hub-binder-panel");
     const mycards = byId("mycards-section");
+    const binder = byId("digital-binder-page");
     if (cardsPanel) cardsPanel.classList.add("hidden");
     if (binderPanel) binderPanel.classList.remove("hidden");
     showGuestCardsPrompt(false);
     if (mycards) {
       mycards.classList.add("hidden");
       mycards.setAttribute("aria-hidden", "true");
+    }
+    // タブに戻ったときは必ず再表示（debounceやhidden残りで消えたように見えるのを防ぐ）
+    if (binder) {
+      if (binderPanel && binder.parentElement !== binderPanel) binderPanel.appendChild(binder);
+      binder.classList.add("is-hub-panel");
+      binder.classList.remove("hidden");
+      binder.setAttribute("aria-hidden", "false");
     }
     if (typeof window.openDigitalBinderPage === "function") {
       window.openDigitalBinderPage({ embedded: true });
