@@ -5,10 +5,12 @@
   var dismissed = false;
   var hapticFired = false;
   var finished = false;
-  // cutout people + cards forward → fade
+  // people in → cards cross → shrink/hold → suck into center
   var PEEK_MS = 700;
-  var FADE_MS = 2000;
-  var HIDE_MS = 2400;
+  var CROSS_END_MS = 1450; // 0.55s delay + 0.85s cross
+  var SUCK_MS = 900;
+  var FADE_MS = CROSS_END_MS + SUCK_MS; // ~2350
+  var HIDE_MS = FADE_MS + 120;
 
   function prefersReducedMotion() {
     try {
@@ -65,6 +67,11 @@
     } catch (error) {}
   }
 
+  function startSuckIn() {
+    if (dismissed) return;
+    splash.classList.add("is-sucking");
+  }
+
   function fadeOut() {
     if (dismissed) return;
     dismissed = true;
@@ -72,7 +79,7 @@
     markSplashFinished();
     window.setTimeout(function () {
       splash.style.display = "none";
-    }, 420);
+    }, 80);
   }
 
   window.__appSplashFinished = false;
@@ -113,6 +120,7 @@
     splash.classList.add("is-card-peek");
     armGestureHaptic();
     window.setTimeout(pulseAndroidVibrate, PEEK_MS);
+    window.setTimeout(startSuckIn, CROSS_END_MS);
     window.setTimeout(fadeOut, FADE_MS);
     window.setTimeout(function () {
       fadeOut();

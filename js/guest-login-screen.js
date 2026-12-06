@@ -254,7 +254,7 @@ function whenSplashFinished() {
       resolve();
     };
     window.addEventListener("app-splash-finished", finish, { once: true });
-    window.setTimeout(finish, 3000);
+    window.setTimeout(finish, 3600);
   });
 }
 
