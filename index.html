@@ -2135,13 +2135,6 @@ html.kp-ptr-pulling body {
           <span class="text-base font-bold text-gray-900"><span id="sell-count-trading">0</span> 件</span>
         </button>
       </div>
-      <div class="grid grid-cols-3 gap-2.5">
-        <button type="button" onclick="openTradesModal('done')" class="liquid-glass rounded-2xl py-4 flex flex-col items-center gap-1 active:scale-95 transition">
-          <svg class="w-7 h-7 text-gray-700" fill="none" stroke="currentColor" stroke-width="1.8" viewBox="0 0 24 24"><path stroke-linecap="round" stroke-linejoin="round" d="M5 12.5l4.5 4.5L19 7.5"/></svg>
-          <span class="text-xs text-gray-600 mt-1">完了</span>
-          <span class="text-base font-bold text-gray-900"><span id="sell-count-done">0</span> 件</span>
-        </button>
-      </div>
 
       <!-- 出品中リスト -->
       <div id="my-listing-anchor" class="border-t border-purple-200/50 pt-4 space-y-3">
@@ -8562,7 +8555,6 @@ window.ILLIT_CARD_ALBUMS = ILLIT_CARD_ALBUMS;
       const uid = currentUser ? currentUser.uid : null;
       const mine = uid ? allPosts.map((p, i) => ({ p, i })).filter(x => x.p.userId === uid && x.p.status === "active") : [];
       const trading = myTrades.filter(t => t.status === "negotiating" || t.status === "shipping").length;
-      const done = myTrades.filter(t => t.status === "completed").length;
       let draftCount = 0;
       try {
         const drafts = JSON.parse(localStorage.getItem("illit_listing_drafts_v1") || "[]");
@@ -8578,7 +8570,6 @@ window.ILLIT_CARD_ALBUMS = ILLIT_CARD_ALBUMS;
       const draftsCount = document.getElementById("sell-count-drafts");
       if (draftsCount) draftsCount.innerText = draftCount;
       document.getElementById("sell-count-trading").innerText = trading;
-      document.getElementById("sell-count-done").innerText = done;
       const list = document.getElementById("sell-my-list");
       const markup = mine.length === 0
         ? '<p class="col-span-3 text-xs text-gray-500 text-center py-6">出品中の商品はありません</p>'

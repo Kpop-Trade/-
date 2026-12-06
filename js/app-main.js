@@ -6535,7 +6535,6 @@ document.addEventListener("DOMContentLoaded",()=>{const mi=document.getElementBy
       const uid = currentUser ? currentUser.uid : null;
       const mine = uid ? allPosts.map((p, i) => ({ p, i })).filter(x => x.p.userId === uid && x.p.status === "active") : [];
       const trading = myTrades.filter(t => t.status === "negotiating" || t.status === "shipping").length;
-      const done = myTrades.filter(t => t.status === "completed").length;
       const draftCount = readListingDrafts().length;
       document.getElementById("sell-list-count").innerText = mine.length;
       const listedCount = document.getElementById("sell-count-listed");
@@ -6543,7 +6542,6 @@ document.addEventListener("DOMContentLoaded",()=>{const mi=document.getElementBy
       const draftsCount = document.getElementById("sell-count-drafts");
       if (draftsCount) draftsCount.innerText = draftCount;
       document.getElementById("sell-count-trading").innerText = trading;
-      document.getElementById("sell-count-done").innerText = done;
       const list = document.getElementById("sell-my-list");
       const markup = mine.length === 0
         ? '<p class="col-span-3 text-xs text-gray-500 text-center py-6">出品中の商品はありません</p>'
