@@ -562,8 +562,9 @@
   function patchRuntimeHelpers() {
     if (typeof window.showToast === "function" && !window.showToast.__i18nWrapped) {
       const origToast = window.showToast;
-      window.showToast = function (message, type) {
-        return origToast.call(this, tr(message), type);
+      window.showToast = function (message, type, options) {
+        // 第3引数(options)を落とすと durationMs 等が壊れ、呼び出し側で想定外の挙動になる
+        return origToast.call(this, tr(message), type, options);
       };
       window.showToast.__i18nWrapped = true;
     }

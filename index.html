@@ -56,7 +56,7 @@
   <link rel="stylesheet" href="./account-settings.css?v=20261206-mypage-layout">
   <link rel="stylesheet" href="./i18n.css?v=20261206-i18n-full">
   <script src="./js/i18n-phrases.js?v=20261206-i18n-full"></script>
-  <script src="./js/i18n.js?v=20261206-lang-mix"></script>
+  <script src="./js/i18n.js?v=20261206-home-campaign-fix"></script>
 
 
 
@@ -360,25 +360,27 @@
       z-index: 2;
       display: flex;
       flex-direction: column;
-      justify-content: space-between;
+      justify-content: flex-start;
+      gap: 10px;
       background: linear-gradient(180deg,
         var(--banner-top-color, #FCD5E2) 0%,
         #FDE6EE 55%,
         #FFFFFF 100%);
-      min-height: 45svh;
-      padding-top: calc(env(safe-area-inset-top, 0px) + 72px);
-      padding-bottom: 18px;
+      min-height: 0;
+      padding: calc(env(safe-area-inset-top, 0px) + 68px) 14px 14px;
+      box-sizing: border-box;
     }
     .home-feed-tabs {
       display: flex;
       gap: 3px;
       overflow-x: auto;
-      margin: 0 0 16px;
+      margin: 0;
       padding: 4px;
-      border: 1px solid rgba(255, 255, 255, .55);
+      border: 1px solid rgba(255, 255, 255, .7);
       border-radius: 999px;
-      background: rgba(255, 255, 255, .32);
+      background: rgba(255, 255, 255, .55);
       scrollbar-width: none;
+      flex-shrink: 0;
     }
     .home-feed-tabs::-webkit-scrollbar { display: none; }
     .home-feed-tab {
@@ -386,8 +388,8 @@
       min-width: 0;
       border-radius: 999px;
       padding: 8px 7px;
-      color: var(--home-feed-tab-color, #FFFFFF);
-      text-shadow: 0 1px 3px rgba(0, 65, 130, 0.3);
+      color: var(--home-feed-tab-color, #5c2140);
+      text-shadow: none;
       font-size: 11px;
       font-weight: 800;
       line-height: 1;
@@ -396,24 +398,23 @@
     }
     .home-feed-tab[aria-selected="true"] {
       background: var(--home-feed-tab-active-background, #ffffff);
-      color: var(--home-feed-tab-active-color, #143258);
-      box-shadow: var(--home-feed-tab-shadow, 0 2px 6px rgba(0, 82, 145, .14));
+      color: var(--home-feed-tab-active-color, #DE587C);
+      box-shadow: var(--home-feed-tab-shadow, 0 2px 6px rgba(222, 88, 124, .14));
     }
     #home-event-campaign .font-black {
-      color: #FFFFFF;
-      text-shadow: 0 1px 3px rgba(0, 65, 130, 0.3);
+      color: #5c2140;
+      text-shadow: none;
     }
     body.home-tab #post-list-section {
       position: relative;
       z-index: 2;
     }
     #home-event-campaign {
-      overflow: hidden;
+      overflow: visible;
       border-radius: 0 0 20px 20px;
       background: transparent;
-      color: #ffffff;
-      padding: 6px 14px 12px;
-      box-shadow: 0 6px 16px rgba(0, 65, 130, .18);
+      color: #5c2140;
+      box-shadow: 0 6px 16px rgba(222, 88, 124, .12);
     }
     .home-campaign-shortcut {
       display: flex;
@@ -467,31 +468,41 @@
       }
     }
     .home-campaign-ticker {
-      height: 30px;
+      height: 32px;
+      min-height: 32px;
       overflow: hidden;
       border-radius: 10px;
       background: #ffffff;
-      color: #18415e;
-      box-shadow: 0 2px 7px rgba(0, 82, 145, .12);
+      color: #5c2140;
+      box-shadow: 0 2px 7px rgba(222, 88, 124, .12);
+      flex-shrink: 0;
     }
     .home-campaign-ticker-track {
       animation: homeCampaignTicker 12s ease-in-out infinite;
     }
     .home-campaign-ticker-track > div {
       display: flex;
-      height: 30px;
+      height: 32px;
       align-items: center;
       gap: 7px;
       padding: 0 11px;
       font-size: 10px;
       font-weight: 800;
+      line-height: 1.2;
       white-space: nowrap;
+      overflow: hidden;
+      text-overflow: ellipsis;
+    }
+    .home-campaign-ticker-track > div > span:last-child {
+      min-width: 0;
+      overflow: hidden;
+      text-overflow: ellipsis;
     }
     @keyframes homeCampaignTicker {
       0%, 18% { transform: translateY(0); }
-      25%, 43% { transform: translateY(-30px); }
-      50%, 68% { transform: translateY(-60px); }
-      75%, 93% { transform: translateY(-90px); }
+      25%, 43% { transform: translateY(-32px); }
+      50%, 68% { transform: translateY(-64px); }
+      75%, 93% { transform: translateY(-96px); }
       100% { transform: translateY(0); }
     }
     .daily-lottery-wheel {
@@ -2104,14 +2115,14 @@ html.kp-ptr-pulling body {
         <button type="button" class="home-feed-tab" data-home-feed-tab="saved" role="tab" aria-selected="false" onclick="window.setHomeFeedTab('saved')" data-i18n="home.saved">保存検索</button>
         <button type="button" class="home-feed-tab" data-home-feed-tab="following" role="tab" aria-selected="false" onclick="window.setHomeFeedTab('following')" data-i18n="home.following">フォロー中</button>
       </nav>
-      <div class="mb-3 flex items-center justify-between gap-2">
+      <div class="flex items-center justify-between gap-2">
         <div>
-          <p class="text-[10px] font-bold tracking-wider text-white/85">MYBIAS CAMPAIGN</p>
-          <h2 class="text-sm font-black leading-tight">毎日のおトクをチェック！</h2>
+          <p class="text-[10px] font-bold tracking-wider text-[#DE587C]/opacity-90">MYBIAS CAMPAIGN</p>
+          <h2 class="text-sm font-black leading-tight text-[#5c2140]">毎日のおトクをチェック！</h2>
         </div>
-        <span class="rounded-full bg-white/20 px-2.5 py-1 text-[9px] font-black">開催中</span>
+        <span class="rounded-full bg-white/90 px-2.5 py-1 text-[9px] font-black text-[#DE587C] shadow-sm">開催中</span>
       </div>
-      <div class="mb-2 grid grid-cols-4 gap-1" role="group" aria-label="キャンペーンメニュー">
+      <div class="grid grid-cols-4 gap-1" role="group" aria-label="キャンペーンメニュー">
         <button type="button" onclick="window.openDailyLottery && window.openDailyLottery()" class="home-campaign-shortcut">
           <span class="home-campaign-shortcut-icon" aria-hidden="true">🎯</span>
           <span>毎日くじ</span>
@@ -16772,6 +16783,7 @@ function getAiCardVectors() {
     }
     const backgroundColor = colorHex;
     const iconColor = isHomeTransition && progress < 0.55 ? BRAND_ROSE : "#222222";
+    const tabInk = isHomeTransition && progress < 0.55 ? "#5c2140" : "#222222";
     const searchColor = isHomeTransition && progress < 0.55 ? "#FFFFFF" : "#F2F4F7";
     header.style.setProperty("--home-header-background", backgroundColor);
     header.style.setProperty("--home-header-border", progress === 0 && isHomeTransition ? "none" : "1px solid rgba(222, 88, 124, 0.10)");
@@ -16780,7 +16792,7 @@ function getAiCardVectors() {
     header.style.setProperty("--home-header-icon-color", iconColor);
     header.style.setProperty("--home-header-ink", iconColor);
     header.style.setProperty("background-color", backgroundColor, "important");
-    document.body.style.setProperty("--home-feed-tab-color", iconColor);
+    document.body.style.setProperty("--home-feed-tab-color", tabInk);
     document.body.style.setProperty("--home-feed-tab-active-background", isHomeTransition && progress < 0.55 ? "rgba(255, 255, 255, 0.94)" : "#FFFFFF");
     document.body.style.setProperty("--home-feed-tab-active-color", isHomeTransition && progress < 0.55 ? BRAND_ROSE : "#222222");
     document.body.style.setProperty("--home-feed-tab-shadow", isHomeTransition && progress < 0.1 ? "none" : "0 2px 6px rgba(222, 88, 124, 0.14)");
