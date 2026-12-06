@@ -12597,6 +12597,12 @@ window.openAzukariApp = function() {
     const CATALOG_CACHE_TTL = 1000 * 60 * 60 * 6; // カタログは6時間キャッシュ
     let staticPackCards = [];
     let staticPackLoaded = false;
+    function toClearCardPhotoUrl(url) {
+      const src = String(url || "").trim();
+      if (!src) return "";
+      if (/(^|\/)clean\//.test(src) || /(^|\/)cards_clean\//.test(src)) return src;
+      return src.replace(/(^|\/)cards\//, "$1clean/");
+    }
     async function loadStaticCardPack(force = false) {
       if (!force && staticPackLoaded && staticPackCards.length > 0) return;
       try {
@@ -12604,15 +12610,18 @@ window.openAzukariApp = function() {
         if (!res.ok) return;
         const data = await res.json();
         const items = Array.isArray(data) ? data : (Array.isArray(data.cards) ? data.cards : []);
-        staticPackCards = items.map(c => ({
-          ...c,
-          id: String(c.id || ""),
-          albumId: String(c.albumId || "other"),
-          name: String(c.name || ""),
-          member: String(c.member || ""),
-          photoUrl: String(c.image || c.photo || c.img || c.photoUrl || ""),
-          staticPack: true
-        })).filter(c => c.id);
+        staticPackCards = items.map(c => {
+          const rawPhoto = String(c.cleanPhoto || c.clean || c.image || c.photo || c.img || c.photoUrl || "");
+          return {
+            ...c,
+            id: String(c.id || ""),
+            albumId: String(c.albumId || "other"),
+            name: String(c.name || ""),
+            member: String(c.member || ""),
+            photoUrl: toClearCardPhotoUrl(rawPhoto),
+            staticPack: true
+          };
+        }).filter(c => c.id);
         staticPackCards.forEach(c => {
           if (c.photoUrl) cardPhotoCache[c.id] = c.photoUrl;
         });
@@ -14029,16 +14038,18 @@ function getAiCardVectors() {
     function getCardPhoto(cardId) {
   if (cardId == null) return null;
   const normalizedId = String(cardId);
-  if (cardPhotoCache[normalizedId]) return cardPhotoCache[normalizedId];
+  if (cardPhotoCache[normalizedId]) return toClearCardPhotoUrl(cardPhotoCache[normalizedId]) || cardPhotoCache[normalizedId];
   const fromCatalog = (Array.isArray(catalogCardsCache) ? catalogCardsCache : []).find(c => c && String(c.id) === normalizedId);
-  if (fromCatalog && (fromCatalog.image || fromCatalog.photo || fromCatalog.img)) {
-    return fromCatalog.image || fromCatalog.photo || fromCatalog.img;
+  if (fromCatalog) {
+    const catalogPhoto = fromCatalog.cleanPhoto || fromCatalog.clean || fromCatalog.image || fromCatalog.photo || fromCatalog.img;
+    if (catalogPhoto) return toClearCardPhotoUrl(catalogPhoto) || catalogPhoto;
   }
   const fromStatic = (typeof staticPackCards !== "undefined" && Array.isArray(staticPackCards))
     ? staticPackCards.find(c => c && String(c.id) === normalizedId)
     : null;
-  if (fromStatic && (fromStatic.image || fromStatic.photo || fromStatic.img)) {
-    return fromStatic.image || fromStatic.photo || fromStatic.img;
+  if (fromStatic) {
+    const staticPhoto = fromStatic.cleanPhoto || fromStatic.photoUrl || fromStatic.image || fromStatic.photo || fromStatic.img;
+    if (staticPhoto) return toClearCardPhotoUrl(staticPhoto) || staticPhoto;
   }
   const fromCustom = (userData && Array.isArray(userData.customCards))
     ? userData.customCards.find(c => c && String(c.id) === normalizedId)

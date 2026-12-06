@@ -3994,7 +3994,7 @@ html.kp-ptr-pulling body {
 
   <script src="./js/mycards-binder.js?v=20261121"></script>
   <script src="./js/kpop-groups.js?v=20261206-single-refresh"></script>
-  <script type="module" src="./js/app-main.js?v=20261206-payment-todo"></script>
+  <script type="module" src="./js/app-main.js?v=20261206-mycards-clear"></script>
   <script type="module" src="./js/guest-login-screen.js?v=20261206-splash-suck"></script>
 
   <div id="xlogin-help-modal" class="hidden fixed inset-0 z-[10040] modal-backdrop items-end sm:items-center justify-center p-3" style="padding-top: max(12px, env(safe-area-inset-top)); padding-bottom: max(12px, env(safe-area-inset-bottom));" onclick="if(event.target===this) closeGoogleLoginHelp()">
@@ -13563,6 +13563,12 @@ if(field==="received"){window.__localReceivedTrades=window.__localReceivedTrades
     const CATALOG_CACHE_TTL = 1000 * 60 * 60 * 6; // カタログは6時間キャッシュ
     let staticPackCards = [];
     let staticPackLoaded = false;
+    function toClearCardPhotoUrl(url) {
+      const src = String(url || "").trim();
+      if (!src) return "";
+      if (/(^|\/)clean\//.test(src) || /(^|\/)cards_clean\//.test(src)) return src;
+      return src.replace(/(^|\/)cards\//, "$1clean/");
+    }
     async function loadStaticCardPack(force = false) {
       if (!force && staticPackLoaded && staticPackCards.length > 0) return;
       try {
@@ -13570,15 +13576,18 @@ if(field==="received"){window.__localReceivedTrades=window.__localReceivedTrades
         if (!res.ok) return;
         const data = await res.json();
         const items = Array.isArray(data) ? data : (Array.isArray(data.cards) ? data.cards : []);
-        staticPackCards = items.map(c => ({
-          ...c,
-          id: String(c.id || ""),
-          albumId: String(c.albumId || "other"),
-          name: String(c.name || ""),
-          member: String(c.member || ""),
-          photoUrl: String(c.image || c.photo || c.img || c.photoUrl || ""),
-          staticPack: true
-        })).filter(c => c.id);
+        staticPackCards = items.map(c => {
+          const rawPhoto = String(c.cleanPhoto || c.clean || c.image || c.photo || c.img || c.photoUrl || "");
+          return {
+            ...c,
+            id: String(c.id || ""),
+            albumId: String(c.albumId || "other"),
+            name: String(c.name || ""),
+            member: String(c.member || ""),
+            photoUrl: toClearCardPhotoUrl(rawPhoto),
+            staticPack: true
+          };
+        }).filter(c => c.id);
         staticPackCards.forEach(c => {
           if (c.photoUrl) cardPhotoCache[c.id] = c.photoUrl;
         });
@@ -14724,16 +14733,18 @@ function getAiCardVectors() {
 
     function getCardPhoto(cardId) {
   if (!cardId) return null;
-  if (cardPhotoCache[cardId]) return cardPhotoCache[cardId];
+  if (cardPhotoCache[cardId]) return toClearCardPhotoUrl(cardPhotoCache[cardId]) || cardPhotoCache[cardId];
   const fromCatalog = (Array.isArray(catalogCardsCache) ? catalogCardsCache : []).find(c => c && c.id === cardId);
-  if (fromCatalog && (fromCatalog.image || fromCatalog.photo || fromCatalog.img)) {
-    return fromCatalog.image || fromCatalog.photo || fromCatalog.img;
+  if (fromCatalog) {
+    const catalogPhoto = fromCatalog.cleanPhoto || fromCatalog.clean || fromCatalog.image || fromCatalog.photo || fromCatalog.img;
+    if (catalogPhoto) return toClearCardPhotoUrl(catalogPhoto) || catalogPhoto;
   }
   const fromStatic = (typeof staticPackCards !== "undefined" && Array.isArray(staticPackCards))
     ? staticPackCards.find(c => c && c.id === cardId)
     : null;
-  if (fromStatic && (fromStatic.image || fromStatic.photo || fromStatic.img)) {
-    return fromStatic.image || fromStatic.photo || fromStatic.img;
+  if (fromStatic) {
+    const staticPhoto = fromStatic.cleanPhoto || fromStatic.photoUrl || fromStatic.image || fromStatic.photo || fromStatic.img;
+    if (staticPhoto) return toClearCardPhotoUrl(staticPhoto) || staticPhoto;
   }
   const fromCustom = (userData && Array.isArray(userData.customCards))
     ? userData.customCards.find(c => c && c.id === cardId)
