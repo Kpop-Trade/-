@@ -49,7 +49,9 @@
     done: "済"
   };
   const EXCLUDED_LISTING_STATUSES = new Set(["draft", "deleted", "cancelled", "hidden"]);
-  const COUNTED_LISTING_STATUSES = new Set(["active", "sold", "closed", "completed", "traded"]);
+  // バインダー上限は「現在出品中」+「成立済み」のみ。削除・下書き・単なるclosedは含めない。
+  const ACTIVE_LISTING_STATUSES = new Set(["active"]);
+  const COMPLETED_LISTING_STATUSES = new Set(["sold", "completed", "traded"]);
   let data = null;
   let storeKey = "";
   let library = [];
@@ -196,22 +198,41 @@
     return 10;
   }
 
+  function listingHasBody(post) {
+    return Boolean(
+      post?.give || post?.want || post?.title || post?.description || post?.thumb
+      || post?.imageUrl || post?.imageURL || post?.photoUrl || post?.photoCount
+      || (Array.isArray(post?.photos) && post.photos.length)
+    );
+  }
+
+  function isCompletedUnlockListing(post) {
+    if (!post) return false;
+    const status = String(post.status || "").toLowerCase();
+    if (EXCLUDED_LISTING_STATUSES.has(status)) return false;
+    if (post.isSold === true || post.sold === true) return true;
+    return COMPLETED_LISTING_STATUSES.has(status);
+  }
+
+  function isActiveUnlockListing(post) {
+    if (!post) return false;
+    if (isCompletedUnlockListing(post)) return false;
+    const status = String(post.status || "active").toLowerCase();
+    if (EXCLUDED_LISTING_STATUSES.has(status)) return false;
+    return ACTIVE_LISTING_STATUSES.has(status);
+  }
+
   function postCountsTowardUnlock(post) {
     if (!post || !post.id) return false;
     const userId = String(window.currentUser?.uid || "");
     if (!userId) return false;
     const ownerId = String(post.userId || post.uid || post.ownerId || "");
     if (ownerId !== userId) return false;
-    const status = String(post.status || "active").toLowerCase();
-    if (EXCLUDED_LISTING_STATUSES.has(status)) return false;
-    const completed = Boolean(post.isSold || post.sold) || COUNTED_LISTING_STATUSES.has(status);
-    if (!completed && status !== "active") return false;
-    const hasBody = Boolean(
-      post.give || post.want || post.title || post.description || post.thumb
-      || post.imageUrl || post.imageURL || post.photoUrl || post.photoCount
-      || (Array.isArray(post.photos) && post.photos.length)
-    );
-    if (!hasBody && !COUNTED_LISTING_STATUSES.has(status) && !(post.isSold || post.sold)) return false;
+    const completed = isCompletedUnlockListing(post);
+    const active = isActiveUnlockListing(post);
+    if (!completed && !active) return false;
+    // Ignore empty spam shells that were deleted immediately after create.
+    if (!listingHasBody(post) && !completed) return false;
     return true;
   }
 
@@ -236,28 +257,36 @@
     const userId = String(window.currentUser?.uid || "");
     if (!userId) return 0;
     const seen = new Set();
-    let count = 0;
+    let activeCount = 0;
+    let completedCount = 0;
     collectUnlockListingPosts().forEach((posts) => {
       posts.forEach((post) => {
         if (!post || !post.id || seen.has(post.id)) return;
-        const ownerId = String(post.userId || post.uid || post.ownerId || "");
-        if (ownerId !== userId) return;
-        const status = String(post.status || "active").toLowerCase();
-        if (EXCLUDED_LISTING_STATUSES.has(status)) return;
-        const completed = Boolean(post.isSold || post.sold) || COUNTED_LISTING_STATUSES.has(status);
-        if (!completed && status !== "active") return;
-        // Ignore empty spam shells that were deleted immediately after create.
-        const hasBody = Boolean(
-          post.give || post.want || post.title || post.description || post.thumb
-          || post.imageUrl || post.imageURL || post.photoUrl || post.photoCount
-          || (Array.isArray(post.photos) && post.photos.length)
-        );
-        if (!hasBody && !COUNTED_LISTING_STATUSES.has(status) && !(post.isSold || post.sold)) return;
+        if (!postCountsTowardUnlock(post)) return;
         seen.add(post.id);
-        count += 1;
+        if (isCompletedUnlockListing(post)) completedCount += 1;
+        else activeCount += 1;
       });
     });
-    return count;
+    return activeCount + completedCount;
+  }
+
+  function countUnlockListingsBreakdown() {
+    const userId = String(window.currentUser?.uid || "");
+    if (!userId) return { active: 0, completed: 0, total: 0 };
+    const seen = new Set();
+    let active = 0;
+    let completed = 0;
+    collectUnlockListingPosts().forEach((posts) => {
+      posts.forEach((post) => {
+        if (!post || !post.id || seen.has(post.id)) return;
+        if (!postCountsTowardUnlock(post)) return;
+        seen.add(post.id);
+        if (isCompletedUnlockListing(post)) completed += 1;
+        else active += 1;
+      });
+    });
+    return { active, completed, total: active + completed };
   }
 
   function isLoggedIn() {
@@ -266,7 +295,8 @@
 
   function getUnlockState() {
     const guest = !isLoggedIn();
-    const listings = guest ? 0 : countUnlockListings();
+    const breakdown = guest ? { active: 0, completed: 0, total: 0 } : countUnlockListingsBreakdown();
+    const listings = breakdown.total;
     const maxBinders = maxBindersForListings(listings, guest);
     const maxPages = maxPagesForListings(listings, guest);
 
@@ -298,6 +328,8 @@
     return {
       guest,
       listings,
+      activeListings: breakdown.active,
+      completedListings: breakdown.completed,
       maxBinders,
       maxPages,
       used: library.length,
@@ -427,7 +459,7 @@
         writeOverageRecord(overage);
         overage = readOverageRecord();
         if (!quiet) {
-          notify(`出品数が減ったため上限は${state.maxBinders}冊です。2日以内に出品を${required}個以上に戻さないと、新しいバインダーから削除されます。`, "info");
+          notify(`成立+出品中の件数が減ったため上限は${state.maxBinders}冊です。2日以内に合計${required}件以上へ戻さないと、新しいバインダーから削除されます。`, "info");
         }
       } else {
         writeOverageRecord({
@@ -447,7 +479,7 @@
         const pruned = pruneNewestBinders(state.maxBinders);
         clearOverageRecord();
         if (pruned) {
-          notify(`${pruned}冊の新しいバインダーを、現在の出品数の上限に合わせて削除しました`, "info");
+          notify(`${pruned}冊の新しいバインダーを、成立+出品中の件数に基づく上限に合わせて削除しました`, "info");
         }
         loadLibrary();
         return { pruned, overLimit: false, state: getUnlockState() };
@@ -471,9 +503,9 @@
     const extra = library.length - maxAfter;
     return [
       `【バインダー上限の警告】`,
-      `この出品を削除すると上限が${maxAfter}冊に戻ります。`,
+      `この出品を削除すると「成立+出品中」のカウントが減り、上限が${maxAfter}冊に戻ります。`,
       `いま${library.length}冊あるため、あと${extra}冊分は超過になります。`,
-      `2日以内に出品を${required}個以上に戻さないと、新しく作ったバインダーから自動削除されます。`
+      `2日以内に合計${required}件以上へ戻さないと、新しく作ったバインダーから自動削除されます。`
     ].join("\n");
   };
 
@@ -1003,25 +1035,25 @@
       meta = "ゲスト利用中";
       progressPct = 50;
     } else if (state.overLimit && state.overage) {
-      meta = `${state.listings}個出品中`;
-      badge = `⚠️ 上限超過中（${state.used}/${state.maxBinders}冊）。${formatGraceRemaining(state.overage.deadlineAt)}までに出品を${state.overage.requiredListings}個以上へ戻さないと、新しいバインダーから削除されます。`;
+      meta = `成立${state.completedListings || 0} + 出品中${state.activeListings || 0}`;
+      badge = `⚠️ 上限超過中（${state.used}/${state.maxBinders}冊）。${formatGraceRemaining(state.overage.deadlineAt)}までに成立+出品中を${state.overage.requiredListings}件以上へ戻さないと、新しいバインダーから削除されます。`;
       progressPct = Math.max(4, Math.min(100, Math.round(((state.overage.deadlineAt - Date.now()) / OVERAGE_GRACE_MS) * 100)));
     } else {
-      meta = `${state.listings}個出品中`;
+      meta = `成立${state.completedListings || 0} + 出品中${state.activeListings || 0}`;
       const tips = [];
       if (state.nextBinderTarget) {
         const remain = Math.max(0, state.nextBinderTarget - state.listings);
-        tips.push(`あと${remain}出品でバインダー${state.nextBinderMax}冊`);
+        tips.push(`あと${remain}件でバインダー${state.nextBinderMax}冊`);
       }
       if (state.nextPageTarget) {
         const remain = Math.max(0, state.nextPageTarget - state.listings);
-        tips.push(`あと${remain}出品で${state.nextPageMax}ページ`);
+        tips.push(`あと${remain}件で${state.nextPageMax}ページ`);
       }
       if (!tips.length) {
-        badge = "現在の上限まで解放済みです（最大8バインダー / 6ページ）。";
+        badge = "現在の上限まで解放済みです（最大8バインダー / 6ページ）。カウントは成立した出品＋現在出品中のみです。";
         progressPct = 100;
       } else {
-        badge = `🔒 ${tips.join(" / ")}（現在 ${state.listings}出品）`;
+        badge = `🔒 ${tips.join(" / ")}（成立+出品中 ${state.listings}件）`;
         const nextGoal = Math.min(
           state.nextBinderTarget || Number.POSITIVE_INFINITY,
           state.nextPageTarget || Number.POSITIVE_INFINITY
