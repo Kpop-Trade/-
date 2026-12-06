@@ -18512,62 +18512,43 @@ window.buildAndDownloadCardPackZip = async function() {
           gives.push({ card: displayCard, album, photo, count });
         }
       });
-      const maxRows = 12;
-      const wantSlice = wants.slice(0, maxRows);
-      const giveSlice = gives.slice(0, maxRows);
-      if (!wantSlice.length && !giveSlice.length) return null;
+      if (!wants.length && !gives.length) return null;
 
       const W = 1080, H = 1350;
+      const footerH = 150;
+      const headerH = 168;
+      const colTop = headerH + 42;
+      const available = H - footerH - colTop;
+      const rowH = 76;
+      const maxRows = Math.max(1, Math.floor(available / rowH));
+      const wantSlice = wants.slice(0, maxRows);
+      const giveSlice = gives.slice(0, maxRows);
+
       const canvas = document.createElement("canvas");
       canvas.width = W; canvas.height = H;
       const ctx = canvas.getContext("2d");
       const grad = ctx.createLinearGradient(0, 0, W, H);
       grad.addColorStop(0, "#fff7fb");
+      grad.addColorStop(0.5, "#ffffff");
       grad.addColorStop(1, "#f3e8ff");
       ctx.fillStyle = grad;
       ctx.fillRect(0, 0, W, H);
-      ctx.fillStyle = "#111827";
-      ctx.font = "800 54px Quicksand, sans-serif";
-      ctx.fillText("MyBias", 56, 90);
-      ctx.font = "700 28px sans-serif";
-      ctx.fillStyle = "#6b7280";
-      ctx.fillText(myCardsGroup + " 譲・求リスト", 56, 132);
-      ctx.font = "600 22px sans-serif";
-      ctx.fillText("求 = 求ステータス　／　譲 = 譲ステータス・2枚以上", 56, 168);
 
-      async function drawCol(title, items, x0, color) {
-        ctx.fillStyle = color;
-        ctx.font = "800 32px sans-serif";
-        ctx.fillText(title + "（" + items.length + "）", x0, 230);
-        let y = 260;
-        for (const it of items) {
-          const boxW = 440, boxH = 78;
-          ctx.fillStyle = "rgba(255,255,255,0.88)";
-          roundRect(ctx, x0, y, boxW, boxH, 16);
-          ctx.fill();
-          if (it.photo) {
-            try {
-              const im = await loadImg(it.photo);
-              ctx.save();
-              roundRect(ctx, x0 + 10, y + 8, 46, 62, 8);
-              ctx.clip();
-              ctx.drawImage(im, x0 + 10, y + 8, 46, 62);
-              ctx.restore();
-            } catch (_) {}
-          }
-          ctx.fillStyle = "#111";
-          ctx.font = "700 22px sans-serif";
-          const label = (it.card.member ? String(it.card.member).split(/[ (]/)[0] + " " : "") + (it.card.name || "");
-          ctx.fillText(truncate(ctx, label, 320), x0 + 68, y + 34);
-          ctx.fillStyle = "#6b7280";
-          ctx.font = "600 18px sans-serif";
-          ctx.fillText((it.album && it.album.name ? it.album.name : "") + (it.count ? "  ×" + it.count : ""), x0 + 68, y + 58);
-          y += 88;
-        }
+      function softBlob(x, y, r, color) {
+        const g = ctx.createRadialGradient(x, y, 0, x, y, r);
+        g.addColorStop(0, color);
+        g.addColorStop(1, "rgba(255,255,255,0)");
+        ctx.fillStyle = g;
+        ctx.beginPath();
+        ctx.arc(x, y, r, 0, Math.PI * 2);
+        ctx.fill();
       }
+      softBlob(140, 90, 220, "rgba(252,213,226,0.55)");
+      softBlob(940, 220, 180, "rgba(184,168,232,0.28)");
+
       function truncate(c, text, maxW) {
         if (c.measureText(text).width <= maxW) return text;
-        let t = text;
+        let t = String(text || "");
         while (t.length > 1 && c.measureText(t + "…").width > maxW) t = t.slice(0, -1);
         return t + "…";
       }
@@ -18589,11 +18570,98 @@ window.buildAndDownloadCardPackZip = async function() {
           im.src = src;
         });
       }
-      await drawCol("求", wantSlice, 56, "#db2777");
-      await drawCol("譲", giveSlice, 560, "#059669");
-      ctx.fillStyle = "rgba(17,24,39,0.45)";
-      ctx.font = "600 20px sans-serif";
-      ctx.fillText("MyBias  ·  非公式ファンサービス", 56, H - 40);
+
+      ctx.fillStyle = "#de587c";
+      ctx.font = "900 46px Quicksand, \"Zen Maru Gothic\", sans-serif";
+      ctx.fillText("MyBias", 48, 70);
+      ctx.fillStyle = "rgba(42,36,48,0.62)";
+      ctx.font = "800 22px \"Zen Maru Gothic\", sans-serif";
+      ctx.fillText(myCardsGroup + " 譲・求リスト", 48, 108);
+      roundRect(ctx, 48, 124, 520, 34, 17);
+      ctx.fillStyle = "rgba(255,255,255,0.85)";
+      ctx.fill();
+      ctx.fillStyle = "rgba(42,36,48,0.55)";
+      ctx.font = "700 14px \"Zen Maru Gothic\", sans-serif";
+      ctx.fillText("求 = 欲しい　／　譲 = 交換できる", 64, 146);
+
+      async function drawCol(title, items, x0, color) {
+        roundRect(ctx, x0, headerH, 168, 32, 16);
+        ctx.fillStyle = color === "#db2777" ? "rgba(219,39,119,0.12)" : "rgba(5,150,105,0.12)";
+        ctx.fill();
+        ctx.fillStyle = color;
+        ctx.font = "800 18px \"Zen Maru Gothic\", sans-serif";
+        ctx.fillText(title + "（" + items.length + "）", x0 + 14, headerH + 22);
+        let y = colTop;
+        for (const it of items) {
+          const boxW = 460, boxH = 66;
+          ctx.save();
+          ctx.shadowColor = "rgba(222,88,124,0.10)";
+          ctx.shadowBlur = 10;
+          ctx.shadowOffsetY = 3;
+          roundRect(ctx, x0, y, boxW, boxH, 16);
+          ctx.fillStyle = "rgba(255,255,255,0.94)";
+          ctx.fill();
+          ctx.restore();
+          if (it.photo) {
+            try {
+              const im = await loadImg(it.photo);
+              ctx.save();
+              roundRect(ctx, x0 + 8, y + 6, 40, 54, 10);
+              ctx.clip();
+              const scale = Math.max(40 / im.width, 54 / im.height);
+              const sw = 40 / scale, sh = 54 / scale;
+              ctx.drawImage(im, (im.width - sw) / 2, (im.height - sh) / 2, sw, sh, x0 + 8, y + 6, 40, 54);
+              ctx.restore();
+            } catch (_) {}
+          }
+          ctx.fillStyle = "#2a2430";
+          ctx.font = "800 18px \"Zen Maru Gothic\", sans-serif";
+          const label = (it.card.member ? String(it.card.member).split(/[ (]/)[0] + " " : "") + (it.card.name || "");
+          ctx.fillText(truncate(ctx, label, 360), x0 + 60, y + 28);
+          ctx.fillStyle = "rgba(42,36,48,0.5)";
+          ctx.font = "700 13px \"Zen Maru Gothic\", sans-serif";
+          ctx.fillText(truncate(ctx, (it.album && it.album.name ? it.album.name : "") + (it.count ? "  ×" + it.count : ""), 360), x0 + 60, y + 50);
+          y += rowH;
+        }
+      }
+      await drawCol("💫 求", wantSlice, 48, "#db2777");
+      await drawCol("💝 譲", giveSlice, 560, "#059669");
+
+      const qrUrl = "https://mybias.jp/";
+      let qrImg = null;
+      try {
+        if (!window.QRCode) {
+          await new Promise((resolve, reject) => {
+            const s = document.createElement("script");
+            s.src = "https://cdn.jsdelivr.net/npm/qrcode@1.5.3/build/qrcode.min.js";
+            s.onload = () => window.QRCode ? resolve() : reject(new Error("no QRCode"));
+            s.onerror = reject;
+            document.head.appendChild(s);
+          });
+        }
+        const dataUrl = await window.QRCode.toDataURL(qrUrl, { width: 180, margin: 1, color: { dark: "#2a2430", light: "#ffffff" } });
+        qrImg = await loadImg(dataUrl);
+      } catch (_) {
+        try { qrImg = await loadImg("https://api.qrserver.com/v1/create-qr-code/?size=180x180&data=" + encodeURIComponent(qrUrl)); } catch (__) {}
+      }
+      roundRect(ctx, 40, H - footerH + 8, W - 80, 124, 26);
+      ctx.fillStyle = "rgba(255,255,255,0.94)";
+      ctx.fill();
+      if (qrImg) {
+        roundRect(ctx, 60, H - footerH + 22, 96, 96, 14);
+        ctx.fillStyle = "#fff";
+        ctx.fill();
+        ctx.drawImage(qrImg, 68, H - footerH + 30, 80, 80);
+      }
+      ctx.fillStyle = "#de587c";
+      ctx.font = "900 26px Quicksand, \"Zen Maru Gothic\", sans-serif";
+      ctx.fillText("MyBias", 180, H - footerH + 54);
+      ctx.fillStyle = "#2a2430";
+      ctx.font = "800 17px \"Zen Maru Gothic\", sans-serif";
+      ctx.fillText("スキャンしてアプリを開く", 180, H - footerH + 86);
+      ctx.fillStyle = "rgba(42,36,48,0.55)";
+      ctx.font = "700 14px Quicksand, sans-serif";
+      ctx.fillText("mybias.jp", 180, H - footerH + 112);
       return canvas.toDataURL("image/png");
     }
 

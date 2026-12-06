@@ -972,6 +972,9 @@
     viewMode = "library";
   };
 
+  const MYBIAS_SHARE_URL = "https://mybias.jp/";
+  let qrCodeLibPromise = null;
+
   function drawRoundedRect(context, x, y, width, height, radius) {
     const r = Math.min(radius, width / 2, height / 2);
     context.beginPath();
@@ -988,9 +991,11 @@
   }
 
   function truncateCanvasText(context, text, maxWidth) {
-    let result = String(text || "");
-    while (result && context.measureText(result).width > maxWidth) result = result.slice(0, -1);
-    return result === text ? result : result.slice(0, -1) + "…";
+    const raw = String(text || "");
+    if (!raw || context.measureText(raw).width <= maxWidth) return raw;
+    let result = raw;
+    while (result.length > 1 && context.measureText(`${result}…`).width > maxWidth) result = result.slice(0, -1);
+    return `${result}…`;
   }
 
   function loadCanvasImage(source) {
@@ -1004,108 +1009,211 @@
     });
   }
 
+  function loadQrCodeLibrary() {
+    if (window.QRCode) return Promise.resolve(window.QRCode);
+    if (qrCodeLibPromise) return qrCodeLibPromise;
+    qrCodeLibPromise = new Promise((resolve, reject) => {
+      const script = document.createElement("script");
+      const timeout = window.setTimeout(() => {
+        script.remove();
+        reject(new Error("QR library timeout"));
+      }, 12000);
+      script.src = "https://cdn.jsdelivr.net/npm/qrcode@1.5.3/build/qrcode.min.js";
+      script.async = true;
+      script.onload = () => {
+        window.clearTimeout(timeout);
+        if (window.QRCode) resolve(window.QRCode);
+        else reject(new Error("QR library missing"));
+      };
+      script.onerror = () => {
+        window.clearTimeout(timeout);
+        script.remove();
+        reject(new Error("QR library failed"));
+      };
+      document.head.appendChild(script);
+    }).catch((error) => {
+      qrCodeLibPromise = null;
+      throw error;
+    });
+    return qrCodeLibPromise;
+  }
+
+  async function createMyBiasQrImage(size) {
+    try {
+      const QRCode = await loadQrCodeLibrary();
+      const dataUrl = await QRCode.toDataURL(MYBIAS_SHARE_URL, {
+        width: size,
+        margin: 1,
+        color: { dark: "#2a2430", light: "#ffffff" }
+      });
+      return loadCanvasImage(dataUrl);
+    } catch (error) {
+      console.warn("Local QR generation failed, using fallback:", error);
+      return loadCanvasImage(`https://api.qrserver.com/v1/create-qr-code/?size=${size}x${size}&data=${encodeURIComponent(MYBIAS_SHARE_URL)}`);
+    }
+  }
+
+  function drawSoftBlob(context, x, y, radius, color) {
+    const gradient = context.createRadialGradient(x, y, 0, x, y, radius);
+    gradient.addColorStop(0, color);
+    gradient.addColorStop(1, "rgba(255,255,255,0)");
+    context.fillStyle = gradient;
+    context.beginPath();
+    context.arc(x, y, radius, 0, Math.PI * 2);
+    context.fill();
+  }
+
+  function drawHeart(context, x, y, size, color) {
+    context.save();
+    context.translate(x, y);
+    context.scale(size / 24, size / 24);
+    context.beginPath();
+    context.moveTo(0, 6);
+    context.bezierCurveTo(0, 0, -12, 0, -12, 8);
+    context.bezierCurveTo(-12, 16, 0, 22, 0, 28);
+    context.bezierCurveTo(0, 22, 12, 16, 12, 8);
+    context.bezierCurveTo(12, 0, 0, 0, 0, 6);
+    context.closePath();
+    context.fillStyle = color;
+    context.fill();
+    context.restore();
+  }
+
+  function drawCoverImage(context, image, x, y, width, height) {
+    const scale = Math.max(width / image.width, height / image.height);
+    const sourceW = width / scale;
+    const sourceH = height / scale;
+    context.drawImage(
+      image,
+      (image.width - sourceW) / 2,
+      (image.height - sourceH) / 2,
+      sourceW,
+      sourceH,
+      x,
+      y,
+      width,
+      height
+    );
+  }
+
   async function drawBinderCard(context, item, x, y, width, height, theme) {
-    drawRoundedRect(context, x, y, width, height, 14);
+    context.save();
+    context.shadowColor = "rgba(222, 88, 124, 0.14)";
+    context.shadowBlur = 16;
+    context.shadowOffsetY = 5;
+    drawRoundedRect(context, x, y, width, height, 22);
     context.fillStyle = "#ffffff";
     context.fill();
-    context.strokeStyle = "rgba(17, 24, 39, .12)";
-    context.lineWidth = 1;
-    context.stroke();
-    const photoX = x + 10;
-    const photoY = y + 10;
-    const photoW = width - 20;
-    const photoH = height - 90;
+    context.restore();
+
+    const inset = 8;
+    const photoX = x + inset;
+    const photoY = y + inset;
+    const photoW = width - inset * 2;
+    const photoH = height - inset * 2;
     const image = item?.image ? await loadCanvasImage(item.image) : null;
+
+    context.save();
+    drawRoundedRect(context, photoX, photoY, photoW, photoH, 16);
+    context.clip();
     if (image) {
-      context.save();
-      drawRoundedRect(context, photoX, photoY, photoW, photoH, 10);
-      context.clip();
-      const scale = Math.max(photoW / image.width, photoH / image.height);
-      const sourceW = photoW / scale;
-      const sourceH = photoH / scale;
-      context.drawImage(
-        image,
-        (image.width - sourceW) / 2,
-        (image.height - sourceH) / 2,
-        sourceW,
-        sourceH,
-        photoX,
-        photoY,
-        photoW,
-        photoH
-      );
-      context.restore();
+      drawCoverImage(context, image, photoX, photoY, photoW, photoH);
     } else {
-      context.fillStyle = "#f3f4f6";
-      drawRoundedRect(context, photoX, photoY, photoW, photoH, 10);
-      context.fill();
-      context.fillStyle = "#9ca3af";
+      const empty = context.createLinearGradient(photoX, photoY, photoX, photoY + photoH);
+      empty.addColorStop(0, "#fff7fb");
+      empty.addColorStop(1, "#f3e8ff");
+      context.fillStyle = empty;
+      context.fillRect(photoX, photoY, photoW, photoH);
+      context.fillStyle = "#c4b5d6";
       context.textAlign = "center";
-      context.font = "700 20px sans-serif";
-      context.fillText(item ? "🃏" : "＋", x + width / 2, photoY + photoH / 2);
-      if (item?.image) context.fillText("写真を読み込めません", x + width / 2, photoY + photoH / 2 + 30);
+      context.font = "800 28px Quicksand, \"Zen Maru Gothic\", sans-serif";
+      context.fillText(item ? "♡" : "＋", x + width / 2, photoY + photoH / 2 - 4);
+      context.font = "700 13px \"Zen Maru Gothic\", sans-serif";
+      context.fillText(item?.image ? "読み込み失敗" : "空きポケット", x + width / 2, photoY + photoH / 2 + 22);
       context.textAlign = "left";
     }
 
     if (item) {
+      const fade = context.createLinearGradient(photoX, photoY + photoH - 72, photoX, photoY + photoH);
+      fade.addColorStop(0, "rgba(42, 36, 48, 0)");
+      fade.addColorStop(1, "rgba(42, 36, 48, 0.72)");
+      context.fillStyle = fade;
+      context.fillRect(photoX, photoY + photoH - 72, photoW, 72);
+    }
+    context.restore();
+
+    if (item) {
       const status = STATUS_LABELS[item.status] || "譲";
-      context.font = "800 16px sans-serif";
-      const badgeWidth = Math.max(54, context.measureText(status).width + 22);
-      drawRoundedRect(context, x + 14, y + 16, badgeWidth, 30, 15);
-      context.fillStyle = item.status === "done" ? "#dc2626" : item.status === "hot" ? "#db2777" : theme.accent;
+      const badgeColor = item.status === "done" ? "#ef4444" : item.status === "hot" ? "#ec4899" : theme.accent;
+      context.font = "800 14px \"Zen Maru Gothic\", sans-serif";
+      const badgeWidth = Math.max(46, context.measureText(status).width + 20);
+      drawRoundedRect(context, photoX + 8, photoY + 8, badgeWidth, 26, 13);
+      context.fillStyle = badgeColor;
       context.fill();
       context.fillStyle = "#ffffff";
-      context.fillText(status, x + 25, y + 37);
-      context.textAlign = "right";
-      context.font = "800 14px sans-serif";
-      context.fillStyle = "#111827";
-      context.fillText(`×${Math.max(1, Number(item.qty) || 1)}`, x + width - 12, y + height - 12);
+      context.fillText(status, photoX + 18, photoY + 26);
+
+      context.font = "800 13px \"Zen Maru Gothic\", sans-serif";
+      const qty = `×${Math.max(1, Number(item.qty) || 1)}`;
+      const qtyWidth = Math.max(34, context.measureText(qty).width + 16);
+      drawRoundedRect(context, photoX + photoW - qtyWidth - 8, photoY + 8, qtyWidth, 26, 13);
+      context.fillStyle = "rgba(255,255,255,0.92)";
+      context.fill();
+      context.fillStyle = "#2a2430";
+      context.textAlign = "center";
+      context.fillText(qty, photoX + photoW - qtyWidth / 2 - 8, photoY + 26);
       context.textAlign = "left";
-      context.font = "700 17px sans-serif";
-      context.fillStyle = "#111827";
-      context.fillText(truncateCanvasText(context, item.title || "トレカ", width - 28), x + 12, y + height - 45);
+
+      context.fillStyle = "#ffffff";
+      context.font = "800 15px \"Zen Maru Gothic\", sans-serif";
+      context.fillText(
+        truncateCanvasText(context, item.title || "トレカ", photoW - 20),
+        photoX + 10,
+        photoY + photoH - 16
+      );
+
       if (item.status === "done") {
         context.save();
         context.translate(x + width / 2, y + height / 2);
-        context.rotate(-0.2);
-        drawRoundedRect(context, -42, -20, 84, 40, 6);
-        context.fillStyle = "rgba(255,255,255,.82)";
+        context.rotate(-0.18);
+        drawRoundedRect(context, -40, -18, 80, 36, 10);
+        context.fillStyle = "rgba(255,255,255,.9)";
         context.fill();
-        context.strokeStyle = "#dc2626";
+        context.strokeStyle = "#ef4444";
         context.lineWidth = 3;
         context.stroke();
-        context.fillStyle = "#dc2626";
-        context.font = "900 24px sans-serif";
+        context.fillStyle = "#ef4444";
+        context.font = "900 22px \"Zen Maru Gothic\", sans-serif";
         context.textAlign = "center";
-        context.fillText("済", 0, 9);
+        context.fillText("済", 0, 8);
         context.restore();
         context.textAlign = "left";
       }
-    } else {
-      context.fillStyle = "#6b7280";
-      context.font = "600 14px sans-serif";
-      context.textAlign = "center";
-      context.fillText("＋ 追加", x + width / 2, y + height - 18);
-      context.textAlign = "left";
     }
     return !!(item?.image && !image);
   }
 
-  async function drawGridSection(context, kind, startY, cellHeight, theme) {
-    const title = kind === "give" ? "譲（手持ち・交換可）" : "求（ウィッシュリスト）";
+  async function drawGridSection(context, kind, startY, cellHeight, theme, canvasWidth) {
+    const title = kind === "give" ? "💝 譲リスト" : "💫 求リスト";
     const entries = currentPageItems(kind);
+    const left = 36;
+    const gap = 14;
+    const gridWidth = canvasWidth - left * 2;
+    const width = (gridWidth - gap * 2) / 3;
+
+    drawRoundedRect(context, left, startY, 168, 34, 17);
+    context.fillStyle = kind === "give" ? "rgba(222, 88, 124, 0.14)" : "rgba(184, 168, 232, 0.22)";
+    context.fill();
     context.fillStyle = theme.accent;
-    context.font = "900 26px sans-serif";
-    context.fillText(title, 48, startY + 25);
-    context.fillStyle = "#6b7280";
-    context.font = "600 15px sans-serif";
+    context.font = "800 18px \"Zen Maru Gothic\", sans-serif";
+    context.fillText(title, left + 14, startY + 23);
+    context.fillStyle = "rgba(42, 36, 48, 0.55)";
+    context.font = "700 13px \"Zen Maru Gothic\", sans-serif";
     context.textAlign = "right";
-    context.fillText(`${data.pages[kind] + 1}ページ / ${data.lists[kind].filter(Boolean).length}枚`, 1032, startY + 24);
+    context.fillText(`${data.pages[kind] + 1}P / ${data.lists[kind].filter(Boolean).length}枚`, canvasWidth - left, startY + 23);
     context.textAlign = "left";
-    const left = 44;
-    const gap = 16;
-    const width = (992 - gap * 2) / 3;
-    const top = startY + 42;
+
+    const top = startY + 46;
     let missingImages = 0;
     for (let index = 0; index < PAGE_SIZE; index++) {
       const row = Math.floor(index / 3);
@@ -1117,10 +1225,44 @@
     return { bottom: top + 3 * cellHeight + 2 * gap, missingImages };
   }
 
+  async function drawExportFooter(context, width, height, theme) {
+    const footerTop = height - 156;
+    drawRoundedRect(context, 28, footerTop, width - 56, 128, 28);
+    context.fillStyle = "rgba(255,255,255,0.92)";
+    context.fill();
+    context.strokeStyle = "rgba(222, 88, 124, 0.16)";
+    context.lineWidth = 1.5;
+    context.stroke();
+
+    const qrSize = 96;
+    const qrImage = await createMyBiasQrImage(Math.round(qrSize * 2));
+    const qrX = 48;
+    const qrY = footerTop + 16;
+    drawRoundedRect(context, qrX - 4, qrY - 4, qrSize + 8, qrSize + 8, 14);
+    context.fillStyle = "#ffffff";
+    context.fill();
+    if (qrImage) context.drawImage(qrImage, qrX, qrY, qrSize, qrSize);
+
+    context.fillStyle = theme.accent;
+    context.font = "900 26px Quicksand, \"Zen Maru Gothic\", sans-serif";
+    context.fillText("MyBias", qrX + qrSize + 22, footerTop + 46);
+    drawHeart(context, qrX + qrSize + 148, footerTop + 34, 16, "rgba(222, 88, 124, 0.9)");
+    context.fillStyle = "#2a2430";
+    context.font = "800 18px \"Zen Maru Gothic\", sans-serif";
+    context.fillText("スキャンしてアプリを開く", qrX + qrSize + 22, footerTop + 78);
+    context.fillStyle = "rgba(42, 36, 48, 0.58)";
+    context.font = "700 15px Quicksand, sans-serif";
+    context.fillText(MYBIAS_SHARE_URL.replace(/^https:\/\//, ""), qrX + qrSize + 22, footerTop + 104);
+  }
+
   async function createExportBlob() {
     const combined = data.mode === "combined";
     const width = 1080;
-    const height = combined ? 2280 : 1460;
+    const headerH = 150;
+    const footerReserve = 168;
+    const sectionLabel = 46;
+    const gap = 14;
+    const height = combined ? 1920 : 1350;
     const scale = 1.5;
     const canvas = document.createElement("canvas");
     canvas.width = Math.round(width * scale);
@@ -1129,34 +1271,50 @@
     if (!context) throw new Error("画像キャンバスを作成できません");
     context.scale(scale, scale);
     const theme = THEMES[data.theme] || THEMES.white;
-    context.fillStyle = theme.background;
-    context.fillRect(0, 0, width, height);
-    context.fillStyle = theme.accent;
-    context.font = "900 34px sans-serif";
-    context.fillText("MyBias", 48, 56);
-    context.fillStyle = "#6b7280";
-    context.font = "600 18px sans-serif";
-    context.fillText(username(), 50, 90);
-    context.fillStyle = "#111827";
-    context.font = "900 30px sans-serif";
-    context.fillText(truncateCanvasText(context, data.title, 980), 48, 142);
-    context.fillStyle = "#6b7280";
-    context.font = "600 15px sans-serif";
-    context.fillText(`${data.group || "ILLIT"}  ·  K-POP COLLECTION`, 50, 172);
 
+    const background = context.createLinearGradient(0, 0, width, height);
+    background.addColorStop(0, theme.coverA || "#fff5f8");
+    background.addColorStop(0.55, theme.background || "#ffffff");
+    background.addColorStop(1, theme.panel || "#fffafd");
+    context.fillStyle = background;
+    context.fillRect(0, 0, width, height);
+    drawSoftBlob(context, 120, 80, 220, "rgba(252, 213, 226, 0.55)");
+    drawSoftBlob(context, width - 80, 180, 180, "rgba(184, 168, 232, 0.28)");
+    drawSoftBlob(context, 180, height - 220, 200, "rgba(222, 88, 124, 0.10)");
+
+    context.fillStyle = theme.accent;
+    context.font = "900 40px Quicksand, \"Zen Maru Gothic\", sans-serif";
+    context.fillText("MyBias", 44, 58);
+    drawHeart(context, 188, 40, 18, "rgba(222, 88, 124, 0.95)");
+    context.fillStyle = "rgba(42, 36, 48, 0.62)";
+    context.font = "700 16px \"Zen Maru Gothic\", sans-serif";
+    context.fillText(`@${truncateCanvasText(context, username(), 420)}`, 46, 86);
+
+    drawRoundedRect(context, 40, 104, width - 80, 42, 21);
+    context.fillStyle = "rgba(255,255,255,0.82)";
+    context.fill();
+    context.fillStyle = "#2a2430";
+    context.font = "800 20px \"Zen Maru Gothic\", sans-serif";
+    context.fillText(truncateCanvasText(context, data.title || "交換リスト", width - 140), 58, 132);
+    context.fillStyle = "rgba(42, 36, 48, 0.5)";
+    context.font = "700 13px Quicksand, sans-serif";
+    context.textAlign = "right";
+    context.fillText(`${data.group || "ILLIT"}`, width - 58, 131);
+    context.textAlign = "left";
+
+    const usable = height - headerH - footerReserve;
     let missingImages = 0;
     if (combined) {
-      missingImages += (await drawGridSection(context, "give", 198, 270, theme)).missingImages;
-      missingImages += (await drawGridSection(context, "want", 1110, 270, theme)).missingImages;
+      const sectionUsable = (usable - 18) / 2;
+      const cellHeight = Math.floor((sectionUsable - sectionLabel - gap * 2) / 3);
+      missingImages += (await drawGridSection(context, "give", headerH, cellHeight, theme, width)).missingImages;
+      missingImages += (await drawGridSection(context, "want", headerH + sectionUsable + 18, cellHeight, theme, width)).missingImages;
     } else {
-      missingImages += (await drawGridSection(context, data.mode, 205, 340, theme)).missingImages;
+      const cellHeight = Math.floor((usable - sectionLabel - gap * 2) / 3);
+      missingImages += (await drawGridSection(context, data.mode, headerH, cellHeight, theme, width)).missingImages;
     }
 
-    context.textAlign = "right";
-    context.fillStyle = "rgba(17, 24, 39, .68)";
-    context.font = "700 14px sans-serif";
-    context.fillText(`Created with MyBias  ·  ID: ${uid().slice(0, 18)}`, width - 48, height - 24);
-    context.textAlign = "left";
+    await drawExportFooter(context, width, height, theme);
     return new Promise((resolve, reject) => {
       canvas.toBlob((blob) => blob ? resolve({ blob, missingImages }) : reject(new Error("PNG画像を書き出せませんでした")), "image/png");
     });
