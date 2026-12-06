@@ -122,10 +122,51 @@
     "toast.saved": { ja: "保存しました", en: "Saved", ko: "저장했어요" },
     "toast.failed": { ja: "失敗しました", en: "Something went wrong", ko: "실패했어요" },
     "toast.copied": { ja: "コピーしました", en: "Copied", ko: "복사했어요" },
-    "toast.langChanged": { ja: "表示言語を切り替えました", en: "Language updated", ko: "표시 언어를 바꿨어요" }
+    "toast.langChanged": { ja: "表示言語を切り替えました", en: "Language updated", ko: "표시 언어를 바꿨어요" },
+
+    "filter.all": { ja: "すべて", en: "All", ko: "전체" },
+    "filter.exchange": { ja: "交換", en: "Trade", ko: "교환" },
+    "filter.sell": { ja: "譲渡", en: "WTS", ko: "양도" },
+    "filter.buy": { ja: "買取", en: "WTB", ko: "구매" },
+    "filter.group": { ja: "共同購入", en: "Group Order", ko: "공동구매" },
+    "filter.trading": { ja: "取引中", en: "In trade", ko: "거래중" },
+    "filter.done": { ja: "完了", en: "Done", ko: "완료" },
+    "filter.favorites": { ja: "お気に入り", en: "Favorites", ko: "즐겨찾기" },
+    "filter.newest": { ja: "新着順", en: "Newest", ko: "최신순" },
+    "filter.popular": { ja: "人気順", en: "Popular", ko: "인기순" },
+    "filter.random": { ja: "ランダム順", en: "Random", ko: "랜덤순" },
+    "filter.recommended": { ja: "おすすめ順", en: "Recommended", ko: "추천순" },
+    "status.open": { ja: "募集中", en: "Open", ko: "모집중" },
+    "status.inProgress": { ja: "取引進行中", en: "In progress", ko: "거래 진행중" },
+    "status.awaitShip": { ja: "発送待ち", en: "Awaiting shipment", ko: "발송 대기" },
+    "status.awaitReceipt": { ja: "受取評価待ち", en: "Awaiting receipt review", ko: "수령 평가 대기" },
+    "status.complete": { ja: "取引完了", en: "Trade complete", ko: "거래 완료" },
+    "status.cancelled": { ja: "キャンセル", en: "Cancelled", ko: "취소" },
+    "cat.enclosed": { ja: "封入", en: "Album inclusion", ko: "봉입" },
+    "cat.store": { ja: "店舗特典", en: "Store benefit", ko: "매장 특전" },
+    "cat.lucky_draw": { ja: "ラキドロ", en: "Lucky draw", ko: "럭키드로우" },
+    "cat.pob": { ja: "POB", en: "POB", ko: "POB" },
+    "cat.event": { ja: "イベント・ライブ", en: "Event / live", ko: "이벤트·라이브" },
+    "cat.venue": { ja: "会場限定", en: "Venue exclusive", ko: "현장 한정" },
+    "cat.other": { ja: "その他", en: "Other", ko: "기타" },
+    "empty.noPosts": { ja: "まだ投稿がありません", en: "No posts yet", ko: "아직 게시물이 없어요" },
+    "empty.noLikes": { ja: "いいねした募集はありません。", en: "No liked listings yet.", ko: "좋아요한 모집글이 없어요." },
+    "ph.title": { ja: "タイトルを入力", en: "Enter a title", ko: "제목을 입력" },
+    "ph.search": { ja: "検索...", en: "Search...", ko: "검색..." }
   };
 
+  const PHRASES = window.__I18N_PHRASES || {};
+  const PHRASE_BY_ANY = new Map();
+  Object.keys(PHRASES).forEach((ja) => {
+    const entry = PHRASES[ja];
+    ["ja", "en", "ko"].forEach((lang) => {
+      const val = String(entry[lang] || "").trim();
+      if (val) PHRASE_BY_ANY.set(val, entry);
+    });
+  });
+
   let currentLang = "ja";
+  let phraseKeysSorted = Object.keys(PHRASES).sort((a, b) => b.length - a.length);
 
   function normalizeLang(raw) {
     const value = String(raw || "").trim().toLowerCase();
@@ -146,15 +187,65 @@
     return "en";
   }
 
-  function t(key, vars) {
-    const entry = DICT[key];
-    let text = (entry && (entry[currentLang] || entry.ja || entry.en)) || key;
+  function interpolate(text, vars) {
+    let out = String(text);
     if (vars && typeof vars === "object") {
       Object.keys(vars).forEach((name) => {
-        text = text.replace(new RegExp("\\{" + name + "\\}", "g"), String(vars[name]));
+        out = out.replace(new RegExp("\\{" + name + "\\}", "g"), String(vars[name]));
       });
     }
-    return text;
+    return out;
+  }
+
+  function hasFullDictParity() {
+    return Object.keys(DICT).filter((key) => {
+      const e = DICT[key];
+      return !e || e.ja == null || e.en == null || e.ko == null;
+    });
+  }
+
+  function hasFullPhraseParity() {
+    return Object.keys(PHRASES).filter((key) => {
+      const e = PHRASES[key];
+      return !e || e.ja == null || e.en == null || e.ko == null;
+    });
+  }
+
+  function tr(text) {
+    if (text == null) return text;
+    const raw = String(text);
+    if (!raw) return raw;
+    if (DICT[raw] && DICT[raw][currentLang] != null) return DICT[raw][currentLang];
+    const trimmed = raw.trim();
+    const entry = PHRASES[trimmed] || PHRASE_BY_ANY.get(trimmed) || PHRASE_BY_ANY.get(raw);
+    if (entry && entry[currentLang] != null) {
+      if (raw !== trimmed) {
+        const lead = raw.match(/^\s*/)[0];
+        const trail = raw.match(/\s*$/)[0];
+        return lead + entry[currentLang] + trail;
+      }
+      return entry[currentLang];
+    }
+    if (raw.includes("\n")) return raw.split("\n").map(tr).join("\n");
+    if (currentLang === "ja") return raw;
+    let out = raw;
+    for (let i = 0; i < phraseKeysSorted.length; i++) {
+      const ja = phraseKeysSorted[i];
+      if (ja.length < 2 || out.indexOf(ja) === -1) continue;
+      const rep = PHRASES[ja][currentLang];
+      if (rep == null) continue;
+      out = out.split(ja).join(rep);
+    }
+    return out;
+  }
+
+  function t(key, vars) {
+    const entry = DICT[key];
+    if (entry) {
+      const text = entry[currentLang] != null ? entry[currentLang] : (entry.en != null ? entry.en : entry.ja);
+      return interpolate(text, vars);
+    }
+    return interpolate(tr(key), vars);
   }
 
   function applyNode(node) {
@@ -173,9 +264,60 @@
     if (title) node.setAttribute("title", t(title));
   }
 
-  function applyI18n(root) {
+  function localizeAttributes(el) {
+    if (!el || el.nodeType !== 1) return;
+    ["placeholder", "aria-label", "title"].forEach((attr) => {
+      if (!el.hasAttribute(attr)) return;
+      const cur = el.getAttribute(attr);
+      if (!cur) return;
+      const next = tr(cur);
+      if (next !== cur) el.setAttribute(attr, next);
+    });
+    if (el.childNodes.length === 1 && el.childNodes[0].nodeType === 3) {
+      const cur = el.childNodes[0].nodeValue;
+      const next = tr(cur);
+      if (next !== cur) el.childNodes[0].nodeValue = next;
+    }
+  }
+
+  function localizeDom(root) {
     const scope = root && root.querySelectorAll ? root : document;
     scope.querySelectorAll("[data-i18n], [data-i18n-placeholder], [data-i18n-aria], [data-i18n-title]").forEach(applyNode);
+    const walkerRoot = scope.body || (scope.nodeType === 1 ? scope : document.body);
+    if (!walkerRoot || !walkerRoot.querySelectorAll) return;
+    walkerRoot.querySelectorAll("input, textarea, button, a, label, option, span, p, h1, h2, h3, h4, li, div, th, td, dt, dd, strong, b, small, select").forEach(localizeAttributes);
+    try {
+      const walker = document.createTreeWalker(walkerRoot, NodeFilter.SHOW_TEXT, {
+        acceptNode(node) {
+          if (!node || !node.nodeValue) return NodeFilter.FILTER_REJECT;
+          const parent = node.parentElement;
+          if (!parent) return NodeFilter.FILTER_REJECT;
+          const tag = parent.tagName;
+          if (tag === "SCRIPT" || tag === "STYLE" || tag === "NOSCRIPT" || tag === "TEXTAREA" || tag === "CODE" || tag === "PRE") {
+            return NodeFilter.FILTER_REJECT;
+          }
+          if (parent.closest && parent.closest("[data-i18n-ugc], .i18n-ugc-result, #detail-desc-box, #detail-item-title, #detail-give, #detail-want, .room-message-bubble")) {
+            return NodeFilter.FILTER_REJECT;
+          }
+          const trimmed = node.nodeValue.trim();
+          if (!trimmed) return NodeFilter.FILTER_REJECT;
+          if (PHRASES[trimmed] || PHRASE_BY_ANY.has(trimmed) || /[\u3040-\u30ff\u3400-\u9fff]/.test(node.nodeValue)) {
+            return NodeFilter.FILTER_ACCEPT;
+          }
+          return NodeFilter.FILTER_REJECT;
+        }
+      });
+      const nodes = [];
+      while (walker.nextNode()) nodes.push(walker.currentNode);
+      nodes.forEach((node) => {
+        const next = tr(node.nodeValue);
+        if (next !== node.nodeValue) node.nodeValue = next;
+      });
+    } catch (_) {}
+  }
+
+  function applyI18n(root) {
+    localizeDom(root);
     document.documentElement.lang = currentLang === "ja" ? "ja" : (currentLang === "ko" ? "ko" : "en");
     document.querySelectorAll(".i18n-switcher-btn").forEach((btn) => {
       btn.classList.toggle("is-active", btn.getAttribute("data-lang") === currentLang);
@@ -248,7 +390,6 @@
 
   async function translateText(text, targetLang) {
     const target = normalizeLang(targetLang) || currentLang;
-    const source = "auto";
     const input = String(text || "").trim();
     if (!input) return "";
     const parts = chunkText(input, 450);
@@ -256,7 +397,7 @@
     for (const part of parts) {
       const params = new URLSearchParams({
         q: part,
-        langpair: source + "|" + target,
+        langpair: "auto|" + target,
         de: "i18n@mybias.jp"
       });
       const res = await fetch("https://api.mymemory.translated.net/get?" + params.toString(), { cache: "no-store" });
@@ -353,6 +494,23 @@
     document.querySelectorAll("[data-i18n-ugc]").forEach(ensureTranslateUi);
   }
 
+  function patchRuntimeHelpers() {
+    if (typeof window.showToast === "function" && !window.showToast.__i18nWrapped) {
+      const origToast = window.showToast;
+      window.showToast = function (message, type) {
+        return origToast.call(this, tr(message), type);
+      };
+      window.showToast.__i18nWrapped = true;
+    }
+    if (typeof window.appConfirm === "function" && !window.appConfirm.__i18nWrapped) {
+      const origConfirm = window.appConfirm;
+      window.appConfirm = function (message, okLabel, danger) {
+        return origConfirm.call(this, tr(message), okLabel ? tr(okLabel) : okLabel, danger);
+      };
+      window.appConfirm.__i18nWrapped = true;
+    }
+  }
+
   function bind() {
     document.addEventListener("click", (event) => {
       const btn = event.target instanceof Element ? event.target.closest(".i18n-switcher-btn[data-lang]") : null;
@@ -369,6 +527,7 @@
     ensureSwitchers();
     applyI18n(document);
     decorateUserGeneratedText();
+    patchRuntimeHelpers();
   }
 
   if (document.readyState === "loading") document.addEventListener("DOMContentLoaded", boot);
@@ -378,9 +537,10 @@
     ensureSwitchers();
     applyI18n(document);
     decorateUserGeneratedText();
+    patchRuntimeHelpers();
   });
+  setInterval(patchRuntimeHelpers, 1500);
 
-  // Re-decorate dynamically inserted UGC nodes
   try {
     const observer = new MutationObserver((mutations) => {
       mutations.forEach((mutation) => {
@@ -389,24 +549,39 @@
           if (node.matches && node.matches("[data-i18n-ugc]")) ensureTranslateUi(node);
           node.querySelectorAll && node.querySelectorAll("[data-i18n-ugc]").forEach(ensureTranslateUi);
           node.querySelectorAll && node.querySelectorAll("[data-i18n], [data-i18n-placeholder], [data-i18n-aria], [data-i18n-title]").forEach(applyNode);
+          localizeAttributes(node);
         });
       });
+      if (!window.__i18nDomScheduled) {
+        window.__i18nDomScheduled = true;
+        requestAnimationFrame(() => {
+          window.__i18nDomScheduled = false;
+          localizeDom(document);
+          patchRuntimeHelpers();
+        });
+      }
     });
     observer.observe(document.documentElement, { childList: true, subtree: true });
   } catch (_) {}
 
   window.MyBiasI18n = {
     t,
+    tr,
     setLanguage,
     getLanguage: () => currentLang,
     applyI18n,
+    localizeDom,
     translateText,
     ensureTranslateUi,
     bindUgcText,
     DICT,
-    LANGS
+    PHRASES,
+    LANGS,
+    hasFullDictParity,
+    hasFullPhraseParity
   };
   window.t = t;
+  window.tr = tr;
   window.setAppLanguage = setLanguage;
   window.getAppLanguage = () => currentLang;
 })();
