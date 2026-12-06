@@ -71,6 +71,7 @@
     "binder.missingOnly": { ja: "未所持のみ", en: "Missing only", ko: "미보유만" },
     "binder.listingOnly": { ja: "出品ありのみ", en: "Listed only", ko: "판매글만" },
     "binder.addCard": { ja: "＋ トレカを追加", en: "+ Add photocard", ko: "+ 포카 추가" },
+    "binder.registerOwn": { ja: "自分のトレカを登録", en: "Register your card", ko: "내 포카 등록" },
     "binder.ranking": { ja: "所持トレカ数ランキング", en: "Owned PC ranking", ko: "보유 포카 수 랭킹" },
     "binder.refresh": { ja: "更新", en: "Refresh", ko: "새로고침" },
     "binder.publicCollection": { ja: "コレクションを他のユーザーに公開する", en: "Make my catalog public", ko: "도감을 다른 유저에게 공개" },

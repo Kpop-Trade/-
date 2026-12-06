@@ -19929,6 +19929,14 @@ window.buildAndDownloadCardPackZip = async function() {
     });
 
     // カード1枚分のHTMLを純粋関数として構築（他カード再生成を避けるための単位）
+    function buildMyCardsAddPocketHtml() {
+      const label = (window.t && window.t("binder.registerOwn")) || "自分のトレカを登録";
+      return `<button type="button" data-mycards-add-slot="1" class="binder-pocket is-add-slot" aria-label="${escapeHtml(label)}">
+        <span class="mycards-add-slot-plus" aria-hidden="true">＋</span>
+        <span class="mycards-add-slot-label">${escapeHtml(label)}</span>
+      </button>`;
+    }
+
     function buildMyCardsPocketHtml(c, listingCardIds) {
       const st = getCardStatus(c.id);
       const count = getCardCount(c.id);
@@ -20117,6 +20125,12 @@ window.buildAndDownloadCardPackZip = async function() {
       if (!el.dataset.cardTapBound) {
         // イベント委譲でハンドラを1回だけ束縛（useCallback 相当）
         el.addEventListener("click", event => {
+          const addSlot = event.target instanceof Element ? event.target.closest("[data-mycards-add-slot]") : null;
+          if (addSlot && el.contains(addSlot)) {
+            event.preventDefault();
+            if (typeof window.openAddCustomCard === "function") window.openAddCustomCard();
+            return;
+          }
           const target = event.target instanceof Element ? event.target.closest("[data-my-toreca-id]") : null;
           if (!target || !el.contains(target)) return;
           event.preventDefault();
@@ -20136,18 +20150,25 @@ window.buildAndDownloadCardPackZip = async function() {
       if (cards.length === 0) {
         if (!opts.preserveLimit) myCardsVisibleCount = MY_CARDS_PAGE_SIZE;
         disconnectMyCardsLoadMoreObserver();
+        const addPocket = buildMyCardsAddPocketHtml();
         if (selectedItunesAlbum) {
           const art = escapeHtml(selectedItunesAlbum.artworkUrl || "");
           const title = escapeHtml(selectedItunesAlbum.localAlbumName || selectedItunesAlbum.collectionName || "アルバム");
-          el.innerHTML = `<div class="binder-sheet"><div class="itunes-album-empty-hero">
-            ${art ? `<img src="${art}" alt="${title}">` : ""}
-            <h3>${title}</h3>
-            <p>このアルバムのトレカ写真はまだ登録されていません。<br>最初の1枚を追加して図鑑を育てましょう。</p>
-            <button type="button" class="itunes-album-empty-cta" onclick="window.openAddCustomCardFromItunesAlbum && window.openAddCustomCardFromItunesAlbum()">＋ 写真を追加</button>
-          </div></div>`;
+          el.innerHTML = `<div class="binder-sheet">
+            <div class="itunes-album-empty-hero">
+              ${art ? `<img src="${art}" alt="${title}">` : ""}
+              <h3>${title}</h3>
+              <p>このアルバムのトレカ写真はまだ登録されていません。<br>最初の枠から自分のトレカを登録しましょう。</p>
+            </div>
+            <div class="binder-grid">${addPocket}</div>
+          </div>`;
           return;
         }
-        el.innerHTML = `<div class="binder-sheet"><p class="text-sm font-bold text-gray-800 text-center pt-8">${escapeHtml(myCardsGroup)}</p><p class="text-xs text-gray-500 text-center py-4">このグループのトレカはまだありません。<br>下の「＋ トレカを追加」から追加できます。</p></div>`;
+        el.innerHTML = `<div class="binder-sheet">
+          <p class="text-sm font-bold text-gray-800 text-center pt-4">${escapeHtml(myCardsGroup)}</p>
+          <p class="text-xs text-gray-500 text-center py-3">このグループのトレカはまだありません。<br>1枚目の枠から自分のトレカを登録できます。</p>
+          <div class="binder-grid">${addPocket}</div>
+        </div>`;
         return;
       }
 
@@ -20160,6 +20181,7 @@ window.buildAndDownloadCardPackZip = async function() {
 
       const visible = cards.slice(0, myCardsVisibleCount);
       const hasMore = myCardsVisibleCount < cards.length;
+      const addPocketHtml = buildMyCardsAddPocketHtml();
       const pocketsHtml = visible.map(c => buildMyCardsPocketHtml(c, listingCardIds)).join("");
       const moreHtml = hasMore
         ? `<div class="mycards-load-more-wrap" style="display:flex;flex-direction:column;align-items:center;gap:8px;padding:12px 0 4px">
@@ -20172,6 +20194,9 @@ window.buildAndDownloadCardPackZip = async function() {
         const grid = el.querySelector(".binder-grid");
         const meta = el.querySelector("[data-mycards-meta]");
         if (grid && meta) {
+          if (!grid.querySelector("[data-mycards-add-slot]")) {
+            grid.insertAdjacentHTML("afterbegin", addPocketHtml);
+          }
           const existingIds = new Set(Array.from(grid.querySelectorAll("[data-card-id]")).map((node) => node.getAttribute("data-card-id")));
           const frag = document.createDocumentFragment();
           const tmp = document.createElement("div");
@@ -20208,7 +20233,7 @@ window.buildAndDownloadCardPackZip = async function() {
           <span class="text-[10px] font-normal text-gray-500">タップで拡大</span>
         </div>
         <div class="binder-grid">
-          ${pocketsHtml}
+          ${addPocketHtml}${pocketsHtml}
         </div>
         ${moreHtml}
       </div>`;
