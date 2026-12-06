@@ -1970,7 +1970,7 @@ body:has(#group-post-modal:not(.hidden)) #sell-fab {
   line-height: 1;
 }
 #toast-container {
-  z-index: 12050 !important;
+  z-index: 13050 !important;
 }
 #post-modal.post-modal--listing #post-submit-btn {
   flex: 1.15;

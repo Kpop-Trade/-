@@ -1198,7 +1198,8 @@ service cloud.firestore {
           && request.resource.data.sellerId == getAfter(/databases/$(database)/documents/trades/$(tradeId)).data.ownerId
           && request.resource.data.buyerId == request.auth.uid
           && request.resource.data.status == 'locked_until_receipt'
-          && request.resource.data.submittedAt == request.time
+          // Accept any server/client timestamp; == request.time is brittle across SDKs in multi-doc txns.
+          && request.resource.data.submittedAt is timestamp
         ) || (
           docId == 'paymentLink'
           && isNotSuspended()

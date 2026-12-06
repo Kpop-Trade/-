@@ -766,7 +766,10 @@ function postsEmptyHtml(msg, hint, extraClass = "") {
       if (!link || link.length > 2048) return "";
       try {
         const parsed = new URL(link);
-        return parsed.protocol === "https:" && parsed.hostname && !parsed.username && !parsed.password ? link : "";
+        if (parsed.protocol !== "https:" || !parsed.hostname || parsed.username || parsed.password) return "";
+        // Normalize so Firestore rules (`^https://...`) always see lowercase protocol.
+        const normalized = parsed.href;
+        return normalized.length <= 2048 ? normalized : "";
       } catch {
         return "";
       }
@@ -9868,11 +9871,15 @@ window.renderHomeThemeSections = function(entries, cardHtmlById) {
         submit.textContent = "購入確定中…";
       }
       try {
-        await window.applyToPost(index, { buyerPaymentLink: link });
-        window.closePurchasePaymentLinkModal();
+        const ok = await window.applyToPost(index, { buyerPaymentLink: link });
+        // Only close after a real success. Soft failures return false and keep the modal open.
+        if (ok) window.closePurchasePaymentLinkModal();
       } catch (error) {
         console.error("submitPurchaseWithPaymentLink failed:", error);
-        showToast("購入を確定できませんでした。時間をおいて再度お試しください。", "error");
+        const detail = error?.code || error?.message || "";
+        showToast(detail
+          ? `購入を確定できませんでした（${detail}）。時間をおいて再度お試しください。`
+          : "購入を確定できませんでした。時間をおいて再度お試しください。", "error");
       } finally {
         window._purchasePaymentLinkSubmitting = false;
         if (submit && document.getElementById("purchase-payment-link-modal") &&
@@ -10397,32 +10404,35 @@ window.renderHomeThemeSections = function(entries, cardHtmlById) {
     };
 
     window.applyToPost = async function(index, purchaseOptions = {}) {
-      if (applyingToPost) return;
+      if (applyingToPost) return false;
       const exchangeSubmission = pendingExchangeSubmission && pendingExchangeSubmission.index === index ? pendingExchangeSubmission : null;
       pendingExchangeSubmission = null;
       if (typeof checkCancelAccountLock === "function" && checkCancelAccountLock()) {
         showToast("いまは購入できません（キャンセル制限中）", "error");
-        return;
+        return false;
       }
       const p = allPosts[index];
       if (!currentUser) {
         showToast("購入にはログインが必要です", "info");
-        return;
+        return false;
       }
       if (!p || !p.userId) {
         showToast("出品情報を読み込めませんでした。画面を更新して再度お試しください。", "error");
-        return;
+        return false;
       }
-      if (!requireShippingInfo()) return;
-      if (p.kind === "group") return joinGroup(index);
-      if (!(await checkDeviceLock())) return;
+      if (!requireShippingInfo()) return false;
+      if (p.kind === "group") {
+        await joinGroup(index);
+        return false;
+      }
+      if (!(await checkDeviceLock())) return false;
       const needsBuyerSubmittedPaymentLink = !!p.isSell && p.paymentMethod === "payment_link";
       const buyerPaymentLink = needsBuyerSubmittedPaymentLink
         ? parseHttpsPaymentLink(purchaseOptions.buyerPaymentLink)
         : "";
       if (needsBuyerSubmittedPaymentLink && !buyerPaymentLink) {
         showToast("購入確定には有効なHTTPS決済リンクが必要です", "error");
-        return;
+        return false;
       }
 
       if (p.isBulk && Array.isArray(p.bulkSlots) && p.bulkSlots.length > 0) {
@@ -10432,7 +10442,7 @@ window.renderHomeThemeSections = function(entries, cardHtmlById) {
               else if (typeof applyTrade === "function") applyTrade(index);
             };
             window.openBulkSelectModal(p);
-            return;
+            return false;
           }
         }
         const __chosenBulkSlotIds = window.__pendingBulkSlotIds || null;
@@ -10442,12 +10452,12 @@ window.renderHomeThemeSections = function(entries, cardHtmlById) {
         showToast("すでに取引ルームがあります", "info");
         closeDetailModal();
         openTrade(existing.id);
-        return;
+        return true;
       }
       const normalExchange = isStandardExchangePost(p);
       if (normalExchange && !exchangeSubmission) {
         openExchangeApplyModal(index);
-        return;
+        return false;
       }
 
       applyingToPost = true;
@@ -10541,12 +10551,15 @@ window.renderHomeThemeSections = function(entries, cardHtmlById) {
       } catch (claimErr) {
         if (claimErr && (claimErr.message === "notactive" || claimErr.message === "notfound")) {
           showToast("この出品はすでに取引中、または終了しています", "error");
-          return;
+          return false;
         }
         if (isDirectSale) {
           console.error("sale purchase transaction failed:", claimErr);
-          showToast("購入を確定できませんでした。時間をおいて再度お試しください。", "error");
-          return;
+          const detail = claimErr?.code || claimErr?.message || "";
+          showToast(detail
+            ? `購入を確定できませんでした（${detail}）。時間をおいて再度お試しください。`
+            : "購入を確定できませんでした。時間をおいて再度お試しください。", "error");
+          return false;
         }
         console.warn("post claim failed:", claimErr?.code || claimErr); // 権限などは従来どおり続行
       }
@@ -10612,7 +10625,13 @@ window.renderHomeThemeSections = function(entries, cardHtmlById) {
         closeDetailModal();
         if (normalExchange) closeExchangeApplyModal(true);
         openTrade(ref.id);
-        showToast(normalExchange ? "交換を申し込みました。出品者の合意をお待ちください。" : "申し込みが完了しました。取引ルームで決済・発送を進めてください。", "success");
+        showToast(
+          normalExchange
+            ? "交換を申し込みました。出品者の合意をお待ちください。"
+            : (isDirectSale ? "購入が完了しました。取引ルームで発送・受け取りを進めてください。" : "申し込みが完了しました。取引ルームで決済・発送を進めてください。"),
+          "success"
+        );
+        return true;
       } catch (e) {
         console.error("applyToPost error:", e);
         if (createdTradeId) {
@@ -10620,17 +10639,18 @@ window.renderHomeThemeSections = function(entries, cardHtmlById) {
           closeExchangeApplyModal(true);
           openTrade(createdTradeId);
           showToast("取引は作成されましたが、申込画像を送信できませんでした。取引ルームから再送してください。", "error");
-          return;
+          return true;
         }
         if (claimed) restorePostToActive(p.id, p.kind, null); // 取引が作れなかったら確保を戻す
         const msg = e?.code || e?.message || String(e);
         if (msg.includes("permission-denied") || msg.includes("PERMISSION_DENIED")) {
-          /* alert hidden */ console.log("処理に失敗しました。\n（権限エラー）\nページを再読み込みしてからもう一度お試しください。");
+          showToast("購入に失敗しました（権限エラー）。再読み込み後にもう一度お試しください。", "error");
         } else if (msg.includes("device") || msg.includes("Device")) {
-          /* alert hidden */ console.log("処理に失敗しました。\n（デバイス認証エラー）\n一度ログアウト→ログインしてから再度お試しください。");
+          showToast("購入に失敗しました（端末認証）。再ログイン後にもう一度お試しください。", "error");
         } else {
-          /* alert hidden */ console.log("処理に失敗しました。\n" + msg);
+          showToast("購入に失敗しました: " + msg, "error");
         }
+        return false;
       }
       } finally {
         applyingToPost = false;
