@@ -202,7 +202,7 @@ function ensureScreen() {
   root.setAttribute("aria-labelledby", "guest-login-title");
   root.innerHTML = `
     <div class="gl-logo">
-      <img src="./icon-192.png?v=2" alt="" width="72" height="72">
+      <img src="./icon-192.png?v=3" alt="" width="72" height="72">
       <h1 id="guest-login-title" class="gl-word">MyBias</h1>
     </div>
     <div class="gl-card">

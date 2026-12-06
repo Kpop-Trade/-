@@ -1038,7 +1038,7 @@ window.triggerHeartPop = function(button) {
         const imageSrc = rawImage ? (isJpegData(rawImage) ? rawImage : safeHttpUrl(rawImage)) : "";
         const icon = imageSrc
           ? `<img src="${escapeHtml(imageSrc)}" alt="" class="notif-icon-image is-thumbnail">`
-          : `<img src="./icon-192.png?v=2" alt="" class="notif-icon-image is-app-icon">`;
+          : `<img src="./icon-192.png?v=3" alt="" class="notif-icon-image is-app-icon">`;
         const blob = String((n.type || "") + " " + (n.title || "") + " " + (n.text || ""));
         const badge = /auto[\s_-]?go|共同\s*購入/i.test(blob) ? "⚡"
           : /like|いいね/i.test(blob) ? "♥"
