@@ -4,11 +4,16 @@
           fontFamily: { sans: ['"Noto Sans JP"', 'Hiragino Sans', 'sans-serif'] },
           colors: {
             illit: {
-              purple: '#ff0211', darkPurple: '#111111', accent: '#ff0211',
-              pink: '#ff0211', bg: '#f5f5f5', card: '#ffffff'
+              purple: '#DE587C',
+              darkPurple: '#C44A6C',
+              accent: '#DE587C',
+              pink: '#FCD5E2',
+              lightPink: '#FDE6EE',
+              lavender: '#B8A8E8',
+              bg: '#FFFFFF',
+              card: '#ffffff'
             }
           }
         }
       }
     }
-  

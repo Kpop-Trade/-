@@ -17,13 +17,13 @@
   <script type="application/ld+json">
     {"@context":"https://schema.org","@type":"WebSite","name":"MyBias","url":"https://kpop-trade.jp/"}
   </script>
-  <meta name="theme-color" id="theme-color-meta" content="#FAD2E1">
+  <meta name="theme-color" id="theme-color-meta" content="#FCD5E2">
   <meta name="apple-mobile-web-app-capable" content="yes">
-  <meta name="apple-mobile-web-app-status-bar-style" content="black-translucent">
+  <meta name="apple-mobile-web-app-status-bar-style" content="default">
   <meta name="apple-mobile-web-app-title" content="MyBias">
   <meta name="application-name" content="MyBias">
   <meta name="mobile-web-app-capable" content="yes">
-  <link rel="manifest" href="manifest.json?v=20261206-icon2">
+  <link rel="manifest" href="manifest.json?v=20261206-brand-palette">
   <link rel="icon" href="/favicon.ico?v=20261206-icon2" sizes="any">
   <link rel="icon" type="image/png" sizes="32x32" href="/favicon.png?v=20261206-icon2">
   <link rel="icon" type="image/png" sizes="192x192" href="/icon-192.png?v=20261206-icon2">
@@ -36,9 +36,9 @@
   <script src="https://cdn.tailwindcss.com?v=20261121"></script>
   <script src="https://cdnjs.cloudflare.com/ajax/libs/jszip/3.10.1/jszip.min.js?v=20261121"></script>
 
-  <script src="./js/tailwind-config.js?v=20261121"></script>
-  <link rel="stylesheet" href="./styles.css?v=20261206-card-peek">
-  <link rel="stylesheet" href="./liquid-glass.css?v=20261206-swipe-back">
+  <script src="./js/tailwind-config.js?v=20261206-brand-palette"></script>
+  <link rel="stylesheet" href="./styles.css?v=20261206-brand-palette">
+  <link rel="stylesheet" href="./liquid-glass.css?v=20261206-brand-palette">
   <link rel="stylesheet" href="./mycards-binder.css?v=20261121c">
   <link rel="stylesheet" href="./digital-binder.css?v=20261206-binder-open">
   <link rel="stylesheet" href="./kpop-groups.css?v=20261206-single-refresh">
@@ -48,7 +48,11 @@
 
   <style id="kpop-grid-override">
     :root {
-      --banner-top-color: #87CEFA;
+      --brand-baby-pink: #FCD5E2;
+      --brand-light-pink: #FDE6EE;
+      --brand-rose: #DE587C;
+      --brand-lavender: #B8A8E8;
+      --banner-top-color: #FCD5E2;
     }
     html {
       background-color: var(--banner-top-color);
@@ -81,7 +85,7 @@
       min-height: calc(60px + env(safe-area-inset-top, 0px)) !important;
       max-height: calc(60px + env(safe-area-inset-top, 0px)) !important;
       padding: env(safe-area-inset-top, 0px) 0 0 !important;
-      background: var(--home-header-background, #87CEFA) !important;
+      background: var(--home-header-background, #FCD5E2) !important;
       border: var(--home-header-border, none) !important;
       box-shadow: var(--home-header-shadow, none) !important;
       color: var(--home-header-ink, #ffffff) !important;
@@ -325,8 +329,8 @@
       flex-direction: column;
       justify-content: space-between;
       background: linear-gradient(180deg,
-        var(--banner-top-color) 0%,
-        #87CEFA 68%,
+        var(--banner-top-color, #FCD5E2) 0%,
+        #FDE6EE 55%,
         #FFFFFF 100%);
       min-height: 45svh;
       padding-top: calc(env(safe-area-inset-top, 0px) + 72px);
@@ -1953,7 +1957,7 @@ body {
           <li>③ 所持・求トレカのバインダー管理</li>
         </ul>
       </div>
-      <div id="home-quick-menu" class="rounded-2xl border border-white/80 bg-gradient-to-br from-sky-100 via-cyan-50 to-white p-3 shadow-sm">
+      <div id="home-quick-menu" class="rounded-2xl border border-white/80 bg-gradient-to-br from-[#FDE6EE] via-[#FCD5E2]/70 to-white p-3 shadow-sm">
         <div class="grid grid-cols-4 gap-1" role="group" aria-label="ホームのショートカット">
           <button type="button" onclick="window.openAutoGoModal && window.openAutoGoModal()" class="flex min-w-0 flex-col items-center gap-1 rounded-xl py-1 text-[10px] font-bold text-gray-800 active:scale-95">
             <span class="flex h-10 w-10 items-center justify-center rounded-full bg-white text-xl shadow-sm">⚡</span>
@@ -1973,7 +1977,7 @@ body {
           </button>
         </div>
       </div>
-      <div id="site-announcement" class="hidden flex items-start gap-2 rounded-xl border border-sky-100 bg-white px-3 py-2.5 text-xs leading-relaxed text-gray-700 shadow-sm">
+      <div id="site-announcement" class="hidden flex items-start gap-2 rounded-xl border border-[#FCD5E2] bg-white px-3 py-2.5 text-xs leading-relaxed text-gray-700 shadow-sm">
         <span aria-hidden="true">📢</span>
         <div class="min-w-0 flex-1">
           <div class="mb-0.5 font-bold text-gray-900">お知らせ</div>
@@ -15509,16 +15513,25 @@ function getAiCardVectors() {
   const campaign = document.getElementById("home-event-campaign");
   let observedBannerTopColor = "";
   let lastColorHex = null;
+  const BRAND_TOP = { r: 252, g: 213, b: 226 }; // #FCD5E2
+  const BRAND_MID = { r: 253, g: 230, b: 238 }; // #FDE6EE
+  const BRAND_ROSE = "#DE587C";
+  function mixChannel(from, to, progress) {
+    return Math.round(from + (to - from) * progress);
+  }
+  function mixHex(from, to, progress) {
+    const r = mixChannel(from.r, to.r, progress);
+    const g = mixChannel(from.g, to.g, progress);
+    const b = mixChannel(from.b, to.b, progress);
+    return `#${r.toString(16).padStart(2, "0")}${g.toString(16).padStart(2, "0")}${b.toString(16).padStart(2, "0")}`;
+  }
   function applyHeroGradient() {
     if (!campaign) return;
-    const stops = ["#87CEFA 0%", "#87CEFA 68%"];
+    const stops = ["#FCD5E2 0%", "#FDE6EE 55%"];
     for (let i = 0; i <= 100; i++) {
       const progress = i / 100;
-      const r = Math.round(135 + (255 - 135) * progress);
-      const g = Math.round(206 + (255 - 206) * progress);
-      const b = Math.round(250 + (255 - 250) * progress);
-      const color = `#${r.toString(16).padStart(2, "0")}${g.toString(16).padStart(2, "0")}${b.toString(16).padStart(2, "0")}`;
-      const position = 68 + (32 * progress);
+      const color = mixHex(BRAND_MID, { r: 255, g: 255, b: 255 }, progress);
+      const position = 55 + (45 * progress);
       stops.push(`${color} ${position.toFixed(2)}%`);
     }
     campaign.style.background = `linear-gradient(180deg, ${stops.join(", ")})`;
@@ -15530,7 +15543,7 @@ function getAiCardVectors() {
   };
   function updateTopStatusBarColor() {
     const scrollTop = Math.max(0, window.scrollY || document.documentElement.scrollTop || 0);
-    const topColorValue = getComputedStyle(document.documentElement).getPropertyValue("--banner-top-color").trim();
+    const topColorValue = getComputedStyle(document.documentElement).getPropertyValue("--banner-top-color").trim() || "#FCD5E2";
     observedBannerTopColor = topColorValue;
     const searchPanel = document.getElementById("home-search-panel");
     const visibleBackdrop = Array.from(document.querySelectorAll(".modal-backdrop"))
@@ -15547,25 +15560,23 @@ function getAiCardVectors() {
     const progress = isHomeTransition && MAX_SCROLL > 0
       ? Math.min(1, Math.max(0, scrollTop / MAX_SCROLL))
       : 1;
-    const r = Math.round(135 + (255 - 135) * progress);
-    const g = Math.round(206 + (255 - 206) * progress);
-    const b = Math.round(250 + (255 - 250) * progress);
-    const colorHex = `#${r.toString(16).padStart(2, "0")}${g.toString(16).padStart(2, "0")}${b.toString(16).padStart(2, "0")}`;
+    const colorHex = mixHex(BRAND_TOP, { r: 255, g: 255, b: 255 }, progress);
     if (colorHex === lastColorHex) return;
     const backgroundColor = colorHex;
-    const iconColor = isHomeTransition && progress < 0.5 ? "#FFFFFF" : "#222222";
-    const searchColor = isHomeTransition && progress < 0.5 ? "#FFFFFF" : "#F2F4F7";
+    // Light baby-pink status bar uses dark/rose ink so clock & icons stay readable.
+    const iconColor = isHomeTransition && progress < 0.55 ? BRAND_ROSE : "#222222";
+    const searchColor = isHomeTransition && progress < 0.55 ? "#FFFFFF" : "#F2F4F7";
     header.style.setProperty("--home-header-background", backgroundColor);
-    header.style.setProperty("--home-header-border", progress === 0 && isHomeTransition ? "none" : "1px solid rgba(0, 0, 0, 0.08)");
-    header.style.setProperty("--home-header-shadow", progress === 0 && isHomeTransition ? "none" : "0 1px 2px rgba(0, 0, 0, 0.06)");
+    header.style.setProperty("--home-header-border", progress === 0 && isHomeTransition ? "none" : "1px solid rgba(222, 88, 124, 0.10)");
+    header.style.setProperty("--home-header-shadow", progress === 0 && isHomeTransition ? "none" : "0 1px 2px rgba(222, 88, 124, 0.08)");
     header.style.setProperty("--home-header-search-background", searchColor);
     header.style.setProperty("--home-header-icon-color", iconColor);
     header.style.setProperty("--home-header-ink", iconColor);
     header.style.setProperty("background-color", backgroundColor, "important");
     document.body.style.setProperty("--home-feed-tab-color", iconColor);
-    document.body.style.setProperty("--home-feed-tab-active-background", isHomeTransition && progress < 0.5 ? "rgba(255, 255, 255, 0.94)" : "#FFFFFF");
-    document.body.style.setProperty("--home-feed-tab-active-color", isHomeTransition && progress < 0.5 ? "#0F52BA" : "#222222");
-    document.body.style.setProperty("--home-feed-tab-shadow", isHomeTransition && progress < 0.1 ? "none" : "0 2px 6px rgba(0, 82, 145, 0.14)");
+    document.body.style.setProperty("--home-feed-tab-active-background", isHomeTransition && progress < 0.55 ? "rgba(255, 255, 255, 0.94)" : "#FFFFFF");
+    document.body.style.setProperty("--home-feed-tab-active-color", isHomeTransition && progress < 0.55 ? BRAND_ROSE : "#222222");
+    document.body.style.setProperty("--home-feed-tab-shadow", isHomeTransition && progress < 0.1 ? "none" : "0 2px 6px rgba(222, 88, 124, 0.14)");
     document.documentElement.style.backgroundColor = backgroundColor;
     document.body.style.backgroundColor = backgroundColor;
     const themeColor = document.getElementById("theme-color-meta");
