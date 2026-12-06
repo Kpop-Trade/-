@@ -4152,7 +4152,7 @@ html.kp-ptr-pulling body {
   <script src="./js/mycards-binder.js?v=20261121"></script>
   <script src="./js/kpop-groups.js?v=20261206-single-refresh"></script>
   <script src="./js/itunes-albums.js?v=20261206-post-text-albums"></script>
-  <script type="module" src="./js/app-main.js?v=20261206-post-text-albums"></script>
+  <script type="module" src="./js/app-main.js?v=20261206-fix-submit"></script>
   <script type="module" src="./js/guest-login-screen.js?v=20261206-splash-suck"></script>
 
   <div id="xlogin-help-modal" class="hidden fixed inset-0 z-[10040] modal-backdrop items-end sm:items-center justify-center p-3" style="padding-top: max(12px, env(safe-area-inset-top)); padding-bottom: max(12px, env(safe-area-inset-bottom));" onclick="if(event.target===this) closeGoogleLoginHelp()">
@@ -4453,10 +4453,55 @@ window.ILLIT_CARD_ALBUMS = ILLIT_CARD_ALBUMS;
     window.__listingPhotoSourceFiles = photoSourceFiles;
     let processingPhotos = false, submittingPost = false, submittingGroup = false, detailPhotos = [], roomPhotos = [], roomPhotosFor = null;
     function syncListingPostPhotos(next) {
-      postPhotos = Array.isArray(next) ? next : [];
-      window.__listingPostPhotos = postPhotos;
+      // 共有配列の参照を切らない（二重モジュールで写真が消えて出品できないのを防ぐ）
+      if (!Array.isArray(window.__listingPostPhotos)) window.__listingPostPhotos = [];
+      const shared = window.__listingPostPhotos;
+      if (Array.isArray(next) && next !== shared) {
+        shared.length = 0;
+        for (let i = 0; i < next.length; i += 1) shared.push(next[i]);
+      } else if (!Array.isArray(next)) {
+        shared.length = 0;
+      }
+      postPhotos = shared;
       return postPhotos;
     }
+    function listingThumbForSave(photo) {
+      if (!photo) return "";
+      const thumbData = String(photo.thumbData || "");
+      if (thumbData.startsWith("data:")) return thumbData;
+      const full = String(photo.full || "");
+      if (full.startsWith("data:")) return full;
+      const thumb = String(photo.thumb || "");
+      if (thumb.startsWith("data:")) return thumb;
+      return "";
+    }
+    function listingPhotoFullForSave(photo) {
+      if (!photo) return "";
+      const full = String(photo.full || "");
+      if (full.startsWith("data:")) return full;
+      const thumbData = String(photo.thumbData || "");
+      if (thumbData.startsWith("data:")) return thumbData;
+      return "";
+    }
+    const EXCHANGE_SHIPPING_LABEL = {
+      consult: "相手と相談",
+      regular: "普通郵便",
+      clickpost: "クリックポスト",
+      yuupacket: "ゆうパケット",
+      letterpack: "レターパック（追跡あり）",
+      takkyubin: "宅配便",
+      other: "その他",
+      seller: "出品者負担（送料込み）",
+      buyer: "相手負担",
+      cod: "着払い",
+      split: "折半"
+    };
+    const EXCHANGE_SHIPPING_TRACKED = {
+      letterpack: true,
+      takkyubin: true,
+      yuupacket: true,
+      clickpost: true
+    };
     let myTrades = [], myAutoGoEntries = [], myOwnedPosts = [], myAutoGoPools = {}, myTradeShipping = {}, myTodoReviews = {};
     window.myOwnedPosts = myOwnedPosts;
     window.getMyOwnedPosts = function () {
@@ -8156,9 +8201,7 @@ window.ILLIT_CARD_ALBUMS = ILLIT_CARD_ALBUMS;
 
     function renderPostPhotoPreview() {
       // 共有配列を優先（下書き復元後に app-main 側で差し替わっても追従）
-      if (Array.isArray(window.__listingPostPhotos) && window.__listingPostPhotos !== postPhotos) {
-        postPhotos = window.__listingPostPhotos;
-      }
+      syncListingPostPhotos(Array.isArray(window.__listingPostPhotos) ? window.__listingPostPhotos : postPhotos);
       if (window.__listingPhotoSourceFiles instanceof WeakMap) {
         photoSourceFiles = window.__listingPhotoSourceFiles;
       }
@@ -8183,7 +8226,6 @@ window.ILLIT_CARD_ALBUMS = ILLIT_CARD_ALBUMS;
       if (aiButton) {
         aiButton.disabled = processingPhotos || postPhotos.length === 0;
       }
-      window.__listingPostPhotos = postPhotos;
     }
     window.renderPostPhotoPreview = renderPostPhotoPreview;
     window.openPostPhotoEditor = function(index) {
@@ -8337,9 +8379,8 @@ window.ILLIT_CARD_ALBUMS = ILLIT_CARD_ALBUMS;
         showToast("写真の準備が終わるまで待ってください", "info");
         return;
       }
-      if (Array.isArray(window.__listingPostPhotos)) {
-        postPhotos = window.__listingPostPhotos;
-      }
+      try { window.ListingFormPerf?.ensureListingFormMounted?.(); } catch (_) {}
+      syncListingPostPhotos(Array.isArray(window.__listingPostPhotos) ? window.__listingPostPhotos : postPhotos);
       if (window.__listingPostMode) postMode = window.__listingPostMode;
       if (!(await checkDeviceLock())) return;
       const isBuy = postMode === "buy";
@@ -8347,15 +8388,17 @@ window.ILLIT_CARD_ALBUMS = ILLIT_CARD_ALBUMS;
       const isDearlit = postMode.startsWith("dearlit");
       const isSell = postMode.endsWith("_sell") || postMode === "buy";
       const isActualSellPost = postMode.endsWith("_sell");
+      const isExchangePost = postMode === "exchange";
       const paymentMethod = isActualSellPost
         ? (document.getElementById("sell-payment-method")?.value || "azukari")
         : "azukari";
+      const shippingInput = document.getElementById("input-shipping");
       const shippingMethod = isActualSellPost
         ? "azukari_anonymous"
-        : "";
+        : (isExchangePost ? String((shippingInput && shippingInput.value) || "").trim() : "");
       const shippingLabel = isActualSellPost
         ? "送料込み（出品者負担）"
-        : "";
+        : (isExchangePost ? (EXCHANGE_SHIPPING_LABEL[shippingMethod] || shippingMethod) : "");
       let kind = "card";
       if (isAlbum) kind = "album";
       else if (isDearlit) kind = "dearlit";
@@ -8381,6 +8424,10 @@ window.ILLIT_CARD_ALBUMS = ILLIT_CARD_ALBUMS;
       const desc = descInput.value.trim().slice(0, 1000);
       const condition = conditionInput.value;
       const kpopGroup = window.normalizeKpopGroup?.(document.getElementById("input-kpop-group")?.value) || "ILLIT";
+      if (isExchangePost && !shippingMethod) {
+        showToast("配送方法を選択してください", "info");
+        return;
+      }
       if (!give) {
         showToast("出すものを入力してください", "info");
         return;
@@ -8397,7 +8444,8 @@ window.ILLIT_CARD_ALBUMS = ILLIT_CARD_ALBUMS;
         showToast("商品の状態を選択してください", "info");
         return;
       }
-      if (!isBuy && postPhotos.length < 1) {
+      const readyPhotos = postPhotos.filter((photo) => listingPhotoFullForSave(photo));
+      if (!isBuy && readyPhotos.length < 1) {
         showToast("写真を1枚以上追加してください", "info");
         return;
       }
@@ -8417,7 +8465,7 @@ window.ILLIT_CARD_ALBUMS = ILLIT_CARD_ALBUMS;
       submittingPost = true;
       if (submitButton) {
         submitButton.disabled = true;
-        submitButton.innerText = "投稿中…";
+        submitButton.innerText = "出品中…";
       }
       try {
         const catalogCardId = selectedPostCard ? selectedPostCard.id : "";
@@ -8425,7 +8473,7 @@ window.ILLIT_CARD_ALBUMS = ILLIT_CARD_ALBUMS;
         const items = [{
           give: give,
           want: (isBuy || isSell) ? "" : want,
-          photos: postPhotos.slice(),
+          photos: readyPhotos.slice(),
           catalogCardId: catalogCardId || null,
           catalogCardName: catalogCardName || null
         }];
@@ -8435,14 +8483,14 @@ window.ILLIT_CARD_ALBUMS = ILLIT_CARD_ALBUMS;
             items.push({
               give: row.give.trim(),
               want: row.want.trim(),
-              photos: [{ full: row.full, thumb: row.thumb }],
+              photos: [{ full: row.full, thumb: row.thumb, thumbData: row.thumb }],
               catalogCardId: null,
               catalogCardName: null
             });
           });
         }
         let bundleBoxes = [];
-        if (bundleMode && postPhotos[0]) {
+        if (bundleMode && readyPhotos[0]) {
           if (Array.isArray(window.__bulkSlots) && window.__bulkSlots.length) {
             bundleBoxes = asUnitBoxes(window.__bulkSlots).map(function(box) {
               return { x: box.x, y: box.y, w: box.w, h: box.h, state: "open" };
@@ -8467,7 +8515,7 @@ window.ILLIT_CARD_ALBUMS = ILLIT_CARD_ALBUMS;
                 return { x: box.x, y: box.y, w: box.w, h: box.h, state: "open" };
               });
             } else {
-              const detectedBoxes = await detectBundleBoxes(postPhotos[0].full);
+              const detectedBoxes = await detectBundleBoxes(listingPhotoFullForSave(readyPhotos[0]));
               bundleBoxes = asUnitBoxes(detectedBoxes).map(function(box) {
                 return { x: box.x, y: box.y, w: box.w, h: box.h, state: "open" };
               });
@@ -8484,6 +8532,8 @@ window.ILLIT_CARD_ALBUMS = ILLIT_CARD_ALBUMS;
           const bulkExtra = (bundleMode && Array.isArray(window.__bulkSlots) && window.__bulkSlots.length > 0)
             ? { isBulk: true, bulkSlots: JSON.parse(JSON.stringify(window.__bulkSlots)) }
             : { isBulk: false };
+          const itunesAlbum = window.getItunesAlbumSelection?.("post-form")?.album || window.__selectedItunesAlbum || null;
+          const savedThumb = item.photos.length > 0 ? listingThumbForSave(item.photos[0]) : "";
           const postData = {
             kpopGroup: kpopGroup,
             isBulk: bulkExtra.isBulk,
@@ -8500,10 +8550,12 @@ window.ILLIT_CARD_ALBUMS = ILLIT_CARD_ALBUMS;
             shippingMethod: shippingMethod || null,
             shippingLabel: shippingLabel || null,
             shippingIncluded: isActualSellPost,
-            shippingTrackingRequired: isActualSellPost,
+            shippingTrackingRequired: isActualSellPost
+              ? true
+              : (isExchangePost ? !!EXCHANGE_SHIPPING_TRACKED[shippingMethod] : false),
             status: "active",
             photoCount: item.photos.length,
-            thumb: item.photos.length > 0 ? item.photos[0].thumb : "",
+            thumb: savedThumb,
             userId: currentUser.uid,
             userName: getMyDisplayName(),
             userPhoto: getMyProfilePhoto(),
@@ -8516,6 +8568,10 @@ window.ILLIT_CARD_ALBUMS = ILLIT_CARD_ALBUMS;
               : 0,
             catalogCardId: item.catalogCardId,
             catalogCardName: item.catalogCardName,
+            albumId: itunesAlbum?.localAlbumId || item.albumId || "",
+            albumName: itunesAlbum?.localAlbumName || itunesAlbum?.collectionName || item.albumName || "",
+            itunesCollectionId: itunesAlbum?.collectionId || "",
+            itunesArtworkUrl: itunesAlbum?.artworkUrl || "",
             bundleBoxes: useBundle ? bundleBoxes : [],
             bundleTotal: useBundle ? bundleBoxes.length : 0,
             bundleLeft: useBundle ? bundleBoxes.length : 0
@@ -8537,26 +8593,35 @@ window.ILLIT_CARD_ALBUMS = ILLIT_CARD_ALBUMS;
             photoCount: item.photos.length, userId: currentUser.uid,
             userName: getMyDisplayName(), likesCount: 0,
             createdAt: { seconds: Math.floor(Date.now() / 1000) },
-            catalogCardId: item.catalogCardId, catalogCardName: item.catalogCardName
+            catalogCardId: item.catalogCardId, catalogCardName: item.catalogCardName,
+            thumb: savedThumb
           });
           for (let photoIndex = 0; photoIndex < item.photos.length; photoIndex++) {
+            const photoData = listingPhotoFullForSave(item.photos[photoIndex]);
+            if (!photoData) continue;
             await addDoc(collection(db, "posts", ref.id, "photos"), {
-              data: item.photos[photoIndex].full,
+              data: photoData,
               order: photoIndex,
               createdAt: serverTimestamp()
             });
           }
           if (useBundle && item.photos[0]) {
-            await addDoc(collection(db, "posts", ref.id, "photos"), {
-              data: item.photos[0].full,
-              order: -1,
-              role: "base",
-              createdAt: serverTimestamp()
-            });
+            const baseData = listingPhotoFullForSave(item.photos[0]);
+            if (baseData) {
+              await addDoc(collection(db, "posts", ref.id, "photos"), {
+                data: baseData,
+                order: -1,
+                role: "base",
+                createdAt: serverTimestamp()
+              });
+            }
           }
           if (item.catalogCardId) {
             notifyCardWatchers(item.catalogCardId, item.catalogCardName || item.give, ref.id).catch(function() {});
           }
+        }
+        if (typeof window.clearSellListingDraft === "function") {
+          window.clearSellListingDraft(window.__editingListingDraftId || "");
         }
         let campaignAwardedPoints = 0;
         let campaignClaimFailed = false;
@@ -15442,7 +15507,7 @@ function getAiCardVectors() {
       `;
     }
   </script>
-  <script src="./js/listing-form-perf.js?v=20261206-draft-click"></script>
+  <script src="./js/listing-form-perf.js?v=20261206-fix-submit"></script>
 
   <!-- 👇 案内用のポップアップモーダル（サイトのデザインに合わせた綺麗な見た目） 👇 -->
   <div id="inAppBrowserPrompt" class="hidden fixed inset-0 z-[9999] modal-backdrop flex items-center justify-center p-4">
