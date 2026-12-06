@@ -210,7 +210,7 @@ getRedirectResult(auth)
 
     const PHOTO_FULL = { maxSide: 900, quality: 0.72, maxChars: 380000 };
     // Feed/list thumbs: long edge 600px + WebP ~0.88 so Retina grids stay sharp (was 260/0.6 JPEG).
-    const PHOTO_THUMB = { maxSide: 600, quality: 0.88, maxChars: 220000, mime: "image/webp" };
+    const PHOTO_THUMB = { maxSide: 360, quality: 0.82, maxChars: 120000, mime: "image/webp" };
     const FEED_THUMB_SHARP_MIN_CHARS = 55000;
     const CHAT_PHOTO = { maxSide: 1000, quality: 0.75, maxChars: 600000 };
     const PROFILE_PHOTO = { maxSide: 300, quality: 0.72, maxChars: 90000 };
@@ -4965,9 +4965,7 @@ window.login = function() { if (typeof window.loginWithGoogle === "function") re
       selectedPostCard = null;
       postCardAlbum = "srm";
 
-      try {
-        Promise.all([ensureCatalogCardsLoaded(), ensureCardPhotosLoaded()]).catch(() => {});
-      } catch (_) {}
+      // カタログ／AIベクトルは AI検索タップ時に遅延ロード（開いた瞬間の重さを避ける）
 
       const _pm = _byId("post-modal");
       const bundleBox = document.getElementById("bundle-box");
@@ -5571,7 +5569,7 @@ window.login = function() { if (typeof window.loginWithGoogle === "function") re
         .slice(0, getPostPhotoLimit() - postPhotos.length + (replacementIndex >= 0 ? 1 : 0));
       if (targets.length === 0) return;
       const isFirstPhoto = postPhotos.length === 0;
-      const shouldRecognize = targets.length > 0 && !(postMode === "exchange" && window.exchangeStyle === "bundle");
+      const canQueueAi = targets.length > 0 && !(postMode === "exchange" && window.exchangeStyle === "bundle");
       processingPhotos = true;
       renderPostPhotoPreview();
       try {
@@ -5582,12 +5580,14 @@ window.login = function() { if (typeof window.loginWithGoogle === "function") re
           photoSourceFiles.set(photo, file);
           if (index === 0 && replacementIndex >= 0) postPhotos[replacementIndex] = photo;
           else postPhotos.push(photo);
-          if (index === 0 && shouldRecognize) {
-            window._pendingRecogImage = compressFromImage(img, { maxSide: 1400, quality: 0.92, maxChars: 1200000 });
+          if (index === 0 && canQueueAi) {
+            // AI検索用の縮小版だけ用意。モデル起動はボタン押下まで遅延する
+            window._pendingRecogImage = compressFromImage(img, { maxSide: 720, quality: 0.85, maxChars: 280000 });
           }
-        }
-        if (shouldRecognize && window._pendingRecogImage && typeof window.runCardImageRecognition === "function") {
-          window.runCardImageRecognition(window._pendingRecogImage);
+          // 複数枚圧縮でメインスレッドを塞がない
+          if (targets.length > 1 && index < targets.length - 1) {
+            await new Promise((resolve) => setTimeout(resolve, 0));
+          }
         }
         if (isFirstPhoto && postMode === "exchange" && window.exchangeStyle === "bundle" && postPhotos[0] && !window.__fromGuide) {
           if (typeof openBundleFrameEditor === "function") openBundleFrameEditor();
@@ -13582,10 +13582,7 @@ window.openAzukariApp = function() {
     // AI画像検索 (Transformers.js CLIP-ViT-B-32 + card_vectors.json)
     let _aiCardVectorsPromise = null;
     let _aiClipExtractorPromise = null;
-    // AIベクトルの先読みはエラーを無視して非同期で（ページ読み込みを邪魔しない）
-    setTimeout(() => { 
-      try { getAiCardVectors().catch(() => {}); } catch(_) {} 
-    }, 5000);
+    // AIベクトルは AI検索時のみロード（23MBの強制先読みで出品画面を重くしない）
     let _aiRuntimeVectors = Object.create(null);
     let _binderCatalogLoaded = false;
 
@@ -13607,7 +13604,7 @@ window.openAzukariApp = function() {
     function getAiCardVectors() {
       if (!_aiCardVectorsPromise) {
         _aiCardVectorsPromise = (async () => {
-          const base = await fetch("./card_vectors.json?v=20261117b", { cache: "no-store" })
+          const base = await fetch("./card_vectors.json?v=20261117b", { cache: "force-cache" })
             .then(r => r.ok ? r.json() : null)
             .then(d => (d && d.vectors) ? { ...d.vectors } : {})
             .catch(() => ({}));
@@ -13644,7 +13641,6 @@ window.openAzukariApp = function() {
           limit(400)
         ));
         const seen = new Set((catalogCardsCache || []).map((card) => String(card.id)));
-        const binderCards = [];
         snap.forEach((docSnap) => {
           const raw = docSnap.data() || {};
           const card = {
@@ -13664,31 +13660,9 @@ window.openAzukariApp = function() {
           if (!seen.has(card.id)) {
             catalogCardsCache.push(card);
             seen.add(card.id);
-            binderCards.push(card);
           }
         });
-        // Prefetch a limited set of photos so Myトレカ / 画像検索で使えるようにする
-        const missing = binderCards.filter((card) => !cardPhotoCache[card.id]).slice(0, 80);
-        for (let i = 0; i < missing.length; i += 8) {
-          const chunk = missing.slice(i, i + 8);
-          await Promise.all(chunk.map(async (card) => {
-            try {
-              const photoSnap = await getDoc(doc(db, "cardPhotosClean", card.id));
-              const clean = photoSnap.exists() ? photoSnap.data()?.data : "";
-              if (clean) {
-                cardPhotoCache[card.id] = clean;
-                card.photoUrl = clean;
-                return;
-              }
-              const wmSnap = await getDoc(doc(db, "cardPhotos", card.id));
-              const wm = wmSnap.exists() ? wmSnap.data()?.data : "";
-              if (wm) {
-                cardPhotoCache[card.id] = wm;
-                card.photoUrl = wm;
-              }
-            } catch (_) {}
-          }));
-        }
+        // 写真は候補表示時に都度取得（出品オープン時の大量 getDoc を避ける）
       } catch (error) {
         console.warn("binder catalog load skipped:", error?.code || error);
       }

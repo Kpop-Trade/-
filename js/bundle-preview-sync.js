@@ -1,14 +1,26 @@
 (function() {
   let lastPreviewSrc = "";
+  function isPostModalOpen() {
+    const pm = document.getElementById("post-modal");
+    return !!(pm && !pm.classList.contains("hidden") && pm.style.display !== "none");
+  }
   setInterval(() => {
+    if (!isPostModalOpen()) {
+      lastPreviewSrc = "";
+      return;
+    }
     const bundleBox = document.getElementById("bundle-box");
     const styleIsBundle = window.exchangeStyle === "bundle" ||
       (window.exchangeStyle !== "single" && !!(window.__isBulkMode || window.isBulkMode));
     const isBundleActive = styleIsBundle && bundleBox && !bundleBox.classList.contains("hidden");
+    if (!isBundleActive) {
+      lastPreviewSrc = "";
+      return;
+    }
     const previewImg = document.querySelector("#post-photo-preview img");
     const currentSrc = previewImg ? previewImg.src : "";
 
-    if (isBundleActive && currentSrc && currentSrc !== lastPreviewSrc) {
+    if (currentSrc && currentSrc !== lastPreviewSrc) {
       lastPreviewSrc = currentSrc;
       window.__isBulkMode = true;
       if (typeof window.openBundleFrameEditor === "function") {
@@ -20,7 +32,7 @@
     }
 
     // 既存の sheetCropState.boxes（感度・自動枠検出・枠追加の結果）を常に __bulkSlots へ同期
-    if (isBundleActive && typeof sheetCropState !== "undefined" && Array.isArray(sheetCropState.boxes) && sheetCropState.img) {
+    if (typeof sheetCropState !== "undefined" && Array.isArray(sheetCropState.boxes) && sheetCropState.img) {
       const iw = sheetCropState.img.naturalWidth || sheetCropState.img.width || 1;
       const ih = sheetCropState.img.naturalHeight || sheetCropState.img.height || 1;
       window.__isBulkMode = true;
@@ -43,5 +55,5 @@
         };
       });
     }
-  }, 400);
+  }, 800);
 })();

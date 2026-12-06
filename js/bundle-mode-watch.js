@@ -13,7 +13,17 @@
     return !!(window.__isBulkMode || hasBundleText || boxVisible);
   }
 
+  function isPostModalOpen() {
+    const pm = document.getElementById("post-modal");
+    return !!(pm && !pm.classList.contains("hidden") && pm.style.display !== "none");
+  }
+
   setInterval(() => {
+    if (!isPostModalOpen()) {
+      prevSrc = "";
+      prevCount = 0;
+      return;
+    }
     const active = isBundleModeActive();
     const box = document.getElementById("bundle-box");
     if (active && box && box.classList.contains("hidden")) {
@@ -22,12 +32,13 @@
     if (!active && box && !box.classList.contains("hidden") && window.exchangeStyle === "single") {
       box.classList.add("hidden");
     }
+    if (!active) return;
 
     const previewImg = document.querySelector("#post-photo-preview img");
     const currentSrc = previewImg ? previewImg.src : "";
     const pLen = (typeof postPhotos !== "undefined" && Array.isArray(postPhotos)) ? postPhotos.length : (currentSrc ? 1 : 0);
 
-    if (active && (currentSrc || pLen > 0) && (currentSrc !== prevSrc || pLen !== prevCount)) {
+    if ((currentSrc || pLen > 0) && (currentSrc !== prevSrc || pLen !== prevCount)) {
       prevSrc = currentSrc;
       prevCount = pLen;
       window.__isBulkMode = true;
@@ -42,5 +53,5 @@
       prevSrc = "";
       prevCount = 0;
     }
-  }, 300);
+  }, 700);
 })();

@@ -1,5 +1,10 @@
 (function() {
+  function isPostModalOpen() {
+    const pm = document.getElementById("post-modal");
+    return !!(pm && !pm.classList.contains("hidden") && pm.style.display !== "none");
+  }
   function syncInputMemberVisibility() {
+    if (!isPostModalOpen()) return;
     const isBulkBundle = (typeof window.isPostBundleMode === "function")
       ? window.isPostBundleMode()
       : (window.exchangeStyle === "bundle" || (window.exchangeStyle !== "single" && !!window.__isBulkMode));
@@ -15,5 +20,5 @@
     }
   }
   document.addEventListener("click", () => setTimeout(syncInputMemberVisibility, 30), true);
-  setInterval(syncInputMemberVisibility, 300);
+  setInterval(syncInputMemberVisibility, 800);
 })();

@@ -1,5 +1,7 @@
 (function() {
   function toggleMemberFieldForBundle() {
+    const memberSelect = document.getElementById('add-card-member');
+    if (!memberSelect) return;
     // 1. 「まとめ売り」が選択状態かどうかを判定（タブ・ラジオ・セレクト・activeクラス等を広く検知）
     let isBundle = false;
     document.querySelectorAll('button, [role="tab"], label, option, input[type="radio"]').forEach(el => {
@@ -17,20 +19,17 @@
     }
 
     // 2. メンバー選択欄（#add-card-member およびその親コンテナ）を切り替え
-    const memberSelect = document.getElementById('add-card-member');
-    if (memberSelect) {
-      const wrapper = memberSelect.closest('div') || memberSelect;
-      if (isBundle) {
-        wrapper.style.display = 'none';
-        memberSelect.value = '';
-        memberSelect.removeAttribute('required');
-      } else {
-        wrapper.style.display = '';
-      }
+    const wrapper = memberSelect.closest('div') || memberSelect;
+    if (isBundle) {
+      wrapper.style.display = 'none';
+      memberSelect.value = '';
+      memberSelect.removeAttribute('required');
+    } else {
+      wrapper.style.display = '';
     }
   }
 
   document.addEventListener('click', () => setTimeout(toggleMemberFieldForBundle, 50), true);
   document.addEventListener('change', () => setTimeout(toggleMemberFieldForBundle, 50), true);
-  setInterval(toggleMemberFieldForBundle, 500);
+  setInterval(toggleMemberFieldForBundle, 1200);
 })();
