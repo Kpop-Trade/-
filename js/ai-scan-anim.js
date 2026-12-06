@@ -1,6 +1,9 @@
 (function(){
   let explicitBusy = false;
   let pinnedTargets = new Set();
+  let lastBusy = false;
+  let pollTimer = 0;
+  let applyRaf = 0;
 
   function resolveWrap(el) {
     if (!el) return null;
@@ -15,6 +18,21 @@
     return el;
   }
 
+  function isVisiblyLargeEnough(wrap) {
+    if (!(wrap instanceof Element)) return false;
+    // Prefer cheap checks; fall back to rect only when needed
+    const w = wrap.offsetWidth || wrap.clientWidth || 0;
+    const h = wrap.offsetHeight || wrap.clientHeight || 0;
+    if (w >= 40 && h >= 40) return true;
+    if (wrap.classList.contains("hidden") || wrap.getAttribute("aria-hidden") === "true") return false;
+    try {
+      const cs = getComputedStyle(wrap);
+      if (cs.display === "none" || cs.visibility === "hidden") return false;
+    } catch (_) {}
+    const rect = wrap.getBoundingClientRect?.();
+    return !!(rect && rect.width >= 40 && rect.height >= 40);
+  }
+
   function collectAutoTargets() {
     const selectors = [
       "#image-search-query-preview",
@@ -26,45 +44,51 @@
       "#mycard-ai-preview",
       "#post-ai-preview",
       "#mycards-image-search-result .ai-scan-target",
-      "#mycards-image-search-result img",
       "#add-card-image-preview-wrap",
-      "#add-card-image-preview",
-      "#similar-cards-suggest img",
-      "[id*=\"ai-search\"] img",
-      "[id*=\"search-preview\"]"
+      "#similar-cards-suggest img"
     ];
     const targets = new Set();
     selectors.forEach((sel) => {
       document.querySelectorAll(sel).forEach((el) => {
         if (!(el instanceof Element)) return;
-        if (!el.getClientRects().length && el.offsetParent === null && getComputedStyle(el).display === "none") return;
         const wrap = resolveWrap(el);
-        if (!wrap) return;
-        const rect = wrap.getBoundingClientRect?.();
-        const wideEnough = (rect && rect.width >= 40 && rect.height >= 40)
-          || (wrap.offsetWidth >= 40 && wrap.offsetHeight >= 40);
-        if (wideEnough) targets.add(wrap);
+        if (wrap && isVisiblyLargeEnough(wrap)) targets.add(wrap);
       });
     });
     return targets;
   }
 
+  function syncScanTravel(wrap) {
+    if (!wrap) return;
+    const h = Math.max(
+      wrap.clientHeight || 0,
+      wrap.offsetHeight || 0,
+      Math.round(wrap.getBoundingClientRect?.().height || 0),
+      48
+    );
+    wrap.style.setProperty("--ai-scan-travel", `${h + 8}px`);
+  }
+
   function applyScanClass(wrap, active) {
     if (!wrap) return;
     if (active) {
-      wrap.classList.add("ai-scanning-wrap");
-      if (getComputedStyle(wrap).position === "static") {
-        wrap.dataset.aiScanPos = "1";
-        wrap.style.position = "relative";
+      if (!wrap.classList.contains("ai-scanning-wrap")) {
+        wrap.classList.add("ai-scanning-wrap");
+        if (getComputedStyle(wrap).position === "static") {
+          wrap.dataset.aiScanPos = "1";
+          wrap.style.position = "relative";
+        }
       }
+      syncScanTravel(wrap);
       if (!wrap.querySelector(":scope > .ai-scan-badge")) {
         const badge = document.createElement("div");
         badge.className = "ai-scan-badge";
         badge.textContent = "✨ AI SCANNING...";
         wrap.appendChild(badge);
       }
-    } else {
+    } else if (wrap.classList.contains("ai-scanning-wrap")) {
       wrap.classList.remove("ai-scanning-wrap");
+      wrap.style.removeProperty("--ai-scan-travel");
       if (wrap.dataset.aiScanPos === "1") {
         wrap.style.position = "";
         delete wrap.dataset.aiScanPos;
@@ -74,11 +98,13 @@
   }
 
   function setScanEffect(active) {
-    const targets = new Set(pinnedTargets);
+    const targets = new Set();
+    pinnedTargets.forEach((wrap) => {
+      if (wrap && wrap.isConnected) targets.add(wrap);
+    });
     if (active) {
       collectAutoTargets().forEach((wrap) => targets.add(wrap));
     }
-    // clear previous wraps that are no longer targeted
     document.querySelectorAll(".ai-scanning-wrap").forEach((wrap) => {
       if (!active || !targets.has(wrap)) applyScanClass(wrap, false);
     });
@@ -89,6 +115,14 @@
     targets.forEach((wrap) => applyScanClass(wrap, true));
   }
 
+  function scheduleScanEffect(active) {
+    if (applyRaf) cancelAnimationFrame(applyRaf);
+    applyRaf = requestAnimationFrame(() => {
+      applyRaf = 0;
+      setScanEffect(active);
+    });
+  }
+
   function setAiScanBusy(active, elements) {
     explicitBusy = !!active;
     pinnedTargets = new Set();
@@ -96,7 +130,7 @@
       const wrap = resolveWrap(el);
       if (wrap) pinnedTargets.add(wrap);
     });
-    setScanEffect(explicitBusy);
+    scheduleScanEffect(explicitBusy);
   }
 
   function ensureListingQueryPreview(src) {
@@ -149,12 +183,29 @@
     return !!document.querySelector(".kp-loading-active");
   }
 
-  let lastBusy = false;
-  setInterval(() => {
+  function refreshBusyState() {
     const busy = isAiBusy();
-    if (busy === lastBusy && !(busy && !document.querySelector(".ai-scanning-wrap"))) return;
+    const missingWrap = busy && !document.querySelector(".ai-scanning-wrap");
+    if (busy === lastBusy && !missingWrap) return;
     lastBusy = busy;
-    if (!explicitBusy) setScanEffect(busy);
-    else setScanEffect(true);
-  }, 250);
+    if (!explicitBusy) scheduleScanEffect(busy);
+    else scheduleScanEffect(true);
+  }
+
+  function startPolling() {
+    if (pollTimer) clearInterval(pollTimer);
+    // Slow poll: CSS owns the smooth motion; JS only toggles state
+    pollTimer = setInterval(refreshBusyState, 500);
+  }
+  startPolling();
+
+  document.addEventListener("visibilitychange", () => {
+    if (document.hidden) {
+      if (pollTimer) clearInterval(pollTimer);
+      pollTimer = 0;
+    } else {
+      refreshBusyState();
+      startPolling();
+    }
+  });
 })();
