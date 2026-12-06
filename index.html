@@ -1050,6 +1050,10 @@ body {
   opacity: 1;
   transform: translateX(-50%) scale(1);
 }
+#kp-ptr-indicator.kp-ptr-armed {
+  opacity: 1;
+  transform: translateX(-50%) scale(1.08);
+}
 #kp-ptr-spinner {
   display: block;
   width: 100%;
@@ -1096,17 +1100,74 @@ body {
   const SPRING_TRANSITION_MS = 250;
   const SPRING_EASING = "cubic-bezier(0.2, 0.8, 0.2, 1)";
 
-  function triggerReleaseHaptic() {
+  let ptrArmedHapticFired = false;
+
+  function clickHapticId(id) {
     try {
-      document.getElementById("ptr-haptic-label")?.click();
+      document.getElementById(id)?.click();
     } catch (error) {
-      console.debug("Pull-to-refresh haptic trigger is unavailable:", error);
+      console.debug("Haptic switch click failed:", error);
+    }
+  }
+
+  function ensurePtrHapticPool() {
+    let pool = document.getElementById("ptr-haptic-pool");
+    if (pool) return pool;
+    pool = document.createElement("div");
+    pool.id = "ptr-haptic-pool";
+    pool.setAttribute("aria-hidden", "true");
+    pool.style.cssText = "position:fixed;left:0;top:0;width:1px;height:1px;opacity:0;overflow:hidden;pointer-events:none;z-index:0";
+    for (let i = 0; i < 3; i++) {
+      const input = document.createElement("input");
+      input.type = "checkbox";
+      input.setAttribute("switch", "");
+      input.id = "ptr-haptic-pool-" + i;
+      input.tabIndex = -1;
+      const label = document.createElement("label");
+      label.htmlFor = "ptr-haptic-pool-" + i;
+      label.id = "ptr-haptic-pool-label-" + i;
+      pool.appendChild(input);
+      pool.appendChild(label);
+    }
+    document.body.appendChild(pool);
+    return pool;
+  }
+
+  function triggerPtrHaptic(strength) {
+    const strong = strength !== "light";
+    ensurePtrHapticPool();
+    try {
+      if (strong && typeof window.triggerStrongHeartHaptic === "function") {
+        window.triggerStrongHeartHaptic();
+      } else if (typeof window.triggerHaptic === "function") {
+        window.triggerHaptic(strong ? [18, 32, 24] : "light");
+      }
+    } catch (error) {
+      console.debug("Pull-to-refresh haptic API unavailable:", error);
     }
     try {
-      navigator.vibrate?.(15);
+      navigator.vibrate?.(strong ? [18, 36, 22] : 12);
     } catch (error) {
       console.debug("Vibration is unavailable:", error);
     }
+    const count = strong ? 3 : 1;
+    for (let i = 0; i < count; i++) {
+      window.setTimeout(function () {
+        clickHapticId("ptr-haptic-pool-label-" + i);
+      }, i * 40);
+    }
+    clickHapticId("ptr-haptic-label");
+    if (strong) {
+      ["haptic-label", "ios-haptic-label", "nativeHapticLabel"].forEach(function (id, index) {
+        window.setTimeout(function () {
+          clickHapticId(id);
+        }, 15 + index * 30);
+      });
+    }
+  }
+
+  function triggerReleaseHaptic() {
+    triggerPtrHaptic("strong");
   }
   window.triggerHeavyHaptic = triggerReleaseHaptic;
 
@@ -1268,6 +1329,7 @@ body {
     ptrEngaged = false;
     ptrPrepared = false;
     ptrPendingDistance = 0;
+    ptrArmedHapticFired = false;
     ptrScrollContainer = null;
     if (indicator) indicator.classList.remove("kp-ptr-visible", "kp-ptr-armed", "kp-ptr-refreshing");
   }
@@ -1400,6 +1462,7 @@ body {
     ptrEngaged = false;
     ptrScrollContainer = null;
     ptrPrepared = false;
+    ptrArmedHapticFired = false;
   }, { passive: true });
 
   document.addEventListener("touchmove", function(e) {
@@ -1433,7 +1496,20 @@ body {
     if (e.cancelable) e.preventDefault();
 
     ptrEngaged = true;
-    schedulePullTransform(Math.min(MAX_PULL_OFFSET, dy * 0.45));
+    const pullDistance = Math.min(MAX_PULL_OFFSET, dy * 0.45);
+    schedulePullTransform(pullDistance);
+    ensureIndicator();
+    if (indicator) {
+      indicator.classList.add("kp-ptr-visible");
+      const armed = pullDistance >= PULL_THRESHOLD;
+      indicator.classList.toggle("kp-ptr-armed", armed);
+      if (armed && !ptrArmedHapticFired) {
+        ptrArmedHapticFired = true;
+        triggerPtrHaptic("light");
+      } else if (!armed) {
+        ptrArmedHapticFired = false;
+      }
+    }
   }, { passive: false });
 
   document.addEventListener("touchend", function(e) {
