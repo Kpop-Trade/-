@@ -22,12 +22,22 @@
   <meta name="theme-color" content="#FCD5E2" media="(prefers-color-scheme: light)">
   <meta name="theme-color" content="#FCD5E2" media="(prefers-color-scheme: dark)">
   <meta name="apple-mobile-web-app-capable" content="yes">
-  <!-- default = dark status icons on light tint; theme-color paints the PWA status bar -->
-  <meta name="apple-mobile-web-app-status-bar-style" content="default">
+  <!-- black-translucent: content paints under the status bar (needed for iOS PWA tint) -->
+  <meta name="apple-mobile-web-app-status-bar-style" content="black-translucent">
   <meta name="apple-mobile-web-app-title" content="MyBias">
   <meta name="application-name" content="MyBias">
   <meta name="mobile-web-app-capable" content="yes">
-  <link rel="manifest" href="manifest.json?v=3">
+  <link rel="manifest" href="manifest.json?v=4">
+  <script>
+    // Paint status chrome before first paint so installed PWAs don't flash white.
+    (function () {
+      var color = "#FCD5E2";
+      try {
+        document.documentElement.style.backgroundColor = color;
+        document.documentElement.style.setProperty("--pwa-status-bar-color", color);
+      } catch (e) {}
+    })();
+  </script>
   <link rel="icon" href="/favicon.ico?v=2" sizes="48x48">
   <link rel="icon" type="image/png" href="/icon-192.png?v=2" sizes="192x192">
   <link rel="apple-touch-icon" href="/apple-touch-icon.png?v=2">
@@ -60,16 +70,22 @@
       margin: 0;
       padding: 0;
     }
-    /* Paints under iOS/Android PWA status bar when content uses viewport-fit=cover */
+    /* Always sits above the header safe-area so iOS black-translucent shows brand pink */
     #pwa-status-bar-bg {
       position: fixed;
       top: 0;
       left: 0;
       right: 0;
-      height: env(safe-area-inset-top, 0px);
-      background: var(--pwa-status-bar-color, #FCD5E2);
-      z-index: 2147483000;
+      height: max(env(safe-area-inset-top, 0px), 0px);
+      min-height: env(safe-area-inset-top, 0px);
+      background: #FCD5E2 !important;
+      z-index: 1001;
       pointer-events: none;
+    }
+    @supports (padding: max(0px)) {
+      #pwa-status-bar-bg {
+        height: env(safe-area-inset-top, 0px);
+      }
     }
     body.bg-illit-bg {
       background-color: #FFFFFF;
@@ -16127,25 +16143,37 @@ function getAiCardVectors() {
     if (style.display === "none" || style.visibility === "hidden" || Number(style.opacity || "1") === 0) return false;
     return el.getClientRects().length > 0;
   }
+  const STATUS_BAR_PINK = "#FCD5E2";
   function applyPwaThemeColor(colorHex) {
+    const tint = colorHex || STATUS_BAR_PINK;
     document.querySelectorAll('meta[name="theme-color"]').forEach((node) => node.remove());
     const medias = [null, "(prefers-color-scheme: light)", "(prefers-color-scheme: dark)"];
     medias.forEach((media) => {
       const meta = document.createElement("meta");
       meta.setAttribute("name", "theme-color");
-      meta.setAttribute("content", colorHex);
+      meta.setAttribute("content", tint);
       if (media) meta.setAttribute("media", media);
       else meta.id = "theme-color-meta";
       document.head.appendChild(meta);
     });
-    document.documentElement.style.setProperty("--pwa-status-bar-color", colorHex);
-    document.documentElement.style.backgroundColor = colorHex;
+    let styleMeta = document.querySelector('meta[name="apple-mobile-web-app-status-bar-style"]');
+    if (!styleMeta) {
+      styleMeta = document.createElement("meta");
+      styleMeta.setAttribute("name", "apple-mobile-web-app-status-bar-style");
+      document.head.appendChild(styleMeta);
+    }
+    styleMeta.setAttribute("content", "black-translucent");
+    document.documentElement.style.setProperty("--pwa-status-bar-color", tint);
+    document.documentElement.style.backgroundColor = tint;
     const fill = document.getElementById("pwa-status-bar-bg");
-    if (fill) fill.style.backgroundColor = colorHex;
+    if (fill) {
+      fill.style.backgroundColor = tint;
+      fill.style.display = "block";
+    }
   }
   function updateTopStatusBarColor(force) {
     const scrollTop = Math.max(0, window.scrollY || document.documentElement.scrollTop || 0);
-    const topColorValue = getComputedStyle(document.documentElement).getPropertyValue("--banner-top-color").trim() || "#FCD5E2";
+    const topColorValue = getComputedStyle(document.documentElement).getPropertyValue("--banner-top-color").trim() || STATUS_BAR_PINK;
     observedBannerTopColor = topColorValue;
     const searchPanel = document.getElementById("home-search-panel");
     const visibleBackdrop = Array.from(document.querySelectorAll(".modal-backdrop")).some(isReallyOpen);
@@ -16161,14 +16189,18 @@ function getAiCardVectors() {
     const MAX_SCROLL = Math.max(0, heroBottom - header.offsetHeight);
     const isHomeTransition = isHome && !hasOpenOverlay;
     // On home, keep brand pink until the hero actually scrolls away.
-    // MAX_SCROLL===0 used to force progress=1 (white) and broke the PWA status bar.
     const progress = !isHomeTransition
       ? 1
       : (MAX_SCROLL > 0 ? Math.min(1, Math.max(0, scrollTop / MAX_SCROLL)) : 0);
     const colorHex = mixHex(BRAND_TOP, { r: 255, g: 255, b: 255 }, progress);
-    if (!force && colorHex === lastColorHex) return;
+    // Status chrome must stay brand pink — fading the header to white was making the
+    // installed PWA status bar look white even at the top of home.
+    const statusColor = STATUS_BAR_PINK;
+    if (!force && colorHex === lastColorHex) {
+      applyPwaThemeColor(statusColor);
+      return;
+    }
     const backgroundColor = colorHex;
-    // Light baby-pink status bar uses dark/rose ink so clock & icons stay readable.
     const iconColor = isHomeTransition && progress < 0.55 ? BRAND_ROSE : "#222222";
     const searchColor = isHomeTransition && progress < 0.55 ? "#FFFFFF" : "#F2F4F7";
     header.style.setProperty("--home-header-background", backgroundColor);
@@ -16182,10 +16214,8 @@ function getAiCardVectors() {
     document.body.style.setProperty("--home-feed-tab-active-background", isHomeTransition && progress < 0.55 ? "rgba(255, 255, 255, 0.94)" : "#FFFFFF");
     document.body.style.setProperty("--home-feed-tab-active-color", isHomeTransition && progress < 0.55 ? BRAND_ROSE : "#222222");
     document.body.style.setProperty("--home-feed-tab-shadow", isHomeTransition && progress < 0.1 ? "none" : "0 2px 6px rgba(222, 88, 124, 0.14)");
-    // Keep the body canvas white so empty feed / footer never show hero pink.
-    // Re-create theme-color metas so iOS/Android PWA status bars actually pick up the tint.
     document.body.style.backgroundColor = "#FFFFFF";
-    applyPwaThemeColor(backgroundColor);
+    applyPwaThemeColor(statusColor);
     lastColorHex = colorHex;
   }
   window.updateTopStatusBarColor = updateTopStatusBarColor;
