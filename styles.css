@@ -1841,9 +1841,12 @@ body {
 #post-modal.post-modal--actual-sell #member-field-wrap,
 #post-modal.post-modal--actual-sell #bulk-slot-setup-box,
 #post-modal.post-modal--actual-sell #bundle-box,
-#post-modal.post-modal--actual-sell #similar-cards-suggest,
 #post-modal.post-modal--actual-sell #shipping-row {
   display: none !important;
+}
+/* Keep AI image-search candidates visible in sell listings */
+#post-modal.post-modal--actual-sell #similar-cards-suggest:not(.hidden) {
+  display: block !important;
 }
 #post-modal.post-modal--actual-sell #post-modal-body {
   display: flex;
