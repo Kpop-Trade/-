@@ -36,22 +36,9 @@
   color: #fff;
 }
 
-body.home-tab .kp-market-header .i18n-switcher {
-  background: rgba(255, 255, 255, 0.18);
-  border-color: rgba(255, 255, 255, 0.28);
-}
-
-body.home-tab .kp-market-header .i18n-switcher-btn {
-  color: rgba(255, 255, 255, 0.88);
-}
-
-body.home-tab .kp-market-header .i18n-switcher-btn.is-active {
-  background: #fff;
-  color: #111827;
-}
-
 .i18n-switcher--mypage {
   margin-left: auto;
+  flex-shrink: 0;
 }
 
 .i18n-ugc-translate {
