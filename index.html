@@ -32,7 +32,7 @@
   <script src="https://cdnjs.cloudflare.com/ajax/libs/jszip/3.10.1/jszip.min.js?v=20261121"></script>
 
   <script src="./js/tailwind-config.js?v=20261206-brand-palette"></script>
-  <link rel="stylesheet" href="./styles.css?v=20261206-empty-bg">
+  <link rel="stylesheet" href="./styles.css?v=20261206-room-top-actions">
   <link rel="stylesheet" href="./liquid-glass.css?v=20261206-brand-palette">
   <link rel="stylesheet" href="./mycards-binder.css?v=20261206-mycards-back">
   <link rel="stylesheet" href="./digital-binder.css?v=20261206-binder-guide">
@@ -3813,6 +3813,8 @@ html.kp-ptr-pulling body {
       <main id="room-content" class="trade-room-content space-y-4 px-3 py-3">
         <section id="room-top-box" class="trade-room-status-card space-y-3 rounded-2xl border border-gray-200 bg-white p-3">
           <div id="room-load-status" class="hidden rounded-xl border border-red-200 bg-red-50 px-3 py-2 text-xs font-bold text-red-700" role="status" aria-live="polite"></div>
+          <div id="room-paypay-box"></div>
+          <div id="room-review-slot" class="hidden space-y-2"></div>
           <div id="room-steps"></div>
           <div id="room-info"></div>
           
@@ -3848,7 +3850,6 @@ html.kp-ptr-pulling body {
 
 <div id="room-actions" class="space-y-2"></div>
           <div id="room-task-banner"></div>
-          <div id="room-paypay-box"></div>
         </section>
         <section id="room-address-box"></section>
         <button id="room-counterparty" type="button" onclick="openSellerProfileFromRoom()" class="trade-room-counterparty w-full"></button>
@@ -3869,7 +3870,6 @@ html.kp-ptr-pulling body {
             </div>
             <button id="room-send" type="button" onclick="sendMessage()" class="w-full rounded-xl bg-blue-600 px-4 py-3 text-sm font-bold text-white hover:bg-blue-700">取引メッセージを送る</button>
           </div>
-          <div id="room-review-slot" class="hidden border-t border-gray-100 px-3 py-3"></div>
         </section>
         <section class="trade-room-info-section rounded-2xl border border-gray-200 bg-white p-3">
           <h3 class="text-sm font-bold text-gray-900">取引情報</h3>
@@ -13031,7 +13031,7 @@ window.openAzukariApp = function() {
           } else if (uid === sellerId && !myS) {
             html += `<button type="button" onclick="tradeAction('shipped')" class="${primary}">発送通知をする</button>`;
           } else if (uid === sellerId) {
-            html += `<p class="rounded-xl bg-gray-50 p-3 text-center text-xs text-gray-600">${t.buyerRated === true ? "受け取り評価（購入者の評価）が届きました。決済リンクを確認し、取引画面下の評価ボタンから評価を送信して取引を完了してください。" : "発送通知済みです。購入者の受け取り評価をお待ちください。"}</p>`;
+            html += `<p class="rounded-xl bg-gray-50 p-3 text-center text-xs text-gray-600">${t.buyerRated === true ? "受け取り評価（購入者の評価）が届きました。決済リンクを確認し、取引画面上部の評価ボタンから評価を送信して取引を完了してください。" : "発送通知済みです。購入者の受け取り評価をお待ちください。"}</p>`;
           }
         } else if (isManagedPaymentTrade(t)) {
           if (iAmPayer) {
@@ -13040,7 +13040,7 @@ window.openAzukariApp = function() {
             } else if (otherS && !myR && t.paymentStatus === "locked_by_admin") {
               html += `<button type="button" onclick="tradeAction('received')" class="${btn} bg-green-600 text-white hover:bg-green-700">${t.isSell === true ? "受取を確認して評価へ進む" : "商品を受け取りました（受取確認・ロック解除）"}</button>`;
             } else if (myR) {
-              html += `<p class="rounded-xl bg-emerald-50 p-3 text-center text-xs font-medium text-emerald-800">${t.isSell === true ? (t.buyerRated === true ? "受け取り評価を送信済みです。出品者の評価をお待ちください。" : "受取確認済みです。下のフォームから受け取り評価を送信してください。") : "受取確認済みです。送金リンクのロックを解除しました。"}</p>`;
+              html += `<p class="rounded-xl bg-emerald-50 p-3 text-center text-xs font-medium text-emerald-800">${t.isSell === true ? (t.buyerRated === true ? "受け取り評価を送信済みです。出品者の評価をお待ちください。" : "受取確認済みです。上部のフォームから受け取り評価を送信してください。") : "受取確認済みです。送金リンクのロックを解除しました。"}</p>`;
             }
           } else if (!myS && t.paymentStatus === "locked_by_admin") {
             html += `<button type="button" onclick="tradeAction('shipped')" class="${primary}">発送通知を行う</button>`;
@@ -13053,7 +13053,7 @@ window.openAzukariApp = function() {
           html += `${!myS ? `<button onclick="tradeAction('shipped')" class="${payFlow ? pinkBtn : primary}">${payFlow ? (iAmPayer ? `${escapeHtml(paymentMethodName(t.paymentMethod || (usesAzukariPayment(t) ? "azukari" : "paypay")))}の支払い完了` : "支払いを確認して発送") : "発送した"}</button>` : ''}${otherS && !myR ? (t.isSell === true && t.paymentLinkExpired === true ? '<p class="rounded-xl bg-amber-50 p-3 text-center text-xs text-amber-900">決済リンクの期限切れ中は受け取り評価できません。新しい決済リンクを再登録してください。</p>' : `<button onclick="tradeAction('received')" class="${btn} bg-green-600 text-white hover:bg-green-700">${t.isSell === true ? "受取を確認して評価へ進む" : "受取確認する"}</button>`) : ''}`;
         }
       } else if (t.status === "completed") {
-        html += `<p class="text-xs text-green-700 font-medium text-center bg-white/60 p-3 rounded-xl border border-white shadow-sm">${t.isSell === true && t.ratingsRevealed === true ? "🎉 取引が完了し、双方の評価が公開されました。" : "🎉 取引が完了しました！下の評価を送ると取引を終えられます。"}</p>`;
+        html += `<p class="text-xs text-green-700 font-medium text-center bg-white/60 p-3 rounded-xl border border-white shadow-sm">${t.isSell === true && t.ratingsRevealed === true ? "🎉 取引が完了し、双方の評価が公開されました。" : "🎉 取引が完了しました！上部の評価を送ると取引を終えられます。"}</p>`;
       }
       const actionsKey = t.id + "|" + html;
       const actionsChanged = roomActionsKey !== actionsKey;
@@ -13170,7 +13170,7 @@ window.openAzukariApp = function() {
               window.__scrollReviewSlot = true;
               renderRoom();
               checkReview();
-              showToast("受取確認しました。下のフォームから受け取り評価を送信してください。", "success");
+              showToast("受取確認しました。上部のフォームから受け取り評価を送信してください。", "success");
             } catch (error) {
               console.error("Buyer receipt confirmation failed:", error);
               showToast("受取確認を保存できませんでした。時間をおいて再度お試しください。", "error");
@@ -13251,11 +13251,11 @@ if(field==="received"){window.__localReceivedTrades=window.__localReceivedTrades
         renderRoom();
         checkReview();
         if (currentTrade.isSell === true) {
-          showToast("受取確認しました。下のフォームから受け取り評価を送信してください。", "success");
+          showToast("受取確認しました。上部のフォームから受け取り評価を送信してください。", "success");
         } else if (currentTrade.status === "completed") {
           showToast("取引を完了しました。下に出た星を選んで評価してください", "success");
         } else {
-          showToast("完了確認を送りました。下の評価を送信できます", "success");
+          showToast("完了確認を送りました。上部の評価を送信できます", "success");
         }
         return;
       }
