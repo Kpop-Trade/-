@@ -226,6 +226,15 @@
       };
       window.closePostModal.__listingPerfWrapped = true;
     }
+    if (typeof window.submitPost === "function" && !window.submitPost.__listingPerfWrapped) {
+      const origSubmit = window.submitPost;
+      window.submitPost = async function wrappedSubmitPost() {
+        // 出品直前にフォーム本体を戻し、入力欄参照切れを防ぐ
+        ensureListingFormMounted();
+        return origSubmit.apply(this, arguments);
+      };
+      window.submitPost.__listingPerfWrapped = true;
+    }
     if (typeof window.refreshPostFormItunesAlbums === "function" && !window.refreshPostFormItunesAlbums.__listingPerfWrapped) {
       const orig = window.refreshPostFormItunesAlbums;
       window.refreshPostFormItunesAlbums = function wrappedRefreshPostItunes(group) {

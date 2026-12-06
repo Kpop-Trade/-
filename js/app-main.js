@@ -434,12 +434,42 @@ window.ILLIT_CARD_ALBUMS = ILLIT_CARD_ALBUMS;
     window.__listingPhotoSourceFiles = photoSourceFiles;
     let processingPhotos = false, submittingPost = false, submittingGroup = false, detailPhotos = [], roomPhotos = [], roomPhotosFor = null;
     function syncListingPostPhotos(next) {
-      postPhotos = Array.isArray(next) ? next : [];
-      window.__listingPostPhotos = postPhotos;
+      // 共有配列の参照を切らない（二重モジュールで写真が消えて出品できないのを防ぐ）
+      if (!Array.isArray(window.__listingPostPhotos)) window.__listingPostPhotos = [];
+      const shared = window.__listingPostPhotos;
+      if (Array.isArray(next) && next !== shared) {
+        shared.length = 0;
+        for (let i = 0; i < next.length; i += 1) shared.push(next[i]);
+      } else if (!Array.isArray(next)) {
+        shared.length = 0;
+      }
+      postPhotos = shared;
       return postPhotos;
     }
     function liveListingPostPhotos() {
-      return Array.isArray(window.__listingPostPhotos) ? window.__listingPostPhotos : postPhotos;
+      if (Array.isArray(window.__listingPostPhotos)) {
+        postPhotos = window.__listingPostPhotos;
+        return postPhotos;
+      }
+      return postPhotos;
+    }
+    function listingThumbForSave(photo) {
+      if (!photo) return "";
+      const thumbData = String(photo.thumbData || "");
+      if (thumbData.startsWith("data:")) return thumbData;
+      const full = String(photo.full || "");
+      if (full.startsWith("data:")) return full;
+      const thumb = String(photo.thumb || "");
+      if (thumb.startsWith("data:")) return thumb;
+      return "";
+    }
+    function listingPhotoFullForSave(photo) {
+      if (!photo) return "";
+      const full = String(photo.full || "");
+      if (full.startsWith("data:")) return full;
+      const thumbData = String(photo.thumbData || "");
+      if (thumbData.startsWith("data:")) return thumbData;
+      return "";
     }
     let sendingChatMessage = false, tradeActing = false, applyingToPost = false, submittingReview = false, submittingPriceOffer = false, submittingComment = false;
 
@@ -5808,9 +5838,7 @@ window.login = function() { if (typeof window.loginWithGoogle === "function") re
     };
 
     function renderPostPhotoPreview() {
-      if (Array.isArray(window.__listingPostPhotos) && window.__listingPostPhotos !== postPhotos) {
-        postPhotos = window.__listingPostPhotos;
-      }
+      syncListingPostPhotos(Array.isArray(window.__listingPostPhotos) ? window.__listingPostPhotos : postPhotos);
       if (window.__listingPhotoSourceFiles instanceof WeakMap) {
         photoSourceFiles = window.__listingPhotoSourceFiles;
       }
@@ -5835,7 +5863,6 @@ window.login = function() { if (typeof window.loginWithGoogle === "function") re
       if (aiButton) {
         aiButton.disabled = processingPhotos || postPhotos.length === 0;
       }
-      window.__listingPostPhotos = postPhotos;
     }
     if (typeof window.renderPostPhotoPreview !== "function") {
       window.renderPostPhotoPreview = renderPostPhotoPreview;
@@ -5990,6 +6017,9 @@ window.login = function() { if (typeof window.loginWithGoogle === "function") re
         showToast("写真の準備が終わるまで待ってください", "info");
         return;
       }
+      try { window.ListingFormPerf?.ensureListingFormMounted?.(); } catch (_) {}
+      syncListingPostPhotos(liveListingPostPhotos());
+      if (window.__listingPostMode) postMode = window.__listingPostMode;
       if (!(await checkDeviceLock())) return;
       const isBuy = postMode === "buy";
       const isAlbum = postMode.startsWith("album");
@@ -6052,7 +6082,8 @@ window.login = function() { if (typeof window.loginWithGoogle === "function") re
         showToast("商品の状態を選択してください", "info");
         return;
       }
-      if (!isBuy && postPhotos.length < 1) {
+      const readyPhotos = liveListingPostPhotos().filter((photo) => listingPhotoFullForSave(photo));
+      if (!isBuy && readyPhotos.length < 1) {
         showToast("写真を1枚以上追加してください", "info");
         return;
       }
@@ -6077,7 +6108,7 @@ window.login = function() { if (typeof window.loginWithGoogle === "function") re
         const items = [{
           give: give,
           want: (isBuy || isSell) ? "" : want,
-          photos: postPhotos.slice(),
+          photos: readyPhotos.slice(),
           catalogCardId: catalogCardId || null,
           catalogCardName: catalogCardName || null
         }];
@@ -6158,7 +6189,7 @@ window.login = function() { if (typeof window.loginWithGoogle === "function") re
               : (isExchangePost ? !!EXCHANGE_SHIPPING_TRACKED[shippingMethod] : false),
             status: "active",
             photoCount: item.photos.length,
-            thumb: item.photos.length > 0 ? item.photos[0].thumb : "",
+            thumb: item.photos.length > 0 ? listingThumbForSave(item.photos[0]) : "",
             userId: currentUser.uid,
             userName: getMyDisplayName(),
             userPhoto: getMyProfilePhoto(),
@@ -6196,24 +6227,31 @@ window.login = function() { if (typeof window.loginWithGoogle === "function") re
             photoCount: item.photos.length, userId: currentUser.uid,
             userName: getMyDisplayName(), likesCount: 0,
             createdAt: { seconds: Math.floor(Date.now() / 1000) },
-            catalogCardId: item.catalogCardId, catalogCardName: item.catalogCardName
+            catalogCardId: item.catalogCardId, catalogCardName: item.catalogCardName,
+            thumb: postData.thumb
           });
           for (let photoIndex = 0; photoIndex < item.photos.length; photoIndex++) {
+            const photoData = listingPhotoFullForSave(item.photos[photoIndex]);
+            if (!photoData) continue;
             await addDoc(collection(db, "posts", ref.id, "photos"), {
-              data: item.photos[photoIndex].full,
+              data: photoData,
               order: photoIndex,
               createdAt: serverTimestamp()
             });
           }
           if (useBundle && item.photos[0]) {
-            await addDoc(collection(db, "posts", ref.id, "photos"), {
-              data: item.photos[0].full,
-              order: -1,
-              role: "base",
-              createdAt: serverTimestamp()
-            });
+            const baseData = listingPhotoFullForSave(item.photos[0]);
+            if (baseData) {
+              await addDoc(collection(db, "posts", ref.id, "photos"), {
+                data: baseData,
+                order: -1,
+                role: "base",
+                createdAt: serverTimestamp()
+              });
+            }
           }
-          if (item.photos[0]?.full) enqueuePostImageVector(ref.id, item.photos[0].full);
+          const vectorSrc = listingPhotoFullForSave(item.photos[0]);
+          if (vectorSrc) enqueuePostImageVector(ref.id, vectorSrc);
           if (item.catalogCardId) {
             notifyCardWatchers(item.catalogCardId, ref.id).catch(function() {});
           }
