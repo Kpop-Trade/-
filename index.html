@@ -3415,7 +3415,7 @@ html.kp-ptr-pulling body {
         </div>
         <div id="post-itunes-albums-wrap" class="space-y-1">
           <label class="block font-medium text-gray-700" data-i18n="post.officialJacket">公式アルバムジャケット</label>
-          <div id="post-itunes-albums" class="itunes-album-host" aria-live="polite"></div>
+          <div id="post-itunes-albums" class="itunes-album-host" aria-live="off"></div>
           <p class="text-[10px] text-gray-500" data-i18n="post.jacketHint">1タップでアルバム名を【譲】欄へ自動入力できます</p>
         </div>
         <div id="member-field-wrap">
@@ -4150,8 +4150,8 @@ html.kp-ptr-pulling body {
 
   <script src="./js/mycards-binder.js?v=20261121"></script>
   <script src="./js/kpop-groups.js?v=20261206-single-refresh"></script>
-  <script src="./js/itunes-albums.js?v=20261206-mycards-perf"></script>
-  <script type="module" src="./js/app-main.js?v=20261206-mycards-perf"></script>
+  <script src="./js/itunes-albums.js?v=20261206-listing-perf"></script>
+  <script type="module" src="./js/app-main.js?v=20261206-listing-perf"></script>
   <script type="module" src="./js/guest-login-screen.js?v=20261206-splash-suck"></script>
 
   <div id="xlogin-help-modal" class="hidden fixed inset-0 z-[10040] modal-backdrop items-end sm:items-center justify-center p-3" style="padding-top: max(12px, env(safe-area-inset-top)); padding-bottom: max(12px, env(safe-area-inset-bottom));" onclick="if(event.target===this) closeGoogleLoginHelp()">
@@ -7786,6 +7786,9 @@ window.ILLIT_CARD_ALBUMS = ILLIT_CARD_ALBUMS;
       } catch (lockErr) {
         console.warn("checkDeviceLock skipped:", lockErr);
       }
+      try { window.ListingFormPerf?.remountListingForm?.(); } catch (_) {}
+      try { window.ListingFormPerf?.resetPostItunesGroupCache?.(); } catch (_) {}
+      try { window.__resetPostFormItunesGroup?.(); } catch (_) {}
       postModalReturnTab = returnTab;
       postMode = mode;
       window.__editingListingDraftId = resumeDraftId || "";
@@ -8063,6 +8066,7 @@ window.ILLIT_CARD_ALBUMS = ILLIT_CARD_ALBUMS;
     window.closePostModal = function(returnToPrevious = false) {
       if (typeof mountBundleCropTool === "function") mountBundleCropTool(false);
       if (document.activeElement instanceof HTMLElement) document.activeElement.blur();
+      try { window.ListingFormPerf?.unmountListingForm?.(); } catch (_) {}
       const modal = document.getElementById("post-modal");
       if (modal) {
         modal.classList.add("hidden");
@@ -8158,9 +8162,10 @@ window.ILLIT_CARD_ALBUMS = ILLIT_CARD_ALBUMS;
       const el1 = document.getElementById("post-photo-preview"), el2 = document.getElementById("group-photo-preview");
       const actualSell = String(window.__listingPostMode || postMode || "").endsWith("_sell");
       const photoLimit = getPostPhotoLimit();
+      const srcOf = (p) => (window.ListingFormPerf?.displayPhotoSrc?.(p) || p.previewUrl || p.thumb || p.full || "");
       let html = postPhotos.map((p, i) => {
         const canEdit = !!photoSourceFiles.get(p);
-        return `<div class="relative post-photo-thumb"><img src="${p.thumb}" class="post-photo-thumb-img object-cover rounded-lg shadow-sm border border-white/50" alt="">${canEdit ? `<div style="position:absolute;top:-6px;left:-6px;z-index:20;pointer-events:auto"><button type="button" onclick="event.stopPropagation();window.openPostPhotoEditor(${i})" aria-label="写真を編集" style="position:relative;z-index:20;pointer-events:auto" class="bg-white text-gray-700 text-xs font-bold w-5 h-5 rounded-full shadow">✎</button></div>` : ""}<button type="button" onclick="event.stopPropagation();window.removePostPhoto(${i})" aria-label="写真を削除" style="position:absolute;top:-6px;right:-6px;z-index:21;pointer-events:auto" class="bg-gray-700/80 backdrop-blur text-white text-xs font-bold w-5 h-5 rounded-full hover:scale-110">×</button></div>`;
+        return `<div class="relative post-photo-thumb"><img src="${srcOf(p)}" class="post-photo-thumb-img object-cover rounded-lg shadow-sm border border-white/50" alt="" decoding="async" loading="lazy">${canEdit ? `<div style="position:absolute;top:-6px;left:-6px;z-index:20;pointer-events:auto"><button type="button" onclick="event.stopPropagation();window.openPostPhotoEditor(${i})" aria-label="写真を編集" style="position:relative;z-index:20;pointer-events:auto" class="bg-white text-gray-700 text-xs font-bold w-5 h-5 rounded-full shadow">✎</button></div>` : ""}<button type="button" onclick="event.stopPropagation();window.removePostPhoto(${i})" aria-label="写真を削除" style="position:absolute;top:-6px;right:-6px;z-index:21;pointer-events:auto" class="bg-gray-700/80 backdrop-blur text-white text-xs font-bold w-5 h-5 rounded-full hover:scale-110">×</button></div>`;
       }).join("");
       if (processingPhotos) html += '<div class="post-photo-thumb rounded-lg bg-white/50 flex items-center justify-center text-lg shadow-sm">⏳</div>';
       const addButton = !processingPhotos && postPhotos.length < photoLimit
@@ -8236,8 +8241,16 @@ window.ILLIT_CARD_ALBUMS = ILLIT_CARD_ALBUMS;
       try {
         for (const [index, file] of targets.entries()) {
           const img = await loadImageFromFile(file);
+          // 圧縮は選択時に1回だけ。プレビューは ObjectURL を保持して入力中の巨大Base64再描画を避ける
           const full = compressFromImage(img, PHOTO_FULL);
-          const photo = { full, thumb: compressFromImage(img, PHOTO_THUMB) };
+          const thumbData = compressFromImage(img, PHOTO_THUMB);
+          const previewUrl = window.ListingFormPerf?.previewUrlFromDataUrl?.(thumbData)
+            || window.ListingFormPerf?.createPreviewObjectUrl?.(file)
+            || thumbData;
+          if (replacementIndex >= 0 && index === 0) {
+            try { window.ListingFormPerf?.revokeListingPhoto?.(postPhotos[replacementIndex]); } catch (_) {}
+          }
+          const photo = { full, thumb: previewUrl, thumbData, previewUrl };
           photoSourceFiles.set(photo, file);
           if (index === 0 && replacementIndex >= 0) postPhotos[replacementIndex] = photo;
           else postPhotos.push(photo);
@@ -8267,7 +8280,8 @@ window.ILLIT_CARD_ALBUMS = ILLIT_CARD_ALBUMS;
       if (Array.isArray(window.__listingPostPhotos) && window.__listingPostPhotos !== postPhotos) {
         postPhotos = window.__listingPostPhotos;
       }
-      postPhotos.splice(i, 1);
+      const removed = postPhotos.splice(i, 1)[0];
+      try { window.ListingFormPerf?.revokeListingPhoto?.(removed); } catch (_) {}
       syncListingPostPhotos(postPhotos);
       window._pendingRecogImage = postPhotos[0]?.full || null;
       renderPostPhotoPreview();
@@ -15425,6 +15439,7 @@ function getAiCardVectors() {
       `;
     }
   </script>
+  <script src="./js/listing-form-perf.js?v=20261206-listing-perf"></script>
 
   <!-- 👇 案内用のポップアップモーダル（サイトのデザインに合わせた綺麗な見た目） 👇 -->
   <div id="inAppBrowserPrompt" class="hidden fixed inset-0 z-[9999] modal-backdrop flex items-center justify-center p-4">

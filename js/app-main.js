@@ -1830,6 +1830,8 @@ window.triggerHeartPop = function(button) {
     function renderActivePostViews(force) {
       // 非表示タブではフィード再計算しない（見た目は同じ、メインスレッドだけ軽くする）
       if (!force && currentPageTab !== "home" && currentPageTab !== "likes") return;
+      // 出品フォーム入力中はタイムライン再描画を止める
+      if (!force && window.ListingFormPerf?.isListingModalOpen?.()) return;
       const run = () => {
         if (currentPageTab === "likes") {
           renderLikesTab();
@@ -4937,13 +4939,16 @@ window.login = function() { if (typeof window.loginWithGoogle === "function") re
       const isExchange = mode === "exchange";
       const _byId = (id) => document.getElementById(id);
       const groupSelect = _byId("input-kpop-group");
+      try { window.ListingFormPerf?.remountListingForm?.(); } catch (_) {}
+      try { window.ListingFormPerf?.resetPostItunesGroupCache?.(); } catch (_) {}
+      try { window.__resetPostFormItunesGroup?.(); } catch (_) {}
       if (groupSelect) {
         groupSelect.innerHTML = typeof window.getKpopGroupOptionsHtml === "function"
           ? window.getKpopGroupOptionsHtml(window.getInitialKpopGroup?.() || "ILLIT")
           : '<option value="ILLIT">ILLIT</option>';
         groupSelect.value = window.getInitialKpopGroup?.() || "ILLIT";
+        // change 1回だけ（itunes 二重呼び出しを避ける）
         groupSelect.dispatchEvent(new Event("change", { bubbles: true }));
-        try { window.refreshPostFormItunesAlbums?.(groupSelect.value); } catch (_) {}
       }
       let title = "商品の情報を入力";
       if (mode === "buy") title = "商品の情報を入力";
@@ -5276,10 +5281,11 @@ window.login = function() { if (typeof window.loginWithGoogle === "function") re
     async function saveListingDraftPhotos(draftId, photos) {
       if (!draftId) return;
       const list = Array.isArray(photos) ? photos : [];
-      const slim = list.slice(0, 20).map((photo) => ({
-        full: String(photo?.full || photo?.thumb || ""),
-        thumb: String(photo?.thumb || photo?.full || "")
-      })).filter((photo) => photo.full || photo.thumb);
+      const slim = list.slice(0, 20).map((photo) => {
+        const full = String(photo?.full || "");
+        const thumb = window.ListingFormPerf?.draftSafeThumb?.(photo) || String(photo?.thumbData || full || "");
+        return { full: full || thumb, thumb: thumb || full };
+      }).filter((photo) => photo.full || photo.thumb);
       try {
         if (typeof idbSet === "function") await idbSet(draftPhotosKey(draftId), slim);
       } catch (error) {
@@ -5510,10 +5516,14 @@ window.login = function() { if (typeof window.loginWithGoogle === "function") re
 
     async function restoreListingDraftPhotos(draftId) {
       const savedPhotos = await loadListingDraftPhotos(draftId);
-      const next = (savedPhotos || []).map((photo) => ({
-        full: photo.full || photo.thumb,
-        thumb: photo.thumb || photo.full
-      })).filter((photo) => photo.full || photo.thumb);
+      const next = (savedPhotos || []).map((photo) => {
+        const full = photo.full || photo.thumb || "";
+        const thumbData = photo.thumb || photo.full || "";
+        const previewUrl = window.ListingFormPerf?.previewUrlFromDataUrl?.(thumbData)
+          || window.ListingFormPerf?.previewUrlFromDataUrl?.(full)
+          || thumbData;
+        return { full, thumb: previewUrl, thumbData, previewUrl };
+      }).filter((photo) => photo.full || photo.thumb);
       syncListingPostPhotos(next);
       photoSourceFiles = new WeakMap();
       window.__listingPhotoSourceFiles = photoSourceFiles;
@@ -5657,6 +5667,7 @@ window.login = function() { if (typeof window.loginWithGoogle === "function") re
       window.exchangeStyle = "single";
       window.__presetGuideBoxes = null;
       try { if (typeof window.syncGuideCamByMode === "function") window.syncGuideCamByMode(); } catch (e) {}
+      try { window.ListingFormPerf?.unmountListingForm?.(); } catch (_) {}
       const pm = document.getElementById("post-modal");
       if (pm) {
         pm.classList.add("hidden");
@@ -5756,9 +5767,10 @@ window.login = function() { if (typeof window.loginWithGoogle === "function") re
       const el1 = document.getElementById("post-photo-preview"), el2 = document.getElementById("group-photo-preview");
       const actualSell = String(window.__listingPostMode || postMode || "").endsWith("_sell");
       const photoLimit = getPostPhotoLimit();
+      const srcOf = (p) => (window.ListingFormPerf?.displayPhotoSrc?.(p) || p.previewUrl || p.thumb || p.full || "");
       let html = postPhotos.map((p, i) => {
         const canEdit = !!photoSourceFiles.get(p);
-        return `<div class="relative post-photo-thumb"><img src="${p.thumb}" class="post-photo-thumb-img object-cover rounded-lg shadow-sm border border-white/50" alt="">${canEdit ? `<div style="position:absolute;top:-6px;left:-6px;z-index:20;pointer-events:auto"><button type="button" onclick="event.stopPropagation();window.openPostPhotoEditor(${i})" aria-label="写真を編集" style="position:relative;z-index:20;pointer-events:auto" class="bg-white text-gray-700 text-xs font-bold w-5 h-5 rounded-full shadow">✎</button></div>` : ""}<button type="button" onclick="event.stopPropagation();window.removePostPhoto(${i})" aria-label="写真を削除" style="position:absolute;top:-6px;right:-6px;z-index:21;pointer-events:auto" class="bg-gray-700/80 backdrop-blur text-white text-xs font-bold w-5 h-5 rounded-full hover:scale-110">×</button></div>`;
+        return `<div class="relative post-photo-thumb"><img src="${srcOf(p)}" class="post-photo-thumb-img object-cover rounded-lg shadow-sm border border-white/50" alt="" decoding="async" loading="lazy">${canEdit ? `<div style="position:absolute;top:-6px;left:-6px;z-index:20;pointer-events:auto"><button type="button" onclick="event.stopPropagation();window.openPostPhotoEditor(${i})" aria-label="写真を編集" style="position:relative;z-index:20;pointer-events:auto" class="bg-white text-gray-700 text-xs font-bold w-5 h-5 rounded-full shadow">✎</button></div>` : ""}<button type="button" onclick="event.stopPropagation();window.removePostPhoto(${i})" aria-label="写真を削除" style="position:absolute;top:-6px;right:-6px;z-index:21;pointer-events:auto" class="bg-gray-700/80 backdrop-blur text-white text-xs font-bold w-5 h-5 rounded-full hover:scale-110">×</button></div>`;
       }).join("");
       if (processingPhotos) html += '<div class="post-photo-thumb rounded-lg bg-white/50 flex items-center justify-center text-lg shadow-sm">⏳</div>';
       const addButton = !processingPhotos && postPhotos.length < photoLimit
@@ -5834,8 +5846,16 @@ window.login = function() { if (typeof window.loginWithGoogle === "function") re
       try {
         for (const [index, file] of targets.entries()) {
           const img = await loadImageFromFile(file);
+          // 圧縮は選択時に1回だけ。プレビューは ObjectURL を保持して文字入力時の巨大Base64再描画を避ける
           const full = compressFromImage(img, PHOTO_FULL);
-          const photo = { full, thumb: compressFromImage(img, PHOTO_THUMB) };
+          const thumbData = compressFromImage(img, PHOTO_THUMB);
+          const previewUrl = window.ListingFormPerf?.previewUrlFromDataUrl?.(thumbData)
+            || window.ListingFormPerf?.createPreviewObjectUrl?.(file)
+            || thumbData;
+          if (replacementIndex >= 0 && index === 0) {
+            try { window.ListingFormPerf?.revokeListingPhoto?.(postPhotos[replacementIndex]); } catch (_) {}
+          }
+          const photo = { full, thumb: previewUrl, thumbData, previewUrl };
           photoSourceFiles.set(photo, file);
           if (index === 0 && replacementIndex >= 0) postPhotos[replacementIndex] = photo;
           else postPhotos.push(photo);
@@ -5866,7 +5886,8 @@ window.login = function() { if (typeof window.loginWithGoogle === "function") re
       if (Array.isArray(window.__listingPostPhotos) && window.__listingPostPhotos !== postPhotos) {
         postPhotos = window.__listingPostPhotos;
       }
-      postPhotos.splice(i, 1);
+      const removed = postPhotos.splice(i, 1)[0];
+      try { window.ListingFormPerf?.revokeListingPhoto?.(removed); } catch (_) {}
       syncListingPostPhotos(postPhotos);
       window._pendingRecogImage = postPhotos[0]?.full || null;
       renderPostPhotoPreview();
@@ -6417,9 +6438,15 @@ window.login = function() { if (typeof window.loginWithGoogle === "function") re
       });
     };
 
+    let _lastPostFormItunesGroup = "";
     window.refreshPostFormItunesAlbums = function(group) {
       const g = window.normalizeKpopGroup?.(group) || group || "ILLIT";
+      if (!g || g === "すべて") return;
       if (!window.mountAlbumJacketRail) return;
+      // グループが実際に変わったときだけ（文字入力や再オープンでの重複実行を遮断）
+      if (_lastPostFormItunesGroup === g) return;
+      _lastPostFormItunesGroup = g;
+      try { window.ListingFormPerf?.shouldRefreshPostItunes?.(g); } catch (_) {}
       window.mountAlbumJacketRail("post-itunes-albums", {
         context: "post-form",
         group: g,
@@ -6429,6 +6456,7 @@ window.login = function() { if (typeof window.loginWithGoogle === "function") re
         }
       });
     };
+    window.__resetPostFormItunesGroup = function() { _lastPostFormItunesGroup = ""; };
 
     window.refreshAddCardItunesAlbums = function(group) {
       const g = window.normalizeKpopGroup?.(group) || group || myCardsGroup || "ILLIT";
@@ -7296,6 +7324,8 @@ window.renderHomeThemeSections = function(entries, cardHtmlById) {
       if (event.persisted) window.__skipFeedRepaintUntil = Date.now() + 700;
     });
     function renderPosts(targetContainer = null) {
+      // 出品詳細の入力中にフィード全再描画が走ると極端にカクつくため遮断
+      if (!targetContainer && window.ListingFormPerf?.isListingModalOpen?.()) return;
       if (typeof window.getActiveKpopGroupFilter === "function") {
         selectedKpopGroup = window.getActiveKpopGroupFilter();
       }
