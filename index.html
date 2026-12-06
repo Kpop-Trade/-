@@ -1041,12 +1041,15 @@ html.kp-ptr-pulling body {
   overscroll-behavior: none;
   touch-action: none;
 }
-#ptr-like-haptic-wrap {
-  position: fixed;
-  width: 44px;
-  height: 44px;
-  z-index: 2147483647;
-  pointer-events: none;
+#ptr-catcher-input {
+  position: fixed !important;
+  left: 6px !important;
+  top: 6px !important;
+  width: 44px !important;
+  height: 44px !important;
+  opacity: 0.01 !important;
+  z-index: 1 !important;
+  margin: 0 !important;
 }
 #kp-ptr-indicator {
   position: fixed;
