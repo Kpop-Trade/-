@@ -677,6 +677,8 @@ function postsEmptyHtml(msg, hint, extraClass = "") {
     let pendingCustomCardImageData = "";
     let pendingCustomCardImagePromise = Promise.resolve("");
     let customCardImageRequestId = 0;
+    let addCardImageSimilarDone = false;
+    let addCardDifferentConfirmed = false;
     let _binderShareDataUrl = "";
 
     let adminCardsAlbum = "srm";
@@ -20900,6 +20902,183 @@ window.buildAndDownloadCardPackZip = async function() {
         return cardUniquenessKey(cardParts) === key || cardParts.category === parts.category || cardParts.category === "other";
       }).slice(0, 24);
     }
+    function resetAddCardSimilarGate() {
+      addCardImageSimilarDone = false;
+      addCardDifferentConfirmed = false;
+      const similarPanel = document.getElementById("add-card-similar-panel");
+      const similarList = document.getElementById("add-card-similar-list");
+      const confirmBtn = document.getElementById("add-card-confirm-different-btn");
+      const details = document.getElementById("add-card-details-fields");
+      const hint = document.getElementById("add-card-similar-hint");
+      if (similarPanel) similarPanel.classList.add("hidden");
+      if (similarList) similarList.innerHTML = "";
+      if (confirmBtn) confirmBtn.classList.add("hidden");
+      if (details) details.classList.add("hidden");
+      if (hint) {
+        hint.textContent = "同じアルバム・メンバーでも複数枚あります。似ているカードがあれば先に所持登録してください。";
+      }
+    }
+
+    function unlockAddCardNewDetails() {
+      document.getElementById("add-card-details-fields")?.classList.remove("hidden");
+      document.getElementById("add-card-submit-btn")?.classList.remove("hidden");
+    }
+
+    function rankAddCardSimilarMatches(matches, parts) {
+      const albumId = String(parts?.albumId || "");
+      const memberId = String(parts?.memberId || "");
+      return (matches || []).slice().sort((a, b) => {
+        const aCard = a?.card || {};
+        const bCard = b?.card || {};
+        const aAlbum = albumId && String(aCard.albumId || "") === albumId ? 1 : 0;
+        const bAlbum = albumId && String(bCard.albumId || "") === albumId ? 1 : 0;
+        const aMem = memberId && normalizeMemberKey(aCard.member || aCard.memberId || "") === memberId ? 1 : 0;
+        const bMem = memberId && normalizeMemberKey(bCard.member || bCard.memberId || "") === memberId ? 1 : 0;
+        const aSame = (a?.sameContext ? 1 : 0) + aAlbum + aMem;
+        const bSame = (b?.sameContext ? 1 : 0) + bAlbum + bMem;
+        if (bSame !== aSame) return bSame - aSame;
+        return (Number(b?.score) || 0) - (Number(a?.score) || 0);
+      });
+    }
+
+    function renderAddCardSimilarList(matches) {
+      const list = document.getElementById("add-card-similar-list");
+      if (!list) return;
+      list.innerHTML = (matches || []).slice(0, 8).map((match) => {
+        const card = match.card || {};
+        const photo = match.photoUrl
+          || (typeof getCardPhoto === "function" && getCardPhoto(card.id))
+          || card.photoUrl
+          || "";
+        const thumb = photo
+          ? `<img src="${escapeHtml(photo)}" alt="" class="h-16 w-16 rounded-lg object-cover border border-white bg-gray-50">`
+          : `<div class="flex h-16 w-16 items-center justify-center rounded-lg border border-gray-200 bg-white text-lg">🃏</div>`;
+        const cat = cardCategoryLabel(inferCardCategory(card));
+        const albumLabel = typeof getCardAlbumLabel === "function"
+          ? getCardAlbumLabel(card)
+          : (card.albumName || card.albumId || "");
+        const score = Number(match.score) > 0
+          ? `<span class="shrink-0 rounded-full bg-amber-100 px-2 py-0.5 text-[10px] font-bold text-amber-800">類似 ${Math.round(Number(match.score))}%</span>`
+          : `<span class="shrink-0 rounded-full bg-slate-100 px-2 py-0.5 text-[10px] font-bold text-slate-600">同アルバム・メンバー</span>`;
+        const status = typeof getCardStatus === "function" ? getCardStatus(card.id) : "none";
+        const ownedLabel = status === "owned" || status === "trade" ? "（すでに所持登録あり）" : "";
+        return `<div class="rounded-xl border border-white bg-white/95 p-2 space-y-1.5">
+          <div class="flex items-start gap-2">
+            ${thumb}
+            <div class="min-w-0 flex-1 space-y-0.5">
+              <div class="flex items-start justify-between gap-2">
+                <div class="truncate text-[12px] font-bold text-gray-900">${escapeHtml(card.name || "無題")}</div>
+                ${score}
+              </div>
+              <div class="text-[10px] text-gray-500">${escapeHtml(card.member || "—")} · ${escapeHtml(albumLabel || "—")} · ${escapeHtml(cat)}${ownedLabel ? " · " + ownedLabel : ""}</div>
+            </div>
+          </div>
+          <button type="button" onclick="window.claimExistingCatalogCard('${escapeHtml(String(card.id))}')" class="w-full rounded-full bg-emerald-50 border border-emerald-200 py-2 text-[11px] font-bold text-emerald-800">✅ このカードを所持済みにする</button>
+        </div>`;
+      }).join("");
+    }
+
+    async function runAddCardImageSimilarCheck(dataUrl, requestId) {
+      const similarPanel = document.getElementById("add-card-similar-panel");
+      const similarList = document.getElementById("add-card-similar-list");
+      const confirmBtn = document.getElementById("add-card-confirm-different-btn");
+      const hint = document.getElementById("add-card-similar-hint");
+      const status = document.getElementById("add-card-image-status");
+      if (!dataUrl) {
+        resetAddCardSimilarGate();
+        return;
+      }
+      addCardImageSimilarDone = false;
+      addCardDifferentConfirmed = false;
+      document.getElementById("add-card-details-fields")?.classList.add("hidden");
+      document.getElementById("add-card-submit-btn")?.classList.add("hidden");
+      if (similarPanel) similarPanel.classList.remove("hidden");
+      if (confirmBtn) confirmBtn.classList.add("hidden");
+      if (similarList) {
+        similarList.innerHTML = `<p class="text-[11px] text-amber-800 text-center py-3">類似カードを検索中…</p>`;
+      }
+      if (hint) {
+        hint.textContent = "画像から似ている既存カードを探しています。同じアルバム・メンバーでも複数枚ある場合があります。";
+      }
+      if (status) status.textContent = "類似カードを検索しています…";
+
+      try {
+        const parts = getAddCardFilterParts();
+        let matches = [];
+        try {
+          matches = await findSimilarCards(dataUrl);
+        } catch (searchError) {
+          console.warn("add-card similar search failed:", searchError);
+          matches = [];
+        }
+        if (requestId !== customCardImageRequestId) return;
+
+        const seen = new Set((matches || []).map((m) => m?.card?.id).filter(Boolean));
+        const catalog = findExistingCatalogSuggestions(parts);
+        for (const card of catalog) {
+          if (!card?.id || seen.has(card.id)) continue;
+          const photoUrl = (typeof getCardPhoto === "function" && getCardPhoto(card.id))
+            || card.photoUrl
+            || "";
+          if (!photoUrl) continue;
+          matches.push({ card, photoUrl, score: 0, sameContext: true });
+          seen.add(card.id);
+          if (matches.length >= 8) break;
+        }
+
+        matches = rankAddCardSimilarMatches(matches, parts).slice(0, 8);
+        addCardImageSimilarDone = true;
+
+        if (!matches.length) {
+          addCardDifferentConfirmed = true;
+          if (hint) {
+            hint.textContent = "似ている既存カードは見つかりませんでした。カード名を入力して登録できます。";
+          }
+          if (similarList) {
+            similarList.innerHTML = `<p class="text-[11px] text-emerald-700 font-bold text-center py-2">✅ 類似カードなし</p>`;
+          }
+          if (confirmBtn) confirmBtn.classList.add("hidden");
+          if (status) status.textContent = "画像を圧縮しました。類似なしのため新規登録できます。";
+          unlockAddCardNewDetails();
+          return;
+        }
+
+        if (hint) {
+          hint.textContent = "同じアルバム・メンバーでも複数枚あります。似ているカードがあれば先に所持登録してください。それでも違うなら下のボタンで続行できます。";
+        }
+        renderAddCardSimilarList(matches);
+        if (confirmBtn) confirmBtn.classList.remove("hidden");
+        if (status) status.textContent = "類似カードを表示しました。確認してください。";
+      } catch (error) {
+        if (requestId !== customCardImageRequestId) return;
+        console.warn("add-card similar gate failed:", error);
+        addCardImageSimilarDone = true;
+        addCardDifferentConfirmed = true;
+        if (hint) hint.textContent = "類似検索に失敗しました。カード名を入力して登録できます。";
+        if (similarList) {
+          similarList.innerHTML = `<p class="text-[11px] text-amber-800 text-center py-2">類似検索をスキップしました</p>`;
+        }
+        if (confirmBtn) confirmBtn.classList.add("hidden");
+        if (status) status.textContent = "画像を圧縮しました。";
+        unlockAddCardNewDetails();
+      }
+    }
+
+    window.confirmAddCardDifferent = function() {
+      if (!pendingCustomCardImageData) {
+        showToast("先にトレカ画像を登録してください", "info");
+        return;
+      }
+      addCardImageSimilarDone = true;
+      addCardDifferentConfirmed = true;
+      const confirmBtn = document.getElementById("add-card-confirm-different-btn");
+      const hint = document.getElementById("add-card-similar-hint");
+      if (confirmBtn) confirmBtn.classList.add("hidden");
+      if (hint) hint.textContent = "類似候補とは別カードとして登録します。カード名を入力してください。";
+      unlockAddCardNewDetails();
+      document.getElementById("add-card-name")?.focus?.();
+    };
+
     window.refreshAddCardSuggestions = function() {
       const wrap = document.getElementById("add-card-suggestions");
       const list = document.getElementById("add-card-suggestions-list");
@@ -20918,7 +21097,7 @@ window.buildAndDownloadCardPackZip = async function() {
       }
       if (!matches.length) {
         wrap.classList.remove("hidden");
-        if (hint) hint.textContent = "同じ組み合わせの既存カードは見つかりませんでした。新規登録できます。";
+        if (hint) hint.textContent = "同じ組み合わせの既存カードは見つかりませんでした。画像を登録して新規作成できます。";
         list.innerHTML = `<p class="text-[11px] text-emerald-700 font-bold text-center py-2">✅ 既存カードなし</p>`;
         if (newBtn) newBtn.classList.remove("hidden");
         if (newPanel && !newPanel.classList.contains("force-open")) {
@@ -20962,8 +21141,16 @@ window.buildAndDownloadCardPackZip = async function() {
         newPanel.classList.remove("hidden");
         if (!auto) newPanel.dataset.forceOpen = "1";
       }
-      if (submitBtn) submitBtn.classList.remove("hidden");
       if (newBtn && !auto) newBtn.classList.add("hidden");
+      resetAddCardSimilarGate();
+      if (submitBtn) submitBtn.classList.add("hidden");
+      const status = document.getElementById("add-card-image-status");
+      if (status && !pendingCustomCardImageData) {
+        status.textContent = "画像登録後に似ている既存カードを表示します。同じでも違うなら続行できます。";
+      }
+      if (pendingCustomCardImageData) {
+        runAddCardImageSimilarCheck(pendingCustomCardImageData, customCardImageRequestId);
+      }
     };
     window.claimExistingCatalogCard = async function(cardId) {
       if (!currentUser) {
@@ -20991,13 +21178,15 @@ window.buildAndDownloadCardPackZip = async function() {
     window.prepareCustomCardImage = function(input) {
       const requestId = ++customCardImageRequestId;
       pendingCustomCardImageData = "";
+      resetAddCardSimilarGate();
+      document.getElementById("add-card-submit-btn")?.classList.add("hidden");
       pendingCustomCardImagePromise = (async () => {
         const file = input?.files?.[0];
         const preview = document.getElementById("add-card-image-preview");
         const status = document.getElementById("add-card-image-status");
         if (!file) {
           if (preview) { preview.removeAttribute("src"); preview.classList.add("hidden"); }
-          if (status) status.textContent = "画像は圧縮して本人専用の領域に保存されます。";
+          if (status) status.textContent = "画像登録後に似ている既存カードを表示します。同じでも違うなら続行できます。";
           return "";
         }
         try {
@@ -21008,7 +21197,13 @@ window.buildAndDownloadCardPackZip = async function() {
             preview.src = compressed;
             preview.classList.remove("hidden");
           }
-          if (status) status.textContent = "画像を圧縮しました。";
+          if (status) status.textContent = "画像を圧縮しました。類似カードを確認します…";
+          const newPanel = document.getElementById("add-card-new-panel");
+          if (newPanel?.classList.contains("hidden")) {
+            window.showAddCardNewRegisterPanel?.(true);
+          } else {
+            await runAddCardImageSimilarCheck(compressed, requestId);
+          }
           return compressed;
         } catch (error) {
           if (requestId !== customCardImageRequestId) return "";
@@ -21041,12 +21236,13 @@ window.buildAndDownloadCardPackZip = async function() {
       document.getElementById("add-card-image").value = "";
       document.getElementById("add-card-image-preview").removeAttribute("src");
       document.getElementById("add-card-image-preview").classList.add("hidden");
-      document.getElementById("add-card-image-status").textContent = "画像は圧縮して本人専用の領域に保存されます。";
+      document.getElementById("add-card-image-status").textContent = "画像登録後に似ている既存カードを表示します。同じでも違うなら続行できます。";
       const newPanel = document.getElementById("add-card-new-panel");
       if (newPanel) {
         newPanel.classList.add("hidden");
         delete newPanel.dataset.forceOpen;
       }
+      resetAddCardSimilarGate();
       document.getElementById("add-card-submit-btn")?.classList.add("hidden");
       document.getElementById("add-card-show-new-btn")?.classList.add("hidden");
       pendingCustomCardImageData = "";
@@ -21074,6 +21270,7 @@ window.buildAndDownloadCardPackZip = async function() {
       document.getElementById("add-card-modal").classList.add("hidden");
       pendingCustomCardImageData = "";
       pendingCustomCardImagePromise = Promise.resolve("");
+      resetAddCardSimilarGate();
     };
     window.submitAddCustomCard = async function() {
       if (!currentUser) {
@@ -21091,20 +21288,30 @@ window.buildAndDownloadCardPackZip = async function() {
       const newPanel = document.getElementById("add-card-new-panel");
       if (newPanel?.classList.contains("hidden")) {
         window.showAddCardNewRegisterPanel?.();
-        showToast("新規登録パネルを開きました。画像とカード名を入力してください", "info");
+        showToast("新規登録パネルを開きました。先に画像を登録してください", "info");
         return;
       }
       const image = pendingCustomCardImageData;
+      if (!image) {
+        showToast("トレカ画像を選択してください", "error");
+        return;
+      }
+      if (!addCardImageSimilarDone) {
+        showToast("画像登録後に類似カードの確認が必要です", "info");
+        await runAddCardImageSimilarCheck(image, customCardImageRequestId);
+        return;
+      }
+      if (!addCardDifferentConfirmed) {
+        showToast("類似カードを確認し、違う場合は『写真を見ても違うので新規登録する』を押してください", "info");
+        document.getElementById("add-card-confirm-different-btn")?.scrollIntoView?.({ behavior: "smooth", block: "center" });
+        return;
+      }
       const albumId = document.getElementById("add-card-album").value || "other";
       const name = document.getElementById("add-card-name").value.trim();
       const member = document.getElementById("add-card-member").value.trim();
       const series = document.getElementById("add-card-series").value.trim();
       const category = normalizeCategoryKey(document.getElementById("add-card-category")?.value || "other");
       const status = document.getElementById("add-card-status").value;
-      if (!image) {
-        showToast("トレカ画像を選択してください", "error");
-        return;
-      }
       if (!name) {
         showToast("カード名・特典名を入力してください", "error");
         return;
@@ -21120,20 +21327,6 @@ window.buildAndDownloadCardPackZip = async function() {
         albumId,
         category
       });
-      const existing = findExistingCatalogSuggestions({
-        groupId: kpopGroup,
-        memberId: normalizeMemberKey(member),
-        albumId,
-        category
-      });
-      if (existing.length && !(await appConfirm(
-        `同じ組み合わせの既存カードが ${existing.length} 件あります。\nそれでも新しいトレカとして登録しますか？`,
-        "新規登録する",
-        false
-      ))) {
-        window.refreshAddCardSuggestions?.();
-        return;
-      }
       const id = "custom_" + Date.now() + "_" + Math.random().toString(36).slice(2, 8);
       const itunesAlbum = window.getItunesAlbumSelection?.("add-card")?.album || window.__selectedItunesAlbum || null;
       const card = {

@@ -3183,22 +3183,30 @@ html.kp-ptr-pulling body {
         <button type="button" id="add-card-show-new-btn" onclick="window.showAddCardNewRegisterPanel && window.showAddCardNewRegisterPanel()" class="hidden w-full rounded-full border border-dashed border-indigo-300 bg-white py-2.5 text-[12px] font-bold text-indigo-700">＋ 新しいトレカとして新規登録する</button>
         <div id="add-card-new-panel" class="hidden space-y-2 border-t border-purple-100 pt-2">
           <div>
-            <label class="block font-medium text-gray-700 mb-1" for="add-card-image">トレカ画像</label>
+            <label class="block font-medium text-gray-700 mb-1" for="add-card-image">トレカ画像（先に登録）</label>
             <input type="file" id="add-card-image" accept="image/*" class="liquid-glass-input w-full rounded-xl p-2" onchange="window.prepareCustomCardImage(this)">
             <img id="add-card-image-preview" class="hidden mt-2 h-32 w-full rounded-xl border border-gray-200 bg-white object-contain" alt="選択したトレカ画像のプレビュー">
-            <p id="add-card-image-status" class="mt-1 text-[10px] text-gray-500">画像は圧縮して本人専用の領域に保存されます。</p>
+            <p id="add-card-image-status" class="mt-1 text-[10px] text-gray-500">画像登録後に似ている既存カードを表示します。同じでも違うなら続行できます。</p>
           </div>
-          <div>
-            <label class="block font-medium text-gray-700 mb-1" for="add-card-name">カード名・特典名</label>
-            <input type="text" id="add-card-name" maxlength="60" placeholder="例：ウォンヒ サイン入りPOB" class="liquid-glass-input w-full rounded-xl p-2.5">
+          <div id="add-card-similar-panel" class="hidden space-y-2 rounded-2xl border border-amber-200 bg-amber-50/80 p-2.5" aria-live="polite">
+            <div class="text-[11px] font-bold text-amber-950">画像から見つかった類似カード</div>
+            <p id="add-card-similar-hint" class="text-[10px] text-amber-900/80 leading-relaxed">同じアルバム・メンバーでも複数枚あります。似ているカードがあれば先に所持登録してください。</p>
+            <div id="add-card-similar-list" class="space-y-2 max-h-56 overflow-y-auto"></div>
+            <button type="button" id="add-card-confirm-different-btn" onclick="window.confirmAddCardDifferent && window.confirmAddCardDifferent()" class="hidden w-full rounded-full border border-indigo-300 bg-white py-2.5 text-[12px] font-bold text-indigo-700">写真を見ても違うので新規登録する</button>
           </div>
-          <div>
-            <label class="block font-medium text-gray-700 mb-1" for="add-card-status">ステータス</label>
-            <select id="add-card-status" class="liquid-glass-input w-full rounded-xl p-2.5">
-              <option value="owned">所持済み（Myトレカ）</option>
-              <option value="want">求（ウィッシュリスト）</option>
-              <option value="trade">譲（ダブり・交換可）</option>
-            </select>
+          <div id="add-card-details-fields" class="hidden space-y-2">
+            <div>
+              <label class="block font-medium text-gray-700 mb-1" for="add-card-name">カード名・特典名</label>
+              <input type="text" id="add-card-name" maxlength="60" placeholder="例：ウォンヒ サイン入りPOB" class="liquid-glass-input w-full rounded-xl p-2.5">
+            </div>
+            <div>
+              <label class="block font-medium text-gray-700 mb-1" for="add-card-status">ステータス</label>
+              <select id="add-card-status" class="liquid-glass-input w-full rounded-xl p-2.5">
+                <option value="owned">所持済み（Myトレカ）</option>
+                <option value="want">求（ウィッシュリスト）</option>
+                <option value="trade">譲（ダブり・交換可）</option>
+              </select>
+            </div>
           </div>
         </div>
       </div>
@@ -4190,7 +4198,7 @@ html.kp-ptr-pulling body {
   <script src="./js/kpop-groups.js?v=20261206-single-refresh"></script>
   <script src="./js/itunes-albums.js?v=20261206-post-text-albums"></script>
   <script src="./js/listing-persist.js?v=20261206-listing-points"></script>
-  <script type="module" src="./js/app-main.js?v=20261207-register-slot"></script>
+  <script type="module" src="./js/app-main.js?v=20261207-addcard-similar"></script>
   <script type="module" src="./js/guest-login-screen.js?v=20261206-splash-suck"></script>
 
   <div id="xlogin-help-modal" class="hidden fixed inset-0 z-[10040] modal-backdrop items-end sm:items-center justify-center p-3" style="padding-top: max(12px, env(safe-area-inset-top)); padding-bottom: max(12px, env(safe-area-inset-bottom));" onclick="if(event.target===this) closeGoogleLoginHelp()">
