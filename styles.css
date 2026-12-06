@@ -2247,6 +2247,12 @@ body {
 #posts-container.home-feed-empty {
   grid-auto-rows: auto !important;
   grid-auto-flow: row !important;
+  background: #FFFFFF !important;
+}
+body.home-tab #post-list-section,
+body.home-tab #load-more-wrap,
+body.home-tab > footer {
+  background-color: #FFFFFF;
 }
 
 .legal-modal { z-index: 1000010 !important; }

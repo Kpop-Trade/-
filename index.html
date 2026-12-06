@@ -32,7 +32,7 @@
   <script src="https://cdnjs.cloudflare.com/ajax/libs/jszip/3.10.1/jszip.min.js?v=20261121"></script>
 
   <script src="./js/tailwind-config.js?v=20261206-brand-palette"></script>
-  <link rel="stylesheet" href="./styles.css?v=20261206-splash-name">
+  <link rel="stylesheet" href="./styles.css?v=20261206-empty-bg">
   <link rel="stylesheet" href="./liquid-glass.css?v=20261206-brand-palette">
   <link rel="stylesheet" href="./mycards-binder.css?v=20261206-mycards-back">
   <link rel="stylesheet" href="./digital-binder.css?v=20261206-binder-cute">
@@ -50,12 +50,12 @@
       --banner-top-color: #FCD5E2;
     }
     html {
-      background-color: var(--banner-top-color);
+      background-color: #FFFFFF;
       margin: 0;
       padding: 0;
     }
     body.bg-illit-bg {
-      background-color: var(--banner-top-color);
+      background-color: #FFFFFF;
       margin: 0;
       padding: 0;
     }
@@ -15935,8 +15935,10 @@ function getAiCardVectors() {
     document.body.style.setProperty("--home-feed-tab-active-background", isHomeTransition && progress < 0.55 ? "rgba(255, 255, 255, 0.94)" : "#FFFFFF");
     document.body.style.setProperty("--home-feed-tab-active-color", isHomeTransition && progress < 0.55 ? BRAND_ROSE : "#222222");
     document.body.style.setProperty("--home-feed-tab-shadow", isHomeTransition && progress < 0.1 ? "none" : "0 2px 6px rgba(222, 88, 124, 0.14)");
-    document.documentElement.style.backgroundColor = backgroundColor;
-    document.body.style.backgroundColor = backgroundColor;
+    // Keep page canvas white so empty feed / footer never show hero pink.
+    // Only the fixed header + status bar theme-color follow the scroll tint.
+    document.documentElement.style.backgroundColor = "#FFFFFF";
+    document.body.style.backgroundColor = "#FFFFFF";
     const themeColor = document.getElementById("theme-color-meta");
     if (themeColor) themeColor.content = colorHex;
     lastColorHex = colorHex;
