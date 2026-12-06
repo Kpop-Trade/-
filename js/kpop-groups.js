@@ -49,6 +49,8 @@
   let draftFavorites = [];
   let isFirstVisit = false;
   let lastAddedFavorite = "";
+  let returnHomeAfterSave = false;
+  const MAX_FAVORITES = 1;
 
   function escapeHtml(value) {
     return String(value || "").replace(/[&<>"']/g, (character) => ({
@@ -123,7 +125,7 @@
     try {
       const saved = JSON.parse(localStorage.getItem(FAVORITES_KEY) || "null");
       if (!Array.isArray(saved)) return [];
-      return [...new Set(saved.map((group) => String(group || "").trim()).filter(validGroup))];
+      return [...new Set(saved.map((group) => String(group || "").trim()).filter(validGroup))].slice(0, MAX_FAVORITES);
     } catch (error) {
       console.error("Favorite K-pop groups could not be loaded:", error);
       return [];
@@ -256,7 +258,14 @@
     if (!modal) return;
     const manual = initial !== true;
     isFirstVisit = !manual && !onboardingCompleted();
-    draftFavorites = isFirstVisit ? [] : getFavorites();
+    const accountPage = document.getElementById("account-settings-page");
+    returnHomeAfterSave = Boolean(
+      manual &&
+      accountPage &&
+      !accountPage.classList.contains("hidden") &&
+      accountPage.getAttribute("aria-hidden") !== "true"
+    );
+    draftFavorites = isFirstVisit ? [] : getFavorites().slice(0, MAX_FAVORITES);
     lastAddedFavorite = "";
     const title = document.getElementById("kpop-group-onboarding-title");
     const saveBtn = document.getElementById("kpop-group-save");
@@ -284,14 +293,16 @@
 
   function closePreferences() {
     if (isFirstVisit) return;
+    returnHomeAfterSave = false;
     hidePreferences();
   }
 
   function savePreferences(skipSelection) {
     if (skipSelection) draftFavorites = [];
-    const favorites = [...new Set(draftFavorites.filter(validGroup))].slice(0, 40);
+    const favorites = [...new Set(draftFavorites.filter(validGroup))].slice(0, MAX_FAVORITES);
     const active = chooseActiveFavorite(favorites);
     const savedAt = Date.now();
+    const goHome = returnHomeAfterSave;
     try {
       localStorage.setItem(FAVORITES_KEY, JSON.stringify(favorites));
       localStorage.setItem(FAVORITES_UPDATED_KEY, String(savedAt));
@@ -305,6 +316,7 @@
     }
     isFirstVisit = false;
     lastAddedFavorite = "";
+    returnHomeAfterSave = false;
     hidePreferences();
     window.__kpopFilterApplied = active;
     renderHomeTabs();
@@ -312,6 +324,10 @@
     window.dispatchEvent(new CustomEvent("kpop-groups-updated", { detail: { favorites } }));
     window.dispatchEvent(new CustomEvent("kpop-group-filter-change", { detail: { group: active } }));
     syncFavoritesToAccount(favorites, savedAt);
+    if (goHome) {
+      try { window.closeAccountSettings?.(); } catch (error) {}
+      try { window.switchTab?.("home"); } catch (error) {}
+    }
   }
 
   window.KPOP_GROUP_CATEGORIES = GROUP_CATEGORIES;
@@ -335,21 +351,21 @@
   window.saveKpopGroupPreferences = savePreferences;
   window.toggleKpopGroupPreference = function (group) {
     const selected = normalizeGroup(group);
-    lastAddedFavorite = selected;
-    draftFavorites = draftFavorites.includes(selected)
-      ? draftFavorites.filter((item) => item !== selected)
-      : [...draftFavorites, selected];
-    if (!draftFavorites.includes(selected)) lastAddedFavorite = "";
+    if (draftFavorites.includes(selected)) {
+      draftFavorites = [];
+      lastAddedFavorite = "";
+    } else {
+      draftFavorites = [selected];
+      lastAddedFavorite = selected;
+    }
     renderPreferenceGroups();
   };
   window.addKpopCustomGroupPreference = function () {
     const input = document.getElementById("kpop-custom-group-input");
     const group = String(input?.value || "").trim().slice(0, 40);
     if (!group) return;
-    if (!draftFavorites.includes(group)) {
-      draftFavorites.push(group);
-      lastAddedFavorite = normalizeGroup(group);
-    }
+    draftFavorites = [group];
+    lastAddedFavorite = normalizeGroup(group);
     if (input) input.value = "";
     renderPreferenceGroups();
   };
@@ -433,7 +449,7 @@
 
   function sanitizeFavorites(list) {
     if (!Array.isArray(list)) return [];
-    return [...new Set(list.map((group) => String(group || "").trim()).filter(validGroup))].slice(0, 40);
+    return [...new Set(list.map((group) => String(group || "").trim()).filter(validGroup))].slice(0, MAX_FAVORITES);
   }
 
   function applySavedFavorites(favorites, savedAt) {
