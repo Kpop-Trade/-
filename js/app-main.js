@@ -550,6 +550,19 @@ function postsEmptyHtml(msg, hint, extraClass = "") {
     let myCardsAlbum = myCardsGroup === "ILLIT" ? "srm" : "other", myCardsMember = "ALL", myCardsTab = "own";
     let myCardsFilterMissingOnly = false;
     let myCardsFilterListingOnly = false;
+    const MY_CARDS_PAGE_SIZE = 30;
+    let myCardsVisibleCount = MY_CARDS_PAGE_SIZE;
+    let myCardsFilteredCache = [];
+    let myCardsLoadMoreObserver = null;
+    function resetMyCardsVisibleCount() {
+      myCardsVisibleCount = MY_CARDS_PAGE_SIZE;
+    }
+    function disconnectMyCardsLoadMoreObserver() {
+      if (myCardsLoadMoreObserver) {
+        try { myCardsLoadMoreObserver.disconnect(); } catch (_) {}
+        myCardsLoadMoreObserver = null;
+      }
+    }
     let cardPhotoCache = {}; // cardId -> jpeg dataURL
     let albumCoverCache = {}; // albumId -> jpeg/webp dataURL
     let albumCoversLoaded = false;
@@ -6338,6 +6351,7 @@ window.login = function() { if (typeof window.loginWithGoogle === "function") re
       if (changed) {
         myCardsAlbum = next === "ILLIT" ? "srm" : "other";
         myCardsMember = "ALL";
+        resetMyCardsVisibleCount();
       }
       const pageOpen = typeof isMyCardsPageOpen === "function" && isMyCardsPageOpen();
       if (renderNow || pageOpen) {
@@ -6435,7 +6449,17 @@ window.login = function() { if (typeof window.loginWithGoogle === "function") re
     };
 
     window.refreshMyCardsItunesAlbums = function(group) {
-      const g = window.normalizeKpopGroup?.(group) || group || myCardsGroup || "ILLIT";
+      const raw = group || myCardsGroup || "";
+      const g = window.normalizeKpopGroup?.(raw) || String(raw || "").trim();
+      // グループ未選択時は iTunes リクエストもレール描画もしない
+      if (!g || g === "すべて") {
+        const host = document.getElementById("mycards-itunes-albums");
+        if (host) {
+          host.classList.add("hidden");
+          host.innerHTML = "";
+        }
+        return;
+      }
       if (!window.mountAlbumJacketRail) return;
       window.mountAlbumJacketRail("mycards-itunes-albums", {
         context: "mycards",
@@ -6450,6 +6474,7 @@ window.login = function() { if (typeof window.loginWithGoogle === "function") re
             myCardsAlbum = sel.album.localAlbumId || ("itunes_" + sel.album.collectionId);
           }
           myCardsMember = "ALL";
+          resetMyCardsVisibleCount();
           renderMyCardsMemberTabs();
           const el = document.getElementById("mycards-list");
           if (el) el.innerHTML = `<div class="binder-sheet"><p class="text-xs text-gray-500 text-center py-8">読み込み中...</p></div>`;
@@ -14246,10 +14271,9 @@ window.openAzukariApp = function() {
       return _aiClipExtractorPromise;
     }
         window.ensureCatalogCardsLoaded = async function() {
+    // 初回マウント時のみ取得。完了済み Promise を再利用して Firestore / catalog.json の重複クエリを防ぐ
     if (window._catalogJsonLoadingPromise) {
-      await window._catalogJsonLoadingPromise;
-      try { await ensureBinderExportedCatalogLoaded(); } catch (_) {}
-      return true;
+      return await window._catalogJsonLoadingPromise;
     }
     window._catalogJsonLoadingPromise = (async () => {
         try {
@@ -18869,6 +18893,7 @@ window.buildAndDownloadCardPackZip = async function() {
       const clearBtn = document.getElementById("mycards-image-search-clear");
       if (resultEl) { resultEl.classList.add("hidden"); resultEl.textContent = ""; }
       if (clearBtn) clearBtn.classList.add("hidden");
+      resetMyCardsVisibleCount();
       renderMyCardsList();
     };
 
@@ -19124,7 +19149,9 @@ window.buildAndDownloadCardPackZip = async function() {
       if (!currentUser) return;
       myCardsTab = "own";
       setMyCardsTab("own");
+      resetMyCardsVisibleCount();
 
+      // 初回はスケルトン相当の軽量表示→データ取得後に最大30枚だけ描画（全件DOM生成を避ける）
       renderMyCardsAlbumTabs();
       renderMyCardsMemberTabs();
       renderMyCardsList();
@@ -19138,7 +19165,7 @@ window.buildAndDownloadCardPackZip = async function() {
 
       renderMyCardsAlbumTabs();
       renderMyCardsMemberTabs();
-      renderMyCardsList();
+      renderMyCardsList({ preserveLimit: true });
       const pub = document.getElementById("mycards-public");
       if (pub) pub.checked = !!userData.collectionPublic;
       renderMyCardsShareStats();
@@ -19169,9 +19196,12 @@ window.buildAndDownloadCardPackZip = async function() {
         sec.classList.add("hidden");
         sec.setAttribute("aria-hidden", "true");
       }
+      disconnectMyCardsLoadMoreObserver();
+      resetMyCardsVisibleCount();
       // 閉じた図鑑グリッドを解放（再オープン時に描き直す）
       const list = document.getElementById("mycards-list");
       if (list) list.innerHTML = "";
+      myCardsFilteredCache = [];
       // ハブ内では戻るボタンは非表示。互換のため呼ばれたらバインダータブに留まる
       if (window.currentPageTab === "binder" && typeof window.setBinderHubTab === "function") {
         window.setBinderHubTab("binder");
@@ -19321,11 +19351,13 @@ window.buildAndDownloadCardPackZip = async function() {
       const list = document.getElementById("mycards-filter-listing");
       if (miss) miss.classList.toggle("is-on", !!myCardsFilterMissingOnly);
       if (list) list.classList.toggle("is-on", !!myCardsFilterListingOnly);
+      resetMyCardsVisibleCount();
       renderMyCardsList();
     };
     window.setMyCardsAlbum = async function(id) {
       myCardsAlbum = id;
       myCardsMember = "ALL";
+      resetMyCardsVisibleCount();
       renderMyCardsAlbumTabs();
       renderMyCardsMemberTabs();
       const el = document.getElementById("mycards-list");
@@ -19337,6 +19369,7 @@ window.buildAndDownloadCardPackZip = async function() {
     };
     window.setMyCardsMember = function(member) {
       myCardsMember = member;
+      resetMyCardsVisibleCount();
       renderMyCardsMemberTabs();
       renderMyCardsList();
     };
@@ -19346,6 +19379,7 @@ window.buildAndDownloadCardPackZip = async function() {
       myCardsAlbum = next === "ILLIT" ? "srm" : "other";
       myCardsMember = "ALL";
       window.__myCardsItunesAlbum = null;
+      resetMyCardsVisibleCount();
       try { window.MyBiasItunesAlbums?.setSelection?.("mycards", "ALL", null); } catch (_) {}
       if (window.getActiveKpopGroupFilter?.() !== next) window.setHomeKpopGroupFilter?.(next);
       const paint = () => {
@@ -19365,21 +19399,160 @@ window.buildAndDownloadCardPackZip = async function() {
       syncMyCardsGroup(window.getKpopCatalogGroup?.() || myCardsGroup, true);
     });
 
+    // カード1枚分のHTMLを純粋関数として構築（他カード再生成を避けるための単位）
+    function buildMyCardsPocketHtml(c, listingCardIds) {
+      const st = getCardStatus(c.id);
+      const count = getCardCount(c.id);
+      const isOwned = st === "owned";
+      const isWant = st === "want";
+      const isTrade = st === "trade";
+      const photo = getCardPhoto(c.id);
+      const watching = !!(userData.cardWatch || {})[c.id];
+      const isListing = listingCardIds.has(c.id);
+      const nameLabel = window.normalizeKpopMember?.(myCardsGroup, String(c.member || "").split(/[ (]/)[0]) || String(c.member || "").split(/[ (]/)[0] || "";
+      const displayName = (userData.myCardDetails || {})[c.id]?.name || c.name;
+      const pocketClass = isOwned ? "is-owned" : (isWant ? "is-want" : (isTrade ? "is-trade" : "is-missing"));
+      const owner = isUserRegisteredCard(c) ? getCardOwnerMeta(c) : null;
+      const ownerBadge = owner
+        ? (owner.photo
+          ? `<span class="binder-owner-avatar" title="${escapeHtml(owner.name || "登録ユーザー")}"><img src="${escapeHtml(owner.photo)}" alt="" loading="lazy" decoding="async" onerror="this.parentElement.classList.add('is-fallback');this.remove()"></span>`
+          : `<span class="binder-owner-avatar is-fallback" title="${escapeHtml(owner.name || "登録ユーザー")}">👤</span>`)
+        : "";
+      const imgHtml = photo
+        ? `<img src="${escapeHtml(photo)}" data-my-toreca-id="${escapeHtml(String(c.id))}" loading="lazy" decoding="async" alt="${escapeHtml(displayName)}" width="110" height="170" style="filter:none;-webkit-filter:none;opacity:1;cursor:pointer;pointer-events:none">`
+        : `<div class="binder-fallback"><span>🃏</span><span>${escapeHtml(nameLabel || displayName || "")}</span></div>`;
+      const countPill = isOwned && count >= 2
+        ? `<span class="binder-count-pill">×${count}</span>`
+        : (isOwned ? `<span class="binder-count-pill" style="background:rgba(16,185,129,.9)">✓</span>` : (isWant ? `<span class="binder-count-pill" style="background:rgba(236,72,153,.9)">欲</span>` : (isTrade ? `<span class="binder-count-pill" style="background:rgba(59,130,246,.9)">譲</span>` : `<span class="binder-count-pill" style="background:rgba(0,0,0,.4)">未</span>`)));
+      return `<button type="button" data-card-id="${escapeHtml(String(c.id))}" data-my-toreca-id="${escapeHtml(String(c.id))}" class="binder-pocket ${pocketClass}${owner ? " has-owner" : ""}" style="cursor:pointer" aria-label="${escapeHtml(displayName)}">
+        ${isListing ? `<span class="binder-listing-tag">出品中</span>` : ""}
+        ${imgHtml}
+        ${countPill}
+        ${watching ? `<span class="binder-watch-dot">🔔</span>` : ""}
+        ${ownerBadge}
+        ${nameLabel ? `<span class="binder-member-chip${owner ? " with-owner" : ""}">${escapeHtml(nameLabel)}</span>` : ""}
+      </button>`;
+    }
 
-      
-    function renderMyCardsList() {
+    // 所持状態など1枚だけの更新時、他カードの img 再デコードを避ける（React.memo 相当）
+    function patchMyCardsPocket(cardId) {
       const el = document.getElementById("mycards-list");
-      if (!el) return;
-      if (typeof isMyCardsPageOpen === "function" && !isMyCardsPageOpen()) return;
-      if (!el.dataset.cardTapBound) {
-        el.addEventListener("click", event => {
-          const target = event.target instanceof Element ? event.target.closest("[data-my-toreca-id]") : null;
-          if (!target || !el.contains(target)) return;
-          event.preventDefault();
-          window.openCardDetailModal(target.dataset.myTorecaId);
-        });
-        el.dataset.cardTapBound = "true";
+      if (!el || cardId == null) return false;
+      const safeId = String(cardId).replace(/\\/g, "\\\\").replace(/"/g, '\\"');
+      const pocket = el.querySelector(`.binder-pocket[data-card-id="${safeId}"]`);
+      if (!pocket) return false;
+      const card = findCardById(cardId)?.card;
+      if (!card) return false;
+      const listingCardIds = getMyListingCardIds();
+      const st = getCardStatus(cardId);
+      const count = getCardCount(cardId);
+      const isOwned = st === "owned";
+      const isWant = st === "want";
+      const isTrade = st === "trade";
+      const watching = !!(userData.cardWatch || {})[cardId];
+      const isListing = listingCardIds.has(String(cardId)) || listingCardIds.has(cardId);
+      const pocketClass = isOwned ? "is-owned" : (isWant ? "is-want" : (isTrade ? "is-trade" : "is-missing"));
+      pocket.className = `binder-pocket ${pocketClass}${pocket.classList.contains("has-owner") ? " has-owner" : ""}`;
+      let pill = pocket.querySelector(".binder-count-pill");
+      if (!pill) {
+        pill = document.createElement("span");
+        pill.className = "binder-count-pill";
+        pocket.appendChild(pill);
       }
+      if (isOwned && count >= 2) {
+        pill.textContent = `×${count}`;
+        pill.removeAttribute("style");
+      } else if (isOwned) {
+        pill.textContent = "✓";
+        pill.style.background = "rgba(16,185,129,.9)";
+      } else if (isWant) {
+        pill.textContent = "欲";
+        pill.style.background = "rgba(236,72,153,.9)";
+      } else if (isTrade) {
+        pill.textContent = "譲";
+        pill.style.background = "rgba(59,130,246,.9)";
+      } else {
+        pill.textContent = "未";
+        pill.style.background = "rgba(0,0,0,.4)";
+      }
+      let listingTag = pocket.querySelector(".binder-listing-tag");
+      if (isListing && !listingTag) {
+        listingTag = document.createElement("span");
+        listingTag.className = "binder-listing-tag";
+        listingTag.textContent = "出品中";
+        pocket.prepend(listingTag);
+      } else if (!isListing && listingTag) {
+        listingTag.remove();
+      }
+      let watchDot = pocket.querySelector(".binder-watch-dot");
+      if (watching && !watchDot) {
+        watchDot = document.createElement("span");
+        watchDot.className = "binder-watch-dot";
+        watchDot.textContent = "🔔";
+        pocket.appendChild(watchDot);
+      } else if (!watching && watchDot) {
+        watchDot.remove();
+      }
+      return true;
+    }
+
+    function refreshMyCardsProgressFromCache() {
+      const cards = myCardsFilteredCache;
+      if (!Array.isArray(cards)) return;
+      // 進捗はフィルタ前の rate 対象が必要だが、簡易に現在表示候補から再計算
+      const itunesSel = window.getItunesAlbumSelection?.("mycards");
+      const selectedItunesAlbum = (itunesSel && itunesSel.key !== "ALL" && itunesSel.album)
+        ? itunesSel.album
+        : ((itunesSel && itunesSel.key === "ALL") ? null : (window.__myCardsItunesAlbum || null));
+      let allAlbumCards;
+      if (selectedItunesAlbum) {
+        allAlbumCards = getCardsForGroup(myCardsGroup).filter((card) =>
+          window.MyBiasItunesAlbums?.albumMatchesCard?.(selectedItunesAlbum, card) ?? false
+        );
+      } else {
+        allAlbumCards = getCardsForGroup(myCardsGroup);
+      }
+      const norm = s => window.normalizeKpopMember?.(myCardsGroup, String(s || "").split(/[ (]/)[0]) || String(s || "").split(/[ (]/)[0];
+      const rateCards = myCardsMember === "ALL"
+        ? allAlbumCards
+        : allAlbumCards.filter(c => norm(c.member) === myCardsMember);
+      const rateOwned = rateCards.filter(c => getCardStatus(c.id) === "owned").length;
+      renderMyCardsOwnRate(rateOwned, rateCards.length);
+    }
+
+    // 所持トグル時: フィルタで消える場合のみ部分再描画、通常は1枚だけパッチ
+    function refreshMyCardsAfterCardChange(cardId) {
+      if (myCardsFilterMissingOnly || myCardsFilterListingOnly || myCardsImageFilterIds) {
+        renderMyCardsList({ preserveLimit: true });
+        return;
+      }
+      if (!patchMyCardsPocket(cardId)) {
+        renderMyCardsList({ preserveLimit: true });
+        return;
+      }
+      refreshMyCardsProgressFromCache();
+      try { renderMyCardsShareStats(); } catch (_) {}
+    }
+    window.refreshMyCardsAfterCardChange = refreshMyCardsAfterCardChange;
+
+    window.loadMoreMyCards = function() {
+      if (!myCardsFilteredCache.length) return;
+      if (myCardsVisibleCount >= myCardsFilteredCache.length) return;
+      myCardsVisibleCount = Math.min(myCardsFilteredCache.length, myCardsVisibleCount + MY_CARDS_PAGE_SIZE);
+      renderMyCardsList({ preserveLimit: true, appendOnly: true });
+    };
+
+    function bindMyCardsLoadMoreObserver(sentinel) {
+      disconnectMyCardsLoadMoreObserver();
+      if (!sentinel || typeof IntersectionObserver !== "function") return;
+      myCardsLoadMoreObserver = new IntersectionObserver((entries) => {
+        if (!entries.some((entry) => entry.isIntersecting)) return;
+        window.loadMoreMyCards?.();
+      }, { root: null, rootMargin: "240px 0px", threshold: 0.01 });
+      myCardsLoadMoreObserver.observe(sentinel);
+    }
+
+    function collectMyCardsFilteredList() {
       const itunesSel = window.getItunesAlbumSelection?.("mycards");
       const selectedItunesAlbum = (itunesSel && itunesSel.key !== "ALL" && itunesSel.album)
         ? itunesSel.album
@@ -19404,6 +19577,27 @@ window.buildAndDownloadCardPackZip = async function() {
       const listingCardIds = getMyListingCardIds();
       if (myCardsFilterMissingOnly) cards = cards.filter(c => getCardStatus(c.id) !== "owned");
       if (myCardsFilterListingOnly) cards = cards.filter(c => listingCardIds.has(c.id));
+      return { cards, listingCardIds, selectedItunesAlbum };
+    }
+      
+    function renderMyCardsList(options) {
+      const opts = options || {};
+      const el = document.getElementById("mycards-list");
+      if (!el) return;
+      if (typeof isMyCardsPageOpen === "function" && !isMyCardsPageOpen()) return;
+      if (!el.dataset.cardTapBound) {
+        // イベント委譲でハンドラを1回だけ束縛（useCallback 相当）
+        el.addEventListener("click", event => {
+          const target = event.target instanceof Element ? event.target.closest("[data-my-toreca-id]") : null;
+          if (!target || !el.contains(target)) return;
+          event.preventDefault();
+          window.openCardDetailModal(target.dataset.myTorecaId);
+        });
+        el.dataset.cardTapBound = "true";
+      }
+
+      const { cards, listingCardIds, selectedItunesAlbum } = collectMyCardsFilteredList();
+      myCardsFilteredCache = cards;
 
       const missBtn = document.getElementById("mycards-filter-missing");
       const listBtn = document.getElementById("mycards-filter-listing");
@@ -19411,6 +19605,8 @@ window.buildAndDownloadCardPackZip = async function() {
       if (listBtn) listBtn.classList.toggle("is-on", !!myCardsFilterListingOnly);
 
       if (cards.length === 0) {
+        if (!opts.preserveLimit) myCardsVisibleCount = MY_CARDS_PAGE_SIZE;
+        disconnectMyCardsLoadMoreObserver();
         if (selectedItunesAlbum) {
           const art = escapeHtml(selectedItunesAlbum.artworkUrl || "");
           const title = escapeHtml(selectedItunesAlbum.localAlbumName || selectedItunesAlbum.collectionName || "アルバム");
@@ -19426,48 +19622,70 @@ window.buildAndDownloadCardPackZip = async function() {
         return;
       }
 
+      if (!opts.preserveLimit) {
+        myCardsVisibleCount = Math.min(MY_CARDS_PAGE_SIZE, cards.length);
+      } else {
+        myCardsVisibleCount = Math.min(Math.max(myCardsVisibleCount, 0), cards.length);
+        if (myCardsVisibleCount <= 0) myCardsVisibleCount = Math.min(MY_CARDS_PAGE_SIZE, cards.length);
+      }
+
+      const visible = cards.slice(0, myCardsVisibleCount);
+      const hasMore = myCardsVisibleCount < cards.length;
+      const pocketsHtml = visible.map(c => buildMyCardsPocketHtml(c, listingCardIds)).join("");
+      const moreHtml = hasMore
+        ? `<div class="mycards-load-more-wrap" style="display:flex;flex-direction:column;align-items:center;gap:8px;padding:12px 0 4px">
+            <button type="button" id="mycards-load-more-btn" class="liquid-glass-input text-xs font-medium text-illit-darkPurple px-6 py-2.5 rounded-full hover:bg-white/70 transition shadow-sm active:scale-95" onclick="window.loadMoreMyCards && window.loadMoreMyCards()">もっと見る（残り${cards.length - myCardsVisibleCount}枚）</button>
+            <div id="mycards-load-more-sentinel" aria-hidden="true" style="width:1px;height:1px"></div>
+          </div>`
+        : "";
+
+      if (opts.appendOnly) {
+        const grid = el.querySelector(".binder-grid");
+        const meta = el.querySelector("[data-mycards-meta]");
+        if (grid && meta) {
+          const existingIds = new Set(Array.from(grid.querySelectorAll("[data-card-id]")).map((node) => node.getAttribute("data-card-id")));
+          const frag = document.createDocumentFragment();
+          const tmp = document.createElement("div");
+          visible.forEach((c) => {
+            const id = String(c.id);
+            if (existingIds.has(id)) return;
+            tmp.innerHTML = buildMyCardsPocketHtml(c, listingCardIds);
+            const node = tmp.firstElementChild;
+            if (node) frag.appendChild(node);
+          });
+          grid.appendChild(frag);
+          meta.textContent = `9ポケット風バインダー · ${cards.length}枠 · 表示 ${Math.min(myCardsVisibleCount, cards.length)}/${cards.length}`;
+          let wrap = el.querySelector(".mycards-load-more-wrap");
+          if (hasMore) {
+            if (!wrap) {
+              const host = el.querySelector(".binder-sheet") || el;
+              host.insertAdjacentHTML("beforeend", moreHtml);
+            } else {
+              wrap.outerHTML = moreHtml;
+            }
+            bindMyCardsLoadMoreObserver(document.getElementById("mycards-load-more-sentinel"));
+          } else if (wrap) {
+            disconnectMyCardsLoadMoreObserver();
+            wrap.remove();
+          }
+          return;
+        }
+      }
+
+      disconnectMyCardsLoadMoreObserver();
       el.innerHTML = `<div class="binder-sheet">
-        <div class="flex items-center justify-between text-[11px] font-bold text-gray-600 mb-2 px-0.5">
-          <span>9ポケット風バインダー · ${cards.length}枠</span>
+        <div class="flex items-center justify-between text-[11px] font-bold text-gray-600 mb-2 px-0.5" data-mycards-meta>
+          <span>9ポケット風バインダー · ${cards.length}枠 · 表示 ${Math.min(myCardsVisibleCount, cards.length)}/${cards.length}</span>
           <span class="text-[10px] font-normal text-gray-500">タップで拡大</span>
         </div>
         <div class="binder-grid">
-          ${cards.map(c => {
-            const st = getCardStatus(c.id);
-            const count = getCardCount(c.id);
-            const isOwned = st === "owned";
-            const isWant = st === "want";
-            const isTrade = st === "trade";
-            const photo = getCardPhoto(c.id);
-            const watching = !!(userData.cardWatch || {})[c.id];
-            const isListing = listingCardIds.has(c.id);
-            const nameLabel = window.normalizeKpopMember?.(myCardsGroup, String(c.member || "").split(/[ (]/)[0]) || String(c.member || "").split(/[ (]/)[0] || "";
-            const displayName = (userData.myCardDetails || {})[c.id]?.name || c.name;
-            const pocketClass = isOwned ? "is-owned" : (isWant ? "is-want" : (isTrade ? "is-trade" : "is-missing"));
-            const owner = isUserRegisteredCard(c) ? getCardOwnerMeta(c) : null;
-            const ownerBadge = owner
-              ? (owner.photo
-                ? `<span class="binder-owner-avatar" title="${escapeHtml(owner.name || "登録ユーザー")}"><img src="${escapeHtml(owner.photo)}" alt="" loading="lazy" decoding="async" onerror="this.parentElement.classList.add('is-fallback');this.remove()"></span>`
-                : `<span class="binder-owner-avatar is-fallback" title="${escapeHtml(owner.name || "登録ユーザー")}">👤</span>`)
-              : "";
-            const imgHtml = photo
-              ? `<img src="${escapeHtml(photo)}" data-my-toreca-id="${escapeHtml(String(c.id))}" loading="lazy" decoding="async" alt="${escapeHtml(displayName)}" width="110" height="170" style="filter:none;-webkit-filter:none;opacity:1;cursor:pointer;pointer-events:none">`
-              : `<div class="binder-fallback"><span>🃏</span><span>${escapeHtml(nameLabel || displayName || "")}</span></div>`;
-            const countPill = isOwned && count >= 2
-              ? `<span class="binder-count-pill">×${count}</span>`
-              : (isOwned ? `<span class="binder-count-pill" style="background:rgba(16,185,129,.9)">✓</span>` : (isWant ? `<span class="binder-count-pill" style="background:rgba(236,72,153,.9)">欲</span>` : (isTrade ? `<span class="binder-count-pill" style="background:rgba(59,130,246,.9)">譲</span>` : `<span class="binder-count-pill" style="background:rgba(0,0,0,.4)">未</span>`)));
-            return `<button type="button" data-card-id="${escapeHtml(String(c.id))}" data-my-toreca-id="${escapeHtml(String(c.id))}" class="binder-pocket ${pocketClass}${owner ? " has-owner" : ""}" style="cursor:pointer" aria-label="${escapeHtml(displayName)}">
-              ${isListing ? `<span class="binder-listing-tag">出品中</span>` : ""}
-              ${imgHtml}
-              ${countPill}
-              ${watching ? `<span class="binder-watch-dot">🔔</span>` : ""}
-              ${ownerBadge}
-              ${nameLabel ? `<span class="binder-member-chip${owner ? " with-owner" : ""}">${escapeHtml(nameLabel)}</span>` : ""}
-            </button>`;
-          }).join("")}
+          ${pocketsHtml}
         </div>
+        ${moreHtml}
       </div>`;
+      if (hasMore) bindMyCardsLoadMoreObserver(document.getElementById("mycards-load-more-sentinel"));
     }
+    window.renderMyCardsList = renderMyCardsList;
 
     window.openCardDetailModal = function(cardId) {
       if (cardId == null || String(cardId) === "") return;
@@ -19693,7 +19911,7 @@ window.buildAndDownloadCardPackZip = async function() {
       userData.myCardDetails = details;
       detailEditing = false;
       renderCardDetailModal();
-      renderMyCardsList();
+      refreshMyCardsAfterCardChange(detailCardId);
       try {
         await saveUserData({ myCardDetails: details });
         showToast("カード情報を保存しました", "success");
@@ -19720,7 +19938,7 @@ window.buildAndDownloadCardPackZip = async function() {
       userData.myCards = cards;
       userData.myCardDetails = details;
       userData.customCards = customCards;
-      renderMyCardsList();
+      renderMyCardsList({ preserveLimit: true });
       renderMyCardsShareStats();
       try {
         await saveUserData({ myCards: cards, myCardDetails: details, customCards });
@@ -19743,7 +19961,7 @@ window.buildAndDownloadCardPackZip = async function() {
         userData.myCards = previousCards;
         userData.myCardDetails = previousDetails;
         userData.customCards = previousCustomCards;
-        renderMyCardsList();
+        renderMyCardsList({ preserveLimit: true });
         renderMyCardsShareStats();
         showToast("削除に失敗しました", "error");
       }
@@ -19774,8 +19992,7 @@ window.buildAndDownloadCardPackZip = async function() {
       }
       userData.myCards = map;
       renderCardDetailModal();
-      renderMyCardsList();
-      renderMyCardsShareStats();
+      refreshMyCardsAfterCardChange(cardId);
       try {
         await saveUserData({ myCards: map, myCardDetails: details });
         syncOwnedCardRanking();
@@ -19810,8 +20027,7 @@ window.buildAndDownloadCardPackZip = async function() {
       } else map[cardId] = nextStatus;
       userData.myCards = map;
       renderCardDetailModal();
-      renderMyCardsList();
-      renderMyCardsShareStats();
+      refreshMyCardsAfterCardChange(cardId);
       try {
         await saveUserData({ myCards: map, myCardDetails: details });
         syncOwnedCardRanking();

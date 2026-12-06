@@ -191,17 +191,27 @@
     return merged;
   }
 
+  function peekCachedAlbums(groupName) {
+    const group = String(groupName || "").trim();
+    if (!group) return null;
+    if (memoryCache.has(group)) return memoryCache.get(group);
+    const cached = readLocalCache(group);
+    if (cached) {
+      memoryCache.set(group, cached);
+      return cached;
+    }
+    return null;
+  }
+
   async function fetchItunesAlbums(groupName, options) {
     const group = String(groupName || "").trim();
+    // グループ未選択・全体表示では iTunes へ一切リクエストしない
     if (!group || group === "すべて" || group === "その他 K-POP") return [];
     const force = !!(options && options.force);
-    if (!force && memoryCache.has(group)) return memoryCache.get(group);
     if (!force) {
-      const cached = readLocalCache(group);
-      if (cached) {
-        memoryCache.set(group, cached);
-        return cached;
-      }
+      const cached = peekCachedAlbums(group);
+      // localStorage / メモリキャッシュがあればネットワーク通信なしで即返す
+      if (cached) return cached;
     }
     if (inflight.has(group)) return inflight.get(group);
     const request = (async () => {
@@ -336,7 +346,15 @@
       setSelection(context, "ALL", null);
     }
 
-    renderRail(host, { context, group, albums: memoryCache.get(group) || [], loading: !memoryCache.has(group), includeAll: opts.includeAll });
+    // localStorage ヒット時はスケルトンもネットワークも出さず即描画
+    const cachedAlbums = peekCachedAlbums(group);
+    if (cachedAlbums) {
+      renderRail(host, { context, group, albums: cachedAlbums, loading: false, includeAll: opts.includeAll });
+      if (typeof opts.onLoaded === "function") opts.onLoaded(cachedAlbums, getSelection(context));
+      return cachedAlbums;
+    }
+
+    renderRail(host, { context, group, albums: [], loading: true, includeAll: opts.includeAll });
 
     try {
       const albums = await fetchItunesAlbums(group);
@@ -468,6 +486,7 @@
 
   window.MyBiasItunesAlbums = {
     fetchItunesAlbums,
+    peekCachedAlbums,
     toHighResArtwork,
     mountAlbumJacketRail,
     getSelection,
