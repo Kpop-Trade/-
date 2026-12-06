@@ -178,18 +178,94 @@
     return count;
   }
 
+  function isLoggedIn() {
+    return Boolean(window.currentUser?.uid);
+  }
+
   function getUnlockState() {
-    const listings = countUnlockListings();
-    let maxBinders = 2;
-    if (listings >= 10) maxBinders = 20;
-    else if (listings >= 5) maxBinders = 10;
+    const guest = !isLoggedIn();
+    const listings = guest ? 0 : countUnlockListings();
+    let maxBinders;
+    let maxPages;
+    if (guest) {
+      maxBinders = 1;
+      maxPages = 2;
+    } else {
+      if (listings >= 10) maxBinders = 8;
+      else if (listings >= 4) maxBinders = 4;
+      else maxBinders = 2;
+
+      if (listings >= 8) maxPages = 6;
+      else if (listings >= 2) maxPages = 4;
+      else maxPages = 3;
+    }
+
+    let nextBinderTarget = null;
+    let nextBinderMax = null;
+    let nextPageTarget = null;
+    let nextPageMax = null;
+    if (guest) {
+      nextBinderTarget = null;
+      nextBinderMax = 2;
+      nextPageTarget = null;
+      nextPageMax = 3;
+    } else {
+      if (maxBinders < 4) {
+        nextBinderTarget = 4;
+        nextBinderMax = 4;
+      } else if (maxBinders < 8) {
+        nextBinderTarget = 10;
+        nextBinderMax = 8;
+      }
+      if (maxPages < 4) {
+        nextPageTarget = 2;
+        nextPageMax = 4;
+      } else if (maxPages < 6) {
+        nextPageTarget = 8;
+        nextPageMax = 6;
+      }
+    }
+
     return {
+      guest,
       listings,
       maxBinders,
+      maxPages,
       used: library.length,
-      nextTarget: maxBinders === 2 ? 5 : maxBinders === 10 ? 10 : null,
-      nextMax: maxBinders === 2 ? 10 : maxBinders === 10 ? 20 : null
+      nextBinderTarget,
+      nextBinderMax,
+      nextPageTarget,
+      nextPageMax,
+      // Legacy aliases used by older UI helpers.
+      nextTarget: nextBinderTarget,
+      nextMax: nextBinderMax
     };
+  }
+
+  function maxCardSlots() {
+    return getUnlockState().maxPages * PAGE_SIZE;
+  }
+
+  function filledCardCount(kind) {
+    return (data?.lists?.[kind] || []).filter(Boolean).length;
+  }
+
+  function remainingCardSlots(kind) {
+    return Math.max(0, maxCardSlots() - filledCardCount(kind));
+  }
+
+  function ensurePageWithinLimit(kind, reason) {
+    const state = getUnlockState();
+    if (getPageCount(kind) < state.maxPages) return true;
+    openLimitModal(state, reason || (state.guest ? "guest-page" : "page"));
+    return false;
+  }
+
+  function ensureCardCapacity(kind, needed, reason) {
+    const state = getUnlockState();
+    if (remainingCardSlots(kind) >= needed) return true;
+    openLimitModal(state, reason || (state.guest ? "guest-page" : "page"));
+    return false;
   }
 
   window.getDigitalBinderUnlockState = getUnlockState;
@@ -310,6 +386,48 @@
       library = [];
     }
     if (!library.length) migrateLegacyBinder();
+  }
+
+  function migrateGuestBindersToUser() {
+    const userId = String(window.currentUser?.uid || "");
+    if (!userId || userId === "guest") return false;
+    const guestIndex = INDEX_PREFIX + encodeURIComponent("guest");
+    let guestBinders = [];
+    try {
+      const raw = JSON.parse(localStorage.getItem(guestIndex) || "null");
+      if (raw && Array.isArray(raw.binders)) guestBinders = raw.binders.filter((item) => item && item.id);
+    } catch (error) {
+      return false;
+    }
+    if (!guestBinders.length) return false;
+
+    loadLibrary();
+    const existingIds = new Set(library.map((item) => item.id));
+    let moved = 0;
+    guestBinders.forEach((summary) => {
+      const guestKey = STORE_PREFIX + encodeURIComponent("guest") + ":" + encodeURIComponent(summary.id);
+      const raw = localStorage.getItem(guestKey);
+      if (!raw) return;
+      try {
+        const binder = normalizeData(JSON.parse(raw), summary.id);
+        binder.id = summary.id;
+        const targetKey = binderStoreKey(binder.id);
+        if (!existingIds.has(binder.id)) {
+          localStorage.setItem(targetKey, JSON.stringify(binder));
+          upsertLibraryEntry(binder);
+          existingIds.add(binder.id);
+          moved += 1;
+        }
+        localStorage.removeItem(guestKey);
+      } catch (error) {
+        console.error("Guest binder migration failed:", error);
+      }
+    });
+    if (moved || guestBinders.length) {
+      try { localStorage.removeItem(guestIndex); } catch (error) {}
+      try { localStorage.removeItem(STORE_PREFIX + encodeURIComponent("guest")); } catch (error) {}
+    }
+    return moved > 0;
   }
 
   function loadData(binderId) {
@@ -451,23 +569,40 @@
     const panel = byId("digital-binder-unlock-panel");
     if (!panel) return;
     const state = getUnlockState();
-    const progressMax = state.nextTarget || state.listings || 1;
-    const progressValue = Math.min(progressMax, state.listings);
-    const progressPct = Math.max(4, Math.min(100, Math.round((progressValue / progressMax) * 100)));
     let badge = "";
-    if (state.maxBinders >= 20) {
-      badge = "👑 最大20枚枠 解放済み！";
-    } else if (state.maxBinders >= 10) {
-      const remain = Math.max(0, state.nextTarget - state.listings);
-      badge = `🎉 10枚枠解放中！あと${remain}個の出品で「最大20枚」に解放！（現在 ${state.listings}/10個）`;
+    let progressPct = 100;
+    let meta = "";
+    if (state.guest) {
+      badge = "ゲストは1バインダー・2ページまで。続きは会員登録・ログイン後に使えます。";
+      meta = "ゲスト利用中";
+      progressPct = 50;
     } else {
-      const remain = Math.max(0, state.nextTarget - state.listings);
-      badge = `🔒 あと${remain}個の出品で「最大10枚」に解放！（現在 ${state.listings}/5個）`;
+      meta = `${state.listings}個出品中`;
+      const tips = [];
+      if (state.nextBinderTarget) {
+        const remain = Math.max(0, state.nextBinderTarget - state.listings);
+        tips.push(`あと${remain}出品でバインダー${state.nextBinderMax}冊`);
+      }
+      if (state.nextPageTarget) {
+        const remain = Math.max(0, state.nextPageTarget - state.listings);
+        tips.push(`あと${remain}出品で${state.nextPageMax}ページ`);
+      }
+      if (!tips.length) {
+        badge = "現在の上限まで解放済みです（最大8バインダー / 6ページ）。";
+        progressPct = 100;
+      } else {
+        badge = `🔒 ${tips.join(" / ")}（現在 ${state.listings}出品）`;
+        const nextGoal = Math.min(
+          state.nextBinderTarget || Number.POSITIVE_INFINITY,
+          state.nextPageTarget || Number.POSITIVE_INFINITY
+        );
+        progressPct = Math.max(4, Math.min(100, Math.round((state.listings / nextGoal) * 100)));
+      }
     }
     panel.innerHTML = `
       <div class="digital-binder-unlock-top">
-        <strong>作成枠：${state.used} / ${state.maxBinders}枚</strong>
-        <span>${state.listings}個出品中</span>
+        <strong>作成枠：${state.used} / ${state.maxBinders}冊 · ${state.maxPages}ページ</strong>
+        <span>${meta}</span>
       </div>
       <div class="digital-binder-unlock-bar" aria-hidden="true"><span style="width:${progressPct}%"></span></div>
       <p class="digital-binder-unlock-badge">${badge}</p>`;
@@ -740,22 +875,46 @@
       : renderGridSection(data.mode);
   }
 
-  function openLimitModal(state) {
+  function openLimitModal(state, reason) {
     const modal = byId("digital-binder-limit-modal");
     const title = byId("digital-binder-limit-title");
     const body = byId("digital-binder-limit-body");
     const cta = byId("digital-binder-limit-cta");
     if (!modal || !title || !body || !cta) return;
-    if (state.maxBinders >= 20) {
-      title.textContent = `バインダー作成枠の上限（20枚）に達しています`;
-      body.textContent = "バインダー作成枠の上限（20枚）に達しています。不要なバインダーを削除すると新しく作成できます。";
+    const kind = reason || (state.guest ? "guest-binder" : "binder");
+    cta.onclick = null;
+
+    if (kind === "guest-binder" || kind === "guest-page") {
+      title.textContent = "会員登録・ログインが必要です";
+      body.textContent = kind === "guest-page"
+        ? "ゲストは1バインダーあたり2ページまで使えます。3ページ目以降は会員登録・ログイン後に追加できます。"
+        : "ゲストは1バインダーまで作成できます。2冊目以降は会員登録・ログイン後に作成できます。";
+      cta.classList.remove("hidden");
+      cta.textContent = "会員登録・ログインする";
+      cta.onclick = () => window.goLoginFromBinderLimit();
+    } else if (kind === "page") {
+      title.textContent = `ページ上限です（1バインダーあたり${state.maxPages}ページ）`;
+      if (state.nextPageTarget) {
+        const remain = Math.max(0, state.nextPageTarget - state.listings);
+        body.textContent = `あと${remain}個出品すると、1バインダーあたり「${state.nextPageMax}ページ」まで使えます。（現在 ${state.listings}出品）`;
+        cta.classList.remove("hidden");
+        cta.textContent = "今すぐ出品して枠を解放する";
+        cta.onclick = () => window.goListFromBinderLimit();
+      } else {
+        body.textContent = `現在の上限は1バインダーあたり${state.maxPages}ページです。不要なカードを整理すると空きができます。`;
+        cta.classList.add("hidden");
+      }
+    } else if (!state.nextBinderTarget) {
+      title.textContent = `バインダー作成枠の上限（${state.maxBinders}冊）に達しています`;
+      body.textContent = `バインダー作成枠の上限（${state.maxBinders}冊）に達しています。不要なバインダーを削除すると新しく作成できます。`;
       cta.classList.add("hidden");
     } else {
-      const remain = Math.max(0, state.nextTarget - state.listings);
-      title.textContent = `バインダー作成枠がいっぱいです（現在 ${state.used}/${state.maxBinders}枚）`;
-      body.textContent = `トレカをあと${remain}個出品すると、バインダー作成枠が「最大${state.nextMax}枚」に解放されます！`;
+      const remain = Math.max(0, state.nextBinderTarget - state.listings);
+      title.textContent = `バインダー作成枠がいっぱいです（現在 ${state.used}/${state.maxBinders}冊）`;
+      body.textContent = `トレカをあと${remain}個出品すると、バインダー作成枠が「最大${state.nextBinderMax}冊」に解放されます！`;
       cta.classList.remove("hidden");
       cta.textContent = "今すぐ出品して枠を解放する";
+      cta.onclick = () => window.goListFromBinderLimit();
     }
     modal.classList.remove("hidden");
   }
@@ -771,16 +930,19 @@
     else if (typeof window.switchTab === "function") window.switchTab("post");
   };
 
+  window.goLoginFromBinderLimit = function () {
+    window.closeDigitalBinderLimitModal();
+    if (typeof window.loginWithGoogle === "function") window.loginWithGoogle();
+    else if (typeof window.login === "function") window.login();
+  };
+
   window.createDigitalBinder = function () {
-    if (!window.currentUser?.uid) {
-      notify("バインダー作成にはログインが必要です", "info");
-      if (typeof window.login === "function") window.login();
-      return;
-    }
+    loadLibrary();
+    migrateGuestBindersToUser();
     loadLibrary();
     const state = getUnlockState();
     if (state.used >= state.maxBinders) {
-      openLimitModal(state);
+      openLimitModal(state, state.guest ? "guest-binder" : "binder");
       return;
     }
     const binder = defaultData();
@@ -867,22 +1029,38 @@
   }
 
   function addItems(kind, items) {
-    let cursor = data.pages[kind] * PAGE_SIZE;
+    const state = getUnlockState();
+    const limit = state.maxPages * PAGE_SIZE;
+    let cursor = Math.min(data.pages[kind] * PAGE_SIZE, limit - 1);
+    let added = 0;
     for (const item of items) {
-      while (data.lists[kind][cursor]) cursor++;
+      while (cursor < limit && data.lists[kind][cursor]) cursor++;
+      if (cursor >= limit) break;
       while (data.lists[kind].length < cursor) data.lists[kind].push(null);
       data.lists[kind][cursor] = item;
-      cursor++;
+      cursor += 1;
+      added += 1;
     }
-    data.pageCounts[kind] = Math.max(getPageCount(kind), Math.ceil(data.lists[kind].length / PAGE_SIZE));
-    data.pages[kind] = Math.max(0, Math.floor((cursor - 1) / PAGE_SIZE));
-    persist();
-    if (isWizardActive()) renderWizard();
-    else render();
+    const lastFilled = data.lists[kind].reduce((max, entry, index) => (entry ? index + 1 : max), 0);
+    data.pageCounts[kind] = Math.min(
+      state.maxPages,
+      Math.max(Number(data.pageCounts[kind]) || 1, Math.ceil(lastFilled / PAGE_SIZE) || 1)
+    );
+    if (added) {
+      data.pages[kind] = Math.max(0, Math.floor((cursor - 1) / PAGE_SIZE));
+      persist();
+      if (isWizardActive()) renderWizard();
+      else render();
+    }
+    if (added < items.length) {
+      openLimitModal(state, state.guest ? "guest-page" : "page");
+      if (added) notify(`${added}枚追加しました。これ以上は上限のため追加できません。`, "info");
+    }
   }
 
   window.digitalBinderChoosePhotos = function (kind) {
     bulkKind = kind || (data.mode === "want" ? "want" : "give");
+    if (!ensureCardCapacity(bulkKind, 1)) return;
     const input = byId("digital-binder-files");
     if (!input) return;
     input.value = "";
@@ -891,6 +1069,7 @@
 
   window.digitalBinderOpenGuideCam = function (kind) {
     bulkKind = kind || (data?.mode === "want" ? "want" : "give");
+    if (!ensureCardCapacity(bulkKind, 1)) return;
     if (typeof window.openSingleGuideCam !== "function") {
       notify("ガイド枠カメラを起動できませんでした", "error");
       return;
@@ -934,6 +1113,14 @@
   function openEditor(kind, entryId, targetIndex) {
     const list = data.lists[kind];
     const existing = entryId ? list.find((item) => item?.id === entryId) : null;
+    if (!existing) {
+      const slot = Number.isInteger(targetIndex) && targetIndex >= 0 ? targetIndex : list.length;
+      const state = getUnlockState();
+      if (slot >= state.maxPages * PAGE_SIZE || (!list[slot] && remainingCardSlots(kind) <= 0)) {
+        openLimitModal(state, state.guest ? "guest-page" : "page");
+        return;
+      }
+    }
     editorDraft = {
       kind,
       originalId: existing?.id || "",
@@ -979,12 +1166,24 @@
     }
     const list = data.lists[editorDraft.kind];
     const existingIndex = list.findIndex((entry) => entry?.id === editorDraft.originalId);
+    const state = getUnlockState();
+    const limit = state.maxPages * PAGE_SIZE;
+    if (existingIndex < 0) {
+      const target = editorDraft.targetIndex !== null ? editorDraft.targetIndex : list.length;
+      if (target >= limit || remainingCardSlots(editorDraft.kind) <= 0) {
+        openLimitModal(state, state.guest ? "guest-page" : "page");
+        return;
+      }
+    }
     if (existingIndex >= 0) list[existingIndex] = item;
     else if (editorDraft.targetIndex !== null) {
       while (list.length < editorDraft.targetIndex) list.push(null);
       list[editorDraft.targetIndex] = item;
     } else list.push(item);
-    data.pageCounts[editorDraft.kind] = Math.max(getPageCount(editorDraft.kind), Math.ceil(list.length / PAGE_SIZE));
+    data.pageCounts[editorDraft.kind] = Math.min(
+      state.maxPages,
+      Math.max(getPageCount(editorDraft.kind), Math.ceil(Math.min(list.length, limit) / PAGE_SIZE) || 1)
+    );
     data.pages[editorDraft.kind] = Math.floor((existingIndex >= 0 ? existingIndex : (editorDraft.targetIndex ?? list.length - 1)) / PAGE_SIZE);
     window.closeDigitalBinderEditor();
     persist();
@@ -1100,6 +1299,11 @@
     if (action === "choose-listing") window.openDigitalBinderListingPicker(kind);
     if (action === "import-listing") importListing(Number(button.dataset.index));
     if (action === "add-page") {
+      const state = getUnlockState();
+      if (getPageCount(kind) >= state.maxPages) {
+        openLimitModal(state, state.guest ? "guest-page" : "page");
+        return;
+      }
       data.pageCounts[kind] = getPageCount(kind) + 1;
       data.pages[kind] = data.pageCounts[kind] - 1;
       persist();
@@ -1168,6 +1372,7 @@
     }
     placeDigitalBinderPage(page);
     try {
+      migrateGuestBindersToUser();
       loadLibrary();
       showLibraryView();
     } catch (error) {
