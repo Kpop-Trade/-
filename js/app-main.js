@@ -5360,14 +5360,20 @@ window.login = function() { if (typeof window.loginWithGoogle === "function") re
           el.appendChild(new Option(map[id], map[id]));
         }
         el.value = map[id];
-        el.dispatchEvent(new Event("input", { bubbles: true }));
-        el.dispatchEvent(new Event("change", { bubbles: true }));
+        try {
+          el.dispatchEvent(new Event("input", { bubbles: true }));
+          el.dispatchEvent(new Event("change", { bubbles: true }));
+        } catch (error) {
+          console.warn("applyListingDraftToForm event failed:", id, error);
+        }
       });
       const member = document.getElementById("input-member");
       const condition = document.getElementById("input-condition");
       if (member) member.classList.toggle("is-placeholder", !member.value);
       if (condition) condition.classList.toggle("is-placeholder", !condition.value);
-      if (typeof window.syncSellPaymentFields === "function") window.syncSellPaymentFields();
+      if (typeof window.syncSellPaymentFields === "function") {
+        try { window.syncSellPaymentFields(); } catch (_) {}
+      }
       if (typeof window.selectSellPaymentMethod === "function" && draft.paymentMethod) {
         try { window.selectSellPaymentMethod(draft.paymentMethod); } catch (_) {}
       }
@@ -5476,6 +5482,23 @@ window.login = function() { if (typeof window.loginWithGoogle === "function") re
       if (anchor) anchor.scrollIntoView({ behavior: "smooth", block: "start" });
     };
 
+    // index 側未定義でも決済 select の onchange で下書き適用が落ちないようにする
+    if (typeof window.onSellPaymentMethodChange !== "function") {
+      window.onSellPaymentMethodChange = function() {
+        try { window.syncSellPaymentFields?.(); } catch (_) {}
+      };
+    }
+    if (typeof window.syncSellPaymentFields !== "function") {
+      window.syncSellPaymentFields = function() {
+        const method = document.getElementById("sell-payment-method")?.value || "azukari";
+        document.querySelectorAll("#sell-payment-method-options [data-payment-method]").forEach((button) => {
+          const selected = button.dataset.paymentMethod === method;
+          button.classList.toggle("is-selected", selected);
+          button.setAttribute("aria-pressed", String(selected));
+        });
+      };
+    }
+
     window.closeListingDraftsPanel = function() {
       document.getElementById("listing-drafts-panel")?.classList.add("hidden");
     };
@@ -5500,15 +5523,16 @@ window.login = function() { if (typeof window.loginWithGoogle === "function") re
             when = (typeof formatRelativeTimeJa === "function" ? formatRelativeTimeJa(draft.savedAt) : "") || "";
           } catch (_) {}
           const photoNote = Number(draft.photoCount) > 0 ? `<div class="mt-1 text-[10px] font-bold text-emerald-700">📷 写真 ${Number(draft.photoCount)}枚保存済み</div>` : `<div class="mt-1 text-[10px] text-amber-700">📷 写真未保存（再開後に追加が必要）</div>`;
-          const safeId = String(draft.id || "").replace(/"/g, "");
+          const safeId = String(draft.id || "").replace(/[^a-zA-Z0-9_-]/g, "");
+          if (!safeId) return "";
           return `<article class="liquid-glass rounded-2xl p-3 flex items-center gap-3">
-            <button type="button" class="min-w-0 flex-1 text-left" data-draft-open="${safeId}">
+            <button type="button" class="min-w-0 flex-1 text-left" data-draft-open="${safeId}" onclick="event.preventDefault();event.stopPropagation();window.openListingDraftById&&window.openListingDraftById('${safeId}')">
               <div class="text-[11px] font-bold text-pink-600">${escapeHtml(modeLabel)}</div>
               <div class="mt-0.5 truncate text-sm font-bold text-gray-900">${escapeHtml(title)}</div>
               ${photoNote}
               ${when ? `<div class="mt-1 text-[10px] text-gray-400">${escapeHtml(when)}</div>` : ""}
             </button>
-            <button type="button" class="shrink-0 rounded-full border border-rose-200 bg-white px-3 py-2 text-[11px] font-bold text-rose-600" data-draft-delete="${safeId}">削除</button>
+            <button type="button" class="shrink-0 rounded-full border border-rose-200 bg-white px-3 py-2 text-[11px] font-bold text-rose-600" data-draft-delete="${safeId}" onclick="event.preventDefault();event.stopPropagation();window.deleteListingDraftById&&window.deleteListingDraftById('${safeId}')">削除</button>
           </article>`;
         }).join("");
       }
@@ -5552,6 +5576,8 @@ window.login = function() { if (typeof window.loginWithGoogle === "function") re
         if (typeof window.showToast === "function") window.showToast("下書きが見つかりません", "error");
         return;
       }
+      // 二重モジュールでも window.currentUser をフォールバックに使う
+      if (!currentUser && window.currentUser) currentUser = window.currentUser;
       if (!currentUser) {
         if (typeof window.showToast === "function") window.showToast("下書きを開くにはログインが必要です", "info");
         return;
@@ -5621,21 +5647,25 @@ window.login = function() { if (typeof window.loginWithGoogle === "function") re
       if (typeof window.renderSellTab === "function") window.renderSellTab();
     };
 
-    document.addEventListener("click", (event) => {
-      const openBtn = event.target.closest?.("[data-draft-open]");
-      if (openBtn) {
-        event.preventDefault();
-        event.stopPropagation();
-        window.openListingDraftById(openBtn.getAttribute("data-draft-open"));
-        return;
-      }
-      const deleteBtn = event.target.closest?.("[data-draft-delete]");
-      if (deleteBtn) {
-        event.preventDefault();
-        event.stopPropagation();
-        window.deleteListingDraftById(deleteBtn.getAttribute("data-draft-delete"));
-      }
-    });
+    // capture で拾う（パネル内の stopPropagation や他ハンドラに邪魔されない）
+    if (!window.__listingDraftClickBound) {
+      window.__listingDraftClickBound = true;
+      document.addEventListener("click", (event) => {
+        const openBtn = event.target.closest?.("[data-draft-open]");
+        if (openBtn) {
+          event.preventDefault();
+          event.stopPropagation();
+          window.openListingDraftById?.(openBtn.getAttribute("data-draft-open"));
+          return;
+        }
+        const deleteBtn = event.target.closest?.("[data-draft-delete]");
+        if (deleteBtn) {
+          event.preventDefault();
+          event.stopPropagation();
+          window.deleteListingDraftById?.(deleteBtn.getAttribute("data-draft-delete"));
+        }
+      }, true);
+    }
     window.setExchangeStyle = function(style) {
       window.exchangeStyle = style === "bundle" ? "bundle" : "single";
       const bundle = window.exchangeStyle === "bundle";

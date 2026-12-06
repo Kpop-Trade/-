@@ -2724,7 +2724,8 @@ html.kp-ptr-pulling body {
 
   <!-- 下書き一覧 -->
   <div id="listing-drafts-panel" class="fixed inset-0 modal-backdrop hidden z-[1100] flex items-end md:items-center justify-center" style="padding-bottom:calc(12px + env(safe-area-inset-bottom, 0px))" onclick="if(event.target===this)window.closeListingDraftsPanel()">
-    <div class="liquid-glass-heavy w-full max-w-md rounded-t-[2rem] md:rounded-[2rem] p-5 space-y-4 shadow-2xl max-h-[min(88vh,calc(100dvh-24px-env(safe-area-inset-bottom,0px)))] overflow-y-auto" onclick="event.stopPropagation()">
+    <!-- stopPropagation は付けない: document 委譲の下書きクリックが届かなくなる -->
+    <div class="liquid-glass-heavy w-full max-w-md rounded-t-[2rem] md:rounded-[2rem] p-5 space-y-4 shadow-2xl max-h-[min(88vh,calc(100dvh-24px-env(safe-area-inset-bottom,0px)))] overflow-y-auto" role="dialog" aria-modal="true" aria-label="下書き">
       <div class="flex justify-between items-center border-b border-purple-200/50 pb-3">
         <h3 class="font-bold text-base text-gray-800">下書き</h3>
         <button type="button" onclick="window.closeListingDraftsPanel()" class="text-gray-400 hover:text-gray-600 font-bold text-xl leading-none" aria-label="閉じる">&times;</button>
@@ -4150,8 +4151,8 @@ html.kp-ptr-pulling body {
 
   <script src="./js/mycards-binder.js?v=20261121"></script>
   <script src="./js/kpop-groups.js?v=20261206-single-refresh"></script>
-  <script src="./js/itunes-albums.js?v=20261206-draft-open"></script>
-  <script type="module" src="./js/app-main.js?v=20261206-draft-open"></script>
+  <script src="./js/itunes-albums.js?v=20261206-draft-click"></script>
+  <script type="module" src="./js/app-main.js?v=20261206-draft-click"></script>
   <script type="module" src="./js/guest-login-screen.js?v=20261206-splash-suck"></script>
 
   <div id="xlogin-help-modal" class="hidden fixed inset-0 z-[10040] modal-backdrop items-end sm:items-center justify-center p-3" style="padding-top: max(12px, env(safe-area-inset-top)); padding-bottom: max(12px, env(safe-area-inset-bottom));" onclick="if(event.target===this) closeGoogleLoginHelp()">
@@ -15441,7 +15442,7 @@ function getAiCardVectors() {
       `;
     }
   </script>
-  <script src="./js/listing-form-perf.js?v=20261206-draft-open"></script>
+  <script src="./js/listing-form-perf.js?v=20261206-draft-click"></script>
 
   <!-- 👇 案内用のポップアップモーダル（サイトのデザインに合わせた綺麗な見た目） 👇 -->
   <div id="inAppBrowserPrompt" class="hidden fixed inset-0 z-[9999] modal-backdrop flex items-center justify-center p-4">
