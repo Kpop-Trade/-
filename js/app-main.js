@@ -11841,7 +11841,8 @@ window.openAzukariApp = function() {
       document.getElementById("cancel-other").value = "";
       document.getElementById("cancel-other-box").classList.add("hidden");
       const modal = document.getElementById("cancel-modal");
-      modal.style.zIndex = "80";
+      // Above trade room (z=9999); below app-confirm (z=11000).
+      modal.style.zIndex = "10050";
       modal.classList.remove("hidden");
     };
     window.closeCancelModal = function() {
