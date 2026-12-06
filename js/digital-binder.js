@@ -3,9 +3,11 @@
 
   const STORE_PREFIX = "kpop-trade-digital-binder-v1:";
   const INDEX_PREFIX = "kpop-trade-digital-binder-index-v1:";
+  const OVERAGE_PREFIX = "kpop-trade-digital-binder-overage-v1:";
   const PAGE_SIZE = 9;
   // Standard trading-card proportion (approx. 63×88 mm).
   const CARD_RATIO = 63 / 88;
+  const OVERAGE_GRACE_MS = 2 * 24 * 60 * 60 * 1000;
   const WIZARD_STEPS = [
     {
       id: "group",
@@ -101,6 +103,7 @@
   }
 
   function defaultData() {
+    const now = Date.now();
     return {
       id: newId(),
       title: "",
@@ -111,7 +114,10 @@
       pageCounts: { give: 1, want: 1 },
       lists: { give: [], want: [] },
       setupComplete: false,
-      updatedAt: Date.now()
+      locked: false,
+      exportedAt: 0,
+      createdAt: now,
+      updatedAt: now
     };
   }
 
@@ -129,8 +135,54 @@
       theme: THEMES[binderData.theme] ? binderData.theme : "white",
       mode: ["give", "want", "combined"].includes(binderData.mode) ? binderData.mode : "give",
       cardCount: countCards(binderData),
+      locked: Boolean(binderData.locked),
+      createdAt: Number(binderData.createdAt) || Number(binderData.updatedAt) || Date.now(),
       updatedAt: Number(binderData.updatedAt) || Date.now()
     };
+  }
+
+  function isBinderLocked(binderData = data) {
+    return Boolean(binderData?.locked);
+  }
+
+  function maxBindersForListings(listings, guest = !isLoggedIn()) {
+    if (guest) return 1;
+    if (listings >= 10) return 8;
+    if (listings >= 4) return 4;
+    return 2;
+  }
+
+  function maxPagesForListings(listings, guest = !isLoggedIn()) {
+    if (guest) return 2;
+    if (listings >= 8) return 6;
+    if (listings >= 2) return 4;
+    return 3;
+  }
+
+  function requiredListingsForBinderCount(count) {
+    const n = Math.max(0, Number(count) || 0);
+    if (n <= 2) return 0;
+    if (n <= 4) return 4;
+    return 10;
+  }
+
+  function postCountsTowardUnlock(post) {
+    if (!post || !post.id) return false;
+    const userId = String(window.currentUser?.uid || "");
+    if (!userId) return false;
+    const ownerId = String(post.userId || post.uid || post.ownerId || "");
+    if (ownerId !== userId) return false;
+    const status = String(post.status || "active").toLowerCase();
+    if (EXCLUDED_LISTING_STATUSES.has(status)) return false;
+    const completed = Boolean(post.isSold || post.sold) || COUNTED_LISTING_STATUSES.has(status);
+    if (!completed && status !== "active") return false;
+    const hasBody = Boolean(
+      post.give || post.want || post.title || post.description || post.thumb
+      || post.imageUrl || post.imageURL || post.photoUrl || post.photoCount
+      || (Array.isArray(post.photos) && post.photos.length)
+    );
+    if (!hasBody && !COUNTED_LISTING_STATUSES.has(status) && !(post.isSold || post.sold)) return false;
+    return true;
   }
 
   function collectUnlockListingPosts() {
@@ -185,29 +237,15 @@
   function getUnlockState() {
     const guest = !isLoggedIn();
     const listings = guest ? 0 : countUnlockListings();
-    let maxBinders;
-    let maxPages;
-    if (guest) {
-      maxBinders = 1;
-      maxPages = 2;
-    } else {
-      if (listings >= 10) maxBinders = 8;
-      else if (listings >= 4) maxBinders = 4;
-      else maxBinders = 2;
-
-      if (listings >= 8) maxPages = 6;
-      else if (listings >= 2) maxPages = 4;
-      else maxPages = 3;
-    }
+    const maxBinders = maxBindersForListings(listings, guest);
+    const maxPages = maxPagesForListings(listings, guest);
 
     let nextBinderTarget = null;
     let nextBinderMax = null;
     let nextPageTarget = null;
     let nextPageMax = null;
     if (guest) {
-      nextBinderTarget = null;
       nextBinderMax = 2;
-      nextPageTarget = null;
       nextPageMax = 3;
     } else {
       if (maxBinders < 4) {
@@ -226,6 +264,7 @@
       }
     }
 
+    const overage = readOverageRecord();
     return {
       guest,
       listings,
@@ -236,11 +275,159 @@
       nextBinderMax,
       nextPageTarget,
       nextPageMax,
+      overage,
+      overLimit: library.length > maxBinders,
       // Legacy aliases used by older UI helpers.
       nextTarget: nextBinderTarget,
       nextMax: nextBinderMax
     };
   }
+
+  function overageKey() {
+    return OVERAGE_PREFIX + encodeURIComponent(uid());
+  }
+
+  function readOverageRecord() {
+    try {
+      const raw = JSON.parse(localStorage.getItem(overageKey()) || "null");
+      if (!raw || typeof raw !== "object") return null;
+      const startedAt = Number(raw.startedAt) || 0;
+      if (!startedAt) return null;
+      return {
+        startedAt,
+        requiredListings: Math.max(0, Number(raw.requiredListings) || 0),
+        binderCount: Math.max(0, Number(raw.binderCount) || 0),
+        maxBinders: Math.max(0, Number(raw.maxBinders) || 0),
+        deadlineAt: startedAt + OVERAGE_GRACE_MS
+      };
+    } catch (error) {
+      return null;
+    }
+  }
+
+  function writeOverageRecord(record) {
+    try {
+      localStorage.setItem(overageKey(), JSON.stringify(record));
+    } catch (error) {
+      console.error("Binder overage state could not be saved:", error);
+    }
+  }
+
+  function clearOverageRecord() {
+    try { localStorage.removeItem(overageKey()); } catch (error) {}
+  }
+
+  function pruneNewestBinders(maxKeep) {
+    loadLibrary();
+    const keep = Math.max(0, Number(maxKeep) || 0);
+    if (library.length <= keep) return 0;
+    const newestFirst = [...library].sort((a, b) => {
+      const aCreated = Number(a.createdAt) || Number(a.updatedAt) || 0;
+      const bCreated = Number(b.createdAt) || Number(b.updatedAt) || 0;
+      return bCreated - aCreated;
+    });
+    let removed = 0;
+    while (library.length > keep && newestFirst.length) {
+      const victim = newestFirst.shift();
+      if (!victim?.id) continue;
+      const wasActive = activeBinderId === victim.id;
+      removeLibraryEntry(victim.id);
+      if (wasActive) {
+        activeBinderId = "";
+        data = null;
+        storeKey = "";
+        if (viewMode === "editor") showLibraryView();
+      }
+      removed += 1;
+    }
+    return removed;
+  }
+
+  let overageSyncing = false;
+
+  function syncBinderOverageState(options = {}) {
+    if (overageSyncing) return { pruned: 0, overLimit: false, busy: true };
+    overageSyncing = true;
+    try {
+      const quiet = Boolean(options.quiet);
+      if (!isLoggedIn()) {
+        clearOverageRecord();
+        return { pruned: 0, overLimit: false };
+      }
+      loadLibrary();
+      const state = getUnlockState();
+      if (library.length <= state.maxBinders) {
+        if (readOverageRecord()) clearOverageRecord();
+        return { pruned: 0, overLimit: false, state };
+      }
+
+      const required = requiredListingsForBinderCount(library.length);
+      let overage = readOverageRecord();
+      if (!overage) {
+        overage = {
+          startedAt: Date.now(),
+          requiredListings: required,
+          binderCount: library.length,
+          maxBinders: state.maxBinders
+        };
+        writeOverageRecord(overage);
+        overage = readOverageRecord();
+        if (!quiet) {
+          notify(`出品数が減ったため上限は${state.maxBinders}冊です。2日以内に出品を${required}個以上に戻さないと、新しいバインダーから削除されます。`, "info");
+        }
+      } else {
+        writeOverageRecord({
+          startedAt: overage.startedAt,
+          requiredListings: required,
+          binderCount: library.length,
+          maxBinders: state.maxBinders
+        });
+        overage = readOverageRecord();
+      }
+
+      if (overage && Date.now() >= overage.deadlineAt) {
+        const pruned = pruneNewestBinders(state.maxBinders);
+        clearOverageRecord();
+        if (pruned) {
+          notify(`${pruned}冊の新しいバインダーを、現在の出品数の上限に合わせて削除しました`, "info");
+        }
+        loadLibrary();
+        return { pruned, overLimit: false, state: getUnlockState() };
+      }
+
+      return { pruned: 0, overLimit: true, overage, state };
+    } finally {
+      overageSyncing = false;
+    }
+  }
+
+  window.syncDigitalBinderOverageState = syncBinderOverageState;
+
+  window.getDigitalBinderListingDeleteWarning = function (post) {
+    if (!isLoggedIn() || !postCountsTowardUnlock(post)) return "";
+    loadLibrary();
+    const listingsAfter = Math.max(0, countUnlockListings() - 1);
+    const maxAfter = maxBindersForListings(listingsAfter, false);
+    if (library.length <= maxAfter) return "";
+    const required = requiredListingsForBinderCount(library.length);
+    const extra = library.length - maxAfter;
+    return [
+      `【バインダー上限の警告】`,
+      `この出品を削除すると上限が${maxAfter}冊に戻ります。`,
+      `いま${library.length}冊あるため、あと${extra}冊分は超過になります。`,
+      `2日以内に出品を${required}個以上に戻さないと、新しく作ったバインダーから自動削除されます。`
+    ].join("\n");
+  };
+
+  window.onDigitalBinderListingsChanged = function () {
+    const result = syncBinderOverageState({ quiet: false });
+    if (byId("digital-binder-page") && !byId("digital-binder-page").classList.contains("hidden")) {
+      renderUnlockPanel();
+      if (viewMode === "library") renderLibrary();
+      else if (viewMode === "editor" && data) render();
+    }
+    return result;
+  };
 
   function maxCardSlots() {
     return getUnlockState().maxPages * PAGE_SIZE;
@@ -309,6 +496,9 @@
       },
       // Existing binders are treated as already set up.
       setupComplete: stored.setupComplete !== false,
+      locked: Boolean(stored.locked),
+      exportedAt: Number(stored.exportedAt) || 0,
+      createdAt: Number(stored.createdAt) || Number(stored.updatedAt) || Date.now(),
       updatedAt: Number(stored.updatedAt) || Date.now()
     };
   }
@@ -324,6 +514,8 @@
           theme: item.theme,
           mode: item.mode,
           cardCount: item.cardCount,
+          locked: Boolean(item.locked),
+          createdAt: Number(item.createdAt) || Number(item.updatedAt) || Date.now(),
           updatedAt: item.updatedAt
         }))
       }));
@@ -377,6 +569,8 @@
             theme: THEMES[item.theme] ? item.theme : "white",
             mode: ["give", "want", "combined"].includes(item.mode) ? item.mode : "give",
             cardCount: Math.max(0, Number(item.cardCount) || 0),
+            locked: Boolean(item.locked),
+            createdAt: Number(item.createdAt) || Number(item.updatedAt) || Date.now(),
             updatedAt: Number(item.updatedAt) || Date.now()
           }))
           .sort((a, b) => (b.updatedAt || 0) - (a.updatedAt || 0));
@@ -497,7 +691,16 @@
     const icon = avatar
       ? `<img src="${escapeHtml(avatar)}" alt="">`
       : `<span class="digital-binder-owner-placeholder" aria-hidden="true">👤</span>`;
-    owner.innerHTML = `${icon}<span><strong>${escapeHtml(username())} のバインダー</strong><small>編集内容は自動で保存されます</small></span>`;
+    const lockedNote = isBinderLocked()
+      ? "出力済みのため固定されています（編集不可）"
+      : "編集内容は自動で保存されます";
+    owner.innerHTML = `${icon}<span><strong>${escapeHtml(username())} のバインダー</strong><small>${lockedNote}</small></span>`;
+  }
+
+  function ensureEditable(actionLabel) {
+    if (!isBinderLocked()) return true;
+    notify(`このバインダーは出力済みのため固定されています。${actionLabel || "編集"}はできません。`, "info");
+    return false;
   }
 
   function renderTabs() {
@@ -518,10 +721,14 @@
     const isWant = kind === "want";
     const heading = isWant ? "欲しいカード" : "譲れるカード";
     const modePill = `<span class="digital-binder-mode-pill ${isWant ? "is-want" : ""}">${isWant ? "求" : "譲"}</span>`;
+    const locked = isBinderLocked();
     const pockets = Array.from({ length: PAGE_SIZE }, (_, slot) => {
       const index = start + slot;
       const item = items[slot];
       if (!item) {
+        if (locked) {
+          return `<div class="digital-binder-pocket digital-binder-pocket-empty" aria-hidden="true"><span>空き</span></div>`;
+        }
         return `<button type="button" class="digital-binder-pocket digital-binder-pocket-add" data-action="add-pocket" data-kind="${kind}" data-index="${index}" aria-label="空きポケットに追加"><span class="digital-binder-pocket-add-plus" aria-hidden="true">＋</span><span>タップして追加</span></button>`;
       }
       const status = STATUS_LABELS[item.status] || STATUS_LABELS[kind];
@@ -536,6 +743,15 @@
       const image = item.image
         ? `<img src="${escapeHtml(item.image)}" alt="" loading="lazy" decoding="async">`
         : `<span class="digital-binder-pocket-placeholder">🃏</span>`;
+      if (locked) {
+        return `<div class="digital-binder-pocket is-locked-pocket" aria-label="${escapeHtml(item.title || "カード")}">
+          ${image}
+          <span class="digital-binder-pocket-status ${statusClass}">${status}</span>
+          <span class="digital-binder-pocket-qty">×${Math.max(1, Number(item.qty) || 1)}</span>
+          ${stamp}
+          <span class="digital-binder-pocket-copy"><span class="digital-binder-pocket-title">${escapeHtml(item.title || "トレカ")}</span></span>
+        </div>`;
+      }
       return `<button type="button" class="digital-binder-pocket" data-action="edit-pocket" data-kind="${kind}" data-id="${escapeHtml(item.id)}" aria-label="${escapeHtml(item.title || "カード")}を編集">
         ${image}
         <span class="digital-binder-pocket-status ${statusClass}">${status}</span>
@@ -551,18 +767,29 @@
         <span>${total}枚 · ${data.pages[kind] + 1}/${getPageCount(kind)}ページ</span>
       </div>
       <div class="digital-binder-grid">${pockets}</div>
-      <div class="digital-binder-grid-actions">
+      ${locked ? "" : `<div class="digital-binder-grid-actions">
         <button type="button" data-action="choose-photos" data-kind="${kind}">📷 写真を追加</button>
         <button type="button" data-action="guide-cam" data-kind="${kind}">📷 ガイド枠カメラ</button>
         <button type="button" data-action="choose-listing" data-kind="${kind}">${kind === "give" ? "出品・所持から選ぶ" : "所持から選ぶ"}</button>
         <button type="button" data-action="add-page" data-kind="${kind}">＋ ページ</button>
-      </div>
+      </div>`}
       <div class="digital-binder-pager">
         <button type="button" data-action="previous-page" data-kind="${kind}" ${data.pages[kind] === 0 ? "disabled" : ""}>‹ 前へ</button>
         <span>${data.pages[kind] + 1} / ${getPageCount(kind)}</span>
         <button type="button" data-action="next-page" data-kind="${kind}" ${data.pages[kind] >= getPageCount(kind) - 1 ? "disabled" : ""}>次へ ›</button>
       </div>
     </section>`;
+  }
+
+  function formatGraceRemaining(deadlineAt) {
+    const remainMs = Math.max(0, Number(deadlineAt) || 0) - Date.now();
+    const totalMinutes = Math.ceil(remainMs / 60000);
+    if (totalMinutes <= 0) return "まもなく削除";
+    const days = Math.floor(totalMinutes / (60 * 24));
+    const hours = Math.floor((totalMinutes % (60 * 24)) / 60);
+    if (days > 0) return `残り約${days}日${hours ? hours + "時間" : ""}`;
+    if (hours > 0) return `残り約${hours}時間`;
+    return `残り約${totalMinutes}分`;
   }
 
   function renderUnlockPanel() {
@@ -576,6 +803,10 @@
       badge = "ゲストは1バインダー・2ページまで。続きは会員登録・ログイン後に使えます。";
       meta = "ゲスト利用中";
       progressPct = 50;
+    } else if (state.overLimit && state.overage) {
+      meta = `${state.listings}個出品中`;
+      badge = `⚠️ 上限超過中（${state.used}/${state.maxBinders}冊）。${formatGraceRemaining(state.overage.deadlineAt)}までに出品を${state.overage.requiredListings}個以上へ戻さないと、新しいバインダーから削除されます。`;
+      progressPct = Math.max(4, Math.min(100, Math.round(((state.overage.deadlineAt - Date.now()) / OVERAGE_GRACE_MS) * 100)));
     } else {
       meta = `${state.listings}個出品中`;
       const tips = [];
@@ -631,7 +862,7 @@
       const icon = COVER_ICONS[index % COVER_ICONS.length];
       const count = Number(item.cardCount) || 0;
       return `
-      <article class="digital-binder-library-card">
+      <article class="digital-binder-library-card ${item.locked ? "is-locked" : ""}">
         <button type="button" class="digital-binder-library-open" data-action="open-binder" data-id="${escapeHtml(item.id)}">
           <span class="digital-binder-cover" style="${coverStyle(item.theme)}" aria-hidden="true">${icon}</span>
           <span>
@@ -640,6 +871,7 @@
             <span class="digital-binder-library-meta">
               <span class="digital-binder-chip">${count}枚入り</span>
               <span class="digital-binder-chip">${escapeHtml((THEMES[item.theme] || THEMES.pink).label)}</span>
+              ${item.locked ? `<span class="digital-binder-chip is-locked-chip">固定済み</span>` : ""}
             </span>
           </span>
         </button>
@@ -654,6 +886,7 @@
     byId("digital-binder-editor-view")?.classList.add("hidden");
     const heading = byId("digital-binder-heading");
     if (heading) heading.textContent = "デジタルバインダー";
+    syncBinderOverageState({ quiet: true });
     renderLibrary();
   }
 
@@ -832,7 +1065,10 @@
     byId("digital-binder-library")?.classList.add("hidden");
     byId("digital-binder-editor-view")?.classList.remove("hidden");
     const heading = byId("digital-binder-heading");
-    if (heading) heading.textContent = data?.setupComplete === false ? "新しいバインダー" : (data?.title || "バインダー編集");
+    if (heading) {
+      const base = data?.setupComplete === false ? "新しいバインダー" : (data?.title || "バインダー編集");
+      heading.textContent = isBinderLocked() ? `${base}（固定）` : base;
+    }
     if (isWizardActive()) {
       wizardStep = Math.min(Math.max(wizardStep || 1, 1), WIZARD_STEPS.length);
       renderWizard();
@@ -854,18 +1090,36 @@
       return;
     }
     setWizardChrome(false);
+    const locked = isBinderLocked();
     const title = byId("digital-binder-title");
     const group = byId("digital-binder-group");
     if (title && title.value !== data.title) title.value = data.title;
+    if (title) title.disabled = locked;
     if (group) {
       group.innerHTML = window.getKpopGroupOptionsHtml?.(data.group) || `<option value="ILLIT">ILLIT</option>`;
       group.value = data.group;
+      group.disabled = locked;
     }
     const page = byId("digital-binder-page");
     if (page) {
       page.style.setProperty("--digital-binder-background", THEMES[data.theme].background);
       page.style.setProperty("--digital-binder-surface", THEMES[data.theme].panel);
+      page.classList.toggle("is-binder-locked", locked);
     }
+    byId("digital-binder-editor-view")?.classList.toggle("is-binder-locked", locked);
+    const exportBtn = byId("digital-binder-export-btn");
+    if (exportBtn) {
+      exportBtn.textContent = locked ? "🔒 固定済み · 画像を再出力" : "✨ X投稿用画像を保存";
+    }
+    const intro = document.querySelector("#digital-binder-editor-content .digital-binder-intro");
+    if (intro) {
+      intro.textContent = locked
+        ? "このバインダーは出力済みのため固定されています。内容の確認と再出力のみできます。"
+        : "空きポケットをタップして写真を追加。カードをタップすると編集できます。";
+    }
+    document.querySelectorAll(".digital-binder-theme-row button, .digital-binder-tabs button").forEach((button) => {
+      button.disabled = locked;
+    });
     renderOwner();
     renderTabs();
     const grids = byId("digital-binder-grids");
@@ -1029,6 +1283,7 @@
   }
 
   function addItems(kind, items) {
+    if (!ensureEditable("カード追加")) return;
     const state = getUnlockState();
     const limit = state.maxPages * PAGE_SIZE;
     let cursor = Math.min(data.pages[kind] * PAGE_SIZE, limit - 1);
@@ -1059,6 +1314,7 @@
   }
 
   window.digitalBinderChoosePhotos = function (kind) {
+    if (!ensureEditable("写真追加")) return;
     bulkKind = kind || (data.mode === "want" ? "want" : "give");
     if (!ensureCardCapacity(bulkKind, 1)) return;
     const input = byId("digital-binder-files");
@@ -1068,6 +1324,7 @@
   };
 
   window.digitalBinderOpenGuideCam = function (kind) {
+    if (!ensureEditable("撮影")) return;
     bulkKind = kind || (data?.mode === "want" ? "want" : "give");
     if (!ensureCardCapacity(bulkKind, 1)) return;
     if (typeof window.openSingleGuideCam !== "function") {
@@ -1111,6 +1368,7 @@
   }
 
   function openEditor(kind, entryId, targetIndex) {
+    if (!ensureEditable("カード編集")) return;
     const list = data.lists[kind];
     const existing = entryId ? list.find((item) => item?.id === entryId) : null;
     if (!existing) {
@@ -1155,7 +1413,7 @@
   };
 
   window.saveDigitalBinderCard = function () {
-    if (!editorDraft) return;
+    if (!editorDraft || !ensureEditable("カード保存")) return;
     const item = editorDraft.item;
     item.title = byId("digital-binder-card-title").value.trim().slice(0, 70);
     item.qty = Math.min(99, Math.max(1, Number(byId("digital-binder-card-qty").value) || 1));
@@ -1191,7 +1449,7 @@
   };
 
   window.deleteDigitalBinderCard = function () {
-    if (!editorDraft?.originalId) return;
+    if (!editorDraft?.originalId || !ensureEditable("カード削除")) return;
     const kind = editorDraft.kind;
     const itemIndex = data.lists[kind].findIndex((item) => item?.id === editorDraft.originalId);
     if (itemIndex >= 0) data.lists[kind][itemIndex] = null;
@@ -1202,7 +1460,7 @@
   };
 
   window.updateDigitalBinderTitle = function (value) {
-    if (!data) return;
+    if (!data || !ensureEditable("タイトル変更")) return;
     data.title = String(value || "").slice(0, 60);
     window.clearTimeout(persistTimer);
     setStatus("変更を保存中…");
@@ -1210,7 +1468,7 @@
   };
 
   window.updateDigitalBinderGroup = function (value) {
-    if (!data) return;
+    if (!data || !ensureEditable("グループ変更")) return;
     const next = window.normalizeKpopGroup?.(value) || "ILLIT";
     data.group = next;
     persist();
@@ -1219,20 +1477,21 @@
   };
 
   window.setDigitalBinderTheme = function (theme) {
-    if (!data || !THEMES[theme]) return;
+    if (!data || !THEMES[theme] || !ensureEditable("テーマ変更")) return;
     data.theme = theme;
     persist();
     render();
   };
 
   window.setDigitalBinderMode = function (mode) {
-    if (!data || !["give", "want", "combined"].includes(mode)) return;
+    if (!data || !["give", "want", "combined"].includes(mode) || !ensureEditable("モード変更")) return;
     data.mode = mode;
     persist();
     render();
   };
 
   window.openDigitalBinderListingPicker = async function (kind) {
+    if (!ensureEditable("カード追加")) return;
     listingKind = kind || "give";
     if (typeof window.ensureMyCardPhotosLoaded === "function") {
       try {
@@ -1292,6 +1551,9 @@
     const button = event.target.closest("[data-action]");
     if (!button) return;
     const { action, kind, id } = button.dataset;
+    if (["add-pocket", "edit-pocket", "choose-photos", "guide-cam", "choose-listing", "import-listing", "add-page"].includes(action)) {
+      if (!ensureEditable("編集")) return;
+    }
     if (action === "add-pocket") openEditor(kind, "", Number(button.dataset.index));
     if (action === "edit-pocket") openEditor(kind, id);
     if (action === "choose-photos") window.digitalBinderChoosePhotos(kind);
@@ -1396,6 +1658,7 @@
     byId("digital-binder-editor")?.classList.add("hidden");
     byId("digital-binder-listing-picker")?.classList.add("hidden");
     byId("digital-binder-limit-modal")?.classList.add("hidden");
+    byId("digital-binder-export-modal")?.classList.add("hidden");
     const page = byId("digital-binder-page");
     if (!page) return;
     page.classList.add("hidden");
@@ -1746,7 +2009,32 @@
     });
   }
 
-  window.exportDigitalBinderImage = async function () {
+  function lockBinderAfterExport() {
+    if (!data || isBinderLocked()) return;
+    data.locked = true;
+    data.exportedAt = Date.now();
+    persist();
+    render();
+    notify("バインダーを固定しました。以降は編集できません。", "success");
+  }
+
+  function openExportConfirmModal() {
+    const modal = byId("digital-binder-export-modal");
+    if (!modal) return false;
+    modal.classList.remove("hidden");
+    return true;
+  }
+
+  window.closeDigitalBinderExportModal = function () {
+    byId("digital-binder-export-modal")?.classList.add("hidden");
+  };
+
+  window.confirmDigitalBinderExport = async function () {
+    window.closeDigitalBinderExportModal();
+    await performDigitalBinderExport({ lockOnSuccess: true });
+  };
+
+  async function performDigitalBinderExport({ lockOnSuccess }) {
     if (!data || !persist()) return;
     try {
       const { blob, missingImages } = await createExportBlob();
@@ -1760,6 +2048,7 @@
           console.warn("File sharing is not available:", error);
         }
       }
+      let exported = false;
       if (shareable) {
         try {
           await navigator.share({
@@ -1767,25 +2056,44 @@
             title: "MyBias 譲・求リスト",
             text: `${data.title} #トレカ交換 #MyBias`
           });
+          exported = true;
           notify("画像を共有しました", "success");
-          return;
         } catch (error) {
           if (error?.name === "AbortError") return;
           console.error("Binder image share failed:", error);
         }
       }
-      const url = URL.createObjectURL(blob);
-      const link = document.createElement("a");
-      link.href = url;
-      link.download = "mybias-binder.png";
-      document.body.appendChild(link);
-      link.click();
-      link.remove();
-      window.setTimeout(() => URL.revokeObjectURL(url), 30000);
-      notify("PNG画像を保存しました", "success");
+      if (!exported) {
+        const url = URL.createObjectURL(blob);
+        const link = document.createElement("a");
+        link.href = url;
+        link.download = "mybias-binder.png";
+        document.body.appendChild(link);
+        link.click();
+        link.remove();
+        window.setTimeout(() => URL.revokeObjectURL(url), 30000);
+        exported = true;
+        notify("PNG画像を保存しました", "success");
+      }
+      if (exported && lockOnSuccess) lockBinderAfterExport();
     } catch (error) {
       console.error("Digital binder image export failed:", error);
       notify("画像を書き出せませんでした。画像を減らして再度お試しください。", "error");
+    }
+  }
+
+  window.exportDigitalBinderImage = async function () {
+    if (!data) return;
+    if (isBinderLocked()) {
+      await performDigitalBinderExport({ lockOnSuccess: false });
+      return;
+    }
+    if (!openExportConfirmModal()) {
+      const confirmed = typeof window.appConfirm === "function"
+        ? await window.appConfirm("出力するとこのバインダーは固定され、以降編集できなくなります。出力しますか？", "出力して固定する", false)
+        : window.confirm("出力するとこのバインダーは固定され、以降編集できなくなります。出力しますか？");
+      if (!confirmed) return;
+      await performDigitalBinderExport({ lockOnSuccess: true });
     }
   };
 

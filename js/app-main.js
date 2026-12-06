@@ -8747,13 +8747,27 @@ window.renderHomeThemeSections = function(entries, cardHtmlById) {
         showToast("取引中のため削除できません。先に取引を完了させてください", "error");
       return;
       }
-      if (!(await appConfirm("この投稿を削除しますか？", "削除する", true))) return;
+      let confirmMessage = "この投稿を削除しますか？";
+      try {
+        if (typeof window.getDigitalBinderListingDeleteWarning === "function") {
+          const binderWarn = window.getDigitalBinderListingDeleteWarning(p);
+          if (binderWarn) confirmMessage = `${confirmMessage}\n\n${binderWarn}`;
+        }
+      } catch (e) {
+        console.warn("binder delete warning:", e);
+      }
+      if (!(await appConfirm(confirmMessage, "削除する", true))) return;
       try {
         try { const ps = await getDocs(collection(db, "posts", p.id, "photos")); await Promise.all(ps.docs.map(d => deleteDoc(d.ref))); } catch(e) { console.warn("photos delete:", e?.code || e); }
         if (p.kind === "group") { try { const js = await getDocs(collection(db, "posts", p.id, "joins")); await Promise.all(js.docs.map(d => deleteDoc(d.ref))); } catch(e) { console.warn("joins delete:", e?.code || e); } }
         await deleteDoc(doc(db, "posts", p.id));
         delete photoCache[p.id];
         forgetListedPost(p.id);
+        try {
+          myOwnedPosts = (Array.isArray(myOwnedPosts) ? myOwnedPosts : []).filter((post) => post && post.id !== p.id);
+          window.myOwnedPosts = myOwnedPosts;
+        } catch (_) {}
+        try { if (typeof window.onDigitalBinderListingsChanged === "function") window.onDigitalBinderListingsChanged(); } catch (e) { console.warn("binder overage sync:", e); }
         closeDetailModal(); renderPosts();
       } catch(e) { /* alert hidden */ console.log("失敗しました。"); }
     };

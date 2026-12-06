@@ -1168,3 +1168,31 @@
 #digital-binder-editor-content.hidden {
   display: none !important;
 }
+
+.digital-binder-chip.is-locked-chip {
+  background: rgba(222, 88, 124, .14);
+  color: #b24366;
+  font-weight: 800;
+}
+
+.digital-binder-editor-view.is-binder-locked .digital-binder-setup,
+.digital-binder-page.is-binder-locked .digital-binder-setup {
+  opacity: .72;
+}
+
+.digital-binder-pocket-empty {
+  display: grid;
+  place-items: center;
+  aspect-ratio: 63 / 88;
+  border: 1px dashed rgba(180, 160, 170, .55);
+  border-radius: 14px;
+  color: #b7a8b0;
+  font-size: 11px;
+  font-weight: 700;
+  background: rgba(255, 255, 255, .45);
+}
+
+.digital-binder-pocket.is-locked-pocket {
+  cursor: default;
+  pointer-events: none;
+}
