@@ -1,0 +1,471 @@
+(function () {
+  "use strict";
+
+  const CACHE_PREFIX = "mybias-itunes-albums-v1:";
+  const CACHE_TTL_MS = 24 * 60 * 60 * 1000;
+  const SELECTED_ACCENT = "#DE587C";
+  const memoryCache = new Map();
+  const inflight = new Map();
+  const selections = Object.create(null);
+  const hosts = new Map();
+
+  const LOCAL_ALBUM_ALIASES = {
+    srm: ["super real me"],
+    ily: ["i'll like you", "ill like you", "i’ll like you"],
+    bomb: ["bomb"],
+    jp1: ["時よ止まれ", "toki yo tomare", "tokiyo tomare"],
+    nca: ["not cute anymore"],
+    mamih: ["mamihlapinatapai"],
+    jp2: ["i got your back"],
+    be: ["break even"],
+    glliter: ["glliter day", "glitter day", "glliter", "glitter"]
+  };
+
+  function escapeHtml(value) {
+    return String(value || "").replace(/[&<>"']/g, (ch) => ({
+      "&": "&amp;",
+      "<": "&lt;",
+      ">": "&gt;",
+      '"': "&quot;",
+      "'": "&#39;"
+    })[ch]);
+  }
+
+  function normalizeText(value) {
+    return String(value || "")
+      .toLowerCase()
+      .normalize("NFKC")
+      .replace(/[’']/g, "'")
+      .replace(/[-–—]/g, " ")
+      .replace(/\([^)]*\)/g, " ")
+      .replace(/\b(ep|single|album|remixes?|sped up|korean ver\.?|english ver\.?|original soundtrack)\b/g, " ")
+      .replace(/[^a-z0-9\u3040-\u30ff\u3400-\u9fff]+/g, " ")
+      .replace(/\s+/g, " ")
+      .trim();
+  }
+
+  function artistMatchesGroup(artistName, groupName) {
+    const artist = normalizeText(artistName);
+    const group = normalizeText(groupName);
+    if (!artist || !group) return false;
+    if (artist === group) return true;
+    if (artist.includes(group) || group.includes(artist)) return true;
+    const compactArtist = artist.replace(/\s+/g, "");
+    const compactGroup = group.replace(/\s+/g, "");
+    return compactArtist.includes(compactGroup) || compactGroup.includes(compactArtist);
+  }
+
+  function toHighResArtwork(url) {
+    const src = String(url || "").trim();
+    if (!src) return "";
+    return src.replace(/100x100bb(\.[a-z]+)$/i, "600x600bb$1");
+  }
+
+  function readLocalCache(groupName) {
+    try {
+      const raw = localStorage.getItem(CACHE_PREFIX + groupName.toLowerCase());
+      if (!raw) return null;
+      const parsed = JSON.parse(raw);
+      if (!parsed || !Array.isArray(parsed.albums) || !parsed.savedAt) return null;
+      if (Date.now() - Number(parsed.savedAt) > CACHE_TTL_MS) return null;
+      return parsed.albums;
+    } catch (_) {
+      return null;
+    }
+  }
+
+  function writeLocalCache(groupName, albums) {
+    try {
+      localStorage.setItem(CACHE_PREFIX + groupName.toLowerCase(), JSON.stringify({
+        savedAt: Date.now(),
+        albums
+      }));
+    } catch (_) {}
+  }
+
+  function localAlbumsForGroup(groupName) {
+    const group = window.normalizeKpopGroup?.(groupName) || groupName || "ILLIT";
+    if (group === "ILLIT" && Array.isArray(window.ILLIT_CARD_ALBUMS)) {
+      return window.ILLIT_CARD_ALBUMS.map((a) => ({
+        id: String(a.id),
+        name: String(a.name || a.id),
+        aliases: LOCAL_ALBUM_ALIASES[a.id] || []
+      }));
+    }
+    return [];
+  }
+
+  function scoreNameMatch(albumName, candidateName, aliases) {
+    const left = normalizeText(albumName);
+    const right = normalizeText(candidateName);
+    if (!left || !right) return 0;
+    if (left === right) return 100;
+    if (left.includes(right) || right.includes(left)) return 80;
+    const aliasHit = (aliases || []).some((alias) => {
+      const a = normalizeText(alias);
+      return a && (left === a || left.includes(a) || a.includes(left));
+    });
+    if (aliasHit) return 90;
+    const leftTokens = new Set(left.split(" ").filter(Boolean));
+    const rightTokens = right.split(" ").filter(Boolean);
+    if (!rightTokens.length) return 0;
+    let hit = 0;
+    rightTokens.forEach((token) => { if (leftTokens.has(token)) hit += 1; });
+    return Math.round((hit / rightTokens.length) * 60);
+  }
+
+  function remixPenalty(name) {
+    const raw = String(name || "").toLowerCase();
+    let penalty = 0;
+    if (/\bsped up\b|\bremix|\bremixes\b|\bholiday\b|\bkorean ver|\benglish ver|\bfeat\./i.test(raw)) penalty += 8;
+    if (/\bsingle\b/i.test(raw)) penalty += 1;
+    return penalty;
+  }
+
+  function matchLocalAlbum(itunesAlbum, groupName) {
+    const locals = localAlbumsForGroup(groupName);
+    let best = null;
+    let bestScore = -Infinity;
+    locals.forEach((local) => {
+      const score = scoreNameMatch(itunesAlbum.collectionName, local.name, local.aliases) - remixPenalty(itunesAlbum.collectionName);
+      if (score > bestScore) {
+        bestScore = score;
+        best = local;
+      }
+    });
+    if (!best || bestScore < 60) return null;
+    return { ...best, score: bestScore };
+  }
+
+  function dedupeAlbums(albums) {
+    const byKey = new Map();
+    albums.forEach((album) => {
+      const key = normalizeText(album.collectionName) || String(album.collectionId);
+      const prev = byKey.get(key);
+      if (!prev) {
+        byKey.set(key, album);
+        return;
+      }
+      const prevDate = Date.parse(prev.releaseDate || "") || 0;
+      const nextDate = Date.parse(album.releaseDate || "") || 0;
+      if (nextDate >= prevDate) byKey.set(key, album);
+    });
+    return Array.from(byKey.values());
+  }
+
+  function normalizeItunesResults(results, groupName) {
+    const preferred = [];
+    const others = [];
+    (Array.isArray(results) ? results : []).forEach((row) => {
+      if (!row || row.collectionType !== "Album") return;
+      const artwork = toHighResArtwork(row.artworkUrl100 || row.artworkUrl60 || "");
+      if (!artwork) return;
+      const album = {
+        collectionId: String(row.collectionId || ""),
+        collectionName: String(row.collectionName || "").trim(),
+        artistName: String(row.artistName || "").trim(),
+        releaseDate: String(row.releaseDate || ""),
+        artworkUrl100: String(row.artworkUrl100 || ""),
+        artworkUrl: artwork,
+        primaryGenreName: String(row.primaryGenreName || "")
+      };
+      if (!album.collectionId || !album.collectionName) return;
+      const local = matchLocalAlbum(album, groupName);
+      album.localAlbumId = local ? local.id : ("itunes_" + album.collectionId);
+      album.localAlbumName = local ? local.name : album.collectionName;
+      album.matchScore = local ? local.score : 0;
+      if (artistMatchesGroup(album.artistName, groupName)) preferred.push(album);
+      else others.push(album);
+    });
+    const merged = dedupeAlbums(preferred.length ? preferred : others);
+    merged.sort((a, b) => {
+      const ad = Date.parse(a.releaseDate || "") || 0;
+      const bd = Date.parse(b.releaseDate || "") || 0;
+      if (bd !== ad) return bd - ad;
+      return String(a.collectionName).localeCompare(String(b.collectionName));
+    });
+    return merged;
+  }
+
+  async function fetchItunesAlbums(groupName, options) {
+    const group = String(groupName || "").trim();
+    if (!group || group === "すべて" || group === "その他 K-POP") return [];
+    const force = !!(options && options.force);
+    if (!force && memoryCache.has(group)) return memoryCache.get(group);
+    if (!force) {
+      const cached = readLocalCache(group);
+      if (cached) {
+        memoryCache.set(group, cached);
+        return cached;
+      }
+    }
+    if (inflight.has(group)) return inflight.get(group);
+    const request = (async () => {
+      const url = "https://itunes.apple.com/search?term=" + encodeURIComponent(group) +
+        "&entity=album&country=JP&limit=30";
+      const res = await fetch(url, { cache: "no-store" });
+      if (!res.ok) throw new Error("iTunes HTTP " + res.status);
+      const data = await res.json();
+      const albums = normalizeItunesResults(data && data.results, group);
+      memoryCache.set(group, albums);
+      writeLocalCache(group, albums);
+      return albums;
+    })().finally(() => inflight.delete(group));
+    inflight.set(group, request);
+    return request;
+  }
+
+  function getSelection(context) {
+    return selections[context] || { key: "ALL", album: null };
+  }
+
+  function setSelection(context, key, album) {
+    selections[context] = { key: key || "ALL", album: album || null };
+    window.dispatchEvent(new CustomEvent("itunes-album-select", {
+      detail: { context, key: selections[context].key, album: selections[context].album }
+    }));
+  }
+
+  function albumKey(album) {
+    if (!album) return "ALL";
+    return String(album.localAlbumId || ("itunes_" + album.collectionId));
+  }
+
+  function themeFallback(groupName) {
+    const seed = normalizeText(groupName) || "g";
+    let hash = 0;
+    for (let i = 0; i < seed.length; i += 1) hash = ((hash << 5) - hash + seed.charCodeAt(i)) | 0;
+    const hue = Math.abs(hash) % 360;
+    return "linear-gradient(145deg, hsl(" + hue + " 72% 72%), hsl(" + ((hue + 40) % 360) + " 58% 48%))";
+  }
+
+  function skeletonHtml(count) {
+    const n = Math.max(4, count || 6);
+    return Array.from({ length: n }).map(() =>
+      '<div class="itunes-album-skel" aria-hidden="true"><div class="itunes-album-skel-art"></div><div class="itunes-album-skel-label"></div></div>'
+    ).join("");
+  }
+
+  function renderRail(host, state) {
+    if (!host) return;
+    const group = state.group || "";
+    const albums = Array.isArray(state.albums) ? state.albums : [];
+    const selected = getSelection(state.context);
+    const includeAll = state.includeAll !== false;
+    const items = [];
+    if (includeAll) {
+      items.push({
+        key: "ALL",
+        label: "すべて",
+        artworkUrl: "",
+        album: null,
+        fallback: themeFallback(group)
+      });
+    }
+    albums.forEach((album) => {
+      items.push({
+        key: albumKey(album),
+        label: album.localAlbumName || album.collectionName,
+        artworkUrl: album.artworkUrl,
+        album,
+        fallback: themeFallback(group)
+      });
+    });
+
+    if (state.loading) {
+      host.innerHTML =
+        '<div class="itunes-album-rail" role="list" aria-busy="true" aria-label="アルバム読み込み中">' +
+        skeletonHtml(7) +
+        "</div>";
+      return;
+    }
+
+    if (state.error || (!albums.length && group && group !== "すべて")) {
+      host.innerHTML =
+        '<div class="itunes-album-rail" role="list" aria-label="アルバム">' +
+        (includeAll
+          ? '<button type="button" class="itunes-album-card' + (selected.key === "ALL" ? " is-selected" : "") + '" data-itunes-key="ALL" aria-pressed="' + (selected.key === "ALL") + '"><span class="itunes-album-art" style="background:' + escapeHtml(themeFallback(group)) + '"><span class="itunes-album-fallback-glyph">♪</span></span><span class="itunes-album-name">すべて</span></button>'
+          : "") +
+        '<div class="itunes-album-empty-note">' + escapeHtml(state.error ? "アルバムを取得できませんでした" : "公式アルバムが見つかりませんでした") + "</div>" +
+        "</div>";
+      return;
+    }
+
+    host.innerHTML =
+      '<div class="itunes-album-rail" role="list" aria-label="アルバムジャケット">' +
+      items.map((item) => {
+        const on = selected.key === item.key;
+        const art = item.artworkUrl
+          ? '<img src="' + escapeHtml(item.artworkUrl) + '" alt="" loading="lazy" decoding="async" class="itunes-album-img" onerror="this.remove()">'
+          : '<span class="itunes-album-fallback-glyph">' + (item.key === "ALL" ? "ALL" : "♪") + "</span>";
+        return (
+          '<button type="button" class="itunes-album-card' + (on ? " is-selected" : "") + '" data-itunes-key="' + escapeHtml(item.key) + '" aria-pressed="' + on + '" title="' + escapeHtml(item.label) + '">' +
+            '<span class="itunes-album-art" style="background:' + escapeHtml(item.fallback) + '">' +
+              art +
+              (on ? '<span class="itunes-album-check" aria-hidden="true">✓</span>' : "") +
+            "</span>" +
+            '<span class="itunes-album-name">' + escapeHtml(item.label) + "</span>" +
+          "</button>"
+        );
+      }).join("") +
+      "</div>";
+  }
+
+  async function mountAlbumJacketRail(hostOrId, options) {
+    const host = typeof hostOrId === "string" ? document.getElementById(hostOrId) : hostOrId;
+    if (!host) return null;
+    const opts = options || {};
+    const context = String(opts.context || host.id || "default");
+    const group = window.normalizeKpopGroup?.(opts.group) || String(opts.group || "").trim();
+    const prev = hosts.get(context) || {};
+    hosts.set(context, { host, options: opts, group });
+
+    if (!group || group === "すべて") {
+      host.classList.add("hidden");
+      host.innerHTML = "";
+      setSelection(context, "ALL", null);
+      return [];
+    }
+
+    host.classList.remove("hidden");
+    if (!selections[context] || prev.group !== group) {
+      setSelection(context, "ALL", null);
+    }
+
+    renderRail(host, { context, group, albums: memoryCache.get(group) || [], loading: !memoryCache.has(group), includeAll: opts.includeAll });
+
+    try {
+      const albums = await fetchItunesAlbums(group);
+      const current = hosts.get(context);
+      if (!current || current.host !== host) return albums;
+      if ((window.normalizeKpopGroup?.(current.group) || current.group) !== group) return albums;
+      renderRail(host, { context, group, albums, loading: false, includeAll: opts.includeAll });
+      if (typeof opts.onLoaded === "function") opts.onLoaded(albums, getSelection(context));
+      return albums;
+    } catch (error) {
+      console.warn("iTunes album fetch failed:", error);
+      const current = hosts.get(context);
+      if (current && current.host === host) {
+        renderRail(host, { context, group, albums: [], loading: false, error: true, includeAll: opts.includeAll });
+      }
+      if (typeof opts.onError === "function") opts.onError(error);
+      return [];
+    }
+  }
+
+  function bindHostClicks() {
+    if (window.__itunesAlbumClickBound) return;
+    window.__itunesAlbumClickBound = true;
+    document.addEventListener("click", (event) => {
+      const button = event.target instanceof Element ? event.target.closest("[data-itunes-key]") : null;
+      if (!button) return;
+      const rail = button.closest(".itunes-album-rail");
+      if (!rail) return;
+      const host = rail.parentElement;
+      if (!host) return;
+      let context = "";
+      hosts.forEach((entry, key) => {
+        if (entry.host === host) context = key;
+      });
+      if (!context) context = host.id || "default";
+      const key = button.getAttribute("data-itunes-key") || "ALL";
+      const entry = hosts.get(context);
+      const group = entry && entry.group;
+      const albums = (group && memoryCache.get(group)) || [];
+      const album = key === "ALL" ? null : albums.find((item) => albumKey(item) === key) || null;
+      setSelection(context, key, album);
+      renderRail(host, {
+        context,
+        group,
+        albums,
+        loading: false,
+        includeAll: !(entry && entry.options && entry.options.includeAll === false)
+      });
+      if (entry && typeof entry.options.onSelect === "function") {
+        entry.options.onSelect(getSelection(context));
+      }
+    }, true);
+  }
+
+  function albumMatchesCard(album, card) {
+    if (!album || !card) return true;
+    const localId = String(album.localAlbumId || "");
+    const cardAlbumId = String(card.albumId || "");
+    if (localId && cardAlbumId && localId === cardAlbumId) return true;
+    if (String(card.itunesCollectionId || "") === String(album.collectionId || "")) return true;
+    const names = [
+      card.albumName,
+      card.series,
+      card.name,
+      (window.ILLIT_CARD_ALBUMS || []).find((a) => a.id === cardAlbumId)?.name
+    ];
+    return names.some((name) => scoreNameMatch(album.collectionName, name, album.localAlbumId ? LOCAL_ALBUM_ALIASES[album.localAlbumId] : []) >= 60);
+  }
+
+  function albumMatchesPost(album, post) {
+    if (!album || !post) return true;
+    const hay = [
+      post.albumName,
+      post.albumId,
+      post.catalogCardName,
+      post.give,
+      post.want,
+      post.series,
+      post.description
+    ].filter(Boolean).join(" ");
+    if (!hay) return false;
+    if (String(post.albumId || "") === String(album.localAlbumId || "")) return true;
+    if (String(post.itunesCollectionId || "") === String(album.collectionId || "")) return true;
+    return scoreNameMatch(album.collectionName, hay, album.localAlbumId ? LOCAL_ALBUM_ALIASES[album.localAlbumId] : []) >= 55
+      || normalizeText(hay).includes(normalizeText(album.localAlbumName || album.collectionName));
+  }
+
+  function applyAlbumToForm(album) {
+    if (!album) return;
+    const series = document.getElementById("add-card-series");
+    if (series && !series.value.trim()) series.value = album.collectionName;
+    const albumSelect = document.getElementById("add-card-album");
+    if (albumSelect) {
+      const localId = album.localAlbumId;
+      if (localId && Array.from(albumSelect.options).some((opt) => opt.value === localId)) {
+        albumSelect.value = localId;
+      } else if (!String(localId || "").startsWith("itunes_")) {
+        // keep current
+      } else {
+        let opt = Array.from(albumSelect.options).find((o) => o.value === localId);
+        if (!opt) {
+          opt = document.createElement("option");
+          opt.value = localId;
+          opt.textContent = album.collectionName;
+          albumSelect.appendChild(opt);
+        }
+        albumSelect.value = localId;
+      }
+    }
+    const give = document.getElementById("input-give");
+    if (give && !give.value.trim()) give.value = album.collectionName;
+    const binderTitle = document.getElementById("digital-binder-card-title");
+    if (binderTitle && !binderTitle.value.trim()) binderTitle.value = album.collectionName + " / ";
+    window.__selectedItunesAlbum = album;
+  }
+
+  bindHostClicks();
+
+  window.MyBiasItunesAlbums = {
+    fetchItunesAlbums,
+    toHighResArtwork,
+    mountAlbumJacketRail,
+    getSelection,
+    setSelection,
+    albumKey,
+    albumMatchesCard,
+    albumMatchesPost,
+    applyAlbumToForm,
+    artistMatchesGroup,
+    normalizeText,
+    SELECTED_ACCENT
+  };
+  window.fetchItunesAlbums = fetchItunesAlbums;
+  window.mountAlbumJacketRail = mountAlbumJacketRail;
+  window.getItunesAlbumSelection = getSelection;
+})();

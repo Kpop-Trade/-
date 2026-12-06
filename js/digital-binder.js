@@ -1483,6 +1483,25 @@
     if (file) file.value = "";
     renderEditorPreview();
     byId("digital-binder-editor").classList.remove("hidden");
+    try {
+      window.mountAlbumJacketRail?.("digital-binder-itunes-albums", {
+        context: "digital-binder",
+        group: data?.group || window.getInitialKpopGroup?.() || "ILLIT",
+        includeAll: true,
+        onSelect: (sel) => {
+          if (sel && sel.album) {
+            window.MyBiasItunesAlbums?.applyAlbumToForm?.(sel.album);
+            if (editorDraft && editorDraft.item) {
+              editorDraft.item.albumName = sel.album.collectionName || "";
+              editorDraft.item.itunesCollectionId = sel.album.collectionId || "";
+              editorDraft.item.itunesArtworkUrl = sel.album.artworkUrl || "";
+            }
+          }
+        }
+      });
+    } catch (error) {
+      console.warn("Digital binder iTunes albums:", error);
+    }
     requestAnimationFrame(() => byId("digital-binder-card-title")?.focus({ preventScroll: true }));
   }
 
