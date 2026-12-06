@@ -46,7 +46,7 @@
   <script src="https://cdnjs.cloudflare.com/ajax/libs/jszip/3.10.1/jszip.min.js?v=20261121"></script>
 
   <script src="./js/tailwind-config.js?v=20261206-brand-palette"></script>
-  <link rel="stylesheet" href="./styles.css?v=20261206-sell-ai-search">
+  <link rel="stylesheet" href="./styles.css?v=20261206-listing-preview-sm">
   <link rel="stylesheet" href="./liquid-glass.css?v=20261206-brand-palette">
   <link rel="stylesheet" href="./mycards-binder.css?v=20261206-owner-rank">
   <link rel="stylesheet" href="./digital-binder.css?v=20261206-binder-hub">
@@ -3368,9 +3368,9 @@ html.kp-ptr-pulling body {
                     <div class="flex items-center justify-between">
                         <label id="photo-section-label" class="block font-bold text-gray-800">📷 トレカ写真・AI自動入力 <span id="photo-req-label" class="text-pink-600">（必須・最大3枚）</span></label>
                     </div>
-                    <figure id="post-guide-figure" class="bg-white border border-gray-200 rounded-xl overflow-hidden">
-                      <img src="./guide-pictogram.svg?v=12" alt="机に置いて、明るくして、真上から撮る" class="w-full h-auto object-contain">
-                      <figcaption class="px-2.5 py-1.5 text-[11px] text-gray-600">机に置いて、明るくして、真上から撮る</figcaption>
+                    <figure id="post-guide-figure" class="post-guide-figure bg-white border border-gray-200 rounded-xl overflow-hidden">
+                      <img src="./guide-pictogram.svg?v=12" alt="机に置いて、明るくして、真上から撮る" class="post-guide-figure-img object-contain">
+                      <figcaption class="px-2 py-1 text-[10px] text-gray-600">机に置いて、明るくして、真上から撮る</figcaption>
                     </figure>
                     <input id="post-camera-input" type="file" accept="image/*" capture="environment" class="hidden" onchange="addPostPhotos(this)">
                     <input id="post-photo-input" type="file" accept="image/*" multiple class="hidden" onchange="addPostPhotos(this)">
@@ -4151,7 +4151,7 @@ html.kp-ptr-pulling body {
   <script src="./js/mycards-binder.js?v=20261121"></script>
   <script src="./js/kpop-groups.js?v=20261206-single-refresh"></script>
   <script src="./js/itunes-albums.js?v=20261206-catalog-merge"></script>
-  <script type="module" src="./js/app-main.js?v=20261206-i18n-full"></script>
+  <script type="module" src="./js/app-main.js?v=20261206-listing-preview-sm"></script>
   <script type="module" src="./js/guest-login-screen.js?v=20261206-splash-suck"></script>
 
   <div id="xlogin-help-modal" class="hidden fixed inset-0 z-[10040] modal-backdrop items-end sm:items-center justify-center p-3" style="padding-top: max(12px, env(safe-area-inset-top)); padding-bottom: max(12px, env(safe-area-inset-bottom));" onclick="if(event.target===this) closeGoogleLoginHelp()">
@@ -8122,11 +8122,11 @@ window.ILLIT_CARD_ALBUMS = ILLIT_CARD_ALBUMS;
       const photoLimit = getPostPhotoLimit();
       let html = postPhotos.map((p, i) => {
         const canEdit = !!photoSourceFiles.get(p);
-        return `<div class="relative w-20 h-20"><img src="${p.thumb}" class="w-20 h-20 object-cover rounded-xl shadow-sm border border-white/50">${canEdit ? `<div style="position:absolute;top:-6px;left:-6px;z-index:20;pointer-events:auto"><button type="button" onclick="event.stopPropagation();window.openPostPhotoEditor(${i})" aria-label="写真を編集" style="position:relative;z-index:20;pointer-events:auto" class="bg-white text-gray-700 text-xs font-bold w-5 h-5 rounded-full shadow">✎</button></div>` : ""}<button type="button" onclick="event.stopPropagation();window.removePostPhoto(${i})" aria-label="写真を削除" style="position:absolute;top:-6px;right:-6px;z-index:21;pointer-events:auto" class="bg-gray-700/80 backdrop-blur text-white text-xs font-bold w-5 h-5 rounded-full hover:scale-110">×</button></div>`;
+        return `<div class="relative post-photo-thumb"><img src="${p.thumb}" class="post-photo-thumb-img object-cover rounded-lg shadow-sm border border-white/50" alt="">${canEdit ? `<div style="position:absolute;top:-6px;left:-6px;z-index:20;pointer-events:auto"><button type="button" onclick="event.stopPropagation();window.openPostPhotoEditor(${i})" aria-label="写真を編集" style="position:relative;z-index:20;pointer-events:auto" class="bg-white text-gray-700 text-xs font-bold w-5 h-5 rounded-full shadow">✎</button></div>` : ""}<button type="button" onclick="event.stopPropagation();window.removePostPhoto(${i})" aria-label="写真を削除" style="position:absolute;top:-6px;right:-6px;z-index:21;pointer-events:auto" class="bg-gray-700/80 backdrop-blur text-white text-xs font-bold w-5 h-5 rounded-full hover:scale-110">×</button></div>`;
       }).join("");
-      if (processingPhotos) html += '<div class="w-20 h-20 rounded-xl bg-white/50 flex items-center justify-center text-xl shadow-sm">⏳</div>';
+      if (processingPhotos) html += '<div class="post-photo-thumb rounded-lg bg-white/50 flex items-center justify-center text-lg shadow-sm">⏳</div>';
       const addButton = !processingPhotos && postPhotos.length < photoLimit
-        ? `<button type="button" onclick="document.getElementById('post-photo-input').click()" aria-label="商品画像を追加" class="w-20 h-20 rounded-xl border border-white bg-white/40 text-purple-600 text-xs font-medium flex flex-col items-center justify-center hover:bg-white/60 transition shadow-sm"><span class="text-2xl leading-none">＋</span>追加</button>`
+        ? `<button type="button" onclick="document.getElementById('post-photo-input').click()" aria-label="商品画像を追加" class="post-photo-thumb rounded-lg border border-white bg-white/40 text-purple-600 text-[10px] font-medium flex flex-col items-center justify-center hover:bg-white/60 transition shadow-sm"><span class="text-xl leading-none">＋</span>追加</button>`
         : "";
       if (el1) el1.innerHTML = html + addButton;
       if (el2) {

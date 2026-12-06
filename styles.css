@@ -1657,6 +1657,44 @@ body {
   padding: 0;
   border-radius: 0;
 }
+/* 出品フォームの写真プレビュー・撮影ガイドをコンパクトに */
+#post-photo-preview,
+#group-photo-preview {
+  gap: 8px;
+}
+.post-photo-thumb,
+#post-photo-preview .post-photo-thumb,
+#group-photo-preview .post-photo-thumb {
+  width: 56px;
+  height: 56px;
+  flex: 0 0 56px;
+}
+.post-photo-thumb-img,
+#post-photo-preview .post-photo-thumb-img,
+#group-photo-preview .post-photo-thumb-img,
+#post-photo-preview img,
+#group-photo-preview img {
+  width: 56px !important;
+  height: 56px !important;
+  max-width: 56px !important;
+  max-height: 56px !important;
+  object-fit: cover;
+  display: block;
+}
+#post-guide-figure.post-guide-figure,
+#post-guide-figure {
+  max-width: 220px;
+  margin: 0 auto;
+}
+#post-guide-figure .post-guide-figure-img,
+#post-guide-figure img {
+  display: block;
+  width: 100%;
+  max-height: 88px;
+  height: auto;
+  object-fit: contain;
+  margin: 0 auto;
+}
 #post-modal.post-modal--listing #photo-section-label {
   font-size: 13px;
   color: #222;
