@@ -54,8 +54,9 @@
   <link rel="stylesheet" href="./kpop-groups.css?v=20261206-hide-group-bar">
   <link rel="stylesheet" href="./itunes-albums.css?v=20261206-itunes-border">
   <link rel="stylesheet" href="./account-settings.css?v=20261206-mypage-layout">
-  <link rel="stylesheet" href="./i18n.css?v=20261206-lang-mypage">
-  <script src="./js/i18n.js?v=20261206-lang-mypage"></script>
+  <link rel="stylesheet" href="./i18n.css?v=20261206-i18n-full">
+  <script src="./js/i18n-phrases.js?v=20261206-i18n-full"></script>
+  <script src="./js/i18n.js?v=20261206-i18n-full"></script>
 
 
 
@@ -3122,12 +3123,13 @@ html.kp-ptr-pulling body {
         <div>
           <label class="block font-medium text-gray-700 mb-1" for="add-card-category">種別（封入 / 店舗特典 / ラキドロ 等）</label>
           <select id="add-card-category" class="liquid-glass-input w-full rounded-xl p-2.5" onchange="window.refreshAddCardSuggestions && window.refreshAddCardSuggestions()">
-            <option value="enclosed">封入</option>
-            <option value="store">店舗特典</option>
-            <option value="lucky_draw">ラキドロ</option>
-            <option value="pob">POB</option>
-            <option value="event">イベント・ライブ</option>
-            <option value="other">その他</option>
+            <option value="enclosed" data-i18n="cat.enclosed">封入</option>
+            <option value="store" data-i18n="cat.store">店舗特典</option>
+            <option value="lucky_draw" data-i18n="cat.lucky_draw">ラキドロ</option>
+            <option value="pob" data-i18n="cat.pob">POB</option>
+            <option value="event" data-i18n="cat.event">イベント・ライブ</option>
+            <option value="venue" data-i18n="cat.venue">会場限定</option>
+            <option value="other" data-i18n="cat.other">その他</option>
           </select>
         </div>
         <div>
@@ -4149,7 +4151,7 @@ html.kp-ptr-pulling body {
   <script src="./js/mycards-binder.js?v=20261121"></script>
   <script src="./js/kpop-groups.js?v=20261206-single-refresh"></script>
   <script src="./js/itunes-albums.js?v=20261206-catalog-merge"></script>
-  <script type="module" src="./js/app-main.js?v=20261206-catalog-merge"></script>
+  <script type="module" src="./js/app-main.js?v=20261206-i18n-full"></script>
   <script type="module" src="./js/guest-login-screen.js?v=20261206-splash-suck"></script>
 
   <div id="xlogin-help-modal" class="hidden fixed inset-0 z-[10040] modal-backdrop items-end sm:items-center justify-center p-3" style="padding-top: max(12px, env(safe-area-inset-top)); padding-bottom: max(12px, env(safe-area-inset-bottom));" onclick="if(event.target===this) closeGoogleLoginHelp()">

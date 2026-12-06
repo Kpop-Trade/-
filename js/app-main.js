@@ -302,14 +302,22 @@ const ILLIT_CARD_ALBUMS = [
 window.ILLIT_CARD_ALBUMS = ILLIT_CARD_ALBUMS;
 
     const CARD_CATEGORIES = [
-      { id: "enclosed", name: "封入" },
-      { id: "store", name: "店舗特典" },
-      { id: "lucky_draw", name: "ラキドロ" },
-      { id: "pob", name: "POB" },
-      { id: "event", name: "イベント・ライブ" },
-      { id: "other", name: "その他" }
+      { id: "enclosed", name: "封入", nameKey: "cat.enclosed" },
+      { id: "store", name: "店舗特典", nameKey: "cat.store" },
+      { id: "lucky_draw", name: "ラキドロ", nameKey: "cat.lucky_draw" },
+      { id: "pob", name: "POB", nameKey: "cat.pob" },
+      { id: "event", name: "イベント・ライブ", nameKey: "cat.event" },
+      { id: "venue", name: "会場限定", nameKey: "cat.venue" },
+      { id: "other", name: "その他", nameKey: "cat.other" }
     ];
     window.CARD_CATEGORIES = CARD_CATEGORIES;
+    function cardCategoryLabel(categoryOrCard) {
+      const id = typeof categoryOrCard === "string" ? categoryOrCard : (categoryOrCard && (categoryOrCard.category || categoryOrCard.id));
+      const hit = CARD_CATEGORIES.find((c) => c.id === id) || CARD_CATEGORIES.find((c) => c.id === "other");
+      if (!hit) return String(id || "");
+      return (window.t && hit.nameKey) ? window.t(hit.nameKey) : hit.name;
+    }
+    window.cardCategoryLabel = cardCategoryLabel;
     function normalizeMemberKey(member) {
       return String(member || "").split(/[\s(（]/)[0].trim().toLowerCase();
     }
@@ -321,6 +329,7 @@ window.ILLIT_CARD_ALBUMS = ILLIT_CARD_ALBUMS;
       if (/pob|ポブ/.test(raw)) return "pob";
       if (/店舗|store|특전/.test(raw)) return "store";
       if (/封入|enclosed|album/.test(raw)) return "enclosed";
+      if (/会場|venue|현장/.test(raw)) return "venue";
       if (/イベント|ライブ|event|penmi|ペンミ/.test(raw)) return "event";
       return "other";
     }
@@ -345,6 +354,11 @@ window.ILLIT_CARD_ALBUMS = ILLIT_CARD_ALBUMS;
     window.inferCardCategory = inferCardCategory;
 
     const CARD_STATUS = { owned: "所持", none: "未所持", want: "欲しい", trade: "譲" };
+    function cardStatusLabel(status) {
+      const raw = CARD_STATUS[status] || status || "";
+      return window.tr ? window.tr(raw) : raw;
+    }
+    window.cardStatusLabel = cardStatusLabel;
     const CARD_STATUS_CLASS = {
       owned: "bg-emerald-100 text-emerald-800 border-emerald-200",
       none: "bg-gray-100 text-gray-500 border-gray-200",
@@ -19834,7 +19848,7 @@ window.buildAndDownloadCardPackZip = async function() {
         const thumb = photo
           ? `<img src="${escapeHtml(photo)}" alt="" class="h-14 w-14 rounded-lg object-cover border border-white bg-gray-50">`
           : `<div class="flex h-14 w-14 items-center justify-center rounded-lg border border-gray-200 bg-white text-lg">🃏</div>`;
-        const cat = CARD_CATEGORIES.find((c) => c.id === inferCardCategory(card))?.name || "その他";
+        const cat = cardCategoryLabel(inferCardCategory(card));
         const status = typeof getCardStatus === "function" ? getCardStatus(card.id) : "none";
         const ownedLabel = status === "owned" || status === "trade" ? "（すでに所持登録あり）" : "";
         return `<div class="rounded-xl border border-white bg-white/90 p-2 space-y-1.5">
