@@ -207,7 +207,9 @@ getRedirectResult(auth)
     const SORT_OPTIONS = [{ key: "random", label: "ランダム順" }, { key: "new", label: "新着順" }, { key: "popular", label: "人気順" }];
 
     const PHOTO_FULL = { maxSide: 900, quality: 0.72, maxChars: 380000 };
-    const PHOTO_THUMB = { maxSide: 260, quality: 0.6, maxChars: 40000 };
+    // Feed/list thumbs: long edge 600px + WebP ~0.88 so Retina grids stay sharp (was 260/0.6 JPEG).
+    const PHOTO_THUMB = { maxSide: 600, quality: 0.88, maxChars: 220000, mime: "image/webp" };
+    const FEED_THUMB_SHARP_MIN_CHARS = 55000;
     const CHAT_PHOTO = { maxSide: 1000, quality: 0.75, maxChars: 600000 };
     const PROFILE_PHOTO = { maxSide: 300, quality: 0.72, maxChars: 90000 };
     const MAX_POST_PHOTOS = 3;
@@ -501,8 +503,82 @@ function postsEmptyHtml(msg, hint, extraClass = "") {
     function todayStr() { const d = new Date(); return d.getFullYear() + "-" + String(d.getMonth() + 1).padStart(2, "0") + "-" + String(d.getDate()).padStart(2, "0"); }
     function isExpired(p) { return !!(p && p.deadline && p.deadline < todayStr()); }
     function isSoldPost(p) { return !!(p && (p.status === "sold" || p.isSold === true || p.sold === true || p.status === "traded")); }
-    const JPEG_DATA_RE = /^data:image\/jpeg;base64,[A-Za-z0-9+\/=]+$/;
+    const JPEG_DATA_RE = /^data:image\/(?:jpeg|webp);base64,[A-Za-z0-9+/=]+$/i;
     function isJpegData(s) { return typeof s === "string" && s.length < 1000000 && JPEG_DATA_RE.test(s); }
+    function getPostListImageSrc(p) {
+      if (!p) return "";
+      const cached = photoCache[p.id];
+      if (Array.isArray(cached) && cached[0] && isJpegData(cached[0])) return cached[0];
+      const candidates = [p.listThumb, p.feedThumb, p.thumb, p.imageUrl, p.photoUrl, p.thumbnailUrl];
+      for (let i = 0; i < candidates.length; i++) {
+        const value = candidates[i];
+        const src = String(value || "");
+        if (isJpegData(src) || /^https?:\/\//i.test(src)) return src;
+      }
+      return "";
+    }
+    function loadImageFromSrc(src) {
+      return new Promise((resolve, reject) => {
+        const img = new Image();
+        img.onload = () => resolve(img);
+        img.onerror = reject;
+        if (typeof src === "string" && /^https?:\/\//i.test(src)) {
+          try { img.crossOrigin = "anonymous"; } catch (_) {}
+        }
+        img.src = src;
+      });
+    }
+    let feedThumbUpgradeTail = Promise.resolve();
+    function scheduleFeedThumbUpgrades(container) {
+      if (!container) return;
+      const imgs = container.querySelectorAll("img.home-post-thumb[data-feed-upgrade]");
+      if (!imgs.length) return;
+      const upgradeOne = (imgEl) => {
+        if (!imgEl || imgEl.dataset.feedUpgradeStarted === "1") return;
+        const postId = imgEl.getAttribute("data-feed-upgrade");
+        if (!postId) return;
+        imgEl.dataset.feedUpgradeStarted = "1";
+        feedThumbUpgradeTail = feedThumbUpgradeTail.then(async () => {
+          try {
+            if (!imgEl.isConnected) return;
+            const p = allPosts.find((x) => x.id === postId);
+            if (!p || !p.photoCount) return;
+            const current = String(imgEl.getAttribute("src") || p.thumb || "");
+            if (current.length >= FEED_THUMB_SHARP_MIN_CHARS || /^https?:\/\//i.test(current)) return;
+            if (Array.isArray(photoCache[postId]) && photoCache[postId][0] && isJpegData(photoCache[postId][0])) {
+              const cachedFull = photoCache[postId][0];
+              const img = await loadImageFromSrc(cachedFull);
+              const sharp = compressFromImage(img, PHOTO_THUMB);
+              if (sharp && isJpegData(sharp) && imgEl.isConnected) {
+                imgEl.src = sharp;
+                p.thumb = sharp;
+              }
+              return;
+            }
+            const list = await getPhotos(postId);
+            const full = list && list[0];
+            if (!full || !isJpegData(full)) return;
+            const img = await loadImageFromSrc(full);
+            const sharp = compressFromImage(img, PHOTO_THUMB);
+            if (!sharp || !isJpegData(sharp)) return;
+            if (imgEl.isConnected) imgEl.src = sharp;
+            p.thumb = sharp;
+          } catch (_) {}
+        });
+      };
+      if (typeof IntersectionObserver === "function") {
+        const io = new IntersectionObserver((entries) => {
+          entries.forEach((entry) => {
+            if (!entry.isIntersecting) return;
+            io.unobserve(entry.target);
+            upgradeOne(entry.target);
+          });
+        }, { rootMargin: "180px 0px", threshold: 0.01 });
+        imgs.forEach((img) => io.observe(img));
+      } else {
+        Array.prototype.slice.call(imgs, 0, 16).forEach(upgradeOne);
+      }
+    }
     function isPayTrade(t) { return !!(t && (t.isBuy || t.isSell || t.kind === "group" || t.isBundleRequest)); }
     function isManagedPaymentTrade(t) { return !!(t && t.paymentFlowVersion === 1 && isPayTrade(t)); }
     function isBuyerSubmittedPaymentLinkTrade(t) {
@@ -1533,12 +1609,15 @@ window.triggerHeartPop = function(button) {
       const likeAction = isSearchResult
         ? `window.toggleSearchResultLike('${escapeHtml(p.id)}')`
         : `toggleDetailLikeFromCard('${escapeHtml(p.id)}')`;
-      const hasPhoto = p.photoCount && (isJpegData(p.thumb) || /^https?:\/\//i.test(String(p.thumb || "")));
+      const listSrc = getPostListImageSrc(p);
+      const hasPhoto = !!(p.photoCount && listSrc);
+      const needsFeedUpgrade = hasPhoto && isJpegData(listSrc) && listSrc.length < FEED_THUMB_SHARP_MIN_CHARS;
       const imageAttrs = position < 6
         ? 'loading="eager" decoding="async" fetchpriority="high"'
         : 'loading="lazy" decoding="async"';
+      const upgradeAttr = needsFeedUpgrade ? ` data-feed-upgrade="${escapeHtml(p.id)}"` : "";
       const photoBlock = hasPhoto
-        ? `<img src="${escapeHtml(p.thumb)}" alt="" ${imageAttrs} style="width:100%;height:100%;object-fit:cover;display:block;border-radius:10px;overflow:hidden" class="home-post-thumb kpop-feed-image ${isSold ? "opacity-50 grayscale" : ""}">`
+        ? `<img src="${escapeHtml(listSrc)}" alt="" ${imageAttrs}${upgradeAttr} style="width:100%;height:100%;object-fit:cover;object-position:center;image-rendering:auto;display:block;border-radius:10px;overflow:hidden" class="home-post-thumb kpop-feed-image ${isSold ? "opacity-50 grayscale" : ""}">`
         : '<div style="width:100%;height:100%;display:block;border-radius:10px;overflow:hidden" class="bg-gradient-to-br from-purple-50 to-pink-50"></div>';
       const cardStyle = "margin:0;padding:0;width:100%;height:100%;aspect-ratio:1/1;object-fit:cover;display:block;border-radius:10px;overflow:hidden";
       return `
@@ -3822,13 +3901,36 @@ window.triggerHeartPop = function(button) {
     }
     function compressFromImage(img, opt) {
       let maxSide = opt.maxSide, quality = opt.quality;
+      const preferredMime = (opt && opt.mime) || "image/jpeg";
+      const tryMimes = preferredMime === "image/webp" ? ["image/webp", "image/jpeg"] : [preferredMime];
       for (let i = 0; i < 7; i++) {
         const scale = Math.min(1, maxSide / Math.max(img.width, img.height));
-        const canvas = document.createElement("canvas"); canvas.width = Math.max(1, img.width * scale); canvas.height = Math.max(1, img.height * scale);
-        const ctx = canvas.getContext("2d"); ctx.fillStyle = "#ffffff"; ctx.fillRect(0, 0, canvas.width, canvas.height); ctx.drawImage(img, 0, 0, canvas.width, canvas.height);
-        const out = canvas.toDataURL("image/jpeg", quality); if (out.length < opt.maxChars) return out;
-        maxSide = Math.round(maxSide * 0.8); quality = Math.max(0.4, quality - 0.07);
-      } throw new Error("画像大");
+        const canvas = document.createElement("canvas");
+        canvas.width = Math.max(1, Math.round(img.width * scale));
+        canvas.height = Math.max(1, Math.round(img.height * scale));
+        const ctx = canvas.getContext("2d");
+        ctx.fillStyle = "#ffffff";
+        ctx.fillRect(0, 0, canvas.width, canvas.height);
+        ctx.drawImage(img, 0, 0, canvas.width, canvas.height);
+        let chosen = "";
+        for (let m = 0; m < tryMimes.length; m++) {
+          const mime = tryMimes[m];
+          const out = canvas.toDataURL(mime, quality);
+          const okMime = mime === "image/jpeg"
+            ? /^data:image\/jpeg;/i.test(out)
+            : (out.indexOf("data:" + mime) === 0 || /^data:image\/jpeg;/i.test(out));
+          if (okMime && out.length < opt.maxChars) {
+            chosen = out;
+            break;
+          }
+        }
+        canvas.width = 0;
+        canvas.height = 0;
+        if (chosen) return chosen;
+        maxSide = Math.round(maxSide * 0.8);
+        quality = Math.max(0.4, quality - 0.07);
+      }
+      throw new Error("画像大");
     }
         async function compressImage(file, opt) { return compressFromImage(await loadImageFromFile(file), opt); }
 
@@ -6447,12 +6549,16 @@ document.addEventListener("DOMContentLoaded",()=>{const mi=document.getElementBy
         ? '<p class="col-span-3 text-xs text-gray-500 text-center py-6">出品中の商品はありません</p>'
         : mine.map(({ p, i }) => {
             const isGroup = p.kind === "group";
-            const photo = (p.photoCount && isJpegData(p.thumb)) ? `<img src="${p.thumb}" alt="" class="w-full h-full object-cover">` : `<div class="w-full h-full flex items-center justify-center text-2xl text-purple-200 bg-gradient-to-br from-purple-50 to-pink-50">${isGroup ? "🛍" : (p.kind === "serial" ? "🎫" : "🃏")}</div>`;
+            const sellSrc = getPostListImageSrc(p);
+            const photo = (p.photoCount && sellSrc)
+              ? `<img src="${escapeHtml(sellSrc)}" alt="" loading="lazy" decoding="async" class="home-post-thumb kpop-feed-image w-full h-full object-cover"${(isJpegData(sellSrc) && sellSrc.length < FEED_THUMB_SHARP_MIN_CHARS) ? ` data-feed-upgrade="${escapeHtml(p.id)}"` : ""}>`
+              : `<div class="w-full h-full flex items-center justify-center text-2xl text-purple-200 bg-gradient-to-br from-purple-50 to-pink-50">${isGroup ? "🛍" : (p.kind === "serial" ? "🎫" : "🃏")}</div>`;
             const price = (p.isBuy || p.isSell || isGroup) && Number(p.price || 0) > 0 ? `<span class="price-badge">¥${Number(p.price).toLocaleString()}</span>` : "";
             return `<div data-post-card-id="${escapeHtml(p.id)}" onclick="openDetailModal(${i})" class="bg-white rounded-xl overflow-hidden shadow-sm border border-gray-100 cursor-pointer active:scale-95 transition"><div class="relative aspect-square bg-gray-50 overflow-hidden">${photo}${price}<span class="absolute top-1 right-1 bg-black/65 text-white text-[9px] font-bold px-1.5 py-0.5 rounded-full">👁 ${Math.max(0, Number(p.viewsCount) || 0)}</span></div><div class="p-1.5 space-y-0.5"><p class="text-[10px] font-medium text-gray-900 line-clamp-2 leading-snug">${escapeHtml(p.give || "")}</p>${formatRelativeTimeJa(p.updatedAt || p.createdAt) ? `<p class="text-[9px] text-gray-400">🕒 ${formatRelativeTimeJa(p.updatedAt || p.createdAt)}</p>` : ""}</div></div>`;
           }).join("");
       if (list && window.SWR && window.SWR.renderMarkup) window.SWR.renderMarkup(list, markup);
       else if (list && list.innerHTML !== markup) list.innerHTML = markup;
+      scheduleFeedThumbUpgrades(list);
       const setStatus = (id, ok, okText, ngText) => { const el = document.getElementById(id); if (!el) return; el.innerText = ok ? okText : ngText; el.className = "text-[11px] font-bold mt-1 " + (ok ? "text-green-600" : "text-pink-600"); };
       const prof = getMyProfile();
       setStatus("sell-status-address", !!(currentUser && hasShippingInfo()), "✅ 登録済み", currentUser ? "⚠️ 未登録（申し込みに必要です）" : "ログインすると設定できます");
@@ -6771,6 +6877,7 @@ window.renderHomeThemeSections = function(entries, cardHtmlById) {
         else if (container.innerHTML !== markup) container.innerHTML = markup;
       }
       }
+      scheduleFeedThumbUpgrades(container);
       if (!isSearchResults) {
         renderSellTab();
         if (searchPageOpen && searchResultMode) {
@@ -7659,7 +7766,8 @@ window.renderHomeThemeSections = function(entries, cardHtmlById) {
         const i = allPosts.indexOf(post);
         const priceValue = Number(post.price || post.startPrice || post.startingPrice || 0);
         const price = priceValue > 0 ? "¥" + priceValue.toLocaleString() : "交換";
-        const img = isJpegData(post.thumb) ? `<img src="${post.thumb}" alt="" style="width:100%;height:100%;object-fit:cover;display:block">` : "";
+        const railSrc = getPostListImageSrc(post);
+        const img = railSrc ? `<img src="${escapeHtml(railSrc)}" alt="" loading="lazy" decoding="async" class="home-post-thumb" style="width:100%;height:100%;object-fit:cover;object-position:center;image-rendering:auto;display:block">` : "";
         const liked = (userData.likes || []).includes(post.id);
         return `<div class="relative aspect-square overflow-hidden rounded-xl bg-gray-100">
           <button type="button" onclick="openDetailModal(${i})" class="absolute inset-0 h-full w-full">${img}</button>
@@ -16016,7 +16124,7 @@ function getAiCardVectors() {
                 im.onerror = reject;
                 im.src = dataUrl;
               });
-              const maxSide = PHOTO_THUMB.maxSide || 260;
+              const maxSide = PHOTO_THUMB.maxSide || 600;
               const scale = Math.min(1, maxSide / Math.max(img.width, img.height));
               const canvas = document.createElement("canvas");
               canvas.width = Math.max(1, Math.round(img.width * scale));
@@ -16025,7 +16133,7 @@ function getAiCardVectors() {
               ctx.fillStyle = "#fff";
               ctx.fillRect(0, 0, canvas.width, canvas.height);
               ctx.drawImage(img, 0, 0, canvas.width, canvas.height);
-              jpegUrl = canvas.toDataURL("image/jpeg", PHOTO_THUMB.quality || 0.6);
+              jpegUrl = canvas.toDataURL("image/jpeg", PHOTO_THUMB.quality || 0.88);
               canvas.width = 0; canvas.height = 0;
             } catch (e) {
               skipped++;
