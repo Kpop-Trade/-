@@ -85,7 +85,8 @@ function ensureMyPageLoginButton(user) {
       adminToggleDoublePoint: httpsCallable(getFunctions(app, "asia-northeast1"), "adminToggleDoublePoint"),
       adminCreatePresentCampaign: httpsCallable(getFunctions(app, "asia-northeast1"), "adminCreatePresentCampaign"),
       adminUploadPresentCampaignImage: httpsCallable(getFunctions(app, "asia-northeast1"), "adminUploadPresentCampaignImage", { timeout: 120000 }),
-      sendTestPush: httpsCallable(getFunctions(app, "asia-northeast1"), "sendTestPush")
+      sendTestPush: httpsCallable(getFunctions(app, "asia-northeast1"), "sendTestPush"),
+      registerBinderExportCard: httpsCallable(getFunctions(app, "asia-northeast1"), "registerBinderExportCard", { timeout: 120000 })
     };
 window.__autoGoRefs = {
   app, auth,
@@ -13313,20 +13314,243 @@ window.openAzukariApp = function() {
     setTimeout(() => { 
       try { getAiCardVectors().catch(() => {}); } catch(_) {} 
     }, 5000);
-function getAiCardVectors() {
+    let _aiRuntimeVectors = Object.create(null);
+    let _binderCatalogLoaded = false;
+
+    function mergeAiRuntimeVector(cardId, vector) {
+      if (!cardId || !Array.isArray(vector) || vector.length !== 768) return;
+      _aiRuntimeVectors[String(cardId)] = vector.slice();
+      if (_aiCardVectorsPromise) {
+        _aiCardVectorsPromise = _aiCardVectorsPromise.then((map) => {
+          const next = map && typeof map === "object" ? map : {};
+          next[String(cardId)] = vector.slice();
+          return next;
+        }).catch(() => {
+          const next = { ..._aiRuntimeVectors };
+          return Object.keys(next).length ? next : null;
+        });
+      }
+    }
+
+    function getAiCardVectors() {
       if (!_aiCardVectorsPromise) {
         _aiCardVectorsPromise = (async () => {
           const base = await fetch("./card_vectors.json?v=20261117b", { cache: "no-store" })
             .then(r => r.ok ? r.json() : null)
             .then(d => (d && d.vectors) ? { ...d.vectors } : {})
             .catch(() => ({}));
-          // ベクトルは clean/ から作った静的ファイルだけを使う。
-          // Firestore を読むと古いベクトルで上書きされ、読み取りも増える。
+          try {
+            const snap = await getDocs(query(
+              collection(db, "cardVectors"),
+              where("source", "==", "binder-export"),
+              limit(400)
+            ));
+            snap.forEach((docSnap) => {
+              const vector = docSnap.data()?.vector;
+              if (Array.isArray(vector) && vector.length === 768) {
+                base[docSnap.id] = vector;
+                _aiRuntimeVectors[docSnap.id] = vector;
+              }
+            });
+          } catch (error) {
+            console.warn("binder cardVectors load skipped:", error?.code || error);
+          }
+          Object.assign(base, _aiRuntimeVectors);
           return Object.keys(base).length > 0 ? base : null;
         })();
       }
       return _aiCardVectorsPromise;
     }
+
+    async function ensureBinderExportedCatalogLoaded() {
+      if (_binderCatalogLoaded) return catalogCardsCache;
+      _binderCatalogLoaded = true;
+      try {
+        const snap = await getDocs(query(
+          collection(db, "cardCatalog"),
+          where("source", "==", "binder-export"),
+          limit(400)
+        ));
+        const seen = new Set((catalogCardsCache || []).map((card) => String(card.id)));
+        const binderCards = [];
+        snap.forEach((docSnap) => {
+          const raw = docSnap.data() || {};
+          const card = {
+            id: docSnap.id,
+            albumId: String(raw.albumId || "other"),
+            name: String(raw.name || "バインダー登録カード"),
+            member: String(raw.member || ""),
+            kpopGroup: String(raw.kpopGroup || "ILLIT"),
+            source: "binder-export",
+            binderId: String(raw.binderId || ""),
+            admin: false
+          };
+          if (!seen.has(card.id)) {
+            catalogCardsCache.push(card);
+            seen.add(card.id);
+            binderCards.push(card);
+          }
+        });
+        // Prefetch a limited set of photos so Myトレカ / 画像検索で使えるようにする
+        const missing = binderCards.filter((card) => !cardPhotoCache[card.id]).slice(0, 80);
+        for (let i = 0; i < missing.length; i += 8) {
+          const chunk = missing.slice(i, i + 8);
+          await Promise.all(chunk.map(async (card) => {
+            try {
+              const photoSnap = await getDoc(doc(db, "cardPhotosClean", card.id));
+              const clean = photoSnap.exists() ? photoSnap.data()?.data : "";
+              if (clean) {
+                cardPhotoCache[card.id] = clean;
+                card.photoUrl = clean;
+                return;
+              }
+              const wmSnap = await getDoc(doc(db, "cardPhotos", card.id));
+              const wm = wmSnap.exists() ? wmSnap.data()?.data : "";
+              if (wm) {
+                cardPhotoCache[card.id] = wm;
+                card.photoUrl = wm;
+              }
+            } catch (_) {}
+          }));
+        }
+      } catch (error) {
+        console.warn("binder catalog load skipped:", error?.code || error);
+      }
+      return catalogCardsCache;
+    }
+    window.ensureBinderExportedCatalogLoaded = ensureBinderExportedCatalogLoaded;
+
+    async function dataUrlToJpegFile(dataUrl, fileName) {
+      const response = await fetch(dataUrl);
+      const blob = await response.blob();
+      return new File([blob], fileName || "binder-card.jpg", { type: blob.type || "image/jpeg" });
+    }
+
+    async function computeBinderCardVector(dataUrl) {
+      try {
+        const extractor = await getAiClipExtractor();
+        const out = await extractor(dataUrl, { pooling: "mean", normalize: true });
+        const vector = poolImageEmbedding(out);
+        if (Array.isArray(vector) && vector.length === 768) return Array.from(vector);
+      } catch (error) {
+        console.warn("binder card vector skipped:", error);
+      }
+      return null;
+    }
+
+    function parseBinderCardMeta(item, binder) {
+      const title = String(item?.title || "").trim().slice(0, 70);
+      let member = "";
+      let name = title || "バインダー登録カード";
+      if (title.includes("/")) {
+        const parts = title.split("/").map((part) => part.trim()).filter(Boolean);
+        if (parts.length >= 2) {
+          member = parts[0].slice(0, 40);
+          name = parts.slice(1).join(" / ").slice(0, 70) || title;
+        }
+      } else if (title) {
+        const knownMembers = typeof window.getKpopGroupMembers === "function"
+          ? window.getKpopGroupMembers(binder?.group || "ILLIT")
+          : [];
+        if (knownMembers.includes(title)) {
+          member = title;
+          name = title;
+        }
+      }
+      return {
+        title: name,
+        member,
+        kpopGroup: window.normalizeKpopGroup?.(binder?.group) || binder?.group || "ILLIT",
+        albumId: "other"
+      };
+    }
+
+    window.publishDigitalBinderCardsToCatalog = async function (binderData, options = {}) {
+      if (!currentUser?.uid) {
+        if (!options.quiet) showToast("トレカ一覧への公開登録にはログインが必要です", "info");
+        return { published: 0, skipped: 0, failed: 0, loginRequired: true };
+      }
+      if (!binderData || typeof binderData !== "object") {
+        return { published: 0, skipped: 0, failed: 0 };
+      }
+      const cards = []
+        .concat(Array.isArray(binderData.lists?.give) ? binderData.lists.give : [])
+        .concat(Array.isArray(binderData.lists?.want) ? binderData.lists.want : [])
+        .filter((item) => item && item.image && String(item.image).startsWith("data:image/"));
+      if (!cards.length) {
+        if (!options.quiet) showToast("公開できるトレカ画像がありません", "info");
+        return { published: 0, skipped: 0, failed: 0 };
+      }
+
+      let published = 0;
+      let skipped = 0;
+      let failed = 0;
+      if (!options.quiet) showToast(`トレカ一覧へ登録中…（0/${cards.length}）`, "info");
+
+      for (let index = 0; index < cards.length; index++) {
+        const item = cards[index];
+        if (item.catalogCardId) {
+          skipped += 1;
+          continue;
+        }
+        try {
+          const meta = parseBinderCardMeta(item, binderData);
+          const sourceFile = await dataUrlToJpegFile(item.image, `binder-${item.id || index}.jpg`);
+          const cleanDataUrl = await compressCardClean(sourceFile, PHOTO_THUMB).catch(() => item.image);
+          const wmDataUrl = await compressCardWithWatermark(sourceFile, PHOTO_THUMB).catch(() => cleanDataUrl);
+          const vector = await computeBinderCardVector(cleanDataUrl || item.image);
+          const result = await rewardCalls.registerBinderExportCard({
+            binderId: String(binderData.id || ""),
+            binderCardId: String(item.id || `idx-${index}`),
+            title: meta.title,
+            member: meta.member,
+            kpopGroup: meta.kpopGroup,
+            albumId: meta.albumId,
+            cleanDataUrl,
+            wmDataUrl,
+            vector
+          });
+          const cardId = String(result?.data?.id || "");
+          if (!cardId) throw new Error("card id missing");
+          item.catalogCardId = cardId;
+          const cacheCard = {
+            id: cardId,
+            albumId: meta.albumId,
+            name: meta.title,
+            member: meta.member,
+            kpopGroup: meta.kpopGroup,
+            source: "binder-export",
+            binderId: String(binderData.id || ""),
+            photoUrl: cleanDataUrl || wmDataUrl,
+            admin: false
+          };
+          if (!(catalogCardsCache || []).some((card) => String(card.id) === cardId)) {
+            catalogCardsCache.push(cacheCard);
+          }
+          cardPhotoCache[cardId] = cleanDataUrl || wmDataUrl;
+          if (vector) mergeAiRuntimeVector(cardId, vector);
+          published += 1;
+        } catch (error) {
+          failed += 1;
+          console.error("binder card publish failed:", error);
+        }
+        if (!options.quiet && ((index + 1) % 2 === 0 || index === cards.length - 1)) {
+          showToast(`トレカ一覧へ登録中…（${index + 1}/${cards.length}）`, "info");
+        }
+      }
+
+      try { await idbDelete("catalog_cards"); } catch (_) {}
+      _aiCardVectorsPromise = null;
+      if (typeof renderMyCardsList === "function" && typeof isMyCardsPageOpen === "function" && isMyCardsPageOpen()) {
+        try { renderMyCardsList(); } catch (_) {}
+      }
+      if (!options.quiet) {
+        if (published) showToast(`${published}枚をトレカ一覧に公開登録しました`, "success");
+        else if (failed) showToast("トレカ一覧への登録に失敗しました", "error");
+        else if (skipped) showToast("公開済みのトレカのみでした", "info");
+      }
+      return { published, skipped, failed };
+    };
     async function getAiClipExtractor() {
     if (_aiClipExtractorPromise) return _aiClipExtractorPromise;
     _aiClipExtractorPromise = (async () => {
@@ -13430,8 +13654,11 @@ function getAiCardVectors() {
       return _aiClipExtractorPromise;
     }
         window.ensureCatalogCardsLoaded = async function() {
-    if (Array.isArray(catalogCardsCache) && catalogCardsCache.length > 0) return true;
-    if (window._catalogJsonLoadingPromise) return await window._catalogJsonLoadingPromise;
+    if (window._catalogJsonLoadingPromise) {
+      await window._catalogJsonLoadingPromise;
+      try { await ensureBinderExportedCatalogLoaded(); } catch (_) {}
+      return true;
+    }
     window._catalogJsonLoadingPromise = (async () => {
         try {
             if (typeof loadCatalogCards === "function") await loadCatalogCards();
@@ -13463,6 +13690,7 @@ function getAiCardVectors() {
                 console.warn("catalog.json load error:", e);
             }
         }
+        try { await ensureBinderExportedCatalogLoaded(); } catch (_) {}
         return true;
     })();
     return await window._catalogJsonLoadingPromise;
@@ -13872,6 +14100,14 @@ function getAiCardVectors() {
           allCards.push({ ...c, albumName: albumNameMap[c.albumId] || c.albumName || c.albumId || "" });
         });
       }
+      (catalogCardsCache || []).forEach((c) => {
+        if (!c || !c.id || seenIds.has(c.id) || c.custom) return;
+        seenIds.add(c.id);
+        allCards.push({
+          ...c,
+          albumName: albumNameMap[c.albumId] || c.albumName || "その他・特典"
+        });
+      });
 
       const results = [];
       for (let i = 0; i < allCards.length; i++) {

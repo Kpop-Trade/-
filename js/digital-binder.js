@@ -2009,13 +2009,25 @@
     });
   }
 
-  function lockBinderAfterExport() {
-    if (!data || isBinderLocked()) return;
-    data.locked = true;
-    data.exportedAt = Date.now();
-    persist();
-    render();
-    notify("バインダーを固定しました。以降は編集できません。", "success");
+  async function lockBinderAfterExport() {
+    if (!data) return;
+    const alreadyLocked = isBinderLocked();
+    if (!alreadyLocked) {
+      data.locked = true;
+      data.exportedAt = Date.now();
+      persist();
+      render();
+      notify("バインダーを固定しました。以降は編集できません。", "success");
+    }
+    if (typeof window.publishDigitalBinderCardsToCatalog === "function") {
+      try {
+        const result = await window.publishDigitalBinderCardsToCatalog(data, { quiet: false });
+        if (result && !result.loginRequired) persist();
+      } catch (error) {
+        console.error("Binder cards could not be published:", error);
+        notify("トレカ一覧への公開登録に失敗しました。時間をおいて再出力してください。", "error");
+      }
+    }
   }
 
   function openExportConfirmModal() {
@@ -2075,7 +2087,7 @@
         exported = true;
         notify("PNG画像を保存しました", "success");
       }
-      if (exported && lockOnSuccess) lockBinderAfterExport();
+      if (exported && lockOnSuccess) await lockBinderAfterExport();
     } catch (error) {
       console.error("Digital binder image export failed:", error);
       notify("画像を書き出せませんでした。画像を減らして再度お試しください。", "error");

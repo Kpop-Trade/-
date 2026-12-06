@@ -1590,6 +1590,11 @@ service cloud.firestore {
       allow write: if isAdmin();
     }
 
+    match /cardVectors/{id} {
+      allow read: if true;
+      allow write: if false;
+    }
+
     match /cardWatchers/{cardId}/users/{uid} {
       allow read: if isSignedIn();
       allow write: if isSignedIn() && request.auth.uid == uid;

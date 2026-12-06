@@ -3033,6 +3033,114 @@ exports.getPublicProfileStats = onCall(async (request) => {
   };
 });
 
+function isJpegDataUrl(value) {
+  return typeof value === "string"
+    && /^data:image\/(?:jpeg|jpg);base64,[A-Za-z0-9+/=\s]+$/i.test(value)
+    && value.length <= 2_500_000;
+}
+
+function sanitizeBinderVector(vector) {
+  if (!Array.isArray(vector) || vector.length !== 768) return null;
+  const out = [];
+  for (let i = 0; i < 768; i++) {
+    const n = Number(vector[i]);
+    if (!Number.isFinite(n)) return null;
+    out.push(Math.max(-10, Math.min(10, n)));
+  }
+  return out;
+}
+
+exports.registerBinderExportCard = onCall({
+  cors: true,
+  timeoutSeconds: 120,
+  memory: "512MiB"
+}, async (request) => {
+  const uid = request.auth?.uid;
+  if (!uid) throw new HttpsError("unauthenticated", "ログインしてください");
+
+  const binderId = typeof request.data?.binderId === "string" ? request.data.binderId.trim().slice(0, 80) : "";
+  const binderCardId = typeof request.data?.binderCardId === "string" ? request.data.binderCardId.trim().slice(0, 80) : "";
+  const title = typeof request.data?.title === "string" ? request.data.title.trim().slice(0, 70) : "";
+  const member = typeof request.data?.member === "string" ? request.data.member.trim().slice(0, 40) : "";
+  const kpopGroup = typeof request.data?.kpopGroup === "string" ? request.data.kpopGroup.trim().slice(0, 40) : "ILLIT";
+  const albumId = typeof request.data?.albumId === "string" && request.data.albumId.trim()
+    ? request.data.albumId.trim().slice(0, 40)
+    : "other";
+  const cleanDataUrl = request.data?.cleanDataUrl;
+  const wmDataUrl = request.data?.wmDataUrl;
+  const vector = sanitizeBinderVector(request.data?.vector);
+
+  if (!binderId || !binderCardId) {
+    throw new HttpsError("invalid-argument", "バインダー情報を確認してください");
+  }
+  if (!isJpegDataUrl(cleanDataUrl) && !isJpegDataUrl(wmDataUrl)) {
+    throw new HttpsError("invalid-argument", "トレカ画像を確認してください");
+  }
+
+  const binderSourceKey = `${uid}:${binderId}:${binderCardId}`.slice(0, 200);
+  const existing = await db.collection("cardCatalog")
+    .where("binderSourceKey", "==", binderSourceKey)
+    .limit(1)
+    .get();
+  if (!existing.empty) {
+    const reusedId = existing.docs[0].id;
+    return { id: reusedId, reused: true };
+  }
+
+  const photoData = isJpegDataUrl(wmDataUrl) ? wmDataUrl : cleanDataUrl;
+  const cleanData = isJpegDataUrl(cleanDataUrl) ? cleanDataUrl : photoData;
+  const cardRef = db.collection("cardCatalog").doc();
+  const cardId = cardRef.id;
+  const cardName = title || member || "バインダー登録カード";
+
+  const batch = db.batch();
+  batch.set(cardRef, {
+    albumId,
+    name: cardName,
+    member: member || "",
+    kpopGroup: kpopGroup || "ILLIT",
+    source: "binder-export",
+    binderId,
+    binderCardId,
+    binderSourceKey,
+    createdAt: FV.serverTimestamp(),
+    createdBy: uid
+  });
+  batch.set(db.collection("cardPhotos").doc(cardId), {
+    data: photoData,
+    hasCleanRef: Boolean(cleanData),
+    updatedAt: FV.serverTimestamp(),
+    updatedBy: uid,
+    source: "binder-export"
+  });
+  if (cleanData) {
+    batch.set(db.collection("cardPhotosClean").doc(cardId), {
+      data: cleanData,
+      cardId,
+      albumId,
+      name: cardName,
+      member: member || "",
+      kpopGroup: kpopGroup || "ILLIT",
+      updatedAt: FV.serverTimestamp(),
+      updatedBy: uid,
+      source: "binder-export"
+    });
+  }
+  if (vector) {
+    batch.set(db.collection("cardVectors").doc(cardId), {
+      vector,
+      model: "Xenova/dinov2-base",
+      dim: 768,
+      source: "binder-export",
+      binderId,
+      createdBy: uid,
+      updatedAt: FV.serverTimestamp()
+    });
+  }
+  await batch.commit();
+  return { id: cardId, reused: false, hasVector: Boolean(vector) };
+});
+
 exports.setPublicProfileFollow = onCall(async (request) => {
   const followerUid = request.auth?.uid;
   const followingUid = typeof request.data?.uid === "string" ? request.data.uid.trim() : "";
