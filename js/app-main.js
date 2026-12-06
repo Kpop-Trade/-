@@ -9874,25 +9874,41 @@ window.renderHomeThemeSections = function(entries, cardHtmlById) {
       });
 
       const reviewTrades = myTrades.filter((trade) => trade.status !== "cancelled" &&
-        (trade.status === "completed" || trade.status === "done" || flag(trade, "received", uid))
+        (trade.status === "completed" || trade.status === "done" || flag(trade, "received", uid) ||
+          trade.buyerRated === true || trade.sellerRated === true || trade.ratingsRevealed === true)
       );
       const reviewIds = new Set(reviewTrades.map((trade) => trade.id));
       Object.keys(unsubTodoReviews).forEach((tradeId) => {
         if (!reviewIds.has(tradeId)) {
           unsubTodoReviews[tradeId]();
           delete unsubTodoReviews[tradeId];
-          delete myTodoReviews[tradeId];
+          // 完了済みフラグは残して再購読時に誤って未完了へ戻さない
         }
       });
       reviewIds.forEach((tradeId) => {
         if (unsubTodoReviews[tradeId]) return;
-        unsubTodoReviews[tradeId] = onSnapshot(doc(db, "reviews", tradeId + "_" + uid), (snap) => {
-          const trade = myTrades.find((item) => item.id === tradeId);
-          myTodoReviews[tradeId] = snap.exists() || myTodoReviews[tradeId] === true ||
-            (trade && hasCompletedRatingForTodo(trade, uid));
+        const trade = myTrades.find((item) => item.id === tradeId);
+        const reviewRef = doc(db, "reviews", tradeId + "_" + uid);
+        const ratingRef = doc(db, "trades", tradeId, "ratings", uid);
+        const applyReviewSnap = (exists) => {
+          const latest = myTrades.find((item) => item.id === tradeId) || trade;
+          myTodoReviews[tradeId] = exists || myTodoReviews[tradeId] === true ||
+            (latest && hasCompletedRatingForTodo(latest, uid));
           updateBadge();
           renderTodoListIfOpen();
+        };
+        // 通常評価(reviews) と 売却の受け取り評価(trades/.../ratings) の両方を見る
+        let unsubReview = onSnapshot(reviewRef, (snap) => {
+          applyReviewSnap(snap.exists());
         }, (err) => console.warn("Todo review snapshot error:", err?.code || err));
+        let unsubRating = onSnapshot(ratingRef, (snap) => {
+          applyReviewSnap(snap.exists());
+        }, (err) => console.warn("Todo rating snapshot error:", err?.code || err));
+        unsubTodoReviews[tradeId] = () => {
+          try { unsubReview(); } catch (_) {}
+          try { unsubRating(); } catch (_) {}
+        };
+        if (trade && hasCompletedRatingForTodo(trade, uid)) myTodoReviews[tradeId] = true;
       });
     }
     function stopTodoSubscriptions() {
@@ -9933,18 +9949,34 @@ window.renderHomeThemeSections = function(entries, cardHtmlById) {
       }).format(new Date(at));
       return { label: `${at <= Date.now() ? "期限超過" : "期限"}: ${label}`, at };
     }
+    function tradeBuyerId(trade) {
+      return trade?.isBuy ? trade.ownerId : trade.applicantId;
+    }
+    function tradeSellerId(trade) {
+      return trade?.isBuy ? trade.applicantId : trade.ownerId;
+    }
     function hasCompletedRatingForTodo(trade, userId) {
       if (!trade || !userId) return false;
-      if (trade.status === "completed" || trade.status === "done") return true;
+      if (trade.status === "completed" || trade.status === "done" || trade.ratingsRevealed === true) return true;
       if (myTodoReviews[trade.id] === true ||
           trade.ratedBy?.[userId] === true ||
           trade.reviewedBy?.[userId] === true ||
           trade.ratingsSent?.[userId] === true) return true;
-      const buyerId = trade.isBuy ? trade.ownerId : trade.applicantId;
-      const sellerId = trade.isBuy ? trade.applicantId : trade.ownerId;
-      if (userId === buyerId) return trade.buyerRated === true || Boolean(trade.buyerRating);
-      if (userId === sellerId) return trade.sellerRated === true || Boolean(trade.sellerRating);
+      const buyerId = tradeBuyerId(trade);
+      const sellerId = tradeSellerId(trade);
+      // 売却の受け取り評価（購入者）完了後は、購入者の評価TODOを出さない
+      if (userId === buyerId && trade.buyerRated === true) return true;
+      if (userId === sellerId && trade.sellerRated === true) return true;
       return false;
+    }
+    function needsReceiptConfirmTodo(trade, userId) {
+      if (!trade || !userId || trade.status !== "shipping") return false;
+      const otherId = trade.ownerId === userId ? trade.applicantId : trade.ownerId;
+      if (!flag(trade, "shipped", otherId) || flag(trade, "received", userId)) return false;
+      const buyerId = tradeBuyerId(trade);
+      // 購入者が受け取り評価済みなら受取確認TODOは不要
+      if (userId === buyerId && trade.buyerRated === true) return false;
+      return true;
     }
     function markTradeRatingCompleteLocally(trade, updates) {
       Object.assign(trade, updates);
@@ -9993,8 +10025,12 @@ window.renderHomeThemeSections = function(entries, cardHtmlById) {
               : null;
             addTask("trade", "取引ルームで発送完了を報告してください", title, due, { id: t.id });
           }
-          if (flag(t, "shipped", otherId) && !flag(t, "received", uid)) {
-            addTask("trade", "商品の受取を確認して完了報告してください", title, null, { id: t.id });
+          if (needsReceiptConfirmTodo(t, uid)) {
+            const buyerId = tradeBuyerId(t);
+            const receiptText = (t.isSell === true && uid === buyerId)
+              ? "商品を受け取り、受け取り評価をしてください"
+              : "商品の受取を確認して完了報告してください";
+            addTask("trade", receiptText, title, null, { id: t.id });
           }
           const shipping = myTradeShipping[t.id] || {};
           const needsAddress = isExchange || (payFlow && payerId === uid);
@@ -10008,9 +10044,15 @@ window.renderHomeThemeSections = function(entries, cardHtmlById) {
           }
         }
         if (t.status !== "cancelled" &&
-            (t.status === "completed" || t.status === "done" || flag(t, "received", uid)) &&
+            (t.status === "completed" || t.status === "done" || flag(t, "received", uid) ||
+              (uid === tradeBuyerId(t) && t.buyerRated === true) ||
+              (uid === tradeSellerId(t) && t.buyerRated === true)) &&
             !hasCompletedRatingForTodo(t, uid)) {
-          addTask("trade", "取引相手を評価して取引を完了してください", title, null, { id: t.id });
+          const buyerId = tradeBuyerId(t);
+          const ratingText = (t.isSell === true && uid === buyerId)
+            ? "受け取り評価を送信して取引を進めてください"
+            : "取引相手を評価して取引を完了してください";
+          addTask("trade", ratingText, title, null, { id: t.id });
         }
       });
       const parts = formatJstDateParts();
@@ -11719,9 +11761,9 @@ window.openAzukariApp = function() {
             if (t.isSell === true && t.paymentLinkExpired === true && !myR) {
               html += '<p class="rounded-xl bg-amber-50 p-3 text-center text-xs text-amber-900">決済リンクの期限が切れています。新しいリンクを再登録するまで受け取り評価はできません。</p>';
             } else if (otherS && !myR && t.paymentStatus === "locked_by_admin") {
-              html += `<button type="button" onclick="tradeAction('received')" class="${btn} bg-green-600 text-white hover:bg-green-700">${t.isSell === true ? "受け取り評価をする" : "商品を受け取りました（受取確認・ロック解除）"}</button>`;
+              html += `<button type="button" onclick="tradeAction('received')" class="${btn} bg-green-600 text-white hover:bg-green-700">${t.isSell === true ? "受取を確認して評価へ進む" : "商品を受け取りました（受取確認・ロック解除）"}</button>`;
             } else if (myR) {
-              html += `<p class="rounded-xl bg-emerald-50 p-3 text-center text-xs font-medium text-emerald-800">${t.isSell === true ? "受取確認済みです。下のフォームから受け取り評価を送信してください。" : "受取確認済みです。送金リンクのロックを解除しました。"}</p>`;
+              html += `<p class="rounded-xl bg-emerald-50 p-3 text-center text-xs font-medium text-emerald-800">${t.isSell === true ? (t.buyerRated === true ? "受け取り評価を送信済みです。出品者の評価をお待ちください。" : "受取確認済みです。下のフォームから受け取り評価を送信してください。") : "受取確認済みです。送金リンクのロックを解除しました。"}</p>`;
             }
           } else if (!myS && t.paymentStatus === "locked_by_admin") {
             html += `<button type="button" onclick="tradeAction('shipped')" class="${primary}">発送通知を行う</button>`;
@@ -12117,6 +12159,8 @@ window.openAzukariApp = function() {
               updatedAt: serverTimestamp()
             };
             if (isBuyerSubmittedPaymentLinkTrade(trade)) {
+              buyerRatingUpdates[`received.${buyerId}`] = true;
+              buyerRatingUpdates.receivedAt = serverTimestamp();
               buyerRatingUpdates.paymentStatus = "unlocked_after_buyer_rating";
               batch.update(doc(db, "trades", trade.id, "private", "paymentLink"), {
                 status: "unlocked_after_buyer_rating",
@@ -12128,6 +12172,7 @@ window.openAzukariApp = function() {
             trade.buyerRated = true;
             trade.ratingsRevealed = false;
             if (isBuyerSubmittedPaymentLinkTrade(trade)) {
+              trade.received = { ...(trade.received || {}), [buyerId]: true };
               trade.paymentStatus = "unlocked_after_buyer_rating";
               roomListingPaymentInfo = null;
               roomListingPaymentInfoTradeId = "";
@@ -12136,7 +12181,7 @@ window.openAzukariApp = function() {
               buyerRated: true,
               ratingsRevealed: false,
               ...(isBuyerSubmittedPaymentLinkTrade(trade)
-                ? { paymentStatus: trade.paymentStatus }
+                ? { received: trade.received, paymentStatus: trade.paymentStatus }
                 : {})
             });
             roomActionsKey = "";
