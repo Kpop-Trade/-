@@ -9702,17 +9702,10 @@ window.renderHomeThemeSections = function(entries, cardHtmlById) {
         return;
       }
       grid.innerHTML = cards.map((item) => {
-        const found = typeof findCardById === "function" ? findCardById(item.id) : null;
-        const localPhoto = (typeof getCardPhoto === "function" && getCardPhoto(item.id))
-          || found?.card?.photoUrl
-          || found?.card?.image
-          || found?.card?.cleanPhoto
-          || "";
-        const photo = (typeof resolveOwnedCardDisplayPhoto === "function"
-          ? resolveOwnedCardDisplayPhoto(item.photoUrl, localPhoto)
-          : (item.photoUrl || localPhoto));
+        const localPhoto = (typeof getCardPhoto === "function" && getCardPhoto(item.id)) || "";
+        const photo = resolveOwnedCardDisplayPhoto(item.photoUrl, localPhoto);
         const thumb = photo
-          ? `<img src="${escapeHtml(photo)}" alt="" class="aspect-[3/4] w-full rounded-lg object-cover bg-gray-100" loading="lazy" onerror="window.handleCardPhotoError && window.handleCardPhotoError(this)">`
+          ? `<img src="${escapeHtml(photo)}" alt="" class="aspect-[3/4] w-full rounded-lg object-cover bg-gray-100" loading="lazy" decoding="async" onerror="window.handleCardPhotoError && window.handleCardPhotoError(this)">`
           : `<div class="flex aspect-[3/4] w-full items-center justify-center rounded-lg bg-gray-100 text-2xl">🃏</div>`;
         const statusLabel = item.status === "trade" ? "譲可" : "所持";
         return `<article class="min-w-0">
@@ -9726,36 +9719,50 @@ window.renderHomeThemeSections = function(entries, cardHtmlById) {
     window.loadPublicProfileOwnedCards = async function(userId, isSelf, profileStats) {
       const state = window._publicProfileState;
       if (!state || state.userId !== userId) return;
+      const requestToken = (state.ownedRequestToken || 0) + 1;
+      state.ownedRequestToken = requestToken;
       state.ownedLoading = true;
       window.renderPublicProfileOwnedCards?.();
+      const stillActive = () => (
+        window._publicProfileState === state
+        && state.userId === userId
+        && state.ownedRequestToken === requestToken
+      );
       try {
+        // カタログ完了を待たず、先に所持一覧を出して読み込み中を終わらせる
+        const result = await fetchPublicOwnedCollection(userId, isSelf, profileStats);
+        if (!stillActive()) return;
+        state.ownedLoading = false;
+        state.ownedVisible = !!result.visibleToViewer;
+        state.ownedPrivateHint = !!result.privateHint;
+        state.ownedCount = Number(result.ownedCount) || 0;
+        state.ownedCards = enrichOwnedCardsPhotos(Array.isArray(result.cards) ? result.cards : []);
+        window.renderPublicProfileOwnedCards?.();
+
+        // 図鑑写真・自分のカスタム写真は後載せして再描画
         await Promise.all([
-          Promise.resolve(typeof ensureCatalogCardsLoaded === "function" ? ensureCatalogCardsLoaded() : null).catch(() => {}),
           Promise.resolve(typeof loadStaticCardPack === "function" ? loadStaticCardPack() : null).catch(() => {}),
           isSelf && typeof ensureCustomCardPhotosLoaded === "function"
             ? Promise.resolve(ensureCustomCardPhotosLoaded()).catch(() => {})
             : Promise.resolve()
         ]);
-        const result = await fetchPublicOwnedCollection(userId, isSelf, profileStats);
-        if (!window._publicProfileState || window._publicProfileState.userId !== userId) return;
-        window._publicProfileState.ownedLoading = false;
-        window._publicProfileState.ownedVisible = !!result.visibleToViewer;
-        window._publicProfileState.ownedPrivateHint = !!result.privateHint;
-        window._publicProfileState.ownedCount = Number(result.ownedCount) || 0;
-        window._publicProfileState.ownedCards = Array.isArray(result.cards) ? result.cards : [];
-        // 公開写真が無いカードは図鑑写真を後載せ
-        const albumIds = [...new Set(window._publicProfileState.ownedCards.map((c) => c.albumId).filter(Boolean))];
-        await Promise.all(albumIds.slice(0, 8).map((albumId) =>
-          Promise.resolve(typeof ensureCardPhotosLoaded === "function" ? ensureCardPhotosLoaded(albumId) : null).catch(() => {})
-        ));
-        if (!window._publicProfileState || window._publicProfileState.userId !== userId) return;
+        if (!stillActive()) return;
+        if (isSelf) {
+          const refreshed = await fetchPublicOwnedCollection(userId, true, profileStats);
+          if (!stillActive()) return;
+          state.ownedCount = Number(refreshed.ownedCount) || 0;
+          state.ownedCards = enrichOwnedCardsPhotos(Array.isArray(refreshed.cards) ? refreshed.cards : []);
+          state.ownedPrivateHint = !!refreshed.privateHint;
+        } else {
+          enrichOwnedCardsPhotos(state.ownedCards);
+        }
         window.renderPublicProfileOwnedCards?.();
       } catch (error) {
         console.warn("owned cards profile load failed:", error);
-        if (!window._publicProfileState || window._publicProfileState.userId !== userId) return;
-        window._publicProfileState.ownedLoading = false;
-        window._publicProfileState.ownedVisible = false;
-        window._publicProfileState.ownedCards = [];
+        if (!stillActive()) return;
+        state.ownedLoading = false;
+        state.ownedVisible = false;
+        state.ownedCards = [];
         window.renderPublicProfileOwnedCards?.();
       }
     };
@@ -14267,39 +14274,68 @@ window.openAzukariApp = function() {
     const CATALOG_CACHE_TTL = 1000 * 60 * 60 * 6; // カタログは6時間キャッシュ
     let staticPackCards = [];
     let staticPackLoaded = false;
+    let staticPackById = new Map();
+    let staticPackLoadPromise = null;
     function toClearCardPhotoUrl(url) {
       const src = String(url || "").trim();
       if (!src) return "";
       if (/(^|\/)clean\//.test(src) || /(^|\/)cards_clean\//.test(src)) return src;
       return src.replace(/(^|\/)cards\//, "$1clean/");
     }
+    function normalizeCardPhotoSrc(url) {
+      const src = String(url || "").trim();
+      if (!src) return "";
+      if (/^(?:https?:|data:image\/|blob:)/i.test(src)) return src;
+      if (src.startsWith("./") || src.startsWith("../") || src.startsWith("/")) return src;
+      if (/^(?:clean|cards|cards_clean|albums)\//i.test(src)) return `./${src}`;
+      return src;
+    }
+    window.normalizeCardPhotoSrc = normalizeCardPhotoSrc;
+    function rebuildStaticPackIndex(cards) {
+      staticPackById = new Map();
+      (Array.isArray(cards) ? cards : []).forEach((card) => {
+        if (!card || card.id == null) return;
+        staticPackById.set(String(card.id), card);
+      });
+    }
     async function loadStaticCardPack(force = false) {
-      if (!force && staticPackLoaded && staticPackCards.length > 0) return;
+      if (!force && staticPackLoaded && staticPackCards.length > 0) return staticPackCards;
+      if (!force && staticPackLoadPromise) return staticPackLoadPromise;
+      staticPackLoadPromise = (async () => {
+        try {
+          const res = await fetch("./catalog.json?v=20261206-catalog", { cache: "force-cache" });
+          if (!res.ok) return staticPackCards;
+          const data = await res.json();
+          const items = Array.isArray(data) ? data : (Array.isArray(data.cards) ? data.cards : []);
+          staticPackCards = items.map(c => {
+            const rawPhoto = String(c.cleanPhoto || c.clean || c.image || c.photo || c.img || c.photoUrl || "");
+            return {
+              ...c,
+              id: String(c.id || ""),
+              albumId: String(c.albumId || "other"),
+              name: String(c.name || ""),
+              member: String(c.member || ""),
+              photoUrl: toClearCardPhotoUrl(rawPhoto),
+              staticPack: true
+            };
+          }).filter(c => c.id);
+          rebuildStaticPackIndex(staticPackCards);
+          staticPackCards.forEach(c => {
+            if (c.photoUrl) cardPhotoCache[c.id] = c.photoUrl;
+          });
+          staticPackLoaded = true;
+        } catch (e) {
+          console.warn("catalog.json load error:", e);
+        }
+        return staticPackCards;
+      })();
       try {
-        const res = await fetch("./catalog.json?v=20261206-catalog", { cache: "force-cache" });
-        if (!res.ok) return;
-        const data = await res.json();
-        const items = Array.isArray(data) ? data : (Array.isArray(data.cards) ? data.cards : []);
-        staticPackCards = items.map(c => {
-          const rawPhoto = String(c.cleanPhoto || c.clean || c.image || c.photo || c.img || c.photoUrl || "");
-          return {
-            ...c,
-            id: String(c.id || ""),
-            albumId: String(c.albumId || "other"),
-            name: String(c.name || ""),
-            member: String(c.member || ""),
-            photoUrl: toClearCardPhotoUrl(rawPhoto),
-            staticPack: true
-          };
-        }).filter(c => c.id);
-        staticPackCards.forEach(c => {
-          if (c.photoUrl) cardPhotoCache[c.id] = c.photoUrl;
-        });
-        staticPackLoaded = true;
-      } catch (e) {
-        console.warn("catalog.json load error:", e);
+        return await staticPackLoadPromise;
+      } finally {
+        if (staticPackLoaded) staticPackLoadPromise = null;
       }
     }
+    window.loadStaticCardPack = loadStaticCardPack;
     // 初回描画後に遅延ロード（起動直後のメインスレッド塞ぎを避ける）
     let _bootStaticPackResolve = null;
     const _bootStaticPackPromise = new Promise((resolve) => { _bootStaticPackResolve = resolve; });
@@ -15140,14 +15176,14 @@ window.openAzukariApp = function() {
                 console.warn("catalog.json load error:", e);
             }
         }
-        try { await ensureBinderExportedCatalogLoaded(); } catch (_) {}
+        // binder-export は重いのでカタログ本体の完了を待たせない（後追いマージ）
+        Promise.resolve(ensureBinderExportedCatalogLoaded()).catch(() => {});
         return true;
     })();
     return await window._catalogJsonLoadingPromise;
 };
     window.ensureCardPhotosLoaded = async function(albumId) {
       try { if (typeof loadStaticCardPack === "function") await loadStaticCardPack(); } catch (_) {}
-      try { if (typeof ensureCatalogCardsLoaded === "function") await ensureCatalogCardsLoaded(); } catch (_) {}
       if (typeof loadCardPhotos === "function") {
         try { return await loadCardPhotos(albumId); } catch (_) { return true; }
       }
@@ -15972,7 +16008,8 @@ window.openAzukariApp = function() {
       if (/^https:\/\//i.test(src)) return true;
       if (src.startsWith("data:image/")) return true;
       if (src.startsWith("blob:")) return true;
-      if (/^(?:\.\.?\/)?(?:clean|cards|cards_clean|albums)\//i.test(src)) return true;
+      if (/^(?:\.?\.?\/)?(?:clean|cards|cards_clean|albums)\//i.test(src)) return true;
+      if (src.startsWith("/") && /\.(?:jpe?g|png|webp|gif)(?:$|\?)/i.test(src)) return true;
       return false;
     }
     function toPublicOwnedCardPhotoUrl(url) {
@@ -15981,12 +16018,12 @@ window.openAzukariApp = function() {
       // data URL は publicCollections に載せるには大きすぎるので除外（閲覧時に図鑑/ローカルから解決）
       if (src.startsWith("data:image/")) return "";
       if (!isDisplayableCardPhotoUrl(src)) return "";
-      return src.slice(0, 2000);
+      return normalizeCardPhotoSrc(src).slice(0, 2000);
     }
     function resolveOwnedCardDisplayPhoto(primary, fallback) {
-      const first = String(primary || "").trim();
+      const first = normalizeCardPhotoSrc(primary);
       if (isDisplayableCardPhotoUrl(first)) return first;
-      const second = String(fallback || "").trim();
+      const second = normalizeCardPhotoSrc(fallback);
       if (isDisplayableCardPhotoUrl(second)) return second;
       return "";
     }
@@ -16018,38 +16055,55 @@ window.openAzukariApp = function() {
     };
 
     function getCardPhoto(cardId) {
-  if (cardId == null) return null;
-  const normalizedId = String(cardId);
-  if (cardPhotoCache[normalizedId]) return toClearCardPhotoUrl(cardPhotoCache[normalizedId]) || cardPhotoCache[normalizedId];
-  const fromCatalog = (Array.isArray(catalogCardsCache) ? catalogCardsCache : []).find(c => c && String(c.id) === normalizedId);
-  if (fromCatalog) {
-    const catalogPhoto = fromCatalog.cleanPhoto || fromCatalog.clean || fromCatalog.image || fromCatalog.photo || fromCatalog.img || fromCatalog.photoUrl;
-    if (catalogPhoto) return toClearCardPhotoUrl(catalogPhoto) || catalogPhoto;
-  }
-  const fromStatic = (typeof staticPackCards !== "undefined" && Array.isArray(staticPackCards))
-    ? staticPackCards.find(c => c && String(c.id) === normalizedId)
-    : null;
-  if (fromStatic) {
-    const staticPhoto = fromStatic.cleanPhoto || fromStatic.photoUrl || fromStatic.image || fromStatic.photo || fromStatic.img;
-    if (staticPhoto) return toClearCardPhotoUrl(staticPhoto) || staticPhoto;
-  }
-  const fromCustom = (userData && Array.isArray(userData.customCards))
-    ? userData.customCards.find(c => c && String(c.id) === normalizedId)
-    : null;
-  if (fromCustom && (fromCustom.image || fromCustom.photo || fromCustom.img || fromCustom.photoUrl)) {
-    return fromCustom.image || fromCustom.photo || fromCustom.img || fromCustom.photoUrl;
-  }
-  return null;
-}
+      if (cardId == null) return null;
+      const normalizedId = String(cardId);
+      const cached = cardPhotoCache[normalizedId];
+      if (cached) {
+        if (String(cached).startsWith("data:image/") || /^https?:\/\//i.test(String(cached))) {
+          return cached;
+        }
+        return normalizeCardPhotoSrc(toClearCardPhotoUrl(cached) || cached);
+      }
+      const fromStatic = staticPackById.get(normalizedId)
+        || (Array.isArray(staticPackCards) ? staticPackCards.find(c => c && String(c.id) === normalizedId) : null);
+      if (fromStatic) {
+        const staticPhoto = fromStatic.cleanPhoto || fromStatic.photoUrl || fromStatic.image || fromStatic.photo || fromStatic.img;
+        if (staticPhoto) {
+          const cleared = toClearCardPhotoUrl(staticPhoto) || staticPhoto;
+          cardPhotoCache[normalizedId] = cleared;
+          return normalizeCardPhotoSrc(cleared);
+        }
+      }
+      const fromCatalog = (Array.isArray(catalogCardsCache) ? catalogCardsCache : []).find(c => c && String(c.id) === normalizedId);
+      if (fromCatalog) {
+        const catalogPhoto = fromCatalog.cleanPhoto || fromCatalog.clean || fromCatalog.image || fromCatalog.photo || fromCatalog.img || fromCatalog.photoUrl;
+        if (catalogPhoto) {
+          const cleared = toClearCardPhotoUrl(catalogPhoto) || catalogPhoto;
+          cardPhotoCache[normalizedId] = cleared;
+          return normalizeCardPhotoSrc(cleared);
+        }
+      }
+      const fromCustom = (userData && Array.isArray(userData.customCards))
+        ? userData.customCards.find(c => c && String(c.id) === normalizedId)
+        : null;
+      if (fromCustom && (fromCustom.image || fromCustom.photo || fromCustom.img || fromCustom.photoUrl)) {
+        return fromCustom.image || fromCustom.photo || fromCustom.img || fromCustom.photoUrl;
+      }
+      return null;
+    }
     window.getCardPhoto = getCardPhoto;
     async function ensureCustomCardPhotosLoaded() {
       if (!currentUser || customCardPhotosLoadedUid === currentUser.uid) return;
       Object.keys(cardPhotoCache).filter(cardId => cardId.startsWith("custom_")).forEach(cardId => delete cardPhotoCache[cardId]);
       const snapshot = await getDocs(collection(db, "users", currentUser.uid, "myCardPhotos"));
       snapshot.forEach(photoDoc => {
-        const data = photoDoc.data();
-        if (typeof data.data === "string" && data.data.startsWith("data:image/")) {
-          cardPhotoCache[photoDoc.id] = data.data;
+        const data = photoDoc.data() || {};
+        const raw = typeof data.data === "string" ? data.data
+          : (typeof data.photoUrl === "string" ? data.photoUrl
+            : (typeof data.url === "string" ? data.url : ""));
+        if (!raw) return;
+        if (raw.startsWith("data:image/") || /^https:\/\//i.test(raw) || isDisplayableCardPhotoUrl(raw)) {
+          cardPhotoCache[photoDoc.id] = raw;
         }
       });
       customCardPhotosLoadedUid = currentUser.uid;
@@ -19873,6 +19927,7 @@ window.buildAndDownloadCardPackZip = async function() {
     function buildPublicOwnedCardEntries(map) {
       const source = map || userData.myCards || {};
       const entries = [];
+      const customById = new Map((userData.customCards || []).map((card) => [String(card.id), card]));
       Object.keys(source).forEach((cardId) => {
         const rawStatus = source[cardId];
         const isOwnedNumber = typeof rawStatus === "number" && rawStatus > 0;
@@ -19881,10 +19936,11 @@ window.buildAndDownloadCardPackZip = async function() {
           : (rawStatus === "owned" || rawStatus === "trade" ? rawStatus : "");
         if (!status) return;
         if (entries.length >= 300) return;
-        const found = typeof findCardById === "function" ? findCardById(cardId) : null;
-        const card = found?.card || {};
-        const album = found?.album || {};
-        const rawPhoto = (typeof getCardPhoto === "function" && getCardPhoto(cardId))
+        const id = String(cardId);
+        const card = staticPackById.get(id) || customById.get(id) || findCardById(id)?.card || {};
+        const album = albumMetaForId(card.albumId, card.albumName || "登録カード");
+        const details = (userData.myCardDetails || {})[id] || {};
+        const rawPhoto = getCardPhoto(id)
           || card.photoUrl
           || card.image
           || card.cleanPhoto
@@ -19892,13 +19948,13 @@ window.buildAndDownloadCardPackZip = async function() {
           || "";
         const photoUrl = toPublicOwnedCardPhotoUrl(rawPhoto);
         entries.push({
-          id: String(cardId).slice(0, 120),
-          name: String(card.name || "トレカ").slice(0, 80),
-          member: String(card.member || "").slice(0, 40),
+          id: id.slice(0, 120),
+          name: String(details.name || card.name || "トレカ").slice(0, 80),
+          member: String(card.member || details.member || "").slice(0, 40),
           albumId: String(card.albumId || album.id || "").slice(0, 40),
           albumName: String(album.name || card.albumName || "").slice(0, 80),
           status,
-          count: typeof getCardCount === "function" ? getCardCount(cardId) : (isOwnedNumber ? Math.floor(rawStatus) : 1),
+          count: typeof getCardCount === "function" ? getCardCount(id) : (isOwnedNumber ? Math.floor(rawStatus) : 1),
           photoUrl,
           group: String(card.kpopGroup || card.groupId || "ILLIT").slice(0, 40)
         });
@@ -19911,6 +19967,30 @@ window.buildAndDownloadCardPackZip = async function() {
         return String(a.name || "").localeCompare(String(b.name || ""), "ja");
       });
       return entries;
+    }
+    function enrichOwnedCardsPhotos(cards) {
+      if (!Array.isArray(cards)) return cards;
+      cards.forEach((item) => {
+        if (!item || item.id == null) return;
+        const id = String(item.id);
+        const meta = staticPackById.get(id) || findCardById(id)?.card || null;
+        const localPhoto = getCardPhoto(id)
+          || meta?.photoUrl
+          || meta?.image
+          || meta?.cleanPhoto
+          || "";
+        const resolved = resolveOwnedCardDisplayPhoto(item.photoUrl, localPhoto);
+        if (resolved) item.photoUrl = resolved;
+        if (meta) {
+          if (!item.name || item.name === "トレカ") item.name = String(meta.name || item.name || "トレカ");
+          if (!item.member) item.member = String(meta.member || "");
+          if (!item.albumId) item.albumId = String(meta.albumId || "");
+          if (!item.albumName) {
+            item.albumName = String(albumMetaForId(meta.albumId, meta.albumName).name || meta.albumName || "");
+          }
+        }
+      });
+      return cards;
     }
 
     async function syncPublicOwnedCollection() {
@@ -20078,17 +20158,27 @@ window.buildAndDownloadCardPackZip = async function() {
     }
     window.getAlbumCards = getAlbumCards;
     window.getMyCardsForGroup = getCardsForGroup;
+    function albumMetaForId(albumId, fallbackName) {
+      const id = String(albumId || "other");
+      const hit = ILLIT_CARD_ALBUMS.find((album) => album.id === id);
+      if (hit) return hit;
+      return { id, name: fallbackName || "登録カード" };
+    }
     function findCardById(cardId) {
       if (cardId == null) return null;
       const targetId = String(cardId);
-      for (const a of ILLIT_CARD_ALBUMS) {
-        const hit = getAlbumCards(a.id).find(c => String(c.id) === targetId);
-        if (hit) return { card: hit, album: a };
+      const fromStatic = staticPackById.get(targetId);
+      if (fromStatic) {
+        return { card: fromStatic, album: albumMetaForId(fromStatic.albumId, fromStatic.albumName) };
       }
       const catalog = (catalogCardsCache || []).find(c => c && String(c.id) === targetId);
-      if (catalog) return { card: catalog, album: { id: catalog.albumId || "other", name: catalog.albumName || "登録カード" } };
+      if (catalog) return { card: catalog, album: albumMetaForId(catalog.albumId, catalog.albumName || "登録カード") };
       const custom = (userData.customCards || []).find(c => c && String(c.id) === targetId);
-      if (custom) return { card: custom, album: { id: custom.albumId || "other", name: "登録カード" } };
+      if (custom) return { card: custom, album: albumMetaForId(custom.albumId, "登録カード") };
+      for (const a of ILLIT_CARD_ALBUMS) {
+        const hit = (a.cards || []).find(c => c && String(c.id) === targetId);
+        if (hit) return { card: hit, album: a };
+      }
       return null;
     }
     window.findCardById = findCardById;
@@ -20413,8 +20503,9 @@ window.buildAndDownloadCardPackZip = async function() {
           ? `<span class="binder-owner-avatar" title="${escapeHtml(owner.name || "登録ユーザー")}"><img src="${escapeHtml(owner.photo)}" alt="" loading="lazy" decoding="async" onerror="this.parentElement.classList.add('is-fallback');this.remove()"></span>`
           : `<span class="binder-owner-avatar is-fallback" title="${escapeHtml(owner.name || "登録ユーザー")}">👤</span>`)
         : "";
-      const imgHtml = photo
-        ? `<img src="${escapeHtml(photo)}" data-my-toreca-id="${escapeHtml(String(c.id))}" loading="lazy" decoding="async" alt="${escapeHtml(displayName)}" width="110" height="170" style="filter:none;-webkit-filter:none;opacity:1;cursor:pointer;pointer-events:none" onerror="window.handleCardPhotoError && window.handleCardPhotoError(this)">`
+      const photoSrc = normalizeCardPhotoSrc(photo);
+      const imgHtml = photoSrc
+        ? `<img src="${escapeHtml(photoSrc)}" data-my-toreca-id="${escapeHtml(String(c.id))}" loading="lazy" decoding="async" alt="${escapeHtml(displayName)}" width="110" height="170" style="filter:none;-webkit-filter:none;opacity:1;cursor:pointer;pointer-events:none" onerror="window.handleCardPhotoError && window.handleCardPhotoError(this)">`
         : `<div class="binder-fallback"><span>🃏</span><span>${escapeHtml(nameLabel || displayName || "")}</span></div>`;
       const countPill = isOwned && count >= 2
         ? `<span class="binder-count-pill">×${count}</span>`
