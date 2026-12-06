@@ -5288,6 +5288,12 @@ window.login = function() { if (typeof window.loginWithGoogle === "function") re
       if (resumeDraftId && typeof window.__applyResumeListingDraft === "function") {
         try { window.__applyResumeListingDraft(resumeDraftId); } catch (_) {}
       }
+      try {
+        window.__resetPostFormItunesGroup?.();
+        window.refreshPostFormItunesAlbums?.(groupSelect?.value || window.getInitialKpopGroup?.() || "ILLIT", true);
+      } catch (itunesErr) {
+        console.warn("post-form itunes albums:", itunesErr);
+      }
       if (_pm) {
         _pm.classList.remove("hidden");
         _pm.style.display = "";
@@ -5565,6 +5571,19 @@ window.login = function() { if (typeof window.loginWithGoogle === "function") re
         shipping: document.getElementById("input-shipping")?.value || "",
         paymentMethod: document.getElementById("sell-payment-method")?.value || "azukari",
         kpopGroup: document.getElementById("input-kpop-group")?.value || "",
+        itunesAlbum: (() => {
+          const album = window.getPostFormItunesAlbum?.()
+            || window.getItunesAlbumSelection?.("post-form")?.album
+            || null;
+          if (!album) return null;
+          return {
+            collectionId: album.collectionId || "",
+            collectionName: album.collectionName || "",
+            localAlbumId: album.localAlbumId || "",
+            localAlbumName: album.localAlbumName || "",
+            artworkUrl: album.artworkUrl || ""
+          };
+        })(),
         exchangeStyle: window.exchangeStyle === "bundle" ? "bundle" : "single",
         photoCount: Array.isArray(photos) ? photos.length : 0,
         savedAt: Date.now()
@@ -5617,6 +5636,19 @@ window.login = function() { if (typeof window.loginWithGoogle === "function") re
       }
       if (typeof window.selectSellPaymentMethod === "function" && draft.paymentMethod) {
         try { window.selectSellPaymentMethod(draft.paymentMethod); } catch (_) {}
+      }
+      try {
+        const group = draft.kpopGroup || document.getElementById("input-kpop-group")?.value || "ILLIT";
+        window.__resetPostFormItunesGroup?.();
+        window.refreshPostFormItunesAlbums?.(group, true);
+        if (draft.itunesAlbum && (draft.itunesAlbum.collectionId || draft.itunesAlbum.localAlbumId)) {
+          const key = window.MyBiasItunesAlbums?.albumKey?.(draft.itunesAlbum) || ("itunes_" + draft.itunesAlbum.collectionId);
+          window.MyBiasItunesAlbums?.setSelection?.("post-form", key, draft.itunesAlbum);
+          window.MyBiasItunesAlbums?.applyAlbumToForm?.(draft.itunesAlbum);
+          window.__selectedItunesAlbum = draft.itunesAlbum;
+        }
+      } catch (albumRestoreErr) {
+        console.warn("draft album restore:", albumRestoreErr);
       }
     }
 
@@ -6341,6 +6373,17 @@ window.login = function() { if (typeof window.loginWithGoogle === "function") re
           message: "商品の状態を選択してください"
         });
       }
+      const itunesAlbumForValidate = window.getPostFormItunesAlbum?.()
+        || window.getItunesAlbumSelection?.("post-form")?.album
+        || window.__selectedItunesAlbum
+        || null;
+      if (!itunesAlbumForValidate || !(itunesAlbumForValidate.collectionId || itunesAlbumForValidate.localAlbumId || itunesAlbumForValidate.collectionName)) {
+        requiredIssues.push({
+          target: "post-itunes-albums-wrap",
+          label: "アルバム",
+          message: "グループ選択後、アルバムを選んでください"
+        });
+      }
       if ((isBuy || isSell) && (!price || price <= 0)) {
         requiredIssues.push({
           target: priceInput || "sell-price-card",
@@ -6440,7 +6483,11 @@ window.login = function() { if (typeof window.loginWithGoogle === "function") re
           const bulkExtra = (bundleMode && Array.isArray(window.__bulkSlots) && window.__bulkSlots.length > 0)
             ? { isBulk: true, bulkSlots: JSON.parse(JSON.stringify(window.__bulkSlots)) }
             : { isBulk: false };
-          const itunesAlbum = window.getItunesAlbumSelection?.("post-form")?.album || window.__selectedItunesAlbum || null;
+          const itunesAlbum = itunesAlbumForValidate
+            || window.getPostFormItunesAlbum?.()
+            || window.getItunesAlbumSelection?.("post-form")?.album
+            || window.__selectedItunesAlbum
+            || null;
           const ref = doc(collection(db, "posts"));
           // 先に Storage へ上げ、HTTPS URL だけを Firestore に書く（blob: は絶対に保存しない）
           const uploadedPhotos = await persistListingPhotosToStorage(ref.id, item.photos);
@@ -6875,26 +6922,41 @@ window.login = function() { if (typeof window.loginWithGoogle === "function") re
     };
 
     let _lastPostFormItunesGroup = "";
-    window.refreshPostFormItunesAlbums = function(group) {
-      const g = window.normalizeKpopGroup?.(group) || group || "ILLIT";
+    window.refreshPostFormItunesAlbums = function(group, force) {
+      const g = window.normalizeKpopGroup?.(group)
+        || window.normalizeKpopGroup?.(document.getElementById("input-kpop-group")?.value)
+        || group
+        || "ILLIT";
       if (!g || g === "すべて") return;
       if (!window.mountAlbumJacketRail) return;
       // グループが実際に変わったときだけ（文字入力や再オープンでの重複実行を遮断）
-      if (_lastPostFormItunesGroup === g) return;
+      if (!force && _lastPostFormItunesGroup === g) return;
       _lastPostFormItunesGroup = g;
       try { window.ListingFormPerf?.shouldRefreshPostItunes?.(g); } catch (_) {}
-      // 出品フォームは名前選択のみ（ジャケット写真は出さない）
+      try { window.MyBiasItunesAlbums?.setSelection?.("post-form", "ALL", null); } catch (_) {}
+      window.__selectedItunesAlbum = null;
+      // 出品フォームは名前選択のみ（ジャケット写真は出さない）。「すべて」は出さず必ず1枚選ばせる
       window.mountAlbumJacketRail("post-itunes-albums", {
         context: "post-form",
         group: g,
-        includeAll: true,
+        includeAll: false,
         hideArtwork: true,
         onSelect: (sel) => {
           if (sel && sel.album) window.MyBiasItunesAlbums?.applyAlbumToForm?.(sel.album);
+          try {
+            const wrap = document.getElementById("post-itunes-albums-wrap");
+            wrap?.classList.remove("listing-field-error");
+            wrap?.querySelector(":scope > .listing-field-error-msg")?.remove();
+          } catch (_) {}
         }
       });
     };
     window.__resetPostFormItunesGroup = function() { _lastPostFormItunesGroup = ""; };
+    window.getPostFormItunesAlbum = function() {
+      return window.getItunesAlbumSelection?.("post-form")?.album
+        || window.__selectedItunesAlbum
+        || null;
+    };
 
     window.refreshAddCardItunesAlbums = function(group) {
       const g = window.normalizeKpopGroup?.(group) || group || myCardsGroup || "ILLIT";
@@ -6961,6 +7023,9 @@ window.login = function() { if (typeof window.loginWithGoogle === "function") re
       document.addEventListener("change", (event) => {
         const select = event.target;
         if (!(select instanceof HTMLSelectElement)) return;
+        if (select.id === "input-kpop-group") {
+          try { window.refreshPostFormItunesAlbums?.(select.value, true); } catch (_) {}
+        }
         if (select.id === "add-card-kpop-group") {
           try { window.refreshAddCardItunesAlbums?.(select.value); } catch (_) {}
         }

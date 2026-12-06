@@ -193,7 +193,7 @@
     if (!el) return null;
     el.classList.add("listing-field-error");
     el.setAttribute("aria-invalid", "true");
-    const host = el.closest("#post-photo-section, #sell-price-card, #condition-container, #shipping-exchange-select, #member-field-wrap, #give-field-wrap, #want-container, #price-container, #desc-field-wrap") || el.parentElement || el;
+    const host = el.closest("#post-photo-section, #sell-price-card, #condition-container, #shipping-exchange-select, #member-field-wrap, #give-field-wrap, #want-container, #price-container, #desc-field-wrap, #post-itunes-albums-wrap, #kpop-group-field-wrap") || el.parentElement || el;
     if (host && host !== el) host.classList.add("listing-field-error");
     if (message) {
       const anchor = host || el;
@@ -333,11 +333,11 @@
     const target = event && event.target;
     if (!target || !target.closest) return;
     if (!document.getElementById("post-modal") || document.getElementById("post-modal").classList.contains("hidden")) return;
-    const field = target.closest("input, select, textarea, #post-photo-section, #sell-price-card, #condition-container, #shipping-exchange-select, #member-field-wrap");
+    const field = target.closest("input, select, textarea, #post-photo-section, #sell-price-card, #condition-container, #shipping-exchange-select, #member-field-wrap, #post-itunes-albums-wrap, #post-itunes-albums, .itunes-album-card");
     if (!field) return;
     field.classList.remove("listing-field-error");
     field.removeAttribute("aria-invalid");
-    const host = field.closest("#post-photo-section, #sell-price-card, #condition-container, #shipping-exchange-select, #member-field-wrap, #give-field-wrap, #want-container, #price-container");
+    const host = field.closest("#post-photo-section, #sell-price-card, #condition-container, #shipping-exchange-select, #member-field-wrap, #give-field-wrap, #want-container, #price-container, #post-itunes-albums-wrap, #kpop-group-field-wrap");
     if (host) {
       host.classList.remove("listing-field-error");
       const tip = host.querySelector(":scope > .listing-field-error-msg");

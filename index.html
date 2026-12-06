@@ -3456,9 +3456,9 @@ html.kp-ptr-pulling body {
           <select id="input-kpop-group" data-kpop-group-select data-kpop-member-target="input-member" class="liquid-glass-input w-full rounded-xl p-2.5 text-gray-800"></select>
         </div>
         <div id="post-itunes-albums-wrap" class="space-y-1">
-          <label class="block font-medium text-gray-700" data-i18n="post.officialJacket">アルバム</label>
+          <label class="block font-medium text-gray-700" data-i18n="post.officialJacket">アルバム <span class="text-pink-600">必須</span></label>
           <div id="post-itunes-albums" class="itunes-album-host itunes-album-host--text-only" aria-live="off"></div>
-          <p class="text-[10px] text-gray-500" data-i18n="post.jacketHint">1タップでアルバム名を【譲】欄へ自動入力できます</p>
+          <p class="text-[10px] text-gray-500" data-i18n="post.jacketHint">グループ選択後に表示されます。アルバムを選ぶと出品データに登録されます</p>
         </div>
         <div id="member-field-wrap">
           <label for="input-member" class="block font-medium text-gray-700 mb-1" id="label-member" data-i18n="post.member">対象メンバー</label>
@@ -4198,7 +4198,7 @@ html.kp-ptr-pulling body {
   <script src="./js/kpop-groups.js?v=20261206-single-refresh"></script>
   <script src="./js/itunes-albums.js?v=20261206-post-text-albums"></script>
   <script src="./js/listing-persist.js?v=20261206-listing-points"></script>
-  <script type="module" src="./js/app-main.js?v=20261207-addcard-similar"></script>
+  <script type="module" src="./js/app-main.js?v=20261207-listing-album-required"></script>
   <script type="module" src="./js/guest-login-screen.js?v=20261206-splash-suck"></script>
 
   <div id="xlogin-help-modal" class="hidden fixed inset-0 z-[10040] modal-backdrop items-end sm:items-center justify-center p-3" style="padding-top: max(12px, env(safe-area-inset-top)); padding-bottom: max(12px, env(safe-area-inset-bottom));" onclick="if(event.target===this) closeGoogleLoginHelp()">
@@ -8274,6 +8274,12 @@ window.ILLIT_CARD_ALBUMS = ILLIT_CARD_ALBUMS;
       if (resumeDraftId && typeof window.__applyResumeListingDraft === "function") {
         try { window.__applyResumeListingDraft(resumeDraftId); } catch (_) {}
       }
+      try {
+        window.__resetPostFormItunesGroup?.();
+        window.refreshPostFormItunesAlbums?.(groupSelect?.value || window.getInitialKpopGroup?.() || "ILLIT", true);
+      } catch (itunesErr) {
+        console.warn("post-form itunes albums:", itunesErr);
+      }
       if (_pm) {
         _pm.classList.remove("hidden");
         _pm.style.display = "";
@@ -8754,6 +8760,17 @@ window.ILLIT_CARD_ALBUMS = ILLIT_CARD_ALBUMS;
           message: "商品の状態を選択してください"
         });
       }
+      const itunesAlbumForValidate = window.getPostFormItunesAlbum?.()
+        || window.getItunesAlbumSelection?.("post-form")?.album
+        || window.__selectedItunesAlbum
+        || null;
+      if (!itunesAlbumForValidate || !(itunesAlbumForValidate.collectionId || itunesAlbumForValidate.localAlbumId || itunesAlbumForValidate.collectionName)) {
+        requiredIssues.push({
+          target: "post-itunes-albums-wrap",
+          label: "アルバム",
+          message: "グループ選択後、アルバムを選んでください"
+        });
+      }
       if ((isBuy || isSell) && (!price || price <= 0)) {
         requiredIssues.push({
           target: priceInput || "sell-price-card",
@@ -8856,7 +8873,11 @@ window.ILLIT_CARD_ALBUMS = ILLIT_CARD_ALBUMS;
           const bulkExtra = (bundleMode && Array.isArray(window.__bulkSlots) && window.__bulkSlots.length > 0)
             ? { isBulk: true, bulkSlots: JSON.parse(JSON.stringify(window.__bulkSlots)) }
             : { isBulk: false };
-          const itunesAlbum = window.getItunesAlbumSelection?.("post-form")?.album || window.__selectedItunesAlbum || null;
+          const itunesAlbum = itunesAlbumForValidate
+            || window.getPostFormItunesAlbum?.()
+            || window.getItunesAlbumSelection?.("post-form")?.album
+            || window.__selectedItunesAlbum
+            || null;
           const ref = doc(collection(db, "posts"));
           // 先に Storage へ上げ、HTTPS URL だけを Firestore に書く（blob: は絶対に保存しない）
           const uploadedPhotos = await persistListingPhotosToStorage(ref.id, item.photos);
@@ -15973,7 +15994,7 @@ function getAiCardVectors() {
       `;
     }
   </script>
-  <script src="./js/listing-form-perf.js?v=20261206-submit-speed"></script>
+  <script src="./js/listing-form-perf.js?v=20261207-listing-album-required"></script>
 
   <!-- 👇 案内用のポップアップモーダル（サイトのデザインに合わせた綺麗な見た目） 👇 -->
   <div id="inAppBrowserPrompt" class="hidden fixed inset-0 z-[9999] modal-backdrop flex items-center justify-center p-4">
