@@ -1448,24 +1448,32 @@ body {
 }
 .app-splash-person-arm {
   position: absolute;
-  top: 52px;
-  width: 16px;
-  height: 54px;
+  top: 50px;
+  width: 15px;
+  height: 62px;
   border-radius: 12px;
   background: linear-gradient(180deg, #d9899c 0%, #c46d84 100%);
   transform-origin: 50% 8px;
   will-change: transform;
 }
+.app-splash-person-arm::after {
+  content: "";
+  position: absolute;
+  left: 50%;
+  bottom: -6px;
+  width: 18px;
+  height: 14px;
+  margin-left: -9px;
+  border-radius: 50%;
+  background: #d9899c;
+}
 .app-splash-person--left .app-splash-person-arm {
   right: -2px;
-  transform: rotate(18deg);
+  transform: rotate(22deg);
 }
 .app-splash-person--right .app-splash-person-arm {
   left: -2px;
-  transform: rotate(-18deg);
-}
-.app-splash-person--right .app-splash-person-figure {
-  transform: scaleX(-1);
+  transform: rotate(-22deg);
 }
 
 /* ===== トレカ ===== */
@@ -1583,16 +1591,16 @@ body {
 
 /* 腕を中央へ伸ばして受け渡し */
 @keyframes app-splash-arm-exchange-left {
-  0%, 22% { transform: rotate(18deg); }
-  40% { transform: rotate(58deg); }
-  55% { transform: rotate(62deg); }
-  72%, 100% { transform: rotate(24deg); }
+  0%, 22% { transform: rotate(22deg); }
+  40% { transform: rotate(78deg); }
+  55% { transform: rotate(84deg); }
+  72%, 100% { transform: rotate(28deg); }
 }
 @keyframes app-splash-arm-exchange-right {
-  0%, 22% { transform: rotate(18deg); }
-  40% { transform: rotate(58deg); }
-  55% { transform: rotate(62deg); }
-  72%, 100% { transform: rotate(24deg); }
+  0%, 22% { transform: rotate(-22deg); }
+  40% { transform: rotate(-78deg); }
+  55% { transform: rotate(-84deg); }
+  72%, 100% { transform: rotate(-28deg); }
 }
 
 /*
