@@ -784,9 +784,7 @@ function postsEmptyHtml(msg, hint, extraClass = "") {
     }
     function requireShippingInfo() {
       if (hasShippingInfo()) return true;
-      /* alert hidden */ console.log("申し込み・参加には、お名前・郵便番号・住所の登録が必要です。\n先に「住所・配送先」を登録してください。");
-      closeDetailModal();
-      window.showToast?.("発送には住所の登録が必要です", "info");
+      showToast("購入・申し込みには住所（お名前・郵便番号・住所）の登録が必要です", "error");
       if (typeof window.openAddressBook === "function") window.openAddressBook();
       else openProfileModal("address");
       return false;
@@ -9817,10 +9815,13 @@ window.renderHomeThemeSections = function(entries, cardHtmlById) {
       const instructions = document.getElementById("purchase-payment-link-instructions");
       if (!modal || !input || !instructions || !post?.id) return;
       window._pendingPaymentLinkPurchasePostId = post.id;
+      window._pendingPaymentLinkPurchaseIndex = index;
       input.value = "";
       instructions.textContent = `商品代金（¥${Number(post.price || 0).toLocaleString("ja-JP")}）分の決済リンクを作成し、下に貼り付けてから購入を確定してください。`;
       modal.classList.remove("hidden");
       modal.classList.add("flex");
+      modal.style.setProperty("z-index", "12100", "important");
+      modal.style.setProperty("display", "flex", "important");
       window.validatePurchasePaymentLink();
       requestAnimationFrame(() => input.focus());
     };
@@ -9830,9 +9831,14 @@ window.renderHomeThemeSections = function(entries, cardHtmlById) {
       const submit = document.getElementById("purchase-payment-link-submit");
       modal?.classList.add("hidden");
       modal?.classList.remove("flex");
+      modal?.style.removeProperty("display");
       if (input) input.value = "";
-      if (submit) submit.disabled = true;
+      if (submit) {
+        submit.disabled = true;
+        submit.textContent = "購入確定する";
+      }
       window._pendingPaymentLinkPurchasePostId = null;
+      window._pendingPaymentLinkPurchaseIndex = null;
     };
     window.validatePurchasePaymentLink = function() {
       const input = document.getElementById("purchase-payment-link-input");
@@ -9845,18 +9851,35 @@ window.renderHomeThemeSections = function(entries, cardHtmlById) {
       event?.preventDefault();
       if (window._purchasePaymentLinkSubmitting) return;
       const postId = window._pendingPaymentLinkPurchasePostId;
-      const index = allPosts.findIndex(post => post.id === postId);
+      let index = Number.isInteger(window._pendingPaymentLinkPurchaseIndex)
+        ? window._pendingPaymentLinkPurchaseIndex
+        : allPosts.findIndex(post => post.id === postId);
+      if (index < 0 && postId) index = allPosts.findIndex(post => post.id === postId);
       const link = window.validatePurchasePaymentLink();
+      const submit = document.getElementById("purchase-payment-link-submit");
       if (index < 0 || !link || !allPosts[index]?.isSell || allPosts[index]?.paymentMethod !== "payment_link") {
         showToast("有効なHTTPS決済リンクを入力してください", "error");
         return;
       }
+      if (!requireShippingInfo()) return;
       window._purchasePaymentLinkSubmitting = true;
-      window.closePurchasePaymentLinkModal();
+      if (submit) {
+        submit.disabled = true;
+        submit.textContent = "購入確定中…";
+      }
       try {
         await window.applyToPost(index, { buyerPaymentLink: link });
+        window.closePurchasePaymentLinkModal();
+      } catch (error) {
+        console.error("submitPurchaseWithPaymentLink failed:", error);
+        showToast("購入を確定できませんでした。時間をおいて再度お試しください。", "error");
       } finally {
         window._purchasePaymentLinkSubmitting = false;
+        if (submit && document.getElementById("purchase-payment-link-modal") &&
+            !document.getElementById("purchase-payment-link-modal").classList.contains("hidden")) {
+          submit.textContent = "購入確定する";
+          window.validatePurchasePaymentLink();
+        }
       }
     };
 
@@ -10377,8 +10400,19 @@ window.renderHomeThemeSections = function(entries, cardHtmlById) {
       if (applyingToPost) return;
       const exchangeSubmission = pendingExchangeSubmission && pendingExchangeSubmission.index === index ? pendingExchangeSubmission : null;
       pendingExchangeSubmission = null;
-      if (typeof checkCancelAccountLock === "function" && checkCancelAccountLock()) return;
-      const p = allPosts[index]; if (!currentUser || !p || !p.userId) return;
+      if (typeof checkCancelAccountLock === "function" && checkCancelAccountLock()) {
+        showToast("いまは購入できません（キャンセル制限中）", "error");
+        return;
+      }
+      const p = allPosts[index];
+      if (!currentUser) {
+        showToast("購入にはログインが必要です", "info");
+        return;
+      }
+      if (!p || !p.userId) {
+        showToast("出品情報を読み込めませんでした。画面を更新して再度お試しください。", "error");
+        return;
+      }
       if (!requireShippingInfo()) return;
       if (p.kind === "group") return joinGroup(index);
       if (!(await checkDeviceLock())) return;
@@ -10405,7 +10439,7 @@ window.renderHomeThemeSections = function(entries, cardHtmlById) {
         window.__pendingBulkSlotIds = null;
         const existing = myTrades.find(t => t.postId === p.id && t.applicantId === currentUser.uid && t.status !== "cancelled");
       if (existing) {
-        /* alert hidden */ console.log("すでにこの出品に対する取引ルームが存在します。");
+        showToast("すでに取引ルームがあります", "info");
         closeDetailModal();
         openTrade(existing.id);
         return;
@@ -10506,7 +10540,8 @@ window.renderHomeThemeSections = function(entries, cardHtmlById) {
         }
       } catch (claimErr) {
         if (claimErr && (claimErr.message === "notactive" || claimErr.message === "notfound")) {
-          return /* alert hidden */ console.log("この出品はすでに取引中、または終了しています。");
+          showToast("この出品はすでに取引中、または終了しています", "error");
+          return;
         }
         if (isDirectSale) {
           console.error("sale purchase transaction failed:", claimErr);

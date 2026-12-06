@@ -3533,7 +3533,7 @@ html.kp-ptr-pulling body {
     </div>
   </div>
 
-  <div id="purchase-payment-link-modal" class="fixed inset-0 z-[120] hidden items-end justify-center bg-black/50 p-3 sm:items-center" onclick="if(event.target===this) closePurchasePaymentLinkModal()">
+  <div id="purchase-payment-link-modal" class="fixed inset-0 z-[12100] hidden items-end justify-center bg-black/50 p-3 sm:items-center" onclick="if(event.target===this) closePurchasePaymentLinkModal()">
     <form class="w-full max-w-md space-y-4 rounded-3xl bg-white p-5 shadow-2xl" onsubmit="submitPurchaseWithPaymentLink(event)" onclick="event.stopPropagation()">
       <div class="flex items-start justify-between gap-3">
         <h3 class="text-base font-bold text-gray-900">決済リンクを入力</h3>
@@ -4167,7 +4167,7 @@ html.kp-ptr-pulling body {
   <script src="./js/mycards-binder.js?v=20261121"></script>
   <script src="./js/kpop-groups.js?v=20261206-single-refresh"></script>
   <script src="./js/itunes-albums.js?v=20261206-post-text-albums"></script>
-  <script type="module" src="./js/app-main.js?v=20261206-purchase-click"></script>
+  <script type="module" src="./js/app-main.js?v=20261206-purchase-confirm"></script>
   <script type="module" src="./js/guest-login-screen.js?v=20261206-splash-suck"></script>
 
   <div id="xlogin-help-modal" class="hidden fixed inset-0 z-[10040] modal-backdrop items-end sm:items-center justify-center p-3" style="padding-top: max(12px, env(safe-area-inset-top)); padding-bottom: max(12px, env(safe-area-inset-bottom));" onclick="if(event.target===this) closeGoogleLoginHelp()">
@@ -4685,8 +4685,7 @@ window.ILLIT_CARD_ALBUMS = ILLIT_CARD_ALBUMS;
     }
     function requireShippingInfo() {
       if (hasShippingInfo()) return true;
-      /* alert hidden */ console.log("申し込み・参加には、お名前・郵便番号・住所の登録が必要です。\n先に「住所・配送先」を登録してください。");
-      closeDetailModal();
+      showToast("購入・申し込みには住所（お名前・郵便番号・住所）の登録が必要です", "error");
       if (typeof window.openAddressBook === "function") window.openAddressBook();
       else openProfileModal("address");
       return false;
@@ -4866,6 +4865,8 @@ window.ILLIT_CARD_ALBUMS = ILLIT_CARD_ALBUMS;
           yes.className = "flex-1 text-white font-medium py-3 rounded-full transition text-sm shadow-md " + (danger ? "bg-red-500 hover:bg-red-600" : "bg-gradient-to-r from-illit-purple to-illit-accent");
           const done = (v) => {
             m.classList.add("hidden");
+            m.style.removeProperty("display");
+            m.style.removeProperty("pointer-events");
             yes.onclick = null;
             no.onclick = null;
             resolve(v);
@@ -4873,7 +4874,10 @@ window.ILLIT_CARD_ALBUMS = ILLIT_CARD_ALBUMS;
           yes.onclick = () => done(true);
           no.onclick = () => done(false);
           m.classList.remove("hidden");
-          m.style.zIndex = "200";
+          // 詳細モーダル(z=1300)より前面へ。inline z-index:200 だと背面に隠れて確定できない
+          m.style.setProperty("z-index", "12050", "important");
+          m.style.setProperty("display", "flex", "important");
+          m.style.setProperty("pointer-events", "auto", "important");
         } catch (e) {
           console.error("appConfirm failed", e);
           resolve(window.confirm(String(message || "")));
@@ -10615,10 +10619,13 @@ window.ILLIT_CARD_ALBUMS = ILLIT_CARD_ALBUMS;
       const instructions = document.getElementById("purchase-payment-link-instructions");
       if (!modal || !input || !instructions || !post?.id) return;
       window._pendingPaymentLinkPurchasePostId = post.id;
+      window._pendingPaymentLinkPurchaseIndex = index;
       input.value = "";
       instructions.textContent = `商品代金（¥${Number(post.price || 0).toLocaleString("ja-JP")}）分の決済リンクを作成し、下に貼り付けてから購入を確定してください。`;
       modal.classList.remove("hidden");
       modal.classList.add("flex");
+      modal.style.setProperty("z-index", "12100", "important");
+      modal.style.setProperty("display", "flex", "important");
       window.validatePurchasePaymentLink();
       requestAnimationFrame(() => input.focus());
     };
@@ -10628,33 +10635,55 @@ window.ILLIT_CARD_ALBUMS = ILLIT_CARD_ALBUMS;
       const submit = document.getElementById("purchase-payment-link-submit");
       modal?.classList.add("hidden");
       modal?.classList.remove("flex");
+      modal?.style.removeProperty("display");
       if (input) input.value = "";
-      if (submit) submit.disabled = true;
+      if (submit) {
+        submit.disabled = true;
+        submit.textContent = "購入確定する";
+      }
       window._pendingPaymentLinkPurchasePostId = null;
+      window._pendingPaymentLinkPurchaseIndex = null;
     };
     window.validatePurchasePaymentLink = function() {
       const input = document.getElementById("purchase-payment-link-input");
       const submit = document.getElementById("purchase-payment-link-submit");
       const link = parseHttpsPaymentLink(input?.value);
-      if (submit) submit.disabled = !link || !input?.checkValidity();
+      if (submit) submit.disabled = !link || !input?.checkValidity() || !!window._purchasePaymentLinkSubmitting;
       return link;
     };
     window.submitPurchaseWithPaymentLink = async function(event) {
       event?.preventDefault();
       if (window._purchasePaymentLinkSubmitting) return;
       const postId = window._pendingPaymentLinkPurchasePostId;
-      const index = allPosts.findIndex(post => post.id === postId);
+      let index = Number.isInteger(window._pendingPaymentLinkPurchaseIndex)
+        ? window._pendingPaymentLinkPurchaseIndex
+        : allPosts.findIndex(post => post.id === postId);
+      if (index < 0 && postId) index = allPosts.findIndex(post => post.id === postId);
       const link = window.validatePurchasePaymentLink();
+      const submit = document.getElementById("purchase-payment-link-submit");
       if (index < 0 || !link || !allPosts[index]?.isSell || allPosts[index]?.paymentMethod !== "payment_link") {
         showToast("有効なHTTPS決済リンクを入力してください", "error");
         return;
       }
+      if (!requireShippingInfo()) return;
       window._purchasePaymentLinkSubmitting = true;
-      window.closePurchasePaymentLinkModal();
+      if (submit) {
+        submit.disabled = true;
+        submit.textContent = "購入確定中…";
+      }
       try {
         await window.applyToPost(index, { buyerPaymentLink: link });
+        window.closePurchasePaymentLinkModal();
+      } catch (error) {
+        console.error("submitPurchaseWithPaymentLink failed:", error);
+        showToast("購入を確定できませんでした。時間をおいて再度お試しください。", "error");
       } finally {
         window._purchasePaymentLinkSubmitting = false;
+        if (submit && document.getElementById("purchase-payment-link-modal") &&
+            !document.getElementById("purchase-payment-link-modal").classList.contains("hidden")) {
+          submit.textContent = "購入確定する";
+          window.validatePurchasePaymentLink();
+        }
       }
     };
 
@@ -11172,8 +11201,19 @@ window.ILLIT_CARD_ALBUMS = ILLIT_CARD_ALBUMS;
     window.applyToPost = async function(index, purchaseOptions = {}) {
       const exchangeSubmission = pendingExchangeSubmission && pendingExchangeSubmission.index === index ? pendingExchangeSubmission : null;
       pendingExchangeSubmission = null;
-      if (typeof checkCancelAccountLock === "function" && checkCancelAccountLock()) return;
-      const p = allPosts[index]; if (!currentUser || !p || !p.userId) return;
+      if (typeof checkCancelAccountLock === "function" && checkCancelAccountLock()) {
+        showToast("いまは購入できません（キャンセル制限中）", "error");
+        return;
+      }
+      const p = allPosts[index];
+      if (!currentUser) {
+        showToast("購入にはログインが必要です", "info");
+        return;
+      }
+      if (!p || !p.userId) {
+        showToast("出品情報を読み込めませんでした。画面を更新して再度お試しください。", "error");
+        return;
+      }
       if (!requireShippingInfo()) return;
       if (p.kind === "group") return joinGroup(index);
       if (!(await checkDeviceLock())) return;
@@ -11297,7 +11337,8 @@ window.ILLIT_CARD_ALBUMS = ILLIT_CARD_ALBUMS;
         }
       } catch (claimErr) {
         if (claimErr && (claimErr.message === "notactive" || claimErr.message === "notfound")) {
-          return /* alert hidden */ console.log("この出品はすでに取引中、または終了しています。");
+          showToast("この出品はすでに取引中、または終了しています", "error");
+          return;
         }
         if (isDirectSale) {
           console.error("sale purchase transaction failed:", claimErr);
@@ -11368,7 +11409,12 @@ window.ILLIT_CARD_ALBUMS = ILLIT_CARD_ALBUMS;
         closeDetailModal();
         if (normalExchange) closeExchangeApplyModal(true);
         openTrade(ref.id);
-        showToast(normalExchange ? "交換を申し込みました。出品者の合意をお待ちください。" : "申し込みが完了しました。取引ルームで決済・発送を進めてください。", "success");
+        showToast(
+          normalExchange
+            ? "交換を申し込みました。出品者の合意をお待ちください。"
+            : (isDirectSale ? "購入が完了しました。取引ルームで発送・受け取りを進めてください。" : "申し込みが完了しました。取引ルームで決済・発送を進めてください。"),
+          "success"
+        );
       } catch (e) {
         console.error("applyToPost error:", e);
         if (createdTradeId) {
@@ -11381,11 +11427,11 @@ window.ILLIT_CARD_ALBUMS = ILLIT_CARD_ALBUMS;
         if (claimed) restorePostToActive(p.id, p.kind, null); // 取引が作れなかったら確保を戻す
         const msg = e?.code || e?.message || String(e);
         if (msg.includes("permission-denied") || msg.includes("PERMISSION_DENIED")) {
-          /* alert hidden */ console.log("処理に失敗しました。\n（権限エラー）\nページを再読み込みしてからもう一度お試しください。");
+          showToast("購入に失敗しました（権限エラー）。再読み込み後にもう一度お試しください。", "error");
         } else if (msg.includes("device") || msg.includes("Device")) {
-          /* alert hidden */ console.log("処理に失敗しました。\n（デバイス認証エラー）\n一度ログアウト→ログインしてから再度お試しください。");
+          showToast("購入に失敗しました（端末認証）。再ログイン後にもう一度お試しください。", "error");
         } else {
-          /* alert hidden */ console.log("処理に失敗しました。\n" + msg);
+          showToast("購入に失敗しました: " + msg, "error");
         }
       }
     };
