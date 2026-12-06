@@ -236,6 +236,7 @@
       ticketIntro: "運営へ引き継ぎます。内容を書いて送信してください。AIが緊急度を自動判定します。",
       ticketSubject: "種別",
       ticketBody: "詳細（必須）",
+      ticketDetailPlaceholder: "詳しい状況や発生した手順をご記入ください",
       ticketSubmit: "チケットを送信",
       ticketCancel: "閉じる",
       ticketSent: "チケットを受け付けました。優先度に応じて確認します。",
@@ -264,6 +265,7 @@
       ticketIntro: "We’ll escalate to staff. Describe the issue — AI will classify urgency automatically.",
       ticketSubject: "Type",
       ticketBody: "Details (required)",
+      ticketDetailPlaceholder: "Describe what happened and the steps to reproduce",
       ticketSubmit: "Submit ticket",
       ticketCancel: "Close",
       ticketSent: "Ticket received. We’ll review by priority.",
@@ -292,6 +294,7 @@
       ticketIntro: "운영으로 전달합니다. 내용을 적어 보내 주세요. AI가 긴급도를 자동 분류합니다.",
       ticketSubject: "유형",
       ticketBody: "상세 내용 (필수)",
+      ticketDetailPlaceholder: "자세한 상황과 재현 절차를 적어 주세요",
       ticketSubmit: "티켓 보내기",
       ticketCancel: "닫기",
       ticketSent: "티켓을 접수했어요. 우선순위에 따라 확인합니다.",
@@ -312,6 +315,8 @@
     open: false,
     messages: [],
     pendingTicketHint: "",
+    originalQuestion: "",
+    chatContext: [],
     forceCategory: "",
     returnTab: "mypage",
     navWasHidden: false,
@@ -614,7 +619,7 @@
               <option value="general">${escapeHtml(tUi("subjects").general)}</option>
             </select>
             <label>${escapeHtml(tUi("ticketBody"))}</label>
-            <textarea rows="4" maxlength="1200" data-ticket-body placeholder="${escapeHtml(msg.seed || "")}"></textarea>
+            <textarea rows="4" maxlength="1200" data-ticket-body value="" placeholder="${escapeHtml(tUi("ticketDetailPlaceholder"))}"></textarea>
             <div class="ai-ticket-actions">
               <button type="button" class="is-ghost" data-ticket-cancel>${escapeHtml(tUi("ticketCancel"))}</button>
               <button type="button" class="is-primary" data-ticket-submit>${escapeHtml(tUi("ticketSubmit"))}</button>
@@ -643,7 +648,7 @@
           renderMessages();
           return;
         }
-        openTicketForm(msg.categoryHint || "", msg.text || state.pendingTicketHint || "");
+        openTicketForm(msg.categoryHint || "");
       });
     });
 
@@ -652,6 +657,10 @@
       const wrap = ticketBubble.closest(".ai-bubble");
       const subject = wrap.querySelector("[data-ticket-subject]");
       const body = wrap.querySelector("[data-ticket-body]");
+      if (body) {
+        body.value = "";
+        body.placeholder = tUi("ticketDetailPlaceholder");
+      }
       if (state.forceCategory === CATEGORY.TAKEDOWN) subject.value = "takedown";
       else if (state.forceCategory === CATEGORY.CRITICAL_BUG) subject.value = "bug";
       else if (state.forceCategory === CATEGORY.FEATURE) subject.value = "feature";
@@ -660,23 +669,44 @@
         renderMessages();
       });
       wrap.querySelector("[data-ticket-submit]")?.addEventListener("click", async () => {
-        await submitSupportTicket(subject.value, String(body.value || "").trim());
+        await submitSupportTicket(subject.value, String(body?.value || "").trim());
       });
-      if (body && !body.value && state.pendingTicketHint) body.value = state.pendingTicketHint.slice(0, 1100);
     }
 
     log.scrollTop = log.scrollHeight;
   }
 
-  function openTicketForm(categoryHint, seedText) {
-    state.forceCategory = categoryHint || detectForceCategory(seedText) || "";
-    state.pendingTicketHint = String(seedText || "").slice(0, 1100);
+  function lastUserQuestion() {
+    for (let i = state.messages.length - 1; i >= 0; i -= 1) {
+      const msg = state.messages[i];
+      if (msg && msg.role === "user" && msg.type !== "ticket") {
+        return String(msg.text || "").slice(0, 500);
+      }
+    }
+    return "";
+  }
+
+  function buildChatContext() {
+    return state.messages
+      .filter((msg) => msg && msg.type !== "ticket" && msg.text)
+      .slice(-12)
+      .map((msg) => ({
+        role: msg.role === "user" ? "user" : "bot",
+        text: String(msg.text || "").slice(0, 800)
+      }));
+  }
+
+  function openTicketForm(categoryHint, contextHint) {
+    const hint = String(contextHint || lastUserQuestion() || "").slice(0, 500);
+    state.forceCategory = categoryHint || detectForceCategory(hint) || "";
+    state.originalQuestion = hint;
+    state.chatContext = buildChatContext();
+    state.pendingTicketHint = "";
     state.messages = state.messages.filter((item) => item.type !== "ticket");
     state.messages.push({
       role: "bot",
       type: "ticket",
-      text: tUi("ticketIntro"),
-      seed: state.pendingTicketHint
+      text: tUi("ticketIntro")
     });
     renderMessages();
   }
@@ -726,12 +756,19 @@
       toast(tUi("needDetail"), "info");
       return;
     }
-    const classified = classifyTicket(body, subject);
+    const classified = classifyTicket(`${state.originalQuestion}\n${body}`, subject);
+    const originalQuestion = String(state.originalQuestion || lastUserQuestion() || "").slice(0, 500);
+    const chatContext = (Array.isArray(state.chatContext) && state.chatContext.length
+      ? state.chatContext
+      : buildChatContext()
+    ).slice(0, 12);
     const payload = {
       userId: window.currentUser.uid,
       userName: String(window.getMyDisplayName?.() || window.currentUser.displayName || "user").slice(0, 80),
       subject: String(subject || "general").slice(0, 40),
       body: body.slice(0, 1200),
+      originalQuestion,
+      chatContext,
       category: classified.category,
       priority: classified.priority,
       status: "open",

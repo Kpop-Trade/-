@@ -1590,6 +1590,12 @@ service cloud.firestore {
         && request.resource.data.body.size() <= 1200
         && request.resource.data.userName is string
         && request.resource.data.userName.size() <= 80
+        && (!('originalQuestion' in request.resource.data)
+          || (request.resource.data.originalQuestion is string
+            && request.resource.data.originalQuestion.size() <= 500))
+        && (!('chatContext' in request.resource.data)
+          || (request.resource.data.chatContext is list
+            && request.resource.data.chatContext.size() <= 12))
         && isDeviceLinked();
       allow update, delete: if isAdmin();
     }
