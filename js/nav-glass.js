@@ -291,10 +291,20 @@
     modal.style.setProperty("background-color", shouldClose ? "rgba(0, 0, 0, 0)" : "rgba(0, 0, 0, 0.18)", "important");
     animationTimer = window.setTimeout(() => {
       animationTimer = 0;
-      if (shouldClose && typeof window.closeDetailModal === "function") {
-        window.closeDetailModal();
-      }
       modal.style.removeProperty("transition");
+      if (shouldClose && typeof window.closeDetailModal === "function") {
+        // Keep the sheet off-screen while hiding. Restoring transform to 0
+        // before/while another transition layer reacts causes a one-frame flash.
+        sheet.style.transition = "none";
+        sheet.style.transform = `translate3d(${cachedWidth}px, 0, 0)`;
+        window.closeDetailModal();
+        modal.style.removeProperty("background-color");
+        originalSheetStyles = null;
+        originalHomeStyles = null;
+        tracking = false;
+        swiping = false;
+        return;
+      }
       restoreStyles();
     }, animationMs + 30);
   }
@@ -408,7 +418,36 @@
   }, true);
 
   const observer = new MutationObserver(() => {
-    if (modal.classList.contains("hidden")) restoreStyles();
+    if (modal.classList.contains("hidden")) {
+      // Do not snap the sheet back to x=0 while hidden; wait until reopen.
+      if (animationTimer) {
+        clearTimeout(animationTimer);
+        animationTimer = 0;
+      }
+      if (frame) {
+        cancelAnimationFrame(frame);
+        frame = 0;
+      }
+      tracking = false;
+      swiping = false;
+      modal.style.removeProperty("background-color");
+      modal.style.removeProperty("transition");
+      if (originalHomeStyles) {
+        originalHomeStyles.forEach(({ element, transform, transition }) => {
+          element.style.transform = transform;
+          element.style.transition = transition;
+        });
+      }
+      originalHomeStyles = null;
+      originalSheetStyles = null;
+      return;
+    }
+    // Reopened: clear any off-screen leftover from the previous swipe-close.
+    sheet.style.removeProperty("transform");
+    sheet.style.removeProperty("transition");
+    sheet.style.removeProperty("border-radius");
+    sheet.style.removeProperty("box-shadow");
+    modal.style.removeProperty("transform");
   });
   observer.observe(modal, { attributes: true, attributeFilter: ["class"] });
 })();

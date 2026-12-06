@@ -199,6 +199,31 @@
     state.closeTimer = window.setTimeout(() => finishClose(el, state), DURATION_MS + 20);
   }
 
+  function markVisibleWithoutSlide(el) {
+    const state = stateFor(el);
+    clearTimeout(state.closeTimer);
+    state.closing = false;
+    state.opening = false;
+    state.visible = true;
+    state.hideWithDisplay = false;
+    el.classList.add("kp-ios-transition-layer");
+    const existingIndex = stack.indexOf(el.id);
+    if (existingIndex !== -1) stack.splice(existingIndex, 1);
+    stack.push(el.id);
+    // Keep the page where the app left it. Re-sliding from 100% after a
+    // custom open/close animation (detail swipe) causes a one-frame flash.
+    setPagePosition(el, "0%", false);
+    state.underlay = null;
+    prepareUnderlay(state);
+  }
+
+  function finalizeHiddenPage(el) {
+    const state = stateFor(el);
+    clearTimeout(state.closeTimer);
+    restoreUnderlay(state, false);
+    finishClose(el, state);
+  }
+
   function syncPage(el) {
     if (!el || !PAGE_IDS.includes(el.id)) return;
     const state = stateFor(el);
@@ -210,9 +235,17 @@
       return;
     }
     if (visible && !state.visible) {
-      openPage(el);
+      // detail-modal has its own hero/swipe animation in nav-glass.js.
+      if (el.id === "detail-modal") markVisibleWithoutSlide(el);
+      else openPage(el);
     } else if (!visible && state.visible) {
-      closePage(el, el.style.display === "none");
+      // detail-modal already ran its own swipe/close animation in nav-glass.js.
+      // Un-hiding it here to re-animate causes a one-frame flash of the post.
+      if (el.id === "detail-modal") {
+        finalizeHiddenPage(el);
+      } else {
+        closePage(el, el.style.display === "none");
+      }
     } else if (
       visible &&
       el.id === "user-profile-modal" &&
@@ -363,7 +396,10 @@
     }
   };
 
-  window.closeDetailModalWithTransition = function () {
-    window.closeDetailModal?.();
-  };
+  // Prefer nav-glass.js animated closer when it already registered one.
+  if (typeof window.closeDetailModalWithTransition !== "function") {
+    window.closeDetailModalWithTransition = function () {
+      window.closeDetailModal?.();
+    };
+  }
 })();
