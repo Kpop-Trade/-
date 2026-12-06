@@ -2,6 +2,7 @@
   "use strict";
 
   const STORE_PREFIX = "kpop-trade-digital-binder-v1:";
+  const INDEX_PREFIX = "kpop-trade-digital-binder-index-v1:";
   const PAGE_SIZE = 9;
   const THEMES = {
     white: { label: "白", background: "#ffffff", accent: "#111827", panel: "#ffffff" },
@@ -16,8 +17,13 @@
     hot: "激求",
     done: "済"
   };
+  const EXCLUDED_LISTING_STATUSES = new Set(["draft", "deleted", "cancelled", "hidden"]);
+  const COUNTED_LISTING_STATUSES = new Set(["active", "sold", "closed", "completed", "traded"]);
   let data = null;
   let storeKey = "";
+  let library = [];
+  let activeBinderId = "";
+  let viewMode = "library";
   let editorDraft = null;
   let listingKind = "give";
   let listingOptions = [];
@@ -52,21 +58,96 @@
     return String(window.currentUser?.uid || "guest");
   }
 
+  function indexKey() {
+    return INDEX_PREFIX + encodeURIComponent(uid());
+  }
+
+  function binderStoreKey(binderId) {
+    return STORE_PREFIX + encodeURIComponent(uid()) + ":" + encodeURIComponent(binderId);
+  }
+
+  function legacyStoreKey() {
+    return STORE_PREFIX + encodeURIComponent(uid());
+  }
+
   function defaultData() {
     return {
+      id: newId(),
       title: `${username()} 交換リスト / 会場手渡し・郵送`,
       group: window.getInitialKpopGroup?.() || "ILLIT",
       theme: "white",
       mode: "give",
       pages: { give: 0, want: 0 },
       pageCounts: { give: 1, want: 1 },
-      lists: { give: [], want: [] }
+      lists: { give: [], want: [] },
+      updatedAt: Date.now()
     };
   }
 
-  function normalizeData(stored) {
+  function countCards(binderData) {
+    const lists = binderData?.lists || {};
+    return (Array.isArray(lists.give) ? lists.give.filter(Boolean).length : 0)
+      + (Array.isArray(lists.want) ? lists.want.filter(Boolean).length : 0);
+  }
+
+  function summarizeBinder(binderData) {
+    return {
+      id: String(binderData.id || newId()),
+      title: String(binderData.title || "無題のバインダー").slice(0, 60),
+      group: window.normalizeKpopGroup?.(binderData.group) || "ILLIT",
+      theme: THEMES[binderData.theme] ? binderData.theme : "white",
+      mode: ["give", "want", "combined"].includes(binderData.mode) ? binderData.mode : "give",
+      cardCount: countCards(binderData),
+      updatedAt: Number(binderData.updatedAt) || Date.now()
+    };
+  }
+
+  function countUnlockListings() {
+    const userId = window.currentUser?.uid;
+    if (!userId) return 0;
+    const posts = Array.isArray(window.allPosts) ? window.allPosts : [];
+    const seen = new Set();
+    let count = 0;
+    posts.forEach((post) => {
+      if (!post || post.userId !== userId || !post.id || seen.has(post.id)) return;
+      const status = String(post.status || "active").toLowerCase();
+      if (EXCLUDED_LISTING_STATUSES.has(status)) return;
+      const completed = Boolean(post.isSold || post.sold) || COUNTED_LISTING_STATUSES.has(status);
+      if (!completed && status !== "active") return;
+      // Ignore empty spam shells that were deleted immediately after create.
+      const hasBody = Boolean(
+        post.give || post.want || post.title || post.description || post.thumb
+        || post.imageUrl || post.photoUrl || (Array.isArray(post.photos) && post.photos.length)
+      );
+      if (!hasBody && !COUNTED_LISTING_STATUSES.has(status) && !(post.isSold || post.sold)) return;
+      seen.add(post.id);
+      count += 1;
+    });
+    return count;
+  }
+
+  function getUnlockState() {
+    const listings = countUnlockListings();
+    let maxBinders = 2;
+    if (listings >= 10) maxBinders = 20;
+    else if (listings >= 5) maxBinders = 10;
+    return {
+      listings,
+      maxBinders,
+      used: library.length,
+      nextTarget: maxBinders === 2 ? 5 : maxBinders === 10 ? 10 : null,
+      nextMax: maxBinders === 2 ? 10 : maxBinders === 10 ? 20 : null
+    };
+  }
+
+  window.getDigitalBinderUnlockState = getUnlockState;
+
+  function normalizeData(stored, preferredId) {
     const fresh = defaultData();
-    if (!stored || typeof stored !== "object") return fresh;
+    if (!stored || typeof stored !== "object") {
+      if (preferredId) fresh.id = preferredId;
+      return fresh;
+    }
     const lists = stored.lists && typeof stored.lists === "object" ? stored.lists : {};
     const pages = stored.pages && typeof stored.pages === "object" ? stored.pages : {};
     const pageCounts = stored.pageCounts && typeof stored.pageCounts === "object" ? stored.pageCounts : {};
@@ -76,6 +157,7 @@
     const give = normalizeList(lists.give);
     const want = normalizeList(lists.want);
     return {
+      id: String(stored.id || preferredId || fresh.id),
       title: typeof stored.title === "string" ? stored.title.slice(0, 60) : fresh.title,
       group: window.normalizeKpopGroup?.(stored.group) || fresh.group,
       theme: THEMES[stored.theme] ? stored.theme : "white",
@@ -91,17 +173,103 @@
       lists: {
         give,
         want
-      }
+      },
+      updatedAt: Number(stored.updatedAt) || Date.now()
     };
   }
 
-  function loadData() {
-    storeKey = STORE_PREFIX + encodeURIComponent(uid());
+  function saveLibraryIndex() {
     try {
-      data = normalizeData(JSON.parse(localStorage.getItem(storeKey) || "null"));
+      localStorage.setItem(indexKey(), JSON.stringify({
+        version: 1,
+        binders: library.map((item) => ({
+          id: item.id,
+          title: item.title,
+          group: item.group,
+          theme: item.theme,
+          mode: item.mode,
+          cardCount: item.cardCount,
+          updatedAt: item.updatedAt
+        }))
+      }));
+    } catch (error) {
+      console.error("Digital binder index could not be saved:", error);
+    }
+  }
+
+  function upsertLibraryEntry(binderData) {
+    const summary = summarizeBinder(binderData);
+    const index = library.findIndex((item) => item.id === summary.id);
+    if (index >= 0) library[index] = summary;
+    else library.push(summary);
+    library.sort((a, b) => (b.updatedAt || 0) - (a.updatedAt || 0));
+    saveLibraryIndex();
+  }
+
+  function removeLibraryEntry(binderId) {
+    library = library.filter((item) => item.id !== binderId);
+    saveLibraryIndex();
+    try { localStorage.removeItem(binderStoreKey(binderId)); } catch (error) {}
+  }
+
+  function migrateLegacyBinder() {
+    const legacy = localStorage.getItem(legacyStoreKey());
+    if (!legacy) return false;
+    try {
+      const migrated = normalizeData(JSON.parse(legacy));
+      localStorage.setItem(binderStoreKey(migrated.id), JSON.stringify(migrated));
+      library = [summarizeBinder(migrated)];
+      saveLibraryIndex();
+      localStorage.removeItem(legacyStoreKey());
+      return true;
+    } catch (error) {
+      console.error("Legacy digital binder migration failed:", error);
+      return false;
+    }
+  }
+
+  function loadLibrary() {
+    library = [];
+    try {
+      const raw = JSON.parse(localStorage.getItem(indexKey()) || "null");
+      if (raw && Array.isArray(raw.binders)) {
+        library = raw.binders
+          .filter((item) => item && item.id)
+          .map((item) => ({
+            id: String(item.id),
+            title: String(item.title || "無題のバインダー").slice(0, 60),
+            group: window.normalizeKpopGroup?.(item.group) || "ILLIT",
+            theme: THEMES[item.theme] ? item.theme : "white",
+            mode: ["give", "want", "combined"].includes(item.mode) ? item.mode : "give",
+            cardCount: Math.max(0, Number(item.cardCount) || 0),
+            updatedAt: Number(item.updatedAt) || Date.now()
+          }))
+          .sort((a, b) => (b.updatedAt || 0) - (a.updatedAt || 0));
+      }
+    } catch (error) {
+      console.error("Digital binder index could not be loaded:", error);
+      library = [];
+    }
+    if (!library.length) migrateLegacyBinder();
+  }
+
+  function loadData(binderId) {
+    const targetId = binderId || activeBinderId || library[0]?.id;
+    if (!targetId) {
+      data = null;
+      activeBinderId = "";
+      storeKey = "";
+      return;
+    }
+    activeBinderId = targetId;
+    storeKey = binderStoreKey(targetId);
+    try {
+      data = normalizeData(JSON.parse(localStorage.getItem(storeKey) || "null"), targetId);
+      data.id = targetId;
     } catch (error) {
       console.error("Digital binder data could not be loaded:", error);
       data = defaultData();
+      data.id = targetId;
       notify("保存済みバインダーを読み込めませんでした。新しいリストを開きます。", "error");
     }
   }
@@ -109,7 +277,10 @@
   function persist() {
     if (!data || !storeKey) return false;
     try {
+      data.id = activeBinderId || data.id || newId();
+      data.updatedAt = Date.now();
       localStorage.setItem(storeKey, JSON.stringify(data));
+      upsertLibraryEntry(data);
       setStatus("自動保存しました");
       return true;
     } catch (error) {
@@ -207,6 +378,69 @@
     </section>`;
   }
 
+  function renderUnlockPanel() {
+    const panel = byId("digital-binder-unlock-panel");
+    if (!panel) return;
+    const state = getUnlockState();
+    const progressMax = state.nextTarget || state.listings || 1;
+    const progressValue = Math.min(progressMax, state.listings);
+    const progressPct = Math.max(4, Math.min(100, Math.round((progressValue / progressMax) * 100)));
+    let badge = "";
+    if (state.maxBinders >= 20) {
+      badge = "👑 最大20枚枠 解放済み！";
+    } else if (state.maxBinders >= 10) {
+      const remain = Math.max(0, state.nextTarget - state.listings);
+      badge = `🎉 10枚枠解放中！あと${remain}個の出品で「最大20枚」に解放！（現在 ${state.listings}/10個）`;
+    } else {
+      const remain = Math.max(0, state.nextTarget - state.listings);
+      badge = `🔒 あと${remain}個の出品で「最大10枚」に解放！（現在 ${state.listings}/5個）`;
+    }
+    panel.innerHTML = `
+      <div class="digital-binder-unlock-top">
+        <strong>作成枠：${state.used} / ${state.maxBinders}枚</strong>
+        <span>${state.listings}個出品中</span>
+      </div>
+      <div class="digital-binder-unlock-bar" aria-hidden="true"><span style="width:${progressPct}%"></span></div>
+      <p class="digital-binder-unlock-badge">${badge}</p>`;
+  }
+
+  function renderLibrary() {
+    loadLibrary();
+    renderUnlockPanel();
+    const list = byId("digital-binder-library-list");
+    if (!list) return;
+    if (!library.length) {
+      list.innerHTML = `<p class="digital-binder-helper">まだバインダーがありません。「＋ 新しいバインダーを作成」から始めましょう。</p>`;
+      return;
+    }
+    list.innerHTML = library.map((item) => `
+      <article class="digital-binder-library-card">
+        <button type="button" class="digital-binder-library-open" data-action="open-binder" data-id="${escapeHtml(item.id)}">
+          <strong>${escapeHtml(item.title || "無題のバインダー")}</strong>
+          <small>${escapeHtml(item.group || "ILLIT")} · ${Number(item.cardCount) || 0}枚</small>
+        </button>
+        <button type="button" class="digital-binder-library-delete" data-action="delete-binder" data-id="${escapeHtml(item.id)}" aria-label="バインダーを削除">削除</button>
+      </article>`).join("");
+  }
+
+  function showLibraryView() {
+    viewMode = "library";
+    byId("digital-binder-library")?.classList.remove("hidden");
+    byId("digital-binder-editor-view")?.classList.add("hidden");
+    const heading = byId("digital-binder-heading");
+    if (heading) heading.textContent = "デジタルバインダー";
+    renderLibrary();
+  }
+
+  function showEditorView() {
+    viewMode = "editor";
+    byId("digital-binder-library")?.classList.add("hidden");
+    byId("digital-binder-editor-view")?.classList.remove("hidden");
+    const heading = byId("digital-binder-heading");
+    if (heading) heading.textContent = data?.title || "バインダー編集";
+    render();
+  }
+
   function render() {
     if (!data) return;
     const title = byId("digital-binder-title");
@@ -229,6 +463,81 @@
       ? renderGridSection("give") + renderGridSection("want")
       : renderGridSection(data.mode);
   }
+
+  function openLimitModal(state) {
+    const modal = byId("digital-binder-limit-modal");
+    const title = byId("digital-binder-limit-title");
+    const body = byId("digital-binder-limit-body");
+    const cta = byId("digital-binder-limit-cta");
+    if (!modal || !title || !body || !cta) return;
+    if (state.maxBinders >= 20) {
+      title.textContent = `バインダー作成枠の上限（20枚）に達しています`;
+      body.textContent = "バインダー作成枠の上限（20枚）に達しています。不要なバインダーを削除すると新しく作成できます。";
+      cta.classList.add("hidden");
+    } else {
+      const remain = Math.max(0, state.nextTarget - state.listings);
+      title.textContent = `バインダー作成枠がいっぱいです（現在 ${state.used}/${state.maxBinders}枚）`;
+      body.textContent = `トレカをあと${remain}個出品すると、バインダー作成枠が「最大${state.nextMax}枚」に解放されます！`;
+      cta.classList.remove("hidden");
+      cta.textContent = "今すぐ出品して枠を解放する";
+    }
+    modal.classList.remove("hidden");
+  }
+
+  window.closeDigitalBinderLimitModal = function () {
+    byId("digital-binder-limit-modal")?.classList.add("hidden");
+  };
+
+  window.goListFromBinderLimit = function () {
+    window.closeDigitalBinderLimitModal();
+    window.closeDigitalBinderPage?.();
+    if (typeof window.openPostTypeSheet === "function") window.openPostTypeSheet();
+    else if (typeof window.switchTab === "function") window.switchTab("post");
+  };
+
+  window.createDigitalBinder = function () {
+    if (!window.currentUser?.uid) {
+      notify("バインダー作成にはログインが必要です", "info");
+      if (typeof window.login === "function") window.login();
+      return;
+    }
+    loadLibrary();
+    const state = getUnlockState();
+    if (state.used >= state.maxBinders) {
+      openLimitModal(state);
+      return;
+    }
+    const binder = defaultData();
+    activeBinderId = binder.id;
+    storeKey = binderStoreKey(binder.id);
+    data = binder;
+    persist();
+    showEditorView();
+    notify("新しいバインダーを作成しました", "success");
+  };
+
+  window.openDigitalBinderById = function (binderId) {
+    if (!binderId) return;
+    loadData(binderId);
+    if (!data) {
+      notify("バインダーを開けませんでした", "error");
+      return;
+    }
+    showEditorView();
+  };
+
+  window.deleteDigitalBinderById = function (binderId) {
+    if (!binderId) return;
+    if (!window.confirm("このバインダーを削除しますか？この操作は取り消せません。")) return;
+    removeLibraryEntry(binderId);
+    if (activeBinderId === binderId) {
+      activeBinderId = "";
+      data = null;
+      storeKey = "";
+    }
+    renderLibrary();
+    notify("バインダーを削除しました", "success");
+  };
 
   function activeKinds() {
     if (data.mode === "combined") return ["give", "want"];
@@ -519,7 +828,8 @@
   function syncBinderToActiveGroup(group) {
     const selected = window.normalizeKpopGroup?.(group) || "";
     if (!selected || selected === "すべて") return;
-    if (!data) loadData();
+    if (viewMode !== "editor") return;
+    if (!data && activeBinderId) loadData(activeBinderId);
     if (!data || data.group === selected) return;
     data.group = selected;
     persist();
@@ -527,6 +837,17 @@
     if (page && !page.classList.contains("hidden")) render();
   }
   window.syncDigitalBinderGroup = syncBinderToActiveGroup;
+
+  window.handleDigitalBinderBack = function () {
+    if (viewMode === "editor") {
+      if (data) persist();
+      byId("digital-binder-editor")?.classList.add("hidden");
+      byId("digital-binder-listing-picker")?.classList.add("hidden");
+      showLibraryView();
+      return;
+    }
+    window.closeDigitalBinderPage();
+  };
 
   window.openDigitalBinderPage = function () {
     const now = Date.now();
@@ -541,10 +862,8 @@
     }
     placeDigitalBinderPage(page);
     try {
-      loadData();
-      const active = window.getKpopCatalogGroup?.() || window.getActiveKpopGroupFilter?.();
-      if (active && active !== "すべて") syncBinderToActiveGroup(active);
-      render();
+      loadLibrary();
+      showLibraryView();
     } catch (error) {
       console.error("[digital-binder] render failed:", error);
       notify("バインダーの表示を準備できませんでしたが、画面を開きます。", "error");
@@ -565,10 +884,12 @@
   window.closeDigitalBinderPage = function () {
     byId("digital-binder-editor")?.classList.add("hidden");
     byId("digital-binder-listing-picker")?.classList.add("hidden");
+    byId("digital-binder-limit-modal")?.classList.add("hidden");
     const page = byId("digital-binder-page");
     if (!page) return;
     page.classList.add("hidden");
     page.setAttribute("aria-hidden", "true");
+    viewMode = "library";
   };
 
   function drawRoundedRect(context, x, y, width, height, radius) {
@@ -805,6 +1126,13 @@
   };
 
   byId("digital-binder-grids")?.addEventListener("click", handleGridClick);
+  byId("digital-binder-library-list")?.addEventListener("click", (event) => {
+    const button = event.target.closest("[data-action]");
+    if (!button) return;
+    const binderId = button.dataset.id;
+    if (button.dataset.action === "open-binder") window.openDigitalBinderById(binderId);
+    if (button.dataset.action === "delete-binder") window.deleteDigitalBinderById(binderId);
+  });
   byId("digital-binder-listings")?.addEventListener("click", (event) => {
     const button = event.target.closest("[data-action='import-listing']");
     if (button) importListing(Number(button.dataset.index));

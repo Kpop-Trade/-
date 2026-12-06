@@ -40,7 +40,7 @@
   <link rel="stylesheet" href="./styles.css?v=20261206-brand-palette">
   <link rel="stylesheet" href="./liquid-glass.css?v=20261206-brand-palette">
   <link rel="stylesheet" href="./mycards-binder.css?v=20261121c">
-  <link rel="stylesheet" href="./digital-binder.css?v=20261206-binder-open">
+  <link rel="stylesheet" href="./digital-binder.css?v=20261206-binder-slots">
   <link rel="stylesheet" href="./kpop-groups.css?v=20261206-single-refresh">
   <link rel="stylesheet" href="./account-settings.css?v=20261206-mypage-layout">
 
@@ -14705,39 +14705,59 @@ function getAiCardVectors() {
   <!-- 譲・求リスト画像プレビュー -->
   <div id="digital-binder-page" class="digital-binder-page hidden" role="dialog" aria-modal="true" aria-labelledby="digital-binder-heading">
     <header class="digital-binder-header">
-      <button type="button" onclick="window.closeDigitalBinderPage()" class="digital-binder-back" aria-label="戻る">←</button>
+      <button type="button" id="digital-binder-back-btn" onclick="window.handleDigitalBinderBack()" class="digital-binder-back" aria-label="戻る">←</button>
       <h1 id="digital-binder-heading">デジタルバインダー</h1>
       <span class="digital-binder-header-spacer" aria-hidden="true"></span>
     </header>
-    <div id="digital-binder-owner" class="digital-binder-owner"></div>
-    <main class="digital-binder-main">
-      <label class="digital-binder-label" for="digital-binder-group">K-POPグループ</label>
-      <select id="digital-binder-group" class="digital-binder-text-input" onchange="window.updateDigitalBinderGroup(this.value)"></select>
-      <label class="digital-binder-label" for="digital-binder-title">画像タイトル</label>
-      <input id="digital-binder-title" class="digital-binder-text-input" maxlength="60" placeholder="〇〇 交換リスト / 会場手渡し・郵送" oninput="window.updateDigitalBinderTitle(this.value)">
-      <div class="digital-binder-section-head">
-        <span class="digital-binder-label">テーマ</span>
-        <span class="digital-binder-helper">保存して次回も使えます</span>
-      </div>
-      <div class="digital-binder-theme-row" role="group" aria-label="背景テーマ">
-        <button type="button" data-theme="white" onclick="window.setDigitalBinderTheme('white')">白</button>
-        <button type="button" data-theme="pink" onclick="window.setDigitalBinderTheme('pink')">ピンク</button>
-        <button type="button" data-theme="lavender" onclick="window.setDigitalBinderTheme('lavender')">ラベンダー</button>
-        <button type="button" data-theme="sky" onclick="window.setDigitalBinderTheme('sky')">スカイ</button>
-        <button type="button" data-theme="mono" onclick="window.setDigitalBinderTheme('mono')">モノトーン</button>
-      </div>
-      <div class="digital-binder-tabs" role="tablist" aria-label="バインダー表示">
-        <button type="button" data-mode="give" onclick="window.setDigitalBinderMode('give')">譲</button>
-        <button type="button" data-mode="want" onclick="window.setDigitalBinderMode('want')">求</button>
-        <button type="button" data-mode="combined" onclick="window.setDigitalBinderMode('combined')">求・譲まとめ</button>
-      </div>
-      <p class="digital-binder-intro">空きポケットに写真を追加。カードをタップすると、枚数・ステータス・内容を編集できます。</p>
-      <div id="digital-binder-grids"></div>
-      <p id="digital-binder-status" class="digital-binder-status" role="status" aria-live="polite"></p>
-    </main>
-    <footer class="digital-binder-footer">
-      <button type="button" onclick="window.exportDigitalBinderImage()">X投稿用の画像を保存する</button>
-    </footer>
+    <section id="digital-binder-library" class="digital-binder-library">
+      <div id="digital-binder-unlock-panel" class="digital-binder-unlock-panel" aria-live="polite"></div>
+      <div id="digital-binder-library-list" class="digital-binder-library-list"></div>
+      <button type="button" id="digital-binder-create-btn" class="digital-binder-create-btn" onclick="window.createDigitalBinder()">＋ 新しいバインダーを作成</button>
+    </section>
+    <div id="digital-binder-editor-view" class="digital-binder-editor-view hidden">
+      <div id="digital-binder-owner" class="digital-binder-owner"></div>
+      <main class="digital-binder-main">
+        <label class="digital-binder-label" for="digital-binder-group">K-POPグループ</label>
+        <select id="digital-binder-group" class="digital-binder-text-input" onchange="window.updateDigitalBinderGroup(this.value)"></select>
+        <label class="digital-binder-label" for="digital-binder-title">画像タイトル</label>
+        <input id="digital-binder-title" class="digital-binder-text-input" maxlength="60" placeholder="〇〇 交換リスト / 会場手渡し・郵送" oninput="window.updateDigitalBinderTitle(this.value)">
+        <div class="digital-binder-section-head">
+          <span class="digital-binder-label">テーマ</span>
+          <span class="digital-binder-helper">保存して次回も使えます</span>
+        </div>
+        <div class="digital-binder-theme-row" role="group" aria-label="背景テーマ">
+          <button type="button" data-theme="white" onclick="window.setDigitalBinderTheme('white')">白</button>
+          <button type="button" data-theme="pink" onclick="window.setDigitalBinderTheme('pink')">ピンク</button>
+          <button type="button" data-theme="lavender" onclick="window.setDigitalBinderTheme('lavender')">ラベンダー</button>
+          <button type="button" data-theme="sky" onclick="window.setDigitalBinderTheme('sky')">スカイ</button>
+          <button type="button" data-theme="mono" onclick="window.setDigitalBinderTheme('mono')">モノトーン</button>
+        </div>
+        <div class="digital-binder-tabs" role="tablist" aria-label="バインダー表示">
+          <button type="button" data-mode="give" onclick="window.setDigitalBinderMode('give')">譲</button>
+          <button type="button" data-mode="want" onclick="window.setDigitalBinderMode('want')">求</button>
+          <button type="button" data-mode="combined" onclick="window.setDigitalBinderMode('combined')">求・譲まとめ</button>
+        </div>
+        <p class="digital-binder-intro">空きポケットに写真を追加。カードをタップすると、枚数・ステータス・内容を編集できます。</p>
+        <div id="digital-binder-grids"></div>
+        <p id="digital-binder-status" class="digital-binder-status" role="status" aria-live="polite"></p>
+      </main>
+      <footer class="digital-binder-footer">
+        <button type="button" onclick="window.exportDigitalBinderImage()">X投稿用の画像を保存する</button>
+      </footer>
+    </div>
+    <div id="digital-binder-limit-modal" class="digital-binder-overlay hidden" data-no-page-swipe onclick="if(event.target===this)window.closeDigitalBinderLimitModal()">
+      <section class="digital-binder-dialog" role="dialog" aria-modal="true" aria-labelledby="digital-binder-limit-title">
+        <div class="digital-binder-dialog-head">
+          <h2 id="digital-binder-limit-title">バインダー作成枠がいっぱいです</h2>
+          <button type="button" onclick="window.closeDigitalBinderLimitModal()" aria-label="閉じる">×</button>
+        </div>
+        <p id="digital-binder-limit-body" class="digital-binder-limit-body"></p>
+        <div class="digital-binder-dialog-actions digital-binder-limit-actions">
+          <button type="button" class="digital-binder-secondary" onclick="window.closeDigitalBinderLimitModal()">閉じる</button>
+          <button type="button" id="digital-binder-limit-cta" class="digital-binder-primary" onclick="window.goListFromBinderLimit()">今すぐ出品して枠を解放する</button>
+        </div>
+      </section>
+    </div>
     <input id="digital-binder-files" type="file" accept="image/*" multiple hidden>
     <div id="digital-binder-editor" class="digital-binder-overlay hidden" data-no-page-swipe onclick="if(event.target===this)window.closeDigitalBinderEditor()">
       <section class="digital-binder-dialog" role="dialog" aria-modal="true" aria-labelledby="digital-binder-editor-title">
@@ -15618,7 +15638,7 @@ function getAiCardVectors() {
 })();
 </script>
 <script src="./js/account-settings.js?v=20261206-group-select"></script>
-<script src="./js/digital-binder.js?v=20261206-group-sync"></script>
+<script src="./js/digital-binder.js?v=20261206-binder-slots"></script>
 <script src="./js/ios-page-transitions.js?v=20261206-detail-swipe-flash"></script>
 </body>
 

@@ -10,8 +10,157 @@
 }
 
 .digital-binder-page.hidden,
-.digital-binder-overlay.hidden {
+.digital-binder-overlay.hidden,
+.digital-binder-library.hidden,
+.digital-binder-editor-view.hidden,
+.digital-binder-dialog-actions .hidden {
   display: none !important;
+}
+
+.digital-binder-library,
+.digital-binder-editor-view {
+  display: flex;
+  flex: 1;
+  flex-direction: column;
+  min-height: 0;
+  overflow: hidden;
+}
+
+.digital-binder-library {
+  gap: 12px;
+  padding: 12px 14px calc(18px + env(safe-area-inset-bottom, 0px));
+  overflow-y: auto;
+  overscroll-behavior: contain;
+  background: linear-gradient(180deg, #fff8fb 0%, #ffffff 42%);
+}
+
+.digital-binder-unlock-panel {
+  padding: 14px;
+  border: 1px solid #f3d5e0;
+  border-radius: 18px;
+  background: rgba(255, 255, 255, .92);
+  box-shadow: 0 8px 24px rgba(222, 88, 124, .08);
+}
+
+.digital-binder-unlock-top {
+  display: flex;
+  align-items: baseline;
+  justify-content: space-between;
+  gap: 10px;
+  color: #6b7280;
+  font-size: 11px;
+  font-weight: 700;
+}
+
+.digital-binder-unlock-top strong {
+  color: #111827;
+  font-size: 15px;
+  font-weight: 900;
+}
+
+.digital-binder-unlock-bar {
+  height: 8px;
+  margin-top: 10px;
+  overflow: hidden;
+  border-radius: 999px;
+  background: #f3e8ee;
+}
+
+.digital-binder-unlock-bar span {
+  display: block;
+  height: 100%;
+  border-radius: inherit;
+  background: linear-gradient(90deg, #de587c, #b8a8e8);
+}
+
+.digital-binder-unlock-badge {
+  margin: 10px 0 0;
+  color: #4b5563;
+  font-size: 12px;
+  font-weight: 700;
+  line-height: 1.45;
+}
+
+.digital-binder-library-list {
+  display: grid;
+  gap: 10px;
+}
+
+.digital-binder-library-card {
+  display: grid;
+  grid-template-columns: 1fr auto;
+  gap: 8px;
+  align-items: stretch;
+  padding: 4px;
+  border: 1px solid #f0e4ea;
+  border-radius: 16px;
+  background: #fff;
+}
+
+.digital-binder-library-open {
+  display: flex;
+  flex-direction: column;
+  align-items: flex-start;
+  gap: 4px;
+  min-height: 64px;
+  padding: 12px 14px;
+  border: 0;
+  border-radius: 12px;
+  background: transparent;
+  color: #111827;
+  text-align: left;
+}
+
+.digital-binder-library-open strong {
+  font-size: 14px;
+  font-weight: 900;
+}
+
+.digital-binder-library-open small {
+  color: #6b7280;
+  font-size: 11px;
+  font-weight: 700;
+}
+
+.digital-binder-library-delete {
+  align-self: center;
+  min-height: 40px;
+  margin-right: 6px;
+  padding: 8px 12px;
+  border: 1px solid #fecaca;
+  border-radius: 12px;
+  background: #fff;
+  color: #b91c1c;
+  font-size: 12px;
+  font-weight: 800;
+}
+
+.digital-binder-create-btn {
+  width: 100%;
+  min-height: 48px;
+  margin-top: auto;
+  border: 0;
+  border-radius: 14px;
+  background: #111827;
+  color: #fff;
+  font-size: 14px;
+  font-weight: 900;
+}
+
+.digital-binder-limit-body {
+  margin: 14px 0 0;
+  color: #4b5563;
+  font-size: 13px;
+  font-weight: 600;
+  line-height: 1.55;
+}
+
+.digital-binder-limit-actions {
+  grid-template-columns: 1fr 1.4fr;
+}
+
+.digital-binder-limit-actions:has(#digital-binder-limit-cta.hidden) {
+  grid-template-columns: 1fr;
 }
 
 .digital-binder-header {
