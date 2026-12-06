@@ -2401,7 +2401,7 @@
   async function createExportBlob() {
     const combined = data.mode === "combined";
     const width = 1080;
-    const headerH = 168;
+    const headerH = 196;
     const footerReserve = 104;
     const sectionLabel = 46;
     const gap = 14;
@@ -2432,26 +2432,28 @@
     drawSoftBlob(context, 180, height - 220, 200, "rgba(222, 88, 124, 0.10)");
 
     context.fillStyle = theme.accent;
-    context.font = "900 40px Quicksand, \"Zen Maru Gothic\", sans-serif";
-    context.fillText("MyBias", 44, 58);
-    drawHeart(context, 188, 40, 18, "rgba(222, 88, 124, 0.95)");
-    context.fillStyle = "rgba(42, 36, 48, 0.62)";
+    context.font = "900 34px Quicksand, \"Zen Maru Gothic\", sans-serif";
+    context.fillText("MyBias", 44, 48);
+    drawHeart(context, 178, 32, 16, "rgba(222, 88, 124, 0.95)");
+
+    // グループ名を上部に大きく表示
+    const groupName = String(data.group || "ILLIT");
+    context.fillStyle = "#2a2430";
+    context.font = "900 54px Quicksand, \"Zen Maru Gothic\", sans-serif";
+    context.fillText(truncateCanvasText(context, groupName, 640), 44, 108);
+    context.fillStyle = "rgba(42, 36, 48, 0.58)";
     context.font = "700 16px \"Zen Maru Gothic\", sans-serif";
-    context.fillText(`@${truncateCanvasText(context, username(), 360)}`, 46, 86);
+    context.fillText(`@${truncateCanvasText(context, username(), 360)}`, 46, 136);
 
     // Top-right: album jacket + QR (QR sits beside jacket)
     await drawTopRightExportBadges(context, width);
 
-    drawRoundedRect(context, 40, 118, width - 80, 42, 21);
+    drawRoundedRect(context, 40, 150, width - 80, 42, 21);
     context.fillStyle = "rgba(255,255,255,0.82)";
     context.fill();
     context.fillStyle = "#2a2430";
     context.font = "800 20px \"Zen Maru Gothic\", sans-serif";
-    context.fillText(truncateCanvasText(context, data.title || "交換リスト", width - 220), 58, 146);
-    context.fillStyle = "rgba(42, 36, 48, 0.5)";
-    context.font = "700 13px Quicksand, sans-serif";
-    context.textAlign = "right";
-    context.fillText(`${data.group || "ILLIT"}`, width - 58, 145);
+    context.fillText(truncateCanvasText(context, data.title || "交換リスト", width - 120), 58, 178);
     context.textAlign = "left";
 
     let missingImages = 0;
