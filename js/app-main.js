@@ -5189,10 +5189,17 @@ window.login = function() { if (typeof window.loginWithGoogle === "function") re
         secondary.textContent = "下書きに保存";
         secondary.dataset.action = "save-draft";
         secondary.onclick = null;
+        secondary.disabled = false;
+        secondary.classList.remove("is-busy", "is-draft-saved");
       }
+      submittingPost = false;
+      processingPhotos = false;
       if (submit) {
         submit.textContent = "出品する";
         submit.className = "flex-1 text-white font-medium py-3 transition";
+        submit.disabled = false;
+        submit.classList.remove("is-busy");
+        submit.style.pointerEvents = "auto";
       }
       const templateButton = document.getElementById("listing-template-button");
       if (templateButton) templateButton.classList.toggle("hidden", !isActualSell);
@@ -6012,7 +6019,10 @@ window.login = function() { if (typeof window.loginWithGoogle === "function") re
         showToast("いまは出品できません", "error");
         return;
       }
-      if (submittingPost) return;
+      if (submittingPost) {
+        showToast("出品処理中です。少し待ってください", "info");
+        return;
+      }
       if (processingPhotos) {
         showToast("写真の準備が終わるまで待ってください", "info");
         return;
@@ -6020,7 +6030,31 @@ window.login = function() { if (typeof window.loginWithGoogle === "function") re
       try { window.ListingFormPerf?.ensureListingFormMounted?.(); } catch (_) {}
       syncListingPostPhotos(liveListingPostPhotos());
       if (window.__listingPostMode) postMode = window.__listingPostMode;
-      if (!(await checkDeviceLock())) return;
+      const submitButtonEarly = document.getElementById("post-submit-btn");
+      if (submitButtonEarly) {
+        submitButtonEarly.disabled = true;
+        submitButtonEarly.innerText = "確認中…";
+      }
+      let deviceOk = false;
+      try {
+        deviceOk = await checkDeviceLock();
+      } catch (lockErr) {
+        console.warn("checkDeviceLock skipped:", lockErr);
+        deviceOk = true;
+      }
+      if (!deviceOk) {
+        if (submitButtonEarly) {
+          submitButtonEarly.disabled = false;
+          submitButtonEarly.innerText = "出品する";
+          submitButtonEarly.classList.remove("is-busy");
+        }
+        return;
+      }
+      if (submitButtonEarly) {
+        submitButtonEarly.disabled = false;
+        submitButtonEarly.innerText = "出品する";
+        submitButtonEarly.classList.remove("is-busy");
+      }
       const isBuy = postMode === "buy";
       const isAlbum = postMode.startsWith("album");
       const isDearlit = postMode.startsWith("dearlit");
