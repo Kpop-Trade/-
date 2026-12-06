@@ -32,7 +32,7 @@
   <script src="https://cdnjs.cloudflare.com/ajax/libs/jszip/3.10.1/jszip.min.js?v=20261121"></script>
 
   <script src="./js/tailwind-config.js?v=20261206-brand-palette"></script>
-  <link rel="stylesheet" href="./styles.css?v=20261206-room-top-actions">
+  <link rel="stylesheet" href="./styles.css?v=20261206-drafts-nav">
   <link rel="stylesheet" href="./liquid-glass.css?v=20261206-brand-palette">
   <link rel="stylesheet" href="./mycards-binder.css?v=20261206-mycards-back">
   <link rel="stylesheet" href="./digital-binder.css?v=20261206-binder-guide">
@@ -2649,8 +2649,8 @@ html.kp-ptr-pulling body {
   </button>
 
   <!-- 下書き一覧 -->
-  <div id="listing-drafts-panel" class="fixed inset-0 modal-backdrop hidden z-[72] flex items-end md:items-center justify-center pb-6 md:pb-0" onclick="if(event.target===this)window.closeListingDraftsPanel()">
-    <div class="liquid-glass-heavy w-full max-w-md rounded-t-[2rem] md:rounded-[2rem] p-5 space-y-4 shadow-2xl max-h-[88vh] overflow-y-auto" onclick="event.stopPropagation()">
+  <div id="listing-drafts-panel" class="fixed inset-0 modal-backdrop hidden z-[1100] flex items-end md:items-center justify-center" style="padding-bottom:calc(12px + env(safe-area-inset-bottom, 0px))" onclick="if(event.target===this)window.closeListingDraftsPanel()">
+    <div class="liquid-glass-heavy w-full max-w-md rounded-t-[2rem] md:rounded-[2rem] p-5 space-y-4 shadow-2xl max-h-[min(88vh,calc(100dvh-24px-env(safe-area-inset-bottom,0px)))] overflow-y-auto" onclick="event.stopPropagation()">
       <div class="flex justify-between items-center border-b border-purple-200/50 pb-3">
         <h3 class="font-bold text-base text-gray-800">下書き</h3>
         <button type="button" onclick="window.closeListingDraftsPanel()" class="text-gray-400 hover:text-gray-600 font-bold text-xl leading-none" aria-label="閉じる">&times;</button>
@@ -2698,6 +2698,10 @@ html.kp-ptr-pulling body {
   </div>
 
 <style id="kpop-pill-nav-style">
+  body:has(#listing-drafts-panel:not(.hidden)) #kpop-bottom-nav,
+  body:has(#post-type-sheet:not(.hidden)) #kpop-bottom-nav {
+    display: none !important;
+  }
   #kpop-bottom-nav {
     position: fixed !important;
     right: 12px !important;
