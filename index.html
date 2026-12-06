@@ -56,7 +56,7 @@
   <link rel="stylesheet" href="./account-settings.css?v=20261206-mypage-layout">
   <link rel="stylesheet" href="./i18n.css?v=20261206-i18n-full">
   <script src="./js/i18n-phrases.js?v=20261206-i18n-full"></script>
-  <script src="./js/i18n.js?v=20261207-collection-public-default"></script>
+  <script src="./js/i18n.js?v=20261207-ai-support"></script>
 
 
 
@@ -2504,7 +2504,7 @@ html.kp-ptr-pulling body {
         <button onclick="openProfileModal('block')" class="w-full liquid-glass-input rounded-2xl p-4 flex items-center justify-between hover:bg-white/70 transition text-left"><span class="font-medium text-sm text-gray-800" data-i18n="mypage.block">🚫 ブロック管理</span><span class="text-gray-400">›</span></button>
         <button onclick="openWalletModal()" class="w-full liquid-glass-input rounded-2xl p-4 flex items-center justify-between hover:bg-white/70 transition text-left"><span class="font-medium text-sm text-gray-800" data-i18n="mypage.wallet">👛 おさいふ・売上管理</span><span class="text-gray-400">›</span></button>
         <button onclick="openFaq()" class="w-full liquid-glass-input rounded-2xl p-4 flex items-center justify-between hover:bg-white/70 transition text-left"><span class="font-medium text-sm text-gray-800" data-i18n="mypage.faq">❓ FAQ</span><span class="text-gray-400">›</span></button>
-        <button onclick="openInquiry()" class="w-full liquid-glass-input rounded-2xl p-4 flex items-center justify-between hover:bg-white/70 transition text-left"><span class="font-medium text-sm text-gray-800" data-i18n="mypage.inquiry">📩 運営に問い合わせ</span><span class="text-gray-400">›</span></button>
+        <button onclick="openInquiry()" class="w-full liquid-glass-input rounded-2xl p-4 flex items-center justify-between hover:bg-white/70 transition text-left"><span class="font-medium text-sm text-gray-800" data-i18n="mypage.inquiry">🎀 お問い合わせ・サポート</span><span class="text-gray-400">›</span></button>
         <button onclick="openTerms(true)" class="w-full liquid-glass-input rounded-2xl p-4 flex items-center justify-between hover:bg-white/70 transition text-left"><span class="font-medium text-sm text-gray-800" data-i18n="mypage.terms">📜 利用規約</span><span class="text-gray-400">›</span></button>
         <button onclick="openPrivacy()" class="w-full liquid-glass-input rounded-2xl p-4 flex items-center justify-between hover:bg-white/70 transition text-left"><span class="font-medium text-sm text-gray-800" data-i18n="mypage.privacy">🔒 プライバシーポリシー</span><span class="text-gray-400">›</span></button>
         <button onclick="logout()" class="w-full bg-white border border-gray-200 text-gray-600 font-medium py-3 rounded-full text-sm" data-i18n="common.logout">ログアウト</button>
@@ -2681,6 +2681,7 @@ html.kp-ptr-pulling body {
         <button onclick="switchAdminTab('stats')" id="admin-tab-stats" class="px-3 py-2 border-b-2 border-transparent text-gray-500 whitespace-nowrap hover:text-purple-600 transition">📊 統計</button>
       <button onclick="switchAdminTab('reports')" id="admin-tab-reports" class="px-3 py-2 border-b-2 border-transparent text-gray-500 whitespace-nowrap hover:text-purple-600 transition">🚨 通報</button>
       <button onclick="switchAdminTab('inquiries')" id="admin-tab-inquiries" class="px-3 py-2 border-b-2 border-transparent text-gray-500 whitespace-nowrap hover:text-purple-600 transition">📩 問合せ</button>
+      <button onclick="switchAdminTab('support')" id="admin-tab-support" class="px-3 py-2 border-b-2 border-transparent text-gray-500 whitespace-nowrap hover:text-purple-600 transition">🎀 AIサポート</button>
       <button onclick="switchAdminTab('users')" id="admin-tab-users" class="px-3 py-2 border-b-2 border-transparent text-gray-500 whitespace-nowrap hover:text-purple-600 transition">👥 ユーザー</button>
       <button onclick="switchAdminTab('posts')" id="admin-tab-posts" class="px-3 py-2 border-b-2 border-transparent text-gray-500 whitespace-nowrap hover:text-purple-600 transition">📦 投稿管理</button>
       <button onclick="switchAdminTab('trades')" id="admin-tab-trades" class="px-3 py-2 border-b-2 border-transparent text-gray-500 whitespace-nowrap hover:text-purple-600 transition">💬 取引監視</button>
@@ -2936,7 +2937,7 @@ html.kp-ptr-pulling body {
     <a href="#" onclick="openTerms(true); return false;" class="underline hover:text-gray-700" data-i18n="footer.terms">利用規約</a>
     <a href="#" onclick="openPrivacy(); return false;" class="underline hover:text-gray-700" data-i18n="footer.privacy">プライバシー</a>
     <a href="#" onclick="openFaq(); return false;" class="underline hover:text-gray-700" data-i18n="footer.faq">FAQ</a>
-    <a href="#" onclick="openInquiry(); return false;" class="underline hover:text-gray-700" data-i18n="mypage.inquiry">📩 運営に問い合わせ</a>
+    <a href="#" onclick="openInquiry(); return false;" class="underline hover:text-gray-700" data-i18n="mypage.inquiry">🎀 お問い合わせ・サポート</a>
     <span class="w-full mt-2 block">MyBias（全K-POPグループ対応の非公式トレカ交流・取引サービス）</span>
   </footer>
 
@@ -4208,7 +4209,8 @@ html.kp-ptr-pulling body {
   <script src="./js/kpop-groups.js?v=20261206-single-refresh"></script>
   <script src="./js/itunes-albums.js?v=20261207-album-jacket"></script>
   <script src="./js/listing-persist.js?v=20261206-listing-points"></script>
-  <script type="module" src="./js/app-main.js?v=20261207-multiselect"></script>
+  <script src="./js/ai-support.js?v=20261207-ai-support"></script>
+  <script type="module" src="./js/app-main.js?v=20261207-ai-support"></script>
   <script type="module" src="./js/guest-login-screen.js?v=20261206-splash-suck"></script>
 
   <div id="xlogin-help-modal" class="hidden fixed inset-0 z-[10040] modal-backdrop items-end sm:items-center justify-center p-3" style="padding-top: max(12px, env(safe-area-inset-top)); padding-bottom: max(12px, env(safe-area-inset-bottom));" onclick="if(event.target===this) closeGoogleLoginHelp()">

@@ -91,7 +91,7 @@
     "mypage.block": { ja: "🚫 ブロック管理", en: "🚫 Blocked users", ko: "🚫 차단 관리" },
     "mypage.wallet": { ja: "👛 おさいふ・売上管理", en: "👛 Wallet & sales", ko: "👛 지갑·매출 관리" },
     "mypage.faq": { ja: "❓ FAQ", en: "❓ FAQ", ko: "❓ FAQ" },
-    "mypage.inquiry": { ja: "📩 運営に問い合わせ", en: "📩 Contact support", ko: "📩 운영진 문의" },
+    "mypage.inquiry": { ja: "🎀 お問い合わせ・サポート", en: "🎀 Contact & Support", ko: "🎀 문의·지원" },
     "mypage.terms": { ja: "📜 利用規約", en: "📜 Terms of Use", ko: "📜 이용약관" },
     "mypage.privacy": { ja: "🔒 プライバシーポリシー", en: "🔒 Privacy Policy", ko: "🔒 개인정보처리방침" },
 

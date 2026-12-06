@@ -1475,12 +1475,19 @@ window.triggerHeartPop = function(button) {
     };
     window.closePrivacy = function() { document.getElementById("privacy-modal").classList.add("hidden"); };
     window.openInquiry = function() {
+      if (typeof window.openAiSupport === "function") {
+        window.openAiSupport();
+        return;
+      }
       if (!currentUser) return /* alert hidden */ console.log("ログインが必要です。");
       document.getElementById("inquiry-body").value = "";
       document.getElementById("inquiry-subject").value = "other";
       document.getElementById("inquiry-modal").classList.remove("hidden");
     };
-    window.closeInquiry = function() { document.getElementById("inquiry-modal").classList.add("hidden"); };
+    window.closeInquiry = function() {
+      if (typeof window.closeAiSupport === "function") window.closeAiSupport();
+      document.getElementById("inquiry-modal")?.classList.add("hidden");
+    };
     window.submitInquiry = async function() {
       if (!currentUser) return;
       const subject = document.getElementById("inquiry-subject").value;
@@ -2149,6 +2156,7 @@ window.triggerHeartPop = function(button) {
       writeStore(window.sessionStorage, did);
       return did;
     }
+    window.getOrCreateDeviceId = getOrCreateDeviceId;
     function isPermissionDeniedError(error) {
       const code = String(error && error.code || "");
       const message = String(error && error.message || "");
@@ -2592,7 +2600,7 @@ window.triggerHeartPop = function(button) {
     let adminTab = "stats";
     let adminSearchQuery = "";
 
-    const ADMIN_ALLOWED_ACTIONS = ["adminSendWarning", "adminSuspendUser", "adminUnsuspendUser", "adminDeletePost", "adminForceCancelTrade", "deleteReportedPost", "markInquiryDone", "copyText", "adminFixLikes", "adminFixAllLikes", "adminReplyUser", "adminOpenUserDetail", "adminHidePost", "adminUnhidePost", "adminBanDevice", "adminUnbanDevice", "adminReplyInquiry", "adminReplyReport"];
+    const ADMIN_ALLOWED_ACTIONS = ["adminSendWarning", "adminSuspendUser", "adminUnsuspendUser", "adminDeletePost", "adminForceCancelTrade", "deleteReportedPost", "markInquiryDone", "markSupportTicketDone", "copyText", "adminFixLikes", "adminFixAllLikes", "adminReplyUser", "adminOpenUserDetail", "adminHidePost", "adminUnhidePost", "adminBanDevice", "adminUnbanDevice", "adminReplyInquiry", "adminReplyReport"];
     window.copyText = function(t) { navigator.clipboard.writeText(String(t || "")).catch(() => {}); };
     document.addEventListener("click", (e) => {
       const b = e.target.closest("[data-act]"); if (!b || !isAdmin()) return;
@@ -2618,7 +2626,7 @@ window.triggerHeartPop = function(button) {
     window.switchAdminTab = function(tab) {
       adminTab = tab;
       adminSearchQuery = "";
-      const tabs = ["reports", "inquiries", "users", "posts", "trades", "stats", "likes", "broadcast", "cards", "logs", "autogo", "rewards"];
+      const tabs = ["reports", "inquiries", "support", "users", "posts", "trades", "stats", "likes", "broadcast", "cards", "logs", "autogo", "rewards"];
       tabs.forEach((k) => {
         const el = document.getElementById("admin-tab-" + k);
         if (el) {
@@ -3153,6 +3161,14 @@ window.triggerHeartPop = function(button) {
               </div>
             </div>`;
           }).join("");
+        }
+        else if (adminTab === "support") {
+          if (typeof window.renderAdminSupportTickets === "function") {
+            await window.renderAdminSupportTickets(el);
+          } else {
+            el.innerHTML = '<p class="text-gray-500 text-center py-6 font-medium">AIサポートモジュール未読込</p>';
+          }
+          return;
         }
                 else if (adminTab === "broadcast") { setTimeout(() => { if (window.loadAdminTopBanners) window.loadAdminTopBanners(); }, 50);
           el.innerHTML = `
@@ -4158,6 +4174,7 @@ window.triggerHeartPop = function(button) {
         ? (String(currentUser.displayName || "").trim() || "匿名ファン")
         : "匿名ファン";
     }
+    window.getMyDisplayName = getMyDisplayName;
     window.refreshCurrentProfileUI = function(firestoreData) {
       if (!currentUser) return;
       if (firestoreData && typeof firestoreData === "object") {
