@@ -46,7 +46,7 @@
   <script src="https://cdnjs.cloudflare.com/ajax/libs/jszip/3.10.1/jszip.min.js?v=20261121"></script>
 
   <script src="./js/tailwind-config.js?v=20261206-brand-palette"></script>
-  <link rel="stylesheet" href="./styles.css?v=20261206-listing-preview-sm">
+  <link rel="stylesheet" href="./styles.css?v=20261206-draft-feedback">
   <link rel="stylesheet" href="./liquid-glass.css?v=20261206-brand-palette">
   <link rel="stylesheet" href="./mycards-binder.css?v=20261206-owner-rank">
   <link rel="stylesheet" href="./digital-binder.css?v=20261206-binder-hub">
@@ -1952,7 +1952,7 @@ html.kp-ptr-pulling body {
   </div>
 
 
-  <div id="toast-container" class="fixed top-20 left-1/2 -translate-x-1/2 z-[110] space-y-2 w-[92%] max-w-sm pointer-events-none"></div>
+  <div id="toast-container" class="fixed top-20 left-1/2 -translate-x-1/2 z-[12050] space-y-2 w-[92%] max-w-sm pointer-events-none"></div>
   <header class="kp-market-header lg-header" style="position:fixed;top:0;left:0;right:0;z-index:1000">
     <div class="kp-market-header-inner">
       <div id="header-searchbar">
@@ -4151,7 +4151,7 @@ html.kp-ptr-pulling body {
   <script src="./js/mycards-binder.js?v=20261121"></script>
   <script src="./js/kpop-groups.js?v=20261206-single-refresh"></script>
   <script src="./js/itunes-albums.js?v=20261206-catalog-merge"></script>
-  <script type="module" src="./js/app-main.js?v=20261206-listing-perf"></script>
+  <script type="module" src="./js/app-main.js?v=20261206-draft-feedback"></script>
   <script type="module" src="./js/guest-login-screen.js?v=20261206-splash-suck"></script>
 
   <div id="xlogin-help-modal" class="hidden fixed inset-0 z-[10040] modal-backdrop items-end sm:items-center justify-center p-3" style="padding-top: max(12px, env(safe-area-inset-top)); padding-bottom: max(12px, env(safe-area-inset-bottom));" onclick="if(event.target===this) closeGoogleLoginHelp()">
@@ -7979,7 +7979,18 @@ window.ILLIT_CARD_ALBUMS = ILLIT_CARD_ALBUMS;
           localStorage.setItem(key, JSON.stringify(drafts.slice(0, 20)));
           localStorage.setItem("illit_listing_draft_v2", JSON.stringify(draft));
           window.__editingListingDraftId = draft.id;
-          if (typeof window.showToast === "function") window.showToast("下書きを保存しました", "success");
+          const secondary = document.getElementById("post-secondary-btn");
+          if (secondary) {
+            secondary.classList.add("is-draft-saved");
+            secondary.textContent = "✅ 保存しました";
+            setTimeout(() => {
+              secondary.classList.remove("is-draft-saved");
+              if (secondary.dataset.action === "save-draft") secondary.textContent = "下書きに保存";
+            }, 1800);
+          }
+          if (typeof window.showToast === "function") {
+            window.showToast("下書きを保存しました。出品タブの「下書き」から再開できます", "success");
+          }
           if (typeof window.renderSellTab === "function") window.renderSellTab();
         } catch (error) {
           console.error("Listing draft save failed:", error);

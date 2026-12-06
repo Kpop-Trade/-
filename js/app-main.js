@@ -5252,6 +5252,44 @@ window.login = function() { if (typeof window.loginWithGoogle === "function") re
       if (typeof window.syncSellPaymentFields === "function") window.syncSellPaymentFields();
     }
 
+    function flashDraftSaveSuccess() {
+      const secondary = document.getElementById("post-secondary-btn");
+      const actions = document.getElementById("post-modal-actions");
+      let banner = document.getElementById("draft-save-feedback");
+      if (!banner && actions) {
+        banner = document.createElement("div");
+        banner.id = "draft-save-feedback";
+        actions.parentElement?.insertBefore(banner, actions);
+      }
+      if (banner) {
+        banner.className = "draft-save-feedback";
+        banner.setAttribute("role", "status");
+        banner.setAttribute("aria-live", "polite");
+        banner.innerHTML = '<span class="draft-save-feedback__icon" aria-hidden="true">✓</span><span>下書きを保存しました。出品タブの「下書き」から再開できます</span>';
+        banner.hidden = false;
+        clearTimeout(banner._hideTimer);
+        banner._hideTimer = setTimeout(() => {
+          banner.hidden = true;
+        }, 4200);
+      }
+      if (secondary) {
+        const prevText = secondary.textContent;
+        const prevAction = secondary.dataset.action || "save-draft";
+        secondary.dataset.action = prevAction;
+        secondary.classList.add("is-draft-saved");
+        secondary.textContent = "✅ 保存しました";
+        secondary.disabled = true;
+        clearTimeout(secondary._draftFlashTimer);
+        secondary._draftFlashTimer = setTimeout(() => {
+          secondary.disabled = false;
+          secondary.classList.remove("is-draft-saved");
+          if (secondary.dataset.action === "save-draft") secondary.textContent = "下書きに保存";
+          else secondary.textContent = prevText;
+        }, 1800);
+      }
+      try { window.triggerHaptic?.("light"); } catch (_) {}
+    }
+
     window.saveListingDraft = function() {
       try {
         const draft = collectListingDraftFromForm(window.__editingListingDraftId);
@@ -5263,8 +5301,12 @@ window.login = function() { if (typeof window.loginWithGoogle === "function") re
         drafts.unshift(draft);
         writeListingDrafts(drafts);
         window.__editingListingDraftId = draft.id;
-        if (typeof window.showToast === "function") window.showToast("下書きを保存しました", "success");
-        else console.log("下書きを保存しました");
+        flashDraftSaveSuccess();
+        if (typeof window.showToast === "function") {
+          window.showToast("下書きを保存しました。出品タブの「下書き」から再開できます", "success");
+        } else {
+          console.log("下書きを保存しました");
+        }
         if (typeof window.renderSellTab === "function") window.renderSellTab();
         return true;
       } catch (e) {
@@ -5423,9 +5465,13 @@ window.login = function() { if (typeof window.loginWithGoogle === "function") re
       }
       const secondary = document.getElementById("post-secondary-btn");
       if (secondary) {
+        secondary.disabled = false;
+        secondary.classList.remove("is-draft-saved");
         secondary.textContent = "キャンセル";
         secondary.dataset.action = "close";
       }
+      const draftFeedback = document.getElementById("draft-save-feedback");
+      if (draftFeedback) draftFeedback.hidden = true;
       window.__editingListingDraftId = "";
       selectedPostCard = null;
       const returnTab = postModalReturnTab;

@@ -1857,6 +1857,45 @@ body {
   font-weight: 700;
   box-shadow: none !important;
 }
+#post-modal #post-secondary-btn.is-draft-saved,
+#post-modal.post-modal--listing #post-secondary-btn.is-draft-saved {
+  border-color: #16a34a !important;
+  background: #ecfdf5 !important;
+  color: #15803d !important;
+}
+.draft-save-feedback {
+  display: flex;
+  align-items: flex-start;
+  gap: 8px;
+  margin: 0 16px 10px;
+  padding: 10px 12px;
+  border-radius: 12px;
+  border: 1px solid #86efac;
+  background: #f0fdf4;
+  color: #166534;
+  font-size: 12px;
+  font-weight: 700;
+  line-height: 1.45;
+}
+.draft-save-feedback[hidden] {
+  display: none !important;
+}
+.draft-save-feedback__icon {
+  flex-shrink: 0;
+  width: 20px;
+  height: 20px;
+  border-radius: 999px;
+  background: #16a34a;
+  color: #fff;
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  font-size: 12px;
+  line-height: 1;
+}
+#toast-container {
+  z-index: 12050 !important;
+}
 #post-modal.post-modal--listing #post-submit-btn {
   flex: 1.15;
   border-radius: 10px !important;
