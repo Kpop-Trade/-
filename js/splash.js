@@ -7,8 +7,8 @@
   var finished = false;
   // cutout people + cards forward → fade
   var PEEK_MS = 700;
-  var FADE_MS = 2500;
-  var HIDE_MS = 3000;
+  var FADE_MS = 2600;
+  var HIDE_MS = 3100;
 
   function prefersReducedMotion() {
     try {
