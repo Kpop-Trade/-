@@ -3106,14 +3106,8 @@ html.kp-ptr-pulling body {
       </div>
       <div class="space-y-2 text-xs">
         <div>
-          <label class="block font-medium text-gray-700 mb-1" for="add-card-image">トレカ画像</label>
-          <input type="file" id="add-card-image" accept="image/*" class="liquid-glass-input w-full rounded-xl p-2" onchange="window.prepareCustomCardImage(this)">
-          <img id="add-card-image-preview" class="hidden mt-2 h-32 w-full rounded-xl border border-gray-200 bg-white object-contain" alt="選択したトレカ画像のプレビュー">
-          <p id="add-card-image-status" class="mt-1 text-[10px] text-gray-500">画像は圧縮して本人専用の領域に保存されます。</p>
-        </div>
-        <div>
           <label class="block font-medium text-gray-700 mb-1" for="add-card-kpop-group">K-POPグループ</label>
-          <select id="add-card-kpop-group" data-kpop-group-select class="liquid-glass-input w-full rounded-xl p-2.5" onchange="window.updateCustomCardMembers(this.value); window.refreshAddCardItunesAlbums && window.refreshAddCardItunesAlbums(this.value)"></select>
+          <select id="add-card-kpop-group" data-kpop-group-select class="liquid-glass-input w-full rounded-xl p-2.5" onchange="window.updateCustomCardMembers(this.value); window.refreshAddCardItunesAlbums && window.refreshAddCardItunesAlbums(this.value); window.refreshAddCardSuggestions && window.refreshAddCardSuggestions()"></select>
         </div>
         <div>
           <label class="block font-medium text-gray-700 mb-1">公式アルバムジャケット</label>
@@ -3121,34 +3115,74 @@ html.kp-ptr-pulling body {
           <p class="mt-1 text-[10px] text-gray-500">ジャケットをタップするとアルバム名が自動入力されます（手入力も可）</p>
         </div>
         <div>
-          <label class="block font-medium text-gray-700 mb-1" for="add-card-album">アルバム／カテゴリ</label>
-          <select id="add-card-album" class="liquid-glass-input w-full rounded-xl p-2.5"></select>
+          <label class="block font-medium text-gray-700 mb-1" for="add-card-album">アルバム・リリース</label>
+          <select id="add-card-album" class="liquid-glass-input w-full rounded-xl p-2.5" onchange="window.refreshAddCardSuggestions && window.refreshAddCardSuggestions()"></select>
         </div>
         <div>
-          <label class="block font-medium text-gray-700 mb-1" for="add-card-series">アルバム・シリーズ／特典種別</label>
-          <input type="text" id="add-card-series" maxlength="80" placeholder="例：店舗特典、ラキドロ、ライブ・ペンミ" class="liquid-glass-input w-full rounded-xl p-2.5">
+          <label class="block font-medium text-gray-700 mb-1" for="add-card-category">種別（封入 / 店舗特典 / ラキドロ 等）</label>
+          <select id="add-card-category" class="liquid-glass-input w-full rounded-xl p-2.5" onchange="window.refreshAddCardSuggestions && window.refreshAddCardSuggestions()">
+            <option value="enclosed">封入</option>
+            <option value="store">店舗特典</option>
+            <option value="lucky_draw">ラキドロ</option>
+            <option value="pob">POB</option>
+            <option value="event">イベント・ライブ</option>
+            <option value="other">その他</option>
+          </select>
         </div>
         <div>
-          <label class="block font-medium text-gray-700 mb-1" for="add-card-name">カード名・特典名</label>
-          <input type="text" id="add-card-name" maxlength="60" placeholder="例：ウォンヒ サイン入りPOB" class="liquid-glass-input w-full rounded-xl p-2.5">
+          <label class="block font-medium text-gray-700 mb-1" for="add-card-series">アルバム・シリーズ／特典種別メモ</label>
+          <input type="text" id="add-card-series" maxlength="80" placeholder="例：店舗特典、ラキドロ、ライブ・ペンミ" class="liquid-glass-input w-full rounded-xl p-2.5" oninput="window.refreshAddCardSuggestions && window.refreshAddCardSuggestions()">
         </div>
         <div>
           <label class="block font-medium text-gray-700 mb-1" for="add-card-member">メンバー（選択または自由入力）</label>
           <div id="add-card-member-options" class="binder-chip-row"></div>
-          <input type="text" id="add-card-member" maxlength="40" placeholder="メンバー名を入力（任意）" class="liquid-glass-input w-full rounded-xl p-2.5">
+          <input type="text" id="add-card-member" maxlength="40" placeholder="メンバー名を入力（任意）" class="liquid-glass-input w-full rounded-xl p-2.5" oninput="window.refreshAddCardSuggestions && window.refreshAddCardSuggestions()">
         </div>
-        <div>
-          <label class="block font-medium text-gray-700 mb-1" for="add-card-status">ステータス</label>
-          <select id="add-card-status" class="liquid-glass-input w-full rounded-xl p-2.5">
-            <option value="owned">所持済み（Myトレカ）</option>
-            <option value="want">求（ウィッシュリスト）</option>
-            <option value="trade">譲（ダブり・交換可）</option>
-          </select>
+        <div id="add-card-suggestions" class="hidden space-y-2 rounded-2xl border border-[#FCD5E2] bg-[#FFF7FA] p-2.5" aria-live="polite">
+          <div class="text-[11px] font-bold text-gray-800">同じ組み合わせの既存カード</div>
+          <p id="add-card-suggestions-hint" class="text-[10px] text-gray-500 leading-relaxed">重複登録を防ぐため、先に図鑑の既存カードを確認してください。</p>
+          <div id="add-card-suggestions-list" class="space-y-2 max-h-52 overflow-y-auto"></div>
+        </div>
+        <button type="button" id="add-card-show-new-btn" onclick="window.showAddCardNewRegisterPanel && window.showAddCardNewRegisterPanel()" class="hidden w-full rounded-full border border-dashed border-indigo-300 bg-white py-2.5 text-[12px] font-bold text-indigo-700">＋ 新しいトレカとして新規登録する</button>
+        <div id="add-card-new-panel" class="hidden space-y-2 border-t border-purple-100 pt-2">
+          <div>
+            <label class="block font-medium text-gray-700 mb-1" for="add-card-image">トレカ画像</label>
+            <input type="file" id="add-card-image" accept="image/*" class="liquid-glass-input w-full rounded-xl p-2" onchange="window.prepareCustomCardImage(this)">
+            <img id="add-card-image-preview" class="hidden mt-2 h-32 w-full rounded-xl border border-gray-200 bg-white object-contain" alt="選択したトレカ画像のプレビュー">
+            <p id="add-card-image-status" class="mt-1 text-[10px] text-gray-500">画像は圧縮して本人専用の領域に保存されます。</p>
+          </div>
+          <div>
+            <label class="block font-medium text-gray-700 mb-1" for="add-card-name">カード名・特典名</label>
+            <input type="text" id="add-card-name" maxlength="60" placeholder="例：ウォンヒ サイン入りPOB" class="liquid-glass-input w-full rounded-xl p-2.5">
+          </div>
+          <div>
+            <label class="block font-medium text-gray-700 mb-1" for="add-card-status">ステータス</label>
+            <select id="add-card-status" class="liquid-glass-input w-full rounded-xl p-2.5">
+              <option value="owned">所持済み（Myトレカ）</option>
+              <option value="want">求（ウィッシュリスト）</option>
+              <option value="trade">譲（ダブり・交換可）</option>
+            </select>
+          </div>
         </div>
       </div>
       <div class="flex gap-2">
         <button onclick="closeAddCustomCard()" class="flex-1 bg-white/60 text-gray-700 border border-white font-medium py-2.5 rounded-full text-sm">キャンセル</button>
-        <button onclick="submitAddCustomCard()" class="flex-1 bg-gradient-to-r from-illit-purple to-illit-accent text-white font-medium py-2.5 rounded-full text-sm">追加</button>
+        <button id="add-card-submit-btn" onclick="submitAddCustomCard()" class="hidden flex-1 bg-gradient-to-r from-illit-purple to-illit-accent text-white font-medium py-2.5 rounded-full text-sm">追加</button>
+      </div>
+    </div>
+  </div>
+
+  <div id="admin-merge-modal" class="fixed inset-0 modal-backdrop hidden z-[120] flex items-center justify-center p-4">
+    <div class="liquid-glass-heavy w-full max-w-md rounded-[1.75rem] p-5 space-y-3 shadow-2xl">
+      <div class="flex items-start justify-between gap-2">
+        <h3 class="font-bold text-sm text-gray-900">🔗 重複カードを統合（マージ）</h3>
+        <button type="button" onclick="window.closeAdminMergeModal && window.closeAdminMergeModal()" class="text-gray-400 font-bold text-xl leading-none" aria-label="閉じる">&times;</button>
+      </div>
+      <p class="text-[11px] leading-relaxed text-gray-600">「統合元」の所持者データ・ウィッシュ・ウォッチ・出品参照をすべて「統合先」に引き継ぎ、重複カードを削除します。</p>
+      <div id="admin-merge-summary" class="space-y-2 text-xs"></div>
+      <div class="flex gap-2">
+        <button type="button" onclick="window.closeAdminMergeModal && window.closeAdminMergeModal()" class="flex-1 rounded-full border border-white bg-white/70 py-2.5 text-sm font-bold text-gray-700">キャンセル</button>
+        <button type="button" id="admin-merge-confirm-btn" onclick="window.confirmAdminMergeCards && window.confirmAdminMergeCards()" class="flex-1 rounded-full bg-gradient-to-r from-teal-500 to-cyan-500 py-2.5 text-sm font-bold text-white">統合する</button>
       </div>
     </div>
   </div>
@@ -4113,8 +4147,8 @@ html.kp-ptr-pulling body {
 
   <script src="./js/mycards-binder.js?v=20261121"></script>
   <script src="./js/kpop-groups.js?v=20261206-single-refresh"></script>
-  <script src="./js/itunes-albums.js?v=20261206-album-filter-fix"></script>
-  <script type="module" src="./js/app-main.js?v=20261206-i18n"></script>
+  <script src="./js/itunes-albums.js?v=20261206-catalog-merge"></script>
+  <script type="module" src="./js/app-main.js?v=20261206-catalog-merge"></script>
   <script type="module" src="./js/guest-login-screen.js?v=20261206-splash-suck"></script>
 
   <div id="xlogin-help-modal" class="hidden fixed inset-0 z-[10040] modal-backdrop items-end sm:items-center justify-center p-3" style="padding-top: max(12px, env(safe-area-inset-top)); padding-bottom: max(12px, env(safe-area-inset-bottom));" onclick="if(event.target===this) closeGoogleLoginHelp()">

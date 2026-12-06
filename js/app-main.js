@@ -86,7 +86,8 @@ function ensureMyPageLoginButton(user) {
       adminCreatePresentCampaign: httpsCallable(getFunctions(app, "asia-northeast1"), "adminCreatePresentCampaign"),
       adminUploadPresentCampaignImage: httpsCallable(getFunctions(app, "asia-northeast1"), "adminUploadPresentCampaignImage", { timeout: 120000 }),
       sendTestPush: httpsCallable(getFunctions(app, "asia-northeast1"), "sendTestPush"),
-      registerBinderExportCard: httpsCallable(getFunctions(app, "asia-northeast1"), "registerBinderExportCard", { timeout: 120000 })
+      registerBinderExportCard: httpsCallable(getFunctions(app, "asia-northeast1"), "registerBinderExportCard", { timeout: 120000 }),
+      mergeCatalogCards: httpsCallable(getFunctions(app, "asia-northeast1"), "mergeCatalogCards", { timeout: 540000 })
     };
 window.__autoGoRefs = {
   app, auth,
@@ -300,8 +301,48 @@ const ILLIT_CARD_ALBUMS = [
 ];
 window.ILLIT_CARD_ALBUMS = ILLIT_CARD_ALBUMS;
 
-
-
+    const CARD_CATEGORIES = [
+      { id: "enclosed", name: "封入" },
+      { id: "store", name: "店舗特典" },
+      { id: "lucky_draw", name: "ラキドロ" },
+      { id: "pob", name: "POB" },
+      { id: "event", name: "イベント・ライブ" },
+      { id: "other", name: "その他" }
+    ];
+    window.CARD_CATEGORIES = CARD_CATEGORIES;
+    function normalizeMemberKey(member) {
+      return String(member || "").split(/[\s(（]/)[0].trim().toLowerCase();
+    }
+    function normalizeCategoryKey(category) {
+      const raw = String(category || "").trim().toLowerCase();
+      if (!raw) return "other";
+      if (CARD_CATEGORIES.some((item) => item.id === raw)) return raw;
+      if (/ラキドロ|lucky/.test(raw)) return "lucky_draw";
+      if (/pob|ポブ/.test(raw)) return "pob";
+      if (/店舗|store|특전/.test(raw)) return "store";
+      if (/封入|enclosed|album/.test(raw)) return "enclosed";
+      if (/イベント|ライブ|event|penmi|ペンミ/.test(raw)) return "event";
+      return "other";
+    }
+    function inferCardCategory(card) {
+      if (!card) return "other";
+      if (card.category) return normalizeCategoryKey(card.category);
+      const blob = `${card.series || ""} ${card.name || ""} ${card.albumName || ""}`;
+      return normalizeCategoryKey(blob);
+    }
+    function cardUniquenessParts(card) {
+      const groupId = window.normalizeKpopGroup?.(card?.kpopGroup || card?.groupId || card?.group || "ILLIT") || "ILLIT";
+      const memberId = normalizeMemberKey(card?.member);
+      const albumId = String(card?.albumId || "other").trim() || "other";
+      const category = inferCardCategory(card);
+      return { groupId, memberId, albumId, category };
+    }
+    function cardUniquenessKey(parts) {
+      const p = parts || {};
+      return [p.groupId || "ILLIT", p.memberId || "", p.albumId || "other", p.category || "other"].join("|");
+    }
+    window.cardUniquenessKey = cardUniquenessKey;
+    window.inferCardCategory = inferCardCategory;
 
     const CARD_STATUS = { owned: "所持", none: "未所持", want: "欲しい", trade: "譲" };
     const CARD_STATUS_CLASS = {
@@ -494,6 +535,9 @@ function postsEmptyHtml(msg, hint, extraClass = "") {
     let adminCardsAlbum = "srm";
     let adminCardsMember = "ALL"; // 管理画面のメンバー絞り込み
     let adminSelectedCardIds = new Set(); // 管理画面の複数選択削除用
+    let adminMergeMode = false;
+    let adminMergeKeepId = "";
+    let adminMergeSourceId = "";
 
     function getAlbumCoverUrl(albumId) {
       const id = String(albumId || "").trim();
@@ -14935,6 +14979,14 @@ window.openAzukariApp = function() {
           <button type="button" onclick="adminDeduplicateExactIds()" class="w-full bg-rose-50 border border-rose-200 text-rose-900 text-xs font-bold py-2.5 rounded-full hover:bg-rose-100 transition shadow-sm">
             🆔 全く同じIDの重複を削除
           </button>
+          <button type="button" onclick="window.toggleAdminMergeMode && window.toggleAdminMergeMode()" class="w-full ${adminMergeMode ? "bg-teal-600 text-white" : "bg-teal-50 border border-teal-200 text-teal-900"} text-xs font-bold py-2.5 rounded-full hover:opacity-95 transition shadow-sm">
+            🔗 重複統合（マージ）${adminMergeMode ? "：選択中" : ""}
+          </button>
+          ${adminMergeMode ? `<div class="rounded-xl border border-teal-200 bg-white/90 px-3 py-2 text-[11px] text-teal-900 leading-relaxed">
+            ① 残したいカードの「統合先にする」→ ② 消したいカードの「統合元にする」の順で選ぶと確認モーダルが開きます。<br>
+            統合先: <b>${adminMergeKeepId ? escapeHtml(adminMergeKeepId) : "未選択"}</b> ／ 統合元: <b>${adminMergeSourceId ? escapeHtml(adminMergeSourceId) : "未選択"}</b>
+            <button type="button" class="ml-2 underline" onclick="window.resetAdminMergeSelection && window.resetAdminMergeSelection()">リセット</button>
+          </div>` : ""}
         </div>
         <div class="liquid-glass rounded-2xl p-3 mb-3 space-y-2.5 border border-indigo-200/60 bg-gradient-to-br from-indigo-50/80 to-purple-50/80">
           <div class="flex items-center justify-between">
@@ -15110,14 +15162,18 @@ window.openAzukariApp = function() {
                 <div class="text-[10px] text-gray-500">${c.member ? escapeHtml(c.member) : "—"} · <span class="text-gray-400">ID:</span> <span class="font-mono text-[9px]">${escapeHtml(c.id)}</span> · <span class="${photo ? "text-green-600" : "text-pink-600"}">${photo ? "写真あり" : "写真なし"}</span></div>
               </div>
               <div class="flex flex-col gap-1 shrink-0">
-                ${isStatic ? `<span class="text-[9px] text-gray-400">静的配信中</span>` : `
+                ${adminMergeMode ? `
+                  <button type="button" onclick="window.pickAdminMergeCard('${escapeHtml(c.id)}', 'keep')" class="text-[10px] font-bold ${adminMergeKeepId === c.id ? "bg-teal-600 text-white" : "bg-teal-50 text-teal-800 border border-teal-200"} px-2.5 py-1.5 rounded-full">統合先${adminMergeKeepId === c.id ? " ✓" : ""}</button>
+                  <button type="button" onclick="window.pickAdminMergeCard('${escapeHtml(c.id)}', 'source')" class="text-[10px] font-bold ${adminMergeSourceId === c.id ? "bg-rose-600 text-white" : "bg-rose-50 text-rose-800 border border-rose-200"} px-2.5 py-1.5 rounded-full">統合元${adminMergeSourceId === c.id ? " ✓" : ""}</button>
+                ` : (isStatic ? `<span class="text-[9px] text-gray-400">静的配信中</span>` : `
                   <label class="bg-illit-purple/90 text-white text-[10px] font-bold px-2.5 py-1.5 rounded-full cursor-pointer hover:opacity-90 text-center">
                     ${photo ? "差し替え" : "写真登録"}
                     <input type="file" accept="image/*" class="hidden" onchange="adminUploadCardPhoto('${escapeHtml(c.id)}', this)">
                   </label>
                   ${photo ? `<button onclick="adminDeleteCardPhoto('${escapeHtml(c.id)}')" class="text-[10px] text-red-500 underline">写真削除</button>` : ""}
                   ${isAdminCard ? `<button onclick="adminDeleteCatalogCard('${escapeHtml(c.id)}')" class="text-[10px] text-red-600 underline">カード削除</button>` : ""}
-                `}
+                  ${isAdmin() ? `<button type="button" onclick="window.startAdminMergeFromCard('${escapeHtml(c.id)}')" class="text-[10px] text-teal-700 underline">🔗 重複統合</button>` : ""}
+                `)}
               </div>
             </div>`;
           }).join("") || '<p class="text-xs text-gray-500 text-center py-4">カードがありません</p>'}
@@ -17578,6 +17634,140 @@ window.buildAndDownloadCardPackZip = async function() {
         if (typeof renderMyCardsList === "function") renderMyCardsList();
       }
     };
+    window.toggleAdminMergeMode = function() {
+      if (!isAdmin()) {
+        showToast("管理者のみ利用できます", "error");
+        return;
+      }
+      adminMergeMode = !adminMergeMode;
+      if (!adminMergeMode) {
+        adminMergeKeepId = "";
+        adminMergeSourceId = "";
+      }
+      const again = document.getElementById("admin-content");
+      if (again && adminTab === "cards") renderAdminCardsPanel(again);
+    };
+    window.resetAdminMergeSelection = function() {
+      adminMergeKeepId = "";
+      adminMergeSourceId = "";
+      const again = document.getElementById("admin-content");
+      if (again && adminTab === "cards") renderAdminCardsPanel(again);
+    };
+    window.startAdminMergeFromCard = function(cardId) {
+      adminMergeMode = true;
+      adminMergeKeepId = String(cardId || "");
+      adminMergeSourceId = "";
+      const again = document.getElementById("admin-content");
+      if (again && adminTab === "cards") renderAdminCardsPanel(again);
+      showToast("統合先を選びました。次に統合元（消すカード）を選んでください", "info");
+    };
+    window.pickAdminMergeCard = function(cardId, role) {
+      const id = String(cardId || "");
+      if (!id) return;
+      if (role === "keep") {
+        if (adminMergeSourceId === id) adminMergeSourceId = "";
+        adminMergeKeepId = id;
+      } else {
+        if (adminMergeKeepId === id) {
+          showToast("統合先と同じカードは統合元にできません", "error");
+          return;
+        }
+        adminMergeSourceId = id;
+      }
+      const again = document.getElementById("admin-content");
+      if (again && adminTab === "cards") renderAdminCardsPanel(again);
+      if (adminMergeKeepId && adminMergeSourceId) window.openAdminMergeModal?.();
+    };
+    window.closeAdminMergeModal = function() {
+      document.getElementById("admin-merge-modal")?.classList.add("hidden");
+    };
+    window.openAdminMergeModal = function() {
+      if (!adminMergeKeepId || !adminMergeSourceId) return;
+      const keep = findCardById(adminMergeKeepId)?.card;
+      const source = findCardById(adminMergeSourceId)?.card;
+      const summary = document.getElementById("admin-merge-summary");
+      if (summary) {
+        const row = (label, card, id) => {
+          const photo = getCardPhoto(id) || "";
+          return `<div class="rounded-xl border border-white bg-white/85 p-2.5">
+            <div class="text-[10px] font-bold text-gray-500 mb-1">${label}</div>
+            <div class="flex items-center gap-2">
+              ${photo ? `<img src="${escapeHtml(photo)}" class="h-12 w-12 rounded-lg object-cover border" alt="">` : `<div class="h-12 w-12 rounded-lg bg-gray-100 flex items-center justify-center">🃏</div>`}
+              <div class="min-w-0">
+                <div class="truncate text-xs font-bold text-gray-900">${escapeHtml(card?.name || "(無題)")}</div>
+                <div class="text-[10px] text-gray-500">${escapeHtml(card?.member || "—")} · <span class="font-mono">${escapeHtml(id)}</span></div>
+              </div>
+            </div>
+          </div>`;
+        };
+        summary.innerHTML = row("統合先（残す）", keep, adminMergeKeepId) + row("統合元（消す）", source, adminMergeSourceId);
+      }
+      document.getElementById("admin-merge-modal")?.classList.remove("hidden");
+    };
+    function remapLocalBinderCatalogIds(sourceId, keepId) {
+      try {
+        const prefix = "kpop-trade-digital-binder-v1:";
+        for (let i = 0; i < localStorage.length; i++) {
+          const key = localStorage.key(i);
+          if (!key || !key.startsWith(prefix)) continue;
+          const raw = localStorage.getItem(key);
+          if (!raw || !raw.includes(sourceId)) continue;
+          try {
+            const data = JSON.parse(raw);
+            let changed = false;
+            ["give", "want"].forEach((listKey) => {
+              const list = data?.lists?.[listKey];
+              if (!Array.isArray(list)) return;
+              list.forEach((item) => {
+                if (item && String(item.catalogCardId || "") === String(sourceId)) {
+                  item.catalogCardId = keepId;
+                  changed = true;
+                }
+              });
+            });
+            if (changed) localStorage.setItem(key, JSON.stringify(data));
+          } catch (_) {}
+        }
+      } catch (_) {}
+    }
+    window.confirmAdminMergeCards = async function() {
+      if (!isAdmin() || !currentUser) {
+        showToast("管理者のみ実行できます", "error");
+        return;
+      }
+      if (!adminMergeKeepId || !adminMergeSourceId || adminMergeKeepId === adminMergeSourceId) {
+        showToast("統合先と統合元を正しく選んでください", "error");
+        return;
+      }
+      const btn = document.getElementById("admin-merge-confirm-btn");
+      if (btn) { btn.disabled = true; btn.textContent = "統合中…"; }
+      try {
+        const result = await rewardCalls.mergeCatalogCards({
+          keepId: adminMergeKeepId,
+          sourceId: adminMergeSourceId
+        });
+        const data = result?.data || {};
+        remapLocalBinderCatalogIds(adminMergeSourceId, adminMergeKeepId);
+        catalogCardsCache = (catalogCardsCache || []).filter((c) => String(c.id) !== String(adminMergeSourceId));
+        try { delete cardPhotoCache[adminMergeSourceId]; } catch (_) {}
+        window.closeAdminMergeModal?.();
+        adminMergeMode = false;
+        adminMergeKeepId = "";
+        adminMergeSourceId = "";
+        showToast(`統合完了（ユーザー ${data.usersUpdated || 0} / 出品 ${data.postsUpdated || 0}）`, "success");
+        try { await ensureCatalogCardsLoaded(true); } catch (_) {}
+        const again = document.getElementById("admin-content");
+        if (again && adminTab === "cards") renderAdminCardsPanel(again);
+        try { renderMyCardsList(); } catch (_) {}
+      } catch (error) {
+        console.error(error);
+        const msg = error?.message || error?.code || "統合に失敗しました";
+        showToast(String(msg).replace(/^Firebase:\s*/i, "").slice(0, 120), "error");
+      } finally {
+        if (btn) { btn.disabled = false; btn.textContent = "統合する"; }
+      }
+    };
+
     /** 全く同じIDの重複を検出して削除（キャッシュ内の重複 + 静的パックとIDが衝突する管理者登録分） */
     window.adminDeduplicateExactIds = async function() {
       try {
@@ -19581,10 +19771,122 @@ window.buildAndDownloadCardPackZip = async function() {
         ).join("");
         albumSelect.value = albums.some(album => album.id === currentAlbum) ? currentAlbum : "other";
       }
+      window.refreshAddCardSuggestions?.();
     };
     window.selectCustomCardMember = function(member) {
       const input = document.getElementById("add-card-member");
       if (input) input.value = member;
+      window.refreshAddCardSuggestions?.();
+    };
+    function getAddCardFilterParts() {
+      const groupId = window.normalizeKpopGroup?.(document.getElementById("add-card-kpop-group")?.value) || myCardsGroup || "ILLIT";
+      const albumId = document.getElementById("add-card-album")?.value || "other";
+      const memberId = normalizeMemberKey(document.getElementById("add-card-member")?.value);
+      const category = normalizeCategoryKey(document.getElementById("add-card-category")?.value || "other");
+      return { groupId, memberId, albumId, category };
+    }
+    function findExistingCatalogSuggestions(parts) {
+      const key = cardUniquenessKey(parts);
+      const pool = typeof getCardsForGroup === "function"
+        ? getCardsForGroup(parts.groupId)
+        : [];
+      return pool.filter((card) => {
+        const cardParts = cardUniquenessParts(card);
+        if (cardParts.groupId !== parts.groupId) return false;
+        if (cardParts.albumId !== parts.albumId) return false;
+        if (parts.memberId && cardParts.memberId !== parts.memberId) return false;
+        // If member not chosen yet, still show album+group matches for awareness
+        if (!parts.memberId) return cardParts.albumId === parts.albumId;
+        return cardUniquenessKey(cardParts) === key || cardParts.category === parts.category || cardParts.category === "other";
+      }).slice(0, 24);
+    }
+    window.refreshAddCardSuggestions = function() {
+      const wrap = document.getElementById("add-card-suggestions");
+      const list = document.getElementById("add-card-suggestions-list");
+      const hint = document.getElementById("add-card-suggestions-hint");
+      const newBtn = document.getElementById("add-card-show-new-btn");
+      const newPanel = document.getElementById("add-card-new-panel");
+      const submitBtn = document.getElementById("add-card-submit-btn");
+      if (!wrap || !list) return;
+      const parts = getAddCardFilterParts();
+      const matches = findExistingCatalogSuggestions(parts);
+      if (!parts.memberId && !matches.length) {
+        wrap.classList.add("hidden");
+        list.innerHTML = "";
+        if (newBtn) newBtn.classList.remove("hidden");
+        return;
+      }
+      if (!matches.length) {
+        wrap.classList.remove("hidden");
+        if (hint) hint.textContent = "同じ組み合わせの既存カードは見つかりませんでした。新規登録できます。";
+        list.innerHTML = `<p class="text-[11px] text-emerald-700 font-bold text-center py-2">✅ 既存カードなし</p>`;
+        if (newBtn) newBtn.classList.remove("hidden");
+        if (newPanel && !newPanel.classList.contains("force-open")) {
+          // keep panel state; auto-open when none exist
+          window.showAddCardNewRegisterPanel?.(true);
+        }
+        return;
+      }
+      wrap.classList.remove("hidden");
+      if (hint) hint.textContent = "すでに図鑑にあるカードです。重複作成せず、所持チェックへ誘導します。";
+      list.innerHTML = matches.map((card) => {
+        const photo = (typeof getCardPhoto === "function" && getCardPhoto(card.id)) || "";
+        const thumb = photo
+          ? `<img src="${escapeHtml(photo)}" alt="" class="h-14 w-14 rounded-lg object-cover border border-white bg-gray-50">`
+          : `<div class="flex h-14 w-14 items-center justify-center rounded-lg border border-gray-200 bg-white text-lg">🃏</div>`;
+        const cat = CARD_CATEGORIES.find((c) => c.id === inferCardCategory(card))?.name || "その他";
+        const status = typeof getCardStatus === "function" ? getCardStatus(card.id) : "none";
+        const ownedLabel = status === "owned" || status === "trade" ? "（すでに所持登録あり）" : "";
+        return `<div class="rounded-xl border border-white bg-white/90 p-2 space-y-1.5">
+          <div class="flex items-center gap-2">
+            ${thumb}
+            <div class="min-w-0 flex-1">
+              <div class="truncate text-[12px] font-bold text-gray-900">${escapeHtml(card.name || "無題")}</div>
+              <div class="text-[10px] text-gray-500">${escapeHtml(card.member || "—")} · ${escapeHtml(cat)}${ownedLabel ? " · " + ownedLabel : ""}</div>
+            </div>
+          </div>
+          <button type="button" onclick="window.claimExistingCatalogCard('${escapeHtml(String(card.id))}')" class="w-full rounded-full bg-emerald-50 border border-emerald-200 py-2 text-[11px] font-bold text-emerald-800">✅ すでに図鑑に登録済みです（タップして『所持済み』にする）</button>
+        </div>`;
+      }).join("");
+      if (newBtn) newBtn.classList.remove("hidden");
+      if (newPanel && !newPanel.dataset.forceOpen) {
+        newPanel.classList.add("hidden");
+        if (submitBtn) submitBtn.classList.add("hidden");
+      }
+    };
+    window.showAddCardNewRegisterPanel = function(auto) {
+      const newPanel = document.getElementById("add-card-new-panel");
+      const submitBtn = document.getElementById("add-card-submit-btn");
+      const newBtn = document.getElementById("add-card-show-new-btn");
+      if (newPanel) {
+        newPanel.classList.remove("hidden");
+        if (!auto) newPanel.dataset.forceOpen = "1";
+      }
+      if (submitBtn) submitBtn.classList.remove("hidden");
+      if (newBtn && !auto) newBtn.classList.add("hidden");
+    };
+    window.claimExistingCatalogCard = async function(cardId) {
+      if (!currentUser) {
+        showToast("所持登録にはログインが必要です", "error");
+        return;
+      }
+      if (!cardId) return;
+      const selectedGroup = window.normalizeKpopGroup?.(document.getElementById("add-card-kpop-group")?.value) || myCardsGroup;
+      const selectedAlbum = document.getElementById("add-card-album")?.value || myCardsAlbum;
+      try {
+        await window.setCardStatusFromDetail?.(cardId, "owned");
+        myCardsGroup = selectedGroup;
+        if (selectedGroup === "ILLIT") myCardsAlbum = selectedAlbum;
+        closeAddCustomCard();
+        renderMyCardsAlbumTabs?.();
+        renderMyCardsMemberTabs?.();
+        renderMyCardsList?.();
+        renderMyCardsShareStats?.();
+        showToast("既存カードを所持済みにしました", "success");
+      } catch (error) {
+        console.warn(error);
+        showToast("所持登録に失敗しました", "error");
+      }
     };
     window.prepareCustomCardImage = function(input) {
       const requestId = ++customCardImageRequestId;
@@ -19630,14 +19932,23 @@ window.buildAndDownloadCardPackZip = async function() {
           albumSelect.value = myCardsAlbum;
         }
       }
+      const categorySel = document.getElementById("add-card-category");
+      if (categorySel) categorySel.value = "enclosed";
       document.getElementById("add-card-name").value = "";
-      document.getElementById("add-card-member").value = "";
+      document.getElementById("add-card-member").value = myCardsMember && myCardsMember !== "ALL" && myCardsMember !== "__NONE__" ? myCardsMember : "";
       document.getElementById("add-card-series").value = "";
       document.getElementById("add-card-status").value = "owned";
       document.getElementById("add-card-image").value = "";
       document.getElementById("add-card-image-preview").removeAttribute("src");
       document.getElementById("add-card-image-preview").classList.add("hidden");
       document.getElementById("add-card-image-status").textContent = "画像は圧縮して本人専用の領域に保存されます。";
+      const newPanel = document.getElementById("add-card-new-panel");
+      if (newPanel) {
+        newPanel.classList.add("hidden");
+        delete newPanel.dataset.forceOpen;
+      }
+      document.getElementById("add-card-submit-btn")?.classList.add("hidden");
+      document.getElementById("add-card-show-new-btn")?.classList.add("hidden");
       pendingCustomCardImageData = "";
       pendingCustomCardImagePromise = Promise.resolve("");
       document.getElementById("add-card-modal").classList.remove("hidden");
@@ -19649,6 +19960,9 @@ window.buildAndDownloadCardPackZip = async function() {
           window.MyBiasItunesAlbums?.applyAlbumToForm?.(itunesAlbum);
         } catch (_) {}
       }
+      Promise.resolve(typeof ensureCatalogCardsLoaded === "function" ? ensureCatalogCardsLoaded() : null)
+        .catch(() => {})
+        .finally(() => window.refreshAddCardSuggestions?.());
     };
     window.openAddCustomCardFromItunesAlbum = function() {
       window.openAddCustomCard();
@@ -19674,11 +19988,18 @@ window.buildAndDownloadCardPackZip = async function() {
           return;
         }
       }
+      const newPanel = document.getElementById("add-card-new-panel");
+      if (newPanel?.classList.contains("hidden")) {
+        window.showAddCardNewRegisterPanel?.();
+        showToast("新規登録パネルを開きました。画像とカード名を入力してください", "info");
+        return;
+      }
       const image = pendingCustomCardImageData;
       const albumId = document.getElementById("add-card-album").value || "other";
       const name = document.getElementById("add-card-name").value.trim();
       const member = document.getElementById("add-card-member").value.trim();
       const series = document.getElementById("add-card-series").value.trim();
+      const category = normalizeCategoryKey(document.getElementById("add-card-category")?.value || "other");
       const status = document.getElementById("add-card-status").value;
       if (!image) {
         showToast("トレカ画像を選択してください", "error");
@@ -19693,6 +20014,26 @@ window.buildAndDownloadCardPackZip = async function() {
         return;
       }
       const kpopGroup = window.normalizeKpopGroup?.(document.getElementById("add-card-kpop-group")?.value) || myCardsGroup;
+      const uniqueness = cardUniquenessKey({
+        groupId: kpopGroup,
+        memberId: normalizeMemberKey(member),
+        albumId,
+        category
+      });
+      const existing = findExistingCatalogSuggestions({
+        groupId: kpopGroup,
+        memberId: normalizeMemberKey(member),
+        albumId,
+        category
+      });
+      if (existing.length && !(await appConfirm(
+        `同じ組み合わせの既存カードが ${existing.length} 件あります。\nそれでも新しいトレカとして登録しますか？`,
+        "新規登録する",
+        false
+      ))) {
+        window.refreshAddCardSuggestions?.();
+        return;
+      }
       const id = "custom_" + Date.now() + "_" + Math.random().toString(36).slice(2, 8);
       const itunesAlbum = window.getItunesAlbumSelection?.("add-card")?.album || window.__selectedItunesAlbum || null;
       const card = {
@@ -19705,6 +20046,10 @@ window.buildAndDownloadCardPackZip = async function() {
         itunesCollectionId: itunesAlbum?.collectionId || "",
         itunesArtworkUrl: itunesAlbum?.artworkUrl || "",
         kpopGroup,
+        category,
+        uniquenessKey: uniqueness,
+        groupId: kpopGroup,
+        memberId: normalizeMemberKey(member),
         custom: true,
         ownerUid: currentUser.uid,
         ownerName: getMyDisplayName(),

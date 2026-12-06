@@ -3050,6 +3050,223 @@ function sanitizeBinderVector(vector) {
   return out;
 }
 
+function mergeMyCardStatus(keepStatus, sourceStatus) {
+  const rank = (value) => {
+    if (value == null) return 0;
+    if (typeof value === "number" && value > 0) return 1000 + value;
+    if (value === "owned") return 1001;
+    if (value === "trade") return 200;
+    if (value === "want") return 100;
+    return 0;
+  };
+  const keepRank = rank(keepStatus);
+  const sourceRank = rank(sourceStatus);
+  if (sourceRank <= 0) return keepStatus == null ? null : keepStatus;
+  if (keepRank <= 0) return sourceStatus;
+  if (typeof keepStatus === "number" || keepStatus === "owned" || typeof sourceStatus === "number" || sourceStatus === "owned") {
+    const keepCount = typeof keepStatus === "number" ? keepStatus : (keepStatus === "owned" ? 1 : 0);
+    const sourceCount = typeof sourceStatus === "number" ? sourceStatus : (sourceStatus === "owned" ? 1 : 0);
+    const total = Math.max(1, keepCount + sourceCount);
+    return total === 1 ? "owned" : total;
+  }
+  if (keepRank >= sourceRank) return keepStatus;
+  return sourceStatus;
+}
+
+exports.mergeCatalogCards = onCall({
+  cors: true,
+  timeoutSeconds: 540,
+  memory: "1GiB"
+}, async (request) => {
+  const uid = request.auth?.uid;
+  if (!uid || !ADMIN_UIDS.includes(uid)) {
+    throw new HttpsError("permission-denied", "管理者のみ実行できます");
+  }
+  const keepId = typeof request.data?.keepId === "string" ? request.data.keepId.trim().slice(0, 120) : "";
+  const sourceId = typeof request.data?.sourceId === "string" ? request.data.sourceId.trim().slice(0, 120) : "";
+  if (!keepId || !sourceId || keepId === sourceId) {
+    throw new HttpsError("invalid-argument", "統合先と統合元を正しく指定してください");
+  }
+
+  const keepRef = db.collection("cardCatalog").doc(keepId);
+  const sourceRef = db.collection("cardCatalog").doc(sourceId);
+  const [keepSnap, sourceSnap] = await Promise.all([keepRef.get(), sourceRef.get()]);
+  // Keep may be a static pack ID (no Firestore doc). Source should usually exist in Firestore.
+  if (!sourceSnap.exists && !keepSnap.exists) {
+    throw new HttpsError("not-found", "統合対象のカードが見つかりません");
+  }
+
+  let usersUpdated = 0;
+  let postsUpdated = 0;
+  let watchersMoved = 0;
+  let lastDoc = null;
+  for (;;) {
+    let q = db.collection("users").orderBy(admin.firestore.FieldPath.documentId()).limit(150);
+    if (lastDoc) q = q.startAfter(lastDoc);
+    const snap = await q.get();
+    if (snap.empty) break;
+    lastDoc = snap.docs[snap.docs.length - 1];
+    let batch = db.batch();
+    let batchOps = 0;
+    for (const userDoc of snap.docs) {
+      const data = userDoc.data() || {};
+      const myCards = data.myCards && typeof data.myCards === "object" ? { ...data.myCards } : {};
+      const myCardDetails = data.myCardDetails && typeof data.myCardDetails === "object" ? { ...data.myCardDetails } : {};
+      const cardWatch = data.cardWatch && typeof data.cardWatch === "object" ? { ...data.cardWatch } : {};
+      let customCards = Array.isArray(data.customCards) ? data.customCards.slice() : [];
+      let changed = false;
+
+      if (Object.prototype.hasOwnProperty.call(myCards, sourceId)) {
+        myCards[keepId] = mergeMyCardStatus(myCards[keepId], myCards[sourceId]);
+        delete myCards[sourceId];
+        changed = true;
+      }
+      if (Object.prototype.hasOwnProperty.call(myCardDetails, sourceId)) {
+        myCardDetails[keepId] = {
+          ...(myCardDetails[keepId] || {}),
+          ...(myCardDetails[sourceId] || {}),
+          mergedFrom: sourceId
+        };
+        delete myCardDetails[sourceId];
+        changed = true;
+      }
+      if (Object.prototype.hasOwnProperty.call(cardWatch, sourceId)) {
+        cardWatch[keepId] = cardWatch[keepId] || cardWatch[sourceId];
+        delete cardWatch[sourceId];
+        changed = true;
+      }
+      const nextCustom = [];
+      for (const card of customCards) {
+        if (!card || String(card.id) !== sourceId) {
+          nextCustom.push(card);
+          continue;
+        }
+        // Drop custom duplicate when merging into a shared catalog id.
+        changed = true;
+      }
+      if (changed) {
+        customCards = nextCustom;
+        batch.set(userDoc.ref, {
+          myCards,
+          myCardDetails,
+          cardWatch,
+          customCards,
+          updatedAt: FV.serverTimestamp()
+        }, { merge: true });
+        batchOps += 1;
+        usersUpdated += 1;
+      }
+      if (batchOps >= 400) {
+        await batch.commit();
+        batch = db.batch();
+        batchOps = 0;
+      }
+    }
+    if (batchOps > 0) await batch.commit();
+    if (snap.size < 150) break;
+  }
+
+  const postsSnap = await db.collection("posts").where("catalogCardId", "==", sourceId).limit(400).get();
+  if (!postsSnap.empty) {
+    const batch = db.batch();
+    postsSnap.docs.forEach((postDoc) => {
+      batch.update(postDoc.ref, {
+        catalogCardId: keepId,
+        mergedFromCardId: sourceId,
+        updatedAt: FV.serverTimestamp()
+      });
+      postsUpdated += 1;
+    });
+    await batch.commit();
+  }
+
+  const watcherUsers = await db.collection("cardWatchers").doc(sourceId).collection("users").get();
+  if (!watcherUsers.empty) {
+    const batch = db.batch();
+    watcherUsers.docs.forEach((watcherDoc) => {
+      const keepWatcher = db.collection("cardWatchers").doc(keepId).collection("users").doc(watcherDoc.id);
+      batch.set(keepWatcher, {
+        ...(watcherDoc.data() || {}),
+        mergedFrom: sourceId,
+        updatedAt: FV.serverTimestamp()
+      }, { merge: true });
+      batch.delete(watcherDoc.ref);
+      watchersMoved += 1;
+    });
+    await batch.commit();
+  }
+
+  // Prefer keep photo; if keep has none, copy source photo docs.
+  const [keepPhoto, sourcePhoto, keepClean, sourceClean, keepVector, sourceVector] = await Promise.all([
+    db.collection("cardPhotos").doc(keepId).get(),
+    db.collection("cardPhotos").doc(sourceId).get(),
+    db.collection("cardPhotosClean").doc(keepId).get(),
+    db.collection("cardPhotosClean").doc(sourceId).get(),
+    db.collection("cardVectors").doc(keepId).get(),
+    db.collection("cardVectors").doc(sourceId).get()
+  ]);
+  const copyBatch = db.batch();
+  if (!keepPhoto.exists && sourcePhoto.exists) {
+    copyBatch.set(db.collection("cardPhotos").doc(keepId), {
+      ...(sourcePhoto.data() || {}),
+      mergedFrom: sourceId,
+      updatedAt: FV.serverTimestamp(),
+      updatedBy: uid
+    }, { merge: true });
+  }
+  if (!keepClean.exists && sourceClean.exists) {
+    copyBatch.set(db.collection("cardPhotosClean").doc(keepId), {
+      ...(sourceClean.data() || {}),
+      cardId: keepId,
+      mergedFrom: sourceId,
+      updatedAt: FV.serverTimestamp(),
+      updatedBy: uid
+    }, { merge: true });
+  }
+  if (!keepVector.exists && sourceVector.exists) {
+    copyBatch.set(db.collection("cardVectors").doc(keepId), {
+      ...(sourceVector.data() || {}),
+      mergedFrom: sourceId,
+      updatedAt: FV.serverTimestamp()
+    }, { merge: true });
+  }
+  if (keepSnap.exists && sourceSnap.exists) {
+    copyBatch.set(keepRef, {
+      mergedFromIds: FV.arrayUnion(sourceId),
+      updatedAt: FV.serverTimestamp(),
+      updatedBy: uid
+    }, { merge: true });
+  }
+  await copyBatch.commit();
+
+  const deleteBatch = db.batch();
+  if (sourceSnap.exists) deleteBatch.delete(sourceRef);
+  if (sourcePhoto.exists) deleteBatch.delete(sourcePhoto.ref);
+  if (sourceClean.exists) deleteBatch.delete(sourceClean.ref);
+  if (sourceVector.exists) deleteBatch.delete(sourceVector.ref);
+  deleteBatch.set(db.collection("siteConfig").doc("cardMergeLog"), {
+    lastMerge: {
+      keepId,
+      sourceId,
+      usersUpdated,
+      postsUpdated,
+      watchersMoved,
+      by: uid,
+      at: FV.serverTimestamp()
+    }
+  }, { merge: true });
+  await deleteBatch.commit();
+
+  return {
+    ok: true,
+    keepId,
+    sourceId,
+    usersUpdated,
+    postsUpdated,
+    watchersMoved
+  };
+});
+
 exports.registerBinderExportCard = onCall({
   cors: true,
   timeoutSeconds: 120,

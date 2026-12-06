@@ -461,6 +461,7 @@
     const binderTitle = document.getElementById("digital-binder-card-title");
     if (binderTitle && !binderTitle.value.trim()) binderTitle.value = album.collectionName + " / ";
     window.__selectedItunesAlbum = album;
+    try { window.refreshAddCardSuggestions?.(); } catch (_) {}
   }
 
   bindHostClicks();
