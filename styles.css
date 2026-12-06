@@ -1028,7 +1028,7 @@
     }
     .brand-logo--splash {
       cursor: default;
-      font-size: 30px !important;
+      font-size: 46px !important;
       gap: 0.26em;
       pointer-events: none;
     }
@@ -1040,7 +1040,7 @@
     #app-splash-name.brand-logo {
       color: inherit;
       font-weight: inherit;
-      font-size: 30px !important;
+      font-size: 46px !important;
     }
     @media (min-width: 768px) {
       .brand-logo { font-size: 29px !important; }
@@ -1472,7 +1472,7 @@ body {
 #app-splash-name {
   margin: 0;
   color: #DE587C;
-  font-size: 20px;
+  font-size: 46px;
   font-weight: 900;
 }
 
