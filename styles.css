@@ -1355,14 +1355,14 @@ body {
   display: flex;
   flex-direction: column;
   align-items: center;
-  gap: 18px;
+  gap: 14px;
   overflow: visible;
   animation: app-splash-pop-in 0.4s cubic-bezier(0.22, 0.8, 0.2, 1) both;
 }
 #app-splash-stage {
   position: relative;
-  width: 300px;
-  height: 190px;
+  width: min(92vw, 340px);
+  height: 210px;
   display: grid;
   place-items: center;
   overflow: visible;
@@ -1371,8 +1371,8 @@ body {
 #app-splash-fallback {
   position: relative;
   z-index: 4;
-  width: 92px;
-  height: 92px;
+  width: 88px;
+  height: 88px;
   border-radius: 22%;
   box-shadow: 0 14px 34px rgba(222, 88, 124, 0.22);
   transform-origin: center center;
@@ -1386,116 +1386,38 @@ body {
   justify-content: center;
   background: #FCD5E2;
   color: #DE587C;
-  font-size: 50px;
+  font-size: 48px;
   font-weight: 900;
 }
 
-/* ===== 左右の人：お互いを向く横顔シルエット ===== */
+/* ===== 添付シルエット人物 ===== */
 .app-splash-person {
   position: absolute;
   top: 50%;
   z-index: 3;
-  width: 78px;
-  height: 158px;
+  width: 58px;
+  height: 168px;
   opacity: 0;
   pointer-events: none;
   will-change: transform, opacity;
 }
 .app-splash-person--left {
-  left: 4px;
-  transform: translate3d(-24px, -50%, 0);
+  left: 8px;
+  transform: translate3d(-36px, -50%, 0);
 }
 .app-splash-person--right {
-  right: 4px;
-  transform: translate3d(24px, -50%, 0);
+  right: 8px;
+  transform: translate3d(36px, -50%, 0);
 }
-.app-splash-person-figure {
-  position: relative;
+.app-splash-person-img {
+  display: block;
   width: 100%;
   height: 100%;
-}
-/* 右の人は左右反転してお互い向き合う */
-.app-splash-person--right .app-splash-person-figure {
-  transform: scaleX(-1);
-}
-.app-splash-person-head {
-  position: absolute;
-  left: 50%;
-  top: 6px;
-  width: 36px;
-  height: 36px;
-  margin-left: -14px; /* やや前（中央側）へ */
-  border-radius: 50%;
-  background: linear-gradient(180deg, #d9899c 0%, #c46d84 100%);
-  box-shadow: inset 0 2px 0 rgba(255, 255, 255, 0.22);
-}
-/* 鼻：中央（相手）側を向く */
-.app-splash-person-head::before {
-  content: "";
-  position: absolute;
-  right: -5px;
-  top: 14px;
-  width: 10px;
-  height: 9px;
-  border-radius: 40% 70% 60% 40%;
-  background: #c46d84;
-}
-/* 髪の流れ：後ろ側 */
-.app-splash-person-head::after {
-  content: "";
-  position: absolute;
-  left: -6px;
-  top: 2px;
-  width: 22px;
-  height: 28px;
-  border-radius: 60% 30% 40% 50%;
-  background: #a85570;
-}
-.app-splash-person-torso {
-  position: absolute;
-  left: 50%;
-  top: 38px;
-  width: 42px;
-  height: 76px;
-  margin-left: -16px;
-  border-radius: 20px 18px 14px 16px;
-  background: linear-gradient(180deg, #c46d84 0%, #a85570 55%, #945066 100%);
-  box-shadow: inset 0 3px 0 rgba(255, 255, 255, 0.16);
-  transform: skewX(-4deg);
-}
-.app-splash-person-torso::after {
-  content: "";
-  position: absolute;
-  left: 6px;
-  right: 8px;
-  bottom: -20px;
-  height: 24px;
-  border-radius: 0 0 12px 14px;
-  background: linear-gradient(180deg, #945066 0%, #7f4458 100%);
-}
-/* 腕：肩から相手側へ */
-.app-splash-person-arm {
-  position: absolute;
-  top: 48px;
-  right: 2px;
-  width: 14px;
-  height: 66px;
-  border-radius: 12px;
-  background: linear-gradient(180deg, #d9899c 0%, #c46d84 100%);
-  transform: rotate(28deg);
-  transform-origin: 50% 6px;
-  will-change: transform;
-}
-.app-splash-person-arm::after {
-  content: "";
-  position: absolute;
-  left: 50%;
-  bottom: -5px;
-  width: 18px;
-  height: 14px;
-  margin-left: -9px;
-  border-radius: 50%;
-  background: #d9899c;
+  object-fit: contain;
+  object-position: center bottom;
+  filter: drop-shadow(0 8px 14px rgba(90, 40, 60, 0.18));
+  user-select: none;
+  -webkit-user-drag: none;
 }
 
 /* ===== トレカ ===== */
@@ -1504,8 +1426,8 @@ body {
   top: 50%;
   left: 50%;
   z-index: 6;
-  width: 52px;
-  height: 78px;
+  width: 48px;
+  height: 72px;
   border-radius: 8px;
   overflow: hidden;
   opacity: 0;
@@ -1544,22 +1466,18 @@ body {
   pointer-events: none;
 }
 
-/* ===== 滑らかな登場＆交換 ===== */
+/* 人登場 → カードを手渡し交換（滑らか） */
 #app-splash-screen.is-card-peek .app-splash-person--left {
-  animation: app-splash-person-in-left 0.7s cubic-bezier(0.22, 0.82, 0.2, 1) both;
+  animation: app-splash-person-in-left 0.75s cubic-bezier(0.22, 0.82, 0.2, 1) both;
 }
 #app-splash-screen.is-card-peek .app-splash-person--right {
-  animation: app-splash-person-in-right 0.7s cubic-bezier(0.22, 0.82, 0.2, 1) 0.05s both;
-}
-#app-splash-screen.is-card-peek .app-splash-person--left .app-splash-person-arm,
-#app-splash-screen.is-card-peek .app-splash-person--right .app-splash-person-arm {
-  animation: app-splash-arm-reach 1.8s cubic-bezier(0.4, 0.0, 0.2, 1) 0.55s both;
+  animation: app-splash-person-in-right 0.75s cubic-bezier(0.22, 0.82, 0.2, 1) 0.06s both;
 }
 #app-splash-screen.is-card-peek .app-splash-card--left {
-  animation: app-splash-card-trade-left 1.9s cubic-bezier(0.4, 0.0, 0.2, 1) 0.45s both;
+  animation: app-splash-card-trade-left 1.85s cubic-bezier(0.4, 0, 0.2, 1) 0.5s both;
 }
 #app-splash-screen.is-card-peek .app-splash-card--right {
-  animation: app-splash-card-trade-right 1.9s cubic-bezier(0.4, 0.0, 0.2, 1) 0.45s both;
+  animation: app-splash-card-trade-right 1.85s cubic-bezier(0.4, 0, 0.2, 1) 0.5s both;
 }
 #app-splash-screen.is-card-peek .app-splash-card--left .app-splash-card-shine {
   animation: app-splash-card-shine 0.55s ease-out 1.05s both;
@@ -1583,73 +1501,65 @@ body {
   to { opacity: 1; transform: scale(1); }
 }
 @keyframes app-splash-icon-settle {
-  0% { transform: scale(0.96); }
-  100% { transform: scale(1); }
+  from { transform: scale(0.96); }
+  to { transform: scale(1); }
 }
-
 @keyframes app-splash-person-in-left {
   from {
     opacity: 0;
-    transform: translate3d(-56px, -50%, 0);
+    transform: translate3d(-48px, -50%, 0);
   }
   to {
     opacity: 1;
-    transform: translate3d(-8px, -50%, 0);
+    transform: translate3d(0, -50%, 0);
   }
 }
 @keyframes app-splash-person-in-right {
   from {
     opacity: 0;
-    transform: translate3d(56px, -50%, 0);
+    transform: translate3d(48px, -50%, 0);
   }
   to {
     opacity: 1;
-    transform: translate3d(8px, -50%, 0);
+    transform: translate3d(0, -50%, 0);
   }
 }
 
-/* 両腕とも図形が相手向きなので同じ回転で中央へ */
-@keyframes app-splash-arm-reach {
-  0% { transform: rotate(28deg); }
-  45% { transform: rotate(72deg); }
-  100% { transform: rotate(34deg); }
-}
-
-/* キーフレームを減らして滑らかに横断 */
+/* カードは人物の手元高さで左右交換 */
 @keyframes app-splash-card-trade-left {
   0% {
     opacity: 0;
-    transform: translate3d(calc(-50% - 92px), calc(-50% + 8px), 0) rotate(-8deg);
+    transform: translate3d(calc(-50% - 108px), calc(-50% + 28px), 0) rotate(-6deg);
   }
-  12% {
+  14% {
     opacity: 1;
-    transform: translate3d(calc(-50% - 86px), calc(-50% + 4px), 0) rotate(-6deg);
+    transform: translate3d(calc(-50% - 100px), calc(-50% + 22px), 0) rotate(-4deg);
   }
   50% {
     opacity: 1;
-    transform: translate3d(-50%, calc(-50% - 14px), 0) rotate(2deg);
+    transform: translate3d(-50%, calc(-50% + 4px), 0) rotate(2deg);
   }
   100% {
     opacity: 1;
-    transform: translate3d(calc(-50% + 86px), calc(-50% + 4px), 0) rotate(8deg);
+    transform: translate3d(calc(-50% + 100px), calc(-50% + 22px), 0) rotate(6deg);
   }
 }
 @keyframes app-splash-card-trade-right {
   0% {
     opacity: 0;
-    transform: translate3d(calc(-50% + 92px), calc(-50% + 8px), 0) rotate(8deg);
+    transform: translate3d(calc(-50% + 108px), calc(-50% + 28px), 0) rotate(6deg);
   }
-  12% {
+  14% {
     opacity: 1;
-    transform: translate3d(calc(-50% + 86px), calc(-50% + 4px), 0) rotate(6deg);
+    transform: translate3d(calc(-50% + 100px), calc(-50% + 22px), 0) rotate(4deg);
   }
   50% {
     opacity: 1;
-    transform: translate3d(-50%, calc(-50% + 12px), 0) rotate(-2deg);
+    transform: translate3d(-50%, calc(-50% + 18px), 0) rotate(-2deg);
   }
   100% {
     opacity: 1;
-    transform: translate3d(calc(-50% - 86px), calc(-50% + 4px), 0) rotate(-8deg);
+    transform: translate3d(calc(-50% - 100px), calc(-50% + 22px), 0) rotate(-6deg);
   }
 }
 @keyframes app-splash-card-shine {
@@ -1661,7 +1571,6 @@ body {
   #app-splash-content,
   #app-splash-screen.is-card-peek .app-splash-person--left,
   #app-splash-screen.is-card-peek .app-splash-person--right,
-  #app-splash-screen.is-card-peek .app-splash-person-arm,
   #app-splash-screen.is-card-peek .app-splash-card--left,
   #app-splash-screen.is-card-peek .app-splash-card--right,
   #app-splash-screen.is-card-peek .app-splash-card-shine,
