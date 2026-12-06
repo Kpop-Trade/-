@@ -316,8 +316,19 @@
     return map[attr];
   }
 
+  const NON_UI_TAGS = new Set(["SCRIPT", "STYLE", "NOSCRIPT", "TEXTAREA", "CODE", "PRE", "TEMPLATE", "SVG", "MATH"]);
+
+  function isNonUiElement(el) {
+    if (!el || el.nodeType !== 1) return true;
+    const tag = el.tagName;
+    if (NON_UI_TAGS.has(tag)) return true;
+    // インライン JS/CSS を翻訳すると識別子まで置換され SyntaxError になる
+    if (el.closest && el.closest("script, style, noscript, textarea, code, pre, template")) return true;
+    return false;
+  }
+
   function localizeAttributes(el) {
-    if (!el || el.nodeType !== 1) return;
+    if (!el || el.nodeType !== 1 || isNonUiElement(el)) return;
     ["placeholder", "aria-label", "title"].forEach((attr) => {
       if (!el.hasAttribute(attr)) return;
       const cur = el.getAttribute(attr);
@@ -333,6 +344,8 @@
 
   function localizeTextNode(node) {
     if (!node || node.nodeType !== 3 || node.nodeValue == null) return;
+    const parent = node.parentElement;
+    if (parent && isNonUiElement(parent)) return;
     if (!TEXT_SOURCE.has(node)) {
       TEXT_SOURCE.set(node, demoteToJapanese(node.nodeValue));
     }
@@ -353,8 +366,7 @@
           if (!node || !node.nodeValue) return NodeFilter.FILTER_REJECT;
           const parent = node.parentElement;
           if (!parent) return NodeFilter.FILTER_REJECT;
-          const tag = parent.tagName;
-          if (tag === "SCRIPT" || tag === "STYLE" || tag === "NOSCRIPT" || tag === "TEXTAREA" || tag === "CODE" || tag === "PRE") {
+          if (isNonUiElement(parent)) {
             return NodeFilter.FILTER_REJECT;
           }
           if (parent.hasAttribute && parent.hasAttribute("data-i18n")) {
@@ -619,6 +631,8 @@
       mutations.forEach((mutation) => {
         mutation.addedNodes.forEach((node) => {
           if (!(node instanceof Element)) return;
+          // script/style 等は絶対に触らない（インライン module の識別子破壊 → Unexpected identifier 't' 等）
+          if (isNonUiElement(node)) return;
           touched = true;
           if (node.matches && node.matches("[data-i18n-ugc]")) ensureTranslateUi(node);
           node.querySelectorAll && node.querySelectorAll("[data-i18n-ugc]").forEach(ensureTranslateUi);
