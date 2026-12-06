@@ -236,14 +236,41 @@ function dismissSplash() {
   splash.style.pointerEvents = "none";
 }
 
+function whenSplashFinished() {
+  if (window.__appSplashFinished) return Promise.resolve();
+  if (typeof window.__whenAppSplashFinished === "function") {
+    return window.__whenAppSplashFinished();
+  }
+  return new Promise(function (resolve) {
+    const splash = document.getElementById("app-splash-screen");
+    if (!splash || splash.style.display === "none" || splash.classList.contains("is-hiding")) {
+      resolve();
+      return;
+    }
+    let done = false;
+    const finish = function () {
+      if (done) return;
+      done = true;
+      resolve();
+    };
+    window.addEventListener("app-splash-finished", finish, { once: true });
+    window.setTimeout(finish, 2400);
+  });
+}
+
 function screenEl() {
   return document.getElementById("guest-login-screen");
 }
 
-function showScreen() {
+async function showScreen() {
   ensureScreen();
+  // Let the launch card-peek animation + haptic finish before covering the splash.
+  try {
+    await whenSplashFinished();
+  } catch (error) {}
   dismissSplash();
   const el = screenEl();
+  if (!el) return;
   el.hidden = false;
   el.setAttribute("aria-hidden", "false");
   document.documentElement.classList.add("guest-login-open");
@@ -328,5 +355,7 @@ function watchAuth(attempt) {
 }
 
 ensureScreen();
-if (!skipped() && !likelySignedIn()) showScreen();
+if (!skipped() && !likelySignedIn()) {
+  showScreen();
+}
 watchAuth(0);
