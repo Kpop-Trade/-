@@ -5,11 +5,11 @@
   var dismissed = false;
   var hapticFired = false;
   var finished = false;
-  // peek → come forward → hand exchange → fade
-  var PEEK_MS = 700;
-  var EXCHANGE_MS = 1350;
-  var FADE_MS = 2450;
-  var HIDE_MS = 2900;
+  // people enter → cards swap → fade
+  var ENTER_MS = 550;
+  var EXCHANGE_MS = 1400;
+  var FADE_MS = 2750;
+  var HIDE_MS = 3200;
 
   function prefersReducedMotion() {
     try {
@@ -91,7 +91,6 @@
     });
   };
 
-  // iOS only haptics inside a real user gesture. Keep a splash touch listener armed.
   function armGestureHaptic() {
     var onGesture = function (event) {
       splash.removeEventListener("touchstart", onGesture, true);
@@ -114,11 +113,8 @@
   } else {
     splash.classList.add("is-card-peek");
     armGestureHaptic();
-
-    // Soft pulse on peek, stronger feel when cards cross (exchange).
-    window.setTimeout(pulseAndroidVibrate, PEEK_MS);
+    window.setTimeout(pulseAndroidVibrate, ENTER_MS);
     window.setTimeout(pulseAndroidVibrate, EXCHANGE_MS);
-
     window.setTimeout(fadeOut, FADE_MS);
     window.setTimeout(function () {
       fadeOut();
