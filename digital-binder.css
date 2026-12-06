@@ -14,12 +14,40 @@
   z-index: 1000020;
   display: flex;
   flex-direction: column;
+  box-sizing: border-box;
+  width: 100%;
+  max-width: 100vw;
+  min-width: 0;
   overflow: hidden;
   background:
     radial-gradient(120% 70% at 10% -10%, rgba(252, 213, 226, .95), transparent 55%),
     radial-gradient(90% 50% at 100% 0%, rgba(184, 168, 232, .28), transparent 45%),
     linear-gradient(180deg, #fff7fb 0%, #ffffff 48%, #fff9fc 100%);
   color: var(--db-ink);
+}
+
+/* 中身（アルバム横スクロール）が親モーダルを押し広げないよう幅をロック */
+.digital-binder-page,
+.digital-binder-page *,
+.digital-binder-page *::before,
+.digital-binder-page *::after {
+  box-sizing: border-box;
+}
+
+.digital-binder-page > *,
+.digital-binder-library,
+.digital-binder-editor-view,
+.digital-binder-main,
+.digital-binder-wizard,
+.digital-binder-wizard > *,
+.digital-binder-wizard-body,
+.digital-binder-wizard-body > *,
+.digital-binder-setup,
+.digital-binder-setup > *,
+#digital-binder-editor-content,
+#digital-binder-editor-content > * {
+  min-width: 0;
+  max-width: 100%;
 }
 
 .digital-binder-page.hidden,
@@ -35,6 +63,9 @@
   display: flex;
   flex: 1;
   flex-direction: column;
+  width: 100%;
+  max-width: 100%;
+  min-width: 0;
   min-height: 0;
   overflow: hidden;
 }
@@ -349,6 +380,10 @@
   background: #f3f4f6;
 }
 .digital-binder-jacket-toggle-wrap {
+  box-sizing: border-box;
+  width: 100%;
+  max-width: 100%;
+  min-width: 0;
   margin-top: 2px;
 }
 .digital-binder-jacket-toggle {
@@ -431,6 +466,10 @@
 .digital-binder-main {
   min-height: 0;
   flex: 1;
+  width: 100%;
+  max-width: 100%;
+  min-width: 0;
+  overflow-x: hidden;
   overflow-y: auto;
   overscroll-behavior: contain;
   padding: 10px 14px 18px;
@@ -553,7 +592,12 @@
 
 .digital-binder-theme-row {
   display: flex;
+  flex-wrap: nowrap;
   gap: 10px;
+  box-sizing: border-box;
+  width: 100%;
+  max-width: 100%;
+  min-width: 0;
   overflow-x: auto;
   padding: 4px 0 2px;
   scrollbar-width: none;
@@ -1294,6 +1338,9 @@
 .digital-binder-wizard {
   display: grid;
   gap: 16px;
+  width: 100%;
+  max-width: 100%;
+  min-width: 0;
   margin-bottom: 12px;
   padding: 16px 14px 18px;
   border: 1px solid var(--db-line);
@@ -1301,6 +1348,7 @@
   background:
     linear-gradient(165deg, rgba(255, 255, 255, .96), rgba(255, 247, 251, .94));
   box-shadow: var(--db-shadow);
+  overflow-x: hidden;
   animation: db-rise .35s ease both;
 }
 
@@ -1400,6 +1448,52 @@
 .digital-binder-wizard-body {
   display: grid;
   gap: 10px;
+  width: 100%;
+  max-width: 100%;
+  min-width: 0;
+  overflow-x: hidden;
+}
+
+.digital-binder-wizard-body .itunes-album-host,
+.digital-binder-wizard-body .digital-binder-jacket-toggle-wrap,
+.digital-binder-wizard-body .digital-binder-text-input,
+.digital-binder-wizard-body select,
+.digital-binder-wizard-body input:not([type="checkbox"]):not([type="radio"]):not([type="file"]),
+.digital-binder-wizard-nav,
+.digital-binder-wizard-nav button {
+  box-sizing: border-box;
+  width: 100%;
+  max-width: 100%;
+  min-width: 0;
+}
+
+.digital-binder-wizard-nav button {
+  width: auto;
+}
+
+/* アルバム横並びは枠内スワイプのみ。モーダル幅は広げない */
+.digital-binder-wizard .itunes-album-host,
+.digital-binder-setup .itunes-album-host {
+  overflow: hidden;
+}
+
+.digital-binder-wizard .itunes-album-rail,
+.digital-binder-setup .itunes-album-rail {
+  box-sizing: border-box;
+  width: 100%;
+  max-width: 100%;
+  min-width: 0;
+  overflow-x: auto;
+  overflow-y: hidden;
+  -webkit-overflow-scrolling: touch;
+  overscroll-behavior-x: contain;
+}
+
+.digital-binder-wizard .itunes-album-card,
+.digital-binder-wizard .itunes-album-skel,
+.digital-binder-setup .itunes-album-card,
+.digital-binder-setup .itunes-album-skel {
+  flex: 0 0 auto;
 }
 
 .digital-binder-wizard-mode-grid {
@@ -1443,15 +1537,21 @@
 
 .digital-binder-wizard-nav {
   display: grid;
-  grid-template-columns: 1fr 1.4fr;
+  grid-template-columns: minmax(0, 1fr) minmax(0, 1.4fr);
   gap: 8px;
+  width: 100%;
+  max-width: 100%;
+  min-width: 0;
 }
 
 .digital-binder-wizard-nav:has(#digital-binder-wizard-skip:not(.hidden)) {
-  grid-template-columns: 1fr 1fr 1.3fr;
+  grid-template-columns: minmax(0, 1fr) minmax(0, 1fr) minmax(0, 1.3fr);
 }
 
 .digital-binder-wizard-nav button {
+  box-sizing: border-box;
+  max-width: 100%;
+  min-width: 0;
   min-height: 46px;
 }
 
