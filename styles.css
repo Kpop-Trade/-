@@ -1516,37 +1516,37 @@ body {
 @keyframes app-splash-card-trade-left {
   0% {
     opacity: 0;
-    transform: translate3d(calc(-50% - 72px), calc(-50% + 36px), 0) rotate(-18deg);
+    transform: translate3d(calc(-50% - 70px), calc(-50% + 18px), 0) rotate(-18deg);
   }
   14% {
     opacity: 1;
-    transform: translate3d(calc(-50% - 64px), calc(-50% + 30px), 0) rotate(-14deg);
+    transform: translate3d(calc(-50% - 62px), calc(-50% + 12px), 0) rotate(-14deg);
   }
   50% {
     opacity: 1;
-    transform: translate3d(calc(-50% - 4px), calc(-50% + 18px), 0) rotate(8deg);
+    transform: translate3d(calc(-50% - 4px), calc(-50% + 2px), 0) rotate(8deg);
   }
   100% {
     opacity: 1;
-    transform: translate3d(calc(-50% + 64px), calc(-50% + 30px), 0) rotate(16deg);
+    transform: translate3d(calc(-50% + 62px), calc(-50% + 12px), 0) rotate(16deg);
   }
 }
 @keyframes app-splash-card-trade-right {
   0% {
     opacity: 0;
-    transform: translate3d(calc(-50% + 72px), calc(-50% + 36px), 0) rotate(18deg);
+    transform: translate3d(calc(-50% + 70px), calc(-50% + 18px), 0) rotate(18deg);
   }
   14% {
     opacity: 1;
-    transform: translate3d(calc(-50% + 64px), calc(-50% + 30px), 0) rotate(14deg);
+    transform: translate3d(calc(-50% + 62px), calc(-50% + 12px), 0) rotate(14deg);
   }
   50% {
     opacity: 1;
-    transform: translate3d(calc(-50% + 4px), calc(-50% + 26px), 0) rotate(-8deg);
+    transform: translate3d(calc(-50% + 4px), calc(-50% + 10px), 0) rotate(-8deg);
   }
   100% {
     opacity: 1;
-    transform: translate3d(calc(-50% - 64px), calc(-50% + 30px), 0) rotate(-16deg);
+    transform: translate3d(calc(-50% - 62px), calc(-50% + 12px), 0) rotate(-16deg);
   }
 }
 @keyframes app-splash-card-shine {
