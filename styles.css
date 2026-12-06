@@ -1034,8 +1034,8 @@
     }
     .brand-logo--splash .brand-logo-trade {
       font-size: 0.9em;
-      color: #D9537F;
-      -webkit-text-fill-color: #D9537F;
+      color: #DE587C;
+      -webkit-text-fill-color: #DE587C;
     }
     #app-splash-name.brand-logo {
       color: inherit;
@@ -1341,7 +1341,7 @@ body {
   align-items: center;
   justify-content: center;
   box-sizing: border-box;
-  background: #FAD2E1;
+  background: #FCD5E2;
   opacity: 1;
   transition: opacity 0.4s ease;
 }
@@ -1370,17 +1370,17 @@ body {
   width: 104px;
   height: 104px;
   border-radius: 22%;
-  box-shadow: 0 14px 34px rgba(217, 83, 127, 0.22);
+  box-shadow: 0 14px 34px rgba(222, 88, 124, 0.22);
 }
 #app-splash-logo {
   object-fit: contain;
-  background: #FAD2E1;
+  background: #FCD5E2;
 }
 #app-splash-fallback {
   align-items: center;
   justify-content: center;
-  background: #FAD2E1;
-  color: #D9537F;
+  background: #FCD5E2;
+  color: #DE587C;
   font-size: 58px;
   font-weight: 900;
 }
@@ -1394,7 +1394,7 @@ body {
   border-radius: 10px;
   overflow: hidden;
   border: 1.5px solid rgba(255, 255, 255, 0.92);
-  box-shadow: 0 10px 24px rgba(111, 76, 182, 0.18);
+  box-shadow: 0 10px 24px rgba(184, 168, 232, 0.28);
   opacity: 0;
   transform: translate(-50%, -50%) rotate(0deg) scale(0.86);
   pointer-events: none;
@@ -1406,12 +1406,12 @@ body {
   height: 100%;
   background:
     radial-gradient(circle at 28% 22%, rgba(255, 255, 255, 0.55), transparent 42%),
-    linear-gradient(160deg, #f7c6d8 0%, #e7d2f5 48%, #f3b7cb 100%);
+    linear-gradient(160deg, #FCD5E2 0%, #FDE6EE 48%, #B8A8E8 100%);
 }
 .app-splash-card-face--alt {
   background:
     radial-gradient(circle at 70% 18%, rgba(255, 255, 255, 0.5), transparent 40%),
-    linear-gradient(200deg, #efc0ff 0%, #f8c9d8 52%, #d9c4f5 100%);
+    linear-gradient(200deg, #B8A8E8 0%, #FDE6EE 52%, #FCD5E2 100%);
 }
 .app-splash-card-shine {
   position: absolute;
@@ -1442,7 +1442,7 @@ body {
 }
 #app-splash-name {
   margin: 0;
-  color: #D9537F;
+  color: #DE587C;
   font-size: 20px;
   font-weight: 900;
 }

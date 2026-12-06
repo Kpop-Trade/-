@@ -4,8 +4,8 @@
   "description": "全K-POPグループ対応のトレカ交換・売買・コレクションプラットフォーム。会場手渡しにも対応する非公式サービスです。",
   "start_url": "./",
   "display": "standalone",
-  "background_color": "#FAD2E1",
-  "theme_color": "#FAD2E1",
+  "background_color": "#FCD5E2",
+  "theme_color": "#FCD5E2",
   "orientation": "portrait-primary",
   "icons": [
     {
