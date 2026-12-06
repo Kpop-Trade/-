@@ -3170,8 +3170,18 @@ html.kp-ptr-pulling body {
       <div id="profile-section-basic" class="space-y-3 text-xs md:text-sm hidden">
         <div><label class="block font-medium text-gray-700 mb-1">サイト内ニックネーム</label><input type="text" id="profile-nickname" maxlength="30" placeholder="例: 芋けんぴ推し" class="liquid-glass-input w-full rounded-xl p-2.5 text-gray-800"></div>
         <div><label for="profile-bio" class="block font-medium text-gray-700 mb-1">自己紹介（公開プロフィールに表示）</label><textarea id="profile-bio" maxlength="500" rows="3" placeholder="好きなメンバーや取引についてご記入ください" class="liquid-glass-input w-full resize-y rounded-xl p-2.5 text-gray-800"></textarea></div>
-        <div><label class="block font-medium text-gray-700 mb-1">X（Twitter）</label><input type="text" id="profile-sns-x" maxlength="50" placeholder="@なしで入力" class="liquid-glass-input w-full rounded-xl p-2.5 text-gray-800"></div>
-        <div><label class="block font-medium text-gray-700 mb-1">Instagram</label><input type="text" id="profile-sns-instagram" maxlength="50" placeholder="@なしで入力" class="liquid-glass-input w-full rounded-xl p-2.5 text-gray-800"></div>
+        <div class="grid grid-cols-2 gap-2">
+          <div>
+            <label for="profile-oshi-group" class="block font-medium text-gray-700 mb-1">推しグループ</label>
+            <select id="profile-oshi-group" onchange="window.updateProfileOshiMembers && window.updateProfileOshiMembers()" class="liquid-glass-input w-full rounded-xl p-2.5 text-gray-800"></select>
+          </div>
+          <div>
+            <label for="profile-oshi-member" class="block font-medium text-gray-700 mb-1">推しメンバー</label>
+            <select id="profile-oshi-member" class="liquid-glass-input w-full rounded-xl p-2.5 text-gray-800"></select>
+          </div>
+        </div>
+        <div><label class="block font-medium text-gray-700 mb-1">X（Twitter）</label><input type="text" id="profile-sns-x" maxlength="50" placeholder="@なしで入力（公開プロフィールに表示）" class="liquid-glass-input w-full rounded-xl p-2.5 text-gray-800"></div>
+        <div><label class="block font-medium text-gray-700 mb-1">Instagram</label><input type="text" id="profile-sns-instagram" maxlength="50" placeholder="@なしで入力（公開プロフィールに表示）" class="liquid-glass-input w-full rounded-xl p-2.5 text-gray-800"></div>
         <div>
           <label class="block font-medium text-gray-700 mb-1">プロフィール写真</label>
           <div class="flex items-center space-x-3">
@@ -3577,7 +3587,7 @@ html.kp-ptr-pulling body {
   </div>
 
   <!-- 公開プロフィール（フルスクリーン） -->
-  <div id="user-profile-modal" class="fixed inset-0 z-[9990] hidden flex flex-col bg-white" role="dialog" aria-modal="true" aria-labelledby="user-profile-title">
+  <div id="user-profile-modal" class="fixed inset-0 z-[100050] hidden flex flex-col bg-white" role="dialog" aria-modal="true" aria-labelledby="user-profile-title">
     <header class="relative flex shrink-0 items-center justify-between border-b border-gray-200 bg-white px-4" style="padding-top:env(safe-area-inset-top);min-height:calc(56px + env(safe-area-inset-top))">
       <button type="button" onclick="window.closeUserProfileModal()" aria-label="戻る" class="flex h-10 w-10 items-center justify-center rounded-full bg-gray-100 text-xl text-gray-800">←</button>
       <h2 id="user-profile-title" class="absolute left-1/2 -translate-x-1/2 text-base font-black text-gray-900">プロフィール</h2>
@@ -4055,7 +4065,7 @@ html.kp-ptr-pulling body {
 
   <script src="./js/mycards-binder.js?v=20261121"></script>
   <script src="./js/kpop-groups.js?v=20261206-single-refresh"></script>
-  <script type="module" src="./js/app-main.js?v=20261206-grace-lock"></script>
+  <script type="module" src="./js/app-main.js?v=20261206-profile-qr-oshi"></script>
   <script type="module" src="./js/guest-login-screen.js?v=20261206-splash-suck"></script>
 
   <div id="xlogin-help-modal" class="hidden fixed inset-0 z-[10040] modal-backdrop items-end sm:items-center justify-center p-3" style="padding-top: max(12px, env(safe-area-inset-top)); padding-bottom: max(12px, env(safe-area-inset-bottom));" onclick="if(event.target===this) closeGoogleLoginHelp()">
@@ -9769,7 +9779,11 @@ window.ILLIT_CARD_ALBUMS = ILLIT_CARD_ALBUMS;
         isFollowing: data.isFollowing === true,
         displayName: typeof data.displayName === "string" ? data.displayName.slice(0, 80) : "",
         avatarUrl: typeof data.avatarUrl === "string" ? data.avatarUrl : "",
-        bio: typeof data.bio === "string" ? data.bio.slice(0, 500) : ""
+        bio: typeof data.bio === "string" ? data.bio.slice(0, 500) : "",
+        xId: typeof data.xId === "string" ? data.xId.replace(/^@+/, "").slice(0, 50) : "",
+        instagram: typeof data.instagram === "string" ? data.instagram.replace(/^@+/, "").slice(0, 50) : "",
+        oshiGroup: typeof data.oshiGroup === "string" ? data.oshiGroup.slice(0, 40) : "",
+        oshiMember: typeof data.oshiMember === "string" ? data.oshiMember.slice(0, 40) : ""
       };
     }
     window.renderMyPageTrustSummary = async function() {
@@ -15937,7 +15951,7 @@ function getAiCardVectors() {
   <label for="haptic-switch" id="nativeHapticLabel"></label>
 </div>
 <script src="js/handover-qr.js?v=20261203-loading-spinner"></script>
-<script src="js/venue-exchange.js?v=20261205-venue-profile-icon"></script>
+<script src="js/venue-exchange.js?v=20261206-profile-qr-oshi"></script>
 
 <style id="search-detail-zindex-fix">
   #detail-modal,

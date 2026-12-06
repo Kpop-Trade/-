@@ -543,9 +543,15 @@
       return;
     }
     const matches = state.partnerPromises;
-    list.innerHTML = matches.length
+    const partnerCard = `<div class="rounded-2xl border border-pink-100 bg-pink-50/70 p-4">
+      <p class="text-sm font-black text-gray-900">相手のプロフィールを確認できます</p>
+      <p class="mt-1 text-xs font-semibold text-gray-600">QR読み取り後、プロフィール画面を開いています。閉じるとここに戻ります。</p>
+      <button type="button" onclick="window.openUserProfile && window.openUserProfile('${escapeHtml(state.partnerUid)}', 'ユーザー', '')" class="mt-3 w-full rounded-xl bg-gray-900 py-3 text-sm font-bold text-white">プロフィールを開く</button>
+    </div>`;
+    const body = matches.length
       ? matches.map((trade) => renderPromiseCard(trade, false)).join("")
       : `<p class="rounded-2xl bg-gray-50 px-4 py-6 text-center text-sm font-bold leading-relaxed text-gray-600">このユーザーとの約束済みの交換予定は見つかりませんでした</p>`;
+    list.innerHTML = partnerCard + body;
   }
 
   async function loadPromises(partnerUid = "") {
@@ -755,7 +761,14 @@
     state.partnerUid = uid;
     state.promises = [];
     state.partnerPromises = [];
-    showMessage("約束した交換予定を確認しています…");
+    showMessage("相手のプロフィールを開きました。交換予定も下で確認できます。");
+    if (typeof window.openUserProfile === "function") {
+      try {
+        window.openUserProfile(uid, "ユーザー", "");
+      } catch (error) {
+        console.error("Partner profile could not be opened from venue QR:", error);
+      }
+    }
     void loadPromises(uid);
   }
 

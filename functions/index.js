@@ -3007,6 +3007,14 @@ exports.getPublicProfileStats = onCall(async (request) => {
     (/^https:\/\/\S+$/i.test(profile.photo) || /^data:image\/(?:jpeg|png|webp|gif);base64,[A-Za-z0-9+/=]+$/i.test(profile.photo))
     ? profile.photo
     : "";
+  const sanitizeHandle = (value) => {
+    if (typeof value !== "string") return "";
+    return value.trim().replace(/^@+/, "").slice(0, 50);
+  };
+  const xId = sanitizeHandle(profile.xId || profile.twitter || profile.xUsername || "");
+  const instagram = sanitizeHandle(profile.instagram || "");
+  const oshiGroup = typeof profile.oshiGroup === "string" ? profile.oshiGroup.trim().slice(0, 40) : "";
+  const oshiMember = typeof profile.oshiMember === "string" ? profile.oshiMember.trim().slice(0, 40) : "";
   return {
     completedCount: trades.docs.reduce((count, trade) =>
       count + (["completed", "done"].includes(trade.data().status) ? 1 : 0), 0),
@@ -3014,6 +3022,10 @@ exports.getPublicProfileStats = onCall(async (request) => {
     displayName,
     avatarUrl,
     bio: typeof profile.bio === "string" ? profile.bio.trim().slice(0, 500) : "",
+    xId,
+    instagram,
+    oshiGroup,
+    oshiMember,
     followerCount: followers.data().count,
     followingCount: following.data().count,
     listingCount: listings.data().count,

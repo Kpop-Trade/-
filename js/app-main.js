@@ -3511,6 +3511,9 @@ window.triggerHeartPop = function(button) {
       const snsIg = document.getElementById("profile-sns-instagram");
       if (snsX) snsX.value = s.xId || s.twitter || s.xUsername || "";
       if (snsIg) snsIg.value = s.instagram || "";
+      if (typeof window.fillProfileOshiFields === "function") {
+        window.fillProfileOshiFields(s.oshiGroup || "", s.oshiMember || "");
+      }
       const pp = document.getElementById("profile-paypay"); if (pp) pp.value = s.paypay || "";
       document.getElementById("profile-name").value = s.name || getMyDisplayName();
       document.getElementById("profile-zip").value = s.zip ? formatProfileZipDisplay(s.zip) : "";
@@ -3581,11 +3584,20 @@ window.triggerHeartPop = function(button) {
       } else if (profileSection === "basic") {
         const snsX = document.getElementById("profile-sns-x");
         const snsIg = document.getElementById("profile-sns-instagram");
+        const oshiGroupEl = document.getElementById("profile-oshi-group");
+        const oshiMemberEl = document.getElementById("profile-oshi-member");
+        const rawOshiGroup = String(oshiGroupEl?.value || "").trim();
+        const oshiGroup = rawOshiGroup
+          ? (window.normalizeKpopGroup?.(rawOshiGroup) || rawOshiGroup).slice(0, 40)
+          : "";
+        const oshiMember = oshiGroup ? String(oshiMemberEl?.value || "").trim().slice(0, 40) : "";
         p = {
           nickname: document.getElementById("profile-nickname").value.trim(),
           bio: document.getElementById("profile-bio").value.trim().slice(0, 500),
           xId: snsX ? snsX.value.trim().replace(/^@/, "") : (prev.xId || ""),
-          instagram: snsIg ? snsIg.value.trim().replace(/^@/, "") : (prev.instagram || "")
+          instagram: snsIg ? snsIg.value.trim().replace(/^@/, "") : (prev.instagram || ""),
+          oshiGroup,
+          oshiMember
         };
         if (pendingProfilePhoto !== null) {
           p.photo = pendingProfilePhoto; // "" の場合は写真削除
@@ -8409,7 +8421,12 @@ window.renderHomeThemeSections = function(entries, cardHtmlById) {
       const bad = ratingReviews.length - good;
       const average = ratingReviews.length ? (good * 5 + bad) / ratingReviews.length : 0;
       const completed = Number.isSafeInteger(stats.completedCount) ? stats.completedCount : null;
-      const bio = String(stats.bio || (isSelf ? userData.profile?.bio || "" : "")).trim().slice(0, 500);
+      const selfProfile = isSelf ? (userData.profile || {}) : {};
+      const bio = String(stats.bio || selfProfile.bio || "").trim().slice(0, 500);
+      const xId = String(stats.xId || selfProfile.xId || selfProfile.twitter || selfProfile.xUsername || "").trim().replace(/^@+/, "").slice(0, 50);
+      const instagram = String(stats.instagram || selfProfile.instagram || "").trim().replace(/^@+/, "").slice(0, 50);
+      const oshiGroup = String(stats.oshiGroup || selfProfile.oshiGroup || "").trim().slice(0, 40);
+      const oshiMember = String(stats.oshiMember || selfProfile.oshiMember || "").trim().slice(0, 40);
       const avatar = photo && isProfilePhotoSource(photo)
         ? `<img src="${escapeHtml(photo)}" alt="" class="h-[72px] w-[72px] shrink-0 rounded-full border border-gray-200 object-cover">`
         : `<div class="flex h-[72px] w-[72px] shrink-0 items-center justify-center rounded-full border border-gray-200 bg-gray-100 text-3xl">👤</div>`;
@@ -8431,6 +8448,12 @@ window.renderHomeThemeSections = function(entries, cardHtmlById) {
       const listingCount = (statsLoadError ? listings.length : Number(stats.listingCount ?? listings.length)).toLocaleString("ja-JP");
       const followerCount = statsLoadError ? "—" : Number(stats.followerCount || 0).toLocaleString("ja-JP");
       const followingCount = statsLoadError ? "—" : Number(stats.followingCount || 0).toLocaleString("ja-JP");
+      const oshiLabel = [oshiGroup, oshiMember].filter(Boolean).join(" / ");
+      const metaChips = [
+        oshiLabel ? `<span class="inline-flex items-center gap-1 rounded-full border border-pink-100 bg-pink-50 px-2.5 py-1 text-[11px] font-bold text-pink-700">💖 推し ${escapeHtml(oshiLabel)}</span>` : "",
+        xId ? `<a href="https://x.com/${encodeURIComponent(xId)}" target="_blank" rel="noopener noreferrer" class="inline-flex items-center gap-1 rounded-full border border-sky-100 bg-sky-50 px-2.5 py-1 text-[11px] font-bold text-sky-700">𝕏 @${escapeHtml(xId)}</a>` : "",
+        instagram ? `<a href="https://instagram.com/${encodeURIComponent(instagram)}" target="_blank" rel="noopener noreferrer" class="inline-flex items-center gap-1 rounded-full border border-fuchsia-100 bg-fuchsia-50 px-2.5 py-1 text-[11px] font-bold text-fuchsia-700">IG @${escapeHtml(instagram)}</a>` : ""
+      ].filter(Boolean).join("");
       const bioHtml = bio
         ? `<section class="mt-4"><p id="public-profile-bio" class="line-clamp-3 whitespace-pre-wrap break-words text-sm leading-relaxed text-gray-700">${escapeHtml(bio)}</p>${bio.length > 100 ? `<button id="public-profile-bio-toggle" type="button" onclick="window.togglePublicProfileBio()" class="mt-1 text-xs font-bold text-blue-600">...さらに表示</button>` : ""}</section>`
         : "";
@@ -8457,7 +8480,7 @@ window.renderHomeThemeSections = function(entries, cardHtmlById) {
             <div><strong id="public-profile-followers" class="block text-base font-black text-gray-900">${followerCount}</strong><span class="text-[11px] text-gray-500">フォロワー</span></div>
             <div><strong id="public-profile-following" class="block text-base font-black text-gray-900">${followingCount}</strong><span class="text-[11px] text-gray-500">フォロー中</span></div>
           </section>
-          ${badges ? `<div class="mt-3 flex flex-wrap gap-2">${badges}</div>` : ""}
+          ${(badges || metaChips) ? `<div class="mt-3 flex flex-wrap gap-2">${badges}${metaChips}</div>` : ""}
           ${bioHtml}
         </div>
         <section class="border-t border-gray-200">
@@ -8514,9 +8537,46 @@ window.renderHomeThemeSections = function(entries, cardHtmlById) {
         isFollowing: data.isFollowing === true,
         displayName: typeof data.displayName === "string" ? data.displayName.slice(0, 80) : "",
         avatarUrl: typeof data.avatarUrl === "string" ? data.avatarUrl : "",
-        bio: typeof data.bio === "string" ? data.bio.slice(0, 500) : ""
+        bio: typeof data.bio === "string" ? data.bio.slice(0, 500) : "",
+        xId: typeof data.xId === "string" ? data.xId.replace(/^@+/, "").slice(0, 50) : "",
+        instagram: typeof data.instagram === "string" ? data.instagram.replace(/^@+/, "").slice(0, 50) : "",
+        oshiGroup: typeof data.oshiGroup === "string" ? data.oshiGroup.slice(0, 40) : "",
+        oshiMember: typeof data.oshiMember === "string" ? data.oshiMember.slice(0, 40) : ""
       };
     }
+
+    window.updateProfileOshiMembers = function (selectedMember) {
+      const groupEl = document.getElementById("profile-oshi-group");
+      const memberEl = document.getElementById("profile-oshi-member");
+      if (!groupEl || !memberEl) return;
+      const rawGroup = String(groupEl.value || "").trim();
+      const group = rawGroup ? (window.normalizeKpopGroup?.(rawGroup) || rawGroup) : "";
+      const members = group && typeof window.getKpopGroupMembers === "function"
+        ? window.getKpopGroupMembers(group)
+        : [];
+      const keep = String(selectedMember || memberEl.value || "").trim();
+      memberEl.innerHTML = `<option value="">未設定</option>` + members.map((member) =>
+        `<option value="${escapeHtml(member)}"${member === keep ? " selected" : ""}>${escapeHtml(member)}</option>`
+      ).join("");
+      if (keep && members.includes(keep)) memberEl.value = keep;
+      else memberEl.value = "";
+      memberEl.disabled = !group;
+    };
+
+    window.fillProfileOshiFields = function (oshiGroup, oshiMember) {
+      const groupEl = document.getElementById("profile-oshi-group");
+      const memberEl = document.getElementById("profile-oshi-member");
+      if (!groupEl || !memberEl) return;
+      const groups = Array.isArray(window.KPOP_GROUPS) ? window.KPOP_GROUPS.slice() : [];
+      const selectedRaw = String(oshiGroup || "").trim();
+      const selected = selectedRaw ? (window.normalizeKpopGroup?.(selectedRaw) || selectedRaw) : "";
+      if (selected && !groups.includes(selected)) groups.unshift(selected);
+      groupEl.innerHTML = `<option value="">未設定</option>` + groups.map((group) =>
+        `<option value="${escapeHtml(group)}"${group === selected ? " selected" : ""}>${escapeHtml(group)}</option>`
+      ).join("");
+      groupEl.value = selected || "";
+      window.updateProfileOshiMembers(oshiMember || "");
+    };
     window.renderMyPageTrustSummary = async function() {
       const host = document.getElementById("mypage-trust-summary");
       const uid = currentUser?.uid;
