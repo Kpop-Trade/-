@@ -4626,6 +4626,8 @@ window.login = function() { if (typeof window.loginWithGoogle === "function") re
     window.openPostModal = async function(mode) {
       if (!currentUser) return /* alert hidden */ console.log("ログインが必要です。");
       const returnTab = currentPageTab;
+      const resumeDraftId = window.__resumeListingDraftId || "";
+      window.__resumeListingDraftId = "";
       try {
         if (typeof checkDeviceLock === "function" && !(await checkDeviceLock())) return;
       } catch (lockErr) {
@@ -4633,6 +4635,7 @@ window.login = function() { if (typeof window.loginWithGoogle === "function") re
       }
       postModalReturnTab = returnTab;
       postMode = mode;
+      window.__editingListingDraftId = resumeDraftId || "";
       const isBuy = mode === "buy";
       const isAlbum = mode.startsWith("album");
       const isDearlit = mode.startsWith("dearlit");
@@ -4843,7 +4846,8 @@ window.login = function() { if (typeof window.loginWithGoogle === "function") re
       syncShippingRow(isActualSell, isExchange);
       if (secondary) {
         secondary.textContent = "下書きに保存";
-        secondary.onclick = function() { if (typeof saveListingDraft === "function") saveListingDraft(); };
+        secondary.dataset.action = "save-draft";
+        secondary.onclick = null;
       }
       if (submit) {
         submit.textContent = "出品する";
@@ -4905,32 +4909,221 @@ window.login = function() { if (typeof window.loginWithGoogle === "function") re
     function applySellListingLayout(isActualSell, isBuy) {
       applyListingLayout({ isActualSell, isBuy, isExchange: postMode === "exchange" });
     }
+    const LISTING_DRAFTS_KEY = "illit_listing_drafts_v1";
+    const POST_MODE_LABELS = {
+      exchange: "交換",
+      buy: "買取",
+      card_sell: "トレカ売却",
+      album_sell: "アルバム売却",
+      dearlit_sell: "DEARLIT売却"
+    };
+
+    function newDraftId() {
+      return window.crypto?.randomUUID
+        ? window.crypto.randomUUID()
+        : `draft-${Date.now()}-${Math.random().toString(36).slice(2, 8)}`;
+    }
+
+    function readListingDrafts() {
+      let drafts = [];
+      try {
+        const raw = JSON.parse(localStorage.getItem(LISTING_DRAFTS_KEY) || "[]");
+        if (Array.isArray(raw)) drafts = raw.filter((item) => item && typeof item === "object");
+      } catch (_) {}
+      if (!drafts.length) {
+        try {
+          const legacy = JSON.parse(localStorage.getItem(POST_DRAFT_KEY) || "null");
+          if (legacy && typeof legacy === "object") {
+            drafts = [{ id: legacy.id || "legacy-draft", ...legacy }];
+            localStorage.setItem(LISTING_DRAFTS_KEY, JSON.stringify(drafts));
+          }
+        } catch (_) {}
+      }
+      return drafts
+        .map((item) => ({
+          id: String(item.id || newDraftId()),
+          postMode: String(item.postMode || "exchange"),
+          give: String(item.give || ""),
+          want: String(item.want || ""),
+          desc: String(item.desc || ""),
+          price: String(item.price || ""),
+          condition: String(item.condition || ""),
+          member: String(item.member || ""),
+          shipping: String(item.shipping || ""),
+          paymentMethod: String(item.paymentMethod || "azukari"),
+          kpopGroup: String(item.kpopGroup || ""),
+          savedAt: Number(item.savedAt) || Date.now()
+        }))
+        .sort((a, b) => (b.savedAt || 0) - (a.savedAt || 0));
+    }
+
+    function writeListingDrafts(drafts) {
+      localStorage.setItem(LISTING_DRAFTS_KEY, JSON.stringify(drafts.slice(0, 20)));
+      const latest = drafts[0] || null;
+      if (latest) localStorage.setItem(POST_DRAFT_KEY, JSON.stringify(latest));
+      else localStorage.removeItem(POST_DRAFT_KEY);
+    }
+
+    function collectListingDraftFromForm(existingId) {
+      return {
+        id: existingId || window.__editingListingDraftId || newDraftId(),
+        postMode: postMode || "exchange",
+        give: document.getElementById("input-give")?.value || "",
+        want: document.getElementById("input-want")?.value || "",
+        desc: document.getElementById("input-desc")?.value || "",
+        price: document.getElementById("input-price")?.value || "",
+        condition: document.getElementById("input-condition")?.value || "",
+        member: document.getElementById("input-member")?.value || "",
+        shipping: document.getElementById("input-shipping")?.value || "",
+        paymentMethod: document.getElementById("sell-payment-method")?.value || "azukari",
+        kpopGroup: document.getElementById("input-kpop-group")?.value || "",
+        savedAt: Date.now()
+      };
+    }
+
+    function applyListingDraftToForm(draft) {
+      if (!draft) return;
+      const map = {
+        "input-give": draft.give,
+        "input-want": draft.want,
+        "input-desc": draft.desc,
+        "input-price": draft.price,
+        "input-condition": draft.condition,
+        "input-member": draft.member,
+        "input-shipping": draft.shipping,
+        "sell-payment-method": draft.paymentMethod,
+        "input-kpop-group": draft.kpopGroup
+      };
+      Object.keys(map).forEach((id) => {
+        const el = document.getElementById(id);
+        if (!el || map[id] == null || map[id] === "") return;
+        el.value = map[id];
+        el.dispatchEvent(new Event("input", { bubbles: true }));
+        el.dispatchEvent(new Event("change", { bubbles: true }));
+      });
+      const member = document.getElementById("input-member");
+      const condition = document.getElementById("input-condition");
+      if (member) member.classList.toggle("is-placeholder", !member.value);
+      if (condition) condition.classList.toggle("is-placeholder", !condition.value);
+      if (typeof window.syncSellPaymentFields === "function") window.syncSellPaymentFields();
+    }
+
     window.saveListingDraft = function() {
       try {
-        const draft = {
-          postMode,
-          give: (document.getElementById("input-give") || {}).value || "",
-          want: (document.getElementById("input-want") || {}).value || "",
-          desc: (document.getElementById("input-desc") || {}).value || "",
-          price: (document.getElementById("input-price") || {}).value || "",
-          condition: (document.getElementById("input-condition") || {}).value || "",
-          member: (document.getElementById("input-member") || {}).value || "",
-          shipping: (document.getElementById("input-shipping") || {}).value || "",
-          paymentMethod: (document.getElementById("sell-payment-method") || {}).value || "azukari",
-          savedAt: Date.now()
-        };
-        localStorage.setItem(POST_DRAFT_KEY, JSON.stringify(draft));
-        if (typeof showToast === "function") showToast("下書きを保存しました", "success");
+        const draft = collectListingDraftFromForm(window.__editingListingDraftId);
+        if (![draft.give, draft.want, draft.desc, draft.price, draft.member, draft.condition].some((value) => String(value || "").trim())) {
+          if (typeof window.showToast === "function") window.showToast("保存する内容を入力してください", "info");
+          return false;
+        }
+        const drafts = readListingDrafts().filter((item) => item.id !== draft.id);
+        drafts.unshift(draft);
+        writeListingDrafts(drafts);
+        window.__editingListingDraftId = draft.id;
+        if (typeof window.showToast === "function") window.showToast("下書きを保存しました", "success");
         else console.log("下書きを保存しました");
+        if (typeof window.renderSellTab === "function") window.renderSellTab();
+        return true;
       } catch (e) {
-        if (typeof showToast === "function") showToast("下書きの保存に失敗しました", "error");
+        console.error("Listing draft save failed:", e);
+        if (typeof window.showToast === "function") window.showToast("下書きの保存に失敗しました", "error");
+        return false;
       }
     };
     window.saveSellListingDraft = window.saveListingDraft;
     window.clearSellListingDraft = function() {
-      try { localStorage.removeItem(POST_DRAFT_KEY); } catch (_) {}
+      try {
+        localStorage.removeItem(POST_DRAFT_KEY);
+        localStorage.removeItem(LISTING_DRAFTS_KEY);
+      } catch (_) {}
+      window.__editingListingDraftId = "";
     };
     window.clearListingDraft = window.clearSellListingDraft;
+
+    window.handlePostSecondaryBtn = function(event) {
+      if (event) {
+        event.preventDefault();
+        event.stopPropagation();
+      }
+      const secondary = document.getElementById("post-secondary-btn");
+      const action = secondary?.dataset?.action || "";
+      const label = String(secondary?.textContent || "").trim();
+      if (action === "save-draft" || label.includes("下書き")) {
+        window.saveListingDraft();
+        return;
+      }
+      if (typeof window.closePostModal === "function") window.closePostModal();
+    };
+
+    window.focusSellListings = function() {
+      const anchor = document.getElementById("my-listing-anchor");
+      if (anchor) anchor.scrollIntoView({ behavior: "smooth", block: "start" });
+    };
+
+    window.closeListingDraftsPanel = function() {
+      document.getElementById("listing-drafts-panel")?.classList.add("hidden");
+    };
+
+    window.openListingDraftsPanel = function() {
+      const panel = document.getElementById("listing-drafts-panel");
+      const list = document.getElementById("listing-drafts-list");
+      if (!panel || !list) return;
+      const drafts = readListingDrafts();
+      if (!drafts.length) {
+        list.innerHTML = `<p class="px-1 py-6 text-center text-xs text-gray-500">下書きはまだありません。出品画面の「下書きに保存」から保存できます。</p>`;
+      } else {
+        list.innerHTML = drafts.map((draft) => {
+          const title = draft.give || draft.want || draft.desc || "無題の下書き";
+          const modeLabel = POST_MODE_LABELS[draft.postMode] || "出品";
+          const when = (typeof formatRelativeTimeJa === "function" ? formatRelativeTimeJa(draft.savedAt) : "") || "";
+          return `<article class="liquid-glass rounded-2xl p-3 flex items-center gap-3">
+            <button type="button" class="min-w-0 flex-1 text-left" data-draft-open="${escapeHtml(draft.id)}">
+              <div class="text-[11px] font-bold text-pink-600">${escapeHtml(modeLabel)}</div>
+              <div class="mt-0.5 truncate text-sm font-bold text-gray-900">${escapeHtml(title)}</div>
+              ${when ? `<div class="mt-1 text-[10px] text-gray-400">${escapeHtml(when)}</div>` : ""}
+            </button>
+            <button type="button" class="shrink-0 rounded-full border border-rose-200 bg-white px-3 py-2 text-[11px] font-bold text-rose-600" data-draft-delete="${escapeHtml(draft.id)}">削除</button>
+          </article>`;
+        }).join("");
+      }
+      panel.classList.remove("hidden");
+    };
+
+    window.openListingDraftById = async function(draftId) {
+      const draft = readListingDrafts().find((item) => item.id === draftId);
+      if (!draft) {
+        if (typeof window.showToast === "function") window.showToast("下書きが見つかりません", "error");
+        return;
+      }
+      window.closeListingDraftsPanel();
+      window.__resumeListingDraftId = draft.id;
+      if (typeof window.openPostModal === "function") await window.openPostModal(draft.postMode || "exchange");
+      applyListingDraftToForm(draft);
+      window.__editingListingDraftId = draft.id;
+      if (typeof window.showToast === "function") window.showToast("下書きを開きました", "success");
+    };
+
+    window.deleteListingDraftById = function(draftId) {
+      const drafts = readListingDrafts().filter((item) => item.id !== draftId);
+      writeListingDrafts(drafts);
+      if (window.__editingListingDraftId === draftId) window.__editingListingDraftId = "";
+      if (typeof window.showToast === "function") window.showToast("下書きを削除しました", "success");
+      window.openListingDraftsPanel();
+      if (typeof window.renderSellTab === "function") window.renderSellTab();
+    };
+
+    document.addEventListener("click", (event) => {
+      const openBtn = event.target.closest?.("[data-draft-open]");
+      if (openBtn) {
+        event.preventDefault();
+        window.openListingDraftById(openBtn.getAttribute("data-draft-open"));
+        return;
+      }
+      const deleteBtn = event.target.closest?.("[data-draft-delete]");
+      if (deleteBtn) {
+        event.preventDefault();
+        window.deleteListingDraftById(deleteBtn.getAttribute("data-draft-delete"));
+      }
+    });
     window.setExchangeStyle = function(style) {
       window.exchangeStyle = style === "bundle" ? "bundle" : "single";
       const bundle = window.exchangeStyle === "bundle";
@@ -4984,6 +5177,12 @@ window.login = function() { if (typeof window.loginWithGoogle === "function") re
         pm.classList.remove("post-modal--listing");
         pm.classList.remove("post-modal--actual-sell");
       }
+      const secondary = document.getElementById("post-secondary-btn");
+      if (secondary) {
+        secondary.textContent = "キャンセル";
+        secondary.dataset.action = "close";
+      }
+      window.__editingListingDraftId = "";
       selectedPostCard = null;
       const returnTab = postModalReturnTab;
       postModalReturnTab = null;
@@ -6235,7 +6434,12 @@ document.addEventListener("DOMContentLoaded",()=>{const mi=document.getElementBy
       const mine = uid ? allPosts.map((p, i) => ({ p, i })).filter(x => x.p.userId === uid && x.p.status === "active") : [];
       const trading = myTrades.filter(t => t.status === "negotiating" || t.status === "shipping").length;
       const done = myTrades.filter(t => t.status === "completed").length;
+      const draftCount = readListingDrafts().length;
       document.getElementById("sell-list-count").innerText = mine.length;
+      const listedCount = document.getElementById("sell-count-listed");
+      if (listedCount) listedCount.innerText = mine.length;
+      const draftsCount = document.getElementById("sell-count-drafts");
+      if (draftsCount) draftsCount.innerText = draftCount;
       document.getElementById("sell-count-trading").innerText = trading;
       document.getElementById("sell-count-done").innerText = done;
       const list = document.getElementById("sell-my-list");

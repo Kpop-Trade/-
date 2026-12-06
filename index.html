@@ -2009,14 +2009,26 @@ body {
       </section>
 
     <section id="post-menu-section" class="hidden space-y-5 pb-28">
-      <!-- 件数カード -->
-      <div class="grid grid-cols-2 gap-2.5">
-        <button onclick="openTradesModal('active')" class="liquid-glass rounded-2xl py-4 flex flex-col items-center gap-1 active:scale-95 transition">
+      <!-- 件数カード：出品中 → 下書き → 取引中 -->
+      <div class="grid grid-cols-3 gap-2.5">
+        <button type="button" onclick="window.focusSellListings && window.focusSellListings()" class="liquid-glass rounded-2xl py-4 flex flex-col items-center gap-1 active:scale-95 transition">
+          <svg class="w-7 h-7 text-gray-700" fill="none" stroke="currentColor" stroke-width="1.8" viewBox="0 0 24 24"><path stroke-linecap="round" stroke-linejoin="round" d="M4 7h16M4 12h16M4 17h10"/></svg>
+          <span class="text-xs text-gray-600 mt-1">出品中</span>
+          <span class="text-base font-bold text-gray-900"><span id="sell-count-listed">0</span> 件</span>
+        </button>
+        <button type="button" onclick="window.openListingDraftsPanel && window.openListingDraftsPanel()" class="liquid-glass rounded-2xl py-4 flex flex-col items-center gap-1 active:scale-95 transition">
+          <svg class="w-7 h-7 text-gray-700" fill="none" stroke="currentColor" stroke-width="1.8" viewBox="0 0 24 24"><path stroke-linecap="round" stroke-linejoin="round" d="M8 4h8a2 2 0 012 2v14l-6-3-6 3V6a2 2 0 012-2z"/></svg>
+          <span class="text-xs text-gray-600 mt-1">下書き</span>
+          <span class="text-base font-bold text-gray-900"><span id="sell-count-drafts">0</span> 件</span>
+        </button>
+        <button type="button" onclick="openTradesModal('active')" class="liquid-glass rounded-2xl py-4 flex flex-col items-center gap-1 active:scale-95 transition">
           <svg class="w-7 h-7 text-gray-700" fill="none" stroke="currentColor" stroke-width="1.8" viewBox="0 0 24 24"><path stroke-linejoin="round" d="M4 9l2.5-4.5h11L20 9v10a1 1 0 01-1 1H5a1 1 0 01-1-1V9zM4 9h16"/></svg>
           <span class="text-xs text-gray-600 mt-1">取引中</span>
           <span class="text-base font-bold text-gray-900"><span id="sell-count-trading">0</span> 件</span>
         </button>
-        <button onclick="openTradesModal('done')" class="liquid-glass rounded-2xl py-4 flex flex-col items-center gap-1 active:scale-95 transition">
+      </div>
+      <div class="grid grid-cols-3 gap-2.5">
+        <button type="button" onclick="openTradesModal('done')" class="liquid-glass rounded-2xl py-4 flex flex-col items-center gap-1 active:scale-95 transition">
           <svg class="w-7 h-7 text-gray-700" fill="none" stroke="currentColor" stroke-width="1.8" viewBox="0 0 24 24"><path stroke-linecap="round" stroke-linejoin="round" d="M5 12.5l4.5 4.5L19 7.5"/></svg>
           <span class="text-xs text-gray-600 mt-1">完了</span>
           <span class="text-base font-bold text-gray-900"><span id="sell-count-done">0</span> 件</span>
@@ -2511,6 +2523,17 @@ body {
     <svg class="w-6 h-6" fill="currentColor" viewBox="0 0 24 24"><path d="M9 3L7.2 5H4a2 2 0 00-2 2v11a2 2 0 002 2h16a2 2 0 002-2V7a2 2 0 00-2-2h-3.2L15 3H9zm3 15a5 5 0 110-10 5 5 0 010 10zm0-2a3 3 0 100-6 3 3 0 000 6z"/></svg>
     出品する
   </button>
+
+  <!-- 下書き一覧 -->
+  <div id="listing-drafts-panel" class="fixed inset-0 modal-backdrop hidden z-[72] flex items-end md:items-center justify-center pb-6 md:pb-0" onclick="if(event.target===this)window.closeListingDraftsPanel()">
+    <div class="liquid-glass-heavy w-full max-w-md rounded-t-[2rem] md:rounded-[2rem] p-5 space-y-4 shadow-2xl max-h-[88vh] overflow-y-auto" onclick="event.stopPropagation()">
+      <div class="flex justify-between items-center border-b border-purple-200/50 pb-3">
+        <h3 class="font-bold text-base text-gray-800">下書き</h3>
+        <button type="button" onclick="window.closeListingDraftsPanel()" class="text-gray-400 hover:text-gray-600 font-bold text-xl leading-none" aria-label="閉じる">&times;</button>
+      </div>
+      <div id="listing-drafts-list" class="space-y-2"></div>
+    </div>
+  </div>
 
   <!-- 出品の種類を選ぶシート -->
   <div id="post-type-sheet" class="fixed inset-0 modal-backdrop hidden z-[70] flex items-end md:items-center justify-center pb-6 md:pb-0" onclick="if(event.target===this)closePostTypeSheet()">
@@ -3231,7 +3254,7 @@ body {
         </div>
       </div>
       <div id="post-modal-actions" class="flex space-x-2 pt-2 shrink-0">
-        <button type="button" id="post-secondary-btn" onclick="closePostModal()" class="flex-1 bg-white/60 text-gray-700 border border-white font-medium py-3 rounded-full hover:bg-white transition shadow-sm">キャンセル</button>
+        <button type="button" id="post-secondary-btn" onclick="window.handlePostSecondaryBtn && window.handlePostSecondaryBtn(event)" class="flex-1 bg-white/60 text-gray-700 border border-white font-medium py-3 rounded-full hover:bg-white transition shadow-sm">キャンセル</button>
         <button type="button" id="post-submit-btn" onclick="submitPost()" class="flex-1 bg-gradient-to-r from-illit-purple to-illit-accent text-white font-medium py-3 rounded-full hover:opacity-90 transition shadow-md border border-white/30">出品する</button>
       </div>
     </div>
@@ -3870,7 +3893,7 @@ body {
 
   <script src="./js/mycards-binder.js?v=20261121"></script>
   <script src="./js/kpop-groups.js?v=20261206-single-refresh"></script>
-  <script type="module" src="./js/app-main.js?v=20261206-mycards-back"></script>
+  <script type="module" src="./js/app-main.js?v=20261206-drafts-fix"></script>
   <script type="module" src="./js/guest-login-screen.js?v=20261206-terms"></script>
 
   <div id="xlogin-help-modal" class="hidden fixed inset-0 z-[10040] modal-backdrop items-end sm:items-center justify-center p-3" style="padding-top: max(12px, env(safe-area-inset-top)); padding-bottom: max(12px, env(safe-area-inset-bottom));" onclick="if(event.target===this) closeGoogleLoginHelp()">
@@ -7329,6 +7352,8 @@ window.ILLIT_CARD_ALBUMS = ILLIT_CARD_ALBUMS;
     window.openPostModal = async function(mode) {
       if (!currentUser) return /* alert hidden */ console.log("ログインが必要です。");
       const returnTab = currentPageTab;
+      const resumeDraftId = window.__resumeListingDraftId || "";
+      window.__resumeListingDraftId = "";
       try {
         if (typeof checkDeviceLock === "function" && !(await checkDeviceLock())) return;
       } catch (lockErr) {
@@ -7336,6 +7361,7 @@ window.ILLIT_CARD_ALBUMS = ILLIT_CARD_ALBUMS;
       }
       postModalReturnTab = returnTab;
       postMode = mode;
+      window.__editingListingDraftId = resumeDraftId || "";
       const isBuy = mode === "buy";
       const isAlbum = mode.startsWith("album");
       const isDearlit = mode.startsWith("dearlit");
@@ -7476,7 +7502,7 @@ window.ILLIT_CARD_ALBUMS = ILLIT_CARD_ALBUMS;
       if (_byId("input-condition")) _byId("input-condition").classList.toggle("is-placeholder", !_byId("input-condition").value);
       if (_byId("post-secondary-btn")) {
         _byId("post-secondary-btn").textContent = "下書きに保存";
-        _byId("post-secondary-btn").onclick = function() { if (typeof window.saveListingDraft === "function") window.saveListingDraft(); };
+        _byId("post-secondary-btn").dataset.action = "save-draft";
       }
       postPhotos = [];
       window._requestSellAiSearch = false;
@@ -7511,28 +7537,56 @@ window.ILLIT_CARD_ALBUMS = ILLIT_CARD_ALBUMS;
         /* alert hidden */ console.log("エラー: post-modal が見つかりません");
       }
     };
-    window.saveListingDraft = function() {
-      try {
-        const draft = {
-          postMode,
-          give: document.getElementById("input-give")?.value || "",
-          want: document.getElementById("input-want")?.value || "",
-          desc: document.getElementById("input-desc")?.value || "",
-          price: document.getElementById("input-price")?.value || "",
-          condition: document.getElementById("input-condition")?.value || "",
-          member: document.getElementById("input-member")?.value || "",
-          shipping: document.getElementById("input-shipping")?.value || "",
-          paymentMethod: document.getElementById("sell-payment-method")?.value || "azukari",
-          savedAt: Date.now()
-        };
-        localStorage.setItem("illit_listing_draft_v2", JSON.stringify(draft));
-        showToast("下書きを保存しました", "success");
-      } catch (error) {
-        console.error("Listing draft save failed:", error);
-        showToast("下書きの保存に失敗しました", "error");
-      }
-    };
+    // Draft save/open helpers are owned by app-main.js (window.saveListingDraft / openListingDraftsPanel).
+    // Keep a resilient fallback here in case app-main has not finished loading.
+    if (typeof window.saveListingDraft !== "function") {
+      window.saveListingDraft = function() {
+        try {
+          const draft = {
+            id: window.__editingListingDraftId || (`draft-${Date.now()}`),
+            postMode,
+            give: document.getElementById("input-give")?.value || "",
+            want: document.getElementById("input-want")?.value || "",
+            desc: document.getElementById("input-desc")?.value || "",
+            price: document.getElementById("input-price")?.value || "",
+            condition: document.getElementById("input-condition")?.value || "",
+            member: document.getElementById("input-member")?.value || "",
+            shipping: document.getElementById("input-shipping")?.value || "",
+            paymentMethod: document.getElementById("sell-payment-method")?.value || "azukari",
+            kpopGroup: document.getElementById("input-kpop-group")?.value || "",
+            savedAt: Date.now()
+          };
+          const key = "illit_listing_drafts_v1";
+          let drafts = [];
+          try { drafts = JSON.parse(localStorage.getItem(key) || "[]"); } catch (_) {}
+          if (!Array.isArray(drafts)) drafts = [];
+          drafts = drafts.filter((item) => item && item.id !== draft.id);
+          drafts.unshift(draft);
+          localStorage.setItem(key, JSON.stringify(drafts.slice(0, 20)));
+          localStorage.setItem("illit_listing_draft_v2", JSON.stringify(draft));
+          window.__editingListingDraftId = draft.id;
+          if (typeof window.showToast === "function") window.showToast("下書きを保存しました", "success");
+          if (typeof window.renderSellTab === "function") window.renderSellTab();
+        } catch (error) {
+          console.error("Listing draft save failed:", error);
+          if (typeof window.showToast === "function") window.showToast("下書きの保存に失敗しました", "error");
+        }
+      };
+    }
     window.saveSellListingDraft = window.saveListingDraft;
+    if (typeof window.handlePostSecondaryBtn !== "function") {
+      window.handlePostSecondaryBtn = function(event) {
+        if (event) { event.preventDefault(); event.stopPropagation(); }
+        const secondary = document.getElementById("post-secondary-btn");
+        const action = secondary?.dataset?.action || "";
+        const label = String(secondary?.textContent || "").trim();
+        if (action === "save-draft" || label.includes("下書き")) {
+          window.saveListingDraft();
+          return;
+        }
+        if (typeof window.closePostModal === "function") window.closePostModal();
+      };
+    }
     window.setExchangeStyle = function(style) {
       window.exchangeStyle = style === "bundle" ? "bundle" : "single"; setTimeout(function(){ try{ if(typeof window.syncGuideCamByMode==="function") window.syncGuideCamByMode(); }catch(e){} },0);
       const bundle = window.exchangeStyle === "bundle";
@@ -7568,6 +7622,12 @@ window.ILLIT_CARD_ALBUMS = ILLIT_CARD_ALBUMS;
         modal.classList.remove("post-modal--listing");
         modal.classList.remove("post-modal--actual-sell");
       }
+      const secondary = document.getElementById("post-secondary-btn");
+      if (secondary) {
+        secondary.textContent = "キャンセル";
+        secondary.dataset.action = "close";
+      }
+      window.__editingListingDraftId = "";
       selectedPostCard = null;
       const returnTab = postModalReturnTab;
       postModalReturnTab = null;
@@ -8293,7 +8353,20 @@ window.ILLIT_CARD_ALBUMS = ILLIT_CARD_ALBUMS;
       const mine = uid ? allPosts.map((p, i) => ({ p, i })).filter(x => x.p.userId === uid && x.p.status === "active") : [];
       const trading = myTrades.filter(t => t.status === "negotiating" || t.status === "shipping").length;
       const done = myTrades.filter(t => t.status === "completed").length;
+      let draftCount = 0;
+      try {
+        const drafts = JSON.parse(localStorage.getItem("illit_listing_drafts_v1") || "[]");
+        draftCount = Array.isArray(drafts) ? drafts.length : 0;
+        if (!draftCount) {
+          const legacy = JSON.parse(localStorage.getItem("illit_listing_draft_v2") || "null");
+          if (legacy) draftCount = 1;
+        }
+      } catch (_) {}
       document.getElementById("sell-list-count").innerText = mine.length;
+      const listedCount = document.getElementById("sell-count-listed");
+      if (listedCount) listedCount.innerText = mine.length;
+      const draftsCount = document.getElementById("sell-count-drafts");
+      if (draftsCount) draftsCount.innerText = draftCount;
       document.getElementById("sell-count-trading").innerText = trading;
       document.getElementById("sell-count-done").innerText = done;
       const list = document.getElementById("sell-my-list");
