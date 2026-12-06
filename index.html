@@ -1117,82 +1117,66 @@ html.kp-ptr-pulling body {
   let ptrArmedHapticFired = false;
   let ptrLastTouchX = 24;
   let ptrLastTouchY = 80;
-  let ptrLikeSwitch = null;
-  let ptrLikeWrap = null;
+  let ptrCatcherInput = null;
 
-  // Same mechanism as いいね: a real on-screen checkbox[switch] toggled under the finger.
-  // Programmatic clicks on hidden/offscreen nodes do not produce iOS Taptic.
-  function ensurePtrLikeSwitch() {
-    if (ptrLikeSwitch && ptrLikeWrap && ptrLikeWrap.isConnected) return ptrLikeSwitch;
-    ptrLikeWrap = document.createElement("span");
-    ptrLikeWrap.id = "ptr-like-haptic-wrap";
-    ptrLikeWrap.setAttribute("aria-hidden", "true");
-    ptrLikeWrap.style.cssText = "position:fixed;left:0;top:0;width:44px;height:44px;z-index:2147483647;pointer-events:none;";
-    ptrLikeSwitch = document.createElement("input");
-    ptrLikeSwitch.type = "checkbox";
-    ptrLikeSwitch.setAttribute("switch", "");
-    ptrLikeSwitch.className = "haptic-switch-overlay";
-    ptrLikeSwitch.tabIndex = -1;
-    ptrLikeSwitch.setAttribute("aria-hidden", "true");
-    ptrLikeSwitch.style.cssText = "position:absolute;inset:0;width:100%;height:100%;opacity:0.01;margin:0;pointer-events:none;";
-    ptrLikeWrap.appendChild(ptrLikeSwitch);
-    document.body.appendChild(ptrLikeWrap);
-    return ptrLikeSwitch;
-  }
+  // いいねと同じ仕組み: ユーザー操作の対象が checkbox[switch] のときだけ iOS Taptic が鳴る。
+  // main を label で結び、カード画像などの非インタラクティブ部分へのタップ/プル解放が
+  // スイッチ切り替えになるようにする（ハートの input 自体は label より優先される）。
+  function ensurePtrCatcher() {
+    if (ptrCatcherInput && ptrCatcherInput.isConnected) return ptrCatcherInput;
+    ptrCatcherInput = document.createElement("input");
+    ptrCatcherInput.type = "checkbox";
+    ptrCatcherInput.setAttribute("switch", "");
+    ptrCatcherInput.id = "ptr-catcher-input";
+    ptrCatcherInput.className = "haptic-switch-overlay";
+    ptrCatcherInput.tabIndex = -1;
+    ptrCatcherInput.disabled = true;
+    ptrCatcherInput.setAttribute("aria-hidden", "true");
+    ptrCatcherInput.style.cssText = "position:fixed;left:6px;top:6px;width:44px;height:44px;opacity:0.01;margin:0;z-index:1;";
+    document.body.appendChild(ptrCatcherInput);
 
-  function placePtrLikeSwitch(touch) {
-    const input = ensurePtrLikeSwitch();
-    const x = touch && typeof touch.clientX === "number" ? touch.clientX : ptrLastTouchX;
-    const y = touch && typeof touch.clientY === "number" ? touch.clientY : ptrLastTouchY;
-    ptrLastTouchX = x;
-    ptrLastTouchY = y;
-    ptrLikeWrap.style.left = Math.max(0, x - 22) + "px";
-    ptrLikeWrap.style.top = Math.max(0, y - 22) + "px";
-    return input;
-  }
-
-  function triggerPtrHaptic(strength, touch, pointerId) {
-    if (touch && typeof touch.clientX === "number") {
-      ptrLastTouchX = touch.clientX;
-      ptrLastTouchY = touch.clientY;
+    const main = document.getElementById("main-content");
+    if (main && main.parentElement && !document.getElementById("ptr-catcher-label")) {
+      const label = document.createElement("label");
+      label.id = "ptr-catcher-label";
+      label.htmlFor = "ptr-catcher-input";
+      label.style.display = "contents";
+      main.parentElement.insertBefore(label, main);
+      label.appendChild(main);
     }
-    const input = placePtrLikeSwitch(touch);
-    // Match いいね overlay: on-screen checkbox[switch] with opacity .01 under the finger.
-    ptrLikeWrap.style.pointerEvents = "auto";
-    input.style.pointerEvents = "auto";
+    return ptrCatcherInput;
+  }
+
+  function triggerPtrHaptic(strength) {
+    const input = ensurePtrCatcher();
+    const wasDisabled = input.disabled;
+    input.disabled = false;
     try {
-      if (pointerId != null && typeof input.setPointerCapture === "function") {
-        input.setPointerCapture(pointerId);
-      }
-    } catch (error) {}
-    try {
-      // Same path as tapping いいね — toggle the switch control itself.
+      // Direct toggle of the same control type as いいね.
       input.click();
-      if (strength !== "light") {
-        input.click();
-      }
+      if (strength !== "light") input.click();
     } catch (error) {}
     try {
       navigator.vibrate?.(strength === "light" ? 14 : [20, 28, 24]);
     } catch (error) {}
-    try {
-      if (strength !== "light" && typeof window.triggerStrongHeartHaptic === "function") {
-        window.triggerStrongHeartHaptic();
-      }
-    } catch (error) {}
-    try {
-      if (pointerId != null && typeof input.releasePointerCapture === "function" && input.hasPointerCapture?.(pointerId)) {
-        input.releasePointerCapture(pointerId);
-      }
-    } catch (error) {}
-    ptrLikeWrap.style.pointerEvents = "none";
-    input.style.pointerEvents = "none";
+    input.disabled = wasDisabled;
   }
 
-  function triggerReleaseHaptic(touch, pointerId) {
-    triggerPtrHaptic("strong", touch, pointerId);
+  function armPtrCatcherForRelease() {
+    const input = ensurePtrCatcher();
+    input.disabled = false;
+  }
+
+  function disarmPtrCatcher() {
+    const input = ensurePtrCatcher();
+    input.disabled = true;
+  }
+
+  function triggerReleaseHaptic() {
+    triggerPtrHaptic("strong");
   }
   window.triggerHeavyHaptic = function () { triggerReleaseHaptic(); };
+  ensurePtrCatcher();
 
   function ensureIndicator() {
     if (indicator) return;
@@ -1355,8 +1339,7 @@ html.kp-ptr-pulling body {
     ptrArmedHapticFired = false;
     ptrScrollContainer = null;
     document.documentElement.classList.remove("kp-ptr-pulling");
-    if (ptrLikeWrap) ptrLikeWrap.style.pointerEvents = "none";
-    if (ptrLikeSwitch) ptrLikeSwitch.style.pointerEvents = "none";
+    disarmPtrCatcher();
     if (indicator) indicator.classList.remove("kp-ptr-visible", "kp-ptr-armed", "kp-ptr-refreshing");
   }
 
@@ -1527,8 +1510,6 @@ html.kp-ptr-pulling body {
     ptrEngaged = true;
     document.documentElement.classList.add("kp-ptr-pulling");
     const pullDistance = Math.min(MAX_PULL_OFFSET, dy * 0.45);
-    // Place the いいね-style switch under the finger.
-    placePtrLikeSwitch(touch);
     ensureIndicator();
     if (indicator) {
       indicator.classList.add("kp-ptr-visible");
@@ -1536,14 +1517,16 @@ html.kp-ptr-pulling body {
       indicator.classList.toggle("kp-ptr-armed", armed);
       if (armed && !ptrArmedHapticFired) {
         ptrArmedHapticFired = true;
-        // Do NOT preventDefault before this — it cancels iOS switch Taptic.
-        triggerPtrHaptic("light", touch, e.pointerId);
+        armPtrCatcherForRelease();
+        triggerPtrHaptic("light");
       } else if (!armed) {
         ptrArmedHapticFired = false;
+        disarmPtrCatcher();
+      } else {
+        armPtrCatcherForRelease();
       }
     }
-    // Never preventDefault here: it cancels the checkbox-switch Taptic path that いいね uses.
-    // Vertical scroll is locked via html.kp-ptr-pulling { overflow/touch-action }.
+    // Never preventDefault: it cancels the label→switch click path that matches いいね.
     schedulePullTransform(pullDistance);
   }, { passive: true });
 
@@ -1564,12 +1547,13 @@ html.kp-ptr-pulling body {
     if (ptrEngaged && getScrollTop(ptrScrollContainer) <= 0 &&
         (ptrScrollContainer || window.scrollY <= 0) &&
         releasedDistance >= PULL_THRESHOLD && dy > dx * 1.1) {
-      // Same as いいね: toggle checkbox[switch] under the finger on release.
-      triggerReleaseHaptic(changed, e.pointerId);
+      // Enable catcher so the forthcoming click (label association) toggles like いいね.
+      armPtrCatcherForRelease();
+      triggerReleaseHaptic();
       runRefresh();
+      window.setTimeout(disarmPtrCatcher, 0);
     } else {
-      if (ptrLikeWrap) ptrLikeWrap.style.pointerEvents = "none";
-      if (ptrLikeSwitch) ptrLikeSwitch.style.pointerEvents = "none";
+      disarmPtrCatcher();
       restoreTargets();
       finishGestureState();
     }
