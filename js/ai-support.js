@@ -758,19 +758,24 @@
 
   window.openAiSupport = openAiSupport;
   window.closeAiSupport = closeAiSupport;
-  window.openInquiry = function () {
-    openAiSupport();
-  };
 
-  // Keep old inquiry modal closable if opened elsewhere
-  const originalCloseInquiry = window.closeInquiry;
-  window.closeInquiry = function () {
-    closeAiSupport();
-    if (typeof originalCloseInquiry === "function") {
-      try { originalCloseInquiry(); } catch (_) {}
-    }
-    document.getElementById("inquiry-modal")?.classList.add("hidden");
-  };
+  function bindInquiryEntryPoints() {
+    window.openInquiry = function () {
+      openAiSupport();
+    };
+    window.closeInquiry = function () {
+      closeAiSupport();
+      document.getElementById("inquiry-modal")?.classList.add("hidden");
+    };
+  }
+  bindInquiryEntryPoints();
+  // index.html 内の後勝ち定義があっても AI サポートへ寄せる
+  if (document.readyState === "loading") {
+    document.addEventListener("DOMContentLoaded", bindInquiryEntryPoints, { once: true });
+  }
+  setTimeout(bindInquiryEntryPoints, 0);
+  setTimeout(bindInquiryEntryPoints, 800);
+  setTimeout(bindInquiryEntryPoints, 2500);
 
   document.addEventListener("i18n-changed", () => {
     if (state.open) {

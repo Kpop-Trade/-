@@ -49,7 +49,7 @@
   <link rel="stylesheet" href="./styles.css?v=20261207-smooth-ai-scan">
   <link rel="stylesheet" href="./liquid-glass.css?v=20261206-brand-palette">
   <link rel="stylesheet" href="./mycards-binder.css?v=20261207-multiselect">
-  <link rel="stylesheet" href="./digital-binder.css?v=20261207-setup-fit2">
+  <link rel="stylesheet" href="./digital-binder.css?v=20261207-setup-fit3">
   <link rel="stylesheet" href="./binder-hub.css?v=20261206-binder-hub">
   <link rel="stylesheet" href="./kpop-groups.css?v=20261206-hide-group-bar">
   <link rel="stylesheet" href="./itunes-albums.css?v=20261206-post-text-albums">
@@ -2504,7 +2504,7 @@ html.kp-ptr-pulling body {
         <button onclick="openProfileModal('block')" class="w-full liquid-glass-input rounded-2xl p-4 flex items-center justify-between hover:bg-white/70 transition text-left"><span class="font-medium text-sm text-gray-800" data-i18n="mypage.block">🚫 ブロック管理</span><span class="text-gray-400">›</span></button>
         <button onclick="openWalletModal()" class="w-full liquid-glass-input rounded-2xl p-4 flex items-center justify-between hover:bg-white/70 transition text-left"><span class="font-medium text-sm text-gray-800" data-i18n="mypage.wallet">👛 おさいふ・売上管理</span><span class="text-gray-400">›</span></button>
         <button onclick="openFaq()" class="w-full liquid-glass-input rounded-2xl p-4 flex items-center justify-between hover:bg-white/70 transition text-left"><span class="font-medium text-sm text-gray-800" data-i18n="mypage.faq">❓ FAQ</span><span class="text-gray-400">›</span></button>
-        <button onclick="openInquiry()" class="w-full liquid-glass-input rounded-2xl p-4 flex items-center justify-between hover:bg-white/70 transition text-left"><span class="font-medium text-sm text-gray-800" data-i18n="mypage.inquiry">🎀 お問い合わせ・サポート</span><span class="text-gray-400">›</span></button>
+        <button type="button" onclick="(window.openAiSupport||window.openInquiry)()" class="w-full liquid-glass-input rounded-2xl p-4 flex items-center justify-between hover:bg-white/70 transition text-left"><span class="font-medium text-sm text-gray-800" data-i18n="mypage.inquiry">🎀 お問い合わせ・サポート</span><span class="text-gray-400">›</span></button>
         <button onclick="openTerms(true)" class="w-full liquid-glass-input rounded-2xl p-4 flex items-center justify-between hover:bg-white/70 transition text-left"><span class="font-medium text-sm text-gray-800" data-i18n="mypage.terms">📜 利用規約</span><span class="text-gray-400">›</span></button>
         <button onclick="openPrivacy()" class="w-full liquid-glass-input rounded-2xl p-4 flex items-center justify-between hover:bg-white/70 transition text-left"><span class="font-medium text-sm text-gray-800" data-i18n="mypage.privacy">🔒 プライバシーポリシー</span><span class="text-gray-400">›</span></button>
         <button onclick="logout()" class="w-full bg-white border border-gray-200 text-gray-600 font-medium py-3 rounded-full text-sm" data-i18n="common.logout">ログアウト</button>
@@ -2937,7 +2937,7 @@ html.kp-ptr-pulling body {
     <a href="#" onclick="openTerms(true); return false;" class="underline hover:text-gray-700" data-i18n="footer.terms">利用規約</a>
     <a href="#" onclick="openPrivacy(); return false;" class="underline hover:text-gray-700" data-i18n="footer.privacy">プライバシー</a>
     <a href="#" onclick="openFaq(); return false;" class="underline hover:text-gray-700" data-i18n="footer.faq">FAQ</a>
-    <a href="#" onclick="openInquiry(); return false;" class="underline hover:text-gray-700" data-i18n="mypage.inquiry">🎀 お問い合わせ・サポート</a>
+    <a href="#" onclick="(window.openAiSupport||window.openInquiry)(); return false;" class="underline hover:text-gray-700" data-i18n="mypage.inquiry">🎀 お問い合わせ・サポート</a>
     <span class="w-full mt-2 block">MyBias（全K-POPグループ対応の非公式トレカ交流・取引サービス）</span>
   </footer>
 
@@ -4209,8 +4209,8 @@ html.kp-ptr-pulling body {
   <script src="./js/kpop-groups.js?v=20261206-single-refresh"></script>
   <script src="./js/itunes-albums.js?v=20261207-album-jacket"></script>
   <script src="./js/listing-persist.js?v=20261206-listing-points"></script>
-  <script src="./js/ai-support.js?v=20261207-ai-support"></script>
-  <script type="module" src="./js/app-main.js?v=20261207-ai-support"></script>
+  <script src="./js/ai-support.js?v=20261207-ai-support2"></script>
+  <script type="module" src="./js/app-main.js?v=20261207-ai-support2"></script>
   <script type="module" src="./js/guest-login-screen.js?v=20261206-splash-suck"></script>
 
   <div id="xlogin-help-modal" class="hidden fixed inset-0 z-[10040] modal-backdrop items-end sm:items-center justify-center p-3" style="padding-top: max(12px, env(safe-area-inset-top)); padding-bottom: max(12px, env(safe-area-inset-bottom));" onclick="if(event.target===this) closeGoogleLoginHelp()">
@@ -5251,12 +5251,19 @@ window.ILLIT_CARD_ALBUMS = ILLIT_CARD_ALBUMS;
     };
     window.closePrivacy = function() { document.getElementById("privacy-modal").classList.add("hidden"); };
     window.openInquiry = function() {
+      if (typeof window.openAiSupport === "function") {
+        window.openAiSupport();
+        return;
+      }
       if (!currentUser) return /* alert hidden */ console.log("ログインが必要です。");
       document.getElementById("inquiry-body").value = "";
       document.getElementById("inquiry-subject").value = "other";
       document.getElementById("inquiry-modal").classList.remove("hidden");
     };
-    window.closeInquiry = function() { document.getElementById("inquiry-modal").classList.add("hidden"); };
+    window.closeInquiry = function() {
+      if (typeof window.closeAiSupport === "function") window.closeAiSupport();
+      document.getElementById("inquiry-modal")?.classList.add("hidden");
+    };
     window.submitInquiry = async function() {
       if (!currentUser) return;
       const subject = document.getElementById("inquiry-subject").value;

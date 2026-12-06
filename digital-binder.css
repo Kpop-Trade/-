@@ -458,11 +458,23 @@
 .digital-binder-setup .digital-binder-jacket-toggle-wrap,
 .digital-binder-setup .digital-binder-section-head,
 .digital-binder-setup .digital-binder-theme-row,
-.digital-binder-setup .digital-binder-tabs {
+.digital-binder-setup .digital-binder-tabs,
+.digital-binder-setup .digital-binder-helper,
+.digital-binder-setup .digital-binder-label,
+#digital-binder-group,
+#digital-binder-title {
   box-sizing: border-box;
   width: 100%;
   max-width: 100%;
   min-width: 0;
+}
+
+#digital-binder-editor-content {
+  box-sizing: border-box;
+  width: 100%;
+  max-width: 100%;
+  min-width: 0;
+  overflow-x: hidden;
 }
 
 .digital-binder-label {
@@ -472,13 +484,18 @@
   font-size: 11px;
   font-weight: 800;
   letter-spacing: .04em;
+  box-sizing: border-box;
+  width: 100%;
   max-width: 100%;
 }
 
 .digital-binder-text-input,
 .digital-binder-setup input:not([type="checkbox"]):not([type="radio"]):not([type="file"]),
 .digital-binder-setup select,
-.digital-binder-setup textarea {
+.digital-binder-setup textarea,
+#digital-binder-group,
+#digital-binder-title {
+  display: block;
   box-sizing: border-box;
   width: 100%;
   max-width: 100%;
@@ -510,9 +527,17 @@
 
 .digital-binder-helper,
 .digital-binder-intro {
+  box-sizing: border-box;
+  width: 100%;
+  max-width: 100%;
+  min-width: 0;
   color: var(--db-muted);
   font-size: 11px;
   font-weight: 600;
+  white-space: normal;
+  overflow-wrap: anywhere;
+  word-break: break-word;
+  line-height: 1.5;
 }
 
 .digital-binder-setup .digital-binder-helper {
@@ -597,6 +622,7 @@
   width: 100%;
   max-width: 100%;
   min-width: 0;
+  overflow: hidden;
 }
 
 .digital-binder-tabs button {
@@ -612,6 +638,9 @@
   color: var(--db-muted);
   font-size: 12px;
   font-weight: 900;
+  white-space: nowrap;
+  overflow: hidden;
+  text-overflow: ellipsis;
   transition: background .16s ease, color .16s ease, transform .16s ease;
 }
 
