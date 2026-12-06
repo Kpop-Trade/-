@@ -636,7 +636,8 @@
     body:has(#post-type-sheet:not(.hidden)) #kpop-bottom-nav,
     body:has(#post-modal:not(.hidden)) #kpop-bottom-nav,
     body:has(#serial-post-modal:not(.hidden)) #kpop-bottom-nav,
-    body:has(#group-post-modal:not(.hidden)) #kpop-bottom-nav {
+    body:has(#group-post-modal:not(.hidden)) #kpop-bottom-nav,
+    body:has(#detail-modal:not(.hidden)) #kpop-bottom-nav {
       display: none !important;
       pointer-events: none !important;
     }
@@ -1100,7 +1101,7 @@
       border-radius: 0 !important;
     }
     #posts-container > div .aspect-square { border-radius: 6px; background: #f2f2f2 !important; }
-    #detail-modal { z-index: 30; top: 0; right: 0; bottom: 0; left: 0; height: auto; max-height: none; padding-top: env(safe-area-inset-top, 0px); overflow: hidden; box-sizing: border-box; background: #f5f5f5; }
+    #detail-modal { z-index: 1300; top: 0; right: 0; bottom: 0; left: 0; height: auto; max-height: none; padding-top: env(safe-area-inset-top, 0px); overflow: hidden; box-sizing: border-box; background: #f5f5f5; }
     #detail-actions {
       position: relative;
       left: auto;
@@ -1110,12 +1111,12 @@
       max-width: none;
       margin: 0;
       z-index: auto;
-      padding: 0 0 calc(88px + env(safe-area-inset-bottom, 0px));
+      padding: 0;
       background: transparent;
       border: 0;
       box-shadow: none;
     }
-    #detail-modal .detail-scroll { min-height: 0; padding-bottom: calc(96px + env(safe-area-inset-bottom, 0px)); overflow-x: hidden; }
+    #detail-modal .detail-scroll { min-height: 0; padding-bottom: calc(120px + env(safe-area-inset-bottom, 0px)); overflow-x: hidden; }
     #detail-modal .detail-sheet,
     #main-content,
     .kp-market-header {

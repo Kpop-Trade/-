@@ -9862,9 +9862,16 @@ window.renderHomeThemeSections = function(entries, cardHtmlById) {
 
     // 売却出品の「購入を確定」確認ステップ
     window.confirmPurchase = async function(index) {
-      if (typeof checkCancelAccountLock === "function" && checkCancelAccountLock()) return;
+      if (typeof checkCancelAccountLock === "function" && checkCancelAccountLock()) {
+        showToast("いまは購入できません（キャンセル制限中）", "error");
+        return;
+      }
       const p = allPosts[index];
-      if (!currentUser || !p || !p.isSell) return applyToPost(index);
+      if (!currentUser) {
+        showToast("購入にはログインが必要です", "info");
+        return;
+      }
+      if (!p || !p.isSell) return applyToPost(index);
       if (p.paymentMethod === "payment_link") return window.openPurchasePaymentLinkModal(index, p);
       const price = Number(p.price || 0);
       const priceText = price > 0 ? `¥${price.toLocaleString()}` : "価格未設定";

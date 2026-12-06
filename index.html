@@ -46,7 +46,7 @@
   <script src="https://cdnjs.cloudflare.com/ajax/libs/jszip/3.10.1/jszip.min.js?v=20261121"></script>
 
   <script src="./js/tailwind-config.js?v=20261206-brand-palette"></script>
-  <link rel="stylesheet" href="./styles.css?v=20261206-required-feedback">
+  <link rel="stylesheet" href="./styles.css?v=20261206-purchase-click">
   <link rel="stylesheet" href="./liquid-glass.css?v=20261206-brand-palette">
   <link rel="stylesheet" href="./mycards-binder.css?v=20261206-owner-rank">
   <link rel="stylesheet" href="./digital-binder.css?v=20261206-binder-hub">
@@ -630,8 +630,8 @@
       position: fixed !important;
       left: 0 !important;
       right: 0 !important;
-      bottom: calc(88px + env(safe-area-inset-bottom)) !important;
-      z-index: 1500 !important;
+      bottom: calc(12px + env(safe-area-inset-bottom, 0px)) !important;
+      z-index: 1400 !important;
       width: 100% !important;
       max-width: none !important;
       box-sizing: border-box !important;
@@ -645,8 +645,14 @@
       gap: 10px !important;
       pointer-events: auto !important;
     }
+    #detail-actions button {
+      pointer-events: auto !important;
+      touch-action: manipulation !important;
+      position: relative;
+      z-index: 1;
+    }
     #detail-modal .detail-scroll {
-      padding-bottom: calc(160px + env(safe-area-inset-bottom, 0px)) !important;
+      padding-bottom: calc(120px + env(safe-area-inset-bottom, 0px)) !important;
     }
     #detail-actions .detail-action-row {
       display: flex !important;
@@ -2777,7 +2783,8 @@ html.kp-ptr-pulling body {
   body:has(#post-type-sheet:not(.hidden)) #kpop-bottom-nav,
   body:has(#post-modal:not(.hidden)) #kpop-bottom-nav,
   body:has(#serial-post-modal:not(.hidden)) #kpop-bottom-nav,
-  body:has(#group-post-modal:not(.hidden)) #kpop-bottom-nav {
+  body:has(#group-post-modal:not(.hidden)) #kpop-bottom-nav,
+  body:has(#detail-modal:not(.hidden)) #kpop-bottom-nav {
     display: none !important;
     pointer-events: none !important;
   }
@@ -4160,7 +4167,7 @@ html.kp-ptr-pulling body {
   <script src="./js/mycards-binder.js?v=20261121"></script>
   <script src="./js/kpop-groups.js?v=20261206-single-refresh"></script>
   <script src="./js/itunes-albums.js?v=20261206-post-text-albums"></script>
-  <script type="module" src="./js/app-main.js?v=20261206-required-feedback"></script>
+  <script type="module" src="./js/app-main.js?v=20261206-purchase-click"></script>
   <script type="module" src="./js/guest-login-screen.js?v=20261206-splash-suck"></script>
 
   <div id="xlogin-help-modal" class="hidden fixed inset-0 z-[10040] modal-backdrop items-end sm:items-center justify-center p-3" style="padding-top: max(12px, env(safe-area-inset-top)); padding-bottom: max(12px, env(safe-area-inset-bottom));" onclick="if(event.target===this) closeGoogleLoginHelp()">
@@ -10653,9 +10660,16 @@ window.ILLIT_CARD_ALBUMS = ILLIT_CARD_ALBUMS;
 
     // 売却出品の「購入を確定」確認ステップ
     window.confirmPurchase = async function(index) {
-      if (typeof checkCancelAccountLock === "function" && checkCancelAccountLock()) return;
+      if (typeof checkCancelAccountLock === "function" && checkCancelAccountLock()) {
+        showToast("いまは購入できません（キャンセル制限中）", "error");
+        return;
+      }
       const p = allPosts[index];
-      if (!currentUser || !p || !p.isSell) return applyToPost(index);
+      if (!currentUser) {
+        showToast("購入にはログインが必要です", "info");
+        return;
+      }
+      if (!p || !p.isSell) return applyToPost(index);
       if (p.paymentMethod === "payment_link") return window.openPurchasePaymentLinkModal(index, p);
       const price = Number(p.price || 0);
       const priceText = price > 0 ? `¥${price.toLocaleString()}` : "価格未設定";
@@ -16335,7 +16349,7 @@ function getAiCardVectors() {
     z-index: 9990 !important;
   }
   #detail-modal {
-    z-index: 800 !important;
+    z-index: 1300 !important;
     background-color: rgba(0, 0, 0, 0.18) !important;
   }
   body:has(#detail-modal:not(.hidden)) header.kp-market-header {
@@ -16370,7 +16384,7 @@ function getAiCardVectors() {
     flex-shrink: 0 !important;
   }
   body:has(#detail-modal:not(.hidden)) #detail-modal {
-    z-index: 800 !important;
+    z-index: 1300 !important;
   }
   body:has(#detail-modal:not(.hidden)) #detail-header {
     display: flex !important;
@@ -16394,12 +16408,10 @@ function getAiCardVectors() {
     color: #222222 !important;
     box-shadow: none !important;
   }
+  /* 詳細の購入ボタンより上にナビが乗るとタップ不能になるため、詳細表示中は隠す */
   body:has(#detail-modal:not(.hidden)) #kpop-bottom-nav {
-    display: flex !important;
-    visibility: visible !important;
-    opacity: 1 !important;
-    z-index: 1200 !important;
-    pointer-events: auto !important;
+    display: none !important;
+    pointer-events: none !important;
   }
   #detail-photo-wrap {
     margin-top: 12px !important;
