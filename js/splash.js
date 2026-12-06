@@ -5,11 +5,11 @@
   var dismissed = false;
   var hapticFired = false;
   var finished = false;
-  // cards peek → icon burst-open → fade
+  // cards peek → sudden icon burst → fade
   var PEEK_MS = 720;
-  var BURST_MS = 980;
-  var FADE_MS = 2100;
-  var HIDE_MS = 2550;
+  var BURST_MS = 1180;
+  var FADE_MS = 1750;
+  var HIDE_MS = 2100;
 
   function prefersReducedMotion() {
     try {

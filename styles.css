@@ -1446,10 +1446,10 @@ body {
 }
 #app-splash-screen.is-card-peek #app-splash-logo,
 #app-splash-screen.is-card-peek #app-splash-fallback {
-  animation: app-splash-icon-burst-open 1.85s cubic-bezier(0.16, 0.84, 0.2, 1) 0.72s both;
+  animation: app-splash-icon-burst-open 1.15s cubic-bezier(0.12, 0.9, 0.2, 1) 0.78s both;
 }
 #app-splash-screen.is-card-peek #app-splash-name {
-  animation: app-splash-name-with-burst 1.85s cubic-bezier(0.2, 0.8, 0.2, 1) 0.72s both;
+  animation: app-splash-name-with-burst 1.15s cubic-bezier(0.2, 0.8, 0.2, 1) 0.78s both;
 }
 #app-splash-screen.is-card-peek.is-icon-burst .app-splash-card--left,
 #app-splash-screen.is-card-peek.is-icon-burst .app-splash-card--right {
@@ -1468,59 +1468,49 @@ body {
   from { opacity: 0; transform: scale(0.92); }
   to { opacity: 1; transform: scale(1); }
 }
-/* メインアイコン：少し溜めてからグワンと拡大 → 画面が開く */
+/* メインアイコン：溜め → 一気にグワン → 開いて消える */
 @keyframes app-splash-icon-burst-open {
-  0% {
+  0%, 42% {
     opacity: 1;
     transform: scale(1);
     filter: brightness(1);
     border-radius: 22%;
     box-shadow: 0 14px 34px rgba(222, 88, 124, 0.22);
   }
-  18% {
+  50% {
     opacity: 1;
-    transform: scale(0.92);
-    filter: brightness(1.02);
+    transform: scale(0.9);
+    filter: brightness(1.05);
+    border-radius: 22%;
+    box-shadow: 0 10px 24px rgba(222, 88, 124, 0.2);
   }
-  32% {
+  62% {
     opacity: 1;
-    transform: scale(1.08);
-    filter: brightness(1.08);
-  }
-  48% {
-    opacity: 1;
-    transform: scale(2.8);
-    filter: brightness(1.16) saturate(1.08);
-    border-radius: 28%;
-    box-shadow: 0 28px 70px rgba(222, 88, 124, 0.28);
-  }
-  70% {
-    opacity: 0.95;
-    transform: scale(6.4);
-    filter: brightness(1.22) saturate(1.12);
-    border-radius: 38%;
-    box-shadow: 0 40px 90px rgba(222, 88, 124, 0.16);
+    transform: scale(9.5);
+    filter: brightness(1.25) saturate(1.12);
+    border-radius: 40%;
+    box-shadow: 0 36px 90px rgba(222, 88, 124, 0.22);
   }
   100% {
     opacity: 0;
-    transform: scale(11);
+    transform: scale(10.5);
     filter: brightness(1.3) saturate(1.15);
-    border-radius: 46%;
+    border-radius: 44%;
     box-shadow: 0 0 0 rgba(222, 88, 124, 0);
   }
 }
 @keyframes app-splash-name-with-burst {
-  0%, 28% {
+  0%, 48% {
     opacity: 1;
     transform: translateY(0) scale(1);
   }
-  48% {
-    opacity: 0.55;
-    transform: translateY(4px) scale(1.04);
+  62% {
+    opacity: 0;
+    transform: translateY(6px) scale(1.08);
   }
   100% {
     opacity: 0;
-    transform: translateY(10px) scale(1.12);
+    transform: translateY(8px) scale(1.1);
   }
 }
 @keyframes app-splash-card-peek-right {
