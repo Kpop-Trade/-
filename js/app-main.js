@@ -5196,6 +5196,8 @@ window.login = function() { if (typeof window.loginWithGoogle === "function") re
           shipping: String(item.shipping || ""),
           paymentMethod: String(item.paymentMethod || "azukari"),
           kpopGroup: String(item.kpopGroup || ""),
+          exchangeStyle: item.exchangeStyle === "bundle" ? "bundle" : "single",
+          photoCount: Math.max(0, Number(item.photoCount) || 0),
           savedAt: Number(item.savedAt) || Date.now()
         }))
         .sort((a, b) => (b.savedAt || 0) - (a.savedAt || 0));
@@ -5206,6 +5208,39 @@ window.login = function() { if (typeof window.loginWithGoogle === "function") re
       const latest = drafts[0] || null;
       if (latest) localStorage.setItem(POST_DRAFT_KEY, JSON.stringify(latest));
       else localStorage.removeItem(POST_DRAFT_KEY);
+    }
+
+    function draftPhotosKey(draftId) {
+      return "listing_draft_photos_" + String(draftId || "");
+    }
+
+    async function saveListingDraftPhotos(draftId, photos) {
+      if (!draftId) return;
+      const list = Array.isArray(photos) ? photos : [];
+      const slim = list.slice(0, 20).map((photo) => ({
+        full: String(photo?.full || photo?.thumb || ""),
+        thumb: String(photo?.thumb || photo?.full || "")
+      })).filter((photo) => photo.full || photo.thumb);
+      try {
+        if (typeof idbSet === "function") await idbSet(draftPhotosKey(draftId), slim);
+      } catch (error) {
+        console.warn("Draft photo save skipped:", error);
+      }
+    }
+
+    async function loadListingDraftPhotos(draftId) {
+      if (!draftId || typeof idbGet !== "function") return [];
+      try {
+        const saved = await idbGet(draftPhotosKey(draftId));
+        return Array.isArray(saved) ? saved.filter((photo) => photo && (photo.full || photo.thumb)) : [];
+      } catch (_) {
+        return [];
+      }
+    }
+
+    async function deleteListingDraftPhotos(draftId) {
+      if (!draftId || typeof idbDelete !== "function") return;
+      try { await idbDelete(draftPhotosKey(draftId)); } catch (_) {}
     }
 
     function collectListingDraftFromForm(existingId) {
@@ -5221,12 +5256,20 @@ window.login = function() { if (typeof window.loginWithGoogle === "function") re
         shipping: document.getElementById("input-shipping")?.value || "",
         paymentMethod: document.getElementById("sell-payment-method")?.value || "azukari",
         kpopGroup: document.getElementById("input-kpop-group")?.value || "",
+        exchangeStyle: window.exchangeStyle === "bundle" ? "bundle" : "single",
+        photoCount: Array.isArray(postPhotos) ? postPhotos.length : 0,
         savedAt: Date.now()
       };
     }
 
     function applyListingDraftToForm(draft) {
       if (!draft) return;
+      if (draft.exchangeStyle === "bundle" || draft.exchangeStyle === "single") {
+        window.exchangeStyle = draft.exchangeStyle;
+        if (typeof window.setExchangeStyle === "function" && postMode === "exchange") {
+          try { window.setExchangeStyle(draft.exchangeStyle); } catch (_) {}
+        }
+      }
       const map = {
         "input-give": draft.give,
         "input-want": draft.want,
@@ -5241,6 +5284,10 @@ window.login = function() { if (typeof window.loginWithGoogle === "function") re
       Object.keys(map).forEach((id) => {
         const el = document.getElementById(id);
         if (!el || map[id] == null || map[id] === "") return;
+        // select に無い値でも一旦セットできるよう option を補完
+        if (el.tagName === "SELECT" && map[id] && !Array.from(el.options).some((opt) => opt.value === map[id])) {
+          el.appendChild(new Option(map[id], map[id]));
+        }
         el.value = map[id];
         el.dispatchEvent(new Event("input", { bubbles: true }));
         el.dispatchEvent(new Event("change", { bubbles: true }));
@@ -5250,6 +5297,9 @@ window.login = function() { if (typeof window.loginWithGoogle === "function") re
       if (member) member.classList.toggle("is-placeholder", !member.value);
       if (condition) condition.classList.toggle("is-placeholder", !condition.value);
       if (typeof window.syncSellPaymentFields === "function") window.syncSellPaymentFields();
+      if (typeof window.selectSellPaymentMethod === "function" && draft.paymentMethod) {
+        try { window.selectSellPaymentMethod(draft.paymentMethod); } catch (_) {}
+      }
     }
 
     function flashDraftSaveSuccess() {
@@ -5290,10 +5340,10 @@ window.login = function() { if (typeof window.loginWithGoogle === "function") re
       try { window.triggerHaptic?.("light"); } catch (_) {}
     }
 
-    window.saveListingDraft = function() {
+    window.saveListingDraft = async function() {
       try {
         const draft = collectListingDraftFromForm(window.__editingListingDraftId);
-        if (![draft.give, draft.want, draft.desc, draft.price, draft.member, draft.condition].some((value) => String(value || "").trim())) {
+        if (![draft.give, draft.want, draft.desc, draft.price, draft.member, draft.condition].some((value) => String(value || "").trim()) && !(Array.isArray(postPhotos) && postPhotos.length)) {
           if (typeof window.showToast === "function") window.showToast("保存する内容を入力してください", "info");
           return false;
         }
@@ -5301,6 +5351,7 @@ window.login = function() { if (typeof window.loginWithGoogle === "function") re
         drafts.unshift(draft);
         writeListingDrafts(drafts);
         window.__editingListingDraftId = draft.id;
+        await saveListingDraftPhotos(draft.id, postPhotos);
         flashDraftSaveSuccess();
         if (typeof window.showToast === "function") {
           window.showToast("下書きを保存しました。出品タブの「下書き」から再開できます", "success");
@@ -5316,12 +5367,19 @@ window.login = function() { if (typeof window.loginWithGoogle === "function") re
       }
     };
     window.saveSellListingDraft = window.saveListingDraft;
-    window.clearSellListingDraft = function() {
+    window.clearSellListingDraft = function(draftId) {
+      const targetId = draftId || window.__editingListingDraftId || "";
       try {
-        localStorage.removeItem(POST_DRAFT_KEY);
-        localStorage.removeItem(LISTING_DRAFTS_KEY);
+        if (targetId) {
+          const drafts = readListingDrafts().filter((item) => item.id !== targetId);
+          writeListingDrafts(drafts);
+          deleteListingDraftPhotos(targetId);
+        } else {
+          // 引数なしはレガシー互換：最新キーだけ消す（全下書きは消さない）
+          localStorage.removeItem(POST_DRAFT_KEY);
+        }
       } catch (_) {}
-      window.__editingListingDraftId = "";
+      if (!draftId || window.__editingListingDraftId === targetId) window.__editingListingDraftId = "";
     };
     window.clearListingDraft = window.clearSellListingDraft;
 
@@ -5353,6 +5411,10 @@ window.login = function() { if (typeof window.loginWithGoogle === "function") re
       const panel = document.getElementById("listing-drafts-panel");
       const list = document.getElementById("listing-drafts-list");
       if (!panel || !list) return;
+      if (!currentUser) {
+        if (typeof window.showToast === "function") window.showToast("下書きを開くにはログインが必要です", "info");
+        return;
+      }
       const drafts = readListingDrafts();
       if (!drafts.length) {
         list.innerHTML = `<p class="px-1 py-6 text-center text-xs text-gray-500">下書きはまだありません。出品画面の「下書きに保存」から保存できます。</p>`;
@@ -5360,14 +5422,20 @@ window.login = function() { if (typeof window.loginWithGoogle === "function") re
         list.innerHTML = drafts.map((draft) => {
           const title = draft.give || draft.want || draft.desc || "無題の下書き";
           const modeLabel = POST_MODE_LABELS[draft.postMode] || "出品";
-          const when = (typeof formatRelativeTimeJa === "function" ? formatRelativeTimeJa(draft.savedAt) : "") || "";
+          let when = "";
+          try {
+            when = (typeof formatRelativeTimeJa === "function" ? formatRelativeTimeJa(draft.savedAt) : "") || "";
+          } catch (_) {}
+          const photoNote = Number(draft.photoCount) > 0 ? `<div class="mt-1 text-[10px] font-bold text-emerald-700">📷 写真 ${Number(draft.photoCount)}枚保存済み</div>` : `<div class="mt-1 text-[10px] text-amber-700">📷 写真未保存（再開後に追加が必要）</div>`;
+          const safeId = String(draft.id || "").replace(/"/g, "");
           return `<article class="liquid-glass rounded-2xl p-3 flex items-center gap-3">
-            <button type="button" class="min-w-0 flex-1 text-left" data-draft-open="${escapeHtml(draft.id)}">
+            <button type="button" class="min-w-0 flex-1 text-left" data-draft-open="${safeId}">
               <div class="text-[11px] font-bold text-pink-600">${escapeHtml(modeLabel)}</div>
               <div class="mt-0.5 truncate text-sm font-bold text-gray-900">${escapeHtml(title)}</div>
+              ${photoNote}
               ${when ? `<div class="mt-1 text-[10px] text-gray-400">${escapeHtml(when)}</div>` : ""}
             </button>
-            <button type="button" class="shrink-0 rounded-full border border-rose-200 bg-white px-3 py-2 text-[11px] font-bold text-rose-600" data-draft-delete="${escapeHtml(draft.id)}">削除</button>
+            <button type="button" class="shrink-0 rounded-full border border-rose-200 bg-white px-3 py-2 text-[11px] font-bold text-rose-600" data-draft-delete="${safeId}">削除</button>
           </article>`;
         }).join("");
       }
@@ -5375,23 +5443,62 @@ window.login = function() { if (typeof window.loginWithGoogle === "function") re
     };
 
     window.openListingDraftById = async function(draftId) {
-      const draft = readListingDrafts().find((item) => item.id === draftId);
+      const id = String(draftId || "").trim();
+      const draft = readListingDrafts().find((item) => String(item.id) === id);
       if (!draft) {
         if (typeof window.showToast === "function") window.showToast("下書きが見つかりません", "error");
         return;
       }
+      if (!currentUser) {
+        if (typeof window.showToast === "function") window.showToast("下書きを開くにはログインが必要です", "info");
+        return;
+      }
       window.closeListingDraftsPanel();
+      if (typeof window.switchTab === "function" && currentPageTab !== "post") {
+        try { window.switchTab("post"); } catch (_) {}
+      }
       window.__resumeListingDraftId = draft.id;
-      if (typeof window.openPostModal === "function") await window.openPostModal(draft.postMode || "exchange");
-      applyListingDraftToForm(draft);
       window.__editingListingDraftId = draft.id;
+      if (typeof window.openPostModal === "function") {
+        await window.openPostModal(draft.postMode || "exchange");
+      }
+      const modal = document.getElementById("post-modal");
+      if (!modal || modal.classList.contains("hidden")) {
+        if (typeof window.showToast === "function") window.showToast("出品画面を開けませんでした。もう一度お試しください", "error");
+        return;
+      }
+      applyListingDraftToForm(draft);
+      // レイアウト後の非同期上書きに負けないよう再適用
+      requestAnimationFrame(() => applyListingDraftToForm(draft));
+      setTimeout(() => applyListingDraftToForm(draft), 120);
+
+      const savedPhotos = await loadListingDraftPhotos(draft.id);
+      if (savedPhotos.length) {
+        postPhotos = savedPhotos.map((photo) => ({
+          full: photo.full || photo.thumb,
+          thumb: photo.thumb || photo.full
+        }));
+        photoSourceFiles = new WeakMap();
+        window._pendingRecogImage = postPhotos[0]?.full || null;
+        if (typeof renderPostPhotoPreview === "function") renderPostPhotoPreview();
+      }
+      window.__editingListingDraftId = draft.id;
+      const secondary = document.getElementById("post-secondary-btn");
+      if (secondary) {
+        secondary.disabled = false;
+        secondary.classList.remove("is-draft-saved");
+        secondary.textContent = "下書きに保存";
+        secondary.dataset.action = "save-draft";
+      }
       if (typeof window.showToast === "function") window.showToast("下書きを開きました", "success");
     };
 
     window.deleteListingDraftById = function(draftId) {
-      const drafts = readListingDrafts().filter((item) => item.id !== draftId);
+      const id = String(draftId || "").trim();
+      const drafts = readListingDrafts().filter((item) => String(item.id) !== id);
       writeListingDrafts(drafts);
-      if (window.__editingListingDraftId === draftId) window.__editingListingDraftId = "";
+      deleteListingDraftPhotos(id);
+      if (window.__editingListingDraftId === id) window.__editingListingDraftId = "";
       if (typeof window.showToast === "function") window.showToast("下書きを削除しました", "success");
       window.openListingDraftsPanel();
       if (typeof window.renderSellTab === "function") window.renderSellTab();
@@ -5401,12 +5508,14 @@ window.login = function() { if (typeof window.loginWithGoogle === "function") re
       const openBtn = event.target.closest?.("[data-draft-open]");
       if (openBtn) {
         event.preventDefault();
+        event.stopPropagation();
         window.openListingDraftById(openBtn.getAttribute("data-draft-open"));
         return;
       }
       const deleteBtn = event.target.closest?.("[data-draft-delete]");
       if (deleteBtn) {
         event.preventDefault();
+        event.stopPropagation();
         window.deleteListingDraftById(deleteBtn.getAttribute("data-draft-delete"));
       }
     });
@@ -5930,7 +6039,9 @@ window.login = function() { if (typeof window.loginWithGoogle === "function") re
             notifyCardWatchers(item.catalogCardId, ref.id).catch(function() {});
           }
         }
-        if (typeof clearSellListingDraft === "function") clearSellListingDraft();
+        if (typeof window.clearSellListingDraft === "function") {
+          window.clearSellListingDraft(window.__editingListingDraftId || "");
+        }
         let campaignAwardedPoints = 0;
         let campaignClaimFailed = false;
         let campaignLimitReached = false;
