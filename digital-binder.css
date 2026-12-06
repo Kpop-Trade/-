@@ -1006,6 +1006,150 @@
   object-fit: contain;
 }
 
+.digital-binder-card-preview.is-finished-preview {
+  display: grid;
+  gap: 8px;
+  justify-items: center;
+  min-height: 0;
+  margin-top: 12px;
+  padding: 12px 12px 10px;
+  border: 1px solid rgba(222, 88, 124, .16);
+  border-radius: 18px;
+  background: linear-gradient(165deg, #fff7fb 0%, #ffffff 55%, #f7f3ff 100%);
+  box-shadow: inset 0 1px 0 rgba(255, 255, 255, .8);
+}
+
+.digital-binder-finished-label {
+  justify-self: start;
+  color: #7a3148;
+  font-size: 11px;
+  font-weight: 900;
+  letter-spacing: .04em;
+}
+
+.digital-binder-finished-card {
+  position: relative;
+  width: min(100%, 220px);
+  aspect-ratio: 63 / 88;
+  overflow: hidden;
+  border-radius: 18px;
+  background: #fff;
+  box-shadow: 0 10px 24px rgba(42, 36, 48, .12);
+}
+
+.digital-binder-finished-photo,
+.digital-binder-finished-photo img,
+.digital-binder-finished-empty {
+  position: absolute;
+  inset: 8px;
+  border-radius: 14px;
+  overflow: hidden;
+}
+
+.digital-binder-finished-photo img {
+  width: 100%;
+  height: 100%;
+  max-width: none;
+  max-height: none;
+  object-fit: cover;
+  display: block;
+}
+
+.digital-binder-finished-empty {
+  display: grid;
+  place-content: center;
+  gap: 6px;
+  background: linear-gradient(160deg, #fff5f8, #efeafc);
+  color: #b7a8b0;
+  text-align: center;
+}
+
+.digital-binder-finished-empty span {
+  font-size: 28px;
+  line-height: 1;
+}
+
+.digital-binder-finished-empty small {
+  font-size: 10px;
+  font-weight: 800;
+  line-height: 1.35;
+  padding: 0 10px;
+}
+
+.digital-binder-finished-fade {
+  position: absolute;
+  left: 8px;
+  right: 8px;
+  bottom: 8px;
+  height: 42%;
+  border-radius: 0 0 14px 14px;
+  background: linear-gradient(180deg, rgba(42, 36, 48, 0), rgba(42, 36, 48, .72));
+  pointer-events: none;
+}
+
+.digital-binder-finished-badge,
+.digital-binder-finished-qty {
+  position: absolute;
+  top: 16px;
+  z-index: 2;
+  min-width: 34px;
+  padding: 4px 9px;
+  border-radius: 999px;
+  color: #fff;
+  font-size: 11px;
+  font-weight: 900;
+  line-height: 1.2;
+  box-shadow: 0 4px 10px rgba(42, 36, 48, .16);
+}
+
+.digital-binder-finished-badge {
+  left: 16px;
+  background: var(--db-preview-accent, #de587c);
+}
+
+.digital-binder-finished-badge.is-want {
+  background: #6f5fb8;
+}
+
+.digital-binder-finished-badge.is-hot {
+  background: #ec4899;
+}
+
+.digital-binder-finished-badge.is-done {
+  background: #ef4444;
+}
+
+.digital-binder-finished-qty {
+  right: 16px;
+  background: rgba(255, 255, 255, .94);
+  color: #2a2430;
+}
+
+.digital-binder-finished-title {
+  position: absolute;
+  left: 18px;
+  right: 18px;
+  bottom: 18px;
+  z-index: 2;
+  color: #fff;
+  font-size: 13px;
+  font-weight: 900;
+  line-height: 1.3;
+  text-shadow: 0 1px 2px rgba(0, 0, 0, .28);
+  overflow: hidden;
+  display: -webkit-box;
+  -webkit-line-clamp: 2;
+  -webkit-box-orient: vertical;
+}
+
+.digital-binder-finished-hint {
+  margin: 0;
+  color: #8b7f90;
+  font-size: 10px;
+  font-weight: 700;
+  text-align: center;
+}
+
 .digital-binder-dialog-actions {
   display: grid;
   grid-template-columns: auto 1fr 1fr;

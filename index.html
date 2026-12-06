@@ -49,7 +49,7 @@
   <link rel="stylesheet" href="./styles.css?v=20261207-smooth-ai-scan">
   <link rel="stylesheet" href="./liquid-glass.css?v=20261206-brand-palette">
   <link rel="stylesheet" href="./mycards-binder.css?v=20261207-multiselect">
-  <link rel="stylesheet" href="./digital-binder.css?v=20261207-setup-fit4">
+  <link rel="stylesheet" href="./digital-binder.css?v=20261207-finished-preview">
   <link rel="stylesheet" href="./binder-hub.css?v=20261206-binder-hub">
   <link rel="stylesheet" href="./kpop-groups.css?v=20261206-hide-group-bar">
   <link rel="stylesheet" href="./itunes-albums.css?v=20261207-album-fetch-fix">
@@ -16214,16 +16214,16 @@ function getAiCardVectors() {
           <option value="hot">激求</option>
           <option value="done">決まりました（済）</option>
         </select>
-        <div id="digital-binder-card-preview" class="digital-binder-card-preview"></div>
-        <div class="digital-binder-dialog-actions">
-          <button id="digital-binder-card-delete" type="button" class="digital-binder-delete hidden" onclick="window.deleteDigitalBinderCard()">削除</button>
-          <button type="button" class="digital-binder-secondary" onclick="window.closeDigitalBinderEditor()">キャンセル</button>
-          <button type="button" class="digital-binder-primary" onclick="window.saveDigitalBinderCard()">保存</button>
-        </div>
         <input id="digital-binder-card-file" type="file" accept="image/*" hidden>
         <div class="digital-binder-photo-actions">
           <button type="button" class="digital-binder-secondary digital-binder-image-pick" onclick="document.getElementById('digital-binder-card-file').click()">写真を選択</button>
           <button type="button" class="digital-binder-secondary digital-binder-image-pick digital-binder-guide-cam" onclick="window.digitalBinderOpenGuideCamForCard()">📷 ガイド枠カメラ</button>
+        </div>
+        <div id="digital-binder-card-preview" class="digital-binder-card-preview is-finished-preview" aria-live="polite"></div>
+        <div class="digital-binder-dialog-actions">
+          <button id="digital-binder-card-delete" type="button" class="digital-binder-delete hidden" onclick="window.deleteDigitalBinderCard()">削除</button>
+          <button type="button" class="digital-binder-secondary" onclick="window.closeDigitalBinderEditor()">キャンセル</button>
+          <button type="button" class="digital-binder-primary" onclick="window.saveDigitalBinderCard()">保存</button>
         </div>
       </section>
     </div>

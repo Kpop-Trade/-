@@ -1672,6 +1672,7 @@
     byId("digital-binder-card-delete").classList.toggle("hidden", !existing);
     const file = byId("digital-binder-card-file");
     if (file) file.value = "";
+    bindEditorPreviewLiveSync();
     renderEditorPreview();
     byId("digital-binder-editor").classList.remove("hidden");
     try {
@@ -1686,6 +1687,7 @@
               editorDraft.item.albumName = sel.album.collectionName || "";
               editorDraft.item.itunesCollectionId = sel.album.collectionId || "";
               editorDraft.item.itunesArtworkUrl = sel.album.artworkUrl || "";
+              renderEditorPreview();
             }
           }
         }
@@ -1696,12 +1698,58 @@
     requestAnimationFrame(() => byId("digital-binder-card-title")?.focus({ preventScroll: true }));
   }
 
+  function syncEditorDraftFromForm() {
+    if (!editorDraft?.item) return;
+    const titleEl = byId("digital-binder-card-title");
+    const qtyEl = byId("digital-binder-card-qty");
+    const statusEl = byId("digital-binder-card-status");
+    if (titleEl) editorDraft.item.title = String(titleEl.value || "").trim().slice(0, 70);
+    if (qtyEl) editorDraft.item.qty = Math.min(99, Math.max(1, Number(qtyEl.value) || 1));
+    if (statusEl && STATUS_LABELS[statusEl.value]) editorDraft.item.status = statusEl.value;
+  }
+
+  function bindEditorPreviewLiveSync() {
+    if (window.__digitalBinderPreviewLiveBound) return;
+    window.__digitalBinderPreviewLiveBound = true;
+    ["digital-binder-card-title", "digital-binder-card-qty", "digital-binder-card-status"].forEach((id) => {
+      const el = byId(id);
+      if (!el) return;
+      el.addEventListener("input", () => {
+        syncEditorDraftFromForm();
+        renderEditorPreview();
+      });
+      el.addEventListener("change", () => {
+        syncEditorDraftFromForm();
+        renderEditorPreview();
+      });
+    });
+  }
+
   function renderEditorPreview() {
     const preview = byId("digital-binder-card-preview");
     if (!preview || !editorDraft) return;
-    preview.innerHTML = editorDraft.item.image
-      ? `<img src="${escapeHtml(editorDraft.item.image)}" alt="選択中のカード画像">`
-      : "カード画像は任意です";
+    syncEditorDraftFromForm();
+    const item = editorDraft.item || {};
+    const statusKey = STATUS_LABELS[item.status] ? item.status : "give";
+    const statusLabel = STATUS_LABELS[statusKey] || "譲";
+    const qty = Math.max(1, Number(item.qty) || 1);
+    const title = String(item.title || "").trim() || "カード名未入力";
+    const theme = THEMES[data?.theme] || THEMES.pink;
+    const statusClass = statusKey === "done" ? "is-done" : statusKey === "hot" ? "is-hot" : statusKey === "want" ? "is-want" : "is-give";
+    const imageHtml = item.image
+      ? `<img src="${escapeHtml(item.image)}" alt="完成プレビュー" decoding="async">`
+      : `<div class="digital-binder-finished-empty"><span>📷</span><small>写真を選ぶと完成イメージが表示されます</small></div>`;
+    preview.className = "digital-binder-card-preview is-finished-preview";
+    preview.innerHTML = `
+      <div class="digital-binder-finished-label">完成プレビュー</div>
+      <div class="digital-binder-finished-card" style="--db-preview-accent:${escapeHtml(theme.accent || "#de587c")}">
+        <div class="digital-binder-finished-photo">${imageHtml}</div>
+        <div class="digital-binder-finished-fade" aria-hidden="true"></div>
+        <span class="digital-binder-finished-badge ${statusClass}">${escapeHtml(statusLabel)}</span>
+        <span class="digital-binder-finished-qty">×${qty}</span>
+        <div class="digital-binder-finished-title">${escapeHtml(title)}</div>
+      </div>
+      <p class="digital-binder-finished-hint">バインダー出力時と同じ見た目です</p>`;
   }
 
   window.closeDigitalBinderEditor = function () {
