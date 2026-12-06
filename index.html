@@ -3525,8 +3525,8 @@ html.kp-ptr-pulling body {
         <div><label class="block font-medium text-gray-700 mb-1">説明文・備考</label><textarea id="edit-desc" rows="3" class="liquid-glass-input w-full rounded-xl p-2.5 text-gray-800"></textarea></div>
       </div>
       <div class="flex space-x-2 pt-2">
-        <button onclick="closeEditModal()" class="flex-1 bg-white/60 text-gray-700 border border-white font-medium py-3 rounded-full hover:bg-white transition shadow-sm">キャンセル</button>
-        <button onclick="submitEditPost()" class="flex-1 bg-gradient-to-r from-illit-purple to-illit-accent text-white font-medium py-3 rounded-full hover:opacity-90 transition shadow-md border border-white/30">保存する</button>
+        <button type="button" onclick="closeEditModal()" class="flex-1 bg-white/60 text-gray-700 border border-white font-medium py-3 rounded-full hover:bg-white transition shadow-sm">キャンセル</button>
+        <button type="button" data-edit-save onclick="submitEditPost()" class="edit-save-btn flex-1 bg-gradient-to-r from-illit-purple to-illit-accent text-white font-medium py-3 rounded-full hover:opacity-90 transition shadow-md border border-white/30">保存する</button>
       </div>
     </div>
   </div>
@@ -4021,7 +4021,7 @@ html.kp-ptr-pulling body {
 
   <script src="./js/mycards-binder.js?v=20261121"></script>
   <script src="./js/kpop-groups.js?v=20261206-single-refresh"></script>
-  <script type="module" src="./js/app-main.js?v=20261206-binder-count"></script>
+  <script type="module" src="./js/app-main.js?v=20261206-edit-save"></script>
   <script type="module" src="./js/guest-login-screen.js?v=20261206-splash-suck"></script>
 
   <div id="xlogin-help-modal" class="hidden fixed inset-0 z-[10040] modal-backdrop items-end sm:items-center justify-center p-3" style="padding-top: max(12px, env(safe-area-inset-top)); padding-bottom: max(12px, env(safe-area-inset-bottom));" onclick="if(event.target===this) closeGoogleLoginHelp()">
@@ -10040,41 +10040,135 @@ window.ILLIT_CARD_ALBUMS = ILLIT_CARD_ALBUMS;
     };
 
     window.onEditBundleChange = function() { document.getElementById("edit-bundle-note-box").classList.toggle("hidden", document.getElementById("edit-bundle").value === "ng"); };
-    window.openEditPost = function(index) {
-    const _ep = allPosts[index];
-    if (_ep && (isSoldPost(_ep) || _ep.status === "closed" || myTrades.some(t => t.postId === _ep.id && t.status !== "cancelled"))) {
-      showToast("購入・取引が開始された投稿は編集できません", "error");
-      return;
+    function resolveEditablePost(postId) {
+      const id = String(postId || "");
+      if (!id) return null;
+      const pools = [allPosts, myOwnedPosts, window.myOwnedPosts, window.allPosts, window.__editingPostSnapshot ? [window.__editingPostSnapshot] : null];
+      for (const pool of pools) {
+        if (!Array.isArray(pool)) continue;
+        const found = pool.find((post) => post && String(post.id) === id);
+        if (found) return found;
+      }
+      return null;
     }
-      const p = allPosts[index]; if (!p || !currentUser || (p.userId !== currentUser.uid && !isAdmin())) return;
-      closeDetailModal(); editingPostId = p.id;
+    function setEditingPost(post) {
+      editingPostId = post?.id || null;
+      window.__editingPostId = editingPostId;
+      window.__editingPostSnapshot = post ? Object.assign({}, post) : null;
+    }
+    window.openEditPost = function(index) {
+      const detailId = currentDetailId || window._currentDetailPostId || null;
+      const byDetail = detailId ? resolveEditablePost(detailId) : null;
+      const byIndex = Number.isInteger(index) ? allPosts[index] : null;
+      const byWindow = Number.isInteger(index) && Array.isArray(window.allPosts) ? window.allPosts[index] : null;
+      const _ep = byDetail || byIndex || byWindow;
+      if (_ep && (isSoldPost(_ep) || _ep.status === "closed" || myTrades.some(t => t.postId === _ep.id && t.status !== "cancelled"))) {
+        showToast("購入・取引が開始された投稿は編集できません", "error");
+        return;
+      }
+      const p = _ep;
+      if (!p || !currentUser || (p.userId !== currentUser.uid && !isAdmin())) {
+        showToast("この投稿を編集できません", "error");
+        return;
+      }
+      closeDetailModal();
+      setEditingPost(p);
       const groupSelect = document.getElementById("edit-kpop-group");
       if (groupSelect) {
         groupSelect.innerHTML = window.getKpopGroupOptionsHtml?.(p.kpopGroup || "ILLIT") || '<option value="ILLIT">ILLIT</option>';
         groupSelect.value = window.getKpopPostGroup?.(p) || "ILLIT";
       }
-      document.getElementById("edit-give").value = p.give || ""; document.getElementById("edit-want").value = p.want || ""; document.getElementById("edit-price").value = p.price || ""; document.getElementById("edit-deadline").value = p.deadline || ""; document.getElementById("edit-desc").value = p.description || "";
+      document.getElementById("edit-give").value = p.give || "";
+      document.getElementById("edit-want").value = p.want || "";
+      document.getElementById("edit-price").value = p.price || "";
+      document.getElementById("edit-deadline").value = p.deadline || "";
+      document.getElementById("edit-desc").value = p.description || "";
       document.getElementById("edit-want-container").classList.toggle("hidden", !!p.isBuy || p.kind === "group" || !!p.isSell);
       document.getElementById("edit-price-container").classList.toggle("hidden", !(!!p.isBuy || p.kind === "group" || !!p.isSell));
       document.getElementById("edit-deadline-container").classList.toggle("hidden", !(p.kind === "serial" || p.kind === "group"));
       document.getElementById("edit-group-container").classList.toggle("hidden", p.kind !== "group");
       document.getElementById("edit-condition-container").classList.toggle("hidden", !needsCondition(p.kind));
       if (p.condition) document.getElementById("edit-condition").value = p.condition;
-      if (p.kind === "group") { document.getElementById("edit-target").value = p.target || ""; document.getElementById("edit-bundle").value = p.bundle || "ok"; document.getElementById("edit-bundle-note").value = p.bundleNote || ""; onEditBundleChange(); }
-      document.getElementById("edit-modal").classList.remove("hidden");
-    };
-    window.closeEditModal = function() { document.getElementById("edit-modal").classList.add("hidden"); editingPostId = null; };
-    window.submitEditPost = async function() {
-      const p = allPosts.find(x => x.id === editingPostId); if (!p || !currentUser || (p.userId !== currentUser.uid && !isAdmin())) return;
-      const data = { kpopGroup: window.normalizeKpopGroup?.(document.getElementById("edit-kpop-group")?.value) || "ILLIT", give: document.getElementById("edit-give").value.trim(), want: (!!p.isBuy || p.kind === "group" || !!p.isSell) ? "" : document.getElementById("edit-want").value.trim(), price: (!!p.isBuy || p.kind === "group" || !!p.isSell) ? Number(document.getElementById("edit-price").value) : 0, description: document.getElementById("edit-desc").value.trim().slice(0, 200), editedAt: serverTimestamp() };
-      if (!data.give) return /* alert hidden */ console.log("内容を入力してください。");
-      if (needsCondition(p.kind)) {
-        data.condition = document.getElementById("edit-condition").value;
-        if (!data.condition) return /* alert hidden */ console.log("状態を選択してください。");
+      if (p.kind === "group") {
+        document.getElementById("edit-target").value = p.target || "";
+        document.getElementById("edit-bundle").value = p.bundle || "ok";
+        document.getElementById("edit-bundle-note").value = p.bundleNote || "";
+        onEditBundleChange();
       }
-      if (p.kind === "serial" || p.kind === "group") data.deadline = document.getElementById("edit-deadline").value;
-      if (p.kind === "group") { data.target = Number(document.getElementById("edit-target").value); data.bundle = document.getElementById("edit-bundle").value; data.bundleNote = data.bundle === "ng" ? "" : document.getElementById("edit-bundle-note").value.trim().slice(0, 100); }
-      data.updatedAt = serverTimestamp();
+      const modal = document.getElementById("edit-modal");
+      if (!modal) {
+        showToast("編集画面を開けませんでした", "error");
+        return;
+      }
+      modal.classList.remove("hidden");
+      modal.classList.add("flex");
+      modal.style.display = "flex";
+      modal.style.zIndex = "12000";
+    };
+    window.closeEditModal = function() {
+      const modal = document.getElementById("edit-modal");
+      if (modal) {
+        modal.classList.add("hidden");
+        modal.classList.remove("flex");
+        modal.style.display = "";
+        modal.style.zIndex = "";
+      }
+      setEditingPost(null);
+    };
+    window.submitEditPost = async function() {
+      if (window.__submittingEditPost) return;
+      const postId = editingPostId || window.__editingPostId;
+      let p = resolveEditablePost(postId);
+      if (!p || !currentUser) {
+        showToast("編集対象の投稿が見つかりません。画面を更新して再度お試しください。", "error");
+        return;
+      }
+      if (p.userId !== currentUser.uid && !isAdmin()) {
+        showToast("この投稿を編集する権限がありません", "error");
+        return;
+      }
+      const giveInput = document.getElementById("edit-give");
+      const wantInput = document.getElementById("edit-want");
+      const priceInput = document.getElementById("edit-price");
+      const descInput = document.getElementById("edit-desc");
+      const groupInput = document.getElementById("edit-kpop-group");
+      if (!giveInput || !descInput) {
+        showToast("編集フォームを読み込めませんでした", "error");
+        return;
+      }
+      const data = {
+        kpopGroup: window.normalizeKpopGroup?.(groupInput?.value) || "ILLIT",
+        give: String(giveInput.value || "").trim(),
+        want: (!!p.isBuy || p.kind === "group" || !!p.isSell) ? "" : String(wantInput?.value || "").trim(),
+        price: (!!p.isBuy || p.kind === "group" || !!p.isSell) ? Number(priceInput?.value || 0) : 0,
+        description: String(descInput.value || "").trim().slice(0, 200),
+        editedAt: serverTimestamp(),
+        updatedAt: serverTimestamp()
+      };
+      if (!data.give) {
+        showToast("内容を入力してください", "info");
+        giveInput.focus();
+        return;
+      }
+      if (needsCondition(p.kind)) {
+        data.condition = document.getElementById("edit-condition")?.value || "";
+        if (!data.condition) {
+          showToast("状態を選択してください", "info");
+          return;
+        }
+      }
+      if (p.kind === "serial" || p.kind === "group") data.deadline = document.getElementById("edit-deadline")?.value || "";
+      if (p.kind === "group") {
+        data.target = Number(document.getElementById("edit-target")?.value || 0);
+        data.bundle = document.getElementById("edit-bundle")?.value || "ok";
+        data.bundleNote = data.bundle === "ng" ? "" : String(document.getElementById("edit-bundle-note")?.value || "").trim().slice(0, 100);
+      }
+      const saveBtn = document.querySelector('#edit-modal button[data-edit-save], #edit-modal button.edit-save-btn');
+      window.__submittingEditPost = true;
+      if (saveBtn) {
+        saveBtn.classList.add("is-busy");
+        saveBtn.disabled = true;
+      }
       try {
         await updateDoc(doc(db, "posts", p.id), data);
         Object.assign(p, {
@@ -10083,10 +10177,25 @@ window.ILLIT_CARD_ALBUMS = ILLIT_CARD_ALBUMS;
           bundle: data.bundle, bundleNote: data.bundleNote
         });
         rememberListedPost(p.id, p);
-        console.log("更新しました！");
+        showToast("投稿を更新しました", "success");
         closeEditModal();
-        loadPosts(true);
-      } catch(e) { /* alert hidden */ console.log("更新失敗"); }
+        if (typeof loadPosts === "function") loadPosts(true);
+        if (typeof renderSellTab === "function") renderSellTab();
+      } catch (error) {
+        console.error("submitEditPost failed:", error);
+        const code = String(error?.code || "");
+        if (code.includes("permission-denied")) {
+          showToast("保存できませんでした。権限またはログイン状態を確認してください。", "error");
+        } else {
+          showToast("保存に失敗しました。通信状況を確認して再度お試しください。", "error");
+        }
+      } finally {
+        window.__submittingEditPost = false;
+        if (saveBtn) {
+          saveBtn.classList.remove("is-busy");
+          saveBtn.disabled = false;
+        }
+      }
     };
 
     window.openPurchasePaymentLinkModal = function(index, post) {
