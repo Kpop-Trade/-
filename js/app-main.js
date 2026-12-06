@@ -482,6 +482,9 @@ function postsEmptyHtml(msg, hint, extraClass = "") {
     let myCardsFilterMissingOnly = false;
     let myCardsFilterListingOnly = false;
     let cardPhotoCache = {}; // cardId -> jpeg dataURL
+    let albumCoverCache = {}; // albumId -> jpeg/webp dataURL
+    let albumCoversLoaded = false;
+    let albumCoversLoadPromise = null;
     let customCardPhotosLoadedUid = "";
     let pendingCustomCardImageData = "";
     let pendingCustomCardImagePromise = Promise.resolve("");
@@ -491,6 +494,38 @@ function postsEmptyHtml(msg, hint, extraClass = "") {
     let adminCardsAlbum = "srm";
     let adminCardsMember = "ALL"; // 管理画面のメンバー絞り込み
     let adminSelectedCardIds = new Set(); // 管理画面の複数選択削除用
+
+    function getAlbumCoverUrl(albumId) {
+      const id = String(albumId || "").trim();
+      if (!id) return "";
+      if (albumCoverCache[id]) return albumCoverCache[id];
+      return "albums/" + encodeURIComponent(id) + ".jpg";
+    }
+    window.getAlbumCoverUrl = getAlbumCoverUrl;
+
+    async function ensureAlbumCoversLoaded(force = false) {
+      if (!force && albumCoversLoaded) return;
+      if (!force && albumCoversLoadPromise) return albumCoversLoadPromise;
+      albumCoversLoadPromise = (async () => {
+        try {
+          const snap = await getDocs(collection(db, "cardCatalogAlbums"));
+          const next = {};
+          snap.forEach((albumDoc) => {
+            const data = albumDoc.data() || {};
+            const photo = data.data || data.photo || data.image || data.cover || "";
+            if (typeof photo === "string" && photo) next[albumDoc.id] = photo;
+          });
+          albumCoverCache = next;
+          albumCoversLoaded = true;
+        } catch (e) {
+          console.warn("album covers load error:", e);
+        } finally {
+          albumCoversLoadPromise = null;
+        }
+      })();
+      return albumCoversLoadPromise;
+    }
+    window.ensureAlbumCoversLoaded = ensureAlbumCoversLoaded;
     
     let catalogCardsCache = []; // 管理者が登録したカード {id, albumId, name, member}
     let catalogCardsLoaded = false;
@@ -12886,6 +12921,11 @@ window.openAzukariApp = function() {
       try { if (typeof renderMyCardsList === "function") renderMyCardsList(); } catch (_) {}
       try { if (typeof renderMyCardsShareStats === "function") renderMyCardsShareStats(); } catch (_) {}
     });
+    // アルバム表紙（管理者登録）を起動時に読み込み
+    ensureAlbumCoversLoaded().then(() => {
+      try { if (typeof renderMyCardsAlbumTabs === "function") renderMyCardsAlbumTabs(); } catch (_) {}
+      try { if (typeof window.renderMyCardsPieCharts === "function") window.renderMyCardsPieCharts(); } catch (_) {}
+    });
 
         // ==========================================
     // 🔍 トレカ画像認識（v4: 前処理強化 + dHash/pHash + エッジ + 局所色）
@@ -14622,6 +14662,12 @@ window.openAzukariApp = function() {
           if (again && adminTab === "cards") renderAdminCardsPanel(again);
         });
       }
+      if (!albumCoversLoaded) {
+        ensureAlbumCoversLoaded().then(() => {
+          const again = document.getElementById("admin-content");
+          if (again && adminTab === "cards") renderAdminCardsPanel(again);
+        }).catch(() => {});
+      }
       const album = ILLIT_CARD_ALBUMS.find(a => a.id === adminCardsAlbum);
       let cards = getAlbumCards(adminCardsAlbum);
       if (!album) { el.innerHTML = "<p class='text-xs text-gray-500'>アルバムがありません</p>"; return; }
@@ -14661,8 +14707,35 @@ window.openAzukariApp = function() {
       const deletableVisibleIds = cards.filter(c => (!!c.admin || isAdminCatalogCard(c.id)) && !c.staticPack).map(c => c.id);
       const filterAlbumName = album.name || adminCardsAlbum;
       const filterMemberName = memberLabel(adminCardsMember || "ALL");
+      const albumCoversHtml = ILLIT_CARD_ALBUMS.map((a) => {
+        const hasCover = !!albumCoverCache[a.id];
+        const coverSrc = escapeHtml(getAlbumCoverUrl(a.id));
+        return `
+          <div class="flex items-center gap-2 bg-white/85 rounded-xl p-2 border border-white/90">
+            <img src="${coverSrc}" alt="" class="w-12 h-12 rounded-lg object-cover border border-teal-100 bg-gray-50 shrink-0" onerror="this.removeAttribute('src'); this.style.background='#e5e7eb';">
+            <div class="min-w-0 flex-1">
+              <div class="text-[11px] font-bold text-gray-800 truncate">${escapeHtml(a.name)}</div>
+              <div class="text-[9px] ${hasCover ? "text-teal-600 font-bold" : "text-gray-400"}">${hasCover ? "登録済み" : "未登録（静的ファイルがあればそれを表示）"}</div>
+            </div>
+            <label class="text-[10px] font-bold text-white bg-teal-500 hover:bg-teal-600 px-2.5 py-1.5 rounded-full cursor-pointer shrink-0">
+              ${hasCover ? "変更" : "写真登録"}
+              <input type="file" accept="image/*" class="hidden" onchange="adminUploadAlbumCover('${escapeHtml(a.id)}', this)">
+            </label>
+            ${hasCover ? `<button type="button" onclick="adminDeleteAlbumCover('${escapeHtml(a.id)}')" class="text-[10px] font-bold text-red-500 px-2 shrink-0">削除</button>` : ""}
+          </div>`;
+      }).join("");
 
       el.innerHTML = `
+        <div class="liquid-glass rounded-2xl p-3 mb-3 space-y-2.5 border border-teal-200/70 bg-gradient-to-br from-teal-50/80 to-cyan-50/70">
+          <div class="flex items-center justify-between gap-2">
+            <div class="text-xs font-bold text-teal-900 flex items-center gap-1.5">
+              <span>🖼️ アルバム写真の登録</span>
+            </div>
+            <span class="text-[10px] font-bold text-teal-700">${Object.keys(albumCoverCache).length}/${ILLIT_CARD_ALBUMS.length}</span>
+          </div>
+          <p class="text-[11px] text-gray-600 leading-relaxed">コレクション達成率などにも表示されるアルバム表紙です。管理者だけがここから登録・差し替えできます。</p>
+          <div class="space-y-1.5 max-h-64 overflow-y-auto pr-0.5">${albumCoversHtml}</div>
+        </div>
         <div class="liquid-glass rounded-2xl p-3 mb-3 space-y-2.5 border border-pink-200/70 bg-gradient-to-br from-pink-50/80 to-purple-50/70">
           <div class="text-xs font-bold text-pink-900 flex items-center gap-1.5">
             <span>🗑 削除用の絞り込み</span>
@@ -17889,6 +17962,65 @@ window.buildAndDownloadCardPackZip = async function() {
         /* alert hidden */ console.log("削除に失敗しました。");
       }
     };
+    window.adminUploadAlbumCover = async function(albumId, inputEl) {
+      if (!isAdmin()) return;
+      const id = String(albumId || "").trim();
+      const file = inputEl && inputEl.files && inputEl.files[0];
+      if (inputEl) inputEl.value = "";
+      if (!id || !file) return;
+      const albumMeta = ILLIT_CARD_ALBUMS.find((a) => a.id === id) || { id, name: id, year: "" };
+      try {
+        const img = await loadImageFast(file);
+        const dataUrl = compressFromImage(img, {
+          maxSide: 480,
+          quality: 0.88,
+          maxChars: 280000,
+          mime: "image/jpeg"
+        });
+        if (!isJpegData(dataUrl)) {
+          showToast("画像の処理に失敗しました", "error");
+          return;
+        }
+        await setDoc(doc(db, "cardCatalogAlbums", id), {
+          id,
+          name: albumMeta.name || id,
+          year: albumMeta.year || "",
+          data: dataUrl,
+          updatedAt: serverTimestamp(),
+          updatedBy: currentUser?.uid || ""
+        }, { merge: true });
+        albumCoverCache[id] = dataUrl;
+        albumCoversLoaded = true;
+        showToast("アルバム写真を登録しました", "success");
+        const el = document.getElementById("admin-content");
+        if (el && adminTab === "cards") renderAdminCardsPanel(el);
+        try { if (typeof renderMyCardsAlbumTabs === "function") renderMyCardsAlbumTabs(); } catch (_) {}
+        try { if (typeof window.renderMyCardsPieCharts === "function") window.renderMyCardsPieCharts(); } catch (_) {}
+      } catch (e) {
+        console.error(e);
+        showToast("アルバム写真の登録に失敗しました", "error");
+      }
+    };
+
+    window.adminDeleteAlbumCover = async function(albumId) {
+      if (!isAdmin()) return;
+      const id = String(albumId || "").trim();
+      if (!id) return;
+      if (!(await appConfirm("このアルバム写真を削除しますか？", "削除する", true))) return;
+      try {
+        await deleteDoc(doc(db, "cardCatalogAlbums", id));
+        delete albumCoverCache[id];
+        showToast("アルバム写真を削除しました", "info");
+        const el = document.getElementById("admin-content");
+        if (el && adminTab === "cards") renderAdminCardsPanel(el);
+        try { if (typeof renderMyCardsAlbumTabs === "function") renderMyCardsAlbumTabs(); } catch (_) {}
+        try { if (typeof window.renderMyCardsPieCharts === "function") window.renderMyCardsPieCharts(); } catch (_) {}
+      } catch (e) {
+        console.error(e);
+        showToast("削除に失敗しました", "error");
+      }
+    };
+
     window.adminUploadCardPhoto = async function(cardId, inputEl) {
       if (!isAdmin()) return;
       const file = inputEl.files && inputEl.files[0];
@@ -18326,9 +18458,16 @@ window.buildAndDownloadCardPackZip = async function() {
         ).join("");
       }
       if (chips) {
-        chips.innerHTML = albums.map(a =>
-          `<button type="button" class="binder-chip ${a.id === myCardsAlbum ? "is-on" : ""}" onclick="setMyCardsAlbum('${escapeHtml(a.id)}')">${escapeHtml(a.name)}</button>`
-        ).join("");
+        chips.innerHTML = albums.map(a => {
+          const cover = escapeHtml(getAlbumCoverUrl(a.id));
+          return `<button type="button" class="binder-chip ${a.id === myCardsAlbum ? "is-on" : ""} inline-flex items-center gap-1.5" onclick="setMyCardsAlbum('${escapeHtml(a.id)}')"><img src="${cover}" alt="" class="w-4 h-4 rounded-full object-cover shrink-0 border border-white/70 bg-gray-100" onerror="this.style.display='none'"><span>${escapeHtml(a.name)}</span></button>`;
+        }).join("");
+      }
+      if (!albumCoversLoaded) {
+        ensureAlbumCoversLoaded().then(() => {
+          try { renderMyCardsAlbumTabs(); } catch (_) {}
+          try { if (typeof window.renderMyCardsPieCharts === "function") window.renderMyCardsPieCharts(); } catch (_) {}
+        }).catch(() => {});
       }
     }
     function renderMyCardsMemberTabs() {
@@ -19301,10 +19440,12 @@ window.buildAndDownloadCardPackZip = async function() {
           "background: conic-gradient(" + ringColor + " 0deg " + aOwnedDeg + "deg, #93c5fd " + aOwnedDeg + "deg " + aWantDeg + "deg, #f3f4f6 " + aWantDeg + "deg 360deg);";
         const safeName = String(st.name || "").replace(/</g, "&lt;");
         const safeId = String(st.id || "").replace(/"/g, "&quot;");
+        const coverSrc = String(getAlbumCoverUrl(st.id) || "").replace(/"/g, "&quot;");
         return (
           '<button type="button" data-pie-album="' + safeId + '" onclick="selectAlbumFromPieChart(this.dataset.pieAlbum)" ' +
           'class="text-left bg-white/95 hover:bg-white border ' + (isComp ? 'border-amber-300 ring-1 ring-amber-200' : 'border-pink-100') + ' rounded-2xl p-2 flex items-center gap-2 shadow-xs transition active:scale-95">' +
-            '<img src="albums/' + safeId + '.jpg" alt="" class="w-11 h-11 rounded-xl object-cover shrink-0 border border-pink-100 shadow-xs" onerror="this.style.display=\'none\'">' + '<img src="albums/' + safeId + '.jpg" alt="" class="w-11 h-11 rounded-xl object-cover shrink-0 border border-pink-100 shadow-xs" onerror="this.style.display=\'none\'">' + '<div class="relative w-11 h-11 rounded-full shrink-0 flex items-center justify-center" style="' + ringBg + '">' +
+            '<img src="' + coverSrc + '" alt="" class="w-11 h-11 rounded-xl object-cover shrink-0 border border-pink-100 shadow-xs bg-gray-50" onerror="this.style.display=\'none\'">' +
+            '<div class="relative w-11 h-11 rounded-full shrink-0 flex items-center justify-center" style="' + ringBg + '">' +
               '<div class="w-7 h-7 rounded-full bg-white flex items-center justify-center text-[9px] font-extrabold ' + (isComp ? 'text-amber-600' : 'text-gray-800') + '">' +
                 st.pct + '%' +
               '</div>' +
@@ -19414,6 +19555,11 @@ window.renderMyCardsPieCharts = function() {
     container.innerHTML = "";
     return;
   }
+  if (!albumCoversLoaded) {
+    ensureAlbumCoversLoaded().then(() => {
+      try { window.renderMyCardsPieCharts(); } catch (_) {}
+    }).catch(() => {});
+  }
 
   const map = (typeof userData !== "undefined" && userData && userData.myCards) ? userData.myCards : {};
   const albums = window.ILLIT_CARD_ALBUMS || [];
@@ -19456,10 +19602,11 @@ window.renderMyCardsPieCharts = function() {
     const ringBg = "background: conic-gradient(" + ringColor + " 0deg " + aOwnedDeg + "deg, #93c5fd " + aOwnedDeg + "deg " + aWantDeg + "deg, #f3f4f6 " + aWantDeg + "deg 360deg);";
     const safeName = String(st.name || "").replace(/</g, "&lt;");
     const safeId = String(st.id || "").replace(/"/g, "&quot;");
+    const coverSrc = String((typeof getAlbumCoverUrl === "function" ? getAlbumCoverUrl(st.id) : ("albums/" + safeId + ".jpg")) || "").replace(/"/g, "&quot;");
     return (
       '<button type="button" data-pie-album="' + safeId + '" onclick="if(typeof selectAlbumFromPieChart===\'function\'){selectAlbumFromPieChart(this.dataset.pieAlbum)}else if(typeof setMyCardsAlbum===\'function\'){setMyCardsAlbum(this.dataset.pieAlbum)}" ' +
       'class="text-left bg-white/95 hover:bg-white border ' + (isComp ? 'border-amber-300 ring-1 ring-amber-200' : 'border-pink-100') + ' rounded-2xl p-2 flex items-center gap-2 shadow-xs transition active:scale-95">' +
-        '<img src="albums/' + safeId + '.jpg" alt="" class="w-11 h-11 rounded-xl object-cover shrink-0 border border-pink-100 shadow-xs" onerror="this.style.display=\'none\'">' +
+        '<img src="' + coverSrc + '" alt="" class="w-11 h-11 rounded-xl object-cover shrink-0 border border-pink-100 shadow-xs bg-gray-50" onerror="this.style.display=\'none\'">' +
         '<div class="relative w-11 h-11 rounded-full shrink-0 flex items-center justify-center" style="' + ringBg + '">' +
           '<div class="w-7 h-7 rounded-full bg-white flex items-center justify-center text-[9px] font-extrabold ' + (isComp ? 'text-amber-600' : 'text-gray-800') + '">' +
             st.pct + '%' +
