@@ -17,13 +17,17 @@
   <script type="application/ld+json">
     {"@context":"https://schema.org","@type":"WebSite","name":"MyBias","url":"https://mybias.jp/"}
   </script>
+  <meta name="color-scheme" content="light">
   <meta name="theme-color" id="theme-color-meta" content="#FCD5E2">
+  <meta name="theme-color" content="#FCD5E2" media="(prefers-color-scheme: light)">
+  <meta name="theme-color" content="#FCD5E2" media="(prefers-color-scheme: dark)">
   <meta name="apple-mobile-web-app-capable" content="yes">
+  <!-- default = dark status icons on light tint; theme-color paints the PWA status bar -->
   <meta name="apple-mobile-web-app-status-bar-style" content="default">
   <meta name="apple-mobile-web-app-title" content="MyBias">
   <meta name="application-name" content="MyBias">
   <meta name="mobile-web-app-capable" content="yes">
-  <link rel="manifest" href="manifest.json?v=2">
+  <link rel="manifest" href="manifest.json?v=3">
   <link rel="icon" href="/favicon.ico?v=2" sizes="48x48">
   <link rel="icon" type="image/png" href="/icon-192.png?v=2" sizes="192x192">
   <link rel="apple-touch-icon" href="/apple-touch-icon.png?v=2">
@@ -43,16 +47,29 @@
 
   <style id="kpop-grid-override">
     :root {
+      color-scheme: only light;
       --brand-baby-pink: #FCD5E2;
       --brand-light-pink: #FDE6EE;
       --brand-rose: #DE587C;
       --brand-lavender: #B8A8E8;
       --banner-top-color: #FCD5E2;
+      --pwa-status-bar-color: #FCD5E2;
     }
     html {
-      background-color: #FCD5E2;
+      background-color: var(--pwa-status-bar-color, #FCD5E2);
       margin: 0;
       padding: 0;
+    }
+    /* Paints under iOS/Android PWA status bar when content uses viewport-fit=cover */
+    #pwa-status-bar-bg {
+      position: fixed;
+      top: 0;
+      left: 0;
+      right: 0;
+      height: env(safe-area-inset-top, 0px);
+      background: var(--pwa-status-bar-color, #FCD5E2);
+      z-index: 2147483000;
+      pointer-events: none;
     }
     body.bg-illit-bg {
       background-color: #FFFFFF;
@@ -1884,6 +1901,7 @@ html.kp-ptr-pulling body {
 </style>
 </head>
 <body class="bg-illit-bg min-h-screen text-gray-800 relative overflow-x-hidden home-tab">
+  <div id="pwa-status-bar-bg" aria-hidden="true"></div>
   <div aria-hidden="true" style="position:fixed;top:0;left:0;width:44px;height:44px;overflow:visible;opacity:0.02;pointer-events:none;z-index:0">
     <input type="checkbox" switch id="ptr-haptic-trigger" tabindex="-1" style="width:44px;height:44px;margin:0;opacity:0.02">
     <label for="ptr-haptic-trigger" id="ptr-haptic-label"></label>
@@ -16086,27 +16104,53 @@ function getAiCardVectors() {
     const el = document.getElementById(id);
     return !!el && !el.classList.contains("hidden") && el.style.display !== "none";
   };
-  function updateTopStatusBarColor() {
+  function isReallyOpen(el) {
+    if (!el || el.classList.contains("hidden")) return false;
+    if (el.style.display === "none" || el.getAttribute("aria-hidden") === "true") return false;
+    const style = window.getComputedStyle(el);
+    if (style.display === "none" || style.visibility === "hidden" || Number(style.opacity || "1") === 0) return false;
+    return el.getClientRects().length > 0;
+  }
+  function applyPwaThemeColor(colorHex) {
+    document.querySelectorAll('meta[name="theme-color"]').forEach((node) => node.remove());
+    const medias = [null, "(prefers-color-scheme: light)", "(prefers-color-scheme: dark)"];
+    medias.forEach((media) => {
+      const meta = document.createElement("meta");
+      meta.setAttribute("name", "theme-color");
+      meta.setAttribute("content", colorHex);
+      if (media) meta.setAttribute("media", media);
+      else meta.id = "theme-color-meta";
+      document.head.appendChild(meta);
+    });
+    document.documentElement.style.setProperty("--pwa-status-bar-color", colorHex);
+    document.documentElement.style.backgroundColor = colorHex;
+    const fill = document.getElementById("pwa-status-bar-bg");
+    if (fill) fill.style.backgroundColor = colorHex;
+  }
+  function updateTopStatusBarColor(force) {
     const scrollTop = Math.max(0, window.scrollY || document.documentElement.scrollTop || 0);
     const topColorValue = getComputedStyle(document.documentElement).getPropertyValue("--banner-top-color").trim() || "#FCD5E2";
     observedBannerTopColor = topColorValue;
     const searchPanel = document.getElementById("home-search-panel");
-    const visibleBackdrop = Array.from(document.querySelectorAll(".modal-backdrop"))
-      .some(element => !element.classList.contains("hidden") && element.style.display !== "none");
-    const hasOpenOverlay = visibleBackdrop || isOpen("notifications-modal") || isOpen("search-page") ||
-      isOpen("todo-modal") || isOpen("post-modal") || isOpen("post-type-sheet") ||
-      isOpen("detail-modal") || isOpen("filter-modal") || isOpen("autogo-modal") ||
+    const visibleBackdrop = Array.from(document.querySelectorAll(".modal-backdrop")).some(isReallyOpen);
+    const hasOpenOverlay = visibleBackdrop || isReallyOpen(document.getElementById("notifications-modal")) ||
+      isReallyOpen(document.getElementById("search-page")) ||
+      isReallyOpen(document.getElementById("todo-modal")) || isReallyOpen(document.getElementById("post-modal")) ||
+      isReallyOpen(document.getElementById("post-type-sheet")) || isReallyOpen(document.getElementById("detail-modal")) ||
+      isReallyOpen(document.getElementById("filter-modal")) || isReallyOpen(document.getElementById("autogo-modal")) ||
       header.classList.contains("is-searching") ||
       searchPanel?.getAttribute("aria-hidden") === "false";
     const isHome = document.body.classList.contains("home-tab");
     const heroBottom = campaign ? campaign.getBoundingClientRect().bottom + scrollTop : 0;
     const MAX_SCROLL = Math.max(0, heroBottom - header.offsetHeight);
     const isHomeTransition = isHome && !hasOpenOverlay;
-    const progress = isHomeTransition && MAX_SCROLL > 0
-      ? Math.min(1, Math.max(0, scrollTop / MAX_SCROLL))
-      : 1;
+    // On home, keep brand pink until the hero actually scrolls away.
+    // MAX_SCROLL===0 used to force progress=1 (white) and broke the PWA status bar.
+    const progress = !isHomeTransition
+      ? 1
+      : (MAX_SCROLL > 0 ? Math.min(1, Math.max(0, scrollTop / MAX_SCROLL)) : 0);
     const colorHex = mixHex(BRAND_TOP, { r: 255, g: 255, b: 255 }, progress);
-    if (colorHex === lastColorHex) return;
+    if (!force && colorHex === lastColorHex) return;
     const backgroundColor = colorHex;
     // Light baby-pink status bar uses dark/rose ink so clock & icons stay readable.
     const iconColor = isHomeTransition && progress < 0.55 ? BRAND_ROSE : "#222222";
@@ -16123,12 +16167,9 @@ function getAiCardVectors() {
     document.body.style.setProperty("--home-feed-tab-active-color", isHomeTransition && progress < 0.55 ? BRAND_ROSE : "#222222");
     document.body.style.setProperty("--home-feed-tab-shadow", isHomeTransition && progress < 0.1 ? "none" : "0 2px 6px rgba(222, 88, 124, 0.14)");
     // Keep the body canvas white so empty feed / footer never show hero pink.
-    // Paint html with the tint so iOS status bar + pull-to-refresh overscroll
-    // match the fixed header (theme-color alone is not enough with status-bar-style=default).
-    document.documentElement.style.backgroundColor = backgroundColor;
+    // Re-create theme-color metas so iOS/Android PWA status bars actually pick up the tint.
     document.body.style.backgroundColor = "#FFFFFF";
-    const themeColor = document.getElementById("theme-color-meta");
-    if (themeColor) themeColor.content = colorHex;
+    applyPwaThemeColor(backgroundColor);
     lastColorHex = colorHex;
   }
   window.updateTopStatusBarColor = updateTopStatusBarColor;
@@ -16141,10 +16182,15 @@ function getAiCardVectors() {
       updateTopStatusBarColor();
     });
   }, { passive: true });
-  window.addEventListener("resize", updateTopStatusBarColor, { passive: true });
+  window.addEventListener("resize", () => updateTopStatusBarColor(true), { passive: true });
+  window.addEventListener("pageshow", () => updateTopStatusBarColor(true));
+  window.addEventListener("focus", () => updateTopStatusBarColor(true));
+  document.addEventListener("visibilitychange", () => {
+    if (document.visibilityState === "visible") updateTopStatusBarColor(true);
+  });
   const observeAttributes = (element, attributes) => {
     if (!element) return;
-    new MutationObserver(updateTopStatusBarColor).observe(element, {
+    new MutationObserver(() => updateTopStatusBarColor(true)).observe(element, {
       attributes: true,
       attributeFilter: attributes
     });
@@ -16160,9 +16206,10 @@ function getAiCardVectors() {
   });
   new MutationObserver(() => {
     const nextTopColor = getComputedStyle(document.documentElement).getPropertyValue("--banner-top-color").trim();
-    if (nextTopColor !== observedBannerTopColor) updateTopStatusBarColor();
+    if (nextTopColor !== observedBannerTopColor) updateTopStatusBarColor(true);
   }).observe(document.documentElement, { attributes: true, attributeFilter: ["style"] });
-  updateTopStatusBarColor();
+  updateTopStatusBarColor(true);
+  requestAnimationFrame(() => updateTopStatusBarColor(true));
 })();
 </script>
 <script src="./js/account-settings.js?v=20261206-group-select"></script>
