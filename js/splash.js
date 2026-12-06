@@ -5,10 +5,10 @@
   var dismissed = false;
   var hapticFired = false;
   var finished = false;
-  // cards peek + exchange gif in → fade
-  var PEEK_MS = 640;
-  var FADE_MS = 2200;
-  var HIDE_MS = 2700;
+  // cutout people + cards forward → fade
+  var PEEK_MS = 700;
+  var FADE_MS = 2500;
+  var HIDE_MS = 3000;
 
   function prefersReducedMotion() {
     try {
