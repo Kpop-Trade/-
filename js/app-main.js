@@ -10121,7 +10121,17 @@ window.renderHomeThemeSections = function(entries, cardHtmlById) {
             : (t.isBuy ? t.ownerId : "");
           const sellerId = payerId === t.ownerId ? t.applicantId : t.ownerId;
           const isExchange = !payFlow;
-          if (payFlow && payerId === uid && !flag(t, "shipped", uid)) {
+          // 決済リンク提出型 / 管理ロック型は購入者が shipped を立てない。
+          // 受け取り評価・受取確認・出品者発送後も支払い報告TODOを出さない。
+          const needsPaymentReportTodo = payFlow &&
+            payerId === uid &&
+            !flag(t, "shipped", uid) &&
+            !isBuyerSubmittedPaymentLinkTrade(t) &&
+            !isManagedPaymentTrade(t) &&
+            !flag(t, "shipped", sellerId) &&
+            !flag(t, "received", uid) &&
+            t.buyerRated !== true;
+          if (needsPaymentReportTodo) {
             addTask("trade", "支払い・入金を済ませて取引ルームで報告してください", title, null, { id: t.id });
           }
           if (((payFlow && sellerId === uid) || isExchange) && !flag(t, "shipped", uid)) {
