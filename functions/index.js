@@ -3015,6 +3015,20 @@ exports.getPublicProfileStats = onCall(async (request) => {
   const instagram = sanitizeHandle(profile.instagram || "");
   const oshiGroup = typeof profile.oshiGroup === "string" ? profile.oshiGroup.trim().slice(0, 40) : "";
   const oshiMember = typeof profile.oshiMember === "string" ? profile.oshiMember.trim().slice(0, 40) : "";
+  const collectionPublic = userSnapshot.exists ? !!userSnapshot.get("collectionPublic") : false;
+  const myCards = userSnapshot.exists && userSnapshot.get("myCards") && typeof userSnapshot.get("myCards") === "object"
+    ? userSnapshot.get("myCards")
+    : {};
+  const ownedCardIds = [];
+  if (collectionPublic || viewerUid === uid) {
+    Object.keys(myCards).forEach((cardId) => {
+      const status = myCards[cardId];
+      const owned = (typeof status === "number" && status > 0) || status === "owned" || status === "trade";
+      if (!owned) return;
+      if (ownedCardIds.length >= 300) return;
+      ownedCardIds.push(String(cardId).slice(0, 120));
+    });
+  }
   return {
     completedCount: trades.docs.reduce((count, trade) =>
       count + (["completed", "done"].includes(trade.data().status) ? 1 : 0), 0),
@@ -3029,7 +3043,9 @@ exports.getPublicProfileStats = onCall(async (request) => {
     followerCount: followers.data().count,
     followingCount: following.data().count,
     listingCount: listings.data().count,
-    isFollowing: !!followSnapshot?.exists
+    isFollowing: !!followSnapshot?.exists,
+    collectionPublic,
+    ownedCardIds
   };
 });
 

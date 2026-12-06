@@ -4198,7 +4198,7 @@ html.kp-ptr-pulling body {
   <script src="./js/kpop-groups.js?v=20261206-single-refresh"></script>
   <script src="./js/itunes-albums.js?v=20261206-post-text-albums"></script>
   <script src="./js/listing-persist.js?v=20261206-listing-points"></script>
-  <script type="module" src="./js/app-main.js?v=20261207-listing-album-required"></script>
+  <script type="module" src="./js/app-main.js?v=20261207-profile-owned-cards"></script>
   <script type="module" src="./js/guest-login-screen.js?v=20261206-splash-suck"></script>
 
   <div id="xlogin-help-modal" class="hidden fixed inset-0 z-[10040] modal-backdrop items-end sm:items-center justify-center p-3" style="padding-top: max(12px, env(safe-area-inset-top)); padding-bottom: max(12px, env(safe-area-inset-bottom));" onclick="if(event.target===this) closeGoogleLoginHelp()">
@@ -10480,7 +10480,11 @@ window.ILLIT_CARD_ALBUMS = ILLIT_CARD_ALBUMS;
         xId: typeof data.xId === "string" ? data.xId.replace(/^@+/, "").slice(0, 50) : "",
         instagram: typeof data.instagram === "string" ? data.instagram.replace(/^@+/, "").slice(0, 50) : "",
         oshiGroup: typeof data.oshiGroup === "string" ? data.oshiGroup.slice(0, 40) : "",
-        oshiMember: typeof data.oshiMember === "string" ? data.oshiMember.slice(0, 40) : ""
+        oshiMember: typeof data.oshiMember === "string" ? data.oshiMember.slice(0, 40) : "",
+        collectionPublic: data.collectionPublic === true,
+        ownedCardIds: Array.isArray(data.ownedCardIds)
+          ? data.ownedCardIds.map((id) => String(id || "").slice(0, 120)).filter(Boolean).slice(0, 300)
+          : []
       };
     }
     window.renderMyPageTrustSummary = async function() {
