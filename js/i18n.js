@@ -531,27 +531,32 @@
     decorateUserGeneratedText();
     patchRuntimeHelpers();
   });
-  setInterval(patchRuntimeHelpers, 1500);
+  // 一度ラップできれば十分。常時1.5秒ポーリングは避ける
+  let _i18nPatchTries = 0;
+  const _i18nPatchTimer = setInterval(() => {
+    patchRuntimeHelpers();
+    _i18nPatchTries += 1;
+    if ((window.showToast && window.showToast.__i18nWrapped && window.appConfirm && window.appConfirm.__i18nWrapped) || _i18nPatchTries > 20) {
+      clearInterval(_i18nPatchTimer);
+    }
+  }, 2000);
 
   try {
     const observer = new MutationObserver((mutations) => {
+      let touched = false;
       mutations.forEach((mutation) => {
         mutation.addedNodes.forEach((node) => {
           if (!(node instanceof Element)) return;
+          touched = true;
           if (node.matches && node.matches("[data-i18n-ugc]")) ensureTranslateUi(node);
           node.querySelectorAll && node.querySelectorAll("[data-i18n-ugc]").forEach(ensureTranslateUi);
           node.querySelectorAll && node.querySelectorAll("[data-i18n], [data-i18n-placeholder], [data-i18n-aria], [data-i18n-title]").forEach(applyNode);
+          if (node.matches && node.matches("[data-i18n], [data-i18n-placeholder], [data-i18n-aria], [data-i18n-title]")) applyNode(node);
           localizeAttributes(node);
         });
       });
-      if (!window.__i18nDomScheduled) {
-        window.__i18nDomScheduled = true;
-        requestAnimationFrame(() => {
-          window.__i18nDomScheduled = false;
-          localizeDom(document);
-          patchRuntimeHelpers();
-        });
-      }
+      // 追加ノードだけ処理済み。全DOM再走査は言語切替時のみ（起動時の負荷を避ける）
+      if (touched) patchRuntimeHelpers();
     });
     observer.observe(document.documentElement, { childList: true, subtree: true });
   } catch (_) {}

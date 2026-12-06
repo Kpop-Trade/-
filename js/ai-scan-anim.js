@@ -6,6 +6,8 @@
       "#ai-search-modal img",
       "#mycard-ai-preview",
       "#post-ai-preview",
+      "#similar-cards-suggest",
+      "#mycards-image-search-result",
       "[id*=\"ai-search\"] img",
       "[id*=\"search-preview\"]"
     ];
@@ -39,12 +41,25 @@
 
   window.setAiScanEffect = setScanEffect;
 
-  // 画面上の「AI検索中」「解析中」「認識中」「照合中」テキストやローディング状態を自動検知してスキャンON/OFF
-  setInterval(() => {
-    const bodyText = document.body ? document.body.innerText : "";
-    const isBusy = /(AI検索中|AI解析中|AI認識中|画像解析中|照合中|スキャン中|Searching|Analyzing)/i.test(bodyText);
-    setScanEffect(isBusy);
-  }, 200);
-})();
+  function isAiBusy() {
+    // body.innerText 全走査はメインスレッドを塞ぐので、ステータス表示要素だけ見る
+    const ids = ["similar-cards-suggest", "mycards-image-search-result", "ai-search-status", "kp-loading-status"];
+    for (const id of ids) {
+      const el = document.getElementById(id);
+      if (!el || el.classList.contains("hidden")) continue;
+      const text = el.textContent || "";
+      if (/(AI検索中|AI解析中|AI認識中|画像解析中|照合中|スキャン中|Searching|Analyzing|準備中|解析中)/i.test(text)) {
+        return true;
+      }
+    }
+    return !!document.querySelector(".kp-loading-active, .ai-scanning-wrap");
+  }
 
-  
+  let lastBusy = false;
+  setInterval(() => {
+    const busy = isAiBusy();
+    if (busy === lastBusy) return;
+    lastBusy = busy;
+    setScanEffect(busy);
+  }, 800);
+})();

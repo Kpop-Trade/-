@@ -13141,7 +13141,7 @@ window.openAzukariApp = function() {
     async function loadStaticCardPack(force = false) {
       if (!force && staticPackLoaded && staticPackCards.length > 0) return;
       try {
-        const res = await fetch("./catalog.json?t=" + Date.now(), { cache: "no-store" });
+        const res = await fetch("./catalog.json?v=20261206-catalog", { cache: "force-cache" });
         if (!res.ok) return;
         const data = await res.json();
         const items = Array.isArray(data) ? data : (Array.isArray(data.cards) ? data.cards : []);
@@ -13165,18 +13165,34 @@ window.openAzukariApp = function() {
         console.warn("catalog.json load error:", e);
       }
     }
-    // 起動時に catalog.json (3,699枚) を自動読み込みし、開いている画面を再描画
-    const _bootStaticPackPromise = loadStaticCardPack().then(() => {
-      try { if (typeof renderMyCardsAlbumTabs === "function") renderMyCardsAlbumTabs(); } catch (_) {}
-      try { if (typeof renderMyCardsMemberTabs === "function") renderMyCardsMemberTabs(); } catch (_) {}
-      try { if (typeof renderMyCardsList === "function") renderMyCardsList(); } catch (_) {}
-      try { if (typeof renderMyCardsShareStats === "function") renderMyCardsShareStats(); } catch (_) {}
-    });
-    // アルバム表紙（管理者登録）を起動時に読み込み
-    ensureAlbumCoversLoaded().then(() => {
-      try { if (typeof renderMyCardsAlbumTabs === "function") renderMyCardsAlbumTabs(); } catch (_) {}
-      try { if (typeof window.renderMyCardsPieCharts === "function") window.renderMyCardsPieCharts(); } catch (_) {}
-    });
+    // 初回描画後に遅延ロード（起動直後のメインスレッド塞ぎを避ける）
+    let _bootStaticPackResolve = null;
+    const _bootStaticPackPromise = new Promise((resolve) => { _bootStaticPackResolve = resolve; });
+    function startBootStaticPack() {
+      loadStaticCardPack().then(() => {
+        try { if (typeof renderMyCardsAlbumTabs === "function") renderMyCardsAlbumTabs(); } catch (_) {}
+        try { if (typeof renderMyCardsMemberTabs === "function") renderMyCardsMemberTabs(); } catch (_) {}
+        try { if (typeof renderMyCardsList === "function") renderMyCardsList(); } catch (_) {}
+        try { if (typeof renderMyCardsShareStats === "function") renderMyCardsShareStats(); } catch (_) {}
+      }).finally(() => { try { _bootStaticPackResolve(); } catch (_) {} });
+    }
+    if (typeof requestIdleCallback === "function") {
+      requestIdleCallback(startBootStaticPack, { timeout: 2500 });
+    } else {
+      setTimeout(startBootStaticPack, 1200);
+    }
+    // アルバム表紙も起動直後ではなくアイドル時に読む
+    function startAlbumCoversBoot() {
+      ensureAlbumCoversLoaded().then(() => {
+        try { if (typeof renderMyCardsAlbumTabs === "function") renderMyCardsAlbumTabs(); } catch (_) {}
+        try { if (typeof window.renderMyCardsPieCharts === "function") window.renderMyCardsPieCharts(); } catch (_) {}
+      });
+    }
+    if (typeof requestIdleCallback === "function") {
+      requestIdleCallback(startAlbumCoversBoot, { timeout: 4000 });
+    } else {
+      setTimeout(startAlbumCoversBoot, 2000);
+    }
 
         // ==========================================
     // 🔍 トレカ画像認識（v4: 前処理強化 + dHash/pHash + エッジ + 局所色）
@@ -13965,7 +13981,7 @@ window.openAzukariApp = function() {
         } catch (_) {}
         if (!Array.isArray(catalogCardsCache) || catalogCardsCache.length === 0) {
             try {
-                const res = await fetch("./catalog.json?v=" + Date.now(), { cache: "no-store" });
+                const res = await fetch("./catalog.json?v=20261206-catalog", { cache: "force-cache" });
                 if (res.ok) {
                     const data = await res.json();
                     const raw = data && data.cards ? data.cards : data;
@@ -20268,11 +20284,13 @@ window.buildAndDownloadCardPackZip = async function() {
     };
 
     setInterval(() => {
+      const page = document.getElementById("mycards-page") || document.getElementById("my-cards-page");
+      if (page && page.classList.contains("hidden")) return;
       if (typeof window.renderMyCardsPieCharts === "function") {
         const d = document.getElementById("my-cards-pie-dashboard");
         if (!d || !d.innerHTML) window.renderMyCardsPieCharts();
       }
-    }, 800);
+    }, 4000);
 
     
     // ===== 全体＆アルバム別コンプ率ドーナツ円グラフ =====
@@ -21825,7 +21843,7 @@ window._changeSavedBannerPhoto = function(idx, input) {
   if (document.readyState === "loading") {
     document.addEventListener("DOMContentLoaded", installAdminTabGuard);
   }
-  setInterval(installAdminTabGuard, 500);
+  setInterval(installAdminTabGuard, 8000);
 })();
 
 
@@ -21967,7 +21985,7 @@ window._changeSavedBannerPhoto = function(idx, input) {
   if (document.readyState === "loading") {
     document.addEventListener("DOMContentLoaded", bindContainers);
   }
-  setInterval(bindContainers, 1000);
+  setInterval(bindContainers, 8000);
 })();
 
 
@@ -22186,7 +22204,7 @@ window._changeSavedBannerPhoto = function(idx, input) {
   if (document.readyState === "loading") {
     document.addEventListener("DOMContentLoaded", installSlideHooks);
   }
-  setInterval(installSlideHooks, 400);
+  setInterval(installSlideHooks, 8000);
 })();
 
 
@@ -22251,7 +22269,7 @@ window._changeSavedBannerPhoto = function(idx, input) {
   if (document.readyState === "loading") {
     document.addEventListener("DOMContentLoaded", installStrongHapticOverride);
   }
-  setInterval(installStrongHapticOverride, 500);
+  setInterval(installStrongHapticOverride, 8000);
 
   document.addEventListener("pointerdown", function(e) {
     const target = e.target && e.target.closest ? e.target.closest("button, a, [role='button'], input[type='checkbox'], .header-icon-button, .nav-btn") : null;
@@ -22348,7 +22366,7 @@ window._changeSavedBannerPhoto = function(idx, input) {
   if (document.readyState === "loading") {
     document.addEventListener("DOMContentLoaded", installSearchSwitchTabHook);
   }
-  setInterval(installSearchSwitchTabHook, 400);
+  setInterval(installSearchSwitchTabHook, 8000);
 })();
 
 
@@ -22452,14 +22470,14 @@ window._changeSavedBannerPhoto = function(idx, input) {
   if (document.readyState === "loading") {
     document.addEventListener("DOMContentLoaded", bindAll);
   }
-  setInterval(bindAll, 300);
+  setInterval(bindAll, 8000);
 })();
 
 setTimeout(() => { window.__kpInitialPostsLoaded = true; }, 3500);
 
-setInterval(() => { ensureMyPageLoginButton(typeof currentUser !== "undefined" ? currentUser : null); }, 800);
+setInterval(() => { ensureMyPageLoginButton(typeof currentUser !== "undefined" ? currentUser : null); }, 4000);
 
-setInterval(() => { syncGuestLoginBanner(typeof currentUser !== "undefined" ? currentUser : null); }, 600);
+setInterval(() => { syncGuestLoginBanner(typeof currentUser !== "undefined" ? currentUser : null); }, 4000);
 
 
 function ensureLoginUiVisible() {
@@ -22476,4 +22494,4 @@ function ensureLoginUiVisible() {
   if (banner) banner.classList.toggle("hidden", Boolean(user));
 
 }
-setInterval(ensureLoginUiVisible, 400);
+setInterval(ensureLoginUiVisible, 4000);

@@ -3255,7 +3255,7 @@ window.triggerAutoGoRecruitmentCloseIfNeeded = function(poolId, poolData) {
     openAutoGoInstallGate(gate.member, gate.poolId);
   }
 
-  setInterval(maybeShowInstallAfterLogin, 700);
+  setInterval(maybeShowInstallAfterLogin, 4000);
 
   window.reserveAutoGoMember = async function(memberName, clickedButton) {
     if (document.getElementById("autog-terms-checkbox")?.checked !== true) {
@@ -4791,7 +4791,10 @@ ${currentPoolData.title}
   };
 
   setInterval(() => {
+    const page = document.getElementById("auto-go-page") || document.getElementById("autogo-page") || document.querySelector("[data-page='autogo']");
+    if (page && page.classList.contains("hidden")) return;
     const entrySec = document.getElementById("ag-entry-section") || document.querySelector("[data-ag-entry-section]");
+    if (entrySec && entrySec.classList.contains("hidden") && !document.getElementById("ag-member-select")) return;
     const selectEl = document.getElementById("ag-member-select") || document.querySelector("select[id*='member']");
     const activeMine = (typeof currentUserEntries !== "undefined" ? currentUserEntries : []).filter((e) => e && e.status !== "cancelled");
     const hasWonhee = activeMine.some((e) => isWonhee(e.wantedMember));
@@ -4852,7 +4855,7 @@ ${currentPoolData.title}
         </div>
       `;
     }
-  }, 500);
+  }, 2000);
 })();
 
 
@@ -5093,5 +5096,9 @@ window.runAdminAutoGoPurgeDummies = async function(poolId) {
       bodyObserver.observe(document.body, { childList: true, subtree: true });
     });
   }
-  setInterval(ensureAutoGoSubTabs, 350);
+  setInterval(() => {
+    const page = document.getElementById("auto-go-page") || document.getElementById("autogo-page") || document.querySelector("[data-page='autogo']");
+    if (page && page.classList.contains("hidden")) return;
+    ensureAutoGoSubTabs();
+  }, 2500);
 })();
