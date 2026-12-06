@@ -1,0 +1,412 @@
+(function () {
+  "use strict";
+
+  const STORAGE_KEY = "mybias-lang-v1";
+  const LANGS = ["ja", "en", "ko"];
+  const LABELS = { ja: "JP", en: "EN", ko: "KR" };
+
+  const DICT = {
+    "nav.home": { ja: "ホーム", en: "Home", ko: "홈" },
+    "nav.autogo": { ja: "Auto-GO", en: "Auto-GO", ko: "Auto-GO" },
+    "nav.post": { ja: "出品", en: "Sell", ko: "판매" },
+    "nav.binder": { ja: "バインダー", en: "Binder", ko: "바인더" },
+    "nav.mypage": { ja: "マイページ", en: "My Page", ko: "마이페이지" },
+    "nav.mainMenu": { ja: "メインメニュー", en: "Main menu", ko: "메인 메뉴" },
+
+    "common.search": { ja: "MyBiasで探す", en: "Search MyBias", ko: "MyBias에서 찾기" },
+    "common.notifications": { ja: "通知", en: "Notifications", ko: "알림" },
+    "common.back": { ja: "戻る", en: "Back", ko: "뒤로" },
+    "common.close": { ja: "閉じる", en: "Close", ko: "닫기" },
+    "common.save": { ja: "保存", en: "Save", ko: "저장" },
+    "common.cancel": { ja: "キャンセル", en: "Cancel", ko: "취소" },
+    "common.delete": { ja: "削除", en: "Delete", ko: "삭제" },
+    "common.loading": { ja: "読み込み中...", en: "Loading...", ko: "불러오는 중..." },
+    "common.login": { ja: "ログイン", en: "Log in", ko: "로그인" },
+    "common.logout": { ja: "ログアウト", en: "Log out", ko: "로그아웃" },
+    "common.guest": { ja: "ゲスト", en: "Guest", ko: "게스트" },
+    "common.translate": { ja: "🌐 翻訳する", en: "🌐 Translate", ko: "🌐 번역" },
+    "common.translateHide": { ja: "翻訳を隠す", en: "Hide translation", ko: "번역 숨기기" },
+    "common.translateFail": { ja: "翻訳できませんでした。あとでもう一度お試しください。", en: "Couldn't translate. Please try again later.", ko: "번역할 수 없습니다. 잠시 후 다시 시도해 주세요." },
+    "common.language": { ja: "言語", en: "Language", ko: "언어" },
+
+    "term.photocardTrade": { ja: "トレカ交換", en: "Photocard Trade", ko: "포카 교환" },
+    "term.wtsWtb": { ja: "譲渡・買取", en: "WTS / WTB", ko: "양도·구매" },
+    "term.groupOrder": { ja: "共同購入 (Auto-GO)", en: "Group Order (Auto-GO)", ko: "공동구매 (Auto-GO)" },
+    "term.digitalBinder": { ja: "デジタルバインダー", en: "Digital Binder", ko: "디지털 바인더" },
+    "term.catalog": { ja: "Myトレカ図鑑", en: "Photocard Catalog", ko: "포카 도감" },
+    "term.wish": { ja: "求 (WISH)", en: "WL (Wishlist)", ko: "구함" },
+    "term.have": { ja: "譲 (HAVE)", en: "UFT", ko: "양도" },
+    "term.installApp": { ja: "アプリ登録", en: "Install App", ko: "앱 설치" },
+    "term.owned": { ja: "所持", en: "Owned", ko: "보유" },
+    "term.want": { ja: "欲しい", en: "Want", ko: "구함" },
+    "term.trade": { ja: "譲", en: "UFT", ko: "양도" },
+    "term.missing": { ja: "未所持", en: "Missing", ko: "미보유" },
+
+    "home.recommended": { ja: "おすすめ", en: "For You", ko: "추천" },
+    "home.likes": { ja: "いいね！", en: "Likes", ko: "좋아요" },
+    "home.saved": { ja: "保存検索", en: "Saved", ko: "저장 검색" },
+    "home.following": { ja: "フォロー中", en: "Following", ko: "팔로잉" },
+    "home.feedTabs": { ja: "ホームの投稿カテゴリ", en: "Home feed categories", ko: "홈 게시물 카테고리" },
+    "home.shortcuts": { ja: "ホームのショートカット", en: "Home shortcuts", ko: "홈 바로가기" },
+    "home.autogo": { ja: "Auto-GO", en: "Auto-GO", ko: "Auto-GO" },
+    "home.searchPc": { ja: "トレカ検索", en: "PC Search", ko: "포카 검색" },
+    "home.exchange": { ja: "交換募集", en: "Trade Post", ko: "교환 모집" },
+    "home.loginBonus": { ja: "ログイン特典", en: "Check-in", ko: "출석 보너스" },
+    "home.albumFilter": { ja: "アルバムで絞り込み", en: "Filter by album", ko: "앨범으로 필터" },
+    "home.activeOnly": { ja: "販売中のみ", en: "Active only", ko: "판매중만" },
+    "home.announcement": { ja: "お知らせ", en: "Announcement", ko: "공지" },
+
+    "binder.hubTitle": { ja: "バインダー", en: "Binder", ko: "바인더" },
+    "binder.tabCards": { ja: "トレカ一覧", en: "PC List", ko: "포카 목록" },
+    "binder.tabBinder": { ja: "バインダー", en: "Binder", ko: "바인더" },
+    "binder.cardsHeading": { ja: "トレカ一覧", en: "Photocards", ko: "포카 목록" },
+    "binder.shareImage": { ja: "譲・求画像", en: "UFT/WL Image", ko: "양도·구함 이미지" },
+    "binder.owned": { ja: "所持", en: "Owned", ko: "보유" },
+    "binder.share": { ja: "共有", en: "Share", ko: "공유" },
+    "binder.findByImage": { ja: "画像で探す", en: "Search by photo", ko: "사진으로 찾기" },
+    "binder.guideCam": { ja: "📷 ガイド枠", en: "📷 Guide cam", ko: "📷 가이드 촬영" },
+    "binder.group": { ja: "グループ", en: "Group", ko: "그룹" },
+    "binder.albumJackets": { ja: "アルバムジャケット", en: "Album jackets", ko: "앨범 재킷" },
+    "binder.members": { ja: "メンバー", en: "Members", ko: "멤버" },
+    "binder.missingOnly": { ja: "未所持のみ", en: "Missing only", ko: "미보유만" },
+    "binder.listingOnly": { ja: "出品ありのみ", en: "Listed only", ko: "판매글만" },
+    "binder.addCard": { ja: "＋ トレカを追加", en: "+ Add photocard", ko: "+ 포카 추가" },
+    "binder.ranking": { ja: "所持トレカ数ランキング", en: "Owned PC ranking", ko: "보유 포카 수 랭킹" },
+    "binder.refresh": { ja: "更新", en: "Refresh", ko: "새로고침" },
+    "binder.publicCollection": { ja: "コレクションを他のユーザーに公開する", en: "Make my catalog public", ko: "도감을 다른 유저에게 공개" },
+    "binder.publicHint": { ja: "公開すると、プロフィールや共有リンクから所持状況を見られるようになります。", en: "When public, others can see your owned list from your profile or share link.", ko: "공개하면 프로필·공유 링크로 보유 현황을 볼 수 있어요." },
+    "binder.shareX": { ja: "𝕏 で所持状況をシェア", en: "Share owned list on 𝕏", ko: "𝕏로 보유 현황 공유" },
+    "binder.copyLink": { ja: "共有リンクをコピー", en: "Copy share link", ko: "공유 링크 복사" },
+
+    "mypage.title": { ja: "👤 マイページ", en: "👤 My Page", ko: "👤 마이페이지" },
+    "mypage.googleLogin": { ja: "Googleログイン", en: "Google Log in", ko: "Google 로그인" },
+    "mypage.publicProfileHint": { ja: "写真をタップすると公開プロフィール", en: "Tap photo for public profile", ko: "사진을 탭하면 공개 프로필" },
+    "mypage.guestTitle": { ja: "ゲストさん（未ログイン）", en: "Guest (not logged in)", ko: "게스트 (미로그인)" },
+    "mypage.guestHint": { ja: "ログインすると取引・出品・手渡しQRが利用できます", en: "Log in to trade, list, and use meetup QR", ko: "로그인하면 거래·판매·직거래 QR을 쓸 수 있어요" },
+    "mypage.points": { ja: "ポイント", en: "Points", ko: "포인트" },
+    "mypage.account": { ja: "アカウント設定", en: "Account settings", ko: "계정 설정" },
+    "mypage.install": { ja: "📱 アプリ登録（ホーム画面追加）", en: "📱 Install App (Add to Home)", ko: "📱 앱 설치 (홈 화면 추가)" },
+    "mypage.azukari": { ja: "🔒 アズカリ決済ガイド", en: "🔒 Escrow payment guide", ko: "🔒 에스크로 결제 가이드" },
+    "mypage.block": { ja: "🚫 ブロック管理", en: "🚫 Blocked users", ko: "🚫 차단 관리" },
+    "mypage.wallet": { ja: "👛 おさいふ・売上管理", en: "👛 Wallet & sales", ko: "👛 지갑·매출 관리" },
+    "mypage.faq": { ja: "❓ FAQ", en: "❓ FAQ", ko: "❓ FAQ" },
+    "mypage.inquiry": { ja: "📩 運営に問い合わせ", en: "📩 Contact support", ko: "📩 운영진 문의" },
+    "mypage.terms": { ja: "📜 利用規約", en: "📜 Terms of Use", ko: "📜 이용약관" },
+    "mypage.privacy": { ja: "🔒 プライバシーポリシー", en: "🔒 Privacy Policy", ko: "🔒 개인정보처리방침" },
+
+    "post.menuListed": { ja: "出品中", en: "Listed", ko: "판매중" },
+    "post.menuDrafts": { ja: "下書き", en: "Drafts", ko: "임시저장" },
+    "post.menuTrading": { ja: "取引中", en: "In trade", ko: "거래중" },
+    "post.settings": { ja: "出品に関わる設定", en: "Listing settings", ko: "판매 관련 설정" },
+    "post.address": { ja: "住所・配送先", en: "Address / shipping", ko: "주소·배송지" },
+    "post.push": { ja: "プッシュ通知設定", en: "Push notifications", ko: "푸시 알림 설정" },
+    "post.kpopGroup": { ja: "K-POPグループ", en: "K-POP group", ko: "K-POP 그룹" },
+    "post.officialJacket": { ja: "公式アルバムジャケット", en: "Official album jackets", ko: "공식 앨범 재킷" },
+    "post.jacketHint": { ja: "1タップでアルバム名を【譲】欄へ自動入力できます", en: "One tap fills the album name into Have (UFT)", ko: "한 번 탭하면 앨범명이 양도란에 자동 입력돼요" },
+    "post.member": { ja: "対象メンバー", en: "Member", ko: "멤버" },
+    "post.give": { ja: "【譲】（出すもの）", en: "[UFT] What you offer", ko: "[양도] 내놓는 것" },
+    "post.want": { ja: "【求】（希望するもの）", en: "[WL] What you want", ko: "[구함] 원하는 것" },
+
+    "autogo.title": { ja: "⚡ Auto-GO", en: "⚡ Auto-GO", ko: "⚡ Auto-GO" },
+    "autogo.subtitle": { ja: "アルバム・MD・グッズを定価で共同購入 · 希望枠を選んで参加", en: "Group Order albums/MD/merch at retail · pick your slots", ko: "앨범·MD·굿즈 정가 공동구매 · 희망 슬롯 선택" },
+    "autogo.open": { ja: "開く ›", en: "Open ›", ko: "열기 ›" },
+
+    "footer.terms": { ja: "利用規約", en: "Terms", ko: "이용약관" },
+    "footer.privacy": { ja: "プライバシー", en: "Privacy", ko: "개인정보" },
+    "footer.faq": { ja: "FAQ", en: "FAQ", ko: "FAQ" },
+
+    "pwa.addTitle": { ja: "ホーム画面にアプリを追加", en: "Add MyBias to Home Screen", ko: "홈 화면에 앱 추가" },
+    "pwa.addBody": { ja: "ホーム画面に追加すると、次回からアプリとして全画面で開けます。取引やAuto-GOのプッシュ通知も届くようになります！", en: "Add to Home Screen for full-screen app mode, trades, and Auto-GO push alerts.", ko: "홈 화면에 추가하면 다음부터 앱처럼 전체 화면으로 열리고, 거래·Auto-GO 푸시도 받을 수 있어요!" },
+
+    "toast.loginRequired": { ja: "ログインしてください", en: "Please log in", ko: "로그인해 주세요" },
+    "toast.saved": { ja: "保存しました", en: "Saved", ko: "저장했어요" },
+    "toast.failed": { ja: "失敗しました", en: "Something went wrong", ko: "실패했어요" },
+    "toast.copied": { ja: "コピーしました", en: "Copied", ko: "복사했어요" },
+    "toast.langChanged": { ja: "表示言語を切り替えました", en: "Language updated", ko: "표시 언어를 바꿨어요" }
+  };
+
+  let currentLang = "ja";
+
+  function normalizeLang(raw) {
+    const value = String(raw || "").trim().toLowerCase();
+    if (!value) return "";
+    if (value === "jp" || value.startsWith("ja")) return "ja";
+    if (value === "kr" || value.startsWith("ko")) return "ko";
+    if (value === "en" || value.startsWith("en")) return "en";
+    return "";
+  }
+
+  function detectLang() {
+    try {
+      const saved = normalizeLang(localStorage.getItem(STORAGE_KEY));
+      if (saved) return saved;
+    } catch (_) {}
+    const nav = normalizeLang(navigator.language || (navigator.languages && navigator.languages[0]) || "");
+    if (nav === "ja" || nav === "ko") return nav;
+    return "en";
+  }
+
+  function t(key, vars) {
+    const entry = DICT[key];
+    let text = (entry && (entry[currentLang] || entry.ja || entry.en)) || key;
+    if (vars && typeof vars === "object") {
+      Object.keys(vars).forEach((name) => {
+        text = text.replace(new RegExp("\\{" + name + "\\}", "g"), String(vars[name]));
+      });
+    }
+    return text;
+  }
+
+  function applyNode(node) {
+    if (!node || node.nodeType !== 1) return;
+    const key = node.getAttribute("data-i18n");
+    if (key) {
+      const attr = node.getAttribute("data-i18n-attr");
+      if (attr) node.setAttribute(attr, t(key));
+      else node.textContent = t(key);
+    }
+    const ph = node.getAttribute("data-i18n-placeholder");
+    if (ph) node.setAttribute("placeholder", t(ph));
+    const aria = node.getAttribute("data-i18n-aria");
+    if (aria) node.setAttribute("aria-label", t(aria));
+    const title = node.getAttribute("data-i18n-title");
+    if (title) node.setAttribute("title", t(title));
+  }
+
+  function applyI18n(root) {
+    const scope = root && root.querySelectorAll ? root : document;
+    scope.querySelectorAll("[data-i18n], [data-i18n-placeholder], [data-i18n-aria], [data-i18n-title]").forEach(applyNode);
+    document.documentElement.lang = currentLang === "ja" ? "ja" : (currentLang === "ko" ? "ko" : "en");
+    document.querySelectorAll(".i18n-switcher-btn").forEach((btn) => {
+      btn.classList.toggle("is-active", btn.getAttribute("data-lang") === currentLang);
+      btn.setAttribute("aria-pressed", btn.getAttribute("data-lang") === currentLang ? "true" : "false");
+    });
+  }
+
+  function setLanguage(lang, options) {
+    const next = normalizeLang(lang) || "en";
+    if (!LANGS.includes(next)) return currentLang;
+    const silent = !!(options && options.silent);
+    currentLang = next;
+    try { localStorage.setItem(STORAGE_KEY, next); } catch (_) {}
+    applyI18n(document);
+    window.dispatchEvent(new CustomEvent("i18n-changed", { detail: { lang: next } }));
+    if (!silent && typeof window.showToast === "function") {
+      window.showToast(t("toast.langChanged"), "success");
+    }
+    return next;
+  }
+
+  function renderSwitcher(host, variant) {
+    if (!host) return;
+    host.className = "i18n-switcher" + (variant ? " i18n-switcher--" + variant : "");
+    host.setAttribute("role", "group");
+    host.setAttribute("aria-label", t("common.language"));
+    host.innerHTML = `<span class="i18n-switcher-globe" aria-hidden="true">🌐</span>` + LANGS.map((lang) =>
+      `<button type="button" class="i18n-switcher-btn${lang === currentLang ? " is-active" : ""}" data-lang="${lang}" aria-pressed="${lang === currentLang}">${LABELS[lang]}</button>`
+    ).join("");
+  }
+
+  function ensureSwitchers() {
+    let headerHost = document.getElementById("i18n-switcher-header");
+    if (!headerHost) {
+      const actions = document.getElementById("user-profile") || document.querySelector(".kp-market-actions");
+      if (actions) {
+        headerHost = document.createElement("div");
+        headerHost.id = "i18n-switcher-header";
+        actions.insertBefore(headerHost, actions.firstChild);
+      }
+    }
+    if (headerHost) renderSwitcher(headerHost, "header");
+
+    let mypageHost = document.getElementById("i18n-switcher-mypage");
+    if (!mypageHost) {
+      const titleRow = document.querySelector("#mypage-section .flex.items-center.justify-between");
+      if (titleRow) {
+        mypageHost = document.createElement("div");
+        mypageHost.id = "i18n-switcher-mypage";
+        titleRow.appendChild(mypageHost);
+      }
+    }
+    if (mypageHost) renderSwitcher(mypageHost, "mypage");
+  }
+
+  function chunkText(text, maxBytes) {
+    const chars = Array.from(String(text || ""));
+    const chunks = [];
+    let current = "";
+    chars.forEach((ch) => {
+      const next = current + ch;
+      if (new TextEncoder().encode(next).length > maxBytes) {
+        if (current) chunks.push(current);
+        current = ch;
+      } else current = next;
+    });
+    if (current) chunks.push(current);
+    return chunks;
+  }
+
+  async function translateText(text, targetLang) {
+    const target = normalizeLang(targetLang) || currentLang;
+    const source = "auto";
+    const input = String(text || "").trim();
+    if (!input) return "";
+    const parts = chunkText(input, 450);
+    const out = [];
+    for (const part of parts) {
+      const params = new URLSearchParams({
+        q: part,
+        langpair: source + "|" + target,
+        de: "i18n@mybias.jp"
+      });
+      const res = await fetch("https://api.mymemory.translated.net/get?" + params.toString(), { cache: "no-store" });
+      const data = await res.json().catch(() => null);
+      const translated = data && data.responseData && data.responseData.translatedText;
+      if (!res.ok || !translated) throw new Error((data && data.responseDetails) || "translate failed");
+      out.push(translated);
+    }
+    return out.join("");
+  }
+
+  function clearSiblingTranslateUi(host) {
+    if (!host || !host.parentNode) return;
+    let next = host.nextElementSibling;
+    while (next && (next.classList.contains("i18n-ugc-translate") || next.classList.contains("i18n-ugc-result"))) {
+      const remove = next;
+      next = next.nextElementSibling;
+      remove.remove();
+    }
+  }
+
+  function ensureTranslateUi(host) {
+    if (!host || !host.parentNode) return;
+    const source = host.getAttribute("data-i18n-source") || host.textContent || "";
+    if (!String(source).trim()) {
+      clearSiblingTranslateUi(host);
+      return;
+    }
+    if (host.nextElementSibling && host.nextElementSibling.classList.contains("i18n-ugc-translate")) {
+      const existing = host.nextElementSibling;
+      existing.dataset.source = source;
+      existing.textContent = t("common.translate");
+      const result = existing.nextElementSibling;
+      if (result && result.classList.contains("i18n-ugc-result")) {
+        result.hidden = true;
+        result.textContent = "";
+        result.classList.remove("is-error");
+      }
+      return;
+    }
+    clearSiblingTranslateUi(host);
+    const btn = document.createElement("button");
+    btn.type = "button";
+    btn.className = "i18n-ugc-translate";
+    btn.setAttribute("data-i18n", "common.translate");
+    btn.dataset.source = source;
+    btn.textContent = t("common.translate");
+    const result = document.createElement("div");
+    result.className = "i18n-ugc-result";
+    result.hidden = true;
+    btn.addEventListener("click", async () => {
+      if (!result.hidden) {
+        result.hidden = true;
+        btn.textContent = t("common.translate");
+        return;
+      }
+      btn.disabled = true;
+      btn.textContent = t("common.loading");
+      try {
+        const translated = await translateText(btn.dataset.source || source, currentLang);
+        result.textContent = translated;
+        result.classList.remove("is-error");
+        result.hidden = false;
+        btn.textContent = t("common.translateHide");
+      } catch (error) {
+        result.textContent = t("common.translateFail");
+        result.classList.add("is-error");
+        result.hidden = false;
+        btn.textContent = t("common.translate");
+      } finally {
+        btn.disabled = false;
+      }
+    });
+    host.insertAdjacentElement("afterend", btn);
+    btn.insertAdjacentElement("afterend", result);
+  }
+
+  function bindUgcText(el, text) {
+    if (!el) return;
+    const value = String(text || "");
+    el.textContent = value;
+    if (value.trim()) {
+      el.setAttribute("data-i18n-ugc", "");
+      el.setAttribute("data-i18n-source", value);
+      ensureTranslateUi(el);
+    } else {
+      el.removeAttribute("data-i18n-ugc");
+      el.removeAttribute("data-i18n-source");
+      clearSiblingTranslateUi(el);
+    }
+  }
+
+  function decorateUserGeneratedText() {
+    document.querySelectorAll("[data-i18n-ugc]").forEach(ensureTranslateUi);
+  }
+
+  function bind() {
+    document.addEventListener("click", (event) => {
+      const btn = event.target instanceof Element ? event.target.closest(".i18n-switcher-btn[data-lang]") : null;
+      if (!btn) return;
+      event.preventDefault();
+      setLanguage(btn.getAttribute("data-lang"));
+    }, true);
+  }
+
+  currentLang = detectLang();
+  bind();
+
+  function boot() {
+    ensureSwitchers();
+    applyI18n(document);
+    decorateUserGeneratedText();
+  }
+
+  if (document.readyState === "loading") document.addEventListener("DOMContentLoaded", boot);
+  else boot();
+
+  window.addEventListener("i18n-changed", () => {
+    ensureSwitchers();
+    applyI18n(document);
+    decorateUserGeneratedText();
+  });
+
+  // Re-decorate dynamically inserted UGC nodes
+  try {
+    const observer = new MutationObserver((mutations) => {
+      mutations.forEach((mutation) => {
+        mutation.addedNodes.forEach((node) => {
+          if (!(node instanceof Element)) return;
+          if (node.matches && node.matches("[data-i18n-ugc]")) ensureTranslateUi(node);
+          node.querySelectorAll && node.querySelectorAll("[data-i18n-ugc]").forEach(ensureTranslateUi);
+          node.querySelectorAll && node.querySelectorAll("[data-i18n], [data-i18n-placeholder], [data-i18n-aria], [data-i18n-title]").forEach(applyNode);
+        });
+      });
+    });
+    observer.observe(document.documentElement, { childList: true, subtree: true });
+  } catch (_) {}
+
+  window.MyBiasI18n = {
+    t,
+    setLanguage,
+    getLanguage: () => currentLang,
+    applyI18n,
+    translateText,
+    ensureTranslateUi,
+    bindUgcText,
+    DICT,
+    LANGS
+  };
+  window.t = t;
+  window.setAppLanguage = setLanguage;
+  window.getAppLanguage = () => currentLang;
+})();

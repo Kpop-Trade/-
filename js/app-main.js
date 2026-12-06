@@ -1751,7 +1751,7 @@ window.triggerHeartPop = function(button) {
     window.switchTab = function(tab) {
       closeDetailModal();
       if (tab !== "home" && typeof window.closeHomeSearch === "function") window.closeHomeSearch();
-      if (!currentUser && (tab === "post" || tab === "mycards")) { if (typeof showToast === "function") { showToast("ログインしてください", "error"); } else { alert("ログインしてください"); } return; }
+      if (!currentUser && (tab === "post" || tab === "mycards")) { const loginMsg = (window.t && window.t("toast.loginRequired")) || "ログインしてください"; if (typeof showToast === "function") { showToast(loginMsg, "error"); } else { alert(loginMsg); } return; }
       if (tab === "mycards") {
         window.openMyCardsModal();
         return;
@@ -7600,7 +7600,10 @@ window.renderHomeThemeSections = function(entries, cardHtmlById) {
       if (detailTitle) detailTitle.innerText = p.give || title;
       if (headSummary) headSummary.style.opacity = "0";
       const itemTitle = document.getElementById("detail-item-title");
-      if (itemTitle) itemTitle.innerText = p.give || title;
+      if (itemTitle) {
+        if (window.MyBiasI18n && typeof window.MyBiasI18n.bindUgcText === "function") window.MyBiasI18n.bindUgcText(itemTitle, p.give || title);
+        else itemTitle.innerText = p.give || title;
+      }
       const priceHead = document.getElementById("detail-price-head");
       const priceValue = Number(p.price || p.startPrice || p.startingPrice || 0);
       if (priceHead) priceHead.innerText = priceValue > 0 ? "¥" + priceValue.toLocaleString() : "交換";
@@ -7618,8 +7621,15 @@ window.renderHomeThemeSections = function(entries, cardHtmlById) {
         paymentLock.textContent = "🔒 購入者が提出する決済リンクは受け取り評価までロックされます";
         paymentLock.classList.toggle("hidden", !p.isSell || p.paymentMethod !== "payment_link");
       }
-      document.getElementById("detail-give").innerText = p.give;
-      document.getElementById("detail-want").innerText = p.want || "（なし）";
+      const giveEl = document.getElementById("detail-give");
+      const wantEl = document.getElementById("detail-want");
+      if (window.MyBiasI18n && typeof window.MyBiasI18n.bindUgcText === "function") {
+        window.MyBiasI18n.bindUgcText(giveEl, p.give || "");
+        window.MyBiasI18n.bindUgcText(wantEl, p.want || "（なし）");
+      } else {
+        if (giveEl) giveEl.innerText = p.give;
+        if (wantEl) wantEl.innerText = p.want || "（なし）";
+      }
       document.getElementById("detail-member").innerText = p.member || "指定なし";
       const _relTime = formatRelativeTimeJa(p.updatedAt || p.createdAt);
       const timeEl = document.getElementById("detail-time");
@@ -7649,7 +7659,8 @@ window.renderHomeThemeSections = function(entries, cardHtmlById) {
       const descMore = document.getElementById("detail-desc-more");
       if (p.description) {
         descBox.classList.remove("hidden");
-        descBox.innerText = p.description;
+        if (window.MyBiasI18n && typeof window.MyBiasI18n.bindUgcText === "function") window.MyBiasI18n.bindUgcText(descBox, p.description);
+        else descBox.innerText = p.description;
         const longDescription = p.description.length > 220;
         descBox.classList.toggle("line-clamp-4", longDescription);
         descMore.classList.toggle("hidden", !longDescription);
@@ -7658,6 +7669,7 @@ window.renderHomeThemeSections = function(entries, cardHtmlById) {
       } else {
         descBox.classList.add("hidden");
         descMore.classList.add("hidden");
+        if (window.MyBiasI18n && typeof window.MyBiasI18n.bindUgcText === "function") window.MyBiasI18n.bindUgcText(descBox, "");
       }
       const followButton = document.getElementById("detail-follow-btn");
       if (followButton) window.updateSellerFollowButton(p.userId);
@@ -12350,10 +12362,14 @@ window.openAzukariApp = function() {
           const lines = m.text.split("\n"), url = (lines[1] || "").trim(), amountLine = lines[2] || "";
           if (PAYPAY_LINK_RE.test(url)) textContent = `【PayPay請求リンク】<br><b class="text-pink-600">${escapeHtml(amountLine)}</b><br><a href="${escapeHtml(url)}" target="_blank" rel="noopener noreferrer" class="inline-block mt-2 bg-gradient-to-r from-pink-400 to-pink-500 text-white font-medium text-xs px-4 py-2 rounded-full no-underline shadow-md border border-white/50">⚡ 支払う</a>`;
         }
-        const textHtml = m.text ? `<div class="room-message-bubble ${bubble} px-4 py-3 rounded-2xl text-sm whitespace-pre-wrap break-words font-normal leading-relaxed">${textContent}</div>` : "";
+        const ugcAttrs = m.text && !m.text.includes("【PayPay") ? ` data-i18n-ugc data-i18n-source="${escapeHtml(m.text)}"` : "";
+        const textHtml = m.text ? `<div class="room-message-bubble ${bubble} px-4 py-3 rounded-2xl text-sm whitespace-pre-wrap break-words font-normal leading-relaxed"${ugcAttrs}>${textContent}</div>` : "";
         return `<div class="room-message-row flex ${mine ? 'justify-end' : 'justify-start'} gap-2">${avatar}<div class="flex max-w-[84%] min-w-0 flex-col ${mine ? 'items-end' : 'items-start'}">${senderLabel}${imgHtml}${textHtml}<div class="room-message-time mt-1 px-1 text-[10px] text-gray-500">${messageTime}</div></div></div>`;
       }).join("");
       el.querySelectorAll("[data-copy-paypay]").forEach(b => b.addEventListener("click", () => copyPayPayId(b.dataset.copyPaypay)));
+      if (window.MyBiasI18n && typeof window.MyBiasI18n.ensureTranslateUi === "function") {
+        el.querySelectorAll("[data-i18n-ugc]").forEach((node) => window.MyBiasI18n.ensureTranslateUi(node));
+      }
       if (firstRender) {
         roomContent.scrollTop = roomContent.scrollHeight;
         requestAnimationFrame(() => { roomContent.scrollTop = roomContent.scrollHeight; });

@@ -62,7 +62,7 @@
 
     /* ホーム検索バー：虫眼鏡なし＋読みやすい日本語フォント */
     #main-search-input {
-      font-family: "Hiragino Sans", "Hiragino Kaku Gothic ProN", "Noto Sans JP", "Yu Gothic UI", "Yu Gothic", sans-serif;
+      font-family: "Hiragino Sans", "Hiragino Kaku Gothic ProN", "Noto Sans JP", "Noto Sans KR", "Yu Gothic UI", "Yu Gothic", sans-serif;
       font-weight: 500;
       font-size: 15px !important;
       letter-spacing: 0.02em;
