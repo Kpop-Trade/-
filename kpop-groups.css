@@ -1,13 +1,6 @@
+/* Home group filter chip bar removed; favorites stay editable from mypage. */
 .kpop-group-filter-row {
-  display: none;
-  align-items: center;
-  gap: 8px;
-  min-width: 0;
-  padding: 8px 0 2px;
-}
-
-body.home-tab .kpop-group-filter-row {
-  display: flex;
+  display: none !important;
 }
 
 .kpop-group-filter-tabs {

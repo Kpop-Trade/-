@@ -36,7 +36,7 @@
   <link rel="stylesheet" href="./liquid-glass.css?v=20261206-brand-palette">
   <link rel="stylesheet" href="./mycards-binder.css?v=20261206-mycards-back">
   <link rel="stylesheet" href="./digital-binder.css?v=20261206-binder-guide">
-  <link rel="stylesheet" href="./kpop-groups.css?v=20261206-single-refresh">
+  <link rel="stylesheet" href="./kpop-groups.css?v=20261206-hide-group-bar">
   <link rel="stylesheet" href="./account-settings.css?v=20261206-mypage-layout">
 
 
@@ -50,7 +50,7 @@
       --banner-top-color: #FCD5E2;
     }
     html {
-      background-color: #FFFFFF;
+      background-color: #FCD5E2;
       margin: 0;
       padding: 0;
     }
@@ -2037,10 +2037,6 @@ html.kp-ptr-pulling body {
   </button>
 
   <main id="main-content" class="max-w-5xl mx-auto px-4 pb-6 space-y-6">
-    <div id="kpop-group-filter-row" class="kpop-group-filter-row" aria-label="K-POPグループ絞り込み">
-      <button type="button" class="kpop-group-chip" onclick="window.openKpopGroupPreferences()" aria-label="グループを選択">⚙ 推し設定</button>
-      <div id="kpop-group-filter-tabs" class="kpop-group-filter-tabs" role="group" aria-label="グループ"></div>
-    </div>
     <section id="home-event-campaign" aria-label="キャンペーン">
       <nav class="home-feed-tabs" role="tablist" aria-label="ホームの投稿カテゴリ">
         <button type="button" class="home-feed-tab" data-home-feed-tab="recommended" role="tab" aria-selected="true" onclick="window.setHomeFeedTab('recommended')">おすすめ</button>
@@ -16121,9 +16117,10 @@ function getAiCardVectors() {
     document.body.style.setProperty("--home-feed-tab-active-background", isHomeTransition && progress < 0.55 ? "rgba(255, 255, 255, 0.94)" : "#FFFFFF");
     document.body.style.setProperty("--home-feed-tab-active-color", isHomeTransition && progress < 0.55 ? BRAND_ROSE : "#222222");
     document.body.style.setProperty("--home-feed-tab-shadow", isHomeTransition && progress < 0.1 ? "none" : "0 2px 6px rgba(222, 88, 124, 0.14)");
-    // Keep page canvas white so empty feed / footer never show hero pink.
-    // Only the fixed header + status bar theme-color follow the scroll tint.
-    document.documentElement.style.backgroundColor = "#FFFFFF";
+    // Keep the body canvas white so empty feed / footer never show hero pink.
+    // Paint html with the tint so iOS status bar + pull-to-refresh overscroll
+    // match the fixed header (theme-color alone is not enough with status-bar-style=default).
+    document.documentElement.style.backgroundColor = backgroundColor;
     document.body.style.backgroundColor = "#FFFFFF";
     const themeColor = document.getElementById("theme-color-meta");
     if (themeColor) themeColor.content = colorHex;
