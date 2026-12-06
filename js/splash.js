@@ -5,11 +5,10 @@
   var dismissed = false;
   var hapticFired = false;
   var finished = false;
-  // people enter → smooth card swap → fade
-  var ENTER_MS = 500;
-  var EXCHANGE_MS = 1300;
-  var FADE_MS = 2700;
-  var HIDE_MS = 3100;
+  // cards peek + exchange gif in → fade
+  var PEEK_MS = 640;
+  var FADE_MS = 2200;
+  var HIDE_MS = 2700;
 
   function prefersReducedMotion() {
     try {
@@ -113,8 +112,7 @@
   } else {
     splash.classList.add("is-card-peek");
     armGestureHaptic();
-    window.setTimeout(pulseAndroidVibrate, ENTER_MS);
-    window.setTimeout(pulseAndroidVibrate, EXCHANGE_MS);
+    window.setTimeout(pulseAndroidVibrate, PEEK_MS);
     window.setTimeout(fadeOut, FADE_MS);
     window.setTimeout(function () {
       fadeOut();
