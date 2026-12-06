@@ -3700,13 +3700,20 @@ exports.claimListingCampaignBonus = onCall(async (request) => {
         return { alreadyProcessed: true };
       }
 
+      // i18n 誤置換で isSell→is出品 / isBuy→is購入 になった投稿も拾う
+      const rawIsBuy = post.isBuy !== undefined ? post.isBuy : post["is購入"];
+      const rawIsSell = post.isSell !== undefined ? post.isSell : post["is出品"];
+      const isBuyPost = rawIsBuy === true;
+      const sellFlag = (rawIsSell === true || rawIsSell === false) ? rawIsSell : null;
       const isEligibleType = post.status === "active" &&
         post.kind !== "group" &&
-        post.isBuy === false &&
-        (post.isSell === true || post.isSell === false);
+        !isBuyPost &&
+        (sellFlag === true || sellFlag === false || sellFlag === null);
       const createdAtMs = timestampMillis(post.createdAt);
       const ageMs = now - createdAtMs;
-      const hasRequiredPhoto = post.kind === "serial" || Number(post.photoCount) > 0;
+      const photoCount = Number(post.photoCount) ||
+        (Array.isArray(post.imageUrls) ? post.imageUrls.length : 0);
+      const hasRequiredPhoto = post.kind === "serial" || photoCount > 0;
       if (!isEligibleType || !createdAtMs || ageMs < -5 * 60 * 1000 ||
           ageMs > 24 * 60 * 60 * 1000 || !hasRequiredPhoto) {
         return { eligible: false };
@@ -3734,12 +3741,17 @@ exports.claimListingCampaignBonus = onCall(async (request) => {
         pointHistory: appendPointHistory(user.pointHistory, points, "listing_campaign", "出品キャンペーン（販売・交換募集）")
       }, { merge: true });
       tx.set(usageRef, { count: awardedToday + 1, date: campaignDate }, { merge: true });
-      tx.update(postRef, {
+      const postFix = {
         listingCampaignBonusStatus: "awarded",
         listingCampaignBonusDate: campaignDate,
         listingCampaignBonusPoints: points,
-        listingCampaignBonusAt: FV.serverTimestamp()
-      });
+        listingCampaignBonusAt: FV.serverTimestamp(),
+        // ASCII キーへ正規化（誤置換フィールドがあっても次回判定できるようにする）
+        isBuy: false,
+        isSell: sellFlag === true
+      };
+      if (photoCount > 0 && !Number(post.photoCount)) postFix.photoCount = photoCount;
+      tx.update(postRef, postFix);
       return {
         awarded: true,
         points,

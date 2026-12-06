@@ -6567,7 +6567,21 @@ window.login = function() { if (typeof window.loginWithGoogle === "function") re
           showToast(`${postSuccessTitle}。${postSuccessMsg}`, "success", { durationMs: 5200 });
         }
         // キャンペーン付与は出品完了後に非同期（体感速度を優先）
-        rewardCalls.claimListingCampaignBonus({ postIds: campaignPostIds }).then(({ data }) => {
+        // 先に isBuy/isSell を ASCII キーで正規化してから claim（i18n 誤置換対策）
+        const listingBuy = !!isBuy;
+        const listingSell = !!(isSell && !isBuy);
+        Promise.all(campaignPostIds.map(async (postId) => {
+          try {
+            await updateDoc(doc(db, "posts", postId), {
+              isBuy: listingBuy,
+              isSell: listingSell,
+              status: "active"
+            });
+          } catch (repairError) {
+            console.warn("listing campaign field repair skipped:", postId, repairError);
+          }
+        })).then(() => rewardCalls.claimListingCampaignBonus({ postIds: campaignPostIds }))
+          .then(({ data }) => {
           const awarded = Number(data.awardedPoints) || 0;
           if (Number.isFinite(data.totalPoints)) {
             userData.points = Number(data.totalPoints);
@@ -6658,6 +6672,16 @@ window.login = function() { if (typeof window.loginWithGoogle === "function") re
         let rewardFailed = false;
         if (!isBuy) {
           try {
+            try {
+              await updateDoc(serialRef, {
+                isBuy: false,
+                isSell: !!isSell,
+                status: "active",
+                kind: "serial"
+              });
+            } catch (repairError) {
+              console.warn("serial campaign field repair skipped:", repairError);
+            }
             const { data } = await rewardCalls.claimListingCampaignBonus({ postIds: [serialRef.id] });
             if (Number(data.awardedPoints) > 0) {
               userData.points = Number(data.totalPoints) || userData.points;

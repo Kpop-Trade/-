@@ -231,13 +231,25 @@
     });
   }
 
+  function escapeRegExp(value) {
+    return String(value).replace(/[.*+?^${}()|[\]\\]/g, "\\$&");
+  }
+
+  // ラテン語トークンは単語境界のみ置換（isSell の Sell 部分などを壊さない）
+  function replacePhrase(out, from, to) {
+    if (!from || from.length < 2 || out.indexOf(from) === -1) return out;
+    if (/^[A-Za-z][A-Za-z0-9']*$/.test(from)) {
+      return out.replace(new RegExp(`\\b${escapeRegExp(from)}\\b`, "g"), to);
+    }
+    return out.split(from).join(to);
+  }
+
   function demoteToJapanese(text) {
     let out = String(text || "");
     if (!out) return out;
     for (let i = 0; i < DEMOTE_PAIRS.length; i++) {
       const pair = DEMOTE_PAIRS[i];
-      if (pair.from.length < 2 || out.indexOf(pair.from) === -1) continue;
-      out = out.split(pair.from).join(pair.to);
+      out = replacePhrase(out, pair.from, pair.to);
     }
     return out;
   }
@@ -251,7 +263,7 @@
       const entry = PHRASES[ja];
       const rep = entry && entry[currentLang];
       if (rep == null) continue;
-      out = out.split(ja).join(rep);
+      out = replacePhrase(out, ja, rep);
     }
     return out;
   }
