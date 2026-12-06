@@ -15574,6 +15574,9 @@ function getAiCardVectors() {
       const container = document.getElementById("similar-cards-suggest");
       let overallTimeoutId = null;
       let completionMessage = "解析完了";
+      const photoTargets = [
+        ...document.querySelectorAll("#post-photo-preview .post-photo-thumb, #group-photo-preview .post-photo-thumb")
+      ].slice(0, 1);
       const updateStatus = (msg) => {
         ["similar-cards-suggest", "mycards-image-search-result"].forEach(id => {
           const el = document.getElementById(id);
@@ -15589,6 +15592,7 @@ function getAiCardVectors() {
       );
 
       try {
+        window.setAiScanBusy?.(true, photoTargets);
         updateStatus("AIがカード名・レアリティ・相場を検索中...");
 
         // カタログを先にロード
@@ -15627,6 +15631,7 @@ function getAiCardVectors() {
         return [];
       } finally {
         if (overallTimeoutId) clearTimeout(overallTimeoutId);
+        window.setAiScanBusy?.(false);
         const status = document.getElementById("mycards-image-search-result");
         if (status && typeof window.kpSetLoadingStatus === "function") window.kpSetLoadingStatus(status, completionMessage, false);
         const suggestion = document.getElementById("similar-cards-suggest");
