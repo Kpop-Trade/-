@@ -26,75 +26,42 @@
     } catch (error) {}
   }
 
-  function ensureSplashHapticTargets() {
-    var host = document.getElementById("splash-haptic-host");
-    if (host) return host;
-    host = document.createElement("div");
-    host.id = "splash-haptic-host";
-    host.setAttribute("aria-hidden", "true");
-    host.style.cssText = "position:fixed;left:0;top:0;width:1px;height:1px;opacity:0;overflow:hidden;pointer-events:none;z-index:0";
-    for (var i = 0; i < 3; i++) {
-      var input = document.createElement("input");
-      input.type = "checkbox";
-      input.setAttribute("switch", "");
-      input.id = "splash-haptic-" + i;
-      input.tabIndex = -1;
-      var label = document.createElement("label");
-      label.htmlFor = "splash-haptic-" + i;
-      label.id = "splash-haptic-label-" + i;
-      host.appendChild(input);
-      host.appendChild(label);
-    }
-    (document.body || document.documentElement).appendChild(host);
-    return host;
-  }
-
-  function clickHapticLabel(id) {
-    try {
-      var el = document.getElementById(id);
-      if (el) el.click();
-    } catch (error) {}
-  }
-
-  function firePeekHaptic() {
+  function firePeekHaptic(event) {
     if (hapticFired) return;
     hapticFired = true;
-    ensureSplashHapticTargets();
-
-    // Prefer a stronger pulse than "light" so iOS switch haptics / Android vibrate are noticeable.
+    var point = undefined;
+    if (event) {
+      try {
+        var touch = event.touches && event.touches[0] || event.changedTouches && event.changedTouches[0] || event;
+        if (touch && typeof touch.clientX === "number") {
+          point = { x: touch.clientX, y: touch.clientY };
+        }
+      } catch (error) {}
+    }
     try {
-      if (typeof window.triggerStrongHeartHaptic === "function") {
-        window.triggerStrongHeartHaptic();
-      } else if (typeof window.triggerHaptic === "function") {
-        window.triggerHaptic([18, 32, 24]);
+      if (typeof window.kpFireHaptic === "function") {
+        window.kpFireHaptic("strong", point);
+        return;
       }
     } catch (error) {}
-
     try {
       if (typeof navigator !== "undefined" && typeof navigator.vibrate === "function") {
         navigator.vibrate([18, 36, 22]);
       }
     } catch (error) {}
+    try {
+      document.getElementById("ptr-haptic-trigger")?.click();
+      document.getElementById("ptr-haptic-label")?.click();
+    } catch (error) {}
+  }
 
-    // Independent checkbox switches (iOS haptic) — staggered so each toggle registers.
-    for (var i = 0; i < 3; i++) {
-      (function (index) {
-        window.setTimeout(function () {
-          clickHapticLabel("splash-haptic-label-" + index);
-        }, index * 45);
-      })(i);
-    }
-
-    [
-      "ptr-haptic-label",
-      "haptic-label",
-      "ios-haptic-label",
-      "nativeHapticLabel"
-    ].forEach(function (id, index) {
-      window.setTimeout(function () {
-        clickHapticLabel(id);
-      }, 20 + index * 35);
-    });
+  function pulseAndroidVibrate() {
+    if (hapticFired) return;
+    try {
+      if (typeof navigator !== "undefined" && typeof navigator.vibrate === "function") {
+        navigator.vibrate([18, 36, 22]);
+      }
+    } catch (error) {}
   }
 
   function fadeOut() {
@@ -122,8 +89,20 @@
     });
   };
 
+  // iOS only haptics inside a real user gesture. Keep a splash touch listener armed.
+  function armGestureHaptic() {
+    var onGesture = function (event) {
+      splash.removeEventListener("touchstart", onGesture, true);
+      splash.removeEventListener("pointerdown", onGesture, true);
+      firePeekHaptic(event);
+    };
+    splash.addEventListener("touchstart", onGesture, { capture: true, passive: true });
+    splash.addEventListener("pointerdown", onGesture, { capture: true, passive: true });
+  }
+
   if (prefersReducedMotion()) {
     splash.classList.add("is-reduced-motion");
+    armGestureHaptic();
     window.setTimeout(fadeOut, 500);
     window.setTimeout(function () {
       fadeOut();
@@ -131,19 +110,17 @@
       markSplashFinished();
     }, 900);
   } else {
-    ensureSplashHapticTargets();
     splash.classList.add("is-card-peek");
+    armGestureHaptic();
 
     var rightCard = splash.querySelector(".app-splash-card--right");
     if (rightCard && typeof rightCard.addEventListener === "function") {
       rightCard.addEventListener("animationstart", function onPeekStart() {
         rightCard.removeEventListener("animationstart", onPeekStart);
-        // Peak of peek keyframe (~62% of 0.78s) after animation actually starts.
-        window.setTimeout(firePeekHaptic, 480);
+        window.setTimeout(pulseAndroidVibrate, 480);
       });
     }
-    // Fallback if animationstart is skipped/unavailable.
-    window.setTimeout(firePeekHaptic, PEEK_MS);
+    window.setTimeout(pulseAndroidVibrate, PEEK_MS);
 
     window.setTimeout(fadeOut, FADE_MS);
     window.setTimeout(function () {

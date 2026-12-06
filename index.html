@@ -1029,6 +1029,7 @@
 </script>
 
 
+<script src="./js/haptics.js?v=20261206-haptic-sync"></script>
 <style id="kp-ptr-style">
 html,
 body {
@@ -1101,75 +1102,36 @@ body {
   const SPRING_EASING = "cubic-bezier(0.2, 0.8, 0.2, 1)";
 
   let ptrArmedHapticFired = false;
+  let ptrLastTouchX = 24;
+  let ptrLastTouchY = 80;
 
-  function clickHapticId(id) {
-    try {
-      document.getElementById(id)?.click();
-    } catch (error) {
-      console.debug("Haptic switch click failed:", error);
-    }
-  }
-
-  function ensurePtrHapticPool() {
-    let pool = document.getElementById("ptr-haptic-pool");
-    if (pool) return pool;
-    pool = document.createElement("div");
-    pool.id = "ptr-haptic-pool";
-    pool.setAttribute("aria-hidden", "true");
-    pool.style.cssText = "position:fixed;left:0;top:0;width:1px;height:1px;opacity:0;overflow:hidden;pointer-events:none;z-index:0";
-    for (let i = 0; i < 3; i++) {
-      const input = document.createElement("input");
-      input.type = "checkbox";
-      input.setAttribute("switch", "");
-      input.id = "ptr-haptic-pool-" + i;
-      input.tabIndex = -1;
-      const label = document.createElement("label");
-      label.htmlFor = "ptr-haptic-pool-" + i;
-      label.id = "ptr-haptic-pool-label-" + i;
-      pool.appendChild(input);
-      pool.appendChild(label);
-    }
-    document.body.appendChild(pool);
-    return pool;
-  }
-
-  function triggerPtrHaptic(strength) {
-    const strong = strength !== "light";
-    ensurePtrHapticPool();
-    try {
-      if (strong && typeof window.triggerStrongHeartHaptic === "function") {
-        window.triggerStrongHeartHaptic();
-      } else if (typeof window.triggerHaptic === "function") {
-        window.triggerHaptic(strong ? [18, 32, 24] : "light");
+  function triggerPtrHaptic(strength, touch) {
+    if (touch && typeof touch.clientX === "number") {
+      ptrLastTouchX = touch.clientX;
+      ptrLastTouchY = touch.clientY;
+      if (typeof window.kpRememberHapticPoint === "function") {
+        window.kpRememberHapticPoint(touch);
       }
-    } catch (error) {
-      console.debug("Pull-to-refresh haptic API unavailable:", error);
+    }
+    const point = { x: ptrLastTouchX, y: ptrLastTouchY };
+    // Must stay synchronous inside touchmove/touchend — delayed clicks lose iOS haptics.
+    if (typeof window.kpFireHaptic === "function") {
+      window.kpFireHaptic(strength === "light" ? "light" : "strong", point);
+      return;
     }
     try {
-      navigator.vibrate?.(strong ? [18, 36, 22] : 12);
-    } catch (error) {
-      console.debug("Vibration is unavailable:", error);
-    }
-    const count = strong ? 3 : 1;
-    for (let i = 0; i < count; i++) {
-      window.setTimeout(function () {
-        clickHapticId("ptr-haptic-pool-label-" + i);
-      }, i * 40);
-    }
-    clickHapticId("ptr-haptic-label");
-    if (strong) {
-      ["haptic-label", "ios-haptic-label", "nativeHapticLabel"].forEach(function (id, index) {
-        window.setTimeout(function () {
-          clickHapticId(id);
-        }, 15 + index * 30);
-      });
-    }
+      document.getElementById("ptr-haptic-trigger")?.click();
+      document.getElementById("ptr-haptic-label")?.click();
+    } catch (error) {}
+    try {
+      navigator.vibrate?.(strength === "light" ? 12 : [22, 30, 28]);
+    } catch (error) {}
   }
 
-  function triggerReleaseHaptic() {
-    triggerPtrHaptic("strong");
+  function triggerReleaseHaptic(touch) {
+    triggerPtrHaptic("strong", touch);
   }
-  window.triggerHeavyHaptic = triggerReleaseHaptic;
+  window.triggerHeavyHaptic = function () { triggerReleaseHaptic(); };
 
   function ensureIndicator() {
     if (indicator) return;
@@ -1452,6 +1414,8 @@ body {
       return;
     }
     const touch = e.touches[0];
+    ptrLastTouchX = touch.clientX;
+    ptrLastTouchY = touch.clientY;
     if (touch.clientX <= 32) {
       resetGesture();
       return;
@@ -1475,8 +1439,11 @@ body {
       resetGesture();
       return;
     }
-    const dy = e.touches[0].clientY - ptrStartY;
-    const dx = Math.abs(e.touches[0].clientX - ptrStartX);
+    const touch = e.touches[0];
+    ptrLastTouchX = touch.clientX;
+    ptrLastTouchY = touch.clientY;
+    const dy = touch.clientY - ptrStartY;
+    const dx = Math.abs(touch.clientX - ptrStartX);
     if (dy <= 0 || (dx > 8 && dx >= dy * 0.85)) {
       resetGesture();
       return;
@@ -1505,7 +1472,7 @@ body {
       indicator.classList.toggle("kp-ptr-armed", armed);
       if (armed && !ptrArmedHapticFired) {
         ptrArmedHapticFired = true;
-        triggerPtrHaptic("light");
+        triggerPtrHaptic("light", touch);
       } else if (!armed) {
         ptrArmedHapticFired = false;
       }
@@ -1517,6 +1484,10 @@ body {
       return;
     }
     const changed = e.changedTouches && e.changedTouches[0];
+    if (changed) {
+      ptrLastTouchX = changed.clientX;
+      ptrLastTouchY = changed.clientY;
+    }
     const dy = changed ? (changed.clientY - ptrStartY) : 0;
     const dx = changed ? Math.abs(changed.clientX - ptrStartX) : 0;
     const releasedDistance = Math.min(MAX_PULL_OFFSET, dy * 0.45);
@@ -1525,7 +1496,7 @@ body {
     if (ptrEngaged && getScrollTop(ptrScrollContainer) <= 0 &&
         (ptrScrollContainer || window.scrollY <= 0) &&
         releasedDistance >= PULL_THRESHOLD && dy > dx * 1.1) {
-      triggerReleaseHaptic();
+      triggerReleaseHaptic(changed);
       runRefresh();
     } else {
       restoreTargets();
@@ -1828,8 +1799,8 @@ body {
 </style>
 </head>
 <body class="bg-illit-bg min-h-screen text-gray-800 relative overflow-x-hidden home-tab">
-  <div aria-hidden="true" style="position:fixed;top:0;left:0;width:1px;height:1px;overflow:hidden;opacity:0;pointer-events:none;z-index:0">
-    <input type="checkbox" switch id="ptr-haptic-trigger" tabindex="-1">
+  <div aria-hidden="true" style="position:fixed;top:0;left:0;width:44px;height:44px;overflow:visible;opacity:0.02;pointer-events:none;z-index:0">
+    <input type="checkbox" switch id="ptr-haptic-trigger" tabindex="-1" style="width:44px;height:44px;margin:0;opacity:0.02">
     <label for="ptr-haptic-trigger" id="ptr-haptic-label"></label>
   </div>
   <div id="app-splash-screen" role="status" aria-label="MyBiasを読み込み中">
@@ -1849,7 +1820,7 @@ body {
       <p id="app-splash-name" class="brand-logo brand-logo--splash" aria-label="MyBias"><span class="brand-logo-illit">My</span><span class="brand-logo-trade">Bias</span></p>
     </div>
   </div>
-  <script src="./js/splash.js?v=20261206-splash-haptic"></script>
+  <script src="./js/splash.js?v=20261206-haptic-sync"></script>
   <div id="bg-blobs" class="fixed inset-0 -z-10 overflow-hidden pointer-events-none">
     <div class="absolute top-[-10%] left-[-10%] w-[50vw] h-[50vw] bg-pink-300/40 rounded-full mix-blend-multiply filter blur-[80px] animate-blob"></div>
     <div class="absolute top-[20%] right-[-10%] w-[60vw] h-[60vw] bg-purple-300/40 rounded-full mix-blend-multiply filter blur-[80px] animate-blob animation-delay-2000"></div>
@@ -3972,7 +3943,7 @@ body {
 
   <script src="./js/mycards-binder.js?v=20261121"></script>
   <script src="./js/kpop-groups.js?v=20261206-single-refresh"></script>
-  <script type="module" src="./js/app-main.js?v=20261206-feed-image-quality"></script>
+  <script type="module" src="./js/app-main.js?v=20261206-haptic-sync"></script>
   <script type="module" src="./js/guest-login-screen.js?v=20261206-splash-haptic"></script>
 
   <div id="xlogin-help-modal" class="hidden fixed inset-0 z-[10040] modal-backdrop items-end sm:items-center justify-center p-3" style="padding-top: max(12px, env(safe-area-inset-top)); padding-bottom: max(12px, env(safe-area-inset-bottom));" onclick="if(event.target===this) closeGoogleLoginHelp()">

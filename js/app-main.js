@@ -20704,6 +20704,10 @@ window._changeSavedBannerPhoto = function(idx, input) {
   let lastGlobalHaptic = 0;
 
   window.triggerStrongHeartHaptic = function() {
+    // Keep this synchronous — delayed switch clicks lose iOS haptics.
+    if (typeof window.kpFireHaptic === "function") {
+      try { window.kpFireHaptic("strong"); return; } catch (e) {}
+    }
     try {
       if (navigator.vibrate) navigator.vibrate([55, 25, 75]);
     } catch (e) {}
@@ -20712,22 +20716,23 @@ window._changeSavedBannerPhoto = function(idx, input) {
       if (!pool) {
         pool = document.createElement("div");
         pool.id = "strong-haptic-pool";
-        pool.style.cssText = "position:fixed;left:-9999px;top:0;opacity:0.01;pointer-events:none;";
+        pool.setAttribute("aria-hidden", "true");
+        pool.style.cssText = "position:fixed;left:8px;top:8px;opacity:0.02;pointer-events:none;z-index:2147483646";
         for (let i = 0; i < 4; i++) {
-          const lbl = document.createElement("label");
           const inp = document.createElement("input");
           inp.type = "checkbox";
           inp.setAttribute("switch", "");
-          lbl.appendChild(inp);
-          pool.appendChild(lbl);
+          inp.style.cssText = "position:fixed;left:" + (8 + i * 2) + "px;top:8px;width:44px;height:44px;opacity:0.02;margin:0;pointer-events:none";
+          pool.appendChild(inp);
         }
         document.body.appendChild(pool);
       }
-      const labels = pool.querySelectorAll("label");
-      labels[0]?.click();
-      setTimeout(() => labels[1]?.click(), 22);
-      setTimeout(() => labels[2]?.click(), 50);
-      setTimeout(() => labels[3]?.click(), 85);
+      const inputs = pool.querySelectorAll("input");
+      for (let i = 0; i < inputs.length; i++) {
+        const inp = inputs[i];
+        inp.checked = !inp.checked;
+        inp.click();
+      }
     } catch (e) {}
   };
 
