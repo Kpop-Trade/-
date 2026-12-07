@@ -1,7 +1,7 @@
 (function () {
   "use strict";
 
-  const CACHE_PREFIX = "mybias-itunes-albums-v2:";
+  const CACHE_PREFIX = "mybias-itunes-albums-v3:";
   const CACHE_TTL_MS = 24 * 60 * 60 * 1000;
   const SELECTED_ACCENT = "#DE587C";
   const memoryCache = new Map();
@@ -133,44 +133,70 @@
   function localAlbumsForGroup(groupName) {
     const group = window.normalizeKpopGroup?.(groupName) || groupName || "ILLIT";
     if (group === "ILLIT" && Array.isArray(window.ILLIT_CARD_ALBUMS)) {
-      return window.ILLIT_CARD_ALBUMS.map((a) => ({
-        id: String(a.id),
-        name: String(a.name || a.id),
-        aliases: LOCAL_ALBUM_ALIASES[a.id] || []
-      }));
+      return window.ILLIT_CARD_ALBUMS
+        .filter((a) => a && a.id && a.id !== "other")
+        .map((a) => ({
+          id: String(a.id),
+          name: String(a.name || a.id),
+          aliases: LOCAL_ALBUM_ALIASES[a.id] || []
+        }));
     }
     return [];
   }
 
-  function scoreNameMatch(albumName, candidateName, aliases) {
-    const left = normalizeText(albumName);
-    const right = normalizeText(candidateName);
-    if (!right) return 0;
-    if (left) {
-      if (left === right) return 100;
-      if (left.includes(right) || right.includes(left)) return 80;
+  function scoreAgainstCandidate(itunesName, candidate) {
+    const left = normalizeText(itunesName);
+    const right = normalizeText(candidate);
+    if (!left || !right) return 0;
+    if (left === right) return 100;
+    // Short labels like "bomb" must be exact; substring matching is too loose.
+    if (Math.min(left.length, right.length) < 5) return 0;
+    if (left.includes(right) || right.includes(left)) {
+      // Prefer stronger overlap for short/partial titles.
+      const shorter = left.length <= right.length ? left : right;
+      const longer = left.length > right.length ? left : right;
+      if (shorter.length >= 8 || longer.startsWith(shorter) || longer.endsWith(shorter)) return 85;
+      return 65;
     }
-    // aliases are alternate names for the album; they must match the candidate, not only the iTunes title
-    const aliasHit = (aliases || []).some((alias) => {
-      const a = normalizeText(alias);
-      return a && (right === a || right.includes(a) || a.includes(right));
-    });
-    if (aliasHit) return 90;
-    if (!left) return 0;
-    const leftTokens = new Set(left.split(" ").filter(Boolean));
-    const rightTokens = right.split(" ").filter(Boolean);
-    if (!rightTokens.length) return 0;
+    const leftTokens = left.split(" ").filter((token) => token.length > 1);
+    const rightTokens = right.split(" ").filter((token) => token.length > 1);
+    if (!leftTokens.length || !rightTokens.length) return 0;
+    const leftSet = new Set(leftTokens);
     let hit = 0;
-    rightTokens.forEach((token) => { if (leftTokens.has(token)) hit += 1; });
-    return Math.round((hit / rightTokens.length) * 60);
+    rightTokens.forEach((token) => { if (leftSet.has(token)) hit += 1; });
+    const ratio = hit / rightTokens.length;
+    if (hit >= 2 && ratio >= 0.67) return Math.round(70 + ratio * 20);
+    if (hit >= 1 && rightTokens.length === 1 && leftTokens.includes(rightTokens[0]) && rightTokens[0].length >= 5) return 70;
+    return 0;
+  }
+
+  function scoreNameMatch(albumName, candidateName, aliases) {
+    // Compare the iTunes title against the local album name AND its aliases.
+    // (Older code compared aliases to the local name itself, so every album
+    // falsely matched SUPER REAL ME at score 90.)
+    let best = scoreAgainstCandidate(albumName, candidateName);
+    (aliases || []).forEach((alias) => {
+      best = Math.max(best, scoreAgainstCandidate(albumName, alias));
+    });
+    return best;
   }
 
   function remixPenalty(name) {
     const raw = String(name || "").toLowerCase();
     let penalty = 0;
-    if (/\bsped up\b|\bremix|\bremixes\b|\bholiday\b|\bkorean ver|\benglish ver|\bfeat\./i.test(raw)) penalty += 8;
-    if (/\bsingle\b/i.test(raw)) penalty += 1;
+    if (/\bsped up\b|\bremix|\bremixes\b|\bholiday\b|\bkaraoke\b|\binstrumental\b|\bmarimba\b/i.test(raw)) penalty += 40;
+    if (/\bkorean ver\.?|\benglish ver\.?|\bjapanese ver\.?|\bfeat\./i.test(raw)) penalty += 12;
+    if (/\bsingle\b/i.test(raw)) penalty += 4;
     return penalty;
+  }
+
+  function isNoisyItunesRelease(name) {
+    const raw = String(name || "");
+    return /\b(remix|remixes|sped up|karaoke|instrumental|marimba|holiday|live|acoustic)\b/i.test(raw)
+      || /\(karaoke\)|\(instrumental\)/i.test(raw)
+      || /\b(korean ver\.?|english ver\.?|japanese ver\.?)\b/i.test(raw)
+      || /\bfeat\.?\b/i.test(raw)
+      || /original soundtrack/i.test(raw);
   }
 
   function matchLocalAlbum(itunesAlbum, groupName) {
@@ -184,17 +210,32 @@
         best = local;
       }
     });
-    if (!best || bestScore < 60) return null;
+    if (!best || bestScore < 70) return null;
     return { ...best, score: bestScore };
   }
 
   function dedupeAlbums(albums) {
     const byKey = new Map();
     albums.forEach((album) => {
-      const key = normalizeText(album.collectionName) || String(album.collectionId);
+      // Prefer local catalog id when mapped, so remasters don't create duplicate chips.
+      const key = album.localAlbumId && !String(album.localAlbumId).startsWith("itunes_")
+        ? ("local:" + album.localAlbumId)
+        : (normalizeText(album.collectionName) || String(album.collectionId));
       const prev = byKey.get(key);
       if (!prev) {
         byKey.set(key, album);
+        return;
+      }
+      const prevScore = Number(prev.matchScore) || 0;
+      const nextScore = Number(album.matchScore) || 0;
+      if (nextScore !== prevScore) {
+        if (nextScore > prevScore) byKey.set(key, album);
+        return;
+      }
+      const prevNoise = isNoisyItunesRelease(prev.collectionName) ? 1 : 0;
+      const nextNoise = isNoisyItunesRelease(album.collectionName) ? 1 : 0;
+      if (nextNoise !== prevNoise) {
+        if (nextNoise < prevNoise) byKey.set(key, album);
         return;
       }
       const prevDate = Date.parse(prev.releaseDate || "") || 0;
@@ -233,16 +274,22 @@
     (Array.isArray(results) ? results : []).forEach((row) => {
       const album = rowToAlbum(row, groupName);
       if (!album) return;
+      // Drop remix/karaoke/sped-up noise from selectable options.
+      if (isNoisyItunesRelease(album.collectionName) && !(Number(album.matchScore) >= 70)) return;
       if (artistMatchesGroup(album.artistName, groupName)) preferred.push(album);
       else others.push(album);
     });
-    // 厳格フィルタで 0 件なら API 上位をそのままフォールバック
-    const merged = dedupeAlbums(preferred.length ? preferred : others);
+    // 厳格フィルタで 0 件なら API 上位をそのままフォールバック（ノイズは除外済み）
+    const source = preferred.length ? preferred : others.filter((album) => !isNoisyItunesRelease(album.collectionName));
+    const merged = dedupeAlbums(source);
     merged.sort((a, b) => {
+      const aLocal = a.localAlbumId && !String(a.localAlbumId).startsWith("itunes_") ? 1 : 0;
+      const bLocal = b.localAlbumId && !String(b.localAlbumId).startsWith("itunes_") ? 1 : 0;
+      if (bLocal !== aLocal) return bLocal - aLocal;
       const ad = Date.parse(a.releaseDate || "") || 0;
       const bd = Date.parse(b.releaseDate || "") || 0;
       if (bd !== ad) return bd - ad;
-      return String(a.collectionName).localeCompare(String(b.collectionName));
+      return String(a.localAlbumName || a.collectionName).localeCompare(String(b.localAlbumName || b.collectionName));
     });
     return merged;
   }
@@ -431,6 +478,21 @@
       "</div>";
   }
 
+  function albumsForPicker(albums, options) {
+    const list = Array.isArray(albums) ? albums.slice() : [];
+    // Text-only listing picker: prefer clean official releases, not every single.
+    if (!(options && options.hideArtwork)) return list;
+    const hasLocal = list.some((album) => album && album.localAlbumId && !String(album.localAlbumId).startsWith("itunes_"));
+    return list.filter((album) => {
+      if (!album) return false;
+      if (album.localAlbumId && !String(album.localAlbumId).startsWith("itunes_")) return true;
+      const name = String(album.collectionName || "");
+      if (/\b- Single\b/i.test(name)) return false;
+      if (hasLocal && /compilation|various artists/i.test(name)) return false;
+      return true;
+    });
+  }
+
   async function mountAlbumJacketRail(hostOrId, options) {
     const host = typeof hostOrId === "string" ? document.getElementById(hostOrId) : hostOrId;
     if (!host) return null;
@@ -462,15 +524,17 @@
     // 有効キャッシュがあれば即表示。空/未取得ならその場で API 取得（スケルトン表示）
     const cachedAlbums = peekCachedAlbums(group);
     if (cachedAlbums && cachedAlbums.length) {
-      renderRail(host, { ...railState, albums: cachedAlbums, loading: false });
-      if (typeof opts.onLoaded === "function") opts.onLoaded(cachedAlbums, getSelection(context));
-      return cachedAlbums;
+      const albums = albumsForPicker(cachedAlbums, opts);
+      renderRail(host, { ...railState, albums, loading: false });
+      if (typeof opts.onLoaded === "function") opts.onLoaded(albums, getSelection(context));
+      return albums;
     }
 
     renderRail(host, { ...railState, albums: [], loading: true });
 
     try {
-      const albums = await fetchItunesAlbums(group, { force: true });
+      const fetched = await fetchItunesAlbums(group, { force: true });
+      const albums = albumsForPicker(fetched, opts);
       const current = hosts.get(context);
       if (!current || current.host !== host) return albums;
       if ((window.normalizeKpopGroup?.(current.group) || current.group) !== group) return albums;
@@ -506,7 +570,8 @@
       const key = button.getAttribute("data-itunes-key") || "ALL";
       const entry = hosts.get(context);
       const group = entry && entry.group;
-      const albums = (group && memoryCache.get(group)) || [];
+      const opts = (entry && entry.options) || {};
+      const albums = albumsForPicker((group && memoryCache.get(group)) || [], opts);
       const album = key === "ALL" ? null : albums.find((item) => albumKey(item) === key) || null;
       setSelection(context, key, album);
       renderRail(host, {
@@ -514,8 +579,8 @@
         group,
         albums,
         loading: false,
-        includeAll: !(entry && entry.options && entry.options.includeAll === false),
-        hideArtwork: !!(entry && entry.options && entry.options.hideArtwork)
+        includeAll: opts.includeAll !== false,
+        hideArtwork: !!opts.hideArtwork
       });
       if (entry && typeof entry.options.onSelect === "function") {
         entry.options.onSelect(getSelection(context));
@@ -566,10 +631,17 @@
       || names.some((name) => normalizeText(name).includes(normalizeText(album.localAlbumName || album.collectionName)));
   }
 
+  function isVisibleFormHost(el) {
+    if (!el) return false;
+    const modal = el.closest(".fixed, .modal-backdrop, [role='dialog'], #admin-content, #digital-binder-page, #post-modal");
+    if (!modal) return true;
+    return !modal.classList.contains("hidden") && modal.style.display !== "none";
+  }
+
   function applyAlbumToForm(album) {
     if (!album) return;
     const albumSelect = document.getElementById("add-card-album");
-    if (albumSelect) {
+    if (albumSelect && isVisibleFormHost(albumSelect)) {
       const localId = album.localAlbumId;
       if (localId && Array.from(albumSelect.options).some((opt) => opt.value === localId)) {
         albumSelect.value = localId;
@@ -585,29 +657,34 @@
         }
         albumSelect.value = localId;
       }
+      try { window.refreshAddCardSuggestions?.(); } catch (_) {}
     }
     const localId = album.localAlbumId || ("itunes_" + album.collectionId);
-    ["admin-new-card-album", "admin-zip-album", "admin-bulk-album"].forEach((id) => {
-      const select = document.getElementById(id);
-      if (!select) return;
-      if (!Array.from(select.options).some((opt) => opt.value === localId)) {
-        const opt = document.createElement("option");
-        opt.value = localId;
-        opt.textContent = album.collectionName || localId;
-        select.appendChild(opt);
-      }
-      select.value = localId;
-    });
-    ["admin-new-card-album-name", "admin-zip-album-name", "admin-bulk-album-name"].forEach((id) => {
-      const input = document.getElementById(id);
-      if (input) input.value = album.collectionName || "";
-    });
+    const adminContent = document.getElementById("admin-content");
+    if (adminContent && isVisibleFormHost(adminContent)) {
+      ["admin-new-card-album", "admin-zip-album", "admin-bulk-album"].forEach((id) => {
+        const select = document.getElementById(id);
+        if (!select) return;
+        if (!Array.from(select.options).some((opt) => opt.value === localId)) {
+          const opt = document.createElement("option");
+          opt.value = localId;
+          opt.textContent = album.collectionName || localId;
+          select.appendChild(opt);
+        }
+        select.value = localId;
+      });
+      ["admin-new-card-album-name", "admin-zip-album-name", "admin-bulk-album-name"].forEach((id) => {
+        const input = document.getElementById(id);
+        if (input) input.value = album.collectionName || "";
+      });
+    }
     const give = document.getElementById("input-give");
-    if (give && !give.value.trim()) give.value = album.collectionName;
+    if (give && isVisibleFormHost(give) && !give.value.trim()) give.value = album.collectionName;
     const binderTitle = document.getElementById("digital-binder-card-title");
-    if (binderTitle && !binderTitle.value.trim()) binderTitle.value = album.collectionName + " / ";
+    if (binderTitle && isVisibleFormHost(binderTitle) && !binderTitle.value.trim()) {
+      binderTitle.value = album.collectionName + " / ";
+    }
     window.__selectedItunesAlbum = album;
-    try { window.refreshAddCardSuggestions?.(); } catch (_) {}
   }
 
   bindHostClicks();
