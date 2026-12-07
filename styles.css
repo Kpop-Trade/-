@@ -1568,6 +1568,18 @@ body {
   transform: translate3d(0, 0, 0);
   backface-visibility: hidden;
 }
+#app-splash-tagline {
+  margin: -2px 0 0;
+  max-width: 240px;
+  color: rgba(222, 88, 124, 0.78);
+  font-size: 12px;
+  font-weight: 700;
+  letter-spacing: 0.02em;
+  line-height: 1.45;
+  text-align: center;
+  transform: translate3d(0, 0, 0);
+  backface-visibility: hidden;
+}
 
 /* スプラッシュ中は背面の重い描画・スクロールを抑制 */
 html.app-splash-playing,
