@@ -616,9 +616,38 @@ function postsEmptyHtml(msg, hint, extraClass = "") {
         <button type="button" onclick="window.resetHomeFiltersAndReload && window.resetHomeFiltersAndReload()" class="col-span-full mx-auto mb-4 rounded-full bg-indigo-50 px-4 py-2 text-xs font-bold text-indigo-700">フィルターをリセット</button>`;
     }
     let myTrades = [], myAutoGoEntries = [], myOwnedPosts = [], myAutoGoPools = {}, myTradeShipping = {}, myTodoReviews = {};
+    let tradesLoaded = false;
     window.myOwnedPosts = myOwnedPosts;
     window.getMyOwnedPosts = function () {
       return Array.isArray(myOwnedPosts) ? myOwnedPosts.slice() : [];
+    };
+    // デジタルバインダー有効出品 N と 100% 一致させるための単一ソース。
+    // renderSellTab（出品中）+ renderTradesList（取引中/完了）と同じ条件。
+    window.getMypageListingActivityCounts = function () {
+      const uid = currentUser?.uid || "";
+      if (!uid) {
+        return { listed: 0, trading: 0, completed: 0, total: 0, ready: false };
+      }
+      const seen = new Set();
+      let listed = 0;
+      const considerListed = (post) => {
+        if (!post || !post.id || post.userId !== uid) return;
+        if (String(post.status || "active").toLowerCase() !== "active") return;
+        if (seen.has(post.id)) return;
+        seen.add(post.id);
+        listed += 1;
+      };
+      if (Array.isArray(allPosts)) allPosts.forEach(considerListed);
+      if (Array.isArray(myOwnedPosts)) myOwnedPosts.forEach(considerListed);
+      const trading = myTrades.filter((trade) => trade.status === "negotiating" || trade.status === "shipping").length;
+      const completed = myTrades.filter((trade) => trade.status === "completed").length;
+      return {
+        listed,
+        trading,
+        completed,
+        total: listed + trading + completed,
+        ready: window.__myOwnedPostsReady === true && tradesLoaded === true
+      };
     };
     let unsubTrades = null, unsubAutoGoEntries = null, unsubOwnedPosts = null, unsubTodoAutoGoPoolsList = null, unsubTodoAutoGoEntries = {}, todoAutoGoEntriesByPool = {}, unsubTodoTradeShipping = {}, unsubTodoReviews = {}, todoRefreshTimer = null;
     let groupJoins = {}, unsubJoins = null, currentTrade = null, roomMessages = [], unsubRoom = null, unsubMsgs = null, unsubTradeShipping = null, roomTradeShipping = {}, roomPaymentLinkData = null, roomPaymentLinkTradeId = "", roomListingPaymentInfo = null, roomListingPaymentInfoTradeId = "", roomPaymentLinkSubmitting = false;
@@ -934,7 +963,7 @@ function postsEmptyHtml(msg, hint, extraClass = "") {
     }
 
     // 出品者側：取引が残っていないSOLD投稿を自動でactiveに戻す
-    let tradesLoaded = false, healTimer = null;
+    let healTimer = null;
     function scheduleHealSoldPosts() {
       if (!currentUser || !tradesLoaded) return;
       clearTimeout(healTimer);
@@ -11509,10 +11538,22 @@ window.renderHomeThemeSections = function(entries, cardHtmlById) {
         if (!document.getElementById("trades-modal").classList.contains("hidden")) renderTradesList();
         renderTodoListIfOpen();
         if (!document.getElementById("wallet-modal").classList.contains("hidden")) renderWallet();
+        try {
+          if (typeof window.onDigitalBinderListingsChanged === "function") {
+            window.onDigitalBinderListingsChanged();
+          } else if (typeof window.refreshDigitalBinderUnlockPanel === "function") {
+            window.refreshDigitalBinderUnlockPanel();
+          }
+        } catch (error) {}
       }, (err) => {
         console.warn("trades snapshot error:", err?.code || err);
         tradesLoaded = true;
         if (!document.getElementById("trades-modal").classList.contains("hidden")) renderTradesList();
+        try {
+          if (typeof window.onDigitalBinderListingsChanged === "function") {
+            window.onDigitalBinderListingsChanged();
+          }
+        } catch (error) {}
       });
     }
     function subscribeAutoGoEntries() {
