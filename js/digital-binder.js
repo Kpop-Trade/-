@@ -1233,20 +1233,21 @@
       const albumName = cleanBinderDisplayTitle(item.albumName || "");
       const cardTitle = cleanBinderDisplayTitle(item.title || "トレカ");
       const copy = `<span class="digital-binder-pocket-copy">${albumName ? `<span class="digital-binder-pocket-album">${escapeHtml(albumName)}</span>` : ""}<span class="digital-binder-pocket-title">${escapeHtml(cardTitle)}</span></span>`;
+      const badge = `<button type="button" class="digital-binder-3d-badge" data-action="view-3d" data-kind="${escapeHtml(kind)}" data-id="${escapeHtml(item.id)}" aria-label="3Dで見る">3D</button>`;
       if (locked) {
-        return `<div class="digital-binder-pocket is-locked-pocket" aria-label="${escapeHtml(item.title || "カード")}">
+        return `<div class="digital-binder-pocket-slot"><div class="digital-binder-pocket is-locked-pocket" aria-label="${escapeHtml(cardTitle)}">
           ${image}
           <span class="digital-binder-pocket-status ${statusClass}">${status}</span>
           <span class="digital-binder-pocket-qty">×${Math.max(1, Number(item.qty) || 1)}</span>
           ${copy}
-        </div>`;
+        </div>${badge}</div>`;
       }
-      return `<button type="button" class="digital-binder-pocket" data-action="edit-pocket" data-kind="${kind}" data-id="${escapeHtml(item.id)}" aria-label="${escapeHtml(item.title || "カード")}を編集">
+      return `<div class="digital-binder-pocket-slot"><button type="button" class="digital-binder-pocket" data-action="edit-pocket" data-kind="${kind}" data-id="${escapeHtml(item.id)}" aria-label="${escapeHtml(cardTitle)}を編集">
         ${image}
         <span class="digital-binder-pocket-status ${statusClass}">${status}</span>
         <span class="digital-binder-pocket-qty">×${Math.max(1, Number(item.qty) || 1)}</span>
         ${copy}
-      </button>`;
+      </button>${badge}</div>`;
     }).join("");
 
     return `<section class="digital-binder-grid-section">
@@ -2337,10 +2338,52 @@
     notify(listing.sourceType === "my-card" ? "Myトレカから追加しました" : "出品中の商品を追加しました", "success");
   }
 
+  function binderCard3DPayload(item) {
+    const theme = THEMES[data?.theme] || THEMES.pink;
+    const rawName = String(window.getMyDisplayName?.() || window.currentUser?.displayName || "").trim();
+    const handle = rawName ? (rawName.startsWith("@") ? rawName : `@${rawName}`) : "";
+    return {
+      frontImage: item?.image || "",
+      backImage: item?.backImageUrl || item?.backImage || item?.backPhoto || "",
+      group: data?.group || "MyBias",
+      member: item?.member || "",
+      album: item?.albumName || "",
+      title: item?.title || "トレカ",
+      memo: item?.memo || "",
+      status: STATUS_LABELS[item?.status] || "",
+      handle,
+      accent: theme.accent,
+      accentSoft: theme.coverA
+    };
+  }
+
+  function openBinderCard3D(kind, id) {
+    const item = (data?.lists?.[kind] || []).find((entry) => entry && entry.id === id);
+    if (!item || typeof window.openCard3DView !== "function") return;
+    window.openCard3DView(binderCard3DPayload(item));
+  }
+
+  window.previewDigitalBinderCard3D = function () {
+    if (!editorDraft?.item) return;
+    syncEditorDraftFromForm();
+    const item = editorDraft.item;
+    if (!item.image && !item.title) {
+      notify("写真かカード名を入れてから3Dで見てください", "info");
+      return;
+    }
+    if (typeof window.openCard3DView !== "function") return;
+    window.openCard3DView(binderCard3DPayload(item));
+  };
+
   function handleGridClick(event) {
     const button = event.target.closest("[data-action]");
     if (!button) return;
     const { action, kind, id } = button.dataset;
+    if (action === "view-3d") {
+      event.preventDefault();
+      openBinderCard3D(kind, id);
+      return;
+    }
     if (["add-pocket", "edit-pocket", "choose-photos", "guide-cam", "choose-listing", "import-listing", "add-page"].includes(action)) {
       if (!ensureEditable("編集")) return;
     }

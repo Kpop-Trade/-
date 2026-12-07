@@ -23360,6 +23360,34 @@ window.buildAndDownloadCardPackZip = async function() {
     }
     window.renderMyCardsList = renderMyCardsList;
 
+    window.openMyCard3DView = function(cardId) {
+      const id = String(cardId || detailCardId || "");
+      const found = id ? findCardById(id) : null;
+      if (!found || typeof window.openCard3DView !== "function") return;
+      const { card, album } = found;
+      const details = (userData.myCardDetails || {})[card.id] || {};
+      const st = getCardStatus(card.id);
+      const statusLabel = { owned: "所持", none: "未所持", want: "欲しい", trade: "譲" }[st] || "";
+      const owner = typeof isUserRegisteredCard === "function" && isUserRegisteredCard(card) && typeof getCardOwnerMeta === "function"
+        ? getCardOwnerMeta(card)
+        : null;
+      const rawName = String(owner?.name || window.getMyDisplayName?.() || window.currentUser?.displayName || "").trim();
+      const handle = rawName ? (rawName.startsWith("@") ? rawName : `@${rawName}`) : "";
+      const memberRaw = String(card.member || "").split(/[ (]/)[0];
+      const member = window.normalizeKpopMember?.(card.kpopGroup || "ILLIT", memberRaw) || memberRaw;
+      window.openCard3DView({
+        frontImage: (typeof getCardPhoto === "function" && getCardPhoto(card.id)) || "",
+        backImage: details.backImageUrl || card.backImageUrl || card.backImage || card.backPhoto || "",
+        group: window.normalizeKpopGroup?.(card.kpopGroup) || card.kpopGroup || "ILLIT",
+        member,
+        album: album?.name || card.albumName || "",
+        title: details.name || card.name || "トレカ",
+        memo: details.memo || "",
+        status: statusLabel,
+        handle
+      });
+    };
+
     window.openCardDetailModal = function(cardId) {
       if (cardId == null || String(cardId) === "") return;
       const normalizedId = String(cardId);
@@ -23472,6 +23500,7 @@ window.buildAndDownloadCardPackZip = async function() {
       bodyEl.innerHTML = `
         <div class="pt-1 space-y-3">
           ${bigImg}
+          <button type="button" class="w-full py-2.5 rounded-xl bg-white border border-pink-200 text-pink-700 font-bold text-xs" onclick="window.openMyCard3DView && window.openMyCard3DView('${escapeHtml(String(card.id))}')">✦ 空中3Dで見る</button>
           <div class="text-center space-y-0.5">
             <div class="text-[12px] text-gray-600">${escapeHtml(album.name || "")}${card.member ? "　" + escapeHtml(window.normalizeKpopMember?.(card.kpopGroup || "ILLIT", String(card.member).split(/[ (]/)[0]) || String(card.member).split(/[ (]/)[0]) : ""}</div>
             <h3 class="text-base font-bold text-gray-900">${escapeHtml(displayName)}</h3>

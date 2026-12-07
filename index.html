@@ -63,7 +63,8 @@
   <link rel="stylesheet" href="./styles.css?v=20261207-invite-lock">
   <link rel="stylesheet" href="./liquid-glass.css?v=20261206-brand-palette">
   <link rel="stylesheet" href="./mycards-binder.css?v=20261207-mycard-delete-fix">
-  <link rel="stylesheet" href="./digital-binder.css?v=20261207-binder-magazine-layout">
+  <link rel="stylesheet" href="./digital-binder.css?v=20261208-card3d">
+  <link rel="stylesheet" href="./card-3d-view.css?v=20261208-card3d">
   <link rel="stylesheet" href="./binder-hub.css?v=20261206-binder-hub">
   <link rel="stylesheet" href="./kpop-groups.css?v=20261206-hide-group-bar">
   <link rel="stylesheet" href="./itunes-albums.css?v=20261207-wizard-width-lock">
@@ -4279,7 +4280,7 @@ html.kp-ptr-pulling body {
   <script src="./js/itunes-albums.js?v=20261207-remove-h2h-0524-0526"></script>
   <script src="./js/listing-persist.js?v=20261206-listing-points"></script>
   <script src="./js/ai-support.js?v=20261207-mypage-no-emoji"></script>
-  <script type="module" src="./js/app-main.js?v=20261207-per-group-card-ranking-v2"></script>
+  <script type="module" src="./js/app-main.js?v=20261208-card3d"></script>
   <script type="module" src="./js/guest-login-screen.js?v=20261206-splash-suck"></script>
 
   <div id="xlogin-help-modal" class="hidden fixed inset-0 z-[10040] modal-backdrop items-end sm:items-center justify-center p-3" style="padding-top: max(12px, env(safe-area-inset-top)); padding-bottom: max(12px, env(safe-area-inset-bottom));" onclick="if(event.target===this) closeGoogleLoginHelp()">
@@ -16740,6 +16741,7 @@ function getAiCardVectors() {
           <button type="button" class="digital-binder-secondary digital-binder-image-pick digital-binder-guide-cam" onclick="window.digitalBinderOpenGuideCamForCard()">📷 ガイド枠カメラ</button>
         </div>
         <div id="digital-binder-card-preview" class="digital-binder-card-preview is-finished-preview" aria-live="polite"></div>
+        <button type="button" class="digital-binder-secondary digital-binder-3d-launch" onclick="window.previewDigitalBinderCard3D()">✦ 3Dで見る</button>
         <div class="digital-binder-dialog-actions">
           <button id="digital-binder-card-delete" type="button" class="digital-binder-delete hidden" onclick="window.deleteDigitalBinderCard()">削除</button>
           <button type="button" class="digital-binder-secondary" onclick="window.closeDigitalBinderEditor()">キャンセル</button>
@@ -17647,7 +17649,8 @@ function getAiCardVectors() {
 })();
 </script>
 <script src="./js/account-settings.js?v=20261206-group-select"></script>
-<script src="./js/digital-binder.js?v=20261207-binder-magazine-layout"></script>
+<script src="./js/card-3d-view.js?v=20261208-card3d"></script>
+<script src="./js/digital-binder.js?v=20261208-card3d"></script>
 <script src="./js/binder-hub.js?v=20261206-binder-vanish-fix"></script>
 <script src="./js/ios-page-transitions.js?v=20261206-listing-shell"></script>
 <script src="./mybias-liquid-glass.js"></script>
