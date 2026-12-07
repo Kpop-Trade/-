@@ -493,7 +493,7 @@
       if (!album) return false;
       if (album.localAlbumId && !String(album.localAlbumId).startsWith("itunes_")) return true;
       const name = String(album.collectionName || "");
-      if (/\b- Single\b/i.test(name)) return false;
+      if (/(?:^|[\s\-–—])Single\b/i.test(name)) return false;
       if (hasLocal && /compilation|various artists/i.test(name)) return false;
       return true;
     });
