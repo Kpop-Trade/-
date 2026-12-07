@@ -5,12 +5,12 @@
   var dismissed = false;
   var hapticFired = false;
   var finished = false;
-  // cards-only trade (~0.9s) → X-style anticipate+expand exit (~0.88s)
-  var TRADE_MS = 900;
-  var HAPTIC_MS = 280; // cards meet / sparkle
-  var SUCK_MS = 880;
-  var FADE_MS = TRADE_MS + SUCK_MS; // ~1780
-  var HIDE_MS = FADE_MS + 120;
+  // Phase1 cards (~0.75s) → Phase2 hero exit (~0.70s) ≈ 1.45s total
+  var TRADE_MS = 750;
+  var HAPTIC_MS = 260;
+  var EXIT_MS = 700;
+  var FADE_MS = TRADE_MS + EXIT_MS; // ~1450
+  var HIDE_MS = FADE_MS + 80;
 
   function prefersReducedMotion() {
     try {
@@ -20,9 +20,17 @@
     }
   }
 
+  function setSplashPlaying(on) {
+    try {
+      document.documentElement.classList.toggle("app-splash-playing", !!on);
+      document.body && document.body.classList.toggle("app-splash-playing", !!on);
+    } catch (error) {}
+  }
+
   function markSplashFinished() {
     if (finished) return;
     finished = true;
+    setSplashPlaying(false);
     window.__appSplashFinished = true;
     try {
       window.dispatchEvent(new CustomEvent("app-splash-finished"));
@@ -67,7 +75,7 @@
     } catch (error) {}
   }
 
-  function startSuckIn() {
+  function startExit() {
     if (dismissed) return;
     splash.classList.add("is-sucking");
     splash.style.pointerEvents = "none";
@@ -82,7 +90,10 @@
     window.setTimeout(function () {
       splash.style.display = "none";
       splash.setAttribute("aria-hidden", "true");
-    }, 80);
+      splash.style.willChange = "auto";
+      var hero = document.getElementById("app-splash-content");
+      if (hero) hero.style.willChange = "auto";
+    }, 60);
   }
 
   window.__appSplashFinished = false;
@@ -96,7 +107,7 @@
         resolve();
       }
       window.addEventListener("app-splash-finished", finish, { once: true });
-      window.setTimeout(finish, HIDE_MS + 500);
+      window.setTimeout(finish, HIDE_MS + 400);
     });
   };
 
@@ -110,20 +121,22 @@
     splash.addEventListener("pointerdown", onGesture, { capture: true, passive: true });
   }
 
+  setSplashPlaying(true);
+
   if (prefersReducedMotion()) {
     splash.classList.add("is-reduced-motion");
     armGestureHaptic();
-    window.setTimeout(fadeOut, 500);
+    window.setTimeout(fadeOut, 420);
     window.setTimeout(function () {
       fadeOut();
       splash.style.display = "none";
       markSplashFinished();
-    }, 900);
+    }, 760);
   } else {
     splash.classList.add("is-card-peek");
     armGestureHaptic();
     window.setTimeout(pulseAndroidVibrate, HAPTIC_MS);
-    window.setTimeout(startSuckIn, TRADE_MS);
+    window.setTimeout(startExit, TRADE_MS);
     window.setTimeout(fadeOut, FADE_MS);
     window.setTimeout(function () {
       fadeOut();
