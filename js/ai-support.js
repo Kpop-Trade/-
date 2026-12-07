@@ -224,7 +224,7 @@
   const UI = {
     ja: {
       title: "🎀 MyBias AIサポート（24時間自動応答）",
-      subtitle: "受験期間・夜間も一次対応",
+      subtitle: "夜間も一次対応",
       back: "← 戻る",
       placeholder: "質問を入力…",
       send: "送信",
@@ -282,7 +282,7 @@
     },
     ko: {
       title: "🎀 MyBias AI 지원 (24시간 자동응답)",
-      subtitle: "시험·야간에도 1차 응대",
+      subtitle: "야간에도 1차 응대",
       back: "← 뒤로",
       placeholder: "질문을 입력…",
       send: "보내기",
