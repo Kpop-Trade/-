@@ -379,6 +379,12 @@ a {
   box-shadow: 0 10px 24px rgba(222, 88, 124, 0.07);
 }
 
+.lp-feature-hot {
+  border: 1.5px solid rgba(222, 88, 124, 0.35);
+  background: linear-gradient(165deg, #fff7fb 0%, #ffffff 55%, #fff0f5 100%);
+  box-shadow: 0 12px 28px rgba(222, 88, 124, 0.12);
+}
+
 .lp-feature-kicker {
   display: inline-block;
   margin-bottom: 6px;
