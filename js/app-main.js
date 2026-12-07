@@ -21241,23 +21241,67 @@ window.buildAndDownloadCardPackZip = async function() {
           ownedCount: nextCount,
           displayName: prev.displayName || row.displayName,
           photoURL: prev.photoURL || row.photoURL,
-          public: prev.public !== false && row.public !== false
+          // どちらかが公開なら表示（非公開フラグで旧ランキング参加者を落とさない）
+          public: prev.public !== false || row.public !== false
         });
       });
       return Array.from(byUid.values())
-        .filter((row) => row.public !== false && (Number(row.ownedCount) || 0) > 0)
+        .filter((row) => (Number(row.ownedCount) || 0) > 0)
         .sort((a, b) => b.ownedCount - a.ownedCount || String(a.displayName || "").localeCompare(String(b.displayName || ""), "ja"))
-        .slice(0, 30);
+        .slice(0, 40);
+    }
+
+    function ownedCountForSelectedGroup(raw, selectedGroup) {
+      const byGroup = raw && raw.ownedByGroup && typeof raw.ownedByGroup === "object" ? raw.ownedByGroup : null;
+      if (byGroup) {
+        const direct = Math.max(0, Math.floor(Number(byGroup[selectedGroup]) || 0));
+        if (direct > 0) return direct;
+        // 正規化ゆれ（旧キー）も拾う
+        const keys = Object.keys(byGroup);
+        for (let i = 0; i < keys.length; i += 1) {
+          const key = keys[i];
+          const normalized = normalizeOwnedGroupName(key) || String(key || "").trim();
+          if (normalized === selectedGroup) {
+            return Math.max(0, Math.floor(Number(byGroup[key]) || 0));
+          }
+        }
+        return 0;
+      }
+      // グループ別メタ未移行の旧ドキュメントは、従来どおり ILLIT 集計として扱う
+      if (selectedGroup === "ILLIT") {
+        return Math.max(0, Math.floor(Number(raw?.ownedCount) || 0));
+      }
+      return 0;
     }
 
     async function loadLegacyOwnedRankingRows(selectedGroup) {
-      const rows = [];
+      const rowByUid = new Map();
       const profileByUid = Object.create(null);
+      const pushRow = (uid, ownedCount, profile) => {
+        const id = String(uid || "");
+        if (!id || ownedCount <= 0) return;
+        const prev = rowByUid.get(id);
+        if (prev) {
+          prev.ownedCount = Math.max(prev.ownedCount, ownedCount);
+          prev.displayName = prev.displayName || profile.displayName;
+          prev.photoURL = prev.photoURL || profile.photoURL;
+          return;
+        }
+        rowByUid.set(id, {
+          uid: id,
+          displayName: String(profile.displayName || "ユーザー").slice(0, 80),
+          photoURL: String(profile.photoURL || ""),
+          ownedCount,
+          public: profile.public !== false,
+          group: selectedGroup
+        });
+      };
+
       try {
         const legacySnap = await getDocs(query(
           collection(db, "collectionRankings"),
           orderBy("ownedCount", "desc"),
-          limit(80)
+          limit(120)
         ));
         legacySnap.forEach((docSnap) => {
           const raw = docSnap.data() || {};
@@ -21268,29 +21312,18 @@ window.buildAndDownloadCardPackZip = async function() {
             ownedByGroup: raw.ownedByGroup && typeof raw.ownedByGroup === "object" ? raw.ownedByGroup : null,
             public: raw.public !== false
           };
-          const byGroup = profileByUid[uid].ownedByGroup;
-          const ownedCount = byGroup
-            ? Math.max(0, Math.floor(Number(byGroup[selectedGroup]) || 0))
-            : 0;
-          if (ownedCount <= 0 || profileByUid[uid].public === false) return;
-          rows.push({
-            uid,
-            displayName: profileByUid[uid].displayName,
-            photoURL: profileByUid[uid].photoURL,
-            ownedCount,
-            public: true,
-            group: selectedGroup
-          });
+          const ownedCount = ownedCountForSelectedGroup(raw, selectedGroup);
+          // ランキング一覧は旧仕様どおり件数があれば表示（詳細公開設定はプロフィール側で制御）
+          if (ownedCount <= 0) return;
+          pushRow(uid, ownedCount, profileByUid[uid]);
         });
       } catch (_) {}
-
-      if (rows.length) return rows;
 
       try {
         const publicSnap = await getDocs(query(
           collection(db, "publicCollections"),
           orderBy("ownedCount", "desc"),
-          limit(80)
+          limit(120)
         ));
         publicSnap.forEach((docSnap) => {
           const raw = docSnap.data() || {};
@@ -21305,19 +21338,20 @@ window.buildAndDownloadCardPackZip = async function() {
             if (n > 0) ownedCount += n;
             else if (card?.status === "owned" || card?.status === "trade") ownedCount += 1;
           });
+          // publicCollections にカード詳細が無くても、旧メタの合計を ILLIT にフォールバック
+          if (ownedCount <= 0 && selectedGroup === "ILLIT") {
+            ownedCount = Math.max(0, Math.floor(Number(raw.ownedCount) || 0));
+          }
           if (ownedCount <= 0) return;
-          const profile = profileByUid[uid] || {};
-          rows.push({
-            uid,
-            displayName: String(profile.displayName || "ユーザー").slice(0, 80),
-            photoURL: String(profile.photoURL || ""),
-            ownedCount,
-            public: true,
-            group: selectedGroup
-          });
+          const profile = profileByUid[uid] || {
+            displayName: "ユーザー",
+            photoURL: "",
+            public: true
+          };
+          pushRow(uid, ownedCount, profile);
         });
       } catch (_) {}
-      return rows;
+      return Array.from(rowByUid.values());
     }
 
     async function loadCollectionRankings(group, force = false) {
@@ -21338,11 +21372,10 @@ window.buildAndDownloadCardPackZip = async function() {
           const snap = await getDocs(query(
             collection(db, "collectionGroupRankings", groupId, "entries"),
             orderBy("ownedCount", "desc"),
-            limit(30)
+            limit(40)
           ));
           snap.forEach((docSnap) => {
             const raw = docSnap.data() || {};
-            if (raw.public === false) return;
             const ownedCount = Math.max(0, Math.floor(Number(raw.ownedCount) || 0));
             if (ownedCount <= 0) return;
             primaryRows.push({
@@ -21350,7 +21383,8 @@ window.buildAndDownloadCardPackZip = async function() {
               displayName: String(raw.displayName || "ユーザー").slice(0, 80),
               photoURL: String(raw.photoURL || ""),
               ownedCount,
-              public: true,
+              // 旧クライアント互換: public 欠落は公開扱い。非公開でも件数行は残す
+              public: raw.public !== false,
               group: String(raw.group || selectedGroup)
             });
           });
@@ -21360,14 +21394,15 @@ window.buildAndDownloadCardPackZip = async function() {
         }
 
         let rows = primaryRows;
-        // 部分移行・権限エラー時は旧データとマージ／フォールバック
-        if (groupQueryFailed || primaryRows.length < 8) {
-          try {
-            const legacyRows = await loadLegacyOwnedRankingRows(selectedGroup);
-            rows = mergeOwnedRankingRows(primaryRows, legacyRows);
-          } catch (_) {
-            if (!rows.length) rows = primaryRows;
-          }
+        // 部分移行でも旧 collectionRankings / publicCollections を常にマージして欠落を防ぐ
+        try {
+          const legacyRows = await loadLegacyOwnedRankingRows(selectedGroup);
+          rows = mergeOwnedRankingRows(primaryRows, legacyRows);
+        } catch (_) {
+          if (!rows.length) rows = primaryRows;
+        }
+        if (groupQueryFailed && !rows.length) {
+          rows = primaryRows;
         }
 
         if (rows.length) {
