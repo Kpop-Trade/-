@@ -17135,7 +17135,7 @@ window.openAzukariApp = function() {
               <button onclick="closeSheetCropArea()" class="text-xs text-gray-400 hover:text-gray-700 font-bold px-1">✕ 閉じる</button>
             </div>
             <p class="text-[10px] text-gray-600 leading-snug">
-              赤い枠が有効なトレカです。感度で絞れます。枠をドラッグで移動、空きを押したまま伸ばして離すと枠を追加、枠をタップで解除、もう一度タップで戻します。間違えたら「ひとつ戻す」。
+              赤い枠が有効なトレカです。感度で絞れます。枠をドラッグで移動、空きを押したまま伸ばして離すと枠を追加、枠をタップで削除できます。間違えたら「ひとつ戻す」。
             </p>
             <div class="flex items-center gap-2 text-[11px] bg-pink-50/70 px-2.5 py-1.5 rounded-lg">
               <span class="text-gray-700 shrink-0">検出感度:</span>
@@ -18317,29 +18317,48 @@ window.openAzukariApp = function() {
 
       let activeCount = 0;
       sheetCropState.boxes.forEach((b, idx) => {
-        if (b.active) activeCount++;
+        const isActive = b.active !== false;
+        if (isActive) activeCount++;
         const bx = b.x * dispScale;
         const by = b.y * dispScale;
         const bw = b.w * dispScale;
         const bh = b.h * dispScale;
 
-        ctx.lineWidth = b.active ? 2.5 : 1.5;
-        ctx.strokeStyle = b.active ? "#ff1e6e" : "rgba(180,180,180,0.6)";
-        ctx.fillStyle = b.active ? "rgba(255, 30, 110, 0.14)" : "rgba(0, 0, 0, 0.45)";
+        ctx.lineWidth = isActive ? 2.5 : 1.5;
+        ctx.strokeStyle = isActive ? "#ff1e6e" : "rgba(180,180,180,0.6)";
+        ctx.fillStyle = isActive ? "rgba(255, 30, 110, 0.14)" : "rgba(0, 0, 0, 0.45)";
         ctx.fillRect(bx, by, bw, bh);
         ctx.strokeRect(bx, by, bw, bh);
 
-        if (b.active) {
+        if (isActive) {
           const label = b.member ? `${idx + 1}:${b.member}` : `${idx + 1}`;
           ctx.fillStyle = "#ff1e6e";
           ctx.fillRect(bx, by, Math.min(bw, 54), 15);
           ctx.fillStyle = "#ffffff";
           ctx.font = "bold 10px sans-serif";
           ctx.fillText(label, bx + 3, by + 11);
+
+          // タップ削除のヒント（右上の ×）
+          const badge = Math.max(14, Math.min(22, Math.round(Math.min(bw, bh) * 0.22)));
+          const bx2 = bx + bw - badge - 2;
+          const by2 = by + 2;
+          ctx.beginPath();
+          ctx.fillStyle = "rgba(225, 29, 72, 0.92)";
+          ctx.arc(bx2 + badge / 2, by2 + badge / 2, badge / 2, 0, Math.PI * 2);
+          ctx.fill();
+          ctx.strokeStyle = "#ffffff";
+          ctx.lineWidth = Math.max(1.5, badge * 0.12);
+          ctx.beginPath();
+          const pad = badge * 0.28;
+          ctx.moveTo(bx2 + pad, by2 + pad);
+          ctx.lineTo(bx2 + badge - pad, by2 + badge - pad);
+          ctx.moveTo(bx2 + badge - pad, by2 + pad);
+          ctx.lineTo(bx2 + pad, by2 + badge - pad);
+          ctx.stroke();
         }
       });
 
-      if (countEl) countEl.textContent = `${activeCount}枚有効 / 全${sheetCropState.boxes.length}枠`;
+      if (countEl) countEl.textContent = `${activeCount}枚（タップで削除）`;
     }
 
     window.syncActiveBatchSheetBoxes = function() {
@@ -18410,7 +18429,8 @@ window.openAzukariApp = function() {
         const b = sheetCropState.boxes[i];
         if (clickX >= b.x && clickX <= b.x + b.w && clickY >= b.y && clickY <= b.y + b.h) {
           if (typeof pushSheetBoxHistory === "function") pushSheetBoxHistory();
-          b.active = b.active === false;
+          // 自動検出枠も含め、タップで枠自体を削除（「ひとつ戻す」で復元可）
+          sheetCropState.boxes.splice(i, 1);
           drawSheetCropPreview();
           if (typeof syncActiveBatchSheetBoxes === "function") syncActiveBatchSheetBoxes();
           return;
@@ -18815,14 +18835,19 @@ window.openAzukariApp = function() {
         }
         return `
           <div class="bg-white/90 rounded-lg p-1.5 flex items-center gap-2 border border-indigo-100">
-            ${item.previewUrl ? `<img src="${item.previewUrl}" class="w-10 h-10 object-cover rounded shrink-0">` : ""}
+            ${item.previewUrl
+              ? `<button type="button" onclick="removeAdminZipItem(${idx})" class="relative shrink-0 rounded overflow-hidden border border-rose-200" aria-label="切り抜きを削除" title="タップで削除">
+                  <img src="${item.previewUrl}" alt="" class="w-10 h-10 object-cover pointer-events-none">
+                  <span class="absolute top-0 right-0 bg-rose-500 text-white text-[9px] font-black leading-none px-1 py-0.5">×</span>
+                </button>`
+              : ""}
             <div class="flex-1 min-w-0 space-y-1">
               <div class="text-[10px] text-gray-500 truncate">${escapeHtml(item.file?.name || `画像 ${idx + 1}`)}</div>
               <select data-admin-member-select onchange="adminZipPackFiles[${idx}].member = this.value" class="w-full liquid-glass-input rounded px-2 py-1 text-xs font-bold text-gray-800">
                 ${members.map(m => `<option value="${escapeHtml(m)}" ${m === item.member ? "selected" : ""}>${escapeHtml(m || "（メンバー選択）")}</option>`).join("")}
               </select>
             </div>
-            <button onclick="removeAdminZipItem(${idx})" class="text-gray-400 hover:text-red-500 px-1.5 text-xs font-bold">✕</button>
+            <button type="button" onclick="removeAdminZipItem(${idx})" class="text-gray-400 hover:text-red-500 px-1.5 text-xs font-bold" aria-label="削除">✕</button>
           </div>
         `;
       }).join("");
