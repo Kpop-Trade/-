@@ -1543,6 +1543,19 @@ body {
   backface-visibility: hidden;
 }
 
+/* 初回プロフィール設定中は背面操作を塞ぐ */
+html.profile-onboarding-open,
+html.profile-onboarding-open body {
+  overflow: hidden !important;
+  overscroll-behavior: none;
+  touch-action: none;
+}
+html.profile-onboarding-open #kpop-bottom-nav,
+html.profile-onboarding-open #sell-fab {
+  pointer-events: none !important;
+  visibility: hidden;
+}
+
 /* スプラッシュ中は背面の重い描画・スクロールを抑制 */
 html.app-splash-playing,
 html.app-splash-playing body {

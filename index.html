@@ -46,7 +46,7 @@
   <script src="https://cdnjs.cloudflare.com/ajax/libs/jszip/3.10.1/jszip.min.js?v=20261121"></script>
 
   <script src="./js/tailwind-config.js?v=20261206-brand-palette"></script>
-  <link rel="stylesheet" href="./styles.css?v=20261207-splash-peek-2s">
+  <link rel="stylesheet" href="./styles.css?v=20261207-profile-onboarding">
   <link rel="stylesheet" href="./liquid-glass.css?v=20261206-brand-palette">
   <link rel="stylesheet" href="./mycards-binder.css?v=20261207-multiselect">
   <link rel="stylesheet" href="./digital-binder.css?v=20261207-binder-header-2col">
@@ -55,7 +55,7 @@
   <link rel="stylesheet" href="./itunes-albums.css?v=20261207-wizard-width-lock">
   <link rel="stylesheet" href="./account-settings.css?v=20261206-mypage-layout">
   <link rel="stylesheet" href="./i18n.css?v=20261206-i18n-full">
-  <script src="./js/i18n-phrases.js?v=20261207-mypage-no-emoji"></script>
+  <script src="./js/i18n-phrases.js?v=20261207-profile-onboarding"></script>
   <script src="./js/i18n.js?v=20261207-mypage-no-emoji"></script>
 
 
@@ -1972,6 +1972,29 @@ html.kp-ptr-pulling body {
   </div>
 
 
+  <div id="profile-onboarding-modal" class="fixed inset-0 z-[12040] hidden items-center justify-center p-4" style="background:rgba(252,213,226,.96); padding-top:max(16px,env(safe-area-inset-top)); padding-bottom:max(16px,env(safe-area-inset-bottom));" role="dialog" aria-modal="true" aria-labelledby="profile-onboarding-title" aria-hidden="true">
+    <div class="w-full max-w-sm rounded-[1.75rem] border border-white/80 bg-white/95 p-5 shadow-2xl">
+      <p class="text-center text-xs font-bold tracking-[0.08em] text-[#DE587C]">MyBias</p>
+      <h2 id="profile-onboarding-title" class="mt-1 text-center text-lg font-black text-gray-900" data-i18n="onboarding.title">🎀 初回プロフィール設定</h2>
+      <p class="mt-1 text-center text-[12px] font-medium leading-relaxed text-gray-600" data-i18n="onboarding.lead">はじめる前に、アイコンとユーザーネームを設定しましょう</p>
+      <div class="mt-5 flex flex-col items-center gap-2">
+        <button type="button" id="onboarding-photo-btn" class="relative h-24 w-24 rounded-full border-[3px] border-white bg-[#FCD5E2] shadow-md" aria-label="プロフィール写真を選択">
+          <span id="onboarding-photo-preview" class="flex h-full w-full items-center justify-center overflow-hidden rounded-full text-3xl text-[#DE587C]">👤</span>
+          <span class="absolute bottom-0 right-0 flex h-8 w-8 items-center justify-center rounded-full border-2 border-white bg-[#DE587C] text-sm font-black text-white">＋</span>
+        </button>
+        <input id="onboarding-photo-input" type="file" accept="image/*" class="hidden">
+        <p class="text-[11px] font-bold text-gray-500" data-i18n="onboarding.photoHint">写真は任意です（あとから変更できます）</p>
+      </div>
+      <label class="mt-5 block text-xs font-bold text-gray-700" for="onboarding-username" data-i18n="onboarding.usernameLabel">ユーザーネーム（必須）</label>
+      <input id="onboarding-username" type="text" maxlength="20" autocomplete="nickname" placeholder="例：みゆ / MIYU" class="mt-1.5 w-full rounded-2xl border border-pink-100 bg-white px-3 py-3 text-sm font-bold text-gray-800 outline-none ring-[#DE587C]/focus:ring-2">
+      <p id="onboarding-username-error" class="mt-1 min-h-[1em] text-[11px] font-bold text-red-500"></p>
+      <label class="mt-4 block text-xs font-bold text-gray-700" for="onboarding-invite-code" data-i18n="onboarding.inviteLabel">招待コードをお持ちの方（任意）</label>
+      <input id="onboarding-invite-code" type="text" maxlength="20" autocapitalize="characters" autocomplete="off" placeholder="招待コード" class="mt-1.5 w-full rounded-2xl border border-pink-100 bg-white px-3 py-3 text-sm font-bold uppercase text-gray-800 outline-none ring-[#DE587C]/focus:ring-2">
+      <p id="onboarding-invite-error" class="mt-1 min-h-[1em] text-[11px] font-bold text-red-500"></p>
+      <button type="button" id="onboarding-submit-btn" class="mt-5 w-full rounded-full bg-gradient-to-r from-[#DE587C] to-pink-400 py-3.5 text-sm font-black text-white shadow-md disabled:cursor-not-allowed disabled:opacity-45" data-i18n="onboarding.submit">✨ MyBias をはじめる</button>
+      <p id="onboarding-status" class="mt-2 min-h-[1em] text-center text-[11px] font-bold text-gray-500"></p>
+    </div>
+  </div>
   <div id="toast-container" class="fixed top-20 left-1/2 -translate-x-1/2 z-[13050] space-y-2 w-[92%] max-w-sm pointer-events-none"></div>
   <div id="listing-success-modal" class="listing-success-modal fixed inset-0 hidden items-center justify-center p-4" aria-hidden="true">
     <div class="listing-success-card w-full max-w-sm rounded-3xl bg-white p-6 text-center shadow-2xl" role="dialog" aria-modal="true" aria-labelledby="listing-success-title">
@@ -2653,8 +2676,7 @@ html.kp-ptr-pulling body {
             <p class="text-xs font-bold text-gray-800">友だちを招待</p>
             <div class="flex min-w-0 gap-2"><input id="mypage-invite-url" type="text" readonly class="liquid-glass-input min-w-0 flex-1 rounded-xl p-2 text-[11px]"><button type="button" onclick="copyInviteUrl()" class="shrink-0 rounded-xl bg-gray-800 px-3 py-2 text-xs font-bold text-white">コピー</button></div>
             <p class="text-[11px] text-gray-600">招待コード：<strong id="mypage-invite-code">---</strong> ／ 招待した方・された方に各70pt</p>
-            <p id="invite-bonus-status" class="text-[11px] text-gray-600">招待コードを入力すると、招待した方・された方に各70pt付与されます。</p>
-            <form class="flex gap-2" onsubmit="claimInviteBonus(event)"><input id="mypage-invite-code-input" type="text" maxlength="20" autocapitalize="characters" placeholder="招待コードを入力" class="liquid-glass-input min-w-0 flex-1 rounded-xl p-2 text-xs uppercase"><button id="invite-bonus-submit-btn" type="submit" class="shrink-0 rounded-xl bg-pink-500 px-3 py-2 text-xs font-bold text-white">適用</button></form>
+            <p id="invite-bonus-status" class="text-[11px] text-gray-600">初回セットアップで招待コードを入力できます。招待した方・された方に各70pt付与されます。</p>
           </div>
           <div><p class="mb-1 text-xs font-bold text-gray-700">ポイント履歴</p><div id="point-history-list" class="max-h-32 space-y-1 overflow-y-auto text-[11px] text-gray-600">履歴はありません</div></div>
         </div>
@@ -4235,7 +4257,7 @@ html.kp-ptr-pulling body {
   <script src="./js/itunes-albums.js?v=20261207-album-fetch-fix"></script>
   <script src="./js/listing-persist.js?v=20261206-listing-points"></script>
   <script src="./js/ai-support.js?v=20261207-mypage-no-emoji"></script>
-  <script type="module" src="./js/app-main.js?v=20261207-binder-mycards-sync"></script>
+  <script type="module" src="./js/app-main.js?v=20261207-profile-onboarding"></script>
   <script type="module" src="./js/guest-login-screen.js?v=20261206-splash-suck"></script>
 
   <div id="xlogin-help-modal" class="hidden fixed inset-0 z-[10040] modal-backdrop items-end sm:items-center justify-center p-3" style="padding-top: max(12px, env(safe-area-inset-top)); padding-bottom: max(12px, env(safe-area-inset-bottom));" onclick="if(event.target===this) closeGoogleLoginHelp()">
