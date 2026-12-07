@@ -1025,9 +1025,9 @@
       : "";
     owner.classList.toggle("has-jacket", !!jacketUrl);
     owner.innerHTML = `
-      <p class="digital-binder-owner-group">${escapeHtml(hero)}</p>
       <div class="digital-binder-owner-body">
         <div class="digital-binder-owner-left">
+          <p class="digital-binder-owner-brand">MyBias</p>
           <div class="digital-binder-owner-meta">
             <span class="digital-binder-owner-title">${escapeHtml(title)}</span>
             <span class="digital-binder-owner-mode">${escapeHtml(modeLabel)}</span>
@@ -1040,7 +1040,8 @@
           <small class="digital-binder-owner-note">${escapeHtml(lockedNote)}</small>
         </div>
         <div class="digital-binder-owner-right ${jacketUrl ? "" : "is-empty"}">${jacket}</div>
-      </div>`;
+      </div>
+      <p class="digital-binder-owner-group">${escapeHtml(hero)}</p>`;
     fillOwnerQrImage();
   }
 
@@ -2515,55 +2516,77 @@
   async function drawExportHeaderLayout(context, width, theme) {
     const left = 44;
     const right = width - 44;
-    let bottom = 54;
+    const topPad = 28;
+    let bottom = topPad;
 
-    context.fillStyle = theme.accent;
-    context.font = "900 26px Quicksand, \"Zen Maru Gothic\", sans-serif";
+    // Left-top brand (kept clear of the canvas edge)
+    context.save();
+    context.textBaseline = "top";
     context.textAlign = "left";
-    context.fillText("MyBias", left, 38);
-    drawHeart(context, 158, 24, 13, "rgba(222, 88, 124, 0.95)");
+    context.fillStyle = theme.accent || "#de587c";
+    context.font = "900 52px Quicksand, \"Zen Maru Gothic\", sans-serif";
+    context.fillText("MyBias", left, topPad);
+    const brandWidth = context.measureText("MyBias").width;
+    context.restore();
+    drawHeart(context, left + brandWidth + 18, topPad + 14, 16, "rgba(222, 88, 124, 0.95)");
+    bottom = Math.max(bottom, topPad + 52 + 10);
 
-    // 1) Top-center oversized group name
-    const heroLabel = binderHeroGroupLabel();
-    context.fillStyle = "#2a2430";
-    context.font = "900 72px Quicksand, \"Zen Maru Gothic\", sans-serif";
-    fillCenteredText(
-      context,
-      truncateCanvasText(context, heroLabel, 780),
-      width / 2,
-      118,
-      { letterSpacing: 5.4 }
-    );
-    bottom = Math.max(bottom, 140);
-
-    // 2) Lower row: left stack + right jacket
-    const rowTop = 148;
-    const jacketSize = 112;
+    // Right-top oversized jacket
+    const jacketSize = 300;
     const showJacket = binderShouldShowJacket();
     let jacketImage = null;
     if (showJacket) {
       jacketImage = await loadJacketImageForExport(binderJacketUrl());
     }
     const jacketX = jacketImage ? right - jacketSize : right;
+    const leftMaxWidth = jacketImage ? Math.max(280, jacketX - left - 28) : width - left * 2;
 
-    // Left column
+    if (jacketImage) {
+      try {
+        const jacketY = topPad;
+        context.save();
+        context.shadowColor = "rgba(42, 36, 48, 0.24)";
+        context.shadowBlur = 22;
+        context.shadowOffsetY = 10;
+        drawRoundedRect(context, jacketX, jacketY, jacketSize, jacketSize, 16);
+        context.fillStyle = "#ffffff";
+        context.fill();
+        context.restore();
+        context.save();
+        drawRoundedRect(context, jacketX + 3.5, jacketY + 3.5, jacketSize - 7, jacketSize - 7, 13);
+        context.clip();
+        context.drawImage(jacketImage, jacketX + 3.5, jacketY + 3.5, jacketSize - 7, jacketSize - 7);
+        context.restore();
+        drawRoundedRect(context, jacketX, jacketY, jacketSize, jacketSize, 16);
+        context.strokeStyle = "#ffffff";
+        context.lineWidth = 3.5;
+        context.stroke();
+        bottom = Math.max(bottom, jacketY + jacketSize);
+      } catch (error) {
+        console.warn("Export jacket draw skipped:", error);
+      }
+    }
+
+    // Left stack under brand: title + mode, @user, QR
+    const rowTop = topPad + 64;
     const titleText = String(data.title || "交換リスト").trim() || "交換リスト";
     const modeLabel = binderModeBadgeLabel();
-    context.font = "800 20px \"Zen Maru Gothic\", sans-serif";
-    const titleWidth = Math.min(360, context.measureText(titleText).width + 34);
+    context.font = "800 22px \"Zen Maru Gothic\", sans-serif";
+    const titleWidth = Math.min(leftMaxWidth - 90, context.measureText(titleText).width + 36);
     context.font = "900 18px \"Zen Maru Gothic\", sans-serif";
     const modeWidth = Math.max(52, context.measureText(modeLabel).width + 28);
     const metaGap = 10;
 
-    drawRoundedRect(context, left, rowTop, titleWidth, 38, 19);
+    drawRoundedRect(context, left, rowTop, titleWidth, 40, 20);
     context.fillStyle = "rgba(255,255,255,0.92)";
     context.fill();
     context.fillStyle = "#2a2430";
-    context.font = "800 20px \"Zen Maru Gothic\", sans-serif";
+    context.font = "800 22px \"Zen Maru Gothic\", sans-serif";
     context.textAlign = "left";
-    context.fillText(truncateCanvasText(context, titleText, titleWidth - 24), left + 14, rowTop + 26);
+    context.textBaseline = "alphabetic";
+    context.fillText(truncateCanvasText(context, titleText, titleWidth - 24), left + 14, rowTop + 27);
 
-    drawRoundedRect(context, left + titleWidth + metaGap, rowTop, modeWidth, 38, 19);
+    drawRoundedRect(context, left + titleWidth + metaGap, rowTop, modeWidth, 40, 20);
     context.fillStyle = "rgba(252, 213, 226, 0.95)";
     context.fill();
     context.strokeStyle = "rgba(222, 88, 124, 0.28)";
@@ -2572,16 +2595,16 @@
     context.fillStyle = theme.accent || "#de587c";
     context.font = "900 18px \"Zen Maru Gothic\", sans-serif";
     context.textAlign = "center";
-    context.fillText(modeLabel, left + titleWidth + metaGap + modeWidth / 2, rowTop + 26);
+    context.fillText(modeLabel, left + titleWidth + metaGap + modeWidth / 2, rowTop + 27);
     context.textAlign = "left";
 
-    const userTop = rowTop + 52;
+    const userTop = rowTop + 56;
     context.fillStyle = "rgba(42, 36, 48, 0.58)";
-    context.font = "700 18px \"Zen Maru Gothic\", sans-serif";
-    context.fillText(`@${truncateCanvasText(context, username(), 420)}`, left, userTop);
+    context.font = "700 20px \"Zen Maru Gothic\", sans-serif";
+    context.fillText(`@${truncateCanvasText(context, username(), Math.max(180, leftMaxWidth - 20))}`, left, userTop);
 
-    const qrSize = 58;
-    const qrTop = userTop + 16;
+    const qrSize = 64;
+    const qrTop = userTop + 18;
     try {
       const qrImage = await createMyBiasQrImage(Math.round(qrSize * 2.4));
       if (qrImage) {
@@ -2593,46 +2616,32 @@
         context.stroke();
         context.drawImage(qrImage, left + 5, qrTop + 5, qrSize - 10, qrSize - 10);
         context.fillStyle = "rgba(42, 36, 48, 0.58)";
-        context.font = "800 12px Quicksand, \"Zen Maru Gothic\", sans-serif";
+        context.font = "800 13px Quicksand, \"Zen Maru Gothic\", sans-serif";
         context.textAlign = "center";
-        context.fillText("MyBias", left + qrSize / 2, qrTop + qrSize + 16);
+        context.fillText("MyBias", left + qrSize / 2, qrTop + qrSize + 18);
         context.textAlign = "left";
-        bottom = Math.max(bottom, qrTop + qrSize + 24);
+        bottom = Math.max(bottom, qrTop + qrSize + 26);
       }
     } catch (error) {
       console.warn("Export QR draw skipped:", error);
       bottom = Math.max(bottom, userTop + 28);
     }
 
-    // Right jacket only
-    if (jacketImage) {
-      try {
-        const jacketY = rowTop + Math.max(0, (bottom - rowTop - jacketSize) / 2);
-        // thicker white frame for presence
-        context.save();
-        context.shadowColor = "rgba(42, 36, 48, 0.22)";
-        context.shadowBlur = 18;
-        context.shadowOffsetY = 8;
-        drawRoundedRect(context, jacketX, jacketY, jacketSize, jacketSize, 14);
-        context.fillStyle = "#ffffff";
-        context.fill();
-        context.restore();
-        context.save();
-        drawRoundedRect(context, jacketX + 3, jacketY + 3, jacketSize - 6, jacketSize - 6, 12);
-        context.clip();
-        context.drawImage(jacketImage, jacketX + 3, jacketY + 3, jacketSize - 6, jacketSize - 6);
-        context.restore();
-        drawRoundedRect(context, jacketX, jacketY, jacketSize, jacketSize, 14);
-        context.strokeStyle = "#ffffff";
-        context.lineWidth = 3;
-        context.stroke();
-        bottom = Math.max(bottom, jacketY + jacketSize + 8);
-      } catch (error) {
-        console.warn("Export jacket draw skipped:", error);
-      }
-    }
+    // Center group name just above the card grid (not at the very top)
+    const heroLabel = binderHeroGroupLabel();
+    const groupBaseline = bottom + 54;
+    context.fillStyle = "#2a2430";
+    context.font = "900 78px Quicksand, \"Zen Maru Gothic\", sans-serif";
+    fillCenteredText(
+      context,
+      truncateCanvasText(context, heroLabel, width - 120),
+      width / 2,
+      groupBaseline,
+      { letterSpacing: Math.max(4, 78 * 0.08) }
+    );
+    bottom = groupBaseline + 18;
 
-    return { bottom: bottom + 18 };
+    return { bottom: bottom + 16 };
   }
 
   function fillCenteredText(context, text, x, y, options = {}) {
@@ -2897,7 +2906,7 @@
     // Keep trading-card proportions so photos are not square-cropped.
     const cellHeight = cellWidth / CARD_RATIO;
     const sectionHeight = sectionLabel + 3 * cellHeight + 2 * gap;
-    let headerH = 320;
+    let headerH = 420;
     const heightProbe = Math.ceil(headerH + (combined ? sectionHeight * 2 + 18 : sectionHeight) + footerReserve);
     const scale = 1.5;
     const canvas = document.createElement("canvas");
@@ -2919,7 +2928,7 @@
     drawSoftBlob(context, 180, heightProbe - 220, 200, "rgba(222, 88, 124, 0.10)");
 
     const header = await drawExportHeaderLayout(context, width, theme);
-    headerH = Math.max(280, Math.ceil((header?.bottom || 260) + 12));
+    headerH = Math.max(360, Math.ceil((header?.bottom || 320) + 12));
     const height = Math.ceil(headerH + (combined ? sectionHeight * 2 + 18 : sectionHeight) + footerReserve);
     if (height !== heightProbe) {
       // Rebuild on final canvas size so footer/grid positions stay correct

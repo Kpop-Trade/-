@@ -443,9 +443,9 @@
 .digital-binder-owner {
   display: grid;
   grid-template-rows: auto auto;
-  gap: 14px;
+  gap: 12px;
   margin: 10px 14px 0;
-  padding: 16px 14px 14px;
+  padding: 20px 14px 12px;
   border: 1px solid var(--db-line);
   border-radius: 18px;
   background: rgba(255, 255, 255, .88);
@@ -454,12 +454,23 @@
   max-width: 100%;
   min-width: 0;
 }
-.digital-binder-owner-group {
+.digital-binder-owner-brand {
   margin: 0;
-  padding: 2px 8px 4px;
+  padding: 0;
+  color: #de587c;
+  font-family: Quicksand, "Zen Maru Gothic", sans-serif;
+  font-size: clamp(22px, 6.2vw, 26px);
+  font-weight: 900;
+  letter-spacing: .01em;
+  line-height: 1.1;
+}
+.digital-binder-owner-group {
+  margin: 2px 0 0;
+  padding: 4px 8px 2px;
   max-width: 100%;
   color: var(--db-ink);
-  font-size: clamp(32px, 8.4vw, 38px);
+  font-family: Quicksand, "Zen Maru Gothic", sans-serif;
+  font-size: clamp(34px, 9vw, 40px);
   font-weight: 900;
   letter-spacing: .08em;
   line-height: 1.12;
@@ -469,9 +480,9 @@
 }
 .digital-binder-owner-body {
   display: grid;
-  grid-template-columns: minmax(0, 1fr) 112px;
-  gap: 12px;
-  align-items: end;
+  grid-template-columns: minmax(0, 1fr) 132px;
+  gap: 14px;
+  align-items: start;
   min-width: 0;
 }
 .digital-binder-owner:not(.has-jacket) .digital-binder-owner-body {
@@ -479,11 +490,12 @@
 }
 .digital-binder-owner-left {
   display: grid;
-  gap: 7px;
+  gap: 8px;
   justify-items: start;
-  align-content: end;
+  align-content: start;
   min-width: 0;
   text-align: left;
+  padding-top: 0;
 }
 .digital-binder-owner-meta {
   display: inline-flex;
@@ -495,7 +507,7 @@
 }
 .digital-binder-owner-title {
   display: inline-block;
-  max-width: min(100%, 210px);
+  max-width: min(100%, 180px);
   padding: 5px 10px;
   border-radius: 999px;
   background: rgba(255, 255, 255, .96);
@@ -563,44 +575,51 @@
 }
 .digital-binder-owner-right {
   display: flex;
-  align-items: flex-end;
+  align-items: flex-start;
   justify-content: flex-end;
-  min-height: 112px;
+  min-height: 132px;
+  padding-top: 0;
 }
 .digital-binder-owner-right.is-empty {
   display: none;
 }
 .digital-binder-owner-jacket {
-  width: 112px;
-  height: 112px;
-  flex: 0 0 112px;
+  width: 132px;
+  height: 132px;
+  flex: 0 0 132px;
   object-fit: cover;
-  border-radius: 14px;
-  border: 3px solid #ffffff;
+  border-radius: 16px;
+  border: 3.5px solid #ffffff;
   box-shadow:
-    0 12px 24px rgba(42, 36, 48, 0.18),
-    0 2px 6px rgba(222, 88, 124, 0.12);
+    0 14px 28px rgba(42, 36, 48, 0.2),
+    0 3px 8px rgba(222, 88, 124, 0.14);
   background: #f3f4f6;
 }
 @media (max-width: 360px) {
   .digital-binder-owner {
-    padding: 14px 12px 12px;
-    gap: 12px;
+    padding: 18px 12px 10px;
+    gap: 10px;
+  }
+  .digital-binder-owner-brand {
+    font-size: 22px;
   }
   .digital-binder-owner-group {
-    font-size: 32px;
+    font-size: 34px;
   }
   .digital-binder-owner-body {
-    grid-template-columns: minmax(0, 1fr) 105px;
+    grid-template-columns: minmax(0, 1fr) 124px;
     gap: 10px;
   }
   .digital-binder-owner-right {
-    min-height: 105px;
+    min-height: 124px;
   }
   .digital-binder-owner-jacket {
-    width: 105px;
-    height: 105px;
-    flex-basis: 105px;
+    width: 124px;
+    height: 124px;
+    flex-basis: 124px;
+  }
+  .digital-binder-owner-title {
+    max-width: min(100%, 150px);
   }
   .digital-binder-owner-qr,
   .digital-binder-owner-qr img {
@@ -608,6 +627,19 @@
   }
   .digital-binder-owner-qr img {
     height: 54px;
+  }
+}
+@media (min-width: 400px) {
+  .digital-binder-owner-body {
+    grid-template-columns: minmax(0, 1fr) 140px;
+  }
+  .digital-binder-owner-right {
+    min-height: 140px;
+  }
+  .digital-binder-owner-jacket {
+    width: 140px;
+    height: 140px;
+    flex-basis: 140px;
   }
 }
 .digital-binder-jacket-toggle-wrap {
