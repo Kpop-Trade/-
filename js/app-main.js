@@ -3914,7 +3914,7 @@ window.triggerHeartPop = function(button) {
         }
       }
       profileSection = section;
-      const titles = { basic: "✏️ プロフィール・写真", address: "📦 住所・配送先", paypay: "🔒 アズカリ決済ガイド", push: "📢 プッシュ通知", block: "🚫 ブロック管理" };
+      const titles = { basic: "プロフィール・写真", address: "住所・配送先", paypay: "アズカリ決済ガイド", push: "プッシュ通知", block: "ブロック管理" };
       document.getElementById("profile-modal-title").innerText = titles[section] || "設定";
       ["basic","address","paypay","push","block"].forEach(s => {
         const el = document.getElementById("profile-section-" + s);
