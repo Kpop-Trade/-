@@ -5,11 +5,11 @@
   var dismissed = false;
   var hapticFired = false;
   var finished = false;
-  // people in → cards cross → X-style anticipate+expand exit (intro timings unchanged)
-  var PEEK_MS = 700;
-  var CROSS_END_MS = 1450; // 0.55s delay + 0.85s cross
-  var SUCK_MS = 880; // exit: wind-up shrink then explode expand (~0.85–0.9s)
-  var FADE_MS = CROSS_END_MS + SUCK_MS; // ~2330
+  // SVG trade (~1.15s) → X-style anticipate+expand exit (~0.88s)
+  var TRADE_MS = 1150;
+  var HAPTIC_MS = 350; // cards start extending
+  var SUCK_MS = 880;
+  var FADE_MS = TRADE_MS + SUCK_MS; // ~2030
   var HIDE_MS = FADE_MS + 120;
 
   function prefersReducedMotion() {
@@ -70,6 +70,7 @@
   function startSuckIn() {
     if (dismissed) return;
     splash.classList.add("is-sucking");
+    splash.style.pointerEvents = "none";
   }
 
   function fadeOut() {
@@ -121,8 +122,8 @@
   } else {
     splash.classList.add("is-card-peek");
     armGestureHaptic();
-    window.setTimeout(pulseAndroidVibrate, PEEK_MS);
-    window.setTimeout(startSuckIn, CROSS_END_MS);
+    window.setTimeout(pulseAndroidVibrate, HAPTIC_MS);
+    window.setTimeout(startSuckIn, TRADE_MS);
     window.setTimeout(fadeOut, FADE_MS);
     window.setTimeout(function () {
       fadeOut();

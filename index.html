@@ -46,7 +46,7 @@
   <script src="https://cdnjs.cloudflare.com/ajax/libs/jszip/3.10.1/jszip.min.js?v=20261121"></script>
 
   <script src="./js/tailwind-config.js?v=20261206-brand-palette"></script>
-  <link rel="stylesheet" href="./styles.css?v=20261207-splash-exit-longer">
+  <link rel="stylesheet" href="./styles.css?v=20261207-splash-svg-trade">
   <link rel="stylesheet" href="./liquid-glass.css?v=20261206-brand-palette">
   <link rel="stylesheet" href="./mycards-binder.css?v=20261207-multiselect">
   <link rel="stylesheet" href="./digital-binder.css?v=20261207-binder-header-2col">
@@ -1947,21 +1947,43 @@ html.kp-ptr-pulling body {
   <div id="app-splash-screen" role="status" aria-label="MyBiasを読み込み中">
     <div id="app-splash-content">
       <div id="app-splash-stage" aria-hidden="true">
-        <div class="app-splash-person app-splash-person--left">
-          <img class="app-splash-person-img" src="./img/splash-cut-left.png?v=6" alt="" decoding="async">
-        </div>
-        <div class="app-splash-person app-splash-person--right">
-          <img class="app-splash-person-img" src="./img/splash-cut-right.png?v=6" alt="" decoding="async">
-        </div>
-        <img class="app-splash-fly-card app-splash-fly-card--left" src="./img/splash-fly-card-left.png?v=2" alt="" decoding="async">
-        <img class="app-splash-fly-card app-splash-fly-card--right" src="./img/splash-fly-card-right.png?v=2" alt="" decoding="async">
+        <svg class="app-splash-trade" viewBox="0 0 360 200" width="360" height="200" focusable="false">
+          <g class="app-splash-trade-scene">
+            <g class="app-splash-sil app-splash-sil--left">
+              <path fill="#4A2B36" fill-opacity="0.78" d="M78 168c-18-6-30-24-30-48 0-22 12-36 30-42 6-18 20-30 38-30 22 0 38 18 38 44v76H78z"/>
+              <circle cx="108" cy="54" r="26" fill="#4A2B36" fill-opacity="0.82"/>
+              <path fill="#DE587C" fill-opacity="0.55" d="M132 118c10 4 22 14 28 28 2 6-2 12-8 12h-28c-4 0-6-4-5-8 2-10 6-20 13-32z"/>
+            </g>
+            <g class="app-splash-sil app-splash-sil--right">
+              <path fill="#4A2B36" fill-opacity="0.78" d="M282 168c18-6 30-24 30-48 0-22-12-36-30-42-6-18-20-30-38-30-22 0-38 18-38 44v76h76z"/>
+              <circle cx="252" cy="54" r="26" fill="#4A2B36" fill-opacity="0.82"/>
+              <path fill="#DE587C" fill-opacity="0.55" d="M228 118c-10 4-22 14-28 28-2 6 2 12 8 12h28c4 0 6-4 5-8-2-10-6-20-13-32z"/>
+            </g>
+            <g class="app-splash-mini-card app-splash-mini-card--rose">
+              <rect x="101.5" y="92.5" width="33" height="51" rx="5" ry="5" fill="#DE587C"/>
+              <rect x="107" y="100" width="22" height="28" rx="3" ry="3" fill="#FCD5E2" fill-opacity="0.55"/>
+              <circle cx="118" cy="140" r="3.2" fill="#fff" fill-opacity="0.85"/>
+            </g>
+            <g class="app-splash-mini-card app-splash-mini-card--light">
+              <rect x="225.5" y="92.5" width="33" height="51" rx="5" ry="5" fill="#fff" stroke="#DE587C" stroke-width="2.4"/>
+              <rect x="231" y="100" width="22" height="28" rx="3" ry="3" fill="#FCD5E2" fill-opacity="0.7"/>
+              <path fill="#DE587C" d="M242 137.2l1.7 3.5 3.8.6-2.8 2.7.7 3.8-3.4-1.8-3.4 1.8.7-3.8-2.8-2.7 3.8-.6z"/>
+            </g>
+            <g class="app-splash-sparkles" aria-hidden="true">
+              <path class="app-splash-sparkle app-splash-sparkle--a" fill="#DE587C" d="M180 86l2.2 4.6 5 .7-3.6 3.5.9 5-4.5-2.4-4.5 2.4.9-5-3.6-3.5 5-.7z"/>
+              <path class="app-splash-sparkle app-splash-sparkle--b" fill="#fff" d="M166 104l1.5 3.1 3.4.5-2.5 2.4.6 3.3-3-1.6-3 1.6.6-3.3-2.5-2.4 3.4-.5z"/>
+              <path class="app-splash-sparkle app-splash-sparkle--c" fill="#DE587C" d="M196 102l1.4 2.8 3.1.4-2.2 2.2.5 3-2.8-1.5-2.8 1.5.5-3-2.2-2.2 3.1-.4z"/>
+              <path class="app-splash-sparkle app-splash-sparkle--heart" fill="#DE587C" d="M180 118c-1.2-3.4-5.8-3.2-5.8.4 0 3.2 5.8 7.4 5.8 7.4s5.8-4.2 5.8-7.4c0-3.6-4.6-3.8-5.8-.4z"/>
+            </g>
+          </g>
+        </svg>
         <img id="app-splash-logo" src="icon-512.png?v=3" alt="MyBias" onerror="this.hidden=true; document.getElementById('app-splash-fallback').style.display='flex';">
         <div id="app-splash-fallback" style="display:none" aria-hidden="true">M</div>
       </div>
       <p id="app-splash-name" class="brand-logo brand-logo--splash" aria-label="MyBias"><span class="brand-logo-illit">My</span><span class="brand-logo-trade">Bias</span></p>
     </div>
   </div>
-  <script src="./js/splash.js?v=20261207-splash-exit-longer"></script>
+  <script src="./js/splash.js?v=20261207-splash-svg-trade"></script>
   <div id="bg-blobs" class="fixed inset-0 -z-10 overflow-hidden pointer-events-none">
     <div class="absolute top-[-10%] left-[-10%] w-[50vw] h-[50vw] bg-pink-300/40 rounded-full mix-blend-multiply filter blur-[80px] animate-blob"></div>
     <div class="absolute top-[20%] right-[-10%] w-[60vw] h-[60vw] bg-purple-300/40 rounded-full mix-blend-multiply filter blur-[80px] animate-blob animation-delay-2000"></div>
