@@ -1,4 +1,4 @@
-const IMAGE_CACHE_NAME = 'kpop-image-cache-v20261207-remove-h2h-0524-0526';
+const IMAGE_CACHE_NAME = 'kpop-image-cache-v20261207-photocard-url';
 const IMAGE_CACHE_LIMIT = 400;
 const imageRefreshTimes = new Map();
 const IMAGE_REFRESH_INTERVAL = 60000;
@@ -21,6 +21,8 @@ self.addEventListener('activate', (event) => {
 function isImageRequest(request) {
   if (request.method !== 'GET') return false;
   const url = new URL(request.url);
+  // Firebase Storage や外部CDNは横取りしない（CORS失敗でサムネがジョーカーになるのを防ぐ）
+  if (url.origin !== self.location.origin) return false;
   return /^https?:$/.test(url.protocol) &&
     (request.destination === 'image' || IMAGE_EXTENSION.test(url.pathname));
 }
