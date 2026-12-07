@@ -1,7 +1,21 @@
 
 <!DOCTYPE html>
 <html lang="ja">
-<head><script src="./js/boot-globals.js?v=20261121"></script>
+<head>
+  <script>
+    /* about.mybias.jp → 公式LP（メインアプリを起動しない） */
+    (function () {
+      try {
+        var host = String(location.hostname || "").toLowerCase();
+        var path = String(location.pathname || "");
+        var isAboutHost = host === "about.mybias.jp" || host.indexOf("about.") === 0;
+        if (!isAboutHost) return;
+        if (/^\/about(\/|$|\.html$)/i.test(path)) return;
+        location.replace("/about/" + location.search + location.hash);
+      } catch (e) {}
+    })();
+  </script>
+  <script src="./js/boot-globals.js?v=20261121"></script>
   <script src="./js/swr-feed-cache.js?v=20261206-swipe"></script>
   <meta charset="UTF-8">
   <meta name="viewport" content="width=device-width, initial-scale=1.0, maximum-scale=1.0, user-scalable=no, viewport-fit=cover">
@@ -5307,6 +5321,28 @@ window.ILLIT_CARD_ALBUMS = ILLIT_CARD_ALBUMS;
       window.setLegalTab?.("privacy");
     };
     window.closePrivacy = function() { document.getElementById("privacy-modal").classList.add("hidden"); };
+    function consumeLandingDeepLink() {
+      try {
+        const params = new URLSearchParams(location.search);
+        const open = String(params.get("open") || "").trim().toLowerCase();
+        if (!open) return;
+        params.delete("open");
+        const next = new URL(location.href);
+        next.search = params.toString();
+        history.replaceState(history.state, "", next);
+        if (open === "terms") window.openTerms?.(true);
+        else if (open === "privacy") window.openPrivacy?.();
+        else if (open === "faq") window.openFaq?.();
+        else if (open === "support" || open === "takedown" || open === "inquiry") {
+          if (typeof window.openAiSupport === "function") window.openAiSupport();
+          else window.openInquiry?.();
+        }
+      } catch (error) {
+        console.warn("Landing deep link skipped:", error);
+      }
+    }
+    window.consumeLandingDeepLink = consumeLandingDeepLink;
+    setTimeout(consumeLandingDeepLink, 700);
     window.openInquiry = function() {
       if (typeof window.openAiSupport === "function") {
         window.openAiSupport();

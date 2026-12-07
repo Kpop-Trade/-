@@ -24,6 +24,26 @@
       "**/.*",
       "**/node_modules/**",
       "functions/**"
+    ],
+    "cleanUrls": true,
+    "trailingSlash": false,
+    "redirects": [
+      {
+        "source": "/about.html",
+        "destination": "/about/",
+        "type": 301
+      }
+    ],
+    "headers": [
+      {
+        "source": "/about/**",
+        "headers": [
+          {
+            "key": "Cache-Control",
+            "value": "public,max-age=300"
+          }
+        ]
+      }
     ]
   }
 }

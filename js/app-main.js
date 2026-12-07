@@ -1543,6 +1543,30 @@ window.triggerHeartPop = function(button) {
       window.setLegalTab?.("privacy");
     };
     window.closePrivacy = function() { document.getElementById("privacy-modal").classList.add("hidden"); };
+
+    function consumeLandingDeepLink() {
+      try {
+        const params = new URLSearchParams(location.search);
+        const open = String(params.get("open") || "").trim().toLowerCase();
+        if (!open) return;
+        params.delete("open");
+        const next = new URL(location.href);
+        next.search = params.toString();
+        history.replaceState(history.state, "", next);
+        if (open === "terms") window.openTerms?.(true);
+        else if (open === "privacy") window.openPrivacy?.();
+        else if (open === "faq") window.openFaq?.();
+        else if (open === "support" || open === "takedown" || open === "inquiry") {
+          if (typeof window.openAiSupport === "function") window.openAiSupport();
+          else window.openInquiry?.();
+        }
+      } catch (error) {
+        console.warn("Landing deep link skipped:", error);
+      }
+    }
+    window.consumeLandingDeepLink = consumeLandingDeepLink;
+    setTimeout(consumeLandingDeepLink, 700);
+
     window.openInquiry = function() {
       if (typeof window.openAiSupport === "function") {
         window.openAiSupport();
