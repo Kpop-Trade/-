@@ -1,7 +1,7 @@
 {
   "name": "MyBias",
   "short_name": "MyBias",
-  "description": "全K-POPグループ対応のトレカ交換・売買・コレクションプラットフォーム。会場手渡しにも対応する非公式サービスです。",
+  "description": "全K-POPグループ対応のトレカ交換・売買・コレクションプラットフォーム。会場手渡しにも対応しています。",
   "start_url": "./",
   "display": "standalone",
   "background_color": "#FCD5E2",
