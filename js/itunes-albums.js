@@ -568,8 +568,6 @@
 
   function applyAlbumToForm(album) {
     if (!album) return;
-    const series = document.getElementById("add-card-series");
-    if (series && !series.value.trim()) series.value = album.collectionName;
     const albumSelect = document.getElementById("add-card-album");
     if (albumSelect) {
       const localId = album.localAlbumId;

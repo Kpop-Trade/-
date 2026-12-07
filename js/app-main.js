@@ -23011,10 +23011,6 @@ window.buildAndDownloadCardPackZip = async function() {
       }
       const memberInput = document.getElementById("add-card-member");
       if (memberInput && card.member) memberInput.value = String(card.member);
-      const seriesInput = document.getElementById("add-card-series");
-      if (seriesInput && (card.series || card.albumName)) {
-        seriesInput.value = String(card.series || card.albumName || "");
-      }
       const nameInput = document.getElementById("add-card-name");
       if (nameInput && !nameInput.value.trim() && card.name) {
         nameInput.value = String(card.name);
@@ -23449,7 +23445,6 @@ window.buildAndDownloadCardPackZip = async function() {
       if (categorySel) categorySel.value = "enclosed";
       document.getElementById("add-card-name").value = "";
       document.getElementById("add-card-member").value = myCardsMember && myCardsMember !== "ALL" && myCardsMember !== "__NONE__" ? myCardsMember : "";
-      document.getElementById("add-card-series").value = "";
       document.getElementById("add-card-status").value = "owned";
       const countInput = document.getElementById("add-card-count");
       if (countInput) countInput.value = "1";
@@ -23543,7 +23538,6 @@ window.buildAndDownloadCardPackZip = async function() {
       const albumId = document.getElementById("add-card-album").value || "other";
       const name = document.getElementById("add-card-name").value.trim();
       const member = document.getElementById("add-card-member").value.trim();
-      const series = document.getElementById("add-card-series").value.trim();
       const category = normalizeCategoryKey(document.getElementById("add-card-category")?.value || "other");
       const status = document.getElementById("add-card-status").value;
       const ownedCount = Math.max(1, Math.min(99, Math.floor(Number(document.getElementById("add-card-count")?.value) || 1)));
@@ -23564,13 +23558,15 @@ window.buildAndDownloadCardPackZip = async function() {
       });
       const id = "custom_" + Date.now() + "_" + Math.random().toString(36).slice(2, 8);
       const itunesAlbum = window.getItunesAlbumSelection?.("add-card")?.album || window.__selectedItunesAlbum || null;
+      const albumName = itunesAlbum?.localAlbumName || itunesAlbum?.collectionName || "";
+      const series = albumName || cardCategoryLabel(category) || "";
       const card = {
         id,
         name,
         member,
-        series: series || (itunesAlbum?.collectionName || ""),
+        series,
         albumId,
-        albumName: itunesAlbum?.localAlbumName || itunesAlbum?.collectionName || series || "",
+        albumName,
         itunesCollectionId: itunesAlbum?.collectionId || "",
         itunesArtworkUrl: itunesAlbum?.artworkUrl || "",
         kpopGroup,
@@ -23588,7 +23584,7 @@ window.buildAndDownloadCardPackZip = async function() {
       const cards = { ...(userData.myCards || {}), [id]: statusValue };
       const details = {
         ...(userData.myCardDetails || {}),
-        [id]: { registeredAt: new Date().toISOString().slice(0, 10), member, series }
+        [id]: { registeredAt: new Date().toISOString().slice(0, 10), member, series, category }
       };
       const photoRef = doc(db, "users", currentUser.uid, "myCardPhotos", id);
       let photoSaved = false;

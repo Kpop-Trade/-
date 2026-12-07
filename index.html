@@ -3220,7 +3220,7 @@ html.kp-ptr-pulling body {
           <div>
             <label class="block font-medium text-gray-700 mb-1">公式アルバムジャケット</label>
             <div id="add-card-itunes-albums" class="itunes-album-host" aria-live="polite"></div>
-            <p class="mt-1 text-[10px] text-gray-500">ジャケットをタップするとアルバム名が自動入力されます（手入力も可）</p>
+            <p class="mt-1 text-[10px] text-gray-500">ジャケットをタップするとアルバム・リリースが自動選択されます</p>
           </div>
           <div>
             <label class="block font-medium text-gray-700 mb-1" for="add-card-album">アルバム・リリース</label>
@@ -3237,10 +3237,6 @@ html.kp-ptr-pulling body {
               <option value="venue" data-i18n="cat.venue">会場限定</option>
               <option value="other" data-i18n="cat.other">その他</option>
             </select>
-          </div>
-          <div>
-            <label class="block font-medium text-gray-700 mb-1" for="add-card-series">アルバム・シリーズ／特典種別メモ</label>
-            <input type="text" id="add-card-series" maxlength="80" placeholder="例：店舗特典、ラキドロ、ライブ・ペンミ" class="liquid-glass-input w-full rounded-xl p-2.5" oninput="window.refreshAddCardSuggestions && window.refreshAddCardSuggestions()">
           </div>
           <div>
             <label class="block font-medium text-gray-700 mb-1" for="add-card-member">メンバー（選択または自由入力）</label>
@@ -4278,10 +4274,10 @@ html.kp-ptr-pulling body {
 
   <script src="./js/mycards-binder.js?v=20261121"></script>
   <script src="./js/kpop-groups.js?v=20261206-single-refresh"></script>
-  <script src="./js/itunes-albums.js?v=20261207-admin-all-groups"></script>
+  <script src="./js/itunes-albums.js?v=20261207-no-series-field"></script>
   <script src="./js/listing-persist.js?v=20261206-listing-points"></script>
   <script src="./js/ai-support.js?v=20261207-mypage-no-emoji"></script>
-  <script type="module" src="./js/app-main.js?v=20261207-admin-all-groups"></script>
+  <script type="module" src="./js/app-main.js?v=20261207-no-series-field"></script>
   <script type="module" src="./js/guest-login-screen.js?v=20261206-splash-suck"></script>
 
   <div id="xlogin-help-modal" class="hidden fixed inset-0 z-[10040] modal-backdrop items-end sm:items-center justify-center p-3" style="padding-top: max(12px, env(safe-area-inset-top)); padding-bottom: max(12px, env(safe-area-inset-bottom));" onclick="if(event.target===this) closeGoogleLoginHelp()">
