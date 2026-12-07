@@ -626,6 +626,48 @@ service cloud.firestore {
 
       allow delete: if isAdmin();
 
+      match /myCards/{cardId} {
+        function isPublishedOwnedCard() {
+          return resource.data.status in ['owned', 'trade']
+            && exists(/databases/$(database)/documents/publicCollections/$(userId))
+            && get(/databases/$(database)/documents/publicCollections/$(userId)).data.public == true;
+        }
+
+        function validMyCardDocument() {
+          return request.resource.data.keys().hasOnly([
+              'id', 'status', 'value', 'count', 'details', 'customCard',
+              'imageUrl', 'photoUrl', 'image', 'updatedAt'
+            ])
+            && request.resource.data.keys().hasAll(['id', 'status', 'value', 'count', 'updatedAt'])
+            && request.resource.data.id == cardId
+            && request.resource.data.status is string
+            && request.resource.data.status in ['', 'owned', 'trade', 'want']
+            && (request.resource.data.value == null
+              || request.resource.data.value is string
+              || request.resource.data.value is int)
+            && request.resource.data.count is int
+            && request.resource.data.count >= 0
+            && request.resource.data.count <= 99
+            && request.resource.data.updatedAt is timestamp
+            && (!('details' in request.resource.data) || request.resource.data.details is map)
+            && (!('customCard' in request.resource.data) || request.resource.data.customCard is map)
+            && (!('imageUrl' in request.resource.data)
+              || (request.resource.data.imageUrl is string && request.resource.data.imageUrl.size() <= 120000))
+            && (!('photoUrl' in request.resource.data)
+              || (request.resource.data.photoUrl is string && request.resource.data.photoUrl.size() <= 120000))
+            && (!('image' in request.resource.data)
+              || (request.resource.data.image is string && request.resource.data.image.size() <= 120000));
+        }
+
+        allow read: if (isSignedIn() && (request.auth.uid == userId || isAdmin()))
+          || isPublishedOwnedCard();
+        allow create, update: if isSignedIn()
+          && request.auth.uid == userId
+          && isNotSuspended()
+          && validMyCardDocument();
+        allow delete: if isSignedIn() && (request.auth.uid == userId || isAdmin());
+      }
+
       match /myCardPhotos/{cardId} {
         allow read: if isSignedIn() && (request.auth.uid == userId || isAdmin());
         allow create, update: if isSignedIn()
@@ -1890,8 +1932,8 @@ service cloud.firestore {
         && request.resource.data.ownedCount is int
         && request.resource.data.ownedCount >= 0
         && request.resource.data.ownedCount <= 100000
-        && request.resource.data.cards is list
-        && request.resource.data.cards.size() <= 300
+        && (!('cards' in request.resource.data)
+          || (request.resource.data.cards is list && request.resource.data.cards.size() <= 300))
         && request.resource.data.updatedAt is timestamp;
       allow delete: if isSignedIn() && (request.auth.uid == uid || isAdmin());
     }
