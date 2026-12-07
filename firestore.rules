@@ -631,10 +631,17 @@ service cloud.firestore {
         allow create, update: if isSignedIn()
           && request.auth.uid == userId
           && isNotSuspended()
-          && request.resource.data.keys().hasOnly(['data', 'contentType', 'updatedAt'])
-          && request.resource.data.keys().hasAll(['data', 'contentType', 'updatedAt'])
-          && request.resource.data.data is string
-          && request.resource.data.data.size() <= 120000
+          && request.resource.data.keys().hasOnly(['data', 'contentType', 'imageUrl', 'photoUrl', 'updatedAt'])
+          && request.resource.data.keys().hasAll(['contentType', 'updatedAt'])
+          && (('data' in request.resource.data)
+            || ('imageUrl' in request.resource.data)
+            || ('photoUrl' in request.resource.data))
+          && (!('data' in request.resource.data)
+            || (request.resource.data.data is string && request.resource.data.data.size() <= 120000))
+          && (!('imageUrl' in request.resource.data)
+            || (request.resource.data.imageUrl is string && request.resource.data.imageUrl.size() <= 2048))
+          && (!('photoUrl' in request.resource.data)
+            || (request.resource.data.photoUrl is string && request.resource.data.photoUrl.size() <= 2048))
           && request.resource.data.contentType == 'image/jpeg'
           && request.resource.data.updatedAt is timestamp;
         allow delete: if isSignedIn() && (request.auth.uid == userId || isAdmin());

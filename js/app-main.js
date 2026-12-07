@@ -56,7 +56,7 @@ function ensureMyPageLoginButton(user) {
     import { getAuth, GoogleAuthProvider, signInWithPopup, signInWithRedirect, getRedirectResult, onAuthStateChanged, signOut, createUserWithEmailAndPassword, signInWithEmailAndPassword, updateProfile } from "https://www.gstatic.com/firebasejs/10.8.0/firebase-auth.js";
     import { getFirestore, collection, collectionGroup, addDoc, getDocs, getDoc, getDocFromServer, doc, setDoc, updateDoc, deleteDoc, deleteField, query, where, orderBy, limit, startAfter, onSnapshot, serverTimestamp, increment, runTransaction, writeBatch, getCountFromServer, documentId } from "https://www.gstatic.com/firebasejs/10.8.0/firebase-firestore.js";
     import { getFunctions, httpsCallable } from "https://www.gstatic.com/firebasejs/10.8.0/firebase-functions.js";
-    import { getStorage, ref as storageRef, uploadBytes, getDownloadURL } from "https://www.gstatic.com/firebasejs/10.8.0/firebase-storage.js";
+    import { getStorage, ref as storageRef, uploadBytes, getDownloadURL, deleteObject } from "https://www.gstatic.com/firebasejs/10.8.0/firebase-storage.js";
 
 
 
@@ -761,11 +761,12 @@ function postsEmptyHtml(msg, hint, extraClass = "") {
         myCardsLoadMoreObserver = null;
       }
     }
-    let cardPhotoCache = {}; // cardId -> jpeg dataURL
+    let cardPhotoCache = {}; // cardId -> image URL or data URL
     let albumCoverCache = {}; // albumId -> jpeg/webp dataURL
     let albumCoversLoaded = false;
     let albumCoversLoadPromise = null;
     let customCardPhotosLoadedUid = "";
+    let customCardPhotosLoadedIds = new Set();
     let pendingCustomCardImageData = "";
     let pendingCustomCardImageQueue = [];
     let pendingCustomCardQueueIndex = 0;
@@ -2335,6 +2336,11 @@ window.triggerHeartPop = function(button) {
           fillMyPageHeader();
           window.renderRewards();
           window.renderMyPageTrustSummary();
+          if (currentUser) {
+            syncPublicOwnedCollection().catch((error) => {
+              console.warn("Myページ写真のバックグラウンド同期に失敗しました:", error?.code || error);
+            });
+          }
         });
       }
       if (tab === "home") {
@@ -5743,6 +5749,7 @@ window.login = function() { if (typeof window.loginWithGoogle === "function") re
         document.getElementById("suspended-modal").classList.add("hidden");
         Object.keys(cardPhotoCache).filter(cardId => cardId.startsWith("custom_")).forEach(cardId => delete cardPhotoCache[cardId]);
         customCardPhotosLoadedUid = "";
+        customCardPhotosLoadedIds = new Set();
         userData = { profile: {}, blocked: [], likes: [], reads: {}, notifications: [], cancelHistory: [], myCards: {}, myCardDetails: {}, collectionPublic: true, customCards: [], cardWatch: {}, points: 0, pointHistory: [], inviteCode: "", loginStamps: [], lastLoginBonusDate: "", lastDailyLotteryDate: "", lastDailyLotteryPoints: 0, registrationBonusGranted: false, profileBonusGranted: false, referredBy: "" }; myTrades = []; myAutoGoEntries = []; updateUserAvatar(); updateBadge(); updateNotifBadge();
         window.renderRewards();
         prevUnreadCount = -1; prevTradeCountAsOwner = -1;
@@ -17050,45 +17057,49 @@ window.openAzukariApp = function() {
         const id = String(card?.id || "").trim();
         if (id) ids.add(id);
       });
-      Object.keys(userData.myCards || {}).forEach((id) => {
-        const key = String(id || "").trim();
-        if (key) ids.add(key);
-      });
-      const missing = [...ids].filter((id) => !coercePhotocardUrl(cardPhotoCache[id]));
-      if (customCardPhotosLoadedUid === currentUser.uid && !missing.length) return;
+      const ownerUid = currentUser.uid;
+      if (customCardPhotosLoadedUid !== ownerUid) {
+        customCardPhotosLoadedUid = ownerUid;
+        customCardPhotosLoadedIds = new Set();
+      }
+      const customById = new Map((userData.customCards || []).map((card) => [String(card?.id || ""), card]));
+      const pending = [...ids].filter((id) => !customCardPhotosLoadedIds.has(id));
+      if (!pending.length) return;
       let cursor = 0;
       const worker = async () => {
-        while (cursor < missing.length) {
-          const id = missing[cursor++];
+        while (cursor < pending.length) {
+          const id = pending[cursor++];
           try {
-            const snap = await getDoc(doc(db, "users", currentUser.uid, "myCardPhotos", id));
-            if (snap.exists()) {
-              const data = snap.data() || {};
-              const photo = coercePhotocardUrl(
-                data.data || data.photoUrl || data.url || data.photo || data.image
-                || data.imageUrl || data.cardImage || data.frontImageUrl || data.thumbnailUrl || ""
-              );
-              if (photo) {
-                cardPhotoCache[id] = photo;
-                const custom = (userData.customCards || []).find((card) => card && String(card.id) === id);
-                if (custom) custom.photoUrl = photo;
-                continue;
-              }
+            const snap = await getDoc(doc(db, "users", ownerUid, "myCardPhotos", id));
+            const data = snap.exists() ? snap.data() || {} : {};
+            let photo = coercePhotocardUrl(
+              data.imageUrl || data.photoUrl || data.url || data.photo || data.image
+              || data.data || data.cardImage || data.frontImageUrl || data.thumbnailUrl || ""
+            );
+            if (!photo && typeof idbGet === "function") {
+              photo = coercePhotocardUrl(await idbGet("photo_" + id));
             }
+            if (currentUser?.uid !== ownerUid) return;
+            if (photo) {
+              cardPhotoCache[id] = photo;
+              const custom = customById.get(id);
+              if (custom) custom.photoUrl = photo;
+            }
+            customCardPhotosLoadedIds.add(id);
           } catch (error) {
             console.warn("myCardPhotos " + id + ":", error?.code || error);
           }
         }
       };
-      const workers = Math.min(4, missing.length);
+      const workers = Math.min(4, pending.length);
       if (workers > 0) await Promise.all(Array.from({ length: workers }, () => worker()));
-      const stillMissing = missing.filter((id) => !coercePhotocardUrl(cardPhotoCache[id]));
+      if (currentUser?.uid !== ownerUid) return;
+      const stillMissing = pending.filter((id) => !coercePhotocardUrl(cardPhotoCache[id]));
       if (stillMissing.length) {
         try { await loadUserCatalogPhotoMap(stillMissing); } catch (error) {
           console.warn("owned catalog photos:", error?.code || error);
         }
       }
-      customCardPhotosLoadedUid = currentUser.uid;
     }
     window.ensureMyCardPhotosLoaded = ensureCustomCardPhotosLoaded;
     function isAdminCatalogCard(cardId) {
@@ -21454,54 +21465,81 @@ window.buildAndDownloadCardPackZip = async function() {
       return cards;
     }
 
+    const publicOwnedCollectionSyncs = new Map();
     async function syncPublicOwnedCollection() {
       if (!currentUser?.uid) return;
-      const isPublic = !!userData.collectionPublic;
-      if (isPublic) {
+      const ownerUid = currentUser.uid;
+      const pendingSync = publicOwnedCollectionSyncs.get(ownerUid);
+      if (pendingSync) return pendingSync;
+      const syncPromise = (async () => {
+        const isPublic = !!userData.collectionPublic;
         await ensureCustomCardPhotosLoaded();
-      }
-      const cards = isPublic ? buildPublicOwnedCardEntries(userData.myCards) : [];
-      if (isPublic) {
-        const customCardIds = new Set((userData.customCards || []).map((card) => String(card?.id || "")));
-        const customCards = cards.filter((card) => customCardIds.has(String(card.id)) && !card.photoUrl);
+        if (currentUser?.uid !== ownerUid) return;
+        const cards = isPublic ? buildPublicOwnedCardEntries(userData.myCards) : [];
+        const customCards = (userData.customCards || [])
+          .filter((card) => card && String(card.id || "").trim());
         let nextPhotoIndex = 0;
         const uploadCustomPhoto = async () => {
           while (nextPhotoIndex < customCards.length) {
-            const card = customCards[nextPhotoIndex++];
+            const custom = customCards[nextPhotoIndex++];
+            const cardId = String(custom.id);
             try {
-              const photoRef = storageRef(storage, `users/${currentUser.uid}/myCardPhotos/${encodeURIComponent(card.id)}.jpg`);
+              const photoRef = storageRef(storage, `users/${ownerUid}/myCardPhotos/${encodeURIComponent(cardId)}.jpg`);
               let photoUrl = "";
               try {
                 photoUrl = await getDownloadURL(photoRef);
               } catch (error) {
                 if (error?.code !== "storage/object-not-found") throw error;
-                const photoData = resolvePhotocardImageUrl(card.id);
-                if (!/^data:image\//i.test(photoData)) throw error;
+                const photoData = resolvePhotocardImageUrl(cardId);
+                if (!/^(?:data:image\/|blob:|https?:)/i.test(photoData)) throw error;
                 const response = await fetch(photoData);
+                if (!response.ok) throw new Error(`Photo fetch failed (${response.status})`);
                 const imageBlob = await response.blob();
-                await uploadBytes(photoRef, imageBlob, { contentType: "image/jpeg" });
+                if (!imageBlob.type.startsWith("image/")) throw new Error("Local card photo is not an image");
+                await uploadBytes(photoRef, imageBlob, { contentType: imageBlob.type || "image/jpeg" });
                 photoUrl = await getDownloadURL(photoRef);
               }
-              card.photoUrl = toPublicOwnedCardPhotoUrl(photoUrl);
-              if (card.photoUrl) cardPhotoCache[card.id] = card.photoUrl;
+              const publicPhotoUrl = toPublicOwnedCardPhotoUrl(photoUrl);
+              if (!publicPhotoUrl) continue;
+              const localPhoto = resolvePhotocardImageUrl(cardId);
+              const photoDoc = {
+                contentType: "image/jpeg",
+                imageUrl: publicPhotoUrl,
+                photoUrl: publicPhotoUrl,
+                updatedAt: serverTimestamp()
+              };
+              if (/^data:image\//i.test(localPhoto) && localPhoto.length <= 120000) {
+                photoDoc.data = localPhoto;
+              }
+              await setDoc(doc(db, "users", ownerUid, "myCardPhotos", cardId), photoDoc, { merge: true });
+              custom.photoUrl = publicPhotoUrl;
+              cardPhotoCache[cardId] = publicPhotoUrl;
+              const publicCard = cards.find((card) => String(card.id) === cardId);
+              if (publicCard) publicCard.photoUrl = publicPhotoUrl;
             } catch (error) {
-              console.warn("Public Myトレカ写真のStorage同期に失敗しました:", card.id, error?.code || error);
+              console.warn("Public Myトレカ写真のStorage同期に失敗しました:", cardId, error?.code || error);
             }
           }
         };
         await Promise.all(Array.from({ length: Math.min(4, customCards.length) }, () => uploadCustomPhoto()));
-      }
-      const ownedCount = countOwnedCards(userData.myCards);
+        const ownedCount = countOwnedCards(userData.myCards);
+        try {
+          await setDoc(doc(db, "publicCollections", ownerUid), {
+            uid: ownerUid,
+            public: isPublic,
+            ownedCount: isPublic ? ownedCount : 0,
+            cards,
+            updatedAt: serverTimestamp()
+          }, { merge: true });
+        } catch (error) {
+          console.warn("public collection sync skipped:", error?.code || error);
+        }
+      })();
+      publicOwnedCollectionSyncs.set(ownerUid, syncPromise);
       try {
-        await setDoc(doc(db, "publicCollections", currentUser.uid), {
-          uid: currentUser.uid,
-          public: isPublic,
-          ownedCount: isPublic ? ownedCount : 0,
-          cards,
-          updatedAt: serverTimestamp()
-        }, { merge: true });
-      } catch (error) {
-        console.warn("public collection sync skipped:", error?.code || error);
+        await syncPromise;
+      } finally {
+        if (publicOwnedCollectionSyncs.get(ownerUid) === syncPromise) publicOwnedCollectionSyncs.delete(ownerUid);
       }
     }
 
@@ -24413,16 +24451,35 @@ window.buildAndDownloadCardPackZip = async function() {
         }
       };
       const photoRef = doc(db, "users", currentUser.uid, "myCardPhotos", id);
+      const photoStorageRef = storageRef(storage, `users/${currentUser.uid}/myCardPhotos/${encodeURIComponent(id)}.jpg`);
       let photoSaved = false;
+      let photoStorageUploaded = false;
+      let userCardSaved = false;
       try {
-        await setDoc(photoRef, { data: image, contentType: "image/jpeg", updatedAt: serverTimestamp() });
+        const imageResponse = await fetch(image);
+        if (!imageResponse.ok) throw new Error(`Photo read failed (${imageResponse.status})`);
+        const imageBlob = await imageResponse.blob();
+        await uploadBytes(photoStorageRef, imageBlob, { contentType: imageBlob.type || "image/jpeg" });
+        photoStorageUploaded = true;
+        const photoUrl = toPublicOwnedCardPhotoUrl(await getDownloadURL(photoStorageRef));
+        if (!photoUrl) throw new Error("Storage returned an invalid download URL");
+        card.photoUrl = photoUrl;
+        await setDoc(photoRef, {
+          data: image,
+          contentType: "image/jpeg",
+          imageUrl: photoUrl,
+          photoUrl,
+          updatedAt: serverTimestamp()
+        });
         photoSaved = true;
         await saveUserData({ customCards: list, myCards: cards, myCardDetails: details });
+        userCardSaved = true;
         userData.customCards = list;
         userData.myCards = cards;
         userData.myCardDetails = details;
-        cardPhotoCache[id] = image;
+        cardPhotoCache[id] = photoUrl;
         customCardPhotosLoadedUid = currentUser.uid;
+        customCardPhotosLoadedIds.add(id);
         myCardsAlbum = kpopGroup === "ILLIT" ? albumId : "other";
         myCardsGroup = kpopGroup;
         // ピンポイント更新時のみ、指定テンプレ1枚を spent にする（名前一致の一括消去はしない）
@@ -24436,6 +24493,7 @@ window.buildAndDownloadCardPackZip = async function() {
           });
           pendingTargetTemplateId = "";
         }
+        await syncPublicOwnedCollection();
         const remain = pendingCustomCardImageQueue.length - pendingCustomCardQueueIndex - 1;
         const toastMsg = remain > 0
           ? `登録しました（残り${remain}枚）`
@@ -24445,9 +24503,13 @@ window.buildAndDownloadCardPackZip = async function() {
         await advanceAddCardImageQueueAfterSave(toastMsg);
       } catch (error) {
         console.error("カスタムトレカの保存に失敗しました:", error);
-        if (photoSaved) {
+        if (!userCardSaved && photoSaved) {
           try { await deleteDoc(photoRef); }
           catch (cleanupError) { console.warn("保存に失敗した画像の後片付けに失敗しました:", cleanupError); }
+        }
+        if (!userCardSaved && photoStorageUploaded) {
+          try { await deleteObject(photoStorageRef); }
+          catch (cleanupError) { console.warn("保存に失敗したStorage画像の後片付けに失敗しました:", cleanupError); }
         }
         showToast("トレカを保存できませんでした。通信状態をご確認ください。", "error");
       }
