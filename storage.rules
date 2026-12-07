@@ -22,6 +22,12 @@ service firebase.storage {
       allow delete: if isOwnerPath(userId);
     }
 
+    match /users/{userId}/myCardPhotos/{fileName} {
+      allow read: if isSignedIn();
+      allow create, update: if isOwnerPath(userId) && isImage();
+      allow delete: if isOwnerPath(userId);
+    }
+
     match /{allPaths=**} {
       allow read, write: if false;
     }

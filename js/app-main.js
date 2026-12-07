@@ -21457,7 +21457,40 @@ window.buildAndDownloadCardPackZip = async function() {
     async function syncPublicOwnedCollection() {
       if (!currentUser?.uid) return;
       const isPublic = !!userData.collectionPublic;
+      if (isPublic) {
+        await ensureCustomCardPhotosLoaded();
+      }
       const cards = isPublic ? buildPublicOwnedCardEntries(userData.myCards) : [];
+      if (isPublic) {
+        const customCardIds = new Set((userData.customCards || []).map((card) => String(card?.id || "")));
+        const customCards = cards.filter((card) => customCardIds.has(String(card.id)) && !card.photoUrl);
+        let nextPhotoIndex = 0;
+        const uploadCustomPhoto = async () => {
+          while (nextPhotoIndex < customCards.length) {
+            const card = customCards[nextPhotoIndex++];
+            try {
+              const photoRef = storageRef(storage, `users/${currentUser.uid}/myCardPhotos/${encodeURIComponent(card.id)}.jpg`);
+              let photoUrl = "";
+              try {
+                photoUrl = await getDownloadURL(photoRef);
+              } catch (error) {
+                if (error?.code !== "storage/object-not-found") throw error;
+                const photoData = resolvePhotocardImageUrl(card.id);
+                if (!/^data:image\//i.test(photoData)) throw error;
+                const response = await fetch(photoData);
+                const imageBlob = await response.blob();
+                await uploadBytes(photoRef, imageBlob, { contentType: "image/jpeg" });
+                photoUrl = await getDownloadURL(photoRef);
+              }
+              card.photoUrl = toPublicOwnedCardPhotoUrl(photoUrl);
+              if (card.photoUrl) cardPhotoCache[card.id] = card.photoUrl;
+            } catch (error) {
+              console.warn("Public Myトレカ写真のStorage同期に失敗しました:", card.id, error?.code || error);
+            }
+          }
+        };
+        await Promise.all(Array.from({ length: Math.min(4, customCards.length) }, () => uploadCustomPhoto()));
+      }
       const ownedCount = countOwnedCards(userData.myCards);
       try {
         await setDoc(doc(db, "publicCollections", currentUser.uid), {
