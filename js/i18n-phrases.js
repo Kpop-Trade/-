@@ -424,6 +424,7 @@
     '写真は任意です（あとから変更できます）': { ja: '写真は任意です（あとから変更できます）', en: 'Photo is optional (you can change it later)', ko: '사진은 선택 사항이에요 (나중에 변경 가능)' },
     'ユーザーネーム（必須）': { ja: 'ユーザーネーム（必須）', en: 'Username (required)', ko: '사용자명 (필수)' },
     '招待コードをお持ちの方（任意）': { ja: '招待コードをお持ちの方（任意）', en: 'Have an invite code? (optional)', ko: '초대 코드가 있다면 (선택)' },
+    '招待リンクから自動適用済み': { ja: '招待リンクから自動適用済み', en: 'Auto-applied from invite link', ko: '초대 링크에서 자동 적용됨' },
     '✨ MyBias をはじめる': { ja: '✨ MyBias をはじめる', en: '✨ Start MyBias', ko: '✨ MyBias 시작하기' },
     '例：みゆ / MIYU': { ja: '例：みゆ / MIYU', en: 'e.g. Miyu / MIYU', ko: '예: 미유 / MIYU' },
     '招待コード': { ja: '招待コード', en: 'Invite code', ko: '초대 코드' },

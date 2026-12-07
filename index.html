@@ -46,7 +46,7 @@
   <script src="https://cdnjs.cloudflare.com/ajax/libs/jszip/3.10.1/jszip.min.js?v=20261121"></script>
 
   <script src="./js/tailwind-config.js?v=20261206-brand-palette"></script>
-  <link rel="stylesheet" href="./styles.css?v=20261207-profile-onboarding">
+  <link rel="stylesheet" href="./styles.css?v=20261207-invite-lock">
   <link rel="stylesheet" href="./liquid-glass.css?v=20261206-brand-palette">
   <link rel="stylesheet" href="./mycards-binder.css?v=20261207-multiselect">
   <link rel="stylesheet" href="./digital-binder.css?v=20261207-binder-header-2col">
@@ -55,7 +55,7 @@
   <link rel="stylesheet" href="./itunes-albums.css?v=20261207-wizard-width-lock">
   <link rel="stylesheet" href="./account-settings.css?v=20261206-mypage-layout">
   <link rel="stylesheet" href="./i18n.css?v=20261206-i18n-full">
-  <script src="./js/i18n-phrases.js?v=20261207-profile-onboarding"></script>
+  <script src="./js/i18n-phrases.js?v=20261207-invite-lock"></script>
   <script src="./js/i18n.js?v=20261207-mypage-no-emoji"></script>
 
 
@@ -1988,9 +1988,19 @@ html.kp-ptr-pulling body {
       <label class="mt-5 block text-xs font-bold text-gray-700" for="onboarding-username" data-i18n="onboarding.usernameLabel">ユーザーネーム（必須）</label>
       <input id="onboarding-username" type="text" maxlength="20" autocomplete="nickname" placeholder="例：みゆ / MIYU" class="mt-1.5 w-full rounded-2xl border border-pink-100 bg-white px-3 py-3 text-sm font-bold text-gray-800 outline-none ring-[#DE587C]/focus:ring-2">
       <p id="onboarding-username-error" class="mt-1 min-h-[1em] text-[11px] font-bold text-red-500"></p>
-      <label class="mt-4 block text-xs font-bold text-gray-700" for="onboarding-invite-code" data-i18n="onboarding.inviteLabel">招待コードをお持ちの方（任意）</label>
-      <input id="onboarding-invite-code" type="text" maxlength="20" autocapitalize="characters" autocomplete="off" placeholder="招待コード" class="mt-1.5 w-full rounded-2xl border border-pink-100 bg-white px-3 py-3 text-sm font-bold uppercase text-gray-800 outline-none ring-[#DE587C]/focus:ring-2">
-      <p id="onboarding-invite-error" class="mt-1 min-h-[1em] text-[11px] font-bold text-red-500"></p>
+      <div id="onboarding-invite-manual" class="mt-4">
+        <label class="block text-xs font-bold text-gray-700" for="onboarding-invite-code" data-i18n="onboarding.inviteLabel">招待コードをお持ちの方（任意）</label>
+        <input id="onboarding-invite-code" type="text" maxlength="20" autocapitalize="characters" autocomplete="off" placeholder="招待コード" class="mt-1.5 w-full rounded-2xl border border-pink-100 bg-white px-3 py-3 text-sm font-bold uppercase text-gray-800 outline-none ring-[#DE587C]/focus:ring-2">
+        <p id="onboarding-invite-error" class="mt-1 min-h-[1em] text-[11px] font-bold text-red-500"></p>
+      </div>
+      <div id="onboarding-invite-locked" class="mt-4 hidden" aria-live="polite">
+        <div class="onboarding-invite-lock-badge" role="status">
+          <span class="onboarding-invite-lock-icon" aria-hidden="true">🎁</span>
+          <span class="onboarding-invite-lock-text">招待リンクから自動適用済み<span id="onboarding-invite-locked-code-wrap" class="hidden">（コード：<strong id="onboarding-invite-locked-code"></strong>）</span></span>
+          <span class="onboarding-invite-lock-mark" aria-hidden="true">🔒</span>
+        </div>
+        <p id="onboarding-invite-locked-error" class="mt-1 min-h-[1em] text-[11px] font-bold text-red-500"></p>
+      </div>
       <button type="button" id="onboarding-submit-btn" class="mt-5 w-full rounded-full bg-gradient-to-r from-[#DE587C] to-pink-400 py-3.5 text-sm font-black text-white shadow-md disabled:cursor-not-allowed disabled:opacity-45" data-i18n="onboarding.submit">✨ MyBias をはじめる</button>
       <p id="onboarding-status" class="mt-2 min-h-[1em] text-center text-[11px] font-bold text-gray-500"></p>
     </div>
@@ -4257,7 +4267,7 @@ html.kp-ptr-pulling body {
   <script src="./js/itunes-albums.js?v=20261207-album-fetch-fix"></script>
   <script src="./js/listing-persist.js?v=20261206-listing-points"></script>
   <script src="./js/ai-support.js?v=20261207-mypage-no-emoji"></script>
-  <script type="module" src="./js/app-main.js?v=20261207-profile-onboarding"></script>
+  <script type="module" src="./js/app-main.js?v=20261207-invite-lock"></script>
   <script type="module" src="./js/guest-login-screen.js?v=20261206-splash-suck"></script>
 
   <div id="xlogin-help-modal" class="hidden fixed inset-0 z-[10040] modal-backdrop items-end sm:items-center justify-center p-3" style="padding-top: max(12px, env(safe-area-inset-top)); padding-bottom: max(12px, env(safe-area-inset-bottom));" onclick="if(event.target===this) closeGoogleLoginHelp()">
@@ -5348,11 +5358,50 @@ window.ILLIT_CARD_ALBUMS = ILLIT_CARD_ALBUMS;
     window.currentPageTab = currentPageTab;
     let postModalReturnTab = null;
     const pendingInviteStorageKey = "pending-registration-invite-code";
-    try {
-      const urlInviteCode = new URLSearchParams(location.search).get("ref");
-      if (urlInviteCode && /^[A-Z0-9]{4,20}$/i.test(urlInviteCode)) {
-        sessionStorage.setItem(pendingInviteStorageKey, urlInviteCode.toUpperCase());
+    function normalizeInviteCode(raw) {
+      const code = String(raw || "").trim().toUpperCase();
+      return /^[A-Z0-9]{4,20}$/.test(code) ? code : "";
+    }
+    function persistPendingInviteCode(code) {
+      const normalized = normalizeInviteCode(code);
+      if (!normalized) return "";
+      try { sessionStorage.setItem(pendingInviteStorageKey, normalized); } catch (_) {}
+      try { localStorage.setItem(pendingInviteStorageKey, normalized); } catch (_) {}
+      return normalized;
+    }
+    function clearPendingInviteCode() {
+      try { sessionStorage.removeItem(pendingInviteStorageKey); } catch (_) {}
+      try { localStorage.removeItem(pendingInviteStorageKey); } catch (_) {}
+      try {
+        const url = new URL(location.href);
+        let changed = false;
+        if (url.searchParams.has("ref")) { url.searchParams.delete("ref"); changed = true; }
+        if (url.searchParams.has("invite")) { url.searchParams.delete("invite"); changed = true; }
+        if (changed) history.replaceState(history.state, "", url);
+      } catch (_) {}
+    }
+    function readInviteCodeFromUrl() {
+      try {
+        const params = new URLSearchParams(location.search);
+        return normalizeInviteCode(params.get("ref") || params.get("invite") || "");
+      } catch (_) {
+        return "";
       }
+    }
+    function getPendingInviteCode() {
+      const fromUrl = readInviteCodeFromUrl();
+      if (fromUrl) return persistPendingInviteCode(fromUrl);
+      let fromSession = "";
+      try { fromSession = sessionStorage.getItem(pendingInviteStorageKey) || ""; } catch (_) {}
+      const sessionCode = normalizeInviteCode(fromSession);
+      if (sessionCode) return persistPendingInviteCode(sessionCode);
+      let fromLocal = "";
+      try { fromLocal = localStorage.getItem(pendingInviteStorageKey) || ""; } catch (_) {}
+      return persistPendingInviteCode(fromLocal);
+    }
+    try {
+      const urlInviteCode = readInviteCodeFromUrl();
+      if (urlInviteCode) persistPendingInviteCode(urlInviteCode);
     } catch (error) {
       console.warn("Referral URL could not be stored:", error);
     }
@@ -5711,12 +5760,16 @@ window.ILLIT_CARD_ALBUMS = ILLIT_CARD_ALBUMS;
     window.claimInviteBonus = async function(event) {
       if (event?.preventDefault) event.preventDefault();
       if (!currentUser) return { ok: false, reason: "auth" };
+      if (userData.referredBy) {
+        return { ok: true, reason: "already-claimed" };
+      }
       const input = document.getElementById("onboarding-invite-code") || document.getElementById("mypage-invite-code-input");
-      const inviteCode = String(input?.value || "").trim().toUpperCase();
+      const inviteCode = normalizeInviteCode(input?.value || getPendingInviteCode() || "");
       if (!inviteCode) {
         showToast("招待コードを入力してください", "error");
         return { ok: false, reason: "empty" };
       }
+      if (input) input.value = inviteCode;
       try {
         const { data } = await rewardCalls.claimRegistrationAndInviteBonus({ inviteCode });
         userData.points = Number(data.totalPoints);
@@ -7468,6 +7521,9 @@ window.ILLIT_CARD_ALBUMS = ILLIT_CARD_ALBUMS;
     let onboardingBound = false;
     let onboardingPendingPhoto = null;
     let onboardingBusy = false;
+    let onboardingInviteLocked = false;
+    let onboardingInviteCodeValue = "";
+    let onboardingInviteAlreadyApplied = false;
 
     function dataUrlToBlob(dataUrl) {
       const parts = String(dataUrl || "").split(",");
@@ -7506,6 +7562,40 @@ window.ILLIT_CARD_ALBUMS = ILLIT_CARD_ALBUMS;
         preview.textContent = "👤";
       }
     }
+    function setOnboardingInviteMode({ locked, code, alreadyApplied }) {
+      const manual = document.getElementById("onboarding-invite-manual");
+      const lockedWrap = document.getElementById("onboarding-invite-locked");
+      const invite = document.getElementById("onboarding-invite-code");
+      const codeEl = document.getElementById("onboarding-invite-locked-code");
+      const codeWrap = document.getElementById("onboarding-invite-locked-code-wrap");
+      const inviteErr = document.getElementById("onboarding-invite-error");
+      const lockedErr = document.getElementById("onboarding-invite-locked-error");
+      const normalized = normalizeInviteCode(code);
+      onboardingInviteLocked = !!locked;
+      onboardingInviteAlreadyApplied = !!alreadyApplied;
+      onboardingInviteCodeValue = normalized;
+      if (manual) manual.classList.toggle("hidden", onboardingInviteLocked);
+      if (lockedWrap) lockedWrap.classList.toggle("hidden", !onboardingInviteLocked);
+      if (codeWrap) codeWrap.classList.toggle("hidden", !normalized);
+      if (codeEl) codeEl.textContent = normalized || "";
+      if (invite) {
+        invite.value = onboardingInviteLocked ? "" : (normalized || invite.value || "");
+        invite.readOnly = false;
+        invite.disabled = false;
+        if (onboardingInviteLocked) {
+          invite.value = normalized;
+          invite.readOnly = true;
+          invite.disabled = true;
+        }
+      }
+      if (inviteErr) inviteErr.textContent = "";
+      if (lockedErr) lockedErr.textContent = "";
+    }
+    function resolveOnboardingInviteCode() {
+      if (onboardingInviteLocked) return normalizeInviteCode(onboardingInviteCodeValue);
+      const invite = document.getElementById("onboarding-invite-code");
+      return normalizeInviteCode(invite?.value || "");
+    }
     function bindProfileOnboardingUi() {
       if (onboardingBound) return;
       const modal = document.getElementById("profile-onboarding-modal");
@@ -7538,6 +7628,9 @@ window.ILLIT_CARD_ALBUMS = ILLIT_CARD_ALBUMS;
       document.getElementById("onboarding-invite-code")?.addEventListener("input", () => {
         const err = document.getElementById("onboarding-invite-error");
         if (err) err.textContent = "";
+        if (!onboardingInviteLocked) {
+          onboardingInviteCodeValue = normalizeInviteCode(document.getElementById("onboarding-invite-code")?.value || "");
+        }
       });
       submit?.addEventListener("click", () => completeProfileOnboarding());
     }
@@ -7558,24 +7651,26 @@ window.ILLIT_CARD_ALBUMS = ILLIT_CARD_ALBUMS;
       onboardingBusy = false;
       onboardingPendingPhoto = null;
       const username = document.getElementById("onboarding-username");
-      const invite = document.getElementById("onboarding-invite-code");
       const status = document.getElementById("onboarding-status");
       const userErr = document.getElementById("onboarding-username-error");
-      const inviteErr = document.getElementById("onboarding-invite-error");
       if (username) {
         const existing = getOnboardingDisplayNameCandidate();
         const authName = String(currentUser.displayName || "").trim();
         username.value = existing && existing !== "匿名ファン" ? existing : (authName || "");
       }
-      if (invite) {
-        let pending = "";
-        try { pending = sessionStorage.getItem(pendingInviteStorageKey) || ""; } catch (_) {}
-        invite.value = userData.referredBy ? "" : String(pending || "").toUpperCase();
-        invite.disabled = !!userData.referredBy;
+      const pending = getPendingInviteCode();
+      const alreadyReferred = !!userData.referredBy;
+      if (alreadyReferred || pending) {
+        setOnboardingInviteMode({
+          locked: true,
+          code: pending,
+          alreadyApplied: alreadyReferred
+        });
+      } else {
+        setOnboardingInviteMode({ locked: false, code: "", alreadyApplied: false });
       }
       if (status) status.textContent = "";
       if (userErr) userErr.textContent = "";
-      if (inviteErr) inviteErr.textContent = "";
       setOnboardingPhotoPreview(getMyProfilePhoto() || "");
       modal.classList.remove("hidden");
       modal.classList.add("flex");
@@ -7592,6 +7687,9 @@ window.ILLIT_CARD_ALBUMS = ILLIT_CARD_ALBUMS;
       document.documentElement.classList.remove("profile-onboarding-open");
       onboardingPendingPhoto = null;
       onboardingBusy = false;
+      onboardingInviteLocked = false;
+      onboardingInviteCodeValue = "";
+      onboardingInviteAlreadyApplied = false;
     };
     async function completeProfileOnboarding() {
       if (!currentUser || onboardingBusy) return;
@@ -7599,6 +7697,7 @@ window.ILLIT_CARD_ALBUMS = ILLIT_CARD_ALBUMS;
       const inviteInput = document.getElementById("onboarding-invite-code");
       const userErr = document.getElementById("onboarding-username-error");
       const inviteErr = document.getElementById("onboarding-invite-error");
+      const lockedErr = document.getElementById("onboarding-invite-locked-error");
       const status = document.getElementById("onboarding-status");
       const submit = document.getElementById("onboarding-submit-btn");
       const displayName = String(usernameInput?.value || "").trim();
@@ -7612,32 +7711,38 @@ window.ILLIT_CARD_ALBUMS = ILLIT_CARD_ALBUMS;
       if (status) status.textContent = "保存しています…";
       if (submit) submit.textContent = "保存中…";
       try {
-        const inviteCode = String(inviteInput?.value || "").trim().toUpperCase();
-        if (inviteCode && !userData.referredBy) {
+        const inviteCode = resolveOnboardingInviteCode();
+        if (inviteCode && inviteInput && onboardingInviteLocked) {
+          inviteInput.disabled = false;
+          inviteInput.readOnly = true;
+          inviteInput.value = inviteCode;
+        }
+        if (inviteCode && !userData.referredBy && !onboardingInviteAlreadyApplied) {
           if (status) status.textContent = "招待コードを確認中…";
           const result = await window.claimInviteBonus({ preventDefault() {} });
           if (!result?.ok && result?.reason !== "already-claimed") {
-            if (inviteErr) {
-              inviteErr.textContent = result?.reason === "not-found"
-                ? "招待コードが見つかりません"
-                : result?.reason === "self"
-                  ? "自分の招待コードは使用できません"
-                  : "招待コードを確認できませんでした";
+            const message = result?.reason === "not-found"
+              ? "招待コードが見つかりません"
+              : result?.reason === "self"
+                ? "自分の招待コードは使用できません"
+                : "招待コードを確認できませんでした";
+            if (onboardingInviteLocked) {
+              setOnboardingInviteMode({ locked: false, code: inviteCode, alreadyApplied: false });
+              if (inviteErr) inviteErr.textContent = message;
+            } else if (inviteErr) {
+              inviteErr.textContent = message;
             }
+            if (lockedErr) lockedErr.textContent = "";
             onboardingBusy = false;
             syncOnboardingSubmitEnabled();
             if (submit) submit.textContent = "✨ MyBias をはじめる";
             if (status) status.textContent = "";
             return;
           }
-          try { sessionStorage.removeItem(pendingInviteStorageKey); } catch (_) {}
-          try {
-            const url = new URL(location.href);
-            url.searchParams.delete("ref");
-            history.replaceState(history.state, "", url);
-          } catch (_) {}
+          clearPendingInviteCode();
+          onboardingInviteAlreadyApplied = true;
         } else {
-          try { sessionStorage.removeItem(pendingInviteStorageKey); } catch (_) {}
+          clearPendingInviteCode();
         }
 
         let photoURL = "";

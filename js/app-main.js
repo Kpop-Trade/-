@@ -668,11 +668,50 @@ function postsEmptyHtml(msg, hint, extraClass = "") {
     window.currentPageTab = currentPageTab;
     let postModalReturnTab = null;
     const pendingInviteStorageKey = "pending-registration-invite-code";
-    try {
-      const urlInviteCode = new URLSearchParams(location.search).get("ref");
-      if (urlInviteCode && /^[A-Z0-9]{4,20}$/i.test(urlInviteCode)) {
-        sessionStorage.setItem(pendingInviteStorageKey, urlInviteCode.toUpperCase());
+    function normalizeInviteCode(raw) {
+      const code = String(raw || "").trim().toUpperCase();
+      return /^[A-Z0-9]{4,20}$/.test(code) ? code : "";
+    }
+    function persistPendingInviteCode(code) {
+      const normalized = normalizeInviteCode(code);
+      if (!normalized) return "";
+      try { sessionStorage.setItem(pendingInviteStorageKey, normalized); } catch (_) {}
+      try { localStorage.setItem(pendingInviteStorageKey, normalized); } catch (_) {}
+      return normalized;
+    }
+    function clearPendingInviteCode() {
+      try { sessionStorage.removeItem(pendingInviteStorageKey); } catch (_) {}
+      try { localStorage.removeItem(pendingInviteStorageKey); } catch (_) {}
+      try {
+        const url = new URL(location.href);
+        let changed = false;
+        if (url.searchParams.has("ref")) { url.searchParams.delete("ref"); changed = true; }
+        if (url.searchParams.has("invite")) { url.searchParams.delete("invite"); changed = true; }
+        if (changed) history.replaceState(history.state, "", url);
+      } catch (_) {}
+    }
+    function readInviteCodeFromUrl() {
+      try {
+        const params = new URLSearchParams(location.search);
+        return normalizeInviteCode(params.get("ref") || params.get("invite") || "");
+      } catch (_) {
+        return "";
       }
+    }
+    function getPendingInviteCode() {
+      const fromUrl = readInviteCodeFromUrl();
+      if (fromUrl) return persistPendingInviteCode(fromUrl);
+      let fromSession = "";
+      try { fromSession = sessionStorage.getItem(pendingInviteStorageKey) || ""; } catch (_) {}
+      const sessionCode = normalizeInviteCode(fromSession);
+      if (sessionCode) return persistPendingInviteCode(sessionCode);
+      let fromLocal = "";
+      try { fromLocal = localStorage.getItem(pendingInviteStorageKey) || ""; } catch (_) {}
+      return persistPendingInviteCode(fromLocal);
+    }
+    try {
+      const urlInviteCode = readInviteCodeFromUrl();
+      if (urlInviteCode) persistPendingInviteCode(urlInviteCode);
     } catch (error) {
       console.warn("Referral URL could not be stored:", error);
     }
@@ -1892,12 +1931,16 @@ window.triggerHeartPop = function(button) {
     window.claimInviteBonus = async function(event) {
       if (event?.preventDefault) event.preventDefault();
       if (!currentUser) return { ok: false, reason: "auth" };
+      if (userData.referredBy) {
+        return { ok: true, reason: "already-claimed" };
+      }
       const input = document.getElementById("onboarding-invite-code") || document.getElementById("mypage-invite-code-input");
-      const inviteCode = String(input?.value || "").trim().toUpperCase();
+      const inviteCode = normalizeInviteCode(input?.value || getPendingInviteCode() || "");
       if (!inviteCode) {
         showToast("招待コードを入力してください", "error");
         return { ok: false, reason: "empty" };
       }
+      if (input) input.value = inviteCode;
       try {
         const { data } = await rewardCalls.claimRegistrationAndInviteBonus({ inviteCode });
         userData.points = Number(data.totalPoints);
@@ -4206,6 +4249,9 @@ window.triggerHeartPop = function(button) {
     let onboardingBound = false;
     let onboardingPendingPhoto = null;
     let onboardingBusy = false;
+    let onboardingInviteLocked = false;
+    let onboardingInviteCodeValue = "";
+    let onboardingInviteAlreadyApplied = false;
 
     function dataUrlToBlob(dataUrl) {
       const parts = String(dataUrl || "").split(",");
@@ -4250,6 +4296,42 @@ window.triggerHeartPop = function(button) {
       }
     }
 
+    function setOnboardingInviteMode({ locked, code, alreadyApplied }) {
+      const manual = document.getElementById("onboarding-invite-manual");
+      const lockedWrap = document.getElementById("onboarding-invite-locked");
+      const invite = document.getElementById("onboarding-invite-code");
+      const codeEl = document.getElementById("onboarding-invite-locked-code");
+      const codeWrap = document.getElementById("onboarding-invite-locked-code-wrap");
+      const inviteErr = document.getElementById("onboarding-invite-error");
+      const lockedErr = document.getElementById("onboarding-invite-locked-error");
+      const normalized = normalizeInviteCode(code);
+      onboardingInviteLocked = !!locked;
+      onboardingInviteAlreadyApplied = !!alreadyApplied;
+      onboardingInviteCodeValue = normalized;
+      if (manual) manual.classList.toggle("hidden", onboardingInviteLocked);
+      if (lockedWrap) lockedWrap.classList.toggle("hidden", !onboardingInviteLocked);
+      if (codeWrap) codeWrap.classList.toggle("hidden", !normalized);
+      if (codeEl) codeEl.textContent = normalized || "";
+      if (invite) {
+        invite.value = onboardingInviteLocked ? "" : (normalized || invite.value || "");
+        invite.readOnly = false;
+        invite.disabled = false;
+        if (onboardingInviteLocked) {
+          invite.value = normalized;
+          invite.readOnly = true;
+          invite.disabled = true;
+        }
+      }
+      if (inviteErr) inviteErr.textContent = "";
+      if (lockedErr) lockedErr.textContent = "";
+    }
+
+    function resolveOnboardingInviteCode() {
+      if (onboardingInviteLocked) return normalizeInviteCode(onboardingInviteCodeValue);
+      const invite = document.getElementById("onboarding-invite-code");
+      return normalizeInviteCode(invite?.value || "");
+    }
+
     function bindProfileOnboardingUi() {
       if (onboardingBound) return;
       const modal = document.getElementById("profile-onboarding-modal");
@@ -4282,6 +4364,9 @@ window.triggerHeartPop = function(button) {
       document.getElementById("onboarding-invite-code")?.addEventListener("input", () => {
         const err = document.getElementById("onboarding-invite-error");
         if (err) err.textContent = "";
+        if (!onboardingInviteLocked) {
+          onboardingInviteCodeValue = normalizeInviteCode(document.getElementById("onboarding-invite-code")?.value || "");
+        }
       });
       submit?.addEventListener("click", () => completeProfileOnboarding());
     }
@@ -4304,24 +4389,26 @@ window.triggerHeartPop = function(button) {
       onboardingBusy = false;
       onboardingPendingPhoto = null;
       const username = document.getElementById("onboarding-username");
-      const invite = document.getElementById("onboarding-invite-code");
       const status = document.getElementById("onboarding-status");
       const userErr = document.getElementById("onboarding-username-error");
-      const inviteErr = document.getElementById("onboarding-invite-error");
       if (username) {
         const existing = getOnboardingDisplayNameCandidate();
         const authName = String(currentUser.displayName || "").trim();
         username.value = existing && existing !== "匿名ファン" ? existing : (authName || "");
       }
-      if (invite) {
-        let pending = "";
-        try { pending = sessionStorage.getItem(pendingInviteStorageKey) || ""; } catch (_) {}
-        invite.value = userData.referredBy ? "" : String(pending || "").toUpperCase();
-        invite.disabled = !!userData.referredBy;
+      const pending = getPendingInviteCode();
+      const alreadyReferred = !!userData.referredBy;
+      if (alreadyReferred || pending) {
+        setOnboardingInviteMode({
+          locked: true,
+          code: pending,
+          alreadyApplied: alreadyReferred
+        });
+      } else {
+        setOnboardingInviteMode({ locked: false, code: "", alreadyApplied: false });
       }
       if (status) status.textContent = "";
       if (userErr) userErr.textContent = "";
-      if (inviteErr) inviteErr.textContent = "";
       const existingPhoto = getMyProfilePhoto();
       setOnboardingPhotoPreview(existingPhoto || "");
       modal.classList.remove("hidden");
@@ -4340,6 +4427,9 @@ window.triggerHeartPop = function(button) {
       document.documentElement.classList.remove("profile-onboarding-open");
       onboardingPendingPhoto = null;
       onboardingBusy = false;
+      onboardingInviteLocked = false;
+      onboardingInviteCodeValue = "";
+      onboardingInviteAlreadyApplied = false;
     };
 
     async function completeProfileOnboarding() {
@@ -4348,6 +4438,7 @@ window.triggerHeartPop = function(button) {
       const inviteInput = document.getElementById("onboarding-invite-code");
       const userErr = document.getElementById("onboarding-username-error");
       const inviteErr = document.getElementById("onboarding-invite-error");
+      const lockedErr = document.getElementById("onboarding-invite-locked-error");
       const status = document.getElementById("onboarding-status");
       const submit = document.getElementById("onboarding-submit-btn");
       const displayName = String(usernameInput?.value || "").trim();
@@ -4361,32 +4452,39 @@ window.triggerHeartPop = function(button) {
       if (status) status.textContent = "保存しています…";
       if (submit) submit.textContent = "保存中…";
       try {
-        const inviteCode = String(inviteInput?.value || "").trim().toUpperCase();
-        if (inviteCode && !userData.referredBy) {
+        const inviteCode = resolveOnboardingInviteCode();
+        if (inviteCode && inviteInput && onboardingInviteLocked) {
+          inviteInput.disabled = false;
+          inviteInput.readOnly = true;
+          inviteInput.value = inviteCode;
+        }
+        if (inviteCode && !userData.referredBy && !onboardingInviteAlreadyApplied) {
           if (status) status.textContent = "招待コードを確認中…";
           const result = await window.claimInviteBonus({ preventDefault() {} });
           if (!result?.ok && result?.reason !== "already-claimed") {
-            if (inviteErr) {
-              inviteErr.textContent = result?.reason === "not-found"
-                ? "招待コードが見つかりません"
-                : result?.reason === "self"
-                  ? "自分の招待コードは使用できません"
-                  : "招待コードを確認できませんでした";
+            const message = result?.reason === "not-found"
+              ? "招待コードが見つかりません"
+              : result?.reason === "self"
+                ? "自分の招待コードは使用できません"
+                : "招待コードを確認できませんでした";
+            if (onboardingInviteLocked) {
+              // URL由来でも無効なら手動修正できるよう解除
+              setOnboardingInviteMode({ locked: false, code: inviteCode, alreadyApplied: false });
+              if (inviteErr) inviteErr.textContent = message;
+            } else if (inviteErr) {
+              inviteErr.textContent = message;
             }
+            if (lockedErr) lockedErr.textContent = "";
             onboardingBusy = false;
             syncOnboardingSubmitEnabled();
             if (submit) submit.textContent = "✨ MyBias をはじめる";
             if (status) status.textContent = "";
             return;
           }
-          try { sessionStorage.removeItem(pendingInviteStorageKey); } catch (_) {}
-          try {
-            const url = new URL(location.href);
-            url.searchParams.delete("ref");
-            history.replaceState(history.state, "", url);
-          } catch (_) {}
+          clearPendingInviteCode();
+          onboardingInviteAlreadyApplied = true;
         } else {
-          try { sessionStorage.removeItem(pendingInviteStorageKey); } catch (_) {}
+          clearPendingInviteCode();
         }
 
         let photoURL = "";
