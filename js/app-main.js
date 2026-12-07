@@ -7834,6 +7834,7 @@ window.login = function() { if (typeof window.loginWithGoogle === "function") re
       if (!next || next === "すべて") return;
       const changed = next !== myCardsGroup;
       myCardsGroup = next;
+      _ownedRankingSelectedGroup = next;
       if (changed) {
         myCardsAlbum = defaultMyCardsAlbum(next);
         myCardsMember = "ALL";
@@ -21803,7 +21804,7 @@ window.buildAndDownloadCardPackZip = async function() {
     }
     function resolveOwnedCardGroup(cardId) {
       const id = String(cardId || "");
-      if (!id) return "ILLIT";
+      if (!id) return "";
       // 1) 所持時に保存したグループを最優先（カタログ未読込でも正しい）
       const details = (userData.myCardDetails || {})[id] || {};
       const fromDetails = normalizeOwnedGroupName(details.kpopGroup || details.group || "");
@@ -21822,21 +21823,38 @@ window.buildAndDownloadCardPackZip = async function() {
           meta.kpopGroup || meta.group || meta.groupId || meta.groupName || ""
         );
         if (fromMeta) return fromMeta;
-        // 静的カタログはグループ未設定＝ILLIT レガシー
-        if (meta.source === "binder-export" || meta.custom) {
-          return "ILLIT";
-        }
-        return "ILLIT";
+        const isLegacyIllitCard = ILLIT_CARD_ALBUMS.some((album) =>
+          (album.cards || []).some((card) => String(card.id) === id)
+        );
+        if (isLegacyIllitCard) return "ILLIT";
       }
-      return "ILLIT";
+      return "";
+    }
+    function isExplicitRankingTemplate(cardId) {
+      const id = String(cardId || "");
+      const details = (userData.myCardDetails || {})[id] || {};
+      const custom = (userData.customCards || []).find((card) => String(card?.id) === id);
+      const catalog = (catalogCardsCache || []).find((card) => String(card?.id) === id);
+      const candidates = [
+        custom,
+        catalog,
+        staticPackById.get(id),
+        findCardById(id)?.card
+      ].filter(Boolean);
+      if (candidates.some((card) => getCardImageSource(card) === "user")) return false;
+      return details.imageSource === "template"
+        || candidates.some((card) => card.imageSource === "template"
+          || card.systemSeed === true
+          || card.isSystemSeed === true);
     }
     function countOwnedCardsByGroup(map) {
       const source = map || userData.myCards || {};
       const totals = Object.create(null);
       Object.keys(source).forEach((cardId) => {
         const count = ownedCountFromStatus(source[cardId]);
-        if (count <= 0) return;
+        if (count <= 0 || isExplicitRankingTemplate(cardId)) return;
         const group = resolveOwnedCardGroup(cardId);
+        if (!group) return;
         totals[group] = (totals[group] || 0) + count;
       });
       return totals;
@@ -22075,6 +22093,10 @@ window.buildAndDownloadCardPackZip = async function() {
 
     let _collectionRankingCacheByGroup = Object.create(null);
     let _collectionRankingPromiseByGroup = Object.create(null);
+    let _ownedRankingSelectedGroup = window.getActiveKpopGroupFilter?.();
+    if (!_ownedRankingSelectedGroup || _ownedRankingSelectedGroup === "すべて") {
+      _ownedRankingSelectedGroup = myCardsGroup || window.getInitialKpopGroup?.() || "ILLIT";
+    }
     function invalidateOwnedRankingCache() {
       _collectionRankingCacheByGroup = Object.create(null);
       _collectionRankingPromiseByGroup = Object.create(null);
@@ -22087,8 +22109,8 @@ window.buildAndDownloadCardPackZip = async function() {
       const displayName = String(getMyDisplayName() || "ユーザー").slice(0, 80);
       const photoURL = String(getMyProfilePhoto() || "").slice(0, 2000);
       const isPublic = !!userData.collectionPublic;
-      const ownedCount = countOwnedCards(userData.myCards);
       const ownedByGroup = countOwnedCardsByGroup(userData.myCards);
+      const ownedCount = Object.values(ownedByGroup).reduce((total, count) => total + count, 0);
       const rankedGroups = Object.keys(ownedByGroup)
         .filter((group) => (ownedByGroup[group] || 0) > 0)
         .sort((a, b) => a.localeCompare(b, "ja"));
@@ -22198,22 +22220,14 @@ window.buildAndDownloadCardPackZip = async function() {
     function ownedCountForSelectedGroup(raw, selectedGroup) {
       const byGroup = raw && raw.ownedByGroup && typeof raw.ownedByGroup === "object" ? raw.ownedByGroup : null;
       if (byGroup) {
-        const direct = Math.max(0, Math.floor(Number(byGroup[selectedGroup]) || 0));
-        if (direct > 0) return direct;
-        // 正規化ゆれ（旧キー）も拾う
-        const keys = Object.keys(byGroup);
-        for (let i = 0; i < keys.length; i += 1) {
-          const key = keys[i];
+        let total = 0;
+        Object.keys(byGroup).forEach((key) => {
           const normalized = normalizeOwnedGroupName(key) || String(key || "").trim();
-          if (normalized === selectedGroup) {
-            return Math.max(0, Math.floor(Number(byGroup[key]) || 0));
+          if (normalized.toLocaleLowerCase() === String(selectedGroup).trim().toLocaleLowerCase()) {
+            total += Math.max(0, Math.floor(Number(byGroup[key]) || 0));
           }
-        }
-        return 0;
-      }
-      // グループ別メタ未移行の旧ドキュメントは、従来どおり ILLIT 集計として扱う
-      if (selectedGroup === "ILLIT") {
-        return Math.max(0, Math.floor(Number(raw?.ownedCount) || 0));
+        });
+        return total;
       }
       return 0;
     }
@@ -22276,16 +22290,15 @@ window.buildAndDownloadCardPackZip = async function() {
           const cards = Array.isArray(raw.cards) ? raw.cards : [];
           let ownedCount = 0;
           cards.forEach((card) => {
-            const cardGroup = normalizeOwnedGroupName(card?.group || card?.kpopGroup || "") || "ILLIT";
-            if (cardGroup !== selectedGroup) return;
+            if (card?.imageSource === "template" || card?.systemSeed === true || card?.isSystemSeed === true) return;
+            const cardGroup = normalizeOwnedGroupName(
+              card?.kpopGroup || card?.group || card?.groupName || card?.groupId || ""
+            );
+            if (!cardGroup || cardGroup.toLocaleLowerCase() !== String(selectedGroup).trim().toLocaleLowerCase()) return;
             const n = Math.max(0, Math.floor(Number(card?.count) || 0));
             if (n > 0) ownedCount += n;
             else if (card?.status === "owned" || card?.status === "trade") ownedCount += 1;
           });
-          // publicCollections にカード詳細が無くても、旧メタの合計を ILLIT にフォールバック
-          if (ownedCount <= 0 && selectedGroup === "ILLIT") {
-            ownedCount = Math.max(0, Math.floor(Number(raw.ownedCount) || 0));
-          }
           if (ownedCount <= 0) return;
           const profile = profileByUid[uid] || {
             displayName: "ユーザー",
@@ -22361,22 +22374,47 @@ window.buildAndDownloadCardPackZip = async function() {
       return _collectionRankingPromiseByGroup[groupId];
     }
 
-    function renderOwnedCardRanking(rows, group) {
+    function renderOwnedCardRanking(rows, group, loading = false) {
       const selectedGroup = window.normalizeKpopGroup?.(group) || group || myCardsGroup || "ILLIT";
       const hosts = [
         document.getElementById("mycards-owned-ranking"),
         document.getElementById("mycards-owned-ranking-share")
       ].filter(Boolean);
       if (!hosts.length) return;
+      const candidateGroups = [
+        ...(window.getFavoriteKpopGroups?.() || []),
+        ...(window.getKpopGroupChoices?.(selectedGroup) || window.KPOP_GROUPS || []),
+        ...Object.keys(countOwnedCardsByGroup()),
+        selectedGroup
+      ];
+      const groups = [];
+      const seenGroups = new Set();
+      candidateGroups.forEach((candidate) => {
+        const normalized = normalizeOwnedGroupName(candidate);
+        if (!normalized) return;
+        const key = normalized.toLocaleLowerCase();
+        if (seenGroups.has(key)) return;
+        seenGroups.add(key);
+        groups.push(normalized);
+      });
+      const tabsHtml = `<div class="flex gap-1.5 overflow-x-auto pb-1" role="tablist" aria-label="グループ別ランキング">${groups.map((item) => {
+        const isSelected = item.toLocaleLowerCase() === selectedGroup.toLocaleLowerCase();
+        return `<button type="button" role="tab" aria-selected="${isSelected}" aria-pressed="${isSelected}" data-ranking-group="${escapeHtml(item)}" onclick="window.setOwnedCardRankingGroup && window.setOwnedCardRankingGroup(this.dataset.rankingGroup)" class="shrink-0 rounded-full px-3 py-1.5 text-[10px] font-bold transition ${isSelected ? "bg-pink-500 text-white shadow-sm" : "bg-white/75 text-gray-600 hover:bg-pink-50"}">${escapeHtml(item)}</button>`;
+      }).join("")}</div>`;
+      document.querySelectorAll("[data-owned-ranking-tabs]").forEach((el) => { el.innerHTML = tabsHtml; });
       document.querySelectorAll("[data-owned-ranking-title]").forEach((el) => {
         el.textContent = `${selectedGroup} 所持トレカ数ランキング`;
       });
-      const list = Array.isArray(rows) ? rows.slice(0, 20) : [];
       const myUid = currentUser?.uid || "";
-      const html = !list.length
-        ? `<div class="text-[11px] text-gray-500 text-center py-3">${escapeHtml(selectedGroup)} のランキングはまだありません。<br>このグループの所持を登録すると反映されます。</div>`
-        : `<ol class="space-y-1.5">${list.map((row, index) => {
-          const rank = index + 1;
+      const rankedRows = Array.isArray(rows) ? rows.slice(0, 40) : [];
+      const visibleRows = rankedRows.slice(0, 20).map((row, index) => ({ row, rank: index + 1 }));
+      const myRankedIndex = myUid ? rankedRows.findIndex((row) => row.uid === myUid) : -1;
+      if (myRankedIndex >= 20) visibleRows.push({ row: rankedRows[myRankedIndex], rank: myRankedIndex + 1 });
+      const html = loading
+        ? `<div class="text-[11px] text-gray-500 text-center py-3">ランキングを読み込み中...</div>`
+        : !rankedRows.length
+        ? `<div class="text-[11px] text-gray-500 text-center py-3">まだこの ${escapeHtml(selectedGroup)} のトレカ登録者がいません。</div>`
+        : `<ol class="space-y-1.5">${visibleRows.map(({ row, rank }) => {
           const isMe = myUid && row.uid === myUid;
           const photo = row.photoURL
             ? `<img src="${escapeHtml(row.photoURL)}" alt="" class="w-8 h-8 rounded-full object-cover border border-white shadow-sm" onerror="this.remove()">`
@@ -22396,8 +22434,19 @@ window.buildAndDownloadCardPackZip = async function() {
       hosts.forEach((host) => { host.innerHTML = html; });
     }
 
+    window.setOwnedCardRankingGroup = function(group) {
+      const selectedGroup = normalizeOwnedGroupName(group);
+      if (!selectedGroup) return;
+      _ownedRankingSelectedGroup = selectedGroup;
+      renderOwnedCardRanking([], selectedGroup, true);
+      return loadCollectionRankings(selectedGroup, true).then((rows) => {
+        renderOwnedCardRanking(rows, selectedGroup);
+      });
+    };
     window.refreshOwnedCardRanking = async function(force = false, group) {
-      const selectedGroup = window.normalizeKpopGroup?.(group) || group || myCardsGroup || "ILLIT";
+      const selectedGroup = normalizeOwnedGroupName(group || _ownedRankingSelectedGroup || myCardsGroup)
+        || myCardsGroup || window.getInitialKpopGroup?.() || "ILLIT";
+      _ownedRankingSelectedGroup = selectedGroup;
       try {
         await Promise.all([
           typeof ensureCatalogCardsLoaded === "function" ? ensureCatalogCardsLoaded() : Promise.resolve(),

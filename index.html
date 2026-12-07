@@ -2479,6 +2479,7 @@ html.kp-ptr-pulling body {
             <h3 class="text-[12px] font-extrabold text-gray-800" data-owned-ranking-title>所持トレカ数ランキング</h3>
             <button type="button" class="text-[10px] font-bold text-[#DE587C]" onclick="window.refreshOwnedCardRanking && window.refreshOwnedCardRanking(true)" data-i18n="binder.refresh">更新</button>
           </div>
+          <div data-owned-ranking-tabs class="mb-2"></div>
           <div id="mycards-owned-ranking" class="mycards-ranking-list"><div class="text-[11px] text-gray-500 text-center py-3" data-i18n="common.loading">読み込み中...</div></div>
         </section>
         <div id="mycards-list" class="space-y-2"></div>
@@ -2498,6 +2499,7 @@ html.kp-ptr-pulling body {
             <h3 class="text-[12px] font-extrabold text-gray-800" data-owned-ranking-title>所持トレカ数ランキング</h3>
             <button type="button" class="text-[10px] font-bold text-[#DE587C]" onclick="window.refreshOwnedCardRanking && window.refreshOwnedCardRanking(true)" data-i18n="binder.refresh">更新</button>
           </div>
+          <div data-owned-ranking-tabs class="mb-2"></div>
           <div id="mycards-owned-ranking-share" class="mycards-ranking-list"><div class="text-[11px] text-gray-500 text-center py-3" data-i18n="common.loading">読み込み中...</div></div>
         </section>
       <div id="mycards-pie-charts" class="mt-3"></div>
@@ -4277,7 +4279,7 @@ html.kp-ptr-pulling body {
   <script src="./js/itunes-albums.js?v=20261207-remove-h2h-0524-0526"></script>
   <script src="./js/listing-persist.js?v=20261206-listing-points"></script>
   <script src="./js/ai-support.js?v=20261207-mypage-no-emoji"></script>
-  <script type="module" src="./js/app-main.js?v=20261207-group-specific-empty-listings"></script>
+  <script type="module" src="./js/app-main.js?v=20261207-per-group-card-ranking-v2"></script>
   <script type="module" src="./js/guest-login-screen.js?v=20261206-splash-suck"></script>
 
   <div id="xlogin-help-modal" class="hidden fixed inset-0 z-[10040] modal-backdrop items-end sm:items-center justify-center p-3" style="padding-top: max(12px, env(safe-area-inset-top)); padding-bottom: max(12px, env(safe-area-inset-bottom));" onclick="if(event.target===this) closeGoogleLoginHelp()">
