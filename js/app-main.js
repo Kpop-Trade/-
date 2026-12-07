@@ -19187,24 +19187,65 @@ window.buildAndDownloadCardPackZip = async function() {
     async function resolveAdminCardPhotoUrl(card) {
       const id = String(card?.id || "");
       if (!id) return "";
-      let dataUrl = cardPhotoCache[id] || card?.photoUrl || "";
+      const normalize = (raw) => {
+        if (!raw || typeof raw !== "string") return "";
+        const cleared = (typeof toClearCardPhotoUrl === "function" ? toClearCardPhotoUrl(raw) : raw) || raw;
+        return (typeof normalizeCardPhotoSrc === "function" ? normalizeCardPhotoSrc(cleared) : cleared) || cleared || "";
+      };
+
+      let dataUrl = normalize(cardPhotoCache[id])
+        || normalize(card?.photoUrl)
+        || normalize(card?.cleanPhoto)
+        || normalize(card?.clean)
+        || normalize(card?.image)
+        || normalize(card?.photo)
+        || normalize(card?.img);
+
+      if (!dataUrl && typeof getCardPhoto === "function") {
+        try { dataUrl = normalize(getCardPhoto(id)); } catch (_) {}
+      }
       if (!dataUrl && typeof idbGet === "function") {
-        try { dataUrl = await idbGet("photo_" + id) || ""; } catch (_) {}
+        try { dataUrl = normalize(await idbGet("photo_" + id)); } catch (_) {}
       }
       if (!dataUrl) {
         try {
           const snap = await _safeAdminGetDoc2(doc(db, "cardPhotos", id));
           if (snap.exists()) {
             const d = snap.data() || {};
-            dataUrl = d.data || d.photo || "";
-            if (dataUrl) {
-              cardPhotoCache[id] = dataUrl;
-              if (typeof idbSet === "function") {
-                try { await idbSet("photo_" + id, dataUrl); } catch (_) {}
-              }
-            }
+            dataUrl = normalize(d.data || d.photo || d.photoUrl || "");
           }
         } catch (_) {}
+      }
+      if (!dataUrl) {
+        try {
+          const snap = await _safeAdminGetDoc2(doc(db, "cardPhotosClean", id));
+          if (snap.exists()) {
+            const d = snap.data() || {};
+            dataUrl = normalize(d.data || d.photo || d.photoUrl || "");
+          }
+        } catch (_) {}
+      }
+      if (!dataUrl) {
+        const fromStatic = (typeof staticPackById !== "undefined" && staticPackById?.get)
+          ? staticPackById.get(id)
+          : ((Array.isArray(staticPackCards) ? staticPackCards : []).find((c) => c && String(c.id) === id) || null);
+        if (fromStatic) {
+          dataUrl = normalize(
+            fromStatic.cleanPhoto
+            || fromStatic.photoUrl
+            || fromStatic.image
+            || fromStatic.photo
+            || fromStatic.img
+            || ("./clean/" + id + ".jpg")
+          );
+        }
+      }
+
+      if (dataUrl) {
+        cardPhotoCache[id] = dataUrl;
+        if (typeof idbSet === "function" && dataUrl.startsWith("data:image/")) {
+          try { await idbSet("photo_" + id, dataUrl); } catch (_) {}
+        }
       }
       return typeof dataUrl === "string" ? dataUrl : "";
     }
@@ -19413,10 +19454,16 @@ window.buildAndDownloadCardPackZip = async function() {
         } catch (e) {
           console.warn("ensureCatalogCardsLoaded", e);
         }
+        try {
+          if (typeof ensureCardPhotosLoaded === "function") await ensureCardPhotosLoaded();
+          else if (typeof loadStaticCardPack === "function") await loadStaticCardPack();
+        } catch (e) {
+          console.warn("ensureCardPhotosLoaded", e);
+        }
 
         // Firestoreから直接取り直す（キャッシュ欠落対策）
         let list = (catalogCardsCache || []).slice();
-    // GitHubパック優先のためFirestore全件再取得をスキップ
+    // GitHubパック優先のためfirestore全件再取得をスキップ
 
         if (!list.length) {
           showToast("カタログに登録されたカードがありません", "info");
@@ -19672,27 +19719,44 @@ window.buildAndDownloadCardPackZip = async function() {
         try {
           await ensureCatalogCardsLoaded(true);
         } catch (e) { console.warn(e); }
+        // mycards と同じ写真ソース（静的パック ./clean|cards + cache）を温める
+        try {
+          if (typeof ensureCardPhotosLoaded === "function") await ensureCardPhotosLoaded();
+          else if (typeof loadStaticCardPack === "function") await loadStaticCardPack();
+        } catch (e) { console.warn("ensureCardPhotosLoaded", e); }
 
-        // Firestoreから直接取り直し
+        // Firestoreから直接取り直し（写真は cardPhotos / clean / 静的パックから解決）
         let list = (catalogCardsCache || []).slice();
         try {
           const snap = await _safeAdminGetDocs2(collection(db, "cardCatalog"));
-          list = snap.docs.map(d => {
-            const data = d.data() || {};
-            return {
-              id: d.id,
-              albumId: data.albumId || "other",
-              name: data.name || "",
-              member: data.member || "",
-              admin: true
-            };
-          });
-          catalogCardsCache = list.filter(c => c.name);
-          catalogCardsLoaded = true;
+          if (snap && Array.isArray(snap.docs) && snap.docs.length) {
+            list = snap.docs.map((d) => {
+              const data = d.data() || {};
+              const id = d.id;
+              const fromStatic = (typeof staticPackById !== "undefined" && staticPackById?.get)
+                ? staticPackById.get(String(id))
+                : null;
+              const staticPhoto = fromStatic
+                ? (fromStatic.cleanPhoto || fromStatic.photoUrl || fromStatic.image || fromStatic.photo || fromStatic.img || "")
+                : "";
+              return {
+                id,
+                albumId: data.albumId || (fromStatic && fromStatic.albumId) || "other",
+                name: data.name || (fromStatic && fromStatic.name) || "",
+                member: data.member || (fromStatic && fromStatic.member) || "",
+                photoUrl: data.photoUrl || data.photo || data.image || data.cleanPhoto || staticPhoto || cardPhotoCache[id] || "",
+                admin: true
+              };
+            });
+            catalogCardsCache = list.filter((c) => c.name);
+            catalogCardsLoaded = true;
+          }
         } catch (e) {
           console.warn("cardCatalog refresh", e);
-          showToast("カタログの取得に失敗しました", "error");
-          return;
+          if (!list.length) {
+            showToast("カタログの取得に失敗しました", "error");
+            return;
+          }
         }
 
         if (!list.length) {
@@ -19712,30 +19776,11 @@ window.buildAndDownloadCardPackZip = async function() {
 
         showToast("写真を読み込み中... (0/" + list.length + ")", "info");
 
-        // 写真データを揃える（dataURL / http(s) / 相対パス いずれも可）
+        // 写真データを揃える（cache / getCardPhoto / idb / cardPhotos / cardPhotosClean / 静的パック）
         const withPhoto = [];
         for (let i = 0; i < list.length; i++) {
           const c = list[i];
-          let dataUrl = cardPhotoCache[c.id] || c.photoUrl || null;
-          if (!dataUrl) {
-            try {
-              const cached = typeof idbGet === "function" ? await idbGet("photo_" + c.id) : null;
-              if (cached) dataUrl = cached;
-            } catch (_) {}
-          }
-          if (!dataUrl) {
-            try {
-              const snap = await _safeAdminGetDoc2(doc(db, "cardPhotos", c.id));
-              if (snap.exists()) {
-                const d = snap.data();
-                dataUrl = d.data || d.photo || null;
-                if (dataUrl) {
-                  cardPhotoCache[c.id] = dataUrl;
-                  if (typeof idbSet === "function") await idbSet("photo_" + c.id, dataUrl);
-                }
-              }
-            } catch (_) {}
-          }
+          const dataUrl = await resolveAdminCardPhotoUrl(c);
           if (dataUrl && typeof dataUrl === "string") {
             withPhoto.push({ card: c, dataUrl });
           }
@@ -19746,26 +19791,41 @@ window.buildAndDownloadCardPackZip = async function() {
         }
 
         if (withPhoto.length < 2) {
-          showToast(`比較できる写真付きカードが足りません（写真あり ${withPhoto.length} / カタログ ${list.length}）`, "info");
+          showToast(
+            `比較できるトレカがありません（写真あり ${withPhoto.length} / カタログ ${list.length}）。静的パックまたは cardPhotos を確認してください。`,
+            "error"
+          );
           return;
         }
 
         showToast("ハッシュ計算中... (0/" + withPhoto.length + ")", "info");
         const hashed = [];
+        let hashFail = 0;
         for (let i = 0; i < withPhoto.length; i++) {
           const item = withPhoto[i];
           try {
             const hash = await computeImageAHash(item.dataUrl);
             if (hash && hash.aHash && hash.dHash) {
               hashed.push({ card: item.card, hash, dataUrl: item.dataUrl });
+            } else {
+              hashFail += 1;
             }
           } catch (e) {
+            hashFail += 1;
             console.warn("hash fail", item.card.id, e);
           }
           if (i % 5 === 0) {
             showToast("ハッシュ計算中... (" + (i + 1) + "/" + withPhoto.length + ")", "info");
             await new Promise(r => setTimeout(r, 0));
           }
+        }
+
+        if (hashed.length < 2) {
+          showToast(
+            `比較できるトレカがありません（写真 ${withPhoto.length} / ハッシュ成功 ${hashed.length} / 失敗 ${hashFail}）。画像パスやCORSを確認してください。`,
+            "error"
+          );
+          return;
         }
 
         // 超厳格: aHash・dHash ともに完全一致のみ同一とみなす
