@@ -20165,16 +20165,25 @@ window.buildAndDownloadCardPackZip = async function() {
           deleteDoc(doc(db, "collectionGroupRankings", sanitizeRankingGroupId(group), "entries", uid)).catch(() => {})
         );
 
-        await Promise.all([
-          setDoc(doc(db, "collectionRankings", uid), {
-            ...basePayload,
-            ownedCount,
+        // 既存ルール互換の基本フィールドを先に保存（本番ルール未更新でも壊れない）
+        await setDoc(doc(db, "collectionRankings", uid), {
+          ...basePayload,
+          ownedCount
+        }, { merge: true });
+        try {
+          await setDoc(doc(db, "collectionRankings", uid), {
             ownedByGroup,
-            rankedGroups
-          }, { merge: true }),
-          ...groupWrites,
-          ...groupDeletes
-        ]);
+            rankedGroups,
+            updatedAt: serverTimestamp()
+          }, { merge: true });
+        } catch (metaError) {
+          console.warn("ownedByGroup ranking meta sync skipped:", metaError?.code || metaError);
+        }
+        try {
+          await Promise.all([...groupWrites, ...groupDeletes]);
+        } catch (groupError) {
+          console.warn("group ranking sync skipped:", groupError?.code || groupError);
+        }
       } catch (error) {
         console.warn("owned card ranking sync skipped:", error?.code || error);
       }
@@ -20215,29 +20224,75 @@ window.buildAndDownloadCardPackZip = async function() {
               group: String(raw.group || selectedGroup)
             });
           });
-          // グループ別データがまだ無い場合は旧コレクションから同グループ件数でフォールバック
+          // グループ別データがまだ無い場合は publicCollections / 旧メタから同グループ件数でフォールバック
           if (!rows.length) {
-            const legacySnap = await getDocs(query(
-              collection(db, "collectionRankings"),
-              orderBy("ownedCount", "desc"),
-              limit(80)
-            ));
-            legacySnap.forEach((docSnap) => {
-              const raw = docSnap.data() || {};
-              const byGroup = raw.ownedByGroup && typeof raw.ownedByGroup === "object" ? raw.ownedByGroup : null;
-              const ownedCount = byGroup
-                ? Math.max(0, Math.floor(Number(byGroup[selectedGroup]) || 0))
-                : 0;
-              if (ownedCount <= 0) return;
-              rows.push({
-                uid: String(raw.uid || docSnap.id),
-                displayName: String(raw.displayName || "ユーザー").slice(0, 80),
-                photoURL: String(raw.photoURL || ""),
-                ownedCount,
-                public: raw.public !== false,
-                group: selectedGroup
+            const profileByUid = Object.create(null);
+            try {
+              const legacySnap = await getDocs(query(
+                collection(db, "collectionRankings"),
+                orderBy("ownedCount", "desc"),
+                limit(80)
+              ));
+              legacySnap.forEach((docSnap) => {
+                const raw = docSnap.data() || {};
+                const uid = String(raw.uid || docSnap.id);
+                profileByUid[uid] = {
+                  displayName: String(raw.displayName || "ユーザー").slice(0, 80),
+                  photoURL: String(raw.photoURL || ""),
+                  ownedByGroup: raw.ownedByGroup && typeof raw.ownedByGroup === "object" ? raw.ownedByGroup : null,
+                  public: raw.public !== false
+                };
+                const byGroup = profileByUid[uid].ownedByGroup;
+                const ownedCount = byGroup
+                  ? Math.max(0, Math.floor(Number(byGroup[selectedGroup]) || 0))
+                  : 0;
+                if (ownedCount <= 0 || profileByUid[uid].public === false) return;
+                rows.push({
+                  uid,
+                  displayName: profileByUid[uid].displayName,
+                  photoURL: profileByUid[uid].photoURL,
+                  ownedCount,
+                  public: true,
+                  group: selectedGroup
+                });
               });
-            });
+            } catch (_) {}
+
+            if (!rows.length) {
+              try {
+                const publicSnap = await getDocs(query(
+                  collection(db, "publicCollections"),
+                  orderBy("ownedCount", "desc"),
+                  limit(80)
+                ));
+                publicSnap.forEach((docSnap) => {
+                  const raw = docSnap.data() || {};
+                  if (raw.public === false) return;
+                  const uid = String(raw.uid || docSnap.id);
+                  const cards = Array.isArray(raw.cards) ? raw.cards : [];
+                  let ownedCount = 0;
+                  cards.forEach((card) => {
+                    const cardGroup = window.normalizeKpopGroup?.(card?.group || card?.kpopGroup || "ILLIT")
+                      || String(card?.group || card?.kpopGroup || "ILLIT").trim()
+                      || "ILLIT";
+                    if (cardGroup !== selectedGroup) return;
+                    const n = Math.max(0, Math.floor(Number(card?.count) || 0));
+                    if (n > 0) ownedCount += n;
+                    else if (card?.status === "owned" || card?.status === "trade") ownedCount += 1;
+                  });
+                  if (ownedCount <= 0) return;
+                  const profile = profileByUid[uid] || {};
+                  rows.push({
+                    uid,
+                    displayName: String(profile.displayName || "ユーザー").slice(0, 80),
+                    photoURL: String(profile.photoURL || ""),
+                    ownedCount,
+                    public: true,
+                    group: selectedGroup
+                  });
+                });
+              } catch (_) {}
+            }
             rows.sort((a, b) => b.ownedCount - a.ownedCount || a.displayName.localeCompare(b.displayName, "ja"));
           }
           _collectionRankingCacheByGroup[groupId] = rows;
