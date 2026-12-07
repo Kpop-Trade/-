@@ -19111,6 +19111,95 @@ window.buildAndDownloadCardPackZip = async function() {
       }
     };
 
+    const _safeAdminGetDocs2 = async (q) => {
+      try {
+        return await getDocs(q);
+      } catch (err) {
+        console.warn("Admin2 getDocs fallback:", err && err.message ? err.message : err);
+        return { docs: [], size: 0, empty: true, forEach: () => {} };
+      }
+    };
+    const _safeAdminGetDoc2 = async (r) => {
+      try {
+        return await getDoc(r);
+      } catch (err) {
+        console.warn("Admin2 getDoc fallback:", err && err.message ? err.message : err);
+        return { exists: () => false, data: () => ({}), id: r && r.id ? r.id : "" };
+      }
+    };
+    const _safeAdminGetCount2 = async (q) => {
+      try {
+        return await getCountFromServer(q);
+      } catch (err) {
+        console.warn("Admin2 getCount fallback:", err && err.message ? err.message : err);
+        return { data: () => ({ count: 0 }) };
+      }
+    };
+
+    /** Resolve a catalog card image to a loadable src (dataURL / http / relative path). */
+    async function resolveCatalogCardPhotoSrc(card) {
+      if (!card || !card.id) return null;
+      const id = String(card.id);
+      const trySrc = (raw) => {
+        if (!raw || typeof raw !== "string") return null;
+        const cleared = (typeof toClearCardPhotoUrl === "function" ? toClearCardPhotoUrl(raw) : raw) || raw;
+        return (typeof normalizeCardPhotoSrc === "function" ? normalizeCardPhotoSrc(cleared) : cleared) || cleared;
+      };
+
+      let src = trySrc(cardPhotoCache[id])
+        || trySrc(card.photoUrl)
+        || trySrc(card.cleanPhoto)
+        || trySrc(card.clean)
+        || trySrc(card.image)
+        || trySrc(card.photo)
+        || trySrc(card.img)
+        || null;
+
+      if (!src && typeof getCardPhoto === "function") {
+        try { src = trySrc(getCardPhoto(id)); } catch (_) {}
+      }
+      if (!src) {
+        try {
+          const cached = typeof idbGet === "function" ? await idbGet("photo_" + id) : null;
+          src = trySrc(cached);
+        } catch (_) {}
+      }
+      if (!src) {
+        try {
+          const snap = await _safeAdminGetDoc2(doc(db, "cardPhotos", id));
+          if (snap.exists()) {
+            const d = snap.data() || {};
+            src = trySrc(d.data || d.photo || d.photoUrl || null);
+          }
+        } catch (_) {}
+      }
+      if (!src) {
+        try {
+          const snap = await _safeAdminGetDoc2(doc(db, "cardPhotosClean", id));
+          if (snap.exists()) {
+            const d = snap.data() || {};
+            src = trySrc(d.data || d.photo || d.photoUrl || null);
+          }
+        } catch (_) {}
+      }
+      if (!src) {
+        // Only invent static paths when this id is known to the GitHub pack
+        const inStatic = (typeof staticPackById !== "undefined" && staticPackById.get)
+          ? staticPackById.get(id)
+          : null;
+        if (inStatic) {
+          src = trySrc(inStatic.cleanPhoto || inStatic.photoUrl || inStatic.image || inStatic.photo || ("./clean/" + id + ".jpg"));
+        }
+      }
+      if (src) {
+        cardPhotoCache[id] = src;
+        if (typeof idbSet === "function" && src.startsWith("data:image/")) {
+          try { await idbSet("photo_" + id, src); } catch (_) {}
+        }
+      }
+      return src;
+    }
+
     /** 全く同じIDの重複を検出して削除（キャッシュ内の重複 + 静的パックとIDが衝突する管理者登録分） */
     window.adminDeduplicateExactIds = async function() {
       try {
@@ -19157,30 +19246,6 @@ window.buildAndDownloadCardPackZip = async function() {
           (a.cards || []).forEach(c => { if (c && c.id) staticOrBaseIds.add(String(c.id)); });
         });
         list.forEach(c => {
-    const _safeAdminGetDocs2 = async (q) => {
-      try {
-        return await getDocs(q);
-      } catch (err) {
-        console.warn("Admin2 getDocs fallback:", err && err.message ? err.message : err);
-        return { docs: [], size: 0, empty: true, forEach: () => {} };
-      }
-    };
-    const _safeAdminGetDoc2 = async (r) => {
-      try {
-        return await getDoc(r);
-      } catch (err) {
-        console.warn("Admin2 getDoc fallback:", err && err.message ? err.message : err);
-        return { exists: () => false, data: () => ({}), id: r && r.id ? r.id : "" };
-      }
-    };
-    const _safeAdminGetCount2 = async (q) => {
-      try {
-        return await getCountFromServer(q);
-      } catch (err) {
-        console.warn("Admin2 getCount fallback:", err && err.message ? err.message : err);
-        return { data: () => ({ count: 0 }) };
-      }
-    };
           if (c && c.id && staticOrBaseIds.has(String(c.id))) toDeleteMap.set(c.id, c);
         });
 
@@ -19433,27 +19498,46 @@ window.buildAndDownloadCardPackZip = async function() {
         try {
           await ensureCatalogCardsLoaded(true);
         } catch (e) { console.warn(e); }
+        // Photos for mycards / static pack live in catalog.json + ./clean|cards/, not loadCardPhotos
+        // (that helper was never defined). Warm the same sources dedupe must hash.
+        try {
+          if (typeof ensureCardPhotosLoaded === "function") await ensureCardPhotosLoaded();
+          else if (typeof loadStaticCardPack === "function") await loadStaticCardPack();
+        } catch (e) { console.warn("ensureCardPhotosLoaded", e); }
 
-        // Firestoreから直接取り直し
+        // Firestoreから直接取り直し（メタのみ。写真は別コレクション／静的パック）
         let list = (catalogCardsCache || []).slice();
         try {
           const snap = await _safeAdminGetDocs2(collection(db, "cardCatalog"));
-          list = snap.docs.map(d => {
-            const data = d.data() || {};
-            return {
-              id: d.id,
-              albumId: data.albumId || "other",
-              name: data.name || "",
-              member: data.member || "",
-              admin: true
-            };
-          });
-          catalogCardsCache = list.filter(c => c.name);
-          catalogCardsLoaded = true;
+          if (snap && Array.isArray(snap.docs) && snap.docs.length) {
+            list = snap.docs.map(d => {
+              const data = d.data() || {};
+              const id = d.id;
+              const fromStatic = (typeof staticPackById !== "undefined" && staticPackById.get)
+                ? staticPackById.get(String(id))
+                : null;
+              const cachedPhoto = cardPhotoCache[id] || "";
+              const staticPhoto = fromStatic
+                ? (fromStatic.cleanPhoto || fromStatic.photoUrl || fromStatic.image || fromStatic.photo || fromStatic.img || "")
+                : "";
+              return {
+                id,
+                albumId: data.albumId || (fromStatic && fromStatic.albumId) || "other",
+                name: data.name || (fromStatic && fromStatic.name) || "",
+                member: data.member || (fromStatic && fromStatic.member) || "",
+                photoUrl: data.photoUrl || data.photo || data.image || data.cleanPhoto || staticPhoto || cachedPhoto || "",
+                admin: true
+              };
+            });
+            catalogCardsCache = list.filter(c => c.name);
+            catalogCardsLoaded = true;
+          }
         } catch (e) {
           console.warn("cardCatalog refresh", e);
-          /* alert hidden */ console.log("カタログの取得に失敗しました。\n" + (e && (e.code || e.message) ? (e.code || e.message) : e));
-          return;
+          if (!list.length) {
+            /* alert hidden */ console.log("カタログの取得に失敗しました。\n" + (e && (e.code || e.message) ? (e.code || e.message) : e));
+            return;
+          }
         }
 
         if (!list.length) {
@@ -19473,30 +19557,11 @@ window.buildAndDownloadCardPackZip = async function() {
 
         showToast("写真を読み込み中... (0/" + list.length + ")", "info");
 
-        // 写真データを揃える（dataURL / http(s) / 相対パス いずれも可）
+        // 写真データを揃える（cache / getCardPhoto / idb / cardPhotos / cardPhotosClean / ./cards|clean）
         const withPhoto = [];
         for (let i = 0; i < list.length; i++) {
           const c = list[i];
-          let dataUrl = cardPhotoCache[c.id] || c.photoUrl || null;
-          if (!dataUrl) {
-            try {
-              const cached = typeof idbGet === "function" ? await idbGet("photo_" + c.id) : null;
-              if (cached) dataUrl = cached;
-            } catch (_) {}
-          }
-          if (!dataUrl) {
-            try {
-              const snap = await _safeAdminGetDoc2(doc(db, "cardPhotos", c.id));
-              if (snap.exists()) {
-                const d = snap.data();
-                dataUrl = d.data || d.photo || null;
-                if (dataUrl) {
-                  cardPhotoCache[c.id] = dataUrl;
-                  if (typeof idbSet === "function") await idbSet("photo_" + c.id, dataUrl);
-                }
-              }
-            } catch (_) {}
-          }
+          const dataUrl = await resolveCatalogCardPhotoSrc(c);
           if (dataUrl && typeof dataUrl === "string") {
             withPhoto.push({ card: c, dataUrl });
           }
