@@ -15357,6 +15357,19 @@ window.openAzukariApp = function() {
     const CARD_FEAT_VERSION = 4;
     const CARD_CANDIDATE_TOP_K = 8;
 
+    function setAiSearchStatus(message, loading = true) {
+      ["similar-cards-suggest", "mycards-image-search-result"].forEach((id) => {
+        const element = document.getElementById(id);
+        if (element) window.kpSetLoadingStatus(element, message, loading);
+      });
+    }
+
+    function isValidDinoVector(vector) {
+      return Array.isArray(vector)
+        && vector.length === 768
+        && vector.every(Number.isFinite);
+    }
+
     function _cosineVec(a, b) {
       if (!a || !b || a.length !== b.length) return 0;
       let dot = 0, na = 0, nb = 0;
@@ -15843,7 +15856,10 @@ window.openAzukariApp = function() {
             console.warn("binder cardVectors load skipped:", error?.code || error);
           }
           Object.assign(base, _aiRuntimeVectors);
-          return Object.keys(base).length > 0 ? base : null;
+          const valid = Object.fromEntries(
+            Object.entries(base).filter(([, vector]) => isValidDinoVector(vector))
+          );
+          return Object.keys(valid).length > 0 ? valid : null;
         })();
       }
       return _aiCardVectorsPromise;
@@ -16639,7 +16655,7 @@ window.openAzukariApp = function() {
     function poolImageEmbedding(out) {
       if (!out) return null;
       const data = out.data || out;
-      if (!data || !data.length) return null;
+      if (!data || !Number.isSafeInteger(data.length) || !data.length) return null;
       const dims = out.dims;
       let seq = 0;
       let dim = 0;
@@ -16658,16 +16674,21 @@ window.openAzukariApp = function() {
           for (let i = 0; i < dim; i++) vec[i] += data[off + i];
         }
         for (let i = 0; i < dim; i++) vec[i] /= seq;
-      } else if (data.length > 0 && data.length <= 4096) {
+      } else if (data.length === 768) {
         vec = Float32Array.from(data);
       } else {
         return null;
       }
+      if (vec.length !== 768) return null;
       let norm = 0;
       for (let i = 0; i < vec.length; i++) norm += vec[i] * vec[i];
-      norm = Math.sqrt(norm) || 1;
+      norm = Math.sqrt(norm);
+      if (!Number.isFinite(norm) || norm <= 0) return null;
       const arr = new Array(vec.length);
-      for (let i = 0; i < vec.length; i++) arr[i] = vec[i] / norm;
+      for (let i = 0; i < vec.length; i++) {
+        arr[i] = vec[i] / norm;
+        if (!Number.isFinite(arr[i])) return null;
+      }
       return arr;
     }
 
@@ -16676,10 +16697,11 @@ window.openAzukariApp = function() {
       const extractor = await getAiClipExtractor();
       const vectors = [];
       for (let index = 0; index < views.length; index++) {
+        setAiSearchStatus(`🧠 画像の特徴を解析中…（${index + 1}/${views.length}）`);
         const view = views[index];
         const output = await extractor(view, { pooling: "mean", normalize: true });
         const vector = poolImageEmbedding(output);
-        if (vector && vector.every(Number.isFinite)) vectors.push(vector);
+        if (isValidDinoVector(vector)) vectors.push(vector);
         if (!includeAlternateViews) break;
       }
       return vectors;
@@ -16796,16 +16818,23 @@ window.openAzukariApp = function() {
       return new Promise((resolve) => {
         const img = new Image();
         img.onload = () => {
-          const src = isolateCardSource(img);
-          const w = src.naturalWidth || src.width;
-          const h = src.naturalHeight || src.height;
-          const maxSide = 768;
-          const scale = Math.min(1, maxSide / Math.max(w, h, 1));
-          const tight = document.createElement("canvas");
-          tight.width = Math.max(1, Math.round(w * scale));
-          tight.height = Math.max(1, Math.round(h * scale));
-          tight.getContext("2d").drawImage(src, 0, 0, tight.width, tight.height);
-          resolve([tight.toDataURL("image/jpeg", 0.92), paintSquareView(src, "crop")]);
+          try {
+            const src = isolateCardSource(img);
+            const w = src.naturalWidth || src.width;
+            const h = src.naturalHeight || src.height;
+            const maxSide = 768;
+            const scale = Math.min(1, maxSide / Math.max(w, h, 1));
+            const tight = document.createElement("canvas");
+            tight.width = Math.max(1, Math.round(w * scale));
+            tight.height = Math.max(1, Math.round(h * scale));
+            const context = tight.getContext("2d");
+            if (!context) throw new Error("画像処理用Canvasを初期化できません");
+            context.drawImage(src, 0, 0, tight.width, tight.height);
+            resolve([tight.toDataURL("image/jpeg", 0.92), paintSquareView(src, "crop")]);
+          } catch (error) {
+            console.warn("AI image preprocessing fallback:", error);
+            resolve([dataUrl]);
+          }
         };
         img.onerror = () => resolve([dataUrl]);
         img.src = dataUrl;
@@ -16831,7 +16860,8 @@ window.openAzukariApp = function() {
         return null;
       }
     }
-    async function _findSimilarCardsWithAIRaw(dataUrl) {
+    async function _findSimilarCardsWithAIRaw(dataUrl, precomputedVectors = null) {
+      setAiSearchStatus("🔍 トレカデータベースを読み込み中…");
       if (typeof loadStaticCardPack === "function") {
         try { await loadStaticCardPack(); } catch (_) {}
       }
@@ -16840,18 +16870,27 @@ window.openAzukariApp = function() {
       }
       const firestoreCards = await ensureAiFirestoreCardsLoaded();
       const vecMap = await getAiCardVectors();
-      if (!vecMap || !Object.keys(vecMap).length) return null;
-      const resEl = document.getElementById("mycards-image-search-result");
-      if (resEl) window.kpSetLoadingStatus(resEl, "🤖 AIモデル準備＆解析中（初回のみ数秒）...", true);
-      const extractor = await getAiClipExtractor();
-      const views = await cardQueryViews(dataUrl);
-      const qVecs = [];
-      for (const view of views) {
-        const out = await extractor(view, { pooling: "mean", normalize: true });
-        const qVec = poolImageEmbedding(out);
-        if (qVec && qVec.length) qVecs.push(qVec);
+      const vectorCount = vecMap ? Object.keys(vecMap).length : 0;
+      if (!vectorCount) {
+        throw new Error("トレカ特徴量インデックスを読み込めませんでした（card_vectors.json）");
       }
-      if (!qVecs.length) return null;
+      setAiSearchStatus(`🔍 トレカデータベースを読み込みました（${vectorCount.toLocaleString("ja-JP")}件）`);
+      const extractor = await getAiClipExtractor();
+      setAiSearchStatus("🧠 画像の特徴を解析中…");
+      const qVecs = Array.isArray(precomputedVectors)
+        ? precomputedVectors.filter(isValidDinoVector)
+        : [];
+      if (!qVecs.length) {
+        const views = await cardQueryViews(dataUrl);
+        for (const view of views) {
+          const out = await extractor(view, { pooling: "mean", normalize: true });
+          const qVec = poolImageEmbedding(out);
+          if (isValidDinoVector(qVec)) qVecs.push(qVec);
+        }
+      }
+      if (!qVecs.length) {
+        throw new Error("検索画像から768次元の特徴量を抽出できませんでした");
+      }
 
       const allCards = [];
       const seen = new Set();
@@ -16866,27 +16905,35 @@ window.openAzukariApp = function() {
       (catalogCardsCache || []).forEach(pushCard);
       firestoreCards.forEach(pushCard);
 
+      setAiSearchStatus(`✨ 類似トレカを検索中…（${allCards.length.toLocaleString("ja-JP")}件）`);
       const scored = [];
       let compared = 0;
-      for (const c of allCards) {
+      for (let cardIndex = 0; cardIndex < allCards.length; cardIndex++) {
+        const c = allCards[cardIndex];
         const v = vecMap[c.vectorId || c.id];
-        if (!v) continue;
+        if (!isValidDinoVector(v)) continue;
         let dot = -1;
         for (const qVec of qVecs) {
-          if (v.length !== qVec.length) continue;
+          if (!isValidDinoVector(qVec)) continue;
           let d = 0;
           for (let i = 0; i < qVec.length; i++) d += qVec[i] * v[i];
-          if (d > dot) dot = d;
+          if (Number.isFinite(d) && d > dot) dot = d;
         }
         if (dot < 0) continue;
         compared++;
         scored.push({ card: c, score: dinov2MatchScore(dot), raw: dot });
+        if (cardIndex > 0 && cardIndex % 1000 === 0) {
+          setAiSearchStatus(`✨ 類似トレカを検索中…（${cardIndex.toLocaleString("ja-JP")}/${allCards.length.toLocaleString("ja-JP")}件）`);
+          await new Promise((resolve) => setTimeout(resolve, 0));
+        }
       }
-      if (!compared) return null;
+      if (!compared) {
+        throw new Error("有効なトレカベクトルがありません（次元数または形式を確認してください）");
+      }
       scored.sort((a, b) => b.raw - a.raw);
       const head = scored.slice(0, 12);
       try {
-        const qFeat = await extractImageFeatures(views[0]);
+        const qFeat = await extractImageFeatures(dataUrl);
         if (qFeat) {
           // 上位候補だけマルチ特徴量で再ランク（体感速度を維持）
           await Promise.all(head.map(async (s) => {
@@ -16907,28 +16954,23 @@ window.openAzukariApp = function() {
           }));
           head.sort((a, b) => b.raw - a.raw);
         }
-      } catch (_) {}
-      return pickNearMatches(head.concat(scored.slice(8)));
+      } catch (error) {
+        console.warn("Image feature reranking skipped:", error);
+      }
+      const matches = pickNearMatches(head.concat(scored.slice(8)));
+      setAiSearchStatus(matches.length ? `✨ 検索完了（候補${matches.length}件）` : "一致するトレカが見つかりませんでした", false);
+      return matches;
     }
 
-    async function recognizeCardImage(dataUrl) {
+    async function recognizeCardImage(dataUrl, precomputedVectors = null) {
       let aiMatches = [];
       try {
-        aiMatches = await _findSimilarCardsWithAIRaw(dataUrl) || [];
+        aiMatches = await _findSimilarCardsWithAIRaw(dataUrl, precomputedVectors);
       } catch (e) {
-        console.warn("DINOv2 search failed:", e);
+        setAiSearchStatus(`⚠️ AI画像検索に失敗しました: ${e?.message || e}`, false);
+        throw e;
       }
-      const visualMatches = await findSimilarCards(dataUrl, true);
-      const matchesById = new Map();
-      [...aiMatches, ...visualMatches].forEach((match) => {
-        const id = String(match?.card?.id || "");
-        if (!id) return;
-        const previous = matchesById.get(id);
-        if (!previous || Number(match.score) > Number(previous.score)) matchesById.set(id, match);
-      });
-      return [...matchesById.values()]
-        .sort((a, b) => Number(b.score) - Number(a.score))
-        .slice(0, CARD_CANDIDATE_TOP_K);
+      return Array.isArray(aiMatches) ? aiMatches : [];
     }
     window.runListingImageSearch = async function(inputEl) {
       const file = inputEl && inputEl.files && inputEl.files[0];
@@ -16940,6 +16982,7 @@ window.openAzukariApp = function() {
       imageSearchLoading = true;
       window.imageSearchLoading = true;
       let queryPreview = null;
+      let aiSearchError = null;
       try {
       updateImageSearchControls(true, "画像解析中");
       searchText = "";
@@ -16972,16 +17015,19 @@ window.openAzukariApp = function() {
         if (queryPreview) window.ensureListingQueryPreview?.(query);
         let vectors = [];
         try {
+          updateImageSearchControls(true, "AIモデル準備＆画像特徴量を解析中");
           vectors = await extractListingImageVectors(query);
         } catch (error) {
+          aiSearchError = error;
           console.warn("Listing image vector extraction failed:", error?.code || error);
         }
         if (requestToken !== imageSearchToken) return;
         let cards = [];
         try {
-          const matches = await recognizeCardImage(query);
+          const matches = await recognizeCardImage(query, vectors);
           cards = Array.isArray(matches) ? matches : [];
         } catch (error) {
+          aiSearchError = error;
           console.warn("Listing image catalog search failed:", error?.code || error);
         }
         if (requestToken !== imageSearchToken) return;
@@ -16991,13 +17037,16 @@ window.openAzukariApp = function() {
           updateImageSearchControls(false);
           window.hideListingQueryPreview?.();
           window.setAiScanBusy?.(false);
-          showToast("画像を解析できませんでした。再度お試しください", "error");
+          showToast(`画像を解析できませんでした: ${aiSearchError?.message || "再度お試しください"}`, "error");
           renderPosts();
           return;
         }
         imageSearchState = { cards, vectors };
         updateImageSearchControls(true, "画像検索結果（一致度順）");
         window.setAiScanBusy?.(false);
+        if (aiSearchError) {
+          showToast(`カード候補検索に失敗しました: ${aiSearchError.message || aiSearchError}`, "error");
+        }
         renderPosts();
         if (!vectors.length) showToast("出品画像の類似検索を利用できないため、カード候補のみ表示しています", "info");
       } catch (error) {
@@ -17008,7 +17057,7 @@ window.openAzukariApp = function() {
         updateImageSearchControls(false);
         window.hideListingQueryPreview?.();
         window.setAiScanBusy?.(false);
-        showToast("画像検索に失敗しました。再度お試しください", "error");
+        showToast(`画像検索に失敗しました: ${error?.message || "再度お試しください"}`, "error");
         renderPosts();
       } finally {
         if (requestToken === imageSearchToken) {
@@ -17330,9 +17379,14 @@ window.openAzukariApp = function() {
           ]);
         } catch (clipErr) {
           console.warn("card search failed or timed out:", clipErr);
-          matches = null;
+          completionMessage = `検索に失敗しました: ${clipErr?.message || clipErr}`;
+          updateStatus(`⚠️ ${completionMessage}`);
+          matches = [];
         }
 
+        if (!matches?.length && completionMessage === "解析完了") {
+          completionMessage = "一致するトレカが見つかりませんでした";
+        }
         renderAiCandidates(container, matches || []);
         const best = matches && matches[0];
         const second = matches && matches[1];
@@ -21608,7 +21662,7 @@ window.buildAndDownloadCardPackZip = async function() {
       } catch (e) {
         console.error(e);
         window.setAiScanBusy?.(false);
-        if (resultEl) resultEl.innerHTML = '<div class="text-center py-2 text-red-500">検索に失敗しました</div>';
+        if (resultEl) resultEl.innerHTML = `<div class="text-center py-2 text-red-500">検索に失敗しました: ${escapeHtml(e?.message || e)}</div>`;
         /* alert hidden */ console.log("画像検索に失敗しました: " + (e && e.message ? e.message : e));
       }
     };
