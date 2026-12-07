@@ -1466,7 +1466,7 @@ window.triggerHeartPop = function(button) {
     window.openFaq = function() { document.getElementById("faq-modal").classList.remove("hidden"); };
     window.closeFaq = function() { document.getElementById("faq-modal").classList.add("hidden"); };
     window.openPrivacy = function() {
-      const agreed = (function() { try { return localStorage.getItem("illit_terms_version") === "2026-12-07"; } catch (e) { return false; } })();
+      const agreed = (function() { try { return localStorage.getItem("illit_terms_version") === "2026-12-07b"; } catch (e) { return false; } })();
       document.getElementById("terms-agree-area")?.classList.toggle("hidden", agreed);
       document.getElementById("terms-close-btn")?.classList.toggle("hidden", !agreed);
       document.getElementById("terms-lead")?.classList.toggle("hidden", agreed);
@@ -14106,7 +14106,7 @@ window.openAzukariApp = function() {
     function paymentLabel(entity) {
       return paymentMethodName(entity?.paymentMethod || (usesAzukariPayment(entity) ? "azukari" : "paypay"));
     }
-    const TERMS_VERSION = "2026-12-07", TERMS_KEY = "illit_terms_version"; let termsSaving = false;
+    const TERMS_VERSION = "2026-12-07b", TERMS_KEY = "illit_terms_version"; let termsSaving = false;
     let pendingAfterTerms = null;
     let termsOnboardingRunning = false;
     function hasAgreedLocally() { try { return localStorage.getItem(TERMS_KEY) === TERMS_VERSION; } catch(e){ return false; } }
