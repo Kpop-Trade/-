@@ -1539,10 +1539,10 @@ body {
 }
 
 #app-splash-screen.is-card-peek .app-splash-mini-card--rose {
-  animation: app-splash-card-trade-rose 0.75s cubic-bezier(0.33, 0.9, 0.2, 1) both;
+  animation: app-splash-card-trade-rose 0.75s linear both;
 }
 #app-splash-screen.is-card-peek .app-splash-mini-card--light {
-  animation: app-splash-card-trade-light 0.75s cubic-bezier(0.33, 0.9, 0.2, 1) both;
+  animation: app-splash-card-trade-light 0.75s linear both;
 }
 #app-splash-screen.is-card-peek .app-splash-sparkles {
   animation: app-splash-sparkle-layer 0.75s ease-out both;
@@ -1607,50 +1607,30 @@ html.app-splash-playing #kpop-bottom-nav {
   to { opacity: 1; transform: translate3d(0, 0, 0) scale3d(1, 1, 1); }
 }
 
-/* 左ローズ → 中央交差 → 右へ */
+/* 左ローズ → 右へ（等速・無段階） */
 @keyframes app-splash-card-trade-rose {
   0% {
     opacity: 0;
-    transform: translate3d(calc(-50% - 78px), calc(-50% + 6px), 0) rotate(-12deg) scale3d(0.92, 0.92, 1);
+    transform: translate3d(calc(-50% - 96px), -50%, 0) rotate(-10deg) scale3d(1, 1, 1);
   }
-  18% {
-    opacity: 1;
-    transform: translate3d(calc(-50% - 36px), -50%, 0) rotate(-9deg) scale3d(1, 1, 1);
-  }
-  48% {
-    opacity: 1;
-    transform: translate3d(calc(-50% + 8px), calc(-50% - 8px), 0) rotate(-2deg) scale3d(1.04, 1.04, 1);
-  }
-  78% {
-    opacity: 1;
-    transform: translate3d(calc(-50% + 70px), calc(-50% + 2px), 0) rotate(10deg) scale3d(1, 1, 1);
-  }
+  8% { opacity: 1; }
+  88% { opacity: 1; }
   100% {
     opacity: 0;
-    transform: translate3d(calc(-50% + 86px), calc(-50% + 4px), 0) rotate(12deg) scale3d(0.94, 0.94, 1);
+    transform: translate3d(calc(-50% + 96px), -50%, 0) rotate(10deg) scale3d(1, 1, 1);
   }
 }
-/* 右ホワイト → 中央交差 → 左へ */
+/* 右ホワイト → 左へ（等速・無段階） */
 @keyframes app-splash-card-trade-light {
   0% {
     opacity: 0;
-    transform: translate3d(calc(-50% + 78px), calc(-50% + 6px), 0) rotate(12deg) scale3d(0.92, 0.92, 1);
+    transform: translate3d(calc(-50% + 96px), -50%, 0) rotate(10deg) scale3d(1, 1, 1);
   }
-  18% {
-    opacity: 1;
-    transform: translate3d(calc(-50% + 36px), -50%, 0) rotate(9deg) scale3d(1, 1, 1);
-  }
-  48% {
-    opacity: 1;
-    transform: translate3d(calc(-50% - 8px), calc(-50% - 8px), 0) rotate(2deg) scale3d(1.04, 1.04, 1);
-  }
-  78% {
-    opacity: 1;
-    transform: translate3d(calc(-50% - 70px), calc(-50% + 2px), 0) rotate(-10deg) scale3d(1, 1, 1);
-  }
+  8% { opacity: 1; }
+  88% { opacity: 1; }
   100% {
     opacity: 0;
-    transform: translate3d(calc(-50% - 86px), calc(-50% + 4px), 0) rotate(-12deg) scale3d(0.94, 0.94, 1);
+    transform: translate3d(calc(-50% - 96px), -50%, 0) rotate(-10deg) scale3d(1, 1, 1);
   }
 }
 @keyframes app-splash-sparkle-layer {
