@@ -19155,52 +19155,6 @@ window.buildAndDownloadCardPackZip = async function() {
       }
     };
 
-    /** 全く同じIDの重複を検出して削除（キャッシュ内の重複 + 静的パックとIDが衝突する管理者登録分） */
-    window.adminDeduplicateExactIds = async function() {
-      try {
-        if (typeof isAdmin === "function" && !isAdmin()) {
-          /* alert hidden */ console.log("管理者のみ実行できます。");
-          return;
-        }
-        if (!currentUser) {
-          /* alert hidden */ console.log("ログインが必要です。");
-          return;
-        }
-
-        showToast("同一ID・同一内容の重複を検索中...", "info");
-
-        try {
-          await ensureCatalogCardsLoaded(true);
-        } catch (e) {
-          console.warn("ensureCatalogCardsLoaded", e);
-        }
-
-        // Firestoreから直接取り直す（キャッシュ欠落対策）
-        let list = (catalogCardsCache || []).slice();
-    // GitHubパック優先のためFirestore全件再取得をスキップ
-
-        if (!list.length) {
-          /* alert hidden */ console.log("カタログに登録されたカードがありません。\n（管理者追加のカードが0件です）");
-          return;
-        }
-
-        const toDeleteMap = new Map(); // id -> card
-
-        // 1) キャッシュ／取得結果内で同じIDが複数（通常は起きないが保険）
-        const seenIds = new Map();
-        for (const c of list) {
-          if (!c || !c.id) continue;
-          if (seenIds.has(c.id)) toDeleteMap.set(c.id, c);
-          else seenIds.set(c.id, c);
-        }
-
-        // 2) 静的パック／定義カードとIDが完全一致する管理者登録
-        const staticOrBaseIds = new Set();
-        (staticPackCards || []).forEach(c => { if (c && c.id) staticOrBaseIds.add(String(c.id)); });
-        (ILLIT_CARD_ALBUMS || []).forEach(a => {
-          (a.cards || []).forEach(c => { if (c && c.id) staticOrBaseIds.add(String(c.id)); });
-        });
-        list.forEach(c => {
     const _safeAdminGetDocs2 = async (q) => {
       try {
         return await getDocs(q);
@@ -19225,6 +19179,53 @@ window.buildAndDownloadCardPackZip = async function() {
         return { data: () => ({ count: 0 }) };
       }
     };
+
+    /** 全く同じIDの重複を検出して削除（キャッシュ内の重複 + 静的パックとIDが衝突する管理者登録分） */
+    window.adminDeduplicateExactIds = async function() {
+      try {
+        if (typeof isAdmin === "function" && !isAdmin()) {
+          showToast("管理者のみ実行できます", "error");
+          return;
+        }
+        if (!currentUser) {
+          showToast("ログインが必要です", "error");
+          return;
+        }
+
+        showToast("同一ID・同一内容の重複を検索中...", "info");
+
+        try {
+          await ensureCatalogCardsLoaded(true);
+        } catch (e) {
+          console.warn("ensureCatalogCardsLoaded", e);
+        }
+
+        // Firestoreから直接取り直す（キャッシュ欠落対策）
+        let list = (catalogCardsCache || []).slice();
+    // GitHubパック優先のためFirestore全件再取得をスキップ
+
+        if (!list.length) {
+          showToast("カタログに登録されたカードがありません", "info");
+          return;
+        }
+
+        const toDeleteMap = new Map(); // id -> card
+
+        // 1) キャッシュ／取得結果内で同じIDが複数（通常は起きないが保険）
+        const seenIds = new Map();
+        for (const c of list) {
+          if (!c || !c.id) continue;
+          if (seenIds.has(c.id)) toDeleteMap.set(c.id, c);
+          else seenIds.set(c.id, c);
+        }
+
+        // 2) 静的パック／定義カードとIDが完全一致する管理者登録
+        const staticOrBaseIds = new Set();
+        (staticPackCards || []).forEach(c => { if (c && c.id) staticOrBaseIds.add(String(c.id)); });
+        (ILLIT_CARD_ALBUMS || []).forEach(a => {
+          (a.cards || []).forEach(c => { if (c && c.id) staticOrBaseIds.add(String(c.id)); });
+        });
+        list.forEach((c) => {
           if (c && c.id && staticOrBaseIds.has(String(c.id))) toDeleteMap.set(c.id, c);
         });
 
@@ -19249,14 +19250,7 @@ window.buildAndDownloadCardPackZip = async function() {
         const toDelete = Array.from(toDeleteMap.values());
 
         if (!toDelete.length) {
-          /* alert hidden */ console.log(
-            "削除できる重複は見つかりませんでした。\n\n" +
-            "チェック内容:\n" +
-            "・同じドキュメントIDの重複\n" +
-            "・静的パック／定義カードとIDが同じ管理者登録\n" +
-            "・同じアルバム＋名前＋メンバーの重複登録\n\n" +
-            "（現在の管理者カタログ: " + list.length + " 件）"
-          );
+          showToast("削除できる重複は見つかりませんでした（カタログ " + list.length + " 件）", "info");
           return;
         }
 
@@ -19319,7 +19313,7 @@ window.buildAndDownloadCardPackZip = async function() {
         }
       } catch (e) {
         console.error("adminDeduplicateExactIds", e);
-        /* alert hidden */ console.log("処理中にエラーが発生しました。\n" + (e && (e.message || e.code) ? (e.message || e.code) : e));
+        showToast("重複削除中にエラー: " + String((e && (e.message || e.code)) || e).slice(0, 120), "error");
       }
     };
     window.adminRegisterNewCard = async function() {
@@ -19464,11 +19458,11 @@ window.buildAndDownloadCardPackZip = async function() {
     window.adminDeduplicateCatalogCards = async function() {
       try {
         if (typeof isAdmin === "function" && !isAdmin()) {
-          /* alert hidden */ console.log("管理者のみ実行できます。");
+          showToast("管理者のみ実行できます", "error");
           return;
         }
         if (!currentUser) {
-          /* alert hidden */ console.log("ログインが必要です。");
+          showToast("ログインが必要です", "error");
           return;
         }
 
@@ -19496,12 +19490,12 @@ window.buildAndDownloadCardPackZip = async function() {
           catalogCardsLoaded = true;
         } catch (e) {
           console.warn("cardCatalog refresh", e);
-          /* alert hidden */ console.log("カタログの取得に失敗しました。\n" + (e && (e.code || e.message) ? (e.code || e.message) : e));
+          showToast("カタログの取得に失敗しました", "error");
           return;
         }
 
         if (!list.length) {
-          /* alert hidden */ console.log("カタログに登録されたカードがありません。\n（管理者追加のカードが0件です）");
+          showToast("カタログに登録されたカードがありません", "info");
           return;
         }
 
@@ -19661,7 +19655,7 @@ window.buildAndDownloadCardPackZip = async function() {
         }
       } catch (e) {
         console.error("adminDeduplicateCatalogCards", e);
-        /* alert hidden */ console.log("処理中にエラーが発生しました。\n" + (e && (e.message || e.code) ? (e.message || e.code) : e));
+        showToast("画像重複削除中にエラー: " + String((e && (e.message || e.code)) || e).slice(0, 120), "error");
       }
     };
 
