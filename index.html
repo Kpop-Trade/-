@@ -4232,7 +4232,11 @@ html.kp-ptr-pulling body {
   <script src="./js/itunes-albums.js?v=20261207-album-fetch-fix"></script>
   <script src="./js/listing-persist.js?v=20261206-listing-points"></script>
   <script src="./js/ai-support.js?v=20261207-mypage-no-emoji"></script>
+<<<<<<< HEAD
   <script type="module" src="./js/app-main.js?v=20261207-fix-image-dedupe-photos"></script>
+=======
+  <script type="module" src="./js/app-main.js?v=20261207-binder-mycards-sync"></script>
+>>>>>>> 62a8ec40 (Sync binder export cards into Myトレカ ownership)
   <script type="module" src="./js/guest-login-screen.js?v=20261206-splash-suck"></script>
 
   <div id="xlogin-help-modal" class="hidden fixed inset-0 z-[10040] modal-backdrop items-end sm:items-center justify-center p-3" style="padding-top: max(12px, env(safe-area-inset-top)); padding-bottom: max(12px, env(safe-area-inset-bottom));" onclick="if(event.target===this) closeGoogleLoginHelp()">
@@ -16201,7 +16205,7 @@ function getAiCardVectors() {
           <h2 id="digital-binder-export-title">出力の確認</h2>
           <button type="button" onclick="window.closeDigitalBinderExportModal()" aria-label="閉じる">×</button>
         </div>
-        <p class="digital-binder-limit-body">画像を出力・共有すると、このバインダーは固定され、以降は編集できなくなります。登録済みのトレカ写真は1枚ずつトレカ一覧へ公開され、画像検索の対象にもなります。</p>
+        <p class="digital-binder-limit-body">画像を出力・共有すると、このバインダーは固定され、以降は編集できなくなります。登録済みのトレカ写真は1枚ずつトレカ一覧へ公開され、譲は所持／Myトレカ、求はウィッシュに反映されます。画像検索の対象にもなります。</p>
         <div class="digital-binder-dialog-actions digital-binder-limit-actions">
           <button type="button" class="digital-binder-secondary" onclick="window.closeDigitalBinderExportModal()">キャンセル</button>
           <button type="button" class="digital-binder-primary" onclick="window.confirmDigitalBinderExport()">出力して固定する</button>
@@ -17151,7 +17155,7 @@ function getAiCardVectors() {
 })();
 </script>
 <script src="./js/account-settings.js?v=20261206-group-select"></script>
-<script src="./js/digital-binder.js?v=20261207-binder-n-mypage"></script>
+<script src="./js/digital-binder.js?v=20261207-binder-mycards-sync"></script>
 <script src="./js/binder-hub.js?v=20261206-binder-vanish-fix"></script>
 <script src="./js/ios-page-transitions.js?v=20261206-listing-shell"></script>
 </body>

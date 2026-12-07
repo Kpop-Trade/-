@@ -15022,34 +15022,176 @@ window.openAzukariApp = function() {
       };
     }
 
+    function collectDigitalBinderCardEntries(binderData) {
+      const entries = [];
+      ["give", "want"].forEach((listKind) => {
+        const list = Array.isArray(binderData?.lists?.[listKind]) ? binderData.lists[listKind] : [];
+        list.forEach((item, index) => {
+          if (!item || typeof item !== "object") return;
+          const image = String(item.image || "");
+          const hasDataImage = image.startsWith("data:image/");
+          const hasCatalogId = !!String(item.catalogCardId || "").trim();
+          const hasRemoteImage = /^https?:\/\//i.test(image);
+          if (!hasDataImage && !hasCatalogId && !hasRemoteImage) return;
+          entries.push({ item, listKind, index });
+        });
+      });
+      return entries;
+    }
+
+    function resolveBinderOwnershipStatus(listKind, item) {
+      const raw = String(item?.status || listKind || "give");
+      if (listKind === "want" || raw === "want" || raw === "hot") return "want";
+      // give / done / trade-like → 所持（譲リストのカード）
+      return "owned";
+    }
+
+    function applyBinderCardOwnership(cardId, listKind, item, meta, state) {
+      const id = String(cardId || "").trim();
+      if (!id || !state) return false;
+      const nextStatus = resolveBinderOwnershipStatus(listKind, item);
+      const qty = Math.min(99, Math.max(1, Math.floor(Number(item?.qty) || 1)));
+      const prev = state.myCards[id];
+      const prevOwnedCount = typeof prev === "number" && prev > 0
+        ? Math.floor(prev)
+        : (prev === "owned" ? 1 : 0);
+      let changed = false;
+
+      if (nextStatus === "want") {
+        // すでに所持/譲なら求へ落とさない
+        if (prevOwnedCount > 0 || prev === "trade") return false;
+        if (prev !== "want") {
+          state.myCards[id] = "want";
+          changed = true;
+          state.wantSynced += 1;
+        }
+      } else {
+        const nextCount = Math.max(prevOwnedCount || 0, qty);
+        const encoded = encodeOwnedCount(nextCount);
+        if (encoded == null) return false;
+        if (prev !== encoded) {
+          state.myCards[id] = encoded;
+          changed = true;
+          state.ownedSynced += 1;
+        }
+      }
+
+      const detail = state.details[id] || {};
+      const nextDetail = {
+        ...detail,
+        registeredAt: detail.registeredAt || new Date().toISOString().slice(0, 10),
+        member: detail.member || meta?.member || "",
+        series: detail.series || meta?.title || "",
+        source: detail.source || "binder-export"
+      };
+      const detailChanged = !detail.registeredAt
+        || String(detail.member || "") !== String(nextDetail.member || "")
+        || String(detail.source || "") !== String(nextDetail.source || "");
+      if (detailChanged) {
+        state.details[id] = nextDetail;
+        changed = true;
+      }
+      return changed;
+    }
+
+    window.syncDigitalBinderOwnershipToMyCards = async function (binderData, options = {}) {
+      if (!currentUser?.uid) {
+        if (!options.quiet) showToast("Myトレカへの反映にはログインが必要です", "info");
+        return { ownedSynced: 0, wantSynced: 0, changed: false, loginRequired: true };
+      }
+      if (!binderData || typeof binderData !== "object") {
+        return { ownedSynced: 0, wantSynced: 0, changed: false };
+      }
+      const entries = collectDigitalBinderCardEntries(binderData)
+        .filter(({ item }) => String(item.catalogCardId || "").trim());
+      if (!entries.length) {
+        return { ownedSynced: 0, wantSynced: 0, changed: false };
+      }
+
+      const state = {
+        myCards: { ...(userData.myCards || {}) },
+        details: { ...(userData.myCardDetails || {}) },
+        ownedSynced: 0,
+        wantSynced: 0
+      };
+      let changed = false;
+      for (const { item, listKind } of entries) {
+        const cardId = String(item.catalogCardId || "").trim();
+        const meta = parseBinderCardMeta(item, binderData);
+        if (applyBinderCardOwnership(cardId, listKind, item, meta, state)) changed = true;
+      }
+      if (!changed) {
+        return { ownedSynced: 0, wantSynced: 0, changed: false };
+      }
+
+      userData.myCards = state.myCards;
+      userData.myCardDetails = state.details;
+      try {
+        await saveUserData({ myCards: state.myCards, myCardDetails: state.details });
+        syncOwnedCardRanking();
+        window.refreshOwnedCardRanking?.(true);
+      } catch (error) {
+        console.warn("binder ownership sync failed:", error);
+        if (!options.quiet) showToast("Myトレカへの反映に失敗しました", "error");
+        return { ownedSynced: state.ownedSynced, wantSynced: state.wantSynced, changed: false, error: true };
+      }
+      if (typeof renderMyCardsList === "function" && typeof isMyCardsPageOpen === "function" && isMyCardsPageOpen()) {
+        try { renderMyCardsList(); } catch (_) {}
+      }
+      try { renderMyCardsShareStats?.(); } catch (_) {}
+      if (!options.quiet) {
+        const parts = [];
+        if (state.ownedSynced) parts.push(`所持 ${state.ownedSynced}枚`);
+        if (state.wantSynced) parts.push(`求 ${state.wantSynced}枚`);
+        if (parts.length) showToast(`Myトレカへ反映しました（${parts.join(" / ")}）`, "success");
+      }
+      return {
+        ownedSynced: state.ownedSynced,
+        wantSynced: state.wantSynced,
+        changed: true
+      };
+    };
+
     window.publishDigitalBinderCardsToCatalog = async function (binderData, options = {}) {
       if (!currentUser?.uid) {
         if (!options.quiet) showToast("トレカ一覧への公開登録にはログインが必要です", "info");
-        return { published: 0, skipped: 0, failed: 0, loginRequired: true };
+        return { published: 0, skipped: 0, failed: 0, ownedSynced: 0, wantSynced: 0, loginRequired: true };
       }
       if (!binderData || typeof binderData !== "object") {
-        return { published: 0, skipped: 0, failed: 0 };
+        return { published: 0, skipped: 0, failed: 0, ownedSynced: 0, wantSynced: 0 };
       }
-      const cards = []
-        .concat(Array.isArray(binderData.lists?.give) ? binderData.lists.give : [])
-        .concat(Array.isArray(binderData.lists?.want) ? binderData.lists.want : [])
-        .filter((item) => item && item.image && String(item.image).startsWith("data:image/"));
-      if (!cards.length) {
+      const entries = collectDigitalBinderCardEntries(binderData);
+      if (!entries.length) {
         if (!options.quiet) showToast("公開できるトレカ画像がありません", "info");
-        return { published: 0, skipped: 0, failed: 0 };
+        return { published: 0, skipped: 0, failed: 0, ownedSynced: 0, wantSynced: 0 };
       }
+
+      // Reuse Myトレカ/出品から選んだカードIDがあれば、新規カタログ登録せず紐づける
+      entries.forEach(({ item }) => {
+        if (String(item.catalogCardId || "").trim()) return;
+        const sourceId = String(item.sourceId || "").trim();
+        if (!sourceId) return;
+        const found = typeof findCardById === "function" ? findCardById(sourceId) : null;
+        if (found?.card?.id || (userData.myCards || {})[sourceId] != null) {
+          item.catalogCardId = sourceId;
+        }
+      });
+
+      const publishEntries = entries.filter(({ item }) => {
+        const image = String(item.image || "");
+        return image.startsWith("data:image/") && !String(item.catalogCardId || "").trim();
+      });
+      const alreadyCataloged = entries.filter(({ item }) => String(item.catalogCardId || "").trim()).length;
 
       let published = 0;
-      let skipped = 0;
+      let skipped = alreadyCataloged;
       let failed = 0;
-      if (!options.quiet) showToast(`トレカ一覧へ登録中…（0/${cards.length}）`, "info");
+      if (!options.quiet && publishEntries.length) {
+        showToast(`トレカ一覧へ登録中…（0/${publishEntries.length}）`, "info");
+      }
 
-      for (let index = 0; index < cards.length; index++) {
-        const item = cards[index];
-        if (item.catalogCardId) {
-          skipped += 1;
-          continue;
-        }
+      for (let index = 0; index < publishEntries.length; index++) {
+        const { item } = publishEntries[index];
         try {
           const meta = parseBinderCardMeta(item, binderData);
           const sourceFile = await dataUrlToJpegFile(item.image, `binder-${item.id || index}.jpg`);
@@ -15095,22 +15237,43 @@ window.openAzukariApp = function() {
           failed += 1;
           console.error("binder card publish failed:", error);
         }
-        if (!options.quiet && ((index + 1) % 2 === 0 || index === cards.length - 1)) {
-          showToast(`トレカ一覧へ登録中…（${index + 1}/${cards.length}）`, "info");
+        if (!options.quiet && ((index + 1) % 2 === 0 || index === publishEntries.length - 1)) {
+          showToast(`トレカ一覧へ登録中…（${index + 1}/${publishEntries.length}）`, "info");
         }
       }
-
       try { await idbDelete("catalog_cards"); } catch (_) {}
       _aiCardVectorsPromise = null;
+
+      let ownership = { ownedSynced: 0, wantSynced: 0, changed: false };
+      try {
+        ownership = await window.syncDigitalBinderOwnershipToMyCards?.(binderData, { quiet: true }) || ownership;
+      } catch (error) {
+        console.warn("binder ownership sync after publish failed:", error);
+      }
+
       if (typeof renderMyCardsList === "function" && typeof isMyCardsPageOpen === "function" && isMyCardsPageOpen()) {
         try { renderMyCardsList(); } catch (_) {}
       }
       if (!options.quiet) {
-        if (published) showToast(`${published}枚をトレカ一覧に公開登録しました`, "success");
-        else if (failed) showToast("トレカ一覧への登録に失敗しました", "error");
-        else if (skipped) showToast("公開済みのトレカのみでした", "info");
+        if (published || ownership.ownedSynced || ownership.wantSynced) {
+          const bits = [];
+          if (published) bits.push(`一覧 ${published}枚`);
+          if (ownership.ownedSynced) bits.push(`所持 ${ownership.ownedSynced}枚`);
+          if (ownership.wantSynced) bits.push(`求 ${ownership.wantSynced}枚`);
+          showToast(`${bits.join(" / ")}をMyトレカへ反映しました`, "success");
+        } else if (failed) {
+          showToast("トレカ一覧への登録に失敗しました", "error");
+        } else if (skipped) {
+          showToast("公開済みのトレカのみでした", "info");
+        }
       }
-      return { published, skipped, failed };
+      return {
+        published,
+        skipped,
+        failed,
+        ownedSynced: ownership.ownedSynced || 0,
+        wantSynced: ownership.wantSynced || 0
+      };
     };
     async function getAiClipExtractor() {
     if (_aiClipExtractorPromise) return _aiClipExtractorPromise;

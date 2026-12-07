@@ -1749,6 +1749,14 @@
       return;
     }
     showEditorView();
+    // 出力済みで catalogCardId があるのに Myトレカ未反映の分を補完
+    if (isBinderLocked() && typeof window.syncDigitalBinderOwnershipToMyCards === "function") {
+      window.syncDigitalBinderOwnershipToMyCards(data, { quiet: true }).then((result) => {
+        if (result?.changed) persist();
+      }).catch((error) => {
+        console.warn("binder ownership backfill skipped:", error);
+      });
+    }
   };
 
   window.deleteDigitalBinderById = function (binderId) {
