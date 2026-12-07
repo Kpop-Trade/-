@@ -15355,7 +15355,7 @@ window.openAzukariApp = function() {
     // ==========================================
     const _cardFeatureCache = {};
     const CARD_FEAT_VERSION = 4;
-    const CARD_CANDIDATE_TOP_K = 3;
+    const CARD_CANDIDATE_TOP_K = 8;
 
     function _cosineVec(a, b) {
       if (!a || !b || a.length !== b.length) return 0;
@@ -15850,6 +15850,9 @@ window.openAzukariApp = function() {
     }
 
     let _binderCatalogPromise = null;
+    let _aiFirestoreCardsPromise = null;
+    let _aiFirestoreCardsLoadedAt = 0;
+    let aiFirestoreImageCards = [];
 
     const PHOTOCARD_URL_FIELDS = [
       "imageUrl", "photoUrl", "image", "cardImage", "frontImageUrl", "thumbnailUrl",
@@ -16030,6 +16033,154 @@ window.openAzukariApp = function() {
       return _binderCatalogPromise;
     }
     window.ensureBinderExportedCatalogLoaded = ensureBinderExportedCatalogLoaded;
+
+    async function ensureAiFirestoreCardsLoaded() {
+      if (_aiFirestoreCardsPromise) return _aiFirestoreCardsPromise;
+      if (aiFirestoreImageCards.length && Date.now() - _aiFirestoreCardsLoadedAt < 60000) {
+        return aiFirestoreImageCards;
+      }
+      _aiFirestoreCardsPromise = (async () => {
+        const cardsById = new Map();
+        try {
+          const catalogSnapshot = await getDocs(collection(db, "cardCatalog"));
+          catalogSnapshot.forEach((cardDoc) => {
+            const raw = cardDoc.data() || {};
+            const id = String(cardDoc.id);
+            const groupRaw = raw.kpopGroup || raw.group || raw.groupId || raw.groupName || "ILLIT";
+            cardsById.set(id, {
+              ...raw,
+              id,
+              albumId: String(raw.albumId || "other"),
+              name: String(raw.name || "登録カード"),
+              member: String(raw.member || ""),
+              kpopGroup: window.normalizeKpopGroup?.(groupRaw) || String(groupRaw),
+              source: raw.source || "firestore-catalog",
+              imageSource: raw.imageSource || (raw.ownerUid || raw.createdBy ? "user" : "template"),
+              ownerUid: String(raw.ownerUid || raw.createdBy || ""),
+              photoUrl: coercePhotocardUrl(raw.photoUrl || raw.imageUrl || raw.image || raw.cardImage
+                || raw.frontImageUrl || raw.thumbnailUrl || raw.cleanPhoto || raw.clean || raw.photo
+                || raw.img || raw.data || "")
+            });
+          });
+          const cardsMissingPhoto = [...cardsById.values()]
+            .filter((card) => !card.photoUrl && !coercePhotocardUrl(cardPhotoCache[card.id]));
+          const photoMap = await loadUserCatalogPhotoMap(cardsMissingPhoto.map((card) => card.id));
+          cardsById.forEach((card, id) => {
+            card.photoUrl = card.photoUrl || photoMap.get(id) || coercePhotocardUrl(cardPhotoCache[id]);
+          });
+        } catch (error) {
+          console.warn("AI search Firestore catalog load failed:", error?.code || error);
+        }
+
+        try {
+          const publicCollections = await getDocs(query(
+            collection(db, "publicCollections"),
+            where("public", "==", true)
+          ));
+          const owners = publicCollections.docs.map((snapshot) => snapshot.id);
+          let cursor = 0;
+          const worker = async () => {
+            while (cursor < owners.length) {
+              const uid = owners[cursor++];
+              try {
+                const snapshot = await getDocs(query(
+                  collection(db, "users", uid, "myCards"),
+                  where("status", "in", ["owned", "trade"])
+                ));
+                snapshot.forEach((cardDoc) => {
+                  const raw = cardDoc.data() || {};
+                  const image = coercePhotocardUrl(raw.imageUrl || raw.photoUrl || raw.image || "");
+                  if (!image) return;
+                  const custom = raw.customCard && typeof raw.customCard === "object" ? raw.customCard : {};
+                  const details = raw.details && typeof raw.details === "object" ? raw.details : {};
+                  const groupRaw = details.kpopGroup || details.group || custom.kpopGroup
+                    || custom.group || custom.groupId || "ILLIT";
+                  const id = `public_mycards_${uid}_${cardDoc.id}`;
+                  const card = {
+                    ...custom,
+                    id,
+                    sourceCardId: String(raw.id || cardDoc.id),
+                    vectorId: String(raw.id || cardDoc.id),
+                    albumId: String(details.albumId || custom.albumId || "other"),
+                    albumName: String(details.albumName || custom.albumName || ""),
+                    name: String(details.name || custom.name || "Myトレカ"),
+                    member: String(details.member || custom.member || ""),
+                    kpopGroup: window.normalizeKpopGroup?.(groupRaw) || String(groupRaw),
+                    status: raw.status,
+                    source: "public-mycards",
+                    imageSource: "user",
+                    ownerUid: uid,
+                    imageUrl: image,
+                    photoUrl: image,
+                    image
+                  };
+                  cardsById.set(id, card);
+                  cardPhotoCache[id] = image;
+                });
+              } catch (error) {
+                console.warn("AI search public Myトレカ load failed:", uid, error?.code || error);
+              }
+            }
+          };
+          await Promise.all(Array.from({ length: Math.min(4, owners.length) }, () => worker()));
+        } catch (error) {
+          console.warn("AI search public collection list failed:", error?.code || error);
+        }
+
+        if (currentUser?.uid) {
+          const customById = new Map((userData.customCards || [])
+            .map((card) => [String(card?.id || ""), card]));
+          Object.entries(userData.myCards || {}).forEach(([cardId, value]) => {
+            const status = typeof value === "number" ? (value > 0 ? "owned" : "") : String(value || "");
+            if (status !== "owned" && status !== "trade") return;
+            const custom = customById.get(cardId) || {};
+            const photo = coercePhotocardUrl(
+              cardPhotoCache[cardId] || custom.imageUrl || custom.photoUrl || custom.image || ""
+            );
+            if (!photo) return;
+            const details = (userData.myCardDetails || {})[cardId] || {};
+            const groupRaw = details.kpopGroup || details.group || custom.kpopGroup
+              || custom.group || custom.groupId || "ILLIT";
+            const id = `public_mycards_${currentUser.uid}_${cardId}`;
+            cardsById.set(id, {
+              ...custom,
+              id,
+              sourceCardId: cardId,
+              vectorId: cardId,
+              albumId: String(details.albumId || custom.albumId || "other"),
+              albumName: String(details.albumName || custom.albumName || ""),
+              name: String(details.name || custom.name || "Myトレカ"),
+              member: String(details.member || custom.member || ""),
+              kpopGroup: window.normalizeKpopGroup?.(groupRaw) || String(groupRaw),
+              status,
+              source: "public-mycards",
+              imageSource: "user",
+              ownerUid: currentUser.uid,
+              imageUrl: photo,
+              photoUrl: photo,
+              image: photo
+            });
+            cardPhotoCache[id] = photo;
+          });
+        }
+
+        aiFirestoreImageCards = [...cardsById.values()].filter((card) => {
+          const photo = coercePhotocardUrl(card.photoUrl) || coercePhotocardUrl(cardPhotoCache[card.id]);
+          if (!photo) return false;
+          card.photoUrl = photo;
+          cardPhotoCache[card.id] = photo;
+          return true;
+        });
+        _aiFirestoreCardsLoadedAt = Date.now();
+        if (typeof isMyCardsPageOpen === "function" && isMyCardsPageOpen()) {
+          renderMyCardsAlbumTabs();
+        }
+        return aiFirestoreImageCards;
+      })().finally(() => {
+        _aiFirestoreCardsPromise = null;
+      });
+      return _aiFirestoreCardsPromise;
+    }
 
     async function dataUrlToJpegFile(dataUrl, fileName) {
       const response = await fetch(dataUrl);
@@ -16687,6 +16838,7 @@ window.openAzukariApp = function() {
       if (typeof ensureCatalogCardsLoaded === "function") {
         try { await ensureCatalogCardsLoaded(); } catch (_) {}
       }
+      const firestoreCards = await ensureAiFirestoreCardsLoaded();
       const vecMap = await getAiCardVectors();
       if (!vecMap || !Object.keys(vecMap).length) return null;
       const resEl = document.getElementById("mycards-image-search-result");
@@ -16704,18 +16856,20 @@ window.openAzukariApp = function() {
       const allCards = [];
       const seen = new Set();
       const pushCard = (c) => {
-        if (c && c.id && !seen.has(c.id)) { seen.add(c.id); allCards.push(c); }
+        const id = String(c?.id || "");
+        if (id && !seen.has(id)) { seen.add(id); allCards.push(c); }
       };
       (window.ILLIT_CARD_ALBUMS || (typeof ILLIT_CARD_ALBUMS !== "undefined" ? ILLIT_CARD_ALBUMS : [])).forEach(a => {
         if (typeof getAlbumCards === "function") getAlbumCards(a.id).forEach(pushCard);
       });
       (staticPackCards || []).forEach(pushCard);
       (catalogCardsCache || []).forEach(pushCard);
+      firestoreCards.forEach(pushCard);
 
       const scored = [];
       let compared = 0;
       for (const c of allCards) {
-        const v = vecMap[c.id];
+        const v = vecMap[c.vectorId || c.id];
         if (!v) continue;
         let dot = -1;
         for (const qVec of qVecs) {
@@ -16758,13 +16912,23 @@ window.openAzukariApp = function() {
     }
 
     async function recognizeCardImage(dataUrl) {
+      let aiMatches = [];
       try {
-        const ai = await _findSimilarCardsWithAIRaw(dataUrl);
-        if (ai && ai.length) return ai;
+        aiMatches = await _findSimilarCardsWithAIRaw(dataUrl) || [];
       } catch (e) {
         console.warn("DINOv2 search failed:", e);
       }
-      return findSimilarCards(dataUrl, true);
+      const visualMatches = await findSimilarCards(dataUrl, true);
+      const matchesById = new Map();
+      [...aiMatches, ...visualMatches].forEach((match) => {
+        const id = String(match?.card?.id || "");
+        if (!id) return;
+        const previous = matchesById.get(id);
+        if (!previous || Number(match.score) > Number(previous.score)) matchesById.set(id, match);
+      });
+      return [...matchesById.values()]
+        .sort((a, b) => Number(b.score) - Number(a.score))
+        .slice(0, CARD_CANDIDATE_TOP_K);
     }
     window.runListingImageSearch = async function(inputEl) {
       const file = inputEl && inputEl.files && inputEl.files[0];
@@ -16905,6 +17069,15 @@ window.openAzukariApp = function() {
         allCards.push({
           ...c,
           albumName: albumNameMap[c.albumId] || c.albumName || "その他・特典"
+        });
+      });
+      (aiFirestoreImageCards || []).forEach((card) => {
+        const id = String(card?.id || "");
+        if (!id || seenIds.has(id)) return;
+        seenIds.add(id);
+        allCards.push({
+          ...card,
+          albumName: card.albumName || albumNameMap[card.albumId] || card.albumId || ""
         });
       });
 
@@ -21397,18 +21570,18 @@ window.buildAndDownloadCardPackZip = async function() {
         window._myCardsQueryImage = dataUrl;
         if (resultEl) {
           const esc = window.escapeHtml || ((s) => String(s || ""));
-          const top3 = matches.slice(0, CARD_CANDIDATE_TOP_K || 3);
+          const topCandidates = matches.slice(0, CARD_CANDIDATE_TOP_K);
           resultEl.innerHTML = `
             <div class="bg-white border border-gray-200 rounded-2xl p-3">
               <div class="flex gap-3 items-center mb-3">
                 <div id="mycards-query-scan-wrap" class="ai-scan-target"><img src="${dataUrl}" alt=""></div>
                 <div>
                   <div class="text-[13px] font-medium text-gray-900">検索した画像</div>
-                  <div class="text-[12px] text-gray-500 mt-0.5">候補トップ${top3.length}（タップで開く）</div>
+                  <div class="text-[12px] text-gray-500 mt-0.5">候補トップ${topCandidates.length}（タップで開く）</div>
                 </div>
               </div>
-              <div class="grid grid-cols-3 gap-2">
-                ${top3.map((m, idx) => {
+              <div class="grid grid-cols-2 sm:grid-cols-3 gap-2">
+                ${topCandidates.map((m, idx) => {
                   const c = m.card || {};
                   const img = (typeof getCardPhoto === "function" && getCardPhoto(c.id)) || c.photoUrl || "";
                   const album = (typeof _candidateAlbumName === "function") ? _candidateAlbumName(c) : (c.albumName || "");
@@ -21441,6 +21614,12 @@ window.buildAndDownloadCardPackZip = async function() {
       if (!found || !found.card) return;
       const targetId = String(cardId);
       myCardsImageFilterIds = null;
+      const group = window.normalizeKpopGroup?.(found.card.kpopGroup || found.card.group || found.card.groupId)
+        || found.card.kpopGroup || found.card.group || found.card.groupId || myCardsGroup;
+      if (group !== myCardsGroup) {
+        myCardsGroup = group;
+        renderMyCardsAlbumTabs();
+      }
       myCardsAlbum = found.card.albumId || (found.album && found.album.id) || myCardsAlbum;
       myCardsMember = "ALL";
       if (typeof renderMyCardsAlbumTabs === "function") renderMyCardsAlbumTabs();
@@ -22212,6 +22391,8 @@ window.buildAndDownloadCardPackZip = async function() {
       }
       const catalog = (catalogCardsCache || []).find(c => c && String(c.id) === targetId);
       if (catalog) return { card: catalog, album: albumMetaForId(catalog.albumId, catalog.albumName || "登録カード") };
+      const firestoreCard = (aiFirestoreImageCards || []).find(c => c && String(c.id) === targetId);
+      if (firestoreCard) return { card: firestoreCard, album: albumMetaForId(firestoreCard.albumId, firestoreCard.albumName || "登録カード") };
       const custom = (userData.customCards || []).find(c => c && String(c.id) === targetId);
       if (custom) return { card: custom, album: albumMetaForId(custom.albumId, "登録カード") };
       for (const a of ILLIT_CARD_ALBUMS) {
@@ -22422,8 +22603,8 @@ window.buildAndDownloadCardPackZip = async function() {
       const chips = document.getElementById("mycards-album-tabs");
       const sel = document.getElementById("mycards-album-select");
       const groupSel = document.getElementById("mycards-group-select");
-      if (groupSel && typeof window.getKpopGroupOptionsHtml === "function") {
-        groupSel.innerHTML = window.getKpopGroupOptionsHtml(myCardsGroup);
+      if (groupSel) {
+        groupSel.innerHTML = getAiSearchGroupOptionsHtml(myCardsGroup);
         groupSel.value = myCardsGroup;
       }
       const albums = albumsForMyCardsGroup(myCardsGroup);
@@ -22445,6 +22626,24 @@ window.buildAndDownloadCardPackZip = async function() {
           try { if (typeof window.renderMyCardsPieCharts === "function") window.renderMyCardsPieCharts(); } catch (_) {}
         }).catch(() => {});
       }
+    }
+    function getAiSearchGroupOptionsHtml(selectedGroup) {
+      const groups = window.getKpopGroupChoices?.(selectedGroup)
+        || window.KPOP_GROUPS
+        || ["ILLIT"];
+      const byNormalizedName = new Map();
+      [...groups, ...(aiFirestoreImageCards || []).map((card) => card.kpopGroup || card.group || card.groupId)]
+        .forEach((rawGroup) => {
+          const label = String(window.normalizeKpopGroup?.(rawGroup) || rawGroup || "").trim();
+          const key = label.toLocaleLowerCase();
+          if (label && !byNormalizedName.has(key)) byNormalizedName.set(key, label);
+        });
+      const selected = String(window.normalizeKpopGroup?.(selectedGroup) || selectedGroup || "").trim();
+      const selectedKey = selected.toLocaleLowerCase();
+      if (selected && !byNormalizedName.has(selectedKey)) byNormalizedName.set(selectedKey, selected);
+      return [...byNormalizedName.entries()].map(([key, label]) =>
+        `<option value="${escapeHtml(label)}"${key === selectedKey ? " selected" : ""}>${escapeHtml(label)}</option>`
+      ).join("");
     }
     function renderMyCardsMemberTabs() {
       const chips = document.getElementById("mycards-member-tabs");
