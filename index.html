@@ -2956,25 +2956,25 @@ html.kp-ptr-pulling body {
   }
 </style>
 
-<nav id="kpop-bottom-nav" class="flex items-center" aria-label="メインメニュー" data-i18n-aria="nav.mainMenu">
+<nav id="kpop-bottom-nav" class="flex items-center lg lg-nav" aria-label="メインメニュー" data-i18n-aria="nav.mainMenu">
     <span id="nav-active-pill" class="nav-active-pill" aria-hidden="true"></span>
-    <button id="nav-home" onclick="switchTab('home')" class="kpop-nav-btn kpop-only-active flex-1 rounded-full flex flex-col items-center justify-center gap-0.5">
+    <button id="nav-home" aria-current="page" class="kpop-nav-btn lg-nav-item kpop-only-active flex-1 rounded-full flex flex-col items-center justify-center gap-0.5">
       <svg viewBox="0 0 24 24"><path d="M10 20v-6h4v6h5v-8h3L12 3 2 12h3v8z"/></svg>
       <span class="text-[10.5px] tracking-tight text-[#111111] font-bold" data-i18n="nav.home">ホーム</span>
     </button>
-    <button id="nav-autogo" type="button" onclick="if(window.closeDetailModal)window.closeDetailModal();if(window.closeSearchPage)window.closeSearchPage();if(window.closeHomeSearch)window.closeHomeSearch();if(window.openAutoGoModal)window.openAutoGoModal()" class="kpop-nav-btn flex-1 rounded-full flex flex-col items-center justify-center gap-0.5">
+    <button id="nav-autogo" type="button" class="kpop-nav-btn lg-nav-item flex-1 rounded-full flex flex-col items-center justify-center gap-0.5">
       <svg viewBox="0 0 24 24" aria-hidden="true"><path d="M13 2 4.5 13h6L9.5 22 19 10h-6l0-8z"/></svg>
       <span class="text-[10.5px] tracking-tight text-[#111111] font-bold" data-i18n="nav.autogo">Auto-GO</span>
     </button>
-    <button id="nav-post" onclick="switchTab('post')" class="kpop-nav-btn flex-1 rounded-full flex flex-col items-center justify-center gap-0.5">
+    <button id="nav-post" class="kpop-nav-btn lg-nav-item flex-1 rounded-full flex flex-col items-center justify-center gap-0.5">
       <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><path stroke-linecap="round" stroke-linejoin="round" d="M3 9a2 2 0 012-2h.93a2 2 0 001.664-.89l.812-1.22A2 2 0 0110.07 4h3.86a2 2 0 011.664.89l.812 1.22A2 2 0 0118.07 7H19a2 2 0 012 2v9a2 2 0 01-2 2H5a2 2 0 01-2-2V9z"/><circle cx="12" cy="13" r="4"/></svg>
       <span class="text-[10.5px] tracking-tight text-[#111111] font-bold" data-i18n="nav.post">出品</span>
     </button>
-    <button id="nav-binder" type="button" onclick="switchTab('binder')" class="kpop-nav-btn flex-1 rounded-full flex flex-col items-center justify-center gap-0.5">
+    <button id="nav-binder" type="button" class="kpop-nav-btn lg-nav-item flex-1 rounded-full flex flex-col items-center justify-center gap-0.5">
       <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" aria-hidden="true"><path stroke-linecap="round" stroke-linejoin="round" d="M4 19.5A2.5 2.5 0 016.5 17H20"/><path stroke-linecap="round" stroke-linejoin="round" d="M6.5 2H20v20H6.5A2.5 2.5 0 014 19.5v-15A2.5 2.5 0 016.5 2z"/><path stroke-linecap="round" d="M8 7h8M8 11h8"/></svg>
       <span class="text-[10.5px] tracking-tight text-[#111111] font-bold" data-i18n="nav.binder">バインダー</span>
     </button>
-    <button id="nav-mypage" onclick="switchTab('mypage')" class="kpop-nav-btn flex-1 rounded-full flex flex-col items-center justify-center gap-0.5">
+    <button id="nav-mypage" class="kpop-nav-btn lg-nav-item flex-1 rounded-full flex flex-col items-center justify-center gap-0.5">
       <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><path stroke-linecap="round" stroke-linejoin="round" d="M16 7a4 4 0 11-8 0 4 4 0 018 0zM12 14a7 7 0 00-7 7h14a7 7 0 00-7-7z"/></svg>
       <span class="text-[10.5px] tracking-tight text-[#111111] font-bold" data-i18n="nav.mypage">マイページ</span>
     </button>
@@ -4277,7 +4277,7 @@ html.kp-ptr-pulling body {
   <script src="./js/itunes-albums.js?v=20261207-remove-h2h-0524-0526"></script>
   <script src="./js/listing-persist.js?v=20261206-listing-points"></script>
   <script src="./js/ai-support.js?v=20261207-mypage-no-emoji"></script>
-  <script type="module" src="./js/app-main.js?v=20261208-dinov2-search-progress"></script>
+  <script type="module" src="./js/app-main.js?v=20261207-mybias-liquid-glass"></script>
   <script type="module" src="./js/guest-login-screen.js?v=20261206-splash-suck"></script>
 
   <div id="xlogin-help-modal" class="hidden fixed inset-0 z-[10040] modal-backdrop items-end sm:items-center justify-center p-3" style="padding-top: max(12px, env(safe-area-inset-top)); padding-bottom: max(12px, env(safe-area-inset-bottom));" onclick="if(event.target===this) closeGoogleLoginHelp()">
@@ -16810,6 +16810,7 @@ function getAiCardVectors() {
 <script src="./js/illit-calendar.js?v=20261121"></script>
 <script src="./js/nav-glass.js?v=20261206-detail-swipe-flash"></script>
 <script src="./js/liquid-glass.js?v=20261207-listing-input-lag"></script>
+<script src="./mybias-liquid-glass.js?v=20261207-mybias-liquid-glass"></script>
 
 
 <div id="bulk-slot-editor-modal" class="fixed inset-0 hidden z-[90] bg-black/80 backdrop-blur-sm flex flex-col justify-between p-3">
@@ -17639,5 +17640,6 @@ function getAiCardVectors() {
 <script src="./js/digital-binder.js?v=20261207-user-card-search"></script>
 <script src="./js/binder-hub.js?v=20261206-binder-vanish-fix"></script>
 <script src="./js/ios-page-transitions.js?v=20261206-listing-shell"></script>
+<script src="./mybias-liquid-glass.js"></script>
 </body>
 

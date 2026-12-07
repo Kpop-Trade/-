@@ -2370,7 +2370,12 @@ window.triggerHeartPop = function(button) {
       const activeNavId = `nav-${tab}`;
       document.querySelectorAll("#kpop-bottom-nav .kpop-nav-btn").forEach((button) => {
         button.classList.toggle("kpop-only-active", button.id === activeNavId);
+        if (button.id === activeNavId) button.setAttribute("aria-current", "page");
+        else button.removeAttribute("aria-current");
       });
+      if (typeof window.LiquidGlass?.nav === "function") {
+        window.LiquidGlass.nav(document.getElementById("kpop-bottom-nav"));
+      }
 
       if (tab === 'likes') {
         scheduleTabWork(() => {
@@ -2381,6 +2386,38 @@ window.triggerHeartPop = function(button) {
       if (typeof window.updateTopStatusBarColor === "function") window.updateTopStatusBarColor();
       if (typeof window.syncNavGlass === "function") window.syncNavGlass();
     };
+    const mainNav = document.getElementById("kpop-bottom-nav");
+    if (mainNav && !mainNav.__myBiasGlassRouteBound) {
+      mainNav.__myBiasGlassRouteBound = true;
+      mainNav.addEventListener("lg-nav-change", (event) => {
+        const item = event.detail?.item;
+        if (!item) return;
+        if (item.id === "nav-autogo") {
+          ["closeDetailModal", "closeSearchPage", "closeHomeSearch"].forEach((name) => {
+            if (typeof window[name] === "function") window[name]();
+          });
+          if (typeof window.openAutoGoModal === "function") window.openAutoGoModal();
+          return;
+        }
+        const tab = {
+          "nav-home": "home",
+          "nav-post": "post",
+          "nav-binder": "binder",
+          "nav-mypage": "mypage"
+        }[item.id];
+        if (tab && typeof window.switchTab === "function") {
+          window.switchTab(tab);
+          if (window.currentPageTab !== tab) {
+            const currentId = `nav-${window.currentPageTab || "home"}`;
+            mainNav.querySelectorAll(".lg-nav-item").forEach((button) => {
+              if (button.id === currentId) button.setAttribute("aria-current", "page");
+              else button.removeAttribute("aria-current");
+            });
+            window.LiquidGlass?.nav(mainNav);
+          }
+        }
+      });
+    }
     window.openHeaderImageSearch = function() {
       document.getElementById("header-image-search-input").click();
     };
