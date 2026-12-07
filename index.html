@@ -4283,7 +4283,7 @@ html.kp-ptr-pulling body {
   </div>
   <script type="module">
     import { initializeApp, getApps, getApp } from "https://www.gstatic.com/firebasejs/10.8.0/firebase-app.js";
-    import { getAuth, GoogleAuthProvider, signInWithPopup, signInWithRedirect, getRedirectResult, onAuthStateChanged, signOut } from "https://www.gstatic.com/firebasejs/10.8.0/firebase-auth.js";
+    import { getAuth, GoogleAuthProvider, signInWithPopup, signInWithRedirect, getRedirectResult, onAuthStateChanged, signOut, updateProfile } from "https://www.gstatic.com/firebasejs/10.8.0/firebase-auth.js";
     import { getFirestore, collection, collectionGroup, addDoc, getDocs, getDoc, getDocFromServer, doc, setDoc, updateDoc, deleteDoc, deleteField, query, where, orderBy, limit, startAfter, onSnapshot, serverTimestamp, increment, runTransaction, writeBatch } from "https://www.gstatic.com/firebasejs/10.8.0/firebase-firestore.js";
     import { getFunctions, httpsCallable } from "https://www.gstatic.com/firebasejs/10.8.0/firebase-functions.js";
     import { getStorage, ref as storageRef, uploadBytes, getDownloadURL } from "https://www.gstatic.com/firebasejs/10.8.0/firebase-storage.js";
@@ -5547,15 +5547,13 @@ window.ILLIT_CARD_ALBUMS = ILLIT_CARD_ALBUMS;
         profileButton.textContent = userData.profileBonusGranted
           ? "プロフィール完成ボーナス受取済み"
           : "プロフィール完成ボーナスを受け取る（30pt）";
-        const inviteInput = document.getElementById("mypage-invite-code-input");
-        const inviteButton = document.getElementById("invite-bonus-submit-btn");
         const invited = !!userData.referredBy;
-        inviteInput.disabled = invited;
-        inviteButton.disabled = invited;
-        inviteButton.classList.toggle("opacity-50", invited);
-        document.getElementById("invite-bonus-status").textContent = invited
-          ? "招待ボーナスは受取済みです"
-          : "招待した方・された方に各70pt付与されます。";
+        const inviteStatus = document.getElementById("invite-bonus-status");
+        if (inviteStatus) {
+          inviteStatus.textContent = invited
+            ? "招待ボーナスは受取済みです"
+            : "初回セットアップで招待コードを入力できます。招待した方・された方に各70pt付与されます。";
+        }
         const history = Array.isArray(userData.pointHistory) ? [...userData.pointHistory].reverse().slice(0, 20) : [];
         document.getElementById("point-history-list").innerHTML = history.length
           ? history.map((item) => {
@@ -5711,11 +5709,14 @@ window.ILLIT_CARD_ALBUMS = ILLIT_CARD_ALBUMS;
       }
     };
     window.claimInviteBonus = async function(event) {
-      event.preventDefault();
-      if (!currentUser) return;
-      const input = document.getElementById("mypage-invite-code-input");
-      const inviteCode = input.value.trim().toUpperCase();
-      if (!inviteCode) return showToast("招待コードを入力してください", "error");
+      if (event?.preventDefault) event.preventDefault();
+      if (!currentUser) return { ok: false, reason: "auth" };
+      const input = document.getElementById("onboarding-invite-code") || document.getElementById("mypage-invite-code-input");
+      const inviteCode = String(input?.value || "").trim().toUpperCase();
+      if (!inviteCode) {
+        showToast("招待コードを入力してください", "error");
+        return { ok: false, reason: "empty" };
+      }
       try {
         const { data } = await rewardCalls.claimRegistrationAndInviteBonus({ inviteCode });
         userData.points = Number(data.totalPoints);
@@ -5723,46 +5724,42 @@ window.ILLIT_CARD_ALBUMS = ILLIT_CARD_ALBUMS;
         userData.referredBy = data.referredBy || userData.referredBy;
         userData.registrationBonusGranted = userData.registrationBonusGranted || data.registrationAwarded;
         if (data.inviteAwarded) {
-          input.value = "";
+          if (input) input.value = "";
           showToast("招待ボーナス +70ptを受け取りました", "success");
-        } else if (data.inviteStatus === "not-found") {
-          showToast("招待コードが見つかりません", "error");
-        } else if (data.inviteStatus === "self") {
-          showToast("自分の招待コードは使用できません", "error");
-        } else {
-          showToast(data.inviteStatus === "already-claimed" ? "招待ボーナスは受取済みです" : "招待ボーナスを受け取れませんでした", "info");
+          await window.renderRewards();
+          return { ok: true, data };
         }
+        if (data.inviteStatus === "not-found") {
+          showToast("招待コードが見つかりません", "error");
+          return { ok: false, reason: "not-found", data };
+        }
+        if (data.inviteStatus === "self") {
+          showToast("自分の招待コードは使用できません", "error");
+          return { ok: false, reason: "self", data };
+        }
+        showToast(data.inviteStatus === "already-claimed" ? "招待ボーナスは受取済みです" : "招待ボーナスを受け取れませんでした", "info");
         await window.renderRewards();
+        return { ok: data.inviteStatus === "already-claimed", reason: data.inviteStatus || "unknown", data };
       } catch (e) {
         console.error("Invite bonus claim failed:", e);
         showToast("招待ボーナスを受け取れませんでした", "error");
+        return { ok: false, reason: "error", error: e };
       }
     };
     async function claimRegistrationAndInviteBonus(user) {
-      let inviteCode = "";
-      try { inviteCode = sessionStorage.getItem(pendingInviteStorageKey) || ""; } catch (error) { console.warn("Pending invite could not be read:", error); }
       try {
-        const { data } = await rewardCalls.claimRegistrationAndInviteBonus({ inviteCode });
+        const { data } = await rewardCalls.claimRegistrationAndInviteBonus({ inviteCode: "" });
         userData.points = Number(data.totalPoints) || 0;
         userData.inviteCode = data.inviteCode || userData.inviteCode;
         userData.referredBy = data.referredBy || userData.referredBy;
         userData.registrationBonusGranted = userData.registrationBonusGranted || data.registrationAwarded;
-        if (data.registrationAwarded || data.inviteAwarded) {
-          const awarded = (data.registrationAwarded ? 100 : 0) + (data.inviteAwarded ? 70 : 0);
-          showToast(`ポイント特典 +${awarded}ptを受け取りました`, "success");
-        }
-        if (inviteCode) {
-          try { sessionStorage.removeItem(pendingInviteStorageKey); } catch (error) { console.warn("Pending invite could not be cleared:", error); }
-          const url = new URL(location.href);
-          url.searchParams.delete("ref");
-          history.replaceState(history.state, "", url);
-          if (!data.inviteAwarded && data.inviteStatus === "not-found") showToast("招待コードが見つかりませんでした", "error");
-          if (!data.inviteAwarded && data.inviteStatus === "self") showToast("自分の招待コードは使用できません", "error");
+        if (data.registrationAwarded) {
+          showToast("新規登録ボーナス +100ptを受け取りました", "success");
         }
         await window.renderRewards();
       } catch (error) {
-        console.error("Registration and invite bonus claim failed:", user.uid, error);
-        showToast("登録・招待ポイントを反映できませんでした", "error");
+        console.error("Registration bonus claim failed:", user?.uid, error);
+        showToast("登録ポイントを反映できませんでした", "error");
       }
     }
     window.renderAdminRewards = async function() {
@@ -6288,7 +6285,7 @@ window.ILLIT_CARD_ALBUMS = ILLIT_CARD_ALBUMS;
         const nextCollectionPublic = (typeof window.resolveCollectionPublic === "function")
           ? window.resolveCollectionPublic(d.collectionPublic, hasExplicitCollectionPublic)
           : (hasExplicitCollectionPublic ? !!d.collectionPublic : true);
-        userData = { firestoreDocument: d, profile: d.profile || {}, blocked: d.blocked || [], likes: d.likes || [], reads: d.reads || {}, notifications: d.notifications || [], cancelHistory: d.cancelHistory || [], myCards: d.myCards || {}, collectionPublic: nextCollectionPublic, customCards: Array.isArray(d.customCards) ? d.customCards : [], cardWatch: d.cardWatch && typeof d.cardWatch === "object" ? d.cardWatch : {}, points: Number(d.points) || 0, pointHistory: Array.isArray(d.pointHistory) ? d.pointHistory : [], inviteCode: d.inviteCode || "", loginStamps: Array.isArray(d.loginStamps) ? d.loginStamps : [], lastLoginBonusDate: d.lastLoginBonusDate || "", lastDailyLotteryDate: d.lastDailyLotteryDate || "", lastDailyLotteryPoints: Number(d.lastDailyLotteryPoints) || 0, registrationBonusGranted: !!d.registrationBonusGranted, profileBonusGranted: !!d.profileBonusGranted, referredBy: d.referredBy || "" };
+        userData = { firestoreDocument: d, profile: d.profile || {}, blocked: d.blocked || [], likes: d.likes || [], reads: d.reads || {}, notifications: d.notifications || [], cancelHistory: d.cancelHistory || [], myCards: d.myCards || {}, collectionPublic: nextCollectionPublic, customCards: Array.isArray(d.customCards) ? d.customCards : [], cardWatch: d.cardWatch && typeof d.cardWatch === "object" ? d.cardWatch : {}, points: Number(d.points) || 0, pointHistory: Array.isArray(d.pointHistory) ? d.pointHistory : [], inviteCode: d.inviteCode || "", loginStamps: Array.isArray(d.loginStamps) ? d.loginStamps : [], lastLoginBonusDate: d.lastLoginBonusDate || "", lastDailyLotteryDate: d.lastDailyLotteryDate || "", lastDailyLotteryPoints: Number(d.lastDailyLotteryPoints) || 0, registrationBonusGranted: !!d.registrationBonusGranted, profileBonusGranted: !!d.profileBonusGranted, referredBy: d.referredBy || "", isProfileCompleted: d.isProfileCompleted === true };
         if (!hasExplicitCollectionPublic && nextCollectionPublic) {
           saveUserData({ collectionPublic: true }).catch(() => {});
         }
@@ -6297,6 +6294,7 @@ window.ILLIT_CARD_ALBUMS = ILLIT_CARD_ALBUMS;
           updateUserAvatar();
           fillMyPageHeader();
           refreshProfilePhotoPreview();
+          maybeShowProfileOnboarding();
         }
         syncTermsRecord(d);
         const adminBtn = document.getElementById("admin-panel-btn"); if (adminBtn) adminBtn.classList.toggle("hidden", !isAdmin());
@@ -7465,6 +7463,257 @@ window.ILLIT_CARD_ALBUMS = ILLIT_CARD_ALBUMS;
         ? (String(currentUser.displayName || "").trim() || "匿名ファン")
         : "匿名ファン";
     }
+    window.getMyDisplayName = getMyDisplayName;
+
+    let onboardingBound = false;
+    let onboardingPendingPhoto = null;
+    let onboardingBusy = false;
+
+    function dataUrlToBlob(dataUrl) {
+      const parts = String(dataUrl || "").split(",");
+      if (parts.length < 2) return null;
+      const mime = (/data:(.*?);/.exec(parts[0]) || [])[1] || "image/jpeg";
+      const raw = atob(parts[1]);
+      const arr = new Uint8Array(raw.length);
+      for (let i = 0; i < raw.length; i++) arr[i] = raw.charCodeAt(i);
+      return new Blob([arr], { type: mime });
+    }
+    function getOnboardingDisplayNameCandidate() {
+      const d = userData.firestoreDocument || {};
+      return String(userData.profile?.nickname || getStoredProfileName(d) || "").trim();
+    }
+    function needsProfileOnboarding() {
+      if (!currentUser) return false;
+      const d = userData.firestoreDocument || {};
+      if (d.isProfileCompleted === true || userData.isProfileCompleted === true) return false;
+      const name = getOnboardingDisplayNameCandidate();
+      if (name && name !== "匿名ファン" && name.length >= 2) return false;
+      return true;
+    }
+    function syncOnboardingSubmitEnabled() {
+      const btn = document.getElementById("onboarding-submit-btn");
+      const input = document.getElementById("onboarding-username");
+      if (!btn || !input) return;
+      const name = String(input.value || "").trim();
+      btn.disabled = onboardingBusy || name.length < 2 || name.length > 20;
+    }
+    function setOnboardingPhotoPreview(src) {
+      const preview = document.getElementById("onboarding-photo-preview");
+      if (!preview) return;
+      if (src && isProfilePhotoSource(src)) {
+        preview.innerHTML = `<img src="${src}" alt="" class="h-full w-full object-cover">`;
+      } else {
+        preview.textContent = "👤";
+      }
+    }
+    function bindProfileOnboardingUi() {
+      if (onboardingBound) return;
+      const modal = document.getElementById("profile-onboarding-modal");
+      if (!modal) return;
+      onboardingBound = true;
+      const photoBtn = document.getElementById("onboarding-photo-btn");
+      const photoInput = document.getElementById("onboarding-photo-input");
+      const username = document.getElementById("onboarding-username");
+      const submit = document.getElementById("onboarding-submit-btn");
+      photoBtn?.addEventListener("click", () => photoInput?.click());
+      photoInput?.addEventListener("change", async () => {
+        const file = photoInput.files && photoInput.files[0];
+        photoInput.value = "";
+        if (!file || !file.type.startsWith("image/")) return;
+        try {
+          const img = await loadImageFromFile(file);
+          const data = compressFromImage(img, PROFILE_PHOTO);
+          onboardingPendingPhoto = data;
+          setOnboardingPhotoPreview(data);
+        } catch (error) {
+          console.warn("Onboarding photo failed:", error);
+          showToast("画像の処理に失敗しました", "error");
+        }
+      });
+      username?.addEventListener("input", () => {
+        const err = document.getElementById("onboarding-username-error");
+        if (err) err.textContent = "";
+        syncOnboardingSubmitEnabled();
+      });
+      document.getElementById("onboarding-invite-code")?.addEventListener("input", () => {
+        const err = document.getElementById("onboarding-invite-error");
+        if (err) err.textContent = "";
+      });
+      submit?.addEventListener("click", () => completeProfileOnboarding());
+    }
+    async function uploadOnboardingAvatar(dataUrl) {
+      if (!currentUser || !dataUrl) return "";
+      const blob = dataUrlToBlob(dataUrl);
+      if (!blob) return dataUrl;
+      const path = `users/${currentUser.uid}/avatar_${Date.now()}.jpg`;
+      const ref = storageRef(storage, path);
+      await uploadBytes(ref, blob, { contentType: blob.type || "image/jpeg" });
+      return await getDownloadURL(ref);
+    }
+    window.openProfileOnboarding = function() {
+      if (!currentUser) return;
+      bindProfileOnboardingUi();
+      const modal = document.getElementById("profile-onboarding-modal");
+      if (!modal) return;
+      onboardingBusy = false;
+      onboardingPendingPhoto = null;
+      const username = document.getElementById("onboarding-username");
+      const invite = document.getElementById("onboarding-invite-code");
+      const status = document.getElementById("onboarding-status");
+      const userErr = document.getElementById("onboarding-username-error");
+      const inviteErr = document.getElementById("onboarding-invite-error");
+      if (username) {
+        const existing = getOnboardingDisplayNameCandidate();
+        const authName = String(currentUser.displayName || "").trim();
+        username.value = existing && existing !== "匿名ファン" ? existing : (authName || "");
+      }
+      if (invite) {
+        let pending = "";
+        try { pending = sessionStorage.getItem(pendingInviteStorageKey) || ""; } catch (_) {}
+        invite.value = userData.referredBy ? "" : String(pending || "").toUpperCase();
+        invite.disabled = !!userData.referredBy;
+      }
+      if (status) status.textContent = "";
+      if (userErr) userErr.textContent = "";
+      if (inviteErr) inviteErr.textContent = "";
+      setOnboardingPhotoPreview(getMyProfilePhoto() || "");
+      modal.classList.remove("hidden");
+      modal.classList.add("flex");
+      modal.setAttribute("aria-hidden", "false");
+      document.documentElement.classList.add("profile-onboarding-open");
+      syncOnboardingSubmitEnabled();
+    };
+    window.closeProfileOnboarding = function() {
+      const modal = document.getElementById("profile-onboarding-modal");
+      if (!modal) return;
+      modal.classList.add("hidden");
+      modal.classList.remove("flex");
+      modal.setAttribute("aria-hidden", "true");
+      document.documentElement.classList.remove("profile-onboarding-open");
+      onboardingPendingPhoto = null;
+      onboardingBusy = false;
+    };
+    async function completeProfileOnboarding() {
+      if (!currentUser || onboardingBusy) return;
+      const usernameInput = document.getElementById("onboarding-username");
+      const inviteInput = document.getElementById("onboarding-invite-code");
+      const userErr = document.getElementById("onboarding-username-error");
+      const inviteErr = document.getElementById("onboarding-invite-error");
+      const status = document.getElementById("onboarding-status");
+      const submit = document.getElementById("onboarding-submit-btn");
+      const displayName = String(usernameInput?.value || "").trim();
+      if (displayName.length < 2 || displayName.length > 20) {
+        if (userErr) userErr.textContent = "ユーザーネームは2〜20文字で入力してください";
+        syncOnboardingSubmitEnabled();
+        return;
+      }
+      onboardingBusy = true;
+      syncOnboardingSubmitEnabled();
+      if (status) status.textContent = "保存しています…";
+      if (submit) submit.textContent = "保存中…";
+      try {
+        const inviteCode = String(inviteInput?.value || "").trim().toUpperCase();
+        if (inviteCode && !userData.referredBy) {
+          if (status) status.textContent = "招待コードを確認中…";
+          const result = await window.claimInviteBonus({ preventDefault() {} });
+          if (!result?.ok && result?.reason !== "already-claimed") {
+            if (inviteErr) {
+              inviteErr.textContent = result?.reason === "not-found"
+                ? "招待コードが見つかりません"
+                : result?.reason === "self"
+                  ? "自分の招待コードは使用できません"
+                  : "招待コードを確認できませんでした";
+            }
+            onboardingBusy = false;
+            syncOnboardingSubmitEnabled();
+            if (submit) submit.textContent = "✨ MyBias をはじめる";
+            if (status) status.textContent = "";
+            return;
+          }
+          try { sessionStorage.removeItem(pendingInviteStorageKey); } catch (_) {}
+          try {
+            const url = new URL(location.href);
+            url.searchParams.delete("ref");
+            history.replaceState(history.state, "", url);
+          } catch (_) {}
+        } else {
+          try { sessionStorage.removeItem(pendingInviteStorageKey); } catch (_) {}
+        }
+
+        let photoURL = "";
+        if (onboardingPendingPhoto) {
+          if (status) status.textContent = "写真をアップロード中…";
+          photoURL = await uploadOnboardingAvatar(onboardingPendingPhoto);
+        } else {
+          photoURL = getMyProfilePhoto() || String(currentUser.photoURL || "");
+        }
+
+        const prev = userData.profile || {};
+        const profilePatch = { ...prev, nickname: displayName, displayName };
+        if (onboardingPendingPhoto) {
+          profilePatch.photo = photoURL || onboardingPendingPhoto;
+          profilePatch.photoUpdatedAt = serverTimestamp();
+          profilePatch.photoURL = photoURL || onboardingPendingPhoto;
+        }
+
+        if (status) status.textContent = "プロフィールを保存中…";
+        await saveUserData({
+          profile: profilePatch,
+          displayName,
+          photoURL: photoURL || null,
+          isProfileCompleted: true
+        });
+        userData.profile = profilePatch;
+        userData.isProfileCompleted = true;
+        userData.firestoreDocument = {
+          ...(userData.firestoreDocument || {}),
+          profile: profilePatch,
+          displayName,
+          photoURL: photoURL || "",
+          isProfileCompleted: true
+        };
+        profileDataUid = currentUser.uid;
+        profileDataServerConfirmedUid = currentUser.uid;
+        try {
+          await updateProfile(currentUser, {
+            displayName,
+            ...(photoURL ? { photoURL } : {})
+          });
+        } catch (authErr) {
+          console.warn("Auth updateProfile skipped:", authErr?.code || authErr);
+        }
+
+        const nameEl = document.getElementById("user-name");
+        if (nameEl) nameEl.innerText = getMyDisplayName();
+        updateUserAvatar();
+        fillMyPageHeader();
+        if (!document.getElementById("mypage-section")?.classList.contains("hidden")) window.renderRewards();
+        window.closeProfileOnboarding();
+        showToast("プロフィールを保存しました", "success");
+      } catch (error) {
+        console.error("Profile onboarding failed:", error);
+        if (status) status.textContent = "";
+        showToast("保存に失敗しました。時間をおいて再度お試しください", "error");
+        onboardingBusy = false;
+        syncOnboardingSubmitEnabled();
+        if (submit) submit.textContent = "✨ MyBias をはじめる";
+      }
+    }
+    function maybeShowProfileOnboarding() {
+      if (!currentUser) return;
+      bindProfileOnboardingUi();
+      if (!needsProfileOnboarding()) {
+        const d = userData.firestoreDocument || {};
+        if (d.isProfileCompleted !== true && getOnboardingDisplayNameCandidate()) {
+          saveUserData({ isProfileCompleted: true }).catch(() => {});
+          userData.isProfileCompleted = true;
+        }
+        return;
+      }
+      window.openProfileOnboarding();
+    }
+    window.maybeShowProfileOnboarding = maybeShowProfileOnboarding;
+
     window.refreshCurrentProfileUI = function(firestoreData) {
       if (!currentUser) return;
       if (firestoreData && typeof firestoreData === "object") {
