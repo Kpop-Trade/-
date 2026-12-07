@@ -992,24 +992,52 @@
     return data.lists[kind].slice(start, start + PAGE_SIZE);
   }
 
+  function binderHeroGroupLabel(binderData = data) {
+    const group = String(binderData?.group || "").trim();
+    if (group && group !== "すべて" && group.toUpperCase() !== "ALL") return group;
+    const title = String(binderData?.title || "").trim();
+    if (title) return title;
+    return "MY COLLECTION";
+  }
+
+  function binderModeBadgeLabel(binderData = data) {
+    const mode = binderData?.mode;
+    if (mode === "want") return "求";
+    if (mode === "combined") return "まとめ";
+    return "譲";
+  }
+
   function renderOwner() {
     const owner = byId("digital-binder-owner");
     if (!owner) return;
     const avatar = typeof window.getAppProfilePhoto === "function" ? window.getAppProfilePhoto() : "";
     const icon = avatar
-      ? `<img src="${escapeHtml(avatar)}" alt="">`
+      ? `<img class="digital-binder-owner-avatar" src="${escapeHtml(avatar)}" alt="">`
       : `<span class="digital-binder-owner-placeholder" aria-hidden="true">👤</span>`;
     const lockedNote = isQuotaLocked()
       ? "出品数減少によりロック中（閲覧のみ）"
       : (isExportLocked()
         ? "出力済みのため固定されています（編集不可）"
         : "編集内容は自動で保存されます");
+    const hero = binderHeroGroupLabel();
+    const title = String(data?.title || "").trim() || "無題のバインダー";
+    const modeLabel = binderModeBadgeLabel();
     const jacketUrl = binderShouldShowJacket() ? binderJacketUrl() : "";
     const jacket = jacketUrl
       ? `<img class="digital-binder-owner-jacket" src="${escapeHtml(jacketUrl)}" alt="${escapeHtml(data?.itunesAlbum?.localAlbumName || data?.itunesAlbum?.collectionName || "アルバムジャケット")}" loading="lazy" decoding="async" referrerpolicy="no-referrer" onerror="this.remove()">`
-      : "";
-    owner.classList.toggle("has-jacket", !!jacket);
-    owner.innerHTML = `${icon}<span><strong>${escapeHtml(username())} のバインダー</strong><small>${lockedNote}</small></span>${jacket}`;
+      : `<span class="digital-binder-owner-jacket-spacer" aria-hidden="true"></span>`;
+    owner.classList.toggle("has-jacket", !!jacketUrl);
+    owner.innerHTML = `
+      <div class="digital-binder-owner-side">${icon}</div>
+      <div class="digital-binder-owner-hero">
+        <p class="digital-binder-owner-group">${escapeHtml(hero)}</p>
+        <div class="digital-binder-owner-meta">
+          <span class="digital-binder-owner-title">${escapeHtml(title)}</span>
+          <span class="digital-binder-owner-mode">${escapeHtml(modeLabel)}</span>
+        </div>
+        <small class="digital-binder-owner-note">${escapeHtml(username())} · ${escapeHtml(lockedNote)}</small>
+      </div>
+      ${jacket}`;
   }
 
   function syncJacketToggleUi(prefix = "") {
@@ -2453,20 +2481,23 @@
 
   async function drawTopRightExportBadges(context, canvasWidth) {
     const margin = 34;
-    const gap = 12;
-    const size = 74;
-    const y = 20;
+    const gap = 14;
+    const jacketSize = 110; // ~1.5x previous 74px for more presence
+    const qrSize = 86;
+    const y = 22;
     let right = canvasWidth - margin;
     let drewAnything = false;
+    let badgesBottom = y;
 
     // Album jacket at the far top-right
     if (binderShouldShowJacket()) {
       const image = await loadJacketImageForExport(binderJacketUrl());
       if (image) {
         try {
-          const x = right - size;
-          drawFramedSquareImage(context, image, x, y, size, 12);
+          const x = right - jacketSize;
+          drawFramedSquareImage(context, image, x, y, jacketSize, 12);
           right = x - gap;
+          badgesBottom = Math.max(badgesBottom, y + jacketSize);
           drewAnything = true;
         } catch (error) {
           console.warn("Album jacket draw skipped:", error);
@@ -2476,21 +2507,44 @@
 
     // QR next to the jacket (or alone at top-right when no jacket)
     try {
-      const qrImage = await createMyBiasQrImage(Math.round(size * 2));
+      const qrImage = await createMyBiasQrImage(Math.round(qrSize * 2));
       if (qrImage) {
-        const x = right - size;
-        drawFramedSquareImage(context, qrImage, x, y, size, 12);
+        const x = right - qrSize;
+        drawFramedSquareImage(context, qrImage, x, y + 8, qrSize, 12);
         context.fillStyle = "rgba(42, 36, 48, 0.62)";
         context.font = "700 11px Quicksand, \"Zen Maru Gothic\", sans-serif";
         context.textAlign = "center";
-        context.fillText("MyBias", x + size / 2, y + size + 16);
+        context.fillText("MyBias", x + qrSize / 2, y + 8 + qrSize + 16);
         context.textAlign = "left";
+        badgesBottom = Math.max(badgesBottom, y + 8 + qrSize + 18);
         drewAnything = true;
       }
     } catch (error) {
       console.warn("QR badge draw skipped:", error);
     }
-    return drewAnything;
+    return { drew: drewAnything, bottom: badgesBottom };
+  }
+
+  function fillCenteredText(context, text, x, y, options = {}) {
+    const raw = String(text || "");
+    const letterSpacing = Number(options.letterSpacing) || 0;
+    context.save();
+    context.textAlign = "left";
+    context.textBaseline = options.baseline || "alphabetic";
+    if (!letterSpacing) {
+      context.textAlign = "center";
+      context.fillText(raw, x, y);
+      context.restore();
+      return;
+    }
+    const widths = [...raw].map((ch) => context.measureText(ch).width);
+    const total = widths.reduce((sum, w, index) => sum + w + (index ? letterSpacing : 0), 0);
+    let cursor = x - total / 2;
+    [...raw].forEach((ch, index) => {
+      context.fillText(ch, cursor, y);
+      cursor += widths[index] + letterSpacing;
+    });
+    context.restore();
   }
 
   function loadQrCodeLibrary() {
@@ -2723,7 +2777,6 @@
   async function createExportBlob() {
     const combined = data.mode === "combined";
     const width = 1080;
-    const headerH = 196;
     const footerReserve = 104;
     const sectionLabel = 46;
     const gap = 14;
@@ -2733,15 +2786,27 @@
     // Keep trading-card proportions so photos are not square-cropped.
     const cellHeight = cellWidth / CARD_RATIO;
     const sectionHeight = sectionLabel + 3 * cellHeight + 2 * gap;
-    const height = Math.ceil(headerH + (combined ? sectionHeight * 2 + 18 : sectionHeight) + footerReserve);
+    // Provisional height; final header grows if jacket/QR need more room.
+    let headerH = 250;
+    const heightProbe = Math.ceil(headerH + (combined ? sectionHeight * 2 + 18 : sectionHeight) + footerReserve);
     const scale = 1.5;
     const canvas = document.createElement("canvas");
     canvas.width = Math.round(width * scale);
-    canvas.height = Math.round(height * scale);
+    canvas.height = Math.round(heightProbe * scale);
     const context = canvas.getContext("2d");
     if (!context) throw new Error("画像キャンバスを作成できません");
     context.scale(scale, scale);
     const theme = THEMES[data.theme] || THEMES.white;
+
+    // Top-right badges first so we can pad the header around the larger jacket
+    const badges = await drawTopRightExportBadges(context, width);
+    headerH = Math.max(250, Math.ceil((badges?.bottom || 140) + 56));
+    const height = Math.ceil(headerH + (combined ? sectionHeight * 2 + 18 : sectionHeight) + footerReserve);
+    if (height !== heightProbe) {
+      canvas.height = Math.round(height * scale);
+      context.setTransform(1, 0, 0, 1, 0, 0);
+      context.scale(scale, scale);
+    }
 
     const background = context.createLinearGradient(0, 0, width, height);
     background.addColorStop(0, theme.coverA || "#fff5f8");
@@ -2753,29 +2818,59 @@
     drawSoftBlob(context, width - 80, 180, 180, "rgba(184, 168, 232, 0.28)");
     drawSoftBlob(context, 180, height - 220, 200, "rgba(222, 88, 124, 0.10)");
 
-    context.fillStyle = theme.accent;
-    context.font = "900 34px Quicksand, \"Zen Maru Gothic\", sans-serif";
-    context.fillText("MyBias", 44, 48);
-    drawHeart(context, 178, 32, 16, "rgba(222, 88, 124, 0.95)");
-
-    // グループ名を上部に大きく表示
-    const groupName = String(data.group || "ILLIT");
-    context.fillStyle = "#2a2430";
-    context.font = "900 54px Quicksand, \"Zen Maru Gothic\", sans-serif";
-    context.fillText(truncateCanvasText(context, groupName, 640), 44, 108);
-    context.fillStyle = "rgba(42, 36, 48, 0.58)";
-    context.font = "700 16px \"Zen Maru Gothic\", sans-serif";
-    context.fillText(`@${truncateCanvasText(context, username(), 360)}`, 46, 136);
-
-    // Top-right: album jacket + QR (QR sits beside jacket)
+    // Redraw badges above the filled background
     await drawTopRightExportBadges(context, width);
 
-    drawRoundedRect(context, 40, 150, width - 80, 42, 21);
-    context.fillStyle = "rgba(255,255,255,0.82)";
+    context.fillStyle = theme.accent;
+    context.font = "900 28px Quicksand, \"Zen Maru Gothic\", sans-serif";
+    context.fillText("MyBias", 44, 42);
+    drawHeart(context, 168, 28, 14, "rgba(222, 88, 124, 0.95)");
+
+    // Centered group name (hero)
+    const heroLabel = binderHeroGroupLabel();
+    context.fillStyle = "#2a2430";
+    context.font = "900 58px Quicksand, \"Zen Maru Gothic\", sans-serif";
+    fillCenteredText(
+      context,
+      truncateCanvasText(context, heroLabel, 620),
+      width / 2,
+      108,
+      { letterSpacing: 4.2 }
+    );
+
+    // Title + mode badge under the group
+    const titleText = String(data.title || "交換リスト").trim() || "交換リスト";
+    const modeLabel = binderModeBadgeLabel();
+    context.font = "800 20px \"Zen Maru Gothic\", sans-serif";
+    const titleWidth = Math.min(520, context.measureText(titleText).width + 36);
+    context.font = "900 18px \"Zen Maru Gothic\", sans-serif";
+    const modeWidth = Math.max(52, context.measureText(modeLabel).width + 28);
+    const metaGap = 12;
+    const metaTotal = titleWidth + metaGap + modeWidth;
+    const metaLeft = (width - metaTotal) / 2;
+    const metaTop = 128;
+
+    drawRoundedRect(context, metaLeft, metaTop, titleWidth, 40, 20);
+    context.fillStyle = "rgba(255,255,255,0.88)";
     context.fill();
     context.fillStyle = "#2a2430";
     context.font = "800 20px \"Zen Maru Gothic\", sans-serif";
-    context.fillText(truncateCanvasText(context, data.title || "交換リスト", width - 120), 58, 178);
+    context.textAlign = "center";
+    context.fillText(truncateCanvasText(context, titleText, titleWidth - 28), metaLeft + titleWidth / 2, metaTop + 27);
+
+    drawRoundedRect(context, metaLeft + titleWidth + metaGap, metaTop, modeWidth, 40, 20);
+    context.fillStyle = "rgba(252, 213, 226, 0.92)";
+    context.fill();
+    context.strokeStyle = "rgba(222, 88, 124, 0.28)";
+    context.lineWidth = 1.5;
+    context.stroke();
+    context.fillStyle = theme.accent || "#de587c";
+    context.font = "900 18px \"Zen Maru Gothic\", sans-serif";
+    context.fillText(modeLabel, metaLeft + titleWidth + metaGap + modeWidth / 2, metaTop + 27);
+
+    context.fillStyle = "rgba(42, 36, 48, 0.55)";
+    context.font = "700 15px \"Zen Maru Gothic\", sans-serif";
+    context.fillText(`@${truncateCanvasText(context, username(), 360)}`, width / 2, metaTop + 62);
     context.textAlign = "left";
 
     let missingImages = 0;
