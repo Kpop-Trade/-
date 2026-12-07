@@ -46,7 +46,7 @@
   <script src="https://cdnjs.cloudflare.com/ajax/libs/jszip/3.10.1/jszip.min.js?v=20261121"></script>
 
   <script src="./js/tailwind-config.js?v=20261206-brand-palette"></script>
-  <link rel="stylesheet" href="./styles.css?v=20261207-splash-logo-x">
+  <link rel="stylesheet" href="./styles.css?v=20261207-splash-logo-peek">
   <link rel="stylesheet" href="./liquid-glass.css?v=20261206-brand-palette">
   <link rel="stylesheet" href="./mycards-binder.css?v=20261207-multiselect">
   <link rel="stylesheet" href="./digital-binder.css?v=20261207-binder-header-2col">
@@ -1947,6 +1947,16 @@ html.kp-ptr-pulling body {
   <div id="app-splash-screen" role="status" aria-label="MyBiasを読み込み中">
     <div id="app-splash-content" class="app-splash-hero">
       <div id="app-splash-stage" aria-hidden="true">
+        <svg class="app-splash-peek-card app-splash-peek-card--left" viewBox="0 0 38 58" width="48" height="74" focusable="false" aria-hidden="true">
+          <rect x="0.5" y="0.5" width="37" height="57" rx="7" ry="7" fill="#DE587C"/>
+          <rect x="7" y="9" width="24" height="32" rx="4" ry="4" fill="#FCD5E2" fill-opacity="0.55"/>
+          <circle cx="19" cy="50" r="3.2" fill="#fff" fill-opacity="0.9"/>
+        </svg>
+        <svg class="app-splash-peek-card app-splash-peek-card--right" viewBox="0 0 38 58" width="48" height="74" focusable="false" aria-hidden="true">
+          <rect x="1.25" y="1.25" width="35.5" height="55.5" rx="7" ry="7" fill="#fff" stroke="#DE587C" stroke-width="2.5"/>
+          <rect x="7" y="9" width="24" height="32" rx="4" ry="4" fill="#FCD5E2" fill-opacity="0.72"/>
+          <path fill="#DE587C" d="M19 46.2l1.7 3.4 3.8.6-2.8 2.7.7 3.7-3.4-1.8-3.4 1.8.7-3.7-2.8-2.7 3.8-.6z"/>
+        </svg>
         <img id="app-splash-logo" src="icon-512.png?v=3" alt="MyBias" onerror="this.hidden=true; document.getElementById('app-splash-fallback').style.display='flex';">
         <div id="app-splash-fallback" style="display:none" aria-hidden="true">M</div>
       </div>
@@ -1954,7 +1964,7 @@ html.kp-ptr-pulling body {
       <p id="app-splash-tagline">あなたの推し活を、もっと便利に。</p>
     </div>
   </div>
-  <script src="./js/splash.js?v=20261207-splash-logo-x"></script>
+  <script src="./js/splash.js?v=20261207-splash-logo-peek"></script>
   <div id="bg-blobs" class="fixed inset-0 -z-10 overflow-hidden pointer-events-none">
     <div class="absolute top-[-10%] left-[-10%] w-[50vw] h-[50vw] bg-pink-300/40 rounded-full mix-blend-multiply filter blur-[80px] animate-blob"></div>
     <div class="absolute top-[20%] right-[-10%] w-[60vw] h-[60vw] bg-purple-300/40 rounded-full mix-blend-multiply filter blur-[80px] animate-blob animation-delay-2000"></div>
