@@ -1491,7 +1491,7 @@ body {
   font-weight: 900;
 }
 
-/* 前半：ロゴ手前の SVG シルエット交換（画像なし） */
+/* 前半：Mアイコン手前のトレカ交差のみ（人物なし） */
 .app-splash-trade {
   position: absolute;
   inset: 50% auto auto 50%;
@@ -1499,64 +1499,53 @@ body {
   width: min(96vw, 360px);
   height: auto;
   max-width: 360px;
-  transform: translate(-50%, -52%);
+  transform: translate(-50%, -58%);
   overflow: visible;
   pointer-events: none;
   opacity: 0;
+  filter: drop-shadow(0 10px 18px rgba(222, 88, 124, 0.18));
 }
-.app-splash-sil,
 .app-splash-mini-card,
 .app-splash-sparkle {
   transform-box: view-box;
 }
-.app-splash-sil--left,
-.app-splash-sil--right {
-  transform-origin: center;
-}
 .app-splash-mini-card--rose {
-  transform-origin: 118px 118px;
+  transform-origin: 110px 100px;
 }
 .app-splash-mini-card--light {
-  transform-origin: 242px 118px;
+  transform-origin: 250px 100px;
 }
 .app-splash-sparkle {
   transform-origin: center;
 }
-.app-splash-sil--left,
-.app-splash-sil--right,
 .app-splash-mini-card,
 .app-splash-sparkle {
   opacity: 0;
 }
 
 #app-splash-screen.is-card-peek .app-splash-trade {
-  animation: app-splash-trade-fade 1.15s linear both;
-}
-#app-splash-screen.is-card-peek .app-splash-sil--left {
-  animation: app-splash-sil-in-left 1.15s cubic-bezier(0.22, 0.82, 0.2, 1) both;
-}
-#app-splash-screen.is-card-peek .app-splash-sil--right {
-  animation: app-splash-sil-in-right 1.15s cubic-bezier(0.22, 0.82, 0.2, 1) both;
+  animation: app-splash-trade-fade 0.9s linear both;
 }
 #app-splash-screen.is-card-peek .app-splash-mini-card--rose {
-  animation: app-splash-card-trade-rose 1.15s cubic-bezier(0.33, 0.9, 0.2, 1) both;
+  animation: app-splash-card-trade-rose 0.9s cubic-bezier(0.33, 0.9, 0.2, 1) both;
 }
 #app-splash-screen.is-card-peek .app-splash-mini-card--light {
-  animation: app-splash-card-trade-light 1.15s cubic-bezier(0.33, 0.9, 0.2, 1) both;
+  animation: app-splash-card-trade-light 0.9s cubic-bezier(0.33, 0.9, 0.2, 1) both;
 }
 #app-splash-screen.is-card-peek .app-splash-sparkle--a {
-  animation: app-splash-sparkle-pop 1.15s ease-out both;
+  animation: app-splash-sparkle-pop 0.9s ease-out both;
 }
 #app-splash-screen.is-card-peek .app-splash-sparkle--b {
-  animation: app-splash-sparkle-pop 1.15s ease-out both;
+  animation: app-splash-sparkle-pop 0.9s ease-out both;
   animation-delay: 0.02s;
 }
 #app-splash-screen.is-card-peek .app-splash-sparkle--c {
-  animation: app-splash-sparkle-pop 1.15s ease-out both;
-  animation-delay: 0.04s;
+  animation: app-splash-sparkle-pop 0.9s ease-out both;
+  animation-delay: 0.03s;
 }
-#app-splash-screen.is-card-peek .app-splash-sparkle--heart {
-  animation: app-splash-heart-pop 1.15s ease-out both;
+#app-splash-screen.is-card-peek .app-splash-sparkle--d {
+  animation: app-splash-sparkle-pop 0.9s ease-out both;
+  animation-delay: 0.05s;
 }
 #app-splash-screen.is-card-peek #app-splash-logo,
 #app-splash-screen.is-card-peek #app-splash-fallback {
@@ -1578,93 +1567,64 @@ body {
   to { opacity: 1; transform: scale(1); }
 }
 
-/* 0–0.35s 登場 → 0.95–1.15s で全体フェード（個別要素も同期） */
 @keyframes app-splash-trade-fade {
   0%,
-  82.6% { opacity: 1; }
+  78% { opacity: 1; }
   100% { opacity: 0; }
 }
-@keyframes app-splash-sil-in-left {
-  0% { opacity: 0; transform: translate(-36px, 8px); }
-  30.4% { opacity: 1; transform: translate(0, 0); }
-  82.6% { opacity: 1; transform: translate(0, 0); }
-  100% { opacity: 0; transform: translate(-8px, 4px); }
-}
-@keyframes app-splash-sil-in-right {
-  0% { opacity: 0; transform: translate(36px, 8px); }
-  30.4% { opacity: 1; transform: translate(0, 0); }
-  82.6% { opacity: 1; transform: translate(0, 0); }
-  100% { opacity: 0; transform: translate(8px, 4px); }
-}
-/* 0.35s〜0.95s：中央へ差し出して交差入れ替え */
+/* 左ローズ → 中央交差 → 右へ／フェード */
 @keyframes app-splash-card-trade-rose {
-  0%,
-  30.4% {
+  0% {
     opacity: 0;
-    transform: translate(0, 0) rotate(-8deg) scale(0.92);
+    transform: translate(-56px, 8px) rotate(-14deg) scale(0.9);
   }
-  34% {
+  18% {
     opacity: 1;
-    transform: translate(0, 0) rotate(-8deg) scale(1);
+    transform: translate(-18px, 0) rotate(-10deg) scale(1);
   }
-  56% {
+  48% {
     opacity: 1;
-    transform: translate(50px, -14px) rotate(-2deg) scale(1.04);
+    transform: translate(52px, -10px) rotate(-2deg) scale(1.05);
   }
   72% {
     opacity: 1;
-    transform: translate(96px, -6px) rotate(6deg) scale(1);
-  }
-  82.6% {
-    opacity: 1;
-    transform: translate(108px, 0) rotate(8deg) scale(0.98);
+    transform: translate(118px, 2px) rotate(10deg) scale(1);
   }
   100% {
     opacity: 0;
-    transform: translate(108px, 0) rotate(8deg) scale(0.94);
+    transform: translate(132px, 6px) rotate(12deg) scale(0.94);
   }
 }
+/* 右ホワイト → 中央交差 → 左へ／フェード */
 @keyframes app-splash-card-trade-light {
-  0%,
-  30.4% {
+  0% {
     opacity: 0;
-    transform: translate(0, 0) rotate(8deg) scale(0.92);
+    transform: translate(56px, 8px) rotate(14deg) scale(0.9);
   }
-  34% {
+  18% {
     opacity: 1;
-    transform: translate(0, 0) rotate(8deg) scale(1);
+    transform: translate(18px, 0) rotate(10deg) scale(1);
   }
-  56% {
+  48% {
     opacity: 1;
-    transform: translate(-50px, -14px) rotate(2deg) scale(1.04);
+    transform: translate(-52px, -10px) rotate(2deg) scale(1.05);
   }
   72% {
     opacity: 1;
-    transform: translate(-96px, -6px) rotate(-6deg) scale(1);
-  }
-  82.6% {
-    opacity: 1;
-    transform: translate(-108px, 0) rotate(-8deg) scale(0.98);
+    transform: translate(-118px, 2px) rotate(-10deg) scale(1);
   }
   100% {
     opacity: 0;
-    transform: translate(-108px, 0) rotate(-8deg) scale(0.94);
+    transform: translate(-132px, 6px) rotate(-12deg) scale(0.94);
   }
 }
 @keyframes app-splash-sparkle-pop {
   0%,
-  52% { opacity: 0; transform: scale(0.4); }
-  58% { opacity: 1; transform: scale(1.25); }
-  70% { opacity: 1; transform: scale(1); }
-  82.6% { opacity: 0.85; transform: scale(0.92); }
-  100% { opacity: 0; transform: scale(0.7); }
-}
-@keyframes app-splash-heart-pop {
-  0%,
-  54% { opacity: 0; transform: scale(0.3) translateY(6px); }
-  62% { opacity: 1; transform: scale(1.2) translateY(0); }
-  78% { opacity: 1; transform: scale(1) translateY(-2px); }
-  100% { opacity: 0; transform: scale(0.8) translateY(-6px); }
+  40% { opacity: 0; transform: scale(0.35); }
+  50% { opacity: 1; transform: scale(1.3); }
+  66% { opacity: 1; transform: scale(1); }
+  82% { opacity: 0.7; transform: scale(0.9); }
+  100% { opacity: 0; transform: scale(0.65); }
 }
 
 /* 退場：背景は縮小せず、溜め中は保持 → 拡大に合わせて透明化 */
@@ -1698,14 +1658,12 @@ body {
 @media (prefers-reduced-motion: reduce) {
   #app-splash-content,
   #app-splash-screen.is-card-peek .app-splash-trade,
-  #app-splash-screen.is-card-peek .app-splash-sil--left,
-  #app-splash-screen.is-card-peek .app-splash-sil--right,
   #app-splash-screen.is-card-peek .app-splash-mini-card--rose,
   #app-splash-screen.is-card-peek .app-splash-mini-card--light,
   #app-splash-screen.is-card-peek .app-splash-sparkle--a,
   #app-splash-screen.is-card-peek .app-splash-sparkle--b,
   #app-splash-screen.is-card-peek .app-splash-sparkle--c,
-  #app-splash-screen.is-card-peek .app-splash-sparkle--heart,
+  #app-splash-screen.is-card-peek .app-splash-sparkle--d,
   #app-splash-screen.is-card-peek #app-splash-logo,
   #app-splash-screen.is-card-peek #app-splash-fallback,
   #app-splash-screen.is-sucking,

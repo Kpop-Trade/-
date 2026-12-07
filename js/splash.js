@@ -5,11 +5,11 @@
   var dismissed = false;
   var hapticFired = false;
   var finished = false;
-  // SVG trade (~1.15s) → X-style anticipate+expand exit (~0.88s)
-  var TRADE_MS = 1150;
-  var HAPTIC_MS = 350; // cards start extending
+  // cards-only trade (~0.9s) → X-style anticipate+expand exit (~0.88s)
+  var TRADE_MS = 900;
+  var HAPTIC_MS = 280; // cards meet / sparkle
   var SUCK_MS = 880;
-  var FADE_MS = TRADE_MS + SUCK_MS; // ~2030
+  var FADE_MS = TRADE_MS + SUCK_MS; // ~1780
   var HIDE_MS = FADE_MS + 120;
 
   function prefersReducedMotion() {
