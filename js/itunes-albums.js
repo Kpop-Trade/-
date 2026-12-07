@@ -54,7 +54,10 @@
     mamih: ["mamihlapinatapai"],
     jp2: ["i got your back"],
     be: ["break even"],
-    glliter: ["glliter day", "glitter day", "glliter", "glitter"]
+    h2h_chase: ["the chase"],
+    h2h_style: ["style"],
+    h2h_focus: ["focus"],
+    h2h_lemon: ["lemon tang", "lemon"]
   };
 
   function escapeHtml(value) {
@@ -135,16 +138,17 @@
 
   function localAlbumsForGroup(groupName) {
     const group = window.normalizeKpopGroup?.(groupName) || groupName || "ILLIT";
-    if (group === "ILLIT" && Array.isArray(window.ILLIT_CARD_ALBUMS)) {
-      return window.ILLIT_CARD_ALBUMS
-        .filter((a) => a && a.id && a.id !== "other")
-        .map((a) => ({
-          id: String(a.id),
-          name: String(a.name || a.id),
-          aliases: LOCAL_ALBUM_ALIASES[a.id] || []
-        }));
-    }
-    return [];
+    const source = group === "Hearts2Hearts" && Array.isArray(window.HEARTS2HEARTS_CARD_ALBUMS)
+      ? window.HEARTS2HEARTS_CARD_ALBUMS
+      : (group === "ILLIT" && Array.isArray(window.ILLIT_CARD_ALBUMS) ? window.ILLIT_CARD_ALBUMS : null);
+    if (!source) return [];
+    return source
+      .filter((a) => a && a.id && a.id !== "other")
+      .map((a) => ({
+        id: String(a.id),
+        name: String(a.name || a.id),
+        aliases: LOCAL_ALBUM_ALIASES[a.id] || []
+      }));
   }
 
   function scoreAgainstCandidate(itunesName, candidate) {
