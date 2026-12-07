@@ -497,8 +497,11 @@ service cloud.firestore {
       allow read: if isAdmin();
     }
 
+    // collectionGroupRankings の公開ランキングは別ルール（allow read: if true）で扱う
     match /{path=**}/entries/{userId} {
-      allow read: if isSignedIn() && (request.auth.uid == userId || isAdmin());
+      allow read: if !(path.size() > 0 && path[0] == 'collectionGroupRankings')
+        && isSignedIn()
+        && (request.auth.uid == userId || isAdmin());
     }
 
     // ===== users =====
