@@ -763,10 +763,139 @@ function postsEmptyHtml(msg, hint, extraClass = "") {
 
     let adminCardsAlbum = "srm";
     let adminCardsMember = "ALL"; // 管理画面のメンバー絞り込み
+    let adminCardsGroup = window.getInitialKpopGroup?.() || window.normalizeKpopGroup?.("ILLIT") || "ILLIT";
     let adminSelectedCardIds = new Set(); // 管理画面の複数選択削除用
     let adminMergeMode = false;
     let adminMergeKeepId = "";
     let adminMergeSourceId = "";
+
+    function getAdminActiveGroup() {
+      const fromForm = document.getElementById("admin-reg-kpop-group")?.value
+        || document.getElementById("admin-new-card-group")?.value
+        || "";
+      return window.normalizeKpopGroup?.(fromForm || adminCardsGroup) || adminCardsGroup || "ILLIT";
+    }
+    function getAdminGroupMemberList(group) {
+      const g = window.normalizeKpopGroup?.(group) || group || "ILLIT";
+      const members = (window.getKpopGroupMembers?.(g) || []).slice();
+      const list = [""];
+      members.forEach((m) => {
+        if (m && !list.includes(m)) list.push(m);
+      });
+      if (g === "ILLIT") {
+        ["ウォニ", "ウォンヒ", "ミンジュ", "イロハ", "モカ", "ユナ", "OT5"].forEach((m) => {
+          if (!list.includes(m)) list.push(m);
+        });
+      }
+      return list;
+    }
+    function getAdminMemberOptionsHtml(group, selected) {
+      const selectedValue = String(selected || "");
+      return getAdminGroupMemberList(group).map((m) =>
+        `<option value="${escapeHtml(m)}" ${m === selectedValue ? "selected" : ""}>${escapeHtml(m || "（メンバーなし／手入力可）")}</option>`
+      ).join("");
+    }
+    function getAdminAlbumOptionsList(group) {
+      const g = window.normalizeKpopGroup?.(group) || group || "ILLIT";
+      if (g === "ILLIT") {
+        return (ILLIT_CARD_ALBUMS || []).map((a) => ({ id: a.id, name: a.name }));
+      }
+      return [{ id: "other", name: "登録カード／その他" }];
+    }
+    function getAdminAlbumOptionsHtml(group, selectedAlbumId) {
+      const albums = getAdminAlbumOptionsList(group);
+      const selected = String(selectedAlbumId || (albums[0] && albums[0].id) || "other");
+      let html = albums.map((a) =>
+        `<option value="${escapeHtml(a.id)}" ${a.id === selected ? "selected" : ""}>${escapeHtml(a.name)}</option>`
+      ).join("");
+      if (selected && !albums.some((a) => a.id === selected)) {
+        html += `<option value="${escapeHtml(selected)}" selected>${escapeHtml(selected)}</option>`;
+      }
+      return html;
+    }
+    function refreshAdminRegistrationDependentFields(group) {
+      const g = window.normalizeKpopGroup?.(group) || group || adminCardsGroup || "ILLIT";
+      adminCardsGroup = g;
+      const memberHtml = getAdminMemberOptionsHtml(g, "");
+      const albumHtml = getAdminAlbumOptionsHtml(g, g === "ILLIT" ? adminCardsAlbum : "other");
+      ["admin-new-card-member", "admin-zip-member-all", "admin-bulk-member-all"].forEach((id) => {
+        const el = document.getElementById(id);
+        if (!el) return;
+        const prev = el.value;
+        el.innerHTML = id === "admin-zip-member-all"
+          ? `<option value="">（個別設定のまま）</option>${getAdminMemberOptionsHtml(g, "").replace('<option value="" selected>（メンバーなし／手入力可）</option>', "").replace('<option value="">（メンバーなし／手入力可）</option>', "")}`
+          : memberHtml;
+        if ([...el.options].some((o) => o.value === prev)) el.value = prev;
+      });
+      ["admin-new-card-album", "admin-zip-album", "admin-bulk-album"].forEach((id) => {
+        const el = document.getElementById(id);
+        if (!el) return;
+        const prev = el.value;
+        el.innerHTML = albumHtml;
+        if ([...el.options].some((o) => o.value === prev)) el.value = prev;
+        else if (g !== "ILLIT") el.value = "other";
+      });
+      // Per-item member selects in zip/bulk lists
+      document.querySelectorAll("[data-admin-member-select]").forEach((el) => {
+        const prev = el.value;
+        el.innerHTML = memberHtml;
+        if ([...el.options].some((o) => o.value === prev)) el.value = prev;
+      });
+      try { window.refreshAdminItunesAlbums?.(g); } catch (_) {}
+    }
+    window.refreshAdminItunesAlbums = function(group) {
+      const g = window.normalizeKpopGroup?.(group) || group || getAdminActiveGroup();
+      const host = document.getElementById("admin-reg-itunes-albums");
+      if (!host || !window.mountAlbumJacketRail) return;
+      window.mountAlbumJacketRail("admin-reg-itunes-albums", {
+        context: "admin-reg",
+        group: g,
+        includeAll: true,
+        onSelect: (sel) => {
+          if (!sel || !sel.album) return;
+          window.MyBiasItunesAlbums?.applyAlbumToForm?.(sel.album);
+          const albumName = sel.album.collectionName || "";
+          const localId = sel.album.localAlbumId || ("itunes_" + sel.album.collectionId);
+          ["admin-new-card-album-name", "admin-zip-album-name", "admin-bulk-album-name"].forEach((id) => {
+            const input = document.getElementById(id);
+            if (input) input.value = albumName;
+          });
+          ["admin-new-card-album", "admin-zip-album", "admin-bulk-album"].forEach((id) => {
+            const select = document.getElementById(id);
+            if (!select) return;
+            if (![...select.options].some((o) => o.value === localId)) {
+              select.insertAdjacentHTML("beforeend", `<option value="${escapeHtml(localId)}">${escapeHtml(albumName || localId)}</option>`);
+            }
+            select.value = localId;
+          });
+        }
+      });
+    };
+    window.onAdminRegistrationGroupChange = function(group) {
+      refreshAdminRegistrationDependentFields(group);
+    };
+    window.setAdminCardsGroup = function(group) {
+      const g = window.normalizeKpopGroup?.(group) || group || "ILLIT";
+      adminCardsGroup = g;
+      adminCardsMember = "ALL";
+      if (g === "ILLIT") {
+        if (!ILLIT_CARD_ALBUMS.some((a) => a.id === adminCardsAlbum)) adminCardsAlbum = "srm";
+      } else {
+        adminCardsAlbum = "other";
+      }
+      adminSelectedCardIds = new Set();
+      const el = document.getElementById("admin-content");
+      const render = window.__renderAdminCardsPanel || renderAdminCardsPanel;
+      if (el && typeof render === "function") {
+        el.innerHTML = "<div class=\"p-4 text-xs text-purple-800 font-bold\">トレカ写真パネルを読み込み中...</div>";
+        setTimeout(() => {
+          try { render(el); } catch (err) {
+            console.error("AdminCardsPanel Error:", err);
+            el.innerHTML = "<div class=\"p-4 bg-red-50 text-red-700 rounded-xl text-xs\">エラー検出: " + (err.message || err) + "</div>";
+          }
+        }, 50);
+      }
+    };
 
     function getAlbumCoverUrl(albumId) {
       const id = String(albumId || "").trim();
@@ -16807,9 +16936,16 @@ window.openAzukariApp = function() {
           if (again && adminTab === "cards") renderAdminCardsPanel(again);
         }).catch(() => {});
       }
-      const album = ILLIT_CARD_ALBUMS.find(a => a.id === adminCardsAlbum);
-      let cards = getAlbumCards(adminCardsAlbum);
-      if (!album) { el.innerHTML = "<p class='text-xs text-gray-500'>アルバムがありません</p>"; return; }
+      const activeGroup = window.normalizeKpopGroup?.(adminCardsGroup) || adminCardsGroup || "ILLIT";
+      const album = activeGroup === "ILLIT"
+        ? (ILLIT_CARD_ALBUMS.find(a => a.id === adminCardsAlbum) || { id: adminCardsAlbum || "other", name: adminCardsAlbum || "登録カード" })
+        : { id: adminCardsAlbum || "other", name: adminCardsAlbum === "other" ? "登録カード／その他" : (adminCardsAlbum || "登録カード") };
+      let cards = activeGroup === "ILLIT"
+        ? getAlbumCards(adminCardsAlbum)
+        : (typeof getCardsForGroup === "function" ? getCardsForGroup(activeGroup) : (catalogCardsCache || []).filter((c) => cardBelongsToGroup(c, activeGroup)));
+      if (activeGroup === "ILLIT" && cards.length) {
+        cards = cards.filter((c) => cardBelongsToGroup(c, "ILLIT") || !String(c.kpopGroup || c.group || "").trim());
+      }
       // メンバー絞り込み
       const normMember = (s) => String(s || "").split(" ")[0];
       if (adminCardsMember && adminCardsMember === "__NONE__") {
@@ -16817,27 +16953,29 @@ window.openAzukariApp = function() {
       } else if (adminCardsMember && adminCardsMember !== "ALL") {
         cards = cards.filter(c => normMember(c.member) === adminCardsMember);
       }
-      const memberOpts = ["", "ウォニ", "ミンジュ", "イロハ", "モカ", "ユナ", "OT5"].map(m =>
-        `<option value="${m}">${m || "（メンバーなし）"}</option>`
-      ).join("");
+      const memberOpts = getAdminMemberOptionsHtml(activeGroup, "");
       const activeChip = "filter-chip bg-teal-500 text-white shadow-md text-[11px] cursor-pointer select-none";
       const normalChip = "filter-chip bg-white/90 text-teal-800 hover:bg-white text-[11px] cursor-pointer select-none border border-teal-200/80";
-      const albumTabsHtml = ILLIT_CARD_ALBUMS.map(a =>
+      const albumTabsHtml = getAdminAlbumOptionsList(activeGroup).map(a =>
         `<button type="button" data-admin-album="${escapeHtml(a.id)}" class="${a.id === adminCardsAlbum ? activeChip : normalChip}">${escapeHtml(a.name)}</button>`
       ).join("");
-      // メンバーフィルターチップ（常に全メンバーを表示）
-      const memberOrder = ["ALL", "ウォニ", "ミンジュ", "イロハ", "モカ", "ユナ", "OT5"];
-      const existingMembers = new Set(getAlbumCards(adminCardsAlbum).map(c => normMember(c.member)).filter(Boolean));
+      // メンバーフィルターチップ（選択グループのメンバー＋既存カード）
+      const memberOrder = ["ALL", ...getAdminGroupMemberList(activeGroup).filter(Boolean)];
+      const existingMembers = new Set(cards.map(c => normMember(c.member)).filter(Boolean));
       const memberTabs = memberOrder.slice();
       existingMembers.forEach(m => { if (!memberTabs.includes(m)) memberTabs.push(m); });
       // メンバーなしカード用
       if (!memberTabs.includes("__NONE__")) {
-        const hasNone = getAlbumCards(adminCardsAlbum).some(c => !normMember(c.member));
+        const hasNone = cards.some(c => !normMember(c.member));
         if (hasNone) memberTabs.push("__NONE__");
       }
       const memActive = "filter-chip bg-gradient-to-r from-illit-purple to-illit-accent text-white shadow-md text-[11px] cursor-pointer select-none";
       const memNormal = "filter-chip bg-white/90 text-gray-700 hover:bg-white text-[11px] cursor-pointer select-none border border-gray-200";
       const memberLabel = (m) => m === "ALL" ? "全員" : (m === "__NONE__" ? "メンバーなし" : m);
+      const groupSelectHtml = typeof window.getKpopGroupOptionsHtml === "function"
+        ? window.getKpopGroupOptionsHtml(activeGroup)
+        : `<option value="${escapeHtml(activeGroup)}">${escapeHtml(activeGroup)}</option>`;
+      const albumSelectHtml = getAdminAlbumOptionsHtml(activeGroup, adminCardsAlbum);
       const memberTabsHtml = memberTabs.map(m =>
         `<button type="button" data-admin-member="${escapeHtml(m)}" class="${m === adminCardsMember ? memActive : memNormal}">${escapeHtml(memberLabel(m))}</button>`
       ).join("");
@@ -16878,7 +17016,11 @@ window.openAzukariApp = function() {
         <div class="liquid-glass rounded-2xl p-3 mb-3 space-y-2.5 border border-pink-200/70 bg-gradient-to-br from-pink-50/80 to-purple-50/70">
           <div class="text-xs font-bold text-pink-900 flex items-center gap-1.5">
             <span>🗑 削除用の絞り込み</span>
-            <span class="font-normal text-[10px] text-gray-500">アルバム → メンバーの順で絞ってから削除</span>
+            <span class="font-normal text-[10px] text-gray-500">グループ → アルバム → メンバーの順で絞ってから削除</span>
+          </div>
+          <div>
+            <div class="text-[10px] font-bold text-gray-500 mb-1 px-0.5">K-POPグループ</div>
+            <select id="admin-filter-kpop-group" class="w-full liquid-glass-input rounded-lg px-2.5 py-2 text-xs" onchange="window.setAdminCardsGroup && window.setAdminCardsGroup(this.value)">${groupSelectHtml}</select>
           </div>
           <div>
             <div class="text-[10px] font-bold text-gray-500 mb-1 px-0.5">アルバム</div>
@@ -16889,7 +17031,7 @@ window.openAzukariApp = function() {
             <div class="flex gap-1.5 overflow-x-auto hide-scrollbar pb-0.5" id="admin-card-member-tabs">${memberTabsHtml}</div>
           </div>
           <div class="bg-white/80 rounded-xl px-3 py-2 text-[11px] text-gray-700 border border-white flex flex-wrap items-center gap-x-2 gap-y-1">
-            <span>表示中: <b class="text-illit-darkPurple">${escapeHtml(filterAlbumName)}</b> / <b class="text-illit-darkPurple">${escapeHtml(filterMemberName)}</b></span>
+            <span>表示中: <b class="text-illit-darkPurple">${escapeHtml(activeGroup)}</b> / <b class="text-illit-darkPurple">${escapeHtml(filterAlbumName)}</b> / <b class="text-illit-darkPurple">${escapeHtml(filterMemberName)}</b></span>
             <span class="text-gray-400">·</span>
             <span>全 <b>${cards.length}</b> 件</span>
             <span class="text-gray-400">·</span>
@@ -16937,9 +17079,16 @@ window.openAzukariApp = function() {
             選んだ画像を自動で<strong>透かし＋軽量JPEG圧縮</strong>し、GitHubに置くだけの <code>catalog.json</code> と <code>cards/</code> フォルダをZIPで出力します。
           </p>
           <div class="space-y-2">
+            <label class="block text-[10px] font-bold text-gray-500 px-0.5" for="admin-reg-kpop-group">K-POPグループ</label>
+            <select id="admin-reg-kpop-group" class="w-full liquid-glass-input rounded-lg px-2.5 py-2.5 text-xs" onchange="window.setAdminCardsGroup && window.setAdminCardsGroup(this.value)">${groupSelectHtml}</select>
+            <div>
+              <div class="text-[10px] font-bold text-gray-500 mb-1 px-0.5">公式アルバムジャケット（iTunes）</div>
+              <div id="admin-reg-itunes-albums" class="itunes-album-host" aria-live="polite"></div>
+            </div>
             <select id="admin-zip-album" class="w-full liquid-glass-input rounded-lg px-2.5 py-2.5 text-xs">
-              ${ILLIT_CARD_ALBUMS.map(a => `<option value="${a.id}" ${a.id === adminCardsAlbum ? "selected" : ""}>${a.name}</option>`).join("")}
+              ${albumSelectHtml}
             </select>
+            <input id="admin-zip-album-name" type="text" maxlength="80" placeholder="アルバム名（任意・ジャケット選択で自動入力）" class="w-full liquid-glass-input rounded-lg px-2.5 py-2.5 text-xs">
             <input id="admin-zip-prefix" type="text" maxlength="50" placeholder="共通名（空ならファイル名）" class="w-full liquid-glass-input rounded-lg px-2.5 py-2.5 text-xs">
           </div>
 
@@ -16988,14 +17137,9 @@ window.openAzukariApp = function() {
 
                       <div class="flex items-center gap-2 bg-white/80 rounded-lg px-2.5 py-1.5 text-xs">
               <span class="text-gray-600 shrink-0 text-[11px] font-bold">全員一括:</span>
-              <select onchange="setAllAdminZipMember(this.value)" class="flex-1 liquid-glass-input rounded px-2 py-1 text-xs">
+              <select id="admin-zip-member-all" onchange="setAllAdminZipMember(this.value)" class="flex-1 liquid-glass-input rounded px-2 py-1 text-xs">
                 <option value="">（個別設定のまま）</option>
-                <option value="ウォニ">ウォニ</option>
-                <option value="ミンジュ">ミンジュ</option>
-                <option value="イロハ">イロハ</option>
-                <option value="モカ">モカ</option>
-                <option value="ユナ">ユナ</option>
-                <option value="OT5">OT5</option>
+                ${getAdminGroupMemberList(activeGroup).filter(Boolean).map((m) => `<option value="${escapeHtml(m)}">${escapeHtml(m)}</option>`).join("")}
               </select>
             </div>
             <div id="admin-zip-list" class="space-y-1.5 max-h-56 overflow-y-auto pr-1"></div>
@@ -17044,8 +17188,9 @@ window.openAzukariApp = function() {
           <div class="space-y-2.5 mt-2.5">
             <div class="space-y-2">
               <select id="admin-bulk-album" class="w-full liquid-glass-input rounded-lg px-2.5 py-2.5 text-xs">
-                ${ILLIT_CARD_ALBUMS.map(a => `<option value="${a.id}" ${a.id === adminCardsAlbum ? "selected" : ""}>${a.name}</option>`).join("")}
+                ${albumSelectHtml}
               </select>
+              <input id="admin-bulk-album-name" type="text" maxlength="80" placeholder="アルバム名（任意）" class="w-full liquid-glass-input rounded-lg px-2.5 py-2.5 text-xs">
               <input id="admin-bulk-prefix" type="text" maxlength="50" placeholder="共通名（例: Weverse特典）" class="w-full liquid-glass-input rounded-lg px-2.5 py-2.5 text-xs">
             </div>
             <label class="block w-full bg-white/90 border border-purple-200 text-xs text-illit-darkPurple font-bold py-2.5 rounded-full cursor-pointer text-center hover:bg-white shadow-sm">
@@ -17065,13 +17210,16 @@ window.openAzukariApp = function() {
         <details class="liquid-glass-input rounded-xl p-3 mb-3 border border-teal-200/60">
           <summary class="text-xs font-bold text-teal-800 cursor-pointer select-none">＋ 1枚ずつ登録する（写真なしも可）</summary>
           <div class="space-y-2 mt-2.5">
-            <input id="admin-new-card-name" type="text" maxlength="80" placeholder="カード名（例: ウォニ Weverse特典）" class="w-full liquid-glass-input rounded-lg px-2.5 py-2 text-xs">
+            <select id="admin-new-card-group" class="w-full liquid-glass-input rounded-lg px-2.5 py-2 text-xs" onchange="window.onAdminRegistrationGroupChange && window.onAdminRegistrationGroupChange(this.value)">${groupSelectHtml}</select>
+            <input id="admin-new-card-name" type="text" maxlength="80" placeholder="カード名（例: メンバー名 特典名）" class="w-full liquid-glass-input rounded-lg px-2.5 py-2 text-xs">
             <div class="flex gap-2">
               <select id="admin-new-card-member" class="flex-1 liquid-glass-input rounded-lg px-2 py-2 text-xs">${memberOpts}</select>
-              <select id="admin-new-card-album" class="flex-1 liquid-glass-input rounded-lg px-2 py-2 text-xs">
-                ${ILLIT_CARD_ALBUMS.map(a => `<option value="${a.id}" ${a.id === adminCardsAlbum ? "selected" : ""}>${a.name}</option>`).join("")}
-              </select>
+              <input id="admin-new-card-member-text" type="text" maxlength="40" placeholder="メンバー手入力" class="flex-1 liquid-glass-input rounded-lg px-2 py-2 text-xs">
             </div>
+            <select id="admin-new-card-album" class="w-full liquid-glass-input rounded-lg px-2.5 py-2 text-xs">
+              ${albumSelectHtml}
+            </select>
+            <input id="admin-new-card-album-name" type="text" maxlength="80" placeholder="アルバム名（任意・ジャケット選択で自動入力）" class="w-full liquid-glass-input rounded-lg px-2.5 py-2 text-xs">
             <div class="flex items-center gap-2">
               <label class="flex-1 bg-white/80 border border-white text-[11px] text-gray-700 font-medium px-2.5 py-2 rounded-full cursor-pointer text-center hover:bg-white">
                 写真を選ぶ（任意）
@@ -17129,7 +17277,10 @@ window.openAzukariApp = function() {
       }
       renderAdminBulkList();
       updateAdminZipPackUI();
+      try { window.refreshAdminItunesAlbums?.(activeGroup); } catch (_) {}
     }
+    window.__renderAdminCardsPanel = renderAdminCardsPanel;
+    window.renderAdminCardsPanel = renderAdminCardsPanel;
 
    // ===== まとめ画像からのトレカ枠自動検出ロジック =====
     
@@ -17352,13 +17503,7 @@ window.openAzukariApp = function() {
       if (mainSel && mainSel.options && mainSel.options.length > 0) {
         return Array.from(mainSel.options).map(o => ({ id: o.value, name: o.textContent || o.value })).filter(a => a.id);
       }
-      if (typeof ILLIT_CARD_ALBUMS !== "undefined" && Array.isArray(ILLIT_CARD_ALBUMS)) {
-        return ILLIT_CARD_ALBUMS.map(a => ({ id: a.id, name: a.name }));
-      }
-      if (Array.isArray(window.ILLIT_CARD_ALBUMS)) {
-        return window.ILLIT_CARD_ALBUMS.map(a => ({ id: a.id, name: a.name }));
-      }
-      return [];
+      return getAdminAlbumOptionsList(getAdminActiveGroup());
     }
 
     function countDetectedBoxesForImage(img, thresholdVal) {
@@ -17499,12 +17644,12 @@ window.openAzukariApp = function() {
         return;
       }
       const albums = getAvailableAlbumOptionsList();
-      const members = ["", "ウォニ", "ミンジュ", "イロハ", "モカ", "ユナ", "OT5"];
+      const members = getAdminGroupMemberList(getAdminActiveGroup());
       listEl.innerHTML = items.map((it, idx) => {
         const albOpts = albums.length
           ? albums.map(a => "<option value=\"" + a.id + "\"" + (a.id === it.albumId ? " selected" : "") + ">" + a.name + "</option>").join("")
           : "<option value=\"\">アルバム未取得</option>";
-        const memOpts = members.map(m => "<option value=\"" + m + "\"" + (m === it.member ? " selected" : "") + ">" + (m || "メンバー自動/なし") + "</option>").join("");
+        const memOpts = members.map(m => "<option value=\"" + escapeHtml(m) + "\"" + (m === it.member ? " selected" : "") + ">" + (m || "メンバー自動/なし") + "</option>").join("");
         const safeName = String(it.file.name || "").replace(/</g, "&lt;");
         const thr = Number(it.threshold || 22);
         const cntLabel = it.detectedCount !== null ? (it.detectedCount + "枚検出") : "解析中...";
@@ -18638,7 +18783,7 @@ window.openAzukariApp = function() {
         return;
       }
 
-      const members = ["", "ウォニ", "ミンジュ", "イロハ", "モカ", "ユナ", "OT5"];
+      const members = getAdminGroupMemberList(getAdminActiveGroup());
       listEl.innerHTML = adminZipPackFiles.map((item, idx) => {
         if (!item.previewUrl && item.file) {
           item.previewUrl = URL.createObjectURL(item.file);
@@ -18648,8 +18793,8 @@ window.openAzukariApp = function() {
             ${item.previewUrl ? `<img src="${item.previewUrl}" class="w-10 h-10 object-cover rounded shrink-0">` : ""}
             <div class="flex-1 min-w-0 space-y-1">
               <div class="text-[10px] text-gray-500 truncate">${escapeHtml(item.file?.name || `画像 ${idx + 1}`)}</div>
-              <select onchange="adminZipPackFiles[${idx}].member = this.value" class="w-full liquid-glass-input rounded px-2 py-1 text-xs font-bold text-gray-800">
-                ${members.map(m => `<option value="${m}" ${m === item.member ? "selected" : ""}>${m || "（メンバー選択）"}</option>`).join("")}
+              <select data-admin-member-select onchange="adminZipPackFiles[${idx}].member = this.value" class="w-full liquid-glass-input rounded px-2 py-1 text-xs font-bold text-gray-800">
+                ${members.map(m => `<option value="${escapeHtml(m)}" ${m === item.member ? "selected" : ""}>${escapeHtml(m || "（メンバー選択）")}</option>`).join("")}
               </select>
             </div>
             <button onclick="removeAdminZipItem(${idx})" class="text-gray-400 hover:text-red-500 px-1.5 text-xs font-bold">✕</button>
@@ -19074,7 +19219,11 @@ window.buildAndDownloadCardPackZip = async function() {
         return;
       }
 
-      const albumId = (document.getElementById("admin-zip-album") && document.getElementById("admin-zip-album").value) || adminCardsAlbum || "";
+      const kpopGroup = getAdminActiveGroup();
+      const albumId = (document.getElementById("admin-zip-album") && document.getElementById("admin-zip-album").value) || adminCardsAlbum || (kpopGroup === "ILLIT" ? "srm" : "other");
+      const albumName = ((document.getElementById("admin-zip-album-name") && document.getElementById("admin-zip-album-name").value) || "").trim()
+        || (ILLIT_CARD_ALBUMS.find((a) => a.id === albumId)?.name || "")
+        || (window.__selectedItunesAlbum?.collectionName || "");
       const prefix = ((document.getElementById("admin-zip-prefix") && document.getElementById("admin-zip-prefix").value) || "").trim();
       const btn = document.getElementById("admin-zip-firestore-btn");
       const prog = document.getElementById("admin-zip-progress");
@@ -19118,8 +19267,10 @@ window.buildAndDownloadCardPackZip = async function() {
             const cardId = ref.id;
             await setDoc(ref, {
               albumId: albumId || item.albumId || "",
+              albumName: albumName || "",
               name: cardName,
               member: item.member || "",
+              kpopGroup,
               createdAt: serverTimestamp(),
               createdBy: currentUser.uid
             });
@@ -19134,8 +19285,10 @@ window.buildAndDownloadCardPackZip = async function() {
               data: cleanDataUrl,
               cardId: cardId,
               albumId: albumId || item.albumId || "",
+              albumName: albumName || "",
               name: cardName,
               member: item.member || "",
+              kpopGroup,
               updatedAt: serverTimestamp(),
               updatedBy: currentUser.uid
             }, { merge: true });
@@ -19147,8 +19300,10 @@ window.buildAndDownloadCardPackZip = async function() {
             catalogCardsCache.push({
               id: cardId,
               albumId: albumId || item.albumId || "",
+              albumName: albumName || "",
               name: cardName,
               member: item.member || "",
+              kpopGroup,
               admin: true
             });
             successCount++;
@@ -19161,6 +19316,7 @@ window.buildAndDownloadCardPackZip = async function() {
 
         if (typeof idbDelete === "function") await idbDelete("catalog_cards");
         adminCardsAlbum = albumId || adminCardsAlbum;
+        adminCardsGroup = kpopGroup || adminCardsGroup;
 
         // 登録完了 → リストをクリアして続けて登録できるようにする
         if (typeof clearAdminZipPack === "function") clearAdminZipPack();
@@ -19224,12 +19380,12 @@ window.buildAndDownloadCardPackZip = async function() {
       }
       area.classList.remove("hidden");
       if (btn) btn.textContent = `まとめて登録 (${adminBulkFiles.length}枚)`;
-      const members = ["", "ウォニ", "ミンジュ", "イロハ", "モカ", "ユナ", "OT5"];
+      const members = getAdminGroupMemberList(getAdminActiveGroup());
       listEl.innerHTML = adminBulkFiles.map((item, idx) => `
         <div class="bg-white/85 rounded-lg p-1.5 flex items-center gap-2 border border-white">
           <img src="${item.previewUrl}" class="w-10 h-10 object-cover rounded shrink-0">
-          <select onchange="adminBulkFiles[${idx}].member = this.value" class="flex-1 liquid-glass-input rounded px-2 py-1.5 text-xs font-medium">
-            ${members.map(m => `<option value="${m}" ${m === item.member ? "selected" : ""}>${m || "（メンバーなし）"}</option>`).join("")}
+          <select data-admin-member-select onchange="adminBulkFiles[${idx}].member = this.value" class="flex-1 liquid-glass-input rounded px-2 py-1.5 text-xs font-medium">
+            ${members.map(m => `<option value="${escapeHtml(m)}" ${m === item.member ? "selected" : ""}>${escapeHtml(m || "（メンバーなし）")}</option>`).join("")}
           </select>
           <button onclick="removeAdminBulkItem(${idx})" class="text-gray-400 hover:text-red-500 px-1.5 text-xs font-bold">✕</button>
         </div>
@@ -19251,7 +19407,11 @@ window.buildAndDownloadCardPackZip = async function() {
 
     window.adminSubmitBulkCards = async function() {
       if (!isAdmin() || !adminBulkFiles.length) return;
-      const albumId = document.getElementById("admin-bulk-album")?.value || adminCardsAlbum;
+      const kpopGroup = getAdminActiveGroup();
+      const albumId = document.getElementById("admin-bulk-album")?.value || adminCardsAlbum || (kpopGroup === "ILLIT" ? "srm" : "other");
+      const albumName = (document.getElementById("admin-bulk-album-name")?.value || "").trim()
+        || (ILLIT_CARD_ALBUMS.find((a) => a.id === albumId)?.name || "")
+        || (window.__selectedItunesAlbum?.collectionName || "");
       const prefix = (document.getElementById("admin-bulk-prefix")?.value || "").trim();
       const btn = document.getElementById("admin-bulk-submit-btn");
       if (btn) { btn.disabled = true; btn.textContent = "登録中..."; }
@@ -19269,8 +19429,10 @@ window.buildAndDownloadCardPackZip = async function() {
           const cardId = ref.id;
           await setDoc(ref, {
             albumId,
+            albumName,
             name: cardName,
             member: item.member || "",
+            kpopGroup,
             createdAt: serverTimestamp(),
             createdBy: currentUser.uid
           });
@@ -19282,12 +19444,13 @@ window.buildAndDownloadCardPackZip = async function() {
 
           cardPhotoCache[cardId] = dataUrl;
           await idbSet("photo_" + cardId, dataUrl);
-          catalogCardsCache.push({ id: cardId, albumId, name: cardName, member: item.member || "", admin: true });
+          catalogCardsCache.push({ id: cardId, albumId, albumName, name: cardName, member: item.member || "", kpopGroup, admin: true });
           successCount++;
         }
         await idbDelete("catalog_cards");
         clearAdminBulk();
         adminCardsAlbum = albumId;
+        adminCardsGroup = kpopGroup;
         showToast(`${successCount}枚をまとめて登録しました。続けて登録できます`, "success");
         const el = document.getElementById("admin-content");
         if (el && adminTab === "cards") {
@@ -19325,12 +19488,13 @@ window.buildAndDownloadCardPackZip = async function() {
       adminCardsMember = "ALL";
       adminSelectedCardIds = new Set();
       const el = document.getElementById("admin-content");
+      const render = window.__renderAdminCardsPanel || renderAdminCardsPanel;
       // 絞り込みUIは残したまま即再描画（読み込みでボタンが消えない）
-      if (el && adminTab === "cards") {
+      if (el && typeof render === "function") {
     el.innerHTML = "<div class=\"p-4 text-xs text-purple-800 font-bold\">トレカ写真パネルを読み込み中...</div>";
     setTimeout(() => {
       try {
-        renderAdminCardsPanel(el);
+        render(el);
       } catch (err) {
         console.error("AdminCardsPanel Error:", err);
         el.innerHTML = "<div class=\"p-4 bg-red-50 text-red-700 rounded-xl text-xs\">エラー検出: " + (err.message || err) + "</div>";
@@ -19344,17 +19508,19 @@ window.buildAndDownloadCardPackZip = async function() {
         loadedPhotoAlbums.add(id);
       }
       const el2 = document.getElementById("admin-content");
-      if (el2 && adminTab === "cards") renderAdminCardsPanel(el2);
+      const render2 = window.__renderAdminCardsPanel || renderAdminCardsPanel;
+      if (el2 && typeof render2 === "function") render2(el2);
     };
     window.setAdminCardsMember = function(member) {
       adminCardsMember = member || "ALL";
       adminSelectedCardIds = new Set();
       const el = document.getElementById("admin-content");
-      if (el && adminTab === "cards") {
+      const render = window.__renderAdminCardsPanel || renderAdminCardsPanel;
+      if (el && typeof render === "function") {
     el.innerHTML = "<div class=\"p-4 text-xs text-purple-800 font-bold\">トレカ写真パネルを読み込み中...</div>";
     setTimeout(() => {
       try {
-        renderAdminCardsPanel(el);
+        render(el);
       } catch (err) {
         console.error("AdminCardsPanel Error:", err);
         el.innerHTML = "<div class=\"p-4 bg-red-50 text-red-700 rounded-xl text-xs\">エラー検出: " + (err.message || err) + "</div>";
@@ -19386,7 +19552,13 @@ window.buildAndDownloadCardPackZip = async function() {
     }
     function getAdminFilteredCards() {
       const normMember = (s) => String(s || "").split(" ")[0];
-      let cards = getAlbumCards(adminCardsAlbum);
+      const activeGroup = window.normalizeKpopGroup?.(adminCardsGroup) || adminCardsGroup || "ILLIT";
+      let cards = activeGroup === "ILLIT"
+        ? getAlbumCards(adminCardsAlbum)
+        : (typeof getCardsForGroup === "function" ? getCardsForGroup(activeGroup) : (catalogCardsCache || []).filter((c) => cardBelongsToGroup(c, activeGroup)));
+      if (activeGroup === "ILLIT" && cards.length) {
+        cards = cards.filter((c) => cardBelongsToGroup(c, "ILLIT") || !String(c.kpopGroup || c.group || "").trim());
+      }
       if (adminCardsMember && adminCardsMember === "__NONE__") {
         cards = cards.filter(c => !normMember(c.member));
       } else if (adminCardsMember && adminCardsMember !== "ALL") {
@@ -20120,20 +20292,29 @@ window.buildAndDownloadCardPackZip = async function() {
       if (!isAdmin()) return;
       const nameEl = document.getElementById("admin-new-card-name");
       const memberEl = document.getElementById("admin-new-card-member");
+      const memberTextEl = document.getElementById("admin-new-card-member-text");
       const albumEl = document.getElementById("admin-new-card-album");
+      const albumNameEl = document.getElementById("admin-new-card-album-name");
+      const groupEl = document.getElementById("admin-new-card-group") || document.getElementById("admin-reg-kpop-group");
       const photoEl = document.getElementById("admin-new-card-photo");
       const name = (nameEl?.value || "").trim();
-      const member = (memberEl?.value || "").trim();
-      const albumId = albumEl?.value || adminCardsAlbum;
+      const member = (memberTextEl?.value || "").trim() || (memberEl?.value || "").trim();
+      const kpopGroup = window.normalizeKpopGroup?.(groupEl?.value || adminCardsGroup) || adminCardsGroup || "ILLIT";
+      const albumId = albumEl?.value || adminCardsAlbum || (kpopGroup === "ILLIT" ? "srm" : "other");
+      const albumName = (albumNameEl?.value || "").trim()
+        || (ILLIT_CARD_ALBUMS.find((a) => a.id === albumId)?.name || "")
+        || (window.__selectedItunesAlbum?.collectionName || "");
       if (!name) return /* alert hidden */ console.log("カード名を入力してください。");
-      if (!ILLIT_CARD_ALBUMS.some(a => a.id === albumId)) return /* alert hidden */ console.log("アルバムを選んでください。");
+      if (!albumId) return /* alert hidden */ console.log("アルバムを選んでください。");
       try {
         const ref = doc(collection(db, "cardCatalog"));
         const cardId = ref.id;
         await setDoc(ref, {
           albumId,
+          albumName,
           name,
           member,
+          kpopGroup,
           createdAt: serverTimestamp(),
           createdBy: currentUser.uid
         });
@@ -20150,16 +20331,18 @@ window.buildAndDownloadCardPackZip = async function() {
             await idbSet("photo_" + cardId, dataUrl);
           }
         }
-        catalogCardsCache.push({ id: cardId, albumId, name, member, admin: true });
+        catalogCardsCache.push({ id: cardId, albumId, albumName, name, member, kpopGroup, admin: true });
         await idbDelete("catalog_cards");
         adminCardsAlbum = albumId;
+        adminCardsGroup = kpopGroup;
         showToast("トレカを登録しました", "success");
         const el = document.getElementById("admin-content");
-        if (el && adminTab === "cards") {
+        const render = window.__renderAdminCardsPanel || renderAdminCardsPanel;
+        if (el && typeof render === "function") {
     el.innerHTML = "<div class=\"p-4 text-xs text-purple-800 font-bold\">トレカ写真パネルを読み込み中...</div>";
     setTimeout(() => {
       try {
-        renderAdminCardsPanel(el);
+        render(el);
       } catch (err) {
         console.error("AdminCardsPanel Error:", err);
         el.innerHTML = "<div class=\"p-4 bg-red-50 text-red-700 rounded-xl text-xs\">エラー検出: " + (err.message || err) + "</div>";
@@ -20294,8 +20477,10 @@ window.buildAndDownloadCardPackZip = async function() {
               return {
                 id,
                 albumId: data.albumId || (fromStatic && fromStatic.albumId) || "other",
+                albumName: data.albumName || (fromStatic && fromStatic.albumName) || "",
                 name: data.name || (fromStatic && fromStatic.name) || "",
                 member: data.member || (fromStatic && fromStatic.member) || "",
+                kpopGroup: data.kpopGroup || (fromStatic && fromStatic.kpopGroup) || "",
                 photoUrl: data.photoUrl || data.photo || data.image || data.cleanPhoto || staticPhoto || cardPhotoCache[id] || "",
                 admin: true
               };

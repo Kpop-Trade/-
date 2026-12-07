@@ -588,6 +588,22 @@
         albumSelect.value = localId;
       }
     }
+    const localId = album.localAlbumId || ("itunes_" + album.collectionId);
+    ["admin-new-card-album", "admin-zip-album", "admin-bulk-album"].forEach((id) => {
+      const select = document.getElementById(id);
+      if (!select) return;
+      if (!Array.from(select.options).some((opt) => opt.value === localId)) {
+        const opt = document.createElement("option");
+        opt.value = localId;
+        opt.textContent = album.collectionName || localId;
+        select.appendChild(opt);
+      }
+      select.value = localId;
+    });
+    ["admin-new-card-album-name", "admin-zip-album-name", "admin-bulk-album-name"].forEach((id) => {
+      const input = document.getElementById(id);
+      if (input) input.value = album.collectionName || "";
+    });
     const give = document.getElementById("input-give");
     if (give && !give.value.trim()) give.value = album.collectionName;
     const binderTitle = document.getElementById("digital-binder-card-title");
