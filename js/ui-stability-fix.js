@@ -18,16 +18,14 @@
   }
 
   // DOMに直接追加される重複エラートーストも監視して2個目を即非表示化
-  const toastObserver = new MutationObserver((mutations) => {
+  // ※ #toast-container 自体は id に "toast" を含むため、コンテナを対象にすると子と同文扱いで即削除される
+  const toastObserver = new MutationObserver(() => {
     const seen = new Set();
-    document.querySelectorAll('[id*="toast"], [class*="toast"]').forEach((el) => {
+    document.querySelectorAll("#toast-container > *").forEach((el) => {
       const txt = (el.textContent || "").trim();
       if (!txt) return;
-      if (seen.has(txt)) {
-        el.remove();
-      } else {
-        seen.add(txt);
-      }
+      if (seen.has(txt)) el.remove();
+      else seen.add(txt);
     });
   });
 

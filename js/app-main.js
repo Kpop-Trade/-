@@ -760,6 +760,8 @@ function postsEmptyHtml(msg, hint, extraClass = "") {
     let addCardDifferentConfirmed = false;
     let addCardLastSimilarMatches = [];
     let _binderShareDataUrl = "";
+    let _binderShareBlob = null;
+    let _binderShareObjectUrl = "";
 
     let adminCardsAlbum = "srm";
     let adminCardsMember = "ALL"; // 管理画面のメンバー絞り込み
@@ -22603,6 +22605,25 @@ window.buildAndDownloadCardPackZip = async function() {
       } catch (e) { showToast("保存に失敗しました", "error"); }
     };
 
+    function revokeBinderShareObjectUrl() {
+      if (_binderShareObjectUrl) {
+        try { URL.revokeObjectURL(_binderShareObjectUrl); } catch (_) {}
+        _binderShareObjectUrl = "";
+      }
+    }
+
+    async function binderShareBlobFromCache() {
+      if (_binderShareBlob instanceof Blob) return _binderShareBlob;
+      if (!_binderShareDataUrl) return null;
+      try {
+        const blob = await (await fetch(_binderShareDataUrl)).blob();
+        _binderShareBlob = blob;
+        return blob;
+      } catch (_) {
+        return null;
+      }
+    }
+
     window.closeBinderShareModal = function() {
       const m = document.getElementById("binder-share-modal");
       if (m) m.classList.add("hidden");
@@ -22611,28 +22632,79 @@ window.buildAndDownloadCardPackZip = async function() {
       try {
         const dataUrl = await buildTradeWantShareCanvas();
         if (!dataUrl) { showToast("生成できるカードがありません", "info"); return; }
+        revokeBinderShareObjectUrl();
         _binderShareDataUrl = dataUrl;
+        _binderShareBlob = null;
+        try {
+          _binderShareBlob = await (await fetch(dataUrl)).blob();
+          _binderShareObjectUrl = URL.createObjectURL(_binderShareBlob);
+        } catch (_) {
+          _binderShareBlob = null;
+          _binderShareObjectUrl = "";
+        }
         const img = document.getElementById("binder-share-preview");
-        const dl = document.getElementById("binder-share-download");
-        if (img) img.src = dataUrl;
-        if (dl) dl.href = dataUrl;
+        if (img) img.src = _binderShareObjectUrl || dataUrl;
         document.getElementById("binder-share-modal")?.classList.remove("hidden");
       } catch (e) {
         console.warn(e);
         showToast("画像の生成に失敗しました", "error");
       }
     };
-    window.shareBinderTradeWantImage = async function() {
-      if (!_binderShareDataUrl) return;
+    /** data: URL の <a download> はモバイル等で無反応になるため blob 経由で保存する */
+    window.downloadBinderTradeWantImage = async function() {
       try {
-        const blob = await (await fetch(_binderShareDataUrl)).blob();
+        const blob = await binderShareBlobFromCache();
+        if (!blob) {
+          showToast("先に画像を生成してください", "info");
+          return;
+        }
+        const fileName = "mybias-want-give.png";
+        const file = typeof File === "function" ? new File([blob], fileName, { type: "image/png" }) : null;
+        const ua = String(navigator.userAgent || "");
+        const isIOS = /iPad|iPhone|iPod/.test(ua) || (navigator.platform === "MacIntel" && navigator.maxTouchPoints > 1);
+        // iOS は download 属性が効かないことが多い → 共有シートから「画像を保存」
+        if (isIOS && file && navigator.share && typeof navigator.canShare === "function") {
+          try {
+            if (navigator.canShare({ files: [file] })) {
+              await navigator.share({ files: [file], title: "MyBias 譲・求" });
+              showToast("共有シートから「画像を保存」を選んでください", "info");
+              return;
+            }
+          } catch (error) {
+            if (error && error.name === "AbortError") return;
+          }
+        }
+        const url = _binderShareObjectUrl || URL.createObjectURL(blob);
+        const link = document.createElement("a");
+        link.href = url;
+        link.download = fileName;
+        link.rel = "noopener";
+        document.body.appendChild(link);
+        link.click();
+        link.remove();
+        if (url !== _binderShareObjectUrl) {
+          window.setTimeout(() => { try { URL.revokeObjectURL(url); } catch (_) {} }, 30000);
+        }
+        showToast("画像を保存しました", "success");
+      } catch (error) {
+        if (error && error.name === "AbortError") return;
+        console.warn("binder share download failed:", error);
+        showToast("保存に失敗しました", "error");
+      }
+    };
+    window.shareBinderTradeWantImage = async function() {
+      try {
+        const blob = await binderShareBlobFromCache();
+        if (!blob) return;
         const file = new File([blob], "mybias-want-give.png", { type: "image/png" });
         const text = "MyBias 譲・求リスト #トレカ交換 #KPOP #MyBias";
         if (navigator.share && navigator.canShare && navigator.canShare({ files: [file] })) {
           await navigator.share({ files: [file], text, title: "MyBias 譲・求" });
           return;
         }
-      } catch (_) {}
+      } catch (error) {
+        if (error && error.name === "AbortError") return;
+      }
       const url = "https://twitter.com/intent/tweet?text=" + encodeURIComponent("MyBias 譲・求リスト #トレカ交換 #KPOP #MyBias\nhttps://mybias.jp/");
       window.open(url, "_blank", "noopener");
       showToast("画像を保存してからXに添付してください", "info");

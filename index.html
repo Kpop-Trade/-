@@ -4277,7 +4277,7 @@ html.kp-ptr-pulling body {
   <script src="./js/itunes-albums.js?v=20261207-listing-input-lag"></script>
   <script src="./js/listing-persist.js?v=20261206-listing-points"></script>
   <script src="./js/ai-support.js?v=20261207-mypage-no-emoji"></script>
-  <script type="module" src="./js/app-main.js?v=20261207-listing-input-lag"></script>
+  <script type="module" src="./js/app-main.js?v=20261207-binder-share-save"></script>
   <script type="module" src="./js/guest-login-screen.js?v=20261206-splash-suck"></script>
 
   <div id="xlogin-help-modal" class="hidden fixed inset-0 z-[10040] modal-backdrop items-end sm:items-center justify-center p-3" style="padding-top: max(12px, env(safe-area-inset-top)); padding-bottom: max(12px, env(safe-area-inset-bottom));" onclick="if(event.target===this) closeGoogleLoginHelp()">
@@ -16700,7 +16700,7 @@ function getAiCardVectors() {
         <img id="binder-share-preview" alt="譲・求リスト" class="w-full h-auto block">
       </div>
       <div class="grid grid-cols-2 gap-2">
-        <a id="binder-share-download" download="illit-trade-want-give.png" class="text-center py-3 rounded-full bg-white border border-gray-200 text-sm font-bold text-gray-800">保存</a>
+        <button type="button" id="binder-share-download" onclick="downloadBinderTradeWantImage()" class="text-center py-3 rounded-full bg-white border border-gray-200 text-sm font-bold text-gray-800">保存</button>
         <button type="button" onclick="shareBinderTradeWantImage()" class="py-3 rounded-full bg-black text-white text-sm font-bold">𝕏 でシェア</button>
       </div>
     </div>
@@ -17415,7 +17415,7 @@ function getAiCardVectors() {
 </script>
 
 <script src="js/post-photo-editor.js?v=20261205-live-text-gestures"></script>
-  <script src="js/ui-stability-fix.js?v=1796283780956"></script>
+  <script src="js/ui-stability-fix.js?v=20261207-binder-share-save"></script>
 <script>
 (function() {
   const header = document.querySelector(".kp-market-header");
