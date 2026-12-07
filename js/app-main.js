@@ -2597,7 +2597,7 @@ window.triggerHeartPop = function(button) {
     let adminTab = "stats";
     let adminSearchQuery = "";
 
-    const ADMIN_ALLOWED_ACTIONS = ["adminSendWarning", "adminSuspendUser", "adminUnsuspendUser", "adminDeletePost", "adminForceCancelTrade", "deleteReportedPost", "markInquiryDone", "markSupportTicketDone", "copyText", "adminFixLikes", "adminFixAllLikes", "adminReplyUser", "adminOpenUserDetail", "adminHidePost", "adminUnhidePost", "adminBanDevice", "adminUnbanDevice", "adminReplyInquiry", "adminReplyReport"];
+    const ADMIN_ALLOWED_ACTIONS = ["adminSendWarning", "adminSuspendUser", "adminUnsuspendUser", "adminDeletePost", "adminForceCancelTrade", "deleteReportedPost", "markInquiryDone", "markSupportTicketDone", "approveBinderUnlockRequest", "copyText", "adminFixLikes", "adminFixAllLikes", "adminReplyUser", "adminOpenUserDetail", "adminHidePost", "adminUnhidePost", "adminBanDevice", "adminUnbanDevice", "adminReplyInquiry", "adminReplyReport"];
     window.copyText = function(t) { navigator.clipboard.writeText(String(t || "")).catch(() => {}); };
     document.addEventListener("click", (e) => {
       const b = e.target.closest("[data-act]"); if (!b || !isAdmin()) return;
@@ -11648,13 +11648,13 @@ window.renderHomeThemeSections = function(entries, cardHtmlById) {
       };
       const ownedBase = [collection(db, "posts"), where("userId", "==", currentUser.uid)];
       try {
-        unsubOwnedPosts = onSnapshot(query(...ownedBase, orderBy("createdAt", "desc"), limit(30)), applyOwned, (err) => {
+        unsubOwnedPosts = onSnapshot(query(...ownedBase, orderBy("createdAt", "desc"), limit(200)), applyOwned, (err) => {
           console.warn("Todo owned-post ordered snapshot fallback:", err?.code || err);
           if (unsubOwnedPosts) unsubOwnedPosts();
-          unsubOwnedPosts = onSnapshot(query(...ownedBase, limit(30)), applyOwned, (err2) => console.warn("Todo owned-post snapshot error:", err2?.code || err2));
+          unsubOwnedPosts = onSnapshot(query(...ownedBase), applyOwned, (err2) => console.warn("Todo owned-post snapshot error:", err2?.code || err2));
         });
       } catch (error) {
-        unsubOwnedPosts = onSnapshot(query(...ownedBase, limit(30)), applyOwned, (err) => console.warn("Todo owned-post snapshot error:", err?.code || err));
+        unsubOwnedPosts = onSnapshot(query(...ownedBase), applyOwned, (err) => console.warn("Todo owned-post snapshot error:", err?.code || err));
       }
     }
     function syncTodoTradeSubscriptions() {

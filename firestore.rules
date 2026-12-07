@@ -1571,7 +1571,7 @@ service cloud.firestore {
       allow update, delete: if isAdmin();
     }
 
-    // AIサポート窓口の自動仕分けチケット
+    // AIサポート窓口の自動仕分けチケット（バインダー解除申請含む）
     match /support_tickets/{ticketId} {
       allow read: if isAdmin() ||
         (isSignedIn() && resource.data.userId == request.auth.uid);
@@ -1596,8 +1596,52 @@ service cloud.firestore {
         && (!('chatContext' in request.resource.data)
           || (request.resource.data.chatContext is list
             && request.resource.data.chatContext.size() <= 12))
+        && (!('type' in request.resource.data)
+          || request.resource.data.type in ['ai_support', 'binder_unlock_request'])
+        && (!('binderId' in request.resource.data)
+          || (request.resource.data.binderId is string
+            && request.resource.data.binderId.size() <= 120))
+        && (!('binderTitle' in request.resource.data)
+          || (request.resource.data.binderTitle is string
+            && request.resource.data.binderTitle.size() <= 80))
+        && (!('listingsCount' in request.resource.data)
+          || (request.resource.data.listingsCount is int
+            && request.resource.data.listingsCount >= 0
+            && request.resource.data.listingsCount <= 100000))
         && isDeviceLinked();
       allow update, delete: if isAdmin();
+    }
+
+    // 運営が承認したバインダー上限ロック解除フラグ
+    match /binder_admin_unlocks/{unlockId} {
+      allow read: if isAdmin() ||
+        (isSignedIn() && resource.data.userId == request.auth.uid);
+      allow create, update: if isAdmin()
+        && request.resource.data.keys().hasAll(['userId', 'adminUnlocked', 'approvedAt'])
+        && request.resource.data.keys().hasOnly([
+          'userId', 'binderId', 'userWide', 'adminUnlocked', 'approved', 'ticketId',
+          'approvedAt', 'approvedBy', 'listingsCountAtRequest'
+        ])
+        && request.resource.data.userId is string
+        && request.resource.data.adminUnlocked == true
+        && (!('binderId' in request.resource.data)
+          || (request.resource.data.binderId is string
+            && request.resource.data.binderId.size() <= 120))
+        && (!('userWide' in request.resource.data)
+          || request.resource.data.userWide is bool)
+        && (!('approved' in request.resource.data)
+          || request.resource.data.approved is bool)
+        && (!('ticketId' in request.resource.data)
+          || (request.resource.data.ticketId is string
+            && request.resource.data.ticketId.size() <= 120))
+        && (!('approvedBy' in request.resource.data)
+          || (request.resource.data.approvedBy is string
+            && request.resource.data.approvedBy.size() <= 128))
+        && (!('listingsCountAtRequest' in request.resource.data)
+          || (request.resource.data.listingsCountAtRequest is int
+            && request.resource.data.listingsCountAtRequest >= 0
+            && request.resource.data.listingsCountAtRequest <= 100000));
+      allow delete: if isAdmin();
     }
 
     match /cardCatalog/{id} {

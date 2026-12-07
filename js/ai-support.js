@@ -58,7 +58,7 @@
         priority: 10,
         tags: ["バインダー", "枚数", "上限", "枠", "増やす", "解放", "ジャケット", "qr", "デジタルバインダー", "binder", "limit", "slot", "바인더", "한도"],
         title: "デジタルバインダーの作成上限・解放条件",
-        body: "デジタルバインダーは初期状態で「最大2枚」まで作成でき、有効な出品数が5個以上で「最大10枚」、10個以上で「最大20枚」まで自動解放されます！作成画面ではグループ選択後に公式アルバムジャケットの右上表示ON/OFFや、QRコード付きのX投稿用画像の保存も可能です。"
+        body: "デジタルバインダーは有効出品数に応じて段階解放されます。0〜5出品で最大2冊（2ページ/冊）、6〜9出品で最大6冊、10出品以上で8冊＋以降2出品ごとに+1冊。ページは0〜3出品で2ページ、4〜7出品で4ページ、8出品以上で5ページです。出品取り消しで上限超過になるとロックされ、再出品または運営への解除申請で解除できます。"
       },
       {
         id: "autogo",
@@ -123,7 +123,7 @@
         priority: 10,
         tags: ["binder", "limit", "slot", "slots", "unlock", "jacket", "qr", "album jacket", "바인더", "한도", "バインダー", "枠"],
         title: "Digital binder limits and unlocks",
-        body: "Digital binders start at up to 2. With 5+ active listings you unlock up to 10, and with 10+ active listings up to 20. On the create screen you can toggle the official album jacket (top-right) after choosing a group, and save an X-ready image with QR code."
+        body: "Digital binder slots scale with valid listings: 0–5 → 2 binders (2 pages), 6–9 → 6 binders, 10+ → 8 binders then +1 per 2 more listings. Pages: 0–3 → 2, 4–7 → 4, 8+ → 5. If canceling listings puts you over the limit, binders lock until you list again or staff approves an unlock request."
       },
       {
         id: "autogo",
@@ -188,7 +188,7 @@
         priority: 10,
         tags: ["바인더", "한도", "슬롯", "늘리기", "해제", "재킷", "qr", "binder", "limit", "slot", "バインダー", "枠"],
         title: "디지털 바인더 한도·해제 조건",
-        body: "디지털 바인더는 초기 최대 2개까지 만들 수 있고, 유효 판매글이 5개 이상이면 최대 10개, 10개 이상이면 최대 20개까지 자동 해제됩니다! 생성 화면에서 그룹 선택 후 공식 앨범 재킷 우측 상단 표시 ON/OFF와 QR 포함 X 업로드용 이미지 저장도 가능합니다."
+        body: "디지털 바인더는 유효 판매글 수에 따라 단계적으로 열립니다. 0~5개→최대 2권(2페이지), 6~9개→6권, 10개 이상→8권+이후 2개마다 +1. 페이지는 0~3→2, 4~7→4, 8+→5입니다. 판매글을 줄여 한도를 넘기면 잠기며, 다시 올리거나 운영 해제 신청으로 풀 수 있습니다."
       },
       {
         id: "autogo",
@@ -903,17 +903,26 @@
         const stCls = st === "done" ? "bg-green-100 text-green-700" : (st === "replied" ? "bg-blue-100 text-blue-700" : "bg-amber-100 text-amber-700");
         const pri = data.priority || "medium";
         const exam = data.examDefer ? `<span class="support-cat-badge bg-violet-100 text-violet-700">受験後検討</span>` : "";
+        const isBinderUnlock = data.type === "binder_unlock_request" || data.subject === "binder_unlock" || data.source === "binder_quota_lock";
+        const unlockMeta = isBinderUnlock
+          ? `<div class="text-[10px] text-rose-700 bg-rose-50 border border-rose-100 rounded-lg px-2 py-1.5">🔓 バインダー解除申請 · binderId: ${escapeHtml(data.binderId || "—")} · 出品数 ${escapeHtml(String(data.listingsCount ?? "—"))} · ${escapeHtml(data.binderTitle || "")}</div>`
+          : "";
+        const unlockBtn = isBinderUnlock && st !== "done"
+          ? `<button type="button" data-act="approveBinderUnlockRequest" data-a1="${escapeHtml(data.id)}" class="bg-rose-500 hover:bg-rose-600 text-white font-medium px-3 py-1.5 rounded-md text-[10px] shadow-sm">✅ 解除を承認する</button>`
+          : "";
         return `<div class="bg-white/80 border border-purple-200 rounded-xl p-3 space-y-1.5 shadow-sm">
           <div class="flex flex-wrap justify-between items-center gap-2 text-[10px] text-gray-500">
-            <span class="support-cat-badge bg-purple-50 text-purple-800">${escapeHtml(categoryLabel(data.category))}</span>
+            <span class="support-cat-badge bg-purple-50 text-purple-800">${escapeHtml(isBinderUnlock ? "🔓 binder_unlock_request" : categoryLabel(data.category))}</span>
             <span class="support-cat-badge support-pri-${escapeHtml(pri)}">${escapeHtml(pri)}</span>
             ${exam}
             <span class="${stCls} px-2 py-0.5 rounded-full font-bold">${stLabel}</span>
           </div>
           <div class="font-bold text-gray-800 text-xs">${escapeHtml(data.userName || "ユーザー")}</div>
           <div class="text-[10px] text-gray-500">${escapeHtml(data.subject || "")} · ${escapeHtml(data.lang || "")}</div>
+          ${unlockMeta}
           <div class="text-gray-700 bg-white p-2 rounded-lg border border-gray-200 whitespace-pre-wrap text-xs leading-relaxed">${escapeHtml(data.body || "")}</div>
           <div class="flex justify-end gap-1.5 pt-1">
+            ${unlockBtn}
             <button type="button" data-act="markSupportTicketDone" data-a1="${escapeHtml(data.id)}" class="bg-green-500 hover:bg-green-600 text-white font-medium px-3 py-1.5 rounded-md text-[10px] shadow-sm">対応済み</button>
           </div>
         </div>`;
@@ -921,6 +930,47 @@
     } catch (error) {
       console.error("support tickets admin load failed:", error);
       el.innerHTML = `<p class="text-red-600 text-center py-6 text-xs font-bold">チケット一覧を読み込めませんでした</p>`;
+    }
+  };
+
+  window.approveBinderUnlockRequest = async function (ticketId) {
+    if (!window.isAdmin?.() || !ticketId) return;
+    try {
+      const ticketRef = window.doc(window.db, "support_tickets", ticketId);
+      const snap = await window.getDoc(ticketRef);
+      if (!snap.exists()) throw new Error("ticket missing");
+      const data = snap.data() || {};
+      const userId = String(data.userId || "");
+      const binderId = String(data.binderId || "").trim();
+      if (!userId) throw new Error("userId missing");
+      const unlockId = binderId
+        ? `${userId}_${binderId}`.slice(0, 700)
+        : `${userId}_wide`;
+      const unlockPayload = {
+        userId,
+        binderId: binderId || "*",
+        userWide: !binderId,
+        adminUnlocked: true,
+        approved: true,
+        ticketId: String(ticketId),
+        approvedAt: window.serverTimestamp ? window.serverTimestamp() : new Date(),
+        approvedBy: String(window.currentUser?.uid || ""),
+        listingsCountAtRequest: Number(data.listingsCount) || 0
+      };
+      await window.setDoc(window.doc(window.db, "binder_admin_unlocks", unlockId), unlockPayload, { merge: true });
+      await window.updateDoc(ticketRef, {
+        status: "done",
+        unlockApproved: true,
+        unlockApprovedAt: window.serverTimestamp ? window.serverTimestamp() : new Date(),
+        doneAt: window.serverTimestamp ? window.serverTimestamp() : new Date(),
+        updatedAt: window.serverTimestamp ? window.serverTimestamp() : new Date()
+      });
+      toast("バインダー解除を承認しました", "success");
+      if (typeof window.switchAdminTab === "function") window.switchAdminTab("support");
+      else if (typeof window.loadAdminData === "function") window.loadAdminData();
+    } catch (error) {
+      console.error("approve binder unlock failed:", error);
+      toast("解除承認に失敗しました", "error");
     }
   };
 

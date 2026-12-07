@@ -3,11 +3,18 @@
 
   const STORE_PREFIX = "kpop-trade-digital-binder-v1:";
   const INDEX_PREFIX = "kpop-trade-digital-binder-index-v1:";
-  const OVERAGE_PREFIX = "kpop-trade-digital-binder-overage-v1:";
+  const OVERAGE_PREFIX = "kpop-trade-digital-binder-overage-v1:"; // legacy (grace prune removed)
   const PAGE_SIZE = 9;
   // Standard trading-card proportion (approx. 63×88 mm).
   const CARD_RATIO = 63 / 88;
-  const OVERAGE_GRACE_MS = 2 * 24 * 60 * 60 * 1000;
+  const ADMIN_UNLOCK_COLLECTION = "binder_admin_unlocks";
+  let unlockListingsCache = null;
+  let unlockListingsReady = false;
+  let unlockListingsLoading = false;
+  let adminUnlockBinderIds = new Set();
+  let userWideAdminUnlocked = false;
+  let adminUnlocksLoadedFor = "";
+  let quotaLockedIds = new Set();
   const WIZARD_STEPS = [
     {
       id: "group",
@@ -136,6 +143,7 @@
       showAlbumJacket: true,
       setupComplete: false,
       locked: false,
+      adminUnlocked: false,
       exportedAt: 0,
       createdAt: now,
       updatedAt: now
@@ -167,35 +175,68 @@
       mode: ["give", "want", "combined"].includes(binderData.mode) ? binderData.mode : "give",
       cardCount: countCards(binderData),
       locked: Boolean(binderData.locked),
+      adminUnlocked: Boolean(binderData.adminUnlocked),
+      pageMax: Math.max(
+        1,
+        Number(binderData?.pageCounts?.give) || 1,
+        Number(binderData?.pageCounts?.want) || 1
+      ),
       exportedAt: Number(binderData.exportedAt) || 0,
       createdAt: Number(binderData.createdAt) || Number(binderData.updatedAt) || Date.now(),
       updatedAt: Number(binderData.updatedAt) || Date.now()
     };
   }
 
-  function isBinderLocked(binderData = data) {
+  function isExportLocked(binderData = data) {
     return Boolean(binderData?.locked) || Number(binderData?.exportedAt) > 0;
+  }
+
+  function isAdminUnlocked(binderOrId = data) {
+    if (userWideAdminUnlocked) return true;
+    const id = typeof binderOrId === "string"
+      ? binderOrId
+      : String(binderOrId?.id || "");
+    if (binderOrId && typeof binderOrId === "object" && binderOrId.adminUnlocked === true) return true;
+    if (id && adminUnlockBinderIds.has(id)) return true;
+    return false;
+  }
+
+  function isQuotaLocked(binderOrId = data) {
+    const id = typeof binderOrId === "string"
+      ? binderOrId
+      : String(binderOrId?.id || activeBinderId || "");
+    if (!id) return false;
+    if (isAdminUnlocked(binderOrId)) return false;
+    return quotaLockedIds.has(id);
+  }
+
+  function isBinderLocked(binderData = data) {
+    // 編集不可: 出力固定 or 出品減によるクォータロック
+    return isExportLocked(binderData) || isQuotaLocked(binderData);
   }
 
   function maxBindersForListings(listings, guest = !isLoggedIn()) {
     if (guest) return 1;
-    if (listings >= 10) return 8;
-    if (listings >= 4) return 4;
-    return 2;
+    const n = Math.max(0, Number(listings) || 0);
+    if (n < 6) return 2;
+    if (n < 10) return 6;
+    return 8 + Math.floor((n - 10) / 2);
   }
 
   function maxPagesForListings(listings, guest = !isLoggedIn()) {
     if (guest) return 2;
-    if (listings >= 8) return 6;
-    if (listings >= 2) return 4;
-    return 3;
+    const n = Math.max(0, Number(listings) || 0);
+    if (n < 4) return 2;
+    if (n < 8) return 4;
+    return 5;
   }
 
   function requiredListingsForBinderCount(count) {
     const n = Math.max(0, Number(count) || 0);
     if (n <= 2) return 0;
-    if (n <= 4) return 4;
-    return 10;
+    if (n <= 6) return 6;
+    if (n <= 8) return 10;
+    return 10 + Math.max(0, (n - 8) * 2);
   }
 
   function listingHasBody(post) {
@@ -238,6 +279,7 @@
 
   function collectUnlockListingPosts() {
     const buckets = [];
+    if (Array.isArray(unlockListingsCache)) buckets.push(unlockListingsCache);
     if (typeof window.getMyOwnedPosts === "function") {
       try {
         const owned = window.getMyOwnedPosts();
@@ -254,21 +296,7 @@
   }
 
   function countUnlockListings() {
-    const userId = String(window.currentUser?.uid || "");
-    if (!userId) return 0;
-    const seen = new Set();
-    let activeCount = 0;
-    let completedCount = 0;
-    collectUnlockListingPosts().forEach((posts) => {
-      posts.forEach((post) => {
-        if (!post || !post.id || seen.has(post.id)) return;
-        if (!postCountsTowardUnlock(post)) return;
-        seen.add(post.id);
-        if (isCompletedUnlockListing(post)) completedCount += 1;
-        else activeCount += 1;
-      });
-    });
-    return activeCount + completedCount;
+    return countUnlockListingsBreakdown().total;
   }
 
   function countUnlockListingsBreakdown() {
@@ -293,12 +321,72 @@
     return Boolean(window.currentUser?.uid);
   }
 
+  function isOwnedListingsReady() {
+    if (!isLoggedIn()) return true;
+    if (unlockListingsReady) return true;
+    if (window.__myOwnedPostsReady === true) return true;
+    return false;
+  }
+
+  async function refreshUnlockListingsFromFirestore() {
+    if (!isLoggedIn()) {
+      unlockListingsCache = [];
+      unlockListingsReady = true;
+      return unlockListingsCache;
+    }
+    if (unlockListingsLoading) return unlockListingsCache;
+    unlockListingsLoading = true;
+    try {
+      const userId = String(window.currentUser.uid);
+      if (window.__myOwnedPostsReady === true && Array.isArray(window.myOwnedPosts)) {
+        unlockListingsCache = window.myOwnedPosts.slice();
+        unlockListingsReady = true;
+      }
+      if (window.getDocs && window.collection && window.db && window.query && window.where) {
+        const snap = await window.getDocs(
+          window.query(window.collection(window.db, "posts"), window.where("userId", "==", userId))
+        );
+        unlockListingsCache = snap.docs.map((postDoc) => ({ id: postDoc.id, ...postDoc.data() }));
+        unlockListingsReady = true;
+      } else if (!unlockListingsReady && Array.isArray(window.myOwnedPosts)) {
+        unlockListingsCache = window.myOwnedPosts.slice();
+        unlockListingsReady = window.__myOwnedPostsReady === true || unlockListingsCache.length > 0;
+      }
+    } catch (error) {
+      console.warn("Binder unlock listings fetch failed:", error);
+      if (Array.isArray(window.myOwnedPosts) && window.__myOwnedPostsReady === true) {
+        unlockListingsCache = window.myOwnedPosts.slice();
+        unlockListingsReady = true;
+      }
+    } finally {
+      unlockListingsLoading = false;
+    }
+    return unlockListingsCache || [];
+  }
+
+  function nextUnlockBadge(n) {
+    const N = Math.max(0, Number(n) || 0);
+    if (N < 4) return `🔓 あと ${4 - N} 出品で「1冊あたり4ページ」に解放！`;
+    if (N < 6) return `🔓 あと ${6 - N} 出品で「バインダー上限 6個」に解放！`;
+    if (N < 8) return `🔓 あと ${8 - N} 出品で「1冊あたり5ページ」に解放！`;
+    if (N < 10) return `🔓 あと ${10 - N} 出品で「バインダー上限 8個」に解放！`;
+    const remain = 2 - ((N - 10) % 2);
+    return `👑 8個枠解放済み！あと ${remain} 出品でバインダー枠＋1個追加！`;
+  }
+
   function getUnlockState() {
     const guest = !isLoggedIn();
-    const breakdown = guest ? { active: 0, completed: 0, total: 0 } : countUnlockListingsBreakdown();
+    const listingsReady = guest || isOwnedListingsReady();
+    const breakdown = guest || !listingsReady
+      ? { active: 0, completed: 0, total: 0 }
+      : countUnlockListingsBreakdown();
     const listings = breakdown.total;
-    const maxBinders = maxBindersForListings(listings, guest);
-    const maxPages = maxPagesForListings(listings, guest);
+    const maxBinders = guest
+      ? 1
+      : (listingsReady ? maxBindersForListings(listings, false) : null);
+    const maxPages = guest
+      ? 2
+      : (listingsReady ? maxPagesForListings(listings, false) : null);
 
     let nextBinderTarget = null;
     let nextBinderMax = null;
@@ -306,77 +394,53 @@
     let nextPageMax = null;
     if (guest) {
       nextBinderMax = 2;
-      nextPageMax = 3;
-    } else {
-      if (maxBinders < 4) {
-        nextBinderTarget = 4;
-        nextBinderMax = 4;
-      } else if (maxBinders < 8) {
+      nextPageMax = 2;
+    } else if (listingsReady) {
+      if (listings < 6) {
+        nextBinderTarget = 6;
+        nextBinderMax = 6;
+      } else if (listings < 10) {
         nextBinderTarget = 10;
         nextBinderMax = 8;
+      } else {
+        nextBinderTarget = listings + (2 - ((listings - 10) % 2));
+        nextBinderMax = maxBinders + 1;
       }
-      if (maxPages < 4) {
-        nextPageTarget = 2;
+      if (listings < 4) {
+        nextPageTarget = 4;
         nextPageMax = 4;
-      } else if (maxPages < 6) {
+      } else if (listings < 8) {
         nextPageTarget = 8;
-        nextPageMax = 6;
+        nextPageMax = 5;
       }
     }
 
-    const overage = readOverageRecord();
+    const resolvedMaxBinders = maxBinders == null ? 2 : maxBinders;
+    const resolvedMaxPages = maxPages == null ? 2 : maxPages;
     return {
       guest,
+      listingsReady,
       listings,
       activeListings: breakdown.active,
       completedListings: breakdown.completed,
-      maxBinders,
-      maxPages,
+      maxBinders: resolvedMaxBinders,
+      maxPages: resolvedMaxPages,
       used: library.length,
       nextBinderTarget,
       nextBinderMax,
       nextPageTarget,
       nextPageMax,
-      overage,
-      overLimit: library.length > maxBinders,
+      overage: null,
+      overLimit: listingsReady && library.length > resolvedMaxBinders,
+      nextUnlockBadge: guest || !listingsReady ? "" : nextUnlockBadge(listings),
       // Legacy aliases used by older UI helpers.
       nextTarget: nextBinderTarget,
       nextMax: nextBinderMax
     };
   }
 
-  function overageKey() {
-    return OVERAGE_PREFIX + encodeURIComponent(uid());
-  }
-
-  function readOverageRecord() {
-    try {
-      const raw = JSON.parse(localStorage.getItem(overageKey()) || "null");
-      if (!raw || typeof raw !== "object") return null;
-      const startedAt = Number(raw.startedAt) || 0;
-      if (!startedAt) return null;
-      return {
-        startedAt,
-        requiredListings: Math.max(0, Number(raw.requiredListings) || 0),
-        binderCount: Math.max(0, Number(raw.binderCount) || 0),
-        maxBinders: Math.max(0, Number(raw.maxBinders) || 0),
-        deadlineAt: startedAt + OVERAGE_GRACE_MS
-      };
-    } catch (error) {
-      return null;
-    }
-  }
-
-  function writeOverageRecord(record) {
-    try {
-      localStorage.setItem(overageKey(), JSON.stringify(record));
-    } catch (error) {
-      console.error("Binder overage state could not be saved:", error);
-    }
-  }
-
   function clearOverageRecord() {
-    try { localStorage.removeItem(overageKey()); } catch (error) {}
+    try { localStorage.removeItem(OVERAGE_PREFIX + encodeURIComponent(uid())); } catch (error) {}
   }
 
   function isExportedBinder(itemOrId) {
@@ -395,34 +459,109 @@
     }
   }
 
-  function pruneNewestBinders(maxKeep) {
+  function readBinderRaw(binderId) {
+    try {
+      return JSON.parse(localStorage.getItem(binderStoreKey(binderId)) || "null");
+    } catch (error) {
+      return null;
+    }
+  }
+
+  function binderPageMax(binderLike) {
+    if (!binderLike) return 1;
+    if (Number(binderLike.pageMax) > 0) return Number(binderLike.pageMax);
+    const give = Math.max(1, Number(binderLike?.pageCounts?.give) || 1);
+    const want = Math.max(1, Number(binderLike?.pageCounts?.want) || 1);
+    return Math.max(give, want);
+  }
+
+  function applyAdminUnlockedFlagsToLocal() {
     loadLibrary();
-    const keep = Math.max(0, Number(maxKeep) || 0);
-    if (library.length <= keep) return 0;
-    // 出力済み（固定）は削除対象外。未出力の新しい冊から削る。
-    const newestFirst = [...library]
-      .filter((item) => !isExportedBinder(item))
-      .sort((a, b) => {
+    library.forEach((item) => {
+      if (!item?.id) return;
+      const unlocked = isAdminUnlocked(item.id) || userWideAdminUnlocked;
+      if (!unlocked && !item.adminUnlocked) return;
+      try {
+        const raw = readBinderRaw(item.id);
+        if (!raw || typeof raw !== "object") return;
+        if (raw.adminUnlocked === true && item.adminUnlocked) return;
+        raw.adminUnlocked = true;
+        localStorage.setItem(binderStoreKey(item.id), JSON.stringify(raw));
+        item.adminUnlocked = true;
+      } catch (error) {}
+    });
+    saveLibraryIndex();
+  }
+
+  async function refreshAdminUnlocksFromFirestore() {
+    if (!isLoggedIn() || !window.getDocs || !window.collection || !window.db) return;
+    const userId = String(window.currentUser.uid);
+    if (adminUnlocksLoadedFor === userId && adminUnlockBinderIds.size) {
+      applyAdminUnlockedFlagsToLocal();
+      return;
+    }
+    try {
+      const snap = await window.getDocs(
+        window.query(
+          window.collection(window.db, ADMIN_UNLOCK_COLLECTION),
+          window.where("userId", "==", userId)
+        )
+      );
+      const ids = new Set();
+      let wide = false;
+      snap.docs.forEach((docSnap) => {
+        const row = docSnap.data() || {};
+        if (row.adminUnlocked !== true && row.approved !== true) return;
+        if (row.userWide === true || row.binderId === "*" || !row.binderId) wide = true;
+        else ids.add(String(row.binderId));
+      });
+      adminUnlockBinderIds = ids;
+      userWideAdminUnlocked = wide;
+      adminUnlocksLoadedFor = userId;
+      applyAdminUnlockedFlagsToLocal();
+    } catch (error) {
+      console.warn("Binder admin unlocks fetch failed:", error);
+    }
+  }
+
+  function recomputeQuotaLocks(state = getUnlockState()) {
+    const next = new Set();
+    if (!isLoggedIn() || !state.listingsReady || state.guest) {
+      quotaLockedIds = next;
+      return next;
+    }
+    loadLibrary();
+    const maxBinders = state.maxBinders;
+    const maxPages = state.maxPages;
+
+    library.forEach((item) => {
+      if (!item?.id || isAdminUnlocked(item)) return;
+      const raw = readBinderRaw(item.id) || item;
+      if (binderPageMax(raw) > maxPages) next.add(item.id);
+    });
+
+    if (library.length > maxBinders) {
+      const oldestFirst = [...library].sort((a, b) => {
         const aCreated = Number(a.createdAt) || Number(a.updatedAt) || 0;
         const bCreated = Number(b.createdAt) || Number(b.updatedAt) || 0;
-        return bCreated - aCreated;
+        return aCreated - bCreated;
       });
-    let removed = 0;
-    while (library.length > keep && newestFirst.length) {
-      const victim = newestFirst.shift();
-      if (!victim?.id) continue;
-      if (isExportedBinder(victim)) continue;
-      const wasActive = activeBinderId === victim.id;
-      removeLibraryEntry(victim.id);
-      if (wasActive) {
-        activeBinderId = "";
-        data = null;
-        storeKey = "";
-        if (viewMode === "editor") showLibraryView();
-      }
-      removed += 1;
+      let slots = maxBinders;
+      oldestFirst.forEach((item) => {
+        if (!item?.id) return;
+        if (isAdminUnlocked(item)) return;
+        if (slots > 0) {
+          slots -= 1;
+          return;
+        }
+        next.add(item.id);
+      });
     }
-    return removed;
+
+    const changed = next.size !== quotaLockedIds.size
+      || [...next].some((id) => !quotaLockedIds.has(id));
+    quotaLockedIds = next;
+    return { ids: next, changed, overLimit: next.size > 0 };
   }
 
   let overageSyncing = false;
@@ -434,58 +573,26 @@
       const quiet = Boolean(options.quiet);
       if (!isLoggedIn()) {
         clearOverageRecord();
+        quotaLockedIds = new Set();
         return { pruned: 0, overLimit: false };
       }
       loadLibrary();
-      // 出品スナップショット未取得の間は上限超過とみなさない（誤って削除しない）
+      // 出品スナップショット未取得の間は上限超過とみなさない
       if (!isOwnedListingsReady()) {
         return { pruned: 0, overLimit: false, deferred: true, state: getUnlockState() };
       }
+      clearOverageRecord();
       const state = getUnlockState();
-      if (library.length <= state.maxBinders) {
-        if (readOverageRecord()) clearOverageRecord();
-        return { pruned: 0, overLimit: false, state };
+      const result = recomputeQuotaLocks(state);
+      if (result.overLimit && result.changed && !quiet) {
+        notify(`有効出品数が減り上限（バインダー${state.maxBinders}冊 / ${state.maxPages}ページ）を超えたため、一部バインダーをロックしました。`, "info");
       }
-
-      const required = requiredListingsForBinderCount(library.length);
-      let overage = readOverageRecord();
-      if (!overage) {
-        overage = {
-          startedAt: Date.now(),
-          requiredListings: required,
-          binderCount: library.length,
-          maxBinders: state.maxBinders
-        };
-        writeOverageRecord(overage);
-        overage = readOverageRecord();
-        if (!quiet) {
-          notify(`成立+出品中の件数が減ったため上限は${state.maxBinders}冊です。2日以内に合計${required}件以上へ戻さないと、新しいバインダーから削除されます。`, "info");
-        }
-      } else {
-        writeOverageRecord({
-          startedAt: overage.startedAt,
-          requiredListings: required,
-          binderCount: library.length,
-          maxBinders: state.maxBinders
-        });
-        overage = readOverageRecord();
-      }
-
-      if (overage && Date.now() >= overage.deadlineAt) {
-        // 期限到来でも、出品データが取れていない場合は削除しない
-        if (!isOwnedListingsReady()) {
-          return { pruned: 0, overLimit: true, deferred: true, overage, state };
-        }
-        const pruned = pruneNewestBinders(state.maxBinders);
-        clearOverageRecord();
-        if (pruned) {
-          notify(`${pruned}冊の新しいバインダーを、成立+出品中の件数に基づく上限に合わせて削除しました`, "info");
-        }
-        loadLibrary();
-        return { pruned, overLimit: false, state: getUnlockState() };
-      }
-
-      return { pruned: 0, overLimit: true, overage, state };
+      return {
+        pruned: 0,
+        overLimit: Boolean(result.overLimit),
+        lockedIds: [...quotaLockedIds],
+        state
+      };
     } finally {
       overageSyncing = false;
     }
@@ -496,23 +603,33 @@
   window.getDigitalBinderListingDeleteWarning = function (post) {
     if (!isLoggedIn() || !postCountsTowardUnlock(post)) return "";
     loadLibrary();
+    if (!isOwnedListingsReady()) return "";
     const listingsAfter = Math.max(0, countUnlockListings() - 1);
     const maxAfter = maxBindersForListings(listingsAfter, false);
-    if (library.length <= maxAfter) return "";
-    const required = requiredListingsForBinderCount(library.length);
-    const extra = library.length - maxAfter;
+    const pagesAfter = maxPagesForListings(listingsAfter, false);
+    const overBinders = library.length > maxAfter;
+    const overPages = library.some((item) => {
+      if (isAdminUnlocked(item)) return false;
+      return binderPageMax(readBinderRaw(item.id) || item) > pagesAfter;
+    });
+    if (!overBinders && !overPages) return "";
     return [
       `【バインダー上限の警告】`,
-      `この出品を削除すると「成立+出品中」のカウントが減り、上限が${maxAfter}冊に戻ります。`,
-      `いま${library.length}冊あるため、あと${extra}冊分は超過になります。`,
-      `2日以内に合計${required}件以上へ戻さないと、新しく作ったバインダーから自動削除されます。`
+      `この出品を削除／取り消すと有効出品数が減り、上限がバインダー${maxAfter}冊・${pagesAfter}ページに戻ります。`,
+      overBinders ? `いま${library.length}冊あるため超過分はロック（閲覧のみ）になります。` : `ページ数が上限を超えるバインダーはロックされます。`,
+      `出品を戻せば自動解除。やむを得ない場合は運営へ解除申請もできます。`
     ].join("\n");
   };
 
   window.onDigitalBinderListingsChanged = function () {
+    if (Array.isArray(window.myOwnedPosts) && window.__myOwnedPostsReady === true) {
+      unlockListingsCache = window.myOwnedPosts.slice();
+      unlockListingsReady = true;
+    }
     const result = syncBinderOverageState({ quiet: false });
     if (byId("digital-binder-page") && !byId("digital-binder-page").classList.contains("hidden")) {
       renderUnlockPanel();
+      renderQuotaLockOverlay();
       if (viewMode === "library") renderLibrary();
       else if (viewMode === "editor" && data) render();
     }
@@ -589,6 +706,7 @@
       // Existing binders are treated as already set up.
       setupComplete: stored.setupComplete !== false,
       locked: Boolean(stored.locked),
+      adminUnlocked: Boolean(stored.adminUnlocked),
       exportedAt: Number(stored.exportedAt) || 0,
       createdAt: Number(stored.createdAt) || Number(stored.updatedAt) || Date.now(),
       updatedAt: Number(stored.updatedAt) || Date.now()
@@ -607,6 +725,8 @@
           mode: item.mode,
           cardCount: item.cardCount,
           locked: Boolean(item.locked),
+          adminUnlocked: Boolean(item.adminUnlocked),
+          pageMax: Math.max(1, Number(item.pageMax) || 1),
           exportedAt: Number(item.exportedAt) || 0,
           createdAt: Number(item.createdAt) || Number(item.updatedAt) || Date.now(),
           updatedAt: item.updatedAt
@@ -694,6 +814,8 @@
             mode: ["give", "want", "combined"].includes(item.mode) ? item.mode : "give",
             cardCount: Math.max(0, Number(item.cardCount) || 0),
             locked: Boolean(item.locked),
+            adminUnlocked: Boolean(item.adminUnlocked),
+            pageMax: Math.max(1, Number(item.pageMax) || 1),
             exportedAt: Number(item.exportedAt) || 0,
             createdAt: Number(item.createdAt) || Number(item.updatedAt) || Date.now(),
             updatedAt: Number(item.updatedAt) || Date.now()
@@ -706,13 +828,6 @@
     }
     if (!library.length) migrateLegacyBinder();
     recoverLibraryFromStorage();
-  }
-
-  function isOwnedListingsReady() {
-    if (!isLoggedIn()) return true;
-    if (window.__myOwnedPostsReady === true) return true;
-    // Snapshot not ready yet — do not treat missing posts as「出品0」.
-    return false;
   }
 
   function migrateGuestBindersToUser() {
@@ -831,9 +946,11 @@
     const icon = avatar
       ? `<img src="${escapeHtml(avatar)}" alt="">`
       : `<span class="digital-binder-owner-placeholder" aria-hidden="true">👤</span>`;
-    const lockedNote = isBinderLocked()
-      ? "出力済みのため固定されています（編集不可）"
-      : "編集内容は自動で保存されます";
+    const lockedNote = isQuotaLocked()
+      ? "出品数減少によりロック中（閲覧のみ）"
+      : (isExportLocked()
+        ? "出力済みのため固定されています（編集不可）"
+        : "編集内容は自動で保存されます");
     const jacketUrl = binderShouldShowJacket() ? binderJacketUrl() : "";
     const jacket = jacketUrl
       ? `<img class="digital-binder-owner-jacket" src="${escapeHtml(jacketUrl)}" alt="${escapeHtml(data?.itunesAlbum?.localAlbumName || data?.itunesAlbum?.collectionName || "アルバムジャケット")}" loading="lazy" decoding="async" referrerpolicy="no-referrer" onerror="this.remove()">`
@@ -1012,17 +1129,6 @@
     </section>`;
   }
 
-  function formatGraceRemaining(deadlineAt) {
-    const remainMs = Math.max(0, Number(deadlineAt) || 0) - Date.now();
-    const totalMinutes = Math.ceil(remainMs / 60000);
-    if (totalMinutes <= 0) return "まもなく削除";
-    const days = Math.floor(totalMinutes / (60 * 24));
-    const hours = Math.floor((totalMinutes % (60 * 24)) / 60);
-    if (days > 0) return `残り約${days}日${hours ? hours + "時間" : ""}`;
-    if (hours > 0) return `残り約${hours}時間`;
-    return `残り約${totalMinutes}分`;
-  }
-
   function renderUnlockPanel() {
     const panel = byId("digital-binder-unlock-panel");
     if (!panel) return;
@@ -1034,41 +1140,113 @@
       badge = "ゲストは1バインダー・2ページまで。続きは会員登録・ログイン後に使えます。";
       meta = "ゲスト利用中";
       progressPct = 50;
-    } else if (state.overLimit && state.overage) {
-      meta = `成立${state.completedListings || 0} + 出品中${state.activeListings || 0}`;
-      badge = `⚠️ 上限超過中（${state.used}/${state.maxBinders}冊）。${formatGraceRemaining(state.overage.deadlineAt)}までに成立+出品中を${state.overage.requiredListings}件以上へ戻さないと、新しいバインダーから削除されます。`;
-      progressPct = Math.max(4, Math.min(100, Math.round(((state.overage.deadlineAt - Date.now()) / OVERAGE_GRACE_MS) * 100)));
+    } else if (!state.listingsReady) {
+      badge = "有効出品数を確認しています…（読み込み完了まで上限判定は保留）";
+      meta = "出品データ読込中";
+      progressPct = 12;
     } else {
-      meta = `成立${state.completedListings || 0} + 出品中${state.activeListings || 0}`;
-      const tips = [];
-      if (state.nextBinderTarget) {
-        const remain = Math.max(0, state.nextBinderTarget - state.listings);
-        tips.push(`あと${remain}件でバインダー${state.nextBinderMax}冊`);
-      }
-      if (state.nextPageTarget) {
-        const remain = Math.max(0, state.nextPageTarget - state.listings);
-        tips.push(`あと${remain}件で${state.nextPageMax}ページ`);
-      }
-      if (!tips.length) {
-        badge = "現在の上限まで解放済みです（最大8バインダー / 6ページ）。カウントは成立した出品＋現在出品中のみです。";
-        progressPct = 100;
-      } else {
-        badge = `🔒 ${tips.join(" / ")}（成立+出品中 ${state.listings}件）`;
-        const nextGoal = Math.min(
-          state.nextBinderTarget || Number.POSITIVE_INFINITY,
-          state.nextPageTarget || Number.POSITIVE_INFINITY
-        );
+      meta = `公開中${state.activeListings || 0} + 完了${state.completedListings || 0}`;
+      badge = state.overLimit
+        ? `🔒 上限超過のため一部バインダーがロック中です。出品を戻すか運営へ解除申請してください。`
+        : (state.nextUnlockBadge || "現在の段階まで解放済みです。");
+      const nextGoal = Math.min(
+        state.nextBinderTarget || Number.POSITIVE_INFINITY,
+        state.nextPageTarget || Number.POSITIVE_INFINITY
+      );
+      if (Number.isFinite(nextGoal) && nextGoal > 0) {
         progressPct = Math.max(4, Math.min(100, Math.round((state.listings / nextGoal) * 100)));
       }
     }
+    const usedLabel = state.listingsReady || state.guest
+      ? `${state.used} / ${state.maxBinders}個`
+      : `${state.used} / —`;
+    const pagesLabel = state.listingsReady || state.guest ? `${state.maxPages}ページ/冊` : "—";
+    const listingsLabel = state.listingsReady || state.guest ? `${state.listings}個` : "確認中";
     panel.innerHTML = `
       <div class="digital-binder-unlock-top">
-        <strong>作成枠：${state.used} / ${state.maxBinders}冊 · ${state.maxPages}ページ</strong>
+        <strong>有効出品数：${listingsLabel} ｜ バインダー枠：${usedLabel}（最大${pagesLabel}）</strong>
         <span>${meta}</span>
       </div>
       <div class="digital-binder-unlock-bar" aria-hidden="true"><span style="width:${progressPct}%"></span></div>
       <p class="digital-binder-unlock-badge">${badge}</p>`;
   }
+
+  function renderQuotaLockOverlay() {
+    const host = byId("digital-binder-quota-lock");
+    if (!host) return;
+    const quota = data && isQuotaLocked(data);
+    host.classList.toggle("hidden", !quota);
+    if (!quota) return;
+    const state = getUnlockState();
+    const n = state.listingsReady ? state.listings : "—";
+    const formOpen = host.dataset.formOpen === "1";
+    host.innerHTML = `
+      <div class="digital-binder-quota-lock-card" role="alertdialog" aria-labelledby="digital-binder-quota-lock-title">
+        <div class="digital-binder-quota-lock-icon" aria-hidden="true">🔒</div>
+        <h2 id="digital-binder-quota-lock-title">出品数が減少し上限を超えたためロックされています（現在 ${n}出品）</h2>
+        <p>閲覧のみ可能です。編集・ページ追加・SNS画像出力はロック中です。運営承認済みのバインダーは対象外です。</p>
+        <div class="digital-binder-quota-lock-actions">
+          <button type="button" class="digital-binder-primary" data-quota-action="list-now">今すぐ出品して即座にロック解除</button>
+          <button type="button" class="digital-binder-secondary" data-quota-action="toggle-request">${formOpen ? "申請フォームを閉じる" : "運営にロック解除を申請する"}</button>
+        </div>
+        <div class="digital-binder-quota-request ${formOpen ? "" : "hidden"}">
+          <label class="digital-binder-label" for="digital-binder-quota-reason">申請理由（やむを得ない事情など）</label>
+          <textarea id="digital-binder-quota-reason" class="digital-binder-text-input" rows="4" maxlength="1200" placeholder="例：誤って出品を消してしまった / 取引完了後に整理した など"></textarea>
+          <button type="button" class="digital-binder-primary" data-quota-action="submit-request">申請を送信する</button>
+        </div>
+      </div>`;
+  }
+
+  window.goListFromBinderQuotaLock = function () {
+    window.closeDigitalBinderPage?.();
+    if (typeof window.openPostTypeSheet === "function") window.openPostTypeSheet();
+    else if (typeof window.switchTab === "function") window.switchTab("post");
+  };
+
+  window.submitBinderUnlockRequest = async function () {
+    if (!data || !isLoggedIn()) {
+      notify("ログインが必要です", "error");
+      return;
+    }
+    const reason = String(byId("digital-binder-quota-reason")?.value || "").trim();
+    if (reason.length < 10) {
+      notify("申請理由を10文字以上入力してください", "info");
+      return;
+    }
+    const state = getUnlockState();
+    const payload = {
+      userId: window.currentUser.uid,
+      userName: String(window.getMyDisplayName?.() || window.currentUser.displayName || "user").slice(0, 80),
+      subject: "binder_unlock",
+      type: "binder_unlock_request",
+      body: reason.slice(0, 1200),
+      originalQuestion: `バインダーロック解除申請 / binderId=${data.id}`,
+      category: "general_inquiry",
+      priority: "medium",
+      status: "open",
+      source: "binder_quota_lock",
+      binderId: String(data.id || ""),
+      binderTitle: String(data.title || "").slice(0, 80),
+      listingsCount: Number(state.listings) || 0,
+      maxBinders: Number(state.maxBinders) || 0,
+      maxPages: Number(state.maxPages) || 0,
+      lang: String(window.currentLang || document.documentElement.lang || "ja").slice(0, 8),
+      createdAt: window.serverTimestamp ? window.serverTimestamp() : new Date(),
+      updatedAt: window.serverTimestamp ? window.serverTimestamp() : new Date(),
+      deviceId: typeof window.getOrCreateDeviceId === "function" ? window.getOrCreateDeviceId() : ""
+    };
+    try {
+      if (!window.addDoc || !window.collection || !window.db) throw new Error("firestore unavailable");
+      await window.addDoc(window.collection(window.db, "support_tickets"), payload);
+      notify("解除申請を送信しました。運営の確認後にロックが外れます。", "success");
+      const host = byId("digital-binder-quota-lock");
+      if (host) host.dataset.formOpen = "0";
+      renderQuotaLockOverlay();
+    } catch (error) {
+      console.error("binder unlock request failed:", error);
+      notify("申請の送信に失敗しました", "error");
+    }
+  };
 
   function coverStyle(themeKey) {
     const theme = THEMES[themeKey] || THEMES.pink;
@@ -1092,21 +1270,25 @@
     list.innerHTML = library.map((item, index) => {
       const icon = COVER_ICONS[index % COVER_ICONS.length];
       const count = Number(item.cardCount) || 0;
+      const quota = isQuotaLocked(item);
+      const exportLocked = isExportLocked(item);
       return `
-      <article class="digital-binder-library-card ${item.locked ? "is-locked" : ""}">
+      <article class="digital-binder-library-card ${exportLocked || quota ? "is-locked" : ""} ${quota ? "is-quota-locked" : ""}">
         <button type="button" class="digital-binder-library-open" data-action="open-binder" data-id="${escapeHtml(item.id)}">
-          <span class="digital-binder-cover" style="${coverStyle(item.theme)}" aria-hidden="true">${icon}</span>
+          <span class="digital-binder-cover" style="${coverStyle(item.theme)}" aria-hidden="true">${quota ? "🔒" : icon}</span>
           <span>
             <strong>${escapeHtml(item.title || "無題のバインダー")}</strong>
             <small>${escapeHtml(item.group || "ILLIT")}</small>
             <span class="digital-binder-library-meta">
               <span class="digital-binder-chip">${count}枚入り</span>
               <span class="digital-binder-chip">${escapeHtml((THEMES[item.theme] || THEMES.pink).label)}</span>
-              ${item.locked ? `<span class="digital-binder-chip is-locked-chip">固定済み</span>` : ""}
+              ${exportLocked ? `<span class="digital-binder-chip is-locked-chip">固定済み</span>` : ""}
+              ${quota ? `<span class="digital-binder-chip is-locked-chip">上限ロック</span>` : ""}
+              ${item.adminUnlocked || isAdminUnlocked(item) ? `<span class="digital-binder-chip">運営解除済</span>` : ""}
             </span>
           </span>
         </button>
-        ${item.locked
+        ${exportLocked
           ? `<span class="digital-binder-library-locked-note" title="出力済みのバインダーは削除できません">削除不可</span>`
           : `<button type="button" class="digital-binder-library-delete" data-action="delete-binder" data-id="${escapeHtml(item.id)}" aria-label="バインダーを削除">削除</button>`}
       </article>`;
@@ -1330,7 +1512,9 @@
     const heading = byId("digital-binder-heading");
     if (heading) {
       const base = data?.setupComplete === false ? "新しいバインダー" : (data?.title || "バインダー編集");
-      heading.textContent = isBinderLocked() ? `${base}（固定）` : base;
+      heading.textContent = isQuotaLocked()
+        ? `${base}（上限ロック）`
+        : (isExportLocked() ? `${base}（固定）` : base);
     }
     if (isWizardActive()) {
       wizardStep = Math.min(Math.max(wizardStep || 1, 1), WIZARD_STEPS.length);
@@ -1352,7 +1536,9 @@
       return;
     }
     setWizardChrome(false);
-    const locked = isBinderLocked();
+    const exportLocked = isExportLocked();
+    const quotaLocked = isQuotaLocked();
+    const locked = exportLocked || quotaLocked;
     const title = byId("digital-binder-title");
     const group = byId("digital-binder-group");
     if (title && title.value !== data.title) title.value = data.title;
@@ -1367,17 +1553,24 @@
       page.style.setProperty("--digital-binder-background", THEMES[data.theme].background);
       page.style.setProperty("--digital-binder-surface", THEMES[data.theme].panel);
       page.classList.toggle("is-binder-locked", locked);
+      page.classList.toggle("is-quota-locked", quotaLocked);
     }
     byId("digital-binder-editor-view")?.classList.toggle("is-binder-locked", locked);
+    byId("digital-binder-editor-view")?.classList.toggle("is-quota-locked", quotaLocked);
     const exportBtn = byId("digital-binder-export-btn");
     if (exportBtn) {
-      exportBtn.textContent = locked ? "🔒 固定済み · 画像を再出力" : "✨ X投稿用画像を保存";
+      exportBtn.disabled = quotaLocked;
+      exportBtn.textContent = quotaLocked
+        ? "🔒 上限ロック中（画像出力不可）"
+        : (exportLocked ? "🔒 固定済み · 画像を再出力" : "✨ X投稿用画像を保存");
     }
     const intro = document.querySelector("#digital-binder-editor-content .digital-binder-intro");
     if (intro) {
-      intro.textContent = locked
-        ? "このバインダーは出力済みのため固定されています。内容の確認と再出力のみできます。"
-        : "空きポケットをタップして写真を追加。カードをタップすると編集できます。";
+      intro.textContent = quotaLocked
+        ? "出品数減少によりロックされています。閲覧のみ可能です。"
+        : (exportLocked
+          ? "このバインダーは出力済みのため固定されています。内容の確認と再出力のみできます。"
+          : "空きポケットをタップして写真を追加。カードをタップすると編集できます。");
     }
     document.querySelectorAll(".digital-binder-theme-row button, .digital-binder-tabs button").forEach((button) => {
       button.disabled = locked;
@@ -1393,6 +1586,7 @@
     grids.innerHTML = data.mode === "combined"
       ? renderGridSection("give") + renderGridSection("want")
       : renderGridSection(data.mode);
+    renderQuotaLockOverlay();
   }
 
   function openLimitModal(state, reason) {
@@ -1416,22 +1610,30 @@
       title.textContent = `ページ上限です（1バインダーあたり${state.maxPages}ページ）`;
       if (state.nextPageTarget) {
         const remain = Math.max(0, state.nextPageTarget - state.listings);
-        body.textContent = `あと${remain}個出品すると、1バインダーあたり「${state.nextPageMax}ページ」まで使えます。（現在 ${state.listings}出品）`;
+        body.textContent = `あと${remain}個出品すると、1バインダーあたり「${state.nextPageMax}ページ」まで使えます。（現在 有効出品 ${state.listings}）`;
         cta.classList.remove("hidden");
         cta.textContent = "今すぐ出品して枠を解放する";
         cta.onclick = () => window.goListFromBinderLimit();
       } else {
-        body.textContent = `現在の上限は1バインダーあたり${state.maxPages}ページです。不要なカードを整理すると空きができます。`;
+        body.textContent = `現在の上限は1バインダーあたり${state.maxPages}ページです（有効出品8個以上で最大5ページ）。不要なカードを整理すると空きができます。`;
         cta.classList.add("hidden");
       }
-    } else if (!state.nextBinderTarget) {
-      title.textContent = `バインダー作成枠の上限（${state.maxBinders}冊）に達しています`;
-      body.textContent = `バインダー作成枠の上限（${state.maxBinders}冊）に達しています。不要なバインダーを削除すると新しく作成できます。`;
-      cta.classList.add("hidden");
+    } else if (!state.nextBinderTarget || state.listings >= 10) {
+      title.textContent = `バインダー作成枠の上限（${state.maxBinders}個）に達しています`;
+      body.textContent = state.listings >= 10
+        ? `現在の上限は${state.maxBinders}個です。さらに枠を増やすには有効出品をあと${Math.max(0, (state.nextBinderTarget || state.listings) - state.listings)}個追加するか、不要なバインダーを削除してください。`
+        : `バインダー作成枠の上限（${state.maxBinders}個）に達しています。不要なバインダーを削除すると新しく作成できます。`;
+      if (state.listings >= 10 && state.nextBinderTarget) {
+        cta.classList.remove("hidden");
+        cta.textContent = "今すぐ出品して枠を解放する";
+        cta.onclick = () => window.goListFromBinderLimit();
+      } else {
+        cta.classList.add("hidden");
+      }
     } else {
       const remain = Math.max(0, state.nextBinderTarget - state.listings);
-      title.textContent = `バインダー作成枠がいっぱいです（現在 ${state.used}/${state.maxBinders}冊）`;
-      body.textContent = `トレカをあと${remain}個出品すると、バインダー作成枠が「最大${state.nextBinderMax}冊」に解放されます！`;
+      title.textContent = `バインダー作成枠がいっぱいです（現在 ${state.used}/${state.maxBinders}個）`;
+      body.textContent = `有効出品をあと${remain}個追加すると、バインダー作成枠が「最大${state.nextBinderMax}個」に解放されます！`;
       cta.classList.remove("hidden");
       cta.textContent = "今すぐ出品して枠を解放する";
       cta.onclick = () => window.goListFromBinderLimit();
@@ -1456,11 +1658,20 @@
     else if (typeof window.login === "function") window.login();
   };
 
-  window.createDigitalBinder = function () {
+  window.createDigitalBinder = async function () {
     loadLibrary();
     migrateGuestBindersToUser();
     loadLibrary();
+    if (isLoggedIn() && !isOwnedListingsReady()) {
+      notify("有効出品数を確認しています…", "info");
+      await Promise.all([refreshUnlockListingsFromFirestore(), refreshAdminUnlocksFromFirestore()]);
+      syncBinderOverageState({ quiet: true });
+    }
     const state = getUnlockState();
+    if (!state.guest && !state.listingsReady) {
+      notify("出品データの読み込みが完了してから作成できます。少し待って再試行してください。", "info");
+      return;
+    }
     if (state.used >= state.maxBinders) {
       openLimitModal(state, state.guest ? "guest-binder" : "binder");
       return;
@@ -2046,6 +2257,16 @@
       migrateGuestBindersToUser();
       loadLibrary();
       showLibraryView();
+      Promise.all([refreshUnlockListingsFromFirestore(), refreshAdminUnlocksFromFirestore()])
+        .then(() => {
+          syncBinderOverageState({ quiet: true });
+          if (byId("digital-binder-page")?.classList.contains("hidden")) return;
+          renderUnlockPanel();
+          if (viewMode === "library") renderLibrary();
+          else if (viewMode === "editor" && data) render();
+          else renderQuotaLockOverlay();
+        })
+        .catch((error) => console.warn("[digital-binder] unlock refresh failed:", error));
     } catch (error) {
       console.error("[digital-binder] render failed:", error);
       notify("バインダーの表示を準備できませんでしたが、画面を開きます。", "error");
@@ -2605,7 +2826,12 @@
 
   window.exportDigitalBinderImage = async function () {
     if (!data) return;
-    if (isBinderLocked()) {
+    if (isQuotaLocked()) {
+      notify("出品数減少によるロック中のため画像出力できません", "info");
+      renderQuotaLockOverlay();
+      return;
+    }
+    if (isExportLocked()) {
       await performDigitalBinderExport({ lockOnSuccess: false });
       return;
     }
@@ -2618,6 +2844,24 @@
     }
   };
 
+  byId("digital-binder-quota-lock")?.addEventListener("click", (event) => {
+    const button = event.target.closest?.("[data-quota-action]");
+    if (!button) return;
+    const action = button.getAttribute("data-quota-action");
+    const host = byId("digital-binder-quota-lock");
+    if (action === "list-now") {
+      window.goListFromBinderQuotaLock();
+      return;
+    }
+    if (action === "toggle-request") {
+      if (host) host.dataset.formOpen = host.dataset.formOpen === "1" ? "0" : "1";
+      renderQuotaLockOverlay();
+      return;
+    }
+    if (action === "submit-request") {
+      window.submitBinderUnlockRequest();
+    }
+  });
   byId("digital-binder-grids")?.addEventListener("click", handleGridClick);
   byId("digital-binder-library-list")?.addEventListener("click", (event) => {
     const button = event.target.closest("[data-action]");
