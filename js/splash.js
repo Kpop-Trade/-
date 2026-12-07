@@ -5,12 +5,12 @@
   var dismissed = false;
   var hapticFired = false;
   var finished = false;
-  // 0–0.35s logo → peek cards take ~1s → then X-style shrink/expand
+  // 0–0.35s logo → peek cards take ~2s → then X-style shrink/expand
   var SHOW_MS = 350;
-  var EXIT_START_MS = 1240; // 0.24s delay + 1s peek
+  var EXIT_START_MS = 2240; // 0.24s delay + 2s peek
   var EXIT_MS = 770;
-  var HAPTIC_MS = 700;
-  var HIDE_MS = EXIT_START_MS + EXIT_MS + 40; // ~2050
+  var HAPTIC_MS = 1100;
+  var HIDE_MS = EXIT_START_MS + EXIT_MS + 40; // ~3050
 
   function prefersReducedMotion() {
     try {
