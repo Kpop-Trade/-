@@ -1,4 +1,4 @@
-const IMAGE_CACHE_NAME = 'kpop-image-cache-v20261207-mycard-delete-fix';
+const IMAGE_CACHE_NAME = 'kpop-image-cache-v20261207-owned-ranking-missing';
 const IMAGE_CACHE_LIMIT = 400;
 const imageRefreshTimes = new Map();
 const IMAGE_REFRESH_INTERVAL = 60000;
