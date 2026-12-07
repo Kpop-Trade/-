@@ -1437,13 +1437,13 @@ body {
   opacity: 0;
   pointer-events: none;
 }
-/* 退場のみ：背景は縮小せずフェード、中央ロゴは X 風に拡大しながら消える（前半モーションは維持） */
+/* 退場のみ：縮小の溜め → 大拡大フェード（X iOS 風・前半モーションは維持） */
 #app-splash-screen.is-sucking {
-  animation: app-splash-exit-fade 0.9s cubic-bezier(0.22, 1, 0.36, 1) both;
+  animation: app-splash-exit-fade 0.45s linear both;
   pointer-events: none;
 }
 #app-splash-screen.is-sucking #app-splash-content {
-  animation: app-splash-exit-expand 0.9s cubic-bezier(0.22, 1, 0.36, 1) both;
+  animation: app-splash-exit-expand 0.45s both;
   transform-origin: center center;
   will-change: transform, opacity;
 }
@@ -1612,20 +1612,27 @@ body {
   }
 }
 
-/* 退場：背景オーバーレイは縮小なしで透明化 */
+/* 退場：背景は縮小せず、溜め中は保持 → 拡大に合わせて透明化 */
 @keyframes app-splash-exit-fade {
-  0% {
+  0%,
+  32% {
     opacity: 1;
   }
   100% {
     opacity: 0;
   }
 }
-/* 退場：中央ロゴ／コンテンツを大きく拡大しながらフェードアウト（X iOS 風） */
+/* 退場：少し縮小して溜め → 反動で大きく拡大しながらフェード（X iOS 風） */
 @keyframes app-splash-exit-expand {
   0% {
     opacity: 1;
     transform: scale(1);
+    animation-timing-function: cubic-bezier(0.4, 0, 0.2, 1);
+  }
+  32% {
+    opacity: 1;
+    transform: scale(0.82);
+    animation-timing-function: cubic-bezier(0.22, 1, 0.36, 1);
   }
   100% {
     opacity: 0;
