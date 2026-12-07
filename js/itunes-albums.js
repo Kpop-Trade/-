@@ -3,8 +3,11 @@
 
   const CACHE_PREFIX = "mybias-itunes-albums-v3:";
   const CACHE_TTL_MS = 24 * 60 * 60 * 1000;
+  /** 出品フォーム（テキストチップ）は最新リリース上位だけ表示して DOM 肥大化を防ぐ */
+  const POST_FORM_ALBUM_LIMIT = 18;
   const SELECTED_ACCENT = "#DE587C";
   const memoryCache = new Map();
+  const pickerCache = new Map();
   const inflight = new Map();
   const selections = Object.create(null);
   const hosts = new Map();
@@ -482,8 +485,11 @@
     const list = Array.isArray(albums) ? albums.slice() : [];
     // Text-only listing picker: prefer clean official releases, not every single.
     if (!(options && options.hideArtwork)) return list;
+    const cacheKey = String((options && options.group) || "") + "|text|" + list.length + "|" +
+      (list[0] && list[0].collectionId || "") + "|" + (list[list.length - 1] && list[list.length - 1].collectionId || "");
+    if (pickerCache.has(cacheKey)) return pickerCache.get(cacheKey);
     const hasLocal = list.some((album) => album && album.localAlbumId && !String(album.localAlbumId).startsWith("itunes_"));
-    return list.filter((album) => {
+    const filtered = list.filter((album) => {
       if (!album) return false;
       if (album.localAlbumId && !String(album.localAlbumId).startsWith("itunes_")) return true;
       const name = String(album.collectionName || "");
@@ -491,6 +497,19 @@
       if (hasLocal && /compilation|various artists/i.test(name)) return false;
       return true;
     });
+    // ローカル公式を優先したまま、最新リリース上位のみチップ化（DOM 肥大防止）
+    const limited = filtered.length > POST_FORM_ALBUM_LIMIT
+      ? filtered.slice(0, POST_FORM_ALBUM_LIMIT)
+      : filtered;
+    pickerCache.set(cacheKey, limited);
+    return limited;
+  }
+
+  function railAlreadyMounted(host, group, hideArtwork) {
+    if (!host || !group) return false;
+    if (host.getAttribute("data-itunes-group") !== group) return false;
+    if ((host.getAttribute("data-itunes-text") === "1") !== !!hideArtwork) return false;
+    return !!host.querySelector(".itunes-album-rail:not([aria-busy='true'])");
   }
 
   async function mountAlbumJacketRail(hostOrId, options) {
@@ -500,11 +519,14 @@
     const context = String(opts.context || host.id || "default");
     const group = window.normalizeKpopGroup?.(opts.group) || String(opts.group || "").trim();
     const prev = hosts.get(context) || {};
+    const hideArtwork = !!opts.hideArtwork;
     hosts.set(context, { host, options: opts, group });
 
     if (!group || group === "すべて") {
       host.classList.add("hidden");
       host.innerHTML = "";
+      host.removeAttribute("data-itunes-group");
+      host.removeAttribute("data-itunes-text");
       setSelection(context, "ALL", null);
       return [];
     }
@@ -514,18 +536,28 @@
       setSelection(context, "ALL", null);
     }
 
+    // 同一グループで既に描画済みなら DOM も API も触らない（入力中の誤呼び出し耐性）
+    if (prev.group === group && railAlreadyMounted(host, group, hideArtwork)) {
+      const cachedAlbums = peekCachedAlbums(group) || [];
+      const albums = albumsForPicker(cachedAlbums, { ...opts, group });
+      if (typeof opts.onLoaded === "function") opts.onLoaded(albums, getSelection(context));
+      return albums;
+    }
+
     const railState = {
       context,
       group,
       includeAll: opts.includeAll,
-      hideArtwork: !!opts.hideArtwork
+      hideArtwork
     };
 
     // 有効キャッシュがあれば即表示。空/未取得ならその場で API 取得（スケルトン表示）
     const cachedAlbums = peekCachedAlbums(group);
     if (cachedAlbums && cachedAlbums.length) {
-      const albums = albumsForPicker(cachedAlbums, opts);
+      const albums = albumsForPicker(cachedAlbums, { ...opts, group });
       renderRail(host, { ...railState, albums, loading: false });
+      host.setAttribute("data-itunes-group", group);
+      host.setAttribute("data-itunes-text", hideArtwork ? "1" : "0");
       if (typeof opts.onLoaded === "function") opts.onLoaded(albums, getSelection(context));
       return albums;
     }
@@ -533,12 +565,15 @@
     renderRail(host, { ...railState, albums: [], loading: true });
 
     try {
-      const fetched = await fetchItunesAlbums(group, { force: true });
-      const albums = albumsForPicker(fetched, opts);
+      // 未キャッシュ時のみ到達。取得後は Map + localStorage に乗り、次回は上の即時パスへ
+      const fetched = await fetchItunesAlbums(group);
+      const albums = albumsForPicker(fetched, { ...opts, group });
       const current = hosts.get(context);
       if (!current || current.host !== host) return albums;
       if ((window.normalizeKpopGroup?.(current.group) || current.group) !== group) return albums;
       renderRail(host, { ...railState, albums, loading: false, error: !albums.length });
+      host.setAttribute("data-itunes-group", group);
+      host.setAttribute("data-itunes-text", hideArtwork ? "1" : "0");
       if (typeof opts.onLoaded === "function") opts.onLoaded(albums, getSelection(context));
       return albums;
     } catch (error) {
@@ -571,7 +606,7 @@
       const entry = hosts.get(context);
       const group = entry && entry.group;
       const opts = (entry && entry.options) || {};
-      const albums = albumsForPicker((group && memoryCache.get(group)) || [], opts);
+      const albums = albumsForPicker((group && memoryCache.get(group)) || [], { ...opts, group });
       const album = key === "ALL" ? null : albums.find((item) => albumKey(item) === key) || null;
       setSelection(context, key, album);
       renderRail(host, {

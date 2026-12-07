@@ -7522,8 +7522,15 @@ window.login = function() { if (typeof window.loginWithGoogle === "function") re
         || "ILLIT";
       if (!g || g === "すべて") return;
       if (!window.mountAlbumJacketRail) return;
-      // グループが実際に変わったときだけ（文字入力や再オープンでの重複実行を遮断）
-      if (!force && _lastPostFormItunesGroup === g) return;
+      const host = document.getElementById("post-itunes-albums");
+      const alreadyMounted = !!(host
+        && host.getAttribute("data-itunes-group") === g
+        && host.querySelector(".itunes-album-rail:not([aria-busy='true'])"));
+      // グループ未変化、または同一グループで既にチップ描画済みなら完全スキップ
+      if (!force && (_lastPostFormItunesGroup === g || alreadyMounted)) {
+        _lastPostFormItunesGroup = g;
+        return;
+      }
       _lastPostFormItunesGroup = g;
       try { window.ListingFormPerf?.shouldRefreshPostItunes?.(g); } catch (_) {}
       try { window.MyBiasItunesAlbums?.setSelection?.("post-form", "ALL", null); } catch (_) {}

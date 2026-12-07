@@ -320,9 +320,13 @@
     }
     if (typeof window.refreshPostFormItunesAlbums === "function" && !window.refreshPostFormItunesAlbums.__listingPerfWrapped) {
       const orig = window.refreshPostFormItunesAlbums;
-      window.refreshPostFormItunesAlbums = function wrappedRefreshPostItunes(group) {
+      window.refreshPostFormItunesAlbums = function wrappedRefreshPostItunes(group, force) {
         // フォーム本体が外れているときだけスキップ（open 中の change は許可）
         if (!document.getElementById("post-modal-body")) return;
+        const g = String(group || document.getElementById("input-kpop-group")?.value || "").trim();
+        // グループ未変化 + 非 force → iTunes 取得・整形・DOM 再生成を完全停止
+        if (!force && g && !shouldRefreshPostItunes(g)) return;
+        if (force && g) lastPostItunesGroup = g;
         return orig.apply(this, arguments);
       };
       window.refreshPostFormItunesAlbums.__listingPerfWrapped = true;
@@ -332,25 +336,31 @@
   function clearErrorOnEdit(event) {
     const target = event && event.target;
     if (!target || !target.closest) return;
-    if (!document.getElementById("post-modal") || document.getElementById("post-modal").classList.contains("hidden")) return;
+    const modal = document.getElementById("post-modal");
+    if (!modal || modal.classList.contains("hidden")) return;
+    // エラー表示がない通常入力では DOM 走査ゼロ（入力ラグの主因を遮断）
+    if (!modal.querySelector(".listing-field-error, .listing-field-error-msg, #listing-required-banner:not([hidden])")) {
+      return;
+    }
     const field = target.closest("input, select, textarea, #post-photo-section, #sell-price-card, #condition-container, #shipping-exchange-select, #member-field-wrap, #post-itunes-albums-wrap, #post-itunes-albums, .itunes-album-card");
     if (!field) return;
-    field.classList.remove("listing-field-error");
-    field.removeAttribute("aria-invalid");
+    if (field.classList.contains("listing-field-error")) {
+      field.classList.remove("listing-field-error");
+      field.removeAttribute("aria-invalid");
+    }
     const host = field.closest("#post-photo-section, #sell-price-card, #condition-container, #shipping-exchange-select, #member-field-wrap, #give-field-wrap, #want-container, #price-container, #post-itunes-albums-wrap, #kpop-group-field-wrap");
-    if (host) {
+    if (host && host.classList.contains("listing-field-error")) {
       host.classList.remove("listing-field-error");
       const tip = host.querySelector(":scope > .listing-field-error-msg");
       if (tip) tip.remove();
     }
     const tipNear = field.parentElement && field.parentElement.querySelector(":scope > .listing-field-error-msg");
     if (tipNear) tipNear.remove();
-    const remaining = document.querySelectorAll("#post-modal .listing-field-error").length;
-    if (!remaining) {
+    if (!modal.querySelector(".listing-field-error")) {
       const banner = document.getElementById("listing-required-banner");
       const list = document.getElementById("listing-required-list");
       if (banner) banner.hidden = true;
-      if (list) list.innerHTML = "";
+      if (list && list.childNodes.length) list.innerHTML = "";
     }
   }
 
@@ -362,21 +372,48 @@
     modal.__listingValidationBound = true;
   }
 
+  /**
+   * タイトル・説明・価格の入力はネイティブ value 更新のみに閉じ、
+   * アルバム／グループ DOM を入力中に再計算・再描画させない。
+   */
+  function installListingInputIsolation() {
+    const modal = document.getElementById("post-modal");
+    if (!modal || modal.__listingInputIsolated) return;
+    const TEXT_IDS = { "input-give": 1, "input-desc": 1, "input-price": 1, "input-want": 1, "input-condition": 1 };
+    ["post-itunes-albums-wrap", "kpop-group-field-wrap", "post-itunes-albums"].forEach((id) => {
+      const el = document.getElementById(id);
+      if (!el) return;
+      el.style.contain = "layout style";
+      el.setAttribute("data-listing-stable", "1");
+    });
+    modal.addEventListener("input", (event) => {
+      const target = event && event.target;
+      if (!target || !TEXT_IDS[target.id]) return;
+      // テキスト入力中は iTunes 再取得トークンを現在グループに固定（誤発火でも no-op）
+      const group = document.getElementById("input-kpop-group")?.value || "";
+      if (group) lastPostItunesGroup = String(group).trim();
+    }, true);
+    modal.__listingInputIsolated = true;
+  }
+
   function boot() {
     remountListingForm();
     wrapOpenClose();
     installFeedGates();
     installValidationClearOnEdit();
+    installListingInputIsolation();
     // 二重モジュールの後勝ち定義にも追従
     setTimeout(() => {
       wrapOpenClose();
       installFeedGates();
       installValidationClearOnEdit();
+      installListingInputIsolation();
     }, 0);
     setTimeout(() => {
       wrapOpenClose();
       installFeedGates();
       installValidationClearOnEdit();
+      installListingInputIsolation();
     }, 1200);
   }
 

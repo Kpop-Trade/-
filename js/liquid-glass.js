@@ -150,24 +150,36 @@
     return buttons[0] || null;
   }
 
+  function setStyleIfChanged(el, prop, value) {
+    if (!el || el.style[prop] === value) return false;
+    el.style[prop] = value;
+    return true;
+  }
+
   function syncPill(track) {
     var btn = activePill(track);
     var glass = ensurePillGlass(track);
     if (!btn) {
-      glass.classList.remove("is-on");
+      if (glass.classList.contains("is-on")) glass.classList.remove("is-on");
       return;
     }
     var tr = track.getBoundingClientRect();
     var br = btn.getBoundingClientRect();
     if (!tr.width) return;
     var left = br.left - tr.left + track.scrollLeft;
-    glass.style.width = Math.max(24, br.width) + "px";
-    glass.style.height = Math.max(24, br.height) + "px";
-    glass.style.top = br.top - tr.top + track.scrollTop + "px";
-    glass.style.transform = "translate3d(" + left + "px,0,0)";
-    glass.style.transition =
+    var width = Math.max(24, br.width) + "px";
+    var height = Math.max(24, br.height) + "px";
+    var top = br.top - tr.top + track.scrollTop + "px";
+    var transform = "translate3d(" + left + "px,0,0)";
+    setStyleIfChanged(glass, "width", width);
+    setStyleIfChanged(glass, "height", height);
+    setStyleIfChanged(glass, "top", top);
+    setStyleIfChanged(glass, "transform", transform);
+    var transition =
       "transform 0.42s " + SPRING + ", width 0.42s " + SPRING + ", top 0.42s " + SPRING + ", opacity 0.2s ease";
-    glass.classList.add("is-on");
+    setStyleIfChanged(glass, "transition", transition);
+    // Avoid class churn: rewriting the same token retriggers MutationObserver + Tailwind CDN.
+    if (!glass.classList.contains("is-on")) glass.classList.add("is-on");
   }
 
   function initPillTracks() {
@@ -182,8 +194,23 @@
       mySeg.classList.add("lg-pill-track", "lg-segment");
     }
 
+    var syncing = false;
+    var syncQueued = false;
     function syncAll() {
-      document.querySelectorAll(".lg-pill-track").forEach(syncPill);
+      if (syncing) {
+        syncQueued = true;
+        return;
+      }
+      syncing = true;
+      try {
+        document.querySelectorAll(".lg-pill-track").forEach(syncPill);
+      } finally {
+        syncing = false;
+        if (syncQueued) {
+          syncQueued = false;
+          requestAnimationFrame(syncAll);
+        }
+      }
     }
 
     document.addEventListener(
@@ -196,14 +223,26 @@
       true
     );
 
-    var mo = new MutationObserver(function () {
+    var mo = new MutationObserver(function (mutations) {
+      // Ignore our own .lg-pill-glass class/style updates to break feedback loops.
+      var relevant = false;
+      for (var i = 0; i < mutations.length; i++) {
+        var m = mutations[i];
+        var target = m.target;
+        if (!target || (target.classList && target.classList.contains("lg-pill-glass"))) continue;
+        if (target.closest && target.closest(".lg-pill-glass")) continue;
+        relevant = true;
+        break;
+      }
+      if (!relevant) return;
       requestAnimationFrame(syncAll);
     });
     ids.forEach(function (id) {
       var el = document.getElementById(id);
-      if (el) mo.observe(el, { childList: true, subtree: true, attributes: true, attributeFilter: ["class"] });
+      // childList only: class attribute churn on pills was looping with Tailwind CDN.
+      if (el) mo.observe(el, { childList: true, subtree: true });
     });
-    if (mySeg) mo.observe(mySeg, { attributes: true, subtree: true, attributeFilter: ["class"] });
+    if (mySeg) mo.observe(mySeg, { childList: true, subtree: true });
 
     window.addEventListener("resize", syncAll);
     window.syncLiquidGlassPills = syncAll;
