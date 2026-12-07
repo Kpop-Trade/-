@@ -1582,8 +1582,7 @@ html.app-splash-playing #bg-blobs * {
 }
 html.app-splash-playing .kp-market-header,
 html.app-splash-playing #sell-fab,
-html.app-splash-playing nav.bottom-nav,
-html.app-splash-playing #bottom-nav {
+html.app-splash-playing #kpop-bottom-nav {
   content-visibility: hidden;
 }
 
