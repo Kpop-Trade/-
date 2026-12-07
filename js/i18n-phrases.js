@@ -421,7 +421,6 @@
     '友だちを招待': { ja: '友だちを招待', en: 'Invite friends', ko: '친구 초대' },
     'アプリ登録してください': { ja: 'アプリ登録してください', en: 'Please install the app', ko: '앱을 설치해 주세요' },
     '📱 アプリ登録してください': { ja: 'アプリ登録してください', en: 'Please install the app', ko: '앱을 설치해 주세요' },
-    'アプリ登録してください': { ja: 'アプリ登録してください', en: 'Please install the app', ko: '앱을 설치해 주세요' },
     'SOLD': { ja: 'SOLD', en: 'SOLD', ko: 'SOLD' },
     'NEW': { ja: 'NEW', en: 'NEW', ko: 'NEW' },
     'NEW!!': { ja: 'NEW!!', en: 'NEW!!', ko: 'NEW!!' },
