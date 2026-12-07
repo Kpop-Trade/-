@@ -1671,7 +1671,8 @@ service cloud.firestore {
         && request.auth.uid == uid
         && isNotSuspended()
         && request.resource.data.keys().hasOnly([
-          'uid', 'displayName', 'photoURL', 'ownedCount', 'updatedAt', 'public'
+          'uid', 'displayName', 'photoURL', 'ownedCount', 'updatedAt', 'public',
+          'ownedByGroup', 'rankedGroups'
         ])
         && request.resource.data.uid == uid
         && request.resource.data.displayName is string
@@ -1682,7 +1683,39 @@ service cloud.firestore {
         && request.resource.data.ownedCount >= 0
         && request.resource.data.ownedCount <= 100000
         && request.resource.data.updatedAt is timestamp
-        && request.resource.data.public is bool;
+        && request.resource.data.public is bool
+        && (!('ownedByGroup' in request.resource.data) || request.resource.data.ownedByGroup is map)
+        && (!('rankedGroups' in request.resource.data)
+          || (request.resource.data.rankedGroups is list
+            && request.resource.data.rankedGroups.size() <= 80));
+      allow delete: if isSignedIn() && (request.auth.uid == uid || isAdmin());
+    }
+
+    // グループ別の所持トレカ数ランキング
+    match /collectionGroupRankings/{groupId}/entries/{uid} {
+      allow read: if true;
+      allow create, update: if isSignedIn()
+        && request.auth.uid == uid
+        && isNotSuspended()
+        && groupId is string
+        && groupId.size() > 0
+        && groupId.size() <= 80
+        && request.resource.data.keys().hasOnly([
+          'uid', 'displayName', 'photoURL', 'ownedCount', 'updatedAt', 'public', 'group'
+        ])
+        && request.resource.data.uid == uid
+        && request.resource.data.displayName is string
+        && request.resource.data.displayName.size() <= 80
+        && request.resource.data.photoURL is string
+        && request.resource.data.photoURL.size() <= 2000
+        && request.resource.data.ownedCount is int
+        && request.resource.data.ownedCount >= 0
+        && request.resource.data.ownedCount <= 100000
+        && request.resource.data.updatedAt is timestamp
+        && request.resource.data.public is bool
+        && request.resource.data.group is string
+        && request.resource.data.group.size() > 0
+        && request.resource.data.group.size() <= 80;
       allow delete: if isSignedIn() && (request.auth.uid == uid || isAdmin());
     }
 

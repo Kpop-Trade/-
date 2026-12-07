@@ -2426,7 +2426,7 @@ html.kp-ptr-pulling body {
         <div id="mycards-progress" class="binder-progress-card"></div>
         <section class="mycards-ranking-card" aria-label="所持トレカ数ランキング" data-i18n-aria="binder.ranking">
           <div class="flex items-center justify-between gap-2 mb-1.5">
-            <h3 class="text-[12px] font-extrabold text-gray-800" data-i18n="binder.ranking">所持トレカ数ランキング</h3>
+            <h3 class="text-[12px] font-extrabold text-gray-800" data-owned-ranking-title>所持トレカ数ランキング</h3>
             <button type="button" class="text-[10px] font-bold text-[#DE587C]" onclick="window.refreshOwnedCardRanking && window.refreshOwnedCardRanking(true)" data-i18n="binder.refresh">更新</button>
           </div>
           <div id="mycards-owned-ranking" class="mycards-ranking-list"><div class="text-[11px] text-gray-500 text-center py-3" data-i18n="common.loading">読み込み中...</div></div>
@@ -2445,7 +2445,7 @@ html.kp-ptr-pulling body {
         <div id="mycards-share-stats" class="text-xs text-gray-700 space-y-1"></div>
         <section class="mycards-ranking-card" aria-label="所持トレカ数ランキング" data-i18n-aria="binder.ranking">
           <div class="flex items-center justify-between gap-2 mb-1.5">
-            <h3 class="text-[12px] font-extrabold text-gray-800" data-i18n="binder.ranking">所持トレカ数ランキング</h3>
+            <h3 class="text-[12px] font-extrabold text-gray-800" data-owned-ranking-title>所持トレカ数ランキング</h3>
             <button type="button" class="text-[10px] font-bold text-[#DE587C]" onclick="window.refreshOwnedCardRanking && window.refreshOwnedCardRanking(true)" data-i18n="binder.refresh">更新</button>
           </div>
           <div id="mycards-owned-ranking-share" class="mycards-ranking-list"><div class="text-[11px] text-gray-500 text-center py-3" data-i18n="common.loading">読み込み中...</div></div>
@@ -4210,7 +4210,7 @@ html.kp-ptr-pulling body {
   <script src="./js/itunes-albums.js?v=20261207-album-fetch-fix"></script>
   <script src="./js/listing-persist.js?v=20261206-listing-points"></script>
   <script src="./js/ai-support.js?v=20261207-mypage-no-emoji"></script>
-  <script type="module" src="./js/app-main.js?v=20261207-binder-n-mypage"></script>
+  <script type="module" src="./js/app-main.js?v=20261207-ranking-by-group"></script>
   <script type="module" src="./js/guest-login-screen.js?v=20261206-splash-suck"></script>
 
   <div id="xlogin-help-modal" class="hidden fixed inset-0 z-[10040] modal-backdrop items-end sm:items-center justify-center p-3" style="padding-top: max(12px, env(safe-area-inset-top)); padding-bottom: max(12px, env(safe-area-inset-bottom));" onclick="if(event.target===this) closeGoogleLoginHelp()">
