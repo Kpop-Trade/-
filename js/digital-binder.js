@@ -1017,6 +1017,10 @@
     return "MY COLLECTION";
   }
 
+  function cleanBinderDisplayTitle(title) {
+    return String(title || "").replace(/(?:\s*\/\s*)+$/, "").trim();
+  }
+
   function binderModeBadgeLabel(binderData = data) {
     const mode = binderData?.mode;
     if (mode === "want") return "求";
@@ -1032,7 +1036,6 @@
       : (isExportLocked()
         ? "出力済みのため固定されています（編集不可）"
         : "編集内容は自動で保存されます");
-    const hero = binderHeroGroupLabel();
     const title = String(data?.title || "").trim() || "無題のバインダー";
     const modeLabel = binderModeBadgeLabel();
     const handle = `@${username()}`;
@@ -1041,7 +1044,7 @@
     owner.innerHTML = `
       <div class="digital-binder-owner-body">
         <div class="digital-binder-owner-left">
-          <p class="digital-binder-owner-brand">MyBias</p>
+          <p class="digital-binder-owner-brand">MyBias<span aria-hidden="true">♥</span></p>
           <div class="digital-binder-owner-meta">
             <span class="digital-binder-owner-title">${escapeHtml(title)}</span>
             <span class="digital-binder-owner-mode">${escapeHtml(modeLabel)}</span>
@@ -1049,15 +1052,14 @@
           <p class="digital-binder-owner-user">${escapeHtml(handle)}</p>
           <div class="digital-binder-owner-qr">
             <img id="digital-binder-owner-qr-img" alt="MyBias QR" width="58" height="58" decoding="async">
-            <span>MyBias</span>
           </div>
           <small class="digital-binder-owner-note">${escapeHtml(lockedNote)}</small>
         </div>
         <div class="digital-binder-owner-right ${jacketUrl ? "" : "is-empty"}" aria-hidden="${jacketUrl ? "false" : "true"}">
-          ${jacketUrl ? `<img class="digital-binder-owner-jacket" id="digital-binder-owner-jacket-img" alt="${escapeHtml(data?.itunesAlbum?.localAlbumName || data?.itunesAlbum?.collectionName || "アルバムジャケット")}" width="132" height="132" decoding="async" referrerpolicy="no-referrer">` : ""}
+          ${jacketUrl ? `<img class="digital-binder-owner-jacket" id="digital-binder-owner-jacket-img" alt="${escapeHtml(data?.itunesAlbum?.localAlbumName || data?.itunesAlbum?.collectionName || "アルバムジャケット")}" width="136" height="136" decoding="async" referrerpolicy="no-referrer">` : ""}
         </div>
       </div>
-      <p class="digital-binder-owner-group">${escapeHtml(hero)}</p>`;
+      `;
     fillOwnerQrImage();
     if (jacketUrl) fillOwnerJacketImage(jacketUrl);
   }
@@ -1228,19 +1230,22 @@
       const image = item.image
         ? `<img src="${escapeHtml(item.image)}" alt="" loading="lazy" decoding="async">`
         : `<span class="digital-binder-pocket-placeholder">🃏</span>`;
+      const albumName = cleanBinderDisplayTitle(item.albumName || "");
+      const cardTitle = cleanBinderDisplayTitle(item.title || "トレカ");
+      const copy = `<span class="digital-binder-pocket-copy">${albumName ? `<span class="digital-binder-pocket-album">${escapeHtml(albumName)}</span>` : ""}<span class="digital-binder-pocket-title">${escapeHtml(cardTitle)}</span></span>`;
       if (locked) {
         return `<div class="digital-binder-pocket is-locked-pocket" aria-label="${escapeHtml(item.title || "カード")}">
           ${image}
           <span class="digital-binder-pocket-status ${statusClass}">${status}</span>
           <span class="digital-binder-pocket-qty">×${Math.max(1, Number(item.qty) || 1)}</span>
-          <span class="digital-binder-pocket-copy"><span class="digital-binder-pocket-title">${escapeHtml(item.title || "トレカ")}</span></span>
+          ${copy}
         </div>`;
       }
       return `<button type="button" class="digital-binder-pocket" data-action="edit-pocket" data-kind="${kind}" data-id="${escapeHtml(item.id)}" aria-label="${escapeHtml(item.title || "カード")}を編集">
         ${image}
         <span class="digital-binder-pocket-status ${statusClass}">${status}</span>
         <span class="digital-binder-pocket-qty">×${Math.max(1, Number(item.qty) || 1)}</span>
-        <span class="digital-binder-pocket-copy"><span class="digital-binder-pocket-title">${escapeHtml(item.title || "トレカ")}</span></span>
+        ${copy}
       </button>`;
     }).join("");
 
@@ -1248,6 +1253,9 @@
       <div class="digital-binder-grid-heading">
         <h2>${modePill}${heading}</h2>
         <span>${total}枚 · ${data.pages[kind] + 1}/${getPageCount(kind)}ページ</span>
+      </div>
+      <div class="digital-binder-group-title" aria-label="${escapeHtml(binderHeroGroupLabel())}">
+        <span aria-hidden="true">✦</span><strong>${escapeHtml(binderHeroGroupLabel())}</strong><span aria-hidden="true">✦</span>
       </div>
       <div class="digital-binder-grid">${pockets}</div>
       ${locked ? "" : `<div class="digital-binder-grid-actions">
@@ -2087,7 +2095,8 @@
     const statusKey = STATUS_LABELS[item.status] ? item.status : "give";
     const statusLabel = STATUS_LABELS[statusKey] || "譲";
     const qty = Math.max(1, Number(item.qty) || 1);
-    const title = String(item.title || "").trim() || "カード名未入力";
+    const title = cleanBinderDisplayTitle(item.title || "") || "カード名未入力";
+    const albumName = cleanBinderDisplayTitle(item.albumName || "");
     const theme = THEMES[data?.theme] || THEMES.pink;
     const statusClass = statusKey === "done" ? "is-done" : statusKey === "hot" ? "is-hot" : statusKey === "want" ? "is-want" : "is-give";
     const imageHtml = item.image
@@ -2100,6 +2109,7 @@
         <div class="digital-binder-finished-photo">${imageHtml}</div>
         <span class="digital-binder-finished-badge ${statusClass}">${escapeHtml(statusLabel)}</span>
         <span class="digital-binder-finished-qty">×${qty}</span>
+        ${albumName ? `<div class="digital-binder-finished-album">${escapeHtml(albumName)}</div>` : ""}
         <div class="digital-binder-finished-title">${escapeHtml(title)}</div>
       </div>
       <p class="digital-binder-finished-hint">バインダー出力時と同じ見た目です</p>`;
@@ -2318,6 +2328,7 @@
       id: newId(),
       sourceId: listing.id,
       image: listing.image || "",
+      albumName: listing.albumName || listing.series || "",
       title: title.slice(0, 70) || "出品中のカード",
       qty: 1,
       status: listingKind === "want" ? "want" : "give"
@@ -2519,11 +2530,11 @@
   }
 
   function truncateCanvasText(context, text, maxWidth) {
-    const raw = String(text || "");
+    const raw = cleanBinderDisplayTitle(text);
     if (!raw || context.measureText(raw).width <= maxWidth) return raw;
     let result = raw;
     while (result.length > 1 && context.measureText(`${result}…`).width > maxWidth) result = result.slice(0, -1);
-    return `${result}…`;
+    return `${result.replace(/[\s/|·・,，、-]+$/u, "")}…`;
   }
 
   function loadCanvasImage(source) {
@@ -2642,20 +2653,20 @@
     const topPad = 28;
     let bottom = topPad;
 
-    // Left-top brand (kept clear of the canvas edge)
+    // Keep the compact brand and owner details aligned in a single left column.
     context.save();
     context.textBaseline = "top";
     context.textAlign = "left";
-    context.fillStyle = theme.accent || "#de587c";
-    context.font = "900 52px Quicksand, \"Zen Maru Gothic\", sans-serif";
+    context.fillStyle = "#de587c";
+    context.font = "900 28px Quicksand, Outfit, \"M PLUS Rounded 1c\", sans-serif";
     context.fillText("MyBias", left, topPad);
     const brandWidth = context.measureText("MyBias").width;
     context.restore();
-    drawHeart(context, left + brandWidth + 18, topPad + 14, 16, "rgba(222, 88, 124, 0.95)");
-    bottom = Math.max(bottom, topPad + 52 + 10);
+    drawHeart(context, left + brandWidth + 10, topPad + 9, 18, "#de587c");
+    bottom = Math.max(bottom, topPad + 32 + 8);
 
-    // Right-top oversized jacket
-    const jacketSize = 300;
+    // Right-top album jacket
+    const jacketSize = 136;
     const showJacket = binderShouldShowJacket();
     let jacketImage = null;
     if (showJacket) {
@@ -2691,7 +2702,7 @@
     }
 
     // Left stack under brand: title + mode, @user, QR
-    const rowTop = topPad + 64;
+    const rowTop = topPad + 40;
     const titleText = String(data.title || "交換リスト").trim() || "交換リスト";
     const modeLabel = binderModeBadgeLabel();
     context.font = "800 22px \"Zen Maru Gothic\", sans-serif";
@@ -2727,7 +2738,7 @@
     context.fillText(`@${truncateCanvasText(context, username(), Math.max(180, leftMaxWidth - 20))}`, left, userTop);
 
     const qrSize = 64;
-    const qrTop = userTop + 18;
+    const qrTop = userTop + 16;
     try {
       const qrImage = await createMyBiasQrImage(Math.round(qrSize * 2.4));
       if (qrImage) {
@@ -2738,54 +2749,50 @@
         context.lineWidth = 1.5;
         context.stroke();
         context.drawImage(qrImage, left + 5, qrTop + 5, qrSize - 10, qrSize - 10);
-        context.fillStyle = "rgba(42, 36, 48, 0.58)";
-        context.font = "800 13px Quicksand, \"Zen Maru Gothic\", sans-serif";
-        context.textAlign = "center";
-        context.fillText("MyBias", left + qrSize / 2, qrTop + qrSize + 18);
-        context.textAlign = "left";
-        bottom = Math.max(bottom, qrTop + qrSize + 26);
+        bottom = Math.max(bottom, qrTop + qrSize + 8);
       }
     } catch (error) {
       console.warn("Export QR draw skipped:", error);
       bottom = Math.max(bottom, userTop + 28);
     }
 
-    // Center group name just above the card grid (not at the very top)
-    const heroLabel = binderHeroGroupLabel();
-    const groupBaseline = bottom + 54;
-    context.fillStyle = "#2a2430";
-    context.font = "900 78px Quicksand, \"Zen Maru Gothic\", sans-serif";
-    fillCenteredText(
-      context,
-      truncateCanvasText(context, heroLabel, width - 120),
-      width / 2,
-      groupBaseline,
-      { letterSpacing: Math.max(4, 78 * 0.08) }
-    );
-    bottom = groupBaseline + 18;
-
-    return { bottom: bottom + 16 };
+    return { bottom: bottom + 8 };
   }
 
-  function fillCenteredText(context, text, x, y, options = {}) {
-    const raw = String(text || "");
-    const letterSpacing = Number(options.letterSpacing) || 0;
+  function drawBinderGroupTitle(context, text, centerX, top, maxWidth) {
+    let fontSize = 48;
+    let label = "";
     context.save();
-    context.textAlign = "left";
-    context.textBaseline = options.baseline || "alphabetic";
-    if (!letterSpacing) {
-      context.textAlign = "center";
-      context.fillText(raw, x, y);
-      context.restore();
-      return;
-    }
-    const widths = [...raw].map((ch) => context.measureText(ch).width);
-    const total = widths.reduce((sum, w, index) => sum + w + (index ? letterSpacing : 0), 0);
-    let cursor = x - total / 2;
-    [...raw].forEach((ch, index) => {
-      context.fillText(ch, cursor, y);
-      cursor += widths[index] + letterSpacing;
-    });
+    context.textAlign = "center";
+    context.textBaseline = "alphabetic";
+    do {
+      context.font = `900 ${fontSize}px Quicksand, Outfit, "M PLUS Rounded 1c", sans-serif`;
+      label = truncateCanvasText(context, text, maxWidth - 68);
+      if (context.measureText(label).width <= maxWidth - 68 || fontSize <= 30) break;
+      fontSize -= 2;
+    } while (fontSize > 28);
+    const baseline = top + fontSize;
+    const textWidth = context.measureText(label).width;
+    context.lineJoin = "round";
+    context.lineWidth = 8;
+    context.strokeStyle = "#ffffff";
+    context.shadowColor = "rgba(222, 88, 124, .42)";
+    context.shadowBlur = 10;
+    context.shadowOffsetY = 3;
+    context.strokeText(label, centerX, baseline);
+    const gradient = context.createLinearGradient(centerX, top, centerX, baseline);
+    gradient.addColorStop(0, "#6d465a");
+    gradient.addColorStop(.55, "#de587c");
+    gradient.addColorStop(1, "#a34a79");
+    context.fillStyle = gradient;
+    context.fillText(label, centerX, baseline);
+    context.shadowColor = "rgba(222, 88, 124, .24)";
+    context.shadowBlur = 5;
+    context.shadowOffsetY = 2;
+    context.fillStyle = "#de587c";
+    context.font = "800 20px Quicksand, Outfit, \"M PLUS Rounded 1c\", sans-serif";
+    context.fillText("✦", centerX - textWidth / 2 - 20, baseline - 12);
+    context.fillText("✦", centerX + textWidth / 2 + 20, baseline - 12);
     context.restore();
   }
 
@@ -2894,6 +2901,13 @@
     context.clip();
     if (image) {
       drawCardImage(context, image, photoX, photoY, photoW, photoH);
+    } else if (!item) {
+      drawRoundedRect(context, photoX + 1, photoY + 1, photoW - 2, photoH - 2, 21);
+      context.fillStyle = "#ffffff";
+      context.fill();
+      context.strokeStyle = "#f0d7e1";
+      context.lineWidth = 1.5;
+      context.stroke();
     } else {
       const empty = context.createLinearGradient(photoX, photoY, photoX, photoY + photoH);
       empty.addColorStop(0, "#fff7fb");
@@ -2934,11 +2948,20 @@
       context.textAlign = "left";
 
       context.fillStyle = "#ffffff";
-      context.font = "800 15px \"Zen Maru Gothic\", sans-serif";
       context.save();
       context.shadowColor = "rgba(0, 0, 0, .8)";
       context.shadowBlur = 3;
       context.shadowOffsetY = 1;
+      const albumName = cleanBinderDisplayTitle(item.albumName || "");
+      if (albumName) {
+        context.font = "800 11px \"Zen Maru Gothic\", sans-serif";
+        context.fillText(
+          truncateCanvasText(context, albumName, photoW - 20),
+          photoX + 10,
+          photoY + photoH - 33
+        );
+      }
+      context.font = "800 15px \"Zen Maru Gothic\", sans-serif";
       context.fillText(
         truncateCanvasText(context, item.title || "トレカ", photoW - 20),
         photoX + 10,
@@ -2968,49 +2991,35 @@
     context.textAlign = "left";
 
     const top = startY + 46;
+    const groupTitleHeight = 72;
+    drawBinderGroupTitle(context, binderHeroGroupLabel(), canvasWidth / 2, top + 2, canvasWidth - 72);
+    const pocketTop = top + groupTitleHeight;
     let missingImages = 0;
     for (let index = 0; index < PAGE_SIZE; index++) {
       const row = Math.floor(index / 3);
       const col = index % 3;
       const x = left + col * (cellWidth + gap);
-      const y = top + row * (cellHeight + gap);
+      const y = pocketTop + row * (cellHeight + gap);
       if (await drawBinderCard(context, entries[index] || null, x, y, cellWidth, cellHeight, theme)) missingImages++;
     }
-    return { bottom: top + 3 * cellHeight + 2 * gap, missingImages };
-  }
-
-  async function drawExportFooter(context, width, height, theme) {
-    const footerTop = height - 92;
-    drawRoundedRect(context, 28, footerTop, width - 56, 68, 22);
-    context.fillStyle = "rgba(255,255,255,0.92)";
-    context.fill();
-    context.strokeStyle = "rgba(222, 88, 124, 0.16)";
-    context.lineWidth = 1.5;
-    context.stroke();
-
-    context.fillStyle = theme.accent;
-    context.font = "900 24px Quicksand, \"Zen Maru Gothic\", sans-serif";
-    context.fillText("MyBias", 52, footerTop + 30);
-    drawHeart(context, 176, footerTop + 18, 15, "rgba(222, 88, 124, 0.9)");
-    context.fillStyle = "rgba(42, 36, 48, 0.62)";
-    context.font = "700 14px Quicksand, \"Zen Maru Gothic\", sans-serif";
-    context.fillText("左のQRからアプリを開けます  ·  " + MYBIAS_SHARE_URL.replace(/^https:\/\//, ""), 52, footerTop + 52);
+    return { bottom: pocketTop + 3 * cellHeight + 2 * gap, missingImages };
   }
 
   async function createExportBlob() {
     const combined = data.mode === "combined";
     const width = 1080;
-    const footerReserve = 104;
     const sectionLabel = 46;
+    const groupTitleHeight = 72;
     const gap = 14;
     const left = 36;
     const gridWidth = width - left * 2;
     const cellWidth = (gridWidth - gap * 2) / 3;
     // Keep trading-card proportions so photos are not square-cropped.
     const cellHeight = cellWidth / CARD_RATIO;
-    const sectionHeight = sectionLabel + 3 * cellHeight + 2 * gap;
-    let headerH = 420;
-    const heightProbe = Math.ceil(headerH + (combined ? sectionHeight * 2 + 18 : sectionHeight) + footerReserve);
+    const sectionHeight = sectionLabel + groupTitleHeight + 3 * cellHeight + 2 * gap;
+    const bottomPadding = 24;
+    let headerH = 260;
+    const heightProbe = Math.ceil(headerH + (combined ? sectionHeight * 2 + 18 : sectionHeight) + bottomPadding);
     const scale = 1.5;
     const canvas = document.createElement("canvas");
     canvas.width = Math.round(width * scale);
@@ -3031,10 +3040,10 @@
     drawSoftBlob(context, 180, heightProbe - 220, 200, "rgba(222, 88, 124, 0.10)");
 
     const header = await drawExportHeaderLayout(context, width, theme);
-    headerH = Math.max(360, Math.ceil((header?.bottom || 320) + 12));
-    const height = Math.ceil(headerH + (combined ? sectionHeight * 2 + 18 : sectionHeight) + footerReserve);
+    headerH = Math.ceil((header?.bottom || 220) + 12);
+    const height = Math.ceil(headerH + (combined ? sectionHeight * 2 + 18 : sectionHeight) + bottomPadding);
     if (height !== heightProbe) {
-      // Rebuild on final canvas size so footer/grid positions stay correct
+      // Rebuild on final canvas size so header/grid positions stay correct
       canvas.height = Math.round(height * scale);
       context.setTransform(1, 0, 0, 1, 0, 0);
       context.scale(scale, scale);
@@ -3058,7 +3067,6 @@
       missingImages += (await drawGridSection(context, data.mode, headerH, cellWidth, cellHeight, theme, width)).missingImages;
     }
 
-    await drawExportFooter(context, width, height, theme);
     return new Promise((resolve, reject) => {
       canvas.toBlob((blob) => blob ? resolve({ blob, missingImages }) : reject(new Error("PNG画像を書き出せませんでした")), "image/png");
     });

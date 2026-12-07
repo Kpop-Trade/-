@@ -448,8 +448,8 @@
   position: relative;
   z-index: 2;
   display: grid;
-  grid-template-rows: auto auto;
-  gap: 12px;
+  grid-template-rows: auto;
+  gap: 0;
   margin: 10px 14px 0;
   padding: 20px 14px 12px;
   border: 1px solid var(--db-line);
@@ -466,31 +466,19 @@
   padding-right: 158px;
 }
 .digital-binder-owner-brand {
+  display: inline-flex;
+  align-items: center;
+  gap: 3px;
   margin: 0;
   padding: 0;
   color: #de587c;
   font-family: Quicksand, "Zen Maru Gothic", sans-serif;
-  font-size: clamp(22px, 6.2vw, 26px);
+  font-size: clamp(24px, 6.5vw, 28px);
   font-weight: 900;
   letter-spacing: .01em;
   line-height: 1.1;
 }
-.digital-binder-owner-group {
-  position: relative;
-  z-index: 1;
-  margin: 2px 0 0;
-  padding: 4px 8px 2px;
-  max-width: 100%;
-  color: var(--db-ink);
-  font-family: Quicksand, "Zen Maru Gothic", sans-serif;
-  font-size: clamp(34px, 9vw, 40px);
-  font-weight: 900;
-  letter-spacing: .08em;
-  line-height: 1.12;
-  text-align: center;
-  overflow-wrap: anywhere;
-  word-break: break-word;
-}
+.digital-binder-owner-brand span { color: #de587c; }
 .digital-binder-owner-body {
   position: relative;
   display: grid;
@@ -575,13 +563,6 @@
   background: #ffffff;
   box-shadow: 0 4px 12px rgba(42, 36, 48, .08);
 }
-.digital-binder-owner-qr span {
-  color: #7a7080;
-  font-size: 9px;
-  font-weight: 800;
-  letter-spacing: .02em;
-  line-height: 1;
-}
 .digital-binder-owner-note {
   margin: 0;
   color: var(--db-muted);
@@ -596,8 +577,8 @@
   right: 14px;
   z-index: 10;
   display: block;
-  width: 132px;
-  height: 132px;
+  width: 136px;
+  height: 136px;
   margin: 0;
   padding: 0;
   pointer-events: none;
@@ -607,8 +588,8 @@
 }
 .digital-binder-owner-jacket {
   display: block;
-  width: 132px;
-  height: 132px;
+  width: 136px;
+  height: 136px;
   object-fit: cover;
   border-radius: 16px;
   border: 3.5px solid #ffffff;
@@ -626,10 +607,7 @@
     padding-right: 144px;
   }
   .digital-binder-owner-brand {
-    font-size: 22px;
-  }
-  .digital-binder-owner-group {
-    font-size: 34px;
+    font-size: 24px;
   }
   .digital-binder-owner-body {
     min-height: 124px;
@@ -637,8 +615,8 @@
   }
   .digital-binder-owner-right,
   .digital-binder-owner-jacket {
-    width: 124px;
-    height: 124px;
+    width: 126px;
+    height: 126px;
   }
   .digital-binder-owner-title {
     max-width: min(100%, 150px);
@@ -985,7 +963,7 @@
 }
 
 .digital-binder-grid-heading {
-  margin-bottom: 12px;
+  margin-bottom: 4px;
 }
 
 .digital-binder-grid-heading h2 {
@@ -998,6 +976,40 @@
   color: var(--db-muted);
   font-size: 11px;
   font-weight: 700;
+}
+
+.digital-binder-group-title {
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  gap: 10px;
+  min-width: 0;
+  margin: 0 auto 8px;
+  text-align: center;
+  line-height: 1.12;
+}
+
+.digital-binder-group-title strong {
+  max-width: calc(100% - 48px);
+  background: linear-gradient(110deg, #6d465a 5%, #de587c 54%, #a34a79 100%);
+  background-clip: text;
+  -webkit-background-clip: text;
+  color: transparent;
+  -webkit-text-stroke: 4px #fff;
+  paint-order: stroke fill;
+  filter: drop-shadow(0 3px 4px rgba(222, 88, 124, .34));
+  font-family: Quicksand, Outfit, "M PLUS Rounded 1c", sans-serif;
+  font-size: clamp(27px, 7vw, 38px);
+  font-weight: 900;
+  letter-spacing: .06em;
+  overflow-wrap: anywhere;
+}
+
+.digital-binder-group-title span {
+  flex: 0 0 auto;
+  color: #de587c;
+  font-size: 17px;
+  text-shadow: 0 2px 5px rgba(222, 88, 124, .24);
 }
 
 .digital-binder-mode-pill {
@@ -1104,8 +1116,25 @@
   right: 0;
   bottom: 0;
   left: 0;
-  padding: 18px 6px 6px;
+  display: flex;
+  flex-direction: column;
+  align-items: flex-start;
+  gap: 2px;
+  padding: 4px 6px 6px;
   color: #fff;
+}
+
+.digital-binder-pocket-album {
+  display: block;
+  max-width: 100%;
+  overflow: hidden;
+  color: rgba(255, 255, 255, .92);
+  font-size: 8px;
+  font-weight: 800;
+  line-height: 1.1;
+  text-overflow: ellipsis;
+  text-shadow: 0 1px 3px rgba(0, 0, 0, .85);
+  white-space: nowrap;
 }
 
 .digital-binder-pocket-title {
@@ -1114,8 +1143,24 @@
   font-size: 10px;
   font-weight: 800;
   line-height: 1.25;
-  text-shadow: 0 1px 3px rgba(0, 0, 0, .8);
   text-overflow: ellipsis;
+  white-space: nowrap;
+  text-shadow: 0 1px 3px rgba(0, 0, 0, .85);
+}
+
+.digital-binder-finished-album {
+  position: absolute;
+  right: 18px;
+  bottom: 40px;
+  left: 18px;
+  z-index: 2;
+  overflow: hidden;
+  color: rgba(255, 255, 255, .94);
+  font-size: 9px;
+  font-weight: 800;
+  line-height: 1.2;
+  text-overflow: ellipsis;
+  text-shadow: 0 1px 3px rgba(0, 0, 0, .8);
   white-space: nowrap;
 }
 
