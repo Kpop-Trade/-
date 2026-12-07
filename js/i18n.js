@@ -55,6 +55,16 @@
     "home.albumFilter": { ja: "アルバムで絞り込み", en: "Filter by album", ko: "앨범으로 필터" },
     "home.activeOnly": { ja: "販売中のみ", en: "Active only", ko: "판매중만" },
     "home.announcement": { ja: "お知らせ", en: "Announcement", ko: "공지" },
+    "posts.groupEmptyMessage": {
+      ja: "まだこの {groupName} の出品がありません。最初の出品者になり、{groupName} を盛り上げましょう！",
+      en: "There are no listings for {groupName} yet. Become the first to post and hype up {groupName}!",
+      ko: "아직 이 {groupName}의 등록된 글이 없어요. 첫 번째 등록자가 되어 {groupName}을(를) 함께 응원해요!"
+    },
+    "posts.groupEmptyCta": {
+      ja: "✨ {groupName} の最初の出品をする",
+      en: "✨ Be the first to post for {groupName}",
+      ko: "✨ {groupName} 첫 게시글 등록하기"
+    },
 
     "binder.hubTitle": { ja: "バインダー", en: "Binder", ko: "바인더" },
     "binder.tabCards": { ja: "トレカ一覧", en: "PC List", ko: "포카 목록" },

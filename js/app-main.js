@@ -630,6 +630,27 @@ function postsEmptyHtml(msg, hint, extraClass = "") {
       return `${postsEmptyHtml("条件に合う募集はありません", "フィルターを外すか、キーワードを変えてみてください", "home-posts-empty")}
         <button type="button" onclick="window.resetHomeFiltersAndReload && window.resetHomeFiltersAndReload()" class="col-span-full mx-auto mb-4 rounded-full bg-indigo-50 px-4 py-2 text-xs font-bold text-indigo-700">フィルターをリセット</button>`;
     }
+    window.groupSpecificEmptyHtml = function(groupName) {
+      const t = window.t || ((key, vars) => key === "posts.groupEmptyMessage"
+        ? `まだこの ${vars.groupName} の出品がありません。最初の出品者になり、${vars.groupName} を盛り上げましょう！`
+        : `✨ ${vars.groupName} の最初の出品をする`);
+      const rawGroupName = String(groupName || "");
+      const safeGroupName = escapeHtml(String(groupName || ""));
+      return `<div class="posts-status group-specific-empty-state col-span-full mx-auto my-5 w-full max-w-xl rounded-3xl border border-pink-100 bg-white/85 p-6 text-center shadow-lg shadow-pink-100/60">
+        <div class="mb-3 flex items-center justify-center gap-3 text-2xl" aria-hidden="true"><span>✨</span><span class="text-pink-400">♡</span><span>✨</span></div>
+        <p class="text-sm font-bold leading-relaxed text-gray-700">${escapeHtml(t("posts.groupEmptyMessage", { groupName: rawGroupName }))}</p>
+        <button type="button" data-group="${safeGroupName}" onclick="window.openFirstGroupListing && window.openFirstGroupListing(this.dataset.group)" class="lg mt-5 inline-flex min-h-11 items-center justify-center rounded-full px-6 py-3 text-sm font-bold text-white shadow-md transition active:scale-95" data-material="tinted" style="--lg-bg:#de587c;background-color:#de587c">
+          ${escapeHtml(t("posts.groupEmptyCta", { groupName: rawGroupName }))}
+        </button>
+      </div>`;
+    };
+    window.openFirstGroupListing = function(groupName) {
+      if (!currentUser) {
+        window.openPostTypeSheet?.();
+        return;
+      }
+      if (typeof window.openPostModal === "function") window.openPostModal("exchange", groupName);
+    };
     let myTrades = [], myAutoGoEntries = [], myOwnedPosts = [], myAutoGoPools = {}, myTradeShipping = {}, myTodoReviews = {};
     let tradesLoaded = false;
     window.myOwnedPosts = myOwnedPosts;
@@ -6105,7 +6126,7 @@ window.login = function() { if (typeof window.loginWithGoogle === "function") re
       });
     };
 
-    window.openPostModal = async function(mode) {
+    window.openPostModal = async function(mode, initialGroup = "") {
       if (!currentUser) return /* alert hidden */ console.log("ログインが必要です。");
       const returnTab = currentPageTab;
       const resumeDraftId = window.__resumeListingDraftId || "";
@@ -6135,10 +6156,13 @@ window.login = function() { if (typeof window.loginWithGoogle === "function") re
       }
       const groupSelect = _byId("input-kpop-group");
       if (groupSelect) {
+        const preferredGroup = initialGroup
+          ? window.normalizeKpopGroup?.(initialGroup) || initialGroup
+          : window.getInitialKpopGroup?.() || "ILLIT";
         groupSelect.innerHTML = typeof window.getKpopGroupOptionsHtml === "function"
-          ? window.getKpopGroupOptionsHtml(window.getInitialKpopGroup?.() || "ILLIT")
+          ? window.getKpopGroupOptionsHtml(preferredGroup)
           : '<option value="ILLIT">ILLIT</option>';
-        groupSelect.value = window.getInitialKpopGroup?.() || "ILLIT";
+        groupSelect.value = preferredGroup;
         // change 1回だけ（itunes 二重呼び出しを避ける）
         groupSelect.dispatchEvent(new Event("change", { bubbles: true }));
       }
@@ -8840,6 +8864,8 @@ window.renderHomeThemeSections = function(entries, cardHtmlById) {
       const blocked = userData.blocked || [];
       const imageRanks = getImageSearchPostRanks();
       const filtered = [];
+      let groupListingCount = 0;
+      const hasSpecificGroup = !!selectedKpopGroup && !["すべて", "all"].includes(String(selectedKpopGroup).trim().toLowerCase());
       allPosts.forEach((p, index) => {
         if (imageSearchState && (p.status !== "active" || !imageRanks.has(p.id))) return;
         if (blocked.includes(p.userId)) return;
@@ -8856,6 +8882,7 @@ window.renderHomeThemeSections = function(entries, cardHtmlById) {
         const okGroup = window.postMatchesKpopGroup
           ? window.postMatchesKpopGroup(p, selectedKpopGroup)
           : (selectedKpopGroup === "すべて" || (window.getKpopPostGroup?.(p) || "ILLIT") === selectedKpopGroup);
+        if (okGroup) groupListingCount++;
         const feedAlbumSel = window.getItunesAlbumSelection?.(isSearchResults ? "search-feed" : "home-feed");
         const okAlbum = !feedAlbumSel || feedAlbumSel.key === "ALL" || !feedAlbumSel.album
           || (window.MyBiasItunesAlbums?.albumMatchesPost?.(feedAlbumSel.album, p) ?? true);
@@ -8943,6 +8970,8 @@ window.renderHomeThemeSections = function(entries, cardHtmlById) {
             ? (isHomeFeed ? homeFeedSkeletonHtml() : postsSkeletonHtml(4))
             : postsLoadError
               ? ""
+              : hasSpecificGroup && groupListingCount === 0 && !imageSearchState
+                ? window.groupSpecificEmptyHtml?.(selectedKpopGroup) || postsEmptyHtml("条件に合う募集はありません", "フィルターを外すか、キーワードを変えてみてください")
               : imageSearchState
               ? postsEmptyHtml("類似する出品はありません", "別の画像を試すか、画像検索をリセットしてください")
               : isHomeFeed
@@ -9196,6 +9225,13 @@ window.renderHomeThemeSections = function(entries, cardHtmlById) {
     }
     window.loadPosts = loadPosts;
     window.renderPosts = renderPosts;
+    window.addEventListener("i18n-changed", () => {
+      document.querySelectorAll("#posts-container .group-specific-empty-state, #search-results-container .group-specific-empty-state")
+        .forEach((emptyState) => {
+          const container = emptyState.closest("#posts-container, #search-results-container");
+          if (container) renderPosts(container);
+        });
+    });
     // 認証待ちでも早めに一覧取得を開始（ゲスト閲覧含む）
     setTimeout(function() {
       if (typeof loadPosts === "function" && allPosts.length === 0 && !loadingPosts) {

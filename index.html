@@ -4277,7 +4277,7 @@ html.kp-ptr-pulling body {
   <script src="./js/itunes-albums.js?v=20261207-remove-h2h-0524-0526"></script>
   <script src="./js/listing-persist.js?v=20261206-listing-points"></script>
   <script src="./js/ai-support.js?v=20261207-mypage-no-emoji"></script>
-  <script type="module" src="./js/app-main.js?v=20261207-mybias-liquid-glass"></script>
+  <script type="module" src="./js/app-main.js?v=20261207-group-specific-empty-listings"></script>
   <script type="module" src="./js/guest-login-screen.js?v=20261206-splash-suck"></script>
 
   <div id="xlogin-help-modal" class="hidden fixed inset-0 z-[10040] modal-backdrop items-end sm:items-center justify-center p-3" style="padding-top: max(12px, env(safe-area-inset-top)); padding-bottom: max(12px, env(safe-area-inset-bottom));" onclick="if(event.target===this) closeGoogleLoginHelp()">
@@ -8561,7 +8561,7 @@ window.ILLIT_CARD_ALBUMS = ILLIT_CARD_ALBUMS;
       window.syncSellPaymentFields();
     };
 
-    window.openPostModal = async function(mode) {
+    window.openPostModal = async function(mode, initialGroup = "") {
       if (!currentUser) return /* alert hidden */ console.log("ログインが必要です。");
       const returnTab = currentPageTab;
       const resumeDraftId = window.__resumeListingDraftId || "";
@@ -8590,10 +8590,13 @@ window.ILLIT_CARD_ALBUMS = ILLIT_CARD_ALBUMS;
       }
       const groupSelect = _byId("input-kpop-group");
       if (groupSelect) {
+        const preferredGroup = initialGroup
+          ? window.normalizeKpopGroup?.(initialGroup) || initialGroup
+          : window.getInitialKpopGroup?.() || "ILLIT";
         groupSelect.innerHTML = typeof window.getKpopGroupOptionsHtml === "function"
-          ? window.getKpopGroupOptionsHtml(window.getInitialKpopGroup?.() || "ILLIT")
+          ? window.getKpopGroupOptionsHtml(preferredGroup)
           : '<option value="ILLIT">ILLIT</option>';
-        groupSelect.value = window.getInitialKpopGroup?.() || "ILLIT";
+        groupSelect.value = preferredGroup;
         groupSelect.dispatchEvent(new Event("change", { bubbles: true }));
       }
       const paymentMethodRow = _byId("sell-payment-method-row");
@@ -9901,6 +9904,8 @@ window.ILLIT_CARD_ALBUMS = ILLIT_CARD_ALBUMS;
       const blocked = userData.blocked || [];
       const watchedSellers = Array.isArray(userData.watchSellers) ? userData.watchSellers : [];
       const filtered = [];
+      let groupListingCount = 0;
+      const hasSpecificGroup = !!selectedKpopGroup && !["すべて", "all"].includes(String(selectedKpopGroup).trim().toLowerCase());
       allPosts.forEach((p, index) => {
         if (blocked.includes(p.userId)) return;
         if (document.body.classList.contains("home-tab") && homeFeedMode === "following" && !watchedSellers.includes(p.userId)) return;
@@ -9917,6 +9922,7 @@ window.ILLIT_CARD_ALBUMS = ILLIT_CARD_ALBUMS;
         const okGroup = window.postMatchesKpopGroup
           ? window.postMatchesKpopGroup(p, selectedKpopGroup)
           : (selectedKpopGroup === "すべて" || (window.getKpopPostGroup?.(p) || "ILLIT") === selectedKpopGroup);
+        if (okGroup) groupListingCount++;
         const okBundle = kindFilter !== "group_buy" || bundleFilter === "all" || p.bundle === bundleFilter;
         const okText = !searchText || (p.give + " " + p.want + " " + p.userName + " " + (p.price || "")).toLowerCase().includes(searchText);
         if (!okKind || !okMember || !okGroup || !okText || !okBundle) return;
@@ -9956,6 +9962,8 @@ window.ILLIT_CARD_ALBUMS = ILLIT_CARD_ALBUMS;
             ? '<div class="posts-status posts-loading-state col-span-full bg-white/50 rounded-xl" aria-busy="true"><p class="posts-loading-label text-xs text-indigo-600 font-bold mb-2"><span class="kp-loading-spinner" aria-hidden="true"></span> 募集を読み込み中...</p><p class="text-[10px] text-gray-400 mb-2">しばらくお待ちください</p></div>'
             : postsLoadError
               ? ""
+              : hasSpecificGroup && groupListingCount === 0
+                ? window.groupSpecificEmptyHtml?.(selectedKpopGroup) || '<div class="posts-status home-posts-empty col-span-full"><p class="text-xs font-bold text-gray-700">条件に合う募集はありません。</p><p class="mt-1.5 text-[12px] leading-relaxed text-gray-500">フィルターをリセットするか、キーワードを変えてみてください。</p></div>'
               : '<div class="posts-status home-posts-empty col-span-full"><p class="text-xs font-bold text-gray-700">条件に合う募集はありません。</p><p class="mt-1.5 text-[12px] leading-relaxed text-gray-500">フィルターをリセットするか、キーワードを変えてみてください。</p></div><button type="button" onclick="window.resetHomeFiltersAndReload && window.resetHomeFiltersAndReload()" class="col-span-full mx-auto mb-4 rounded-full bg-indigo-50 px-4 py-2 text-xs font-bold text-indigo-700">フィルターをリセット</button>';
         const errorNotice = postsLoadError
           ? `<div class="posts-status col-span-full p-4 m-2 bg-red-100 text-red-700 text-sm rounded-xl border border-red-300 text-center font-bold">⚠️ 通信エラーが発生しました<br><span class="text-xs font-normal">${escapeHtml(postsLoadError.message || "再読み込みしてください")}</span><br><button type="button" onclick="window._retriedInitialPosts=false; window.loadPosts && window.loadPosts(true)" class="mt-2 text-xs underline text-red-600">再読み込み</button></div>`
