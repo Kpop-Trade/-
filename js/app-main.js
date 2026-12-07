@@ -14960,7 +14960,7 @@ window.openAzukariApp = function() {
       if (!force && staticPackLoadPromise) return staticPackLoadPromise;
       staticPackLoadPromise = (async () => {
         try {
-          const res = await fetch("./catalog.json?v=20261207-h2h-clean", { cache: "force-cache" });
+          const res = await fetch("./catalog.json?v=20261207-remove-h2h-0524-0526", { cache: "force-cache" });
           if (!res.ok) return staticPackCards;
           const data = await res.json();
           const items = Array.isArray(data) ? data : (Array.isArray(data.cards) ? data.cards : []);
@@ -15495,7 +15495,7 @@ window.openAzukariApp = function() {
     function getAiCardVectors() {
       if (!_aiCardVectorsPromise) {
         _aiCardVectorsPromise = (async () => {
-          const base = await fetch("./card_vectors.json?v=20261207-h2h-clean", { cache: "force-cache" })
+          const base = await fetch("./card_vectors.json?v=20261207-remove-h2h-0524-0526", { cache: "force-cache" })
             .then(r => r.ok ? r.json() : null)
             .then(d => (d && d.vectors) ? { ...d.vectors } : {})
             .catch(() => ({}));
@@ -15976,7 +15976,7 @@ window.openAzukariApp = function() {
         } catch (_) {}
         if (!Array.isArray(catalogCardsCache) || catalogCardsCache.length === 0) {
             try {
-                const res = await fetch("./catalog.json?v=20261207-h2h-clean", { cache: "force-cache" });
+                const res = await fetch("./catalog.json?v=20261207-remove-h2h-0524-0526", { cache: "force-cache" });
                 if (res.ok) {
                     const data = await res.json();
                     const raw = data && data.cards ? data.cards : data;
