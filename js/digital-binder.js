@@ -55,10 +55,32 @@
     hot: "激求",
     done: "済"
   };
-  const EXCLUDED_LISTING_STATUSES = new Set(["draft", "deleted", "cancelled", "hidden"]);
-  // バインダー上限は「現在出品中」+「成立済み」のみ。削除・下書き・単なるclosedは含めない。
-  const ACTIVE_LISTING_STATUSES = new Set(["active"]);
-  const COMPLETED_LISTING_STATUSES = new Set(["sold", "completed", "traded"]);
+  // 有効出品 N = 取消・削除・下書き以外の全出品（取引中・完了含む）。
+  // status 文字列の揺れで漏れないよう、除外だけを明示する。
+  const EXCLUDED_LISTING_STATUSES = new Set([
+    "draft",
+    "deleted",
+    "removed",
+    "cancelled",
+    "canceled",
+    "hidden"
+  ]);
+  const COMPLETED_LISTING_STATUSES = new Set([
+    "sold",
+    "completed",
+    "traded",
+    "finished",
+    "done",
+    "closed"
+  ]);
+  const TRADING_LISTING_STATUSES = new Set([
+    "trading",
+    "in_progress",
+    "reserved",
+    "negotiating",
+    "shipping",
+    "pending"
+  ]);
   let data = null;
   let storeKey = "";
   let library = [];
@@ -244,23 +266,35 @@
       post?.give || post?.want || post?.title || post?.description || post?.thumb
       || post?.imageUrl || post?.imageURL || post?.photoUrl || post?.photoCount
       || (Array.isArray(post?.photos) && post.photos.length)
+      || post?.__fromTrade === true
     );
   }
 
+  function normalizeListingStatus(post) {
+    return String(post?.status || "active").toLowerCase().trim();
+  }
+
+  function isExcludedUnlockListing(post) {
+    if (!post) return true;
+    return EXCLUDED_LISTING_STATUSES.has(normalizeListingStatus(post));
+  }
+
   function isCompletedUnlockListing(post) {
-    if (!post) return false;
-    const status = String(post.status || "").toLowerCase();
-    if (EXCLUDED_LISTING_STATUSES.has(status)) return false;
+    if (!post || isExcludedUnlockListing(post)) return false;
     if (post.isSold === true || post.sold === true) return true;
-    return COMPLETED_LISTING_STATUSES.has(status);
+    return COMPLETED_LISTING_STATUSES.has(normalizeListingStatus(post));
+  }
+
+  function isTradingUnlockListing(post) {
+    if (!post || isExcludedUnlockListing(post) || isCompletedUnlockListing(post)) return false;
+    if (post.__inTrade === true) return true;
+    return TRADING_LISTING_STATUSES.has(normalizeListingStatus(post));
   }
 
   function isActiveUnlockListing(post) {
-    if (!post) return false;
-    if (isCompletedUnlockListing(post)) return false;
-    const status = String(post.status || "active").toLowerCase();
-    if (EXCLUDED_LISTING_STATUSES.has(status)) return false;
-    return ACTIVE_LISTING_STATUSES.has(status);
+    if (!post || isExcludedUnlockListing(post)) return false;
+    if (isCompletedUnlockListing(post) || isTradingUnlockListing(post)) return false;
+    return true;
   }
 
   function postCountsTowardUnlock(post) {
@@ -269,11 +303,11 @@
     if (!userId) return false;
     const ownerId = String(post.userId || post.uid || post.ownerId || "");
     if (ownerId !== userId) return false;
-    const completed = isCompletedUnlockListing(post);
-    const active = isActiveUnlockListing(post);
-    if (!completed && !active) return false;
-    // Ignore empty spam shells that were deleted immediately after create.
-    if (!listingHasBody(post) && !completed) return false;
+    if (isExcludedUnlockListing(post)) return false;
+    // Ignore empty spam shells that were never real listings.
+    if (!listingHasBody(post) && !isCompletedUnlockListing(post) && !isTradingUnlockListing(post)) {
+      return false;
+    }
     return true;
   }
 
@@ -301,9 +335,10 @@
 
   function countUnlockListingsBreakdown() {
     const userId = String(window.currentUser?.uid || "");
-    if (!userId) return { active: 0, completed: 0, total: 0 };
+    if (!userId) return { active: 0, trading: 0, completed: 0, total: 0 };
     const seen = new Set();
     let active = 0;
+    let trading = 0;
     let completed = 0;
     collectUnlockListingPosts().forEach((posts) => {
       posts.forEach((post) => {
@@ -311,10 +346,78 @@
         if (!postCountsTowardUnlock(post)) return;
         seen.add(post.id);
         if (isCompletedUnlockListing(post)) completed += 1;
+        else if (isTradingUnlockListing(post)) trading += 1;
         else active += 1;
       });
     });
-    return { active, completed, total: active + completed };
+    return { active, trading, completed, total: active + trading + completed };
+  }
+
+  function tradeStatusToListingStub(tradeStatus) {
+    const status = String(tradeStatus || "").toLowerCase();
+    if (["completed", "done", "finished"].includes(status)) return "completed";
+    if (TRADING_LISTING_STATUSES.has(status)) return "trading";
+    return "closed";
+  }
+
+  async function mergeOwnerTradesIntoUnlockCache(userId, posts) {
+    const byId = new Map();
+    (Array.isArray(posts) ? posts : []).forEach((post) => {
+      if (post?.id) byId.set(String(post.id), post);
+    });
+    if (!(window.getDocs && window.collection && window.db && window.query && window.where)) {
+      return [...byId.values()];
+    }
+    try {
+      const tradeSnap = await window.getDocs(
+        window.query(window.collection(window.db, "trades"), window.where("ownerId", "==", userId))
+      );
+      tradeSnap.docs.forEach((docSnap) => {
+        const trade = docSnap.data() || {};
+        const tradeStatus = String(trade.status || "").toLowerCase();
+        if (tradeStatus === "cancelled" || tradeStatus === "canceled") return;
+        const ids = [];
+        if (trade.postId) ids.push(String(trade.postId));
+        if (Array.isArray(trade.postIds)) {
+          trade.postIds.forEach((id) => {
+            const postId = String(id || "").trim();
+            if (postId) ids.push(postId);
+          });
+        }
+        ids.forEach((postId) => {
+          if (!postId) return;
+          const existing = byId.get(postId);
+          if (existing) {
+            // 出品ドキュメントが active のままでも、進行中トレードがあれば取引中として内訳へ反映
+            if (
+              !isExcludedUnlockListing(existing)
+              && !isCompletedUnlockListing(existing)
+              && TRADING_LISTING_STATUSES.has(tradeStatus)
+            ) {
+              byId.set(postId, { ...existing, __inTrade: true });
+            }
+            return;
+          }
+          const stubStatus = tradeStatusToListingStub(tradeStatus);
+          byId.set(postId, {
+            id: postId,
+            userId,
+            ownerId: userId,
+            status: stubStatus,
+            give: String(trade.postGive || trade.title || ""),
+            title: String(trade.postGive || trade.title || ""),
+            description: String(trade.postWant || ""),
+            isSold: COMPLETED_LISTING_STATUSES.has(stubStatus),
+            sold: COMPLETED_LISTING_STATUSES.has(stubStatus),
+            __fromTrade: true,
+            __inTrade: TRADING_LISTING_STATUSES.has(tradeStatus)
+          });
+        });
+      });
+    } catch (error) {
+      console.warn("Binder unlock trades merge failed:", error);
+    }
+    return [...byId.values()];
   }
 
   function isLoggedIn() {
@@ -338,24 +441,33 @@
     unlockListingsLoading = true;
     try {
       const userId = String(window.currentUser.uid);
+      let posts = [];
       if (window.__myOwnedPostsReady === true && Array.isArray(window.myOwnedPosts)) {
-        unlockListingsCache = window.myOwnedPosts.slice();
+        posts = window.myOwnedPosts.slice();
+        unlockListingsCache = posts;
         unlockListingsReady = true;
       }
       if (window.getDocs && window.collection && window.db && window.query && window.where) {
         const snap = await window.getDocs(
           window.query(window.collection(window.db, "posts"), window.where("userId", "==", userId))
         );
-        unlockListingsCache = snap.docs.map((postDoc) => ({ id: postDoc.id, ...postDoc.data() }));
-        unlockListingsReady = true;
-      } else if (!unlockListingsReady && Array.isArray(window.myOwnedPosts)) {
-        unlockListingsCache = window.myOwnedPosts.slice();
-        unlockListingsReady = window.__myOwnedPostsReady === true || unlockListingsCache.length > 0;
+        posts = snap.docs.map((postDoc) => ({ id: postDoc.id, ...postDoc.data() }));
+      } else if (!posts.length && Array.isArray(window.myOwnedPosts)) {
+        posts = window.myOwnedPosts.slice();
       }
+      unlockListingsCache = await mergeOwnerTradesIntoUnlockCache(userId, posts);
+      unlockListingsReady = true;
     } catch (error) {
       console.warn("Binder unlock listings fetch failed:", error);
       if (Array.isArray(window.myOwnedPosts) && window.__myOwnedPostsReady === true) {
-        unlockListingsCache = window.myOwnedPosts.slice();
+        try {
+          unlockListingsCache = await mergeOwnerTradesIntoUnlockCache(
+            String(window.currentUser.uid),
+            window.myOwnedPosts.slice()
+          );
+        } catch (mergeError) {
+          unlockListingsCache = window.myOwnedPosts.slice();
+        }
         unlockListingsReady = true;
       }
     } finally {
@@ -378,7 +490,7 @@
     const guest = !isLoggedIn();
     const listingsReady = guest || isOwnedListingsReady();
     const breakdown = guest || !listingsReady
-      ? { active: 0, completed: 0, total: 0 }
+      ? { active: 0, trading: 0, completed: 0, total: 0 }
       : countUnlockListingsBreakdown();
     const listings = breakdown.total;
     const maxBinders = guest
@@ -422,6 +534,7 @@
       listingsReady,
       listings,
       activeListings: breakdown.active,
+      tradingListings: breakdown.trading,
       completedListings: breakdown.completed,
       maxBinders: resolvedMaxBinders,
       maxPages: resolvedMaxPages,
@@ -633,6 +746,16 @@
       if (viewMode === "library") renderLibrary();
       else if (viewMode === "editor" && data) render();
     }
+    // 取引中・完了分まで含めた正確な N へバックグラウンド再集計（ロック判定も即時更新）
+    refreshUnlockListingsFromFirestore().then(() => {
+      syncBinderOverageState({ quiet: true });
+      if (byId("digital-binder-page") && !byId("digital-binder-page").classList.contains("hidden")) {
+        renderUnlockPanel();
+        renderQuotaLockOverlay();
+        if (viewMode === "library") renderLibrary();
+        else if (viewMode === "editor" && data) render();
+      }
+    }).catch(() => {});
     return result;
   };
 
@@ -1145,7 +1268,7 @@
       meta = "出品データ読込中";
       progressPct = 12;
     } else {
-      meta = `公開中${state.activeListings || 0} + 完了${state.completedListings || 0}`;
+      meta = `公開中${state.activeListings || 0} + 取引中${state.tradingListings || 0} + 完了${state.completedListings || 0}`;
       badge = state.overLimit
         ? `🔒 上限超過のため一部バインダーがロック中です。出品を戻すか運営へ解除申請してください。`
         : (state.nextUnlockBadge || "現在の段階まで解放済みです。");
