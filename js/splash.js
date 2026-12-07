@@ -5,10 +5,10 @@
   var dismissed = false;
   var hapticFired = false;
   var finished = false;
-  // people in → cards cross → shrink/hold → suck into center
+  // people in → cards cross → X-style expand fade exit (intro timings unchanged)
   var PEEK_MS = 700;
   var CROSS_END_MS = 1450; // 0.55s delay + 0.85s cross
-  var SUCK_MS = 900;
+  var SUCK_MS = 900; // exit expand+fade duration
   var FADE_MS = CROSS_END_MS + SUCK_MS; // ~2350
   var HIDE_MS = FADE_MS + 120;
 
@@ -76,9 +76,11 @@
     if (dismissed) return;
     dismissed = true;
     splash.classList.add("is-hiding");
+    splash.style.pointerEvents = "none";
     markSplashFinished();
     window.setTimeout(function () {
       splash.style.display = "none";
+      splash.setAttribute("aria-hidden", "true");
     }, 80);
   }
 
