@@ -1440,20 +1440,16 @@ body {
   opacity: 0;
   pointer-events: none;
 }
-#app-splash-screen.is-sucking {
-  animation: app-splash-bg-fade 0.7s linear both;
+/* 退場開始(0.35s)時点から再生。背景は ~0.65s まで不透明 → 後半でフェード */
+#app-splash-screen.is-exiting {
+  animation: app-splash-bg-fade 0.77s linear both;
   pointer-events: none;
 }
-#app-splash-screen.is-sucking .app-splash-hero {
-  animation: app-splash-hero-exit 0.7s both;
-}
-#app-splash-screen.is-sucking .app-splash-mini-card,
-#app-splash-screen.is-sucking .app-splash-sparkles {
-  opacity: 0 !important;
-  animation: none !important;
+#app-splash-screen.is-exiting .app-splash-hero {
+  animation: app-splash-hero-exit 0.77s both;
 }
 
-/* 中央の小さなヒーローだけ scale（~240px） */
+/* 中央ロゴボックスのみ scale（~240px） */
 .app-splash-hero,
 #app-splash-content.app-splash-hero {
   position: relative;
@@ -1474,8 +1470,8 @@ body {
 }
 #app-splash-stage {
   position: relative;
-  width: 220px;
-  height: 150px;
+  width: 96px;
+  height: 96px;
   display: grid;
   place-items: center;
   overflow: visible;
@@ -1488,7 +1484,6 @@ body {
   height: 78px;
   border-radius: 22%;
   transform: translate3d(0, 0, 0);
-  will-change: transform, opacity;
   backface-visibility: hidden;
 }
 #app-splash-logo {
@@ -1503,62 +1498,9 @@ body {
   font-size: 42px;
   font-weight: 900;
 }
-
-/* HTMLレイヤー上の小さなSVGカード（gではなく要素ごと translate3d） */
-.app-splash-mini-card {
-  position: absolute;
-  top: 50%;
-  left: 50%;
-  z-index: 4;
-  display: block;
-  overflow: visible;
-  opacity: 0;
-  pointer-events: none;
-  transform: translate3d(-50%, -50%, 0);
-  transform-origin: center center;
-  will-change: transform, opacity;
-  backface-visibility: hidden;
-}
-.app-splash-sparkles {
-  position: absolute;
-  top: 50%;
-  left: 50%;
-  z-index: 5;
-  display: block;
-  overflow: visible;
-  opacity: 0;
-  pointer-events: none;
-  transform: translate3d(-50%, -50%, 0);
-  transform-origin: center center;
-  will-change: transform, opacity;
-  backface-visibility: hidden;
-}
-.app-splash-sparkle {
-  transform-origin: center;
-  opacity: 0;
-}
-
-#app-splash-screen.is-card-peek .app-splash-mini-card--rose {
-  animation: app-splash-card-trade-rose 0.75s linear both;
-}
-#app-splash-screen.is-card-peek .app-splash-mini-card--light {
-  animation: app-splash-card-trade-light 0.75s linear both;
-}
-#app-splash-screen.is-card-peek .app-splash-sparkles {
-  animation: app-splash-sparkle-layer 0.75s ease-out both;
-}
-#app-splash-screen.is-card-peek .app-splash-sparkle--a,
-#app-splash-screen.is-card-peek .app-splash-sparkle--b,
-#app-splash-screen.is-card-peek .app-splash-sparkle--c,
-#app-splash-screen.is-card-peek .app-splash-sparkle--d {
-  animation: app-splash-sparkle-pop 0.75s ease-out both;
-}
-#app-splash-screen.is-card-peek .app-splash-sparkle--b { animation-delay: 0.02s; }
-#app-splash-screen.is-card-peek .app-splash-sparkle--c { animation-delay: 0.03s; }
-#app-splash-screen.is-card-peek .app-splash-sparkle--d { animation-delay: 0.04s; }
-#app-splash-screen.is-card-peek #app-splash-logo,
-#app-splash-screen.is-card-peek #app-splash-fallback {
-  animation: app-splash-icon-settle 0.55s cubic-bezier(0.22, 0.8, 0.2, 1) both;
+#app-splash-screen.is-ready #app-splash-logo,
+#app-splash-screen.is-ready #app-splash-fallback {
+  animation: app-splash-icon-settle 0.35s cubic-bezier(0.22, 0.8, 0.2, 1) both;
 }
 #app-splash-name {
   margin: 0;
@@ -1607,89 +1549,37 @@ html.app-splash-playing #kpop-bottom-nav {
   to { opacity: 1; transform: translate3d(0, 0, 0) scale3d(1, 1, 1); }
 }
 
-/* 左ローズ → 右へ（等速・無段階） */
-@keyframes app-splash-card-trade-rose {
-  0% {
-    opacity: 0;
-    transform: translate3d(calc(-50% - 96px), -50%, 0) rotate(-10deg) scale3d(1, 1, 1);
-  }
-  8% { opacity: 1; }
-  88% { opacity: 1; }
-  100% {
-    opacity: 0;
-    transform: translate3d(calc(-50% + 96px), -50%, 0) rotate(10deg) scale3d(1, 1, 1);
-  }
-}
-/* 右ホワイト → 左へ（等速・無段階） */
-@keyframes app-splash-card-trade-light {
-  0% {
-    opacity: 0;
-    transform: translate3d(calc(-50% + 96px), -50%, 0) rotate(10deg) scale3d(1, 1, 1);
-  }
-  8% { opacity: 1; }
-  88% { opacity: 1; }
-  100% {
-    opacity: 0;
-    transform: translate3d(calc(-50% - 96px), -50%, 0) rotate(-10deg) scale3d(1, 1, 1);
-  }
-}
-@keyframes app-splash-sparkle-layer {
-  0%,
-  40% { opacity: 0; transform: translate3d(-50%, -50%, 0) scale3d(0.7, 0.7, 1); }
-  50% { opacity: 1; transform: translate3d(-50%, -50%, 0) scale3d(1.08, 1.08, 1); }
-  78% { opacity: 1; transform: translate3d(-50%, -50%, 0) scale3d(1, 1, 1); }
-  100% { opacity: 0; transform: translate3d(-50%, -50%, 0) scale3d(0.9, 0.9, 1); }
-}
-@keyframes app-splash-sparkle-pop {
-  0%,
-  40% { opacity: 0; transform: translate3d(0, 0, 0) scale3d(0.4, 0.4, 1); }
-  52% { opacity: 1; transform: translate3d(0, 0, 0) scale3d(1.2, 1.2, 1); }
-  78% { opacity: 0.85; transform: translate3d(0, 0, 0) scale3d(1, 1, 1); }
-  100% { opacity: 0; transform: translate3d(0, 0, 0) scale3d(0.7, 0.7, 1); }
-}
-
-/* 背景：scaleなし・opacityのみ */
+/* 背景：scaleなし。退場開始から0.30s(=全体0.65s)まで保持 → opacityのみ */
 @keyframes app-splash-bg-fade {
   0%,
-  38% { opacity: 1; }
+  39% { opacity: 1; }
   100% { opacity: 0; }
 }
-/* 中央ヒーローのみ溜め縮小 → 拡大消失 */
+/* 0.35〜0.68s 溜め縮小 → 0.68〜1.12s 大拡大消失（exit 0.77s 内の比率） */
 @keyframes app-splash-hero-exit {
   0% {
     opacity: 1;
     transform: translate3d(0, 0, 0) scale3d(1, 1, 1);
     animation-timing-function: cubic-bezier(0.4, 0, 0.2, 1);
   }
-  38% {
+  43% {
     opacity: 1;
-    transform: translate3d(0, 0, 0) scale3d(0.82, 0.82, 1);
+    transform: translate3d(0, 0, 0) scale3d(0.80, 0.80, 1);
     animation-timing-function: cubic-bezier(0.22, 1, 0.36, 1);
   }
   100% {
     opacity: 0;
-    transform: translate3d(0, 0, 0) scale3d(3.6, 3.6, 1);
+    transform: translate3d(0, 0, 0) scale3d(3.8, 3.8, 1);
   }
 }
 
 @media (prefers-reduced-motion: reduce) {
   #app-splash-content,
-  #app-splash-screen.is-card-peek .app-splash-mini-card--rose,
-  #app-splash-screen.is-card-peek .app-splash-mini-card--light,
-  #app-splash-screen.is-card-peek .app-splash-sparkles,
-  #app-splash-screen.is-card-peek .app-splash-sparkle--a,
-  #app-splash-screen.is-card-peek .app-splash-sparkle--b,
-  #app-splash-screen.is-card-peek .app-splash-sparkle--c,
-  #app-splash-screen.is-card-peek .app-splash-sparkle--d,
-  #app-splash-screen.is-card-peek #app-splash-logo,
-  #app-splash-screen.is-card-peek #app-splash-fallback,
-  #app-splash-screen.is-sucking,
-  #app-splash-screen.is-sucking .app-splash-hero {
+  #app-splash-screen.is-ready #app-splash-logo,
+  #app-splash-screen.is-ready #app-splash-fallback,
+  #app-splash-screen.is-exiting,
+  #app-splash-screen.is-exiting .app-splash-hero {
     animation: none !important;
-  }
-  #app-splash-screen.is-reduced-motion .app-splash-mini-card,
-  #app-splash-screen.is-reduced-motion .app-splash-sparkles {
-    display: none;
   }
 }
 

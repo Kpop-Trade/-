@@ -5,12 +5,12 @@
   var dismissed = false;
   var hapticFired = false;
   var finished = false;
-  // Phase1 cards (~0.75s) → Phase2 hero exit (~0.70s) ≈ 1.45s total
-  var TRADE_MS = 750;
-  var HAPTIC_MS = 260;
-  var EXIT_MS = 700;
-  var FADE_MS = TRADE_MS + EXIT_MS; // ~1450
-  var HIDE_MS = FADE_MS + 80;
+  // 0–0.35s logo in → 0.35–1.12s X-style shrink/expand (~0.77s)
+  var SHOW_MS = 350;
+  var EXIT_MS = 770;
+  var HAPTIC_MS = 340;
+  var FADE_MS = SHOW_MS + EXIT_MS; // ~1120
+  var HIDE_MS = FADE_MS + 40;
 
   function prefersReducedMotion() {
     try {
@@ -77,23 +77,21 @@
 
   function startExit() {
     if (dismissed) return;
-    splash.classList.add("is-sucking");
+    splash.classList.add("is-exiting");
     splash.style.pointerEvents = "none";
   }
 
-  function fadeOut() {
+  function hideSplash() {
     if (dismissed) return;
     dismissed = true;
     splash.classList.add("is-hiding");
     splash.style.pointerEvents = "none";
     markSplashFinished();
-    window.setTimeout(function () {
-      splash.style.display = "none";
-      splash.setAttribute("aria-hidden", "true");
-      splash.style.willChange = "auto";
-      var hero = document.getElementById("app-splash-content");
-      if (hero) hero.style.willChange = "auto";
-    }, 60);
+    splash.style.display = "none";
+    splash.setAttribute("aria-hidden", "true");
+    splash.style.willChange = "auto";
+    var hero = document.getElementById("app-splash-content");
+    if (hero) hero.style.willChange = "auto";
   }
 
   window.__appSplashFinished = false;
@@ -126,23 +124,14 @@
   if (prefersReducedMotion()) {
     splash.classList.add("is-reduced-motion");
     armGestureHaptic();
-    window.setTimeout(fadeOut, 420);
-    window.setTimeout(function () {
-      fadeOut();
-      splash.style.display = "none";
-      markSplashFinished();
-    }, 760);
+    window.setTimeout(hideSplash, 420);
+    window.setTimeout(hideSplash, 700);
   } else {
-    splash.classList.add("is-card-peek");
+    splash.classList.add("is-ready");
     armGestureHaptic();
     window.setTimeout(pulseAndroidVibrate, HAPTIC_MS);
-    window.setTimeout(startExit, TRADE_MS);
-    window.setTimeout(fadeOut, FADE_MS);
-    window.setTimeout(function () {
-      fadeOut();
-      splash.style.display = "none";
-      markSplashFinished();
-    }, HIDE_MS);
+    window.setTimeout(startExit, SHOW_MS);
+    window.setTimeout(hideSplash, HIDE_MS);
   }
 
   if (!document.querySelector("script[src*='guest-login-screen.js']")) {
