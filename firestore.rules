@@ -1741,9 +1741,30 @@ service cloud.firestore {
       allow delete: if isAdmin();
     }
 
+    function ownsUserCatalogCard() {
+      return isSignedIn() && (
+        resource.data.get('ownerUid', '') == request.auth.uid
+        || resource.data.get('createdBy', '') == request.auth.uid
+      ) && (
+        resource.data.get('source', '') == 'binder-export'
+        || resource.data.get('imageSource', '') == 'user'
+        || resource.data.get('custom', false) == true
+      );
+    }
+
+    function ownsCatalogCardId(id) {
+      return isSignedIn()
+        && exists(/databases/$(database)/documents/cardCatalog/$(id))
+        && (
+          get(/databases/$(database)/documents/cardCatalog/$(id)).data.get('ownerUid', '') == request.auth.uid
+          || get(/databases/$(database)/documents/cardCatalog/$(id)).data.get('createdBy', '') == request.auth.uid
+        );
+    }
+
     match /cardCatalog/{id} {
       allow read: if true;
-      allow write: if isAdmin();
+      allow create, update: if isAdmin();
+      allow delete: if isAdmin() || ownsUserCatalogCard();
     }
 
     // テンプレ仮写真の spent/hidden（ピンポイント更新・管理画面の非表示）
@@ -1778,12 +1799,14 @@ service cloud.firestore {
 
     match /cardPhotos/{id} {
       allow read: if true;
-      allow write: if isAdmin();
+      allow create, update: if isAdmin();
+      allow delete: if isAdmin() || ownsCatalogCardId(id);
     }
 
     match /cardPhotosClean/{id} {
       allow read: if true;
-      allow write: if isAdmin();
+      allow create, update: if isAdmin();
+      allow delete: if isAdmin() || ownsCatalogCardId(id);
     }
 
     match /cardCatalogAlbums/{id} {
