@@ -2216,6 +2216,66 @@
     render();
   };
 
+  const USER_REGISTERED_EMPTY_HINT = "まだ登録されているトレカがありません。自分のトレカ写真をアップロードして登録してください📸";
+  let listingOptionsAll = [];
+
+  function dedupeBinderListingOptions(items) {
+    const byId = new Map();
+    const byUrl = new Map();
+    const out = [];
+    (items || []).forEach((item) => {
+      if (!item) return;
+      const id = String(item.id || "").trim();
+      const image = String(item.image || "").trim();
+      if (id && byId.has(id)) return;
+      if (image && byUrl.has(image)) return;
+      const entry = { ...item, id: id || item.id, image };
+      if (id) byId.set(id, entry);
+      if (image) byUrl.set(image, entry);
+      out.push(entry);
+    });
+    return out;
+  }
+
+  function filterBinderListingOptions(items, query) {
+    const q = String(query || "").trim().toLowerCase();
+    if (!q) return items;
+    return (items || []).filter((item) => {
+      const hay = [
+        item.title,
+        item.member,
+        item.series,
+        item.kpopGroup,
+        item.albumName,
+        item.sourceType === "my-card" ? "Myトレカ" : "出品"
+      ].map((v) => String(v || "").toLowerCase()).join(" ");
+      return hay.includes(q);
+    });
+  }
+
+  function renderDigitalBinderListingOptions(query) {
+    const container = byId("digital-binder-listings");
+    if (!container) return;
+    const filtered = filterBinderListingOptions(listingOptionsAll, query);
+    listingOptions = filtered;
+    if (!listingOptionsAll.length) {
+      container.innerHTML = `<p class="digital-binder-helper">${escapeHtml(window.USER_REGISTERED_EMPTY_HINT || USER_REGISTERED_EMPTY_HINT)}</p>`;
+      return;
+    }
+    if (!filtered.length) {
+      container.innerHTML = `<p class="digital-binder-helper">${escapeHtml(window.USER_REGISTERED_EMPTY_HINT || USER_REGISTERED_EMPTY_HINT)}</p>`;
+      return;
+    }
+    container.innerHTML = filtered.map((item, index) => {
+      const image = item.image
+        ? `<img src="${escapeHtml(item.image)}" alt="" loading="lazy">`
+        : `<span class="digital-binder-listing-placeholder">🃏</span>`;
+      return `<button type="button" class="digital-binder-listing-row" data-action="import-listing" data-index="${index}">
+        ${image}<span><strong>${escapeHtml(item.title || "トレカ")}</strong><small>${escapeHtml(item.sourceType === "my-card" ? [item.member, item.series, "Myトレカ"].filter(Boolean).join(" · ") : item.member || "出品中")}</small></span>
+      </button>`;
+    }).join("");
+  }
+
   window.openDigitalBinderListingPicker = async function (kind) {
     if (!ensureEditable("カード追加")) return;
     listingKind = kind || "give";
@@ -2227,6 +2287,7 @@
         notify("Myトレカ画像を読み込めませんでした", "error");
       }
     }
+    // User-registered sources only: own listings + Myトレカ (no external catalog / hardcoded URLs).
     const rawListingPosts = listingKind === "give" && typeof window.getMyListingPosts === "function"
       ? window.getMyListingPosts()
       : [];
@@ -2236,21 +2297,17 @@
     const myCards = typeof window.getMyCardsForDigitalBinder === "function"
       ? window.getMyCardsForDigitalBinder(listingKind)
       : [];
-    listingOptions = [...listingPosts, ...myCards];
-    const container = byId("digital-binder-listings");
-    if (!listingOptions.length) {
-      container.innerHTML = `<p class="digital-binder-helper">${listingKind === "want" ? "求に登録したMyトレカがありません。Myトレカから追加するか、写真を選択してください。" : "出品中の商品や譲に登録したMyトレカがありません。写真から追加してください。"}</p>`;
-    } else {
-      container.innerHTML = listingOptions.map((item, index) => {
-        const image = item.image
-          ? `<img src="${escapeHtml(item.image)}" alt="" loading="lazy">`
-          : `<span class="digital-binder-listing-placeholder">🃏</span>`;
-        return `<button type="button" class="digital-binder-listing-row" data-action="import-listing" data-index="${index}">
-          ${image}<span><strong>${escapeHtml(item.title || "トレカ")}</strong><small>${escapeHtml(item.sourceType === "my-card" ? [item.member, item.series, "Myトレカ"].filter(Boolean).join(" · ") : item.member || "出品中")}</small></span>
-        </button>`;
-      }).join("");
-    }
+    listingOptionsAll = dedupeBinderListingOptions([...listingPosts, ...myCards]);
+    listingOptions = listingOptionsAll.slice();
+    const searchInput = byId("digital-binder-listing-search");
+    if (searchInput) searchInput.value = "";
+    renderDigitalBinderListingOptions("");
     byId("digital-binder-listing-picker").classList.remove("hidden");
+    try { searchInput?.focus?.({ preventScroll: true }); } catch (_) {}
+  };
+
+  window.filterDigitalBinderListingPicker = function (value) {
+    renderDigitalBinderListingOptions(value);
   };
 
   window.closeDigitalBinderListingPicker = function () {

@@ -21207,6 +21207,8 @@ window.buildAndDownloadCardPackZip = async function() {
           title: (userData.myCardDetails || {})[cardId]?.name || found.card.name || "トレカ",
           member: found.card.member || "",
           series: found.card.series || "",
+          albumName: found.card.albumName || found.album?.name || "",
+          kpopGroup: window.normalizeKpopGroup?.(found.card.kpopGroup) || found.card.kpopGroup || "",
           image: getCardPhoto(cardId) || ""
         }];
       });
@@ -22576,11 +22578,178 @@ window.buildAndDownloadCardPackZip = async function() {
       const category = normalizeCategoryKey(document.getElementById("add-card-category")?.value || "other");
       return { groupId, memberId, albumId, category };
     }
+    // Add-card / binder-pocket only: search user-registered cards (no catalog / static pack / external URLs).
+    const USER_REGISTERED_EMPTY_HINT = "まだ登録されているトレカがありません。自分のトレカ写真をアップロードして登録してください📸";
+    function normalizeUserCardPhotoUrl(value) {
+      return String(value || "").trim();
+    }
+    function dedupeUserRegisteredCards(cards) {
+      const byId = new Map();
+      const byUrl = new Map();
+      const out = [];
+      (cards || []).forEach((card) => {
+        if (!card) return;
+        const id = String(card.id || "").trim();
+        const photoUrl = normalizeUserCardPhotoUrl(card.photoUrl || card.image);
+        if (id && byId.has(id)) {
+          const prev = byId.get(id);
+          if (!prev.photoUrl && photoUrl) prev.photoUrl = photoUrl;
+          return;
+        }
+        if (photoUrl && byUrl.has(photoUrl)) return;
+        const entry = { ...card, id: id || card.id, photoUrl: photoUrl || card.photoUrl || "" };
+        if (id) byId.set(id, entry);
+        if (photoUrl) byUrl.set(photoUrl, entry);
+        out.push(entry);
+      });
+      return out;
+    }
+    function collectUserRegisteredCardsForSearch() {
+      const collected = [];
+      const push = (raw) => {
+        if (!raw) return;
+        const id = String(raw.id || "").trim();
+        const photoUrl = normalizeUserCardPhotoUrl(
+          raw.photoUrl
+          || raw.image
+          || (id && typeof getCardPhoto === "function" ? getCardPhoto(id) : "")
+          || (id && cardPhotoCache ? cardPhotoCache[id] : "")
+          || ""
+        );
+        if (!id && !photoUrl) return;
+        collected.push({
+          id: id || `photo_${collected.length}`,
+          name: String(raw.name || raw.title || "").trim(),
+          member: String(raw.member || "").trim(),
+          series: String(raw.series || "").trim(),
+          albumId: String(raw.albumId || "other"),
+          albumName: String(raw.albumName || raw.series || "").trim(),
+          category: raw.category || "",
+          kpopGroup: window.normalizeKpopGroup?.(raw.kpopGroup || raw.groupId || raw.group) || String(raw.kpopGroup || ""),
+          photoUrl,
+          custom: !!(raw.custom || String(id).startsWith("custom_")),
+          sourceType: raw.sourceType || "user",
+          claimable: raw.claimable !== false && !!id && !String(id).startsWith("listing_") && !String(id).startsWith("photo_")
+        });
+      };
+      (userData.customCards || []).forEach((card) => push({ ...card, custom: true, sourceType: "custom", claimable: true }));
+      Object.keys(userData.myCards || {}).forEach((cardId) => {
+        const details = (userData.myCardDetails && userData.myCardDetails[cardId]) || {};
+        const found = typeof findCardById === "function" ? findCardById(cardId) : null;
+        const base = (found && found.card) || {};
+        push({
+          id: cardId,
+          name: details.name || base.name || "",
+          member: details.member || base.member || "",
+          series: details.series || base.series || "",
+          albumId: details.albumId || base.albumId || (found && found.album && found.album.id) || "other",
+          albumName: details.albumName || base.albumName || (found && found.album && found.album.name) || "",
+          category: details.category || base.category || "",
+          kpopGroup: details.kpopGroup || base.kpopGroup || "",
+          photoUrl: (typeof getCardPhoto === "function" ? getCardPhoto(cardId) : "") || details.photoUrl || base.photoUrl || "",
+          sourceType: "my-card",
+          claimable: true
+        });
+      });
+      try {
+        const source = (Array.isArray(myOwnedPosts) && myOwnedPosts.length)
+          ? myOwnedPosts
+          : (typeof window.getMyListingPosts === "function" ? window.getMyListingPosts() : []);
+        (source || []).forEach((post) => {
+          if (!post) return;
+          const catalogId = String(post.catalogCardId || post.cardId || "").trim();
+          const image = normalizeUserCardPhotoUrl(
+            post.image || post.thumb || post.imageUrl || post.imageURL || post.photoUrl || ""
+          );
+          if (catalogId) {
+            push({
+              id: catalogId,
+              name: post.give || post.title || post.catalogCardName || post.name || "",
+              member: post.member || post.memberName || "",
+              series: post.series || post.albumName || "",
+              albumId: post.albumId || "other",
+              albumName: post.albumName || "",
+              kpopGroup: post.kpopGroup || "",
+              photoUrl: image,
+              sourceType: "listing",
+              claimable: true
+            });
+          } else if (image) {
+            push({
+              id: post.id ? `listing_${post.id}` : "",
+              name: post.give || post.title || post.description || "出品中のカード",
+              member: post.member || post.memberName || "",
+              series: post.series || post.albumName || "",
+              albumName: post.albumName || "",
+              kpopGroup: post.kpopGroup || "",
+              photoUrl: image,
+              sourceType: "listing",
+              claimable: false
+            });
+          }
+        });
+      } catch (_) {}
+      return dedupeUserRegisteredCards(collected);
+    }
+    window.collectUserRegisteredCardsForSearch = collectUserRegisteredCardsForSearch;
+    window.dedupeUserRegisteredCards = dedupeUserRegisteredCards;
+    window.USER_REGISTERED_EMPTY_HINT = USER_REGISTERED_EMPTY_HINT;
+    async function findSimilarUserRegisteredCards(uploadedDataUrl) {
+      try {
+        if (typeof ensureCustomCardPhotosLoaded === "function") {
+          await ensureCustomCardPhotosLoaded();
+        }
+      } catch (_) {}
+      const pool = collectUserRegisteredCardsForSearch().filter((card) => normalizeUserCardPhotoUrl(card.photoUrl));
+      if (!pool.length) return { matches: [], emptyPool: true };
+      const targetVec = await extractImageFeatures(uploadedDataUrl);
+      if (!targetVec) return { matches: [], emptyPool: false };
+      const results = [];
+      for (let i = 0; i < pool.length; i++) {
+        const card = pool[i];
+        const photoUrl = card.photoUrl;
+        const cacheKey = String(card.id || photoUrl);
+        if (!_cardFeatureCache[cacheKey]
+          || Array.isArray(_cardFeatureCache[cacheKey])
+          || _cardFeatureCache[cacheKey].version !== CARD_FEAT_VERSION) {
+          _cardFeatureCache[cacheKey] = await extractImageFeatures(photoUrl);
+        }
+        const cardVec = _cardFeatureCache[cacheKey];
+        if (!cardVec) continue;
+        const score = calcFeatureSimilarity(targetVec, cardVec);
+        if (score >= 68) {
+          results.push({ card, photoUrl, score, vec: cardVec, raw: score / 100 });
+        }
+        if (i % 10 === 0) await new Promise((r) => setTimeout(r, 0));
+      }
+      results.sort((a, b) => b.score - a.score);
+      if (results.length) {
+        const top = results[0].score;
+        for (let i = results.length - 1; i >= 1; i--) {
+          if (top - results[i].score >= 20 && results[i].score < 82) results.splice(i, 1);
+        }
+      }
+      const unique = [];
+      const seenKeys = new Set();
+      for (const r of results) {
+        const idKey = String(r.card?.id || "").trim();
+        const urlKey = normalizeUserCardPhotoUrl(r.photoUrl);
+        if (idKey && seenKeys.has(`id:${idKey}`)) continue;
+        if (urlKey && seenKeys.has(`url:${urlKey}`)) continue;
+        const dupFeat = unique.some((u) => calcFeatureSimilarity(u.vec, r.vec) >= 94);
+        if (dupFeat) continue;
+        if (idKey) seenKeys.add(`id:${idKey}`);
+        if (urlKey) seenKeys.add(`url:${urlKey}`);
+        unique.push(r);
+      }
+      return {
+        matches: unique.slice(0, 8).map(({ card, photoUrl, score, raw }) => ({ card, photoUrl, score, raw })),
+        emptyPool: false
+      };
+    }
     function findExistingCatalogSuggestions(parts) {
       const key = cardUniquenessKey(parts);
-      const pool = typeof getCardsForGroup === "function"
-        ? getCardsForGroup(parts.groupId)
-        : [];
+      const pool = collectUserRegisteredCardsForSearch().filter((card) => card.claimable !== false);
       return pool.filter((card) => {
         const cardParts = cardUniquenessParts(card);
         if (cardParts.groupId !== parts.groupId) return false;
@@ -22705,6 +22874,13 @@ window.buildAndDownloadCardPackZip = async function() {
           : `<span class="shrink-0 rounded-full bg-slate-100 px-2 py-0.5 text-[10px] font-bold text-slate-600">同アルバム・メンバー</span>`;
         const status = typeof getCardStatus === "function" ? getCardStatus(card.id) : "none";
         const ownedLabel = status === "owned" || status === "trade" ? "（すでに所持登録あり）" : "";
+        const canClaim = card.claimable !== false
+          && card.id
+          && !String(card.id).startsWith("listing_")
+          && !String(card.id).startsWith("photo_");
+        const action = canClaim
+          ? `<button type="button" onclick="window.claimExistingCatalogCard('${escapeHtml(String(card.id))}')" class="w-full rounded-full bg-emerald-50 border border-emerald-200 py-2 text-[11px] font-bold text-emerald-800">✅ このカードを所持済みにする</button>`
+          : `<p class="text-[10px] text-center text-gray-500 py-1">登録済みの投稿画像と一致しています</p>`;
         return `<div class="rounded-xl border border-white bg-white/95 p-2 space-y-1.5">
           <div class="flex items-start gap-2">
             ${thumb}
@@ -22716,7 +22892,7 @@ window.buildAndDownloadCardPackZip = async function() {
               <div class="text-[10px] text-gray-500">${escapeHtml(card.member || "—")} · ${escapeHtml(albumLabel || "—")} · ${escapeHtml(cat)}${ownedLabel ? " · " + ownedLabel : ""}</div>
             </div>
           </div>
-          <button type="button" onclick="window.claimExistingCatalogCard('${escapeHtml(String(card.id))}')" class="w-full rounded-full bg-emerald-50 border border-emerald-200 py-2 text-[11px] font-bold text-emerald-800">✅ このカードを所持済みにする</button>
+          ${action}
         </div>`;
       }).join("");
     }
@@ -22739,28 +22915,26 @@ window.buildAndDownloadCardPackZip = async function() {
       if (similarPanel) similarPanel.classList.remove("hidden");
       if (confirmBtn) confirmBtn.classList.add("hidden");
       if (similarList) {
-        similarList.innerHTML = `<p class="text-[11px] text-amber-800 text-center py-3">画像検索中…候補を探しています</p>`;
+        similarList.innerHTML = `<p class="text-[11px] text-amber-800 text-center py-3">登録済みトレカから候補を探しています…</p>`;
       }
       if (hint) {
-        hint.textContent = "登録画像から似ている既存カードを検索しています。";
+        hint.textContent = "これまでに登録したトレカ画像から似ているカードを検索しています。";
       }
-      if (status) status.textContent = "画像検索で候補を探しています…";
+      if (status) status.textContent = "登録済みトレカから候補を探しています…";
       const previewWrap = document.getElementById("add-card-image-preview-wrap")
         || document.getElementById("add-card-image-preview");
       window.setAiScanBusy?.(true, previewWrap);
 
       try {
-        await Promise.all([
-          typeof ensureCatalogCardsLoaded === "function" ? ensureCatalogCardsLoaded() : Promise.resolve(),
-          typeof loadStaticCardPack === "function" ? loadStaticCardPack() : Promise.resolve(),
-          typeof ensureBinderExportedCatalogLoaded === "function" ? ensureBinderExportedCatalogLoaded() : Promise.resolve()
-        ]).catch(() => {});
-
+        // Scoped to user-registered cards only (catalog / static pack / external search intentionally unused).
         let matches = [];
+        let emptyPool = false;
         try {
-          matches = await findSimilarCards(dataUrl);
+          const result = await findSimilarUserRegisteredCards(dataUrl);
+          matches = Array.isArray(result?.matches) ? result.matches : [];
+          emptyPool = !!result?.emptyPool;
         } catch (searchError) {
-          console.warn("add-card similar search failed:", searchError);
+          console.warn("add-card user-registered similar search failed:", searchError);
           matches = [];
         }
         if (requestId !== customCardImageRequestId) return;
@@ -22774,13 +22948,17 @@ window.buildAndDownloadCardPackZip = async function() {
         if (!matches.length) {
           addCardDifferentConfirmed = true;
           if (hint) {
-            hint.textContent = "似ている既存カードは見つかりませんでした。下でカード情報を入力して新規登録できます。";
+            hint.textContent = USER_REGISTERED_EMPTY_HINT;
           }
           if (similarList) {
-            similarList.innerHTML = `<p class="text-[11px] text-emerald-700 font-bold text-center py-2">✅ 類似カードなし</p>`;
+            similarList.innerHTML = `<p class="text-[11px] text-amber-900 text-center py-2 leading-relaxed">${escapeHtml(USER_REGISTERED_EMPTY_HINT)}</p>`;
           }
           if (confirmBtn) confirmBtn.classList.add("hidden");
-          if (status) status.textContent = "画像を登録しました。類似なしのため新規登録できます。";
+          if (status) {
+            status.textContent = emptyPool
+              ? "登録済みトレカがまだありません。写真をアップロードして新規登録できます。"
+              : "登録済みトレカに一致なし。新規登録できます。";
+          }
           unlockAddCardNewDetails({ scroll: true });
           return;
         }
@@ -22788,8 +22966,8 @@ window.buildAndDownloadCardPackZip = async function() {
         const topScore = Number(matches[0]?.score) || 0;
         if (hint) {
           hint.textContent = topScore >= 88
-            ? "かなり似ているカードがあります。重複を防ぐため、同じカードなら所持登録してください。"
-            : "画像検索の候補です。同じカードがあれば所持登録してください。違う場合のみ下のボタンで新規登録へ進めます。";
+            ? "登録済みの似ているカードがあります。重複を防ぐため、同じカードなら所持登録してください。"
+            : "登録済みトレカからの候補です。同じカードがあれば所持登録してください。違う場合のみ下のボタンで新規登録へ進めます。";
         }
         renderAddCardSimilarList(matches);
         if (confirmBtn) confirmBtn.classList.remove("hidden");
@@ -22801,9 +22979,9 @@ window.buildAndDownloadCardPackZip = async function() {
         addCardLastSimilarMatches = [];
         addCardImageSimilarDone = true;
         addCardDifferentConfirmed = true;
-        if (hint) hint.textContent = "類似検索に失敗しました。カード情報を入力して登録できます。";
+        if (hint) hint.textContent = USER_REGISTERED_EMPTY_HINT;
         if (similarList) {
-          similarList.innerHTML = `<p class="text-[11px] text-amber-800 text-center py-2">類似検索をスキップしました</p>`;
+          similarList.innerHTML = `<p class="text-[11px] text-amber-900 text-center py-2 leading-relaxed">${escapeHtml(USER_REGISTERED_EMPTY_HINT)}</p>`;
         }
         if (confirmBtn) confirmBtn.classList.add("hidden");
         if (status) status.textContent = "画像を登録しました。";
@@ -22849,6 +23027,9 @@ window.buildAndDownloadCardPackZip = async function() {
         return;
       }
       const parts = getAddCardFilterParts();
+      const userPool = typeof collectUserRegisteredCardsForSearch === "function"
+        ? collectUserRegisteredCardsForSearch()
+        : [];
       const matches = findExistingCatalogSuggestions(parts);
       if (!parts.memberId && !matches.length) {
         wrap.classList.add("hidden");
@@ -22858,13 +23039,18 @@ window.buildAndDownloadCardPackZip = async function() {
       }
       if (!matches.length) {
         wrap.classList.remove("hidden");
-        if (hint) hint.textContent = "同じ組み合わせの既存カードは見つかりませんでした。下の名前を入力して登録できます。";
-        list.innerHTML = `<p class="text-[11px] text-emerald-700 font-bold text-center py-2">✅ 既存カードなし</p>`;
+        if (!userPool.length) {
+          if (hint) hint.textContent = USER_REGISTERED_EMPTY_HINT;
+          list.innerHTML = `<p class="text-[11px] text-amber-900 text-center py-2 leading-relaxed">${escapeHtml(USER_REGISTERED_EMPTY_HINT)}</p>`;
+        } else {
+          if (hint) hint.textContent = "同じ組み合わせの登録済みカードは見つかりませんでした。下の名前を入力して登録できます。";
+          list.innerHTML = `<p class="text-[11px] text-emerald-700 font-bold text-center py-2">✅ 登録済みカードなし</p>`;
+        }
         if (newBtn) newBtn.classList.add("hidden");
         return;
       }
       wrap.classList.remove("hidden");
-      if (hint) hint.textContent = "メタ情報でも既存カードが見つかりました。重複を避けるなら所持登録してください。";
+      if (hint) hint.textContent = "登録済みトレカでも同じ組み合わせが見つかりました。重複を避けるなら所持登録してください。";
       list.innerHTML = matches.map((card) => {
         const photo = (typeof getCardPhoto === "function" && getCardPhoto(card.id)) || card.photoUrl || "";
         const thumb = photo
@@ -23112,12 +23298,8 @@ window.buildAndDownloadCardPackZip = async function() {
           window.MyBiasItunesAlbums?.applyAlbumToForm?.(itunesAlbum);
         } catch (_) {}
       }
-      // Prefetch catalog so image search is ready after the first upload
-      Promise.all([
-        typeof ensureCatalogCardsLoaded === "function" ? ensureCatalogCardsLoaded() : Promise.resolve(),
-        typeof loadStaticCardPack === "function" ? loadStaticCardPack() : Promise.resolve(),
-        typeof ensureBinderExportedCatalogLoaded === "function" ? ensureBinderExportedCatalogLoaded() : Promise.resolve()
-      ]).catch(() => {});
+      // Prefetch user-registered photos so similar search is ready after the first upload
+      Promise.resolve(typeof ensureCustomCardPhotosLoaded === "function" ? ensureCustomCardPhotosLoaded() : null).catch(() => {});
       // Focus the image picker path: no metadata-first suggestions on open
       setTimeout(() => {
         try { document.getElementById("add-card-image")?.focus?.(); } catch (_) {}

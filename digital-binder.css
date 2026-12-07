@@ -1498,6 +1498,30 @@
   color: #6d28d9;
 }
 
+.digital-binder-listing-search-label {
+  display: block;
+  margin: 10px 0 6px;
+  font-size: 11px;
+  font-weight: 700;
+  color: #7a5a68;
+}
+
+.digital-binder-listing-search {
+  width: 100%;
+  box-sizing: border-box;
+  border: 1px solid #f0d7e1;
+  border-radius: 14px;
+  padding: 10px 12px;
+  font-size: 13px;
+  color: var(--db-ink);
+  background: #fff;
+}
+
+.digital-binder-listing-search:focus {
+  outline: 2px solid rgba(222, 88, 124, .28);
+  outline-offset: 1px;
+}
+
 .digital-binder-listings {
   display: grid;
   gap: 8px;

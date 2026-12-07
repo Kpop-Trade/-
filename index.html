@@ -63,7 +63,7 @@
   <link rel="stylesheet" href="./styles.css?v=20261207-invite-lock">
   <link rel="stylesheet" href="./liquid-glass.css?v=20261206-brand-palette">
   <link rel="stylesheet" href="./mycards-binder.css?v=20261207-multiselect">
-  <link rel="stylesheet" href="./digital-binder.css?v=20261207-binder-jacket-fix">
+  <link rel="stylesheet" href="./digital-binder.css?v=20261207-user-card-search">
   <link rel="stylesheet" href="./binder-hub.css?v=20261206-binder-hub">
   <link rel="stylesheet" href="./kpop-groups.css?v=20261206-hide-group-bar">
   <link rel="stylesheet" href="./itunes-albums.css?v=20261207-wizard-width-lock">
@@ -3191,7 +3191,7 @@ html.kp-ptr-pulling body {
         <h3 class="font-bold text-sm text-gray-800">トレカをカタログに登録</h3>
         <button onclick="closeAddCustomCard()" class="text-gray-400 font-bold text-xl">&times;</button>
       </div>
-      <p class="text-[11px] text-gray-600 leading-relaxed">まずトレカ画像を登録します。画像検索の候補を確認してから所持登録／新規登録してください。</p>
+      <p class="text-[11px] text-gray-600 leading-relaxed">まずトレカ画像を登録します。これまでに登録したトレカから候補を確認してから所持登録／新規登録してください。</p>
       <div class="space-y-2 text-xs">
         <div id="add-card-new-panel" class="space-y-2">
           <div>
@@ -3201,10 +3201,10 @@ html.kp-ptr-pulling body {
             <div id="add-card-image-preview-wrap" class="ai-scan-target mt-2 hidden overflow-hidden rounded-xl border border-gray-200 bg-white">
               <img id="add-card-image-preview" class="h-32 w-full object-contain" alt="選択したトレカ画像のプレビュー">
             </div>
-            <p id="add-card-image-status" class="mt-1 text-[10px] text-gray-500">画像を選ぶと、図鑑から似ているカード候補を表示します。</p>
+            <p id="add-card-image-status" class="mt-1 text-[10px] text-gray-500">画像を選ぶと、登録済みトレカから似ているカード候補を表示します。</p>
           </div>
           <div id="add-card-similar-panel" class="hidden space-y-2 rounded-2xl border border-amber-200 bg-amber-50/80 p-2.5" aria-live="polite">
-            <div class="text-[11px] font-bold text-amber-950">② 画像検索の候補（重複防止）</div>
+            <div class="text-[11px] font-bold text-amber-950">② 登録済みトレカからの候補（重複防止）</div>
             <p id="add-card-similar-hint" class="text-[10px] text-amber-900/80 leading-relaxed">同じカードがあれば所持登録してください。違う場合のみ新規登録へ進めます。</p>
             <div id="add-card-similar-list" class="space-y-2 max-h-56 overflow-y-auto"></div>
             <button type="button" id="add-card-confirm-different-btn" onclick="window.confirmAddCardDifferent && window.confirmAddCardDifferent()" class="hidden w-full rounded-full border border-indigo-300 bg-white py-2.5 text-[12px] font-bold text-indigo-700">写真を見ても違うので新規登録する</button>
@@ -3248,8 +3248,8 @@ html.kp-ptr-pulling body {
             <input type="text" id="add-card-member" maxlength="40" placeholder="メンバー名を入力（任意）" class="liquid-glass-input w-full rounded-xl p-2.5" oninput="window.refreshAddCardSuggestions && window.refreshAddCardSuggestions()">
           </div>
           <div id="add-card-suggestions" class="hidden space-y-2 rounded-2xl border border-[#FCD5E2] bg-[#FFF7FA] p-2.5" aria-live="polite">
-            <div class="text-[11px] font-bold text-gray-800">同じ組み合わせの既存カード</div>
-            <p id="add-card-suggestions-hint" class="text-[10px] text-gray-500 leading-relaxed">メタ情報でも既存カードが見つかった場合は、こちらから所持登録できます。</p>
+            <div class="text-[11px] font-bold text-gray-800">同じ組み合わせの登録済みカード</div>
+            <p id="add-card-suggestions-hint" class="text-[10px] text-gray-500 leading-relaxed">メタ情報でも登録済みカードが見つかった場合は、こちらから所持登録できます。</p>
             <div id="add-card-suggestions-list" class="space-y-2 max-h-52 overflow-y-auto"></div>
           </div>
           <button type="button" id="add-card-show-new-btn" onclick="window.showAddCardNewRegisterPanel && window.showAddCardNewRegisterPanel()" class="hidden w-full rounded-full border border-dashed border-indigo-300 bg-white py-2.5 text-[12px] font-bold text-indigo-700">メタ候補を閉じて新規入力を続ける</button>
@@ -4281,7 +4281,7 @@ html.kp-ptr-pulling body {
   <script src="./js/itunes-albums.js?v=20261207-album-fetch-fix"></script>
   <script src="./js/listing-persist.js?v=20261206-listing-points"></script>
   <script src="./js/ai-support.js?v=20261207-mypage-no-emoji"></script>
-  <script type="module" src="./js/app-main.js?v=20261207-invite-lock"></script>
+  <script type="module" src="./js/app-main.js?v=20261207-user-card-search"></script>
   <script type="module" src="./js/guest-login-screen.js?v=20261206-splash-suck"></script>
 
   <div id="xlogin-help-modal" class="hidden fixed inset-0 z-[10040] modal-backdrop items-end sm:items-center justify-center p-3" style="padding-top: max(12px, env(safe-area-inset-top)); padding-bottom: max(12px, env(safe-area-inset-bottom));" onclick="if(event.target===this) closeGoogleLoginHelp()">
@@ -16675,6 +16675,8 @@ function getAiCardVectors() {
           <h2 id="digital-binder-listing-heading">出品中のカードから追加</h2>
           <button type="button" onclick="window.closeDigitalBinderListingPicker()" aria-label="閉じる">×</button>
         </div>
+        <label class="digital-binder-listing-search-label" for="digital-binder-listing-search">登録済みトレカを検索</label>
+        <input type="search" id="digital-binder-listing-search" class="digital-binder-listing-search" placeholder="グループ・メンバー・アルバム・キーワード" autocomplete="off" oninput="window.filterDigitalBinderListingPicker && window.filterDigitalBinderListingPicker(this.value)">
         <div id="digital-binder-listings" class="digital-binder-listings"></div>
       </section>
     </div>
@@ -17566,7 +17568,7 @@ function getAiCardVectors() {
 })();
 </script>
 <script src="./js/account-settings.js?v=20261206-group-select"></script>
-<script src="./js/digital-binder.js?v=20261207-binder-jacket-fix"></script>
+<script src="./js/digital-binder.js?v=20261207-user-card-search"></script>
 <script src="./js/binder-hub.js?v=20261206-binder-vanish-fix"></script>
 <script src="./js/ios-page-transitions.js?v=20261206-listing-shell"></script>
 </body>
