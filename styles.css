@@ -1517,10 +1517,10 @@ body {
   animation: app-splash-icon-settle 0.35s cubic-bezier(0.22, 0.8, 0.2, 1) both;
 }
 #app-splash-screen.is-ready .app-splash-peek-card--left {
-  animation: app-splash-card-peek-left 0.48s cubic-bezier(0.22, 0.82, 0.2, 1) 0.28s both;
+  animation: app-splash-card-peek-left 1s cubic-bezier(0.22, 0.82, 0.2, 1) 0.2s both;
 }
 #app-splash-screen.is-ready .app-splash-peek-card--right {
-  animation: app-splash-card-peek-right 0.48s cubic-bezier(0.22, 0.82, 0.2, 1) 0.32s both;
+  animation: app-splash-card-peek-right 1s cubic-bezier(0.22, 0.82, 0.2, 1) 0.24s both;
 }
 #app-splash-name {
   margin: 0;
