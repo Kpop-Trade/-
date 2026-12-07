@@ -16361,10 +16361,10 @@ window.openAzukariApp = function() {
         </div>
         <div class="grid grid-cols-1 gap-2 mb-3">
           <button type="button" onclick="adminDeduplicateCatalogCards()" class="w-full bg-amber-50 border border-amber-200 text-amber-900 text-xs font-bold py-2.5 rounded-full hover:bg-amber-100 transition shadow-sm">
-            🧹 重複トレカを自動削除（画像が完全一致のみ・超厳格）
+            🧹 画像一致の重複を抽出（タップで削除）
           </button>
           <button type="button" onclick="adminDeduplicateExactIds()" class="w-full bg-rose-50 border border-rose-200 text-rose-900 text-xs font-bold py-2.5 rounded-full hover:bg-rose-100 transition shadow-sm">
-            🆔 全く同じIDの重複を削除
+            🆔 同一内容の重複を抽出（タップで削除）
           </button>
           <button type="button" onclick="window.toggleAdminMergeMode && window.toggleAdminMergeMode()" class="w-full ${adminMergeMode ? "bg-teal-600 text-white" : "bg-teal-50 border border-teal-200 text-teal-900"} text-xs font-bold py-2.5 rounded-full hover:opacity-95 transition shadow-sm">
             🔗 重複統合（マージ）${adminMergeMode ? "：選択中" : ""}
@@ -19180,6 +19180,219 @@ window.buildAndDownloadCardPackZip = async function() {
       }
     };
 
+    let adminDedupeReview = { mode: "", groups: [] };
+    let adminDedupeDeleting = false;
+
+    async function resolveAdminCardPhotoUrl(card) {
+      const id = String(card?.id || "");
+      if (!id) return "";
+      let dataUrl = cardPhotoCache[id] || card?.photoUrl || "";
+      if (!dataUrl && typeof idbGet === "function") {
+        try { dataUrl = await idbGet("photo_" + id) || ""; } catch (_) {}
+      }
+      if (!dataUrl) {
+        try {
+          const snap = await _safeAdminGetDoc2(doc(db, "cardPhotos", id));
+          if (snap.exists()) {
+            const d = snap.data() || {};
+            dataUrl = d.data || d.photo || "";
+            if (dataUrl) {
+              cardPhotoCache[id] = dataUrl;
+              if (typeof idbSet === "function") {
+                try { await idbSet("photo_" + id, dataUrl); } catch (_) {}
+              }
+            }
+          }
+        } catch (_) {}
+      }
+      return typeof dataUrl === "string" ? dataUrl : "";
+    }
+
+    function countAdminDedupeCandidates() {
+      return (adminDedupeReview.groups || []).reduce((sum, group) => sum + (group.dupes || []).length, 0);
+    }
+
+    function renderAdminDedupeReview() {
+      const listEl = document.getElementById("admin-dedupe-list");
+      const titleEl = document.getElementById("admin-dedupe-title");
+      const subEl = document.getElementById("admin-dedupe-subtitle");
+      const deleteAllBtn = document.getElementById("admin-dedupe-delete-all-btn");
+      if (!listEl) return;
+      const groups = Array.isArray(adminDedupeReview.groups) ? adminDedupeReview.groups : [];
+      const candidateCount = countAdminDedupeCandidates();
+      if (titleEl) {
+        titleEl.textContent = adminDedupeReview.mode === "exact"
+          ? "抽出した同一内容の重複"
+          : "抽出した画像一致の重複";
+      }
+      if (subEl) {
+        subEl.textContent = candidateCount
+          ? `削除候補 ${candidateCount} 枚 · 残すカード以外をタップで削除`
+          : "削除候補はありません";
+      }
+      if (deleteAllBtn) {
+        deleteAllBtn.disabled = !candidateCount || adminDedupeDeleting;
+        deleteAllBtn.textContent = candidateCount ? `候補をすべて削除 (${candidateCount})` : "候補なし";
+        deleteAllBtn.classList.toggle("opacity-40", !candidateCount || adminDedupeDeleting);
+      }
+      if (!groups.length) {
+        listEl.innerHTML = `<div class="rounded-2xl bg-white/80 border border-white p-6 text-center text-xs text-gray-500">表示できる重複グループがありません</div>`;
+        return;
+      }
+      listEl.innerHTML = groups.map((group, groupIndex) => {
+        const keep = group.keep || {};
+        const dupes = Array.isArray(group.dupes) ? group.dupes : [];
+        const keepThumb = keep.photoUrl
+          ? `<img src="${escapeHtml(keep.photoUrl)}" alt="" class="w-full h-full object-cover" loading="lazy" decoding="async">`
+          : `<div class="w-full h-full flex items-center justify-center text-2xl bg-gray-100 text-gray-400">🃏</div>`;
+        const dupeCards = dupes.map((card) => {
+          const thumb = card.photoUrl
+            ? `<img src="${escapeHtml(card.photoUrl)}" alt="" class="w-full h-full object-cover" loading="lazy" decoding="async">`
+            : `<div class="w-full h-full flex items-center justify-center text-xl bg-gray-100 text-gray-400">🃏</div>`;
+          return `<button type="button" class="admin-dedupe-card text-left rounded-xl overflow-hidden border border-rose-200 bg-white shadow-sm active:scale-[0.98] transition" data-dedupe-delete="${escapeHtml(card.id)}" data-dedupe-group="${groupIndex}">
+            <div class="aspect-[3/4] bg-gray-50 relative">
+              ${thumb}
+              <span class="absolute top-1.5 left-1.5 rounded-full bg-rose-500 text-white text-[9px] font-bold px-1.5 py-0.5">タップで削除</span>
+            </div>
+            <div class="p-1.5 space-y-0.5">
+              <div class="text-[10px] font-bold text-gray-900 truncate">${escapeHtml(card.name || "(無題)")}</div>
+              <div class="text-[9px] text-gray-500 truncate">${escapeHtml(card.member || "—")}</div>
+              <div class="text-[8px] font-mono text-gray-400 truncate">${escapeHtml(card.id || "")}</div>
+            </div>
+          </button>`;
+        }).join("");
+        return `<section class="rounded-2xl border border-amber-100 bg-amber-50/40 p-3 space-y-2">
+          <div class="flex items-center justify-between gap-2">
+            <div class="text-[11px] font-extrabold text-amber-900">グループ ${groupIndex + 1}</div>
+            <div class="text-[10px] text-amber-800">残す 1 / 削除候補 ${dupes.length}</div>
+          </div>
+          <div class="rounded-xl border border-emerald-200 bg-white p-2 flex gap-2.5 items-center">
+            <div class="w-16 h-[84px] rounded-lg overflow-hidden border border-emerald-100 shrink-0">${keepThumb}</div>
+            <div class="min-w-0 flex-1">
+              <div class="text-[10px] font-bold text-emerald-700 mb-0.5">残すカード</div>
+              <div class="text-xs font-bold text-gray-900 truncate">${escapeHtml(keep.name || "(無題)")}</div>
+              <div class="text-[10px] text-gray-500 truncate">${escapeHtml(keep.member || "—")}</div>
+              <div class="text-[9px] font-mono text-gray-400 truncate">${escapeHtml(keep.id || "")}</div>
+            </div>
+          </div>
+          ${dupes.length
+            ? `<div class="grid grid-cols-3 gap-2">${dupeCards}</div>`
+            : `<div class="text-[11px] text-gray-500 text-center py-2">このグループの削除候補はありません</div>`}
+        </section>`;
+      }).join("");
+    }
+
+    window.closeAdminDedupeModal = function() {
+      document.getElementById("admin-dedupe-modal")?.classList.add("hidden");
+    };
+
+    window.openAdminDedupeReview = function(groups, mode = "image") {
+      adminDedupeReview = {
+        mode: mode === "exact" ? "exact" : "image",
+        groups: Array.isArray(groups) ? groups : []
+      };
+      renderAdminDedupeReview();
+      document.getElementById("admin-dedupe-modal")?.classList.remove("hidden");
+    };
+
+    async function deleteAdminCatalogCardById(cardId, { quiet = false } = {}) {
+      const id = String(cardId || "");
+      if (!id) return false;
+      await deleteDoc(doc(db, "cardCatalog", id));
+      try { await deleteDoc(doc(db, "cardPhotos", id)); } catch (_) {}
+      delete cardPhotoCache[id];
+      adminSelectedCardIds.delete(id);
+      catalogCardsCache = (catalogCardsCache || []).filter((card) => String(card?.id) !== id);
+      if (typeof idbDelete === "function") {
+        try { await idbDelete("photo_" + id); } catch (_) {}
+        try { await idbDelete("catalog_cards"); } catch (_) {}
+      }
+      if (!quiet) showToast("削除しました", "success");
+      return true;
+    }
+
+    function removeCardFromAdminDedupeReview(cardId) {
+      const id = String(cardId || "");
+      adminDedupeReview.groups = (adminDedupeReview.groups || [])
+        .map((group) => ({
+          ...group,
+          dupes: (group.dupes || []).filter((card) => String(card.id) !== id),
+          keep: group.keep && String(group.keep.id) === id ? null : group.keep
+        }))
+        .filter((group) => group.keep || (group.dupes && group.dupes.length));
+    }
+
+    window.adminDeleteDedupeCandidate = async function(cardId) {
+      if (!isAdmin() || adminDedupeDeleting) return;
+      const id = String(cardId || "");
+      if (!id) return;
+      const target = (adminDedupeReview.groups || [])
+        .flatMap((group) => group.dupes || [])
+        .find((card) => String(card.id) === id);
+      if (!target) return;
+      const label = `${target.name || "(無題)"}${target.member ? " / " + target.member : ""}`;
+      if (!(await appConfirm(`この重複トレカを削除しますか？\n${label}\nID: ${id}`, "削除する", true))) return;
+      adminDedupeDeleting = true;
+      try {
+        await deleteAdminCatalogCardById(id, { quiet: true });
+        removeCardFromAdminDedupeReview(id);
+        renderAdminDedupeReview();
+        showToast("重複トレカを削除しました", "success");
+        const el = document.getElementById("admin-content");
+        if (el && adminTab === "cards" && typeof renderAdminCardsPanel === "function") {
+          renderAdminCardsPanel(el);
+        }
+      } catch (error) {
+        console.warn("dedupe candidate delete failed", id, error);
+        showToast("削除に失敗しました", "error");
+      } finally {
+        adminDedupeDeleting = false;
+        renderAdminDedupeReview();
+      }
+    };
+
+    window.adminDeleteAllDedupeCandidates = async function() {
+      if (!isAdmin() || adminDedupeDeleting) return;
+      const candidates = (adminDedupeReview.groups || []).flatMap((group) => group.dupes || []);
+      if (!candidates.length) {
+        showToast("削除候補がありません", "info");
+        return;
+      }
+      if (!(await appConfirm(`削除候補 ${candidates.length} 枚をすべて削除しますか？\n（各グループの「残すカード」は残ります）`, "すべて削除", true))) {
+        return;
+      }
+      adminDedupeDeleting = true;
+      renderAdminDedupeReview();
+      let ok = 0;
+      let fail = 0;
+      for (const card of candidates) {
+        try {
+          await deleteAdminCatalogCardById(card.id, { quiet: true });
+          removeCardFromAdminDedupeReview(card.id);
+          ok += 1;
+        } catch (error) {
+          console.warn("dedupe bulk delete failed", card.id, error);
+          fail += 1;
+        }
+      }
+      adminDedupeDeleting = false;
+      renderAdminDedupeReview();
+      showToast(`候補削除: ${ok}件` + (fail ? `（失敗${fail}）` : ""), fail ? "error" : "success");
+      const el = document.getElementById("admin-content");
+      if (el && adminTab === "cards" && typeof renderAdminCardsPanel === "function") {
+        renderAdminCardsPanel(el);
+      }
+      if (!countAdminDedupeCandidates()) {
+        setTimeout(() => window.closeAdminDedupeModal?.(), 400);
+      }
+    };
+
+    document.getElementById("admin-dedupe-list")?.addEventListener("click", (event) => {
+      const button = event.target.closest("[data-dedupe-delete]");
+      if (!button) return;
+      window.adminDeleteDedupeCandidate?.(button.getAttribute("data-dedupe-delete"));
+    });
+
     /** 全く同じIDの重複を検出して削除（キャッシュ内の重複 + 静的パックとIDが衝突する管理者登録分） */
     window.adminDeduplicateExactIds = async function() {
       try {
@@ -19247,70 +19460,57 @@ window.buildAndDownloadCardPackZip = async function() {
           }
         });
 
-        const toDelete = Array.from(toDeleteMap.values());
+        // レビュー用グループ: 同一 album+name+member を優先し、単独衝突は単体グループ化
+        const reviewGroups = [];
+        const usedDeleteIds = new Set();
+        keyGroups.forEach((group) => {
+          if (group.length < 2) return;
+          const sorted = group.slice().sort((a, b) => String(a.id).localeCompare(String(b.id)));
+          const keep = sorted[0];
+          const dupes = sorted.slice(1).filter((card) => toDeleteMap.has(card.id));
+          if (!dupes.length) return;
+          dupes.forEach((card) => usedDeleteIds.add(card.id));
+          reviewGroups.push({ keep, dupes });
+        });
+        Array.from(toDeleteMap.values()).forEach((card) => {
+          if (usedDeleteIds.has(card.id)) return;
+          reviewGroups.push({
+            keep: null,
+            dupes: [card]
+          });
+        });
 
-        if (!toDelete.length) {
+        if (!reviewGroups.length) {
           showToast("削除できる重複は見つかりませんでした（カタログ " + list.length + " 件）", "info");
           return;
         }
 
-        const preview = toDelete.slice(0, 12).map(c =>
-          "・" + (c.name || "(無題)") + "（" + (c.member || "—") + " / " + c.id + ")"
-        ).join("\n");
-        const more = toDelete.length > 12 ? "\n…他 " + (toDelete.length - 12) + " 件" : "";
-        const okConfirm = await appConfirm(
-          "重複 " + toDelete.length + " 件を削除しますか？\n" +
-          "（同一ID・静的パック衝突・同一名・メンバーの重複）\n\n" +
-          preview + more,
-          "削除する",
-          true
-        );
-        if (!okConfirm) return;
-
-        showToast("削除中... (" + toDelete.length + "件)", "info");
-        let ok = 0, fail = 0;
-        for (const c of toDelete) {
-          try {
-            await deleteDoc(doc(db, "cardCatalog", c.id));
-            try { await deleteDoc(doc(db, "cardPhotos", c.id)); } catch (_) {}
-            delete cardPhotoCache[c.id];
-            if (typeof idbDelete === "function") {
-              try { await idbDelete("photo_" + c.id); } catch (_) {}
-            }
-            ok++;
-          } catch (e) {
-            console.warn("exact-id delete failed", c.id, e);
-            fail++;
+        showToast("写真を読み込み中...", "info");
+        const hydrated = [];
+        for (const group of reviewGroups) {
+          const keep = group.keep
+            ? {
+                ...group.keep,
+                photoUrl: await resolveAdminCardPhotoUrl(group.keep)
+              }
+            : {
+                id: "",
+                name: "残すカードなし（衝突分）",
+                member: "",
+                photoUrl: ""
+              };
+          const dupes = [];
+          for (const card of group.dupes) {
+            dupes.push({
+              ...card,
+              photoUrl: await resolveAdminCardPhotoUrl(card)
+            });
           }
+          hydrated.push({ keep, dupes });
         }
 
-        const deleteIds = new Set(toDelete.map(c => c.id));
-        catalogCardsCache = (catalogCardsCache || []).filter(c => !deleteIds.has(c.id));
-        const uniq = new Map();
-        catalogCardsCache.forEach(c => { if (c && c.id && !uniq.has(c.id)) uniq.set(c.id, c); });
-        catalogCardsCache = Array.from(uniq.values());
-        if (typeof idbDelete === "function") {
-          try { await idbDelete("catalog_cards"); } catch (_) {}
-        }
-
-        /* alert hidden */ console.log("削除完了: " + ok + "件" + (fail ? "（失敗 " + fail + "）" : ""));
-        showToast("重複削除: " + ok + "件" + (fail ? "（失敗" + fail + "）" : ""), fail ? "error" : "success");
-        const el = document.getElementById("admin-content");
-        if (el && adminTab === "cards") {
-    el.innerHTML = "<div class=\"p-4 text-xs text-purple-800 font-bold\">トレカ写真パネルを読み込み中...</div>";
-    setTimeout(() => {
-      try {
-        renderAdminCardsPanel(el);
-      } catch (err) {
-        console.error("AdminCardsPanel Error:", err);
-        el.innerHTML = "<div class=\"p-4 bg-red-50 text-red-700 rounded-xl text-xs\">エラー検出: " + (err.message || err) + "</div>";
-      }
-    }, 50);
-  }
-        if (typeof isMyCardsPageOpen === "function" && isMyCardsPageOpen()) {
-          if (typeof renderMyCardsAlbumTabs === "function") renderMyCardsAlbumTabs();
-          if (typeof renderMyCardsList === "function") renderMyCardsList();
-        }
+        window.openAdminDedupeReview(hydrated, "exact");
+        showToast(`重複 ${hydrated.reduce((n, g) => n + g.dupes.length, 0)} 枚を抽出しました。タップで削除できます`, "success");
       } catch (e) {
         console.error("adminDeduplicateExactIds", e);
         showToast("重複削除中にエラー: " + String((e && (e.message || e.code)) || e).slice(0, 120), "error");
@@ -19545,10 +19745,7 @@ window.buildAndDownloadCardPackZip = async function() {
         }
 
         if (withPhoto.length < 2) {
-          /* alert hidden */ console.log(
-            "比較できる写真付きカードが足りません。\n" +
-            "カタログ: " + list.length + " 件 / 写真あり: " + withPhoto.length + " 件"
-          );
+          showToast(`比較できる写真付きカードが足りません（写真あり ${withPhoto.length} / カタログ ${list.length}）`, "info");
           return;
         }
 
@@ -19559,7 +19756,7 @@ window.buildAndDownloadCardPackZip = async function() {
           try {
             const hash = await computeImageAHash(item.dataUrl);
             if (hash && hash.aHash && hash.dHash) {
-              hashed.push({ card: item.card, hash });
+              hashed.push({ card: item.card, hash, dataUrl: item.dataUrl });
             }
           } catch (e) {
             console.warn("hash fail", item.card.id, e);
@@ -19587,7 +19784,7 @@ window.buildAndDownloadCardPackZip = async function() {
           if (group.length > 1) groups.push(group);
         }
 
-        const toDelete = [];
+        const reviewGroups = [];
         for (const g of groups) {
           g.sort((a, b) => {
             const an = (a.card.name || "").trim() ? 1 : 0;
@@ -19595,64 +19792,27 @@ window.buildAndDownloadCardPackZip = async function() {
             if (an !== bn) return bn - an;
             return String(a.card.id).localeCompare(String(b.card.id));
           });
-          for (let k = 1; k < g.length; k++) toDelete.push(g[k].card);
+          const keepItem = g[0];
+          const dupeItems = g.slice(1);
+          reviewGroups.push({
+            keep: {
+              ...keepItem.card,
+              photoUrl: keepItem.dataUrl || ""
+            },
+            dupes: dupeItems.map((item) => ({
+              ...item.card,
+              photoUrl: item.dataUrl || ""
+            }))
+          });
         }
 
-        if (!toDelete.length) {
-          /* alert hidden */ console.log(
-            "完全に同一の画像重複は見つかりませんでした。\n\n" +
-            "比較した写真: " + withPhoto.length + " 件\n" +
-            "ハッシュ成功: " + hashed.length + " 件\n" +
-            "（超厳格モードのため、1ピクセルでも違う画像は対象外です）"
-          );
+        if (!reviewGroups.length) {
+          showToast(`完全一致の画像重複は見つかりませんでした（比較 ${withPhoto.length} / ハッシュ成功 ${hashed.length}）`, "info");
           return;
         }
 
-        const preview = toDelete.slice(0, 8).map(c =>
-          "・" + (c.name || c.id) + "（" + (c.member || "メンバーなし") + "）"
-        ).join("\n");
-        const more = toDelete.length > 8 ? "\n…他 " + (toDelete.length - 8) + " 件" : "";
-        const okDel = await appConfirm(
-          "画像が完全一致の重複 " + toDelete.length + " 件を削除しますか？\n" +
-          "（各グループで1枚だけ残します／超厳格モード）\n\n" +
-          preview + more,
-          "削除する",
-          true
-        );
-        if (!okDel) return;
-
-        showToast("削除中... (" + toDelete.length + "件)", "info");
-        let ok = 0, fail = 0;
-        for (const c of toDelete) {
-          try {
-            await deleteDoc(doc(db, "cardCatalog", c.id));
-            try { await deleteDoc(doc(db, "cardPhotos", c.id)); } catch (_) {}
-            delete cardPhotoCache[c.id];
-            if (typeof idbDelete === "function") {
-              try { await idbDelete("photo_" + c.id); } catch (_) {}
-            }
-            ok++;
-          } catch (e) {
-            console.warn("dedupe delete failed", c.id, e);
-            fail++;
-          }
-        }
-
-        catalogCardsCache = (catalogCardsCache || []).filter(c => !toDelete.some(d => d.id === c.id));
-        if (typeof idbDelete === "function") {
-          try { await idbDelete("catalog_cards"); } catch (_) {}
-        }
-
-        /* alert hidden */ console.log("画像重複削除 完了: " + ok + "件" + (fail ? "（失敗 " + fail + "）" : ""));
-        showToast("画像重複削除: " + ok + "件" + (fail ? "（失敗" + fail + "）" : ""), fail ? "error" : "success");
-        const el = document.getElementById("admin-content");
-        if (el && adminTab === "cards" && typeof renderAdminCardsPanel === "function") {
-          renderAdminCardsPanel(el);
-        }
-        if (typeof isMyCardsPageOpen === "function" && isMyCardsPageOpen()) {
-          if (typeof renderMyCardsAlbumTabs === "function") renderMyCardsAlbumTabs();
-          if (typeof renderMyCardsList === "function") renderMyCardsList();
-        }
+        window.openAdminDedupeReview(reviewGroups, "image");
+        showToast(`画像一致の重複 ${reviewGroups.reduce((n, g) => n + g.dupes.length, 0)} 枚を抽出しました。タップで削除できます`, "success");
       } catch (e) {
         console.error("adminDeduplicateCatalogCards", e);
         showToast("画像重複削除中にエラー: " + String((e && (e.message || e.code)) || e).slice(0, 120), "error");

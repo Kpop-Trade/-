@@ -3243,6 +3243,23 @@ html.kp-ptr-pulling body {
     </div>
   </div>
 
+  <div id="admin-dedupe-modal" class="fixed inset-0 modal-backdrop hidden z-[120] flex items-end sm:items-center justify-center p-0 sm:p-4">
+    <div class="liquid-glass-heavy w-full max-w-lg rounded-t-[1.75rem] sm:rounded-[1.75rem] p-4 sm:p-5 shadow-2xl max-h-[92vh] flex flex-col">
+      <div class="flex items-start justify-between gap-2 shrink-0 pb-2 border-b border-purple-100/70">
+        <div class="min-w-0">
+          <h3 id="admin-dedupe-title" class="font-bold text-sm text-gray-900">抽出した重複トレカ</h3>
+          <p id="admin-dedupe-subtitle" class="text-[11px] text-gray-500 mt-0.5">残すカード以外をタップすると削除できます</p>
+        </div>
+        <button type="button" onclick="window.closeAdminDedupeModal && window.closeAdminDedupeModal()" class="text-gray-400 font-bold text-xl leading-none" aria-label="閉じる">&times;</button>
+      </div>
+      <div id="admin-dedupe-list" class="flex-1 overflow-y-auto space-y-3 py-3"></div>
+      <div class="shrink-0 flex gap-2 pt-2 border-t border-purple-100/70">
+        <button type="button" onclick="window.closeAdminDedupeModal && window.closeAdminDedupeModal()" class="flex-1 rounded-full border border-white bg-white/70 py-2.5 text-sm font-bold text-gray-700">閉じる</button>
+        <button type="button" id="admin-dedupe-delete-all-btn" onclick="window.adminDeleteAllDedupeCandidates && window.adminDeleteAllDedupeCandidates()" class="flex-1 rounded-full bg-rose-500 py-2.5 text-sm font-bold text-white">候補をすべて削除</button>
+      </div>
+    </div>
+  </div>
+
   <!-- 通知一覧 -->
   <div id="notifications-modal" class="fixed inset-0 bg-white hidden z-[1001] flex flex-col" role="dialog" aria-modal="true" aria-labelledby="notifications-title">
     <div class="notifications-page">
@@ -4210,7 +4227,7 @@ html.kp-ptr-pulling body {
   <script src="./js/itunes-albums.js?v=20261207-album-fetch-fix"></script>
   <script src="./js/listing-persist.js?v=20261206-listing-points"></script>
   <script src="./js/ai-support.js?v=20261207-mypage-no-emoji"></script>
-  <script type="module" src="./js/app-main.js?v=20261207-fix-dedupe-btn"></script>
+  <script type="module" src="./js/app-main.js?v=20261207-dedupe-tap-review"></script>
   <script type="module" src="./js/guest-login-screen.js?v=20261206-splash-suck"></script>
 
   <div id="xlogin-help-modal" class="hidden fixed inset-0 z-[10040] modal-backdrop items-end sm:items-center justify-center p-3" style="padding-top: max(12px, env(safe-area-inset-top)); padding-bottom: max(12px, env(safe-area-inset-bottom));" onclick="if(event.target===this) closeGoogleLoginHelp()">
