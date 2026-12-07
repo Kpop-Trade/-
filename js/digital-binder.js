@@ -1225,7 +1225,6 @@
           : (item.status === "want" || (isWant && item.status !== "give"))
             ? "is-want"
             : "";
-      const stamp = item.status === "done" ? `<span class="digital-binder-done-stamp">済</span>` : "";
       const image = item.image
         ? `<img src="${escapeHtml(item.image)}" alt="" loading="lazy" decoding="async">`
         : `<span class="digital-binder-pocket-placeholder">🃏</span>`;
@@ -1234,7 +1233,6 @@
           ${image}
           <span class="digital-binder-pocket-status ${statusClass}">${status}</span>
           <span class="digital-binder-pocket-qty">×${Math.max(1, Number(item.qty) || 1)}</span>
-          ${stamp}
           <span class="digital-binder-pocket-copy"><span class="digital-binder-pocket-title">${escapeHtml(item.title || "トレカ")}</span></span>
         </div>`;
       }
@@ -1242,7 +1240,6 @@
         ${image}
         <span class="digital-binder-pocket-status ${statusClass}">${status}</span>
         <span class="digital-binder-pocket-qty">×${Math.max(1, Number(item.qty) || 1)}</span>
-        ${stamp}
         <span class="digital-binder-pocket-copy"><span class="digital-binder-pocket-title">${escapeHtml(item.title || "トレカ")}</span></span>
       </button>`;
     }).join("");
@@ -2101,7 +2098,6 @@
       <div class="digital-binder-finished-label">完成プレビュー</div>
       <div class="digital-binder-finished-card" style="--db-preview-accent:${escapeHtml(theme.accent || "#de587c")}">
         <div class="digital-binder-finished-photo">${imageHtml}</div>
-        <div class="digital-binder-finished-fade" aria-hidden="true"></div>
         <span class="digital-binder-finished-badge ${statusClass}">${escapeHtml(statusLabel)}</span>
         <span class="digital-binder-finished-qty">×${qty}</span>
         <div class="digital-binder-finished-title">${escapeHtml(title)}</div>
@@ -2913,13 +2909,6 @@
       context.textAlign = "left";
     }
 
-    if (item) {
-      const fade = context.createLinearGradient(photoX, photoY + photoH - 72, photoX, photoY + photoH);
-      fade.addColorStop(0, "rgba(42, 36, 48, 0)");
-      fade.addColorStop(1, "rgba(42, 36, 48, 0.72)");
-      context.fillStyle = fade;
-      context.fillRect(photoX, photoY + photoH - 72, photoW, 72);
-    }
     context.restore();
 
     if (item) {
@@ -2946,29 +2935,16 @@
 
       context.fillStyle = "#ffffff";
       context.font = "800 15px \"Zen Maru Gothic\", sans-serif";
+      context.save();
+      context.shadowColor = "rgba(0, 0, 0, .8)";
+      context.shadowBlur = 3;
+      context.shadowOffsetY = 1;
       context.fillText(
         truncateCanvasText(context, item.title || "トレカ", photoW - 20),
         photoX + 10,
         photoY + photoH - 16
       );
-
-      if (item.status === "done") {
-        context.save();
-        context.translate(x + width / 2, y + height / 2);
-        context.rotate(-0.18);
-        drawRoundedRect(context, -40, -18, 80, 36, 10);
-        context.fillStyle = "rgba(255,255,255,.9)";
-        context.fill();
-        context.strokeStyle = "#ef4444";
-        context.lineWidth = 3;
-        context.stroke();
-        context.fillStyle = "#ef4444";
-        context.font = "900 22px \"Zen Maru Gothic\", sans-serif";
-        context.textAlign = "center";
-        context.fillText("済", 0, 8);
-        context.restore();
-        context.textAlign = "left";
-      }
+      context.restore();
     }
     return !!(item?.image && !image);
   }
