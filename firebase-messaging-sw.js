@@ -1,4 +1,4 @@
-const IMAGE_CACHE_NAME = 'kpop-image-cache-v20261207-dedupe-tap-review';
+const IMAGE_CACHE_NAME = 'kpop-image-cache-v20261207-mycards-image-first';
 const IMAGE_CACHE_LIMIT = 400;
 const imageRefreshTimes = new Map();
 const IMAGE_REFRESH_INTERVAL = 60000;
