@@ -15287,7 +15287,7 @@ window.openAzukariApp = function() {
       if (!force && staticPackLoadPromise) return staticPackLoadPromise;
       staticPackLoadPromise = (async () => {
         try {
-          const res = await fetch("./catalog.json?v=20261207-remove-h2h-0524-0526", { cache: "force-cache" });
+          const res = await fetch("./catalog.json?v=20261207-all-groups-ai-search", { cache: "force-cache" });
           if (!res.ok) return staticPackCards;
           const data = await res.json();
           const items = Array.isArray(data) ? data : (Array.isArray(data.cards) ? data.cards : []);
@@ -15822,7 +15822,7 @@ window.openAzukariApp = function() {
     function getAiCardVectors() {
       if (!_aiCardVectorsPromise) {
         _aiCardVectorsPromise = (async () => {
-          const base = await fetch("./card_vectors.json?v=20261207-remove-h2h-0524-0526", { cache: "force-cache" })
+          const base = await fetch("./card_vectors.json?v=20261207-all-groups-ai-search", { cache: "force-cache" })
             .then(r => r.ok ? r.json() : null)
             .then(d => (d && d.vectors) ? { ...d.vectors } : {})
             .catch(() => ({}));
@@ -16597,7 +16597,7 @@ window.openAzukariApp = function() {
         } catch (_) {}
         if (!Array.isArray(catalogCardsCache) || catalogCardsCache.length === 0) {
             try {
-                const res = await fetch("./catalog.json?v=20261207-remove-h2h-0524-0526", { cache: "force-cache" });
+                const res = await fetch("./catalog.json?v=20261207-all-groups-ai-search", { cache: "force-cache" });
                 if (res.ok) {
                     const data = await res.json();
                     const raw = data && data.cards ? data.cards : data;
@@ -21551,10 +21551,14 @@ window.buildAndDownloadCardPackZip = async function() {
         const img = await loadImageFromFile(file);
         const query = compressFromImage(img, { maxSide: 1400, quality: 0.92, maxChars: 1200000 }) || dataUrl;
         const rawMatches = await recognizeCardImage(query);
-        // 画像検索候補は imageSource:"user" の実物のみ（テンプレ仮写真は除外）
+        // GitHubの静的カタログも実画像を持つ比較候補として含める。
         const matches = (rawMatches || []).filter((m) => {
           const card = m?.card;
           if (!card) return false;
+          const photo = (typeof getCardPhoto === "function" && getCardPhoto(card.id))
+            || resolvePhotocardImageUrl(card);
+          if (!photo) return false;
+          if (card.staticPack === true) return true;
           if (typeof getCardImageSource === "function") return getCardImageSource(card) === "user";
           return !!(card.custom || card.source === "binder-export" || card.ownerUid || card.createdBy);
         });
@@ -22632,7 +22636,10 @@ window.buildAndDownloadCardPackZip = async function() {
         || window.KPOP_GROUPS
         || ["ILLIT"];
       const byNormalizedName = new Map();
-      [...groups, ...(aiFirestoreImageCards || []).map((card) => card.kpopGroup || card.group || card.groupId)]
+      [...groups,
+        ...(staticPackCards || []).map((card) => card.kpopGroup || card.group || card.groupId),
+        ...(catalogCardsCache || []).map((card) => card.kpopGroup || card.group || card.groupId),
+        ...(aiFirestoreImageCards || []).map((card) => card.kpopGroup || card.group || card.groupId)]
         .forEach((rawGroup) => {
           const label = String(window.normalizeKpopGroup?.(rawGroup) || rawGroup || "").trim();
           const key = label.toLocaleLowerCase();
