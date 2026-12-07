@@ -5,9 +5,9 @@
   var dismissed = false;
   var hapticFired = false;
   var finished = false;
-  // people in → cards gather at center → X-style anticipate+expand exit
+  // people in → cards cross → X-style anticipate+expand exit (intro timings unchanged)
   var PEEK_MS = 700;
-  var CROSS_END_MS = 1450; // 0.55s delay + 0.75s gather + brief hold at center
+  var CROSS_END_MS = 1450; // 0.55s delay + 0.85s cross
   var SUCK_MS = 880; // exit: wind-up shrink then explode expand (~0.85–0.9s)
   var FADE_MS = CROSS_END_MS + SUCK_MS; // ~2330
   var HIDE_MS = FADE_MS + 120;

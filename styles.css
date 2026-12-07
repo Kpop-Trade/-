@@ -1523,7 +1523,7 @@ body {
   -webkit-user-drag: none;
 }
 
-/* 別レイヤー：左右から中央へ集まり、そこで停止（傾けなし） */
+/* 別レイヤー：左右から高速で交差して逆側へ消える（傾けなし） */
 .app-splash-fly-card {
   position: absolute;
   top: 56%;
@@ -1546,7 +1546,6 @@ body {
   transform: translate3d(calc(-50% - 280px), -50%, 0);
 }
 .app-splash-fly-card--right {
-  z-index: 9;
   transform: translate3d(calc(-50% + 280px), -50%, 0);
 }
 
@@ -1557,10 +1556,10 @@ body {
   animation: app-splash-person-in-right 0.7s cubic-bezier(0.22, 0.82, 0.2, 1) 0.05s both;
 }
 #app-splash-screen.is-card-peek .app-splash-fly-card--left {
-  animation: app-splash-card-gather-left 0.75s cubic-bezier(0.22, 0.82, 0.2, 1) 0.55s both;
+  animation: app-splash-card-cross-left 0.85s linear 0.55s both;
 }
 #app-splash-screen.is-card-peek .app-splash-fly-card--right {
-  animation: app-splash-card-gather-right 0.75s cubic-bezier(0.22, 0.82, 0.2, 1) 0.55s both;
+  animation: app-splash-card-cross-right 0.85s linear 0.55s both;
 }
 #app-splash-screen.is-card-peek #app-splash-logo,
 #app-splash-screen.is-card-peek #app-splash-fallback {
@@ -1590,26 +1589,26 @@ body {
   to { opacity: 1; transform: translate3d(0, -50%, 0); }
 }
 
-/* 左から中央へ集まり停止（わずかに重ねて見えるよう少しオフセット） */
-@keyframes app-splash-card-gather-left {
+/* 左→右へ等速で通過（無段階・傾けなし） */
+@keyframes app-splash-card-cross-left {
   0% {
     opacity: 1;
     transform: translate3d(calc(-50% - 300px), -50%, 0);
   }
   100% {
     opacity: 1;
-    transform: translate3d(calc(-50% - 18px), -50%, 0);
+    transform: translate3d(calc(-50% + 300px), -50%, 0);
   }
 }
-/* 右から中央へ集まり停止 */
-@keyframes app-splash-card-gather-right {
+/* 右→左へ等速で通過（無段階・傾けなし） */
+@keyframes app-splash-card-cross-right {
   0% {
     opacity: 1;
     transform: translate3d(calc(-50% + 300px), -50%, 0);
   }
   100% {
     opacity: 1;
-    transform: translate3d(calc(-50% + 18px), -50%, 0);
+    transform: translate3d(calc(-50% - 300px), -50%, 0);
   }
 }
 
