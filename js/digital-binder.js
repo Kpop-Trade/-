@@ -153,8 +153,25 @@
 
   function binderJacketUrl(binderData = data) {
     const album = binderData?.itunesAlbum;
-    const url = String(album?.artworkUrl || "").trim();
-    return url || "";
+    if (!album || typeof album !== "object") return "";
+    let url = String(album.artworkUrl || album.artworkUrl100 || "").trim();
+    if (!url) {
+      try {
+        const group = window.normalizeKpopGroup?.(binderData.group) || binderData.group || "";
+        const key = window.MyBiasItunesAlbums?.albumKey?.(album);
+        const cached = group && window.MyBiasItunesAlbums?.peekCachedAlbums?.(group);
+        const match = Array.isArray(cached) && key
+          ? cached.find((item) => window.MyBiasItunesAlbums?.albumKey?.(item) === key)
+          : null;
+        url = String(match?.artworkUrl || match?.artworkUrl100 || "").trim();
+      } catch (_) {}
+    }
+    if (!url) return "";
+    try {
+      return window.MyBiasItunesAlbums?.toHighResArtwork?.(url) || url;
+    } catch (_) {
+      return url;
+    }
   }
 
   function binderShouldShowJacket(binderData = data) {
@@ -1020,9 +1037,6 @@
     const modeLabel = binderModeBadgeLabel();
     const handle = `@${username()}`;
     const jacketUrl = binderShouldShowJacket() ? binderJacketUrl() : "";
-    const jacket = jacketUrl
-      ? `<img class="digital-binder-owner-jacket" src="${escapeHtml(jacketUrl)}" alt="${escapeHtml(data?.itunesAlbum?.localAlbumName || data?.itunesAlbum?.collectionName || "アルバムジャケット")}" loading="lazy" decoding="async" referrerpolicy="no-referrer" onerror="this.closest('.digital-binder-owner-right')?.classList.add('is-empty'); this.remove();">`
-      : "";
     owner.classList.toggle("has-jacket", !!jacketUrl);
     owner.innerHTML = `
       <div class="digital-binder-owner-body">
@@ -1039,10 +1053,48 @@
           </div>
           <small class="digital-binder-owner-note">${escapeHtml(lockedNote)}</small>
         </div>
-        <div class="digital-binder-owner-right ${jacketUrl ? "" : "is-empty"}">${jacket}</div>
+        <div class="digital-binder-owner-right ${jacketUrl ? "" : "is-empty"}" aria-hidden="${jacketUrl ? "false" : "true"}">
+          ${jacketUrl ? `<img class="digital-binder-owner-jacket" id="digital-binder-owner-jacket-img" alt="${escapeHtml(data?.itunesAlbum?.localAlbumName || data?.itunesAlbum?.collectionName || "アルバムジャケット")}" width="132" height="132" decoding="async" referrerpolicy="no-referrer">` : ""}
+        </div>
       </div>
       <p class="digital-binder-owner-group">${escapeHtml(hero)}</p>`;
     fillOwnerQrImage();
+    if (jacketUrl) fillOwnerJacketImage(jacketUrl);
+  }
+
+  function fillOwnerJacketImage(sourceUrl) {
+    const img = byId("digital-binder-owner-jacket-img");
+    const wrap = img?.closest(".digital-binder-owner-right") || byId("digital-binder-owner")?.querySelector(".digital-binder-owner-right");
+    if (!img || !wrap) return;
+    const candidates = jacketProxyCandidates(sourceUrl);
+    let index = 0;
+    const fail = () => {
+      wrap.classList.add("is-empty");
+      ownerHasJacketFallback(false);
+      console.warn("Owner jacket could not be loaded:", sourceUrl);
+    };
+    const tryNext = () => {
+      if (index >= candidates.length) {
+        fail();
+        return;
+      }
+      const next = candidates[index++];
+      img.onload = () => {
+        wrap.classList.remove("is-empty");
+        ownerHasJacketFallback(true);
+      };
+      img.onerror = () => tryNext();
+      img.src = next;
+    };
+    wrap.classList.remove("is-empty");
+    ownerHasJacketFallback(true);
+    tryNext();
+  }
+
+  function ownerHasJacketFallback(visible) {
+    const owner = byId("digital-binder-owner");
+    if (!owner) return;
+    owner.classList.toggle("has-jacket", visible && binderShouldShowJacket());
   }
 
   function syncJacketToggleUi(prefix = "") {
@@ -2439,34 +2491,52 @@
     try {
       // Apple artwork often blocks canvas CORS; proxy keeps export drawable.
       const bare = src.replace(/^https?:\/\//i, "");
-      list.push(`https://images.weserv.nl/?url=${encodeURIComponent(bare)}&w=240&h=240&fit=cover&output=jpg`);
-      list.push(`https://wsrv.nl/?url=${encodeURIComponent(bare)}&w=240&h=240&fit=cover&output=jpg`);
+      list.push(`https://images.weserv.nl/?url=${encodeURIComponent(bare)}&w=600&h=600&fit=cover&output=jpg`);
+      list.push(`https://wsrv.nl/?url=${encodeURIComponent(bare)}&w=600&h=600&fit=cover&output=jpg`);
+      // smaller fallbacks if large proxy fails
+      list.push(`https://images.weserv.nl/?url=${encodeURIComponent(bare)}&w=300&h=300&fit=cover&output=jpg`);
+      list.push(`https://wsrv.nl/?url=${encodeURIComponent(bare)}&w=300&h=300&fit=cover&output=jpg`);
     } catch (_) {}
     return list;
+  }
+
+  function loadCanvasImageMaybeCors(source, useCors) {
+    return new Promise((resolve) => {
+      if (!source) return resolve(null);
+      const image = new Image();
+      if (useCors && /^https?:/i.test(source)) image.crossOrigin = "anonymous";
+      image.onload = () => resolve(image);
+      image.onerror = () => resolve(null);
+      image.referrerPolicy = "no-referrer";
+      image.src = source;
+    });
   }
 
   async function loadJacketImageForExport(source) {
     const candidates = jacketProxyCandidates(source);
     for (const candidate of candidates) {
       try {
-        const image = await loadCanvasImage(candidate);
-        if (image && image.naturalWidth && image.naturalHeight) return image;
-      } catch (_) {}
-      try {
+        // Prefer blob fetch so canvas stays untainted even when CORS headers are flaky.
         const response = await fetch(candidate, {
           mode: "cors",
           credentials: "omit",
           referrerPolicy: "no-referrer",
           cache: "force-cache"
         });
-        if (!response.ok) continue;
-        const blob = await response.blob();
-        const objectUrl = URL.createObjectURL(blob);
-        const image = await loadCanvasImage(objectUrl);
-        URL.revokeObjectURL(objectUrl);
+        if (response.ok) {
+          const blob = await response.blob();
+          const objectUrl = URL.createObjectURL(blob);
+          const image = await loadCanvasImageMaybeCors(objectUrl, false);
+          URL.revokeObjectURL(objectUrl);
+          if (image && image.naturalWidth && image.naturalHeight) return image;
+        }
+      } catch (_) {}
+      try {
+        const image = await loadCanvasImageMaybeCors(candidate, true);
         if (image && image.naturalWidth && image.naturalHeight) return image;
       } catch (_) {}
     }
+    console.warn("Export jacket skipped (all candidates failed):", source);
     return null;
   }
 
