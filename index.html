@@ -62,7 +62,7 @@
   <script src="./js/tailwind-config.js?v=20261206-brand-palette"></script>
   <link rel="stylesheet" href="./styles.css?v=20261207-invite-lock">
   <link rel="stylesheet" href="./liquid-glass.css?v=20261206-brand-palette">
-  <link rel="stylesheet" href="./mycards-binder.css?v=20261207-safe-template-user">
+  <link rel="stylesheet" href="./mycards-binder.css?v=20261207-mycard-delete-fix">
   <link rel="stylesheet" href="./digital-binder.css?v=20261207-user-card-search">
   <link rel="stylesheet" href="./binder-hub.css?v=20261206-binder-hub">
   <link rel="stylesheet" href="./kpop-groups.css?v=20261206-hide-group-bar">
@@ -4180,8 +4180,8 @@ html.kp-ptr-pulling body {
     </div>
   </div>
 
-  <!-- アプリ内の確認ダイアログ（confirm() が出ない環境用） ※Auto-GO(z=10000)より上に出す -->
-  <div id="app-confirm" class="fixed inset-0 modal-backdrop hidden z-[11000] flex items-center justify-center p-4">
+  <!-- アプリ内の確認ダイアログ（confirm() が出ない環境用） ※card-detail(99999)/Auto-GO(10000)より上に出す -->
+  <div id="app-confirm" class="fixed inset-0 modal-backdrop hidden flex items-center justify-center p-4" style="z-index:100050">
     <div class="liquid-glass-heavy w-full max-w-sm rounded-[2rem] p-6 space-y-5 shadow-2xl">
       <p id="app-confirm-msg" class="text-sm font-medium text-gray-800 whitespace-pre-wrap leading-relaxed"></p>
       <div class="flex space-x-2">
@@ -4277,7 +4277,7 @@ html.kp-ptr-pulling body {
   <script src="./js/itunes-albums.js?v=20261207-listing-input-lag"></script>
   <script src="./js/listing-persist.js?v=20261206-listing-points"></script>
   <script src="./js/ai-support.js?v=20261207-mypage-no-emoji"></script>
-  <script type="module" src="./js/app-main.js?v=20261207-safe-template-user"></script>
+  <script type="module" src="./js/app-main.js?v=20261207-mycard-delete-fix"></script>
   <script type="module" src="./js/guest-login-screen.js?v=20261206-splash-suck"></script>
 
   <div id="xlogin-help-modal" class="hidden fixed inset-0 z-[10040] modal-backdrop items-end sm:items-center justify-center p-3" style="padding-top: max(12px, env(safe-area-inset-top)); padding-bottom: max(12px, env(safe-area-inset-bottom));" onclick="if(event.target===this) closeGoogleLoginHelp()">
@@ -5067,10 +5067,13 @@ window.ILLIT_CARD_ALBUMS = ILLIT_CARD_ALBUMS;
           yes.onclick = () => done(true);
           no.onclick = () => done(false);
           m.classList.remove("hidden");
-          // 詳細モーダル(z=1300)より前面へ。inline z-index:200 だと背面に隠れて確定できない
-          m.style.setProperty("z-index", "12050", "important");
+          // card-detail-modal(99999) より前面へ（背面描画で削除操作が壊れるのを防ぐ）
+          if (m.parentElement !== document.body) document.body.appendChild(m);
+          m.style.setProperty("z-index", "100050", "important");
           m.style.setProperty("display", "flex", "important");
           m.style.setProperty("pointer-events", "auto", "important");
+          m.style.setProperty("position", "fixed", "important");
+          m.style.setProperty("inset", "0", "important");
         } catch (e) {
           console.error("appConfirm failed", e);
           resolve(window.confirm(String(message || "")));

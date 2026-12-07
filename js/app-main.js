@@ -54,7 +54,7 @@ function ensureMyPageLoginButton(user) {
 
     import { initializeApp, getApps, getApp } from "https://www.gstatic.com/firebasejs/10.8.0/firebase-app.js";
     import { getAuth, GoogleAuthProvider, signInWithPopup, signInWithRedirect, getRedirectResult, onAuthStateChanged, signOut, createUserWithEmailAndPassword, signInWithEmailAndPassword, updateProfile } from "https://www.gstatic.com/firebasejs/10.8.0/firebase-auth.js";
-    import { getFirestore, collection, collectionGroup, addDoc, getDocs, getDoc, getDocFromServer, doc, setDoc, updateDoc, deleteDoc, query, where, orderBy, limit, startAfter, onSnapshot, serverTimestamp, increment, runTransaction, writeBatch, getCountFromServer, documentId } from "https://www.gstatic.com/firebasejs/10.8.0/firebase-firestore.js";
+    import { getFirestore, collection, collectionGroup, addDoc, getDocs, getDoc, getDocFromServer, doc, setDoc, updateDoc, deleteDoc, deleteField, query, where, orderBy, limit, startAfter, onSnapshot, serverTimestamp, increment, runTransaction, writeBatch, getCountFromServer, documentId } from "https://www.gstatic.com/firebasejs/10.8.0/firebase-firestore.js";
     import { getFunctions, httpsCallable } from "https://www.gstatic.com/firebasejs/10.8.0/firebase-functions.js";
     import { getStorage, ref as storageRef, uploadBytes, getDownloadURL } from "https://www.gstatic.com/firebasejs/10.8.0/firebase-storage.js";
 
@@ -1273,10 +1273,13 @@ function postsEmptyHtml(msg, hint, extraClass = "") {
           yes.onclick = () => done(true);
           no.onclick = () => done(false);
           m.classList.remove("hidden");
-          // Auto-GO など z-index 10000 のモーダルの背面に隠れないよう最前面へ
-          m.style.setProperty("z-index", "11000", "important");
+          // card-detail-modal(99999) / Auto-GO(10000) より前面へ（背面描画で誤操作・削除失敗に見えるのを防ぐ）
+          if (m.parentElement !== document.body) document.body.appendChild(m);
+          m.style.setProperty("z-index", "100050", "important");
           m.style.setProperty("display", "flex", "important");
           m.style.setProperty("pointer-events", "auto", "important");
+          m.style.setProperty("position", "fixed", "important");
+          m.style.setProperty("inset", "0", "important");
         } catch (e) {
           console.error("appConfirm failed", e);
           resolve(window.confirm(String(message || "")));
@@ -2499,6 +2502,28 @@ window.triggerHeartPop = function(button) {
       await Promise.all([loadActivePresentCampaigns(false), loadSiteAnnouncement()]);
     };
     function saveUserData(data) { return setDoc(doc(db, "users", currentUser.uid), data, { merge: true }); }
+    // setDoc({merge:true}) はネストした myCards/myCardDetails の欠落キーを消さない。
+    // 所持解除・Myトレカ削除は必ず deleteField() でピンポイント削除する。
+    async function deleteMyCardOwnershipFields(cardIds, extraFields) {
+      if (!currentUser?.uid) throw new Error("not signed in");
+      const ids = [...new Set((Array.isArray(cardIds) ? cardIds : [cardIds])
+        .map((id) => String(id || "").trim())
+        .filter(Boolean))];
+      const payload = { ...(extraFields && typeof extraFields === "object" ? extraFields : {}) };
+      ids.forEach((id) => {
+        payload[`myCards.${id}`] = deleteField();
+        payload[`myCardDetails.${id}`] = deleteField();
+      });
+      try {
+        await updateDoc(doc(db, "users", currentUser.uid), payload);
+      } catch (error) {
+        if (error?.code === "not-found") {
+          await setDoc(doc(db, "users", currentUser.uid), payload, { merge: true });
+          return;
+        }
+        throw error;
+      }
+    }
     async function sendNotificationRequest(uid, requestId, data) {
       if (!currentUser || !uid) throw new Error("通知の送信先またはログインユーザーが不明です");
       if (data.source === "admin" &&
@@ -22135,8 +22160,12 @@ window.buildAndDownloadCardPackZip = async function() {
       userData.myCardDetails = details;
       renderMyCardsList({ preserveLimit: true });
       try {
-        await saveUserData({ myCards: map, myCardDetails: details });
-        syncOwnedCardRanking();
+        if (nextStatus === "none") {
+          await deleteMyCardOwnershipFields(ids);
+        } else {
+          await saveUserData({ myCards: map, myCardDetails: details });
+        }
+        syncOwnedCardRanking({ allowGroupDeletes: true });
         window.refreshOwnedCardRanking?.(true);
         const label = nextStatus === "owned" ? "所持" : (nextStatus === "want" ? "欲しい" : (nextStatus === "trade" ? "譲" : "未所持"));
         showToast(`${ids.length}枚を${label}に更新しました`, "success");
@@ -22691,34 +22720,49 @@ window.buildAndDownloadCardPackZip = async function() {
 
     window.removeCardFromCollection = async function(cardId) {
       if (!currentUser || !cardId) return;
+      const id = String(cardId);
       if (!(await appConfirm("このカードをMyトレカから削除しますか？", "削除する", true))) return;
-      const previousCards = userData.myCards || {};
-      const previousDetails = userData.myCardDetails || {};
-      const previousCustomCards = userData.customCards || [];
+      const previousCards = { ...(userData.myCards || {}) };
+      const previousDetails = { ...(userData.myCardDetails || {}) };
+      const previousCustomCards = Array.isArray(userData.customCards) ? userData.customCards.slice() : [];
+      const previousWatch = { ...(userData.cardWatch || {}) };
       const cards = { ...previousCards };
       const details = { ...previousDetails };
-      const customCards = previousCustomCards.filter(card => card.id !== cardId);
-      delete cards[cardId];
-      delete details[cardId];
+      const customCards = previousCustomCards.filter((card) => String(card?.id) !== id);
+      const wasCustom = previousCustomCards.some((card) => String(card?.id) === id);
+      delete cards[id];
+      delete details[id];
+      // 旧キー揺れにも対応
+      Object.keys(cards).forEach((key) => { if (String(key) === id) delete cards[key]; });
+      Object.keys(details).forEach((key) => { if (String(key) === id) delete details[key]; });
       userData.myCards = cards;
       userData.myCardDetails = details;
       userData.customCards = customCards;
+      if (previousWatch[id]) {
+        const watch = { ...previousWatch };
+        delete watch[id];
+        userData.cardWatch = watch;
+      }
       renderMyCardsList({ preserveLimit: true });
       renderMyCardsShareStats();
       try {
-        await saveUserData({ myCards: cards, myCardDetails: details, customCards });
+        const extra = { customCards };
+        if (previousWatch[id]) extra[`cardWatch.${id}`] = deleteField();
+        await deleteMyCardOwnershipFields(id, extra);
         let photoDeleteFailed = false;
-        if (previousCustomCards.some(card => String(card.id) === String(cardId))) {
+        if (wasCustom) {
           try {
-            await deleteDoc(doc(db, "users", currentUser.uid, "myCardPhotos", String(cardId)));
-            delete cardPhotoCache[String(cardId)];
+            await deleteDoc(doc(db, "users", currentUser.uid, "myCardPhotos", id));
+            delete cardPhotoCache[id];
           } catch (photoError) {
             console.warn("カスタムカード画像の削除に失敗しました:", photoError);
             photoDeleteFailed = true;
           }
         }
         closeCardDetailModal();
-        syncOwnedCardRanking();
+        renderMyCardsList({ preserveLimit: true });
+        renderMyCardsShareStats();
+        syncOwnedCardRanking({ allowGroupDeletes: true });
         window.refreshOwnedCardRanking?.(true);
         showToast(photoDeleteFailed ? "カードは削除しましたが、画像の削除に失敗しました" : "Myトレカから削除しました", photoDeleteFailed ? "error" : "success");
       } catch (error) {
@@ -22726,6 +22770,7 @@ window.buildAndDownloadCardPackZip = async function() {
         userData.myCards = previousCards;
         userData.myCardDetails = previousDetails;
         userData.customCards = previousCustomCards;
+        userData.cardWatch = previousWatch;
         renderMyCardsList({ preserveLimit: true });
         renderMyCardsShareStats();
         showToast("削除に失敗しました", "error");
@@ -22759,8 +22804,12 @@ window.buildAndDownloadCardPackZip = async function() {
       renderCardDetailModal();
       refreshMyCardsAfterCardChange(cardId);
       try {
-        await saveUserData({ myCards: map, myCardDetails: details });
-        syncOwnedCardRanking();
+        if (enc == null && st !== "want") {
+          await deleteMyCardOwnershipFields(cardId);
+        } else {
+          await saveUserData({ myCards: map, myCardDetails: details });
+        }
+        syncOwnedCardRanking({ allowGroupDeletes: true });
         window.refreshOwnedCardRanking?.(true);
       } catch (e) { showToast("保存に失敗しました", "error"); }
     };
@@ -22808,7 +22857,11 @@ window.buildAndDownloadCardPackZip = async function() {
       renderCardDetailModal();
       refreshMyCardsAfterCardChange(cardId);
       try {
-        await saveUserData({ myCards: map, myCardDetails: details });
+        if (nextStatus === "none") {
+          await deleteMyCardOwnershipFields(cardId);
+        } else {
+          await saveUserData({ myCards: map, myCardDetails: details });
+        }
         syncOwnedCardRanking({ allowGroupDeletes: true });
         window.refreshOwnedCardRanking?.(true);
       } catch (e) { showToast("保存に失敗しました", "error"); }
@@ -23118,15 +23171,17 @@ window.buildAndDownloadCardPackZip = async function() {
         if (on) {
           delete map[cardId];
           await deleteDoc(doc(db, "cardWatchers", cardId, "users", currentUser.uid));
+          userData.cardWatch = map;
+          await updateDoc(doc(db, "users", currentUser.uid), { [`cardWatch.${String(cardId)}`]: deleteField() });
         } else {
           map[cardId] = true;
           await setDoc(doc(db, "cardWatchers", cardId, "users", currentUser.uid), {
             uid: currentUser.uid,
             createdAt: serverTimestamp()
           });
+          userData.cardWatch = map;
+          await saveUserData({ cardWatch: map });
         }
-        userData.cardWatch = map;
-        await saveUserData({ cardWatch: map });
         renderMyCardsList();
         if (detailCardId === cardId) renderCardDetailModal();
         showToast(on ? "出品通知をオフにしました" : "出品されたら通知します", on ? "info" : "success");
@@ -23146,7 +23201,10 @@ window.buildAndDownloadCardPackZip = async function() {
       userData.myCards = map;
       renderMyCardsList();
       renderMyCardsShareStats();
-      try { await saveUserData({ myCards: map }); } catch (e) { showToast("保存に失敗しました", "error"); }
+      try {
+        if (next === "none") await deleteMyCardOwnershipFields(cardId);
+        else await saveUserData({ myCards: map });
+      } catch (e) { showToast("保存に失敗しました", "error"); }
     };
     window.updateCustomCardMembers = function(group) {
       const selectedGroup = window.normalizeKpopGroup?.(group) || "ILLIT";
@@ -24116,13 +24174,7 @@ window.buildAndDownloadCardPackZip = async function() {
       }
     };
     window.removeCustomCard = async function(cardId) {
-      if (!(await appConfirm("このカスタムカードを削除しますか？", "削除する", true))) return;
-      userData.customCards = (userData.customCards || []).filter(c => c.id !== cardId);
-      const map = { ...(userData.myCards || {}) };
-      delete map[cardId];
-      userData.myCards = map;
-      renderMyCardsList();
-      try { await saveUserData({ customCards: userData.customCards, myCards: map }); } catch (e) {}
+      await window.removeCardFromCollection(cardId);
     };
     
     // ===== 全体＆アルバム別コンプ率ドーナツ円グラフ =====
