@@ -759,6 +759,10 @@ function postsEmptyHtml(msg, hint, extraClass = "") {
     let addCardImageSimilarDone = false;
     let addCardDifferentConfirmed = false;
     let addCardLastSimilarMatches = [];
+    let pendingTargetTemplateId = "";
+    let templateStatusCache = Object.create(null); // templateId -> { spent, hidden, ... }
+    let templateStatusLoaded = false;
+    let templateStatusLoadPromise = null;
     let _binderShareDataUrl = "";
     let _binderShareBlob = null;
     let _binderShareObjectUrl = "";
@@ -14929,7 +14933,8 @@ window.openAzukariApp = function() {
               name: String(c.name || ""),
               member: String(c.member || ""),
               photoUrl: toClearCardPhotoUrl(rawPhoto),
-              staticPack: true
+              staticPack: true,
+              imageSource: "template"
             };
           }).filter(c => c.id);
           rebuildStaticPackIndex(staticPackCards);
@@ -17278,12 +17283,16 @@ window.openAzukariApp = function() {
                 ${adminMergeMode ? `
                   <button type="button" onclick="window.pickAdminMergeCard('${escapeHtml(c.id)}', 'keep')" class="text-[10px] font-bold ${adminMergeKeepId === c.id ? "bg-teal-600 text-white" : "bg-teal-50 text-teal-800 border border-teal-200"} px-2.5 py-1.5 rounded-full">統合先${adminMergeKeepId === c.id ? " ✓" : ""}</button>
                   <button type="button" onclick="window.pickAdminMergeCard('${escapeHtml(c.id)}', 'source')" class="text-[10px] font-bold ${adminMergeSourceId === c.id ? "bg-rose-600 text-white" : "bg-rose-50 text-rose-800 border border-rose-200"} px-2.5 py-1.5 rounded-full">統合元${adminMergeSourceId === c.id ? " ✓" : ""}</button>
-                ` : (isStatic ? `<span class="text-[9px] text-gray-400">静的配信中</span>` : `
+                ` : (isStatic ? `
+                  <span class="text-[9px] text-gray-400">静的配信中</span>
+                  ${isAdmin() ? `<button type="button" onclick="window.adminHideTemplateCard('${escapeHtml(c.id)}')" class="text-[10px] text-amber-700 underline">仮写真を非表示</button>` : ""}
+                ` : `
                   <label class="bg-illit-purple/90 text-white text-[10px] font-bold px-2.5 py-1.5 rounded-full cursor-pointer hover:opacity-90 text-center">
                     ${photo ? "差し替え" : "写真登録"}
                     <input type="file" accept="image/*" class="hidden" onchange="adminUploadCardPhoto('${escapeHtml(c.id)}', this)">
                   </label>
                   ${photo ? `<button onclick="adminDeleteCardPhoto('${escapeHtml(c.id)}')" class="text-[10px] text-red-500 underline">写真削除</button>` : ""}
+                  ${isAdminCard ? `<button type="button" onclick="window.adminHideTemplateCard('${escapeHtml(c.id)}')" class="text-[10px] text-amber-700 underline">仮写真を非表示</button>` : ""}
                   ${isAdminCard ? `<button onclick="adminDeleteCatalogCard('${escapeHtml(c.id)}')" class="text-[10px] text-red-600 underline">カード削除</button>` : ""}
                   ${isAdmin() ? `<button type="button" onclick="window.startAdminMergeFromCard('${escapeHtml(c.id)}')" class="text-[10px] text-teal-700 underline">🔗 重複統合</button>` : ""}
                 `)}
@@ -20673,8 +20682,10 @@ window.buildAndDownloadCardPackZip = async function() {
       try {
         await deleteDoc(doc(db, "cardCatalog", cardId));
         try { await deleteDoc(doc(db, "cardPhotos", cardId)); } catch (_) {}
+        try { await deleteDoc(doc(db, "templateStatus", cardId)); } catch (_) {}
         catalogCardsCache = catalogCardsCache.filter(c => c.id !== cardId);
         delete cardPhotoCache[cardId];
+        delete templateStatusCache[cardId];
         adminSelectedCardIds.delete(cardId);
         await idbDelete("photo_" + cardId);
         await idbDelete("catalog_cards");
@@ -20694,6 +20705,25 @@ window.buildAndDownloadCardPackZip = async function() {
         if (isMyCardsPageOpen()) renderMyCardsList();
       } catch (e) {
         /* alert hidden */ console.log("削除に失敗しました。");
+      }
+    };
+    window.adminHideTemplateCard = async function(cardId) {
+      if (!isAdmin()) return;
+      const id = String(cardId || "").trim();
+      if (!id) return;
+      if (!(await appConfirm("このテンプレ仮写真を図鑑から非表示にしますか？\n（実物ユーザー写真は消えません）", "非表示にする", true))) return;
+      const ok = await markTemplateStatus(id, {
+        spent: true,
+        hidden: true,
+        replacedBy: "",
+        replacedByUid: currentUser?.uid || "",
+        reason: "admin-hide"
+      });
+      if (!ok) return;
+      showToast("仮写真を非表示にしました", "success");
+      try { renderAdminCardsPanel?.(document.getElementById("admin-content")); } catch (_) {}
+      if (typeof isMyCardsPageOpen === "function" && isMyCardsPageOpen()) {
+        try { renderMyCardsList({ preserveLimit: true }); } catch (_) {}
       }
     };
     window.adminUploadAlbumCover = async function(albumId, inputEl) {
@@ -20870,7 +20900,14 @@ window.buildAndDownloadCardPackZip = async function() {
         }
         const img = await loadImageFromFile(file);
         const query = compressFromImage(img, { maxSide: 1400, quality: 0.92, maxChars: 1200000 }) || dataUrl;
-        const matches = await recognizeCardImage(query);
+        const rawMatches = await recognizeCardImage(query);
+        // 画像検索候補は imageSource:"user" の実物のみ（テンプレ仮写真は除外）
+        const matches = (rawMatches || []).filter((m) => {
+          const card = m?.card;
+          if (!card) return false;
+          if (typeof getCardImageSource === "function") return getCardImageSource(card) === "user";
+          return !!(card.custom || card.source === "binder-export" || card.ownerUid || card.createdBy);
+        });
         window.setAiScanBusy?.(false);
         if (!matches || !matches.length) {
           myCardsImageFilterIds = null;
@@ -21039,12 +21076,89 @@ window.buildAndDownloadCardPackZip = async function() {
       const raw = window.normalizeKpopGroup?.(group) || String(group || "ILLIT").trim() || "ILLIT";
       return raw.replace(/[\/#?\[\]]/g, "_").slice(0, 80) || "ILLIT";
     }
+    function getCardImageSource(card) {
+      if (!card) return "template";
+      const explicit = String(card.imageSource || "").trim().toLowerCase();
+      if (explicit === "user" || explicit === "template") return explicit;
+      if (card.custom || card.source === "binder-export") return "user";
+      if (card.staticPack || card.admin) return "template";
+      if (card.ownerUid || card.createdBy) return "user";
+      return "template";
+    }
     function isUserRegisteredCard(card) {
       if (!card) return false;
-      if (card.custom || card.source === "binder-export") return true;
-      if (card.staticPack || card.admin) return false;
-      return !!(card.ownerUid || card.createdBy || card.ownerName || card.ownerPhoto);
+      return getCardImageSource(card) === "user";
     }
+    function isTemplatePlaceholderCard(card) {
+      return getCardImageSource(card) === "template";
+    }
+    function getTemplateStatus(templateId) {
+      const id = String(templateId || "").trim();
+      if (!id) return null;
+      return templateStatusCache[id] || null;
+    }
+    function isTemplateHiddenOrSpent(templateId) {
+      const st = getTemplateStatus(templateId);
+      return !!(st && (st.hidden || st.spent));
+    }
+    async function ensureTemplateStatusLoaded(force = false) {
+      if (!force && templateStatusLoaded) return templateStatusCache;
+      if (!force && templateStatusLoadPromise) return templateStatusLoadPromise;
+      templateStatusLoadPromise = (async () => {
+        try {
+          const snap = await getDocs(query(collection(db, "templateStatus"), limit(800)));
+          const next = Object.create(null);
+          snap.forEach((docSnap) => {
+            const raw = docSnap.data() || {};
+            next[docSnap.id] = {
+              spent: !!raw.spent,
+              hidden: !!raw.hidden,
+              replacedBy: String(raw.replacedBy || ""),
+              replacedByUid: String(raw.replacedByUid || ""),
+              reason: String(raw.reason || "")
+            };
+          });
+          templateStatusCache = next;
+          templateStatusLoaded = true;
+        } catch (error) {
+          console.warn("templateStatus load skipped:", error?.code || error);
+          if (!templateStatusLoaded) templateStatusCache = Object.create(null);
+        }
+        return templateStatusCache;
+      })().finally(() => {
+        templateStatusLoadPromise = null;
+      });
+      return templateStatusLoadPromise;
+    }
+    async function markTemplateStatus(templateId, patch = {}) {
+      const id = String(templateId || "").trim();
+      if (!id || !currentUser?.uid) return false;
+      const payload = {
+        spent: patch.spent !== false,
+        hidden: !!patch.hidden,
+        replacedBy: String(patch.replacedBy || "").slice(0, 120),
+        replacedByUid: String(patch.replacedByUid || currentUser.uid).slice(0, 128),
+        reason: String(patch.reason || "user-upgrade").slice(0, 40),
+        updatedAt: serverTimestamp()
+      };
+      try {
+        await setDoc(doc(db, "templateStatus", id), payload, { merge: true });
+        templateStatusCache[id] = {
+          spent: payload.spent,
+          hidden: payload.hidden,
+          replacedBy: payload.replacedBy,
+          replacedByUid: payload.replacedByUid,
+          reason: payload.reason
+        };
+        return true;
+      } catch (error) {
+        console.warn("templateStatus write failed:", error?.code || error);
+        showToast("テンプレ状態の更新に失敗しました", "error");
+        return false;
+      }
+    }
+    window.ensureTemplateStatusLoaded = ensureTemplateStatusLoaded;
+    window.getCardImageSource = getCardImageSource;
     function getCardOwnerMeta(card) {
       if (!card) return { uid: "", name: "", photo: "" };
       const selfUid = currentUser?.uid || "";
@@ -21475,6 +21589,27 @@ window.buildAndDownloadCardPackZip = async function() {
       }
       return details;
     }
+    function annotateCardImageSource(card) {
+      if (!card || typeof card !== "object") return card;
+      if (card.imageSource === "user" || card.imageSource === "template") return card;
+      return { ...card, imageSource: getCardImageSource(card) };
+    }
+    function shouldIncludeCardInBinder(card) {
+      if (!card || card.id == null) return false;
+      if (isTemplatePlaceholderCard(card) && isTemplateHiddenOrSpent(card.id)) return false;
+      return true;
+    }
+    function sortBinderCardsUserFirst(cards) {
+      return (cards || []).slice().sort((a, b) => {
+        const aUser = isUserRegisteredCard(a) ? 1 : 0;
+        const bUser = isUserRegisteredCard(b) ? 1 : 0;
+        if (bUser !== aUser) return bUser - aUser;
+        const aOwned = getCardStatus(a.id) === "owned" || getCardStatus(a.id) === "trade" ? 1 : 0;
+        const bOwned = getCardStatus(b.id) === "owned" || getCardStatus(b.id) === "trade" ? 1 : 0;
+        if (bOwned !== aOwned) return bOwned - aOwned;
+        return String(a.name || "").localeCompare(String(b.name || ""), "ja");
+      });
+    }
     function getAlbumCards(albumId) {
       const album = ILLIT_CARD_ALBUMS.find(a => a.id === albumId);
       if (!album) return [];
@@ -21482,14 +21617,24 @@ window.buildAndDownloadCardPackZip = async function() {
       const statics = staticPackCards.filter(c => c.albumId === albumId);
       const adminCards = catalogCardsCache.filter(c => c.albumId === albumId);
       const customs = (userData.customCards || []).filter(c => c.albumId === albumId);
-      // 同じIDは1件だけ（優先: 定義 → 静的パック → 管理者登録 → カスタム）
+      // 同じIDは1件だけ。ユーザー実物をテンプレより優先（誤上書き防止のため新規は別IDで追加する）
       const byId = new Map();
+      const preferUser = (incoming, existing) => {
+        const inUser = isUserRegisteredCard(incoming);
+        const exUser = isUserRegisteredCard(existing);
+        if (inUser && !exUser) return incoming;
+        if (!inUser && exUser) return existing;
+        return existing;
+      };
       base.concat(statics).concat(adminCards).concat(customs).forEach(c => {
         if (!c || c.id == null || String(c.id) === "") return;
-        const cardId = String(c.id);
-        if (!byId.has(cardId)) byId.set(cardId, c);
+        const annotated = annotateCardImageSource(c);
+        if (!shouldIncludeCardInBinder(annotated)) return;
+        const cardId = String(annotated.id);
+        if (!byId.has(cardId)) byId.set(cardId, annotated);
+        else byId.set(cardId, preferUser(annotated, byId.get(cardId)));
       });
-      return Array.from(byId.values());
+      return sortBinderCardsUserFirst(Array.from(byId.values()));
     }
     function cardBelongsToGroup(card, selectedGroup) {
       const raw = String(card?.kpopGroup || card?.group || card?.groupId || card?.groupName || "").trim();
@@ -21507,10 +21652,18 @@ window.buildAndDownloadCardPackZip = async function() {
         ...(userData.customCards || []).filter(card => cardBelongsToGroup(card, selectedGroup))
       );
       const unique = new Map();
-      cards.forEach(card => {
-        if (card && card.id != null && !unique.has(String(card.id))) unique.set(String(card.id), card);
+      cards.forEach((card) => {
+        if (!card || card.id == null) return;
+        const annotated = annotateCardImageSource(card);
+        if (!shouldIncludeCardInBinder(annotated)) return;
+        const id = String(annotated.id);
+        if (!unique.has(id)) unique.set(id, annotated);
+        else {
+          const prev = unique.get(id);
+          unique.set(id, isUserRegisteredCard(annotated) && !isUserRegisteredCard(prev) ? annotated : prev);
+        }
       });
-      return Array.from(unique.values());
+      return sortBinderCardsUserFirst(Array.from(unique.values()));
     }
     window.getAlbumCards = getAlbumCards;
     window.getMyCardsForGroup = getCardsForGroup;
@@ -21592,7 +21745,12 @@ window.buildAndDownloadCardPackZip = async function() {
       renderMyCardsList();
 
       try {
-        await Promise.all([ensureCardPhotosLoaded(myCardsAlbum), ensureCatalogCardsLoaded(), ensureCustomCardPhotosLoaded()]);
+        await Promise.all([
+          ensureCardPhotosLoaded(myCardsAlbum),
+          ensureCatalogCardsLoaded(),
+          ensureCustomCardPhotosLoaded(),
+          ensureTemplateStatusLoaded()
+        ]);
       } catch (e) {
         console.warn("mycards load:", e);
         showToast("トレカ情報の一部を読み込めませんでした", "error");
@@ -21860,6 +22018,7 @@ window.buildAndDownloadCardPackZip = async function() {
       const displayName = (userData.myCardDetails || {})[c.id]?.name || c.name;
       const pocketClass = isOwned ? "is-owned" : (isWant ? "is-want" : (isTrade ? "is-trade" : "is-missing"));
       const owner = isUserRegisteredCard(c) ? getCardOwnerMeta(c) : null;
+      const isTemplate = isTemplatePlaceholderCard(c);
       const ownerBadge = owner
         ? (owner.photo
           ? `<span class="binder-owner-avatar" title="${escapeHtml(owner.name || "登録ユーザー")}"><img src="${escapeHtml(owner.photo)}" alt="" loading="lazy" decoding="async" onerror="this.parentElement.classList.add('is-fallback');this.remove()"></span>`
@@ -21872,9 +22031,10 @@ window.buildAndDownloadCardPackZip = async function() {
       const countPill = isOwned && count >= 2
         ? `<span class="binder-count-pill">×${count}</span>`
         : (isOwned ? `<span class="binder-count-pill" style="background:rgba(16,185,129,.9)">✓</span>` : (isWant ? `<span class="binder-count-pill" style="background:rgba(236,72,153,.9)">欲</span>` : (isTrade ? `<span class="binder-count-pill" style="background:rgba(59,130,246,.9)">譲</span>` : `<span class="binder-count-pill" style="background:rgba(0,0,0,.4)">未</span>`)));
-      return `<button type="button" data-card-id="${escapeHtml(String(c.id))}" data-my-toreca-id="${escapeHtml(String(c.id))}" class="binder-pocket ${pocketClass}${owner ? " has-owner" : ""}${myCardsMultiSelect ? " is-selectable" : ""}${isSelected ? " is-selected" : ""}" style="cursor:pointer" aria-pressed="${isSelected ? "true" : "false"}" aria-label="${escapeHtml(displayName)}">
+      return `<button type="button" data-card-id="${escapeHtml(String(c.id))}" data-my-toreca-id="${escapeHtml(String(c.id))}" class="binder-pocket ${pocketClass}${owner ? " has-owner" : ""}${isTemplate ? " is-template" : " is-user-photo"}${myCardsMultiSelect ? " is-selectable" : ""}${isSelected ? " is-selected" : ""}" style="cursor:pointer" aria-pressed="${isSelected ? "true" : "false"}" aria-label="${escapeHtml(displayName)}">
         ${myCardsMultiSelect ? `<span class="binder-select-box" aria-hidden="true">${isSelected ? "✓" : ""}</span>` : ""}
         ${isListing ? `<span class="binder-listing-tag">出品中</span>` : ""}
+        ${isTemplate ? `<span class="binder-template-tag">仮</span>` : ""}
         ${imgHtml}
         ${countPill}
         ${watching ? `<span class="binder-watch-dot">🔔</span>` : ""}
@@ -22129,6 +22289,24 @@ window.buildAndDownloadCardPackZip = async function() {
       const listingCardIds = getMyListingCardIds();
       if (myCardsFilterMissingOnly) cards = cards.filter(c => getCardStatus(c.id) !== "owned");
       if (myCardsFilterListingOnly) cards = cards.filter(c => listingCardIds.has(c.id));
+
+      // グループ+メンバーにユーザー実物が1枚以上ある場合、テンプレ仮写真は折りたたみ（非表示）
+      // ※アルバム名一致だけでは消さない（封入 vs 店舗特典の誤判定防止）
+      const userMemberKeys = new Set();
+      cards.forEach((card) => {
+        if (!isUserRegisteredCard(card)) return;
+        const groupId = window.normalizeKpopGroup?.(card.kpopGroup || card.groupId || myCardsGroup) || myCardsGroup;
+        const memberId = normalizeMemberKey(card.member || card.memberId || "");
+        if (memberId) userMemberKeys.add(`${groupId}\t${memberId}`);
+      });
+      cards = cards.filter((card) => {
+        if (!isTemplatePlaceholderCard(card)) return true;
+        const groupId = window.normalizeKpopGroup?.(card.kpopGroup || card.groupId || myCardsGroup) || myCardsGroup;
+        const memberId = normalizeMemberKey(card.member || card.memberId || "");
+        if (memberId && userMemberKeys.has(`${groupId}\t${memberId}`)) return false;
+        return true;
+      });
+      cards = sortBinderCardsUserFirst(cards);
       return { cards, listingCardIds, selectedItunesAlbum };
     }
       
@@ -22443,6 +22621,12 @@ window.buildAndDownloadCardPackZip = async function() {
           </button>
 
           ${detailEditing ? "" : `
+            ${isTemplatePlaceholderCard(card) ? `
+              <button type="button" onclick="window.openAddCustomCardForTemplateUpgrade && window.openAddCustomCardForTemplateUpgrade('${escapeHtml(String(card.id))}')" class="w-full py-2.5 rounded-xl bg-pink-50 text-pink-800 border border-pink-200 font-bold text-xs hover:bg-pink-100 transition">
+                📸 実物写真に更新
+              </button>
+              <p class="text-[10px] text-gray-500 leading-relaxed px-0.5">この仮写真だけをピンポイントで実物に差し替えます。グループ名・アルバム名の一致だけでは他のバリエーションを消しません。</p>
+            ` : ""}
             <button type="button" onclick="searchCardByIdFromDetail('${escapeHtml(card.id)}')" class="w-full py-2.5 rounded-xl bg-teal-50 text-teal-700 border border-teal-200 font-bold text-xs hover:bg-teal-100 transition">
               🔍 このトレカの現在の出品を探す
             </button>
@@ -23046,6 +23230,7 @@ window.buildAndDownloadCardPackZip = async function() {
           kpopGroup: window.normalizeKpopGroup?.(raw.kpopGroup || raw.groupId || raw.group) || String(raw.kpopGroup || ""),
           photoUrl,
           custom: !!(raw.custom || String(id).startsWith("custom_")),
+          imageSource: "user",
           sourceType: raw.sourceType || "user",
           claimable: raw.claimable !== false && !!id && !String(id).startsWith("listing_") && !String(id).startsWith("photo_")
         });
@@ -23662,8 +23847,10 @@ window.buildAndDownloadCardPackZip = async function() {
       })();
       return pendingCustomCardImagePromise;
     };
-    window.openAddCustomCard = function() {
+    window.openAddCustomCard = function(options = {}) {
       customCardImageRequestId++;
+      const opts = options && typeof options === "object" ? options : {};
+      pendingTargetTemplateId = String(opts.targetTemplateId || "").trim();
       const groupSel = document.getElementById("add-card-kpop-group");
       if (groupSel) {
         groupSel.innerHTML = window.getKpopGroupOptionsHtml?.(myCardsGroup) || '<option value="ILLIT">ILLIT</option>';
@@ -23689,7 +23876,9 @@ window.buildAndDownloadCardPackZip = async function() {
       pendingCustomCardImageQueue = [];
       pendingCustomCardQueueIndex = 0;
       renderAddCardImageQueueStrip();
-      document.getElementById("add-card-image-status").textContent = "まず画像を選んでください。画像検索の候補を確認してから登録します。";
+      document.getElementById("add-card-image-status").textContent = pendingTargetTemplateId
+        ? "この仮写真を実物写真に更新します。画像を選んでください（他のテンプレは消しません）。"
+        : "まず画像を選んでください。画像検索の候補を確認してから登録します。";
       window.setAiScanBusy?.(false);
       const newPanel = document.getElementById("add-card-new-panel");
       if (newPanel) {
@@ -23712,11 +23901,65 @@ window.buildAndDownloadCardPackZip = async function() {
         } catch (_) {}
       }
       // Prefetch user-registered photos so similar search is ready after the first upload
-      Promise.resolve(typeof ensureCustomCardPhotosLoaded === "function" ? ensureCustomCardPhotosLoaded() : null).catch(() => {});
+      Promise.all([
+        typeof ensureCustomCardPhotosLoaded === "function" ? ensureCustomCardPhotosLoaded() : Promise.resolve(),
+        ensureTemplateStatusLoaded()
+      ]).catch(() => {});
       // Focus the image picker path: no metadata-first suggestions on open
       setTimeout(() => {
         try { document.getElementById("add-card-image")?.focus?.(); } catch (_) {}
       }, 0);
+    };
+    window.openAddCustomCardForTemplateUpgrade = function(templateId) {
+      const targetTemplateId = String(templateId || "").trim();
+      if (!targetTemplateId) {
+        showToast("更新する仮写真を指定できませんでした", "error");
+        return;
+      }
+      if (!currentUser) {
+        showToast("実物写真の登録にはログインが必要です", "error");
+        return;
+      }
+      try { closeCardDetailModal?.(); } catch (_) {}
+      const found = typeof findCardById === "function" ? findCardById(targetTemplateId) : null;
+      const template = found?.card || null;
+      window.openAddCustomCard({ targetTemplateId });
+      if (!template) return;
+      try {
+        const groupId = window.normalizeKpopGroup?.(template.kpopGroup || template.groupId) || myCardsGroup;
+        const groupSel = document.getElementById("add-card-kpop-group");
+        if (groupSel && groupId) {
+          if (![...groupSel.options].some((opt) => opt.value === groupId)) {
+            groupSel.insertAdjacentHTML("beforeend", `<option value="${escapeHtml(groupId)}">${escapeHtml(groupId)}</option>`);
+          }
+          groupSel.value = groupId;
+          window.updateCustomCardMembers?.(groupId);
+          try { window.refreshAddCardItunesAlbums?.(groupId); } catch (_) {}
+        }
+        const albumSelect = document.getElementById("add-card-album");
+        const albumId = String(template.albumId || "");
+        if (albumSelect && albumId) {
+          if (![...albumSelect.options].some((opt) => opt.value === albumId)) {
+            albumSelect.insertAdjacentHTML(
+              "beforeend",
+              `<option value="${escapeHtml(albumId)}">${escapeHtml(template.albumName || albumId)}</option>`
+            );
+          }
+          albumSelect.value = albumId;
+        }
+        const categorySel = document.getElementById("add-card-category");
+        if (categorySel) {
+          const cat = normalizeCategoryKey(template.category || inferCardCategory?.(template) || "other");
+          if ([...categorySel.options].some((opt) => opt.value === cat)) categorySel.value = cat;
+        }
+        const memberInput = document.getElementById("add-card-member");
+        if (memberInput) memberInput.value = String(template.member || "");
+        const nameInput = document.getElementById("add-card-name");
+        if (nameInput) nameInput.value = String(template.name || "");
+        unlockAddCardNewDetails?.({ skipSuggestions: true });
+      } catch (error) {
+        console.warn("template upgrade prefills skipped:", error);
+      }
     };
     window.openAddCustomCardFromItunesAlbum = function() {
       window.openAddCustomCard();
@@ -23730,6 +23973,7 @@ window.buildAndDownloadCardPackZip = async function() {
       pendingCustomCardImageQueue = [];
       pendingCustomCardQueueIndex = 0;
       pendingCustomCardImagePromise = Promise.resolve("");
+      pendingTargetTemplateId = "";
       renderAddCardImageQueueStrip();
       resetAddCardSimilarGate();
     };
@@ -23789,6 +24033,8 @@ window.buildAndDownloadCardPackZip = async function() {
         albumId,
         category
       });
+      // 安全ルール: 名前一致でのテンプレ上書き・削除は禁止。常に imageSource:"user" の新規カードとして追加する。
+      const targetTemplateId = String(pendingTargetTemplateId || "").trim();
       const id = "custom_" + Date.now() + "_" + Math.random().toString(36).slice(2, 8);
       const itunesAlbum = window.getItunesAlbumSelection?.("add-card")?.album || window.__selectedItunesAlbum || null;
       const albumName = itunesAlbum?.localAlbumName || itunesAlbum?.collectionName || "";
@@ -23808,6 +24054,8 @@ window.buildAndDownloadCardPackZip = async function() {
         groupId: kpopGroup,
         memberId: normalizeMemberKey(member),
         custom: true,
+        imageSource: "user",
+        ...(targetTemplateId ? { targetTemplateId, replacesTemplateId: targetTemplateId } : {}),
         ownerUid: currentUser.uid,
         ownerName: getMyDisplayName(),
         ownerPhoto: getMyProfilePhoto()
@@ -23822,7 +24070,9 @@ window.buildAndDownloadCardPackZip = async function() {
           member,
           series,
           category,
-          kpopGroup
+          kpopGroup,
+          imageSource: "user",
+          ...(targetTemplateId ? { targetTemplateId } : {})
         }
       };
       const photoRef = doc(db, "users", currentUser.uid, "myCardPhotos", id);
@@ -23838,10 +24088,23 @@ window.buildAndDownloadCardPackZip = async function() {
         customCardPhotosLoadedUid = currentUser.uid;
         myCardsAlbum = kpopGroup === "ILLIT" ? albumId : "other";
         myCardsGroup = kpopGroup;
+        // ピンポイント更新時のみ、指定テンプレ1枚を spent にする（名前一致の一括消去はしない）
+        if (targetTemplateId) {
+          await markTemplateStatus(targetTemplateId, {
+            spent: true,
+            hidden: false,
+            replacedBy: id,
+            replacedByUid: currentUser.uid,
+            reason: "pinpoint-upgrade"
+          });
+          pendingTargetTemplateId = "";
+        }
         const remain = pendingCustomCardImageQueue.length - pendingCustomCardQueueIndex - 1;
         const toastMsg = remain > 0
           ? `登録しました（残り${remain}枚）`
-          : (status === "owned" && ownedCount > 1 ? `トレカを登録しました（×${ownedCount}）` : "トレカを登録しました");
+          : (targetTemplateId
+            ? "実物写真を追加し、指定の仮写真を非表示にしました"
+            : (status === "owned" && ownedCount > 1 ? `トレカを登録しました（×${ownedCount}）` : "トレカを登録しました"));
         await advanceAddCardImageQueueAfterSave(toastMsg);
       } catch (error) {
         console.error("カスタムトレカの保存に失敗しました:", error);

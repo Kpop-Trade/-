@@ -1652,6 +1652,36 @@ service cloud.firestore {
       allow write: if isAdmin();
     }
 
+    // テンプレ仮写真の spent/hidden（ピンポイント更新・管理画面の非表示）
+    match /templateStatus/{templateId} {
+      allow read: if true;
+      allow create, update: if isSignedIn()
+        && isNotSuspended()
+        && templateId is string
+        && templateId.size() > 0
+        && templateId.size() <= 120
+        && request.resource.data.keys().hasOnly([
+          'spent', 'hidden', 'replacedBy', 'replacedByUid', 'reason', 'updatedAt'
+        ])
+        && request.resource.data.spent is bool
+        && request.resource.data.hidden is bool
+        && request.resource.data.replacedBy is string
+        && request.resource.data.replacedBy.size() <= 120
+        && request.resource.data.replacedByUid is string
+        && request.resource.data.replacedByUid.size() <= 128
+        && request.resource.data.reason is string
+        && request.resource.data.reason.size() <= 40
+        && request.resource.data.updatedAt is timestamp
+        && (
+          isAdmin()
+          || (
+            request.resource.data.replacedByUid == request.auth.uid
+            && request.resource.data.spent == true
+          )
+        );
+      allow delete: if isAdmin();
+    }
+
     match /cardPhotos/{id} {
       allow read: if true;
       allow write: if isAdmin();

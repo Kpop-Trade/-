@@ -259,6 +259,27 @@
     inset 0 0 0 1px rgba(120, 90, 60, 0.14),
     0 4px 10px rgba(0, 0, 0, 0.05);
 }
+.binder-pocket.is-template {
+  opacity: 0.78;
+  filter: saturate(0.92);
+}
+.binder-pocket.is-user-photo {
+  opacity: 1;
+}
+.binder-template-tag {
+  position: absolute;
+  top: 6px;
+  left: 6px;
+  z-index: 2;
+  border-radius: 999px;
+  background: rgba(55, 65, 81, 0.78);
+  color: #fff;
+  font-size: 9px;
+  font-weight: 800;
+  line-height: 1;
+  padding: 3px 5px;
+  pointer-events: none;
+}
 .mycards-multiselect-toggle {
   display: inline-flex;
   align-items: center;
