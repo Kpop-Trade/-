@@ -779,7 +779,6 @@ function postsEmptyHtml(msg, hint, extraClass = "") {
     let pendingExchangePostIndex = -1, pendingExchangeSubmission = null, exchangeImageUrls = [], submittingExchangeApply = false;
     let myCardsGroup = window.getKpopCatalogGroup?.() || window.getInitialKpopGroup?.() || "ILLIT";
     let myCardsAlbum = defaultMyCardsAlbum(myCardsGroup), myCardsMember = "ALL", myCardsTab = "own";
-    let myCardsFilterMissingOnly = false;
     let myCardsFilterListingOnly = false;
     let myCardsMultiSelect = false;
     let myCardsSelectedIds = new Set();
@@ -23593,11 +23592,8 @@ window.buildAndDownloadCardPackZip = async function() {
       }
     }
     window.toggleMyCardsFilter = function( whic ) {
-      if (whic === "missingOnly") myCardsFilterMissingOnly = !myCardsFilterMissingOnly;
       if (whic === "listingOnly") myCardsFilterListingOnly = !myCardsFilterListingOnly;
-      const miss = document.getElementById("mycards-filter-missing");
       const list = document.getElementById("mycards-filter-listing");
-      if (miss) miss.classList.toggle("is-on", !!myCardsFilterMissingOnly);
       if (list) list.classList.toggle("is-on", !!myCardsFilterListingOnly);
       resetMyCardsVisibleCount();
       renderMyCardsList();
@@ -23682,9 +23678,9 @@ window.buildAndDownloadCardPackZip = async function() {
       const imgHtml = photoSrc
         ? `<img src="${escapeHtml(photoSrc)}" data-my-toreca-id="${escapeHtml(String(c.id))}" loading="lazy" decoding="async" alt="${escapeHtml(displayName)}" width="110" height="170" style="filter:none;-webkit-filter:none;opacity:1;cursor:pointer;pointer-events:none" onerror="window.handleCardPhotoError && window.handleCardPhotoError(this)">`
         : `<div class="binder-fallback"><span>🃏</span><span>${escapeHtml(nameLabel || displayName || "")}</span></div>`;
-      const countPill = isOwned && count >= 2
-        ? `<span class="binder-count-pill">×${count}</span>`
-        : (isOwned ? `<span class="binder-count-pill" style="background:rgba(16,185,129,.9)">✓</span>` : (isWant ? `<span class="binder-count-pill" style="background:rgba(236,72,153,.9)">欲</span>` : (isTrade ? `<span class="binder-count-pill" style="background:rgba(59,130,246,.9)">譲</span>` : `<span class="binder-count-pill" style="background:rgba(0,0,0,.4)">未</span>`)));
+      const countPill = isOwned
+        ? (count >= 2 ? `<span class="binder-count-pill">×${count}</span>` : `<span class="binder-count-pill" style="background:rgba(16,185,129,.9)">✓</span>`)
+        : (isWant ? `<span class="binder-count-pill" style="background:rgba(236,72,153,.9)">欲</span>` : (isTrade ? `<span class="binder-count-pill" style="background:rgba(59,130,246,.9)">譲</span>` : ""));
       return `<button type="button" data-card-id="${escapeHtml(String(c.id))}" data-my-toreca-id="${escapeHtml(String(c.id))}" class="binder-pocket ${pocketClass}${owner ? " has-owner" : ""}${isTemplate ? " is-template" : " is-user-photo"}${myCardsMultiSelect ? " is-selectable" : ""}${isSelected ? " is-selected" : ""}" style="cursor:pointer" aria-pressed="${isSelected ? "true" : "false"}" aria-label="${escapeHtml(displayName)}">
         ${myCardsMultiSelect ? `<span class="binder-select-box" aria-hidden="true">${isSelected ? "✓" : ""}</span>` : ""}
         ${isListing ? `<span class="binder-listing-tag">出品中</span>` : ""}
@@ -23710,9 +23706,8 @@ window.buildAndDownloadCardPackZip = async function() {
           <span class="mycards-multiselect-count">${myCardsSelectedIds.size}枚選択中</span>
           <div class="mycards-multiselect-actions">
             <button type="button" onclick="window.applyMyCardsSelectionStatus('owned')">所持</button>
-            <button type="button" onclick="window.applyMyCardsSelectionStatus('want')">欲しい</button>
             <button type="button" onclick="window.applyMyCardsSelectionStatus('trade')">譲</button>
-            <button type="button" onclick="window.applyMyCardsSelectionStatus('none')">未所持</button>
+            <button type="button" onclick="window.applyMyCardsSelectionStatus('want')">欲しい</button>
             <button type="button" class="is-muted" onclick="window.clearMyCardsSelection()">解除</button>
           </div>
         </div>`;
@@ -23825,26 +23820,26 @@ window.buildAndDownloadCardPackZip = async function() {
       const pocketClass = isOwned ? "is-owned" : (isWant ? "is-want" : (isTrade ? "is-trade" : "is-missing"));
       pocket.className = `binder-pocket ${pocketClass}${pocket.classList.contains("has-owner") ? " has-owner" : ""}`;
       let pill = pocket.querySelector(".binder-count-pill");
-      if (!pill) {
+      if (!isOwned && !isWant && !isTrade) {
+        pill?.remove();
+        pill = null;
+      } else if (!pill) {
         pill = document.createElement("span");
         pill.className = "binder-count-pill";
         pocket.appendChild(pill);
       }
-      if (isOwned && count >= 2) {
+      if (pill && isOwned && count >= 2) {
         pill.textContent = `×${count}`;
         pill.removeAttribute("style");
-      } else if (isOwned) {
+      } else if (pill && isOwned) {
         pill.textContent = "✓";
         pill.style.background = "rgba(16,185,129,.9)";
-      } else if (isWant) {
+      } else if (pill && isWant) {
         pill.textContent = "欲";
         pill.style.background = "rgba(236,72,153,.9)";
-      } else if (isTrade) {
+      } else if (pill && isTrade) {
         pill.textContent = "譲";
         pill.style.background = "rgba(59,130,246,.9)";
-      } else {
-        pill.textContent = "未";
-        pill.style.background = "rgba(0,0,0,.4)";
       }
       let listingTag = pocket.querySelector(".binder-listing-tag");
       if (isListing && !listingTag) {
@@ -23893,7 +23888,7 @@ window.buildAndDownloadCardPackZip = async function() {
 
     // 所持トグル時: フィルタで消える場合のみ部分再描画、通常は1枚だけパッチ
     function refreshMyCardsAfterCardChange(cardId) {
-      if (myCardsFilterMissingOnly || myCardsFilterListingOnly || myCardsImageFilterIds) {
+      if (myCardsFilterListingOnly || myCardsImageFilterIds) {
         renderMyCardsList({ preserveLimit: true });
         return;
       }
@@ -23946,7 +23941,6 @@ window.buildAndDownloadCardPackZip = async function() {
       let cards = rateCards.slice();
       if (myCardsImageFilterIds) cards = cards.filter(c => myCardsImageFilterIds.has(c.id));
       const listingCardIds = getMyListingCardIds();
-      if (myCardsFilterMissingOnly) cards = cards.filter(c => getCardStatus(c.id) !== "owned");
       if (myCardsFilterListingOnly) cards = cards.filter(c => listingCardIds.has(c.id));
 
       // グループ+メンバーにユーザー実物が1枚以上ある場合、テンプレ仮写真は折りたたみ（非表示）
@@ -23998,9 +23992,7 @@ window.buildAndDownloadCardPackZip = async function() {
       const { cards, listingCardIds, selectedItunesAlbum } = collectMyCardsFilteredList();
       myCardsFilteredCache = cards;
 
-      const missBtn = document.getElementById("mycards-filter-missing");
       const listBtn = document.getElementById("mycards-filter-listing");
-      if (missBtn) missBtn.classList.toggle("is-on", !!myCardsFilterMissingOnly);
       if (listBtn) listBtn.classList.toggle("is-on", !!myCardsFilterListingOnly);
 
       if (cards.length === 0) {
@@ -24125,7 +24117,7 @@ window.buildAndDownloadCardPackZip = async function() {
       const st = profileContext?.readOnly
         ? (profileContext.card.status || "owned")
         : viewingOtherOwner ? (card.status || "") : getCardStatus(card.id);
-      const statusLabel = { owned: "所持", none: "未所持", want: "欲しい", trade: "譲" }[st] || "";
+      const statusLabel = { owned: "所持", want: "欲しい", trade: "譲" }[st] || "";
       const owner = targetOwnerUid || isUserRegisteredCard(card)
         ? getCardOwnerMeta(card, profileContext)
         : null;
@@ -24387,10 +24379,9 @@ window.buildAndDownloadCardPackZip = async function() {
           <div class="space-y-1.5">
             <div class="text-[11px] font-bold text-gray-600 px-0.5">所持ステータス</div>
             <div class="flex gap-1.5">
-              ${statusBtn("none", "未所持", "bg-gray-600 text-white border-gray-600")}
               ${statusBtn("owned", "✓ 所持", "bg-emerald-500 text-white border-emerald-500")}
-              ${statusBtn("want", "♥ 欲しい", "bg-pink-500 text-white border-pink-500")}
               ${statusBtn("trade", "⇄ 譲", "bg-blue-500 text-white border-blue-500")}
+              ${statusBtn("want", "♥ 欲しい", "bg-pink-500 text-white border-pink-500")}
             </div>
           </div>
 
@@ -25079,7 +25070,7 @@ window.buildAndDownloadCardPackZip = async function() {
     window.generateTradeWantShareImage = async function() {
       try {
         const dataUrl = await buildTradeWantShareCanvas();
-        if (!dataUrl) { showToast("生成できるカードがありません", "info"); return; }
+        if (!dataUrl) { showToast("「譲」または「欲しい」に設定したトレカがありません", "info"); return; }
         revokeBinderShareObjectUrl();
         _binderShareDataUrl = dataUrl;
         _binderShareBlob = null;
@@ -25170,9 +25161,9 @@ window.buildAndDownloadCardPackZip = async function() {
           ...card,
           name: (userData.myCardDetails || {})[card.id]?.name || card.name
         };
-        if (status === "want" || (myCardsGroup === "ILLIT" && status === "none")) {
+        if (status === "want") {
           wants.push({ card: displayCard, album, photo });
-        } else if (status === "trade" || (status === "owned" && count >= 2)) {
+        } else if (status === "trade") {
           gives.push({ card: displayCard, album, photo, count });
         }
       });
@@ -25378,7 +25369,7 @@ window.buildAndDownloadCardPackZip = async function() {
     };
     window.cycleCardStatus = async function(cardId) {
       if (!currentUser) return;
-      const order = ["none", "owned", "want", "trade"];
+      const order = ["owned", "trade", "want"];
       const cur = getCardStatus(cardId);
       const next = order[(order.indexOf(cur) + 1) % order.length];
       const map = { ...(userData.myCards || {}) };
@@ -26681,6 +26672,7 @@ window.buildAndDownloadCardPackZip = async function() {
       let totalAll = 0;
       let totalOwned = 0;
       let totalWant = 0;
+      let totalTrade = 0;
       const albumStats = [];
 
       ILLIT_CARD_ALBUMS.forEach(alb => {
@@ -26689,17 +26681,20 @@ window.buildAndDownloadCardPackZip = async function() {
         if (total === 0) return;
         let owned = 0;
         let want = 0;
+        let trade = 0;
         cards.forEach(c => {
           const st = getCardStatus(c.id);
           if (st === "owned") owned++;
           else if (st === "want") want++;
+          else if (st === "trade") trade++;
         });
         totalAll += total;
         totalOwned += owned;
         totalWant += want;
+        totalTrade += trade;
         const pct = total > 0 ? Math.round((owned / total) * 100) : 0;
         const wantPct = total > 0 ? Math.round((want / total) * 100) : 0;
-        albumStats.push({ id: alb.id, name: alb.name, total, owned, want, pct, wantPct });
+        albumStats.push({ id: alb.id, name: alb.name, total, owned, want, trade, pct, wantPct });
       });
 
       if (totalAll === 0) {
@@ -26765,12 +26760,12 @@ window.buildAndDownloadCardPackZip = async function() {
                 '<span class="font-extrabold text-gray-900">' + totalOwned + ' <span class="text-[10px] font-normal text-gray-500">/ ' + totalAll + '枚</span></span>' +
               '</div>' +
               '<div class="flex items-center justify-between">' +
-                '<span class="flex items-center gap-1.5 text-gray-700 font-bold"><span class="w-2.5 h-2.5 rounded-full bg-blue-400 inline-block"></span>求 (Want)</span>' +
+                '<span class="flex items-center gap-1.5 text-gray-700 font-bold"><span class="w-2.5 h-2.5 rounded-full bg-blue-400 inline-block"></span>欲しい (Want)</span>' +
                 '<span class="font-bold text-blue-600">' + totalWant + '枚 <span class="text-[10px] font-normal text-gray-400">(' + overallWantPct + '%)</span></span>' +
               '</div>' +
               '<div class="flex items-center justify-between">' +
-                '<span class="flex items-center gap-1.5 text-gray-500"><span class="w-2.5 h-2.5 rounded-full bg-gray-200 inline-block"></span>未所持</span>' +
-                '<span class="text-gray-600 font-semibold">' + Math.max(0, totalAll - totalOwned - totalWant) + '枚</span>' +
+                '<span class="flex items-center gap-1.5 text-gray-700 font-bold"><span class="w-2.5 h-2.5 rounded-full bg-indigo-400 inline-block"></span>譲 (Trade)</span>' +
+                '<span class="font-bold text-indigo-600">' + totalTrade + '枚</span>' +
               '</div>' +
             '</div>' +
           '</div>' +

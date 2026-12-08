@@ -2465,7 +2465,6 @@ html.kp-ptr-pulling body {
         </div>
 
         <div class="binder-toolbar px-0.5">
-          <button type="button" id="mycards-filter-missing" class="binder-switch" onclick="toggleMyCardsFilter('missingOnly')" data-i18n="binder.missingOnly">未所持のみ</button>
           <button type="button" id="mycards-filter-listing" class="binder-switch" onclick="toggleMyCardsFilter('listingOnly')" data-i18n="binder.listingOnly">出品ありのみ</button>
         </div>
 
@@ -4416,7 +4415,7 @@ html.kp-ptr-pulling body {
   <script src="./js/itunes-albums.js?v=20261207-remove-h2h-0524-0526"></script>
   <script src="./js/listing-persist.js?v=20261208-listing-back-3d-v1"></script>
   <script src="./js/ai-support.js?v=20261207-mypage-no-emoji"></script>
-  <script type="module" src="./js/app-main.js?v=20261210-post-photo-carousel-v1-auth-i18n-v1"></script>
+  <script type="module" src="./js/app-main.js?v=20261210-post-photo-carousel-v1-auth-i18n-v1-trade-want-status-v1"></script>
   <script type="module" src="./js/guest-login-screen.js?v=20261208-auth-language-switcher-v1"></script>
 
   <div id="xlogin-help-modal" class="hidden fixed inset-0 z-[10040] modal-backdrop items-end sm:items-center justify-center p-3" style="padding-top: max(12px, env(safe-area-inset-top)); padding-bottom: max(12px, env(safe-area-inset-bottom));" onclick="if(event.target===this) closeGoogleLoginHelp()">
@@ -17100,7 +17099,7 @@ function getAiCardVectors() {
         <h3 class="font-bold text-base text-gray-900">譲・求リスト画像</h3>
         <button type="button" onclick="closeBinderShareModal()" class="w-8 h-8 rounded-full bg-white/80 text-gray-600 font-bold">✕</button>
       </div>
-      <p class="text-[11px] text-gray-500">未所持＝求、2枚以上＝譲 で自動生成します（透かし付き公開画像を使用）。</p>
+      <p class="text-[11px] text-gray-500">「譲」または「欲しい」に設定したトレカのみを自動生成します（透かし付き公開画像を使用）。</p>
       <div class="rounded-2xl overflow-hidden border border-white bg-black/5">
         <img id="binder-share-preview" alt="譲・求リスト" class="w-full h-auto block">
       </div>
