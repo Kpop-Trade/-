@@ -9663,7 +9663,15 @@ window.renderHomeThemeSections = function(entries, cardHtmlById) {
       const front = fronts[photoIndex] || "";
       const back = backs[photoIndex] || "";
       if (!front || typeof window.openCard3DView !== "function") return;
-      window.openCard3DView({ frontImage: front, backImage: back, title: "プレビュー" });
+      const post = (currentDetailId && allPosts.find((item) => item && item.id === currentDetailId)) || {};
+      window.openCard3DView({
+        frontImage: front,
+        backImage: back,
+        title: post.give || "プレビュー",
+        group: post.kpopGroup || "",
+        member: post.member || "",
+        album: post.albumName || ""
+      });
     };
     window.viewPhoto = function(kind, i) { const arr = kind === "room" ? roomPhotos : detailPhotos; if (isJpegData(arr[i])) { document.getElementById("image-viewer-img").src = arr[i]; document.getElementById("image-viewer").classList.remove("hidden"); } };
     async function loadDetailPhotos(p, index) {
@@ -9681,9 +9689,7 @@ window.renderHomeThemeSections = function(entries, cardHtmlById) {
         const backs = photoBackCache[p.id] || {};
         const shots = list.map((src, i) => {
           const lazyAttrs = i === 0 ? 'loading="eager" decoding="async"' : 'loading="lazy" decoding="async"';
-          const backBtn = backs[i]
-            ? `<button type="button" class="detail-photo-3d-btn" onclick="event.stopPropagation();window.openDetailPhoto3D&&window.openDetailPhoto3D(${i})">裏返す / 空中3D</button>`
-            : "";
+          const backBtn = `<button type="button" class="detail-photo-3d-btn" onclick="event.stopPropagation();window.openDetailPhoto3D&&window.openDetailPhoto3D(${i})">${backs[i] ? "裏返す / 空中3D" : "空中3D"}</button>`;
           if (i === 0 && boxes.length > 1) {
             const hits = boxes.map((b, bi) => {
               const sold = b.state === "sold";
