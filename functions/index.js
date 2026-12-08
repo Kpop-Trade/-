@@ -3052,6 +3052,422 @@ exports.getPublicProfileStats = onCall(async (request) => {
   };
 });
 
+const ownedRankingResultCache = { expiresAt: 0, overall: [], byGroup: new Map(), groups: [] };
+
+function ownedRankingGroupKey(value) {
+  return String(value || "")
+    .normalize("NFKC")
+    .trim()
+    .toLocaleLowerCase("ja-JP")
+    .replace(/[\s\p{P}\p{S}]+/gu, "");
+}
+
+function ownedRankingCount(value) {
+  if (typeof value === "number") return Number.isFinite(value) && value > 0 ? Math.floor(value) : 0;
+  if (typeof value === "boolean") return value ? 1 : 0;
+  if (typeof value === "string") {
+    const text = value.trim().toLowerCase();
+    if (["owned", "trade", "持っている", "所持", "譲"].includes(text)) return 1;
+    const numeric = Number(text);
+    return Number.isFinite(numeric) && numeric > 0 ? Math.floor(numeric) : 0;
+  }
+  if (!value || typeof value !== "object") return 0;
+  const status = String(value.status || value.value || value.state || "").trim().toLowerCase();
+  if (["want", "none", "missing", "unowned", "未所持", "欲しい"].includes(status)) return 0;
+  const count = [value.count, value.qty, value.quantity, value.ownedCount, value.copies, value.value]
+    .map(Number)
+    .find((number) => Number.isFinite(number) && number > 0);
+  if (["owned", "trade", "持っている", "所持", "譲"].includes(status) || value.owned === true) {
+    return Math.max(1, Math.floor(count || 1));
+  }
+  return count ? Math.floor(count) : 0;
+}
+
+function ownedRankingCardId(value, fallback = "") {
+  if (typeof value === "string" || typeof value === "number") return String(value).trim() || fallback;
+  if (!value || typeof value !== "object") return fallback;
+  return String(value.id || value.cardId || value.catalogId || value.catalogCardId || value.sourceId || fallback).trim();
+}
+
+function ownedRankingGroupName(value) {
+  if (typeof value === "number") return "";
+  if (typeof value === "string") return value.trim();
+  if (!value || typeof value !== "object") return "";
+  return String(value.kpopGroup || value.group || value.groupName || value.groupId || "").trim();
+}
+
+exports.getOwnedCardRankings = onCall({
+  cors: true,
+  timeoutSeconds: 120,
+  memory: "1GiB",
+  maxInstances: 4,
+  concurrency: 1
+}, async (request) => {
+  const requestedGroup = typeof request.data?.group === "string" ? request.data.group.trim().slice(0, 80) : "";
+  const requestedGroupKey = ownedRankingGroupKey(requestedGroup);
+  const now = Date.now();
+  const cachedGroupAvailable = !requestedGroupKey || ownedRankingResultCache.byGroup.has(requestedGroupKey);
+  if (request.data?.force !== true && cachedGroupAvailable && ownedRankingResultCache.expiresAt > now) {
+    const cachedRows = requestedGroupKey
+      ? ownedRankingResultCache.byGroup.get(requestedGroupKey) || []
+      : ownedRankingResultCache.overall;
+    return { rows: cachedRows.slice(0, 100), groups: ownedRankingResultCache.groups, cached: true };
+  }
+
+  const hints = new Map();
+  const hintedGroups = new Map();
+  const rawHints = Array.isArray(request.data?.catalogHints) ? request.data.catalogHints : [];
+  rawHints.slice(0, 15000).forEach((hint) => {
+    const id = ownedRankingCardId(hint);
+    if (!id || id.includes("/") || !hint || typeof hint !== "object") return;
+    const group = ownedRankingGroupName(hint);
+    hints.set(id, {
+      kpopGroup: group,
+      imageSource: String(hint.imageSource || "").toLowerCase(),
+      staticPack: hint.staticPack === true,
+      admin: hint.admin === true,
+      custom: hint.custom === true,
+      source: String(hint.source || ""),
+      ownerUid: String(hint.ownerUid || ""),
+      createdBy: String(hint.createdBy || ""),
+      systemSeed: hint.systemSeed === true,
+      isSystemSeed: hint.isSystemSeed === true,
+      virtualTemplate: hint.virtualTemplate === true,
+      templateOnly: hint.templateOnly === true
+    });
+    if (group) hintedGroups.set(ownedRankingGroupKey(group), group);
+  });
+
+  const byUid = new Map();
+  const knownGroups = new Map(hintedGroups);
+  const groupAliases = new Map();
+  const rememberGroup = (name) => {
+    const label = String(name || "").trim();
+    const key = ownedRankingGroupKey(label);
+    if (!key) return;
+    knownGroups.set(key, label);
+    if (!groupAliases.has(key)) groupAliases.set(key, new Set());
+    groupAliases.get(key).add(label);
+  };
+  hintedGroups.forEach((name) => rememberGroup(name));
+  if (requestedGroup && requestedGroupKey) rememberGroup(requestedGroup);
+  const ensureUser = (uid) => {
+    const id = String(uid || "").trim();
+    if (!id) return null;
+    if (!byUid.has(id)) {
+      byUid.set(id, {
+        uid: id,
+        profile: {},
+        cards: new Map(),
+        cachedTotal: 0,
+        cachedByGroup: new Map(),
+        groupEntryCounts: new Map()
+      });
+    }
+    return byUid.get(id);
+  };
+  const mergeProfile = (target, raw = {}) => {
+    const profile = raw.profile && typeof raw.profile === "object" ? raw.profile : {};
+    target.profile = {
+      displayName: target.profile.displayName || String(
+        profile.nickname || profile.displayName || raw.displayName || raw.nickname || ""
+      ).trim().slice(0, 80),
+      photoURL: target.profile.photoURL || String(
+        profile.photoURL || profile.photoUrl || profile.avatarUrl || raw.photoURL || raw.photoUrl || ""
+      ).slice(0, 2000),
+      public: target.profile.public !== false && raw.public !== false && raw.collectionPublic !== false
+    };
+  };
+  const addGroupCache = (target, rawMap) => {
+    if (!rawMap || typeof rawMap !== "object" || Array.isArray(rawMap)) return;
+    const countsInMap = new Map();
+    Object.entries(rawMap).forEach(([name, value]) => {
+      const key = ownedRankingGroupKey(name);
+      if (!key) return;
+      const count = ownedRankingCount(value);
+      if (count <= 0) return;
+      const displayName = typeof value === "object" ? ownedRankingGroupName(value) || name : name;
+      rememberGroup(displayName);
+      countsInMap.set(key, (countsInMap.get(key) || 0) + count);
+    });
+    countsInMap.forEach((count, key) => {
+      target.cachedByGroup.set(key, Math.max(target.cachedByGroup.get(key) || 0, count));
+    });
+  };
+  const addCachedTotals = (target, raw = {}) => {
+    ["ownedCount", "totalOwnedCount", "ownedCardsCount", "myCardsCount", "myCardCount", "photocardCount", "photocardsCount", "ownedPhotocardCount", "cardCount", "collectionCount"]
+      .forEach((field) => {
+        const count = ownedRankingCount(raw[field]);
+        if (count > 0) target.cachedTotal = Math.max(target.cachedTotal, count);
+      });
+    ["ownedByGroup", "ownedCardsByGroup", "groupOwnedCounts", "collectionByGroup", "photocardCountsByGroup", "ownedCountByGroup", "ownedCardCountsByGroup", "myCardsByGroup", "groupCardCounts", "collectionCountsByGroup"]
+      .forEach((field) => addGroupCache(target, raw[field]));
+    if (Array.isArray(raw.rankedGroups)) {
+      raw.rankedGroups.forEach((group) => {
+        const name = String(group || "").trim();
+        if (name) rememberGroup(name);
+      });
+    }
+  };
+  const addCard = (target, id, raw, detail = {}, custom = {}, inheritedGroup = "") => {
+    const cardId = String(id || "").trim();
+    const count = ownedRankingCount(raw);
+    if (!cardId || !count) return;
+    const previous = target.cards.get(cardId) || { count: 0, detail: {}, custom: {}, record: {}, group: "" };
+    const rawObject = raw && typeof raw === "object" ? raw : {};
+    const nextDetail = detail && typeof detail === "object" ? detail : {};
+    const nextCustom = custom && typeof custom === "object" ? custom : {};
+    const group = ownedRankingGroupName(rawObject) || ownedRankingGroupName(nextDetail)
+      || ownedRankingGroupName(nextCustom) || inheritedGroup || previous.group;
+    if (group) rememberGroup(group);
+    target.cards.set(cardId, {
+      count: Math.max(previous.count, count),
+      detail: Object.keys(previous.detail).length ? previous.detail : nextDetail,
+      custom: Object.keys(previous.custom).length ? previous.custom : nextCustom,
+      record: Object.keys(previous.record).length ? previous.record : rawObject,
+      group: previous.group || group
+    });
+  };
+  const cardLike = (value) => value && typeof value === "object" && !Array.isArray(value)
+    && ["status", "value", "state", "count", "qty", "quantity", "owned", "imageSource", "personalPhoto", "member", "kpopGroup"]
+      .some((key) => Object.prototype.hasOwnProperty.call(value, key));
+  const assumeOwnedLegacyEntry = (value) => {
+    if (!value || typeof value !== "object" || Array.isArray(value) || ownedRankingCount(value) > 0) return value;
+    const status = String(value.status || value.value || value.state || "").trim().toLowerCase();
+    if (["want", "none", "missing", "unowned", "未所持", "欲しい"].includes(status) || value.owned === false) return value;
+    return { ...value, status: "owned" };
+  };
+  const walkLegacyCards = (target, value, sourceName, detailMap = {}, customMap = new Map(), inheritedGroup = "", depth = 0) => {
+    if (depth > 5 || value == null) return;
+    if (Array.isArray(value)) {
+      value.forEach((entry, index) => {
+        if (typeof entry === "string" || typeof entry === "number") {
+          addCard(target, String(entry), { status: "owned" }, detailMap[String(entry)], customMap.get(String(entry)), inheritedGroup);
+          return;
+        }
+        const id = ownedRankingCardId(entry);
+        if (id) {
+          const ownedEntry = assumeOwnedLegacyEntry(entry);
+          addCard(target, id, ownedEntry, detailMap[id] || entry.details, customMap.get(id) || entry.customCard, inheritedGroup);
+        } else {
+          walkLegacyCards(target, entry, `${sourceName}:${index}`, detailMap, customMap, inheritedGroup, depth + 1);
+        }
+      });
+      return;
+    }
+    if (typeof value !== "object") return;
+    const ownId = ownedRankingCardId(value);
+    if (ownId) {
+      addCard(target, ownId, value, detailMap[ownId] || value.details, customMap.get(ownId) || value.customCard, inheritedGroup);
+      return;
+    }
+    Object.entries(value).forEach(([key, entry]) => {
+      if (["updatedAt", "createdAt", "imageUrl", "photoUrl", "profile", "displayName", "photoURL"].includes(key)) return;
+      const groupKey = ownedRankingGroupKey(key);
+      const nextGroup = knownGroups.has(groupKey) ? knownGroups.get(groupKey) : inheritedGroup;
+      if (entry == null || typeof entry !== "object" || cardLike(entry)) {
+        const ownedEntry = assumeOwnedLegacyEntry(entry);
+        addCard(target, key, ownedEntry, detailMap[key] || entry?.details, customMap.get(key) || entry?.customCard, nextGroup);
+      } else {
+        walkLegacyCards(target, entry, `${sourceName}:${key}`, detailMap, customMap, nextGroup, depth + 1);
+      }
+    });
+  };
+  const customMapFor = (customCards) => new Map(
+    (Array.isArray(customCards) ? customCards : [])
+      .filter((card) => card && card.id != null)
+      .map((card) => [String(card.id), card])
+  );
+
+  const [usersSnapshot, cardDocsSnapshot, rankingSnapshot, publicSnapshot] = await Promise.all([
+    db.collection("users").select(
+      "profile", "displayName", "nickname", "photoURL", "photoUrl", "avatarUrl", "collectionPublic",
+      "myCards", "myCardDetails", "customCards", "ownedCards", "photocards", "collection",
+      "ownedCount", "totalOwnedCount", "ownedCardsCount", "myCardsCount", "myCardCount", "photocardCount", "photocardsCount", "ownedPhotocardCount", "cardCount", "collectionCount",
+      "ownedByGroup", "ownedCardsByGroup", "groupOwnedCounts", "collectionByGroup", "photocardCountsByGroup", "ownedCountByGroup", "ownedCardCountsByGroup", "myCardsByGroup", "groupCardCounts", "collectionCountsByGroup", "rankedGroups"
+    ).get(),
+    db.collectionGroup("myCards").select("id", "status", "value", "count", "details", "customCard", "imageUrl", "photoUrl", "image", "backImageUrl").get(),
+    db.collection("collectionRankings").select("uid", "displayName", "photoURL", "public", "ownedCount", "ownedByGroup", "rankedGroups").get(),
+    db.collection("publicCollections").select("uid", "public", "ownedCount", "cards").get()
+  ]);
+
+  usersSnapshot.forEach((docSnap) => {
+    const raw = docSnap.data() || {};
+    const target = ensureUser(docSnap.id);
+    mergeProfile(target, raw);
+    addCachedTotals(target, raw);
+    const details = raw.myCardDetails && typeof raw.myCardDetails === "object" ? raw.myCardDetails : {};
+    const customMap = customMapFor(raw.customCards);
+    ["myCards", "ownedCards", "photocards", "collection"].forEach((field) => {
+      walkLegacyCards(target, raw[field], field, details, customMap);
+    });
+  });
+  cardDocsSnapshot.forEach((docSnap) => {
+    const segments = docSnap.ref.path.split("/");
+    if (segments.length !== 4 || segments[0] !== "users" || segments[2] !== "myCards") return;
+    const target = ensureUser(segments[1]);
+    const raw = docSnap.data() || {};
+    addCard(target, raw.id || docSnap.id, raw, raw.details, raw.customCard);
+  });
+  rankingSnapshot.forEach((docSnap) => {
+    const raw = docSnap.data() || {};
+    const target = ensureUser(raw.uid || docSnap.id);
+    mergeProfile(target, raw);
+    addCachedTotals(target, raw);
+  });
+  publicSnapshot.forEach((docSnap) => {
+    const raw = docSnap.data() || {};
+    const target = ensureUser(raw.uid || docSnap.id);
+    mergeProfile(target, raw);
+    addCachedTotals(target, raw);
+    walkLegacyCards(target, raw.cards, `public:${docSnap.id}`);
+  });
+
+  const cardIds = new Set();
+  byUid.forEach((target) => target.cards.forEach((_, id) => cardIds.add(id)));
+  const catalogMeta = new Map(hints);
+  const cardIdList = [...cardIds].filter((id) => !id.includes("/")).slice(0, 30000);
+  for (let start = 0; start < cardIdList.length; start += 250) {
+    const refs = cardIdList.slice(start, start + 250).map((id) => db.collection("cardCatalog").doc(id));
+    try {
+      const docs = await db.getAll(...refs);
+      docs.forEach((docSnap) => {
+        if (!docSnap.exists) return;
+        const raw = docSnap.data() || {};
+        const hinted = catalogMeta.get(docSnap.id) || {};
+        catalogMeta.set(docSnap.id, {
+          kpopGroup: ownedRankingGroupName(raw) || hinted.kpopGroup || "",
+          imageSource: String(raw.imageSource || hinted.imageSource || "").toLowerCase(),
+          staticPack: raw.staticPack === true || hinted.staticPack === true,
+          admin: raw.admin === true || hinted.admin === true,
+          custom: raw.custom === true || hinted.custom === true,
+          source: String(raw.source || hinted.source || ""),
+          ownerUid: String(raw.ownerUid || hinted.ownerUid || ""),
+          createdBy: String(raw.createdBy || hinted.createdBy || ""),
+          systemSeed: raw.systemSeed === true || hinted.systemSeed === true,
+          isSystemSeed: raw.isSystemSeed === true || hinted.isSystemSeed === true,
+          virtualTemplate: raw.virtualTemplate === true || hinted.virtualTemplate === true,
+          templateOnly: raw.templateOnly === true || hinted.templateOnly === true
+        });
+      });
+    } catch (error) {
+      console.warn("ranking catalog metadata lookup skipped:", error?.code || error);
+      break;
+    }
+  }
+
+  catalogMeta.forEach((meta) => {
+    const name = ownedRankingGroupName(meta);
+    if (name) rememberGroup(name);
+  });
+
+  const groupsToRead = new Map(knownGroups);
+  if (requestedGroup && requestedGroupKey) groupsToRead.set(requestedGroupKey, requestedGroup);
+  const requestedGroupAliases = [...new Set([requestedGroup, ...(groupAliases.get(requestedGroupKey) || [])].filter(Boolean))];
+  const groupsToFetch = requestedGroupKey
+    ? [[requestedGroupKey, requestedGroupAliases]]
+    : [...groupsToRead.entries()].slice(0, 100);
+  await Promise.all(groupsToFetch.map(async ([groupKey, groupNames]) => {
+    const names = Array.isArray(groupNames)
+      ? groupNames
+      : [...new Set([groupNames, ...(groupAliases.get(groupKey) || [])].filter(Boolean))];
+    const docIds = [...new Set(names.flatMap((groupName) => {
+      const normalized = String(groupName || "").normalize("NFKC").trim();
+      const canonical = ownedRankingGroupKey(normalized);
+      const legacy = normalized.replace(/[\/#?\[\]]/g, "_").slice(0, 80);
+      return [normalized, normalized.toLowerCase(), canonical, legacy];
+    }).concat(groupKey).map((id) => String(id || "").replace(/[\/]/g, "_").slice(0, 80)).filter(Boolean))];
+    const snapshots = await Promise.all(docIds.map((id) =>
+      db.collection("collectionGroupRankings").doc(id).collection("entries").get().catch(() => null)
+    ));
+    snapshots.filter(Boolean).forEach((snapshot) => snapshot.forEach((docSnap) => {
+      const raw = docSnap.data() || {};
+      const target = ensureUser(raw.uid || docSnap.id);
+      mergeProfile(target, raw);
+      const count = ownedRankingCount(raw.ownedCount);
+      if (count > 0) target.groupEntryCounts.set(groupKey, (target.groupEntryCounts.get(groupKey) || 0) + count);
+    }));
+  }));
+
+  const overall = [];
+  const byGroup = new Map();
+  byUid.forEach((target) => {
+    let computedTotal = 0;
+    let excludedTemplatesTotal = 0;
+    const computedByGroup = new Map();
+    const excludedTemplatesByGroup = new Map();
+    target.cards.forEach((card, id) => {
+      const meta = catalogMeta.get(id) || {};
+      const personalPhoto = card.detail?.personalPhoto === true || card.detail?.imageSource === "user"
+        || card.record?.personalPhoto === true;
+      const userRecordSource = String(card.detail?.imageSource || card.custom?.imageSource || card.record?.imageSource || "").toLowerCase();
+      const explicitSource = String(userRecordSource || meta.imageSource || "").toLowerCase();
+      const virtualSeed = card.detail?.systemSeed === true || card.detail?.isSystemSeed === true
+        || card.detail?.virtualTemplate === true || card.detail?.templateOnly === true
+        || card.record?.systemSeed === true || card.record?.isSystemSeed === true
+        || card.record?.virtualTemplate === true || card.record?.templateOnly === true
+        || meta.systemSeed || meta.isSystemSeed || meta.virtualTemplate || meta.templateOnly;
+      const isUserCard = personalPhoto || explicitSource === "user" || card.record?.custom === true
+        || card.record?.source === "binder-export" || meta.custom === true
+        || meta.source === "binder-export"
+        || ((!meta.admin && !virtualSeed) && (!!meta.ownerUid || !!meta.createdBy));
+      const hasCanonicalStaticCard = meta.staticPack === true || card.record?.staticPack === true;
+      const isTemplate = !isUserCard && explicitSource !== "user" && (
+        userRecordSource === "template" && !hasCanonicalStaticCard
+        || virtualSeed
+        || ((meta.admin || card.record?.admin === true) && !hasCanonicalStaticCard)
+        || (meta.imageSource === "template" && !hasCanonicalStaticCard)
+      );
+      const group = card.group || ownedRankingGroupName(meta);
+      const key = ownedRankingGroupKey(group);
+      if (isTemplate) {
+        excludedTemplatesTotal += card.count;
+        if (key) excludedTemplatesByGroup.set(key, (excludedTemplatesByGroup.get(key) || 0) + card.count);
+        return;
+      }
+      computedTotal += card.count;
+      if (key) computedByGroup.set(key, (computedByGroup.get(key) || 0) + card.count);
+    });
+    const cachedGroupKeys = new Set([...target.cachedByGroup.keys(), ...target.groupEntryCounts.keys()]);
+    const cachedGroupTotal = [...cachedGroupKeys].reduce((sum, key) => {
+      const count = target.cachedByGroup.get(key) || target.groupEntryCounts.get(key) || 0;
+      return sum + Math.max(0, count - (excludedTemplatesByGroup.get(key) || 0));
+    }, 0);
+    const cachedTotal = Math.max(0, target.cachedTotal - excludedTemplatesTotal);
+    const overallCount = Math.max(computedTotal, cachedGroupTotal, cachedTotal);
+    const profile = target.profile || {};
+    const row = {
+      uid: target.uid,
+      displayName: String(profile.displayName || `ユーザー ${target.uid.slice(0, 6)}`).slice(0, 80),
+      photoURL: String(profile.photoURL || ""),
+      ownedCount: overallCount,
+      public: profile.public !== false
+    };
+    if (overallCount > 0) overall.push(row);
+    for (const [groupKey, groupName] of groupsToRead.entries()) {
+      const count = Math.max(
+        computedByGroup.get(groupKey) || 0,
+        Math.max(0, (target.cachedByGroup.get(groupKey) || target.groupEntryCounts.get(groupKey) || 0)
+          - (excludedTemplatesByGroup.get(groupKey) || 0))
+      );
+      if (count <= 0) continue;
+      if (!byGroup.has(groupKey)) byGroup.set(groupKey, []);
+      byGroup.get(groupKey).push({ ...row, ownedCount: count, group: groupName });
+    }
+  });
+  const sortRows = (rows) => rows.sort((a, b) => b.ownedCount - a.ownedCount
+    || String(a.displayName || "").localeCompare(String(b.displayName || ""), "ja")
+    || a.uid.localeCompare(b.uid)).slice(0, 100);
+  ownedRankingResultCache.overall = sortRows(overall);
+  ownedRankingResultCache.byGroup = new Map([...groupsToRead.keys()].map((key) => [key, sortRows(byGroup.get(key) || [])]));
+  ownedRankingResultCache.groups = [...new Set([...knownGroups.values()].filter(Boolean))].sort((a, b) => a.localeCompare(b, "ja")).slice(0, 500);
+  ownedRankingResultCache.expiresAt = Date.now() + 15000;
+  const rows = requestedGroupKey
+    ? ownedRankingResultCache.byGroup.get(requestedGroupKey) || []
+    : ownedRankingResultCache.overall;
+  return { rows: rows.slice(0, 100), groups: ownedRankingResultCache.groups, cached: false };
+});
+
 function isJpegDataUrl(value) {
   return typeof value === "string"
     && /^data:image\/(?:jpeg|jpg);base64,[A-Za-z0-9+/=\s]+$/i.test(value)
