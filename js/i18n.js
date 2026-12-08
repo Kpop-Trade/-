@@ -340,7 +340,7 @@
     const memberLabel = canonicalMemberLabel(text);
     if (memberLabel) return memberLabel;
     let out = String(text || "");
-    if (!out) return out;
+    if (!out || currentLang === "ja") return out;
     for (let i = 0; i < DEMOTE_PAIRS.length; i++) {
       const pair = DEMOTE_PAIRS[i];
       out = replacePhrase(out, pair.from, pair.to);
@@ -370,6 +370,14 @@
     if (memberLabel) return memberLabel;
     if (DICT[raw] && DICT[raw][currentLang] != null) return DICT[raw][currentLang];
     const trimmed = raw.trim();
+    if (currentLang === "ja") {
+      const backLabel = trimmed.match(/^(←\s*)?Back$/);
+      if (backLabel) {
+        const lead = raw.match(/^\s*/)[0];
+        const trail = raw.match(/\s*$/)[0];
+        return lead + (backLabel[1] || "") + DICT["common.back"].ja + trail;
+      }
+    }
     const entry = PHRASES[trimmed] || PHRASE_BY_ANY.get(trimmed) || PHRASE_BY_ANY.get(raw);
     if (entry && entry[currentLang] != null) {
       if (raw !== trimmed) {
