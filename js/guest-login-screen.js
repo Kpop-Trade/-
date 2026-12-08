@@ -48,6 +48,13 @@ function ensureStyle() {
       margin: 8px 0 28px;
       text-align: center;
     }
+    #guest-login-screen .gl-language-switcher {
+      display: flex;
+      justify-content: flex-end;
+      width: 100%;
+      max-width: 400px;
+      margin-bottom: 12px;
+    }
     #guest-login-screen .gl-logo img {
       width: 72px;
       height: 72px;
@@ -193,7 +200,11 @@ const GOOGLE_ICON = `
 
 function ensureScreen() {
   ensureStyle();
-  if (document.getElementById("guest-login-screen")) return;
+  const existingScreen = document.getElementById("guest-login-screen");
+  if (existingScreen) {
+    ensureAuthLanguageSwitchers(existingScreen);
+    return;
+  }
   const root = document.createElement("div");
   root.id = "guest-login-screen";
   root.hidden = true;
@@ -201,31 +212,40 @@ function ensureScreen() {
   root.setAttribute("aria-modal", "true");
   root.setAttribute("aria-labelledby", "guest-login-title");
   root.innerHTML = `
+    <div class="gl-language-switcher"><div id="guest-login-language-switcher"></div></div>
     <div class="gl-logo">
       <img src="./icon-192.png?v=3" alt="" width="72" height="72">
       <h1 id="guest-login-title" class="gl-word">MyBias</h1>
     </div>
     <div class="gl-card">
-      <p class="gl-lead">アカウントをお持ちでない方はこちら</p>
-      <button type="button" class="gl-register" id="guest-login-register">新規会員登録</button>
-      <div class="gl-divider">アカウントをお持ちの方</div>
+      <p class="gl-lead" data-i18n="auth.guestLead">アカウントをお持ちでない方はこちら</p>
+      <button type="button" class="gl-register" id="guest-login-register" data-i18n="auth.registerMember">新規会員登録</button>
+      <div class="gl-divider" data-i18n="auth.existingAccount">アカウントをお持ちの方</div>
       <button type="button" class="gl-google" id="guest-login-google">
         ${GOOGLE_ICON}
-        <span>Googleでログイン</span>
+        <span data-i18n="auth.googleLogin">Googleでログイン</span>
       </button>
     </div>
-    <button type="button" class="gl-skip" id="guest-login-skip">スキップして見る</button>
+    <button type="button" class="gl-skip" id="guest-login-skip" data-i18n="auth.skip">スキップして見る</button>
     <div class="gl-legal">
-      <button type="button" id="guest-legal-terms">利用規約</button>
-      <button type="button" id="guest-legal-privacy">プライバシーポリシー</button>
+      <button type="button" id="guest-legal-terms" data-i18n="auth.terms">利用規約</button>
+      <button type="button" id="guest-legal-privacy" data-i18n="auth.privacy">プライバシーポリシー</button>
     </div>
   `;
   document.body.appendChild(root);
+  ensureAuthLanguageSwitchers(root);
   document.getElementById("guest-login-register").addEventListener("click", startRegister);
   document.getElementById("guest-login-google").addEventListener("click", startExistingLogin);
   document.getElementById("guest-login-skip").addEventListener("click", skipScreen);
   document.getElementById("guest-legal-terms").addEventListener("click", () => window.openTerms?.(true));
   document.getElementById("guest-legal-privacy").addEventListener("click", () => window.openPrivacy?.());
+}
+
+function ensureAuthLanguageSwitchers(screen) {
+  const ensureSwitcher = window.MyBiasI18n?.ensureSwitcher;
+  if (typeof ensureSwitcher !== "function") return;
+  ensureSwitcher(screen?.querySelector("#guest-login-language-switcher"), "mypage");
+  ensureSwitcher(document.getElementById("xlogin-language-switcher"), "mypage");
 }
 
 function dismissSplash() {

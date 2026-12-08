@@ -29,6 +29,43 @@
     "common.translateFail": { ja: "翻訳できませんでした。あとでもう一度お試しください。", en: "Couldn't translate. Please try again later.", ko: "번역할 수 없습니다. 잠시 후 다시 시도해 주세요." },
     "common.language": { ja: "言語", en: "Language", ko: "언어" },
 
+    "auth.guestLead": { ja: "アカウントをお持ちでない方はこちら", en: "Create an account to get started", ko: "계정을 만들고 시작하세요" },
+    "auth.registerMember": { ja: "新規会員登録", en: "Create account", ko: "회원가입" },
+    "auth.existingAccount": { ja: "アカウントをお持ちの方", en: "Already have an account?", ko: "이미 계정이 있으신가요?" },
+    "auth.googleLogin": { ja: "Googleでログイン", en: "Continue with Google", ko: "Google로 로그인" },
+    "auth.skip": { ja: "スキップして見る", en: "Continue as guest", ko: "게스트로 둘러보기" },
+    "auth.terms": { ja: "利用規約", en: "Terms of Use", ko: "이용약관" },
+    "auth.privacy": { ja: "プライバシーポリシー", en: "Privacy Policy", ko: "개인정보처리방침" },
+    "auth.browserTitle": { ja: "ブラウザに移動してください", en: "Open this page in your browser", ko: "브라우저에서 이 페이지를 여세요" },
+    "auth.browserLead": { ja: "iPhoneはSafari、AndroidはGoogle（Chrome）で開き直してください。", en: "On iPhone, reopen this page in Safari. On Android, use Google Chrome.", ko: "iPhone에서는 Safari로, Android에서는 Google Chrome으로 다시 열어 주세요." },
+    "auth.copyUrl": { ja: "URLをコピー", en: "Copy URL", ko: "URL 복사" },
+    "auth.emailLoginPrompt": { ja: "このままメールアドレスで登録・ログインする", en: "Continue with email", ko: "이메일로 계속하기" },
+    "auth.emailPlaceholder": { ja: "メールアドレス", en: "Email address", ko: "이메일 주소" },
+    "auth.passwordPlaceholder": { ja: "パスワード（6文字以上）", en: "Password (at least 6 characters)", ko: "비밀번호 (6자 이상)" },
+    "auth.register": { ja: "新規登録", en: "Sign up", ko: "가입하기" },
+    "auth.loginDifferentMethodTitle": { ja: "ログイン方法が違います", en: "Use a different sign-in method", ko: "다른 로그인 방법을 사용하세요" },
+    "auth.loginDifferentMethodLead": { ja: "このメールアドレスは別の方法ですでに登録されています。以前使った方法で入るか、下のメールアドレスでログインしてください。", en: "This email is already registered with another method. Use the method you used before, or log in with your email below.", ko: "이 이메일은 다른 방법으로 이미 등록되어 있습니다. 이전에 사용한 방법으로 로그인하거나 아래에서 이메일로 로그인하세요." },
+    "auth.popupBlockedTitle": { ja: "Googleログインを完了できませんでした", en: "Google sign-in couldn't be completed", ko: "Google 로그인을 완료할 수 없습니다" },
+    "auth.popupBlockedLead": { ja: "ポップアップがブロックされたため、Googleの画面を開けませんでした。Safariで開き直すか、下のメールアドレスで登録・ログインしてください。", en: "A pop-up blocker prevented Google sign-in. Reopen this page in Safari, or sign up or log in with email below.", ko: "팝업이 차단되어 Google 화면을 열 수 없습니다. Safari에서 다시 열거나 아래에서 이메일로 가입 또는 로그인하세요." },
+    "auth.openGoogleTitle": { ja: "Googleで開いてください", en: "Open this page in Google Chrome", ko: "Google Chrome에서 열어 주세요" },
+    "auth.openGoogleLead": { ja: "Xの画面右上の「⋯」から「Chromeで開く」または「ブラウザで開く」を選んで、Google（Chrome）に移動してください。", en: "In X, tap ⋯ in the upper-right corner, choose “Open in Chrome” or “Open in browser,” then continue in Google Chrome.", ko: "X 화면 오른쪽 위의 ⋯를 누르고 'Chrome에서 열기' 또는 '브라우저에서 열기'를 선택해 Google Chrome으로 이동하세요." },
+    "auth.openSafariTitle": { ja: "Safariで開いてください", en: "Open this page in Safari", ko: "Safari에서 열어 주세요" },
+    "auth.openSafariLead": { ja: "Xの画面右下のコンパスマーク（または「…」メニュー）から「Safariで開く」を選んで、Safariに移動してください。", en: "In X, tap the compass icon at the lower-right (or the … menu), choose “Open in Safari,” then continue in Safari.", ko: "X 화면 오른쪽 아래의 나침반 아이콘(또는 … 메뉴)에서 'Safari에서 열기'를 선택해 Safari로 이동하세요." },
+    "auth.googleLoginFailedLead": { ja: "このブラウザではGoogleログインが正常に動作しませんでした。Safariで開き直すか、下のメールアドレスで登録・ログインしてください。", en: "Google sign-in didn't work in this browser. Reopen this page in Safari, or sign up or log in with email below.", ko: "이 브라우저에서 Google 로그인이 작동하지 않았습니다. Safari에서 다시 열거나 아래에서 이메일로 가입 또는 로그인하세요." },
+    "auth.urlCopiedSafari": { ja: "コピーしました。Safariのアドレスバーに貼り付けて開いてください", en: "Copied. Paste the URL in Safari's address bar to open it.", ko: "복사했습니다. Safari 주소 표시줄에 붙여넣어 여세요." },
+    "auth.urlCopiedChrome": { ja: "コピーしました。Google（Chrome）のアドレスバーに貼り付けて開いてください", en: "Copied. Paste the URL in Google Chrome's address bar to open it.", ko: "복사했습니다. Google Chrome 주소 표시줄에 붙여넣어 여세요." },
+    "auth.urlCopyFailed": { ja: "コピーできませんでした。アドレスバーのURLを長押ししてコピーしてください。", en: "Couldn't copy. Press and hold the URL in the address bar to copy it.", ko: "복사할 수 없습니다. 주소 표시줄의 URL을 길게 눌러 복사하세요." },
+    "auth.emailAlreadyInUse": { ja: "このメールアドレスは登録済みです。下の「ログイン」を押してください。", en: "This email is already registered. Tap “Log in” below.", ko: "이 이메일은 이미 등록되어 있습니다. 아래의 '로그인'을 누르세요." },
+    "auth.invalidEmail": { ja: "メールアドレスの形式を確認してください。", en: "Check the email address format.", ko: "이메일 주소 형식을 확인하세요." },
+    "auth.weakPassword": { ja: "パスワードは6文字以上にしてください。", en: "Use a password with at least 6 characters.", ko: "비밀번호는 6자 이상이어야 합니다." },
+    "auth.userNotFound": { ja: "このメールアドレスは未登録です。上の「新規登録」を押してください。", en: "This email isn't registered. Tap “Sign up” above.", ko: "이 이메일은 등록되어 있지 않습니다. 위의 '가입하기'를 누르세요." },
+    "auth.wrongCredentials": { ja: "メールアドレスかパスワードが違います。", en: "The email address or password is incorrect.", ko: "이메일 주소 또는 비밀번호가 올바르지 않습니다." },
+    "auth.tooManyRequests": { ja: "試行が多すぎます。しばらくしてからお試しください。", en: "Too many attempts. Please try again later.", ko: "시도 횟수가 너무 많습니다. 잠시 후 다시 시도하세요." },
+    "auth.emailAuthUnavailable": { ja: "メールでの登録は現在使えません。SafariからGoogleログインをお試しください。", en: "Email sign-up is unavailable right now. Try signing in with Google from Safari.", ko: "현재 이메일 가입을 사용할 수 없습니다. Safari에서 Google 로그인을 시도하세요." },
+    "auth.networkError": { ja: "通信できませんでした。電波のよい場所でもう一度お試しください。", en: "Couldn't connect. Please try again with a better connection.", ko: "연결할 수 없습니다. 네트워크 상태가 좋은 곳에서 다시 시도하세요." },
+    "auth.genericError": { ja: "登録・ログインできませんでした。入力内容を確認してもう一度お試しください。", en: "Couldn't sign up or log in. Check your details and try again.", ko: "가입 또는 로그인할 수 없습니다. 입력 내용을 확인하고 다시 시도하세요." },
+    "auth.emailRequired": { ja: "メールアドレスを入力してください。", en: "Enter your email address.", ko: "이메일 주소를 입력하세요." },
+
     "term.photocardTrade": { ja: "トレカ交換", en: "Photocard Trade", ko: "포카 교환" },
     "term.wtsWtb": { ja: "譲渡・買取", en: "WTS / WTB", ko: "양도·구매" },
     "term.groupOrder": { ja: "共同購入 (Auto-GO)", en: "Group Order (Auto-GO)", ko: "공동구매 (Auto-GO)" },
@@ -457,6 +494,11 @@
     ).join("");
   }
 
+  function ensureSwitcher(host, variant) {
+    if (!host) return;
+    renderSwitcher(host, variant || "mypage");
+  }
+
   function ensureSwitchers() {
     // Language settings live on My Page only (not home header).
     document.getElementById("i18n-switcher-header")?.remove();
@@ -677,6 +719,7 @@
     getLanguage: () => currentLang,
     applyI18n,
     localizeDom,
+    ensureSwitcher,
     translateText,
     ensureTranslateUi,
     bindUgcText,

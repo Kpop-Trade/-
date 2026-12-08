@@ -5889,32 +5889,32 @@ window.triggerHeartPop = function(button) {
       const joined = code + " " + message;
       if (code === "auth/account-exists-with-different-credential") {
         return {
-          title: "ログイン方法が違います",
-          lead: "このメールアドレスは別の方法ですでに登録されています。以前使った方法で入るか、下のメールアドレスでログインしてください。"
+          titleKey: "auth.loginDifferentMethodTitle",
+          leadKey: "auth.loginDifferentMethodLead"
         };
       }
       if (code === "auth/popup-blocked") {
         return {
-          title: "Googleログインを完了できませんでした",
-          lead: "ポップアップがブロックされたため、Googleの画面を開けませんでした。Safariで開き直すか、下のメールアドレスで登録・ログインしてください。"
+          titleKey: "auth.popupBlockedTitle",
+          leadKey: "auth.popupBlockedLead"
         };
       }
       if (isInAppBrowser() || /disallowed_useragent/i.test(joined)) {
         const android = /Android/i.test(String(navigator.userAgent || ""));
         if (android) {
           return {
-            title: "Googleで開いてください",
-            lead: "Xの画面右上の「⋯」から「Chromeで開く」または「ブラウザで開く」を選んで、Google（Chrome）に移動してください。"
+            titleKey: "auth.openGoogleTitle",
+            leadKey: "auth.openGoogleLead"
           };
         }
         return {
-          title: "Safariで開いてください",
-          lead: "Xの画面右下のコンパスマーク（または「…」メニュー）から「Safariで開く」を選んで、Safariに移動してください。"
+          titleKey: "auth.openSafariTitle",
+          leadKey: "auth.openSafariLead"
         };
       }
       return {
-        title: "Googleログインを完了できませんでした",
-        lead: "このブラウザではGoogleログインが正常に動作しませんでした。Safariで開き直すか、下のメールアドレスで登録・ログインしてください。"
+        titleKey: "auth.popupBlockedTitle",
+        leadKey: "auth.googleLoginFailedLead"
       };
     }
 
@@ -5947,6 +5947,17 @@ window.triggerHeartPop = function(button) {
       if (modal) modal.classList.add("hidden");
     };
 
+    function setI18nText(element, key) {
+      if (!element) return;
+      if (!key) {
+        element.removeAttribute("data-i18n");
+        element.textContent = "";
+        return;
+      }
+      element.setAttribute("data-i18n", key);
+      element.textContent = typeof window.t === "function" ? window.t(key) : key;
+    }
+
     window.openGoogleLoginHelp = function(error) {
       const modal = document.getElementById("xlogin-help-modal");
       if (!modal) return;
@@ -5955,10 +5966,10 @@ window.triggerHeartPop = function(button) {
       const lead = document.getElementById("xlogin-help-lead");
       const status = document.getElementById("xlogin-copy-status");
       const emailError = document.getElementById("xlogin-email-error");
-      if (title) title.textContent = copy.title;
-      if (lead) lead.textContent = copy.lead;
-      if (status) status.textContent = "";
-      if (emailError) emailError.textContent = "";
+      setI18nText(title, copy.titleKey);
+      setI18nText(lead, copy.leadKey);
+      setI18nText(status, "");
+      setI18nText(emailError, "");
       modal.classList.remove("hidden");
     };
 
@@ -5996,10 +6007,9 @@ window.triggerHeartPop = function(button) {
       }
       if (status) {
         if (copied) {
-          const browserName = /Android/i.test(String(navigator.userAgent || "")) ? "Google（Chrome）" : "Safari";
-          status.textContent = "コピーしました。" + browserName + "のアドレスバーに貼り付けて開いてください";
+          setI18nText(status, /Android/i.test(String(navigator.userAgent || "")) ? "auth.urlCopiedChrome" : "auth.urlCopiedSafari");
         } else {
-          status.textContent = "コピーできませんでした。アドレスバーのURLを長押ししてコピーしてください。";
+          setI18nText(status, "auth.urlCopyFailed");
         }
       }
     };
@@ -6013,17 +6023,17 @@ window.triggerHeartPop = function(button) {
       if (email) email.focus();
     };
 
-    function emailAuthErrorText(error) {
+    function emailAuthErrorKey(error) {
       const code = error && error.code ? String(error.code) : "";
-      if (code === "auth/email-already-in-use") return "このメールアドレスは登録済みです。下の「ログイン」を押してください。";
-      if (code === "auth/invalid-email") return "メールアドレスの形式を確認してください。";
-      if (code === "auth/weak-password") return "パスワードは6文字以上にしてください。";
-      if (code === "auth/user-not-found") return "このメールアドレスは未登録です。上の「新規登録」を押してください。";
-      if (code === "auth/wrong-password" || code === "auth/invalid-credential") return "メールアドレスかパスワードが違います。";
-      if (code === "auth/too-many-requests") return "試行が多すぎます。しばらくしてからお試しください。";
-      if (code === "auth/operation-not-allowed") return "メールでの登録は現在使えません。SafariからGoogleログインをお試しください。";
-      if (code === "auth/network-request-failed") return "通信できませんでした。電波のよい場所でもう一度お試しください。";
-      return "登録・ログインできませんでした。入力内容を確認してもう一度お試しください。";
+      if (code === "auth/email-already-in-use") return "auth.emailAlreadyInUse";
+      if (code === "auth/invalid-email") return "auth.invalidEmail";
+      if (code === "auth/weak-password") return "auth.weakPassword";
+      if (code === "auth/user-not-found") return "auth.userNotFound";
+      if (code === "auth/wrong-password" || code === "auth/invalid-credential") return "auth.wrongCredentials";
+      if (code === "auth/too-many-requests") return "auth.tooManyRequests";
+      if (code === "auth/operation-not-allowed") return "auth.emailAuthUnavailable";
+      if (code === "auth/network-request-failed") return "auth.networkError";
+      return "auth.genericError";
     }
 
     window.submitEmailAuth = function(mode) {
@@ -6032,14 +6042,14 @@ window.triggerHeartPop = function(button) {
       const errorBox = document.getElementById("xlogin-email-error");
       const email = emailInput ? String(emailInput.value || "").trim() : "";
       const password = passwordInput ? String(passwordInput.value || "") : "";
-      if (errorBox) errorBox.textContent = "";
+      setI18nText(errorBox, "");
       if (!email || email.indexOf("@") < 1) {
-        if (errorBox) errorBox.textContent = "メールアドレスを入力してください。";
+        setI18nText(errorBox, "auth.emailRequired");
         if (emailInput) emailInput.focus();
         return;
       }
       if (!password || password.length < 6) {
-        if (errorBox) errorBox.textContent = "パスワードは6文字以上にしてください。";
+        setI18nText(errorBox, "auth.weakPassword");
         if (passwordInput) passwordInput.focus();
         return;
       }
@@ -6055,7 +6065,7 @@ window.triggerHeartPop = function(button) {
           window.closeGoogleLoginHelp();
           if (typeof showToast === "function") showToast("ログインしました", "success");
         } catch (error) {
-          if (errorBox) errorBox.textContent = emailAuthErrorText(error);
+          setI18nText(errorBox, emailAuthErrorKey(error));
         } finally {
           window.__emailAuthBusy = false;
         }
