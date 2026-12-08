@@ -308,6 +308,32 @@ function forceShowSingleGuideModal() {
 
   window.chooseSingleGuideFallback = function () {
     const mode = window.__singleGuideMode || singleMode || "post";
+    const options = singleModeOptions;
+    const onComplete = options.onComplete;
+    if (typeof onComplete === "function") {
+      const side = window.__singleGuideSide || "front";
+      const input = document.createElement("input");
+      input.type = "file";
+      input.accept = "image/*";
+      input.hidden = true;
+      input.addEventListener("change", async () => {
+        const file = input.files && input.files[0];
+        input.remove();
+        if (!file) return;
+        try {
+          await onComplete(file, { mode, side });
+        } catch (error) {
+          console.error("ガイド枠カメラのアルバム画像を処理できませんでした:", error);
+          window.showToast?.("画像を読み込めませんでした。別の画像を選んでください。", "error");
+        }
+      }, { once: true });
+      input.addEventListener("cancel", () => input.remove(), { once: true });
+      document.body.appendChild(input);
+      singleModeOptions = {};
+      forceCloseModal();
+      input.click();
+      return;
+    }
     const input = guideShotInputForMode(mode);
     if (!input) {
       showError("画像を選択できませんでした。画面を閉じて、もう一度お試しください。");
@@ -320,9 +346,20 @@ function forceShowSingleGuideModal() {
   };
 
   function dispatchGuideShotFile(file) {
+    const mode = window.__singleGuideMode || singleMode || "post";
+    const side = window.__singleGuideSide || "front";
+    const onComplete = singleModeOptions.onComplete;
+    if (typeof onComplete === "function") {
+      singleModeOptions = {};
+      forceCloseModal();
+      Promise.resolve().then(() => onComplete(file, { mode, side })).catch((error) => {
+        console.error("ガイド枠カメラの撮影画像を処理できませんでした:", error);
+        window.showToast?.("撮影した画像を読み込めませんでした。もう一度お試しください。", "error");
+      });
+      return;
+    }
     const dt = new DataTransfer();
     dt.items.add(file);
-    const mode = window.__singleGuideMode || singleMode || "post";
     const input = guideShotInputForMode(mode);
     singleModeOptions = {};
     forceCloseModal();

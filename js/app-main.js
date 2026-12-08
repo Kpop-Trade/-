@@ -7323,14 +7323,26 @@ window.login = function() { if (typeof window.loginWithGoogle === "function") re
     window.pickPostPhotoBack = function(index) {
       syncListingPostPhotos(liveListingPostPhotos());
       window.__postBackPhotoIndex = index;
+      if (typeof window.openSingleGuideCam === "function") {
+        Promise.resolve(window.openSingleGuideCam("post-back", {
+          side: "back",
+          onComplete: (file) => window.applyPostPhotoBack(file, index)
+        })).catch((error) => {
+          console.error("出品の裏面撮影を開始できませんでした:", error);
+          showToast("ガイド枠カメラを起動できませんでした", "error");
+        });
+        return;
+      }
       const input = ensurePostBackPhotoInput();
       input.value = "";
       input.click();
     };
-    window.applyPostPhotoBack = async function(inputEl) {
-      const index = Number(window.__postBackPhotoIndex);
-      const file = inputEl && inputEl.files && inputEl.files[0];
-      if (inputEl) inputEl.value = "";
+    window.applyPostPhotoBack = async function(inputOrFile, indexOverride) {
+      const index = Number.isInteger(Number(indexOverride)) ? Number(indexOverride) : Number(window.__postBackPhotoIndex);
+      const file = inputOrFile && inputOrFile.files
+        ? inputOrFile.files[0]
+        : inputOrFile;
+      if (inputOrFile && inputOrFile.files) inputOrFile.value = "";
       syncListingPostPhotos(liveListingPostPhotos());
       if (!file || !Number.isInteger(index) || !postPhotos[index]) return;
       try {
