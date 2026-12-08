@@ -33,7 +33,7 @@ function forceShowSingleGuideModal() {
 
   function resetFullSizeCameraLayout(element) {
     if (!element) return;
-    element.style.setProperty("position", "absolute", "important");
+    element.style.setProperty("z-index", "1", "important");
     element.style.setProperty("inset", "0", "important");
     element.style.setProperty("width", "100%", "important");
     element.style.setProperty("height", "100%", "important");

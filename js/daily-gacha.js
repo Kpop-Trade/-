@@ -264,7 +264,7 @@
 
   function renderBadges() {
     const markup = badgeMarkup();
-    ["daily-gacha-header-badges", "daily-gacha-mypage-badges"].forEach((id) => {
+    ["daily-gacha-mypage-badges"].forEach((id) => {
       const host = document.getElementById(id);
       if (!host) return;
       host.innerHTML = markup;
@@ -283,28 +283,84 @@
     if (modal && !modal.hidden) renderModal();
   }
 
-  async function loadState(token) {
-    if (!api || !uid) return;
-    const activeToken = token == null ? requestId : token;
-    const data = await api.getState();
-    if (activeToken !== requestId || !uid) return;
-    setState(data);
-    if (!state.claimed && typeof api.prepare === "function") {
-      const prepared = await api.prepare();
-      if (activeToken !== requestId || !uid) return;
-      if (prepared?.claimed) {
-        setState(prepared);
-        return;
-      }
-      state.pendingRarity = ["N", "R", "SR", "SSR", "UR"].includes(prepared?.pendingRarity)
-        ? prepared.pendingRarity
-        : "";
-      state.pendingPromoted = prepared?.pendingPromoted === true;
-      previewRarity = state.pendingRarity;
-      previewPromoted = state.pendingPromoted;
-      writeCache();
-      if (pointerStartX != null) applyRarityTeaser(previewRarity);
+  
+function pickClientDailyReward(cards) {
+  const table = [
+    { rarity: "N", points: 10, weight: 52, promotedFrom: null },
+    { rarity: "R", points: 30, weight: 28, promotedFrom: null },
+    { rarity: "SR", points: 80, weight: 13, promotedFrom: "R" },
+    { rarity: "SSR", points: 200, weight: 5.5, promotedFrom: "SR" },
+    { rarity: "UR", points: 500, weight: 1.5, promotedFrom: "SSR" }
+  ];
+  const total = table.reduce((a, b) => a + b.weight, 0);
+  let r = Math.random() * total;
+  let picked = table[0];
+  for (const row of table) {
+    if (r < row.weight) { picked = row; break; }
+    r -= row.weight;
+  }
+  const pool = Array.isArray(cards) && cards.length ? cards : [];
+  const card = pool.length ? pool[Math.floor(Math.random() * pool.length)] : {
+    id: "daily-" + currentDate(),
+    name: "限定コレクターズトレカ",
+    member: "SPECIAL",
+    albumName: "MYBIAS DAILY PACK",
+    group: "MYBIAS",
+    imageUrl: ""
+  };
+  const promoted = picked.promotedFrom && Math.random() < 0.35;
+  return {
+    today: currentDate(),
+    claimed: false,
+    rarity: picked.rarity,
+    points: picked.points,
+    pendingRarity: picked.rarity,
+    pendingPromoted: promoted,
+    initialRarity: promoted ? picked.promotedFrom : picked.rarity,
+    card
+  };
+}
+async function commitClientDailyPoints(pointsToAdd) {
+  try {
+    if (window.userData && typeof window.userData === "object") {
+      window.userData.points = Number(window.userData.points || 0) + Number(pointsToAdd || 0);
     }
+    if (typeof window.updatePointsDisplay === "function") {
+      window.updatePointsDisplay();
+    }
+    if (api && typeof api.addPoints === "function") {
+      await api.addPoints(pointsToAdd);
+      return;
+    }
+    const db = window.db || (window.firebase && window.firebase.firestore && window.firebase.firestore());
+    const authUser = window.auth?.currentUser || window.firebase?.auth?.().currentUser;
+    const targetUid = uid || authUser?.uid;
+    if (db && targetUid && typeof db.collection === "function") {
+      const fv = window.firebase?.firestore?.FieldValue;
+      await db.collection("users").doc(targetUid).set({
+        points: fv ? fv.increment(Number(pointsToAdd || 0)) : Number(window.userData?.points || pointsToAdd || 0),
+        lastDailyGachaDate: currentDate()
+      }, { merge: true });
+    }
+  } catch (e) {
+    console.warn("Points sync warning:", e);
+  }
+}
+
+async function loadState(token) {
+    if (!uid || token !== requestId) return;
+    const today = currentDate();
+    const cached = readCache(uid);
+    if (cached && cached.today === today && cached.claimed) {
+      setState(cached);
+      return;
+    }
+    const cards = api && typeof api.getCards === "function" ? await api.getCards().catch(() => []) : [];
+    if (token !== requestId) return;
+    const prepared = (cached && cached.today === today && !cached.claimed && cached.rarity)
+      ? cached
+      : pickClientDailyReward(cards);
+    setState(prepared);
   }
 
   function renderModal(errorText = "") {
@@ -446,40 +502,31 @@
   }
 
   async function revealPack() {
-    if (!uid || !api || opening || state?.claimed) return;
-    const claimUid = uid;
-    const token = ++requestId;
+    if (opening || !uid || (state && state.claimed)) return;
     opening = true;
-    const pack = document.querySelector("#daily-gacha-modal .dg-pack");
-    const trigger = document.querySelector("#daily-gacha-modal [data-dg-action='reveal']");
-    if (pack) pack.classList.add("dg-tearing");
+    const claimUid = uid;
+    const token = requestId;
+    const pack = document.getElementById("dg-pack");
+    const trigger = document.getElementById("dg-tear-trigger");
     if (trigger) trigger.disabled = true;
+    if (pack) pack.classList.add("dg-tearing");
     try {
-      if (!previewRarity && typeof api.prepare === "function") {
-        const prepared = await api.prepare();
-        if (claimUid !== uid || token !== requestId) return;
-        if (prepared?.claimed) {
-          setState(prepared);
-          return;
-        }
-        previewRarity = ["N", "R", "SR", "SSR", "UR"].includes(prepared?.pendingRarity)
-          ? prepared.pendingRarity
-          : "";
-        previewPromoted = prepared?.pendingPromoted === true;
-      }
+      const cards = api && typeof api.getCards === "function" ? await api.getCards().catch(() => []) : [];
+      const base = (state && !state.claimed && state.rarity) ? state : pickClientDailyReward(cards);
+      previewRarity = base.pendingRarity || base.rarity || "N";
+      previewPromoted = base.pendingPromoted === true;
       applyRarityTeaser(previewRarity, false);
-      const cards = typeof api.getCards === "function" ? await api.getCards() : [];
-      const result = await api.claim(Array.isArray(cards) ? cards : []);
+      const result = { ...base, today: currentDate(), claimed: true };
+      await commitClientDailyPoints(result.points);
       if (claimUid !== uid || token !== requestId) return;
       await playRevealSequence(result);
       if (claimUid !== uid || token !== requestId) return;
-      setState({ ...result, claimed: true });
+      setState(result);
     } catch (error) {
-      if (claimUid !== uid || token !== requestId) return;
       console.error("Daily gacha claim failed:", error);
       if (pack) pack.classList.remove("dg-tearing");
       if (trigger) trigger.disabled = false;
-      renderModal("開封できませんでした。通信状態をご確認のうえ、もう一度お試しください。");
+      renderModal("開封処理中にエラーが発生しました。もう一度お試しください。");
     } finally {
       if (token === requestId) opening = false;
     }
