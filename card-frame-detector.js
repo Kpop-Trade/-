@@ -61,6 +61,8 @@
     const vid = document.getElementById("single-guide-vid");
     const canvas = vid && ensureOverlay(vid);
     if (!canvas) return;
+    canvas.style.setProperty("display", "block", "important");
+    canvas.style.setProperty("visibility", "visible", "important");
     const rect = vid.parentElement?.getBoundingClientRect();
     const dpr = window.devicePixelRatio || 1;
     const width = Math.max(1, Math.round((rect?.width || 0) * dpr));
@@ -72,6 +74,25 @@
     context.setTransform(1, 0, 0, 1, 0, 0);
     context.clearRect(0, 0, canvas.width, canvas.height);
     context.setTransform(dpr, 0, 0, dpr, 0, 0);
+  }
+
+  function setOverlayVisible(visible) {
+    const canvas = overlayCanvas || document.getElementById("card-auto-detect-overlay");
+    if (!canvas) {
+      if (visible) resetOverlay();
+      return;
+    }
+    if (visible) {
+      resetOverlay();
+      return;
+    }
+    const context = canvas.getContext("2d");
+    if (context) {
+      context.setTransform(1, 0, 0, 1, 0, 0);
+      context.clearRect(0, 0, canvas.width, canvas.height);
+    }
+    canvas.style.setProperty("visibility", "hidden", "important");
+    canvas.style.setProperty("display", "none", "important");
   }
 
   /** sRGB → 簡易 Lab（L*,a*,b*）— 色差分離用 */
@@ -1382,6 +1403,7 @@
     detectCardQuad,
     warpCardFromVideo,
     resetOverlay,
+    setOverlayVisible,
     startLoop,
     stopLoop
   };

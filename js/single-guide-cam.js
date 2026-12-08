@@ -58,6 +58,18 @@ function forceShowSingleGuideModal() {
     window.__detectedCardNormBox = null;
     window.__detectedCardCorners = null;
     window.__autoCaptureFrame = null;
+    const frame = document.getElementById("single-guide-frame");
+    if (frame) {
+      frame.style.border = "3px solid #fff";
+      frame.style.background = "rgba(255,255,255,0.04)";
+      const label = frame.querySelector("span");
+      if (label) label.textContent = "カードの四隅を枠に合わせる";
+      const gauge = frame.querySelector("[data-card-lock-gauge]");
+      if (gauge) {
+        gauge.style.opacity = "0";
+        gauge.style.background = "conic-gradient(#fb7185 0%,rgba(255,255,255,.24) 0)";
+      }
+    }
     const previewActions = document.getElementById("single-guide-preview-actions");
     if (previewActions) {
       previewActions.classList.add("hidden");
@@ -144,10 +156,17 @@ function forceShowSingleGuideModal() {
   function setLiveView(visible) {
     resetLiveVideoLayout(visible);
     if (visible) resetGuideCameraLayers();
+    else {
+      window.__cardFrameDetector?.stopLoop?.();
+      window.__cardFrameDetector?.setOverlayVisible?.(false);
+      window.__detectedCardNormBox = null;
+      window.__detectedCardCorners = null;
+    }
     const frame = document.getElementById("single-guide-frame");
     const liveControls = document.getElementById("single-guide-live-controls");
     const previewActions = document.getElementById("single-guide-preview-actions");
     setVisible(frame, visible);
+    if (frame) frame.style.setProperty("visibility", visible ? "visible" : "hidden", "important");
     setVisible(liveControls, visible);
     setVisible(previewActions, !visible, "block");
   }
