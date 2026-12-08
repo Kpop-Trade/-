@@ -145,11 +145,9 @@ function forceShowSingleGuideModal() {
     resetLiveVideoLayout(visible);
     if (visible) resetGuideCameraLayers();
     const frame = document.getElementById("single-guide-frame");
-    const warning = document.getElementById("single-guide-warning");
     const liveControls = document.getElementById("single-guide-live-controls");
     const previewActions = document.getElementById("single-guide-preview-actions");
     setVisible(frame, visible);
-    setVisible(warning, visible);
     setVisible(liveControls, visible);
     setVisible(previewActions, !visible, "block");
   }

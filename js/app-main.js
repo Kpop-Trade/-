@@ -23948,6 +23948,7 @@ window.buildAndDownloadCardPackZip = async function() {
     };
 
     let detailEditing = false;
+    let detailSaveInProgress = false;
     let cardDetailFlipped = false;
     let suppressCardFlipClick = false;
     let detailFrontImageDraft;
@@ -24079,7 +24080,7 @@ window.buildAndDownloadCardPackZip = async function() {
               </label>
               <div class="flex gap-2">
                 <button type="button" onclick="cancelCardDetailsEdit()" class="flex-1 rounded-lg border border-gray-200 bg-white py-2 text-xs font-bold text-gray-600">キャンセル</button>
-                <button type="button" onclick="saveCardDetailsEdit()" class="flex-1 rounded-lg bg-gray-900 py-2 text-xs font-bold text-white">保存</button>
+                <button type="button" id="card-detail-edit-save" class="relative z-10 flex-1 rounded-lg bg-gray-900 py-2 text-xs font-bold text-white disabled:cursor-wait disabled:opacity-60">保存</button>
               </div>
             </div>
           ` : `
@@ -24146,6 +24147,11 @@ window.buildAndDownloadCardPackZip = async function() {
             </div>
           `}
         </div>`;
+      const saveDetailsButton = document.getElementById("card-detail-edit-save");
+      if (saveDetailsButton) {
+        saveDetailsButton.style.setProperty("pointer-events", "auto", "important");
+        saveDetailsButton.addEventListener("click", () => window.saveCardDetailsEdit());
+      }
       const flipScene = document.getElementById("binder-flip-scene");
       if (flipScene) {
         let startX = null;
@@ -24241,15 +24247,23 @@ window.buildAndDownloadCardPackZip = async function() {
       }
     };
     window.saveCardDetailsEdit = async function() {
-      if (!currentUser || !detailCardId) return;
-      const found = findCardById(detailCardId);
-      if (!found) return;
+      if (!currentUser || !detailCardId || detailSaveInProgress) return;
       const id = String(detailCardId);
-      const name = document.getElementById("card-detail-edit-name")?.value.trim();
-      if (!name) {
-        showToast("カード名を入力してください", "error");
+      const found = findCardById(id);
+      if (!found) {
+        showToast("カード情報を読み込めませんでした。", "error");
         return;
       }
+      const saveButton = document.getElementById("card-detail-edit-save");
+      const originalLabel = saveButton?.textContent || "保存";
+      detailSaveInProgress = true;
+      if (saveButton) {
+        saveButton.disabled = true;
+        saveButton.textContent = "保存中...";
+        saveButton.setAttribute("aria-busy", "true");
+      }
+
+      const name = document.getElementById("card-detail-edit-name")?.value.trim() || "";
       const previous = userData.myCardDetails || {};
       const details = { ...previous };
       const previousCustomCards = Array.isArray(userData.customCards) ? userData.customCards : [];
@@ -24273,34 +24287,58 @@ window.buildAndDownloadCardPackZip = async function() {
       }
       details[id] = {
         ...(details[id] || {}),
-        name: name === found.card.name ? "" : name,
+        name: name ? (name === found.card.name ? "" : name) : (details[id]?.name || ""),
         rarity: document.getElementById("card-detail-edit-rarity")?.value.trim() || "",
         registeredAt: document.getElementById("card-detail-edit-date")?.value || "",
         memo: document.getElementById("card-detail-edit-memo")?.value.trim() || "",
         ...(detailBackImageDraft !== undefined ? { backImageUrl: detailBackImageDraft || "" } : {})
       };
-      userData.myCardDetails = details;
-      if (detailFrontImageDraft !== undefined) userData.customCards = customCards;
-      detailEditing = false;
-      renderCardDetailModal();
-      refreshMyCardsAfterCardChange(detailCardId);
+
       try {
-        await saveUserData({ myCardDetails: details, ...(detailFrontImageDraft !== undefined ? { customCards } : {}) });
+        const saveDetails = () => saveUserData({
+          myCardDetails: details,
+          ...(detailFrontImageDraft !== undefined ? { customCards } : {})
+        });
+        try {
+          await saveDetails();
+        } catch (firstError) {
+          const backPhoto = details[id]?.backImageUrl;
+          if (detailBackImageDraft === undefined || !/^data:image\//i.test(String(backPhoto || ""))) {
+            throw firstError;
+          }
+          details[id] = {
+            ...details[id],
+            backImageUrl: await compressMyCardPhoto(backPhoto, true)
+          };
+          await saveDetails();
+        }
+
+        userData.myCardDetails = details;
+        if (detailFrontImageDraft !== undefined) userData.customCards = customCards;
         detailFrontImageDraft = undefined;
         detailBackImageDraft = undefined;
-        renderCardDetailModal();
-        showToast("カード情報を保存しました", "success");
+        detailEditing = false;
+        try {
+          refreshMyCardsAfterCardChange(id);
+          await syncPublicOwnedCollection();
+        } catch (syncError) {
+          console.warn("Myトレカ保存後の公開コレクション同期に失敗しました:", syncError?.code || syncError);
+        }
+        window.closeCardDetailModal();
+        showToast("✅ 保存しました！", "success");
       } catch (error) {
         console.error("Myトレカ情報の保存に失敗しました:", error);
-        userData.myCardDetails = previous;
-        userData.customCards = previousCustomCards;
         if (previousPhoto) cardPhotoCache[id] = previousPhoto;
         else delete cardPhotoCache[id];
-        detailEditing = true;
-        detailFrontImageDraft = undefined;
-        detailBackImageDraft = undefined;
-        renderCardDetailModal();
-        showToast("カード情報の保存に失敗しました", "error");
+        const message = String(error?.message || error || "不明なエラー").slice(0, 180);
+        showToast(`保存に失敗しました: ${message}`, "error");
+      } finally {
+        detailSaveInProgress = false;
+        if (saveButton?.isConnected) {
+          saveButton.disabled = false;
+          saveButton.textContent = originalLabel;
+          saveButton.removeAttribute("aria-busy");
+        }
       }
     };
 
