@@ -31,15 +31,17 @@ function forceShowSingleGuideModal() {
     element.style.setProperty("display", visible ? display : "none", "important");
   }
 
-  function resetFullSizeCameraLayout(element) {
+  function resetFullSizeCameraLayout(element, zIndex = 1) {
     if (!element) return;
-    element.style.setProperty("z-index", "1", "important");
+    element.style.setProperty("position", "absolute", "important");
+    element.style.setProperty("z-index", String(zIndex), "important");
     element.style.setProperty("inset", "0", "important");
     element.style.setProperty("width", "100%", "important");
     element.style.setProperty("height", "100%", "important");
     element.style.setProperty("max-width", "none", "important");
     element.style.setProperty("max-height", "none", "important");
     element.style.setProperty("object-fit", "cover", "important");
+    element.style.setProperty("object-position", "50% 50%", "important");
     element.style.setProperty("transform", "none", "important");
     element.style.setProperty("clip-path", "none", "important");
   }
@@ -49,12 +51,19 @@ function forceShowSingleGuideModal() {
     const stage = document.getElementById("single-guide-stage");
     if (!video) return;
     if (stage) {
-      resetFullSizeCameraLayout(stage);
       stage.classList.remove("hidden");
       stage.style.setProperty("display", "block", "important");
+      stage.style.setProperty("position", "relative", "important");
+      stage.style.setProperty("inset", "auto", "important");
+      stage.style.setProperty("width", "100%", "important");
+      stage.style.setProperty("height", "auto", "important");
+      stage.style.setProperty("min-height", "0", "important");
+      stage.style.setProperty("max-width", "none", "important");
+      stage.style.setProperty("max-height", "none", "important");
+      stage.style.setProperty("overflow", "hidden", "important");
       stage.style.setProperty("visibility", visible ? "visible" : "hidden", "important");
     }
-    resetFullSizeCameraLayout(video);
+    resetFullSizeCameraLayout(video, 0);
     video.classList.remove("hidden");
     video.style.setProperty("display", "block", "important");
     video.style.setProperty("visibility", visible ? "visible" : "hidden", "important");
@@ -70,7 +79,11 @@ function forceShowSingleGuideModal() {
       frame.style.border = "3px solid #fff";
       frame.style.background = "rgba(255,255,255,0.04)";
       const label = frame.querySelector("span");
-      if (label) label.textContent = "カードの四隅を枠に合わせる";
+      if (label) {
+        label.textContent = "カードの四隅を枠に合わせる";
+        label.style.setProperty("display", "none", "important");
+        label.setAttribute("aria-hidden", "true");
+      }
       const gauge = frame.querySelector("[data-card-lock-gauge]");
       if (gauge) {
         gauge.style.opacity = "0";
@@ -253,6 +266,11 @@ function forceShowSingleGuideModal() {
       singleStream = stream;
       video.srcObject = stream;
       await video.play();
+      await new Promise((resolve) => window.requestAnimationFrame(resolve));
+      if (requestId === streamRequestId && !modal.classList.contains("hidden")) {
+        resetLiveVideoLayout(true);
+        resetGuideCameraLayers();
+      }
     } catch (error) {
       if (requestId === streamRequestId) {
         stopSingleStream();
@@ -297,7 +315,7 @@ function forceShowSingleGuideModal() {
       singleFrame.style.aspectRatio = "55 / 85";
       singleFrame.querySelectorAll("[data-bulk-guide],[data-g]").forEach((el) => el.remove());
       if (!singleFrame.querySelector("span")) {
-        singleFrame.innerHTML = '<span style="position:absolute;top:6px;left:8px;background:rgba(0,0,0,0.75);color:#22d3ee;font-size:11px;font-weight:bold;padding:2px 6px;border-radius:6px;">枠内に合わせると自動撮影</span>';
+        singleFrame.innerHTML = '<span aria-hidden="true" style="display:none!important;">枠内に合わせると自動撮影</span>';
       }
     }
 
@@ -416,7 +434,7 @@ function forceShowSingleGuideModal() {
 
   async function createCapturedPhoto(video, frame, brightness) {
     let outputCanvas;
-    const source = window.__autoCaptureFrame || video;
+    const source = video;
     window.__autoCaptureFrame = null;
     const corners = window.__detectedCardCorners;
     if (corners && corners.length === 4 && typeof window.__warpCardFromVideo === "function") {
@@ -433,20 +451,32 @@ function forceShowSingleGuideModal() {
     if (!outputCanvas) {
       const videoRect = video.getBoundingClientRect();
       const frameRect = frame.getBoundingClientRect();
+      const sourceWidth = video.videoWidth;
+      const sourceHeight = video.videoHeight;
+      if (!(videoRect.width > 0 && videoRect.height > 0 && sourceWidth > 0 && sourceHeight > 0)) {
+        throw new Error("カメラ映像のサイズを読み取れませんでした。");
+      }
       const coverScale = Math.max(
-        videoRect.width / video.videoWidth,
-        videoRect.height / video.videoHeight
+        videoRect.width / sourceWidth,
+        videoRect.height / sourceHeight
       );
-      const renderedWidth = video.videoWidth * coverScale;
-      const renderedHeight = video.videoHeight * coverScale;
+      const renderedWidth = sourceWidth * coverScale;
+      const renderedHeight = sourceHeight * coverScale;
       const cropOffsetX = (videoRect.width - renderedWidth) / 2;
       const cropOffsetY = (videoRect.height - renderedHeight) / 2;
-      const frameX = frameRect.left - videoRect.left;
-      const frameY = frameRect.top - videoRect.top;
-      const sx = Math.max(0, (frameX - cropOffsetX) / coverScale);
-      const sy = Math.max(0, (frameY - cropOffsetY) / coverScale);
-      const ex = Math.min(video.videoWidth, (frameX + frameRect.width - cropOffsetX) / coverScale);
-      const ey = Math.min(video.videoHeight, (frameY + frameRect.height - cropOffsetY) / coverScale);
+      const frameStyle = window.getComputedStyle(frame);
+      const borderLeft = parseFloat(frameStyle.borderLeftWidth) || 0;
+      const borderRight = parseFloat(frameStyle.borderRightWidth) || 0;
+      const borderTop = parseFloat(frameStyle.borderTopWidth) || 0;
+      const borderBottom = parseFloat(frameStyle.borderBottomWidth) || 0;
+      const frameX = frameRect.left - videoRect.left + borderLeft;
+      const frameY = frameRect.top - videoRect.top + borderTop;
+      const frameWidth = Math.max(0, frameRect.width - borderLeft - borderRight);
+      const frameHeight = Math.max(0, frameRect.height - borderTop - borderBottom);
+      const sx = Math.max(0, Math.min(sourceWidth, (frameX - cropOffsetX) / coverScale));
+      const sy = Math.max(0, Math.min(sourceHeight, (frameY - cropOffsetY) / coverScale));
+      const ex = Math.max(0, Math.min(sourceWidth, (frameX + frameWidth - cropOffsetX) / coverScale));
+      const ey = Math.max(0, Math.min(sourceHeight, (frameY + frameHeight - cropOffsetY) / coverScale));
       const sw = ex - sx;
       const sh = ey - sy;
       if (!(sw > 0 && sh > 0)) throw new Error("撮影範囲を読み取れませんでした。");
