@@ -63,6 +63,12 @@
       ctx.strokeStyle = opts.borderColor || "#1f1f1f";
       ctx.lineWidth = opts.borderWidth || 3;
       ctx.strokeRect(1.5, 1.5, cw - 3, ch - 3);
+      if (opts.minimal) {
+        ctx.fillStyle = opts.logoColor || "#9b7184";
+        ctx.fillRect(cw * 0.38, ch * 0.48, cw * 0.24, ch * 0.045);
+        ctx.restore();
+        return;
+      }
       ctx.fillStyle = "#f2d6c9";
       ctx.beginPath();
       ctx.ellipse(cw * 0.5, ch * 0.38, cw * 0.22, ch * 0.16, 0, 0, Math.PI * 2);
@@ -90,7 +96,7 @@
       const det = window.__cardFrameDetector;
       assert(!!det, "detector exported");
 
-      const cardW = 240, cardH = Math.round(cardW * 1.545);
+      const cardW = 250, cardH = Math.round(cardW * 1.545);
       const cx = (640 - cardW) / 2, cy = (480 - cardH) / 2;
       drawScene(canvas, { card: { x: cx, y: cy, cw: cardW, ch: cardH, skew: 0.03 } });
 
@@ -144,6 +150,23 @@
       const whiteHit = det.detectCardQuad(canvas, guideNorm);
       assert(!!whiteHit, "detects white card against a light desk");
       assert(whiteHit.aspect > 1.38 && whiteHit.aspect < 1.72, "white card keeps standard aspect");
+
+      // Low-texture pale back against a similarly bright tabletop.
+      window.__singleGuideSide = "back";
+      drawScene(canvas, {
+        desk: "#f0f0f0",
+        backgroundLines: true,
+        cardColor: "#e3f3eb",
+        cardColor2: "#e0f0e7",
+        borderColor: "#e3f3eb",
+        borderWidth: 1,
+        minimal: true,
+        card: { x: cx, y: cy, cw: cardW, ch: cardH, skew: 0.025 }
+      });
+      const backHit = det.detectCardQuad(canvas, guideNorm);
+      assert(!!backHit, "detects a low-texture pastel back on a light desk");
+      assert(backHit.backgroundSeparation.score > 0.05, "scores card/background color and texture separation");
+      window.__singleGuideSide = "front";
 
       // warp
       drawScene(canvas, { card: { x: cx, y: cy, cw: cardW, ch: cardH, skew: 0.05 } });

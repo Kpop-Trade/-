@@ -262,6 +262,10 @@ function forceShowSingleGuideModal() {
     singleMode = mode || "post";
     singleModeOptions = options && typeof options === "object" ? options : {};
     window.__singleGuideMode = singleMode;
+    window.__singleGuideSide = singleModeOptions.side === "back"
+      || /(?:^|[-_])back(?:$|[-_])/i.test(String(singleMode))
+      ? "back"
+      : "front";
     window.__presetGuideBoxes = null;
     const bulkOv = document.getElementById("guide-cam-ov");
     if (bulkOv) bulkOv.innerHTML = "";

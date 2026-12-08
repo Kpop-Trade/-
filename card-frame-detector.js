@@ -18,6 +18,7 @@
   let lastFocusScore = 0;
   let lastEdgeScore = 0;
   let lastConfidence = 0;
+  let lastThresholdScale = 1;
   let cornerHistory = []; // 直近コーナー履歴（一致判定）
   let detectionStartedAt = 0;
 
@@ -121,6 +122,7 @@
     const g = new Float32Array(w * h);
     const b = new Float32Array(w * h);
     const gray = new Float32Array(w * h);
+    const saturation = new Float32Array(w * h);
     const rawGray = new Float32Array(w * h);
     for (let i = 0; i < w * h; i++) {
       const p = i * 4;
@@ -144,9 +146,10 @@
         g[i] = gs / 16;
         b[i] = bs / 16;
         gray[i] = 0.299 * r[i] + 0.587 * g[i] + 0.114 * b[i];
+        saturation[i] = Math.max(r[i], g[i], b[i]) - Math.min(r[i], g[i], b[i]);
       }
     }
-    return { r, g, b, gray, rawGray };
+    return { r, g, b, gray, saturation, rawGray };
   }
 
   function otsuThreshold(values, x0, y0, x1, y1, w) {
@@ -382,7 +385,7 @@
     return fitLine(tight.length >= 4 ? tight : bestInliers);
   }
 
-  function refineLineByNormalProfile(line, start, end, sobelX, sobelY, w, h, minStrength) {
+  function refineLineByNormalProfile(line, start, end, sobelX, sobelY, data, w, h, minStrength) {
     if (!line || !start || !end) return line;
     const nx = -line.dy;
     const ny = line.dx;
@@ -422,6 +425,12 @@
       const subpixel = peakIndex > 0 && peakIndex < profile.length - 1 && denominator < -1e-4
         ? Math.max(-0.5, Math.min(0.5, 0.5 * (left - right) / denominator))
         : 0;
+      const peakX = Math.round(x + nx * (peakOffset + subpixel));
+      const peakY = Math.round(y + ny * (peakOffset + subpixel));
+      const pixelIndex = (peakY * w + peakX) * 4;
+      const maxChannel = Math.max(data[pixelIndex], data[pixelIndex + 1], data[pixelIndex + 2]);
+      const minChannel = Math.min(data[pixelIndex], data[pixelIndex + 1], data[pixelIndex + 2]);
+      if (maxChannel > 248 && minChannel > 236 && maxChannel - minChannel < 12) continue;
       points.push({
         x: x + nx * (peakOffset + subpixel),
         y: y + ny * (peakOffset + subpixel)
@@ -604,6 +613,82 @@
     }));
   }
 
+  function regionColorStats(points, data, w, h) {
+    const labs = [];
+    for (const point of points) {
+      const x = Math.round(point.x);
+      const y = Math.round(point.y);
+      if (x < 0 || y < 0 || x >= w || y >= h) continue;
+      const index = (y * w + x) * 4;
+      const r = data[index], g = data[index + 1], b = data[index + 2];
+      if (Math.max(r, g, b) > 252 && Math.max(r, g, b) - Math.min(r, g, b) < 5) continue;
+      labs.push(rgbToLab(r, g, b));
+    }
+    if (labs.length < 4) return null;
+
+    const mean = labs.reduce((sum, lab) => ({
+      L: sum.L + lab.L / labs.length,
+      a: sum.a + lab.a / labs.length,
+      b: sum.b + lab.b / labs.length
+    }), { L: 0, a: 0, b: 0 });
+    const variance = labs.reduce((sum, lab) => sum + deltaE(lab, mean) ** 2, 0) / labs.length;
+    return { mean, deviation: Math.sqrt(variance) };
+  }
+
+  function cardBackgroundSeparation(data, w, h, corners) {
+    const inside = [];
+    const outside = [];
+    const [tl, tr, br, bl] = corners;
+    const interpolate = (u, v) => ({
+      x: tl.x * (1 - u) * (1 - v) + tr.x * u * (1 - v) + br.x * u * v + bl.x * (1 - u) * v,
+      y: tl.y * (1 - u) * (1 - v) + tr.y * u * (1 - v) + br.y * u * v + bl.y * (1 - u) * v
+    });
+
+    for (let row = 0; row < 6; row++) {
+      for (let column = 0; column < 5; column++) {
+        const u = 0.18 + (column + 0.5) / 5 * 0.64;
+        const v = 0.18 + (row + 0.5) / 6 * 0.64;
+        inside.push(interpolate(u, v));
+      }
+    }
+
+    const center = {
+      x: corners.reduce((sum, point) => sum + point.x, 0) / 4,
+      y: corners.reduce((sum, point) => sum + point.y, 0) / 4
+    };
+    const shortEdge = Math.min(
+      Math.hypot(tr.x - tl.x, tr.y - tl.y),
+      Math.hypot(bl.x - tl.x, bl.y - tl.y)
+    );
+    const offsets = [Math.max(3, shortEdge * 0.025), Math.max(5, shortEdge * 0.05)];
+    for (let edge = 0; edge < 4; edge++) {
+      const a = corners[edge];
+      const b = corners[(edge + 1) % 4];
+      const midpoint = { x: (a.x + b.x) / 2, y: (a.y + b.y) / 2 };
+      const outwardLength = Math.hypot(midpoint.x - center.x, midpoint.y - center.y) || 1;
+      const nx = (midpoint.x - center.x) / outwardLength;
+      const ny = (midpoint.y - center.y) / outwardLength;
+      for (let sample = 0; sample < 10; sample++) {
+        const t = 0.12 + (sample + 0.5) / 10 * 0.76;
+        const point = { x: a.x + (b.x - a.x) * t, y: a.y + (b.y - a.y) * t };
+        for (const offset of offsets) {
+          outside.push({ x: point.x + nx * offset, y: point.y + ny * offset });
+        }
+      }
+    }
+
+    const innerStats = regionColorStats(inside, data, w, h);
+    const outerStats = regionColorStats(outside, data, w, h);
+    if (!innerStats || !outerStats) return { score: 0, colorContrast: 0, textureContrast: 0 };
+    const colorContrast = deltaE(innerStats.mean, outerStats.mean);
+    const textureContrast = Math.abs(innerStats.deviation - outerStats.deviation);
+    return {
+      score: Math.min(1, colorContrast / 30) * 0.72 + Math.min(1, textureContrast / 18) * 0.28,
+      colorContrast,
+      textureContrast
+    };
+  }
+
   function cornersAgree(a, b, eps) {
     if (!a || !b || a.length !== 4 || b.length !== 4) return false;
     for (let i = 0; i < 4; i++) {
@@ -619,6 +704,8 @@
     lastFocusScore = 0;
     lastEdgeScore = 0;
     lastConfidence = 0;
+    const backSide = window.__singleGuideSide === "back";
+    lastThresholdScale = backSide ? 0.78 : 1;
     const vw = vid.videoWidth || vid.width || 0;
     const vh = vid.videoHeight || vid.height || 0;
     if (!vw || !vh) return null;
@@ -709,15 +796,35 @@
         const [redX, redY] = sobelPlane(planes.r, i);
         const [greenX, greenY] = sobelPlane(planes.g, i);
         const [blueX, blueY] = sobelPlane(planes.b, i);
+        const [saturationX, saturationY] = sobelPlane(planes.saturation, i);
         const luminanceGradient = Math.hypot(grayX, grayY);
         const colorGradient = Math.sqrt(
           redX * redX + redY * redY +
           greenX * greenX + greenY * greenY +
-          blueX * blueX + blueY * blueY
-        ) / Math.sqrt(3);
-        sobel[i] = luminanceGradient * 0.62 + colorGradient * 0.38;
-        sobelX[i] = grayX * 0.62 + (redX + greenX + blueX) / Math.sqrt(3) * 0.38;
-        sobelY[i] = grayY * 0.62 + (redY + greenY + blueY) / Math.sqrt(3) * 0.38;
+          blueX * blueX + blueY * blueY +
+          saturationX * saturationX + saturationY * saturationY
+        ) / 2;
+        let directionX = grayX, directionY = grayY;
+        let directionStrength = luminanceGradient;
+        let strength = Math.hypot(redX, redY);
+        if (strength > directionStrength) {
+          directionX = redX; directionY = redY; directionStrength = strength;
+        }
+        strength = Math.hypot(greenX, greenY);
+        if (strength > directionStrength) {
+          directionX = greenX; directionY = greenY; directionStrength = strength;
+        }
+        strength = Math.hypot(blueX, blueY);
+        if (strength > directionStrength) {
+          directionX = blueX; directionY = blueY; directionStrength = strength;
+        }
+        strength = Math.hypot(saturationX, saturationY);
+        if (strength > directionStrength) {
+          directionX = saturationX; directionY = saturationY;
+        }
+        sobel[i] = luminanceGradient * 0.45 + colorGradient * 0.55;
+        sobelX[i] = directionX;
+        sobelY[i] = directionY;
       }
     }
 
@@ -733,8 +840,13 @@
     }
     const edgeMean = edgeN ? edgeSum / edgeN : 0;
     const otsuEdge = otsuThreshold(sobel, rx0 + 2, ry0 + 2, rx1 - 2, ry1 - 2, w);
-    const edgeThrSoft = Math.max(12, Math.min(32, Math.max(edgeMean * 1.25 + 5, otsuEdge * 0.38)));
-    const edgeThrHard = Math.max(28, Math.min(62, Math.max(edgeMean * 2.0 + 12, otsuEdge * 0.58)));
+    const lowTextureScene = edgeMean < 28 && otsuEdge < 30;
+    const thresholdScale = backSide || lowTextureScene ? 0.78 : 1;
+    lastThresholdScale = thresholdScale;
+    const edgeThrSoft = Math.max(12 * thresholdScale, Math.min(32 * thresholdScale,
+      Math.max(edgeMean * 1.25 + 5, otsuEdge * 0.38) * thresholdScale));
+    const edgeThrHard = Math.max(28 * thresholdScale, Math.min(62 * thresholdScale,
+      Math.max(edgeMean * 2.0 + 12, otsuEdge * 0.58) * thresholdScale));
 
     const rowScores = new Float32Array(rh);
     const colScores = new Float32Array(rw);
@@ -747,12 +859,16 @@
         const edge = sobel[y * w + x];
         const lum = gray[y * w + x];
         // 強いスペキュラはエッジ誤認しやすいので色差必須
-        const isGlare = lum > 245 && dE < dEThrHard;
+        const isGlare = lum > 245 && dE < dEThrHard
+          && !(thresholdScale < 1 && edge > edgeThrHard * 1.25 && dE > dEThrSoft * 0.5);
         const hit =
           !isGlare && (
             (dE > dEThrSoft * 1.35 && edge > edgeThrSoft) ||
             dE > dEThrHard ||
-            (dE > dEThrSoft * 1.5 && edge > edgeThrHard)
+            (dE > dEThrSoft * 1.5 && edge > edgeThrHard) ||
+            (thresholdScale < 1
+              && dE > Math.min(dEThrSoft * 0.72, edgeThrSoft * 0.25)
+              && edge > edgeThrSoft)
           );
         if (hit) {
           mask[y * w + x] = 1;
@@ -817,7 +933,7 @@
     // 4辺の境界点（マスク + 強いエッジ）
     const leftPts = [], rightPts = [], topPts = [], bottomPts = [];
     const scanPad = 4;
-    const edgePick = Math.max(10, edgeThrSoft * 0.85);
+    const edgePick = Math.max(10 * thresholdScale, edgeThrSoft * 0.85);
     for (let y = absY0; y <= absY1; y += 1) {
       for (let x = Math.max(rx0, absX0 - scanPad); x <= Math.min(rx1 - 1, absX0 + boxW * 0.38); x++) {
         if (mask[y * w + x] && sobel[y * w + x] > edgePick) { leftPts.push({ x, y }); break; }
@@ -848,7 +964,7 @@
     const refine = (line, length) => {
       const [start, end] = profileSpan(line, length);
       return refineLineByNormalProfile(
-        line, start, end, sobelX, sobelY, w, h, Math.max(12, edgeThrSoft * 0.55)
+        line, start, end, sobelX, sobelY, data, w, h, Math.max(12 * thresholdScale, edgeThrSoft * 0.55)
       );
     };
     const refinedL = refine(L, sideLength);
@@ -920,7 +1036,10 @@
     if (centerDistance > 0.52) return null;
     const focus = laplacianVariance(planes.rawGray, w, h, absX0, absY0, absX1 + 1, absY1 + 1);
     const edgeScore = perimeterEdgeScore(sobel, w, cornersPx);
-    const edgeSupport = perimeterEdgeSupport(sobelX, sobelY, w, h, cornersPx, Math.max(14, edgeThrSoft * 0.55));
+    const edgeSupport = perimeterEdgeSupport(
+      sobelX, sobelY, w, h, cornersPx, Math.max(14 * thresholdScale, edgeThrSoft * 0.55)
+    );
+    const separation = cardBackgroundSeparation(data, w, h, cornersPx);
     lastFocusScore = focus;
     lastEdgeScore = edgeScore;
 
@@ -935,19 +1054,22 @@
       Math.min(1, geometry.parallelError / 0.5)
     );
     const focusScoreN = Math.max(0, Math.min(1, focus / 55));
-    const edgeScoreN = Math.max(0, Math.min(1, edgeScore / 65));
+    const edgeScoreN = Math.max(0, Math.min(1, edgeScore / (65 * thresholdScale)));
     const confidence =
-      aspectScore * 0.28 +
-      areaScore * 0.16 +
+      aspectScore * 0.25 +
+      areaScore * 0.14 +
       overlapScore * 0.18 +
       centerScore * 0.12 +
-      geometryScore * 0.12 +
+      geometryScore * 0.10 +
       focusScoreN * 0.07 +
-      edgeScoreN * 0.07;
+      edgeScoreN * 0.06 +
+      separation.score * 0.08;
     lastConfidence = confidence;
 
-    if (edgeSupport.minimum < 0.24 || edgeSupport.average < 0.45
-      || edgeScore < EDGE_MIN * 0.65 || confidence < 0.48) return null;
+    if (edgeSupport.minimum < 0.24 * thresholdScale
+      || edgeSupport.average < 0.45 * thresholdScale
+      || edgeScore < EDGE_MIN * thresholdScale * 0.65
+      || confidence < CONF_MIN * thresholdScale) return null;
 
     return {
       box: {
@@ -965,7 +1087,9 @@
       focus,
       edgeScore,
       confidence,
-      aspect: geometry.aspect
+      aspect: geometry.aspect,
+      backgroundSeparation: separation,
+      thresholdScale
     };
   }
 
@@ -1295,8 +1419,8 @@
                 stableFrames = 1;
                 cornerHistory = [detected.corners.map((c) => ({ ...c }))];
                 if (detected.focus >= FOCUS_MIN
-                  && detected.edgeScore >= EDGE_MIN
-                  && detected.confidence >= CONF_MIN) {
+                  && detected.edgeScore >= EDGE_MIN * lastThresholdScale
+                  && detected.confidence >= CONF_MIN * lastThresholdScale) {
                   rememberBestFrame(vid, detected.focus, detected.corners);
                 }
               } else {
@@ -1310,8 +1434,8 @@
                 }
 
                 const focused = detected.focus >= FOCUS_MIN;
-                const edged = detected.edgeScore >= EDGE_MIN;
-                const confident = detected.confidence >= CONF_MIN;
+                const edged = detected.edgeScore >= EDGE_MIN * lastThresholdScale;
+                const confident = detected.confidence >= CONF_MIN * lastThresholdScale;
                 pushHistory(detected.corners);
 
                 if (movement < MOVE_EPS && focused && edged && confident) {
@@ -1351,7 +1475,8 @@
           const detectionElapsed = detectionStartedAt > 0 ? now - detectionStartedAt : 0;
           const progress = Math.min(stableFrames / STABLE_NEED, detectionElapsed / STABLE_MIN_MS);
           const focused = lastFocusScore >= FOCUS_MIN;
-          const confident = lastConfidence >= CONF_MIN && lastEdgeScore >= EDGE_MIN;
+          const confident = lastConfidence >= CONF_MIN * lastThresholdScale
+            && lastEdgeScore >= EDGE_MIN * lastThresholdScale;
           const stableReady = stableFrames >= STABLE_NEED && detectionElapsed >= STABLE_MIN_MS
             && focused && confident
             && historyAgrees(smoothCorners);
@@ -1432,8 +1557,8 @@
     if (typeof origSnap === "function") {
       window.snapSingleGuideCam = function (...args) {
         const detectionIsUsable = lastFocusScore >= FOCUS_MIN
-          && lastEdgeScore >= EDGE_MIN
-          && lastConfidence >= CONF_MIN;
+          && lastEdgeScore >= EDGE_MIN * lastThresholdScale
+          && lastConfidence >= CONF_MIN * lastThresholdScale;
         if (!window.__detectedCardCorners && smoothCorners && detectionIsUsable) {
           window.__detectedCardCorners = smoothCorners.map((c) => ({ ...c }));
         }
