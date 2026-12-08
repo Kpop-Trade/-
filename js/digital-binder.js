@@ -1237,22 +1237,23 @@
       const albumName = cleanBinderDisplayTitle(item.albumName || "");
       const cardTitle = cleanBinderDisplayTitle(item.title || "トレカ");
       const copy = `<span class="digital-binder-pocket-copy">${albumName ? `<span class="digital-binder-pocket-album">${escapeHtml(albumName)}</span>` : ""}<span class="digital-binder-pocket-title">${escapeHtml(cardTitle)}</span></span>`;
+      const badge = `<button type="button" class="digital-binder-3d-badge" data-action="view-3d" data-kind="${escapeHtml(kind)}" data-id="${escapeHtml(item.id)}" aria-label="3Dで見る">3D</button>`;
       if (locked) {
-        return `<div class="digital-binder-pocket is-locked-pocket" aria-label="${escapeHtml(item.title || "カード")}">
+        return `<div class="digital-binder-pocket-slot"><div class="digital-binder-pocket is-locked-pocket" aria-label="${escapeHtml(cardTitle)}">
           ${image}
           ${backBadge}
           <span class="digital-binder-pocket-status ${statusClass}">${status}</span>
           <span class="digital-binder-pocket-qty">×${Math.max(1, Number(item.qty) || 1)}</span>
           ${copy}
-        </div>`;
+        </div>${badge}</div>`;
       }
-      return `<button type="button" class="digital-binder-pocket" data-action="edit-pocket" data-kind="${kind}" data-id="${escapeHtml(item.id)}" aria-label="${escapeHtml(item.title || "カード")}を編集">
+      return `<div class="digital-binder-pocket-slot"><button type="button" class="digital-binder-pocket" data-action="edit-pocket" data-kind="${kind}" data-id="${escapeHtml(item.id)}" aria-label="${escapeHtml(cardTitle)}を編集">
         ${image}
         ${backBadge}
         <span class="digital-binder-pocket-status ${statusClass}">${status}</span>
         <span class="digital-binder-pocket-qty">×${Math.max(1, Number(item.qty) || 1)}</span>
         ${copy}
-      </button>`;
+      </button>${badge}</div>`;
     }).join("");
 
     return `<section class="digital-binder-grid-section">
