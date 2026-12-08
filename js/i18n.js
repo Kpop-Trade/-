@@ -283,9 +283,53 @@
     return String(value).replace(/[.*+?^${}()|[\]\\]/g, "\\$&");
   }
 
+  const ILLIT_MEMBER_ENGLISH = {
+    "ウォニ": "Wonhee",
+    "ミンジュ": "Minju",
+    "イロハ": "Iroha",
+    "モカ": "Moka",
+    "ユナ": "Yuna"
+  };
+
+  function canonicalMemberLabel(text) {
+    const raw = String(text || "");
+    const trimmed = raw.trim();
+    for (const [base, english] of Object.entries(ILLIT_MEMBER_ENGLISH)) {
+      if (!trimmed.startsWith(base)) continue;
+      const suffix = trimmed.slice(base.length).trim();
+      if (!suffix.startsWith("(") && !suffix.startsWith("（")) continue;
+      let depth = 0;
+      let closesAt = -1;
+      for (let i = 0; i < suffix.length; i++) {
+        const char = suffix[i];
+        if (char === "(" || char === "（") depth++;
+        else if (char === ")" || char === "）") {
+          depth--;
+          if (depth < 0) break;
+          if (depth === 0) {
+            closesAt = i;
+            break;
+          }
+        }
+      }
+      if (closesAt < 0 || suffix.slice(closesAt + 1).trim()) continue;
+      const lead = raw.slice(0, raw.indexOf(trimmed));
+      const trail = raw.slice(raw.indexOf(trimmed) + trimmed.length);
+      return `${lead}${base} (${english})${trail}`;
+    }
+    return null;
+  }
+
   // ラテン語トークンは単語境界のみ置換（isSell の Sell 部分などを壊さない）
   function replacePhrase(out, from, to) {
     if (!from || from.length < 2 || out.indexOf(from) === -1) return out;
+    const memberEnglish = ILLIT_MEMBER_ENGLISH[from];
+    if (memberEnglish) {
+      return out.replace(new RegExp(
+        `${escapeRegExp(from)}(?!\\s*[（(]\\s*${escapeRegExp(memberEnglish)}\\s*[）)])`,
+        "g"
+      ), to);
+    }
     if (/^[A-Za-z][A-Za-z0-9']*$/.test(from)) {
       return out.replace(new RegExp(`\\b${escapeRegExp(from)}\\b`, "g"), to);
     }
@@ -293,6 +337,8 @@
   }
 
   function demoteToJapanese(text) {
+    const memberLabel = canonicalMemberLabel(text);
+    if (memberLabel) return memberLabel;
     let out = String(text || "");
     if (!out) return out;
     for (let i = 0; i < DEMOTE_PAIRS.length; i++) {
@@ -320,6 +366,8 @@
     if (text == null) return text;
     const raw = String(text);
     if (!raw) return raw;
+    const memberLabel = canonicalMemberLabel(raw);
+    if (memberLabel) return memberLabel;
     if (DICT[raw] && DICT[raw][currentLang] != null) return DICT[raw][currentLang];
     const trimmed = raw.trim();
     const entry = PHRASES[trimmed] || PHRASE_BY_ANY.get(trimmed) || PHRASE_BY_ANY.get(raw);

@@ -235,7 +235,20 @@
     });
   }
 
-  const ILLIT_LISTING_MEMBERS = ["ウォニ (Wonhee)", "ミンジュ (Minju)", "イロハ (Iroha)", "モカ (Moka)", "ユナ (Yuna)"];
+  function formatListingMember(baseName, englishName) {
+    const base = String(baseName || "").trim();
+    const english = String(englishName || "").trim();
+    if (/[（(].*[）)]\s*$/.test(base)) return base;
+    return english ? `${base} (${english})` : base;
+  }
+
+  const ILLIT_LISTING_MEMBERS = [
+    ["ウォニ", "Wonhee"],
+    ["ミンジュ", "Minju"],
+    ["イロハ", "Iroha"],
+    ["モカ", "Moka"],
+    ["ユナ", "Yuna"]
+  ].map(([base, english]) => formatListingMember(base, english));
 
   function memberHead(value) {
     return String(value || "").split(/[ (（]/)[0].trim();
