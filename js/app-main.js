@@ -25626,6 +25626,9 @@ window.buildAndDownloadCardPackZip = async function() {
       closeAddCustomCard();
       return false;
     }
+    async function advanceAddCardQueueAfterSave(toastMessage) {
+      return advanceAddCardImageQueueAfterSave(toastMessage);
+    }
     window.claimExistingCatalogCard = async function(cardId) {
       if (!currentUser) {
         showToast("所持登録にはログインが必要です", "error");

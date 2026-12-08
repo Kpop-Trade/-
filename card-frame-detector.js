@@ -19,17 +19,19 @@
   let lastEdgeScore = 0;
   let lastConfidence = 0;
   let cornerHistory = []; // 直近コーナー履歴（一致判定）
+  let detectionStartedAt = 0;
 
   const CARD_ASPECT = 1.545;
   const ASPECT_MIN = 1.38;
   const ASPECT_MAX = 1.72;
-  const STABLE_NEED = 7; // 連続安定フレーム
-  const MOVE_EPS = 0.012;
+  const STABLE_NEED = 4; // 連続安定フレーム
+  const MOVE_EPS = 0.025;
+  const DETECTION_TIMEOUT_MS = 800;
   const FOCUS_MIN = 22; // ラプラシアン分散の下限（ぼやけ除外）
   const EDGE_MIN = 28; // 周縁エッジ平均の下限
   const CONF_MIN = 0.55;
   const ANALYZE_MAX = 400;
-  const HISTORY_NEED = 5;
+  const HISTORY_NEED = 4;
   const CORNER_AGREE = 0.022; // 正規化座標の一致許容
   const WARP_INSET = 0.012; // 切り抜き時の内側マージン（机の混入防止）
   const EMA_ALPHA = 0.35;
@@ -1123,6 +1125,7 @@
     lastFocusScore = 0;
     lastEdgeScore = 0;
     lastConfidence = 0;
+    detectionStartedAt = 0;
     bestFrameFocus = 0;
     bestFrameCorners = null;
     bestFrameCanvas = null;
@@ -1160,6 +1163,7 @@
           if (frameSkip === 0) {
             const detected = detectCardQuad(vid, guideNorm);
             if (detected) {
+              if (!detectionStartedAt) detectionStartedAt = performance.now();
               const previousCorners = cornerHistory[cornerHistory.length - 1];
               const movement = cornerMovement(detected.corners, previousCorners);
               if (!smoothBox) {
@@ -1201,6 +1205,7 @@
               window.__detectedCardFocus = lastFocusScore;
               window.__detectedCardConfidence = lastConfidence;
             } else {
+              detectionStartedAt = 0;
               stableFrames = Math.max(0, stableFrames - 2);
               cornerHistory = [];
               bestFrameFocus = 0;
@@ -1220,19 +1225,18 @@
           const progress = stableFrames / STABLE_NEED;
           const focused = lastFocusScore >= FOCUS_MIN;
           const confident = lastConfidence >= CONF_MIN && lastEdgeScore >= EDGE_MIN;
-          updateFrameFeedback(frame, progress, !!smoothCorners, focused, confident);
+          const stableReady = stableFrames >= STABLE_NEED && focused && confident
+            && historyAgrees(smoothCorners);
+          const timeoutReady = detectionStartedAt > 0
+            && performance.now() - detectionStartedAt >= DETECTION_TIMEOUT_MS
+            && focused
+            && confident;
+          const captureReady = autoCaptureEnabled && !autoCaptured && !!smoothCorners
+            && (stableReady || timeoutReady);
+          updateFrameFeedback(frame, captureReady ? 1 : progress, !!smoothCorners, focused, confident);
           if (cv) drawOverlay(cv, smoothBox, smoothCorners, progress, focused, confident, coverMap);
 
-          const historyOk = historyAgrees(smoothCorners);
-          if (
-            autoCaptureEnabled &&
-            !autoCaptured &&
-            stableFrames >= STABLE_NEED &&
-            focused &&
-            confident &&
-            historyOk &&
-            smoothCorners
-          ) {
+          if (captureReady) {
             autoCaptured = true;
             window.__detectedCardNormBox = { ...smoothBox };
             window.__detectedCardCorners = (bestFrameCorners || smoothCorners).map((c) => ({ ...c }));
@@ -1259,6 +1263,7 @@
     smoothCorners = null;
     stableFrames = 0;
     cornerHistory = [];
+    detectionStartedAt = 0;
     bestFrameCanvas = null;
     bestFrameCorners = null;
     bestFrameFocus = 0;
