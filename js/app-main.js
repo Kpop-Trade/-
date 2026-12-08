@@ -6355,13 +6355,12 @@ window.login = function() { if (typeof window.loginWithGoogle === "function") re
       });
       if (_byId("input-member")) {
         const categorySelect = _byId("input-member");
-        if (!categorySelect.dataset.defaultOptions) categorySelect.dataset.defaultOptions = categorySelect.innerHTML;
         if (isActualSell) {
           categorySelect.replaceChildren(new Option("必須", ""), new Option("トレーディングカード", "トレーディングカード"));
-        } else {
-          categorySelect.innerHTML = categorySelect.dataset.defaultOptions;
+          categorySelect.value = "トレーディングカード";
+        } else if (groupSelect && typeof window.syncKpopMemberSelect === "function") {
+          window.syncKpopMemberSelect(groupSelect, { preferFirstMember: true });
         }
-        categorySelect.value = isActualSell ? "トレーディングカード" : (categorySelect.options[1]?.value || "");
         categorySelect.required = false;
         categorySelect.classList.toggle("is-placeholder", !categorySelect.value);
       }

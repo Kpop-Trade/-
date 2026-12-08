@@ -235,23 +235,62 @@
     });
   }
 
-  function syncMemberSelect(groupSelect) {
-    const targetId = groupSelect.dataset.kpopMemberTarget;
+  const ILLIT_LISTING_MEMBERS = ["ウォニ (Wonhee)", "ミンジュ (Minju)", "イロハ (Iroha)", "モカ (Moka)", "ユナ (Yuna)"];
+
+  function memberHead(value) {
+    return String(value || "").split(/[ (（]/)[0].trim();
+  }
+
+  function sameMember(group, left, right) {
+    const a = String(left || "").trim();
+    const b = String(right || "").trim();
+    if (!a || !b) return false;
+    if (a === b) return true;
+    const ah = memberHead(a);
+    const bh = memberHead(b);
+    if (ah && ah === bh) return true;
+    const na = normalizeMember(group, ah);
+    const nb = normalizeMember(group, bh);
+    return !!(na && nb && na === nb);
+  }
+
+  function listingMembersForGroup(group) {
+    if (group === "ILLIT") return ILLIT_LISTING_MEMBERS.slice();
+    return (GROUP_MEMBERS[group] || []).slice();
+  }
+
+  function isActualSellListing() {
+    const modal = document.getElementById("post-modal");
+    return !!(modal && modal.classList.contains("post-modal--actual-sell"));
+  }
+
+  function syncMemberSelect(groupSelect, options) {
+    const targetId = groupSelect && groupSelect.dataset && groupSelect.dataset.kpopMemberTarget;
     const memberSelect = targetId && document.getElementById(targetId);
     if (!memberSelect) return;
-    if (!memberSelect.dataset.defaultOptions) memberSelect.dataset.defaultOptions = memberSelect.innerHTML;
-    const current = memberSelect.value;
+    // 売却フォームの「トレーディングカード」は、グループ変更では上書きしない。
+    // 出品画面を開くときは preferFirstMember で明示的に組み直す。
+    if (memberSelect.id === "input-member" && isActualSellListing() && !(options && options.preferFirstMember)) return;
     const group = normalizeGroup(groupSelect.value);
-    const members = GROUP_MEMBERS[group];
-    if (group === "ILLIT") {
-      memberSelect.innerHTML = memberSelect.dataset.defaultOptions;
-    } else {
-      memberSelect.innerHTML = '<option value="指定なし">指定なし</option>' +
-        (members || []).map((member) => `<option value="${escapeHtml(member)}">${escapeHtml(member)}</option>`).join("");
+    const members = listingMembersForGroup(group);
+    const preferFirst = !!(options && options.preferFirstMember);
+    const previous = preferFirst ? "" : String(memberSelect.value || "");
+    memberSelect.replaceChildren();
+    if (memberSelect.id === "input-member") memberSelect.add(new Option("必須", ""));
+    members.forEach((member) => memberSelect.add(new Option(member, member)));
+    memberSelect.add(new Option("指定なし", "指定なし"));
+    let next = "";
+    if (previous && [...memberSelect.options].some((option) => option.value === previous)) {
+      next = previous;
+    } else if (previous) {
+      const hit = [...memberSelect.options].find((option) => sameMember(group, option.value, previous));
+      if (hit) next = hit.value;
     }
-    memberSelect.value = [...memberSelect.options].some((option) => option.value === current)
-      ? current
-      : memberSelect.options[0]?.value || "";
+    if (!next) {
+      next = preferFirst ? (members[0] || "指定なし") : "指定なし";
+    }
+    memberSelect.value = next;
+    memberSelect.classList.toggle("is-placeholder", !memberSelect.value);
   }
 
   function openPreferences(initial) {
@@ -358,6 +397,7 @@
   window.kpopGroupsEqual = groupsEqual;
   window.getKpopCatalogGroup = getCatalogGroup;
   window.getKpopGroupMembers = (group) => GROUP_MEMBERS[normalizeGroup(group)] || [];
+  window.syncKpopMemberSelect = syncMemberSelect;
   window.setHomeKpopGroupFilter = setActiveFilter;
   window.openKpopGroupPreferences = () => openPreferences(false);
   window.closeKpopGroupPreferences = closePreferences;

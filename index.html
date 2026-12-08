@@ -4334,11 +4334,11 @@ html.kp-ptr-pulling body {
 
   <script src="./js/card-3d-view.js?v=20261208-card-3d-immersive-v1"></script>
   <script src="./js/mycards-binder.js?v=20261121"></script>
-  <script src="./js/kpop-groups.js?v=20261206-single-refresh"></script>
+  <script src="./js/kpop-groups.js?v=20261208-illit-category"></script>
   <script src="./js/itunes-albums.js?v=20261207-remove-h2h-0524-0526"></script>
   <script src="./js/listing-persist.js?v=20261208-listing-back-3d-v1"></script>
   <script src="./js/ai-support.js?v=20261207-mypage-no-emoji"></script>
-  <script type="module" src="./js/app-main.js?v=20261208-detail-3d-noback"></script>
+  <script type="module" src="./js/app-main.js?v=20261208-illit-category"></script>
   <script type="module" src="./js/guest-login-screen.js?v=20261206-splash-suck"></script>
 
   <div id="xlogin-help-modal" class="hidden fixed inset-0 z-[10040] modal-backdrop items-end sm:items-center justify-center p-3" style="padding-top: max(12px, env(safe-area-inset-top)); padding-bottom: max(12px, env(safe-area-inset-bottom));" onclick="if(event.target===this) closeGoogleLoginHelp()">
@@ -8701,13 +8701,12 @@ window.ILLIT_CARD_ALBUMS = ILLIT_CARD_ALBUMS;
       });
       if (_byId("input-member")) {
         const categorySelect = _byId("input-member");
-        if (!categorySelect.dataset.defaultOptions) categorySelect.dataset.defaultOptions = categorySelect.innerHTML;
         if (isActualSell) {
           categorySelect.replaceChildren(new Option("必須", ""), new Option("トレーディングカード", "トレーディングカード"));
-        } else {
-          categorySelect.innerHTML = categorySelect.dataset.defaultOptions;
+          categorySelect.value = "トレーディングカード";
+        } else if (groupSelect && typeof window.syncKpopMemberSelect === "function") {
+          window.syncKpopMemberSelect(groupSelect, { preferFirstMember: true });
         }
-        categorySelect.value = isActualSell ? "トレーディングカード" : (categorySelect.options[1]?.value || "");
         categorySelect.required = false;
         categorySelect.classList.toggle("is-placeholder", !categorySelect.value);
       }

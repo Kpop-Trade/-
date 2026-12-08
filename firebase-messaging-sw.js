@@ -1,4 +1,4 @@
-const IMAGE_CACHE_NAME = 'kpop-image-cache-v20261210-dinov2-catalog-registration-v1-profile-owned-card-detail-v1-guide-cam-photo-flows-v3-owner-context-v1-card-scanner-v1-dino-index-idb-v1-camera-retake-lock-v1-add-card-queue-v1-back-photo-save-v1-detail-save-v2-sleeve-warning-v1-subpixel-lock-precision-v1-preview-overlays-v1-back-side-detection-v1';
+const IMAGE_CACHE_NAME = 'kpop-image-cache-v20261210-dinov2-catalog-registration-v1-profile-owned-card-detail-v1-guide-cam-photo-flows-v3-owner-context-v1-card-scanner-v1-dino-index-idb-v1-camera-retake-lock-v1-add-card-queue-v1-back-photo-save-v1-detail-save-v2-sleeve-warning-v1-subpixel-lock-precision-v1-preview-overlays-v1-back-side-detection-v1-illit-category';
 const IMAGE_CACHE_LIMIT = 400;
 const imageRefreshTimes = new Map();
 const IMAGE_REFRESH_INTERVAL = 60000;
