@@ -24,17 +24,18 @@
   const CARD_ASPECT = 1.545;
   const ASPECT_MIN = 1.38;
   const ASPECT_MAX = 1.72;
-  const STABLE_NEED = 4; // 連続安定フレーム
+  const STABLE_NEED = 9; // 安定フレームと最低保持時間を併用
   const MOVE_EPS = 0.025;
-  const DETECTION_TIMEOUT_MS = 800;
+  const STABLE_MIN_MS = 750;
+  const DETECTION_TIMEOUT_MS = 950;
   const FOCUS_MIN = 22; // ラプラシアン分散の下限（ぼやけ除外）
   const EDGE_MIN = 28; // 周縁エッジ平均の下限
   const CONF_MIN = 0.55;
   const ANALYZE_MAX = 400;
   const HISTORY_NEED = 4;
   const CORNER_AGREE = 0.022; // 正規化座標の一致許容
-  const WARP_INSET = 0.012; // 切り抜き時の内側マージン（机の混入防止）
-  const EMA_ALPHA = 0.35;
+  const WARP_INSET = 0.008; // 切り抜き時の内側マージン（机の混入防止）
+  const EMA_ALPHA = 0.28;
   let bestFrameCanvas = null;
   let bestFrameFocus = 0;
   let bestFrameCorners = null;
@@ -358,6 +359,55 @@
       if (distToLine(refined, p) <= t * 1.15) tight.push(p);
     }
     return fitLine(tight.length >= 4 ? tight : bestInliers);
+  }
+
+  function refineLineByNormalProfile(line, start, end, sobelX, sobelY, w, h, minStrength) {
+    if (!line || !start || !end) return line;
+    const nx = -line.dy;
+    const ny = line.dx;
+    const length = Math.hypot(end.x - start.x, end.y - start.y);
+    const samples = Math.max(20, Math.round(length / 5));
+    const points = [];
+
+    for (let sample = 0; sample <= samples; sample++) {
+      const t = 0.12 + 0.76 * sample / samples;
+      const x = start.x + (end.x - start.x) * t;
+      const y = start.y + (end.y - start.y) * t;
+      const profile = [];
+      let peakOffset = 0;
+      let peak = 0;
+      for (let offset = -4; offset <= 4; offset++) {
+        const px = Math.round(x + nx * offset);
+        const py = Math.round(y + ny * offset);
+        if (px < 1 || py < 1 || px >= w - 1 || py >= h - 1) {
+          profile.push(0);
+          continue;
+        }
+        const index = py * w + px;
+        const strength = Math.abs(sobelX[index] * nx + sobelY[index] * ny);
+        profile.push(strength);
+        if (strength > peak) {
+          peak = strength;
+          peakOffset = offset;
+        }
+      }
+      if (peak < minStrength) continue;
+
+      const peakIndex = peakOffset + 4;
+      const left = profile[peakIndex - 1] || 0;
+      const center = profile[peakIndex] || 0;
+      const right = profile[peakIndex + 1] || 0;
+      const denominator = left - 2 * center + right;
+      const subpixel = peakIndex > 0 && peakIndex < profile.length - 1 && denominator < -1e-4
+        ? Math.max(-0.5, Math.min(0.5, 0.5 * (left - right) / denominator))
+        : 0;
+      points.push({
+        x: x + nx * (peakOffset + subpixel),
+        y: y + ny * (peakOffset + subpixel)
+      });
+    }
+
+    return points.length >= 8 ? (fitLineRansac(points, 32, 1.35) || line) : line;
   }
 
   /** 1D投影の勾配ピーク（境界）を探す */
@@ -768,11 +818,27 @@
     const R = fitLineRansac(rightPts.length >= 5 ? rightPts : [{ x: absX1, y: absY0 }, { x: absX1, y: absY1 }], 24, 1.6);
     const T = fitLineRansac(topPts.length >= 5 ? topPts : [{ x: absX0, y: absY0 }, { x: absX1, y: absY0 }], 24, 1.6);
     const B = fitLineRansac(bottomPts.length >= 5 ? bottomPts : [{ x: absX0, y: absY1 }, { x: absX1, y: absY1 }], 24, 1.6);
+    const profileSpan = (line, length) => [
+      { x: line.mx - line.dx * length * 0.5, y: line.my - line.dy * length * 0.5 },
+      { x: line.mx + line.dx * length * 0.5, y: line.my + line.dy * length * 0.5 }
+    ];
+    const sideLength = boxH;
+    const horizontalSpan = boxW;
+    const refine = (line, length) => {
+      const [start, end] = profileSpan(line, length);
+      return refineLineByNormalProfile(
+        line, start, end, sobelX, sobelY, w, h, Math.max(12, edgeThrSoft * 0.55)
+      );
+    };
+    const refinedL = refine(L, sideLength);
+    const refinedR = refine(R, sideLength);
+    const refinedT = refine(T, horizontalSpan);
+    const refinedB = refine(B, horizontalSpan);
 
-    let tl = lineIntersect(L.p1, L.p2, T.p1, T.p2);
-    let tr = lineIntersect(R.p1, R.p2, T.p1, T.p2);
-    let br = lineIntersect(R.p1, R.p2, B.p1, B.p2);
-    let bl = lineIntersect(L.p1, L.p2, B.p1, B.p2);
+    let tl = lineIntersect(refinedL.p1, refinedL.p2, refinedT.p1, refinedT.p2);
+    let tr = lineIntersect(refinedR.p1, refinedR.p2, refinedT.p1, refinedT.p2);
+    let br = lineIntersect(refinedR.p1, refinedR.p2, refinedB.p1, refinedB.p2);
+    let bl = lineIntersect(refinedL.p1, refinedL.p2, refinedB.p1, refinedB.p2);
 
     const fallback = [
       { x: absX0, y: absY0 },
@@ -819,7 +885,7 @@
     const maxY = Math.max(...cornersPx.map((point) => point.y));
     const boxArea = Math.max(1, (maxX - minX) * (maxY - minY));
     const areaRatio = geometry.area / guideArea;
-    if (areaRatio < 0.45 || areaRatio > 1.15) return null;
+    if (areaRatio < 0.55 || areaRatio > 1.20) return null;
     const overlapWidth = Math.max(0, Math.min(maxX, gx1) - Math.max(minX, gx0));
     const overlapHeight = Math.max(0, Math.min(maxY, gy1) - Math.max(minY, gy0));
     const overlapRatio = overlapWidth * overlapHeight / boxArea;
@@ -1100,6 +1166,22 @@
   function updateFrameFeedback(frame, progress, hasDetection, focused, confident) {
     const locked = progress >= 1 && hasDetection && focused && confident;
     const label = frame.querySelector("span");
+    let gauge = frame.querySelector("[data-card-lock-gauge]");
+    if (!gauge) {
+      gauge = document.createElement("span");
+      gauge.dataset.cardLockGauge = "true";
+      gauge.setAttribute("aria-hidden", "true");
+      gauge.style.cssText = "position:absolute;top:-12px;right:-12px;width:32px;height:32px;border-radius:50%;display:flex;align-items:center;justify-content:center;pointer-events:none;z-index:2;transition:opacity 140ms linear,background 140ms linear;";
+      const center = document.createElement("span");
+      center.style.cssText = "display:block;width:22px;height:22px;border-radius:50%;background:#18181b;border:1px solid rgba(255,255,255,.45);";
+      gauge.appendChild(center);
+      frame.appendChild(gauge);
+    }
+    const percent = Math.round(Math.max(0, Math.min(1, progress)) * 100);
+    gauge.style.opacity = hasDetection ? "1" : "0";
+    gauge.style.background = locked
+      ? "conic-gradient(#10b981 100%,rgba(255,255,255,.24) 0)"
+      : `conic-gradient(#fb7185 ${percent}%,rgba(255,255,255,.24) 0)`;
     frame.style.border = locked
       ? "3px solid #10b981"
       : hasDetection ? "3px solid #fb7185" : "2px dashed #fbcfe8";
@@ -1107,7 +1189,9 @@
       label.textContent = locked
         ? "✨ トレカを認識しました！そのままキープ…"
         : hasDetection
-          ? focused ? "トレカを枠内に合わせてください" : "ピントを合わせてください"
+          ? focused && confident
+            ? `あと少しキープで自動撮影… ${percent}%`
+            : focused ? "トレカを枠内に合わせてください" : "ピントを合わせてください"
           : "トレカを枠内に合わせてください";
     }
   }
@@ -1122,8 +1206,8 @@
   function rememberBestFrame(video, focus, corners) {
     if (focus <= bestFrameFocus) return;
     if (!bestFrameCanvas) bestFrameCanvas = document.createElement("canvas");
-    bestFrameCanvas.width = video.videoWidth;
-    bestFrameCanvas.height = video.videoHeight;
+    if (bestFrameCanvas.width !== video.videoWidth) bestFrameCanvas.width = video.videoWidth;
+    if (bestFrameCanvas.height !== video.videoHeight) bestFrameCanvas.height = video.videoHeight;
     const context = bestFrameCanvas.getContext("2d");
     if (!context) return;
     context.drawImage(video, 0, 0, bestFrameCanvas.width, bestFrameCanvas.height);
@@ -1189,15 +1273,19 @@
                 smoothCorners = detected.corners.map((c) => ({ ...c }));
                 stableFrames = 1;
                 cornerHistory = [detected.corners.map((c) => ({ ...c }))];
+                if (detected.focus >= FOCUS_MIN
+                  && detected.edgeScore >= EDGE_MIN
+                  && detected.confidence >= CONF_MIN) {
+                  rememberBestFrame(vid, detected.focus, detected.corners);
+                }
               } else {
-                const alpha = movement > 0.035 ? 0.55 : EMA_ALPHA;
-                smoothBox.x = smoothBox.x * (1 - alpha) + detected.box.x * alpha;
-                smoothBox.y = smoothBox.y * (1 - alpha) + detected.box.y * alpha;
-                smoothBox.w = smoothBox.w * (1 - alpha) + detected.box.w * alpha;
-                smoothBox.h = smoothBox.h * (1 - alpha) + detected.box.h * alpha;
+                smoothBox.x = smoothBox.x * (1 - EMA_ALPHA) + detected.box.x * EMA_ALPHA;
+                smoothBox.y = smoothBox.y * (1 - EMA_ALPHA) + detected.box.y * EMA_ALPHA;
+                smoothBox.w = smoothBox.w * (1 - EMA_ALPHA) + detected.box.w * EMA_ALPHA;
+                smoothBox.h = smoothBox.h * (1 - EMA_ALPHA) + detected.box.h * EMA_ALPHA;
                 for (let i = 0; i < 4; i++) {
-                  smoothCorners[i].x = smoothCorners[i].x * (1 - alpha) + detected.corners[i].x * alpha;
-                  smoothCorners[i].y = smoothCorners[i].y * (1 - alpha) + detected.corners[i].y * alpha;
+                  smoothCorners[i].x = smoothCorners[i].x * (1 - EMA_ALPHA) + detected.corners[i].x * EMA_ALPHA;
+                  smoothCorners[i].y = smoothCorners[i].y * (1 - EMA_ALPHA) + detected.corners[i].y * EMA_ALPHA;
                 }
 
                 const focused = detected.focus >= FOCUS_MIN;
@@ -1209,12 +1297,10 @@
                   stableFrames++;
                 } else {
                   stableFrames = movement < MOVE_EPS ? Math.max(0, stableFrames - 2) : 1;
-                  bestFrameFocus = 0;
-                  bestFrameCorners = null;
                 }
 
-                if (movement < MOVE_EPS && focused && edged && confident) {
-                  rememberBestFrame(vid, detected.focus, smoothCorners);
+                if (focused && edged && confident) {
+                  rememberBestFrame(vid, detected.focus, detected.corners);
                 }
               }
 
@@ -1240,13 +1326,16 @@
             }
           }
 
-          const progress = stableFrames / STABLE_NEED;
+          const now = performance.now();
+          const detectionElapsed = detectionStartedAt > 0 ? now - detectionStartedAt : 0;
+          const progress = Math.min(stableFrames / STABLE_NEED, detectionElapsed / STABLE_MIN_MS);
           const focused = lastFocusScore >= FOCUS_MIN;
           const confident = lastConfidence >= CONF_MIN && lastEdgeScore >= EDGE_MIN;
-          const stableReady = stableFrames >= STABLE_NEED && focused && confident
+          const stableReady = stableFrames >= STABLE_NEED && detectionElapsed >= STABLE_MIN_MS
+            && focused && confident
             && historyAgrees(smoothCorners);
           const timeoutReady = detectionStartedAt > 0
-            && performance.now() - detectionStartedAt >= DETECTION_TIMEOUT_MS
+            && detectionElapsed >= DETECTION_TIMEOUT_MS
             && focused
             && confident;
           const captureReady = autoCaptureEnabled && !autoCaptured && !!smoothCorners
