@@ -579,6 +579,103 @@ service cloud.firestore {
         && (request.auth.uid == userId || isAdmin());
     }
 
+    function xVerifyCodeOk() {
+      let changed = request.resource.data.diff(resource.data).affectedKeys();
+      return !changed.hasAny(['xVerifyCode'])
+        || (
+          request.resource.data.xVerifyCode is string
+          && request.resource.data.xVerifyCode.matches('^KTRADE-[A-Z0-9]{4}$')
+        );
+    }
+
+    function xBadgeFieldsOk() {
+      let changed = request.resource.data.diff(resource.data).affectedKeys();
+      return !changed.hasAny(['xVerified', 'xUsername', 'xFollowersCount', 'xBadgeTier', 'xVerifiedPostId', 'xVerifiedAt'])
+        || (
+          request.resource.data.xVerified == true
+          && request.resource.data.xUsername is string
+          && request.resource.data.xUsername.matches('^[A-Za-z0-9_]{1,15}$')
+          && request.resource.data.xFollowersCount is int
+          && request.resource.data.xFollowersCount >= 200
+          && request.resource.data.xFollowersCount <= 100000000
+          && request.resource.data.xBadgeTier in ['blue', 'silver', 'gold']
+          && (
+            (request.resource.data.xFollowersCount < 500 && request.resource.data.xBadgeTier == 'blue')
+            || (request.resource.data.xFollowersCount >= 500 && request.resource.data.xFollowersCount < 1000 && request.resource.data.xBadgeTier == 'silver')
+            || (request.resource.data.xFollowersCount >= 1000 && request.resource.data.xBadgeTier == 'gold')
+          )
+          && request.resource.data.xVerifiedPostId is string
+          && request.resource.data.xVerifiedPostId.matches('^[0-9]{1,30}$')
+          && (!changed.hasAny(['xVerifiedAt']) || request.resource.data.xVerifiedAt == request.time)
+        );
+    }
+
+    function xTierMatchesCount() {
+      return request.resource.data.xFollowersCount >= 200
+        && (
+          (request.resource.data.xFollowersCount < 500 && request.resource.data.xBadgeTier == 'blue')
+          || (request.resource.data.xFollowersCount >= 500 && request.resource.data.xFollowersCount < 1000 && request.resource.data.xBadgeTier == 'silver')
+          || (request.resource.data.xFollowersCount >= 1000 && request.resource.data.xBadgeTier == 'gold')
+        );
+    }
+
+    match /xPublicBadges/{uid} {
+      allow read: if true;
+      allow create, update: if isSignedIn()
+        && isNotSuspended()
+        && request.auth.uid == uid
+        && request.resource.data.keys().hasOnly([
+          'uid', 'xVerified', 'xUsername', 'xFollowersCount', 'xBadgeTier', 'xVerifiedPostId', 'updatedAt'
+        ])
+        && request.resource.data.uid == uid
+        && request.resource.data.xVerified == true
+        && request.resource.data.xUsername.matches('^[A-Za-z0-9_]{1,15}$')
+        && request.resource.data.xFollowersCount is int
+        && request.resource.data.xVerifiedPostId.matches('^[0-9]{1,30}$')
+        && request.resource.data.xBadgeTier in ['blue', 'silver', 'gold']
+        && xTierMatchesCount()
+        && request.resource.data.updatedAt == request.time;
+      allow delete: if isSignedIn() && (request.auth.uid == uid || isAdmin());
+    }
+
+    match /xHandles/{handle} {
+      allow read: if isSignedIn();
+      allow create: if isSignedIn()
+        && isNotSuspended()
+        && handle.matches('^[a-z0-9_]{1,15}$')
+        && request.resource.data.keys().hasOnly(['uid', 'handle', 'postId', 'updatedAt'])
+        && request.resource.data.uid == request.auth.uid
+        && request.resource.data.handle == handle
+        && request.resource.data.postId.matches('^[0-9]{1,30}$')
+        && request.resource.data.updatedAt == request.time;
+      allow update: if isSignedIn()
+        && isNotSuspended()
+        && resource.data.uid == request.auth.uid
+        && request.resource.data.uid == request.auth.uid
+        && request.resource.data.handle == handle
+        && request.resource.data.postId.matches('^[0-9]{1,30}$')
+        && request.resource.data.updatedAt == request.time;
+      allow delete: if isSignedIn() && resource.data.uid == request.auth.uid;
+    }
+
+    match /xStatusPosts/{postId} {
+      allow read: if isSignedIn();
+      allow create: if isSignedIn()
+        && isNotSuspended()
+        && postId.matches('^[0-9]{1,30}$')
+        && request.resource.data.keys().hasOnly(['uid', 'handle', 'updatedAt'])
+        && request.resource.data.uid == request.auth.uid
+        && request.resource.data.handle.matches('^[a-z0-9_]{1,15}$')
+        && request.resource.data.updatedAt == request.time;
+      allow update: if isSignedIn()
+        && isNotSuspended()
+        && resource.data.uid == request.auth.uid
+        && request.resource.data.uid == request.auth.uid
+        && request.resource.data.handle.matches('^[a-z0-9_]{1,15}$')
+        && request.resource.data.updatedAt == request.time;
+      allow delete: if isSignedIn() && resource.data.uid == request.auth.uid;
+    }
+
     // ===== users =====
     match /users/{userId} {
       allow read: if isSignedIn() && (request.auth.uid == userId || isAdmin());
@@ -610,8 +707,11 @@ service cloud.firestore {
                           'likes', 'blocked', 'reads', 'migrated',
                           'myCards', 'collectionPublic', 'customCards', 'myCardDetails', 'cardWatch',
                           'watchSellers', 'fcmToken', 'fcmTokenUpdatedAt',
-                          'favoriteGroups', 'favoriteGroupsUpdatedAt']) &&
-              validCancelFieldsUpdate()
+                          'favoriteGroups', 'favoriteGroupsUpdatedAt',
+                          'xVerified', 'xUsername', 'xFollowersCount', 'xBadgeTier', 'xVerifiedPostId', 'xVerifiedAt', 'xVerifyCode']) &&
+              validCancelFieldsUpdate() &&
+              xBadgeFieldsOk() &&
+              xVerifyCodeOk()
             )
           )
         )

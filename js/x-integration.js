@@ -1,0 +1,565 @@
+/**
+ * X（旧Twitter）連携。UI・oEmbed・認証・バッジはここで完結する。
+ * 既存画面は mount() の1呼び出しだけ。
+ */
+(function () {
+  "use strict";
+
+  const STATUS_RE = /^https?:\/\/(?:www\.)?(?:x|twitter)\.com\/([A-Za-z0-9_]{1,15})\/status\/(\d{1,30})(?:[/?#].*)?$/i;
+  const BARE_STATUS_RE = /^https?:\/\/(?:www\.)?(?:x|twitter)\.com\/i\/web\/status\/(\d{1,30})(?:[/?#].*)?$/i;
+  const CODE_RE = /^KTRADE-[A-Z0-9]{4}$/;
+  const HANDLE_RE = /^[A-Za-z0-9_]{1,15}$/;
+  let mounted = false;
+  let badgeSerial = 0;
+  const badgeCache = new Map();
+  const pendingLoads = new Map();
+
+  function refs() {
+    const bag = window.__autoGoRefs;
+    if (!bag || !bag.db || typeof bag.doc !== "function" || typeof bag.getDoc !== "function") return null;
+    return bag;
+  }
+
+  function currentUid() {
+    return window.currentUser && window.currentUser.uid ? String(window.currentUser.uid) : "";
+  }
+
+  function escapeHtml(value) {
+    const amp = "\u0026";
+    return String(value || "")
+      .replace(/&/g, amp + "amp;")
+      .replace(/</g, amp + "lt;")
+      .replace(/>/g, amp + "gt;")
+      .replace(/"/g, amp + "quot;")
+      .replace(/'/g, amp + "#39;");
+  }
+
+  function toast(message, type) {
+    if (typeof window.showToast === "function") window.showToast(message, type || "info");
+  }
+
+  function tierForCount(count) {
+    if (count >= 1000) return "gold";
+    if (count >= 500) return "silver";
+    if (count >= 200) return "blue";
+    return "";
+  }
+
+  function tierLabel(tier) {
+    if (tier === "gold") return "金認証";
+    if (tier === "silver") return "銀認証";
+    if (tier === "blue") return "青認証";
+    return "";
+  }
+
+  function codeStorageKey(uid) {
+    return "kpop-trade-x-verify-code:" + uid;
+  }
+
+  function ensureCode(uid) {
+    const key = codeStorageKey(uid);
+    const saved = localStorage.getItem(key) || "";
+    if (CODE_RE.test(saved)) return saved;
+    const alphabet = "ABCDEFGHJKLMNPQRSTUVWXYZ23456789";
+    const bytes = new Uint8Array(4);
+    crypto.getRandomValues(bytes);
+    let code = "KTRADE-";
+    for (let i = 0; i < bytes.length; i += 1) code += alphabet[bytes[i] % alphabet.length];
+    localStorage.setItem(key, code);
+    return code;
+  }
+
+  function scallopPath() {
+    const cx = 12;
+    const cy = 12;
+    const bumps = 14;
+    let path = "";
+    for (let i = 0; i < bumps; i += 1) {
+      const a0 = (Math.PI * 2 * i) / bumps - Math.PI / 2;
+      const a1 = (Math.PI * 2 * (i + 1)) / bumps - Math.PI / 2;
+      const am = (a0 + a1) / 2;
+      const x0 = cx + Math.cos(a0) * 7.15;
+      const y0 = cy + Math.sin(a0) * 7.15;
+      const x1 = cx + Math.cos(a1) * 7.15;
+      const y1 = cy + Math.sin(a1) * 7.15;
+      const xc = cx + Math.cos(am) * 10.35;
+      const yc = cy + Math.sin(am) * 10.35;
+      path += (i === 0 ? "M" : "L") + x0.toFixed(2) + " " + y0.toFixed(2) + "Q" + xc.toFixed(2) + " " + yc.toFixed(2) + " " + x1.toFixed(2) + " " + y1.toFixed(2);
+    }
+    return path + "Z";
+  }
+
+  function badgeFill(tier, gradientId) {
+    if (tier === "gold") return "url(#" + gradientId + ")";
+    if (tier === "silver") return "url(#" + gradientId + ")";
+    return "#1D9BF0";
+  }
+
+  function renderBadge(user) {
+    if (!user || user.xVerified !== true) return "";
+    const tier = user.xBadgeTier || tierForCount(Number(user.xFollowersCount) || 0);
+    if (!tier) return "";
+    const handle = String(user.xUsername || "").replace(/^@/, "");
+    if (!HANDLE_RE.test(handle)) return "";
+    const label = "@" + handle + " · " + tierLabel(tier);
+    const gradientId = "x-badge-grad-" + (badgeSerial += 1);
+    const gradient = tier === "gold"
+      ? `<linearGradient id="${gradientId}" x1="0" y1="0" x2="1" y2="1"><stop offset="0" stop-color="#E5B80B"/><stop offset="1" stop-color="#FACC15"/></linearGradient>`
+      : tier === "silver"
+        ? `<linearGradient id="${gradientId}" x1="0" y1="0" x2="1" y2="1"><stop offset="0" stop-color="#94A3B8"/><stop offset="1" stop-color="#E2E8F0"/></linearGradient>`
+        : "";
+    return `<span class="x-badge" data-x-badge tabindex="0" role="img" aria-label="${escapeHtml(label)}" title="${escapeHtml(label)}"><svg viewBox="0 0 24 24" width="16" height="16" aria-hidden="true"><defs>${gradient}</defs><path fill="${badgeFill(tier, gradientId)}" d="${scallopPath()}"></path><path fill="#fff" d="M7.15 12.15l2.55 2.55 6.15-6.7 1.15 1.05-7.3 7.95-3.7-3.7z"></path></svg><span class="x-badge-tip">${escapeHtml(label)}</span></span>`;
+  }
+
+  function injectStyle() {
+    if (document.getElementById("x-integration-style")) return;
+    const style = document.createElement("style");
+    style.id = "x-integration-style";
+    style.textContent = `
+      .x-import-box,.x-verify-box{background:#f5f5f7;border-radius:14px;padding:12px;display:grid;gap:8px}
+      .x-import-box label,.x-verify-box h4{font-size:12px;font-weight:800;color:#111}
+      .x-import-row,.x-verify-row{display:flex;gap:6px}
+      .x-import-row input,.x-verify-row input{flex:1;min-width:0;border:1px solid #e5e7eb;border-radius:10px;padding:8px 10px;font-size:12px;background:#fff}
+      .x-import-row button,.x-verify-row button,.x-verify-actions button{border:0;border-radius:999px;padding:8px 12px;font-size:12px;font-weight:800;background:#111;color:#fff}
+      .x-import-status,.x-verify-status,.x-verify-code{font-size:11px;line-height:1.45;color:#4b5563}
+      .x-verify-code{font-weight:800;color:#111;letter-spacing:.04em}
+      .x-badge{position:relative;display:inline-flex;align-items:center;margin-left:4px;vertical-align:middle;line-height:0}
+      .x-badge-tip{display:none;position:absolute;left:50%;top:calc(100% + 6px);transform:translateX(-50%);z-index:40;white-space:nowrap;background:#111;color:#fff;font-size:11px;font-weight:700;line-height:1.3;padding:6px 8px;border-radius:8px}
+      .x-badge:hover .x-badge-tip,.x-badge:focus .x-badge-tip,.x-badge:focus-within .x-badge-tip{display:block}
+      [data-home-post-card] > .x-badge-anchor,[data-post-card-id] > .x-badge-anchor{position:absolute;left:6px;top:6px;z-index:12;margin:0}
+      [data-home-post-card] > .x-badge-anchor .x-badge,[data-post-card-id] > .x-badge-anchor .x-badge{margin-left:0;filter:drop-shadow(0 1px 1px rgba(0,0,0,.35))}
+    `;
+    document.head.appendChild(style);
+  }
+
+  async function fetchJson(url) {
+    const targets = [
+      url,
+      "https://corsproxy.io/?" + encodeURIComponent(url),
+      "https://api.allorigins.win/raw?url=" + encodeURIComponent(url)
+    ];
+    let lastError = null;
+    for (let i = 0; i < targets.length; i += 1) {
+      try {
+        const response = await fetch(targets[i], { method: "GET" });
+        if (!response.ok) throw new Error("HTTP " + response.status);
+        const payload = await response.json();
+        if (payload && typeof payload.contents === "string") {
+          try { return JSON.parse(payload.contents); } catch (_) { return payload; }
+        }
+        return payload;
+      } catch (error) {
+        lastError = error;
+      }
+    }
+    throw lastError || new Error("取得に失敗しました");
+  }
+
+  function htmlToText(html) {
+    const parsed = new DOMParser().parseFromString(String(html || ""), "text/html");
+    return (parsed.body.textContent || "").replace(/\s+/g, " ").trim();
+  }
+
+  function parseStatusUrl(raw) {
+    const url = String(raw || "").trim();
+    const named = url.match(STATUS_RE);
+    if (named) return { url: url, handle: named[1], postId: named[2] };
+    const bare = url.match(BARE_STATUS_RE);
+    if (bare) return { url: url, handle: "", postId: bare[1] };
+    return null;
+  }
+
+  async function loadOEmbed(statusUrl) {
+    const endpoint = "https://publish.twitter.com/oembed?omit_script=true&url=" + encodeURIComponent(statusUrl);
+    const data = await fetchJson(endpoint);
+    const text = htmlToText(data && data.html);
+    const authorUrl = String((data && data.author_url) || "");
+    const authorHandle = (authorUrl.match(/\/([A-Za-z0-9_]{1,15})\/?$/) || [])[1] || "";
+    if (!text && !authorHandle) throw new Error("ポストを読み取れませんでした");
+    return {
+      text: text,
+      authorName: String((data && data.author_name) || ""),
+      handle: authorHandle
+    };
+  }
+
+  async function loadFollowers(handle) {
+    const endpoint = "https://cdn.syndication.twimg.com/widgets/followbutton/info.json?screen_names=" + encodeURIComponent(handle);
+    const data = await fetchJson(endpoint);
+    const row = Array.isArray(data) ? data[0] : data;
+    const count = Number(row && (row.followers_count != null ? row.followers_count : row.followersCount));
+    if (!Number.isFinite(count) || count < 0) throw new Error("フォロワー数を取得できませんでした");
+    return Math.floor(count);
+  }
+
+  function setField(id, value) {
+    const el = document.getElementById(id);
+    if (!el || value == null || value === "") return false;
+    el.value = String(value).slice(0, el.maxLength > 0 ? el.maxLength : 1000);
+    el.dispatchEvent(new Event("input", { bubbles: true }));
+    el.dispatchEvent(new Event("change", { bubbles: true }));
+    return true;
+  }
+
+  function selectByLabel(select, label) {
+    if (!select || !label) return false;
+    const needle = String(label).toLowerCase();
+    const option = Array.from(select.options || []).find((item) => {
+      const value = String(item.value || "").toLowerCase();
+      const text = String(item.textContent || "").toLowerCase();
+      return value === needle || text === needle || text.includes(needle) || value.includes(needle);
+    });
+    if (!option) return false;
+    select.value = option.value;
+    select.classList.toggle("is-placeholder", !select.value);
+    select.dispatchEvent(new Event("change", { bubbles: true }));
+    return true;
+  }
+
+  function extractListing(text) {
+    const source = String(text || "");
+    const give = (source.match(/(?:【\s*譲\s*】|譲\s*[:：]|出すもの\s*[:：])\s*([^【\n]{1,160})/) || [])[1] || "";
+    const want = (source.match(/(?:【\s*求\s*】|求\s*[:：]|希望(?:するもの)?\s*[:：])\s*([^【\n]{1,100})/) || [])[1] || "";
+    const groups = Array.isArray(window.KPOP_GROUPS) ? window.KPOP_GROUPS.slice() : ["ILLIT"];
+    groups.sort((a, b) => b.length - a.length);
+    const group = groups.find((name) => name && name !== "その他 K-POP" && source.toLowerCase().includes(String(name).toLowerCase())) || "";
+    const members = (window.KPOP_GROUP_MEMBERS && window.KPOP_GROUP_MEMBERS[group]) || [];
+    const member = members.find((name) => source.includes(name)) || "";
+    const conditions = [];
+    if (/手渡し/.test(source)) conditions.push("手渡し");
+    if (/郵送|普通郵便|クリックポスト|ゆうパケット|レターパック|宅配/.test(source)) conditions.push("郵送");
+    if (/同日発送/.test(source)) conditions.push("同日発送");
+    return {
+      give: give.trim(),
+      want: want.trim(),
+      group: group,
+      member: member,
+      handover: conditions.includes("手渡し"),
+      mail: conditions.includes("郵送"),
+      sameDay: conditions.includes("同日発送"),
+      conditions: conditions
+    };
+  }
+
+  async function applyImport(statusEl) {
+    const input = document.getElementById("x-import-url");
+    const parsed = parseStatusUrl(input && input.value);
+    if (!parsed) {
+      statusEl.textContent = "XのポストURL（https://x.com/.../status/...）を入力してください";
+      return;
+    }
+    statusEl.textContent = "読み込み中…";
+    const post = await loadOEmbed(parsed.url);
+    const extracted = extractListing(post.text);
+    if (extracted.give) setField("input-give", extracted.give);
+    if (extracted.want) setField("input-want", extracted.want);
+    if (extracted.group) {
+      const groupSelect = document.getElementById("input-kpop-group");
+      if (groupSelect) {
+        const canonical = window.normalizeKpopGroup?.(extracted.group) || extracted.group;
+        selectByLabel(groupSelect, canonical);
+      }
+    }
+    window.setTimeout(() => {
+      if (extracted.member) selectByLabel(document.getElementById("input-member"), extracted.member);
+    }, 0);
+    const handover = document.getElementById("post-handover-ok");
+    if (handover && extracted.handover) {
+      handover.checked = true;
+      handover.dispatchEvent(new Event("change", { bubbles: true }));
+    }
+    if (extracted.mail) {
+      const shipping = document.getElementById("input-shipping");
+      if (shipping && !shipping.value) setField("input-shipping", "regular");
+    }
+    const note = [post.text, extracted.conditions.length ? "取引条件: " + extracted.conditions.join(" / ") : ""].filter(Boolean).join("\n");
+    setField("input-desc", note);
+    statusEl.textContent = "ポストを反映しました" + (post.authorName ? "（" + post.authorName + "）" : "");
+  }
+
+  function ensureImportBox() {
+    const host = document.getElementById("post-modal-body");
+    if (!host || document.getElementById("x-import-box")) return;
+    const box = document.createElement("div");
+    box.id = "x-import-box";
+    box.className = "x-import-box";
+    box.innerHTML = `
+      <label for="x-import-url">XのポストURLから自動入力</label>
+      <div class="x-import-row">
+        <input id="x-import-url" type="url" inputmode="url" placeholder="https://x.com/.../status/..." autocomplete="off">
+        <button type="button" id="x-import-btn">読み込む</button>
+      </div>
+      <p id="x-import-status" class="x-import-status" role="status"></p>`;
+    host.insertBefore(box, host.firstChild);
+    box.querySelector("#x-import-btn").addEventListener("click", async () => {
+      const statusEl = document.getElementById("x-import-status");
+      const button = document.getElementById("x-import-btn");
+      if (button) button.disabled = true;
+      try {
+        await applyImport(statusEl);
+      } catch (error) {
+        console.warn("X post import failed:", error);
+        if (statusEl) statusEl.textContent = "ポストを読み込めませんでした。URLを確認するか、時間をおいて再試行してください";
+      } finally {
+        if (button) button.disabled = false;
+      }
+    });
+  }
+
+  function ensureVerifyBox() {
+    const name = document.getElementById("mypage-name");
+    const card = name && name.closest(".liquid-glass");
+    if (!card || !card.parentElement || document.getElementById("x-verify-box")) return;
+    const box = document.createElement("div");
+    box.id = "x-verify-box";
+    box.className = "x-verify-box";
+    box.innerHTML = `
+      <h4>Xアカウント認証バッジ</h4>
+      <p class="x-verify-status">本人のXアカウントで、下の認証コードを含むポストを投稿してください。</p>
+      <p id="x-verify-code" class="x-verify-code"></p>
+      <div class="x-verify-actions"><button type="button" id="x-verify-copy">認証ポスト文をコピー</button></div>
+      <div class="x-verify-row">
+        <input id="x-verify-url" type="url" inputmode="url" placeholder="認証ポストのURL" autocomplete="off">
+        <button type="button" id="x-verify-btn">認証する</button>
+      </div>
+      <p id="x-verify-result" class="x-verify-status" role="status"></p>`;
+    card.parentElement.insertBefore(box, card.nextSibling);
+    box.querySelector("#x-verify-copy").addEventListener("click", async () => {
+      const uid = currentUid();
+      if (!uid) {
+        toast("ログインしてください", "error");
+        return;
+      }
+      const code = ensureCode(uid);
+      const text = "MyBias本人確認 " + code;
+      try {
+        await navigator.clipboard.writeText(text);
+        toast("認証ポスト文をコピーしました", "success");
+      } catch (_) {
+        toast(text, "info");
+      }
+      refreshVerifyCode();
+    });
+    box.querySelector("#x-verify-btn").addEventListener("click", () => { verifyAccount(); });
+    refreshVerifyCode();
+  }
+
+  function refreshVerifyCode() {
+    const el = document.getElementById("x-verify-code");
+    const uid = currentUid();
+    if (!el) return;
+    const next = uid ? "認証コード: " + ensureCode(uid) : "ログインすると認証コードを発行できます";
+    if (el.textContent !== next) el.textContent = next;
+  }
+
+  async function persistCode(uid, code) {
+    const bag = refs();
+    if (!bag || typeof bag.updateDoc !== "function") return;
+    try {
+      await bag.updateDoc(bag.doc(bag.db, "users", uid), { xVerifyCode: code });
+    } catch (error) {
+      console.warn("x verify code persist skipped:", error);
+    }
+  }
+
+  async function verifyAccount() {
+    const result = document.getElementById("x-verify-result");
+    const button = document.getElementById("x-verify-btn");
+    const uid = currentUid();
+    if (!uid) {
+      if (result) result.textContent = "ログインしてください";
+      return;
+    }
+    const bag = refs();
+    if (!bag || typeof bag.runTransaction !== "function") {
+      if (result) result.textContent = "認証の準備中です。少し待って再試行してください";
+      return;
+    }
+    const parsed = parseStatusUrl(document.getElementById("x-verify-url") && document.getElementById("x-verify-url").value);
+    if (!parsed) {
+      if (result) result.textContent = "認証ポストのURLを入力してください";
+      return;
+    }
+    if (button) button.disabled = true;
+    if (result) result.textContent = "確認中…";
+    try {
+      const code = ensureCode(uid);
+      await persistCode(uid, code);
+      const post = await loadOEmbed(parsed.url);
+      const handle = post.handle || parsed.handle;
+      if (!HANDLE_RE.test(handle)) throw new Error("投稿者を確認できませんでした");
+      if (!post.text.includes(code)) throw new Error("ポスト本文にあなたの認証コードがありません");
+      const followers = await loadFollowers(handle);
+      if (followers < 200) {
+        if (result) result.textContent = "フォロワー数が200人未満のためバッジ対象外です（200人以上で再申請できます）";
+        return;
+      }
+      const tier = tierForCount(followers);
+      const handleId = handle.toLowerCase();
+      const handleRef = bag.doc(bag.db, "xHandles", handleId);
+      const postRef = bag.doc(bag.db, "xStatusPosts", parsed.postId);
+      await bag.runTransaction(bag.db, async (tx) => {
+        const handleSnap = await tx.get(handleRef);
+        const postSnap = await tx.get(postRef);
+        if (handleSnap.exists() && handleSnap.data().uid !== uid) {
+          throw new Error("このXアカウントは別のユーザーが認証済みです");
+        }
+        if (postSnap.exists() && postSnap.data().uid !== uid) {
+          throw new Error("このポストは別のユーザーが使用済みです");
+        }
+        tx.set(handleRef, { uid: uid, handle: handleId, postId: parsed.postId, updatedAt: bag.serverTimestamp() });
+        tx.set(postRef, { uid: uid, handle: handleId, updatedAt: bag.serverTimestamp() });
+      });
+      const userPatch = {
+        xVerified: true,
+        xUsername: handle,
+        xFollowersCount: followers,
+        xBadgeTier: tier,
+        xVerifiedPostId: parsed.postId,
+        xVerifiedAt: bag.serverTimestamp()
+      };
+      await bag.updateDoc(bag.doc(bag.db, "users", uid), userPatch);
+      await bag.setDoc(bag.doc(bag.db, "xPublicBadges", uid), {
+        uid: uid,
+        xVerified: true,
+        xUsername: handle,
+        xFollowersCount: followers,
+        xBadgeTier: tier,
+        xVerifiedPostId: parsed.postId,
+        updatedAt: bag.serverTimestamp()
+      });
+      const publicUser = {
+        uid: uid,
+        xVerified: true,
+        xUsername: handle,
+        xFollowersCount: followers,
+        xBadgeTier: tier,
+        xVerifiedPostId: parsed.postId
+      };
+      badgeCache.set(uid, publicUser);
+      if (result) result.textContent = "@" + handle + " を" + tierLabel(tier) + "として認証しました（フォロワー " + followers + "人）";
+      paintBadges();
+    } catch (error) {
+      console.warn("X verification failed:", error);
+      if (result) result.textContent = error && error.message && /別のユーザー|認証コード|投稿者|フォロワー|ポスト/.test(error.message)
+        ? error.message
+        : "認証できませんでした。ポストURLと認証コードを確認してください";
+    } finally {
+      if (button) button.disabled = false;
+    }
+  }
+
+  function userFromCache(uid) {
+    return badgeCache.has(uid) ? badgeCache.get(uid) : undefined;
+  }
+
+  function loadPublicBadge(uid) {
+    if (!uid) return Promise.resolve(null);
+    if (badgeCache.has(uid)) return Promise.resolve(badgeCache.get(uid));
+    if (pendingLoads.has(uid)) return pendingLoads.get(uid);
+    const bag = refs();
+    if (!bag) return Promise.resolve(null);
+    const task = bag.getDoc(bag.doc(bag.db, "xPublicBadges", uid)).then((snap) => {
+      const data = snap.exists() ? snap.data() : null;
+      const user = data && data.xVerified === true ? data : null;
+      badgeCache.set(uid, user);
+      pendingLoads.delete(uid);
+      return user;
+    }).catch((error) => {
+      pendingLoads.delete(uid);
+      console.warn("x badge load failed:", error);
+      return null;
+    });
+    pendingLoads.set(uid, task);
+    return task;
+  }
+
+  function putBadge(el, user, overlay) {
+    if (!el) return;
+    const existing = el.querySelector(":scope > .x-badge-anchor");
+    const signature = user && user.xVerified ? String(user.xBadgeTier || "") + "|" + String(user.xUsername || "") : "";
+    if (!signature) {
+      if (existing) existing.remove();
+      return;
+    }
+    if (existing && existing.getAttribute("data-x-signature") === signature) return;
+    const html = renderBadge(user);
+    if (!html) return;
+    const anchor = existing || document.createElement("span");
+    anchor.className = "x-badge-anchor";
+    anchor.setAttribute("data-x-signature", signature);
+    anchor.innerHTML = html;
+    if (overlay && !anchor.dataset.xStop) {
+      anchor.dataset.xStop = "1";
+      anchor.addEventListener("click", (event) => event.stopPropagation());
+    }
+    if (!existing) el.appendChild(anchor);
+  }
+
+  function queueBadge(el, uid, overlay) {
+    if (!el || !uid) return;
+    const known = userFromCache(uid);
+    if (known !== undefined) {
+      putBadge(el, known, overlay);
+      return;
+    }
+    loadPublicBadge(uid).then((user) => {
+      if (user) putBadge(el, user, overlay);
+    });
+  }
+
+  function detailUid() {
+    const id = window._currentDetailPostId;
+    const posts = window.allPosts || [];
+    const post = posts.find((item) => item && item.id === id);
+    return post && post.userId ? post.userId : "";
+  }
+
+  function tradeUid() {
+    const trade = window.currentTrade;
+    const uid = currentUid();
+    if (!trade || !uid) return "";
+    return uid === trade.ownerId ? trade.applicantId : trade.ownerId;
+  }
+
+  function paintBadges() {
+    const myUid = currentUid();
+    queueBadge(document.getElementById("mypage-name"), myUid, false);
+    queueBadge(document.getElementById("detail-user"), detailUid(), false);
+    const roomName = document.querySelector("#room-counterparty .font-semibold");
+    queueBadge(roomName, tradeUid(), false);
+    const profileName = document.querySelector("#user-profile-body h3");
+    const profileUid = window._profileTarget && window._profileTarget.id;
+    queueBadge(profileName, profileUid || "", false);
+    document.querySelectorAll("[data-post-card-id]").forEach((card) => {
+      const postId = card.getAttribute("data-post-card-id") || card.getAttribute("data-search-post-id") || "";
+      const post = (window.allPosts || []).find((item) => item && item.id === postId);
+      if (post && post.userId) queueBadge(card, post.userId, true);
+    });
+  }
+
+  function mount() {
+    injectStyle();
+    ensureImportBox();
+    ensureVerifyBox();
+    refreshVerifyCode();
+    paintBadges();
+    if (mounted) return;
+    mounted = true;
+    const observer = new MutationObserver(() => {
+      window.clearTimeout(mount._timer);
+      mount._timer = window.setTimeout(() => {
+        ensureImportBox();
+        ensureVerifyBox();
+        refreshVerifyCode();
+        paintBadges();
+      }, 80);
+    });
+    observer.observe(document.body, { childList: true, subtree: true });
+  }
+
+  window.XIntegration = {
+    mount: mount,
+    renderBadge: renderBadge
+  };
+})();
