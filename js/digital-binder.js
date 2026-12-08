@@ -2818,20 +2818,20 @@
     const topPad = 28;
     let bottom = topPad;
 
-    // Keep the compact brand and owner details aligned in a single left column.
+    // Keep the enlarged brand and owner details aligned in a single left column.
     context.save();
     context.textBaseline = "top";
     context.textAlign = "left";
     context.fillStyle = "#de587c";
-    context.font = "900 56px Quicksand, Outfit, \"M PLUS Rounded 1c\", sans-serif";
+    context.font = "900 84px Quicksand, Outfit, \"M PLUS Rounded 1c\", sans-serif";
     context.fillText("MyBias", left, topPad);
     const brandWidth = context.measureText("MyBias").width;
     context.restore();
-    drawHeart(context, left + brandWidth + 14, topPad + 13, 30, "#de587c");
-    bottom = Math.max(bottom, topPad + 66 + 8);
+    drawHeart(context, left + brandWidth + 18, topPad + 20, 42, "#de587c");
+    bottom = Math.max(bottom, topPad + 98 + 8);
 
     // Right-top album jacket
-    const jacketSize = 156;
+    const jacketSize = 226;
     const showJacket = binderShouldShowJacket();
     let jacketImage = null;
     if (showJacket) {
@@ -2845,20 +2845,20 @@
         const jacketY = topPad;
         context.save();
         context.shadowColor = "rgba(42, 36, 48, 0.24)";
-        context.shadowBlur = 22;
-        context.shadowOffsetY = 10;
-        drawRoundedRect(context, jacketX, jacketY, jacketSize, jacketSize, 18);
+        context.shadowBlur = 28;
+        context.shadowOffsetY = 12;
+        drawRoundedRect(context, jacketX, jacketY, jacketSize, jacketSize, 26);
         context.fillStyle = "#ffffff";
         context.fill();
         context.restore();
         context.save();
-        drawRoundedRect(context, jacketX + 4, jacketY + 4, jacketSize - 8, jacketSize - 8, 14);
+        drawRoundedRect(context, jacketX + 6, jacketY + 6, jacketSize - 12, jacketSize - 12, 20);
         context.clip();
-        context.drawImage(jacketImage, jacketX + 4, jacketY + 4, jacketSize - 8, jacketSize - 8);
+        context.drawImage(jacketImage, jacketX + 6, jacketY + 6, jacketSize - 12, jacketSize - 12);
         context.restore();
-        drawRoundedRect(context, jacketX, jacketY, jacketSize, jacketSize, 18);
+        drawRoundedRect(context, jacketX, jacketY, jacketSize, jacketSize, 26);
         context.strokeStyle = "#ffffff";
-        context.lineWidth = 4;
+        context.lineWidth = 5;
         context.stroke();
         bottom = Math.max(bottom, jacketY + jacketSize);
       } catch (error) {
@@ -2867,7 +2867,7 @@
     }
 
     // Left stack under brand: title + mode, @user, QR
-    const rowTop = topPad + 68;
+    const rowTop = topPad + 112;
     const titleText = String(data.title || "交換リスト").trim() || "交換リスト";
     const modeLabel = binderModeBadgeLabel();
     context.font = "900 25px \"Zen Maru Gothic\", sans-serif";
@@ -3140,24 +3140,49 @@
   }
 
   async function drawGridSection(context, kind, startY, cellWidth, cellHeight, theme, canvasWidth) {
-    const title = kind === "give" ? "💝 譲リスト" : "💫 求リスト";
+    const title = kind === "give" ? "💖 譲リスト" : "💫 求リスト";
     const entries = currentPageItems(kind);
     const left = 36;
     const gap = 14;
 
-    drawRoundedRect(context, left, startY, 168, 34, 17);
-    context.fillStyle = kind === "give" ? "rgba(222, 88, 124, 0.14)" : "rgba(184, 168, 232, 0.22)";
+    const pillWidth = 320;
+    const pillHeight = 52;
+    const pillX = (canvasWidth - pillWidth) / 2;
+    const pillGradient = context.createLinearGradient(pillX, startY, pillX + pillWidth, startY + pillHeight);
+    if (kind === "give") {
+      pillGradient.addColorStop(0, "#f472b6");
+      pillGradient.addColorStop(1, "#de587c");
+    } else {
+      pillGradient.addColorStop(0, "#60a5fa");
+      pillGradient.addColorStop(1, "#818cf8");
+    }
+    context.save();
+    context.shadowColor = kind === "give" ? "rgba(222, 88, 124, 0.34)" : "rgba(99, 102, 241, 0.30)";
+    context.shadowBlur = 16;
+    context.shadowOffsetY = 5;
+    drawRoundedRect(context, pillX, startY, pillWidth, pillHeight, pillHeight / 2);
+    context.fillStyle = pillGradient;
     context.fill();
-    context.fillStyle = theme.accent;
-    context.font = "800 18px \"Zen Maru Gothic\", sans-serif";
-    context.fillText(title, left + 14, startY + 23);
+    context.shadowColor = "transparent";
+    context.strokeStyle = "rgba(255,255,255,0.96)";
+    context.lineWidth = 4;
+    context.stroke();
+    context.fillStyle = "#ffffff";
+    context.font = "900 28px \"Zen Maru Gothic\", sans-serif";
+    context.textAlign = "center";
+    context.textBaseline = "middle";
+    context.fillText(title, canvasWidth / 2, startY + pillHeight / 2);
+    context.restore();
+
     context.fillStyle = "rgba(42, 36, 48, 0.55)";
     context.font = "700 13px \"Zen Maru Gothic\", sans-serif";
     context.textAlign = "right";
-    context.fillText(`${data.pages[kind] + 1}P / ${data.lists[kind].filter(Boolean).length}枚`, canvasWidth - left, startY + 23);
+    context.textBaseline = "middle";
+    context.fillText(`${data.pages[kind] + 1}P / ${data.lists[kind].filter(Boolean).length}枚`, canvasWidth - left, startY + pillHeight / 2);
     context.textAlign = "left";
+    context.textBaseline = "alphabetic";
 
-    const top = startY + 46;
+    const top = startY + 66;
     const groupTitleHeight = 104;
     drawBinderGroupTitle(context, binderHeroGroupLabel(), canvasWidth / 2, top + 2, canvasWidth - 72);
     const pocketTop = top + groupTitleHeight;
@@ -3175,7 +3200,7 @@
   async function createExportBlob() {
     const combined = data.mode === "combined";
     const width = 1080;
-    const sectionLabel = 46;
+    const sectionLabel = 66;
     const groupTitleHeight = 104;
     const gap = 14;
     const left = 36;
