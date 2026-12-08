@@ -87,6 +87,8 @@ function ensureMyPageLoginButton(user) {
     const rewardCalls = {
       claimDailyLoginBonus: httpsCallable(getFunctions(app, "asia-northeast1"), "claimDailyLoginBonus"),
       claimDailyLottery: httpsCallable(getFunctions(app, "asia-northeast1"), "claimDailyLottery"),
+      getDailyGachaState: httpsCallable(getFunctions(app, "asia-northeast1"), "getDailyGachaState"),
+      claimDailyGacha: httpsCallable(getFunctions(app, "asia-northeast1"), "claimDailyGacha"),
       claimListingCampaignBonus: httpsCallable(getFunctions(app, "asia-northeast1"), "claimListingCampaignBonus"),
       claimRegistrationAndInviteBonus: httpsCallable(getFunctions(app, "asia-northeast1"), "claimRegistrationAndInviteBonus"),
       claimProfileBonus: httpsCallable(getFunctions(app, "asia-northeast1"), "claimProfileBonus"),
@@ -6215,6 +6217,43 @@ window.login = function() { if (typeof window.loginWithGoogle === "function") re
       if (currentUser) recordDailyActiveUser(false, false).catch(() => {});
     });
 
+    function dailyGachaCardCandidates() {
+      return typeof window.getDailyGachaCardCandidates === "function"
+        ? window.getDailyGachaCardCandidates()
+        : [];
+    }
+
+    function syncDailyGachaUserData(data) {
+      if (!data || typeof data !== "object") return;
+      userData.collectorPoints = Math.max(0, Number(data.collectorPoints) || 0);
+      userData.dailyGachaStreak = Math.max(0, Number(data.streak) || 0);
+      userData.dailyGachaTotal = Math.max(0, Number(data.total) || 0);
+      if (Number.isFinite(Number(data.totalPoints))) userData.points = Math.max(0, Number(data.totalPoints));
+      if (!document.getElementById("mypage-section")?.classList.contains("hidden")) window.renderRewards?.();
+    }
+
+    function connectDailyGacha(user) {
+      if (typeof window.DailyGacha?.setUser !== "function") return;
+      window.DailyGacha.setUser(user, user ? {
+        getState: async () => {
+          const { data } = await rewardCalls.getDailyGachaState();
+          syncDailyGachaUserData(data);
+          return data;
+        },
+        claim: async (cards) => {
+          const { data } = await rewardCalls.claimDailyGacha({ cards });
+          syncDailyGachaUserData(data);
+          return data;
+        },
+        getCards: dailyGachaCardCandidates,
+        isCardUnowned: (cardId) => getCardStatus(cardId) === "none",
+        addToWant: async (cardId) => {
+          if (typeof window.setCardStatusFromDetail !== "function") throw new Error("欲しいリスト機能を利用できません。");
+          await window.setCardStatusFromDetail(cardId, "want");
+        }
+      } : null);
+    }
+
     onAuthStateChanged(auth, (user) => {
   ensureMyPageLoginButton(user);
       if (currentUser?.uid !== user?.uid) {
@@ -6222,10 +6261,11 @@ window.login = function() { if (typeof window.loginWithGoogle === "function") re
         profileDataServerConfirmedUid = null;
       }
       currentUser = user; window.currentUser = currentUser; window.currentUser = currentUser; window.currentUser = currentUser;
+      connectDailyGacha(user);
       window.openProfileFromDeepLink?.(user);
       const loginBtn = document.getElementById("login-btn"), userProfile = document.getElementById("user-profile");
       if (user) {
-        if (dailyBonusRequestUid !== user.uid) {
+        if (false && dailyBonusRequestUid !== user.uid) {
           dailyBonusRequestUid = user.uid;
           (async () => {
             try {
@@ -11010,6 +11050,9 @@ window.renderHomeThemeSections = function(entries, cardHtmlById) {
       const bad = ratingReviews.length - good;
       const average = ratingReviews.length ? (good * 5 + bad) / ratingReviews.length : 0;
       const completed = Number.isSafeInteger(stats.completedCount) ? stats.completedCount : null;
+      const dailyGachaStreak = Math.max(0, Number(stats.dailyGachaStreak) || 0);
+      const dailyGachaTotal = Math.max(0, Number(stats.dailyGachaTotal) || 0);
+      const collectorPoints = Math.max(0, Number(stats.collectorPoints) || 0);
       const selfProfile = isSelf ? (userData.profile || {}) : {};
       const bio = String(stats.bio || selfProfile.bio || "").trim().slice(0, 500);
       const xId = String(stats.xId || selfProfile.xId || selfProfile.twitter || selfProfile.xUsername || "").trim().replace(/^@+/, "").slice(0, 50);
@@ -11025,6 +11068,9 @@ window.renderHomeThemeSections = function(entries, cardHtmlById) {
           : "",
         completed !== null && completed >= 10
           ? `<span class="inline-flex items-center gap-1 rounded-full border border-gray-200 bg-gray-50 px-2.5 py-1 text-[11px] font-bold text-gray-700">✓ 取引実績 ${completed.toLocaleString("ja-JP")}件</span>`
+          : "",
+        dailyGachaTotal > 0
+          ? `<span class="inline-flex items-center gap-1 rounded-full border border-orange-100 bg-orange-50 px-2.5 py-1 text-[11px] font-bold text-orange-700">${dailyGachaStreak >= 7 ? "💎" : "🔥"} ${dailyGachaStreak}日連続</span><span class="inline-flex items-center gap-1 rounded-full border border-amber-100 bg-amber-50 px-2.5 py-1 text-[11px] font-bold text-amber-700">⭐ ${collectorPoints.toLocaleString("ja-JP")} pt</span>`
           : ""
       ].filter(Boolean).join("");
       const followButton = isSelf
@@ -11306,6 +11352,9 @@ window.renderHomeThemeSections = function(entries, cardHtmlById) {
         instagram: typeof data.instagram === "string" ? data.instagram.replace(/^@+/, "").slice(0, 50) : "",
         oshiGroup: typeof data.oshiGroup === "string" ? data.oshiGroup.slice(0, 40) : "",
         oshiMember: typeof data.oshiMember === "string" ? data.oshiMember.slice(0, 40) : "",
+        dailyGachaStreak: Math.max(0, Number(data.dailyGachaStreak) || 0),
+        dailyGachaTotal: Math.max(0, Number(data.dailyGachaTotal) || 0),
+        collectorPoints: Math.max(0, Number(data.collectorPoints) || 0),
         collectionPublic: resolveCollectionPublic(data.collectionPublic),
         ownedCardIds: Array.isArray(data.ownedCardIds)
           ? data.ownedCardIds.map((id) => String(id || "").slice(0, 120)).filter(Boolean).slice(0, 300)
@@ -13443,7 +13492,7 @@ window.renderHomeThemeSections = function(entries, cardHtmlById) {
         const item = pool.title || "Auto-GOの企画";
         addTask("autogo", "主催者：Auto-GOの参加者状況を確認してください", item, null, { poolId, id: poolId });
       });
-      if (userData.lastLoginBonusDate !== today) {
+      if (false && userData.lastLoginBonusDate !== today) {
         addTask("points", "本日のログインボーナス（10pt）を受け取る", "", null);
       }
       const profile = userData.profile || {};
@@ -23309,6 +23358,31 @@ window.buildAndDownloadCardPackZip = async function() {
     }
     window.getAlbumCards = getAlbumCards;
     window.getMyCardsForGroup = getCardsForGroup;
+    window.getDailyGachaCardCandidates = () => {
+      const byId = new Map();
+      const add = (card) => {
+        const id = String(card?.id || "").trim();
+        if (!id || id.includes("/") || getCardStatus(id) !== "none" || byId.has(id)) return;
+        const rawImage = String(card.cleanPhoto || card.clean || card.photoUrl || card.imageUrl || card.image || card.photo || card.img || "");
+        byId.set(id, {
+          id,
+          name: String(card.name || card.member || "トレカ").slice(0, 120),
+          member: String(card.member || "").slice(0, 60),
+          albumName: String(card.albumName || "").slice(0, 100),
+          group: String(card.kpopGroup || card.group || card.groupName || "ILLIT").slice(0, 60),
+          imageUrl: /^https:\/\/[^\s"'<>]+$/i.test(rawImage) ? rawImage.slice(0, 2048) : ""
+        });
+      };
+      (Array.isArray(staticPackCards) ? staticPackCards : []).forEach(add);
+      (Array.isArray(catalogCardsCache) ? catalogCardsCache : []).forEach(add);
+      ILLIT_CARD_ALBUMS.forEach((album) => getAlbumCards(album.id).forEach(add));
+      const candidates = Array.from(byId.values());
+      for (let index = candidates.length - 1; index > 0; index -= 1) {
+        const swapIndex = Math.floor(Math.random() * (index + 1));
+        [candidates[index], candidates[swapIndex]] = [candidates[swapIndex], candidates[index]];
+      }
+      return candidates.slice(0, 100);
+    };
     function albumMetaForId(albumId, fallbackName) {
       const id = String(albumId || "other");
       const hit = ILLIT_CARD_ALBUMS.find((album) => album.id === id);

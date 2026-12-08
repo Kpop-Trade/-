@@ -3048,7 +3048,10 @@ exports.getPublicProfileStats = onCall(async (request) => {
     listingCount: listings.data().count,
     isFollowing: !!followSnapshot?.exists,
     collectionPublic,
-    ownedCardIds
+    ownedCardIds,
+    dailyGachaStreak: Number(userSnapshot.get("dailyGachaStreak")) || 0,
+    dailyGachaTotal: Number(userSnapshot.get("dailyGachaTotal")) || 0,
+    collectorPoints: Number(userSnapshot.get("collectorPoints")) || 0
   };
 });
 
@@ -4102,6 +4105,118 @@ exports.claimDailyLottery = onCall(async (request) => {
       pointsAdded,
       totalPoints: totalPoints + pointsAdded,
       lastDailyLotteryDate: today
+    };
+  });
+});
+
+function sanitizeDailyGachaCards(cards) {
+  if (!Array.isArray(cards)) return [];
+  return cards.slice(0, 300).flatMap((card) => {
+    if (!card || typeof card !== "object") return [];
+    const id = typeof card.id === "string" ? card.id.trim().slice(0, 120) : "";
+    if (!id || id.includes("/")) return [];
+    const text = (value, max) => typeof value === "string" ? value.trim().slice(0, max) : "";
+    const imageUrl = text(card.imageUrl, 2048);
+    return [{
+      id,
+      name: text(card.name, 120) || "トレカ",
+      member: text(card.member, 60),
+      albumName: text(card.albumName, 100),
+      group: text(card.group, 60),
+      imageUrl: /^https:\/\/[^\s"'<>]+$/i.test(imageUrl) ? imageUrl : ""
+    }];
+  });
+}
+
+function dailyGachaState(user, today) {
+  const claimed = user.lastDailyGachaDate === today;
+  return {
+    today,
+    claimed,
+    lastDate: typeof user.lastDailyGachaDate === "string" ? user.lastDailyGachaDate : "",
+    streak: Math.max(0, Number(user.dailyGachaStreak) || 0),
+    total: Math.max(0, Number(user.dailyGachaTotal) || 0),
+    collectorPoints: Math.max(0, Number(user.collectorPoints) || 0),
+    totalPoints: Math.max(0, Number(user.points) || 0),
+    todayCard: claimed && user.todayCard && typeof user.todayCard === "object" ? user.todayCard : null,
+    todayRarity: claimed && typeof user.todayRarity === "string" ? user.todayRarity : "",
+    todayPoints: claimed ? Math.max(0, Number(user.todayPoints) || 0) : 0
+  };
+}
+
+exports.getDailyGachaState = onCall(async (request) => {
+  if (!request.auth) throw new HttpsError("unauthenticated", "authentication required");
+  const today = jstDate();
+  const userSnap = await db.collection("users").doc(request.auth.uid).get();
+  return dailyGachaState(userSnap.exists ? userSnap.data() : {}, today);
+});
+
+exports.claimDailyGacha = onCall(async (request) => {
+  if (!request.auth) throw new HttpsError("unauthenticated", "authentication required");
+  const uid = request.auth.uid;
+  const today = jstDate();
+  const cards = sanitizeDailyGachaCards(request.data?.cards);
+  const todayCard = cards.length
+    ? cards[randomInt(cards.length)]
+    : { id: `daily-gacha-${today}`, name: "MyBias DAILY PACK", member: "", albumName: "今日のカード", group: "MyBias", imageUrl: "" };
+  const roll = randomInt(100);
+  const rarityReward = roll < 45
+    ? { rarity: "N", points: 10 }
+    : roll < 75
+      ? { rarity: "R", points: 30 }
+      : roll < 93
+        ? { rarity: "SR", points: 80 }
+        : roll < 99
+          ? { rarity: "SSR", points: 200 }
+          : { rarity: "UR", points: 500 };
+  const userRef = db.collection("users").doc(uid);
+
+  return db.runTransaction(async (tx) => {
+    const userSnap = await tx.get(userRef);
+    const user = userSnap.exists ? userSnap.data() : {};
+    if (user.lastDailyGachaDate === today) {
+      return {
+        awarded: false,
+        ...dailyGachaState(user, today),
+        totalPoints: Math.max(0, Number(user.points) || 0)
+      };
+    }
+
+    const yesterday = new Date(Date.parse(`${today}T00:00:00Z`) - 86400000).toISOString().slice(0, 10);
+    const streak = user.lastDailyGachaDate === yesterday
+      ? Math.max(0, Number(user.dailyGachaStreak) || 0) + 1
+      : 1;
+    const total = Math.max(0, Number(user.dailyGachaTotal) || 0) + 1;
+    const collectorPoints = Math.max(0, Number(user.collectorPoints) || 0) + rarityReward.points;
+    const totalPoints = Math.max(0, Number(user.points) || 0) + rarityReward.points;
+    tx.set(userRef, {
+      points: totalPoints,
+      collectorPoints,
+      dailyGachaStreak: streak,
+      dailyGachaTotal: total,
+      lastDailyGachaDate: today,
+      todayCard,
+      todayRarity: rarityReward.rarity,
+      todayPoints: rarityReward.points,
+      pointHistory: appendPointHistory(
+        user.pointHistory,
+        rarityReward.points,
+        "daily_gacha",
+        `トレカパック開封（${rarityReward.rarity}）`
+      )
+    }, { merge: true });
+
+    return {
+      awarded: true,
+      today,
+      lastDate: today,
+      streak,
+      total,
+      collectorPoints,
+      todayCard,
+      todayRarity: rarityReward.rarity,
+      todayPoints: rarityReward.points,
+      totalPoints
     };
   });
 });

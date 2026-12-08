@@ -2079,6 +2079,7 @@ html.kp-ptr-pulling body {
           </span>
           <span id="user-name" class="sr-only"></span>
         </button>
+        <div id="daily-gacha-header-badges" class="hidden max-w-[118px] flex flex-wrap justify-end gap-1"></div>
       </div>
     </div>
     <div id="home-search-panel" aria-hidden="true">
@@ -2529,6 +2530,7 @@ html.kp-ptr-pulling body {
         <div class="flex-1 min-w-0">
           <div id="mypage-name" class="font-bold text-gray-900 truncate">ゲスト</div>
           <div class="text-[11px] text-gray-500 mt-0.5" data-i18n="mypage.publicProfileHint">写真をタップすると公開プロフィール</div>
+          <div id="daily-gacha-mypage-badges" class="hidden mt-2 flex flex-wrap gap-1"></div>
         </div>
         <button id="mypage-login-btn" type="button" onclick="login()" class="shrink-0 bg-gradient-to-r from-purple-500 to-pink-500 text-white text-xs font-bold py-2 px-3.5 rounded-full shadow-sm hover:opacity-90 transition" data-i18n="common.login">ログイン</button>
       </div>
@@ -2547,6 +2549,9 @@ html.kp-ptr-pulling body {
             <span class="ml-[10px] text-[15px] font-bold text-[#222]" data-i18n="mypage.points">ポイント</span>
           </span>
           <span class="flex shrink-0 items-center gap-2 text-[#222]"><span class="text-[13px] font-bold">P</span><span id="points-balance" class="text-base font-bold">0</span><svg width="8" height="14" viewBox="0 0 8 14" fill="none" aria-hidden="true"><path d="m1 1 5 6-5 6" stroke="#333" stroke-width="1.4" stroke-linecap="round" stroke-linejoin="round"/></svg></span>
+        </button>
+        <button type="button" onclick="window.DailyGacha && window.DailyGacha.open()" class="w-full flex items-center justify-between gap-3 rounded-xl border border-pink-100 bg-gradient-to-r from-pink-50 via-white to-violet-50 px-4 py-3 text-left shadow-sm">
+          <span class="min-w-0"><span class="block text-sm font-black text-[#74466f]">✨ 本日のトレカパック</span><span class="block text-[10px] text-gray-500">チェックイン結果を開く・見返す</span></span><span class="shrink-0 text-lg">›</span>
         </button>
       </div>
       <button type="button" class="account-entry" onclick="window.openAccountSettings()"><span data-i18n="mypage.account">アカウント設定</span> <span aria-hidden="true">›</span></button>
@@ -4415,7 +4420,8 @@ html.kp-ptr-pulling body {
   <script src="./js/itunes-albums.js?v=20261207-remove-h2h-0524-0526"></script>
   <script src="./js/listing-persist.js?v=20261208-listing-back-3d-v1"></script>
   <script src="./js/ai-support.js?v=20261207-mypage-no-emoji"></script>
-  <script type="module" src="./js/app-main.js?v=20261210-post-photo-carousel-v1-auth-i18n-v1-trade-want-status-v1-listing-back-guide-camera-v1"></script>
+  <script src="./js/daily-gacha.js?v=20261208-daily-gacha-v1"></script>
+  <script type="module" src="./js/app-main.js?v=20261210-post-photo-carousel-v1-auth-i18n-v1-trade-want-status-v1-listing-back-guide-camera-v1-daily-gacha-v1"></script>
   <script type="module" src="./js/guest-login-screen.js?v=20261208-auth-language-switcher-v1"></script>
 
   <div id="xlogin-help-modal" class="hidden fixed inset-0 z-[10040] modal-backdrop items-end sm:items-center justify-center p-3" style="padding-top: max(12px, env(safe-area-inset-top)); padding-bottom: max(12px, env(safe-area-inset-bottom));" onclick="if(event.target===this) closeGoogleLoginHelp()">
@@ -4467,6 +4473,8 @@ html.kp-ptr-pulling body {
     const rewardCalls = {
       claimDailyLoginBonus: httpsCallable(getFunctions(app, "asia-northeast1"), "claimDailyLoginBonus"),
       claimDailyLottery: httpsCallable(getFunctions(app, "asia-northeast1"), "claimDailyLottery"),
+      getDailyGachaState: httpsCallable(getFunctions(app, "asia-northeast1"), "getDailyGachaState"),
+      claimDailyGacha: httpsCallable(getFunctions(app, "asia-northeast1"), "claimDailyGacha"),
       claimListingCampaignBonus: httpsCallable(getFunctions(app, "asia-northeast1"), "claimListingCampaignBonus"),
       claimRegistrationAndInviteBonus: httpsCallable(getFunctions(app, "asia-northeast1"), "claimRegistrationAndInviteBonus"),
       claimProfileBonus: httpsCallable(getFunctions(app, "asia-northeast1"), "claimProfileBonus"),
@@ -8607,12 +8615,72 @@ window.ILLIT_CARD_ALBUMS = ILLIT_CARD_ALBUMS;
       await signOut(auth);
     };
 
+    function dailyGachaCardCandidates() {
+      const byId = new Map();
+      const push = (card) => {
+        const id = String(card?.id || "").trim();
+        if (!id || id.includes("/") || getCardStatus(id) !== "none" || byId.has(id)) return;
+        const rawImage = String(card.cleanPhoto || card.clean || card.photoUrl || card.imageUrl || card.image || card.photo || card.img || "");
+        byId.set(id, {
+          id,
+          name: String(card.name || card.member || "トレカ").slice(0, 120),
+          member: String(card.member || "").slice(0, 60),
+          albumName: String(card.albumName || "").slice(0, 100),
+          group: String(card.kpopGroup || card.group || card.groupName || "ILLIT").slice(0, 60),
+          imageUrl: /^https:\/\/[^\s"'<>]+$/i.test(rawImage) ? rawImage.slice(0, 2048) : ""
+        });
+      };
+      (Array.isArray(staticPackCards) ? staticPackCards : []).forEach(push);
+      (Array.isArray(catalogCardsCache) ? catalogCardsCache : []).forEach(push);
+      if (typeof window.getAlbumCards === "function") {
+        (window.ILLIT_CARD_ALBUMS || []).forEach((album) => window.getAlbumCards(album.id).forEach(push));
+      }
+      const candidates = Array.from(byId.values());
+      for (let index = candidates.length - 1; index > 0; index -= 1) {
+        const swapIndex = Math.floor(Math.random() * (index + 1));
+        [candidates[index], candidates[swapIndex]] = [candidates[swapIndex], candidates[index]];
+      }
+      return candidates.slice(0, 100);
+    }
+
+    function syncDailyGachaUserData(data) {
+      if (!data || typeof data !== "object") return;
+      userData.collectorPoints = Math.max(0, Number(data.collectorPoints) || 0);
+      userData.dailyGachaStreak = Math.max(0, Number(data.streak) || 0);
+      userData.dailyGachaTotal = Math.max(0, Number(data.total) || 0);
+      if (Number.isFinite(Number(data.totalPoints))) userData.points = Math.max(0, Number(data.totalPoints));
+      if (!document.getElementById("mypage-section")?.classList.contains("hidden")) window.renderRewards?.();
+    }
+
+    function connectDailyGacha(user) {
+      if (typeof window.DailyGacha?.setUser !== "function") return;
+      window.DailyGacha.setUser(user, user ? {
+        getState: async () => {
+          const { data } = await rewardCalls.getDailyGachaState();
+          syncDailyGachaUserData(data);
+          return data;
+        },
+        claim: async (cards) => {
+          const { data } = await rewardCalls.claimDailyGacha({ cards });
+          syncDailyGachaUserData(data);
+          return data;
+        },
+        getCards: dailyGachaCardCandidates,
+        isCardUnowned: (cardId) => getCardStatus(cardId) === "none",
+        addToWant: async (cardId) => {
+          if (typeof window.setCardStatusFromDetail !== "function") throw new Error("欲しいリスト機能を利用できません。");
+          await window.setCardStatusFromDetail(cardId, "want");
+        }
+      } : null);
+    }
+
     onAuthStateChanged(auth, (user) => {
       if (currentUser?.uid !== user?.uid) {
         profileDataUid = null;
         profileDataServerConfirmedUid = null;
       }
       currentUser = user; window.currentUser = currentUser; window.currentUser = currentUser; window.currentUser = currentUser;
+      connectDailyGacha(user);
       window.openProfileFromDeepLink?.(user);
       if (!autoGoDeepLinkHandled) {
         const params = new URLSearchParams(location.search);
@@ -11286,6 +11354,9 @@ window.ILLIT_CARD_ALBUMS = ILLIT_CARD_ALBUMS;
         instagram: typeof data.instagram === "string" ? data.instagram.replace(/^@+/, "").slice(0, 50) : "",
         oshiGroup: typeof data.oshiGroup === "string" ? data.oshiGroup.slice(0, 40) : "",
         oshiMember: typeof data.oshiMember === "string" ? data.oshiMember.slice(0, 40) : "",
+        dailyGachaStreak: Math.max(0, Number(data.dailyGachaStreak) || 0),
+        dailyGachaTotal: Math.max(0, Number(data.dailyGachaTotal) || 0),
+        collectorPoints: Math.max(0, Number(data.collectorPoints) || 0),
         collectionPublic: (typeof window.resolveCollectionPublic === "function")
           ? window.resolveCollectionPublic(data.collectionPublic)
           : data.collectionPublic !== false,
