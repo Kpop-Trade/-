@@ -223,6 +223,21 @@
   -webkit-tap-highlight-color: transparent;
   contain: layout paint;
 }
+.mycards-back-badge {
+  position: absolute;
+  right: 4px;
+  bottom: 4px;
+  z-index: 4;
+  padding: 2px 5px;
+  border: 1px solid rgba(255, 255, 255, .76);
+  border-radius: 999px;
+  background: rgba(31, 41, 55, .72);
+  color: #fff;
+  font-size: 8px;
+  font-weight: 800;
+  line-height: 1.2;
+  pointer-events: none;
+}
 .binder-pocket > * {
   pointer-events: none;
 }
@@ -633,6 +648,184 @@
   transition: transform 0.08s linear;
   will-change: transform;
 }
+.binder-detail-flip-scene {
+  width: min(68vw, 260px);
+  aspect-ratio: 55 / 85;
+  perspective: 1100px;
+  animation: binder-card-float 4.8s ease-in-out infinite;
+  touch-action: pan-y;
+}
+.binder-detail-flip-card {
+  position: relative;
+  display: block;
+  width: 100%;
+  height: 100%;
+  overflow: visible;
+  padding: 0;
+  border: 2px solid rgba(255, 255, 255, .94);
+  border-radius: 18px;
+  background: #fff;
+  box-shadow: 0 20px 42px rgba(17, 24, 39, .24), 0 4px 10px rgba(17, 24, 39, .12);
+  transform-style: preserve-3d;
+  transition: transform 620ms cubic-bezier(.2, .75, .2, 1);
+  cursor: pointer;
+}
+.binder-detail-flip-scene.is-flipped .binder-detail-flip-card {
+  transform: rotateY(180deg);
+}
+.binder-detail-flip-face {
+  position: absolute;
+  inset: 0;
+  display: grid;
+  overflow: hidden;
+  place-items: center;
+  border-radius: 15px;
+  background: #f8fafc;
+  backface-visibility: hidden;
+  -webkit-backface-visibility: hidden;
+}
+.binder-detail-flip-face img {
+  width: 100%;
+  height: 100%;
+  object-fit: cover;
+  pointer-events: none;
+}
+.binder-detail-flip-back {
+  transform: rotateY(180deg);
+}
+.binder-flip-placeholder {
+  display: grid;
+  gap: 8px;
+  justify-items: center;
+  color: #8b95a5;
+  font-size: 40px;
+}
+.binder-flip-placeholder small {
+  font-size: 11px;
+}
+.binder-card-back-design {
+  display: grid;
+  width: 100%;
+  height: 100%;
+  align-content: space-between;
+  justify-items: center;
+  padding: 22px 14px;
+  background: radial-gradient(ellipse at 50% 30%, #4f6571 0, #263640 45%, #151e26 100%);
+  color: #e8f4f3;
+  text-align: center;
+}
+.binder-card-back-design > span {
+  font-size: 10px;
+  font-weight: 900;
+  letter-spacing: .16em;
+}
+.binder-card-back-design strong {
+  display: block;
+  font-size: 20px;
+  line-height: 1.35;
+}
+.binder-card-back-design small {
+  color: rgba(232, 244, 243, .72);
+  font-size: 8px;
+  letter-spacing: .12em;
+}
+.binder-detail-flip-controls {
+  display: flex;
+  min-height: 38px;
+  justify-content: center;
+  gap: 8px;
+  margin: 8px auto 0;
+}
+.binder-detail-flip-controls button {
+  padding: 7px 11px;
+  border: 1px solid #dfe4ea;
+  border-radius: 999px;
+  background: rgba(255, 255, 255, .9);
+  color: #34404a;
+  font-size: 11px;
+  font-weight: 800;
+}
+.binder-detail-flip-controls .binder-add-back-photo {
+  border-color: #b7d8d1;
+  color: #176957;
+}
+.mycard-photo-slots {
+  display: grid;
+  grid-template-columns: repeat(2, minmax(0, 1fr));
+  gap: 8px;
+  margin-bottom: 10px;
+}
+.mycard-photo-slot {
+  min-width: 0;
+  padding: 8px;
+  border: 1px solid #e3e7ec;
+  border-radius: 12px;
+  background: rgba(255, 255, 255, .84);
+}
+.mycard-photo-slot > label,
+.mycard-photo-slot > strong {
+  display: block;
+  min-height: 28px;
+  color: #374151;
+  font-size: 10px;
+  font-weight: 800;
+}
+.mycard-photo-slot input[type="file"] {
+  max-width: 100%;
+  padding: 5px;
+  font-size: 9px;
+}
+.mycard-photo-preview,
+.mycard-photo-empty {
+  display: grid;
+  width: 100%;
+  aspect-ratio: 55 / 70;
+  overflow: hidden;
+  place-items: center;
+  border: 1px dashed #d1d8df;
+  border-radius: 8px;
+  background: #f8fafb;
+  color: #73808b;
+  font-size: 10px;
+  text-align: center;
+}
+.mycard-photo-preview img,
+.mycard-photo-slot > img {
+  width: 100%;
+  height: 100%;
+  object-fit: contain;
+}
+.mycard-photo-slot > img {
+  display: block;
+  aspect-ratio: 55 / 70;
+  margin-bottom: 6px;
+  border-radius: 8px;
+  background: #f8fafb;
+}
+.mycard-photo-slot-actions {
+  display: flex;
+  gap: 5px;
+  margin-top: 6px;
+}
+.mycard-photo-slot-actions button {
+  flex: 1;
+  min-width: 0;
+  padding: 6px 4px;
+  border: 1px solid #d7dfe5;
+  border-radius: 8px;
+  background: #fff;
+  color: #36434d;
+  font-size: 9px;
+  font-weight: 800;
+}
+.mycard-photo-slot-actions button.is-remove {
+  flex: 0 0 auto;
+  color: #b4233c;
+}
+@keyframes binder-card-float {
+  0%, 100% { transform: translateY(0); }
+  50% { transform: translateY(-7px); }
+}
 .binder-qty {
   display: flex;
   align-items: center;
@@ -671,4 +864,6 @@
 @media (prefers-reduced-motion: reduce) {
   .binder-complete-badge { animation: none; }
   .binder-holo-sheen { transition: none; }
+  .binder-detail-flip-scene { animation: none; }
+  .binder-detail-flip-card { transition: none; }
 }

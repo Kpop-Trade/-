@@ -789,6 +789,8 @@ function postsEmptyHtml(msg, hint, extraClass = "") {
     let customCardPhotosLoadedUid = "";
     let pendingCustomCardImageData = "";
     let pendingCustomCardImageQueue = [];
+    let pendingCustomCardBackImageData = "";
+    let pendingCustomCardBackImagePromise = Promise.resolve("");
     let pendingCustomCardQueueIndex = 0;
     let pendingCustomCardImagePromise = Promise.resolve("");
     let customCardImageRequestId = 0;
@@ -2619,12 +2621,16 @@ window.triggerHeartPop = function(button) {
           const photo = coercePhotocardUrl(
             customCard?.photoUrl || cardPhotoCache[id] || resolvePhotocardImageUrl(id)
           );
+          const recordDetails = detail && typeof detail === "object" ? { ...detail } : null;
+          const backImage = coercePhotocardUrl(recordDetails?.backImageUrl || "");
+          if (recordDetails) delete recordDetails.backImageUrl;
           const record = {
             id,
             status: value == null ? "" : (typeof value === "number" ? (value > 0 ? "owned" : "") : String(value)),
             value,
             count: typeof value === "number" ? Math.min(99, Math.max(0, Math.floor(value))) : 1,
-            details: detail || deleteField(),
+            details: recordDetails || deleteField(),
+            backImageUrl: backImage ? await compressMyCardPhoto(backImage) : deleteField(),
             customCard: customRecord || deleteField(),
             updatedAt: serverTimestamp()
           };
@@ -2771,7 +2777,12 @@ window.triggerHeartPop = function(button) {
         const card = cardDoc.data() || {};
         const id = String(card.id || cardDoc.id);
         if (card.value != null && card.value !== "") myCards[id] = card.value;
-        if (card.details && typeof card.details === "object") details[id] = card.details;
+        if ((card.details && typeof card.details === "object") || card.backImageUrl) {
+          details[id] = {
+            ...(card.details && typeof card.details === "object" ? card.details : {}),
+            backImageUrl: coercePhotocardUrl(card.backImageUrl || card.details?.backImageUrl || "")
+          };
+        }
         if (card.customCard && typeof card.customCard === "object") customCards.push(card.customCard);
         const photo = coercePhotocardUrl(card.imageUrl || card.photoUrl || card.image || "");
         if (photo) {
@@ -22598,7 +22609,8 @@ window.buildAndDownloadCardPackZip = async function() {
           series: found.card.series || "",
           albumName: found.card.albumName || found.album?.name || "",
           kpopGroup: window.normalizeKpopGroup?.(found.card.kpopGroup) || found.card.kpopGroup || "",
-          image: getCardPhoto(cardId) || ""
+          image: getCardPhoto(cardId) || "",
+          backImageUrl: coercePhotocardUrl((userData.myCardDetails || {})[cardId]?.backImageUrl || "")
         }];
       });
     };
@@ -22926,6 +22938,7 @@ window.buildAndDownloadCardPackZip = async function() {
       const isSelected = myCardsMultiSelect && myCardsSelectedIds.has(String(c.id));
       const nameLabel = window.normalizeKpopMember?.(myCardsGroup, String(c.member || "").split(/[ (]/)[0]) || String(c.member || "").split(/[ (]/)[0] || "";
       const displayName = (userData.myCardDetails || {})[c.id]?.name || c.name;
+      const hasBackImage = !!coercePhotocardUrl((userData.myCardDetails || {})[c.id]?.backImageUrl || "");
       const pocketClass = isOwned ? "is-owned" : (isWant ? "is-want" : (isTrade ? "is-trade" : "is-missing"));
       const owner = isUserRegisteredCard(c) ? getCardOwnerMeta(c) : null;
       const isTemplate = isTemplatePlaceholderCard(c);
@@ -22946,6 +22959,7 @@ window.buildAndDownloadCardPackZip = async function() {
         ${isListing ? `<span class="binder-listing-tag">出品中</span>` : ""}
         ${isTemplate ? `<span class="binder-template-tag">仮</span>` : ""}
         ${imgHtml}
+        ${hasBackImage ? `<span class="mycards-back-badge" aria-label="裏面写真あり">↻ 3D</span>` : ""}
         ${countPill}
         ${watching ? `<span class="binder-watch-dot">🔔</span>` : ""}
         ${ownerBadge}
@@ -23392,12 +23406,17 @@ window.buildAndDownloadCardPackZip = async function() {
       modal.setAttribute("aria-hidden", "false");
       detailCardId = normalizedId;
       detailEditing = false;
+      cardDetailFlipped = false;
+      detailFrontImageDraft = undefined;
+      detailBackImageDraft = undefined;
       renderCardDetailModal();
     };
 
     window.closeCardDetailModal = function() {
       detailCardId = null;
       detailEditing = false;
+      detailFrontImageDraft = undefined;
+      detailBackImageDraft = undefined;
       const modal = document.getElementById("card-detail-modal");
       if (modal) {
         modal.classList.add("hidden");
@@ -23411,6 +23430,10 @@ window.buildAndDownloadCardPackZip = async function() {
     };
 
     let detailEditing = false;
+    let cardDetailFlipped = false;
+    let suppressCardFlipClick = false;
+    let detailFrontImageDraft;
+    let detailBackImageDraft;
     function renderCardDetailModal() {
       if (!detailCardId) return;
       const found = findCardById(detailCardId);
@@ -23424,6 +23447,8 @@ window.buildAndDownloadCardPackZip = async function() {
       const photo = getCardPhoto(card.id);
       const watching = !!(userData.cardWatch || {})[card.id];
       const details = (userData.myCardDetails || {})[card.id] || {};
+      const backPhoto = coercePhotocardUrl(details.backImageUrl || "");
+      const canAddBackPhoto = !!currentUser && (userData.myCards?.[card.id] != null || isOwnRegisteredCard(card));
       const displayName = details.name || card.name || "";
       const rarity = details.rarity || card.rarity || card.rare || card.cardRarity || "未登録";
       const registeredDate = details.registeredAt || card.registeredAt || card.createdAt || "";
@@ -23440,15 +23465,24 @@ window.buildAndDownloadCardPackZip = async function() {
         ? dateObject.toISOString().slice(0, 10)
         : "";
 
-      const bigImg = photo
-        ? `<button type="button" class="binder-detail-image binder-holo mx-auto rounded-2xl overflow-hidden shadow-lg border-2 border-white bg-white" id="binder-holo-card" onclick="toggleCardDetailImageZoom()" aria-label="カード画像を拡大・縮小">
-             <img src="${escapeHtml(photo)}" alt="${escapeHtml(displayName)}" loading="eager" decoding="async">
-             <span class="binder-holo-sheen" aria-hidden="true"></span>
-           </button>`
-        : `<div class="binder-detail-image mx-auto rounded-2xl bg-gradient-to-br from-purple-50 to-pink-50 border-2 border-white shadow-inner flex flex-col items-center justify-center text-purple-300">
-             <span class="text-4xl mb-1">🃏</span>
-             <span class="text-xs text-gray-400">画像未登録</span>
-           </div>`;
+      const frontImage = detailFrontImageDraft === undefined ? photo : detailFrontImageDraft;
+      const backImage = detailBackImageDraft === undefined ? backPhoto : detailBackImageDraft;
+      const frontFace = frontImage
+        ? `<img src="${escapeHtml(frontImage)}" alt="${escapeHtml(displayName)} 表面" loading="eager" decoding="async">`
+        : `<span class="binder-flip-placeholder">🃏<small>表面写真なし</small></span>`;
+      const backFace = backImage
+        ? `<img src="${escapeHtml(backImage)}" alt="${escapeHtml(displayName)} 裏面" loading="eager" decoding="async">`
+        : `<div class="binder-card-back-design"><span>MYBIAS</span><strong>OFFICIAL<br>CARD</strong><small>COLLECT · CONNECT</small></div>`;
+      const bigImg = `<div class="binder-detail-flip-scene mx-auto${cardDetailFlipped ? " is-flipped" : ""}" id="binder-flip-scene">
+        <button type="button" class="binder-detail-flip-card binder-holo" id="binder-holo-card" onclick="window.toggleCardDetailFlip(event)" aria-label="カードを裏返す">
+          <span class="binder-detail-flip-face binder-detail-flip-front">${frontFace}<span class="binder-holo-sheen" aria-hidden="true"></span></span>
+          <span class="binder-detail-flip-face binder-detail-flip-back">${backFace}<span class="binder-holo-sheen" aria-hidden="true"></span></span>
+        </button>
+      </div>
+      <div class="binder-detail-flip-controls">
+        <button type="button" onclick="window.toggleCardDetailFlip(event)" aria-label="カードを裏返す">↻ 裏返す</button>
+        ${!backImage && canAddBackPhoto ? `<button type="button" class="binder-add-back-photo" onclick="window.openCardBackEditor()">＋ 背面写真を登録する</button>` : ""}
+      </div>`;
       const ownerBlock = owner ? `
         <button type="button" class="binder-detail-owner" ${owner.uid ? `onclick="window.openUserProfile && window.openUserProfile('${escapeHtml(owner.uid)}', '${escapeHtml(owner.name || "ユーザー")}', '${escapeHtml(owner.photo || "")}')"` : ""}>
           ${owner.photo
@@ -23481,6 +23515,23 @@ window.buildAndDownloadCardPackZip = async function() {
 
           ${detailEditing ? `
             <div class="space-y-2 rounded-xl border border-gray-200 bg-white/70 p-3">
+              ${currentUser ? `<div class="mycard-photo-slots">
+                <section class="mycard-photo-slot">
+                  <strong>📷 表面（オモテ）</strong>
+                  ${frontImage ? `<img src="${escapeHtml(frontImage)}" alt="表面プレビュー">` : `<span class="mycard-photo-empty">写真を選択</span>`}
+                  <input id="card-detail-front-file" type="file" accept="image/*" capture="environment" hidden onchange="window.handleCardDetailPhotoChange(this, 'front')">
+                  <button type="button" onclick="document.getElementById('card-detail-front-file').click()">表面を差し替える</button>
+                </section>
+                <section class="mycard-photo-slot">
+                  <strong>🔄 背面（ウラ・任意）</strong>
+                  ${backImage ? `<img src="${escapeHtml(backImage)}" alt="背面プレビュー">` : `<span class="mycard-photo-empty">＋ 背面写真を追加（任意）</span>`}
+                  <input id="card-detail-back-file" type="file" accept="image/*" capture="environment" hidden onchange="window.handleCardDetailPhotoChange(this, 'back')">
+                  <div class="mycard-photo-slot-actions">
+                    <button type="button" onclick="document.getElementById('card-detail-back-file').click()">${backImage ? "背面を差し替える" : "写真を追加"}</button>
+                    ${backImage ? `<button type="button" class="is-remove" onclick="window.clearCardDetailPhoto('back')">削除</button>` : ""}
+                  </div>
+                </section>
+              </div>` : ""}
               <label class="block text-[11px] font-bold text-gray-600">カード名
                 <input id="card-detail-edit-name" maxlength="80" value="${escapeHtml(displayName)}" class="mt-1 w-full rounded-lg border border-gray-200 bg-white px-3 py-2 text-sm text-gray-900">
               </label>
@@ -23554,25 +23605,102 @@ window.buildAndDownloadCardPackZip = async function() {
             </div>
           `}
         </div>`;
+      const flipScene = document.getElementById("binder-flip-scene");
+      if (flipScene) {
+        let startX = null;
+        flipScene.onpointerdown = (event) => {
+          startX = event.clientX;
+          suppressCardFlipClick = false;
+        };
+        flipScene.onpointerup = (event) => {
+          if (startX == null) return;
+          const deltaX = event.clientX - startX;
+          startX = null;
+          if (Math.abs(deltaX) < 38) return;
+          window.setCardDetailFlipped(deltaX < 0);
+          suppressCardFlipClick = true;
+          setTimeout(() => { suppressCardFlipClick = false; }, 350);
+        };
+        flipScene.onpointercancel = () => { startX = null; };
+      }
       if (typeof window.bindBinderHolo === "function") window.bindBinderHolo();
     }
 
     window.toggleCardDetailImageZoom = function() {
       document.getElementById("binder-holo-card")?.classList.toggle("is-zoomed");
     };
+    window.setCardDetailFlipped = function(flipped) {
+      cardDetailFlipped = !!flipped;
+      document.getElementById("binder-flip-scene")?.classList.toggle("is-flipped", cardDetailFlipped);
+      const cardButton = document.getElementById("binder-holo-card");
+      if (cardButton) cardButton.setAttribute("aria-label", cardDetailFlipped ? "カードを表に戻す" : "カードを裏返す");
+    };
+    window.toggleCardDetailFlip = function(event) {
+      if (suppressCardFlipClick && event?.currentTarget?.closest?.("#binder-flip-scene")) {
+        suppressCardFlipClick = false;
+        event.preventDefault();
+        return;
+      }
+      window.setCardDetailFlipped(!cardDetailFlipped);
+    };
+    window.openCardBackEditor = function() {
+      if (!currentUser || !detailCardId) return;
+      detailEditing = true;
+      detailBackImageDraft = undefined;
+      renderCardDetailModal();
+      document.getElementById("card-detail-back-file")?.click();
+    };
+    window.handleCardDetailPhotoChange = async function(input, side) {
+      const file = input?.files?.[0];
+      if (!file || !["front", "back"].includes(side)) return;
+      try {
+        const compressed = await compressImage(file, PHOTO_THUMB);
+        if (side === "front") detailFrontImageDraft = compressed;
+        else detailBackImageDraft = compressed;
+        renderCardDetailModal();
+      } catch (error) {
+        console.error("Myトレカ画像の圧縮に失敗しました:", error);
+        showToast("写真を読み込めませんでした", "error");
+      }
+    };
+    window.clearCardDetailPhoto = function(side) {
+      if (side !== "back") return;
+      detailBackImageDraft = null;
+      renderCardDetailModal();
+    };
     window.startCardDetailsEdit = function() {
       detailEditing = true;
+      detailFrontImageDraft = undefined;
+      detailBackImageDraft = undefined;
       renderCardDetailModal();
       document.getElementById("card-detail-edit-name")?.focus();
     };
     window.cancelCardDetailsEdit = function() {
       detailEditing = false;
+      detailFrontImageDraft = undefined;
+      detailBackImageDraft = undefined;
       renderCardDetailModal();
+    };
+    window.saveCardBackImageForId = async function(cardId, imageUrl) {
+      if (!currentUser || !cardId) return;
+      const id = String(cardId);
+      const previous = userData.myCardDetails || {};
+      const details = { ...previous, [id]: { ...(previous[id] || {}), backImageUrl: imageUrl || "" } };
+      userData.myCardDetails = details;
+      try {
+        await saveUserData({ myCardDetails: details });
+        renderMyCardsList({ preserveLimit: true });
+        if (detailCardId === id) renderCardDetailModal();
+      } catch (error) {
+        userData.myCardDetails = previous;
+        throw error;
+      }
     };
     window.saveCardDetailsEdit = async function() {
       if (!currentUser || !detailCardId) return;
       const found = findCardById(detailCardId);
       if (!found) return;
+      const id = String(detailCardId);
       const name = document.getElementById("card-detail-edit-name")?.value.trim();
       if (!name) {
         showToast("カード名を入力してください", "error");
@@ -23580,24 +23708,53 @@ window.buildAndDownloadCardPackZip = async function() {
       }
       const previous = userData.myCardDetails || {};
       const details = { ...previous };
-      details[detailCardId] = {
-        ...(details[detailCardId] || {}),
+      const previousCustomCards = Array.isArray(userData.customCards) ? userData.customCards : [];
+      let customCards = previousCustomCards;
+      const previousPhoto = cardPhotoCache[id];
+      if (detailFrontImageDraft !== undefined) {
+        if (detailFrontImageDraft) {
+          cardPhotoCache[id] = detailFrontImageDraft;
+          customCards = previousCustomCards.map((card) => String(card?.id) === id
+            ? { ...card, photoUrl: detailFrontImageDraft, imageUrl: detailFrontImageDraft, image: detailFrontImageDraft }
+            : card);
+        } else {
+          delete cardPhotoCache[id];
+          customCards = previousCustomCards.map((card) => {
+            if (String(card?.id) !== id) return card;
+            const next = { ...card };
+            ["photoUrl", "imageUrl", "image"].forEach((field) => { delete next[field]; });
+            return next;
+          });
+        }
+      }
+      details[id] = {
+        ...(details[id] || {}),
         name: name === found.card.name ? "" : name,
         rarity: document.getElementById("card-detail-edit-rarity")?.value.trim() || "",
         registeredAt: document.getElementById("card-detail-edit-date")?.value || "",
-        memo: document.getElementById("card-detail-edit-memo")?.value.trim() || ""
+        memo: document.getElementById("card-detail-edit-memo")?.value.trim() || "",
+        ...(detailBackImageDraft !== undefined ? { backImageUrl: detailBackImageDraft || "" } : {})
       };
       userData.myCardDetails = details;
+      if (detailFrontImageDraft !== undefined) userData.customCards = customCards;
       detailEditing = false;
       renderCardDetailModal();
       refreshMyCardsAfterCardChange(detailCardId);
       try {
-        await saveUserData({ myCardDetails: details });
+        await saveUserData({ myCardDetails: details, ...(detailFrontImageDraft !== undefined ? { customCards } : {}) });
+        detailFrontImageDraft = undefined;
+        detailBackImageDraft = undefined;
+        renderCardDetailModal();
         showToast("カード情報を保存しました", "success");
       } catch (error) {
         console.error("Myトレカ情報の保存に失敗しました:", error);
         userData.myCardDetails = previous;
+        userData.customCards = previousCustomCards;
+        if (previousPhoto) cardPhotoCache[id] = previousPhoto;
+        else delete cardPhotoCache[id];
         detailEditing = true;
+        detailFrontImageDraft = undefined;
+        detailBackImageDraft = undefined;
         renderCardDetailModal();
         showToast("カード情報の保存に失敗しました", "error");
       }
@@ -24737,6 +24894,13 @@ window.buildAndDownloadCardPackZip = async function() {
       window.refreshOwnedCardRanking?.(true);
       if (pendingCustomCardQueueIndex < pendingCustomCardImageQueue.length - 1) {
         pendingCustomCardQueueIndex += 1;
+        pendingCustomCardBackImageData = "";
+        pendingCustomCardBackImagePromise = Promise.resolve("");
+        const backInput = document.getElementById("add-card-back-image");
+        if (backInput) backInput.value = "";
+        document.getElementById("add-card-back-image-preview")?.removeAttribute("src");
+        document.getElementById("add-card-back-image-preview")?.classList.add("hidden");
+        document.getElementById("add-card-back-image-empty")?.classList.remove("hidden");
         const nameInput = document.getElementById("add-card-name");
         if (nameInput) nameInput.value = "";
         const countInput = document.getElementById("add-card-count");
@@ -24760,6 +24924,9 @@ window.buildAndDownloadCardPackZip = async function() {
       const alreadyOwned = getCardStatus(cardId) === "owned";
       try {
         await window.setCardStatusFromDetail?.(cardId, "owned", { fromClaim: true, increment: alreadyOwned });
+        if (pendingCustomCardBackImageData) {
+          await window.saveCardBackImageForId?.(cardId, pendingCustomCardBackImageData);
+        }
         myCardsGroup = selectedGroup;
         if (selectedGroup === "ILLIT") myCardsAlbum = selectedAlbum;
         const count = getCardCount(cardId);
@@ -24824,6 +24991,38 @@ window.buildAndDownloadCardPackZip = async function() {
       })();
       return pendingCustomCardImagePromise;
     };
+    window.prepareCustomCardBackImage = function(input) {
+      const file = input?.files?.[0];
+      const preview = document.getElementById("add-card-back-image-preview");
+      const empty = document.getElementById("add-card-back-image-empty");
+      pendingCustomCardBackImageData = "";
+      if (!file) {
+        preview?.removeAttribute("src");
+        preview?.classList.add("hidden");
+        empty?.classList.remove("hidden");
+        pendingCustomCardBackImagePromise = Promise.resolve("");
+        return pendingCustomCardBackImagePromise;
+      }
+      if (empty) empty.textContent = "圧縮中…";
+      pendingCustomCardBackImagePromise = compressImage(file, PHOTO_THUMB).then((image) => {
+        pendingCustomCardBackImageData = image;
+        if (preview) {
+          preview.src = image;
+          preview.classList.remove("hidden");
+        }
+        empty?.classList.add("hidden");
+        return image;
+      }).catch((error) => {
+        console.error("背面写真の圧縮に失敗しました:", error);
+        if (empty) {
+          empty.textContent = "＋ 背面写真を追加（任意）";
+          empty.classList.remove("hidden");
+        }
+        showToast("背面写真を読み込めませんでした", "error");
+        return "";
+      });
+      return pendingCustomCardBackImagePromise;
+    };
     window.openAddCustomCard = function(options = {}) {
       customCardImageRequestId++;
       const opts = options && typeof options === "object" ? options : {};
@@ -24847,9 +25046,15 @@ window.buildAndDownloadCardPackZip = async function() {
       if (countInput) countInput.value = "1";
       window.syncAddCardCountVisibility?.();
       document.getElementById("add-card-image").value = "";
+      document.getElementById("add-card-back-image").value = "";
       document.getElementById("add-card-image-preview")?.removeAttribute("src");
       document.getElementById("add-card-image-preview")?.classList.add("hidden");
       document.getElementById("add-card-image-preview-wrap")?.classList.add("hidden");
+      document.getElementById("add-card-back-image-preview")?.removeAttribute("src");
+      document.getElementById("add-card-back-image-preview")?.classList.add("hidden");
+      document.getElementById("add-card-back-image-empty")?.classList.remove("hidden");
+      pendingCustomCardBackImageData = "";
+      pendingCustomCardBackImagePromise = Promise.resolve("");
       pendingCustomCardImageQueue = [];
       pendingCustomCardQueueIndex = 0;
       renderAddCardImageQueueStrip();
@@ -24950,6 +25155,8 @@ window.buildAndDownloadCardPackZip = async function() {
       pendingCustomCardImageQueue = [];
       pendingCustomCardQueueIndex = 0;
       pendingCustomCardImagePromise = Promise.resolve("");
+      pendingCustomCardBackImageData = "";
+      pendingCustomCardBackImagePromise = Promise.resolve("");
       pendingTargetTemplateId = "";
       renderAddCardImageQueueStrip();
       resetAddCardSimilarGate();
@@ -24966,6 +25173,10 @@ window.buildAndDownloadCardPackZip = async function() {
           showToast("画像を処理できませんでした。別の画像を選択してください", "error");
           return;
         }
+      }
+      const backFileInput = document.getElementById("add-card-back-image");
+      if (backFileInput?.files?.length && !pendingCustomCardBackImageData) {
+        await pendingCustomCardBackImagePromise;
       }
       const image = pendingCustomCardImageData;
       if (!image) {
@@ -25052,6 +25263,7 @@ window.buildAndDownloadCardPackZip = async function() {
           category,
           kpopGroup,
           imageSource: "user",
+          backImageUrl: pendingCustomCardBackImageData || "",
           ...(targetTemplateId ? { targetTemplateId } : {})
         }
       };

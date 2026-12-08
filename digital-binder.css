@@ -1504,6 +1504,212 @@
   margin-top: 8px;
 }
 
+.digital-binder-photo-slots {
+  display: grid;
+  grid-template-columns: repeat(2, minmax(0, 1fr));
+  gap: 9px;
+  margin-top: 12px;
+}
+
+.digital-binder-photo-slot {
+  min-width: 0;
+  padding: 9px;
+  border: 1px solid #e8e2e8;
+  border-radius: 12px;
+  background: #fff;
+}
+
+.digital-binder-photo-slot > strong {
+  display: block;
+  min-height: 28px;
+  color: #4a4650;
+  font-size: 10px;
+  font-weight: 900;
+}
+
+.digital-binder-photo-preview {
+  display: grid;
+  width: 100%;
+  aspect-ratio: 55 / 70;
+  overflow: hidden;
+  place-items: center;
+  border: 1px dashed #ded9e0;
+  border-radius: 9px;
+  background: #f8f7f9;
+}
+
+.digital-binder-photo-preview img {
+  width: 100%;
+  height: 100%;
+  object-fit: contain;
+}
+
+.digital-binder-photo-empty {
+  padding: 8px;
+  color: #8d8792;
+  font-size: 10px;
+  font-weight: 700;
+  line-height: 1.4;
+  text-align: center;
+}
+
+.digital-binder-photo-slot .digital-binder-photo-actions {
+  grid-template-columns: 1fr;
+  gap: 5px;
+  margin-top: 6px;
+}
+
+.digital-binder-photo-slot .digital-binder-image-pick {
+  min-height: 36px;
+  padding: 6px;
+  border-radius: 9px;
+  font-size: 10px;
+}
+
+.digital-binder-photo-slot .digital-binder-back-clear {
+  min-height: 30px;
+  padding: 4px;
+  border-color: #f4cbd0;
+  color: #a93c4a;
+  font-size: 10px;
+}
+
+.digital-binder-back-badge {
+  position: absolute;
+  right: 5px;
+  bottom: 5px;
+  z-index: 4;
+  padding: 2px 5px;
+  border: 1px solid rgba(255, 255, 255, .76);
+  border-radius: 999px;
+  background: rgba(31, 41, 55, .72);
+  color: #fff;
+  font-size: 8px;
+  font-weight: 800;
+  line-height: 1.2;
+  cursor: pointer;
+  pointer-events: auto;
+}
+
+.digital-binder-flip-dialog {
+  width: min(100%, 430px);
+  max-height: min(90dvh, 760px);
+  overflow-y: auto;
+}
+
+.digital-binder-viewer-scene {
+  width: min(62vw, 240px);
+  aspect-ratio: 63 / 88;
+  margin: 18px auto 8px;
+  perspective: 1100px;
+  animation: digital-binder-float 4.8s ease-in-out infinite;
+  touch-action: pan-y;
+}
+
+.digital-binder-viewer-card {
+  position: relative;
+  display: block;
+  width: 100%;
+  height: 100%;
+  padding: 0;
+  border: 2px solid rgba(255, 255, 255, .95);
+  border-radius: 17px;
+  background: #fff;
+  box-shadow: 0 20px 42px rgba(31, 41, 55, .25);
+  transform-style: preserve-3d;
+  transition: transform 620ms cubic-bezier(.2, .75, .2, 1);
+}
+
+.digital-binder-viewer-scene.is-flipped .digital-binder-viewer-card {
+  transform: rotateY(180deg);
+}
+
+.digital-binder-viewer-face {
+  position: absolute;
+  inset: 0;
+  display: grid;
+  overflow: hidden;
+  place-items: center;
+  border-radius: 14px;
+  background: #f7f7f9;
+  backface-visibility: hidden;
+  -webkit-backface-visibility: hidden;
+}
+
+.digital-binder-viewer-face img {
+  width: 100%;
+  height: 100%;
+  object-fit: cover;
+}
+
+.digital-binder-viewer-face i {
+  position: absolute;
+  inset: -35%;
+  pointer-events: none;
+  background: linear-gradient(115deg, transparent 35%, rgba(255, 255, 255, .48) 50%, transparent 64%);
+  mix-blend-mode: screen;
+}
+
+.digital-binder-viewer-back {
+  transform: rotateY(180deg);
+}
+
+.digital-binder-viewer-placeholder {
+  color: #8d8792;
+  font-size: 40px;
+}
+
+.digital-binder-viewer-design {
+  display: grid;
+  width: 100%;
+  height: 100%;
+  align-content: space-between;
+  justify-items: center;
+  padding: 22px 14px;
+  background: radial-gradient(ellipse at 50% 30%, #536873 0, #263640 45%, #151e26 100%);
+  color: #edf6f5;
+  text-align: center;
+}
+
+.digital-binder-viewer-design b,
+.digital-binder-viewer-design small {
+  font-size: 9px;
+  letter-spacing: .14em;
+}
+
+.digital-binder-viewer-design strong {
+  font-size: 19px;
+  line-height: 1.35;
+}
+
+.digital-binder-viewer-actions {
+  display: flex;
+  justify-content: center;
+  gap: 8px;
+  padding: 4px 0 2px;
+}
+
+.digital-binder-viewer-actions button {
+  min-height: 38px;
+  padding: 7px 12px;
+  border: 1px solid #e8e2e8;
+  border-radius: 999px;
+  background: #fff;
+  color: #4a4650;
+  font-size: 11px;
+  font-weight: 800;
+}
+
+@keyframes digital-binder-float {
+  0%, 100% { transform: translateY(0); }
+  50% { transform: translateY(-7px); }
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .digital-binder-viewer-scene { animation: none; }
+  .digital-binder-viewer-card { transition: none; }
+}
+
 .digital-binder-image-pick {
   width: 100%;
   margin-top: 0;

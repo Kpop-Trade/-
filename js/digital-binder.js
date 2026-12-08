@@ -66,6 +66,9 @@
   let activeBinderId = "";
   let viewMode = "library";
   let editorDraft = null;
+  let binderFlipTarget = null;
+  let binderFlipFlipped = false;
+  let suppressBinderFlipClick = false;
   let listingKind = "give";
   let listingOptions = [];
   let bulkKind = "give";
@@ -1230,12 +1233,14 @@
       const image = item.image
         ? `<img src="${escapeHtml(item.image)}" alt="" loading="lazy" decoding="async">`
         : `<span class="digital-binder-pocket-placeholder">🃏</span>`;
+      const backBadge = item.backImageUrl ? `<span class="digital-binder-back-badge" data-action="flip-pocket" data-kind="${kind}" data-id="${escapeHtml(item.id)}" role="button" tabindex="0" aria-label="裏面写真を3D表示">↻ 3D</span>` : "";
       const albumName = cleanBinderDisplayTitle(item.albumName || "");
       const cardTitle = cleanBinderDisplayTitle(item.title || "トレカ");
       const copy = `<span class="digital-binder-pocket-copy">${albumName ? `<span class="digital-binder-pocket-album">${escapeHtml(albumName)}</span>` : ""}<span class="digital-binder-pocket-title">${escapeHtml(cardTitle)}</span></span>`;
       if (locked) {
         return `<div class="digital-binder-pocket is-locked-pocket" aria-label="${escapeHtml(item.title || "カード")}">
           ${image}
+          ${backBadge}
           <span class="digital-binder-pocket-status ${statusClass}">${status}</span>
           <span class="digital-binder-pocket-qty">×${Math.max(1, Number(item.qty) || 1)}</span>
           ${copy}
@@ -1243,6 +1248,7 @@
       }
       return `<button type="button" class="digital-binder-pocket" data-action="edit-pocket" data-kind="${kind}" data-id="${escapeHtml(item.id)}" aria-label="${escapeHtml(item.title || "カード")}を編集">
         ${image}
+        ${backBadge}
         <span class="digital-binder-pocket-status ${statusClass}">${status}</span>
         <span class="digital-binder-pocket-qty">×${Math.max(1, Number(item.qty) || 1)}</span>
         ${copy}
@@ -2034,6 +2040,9 @@
     byId("digital-binder-card-delete").classList.toggle("hidden", !existing);
     const file = byId("digital-binder-card-file");
     if (file) file.value = "";
+    const backFile = byId("digital-binder-card-back-file");
+    if (backFile) backFile.value = "";
+    renderEditorPhotoSlots();
     bindEditorPreviewLiveSync();
     renderEditorPreview();
     byId("digital-binder-editor").classList.remove("hidden");
@@ -2114,6 +2123,34 @@
       </div>
       <p class="digital-binder-finished-hint">バインダー出力時と同じ見た目です</p>`;
   }
+
+  function renderEditorPhotoSlots() {
+    const item = editorDraft?.item || {};
+    const front = byId("digital-binder-card-front-photo");
+    const back = byId("digital-binder-card-back-photo");
+    if (front) {
+      front.innerHTML = item.image
+        ? `<img src="${escapeHtml(item.image)}" alt="表面写真">`
+        : `<span class="digital-binder-photo-empty">＋ 表面写真を追加</span>`;
+    }
+    if (back) {
+      back.innerHTML = item.backImageUrl
+        ? `<img src="${escapeHtml(item.backImageUrl)}" alt="背面写真">`
+        : `<span class="digital-binder-photo-empty">＋ 背面写真を追加（任意）</span>`;
+    }
+    const backPick = document.querySelector(".digital-binder-back-clear")?.parentElement?.querySelector(".digital-binder-image-pick");
+    if (backPick) backPick.textContent = item.backImageUrl ? "背面を差し替え" : "＋ 写真を追加";
+    document.querySelector(".digital-binder-back-clear")?.classList.toggle("hidden", !item.backImageUrl);
+  }
+
+  window.digitalBinderClearCardImage = function (side) {
+    if (!editorDraft?.item || side !== "back") return;
+    editorDraft.item.backImageUrl = "";
+    const input = byId("digital-binder-card-back-file");
+    if (input) input.value = "";
+    renderEditorPhotoSlots();
+    renderEditorPreview();
+  };
 
   window.closeDigitalBinderEditor = function () {
     byId("digital-binder-editor")?.classList.add("hidden");
@@ -2328,6 +2365,7 @@
       id: newId(),
       sourceId: listing.id,
       image: listing.image || "",
+      backImageUrl: listing.backImageUrl || "",
       albumName: listing.albumName || listing.series || "",
       title: title.slice(0, 70) || "出品中のカード",
       qty: 1,
@@ -2337,10 +2375,86 @@
     notify(listing.sourceType === "my-card" ? "Myトレカから追加しました" : "出品中の商品を追加しました", "success");
   }
 
+  function renderBinderFlipViewer() {
+    if (!binderFlipTarget) return;
+    const item = data?.lists?.[binderFlipTarget.kind]?.find((entry) => entry?.id === binderFlipTarget.id);
+    if (!item) return window.closeDigitalBinderFlipViewer();
+    const card = byId("digital-binder-flip-card");
+    const title = byId("digital-binder-flip-title");
+    if (title) title.textContent = cleanBinderDisplayTitle(item.title || "トレカ");
+    const front = item.image
+      ? `<span class="digital-binder-viewer-face digital-binder-viewer-front"><img src="${escapeHtml(item.image)}" alt="${escapeHtml(item.title || "トレカ")} 表面"><i aria-hidden="true"></i></span>`
+      : `<span class="digital-binder-viewer-face digital-binder-viewer-front"><span class="digital-binder-viewer-placeholder">🃏</span></span>`;
+    const back = item.backImageUrl
+      ? `<span class="digital-binder-viewer-face digital-binder-viewer-back"><img src="${escapeHtml(item.backImageUrl)}" alt="${escapeHtml(item.title || "トレカ")} 裏面"><i aria-hidden="true"></i></span>`
+      : `<span class="digital-binder-viewer-face digital-binder-viewer-back"><span class="digital-binder-viewer-design"><b>MYBIAS</b><strong>OFFICIAL<br>CARD</strong><small>COLLECT · CONNECT</small></span><i aria-hidden="true"></i></span>`;
+    if (card) {
+      card.innerHTML = `${front}${back}`;
+      card.setAttribute("aria-label", binderFlipFlipped ? "カードを表に戻す" : "カードを裏返す");
+    }
+    byId("digital-binder-flip-scene")?.classList.toggle("is-flipped", binderFlipFlipped);
+    byId("digital-binder-flip-edit")?.classList.toggle("hidden", isBinderLocked());
+    const scene = byId("digital-binder-flip-scene");
+    if (scene) {
+      let startX = null;
+      scene.onpointerdown = (event) => {
+        startX = event.clientX;
+        suppressBinderFlipClick = false;
+      };
+      scene.onpointerup = (event) => {
+        if (startX == null) return;
+        const deltaX = event.clientX - startX;
+        startX = null;
+        if (Math.abs(deltaX) < 38) return;
+        binderFlipFlipped = deltaX < 0;
+        suppressBinderFlipClick = true;
+        renderBinderFlipViewer();
+        setTimeout(() => { suppressBinderFlipClick = false; }, 350);
+      };
+      scene.onpointercancel = () => { startX = null; };
+    }
+  }
+
+  window.openDigitalBinderFlipViewer = function(kind, id) {
+    binderFlipTarget = { kind, id };
+    binderFlipFlipped = false;
+    renderBinderFlipViewer();
+    byId("digital-binder-flip-viewer")?.classList.remove("hidden");
+  };
+
+  window.closeDigitalBinderFlipViewer = function() {
+    byId("digital-binder-flip-viewer")?.classList.add("hidden");
+    binderFlipTarget = null;
+    binderFlipFlipped = false;
+  };
+
+  window.toggleDigitalBinderFlip = function(event) {
+    if (suppressBinderFlipClick && event?.currentTarget?.closest?.("#digital-binder-flip-scene")) {
+      suppressBinderFlipClick = false;
+      event.preventDefault();
+      return;
+    }
+    binderFlipFlipped = !binderFlipFlipped;
+    renderBinderFlipViewer();
+  };
+
+  window.editDigitalBinderFlipCard = function() {
+    if (!binderFlipTarget || isBinderLocked()) return;
+    const target = binderFlipTarget;
+    window.closeDigitalBinderFlipViewer();
+    openEditor(target.kind, target.id);
+  };
+
   function handleGridClick(event) {
     const button = event.target.closest("[data-action]");
     if (!button) return;
     const { action, kind, id } = button.dataset;
+    if (action === "flip-pocket") {
+      event.preventDefault();
+      event.stopPropagation();
+      window.openDigitalBinderFlipViewer(kind, id);
+      return;
+    }
     if (["add-pocket", "edit-pocket", "choose-photos", "guide-cam", "choose-listing", "import-listing", "add-page"].includes(action)) {
       if (!ensureEditable("編集")) return;
     }
@@ -3196,6 +3310,12 @@
     }
   });
   byId("digital-binder-grids")?.addEventListener("click", handleGridClick);
+  byId("digital-binder-grids")?.addEventListener("keydown", (event) => {
+    const badge = event.target.closest?.("[data-action='flip-pocket']");
+    if (!badge || (event.key !== "Enter" && event.key !== " ")) return;
+    event.preventDefault();
+    window.openDigitalBinderFlipViewer(badge.dataset.kind, badge.dataset.id);
+  });
   byId("digital-binder-library-list")?.addEventListener("click", (event) => {
     const button = event.target.closest("[data-action]");
     if (!button) return;
@@ -3215,10 +3335,23 @@
     if (!file || !editorDraft) return;
     try {
       editorDraft.item.image = await fileToDataUrl(file);
+      renderEditorPhotoSlots();
       renderEditorPreview();
     } catch (error) {
       console.error("Binder card photo could not be processed:", error);
       notify("写真を読み込めませんでした", "error");
+    }
+  });
+  byId("digital-binder-card-back-file")?.addEventListener("change", async (event) => {
+    const file = event.target.files?.[0];
+    if (!file || !editorDraft) return;
+    try {
+      editorDraft.item.backImageUrl = await fileToDataUrl(file);
+      renderEditorPhotoSlots();
+      renderEditorPreview();
+    } catch (error) {
+      console.error("Binder card back photo could not be processed:", error);
+      notify("背面写真を読み込めませんでした", "error");
     }
   });
 
