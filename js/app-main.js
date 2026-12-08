@@ -16081,6 +16081,7 @@ window.openAzukariApp = function() {
     // AI画像検索 (Transformers.js DINOv2 + card_vectors.json)
     let _aiCardVectorsPromise = null;
     let _aiClipExtractorPromise = null;
+    const AI_VECTOR_INDEX_SYNC_INTERVAL = 30 * 60 * 1000;
     // AIベクトルは AI検索時のみロード（23MBの強制先読みで出品画面を重くしない）
     let _aiRuntimeVectors = Object.create(null);
     let _binderCatalogLoaded = false;
@@ -16120,20 +16121,53 @@ window.openAzukariApp = function() {
             .then(d => (d && d.vectors) ? { ...d.vectors } : {})
             .catch(() => ({}));
           try {
-            const snap = await getDocs(query(
-              collection(db, "cardVectors"),
-              where("source", "==", "binder-export"),
-              limit(400)
-            ));
-            snap.forEach((docSnap) => {
-              const vector = docSnap.data()?.vector;
-              if (Array.isArray(vector) && vector.length === 768) {
-                base[docSnap.id] = vector;
-                _aiRuntimeVectors[docSnap.id] = vector;
-              }
+            const cachedEntries = await loadDinoVectorEntries();
+            cachedEntries.filter((entry) => entry.source === "binder-export").forEach((entry) => {
+              const vector = decodeDinoVector(entry.vectorQ);
+              if (!isValidDinoVector(vector)) return;
+              base[entry.cardId] = vector;
+              _aiRuntimeVectors[entry.cardId] = vector;
             });
           } catch (error) {
-            console.warn("binder cardVectors load skipped:", error?.code || error);
+            console.warn("binder vector IndexedDB load skipped:", error?.message || error);
+          }
+          const now = Date.now();
+          const checkedAt = Number(await getDinoVectorMeta("binderVectorCheckedAt")) || 0;
+          if (now - checkedAt >= AI_VECTOR_INDEX_SYNC_INTERVAL) {
+            const lastSyncAt = Number(await getDinoVectorMeta("binderVectorLastSyncAt")) || 0;
+            try {
+              const snap = await getDocs(query(
+                collection(db, "cardVectors"),
+                where("source", "==", "binder-export"),
+                where("updatedAt", ">", new Date(Math.max(0, lastSyncAt)))
+              ));
+              let maxObservedUpdatedAt = 0;
+              for (const docSnap of snap.docs) {
+                const raw = docSnap.data() || {};
+                const updatedAt = aiVectorTimestampMillis(raw.updatedAt);
+                maxObservedUpdatedAt = Math.max(maxObservedUpdatedAt, updatedAt);
+                const vector = decodeDinoVector(raw.vector);
+                if (!isValidDinoVector(vector)) {
+                  delete base[docSnap.id];
+                  delete _aiRuntimeVectors[docSnap.id];
+                  await deleteDinoVectorEntry(docSnap.id);
+                  continue;
+                }
+                base[docSnap.id] = vector;
+                _aiRuntimeVectors[docSnap.id] = vector;
+                await putDinoVectorEntry({
+                  cardId: docSnap.id,
+                  source: "binder-export",
+                  updatedAt: updatedAt || now,
+                  vectorQ: encodeDinoVector(vector)
+                });
+              }
+              await setDinoVectorMeta("binderVectorLastSyncAt",
+                Math.max(lastSyncAt, (maxObservedUpdatedAt || now) - 120000));
+              await setDinoVectorMeta("binderVectorCheckedAt", now);
+            } catch (error) {
+              console.warn("binder cardVectors incremental sync skipped:", error?.code || error);
+            }
           }
           Object.assign(base, _aiRuntimeVectors);
           const valid = Object.fromEntries(
@@ -16151,7 +16185,6 @@ window.openAzukariApp = function() {
     let _aiVectorIndexLoaded = false;
     let _aiVectorIndexSyncPromise = null;
     let aiFirestoreImageCards = [];
-    const AI_VECTOR_INDEX_SYNC_INTERVAL = 30 * 60 * 1000;
     const AI_PUBLIC_OWNER_LIST_SYNC_INTERVAL = 60 * 60 * 1000;
 
     const PHOTOCARD_URL_FIELDS = [
@@ -16354,6 +16387,7 @@ window.openAzukariApp = function() {
     }
 
     function addCachedDinoVectorEntry(entry) {
+      if (entry?.source !== "public-mycards") return null;
       const vector = decodeDinoVector(entry?.vectorQ || entry?.embeddingQ || entry?.embedding);
       if (!entry?.cardId || !isValidDinoVector(vector)) return null;
       const card = {
@@ -16383,16 +16417,27 @@ window.openAzukariApp = function() {
       if (_aiVectorIndexSyncPromise) return _aiVectorIndexSyncPromise;
       _aiVectorIndexSyncPromise = (async () => {
         const now = Date.now();
-        let ownerIds = await getDinoVectorMeta("publicOwnerIds");
-        let ownerListSyncedAt = Number(await getDinoVectorMeta("publicOwnerIdsSyncedAt")) || 0;
-        if (!Array.isArray(ownerIds) || now - ownerListSyncedAt >= AI_PUBLIC_OWNER_LIST_SYNC_INTERVAL) {
+        let ownerIds = await getDinoVectorMeta("publicOwnerIds") || [];
+        const ownerListCheckedAt = Number(await getDinoVectorMeta("publicOwnerIdsCheckedAt")) || 0;
+        if (now - ownerListCheckedAt >= AI_PUBLIC_OWNER_LIST_SYNC_INTERVAL) {
+          const ownerListLastSyncAt = Number(await getDinoVectorMeta("publicOwnerListLastSyncAt")) || 0;
           const ownersSnapshot = await getDocs(query(
             collection(db, "publicCollections"),
-            where("public", "==", true)
+            where("updatedAt", ">", new Date(Math.max(0, ownerListLastSyncAt)))
           ));
-          ownerIds = ownersSnapshot.docs.map((ownerDoc) => ownerDoc.id);
+          const nextOwnerIds = new Set(ownerIds);
+          let maxObservedUpdatedAt = 0;
+          ownersSnapshot.forEach((ownerDoc) => {
+            const raw = ownerDoc.data() || {};
+            maxObservedUpdatedAt = Math.max(maxObservedUpdatedAt, aiVectorTimestampMillis(raw.updatedAt));
+            if (raw.public === true) nextOwnerIds.add(ownerDoc.id);
+            else nextOwnerIds.delete(ownerDoc.id);
+          });
+          ownerIds = [...nextOwnerIds];
           await setDinoVectorMeta("publicOwnerIds", ownerIds);
-          await setDinoVectorMeta("publicOwnerIdsSyncedAt", now);
+          await setDinoVectorMeta("publicOwnerListLastSyncAt",
+            Math.max(ownerListLastSyncAt, (maxObservedUpdatedAt || now) - 120000));
+          await setDinoVectorMeta("publicOwnerIdsCheckedAt", now);
           const visibleOwners = new Set(ownerIds);
           const cachedEntries = await loadDinoVectorEntries();
           for (const entry of cachedEntries) {
@@ -16485,12 +16530,12 @@ window.openAzukariApp = function() {
           _aiVectorIndexLoaded = true;
         }
         const hasPublicCache = aiFirestoreImageCards.some((card) => card.ownerUid !== currentUser?.uid);
-        const ownerListSyncedAt = Number(await getDinoVectorMeta("publicOwnerIdsSyncedAt")) || 0;
+        const ownerListCheckedAt = Number(await getDinoVectorMeta("publicOwnerIdsCheckedAt")) || 0;
         const ownerSyncState = await getDinoVectorMeta("ownerSyncState") || {};
         const hasStalePublicOwner = (await getDinoVectorMeta("publicOwnerIds") || [])
           .some((uid) => uid && uid !== currentUser?.uid
             && Date.now() - (Number(ownerSyncState[uid]?.checkedAt) || 0) >= AI_VECTOR_INDEX_SYNC_INTERVAL);
-        if (currentUser?.uid && (!hasPublicCache || Date.now() - ownerListSyncedAt >= AI_PUBLIC_OWNER_LIST_SYNC_INTERVAL)) {
+        if (currentUser?.uid && (!hasPublicCache || Date.now() - ownerListCheckedAt >= AI_PUBLIC_OWNER_LIST_SYNC_INTERVAL)) {
           try {
             await syncPublicAiCardVectors();
           } catch (error) {

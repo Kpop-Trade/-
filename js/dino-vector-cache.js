@@ -159,6 +159,7 @@ export async function deleteDinoVectorEntry(cardId) {
 
 export async function getDinoVectorMeta(key) {
   const id = String(key || "");
+  if (memoryMeta.has(id)) return memoryMeta.get(id);
   const db = await openDatabase();
   if (!db) return memoryMeta.get(id);
   return new Promise((resolve, reject) => {
