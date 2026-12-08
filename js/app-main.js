@@ -24492,11 +24492,17 @@ window.buildAndDownloadCardPackZip = async function() {
       const card = findCardById(id)?.card;
       if (!card) return;
       const details = (userData.myCardDetails || {})[id] || {};
+      const currentPhoto = coercePhotocardUrl(
+        card.imageUrl || card.photoUrl || card.image || getCardPhoto(id) || resolvePhotocardImageUrl(card)
+      );
+      const currentBackPhoto = coercePhotocardUrl(details.backImageUrl || card.backImageUrl || "");
       ownedCardPhotoReplacement = {
         id,
         front: "",
+        existingFront: currentPhoto,
         frontPromise: Promise.resolve(""),
-        back: coercePhotocardUrl(details.backImageUrl || ""),
+        back: currentBackPhoto,
+        originalBack: currentBackPhoto,
         backChanged: false,
         backPromise: Promise.resolve("")
       };
@@ -24504,7 +24510,6 @@ window.buildAndDownloadCardPackZip = async function() {
         const input = document.getElementById(`owned-card-photo-${side}-input`);
         if (input) input.value = "";
       });
-      const currentPhoto = getCardPhoto(id);
       const frontPreview = document.getElementById("owned-card-photo-front-preview");
       const frontEmpty = document.getElementById("owned-card-photo-front-empty");
       if (frontPreview) {
@@ -24520,8 +24525,21 @@ window.buildAndDownloadCardPackZip = async function() {
       }
       window.renderOwnedCardBackPhotoPreview();
       const status = document.getElementById("owned-card-photo-status");
-      if (status) status.textContent = currentPhoto ? "新しい表面写真を撮影または選択してください" : "表面写真を撮影または選択してください";
+      if (status) status.textContent = currentPhoto
+        ? "表面写真は登録済み写真を使用できます。背面写真だけの変更も保存できます。"
+        : "表面写真を撮影または選択してください";
+      window.updateOwnedCardPhotoSaveButtonState();
       document.getElementById("owned-card-photo-replace-modal")?.classList.remove("hidden");
+    };
+
+    window.updateOwnedCardPhotoSaveButtonState = function() {
+      const state = ownedCardPhotoReplacement;
+      const button = document.getElementById("owned-card-photo-save");
+      if (!button) return;
+      const canSave = !!state && (!!state.front || (state.backChanged && !!state.existingFront));
+      button.disabled = !canSave;
+      button.classList.toggle("is-disabled", !canSave);
+      button.setAttribute("aria-disabled", canSave ? "false" : "true");
     };
 
     window.renderOwnedCardBackPhotoPreview = function() {
@@ -24565,9 +24583,17 @@ window.buildAndDownloadCardPackZip = async function() {
           window.renderOwnedCardBackPhotoPreview();
         }
         if (status) status.textContent = side === "front" ? "表面写真を準備しました" : "背面写真を準備しました";
+        window.updateOwnedCardPhotoSaveButtonState();
+        input.dispatchEvent(new Event("input", { bubbles: true }));
         return imageData;
       }).catch((error) => {
         console.error("Myトレカ写真の圧縮に失敗しました:", error);
+        if (side === "back") {
+          state.backChanged = false;
+          state.back = state.originalBack;
+          window.renderOwnedCardBackPhotoPreview();
+          window.updateOwnedCardPhotoSaveButtonState();
+        }
         if (status) status.textContent = "写真を読み込めませんでした。別の画像をお試しください。";
         showToast("写真を読み込めませんでした", "error");
         return "";
@@ -24577,6 +24603,7 @@ window.buildAndDownloadCardPackZip = async function() {
         state.backChanged = true;
         state.backPromise = task;
       }
+      window.updateOwnedCardPhotoSaveButtonState();
       return task;
     };
 
@@ -24588,6 +24615,7 @@ window.buildAndDownloadCardPackZip = async function() {
       const input = document.getElementById("owned-card-photo-back-input");
       if (input) input.value = "";
       window.renderOwnedCardBackPhotoPreview();
+      window.updateOwnedCardPhotoSaveButtonState();
     };
 
     window.closeOwnedCardPhotoReplacement = function() {
@@ -24597,18 +24625,22 @@ window.buildAndDownloadCardPackZip = async function() {
         if (input) input.value = "";
       });
       ownedCardPhotoReplacement = null;
+      window.updateOwnedCardPhotoSaveButtonState();
     };
 
     window.saveOwnedCardPhotoReplacement = async function() {
       const state = ownedCardPhotoReplacement;
       if (!currentUser || !state) return;
       await Promise.all([state.frontPromise, state.backPromise]);
-      if (!state.front) {
-        showToast("表面写真を撮影または選択してください", "info");
+      const hasBackImageChanged = state.backChanged === true;
+      const frontImage = state.front || state.existingFront;
+      if (!frontImage || (!state.front && !hasBackImageChanged)) {
+        showToast(frontImage ? "保存する写真の変更がありません" : "表面写真を撮影または選択してください", "info");
         return;
       }
       const uid = currentUser.uid;
       const id = state.id;
+      const frontWasChanged = !!state.front;
       const previousDetails = userData.myCardDetails || {};
       const previousCustomCards = userData.customCards || [];
       const previousOverrides = ownedCardPhotoOverrides[uid];
@@ -24616,31 +24648,39 @@ window.buildAndDownloadCardPackZip = async function() {
       const currentDetails = details[id] || {};
       details[id] = {
         ...currentDetails,
-        imageSource: "user",
-        personalPhoto: true,
-        backImageUrl: state.backChanged ? state.back : coercePhotocardUrl(currentDetails.backImageUrl || "")
+        ...(state.front ? { imageSource: "user", personalPhoto: true } : {}),
+        ...(hasBackImageChanged ? { backImageUrl: state.back || "" } : {})
       };
-      const customCards = previousCustomCards.map((card) => String(card?.id || "") === id
+      const customCards = state.front ? previousCustomCards.map((card) => String(card?.id || "") === id
         ? { ...card, imageSource: "user", photoUrl: state.front, imageUrl: state.front, image: state.front }
-        : card);
-      ownedCardPhotoOverrides[uid] = { ...(previousOverrides || {}), [id]: state.front };
+        : card) : previousCustomCards;
+      if (state.front) ownedCardPhotoOverrides[uid] = { ...(previousOverrides || {}), [id]: state.front };
       userData.myCardDetails = details;
       userData.customCards = customCards;
       try {
-        await saveUserData({ myCards: userData.myCards || {}, myCardDetails: details, customCards });
+        await saveUserData({
+          myCards: userData.myCards || {},
+          myCardDetails: details,
+          ...(state.front ? { customCards } : {})
+        });
         window.closeOwnedCardPhotoReplacement();
         renderMyCardsList({ preserveLimit: true });
         if (detailCardId === id) renderCardDetailModal();
         if (window._publicProfileState?.userId === uid && window._publicProfileState.isSelf) {
           Promise.resolve(window.loadPublicProfileOwnedCards?.(uid, true)).catch(() => {});
         }
-        showToast("✨ あなたのトレカ写真に置き換えました！", "success");
+        showToast(
+          frontWasChanged ? "✨ あなたのトレカ写真に置き換えました！" : "背面写真を保存しました",
+          "success"
+        );
       } catch (error) {
         console.error("本人用トレカ写真の保存に失敗しました:", error);
         userData.myCardDetails = previousDetails;
         userData.customCards = previousCustomCards;
-        if (previousOverrides) ownedCardPhotoOverrides[uid] = previousOverrides;
-        else delete ownedCardPhotoOverrides[uid];
+        if (state.front) {
+          if (previousOverrides) ownedCardPhotoOverrides[uid] = previousOverrides;
+          else delete ownedCardPhotoOverrides[uid];
+        }
         renderMyCardsList({ preserveLimit: true });
         if (detailCardId === id) renderCardDetailModal();
         showToast("写真を保存できませんでした。通信状態をご確認ください。", "error");
@@ -25214,12 +25254,23 @@ window.buildAndDownloadCardPackZip = async function() {
       }
     }
 
+    window.updateAddCardSaveButtonState = function() {
+      const button = document.getElementById("add-card-submit-btn");
+      if (!button) return;
+      const canSave = !!pendingCustomCardImageData
+        && addCardImageSimilarDone
+        && addCardDifferentConfirmed;
+      button.disabled = !canSave;
+      button.setAttribute("aria-disabled", canSave ? "false" : "true");
+    };
+
     function unlockAddCardNewDetails(opts = {}) {
       const meta = document.getElementById("add-card-meta-fields");
       const details = document.getElementById("add-card-details-fields");
       meta?.classList.remove("hidden");
       details?.classList.remove("hidden");
       document.getElementById("add-card-submit-btn")?.classList.remove("hidden");
+      window.updateAddCardSaveButtonState();
       if (!opts.skipSuggestions) {
         try { window.refreshAddCardSuggestions?.(); } catch (_) {}
       }
@@ -25433,6 +25484,7 @@ window.buildAndDownloadCardPackZip = async function() {
       } finally {
         if (requestId === customCardImageRequestId && searchToken === addCardSimilarSearchToken) {
           window.setAiScanBusy?.(false);
+          window.updateAddCardSaveButtonState();
         }
       }
     }
@@ -25448,6 +25500,7 @@ window.buildAndDownloadCardPackZip = async function() {
       const hint = document.getElementById("add-card-similar-hint");
       if (confirmBtn) confirmBtn.classList.add("hidden");
       if (hint) hint.textContent = "類似候補とは別カードとして登録します。カード情報を入力してください。";
+      window.updateAddCardSaveButtonState();
       // Prefill from the strongest image match when available (user can edit)
       try {
         const top = addCardLastSimilarMatches?.[0]?.card
@@ -25895,6 +25948,7 @@ window.buildAndDownloadCardPackZip = async function() {
       pendingCustomCardImageQueue = [];
       pendingCustomCardQueueIndex = 0;
       resetAddCardSimilarGate();
+      window.updateAddCardSaveButtonState();
       document.getElementById("add-card-submit-btn")?.classList.add("hidden");
       pendingCustomCardImagePromise = (async () => {
         const files = Array.from(input?.files || [])
@@ -25951,6 +26005,8 @@ window.buildAndDownloadCardPackZip = async function() {
         preview?.classList.add("hidden");
         empty?.classList.remove("hidden");
         pendingCustomCardBackImagePromise = Promise.resolve("");
+        window.updateAddCardSaveButtonState();
+        input?.dispatchEvent(new Event("input", { bubbles: true }));
         return pendingCustomCardBackImagePromise;
       }
       if (empty) empty.textContent = "圧縮中…";
@@ -25961,9 +26017,12 @@ window.buildAndDownloadCardPackZip = async function() {
           preview.classList.remove("hidden");
         }
         empty?.classList.add("hidden");
+        window.updateAddCardSaveButtonState();
+        input.dispatchEvent(new Event("input", { bubbles: true }));
         return image;
       }).catch((error) => {
         console.error("背面写真の圧縮に失敗しました:", error);
+        window.updateAddCardSaveButtonState();
         if (empty) {
           empty.textContent = "＋ 背面写真を追加（任意）";
           empty.classList.remove("hidden");
@@ -26007,6 +26066,7 @@ window.buildAndDownloadCardPackZip = async function() {
       pendingCustomCardBackImagePromise = Promise.resolve("");
       pendingCustomCardImageQueue = [];
       pendingCustomCardQueueIndex = 0;
+      window.updateAddCardSaveButtonState();
       renderAddCardImageQueueStrip();
       document.getElementById("add-card-image-status").textContent = pendingTargetTemplateId
         ? "この仮写真を実物写真に更新します。画像を選んでください（他のテンプレは消しません）。"

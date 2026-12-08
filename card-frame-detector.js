@@ -56,6 +56,23 @@
     return overlayCanvas;
   }
 
+  function resetOverlay() {
+    const vid = document.getElementById("single-guide-vid");
+    const canvas = vid && ensureOverlay(vid);
+    if (!canvas) return;
+    const rect = vid.parentElement?.getBoundingClientRect();
+    const dpr = window.devicePixelRatio || 1;
+    const width = Math.max(1, Math.round((rect?.width || 0) * dpr));
+    const height = Math.max(1, Math.round((rect?.height || 0) * dpr));
+    if (canvas.width !== width) canvas.width = width;
+    if (canvas.height !== height) canvas.height = height;
+    const context = canvas.getContext("2d");
+    if (!context) return;
+    context.setTransform(1, 0, 0, 1, 0, 0);
+    context.clearRect(0, 0, canvas.width, canvas.height);
+    context.setTransform(dpr, 0, 0, dpr, 0, 0);
+  }
+
   /** sRGB → 簡易 Lab（L*,a*,b*）— 色差分離用 */
   function rgbToLab(r, g, b) {
     let R = r / 255, G = g / 255, B = b / 255;
@@ -1116,6 +1133,7 @@
 
   function startLoop() {
     stopLoop();
+    resetOverlay();
     smoothBox = null;
     smoothCorners = null;
     stableFrames = 0;
@@ -1274,6 +1292,7 @@
   window.__cardFrameDetector = {
     detectCardQuad,
     warpCardFromVideo,
+    resetOverlay,
     startLoop,
     stopLoop
   };
@@ -1284,9 +1303,7 @@
       window.openSingleGuideCam = function (...args) {
         window.__detectedCardNormBox = null;
         window.__detectedCardCorners = null;
-        const res = origOpen.apply(this, args);
-        setTimeout(startLoop, 120);
-        return res;
+        return origOpen.apply(this, args);
       };
     }
 

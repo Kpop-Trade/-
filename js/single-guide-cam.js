@@ -42,6 +42,8 @@ function forceShowSingleGuideModal() {
         .forEach((property) => stage.style.removeProperty(property));
     }
     video.classList.remove("hidden");
+    video.style.setProperty("position", "absolute", "important");
+    video.style.setProperty("inset", "0", "important");
     video.style.setProperty("width", "100%", "important");
     video.style.setProperty("height", "100%", "important");
     video.style.setProperty("object-fit", "cover", "important");
@@ -49,6 +51,33 @@ function forceShowSingleGuideModal() {
     video.style.setProperty("clip-path", "none", "important");
     video.style.setProperty("display", "block", "important");
     video.style.setProperty("visibility", visible ? "visible" : "hidden", "important");
+  }
+
+  function resetGuideCameraLayers() {
+    clearPreview();
+    window.__detectedCardNormBox = null;
+    window.__detectedCardCorners = null;
+    window.__autoCaptureFrame = null;
+    const previewActions = document.getElementById("single-guide-preview-actions");
+    if (previewActions) {
+      previewActions.classList.add("hidden");
+      previewActions.style.setProperty("display", "none", "important");
+    }
+    const stage = document.getElementById("single-guide-stage");
+    if (stage) {
+      stage.querySelectorAll("canvas").forEach((canvas) => {
+        const dpr = window.devicePixelRatio || 1;
+        canvas.width = Math.max(1, Math.round(stage.clientWidth * dpr));
+        canvas.height = Math.max(1, Math.round(stage.clientHeight * dpr));
+        const context = canvas.getContext("2d");
+        if (context) {
+          context.setTransform(1, 0, 0, 1, 0, 0);
+          context.clearRect(0, 0, canvas.width, canvas.height);
+          context.setTransform(dpr, 0, 0, dpr, 0, 0);
+        }
+      });
+    }
+    window.__cardFrameDetector?.resetOverlay?.();
   }
 
   function stopSingleStream() {
@@ -74,7 +103,7 @@ function forceShowSingleGuideModal() {
     pendingPhoto = null;
     const preview = document.getElementById("single-guide-preview");
     if (preview) {
-      preview.removeAttribute("src");
+      preview.src = "";
       setVisible(preview, false);
       ["width", "height", "top", "left", "right", "bottom", "transform", "clip-path"]
         .forEach((property) => preview.style.removeProperty(property));
@@ -114,6 +143,7 @@ function forceShowSingleGuideModal() {
 
   function setLiveView(visible) {
     resetLiveVideoLayout(visible);
+    if (visible) resetGuideCameraLayers();
     const frame = document.getElementById("single-guide-frame");
     const warning = document.getElementById("single-guide-warning");
     const liveControls = document.getElementById("single-guide-live-controls");
@@ -209,6 +239,9 @@ function forceShowSingleGuideModal() {
   }
 
   window.openSingleGuideCam = async function (mode, options = {}) {
+    captureRequestId += 1;
+    captureInProgress = false;
+    closeAfterCapture = false;
     singleMode = mode || "post";
     singleModeOptions = options && typeof options === "object" ? options : {};
     window.__singleGuideMode = singleMode;
@@ -228,20 +261,17 @@ function forceShowSingleGuideModal() {
 
     const modal = forceShowSingleGuideModal();
     if (!modal) return;
-    clearPreview();
+    resetGuideCameraLayers();
     hideError();
     resetLiveVideoLayout(true);
-    if (!capturePromise) {
-      captureInProgress = false;
-      closeAfterCapture = false;
-      const snapButton = document.getElementById("single-guide-snap");
-      if (snapButton) snapButton.disabled = false;
-    }
+    const snapButton = document.getElementById("single-guide-snap");
+    if (snapButton) snapButton.disabled = false;
     syncFallbackLabel();
     const fallback = document.getElementById("single-guide-fallback");
     if (fallback) setVisible(fallback, supportsImageFallback(), "inline-flex");
     setLiveView(true);
     await startSingleStream();
+    window.__cardFrameDetector?.startLoop?.();
   };
 
   window.closeSingleGuideCam = forceCloseModal;
