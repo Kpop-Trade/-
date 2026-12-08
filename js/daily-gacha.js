@@ -41,6 +41,8 @@
       streak: state.streak,
       total: state.total,
       collectorPoints: state.collectorPoints,
+      totalPoints: state.totalPoints,
+      lastDate: state.lastDate,
       todayCard: state.todayCard,
       todayRarity: state.todayRarity,
       todayPoints: state.todayPoints,
@@ -60,12 +62,15 @@
   function normalizeState(value) {
     const data = value && typeof value === "object" ? value : {};
     const today = /^\d{4}-\d{2}-\d{2}$/.test(data.today || "") ? data.today : "";
+    const claimed = data.claimed === true || (!!today && data.lastDate === today);
     return {
       today,
-      claimed: data.claimed === true || (!!today && data.lastDate === today),
+      claimed,
+      lastDate: typeof data.lastDate === "string" ? data.lastDate : (claimed ? today : ""),
       streak: Math.max(0, Number(data.streak) || 0),
       total: Math.max(0, Number(data.total) || 0),
       collectorPoints: Math.max(0, Number(data.collectorPoints) || 0),
+      totalPoints: Math.max(0, Number(data.totalPoints) || 0),
       todayCard: data.todayCard && typeof data.todayCard === "object" ? data.todayCard : null,
       todayRarity: String(data.todayRarity || ""),
       todayPoints: Math.max(0, Number(data.todayPoints) || 0),
@@ -252,7 +257,7 @@
   }
 
   function currentDate() {
-    return state?.today || new Date().toLocaleDateString("sv-SE");
+    return new Date().toLocaleDateString("sv-SE");
   }
 
   function renderOffer() {
@@ -273,7 +278,16 @@
   }
 
   function setState(value) {
-    state = normalizeState(value);
+    const data = value && typeof value === "object" ? value : {};
+    const claimed = data.claimed === true || (!!data.today && data.lastDate === data.today);
+    state = normalizeState({
+      ...data,
+      claimed,
+      todayCard: data.todayCard || data.card,
+      todayRarity: data.todayRarity || data.pendingRarity || data.rarity,
+      todayPoints: data.todayPoints ?? data.points,
+      todayPromoted: data.todayPromoted === true || data.pendingPromoted === true
+    });
     previewRarity = state.claimed ? "" : state.pendingRarity;
     previewPromoted = state.claimed ? false : state.pendingPromoted;
     writeCache();
@@ -283,71 +297,76 @@
     if (modal && !modal.hidden) renderModal();
   }
 
-  
-function pickClientDailyReward(cards) {
-  const table = [
-    { rarity: "N", points: 10, weight: 52, promotedFrom: null },
-    { rarity: "R", points: 30, weight: 28, promotedFrom: null },
-    { rarity: "SR", points: 80, weight: 13, promotedFrom: "R" },
-    { rarity: "SSR", points: 200, weight: 5.5, promotedFrom: "SR" },
-    { rarity: "UR", points: 500, weight: 1.5, promotedFrom: "SSR" }
-  ];
-  const total = table.reduce((a, b) => a + b.weight, 0);
-  let r = Math.random() * total;
-  let picked = table[0];
-  for (const row of table) {
-    if (r < row.weight) { picked = row; break; }
-    r -= row.weight;
+  function pickClientDailyReward(cards) {
+    const table = [
+      { rarity: "N", points: 10, weight: 52, promotedFrom: null },
+      { rarity: "R", points: 30, weight: 28, promotedFrom: null },
+      { rarity: "SR", points: 80, weight: 13, promotedFrom: "R" },
+      { rarity: "SSR", points: 200, weight: 5.5, promotedFrom: "SR" },
+      { rarity: "UR", points: 500, weight: 1.5, promotedFrom: "SSR" }
+    ];
+    const total = table.reduce((a, b) => a + b.weight, 0);
+    let r = Math.random() * total;
+    let picked = table[0];
+    for (const row of table) {
+      if (r < row.weight) { picked = row; break; }
+      r -= row.weight;
+    }
+    const pool = Array.isArray(cards) && cards.length ? cards : [];
+    const card = pool.length ? pool[Math.floor(Math.random() * pool.length)] : {
+      id: "daily-" + currentDate(),
+      name: "限定コレクターズトレカ",
+      member: "SPECIAL",
+      albumName: "MYBIAS DAILY PACK",
+      group: "MYBIAS",
+      imageUrl: ""
+    };
+    const promoted = picked.promotedFrom && Math.random() < 0.35;
+    return {
+      today: currentDate(),
+      claimed: false,
+      rarity: picked.rarity,
+      points: picked.points,
+      pendingRarity: picked.rarity,
+      pendingPromoted: promoted,
+      initialRarity: promoted ? picked.promotedFrom : picked.rarity,
+      card
+    };
   }
-  const pool = Array.isArray(cards) && cards.length ? cards : [];
-  const card = pool.length ? pool[Math.floor(Math.random() * pool.length)] : {
-    id: "daily-" + currentDate(),
-    name: "限定コレクターズトレカ",
-    member: "SPECIAL",
-    albumName: "MYBIAS DAILY PACK",
-    group: "MYBIAS",
-    imageUrl: ""
-  };
-  const promoted = picked.promotedFrom && Math.random() < 0.35;
-  return {
-    today: currentDate(),
-    claimed: false,
-    rarity: picked.rarity,
-    points: picked.points,
-    pendingRarity: picked.rarity,
-    pendingPromoted: promoted,
-    initialRarity: promoted ? picked.promotedFrom : picked.rarity,
-    card
-  };
-}
-async function commitClientDailyPoints(pointsToAdd) {
-  try {
-    if (window.userData && typeof window.userData === "object") {
-      window.userData.points = Number(window.userData.points || 0) + Number(pointsToAdd || 0);
-    }
-    if (typeof window.updatePointsDisplay === "function") {
-      window.updatePointsDisplay();
-    }
-    if (api && typeof api.addPoints === "function") {
-      await api.addPoints(pointsToAdd);
-      return;
-    }
-    const db = window.db || (window.firebase && window.firebase.firestore && window.firebase.firestore());
-    const authUser = window.auth?.currentUser || window.firebase?.auth?.().currentUser;
-    const targetUid = uid || authUser?.uid;
-    if (db && targetUid && typeof db.collection === "function") {
-      const fv = window.firebase?.firestore?.FieldValue;
-      await db.collection("users").doc(targetUid).set({
-        points: fv ? fv.increment(Number(pointsToAdd || 0)) : Number(window.userData?.points || pointsToAdd || 0),
-        lastDailyGachaDate: currentDate()
-      }, { merge: true });
-    }
-  } catch (e) {
-    console.warn("Points sync warning:", e);
-  }
-}
 
-async function loadState(token) {
+  async function getCardCandidates() {
+    if (!api || typeof api.getCards !== "function") return [];
+    const cards = await api.getCards();
+    return Array.isArray(cards) ? cards : [];
+  }
+
+  function makeClientClaimResult(base) {
+    const today = currentDate();
+    const previous = normalizeState(state || cache || {});
+    const rarity = ["N", "R", "SR", "SSR", "UR"].includes(base?.rarity)
+      ? base.rarity
+      : ["N", "R", "SR", "SSR", "UR"].includes(base?.pendingRarity)
+        ? base.pendingRarity
+        : "N";
+    const points = Math.max(0, Number(base?.points) || ({ N: 10, R: 30, SR: 80, SSR: 200, UR: 500 }[rarity]));
+    const yesterday = new Date(Date.parse(`${today}T00:00:00Z`) - 86400000).toISOString().slice(0, 10);
+    return {
+      ...base,
+      today,
+      lastDate: today,
+      claimed: true,
+      streak: previous.lastDate === yesterday ? previous.streak + 1 : 1,
+      total: previous.total + 1,
+      collectorPoints: previous.collectorPoints + points,
+      totalPoints: previous.totalPoints + points,
+      todayCard: base?.card || base?.todayCard || null,
+      todayRarity: rarity,
+      todayPoints: points,
+      todayPromoted: base?.pendingPromoted === true || base?.todayPromoted === true
+    };
+  }
+
+  async function loadState(token) {
     if (!uid || token !== requestId) return;
     const today = currentDate();
     const cached = readCache(uid);
@@ -355,12 +374,25 @@ async function loadState(token) {
       setState(cached);
       return;
     }
-    const cards = api && typeof api.getCards === "function" ? await api.getCards().catch(() => []) : [];
+    const cards = await getCardCandidates();
     if (token !== requestId) return;
-    const prepared = (cached && cached.today === today && !cached.claimed && cached.rarity)
-      ? cached
+    const cachedRarity = cached?.pendingRarity || cached?.todayRarity || cached?.rarity;
+    const prepared = cached && cached.today === today && !cached.claimed && cachedRarity
+      ? {
+          ...cached,
+          rarity: cachedRarity,
+          points: Number(cached.todayPoints) || cached.points,
+          card: cached.todayCard || cached.card
+        }
       : pickClientDailyReward(cards);
-    setState(prepared);
+    setState({
+      ...prepared,
+      streak: Number(cached?.streak) || 0,
+      total: Number(cached?.total) || 0,
+      collectorPoints: Number(cached?.collectorPoints) || 0,
+      totalPoints: Number(cached?.totalPoints) || 0,
+      lastDate: cached?.lastDate || (cached?.claimed ? cached.today : "")
+    });
   }
 
   function renderModal(errorText = "") {
@@ -463,7 +495,7 @@ async function loadState(token) {
         : rarity === "UR"
           ? '<div class="dg-special-banner dg-ur-banner">👑 ULTRA RARE 👑</div>'
           : "";
-    return `<div class="dg-result-scene" data-rarity="${rarity}"><article class="dg-card" data-rarity="${rarity}"><div class="dg-card-face">${imageUrl ? `<img class="dg-card-image" src="${escapeHtml(imageUrl)}" alt="" loading="lazy">` : `<div class="dg-card-image-backdrop"></div>`}<span class="dg-rarity">${rarity}</span><div class="dg-card-copy"><div class="dg-card-name">${escapeHtml(cardName)}</div>${meta ? `<div class="dg-card-meta">${escapeHtml(meta)}</div>` : ""}</div></div></article>${effects}</div>${banner}<div class="dg-result-points">🎉 +${state.todayPoints.toLocaleString("ja-JP")} pt 獲得！</div><div class="dg-result-total">累計: ${state.collectorPoints.toLocaleString("ja-JP")} pt</div><p class="dg-fortune">🔮 ${FORTUNES[Math.floor(Math.random() * FORTUNES.length)]}</p>${canWant ? `<button type="button" class="dg-want" data-dg-action="want" data-card-id="${escapeHtml(card.id)}">＋ 欲しい（求）リストに追加する</button>` : ""}<button type="button" class="dg-want" data-dg-action="close">閉じる</button>`;
+    return `<div class="dg-result-scene" data-rarity="${rarity}"><article class="dg-card" data-rarity="${rarity}"><div class="dg-card-face">${imageUrl ? `<img class="dg-card-image" src="${escapeHtml(imageUrl)}" alt="" loading="lazy">` : `<div class="dg-card-image-backdrop"></div>`}<span class="dg-rarity">${rarity}</span><div class="dg-card-copy"><div class="dg-card-name">${escapeHtml(cardName)}</div>${meta ? `<div class="dg-card-meta">${escapeHtml(meta)}</div>` : ""}</div></div></article>${effects}</div>${banner}<div class="dg-result-points">🎉 +${state.todayPoints.toLocaleString("ja-JP")} pt 獲得！</div><div class="dg-result-total">累計: ${state.collectorPoints.toLocaleString("ja-JP")} pt（この端末の記録）</div><p class="dg-local-only-note">※ポイントはこの端末内の記録です。アプリのポイント残高には反映されません。</p><p class="dg-fortune">🔮 ${FORTUNES[Math.floor(Math.random() * FORTUNES.length)]}</p>${canWant ? `<button type="button" class="dg-want" data-dg-action="want" data-card-id="${escapeHtml(card.id)}">＋ 欲しい（求）リストに追加する</button>` : ""}<button type="button" class="dg-want" data-dg-action="close">閉じる</button>`;
   }
 
   function open() {
@@ -506,23 +538,30 @@ async function loadState(token) {
     opening = true;
     const claimUid = uid;
     const token = requestId;
-    const pack = document.getElementById("dg-pack");
-    const trigger = document.getElementById("dg-tear-trigger");
+    const pack = document.querySelector("#daily-gacha-modal .dg-pack");
+    const trigger = document.querySelector("#daily-gacha-modal [data-dg-action='reveal']");
     if (trigger) trigger.disabled = true;
     if (pack) pack.classList.add("dg-tearing");
     try {
-      const cards = api && typeof api.getCards === "function" ? await api.getCards().catch(() => []) : [];
-      const base = (state && !state.claimed && state.rarity) ? state : pickClientDailyReward(cards);
-      previewRarity = base.pendingRarity || base.rarity || "N";
-      previewPromoted = base.pendingPromoted === true;
+      const cards = await getCardCandidates();
+      const base = state && !state.claimed && state.pendingRarity
+        ? {
+            ...state,
+            rarity: state.pendingRarity,
+            points: state.todayPoints,
+            card: state.todayCard
+          }
+        : pickClientDailyReward(cards);
+      const result = makeClientClaimResult(base);
+      previewRarity = result.todayRarity;
+      previewPromoted = result.todayPromoted;
       applyRarityTeaser(previewRarity, false);
-      const result = { ...base, today: currentDate(), claimed: true };
-      await commitClientDailyPoints(result.points);
       if (claimUid !== uid || token !== requestId) return;
       await playRevealSequence(result);
       if (claimUid !== uid || token !== requestId) return;
       setState(result);
     } catch (error) {
+      if (claimUid !== uid || token !== requestId) return;
       console.error("Daily gacha claim failed:", error);
       if (pack) pack.classList.remove("dg-tearing");
       if (trigger) trigger.disabled = false;
