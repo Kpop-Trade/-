@@ -112,9 +112,7 @@
       todayPromoted: data.todayPromoted === true,
       pendingRarity: ["N", "R", "SR", "SSR", "UR"].includes(data.pendingRarity) ? data.pendingRarity : "",
       pendingPromoted: data.pendingPromoted === true,
-      cardFallbackImageUrl: /^https:\/\/[^\s"'<>]+$/i.test(String(data.cardFallbackImageUrl || ""))
-        ? String(data.cardFallbackImageUrl).slice(0, 2048)
-        : ""
+      cardFallbackImageUrl: safeImageUrl(data.cardFallbackImageUrl)
     };
   }
 
@@ -123,7 +121,7 @@
     const streak = state.streak;
     const icon = streak >= 7 ? "💎" : "🔥";
     const streakLabel = streak > 0 ? `${icon} ${streak}日連続` : "🌱 チェックイン";
-    return `<span class="dg-badge dg-streak">${streakLabel}</span><span class="dg-badge dg-points">⭐ ${state.totalPoints.toLocaleString("ja-JP")} pt</span>`;
+    return `<span class="dg-badge dg-streak">${streakLabel}</span>`;
   }
 
   function ensureUi() {
@@ -471,6 +469,9 @@
   }
 
   async function getCardCandidates() {
+    if (typeof window.loadStaticCardPack === "function") {
+      try { await window.loadStaticCardPack(); } catch (error) { console.warn("Daily gacha catalog could not be loaded:", error); }
+    }
     if (!api || typeof api.getCards !== "function") return [];
     const cards = await api.getCards();
     return Array.isArray(cards)
@@ -490,7 +491,18 @@
       const imageUrl = candidates.map(safeImageUrl).find(Boolean);
       if (imageUrl) return imageUrl;
     }
-    return "";
+    const id = String(card?.id || "").trim();
+    if (id && typeof window.getCardPhoto === "function") {
+      const cached = safeImageUrl(window.getCardPhoto(id));
+      if (cached) return cached;
+    }
+    return fallbackPhotoForCard(card);
+  }
+
+  function fallbackPhotoForCard(card) {
+    const id = String(card?.id || "").trim();
+    if (!id || id.includes("..") || id.includes("/") || id.includes("\\") || /^daily-/i.test(id)) return "";
+    return safeImageUrl(`./clean/${id}.jpg`);
   }
 
   function makeClientClaimResult(base) {
@@ -517,6 +529,70 @@
       todayPoints: points,
       todayPromoted: base?.pendingPromoted === true || base?.todayPromoted === true
     };
+  }
+
+  function readShownPoints() {
+    const host = window.userData && typeof window.userData === "object" ? window.userData : null;
+    if (host && Number.isFinite(Number(host.points))) return Math.max(0, Number(host.points) || 0);
+    const shown = Number(String(document.getElementById("points-balance")?.textContent || "").replace(/[^\d.-]/g, ""));
+    return Number.isFinite(shown) ? Math.max(0, shown) : 0;
+  }
+
+  function paintPointsBalance(points) {
+    const text = String(Math.max(0, Number(points) || 0));
+    const header = document.getElementById("points-balance");
+    const modal = document.getElementById("points-modal-balance");
+    if (header) header.textContent = text;
+    if (modal) modal.textContent = text;
+    return Number(text);
+  }
+
+  async function writeUserPoints(nextPoints, pointsAdded) {
+    const authUser = window.auth?.currentUser || null;
+    const targetUid = uid || authUser?.uid || "";
+    if (!targetUid || !(pointsAdded > 0)) return;
+    const host = window.userData && typeof window.userData === "object" ? window.userData : null;
+    const history = Array.isArray(host?.pointHistory) ? host.pointHistory.slice(-99) : [];
+    history.push({
+      points: pointsAdded,
+      type: "daily_gacha",
+      description: "デイリーガチャ",
+      at: Date.now()
+    });
+    if (host) host.pointHistory = history;
+    try {
+      const fsMod = await import("https://www.gstatic.com/firebasejs/10.8.0/firebase-firestore.js");
+      const appMod = await import("https://www.gstatic.com/firebasejs/10.8.0/firebase-app.js");
+      const activeDb = window.db || fsMod.getFirestore(appMod.getApps()[0]);
+      await fsMod.setDoc(fsMod.doc(activeDb, "users", targetUid), {
+        points: nextPoints,
+        pointHistory: history
+      }, { merge: true });
+    } catch (error) {
+      console.warn("Daily gacha points save failed:", error);
+    }
+  }
+
+  async function commitClientDailyPoints(pointsToAdd, options = {}) {
+    const add = Math.max(0, Number(pointsToAdd) || 0);
+    let claimData = options.claimData && typeof options.claimData === "object" ? options.claimData : null;
+    if (!claimData && options.cards && api && typeof api.claim === "function") {
+      claimData = await api.claim(options.cards);
+    }
+    const persisted = Number(claimData?.totalPoints);
+    const host = window.userData && typeof window.userData === "object" ? window.userData : null;
+    let nextPoints;
+    if (Number.isFinite(persisted)) {
+      nextPoints = Math.max(0, persisted);
+      if (host) host.points = nextPoints;
+    } else {
+      nextPoints = readShownPoints() + add;
+      if (host) host.points = nextPoints;
+      if (add > 0) await writeUserPoints(nextPoints, add);
+    }
+    paintPointsBalance(nextPoints);
+    if (host) host.points = nextPoints;
+    return { points: nextPoints, claimData };
   }
 
   async function loadState(token) {
@@ -574,8 +650,11 @@
       } catch (error) {
         console.warn("Daily gacha image fallback could not be loaded:", error);
       }
+      const card = state?.todayCard || {};
       const fallbackUrl = [
         state?.cardFallbackImageUrl,
+        fallbackPhotoForCard(card),
+        card.id ? `./cards_clean/${card.id}.jpg` : "",
         ...candidates.map((candidate) => cardImageUrl(candidate))
       ].map(safeImageUrl).find((url) => url && !attempted.has(url));
       if (fallbackUrl) {
@@ -599,8 +678,18 @@
   }
 
   function safeImageUrl(value) {
-    const url = String(value || "");
-    return /^https:\/\/[^\s"'<>]+$/i.test(url) ? url.slice(0, 2048) : "";
+    const text = String(value || "").trim();
+    if (!text || /[\s"'<>]/.test(text) || /^javascript:/i.test(text)) return "";
+    if (/^data:image\/(?:png|jpeg|jpg|webp|gif);/i.test(text)) return text.slice(0, 2048);
+    if (/^https?:\/\//i.test(text)) return text.slice(0, 2048);
+    let url = text;
+    if (typeof window.normalizeCardPhotoSrc === "function") {
+      const normalized = String(window.normalizeCardPhotoSrc(url) || "").trim();
+      if (normalized && !/[\s"'<>]/.test(normalized)) url = normalized;
+    }
+    if (/^(?:clean|cards|cards_clean|albums)\//i.test(url)) url = `./${url}`;
+    if (/^(?:\.\/|\.\.\/|\/)/.test(url) && !url.includes("..")) return url.slice(0, 2048);
+    return "";
   }
 
   function findFallbackImage(card, cards) {
@@ -984,7 +1073,7 @@
     const card = state.todayCard || {};
     const rarity = ["N", "R", "SR", "SSR", "UR"].includes(state.todayRarity) ? state.todayRarity : "N";
     const palette = REVEAL_FX_CONFIG.palette[rarity] || REVEAL_FX_CONFIG.palette.N;
-    const imageUrl = cardImageUrl(card) || safeImageUrl(state.cardFallbackImageUrl);
+    const imageUrl = cardImageUrl(card) || safeImageUrl(state.cardFallbackImageUrl) || fallbackPhotoForCard(card);
     const cardName = String(card.name || "本日のコレクションカード");
     const meta = [card.group, card.albumName, card.member].filter(Boolean).join(" ・ ");
     const canWant = !!card.id && !String(card.id).startsWith("daily-gacha-")
@@ -1000,7 +1089,10 @@
       prepareFxCanvas();
       emitResultBurst(rarity);
     });
-    return `<div class="dg-result-scene" data-rarity="${rarity}" style="--dg-accent:${palette.accent};--dg-glow:${palette.glow};--dg-fx-strength:${palette.strength};--dg-reveal-duration:${REVEAL_FX_CONFIG.timing[rarity]}ms;--dg-tear-duration:${REVEAL_FX_CONFIG.timing.tear}ms;--dg-float-duration:${REVEAL_FX_CONFIG.timing.float}ms;--dg-cutin-duration:${REVEAL_FX_CONFIG.timing.cutIn}ms;--dg-heartbeat-duration:${REVEAL_FX_CONFIG.timing.heartbeat}ms;--dg-card-duration:${REVEAL_FX_CONFIG.timing[rarity]}ms;--dg-holo-duration:${REVEAL_FX_CONFIG.timing.holo}ms"><canvas class="dg-fx-canvas" aria-hidden="true"></canvas><article class="dg-card" data-rarity="${rarity}" data-dg-holo><div class="dg-card-face">${imageUrl ? `<img class="dg-card-image" src="${escapeHtml(imageUrl)}" alt="" loading="lazy">` : `<div class="dg-card-image-backdrop"></div>`}<span class="dg-rarity">${rarity}</span><div class="dg-card-copy"><div class="dg-card-name">${escapeHtml(cardName)}</div>${meta ? `<div class="dg-card-meta">${escapeHtml(meta)}</div>` : ""}</div></div></article></div>${banner}<div class="dg-result-points">🎉 +${state.todayPoints.toLocaleString("ja-JP")} pt 獲得！</div><div class="dg-result-total">累計: ${state.totalPoints.toLocaleString("ja-JP")} pt</div><p class="dg-fortune">🔮 ${FORTUNES[Math.floor(Math.random() * FORTUNES.length)]}</p><button type="button" class="dg-replay" data-dg-action="replay">✨ もう一回演出を見る</button><button type="button" class="dg-sound-toggle" data-dg-action="mute" aria-pressed="${audioMuted}">${audioMuted ? "🔇 効果音 OFF" : "🔊 効果音 ON"}</button>${canWant ? `<button type="button" class="dg-want" data-dg-action="want" data-card-id="${escapeHtml(card.id)}">＋ 欲しい（求）リストに追加する</button>` : ""}<button type="button" class="dg-want" data-dg-action="close">閉じる</button>`;
+    const photo = imageUrl
+      ? `<img class="dg-card-image" src="${escapeHtml(imageUrl)}" alt="" decoding="async">`
+      : `<div class="dg-card-image-backdrop"></div>`;
+    return `<div class="dg-result-scene" data-rarity="${rarity}" style="--dg-accent:${palette.accent};--dg-glow:${palette.glow};--dg-fx-strength:${palette.strength};--dg-reveal-duration:${REVEAL_FX_CONFIG.timing[rarity]}ms;--dg-tear-duration:${REVEAL_FX_CONFIG.timing.tear}ms;--dg-float-duration:${REVEAL_FX_CONFIG.timing.float}ms;--dg-cutin-duration:${REVEAL_FX_CONFIG.timing.cutIn}ms;--dg-heartbeat-duration:${REVEAL_FX_CONFIG.timing.heartbeat}ms;--dg-card-duration:${REVEAL_FX_CONFIG.timing[rarity]}ms;--dg-holo-duration:${REVEAL_FX_CONFIG.timing.holo}ms"><canvas class="dg-fx-canvas" aria-hidden="true"></canvas><article class="dg-card" data-rarity="${rarity}" data-dg-holo><div class="dg-card-face">${photo}<span class="dg-rarity">${rarity}</span><div class="dg-card-copy"><div class="dg-card-name">${escapeHtml(cardName)}</div>${meta ? `<div class="dg-card-meta">${escapeHtml(meta)}</div>` : ""}</div></div></article></div>${banner}<div class="dg-result-points">🎉 +${state.todayPoints.toLocaleString("ja-JP")} pt 獲得！</div><p class="dg-fortune">🔮 ${FORTUNES[Math.floor(Math.random() * FORTUNES.length)]}</p><button type="button" class="dg-replay" data-dg-action="replay">✨ もう一回演出を見る</button><button type="button" class="dg-sound-toggle" data-dg-action="mute" aria-pressed="${audioMuted}">${audioMuted ? "🔇 効果音 OFF" : "🔊 効果音 ON"}</button>${canWant ? `<button type="button" class="dg-want" data-dg-action="want" data-card-id="${escapeHtml(card.id)}">＋ 欲しい（求）リストに追加する</button>` : ""}<button type="button" class="dg-want" data-dg-action="close">閉じる</button>`;
   }
 
   function open() {
@@ -1061,21 +1153,23 @@
         : pickClientDailyReward(cards);
       const result = makeClientClaimResult(base);
       if (!api || typeof api.claim !== "function") throw new Error("Daily gacha claim API is unavailable.");
-      const claimData = await api.claim(cards);
+      const committed = await commitClientDailyPoints(result.todayPoints || result.points, { cards });
+      const claimData = committed.claimData;
       if (!claimData || typeof claimData !== "object") throw new Error("Daily gacha claim returned no result.");
       Object.assign(result, claimData);
       result.claimed = true;
       result.today = result.today || currentDate();
       result.todayRarity = result.todayRarity || result.rarity || base.rarity || "N";
       result.todayPoints = Math.max(0, Number(result.todayPoints ?? result.points ?? base.points) || 0);
-      result.totalPoints = Math.max(0, Number(result.totalPoints) || 0);
+      result.totalPoints = committed.points;
       const selectedCard = result.todayCard || result.card || base?.card || base?.todayCard || {};
       const matchingCard = cards.find((candidate) => String(candidate.id || "") === String(selectedCard.id || ""));
+      const imageUrl = cardImageUrl(selectedCard) || cardImageUrl(matchingCard) || findFallbackImage(selectedCard, cards) || fallbackPhotoForCard(selectedCard) || fallbackPhotoForCard(matchingCard);
       result.todayCard = {
         ...selectedCard,
-        imageUrl: cardImageUrl(selectedCard) || cardImageUrl(matchingCard) || findFallbackImage(selectedCard, cards)
+        imageUrl
       };
-      result.cardFallbackImageUrl = findFallbackImage(result.todayCard, cards);
+      result.cardFallbackImageUrl = findFallbackImage(result.todayCard, cards) || fallbackPhotoForCard(cards.find((candidate) => candidate.imageUrl && String(candidate.id) !== String(selectedCard.id || "")));
       previewRarity = result.todayRarity;
       previewPromoted = result.todayPromoted;
       applyRarityTeaser(previewRarity, false);

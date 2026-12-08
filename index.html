@@ -4419,8 +4419,8 @@ html.kp-ptr-pulling body {
   <script src="./js/itunes-albums.js?v=20261207-remove-h2h-0524-0526"></script>
   <script src="./js/listing-persist.js?v=20261208-listing-back-3d-v1"></script>
   <script src="./js/ai-support.js?v=20261207-mypage-no-emoji"></script>
-  <script src="./js/daily-gacha.js?v=20261208-daily-gacha-foil-tear-fx-v3"></script>
-  <script type="module" src="./js/app-main.js?v=20261210-post-photo-carousel-v1-auth-i18n-v1-trade-want-status-v1-listing-back-guide-camera-v1-daily-gacha-v1"></script>
+  <script src="./js/daily-gacha.js?v=20261210-daily-gacha-photo-points"></script>
+  <script type="module" src="./js/app-main.js?v=20261210-post-photo-carousel-v1-auth-i18n-v1-trade-want-status-v1-listing-back-guide-camera-v1-daily-gacha-photo-points"></script>
   <script type="module" src="./js/guest-login-screen.js?v=20261208-auth-language-switcher-v1"></script>
 
   <div id="xlogin-help-modal" class="hidden fixed inset-0 z-[10040] modal-backdrop items-end sm:items-center justify-center p-3" style="padding-top: max(12px, env(safe-area-inset-top)); padding-bottom: max(12px, env(safe-area-inset-bottom));" onclick="if(event.target===this) closeGoogleLoginHelp()">
@@ -8615,37 +8615,8 @@ window.ILLIT_CARD_ALBUMS = ILLIT_CARD_ALBUMS;
     };
 
     function dailyGachaCardCandidates() {
-      const byId = new Map();
-      const push = (card) => {
-        const id = String(card?.id || "").trim();
-        if (!id || id.includes("/") || getCardStatus(id) !== "none") return;
-        const rawImage = String(card.cleanPhoto || card.clean || card.photoUrl || card.imageUrl || card.image || card.photo || card.img || "");
-        const imageUrl = /^https:\/\/[^\s"'<>]+$/i.test(rawImage) ? rawImage.slice(0, 2048) : "";
-        if (byId.has(id)) {
-          const existing = byId.get(id);
-          if (!existing.imageUrl && imageUrl) existing.imageUrl = imageUrl;
-          return;
-        }
-        byId.set(id, {
-          id,
-          name: String(card.name || card.member || "トレカ").slice(0, 120),
-          member: String(card.member || "").slice(0, 60),
-          albumName: String(card.albumName || "").slice(0, 100),
-          group: String(card.kpopGroup || card.group || card.groupName || "ILLIT").slice(0, 60),
-          imageUrl
-        });
-      };
-      (Array.isArray(staticPackCards) ? staticPackCards : []).forEach(push);
-      (Array.isArray(catalogCardsCache) ? catalogCardsCache : []).forEach(push);
-      if (typeof window.getAlbumCards === "function") {
-        (window.ILLIT_CARD_ALBUMS || []).forEach((album) => window.getAlbumCards(album.id).forEach(push));
-      }
-      const candidates = Array.from(byId.values());
-      for (let index = candidates.length - 1; index > 0; index -= 1) {
-        const swapIndex = Math.floor(Math.random() * (index + 1));
-        [candidates[index], candidates[swapIndex]] = [candidates[swapIndex], candidates[index]];
-      }
-      return candidates.slice(0, 100);
+      if (typeof window.getDailyGachaCardCandidates === "function") return window.getDailyGachaCardCandidates();
+      return [];
     }
 
     function syncDailyGachaUserData(data) {
@@ -8653,7 +8624,14 @@ window.ILLIT_CARD_ALBUMS = ILLIT_CARD_ALBUMS;
       userData.collectorPoints = Math.max(0, Number(data.collectorPoints) || 0);
       userData.dailyGachaStreak = Math.max(0, Number(data.streak) || 0);
       userData.dailyGachaTotal = Math.max(0, Number(data.total) || 0);
-      if (Number.isFinite(Number(data.totalPoints))) userData.points = Math.max(0, Number(data.totalPoints));
+      if (Number.isFinite(Number(data.totalPoints))) {
+        userData.points = Math.max(0, Number(data.totalPoints));
+        const text = String(userData.points);
+        const header = document.getElementById("points-balance");
+        const modal = document.getElementById("points-modal-balance");
+        if (header) header.textContent = text;
+        if (modal) modal.textContent = text;
+      }
       if (!document.getElementById("mypage-section")?.classList.contains("hidden")) window.renderRewards?.();
     }
 

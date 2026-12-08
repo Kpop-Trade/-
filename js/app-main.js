@@ -23398,10 +23398,22 @@ window.buildAndDownloadCardPackZip = async function() {
     }
     window.getAlbumCards = getAlbumCards;
     window.getMyCardsForGroup = getCardsForGroup;
-    window.getDailyGachaCardCandidates = () => {
+    window.getDailyGachaCardCandidates = async () => {
+      window.userData = userData;
+      try { await loadStaticCardPack(); } catch (error) { console.warn("daily gacha catalog:", error); }
       const byId = new Map();
       const imageUrlFromCard = (card) => {
         const fields = ["cleanPhoto", "clean", "photoUrl", "imageUrl", "image", "photo", "img", "full", "src", "url", "thumbnailUrl", "thumb"];
+        const accept = (raw) => {
+          const text = String(raw || "").trim();
+          if (!text || /[\s"'<>]/.test(text) || /^javascript:/i.test(text)) return "";
+          const cleared = toClearCardPhotoUrl(text) || text;
+          const normalized = String(normalizeCardPhotoSrc(cleared) || cleared).trim();
+          if (!normalized || /[\s"'<>]/.test(normalized) || /^javascript:/i.test(normalized)) return "";
+          if (/^(https?:\/\/|data:image\/|blob:|\.\/|\.\.\/|\/)/i.test(normalized)) return normalized.slice(0, 2048);
+          if (/^(?:clean|cards|cards_clean|albums)\//i.test(normalized)) return `./${normalized}`.slice(0, 2048);
+          return "";
+        };
         for (const field of fields) {
           const value = card?.[field];
           const candidates = typeof value === "string"
@@ -23409,15 +23421,16 @@ window.buildAndDownloadCardPackZip = async function() {
             : value && typeof value === "object"
               ? [value.url, value.src, value.full, value.data, value.photoUrl, value.imageUrl]
               : [];
-          const url = candidates.map((candidate) => String(candidate || "").trim())
-            .find((candidate) => /^https:\/\/[^\s"'<>]+$/i.test(candidate));
-          if (url) return url.slice(0, 2048);
+          for (const candidate of candidates) {
+            const url = accept(candidate);
+            if (url) return url;
+          }
         }
         return "";
       };
       const add = (card) => {
         const id = String(card?.id || "").trim();
-        if (!id || id.includes("/") || getCardStatus(id) !== "none" || byId.has(id)) return;
+        if (!id || byId.has(id)) return;
         const imageUrl = imageUrlFromCard(card);
         if (!imageUrl) return;
         byId.set(id, {
