@@ -123,7 +123,7 @@
     const streak = state.streak;
     const icon = streak >= 7 ? "💎" : "🔥";
     const streakLabel = streak > 0 ? `${icon} ${streak}日連続` : "🌱 チェックイン";
-    return `<span class="dg-badge dg-streak">${streakLabel}</span><span class="dg-badge dg-points">⭐ ${state.collectorPoints.toLocaleString("ja-JP")} pt</span>`;
+    return `<span class="dg-badge dg-streak">${streakLabel}</span><span class="dg-badge dg-points">⭐ ${state.totalPoints.toLocaleString("ja-JP")} pt</span>`;
   }
 
   function ensureUi() {
@@ -446,7 +446,9 @@
       if (r < row.weight) { picked = row; break; }
       r -= row.weight;
     }
-    const pool = Array.isArray(cards) && cards.length ? cards : [];
+    const pool = Array.isArray(cards)
+      ? cards.map((card) => ({ ...card, imageUrl: cardImageUrl(card) })).filter((card) => card.imageUrl)
+      : [];
     const card = pool.length ? pool[Math.floor(Math.random() * pool.length)] : {
       id: "daily-" + currentDate(),
       name: "限定コレクターズトレカ",
@@ -471,7 +473,24 @@
   async function getCardCandidates() {
     if (!api || typeof api.getCards !== "function") return [];
     const cards = await api.getCards();
-    return Array.isArray(cards) ? cards : [];
+    return Array.isArray(cards)
+      ? cards.map((card) => ({ ...card, imageUrl: cardImageUrl(card) })).filter((card) => card.imageUrl)
+      : [];
+  }
+
+  function cardImageUrl(card) {
+    const fields = ["cleanPhoto", "clean", "photoUrl", "imageUrl", "image", "photo", "img", "full", "src", "url", "thumbnailUrl", "thumb"];
+    for (const field of fields) {
+      const value = card?.[field];
+      const candidates = typeof value === "string"
+        ? [value]
+        : value && typeof value === "object"
+          ? [value.url, value.src, value.full, value.data, value.photoUrl, value.imageUrl]
+          : [];
+      const imageUrl = candidates.map(safeImageUrl).find(Boolean);
+      if (imageUrl) return imageUrl;
+    }
+    return "";
   }
 
   function makeClientClaimResult(base) {
@@ -545,11 +564,21 @@
     if (!content) return;
     content.innerHTML = `<h2 class="dg-title" id="dg-title">✨ MyBias DAILY PACK</h2><p class="dg-subtitle">1日1回のコレクターズチェックイン</p>${state?.claimed ? renderResult() : renderPack()}<div class="dg-error" role="status">${escapeHtml(errorText)}</div>`;
     const cardImage = content.querySelector(".dg-card-image");
-    cardImage?.addEventListener("error", () => {
-      const fallbackUrl = safeImageUrl(state?.cardFallbackImageUrl);
-      if (fallbackUrl && cardImage.dataset.fallbackAttempted !== "true"
-        && cardImage.getAttribute("src") !== fallbackUrl) {
-        cardImage.dataset.fallbackAttempted = "true";
+    cardImage?.addEventListener("error", async () => {
+      const attempted = new Set(JSON.parse(cardImage.dataset.attemptedImageUrls || "[]"));
+      attempted.add(safeImageUrl(cardImage.currentSrc || cardImage.src));
+      cardImage.dataset.attemptedImageUrls = JSON.stringify(Array.from(attempted));
+      let candidates = [];
+      try {
+        candidates = await getCardCandidates();
+      } catch (error) {
+        console.warn("Daily gacha image fallback could not be loaded:", error);
+      }
+      const fallbackUrl = [
+        state?.cardFallbackImageUrl,
+        ...candidates.map((candidate) => cardImageUrl(candidate))
+      ].map(safeImageUrl).find((url) => url && !attempted.has(url));
+      if (fallbackUrl) {
         cardImage.src = fallbackUrl;
         return;
       }
@@ -576,14 +605,14 @@
 
   function findFallbackImage(card, cards) {
     const cardId = String(card?.id || "");
-    const primaryImage = safeImageUrl(card?.imageUrl);
+    const primaryImage = cardImageUrl(card);
     const sameCard = cards.find((candidate) => String(candidate?.id || "") === cardId
-      && safeImageUrl(candidate?.imageUrl));
+      && cardImageUrl(candidate));
     const alternate = cards.find((candidate) => String(candidate?.id || "") !== cardId
-      && safeImageUrl(candidate?.imageUrl));
+      && cardImageUrl(candidate));
     return primaryImage
-      ? safeImageUrl(alternate?.imageUrl)
-      : safeImageUrl(sameCard?.imageUrl || alternate?.imageUrl);
+      ? cardImageUrl(alternate)
+      : cardImageUrl(sameCard || alternate);
   }
 
   function syncTearProgress() {
@@ -955,7 +984,7 @@
     const card = state.todayCard || {};
     const rarity = ["N", "R", "SR", "SSR", "UR"].includes(state.todayRarity) ? state.todayRarity : "N";
     const palette = REVEAL_FX_CONFIG.palette[rarity] || REVEAL_FX_CONFIG.palette.N;
-    const imageUrl = safeImageUrl(card.imageUrl) || safeImageUrl(state.cardFallbackImageUrl);
+    const imageUrl = cardImageUrl(card) || safeImageUrl(state.cardFallbackImageUrl);
     const cardName = String(card.name || "本日のコレクションカード");
     const meta = [card.group, card.albumName, card.member].filter(Boolean).join(" ・ ");
     const canWant = !!card.id && !String(card.id).startsWith("daily-gacha-")
@@ -971,7 +1000,7 @@
       prepareFxCanvas();
       emitResultBurst(rarity);
     });
-    return `<div class="dg-result-scene" data-rarity="${rarity}" style="--dg-accent:${palette.accent};--dg-glow:${palette.glow};--dg-fx-strength:${palette.strength};--dg-reveal-duration:${REVEAL_FX_CONFIG.timing[rarity]}ms;--dg-tear-duration:${REVEAL_FX_CONFIG.timing.tear}ms;--dg-float-duration:${REVEAL_FX_CONFIG.timing.float}ms;--dg-cutin-duration:${REVEAL_FX_CONFIG.timing.cutIn}ms;--dg-heartbeat-duration:${REVEAL_FX_CONFIG.timing.heartbeat}ms;--dg-card-duration:${REVEAL_FX_CONFIG.timing[rarity]}ms;--dg-holo-duration:${REVEAL_FX_CONFIG.timing.holo}ms"><canvas class="dg-fx-canvas" aria-hidden="true"></canvas><article class="dg-card" data-rarity="${rarity}" data-dg-holo><div class="dg-card-face">${imageUrl ? `<img class="dg-card-image" src="${escapeHtml(imageUrl)}" alt="" loading="lazy">` : `<div class="dg-card-image-backdrop"></div>`}<span class="dg-rarity">${rarity}</span><div class="dg-card-copy"><div class="dg-card-name">${escapeHtml(cardName)}</div>${meta ? `<div class="dg-card-meta">${escapeHtml(meta)}</div>` : ""}</div></div></article></div>${banner}<div class="dg-result-points">🎉 +${state.todayPoints.toLocaleString("ja-JP")} pt 獲得！</div><div class="dg-result-total">累計: ${state.collectorPoints.toLocaleString("ja-JP")} pt（この端末の記録）</div><p class="dg-local-only-note">※ポイントはこの端末内の記録です。アプリのポイント残高には反映されません。</p><p class="dg-fortune">🔮 ${FORTUNES[Math.floor(Math.random() * FORTUNES.length)]}</p><button type="button" class="dg-replay" data-dg-action="replay">✨ もう一回演出を見る</button><button type="button" class="dg-sound-toggle" data-dg-action="mute" aria-pressed="${audioMuted}">${audioMuted ? "🔇 効果音 OFF" : "🔊 効果音 ON"}</button>${canWant ? `<button type="button" class="dg-want" data-dg-action="want" data-card-id="${escapeHtml(card.id)}">＋ 欲しい（求）リストに追加する</button>` : ""}<button type="button" class="dg-want" data-dg-action="close">閉じる</button>`;
+    return `<div class="dg-result-scene" data-rarity="${rarity}" style="--dg-accent:${palette.accent};--dg-glow:${palette.glow};--dg-fx-strength:${palette.strength};--dg-reveal-duration:${REVEAL_FX_CONFIG.timing[rarity]}ms;--dg-tear-duration:${REVEAL_FX_CONFIG.timing.tear}ms;--dg-float-duration:${REVEAL_FX_CONFIG.timing.float}ms;--dg-cutin-duration:${REVEAL_FX_CONFIG.timing.cutIn}ms;--dg-heartbeat-duration:${REVEAL_FX_CONFIG.timing.heartbeat}ms;--dg-card-duration:${REVEAL_FX_CONFIG.timing[rarity]}ms;--dg-holo-duration:${REVEAL_FX_CONFIG.timing.holo}ms"><canvas class="dg-fx-canvas" aria-hidden="true"></canvas><article class="dg-card" data-rarity="${rarity}" data-dg-holo><div class="dg-card-face">${imageUrl ? `<img class="dg-card-image" src="${escapeHtml(imageUrl)}" alt="" loading="lazy">` : `<div class="dg-card-image-backdrop"></div>`}<span class="dg-rarity">${rarity}</span><div class="dg-card-copy"><div class="dg-card-name">${escapeHtml(cardName)}</div>${meta ? `<div class="dg-card-meta">${escapeHtml(meta)}</div>` : ""}</div></div></article></div>${banner}<div class="dg-result-points">🎉 +${state.todayPoints.toLocaleString("ja-JP")} pt 獲得！</div><div class="dg-result-total">累計: ${state.totalPoints.toLocaleString("ja-JP")} pt</div><p class="dg-fortune">🔮 ${FORTUNES[Math.floor(Math.random() * FORTUNES.length)]}</p><button type="button" class="dg-replay" data-dg-action="replay">✨ もう一回演出を見る</button><button type="button" class="dg-sound-toggle" data-dg-action="mute" aria-pressed="${audioMuted}">${audioMuted ? "🔇 効果音 OFF" : "🔊 効果音 ON"}</button>${canWant ? `<button type="button" class="dg-want" data-dg-action="want" data-card-id="${escapeHtml(card.id)}">＋ 欲しい（求）リストに追加する</button>` : ""}<button type="button" class="dg-want" data-dg-action="close">閉じる</button>`;
   }
 
   function open() {
@@ -1031,8 +1060,22 @@
           }
         : pickClientDailyReward(cards);
       const result = makeClientClaimResult(base);
-      const selectedCard = base?.card || base?.todayCard || {};
-      result.cardFallbackImageUrl = findFallbackImage(selectedCard, cards);
+      if (!api || typeof api.claim !== "function") throw new Error("Daily gacha claim API is unavailable.");
+      const claimData = await api.claim(cards);
+      if (!claimData || typeof claimData !== "object") throw new Error("Daily gacha claim returned no result.");
+      Object.assign(result, claimData);
+      result.claimed = true;
+      result.today = result.today || currentDate();
+      result.todayRarity = result.todayRarity || result.rarity || base.rarity || "N";
+      result.todayPoints = Math.max(0, Number(result.todayPoints ?? result.points ?? base.points) || 0);
+      result.totalPoints = Math.max(0, Number(result.totalPoints) || 0);
+      const selectedCard = result.todayCard || result.card || base?.card || base?.todayCard || {};
+      const matchingCard = cards.find((candidate) => String(candidate.id || "") === String(selectedCard.id || ""));
+      result.todayCard = {
+        ...selectedCard,
+        imageUrl: cardImageUrl(selectedCard) || cardImageUrl(matchingCard) || findFallbackImage(selectedCard, cards)
+      };
+      result.cardFallbackImageUrl = findFallbackImage(result.todayCard, cards);
       previewRarity = result.todayRarity;
       previewPromoted = result.todayPromoted;
       applyRarityTeaser(previewRarity, false);

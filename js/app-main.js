@@ -6268,7 +6268,10 @@ window.login = function() { if (typeof window.loginWithGoogle === "function") re
         getState: async () => {
           const { data } = await rewardCalls.getDailyGachaState();
           syncDailyGachaUserData(data);
-          return data;
+          return {
+            ...data,
+            totalPoints: Number.isFinite(Number(data?.totalPoints)) ? Number(data.totalPoints) : userData.points
+          };
         },
         prepare: async () => {
           const { data } = await rewardCalls.prepareDailyGacha();
@@ -6277,7 +6280,10 @@ window.login = function() { if (typeof window.loginWithGoogle === "function") re
         claim: async (cards) => {
           const { data } = await rewardCalls.claimDailyGacha({ cards });
           syncDailyGachaUserData(data);
-          return data;
+          return {
+            ...data,
+            totalPoints: Number.isFinite(Number(data?.totalPoints)) ? Number(data.totalPoints) : userData.points
+          };
         },
         getCards: dailyGachaCardCandidates,
         isCardUnowned: (cardId) => getCardStatus(cardId) === "none",
@@ -23394,17 +23400,33 @@ window.buildAndDownloadCardPackZip = async function() {
     window.getMyCardsForGroup = getCardsForGroup;
     window.getDailyGachaCardCandidates = () => {
       const byId = new Map();
+      const imageUrlFromCard = (card) => {
+        const fields = ["cleanPhoto", "clean", "photoUrl", "imageUrl", "image", "photo", "img", "full", "src", "url", "thumbnailUrl", "thumb"];
+        for (const field of fields) {
+          const value = card?.[field];
+          const candidates = typeof value === "string"
+            ? [value]
+            : value && typeof value === "object"
+              ? [value.url, value.src, value.full, value.data, value.photoUrl, value.imageUrl]
+              : [];
+          const url = candidates.map((candidate) => String(candidate || "").trim())
+            .find((candidate) => /^https:\/\/[^\s"'<>]+$/i.test(candidate));
+          if (url) return url.slice(0, 2048);
+        }
+        return "";
+      };
       const add = (card) => {
         const id = String(card?.id || "").trim();
         if (!id || id.includes("/") || getCardStatus(id) !== "none" || byId.has(id)) return;
-        const rawImage = String(card.cleanPhoto || card.clean || card.photoUrl || card.imageUrl || card.image || card.photo || card.img || "");
+        const imageUrl = imageUrlFromCard(card);
+        if (!imageUrl) return;
         byId.set(id, {
           id,
           name: String(card.name || card.member || "トレカ").slice(0, 120),
           member: String(card.member || "").slice(0, 60),
           albumName: String(card.albumName || "").slice(0, 100),
           group: String(card.kpopGroup || card.group || card.groupName || "ILLIT").slice(0, 60),
-          imageUrl: /^https:\/\/[^\s"'<>]+$/i.test(rawImage) ? rawImage.slice(0, 2048) : ""
+          imageUrl
         });
       };
       (Array.isArray(staticPackCards) ? staticPackCards : []).forEach(add);
