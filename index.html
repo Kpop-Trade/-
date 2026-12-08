@@ -60,7 +60,7 @@
   <script src="https://cdnjs.cloudflare.com/ajax/libs/jszip/3.10.1/jszip.min.js?v=20261121"></script>
 
   <script src="./js/tailwind-config.js?v=20261206-brand-palette"></script>
-  <link rel="stylesheet" href="./styles.css?v=20261208-detail-horizontal-lock-v1">
+  <link rel="stylesheet" href="./styles.css?v=20261208-listing-back-3d-v1">
   <link rel="stylesheet" href="./liquid-glass.css?v=20261206-brand-palette">
   <link rel="stylesheet" href="./mycards-binder.css?v=20261208-owned-card-camera-v1">
   <link rel="stylesheet" href="./card-3d-view.css?v=20261208-card-3d-immersive-v1">
@@ -4336,9 +4336,9 @@ html.kp-ptr-pulling body {
   <script src="./js/mycards-binder.js?v=20261121"></script>
   <script src="./js/kpop-groups.js?v=20261206-single-refresh"></script>
   <script src="./js/itunes-albums.js?v=20261207-remove-h2h-0524-0526"></script>
-  <script src="./js/listing-persist.js?v=20261206-listing-points"></script>
+  <script src="./js/listing-persist.js?v=20261208-listing-back-3d-v1"></script>
   <script src="./js/ai-support.js?v=20261207-mypage-no-emoji"></script>
-  <script type="module" src="./js/app-main.js?v=20261210-dinov2-catalog-registration-v1-profile-owned-card-detail-v1-guide-cam-photo-flows-v2-owner-context-v1-dino-index-idb-v1-add-card-queue-v1-back-photo-save-v1-detail-save-v2"></script>
+  <script type="module" src="./js/app-main.js?v=20261210-listing-back-3d-v1"></script>
   <script type="module" src="./js/guest-login-screen.js?v=20261206-splash-suck"></script>
 
   <div id="xlogin-help-modal" class="hidden fixed inset-0 z-[10040] modal-backdrop items-end sm:items-center justify-center p-3" style="padding-top: max(12px, env(safe-area-inset-top)); padding-bottom: max(12px, env(safe-area-inset-bottom));" onclick="if(event.target===this) closeGoogleLoginHelp()">
@@ -4715,12 +4715,16 @@ window.ILLIT_CARD_ALBUMS = ILLIT_CARD_ALBUMS;
         const local = listingPhotoFullForSave(list[i]);
         if (!local) continue;
         const localThumb = listingThumbForSave(list[i]) || local;
+        const withBack = (saved) => {
+          const back = window.ListingPersist?.listingPhotoPayload?.(list[i])?.back || "";
+          return back ? { ...saved, back } : saved;
+        };
         if (local.startsWith("https://")) {
-          uploaded.push({ full: local, thumb: localThumb });
+          uploaded.push(withBack({ full: local, thumb: localThumb }));
           continue;
         }
         if (skipStorage || !persist?.uploadListingPhotoSet || !storageApi.storage) {
-          uploaded.push({ full: local, thumb: localThumb });
+          uploaded.push(withBack({ full: local, thumb: localThumb }));
           continue;
         }
         try {
@@ -4735,11 +4739,11 @@ window.ILLIT_CARD_ALBUMS = ILLIT_CARD_ALBUMS;
             photo: list[i],
             timeoutMs: 2200
           });
-          uploaded.push(urls);
+          uploaded.push(withBack(urls));
         } catch (storageError) {
           console.warn("listing storage upload failed, fallback to dataURL:", storageError);
           window.__listingStorageUnavailable = true;
-          uploaded.push({ full: local, thumb: localThumb });
+          uploaded.push(withBack({ full: local, thumb: localThumb }));
         }
       }
       return uploaded;
@@ -9034,7 +9038,8 @@ window.ILLIT_CARD_ALBUMS = ILLIT_CARD_ALBUMS;
       const srcOf = (p) => (window.ListingFormPerf?.displayPhotoSrc?.(p) || p.previewUrl || p.thumb || p.full || "");
       let html = postPhotos.map((p, i) => {
         const canEdit = !!photoSourceFiles.get(p);
-        return `<div class="relative post-photo-thumb"><img src="${srcOf(p)}" class="post-photo-thumb-img object-cover rounded-lg shadow-sm border border-white/50" alt="" decoding="async" loading="lazy">${canEdit ? `<div style="position:absolute;top:-6px;left:-6px;z-index:20;pointer-events:auto"><button type="button" onclick="event.stopPropagation();window.openPostPhotoEditor(${i})" aria-label="写真を編集" style="position:relative;z-index:20;pointer-events:auto" class="bg-white text-gray-700 text-xs font-bold w-5 h-5 rounded-full shadow">✎</button></div>` : ""}<button type="button" onclick="event.stopPropagation();window.removePostPhoto(${i})" aria-label="写真を削除" style="position:absolute;top:-6px;right:-6px;z-index:21;pointer-events:auto" class="bg-gray-700/80 backdrop-blur text-white text-xs font-bold w-5 h-5 rounded-full hover:scale-110">×</button></div>`;
+        const hasBack = !!p.back;
+        return `<div class="relative post-photo-thumb"><img src="${srcOf(p)}" class="post-photo-thumb-img object-cover rounded-lg shadow-sm border border-white/50" alt="" decoding="async" loading="lazy" style="cursor:pointer" onclick="event.stopPropagation();window.openListingPhoto3D&&window.openListingPhoto3D(${i})">${canEdit ? `<div style="position:absolute;top:-6px;left:-6px;z-index:20;pointer-events:auto"><button type="button" onclick="event.stopPropagation();window.openPostPhotoEditor(${i})" aria-label="写真を編集" style="position:relative;z-index:20;pointer-events:auto" class="bg-white text-gray-700 text-xs font-bold w-5 h-5 rounded-full shadow">✎</button></div>` : ""}<button type="button" onclick="event.stopPropagation();window.removePostPhoto(${i})" aria-label="写真を削除" style="position:absolute;top:-6px;right:-6px;z-index:21;pointer-events:auto" class="bg-gray-700/80 backdrop-blur text-white text-xs font-bold w-5 h-5 rounded-full hover:scale-110">×</button><span style="position:absolute;left:2px;bottom:2px;z-index:22;display:flex;gap:2px;pointer-events:auto"><button type="button" onclick="event.stopPropagation();window.pickPostPhotoBack&&window.pickPostPhotoBack(${i})" aria-label="裏面写真" style="pointer-events:auto" class="rounded-full bg-purple-600 text-white text-[8px] font-bold leading-none px-1 py-0.5 shadow">${hasBack ? "裏 ✓" : "裏 ＋"}</button>${hasBack ? `<button type="button" onclick="event.stopPropagation();window.clearPostPhotoBack&&window.clearPostPhotoBack(${i})" aria-label="裏面を削除" style="pointer-events:auto" class="rounded-full bg-rose-500 text-white text-[8px] font-bold leading-none w-3.5 h-3.5 shadow">×</button>` : ""}</span></div>`;
       }).join("");
       if (processingPhotos) html += '<div class="post-photo-thumb rounded-lg bg-white/50 flex items-center justify-center text-lg shadow-sm">⏳</div>';
       const addButton = !processingPhotos && postPhotos.length < photoLimit
@@ -9118,7 +9123,9 @@ window.ILLIT_CARD_ALBUMS = ILLIT_CARD_ALBUMS;
           if (replacementIndex >= 0 && index === 0) {
             try { window.ListingFormPerf?.revokeListingPhoto?.(postPhotos[replacementIndex]); } catch (_) {}
           }
+          const keptBack = (index === 0 && replacementIndex >= 0) ? (postPhotos[replacementIndex] && postPhotos[replacementIndex].back) : "";
           const photo = { full, thumb: previewUrl, thumbData, previewUrl };
+          if (keptBack) photo.back = keptBack;
           photoSourceFiles.set(photo, file);
           if (index === 0 && replacementIndex >= 0) postPhotos[replacementIndex] = photo;
           else postPhotos.push(photo);
@@ -9438,6 +9445,7 @@ window.ILLIT_CARD_ALBUMS = ILLIT_CARD_ALBUMS;
           const ref = doc(collection(db, "posts"));
           // 先に Storage へ上げ、HTTPS URL だけを Firestore に書く（blob: は絶対に保存しない）
           const uploadedPhotos = await persistListingPhotosToStorage(ref.id, item.photos);
+          const listingBackDocs = window.ListingPersist?.listingBackDocs?.(uploadedPhotos) || [];
           if (!isBuy && uploadedPhotos.length < 1) {
             throw new Error("画像のアップロードに失敗しました。通信環境を確認して再試行してください");
           }
@@ -9468,6 +9476,7 @@ window.ILLIT_CARD_ALBUMS = ILLIT_CARD_ALBUMS;
             photoCount: uploadedPhotos.length,
             thumb: savedThumb,
             imageUrls: imageUrls,
+            ...(listingBackDocs.length ? { backCount: listingBackDocs.length } : {}),
             userId: currentUser.uid,
             userName: getMyDisplayName() || "匿名ファン",
             userPhoto: getMyProfilePhoto() || "",
@@ -9538,6 +9547,12 @@ window.ILLIT_CARD_ALBUMS = ILLIT_CARD_ALBUMS;
             }
           }
           if (photoWrites.length) await Promise.all(photoWrites);
+          if (listingBackDocs.length) {
+            await Promise.all(listingBackDocs.map((backDoc) => addDoc(collection(db, "posts", ref.id, "photos"), sanitizeListingFirestoreData({
+              ...backDoc,
+              createdAt: serverTimestamp()
+            }))));
+          }
           if (item.catalogCardId) {
             notifyCardWatchers(item.catalogCardId, item.catalogCardName || item.give, ref.id).catch(function() {});
           }
@@ -9759,6 +9774,15 @@ window.ILLIT_CARD_ALBUMS = ILLIT_CARD_ALBUMS;
           paymentMethod: "azukari"
         });
         for (let i = 0; i < postPhotos.length; i++) await addDoc(collection(db, "posts", ref.id, "photos"), { data: postPhotos[i].full, order: i, createdAt: serverTimestamp() });
+        const groupBacks = window.ListingPersist?.listingBackDocs?.(postPhotos) || [];
+        for (let b = 0; b < groupBacks.length; b++) {
+          await addDoc(collection(db, "posts", ref.id, "photos"), { ...groupBacks[b], createdAt: serverTimestamp() });
+        }
+        if (groupBacks.length) {
+          try { await updateDoc(ref, { backCount: groupBacks.length }); } catch (backCountError) {
+            console.warn("group backCount skipped:", backCountError);
+          }
+        }
         rememberListedPost(ref.id, {
           kind: "group", kpopGroup, isBuy: false, member, give, want: "", price, target, bundle,
           bundleNote: bundle === "ng" ? "" : bundleNote, shipping: ship, deadline: dl,

@@ -1137,7 +1137,24 @@
     #detail-photos .bundle-hit.on, #detail-photos .bundle-hit.sold, #detail-photos .bundle-hit.hold { background: rgba(225,29,72,.42); border-color: #e11d48; }
     #detail-photos .bundle-hit span { position: absolute; inset: 0; display: flex; align-items: center; justify-content: center; color: #fff; font-size: 34px; font-weight: 800; line-height: 1; text-shadow: 0 1px 2px rgba(136, 8, 32, .7); }
     #detail-photos .bundle-hit.sold, #detail-photos .bundle-hit.hold { pointer-events: none; }
-    #detail-photo-wrap { position: relative; margin: 8px 0 0; background: #fff; border-radius: 12px; overflow: hidden; }
+    #detail-photos .detail-photo-shot {
+  position: relative;
+}
+.detail-photo-3d-btn {
+  position: absolute;
+  left: 12px;
+  bottom: 12px;
+  z-index: 4;
+  border: 0;
+  border-radius: 999px;
+  padding: 6px 10px;
+  background: linear-gradient(90deg, #7c3aed, #e11d48);
+  color: #fff;
+  font-size: 11px;
+  font-weight: 800;
+  line-height: 1;
+  box-shadow: 0 4px 12px rgba(124, 58, 237, 0.28);
+}
     #detail-price-box { display: flex; align-items: baseline; gap: 8px; }
     #detail-price-box.hidden { display: none !important; }
     #detail-price { color: #111 !important; font-size: 22px; font-weight: 700; line-height: 1.2; }

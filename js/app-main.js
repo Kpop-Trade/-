@@ -543,12 +543,16 @@ function defaultMyCardsAlbum(group) {
         const local = listingPhotoFullForSave(list[i]);
         if (!local) continue;
         const localThumb = listingThumbForSave(list[i]) || local;
+        const withBack = (saved) => {
+          const back = window.ListingPersist?.listingPhotoPayload?.(list[i])?.back || "";
+          return back ? { ...saved, back } : saved;
+        };
         if (local.startsWith("https://")) {
-          uploaded.push({ full: local, thumb: localThumb });
+          uploaded.push(withBack({ full: local, thumb: localThumb }));
           continue;
         }
         if (skipStorage || !persist?.uploadListingPhotoSet || !storageApi.storage) {
-          uploaded.push({ full: local, thumb: localThumb });
+          uploaded.push(withBack({ full: local, thumb: localThumb }));
           continue;
         }
         try {
@@ -563,11 +567,11 @@ function defaultMyCardsAlbum(group) {
             photo: list[i],
             timeoutMs: 2200
           });
-          uploaded.push(urls);
+          uploaded.push(withBack(urls));
         } catch (storageError) {
           console.warn("listing storage upload failed, fallback to dataURL:", storageError);
           window.__listingStorageUnavailable = true;
-          uploaded.push({ full: local, thumb: localThumb });
+          uploaded.push(withBack({ full: local, thumb: localThumb }));
         }
       }
       return uploaded;
@@ -762,7 +766,7 @@ function postsEmptyHtml(msg, hint, extraClass = "") {
       console.warn("Referral URL could not be stored:", error);
     }
     let doublePointActive = false;
-    let unsubUser = null, unsubMyCardDocs = null, unsubNotifs = null, editingPostId = null, migratingLocal = false, photoCache = {};
+    let unsubUser = null, unsubMyCardDocs = null, unsubNotifs = null, editingPostId = null, migratingLocal = false, photoCache = {}, photoBackCache = {};
     let profileDataUid = null, profileDataServerConfirmedUid = null;
     let notifTab = "all";
     let serverNotifs = [];
@@ -6656,7 +6660,10 @@ window.login = function() { if (typeof window.loginWithGoogle === "function") re
       const slim = list.slice(0, 20).map((photo) => {
         const full = String(photo?.full || "");
         const thumb = window.ListingFormPerf?.draftSafeThumb?.(photo) || String(photo?.thumbData || full || "");
-        return { full: full || thumb, thumb: thumb || full };
+        const back = String(photo?.back || "");
+        const row = { full: full || thumb, thumb: thumb || full };
+        if (back.startsWith("data:") || back.startsWith("https://")) row.back = back;
+        return row;
       }).filter((photo) => photo.full || photo.thumb);
       try {
         if (typeof idbSet === "function") await idbSet(draftPhotosKey(draftId), slim);
@@ -6944,7 +6951,9 @@ window.login = function() { if (typeof window.loginWithGoogle === "function") re
         const previewUrl = window.ListingFormPerf?.previewUrlFromDataUrl?.(thumbData)
           || window.ListingFormPerf?.previewUrlFromDataUrl?.(full)
           || thumbData;
-        return { full, thumb: previewUrl, thumbData, previewUrl };
+        const restored = { full, thumb: previewUrl, thumbData, previewUrl };
+        if (photo.back) restored.back = photo.back;
+        return restored;
       }).filter((photo) => photo.full || photo.thumb);
       syncListingPostPhotos(next);
       photoSourceFiles = new WeakMap();
@@ -7211,7 +7220,8 @@ window.login = function() { if (typeof window.loginWithGoogle === "function") re
       const srcOf = (p) => (window.ListingFormPerf?.displayPhotoSrc?.(p) || p.previewUrl || p.thumb || p.full || "");
       let html = postPhotos.map((p, i) => {
         const canEdit = !!photoSourceFiles.get(p);
-        return `<div class="relative post-photo-thumb"><img src="${srcOf(p)}" class="post-photo-thumb-img object-cover rounded-lg shadow-sm border border-white/50" alt="" decoding="async" loading="lazy">${canEdit ? `<div style="position:absolute;top:-6px;left:-6px;z-index:20;pointer-events:auto"><button type="button" onclick="event.stopPropagation();window.openPostPhotoEditor(${i})" aria-label="写真を編集" style="position:relative;z-index:20;pointer-events:auto" class="bg-white text-gray-700 text-xs font-bold w-5 h-5 rounded-full shadow">✎</button></div>` : ""}<button type="button" onclick="event.stopPropagation();window.removePostPhoto(${i})" aria-label="写真を削除" style="position:absolute;top:-6px;right:-6px;z-index:21;pointer-events:auto" class="bg-gray-700/80 backdrop-blur text-white text-xs font-bold w-5 h-5 rounded-full hover:scale-110">×</button></div>`;
+        const hasBack = !!p.back;
+        return `<div class="relative post-photo-thumb"><img src="${srcOf(p)}" class="post-photo-thumb-img object-cover rounded-lg shadow-sm border border-white/50" alt="" decoding="async" loading="lazy" style="cursor:pointer" onclick="event.stopPropagation();window.openListingPhoto3D&&window.openListingPhoto3D(${i})">${canEdit ? `<div style="position:absolute;top:-6px;left:-6px;z-index:20;pointer-events:auto"><button type="button" onclick="event.stopPropagation();window.openPostPhotoEditor(${i})" aria-label="写真を編集" style="position:relative;z-index:20;pointer-events:auto" class="bg-white text-gray-700 text-xs font-bold w-5 h-5 rounded-full shadow">✎</button></div>` : ""}<button type="button" onclick="event.stopPropagation();window.removePostPhoto(${i})" aria-label="写真を削除" style="position:absolute;top:-6px;right:-6px;z-index:21;pointer-events:auto" class="bg-gray-700/80 backdrop-blur text-white text-xs font-bold w-5 h-5 rounded-full hover:scale-110">×</button><span style="position:absolute;left:2px;bottom:2px;z-index:22;display:flex;gap:2px;pointer-events:auto"><button type="button" onclick="event.stopPropagation();window.pickPostPhotoBack&&window.pickPostPhotoBack(${i})" aria-label="裏面写真" style="pointer-events:auto" class="rounded-full bg-purple-600 text-white text-[8px] font-bold leading-none px-1 py-0.5 shadow">${hasBack ? "裏 ✓" : "裏 ＋"}</button>${hasBack ? `<button type="button" onclick="event.stopPropagation();window.clearPostPhotoBack&&window.clearPostPhotoBack(${i})" aria-label="裏面を削除" style="pointer-events:auto" class="rounded-full bg-rose-500 text-white text-[8px] font-bold leading-none w-3.5 h-3.5 shadow">×</button>` : ""}</span></div>`;
       }).join("");
       if (processingPhotos) html += '<div class="post-photo-thumb rounded-lg bg-white/50 flex items-center justify-center text-lg shadow-sm">⏳</div>';
       const addButton = !processingPhotos && postPhotos.length < photoLimit
@@ -7227,9 +7237,59 @@ window.login = function() { if (typeof window.loginWithGoogle === "function") re
         aiButton.disabled = processingPhotos || postPhotos.length === 0;
       }
     }
-    if (typeof window.renderPostPhotoPreview !== "function") {
-      window.renderPostPhotoPreview = renderPostPhotoPreview;
+    window.renderPostPhotoPreview = renderPostPhotoPreview;
+    function ensurePostBackPhotoInput() {
+      let input = document.getElementById("post-back-photo-input");
+      if (input) return input;
+      input = document.createElement("input");
+      input.type = "file";
+      input.id = "post-back-photo-input";
+      input.accept = "image/*";
+      input.className = "hidden";
+      input.addEventListener("change", () => { window.applyPostPhotoBack(input); });
+      document.body.appendChild(input);
+      return input;
     }
+    window.pickPostPhotoBack = function(index) {
+      syncListingPostPhotos(liveListingPostPhotos());
+      window.__postBackPhotoIndex = index;
+      const input = ensurePostBackPhotoInput();
+      input.value = "";
+      input.click();
+    };
+    window.applyPostPhotoBack = async function(inputEl) {
+      const index = Number(window.__postBackPhotoIndex);
+      const file = inputEl && inputEl.files && inputEl.files[0];
+      if (inputEl) inputEl.value = "";
+      syncListingPostPhotos(liveListingPostPhotos());
+      if (!file || !Number.isInteger(index) || !postPhotos[index]) return;
+      try {
+        const img = await loadImageFromFile(file);
+        // 表面と同じ PHOTO_FULL（maxChars 380000）で Firestore 1MB 未満に収める
+        postPhotos[index].back = compressFromImage(img, PHOTO_FULL);
+        renderPostPhotoPreview();
+      } catch (error) {
+        console.warn("裏面写真を読み込めませんでした:", error);
+        showToast("裏面を読み込めませんでした。別の画像を選んでください。", "error");
+      }
+    };
+    window.clearPostPhotoBack = function(index) {
+      syncListingPostPhotos(liveListingPostPhotos());
+      if (!postPhotos[index]) return;
+      delete postPhotos[index].back;
+      renderPostPhotoPreview();
+    };
+    window.openListingPhoto3D = function(index) {
+      syncListingPostPhotos(liveListingPostPhotos());
+      const photo = postPhotos[index];
+      if (!photo || typeof window.openCard3DView !== "function") return;
+      const srcOf = (p) => (window.ListingFormPerf?.displayPhotoSrc?.(p) || p.previewUrl || p.thumb || p.full || "");
+      window.openCard3DView({
+        frontImage: srcOf(photo),
+        backImage: photo.back || "",
+        title: "プレビュー"
+      });
+    };
     window.openPostPhotoEditor = function(index) {
       if (Array.isArray(window.__listingPostPhotos)) postPhotos = window.__listingPostPhotos;
       const photo = postPhotos[index];
@@ -7295,7 +7355,9 @@ window.login = function() { if (typeof window.loginWithGoogle === "function") re
           if (replacementIndex >= 0 && index === 0) {
             try { window.ListingFormPerf?.revokeListingPhoto?.(postPhotos[replacementIndex]); } catch (_) {}
           }
+          const keptBack = (index === 0 && replacementIndex >= 0) ? (postPhotos[replacementIndex] && postPhotos[replacementIndex].back) : "";
           const photo = { full, thumb: previewUrl, thumbData, previewUrl };
+          if (keptBack) photo.back = keptBack;
           photoSourceFiles.set(photo, file);
           if (index === 0 && replacementIndex >= 0) postPhotos[replacementIndex] = photo;
           else postPhotos.push(photo);
@@ -7613,6 +7675,7 @@ window.login = function() { if (typeof window.loginWithGoogle === "function") re
           const ref = doc(collection(db, "posts"));
           // 先に Storage へ上げ、HTTPS URL だけを Firestore に書く（blob: は絶対に保存しない）
           const uploadedPhotos = await persistListingPhotosToStorage(ref.id, item.photos);
+          const listingBackDocs = window.ListingPersist?.listingBackDocs?.(uploadedPhotos) || [];
           if (!isBuy && uploadedPhotos.length < 1) {
             throw new Error("画像のアップロードに失敗しました。通信環境を確認して再試行してください");
           }
@@ -7643,6 +7706,7 @@ window.login = function() { if (typeof window.loginWithGoogle === "function") re
             photoCount: uploadedPhotos.length,
             thumb: savedThumb,
             imageUrls: imageUrls,
+            ...(listingBackDocs.length ? { backCount: listingBackDocs.length } : {}),
             userId: currentUser.uid,
             userName: getMyDisplayName() || "匿名ファン",
             userPhoto: getMyProfilePhoto() || "",
@@ -7713,6 +7777,12 @@ window.login = function() { if (typeof window.loginWithGoogle === "function") re
             }
           }
           if (photoWrites.length) await Promise.all(photoWrites);
+          if (listingBackDocs.length) {
+            await Promise.all(listingBackDocs.map((backDoc) => addDoc(collection(db, "posts", ref.id, "photos"), sanitizeListingFirestoreData({
+              ...backDoc,
+              createdAt: serverTimestamp()
+            }))));
+          }
           const vectorSrc = listingPhotoFullForSave(item.photos[0]);
           if (vectorSrc && vectorSrc.startsWith("data:")) enqueuePostImageVector(ref.id, vectorSrc);
           if (item.catalogCardId) {
@@ -7921,6 +7991,15 @@ window.login = function() { if (typeof window.loginWithGoogle === "function") re
           paymentMethod: "azukari"
         });
         for (let i = 0; i < postPhotos.length; i++) await addDoc(collection(db, "posts", ref.id, "photos"), { data: postPhotos[i].full, order: i, createdAt: serverTimestamp() });
+        const groupBacks = window.ListingPersist?.listingBackDocs?.(postPhotos) || [];
+        for (let b = 0; b < groupBacks.length; b++) {
+          await addDoc(collection(db, "posts", ref.id, "photos"), { ...groupBacks[b], createdAt: serverTimestamp() });
+        }
+        if (groupBacks.length) {
+          try { await updateDoc(ref, { backCount: groupBacks.length }); } catch (backCountError) {
+            console.warn("group backCount skipped:", backCountError);
+          }
+        }
         if (postPhotos[0]?.full) enqueuePostImageVector(ref.id, postPhotos[0].full);
         rememberListedPost(ref.id, {
           kind: "group", kpopGroup, isBuy: false, member, give, want: "", price, target, bundle,
@@ -9564,11 +9643,28 @@ window.renderHomeThemeSections = function(entries, cardHtmlById) {
       if (photoCache[postId]) return photoCache[postId];
       try {
         const snap = await getDocs(collection(db, "posts", postId, "photos"));
-        const list = snap.docs.map(d => d.data()).filter(d => d.role !== "base").sort((a,b)=>(a.order||0)-(b.order||0)).map(d => d.data || d.url).filter(isJpegData);
+        const rows = snap.docs.map(d => d.data() || {});
+        const backs = {};
+        rows.forEach((row) => {
+          if (row.role !== "back") return;
+          const idx = Number.isFinite(Number(row.backOf)) ? Number(row.backOf) : Number(row.order);
+          const src = row.data || row.url || "";
+          if (Number.isFinite(idx) && idx >= 0 && isJpegData(src)) backs[idx] = src;
+        });
+        const list = rows.filter(d => d.role !== "base" && d.role !== "back").sort((a,b)=>(a.order||0)-(b.order||0)).map(d => d.data || d.url).filter(isJpegData);
         photoCache[postId] = list;
+        photoBackCache[postId] = backs;
         return list;
       } catch(e) { return []; }
     }
+    window.openDetailPhoto3D = function(photoIndex) {
+      const fronts = (currentDetailId && photoCache[currentDetailId]) || detailPhotos;
+      const backs = (currentDetailId && photoBackCache[currentDetailId]) || {};
+      const front = fronts[photoIndex] || "";
+      const back = backs[photoIndex] || "";
+      if (!front || typeof window.openCard3DView !== "function") return;
+      window.openCard3DView({ frontImage: front, backImage: back, title: "プレビュー" });
+    };
     window.viewPhoto = function(kind, i) { const arr = kind === "room" ? roomPhotos : detailPhotos; if (isJpegData(arr[i])) { document.getElementById("image-viewer-img").src = arr[i]; document.getElementById("image-viewer").classList.remove("hidden"); } };
     async function loadDetailPhotos(p, index) {
       const el = document.getElementById("detail-photos"); detailPhotos = [];
@@ -9582,8 +9678,12 @@ window.renderHomeThemeSections = function(entries, cardHtmlById) {
         if (searchButton) searchButton.classList.remove("hidden");
         const boxes = listingBoxes(p);
         const picks = window._bundlePick || new Set();
+        const backs = photoBackCache[p.id] || {};
         const shots = list.map((src, i) => {
           const lazyAttrs = i === 0 ? 'loading="eager" decoding="async"' : 'loading="lazy" decoding="async"';
+          const backBtn = backs[i]
+            ? `<button type="button" class="detail-photo-3d-btn" onclick="event.stopPropagation();window.openDetailPhoto3D&&window.openDetailPhoto3D(${i})">裏返す / 空中3D</button>`
+            : "";
           if (i === 0 && boxes.length > 1) {
             const hits = boxes.map((b, bi) => {
               const sold = b.state === "sold";
@@ -9593,9 +9693,9 @@ window.renderHomeThemeSections = function(entries, cardHtmlById) {
               return `<button type="button" class="bundle-hit ${cls}" style="left:${b.x * 100}%;top:${b.y * 100}%;width:${b.w * 100}%;height:${b.h * 100}%" onclick="event.stopPropagation(); toggleBundleBox(${bi})">${sold || hold || on ? "<span>×</span>" : ""}</button>`;
             }).join("");
             el.style.height = "64vh";
-            return `<div class="shot"><div class="bundle-frame"><img src="${src}" alt="" ${lazyAttrs}>${hits}</div></div>`;
+            return `<div class="shot detail-photo-shot"><div class="bundle-frame"><img src="${src}" alt="" ${lazyAttrs}>${hits}</div>${backBtn}</div>`;
           }
-          return `<div class="shot"><img src="${src}" alt="" ${lazyAttrs} onclick="viewPhoto('detail', ${i})"></div>`;
+          return `<div class="shot detail-photo-shot"><img src="${src}" alt="" ${lazyAttrs} onclick="viewPhoto('detail', ${i})">${backBtn}</div>`;
         }).join("");
         if (!(boxes.length > 1)) el.style.height = "";
         el.innerHTML = `<div class="detail-film detail-carousel" style="display:flex;overflow-x:auto;scroll-snap-type:x mandatory;border-radius:12px">${shots}</div>`;

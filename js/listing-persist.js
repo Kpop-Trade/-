@@ -94,7 +94,36 @@
         break;
       }
     }
-    return { full: full || thumb, thumb: thumb || full };
+    let back = "";
+    if (photo && typeof photo === "object") {
+      const backCandidates = [photo.back, photo.backImage, photo.backImageUrl, photo.backPhoto];
+      for (let i = 0; i < backCandidates.length; i += 1) {
+        const value = String(backCandidates[i] || "");
+        if (value.startsWith("blob:")) continue;
+        if (isPersistableImageSrc(value)) {
+          back = value;
+          break;
+        }
+      }
+    }
+    return { full: full || thumb, thumb: thumb || full, back };
+  }
+
+  function listingBackDocs(photos) {
+    const docs = [];
+    const list = Array.isArray(photos) ? photos : [];
+    for (let i = 0; i < list.length; i += 1) {
+      const back = listingPhotoPayload(list[i]).back;
+      if (!back) continue;
+      docs.push({
+        data: back,
+        url: back,
+        order: i,
+        backOf: i,
+        role: "back"
+      });
+    }
+    return docs;
   }
 
   /**
@@ -182,6 +211,7 @@
     dataUrlToBlob,
     sanitizeFirestoreData,
     listingPhotoPayload,
+    listingBackDocs,
     uploadListingImage,
     uploadListingPhotoSet,
     withTimeout
