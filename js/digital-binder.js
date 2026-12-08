@@ -154,21 +154,31 @@
     };
   }
 
+  function binderJacketAlbum(binderData = data) {
+    const selected = binderData?.itunesAlbum && typeof binderData.itunesAlbum === "object"
+      ? binderData.itunesAlbum
+      : null;
+    let cached = [];
+    try {
+      const group = window.normalizeKpopGroup?.(binderData?.group) || binderData?.group || "";
+      cached = group ? window.MyBiasItunesAlbums?.peekCachedAlbums?.(group) || [] : [];
+      const key = selected && window.MyBiasItunesAlbums?.albumKey?.(selected);
+      const match = key && Array.isArray(cached)
+        ? cached.find((album) => window.MyBiasItunesAlbums?.albumKey?.(album) === key)
+        : null;
+      if (match && (match.artworkUrl || match.artworkUrl100)) return match;
+    } catch (_) {}
+    if (selected && (selected.artworkUrl || selected.artworkUrl100)) return selected;
+    return (Array.isArray(cached) ? cached : [])
+      .filter((album) => album && (album.artworkUrl || album.artworkUrl100))
+      .slice()
+      .sort((a, b) => (Date.parse(b.releaseDate || "") || 0) - (Date.parse(a.releaseDate || "") || 0))[0] || null;
+  }
+
   function binderJacketUrl(binderData = data) {
-    const album = binderData?.itunesAlbum;
-    if (!album || typeof album !== "object") return "";
-    let url = String(album.artworkUrl || album.artworkUrl100 || "").trim();
-    if (!url) {
-      try {
-        const group = window.normalizeKpopGroup?.(binderData.group) || binderData.group || "";
-        const key = window.MyBiasItunesAlbums?.albumKey?.(album);
-        const cached = group && window.MyBiasItunesAlbums?.peekCachedAlbums?.(group);
-        const match = Array.isArray(cached) && key
-          ? cached.find((item) => window.MyBiasItunesAlbums?.albumKey?.(item) === key)
-          : null;
-        url = String(match?.artworkUrl || match?.artworkUrl100 || "").trim();
-      } catch (_) {}
-    }
+    const album = binderJacketAlbum(binderData);
+    if (!album) return "";
+    const url = String(album.artworkUrl || album.artworkUrl100 || "").trim();
     if (!url) return "";
     try {
       return window.MyBiasItunesAlbums?.toHighResArtwork?.(url) || url;
@@ -1021,7 +1031,8 @@
   }
 
   function cleanBinderDisplayTitle(title) {
-    return String(title || "").replace(/(?:\s*\/\s*)+$/, "").trim();
+    const cleaned = String(title || "").replace(/(?:\s*\/\s*)+$/, "").trim();
+    return /^(?:(?:single[_ -]?)?guide[_ -]?card|default)(?:\.[a-z0-9]{2,5})?$/i.test(cleaned) ? "" : cleaned;
   }
 
   function binderModeBadgeLabel(binderData = data) {
@@ -1042,6 +1053,7 @@
     const title = String(data?.title || "").trim() || "無題のバインダー";
     const modeLabel = binderModeBadgeLabel();
     const handle = `@${username()}`;
+    const jacketAlbum = binderJacketAlbum();
     const jacketUrl = binderShouldShowJacket() ? binderJacketUrl() : "";
     owner.classList.toggle("has-jacket", !!jacketUrl);
     owner.innerHTML = `
@@ -1054,12 +1066,12 @@
           </div>
           <p class="digital-binder-owner-user">${escapeHtml(handle)}</p>
           <div class="digital-binder-owner-qr">
-            <img id="digital-binder-owner-qr-img" alt="MyBias QR" width="58" height="58" decoding="async">
+            <img id="digital-binder-owner-qr-img" alt="MyBias QR" width="82" height="82" decoding="async">
           </div>
           <small class="digital-binder-owner-note">${escapeHtml(lockedNote)}</small>
         </div>
         <div class="digital-binder-owner-right ${jacketUrl ? "" : "is-empty"}" aria-hidden="${jacketUrl ? "false" : "true"}">
-          ${jacketUrl ? `<img class="digital-binder-owner-jacket" id="digital-binder-owner-jacket-img" alt="${escapeHtml(data?.itunesAlbum?.localAlbumName || data?.itunesAlbum?.collectionName || "アルバムジャケット")}" width="136" height="136" decoding="async" referrerpolicy="no-referrer">` : ""}
+            ${jacketUrl ? `<img class="digital-binder-owner-jacket" id="digital-binder-owner-jacket-img" alt="${escapeHtml(jacketAlbum?.localAlbumName || jacketAlbum?.collectionName || "アルバムジャケット")}" width="156" height="156" decoding="async" referrerpolicy="no-referrer">` : ""}
         </div>
       </div>
       `;
@@ -1235,7 +1247,7 @@
         : `<span class="digital-binder-pocket-placeholder">🃏</span>`;
       const backBadge = item.backImageUrl ? `<span class="digital-binder-back-badge" data-action="flip-pocket" data-kind="${kind}" data-id="${escapeHtml(item.id)}" role="button" tabindex="0" aria-label="裏面写真を3D表示">↻ 3D</span>` : "";
       const albumName = cleanBinderDisplayTitle(item.albumName || "");
-      const cardTitle = cleanBinderDisplayTitle(item.title || "トレカ");
+      const cardTitle = cleanBinderDisplayTitle(item.title) || "トレカ";
       const copy = `<span class="digital-binder-pocket-copy">${albumName ? `<span class="digital-binder-pocket-album">${escapeHtml(albumName)}</span>` : ""}<span class="digital-binder-pocket-title">${escapeHtml(cardTitle)}</span></span>`;
       const badge = `<button type="button" class="digital-binder-3d-badge" data-action="view-3d" data-kind="${escapeHtml(kind)}" data-id="${escapeHtml(item.id)}" aria-label="3Dで見る">3D</button>`;
       if (locked) {
@@ -2105,7 +2117,7 @@
     const statusKey = STATUS_LABELS[item.status] ? item.status : "give";
     const statusLabel = STATUS_LABELS[statusKey] || "譲";
     const qty = Math.max(1, Number(item.qty) || 1);
-    const title = cleanBinderDisplayTitle(item.title || "") || "カード名未入力";
+    const title = cleanBinderDisplayTitle(item.title) || "カード名未入力";
     const albumName = cleanBinderDisplayTitle(item.albumName || "");
     const theme = THEMES[data?.theme] || THEMES.pink;
     const statusClass = statusKey === "done" ? "is-done" : statusKey === "hot" ? "is-hot" : statusKey === "want" ? "is-want" : "is-give";
@@ -2315,7 +2327,7 @@
         ? `<img src="${escapeHtml(item.image)}" alt="" loading="lazy">`
         : `<span class="digital-binder-listing-placeholder">🃏</span>`;
       return `<button type="button" class="digital-binder-listing-row" data-action="import-listing" data-index="${index}">
-        ${image}<span><strong>${escapeHtml(item.title || "トレカ")}</strong><small>${escapeHtml(item.sourceType === "my-card" ? [item.member, item.series, "Myトレカ"].filter(Boolean).join(" · ") : item.member || "出品中")}</small></span>
+        ${image}<span><strong>${escapeHtml(cleanBinderDisplayTitle(item.title) || "トレカ")}</strong><small>${escapeHtml(item.sourceType === "my-card" ? [item.member, item.series, "Myトレカ"].filter(Boolean).join(" · ") : item.member || "出品中")}</small></span>
       </button>`;
     }).join("");
   }
@@ -2382,12 +2394,13 @@
     if (!item) return window.closeDigitalBinderFlipViewer();
     const card = byId("digital-binder-flip-card");
     const title = byId("digital-binder-flip-title");
-    if (title) title.textContent = cleanBinderDisplayTitle(item.title || "トレカ");
+    const safeTitle = cleanBinderDisplayTitle(item.title) || "トレカ";
+    if (title) title.textContent = safeTitle;
     const front = item.image
-      ? `<span class="digital-binder-viewer-face digital-binder-viewer-front"><img src="${escapeHtml(item.image)}" alt="${escapeHtml(item.title || "トレカ")} 表面"><i aria-hidden="true"></i></span>`
+      ? `<span class="digital-binder-viewer-face digital-binder-viewer-front"><img src="${escapeHtml(item.image)}" alt="${escapeHtml(safeTitle)} 表面"><i aria-hidden="true"></i></span>`
       : `<span class="digital-binder-viewer-face digital-binder-viewer-front"><span class="digital-binder-viewer-placeholder">🃏</span></span>`;
     const back = item.backImageUrl
-      ? `<span class="digital-binder-viewer-face digital-binder-viewer-back"><img src="${escapeHtml(item.backImageUrl)}" alt="${escapeHtml(item.title || "トレカ")} 裏面"><i aria-hidden="true"></i></span>`
+      ? `<span class="digital-binder-viewer-face digital-binder-viewer-back"><img src="${escapeHtml(item.backImageUrl)}" alt="${escapeHtml(safeTitle)} 裏面"><i aria-hidden="true"></i></span>`
       : `<span class="digital-binder-viewer-face digital-binder-viewer-back"><span class="digital-binder-viewer-design"><b>MYBIAS</b><strong>OFFICIAL<br>CARD</strong><small>COLLECT · CONNECT</small></span><i aria-hidden="true"></i></span>`;
     if (card) {
       card.innerHTML = `${front}${back}`;
@@ -2747,14 +2760,14 @@
     try {
       const QRCode = await loadQrCodeLibrary();
       const dataUrl = await QRCode.toDataURL(MYBIAS_SHARE_URL, {
-        width: 116,
+        width: 196,
         margin: 1,
         color: { dark: "#2a2430", light: "#ffffff" }
       });
       if (byId("digital-binder-owner-qr-img") === img) img.src = dataUrl;
     } catch (error) {
       try {
-        const fallback = `https://api.qrserver.com/v1/create-qr-code/?size=116x116&data=${encodeURIComponent(MYBIAS_SHARE_URL)}`;
+        const fallback = `https://api.qrserver.com/v1/create-qr-code/?size=196x196&data=${encodeURIComponent(MYBIAS_SHARE_URL)}`;
         if (byId("digital-binder-owner-qr-img") === img) img.src = fallback;
       } catch (_) {
         console.warn("Owner QR render skipped:", error);
@@ -2773,15 +2786,15 @@
     context.textBaseline = "top";
     context.textAlign = "left";
     context.fillStyle = "#de587c";
-    context.font = "900 28px Quicksand, Outfit, \"M PLUS Rounded 1c\", sans-serif";
+    context.font = "900 56px Quicksand, Outfit, \"M PLUS Rounded 1c\", sans-serif";
     context.fillText("MyBias", left, topPad);
     const brandWidth = context.measureText("MyBias").width;
     context.restore();
-    drawHeart(context, left + brandWidth + 10, topPad + 9, 18, "#de587c");
-    bottom = Math.max(bottom, topPad + 32 + 8);
+    drawHeart(context, left + brandWidth + 14, topPad + 13, 30, "#de587c");
+    bottom = Math.max(bottom, topPad + 66 + 8);
 
     // Right-top album jacket
-    const jacketSize = 136;
+    const jacketSize = 156;
     const showJacket = binderShouldShowJacket();
     let jacketImage = null;
     if (showJacket) {
@@ -2797,18 +2810,18 @@
         context.shadowColor = "rgba(42, 36, 48, 0.24)";
         context.shadowBlur = 22;
         context.shadowOffsetY = 10;
-        drawRoundedRect(context, jacketX, jacketY, jacketSize, jacketSize, 16);
+        drawRoundedRect(context, jacketX, jacketY, jacketSize, jacketSize, 18);
         context.fillStyle = "#ffffff";
         context.fill();
         context.restore();
         context.save();
-        drawRoundedRect(context, jacketX + 3.5, jacketY + 3.5, jacketSize - 7, jacketSize - 7, 13);
+        drawRoundedRect(context, jacketX + 4, jacketY + 4, jacketSize - 8, jacketSize - 8, 14);
         context.clip();
-        context.drawImage(jacketImage, jacketX + 3.5, jacketY + 3.5, jacketSize - 7, jacketSize - 7);
+        context.drawImage(jacketImage, jacketX + 4, jacketY + 4, jacketSize - 8, jacketSize - 8);
         context.restore();
-        drawRoundedRect(context, jacketX, jacketY, jacketSize, jacketSize, 16);
+        drawRoundedRect(context, jacketX, jacketY, jacketSize, jacketSize, 18);
         context.strokeStyle = "#ffffff";
-        context.lineWidth = 3.5;
+        context.lineWidth = 4;
         context.stroke();
         bottom = Math.max(bottom, jacketY + jacketSize);
       } catch (error) {
@@ -2817,83 +2830,85 @@
     }
 
     // Left stack under brand: title + mode, @user, QR
-    const rowTop = topPad + 40;
+    const rowTop = topPad + 68;
     const titleText = String(data.title || "交換リスト").trim() || "交換リスト";
     const modeLabel = binderModeBadgeLabel();
-    context.font = "800 22px \"Zen Maru Gothic\", sans-serif";
-    const titleWidth = Math.min(leftMaxWidth - 90, context.measureText(titleText).width + 36);
-    context.font = "900 18px \"Zen Maru Gothic\", sans-serif";
+    context.font = "900 25px \"Zen Maru Gothic\", sans-serif";
     const modeWidth = Math.max(52, context.measureText(modeLabel).width + 28);
     const metaGap = 10;
+    context.font = "800 31px \"Zen Maru Gothic\", sans-serif";
+    const titleWidth = Math.max(100, Math.min(
+      leftMaxWidth - modeWidth - metaGap - 16,
+      context.measureText(titleText).width + 36
+    ));
 
-    drawRoundedRect(context, left, rowTop, titleWidth, 40, 20);
+    drawRoundedRect(context, left, rowTop, titleWidth, 56, 28);
     context.fillStyle = "rgba(255,255,255,0.92)";
     context.fill();
     context.fillStyle = "#2a2430";
-    context.font = "800 22px \"Zen Maru Gothic\", sans-serif";
+    context.font = "800 31px \"Zen Maru Gothic\", sans-serif";
     context.textAlign = "left";
     context.textBaseline = "alphabetic";
-    context.fillText(truncateCanvasText(context, titleText, titleWidth - 24), left + 14, rowTop + 27);
+    context.fillText(truncateCanvasText(context, titleText, titleWidth - 28), left + 14, rowTop + 39);
 
-    drawRoundedRect(context, left + titleWidth + metaGap, rowTop, modeWidth, 40, 20);
+    drawRoundedRect(context, left + titleWidth + metaGap, rowTop, modeWidth, 56, 28);
     context.fillStyle = "rgba(252, 213, 226, 0.95)";
     context.fill();
     context.strokeStyle = "rgba(222, 88, 124, 0.28)";
     context.lineWidth = 1.5;
     context.stroke();
     context.fillStyle = theme.accent || "#de587c";
-    context.font = "900 18px \"Zen Maru Gothic\", sans-serif";
+    context.font = "900 25px \"Zen Maru Gothic\", sans-serif";
     context.textAlign = "center";
-    context.fillText(modeLabel, left + titleWidth + metaGap + modeWidth / 2, rowTop + 27);
+    context.fillText(modeLabel, left + titleWidth + metaGap + modeWidth / 2, rowTop + 39);
     context.textAlign = "left";
 
-    const userTop = rowTop + 56;
+    const userTop = rowTop + 86;
     context.fillStyle = "rgba(42, 36, 48, 0.58)";
-    context.font = "700 20px \"Zen Maru Gothic\", sans-serif";
+    context.font = "700 26px \"Zen Maru Gothic\", sans-serif";
     context.fillText(`@${truncateCanvasText(context, username(), Math.max(180, leftMaxWidth - 20))}`, left, userTop);
 
-    const qrSize = 64;
-    const qrTop = userTop + 16;
+    const qrSize = 84;
+    const qrTop = userTop + 22;
     try {
       const qrImage = await createMyBiasQrImage(Math.round(qrSize * 2.4));
       if (qrImage) {
-        drawRoundedRect(context, left, qrTop, qrSize, qrSize, 10);
+        drawRoundedRect(context, left, qrTop, qrSize, qrSize, 12);
         context.fillStyle = "#ffffff";
         context.fill();
         context.strokeStyle = "rgba(222, 88, 124, 0.16)";
         context.lineWidth = 1.5;
         context.stroke();
         context.drawImage(qrImage, left + 5, qrTop + 5, qrSize - 10, qrSize - 10);
-        bottom = Math.max(bottom, qrTop + qrSize + 8);
       }
     } catch (error) {
       console.warn("Export QR draw skipped:", error);
-      bottom = Math.max(bottom, userTop + 28);
     }
+    bottom = Math.max(bottom, qrTop + qrSize + 8);
 
     return { bottom: bottom + 8 };
   }
 
   function drawBinderGroupTitle(context, text, centerX, top, maxWidth) {
-    let fontSize = 48;
+    let fontSize = 76;
     let label = "";
     context.save();
     context.textAlign = "center";
     context.textBaseline = "alphabetic";
     do {
       context.font = `900 ${fontSize}px Quicksand, Outfit, "M PLUS Rounded 1c", sans-serif`;
-      label = truncateCanvasText(context, text, maxWidth - 68);
-      if (context.measureText(label).width <= maxWidth - 68 || fontSize <= 30) break;
+      label = truncateCanvasText(context, text, maxWidth - 88);
+      if (context.measureText(label).width <= maxWidth - 88 || fontSize <= 42) break;
       fontSize -= 2;
     } while (fontSize > 28);
     const baseline = top + fontSize;
     const textWidth = context.measureText(label).width;
     context.lineJoin = "round";
-    context.lineWidth = 8;
+    context.lineWidth = 13;
     context.strokeStyle = "#ffffff";
     context.shadowColor = "rgba(222, 88, 124, .42)";
-    context.shadowBlur = 10;
-    context.shadowOffsetY = 3;
+    context.shadowBlur = 16;
+    context.shadowOffsetY = 5;
     context.strokeText(label, centerX, baseline);
     const gradient = context.createLinearGradient(centerX, top, centerX, baseline);
     gradient.addColorStop(0, "#6d465a");
@@ -2902,12 +2917,12 @@
     context.fillStyle = gradient;
     context.fillText(label, centerX, baseline);
     context.shadowColor = "rgba(222, 88, 124, .24)";
-    context.shadowBlur = 5;
-    context.shadowOffsetY = 2;
+    context.shadowBlur = 8;
+    context.shadowOffsetY = 3;
     context.fillStyle = "#de587c";
-    context.font = "800 20px Quicksand, Outfit, \"M PLUS Rounded 1c\", sans-serif";
-    context.fillText("✦", centerX - textWidth / 2 - 20, baseline - 12);
-    context.fillText("✦", centerX + textWidth / 2 + 20, baseline - 12);
+    context.font = "900 32px Quicksand, Outfit, \"M PLUS Rounded 1c\", sans-serif";
+    context.fillText("✦", centerX - textWidth / 2 - 34, baseline - 22);
+    context.fillText("✦", centerX + textWidth / 2 + 34, baseline - 22);
     context.restore();
   }
 
@@ -3078,7 +3093,7 @@
       }
       context.font = "800 15px \"Zen Maru Gothic\", sans-serif";
       context.fillText(
-        truncateCanvasText(context, item.title || "トレカ", photoW - 20),
+        truncateCanvasText(context, cleanBinderDisplayTitle(item.title) || "トレカ", photoW - 20),
         photoX + 10,
         photoY + photoH - 16
       );
@@ -3106,7 +3121,7 @@
     context.textAlign = "left";
 
     const top = startY + 46;
-    const groupTitleHeight = 72;
+    const groupTitleHeight = 104;
     drawBinderGroupTitle(context, binderHeroGroupLabel(), canvasWidth / 2, top + 2, canvasWidth - 72);
     const pocketTop = top + groupTitleHeight;
     let missingImages = 0;
@@ -3124,7 +3139,7 @@
     const combined = data.mode === "combined";
     const width = 1080;
     const sectionLabel = 46;
-    const groupTitleHeight = 72;
+    const groupTitleHeight = 104;
     const gap = 14;
     const left = 36;
     const gridWidth = width - left * 2;

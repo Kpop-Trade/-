@@ -16,6 +16,7 @@ function forceShowSingleGuideModal() {
   const MAX_CAPTURE_EDGE = 1920;
   let singleStream = null;
   let singleMode = "post";
+  let singleModeOptions = {};
   let streamRequestId = 0;
   let captureRequestId = 0;
   let captureInProgress = false;
@@ -62,10 +63,15 @@ function forceShowSingleGuideModal() {
     return singleMode === "binder" || singleMode === "binder-card";
   }
 
+  function supportsImageFallback() {
+    return binderModes() || !!singleModeOptions.inputId;
+  }
+
   function syncFallbackLabel() {
     const fallback = document.getElementById("single-guide-fallback");
     if (!fallback) return;
-    if (binderModes()) fallback.textContent = "画像を選択";
+    if (singleModeOptions.fallbackLabel) fallback.textContent = singleModeOptions.fallbackLabel;
+    else if (supportsImageFallback()) fallback.textContent = "画像を選択";
     else if (singleMode === "mycards") fallback.textContent = "画像を選択して検索";
     else fallback.textContent = "画像を選択してAI検索";
   }
@@ -77,7 +83,7 @@ function forceShowSingleGuideModal() {
       setVisible(error, true);
     }
     const fallback = document.getElementById("single-guide-fallback");
-    if (fallback) setVisible(fallback, singleMode === "post" || binderModes(), "inline-flex");
+    if (fallback) setVisible(fallback, singleMode === "post" || supportsImageFallback(), "inline-flex");
   }
 
   function hideError() {
@@ -151,8 +157,9 @@ function forceShowSingleGuideModal() {
     }
   }
 
-  window.openSingleGuideCam = async function (mode) {
+  window.openSingleGuideCam = async function (mode, options = {}) {
     singleMode = mode || "post";
+    singleModeOptions = options && typeof options === "object" ? options : {};
     window.__singleGuideMode = singleMode;
     window.__presetGuideBoxes = null;
     const bulkOv = document.getElementById("guide-cam-ov");
@@ -173,7 +180,7 @@ function forceShowSingleGuideModal() {
     hideError();
     syncFallbackLabel();
     const fallback = document.getElementById("single-guide-fallback");
-    if (fallback) setVisible(fallback, binderModes(), "inline-flex");
+    if (fallback) setVisible(fallback, supportsImageFallback(), "inline-flex");
     setLiveView(true);
     await startSingleStream();
   };
@@ -181,6 +188,7 @@ function forceShowSingleGuideModal() {
   window.closeSingleGuideCam = forceCloseModal;
 
   function guideShotInputForMode(mode) {
+    if (singleModeOptions.inputId) return document.getElementById(singleModeOptions.inputId);
     if (mode === "mycards") return document.querySelector("input[onchange*='runMyCardsImageSearch']");
     if (mode === "binder") return document.getElementById("digital-binder-files");
     if (mode === "binder-card") return document.getElementById("digital-binder-card-file");
@@ -195,6 +203,7 @@ function forceShowSingleGuideModal() {
       return;
     }
     if (mode === "post") window._requestSellAiSearch = true;
+    singleModeOptions = {};
     forceCloseModal();
     input.click();
   };
@@ -203,8 +212,9 @@ function forceShowSingleGuideModal() {
     const dt = new DataTransfer();
     dt.items.add(file);
     const mode = window.__singleGuideMode || singleMode || "post";
-    forceCloseModal();
     const input = guideShotInputForMode(mode);
+    singleModeOptions = {};
+    forceCloseModal();
     if (!input) return;
     window.__fromGuide = true;
     input.files = dt.files;

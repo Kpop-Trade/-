@@ -62,8 +62,8 @@
   <script src="./js/tailwind-config.js?v=20261206-brand-palette"></script>
   <link rel="stylesheet" href="./styles.css?v=20261207-invite-lock">
   <link rel="stylesheet" href="./liquid-glass.css?v=20261206-brand-palette">
-  <link rel="stylesheet" href="./mycards-binder.css?v=20261207-card-backface-v1">
-  <link rel="stylesheet" href="./digital-binder.css?v=20261207-card-backface-v1">
+  <link rel="stylesheet" href="./mycards-binder.css?v=20261208-owned-card-camera-v1">
+  <link rel="stylesheet" href="./digital-binder.css?v=20261208-binder-hero-v1">
   <link rel="stylesheet" href="./binder-hub.css?v=20261206-binder-hub">
   <link rel="stylesheet" href="./kpop-groups.css?v=20261206-hide-group-bar">
   <link rel="stylesheet" href="./itunes-albums.css?v=20261207-wizard-width-lock">
@@ -3201,6 +3201,7 @@ html.kp-ptr-pulling body {
               <section class="mycard-photo-slot">
                 <label for="add-card-image">📷 表面（オモテ・必須）</label>
                 <input type="file" id="add-card-image" accept="image/*" multiple class="liquid-glass-input w-full rounded-xl p-2" onchange="window.prepareCustomCardImage(this)">
+                <button type="button" class="mycard-photo-camera" onclick="window.openSingleGuideCam('mycards-catalog', { inputId: 'add-card-image', fallbackLabel: 'アルバムから選択' })">📷 ガイド枠カメラで撮影</button>
                 <div id="add-card-image-queue" class="mt-2 hidden flex gap-1.5 overflow-x-auto pb-1" aria-live="polite"></div>
                 <div id="add-card-image-preview-wrap" class="ai-scan-target mt-2 hidden overflow-hidden rounded-xl border border-gray-200 bg-white">
                   <img id="add-card-image-preview" class="h-32 w-full object-contain" alt="選択した表面写真のプレビュー">
@@ -3209,6 +3210,7 @@ html.kp-ptr-pulling body {
               <section class="mycard-photo-slot">
                 <label for="add-card-back-image">🔄 背面（ウラ・任意）</label>
                 <input type="file" id="add-card-back-image" accept="image/*" capture="environment" class="liquid-glass-input w-full rounded-xl p-2" onchange="window.prepareCustomCardBackImage(this)">
+                <button type="button" class="mycard-photo-camera is-secondary" onclick="window.openSingleGuideCam('mycards-catalog-back', { inputId: 'add-card-back-image', fallbackLabel: 'アルバムから選択' })">📷 ガイド枠カメラで撮影</button>
                 <div class="mycard-photo-preview">
                   <img id="add-card-back-image-preview" class="hidden" alt="選択した背面写真のプレビュー">
                   <span id="add-card-back-image-empty">＋ 背面写真を追加（任意）</span>
@@ -3290,6 +3292,51 @@ html.kp-ptr-pulling body {
         <button id="add-card-submit-btn" onclick="submitAddCustomCard()" class="hidden flex-1 bg-gradient-to-r from-illit-purple to-illit-accent text-white font-medium py-2.5 rounded-full text-sm">追加</button>
       </div>
     </div>
+  </div>
+
+  <div id="owned-card-photo-prompt" class="owned-card-photo-overlay hidden" role="dialog" aria-modal="true" aria-labelledby="owned-card-photo-prompt-title" onclick="if(event.target===this)window.closeOwnedCardPhotoPrompt()">
+    <section class="owned-card-photo-prompt-sheet">
+      <img id="owned-card-photo-prompt-image" class="owned-card-photo-prompt-thumb" alt="選択中のトレカ">
+      <p class="owned-card-photo-eyebrow">MY COLLECTION</p>
+      <h2 id="owned-card-photo-prompt-title">📸 このトレカをあなたのトレカに置き換えませんか？</h2>
+      <p class="owned-card-photo-prompt-copy">自分で撮影した実物トレカ写真に置き換えると、あなたのMyトレカや共有図鑑に反映されます✨</p>
+      <button type="button" class="owned-card-photo-primary" onclick="window.startOwnedCardPhotoReplacement()">📷 自分の写真に置き換える</button>
+      <button type="button" class="owned-card-photo-dismiss" onclick="window.closeOwnedCardPhotoPrompt()">今はしない（このままにする）</button>
+    </section>
+  </div>
+
+  <div id="owned-card-photo-replace-modal" class="owned-card-photo-overlay hidden" role="dialog" aria-modal="true" aria-labelledby="owned-card-photo-replace-title" onclick="if(event.target===this)window.closeOwnedCardPhotoReplacement()">
+    <section class="owned-card-photo-replace-sheet">
+      <header class="owned-card-photo-replace-head">
+        <div><p class="owned-card-photo-eyebrow">MY COLLECTION</p><h2 id="owned-card-photo-replace-title">あなたの実物写真に置き換える</h2></div>
+        <button type="button" aria-label="閉じる" onclick="window.closeOwnedCardPhotoReplacement()">×</button>
+      </header>
+      <p class="owned-card-photo-prompt-copy">表面写真を登録してください。背面写真は任意です。</p>
+      <div class="owned-card-photo-slots">
+        <section class="owned-card-photo-slot">
+          <strong>📷 表面（オモテ・必須）</strong>
+          <div class="owned-card-photo-preview"><img id="owned-card-photo-front-preview" alt="表面写真プレビュー"><span id="owned-card-photo-front-empty">現在のカード写真</span></div>
+          <input id="owned-card-photo-front-input" type="file" accept="image/*" capture="environment" hidden onchange="window.handleOwnedCardPhotoFile(this, 'front')">
+          <button type="button" class="mycard-photo-camera" onclick="window.openSingleGuideCam('mycards-owned-photo', { inputId: 'owned-card-photo-front-input', fallbackLabel: 'アルバムから選択' })">📷 ガイド枠カメラで撮影</button>
+          <button type="button" class="owned-card-photo-album" onclick="document.getElementById('owned-card-photo-front-input').click()">アルバムから選択</button>
+        </section>
+        <section class="owned-card-photo-slot">
+          <strong>🔄 背面（ウラ・任意）</strong>
+          <div class="owned-card-photo-preview"><img id="owned-card-photo-back-preview" alt="背面写真プレビュー"><span id="owned-card-photo-back-empty">＋ 背面写真を追加（任意）</span></div>
+          <input id="owned-card-photo-back-input" type="file" accept="image/*" capture="environment" hidden onchange="window.handleOwnedCardPhotoFile(this, 'back')">
+          <button type="button" class="mycard-photo-camera is-secondary" onclick="window.openSingleGuideCam('mycards-owned-photo-back', { inputId: 'owned-card-photo-back-input', fallbackLabel: 'アルバムから選択' })">📷 ガイド枠カメラで撮影</button>
+          <div class="owned-card-photo-slot-actions">
+            <button type="button" class="owned-card-photo-album" onclick="document.getElementById('owned-card-photo-back-input').click()">アルバムから選択</button>
+            <button type="button" class="owned-card-photo-clear" onclick="window.clearOwnedCardBackPhoto()">削除</button>
+          </div>
+        </section>
+      </div>
+      <p id="owned-card-photo-status" class="owned-card-photo-status" role="status" aria-live="polite"></p>
+      <div class="owned-card-photo-replace-actions">
+        <button type="button" class="owned-card-photo-dismiss" onclick="window.closeOwnedCardPhotoReplacement()">キャンセル</button>
+        <button type="button" class="owned-card-photo-primary" onclick="window.saveOwnedCardPhotoReplacement()">写真を保存して置き換える</button>
+      </div>
+    </section>
   </div>
 
   <div id="admin-merge-modal" class="fixed inset-0 modal-backdrop hidden z-[120] flex items-center justify-center p-4">
@@ -4291,7 +4338,7 @@ html.kp-ptr-pulling body {
   <script src="./js/itunes-albums.js?v=20261207-remove-h2h-0524-0526"></script>
   <script src="./js/listing-persist.js?v=20261206-listing-points"></script>
   <script src="./js/ai-support.js?v=20261207-mypage-no-emoji"></script>
-  <script type="module" src="./js/app-main.js?v=20261207-card-backface-v1"></script>
+  <script type="module" src="./js/app-main.js?v=20261208-owned-card-camera-v2"></script>
   <script type="module" src="./js/guest-login-screen.js?v=20261206-splash-suck"></script>
 
   <div id="xlogin-help-modal" class="hidden fixed inset-0 z-[10040] modal-backdrop items-end sm:items-center justify-center p-3" style="padding-top: max(12px, env(safe-area-inset-top)); padding-bottom: max(12px, env(safe-area-inset-bottom));" onclick="if(event.target===this) closeGoogleLoginHelp()">
@@ -16953,7 +17000,7 @@ function getAiCardVectors() {
     <button type="button" onclick="retakeSingleGuidePhoto()" class="w-full py-3 rounded-full bg-white/15 text-white font-bold text-sm active:scale-95 transition">撮り直す</button>
   </div>
 </div>
-<script src="./js/single-guide-cam.js?v=20261206-binder-guide"></script>
+<script src="./js/single-guide-cam.js?v=20261208-input-targets-v1"></script>
 
 <script src="./js/guide-cam-mode-sync.js?v=20261206-listing-perf"></script>
 
@@ -17690,7 +17737,7 @@ function getAiCardVectors() {
 })();
 </script>
 <script src="./js/account-settings.js?v=20261206-group-select"></script>
-  <script src="./js/digital-binder.js?v=20261207-card-backface-v1"></script>
+  <script src="./js/digital-binder.js?v=20261208-binder-hero-v1"></script>
 <script src="./js/binder-hub.js?v=20261206-binder-vanish-fix"></script>
 <script src="./js/ios-page-transitions.js?v=20261206-listing-shell"></script>
 <script src="./mybias-liquid-glass.js"></script>

@@ -463,20 +463,21 @@
   overflow: visible;
 }
 .digital-binder-owner.has-jacket {
-  padding-right: 158px;
+  padding-right: 178px;
 }
 .digital-binder-owner-brand {
   display: inline-flex;
   align-items: center;
-  gap: 3px;
+  gap: 1px;
   margin: 0;
   padding: 0;
   color: #de587c;
   font-family: Quicksand, "Zen Maru Gothic", sans-serif;
-  font-size: clamp(24px, 6.5vw, 28px);
+  font-size: clamp(28px, 8.5vw, 34px);
   font-weight: 900;
-  letter-spacing: .01em;
+  letter-spacing: 0;
   line-height: 1.1;
+  white-space: nowrap;
 }
 .digital-binder-owner-brand span { color: #de587c; }
 .digital-binder-owner-body {
@@ -513,12 +514,12 @@
 .digital-binder-owner-title {
   display: inline-block;
   max-width: min(100%, 180px);
-  padding: 5px 10px;
+  padding: 7px 12px;
   border-radius: 999px;
   background: rgba(255, 255, 255, .96);
   border: 1px solid rgba(222, 88, 124, .14);
   color: var(--db-ink);
-  font-size: 12px;
+  font-size: 17px;
   font-weight: 800;
   line-height: 1.3;
   overflow: hidden;
@@ -530,19 +531,21 @@
   align-items: center;
   justify-content: center;
   min-width: 34px;
-  padding: 5px 10px;
+  padding: 7px 12px;
   border-radius: 999px;
   background: linear-gradient(135deg, rgba(252, 213, 226, .95), rgba(255, 255, 255, .95));
   border: 1px solid rgba(222, 88, 124, .22);
   color: var(--db-pink);
-  font-size: 11px;
+  font-size: 15px;
   font-weight: 900;
   letter-spacing: .04em;
 }
 .digital-binder-owner-user {
+  max-width: 100%;
+  overflow-wrap: anywhere;
   margin: 0;
   color: #7a7080;
-  font-size: 12px;
+  font-size: 16px;
   font-weight: 700;
   line-height: 1.3;
 }
@@ -550,15 +553,15 @@
   display: grid;
   justify-items: center;
   gap: 3px;
-  width: 58px;
+  width: 82px;
 }
 .digital-binder-owner-qr img {
   box-sizing: border-box;
-  width: 58px;
-  height: 58px;
+  width: 82px;
+  height: 82px;
   padding: 4px;
   object-fit: contain;
-  border-radius: 10px;
+  border-radius: 12px;
   border: 1px solid rgba(222, 88, 124, .14);
   background: #ffffff;
   box-shadow: 0 4px 12px rgba(42, 36, 48, .08);
@@ -577,8 +580,8 @@
   right: 14px;
   z-index: 10;
   display: block;
-  width: 136px;
-  height: 136px;
+  width: 156px;
+  height: 156px;
   margin: 0;
   padding: 0;
   pointer-events: none;
@@ -587,12 +590,13 @@
   display: none !important;
 }
 .digital-binder-owner-jacket {
+  box-sizing: border-box;
   display: block;
-  width: 136px;
-  height: 136px;
+  width: 156px;
+  height: 156px;
   object-fit: cover;
-  border-radius: 16px;
-  border: 3.5px solid #ffffff;
+  border-radius: 18px;
+  border: 4px solid #ffffff;
   box-shadow:
     0 14px 28px rgba(42, 36, 48, 0.2),
     0 3px 8px rgba(222, 88, 124, 0.14);
@@ -604,10 +608,10 @@
     gap: 10px;
   }
   .digital-binder-owner.has-jacket {
-    padding-right: 144px;
+    padding-right: 164px;
   }
   .digital-binder-owner-brand {
-    font-size: 24px;
+    font-size: 28px;
   }
   .digital-binder-owner-body {
     min-height: 124px;
@@ -615,31 +619,31 @@
   }
   .digital-binder-owner-right,
   .digital-binder-owner-jacket {
-    width: 126px;
-    height: 126px;
+    width: 148px;
+    height: 148px;
   }
   .digital-binder-owner-title {
     max-width: min(100%, 150px);
   }
   .digital-binder-owner-qr,
   .digital-binder-owner-qr img {
-    width: 54px;
+    width: 76px;
   }
   .digital-binder-owner-qr img {
-    height: 54px;
+    height: 76px;
   }
 }
 @media (min-width: 400px) {
   .digital-binder-owner.has-jacket {
-    padding-right: 166px;
+    padding-right: 184px;
   }
   .digital-binder-owner-body {
-    min-height: 140px;
+    min-height: 176px;
   }
   .digital-binder-owner-right,
   .digital-binder-owner-jacket {
-    width: 140px;
-    height: 140px;
+    width: 156px;
+    height: 156px;
   }
 }
 .digital-binder-jacket-toggle-wrap {
@@ -982,33 +986,33 @@
   display: flex;
   align-items: center;
   justify-content: center;
-  gap: 10px;
+  gap: 14px;
   min-width: 0;
-  margin: 0 auto 8px;
+  margin: 0 auto 4px;
   text-align: center;
   line-height: 1.12;
 }
 
 .digital-binder-group-title strong {
-  max-width: calc(100% - 48px);
+  max-width: calc(100% - 64px);
   background: linear-gradient(110deg, #6d465a 5%, #de587c 54%, #a34a79 100%);
   background-clip: text;
   -webkit-background-clip: text;
   color: transparent;
-  -webkit-text-stroke: 4px #fff;
+  -webkit-text-stroke: 5px #fff;
   paint-order: stroke fill;
-  filter: drop-shadow(0 3px 4px rgba(222, 88, 124, .34));
+  filter: drop-shadow(0 4px 6px rgba(222, 88, 124, .38));
   font-family: Quicksand, Outfit, "M PLUS Rounded 1c", sans-serif;
-  font-size: clamp(27px, 7vw, 38px);
+  font-size: clamp(36px, 10vw, 44px);
   font-weight: 900;
-  letter-spacing: .06em;
+  letter-spacing: 0;
   overflow-wrap: anywhere;
 }
 
 .digital-binder-group-title span {
   flex: 0 0 auto;
   color: #de587c;
-  font-size: 17px;
+  font-size: 22px;
   text-shadow: 0 2px 5px rgba(222, 88, 124, .24);
 }
 

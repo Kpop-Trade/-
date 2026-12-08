@@ -636,7 +636,7 @@ service cloud.firestore {
         function validMyCardDocument() {
           return request.resource.data.keys().hasOnly([
               'id', 'status', 'value', 'count', 'details', 'customCard',
-              'imageUrl', 'photoUrl', 'image', 'updatedAt'
+              'imageUrl', 'photoUrl', 'image', 'backImageUrl', 'updatedAt'
             ])
             && request.resource.data.keys().hasAll(['id', 'status', 'value', 'count', 'updatedAt'])
             && request.resource.data.id == cardId
@@ -656,7 +656,9 @@ service cloud.firestore {
             && (!('photoUrl' in request.resource.data)
               || (request.resource.data.photoUrl is string && request.resource.data.photoUrl.size() <= 120000))
             && (!('image' in request.resource.data)
-              || (request.resource.data.image is string && request.resource.data.image.size() <= 120000));
+              || (request.resource.data.image is string && request.resource.data.image.size() <= 120000))
+            && (!('backImageUrl' in request.resource.data)
+              || (request.resource.data.backImageUrl is string && request.resource.data.backImageUrl.size() <= 120000));
         }
 
         allow read: if (isSignedIn() && (request.auth.uid == userId || isAdmin()))
