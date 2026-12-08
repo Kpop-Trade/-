@@ -343,6 +343,7 @@
     if (!out || currentLang === "ja") return out;
     for (let i = 0; i < DEMOTE_PAIRS.length; i++) {
       const pair = DEMOTE_PAIRS[i];
+      if (pair.from === "Back" && !/^(←\s*)?Back$/.test(out.trim())) continue;
       out = replacePhrase(out, pair.from, pair.to);
     }
     return out;
