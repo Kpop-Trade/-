@@ -31,24 +31,31 @@ function forceShowSingleGuideModal() {
     element.style.setProperty("display", visible ? display : "none", "important");
   }
 
+  function resetFullSizeCameraLayout(element) {
+    if (!element) return;
+    element.style.setProperty("position", "absolute", "important");
+    element.style.setProperty("inset", "0", "important");
+    element.style.setProperty("width", "100%", "important");
+    element.style.setProperty("height", "100%", "important");
+    element.style.setProperty("max-width", "none", "important");
+    element.style.setProperty("max-height", "none", "important");
+    element.style.setProperty("object-fit", "cover", "important");
+    element.style.setProperty("transform", "none", "important");
+    element.style.setProperty("clip-path", "none", "important");
+  }
+
   function resetLiveVideoLayout(visible = true) {
     const video = document.getElementById("single-guide-vid");
     const stage = document.getElementById("single-guide-stage");
     if (!video) return;
-    ["position", "width", "height", "top", "left", "right", "bottom", "transform", "clip-path", "object-fit", "display", "visibility"]
-      .forEach((property) => video.style.removeProperty(property));
     if (stage) {
-      ["position", "display", "width", "height", "top", "left", "right", "bottom", "transform", "clip-path"]
-        .forEach((property) => stage.style.removeProperty(property));
+      resetFullSizeCameraLayout(stage);
+      stage.classList.remove("hidden");
+      stage.style.setProperty("display", "block", "important");
+      stage.style.setProperty("visibility", visible ? "visible" : "hidden", "important");
     }
+    resetFullSizeCameraLayout(video);
     video.classList.remove("hidden");
-    video.style.setProperty("position", "absolute", "important");
-    video.style.setProperty("inset", "0", "important");
-    video.style.setProperty("width", "100%", "important");
-    video.style.setProperty("height", "100%", "important");
-    video.style.setProperty("object-fit", "cover", "important");
-    video.style.setProperty("transform", "none", "important");
-    video.style.setProperty("clip-path", "none", "important");
     video.style.setProperty("display", "block", "important");
     video.style.setProperty("visibility", visible ? "visible" : "hidden", "important");
   }
@@ -77,10 +84,14 @@ function forceShowSingleGuideModal() {
     }
     const stage = document.getElementById("single-guide-stage");
     if (stage) {
+      const rect = stage.getBoundingClientRect();
+      const dpr = window.devicePixelRatio || 1;
+      const width = rect.width * dpr;
+      const height = rect.height * dpr;
       stage.querySelectorAll("canvas").forEach((canvas) => {
-        const dpr = window.devicePixelRatio || 1;
-        canvas.width = Math.max(1, Math.round(stage.clientWidth * dpr));
-        canvas.height = Math.max(1, Math.round(stage.clientHeight * dpr));
+        resetFullSizeCameraLayout(canvas);
+        canvas.width = Math.max(1, Math.round(width > 0 ? width : window.innerWidth));
+        canvas.height = Math.max(1, Math.round(height > 0 ? height : window.innerHeight));
         const context = canvas.getContext("2d");
         if (context) {
           context.setTransform(1, 0, 0, 1, 0, 0);
@@ -90,6 +101,16 @@ function forceShowSingleGuideModal() {
       });
     }
     window.__cardFrameDetector?.resetOverlay?.();
+  }
+
+  function scheduleBackSideLayoutSync() {
+    if (window.__singleGuideSide !== "back") return;
+    window.requestAnimationFrame(() => {
+      const modal = document.getElementById("single-guide-modal");
+      if (!modal || modal.classList.contains("hidden")) return;
+      resetLiveVideoLayout(true);
+      resetGuideCameraLayers();
+    });
   }
 
   function stopSingleStream() {
@@ -291,6 +312,7 @@ function forceShowSingleGuideModal() {
     const fallback = document.getElementById("single-guide-fallback");
     if (fallback) setVisible(fallback, supportsImageFallback(), "inline-flex");
     setLiveView(true);
+    scheduleBackSideLayoutSync();
     await startSingleStream();
     window.__cardFrameDetector?.startLoop?.();
   };
@@ -508,9 +530,9 @@ function forceShowSingleGuideModal() {
     if (snapButton) snapButton.disabled = false;
     clearPreview();
     hideError();
-    resetLiveVideoLayout(true);
     setLiveView(true);
     await startSingleStream();
+    scheduleBackSideLayoutSync();
     const video = document.getElementById("single-guide-vid");
     if (video?.paused) {
       try {
