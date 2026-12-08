@@ -3585,20 +3585,21 @@ window.triggerHeartPop = function(button) {
                 getDoc(doc(db, "dailyActive", key)),
                 safeCount(collection(db, "dailyActive", key, "visitors"))
               ]);
-              const docCount = daySnap && daySnap.exists() ? (Number(daySnap.data().count) || 0) : 0;
+              const dayData = daySnap && daySnap.exists() ? daySnap.data() : {};
+              const docCount = Number(dayData.count) || 0;
               // visitors 実数を正とし、ドキュメント count が遅れ/欠損していても反映する
               const count = Math.max(docCount, visitorCount);
               // count が visitors より少ない場合は管理者向けに補正書き込み（ベストエフォート）
               if (visitorCount > docCount && isAdmin()) {
                 setDoc(doc(db, "dailyActive", key), { count: visitorCount, updatedAt: serverTimestamp(), repairedAt: serverTimestamp() }, { merge: true }).catch(() => {});
               }
-              return { key, count, label: key.slice(5).replace("-", "/") };
+              return { key, count, opens: Number(dayData.nonAdminOpens) || 0, label: key.slice(5).replace("-", "/") };
             } catch (err) {
               console.warn("DAU day load:", key, err && err.message ? err.message : err);
-              return { key, count: 0, label: key.slice(5).replace("-", "/") };
+              return { key, count: 0, opens: 0, label: key.slice(5).replace("-", "/") };
             }
           };
-          const [tradesSnap, usersCountRaw, postsCount, dauSeries, dummyUserSnap] = await Promise.all([
+          const [tradesSnap, usersCountRaw, postsCount, dauSeries, dummyUserSnap, todayOpensUsersRaw] = await Promise.all([
             _safeAdminGetDocs(query(collection(db, "trades"), limit(2000))),
             safeCount(collection(db, "users")),
             safeCount(collection(db, "posts")),
@@ -3606,7 +3607,8 @@ window.triggerHeartPop = function(button) {
             getDocs(query(collection(db, "users"), where(documentId(), ">=", "dummy_"), where(documentId(), "<", "dummy_\uf8ff"))).catch((error) => {
               console.error("dummy user count failed", error);
               return { docs: [] };
-            })
+            }),
+            safeCount(query(collection(db, "dailyActive", dayKeys[dayKeys.length - 1], "visitors"), where("opensCount", ">", 0)))
           ]);
           const dummyUserDocs = (dummyUserSnap.docs || []).filter((userDoc) => String(userDoc.id).indexOf("dummy_") === 0);
           const usersCount = Math.max(0, Number(usersCountRaw || 0) - dummyUserDocs.length);
@@ -3629,23 +3631,66 @@ window.triggerHeartPop = function(button) {
           });
 
           const todayDau = dauSeries.length ? dauSeries[dauSeries.length - 1].count : 0;
+          const todayOpens = dauSeries.length ? dauSeries[dauSeries.length - 1].opens : 0;
+          const todayOpensUsers = Number(todayOpensUsersRaw) || 0;
           const last7 = dauSeries.slice(-7);
           const avg7 = last7.length ? Math.round(last7.reduce((s, x) => s + x.count, 0) / last7.length) : 0;
-          const peakDau = dauSeries.reduce((m, x) => Math.max(m, Number(x.count) || 0), 0);
-          const chartMaxDau = Math.max(1, peakDau);
+          const avg7Opens = last7.length ? last7.reduce((s, x) => s + x.opens, 0) / last7.length : 0;
+          const avgOpensPerUser = todayOpensUsers ? todayOpens / todayOpensUsers : 0;
           const chartW = 320, chartH = 140, padL = 28, padR = 8, padT = 12, padB = 28;
           const plotW = chartW - padL - padR, plotH = chartH - padT - padB;
-          const points = dauSeries.map((x, i) => {
-            const px = padL + (dauSeries.length === 1 ? plotW / 2 : (i / (dauSeries.length - 1)) * plotW);
-            const py = padT + plotH - (x.count / chartMaxDau) * plotH;
-            return { ...x, px, py };
-          });
-          const polyline = points.map((p) => p.px.toFixed(1) + "," + p.py.toFixed(1)).join(" ");
-          const areaPath = points.length
-            ? `M ${points[0].px.toFixed(1)} ${(padT + plotH).toFixed(1)} L ${points.map((p) => p.px.toFixed(1) + " " + p.py.toFixed(1)).join(" L ")} L ${points[points.length - 1].px.toFixed(1)} ${(padT + plotH).toFixed(1)} Z`
-            : "";
-          const yTicks = [0, Math.round(chartMaxDau / 2), chartMaxDau];
-          const xLabelIdx = [0, Math.floor((points.length - 1) / 2), points.length - 1].filter((v, i, a) => a.indexOf(v) === i);
+          const renderDailyActiveChart = (mode) => {
+            const field = mode === "opens" ? "opens" : "count";
+            const unit = mode === "opens" ? "回" : "人";
+            const chartValues = dauSeries.map((item) => Number(item[field]) || 0);
+            const peak = chartValues.reduce((max, value) => Math.max(max, value), 0);
+            const chartMax = Math.max(1, peak);
+            const points = dauSeries.map((item, index) => {
+              const px = padL + (dauSeries.length === 1 ? plotW / 2 : (index / (dauSeries.length - 1)) * plotW);
+              const py = padT + plotH - ((Number(item[field]) || 0) / chartMax) * plotH;
+              return { ...item, value: Number(item[field]) || 0, px, py };
+            });
+            const polyline = points.map((point) => point.px.toFixed(1) + "," + point.py.toFixed(1)).join(" ");
+            const areaPath = points.length
+              ? `M ${points[0].px.toFixed(1)} ${(padT + plotH).toFixed(1)} L ${points.map((point) => point.px.toFixed(1) + " " + point.py.toFixed(1)).join(" L ")} L ${points[points.length - 1].px.toFixed(1)} ${(padT + plotH).toFixed(1)} Z`
+              : "";
+            const yTicks = [0, Math.round(chartMax / 2), chartMax];
+            const xLabelIdx = [0, Math.floor((points.length - 1) / 2), points.length - 1].filter((value, index, list) => list.indexOf(value) === index);
+            const recentBars = last7.map((item) => {
+              const value = Number(item[field]) || 0;
+              const height = Math.max(4, Math.round((value / chartMax) * 36));
+              return `<div class="flex flex-col items-center gap-0.5" title="${item.key}: ${value}${unit}">
+                <div class="w-full flex items-end justify-center h-9">
+                  <div class="w-3/5 rounded-t ${mode === "opens" ? "bg-cyan-500/80" : "bg-indigo-500/80"}" style="height:${height}px"></div>
+                </div>
+                <div class="text-[9px] text-gray-500">${item.label.slice(3)}</div>
+                <div class="text-[9px] font-bold text-gray-700">${value}</div>
+              </div>`;
+            }).join("");
+            const color = mode === "opens" ? "#0891b2" : "#4f46e5";
+            const fillColor = mode === "opens" ? "#06b6d4" : "#6366f1";
+            return `<div class="w-full overflow-x-auto">
+                <svg viewBox="0 0 ${chartW} ${chartH}" class="w-full h-auto min-w-[280px]" role="img" aria-label="${mode === "opens" ? "アプリ起動回数" : "DAU"}の折れ線グラフ">
+                  <defs><linearGradient id="dauFill" x1="0" y1="0" x2="0" y2="1">
+                    <stop offset="0%" stop-color="${fillColor}" stop-opacity="0.35"/>
+                    <stop offset="100%" stop-color="${fillColor}" stop-opacity="0.02"/>
+                  </linearGradient></defs>
+                  ${yTicks.map((tick) => {
+                    const y = padT + plotH - (tick / chartMax) * plotH;
+                    return `<line x1="${padL}" y1="${y}" x2="${chartW - padR}" y2="${y}" stroke="#e5e7eb" stroke-width="1"/>
+                      <text x="${padL - 4}" y="${y + 3}" text-anchor="end" font-size="9" fill="#9ca3af">${tick}</text>`;
+                  }).join("")}
+                  ${areaPath ? `<path d="${areaPath}" fill="url(#dauFill)"/>` : ""}
+                  ${polyline ? `<polyline fill="none" stroke="${color}" stroke-width="2.5" stroke-linejoin="round" stroke-linecap="round" points="${polyline}"/>` : ""}
+                  ${points.map((point) => `<circle cx="${point.px}" cy="${point.py}" r="2.5" fill="${color}"><title>${point.key}: ${point.value}${unit}</title></circle>`).join("")}
+                  ${xLabelIdx.map((index) => {
+                    const point = points[index];
+                    return point ? `<text x="${point.px}" y="${chartH - 8}" text-anchor="middle" font-size="9" fill="#6b7280">${point.label}</text>` : "";
+                  }).join("")}
+                </svg>
+              </div>
+              <div class="mt-2 grid grid-cols-7 gap-1">${recentBars}</div>`;
+          };
 
           el.innerHTML = `
             <div class="grid grid-cols-2 gap-3">
@@ -3653,6 +3698,8 @@ window.triggerHeartPop = function(button) {
                 <div class="text-[10px] opacity-80 font-medium">今日のアクティブ（DAU）</div>
                 <div class="text-2xl font-bold">${todayDau.toLocaleString()} 人</div>
                 <div class="text-[10px] opacity-80 mt-1">直近7日平均 ${avg7.toLocaleString()} 人</div>
+                <div class="mt-2 border-t border-white/30 pt-2 text-xs font-semibold">今日のアプリ起動（運営除く）：${todayOpens.toLocaleString()} 回</div>
+                <div class="text-[10px] opacity-80">1人平均 ${avgOpensPerUser.toFixed(1)} 回 · 直近7日平均 ${avg7Opens.toFixed(1)} 回</div>
               </div>
               <div class="bg-gradient-to-br from-purple-500 to-purple-600 rounded-xl p-4 text-white shadow-md">
                 <div class="text-[10px] opacity-80 font-medium">総ユーザー数</div>
@@ -3679,50 +3726,37 @@ window.triggerHeartPop = function(button) {
               <div class="flex items-center justify-between mb-2">
                 <div>
                   <div class="text-xs font-bold text-gray-800">日次アクティブユーザー（直近30日）</div>
-                  <div class="text-[10px] text-gray-500">タイムゾーン: Asia/Tokyo · ログイン日ごとに1カウント</div>
+                  <div class="text-[10px] text-gray-500">タイムゾーン: Asia/Tokyo</div>
+                  <div class="mt-1 inline-flex rounded-lg bg-gray-100 p-0.5" role="group" aria-label="日次グラフの表示切替">
+                    <button type="button" data-dau-mode="people" aria-pressed="true" class="rounded-md bg-white px-2 py-1 text-[10px] font-semibold text-indigo-700 shadow">人数</button>
+                    <button type="button" data-dau-mode="opens" aria-pressed="false" class="rounded-md px-2 py-1 text-[10px] font-semibold text-gray-500">起動回数</button>
+                  </div>
                 </div>
                 <div class="text-right">
                   <div class="text-[10px] text-gray-500">ピーク</div>
-                  <div class="text-sm font-bold text-indigo-700">${peakDau.toLocaleString()} 人</div>
+                  <div id="daily-active-peak" class="text-sm font-bold text-indigo-700">${Math.max(0, ...dauSeries.map((item) => item.count)).toLocaleString()} 人</div>
                 </div>
               </div>
-              <div class="w-full overflow-x-auto">
-                <svg viewBox="0 0 ${chartW} ${chartH}" class="w-full h-auto min-w-[280px]" role="img" aria-label="DAU折れ線グラフ">
-                  <defs>
-                    <linearGradient id="dauFill" x1="0" y1="0" x2="0" y2="1">
-                      <stop offset="0%" stop-color="#6366f1" stop-opacity="0.35"/>
-                      <stop offset="100%" stop-color="#6366f1" stop-opacity="0.02"/>
-                    </linearGradient>
-                  </defs>
-                  ${yTicks.map((t) => {
-                    const y = padT + plotH - (t / chartMaxDau) * plotH;
-                    return `<line x1="${padL}" y1="${y}" x2="${chartW - padR}" y2="${y}" stroke="#e5e7eb" stroke-width="1"/>
-                      <text x="${padL - 4}" y="${y + 3}" text-anchor="end" font-size="9" fill="#9ca3af">${t}</text>`;
-                  }).join("")}
-                  ${areaPath ? `<path d="${areaPath}" fill="url(#dauFill)"/>` : ""}
-                  ${polyline ? `<polyline fill="none" stroke="#4f46e5" stroke-width="2.5" stroke-linejoin="round" stroke-linecap="round" points="${polyline}"/>` : ""}
-                  ${points.map((p) => `<circle cx="${p.px}" cy="${p.py}" r="2.5" fill="#4f46e5"><title>${p.key}: ${p.count}人</title></circle>`).join("")}
-                  ${xLabelIdx.map((i) => {
-                    const p = points[i];
-                    if (!p) return "";
-                    return `<text x="${p.px}" y="${chartH - 8}" text-anchor="middle" font-size="9" fill="#6b7280">${p.label}</text>`;
-                  }).join("")}
-                </svg>
-              </div>
-              <div class="mt-2 grid grid-cols-7 gap-1">
-                ${last7.map((x) => {
-                  const h = Math.max(4, Math.round((x.count / chartMaxDau) * 36));
-                  return `<div class="flex flex-col items-center gap-0.5" title="${x.key}: ${x.count}人">
-                    <div class="w-full flex items-end justify-center h-9">
-                      <div class="w-3/5 rounded-t bg-indigo-500/80" style="height:${h}px"></div>
-                    </div>
-                    <div class="text-[9px] text-gray-500">${x.label.slice(3)}</div>
-                    <div class="text-[9px] font-bold text-gray-700">${x.count}</div>
-                  </div>`;
-                }).join("")}
-              </div>
-              <p class="text-[10px] text-gray-400 mt-2 leading-relaxed">※ Asia/Tokyo の日付で、ログイン済みユーザーがアプリを開いた日に1回カウントします。表示は訪問者サブコレクション実数を優先します。</p>
+              <div id="daily-active-chart">${renderDailyActiveChart("people")}</div>
+              <p class="text-[10px] text-gray-400 mt-2 leading-relaxed">※ Asia/Tokyo の日付で、ログイン済み一般ユーザーの起動を30分ごとに記録します。人数は日ごとのユニーク訪問者数です。</p>
             </div>`;
+          const peakEl = el.querySelector("#daily-active-peak");
+          const chartEl = el.querySelector("#daily-active-chart");
+          el.querySelectorAll("[data-dau-mode]").forEach((button) => {
+            button.addEventListener("click", () => {
+              const mode = button.dataset.dauMode === "opens" ? "opens" : "people";
+              const field = mode === "opens" ? "opens" : "count";
+              const peak = dauSeries.reduce((max, item) => Math.max(max, Number(item[field]) || 0), 0);
+              peakEl.textContent = peak.toLocaleString() + (mode === "opens" ? " 回" : " 人");
+              peakEl.className = "text-sm font-bold " + (mode === "opens" ? "text-cyan-700" : "text-indigo-700");
+              chartEl.innerHTML = renderDailyActiveChart(mode);
+              el.querySelectorAll("[data-dau-mode]").forEach((toggle) => {
+                const active = toggle === button;
+                toggle.setAttribute("aria-pressed", String(active));
+                toggle.className = "rounded-md px-2 py-1 text-[10px] font-semibold " + (active ? "bg-white shadow " + (mode === "opens" ? "text-cyan-700" : "text-indigo-700") : "text-gray-500");
+              });
+            });
+          });
           return;
         }
 
@@ -6102,27 +6136,55 @@ window.login = function() { if (typeof window.loginWithGoogle === "function") re
       }
       return keys;
     }
-    async function recordDailyActiveUser(force) {
+    async function recordDailyActiveUser(force, countSession = true) {
       if (!currentUser) return;
       const day = tokyoDateKey();
       const localKey = "illit_dau_" + currentUser.uid + "_" + day;
-      if (!force && localStorage.getItem(localKey) === "1") return;
+      const sessionKey = "illit_open_" + currentUser.uid;
+      const isNonAdmin = !ADMIN_UIDS.includes(currentUser.uid) && !isAdmin();
+      let shouldRecordSession = false;
+      try {
+        const lastSessionAt = Number(localStorage.getItem(sessionKey)) || 0;
+        shouldRecordSession = countSession && isNonAdmin && Date.now() - lastSessionAt >= 1800000;
+      } catch (e) {
+        console.warn("App open session storage:", e?.message || e);
+      }
+      try {
+        if (!force && localStorage.getItem(localKey) === "1" && !shouldRecordSession) return;
+      } catch (e) {
+        console.warn("DAU local storage:", e?.message || e);
+      }
       try {
         const visitorRef = doc(db, "dailyActive", day, "visitors", currentUser.uid);
         const dayRef = doc(db, "dailyActive", day);
-        // visitor の有無だけ読み、日次 count は increment(1) で競合に強くする。
         let recorded = false;
         await runTransaction(db, async (tx) => {
           const visitorSnap = await tx.get(visitorRef);
-          if (visitorSnap.exists()) {
-            recorded = false;
-            return;
+          const dayUpdate = { updatedAt: serverTimestamp() };
+          if (!visitorSnap.exists()) {
+            dayUpdate.count = increment(1);
+            recorded = true;
           }
-          tx.set(visitorRef, { at: serverTimestamp(), uid: currentUser.uid });
-          tx.set(dayRef, { count: increment(1), updatedAt: serverTimestamp() }, { merge: true });
-          recorded = true;
+          if (shouldRecordSession) {
+            dayUpdate.nonAdminOpens = increment(1);
+            tx.set(visitorRef, {
+              at: serverTimestamp(),
+              uid: currentUser.uid,
+              opensCount: increment(1)
+            }, { merge: true });
+          } else if (!visitorSnap.exists()) {
+            tx.set(visitorRef, { at: serverTimestamp(), uid: currentUser.uid });
+          }
+          if (!visitorSnap.exists() || shouldRecordSession) {
+            tx.set(dayRef, dayUpdate, { merge: true });
+          }
         });
-        localStorage.setItem(localKey, "1");
+        try {
+          localStorage.setItem(localKey, "1");
+          if (shouldRecordSession) localStorage.setItem(sessionKey, String(Date.now()));
+        } catch (e) {
+          console.warn("DAU local storage:", e?.message || e);
+        }
         if (recorded || force) {
           saveUserData({ lastLoginAt: serverTimestamp() }).catch(() => {});
         }
@@ -6137,11 +6199,11 @@ window.login = function() { if (typeof window.loginWithGoogle === "function") re
     // 日付跨ぎ・タブ復帰でも DAU を拾う
     document.addEventListener("visibilitychange", () => {
       if (document.visibilityState === "visible" && currentUser) {
-        recordDailyActiveUser().catch(() => {});
+        recordDailyActiveUser(false, true).catch(() => {});
       }
     });
     window.addEventListener("focus", () => {
-      if (currentUser) recordDailyActiveUser().catch(() => {});
+      if (currentUser) recordDailyActiveUser(false, false).catch(() => {});
     });
 
     onAuthStateChanged(auth, (user) => {
@@ -6202,7 +6264,7 @@ window.login = function() { if (typeof window.loginWithGoogle === "function") re
             maybeShowPushPrompt();
           }
         }, 350);
-        recordDailyActiveUser().catch(() => {});
+        recordDailyActiveUser(false, true).catch(() => {});
         // Auto-GO プールを先読み（開いたときの待ちを減らす）
         setTimeout(function() {
           if (typeof window.__loadAutoGoPools === "function") {

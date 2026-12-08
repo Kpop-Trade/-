@@ -1657,19 +1657,45 @@ service cloud.firestore {
       allow create: if isAdmin() || (
         isSignedIn()
         && isDailyActiveDayId(dayId)
-        && !exists(/databases/$(database)/documents/dailyActive/$(dayId)/visitors/$(request.auth.uid))
-        && existsAfter(/databases/$(database)/documents/dailyActive/$(dayId)/visitors/$(request.auth.uid))
-        && request.resource.data.keys().hasOnly(["count", "updatedAt"])
-        && request.resource.data.count == 1
+        && request.resource.data.keys().hasOnly(["count", "nonAdminOpens", "updatedAt"])
+        && request.resource.data.updatedAt is timestamp
+        && (
+          (
+            !exists(/databases/$(database)/documents/dailyActive/$(dayId)/visitors/$(request.auth.uid))
+            && existsAfter(/databases/$(database)/documents/dailyActive/$(dayId)/visitors/$(request.auth.uid))
+            && request.resource.data.count == 1
+            && (!request.resource.data.keys().hasAny(["nonAdminOpens"]) || request.resource.data.nonAdminOpens == 1)
+          )
+          || (
+            request.resource.data.keys().hasAll(["nonAdminOpens"])
+            && !request.resource.data.keys().hasAny(["count"])
+            && request.resource.data.nonAdminOpens == 1
+          )
+        )
       );
 
       allow update: if isAdmin() || (
         isSignedIn()
         && isDailyActiveDayId(dayId)
-        && !exists(/databases/$(database)/documents/dailyActive/$(dayId)/visitors/$(request.auth.uid))
-        && existsAfter(/databases/$(database)/documents/dailyActive/$(dayId)/visitors/$(request.auth.uid))
-        && request.resource.data.diff(resource.data).affectedKeys().hasOnly(["count", "updatedAt"])
-        && request.resource.data.count == resource.data.get("count", 0) + 1
+        && request.resource.data.updatedAt is timestamp
+        && request.resource.data.diff(resource.data).affectedKeys().hasOnly(["count", "nonAdminOpens", "updatedAt"])
+        && (
+          (
+            request.resource.data.diff(resource.data).affectedKeys().hasAny(["count"])
+            && !exists(/databases/$(database)/documents/dailyActive/$(dayId)/visitors/$(request.auth.uid))
+            && existsAfter(/databases/$(database)/documents/dailyActive/$(dayId)/visitors/$(request.auth.uid))
+            && request.resource.data.count == resource.data.get("count", 0) + 1
+            && (
+              !request.resource.data.diff(resource.data).affectedKeys().hasAny(["nonAdminOpens"])
+              || request.resource.data.nonAdminOpens == resource.data.get("nonAdminOpens", 0) + 1
+            )
+          )
+          || (
+            !request.resource.data.diff(resource.data).affectedKeys().hasAny(["count"])
+            && request.resource.data.diff(resource.data).affectedKeys().hasAny(["nonAdminOpens"])
+            && request.resource.data.nonAdminOpens == resource.data.get("nonAdminOpens", 0) + 1
+          )
+        )
       );
 
       allow delete: if isAdmin();
@@ -1679,10 +1705,17 @@ service cloud.firestore {
         allow create: if isSignedIn()
           && request.auth.uid == uid
           && isDailyActiveDayId(dayId)
-          && request.resource.data.keys().hasOnly(["at", "uid"])
+          && request.resource.data.keys().hasOnly(["at", "uid", "opensCount"])
           && request.resource.data.uid == request.auth.uid
+          && request.resource.data.at is timestamp
+          && (!request.resource.data.keys().hasAny(["opensCount"]) || request.resource.data.opensCount == 1);
+        allow update: if isSignedIn()
+          && request.auth.uid == uid
+          && isDailyActiveDayId(dayId)
+          && request.resource.data.diff(resource.data).affectedKeys().hasOnly(["at", "opensCount"])
+          && request.resource.data.opensCount == resource.data.get("opensCount", 0) + 1
           && request.resource.data.at is timestamp;
-        allow update, delete: if isAdmin();
+        allow delete: if isAdmin();
       }
     }
 
