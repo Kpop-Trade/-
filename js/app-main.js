@@ -10777,17 +10777,35 @@ window.renderHomeThemeSections = function(entries, cardHtmlById) {
         grid.innerHTML = `<p class="col-span-3 py-10 text-center text-xs text-gray-500">所持登録されたトレカはまだありません</p>`;
         return;
       }
-      grid.innerHTML = cards.map((item) => {
+      if (grid.dataset.detailTapBound !== "true") {
+        grid.addEventListener("click", (event) => {
+          const target = event.target instanceof Element
+            ? event.target.closest("[data-profile-owned-card-index]")
+            : null;
+          if (!target || !grid.contains(target)) return;
+          const activeState = window._publicProfileState;
+          const item = activeState?.ownedCards?.[Number(target.dataset.profileOwnedCardIndex)];
+          if (!item) return;
+          event.preventDefault();
+          window.openCardDetailModal?.(item.id, {
+            profileCard: item,
+            readOnly: !activeState.isSelf,
+            ownerUid: activeState.userId
+          });
+        });
+        grid.dataset.detailTapBound = "true";
+      }
+      grid.innerHTML = cards.map((item, index) => {
         const photo = resolvePhotocardImageUrl(item) || resolveOwnedCardDisplayPhoto(item.photoUrl, (typeof getCardPhoto === "function" && getCardPhoto(item.id)) || "");
         const thumb = photo
           ? `<img src="${escapeHtml(photo)}" alt="" class="aspect-[3/4] w-full rounded-lg object-cover bg-gray-100" loading="lazy" decoding="async" onerror="window.handleCardPhotoError && window.handleCardPhotoError(this)">`
           : `<div class="flex aspect-[3/4] w-full items-center justify-center rounded-lg bg-gray-100 text-2xl">🃏</div>`;
         const statusLabel = item.status === "trade" ? "譲可" : "所持";
-        return `<article class="min-w-0">
+        return `<button type="button" data-profile-owned-card-index="${index}" aria-label="${escapeHtml(item.name || "トレカ")}の詳細を開く" class="min-w-0 w-full text-left active:scale-[.98] transition">
           ${thumb}
           <div class="mt-1 truncate text-[11px] font-bold text-gray-900">${escapeHtml(item.name || "トレカ")}</div>
           <div class="truncate text-[10px] text-gray-500">${escapeHtml([item.member, item.albumName].filter(Boolean).join(" · ") || statusLabel)}</div>
-        </article>`;
+        </button>`;
       }).join("");
     };
 
@@ -10928,7 +10946,8 @@ window.renderHomeThemeSections = function(entries, cardHtmlById) {
                 const photo = coercePhotocardUrl(card.imageUrl || card.photoUrl || card.image || "");
                 return {
                   ...custom,
-                  id: String(card.id || cardDoc.id),
+                  id: String(card.catalogId || card.id || cardDoc.id),
+                  catalogId: String(card.catalogId || card.id || cardDoc.id),
                   name: String(detail.name || custom.name || card.name || "トレカ"),
                   member: String(detail.member || custom.member || card.member || ""),
                   albumId: String(detail.albumId || custom.albumId || card.albumId || ""),
@@ -10938,7 +10957,8 @@ window.renderHomeThemeSections = function(entries, cardHtmlById) {
                   imageUrl: photo,
                   photoUrl: photo,
                   image: photo,
-                  group: String(detail.kpopGroup || custom.kpopGroup || card.group || "ILLIT")
+                  backImageUrl: coercePhotocardUrl(detail.backImageUrl || custom.backImageUrl || card.backImageUrl || ""),
+                  group: String(detail.kpopGroup || custom.kpopGroup || card.kpopGroup || card.group || card.groupName || "ILLIT")
                 };
               });
             } catch (error) {
@@ -23622,13 +23642,22 @@ window.buildAndDownloadCardPackZip = async function() {
     }
     window.renderMyCardsList = renderMyCardsList;
 
+    let detailProfileContext = null;
     window.openMyCard3DView = function(cardId) {
       const id = String(cardId || detailCardId || "");
       const found = id ? findCardById(id) : null;
-      if (!found || typeof window.openCard3DView !== "function") return;
-      const { card, album } = found;
-      const details = (userData.myCardDetails || {})[card.id] || {};
-      const st = getCardStatus(card.id);
+      const profileContext = detailProfileContext?.card && String(detailProfileContext.card.id) === id
+        ? detailProfileContext
+        : null;
+      if ((!found && !profileContext) || typeof window.openCard3DView !== "function") return;
+      const card = profileContext
+        ? { ...(found?.card || {}), ...profileContext.card, id }
+        : found.card;
+      const album = profileContext?.card.albumName
+        ? { ...(found?.album || {}), id: profileContext.card.albumId || found?.album?.id || "", name: profileContext.card.albumName }
+        : found?.album || albumMetaForId(card.albumId, card.albumName || "登録カード");
+      const details = profileContext?.readOnly ? {} : (userData.myCardDetails || {})[card.id] || {};
+      const st = profileContext?.readOnly ? (profileContext.card.status || "owned") : getCardStatus(card.id);
       const statusLabel = { owned: "所持", none: "未所持", want: "欲しい", trade: "譲" }[st] || "";
       const owner = typeof isUserRegisteredCard === "function" && isUserRegisteredCard(card) && typeof getCardOwnerMeta === "function"
         ? getCardOwnerMeta(card)
@@ -23638,9 +23667,9 @@ window.buildAndDownloadCardPackZip = async function() {
       const memberRaw = String(card.member || "").split(/[ (]/)[0];
       const member = window.normalizeKpopMember?.(card.kpopGroup || "ILLIT", memberRaw) || memberRaw;
       window.openCard3DView({
-        frontImage: (typeof getCardPhoto === "function" && getCardPhoto(card.id)) || "",
-        backImage: details.backImageUrl || card.backImageUrl || card.backImage || card.backPhoto || "",
-        group: window.normalizeKpopGroup?.(card.kpopGroup) || card.kpopGroup || "ILLIT",
+        frontImage: profileContext?.photoUrl || resolvePhotocardImageUrl(profileContext?.card || "") || (typeof getCardPhoto === "function" && getCardPhoto(card.id)) || "",
+        backImage: profileContext?.card.backImageUrl || details.backImageUrl || card.backImageUrl || card.backImage || card.backPhoto || "",
+        group: window.normalizeKpopGroup?.(card.kpopGroup || card.group) || card.kpopGroup || card.group || "ILLIT",
         member,
         album: album?.name || card.albumName || "",
         title: details.name || card.name || "トレカ",
@@ -23650,10 +23679,29 @@ window.buildAndDownloadCardPackZip = async function() {
       });
     };
 
-    window.openCardDetailModal = function(cardId) {
+    window.openCardDetailModal = function(cardId, options = {}) {
       if (cardId == null || String(cardId) === "") return;
+      options = options && typeof options === "object" ? options : {};
       const normalizedId = String(cardId);
-      if (!findCardById(normalizedId)) return;
+      const found = findCardById(normalizedId);
+      const profileCard = options.profileCard && String(options.profileCard.id) === normalizedId
+        ? options.profileCard
+        : null;
+      if (!found && !profileCard) return;
+      detailProfileContext = profileCard ? {
+        card: {
+          ...profileCard,
+          id: normalizedId,
+          kpopGroup: profileCard.kpopGroup || profileCard.group || "",
+          albumName: profileCard.albumName || "",
+          imageUrl: profileCard.imageUrl || profileCard.photoUrl || profileCard.image || "",
+          backImageUrl: profileCard.backImageUrl || ""
+        },
+        photoUrl: resolvePhotocardImageUrl(profileCard) || profileCard.photoUrl || profileCard.imageUrl || profileCard.image || "",
+        readOnly: options.readOnly === true
+          || (!!options.ownerUid && String(options.ownerUid) !== String(currentUser?.uid || "")),
+        ownerUid: String(options.ownerUid || "")
+      } : null;
       let modal = document.getElementById("card-detail-modal");
       if (!modal) {
         modal = document.createElement("div");
@@ -23669,6 +23717,8 @@ window.buildAndDownloadCardPackZip = async function() {
         });
       }
       if (modal.parentElement !== document.body) document.body.appendChild(modal);
+      const modalTitle = modal.querySelector(".card-detail-dialog-header h3");
+      if (modalTitle) modalTitle.textContent = detailProfileContext?.readOnly ? "トレカ詳細" : "Myトレカ詳細";
       modal.classList.remove("hidden");
       modal.style.setProperty("position", "fixed", "important");
       modal.style.setProperty("inset", "0", "important");
@@ -23690,6 +23740,7 @@ window.buildAndDownloadCardPackZip = async function() {
 
     window.closeCardDetailModal = function() {
       detailCardId = null;
+      detailProfileContext = null;
       detailEditing = false;
       detailFrontImageDraft = undefined;
       detailBackImageDraft = undefined;
@@ -23713,18 +23764,25 @@ window.buildAndDownloadCardPackZip = async function() {
     function renderCardDetailModal() {
       if (!detailCardId) return;
       const found = findCardById(detailCardId);
+      const profileCard = detailProfileContext?.card && String(detailProfileContext.card.id) === String(detailCardId)
+        ? detailProfileContext.card
+        : null;
       const bodyEl = document.getElementById("card-detail-body");
-      if (!found || !bodyEl) return;
+      if ((!found && !profileCard) || !bodyEl) return;
 
-      const { card, album } = found;
-      const st = getCardStatus(card.id);
-      const count = getCardCount(card.id);
+      const card = profileCard ? { ...(found?.card || {}), ...profileCard } : found.card;
+      const album = profileCard?.albumName
+        ? { ...(found?.album || {}), id: profileCard.albumId || found?.album?.id || "", name: profileCard.albumName }
+        : found?.album || albumMetaForId(card.albumId, card.albumName || "登録カード");
+      const readOnly = detailProfileContext?.readOnly === true;
+      const st = readOnly ? (card.status || "owned") : getCardStatus(card.id);
+      const count = readOnly ? (Number(card.count) || 1) : getCardCount(card.id);
       const isCustom = !!card.custom;
-      const photo = getCardPhoto(card.id);
+      const photo = (readOnly ? detailProfileContext?.photoUrl : "") || getCardPhoto(card.id) || "";
       const watching = !!(userData.cardWatch || {})[card.id];
-      const details = (userData.myCardDetails || {})[card.id] || {};
-      const backPhoto = coercePhotocardUrl(details.backImageUrl || "");
-      const canAddBackPhoto = !!currentUser && (userData.myCards?.[card.id] != null || isOwnRegisteredCard(card));
+      const details = readOnly ? {} : (userData.myCardDetails || {})[card.id] || {};
+      const backPhoto = coercePhotocardUrl((readOnly ? card.backImageUrl : details.backImageUrl) || card.backImageUrl || card.backImage || card.backPhoto || "");
+      const canAddBackPhoto = !readOnly && !!currentUser && (userData.myCards?.[card.id] != null || isOwnRegisteredCard(card));
       const displayName = details.name || card.name || "";
       const rarity = details.rarity || card.rarity || card.rare || card.cardRarity || "未登録";
       const registeredDate = details.registeredAt || card.registeredAt || card.createdAt || "";
@@ -23750,7 +23808,7 @@ window.buildAndDownloadCardPackZip = async function() {
         ? `<img src="${escapeHtml(backImage)}" alt="${escapeHtml(displayName)} 裏面" loading="eager" decoding="async">`
         : `<div class="binder-card-back-design"><span>MYBIAS</span><strong>OFFICIAL<br>CARD</strong><small>COLLECT · CONNECT</small></div>`;
       const bigImg = `<div class="binder-detail-flip-scene mx-auto${cardDetailFlipped ? " is-flipped" : ""}" id="binder-flip-scene">
-        <button type="button" class="binder-detail-flip-card binder-holo" id="binder-holo-card" onclick="window.toggleCardDetailFlip(event)" aria-label="カードを裏返す">
+        <button type="button" class="binder-detail-flip-card binder-holo" id="binder-holo-card" onclick="window.openMyCard3DView && window.openMyCard3DView('${escapeHtml(String(card.id))}')" aria-label="カードを空中3Dで見る">
           <span class="binder-detail-flip-face binder-detail-flip-front">${frontFace}<span class="binder-holo-sheen" aria-hidden="true"></span></span>
           <span class="binder-detail-flip-face binder-detail-flip-back">${backFace}<span class="binder-holo-sheen" aria-hidden="true"></span></span>
         </button>
@@ -23835,6 +23893,13 @@ window.buildAndDownloadCardPackZip = async function() {
             </div>
           `}
 
+          ${readOnly ? `
+          <div class="space-y-1.5">
+            <div class="text-[11px] font-bold text-gray-600 px-0.5">公開中のステータス</div>
+            <div class="rounded-xl border border-gray-200 bg-white/70 px-3 py-2.5 text-xs text-gray-700">${st === "trade" ? "譲渡可能" : "所持"}</div>
+            ${currentUser && findCardById(card.id) ? `<button type="button" onclick="window.setCardStatusFromDetail && window.setCardStatusFromDetail('${escapeHtml(card.id)}', 'want')" class="w-full py-2.5 rounded-xl bg-pink-50 text-pink-700 border border-pink-200 font-bold text-xs">${getCardStatus(card.id) === "want" ? "♥ 欲しいリストに登録済み" : "♥ 欲しいリストに追加"}</button>` : ""}
+          </div>
+          ` : `
           <div class="space-y-1.5">
             <div class="text-[11px] font-bold text-gray-600 px-0.5">所持ステータス</div>
             <div class="flex gap-1.5">
@@ -23861,8 +23926,9 @@ window.buildAndDownloadCardPackZip = async function() {
           }">
             <span>${watching ? "🔔 出品通知 ON（出品されたら通知）" : "🔕 出品されたら通知を受け取る"}</span>
           </button>
+          `}
 
-          ${detailEditing ? "" : `
+          ${detailEditing || readOnly ? "" : `
             ${isTemplatePlaceholderCard(card) ? `
               <button type="button" onclick="window.openAddCustomCardForTemplateUpgrade && window.openAddCustomCardForTemplateUpgrade('${escapeHtml(String(card.id))}')" class="w-full py-2.5 rounded-xl bg-pink-50 text-pink-800 border border-pink-200 font-bold text-xs hover:bg-pink-100 transition">
                 📸 実物写真に更新
