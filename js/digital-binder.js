@@ -2831,36 +2831,36 @@
     bottom = Math.max(bottom, topPad + 98 + 8);
 
     // Right-top album jacket
-    const jacketSize = 226;
+    const jacketSize = 320;
     const showJacket = binderShouldShowJacket();
     let jacketImage = null;
     if (showJacket) {
       jacketImage = await loadJacketImageForExport(binderJacketUrl());
     }
     const jacketX = jacketImage ? right - jacketSize : right;
-    const leftMaxWidth = jacketImage ? Math.max(280, jacketX - left - 28) : width - left * 2;
+    const leftMaxWidth = jacketImage ? Math.max(0, jacketX - left - 32) : width - left * 2;
 
     if (jacketImage) {
       try {
         const jacketY = topPad;
         context.save();
         context.shadowColor = "rgba(42, 36, 48, 0.24)";
-        context.shadowBlur = 28;
-        context.shadowOffsetY = 12;
-        drawRoundedRect(context, jacketX, jacketY, jacketSize, jacketSize, 26);
+        context.shadowBlur = 36;
+        context.shadowOffsetY = 14;
+        drawRoundedRect(context, jacketX, jacketY, jacketSize, jacketSize, 32);
         context.fillStyle = "#ffffff";
         context.fill();
         context.restore();
         context.save();
-        drawRoundedRect(context, jacketX + 6, jacketY + 6, jacketSize - 12, jacketSize - 12, 20);
+        drawRoundedRect(context, jacketX + 8, jacketY + 8, jacketSize - 16, jacketSize - 16, 24);
         context.clip();
-        context.drawImage(jacketImage, jacketX + 6, jacketY + 6, jacketSize - 12, jacketSize - 12);
+        context.drawImage(jacketImage, jacketX + 8, jacketY + 8, jacketSize - 16, jacketSize - 16);
         context.restore();
-        drawRoundedRect(context, jacketX, jacketY, jacketSize, jacketSize, 26);
+        drawRoundedRect(context, jacketX, jacketY, jacketSize, jacketSize, 32);
         context.strokeStyle = "#ffffff";
-        context.lineWidth = 5;
+        context.lineWidth = 7;
         context.stroke();
-        bottom = Math.max(bottom, jacketY + jacketSize);
+        bottom = Math.max(bottom, jacketY + jacketSize + 40);
       } catch (error) {
         console.warn("Export jacket draw skipped:", error);
       }
