@@ -8,6 +8,27 @@
     "好きな気持ちがパワーになる日。素敵な出会いがありますように。",
     "今日は直感が冴える日。ピンときたカードを大切に！"
   ];
+  const REVEAL_FX_CONFIG = Object.freeze({
+    swipeThreshold: 0.985,
+    resistanceRarities: ["SR", "SSR", "UR"],
+    resistanceAttempts: 1,
+    promotionChance: 0.35,
+    minimumSwipe: 8,
+    timing: {
+      N: 520, R: 700, SR: 1150, SSR: 1450, UR: 1800,
+      cutIn: 880, tear: 550, resistance: 620, float: 3200, heartbeat: 750, holo: 2500
+    },
+    palette: {
+      N: { accent: "#f4fbff", glow: "rgba(255,255,255,.55)", strength: 0.3 },
+      R: { accent: "#4bc8f3", glow: "rgba(95,222,255,.68)", strength: 0.48 },
+      SR: { accent: "#cb73ff", glow: "rgba(237,111,255,.78)", strength: 0.66 },
+      SSR: { accent: "#ffd05a", glow: "rgba(255,185,43,.9)", strength: 0.82 },
+      UR: { accent: "#f581ff", glow: "rgba(255,255,255,.98)", strength: 1 }
+    },
+    particles: { max: 180, dragCount: 3, burstCount: 54, gravity: 0.035 },
+    audio: { tearBaseHz: 120, tearHzPerSpeed: 2.2, heartbeatHz: 48 },
+    vibration: { teaser: [45, 25, 65, 35, 90], resistance: [32, 24, 42], SR: [55, 35, 85], SSR: [80, 35, 120, 35, 170], UR: [110, 40, 170, 45, 240] }
+  });
   let uid = "";
   let api = null;
   let state = null;
@@ -15,8 +36,21 @@
   let requestId = 0;
   let opening = false;
   let pointerStartX = null;
+  let tearProgress = 0;
+  let tearResistanceUsed = 0;
+  let resistanceCooling = false;
+  let tearCompleting = false;
   let previewRarity = "";
   let previewPromoted = false;
+  let fxCanvas = null;
+  let fxContext = null;
+  let fxFrame = 0;
+  let fxParticles = [];
+  let tearLine = null;
+  let audioContext = null;
+  let audioMuted = false;
+  let lastTearSoundAt = 0;
+  let fxListenersBound = false;
 
   function escapeHtml(value) {
     return String(value == null ? "" : value).replace(/[&<>"']/g, (char) => ({
@@ -49,6 +83,7 @@
       todayPromoted: state.todayPromoted,
       pendingRarity: state.pendingRarity,
       pendingPromoted: state.pendingPromoted,
+      cardFallbackImageUrl: state.cardFallbackImageUrl,
       claimed: state.claimed,
       dismissedDate: cache?.dismissedDate || ""
     };
@@ -76,7 +111,10 @@
       todayPoints: Math.max(0, Number(data.todayPoints) || 0),
       todayPromoted: data.todayPromoted === true,
       pendingRarity: ["N", "R", "SR", "SSR", "UR"].includes(data.pendingRarity) ? data.pendingRarity : "",
-      pendingPromoted: data.pendingPromoted === true
+      pendingPromoted: data.pendingPromoted === true,
+      cardFallbackImageUrl: /^https:\/\/[^\s"'<>]+$/i.test(String(data.cardFallbackImageUrl || ""))
+        ? String(data.cardFallbackImageUrl).slice(0, 2048)
+        : ""
     };
   }
 
@@ -168,7 +206,8 @@
         .dg-pack-stage.dg-reveal-sr:after,.dg-pack-stage.dg-reveal-ssr:after,.dg-pack-stage.dg-reveal-ur:after{content:"";position:absolute;inset:12%;border:5px solid #ed89ff;border-radius:50%;box-shadow:0 0 25px #ff8be9,0 0 75px #9b64ff;animation:dg-shockwave 1.1s ease-out forwards;pointer-events:none}
         .dg-pack-stage.dg-reveal-ssr:after{border-color:#ffe28a;box-shadow:0 0 30px #ffc93f,0 0 90px #ff8a28}
         .dg-pack-stage.dg-reveal-ur:after{border-color:#fff;box-shadow:0 0 30px #fff,0 0 100px #d45dff,0 0 140px #62efff}
-        .dg-pack-stage.dg-reveal-ssr,.dg-pack-stage.dg-reveal-ur{animation:dg-stage-flash .5s ease-out}
+        .dg-pack-stage.dg-reveal-n,.dg-pack-stage.dg-reveal-r,.dg-pack-stage.dg-reveal-sr,.dg-pack-stage.dg-reveal-ssr,.dg-pack-stage.dg-reveal-ur{animation-duration:var(--dg-reveal-duration,.9s)}
+        .dg-pack-stage.dg-reveal-ssr,.dg-pack-stage.dg-reveal-ur{animation:dg-stage-flash var(--dg-reveal-duration,.9s) ease-out}
         .dg-modal.dg-screen-shake{animation:dg-screen-shake .42s ease-in-out}
         .dg-cutscene{position:fixed;inset:0;z-index:30;display:grid;place-items:center;overflow:hidden;pointer-events:none;animation:dg-cutin .72s cubic-bezier(.15,.8,.2,1) both;background:radial-gradient(circle,#fff 0,transparent 62%);text-align:center}
         .dg-cutscene:before{content:"";position:absolute;inset:-55%;background:repeating-conic-gradient(from 0deg,transparent 0 8deg,#ffffff55 9deg 10deg,transparent 11deg 18deg);animation:dg-ray-spin 1.8s linear infinite}
@@ -198,6 +237,62 @@
         @keyframes dg-ray-spin{to{transform:rotate(360deg)}}
         @keyframes dg-stars{to{background-position:0 100px,0 -100px,0 120px}}
         @media(prefers-reduced-motion:reduce){.dg-pack:before,.dg-card-face:after{animation:none}.dg-card,.dg-pack.dg-tearing,.dg-flash,.dg-confetti i,.dg-cutscene,.dg-pack[data-tease="UR"]{animation-duration:.01ms!important}}
+        .dg-pack-stage{min-height:420px;isolation:isolate;background:radial-gradient(ellipse at 50% 78%,#c47cae55,transparent 58%),linear-gradient(145deg,#191526,#39314c 55%,#191526)}
+        .dg-dialog{z-index:2}
+        .dg-fx-canvas{position:absolute;inset:0;z-index:5;width:100%;height:100%;pointer-events:none}
+        .dg-pack{width:min(72vw,258px);height:340px;border:1px solid #fff9;border-radius:12px;background:linear-gradient(115deg,#858896 0%,#f7f5f2 8%,#9ea2ad 15%,#fefaff 28%,#858894 37%,#f2dce9 50%,#888b99 65%,#f7f5f3 76%,#737683 89%,#e6e7eb 100%);box-shadow:0 24px 55px #080611a8,inset 0 0 28px #ffffffbb;transform:rotate(-1.5deg);animation:dg-float var(--dg-float-duration,3.2s) ease-in-out infinite;--pointer-x:50%;--pointer-y:45%;--tear-progress:0}
+        .dg-pack:before{inset:-1px;background:radial-gradient(circle at var(--pointer-x) var(--pointer-y),#fffde0 0,transparent 20%),repeating-linear-gradient(168deg,transparent 0 17px,#ffffff40 18px,#5f627233 20px,transparent 23px),linear-gradient(110deg,transparent 20%,#fff9 32%,transparent 39%,#fff4 62%,transparent 69%);mix-blend-mode:screen;opacity:.72;animation:dg-foil 4.5s ease-in-out infinite}
+        .dg-pack:after{content:"";position:absolute;inset:0;pointer-events:none;border-radius:inherit;background:linear-gradient(90deg,#18172225,transparent 17% 83%,#18172238),repeating-linear-gradient(5deg,transparent 0 31px,#fff2 32px,transparent 34px)}
+        .dg-pack-top,.dg-pack-bottom-seal{position:absolute;left:0;right:0;z-index:3;height:52px;background:linear-gradient(100deg,#707482,#f9f8f6 18%,#9b9eaa 34%,#fff 52%,#868995 68%,#f4f3f4 84%,#777a87);filter:drop-shadow(0 3px 4px #17131b88);clip-path:polygon(0 0,100% 0,100% 72%,96% 100%,92% 72%,88% 100%,84% 72%,80% 100%,76% 72%,72% 100%,68% 72%,64% 100%,60% 72%,56% 100%,52% 72%,48% 100%,44% 72%,40% 100%,36% 72%,32% 100%,28% 72%,24% 100%,20% 72%,16% 100%,12% 72%,8% 100%,4% 72%,0 100%);transition:transform var(--dg-tear-duration,.65s) cubic-bezier(.15,.7,.2,1),opacity var(--dg-tear-duration,.5s)}
+        .dg-pack-top{top:0;height:68px;transform-origin:5% 0}
+        .dg-pack-bottom-seal{bottom:0;height:26px;opacity:.88;transform:rotate(180deg)}
+        .dg-pack-logo{top:105px;color:#4f4558;text-shadow:0 1px 3px #fff,0 0 15px #fff;font-size:21px}
+        .dg-pack-copy{top:137px;color:#62586b;text-shadow:0 1px 3px #fff}
+        .dg-pack-mark{top:171px;background:radial-gradient(circle,#fff,#e7bedc 70%,#aaa8c4);box-shadow:0 0 30px #fff9}
+        .dg-pack-bottom{bottom:40px;color:#514b5c;text-shadow:0 1px 3px #fff}
+        .dg-tear{top:20px;left:50%;width:92%;transform:translateX(-50%);z-index:4}
+        .dg-tear-track{height:46px;width:100%;position:relative;touch-action:none;user-select:none;border:1px dashed #fff;border-radius:999px;background:#2823319c;box-shadow:0 0 22px var(--dg-glow,rgba(255,255,255,.55));overflow:hidden}
+        .dg-tear-track:before{content:"";position:absolute;left:0;top:50%;height:2px;width:100%;transform:translateY(-50%);background:repeating-linear-gradient(90deg,#fff 0 5px,transparent 5px 9px);opacity:.85}
+        .dg-tear-strip{position:absolute;left:0;top:50%;width:36px;height:36px;transform:translate(-50%,-50%);border:1px solid #fff;border-radius:50%;background:radial-gradient(circle at 35% 30%,#fff,#b8b8c5 45%,#6b6877);box-shadow:0 0 18px #fff;transition:left .08s linear}
+        .dg-tear-label{display:block;color:#fff;text-shadow:0 1px 5px #150f24;font-size:10px;font-weight:900;margin-top:8px}
+        .dg-pack.dg-pressed{transform:rotate(-1.5deg) scale(.975);filter:brightness(.92)}
+        .dg-pack.dg-tearing .dg-pack-top{transform:translate3d(22px,-130px,50px) rotate(34deg);opacity:0}
+        .dg-pack.dg-tearing{animation:dg-pack-rip var(--dg-tear-duration,.55s) cubic-bezier(.15,.7,.2,1) both}
+        .dg-pack.dg-resisting{animation:dg-resist .65s ease-in-out}
+        .dg-pack-stage.dg-reveal-ssr,.dg-pack-stage.dg-reveal-ur{--dg-accent:#ffe17a}
+        .dg-pack-stage.dg-reveal-ur{background:radial-gradient(circle at 50% 45%,#4a1c76,#10101e 68%,#07070d)}
+        .dg-pack-stage.dg-tease-SR,.dg-pack-stage.dg-tease-SSR,.dg-pack-stage.dg-tease-UR{--dg-glow:var(--dg-accent)}
+        .dg-pack-stage.dg-reveal-sr:after,.dg-pack-stage.dg-reveal-ssr:after,.dg-pack-stage.dg-reveal-ur:after{opacity:var(--dg-fx-strength,.8)}
+        .dg-result-scene{min-height:360px;background:radial-gradient(ellipse at 50% 82%,var(--dg-glow,rgba(255,255,255,.45)),transparent 62%),linear-gradient(145deg,#151322,#30273d 55%,#14121e);--pointer-x:50%;--pointer-y:45%}
+        .dg-card{width:min(62vw,232px);height:310px;padding:8px;background:linear-gradient(135deg,#fff,#858998 20%,#fff 38%,var(--dg-accent,#fff) 56%,#858998 75%,#fff);box-shadow:0 20px 55px #0009,0 0 26px var(--dg-glow,#fff8);transform:translateY(45px) rotateY(180deg) scale(.86);transform-style:preserve-3d}
+        .dg-card-face{background:linear-gradient(145deg,#ffffffed,#fbf8ffd9 55%,#fff3e5e8);transform-style:preserve-3d}
+        .dg-card-face:after{inset:-70%;background:linear-gradient(110deg,transparent 39%,#fff 47%,#fff2 51%,transparent 60%);opacity:.6;transform:translate3d(calc(var(--pointer-x,50%) - 50%),calc(var(--pointer-y,45%) - 50%),0) rotate(-12deg);mix-blend-mode:screen}
+        .dg-card[data-rarity="SSR"],.dg-card[data-rarity="UR"]{box-shadow:0 0 35px var(--dg-glow),0 0 72px #c759ff80}
+        .dg-card:not([data-rarity="SSR"]):not([data-rarity="UR"]){animation-duration:var(--dg-card-duration,.9s)}
+        .dg-card[data-rarity="SSR"]{animation-duration:var(--dg-card-duration,.9s),var(--dg-holo-duration,4s)}
+        .dg-card[data-rarity="UR"]{animation:dg-ultra-card var(--dg-card-duration,.95s) cubic-bezier(.12,.78,.2,1) both,dg-rainbow var(--dg-holo-duration,2.5s) linear infinite}
+        .dg-result-points{color:#fff;font-size:17px;text-shadow:0 0 15px var(--dg-accent)}
+        .dg-result-total,.dg-fortune{color:#e7dff0}
+        .dg-special-banner{animation:dg-banner-in .65s cubic-bezier(.15,.8,.2,1) both}
+        .dg-sound-toggle,.dg-replay{position:relative;z-index:8;width:100%;margin-top:10px;border:1px solid #ffffff73;border-radius:999px;background:#ffffff16;padding:10px 12px;color:#fff;font-size:11px;font-weight:800}
+        .dg-replay{background:linear-gradient(100deg,#9b5bcc,#e75b9c);border:0}
+        .dg-result-total+.dg-local-only-note{margin:4px 0;color:#d9cbe1;font-size:10px;text-align:center}
+        .dg-result-scene.dg-replay .dg-card{animation:dg-card-reveal .72s cubic-bezier(.15,.8,.2,1) both,dg-card-flight .72s ease-out}
+        .dg-modal.dg-suspense .dg-dialog{animation:dg-heartbeat var(--dg-heartbeat-duration,.75s) ease-in-out 2}
+        .dg-modal.dg-suspense:before{content:"";position:absolute;inset:0;background:#05040bcc;pointer-events:none;animation:dg-dim .7s ease-out both}
+        .dg-cutscene{background:radial-gradient(circle,var(--dg-accent,#fff) 0,transparent 72%);animation-duration:var(--dg-cutin-duration,.72s)}
+        .dg-cutscene-UR{background:radial-gradient(ellipse at 50% 45%,#4a1c76ed,#081229f5 65%),linear-gradient(120deg,#ff42a1aa,#ffdb4aaa,#58ffeaaa,#6383ffbb,#d755ffaa)}
+        .dg-cutscene-SSR{background:radial-gradient(circle,#fff9d6 0,#eaa333d9 35%,#21130cef 100%)}
+        @keyframes dg-float{0%,100%{translate:0 0}50%{translate:0 -8px}}
+        @keyframes dg-foil{0%,100%{background-position:0 0,0 0,0 0}50%{background-position:0 0,18px -8px,55px 0}}
+        @keyframes dg-pack-rip{to{transform:rotate(2deg) scale(.98)}}
+        @keyframes dg-resist{25%{transform:translateX(-7px) rotate(-4deg)}70%{transform:translateX(5px) rotate(3deg)}}
+        @keyframes dg-card-flight{40%{transform:translateY(-42px) rotateY(540deg) scale(1.05)}100%{transform:translateY(0) rotateY(720deg) scale(1)}}
+        @keyframes dg-ultra-card{from{transform:translateY(50px) rotateY(540deg) scale(.78);opacity:0}to{transform:translateY(0) rotateY(900deg) scale(1);opacity:1}}
+        @keyframes dg-banner-in{from{opacity:0;transform:translateY(15px) scale(.8)}to{opacity:1;transform:translateY(0) scale(1)}}
+        @keyframes dg-heartbeat{20%{transform:scale(1.015)}40%{transform:scale(.99)}60%{transform:scale(1.025)}}
+        @keyframes dg-dim{to{opacity:.82}}
+        @media(prefers-reduced-motion:reduce){.dg-pack,.dg-pack:before,.dg-card,.dg-card-face:after,.dg-confetti i,.dg-cutscene,.dg-modal.dg-suspense:before{animation-duration:.01ms!important;transition-duration:.01ms!important}.dg-modal.dg-screen-shake,.dg-modal.dg-suspense{animation:none!important}}
       `;
       document.head.appendChild(style);
     }
@@ -235,24 +330,56 @@
         if (button) {
           const action = button.dataset.dgAction;
           if (action === "close") close();
-          else if (action === "reveal") revealPack();
+          else if (action === "reveal") completeTear(true);
           else if (action === "want") addToWant(button);
+          else if (action === "mute") toggleMute(button);
+          else if (action === "replay") replayResultFx();
           return;
         }
         if (event.target === modal) close();
       });
       modal.addEventListener("pointerdown", (event) => {
-        if (event.target.closest(".dg-tear")) {
-          pointerStartX = event.clientX;
+        const track = event.target.closest("[data-dg-tear-track]");
+        if (track) {
+          event.preventDefault();
+          const pack = modal.querySelector(".dg-pack");
+          pointerStartX = {
+            x: event.clientX,
+            lastX: event.clientX,
+            lastTime: performance.now(),
+            startProgress: tearProgress,
+            track,
+            pointerId: event.pointerId
+          };
+          track.setPointerCapture?.(event.pointerId);
+          pack?.classList.add("dg-pressed");
           applyRarityTeaser(previewRarity);
+          playTearSound(0);
+        } else if (event.target.closest(".dg-pack")) {
+          modal.querySelector(".dg-pack")?.classList.add("dg-pressed");
         }
       });
-      modal.addEventListener("pointerup", (event) => {
-        if (pointerStartX == null) return;
-        const distance = Math.abs(event.clientX - pointerStartX);
-        pointerStartX = null;
-        if (distance >= 35 && event.target.closest(".dg-tear")) revealPack();
+      modal.addEventListener("pointermove", (event) => {
+        if (pointerStartX) moveTearGesture(event);
+        else updatePointerHighlight(event);
       });
+      modal.addEventListener("pointerup", (event) => {
+        modal.querySelector(".dg-pack")?.classList.remove("dg-pressed");
+        if (pointerStartX == null) return;
+        if (pointerStartX.pointerId !== event.pointerId) return;
+        const reachedEnd = tearProgress >= REVEAL_FX_CONFIG.swipeThreshold;
+        pointerStartX = null;
+        if (reachedEnd) completeTear(false);
+      });
+      modal.addEventListener("pointercancel", () => {
+        pointerStartX = null;
+        modal.querySelector(".dg-pack")?.classList.remove("dg-pressed");
+      });
+    }
+    if (!fxListenersBound) {
+      window.addEventListener("resize", prepareFxCanvas, { passive: true });
+      window.addEventListener("deviceorientation", updateDeviceOrientation, { passive: true });
+      fxListenersBound = true;
     }
   }
 
@@ -288,6 +415,13 @@
       todayPoints: data.todayPoints ?? data.points,
       todayPromoted: data.todayPromoted === true || data.pendingPromoted === true
     });
+    if (state.claimed) {
+      tearProgress = 0;
+      tearResistanceUsed = 0;
+      resistanceCooling = false;
+      tearCompleting = false;
+      tearLine = null;
+    }
     previewRarity = state.claimed ? "" : state.pendingRarity;
     previewPromoted = state.claimed ? false : state.pendingPromoted;
     writeCache();
@@ -321,7 +455,7 @@
       group: "MYBIAS",
       imageUrl: ""
     };
-    const promoted = picked.promotedFrom && Math.random() < 0.35;
+    const promoted = picked.promotedFrom && Math.random() < REVEAL_FX_CONFIG.promotionChance;
     return {
       today: currentDate(),
       claimed: false,
@@ -372,6 +506,16 @@
     const cached = readCache(uid);
     if (cached && cached.today === today && cached.claimed) {
       setState(cached);
+      if (!safeImageUrl(cached.cardFallbackImageUrl)) {
+        const cards = await getCardCandidates().catch((error) => {
+          console.warn("Daily gacha image fallback could not be loaded:", error);
+          return [];
+        });
+        if (token !== requestId) return;
+        state.cardFallbackImageUrl = findFallbackImage(cached.todayCard, cards);
+        writeCache();
+        if (!document.getElementById("daily-gacha-modal")?.hidden) renderModal();
+      }
       return;
     }
     const cards = await getCardCandidates();
@@ -400,10 +544,349 @@
     const content = modal?.querySelector("[data-dg-content]");
     if (!content) return;
     content.innerHTML = `<h2 class="dg-title" id="dg-title">✨ MyBias DAILY PACK</h2><p class="dg-subtitle">1日1回のコレクターズチェックイン</p>${state?.claimed ? renderResult() : renderPack()}<div class="dg-error" role="status">${escapeHtml(errorText)}</div>`;
+    const cardImage = content.querySelector(".dg-card-image");
+    cardImage?.addEventListener("error", () => {
+      const fallbackUrl = safeImageUrl(state?.cardFallbackImageUrl);
+      if (fallbackUrl && cardImage.dataset.fallbackAttempted !== "true"
+        && cardImage.getAttribute("src") !== fallbackUrl) {
+        cardImage.dataset.fallbackAttempted = "true";
+        cardImage.src = fallbackUrl;
+        return;
+      }
+      const backdrop = document.createElement("div");
+      backdrop.className = "dg-card-image-backdrop";
+      cardImage.replaceWith(backdrop);
+    });
+    requestAnimationFrame(() => {
+      prepareFxCanvas();
+      syncTearProgress();
+    });
   }
 
   function renderPack() {
-    return `<div class="dg-pack-stage"><div class="dg-pack"><div class="dg-pack-top"></div><div class="dg-pack-logo">MyBias</div><div class="dg-pack-copy">DAILY PACK</div><div class="dg-pack-mark">✨</div><div class="dg-pack-bottom">COLLECTOR'S CHECK-IN</div></div><div class="dg-tear"><button type="button" data-dg-action="reveal">✂️ 横にスワイプ、またはタップして開封！</button></div><div class="dg-flash"></div></div>`;
+    const rarity = previewRarity || state?.pendingRarity || "N";
+    const palette = REVEAL_FX_CONFIG.palette[rarity] || REVEAL_FX_CONFIG.palette.N;
+    return `<div class="dg-pack-stage" data-rarity="${rarity}" style="--dg-accent:${palette.accent};--dg-glow:${palette.glow};--dg-fx-strength:${palette.strength};--dg-reveal-duration:${REVEAL_FX_CONFIG.timing[rarity]}ms;--dg-tear-duration:${REVEAL_FX_CONFIG.timing.tear}ms;--dg-float-duration:${REVEAL_FX_CONFIG.timing.float}ms;--dg-cutin-duration:${REVEAL_FX_CONFIG.timing.cutIn}ms;--dg-heartbeat-duration:${REVEAL_FX_CONFIG.timing.heartbeat}ms;--dg-card-duration:${REVEAL_FX_CONFIG.timing[rarity]}ms;--dg-holo-duration:${REVEAL_FX_CONFIG.timing.holo}ms"><canvas class="dg-fx-canvas" aria-hidden="true"></canvas><div class="dg-pack"><div class="dg-pack-top"></div><div class="dg-pack-logo">MyBias</div><div class="dg-pack-copy">DAILY PACK</div><div class="dg-pack-mark">✦</div><div class="dg-pack-bottom">COLLECTOR'S CHECK-IN</div><div class="dg-pack-bottom-seal"></div></div><div class="dg-tear"><div class="dg-tear-track" data-dg-tear-track role="slider" aria-label="パックを左から右になぞって開封" aria-valuemin="0" aria-valuemax="100"><span class="dg-tear-strip"></span></div><span class="dg-tear-label" data-dg-tear-label>← 左から右へなぞって開封 →</span><button type="button" data-dg-action="reveal">タップで開封</button><button type="button" class="dg-sound-toggle" data-dg-action="mute" aria-pressed="${audioMuted}">${audioMuted ? "🔇 効果音 OFF" : "🔊 効果音 ON"}</button></div></div>`;
+  }
+
+  function safeImageUrl(value) {
+    const url = String(value || "");
+    return /^https:\/\/[^\s"'<>]+$/i.test(url) ? url.slice(0, 2048) : "";
+  }
+
+  function findFallbackImage(card, cards) {
+    const cardId = String(card?.id || "");
+    const primaryImage = safeImageUrl(card?.imageUrl);
+    const sameCard = cards.find((candidate) => String(candidate?.id || "") === cardId
+      && safeImageUrl(candidate?.imageUrl));
+    const alternate = cards.find((candidate) => String(candidate?.id || "") !== cardId
+      && safeImageUrl(candidate?.imageUrl));
+    return primaryImage
+      ? safeImageUrl(alternate?.imageUrl)
+      : safeImageUrl(sameCard?.imageUrl || alternate?.imageUrl);
+  }
+
+  function syncTearProgress() {
+    const track = document.querySelector("#daily-gacha-modal [data-dg-tear-track]");
+    const strip = track?.querySelector(".dg-tear-strip");
+    const pack = document.querySelector("#daily-gacha-modal .dg-pack");
+    if (!track || !strip) return;
+    strip.style.left = `${tearProgress * track.clientWidth}px`;
+    track.setAttribute("aria-valuenow", String(Math.round(tearProgress * 100)));
+    pack?.style.setProperty("--tear-progress", String(tearProgress));
+    const topSeal = pack?.querySelector(".dg-pack-top");
+    if (topSeal && !pack.classList.contains("dg-tearing")) {
+      topSeal.style.transform = `translate3d(${tearProgress * 16}px,${tearProgress * -12}px,0) rotate(${tearProgress * 10}deg)`;
+    }
+  }
+
+  function prepareFxCanvas() {
+    const canvas = document.querySelector("#daily-gacha-modal .dg-fx-canvas");
+    if (!canvas) {
+      fxCanvas = null;
+      fxContext = null;
+      return;
+    }
+    if (canvas !== fxCanvas) {
+      fxCanvas = canvas;
+      fxContext = canvas.getContext("2d");
+    }
+    if (!fxContext) return;
+    const rect = canvas.getBoundingClientRect();
+    const dpr = Math.min(window.devicePixelRatio || 1, 2);
+    const width = Math.max(1, Math.round((rect.width || window.innerWidth) * dpr));
+    const height = Math.max(1, Math.round((rect.height || window.innerHeight) * dpr));
+    if (canvas.width !== width || canvas.height !== height) {
+      canvas.width = width;
+      canvas.height = height;
+    }
+    fxContext.setTransform(dpr, 0, 0, dpr, 0, 0);
+    requestFxFrame();
+  }
+
+  function requestFxFrame() {
+    if (!fxFrame) fxFrame = requestAnimationFrame(drawFxFrame);
+  }
+
+  function drawFxFrame() {
+    fxFrame = 0;
+    if (!fxCanvas || !fxContext) return;
+    const dpr = Math.min(window.devicePixelRatio || 1, 2);
+    const width = fxCanvas.width / dpr;
+    const height = fxCanvas.height / dpr;
+    fxContext.clearRect(0, 0, width, height);
+    if (tearLine) {
+      const { x, y, progress, color } = tearLine;
+      const endX = Math.max(x, Math.min(width, x + progress));
+      fxContext.beginPath();
+      fxContext.moveTo(x, y);
+      for (let pointX = x + 7, index = 0; pointX < endX; pointX += 7, index += 1) {
+        fxContext.lineTo(pointX, y + (index % 2 ? 3 : -3));
+      }
+      fxContext.lineTo(endX, y);
+      fxContext.strokeStyle = color;
+      fxContext.lineWidth = 2;
+      fxContext.shadowColor = color;
+      fxContext.shadowBlur = 10;
+      fxContext.stroke();
+      fxContext.shadowBlur = 0;
+    }
+    fxParticles = fxParticles.filter((particle) => particle.life > 0);
+    for (const particle of fxParticles) {
+      particle.x += particle.vx;
+      particle.y += particle.vy;
+      particle.vy += REVEAL_FX_CONFIG.particles.gravity;
+      particle.rotation += particle.spin;
+      particle.life -= 1;
+      fxContext.save();
+      fxContext.globalAlpha = Math.max(0, particle.life / particle.maxLife);
+      fxContext.translate(particle.x, particle.y);
+      fxContext.rotate(particle.rotation);
+      fxContext.fillStyle = particle.color;
+      fxContext.shadowColor = particle.color;
+      fxContext.shadowBlur = particle.glow;
+      fxContext.fillRect(-particle.size / 2, -particle.size / 2, particle.size, particle.size * 1.6);
+      fxContext.restore();
+    }
+    if (fxParticles.length) requestFxFrame();
+  }
+
+  function emitParticles(x, y, count, colors, intensity = 1) {
+    if (!fxCanvas || !fxContext) return;
+    prepareFxCanvas();
+    const rect = fxCanvas.getBoundingClientRect();
+    for (let index = 0; index < count; index += 1) {
+      if (fxParticles.length >= REVEAL_FX_CONFIG.particles.max) fxParticles.shift();
+      const angle = Math.random() * Math.PI * 2;
+      const speed = (0.8 + Math.random() * 2.8) * intensity;
+      const life = 24 + Math.round(Math.random() * 34);
+      fxParticles.push({
+        x: x ?? rect.width / 2,
+        y: y ?? rect.height / 2,
+        vx: Math.cos(angle) * speed,
+        vy: Math.sin(angle) * speed - intensity,
+        life,
+        maxLife: life,
+        size: 2 + Math.random() * 4 * intensity,
+        rotation: Math.random() * Math.PI,
+        spin: (Math.random() - 0.5) * 0.2,
+        color: colors[Math.floor(Math.random() * colors.length)],
+        glow: 3 + intensity * 8
+      });
+    }
+    requestFxFrame();
+  }
+
+  function emitResultBurst(rarity) {
+    prepareFxCanvas();
+    if (!fxCanvas) return;
+    const rect = fxCanvas.getBoundingClientRect();
+    const palette = REVEAL_FX_CONFIG.palette[rarity] || REVEAL_FX_CONFIG.palette.N;
+    const colors = rarity === "UR"
+      ? ["#ff5db4", "#ffe46a", "#75f5e8", "#8d7aff", "#ffffff"]
+      : rarity === "SSR"
+        ? ["#ffcc42", "#fff4b1", "#ffffff", "#ff8c35"]
+        : [palette.accent, "#ffffff", "#f7d8ff"];
+    const reducedMotion = window.matchMedia && window.matchMedia("(prefers-reduced-motion: reduce)").matches;
+    const count = rarity === "UR" ? REVEAL_FX_CONFIG.particles.max
+      : rarity === "SSR" ? Math.round(REVEAL_FX_CONFIG.particles.max * 0.78)
+        : rarity === "SR" ? Math.round(REVEAL_FX_CONFIG.particles.max * 0.5)
+          : rarity === "R" ? REVEAL_FX_CONFIG.particles.burstCount
+            : Math.round(REVEAL_FX_CONFIG.particles.burstCount * 0.45);
+    emitParticles(rect.width / 2, rect.height * 0.42, reducedMotion ? Math.min(18, count) : count,
+      colors, reducedMotion ? 0.2 : palette.strength + 0.3);
+  }
+
+  function updatePointerHighlight(event) {
+    const target = event.target.closest(".dg-pack, [data-dg-holo]");
+    if (!target) return;
+    const rect = target.getBoundingClientRect();
+    if (!rect.width || !rect.height) return;
+    target.style.setProperty("--pointer-x", `${Math.max(0, Math.min(100, (event.clientX - rect.left) / rect.width * 100))}%`);
+    target.style.setProperty("--pointer-y", `${Math.max(0, Math.min(100, (event.clientY - rect.top) / rect.height * 100))}%`);
+  }
+
+  function updateDeviceOrientation(event) {
+    if (!Number.isFinite(event.gamma) || !Number.isFinite(event.beta)) return;
+    const pointerX = `${Math.max(0, Math.min(100, 50 + event.gamma * 1.15))}%`;
+    const pointerY = `${Math.max(0, Math.min(100, 48 + event.beta * 0.6))}%`;
+    document.querySelectorAll("#daily-gacha-modal .dg-pack, #daily-gacha-modal [data-dg-holo]").forEach((target) => {
+      target.style.setProperty("--pointer-x", pointerX);
+      target.style.setProperty("--pointer-y", pointerY);
+    });
+  }
+
+  function moveTearGesture(event) {
+    if (!pointerStartX || pointerStartX.pointerId !== event.pointerId) return;
+    updatePointerHighlight(event);
+    const gesture = pointerStartX;
+    const rect = gesture.track.getBoundingClientRect();
+    if (!rect.width) return;
+    const delta = event.clientX - gesture.x;
+    tearProgress = Math.max(0, Math.min(1, gesture.startProgress + delta / rect.width));
+    syncTearProgress();
+    const now = performance.now();
+    const speed = Math.abs(event.clientX - gesture.lastX) / Math.max(1, now - gesture.lastTime);
+    gesture.lastX = event.clientX;
+    gesture.lastTime = now;
+    playTearSound(speed);
+    const canvasRect = fxCanvas?.getBoundingClientRect();
+    if (canvasRect) {
+      tearLine = {
+        x: rect.left - canvasRect.left,
+        y: rect.top + rect.height / 2 - canvasRect.top,
+        progress: tearProgress * rect.width,
+        color: (REVEAL_FX_CONFIG.palette[previewRarity] || REVEAL_FX_CONFIG.palette.N).accent
+      };
+      const reducedMotion = window.matchMedia && window.matchMedia("(prefers-reduced-motion: reduce)").matches;
+      emitParticles(event.clientX - canvasRect.left, event.clientY - canvasRect.top,
+        reducedMotion ? 1 : Math.min(8, REVEAL_FX_CONFIG.particles.dragCount + Math.round(speed * 24)),
+        ["#ffffff", "#d9dce6", "#a9afbd"], reducedMotion ? 0.25 : 0.8 + speed);
+    }
+    if (Math.abs(delta) >= REVEAL_FX_CONFIG.minimumSwipe) applyRarityTeaser(previewRarity, false);
+  }
+
+  function toggleMute(button) {
+    audioMuted = !audioMuted;
+    document.querySelectorAll("#daily-gacha-modal [data-dg-action='mute']").forEach((control) => {
+      control.textContent = audioMuted ? "🔇 効果音 OFF" : "🔊 効果音 ON";
+      control.setAttribute("aria-pressed", String(audioMuted));
+    });
+    if (audioMuted && audioContext?.state === "running") {
+      audioContext.suspend().catch((error) => console.warn("Daily gacha audio could not mute:", error));
+    }
+    if (button) button.blur();
+  }
+
+  function getAudioContext() {
+    if (audioMuted) return null;
+    const AudioContextType = window.AudioContext || window.webkitAudioContext;
+    if (!AudioContextType) return null;
+    try {
+      if (!audioContext) audioContext = new AudioContextType();
+      if (audioContext.state === "suspended") {
+        audioContext.resume().catch((error) => console.warn("Daily gacha audio could not resume:", error));
+      }
+    } catch (error) {
+      console.warn("Daily gacha audio is unavailable:", error);
+      return null;
+    }
+    return audioContext;
+  }
+
+  function playTone(frequency, duration = 0.18, waveform = "sine", volume = 0.035, delay = 0) {
+    const context = getAudioContext();
+    if (!context) return;
+    try {
+      const oscillator = context.createOscillator();
+      const gain = context.createGain();
+      const start = context.currentTime + delay;
+      oscillator.type = waveform;
+      oscillator.frequency.setValueAtTime(frequency, start);
+      gain.gain.setValueAtTime(0.0001, start);
+      gain.gain.exponentialRampToValueAtTime(volume, start + 0.015);
+      gain.gain.exponentialRampToValueAtTime(0.0001, start + duration);
+      oscillator.connect(gain);
+      gain.connect(context.destination);
+      oscillator.start(start);
+      oscillator.stop(start + duration + 0.02);
+    } catch (error) {
+      console.warn("Daily gacha tone could not be played:", error);
+    }
+  }
+
+  function playTearSound(speed) {
+    const now = performance.now();
+    if (now - lastTearSoundAt < 32 || audioMuted) return;
+    lastTearSoundAt = now;
+    const frequency = REVEAL_FX_CONFIG.audio.tearBaseHz + Math.min(220, speed * REVEAL_FX_CONFIG.audio.tearHzPerSpeed);
+    playTone(frequency, 0.09, "sawtooth", Math.min(0.055, 0.015 + speed * 0.035));
+  }
+
+  function playHeartbeat() {
+    const frequency = REVEAL_FX_CONFIG.audio.heartbeatHz;
+    playTone(frequency, 0.18, "sine", 0.06);
+    playTone(frequency * 0.94, 0.2, "sine", 0.052, 0.28);
+  }
+
+  function playFanfare() {
+    [523, 659, 784, 1047].forEach((frequency, index) => playTone(frequency, 0.34, "triangle", 0.06, index * 0.13));
+  }
+
+  function completeTear(fromTap) {
+    if (opening || tearCompleting || resistanceCooling || state?.claimed) return;
+    if (fromTap) playTearSound(0.8);
+    const rarity = previewRarity || state?.pendingRarity || "N";
+    if (!fromTap && REVEAL_FX_CONFIG.resistanceRarities.includes(rarity)
+      && tearResistanceUsed < REVEAL_FX_CONFIG.resistanceAttempts) {
+      tearResistanceUsed += 1;
+      resistanceCooling = true;
+      tearCompleting = true;
+      const pack = document.querySelector("#daily-gacha-modal .dg-pack");
+      const label = document.querySelector("#daily-gacha-modal [data-dg-tear-label]");
+      pack?.classList.add("dg-resisting");
+      if (label) label.textContent = "✨ 抵抗している…もう一度なぞって！";
+      triggerVibration(REVEAL_FX_CONFIG.vibration.resistance);
+      playHeartbeat();
+      window.setTimeout(() => {
+        pack?.classList.remove("dg-resisting", "dg-pressed");
+        tearProgress = 0;
+        tearLine = null;
+        resistanceCooling = false;
+        tearCompleting = false;
+        syncTearProgress();
+        if (label) label.textContent = "← もう一度、左から右へなぞって開封 →";
+        if (fxCanvas) requestFxFrame();
+      }, REVEAL_FX_CONFIG.timing.resistance);
+      return;
+    }
+    const pack = document.querySelector("#daily-gacha-modal .dg-pack");
+    pack?.querySelector(".dg-pack-top")?.style.removeProperty("transform");
+    pack?.classList.add("dg-tearing");
+    tearCompleting = true;
+    const reducedMotion = window.matchMedia && window.matchMedia("(prefers-reduced-motion: reduce)").matches;
+    if (!reducedMotion) {
+      window.setTimeout(() => {
+        tearCompleting = false;
+        revealPack();
+      }, REVEAL_FX_CONFIG.timing.tear);
+    } else {
+      tearCompleting = false;
+      revealPack();
+    }
+  }
+
+  function replayResultFx() {
+    const scene = document.querySelector("#daily-gacha-modal .dg-result-scene");
+    const card = scene?.querySelector(".dg-card");
+    if (!scene || !card || !state?.claimed) return;
+    scene.classList.remove("dg-replay");
+    card.style.animation = "none";
+    void card.offsetWidth;
+    card.style.animation = "";
+    scene.classList.add("dg-replay");
+    emitResultBurst(state.todayRarity || "N");
+    playTone(440, 0.12, "triangle", 0.03);
   }
 
   function applyRarityTeaser(rarity, vibrate = true) {
@@ -416,7 +899,7 @@
       stage?.classList.add(`dg-tease-${rarity}`);
       if (previewPromoted) pack.classList.add("dg-promotion-tease");
     }
-    if (vibrate && rarity === "UR") triggerVibration([45, 25, 65, 35, 90]);
+    if (vibrate && rarity === "UR") triggerVibration(REVEAL_FX_CONFIG.vibration.teaser);
   }
 
   function triggerVibration(pattern) {
@@ -433,61 +916,50 @@
     const modal = document.getElementById("daily-gacha-modal");
     const stage = modal?.querySelector(".dg-pack-stage");
     if (!modal || modal.hidden || !stage) return;
-    stage.classList.add(`dg-reveal-${rarity}`);
-    if (["SSR", "UR"].includes(rarity)) modal.classList.add("dg-screen-shake");
-    const vibration = {
-      SR: [55, 35, 85],
-      SSR: [80, 35, 120, 35, 170],
-      UR: [110, 40, 170, 45, 240]
-    }[rarity];
+    const palette = REVEAL_FX_CONFIG.palette[rarity] || REVEAL_FX_CONFIG.palette.N;
+    const reducedMotion = window.matchMedia && window.matchMedia("(prefers-reduced-motion: reduce)").matches;
+    stage.style.setProperty("--dg-accent", palette.accent);
+    stage.style.setProperty("--dg-glow", palette.glow);
+    modal.style.setProperty("--dg-heartbeat-duration", `${REVEAL_FX_CONFIG.timing.heartbeat}ms`);
+    stage.classList.add(`dg-reveal-${rarity.toLowerCase()}`);
+    if (["SSR", "UR"].includes(rarity)) {
+      modal.classList.add("dg-suspense");
+      if (!reducedMotion) modal.classList.add("dg-screen-shake");
+      playHeartbeat();
+    }
+    const vibration = REVEAL_FX_CONFIG.vibration[rarity];
     if (vibration) triggerVibration(vibration);
+    playTone(rarity === "UR" ? 880 : rarity === "SSR" ? 740 : rarity === "SR" ? 590 : rarity === "R" ? 500 : 420,
+      0.3, rarity === "N" ? "sine" : "triangle", 0.045);
 
     if (["SSR", "UR"].includes(rarity) || result.todayPromoted) {
       const cutscene = document.createElement("div");
       cutscene.className = `dg-cutscene dg-cutscene-${rarity}${result.todayPromoted ? " dg-cutscene-promoted" : ""}`;
+      cutscene.style.setProperty("--dg-accent", palette.accent);
+      cutscene.style.setProperty("--dg-cutin-duration", `${REVEAL_FX_CONFIG.timing.cutIn}ms`);
       const label = result.todayPromoted
         ? `🌈 昇格！！<br>${rarity === "UR" ? "👑 ULTRA RARE 👑" : "✨ SSR 確定 ✨"}`
         : rarity === "UR" ? "👑 ULTRA RARE 👑" : "✨ SSR 確定 ✨";
       cutscene.innerHTML = `<span class="dg-cutscene-label">${label}</span>`;
       modal.appendChild(cutscene);
-      await new Promise((resolve) => setTimeout(resolve, rarity === "UR" ? 1700 : 1250));
+      await new Promise((resolve) => setTimeout(resolve, reducedMotion ? 120 : REVEAL_FX_CONFIG.timing.cutIn + (rarity === "UR" ? 360 : 0)));
       cutscene.remove();
     }
-    const duration = { N: 520, R: 700, SR: 1150, SSR: 1450, UR: 1800 }[rarity];
+    if (rarity === "UR") playFanfare();
+    const duration = reducedMotion ? 120 : REVEAL_FX_CONFIG.timing[rarity];
     await new Promise((resolve) => setTimeout(resolve, duration));
-    modal.classList.remove("dg-screen-shake");
-  }
-
-  function renderConfetti(count = 34, variant = "rainbow") {
-    const hue = () => variant === "gold" ? 35 + Math.round(Math.random() * 20)
-      : variant === "sky" ? 185 + Math.round(Math.random() * 30)
-        : Math.round(Math.random() * 360);
-    return `<div class="dg-confetti dg-confetti-${variant}" aria-hidden="true">${Array.from({ length: count }, (_, index) =>
-      `<i style="left:${Math.round(Math.random() * 100)}%;--hue:${hue()};animation-delay:${(Math.random() * 0.6).toFixed(2)}s"></i>`
-    ).join("")}</div>`;
-  }
-
-  function renderStars() {
-    return '<div class="dg-result-stars" aria-hidden="true"></div>';
+    modal.classList.remove("dg-screen-shake", "dg-suspense");
   }
 
   function renderResult() {
     const card = state.todayCard || {};
     const rarity = ["N", "R", "SR", "SSR", "UR"].includes(state.todayRarity) ? state.todayRarity : "N";
-    const imageUrl = /^https:\/\/[^\s"'<>]+$/i.test(String(card.imageUrl || "")) ? card.imageUrl : "";
+    const palette = REVEAL_FX_CONFIG.palette[rarity] || REVEAL_FX_CONFIG.palette.N;
+    const imageUrl = safeImageUrl(card.imageUrl) || safeImageUrl(state.cardFallbackImageUrl);
     const cardName = String(card.name || "本日のコレクションカード");
     const meta = [card.group, card.albumName, card.member].filter(Boolean).join(" ・ ");
     const canWant = !!card.id && !String(card.id).startsWith("daily-gacha-")
       && typeof api?.isCardUnowned === "function" && api.isCardUnowned(String(card.id));
-    const effects = rarity === "UR"
-      ? `<div class="dg-flash dg-ur"></div>${renderConfetti(96, "rainbow")}${renderStars()}`
-      : rarity === "SSR"
-        ? `<div class="dg-flash dg-fire"></div>${renderConfetti(68, "gold")}`
-        : rarity === "SR"
-          ? `<div class="dg-flash dg-fire"></div><div class="dg-shockwaves"></div>`
-          : rarity === "R"
-            ? `<div class="dg-flash dg-fire"></div>${renderConfetti(40, "sky")}`
-            : `<div class="dg-flash dg-fire"></div>${renderConfetti(22, "white")}`;
     const banner = state.todayPromoted
       ? `<div class="dg-special-banner${rarity === "UR" ? " dg-ur-banner" : ""}">🌈 レアリティ昇格！</div>`
       : rarity === "SSR"
@@ -495,7 +967,11 @@
         : rarity === "UR"
           ? '<div class="dg-special-banner dg-ur-banner">👑 ULTRA RARE 👑</div>'
           : "";
-    return `<div class="dg-result-scene" data-rarity="${rarity}"><article class="dg-card" data-rarity="${rarity}"><div class="dg-card-face">${imageUrl ? `<img class="dg-card-image" src="${escapeHtml(imageUrl)}" alt="" loading="lazy">` : `<div class="dg-card-image-backdrop"></div>`}<span class="dg-rarity">${rarity}</span><div class="dg-card-copy"><div class="dg-card-name">${escapeHtml(cardName)}</div>${meta ? `<div class="dg-card-meta">${escapeHtml(meta)}</div>` : ""}</div></div></article>${effects}</div>${banner}<div class="dg-result-points">🎉 +${state.todayPoints.toLocaleString("ja-JP")} pt 獲得！</div><div class="dg-result-total">累計: ${state.collectorPoints.toLocaleString("ja-JP")} pt（この端末の記録）</div><p class="dg-local-only-note">※ポイントはこの端末内の記録です。アプリのポイント残高には反映されません。</p><p class="dg-fortune">🔮 ${FORTUNES[Math.floor(Math.random() * FORTUNES.length)]}</p>${canWant ? `<button type="button" class="dg-want" data-dg-action="want" data-card-id="${escapeHtml(card.id)}">＋ 欲しい（求）リストに追加する</button>` : ""}<button type="button" class="dg-want" data-dg-action="close">閉じる</button>`;
+    requestAnimationFrame(() => {
+      prepareFxCanvas();
+      emitResultBurst(rarity);
+    });
+    return `<div class="dg-result-scene" data-rarity="${rarity}" style="--dg-accent:${palette.accent};--dg-glow:${palette.glow};--dg-fx-strength:${palette.strength};--dg-reveal-duration:${REVEAL_FX_CONFIG.timing[rarity]}ms;--dg-tear-duration:${REVEAL_FX_CONFIG.timing.tear}ms;--dg-float-duration:${REVEAL_FX_CONFIG.timing.float}ms;--dg-cutin-duration:${REVEAL_FX_CONFIG.timing.cutIn}ms;--dg-heartbeat-duration:${REVEAL_FX_CONFIG.timing.heartbeat}ms;--dg-card-duration:${REVEAL_FX_CONFIG.timing[rarity]}ms;--dg-holo-duration:${REVEAL_FX_CONFIG.timing.holo}ms"><canvas class="dg-fx-canvas" aria-hidden="true"></canvas><article class="dg-card" data-rarity="${rarity}" data-dg-holo><div class="dg-card-face">${imageUrl ? `<img class="dg-card-image" src="${escapeHtml(imageUrl)}" alt="" loading="lazy">` : `<div class="dg-card-image-backdrop"></div>`}<span class="dg-rarity">${rarity}</span><div class="dg-card-copy"><div class="dg-card-name">${escapeHtml(cardName)}</div>${meta ? `<div class="dg-card-meta">${escapeHtml(meta)}</div>` : ""}</div></div></article></div>${banner}<div class="dg-result-points">🎉 +${state.todayPoints.toLocaleString("ja-JP")} pt 獲得！</div><div class="dg-result-total">累計: ${state.collectorPoints.toLocaleString("ja-JP")} pt（この端末の記録）</div><p class="dg-local-only-note">※ポイントはこの端末内の記録です。アプリのポイント残高には反映されません。</p><p class="dg-fortune">🔮 ${FORTUNES[Math.floor(Math.random() * FORTUNES.length)]}</p><button type="button" class="dg-replay" data-dg-action="replay">✨ もう一回演出を見る</button><button type="button" class="dg-sound-toggle" data-dg-action="mute" aria-pressed="${audioMuted}">${audioMuted ? "🔇 効果音 OFF" : "🔊 効果音 ON"}</button>${canWant ? `<button type="button" class="dg-want" data-dg-action="want" data-card-id="${escapeHtml(card.id)}">＋ 欲しい（求）リストに追加する</button>` : ""}<button type="button" class="dg-want" data-dg-action="close">閉じる</button>`;
   }
 
   function open() {
@@ -523,6 +999,8 @@
       modal.hidden = true;
       modal.setAttribute("aria-hidden", "true");
     }
+    pointerStartX = null;
+    modal?.querySelector(".dg-pack")?.classList.remove("dg-pressed");
     dismissOffer();
   }
 
@@ -553,18 +1031,25 @@
           }
         : pickClientDailyReward(cards);
       const result = makeClientClaimResult(base);
+      const selectedCard = base?.card || base?.todayCard || {};
+      result.cardFallbackImageUrl = findFallbackImage(selectedCard, cards);
       previewRarity = result.todayRarity;
       previewPromoted = result.todayPromoted;
       applyRarityTeaser(previewRarity, false);
       if (claimUid !== uid || token !== requestId) return;
       await playRevealSequence(result);
       if (claimUid !== uid || token !== requestId) return;
+      tearProgress = 0;
+      tearLine = null;
+      tearResistanceUsed = 0;
+      tearCompleting = false;
       setState(result);
     } catch (error) {
       if (claimUid !== uid || token !== requestId) return;
       console.error("Daily gacha claim failed:", error);
       if (pack) pack.classList.remove("dg-tearing");
       if (trigger) trigger.disabled = false;
+      tearCompleting = false;
       renderModal("開封処理中にエラーが発生しました。もう一度お試しください。");
     } finally {
       if (token === requestId) opening = false;
@@ -597,6 +1082,12 @@
       state = null;
       cache = null;
       opening = false;
+      pointerStartX = null;
+      tearProgress = 0;
+      tearResistanceUsed = 0;
+      resistanceCooling = false;
+      tearCompleting = false;
+      tearLine = null;
       previewRarity = "";
       previewPromoted = false;
       renderBadges();
@@ -615,6 +1106,11 @@
     }
     opening = false;
     pointerStartX = null;
+    tearProgress = 0;
+    tearResistanceUsed = 0;
+    resistanceCooling = false;
+    tearCompleting = false;
+    tearLine = null;
     uid = nextUid;
     api = userApi;
     cache = readCache(uid);
