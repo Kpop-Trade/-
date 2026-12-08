@@ -785,11 +785,13 @@ function postsEmptyHtml(msg, hint, extraClass = "") {
     }
     let cardPhotoCache = {}; // cardId -> image URL or data URL
     let ownedCardPhotoOverrides = Object.create(null);
+    let userCardVectorCache = Object.create(null);
     let albumCoverCache = {}; // albumId -> jpeg/webp dataURL
     let albumCoversLoaded = false;
     let albumCoversLoadPromise = null;
     let customCardPhotosLoadedUid = "";
     let pendingCustomCardImageData = "";
+    let pendingCustomCardEmbedding = null;
     let pendingCustomCardImageQueue = [];
     let pendingCustomCardBackImageData = "";
     let pendingCustomCardBackImagePromise = Promise.resolve("");
@@ -799,6 +801,8 @@ function postsEmptyHtml(msg, hint, extraClass = "") {
     let addCardImageSimilarDone = false;
     let addCardDifferentConfirmed = false;
     let addCardLastSimilarMatches = [];
+    let addCardSimilarSearchToken = 0;
+    let addCardCandidateSaving = false;
     let pendingTargetTemplateId = "";
     let ownedCardPhotoPromptCardId = "";
     let ownedCardPhotoReplacement = null;
@@ -2601,6 +2605,10 @@ window.triggerHeartPop = function(button) {
       return compressFromImage(image, PHOTO_THUMB);
     }
 
+    function userCardVectorKey(uid, cardId) {
+      return `${String(uid || "")}:${String(cardId || "")}`;
+    }
+
     async function persistMyCardDocuments(uid, myCards, details, customCards) {
       const customById = new Map((customCards || []).map((card) => [String(card?.id || ""), card]));
       const ids = new Set([
@@ -2614,11 +2622,13 @@ window.triggerHeartPop = function(button) {
         while (cursor < pending.length) {
           const id = pending[cursor++];
           const customCard = customById.get(id);
+          const customEmbedding = customCard?.embedding;
           const customRecord = customCard ? { ...customCard } : null;
           if (customRecord) {
             ["imageUrl", "photoUrl", "image", "cardImage", "frontImageUrl", "thumbnailUrl",
               "cleanPhoto", "clean", "photo", "img", "url", "thumb", "data", "listThumb", "feedThumb"]
               .forEach((field) => { delete customRecord[field]; });
+            delete customRecord.embedding;
           }
           const detail = (details || {})[id];
           const value = (myCards || {})[id] ?? null;
@@ -2638,6 +2648,16 @@ window.triggerHeartPop = function(button) {
             customCard: customRecord || deleteField(),
             updatedAt: serverTimestamp()
           };
+          const hasDetailVector = !!detail && Object.prototype.hasOwnProperty.call(detail, "embedding");
+          const vector = hasDetailVector
+            ? detail.embedding
+            : (customEmbedding ?? userCardVectorCache[userCardVectorKey(uid, id)]);
+          if (isValidDinoVector(vector)) {
+            record.embedding = vector;
+          } else if (detail && Object.prototype.hasOwnProperty.call(detail, "embedding")) {
+            record.embedding = deleteField();
+          }
+          if (recordDetails) delete recordDetails.embedding;
           if (photo) {
             const imageUrl = await compressMyCardPhoto(photo);
             if (imageUrl) {
@@ -2780,6 +2800,10 @@ window.triggerHeartPop = function(button) {
       snapshot.forEach((cardDoc) => {
         const card = cardDoc.data() || {};
         const id = String(card.id || cardDoc.id);
+        const embedding = card.embedding || card.customCard?.embedding;
+        if (isValidDinoVector(embedding)) {
+          userCardVectorCache[userCardVectorKey(uid, id)] = embedding.slice();
+        }
         if (card.value != null && card.value !== "") myCards[id] = card.value;
         if ((card.details && typeof card.details === "object") || card.backImageUrl) {
           details[id] = {
@@ -9525,8 +9549,35 @@ window.renderHomeThemeSections = function(entries, cardHtmlById) {
       p.viewsCount = Math.max(0, Number(p.viewsCount) || 0) + 1;
       try { updateDoc(doc(db, "posts", p.id), { viewsCount: increment(1) }).catch(() => {}); } catch(_) {}
     }
+    function resetDetailViewport() {
+      const focusedAncestors = [];
+      for (let element = document.activeElement?.parentElement; element; element = element.parentElement) {
+        focusedAncestors.push(element);
+        if (element === document.body) break;
+      }
+      document.activeElement?.blur?.();
+      const resetHorizontalScroll = () => {
+        window.scrollTo(0, window.scrollY);
+        [
+          ...focusedAncestors,
+          document.documentElement,
+          document.body,
+          document.scrollingElement,
+          document.getElementById("main-content"),
+          document.getElementById("search-page"),
+          document.querySelector("#search-results-view .overflow-y-auto"),
+          document.getElementById("search-results-container"),
+          document.getElementById("detail-modal"),
+          document.querySelector("#detail-modal .detail-scroll")
+        ].filter((element, index, elements) => element && elements.indexOf(element) === index)
+          .forEach(element => { element.scrollLeft = 0; });
+      };
+      resetHorizontalScroll();
+      requestAnimationFrame(resetHorizontalScroll);
+    }
     window.openDetailModal = function(index) {
       const p = allPosts[index]; if (!p) return;
+      resetDetailViewport();
       currentDetailIndex = index; currentDetailId = p.id; window._bundlePick = new Set(); const isGroup = p.kind === "group", isBuy = !!p.isBuy;
       window._currentDetailPostId = p.id;
       let title = "募集の詳細";
@@ -15904,7 +15955,7 @@ window.openAzukariApp = function() {
     }
 
     
-    // AI画像検索 (Transformers.js CLIP-ViT-B-32 + card_vectors.json)
+    // AI画像検索 (Transformers.js DINOv2 + card_vectors.json)
     let _aiCardVectorsPromise = null;
     let _aiClipExtractorPromise = null;
     // AIベクトルは AI検索時のみロード（23MBの強制先読みで出品画面を重くしない）
@@ -15922,6 +15973,18 @@ window.openAzukariApp = function() {
         }).catch(() => {
           const next = { ..._aiRuntimeVectors };
           return Object.keys(next).length ? next : null;
+        });
+      }
+    }
+
+    function removeAiRuntimeVector(cardId) {
+      const id = String(cardId || "");
+      if (!id) return;
+      delete _aiRuntimeVectors[id];
+      if (_aiCardVectorsPromise) {
+        _aiCardVectorsPromise = _aiCardVectorsPromise.then((map) => {
+          if (map && typeof map === "object") delete map[id];
+          return map;
         });
       }
     }
@@ -16169,9 +16232,10 @@ window.openAzukariApp = function() {
             const raw = cardDoc.data() || {};
             const id = String(cardDoc.id);
             const groupRaw = raw.kpopGroup || raw.group || raw.groupId || raw.groupName || "ILLIT";
-            cardsById.set(id, {
+            const card = {
               ...raw,
               id,
+              vectorId: id,
               albumId: String(raw.albumId || "other"),
               name: String(raw.name || "登録カード"),
               member: String(raw.member || ""),
@@ -16182,7 +16246,12 @@ window.openAzukariApp = function() {
               photoUrl: coercePhotocardUrl(raw.photoUrl || raw.imageUrl || raw.image || raw.cardImage
                 || raw.frontImageUrl || raw.thumbnailUrl || raw.cleanPhoto || raw.clean || raw.photo
                 || raw.img || raw.data || "")
-            });
+            };
+            if (isValidDinoVector(raw.embedding)) {
+              card.embedding = raw.embedding;
+              mergeAiRuntimeVector(id, raw.embedding);
+            }
+            cardsById.set(id, card);
           });
           const cardsMissingPhoto = [...cardsById.values()]
             .filter((card) => !card.photoUrl && !coercePhotocardUrl(cardPhotoCache[card.id]));
@@ -16218,11 +16287,12 @@ window.openAzukariApp = function() {
                   const groupRaw = details.kpopGroup || details.group || custom.kpopGroup
                     || custom.group || custom.groupId || "ILLIT";
                   const id = `public_mycards_${uid}_${cardDoc.id}`;
+                  const embedding = raw.embedding || custom.embedding;
                   const card = {
                     ...custom,
                     id,
-                    sourceCardId: String(raw.id || cardDoc.id),
-                    vectorId: String(raw.id || cardDoc.id),
+                    sourceCardId: String(cardDoc.id),
+                    vectorId: id,
                     albumId: String(details.albumId || custom.albumId || "other"),
                     albumName: String(details.albumName || custom.albumName || ""),
                     name: String(details.name || custom.name || "Myトレカ"),
@@ -16232,10 +16302,15 @@ window.openAzukariApp = function() {
                     source: "public-mycards",
                     imageSource: "user",
                     ownerUid: uid,
+                    backImageUrl: coercePhotocardUrl(raw.backImageUrl || details.backImageUrl || ""),
                     imageUrl: image,
                     photoUrl: image,
                     image
                   };
+                  if (isValidDinoVector(embedding)) {
+                    card.embedding = embedding;
+                    mergeAiRuntimeVector(id, embedding);
+                  }
                   cardsById.set(id, card);
                   cardPhotoCache[id] = image;
                 });
@@ -16257,18 +16332,20 @@ window.openAzukariApp = function() {
             if (status !== "owned" && status !== "trade") return;
             const custom = customById.get(cardId) || {};
             const photo = coercePhotocardUrl(
-              cardPhotoCache[cardId] || custom.imageUrl || custom.photoUrl || custom.image || ""
+              ownedCardPhotoOverrides[currentUser.uid]?.[cardId]
+              || custom.imageUrl || custom.photoUrl || custom.image || cardPhotoCache[cardId] || ""
             );
             if (!photo) return;
             const details = (userData.myCardDetails || {})[cardId] || {};
             const groupRaw = details.kpopGroup || details.group || custom.kpopGroup
               || custom.group || custom.groupId || "ILLIT";
             const id = `public_mycards_${currentUser.uid}_${cardId}`;
-            cardsById.set(id, {
+            const embedding = custom.embedding || userCardVectorCache[userCardVectorKey(currentUser.uid, cardId)];
+            const card = {
               ...custom,
               id,
               sourceCardId: cardId,
-              vectorId: cardId,
+              vectorId: id,
               albumId: String(details.albumId || custom.albumId || "other"),
               albumName: String(details.albumName || custom.albumName || ""),
               name: String(details.name || custom.name || "Myトレカ"),
@@ -16278,10 +16355,16 @@ window.openAzukariApp = function() {
               source: "public-mycards",
               imageSource: "user",
               ownerUid: currentUser.uid,
+              backImageUrl: coercePhotocardUrl(details.backImageUrl || ""),
               imageUrl: photo,
               photoUrl: photo,
               image: photo
-            });
+            };
+            if (isValidDinoVector(embedding)) {
+              card.embedding = embedding;
+              mergeAiRuntimeVector(id, embedding);
+            }
+            cardsById.set(id, card);
             cardPhotoCache[id] = photo;
           });
         }
@@ -16946,13 +17029,12 @@ window.openAzukariApp = function() {
         img.src = dataUrl;
       });
     }
-    function pickNearMatches(scored) {
+    function pickNearMatches(scored, candidateLimit = CARD_CANDIDATE_TOP_K) {
       if (!scored.length || scored[0].raw < 0.5) return [];
       const best = scored[0].raw;
       const span = best >= 0.93 ? 0.018 : best >= 0.86 ? 0.032 : 0.050;
       const near = scored.filter(s => best - s.raw <= span);
-      // 上位3件を常に提示（似た構図の別メンバーを選べるように）
-      return (near.length ? near : scored).slice(0, CARD_CANDIDATE_TOP_K);
+      return (near.length ? near : scored).slice(0, candidateLimit);
     }
     function dinov2MatchScore(dot) {
       return Math.max(1, Math.min(99, Math.round(((dot - 0.88) / 0.12) * 70 + 29)));
@@ -16966,7 +17048,25 @@ window.openAzukariApp = function() {
         return null;
       }
     }
-    async function _findSimilarCardsWithAIRaw(dataUrl, precomputedVectors = null) {
+    async function computeDinoCardVector(image) {
+      if (!image) return null;
+      const vectors = await extractListingImageVectors(image, false);
+      return vectors.find(isValidDinoVector) || null;
+    }
+
+    async function persistUserCardDinoVector(card, vector) {
+      const uid = currentUser?.uid || "";
+      const cardId = String(card?.sourceCardId || "").trim();
+      if (!uid || card?.ownerUid !== uid || card?.source !== "public-mycards" || !cardId
+        || !isValidDinoVector(vector)) return;
+      await updateDoc(doc(db, "users", uid, "myCards", cardId), {
+        embedding: vector,
+        updatedAt: serverTimestamp()
+      });
+      userCardVectorCache[userCardVectorKey(uid, cardId)] = vector.slice();
+    }
+
+    async function _findSimilarCardsWithAIRaw(dataUrl, precomputedVectors = null, candidateLimit = CARD_CANDIDATE_TOP_K) {
       setAiSearchStatus("🔍 トレカデータベースを読み込み中…");
       if (typeof loadStaticCardPack === "function") {
         try { await loadStaticCardPack(); } catch (_) {}
@@ -16975,11 +17075,8 @@ window.openAzukariApp = function() {
         try { await ensureCatalogCardsLoaded(); } catch (_) {}
       }
       const firestoreCards = await ensureAiFirestoreCardsLoaded();
-      const vecMap = await getAiCardVectors();
-      const vectorCount = vecMap ? Object.keys(vecMap).length : 0;
-      if (!vectorCount) {
-        throw new Error("トレカ特徴量インデックスを読み込めませんでした（card_vectors.json）");
-      }
+      const vecMap = (await getAiCardVectors()) || {};
+      const vectorCount = Object.keys(vecMap).length;
       setAiSearchStatus(`🔍 トレカデータベースを読み込みました（${vectorCount.toLocaleString("ja-JP")}件）`);
       const extractor = await getAiClipExtractor();
       setAiSearchStatus("🧠 画像の特徴を解析中…");
@@ -17002,7 +17099,11 @@ window.openAzukariApp = function() {
       const seen = new Set();
       const pushCard = (c) => {
         const id = String(c?.id || "");
-        if (id && !seen.has(id)) { seen.add(id); allCards.push(c); }
+        if (!id || seen.has(id)) return;
+        if (getCardImageSource(c) === "template"
+          && ((userData.myCardDetails || {})[id]?.personalPhoto || isTemplateHiddenOrSpent(id))) return;
+        seen.add(id);
+        allCards.push(c);
       };
       (window.ILLIT_CARD_ALBUMS || (typeof ILLIT_CARD_ALBUMS !== "undefined" ? ILLIT_CARD_ALBUMS : [])).forEach(a => {
         if (typeof getAlbumCards === "function") getAlbumCards(a.id).forEach(pushCard);
@@ -17011,12 +17112,50 @@ window.openAzukariApp = function() {
       (catalogCardsCache || []).forEach(pushCard);
       firestoreCards.forEach(pushCard);
 
+      const firestoreCardIds = new Set(firestoreCards.map((card) => String(card.id || "")));
+      const dynamicCards = allCards.filter((card) =>
+        (firestoreCardIds.has(String(card.id || "")) || getCardImageSource(card) === "template")
+        && !isValidDinoVector(vecMap[card.vectorId || card.id] || card.embedding)
+      );
+      let missingVectorCount = 0;
+      for (let index = 0; index < dynamicCards.length; index++) {
+        const card = dynamicCards[index];
+        const vectorId = String(card.vectorId || card.id);
+        const image = card.photoUrl || card.imageUrl || card.image || "";
+        if (!image) {
+          missingVectorCount += 1;
+          continue;
+        }
+        try {
+          if (index % 8 === 0) {
+            setAiSearchStatus(`🧠 未ベクトル化カードを解析中…（${index + 1}/${dynamicCards.length}）`);
+          }
+          const vector = await computeDinoCardVector(image);
+          if (!isValidDinoVector(vector)) {
+            missingVectorCount += 1;
+            continue;
+          }
+          card.embedding = vector;
+          vecMap[vectorId] = vector;
+          mergeAiRuntimeVector(vectorId, vector);
+          try {
+            await persistUserCardDinoVector(card, vector);
+          } catch (error) {
+            console.warn("User card vector persistence skipped:", card.sourceCardId, error?.code || error);
+          }
+        } catch (error) {
+          missingVectorCount += 1;
+          console.warn("On-demand card vector extraction skipped:", card.id, error?.message || error);
+        }
+        if (index % 4 === 3) await new Promise((resolve) => setTimeout(resolve, 0));
+      }
+
       setAiSearchStatus(`✨ 類似トレカを検索中…（${allCards.length.toLocaleString("ja-JP")}件）`);
       const scored = [];
       let compared = 0;
       for (let cardIndex = 0; cardIndex < allCards.length; cardIndex++) {
         const c = allCards[cardIndex];
-        const v = vecMap[c.vectorId || c.id];
+        const v = vecMap[c.vectorId || c.id] || c.embedding;
         if (!isValidDinoVector(v)) continue;
         let dot = -1;
         for (const qVec of qVecs) {
@@ -17063,10 +17202,15 @@ window.openAzukariApp = function() {
       } catch (error) {
         console.warn("Image feature reranking skipped:", error);
       }
-      const matches = pickNearMatches(head.concat(scored.slice(8)));
-      setAiSearchStatus(matches.length ? `✨ 検索完了（候補${matches.length}件）` : "一致するトレカが見つかりませんでした", false);
+      const matches = pickNearMatches(head.concat(scored.slice(8)), candidateLimit);
+      const suffix = missingVectorCount ? `（${missingVectorCount}件は画像を解析できませんでした）` : "";
+      setAiSearchStatus(matches.length ? `✨ 検索完了（候補${matches.length}件）${suffix}` : `一致するトレカが見つかりませんでした${suffix}`, false);
       return matches;
     }
+
+    window.findSimilarCardsWithDinoVectors = function(dataUrl, precomputedVectors, candidateLimit) {
+      return _findSimilarCardsWithAIRaw(dataUrl, precomputedVectors, candidateLimit);
+    };
 
     async function recognizeCardImage(dataUrl, precomputedVectors = null) {
       let aiMatches = [];
@@ -24767,59 +24911,6 @@ window.buildAndDownloadCardPackZip = async function() {
     window.collectUserRegisteredCardsForSearch = collectUserRegisteredCardsForSearch;
     window.dedupeUserRegisteredCards = dedupeUserRegisteredCards;
     window.USER_REGISTERED_EMPTY_HINT = USER_REGISTERED_EMPTY_HINT;
-    async function findSimilarUserRegisteredCards(uploadedDataUrl) {
-      try {
-        if (typeof ensureCustomCardPhotosLoaded === "function") {
-          await ensureCustomCardPhotosLoaded();
-        }
-      } catch (_) {}
-      const pool = collectUserRegisteredCardsForSearch().filter((card) => normalizeUserCardPhotoUrl(card.photoUrl));
-      if (!pool.length) return { matches: [], emptyPool: true };
-      const targetVec = await extractImageFeatures(uploadedDataUrl);
-      if (!targetVec) return { matches: [], emptyPool: false };
-      const results = [];
-      for (let i = 0; i < pool.length; i++) {
-        const card = pool[i];
-        const photoUrl = card.photoUrl;
-        const cacheKey = String(card.id || photoUrl);
-        if (!_cardFeatureCache[cacheKey]
-          || Array.isArray(_cardFeatureCache[cacheKey])
-          || _cardFeatureCache[cacheKey].version !== CARD_FEAT_VERSION) {
-          _cardFeatureCache[cacheKey] = await extractImageFeatures(photoUrl);
-        }
-        const cardVec = _cardFeatureCache[cacheKey];
-        if (!cardVec) continue;
-        const score = calcFeatureSimilarity(targetVec, cardVec);
-        if (score >= 68) {
-          results.push({ card, photoUrl, score, vec: cardVec, raw: score / 100 });
-        }
-        if (i % 10 === 0) await new Promise((r) => setTimeout(r, 0));
-      }
-      results.sort((a, b) => b.score - a.score);
-      if (results.length) {
-        const top = results[0].score;
-        for (let i = results.length - 1; i >= 1; i--) {
-          if (top - results[i].score >= 20 && results[i].score < 82) results.splice(i, 1);
-        }
-      }
-      const unique = [];
-      const seenKeys = new Set();
-      for (const r of results) {
-        const idKey = String(r.card?.id || "").trim();
-        const urlKey = normalizeUserCardPhotoUrl(r.photoUrl);
-        if (idKey && seenKeys.has(`id:${idKey}`)) continue;
-        if (urlKey && seenKeys.has(`url:${urlKey}`)) continue;
-        const dupFeat = unique.some((u) => calcFeatureSimilarity(u.vec, r.vec) >= 94);
-        if (dupFeat) continue;
-        if (idKey) seenKeys.add(`id:${idKey}`);
-        if (urlKey) seenKeys.add(`url:${urlKey}`);
-        unique.push(r);
-      }
-      return {
-        matches: unique.slice(0, 8).map(({ card, photoUrl, score, raw }) => ({ card, photoUrl, score, raw })),
-        emptyPool: false
-      };
-    }
     function findExistingCatalogSuggestions(parts) {
       const key = cardUniquenessKey(parts);
       const pool = collectUserRegisteredCardsForSearch().filter((card) => card.claimable !== false);
@@ -24834,9 +24925,11 @@ window.buildAndDownloadCardPackZip = async function() {
       }).slice(0, 24);
     }
     function resetAddCardSimilarGate() {
+      addCardSimilarSearchToken += 1;
       addCardImageSimilarDone = false;
       addCardDifferentConfirmed = false;
       addCardLastSimilarMatches = [];
+      pendingCustomCardEmbedding = null;
       const similarPanel = document.getElementById("add-card-similar-panel");
       const similarList = document.getElementById("add-card-similar-list");
       const confirmBtn = document.getElementById("add-card-confirm-different-btn");
@@ -24922,10 +25015,27 @@ window.buildAndDownloadCardPackZip = async function() {
       });
     }
 
+    function dedupeAddCardSimilarMatches(matches) {
+      const byCard = new Map();
+      (matches || []).forEach((match) => {
+        const card = match?.card || {};
+        const key = String(card.sourceCardId || card.id || "").trim();
+        if (!key) return;
+        const previous = byCard.get(key);
+        const isUserCard = getCardImageSource(card) === "user";
+        const previousIsUserCard = previous && getCardImageSource(previous.card) === "user";
+        if (!previous || (isUserCard && !previousIsUserCard)
+          || (isUserCard === previousIsUserCard && Number(match.raw) > Number(previous.raw))) {
+          byCard.set(key, match);
+        }
+      });
+      return [...byCard.values()];
+    }
+
     function renderAddCardSimilarList(matches) {
       const list = document.getElementById("add-card-similar-list");
       if (!list) return;
-      list.innerHTML = (matches || []).slice(0, 8).map((match) => {
+      list.innerHTML = (matches || []).slice(0, 6).map((match, index) => {
         const card = match.card || {};
         const photo = match.photoUrl
           || (typeof getCardPhoto === "function" && getCardPhoto(card.id))
@@ -24938,35 +25048,37 @@ window.buildAndDownloadCardPackZip = async function() {
         const albumLabel = typeof getCardAlbumLabel === "function"
           ? getCardAlbumLabel(card)
           : (card.albumName || card.albumId || "");
+        const isTemplate = getCardImageSource(card) === "template";
         const score = Number(match.score) > 0
           ? `<span class="shrink-0 rounded-full bg-amber-100 px-2 py-0.5 text-[10px] font-bold text-amber-800">類似 ${Math.round(Number(match.score))}%</span>`
-          : `<span class="shrink-0 rounded-full bg-slate-100 px-2 py-0.5 text-[10px] font-bold text-slate-600">同アルバム・メンバー</span>`;
-        const status = typeof getCardStatus === "function" ? getCardStatus(card.id) : "none";
+          : `<span class="shrink-0 rounded-full bg-slate-100 px-2 py-0.5 text-[10px] font-bold text-slate-600">AI候補</span>`;
+        const status = typeof getCardStatus === "function"
+          ? getCardStatus(String(card.sourceCardId || card.id))
+          : "none";
         const ownedLabel = status === "owned" || status === "trade" ? "（すでに所持登録あり）" : "";
-        const canClaim = card.claimable !== false
-          && card.id
-          && !String(card.id).startsWith("listing_")
-          && !String(card.id).startsWith("photo_");
-        const action = canClaim
-          ? `<button type="button" onclick="window.claimExistingCatalogCard('${escapeHtml(String(card.id))}')" class="w-full rounded-full bg-emerald-50 border border-emerald-200 py-2 text-[11px] font-bold text-emerald-800">✅ このカードを所持済みにする</button>`
-          : `<p class="text-[10px] text-center text-gray-500 py-1">登録済みの投稿画像と一致しています</p>`;
-        return `<div class="rounded-xl border border-white bg-white/95 p-2 space-y-1.5">
+        const badge = isTemplate ? "🟡 仮画像（置き換え対象）" : "🟢 登録済みトレカ";
+        const action = isTemplate
+          ? "タップしてあなたの写真に置き換え"
+          : "タップして所持に追加（重複登録なし）";
+        return `<div class="w-56 shrink-0 rounded-xl border border-white bg-white/95 p-2 space-y-1.5">
           <div class="flex items-start gap-2">
             ${thumb}
             <div class="min-w-0 flex-1 space-y-0.5">
               <div class="flex items-start justify-between gap-2">
-                <div class="truncate text-[12px] font-bold text-gray-900">${escapeHtml(card.name || "無題")}</div>
+                <div class="min-w-0 break-words text-[12px] font-bold text-gray-900">${escapeHtml(card.name || "無題")}</div>
                 ${score}
               </div>
               <div class="text-[10px] text-gray-500">${escapeHtml(card.member || "—")} · ${escapeHtml(albumLabel || "—")} · ${escapeHtml(cat)}${ownedLabel ? " · " + ownedLabel : ""}</div>
             </div>
           </div>
-          ${action}
+          <div class="text-[10px] font-bold ${isTemplate ? "text-amber-800" : "text-emerald-800"}">${badge}</div>
+          <button type="button" onclick="window.selectAddCardSimilarCandidate(${index})" class="w-full rounded-full ${isTemplate ? "bg-amber-50 border-amber-200 text-amber-900" : "bg-emerald-50 border-emerald-200 text-emerald-800"} border py-2 text-[10px] font-bold">${action}</button>
         </div>`;
       }).join("");
     }
 
     async function runAddCardImageSimilarCheck(dataUrl, requestId) {
+      const searchToken = ++addCardSimilarSearchToken;
       const similarPanel = document.getElementById("add-card-similar-panel");
       const similarList = document.getElementById("add-card-similar-list");
       const confirmBtn = document.getElementById("add-card-confirm-different-btn");
@@ -24976,87 +25088,85 @@ window.buildAndDownloadCardPackZip = async function() {
         resetAddCardSimilarGate();
         return;
       }
+      pendingCustomCardEmbedding = null;
       addCardImageSimilarDone = false;
       addCardDifferentConfirmed = false;
-      document.getElementById("add-card-meta-fields")?.classList.add("hidden");
-      document.getElementById("add-card-details-fields")?.classList.add("hidden");
-      document.getElementById("add-card-submit-btn")?.classList.add("hidden");
+      unlockAddCardNewDetails({ skipSuggestions: true });
       if (similarPanel) similarPanel.classList.remove("hidden");
-      if (confirmBtn) confirmBtn.classList.add("hidden");
+      if (confirmBtn) {
+        confirmBtn.textContent = "＋ 候補にない（完全に新しいトレカとして登録する）";
+        confirmBtn.classList.add("hidden");
+      }
       if (similarList) {
-        similarList.innerHTML = `<p class="text-[11px] text-amber-800 text-center py-3">登録済みトレカから候補を探しています…</p>`;
+        similarList.innerHTML = `<p class="shrink-0 text-[11px] text-amber-800 text-center py-3">🔍 同じトレカがすでに図鑑にないかAIで照合中…</p>`;
       }
       if (hint) {
-        hint.textContent = "これまでに登録したトレカ画像から似ているカードを検索しています。";
+        hint.textContent = "管理者テンプレートと公開設定済みの登録トレカをDINOv2で照合しています。";
       }
-      if (status) status.textContent = "登録済みトレカから候補を探しています…";
+      if (status) status.textContent = "AIが図鑑の候補を照合中です。カード情報は入力できます。";
       const previewWrap = document.getElementById("add-card-image-preview-wrap")
         || document.getElementById("add-card-image-preview");
       window.setAiScanBusy?.(true, previewWrap);
 
       try {
-        // Scoped to user-registered cards only (catalog / static pack / external search intentionally unused).
-        let matches = [];
-        let emptyPool = false;
-        try {
-          const result = await findSimilarUserRegisteredCards(dataUrl);
-          matches = Array.isArray(result?.matches) ? result.matches : [];
-          emptyPool = !!result?.emptyPool;
-        } catch (searchError) {
-          console.warn("add-card user-registered similar search failed:", searchError);
-          matches = [];
-        }
-        if (requestId !== customCardImageRequestId) return;
-
-        // Prefer image hits; metadata filter is only a light supplement after unlock
+        const queryVectors = await extractListingImageVectors(dataUrl, false);
+        const queryVector = queryVectors.find(isValidDinoVector) || null;
+        if (queryVector) pendingCustomCardEmbedding = queryVector;
+        const rawMatches = await _findSimilarCardsWithAIRaw(dataUrl, queryVectors, 24);
+        if (requestId !== customCardImageRequestId || searchToken !== addCardSimilarSearchToken) return;
+        let matches = dedupeAddCardSimilarMatches(
+          Array.isArray(rawMatches) ? rawMatches.filter((match) => Number(match?.raw) >= 0.5) : []
+        );
         const parts = getAddCardFilterParts();
-        matches = rankAddCardSimilarMatches(matches, parts).slice(0, 8);
+        matches = rankAddCardSimilarMatches(matches, parts).slice(0, 6);
         addCardLastSimilarMatches = matches;
         addCardImageSimilarDone = true;
 
         if (!matches.length) {
-          addCardDifferentConfirmed = true;
           if (hint) {
-            hint.textContent = USER_REGISTERED_EMPTY_HINT;
+            hint.textContent = "一致する候補はありません。完全に新しいトレカとして登録する場合は下のボタンを押してください。";
           }
           if (similarList) {
-            similarList.innerHTML = `<p class="text-[11px] text-amber-900 text-center py-2 leading-relaxed">${escapeHtml(USER_REGISTERED_EMPTY_HINT)}</p>`;
+            similarList.innerHTML = `<p class="shrink-0 text-[11px] text-emerald-800 text-center py-3">✅ 類似候補は見つかりませんでした</p>`;
           }
-          if (confirmBtn) confirmBtn.classList.add("hidden");
-          if (status) {
-            status.textContent = emptyPool
-              ? "登録済みトレカがまだありません。写真をアップロードして新規登録できます。"
-              : "登録済みトレカに一致なし。新規登録できます。";
+          if (confirmBtn) {
+            confirmBtn.textContent = "＋ 候補にない（完全に新しいトレカとして登録する）";
+            confirmBtn.classList.remove("hidden");
           }
-          unlockAddCardNewDetails({ scroll: true });
+          if (status) status.textContent = "類似候補なし。新しいトレカとして登録できます。";
           return;
         }
 
         const topScore = Number(matches[0]?.score) || 0;
         if (hint) {
           hint.textContent = topScore >= 88
-            ? "登録済みの似ているカードがあります。重複を防ぐため、同じカードなら所持登録してください。"
-            : "登録済みトレカからの候補です。同じカードがあれば所持登録してください。違う場合のみ下のボタンで新規登録へ進めます。";
+            ? "よく似たカードがあります。仮画像なら置き換え、登録済みなら重複せず所持に追加できます。"
+            : "候補を確認してください。該当カードをタップするか、新規登録を選べます。";
         }
         renderAddCardSimilarList(matches);
-        if (confirmBtn) confirmBtn.classList.remove("hidden");
-        if (status) status.textContent = `候補 ${matches.length} 件を表示しました。確認してください。`;
-        similarPanel?.scrollIntoView?.({ behavior: "smooth", block: "nearest" });
+        if (confirmBtn) {
+          confirmBtn.textContent = "＋ 候補にない（完全に新しいトレカとして登録する）";
+          confirmBtn.classList.remove("hidden");
+        }
+        if (status) status.textContent = `DINOv2候補 ${matches.length} 件を表示しました。`;
       } catch (error) {
-        if (requestId !== customCardImageRequestId) return;
+        if (requestId !== customCardImageRequestId || searchToken !== addCardSimilarSearchToken) return;
         console.warn("add-card similar gate failed:", error);
         addCardLastSimilarMatches = [];
         addCardImageSimilarDone = true;
-        addCardDifferentConfirmed = true;
-        if (hint) hint.textContent = USER_REGISTERED_EMPTY_HINT;
+        if (hint) hint.textContent = "AI照合に失敗しました。内容を確認してから手動で新規登録へ進めます。";
         if (similarList) {
-          similarList.innerHTML = `<p class="text-[11px] text-amber-900 text-center py-2 leading-relaxed">${escapeHtml(USER_REGISTERED_EMPTY_HINT)}</p>`;
+          similarList.innerHTML = `<p class="shrink-0 text-[11px] text-red-700 text-center py-3">⚠️ AI照合に失敗しました: ${escapeHtml(error?.message || error)}</p>`;
         }
-        if (confirmBtn) confirmBtn.classList.add("hidden");
-        if (status) status.textContent = "画像を登録しました。";
-        unlockAddCardNewDetails({ scroll: true });
+        if (confirmBtn) {
+          confirmBtn.textContent = "照合失敗を確認して新規登録へ進む";
+          confirmBtn.classList.remove("hidden");
+        }
+        if (status) status.textContent = "AI照合に失敗しました。カード情報は入力できます。";
       } finally {
-        if (requestId === customCardImageRequestId) window.setAiScanBusy?.(false);
+        if (requestId === customCardImageRequestId && searchToken === addCardSimilarSearchToken) {
+          window.setAiScanBusy?.(false);
+        }
       }
     }
 
@@ -25261,7 +25371,11 @@ window.buildAndDownloadCardPackZip = async function() {
       const wasOwned = alreadyOwned || getCardStatus(cardId) === "trade";
       try {
         await window.setCardStatusFromDetail?.(cardId, "owned", { fromClaim: true, increment: alreadyOwned });
-        if (pendingCustomCardBackImageData) {
+        const found = typeof findCardById === "function" ? findCardById(cardId) : null;
+        const existingBack = coercePhotocardUrl(
+          userData.myCardDetails?.[cardId]?.backImageUrl || found?.card?.backImageUrl || ""
+        );
+        if (pendingCustomCardBackImageData && !existingBack) {
           await window.saveCardBackImageForId?.(cardId, pendingCustomCardBackImageData);
         }
         myCardsGroup = selectedGroup;
@@ -25277,9 +25391,237 @@ window.buildAndDownloadCardPackZip = async function() {
         showToast("所持登録に失敗しました", "error");
       }
     };
+    async function ensurePendingCustomCardVector() {
+      if (isValidDinoVector(pendingCustomCardEmbedding)) return pendingCustomCardEmbedding;
+      if (!pendingCustomCardImageData) return null;
+      const vector = await computeDinoCardVector(pendingCustomCardImageData);
+      if (isValidDinoVector(vector)) pendingCustomCardEmbedding = vector;
+      return pendingCustomCardEmbedding;
+    }
+
+    async function refreshAfterCandidateClaim() {
+      let publicCollectionSynced = true;
+      try {
+        await syncPublicOwnedCollection();
+      } catch (error) {
+        console.warn("Public collection refresh after candidate claim failed:", error?.code || error);
+        publicCollectionSynced = false;
+      }
+      syncOwnedCardRanking();
+      window.refreshOwnedCardRanking?.(true);
+      renderMyCardsAlbumTabs?.();
+      renderMyCardsMemberTabs?.();
+      renderMyCardsList?.();
+      renderMyCardsShareStats?.();
+      return publicCollectionSynced;
+    }
+
+    async function replaceTemplateWithPendingPhoto(card) {
+      if (!currentUser?.uid) throw new Error("仮画像の置き換えにはログインが必要です");
+      const id = String(card?.sourceCardId || card?.id || "").trim();
+      const image = pendingCustomCardImageData;
+      if (!id || !image) throw new Error("置き換えるカード画像が見つかりません");
+      const vector = await ensurePendingCustomCardVector().catch((error) => {
+        console.warn("Template replacement vector extraction failed:", error?.message || error);
+        return null;
+      });
+      const hasVector = !!vector;
+      const previousCards = userData.myCards || {};
+      const previousDetails = userData.myCardDetails || {};
+      const uid = currentUser.uid;
+      const currentDetails = previousDetails[id] || {};
+      const existingBack = coercePhotocardUrl(currentDetails.backImageUrl || card.backImageUrl || "");
+      const backImageUrl = existingBack || pendingCustomCardBackImageData || "";
+      const group = window.normalizeKpopGroup?.(card.kpopGroup || card.groupId) || myCardsGroup;
+      const details = {
+        ...previousDetails,
+        [id]: {
+          ...currentDetails,
+          registeredAt: currentDetails.registeredAt || new Date().toISOString().slice(0, 10),
+          member: currentDetails.member || card.member || "",
+          series: currentDetails.series || card.series || card.albumName || "",
+          kpopGroup: group,
+          imageSource: "user",
+          personalPhoto: true,
+          backImageUrl,
+          embedding: vector
+        }
+      };
+      const count = Math.max(1, getCardCount(id));
+      const cards = { ...previousCards, [id]: encodeOwnedCount(count) };
+      const previousOverrides = ownedCardPhotoOverrides[uid];
+      const vectorKey = userCardVectorKey(uid, id);
+      const previousVector = userCardVectorCache[vectorKey];
+      ownedCardPhotoOverrides[uid] = { ...(previousOverrides || {}), [id]: image };
+      if (vector) userCardVectorCache[vectorKey] = vector;
+      else delete userCardVectorCache[vectorKey];
+      try {
+        await saveUserData({ myCards: cards, myCardDetails: details });
+      } catch (error) {
+        userData.myCards = previousCards;
+        userData.myCardDetails = previousDetails;
+        if (previousOverrides) ownedCardPhotoOverrides[uid] = previousOverrides;
+        else delete ownedCardPhotoOverrides[uid];
+        if (previousVector) userCardVectorCache[vectorKey] = previousVector;
+        else delete userCardVectorCache[vectorKey];
+        throw error;
+      }
+      userData.myCards = cards;
+      userData.myCardDetails = details;
+      if (vector) mergeAiRuntimeVector(`public_mycards_${uid}_${id}`, vector);
+      else removeAiRuntimeVector(`public_mycards_${uid}_${id}`);
+      pendingTargetTemplateId = "";
+      _aiFirestoreCardsLoadedAt = 0;
+      const publicCollectionSynced = await refreshAfterCandidateClaim();
+      await advanceAddCardQueueAfterSave("✨ 仮画像をあなたの本物写真に置き換えて所持登録しました！");
+      if (!hasVector) {
+        showToast("写真は置き換えましたが、AIベクトルは次回検索時に再生成します。", "info");
+      }
+      if (!publicCollectionSynced) {
+        showToast("所持登録は保存しましたが、公開コレクションの更新に失敗しました。", "error");
+      }
+    }
+
+    async function importPublicMyCardToOwnedCollection(card, vector) {
+      const id = String(card?.sourceCardId || "").trim();
+      const image = coercePhotocardUrl(card?.photoUrl || card?.imageUrl || card?.image || "");
+      if (!id || !image) throw new Error("公開登録カードの情報または画像を取得できません");
+      const existingBack = coercePhotocardUrl(card.backImageUrl || "");
+      const backImageUrl = existingBack || pendingCustomCardBackImageData || "";
+      const group = window.normalizeKpopGroup?.(card.kpopGroup || card.groupId) || myCardsGroup;
+      const localCard = {
+        ...card,
+        id,
+        source: "public-mycards",
+        custom: true,
+        imageSource: "user",
+        ownerUid: currentUser.uid,
+        ownerName: getMyDisplayName(),
+        ownerPhoto: getMyProfilePhoto(),
+        importedFromUid: String(card.ownerUid || ""),
+        photoUrl: image,
+        imageUrl: image,
+        image,
+        ...(isValidDinoVector(vector) ? { embedding: vector } : {})
+      };
+      delete localCard.sourceCardId;
+      delete localCard.vectorId;
+      const customCards = [...(userData.customCards || []), localCard];
+      const cards = {
+        ...(userData.myCards || {}),
+        [id]: encodeOwnedCount(Math.max(1, getCardCount(id)))
+      };
+      const currentDetails = userData.myCardDetails?.[id] || {};
+      const details = {
+        ...(userData.myCardDetails || {}),
+        [id]: {
+          ...currentDetails,
+          registeredAt: new Date().toISOString().slice(0, 10),
+          member: currentDetails.member || card.member || "",
+          series: currentDetails.series || card.series || card.albumName || "",
+          category: currentDetails.category || card.category || "",
+          kpopGroup: group,
+          imageSource: "user",
+          personalPhoto: true,
+          backImageUrl,
+          ...(isValidDinoVector(vector) ? { embedding: vector } : {})
+        }
+      };
+      const previousPhoto = cardPhotoCache[id];
+      const previousVector = userCardVectorCache[userCardVectorKey(currentUser.uid, id)];
+      cardPhotoCache[id] = image;
+      if (isValidDinoVector(vector)) userCardVectorCache[userCardVectorKey(currentUser.uid, id)] = vector;
+      try {
+        await saveUserData({ customCards, myCards: cards, myCardDetails: details });
+      } catch (error) {
+        if (previousPhoto) cardPhotoCache[id] = previousPhoto;
+        else delete cardPhotoCache[id];
+        if (previousVector) userCardVectorCache[userCardVectorKey(currentUser.uid, id)] = previousVector;
+        else delete userCardVectorCache[userCardVectorKey(currentUser.uid, id)];
+        throw error;
+      }
+      userData.customCards = customCards;
+      userData.myCards = cards;
+      userData.myCardDetails = details;
+      myCardsGroup = group;
+      myCardsAlbum = group === "ILLIT" ? String(card.albumId || "other") : "other";
+      _aiFirestoreCardsLoadedAt = 0;
+      return await refreshAfterCandidateClaim();
+    }
+
+    window.selectAddCardSimilarCandidate = async function(index) {
+      if (addCardCandidateSaving) return;
+      const match = addCardLastSimilarMatches[Number(index)];
+      const card = match?.card;
+      if (!card) {
+        showToast("候補情報を読み込めませんでした。もう一度画像を選んでください。", "error");
+        return;
+      }
+      if (!currentUser) {
+        showToast("候補カードの所持登録にはログインが必要です", "error");
+        return;
+      }
+      addCardCandidateSaving = true;
+      try {
+        if (getCardImageSource(card) === "template") {
+          await replaceTemplateWithPendingPhoto(card);
+          return;
+        }
+
+        const sourceId = String(card.sourceCardId || card.id || "").trim();
+        const existing = typeof findCardById === "function" ? findCardById(sourceId) : null;
+        const vector = _aiRuntimeVectors[String(card.vectorId || card.id)]
+          || (isValidDinoVector(card.embedding) ? card.embedding : null);
+        let publicCollectionSynced = true;
+        if (card.source === "public-mycards" && !existing) {
+          publicCollectionSynced = await importPublicMyCardToOwnedCollection(card, vector);
+        } else {
+          const id = String(existing?.card?.id || sourceId);
+          const currentDetails = userData.myCardDetails?.[id] || {};
+          const existingBack = coercePhotocardUrl(currentDetails.backImageUrl || existing?.card?.backImageUrl || card.backImageUrl || "");
+          const backImageUrl = existingBack || pendingCustomCardBackImageData || "";
+          const group = window.normalizeKpopGroup?.(card.kpopGroup || card.groupId) || myCardsGroup;
+          const details = {
+            ...(userData.myCardDetails || {}),
+            [id]: {
+              ...currentDetails,
+              registeredAt: currentDetails.registeredAt || new Date().toISOString().slice(0, 10),
+              member: currentDetails.member || card.member || "",
+              series: currentDetails.series || card.series || card.albumName || "",
+              kpopGroup: currentDetails.kpopGroup || group,
+              backImageUrl
+            }
+          };
+          const cards = {
+            ...(userData.myCards || {}),
+            [id]: encodeOwnedCount(Math.max(1, getCardCount(id)))
+          };
+          if (pendingCustomCardBackImageData && !existingBack) {
+            details[id].backImageUrl = pendingCustomCardBackImageData;
+          }
+          await saveUserData({ myCards: cards, myCardDetails: details });
+          userData.myCards = cards;
+          userData.myCardDetails = details;
+          myCardsGroup = group;
+          myCardsAlbum = group === "ILLIT" ? String(card.albumId || "other") : "other";
+          publicCollectionSynced = await refreshAfterCandidateClaim();
+        }
+        _aiFirestoreCardsLoadedAt = 0;
+        await advanceAddCardQueueAfterSave("✅ すでに図鑑にあるトレカのため重複登録せず、あなたの所持トレカに追加しました！");
+        if (!publicCollectionSynced) {
+          showToast("所持登録は保存しましたが、公開コレクションの更新に失敗しました。", "error");
+        }
+      } catch (error) {
+        console.error("AI candidate claim failed:", error);
+        showToast(error?.message || "候補カードの所持登録に失敗しました", "error");
+      } finally {
+        addCardCandidateSaving = false;
+      }
+    };
     window.prepareCustomCardImage = function(input) {
       const requestId = ++customCardImageRequestId;
       pendingCustomCardImageData = "";
+      pendingCustomCardEmbedding = null;
       pendingCustomCardImageQueue = [];
       pendingCustomCardQueueIndex = 0;
       resetAddCardSimilarGate();
@@ -25410,6 +25752,7 @@ window.buildAndDownloadCardPackZip = async function() {
       document.getElementById("add-card-submit-btn")?.classList.add("hidden");
       document.getElementById("add-card-show-new-btn")?.classList.add("hidden");
       pendingCustomCardImageData = "";
+      pendingCustomCardEmbedding = null;
       pendingCustomCardImagePromise = Promise.resolve("");
       document.getElementById("add-card-modal").classList.remove("hidden");
       try { window.refreshAddCardItunesAlbums?.(myCardsGroup); } catch (_) {}
@@ -25490,6 +25833,7 @@ window.buildAndDownloadCardPackZip = async function() {
       customCardImageRequestId++;
       document.getElementById("add-card-modal").classList.add("hidden");
       pendingCustomCardImageData = "";
+      pendingCustomCardEmbedding = null;
       pendingCustomCardImageQueue = [];
       pendingCustomCardQueueIndex = 0;
       pendingCustomCardImagePromise = Promise.resolve("");
@@ -25528,7 +25872,7 @@ window.buildAndDownloadCardPackZip = async function() {
         return;
       }
       if (!addCardDifferentConfirmed) {
-        showToast("候補を確認し、違う場合は『写真を見ても違うので新規登録する』を押してください", "info");
+        showToast("候補を確認し、該当カードがなければ『候補にない』を選んでください", "info");
         document.getElementById("add-card-confirm-different-btn")?.scrollIntoView?.({ behavior: "smooth", block: "center" });
         return;
       }
@@ -25565,6 +25909,13 @@ window.buildAndDownloadCardPackZip = async function() {
       const itunesAlbum = window.getItunesAlbumSelection?.("add-card")?.album || window.__selectedItunesAlbum || null;
       const albumName = itunesAlbum?.localAlbumName || itunesAlbum?.collectionName || "";
       const series = albumName || cardCategoryLabel(category) || "";
+      let embedding = null;
+      try {
+        embedding = await ensurePendingCustomCardVector();
+      } catch (error) {
+        console.warn("New card vector extraction failed:", error?.message || error);
+        showToast("AIベクトルを生成できませんでした。カードは登録しますが、画像検索には次回以降の解析が必要です。", "info");
+      }
       const card = {
         id,
         name,
@@ -25587,7 +25938,8 @@ window.buildAndDownloadCardPackZip = async function() {
         ownerPhoto: getMyProfilePhoto(),
         imageUrl: image,
         photoUrl: image,
-        image
+        image,
+        ...(isValidDinoVector(embedding) ? { embedding } : {})
       };
       const statusValue = status === "owned" ? encodeOwnedCount(ownedCount) : status;
       const list = [...(userData.customCards || []), card];
@@ -25614,6 +25966,11 @@ window.buildAndDownloadCardPackZip = async function() {
         userData.myCards = cards;
         userData.myCardDetails = details;
         cardPhotoCache[id] = image;
+        if (isValidDinoVector(embedding)) {
+          userCardVectorCache[userCardVectorKey(currentUser.uid, id)] = embedding;
+          mergeAiRuntimeVector(id, embedding);
+        }
+        _aiFirestoreCardsLoadedAt = 0;
         customCardPhotosLoadedUid = currentUser.uid;
         myCardsAlbum = kpopGroup === "ILLIT" ? albumId : "other";
         myCardsGroup = kpopGroup;

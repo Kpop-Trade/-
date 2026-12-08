@@ -2137,6 +2137,39 @@
       <p class="digital-binder-finished-hint">バインダー出力時と同じ見た目です</p>`;
   }
 
+  function openDigitalBinderCard3D(item) {
+    if (!item) {
+      notify("3D表示するカードが見つかりませんでした", "error");
+      return;
+    }
+    if (typeof window.openCard3DView !== "function") {
+      notify("3Dビューを読み込めませんでした", "error");
+      return;
+    }
+    const theme = THEMES[data?.theme] || THEMES.pink;
+    window.openCard3DView({
+      frontImage: item.image || "",
+      backImage: item.backImageUrl || "",
+      group: data?.group || window.getInitialKpopGroup?.() || "ILLIT",
+      member: item.member || "",
+      album: item.albumName || "",
+      title: cleanBinderDisplayTitle(item.title) || "トレカ",
+      memo: item.memo || "",
+      status: STATUS_LABELS[item.status] || "",
+      accent: theme.accent || "#de587c",
+      accentSoft: theme.coverA || theme.background || "#fcd5e2"
+    });
+  }
+
+  window.previewDigitalBinderCard3D = function () {
+    if (!editorDraft?.item) {
+      notify("先にカード編集を開いてください", "info");
+      return;
+    }
+    syncEditorDraftFromForm();
+    openDigitalBinderCard3D(editorDraft.item);
+  };
+
   function renderEditorPhotoSlots() {
     const item = editorDraft?.item || {};
     const front = byId("digital-binder-card-front-photo");
@@ -2463,6 +2496,13 @@
     const button = event.target.closest("[data-action]");
     if (!button) return;
     const { action, kind, id } = button.dataset;
+    if (action === "view-3d") {
+      event.preventDefault();
+      event.stopPropagation();
+      const item = data?.lists?.[kind]?.find((entry) => entry?.id === id);
+      openDigitalBinderCard3D(item);
+      return;
+    }
     if (action === "flip-pocket") {
       event.preventDefault();
       event.stopPropagation();

@@ -1,4 +1,4 @@
-const IMAGE_CACHE_NAME = 'kpop-image-cache-v20261208-owned-ranking-fallback-v1';
+const IMAGE_CACHE_NAME = 'kpop-image-cache-v20261210-dinov2-catalog-registration-v1';
 const IMAGE_CACHE_LIMIT = 400;
 const imageRefreshTimes = new Map();
 const IMAGE_REFRESH_INTERVAL = 60000;

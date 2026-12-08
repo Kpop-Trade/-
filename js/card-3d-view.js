@@ -11,17 +11,28 @@
   let open = false;
   let dragging = false;
   let pointerId = null;
+  let activeInput = "";
+  let startX = 0;
+  let startY = 0;
+  let baseRotX = 0;
+  let baseRotY = 0;
   let lastX = 0;
   let lastY = 0;
   let lastT = 0;
+  let lastPointerEventAt = -Infinity;
   let moved = 0;
   let suppressClick = false;
+  let suppressClickTimer = 0;
   let rotX = 8;
   let rotY = -16;
   let velX = 0;
   let velY = 0;
   let flipAnim = null;
   let restoreFocus = null;
+  let scrollLock = null;
+
+  const BODY_LOCK_PROPERTIES = ["position", "top", "left", "right", "width", "overflow"];
+  const ROOT_LOCK_PROPERTIES = ["overflow"];
 
   function clamp(value, min, max) {
     return Math.max(min, Math.min(max, value));
@@ -39,6 +50,51 @@
 
   function prefersReducedMotion() {
     return window.matchMedia && window.matchMedia("(prefers-reduced-motion: reduce)").matches;
+  }
+
+  function saveInlineStyles(element, properties) {
+    return properties.reduce((saved, property) => {
+      saved[property] = {
+        value: element.style.getPropertyValue(property),
+        priority: element.style.getPropertyPriority(property)
+      };
+      return saved;
+    }, {});
+  }
+
+  function restoreInlineStyles(element, saved) {
+    Object.entries(saved).forEach(([property, declaration]) => {
+      if (declaration.value) {
+        element.style.setProperty(property, declaration.value, declaration.priority);
+      } else {
+        element.style.removeProperty(property);
+      }
+    });
+  }
+
+  function lockPageScroll() {
+    if (scrollLock || !document.body) return;
+    scrollLock = {
+      scrollY: window.scrollY,
+      body: saveInlineStyles(document.body, BODY_LOCK_PROPERTIES),
+      root: saveInlineStyles(document.documentElement, ROOT_LOCK_PROPERTIES)
+    };
+    document.documentElement.style.setProperty("overflow", "hidden");
+    document.body.style.setProperty("position", "fixed");
+    document.body.style.setProperty("top", `${-scrollLock.scrollY}px`);
+    document.body.style.setProperty("left", "0");
+    document.body.style.setProperty("right", "0");
+    document.body.style.setProperty("width", "100%");
+    document.body.style.setProperty("overflow", "hidden");
+  }
+
+  function unlockPageScroll() {
+    if (!scrollLock) return;
+    const saved = scrollLock;
+    scrollLock = null;
+    restoreInlineStyles(document.body, saved.body);
+    restoreInlineStyles(document.documentElement, saved.root);
+    window.scrollTo(0, saved.scrollY);
   }
 
   function ensureStage() {
@@ -67,7 +123,6 @@
         </div>
       </div>
       <div class="card-3d-toolbar">
-        <p class="card-3d-hint">左右にスワイプで回転 · 上下で傾き</p>
         <button type="button" class="card-3d-flip" data-card3d-flip>🔄 裏返す</button>
       </div>`;
     document.body.appendChild(stage);
@@ -79,12 +134,18 @@
     stage.addEventListener("pointermove", onPointerMove);
     stage.addEventListener("pointerup", onPointerUp);
     stage.addEventListener("pointercancel", onPointerUp);
+    stage.addEventListener("touchstart", onTouchStart, { passive: false });
+    stage.addEventListener("touchmove", onTouchMove, { passive: false });
+    stage.addEventListener("touchend", onTouchEnd, { passive: false });
+    stage.addEventListener("touchcancel", onTouchEnd, { passive: false });
     stage.addEventListener("click", (event) => {
       if (suppressClick) {
         suppressClick = false;
+        clearTimeout(suppressClickTimer);
+        suppressClickTimer = 0;
         return;
       }
-      if (event.target === stage || event.target.closest("[data-card3d-close]")) close();
+      if (!event.target.closest?.(".card-3d-spin, [data-card3d-flip]")) close();
     });
     stage.querySelector("[data-card3d-flip]").addEventListener("click", (event) => {
       event.stopPropagation();
@@ -96,7 +157,7 @@
   function frontFaceHtml(card) {
     const src = String(card.frontImage || "").trim();
     if (!src) {
-      return `<div class="card-3d-placeholder"><span>🃏</span><small>${escapeHtml(card.title || "トレカ")}</small></div><span class="card-3d-shimmer" aria-hidden="true"></span>`;
+      return `<div class="card-3d-placeholder" aria-hidden="true"></div><span class="card-3d-shimmer" aria-hidden="true"></span>`;
     }
     return `<img src="${escapeHtml(src)}" alt="${escapeHtml(card.title || "トレカ")}" draggable="false" decoding="async"><span class="card-3d-shimmer" aria-hidden="true"></span>`;
   }
@@ -164,10 +225,14 @@
     if (!open) return;
     if (flipAnim) {
       const t = clamp((now - flipAnim.start) / flipAnim.duration, 0, 1);
-      const eased = 1 - Math.pow(1 - t, 3);
+      const eased = 1 - Math.exp(-7 * t) * (Math.cos(10 * t) + 0.7 * Math.sin(10 * t));
       rotY = flipAnim.fromY + (flipAnim.toY - flipAnim.fromY) * eased;
       rotX = flipAnim.fromX + (flipAnim.toX - flipAnim.fromX) * eased;
-      if (t >= 1) flipAnim = null;
+      if (t >= 1) {
+        rotY = flipAnim.toY;
+        rotX = flipAnim.toX;
+        flipAnim = null;
+      }
     } else if (!dragging) {
       rotY += velY;
       rotX = clamp(rotX + velX, -MAX_TILT, MAX_TILT);
@@ -182,49 +247,79 @@
   }
 
   function onPointerDown(event) {
+    if (activeInput === "touch") return;
+    lastPointerEventAt = performance.now();
     if (!open) return;
-    if (event.target.closest("[data-card3d-close], [data-card3d-flip]")) return;
+    if (event.target.closest?.("[data-card3d-close], [data-card3d-flip]")) return;
     if (event.button != null && event.button !== 0) return;
+    event.preventDefault();
+    beginDrag(event.clientX, event.clientY, "pointer");
+    pointerId = event.pointerId;
+    try { stage.setPointerCapture?.(event.pointerId); } catch (_) {}
+  }
+
+  function beginDrag(x, y, input) {
     dragging = true;
     flipAnim = null;
-    pointerId = event.pointerId;
-    lastX = event.clientX;
-    lastY = event.clientY;
+    activeInput = input;
+    startX = x;
+    startY = y;
+    baseRotX = rotX;
+    baseRotY = rotY;
+    lastX = x;
+    lastY = y;
     lastT = performance.now();
     moved = 0;
     velX = 0;
     velY = 0;
     stage.classList.add("is-held");
-    try { stage.setPointerCapture(pointerId); } catch (_) {}
-    event.preventDefault();
   }
 
-  function onPointerMove(event) {
-    if (!dragging || event.pointerId !== pointerId) return;
+  function updateDrag(x, y, event) {
     const now = performance.now();
-    const dx = event.clientX - lastX;
-    const dy = event.clientY - lastY;
+    const dx = x - lastX;
+    const dy = y - lastY;
     const dt = Math.max(8, now - lastT);
     moved += Math.abs(dx) + Math.abs(dy);
     const scale = prefersReducedMotion() ? 0.28 : 1;
-    const dYaw = dx * 0.52 * scale;
-    const dTilt = -dy * 0.26 * scale;
-    rotY += dYaw;
-    rotX = clamp(rotX + dTilt, -MAX_TILT, MAX_TILT);
+    const totalX = x - startX;
+    const totalY = y - startY;
+    const dYaw = dx * 0.75 * scale;
+    const dTilt = -dy * 0.35 * scale;
+    rotY = baseRotY + totalX * 0.75 * scale;
+    rotX = clamp(baseRotX - totalY * 0.35 * scale, -MAX_TILT, MAX_TILT);
     velY = dYaw * (16 / dt);
     velX = dTilt * (16 / dt);
-    lastX = event.clientX;
-    lastY = event.clientY;
+    lastX = x;
+    lastY = y;
     lastT = now;
-    event.preventDefault();
+    if (event?.cancelable) event.preventDefault();
+  }
+
+  function onPointerMove(event) {
+    if (!dragging || activeInput !== "pointer" || event.pointerId !== pointerId) return;
+    updateDrag(event.clientX, event.clientY, event);
   }
 
   function onPointerUp(event) {
-    if (!dragging || (event.pointerId != null && event.pointerId !== pointerId)) return;
+    if (activeInput !== "pointer" || (event.pointerId != null && event.pointerId !== pointerId)) return;
+    endDrag();
+  }
+
+  function endDrag() {
+    if (!dragging) return;
     dragging = false;
     pointerId = null;
+    activeInput = "";
     stage.classList.remove("is-held");
-    if (moved > 8) suppressClick = true;
+    if (moved > 8) {
+      suppressClick = true;
+      clearTimeout(suppressClickTimer);
+      suppressClickTimer = window.setTimeout(() => {
+        suppressClick = false;
+        suppressClickTimer = 0;
+      }, 500);
+    }
     if (moved < 8) {
       velX = 0;
       velY = 0;
@@ -232,6 +327,28 @@
       velY = clamp(velY, -28, 28);
       velX = clamp(velX, -6, 6);
     }
+  }
+
+  function onTouchStart(event) {
+    if (!open || activeInput === "pointer" || performance.now() - lastPointerEventAt < 100) return;
+    if (event.target.closest?.("[data-card3d-close], [data-card3d-flip]")) return;
+    const touch = event.changedTouches?.[0];
+    if (!touch) return;
+    beginDrag(touch.clientX, touch.clientY, "touch");
+    if (event.cancelable) event.preventDefault();
+  }
+
+  function onTouchMove(event) {
+    if (!dragging || activeInput !== "touch") return;
+    const touch = event.changedTouches?.[0];
+    if (!touch) return;
+    updateDrag(touch.clientX, touch.clientY, event);
+  }
+
+  function onTouchEnd(event) {
+    if (activeInput !== "touch") return;
+    if (event.cancelable) event.preventDefault();
+    endDrag();
   }
 
   function oppositeYaw(current) {
@@ -278,6 +395,7 @@
     dragging = false;
     open = true;
     restoreFocus = document.activeElement;
+    lockPageScroll();
     stage.classList.add("is-open");
     stage.setAttribute("aria-hidden", "false");
     document.addEventListener("keydown", onKey);
@@ -289,6 +407,7 @@
     if (!open && stage && !stage.classList.contains("is-open")) return;
     open = false;
     dragging = false;
+    activeInput = "";
     flipAnim = null;
     velX = 0;
     velY = 0;
@@ -299,6 +418,7 @@
     document.removeEventListener("keydown", onKey);
     if (raf) cancelAnimationFrame(raf);
     raf = 0;
+    unlockPageScroll();
     if (restoreFocus && typeof restoreFocus.focus === "function") {
       try { restoreFocus.focus({ preventScroll: true }); } catch (_) {}
     }

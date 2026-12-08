@@ -60,9 +60,10 @@
   <script src="https://cdnjs.cloudflare.com/ajax/libs/jszip/3.10.1/jszip.min.js?v=20261121"></script>
 
   <script src="./js/tailwind-config.js?v=20261206-brand-palette"></script>
-  <link rel="stylesheet" href="./styles.css?v=20261207-invite-lock">
+  <link rel="stylesheet" href="./styles.css?v=20261208-detail-horizontal-lock-v1">
   <link rel="stylesheet" href="./liquid-glass.css?v=20261206-brand-palette">
   <link rel="stylesheet" href="./mycards-binder.css?v=20261208-owned-card-camera-v1">
+  <link rel="stylesheet" href="./card-3d-view.css?v=20261208-card-3d-immersive-v1">
   <link rel="stylesheet" href="./digital-binder.css?v=20261208-binder-hero-v1">
   <link rel="stylesheet" href="./binder-hub.css?v=20261206-binder-hub">
   <link rel="stylesheet" href="./kpop-groups.css?v=20261206-hide-group-bar">
@@ -3193,7 +3194,7 @@ html.kp-ptr-pulling body {
         <h3 class="font-bold text-sm text-gray-800">トレカをカタログに登録</h3>
         <button onclick="closeAddCustomCard()" class="text-gray-400 font-bold text-xl">&times;</button>
       </div>
-      <p class="text-[11px] text-gray-600 leading-relaxed">まずトレカ画像を登録します。これまでに登録したトレカから候補を確認してから所持登録／新規登録してください。</p>
+      <p class="text-[11px] text-gray-600 leading-relaxed">表面写真を登録すると、管理者テンプレートと公開設定済みの登録トレカをAIで照合します。候補の置き換え／所持追加、または新規登録を選んでください。</p>
       <div class="space-y-2 text-xs">
         <div id="add-card-new-panel" class="space-y-2">
           <div>
@@ -3217,13 +3218,13 @@ html.kp-ptr-pulling body {
                 </div>
               </section>
             </div>
-            <p id="add-card-image-status" class="mt-1 text-[10px] text-gray-500">表面写真を選ぶと、登録済みトレカから似ているカード候補を表示します。</p>
+            <p id="add-card-image-status" class="mt-1 text-[10px] text-gray-500">表面写真を選ぶと、DINOv2が管理者テンプレートと登録済みトレカを照合します。</p>
           </div>
           <div id="add-card-similar-panel" class="hidden space-y-2 rounded-2xl border border-amber-200 bg-amber-50/80 p-2.5" aria-live="polite">
-            <div class="text-[11px] font-bold text-amber-950">② 登録済みトレカからの候補（重複防止）</div>
+            <div class="text-[11px] font-bold text-amber-950">② DINOv2 AI類似候補（重複防止）</div>
             <p id="add-card-similar-hint" class="text-[10px] text-amber-900/80 leading-relaxed">同じカードがあれば所持登録してください。違う場合のみ新規登録へ進めます。</p>
-            <div id="add-card-similar-list" class="space-y-2 max-h-56 overflow-y-auto"></div>
-            <button type="button" id="add-card-confirm-different-btn" onclick="window.confirmAddCardDifferent && window.confirmAddCardDifferent()" class="hidden w-full rounded-full border border-indigo-300 bg-white py-2.5 text-[12px] font-bold text-indigo-700">写真を見ても違うので新規登録する</button>
+            <div id="add-card-similar-list" class="flex gap-2 overflow-x-auto pb-1" aria-live="polite"></div>
+            <button type="button" id="add-card-confirm-different-btn" onclick="window.confirmAddCardDifferent && window.confirmAddCardDifferent()" class="hidden w-full rounded-full border border-indigo-300 bg-white py-2.5 text-[12px] font-bold text-indigo-700">＋ 候補にない（完全に新しいトレカとして登録する）</button>
           </div>
         </div>
 
@@ -4333,12 +4334,13 @@ html.kp-ptr-pulling body {
     };
   </script>
 
+  <script src="./js/card-3d-view.js?v=20261208-card-3d-immersive-v1"></script>
   <script src="./js/mycards-binder.js?v=20261121"></script>
   <script src="./js/kpop-groups.js?v=20261206-single-refresh"></script>
   <script src="./js/itunes-albums.js?v=20261207-remove-h2h-0524-0526"></script>
   <script src="./js/listing-persist.js?v=20261206-listing-points"></script>
   <script src="./js/ai-support.js?v=20261207-mypage-no-emoji"></script>
-  <script type="module" src="./js/app-main.js?v=20261208-owned-ranking-fallback-v1"></script>
+  <script type="module" src="./js/app-main.js?v=20261210-dinov2-catalog-registration-v1"></script>
   <script type="module" src="./js/guest-login-screen.js?v=20261206-splash-suck"></script>
 
   <div id="xlogin-help-modal" class="hidden fixed inset-0 z-[10040] modal-backdrop items-end sm:items-center justify-center p-3" style="padding-top: max(12px, env(safe-area-inset-top)); padding-bottom: max(12px, env(safe-area-inset-bottom));" onclick="if(event.target===this) closeGoogleLoginHelp()">
@@ -10478,8 +10480,35 @@ window.ILLIT_CARD_ALBUMS = ILLIT_CARD_ALBUMS;
       p.viewsCount = Math.max(0, Number(p.viewsCount) || 0) + 1;
       try { updateDoc(doc(db, "posts", p.id), { viewsCount: increment(1) }).catch(() => {}); } catch(_) {}
     }
+    function resetDetailViewport() {
+      const focusedAncestors = [];
+      for (let element = document.activeElement?.parentElement; element; element = element.parentElement) {
+        focusedAncestors.push(element);
+        if (element === document.body) break;
+      }
+      document.activeElement?.blur?.();
+      const resetHorizontalScroll = () => {
+        window.scrollTo(0, window.scrollY);
+        [
+          ...focusedAncestors,
+          document.documentElement,
+          document.body,
+          document.scrollingElement,
+          document.getElementById("main-content"),
+          document.getElementById("search-page"),
+          document.querySelector("#search-results-view .overflow-y-auto"),
+          document.getElementById("search-results-container"),
+          document.getElementById("detail-modal"),
+          document.querySelector("#detail-modal .detail-scroll")
+        ].filter((element, index, elements) => element && elements.indexOf(element) === index)
+          .forEach(element => { element.scrollLeft = 0; });
+      };
+      resetHorizontalScroll();
+      requestAnimationFrame(resetHorizontalScroll);
+    }
     window.openDetailModal = function(index) {
       const p = allPosts[index]; if (!p) return;
+      resetDetailViewport();
       currentDetailIndex = index; currentDetailId = p.id; window._bundlePick = new Set(); const isGroup = p.kind === "group", isBuy = !!p.isBuy;
       document.getElementById("detail-sold-badge")?.classList.toggle("hidden", !isSoldPost(p));
       window._currentDetailPostId = p.id;
@@ -15823,7 +15852,10 @@ function getAiCardVectors() {
         throw aiErr;
       }
     }
-    async function _findSimilarCardsWithAIRaw(dataUrl) {
+    async function _findSimilarCardsWithAIRaw(dataUrl, precomputedVectors = null, candidateLimit = 6) {
+      if (typeof window.findSimilarCardsWithDinoVectors === "function") {
+        return window.findSimilarCardsWithDinoVectors(dataUrl, precomputedVectors, candidateLimit);
+      }
       setAiSearchStatus("🔍 トレカデータベースを読み込み中…");
       if (typeof loadStaticCardPack === "function") {
         try { await loadStaticCardPack(); } catch (_) {}
@@ -17737,7 +17769,7 @@ function getAiCardVectors() {
 })();
 </script>
 <script src="./js/account-settings.js?v=20261206-group-select"></script>
-  <script src="./js/digital-binder.js?v=20261208-binder-hero-v1"></script>
+  <script src="./js/digital-binder.js?v=20261208-card-3d-view-fix-v1"></script>
 <script src="./js/binder-hub.js?v=20261206-binder-vanish-fix"></script>
 <script src="./js/ios-page-transitions.js?v=20261206-listing-shell"></script>
 <script src="./mybias-liquid-glass.js"></script>
