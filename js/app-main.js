@@ -57,6 +57,15 @@ function ensureMyPageLoginButton(user) {
     import { getFirestore, collection, collectionGroup, addDoc, getDocs, getDoc, getDocFromServer, doc, setDoc, updateDoc, deleteDoc, deleteField, query, where, orderBy, limit, startAfter, onSnapshot, serverTimestamp, increment, runTransaction, writeBatch, getCountFromServer, documentId } from "https://www.gstatic.com/firebasejs/10.8.0/firebase-firestore.js";
     import { getFunctions, httpsCallable } from "https://www.gstatic.com/firebasejs/10.8.0/firebase-functions.js";
     import { getStorage, ref as storageRef, uploadBytes, getDownloadURL } from "https://www.gstatic.com/firebasejs/10.8.0/firebase-storage.js";
+    import {
+      decodeDinoVector,
+      deleteDinoVectorEntry,
+      encodeDinoVector,
+      getDinoVectorMeta,
+      loadDinoVectorEntries,
+      putDinoVectorEntry,
+      setDinoVectorMeta
+    } from "./dino-vector-cache.js";
 
 
 
@@ -2609,6 +2618,78 @@ window.triggerHeartPop = function(button) {
       return `${String(uid || "")}:${String(cardId || "")}`;
     }
 
+    const AI_VECTOR_CACHE_THUMBNAIL = {
+      maxSide: 180,
+      quality: 0.58,
+      maxChars: 18000,
+      mime: "image/webp"
+    };
+
+    async function makeAiVectorCachePhoto(photo) {
+      const source = coercePhotocardUrl(photo);
+      if (!source) return "";
+      if (!/^data:image\//i.test(source)) return source.slice(0, 2048);
+      try {
+        return compressFromImage(await loadImageFromSrc(source), AI_VECTOR_CACHE_THUMBNAIL);
+      } catch (error) {
+        console.warn("DINO vector thumbnail creation skipped:", error?.message || error);
+        return "";
+      }
+    }
+
+    function makeUserAiVectorCard(uid, cardId, status, customCard, details, photo) {
+      const id = `public_mycards_${uid}_${cardId}`;
+      const groupRaw = details?.kpopGroup || details?.group || customCard?.kpopGroup
+        || customCard?.group || customCard?.groupId || "ILLIT";
+      const image = coercePhotocardUrl(photo);
+      return {
+        id,
+        sourceCardId: String(cardId),
+        vectorId: id,
+        albumId: String(details?.albumId || customCard?.albumId || "other"),
+        albumName: String(details?.albumName || customCard?.albumName || ""),
+        name: String(details?.name || customCard?.name || "Myトレカ"),
+        member: String(details?.member || customCard?.member || ""),
+        kpopGroup: window.normalizeKpopGroup?.(groupRaw) || String(groupRaw),
+        status,
+        source: "public-mycards",
+        imageSource: "user",
+        ownerUid: uid,
+        ...(image ? { photoUrl: image } : {})
+      };
+    }
+
+    async function cacheUserCardDinoVector(uid, cardId, vector, status, customCard, details, photo) {
+      if (currentUser?.uid !== uid) return;
+      const normalizedStatus = String(status || "");
+      const vectorId = `public_mycards_${uid}_${cardId}`;
+      if (!isValidDinoVector(vector) || !["owned", "trade"].includes(normalizedStatus)) {
+        removeAiRuntimeVector(vectorId);
+        aiFirestoreImageCards = aiFirestoreImageCards.filter((card) => String(card.id) !== vectorId);
+        await deleteDinoVectorEntry(vectorId);
+        return;
+      }
+      const thumbnail = await makeAiVectorCachePhoto(photo);
+      const card = makeUserAiVectorCard(uid, cardId, normalizedStatus, customCard, details, thumbnail);
+      const encodedVector = encodeDinoVector(vector);
+      await putDinoVectorEntry({
+        cardId: vectorId,
+        ownerUid: uid,
+        source: "public-mycards",
+        status: normalizedStatus,
+        group: card.kpopGroup,
+        updatedAt: Date.now(),
+        card,
+        vectorQ: encodedVector
+      });
+      userCardVectorCache[userCardVectorKey(uid, cardId)] = vector.slice();
+      mergeAiRuntimeVector(vectorId, vector);
+      if (thumbnail) cardPhotoCache[vectorId] = thumbnail;
+      const existingIndex = aiFirestoreImageCards.findIndex((entry) => String(entry.id) === vectorId);
+      if (existingIndex >= 0) aiFirestoreImageCards[existingIndex] = card;
+      else aiFirestoreImageCards.push(card);
+    }
+
     async function persistMyCardDocuments(uid, myCards, details, customCards) {
       const customById = new Map((customCards || []).map((card) => [String(card?.id || ""), card]));
       const ids = new Set([
@@ -2622,13 +2703,14 @@ window.triggerHeartPop = function(button) {
         while (cursor < pending.length) {
           const id = pending[cursor++];
           const customCard = customById.get(id);
-          const customEmbedding = customCard?.embedding;
+          const customEmbedding = decodeDinoVector(customCard?.embeddingQ || customCard?.embedding);
           const customRecord = customCard ? { ...customCard } : null;
           if (customRecord) {
             ["imageUrl", "photoUrl", "image", "cardImage", "frontImageUrl", "thumbnailUrl",
               "cleanPhoto", "clean", "photo", "img", "url", "thumb", "data", "listThumb", "feedThumb"]
               .forEach((field) => { delete customRecord[field]; });
             delete customRecord.embedding;
+            delete customRecord.embeddingQ;
           }
           const detail = (details || {})[id];
           const value = (myCards || {})[id] ?? null;
@@ -2650,14 +2732,19 @@ window.triggerHeartPop = function(button) {
           };
           const hasDetailVector = !!detail && Object.prototype.hasOwnProperty.call(detail, "embedding");
           const vector = hasDetailVector
-            ? detail.embedding
-            : (customEmbedding ?? userCardVectorCache[userCardVectorKey(uid, id)]);
+            ? decodeDinoVector(detail.embeddingQ || detail.embedding)
+            : (customEmbedding ?? decodeDinoVector(userCardVectorCache[userCardVectorKey(uid, id)]));
           if (isValidDinoVector(vector)) {
-            record.embedding = vector;
+            record.embeddingQ = encodeDinoVector(vector);
+            record.embedding = deleteField();
           } else if (detail && Object.prototype.hasOwnProperty.call(detail, "embedding")) {
             record.embedding = deleteField();
+            record.embeddingQ = deleteField();
           }
-          if (recordDetails) delete recordDetails.embedding;
+          if (recordDetails) {
+            delete recordDetails.embedding;
+            delete recordDetails.embeddingQ;
+          }
           if (photo) {
             const imageUrl = await compressMyCardPhoto(photo);
             if (imageUrl) {
@@ -2667,6 +2754,11 @@ window.triggerHeartPop = function(button) {
             }
           }
           await setDoc(doc(db, "users", uid, "myCards", id), record, { merge: true });
+          try {
+            await cacheUserCardDinoVector(uid, id, vector, record.status, customCard, detail, photo);
+          } catch (error) {
+            console.warn("DINO vector local cache update failed:", id, error?.message || error);
+          }
         }
       };
       await Promise.all(Array.from({ length: Math.min(4, pending.length) }, () => worker()));
@@ -2800,7 +2892,8 @@ window.triggerHeartPop = function(button) {
       snapshot.forEach((cardDoc) => {
         const card = cardDoc.data() || {};
         const id = String(card.id || cardDoc.id);
-        const embedding = card.embedding || card.customCard?.embedding;
+        const embedding = decodeDinoVector(card.embeddingQ || card.embedding || card.customCard?.embeddingQ
+          || card.customCard?.embedding);
         if (isValidDinoVector(embedding)) {
           userCardVectorCache[userCardVectorKey(uid, id)] = embedding.slice();
         }
@@ -2822,6 +2915,11 @@ window.triggerHeartPop = function(button) {
           }
           customByIdForHydration(customCards, id, photo);
         }
+        const status = typeof card.value === "number"
+          ? (card.value > 0 ? "owned" : "")
+          : String(card.status || card.value || "");
+        cacheUserCardDinoVector(uid, id, embedding, status, card.customCard, details[id], "")
+          .catch((error) => console.warn("Myトレカ vector cache hydration failed:", id, error?.message || error));
       });
       userData.myCards = myCards;
       userData.myCardDetails = details;
@@ -7117,7 +7215,7 @@ window.login = function() { if (typeof window.loginWithGoogle === "function") re
       }).join("");
       if (processingPhotos) html += '<div class="post-photo-thumb rounded-lg bg-white/50 flex items-center justify-center text-lg shadow-sm">⏳</div>';
       const addButton = !processingPhotos && postPhotos.length < photoLimit
-        ? `<button type="button" onclick="document.getElementById('post-photo-input').click()" aria-label="商品画像を追加" class="post-photo-thumb rounded-lg border border-white bg-white/40 text-purple-600 text-[10px] font-medium flex flex-col items-center justify-center hover:bg-white/60 transition shadow-sm"><span class="text-xl leading-none">＋</span>追加</button>`
+        ? `<button type="button" onclick="window.openSingleGuideCam && window.openSingleGuideCam('post')" aria-label="商品画像を追加" class="post-photo-thumb rounded-lg border border-white bg-white/40 text-purple-600 text-[10px] font-medium flex flex-col items-center justify-center hover:bg-white/60 transition shadow-sm"><span class="text-xl leading-none">＋</span>追加</button>`
         : "";
       if (el1) el1.innerHTML = html + addButton;
       if (el2) {
@@ -7247,10 +7345,8 @@ window.login = function() { if (typeof window.loginWithGoogle === "function") re
           </div>
           <input value="${escapeHtml(row.give || "")}" oninput="bundleExtras[${i}].give=this.value" maxlength="100" placeholder="出すカード" class="w-full bg-[#f6f6f7] rounded-lg px-2.5 py-2 text-[13px]">
           <input value="${escapeHtml(row.want || "")}" oninput="bundleExtras[${i}].want=this.value" maxlength="100" placeholder="希望するカード" class="w-full bg-[#f6f6f7] rounded-lg px-2.5 py-2 text-[13px]">
-          <label class="block text-[12px] text-gray-600">
-            ${row.thumb ? "写真を変更" : "写真を追加"}
-            <input type="file" accept="image/*" class="hidden" onchange="setBundlePhoto(${i}, this)">
-          </label>
+          <input type="file" id="bundle-extra-photo-${i}" accept="image/*" class="hidden" onchange="setBundlePhoto(${i}, this)">
+          <button type="button" onclick="window.openSingleGuideCam && window.openSingleGuideCam('bundle-extra', { inputId: 'bundle-extra-photo-${i}', fallbackLabel: '📁 アルバムから選ぶ' })" class="w-full rounded-lg bg-purple-50 px-2.5 py-2 text-left text-xs font-bold text-purple-700">${row.thumb ? "📷 写真を変更" : "📷 写真を追加"}</button>
           ${row.thumb ? `<img src="${row.thumb}" alt="" class="w-16 h-20 object-cover rounded-lg">` : ""}
         </div>`).join("");
     }
@@ -10660,6 +10756,8 @@ window.renderHomeThemeSections = function(entries, cardHtmlById) {
       window._publicProfileState = {
         userId, listings, activeOnly: true, sort: "recommended", loading: false, loadError: false, hasMore: true, cursor: null,
         isSelf: !!isSelf,
+        profileName: String(profileName || "ユーザー"),
+        profilePhoto: isProfilePhotoSource(photo) ? String(photo) : "",
         isFollowing: !!stats.isFollowing,
         followerCount: statsLoadError ? 0 : Number(stats.followerCount) || 0,
         tab: "listings",
@@ -10790,7 +10888,12 @@ window.renderHomeThemeSections = function(entries, cardHtmlById) {
           window.openCardDetailModal?.(item.id, {
             profileCard: item,
             readOnly: !activeState.isSelf,
-            ownerUid: activeState.userId
+            viewingProfileUid: activeState.userId,
+            ownerProfile: {
+              uid: activeState.userId,
+              name: activeState.profileName,
+              photo: activeState.profilePhoto
+            }
           });
         });
         grid.dataset.detailTapBound = "true";
@@ -16045,7 +16148,11 @@ window.openAzukariApp = function() {
     let _binderCatalogPromise = null;
     let _aiFirestoreCardsPromise = null;
     let _aiFirestoreCardsLoadedAt = 0;
+    let _aiVectorIndexLoaded = false;
+    let _aiVectorIndexSyncPromise = null;
     let aiFirestoreImageCards = [];
+    const AI_VECTOR_INDEX_SYNC_INTERVAL = 30 * 60 * 1000;
+    const AI_PUBLIC_OWNER_LIST_SYNC_INTERVAL = 60 * 60 * 1000;
 
     const PHOTOCARD_URL_FIELDS = [
       "imageUrl", "photoUrl", "image", "cardImage", "frontImageUrl", "thumbnailUrl",
@@ -16239,109 +16346,162 @@ window.openAzukariApp = function() {
     }
     window.ensureBinderExportedCatalogLoaded = ensureBinderExportedCatalogLoaded;
 
-    async function ensureAiFirestoreCardsLoaded() {
-      if (_aiFirestoreCardsPromise) return _aiFirestoreCardsPromise;
-      if (aiFirestoreImageCards.length && Date.now() - _aiFirestoreCardsLoadedAt < 60000) {
-        return aiFirestoreImageCards;
-      }
-      _aiFirestoreCardsPromise = (async () => {
-        const cardsById = new Map();
-        try {
-          const catalogSnapshot = await getDocs(collection(db, "cardCatalog"));
-          catalogSnapshot.forEach((cardDoc) => {
-            const raw = cardDoc.data() || {};
-            const id = String(cardDoc.id);
-            const groupRaw = raw.kpopGroup || raw.group || raw.groupId || raw.groupName || "ILLIT";
-            const card = {
-              ...raw,
-              id,
-              vectorId: id,
-              albumId: String(raw.albumId || "other"),
-              name: String(raw.name || "登録カード"),
-              member: String(raw.member || ""),
-              kpopGroup: window.normalizeKpopGroup?.(groupRaw) || String(groupRaw),
-              source: raw.source || "firestore-catalog",
-              imageSource: raw.imageSource || (raw.ownerUid || raw.createdBy ? "user" : "template"),
-              ownerUid: String(raw.ownerUid || raw.createdBy || ""),
-              photoUrl: coercePhotocardUrl(raw.photoUrl || raw.imageUrl || raw.image || raw.cardImage
-                || raw.frontImageUrl || raw.thumbnailUrl || raw.cleanPhoto || raw.clean || raw.photo
-                || raw.img || raw.data || "")
-            };
-            if (isValidDinoVector(raw.embedding)) {
-              card.embedding = raw.embedding;
-              mergeAiRuntimeVector(id, raw.embedding);
-            }
-            cardsById.set(id, card);
-          });
-          const cardsMissingPhoto = [...cardsById.values()]
-            .filter((card) => !card.photoUrl && !coercePhotocardUrl(cardPhotoCache[card.id]));
-          const photoMap = await loadUserCatalogPhotoMap(cardsMissingPhoto.map((card) => card.id));
-          cardsById.forEach((card, id) => {
-            card.photoUrl = card.photoUrl || photoMap.get(id) || coercePhotocardUrl(cardPhotoCache[id]);
-          });
-        } catch (error) {
-          console.warn("AI search Firestore catalog load failed:", error?.code || error);
-        }
+    function aiVectorTimestampMillis(value) {
+      if (typeof value?.toMillis === "function") return value.toMillis();
+      if (value instanceof Date) return value.getTime();
+      const parsed = Number(value);
+      return Number.isFinite(parsed) ? parsed : 0;
+    }
 
-        try {
-          const publicCollections = await getDocs(query(
+    function addCachedDinoVectorEntry(entry) {
+      const vector = decodeDinoVector(entry?.vectorQ || entry?.embeddingQ || entry?.embedding);
+      if (!entry?.cardId || !isValidDinoVector(vector)) return null;
+      const card = {
+        ...(entry.card && typeof entry.card === "object" ? entry.card : {}),
+        id: String(entry.cardId),
+        vectorId: String(entry.cardId),
+        source: "public-mycards",
+        imageSource: "user",
+        ownerUid: String(entry.ownerUid || ""),
+        sourceCardId: String(entry.card?.sourceCardId || String(entry.cardId).split("_").slice(3).join("_")),
+        updatedAt: Number(entry.updatedAt) || 0,
+        embedding: vector
+      };
+      const photo = coercePhotocardUrl(entry.photoUrl || card.photoUrl || "");
+      if (photo) {
+        card.photoUrl = photo;
+        card.imageUrl = photo;
+        card.image = photo;
+        cardPhotoCache[card.id] = photo;
+      }
+      mergeAiRuntimeVector(card.id, vector);
+      return card;
+    }
+
+    async function syncPublicAiCardVectors() {
+      if (!currentUser?.uid) return;
+      if (_aiVectorIndexSyncPromise) return _aiVectorIndexSyncPromise;
+      _aiVectorIndexSyncPromise = (async () => {
+        const now = Date.now();
+        let ownerIds = await getDinoVectorMeta("publicOwnerIds");
+        let ownerListSyncedAt = Number(await getDinoVectorMeta("publicOwnerIdsSyncedAt")) || 0;
+        if (!Array.isArray(ownerIds) || now - ownerListSyncedAt >= AI_PUBLIC_OWNER_LIST_SYNC_INTERVAL) {
+          const ownersSnapshot = await getDocs(query(
             collection(db, "publicCollections"),
             where("public", "==", true)
           ));
-          const owners = publicCollections.docs.map((snapshot) => snapshot.id);
-          let cursor = 0;
-          const worker = async () => {
-            while (cursor < owners.length) {
-              const uid = owners[cursor++];
-              try {
-                const snapshot = await getDocs(query(
-                  collection(db, "users", uid, "myCards"),
-                  where("status", "in", ["owned", "trade"])
-                ));
-                snapshot.forEach((cardDoc) => {
-                  const raw = cardDoc.data() || {};
-                  const image = coercePhotocardUrl(raw.imageUrl || raw.photoUrl || raw.image || "");
-                  if (!image) return;
-                  const custom = raw.customCard && typeof raw.customCard === "object" ? raw.customCard : {};
-                  const details = raw.details && typeof raw.details === "object" ? raw.details : {};
-                  const groupRaw = details.kpopGroup || details.group || custom.kpopGroup
-                    || custom.group || custom.groupId || "ILLIT";
-                  const id = `public_mycards_${uid}_${cardDoc.id}`;
-                  const embedding = raw.embedding || custom.embedding;
-                  const card = {
-                    ...custom,
-                    id,
-                    sourceCardId: String(cardDoc.id),
-                    vectorId: id,
-                    albumId: String(details.albumId || custom.albumId || "other"),
-                    albumName: String(details.albumName || custom.albumName || ""),
-                    name: String(details.name || custom.name || "Myトレカ"),
-                    member: String(details.member || custom.member || ""),
-                    kpopGroup: window.normalizeKpopGroup?.(groupRaw) || String(groupRaw),
-                    status: raw.status,
-                    source: "public-mycards",
-                    imageSource: "user",
-                    ownerUid: uid,
-                    backImageUrl: coercePhotocardUrl(raw.backImageUrl || details.backImageUrl || ""),
-                    imageUrl: image,
-                    photoUrl: image,
-                    image
-                  };
-                  if (isValidDinoVector(embedding)) {
-                    card.embedding = embedding;
-                    mergeAiRuntimeVector(id, embedding);
-                  }
-                  cardsById.set(id, card);
-                  cardPhotoCache[id] = image;
-                });
-              } catch (error) {
-                console.warn("AI search public Myトレカ load failed:", uid, error?.code || error);
-              }
+          ownerIds = ownersSnapshot.docs.map((ownerDoc) => ownerDoc.id);
+          await setDinoVectorMeta("publicOwnerIds", ownerIds);
+          await setDinoVectorMeta("publicOwnerIdsSyncedAt", now);
+          const visibleOwners = new Set(ownerIds);
+          const cachedEntries = await loadDinoVectorEntries();
+          for (const entry of cachedEntries) {
+            if (entry.source === "public-mycards" && entry.ownerUid !== currentUser.uid
+              && !visibleOwners.has(entry.ownerUid)) {
+              await deleteDinoVectorEntry(entry.cardId);
+              removeAiRuntimeVector(entry.cardId);
+              delete userCardVectorCache[userCardVectorKey(entry.ownerUid, entry.card?.sourceCardId)];
+              aiFirestoreImageCards = aiFirestoreImageCards.filter((card) => String(card.id) !== entry.cardId);
             }
-          };
-          await Promise.all(Array.from({ length: Math.min(4, owners.length) }, () => worker()));
-        } catch (error) {
-          console.warn("AI search public collection list failed:", error?.code || error);
+          }
+        }
+
+        const owners = ownerIds.filter((uid) => uid && uid !== currentUser.uid);
+        const ownerSyncState = await getDinoVectorMeta("ownerSyncState") || {};
+        let cursor = 0;
+        const worker = async () => {
+          while (cursor < owners.length) {
+            const uid = owners[cursor++];
+            const state = ownerSyncState[uid] || {};
+            if (now - (Number(state.checkedAt) || 0) < AI_VECTOR_INDEX_SYNC_INTERVAL) continue;
+            const lastSyncAt = Number(state.lastSyncAt) || 0;
+            try {
+              const snapshot = await getDocs(query(
+                collection(db, "users", uid, "myCards"),
+                where("status", "in", ["owned", "trade"]),
+                where("updatedAt", ">", new Date(Math.max(0, lastSyncAt)))
+              ));
+              let maxObservedUpdatedAt = 0;
+              for (const cardDoc of snapshot.docs) {
+                const raw = cardDoc.data() || {};
+                const updatedAt = aiVectorTimestampMillis(raw.updatedAt);
+                maxObservedUpdatedAt = Math.max(maxObservedUpdatedAt, updatedAt);
+                const custom = raw.customCard && typeof raw.customCard === "object" ? raw.customCard : {};
+                const details = raw.details && typeof raw.details === "object" ? raw.details : {};
+                const vector = decodeDinoVector(raw.embeddingQ || raw.embedding
+                  || custom.embeddingQ || custom.embedding);
+                const vectorId = `public_mycards_${uid}_${cardDoc.id}`;
+                if (!isValidDinoVector(vector)) {
+                  removeAiRuntimeVector(vectorId);
+                  aiFirestoreImageCards = aiFirestoreImageCards.filter((card) => String(card.id) !== vectorId);
+                  delete userCardVectorCache[userCardVectorKey(uid, cardDoc.id)];
+                  await deleteDinoVectorEntry(vectorId);
+                  continue;
+                }
+                const photo = coercePhotocardUrl(raw.imageUrl || raw.photoUrl || raw.image || "");
+                const thumbnail = await makeAiVectorCachePhoto(photo);
+                const card = makeUserAiVectorCard(uid, cardDoc.id, raw.status, custom, details, thumbnail);
+                card.updatedAt = updatedAt || now;
+                await putDinoVectorEntry({
+                  cardId: vectorId,
+                  ownerUid: uid,
+                  source: "public-mycards",
+                  status: String(raw.status || ""),
+                  group: card.kpopGroup,
+                  updatedAt: card.updatedAt,
+                  card,
+                  vectorQ: encodeDinoVector(vector)
+                });
+                userCardVectorCache[userCardVectorKey(uid, cardDoc.id)] = vector;
+                mergeAiRuntimeVector(vectorId, vector);
+                if (photo) cardPhotoCache[vectorId] = photo;
+                const existingIndex = aiFirestoreImageCards.findIndex((entry) => String(entry.id) === vectorId);
+                if (existingIndex >= 0) aiFirestoreImageCards[existingIndex] = card;
+                else aiFirestoreImageCards.push(card);
+              }
+              ownerSyncState[uid] = {
+                lastSyncAt: Math.max(lastSyncAt, (maxObservedUpdatedAt || now) - 120000),
+                checkedAt: now
+              };
+            } catch (error) {
+              console.warn("AI vector incremental sync failed:", uid, error?.code || error);
+            }
+          }
+        };
+        await Promise.all(Array.from({ length: Math.min(4, owners.length) }, () => worker()));
+        await setDinoVectorMeta("ownerSyncState", ownerSyncState);
+      })().finally(() => {
+        _aiVectorIndexSyncPromise = null;
+      });
+      return _aiVectorIndexSyncPromise;
+    }
+
+    async function ensureAiFirestoreCardsLoaded() {
+      if (_aiFirestoreCardsPromise) return _aiFirestoreCardsPromise;
+      _aiFirestoreCardsPromise = (async () => {
+        if (!_aiVectorIndexLoaded) {
+          const entries = await loadDinoVectorEntries();
+          aiFirestoreImageCards = entries.map(addCachedDinoVectorEntry).filter(Boolean);
+          _aiVectorIndexLoaded = true;
+        }
+        const hasPublicCache = aiFirestoreImageCards.some((card) => card.ownerUid !== currentUser?.uid);
+        const ownerListSyncedAt = Number(await getDinoVectorMeta("publicOwnerIdsSyncedAt")) || 0;
+        const ownerSyncState = await getDinoVectorMeta("ownerSyncState") || {};
+        const hasStalePublicOwner = (await getDinoVectorMeta("publicOwnerIds") || [])
+          .some((uid) => uid && uid !== currentUser?.uid
+            && Date.now() - (Number(ownerSyncState[uid]?.checkedAt) || 0) >= AI_VECTOR_INDEX_SYNC_INTERVAL);
+        if (currentUser?.uid && (!hasPublicCache || Date.now() - ownerListSyncedAt >= AI_PUBLIC_OWNER_LIST_SYNC_INTERVAL)) {
+          try {
+            await syncPublicAiCardVectors();
+          } catch (error) {
+            console.warn("AI vector index sync failed:", error?.code || error);
+          }
+        } else if (currentUser?.uid) {
+          if (hasStalePublicOwner) {
+            syncPublicAiCardVectors().catch((error) => {
+              console.warn("AI vector background sync failed:", error?.code || error);
+            });
+          }
         }
 
         if (currentUser?.uid) {
@@ -16349,53 +16509,24 @@ window.openAzukariApp = function() {
             .map((card) => [String(card?.id || ""), card]));
           Object.entries(userData.myCards || {}).forEach(([cardId, value]) => {
             const status = typeof value === "number" ? (value > 0 ? "owned" : "") : String(value || "");
-            if (status !== "owned" && status !== "trade") return;
+            if (!["owned", "trade"].includes(status)) return;
             const custom = customById.get(cardId) || {};
             const photo = coercePhotocardUrl(
               ownedCardPhotoOverrides[currentUser.uid]?.[cardId]
               || custom.imageUrl || custom.photoUrl || custom.image || cardPhotoCache[cardId] || ""
             );
-            if (!photo) return;
             const details = (userData.myCardDetails || {})[cardId] || {};
-            const groupRaw = details.kpopGroup || details.group || custom.kpopGroup
-              || custom.group || custom.groupId || "ILLIT";
             const id = `public_mycards_${currentUser.uid}_${cardId}`;
-            const embedding = custom.embedding || userCardVectorCache[userCardVectorKey(currentUser.uid, cardId)];
-            const card = {
-              ...custom,
-              id,
-              sourceCardId: cardId,
-              vectorId: id,
-              albumId: String(details.albumId || custom.albumId || "other"),
-              albumName: String(details.albumName || custom.albumName || ""),
-              name: String(details.name || custom.name || "Myトレカ"),
-              member: String(details.member || custom.member || ""),
-              kpopGroup: window.normalizeKpopGroup?.(groupRaw) || String(groupRaw),
-              status,
-              source: "public-mycards",
-              imageSource: "user",
-              ownerUid: currentUser.uid,
-              backImageUrl: coercePhotocardUrl(details.backImageUrl || ""),
-              imageUrl: photo,
-              photoUrl: photo,
-              image: photo
-            };
-            if (isValidDinoVector(embedding)) {
-              card.embedding = embedding;
-              mergeAiRuntimeVector(id, embedding);
-            }
-            cardsById.set(id, card);
-            cardPhotoCache[id] = photo;
+            const vector = decodeDinoVector(custom.embedding || userCardVectorCache[userCardVectorKey(currentUser.uid, cardId)]);
+            if (!isValidDinoVector(vector)) return;
+            const card = makeUserAiVectorCard(currentUser.uid, cardId, status, custom, details, photo);
+            card.embedding = vector;
+            mergeAiRuntimeVector(id, vector);
+            const existingIndex = aiFirestoreImageCards.findIndex((entry) => String(entry.id) === id);
+            if (existingIndex >= 0) aiFirestoreImageCards[existingIndex] = card;
+            else aiFirestoreImageCards.push(card);
           });
         }
-
-        aiFirestoreImageCards = [...cardsById.values()].filter((card) => {
-          const photo = coercePhotocardUrl(card.photoUrl) || coercePhotocardUrl(cardPhotoCache[card.id]);
-          if (!photo) return false;
-          card.photoUrl = photo;
-          cardPhotoCache[card.id] = photo;
-          return true;
-        });
         _aiFirestoreCardsLoadedAt = Date.now();
         if (typeof isMyCardsPageOpen === "function" && isMyCardsPageOpen()) {
           renderMyCardsAlbumTabs();
@@ -17074,18 +17205,6 @@ window.openAzukariApp = function() {
       return vectors.find(isValidDinoVector) || null;
     }
 
-    async function persistUserCardDinoVector(card, vector) {
-      const uid = currentUser?.uid || "";
-      const cardId = String(card?.sourceCardId || "").trim();
-      if (!uid || card?.ownerUid !== uid || card?.source !== "public-mycards" || !cardId
-        || !isValidDinoVector(vector)) return;
-      await updateDoc(doc(db, "users", uid, "myCards", cardId), {
-        embedding: vector,
-        updatedAt: serverTimestamp()
-      });
-      userCardVectorCache[userCardVectorKey(uid, cardId)] = vector.slice();
-    }
-
     async function _findSimilarCardsWithAIRaw(dataUrl, precomputedVectors = null, candidateLimit = CARD_CANDIDATE_TOP_K) {
       setAiSearchStatus("🔍 トレカデータベースを読み込み中…");
       if (typeof loadStaticCardPack === "function") {
@@ -17131,44 +17250,6 @@ window.openAzukariApp = function() {
       (staticPackCards || []).forEach(pushCard);
       (catalogCardsCache || []).forEach(pushCard);
       firestoreCards.forEach(pushCard);
-
-      const firestoreCardIds = new Set(firestoreCards.map((card) => String(card.id || "")));
-      const dynamicCards = allCards.filter((card) =>
-        (firestoreCardIds.has(String(card.id || "")) || getCardImageSource(card) === "template")
-        && !isValidDinoVector(vecMap[card.vectorId || card.id] || card.embedding)
-      );
-      let missingVectorCount = 0;
-      for (let index = 0; index < dynamicCards.length; index++) {
-        const card = dynamicCards[index];
-        const vectorId = String(card.vectorId || card.id);
-        const image = card.photoUrl || card.imageUrl || card.image || "";
-        if (!image) {
-          missingVectorCount += 1;
-          continue;
-        }
-        try {
-          if (index % 8 === 0) {
-            setAiSearchStatus(`🧠 未ベクトル化カードを解析中…（${index + 1}/${dynamicCards.length}）`);
-          }
-          const vector = await computeDinoCardVector(image);
-          if (!isValidDinoVector(vector)) {
-            missingVectorCount += 1;
-            continue;
-          }
-          card.embedding = vector;
-          vecMap[vectorId] = vector;
-          mergeAiRuntimeVector(vectorId, vector);
-          try {
-            await persistUserCardDinoVector(card, vector);
-          } catch (error) {
-            console.warn("User card vector persistence skipped:", card.sourceCardId, error?.code || error);
-          }
-        } catch (error) {
-          missingVectorCount += 1;
-          console.warn("On-demand card vector extraction skipped:", card.id, error?.message || error);
-        }
-        if (index % 4 === 3) await new Promise((resolve) => setTimeout(resolve, 0));
-      }
 
       setAiSearchStatus(`✨ 類似トレカを検索中…（${allCards.length.toLocaleString("ja-JP")}件）`);
       const scored = [];
@@ -17223,8 +17304,7 @@ window.openAzukariApp = function() {
         console.warn("Image feature reranking skipped:", error);
       }
       const matches = pickNearMatches(head.concat(scored.slice(8)), candidateLimit);
-      const suffix = missingVectorCount ? `（${missingVectorCount}件は画像を解析できませんでした）` : "";
-      setAiSearchStatus(matches.length ? `✨ 検索完了（候補${matches.length}件）${suffix}` : `一致するトレカが見つかりませんでした${suffix}`, false);
+      setAiSearchStatus(matches.length ? `✨ 検索完了（候補${matches.length}件）` : "一致するトレカが見つかりませんでした", false);
       return matches;
     }
 
@@ -22108,7 +22188,7 @@ window.buildAndDownloadCardPackZip = async function() {
       if (explicit === "user" || explicit === "template") return explicit;
       if (card.custom || card.source === "binder-export") return "user";
       if (card.staticPack || card.admin) return "template";
-      if (card.ownerUid || card.createdBy) return "user";
+      if (card.ownerUid || card.userId || card.createdBy || card.replacedByUid) return "user";
       return "template";
     }
     function isUserRegisteredCard(card) {
@@ -22199,19 +22279,51 @@ window.buildAndDownloadCardPackZip = async function() {
     }
     window.ensureTemplateStatusLoaded = ensureTemplateStatusLoaded;
     window.getCardImageSource = getCardImageSource;
-    function getCardOwnerMeta(card) {
-      if (!card) return { uid: "", name: "", photo: "" };
-      const selfUid = currentUser?.uid || "";
-      const ownerUid = String(card.ownerUid || card.createdBy || "");
-      if (card.custom || (selfUid && ownerUid && ownerUid === selfUid)) {
+    const cardOwnerProfileCache = new Map();
+    function resolveCardOwnerUid(card, context) {
+      return String(
+        context?.viewingProfileUid
+        || context?.profileOwnerUid
+        || context?.ownerUid
+        || card?.ownerUid
+        || card?.userId
+        || card?.createdBy
+        || card?.replacedByUid
+        || ""
+      ).trim();
+    }
+    function getCardDisplayImageUrl(card, ownerOnly = false) {
+      if (!ownerOnly) return resolvePhotocardImageUrl(card);
+      for (const field of PHOTOCARD_URL_FIELDS) {
+        const imageUrl = coercePhotocardUrl(card?.[field]);
+        if (imageUrl) return imageUrl;
+      }
+      return "";
+    }
+    function getCardOwnerMeta(card, context) {
+      if (!card) return { uid: "", name: "図鑑登録トレカ", photo: "" };
+      const ownerUid = resolveCardOwnerUid(card, context);
+      if (ownerUid && ownerUid === currentUser?.uid) {
         return {
-          uid: selfUid,
+          uid: ownerUid,
           name: getMyDisplayName(),
           photo: getMyProfilePhoto()
         };
       }
-      let photo = String(card.ownerPhoto || "");
-      let name = String(card.ownerName || "");
+      const contextProfile = context?.ownerProfile;
+      const cachedProfile = ownerUid ? cardOwnerProfileCache.get(ownerUid) : null;
+      let photo = String(
+        (contextProfile?.uid === ownerUid && contextProfile.photo)
+        || card.ownerPhoto
+        || cachedProfile?.photo
+        || ""
+      );
+      let name = String(
+        (contextProfile?.uid === ownerUid && contextProfile.name)
+        || card.ownerName
+        || cachedProfile?.name
+        || ""
+      );
       if ((!photo || !name) && ownerUid && Array.isArray(allPosts)) {
         const hit = allPosts.find((post) => post && post.userId === ownerUid && (post.userPhoto || post.userName));
         if (hit) {
@@ -22219,7 +22331,28 @@ window.buildAndDownloadCardPackZip = async function() {
           if (!name) name = String(hit.userName || "");
         }
       }
-      return { uid: ownerUid, name: name || "ユーザー", photo };
+      return {
+        uid: ownerUid,
+        name: name || (ownerUid ? "ユーザー" : "図鑑登録トレカ"),
+        photo: isProfilePhotoSource(photo) ? photo : ""
+      };
+    }
+    async function loadCardOwnerProfile(uid) {
+      const ownerUid = String(uid || "").trim();
+      if (!ownerUid || ownerUid === currentUser?.uid || cardOwnerProfileCache.has(ownerUid)) return;
+      try {
+        const snapshot = await getDoc(doc(db, "collectionRankings", ownerUid));
+        const data = snapshot.exists() ? snapshot.data() || {} : {};
+        cardOwnerProfileCache.set(ownerUid, {
+          name: String(data.displayName || ""),
+          photo: isProfilePhotoSource(data.photoURL) ? String(data.photoURL) : ""
+        });
+        if (detailCardId && resolveCardOwnerUid(findCardById(detailCardId)?.card, detailProfileContext) === ownerUid) {
+          renderCardDetailModal();
+        }
+      } catch (error) {
+        console.warn("Card owner profile lookup failed:", ownerUid, error?.code || error);
+      }
     }
     function buildPublicOwnedCardEntries(map) {
       const source = map || userData.myCards || {};
@@ -23657,18 +23790,24 @@ window.buildAndDownloadCardPackZip = async function() {
         ? { ...(found?.album || {}), id: profileContext.card.albumId || found?.album?.id || "", name: profileContext.card.albumName }
         : found?.album || albumMetaForId(card.albumId, card.albumName || "登録カード");
       const details = profileContext?.readOnly ? {} : (userData.myCardDetails || {})[card.id] || {};
-      const st = profileContext?.readOnly ? (profileContext.card.status || "owned") : getCardStatus(card.id);
+      const targetOwnerUid = resolveCardOwnerUid(card, profileContext);
+      const viewingOtherOwner = !!targetOwnerUid && !!currentUser?.uid && targetOwnerUid !== currentUser.uid;
+      const st = profileContext?.readOnly
+        ? (profileContext.card.status || "owned")
+        : viewingOtherOwner ? (card.status || "") : getCardStatus(card.id);
       const statusLabel = { owned: "所持", none: "未所持", want: "欲しい", trade: "譲" }[st] || "";
-      const owner = typeof isUserRegisteredCard === "function" && isUserRegisteredCard(card) && typeof getCardOwnerMeta === "function"
-        ? getCardOwnerMeta(card)
+      const owner = targetOwnerUid || isUserRegisteredCard(card)
+        ? getCardOwnerMeta(card, profileContext)
         : null;
-      const rawName = String(owner?.name || window.getMyDisplayName?.() || window.currentUser?.displayName || "").trim();
-      const handle = rawName ? (rawName.startsWith("@") ? rawName : `@${rawName}`) : "";
+      const rawName = String(owner?.uid ? owner.name || "" : "").trim();
+      const handle = rawName && rawName !== "ユーザー"
+        ? (rawName.startsWith("@") ? rawName : `@${rawName}`)
+        : "";
       const memberRaw = String(card.member || "").split(/[ (]/)[0];
       const member = window.normalizeKpopMember?.(card.kpopGroup || "ILLIT", memberRaw) || memberRaw;
       window.openCard3DView({
-        frontImage: profileContext?.photoUrl || resolvePhotocardImageUrl(profileContext?.card || "") || (typeof getCardPhoto === "function" && getCardPhoto(card.id)) || "",
-        backImage: profileContext?.card.backImageUrl || details.backImageUrl || card.backImageUrl || card.backImage || card.backPhoto || "",
+        frontImage: profileContext?.photoUrl || getCardDisplayImageUrl(card, viewingOtherOwner) || (!viewingOtherOwner && typeof getCardPhoto === "function" && getCardPhoto(card.id)) || "",
+        backImage: profileContext?.card.backImageUrl || (viewingOtherOwner ? "" : details.backImageUrl) || card.backImageUrl || card.backImage || card.backPhoto || "",
         group: window.normalizeKpopGroup?.(card.kpopGroup || card.group) || card.kpopGroup || card.group || "ILLIT",
         member,
         album: album?.name || card.albumName || "",
@@ -23699,8 +23838,14 @@ window.buildAndDownloadCardPackZip = async function() {
         },
         photoUrl: resolvePhotocardImageUrl(profileCard) || profileCard.photoUrl || profileCard.imageUrl || profileCard.image || "",
         readOnly: options.readOnly === true
-          || (!!options.ownerUid && String(options.ownerUid) !== String(currentUser?.uid || "")),
-        ownerUid: String(options.ownerUid || "")
+          || (!!(options.viewingProfileUid || options.profileOwnerUid || options.ownerUid)
+            && String(options.viewingProfileUid || options.profileOwnerUid || options.ownerUid) !== String(currentUser?.uid || "")),
+        viewingProfileUid: String(options.viewingProfileUid || options.profileOwnerUid || options.ownerUid || "").trim(),
+        ownerProfile: {
+          uid: String(options.ownerProfile?.uid || options.viewingProfileUid || options.profileOwnerUid || options.ownerUid || "").trim(),
+          name: String(options.ownerProfile?.name || ""),
+          photo: String(options.ownerProfile?.photo || "")
+        }
       } : null;
       let modal = document.getElementById("card-detail-modal");
       if (!modal) {
@@ -23736,6 +23881,7 @@ window.buildAndDownloadCardPackZip = async function() {
       detailFrontImageDraft = undefined;
       detailBackImageDraft = undefined;
       renderCardDetailModal();
+      loadCardOwnerProfile(resolveCardOwnerUid(findCardById(normalizedId)?.card, detailProfileContext));
     };
 
     window.closeCardDetailModal = function() {
@@ -23778,15 +23924,22 @@ window.buildAndDownloadCardPackZip = async function() {
       const st = readOnly ? (card.status || "owned") : getCardStatus(card.id);
       const count = readOnly ? (Number(card.count) || 1) : getCardCount(card.id);
       const isCustom = !!card.custom;
-      const photo = (readOnly ? detailProfileContext?.photoUrl : "") || getCardPhoto(card.id) || "";
+      const targetOwnerUid = resolveCardOwnerUid(card, detailProfileContext);
+      const viewingOtherOwner = !!targetOwnerUid && !!currentUser?.uid && targetOwnerUid !== currentUser.uid;
+      const photo = (readOnly ? detailProfileContext?.photoUrl : "")
+        || getCardDisplayImageUrl(card, viewingOtherOwner)
+        || (viewingOtherOwner ? "" : getCardPhoto(card.id))
+        || "";
       const watching = !!(userData.cardWatch || {})[card.id];
       const details = readOnly ? {} : (userData.myCardDetails || {})[card.id] || {};
-      const backPhoto = coercePhotocardUrl((readOnly ? card.backImageUrl : details.backImageUrl) || card.backImageUrl || card.backImage || card.backPhoto || "");
+      const backPhoto = coercePhotocardUrl((readOnly || viewingOtherOwner ? card.backImageUrl : details.backImageUrl) || card.backImageUrl || card.backImage || card.backPhoto || "");
       const canAddBackPhoto = !readOnly && !!currentUser && (userData.myCards?.[card.id] != null || isOwnRegisteredCard(card));
       const displayName = details.name || card.name || "";
       const rarity = details.rarity || card.rarity || card.rare || card.cardRarity || "未登録";
       const registeredDate = details.registeredAt || card.registeredAt || card.createdAt || "";
-      const owner = isUserRegisteredCard(card) ? getCardOwnerMeta(card) : null;
+      const owner = targetOwnerUid || isUserRegisteredCard(card)
+        ? getCardOwnerMeta(card, detailProfileContext)
+        : null;
       const dateObject = registeredDate && typeof registeredDate.toDate === "function"
         ? registeredDate.toDate()
         : (typeof registeredDate === "number"
@@ -23823,7 +23976,7 @@ window.buildAndDownloadCardPackZip = async function() {
             ? `<img src="${escapeHtml(owner.photo)}" alt="" class="binder-detail-owner-photo" onerror="this.replaceWith(Object.assign(document.createElement('span'),{className:'binder-detail-owner-photo is-fallback',textContent:'👤'}))">`
             : `<span class="binder-detail-owner-photo is-fallback">👤</span>`}
           <span class="min-w-0 text-left">
-            <span class="block text-[10px] font-bold text-gray-500">登録ユーザー</span>
+            <span class="block text-[10px] font-bold text-gray-500">${owner.uid ? "登録ユーザー" : "図鑑登録"}</span>
             <span class="block text-[13px] font-extrabold text-gray-900 truncate">${escapeHtml(owner.name || "ユーザー")}</span>
           </span>
         </button>` : "";
@@ -23854,15 +24007,15 @@ window.buildAndDownloadCardPackZip = async function() {
                 <section class="mycard-photo-slot">
                   <strong>📷 表面（オモテ）</strong>
                   ${frontImage ? `<img src="${escapeHtml(frontImage)}" alt="表面プレビュー">` : `<span class="mycard-photo-empty">写真を選択</span>`}
-                  <input id="card-detail-front-file" type="file" accept="image/*" capture="environment" hidden onchange="window.handleCardDetailPhotoChange(this, 'front')">
-                  <button type="button" onclick="document.getElementById('card-detail-front-file').click()">表面を差し替える</button>
+                  <input id="card-detail-front-file" type="file" accept="image/*" hidden onchange="window.handleCardDetailPhotoChange(this, 'front')">
+                  <button type="button" onclick="window.openSingleGuideCam && window.openSingleGuideCam('mycards-detail-front', { inputId: 'card-detail-front-file', fallbackLabel: '📁 アルバムから選ぶ' })">📷 表面を撮影・差し替え</button>
                 </section>
                 <section class="mycard-photo-slot">
                   <strong>🔄 背面（ウラ・任意）</strong>
                   ${backImage ? `<img src="${escapeHtml(backImage)}" alt="背面プレビュー">` : `<span class="mycard-photo-empty">＋ 背面写真を追加（任意）</span>`}
-                  <input id="card-detail-back-file" type="file" accept="image/*" capture="environment" hidden onchange="window.handleCardDetailPhotoChange(this, 'back')">
+                  <input id="card-detail-back-file" type="file" accept="image/*" hidden onchange="window.handleCardDetailPhotoChange(this, 'back')">
                   <div class="mycard-photo-slot-actions">
-                    <button type="button" onclick="document.getElementById('card-detail-back-file').click()">${backImage ? "背面を差し替える" : "写真を追加"}</button>
+                    <button type="button" onclick="window.openSingleGuideCam && window.openSingleGuideCam('mycards-detail-back', { inputId: 'card-detail-back-file', fallbackLabel: '📁 アルバムから選ぶ' })">📷 ${backImage ? "背面を撮影・差し替え" : "背面写真を撮影・追加"}</button>
                     ${backImage ? `<button type="button" class="is-remove" onclick="window.clearCardDetailPhoto('back')">削除</button>` : ""}
                   </div>
                 </section>
@@ -23991,7 +24144,10 @@ window.buildAndDownloadCardPackZip = async function() {
       detailEditing = true;
       detailBackImageDraft = undefined;
       renderCardDetailModal();
-      document.getElementById("card-detail-back-file")?.click();
+      window.openSingleGuideCam?.("mycards-detail-back", {
+        inputId: "card-detail-back-file",
+        fallbackLabel: "📁 アルバムから選ぶ"
+      });
     };
     window.handleCardDetailPhotoChange = async function(input, side) {
       const file = input?.files?.[0];
@@ -25541,7 +25697,7 @@ window.buildAndDownloadCardPackZip = async function() {
       const publicCollectionSynced = await refreshAfterCandidateClaim();
       await advanceAddCardQueueAfterSave("✨ 仮画像をあなたの本物写真に置き換えて所持登録しました！");
       if (!hasVector) {
-        showToast("写真は置き換えましたが、AIベクトルは次回検索時に再生成します。", "info");
+        showToast("写真は置き換えましたが、AIベクトルを生成できなかったため画像検索候補には追加されていません。", "info");
       }
       if (!publicCollectionSynced) {
         showToast("所持登録は保存しましたが、公開コレクションの更新に失敗しました。", "error");
@@ -25980,7 +26136,7 @@ window.buildAndDownloadCardPackZip = async function() {
         embedding = await ensurePendingCustomCardVector();
       } catch (error) {
         console.warn("New card vector extraction failed:", error?.message || error);
-        showToast("AIベクトルを生成できませんでした。カードは登録しますが、画像検索には次回以降の解析が必要です。", "info");
+        showToast("AIベクトルを生成できませんでした。カードは登録しますが、画像検索候補には追加されません。", "info");
       }
       const card = {
         id,

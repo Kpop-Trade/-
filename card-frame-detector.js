@@ -1,7 +1,7 @@
 /**
- * リアルタイム・トレカ枠自動検出エンジン v3
- * - 適応的色差（背景統計）+ Sobel + 勾配ピークで枠推定
- * - マスク形態学クリーンアップ / RANSAC 直線フィット
+ * リアルタイム・トレカ枠自動検出エンジン v4
+ * - ガウシアン平滑化 + RGB/輝度Sobel + 適応的色差
+ * - 成分スコアリング / RANSAC直線フィット / 四隅の幾何検証
  * - 四隅サブピクセル補正 + 射影変換切り抜き（内側インセット）
  * - 複数フレーム一致 + ピント + 周縁エッジ強度でオートシャッター
  */
@@ -23,15 +23,19 @@
   const CARD_ASPECT = 1.545;
   const ASPECT_MIN = 1.38;
   const ASPECT_MAX = 1.72;
-  const STABLE_NEED = 5; // 連続安定フレーム
-  const MOVE_EPS = 0.018;
+  const STABLE_NEED = 7; // 連続安定フレーム
+  const MOVE_EPS = 0.012;
   const FOCUS_MIN = 22; // ラプラシアン分散の下限（ぼやけ除外）
   const EDGE_MIN = 28; // 周縁エッジ平均の下限
   const CONF_MIN = 0.55;
-  const ANALYZE_MAX = 320; // 解析解像度（精度↑ / スマホでも許容）
-  const HISTORY_NEED = 3;
+  const ANALYZE_MAX = 400;
+  const HISTORY_NEED = 5;
   const CORNER_AGREE = 0.022; // 正規化座標の一致許容
   const WARP_INSET = 0.012; // 切り抜き時の内側マージン（机の混入防止）
+  const EMA_ALPHA = 0.35;
+  let bestFrameCanvas = null;
+  let bestFrameFocus = 0;
+  let bestFrameCorners = null;
 
   function ensureOverlay(vid) {
     const parent = vid.parentElement;
@@ -69,6 +73,170 @@
     const da = lab1.a - lab2.a;
     const db = lab1.b - lab2.b;
     return Math.sqrt(dL * dL + da * da + db * db);
+  }
+
+  function gaussianBlurRgb(data, w, h) {
+    const r = new Float32Array(w * h);
+    const g = new Float32Array(w * h);
+    const b = new Float32Array(w * h);
+    const gray = new Float32Array(w * h);
+    const rawGray = new Float32Array(w * h);
+    for (let i = 0; i < w * h; i++) {
+      const p = i * 4;
+      rawGray[i] = 0.299 * data[p] + 0.587 * data[p + 1] + 0.114 * data[p + 2];
+    }
+    for (let y = 1; y < h - 1; y++) {
+      for (let x = 1; x < w - 1; x++) {
+        let rs = 0, gs = 0, bs = 0;
+        for (let dy = -1; dy <= 1; dy++) {
+          const wy = dy === 0 ? 2 : 1;
+          for (let dx = -1; dx <= 1; dx++) {
+            const weight = wy * (dx === 0 ? 2 : 1);
+            const i = ((y + dy) * w + x + dx) * 4;
+            rs += data[i] * weight;
+            gs += data[i + 1] * weight;
+            bs += data[i + 2] * weight;
+          }
+        }
+        const i = y * w + x;
+        r[i] = rs / 16;
+        g[i] = gs / 16;
+        b[i] = bs / 16;
+        gray[i] = 0.299 * r[i] + 0.587 * g[i] + 0.114 * b[i];
+      }
+    }
+    return { r, g, b, gray, rawGray };
+  }
+
+  function otsuThreshold(values, x0, y0, x1, y1, w) {
+    const histogram = new Uint32Array(256);
+    let count = 0;
+    for (let y = y0; y < y1; y += 2) {
+      for (let x = x0; x < x1; x += 2) {
+        histogram[Math.min(255, Math.round(values[y * w + x]))]++;
+        count++;
+      }
+    }
+    if (!count) return 0;
+    let total = 0;
+    for (let i = 0; i < 256; i++) total += i * histogram[i];
+    let backgroundWeight = 0, backgroundSum = 0, bestVariance = -1, threshold = 0;
+    for (let i = 0; i < 256; i++) {
+      backgroundWeight += histogram[i];
+      if (!backgroundWeight) continue;
+      const foregroundWeight = count - backgroundWeight;
+      if (!foregroundWeight) break;
+      backgroundSum += i * histogram[i];
+      const meanBackground = backgroundSum / backgroundWeight;
+      const meanForeground = (total - backgroundSum) / foregroundWeight;
+      const variance = backgroundWeight * foregroundWeight * (meanBackground - meanForeground) ** 2;
+      if (variance > bestVariance) {
+        bestVariance = variance;
+        threshold = i;
+      }
+    }
+    return threshold;
+  }
+
+  function quadGeometry(corners) {
+    const cross = (a, b, c) => (b.x - a.x) * (c.y - b.y) - (b.y - a.y) * (c.x - b.x);
+    const lengths = corners.map((p, i) => {
+      const q = corners[(i + 1) % 4];
+      return Math.hypot(q.x - p.x, q.y - p.y);
+    });
+    const crosses = corners.map((p, i) => cross(p, corners[(i + 1) % 4], corners[(i + 2) % 4]));
+    if (crosses.some((value) => Math.abs(value) < 1e-4)
+      || !(crosses.every((value) => value > 0) || crosses.every((value) => value < 0))) return null;
+    const angles = corners.map((p, i) => {
+      const previous = corners[(i + 3) % 4];
+      const next = corners[(i + 1) % 4];
+      const ax = previous.x - p.x, ay = previous.y - p.y;
+      const bx = next.x - p.x, by = next.y - p.y;
+      const cosine = (ax * bx + ay * by) / (Math.hypot(ax, ay) * Math.hypot(bx, by));
+      return Math.acos(Math.max(-1, Math.min(1, cosine))) * 180 / Math.PI;
+    });
+    const area = Math.abs(corners.reduce((sum, p, i) => {
+      const q = corners[(i + 1) % 4];
+      return sum + p.x * q.y - q.x * p.y;
+    }, 0)) / 2;
+    const parallelError = Math.max(
+      Math.abs(lengths[0] - lengths[2]) / Math.max(lengths[0], lengths[2]),
+      Math.abs(lengths[1] - lengths[3]) / Math.max(lengths[1], lengths[3])
+    );
+    const parallelAngle = (i, j) => {
+      const a = corners[(i + 1) % 4], b = corners[i];
+      const c = corners[(j + 1) % 4], d = corners[j];
+      const ax = a.x - b.x, ay = a.y - b.y;
+      const bx = c.x - d.x, by = c.y - d.y;
+      const cosine = Math.abs((ax * bx + ay * by) / (lengths[i] * lengths[j]));
+      return Math.acos(Math.max(-1, Math.min(1, cosine))) * 180 / Math.PI;
+    };
+    return {
+      area,
+      aspect: ((lengths[1] + lengths[3]) / 2) / Math.max(1, (lengths[0] + lengths[2]) / 2),
+      angles,
+      parallelError,
+      parallelAngle: Math.max(parallelAngle(0, 2), parallelAngle(1, 3)),
+      lengths
+    };
+  }
+
+  function selectCardMaskComponent(mask, w, h, roi, guide, guideArea) {
+    const labels = new Int32Array(w * h);
+    const queue = new Int32Array((roi.x1 - roi.x0) * (roi.y1 - roi.y0));
+    let nextLabel = 0;
+    let best = null;
+    for (let y = roi.y0; y < roi.y1; y++) {
+      for (let x = roi.x0; x < roi.x1; x++) {
+        const start = y * w + x;
+        if (!mask[start] || labels[start]) continue;
+        const label = ++nextLabel;
+        let head = 0, tail = 0;
+        queue[tail++] = start;
+        labels[start] = label;
+        let minX = x, maxX = x, minY = y, maxY = y, pixels = 0;
+        while (head < tail) {
+          const index = queue[head++];
+          const px = index % w, py = (index / w) | 0;
+          pixels++;
+          minX = Math.min(minX, px); maxX = Math.max(maxX, px);
+          minY = Math.min(minY, py); maxY = Math.max(maxY, py);
+          for (let dy = -1; dy <= 1; dy++) {
+            for (let dx = -1; dx <= 1; dx++) {
+              if (!dx && !dy) continue;
+              const nx = px + dx, ny = py + dy;
+              if (nx < roi.x0 || nx >= roi.x1 || ny < roi.y0 || ny >= roi.y1) continue;
+              const ni = ny * w + nx;
+              if (mask[ni] && !labels[ni]) {
+                labels[ni] = label;
+                queue[tail++] = ni;
+              }
+            }
+          }
+        }
+        const boxW = maxX - minX + 1, boxH = maxY - minY + 1;
+        const aspect = boxH / Math.max(1, boxW);
+        const areaRatio = boxW * boxH / guideArea;
+        if (aspect < ASPECT_MIN * 0.82 || aspect > ASPECT_MAX * 1.18
+          || areaRatio < 0.35 || areaRatio > 1.35) continue;
+        const overlapW = Math.max(0, Math.min(maxX, guide.x1) - Math.max(minX, guide.x0));
+        const overlapH = Math.max(0, Math.min(maxY, guide.y1) - Math.max(minY, guide.y0));
+        const overlap = overlapW * overlapH / Math.max(1, boxW * boxH);
+        const centerDistance = Math.hypot(
+          ((minX + maxX) / 2 - (guide.x0 + guide.x1) / 2) / Math.max(1, guide.x1 - guide.x0),
+          ((minY + maxY) / 2 - (guide.y0 + guide.y1) / 2) / Math.max(1, guide.y1 - guide.y0)
+        );
+        if (overlap < 0.55 || centerDistance > 0.62) continue;
+        const aspectScore = 1 - Math.min(1, Math.abs(aspect - CARD_ASPECT) / 0.45);
+        const areaScore = 1 - Math.min(1, Math.abs(areaRatio - 0.82) / 0.9);
+        const centerScore = 1 - Math.min(1, centerDistance / 0.62);
+        const densityScore = Math.min(1, pixels / Math.max(1, boxW * boxH) / 0.18);
+        const score = aspectScore * 0.32 + areaScore * 0.20 + centerScore * 0.24
+          + overlap * 0.19 + densityScore * 0.05;
+        if (!best || score > best.score) best = { label, score };
+      }
+    }
+    return best ? { labels, label: best.label } : null;
   }
 
   function laplacianVariance(gray, w, h, x0, y0, x1, y1) {
@@ -305,6 +473,38 @@
     return n ? sum / n : 0;
   }
 
+  function perimeterEdgeSupport(sobelX, sobelY, w, h, corners, threshold) {
+    const sideSupport = [];
+    for (let edge = 0; edge < 4; edge++) {
+      const a = corners[edge];
+      const b = corners[(edge + 1) % 4];
+      const dx = b.x - a.x, dy = b.y - a.y;
+      const length = Math.hypot(dx, dy) || 1;
+      const nx = -dy / length, ny = dx / length;
+      const steps = Math.max(16, Math.round(length / 2));
+      let supported = 0;
+      for (let step = 2; step < steps - 2; step++) {
+        const t = step / steps;
+        const x = a.x + dx * t, y = a.y + dy * t;
+        let strongest = 0;
+        for (let offset = -2; offset <= 2; offset++) {
+          const sx = Math.round(x + nx * offset);
+          const sy = Math.round(y + ny * offset);
+          if (sx < 1 || sy < 1 || sx >= w - 1 || sy >= h - 1) continue;
+          const i = sy * w + sx;
+          strongest = Math.max(strongest, Math.abs(sobelX[i] * nx + sobelY[i] * ny));
+        }
+        if (strongest >= threshold) supported++;
+      }
+      sideSupport.push(supported / Math.max(1, steps - 4));
+    }
+    return {
+      sides: sideSupport,
+      minimum: Math.min(...sideSupport),
+      average: sideSupport.reduce((sum, value) => sum + value, 0) / sideSupport.length
+    };
+  }
+
   function insetCorners(corners, amount) {
     const cx = (corners[0].x + corners[1].x + corners[2].x + corners[3].x) / 4;
     const cy = (corners[0].y + corners[1].y + corners[2].y + corners[3].y) / 4;
@@ -326,6 +526,9 @@
    * ガイド枠内のトレカを検出し、AABB + 4頂点（正規化）を返す
    */
   function detectCardQuad(vid, guideNorm) {
+    lastFocusScore = 0;
+    lastEdgeScore = 0;
+    lastConfidence = 0;
     const vw = vid.videoWidth || vid.width || 0;
     const vh = vid.videoHeight || vid.height || 0;
     if (!vw || !vh) return null;
@@ -393,26 +596,38 @@
     const rh = ry1 - ry0;
     if (rw < 28 || rh < 28) return null;
 
-    const gray = new Float32Array(w * h);
+    const planes = gaussianBlurRgb(data, w, h);
+    const gray = planes.gray;
     const mask = new Uint8Array(w * h);
     const sobel = new Float32Array(w * h);
+    const sobelX = new Float32Array(w * h);
+    const sobelY = new Float32Array(w * h);
 
-    for (let y = ry0; y < ry1; y++) {
-      for (let x = rx0; x < rx1; x++) {
-        const i = (y * w + x) * 4;
-        gray[y * w + x] = 0.299 * data[i] + 0.587 * data[i + 1] + 0.114 * data[i + 2];
-      }
-    }
+    const sobelPlane = (plane, i) => {
+      const gx =
+        -plane[i - w - 1] - 2 * plane[i - 1] - plane[i + w - 1] +
+         plane[i - w + 1] + 2 * plane[i + 1] + plane[i + w + 1];
+      const gy =
+        -plane[i - w - 1] - 2 * plane[i - w] - plane[i - w + 1] +
+         plane[i + w - 1] + 2 * plane[i + w] + plane[i + w + 1];
+      return [gx, gy];
+    };
     for (let y = ry0 + 1; y < ry1 - 1; y++) {
       for (let x = rx0 + 1; x < rx1 - 1; x++) {
         const i = y * w + x;
-        const gx =
-          -gray[i - w - 1] - 2 * gray[i - 1] - gray[i + w - 1] +
-           gray[i - w + 1] + 2 * gray[i + 1] + gray[i + w + 1];
-        const gy =
-          -gray[i - w - 1] - 2 * gray[i - w] - gray[i - w + 1] +
-           gray[i + w - 1] + 2 * gray[i + w] + gray[i + w + 1];
-        sobel[i] = Math.sqrt(gx * gx + gy * gy);
+        const [grayX, grayY] = sobelPlane(gray, i);
+        const [redX, redY] = sobelPlane(planes.r, i);
+        const [greenX, greenY] = sobelPlane(planes.g, i);
+        const [blueX, blueY] = sobelPlane(planes.b, i);
+        const luminanceGradient = Math.hypot(grayX, grayY);
+        const colorGradient = Math.sqrt(
+          redX * redX + redY * redY +
+          greenX * greenX + greenY * greenY +
+          blueX * blueX + blueY * blueY
+        ) / Math.sqrt(3);
+        sobel[i] = luminanceGradient * 0.62 + colorGradient * 0.38;
+        sobelX[i] = grayX * 0.62 + (redX + greenX + blueX) / Math.sqrt(3) * 0.38;
+        sobelY[i] = grayY * 0.62 + (redY + greenY + blueY) / Math.sqrt(3) * 0.38;
       }
     }
 
@@ -427,8 +642,9 @@
       }
     }
     const edgeMean = edgeN ? edgeSum / edgeN : 0;
-    const edgeThrSoft = Math.max(12, Math.min(28, edgeMean * 1.35 + 6));
-    const edgeThrHard = Math.max(28, Math.min(55, edgeMean * 2.2 + 14));
+    const otsuEdge = otsuThreshold(sobel, rx0 + 2, ry0 + 2, rx1 - 2, ry1 - 2, w);
+    const edgeThrSoft = Math.max(12, Math.min(32, Math.max(edgeMean * 1.25 + 5, otsuEdge * 0.38)));
+    const edgeThrHard = Math.max(28, Math.min(62, Math.max(edgeMean * 2.0 + 12, otsuEdge * 0.58)));
 
     const rowScores = new Float32Array(rh);
     const colScores = new Float32Array(rw);
@@ -444,9 +660,9 @@
         const isGlare = lum > 245 && dE < dEThrHard;
         const hit =
           !isGlare && (
-            (dE > dEThrSoft && edge > edgeThrSoft) ||
+            (dE > dEThrSoft * 1.35 && edge > edgeThrSoft) ||
             dE > dEThrHard ||
-            (edge > edgeThrHard && dE > dEThrSoft * 0.55)
+            (dE > dEThrSoft * 1.5 && edge > edgeThrHard)
           );
         if (hit) {
           mask[y * w + x] = 1;
@@ -460,7 +676,21 @@
 
     morphClean(mask, w, h, rx0, ry0, rx1, ry1);
 
-    // クリーン後に投影を再集計
+    const component = selectCardMaskComponent(
+      mask, w, h,
+      { x0: rx0, y0: ry0, x1: rx1, y1: ry1 },
+      { x0: gx0, y0: gy0, x1: gx1, y1: gy1 },
+      guideArea
+    );
+    if (!component) return null;
+    for (let y = ry0; y < ry1; y++) {
+      for (let x = rx0; x < rx1; x++) {
+        const i = y * w + x;
+        if (component.labels[i] !== component.label) mask[i] = 0;
+      }
+    }
+
+    // 選択したカード成分だけを使って投影を再集計
     rowScores.fill(0);
     colScores.fill(0);
     for (let y = ry0; y < ry1; y++) {
@@ -483,15 +713,15 @@
     const top = yBound.lo, bottom = yBound.hi, left = xBound.lo, right = xBound.hi;
     const boxW = right - left + 1;
     const boxH = bottom - top + 1;
-    const aspect = boxH / Math.max(1, boxW);
-    if (aspect < ASPECT_MIN || aspect > ASPECT_MAX) return null;
+    const roughAspect = boxH / Math.max(1, boxW);
+    if (roughAspect < ASPECT_MIN * 0.82 || roughAspect > ASPECT_MAX * 1.18) return null;
 
     const absX0 = rx0 + left;
     const absY0 = ry0 + top;
     const absX1 = rx0 + right;
     const absY1 = ry0 + bottom;
-    const areaRatio = (boxW * boxH) / guideArea;
-    if (areaRatio < 0.30 || areaRatio > 1.28) return null;
+    const roughAreaRatio = (boxW * boxH) / guideArea;
+    if (roughAreaRatio < 0.35 || roughAreaRatio > 1.35) return null;
     if (boxW < (gx1 - gx0) * 0.50 || boxH < (gy1 - gy0) * 0.50) return null;
 
     // 4辺の境界点（マスク + 強いエッジ）
@@ -556,31 +786,69 @@
     bl = refineCorner(gray, sobel, w, h, bl, center);
 
     const cornersPx = [tl, tr, br, bl];
-    const focus = laplacianVariance(gray, w, h, absX0, absY0, absX1 + 1, absY1 + 1);
+    const geometry = quadGeometry(cornersPx);
+    if (!geometry
+      || geometry.aspect < ASPECT_MIN
+      || geometry.aspect > ASPECT_MAX
+      || geometry.angles.some((angle) => Math.abs(angle - 90) > 22)
+      || geometry.parallelError > 0.36
+      || geometry.parallelAngle > 22) return null;
+
+    const minX = Math.min(...cornersPx.map((point) => point.x));
+    const maxX = Math.max(...cornersPx.map((point) => point.x));
+    const minY = Math.min(...cornersPx.map((point) => point.y));
+    const maxY = Math.max(...cornersPx.map((point) => point.y));
+    const boxArea = Math.max(1, (maxX - minX) * (maxY - minY));
+    const areaRatio = geometry.area / guideArea;
+    if (areaRatio < 0.45 || areaRatio > 1.15) return null;
+    const overlapWidth = Math.max(0, Math.min(maxX, gx1) - Math.max(minX, gx0));
+    const overlapHeight = Math.max(0, Math.min(maxY, gy1) - Math.max(minY, gy0));
+    const overlapRatio = overlapWidth * overlapHeight / boxArea;
+    if (overlapRatio < 0.72) return null;
+    const centerX = (tl.x + tr.x + br.x + bl.x) / 4;
+    const centerY = (tl.y + tr.y + br.y + bl.y) / 4;
+    const centerDistance = Math.hypot(
+      (centerX - (gx0 + gx1) / 2) / Math.max(1, gx1 - gx0),
+      (centerY - (gy0 + gy1) / 2) / Math.max(1, gy1 - gy0)
+    );
+    if (centerDistance > 0.52) return null;
+    const focus = laplacianVariance(planes.rawGray, w, h, absX0, absY0, absX1 + 1, absY1 + 1);
     const edgeScore = perimeterEdgeScore(sobel, w, cornersPx);
+    const edgeSupport = perimeterEdgeSupport(sobelX, sobelY, w, h, cornersPx, Math.max(14, edgeThrSoft * 0.55));
     lastFocusScore = focus;
     lastEdgeScore = edgeScore;
 
     // 面積・アスペクト・エッジ・ピントから信頼度
-    const aspectScore = 1 - Math.min(1, Math.abs(aspect - CARD_ASPECT) / 0.28);
-    const areaScore = areaRatio >= 0.45 && areaRatio <= 1.05 ? 1 : areaRatio >= 0.30 && areaRatio <= 1.28 ? 0.65 : 0.3;
-    const focusScoreN = Math.max(0, Math.min(1, focus / 40));
-    const edgeScoreN = Math.max(0, Math.min(1, edgeScore / 55));
+    const aspectScore = 1 - Math.min(1, Math.abs(geometry.aspect - CARD_ASPECT) / 0.24);
+    const areaScore = 1 - Math.min(1, Math.abs(areaRatio - 0.82) / 0.70);
+    const centerScore = 1 - Math.min(1, centerDistance / 0.52);
+    const overlapScore = Math.min(1, overlapRatio);
+    const angleError = Math.max(...geometry.angles.map((angle) => Math.abs(angle - 90)));
+    const geometryScore = 1 - Math.max(
+      Math.min(1, angleError / 35),
+      Math.min(1, geometry.parallelError / 0.5)
+    );
+    const focusScoreN = Math.max(0, Math.min(1, focus / 55));
+    const edgeScoreN = Math.max(0, Math.min(1, edgeScore / 65));
     const confidence =
-      aspectScore * 0.22 +
-      areaScore * 0.18 +
-      focusScoreN * 0.28 +
-      edgeScoreN * 0.32;
+      aspectScore * 0.28 +
+      areaScore * 0.16 +
+      overlapScore * 0.18 +
+      centerScore * 0.12 +
+      geometryScore * 0.12 +
+      focusScoreN * 0.07 +
+      edgeScoreN * 0.07;
     lastConfidence = confidence;
 
-    if (edgeScore < EDGE_MIN * 0.72 || confidence < 0.38) return null;
+    if (edgeSupport.minimum < 0.24 || edgeSupport.average < 0.45
+      || edgeScore < EDGE_MIN * 0.65 || confidence < 0.48) return null;
 
     return {
       box: {
-        x: absX0 / w,
-        y: absY0 / h,
-        w: boxW / w,
-        h: boxH / h
+        x: minX / w,
+        y: minY / h,
+        w: (maxX - minX) / w,
+        h: (maxY - minY) / h
       },
       corners: [
         { x: tl.x / w, y: tl.y / h },
@@ -591,11 +859,11 @@
       focus,
       edgeScore,
       confidence,
-      aspect
+      aspect: geometry.aspect
     };
   }
 
-  function drawOverlay(cv, box, corners, progress, focused, confident) {
+  function drawOverlay(cv, box, corners, progress, focused, confident, coverMap) {
     const rect = cv.getBoundingClientRect();
     if (!rect.width || !rect.height) return;
     cv.width = Math.round(rect.width * devicePixelRatio);
@@ -605,13 +873,13 @@
     ctx.clearRect(0, 0, rect.width, rect.height);
     if (!box && !corners) return;
 
-    const isLocked = progress >= 0.55 && focused && confident;
+    const isLocked = progress >= 1 && focused && confident;
     const color = isLocked ? "#10b981" : progress >= 0.35 ? "#34d399" : "#a855f7";
 
     if (corners && corners.length === 4) {
       const pts = corners.map((c) => ({
-        x: c.x * rect.width,
-        y: c.y * rect.height
+        x: coverMap.offsetX + c.x * coverMap.width,
+        y: coverMap.offsetY + c.y * coverMap.height
       }));
       ctx.beginPath();
       ctx.moveTo(pts[0].x, pts[0].y);
@@ -636,7 +904,7 @@
       const cx = (pts[0].x + pts[1].x + pts[2].x + pts[3].x) / 4;
       const topY = Math.min(pts[0].y, pts[1].y, pts[2].y, pts[3].y);
       const label = isLocked
-        ? `✨ ロック ${Math.min(100, Math.round(progress * 100))}%`
+        ? "✨ 認識しました！キープしてください"
         : !focused
           ? "ピントを合わせてください"
           : !confident
@@ -723,7 +991,7 @@
 
     const inset = insetCorners(cornersNorm, WARP_INSET);
     const src = inset.map((c) => ({ x: c.x * vw, y: c.y * vh }));
-    const outW = 360;
+    const outW = 660;
     const outH = Math.round(outW * CARD_ASPECT);
     const dst = [
       { x: 0, y: 0 },
@@ -790,6 +1058,60 @@
     if (cornerHistory.length > HISTORY_NEED) cornerHistory.shift();
   }
 
+  function getCoverMap(video, videoRect, overlay) {
+    const coverScale = Math.max(
+      videoRect.width / video.videoWidth,
+      videoRect.height / video.videoHeight
+    );
+    const width = video.videoWidth * coverScale;
+    const height = video.videoHeight * coverScale;
+    const cropX = (videoRect.width - width) / 2;
+    const cropY = (videoRect.height - height) / 2;
+    const overlayRect = overlay?.getBoundingClientRect() || videoRect;
+    return {
+      width,
+      height,
+      offsetX: videoRect.left - overlayRect.left + cropX,
+      offsetY: videoRect.top - overlayRect.top + cropY,
+      cropX,
+      cropY
+    };
+  }
+
+  function updateFrameFeedback(frame, progress, hasDetection, focused, confident) {
+    const locked = progress >= 1 && hasDetection && focused && confident;
+    const label = frame.querySelector("span");
+    frame.style.border = locked
+      ? "3px solid #10b981"
+      : hasDetection ? "3px solid #fb7185" : "2px dashed #fbcfe8";
+    if (label) {
+      label.textContent = locked
+        ? "✨ トレカを認識しました！そのままキープ…"
+        : hasDetection
+          ? focused ? "トレカを枠内に合わせてください" : "ピントを合わせてください"
+          : "トレカを枠内に合わせてください";
+    }
+  }
+
+  function cornerMovement(current, previous) {
+    if (!current || !previous) return Infinity;
+    return Math.max(...current.map((point, index) =>
+      Math.hypot(point.x - previous[index].x, point.y - previous[index].y)
+    ));
+  }
+
+  function rememberBestFrame(video, focus, corners) {
+    if (focus <= bestFrameFocus) return;
+    if (!bestFrameCanvas) bestFrameCanvas = document.createElement("canvas");
+    bestFrameCanvas.width = video.videoWidth;
+    bestFrameCanvas.height = video.videoHeight;
+    const context = bestFrameCanvas.getContext("2d");
+    if (!context) return;
+    context.drawImage(video, 0, 0, bestFrameCanvas.width, bestFrameCanvas.height);
+    bestFrameFocus = focus;
+    bestFrameCorners = corners.map((point) => ({ ...point }));
+  }
+
   function startLoop() {
     stopLoop();
     smoothBox = null;
@@ -801,6 +1123,10 @@
     lastFocusScore = 0;
     lastEdgeScore = 0;
     lastConfidence = 0;
+    bestFrameFocus = 0;
+    bestFrameCorners = null;
+    bestFrameCanvas = null;
+    window.__autoCaptureFrame = null;
 
     const tick = () => {
       const modal = document.getElementById("single-guide-modal");
@@ -817,32 +1143,32 @@
         frameSkip ^= 1;
         const vRect = vid.getBoundingClientRect();
         const fRect = frame.getBoundingClientRect();
+        const coverMap = getCoverMap(vid, vRect, cv);
 
         if (vRect.width > 0 && fRect.width > 0) {
+          const x0 = (fRect.left - vRect.left - coverMap.cropX) / coverMap.width;
+          const y0 = (fRect.top - vRect.top - coverMap.cropY) / coverMap.height;
+          const x1 = (fRect.right - vRect.left - coverMap.cropX) / coverMap.width;
+          const y1 = (fRect.bottom - vRect.top - coverMap.cropY) / coverMap.height;
           const guideNorm = {
-            x: Math.max(0, (fRect.left - vRect.left) / vRect.width),
-            y: Math.max(0, (fRect.top - vRect.top) / vRect.height),
-            w: Math.min(1, fRect.width / vRect.width),
-            h: Math.min(1, fRect.height / vRect.height)
+            x: Math.max(0, x0),
+            y: Math.max(0, y0),
+            w: Math.max(0, Math.min(1, x1) - Math.max(0, x0)),
+            h: Math.max(0, Math.min(1, y1) - Math.max(0, y0))
           };
 
           if (frameSkip === 0) {
             const detected = detectCardQuad(vid, guideNorm);
             if (detected) {
+              const previousCorners = cornerHistory[cornerHistory.length - 1];
+              const movement = cornerMovement(detected.corners, previousCorners);
               if (!smoothBox) {
                 smoothBox = { ...detected.box };
                 smoothCorners = detected.corners.map((c) => ({ ...c }));
                 stableFrames = 1;
                 cornerHistory = [detected.corners.map((c) => ({ ...c }))];
               } else {
-                const delta =
-                  Math.abs(detected.box.x - smoothBox.x) +
-                  Math.abs(detected.box.y - smoothBox.y) +
-                  Math.abs(detected.box.w - smoothBox.w) +
-                  Math.abs(detected.box.h - smoothBox.h);
-
-                // 大きく動いたときは追従を速く、安定時は滑らかに
-                const alpha = delta > 0.06 ? 0.55 : 0.32;
+                const alpha = movement > 0.035 ? 0.55 : EMA_ALPHA;
                 smoothBox.x = smoothBox.x * (1 - alpha) + detected.box.x * alpha;
                 smoothBox.y = smoothBox.y * (1 - alpha) + detected.box.y * alpha;
                 smoothBox.w = smoothBox.w * (1 - alpha) + detected.box.w * alpha;
@@ -857,14 +1183,16 @@
                 const confident = detected.confidence >= CONF_MIN;
                 pushHistory(detected.corners);
 
-                if (delta < MOVE_EPS && focused && edged && confident) {
+                if (movement < MOVE_EPS && focused && edged && confident) {
                   stableFrames++;
-                } else if (delta < MOVE_EPS && focused) {
-                  stableFrames = Math.max(0, stableFrames - 1);
-                } else if (delta < MOVE_EPS) {
-                  stableFrames = Math.max(0, stableFrames - 2);
                 } else {
-                  stableFrames = Math.max(0, stableFrames - 3);
+                  stableFrames = movement < MOVE_EPS ? Math.max(0, stableFrames - 2) : 1;
+                  bestFrameFocus = 0;
+                  bestFrameCorners = null;
+                }
+
+                if (movement < MOVE_EPS && focused && edged && confident) {
+                  rememberBestFrame(vid, detected.focus, smoothCorners);
                 }
               }
 
@@ -875,11 +1203,16 @@
             } else {
               stableFrames = Math.max(0, stableFrames - 2);
               cornerHistory = [];
+              bestFrameFocus = 0;
+              bestFrameCorners = null;
+              lastFocusScore = 0;
+              lastEdgeScore = 0;
+              lastConfidence = 0;
+              window.__detectedCardNormBox = null;
+              window.__detectedCardCorners = null;
               if (stableFrames === 0) {
                 smoothBox = null;
                 smoothCorners = null;
-                window.__detectedCardNormBox = null;
-                window.__detectedCardCorners = null;
               }
             }
           }
@@ -887,7 +1220,8 @@
           const progress = stableFrames / STABLE_NEED;
           const focused = lastFocusScore >= FOCUS_MIN;
           const confident = lastConfidence >= CONF_MIN && lastEdgeScore >= EDGE_MIN;
-          if (cv) drawOverlay(cv, smoothBox, smoothCorners, progress, focused, confident);
+          updateFrameFeedback(frame, progress, !!smoothCorners, focused, confident);
+          if (cv) drawOverlay(cv, smoothBox, smoothCorners, progress, focused, confident, coverMap);
 
           const historyOk = historyAgrees(smoothCorners);
           if (
@@ -901,7 +1235,10 @@
           ) {
             autoCaptured = true;
             window.__detectedCardNormBox = { ...smoothBox };
-            window.__detectedCardCorners = smoothCorners.map((c) => ({ ...c }));
+            window.__detectedCardCorners = (bestFrameCorners || smoothCorners).map((c) => ({ ...c }));
+            if (bestFrameCanvas && bestFrameFocus >= FOCUS_MIN) {
+              window.__autoCaptureFrame = bestFrameCanvas;
+            }
             if (typeof window.snapSingleGuideCam === "function") {
               window.snapSingleGuideCam();
             }
@@ -922,6 +1259,10 @@
     smoothCorners = null;
     stableFrames = 0;
     cornerHistory = [];
+    bestFrameCanvas = null;
+    bestFrameCorners = null;
+    bestFrameFocus = 0;
+    window.__autoCaptureFrame = null;
   }
 
   window.__warpCardFromVideo = warpCardFromVideo;
@@ -957,10 +1298,13 @@
     const origSnap = window.snapSingleGuideCam;
     if (typeof origSnap === "function") {
       window.snapSingleGuideCam = function (...args) {
-        if (!window.__detectedCardCorners && smoothCorners) {
+        const detectionIsUsable = lastFocusScore >= FOCUS_MIN
+          && lastEdgeScore >= EDGE_MIN
+          && lastConfidence >= CONF_MIN;
+        if (!window.__detectedCardCorners && smoothCorners && detectionIsUsable) {
           window.__detectedCardCorners = smoothCorners.map((c) => ({ ...c }));
         }
-        if (!window.__detectedCardNormBox && smoothBox) {
+        if (!window.__detectedCardNormBox && smoothBox && detectionIsUsable) {
           window.__detectedCardNormBox = { ...smoothBox };
         }
 

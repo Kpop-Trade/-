@@ -2146,7 +2146,8 @@ window.triggerAutoGoRecruitmentCloseIfNeeded = function(poolId, poolData) {
         ${getActiveMembers().map((member) => `<option value="${escapeAutoGoHtml(member)}" ${entry.openedCard === member ? "selected" : ""}>${escapeAutoGoHtml(member)}</option>`).join("")}
       </select>
       <label class="block text-xs font-bold text-gray-800">引いたトレカの実物写真（必須）</label>
-      <input type="file" accept="image/*" capture="environment" required data-reveal-photo onchange="window.previewAutoGoRevealPhoto && window.previewAutoGoRevealPhoto(this)" class="block w-full text-xs text-gray-700" />
+      <input type="file" accept="image/*" data-reveal-photo onchange="window.previewAutoGoRevealPhoto && window.previewAutoGoRevealPhoto(this)" class="hidden" />
+      <button type="button" onclick="window.openAutoGoRevealGuideCam && window.openAutoGoRevealGuideCam(this)" class="flex w-full min-h-[44px] items-center justify-center rounded-xl border border-pink-200 bg-white px-3 py-2 text-xs font-bold text-pink-700">📷 ガイド枠カメラで撮影・アルバムから選ぶ</button>
       <div data-reveal-photo-preview-wrap class="${previewUrl ? "" : "hidden"}"><img data-reveal-photo-preview src="${escapeAutoGoHtml(previewUrl)}" alt="トレカ写真プレビュー" class="max-h-48 rounded-xl border border-gray-200 object-contain" /></div>
       ${entry.revealPhotoUrl && !previewUrl ? `<p class="text-[10px] font-bold text-emerald-700">写真アップロード済み</p>` : ""}
       <button type="button" onclick="window.submitAutoGoReveal && window.submitAutoGoReveal(this)" ${revealSubmitting || !hasPhoto ? "disabled" : ""} class="flex w-full min-h-[48px] items-center justify-center rounded-full bg-gradient-to-r from-pink-500 to-rose-500 px-4 text-sm font-black text-white shadow-md disabled:cursor-not-allowed disabled:opacity-50">
@@ -3820,6 +3821,22 @@ window.triggerAutoGoRecruitmentCloseIfNeeded = function(poolId, poolData) {
     if (image) image.src = objectUrl;
     if (wrap) wrap.classList.remove("hidden");
     if (submit) submit.disabled = false;
+  };
+
+  window.openAutoGoRevealGuideCam = function(button) {
+    const input = button?.closest("[data-auto-go-reveal-entry]")?.querySelector("[data-reveal-photo]");
+    if (!input) {
+      showToast("写真の選択欄を読み込めませんでした。画面を開き直してください", "error");
+      return;
+    }
+    if (typeof window.openSingleGuideCam !== "function") {
+      showToast("ガイド枠カメラを起動できませんでした", "error");
+      return;
+    }
+    window.openSingleGuideCam("autogo-reveal", {
+      inputElement: input,
+      fallbackLabel: "📁 アルバムから選ぶ"
+    });
   };
 
   window.submitAutoGoReveal = async function(button) {

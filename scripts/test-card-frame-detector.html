@@ -39,6 +39,16 @@
         ctx.fillStyle = `rgba(0,0,0,${Math.random() * 0.05})`;
         ctx.fillRect(x, y, 2, 2);
       }
+      if (opts.backgroundLines) {
+        ctx.strokeStyle = "rgba(90,90,90,0.22)";
+        ctx.lineWidth = 2;
+        for (let y = 18; y < h; y += 42) {
+          ctx.beginPath();
+          ctx.moveTo(0, y);
+          ctx.lineTo(w, y + 13);
+          ctx.stroke();
+        }
+      }
       if (!opts.card) return;
       const { x, y, cw, ch, skew } = opts.card;
       ctx.save();
@@ -50,8 +60,8 @@
       g.addColorStop(1, opts.cardColor2 || "#e8a0bf");
       ctx.fillStyle = g;
       ctx.fillRect(0, 0, cw, ch);
-      ctx.strokeStyle = "#1f1f1f";
-      ctx.lineWidth = 3;
+      ctx.strokeStyle = opts.borderColor || "#1f1f1f";
+      ctx.lineWidth = opts.borderWidth || 3;
       ctx.strokeRect(1.5, 1.5, cw - 3, ch - 3);
       ctx.fillStyle = "#f2d6c9";
       ctx.beginPath();
@@ -68,6 +78,10 @@
         ctx.fillStyle = i % 2 ? "#fff" : "#333";
         ctx.fillRect(cw * 0.15 + i * 8, ch * 0.58, 4, 10);
       }
+      if (opts.glare) {
+        ctx.fillStyle = "rgba(255,255,255,0.72)";
+        ctx.fillRect(cw * 0.18, ch * 0.40, cw * 0.72, ch * 0.06);
+      }
       ctx.restore();
     }
 
@@ -76,7 +90,7 @@
       const det = window.__cardFrameDetector;
       assert(!!det, "detector exported");
 
-      const cardW = 220, cardH = Math.round(cardW * 1.545);
+      const cardW = 240, cardH = Math.round(cardW * 1.545);
       const cx = (640 - cardW) / 2, cy = (480 - cardH) / 2;
       drawScene(canvas, { card: { x: cx, y: cy, cw: cardW, ch: cardH, skew: 0.03 } });
 
@@ -88,6 +102,7 @@
       assert(hit.confidence > 0.4, "confidence=" + hit.confidence.toFixed(3));
       assert(hit.focus >= 8, "focus score=" + hit.focus.toFixed(2));
       assert(hit.edgeScore >= 10, "edgeScore=" + hit.edgeScore.toFixed(2));
+      assert(hit.aspect > 1.38 && hit.aspect < 1.72, "standard card aspect ratio");
 
       const xs = hit.corners.map((c) => c.x * 640);
       const ys = hit.corners.map((c) => c.y * 480);
@@ -115,12 +130,27 @@
       const miss = det.detectCardQuad(canvas, guideNorm);
       assert(!miss, "empty desk rejected");
 
+      // White card on a light desk with wood grain and sleeve glare.
+      drawScene(canvas, {
+        desk: "#f3f3f3",
+        backgroundLines: true,
+        cardColor: "#ffffff",
+        cardColor2: "#e9e9e9",
+        borderColor: "#777777",
+        borderWidth: 6,
+        glare: true,
+        card: { x: cx, y: cy, cw: cardW, ch: cardH, skew: 0.04 }
+      });
+      const whiteHit = det.detectCardQuad(canvas, guideNorm);
+      assert(!!whiteHit, "detects white card against a light desk");
+      assert(whiteHit.aspect > 1.38 && whiteHit.aspect < 1.72, "white card keeps standard aspect");
+
       // warp
       drawScene(canvas, { card: { x: cx, y: cy, cw: cardW, ch: cardH, skew: 0.05 } });
       const hit2 = det.detectCardQuad(canvas, guideNorm);
       assert(!!hit2, "redetect for warp");
       const warped = det.warpCardFromVideo(canvas, hit2.corners, 110);
-      assert(!!warped && warped.width >= 300 && warped.height > warped.width, "warp output size ok");
+      assert(!!warped && warped.width === 660 && warped.height === 1020, "warp output is standard 660x1020");
 
       log("ALL TESTS PASSED", "ok");
       document.title = "PASS";

@@ -59,21 +59,15 @@ function forceShowSingleGuideModal() {
     }
   }
 
-  function binderModes() {
-    return singleMode === "binder" || singleMode === "binder-card";
-  }
-
   function supportsImageFallback() {
-    return binderModes() || !!singleModeOptions.inputId;
+    return true;
   }
 
   function syncFallbackLabel() {
     const fallback = document.getElementById("single-guide-fallback");
     if (!fallback) return;
     if (singleModeOptions.fallbackLabel) fallback.textContent = singleModeOptions.fallbackLabel;
-    else if (supportsImageFallback()) fallback.textContent = "画像を選択";
-    else if (singleMode === "mycards") fallback.textContent = "画像を選択して検索";
-    else fallback.textContent = "画像を選択してAI検索";
+    else fallback.textContent = "📁 アルバムから選ぶ";
   }
 
   function showError(message) {
@@ -122,10 +116,45 @@ function forceShowSingleGuideModal() {
       if (!navigator.mediaDevices || typeof navigator.mediaDevices.getUserMedia !== "function") {
         throw new Error("この環境ではカメラを利用できません。画像を選択してください。");
       }
-      const stream = await navigator.mediaDevices.getUserMedia({
-        video: { facingMode: "environment" },
-        audio: false
-      });
+      let stream;
+      try {
+        stream = await navigator.mediaDevices.getUserMedia({
+          video: {
+            facingMode: { ideal: "environment" },
+            width: { ideal: 1920 },
+            height: { ideal: 1080 },
+            frameRate: { ideal: 30, max: 30 },
+            advanced: [{ focusMode: "continuous" }, { exposureMode: "continuous" }]
+          },
+          audio: false
+        });
+      } catch (error) {
+        if (error?.name !== "OverconstrainedError" && error?.name !== "TypeError") throw error;
+        stream = await navigator.mediaDevices.getUserMedia({
+          video: {
+            facingMode: { ideal: "environment" },
+            width: { ideal: 1280 },
+            height: { ideal: 720 },
+            frameRate: { ideal: 30, max: 30 }
+          },
+          audio: false
+        });
+      }
+      const videoTrack = stream.getVideoTracks()[0];
+      const capabilities = videoTrack?.getCapabilities?.();
+      const continuousFocus = capabilities?.focusMode?.includes("continuous");
+      const continuousExposure = capabilities?.exposureMode?.includes("continuous");
+      const cameraAdvanced = [
+        ...(continuousFocus ? [{ focusMode: "continuous" }] : []),
+        ...(continuousExposure ? [{ exposureMode: "continuous" }] : [])
+      ];
+      if (cameraAdvanced.length && videoTrack?.applyConstraints) {
+        try {
+          await videoTrack.applyConstraints({ advanced: cameraAdvanced });
+        } catch (error) {
+          console.info("Continuous camera focus/exposure is unavailable:", error?.name || error);
+        }
+      }
       const modal = document.getElementById("single-guide-modal");
       if (requestId !== streamRequestId || !modal || modal.classList.contains("hidden")) {
         stream.getTracks().forEach((track) => track.stop());
@@ -168,6 +197,7 @@ function forceShowSingleGuideModal() {
     if (inlineCam && window.exchangeStyle === "single") inlineCam.style.display = "none";
     const singleFrame = document.getElementById("single-guide-frame");
     if (singleFrame) {
+      singleFrame.style.aspectRatio = "55 / 85";
       singleFrame.querySelectorAll("[data-bulk-guide],[data-g]").forEach((el) => el.remove());
       if (!singleFrame.querySelector("span")) {
         singleFrame.innerHTML = '<span style="position:absolute;top:6px;left:8px;background:rgba(0,0,0,0.75);color:#22d3ee;font-size:11px;font-weight:bold;padding:2px 6px;border-radius:6px;">枠内に合わせると自動撮影</span>';
@@ -188,6 +218,7 @@ function forceShowSingleGuideModal() {
   window.closeSingleGuideCam = forceCloseModal;
 
   function guideShotInputForMode(mode) {
+    if (singleModeOptions.inputElement instanceof HTMLInputElement) return singleModeOptions.inputElement;
     if (singleModeOptions.inputId) return document.getElementById(singleModeOptions.inputId);
     if (mode === "mycards") return document.querySelector("input[onchange*='runMyCardsImageSearch']");
     if (mode === "binder") return document.getElementById("digital-binder-files");
@@ -246,10 +277,12 @@ function forceShowSingleGuideModal() {
 
   async function createCapturedPhoto(video, frame, brightness) {
     let outputCanvas;
+    const source = window.__autoCaptureFrame || video;
+    window.__autoCaptureFrame = null;
     const corners = window.__detectedCardCorners;
     if (corners && corners.length === 4 && typeof window.__warpCardFromVideo === "function") {
       try {
-        const warped = window.__warpCardFromVideo(video, corners, brightness);
+        const warped = window.__warpCardFromVideo(source, corners, brightness);
         if (warped && warped.width > 0 && warped.height > 0) {
           outputCanvas = createBoundedJpeg(warped, warped.width, warped.height, 100);
         }
@@ -286,7 +319,7 @@ function forceShowSingleGuideModal() {
       const context = outputCanvas.getContext("2d");
       if (!context) throw new Error("写真を描画できませんでした。");
       context.filter = "brightness(" + brightness + "%) contrast(104%)";
-      context.drawImage(video, sx, sy, sw, sh, 0, 0, outputCanvas.width, outputCanvas.height);
+      context.drawImage(source, sx, sy, sw, sh, 0, 0, outputCanvas.width, outputCanvas.height);
     }
 
     return canvasToJpeg(outputCanvas);

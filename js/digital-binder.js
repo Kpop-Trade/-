@@ -1278,8 +1278,7 @@
       </div>
       <div class="digital-binder-grid">${pockets}</div>
       ${locked ? "" : `<div class="digital-binder-grid-actions">
-        <button type="button" data-action="choose-photos" data-kind="${kind}">📷 写真を追加</button>
-        <button type="button" data-action="guide-cam" data-kind="${kind}">📷 ガイド枠カメラ</button>
+        <button type="button" data-action="guide-cam" data-kind="${kind}">📷 写真を追加（ガイド枠カメラ）</button>
         <button type="button" data-action="choose-listing" data-kind="${kind}">${kind === "give" ? "出品・所持から選ぶ" : "所持から選ぶ"}</button>
         <button type="button" data-action="add-page" data-kind="${kind}">＋ ページ</button>
       </div>`}
@@ -1973,13 +1972,7 @@
   }
 
   window.digitalBinderChoosePhotos = function (kind) {
-    if (!ensureEditable("写真追加")) return;
-    bulkKind = kind || (data.mode === "want" ? "want" : "give");
-    if (!ensureCardCapacity(bulkKind, 1)) return;
-    const input = byId("digital-binder-files");
-    if (!input) return;
-    input.value = "";
-    input.click();
+    window.digitalBinderOpenGuideCam(kind);
   };
 
   window.digitalBinderOpenGuideCam = function (kind) {
@@ -1993,7 +1986,7 @@
     window.openSingleGuideCam("binder");
   };
 
-  window.digitalBinderOpenGuideCamForCard = function () {
+  window.digitalBinderOpenGuideCamForCard = function (side) {
     if (!editorDraft) {
       notify("先にカード編集を開いてください", "info");
       return;
@@ -2002,7 +1995,11 @@
       notify("ガイド枠カメラを起動できませんでした", "error");
       return;
     }
-    window.openSingleGuideCam("binder-card");
+    const targetSide = side === "back" ? "back" : "front";
+    window.openSingleGuideCam("binder-card", {
+      inputId: targetSide === "back" ? "digital-binder-card-back-file" : "digital-binder-card-file",
+      fallbackLabel: "📁 アルバムから選ぶ"
+    });
   };
 
   async function handleBulkFiles(files) {
