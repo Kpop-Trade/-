@@ -28822,3 +28822,56 @@ function ensureLoginUiVisible() {
 
 }
 setInterval(ensureLoginUiVisible, 4000);
+
+
+// === FIX_DETAIL_PHOTO_LIGHTBOX_ZINDEX_V1 ===
+(function() {
+  if (window.__fixDetailPhotoZIndexInstalled) return;
+  window.__fixDetailPhotoZIndexInstalled = true;
+
+  function boostLightboxLayers() {
+    var detailModal = document.getElementById("post-detail-modal")
+      || document.querySelector("[id*='post-detail'][id*='modal'], [id*='detailModal']");
+    var baseZ = 10000;
+    if (detailModal) {
+      var dz = parseInt(getComputedStyle(detailModal).zIndex, 10);
+      if (!isNaN(dz) && dz > baseZ) baseZ = dz;
+    }
+    var targetZ = Math.max(baseZ + 50, 100050);
+
+    var selectors = [
+      "#image-lightbox", "#photo-lightbox", "#lightbox-modal", "#zoom-modal",
+      "#image-preview-modal", "#photo-preview-modal", "#fullscreen-image-modal",
+      ".image-lightbox", ".photo-lightbox", ".lightbox-overlay",
+      "[id*='lightbox']", "[id*='Lightbox']", "[id*='zoomModal']", "[id*='imageViewer']",
+      "#listing-3d-stage-overlay"
+    ];
+    document.querySelectorAll(selectors.join(",")).forEach(function(el) {
+      if (el === detailModal || (detailModal && el.contains(detailModal))) return;
+      if (detailModal && detailModal.contains(el)) {
+        document.body.appendChild(el);
+      }
+      el.style.zIndex = String(targetZ);
+    });
+  }
+
+  document.addEventListener("click", function(e) {
+    var detailModal = document.getElementById("post-detail-modal")
+      || document.querySelector("[id*='post-detail'][id*='modal'], [id*='detailModal']");
+    if (!detailModal) return;
+    if (detailModal.contains(e.target) && e.target.closest("img")) {
+      setTimeout(boostLightboxLayers, 0);
+      setTimeout(boostLightboxLayers, 50);
+      setTimeout(boostLightboxLayers, 150);
+    }
+  }, true);
+
+  var obs = new MutationObserver(function() {
+    boostLightboxLayers();
+  });
+  if (document.body) {
+    obs.observe(document.body, { childList: true, subtree: true, attributes: true, attributeFilter: ["style", "class"] });
+  }
+})();
+// === END_FIX_DETAIL_PHOTO_LIGHTBOX_ZINDEX_V1 ===
+
