@@ -88,7 +88,9 @@ function ensureMyPageLoginButton(user) {
       claimDailyLoginBonus: httpsCallable(getFunctions(app, "asia-northeast1"), "claimDailyLoginBonus"),
       claimDailyLottery: httpsCallable(getFunctions(app, "asia-northeast1"), "claimDailyLottery"),
       getDailyGachaState: httpsCallable(getFunctions(app, "asia-northeast1"), "getDailyGachaState"),
+      prepareDailyGacha: httpsCallable(getFunctions(app, "asia-northeast1"), "prepareDailyGacha"),
       claimDailyGacha: httpsCallable(getFunctions(app, "asia-northeast1"), "claimDailyGacha"),
+      purchaseDigitalBinderSlot: httpsCallable(getFunctions(app, "asia-northeast1"), "purchaseDigitalBinderSlot"),
       claimListingCampaignBonus: httpsCallable(getFunctions(app, "asia-northeast1"), "claimListingCampaignBonus"),
       claimRegistrationAndInviteBonus: httpsCallable(getFunctions(app, "asia-northeast1"), "claimRegistrationAndInviteBonus"),
       claimProfileBonus: httpsCallable(getFunctions(app, "asia-northeast1"), "claimProfileBonus"),
@@ -712,7 +714,7 @@ function postsEmptyHtml(msg, hint, extraClass = "") {
       return !!value;
     }
     window.resolveCollectionPublic = resolveCollectionPublic;
-    let reviewState = { tradeId: null, done: null }, selectedRating = 0, sendingImage = false, roomBoxKey = null, userData = { profile: {}, blocked: [], likes: [], reads: {}, notifications: [], cancelHistory: [], myCards: {}, myCardDetails: {}, collectionPublic: true, customCards: [], cardWatch: {}, points: 0, pointHistory: [], inviteCode: "", loginStamps: [], lastLoginBonusDate: "", lastDailyLotteryDate: "", lastDailyLotteryPoints: 0, registrationBonusGranted: false, profileBonusGranted: false, referredBy: "" };
+    let reviewState = { tradeId: null, done: null }, selectedRating = 0, sendingImage = false, roomBoxKey = null, userData = { profile: {}, blocked: [], likes: [], reads: {}, notifications: [], cancelHistory: [], myCards: {}, myCardDetails: {}, collectionPublic: true, customCards: [], cardWatch: {}, points: 0, collectorPoints: 0, extraBinderSlots: 0, pointHistory: [], inviteCode: "", loginStamps: [], lastLoginBonusDate: "", lastDailyLotteryDate: "", lastDailyLotteryPoints: 0, registrationBonusGranted: false, profileBonusGranted: false, referredBy: "" };
     let loginCalendarData = null;
     let dailyBonusRequestUid = null;
     let activePresentCampaigns = [];
@@ -3227,7 +3229,7 @@ window.triggerHeartPop = function(button) {
         const blockedChanged = nextBlocked.join("\0") !== (userData.blocked || []).join("\0");
         const hasExplicitCollectionPublic = Object.prototype.hasOwnProperty.call(d, "collectionPublic");
         const nextCollectionPublic = resolveCollectionPublic(d.collectionPublic, hasExplicitCollectionPublic);
-        userData = { firestoreDocument: d, profile: d.profile || {}, blocked: nextBlocked, likes: nextLikes, reads: d.reads || {}, notifications: storedNotifs, cancelHistory: d.cancelHistory || [], myCards: d.myCards && typeof d.myCards === "object" ? d.myCards : (userData.myCards || {}), myCardDetails: d.myCardDetails && typeof d.myCardDetails === "object" ? d.myCardDetails : (userData.myCardDetails || {}), collectionPublic: nextCollectionPublic, customCards: Array.isArray(d.customCards) ? d.customCards : (userData.customCards || []), cardWatch: d.cardWatch && typeof d.cardWatch === "object" ? d.cardWatch : {}, shipping: userData.shipping || {}, points: Number(d.points) || 0, pointHistory: Array.isArray(d.pointHistory) ? d.pointHistory : [], inviteCode: d.inviteCode || "", loginStamps: Array.isArray(d.loginStamps) ? d.loginStamps : [], lastLoginBonusDate: d.lastLoginBonusDate || "", lastDailyLotteryDate: d.lastDailyLotteryDate || "", lastDailyLotteryPoints: Number(d.lastDailyLotteryPoints) || 0, registrationBonusGranted: !!d.registrationBonusGranted, profileBonusGranted: !!d.profileBonusGranted, referredBy: d.referredBy || "", isProfileCompleted: d.isProfileCompleted === true };
+        userData = { firestoreDocument: d, profile: d.profile || {}, blocked: nextBlocked, likes: nextLikes, reads: d.reads || {}, notifications: storedNotifs, cancelHistory: d.cancelHistory || [], myCards: d.myCards && typeof d.myCards === "object" ? d.myCards : (userData.myCards || {}), myCardDetails: d.myCardDetails && typeof d.myCardDetails === "object" ? d.myCardDetails : (userData.myCardDetails || {}), collectionPublic: nextCollectionPublic, customCards: Array.isArray(d.customCards) ? d.customCards : (userData.customCards || []), cardWatch: d.cardWatch && typeof d.cardWatch === "object" ? d.cardWatch : {}, shipping: userData.shipping || {}, points: Number(d.points) || 0, collectorPoints: Math.max(0, Number(d.collectorPoints) || 0), extraBinderSlots: Math.max(0, Math.floor(Number(d.extraBinderSlots) || 0)), pointHistory: Array.isArray(d.pointHistory) ? d.pointHistory : [], inviteCode: d.inviteCode || "", loginStamps: Array.isArray(d.loginStamps) ? d.loginStamps : [], lastLoginBonusDate: d.lastLoginBonusDate || "", lastDailyLotteryDate: d.lastDailyLotteryDate || "", lastDailyLotteryPoints: Number(d.lastDailyLotteryPoints) || 0, registrationBonusGranted: !!d.registrationBonusGranted, profileBonusGranted: !!d.profileBonusGranted, referredBy: d.referredBy || "", isProfileCompleted: d.isProfileCompleted === true };
         subscribeMyCardDocuments(subscribedUser.uid, {
           myCards: d.myCards || {},
           myCardDetails: d.myCardDetails || {},
@@ -6228,9 +6230,37 @@ window.login = function() { if (typeof window.loginWithGoogle === "function") re
       userData.collectorPoints = Math.max(0, Number(data.collectorPoints) || 0);
       userData.dailyGachaStreak = Math.max(0, Number(data.streak) || 0);
       userData.dailyGachaTotal = Math.max(0, Number(data.total) || 0);
-      if (Number.isFinite(Number(data.totalPoints))) userData.points = Math.max(0, Number(data.totalPoints));
+      if (Number.isFinite(Number(data.totalPoints))) {
+        userData.points = Math.max(0, Number(data.totalPoints));
+        const pointsBalance = document.getElementById("points-balance");
+        const modalBalance = document.getElementById("points-modal-balance");
+        if (pointsBalance) pointsBalance.textContent = String(userData.points);
+        if (modalBalance) modalBalance.textContent = String(userData.points);
+        updateBadge();
+      }
       if (!document.getElementById("mypage-section")?.classList.contains("hidden")) window.renderRewards?.();
     }
+
+    window.getDigitalBinderPoints = () => Math.max(0, Number(userData.points) || 0);
+    window.getDigitalBinderExtraSlots = () => Math.max(0, Math.floor(Number(userData.extraBinderSlots) || 0));
+    window.purchaseDigitalBinderSlot = async () => {
+      if (!currentUser?.uid) throw new Error("デジタルバインダー枠の購入にはログインが必要です。");
+      const purchaseUid = currentUser.uid;
+      const { data } = await rewardCalls.purchaseDigitalBinderSlot();
+      if (currentUser?.uid !== purchaseUid) throw new Error("アカウントが切り替わったため、画面を更新してください。");
+      userData.points = Math.max(0, Number(data.totalPoints) || 0);
+      userData.extraBinderSlots = Math.max(0, Math.floor(Number(data.extraBinderSlots) || 0));
+      const pointsBalance = document.getElementById("points-balance");
+      const modalBalance = document.getElementById("points-modal-balance");
+      if (pointsBalance) pointsBalance.textContent = String(userData.points);
+      if (modalBalance) modalBalance.textContent = String(userData.points);
+      updateBadge();
+      if (!document.getElementById("mypage-section")?.classList.contains("hidden")) window.renderRewards?.();
+      return {
+        totalPoints: userData.points,
+        extraBinderSlots: userData.extraBinderSlots
+      };
+    };
 
     function connectDailyGacha(user) {
       if (typeof window.DailyGacha?.setUser !== "function") return;
@@ -6238,6 +6268,10 @@ window.login = function() { if (typeof window.loginWithGoogle === "function") re
         getState: async () => {
           const { data } = await rewardCalls.getDailyGachaState();
           syncDailyGachaUserData(data);
+          return data;
+        },
+        prepare: async () => {
+          const { data } = await rewardCalls.prepareDailyGacha();
           return data;
         },
         claim: async (cards) => {
@@ -6343,7 +6377,7 @@ window.login = function() { if (typeof window.loginWithGoogle === "function") re
         if (unsubSusp) { unsubSusp(); unsubSusp = null; }
         document.getElementById("suspended-modal").classList.add("hidden");
         Object.keys(cardPhotoCache).filter(cardId => cardId.startsWith("custom_")).forEach(cardId => delete cardPhotoCache[cardId]);
-        userData = { profile: {}, blocked: [], likes: [], reads: {}, notifications: [], cancelHistory: [], myCards: {}, myCardDetails: {}, collectionPublic: true, customCards: [], cardWatch: {}, points: 0, pointHistory: [], inviteCode: "", loginStamps: [], lastLoginBonusDate: "", lastDailyLotteryDate: "", lastDailyLotteryPoints: 0, registrationBonusGranted: false, profileBonusGranted: false, referredBy: "" }; myTrades = []; myAutoGoEntries = []; updateUserAvatar(); updateBadge(); updateNotifBadge();
+        userData = { profile: {}, blocked: [], likes: [], reads: {}, notifications: [], cancelHistory: [], myCards: {}, myCardDetails: {}, collectionPublic: true, customCards: [], cardWatch: {}, points: 0, collectorPoints: 0, extraBinderSlots: 0, pointHistory: [], inviteCode: "", loginStamps: [], lastLoginBonusDate: "", lastDailyLotteryDate: "", lastDailyLotteryPoints: 0, registrationBonusGranted: false, profileBonusGranted: false, referredBy: "" }; myTrades = []; myAutoGoEntries = []; updateUserAvatar(); updateBadge(); updateNotifBadge();
         window.renderRewards();
         prevUnreadCount = -1; prevTradeCountAsOwner = -1;
         window._tradeWatchReady = false;

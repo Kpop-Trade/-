@@ -76,6 +76,7 @@
   let wizardStep = 0;
   let binderAlbumRailMountedFor = "";
   let binderWizardAlbumRailMountedFor = "";
+  let unlockingBinderSlot = false;
 
   const byId = (id) => document.getElementById(id);
 
@@ -444,14 +445,18 @@
 
   function getUnlockState() {
     const guest = !isLoggedIn();
+    const extraBinderSlots = guest
+      ? 0
+      : Math.max(0, Math.floor(Number(window.getDigitalBinderExtraSlots?.()) || 0));
     const listingsReady = guest || isOwnedListingsReady();
     const breakdown = guest || !listingsReady
       ? { active: 0, trading: 0, completed: 0, total: 0 }
       : countUnlockListingsBreakdown();
     const listings = breakdown.total;
-    const maxBinders = guest
+    const listingMaxBinders = guest
       ? 1
       : (listingsReady ? maxBindersForListings(listings, false) : null);
+    const maxBinders = listingMaxBinders == null ? null : listingMaxBinders + extraBinderSlots;
     const maxPages = guest
       ? 2
       : (listingsReady ? maxPagesForListings(listings, false) : null);
@@ -466,10 +471,10 @@
     } else if (listingsReady) {
       if (listings < 6) {
         nextBinderTarget = 6;
-        nextBinderMax = 6;
+        nextBinderMax = 6 + extraBinderSlots;
       } else if (listings < 10) {
         nextBinderTarget = 10;
-        nextBinderMax = 8;
+        nextBinderMax = 8 + extraBinderSlots;
       } else {
         nextBinderTarget = listings + (2 - ((listings - 10) % 2));
         nextBinderMax = maxBinders + 1;
@@ -483,7 +488,7 @@
       }
     }
 
-    const resolvedMaxBinders = maxBinders == null ? 2 : maxBinders;
+    const resolvedMaxBinders = maxBinders == null ? 2 + extraBinderSlots : maxBinders;
     const resolvedMaxPages = maxPages == null ? 2 : maxPages;
     return {
       guest,
@@ -493,6 +498,7 @@
       tradingListings: breakdown.trading,
       completedListings: breakdown.completed,
       maxBinders: resolvedMaxBinders,
+      extraBinderSlots,
       maxPages: resolvedMaxPages,
       used: library.length,
       nextBinderTarget,
@@ -1757,6 +1763,22 @@
     const cta = byId("digital-binder-limit-cta");
     if (!modal || !title || !body || !cta) return;
     const kind = reason || (state.guest ? "guest-binder" : "binder");
+    let buySlotButton = byId("digital-binder-limit-buy-slot");
+    let buySlotHint = byId("digital-binder-limit-buy-slot-hint");
+    if (!buySlotButton) {
+      buySlotButton = document.createElement("button");
+      buySlotButton.id = "digital-binder-limit-buy-slot";
+      buySlotButton.type = "button";
+      buySlotButton.className = "hidden mt-2 w-full rounded-xl border border-amber-200 bg-amber-50 px-3 py-3 text-xs font-bold text-amber-800 disabled:cursor-not-allowed disabled:opacity-50";
+      cta.insertAdjacentElement("afterend", buySlotButton);
+    }
+    if (!buySlotHint) {
+      buySlotHint = document.createElement("p");
+      buySlotHint.id = "digital-binder-limit-buy-slot-hint";
+      buySlotHint.className = "hidden mt-2 text-center text-xs text-gray-600";
+      buySlotHint.setAttribute("aria-live", "polite");
+      buySlotButton.insertAdjacentElement("afterend", buySlotHint);
+    }
     cta.onclick = null;
 
     if (kind === "guest-binder" || kind === "guest-page") {
@@ -1799,6 +1821,41 @@
       cta.textContent = "今すぐ出品して枠を解放する";
       cta.onclick = () => window.goListFromBinderLimit();
     }
+    const showBuySlot = kind !== "page" && kind !== "guest-binder" && !state.guest;
+    const points = Math.max(0, Number(window.getDigitalBinderPoints?.()) || 0);
+    buySlotButton.classList.toggle("hidden", !showBuySlot);
+    buySlotHint.classList.toggle("hidden", !showBuySlot || points >= 50);
+    buySlotButton.textContent = `⭐ 50 pt を使ってバインダー上限を +1枠 解放する（現在の所持ポイント: ${points.toLocaleString("ja-JP")} pt）`;
+    buySlotButton.disabled = !showBuySlot || points < 50 || typeof window.purchaseDigitalBinderSlot !== "function" || unlockingBinderSlot;
+    buySlotHint.textContent = points < 50
+      ? `あと ${50 - points} pt で解放できます（毎日トレカパックガチャを引いてポイントを貯めよう！）`
+      : "";
+    buySlotButton.onclick = async () => {
+      const currentPoints = Math.max(0, Number(window.getDigitalBinderPoints?.()) || 0);
+      if (currentPoints < 50) {
+        buySlotHint.textContent = `あと ${50 - currentPoints} pt で解放できます（毎日トレカパックガチャを引いてポイントを貯めよう！）`;
+        buySlotHint.classList.remove("hidden");
+        return;
+      }
+      if (unlockingBinderSlot || typeof window.purchaseDigitalBinderSlot !== "function") return;
+      const purchaseUid = uid();
+      unlockingBinderSlot = true;
+      buySlotButton.disabled = true;
+      try {
+        await window.purchaseDigitalBinderSlot();
+        if (uid() !== purchaseUid) return;
+        notify("50 pt を使ってバインダー枠を1つ解放しました", "success");
+        window.closeDigitalBinderLimitModal();
+        await window.createDigitalBinder();
+      } catch (error) {
+        console.error("Digital binder slot purchase failed:", error);
+        notify(error?.message || "バインダー枠を解放できませんでした。もう一度お試しください。", "error");
+      } finally {
+        unlockingBinderSlot = false;
+        const remainingPoints = Math.max(0, Number(window.getDigitalBinderPoints?.()) || 0);
+        buySlotButton.disabled = remainingPoints < 50 || typeof window.purchaseDigitalBinderSlot !== "function";
+      }
+    };
     modal.classList.remove("hidden");
   }
 

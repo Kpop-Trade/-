@@ -15,6 +15,8 @@
   let requestId = 0;
   let opening = false;
   let pointerStartX = null;
+  let previewRarity = "";
+  let previewPromoted = false;
 
   function escapeHtml(value) {
     return String(value == null ? "" : value).replace(/[&<>"']/g, (char) => ({
@@ -42,6 +44,9 @@
       todayCard: state.todayCard,
       todayRarity: state.todayRarity,
       todayPoints: state.todayPoints,
+      todayPromoted: state.todayPromoted,
+      pendingRarity: state.pendingRarity,
+      pendingPromoted: state.pendingPromoted,
       claimed: state.claimed,
       dismissedDate: cache?.dismissedDate || ""
     };
@@ -63,7 +68,10 @@
       collectorPoints: Math.max(0, Number(data.collectorPoints) || 0),
       todayCard: data.todayCard && typeof data.todayCard === "object" ? data.todayCard : null,
       todayRarity: String(data.todayRarity || ""),
-      todayPoints: Math.max(0, Number(data.todayPoints) || 0)
+      todayPoints: Math.max(0, Number(data.todayPoints) || 0),
+      todayPromoted: data.todayPromoted === true,
+      pendingRarity: ["N", "R", "SR", "SSR", "UR"].includes(data.pendingRarity) ? data.pendingRarity : "",
+      pendingPromoted: data.pendingPromoted === true
     };
   }
 
@@ -129,6 +137,9 @@
         .dg-want{width:100%;margin-top:13px;border:0;border-radius:999px;background:linear-gradient(100deg,#e85a95,#b868dc);padding:12px 14px;color:#fff;font-size:12px;font-weight:900;box-shadow:0 7px 18px #bf5b9838}
         .dg-confetti{position:absolute;inset:0;z-index:4;overflow:hidden;pointer-events:none}
         .dg-confetti i{position:absolute;top:-12px;width:8px;height:13px;border-radius:2px;background:hsl(var(--hue),90%,60%);animation:dg-confetti-fall 1.8s ease-in forwards}
+        .dg-confetti-gold i{background:hsl(var(--hue),98%,60%);box-shadow:0 0 8px #fff3a8}
+        .dg-confetti-sky i{background:hsl(var(--hue),95%,68%);box-shadow:0 0 7px #baf5ff}
+        .dg-confetti-white i{background:#fff;box-shadow:0 0 10px #fff}
         @keyframes dg-shine{to{transform:translateX(70%)}}
         @keyframes dg-pack-shake{25%{transform:rotate(-5deg) translateX(-4px)}75%{transform:rotate(4deg) translateX(4px)}}
         @keyframes dg-card-reveal{to{transform:translateY(0) rotateY(0);opacity:1}}
@@ -136,7 +147,52 @@
         @keyframes dg-ur-flash{0%{opacity:0}15%{opacity:.9}100%{opacity:0}}
         @keyframes dg-rainbow{0%{background-position:0 50%;filter:hue-rotate(0)}100%{background-position:100% 50%;filter:hue-rotate(360deg)}}
         @keyframes dg-confetti-fall{to{transform:translateY(390px) rotate(680deg);opacity:0}}
-        @media(prefers-reduced-motion:reduce){.dg-pack:before,.dg-card-face:after{animation:none}.dg-card,.dg-pack.dg-tearing,.dg-flash,.dg-confetti i{animation-duration:.01ms!important}}
+        .dg-pack[data-tease="SR"] .dg-pack-top{box-shadow:0 0 28px 8px #c875ff;filter:brightness(1.35)}
+        .dg-pack[data-tease="SSR"] .dg-pack-top{box-shadow:0 0 32px 10px #ffd45a;filter:brightness(1.55)}
+        .dg-pack[data-tease="UR"] .dg-pack-top{box-shadow:0 0 38px 12px #fff,0 0 70px 20px #ec54ff;filter:brightness(1.8)}
+        .dg-pack-stage.dg-tease-SR .dg-tear button{border-color:#d6a0ff;box-shadow:0 0 17px #b85bff;color:#7137a5}
+        .dg-pack-stage.dg-tease-SSR .dg-tear button{border-color:#ffe183;box-shadow:0 0 22px #ffc52e;color:#936318}
+        .dg-pack-stage.dg-tease-UR .dg-tear button{border-color:#fff;box-shadow:0 0 24px #fff,0 0 46px #d84cff;color:#6b3289}
+        .dg-pack.dg-promotion-tease:after{content:"";position:absolute;inset:-60%;background:conic-gradient(transparent,#ff65d4,#ffdf71,#66f6ff,#9a71ff,transparent);opacity:.7;animation:dg-ray-spin .8s linear infinite}
+        .dg-pack[data-tease="UR"]{animation:dg-ur-shake .12s linear infinite}
+        .dg-pack[data-tease="SSR"]{animation:dg-gold-shake .2s ease-in-out infinite}
+        .dg-pack-stage.dg-reveal-n{animation:dg-white-pop .6s ease-out}
+        .dg-pack-stage.dg-reveal-n:before{content:"";position:absolute;inset:0;z-index:2;pointer-events:none;background:radial-gradient(circle at 30% 25%,#fff 0 2px,transparent 4px),radial-gradient(circle at 70% 40%,#fff 0 2px,transparent 4px),radial-gradient(circle at 42% 72%,#fff 0 2px,transparent 4px);animation:dg-stars .6s ease-out}
+        .dg-pack-stage.dg-reveal-r:before{content:"";position:absolute;inset:-30%;z-index:2;pointer-events:none;background:radial-gradient(circle at 25% 35%,#dffcff 0 2px,transparent 5px),radial-gradient(circle at 70% 68%,#9eeaff 0 2px,transparent 5px),repeating-linear-gradient(90deg,transparent 0 9%,#8ceaff88 10%,transparent 12% 20%);animation:dg-beams .9s ease-out}
+        .dg-pack-stage.dg-reveal-sr{animation:dg-stage-dim .3s ease-out}
+        .dg-pack-stage.dg-reveal-sr:after,.dg-pack-stage.dg-reveal-ssr:after,.dg-pack-stage.dg-reveal-ur:after{content:"";position:absolute;inset:12%;border:5px solid #ed89ff;border-radius:50%;box-shadow:0 0 25px #ff8be9,0 0 75px #9b64ff;animation:dg-shockwave 1.1s ease-out forwards;pointer-events:none}
+        .dg-pack-stage.dg-reveal-ssr:after{border-color:#ffe28a;box-shadow:0 0 30px #ffc93f,0 0 90px #ff8a28}
+        .dg-pack-stage.dg-reveal-ur:after{border-color:#fff;box-shadow:0 0 30px #fff,0 0 100px #d45dff,0 0 140px #62efff}
+        .dg-pack-stage.dg-reveal-ssr,.dg-pack-stage.dg-reveal-ur{animation:dg-stage-flash .5s ease-out}
+        .dg-modal.dg-screen-shake{animation:dg-screen-shake .42s ease-in-out}
+        .dg-cutscene{position:fixed;inset:0;z-index:30;display:grid;place-items:center;overflow:hidden;pointer-events:none;animation:dg-cutin .72s cubic-bezier(.15,.8,.2,1) both;background:radial-gradient(circle,#fff 0,transparent 62%);text-align:center}
+        .dg-cutscene:before{content:"";position:absolute;inset:-55%;background:repeating-conic-gradient(from 0deg,transparent 0 8deg,#ffffff55 9deg 10deg,transparent 11deg 18deg);animation:dg-ray-spin 1.8s linear infinite}
+        .dg-cutscene-label{position:relative;z-index:1;padding:12px 20px;border:2px solid #fff;border-radius:18px;background:#1f1437d9;color:#fff;font-size:clamp(25px,8vw,42px);font-weight:1000;letter-spacing:.04em;text-shadow:0 0 20px #fff;box-shadow:0 0 40px #fff}
+        .dg-cutscene-SSR{background:radial-gradient(circle,#fff9d6 0,#eaa333d9 35%,#21130ceF 100%)}
+        .dg-cutscene-SSR:before{background:repeating-conic-gradient(from 0deg,transparent 0 4deg,#fff1adbb 5deg 6deg,transparent 7deg 12deg)}
+        .dg-cutscene-SSR .dg-cutscene-label{color:#fff3b0;text-shadow:0 0 18px #ffb52e,0 0 40px #ffe98b}
+        .dg-cutscene-UR{background:radial-gradient(ellipse at 50% 45%,#4a1c76e8,#081229f5 65%),linear-gradient(120deg,#ff42a1aa,#ffdb4aaa,#58ffeaaa,#6383ffbb,#d755ffaa)}
+        .dg-cutscene-UR:before{background:repeating-conic-gradient(from 0deg,transparent 0 5deg,#fff8 6deg 7deg,transparent 8deg 12deg)}
+        .dg-cutscene-UR:after{content:"";position:absolute;inset:-20%;background:linear-gradient(115deg,transparent 15%,#ff49bf55 30%,#ffe25b55 42%,#52fff355 55%,#6e75ff66 70%,transparent 85%);filter:blur(30px);animation:dg-rainbow 1.2s ease-in-out infinite alternate}
+        .dg-cutscene-promoted .dg-cutscene-label{border-color:#fff2a1;color:#fff59a}
+        .dg-result-stars{position:absolute;inset:0;z-index:4;pointer-events:none;background-image:radial-gradient(circle,#fff 0 1px,transparent 2px),radial-gradient(circle,#fff4a8 0 1px,transparent 2px),radial-gradient(circle,#9ffcff 0 1px,transparent 2px);background-size:35px 41px,51px 55px,67px 59px;animation:dg-stars 1.5s linear infinite}
+        .dg-shockwaves{position:absolute;inset:0;z-index:2;pointer-events:none}
+        .dg-shockwaves:before,.dg-shockwaves:after{content:"";position:absolute;left:50%;top:48%;width:40px;height:40px;border:3px solid #fff;border-radius:50%;transform:translate(-50%,-50%);box-shadow:0 0 22px #ffb5ea;animation:dg-shockwave 1.2s ease-out infinite}
+        .dg-shockwaves:after{animation-delay:.45s;border-color:#d8b7ff}
+        .dg-special-banner{position:relative;z-index:5;margin:8px auto 0;width:max-content;max-width:100%;border:1px solid #ffe79a;border-radius:999px;background:linear-gradient(100deg,#6e3c18,#d39a24,#fff2ac,#b87919);padding:8px 18px;color:#fff;font-size:16px;font-weight:1000;text-shadow:0 1px 5px #683d16;box-shadow:0 0 24px #ffc849}
+        .dg-special-banner.dg-ur-banner{background:linear-gradient(100deg,#ec319c,#ffdb55,#44e2e8,#7e61ff,#e942b4);background-size:220% 100%;animation:dg-rainbow 1.8s linear infinite}
+        @keyframes dg-ur-shake{25%{transform:translate(2px,-2px) rotate(-2deg)}75%{transform:translate(-2px,2px) rotate(2deg)}}
+        @keyframes dg-gold-shake{25%{transform:translate(1px,-1px) rotate(-1deg)}75%{transform:translate(-1px,1px) rotate(1deg)}}
+        @keyframes dg-white-pop{0%{filter:brightness(1)}15%{filter:brightness(3)}100%{filter:brightness(1)}}
+        @keyframes dg-beams{0%{opacity:0;transform:scaleY(.2)}25%{opacity:1}100%{opacity:0;transform:scaleY(1.3)}}
+        @keyframes dg-stage-dim{0%{filter:brightness(1)}45%{filter:brightness(.08)}100%{filter:brightness(1)}}
+        @keyframes dg-stage-flash{0%{filter:brightness(1)}20%{filter:brightness(3)}100%{filter:brightness(1)}}
+        @keyframes dg-shockwave{to{transform:scale(9);opacity:0}}
+        @keyframes dg-screen-shake{20%{transform:translate(4px,-3px)}40%{transform:translate(-4px,3px)}60%{transform:translate(3px,2px)}80%{transform:translate(-2px,-2px)}}
+        @keyframes dg-cutin{0%{opacity:0;transform:scale(1.35)}15%{opacity:1;transform:scale(1)}75%{opacity:1}100%{opacity:0;transform:scale(.96)}}
+        @keyframes dg-ray-spin{to{transform:rotate(360deg)}}
+        @keyframes dg-stars{to{background-position:0 100px,0 -100px,0 120px}}
+        @media(prefers-reduced-motion:reduce){.dg-pack:before,.dg-card-face:after{animation:none}.dg-card,.dg-pack.dg-tearing,.dg-flash,.dg-confetti i,.dg-cutscene,.dg-pack[data-tease="UR"]{animation-duration:.01ms!important}}
       `;
       document.head.appendChild(style);
     }
@@ -181,7 +237,10 @@
         if (event.target === modal) close();
       });
       modal.addEventListener("pointerdown", (event) => {
-        if (event.target.closest(".dg-tear")) pointerStartX = event.clientX;
+        if (event.target.closest(".dg-tear")) {
+          pointerStartX = event.clientX;
+          applyRarityTeaser(previewRarity);
+        }
       });
       modal.addEventListener("pointerup", (event) => {
         if (pointerStartX == null) return;
@@ -215,6 +274,8 @@
 
   function setState(value) {
     state = normalizeState(value);
+    previewRarity = state.claimed ? "" : state.pendingRarity;
+    previewPromoted = state.claimed ? false : state.pendingPromoted;
     writeCache();
     renderBadges();
     renderOffer();
@@ -228,6 +289,22 @@
     const data = await api.getState();
     if (activeToken !== requestId || !uid) return;
     setState(data);
+    if (!state.claimed && typeof api.prepare === "function") {
+      const prepared = await api.prepare();
+      if (activeToken !== requestId || !uid) return;
+      if (prepared?.claimed) {
+        setState(prepared);
+        return;
+      }
+      state.pendingRarity = ["N", "R", "SR", "SSR", "UR"].includes(prepared?.pendingRarity)
+        ? prepared.pendingRarity
+        : "";
+      state.pendingPromoted = prepared?.pendingPromoted === true;
+      previewRarity = state.pendingRarity;
+      previewPromoted = state.pendingPromoted;
+      writeCache();
+      if (pointerStartX != null) applyRarityTeaser(previewRarity);
+    }
   }
 
   function renderModal(errorText = "") {
@@ -241,10 +318,69 @@
     return `<div class="dg-pack-stage"><div class="dg-pack"><div class="dg-pack-top"></div><div class="dg-pack-logo">MyBias</div><div class="dg-pack-copy">DAILY PACK</div><div class="dg-pack-mark">✨</div><div class="dg-pack-bottom">COLLECTOR'S CHECK-IN</div></div><div class="dg-tear"><button type="button" data-dg-action="reveal">✂️ 横にスワイプ、またはタップして開封！</button></div><div class="dg-flash"></div></div>`;
   }
 
-  function renderConfetti() {
-    return `<div class="dg-confetti" aria-hidden="true">${Array.from({ length: 34 }, (_, index) =>
-      `<i style="left:${Math.round(Math.random() * 100)}%;--hue:${Math.round(Math.random() * 360)};animation-delay:${(Math.random() * 0.6).toFixed(2)}s"></i>`
+  function applyRarityTeaser(rarity, vibrate = true) {
+    if (!["SR", "SSR", "UR"].includes(rarity)) return;
+    const pack = document.querySelector("#daily-gacha-modal .dg-pack");
+    if (pack) {
+      pack.dataset.tease = rarity;
+      const stage = pack.closest(".dg-pack-stage");
+      ["SR", "SSR", "UR"].forEach((tier) => stage?.classList.remove(`dg-tease-${tier}`));
+      stage?.classList.add(`dg-tease-${rarity}`);
+      if (previewPromoted) pack.classList.add("dg-promotion-tease");
+    }
+    if (vibrate && rarity === "UR") triggerVibration([45, 25, 65, 35, 90]);
+  }
+
+  function triggerVibration(pattern) {
+    if (typeof navigator.vibrate !== "function") return;
+    try {
+      navigator.vibrate(pattern);
+    } catch (error) {
+      console.warn("Daily gacha vibration is unavailable:", error);
+    }
+  }
+
+  async function playRevealSequence(result) {
+    const rarity = ["N", "R", "SR", "SSR", "UR"].includes(result?.todayRarity) ? result.todayRarity : "N";
+    const modal = document.getElementById("daily-gacha-modal");
+    const stage = modal?.querySelector(".dg-pack-stage");
+    if (!modal || modal.hidden || !stage) return;
+    stage.classList.add(`dg-reveal-${rarity}`);
+    if (["SSR", "UR"].includes(rarity)) modal.classList.add("dg-screen-shake");
+    const vibration = {
+      SR: [55, 35, 85],
+      SSR: [80, 35, 120, 35, 170],
+      UR: [110, 40, 170, 45, 240]
+    }[rarity];
+    if (vibration) triggerVibration(vibration);
+
+    if (["SSR", "UR"].includes(rarity) || result.todayPromoted) {
+      const cutscene = document.createElement("div");
+      cutscene.className = `dg-cutscene dg-cutscene-${rarity}${result.todayPromoted ? " dg-cutscene-promoted" : ""}`;
+      const label = result.todayPromoted
+        ? `🌈 昇格！！<br>${rarity === "UR" ? "👑 ULTRA RARE 👑" : "✨ SSR 確定 ✨"}`
+        : rarity === "UR" ? "👑 ULTRA RARE 👑" : "✨ SSR 確定 ✨";
+      cutscene.innerHTML = `<span class="dg-cutscene-label">${label}</span>`;
+      modal.appendChild(cutscene);
+      await new Promise((resolve) => setTimeout(resolve, rarity === "UR" ? 1700 : 1250));
+      cutscene.remove();
+    }
+    const duration = { N: 520, R: 700, SR: 1150, SSR: 1450, UR: 1800 }[rarity];
+    await new Promise((resolve) => setTimeout(resolve, duration));
+    modal.classList.remove("dg-screen-shake");
+  }
+
+  function renderConfetti(count = 34, variant = "rainbow") {
+    const hue = () => variant === "gold" ? 35 + Math.round(Math.random() * 20)
+      : variant === "sky" ? 185 + Math.round(Math.random() * 30)
+        : Math.round(Math.random() * 360);
+    return `<div class="dg-confetti dg-confetti-${variant}" aria-hidden="true">${Array.from({ length: count }, (_, index) =>
+      `<i style="left:${Math.round(Math.random() * 100)}%;--hue:${hue()};animation-delay:${(Math.random() * 0.6).toFixed(2)}s"></i>`
     ).join("")}</div>`;
+  }
+
+  function renderStars() {
+    return '<div class="dg-result-stars" aria-hidden="true"></div>';
   }
 
   function renderResult() {
@@ -256,9 +392,22 @@
     const canWant = !!card.id && !String(card.id).startsWith("daily-gacha-")
       && typeof api?.isCardUnowned === "function" && api.isCardUnowned(String(card.id));
     const effects = rarity === "UR"
-      ? `<div class="dg-flash dg-ur"></div>${renderConfetti()}`
-      : ["SSR", "SR"].includes(rarity) ? `<div class="dg-flash dg-fire"></div>` : "";
-    return `<div class="dg-result-scene" data-rarity="${rarity}"><article class="dg-card" data-rarity="${rarity}"><div class="dg-card-face">${imageUrl ? `<img class="dg-card-image" src="${escapeHtml(imageUrl)}" alt="" loading="lazy">` : `<div class="dg-card-image-backdrop"></div>`}<span class="dg-rarity">${rarity}</span><div class="dg-card-copy"><div class="dg-card-name">${escapeHtml(cardName)}</div>${meta ? `<div class="dg-card-meta">${escapeHtml(meta)}</div>` : ""}</div></div></article>${effects}</div><div class="dg-result-points">🎉 +${state.todayPoints.toLocaleString("ja-JP")} pt 獲得！</div><div class="dg-result-total">累計: ${state.collectorPoints.toLocaleString("ja-JP")} pt</div><p class="dg-fortune">🔮 ${FORTUNES[Math.floor(Math.random() * FORTUNES.length)]}</p>${canWant ? `<button type="button" class="dg-want" data-dg-action="want" data-card-id="${escapeHtml(card.id)}">＋ 欲しい（求）リストに追加する</button>` : ""}<button type="button" class="dg-want" data-dg-action="close">閉じる</button>`;
+      ? `<div class="dg-flash dg-ur"></div>${renderConfetti(96, "rainbow")}${renderStars()}`
+      : rarity === "SSR"
+        ? `<div class="dg-flash dg-fire"></div>${renderConfetti(68, "gold")}`
+        : rarity === "SR"
+          ? `<div class="dg-flash dg-fire"></div><div class="dg-shockwaves"></div>`
+          : rarity === "R"
+            ? `<div class="dg-flash dg-fire"></div>${renderConfetti(40, "sky")}`
+            : `<div class="dg-flash dg-fire"></div>${renderConfetti(22, "white")}`;
+    const banner = state.todayPromoted
+      ? `<div class="dg-special-banner${rarity === "UR" ? " dg-ur-banner" : ""}">🌈 レアリティ昇格！</div>`
+      : rarity === "SSR"
+        ? '<div class="dg-special-banner">🎉 神引き！！</div>'
+        : rarity === "UR"
+          ? '<div class="dg-special-banner dg-ur-banner">👑 ULTRA RARE 👑</div>'
+          : "";
+    return `<div class="dg-result-scene" data-rarity="${rarity}"><article class="dg-card" data-rarity="${rarity}"><div class="dg-card-face">${imageUrl ? `<img class="dg-card-image" src="${escapeHtml(imageUrl)}" alt="" loading="lazy">` : `<div class="dg-card-image-backdrop"></div>`}<span class="dg-rarity">${rarity}</span><div class="dg-card-copy"><div class="dg-card-name">${escapeHtml(cardName)}</div>${meta ? `<div class="dg-card-meta">${escapeHtml(meta)}</div>` : ""}</div></div></article>${effects}</div>${banner}<div class="dg-result-points">🎉 +${state.todayPoints.toLocaleString("ja-JP")} pt 獲得！</div><div class="dg-result-total">累計: ${state.collectorPoints.toLocaleString("ja-JP")} pt</div><p class="dg-fortune">🔮 ${FORTUNES[Math.floor(Math.random() * FORTUNES.length)]}</p>${canWant ? `<button type="button" class="dg-want" data-dg-action="want" data-card-id="${escapeHtml(card.id)}">＋ 欲しい（求）リストに追加する</button>` : ""}<button type="button" class="dg-want" data-dg-action="close">閉じる</button>`;
   }
 
   function open() {
@@ -306,9 +455,23 @@
     if (pack) pack.classList.add("dg-tearing");
     if (trigger) trigger.disabled = true;
     try {
+      if (!previewRarity && typeof api.prepare === "function") {
+        const prepared = await api.prepare();
+        if (claimUid !== uid || token !== requestId) return;
+        if (prepared?.claimed) {
+          setState(prepared);
+          return;
+        }
+        previewRarity = ["N", "R", "SR", "SSR", "UR"].includes(prepared?.pendingRarity)
+          ? prepared.pendingRarity
+          : "";
+        previewPromoted = prepared?.pendingPromoted === true;
+      }
+      applyRarityTeaser(previewRarity, false);
       const cards = typeof api.getCards === "function" ? await api.getCards() : [];
       const result = await api.claim(Array.isArray(cards) ? cards : []);
-      await new Promise((resolve) => setTimeout(resolve, 650));
+      if (claimUid !== uid || token !== requestId) return;
+      await playRevealSequence(result);
       if (claimUid !== uid || token !== requestId) return;
       setState({ ...result, claimed: true });
     } catch (error) {
@@ -348,13 +511,22 @@
       state = null;
       cache = null;
       opening = false;
+      previewRarity = "";
+      previewPromoted = false;
       renderBadges();
       renderOffer();
       const modal = document.getElementById("daily-gacha-modal");
       if (modal) modal.hidden = true;
       return;
     }
-    if (uid === nextUid && api) return;
+    if (uid === nextUid && api) {
+      api = { ...api, ...(userApi || {}) };
+      if (!state?.claimed && !previewRarity && typeof api.prepare === "function") {
+        const token = ++requestId;
+        loadState(token).catch((error) => console.error("Daily gacha preview could not be prepared:", error));
+      }
+      return;
+    }
     opening = false;
     pointerStartX = null;
     uid = nextUid;

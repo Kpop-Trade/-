@@ -4128,6 +4128,29 @@ function sanitizeDailyGachaCards(cards) {
   });
 }
 
+const DAILY_GACHA_POINTS = { N: 10, R: 30, SR: 80, SSR: 200, UR: 500 };
+
+function rollDailyGachaReward() {
+  const roll = randomInt(100);
+  let reward = roll < 45
+    ? { rarity: "N", points: 10 }
+    : roll < 75
+      ? { rarity: "R", points: 30 }
+      : roll < 93
+        ? { rarity: "SR", points: 80 }
+        : roll < 99
+          ? { rarity: "SSR", points: 200 }
+          : { rarity: "UR", points: 500 };
+  let promoted = false;
+  if (["N", "R"].includes(reward.rarity) && randomInt(100) === 0) {
+    reward = randomInt(5) === 0
+      ? { rarity: "UR", points: 500 }
+      : { rarity: "SSR", points: 200 };
+    promoted = true;
+  }
+  return { ...reward, promoted };
+}
+
 function dailyGachaState(user, today) {
   const claimed = user.lastDailyGachaDate === today;
   return {
@@ -4140,7 +4163,12 @@ function dailyGachaState(user, today) {
     totalPoints: Math.max(0, Number(user.points) || 0),
     todayCard: claimed && user.todayCard && typeof user.todayCard === "object" ? user.todayCard : null,
     todayRarity: claimed && typeof user.todayRarity === "string" ? user.todayRarity : "",
-    todayPoints: claimed ? Math.max(0, Number(user.todayPoints) || 0) : 0
+    todayPoints: claimed ? Math.max(0, Number(user.todayPoints) || 0) : 0,
+    todayPromoted: claimed && user.todayPromoted === true,
+    pendingRarity: !claimed && user.pendingDailyGachaDate === today
+      ? String(user.pendingDailyGachaRarity || "")
+      : "",
+    pendingPromoted: !claimed && user.pendingDailyGachaDate === today && user.pendingDailyGachaPromoted === true
   };
 }
 
@@ -4151,6 +4179,39 @@ exports.getDailyGachaState = onCall(async (request) => {
   return dailyGachaState(userSnap.exists ? userSnap.data() : {}, today);
 });
 
+exports.prepareDailyGacha = onCall(async (request) => {
+  if (!request.auth) throw new HttpsError("unauthenticated", "authentication required");
+  const today = jstDate();
+  const userRef = db.collection("users").doc(request.auth.uid);
+  return db.runTransaction(async (tx) => {
+    const userSnap = await tx.get(userRef);
+    const user = userSnap.exists ? userSnap.data() : {};
+    if (user.lastDailyGachaDate === today) return dailyGachaState(user, today);
+    if (user.pendingDailyGachaDate === today &&
+        ["N", "R", "SR", "SSR", "UR"].includes(user.pendingDailyGachaRarity)) {
+      return {
+        today,
+        claimed: false,
+        pendingRarity: user.pendingDailyGachaRarity,
+        pendingPromoted: user.pendingDailyGachaPromoted === true
+      };
+    }
+
+    const reward = rollDailyGachaReward();
+    tx.set(userRef, {
+      pendingDailyGachaDate: today,
+      pendingDailyGachaRarity: reward.rarity,
+      pendingDailyGachaPromoted: reward.promoted
+    }, { merge: true });
+    return {
+      today,
+      claimed: false,
+      pendingRarity: reward.rarity,
+      pendingPromoted: reward.promoted
+    };
+  });
+});
+
 exports.claimDailyGacha = onCall(async (request) => {
   if (!request.auth) throw new HttpsError("unauthenticated", "authentication required");
   const uid = request.auth.uid;
@@ -4159,16 +4220,6 @@ exports.claimDailyGacha = onCall(async (request) => {
   const todayCard = cards.length
     ? cards[randomInt(cards.length)]
     : { id: `daily-gacha-${today}`, name: "MyBias DAILY PACK", member: "", albumName: "今日のカード", group: "MyBias", imageUrl: "" };
-  const roll = randomInt(100);
-  const rarityReward = roll < 45
-    ? { rarity: "N", points: 10 }
-    : roll < 75
-      ? { rarity: "R", points: 30 }
-      : roll < 93
-        ? { rarity: "SR", points: 80 }
-        : roll < 99
-          ? { rarity: "SSR", points: 200 }
-          : { rarity: "UR", points: 500 };
   const userRef = db.collection("users").doc(uid);
 
   return db.runTransaction(async (tx) => {
@@ -4181,6 +4232,17 @@ exports.claimDailyGacha = onCall(async (request) => {
         totalPoints: Math.max(0, Number(user.points) || 0)
       };
     }
+    const preparedReward = user.pendingDailyGachaDate === today &&
+      ["N", "R", "SR", "SSR", "UR"].includes(user.pendingDailyGachaRarity)
+      ? {
+          rarity: user.pendingDailyGachaRarity,
+          points: DAILY_GACHA_POINTS[user.pendingDailyGachaRarity] || 0,
+          promoted: user.pendingDailyGachaPromoted === true
+        }
+      : rollDailyGachaReward();
+    const rarityReward = preparedReward.points > 0
+      ? preparedReward
+      : rollDailyGachaReward();
 
     const yesterday = new Date(Date.parse(`${today}T00:00:00Z`) - 86400000).toISOString().slice(0, 10);
     const streak = user.lastDailyGachaDate === yesterday
@@ -4198,6 +4260,10 @@ exports.claimDailyGacha = onCall(async (request) => {
       todayCard,
       todayRarity: rarityReward.rarity,
       todayPoints: rarityReward.points,
+      todayPromoted: rarityReward.promoted === true,
+      pendingDailyGachaDate: admin.firestore.FieldValue.delete(),
+      pendingDailyGachaRarity: admin.firestore.FieldValue.delete(),
+      pendingDailyGachaPromoted: admin.firestore.FieldValue.delete(),
       pointHistory: appendPointHistory(
         user.pointHistory,
         rarityReward.points,
@@ -4216,8 +4282,33 @@ exports.claimDailyGacha = onCall(async (request) => {
       todayCard,
       todayRarity: rarityReward.rarity,
       todayPoints: rarityReward.points,
+      todayPromoted: rarityReward.promoted === true,
       totalPoints
     };
+  });
+});
+
+exports.purchaseDigitalBinderSlot = onCall(async (request) => {
+  if (!request.auth) throw new HttpsError("unauthenticated", "authentication required");
+  const userRef = db.collection("users").doc(request.auth.uid);
+  return db.runTransaction(async (tx) => {
+    const userSnap = await tx.get(userRef);
+    const user = userSnap.exists ? userSnap.data() : {};
+    const storedPoints = Number(user.points);
+    const points = Number.isSafeInteger(storedPoints) && storedPoints >= 0 ? storedPoints : 0;
+    if (points < 50) throw new HttpsError("failed-precondition", "50 points are required");
+    const currentSlots = Math.max(0, Math.floor(Number(user.extraBinderSlots) || 0));
+    if (currentSlots >= Number.MAX_SAFE_INTEGER) {
+      throw new HttpsError("resource-exhausted", "binder slot limit reached");
+    }
+    const extraBinderSlots = currentSlots + 1;
+    const totalPoints = points - 50;
+    tx.set(userRef, {
+      points: totalPoints,
+      extraBinderSlots,
+      pointHistory: appendPointHistory(user.pointHistory, -50, "digital_binder_slot", "デジタルバインダー枠の解放")
+    }, { merge: true });
+    return { totalPoints, extraBinderSlots };
   });
 });
 
