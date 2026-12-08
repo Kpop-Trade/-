@@ -60,7 +60,7 @@
   <script src="https://cdnjs.cloudflare.com/ajax/libs/jszip/3.10.1/jszip.min.js?v=20261121"></script>
 
   <script src="./js/tailwind-config.js?v=20261206-brand-palette"></script>
-  <link rel="stylesheet" href="./styles.css?v=20261208-listing-back-3d-v1">
+  <link rel="stylesheet" href="./styles.css?v=20261210-post-photo-carousel-v1">
   <link rel="stylesheet" href="./liquid-glass.css?v=20261206-brand-palette">
   <link rel="stylesheet" href="./mycards-binder.css?v=20261208-owned-card-camera-v1">
   <link rel="stylesheet" href="./card-3d-view.css?v=20261208-card-3d-immersive-v1">
@@ -3925,6 +3925,9 @@ html.kp-ptr-pulling body {
             <button type="button" id="detail-image-search-btn" onclick="closeDetailModal(); window.openHeaderImageSearch && window.openHeaderImageSearch()" aria-label="画像から商品を検索" class="hidden absolute bottom-3 left-3 z-10 flex h-10 w-10 items-center justify-center rounded-full bg-black/55 text-white">
               <svg width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><circle cx="10.8" cy="10.8" r="6.8"/><path d="m16 16 4.2 4.2"/></svg>
             </button>
+            <button type="button" id="detail-photo-prev" class="detail-photo-arrow detail-photo-prev hidden" onclick="event.stopPropagation();window.stepDetailPhoto(-1)" aria-label="前の写真">‹</button>
+            <button type="button" id="detail-photo-next" class="detail-photo-arrow detail-photo-next hidden" onclick="event.stopPropagation();window.stepDetailPhoto(1)" aria-label="次の写真">›</button>
+            <div id="detail-photo-dots" class="detail-photo-dots hidden" aria-label="写真を選択"></div>
             <span id="detail-photo-count" class="hidden absolute bottom-3 right-3 z-10 flex items-center gap-1.5 rounded-full bg-black/55 px-2.5 py-1 text-[11px] font-bold text-white"></span>
           </div>
           <div class="px-4 pt-3 pb-2 space-y-3">
@@ -4225,23 +4228,84 @@ html.kp-ptr-pulling body {
     </section>
   </div>
 
-  <div id="image-viewer" class="fixed inset-0 bg-black/90 backdrop-blur-md hidden flex items-center justify-center p-2" style="position:fixed;inset:0;z-index:100050" aria-hidden="true" onclick="if(event.target===this) closeImageViewer()">
+  <div id="image-viewer" class="fixed inset-0 bg-black/90 backdrop-blur-md hidden flex items-center justify-center p-2" style="position:fixed;inset:0;z-index:100050;touch-action:pan-y" aria-hidden="true" onclick="if(event.target===this) closeImageViewer()">
+    <button id="image-viewer-prev" type="button" class="image-viewer-arrow image-viewer-prev hidden" aria-label="前の写真" onclick="event.stopPropagation();window.stepImageViewer(-1)">‹</button>
     <img id="image-viewer-img" src="" alt="" class="max-w-full max-h-full object-contain rounded-2xl shadow-2xl" onclick="event.stopPropagation()">
+    <button id="image-viewer-next" type="button" class="image-viewer-arrow image-viewer-next hidden" aria-label="次の写真" onclick="event.stopPropagation();window.stepImageViewer(1)">›</button>
+    <span id="image-viewer-count" class="image-viewer-count hidden"></span>
+    <div id="image-viewer-dots" class="image-viewer-dots hidden" onclick="event.stopPropagation()"></div>
     <button class="absolute top-6 right-6 text-white text-5xl font-bold leading-none hover:scale-110 transition drop-shadow-md" onclick="closeImageViewer()">&times;</button>
   </div>
   <script>
-    window.openImageViewer = function (src) {
+    let imageViewerSlides = [];
+    let imageViewerIndex = 0;
+    function renderImageViewerSlide() {
       const viewer = document.getElementById("image-viewer");
       const image = document.getElementById("image-viewer-img");
-      if (!viewer || !image || !src) return;
+      const count = document.getElementById("image-viewer-count");
+      const dots = document.getElementById("image-viewer-dots");
+      const previous = document.getElementById("image-viewer-prev");
+      const next = document.getElementById("image-viewer-next");
+      if (!viewer || !image || !imageViewerSlides.length) return;
+      imageViewerIndex = (imageViewerIndex + imageViewerSlides.length) % imageViewerSlides.length;
+      const slide = imageViewerSlides[imageViewerIndex];
+      image.src = slide.src;
+      image.alt = slide.label || "";
+      const multiple = imageViewerSlides.length > 1;
+      [count, dots, previous, next].forEach((el) => el?.classList.toggle("hidden", !multiple));
+      if (count) count.textContent = `${imageViewerIndex + 1} / ${imageViewerSlides.length}${slide.label ? ` · ${slide.label}` : ""}`;
+      if (dots) {
+        dots.replaceChildren();
+        imageViewerSlides.forEach((item, index) => {
+          const dot = document.createElement("button");
+          dot.type = "button";
+          dot.className = `image-viewer-dot${index === imageViewerIndex ? " is-active" : ""}`;
+          dot.setAttribute("aria-label", `${index + 1}枚目${item.label ? ` ${item.label}` : ""}`);
+          dot.setAttribute("aria-current", index === imageViewerIndex ? "true" : "false");
+          dot.addEventListener("click", () => {
+            imageViewerIndex = index;
+            renderImageViewerSlide();
+          });
+          dots.appendChild(dot);
+        });
+      }
+    }
+    window.openImageViewer = function (source, initialIndex = 0, labels = []) {
+      const viewer = document.getElementById("image-viewer");
+      if (!viewer) return;
+      const sources = Array.isArray(source) ? source : [source];
+      imageViewerSlides = sources.map((src, index) => ({
+        src: String(src || ""),
+        label: Array.isArray(labels) ? String(labels[index] || "") : ""
+      })).filter((slide) => slide.src);
+      if (!imageViewerSlides.length) return;
+      imageViewerIndex = Math.max(0, Math.min(imageViewerSlides.length - 1, Number(initialIndex) || 0));
       if (viewer.parentElement !== document.body) document.body.appendChild(viewer);
       viewer.style.setProperty("position", "fixed", "important");
       viewer.style.setProperty("inset", "0", "important");
       viewer.style.setProperty("z-index", "100050", "important");
-      image.src = src;
+      renderImageViewerSlide();
       viewer.setAttribute("aria-hidden", "false");
       viewer.classList.remove("hidden");
     };
+    window.stepImageViewer = function (offset) {
+      if (imageViewerSlides.length < 2) return;
+      imageViewerIndex += Number(offset) || 0;
+      renderImageViewerSlide();
+    };
+    let imageViewerTouchStart = null;
+    document.getElementById("image-viewer")?.addEventListener("touchstart", (event) => {
+      if (event.touches.length !== 1 || imageViewerSlides.length < 2) return;
+      imageViewerTouchStart = { x: event.touches[0].clientX, y: event.touches[0].clientY };
+    }, { passive: true });
+    document.getElementById("image-viewer")?.addEventListener("touchend", (event) => {
+      if (!imageViewerTouchStart || !event.changedTouches.length) return;
+      const dx = event.changedTouches[0].clientX - imageViewerTouchStart.x;
+      const dy = event.changedTouches[0].clientY - imageViewerTouchStart.y;
+      imageViewerTouchStart = null;
+      if (Math.abs(dx) >= 45 && Math.abs(dx) > Math.abs(dy) * 1.2) window.stepImageViewer(dx < 0 ? 1 : -1);
+    }, { passive: true });
+    document.getElementById("image-viewer")?.addEventListener("touchcancel", () => { imageViewerTouchStart = null; }, { passive: true });
   </script>
 
   <div id="suspended-modal" class="fixed inset-0 modal-backdrop hidden z-[80] flex items-center justify-center p-4">
@@ -4352,7 +4416,7 @@ html.kp-ptr-pulling body {
   <script src="./js/itunes-albums.js?v=20261207-remove-h2h-0524-0526"></script>
   <script src="./js/listing-persist.js?v=20261208-listing-back-3d-v1"></script>
   <script src="./js/ai-support.js?v=20261207-mypage-no-emoji"></script>
-  <script type="module" src="./js/app-main.js?v=20261208-illit-category-modal-layer-fix-v1"></script>
+  <script type="module" src="./js/app-main.js?v=20261210-post-photo-carousel-v1"></script>
   <script type="module" src="./js/guest-login-screen.js?v=20261206-splash-suck"></script>
 
   <div id="xlogin-help-modal" class="hidden fixed inset-0 z-[10040] modal-backdrop items-end sm:items-center justify-center p-3" style="padding-top: max(12px, env(safe-area-inset-top)); padding-bottom: max(12px, env(safe-area-inset-bottom));" onclick="if(event.target===this) closeGoogleLoginHelp()">
@@ -4668,7 +4732,7 @@ window.ILLIT_CARD_ALBUMS = ILLIT_CARD_ALBUMS;
     window.__listingPostPhotos = postPhotos;
     let photoSourceFiles = (window.__listingPhotoSourceFiles instanceof WeakMap) ? window.__listingPhotoSourceFiles : new WeakMap();
     window.__listingPhotoSourceFiles = photoSourceFiles;
-    let processingPhotos = false, submittingPost = false, submittingGroup = false, detailPhotos = [], roomPhotos = [], roomPhotosFor = null;
+    let processingPhotos = false, submittingPost = false, submittingGroup = false, detailPhotos = [], detailPhotoLabels = [], roomPhotos = [], roomPhotosFor = null;
     function syncListingPostPhotos(next) {
       // 共有配列の参照を切らない（二重モジュールで写真が消えて出品できないのを防ぐ）
       if (!Array.isArray(window.__listingPostPhotos)) window.__listingPostPhotos = [];
@@ -4791,7 +4855,7 @@ window.ILLIT_CARD_ALBUMS = ILLIT_CARD_ALBUMS;
     let roomLoadTimeout = null, roomLoadToken = 0;
     let roomAddressEditing = false, roomAddressDraft = null, roomAddressExpanded = null, roomHasRenderedMessages = false;
     let reviewState = { tradeId: null, done: null }, selectedRating = 0, sendingImage = false, roomBoxKey = null, userData = { profile: {}, blocked: [], likes: [], reads: {}, notifications: [], cancelHistory: [], myCards: {}, collectionPublic: true, customCards: [], cardWatch: {}, points: 0, pointHistory: [], inviteCode: "", loginStamps: [], lastLoginBonusDate: "", lastDailyLotteryDate: "", lastDailyLotteryPoints: 0, registrationBonusGranted: false, profileBonusGranted: false, referredBy: "" };
-    let unsubUser = null, editingPostId = null, migratingLocal = false, photoCache = {};
+    let unsubUser = null, editingPostId = null, migratingLocal = false, photoCache = {}, photoBackCache = {};
     let profileDataUid = null, profileDataServerConfirmedUid = null;
     let pendingProfilePhoto = null;
     let prevUnreadCount = -1;
@@ -10433,25 +10497,118 @@ window.ILLIT_CARD_ALBUMS = ILLIT_CARD_ALBUMS;
       if (photoCache[postId]) return photoCache[postId];
       try {
         const snap = await getDocs(collection(db, "posts", postId, "photos"));
-        const list = snap.docs.map(d => d.data()).filter(d => d.role !== "base").sort((a,b)=>(a.order||0)-(b.order||0)).map(d => d.data || d.url).filter(isJpegData);
+        const rows = snap.docs.map(d => d.data() || {});
+        const backs = {};
+        rows.forEach((row) => {
+          if (row.role !== "back") return;
+          const index = Number.isFinite(Number(row.backOf)) ? Number(row.backOf) : Number(row.order);
+          const src = row.data || row.url || "";
+          if (Number.isFinite(index) && index >= 0 && isJpegData(src)) backs[index] = src;
+        });
+        const list = rows.filter(row => row.role !== "base" && row.role !== "back")
+          .sort((a, b) => (a.order || 0) - (b.order || 0))
+          .map(row => row.data || row.url).filter(isJpegData);
         photoCache[postId] = list;
+        photoBackCache[postId] = backs;
         return list;
       } catch(e) { return []; }
     }
-    window.viewPhoto = function(kind, i) { const arr = kind === "room" ? roomPhotos : detailPhotos; if (isJpegData(arr[i])) window.openImageViewer(arr[i]); };
+    function detailPhotoSource(value) {
+      const candidates = typeof value === "string" ? [value] : [
+        value?.full, value?.data, value?.url, value?.src, value?.imageUrl, value?.photoUrl,
+        value?.image, value?.original, value?.previewUrl, value?.thumb, value?.thumbData
+      ];
+      return candidates.map(src => String(src || "")).find(isJpegData) || "";
+    }
+    function buildDetailPhotoSlides(post, storedFronts) {
+      const fronts = [];
+      const seen = new Set();
+      const backs = [];
+      const addFront = (value) => {
+        const src = detailPhotoSource(value);
+        if (src && !seen.has(src)) { seen.add(src); fronts.push(src); }
+      };
+      (Array.isArray(storedFronts) ? storedFronts : []).forEach(addFront);
+      (Array.isArray(post.images) ? post.images : []).forEach((entry, index) => {
+        const src = detailPhotoSource(entry);
+        const isBack = entry && typeof entry === "object" && (entry.role === "back" || entry.side === "back");
+        if (isBack) {
+          if (src) backs.push({ src, frontIndex: Number.isInteger(Number(entry.backOf)) ? Number(entry.backOf) : 0 });
+          return;
+        }
+        addFront(entry);
+        const back = detailPhotoSource(entry && typeof entry === "object"
+          ? (entry.back || entry.backImage || entry.backImageUrl || entry.backPhoto) : "");
+        if (back) backs.push({ src: back, frontIndex: index });
+      });
+      (Array.isArray(post.imageUrls) ? post.imageUrls : []).forEach(addFront);
+      if (!fronts.length) [post.imageUrl, post.photoUrl, post.thumb, post.thumbnailUrl].forEach(addFront);
+      const cachedBacks = photoBackCache[post.id] || {};
+      Object.keys(cachedBacks).forEach((key) => {
+        const src = detailPhotoSource(cachedBacks[key]);
+        if (src) backs.push({ src, frontIndex: Number(key) || 0 });
+      });
+      const directBack = detailPhotoSource(post.backImageUrl);
+      if (directBack) backs.push({ src: directBack, frontIndex: 0 });
+      const mergedBacks = { ...cachedBacks };
+      backs.forEach(({ src, frontIndex }) => { if (!mergedBacks[frontIndex]) mergedBacks[frontIndex] = src; });
+      window.__detailPhotosPostId = post.id;
+      window.__detailPhotoFronts = fronts;
+      window.__detailPhotoBacks = mergedBacks;
+      window.__detailPhotoPost = post;
+      const slides = fronts.map((src, index) => ({
+        src, label: index === 0 ? "表面" : `写真 ${index + 1}`, side: "front", frontIndex: index
+      }));
+      const addedBacks = new Set();
+      backs.forEach(({ src, frontIndex }) => {
+        if (seen.has(src) || addedBacks.has(src)) return;
+        addedBacks.add(src);
+        slides.push({ src, label: "裏面", side: "back", frontIndex });
+      });
+      return slides;
+    }
+    window.viewPhoto = function(kind, i) {
+      const arr = kind === "room" ? roomPhotos : detailPhotos;
+      if (!isJpegData(arr[i])) return;
+      window.openImageViewer(arr, i, kind === "room" ? [] : detailPhotoLabels);
+    };
+    window.goToDetailPhoto = function(index) {
+      const film = document.querySelector("#detail-photos .detail-film");
+      const slides = film ? Array.from(film.querySelectorAll(".shot")) : [];
+      const target = slides[Math.max(0, Math.min(slides.length - 1, Number(index) || 0))];
+      if (film && target) film.scrollTo({ left: target.offsetLeft - slides[0].offsetLeft, behavior: "smooth" });
+    };
+    window.stepDetailPhoto = function(offset) {
+      const film = document.querySelector("#detail-photos .detail-film");
+      if (!film) return;
+      const first = film.querySelector(".shot");
+      const step = first ? first.getBoundingClientRect().width + 8 : film.clientWidth;
+      const index = Math.max(0, Math.min(detailPhotos.length - 1, Math.round(film.scrollLeft / Math.max(1, step)) + (Number(offset) || 0)));
+      window.goToDetailPhoto(index);
+    };
     async function loadDetailPhotos(p, index) {
-      const el = document.getElementById("detail-photos"); detailPhotos = [];
+      const el = document.getElementById("detail-photos"); detailPhotos = []; detailPhotoLabels = [];
       const countBadge = document.getElementById("detail-photo-count");
       const searchButton = document.getElementById("detail-image-search-btn");
+      const dots = document.getElementById("detail-photo-dots");
+      const previous = document.getElementById("detail-photo-prev");
+      const next = document.getElementById("detail-photo-next");
       if (countBadge) countBadge.classList.add("hidden");
       if (searchButton) searchButton.classList.add("hidden");
-      if (p.kind === "serial" || !p.photoCount) { el.innerHTML = ""; return; }
-      const paint = function (list) {
-        if (!list.length) { el.innerHTML = ""; if (searchButton) searchButton.classList.add("hidden"); return; }
+      if (dots) dots.replaceChildren();
+      [previous, next].forEach(button => button?.classList.add("hidden"));
+      const paint = function (slides) {
+        if (!slides.length) { el.innerHTML = ""; if (searchButton) searchButton.classList.add("hidden"); return; }
         if (searchButton) searchButton.classList.remove("hidden");
         const boxes = listingBoxes(p);
         const picks = window._bundlePick || new Set();
-        const shots = list.map((src, i) => {
+        const shots = slides.map((slide, i) => {
+          const src = slide.src;
+          const lazyAttrs = i === 0 ? 'loading="eager" decoding="async"' : 'loading="lazy" decoding="async"';
+          const backBtn = slide.side === "front"
+            ? `<button type="button" class="detail-photo-3d-btn" onclick="event.stopPropagation();window.openDetailPhoto3D&&window.openDetailPhoto3D(${slide.frontIndex})">空中3D</button>`
+            : "";
+          const sideLabel = `<span class="detail-photo-side-label">${slide.label}</span>`;
           if (i === 0 && boxes.length > 1) {
             const hits = boxes.map((b, bi) => {
               const sold = b.state === "sold";
@@ -10461,29 +10618,55 @@ window.ILLIT_CARD_ALBUMS = ILLIT_CARD_ALBUMS;
               return `<button type="button" class="bundle-hit ${cls}" style="left:${b.x * 100}%;top:${b.y * 100}%;width:${b.w * 100}%;height:${b.h * 100}%" onclick="event.stopPropagation(); toggleBundleBox(${bi})">${sold || hold || on ? "<span>×</span>" : ""}</button>`;
             }).join("");
             el.style.height = "64vh";
-            return `<div class="shot"><div class="bundle-frame"><img src="${src}" alt="">${hits}</div></div>`;
+            return `<div class="shot detail-photo-shot"><div class="bundle-frame"><img src="${src}" alt="" ${lazyAttrs} onclick="viewPhoto('detail', ${i})">${hits}</div>${sideLabel}${backBtn}</div>`;
           }
-          return `<div class="shot"><img src="${src}" alt="" onclick="viewPhoto('detail', ${i})"></div>`;
+          return `<div class="shot detail-photo-shot"><img src="${src}" alt="" ${lazyAttrs} onclick="viewPhoto('detail', ${i})">${sideLabel}${backBtn}</div>`;
         }).join("");
         if (!(boxes.length > 1)) el.style.height = "";
-        el.innerHTML = `<div class="detail-film detail-carousel" style="display:flex;overflow-x:auto;scroll-snap-type:x mandatory;border-radius:12px">${shots}</div>`;
+        detailPhotos = slides.map(slide => slide.src);
+        detailPhotoLabels = slides.map(slide => slide.label);
+        el.innerHTML = `<div class="detail-film detail-carousel" data-carousel style="display:flex;overflow-x:auto;scroll-snap-type:x mandatory;border-radius:12px">${shots}</div>`;
         const film = el.querySelector(".detail-film");
-        film.classList.toggle("single-slide", list.length === 1);
+        film.classList.toggle("single-slide", slides.length === 1);
+        if (dots) {
+          dots.replaceChildren();
+          slides.forEach((slide, dotIndex) => {
+            const dot = document.createElement("button");
+            dot.type = "button";
+            dot.className = "detail-photo-dot";
+            dot.setAttribute("aria-label", `${dotIndex + 1}枚目 ${slide.label}`);
+            dot.setAttribute("aria-current", dotIndex === 0 ? "true" : "false");
+            dot.addEventListener("click", () => window.goToDetailPhoto(dotIndex));
+            dots.appendChild(dot);
+          });
+          dots.classList.toggle("hidden", slides.length < 2);
+        }
+        [previous, next].forEach(button => button?.classList.toggle("hidden", slides.length < 2));
         const updateCount = () => {
           if (!countBadge) return;
           const firstSlide = film.querySelector(".shot");
           const stepWidth = firstSlide ? firstSlide.getBoundingClientRect().width + 8 : film.clientWidth;
-          const current = Math.min(list.length, Math.round(film.scrollLeft / Math.max(1, stepWidth)) + 1);
-          countBadge.innerHTML = `<svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><rect x="3.5" y="3.5" width="7" height="7" rx="1"/><rect x="13.5" y="3.5" width="7" height="7" rx="1"/><rect x="3.5" y="13.5" width="7" height="7" rx="1"/><rect x="13.5" y="13.5" width="7" height="7" rx="1"/></svg><span>${current} / ${list.length}</span>`;
-          countBadge.classList.toggle("hidden", list.length < 1);
+          const currentIndex = Math.min(slides.length - 1, Math.max(0, Math.round(film.scrollLeft / Math.max(1, stepWidth))));
+          countBadge.innerHTML = `<span>${currentIndex + 1} / ${slides.length} · ${slides[currentIndex].label}</span>`;
+          countBadge.classList.toggle("hidden", slides.length < 2);
+          dots?.querySelectorAll(".detail-photo-dot").forEach((dot, dotIndex) => {
+            dot.classList.toggle("is-active", dotIndex === currentIndex);
+            dot.setAttribute("aria-current", dotIndex === currentIndex ? "true" : "false");
+          });
         };
         film.addEventListener("scroll", updateCount, { passive: true });
         updateCount();
       };
-      const first = isJpegData(p.thumb) ? p.thumb : "";
-      if (first) { detailPhotos = [first]; paint(detailPhotos); }
-      try { const list = await getPhotos(p.id); if (currentDetailIndex !== index) return; detailPhotos = list; if (list.length) paint(list); }
-      catch (e) {}
+      const cached = buildDetailPhotoSlides(p, photoCache[p.id] || []);
+      if (cached.length) paint(cached);
+      try {
+        const stored = await getPhotos(p.id);
+        if (currentDetailIndex !== index) return;
+        const slides = buildDetailPhotoSlides(p, stored);
+        detailPhotos = slides.map(slide => slide.src);
+        detailPhotoLabels = slides.map(slide => slide.label);
+        paint(slides);
+      } catch (e) {}
     }
 
     function formatRelativeTimeJa(ts) {
@@ -16968,7 +17151,7 @@ function getAiCardVectors() {
   </div>
 </div>
 <script src="./js/illit-calendar.js?v=20261121"></script>
-<script src="./js/nav-glass.js?v=20261206-detail-swipe-flash"></script>
+<script src="./js/nav-glass.js?v=20261210-post-photo-carousel-v1"></script>
 <script src="./js/liquid-glass.js?v=20261207-listing-input-lag"></script>
 <script src="./mybias-liquid-glass.js?v=20261207-mybias-liquid-glass"></script>
 

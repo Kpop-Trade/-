@@ -474,7 +474,7 @@ function defaultMyCardsAlbum(group) {
     window.__listingPostPhotos = postPhotos;
     let photoSourceFiles = (window.__listingPhotoSourceFiles instanceof WeakMap) ? window.__listingPhotoSourceFiles : new WeakMap();
     window.__listingPhotoSourceFiles = photoSourceFiles;
-    let processingPhotos = false, submittingPost = false, submittingGroup = false, detailPhotos = [], roomPhotos = [], roomPhotosFor = null;
+    let processingPhotos = false, submittingPost = false, submittingGroup = false, detailPhotos = [], detailPhotoLabels = [], roomPhotos = [], roomPhotosFor = null;
     function syncListingPostPhotos(next) {
       // 共有配列の参照を切らない（二重モジュールで写真が消えて出品できないのを防ぐ）
       if (!Array.isArray(window.__listingPostPhotos)) window.__listingPostPhotos = [];
@@ -9656,13 +9656,74 @@ window.renderHomeThemeSections = function(entries, cardHtmlById) {
         return list;
       } catch(e) { return []; }
     }
+    function detailPhotoSource(value) {
+      const candidates = typeof value === "string" ? [value] : [
+        value?.full, value?.data, value?.url, value?.src, value?.imageUrl, value?.photoUrl,
+        value?.image, value?.original, value?.previewUrl, value?.thumb, value?.thumbData
+      ];
+      return candidates.map(src => String(src || "")).find(isJpegData) || "";
+    }
+    function buildDetailPhotoSlides(post, storedFronts) {
+      const fronts = [];
+      const seen = new Set();
+      const backs = [];
+      const addFront = (value) => {
+        const src = detailPhotoSource(value);
+        if (src && !seen.has(src)) { seen.add(src); fronts.push(src); }
+      };
+      (Array.isArray(storedFronts) ? storedFronts : []).forEach(addFront);
+      (Array.isArray(post.images) ? post.images : []).forEach((entry, index) => {
+        const src = detailPhotoSource(entry);
+        const isBack = entry && typeof entry === "object" && (entry.role === "back" || entry.side === "back");
+        if (isBack) {
+          if (src) backs.push({ src, frontIndex: Number.isInteger(Number(entry.backOf)) ? Number(entry.backOf) : 0 });
+          return;
+        }
+        addFront(entry);
+        const back = detailPhotoSource(entry && typeof entry === "object"
+          ? (entry.back || entry.backImage || entry.backImageUrl || entry.backPhoto) : "");
+        if (back) backs.push({ src: back, frontIndex: index });
+      });
+      (Array.isArray(post.imageUrls) ? post.imageUrls : []).forEach(addFront);
+      if (!fronts.length) [post.imageUrl, post.photoUrl, post.thumb, post.thumbnailUrl].forEach(addFront);
+      const cachedBacks = photoBackCache[post.id] || {};
+      Object.keys(cachedBacks).forEach((key) => {
+        const src = detailPhotoSource(cachedBacks[key]);
+        if (src) backs.push({ src, frontIndex: Number(key) || 0 });
+      });
+      const directBack = detailPhotoSource(post.backImageUrl);
+      if (directBack) backs.push({ src: directBack, frontIndex: 0 });
+      const mergedBacks = { ...cachedBacks };
+      backs.forEach(({ src, frontIndex }) => { if (!mergedBacks[frontIndex]) mergedBacks[frontIndex] = src; });
+      window.__detailPhotosPostId = post.id;
+      window.__detailPhotoFronts = fronts;
+      window.__detailPhotoBacks = mergedBacks;
+      window.__detailPhotoPost = post;
+      const slides = fronts.map((src, index) => ({
+        src, label: index === 0 ? "表面" : `写真 ${index + 1}`, side: "front", frontIndex: index
+      }));
+      const addedBacks = new Set();
+      backs.forEach(({ src, frontIndex }) => {
+        if (seen.has(src) || addedBacks.has(src)) return;
+        addedBacks.add(src);
+        slides.push({ src, label: "裏面", side: "back", frontIndex });
+      });
+      return slides;
+    }
     window.openDetailPhoto3D = function(photoIndex) {
-      const fronts = (currentDetailId && photoCache[currentDetailId]) || detailPhotos;
-      const backs = (currentDetailId && photoBackCache[currentDetailId]) || {};
+      const currentPostId = currentDetailId || window.__detailPhotosPostId;
+      const hasSharedDetailPhotos = window.__detailPhotosPostId === currentPostId;
+      const fronts = hasSharedDetailPhotos
+        ? window.__detailPhotoFronts
+        : ((currentPostId && photoCache[currentPostId]) || detailPhotos);
+      const backs = hasSharedDetailPhotos
+        ? window.__detailPhotoBacks
+        : ((currentPostId && photoBackCache[currentPostId]) || {});
       const front = fronts[photoIndex] || "";
       const back = backs[photoIndex] || "";
       if (!front || typeof window.openCard3DView !== "function") return;
-      const post = (currentDetailId && allPosts.find((item) => item && item.id === currentDetailId)) || {};
+      const post = (window.__detailPhotoPost?.id === currentPostId && window.__detailPhotoPost)
+        || (currentPostId && allPosts.find((item) => item && item.id === currentPostId)) || {};
       window.openCard3DView({
         frontImage: front,
         backImage: back,
@@ -9672,23 +9733,48 @@ window.renderHomeThemeSections = function(entries, cardHtmlById) {
         album: post.albumName || ""
       });
     };
-    window.viewPhoto = function(kind, i) { const arr = kind === "room" ? roomPhotos : detailPhotos; if (isJpegData(arr[i])) window.openImageViewer(arr[i]); };
+    window.viewPhoto = function(kind, i) {
+      const arr = kind === "room" ? roomPhotos : detailPhotos;
+      if (!isJpegData(arr[i])) return;
+      window.openImageViewer(arr, i, kind === "room" ? [] : detailPhotoLabels);
+    };
+    window.goToDetailPhoto = function(index) {
+      const film = document.querySelector("#detail-photos .detail-film");
+      const slides = film ? Array.from(film.querySelectorAll(".shot")) : [];
+      const target = slides[Math.max(0, Math.min(slides.length - 1, Number(index) || 0))];
+      if (film && target) film.scrollTo({ left: target.offsetLeft - slides[0].offsetLeft, behavior: "smooth" });
+    };
+    window.stepDetailPhoto = function(offset) {
+      const film = document.querySelector("#detail-photos .detail-film");
+      if (!film) return;
+      const first = film.querySelector(".shot");
+      const step = first ? first.getBoundingClientRect().width + 8 : film.clientWidth;
+      const index = Math.max(0, Math.min(detailPhotos.length - 1, Math.round(film.scrollLeft / Math.max(1, step)) + (Number(offset) || 0)));
+      window.goToDetailPhoto(index);
+    };
     async function loadDetailPhotos(p, index) {
-      const el = document.getElementById("detail-photos"); detailPhotos = [];
+      const el = document.getElementById("detail-photos"); detailPhotos = []; detailPhotoLabels = [];
       const countBadge = document.getElementById("detail-photo-count");
       const searchButton = document.getElementById("detail-image-search-btn");
+      const dots = document.getElementById("detail-photo-dots");
+      const previous = document.getElementById("detail-photo-prev");
+      const next = document.getElementById("detail-photo-next");
       if (countBadge) countBadge.classList.add("hidden");
       if (searchButton) searchButton.classList.add("hidden");
-      if (p.kind === "serial" || !p.photoCount) { el.innerHTML = ""; return; }
-      const paint = function (list) {
-        if (!list.length) { el.innerHTML = ""; if (searchButton) searchButton.classList.add("hidden"); return; }
+      if (dots) dots.replaceChildren();
+      [previous, next].forEach(button => button?.classList.add("hidden"));
+      const paint = function (slides) {
+        if (!slides.length) { el.innerHTML = ""; if (searchButton) searchButton.classList.add("hidden"); return; }
         if (searchButton) searchButton.classList.remove("hidden");
         const boxes = listingBoxes(p);
         const picks = window._bundlePick || new Set();
-        const backs = photoBackCache[p.id] || {};
-        const shots = list.map((src, i) => {
+        const shots = slides.map((slide, i) => {
+          const src = slide.src;
           const lazyAttrs = i === 0 ? 'loading="eager" decoding="async"' : 'loading="lazy" decoding="async"';
-          const backBtn = `<button type="button" class="detail-photo-3d-btn" onclick="event.stopPropagation();window.openDetailPhoto3D&&window.openDetailPhoto3D(${i})">${backs[i] ? "裏返す / 空中3D" : "空中3D"}</button>`;
+          const backBtn = slide.side === "front"
+            ? `<button type="button" class="detail-photo-3d-btn" onclick="event.stopPropagation();window.openDetailPhoto3D&&window.openDetailPhoto3D(${slide.frontIndex})">空中3D</button>`
+            : "";
+          const sideLabel = `<span class="detail-photo-side-label">${slide.label}</span>`;
           if (i === 0 && boxes.length > 1) {
             const hits = boxes.map((b, bi) => {
               const sold = b.state === "sold";
@@ -9698,29 +9784,55 @@ window.renderHomeThemeSections = function(entries, cardHtmlById) {
               return `<button type="button" class="bundle-hit ${cls}" style="left:${b.x * 100}%;top:${b.y * 100}%;width:${b.w * 100}%;height:${b.h * 100}%" onclick="event.stopPropagation(); toggleBundleBox(${bi})">${sold || hold || on ? "<span>×</span>" : ""}</button>`;
             }).join("");
             el.style.height = "64vh";
-            return `<div class="shot detail-photo-shot"><div class="bundle-frame"><img src="${src}" alt="" ${lazyAttrs}>${hits}</div>${backBtn}</div>`;
+            return `<div class="shot detail-photo-shot"><div class="bundle-frame"><img src="${src}" alt="" ${lazyAttrs} onclick="viewPhoto('detail', ${i})">${hits}</div>${sideLabel}${backBtn}</div>`;
           }
-          return `<div class="shot detail-photo-shot"><img src="${src}" alt="" ${lazyAttrs} onclick="viewPhoto('detail', ${i})">${backBtn}</div>`;
+          return `<div class="shot detail-photo-shot"><img src="${src}" alt="" ${lazyAttrs} onclick="viewPhoto('detail', ${i})">${sideLabel}${backBtn}</div>`;
         }).join("");
         if (!(boxes.length > 1)) el.style.height = "";
-        el.innerHTML = `<div class="detail-film detail-carousel" style="display:flex;overflow-x:auto;scroll-snap-type:x mandatory;border-radius:12px">${shots}</div>`;
+        detailPhotos = slides.map(slide => slide.src);
+        detailPhotoLabels = slides.map(slide => slide.label);
+        el.innerHTML = `<div class="detail-film detail-carousel" data-carousel style="display:flex;overflow-x:auto;scroll-snap-type:x mandatory;border-radius:12px">${shots}</div>`;
         const film = el.querySelector(".detail-film");
-        film.classList.toggle("single-slide", list.length === 1);
+        film.classList.toggle("single-slide", slides.length === 1);
+        if (dots) {
+          dots.replaceChildren();
+          slides.forEach((slide, dotIndex) => {
+            const dot = document.createElement("button");
+            dot.type = "button";
+            dot.className = "detail-photo-dot";
+            dot.setAttribute("aria-label", `${dotIndex + 1}枚目 ${slide.label}`);
+            dot.setAttribute("aria-current", dotIndex === 0 ? "true" : "false");
+            dot.addEventListener("click", () => window.goToDetailPhoto(dotIndex));
+            dots.appendChild(dot);
+          });
+          dots.classList.toggle("hidden", slides.length < 2);
+        }
+        [previous, next].forEach(button => button?.classList.toggle("hidden", slides.length < 2));
         const updateCount = () => {
           if (!countBadge) return;
           const firstSlide = film.querySelector(".shot");
           const stepWidth = firstSlide ? firstSlide.getBoundingClientRect().width + 8 : film.clientWidth;
-          const current = Math.min(list.length, Math.round(film.scrollLeft / Math.max(1, stepWidth)) + 1);
-          countBadge.innerHTML = `<svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><rect x="3.5" y="3.5" width="7" height="7" rx="1"/><rect x="13.5" y="3.5" width="7" height="7" rx="1"/><rect x="3.5" y="13.5" width="7" height="7" rx="1"/><rect x="13.5" y="13.5" width="7" height="7" rx="1"/></svg><span>${current} / ${list.length}</span>`;
-          countBadge.classList.toggle("hidden", list.length < 1);
+          const currentIndex = Math.min(slides.length - 1, Math.max(0, Math.round(film.scrollLeft / Math.max(1, stepWidth))));
+          countBadge.innerHTML = `<span>${currentIndex + 1} / ${slides.length} · ${slides[currentIndex].label}</span>`;
+          countBadge.classList.toggle("hidden", slides.length < 2);
+          dots?.querySelectorAll(".detail-photo-dot").forEach((dot, dotIndex) => {
+            dot.classList.toggle("is-active", dotIndex === currentIndex);
+            dot.setAttribute("aria-current", dotIndex === currentIndex ? "true" : "false");
+          });
         };
         film.addEventListener("scroll", updateCount, { passive: true });
         updateCount();
       };
-      const first = isJpegData(p.thumb) ? p.thumb : "";
-      if (first) { detailPhotos = [first]; paint(detailPhotos); }
-      try { const list = await getPhotos(p.id); if (currentDetailIndex !== index) return; detailPhotos = list; if (list.length) paint(list); }
-      catch (e) {}
+      const cached = buildDetailPhotoSlides(p, photoCache[p.id] || []);
+      if (cached.length) paint(cached);
+      try {
+        const stored = await getPhotos(p.id);
+        if (currentDetailIndex !== index) return;
+        const slides = buildDetailPhotoSlides(p, stored);
+        detailPhotos = slides.map(slide => slide.src);
+        detailPhotoLabels = slides.map(slide => slide.label);
+        paint(slides);
+      } catch (e) {}
     }
 
     function formatRelativeTimeJa(ts) {
@@ -27904,10 +28016,9 @@ window._changeSavedBannerPhoto = function(idx, input) {
     let startX=0,startY=0,dx=0,dragging=false,locked=false,startTime=0;
     modal.addEventListener("touchstart",(e)=>{
       if(e.touches.length!==1||modal.classList.contains("hidden"))return;
+      if(e.target instanceof Element&&e.target.closest("#detail-photo-wrap,#detail-photos,[data-carousel]"))return;
       const t=e.touches[0];
       if(t.clientX>36)return;
-      const inCarousel=!!e.target.closest("#detail-image-track,.detail-carousel,[data-carousel]");
-      if(inCarousel&&t.clientX>16)return;
       startX=t.clientX;startY=t.clientY;dx=0;dragging=false;locked=false;startTime=Date.now();
     },{passive:true});
     modal.addEventListener("touchmove",(e)=>{

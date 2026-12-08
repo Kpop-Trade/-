@@ -323,6 +323,7 @@
 
   modal.addEventListener("touchstart", event => {
     if (modal.classList.contains("hidden") || !event.touches || event.touches.length !== 1) return;
+    if (event.target instanceof Element && event.target.closest("#detail-photo-wrap, #detail-photos, [data-carousel]")) return;
     const touch = event.touches[0];
     if (touch.clientX > 36) return;
     if (animationTimer) restoreStyles();
