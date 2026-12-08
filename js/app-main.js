@@ -9672,7 +9672,7 @@ window.renderHomeThemeSections = function(entries, cardHtmlById) {
         album: post.albumName || ""
       });
     };
-    window.viewPhoto = function(kind, i) { const arr = kind === "room" ? roomPhotos : detailPhotos; if (isJpegData(arr[i])) { document.getElementById("image-viewer-img").src = arr[i]; document.getElementById("image-viewer").classList.remove("hidden"); } };
+    window.viewPhoto = function(kind, i) { const arr = kind === "room" ? roomPhotos : detailPhotos; if (isJpegData(arr[i])) window.openImageViewer(arr[i]); };
     async function loadDetailPhotos(p, index) {
       const el = document.getElementById("detail-photos"); detailPhotos = [];
       const countBadge = document.getElementById("detail-photo-count");
@@ -10274,11 +10274,7 @@ window.renderHomeThemeSections = function(entries, cardHtmlById) {
     }
     let pendingCommentImage = "";
     window.openCommentImage = function(src) {
-      const img = document.getElementById("image-viewer-img");
-      const box = document.getElementById("image-viewer");
-      if (!img || !box || !src) return;
-      img.src = src;
-      box.classList.remove("hidden");
+      window.openImageViewer(src);
     };
     window.setCommentPhoto = async function(input) {
       const file = input.files && input.files[0];
@@ -15007,8 +15003,8 @@ window.openAzukariApp = function() {
       const file = inputEl.files && inputEl.files[0]; inputEl.value = ""; if (!file || !currentTrade || currentTrade.status === "cancelled" || sendingImage) return;
       sendingImage = true; try { const dataUrl = await compressImage(file, CHAT_PHOTO); await postMessage({ senderId: currentUser.uid, senderName: getMyDisplayName(), text: "", image: dataUrl, createdAt: serverTimestamp(), deviceId: getOrCreateDeviceId() }); } catch(e) { /* alert hidden */ console.log("送信失敗"); } finally { sendingImage = false; }
     };
-    window.viewImage = function(i) { const m = roomMessages[i]; if (!m || !isJpegData(m.image)) return; document.getElementById("image-viewer-img").src = m.image; document.getElementById("image-viewer").classList.remove("hidden"); };
-    window.closeImageViewer = function() { document.getElementById("image-viewer").classList.add("hidden"); };
+    window.viewImage = function(i) { const m = roomMessages[i]; if (!m || !isJpegData(m.image)) return; window.openImageViewer(m.image); };
+    window.closeImageViewer = function() { const viewer = document.getElementById("image-viewer"); if (viewer) { viewer.classList.add("hidden"); viewer.setAttribute("aria-hidden", "true"); } };
 
     window.tradeAction = async function(field) {
       if (tradeActing) return;
@@ -28822,56 +28818,4 @@ function ensureLoginUiVisible() {
 
 }
 setInterval(ensureLoginUiVisible, 4000);
-
-
-// === FIX_DETAIL_PHOTO_LIGHTBOX_ZINDEX_V1 ===
-(function() {
-  if (window.__fixDetailPhotoZIndexInstalled) return;
-  window.__fixDetailPhotoZIndexInstalled = true;
-
-  function boostLightboxLayers() {
-    var detailModal = document.getElementById("post-detail-modal")
-      || document.querySelector("[id*='post-detail'][id*='modal'], [id*='detailModal']");
-    var baseZ = 10000;
-    if (detailModal) {
-      var dz = parseInt(getComputedStyle(detailModal).zIndex, 10);
-      if (!isNaN(dz) && dz > baseZ) baseZ = dz;
-    }
-    var targetZ = Math.max(baseZ + 50, 100050);
-
-    var selectors = [
-      "#image-lightbox", "#photo-lightbox", "#lightbox-modal", "#zoom-modal",
-      "#image-preview-modal", "#photo-preview-modal", "#fullscreen-image-modal",
-      ".image-lightbox", ".photo-lightbox", ".lightbox-overlay",
-      "[id*='lightbox']", "[id*='Lightbox']", "[id*='zoomModal']", "[id*='imageViewer']",
-      "#listing-3d-stage-overlay"
-    ];
-    document.querySelectorAll(selectors.join(",")).forEach(function(el) {
-      if (el === detailModal || (detailModal && el.contains(detailModal))) return;
-      if (detailModal && detailModal.contains(el)) {
-        document.body.appendChild(el);
-      }
-      el.style.zIndex = String(targetZ);
-    });
-  }
-
-  document.addEventListener("click", function(e) {
-    var detailModal = document.getElementById("post-detail-modal")
-      || document.querySelector("[id*='post-detail'][id*='modal'], [id*='detailModal']");
-    if (!detailModal) return;
-    if (detailModal.contains(e.target) && e.target.closest("img")) {
-      setTimeout(boostLightboxLayers, 0);
-      setTimeout(boostLightboxLayers, 50);
-      setTimeout(boostLightboxLayers, 150);
-    }
-  }, true);
-
-  var obs = new MutationObserver(function() {
-    boostLightboxLayers();
-  });
-  if (document.body) {
-    obs.observe(document.body, { childList: true, subtree: true, attributes: true, attributeFilter: ["style", "class"] });
-  }
-})();
-// === END_FIX_DETAIL_PHOTO_LIGHTBOX_ZINDEX_V1 ===
 

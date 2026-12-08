@@ -4225,10 +4225,24 @@ html.kp-ptr-pulling body {
     </section>
   </div>
 
-  <div id="image-viewer" class="fixed inset-0 bg-black/90 backdrop-blur-md hidden z-[80] flex items-center justify-center p-2" onclick="closeImageViewer()">
-    <img id="image-viewer-img" src="" alt="" class="max-w-full max-h-full object-contain rounded-2xl shadow-2xl">
+  <div id="image-viewer" class="fixed inset-0 bg-black/90 backdrop-blur-md hidden flex items-center justify-center p-2" style="position:fixed;inset:0;z-index:100050" aria-hidden="true" onclick="if(event.target===this) closeImageViewer()">
+    <img id="image-viewer-img" src="" alt="" class="max-w-full max-h-full object-contain rounded-2xl shadow-2xl" onclick="event.stopPropagation()">
     <button class="absolute top-6 right-6 text-white text-5xl font-bold leading-none hover:scale-110 transition drop-shadow-md" onclick="closeImageViewer()">&times;</button>
   </div>
+  <script>
+    window.openImageViewer = function (src) {
+      const viewer = document.getElementById("image-viewer");
+      const image = document.getElementById("image-viewer-img");
+      if (!viewer || !image || !src) return;
+      if (viewer.parentElement !== document.body) document.body.appendChild(viewer);
+      viewer.style.setProperty("position", "fixed", "important");
+      viewer.style.setProperty("inset", "0", "important");
+      viewer.style.setProperty("z-index", "100050", "important");
+      image.src = src;
+      viewer.setAttribute("aria-hidden", "false");
+      viewer.classList.remove("hidden");
+    };
+  </script>
 
   <div id="suspended-modal" class="fixed inset-0 modal-backdrop hidden z-[80] flex items-center justify-center p-4">
     <div class="liquid-glass-heavy w-full max-w-sm rounded-[2rem] p-6 space-y-3 shadow-xl text-center">
@@ -4332,13 +4346,13 @@ html.kp-ptr-pulling body {
     };
   </script>
 
-  <script src="./js/card-3d-view.js?v=20261208-card-3d-immersive-v1"></script>
+  <script src="./js/card-3d-view.js?v=20261208-card-3d-immersive-v1-modal-layer-fix-v1"></script>
   <script src="./js/mycards-binder.js?v=20261121"></script>
   <script src="./js/kpop-groups.js?v=20261208-illit-category"></script>
   <script src="./js/itunes-albums.js?v=20261207-remove-h2h-0524-0526"></script>
   <script src="./js/listing-persist.js?v=20261208-listing-back-3d-v1"></script>
   <script src="./js/ai-support.js?v=20261207-mypage-no-emoji"></script>
-  <script type="module" src="./js/app-main.js?v=20261208-illit-category"></script>
+  <script type="module" src="./js/app-main.js?v=20261208-illit-category-modal-layer-fix-v1"></script>
   <script type="module" src="./js/guest-login-screen.js?v=20261206-splash-suck"></script>
 
   <div id="xlogin-help-modal" class="hidden fixed inset-0 z-[10040] modal-backdrop items-end sm:items-center justify-center p-3" style="padding-top: max(12px, env(safe-area-inset-top)); padding-bottom: max(12px, env(safe-area-inset-bottom));" onclick="if(event.target===this) closeGoogleLoginHelp()">
@@ -10424,7 +10438,7 @@ window.ILLIT_CARD_ALBUMS = ILLIT_CARD_ALBUMS;
         return list;
       } catch(e) { return []; }
     }
-    window.viewPhoto = function(kind, i) { const arr = kind === "room" ? roomPhotos : detailPhotos; if (isJpegData(arr[i])) { document.getElementById("image-viewer-img").src = arr[i]; document.getElementById("image-viewer").classList.remove("hidden"); } };
+    window.viewPhoto = function(kind, i) { const arr = kind === "room" ? roomPhotos : detailPhotos; if (isJpegData(arr[i])) window.openImageViewer(arr[i]); };
     async function loadDetailPhotos(p, index) {
       const el = document.getElementById("detail-photos"); detailPhotos = [];
       const countBadge = document.getElementById("detail-photo-count");
@@ -10803,11 +10817,7 @@ window.ILLIT_CARD_ALBUMS = ILLIT_CARD_ALBUMS;
     }
     let pendingCommentImage = "";
     window.openCommentImage = function(src) {
-      const img = document.getElementById("image-viewer-img");
-      const box = document.getElementById("image-viewer");
-      if (!img || !box || !src) return;
-      img.src = src;
-      box.classList.remove("hidden");
+      window.openImageViewer(src);
     };
     window.setCommentPhoto = async function(input) {
       const file = input.files && input.files[0];
@@ -14554,8 +14564,8 @@ window.openAzukariApp = function() {
       const file = inputEl.files && inputEl.files[0]; inputEl.value = ""; if (!file || !currentTrade || currentTrade.status === "cancelled" || sendingImage) return;
       sendingImage = true; try { const dataUrl = await compressImage(file, CHAT_PHOTO); await postMessage({ senderId: currentUser.uid, senderName: getMyDisplayName(), text: "", image: dataUrl, createdAt: serverTimestamp(), deviceId: getOrCreateDeviceId() }); } catch(e) { /* alert hidden */ console.log("送信失敗"); } finally { sendingImage = false; }
     };
-    window.viewImage = function(i) { const m = roomMessages[i]; if (!m || !isJpegData(m.image)) return; document.getElementById("image-viewer-img").src = m.image; document.getElementById("image-viewer").classList.remove("hidden"); };
-    window.closeImageViewer = function() { document.getElementById("image-viewer").classList.add("hidden"); };
+    window.viewImage = function(i) { const m = roomMessages[i]; if (!m || !isJpegData(m.image)) return; window.openImageViewer(m.image); };
+    window.closeImageViewer = function() { const viewer = document.getElementById("image-viewer"); if (viewer) { viewer.classList.add("hidden"); viewer.setAttribute("aria-hidden", "true"); } };
 
     window.tradeAction = async function(field) {
       if (!currentTrade || !currentUser) {
@@ -17591,7 +17601,9 @@ function getAiCardVectors() {
     background-color: #efefef !important;
   }
   #image-viewer {
-    z-index: 1000 !important;
+    position: fixed !important;
+    inset: 0 !important;
+    z-index: 100050 !important;
   }
   #search-modal,
   #search-overlay,

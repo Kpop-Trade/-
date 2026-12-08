@@ -98,7 +98,11 @@
   }
 
   function ensureStage() {
-    if (stage) return stage;
+    if (stage) {
+      if (stage.parentElement !== document.body) document.body.appendChild(stage);
+      stage.style.setProperty("z-index", "1000080", "important");
+      return stage;
+    }
     stage = document.createElement("div");
     stage.id = "card-3d-stage";
     stage.className = "card-3d-stage";
@@ -126,6 +130,7 @@
         <button type="button" class="card-3d-flip" data-card3d-flip>🔄 裏返す</button>
       </div>`;
     document.body.appendChild(stage);
+    stage.style.setProperty("z-index", "1000080", "important");
     floatEl = stage.querySelector(".card-3d-float");
     spinEl = stage.querySelector(".card-3d-spin");
     shadowEl = stage.querySelector(".card-3d-shadow");
