@@ -47,15 +47,33 @@
     if (getComputedStyle(parent).position === "static") {
       parent.style.position = "relative";
     }
-    if (!overlayCanvas || !parent.contains(overlayCanvas)) {
+    const existing = Array.from(parent.querySelectorAll("#card-auto-detect-overlay"));
+    overlayCanvas = existing.find((canvas) => canvas === overlayCanvas) || existing[0] || null;
+    existing.forEach((canvas) => {
+      if (canvas !== overlayCanvas) canvas.remove();
+    });
+    if (!overlayCanvas) {
       overlayCanvas = document.createElement("canvas");
       overlayCanvas.id = "card-auto-detect-overlay";
-      overlayCanvas.style.cssText =
-        "position:absolute;inset:0;width:100%;height:100%;pointer-events:none;z-index:25;";
       parent.appendChild(overlayCanvas);
     }
+    overlayCanvas.style.cssText =
+      "position:absolute;inset:0;width:100%;height:100%;pointer-events:none;z-index:25;background:transparent;";
     if (!workCanvas) workCanvas = document.createElement("canvas");
     return overlayCanvas;
+  }
+
+  function normalizeGuideFrameOverlay() {
+    const stage = document.getElementById("single-guide-stage");
+    const frames = Array.from((stage || document).querySelectorAll("#single-guide-frame"));
+    const frame = frames[0] || null;
+    frames.slice(1).forEach((duplicate) => duplicate.remove());
+    if (!frame) return;
+    frame.style.boxShadow = "0 0 0 9999px rgba(0, 0, 0, 0.45)";
+    frame.style.backgroundColor = "rgba(255, 255, 255, 0.04)";
+    frame.style.display = "block";
+    frame.style.visibility = "visible";
+    frame.style.opacity = "1";
   }
 
   function resetOverlay() {
@@ -1581,10 +1599,14 @@
       preview.style.cssText = "";
     }
     if (frame) {
+      frame.style.boxShadow = "0 0 0 9999px rgba(0, 0, 0, 0.45)";
+      frame.style.backgroundColor = "rgba(255, 255, 255, 0.04)";
       frame.style.display = "block";
       frame.style.visibility = "visible";
       frame.style.opacity = "1";
     }
+    normalizeGuideFrameOverlay();
+    if (video) ensureOverlay(video);
     error?.classList.add("hidden");
     liveControls?.classList.remove("hidden");
     previewActions?.classList.add("hidden");
@@ -1700,6 +1722,7 @@
     if (typeof origOpen === "function") {
       window.openSingleGuideCam = function (...args) {
         stopSingleGuideStream(document.getElementById("single-guide-vid"));
+        normalizeGuideFrameOverlay();
         setSingleGuideLiveState();
         window.__detectedCardNormBox = null;
         window.__detectedCardCorners = null;
@@ -1743,6 +1766,7 @@
           return origClose.apply(this, args);
         } finally {
           stopSingleGuideStream(document.getElementById("single-guide-vid"));
+          normalizeGuideFrameOverlay();
           setSingleGuideLiveState();
           const modal = document.getElementById("single-guide-modal");
           modal?.classList.add("hidden");
