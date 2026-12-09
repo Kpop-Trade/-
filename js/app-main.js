@@ -2563,6 +2563,33 @@ window.triggerHeartPop = function(button) {
       window._profileSettingsOpen = false;
     };
 
+    window.openMyProfileEditorFromSettings = async function() {
+      if (!currentUser?.uid || currentUser.isAnonymous) {
+        showToast("プロフィールを編集するにはログインしてください。", "info");
+        return;
+      }
+      window.closeProfileSettings?.();
+      const accountSettings = document.getElementById("account-settings-page");
+      accountSettings?.classList.add("hidden");
+      accountSettings?.setAttribute("aria-hidden", "true");
+      const openProfile = window.openUserProfile;
+      if (typeof openProfile !== "function" || typeof window.editPublicProfile !== "function") {
+        showToast("プロフィール編集画面を開けませんでした。", "error");
+        return;
+      }
+      try {
+        await openProfile(currentUser.uid, getMyDisplayName(), window.getAppProfilePhoto?.() || "");
+        if (window._profileTarget?.id !== currentUser.uid || !window._publicProfileState?.isSelf) {
+          showToast("プロフィール編集画面の準備ができませんでした。もう一度お試しください。", "error");
+          return;
+        }
+        window.editPublicProfile();
+      } catch (error) {
+        console.error("Profile editor could not be opened from settings:", error);
+        showToast("プロフィール編集画面を開けませんでした。時間をおいて再度お試しください。", "error");
+      }
+    };
+
     window.openProfileSettingsActivity = function(destination) {
       window.closeProfileSettings();
       window._profileTabMode = false;
@@ -13370,7 +13397,7 @@ window.renderHomeThemeSections = function(entries, cardHtmlById) {
                     ${canEditProfile ? `<button type="button" class="public-profile-action" onclick="window.editPublicProfile()" aria-label="プロフィールを編集">✏</button>` : ""}
                     <button type="button" class="public-profile-action" onclick="window.shareUserProfile()" aria-label="プロフィールを共有">↗</button>
                     <button type="button" class="public-profile-action" onclick="window.setPublicProfileTab('listings'); document.getElementById('public-profile-search')?.focus()" aria-label="出品を検索">⌕</button>
-                    <button type="button" class="public-profile-action" onclick="${isSelf ? "window.openProfileModal('basic')" : `window.toggleSellerNotify('${escapeHtml(userId)}')`}" aria-label="${isSelf ? "プロフィール設定" : "出品通知設定"}">⚙</button>
+                    <button type="button" class="public-profile-action" onclick="${isSelf ? "window.editPublicProfile()" : `window.toggleSellerNotify('${escapeHtml(userId)}')`}" aria-label="${isSelf ? "プロフィール設定" : "出品通知設定"}">⚙</button>
                   </div>` : ""}
               </div>
             </div>
