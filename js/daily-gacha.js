@@ -358,7 +358,14 @@
         }
       });
       modal.addEventListener("pointermove", (event) => {
-        if (pointerStartX) moveTearGesture(event);
+        if (pointerStartX) {
+        moveTearGesture(event);
+        if (tearProgress >= REVEAL_FX_CONFIG.swipeThreshold && !tearCompleting && !resistanceCooling) {
+          pointerStartX = null;
+          modal.querySelector(".dg-pack")?.classList.remove("dg-pressed");
+          completeTear(false);
+        }
+      }
         else updatePointerHighlight(event);
       });
       modal.addEventListener("pointerup", (event) => {
@@ -370,6 +377,12 @@
         if (reachedEnd) completeTear(false);
       });
       modal.addEventListener("pointercancel", () => {
+      if (pointerStartX != null && tearProgress >= REVEAL_FX_CONFIG.swipeThreshold) {
+        pointerStartX = null;
+        modal.querySelector(".dg-pack")?.classList.remove("dg-pressed");
+        completeTear(false);
+        return;
+      }
         pointerStartX = null;
         modal.querySelector(".dg-pack")?.classList.remove("dg-pressed");
       });
@@ -956,7 +969,7 @@
     if (fromTap) playTearSound(0.8);
     const rarity = previewRarity || state?.pendingRarity || "N";
     if (!fromTap && REVEAL_FX_CONFIG.resistanceRarities.includes(rarity)
-      && tearResistanceUsed < REVEAL_FX_CONFIG.resistanceAttempts) {
+      && tearResistanceUsed < 1) {
       tearResistanceUsed += 1;
       resistanceCooling = true;
       tearCompleting = true;
