@@ -1533,13 +1533,203 @@
     stopLoop
   };
 
+  function stopSingleGuideStream(video) {
+    const stream = video && video.srcObject;
+    if (stream && typeof stream.getTracks === "function") {
+      stream.getTracks().forEach((track) => track.stop());
+      video.srcObject = null;
+    }
+  }
+
+  function setSingleGuideLiveState() {
+    const modal = document.getElementById("single-guide-modal");
+    const stage = document.getElementById("single-guide-stage");
+    const video = document.getElementById("single-guide-vid");
+    const frame = document.getElementById("single-guide-frame");
+    const preview = document.getElementById("single-guide-preview");
+    const error = document.getElementById("single-guide-error");
+    const liveControls = document.getElementById("single-guide-live-controls");
+    const previewActions = document.getElementById("single-guide-preview-actions");
+    if (modal) {
+      modal.classList.remove("hidden");
+      modal.style.display = "flex";
+      modal.style.opacity = "1";
+      modal.style.visibility = "visible";
+      modal.style.zIndex = "9999";
+    }
+    if (stage) {
+      stage.style.position = "relative";
+      stage.style.opacity = "1";
+      stage.style.visibility = "visible";
+      stage.style.backgroundColor = "#09090b";
+    }
+    if (video) {
+      video.style.display = "block";
+      video.style.opacity = "1";
+      video.style.visibility = "visible";
+      video.style.position = "relative";
+      video.style.zIndex = "1";
+      video.style.width = "100%";
+      video.style.height = "100%";
+      video.style.objectFit = "cover";
+      const brightness = document.getElementById("single-cam-bright")?.value || "110";
+      video.style.filter = `brightness(${brightness}%) contrast(104%)`;
+    }
+    if (preview) {
+      preview.removeAttribute("src");
+      preview.classList.add("hidden");
+      preview.style.cssText = "";
+    }
+    if (frame) {
+      frame.style.display = "block";
+      frame.style.visibility = "visible";
+      frame.style.opacity = "1";
+    }
+    error?.classList.add("hidden");
+    liveControls?.classList.remove("hidden");
+    previewActions?.classList.add("hidden");
+    setOverlayVisible(false);
+  }
+
+  function captureGuidedFrameFallback() {
+    const video = document.getElementById("single-guide-vid");
+    const frame = document.getElementById("single-guide-frame");
+    if (!video || !frame || video.videoWidth <= 0 || video.videoHeight <= 0) return "";
+    const videoRect = video.getBoundingClientRect();
+    const frameRect = frame.getBoundingClientRect();
+    if (!videoRect.width || !videoRect.height || !frameRect.width || !frameRect.height) return "";
+
+    const scale = Math.max(videoRect.width / video.videoWidth, videoRect.height / video.videoHeight);
+    const offsetX = (videoRect.width - video.videoWidth * scale) / 2;
+    const offsetY = (videoRect.height - video.videoHeight * scale) / 2;
+    let sx = (frameRect.left - videoRect.left - offsetX) / scale;
+    let sy = (frameRect.top - videoRect.top - offsetY) / scale;
+    let sw = frameRect.width / scale;
+    let sh = frameRect.height / scale;
+    const targetRatio = 55 / 85;
+    if (sw / sh > targetRatio) {
+      const width = sh * targetRatio;
+      sx += (sw - width) / 2;
+      sw = width;
+    } else {
+      const height = sw / targetRatio;
+      sy += (sh - height) / 2;
+      sh = height;
+    }
+    sx = Math.max(0, Math.min(video.videoWidth, sx));
+    sy = Math.max(0, Math.min(video.videoHeight, sy));
+    sw = Math.min(sw, video.videoWidth - sx);
+    sh = Math.min(sh, video.videoHeight - sy);
+    if (sw <= 0 || sh <= 0) return "";
+
+    try {
+      const canvas = document.createElement("canvas");
+      canvas.width = 550;
+      canvas.height = 850;
+      const context = canvas.getContext("2d");
+      if (!context) return "";
+      context.drawImage(video, sx, sy, sw, sh, 0, 0, canvas.width, canvas.height);
+      return canvas.toDataURL("image/jpeg", 0.92);
+    } catch (error) {
+      console.warn("ガイド枠カメラのプレビュー生成に失敗しました", error);
+      return "";
+    }
+  }
+
+  function finishSingleGuideCapture(fallbackDataUrl) {
+    const video = document.getElementById("single-guide-vid");
+    const frame = document.getElementById("single-guide-frame");
+    const preview = document.getElementById("single-guide-preview");
+    const error = document.getElementById("single-guide-error");
+    const liveControls = document.getElementById("single-guide-live-controls");
+    const previewActions = document.getElementById("single-guide-preview-actions");
+    const overlay = document.getElementById("card-auto-detect-overlay");
+    const source = preview?.getAttribute("src") || fallbackDataUrl;
+
+    stopLoop();
+    setOverlayVisible(false);
+    if (!preview || !source) {
+      if (video) {
+        video.style.display = "block";
+        video.style.opacity = "1";
+        video.style.visibility = "visible";
+        video.play().catch((playError) => {
+          console.warn("ガイド枠カメラ映像を再開できませんでした", playError);
+        });
+      }
+      if (frame) frame.style.display = "block";
+      liveControls?.classList.remove("hidden");
+      previewActions?.classList.add("hidden");
+      if (error) {
+        error.textContent = "写真を読み込めませんでした。もう一度撮影してください。";
+        error.classList.remove("hidden");
+      }
+      return;
+    }
+
+    if (!preview.getAttribute("src")) preview.src = source;
+    preview.classList.remove("hidden");
+    preview.style.cssText = [
+      "display:block",
+      "position:absolute",
+      "left:50%",
+      "top:50%",
+      "transform:translate(-50%,-50%)",
+      "width:min(260px,68vw)",
+      "aspect-ratio:55/85",
+      "height:auto",
+      "object-fit:cover",
+      "border-radius:14px",
+      "z-index:30",
+      "opacity:1",
+      "visibility:visible"
+    ].join(";");
+    if (video) {
+      video.pause();
+      video.style.display = "none";
+    }
+    if (frame) frame.style.display = "none";
+    if (overlay) overlay.style.setProperty("display", "none", "important");
+    liveControls?.classList.add("hidden");
+    previewActions?.classList.remove("hidden");
+    error?.classList.add("hidden");
+  }
+
   window.addEventListener("DOMContentLoaded", () => {
     const origOpen = window.openSingleGuideCam;
     if (typeof origOpen === "function") {
       window.openSingleGuideCam = function (...args) {
+        stopSingleGuideStream(document.getElementById("single-guide-vid"));
+        setSingleGuideLiveState();
         window.__detectedCardNormBox = null;
         window.__detectedCardCorners = null;
-        return origOpen.apply(this, args);
+        const result = origOpen.apply(this, args);
+        const finishOpen = () => {
+          setSingleGuideLiveState();
+          const video = document.getElementById("single-guide-vid");
+          if (!video) return;
+          const playResult = video.play();
+          if (playResult && typeof playResult.then === "function") {
+            playResult.then(() => startLoop()).catch((error) => {
+              const message = document.getElementById("single-guide-error");
+              if (message) {
+                message.textContent = "カメラ映像を開始できませんでした。カメラの使用を許可してください。";
+                message.classList.remove("hidden");
+              }
+              console.warn("ガイド枠カメラ映像を開始できませんでした", error);
+            });
+          } else {
+            startLoop();
+          }
+        };
+        if (result && typeof result.then === "function") {
+          return result.then((value) => {
+            finishOpen();
+            return value;
+          });
+        }
+        finishOpen();
+        return result;
       };
     }
 
@@ -1549,13 +1739,27 @@
         stopLoop();
         window.__detectedCardNormBox = null;
         window.__detectedCardCorners = null;
-        return origClose.apply(this, args);
+        try {
+          return origClose.apply(this, args);
+        } finally {
+          stopSingleGuideStream(document.getElementById("single-guide-vid"));
+          setSingleGuideLiveState();
+          const modal = document.getElementById("single-guide-modal");
+          modal?.classList.add("hidden");
+          if (modal) {
+            modal.style.removeProperty("display");
+            modal.style.removeProperty("opacity");
+            modal.style.removeProperty("visibility");
+            modal.style.removeProperty("z-index");
+          }
+        }
       };
     }
 
     const origSnap = window.snapSingleGuideCam;
     if (typeof origSnap === "function") {
       window.snapSingleGuideCam = function (...args) {
+        const fallbackDataUrl = captureGuidedFrameFallback();
         const detectionIsUsable = lastFocusScore >= FOCUS_MIN
           && lastEdgeScore >= EDGE_MIN * lastThresholdScale
           && lastConfidence >= CONF_MIN * lastThresholdScale;
@@ -1567,8 +1771,9 @@
         }
 
         if (window.__detectedCardCorners && window.__detectedCardCorners.length === 4) {
+          let result;
           try {
-            return origSnap.apply(this, args);
+            result = origSnap.apply(this, args);
           } finally {
             window.__detectedCardNormBox = null;
             window.__detectedCardCorners = null;
@@ -1576,6 +1781,14 @@
             autoCaptured = true;
             setTimeout(() => { autoCaptured = false; stableFrames = 0; cornerHistory = []; }, 900);
           }
+          if (result && typeof result.then === "function") {
+            return result.then((value) => {
+              finishSingleGuideCapture(fallbackDataUrl);
+              return value;
+            });
+          }
+          finishSingleGuideCapture(fallbackDataUrl);
+          return result;
         }
 
         const vid = document.getElementById("single-guide-vid");
@@ -1594,8 +1807,9 @@
             x: vRect.left + box.x * vRect.width,
             y: vRect.top + box.y * vRect.height
           });
+          let result;
           try {
-            return origSnap.apply(this, args);
+            result = origSnap.apply(this, args);
           } finally {
             frame.getBoundingClientRect = origGetRect;
             window.__detectedCardNormBox = null;
@@ -1603,8 +1817,57 @@
             autoCaptured = true;
             setTimeout(() => { autoCaptured = false; stableFrames = 0; cornerHistory = []; }, 900);
           }
+          if (result && typeof result.then === "function") {
+            return result.then((value) => {
+              finishSingleGuideCapture(fallbackDataUrl);
+              return value;
+            });
+          }
+          finishSingleGuideCapture(fallbackDataUrl);
+          return result;
         }
-        return origSnap.apply(this, args);
+        const result = origSnap.apply(this, args);
+        if (result && typeof result.then === "function") {
+          return result.then((value) => {
+            finishSingleGuideCapture(fallbackDataUrl);
+            return value;
+          });
+        }
+        finishSingleGuideCapture(fallbackDataUrl);
+        return result;
+      };
+    }
+
+    const origRetake = window.retakeSingleGuidePhoto;
+    if (typeof origRetake === "function") {
+      window.retakeSingleGuidePhoto = function (...args) {
+        const result = origRetake.apply(this, args);
+        const finishRetake = () => {
+          setSingleGuideLiveState();
+          const video = document.getElementById("single-guide-vid");
+          if (!video) return;
+          const playResult = video.play();
+          if (playResult && typeof playResult.then === "function") {
+            playResult.then(() => startLoop()).catch((error) => {
+              const message = document.getElementById("single-guide-error");
+              if (message) {
+                message.textContent = "カメラ映像を再開できませんでした。もう一度カメラを開いてください。";
+                message.classList.remove("hidden");
+              }
+              console.warn("撮り直し時にカメラ映像を再開できませんでした", error);
+            });
+          } else {
+            startLoop();
+          }
+        };
+        if (result && typeof result.then === "function") {
+          return result.then((value) => {
+            finishRetake();
+            return value;
+          });
+        }
+        finishRetake();
+        return result;
       };
     }
   });
