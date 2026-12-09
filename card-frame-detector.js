@@ -9,7 +9,6 @@
   let rafId = null;
   let overlayCanvas = null;
   let workCanvas = null;
-  let frameSkip = 0;
   let smoothBox = null;
   let smoothCorners = null; // 正規化 0..1 の4点 [TL,TR,BR,BL]
   let stableFrames = 0;
@@ -21,19 +20,21 @@
   let lastThresholdScale = 1;
   let cornerHistory = []; // 直近コーナー履歴（一致判定）
   let detectionStartedAt = 0;
+  let lastDetectionAt = 0;
+  let lockStartedAt = 0;
 
-  const CARD_ASPECT = 1.545;
+  const CARD_ASPECT = 85 / 55;
   const ASPECT_MIN = 1.38;
   const ASPECT_MAX = 1.72;
-  const STABLE_NEED = 9; // 安定フレームと最低保持時間を併用
+  const STABLE_NEED = 3;
+  const DETECTION_INTERVAL_MS = 170;
   const MOVE_EPS = 0.025;
-  const STABLE_MIN_MS = 750;
-  const DETECTION_TIMEOUT_MS = 950;
+  const STABLE_MIN_MS = 340;
   const FOCUS_MIN = 22; // ラプラシアン分散の下限（ぼやけ除外）
   const EDGE_MIN = 28; // 周縁エッジ平均の下限
   const CONF_MIN = 0.55;
   const ANALYZE_MAX = 400;
-  const HISTORY_NEED = 4;
+  const HISTORY_NEED = 3;
   const CORNER_AGREE = 0.022; // 正規化座標の一致許容
   const WARP_INSET = 0.008; // 切り抜き時の内側マージン（机の混入防止）
   const EMA_ALPHA = 0.28;
@@ -157,6 +158,7 @@
     const b = new Float32Array(w * h);
     const gray = new Float32Array(w * h);
     const saturation = new Float32Array(w * h);
+    const value = new Float32Array(w * h);
     const rawGray = new Float32Array(w * h);
     for (let i = 0; i < w * h; i++) {
       const p = i * 4;
@@ -181,9 +183,10 @@
         b[i] = bs / 16;
         gray[i] = 0.299 * r[i] + 0.587 * g[i] + 0.114 * b[i];
         saturation[i] = Math.max(r[i], g[i], b[i]) - Math.min(r[i], g[i], b[i]);
+        value[i] = Math.max(r[i], g[i], b[i]);
       }
     }
-    return { r, g, b, gray, saturation, rawGray };
+    return { r, g, b, gray, saturation, value, rawGray };
   }
 
   function otsuThreshold(values, x0, y0, x1, y1, w) {
@@ -797,8 +800,8 @@
     const dEThrSoft = Math.max(9, Math.min(18, 8 + bgStd * 0.85));
     const dEThrHard = Math.max(16, Math.min(32, 14 + bgStd * 1.1));
 
-    const padX = Math.round((gx1 - gx0) * 0.12);
-    const padY = Math.round((gy1 - gy0) * 0.12);
+    const padX = Math.round((gx1 - gx0) * 0.15);
+    const padY = Math.round((gy1 - gy0) * 0.15);
     const rx0 = Math.max(2, gx0 - padX);
     const ry0 = Math.max(2, gy0 - padY);
     const rx1 = Math.min(w - 3, gx1 + padX);
@@ -831,12 +834,14 @@
         const [greenX, greenY] = sobelPlane(planes.g, i);
         const [blueX, blueY] = sobelPlane(planes.b, i);
         const [saturationX, saturationY] = sobelPlane(planes.saturation, i);
+        const [valueX, valueY] = sobelPlane(planes.value, i);
         const luminanceGradient = Math.hypot(grayX, grayY);
         const colorGradient = Math.sqrt(
           redX * redX + redY * redY +
           greenX * greenX + greenY * greenY +
           blueX * blueX + blueY * blueY +
-          saturationX * saturationX + saturationY * saturationY
+          saturationX * saturationX + saturationY * saturationY +
+          valueX * valueX + valueY * valueY
         ) / 2;
         let directionX = grayX, directionY = grayY;
         let directionStrength = luminanceGradient;
@@ -855,6 +860,10 @@
         strength = Math.hypot(saturationX, saturationY);
         if (strength > directionStrength) {
           directionX = saturationX; directionY = saturationY;
+        }
+        strength = Math.hypot(valueX, valueY);
+        if (strength > directionStrength) {
+          directionX = valueX; directionY = valueY;
         }
         sobel[i] = luminanceGradient * 0.45 + colorGradient * 0.55;
         sobelX[i] = directionX;
@@ -1046,7 +1055,7 @@
     if (!geometry
       || geometry.aspect < ASPECT_MIN
       || geometry.aspect > ASPECT_MAX
-      || geometry.angles.some((angle) => Math.abs(angle - 90) > 22)
+      || geometry.angles.some((angle) => Math.abs(angle - 90) > 20)
       || geometry.parallelError > 0.36
       || geometry.parallelAngle > 22) return null;
 
@@ -1248,15 +1257,15 @@
    * ビデオ座標の4隅から真っ直ぐなトレカ画像を生成
    * cornersNorm: 正規化 [TL,TR,BR,BL]
    */
-  function warpCardFromVideo(vid, cornersNorm, brightness) {
-    const vw = vid.videoWidth || vid.width || 0;
-    const vh = vid.videoHeight || vid.height || 0;
+  function warpCardFromSource(source, cornersNorm, brightness) {
+    const vw = source.videoWidth || source.naturalWidth || source.width || 0;
+    const vh = source.videoHeight || source.naturalHeight || source.height || 0;
     if (!vw || !vh || !cornersNorm || cornersNorm.length !== 4) return null;
 
     const inset = insetCorners(cornersNorm, WARP_INSET);
     const src = inset.map((c) => ({ x: c.x * vw, y: c.y * vh }));
     const outW = 660;
-    const outH = Math.round(outW * CARD_ASPECT);
+    const outH = 1020;
     const dst = [
       { x: 0, y: 0 },
       { x: outW - 1, y: 0 },
@@ -1271,7 +1280,7 @@
     full.height = vh;
     const fctx = full.getContext("2d", { willReadFrequently: true });
     if (brightness) fctx.filter = "brightness(" + brightness + "%) contrast(104%)";
-    fctx.drawImage(vid, 0, 0);
+    fctx.drawImage(source, 0, 0, vw, vh);
     const srcData = fctx.getImageData(0, 0, vw, vh).data;
 
     const out = document.createElement("canvas");
@@ -1307,6 +1316,10 @@
     }
     octx.putImageData(outImg, 0, 0);
     return out;
+  }
+
+  function warpCardFromVideo(vid, cornersNorm, brightness) {
+    return warpCardFromSource(vid, cornersNorm, brightness);
   }
 
   function historyAgrees(corners) {
@@ -1366,7 +1379,7 @@
       : hasDetection ? "3px solid #fb7185" : "2px dashed #fbcfe8";
     if (label) {
       label.textContent = locked
-        ? "✨ トレカを認識しました！そのままキープ…"
+        ? "✨ カード認識完了！シャッターで綺麗に切り抜きます"
         : hasDetection
           ? focused && confident
             ? `あと少しキープで自動撮影… ${percent}%`
@@ -1401,7 +1414,8 @@
     smoothCorners = null;
     stableFrames = 0;
     autoCaptured = false;
-    frameSkip = 0;
+    lastDetectionAt = 0;
+    lockStartedAt = 0;
     cornerHistory = [];
     lastFocusScore = 0;
     lastEdgeScore = 0;
@@ -1424,7 +1438,6 @@
 
       if (vid.videoWidth > 0 && vid.videoHeight > 0) {
         const cv = ensureOverlay(vid);
-        frameSkip ^= 1;
         const vRect = vid.getBoundingClientRect();
         const fRect = frame.getBoundingClientRect();
         const coverMap = getCoverMap(vid, vRect, cv);
@@ -1441,7 +1454,9 @@
             h: Math.max(0, Math.min(1, y1) - Math.max(0, y0))
           };
 
-          if (frameSkip === 0) {
+          const detectionTime = performance.now();
+          if (detectionTime - lastDetectionAt >= DETECTION_INTERVAL_MS) {
+            lastDetectionAt = detectionTime;
             const detected = detectCardQuad(vid, guideNorm);
             if (detected) {
               if (!detectionStartedAt) detectionStartedAt = performance.now();
@@ -1514,13 +1529,15 @@
           const stableReady = stableFrames >= STABLE_NEED && detectionElapsed >= STABLE_MIN_MS
             && focused && confident
             && historyAgrees(smoothCorners);
-          const timeoutReady = detectionStartedAt > 0
-            && detectionElapsed >= DETECTION_TIMEOUT_MS
-            && focused
-            && confident;
+          const isLocked = stableReady;
+          if (isLocked) {
+            if (!lockStartedAt) lockStartedAt = now;
+          } else {
+            lockStartedAt = 0;
+          }
           const captureReady = autoCaptureEnabled && !autoCaptured && !!smoothCorners
-            && (stableReady || timeoutReady);
-          updateFrameFeedback(frame, captureReady ? 1 : progress, !!smoothCorners, focused, confident);
+            && lockStartedAt > 0 && now - lockStartedAt >= 550;
+          updateFrameFeedback(frame, isLocked ? 1 : progress, !!smoothCorners, focused, confident);
           if (cv) drawOverlay(cv, smoothBox, smoothCorners, progress, focused, confident, coverMap);
 
           if (captureReady) {
@@ -1551,6 +1568,8 @@
     stableFrames = 0;
     cornerHistory = [];
     detectionStartedAt = 0;
+    lastDetectionAt = 0;
+    lockStartedAt = 0;
     bestFrameCanvas = null;
     bestFrameCorners = null;
     bestFrameFocus = 0;
@@ -1584,6 +1603,9 @@
     const error = document.getElementById("single-guide-error");
     const liveControls = document.getElementById("single-guide-live-controls");
     const previewActions = document.getElementById("single-guide-preview-actions");
+    document.getElementById("single-guide-corner-overlay")?.remove();
+    ["single-guide-adjust-corners", "single-guide-recrop", "single-guide-cancel-adjustment"]
+      .forEach((id) => document.getElementById(id)?.classList.add("hidden"));
     if (modal) {
       modal.classList.remove("hidden");
       modal.style.display = "flex";
@@ -1644,6 +1666,253 @@
     setOverlayVisible(false);
   }
 
+  function showCaptureError(message) {
+    const error = document.getElementById("single-guide-error");
+    if (error) {
+      error.textContent = message;
+      error.classList.remove("hidden");
+    }
+  }
+
+  function setCroppedPreview(preview, dataUrl) {
+    preview.src = dataUrl;
+    preview.classList.remove("hidden");
+    preview.style.cssText = [
+      "display:block",
+      "position:absolute",
+      "left:50%",
+      "top:50%",
+      "transform:translate(-50%,-50%)",
+      "width:min(260px,68vw)",
+      "aspect-ratio:55/85",
+      "height:auto",
+      "object-fit:cover",
+      "border-radius:14px",
+      "z-index:30",
+      "opacity:1",
+      "visibility:visible"
+    ].join(";");
+  }
+
+  function ensureManualAdjustmentControls() {
+    const actions = document.getElementById("single-guide-preview-actions");
+    if (!actions || document.getElementById("single-guide-adjust-corners")) return;
+    const retake = actions.querySelector('[onclick*="retakeSingleGuidePhoto"]');
+    const buttonClass = retake?.className || "w-full py-3 rounded-full bg-white/15 text-white font-bold text-sm";
+    [
+      ["single-guide-adjust-corners", "✂️ 四隅を微調整"],
+      ["single-guide-recrop", "再切り抜き"],
+      ["single-guide-cancel-adjustment", "調整を戻す"]
+    ].forEach(([id, label]) => {
+      const button = document.createElement("button");
+      button.id = id;
+      button.type = "button";
+      button.className = buttonClass + " hidden";
+      button.textContent = label;
+      actions.appendChild(button);
+    });
+
+    document.getElementById("single-guide-adjust-corners").addEventListener("click", enterCornerAdjustment);
+    document.getElementById("single-guide-recrop").addEventListener("click", applyCornerAdjustment);
+    document.getElementById("single-guide-cancel-adjustment").addEventListener("click", cancelCornerAdjustment);
+  }
+
+  function getPreviewImageBounds(stage, imageWidth, imageHeight) {
+    const rect = stage.getBoundingClientRect();
+    const scale = Math.min(rect.width / imageWidth, rect.height / imageHeight);
+    const width = imageWidth * scale;
+    const height = imageHeight * scale;
+    return {
+      left: (rect.width - width) / 2,
+      top: (rect.height - height) / 2,
+      width,
+      height
+    };
+  }
+
+  function updateCornerHandles(overlay, stage, corners, imageWidth, imageHeight) {
+    const bounds = getPreviewImageBounds(stage, imageWidth, imageHeight);
+    const points = [];
+    corners.forEach((point, index) => {
+      const handle = overlay.querySelector(`[data-corner-handle="${index}"]`);
+      const x = bounds.left + point.x * bounds.width;
+      const y = bounds.top + point.y * bounds.height;
+      points.push(`${x},${y}`);
+      if (handle) {
+        handle.style.left = `${x}px`;
+        handle.style.top = `${y}px`;
+      }
+    });
+    overlay.querySelector("[data-corner-outline] polygon")?.setAttribute("points", points.join(" "));
+  }
+
+  function enterCornerAdjustment() {
+    const stage = document.getElementById("single-guide-stage");
+    const preview = document.getElementById("single-guide-preview");
+    const raw = window.__singleGuideRawCapture;
+    const corners = window.__singleGuideCaptureCornersNorm;
+    if (!stage || !preview || !raw?.dataUrl || !isUsableQuad(corners)) {
+      showCaptureError("四隅を調整できません。もう一度撮影してください。");
+      return;
+    }
+    window.__singleGuideAdjustmentActive = true;
+    preview.src = raw.dataUrl;
+    preview.style.cssText = "display:block;position:absolute;inset:0;width:100%;height:100%;object-fit:contain;border-radius:0;z-index:30;opacity:1;visibility:visible;";
+    let overlay = document.getElementById("single-guide-corner-overlay");
+    if (!overlay) {
+      overlay = document.createElement("div");
+      overlay.id = "single-guide-corner-overlay";
+      overlay.style.cssText = "position:absolute;inset:0;z-index:40;pointer-events:none;touch-action:none;";
+      const svg = document.createElementNS("http://www.w3.org/2000/svg", "svg");
+      svg.dataset.cornerOutline = "true";
+      svg.setAttribute("width", "100%");
+      svg.setAttribute("height", "100%");
+      svg.style.cssText = "position:absolute;inset:0;overflow:visible;pointer-events:none;";
+      const outline = document.createElementNS("http://www.w3.org/2000/svg", "polygon");
+      outline.setAttribute("fill", "rgba(16,185,129,0.12)");
+      outline.setAttribute("stroke", "#10B981");
+      outline.setAttribute("stroke-width", "3");
+      outline.setAttribute("stroke-dasharray", "7 5");
+      svg.appendChild(outline);
+      overlay.appendChild(svg);
+      stage.appendChild(overlay);
+      for (let index = 0; index < 4; index++) {
+        const handle = document.createElement("button");
+        handle.type = "button";
+        handle.dataset.cornerHandle = String(index);
+        handle.setAttribute("aria-label", `カードの${["左上", "右上", "右下", "左下"][index]}の角を調整`);
+        handle.style.cssText = "position:absolute;width:30px;height:30px;margin:-15px 0 0 -15px;border:3px solid white;border-radius:50%;background:#10B981;box-shadow:0 1px 8px #000;pointer-events:auto;touch-action:none;";
+        handle.addEventListener("pointerdown", (event) => {
+          event.preventDefault();
+          handle.setPointerCapture(event.pointerId);
+        });
+        handle.addEventListener("pointermove", (event) => {
+          if (!handle.hasPointerCapture(event.pointerId)) return;
+          const currentCorners = window.__singleGuideCaptureCornersNorm;
+          const bounds = getPreviewImageBounds(stage, raw.width, raw.height);
+          const stageRect = stage.getBoundingClientRect();
+          const next = {
+            x: Math.max(0, Math.min(1, (event.clientX - stageRect.left - bounds.left) / bounds.width)),
+            y: Math.max(0, Math.min(1, (event.clientY - stageRect.top - bounds.top) / bounds.height))
+          };
+          const epsilon = 0.008;
+          if (index === 0) {
+            next.x = Math.min(next.x, currentCorners[1].x - epsilon);
+            next.y = Math.min(next.y, currentCorners[3].y - epsilon);
+          } else if (index === 1) {
+            next.x = Math.max(next.x, currentCorners[0].x + epsilon);
+            next.y = Math.min(next.y, currentCorners[2].y - epsilon);
+          } else if (index === 2) {
+            next.x = Math.max(next.x, currentCorners[3].x + epsilon);
+            next.y = Math.max(next.y, currentCorners[1].y + epsilon);
+          } else {
+            next.x = Math.min(next.x, currentCorners[2].x - epsilon);
+            next.y = Math.max(next.y, currentCorners[0].y + epsilon);
+          }
+          currentCorners[index] = next;
+          updateCornerHandles(overlay, stage, currentCorners, raw.width, raw.height);
+        });
+        overlay.appendChild(handle);
+      }
+    }
+    updateCornerHandles(overlay, stage, corners, raw.width, raw.height);
+    document.getElementById("single-guide-adjust-corners")?.classList.add("hidden");
+    document.getElementById("single-guide-recrop")?.classList.remove("hidden");
+    document.getElementById("single-guide-cancel-adjustment")?.classList.remove("hidden");
+    showCaptureError("四隅の丸いハンドルをドラッグしてカードの角に合わせてください。");
+  }
+
+  async function applyCornerAdjustment() {
+    const raw = window.__singleGuideRawCapture;
+    const preview = document.getElementById("single-guide-preview");
+    const corners = window.__singleGuideCaptureCornersNorm;
+    if (!raw?.dataUrl || !preview || !isUsableQuad(corners)) {
+      showCaptureError("カードの四隅を確認してください。");
+      return;
+    }
+    try {
+      const source = await loadCaptureImage(raw.dataUrl);
+      const canvas = warpCardFromSource(source, corners, 100);
+      if (!canvas) throw new Error("カードを切り抜けませんでした。四隅を調整してください。");
+      const dataUrl = canvas.toDataURL("image/jpeg", 0.92);
+      window.__singleGuideWarpDataUrl = dataUrl;
+      window.__singleGuideAdjustmentActive = false;
+      document.getElementById("single-guide-corner-overlay")?.remove();
+      setCroppedPreview(preview, dataUrl);
+      document.getElementById("single-guide-recrop")?.classList.add("hidden");
+      document.getElementById("single-guide-cancel-adjustment")?.classList.add("hidden");
+      document.getElementById("single-guide-adjust-corners")?.classList.remove("hidden");
+      document.getElementById("single-guide-error")?.classList.add("hidden");
+    } catch (error) {
+      console.error("カードの再切り抜きに失敗しました", error);
+      showCaptureError(error.message || "カードを再切り抜きできませんでした。");
+    }
+  }
+
+  function cancelCornerAdjustment() {
+    const preview = document.getElementById("single-guide-preview");
+    const dataUrl = window.__singleGuideWarpDataUrl;
+    if (preview && dataUrl) setCroppedPreview(preview, dataUrl);
+    window.__singleGuideAdjustmentActive = false;
+    document.getElementById("single-guide-corner-overlay")?.remove();
+    document.getElementById("single-guide-recrop")?.classList.add("hidden");
+    document.getElementById("single-guide-cancel-adjustment")?.classList.add("hidden");
+    document.getElementById("single-guide-adjust-corners")?.classList.remove("hidden");
+    document.getElementById("single-guide-error")?.classList.add("hidden");
+  }
+
+  function dataUrlToFile(dataUrl) {
+    const [header, encoded] = dataUrl.split(",");
+    const mime = header.match(/data:([^;]+)/)?.[1] || "image/jpeg";
+    const bytes = atob(encoded);
+    const buffer = new Uint8Array(bytes.length);
+    for (let index = 0; index < bytes.length; index++) buffer[index] = bytes.charCodeAt(index);
+    return new File([buffer], `photocard-${Date.now()}.jpg`, { type: mime });
+  }
+
+  function findSingleGuideOptions(args) {
+    const options = args.find((value) => value && typeof value === "object"
+      && (typeof value.onComplete === "function" || value.inputId || value.mode)) || {};
+    return { ...options, mode: options.mode || (typeof args[0] === "string" ? args[0] : "") };
+  }
+
+  async function deliverCapturedPhoto(options, dataUrl) {
+    const file = dataUrlToFile(dataUrl);
+    if (typeof options.onComplete === "function") {
+      await options.onComplete(file);
+      return true;
+    }
+
+    if (options.inputId) {
+      const input = document.getElementById(options.inputId);
+      if (!input || input.type !== "file" || typeof DataTransfer === "undefined") return false;
+      const transfer = new DataTransfer();
+      Array.from(input.files || []).forEach((existing) => transfer.items.add(existing));
+      transfer.items.add(file);
+      input.files = transfer.files;
+      input.dispatchEvent(new Event("change", { bubbles: true }));
+      return true;
+    }
+
+    if (options.mode === "post" && typeof window.addPostPhotos === "function"
+      && typeof DataTransfer !== "undefined") {
+      const input = document.createElement("input");
+      input.type = "file";
+      input.hidden = true;
+      const transfer = new DataTransfer();
+      transfer.items.add(file);
+      input.files = transfer.files;
+      document.body.appendChild(input);
+      try {
+        await window.addPostPhotos(input);
+      } finally {
+        input.remove();
+      }
+      return true;
+    }
+    return false;
+  }
+
   function captureGuidedFrameFallback() {
     const video = document.getElementById("single-guide-vid");
     const frame = document.getElementById("single-guide-frame");
@@ -1689,6 +1958,83 @@
     }
   }
 
+  function getGuideCornersNorm(video) {
+    const frame = document.getElementById("single-guide-frame");
+    if (!video || !frame || !video.videoWidth || !video.videoHeight) return null;
+    const videoRect = video.getBoundingClientRect();
+    const frameRect = frame.getBoundingClientRect();
+    if (!videoRect.width || !videoRect.height || !frameRect.width || !frameRect.height) return null;
+    const coverMap = getCoverMap(video, videoRect, video);
+    let left = (frameRect.left - videoRect.left - coverMap.cropX) / coverMap.width;
+    let top = (frameRect.top - videoRect.top - coverMap.cropY) / coverMap.height;
+    let right = (frameRect.right - videoRect.left - coverMap.cropX) / coverMap.width;
+    let bottom = (frameRect.bottom - videoRect.top - coverMap.cropY) / coverMap.height;
+    let width = right - left;
+    let height = bottom - top;
+    const targetRatio = 55 / 85;
+    if (width / height > targetRatio) {
+      const croppedWidth = height * targetRatio;
+      left += (width - croppedWidth) / 2;
+      width = croppedWidth;
+    } else {
+      const croppedHeight = width / targetRatio;
+      top += (height - croppedHeight) / 2;
+      height = croppedHeight;
+    }
+    left = Math.max(0, left);
+    top = Math.max(0, top);
+    right = Math.min(1, left + width);
+    bottom = Math.min(1, top + height);
+    return [
+      { x: left, y: top },
+      { x: right, y: top },
+      { x: right, y: bottom },
+      { x: left, y: bottom }
+    ];
+  }
+
+  function captureRawFrame(source) {
+    const width = source?.videoWidth || source?.naturalWidth || source?.width || 0;
+    const height = source?.videoHeight || source?.naturalHeight || source?.height || 0;
+    if (!width || !height) return null;
+    const scale = Math.min(1, 1600 / Math.max(width, height));
+    const canvas = document.createElement("canvas");
+    canvas.width = Math.max(1, Math.round(width * scale));
+    canvas.height = Math.max(1, Math.round(height * scale));
+    const context = canvas.getContext("2d");
+    if (!context) return null;
+    context.drawImage(source, 0, 0, canvas.width, canvas.height);
+    return {
+      dataUrl: canvas.toDataURL("image/jpeg", 0.94),
+      width: canvas.width,
+      height: canvas.height
+    };
+  }
+
+  function isUsableQuad(corners) {
+    if (!Array.isArray(corners) || corners.length !== 4
+      || corners.some((point) => !Number.isFinite(point.x) || !Number.isFinite(point.y))) return false;
+    const side = (a, b) => Math.hypot(b.x - a.x, b.y - a.y);
+    const width = (side(corners[0], corners[1]) + side(corners[3], corners[2])) / 2;
+    const height = (side(corners[0], corners[3]) + side(corners[1], corners[2])) / 2;
+    const area = Math.abs(corners.reduce((sum, point, index) => {
+      const next = corners[(index + 1) % corners.length];
+      return sum + point.x * next.y - next.x * point.y;
+    }, 0)) / 2;
+    const ratio = height / Math.max(width, 0.0001);
+    return area > 0.003 && ratio >= 1.25 && ratio <= 1.9
+      && corners.every((point) => point.x >= 0 && point.x <= 1 && point.y >= 0 && point.y <= 1);
+  }
+
+  function loadCaptureImage(dataUrl) {
+    return new Promise((resolve, reject) => {
+      const image = new Image();
+      image.onload = () => resolve(image);
+      image.onerror = () => reject(new Error("撮影画像を読み込めませんでした。"));
+      image.src = dataUrl;
+    });
+  }
+
   function waitForSingleGuideVideoFrame(video, timeoutMs = 1500) {
     if (video.videoWidth > 0 && video.videoHeight > 0 && video.readyState >= 2) {
       return Promise.resolve(true);
@@ -1730,7 +2076,9 @@
     const liveControls = document.getElementById("single-guide-live-controls");
     const previewActions = document.getElementById("single-guide-preview-actions");
     const overlay = document.getElementById("card-auto-detect-overlay");
-    const source = preview?.getAttribute("src") || fallbackDataUrl;
+    const source = window.__singleGuideWarpDataUrl
+      || preview?.getAttribute("src")
+      || fallbackDataUrl;
 
     stopLoop();
     setOverlayVisible(false);
@@ -1753,23 +2101,7 @@
       return;
     }
 
-    if (!preview.getAttribute("src")) preview.src = source;
-    preview.classList.remove("hidden");
-    preview.style.cssText = [
-      "display:block",
-      "position:absolute",
-      "left:50%",
-      "top:50%",
-      "transform:translate(-50%,-50%)",
-      "width:min(260px,68vw)",
-      "aspect-ratio:55/85",
-      "height:auto",
-      "object-fit:cover",
-      "border-radius:14px",
-      "z-index:30",
-      "opacity:1",
-      "visibility:visible"
-    ].join(";");
+    setCroppedPreview(preview, source);
     if (video) {
       video.pause();
       video.style.display = "none";
@@ -1778,15 +2110,52 @@
     if (overlay) overlay.style.setProperty("display", "none", "important");
     liveControls?.classList.add("hidden");
     previewActions?.classList.remove("hidden");
+    ensureManualAdjustmentControls();
+    document.getElementById("single-guide-adjust-corners")?.classList.toggle(
+      "hidden",
+      !window.__singleGuideRawCapture?.dataUrl || !isUsableQuad(window.__singleGuideCaptureCornersNorm)
+    );
     error?.classList.add("hidden");
   }
 
   window.addEventListener("DOMContentLoaded", () => {
+    ensureManualAdjustmentControls();
+
+    const origUse = window.useSingleGuidePhoto;
+    if (typeof origUse === "function") {
+      window.useSingleGuidePhoto = function (...args) {
+        if (window.__singleGuideAdjustmentActive) {
+          showCaptureError("再切り抜きを押すか、調整を戻してから写真を使ってください。");
+          return undefined;
+        }
+        const dataUrl = window.__singleGuideWarpDataUrl;
+        const options = findSingleGuideOptions(window.__singleGuideOpenArgs || args);
+        if (!dataUrl || (!options.inputId && typeof options.onComplete !== "function"
+          && options.mode !== "post")) {
+          return origUse.apply(this, args);
+        }
+        return deliverCapturedPhoto(options, dataUrl).then((delivered) => {
+          if (!delivered) throw new Error("撮影画像の追加先を確認できませんでした。");
+          if (typeof window.closeSingleGuideCam === "function") window.closeSingleGuideCam();
+          return undefined;
+        }).catch((error) => {
+          console.error("撮影したカード画像をフォームへ追加できませんでした", error);
+          showCaptureError(error.message || "写真をフォームに追加できませんでした。");
+          return undefined;
+        });
+      };
+    }
+
     const origOpen = window.openSingleGuideCam;
     if (typeof origOpen === "function") {
       window.openSingleGuideCam = function (...args) {
         stopLoop();
         stopSingleGuideStream(document.getElementById("single-guide-vid"));
+        window.__singleGuideOpenArgs = args;
+        window.__singleGuideRawCapture = null;
+        window.__singleGuideCaptureCornersNorm = null;
+        window.__singleGuideWarpDataUrl = "";
+        window.__singleGuideAdjustmentActive = false;
         normalizeGuideFrameOverlay();
         setSingleGuideLiveState();
         window.__detectedCardNormBox = null;
@@ -1841,6 +2210,11 @@
             modal.style.removeProperty("visibility");
             modal.style.removeProperty("z-index");
           }
+          window.__singleGuideOpenArgs = null;
+          window.__singleGuideRawCapture = null;
+          window.__singleGuideCaptureCornersNorm = null;
+          window.__singleGuideWarpDataUrl = "";
+          window.__singleGuideAdjustmentActive = false;
         }
       };
     }
@@ -1848,8 +2222,35 @@
     const origSnap = window.snapSingleGuideCam;
     if (typeof origSnap === "function") {
       window.snapSingleGuideCam = function (...args) {
-        const performSnap = () => {
-        const fallbackDataUrl = captureGuidedFrameFallback();
+        const performSnap = async () => {
+        const video = document.getElementById("single-guide-vid");
+        const captureSource = window.__autoCaptureFrame || video;
+        const detectedCorners = window.__autoCaptureFrame && bestFrameCorners
+          ? bestFrameCorners
+          : (window.__detectedCardCorners || smoothCorners);
+        const captureCorners = isUsableQuad(detectedCorners)
+          ? detectedCorners.map((point) => ({ ...point }))
+          : getGuideCornersNorm(video);
+        let rawCapture = null;
+        let perspectiveCapture = null;
+        try {
+          rawCapture = captureRawFrame(captureSource);
+          if (rawCapture && isUsableQuad(captureCorners)) {
+            const image = await loadCaptureImage(rawCapture.dataUrl);
+            const brightness = Number(document.getElementById("single-cam-bright")?.value || 100);
+            perspectiveCapture = warpCardFromSource(image, captureCorners, brightness);
+          }
+        } catch (error) {
+          console.warn("撮影フレームの透視補正に失敗しました", error);
+        }
+        window.__singleGuideRawCapture = rawCapture;
+        window.__singleGuideCaptureCornersNorm = isUsableQuad(captureCorners)
+          ? captureCorners.map((point) => ({ ...point }))
+          : null;
+        window.__singleGuideWarpDataUrl = perspectiveCapture
+          ? perspectiveCapture.toDataURL("image/jpeg", 0.92)
+          : captureGuidedFrameFallback();
+        const fallbackDataUrl = window.__singleGuideWarpDataUrl;
         const detectionIsUsable = lastFocusScore >= FOCUS_MIN
           && lastEdgeScore >= EDGE_MIN * lastThresholdScale
           && lastConfidence >= CONF_MIN * lastThresholdScale;
@@ -1945,6 +2346,10 @@
     const origRetake = window.retakeSingleGuidePhoto;
     if (typeof origRetake === "function") {
       window.retakeSingleGuidePhoto = function (...args) {
+        window.__singleGuideRawCapture = null;
+        window.__singleGuideCaptureCornersNorm = null;
+        window.__singleGuideWarpDataUrl = "";
+        window.__singleGuideAdjustmentActive = false;
         const result = origRetake.apply(this, args);
         const finishRetake = () => {
           setSingleGuideLiveState();
