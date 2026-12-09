@@ -2745,6 +2745,7 @@ html.kp-ptr-pulling body {
       <button onclick="switchAdminTab('cards')" id="admin-tab-cards" class="px-3 py-2 border-b-2 border-transparent text-gray-500 whitespace-nowrap hover:text-purple-600 transition">🃏 トレカ・アルバム写真</button>
       <button onclick="switchAdminTab('logs')" id="admin-tab-logs" class="px-3 py-2 border-b-2 border-transparent text-gray-500 whitespace-nowrap hover:text-purple-600 transition">📝 操作ログ</button>
       <button onclick="switchAdminTab('rewards')" id="admin-tab-rewards" class="px-3 py-2 border-b-2 border-transparent text-gray-500 whitespace-nowrap hover:text-purple-600 transition">🎁 ポイント・プレゼント企画</button>
+      <button onclick="switchAdminTab('group-themes')" id="admin-tab-group-themes" class="px-3 py-2 border-b-2 border-transparent text-gray-500 whitespace-nowrap hover:text-purple-600 transition">🎨 Myトレカ背景色</button>
     </div>
 
     <div id="admin-rewards-panel" class="hidden liquid-glass rounded-2xl p-4 space-y-4">
@@ -2772,6 +2773,17 @@ html.kp-ptr-pulling body {
       </form>
       <div class="border-t border-purple-100 pt-3">
         <h3 class="font-bold text-sm mb-2">開催中企画の当選確定・終了</h3><div id="admin-present-list" class="space-y-2 text-xs"></div>
+      </div>
+    </div>
+    <div id="admin-group-card-themes-panel" class="hidden liquid-glass rounded-2xl p-4 space-y-4">
+      <div>
+        <h3 class="font-bold text-sm">Myトレカ背景色設定（グループ別）</h3>
+        <p class="mt-1 text-[11px] text-gray-600">設定した背景は、Myトレカの該当グループを表示したユーザーに反映されます。未設定は従来の背景です。</p>
+      </div>
+      <div id="admin-group-card-themes-list" class="grid gap-3"></div>
+      <div class="flex flex-wrap items-center gap-3">
+        <button id="admin-group-card-themes-save" type="button" onclick="window.saveAdminGroupCardThemes()" class="rounded-full bg-purple-600 px-5 py-2.5 text-xs font-bold text-white disabled:opacity-50">すべての設定を保存</button>
+        <p id="admin-group-card-themes-status" class="text-[11px] text-gray-600" role="status" aria-live="polite"></p>
       </div>
     </div>
     <div id="admin-controls" class="hidden"></div>

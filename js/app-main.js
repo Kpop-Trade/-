@@ -3515,10 +3515,235 @@ window.triggerHeartPop = function(button) {
       if (typeof window.switchTab === "function") window.switchTab("home");
     };
 
+    const GROUP_CARD_THEME_CACHE_KEY = "mybias-group-card-themes-v1";
+    let groupCardThemesCache = null;
+    let groupCardThemesCacheAt = 0;
+    let groupCardThemesLoadPromise = null;
+    let adminGroupCardThemeDraft = null;
+    function normalizeGroupCardThemes(value) {
+      if (!value || typeof value !== "object" || Array.isArray(value)) return {};
+      const themes = {};
+      Object.entries(value).forEach(([rawGroup, rawTheme]) => {
+        const group = String(window.normalizeKpopGroup?.(rawGroup) || rawGroup || "").trim();
+        if (!group || !rawTheme || typeof rawTheme !== "object") return;
+        const type = rawTheme.type === "solid" || rawTheme.type === "gradient" ? rawTheme.type : "";
+        const color = /^#[0-9a-f]{6}$/i.test(String(rawTheme.color || "")) ? rawTheme.color.toUpperCase() : "";
+        const color2 = /^#[0-9a-f]{6}$/i.test(String(rawTheme.color2 || "")) ? rawTheme.color2.toUpperCase() : "";
+        if (type === "solid" && color) themes[group] = { type, color };
+        if (type === "gradient" && color && color2) themes[group] = { type, color, color2 };
+      });
+      return themes;
+    }
+    async function loadGroupCardThemes(force = false) {
+      const now = Date.now();
+      if (!force && groupCardThemesCache && now - groupCardThemesCacheAt < 300_000) return groupCardThemesCache;
+      if (groupCardThemesLoadPromise) return groupCardThemesLoadPromise;
+      groupCardThemesLoadPromise = (async () => {
+        let localThemes = null;
+        try {
+          const cached = JSON.parse(localStorage.getItem(GROUP_CARD_THEME_CACHE_KEY) || "null");
+          if (cached && now - Number(cached.savedAt || 0) < 300_000) {
+            localThemes = normalizeGroupCardThemes(cached.themes);
+            if (!force) {
+              groupCardThemesCache = localThemes;
+              groupCardThemesCacheAt = Number(cached.savedAt) || now;
+              return localThemes;
+            }
+          }
+        } catch (error) {
+          console.warn("Group card theme cache could not be read:", error);
+        }
+        try {
+          const snapshot = await getDoc(doc(db, "settings", "groupCardThemes"));
+          const themes = normalizeGroupCardThemes(snapshot.exists() ? snapshot.data().themes : {});
+          groupCardThemesCache = themes;
+          groupCardThemesCacheAt = Date.now();
+          try { localStorage.setItem(GROUP_CARD_THEME_CACHE_KEY, JSON.stringify({ themes, savedAt: groupCardThemesCacheAt })); }
+          catch (error) { console.warn("Group card theme cache could not be saved:", error); }
+          return themes;
+        } catch (error) {
+          if (localThemes) {
+            groupCardThemesCache = localThemes;
+            groupCardThemesCacheAt = now;
+            console.warn("Using cached group card themes after Firestore read failure:", error?.code || error);
+            return localThemes;
+          }
+          throw error;
+        }
+      })();
+      try {
+        return await groupCardThemesLoadPromise;
+      } finally {
+        groupCardThemesLoadPromise = null;
+      }
+    }
+    function registeredKpopGroups() {
+      const source = window.getKpopGroupChoices?.() || window.KPOP_GROUPS || ["ILLIT"];
+      const groups = [...new Set((Array.isArray(source) ? source : [])
+        .map((group) => String(window.normalizeKpopGroup?.(group) || group || "").trim())
+        .filter(Boolean))];
+      return groups.length ? groups : ["ILLIT"];
+    }
+    function groupCardThemeCss(theme) {
+      if (theme?.type === "solid" && theme.color) return theme.color;
+      if (theme?.type === "gradient" && theme.color && theme.color2) {
+        return `linear-gradient(135deg, ${theme.color}, ${theme.color2})`;
+      }
+      return "";
+    }
+    function readableTextForColor(hex) {
+      const channels = String(hex || "#FFFFFF").match(/[0-9a-f]{2}/ig) || ["FF", "FF", "FF"];
+      const [r, g, b] = channels.slice(0, 3).map((part) => {
+        const value = parseInt(part, 16) / 255;
+        return value <= 0.03928 ? value / 12.92 : ((value + 0.055) / 1.055) ** 2.4;
+      });
+      return 0.2126 * r + 0.7152 * g + 0.0722 * b > 0.45 ? "#172033" : "#FFFFFF";
+    }
+    async function applyMyCardsGroupTheme(group) {
+      const host = document.getElementById("mycards-own-panel");
+      if (!host) return;
+      const selectedGroup = String(window.normalizeKpopGroup?.(group) || group || myCardsGroup || "");
+      try {
+        const themes = await loadGroupCardThemes();
+        if (selectedGroup !== String(window.normalizeKpopGroup?.(myCardsGroup) || myCardsGroup || "")) return;
+        const theme = themes[selectedGroup];
+        const background = groupCardThemeCss(theme);
+        if (!background) {
+          host.style.removeProperty("background");
+          host.style.removeProperty("color");
+          host.style.removeProperty("padding");
+          host.style.removeProperty("border-radius");
+          host.querySelectorAll(".binder-sheet").forEach((sheet) => {
+            sheet.style.removeProperty("background");
+            sheet.style.removeProperty("backdrop-filter");
+            sheet.style.removeProperty("color");
+            sheet.style.removeProperty("border-color");
+          });
+          return;
+        }
+        const foreground = readableTextForColor(theme.type === "gradient" ? theme.color2 : theme.color);
+        host.style.background = background;
+        host.style.color = foreground;
+        host.style.padding = "12px";
+        host.style.borderRadius = "20px";
+        host.querySelectorAll(".binder-sheet").forEach((sheet) => {
+          sheet.style.background = "rgba(255,255,255,.78)";
+          sheet.style.backdropFilter = "blur(12px)";
+          sheet.style.color = "#172033";
+          sheet.style.borderColor = "rgba(255,255,255,.8)";
+        });
+      } catch (error) {
+        console.error("Myトレカ背景設定を読み込めませんでした:", error);
+      }
+    }
+    window.renderAdminGroupCardThemes = async function() {
+      if (!isAdmin()) return;
+      const panel = document.getElementById("admin-group-card-themes-panel");
+      const list = document.getElementById("admin-group-card-themes-list");
+      const status = document.getElementById("admin-group-card-themes-status");
+      if (!panel || !list) return;
+      const saveButton = document.getElementById("admin-group-card-themes-save");
+      if (saveButton) saveButton.disabled = true;
+      if (status) status.textContent = "背景設定を読み込み中...";
+      try {
+        adminGroupCardThemeDraft = { ...(await loadGroupCardThemes()) };
+        list.innerHTML = registeredKpopGroups().map((group) => {
+          const theme = adminGroupCardThemeDraft[group] || {};
+          const type = theme.type || "none";
+          const color = theme.color || "#F3F4F6";
+          const color2 = theme.color2 || "#E9D5FF";
+          const preview = groupCardThemeCss(theme) || "#F3F4F6";
+          return `<article data-group-theme-row data-group="${escapeHtml(group)}" class="grid gap-3 rounded-xl border border-gray-200 bg-white/70 p-3 sm:grid-cols-[minmax(0,1fr)_auto_auto] sm:items-center">
+            <div class="min-w-0"><h4 class="truncate text-sm font-bold text-gray-800">${escapeHtml(group)}</h4><div data-group-theme-preview class="mt-2 h-10 rounded-lg border border-black/10" style="background:${preview}"></div></div>
+            <label class="grid gap-1 text-[11px] font-bold text-gray-600">背景タイプ<select data-theme-type class="rounded-lg border border-gray-200 p-2 text-xs"><option value="none"${type === "none" ? " selected" : ""}>デフォルト</option><option value="solid"${type === "solid" ? " selected" : ""}>単色</option><option value="gradient"${type === "gradient" ? " selected" : ""}>グラデーション</option></select></label>
+            <div class="flex flex-wrap gap-3"><label class="grid gap-1 text-[11px] font-bold text-gray-600">メイン<input data-theme-color type="color" value="${color}" class="h-9 w-14 rounded border border-gray-200"></label><label class="grid gap-1 text-[11px] font-bold text-gray-600">サブ<input data-theme-color2 type="color" value="${color2}" class="h-9 w-14 rounded border border-gray-200"></label><button type="button" data-theme-reset class="self-end rounded-full border border-gray-300 px-3 py-2 text-[11px] font-bold text-gray-700">デフォルトに戻す</button></div>
+          </article>`;
+        }).join("");
+        if (!list.dataset.handlersBound) {
+          list.dataset.handlersBound = "1";
+          list.addEventListener("input", (event) => {
+            const row = event.target.closest("[data-group-theme-row]");
+            if (row) updateGroupCardThemePreview(row);
+          });
+          list.addEventListener("change", (event) => {
+            const row = event.target.closest("[data-group-theme-row]");
+            if (row) updateGroupCardThemePreview(row);
+          });
+          list.addEventListener("click", (event) => {
+            const reset = event.target.closest("[data-theme-reset]");
+            const row = reset?.closest("[data-group-theme-row]");
+            if (!row) return;
+            row.querySelector("[data-theme-type]").value = "none";
+            updateGroupCardThemePreview(row);
+          });
+        }
+        if (status) status.textContent = "グループごとに設定できます。変更後は下のボタンでまとめて保存してください。";
+      } catch (error) {
+        console.error("Admin group card themes load failed:", error);
+        if (status) status.textContent = "設定を読み込めませんでした: " + (error?.code || error?.message || "不明なエラー");
+      }
+    };
+    function updateGroupCardThemePreview(row) {
+      const type = row.querySelector("[data-theme-type]")?.value;
+      const color = row.querySelector("[data-theme-color]")?.value || "#F3F4F6";
+      const color2 = row.querySelector("[data-theme-color2]")?.value || "#E9D5FF";
+      const preview = row.querySelector("[data-group-theme-preview]");
+      if (!preview) return;
+      preview.style.background = type === "solid" ? color : type === "gradient"
+        ? `linear-gradient(135deg, ${color}, ${color2})`
+        : "#F3F4F6";
+    }
+    window.saveAdminGroupCardThemes = async function() {
+      if (!isAdmin()) return;
+      const list = document.getElementById("admin-group-card-themes-list");
+      const status = document.getElementById("admin-group-card-themes-status");
+      if (!list) return;
+      if (!list.querySelector("[data-group-theme-row]")) {
+        if (status) status.textContent = "保存するグループ設定がありません";
+        return;
+      }
+      const themes = { ...(adminGroupCardThemeDraft || {}) };
+      for (const row of list.querySelectorAll("[data-group-theme-row]")) {
+        const group = String(row.dataset.group || "").trim();
+        const type = row.querySelector("[data-theme-type]")?.value;
+        const color = row.querySelector("[data-theme-color]")?.value || "";
+        const color2 = row.querySelector("[data-theme-color2]")?.value || "";
+        if (!group) continue;
+        if (type === "none") {
+          delete themes[group];
+          continue;
+        }
+        if (!/^#[0-9a-f]{6}$/i.test(color) || (type === "gradient" && !/^#[0-9a-f]{6}$/i.test(color2))) {
+          if (status) status.textContent = `${group} の色設定が正しくありません`;
+          return;
+        }
+        themes[group] = type === "solid" ? { type, color: color.toUpperCase() } : {
+          type, color: color.toUpperCase(), color2: color2.toUpperCase()
+        };
+      }
+      const button = document.getElementById("admin-group-card-themes-save");
+      if (button) button.disabled = true;
+      try {
+        await setDoc(doc(db, "settings", "groupCardThemes"), { themes, updatedAt: serverTimestamp() }, { merge: true });
+        groupCardThemesCache = normalizeGroupCardThemes(themes);
+        groupCardThemesCacheAt = Date.now();
+        adminGroupCardThemeDraft = { ...groupCardThemesCache };
+        try { localStorage.setItem(GROUP_CARD_THEME_CACHE_KEY, JSON.stringify({ themes: groupCardThemesCache, savedAt: groupCardThemesCacheAt })); }
+        catch (error) { console.warn("Group card theme cache could not be saved:", error); }
+        if (status) status.textContent = "背景設定を保存しました";
+        await applyMyCardsGroupTheme(myCardsGroup);
+      } catch (error) {
+        console.error("Admin group card themes save failed:", error);
+        if (status) status.textContent = "保存に失敗しました: " + (error?.code || error?.message || "不明なエラー");
+      } finally {
+        if (button) button.disabled = false;
+      }
+    };
+
     window.switchAdminTab = function(tab) {
       adminTab = tab;
       adminSearchQuery = "";
-      const tabs = ["reports", "inquiries", "support", "users", "posts", "trades", "stats", "likes", "broadcast", "cards", "logs", "autogo", "rewards"];
+      const tabs = ["reports", "inquiries", "support", "users", "posts", "trades", "stats", "likes", "broadcast", "cards", "logs", "autogo", "rewards", "group-themes"];
       tabs.forEach((k) => {
         const el = document.getElementById("admin-tab-" + k);
         if (el) {
@@ -3534,9 +3759,11 @@ window.triggerHeartPop = function(button) {
 
       const controls = document.getElementById("admin-controls");
       const rewardsPanel = document.getElementById("admin-rewards-panel");
+      const groupThemesPanel = document.getElementById("admin-group-card-themes-panel");
       const adminContent = document.getElementById("admin-content");
       rewardsPanel.classList.toggle("hidden", tab !== "rewards");
-      adminContent.classList.toggle("hidden", tab === "rewards");
+      groupThemesPanel?.classList.toggle("hidden", tab !== "group-themes");
+      adminContent.classList.toggle("hidden", tab === "rewards" || tab === "group-themes");
       if (tab === "users" || tab === "posts" || tab === "trades") {
         controls.innerHTML = `<input type="text" placeholder="名前, UID, またはキーワードで検索..." oninput="adminSearch(this.value)" class="liquid-glass-input w-full rounded-xl p-2.5 text-xs text-gray-800">`;
         controls.classList.remove("hidden");
@@ -3551,6 +3778,10 @@ window.triggerHeartPop = function(button) {
 
       if (tab === "rewards") {
         window.renderAdminRewards();
+        return;
+      }
+      if (tab === "group-themes") {
+        window.renderAdminGroupCardThemes();
         return;
       }
       loadAdminData();
@@ -24389,6 +24620,7 @@ window.buildAndDownloadCardPackZip = async function() {
       const el = document.getElementById("mycards-list");
       if (!el) return;
       if (typeof isMyCardsPageOpen === "function" && !isMyCardsPageOpen()) return;
+      applyMyCardsGroupTheme(myCardsGroup);
       if (!el.dataset.cardTapBound) {
         // イベント委譲でハンドラを1回だけ束縛（useCallback 相当）
         el.addEventListener("click", event => {
