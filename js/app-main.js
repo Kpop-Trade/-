@@ -12574,6 +12574,7 @@ window.renderHomeThemeSections = function(entries, cardHtmlById) {
           <button type="button" onclick="blockUser(window._profileTarget.id, window._profileTarget.name)" class="rounded-xl border border-gray-200 bg-white py-2.5 text-sm text-gray-700">ブロック</button>
           <button type="button" id="seller-notify-btn" onclick="toggleSellerNotify(window._profileTarget.id)" class="rounded-xl border border-gray-200 bg-white py-2.5 text-sm text-gray-800">${(userData.watchSellers || []).includes(userId) ? "通知オン" : "通知"}</button>
         </div>` : ""}`;
+      window.setPublicProfileTab("bias");
       window.renderPublicProfileListings();
       window.loadPublicProfileListingsPage();
       window.renderPublicProfileBiasGallery?.();
@@ -12622,8 +12623,20 @@ window.renderHomeThemeSections = function(entries, cardHtmlById) {
       if (!state || !grid) return;
       if (grid.dataset.tapBound !== "true") {
         grid.addEventListener("click", (event) => {
-          const target = event.target instanceof Element
-            ? event.target.closest("[data-profile-gallery-card-index]")
+          const element = event.target instanceof Element ? event.target : null;
+          const slot = element?.closest("[data-profile-gallery-slot]");
+          if (slot && grid.contains(slot)) {
+            const activeState = window._publicProfileState;
+            if (activeState?.isSelf && !activeState.galleryEditing && !activeState.ownedLoading) {
+              window.togglePublicProfileGalleryEdit?.();
+              requestAnimationFrame(() => {
+                document.getElementById("public-profile-owned-grid")?.scrollIntoView({ behavior: "smooth", block: "center" });
+              });
+            }
+            return;
+          }
+          const target = element
+            ? element.closest("[data-profile-gallery-card-index]")
             : null;
           if (target && grid.contains(target)) {
             window.openPublicProfileGalleryCard?.(Number(target.dataset.profileGalleryCardIndex));
@@ -12652,19 +12665,27 @@ window.renderHomeThemeSections = function(entries, cardHtmlById) {
         hint.hidden = !state.galleryEditing;
         hint.textContent = "下のコレクションから最大3枚を選び、「✓」で保存できます。";
       }
-      if (!selected.length) {
-        grid.innerHTML = `<p class="public-profile-gallery-empty">${state.ownedLoading ? "トレカを読み込み中…" : state.ownedVisible ? "登録されたトレカはまだありません" : "コレクションは非公開です"}</p>`;
-      } else {
-        grid.innerHTML = selected.map((item) => {
-          const index = cards.indexOf(item);
-          const photo = resolvePhotocardImageUrl(item) || resolveOwnedCardDisplayPhoto(item.photoUrl, (typeof getCardPhoto === "function" && getCardPhoto(item.id)) || "");
-          const selectedByOwner = state.galleryCardIds.some((id) => String(id) === String(item.id));
-          return `<button type="button" class="public-profile-gallery-card${state.galleryEditing && selectedByOwner ? " is-selected" : ""}" data-profile-gallery-card-index="${index}" aria-label="${escapeHtml(item.name || "トレカ")}の詳細を開く">
-            ${photo ? `<img src="${escapeHtml(photo)}" alt="${escapeHtml(item.name || "トレカ")}" loading="lazy" decoding="async" onerror="window.handleCardPhotoError && window.handleCardPhotoError(this)">` : `<span class="public-profile-gallery-placeholder" aria-hidden="true">🃏</span>`}
-            <span class="public-profile-gallery-card-label">${escapeHtml(item.member || item.name || "トレカ")}</span>
-          </button>`;
-        }).join("");
-      }
+      const cardMarkup = selected.map((item) => {
+        const index = cards.indexOf(item);
+        const photo = resolvePhotocardImageUrl(item) || resolveOwnedCardDisplayPhoto(item.photoUrl, (typeof getCardPhoto === "function" && getCardPhoto(item.id)) || "");
+        const selectedByOwner = state.galleryCardIds.some((id) => String(id) === String(item.id));
+        return `<button type="button" class="public-profile-gallery-card${state.galleryEditing && selectedByOwner ? " is-selected" : ""}" data-profile-gallery-card-index="${index}" aria-label="${escapeHtml(item.name || "トレカ")}の詳細を開く">
+          ${photo ? `<img src="${escapeHtml(photo)}" alt="${escapeHtml(item.name || "トレカ")}" loading="lazy" decoding="async" onerror="window.handleCardPhotoError && window.handleCardPhotoError(this)">` : `<span class="public-profile-gallery-placeholder" aria-hidden="true">🃏</span>`}
+          <span class="public-profile-gallery-card-label">${escapeHtml(item.member || item.name || "トレカ")}</span>
+        </button>`;
+      }).join("");
+      const placeholderMarkup = Array.from({ length: Math.max(0, 3 - selected.length) }, () => {
+        const canAdd = state.isSelf && !state.galleryEditing && !state.ownedLoading;
+        const label = state.ownedLoading
+          ? "トレカを読み込み中…"
+          : canAdd ? "＋ 推しトレカを選ぶ" : state.ownedVisible ? "未設定" : "コレクションは非公開です";
+        const content = `<span class="public-profile-gallery-placeholder${canAdd ? " is-action" : ""}" aria-hidden="true">${canAdd ? "＋" : "🃏"}</span>
+          <span class="public-profile-gallery-card-label">${escapeHtml(label)}</span>`;
+        return canAdd
+          ? `<button type="button" class="public-profile-gallery-card public-profile-gallery-slot" data-profile-gallery-slot="1" aria-label="Bias Galleryに推しトレカを追加">${content}</button>`
+          : `<div class="public-profile-gallery-card public-profile-gallery-slot">${content}</div>`;
+      }).join("");
+      grid.innerHTML = cardMarkup + placeholderMarkup;
       const memberPhoto = document.getElementById("public-profile-member-photo");
       if (memberPhoto && state.oshiMember) {
         const memberCard = cards.find((card) => String(card.member || "") === String(state.oshiMember));
