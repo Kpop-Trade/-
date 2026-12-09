@@ -721,7 +721,30 @@ function postsEmptyHtml(msg, hint, extraClass = "") {
     const COLLECTOR_BADGE_VISIBILITY_STORAGE_PREFIX = "mybias_show_collector_badge_";
     const EARLY_UPLOADER_STATUS_CACHE_KEY = "mybias_early_uploader_status_v1";
     const EARLY_UPLOADER_STATUS_CACHE_TTL_MS = 5 * 60 * 1000;
+    const EARLY_UPLOADER_BADGE_IMAGE_CACHE_KEY = "mybias_early_uploader_badge_image_v1";
+    const EARLY_UPLOADER_BADGE_IMAGE_CACHE_TTL_MS = 5 * 60 * 1000;
     let earlyUploaderStatusRequest = null;
+    function isValidEarlyUploaderBadgeImage(value) {
+      return typeof value === "string" && value.length <= 200000 &&
+        /^data:image\/(?:webp|jpeg|png);base64,[A-Za-z0-9+/=]+$/i.test(value);
+    }
+    function readCachedEarlyUploaderBadgeImage() {
+      try {
+        const cached = JSON.parse(localStorage.getItem(EARLY_UPLOADER_BADGE_IMAGE_CACHE_KEY) || "null");
+        if (!cached || !Number.isFinite(cached.cachedAt) ||
+            !(cached.imageDataUrl === "" || isValidEarlyUploaderBadgeImage(cached.imageDataUrl))) return null;
+        return cached;
+      } catch (_) {
+        return null;
+      }
+    }
+    const initialEarlyUploaderBadgeImageCache = readCachedEarlyUploaderBadgeImage();
+    let earlyUploaderBadgeImageUrl = initialEarlyUploaderBadgeImageCache?.imageDataUrl || "";
+    let earlyUploaderBadgeImageLoaded = !!initialEarlyUploaderBadgeImageCache &&
+      Date.now() - initialEarlyUploaderBadgeImageCache.cachedAt < EARLY_UPLOADER_BADGE_IMAGE_CACHE_TTL_MS;
+    let earlyUploaderBadgeImageRequest = null;
+    let earlyUploaderBadgeImageLoadError = null;
+    let pendingEarlyUploaderBadgeImage = "";
     let reviewState = { tradeId: null, done: null }, selectedRating = 0, sendingImage = false, roomBoxKey = null, userData = { profile: {}, blocked: [], likes: [], reads: {}, notifications: [], cancelHistory: [], myCards: {}, myCardDetails: {}, collectionPublic: true, customCards: [], cardWatch: {}, points: 0, collectorPoints: 0, uploadedCardCount: 0, earlyUploader: false, earlyUploaderNumber: 0, showCollectorBadge: true, extraBinderSlots: 0, pointHistory: [], inviteCode: "", loginStamps: [], lastLoginBonusDate: "", lastDailyLotteryDate: "", lastDailyLotteryPoints: 0, registrationBonusGranted: false, profileBonusGranted: false, referredBy: "" };
     function readCachedCollectorBadgeVisibility(uid) {
       if (!uid) return null;
@@ -3876,8 +3899,8 @@ window.triggerHeartPop = function(button) {
         controls.classList.add("hidden");
         controls.innerHTML = "";
       }
-
       if (tab === "rewards") {
+        void window.renderAdminEarlyUploaderBadgeSettings?.();
         window.renderAdminRewards();
         return;
       }
@@ -11584,16 +11607,207 @@ window.renderHomeThemeSections = function(entries, cardHtmlById) {
         window.openUserProfile(target.id, name, photo);
       }
     };
+    function cacheEarlyUploaderBadgeImage(imageDataUrl) {
+      if (!(imageDataUrl === "" || isValidEarlyUploaderBadgeImage(imageDataUrl))) {
+        throw new Error("Invalid Early Uploader badge image data");
+      }
+      earlyUploaderBadgeImageUrl = imageDataUrl;
+      earlyUploaderBadgeImageLoaded = true;
+      earlyUploaderBadgeImageLoadError = null;
+      try {
+        localStorage.setItem(EARLY_UPLOADER_BADGE_IMAGE_CACHE_KEY, JSON.stringify({
+          imageDataUrl,
+          cachedAt: Date.now()
+        }));
+      } catch (error) {
+        console.warn("Early Uploader badge image cache could not be saved:", error);
+      }
+    }
+    async function loadEarlyUploaderBadgeImage(force = false) {
+      const cached = readCachedEarlyUploaderBadgeImage();
+      const cacheIsFresh = !!cached && Date.now() - cached.cachedAt < EARLY_UPLOADER_BADGE_IMAGE_CACHE_TTL_MS;
+      if (cached) earlyUploaderBadgeImageUrl = cached.imageDataUrl;
+      if (!force && cacheIsFresh) {
+        earlyUploaderBadgeImageLoaded = true;
+        return earlyUploaderBadgeImageUrl;
+      }
+      if (earlyUploaderBadgeImageRequest) return earlyUploaderBadgeImageRequest;
+      earlyUploaderBadgeImageRequest = (async () => {
+        try {
+          const snapshot = await getDoc(doc(db, "settings", "earlyUploaderBadge"));
+          const candidate = snapshot.exists() ? snapshot.get("imageDataUrl") : "";
+          const imageDataUrl = candidate === "" || isValidEarlyUploaderBadgeImage(candidate) ? candidate : "";
+          if (candidate && !imageDataUrl) {
+            console.warn("Stored Early Uploader badge image is invalid; using the default icon.");
+          }
+          cacheEarlyUploaderBadgeImage(imageDataUrl);
+          return imageDataUrl;
+        } catch (error) {
+          earlyUploaderBadgeImageLoadError = error;
+          console.error("Early Uploader badge image could not be loaded:", error);
+          cacheEarlyUploaderBadgeImage(cached?.imageDataUrl || "");
+          earlyUploaderBadgeImageLoadError = error;
+          return earlyUploaderBadgeImageUrl;
+        }
+      })().finally(() => {
+        earlyUploaderBadgeImageRequest = null;
+      });
+      return earlyUploaderBadgeImageRequest;
+    }
+    function renderEarlyUploaderBadgePreview(imageDataUrl) {
+      const image = document.getElementById("admin-early-uploader-badge-image");
+      const fallback = document.getElementById("admin-early-uploader-badge-default");
+      if (!image || !fallback) return;
+      if (isValidEarlyUploaderBadgeImage(imageDataUrl)) {
+        image.src = imageDataUrl;
+        image.classList.remove("hidden");
+        fallback.classList.add("hidden");
+      } else {
+        image.removeAttribute("src");
+        image.classList.add("hidden");
+        fallback.classList.remove("hidden");
+      }
+    }
+    window.renderAdminEarlyUploaderBadgeSettings = async function() {
+      if (!isAdmin()) return;
+      const status = document.getElementById("admin-early-uploader-badge-status");
+      if (!status || !document.getElementById("admin-early-uploader-badge-preview")) return;
+      status.textContent = "バッジ画像を読み込み中...";
+      const imageDataUrl = await loadEarlyUploaderBadgeImage();
+      renderEarlyUploaderBadgePreview(imageDataUrl);
+      status.textContent = earlyUploaderBadgeImageLoadError
+        ? `画像を取得できませんでした。デフォルト表示にします（${earlyUploaderBadgeImageLoadError.code || earlyUploaderBadgeImageLoadError.message || "不明なエラー"}）`
+        : imageDataUrl ? "現在のカスタム画像です。変更後は「画像を保存」を押してください。" : "デフォルトの🌟アイコンを表示中です。";
+    };
+    async function resizeEarlyUploaderBadgeImage(file) {
+      if (!file || !file.type.startsWith("image/")) throw new Error("画像ファイルを選択してください");
+      if (file.size > 10 * 1024 * 1024) throw new Error("画像は10MB以下にしてください");
+      const objectUrl = URL.createObjectURL(file);
+      try {
+        const source = new Image();
+        await new Promise((resolve, reject) => {
+          source.onload = resolve;
+          source.onerror = () => reject(new Error("画像を読み込めませんでした"));
+          source.src = objectUrl;
+        });
+        const canvas = document.createElement("canvas");
+        canvas.width = 128;
+        canvas.height = 128;
+        const context = canvas.getContext("2d");
+        if (!context) throw new Error("画像を処理できませんでした");
+        const scale = Math.max(128 / source.naturalWidth, 128 / source.naturalHeight);
+        const cropWidth = 128 / scale;
+        const cropHeight = 128 / scale;
+        context.drawImage(
+          source,
+          (source.naturalWidth - cropWidth) / 2,
+          (source.naturalHeight - cropHeight) / 2,
+          cropWidth,
+          cropHeight,
+          0,
+          0,
+          128,
+          128
+        );
+        const webp = canvas.toDataURL("image/webp", 0.84);
+        const imageDataUrl = webp.startsWith("data:image/webp;base64,")
+          ? webp
+          : canvas.toDataURL("image/jpeg", 0.84);
+        if (!isValidEarlyUploaderBadgeImage(imageDataUrl)) {
+          throw new Error("画像を軽量化できませんでした");
+        }
+        return imageDataUrl;
+      } finally {
+        URL.revokeObjectURL(objectUrl);
+      }
+    }
+    window.previewAdminEarlyUploaderBadgeImage = async function(input) {
+      if (!isAdmin()) return;
+      const file = input?.files?.[0];
+      if (!file) return;
+      const status = document.getElementById("admin-early-uploader-badge-status");
+      try {
+        pendingEarlyUploaderBadgeImage = await resizeEarlyUploaderBadgeImage(file);
+        renderEarlyUploaderBadgePreview(pendingEarlyUploaderBadgeImage);
+        if (status) status.textContent = "プレビューを確認して「画像を保存」を押してください。";
+      } catch (error) {
+        console.error("Early Uploader badge image processing failed:", error);
+        pendingEarlyUploaderBadgeImage = "";
+        input.value = "";
+        renderEarlyUploaderBadgePreview(earlyUploaderBadgeImageUrl);
+        if (status) status.textContent = `画像を処理できませんでした: ${error.message || "不明なエラー"}`;
+      }
+    };
+    async function persistEarlyUploaderBadgeImage(imageDataUrl) {
+      if (!isAdmin()) return;
+      if (!(imageDataUrl === "" || isValidEarlyUploaderBadgeImage(imageDataUrl))) {
+        throw new Error("保存する画像を選び直してください");
+      }
+      await setDoc(doc(db, "settings", "earlyUploaderBadge"), {
+        imageDataUrl,
+        updatedAt: serverTimestamp()
+      });
+      cacheEarlyUploaderBadgeImage(imageDataUrl);
+      pendingEarlyUploaderBadgeImage = "";
+      const input = document.getElementById("admin-early-uploader-badge-file");
+      if (input) input.value = "";
+      renderEarlyUploaderBadgePreview(imageDataUrl);
+      const state = window._publicProfileState;
+      if (state) window.refreshPhotocardUploadBadges?.(state.uploadedCardCount, true);
+    }
+    window.saveAdminEarlyUploaderBadgeImage = async function() {
+      if (!isAdmin()) return;
+      const status = document.getElementById("admin-early-uploader-badge-status");
+      const button = document.getElementById("admin-early-uploader-badge-save");
+      if (!pendingEarlyUploaderBadgeImage) {
+        if (status) status.textContent = "先に保存する画像を選択してください。";
+        return;
+      }
+      if (button) button.disabled = true;
+      try {
+        await persistEarlyUploaderBadgeImage(pendingEarlyUploaderBadgeImage);
+        if (status) status.textContent = "先着限定バッジ画像を保存しました。";
+      } catch (error) {
+        console.error("Early Uploader badge image save failed:", error);
+        if (status) status.textContent = `保存に失敗しました: ${error.code || error.message || "不明なエラー"}`;
+      } finally {
+        if (button) button.disabled = false;
+      }
+    };
+    window.resetAdminEarlyUploaderBadgeImage = async function() {
+      if (!isAdmin()) return;
+      const status = document.getElementById("admin-early-uploader-badge-status");
+      const button = document.getElementById("admin-early-uploader-badge-reset");
+      if (button) button.disabled = true;
+      try {
+        await persistEarlyUploaderBadgeImage("");
+        if (status) status.textContent = "デフォルトの🌟アイコンに戻しました。";
+      } catch (error) {
+        console.error("Early Uploader badge image reset failed:", error);
+        if (status) status.textContent = `リセットに失敗しました: ${error.code || error.message || "不明なエラー"}`;
+      } finally {
+        if (button) button.disabled = false;
+      }
+    };
     function renderPhotocardUploadMilestones(rawCount, earlyUploader = false) {
       const count = Math.max(0, Math.floor(Number(rawCount) || 0));
+      if (earlyUploader && !earlyUploaderBadgeImageLoaded) {
+        void loadEarlyUploaderBadgeImage().then(() => {
+          const state = window._publicProfileState;
+          if (state) window.refreshPhotocardUploadBadges?.(state.uploadedCardCount, true);
+        });
+      }
       const lang = window.MyBiasI18n?.getLanguage?.() || "ja";
       const formatCount = count.toLocaleString(lang === "ja" ? "ja-JP" : lang === "ko" ? "ko-KR" : "en-US");
       const translate = (key, vars, fallback) => {
         const value = window.MyBiasI18n?.t?.(key, vars);
         return value && value !== key ? value : fallback;
       };
+      const earlyUploaderLabel = isValidEarlyUploaderBadgeImage(earlyUploaderBadgeImageUrl)
+        ? `<span class="inline-flex h-5 w-5 shrink-0 items-center justify-center align-middle"><img src="${escapeHtml(earlyUploaderBadgeImageUrl)}" alt="" class="h-5 w-5 rounded-full object-cover" onerror="this.style.display='none';this.nextElementSibling.style.display='inline-flex'"><span style="display:none">🌟</span></span> Early Uploader`
+        : "🌟 Early Uploader";
       const milestones = [
-        ...(earlyUploader ? [{ threshold: 1, name: "🌟 Early Uploader", key: "collector.badge.early", fallback: "写真付きトレカを登録した先着300人に付与" }] : []),
+        ...(earlyUploader ? [{ threshold: 1, name: earlyUploaderLabel, key: "collector.badge.early", fallback: "写真付きトレカを登録した先着300人に付与" }] : []),
         { threshold: 10, name: "📸 Card Archivist", key: "collector.badge.archivist", fallback: "写真付きトレカを10枚以上登録" },
         { threshold: 30, name: "👑 Master Collector", key: "collector.badge.master", fallback: "写真付きトレカを30枚以上登録" }
       ];
