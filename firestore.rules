@@ -1751,8 +1751,10 @@ service cloud.firestore {
     }
 
     match /settings/{settingId} {
-      allow read: if settingId.matches('^memberPhoto_.+$');
-      allow create, update: if settingId.matches('^memberPhoto_.+$')
+      allow read: if settingId.matches('^memberPhoto_.+$')
+        || settingId.matches('^groupCover_.+$');
+      allow create, update: if (
+        settingId.matches('^memberPhoto_.+$')
         && isAdmin()
         && request.resource.data.keys().hasOnly(['group', 'member', 'imageDataUrl', 'updatedAt'])
         && request.resource.data.group is string
@@ -1761,8 +1763,27 @@ service cloud.firestore {
         && request.resource.data.member.size() <= 80
         && request.resource.data.imageDataUrl is string
         && request.resource.data.imageDataUrl.size() <= 200000
-        && request.resource.data.updatedAt is timestamp;
-      allow delete: if settingId.matches('^memberPhoto_.+$') && isAdmin();
+        && request.resource.data.updatedAt is timestamp
+      ) || (
+        settingId.matches('^groupCover_.+$')
+        && isAdmin()
+        && request.resource.data.keys().hasOnly(['group', 'coverImageUrl', 'category', 'updatedAt'])
+        && request.resource.data.group is string
+        && request.resource.data.group.size() <= 80
+        && request.resource.data.coverImageUrl is string
+        && request.resource.data.coverImageUrl.size() <= 200000
+        && (
+          request.resource.data.coverImageUrl == ''
+          || request.resource.data.coverImageUrl.matches('^data:image/(webp|jpeg|png);base64,[A-Za-z0-9+/=]+$')
+        )
+        && request.resource.data.category is string
+        && request.resource.data.category in ['', 'Boy Group', 'Girl Group', 'Co-ed', 'Solo', 'Other']
+        && request.resource.data.updatedAt is timestamp
+      );
+      allow delete: if isAdmin() && (
+        settingId.matches('^memberPhoto_.+$')
+        || settingId.matches('^groupCover_.+$')
+      );
     }
 
     match /monthlyRankings/{monthId}/users/{uid} {

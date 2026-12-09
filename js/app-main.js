@@ -3846,7 +3846,7 @@ window.triggerHeartPop = function(button) {
       return `groupCover_${encodeURIComponent(adminGroupCoverKey(group))}`;
     }
     function isValidAdminGroupCoverData(value) {
-      return typeof value === "string" && value.length <= 450000 &&
+      return typeof value === "string" && value.length <= 200000 &&
         /^data:image\/(?:webp|jpeg|png);base64,[A-Za-z0-9+/=]+$/i.test(value);
     }
     function normalizeAdminGroupCategory(value) {
@@ -4369,8 +4369,8 @@ window.triggerHeartPop = function(button) {
         image.src = source;
       });
       if (!image.naturalWidth || !image.naturalHeight) throw new Error("画像のサイズを読み取れませんでした");
-      const width = 640;
-      const height = 400;
+      const width = 480;
+      const height = 300;
       const canvas = document.createElement("canvas");
       canvas.width = width;
       canvas.height = height;
@@ -4390,15 +4390,18 @@ window.triggerHeartPop = function(button) {
         width,
         height
       );
-      let output = canvas.toDataURL("image/webp", 0.8);
-      if (!output.startsWith("data:image/webp;base64,")) output = canvas.toDataURL("image/jpeg", 0.8);
+      let output = "";
+      for (const quality of [0.78, 0.68, 0.58, 0.48]) {
+        output = canvas.toDataURL("image/jpeg", quality);
+        if (output.length <= 180000) break;
+      }
       if (!isValidAdminGroupCoverData(output)) throw new Error("画像の軽量化に失敗しました。別の画像をお試しください。");
       return output;
     }
     async function stageAdminGroupCover(source, isObjectUrl = false) {
       const status = document.getElementById("admin-group-cover-status");
       const generation = adminGroupCoverSelectionGeneration;
-      if (status) status.textContent = "表紙を640×400pxに整形中...";
+      if (status) status.textContent = "表紙を480×300pxに整形中...";
       try {
         const coverImageUrl = await resizeAdminGroupCover(source, isObjectUrl);
         if (generation !== adminGroupCoverSelectionGeneration) return;
