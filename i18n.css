@@ -36,9 +36,23 @@
   color: #fff;
 }
 
-.i18n-switcher--mypage {
-  margin-left: auto;
+.i18n-switcher--header {
   flex-shrink: 0;
+  padding: 1px 3px;
+  gap: 1px;
+  background: rgba(255, 255, 255, 0.88);
+  border-color: rgba(207, 217, 222, 0.9);
+}
+
+.i18n-switcher--header .i18n-switcher-globe {
+  display: none;
+}
+
+.i18n-switcher--header .i18n-switcher-btn {
+  min-width: 29px;
+  min-height: 27px;
+  padding: 0 6px;
+  font-size: 10px;
 }
 
 .i18n-ugc-translate {

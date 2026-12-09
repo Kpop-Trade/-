@@ -1,16 +1,17 @@
 (function () {
   "use strict";
 
-  const STORAGE_KEY = "mybias-lang-v1";
-  const LANGS = ["ja", "en", "ko"];
-  const LABELS = { ja: "JP", en: "EN", ko: "KR" };
+  const STORAGE_KEY = "app_lang";
+  const LANGS = ["ja", "en"];
+  const LABELS = { ja: "JP", en: "EN" };
 
   const DICT = {
     "nav.home": { ja: "ホーム", en: "Home", ko: "홈" },
+    "nav.browse": { ja: "検索", en: "Browse", ko: "검색" },
     "nav.autogo": { ja: "Auto-GO", en: "Auto-GO", ko: "Auto-GO" },
-    "nav.post": { ja: "出品", en: "Sell", ko: "판매" },
-    "nav.binder": { ja: "バインダー", en: "Binder", ko: "바인더" },
-    "nav.mypage": { ja: "マイページ", en: "My Page", ko: "마이페이지" },
+    "nav.post": { ja: "出品", en: "Market", ko: "판매" },
+    "nav.binder": { ja: "Myトレカ", en: "Collections", ko: "바인더" },
+    "nav.mypage": { ja: "マイページ", en: "Profile", ko: "마이페이지" },
     "nav.mainMenu": { ja: "メインメニュー", en: "Main menu", ko: "메인 메뉴" },
 
     "common.search": { ja: "MyBiasで探す", en: "Search MyBias", ko: "MyBias에서 찾기" },
@@ -118,6 +119,13 @@
     "binder.missingOnly": { ja: "未所持のみ", en: "Missing only", ko: "미보유만" },
     "binder.listingOnly": { ja: "出品ありのみ", en: "Listed only", ko: "판매글만" },
     "binder.addCard": { ja: "＋ トレカを追加", en: "+ Add photocard", ko: "+ 포카 추가" },
+    "binder.addPhotocard": { ja: "トレカをカタログに登録", en: "Add Photocard", ko: "포카를 도감에 등록" },
+    "binder.takePhoto": { ja: "📷 ガイド枠カメラで撮影・写真を選択", en: "📷 Take Photo / Choose from Photos / Files", ko: "📷 가이드 촬영·사진 선택" },
+    "binder.choosePhoto": { ja: "📁 アルバムから選ぶ", en: "Choose from Photos / Files", ko: "📁 사진·파일에서 선택" },
+    "binder.member": { ja: "メンバー", en: "Member", ko: "멤버" },
+    "binder.albumVersion": { ja: "アルバム・種別", en: "Album / Version", ko: "앨범 / 버전" },
+    "binder.saveCard": { ja: "保存して登録", en: "Save Card", ko: "카드 저장" },
+    "binder.uploadGalleryHint": { ja: "トレカ写真を登録して、Bias Galleryを作りましょう！", en: "Upload your photocards to build your Bias Gallery!", ko: "포카 사진을 등록해 Bias Gallery를 만들어 보세요!" },
     "binder.registerOwn": { ja: "自分のトレカを登録", en: "Register your card", ko: "내 포카 등록" },
     "binder.ranking": { ja: "所持トレカ数ランキング", en: "Owned PC ranking", ko: "보유 포카 수 랭킹" },
     "binder.refresh": { ja: "更新", en: "Refresh", ko: "새로고침" },
@@ -141,6 +149,34 @@
     "mypage.inquiry": { ja: "お問い合わせ・サポート", en: "Contact & Support", ko: "문의·지원" },
     "mypage.terms": { ja: "利用規約", en: "Terms of Use", ko: "이용약관" },
     "mypage.privacy": { ja: "プライバシーポリシー", en: "Privacy Policy", ko: "개인정보처리방침" },
+
+    "profile.title": { ja: "Profile", en: "Profile", ko: "프로필" },
+    "profile.followers": { ja: "フォロワー", en: "Followers", ko: "팔로워" },
+    "profile.following": { ja: "フォロー中", en: "Following", ko: "팔로잉" },
+    "profile.reviews": { ja: "レビュー", en: "Reviews", ko: "리뷰" },
+    "profile.edit": { ja: "プロフィールを編集", en: "Edit Profile", ko: "프로필 편집" },
+    "profile.share": { ja: "シェア", en: "Share", ko: "공유" },
+    "profile.getVerified": { ja: "認証を受ける", en: "Get Verified", ko: "인증받기" },
+    "profile.verified": { ja: "認証済み", en: "Verified", ko: "인증됨" },
+    "profile.biasPhoto": { ja: "BiasPhoto", en: "BiasPhoto", ko: "BiasPhoto" },
+    "profile.biasGalleryTail": { ja: "さんのBias Gallery", en: "'s Bias Gallery", ko: "님의 Bias Gallery" },
+    "profile.activeListings": { ja: "今の出品", en: "Active Listings", ko: "현재 판매" },
+    "profile.collection": { ja: "コレクション", en: "My Cards", ko: "컬렉션" },
+    "profile.galleryEmpty": { ja: "トレカ写真を登録して、Bias Galleryを作りましょう！", en: "Upload your photocards to build your Bias Gallery!", ko: "포카 사진을 등록해 Bias Gallery를 만들어 보세요!" },
+    "profile.noListings": { ja: "販売中の商品はありません", en: "No active listings yet.", ko: "판매 중인 상품이 없습니다" },
+    "profile.searchListings": { ja: "出品を検索", en: "Search listings", ko: "판매글 검색" },
+    "profile.activeOnly": { ja: "販売中", en: "Active", ko: "판매중" },
+    "profile.recommended": { ja: "おすすめ", en: "Recommended", ko: "추천" },
+    "profile.newest": { ja: "新着", en: "Newest", ko: "최신" },
+    "profile.fan": { ja: "ファン", en: "Fan", ko: "팬" },
+    "profile.galleryInfo": { ja: "お気に入りカードを最大3枚選べます。未設定の場合は公開中の所持トレカから自動で表示します。", en: "Choose up to 3 favorite cards. If none are selected, public cards from the collection will be shown.", ko: "좋아하는 카드를 최대 3장 선택할 수 있습니다. 선택하지 않으면 공개된 보유 카드가 표시됩니다." },
+    "profile.loadingListings": { ja: "出品を読み込んでいます…", en: "Loading listings…", ko: "판매글 불러오는 중…" },
+    "profile.noSearchListings": { ja: "検索条件に一致する出品はありません", en: "No listings match your search.", ko: "검색 조건에 맞는 판매글이 없습니다" },
+    "profile.retry": { ja: "再読み込み", en: "Retry", ko: "다시 불러오기" },
+    "profile.loadMore": { ja: "さらに表示", en: "Load more", ko: "더 보기" },
+    "profile.loadingCards": { ja: "トレカを読み込み中…", en: "Loading photocards…", ko: "포카 불러오는 중…" },
+    "profile.privateCollection": { ja: "コレクションは非公開です", en: "This collection is private.", ko: "컬렉션이 비공개입니다" },
+    "profile.selectGallery": { ja: "下のコレクションから最大3枚を選び、「✓」で保存できます。", en: "Choose up to 3 cards below, then tap ✓ to save.", ko: "아래 컬렉션에서 최대 3장을 선택하고 ✓를 눌러 저장하세요." },
 
     "post.menuListed": { ja: "出品中", en: "Listed", ko: "판매중" },
     "post.menuDrafts": { ja: "下書き", en: "Drafts", ko: "임시저장" },
@@ -240,7 +276,6 @@
     const value = String(raw || "").trim().toLowerCase();
     if (!value) return "";
     if (value === "jp" || value.startsWith("ja")) return "ja";
-    if (value === "kr" || value.startsWith("ko")) return "ko";
     if (value === "en" || value.startsWith("en")) return "en";
     return "";
   }
@@ -250,9 +285,10 @@
       const saved = normalizeLang(localStorage.getItem(STORAGE_KEY));
       if (saved) return saved;
     } catch (_) {}
-    const nav = normalizeLang(navigator.language || (navigator.languages && navigator.languages[0]) || "");
-    if (nav === "ja" || nav === "ko") return nav;
-    return "en";
+    const browserLanguage = navigator.languages && navigator.languages.length
+      ? navigator.languages[0]
+      : navigator.language;
+    return String(browserLanguage || "").toLowerCase().startsWith("ja") ? "ja" : "en";
   }
 
   function interpolate(text, vars) {
@@ -268,14 +304,14 @@
   function hasFullDictParity() {
     return Object.keys(DICT).filter((key) => {
       const e = DICT[key];
-      return !e || e.ja == null || e.en == null || e.ko == null;
+      return !e || LANGS.some((lang) => e[lang] == null);
     });
   }
 
   function hasFullPhraseParity() {
     return Object.keys(PHRASES).filter((key) => {
       const e = PHRASES[key];
-      return !e || e.ja == null || e.en == null || e.ko == null;
+      return !e || LANGS.some((lang) => e[lang] == null);
     });
   }
 
@@ -513,7 +549,7 @@
 
   function applyI18n(root) {
     localizeDom(root);
-    document.documentElement.lang = currentLang === "ja" ? "ja" : (currentLang === "ko" ? "ko" : "en");
+    document.documentElement.lang = currentLang;
     document.querySelectorAll(".i18n-switcher-btn").forEach((btn) => {
       btn.classList.toggle("is-active", btn.getAttribute("data-lang") === currentLang);
       btn.setAttribute("aria-pressed", btn.getAttribute("data-lang") === currentLang ? "true" : "false");
@@ -557,19 +593,8 @@
   }
 
   function ensureSwitchers() {
-    // Language settings live on My Page only (not home header).
-    document.getElementById("i18n-switcher-header")?.remove();
-
-    let mypageHost = document.getElementById("i18n-switcher-mypage");
-    if (!mypageHost) {
-      const titleRow = document.querySelector("#mypage-section .flex.items-center.justify-between");
-      if (titleRow) {
-        mypageHost = document.createElement("div");
-        mypageHost.id = "i18n-switcher-mypage";
-        titleRow.appendChild(mypageHost);
-      }
-    }
-    if (mypageHost) renderSwitcher(mypageHost, "mypage");
+    const headerHost = document.getElementById("i18n-switcher-header");
+    if (headerHost) renderSwitcher(headerHost, "header");
   }
 
   function chunkText(text, maxBytes) {
@@ -760,7 +785,8 @@
           node.querySelectorAll && node.querySelectorAll("[data-i18n-ugc]").forEach(ensureTranslateUi);
           node.querySelectorAll && node.querySelectorAll("[data-i18n], [data-i18n-placeholder], [data-i18n-aria], [data-i18n-title]").forEach(applyNode);
           if (node.matches && node.matches("[data-i18n], [data-i18n-placeholder], [data-i18n-aria], [data-i18n-title]")) applyNode(node);
-          localizeAttributes(node);
+          if (node.matches && node.matches("button, a, label, option, span, p, h1, h2, h3, h4, li")) localizeDom(node);
+          else localizeAttributes(node);
         });
       });
       // 追加ノードだけ処理済み。全DOM再走査は言語切替時のみ（起動時の負荷を避ける）
@@ -786,6 +812,7 @@
     hasFullDictParity,
     hasFullPhraseParity
   };
+  window.AppI18n = window.MyBiasI18n;
   window.t = t;
   window.tr = tr;
   window.setAppLanguage = setLanguage;
