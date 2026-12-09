@@ -26036,7 +26036,15 @@ window.buildAndDownloadCardPackZip = async function() {
       const groupCards = getCardsForGroup(group);
       albumsForMyCardsGroup(group).forEach(album => {
         const key = directoryAlbumKey(album.id, album.name);
-        if (!albums.has(key)) albums.set(key, { key, id: album.id || "other", name: album.name || "登録カード" });
+        if (!albums.has(key)) {
+          albums.set(key, {
+            key,
+            id: album.id || "other",
+            name: album.name || "登録カード",
+            coverUrl: album.coverUrl || "",
+            artworkUrl: album.artworkUrl || ""
+          });
+        }
       });
       groupCards.forEach(card => {
         const id = String(card.albumId || "other");
@@ -26077,29 +26085,153 @@ window.buildAndDownloadCardPackZip = async function() {
       const rawMember = String(member || "").split(/[ (（]/)[0].trim();
       return window.normalizeKpopMember?.(group, rawMember) || rawMember;
     }
+    const ITUNES_ALBUM_ART_CACHE_KEY = "itunes_album_art_cache_v1";
+    let itunesAlbumArtCache = null;
+    const itunesAlbumArtRequests = new Map();
+    let itunesAlbumArtRenderTimer = null;
+    function getItunesAlbumArtCache() {
+      if (itunesAlbumArtCache) return itunesAlbumArtCache;
+      itunesAlbumArtCache = Object.create(null);
+      try {
+        const saved = JSON.parse(localStorage.getItem(ITUNES_ALBUM_ART_CACHE_KEY) || "{}");
+        if (saved && typeof saved === "object" && !Array.isArray(saved)) {
+          Object.entries(saved).slice(-500).forEach(([key, entry]) => {
+            const url = String(entry?.url || "");
+            itunesAlbumArtCache[key] = {
+              url: url ? (safeHttpUrl(url) || (/^data:image\/(?:png|jpeg|webp);base64,/i.test(url) ? url : "")) : "",
+              resolvedAt: Number(entry?.resolvedAt) || 0,
+              retryAfter: Number(entry?.retryAfter) || 0
+            };
+          });
+        }
+      } catch (error) {
+        console.warn("iTunes album artwork cache could not be read:", error);
+      }
+      return itunesAlbumArtCache;
+    }
+    function persistItunesAlbumArtCache() {
+      const cache = getItunesAlbumArtCache();
+      const entries = Object.entries(cache).slice(-500);
+      try {
+        localStorage.setItem(ITUNES_ALBUM_ART_CACHE_KEY, JSON.stringify(Object.fromEntries(entries)));
+      } catch (error) {
+        console.warn("iTunes album artwork cache could not be saved:", error);
+      }
+    }
+    function getItunesAlbumArtCacheKey(group, albumName) {
+      const normalize = value => String(value || "").normalize("NFKC").toLocaleLowerCase().replace(/[\s\p{P}\p{S}]/gu, "");
+      return `${normalize(group)}|${normalize(albumName)}`;
+    }
+    function getCachedItunesAlbumArt(group, albumName) {
+      const key = getItunesAlbumArtCacheKey(group, albumName);
+      return getItunesAlbumArtCache()[key]?.url || "";
+    }
+    function pickItunesAlbumArtwork(results, group, albumName) {
+      const normalize = value => String(value || "").normalize("NFKC").toLocaleLowerCase().replace(/[\s\p{P}\p{S}]/gu, "");
+      const groupKey = normalize(group);
+      const albumKey = normalize(albumName);
+      return (Array.isArray(results) ? results : [])
+        .map((result, index) => {
+          const title = normalize(result?.collectionName);
+          const artist = normalize(result?.artistName);
+          const combined = `${title}${artist}`;
+          let score = Math.max(0, 3 - index);
+          if (groupKey && (combined.includes(groupKey) || groupKey.includes(combined))) score += 6;
+          if (albumKey && title === albumKey) score += 12;
+          else if (albumKey && (title.includes(albumKey) || albumKey.includes(title))) score += 8;
+          return { result, index, score };
+        })
+        .sort((a, b) => b.score - a.score || a.index - b.index)
+        .map(({ result }) => String(result?.artworkUrl100 || "").replace(/\/100x100bb(?=[-./]|$)/i, "/600x600bb"))
+        .map(safeHttpUrl)
+        .find(Boolean) || "";
+    }
+    function scheduleMyCardsDirectoryArtworkRefresh(group, step) {
+      if (itunesAlbumArtRenderTimer) return;
+      itunesAlbumArtRenderTimer = setTimeout(() => {
+        itunesAlbumArtRenderTimer = null;
+        if (myCardsGroup === group && myCardsDirectoryStep === step) renderMyCardsDirectory();
+      }, 0);
+    }
+    function ensureItunesAlbumArtwork(group, album) {
+      const groupName = String(window.normalizeKpopGroup?.(group) || group || "").trim();
+      const albumName = String(album?.name || "").trim();
+      if (!groupName || !albumName || ["登録カード", "その他・特典"].includes(albumName) || (album?.id === "other" && albumName === "other")) {
+        return Promise.resolve("");
+      }
+      const key = getItunesAlbumArtCacheKey(groupName, albumName);
+      const cache = getItunesAlbumArtCache();
+      if (Object.prototype.hasOwnProperty.call(cache, key)) {
+        if (!cache[key].retryAfter || cache[key].retryAfter > Date.now()) return Promise.resolve(cache[key].url || "");
+        delete cache[key];
+      }
+      if (itunesAlbumArtRequests.has(key)) return itunesAlbumArtRequests.get(key);
+      const request = (async () => {
+        try {
+          const term = encodeURIComponent(`${groupName} ${albumName}`);
+          const response = await fetch(`https://itunes.apple.com/search?term=${term}&entity=album&country=JP&limit=3`);
+          if (!response.ok) throw new Error(`iTunes Search returned ${response.status}`);
+          const data = await response.json();
+          const url = pickItunesAlbumArtwork(data?.results, groupName, albumName);
+          cache[key] = { url, resolvedAt: Date.now(), retryAfter: 0 };
+          persistItunesAlbumArtCache();
+          if (url) scheduleMyCardsDirectoryArtworkRefresh(groupName, myCardsDirectoryStep);
+          return url;
+        } catch (error) {
+          cache[key] = { url: "", resolvedAt: Date.now(), retryAfter: Date.now() + 5 * 60 * 1000 };
+          persistItunesAlbumArtCache();
+          console.warn("iTunes album artwork lookup failed:", groupName, albumName, error?.message || error);
+          return "";
+        } finally {
+          itunesAlbumArtRequests.delete(key);
+        }
+      })();
+      itunesAlbumArtRequests.set(key, request);
+      return request;
+    }
+    function getAdminDirectoryAlbumCover(album) {
+      const configured = album?.coverUrl || album?.artworkUrl || albumCoverCache[album?.id] || "";
+      const value = String(configured || "").trim();
+      return safeHttpUrl(value) || (/^data:image\/(?:png|jpeg|webp);base64,/i.test(value) ? value : "");
+    }
     function getMyCardsDirectoryAlbumCover(album) {
       const fallback = album.cards.map(card => resolvePhotocardImageUrl(card)).find(Boolean) || "";
+      const adminCover = getAdminDirectoryAlbumCover(album);
+      const itunesCover = adminCover ? "" : getCachedItunesAlbumArt(myCardsGroup, album.name);
       return {
-        image: albumCoverCache[album.id] || getAlbumCoverUrl(album.id) || fallback,
-        fallback
+        image: adminCover || itunesCover || fallback,
+        fallback,
+        adminCover,
+        itunesCover
       };
     }
     function getMyCardsDirectoryGroupCover(group) {
       const albums = getMyCardsDirectoryAlbums(group);
       const saved = readAdminGroupCoverCache(group)?.coverImageUrl || "";
-      const savedFallback = albums.map(album => getMyCardsDirectoryAlbumCover(album).image).find(Boolean)
-        || getCardsForGroup(group).map(card => resolvePhotocardImageUrl(card)).find(Boolean)
-        || "";
+      const albumCovers = albums.map(album => ({ album, ...getMyCardsDirectoryAlbumCover(album) }));
+      const cardFallback = getCardsForGroup(group).map(card => resolvePhotocardImageUrl(card)).find(Boolean) || "";
+      const savedFallback = albumCovers.find(cover => cover.adminCover || cover.itunesCover)?.fallback || cardFallback;
       if (saved) return { image: saved, fallback: savedFallback };
-      const albumWithConfiguredCover = albums.find(album => albumCoverCache[album.id]);
-      if (albumWithConfiguredCover) return getMyCardsDirectoryAlbumCover(albumWithConfiguredCover);
-      const fallback = getCardsForGroup(group).map(card => resolvePhotocardImageUrl(card)).find(Boolean) || "";
-      const albumWithCards = albums.find(album => album.cards.length);
-      if (albumWithCards) {
-        const cover = getMyCardsDirectoryAlbumCover(albumWithCards);
-        return { ...cover, fallback: cover.fallback || fallback };
-      }
-      return { image: fallback, fallback: "" };
+      const officialAlbumCover = albumCovers.find(cover => cover.adminCover || cover.itunesCover);
+      if (officialAlbumCover) return { image: officialAlbumCover.image, fallback: officialAlbumCover.fallback || cardFallback };
+      const albumWithCards = albumCovers.find(cover => cover.fallback);
+      if (albumWithCards) return { image: albumWithCards.fallback, fallback: "" };
+      return { image: cardFallback, fallback: "" };
+    }
+    function ensureMyCardsDirectoryAlbumArt(group, albums) {
+      albums.forEach(album => {
+        if (getAdminDirectoryAlbumCover(album)) return;
+        void ensureItunesAlbumArtwork(group, album);
+      });
+    }
+    function ensureMyCardsDirectoryGroupArt(groups) {
+      groups.forEach(group => {
+        if (readAdminGroupCoverCache(group)?.coverImageUrl) return;
+        const album = getMyCardsDirectoryAlbums(group).find(item =>
+          !getAdminDirectoryAlbumCover(item) && !getCachedItunesAlbumArt(group, item.name)
+        );
+        if (album) void ensureItunesAlbumArtwork(group, album);
+      });
     }
     function ensureMyCardsDirectoryGroupCovers(groups) {
       if (groupCoverBrowseRefreshPending || myCardsDirectoryStep !== "group") return;
@@ -26267,6 +26399,7 @@ window.buildAndDownloadCardPackZip = async function() {
         grid.innerHTML = groups.map(getMyCardsDirectoryGroupTileHtml).join("")
           || `<p class="mycards-directory-empty">グループがありません。</p>`;
         ensureMyCardsDirectoryGroupCovers(groups);
+        ensureMyCardsDirectoryGroupArt(groups);
       } else if (myCardsDirectoryStep === "album") {
         grid.classList.remove("is-group-step");
         grid.innerHTML = albums.map((album, index) => {
@@ -26282,6 +26415,7 @@ window.buildAndDownloadCardPackZip = async function() {
             hue: (index * 47 + 214) % 360
           });
         }).join("") || `<p class="mycards-directory-empty">アルバムがありません。</p>`;
+        ensureMyCardsDirectoryAlbumArt(group, albums);
       } else if (myCardsDirectoryStep === "member") {
         grid.classList.remove("is-group-step");
         const allCards = selectedAlbum?.cards || getCardsForGroup(group);
