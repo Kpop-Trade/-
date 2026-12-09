@@ -571,87 +571,87 @@
     };
   }
 
-  function readShownPoints() {
-    const host = window.userData && typeof window.userData === "object" ? window.userData : null;
-    if (host && Number.isFinite(Number(host.points))) return Math.max(0, Number(host.points) || 0);
-    const shown = Number(String(document.getElementById("points-balance")?.textContent || "").replace(/[^\d.-]/g, ""));
-    return Number.isFinite(shown) ? Math.max(0, shown) : 0;
-  }
-
   function paintPointsBalance(points) {
     const text = String(Math.max(0, Number(points) || 0));
-    const header = document.getElementById("points-balance");
-    const modal = document.getElementById("points-modal-balance");
-    if (header) header.textContent = text;
-    if (modal) modal.textContent = text;
+    const hosts = new Set([
+      window.userData,
+      window.currentUserData
+    ].filter((value) => value && typeof value === "object"));
+    hosts.forEach((host) => {
+      host.points = Number(text);
+      if (host.firestoreDocument && typeof host.firestoreDocument === "object") {
+        host.firestoreDocument.points = Number(text);
+      }
+    });
+    document.querySelectorAll("#points-balance, #points-modal-balance, [data-points-balance]").forEach((element) => {
+      element.textContent = text;
+    });
     return Number(text);
   }
 
-  async function writeUserPoints(nextPoints, pointsAdded) {
-    const authUser = window.auth?.currentUser || null;
-    const targetUid = uid || authUser?.uid || "";
-    if (!targetUid || !(pointsAdded > 0)) return;
-    const host = window.userData && typeof window.userData === "object" ? window.userData : null;
-    const history = Array.isArray(host?.pointHistory) ? host.pointHistory.slice(-99) : [];
-    history.push({
-      points: pointsAdded,
-      type: "daily_gacha",
-      description: "デイリーガチャ",
-      at: Date.now()
-    });
-    if (host) host.pointHistory = history;
-    try {
-      const fsMod = await import("https://www.gstatic.com/firebasejs/10.8.0/firebase-firestore.js");
-      const appMod = await import("https://www.gstatic.com/firebasejs/10.8.0/firebase-app.js");
-      const activeDb = window.db || fsMod.getFirestore(appMod.getApps()[0]);
-      await fsMod.setDoc(fsMod.doc(activeDb, "users", targetUid), {
-        points: nextPoints,
-        pointHistory: history
-      }, { merge: true });
-    } catch (error) {
-      console.warn("Daily gacha points save failed:", error);
-    }
-  }
-
-  async function commitClientDailyPoints(pointsToAdd, options = {}) {
-    const add = Math.max(0, Number(pointsToAdd) || 0);
+  async function commitClientDailyPoints(options = {}) {
     let claimData = options.claimData && typeof options.claimData === "object" ? options.claimData : null;
+    if (!uid) throw new Error("ポイントの保存にはログインが必要です。");
     if (!claimData && options.cards && api && typeof api.claim === "function") {
       claimData = await api.claim(options.cards);
     }
-    const persisted = Number(claimData?.totalPoints);
-    const host = window.userData && typeof window.userData === "object" ? window.userData : null;
-    let nextPoints;
-    if (Number.isFinite(persisted)) {
-      nextPoints = Math.max(0, persisted);
-      if (host) host.points = nextPoints;
-    } else {
-      nextPoints = readShownPoints() + add;
-      if (host) host.points = nextPoints;
-      if (add > 0) await writeUserPoints(nextPoints, add);
+    if (!claimData || typeof claimData !== "object") {
+      throw new Error("抽選結果をサーバーから確認できませんでした。ポイントは変更していません。");
     }
-    paintPointsBalance(nextPoints);
-    if (host) host.points = nextPoints;
+    let persisted = Number(claimData.totalPoints);
+    if (!Number.isFinite(persisted) && typeof api?.getState === "function") {
+      const refreshed = await api.getState();
+      persisted = Number(refreshed?.totalPoints);
+      if (Number.isFinite(persisted)) claimData = { ...claimData, ...refreshed, totalPoints: persisted };
+    }
+    if (!Number.isFinite(persisted)) {
+      throw new Error("抽選は処理されましたが、保有ポイントを確認できませんでした。再読み込みしてご確認ください。");
+    }
+    const nextPoints = paintPointsBalance(persisted);
+    if (state) {
+      state.totalPoints = nextPoints;
+      writeCache();
+    }
     return { points: nextPoints, claimData };
   }
 
   async function loadState(token) {
     if (!uid || token !== requestId) return;
     const today = currentDate();
-    const cached = readCache(uid);
+    let cached = readCache(uid);
     if (cached && cached.today === today && cached.claimed) {
-      setState(cached);
-      if (!safeImageUrl(cached.cardFallbackImageUrl)) {
-        const cards = await getCardCandidates().catch((error) => {
-          console.warn("Daily gacha image fallback could not be loaded:", error);
-          return [];
-        });
-        if (token !== requestId) return;
-        state.cardFallbackImageUrl = findFallbackImage(cached.todayCard, cards);
-        writeCache();
-        if (!document.getElementById("daily-gacha-modal")?.hidden) renderModal();
+      let claimedState = cached;
+      if (typeof api?.getState === "function") {
+        try {
+          const serverState = await api.getState();
+          if (token !== requestId) return;
+          if (serverState && typeof serverState === "object") {
+            claimedState = {
+              ...cached,
+              ...serverState,
+              cardFallbackImageUrl: serverState.claimed === true ? cached.cardFallbackImageUrl : "",
+              dismissedDate: cached.dismissedDate
+            };
+          }
+        } catch (error) {
+          console.error("Daily gacha state refresh failed; using cached state:", error);
+        }
       }
-      return;
+      if (claimedState.claimed) {
+        setState(claimedState);
+        if (!safeImageUrl(claimedState.cardFallbackImageUrl) && claimedState.todayCard) {
+          const cards = await getCardCandidates().catch((error) => {
+            console.warn("Daily gacha image fallback could not be loaded:", error);
+            return [];
+          });
+          if (token !== requestId) return;
+          state.cardFallbackImageUrl = findFallbackImage(claimedState.todayCard, cards);
+          writeCache();
+          if (!document.getElementById("daily-gacha-modal")?.hidden) renderModal();
+        }
+        return;
+      }
+      cached = { ...cached, ...claimedState, claimed: false };
     }
     const cards = await getCardCandidates();
     if (token !== requestId) return;
@@ -1199,6 +1199,7 @@
     const token = requestId;
     const pack = document.querySelector("#daily-gacha-modal .dg-pack");
     const trigger = document.querySelector("#daily-gacha-modal [data-dg-action='reveal']");
+    let pointsCommitted = false;
     if (trigger) trigger.disabled = true;
     if (pack) pack.classList.add("dg-tearing");
     try {
@@ -1213,9 +1214,10 @@
         : pickClientDailyReward(cards);
       const result = makeClientClaimResult(base);
       if (!api || typeof api.claim !== "function") throw new Error("Daily gacha claim API is unavailable.");
-      const committed = await commitClientDailyPoints(result.todayPoints || result.points, { cards });
+      const committed = await commitClientDailyPoints({ cards });
       const claimData = committed.claimData;
       if (!claimData || typeof claimData !== "object") throw new Error("Daily gacha claim returned no result.");
+      pointsCommitted = true;
       Object.assign(result, claimData);
       result.claimed = true;
       result.today = result.today || currentDate();
@@ -1247,7 +1249,9 @@
       if (pack) pack.classList.remove("dg-tearing");
       if (trigger) trigger.disabled = false;
       tearCompleting = false;
-      renderModal("開封処理中にエラーが発生しました。もう一度お試しください。");
+      renderModal(pointsCommitted
+        ? "保有ポイントは反映済みです。開封演出を再表示するには、画面を開き直してください。"
+        : (error?.message || "開封・ポイント保存に失敗しました。時間をおいてもう一度お試しください。"));
     } finally {
       if (token === requestId) opening = false;
     }
