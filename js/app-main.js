@@ -1804,7 +1804,7 @@ window.triggerHeartPop = function(button) {
       const placeholder = document.getElementById("mypage-avatar-placeholder");
       if (!nameEl) return;
       nameEl.innerText = currentUser ? getMyDisplayName() : "ゲスト";
-      const xBadgeHtml = window.XIntegration?.renderBadge?.({ uid: currentUser?.uid, xVerified: userData.xVerified, xUsername: userData.xUsername, xFollowersCount: userData.xFollowersCount, xBadgeTier: userData.xBadgeTier }) || "";
+      const xBadgeHtml = window.XIntegration?.renderMyPageControl?.({ uid: currentUser?.uid, xVerified: userData.xVerified, xUsername: userData.xUsername, xFollowersCount: userData.xFollowersCount, xBadgeTier: userData.xBadgeTier }) || window.XIntegration?.renderBadge?.({ uid: currentUser?.uid, xVerified: userData.xVerified, xUsername: userData.xUsername, xFollowersCount: userData.xFollowersCount, xBadgeTier: userData.xBadgeTier }) || "";
       if (xBadgeHtml) nameEl.insertAdjacentHTML("beforeend", xBadgeHtml);
       const photo = getMyProfilePhoto();
       if (photo && isProfilePhotoSource(photo)) {

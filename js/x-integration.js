@@ -95,6 +95,16 @@
     return "#1D9BF0";
   }
 
+  function renderCheckIcon(tier, size) {
+    const gradientId = "x-badge-grad-" + (badgeSerial += 1);
+    const gradient = tier === "gold"
+      ? `<linearGradient id="${gradientId}" x1="0" y1="0" x2="1" y2="1"><stop offset="0" stop-color="#E5B80B"/><stop offset="1" stop-color="#FACC15"/></linearGradient>`
+      : tier === "silver"
+        ? `<linearGradient id="${gradientId}" x1="0" y1="0" x2="1" y2="1"><stop offset="0" stop-color="#94A3B8"/><stop offset="1" stop-color="#E2E8F0"/></linearGradient>`
+        : "";
+    return `<svg viewBox="0 0 24 24" width="${size}" height="${size}" aria-hidden="true"><defs>${gradient}</defs><path fill="${badgeFill(tier, gradientId)}" d="${scallopPath()}"></path><path fill="#fff" d="M7.15 12.15l2.55 2.55 6.15-6.7 1.15 1.05-7.3 7.95-3.7-3.7z"></path></svg>`;
+  }
+
   function isOfficialUid(uid) {
     return !!uid && typeof window.__isOfficialXBadgeUid === "function" && window.__isOfficialXBadgeUid(uid);
   }
@@ -116,16 +126,51 @@
       if (tier && HANDLE_RE.test(handle)) {
         const label = "@" + handle + " · " + tierLabel(tier);
         const signature = tier + "|" + handle;
-        const gradientId = "x-badge-grad-" + (badgeSerial += 1);
-        const gradient = tier === "gold"
-          ? `<linearGradient id="${gradientId}" x1="0" y1="0" x2="1" y2="1"><stop offset="0" stop-color="#E5B80B"/><stop offset="1" stop-color="#FACC15"/></linearGradient>`
-          : tier === "silver"
-            ? `<linearGradient id="${gradientId}" x1="0" y1="0" x2="1" y2="1"><stop offset="0" stop-color="#94A3B8"/><stop offset="1" stop-color="#E2E8F0"/></linearGradient>`
-            : "";
-        verifiedBadge = `<span class="x-badge" data-x-badge data-x-signature="${escapeHtml(signature)}" tabindex="0" role="img" aria-label="${escapeHtml(label)}" title="${escapeHtml(label)}"><svg viewBox="0 0 24 24" width="16" height="16" aria-hidden="true"><defs>${gradient}</defs><path fill="${badgeFill(tier, gradientId)}" d="${scallopPath()}"></path><path fill="#fff" d="M7.15 12.15l2.55 2.55 6.15-6.7 1.15 1.05-7.3 7.95-3.7-3.7z"></path></svg><span class="x-badge-tip">${escapeHtml(label)}</span></span>`;
+        verifiedBadge = `<span class="x-badge" data-x-badge data-x-signature="${escapeHtml(signature)}" tabindex="0" role="img" aria-label="${escapeHtml(label)}" title="${escapeHtml(label)}">${renderCheckIcon(tier, 18)}<span class="x-badge-tip">${escapeHtml(label)}</span></span>`;
       }
     }
     return officialBadge + verifiedBadge;
+  }
+
+  function renderMyPageControl(user) {
+    if (!user || !user.uid) return "";
+    const uid = String(user.uid);
+    let source = user;
+    if (source.xVerified !== true && badgeCache.has(uid)) source = badgeCache.get(uid) || user;
+    if ((!source || source.xVerified !== true) && !badgeCache.has(uid)) {
+      loadPublicBadge(uid).then((verifiedUser) => {
+        if (verifiedUser) refreshMyPageControl(verifiedUser);
+      });
+    }
+    const isVerified = source && source.xVerified === true;
+    const tier = isVerified ? source.xBadgeTier || tierForCount(Number(source.xFollowersCount) || 0) : "";
+    const handle = isVerified ? String(source.xUsername || "").replace(/^@/, "") : "";
+    const verified = !!(tier && HANDLE_RE.test(handle));
+    const label = verified ? "@" + handle + " · " + tierLabel(tier) + "。タップして認証情報を確認・更新" : "認証を受ける";
+    const content = verified
+      ? renderBadge(source)
+      : `${renderCheckIcon("blue", 18)}<span>認証を受ける</span>`;
+    const official = isOfficialUid(uid) && !verified ? `<span class="x-official-badge" role="img" aria-label="OFFICIAL（運営公式）" title="OFFICIAL（運営公式）"><span>OFFICIAL</span><span class="x-official-badge-ja">運営公式</span></span>` : "";
+    return `<button type="button" class="x-mypage-verify-trigger${verified ? " is-verified" : ""}" aria-label="${escapeHtml(label)}" aria-controls="x-verify-box" aria-expanded="false">${content}</button>${official}`;
+  }
+
+  function refreshMyPageControl(user) {
+    const name = document.getElementById("mypage-name");
+    if (!name) return;
+    name.querySelectorAll(".x-mypage-verify-trigger, .x-official-badge").forEach((el) => el.remove());
+    name.insertAdjacentHTML("beforeend", renderMyPageControl(user));
+  }
+
+  function setVerifyPanelOpen(open) {
+    const box = document.getElementById("x-verify-box");
+    const trigger = document.querySelector("#mypage-name .x-mypage-verify-trigger");
+    if (!box || !trigger) return;
+    box.hidden = !open;
+    trigger.setAttribute("aria-expanded", String(open));
+    if (open) {
+      box.scrollIntoView({ behavior: "smooth", block: "center" });
+      window.setTimeout(() => document.getElementById("x-verify-url")?.focus({ preventScroll: true }), 120);
+    }
   }
 
   function injectStyle() {
@@ -135,6 +180,12 @@
     style.textContent = `
       .x-import-box,.x-verify-box{background:#f5f5f7;border-radius:14px;padding:12px;display:grid;gap:8px}
       .x-import-box label,.x-verify-box h4{font-size:12px;font-weight:800;color:#111}
+      .x-verify-box[hidden]{display:none!important}
+      .x-mypage-verify-trigger{display:inline-flex;align-items:center;gap:5px;margin-left:8px;padding:5px 11px;border:1px solid #CFD9DE;border-radius:9999px;background:#fff;color:#0F1419;font-size:13px;font-weight:700;line-height:1.2;vertical-align:middle;white-space:nowrap;cursor:pointer}
+      .x-mypage-verify-trigger:hover{background:#f7f9f9}
+      .x-mypage-verify-trigger.is-verified{padding:0;border:0;background:transparent}
+      .x-mypage-verify-trigger.is-verified:hover{background:transparent}
+      .x-mypage-verify-trigger .x-badge{margin:0}
       .x-import-row,.x-verify-row{display:flex;gap:6px}
       .x-import-row input,.x-verify-row input{flex:1;min-width:0;border:1px solid #e5e7eb;border-radius:10px;padding:8px 10px;font-size:12px;background:#fff}
       .x-import-row button,.x-verify-row button,.x-verify-actions button{border:0;border-radius:999px;padding:8px 12px;font-size:12px;font-weight:800;background:#111;color:#fff}
@@ -332,6 +383,7 @@
     const box = document.createElement("div");
     box.id = "x-verify-box";
     box.className = "x-verify-box";
+    box.hidden = true;
     box.innerHTML = `
       <h4>Xアカウント認証バッジ</h4>
       <p class="x-verify-status">本人のXアカウントで、下の認証コードを含むポストを投稿してください。</p>
@@ -457,6 +509,7 @@
       };
       badgeCache.set(uid, publicUser);
       if (result) result.textContent = "@" + handle + " を" + tierLabel(tier) + "として認証しました（フォロワー " + followers + "人）";
+      refreshMyPageControl(publicUser);
       paintBadges();
     } catch (error) {
       console.warn("X verification failed:", error);
@@ -536,9 +589,7 @@
     if (typeof window.switchTab === "function") window.switchTab("mypage");
     else document.getElementById("nav-mypage")?.click();
     window.setTimeout(() => {
-      const box = document.getElementById("x-verify-box");
-      if (box) box.scrollIntoView({ behavior: "smooth", block: "center" });
-      document.getElementById("x-verify-url")?.focus({ preventScroll: true });
+      setVerifyPanelOpen(true);
     }, 120);
   }
 
@@ -557,8 +608,6 @@
   }
 
   function paintBadges() {
-    const myUid = currentUid();
-    queueBadge(document.getElementById("mypage-name"), myUid, false);
     queueBadge(document.getElementById("detail-user"), detailUid(), false);
     const roomName = document.querySelector("#room-counterparty .font-semibold");
     queueBadge(roomName, tradeUid(), false);
@@ -581,6 +630,11 @@
     if (mounted) return;
     mounted = true;
     document.addEventListener("click", (event) => {
+      const trigger = event.target && event.target.closest && event.target.closest(".x-mypage-verify-trigger");
+      if (trigger) {
+        event.preventDefault();
+        setVerifyPanelOpen(document.getElementById("x-verify-box")?.hidden !== false);
+      }
       if (event.target && event.target.closest && event.target.closest(".x-badge, .x-badge-anchor")) event.stopPropagation();
     }, true);
     const observer = new MutationObserver(() => {
@@ -598,6 +652,7 @@
   window.XIntegration = {
     mount: mount,
     renderBadge: renderBadge,
+    renderMyPageControl: renderMyPageControl,
     showGroupJoinVerificationNotice: showGroupJoinVerificationNotice
   };
 })();
