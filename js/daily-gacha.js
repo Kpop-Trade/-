@@ -137,7 +137,7 @@
         .dg-pill[hidden],.dg-modal[hidden]{display:none}
         .dg-pill-open{border:0;border-radius:999px;background:transparent;padding:10px 14px;color:#604263;font-size:12px;font-weight:800;white-space:nowrap}
         .dg-pill-close{width:32px;height:32px;border:0;border-radius:50%;background:#ffffffa8;color:#705f75;font-size:18px}
-        .dg-modal{position:fixed;inset:0;z-index:10050;display:flex;align-items:center;justify-content:center;padding:18px;background:rgba(23,14,31,.72);backdrop-filter:blur(8px);opacity:0;transition:opacity .2s}
+        .dg-modal{position:fixed;inset:0;z-index:99999;width:100vw;height:100dvh;display:flex;align-items:center;justify-content:center;overflow:hidden;padding:18px;background:rgba(23,14,31,.72);backdrop-filter:blur(8px);opacity:0;transition:opacity .2s}
         .dg-modal.dg-visible{opacity:1}
         .dg-dialog{position:relative;width:min(100%,390px);max-height:min(90dvh,760px);overflow:auto;border:1px solid #ffffff9c;border-radius:28px;background:linear-gradient(145deg,#fffafd,#f4f4ff 58%,#fff9f4);padding:20px;box-shadow:0 24px 80px #09020d66;color:#36243f}
         .dg-close{position:absolute;right:12px;top:12px;z-index:5;width:34px;height:34px;border:1px solid #fff;border-radius:50%;background:#ffffffc9;font-size:20px;color:#654e6d}
@@ -332,7 +332,7 @@
       const st = document.createElement("style");
       st.id = "daily-gacha-fallback-style";
       st.textContent = `
-        #daily-gacha-modal { position: fixed; inset: 0; z-index: 9999; display: flex; align-items: center; justify-content: center; padding: 16px; background: rgba(15, 23, 42, 0.72); backdrop-filter: blur(8px); }
+        #daily-gacha-modal { position: fixed; inset: 0; z-index: 99999; width: 100vw; height: 100dvh; display: flex; align-items: center; justify-content: center; overflow: hidden; padding: 16px; background: rgba(15, 23, 42, 0.72); backdrop-filter: blur(8px); }
         #daily-gacha-modal[hidden] { display: none !important; }
         #daily-gacha-modal .dg-dialog { position: relative; width: 100%; max-width: 390px; min-height: 440px; max-height: 90vh; overflow-y: auto; background: linear-gradient(160deg, #1e1b4b 0%, #311042 50%, #0f172a 100%); color: #fff; border-radius: 24px; padding: 24px 20px; box-shadow: 0 24px 60px rgba(0,0,0,0.6); border: 1px solid rgba(255,255,255,0.2); text-align: center; }
         #daily-gacha-modal .dg-close { position: absolute; top: 12px; right: 12px; width: 34px; height: 34px; border-radius: 999px; border: 1px solid rgba(255,255,255,0.25); background: rgba(255,255,255,0.12); color: #fff; font-size: 18px; cursor: pointer; z-index: 10; }
@@ -414,6 +414,7 @@
         }
       });
     }
+    if (modal.parentElement !== document.body) document.body.appendChild(modal);
     if (!fxListenersBound) {
       window.addEventListener("resize", prepareFxCanvas, { passive: true });
       window.addEventListener("deviceorientation", updateDeviceOrientation, { passive: true });
@@ -679,41 +680,93 @@
     });
   }
 
+  function renderEmergencyModalContent(content, errorText) {
+    if (state?.claimed) {
+      const card = state.todayCard || {};
+      const rarity = ["N", "R", "SR", "SSR", "UR"].includes(state.todayRarity) ? state.todayRarity : "N";
+      const imageUrl = safeImageUrl(card.imageUrl || state.cardFallbackImageUrl);
+      content.innerHTML = `<h2 class="dg-title" id="dg-title">✨ MyBias DAILY PACK</h2><p class="dg-subtitle">本日の結果</p><div class="dg-result-scene"><article class="dg-card" data-rarity="${rarity}" style="opacity:1;transform:none;animation:none"><div class="dg-card-face">${imageUrl ? `<img class="dg-card-image" src="${escapeHtml(imageUrl)}" alt="" decoding="async">` : '<div class="dg-card-image-backdrop"></div>'}<span class="dg-rarity">${rarity}</span><div class="dg-card-copy"><div class="dg-card-name">${escapeHtml(card.name || "本日のコレクションカード")}</div><div class="dg-card-meta">${escapeHtml([card.group, card.albumName, card.member].filter(Boolean).join(" ・ "))}</div></div></div></article></div><div class="dg-result-points">🎉 +${Math.max(0, Number(state.todayPoints) || 0).toLocaleString("ja-JP")} pt 獲得！</div><p class="dg-error" role="status">${escapeHtml(errorText || "演出を簡略表示しています。獲得結果は保存されています。")}</p><button type="button" class="dg-want" data-dg-action="close">閉じる</button>`;
+      return;
+    }
+    content.innerHTML = `<h2 class="dg-title" id="dg-title">✨ MyBias DAILY PACK</h2><p class="dg-subtitle">1日1回のコレクターズチェックイン</p><div class="dg-pack-stage"><div class="dg-pack"><div class="dg-pack-top"><span class="dg-pack-tear-flap"></span></div><div class="dg-pack-logo">MyBias</div><div class="dg-pack-copy">DAILY PACK</div><div class="dg-pack-mark">✦</div><div class="dg-pack-bottom">COLLECTOR'S CHECK-IN</div><div class="dg-pack-bottom-seal"></div><div class="dg-tear-track" data-dg-tear-track role="slider" tabindex="0" aria-label="パックを左から右になぞって開封" aria-valuemin="0" aria-valuemax="100"><span class="dg-tear-strip"></span></div></div><div class="dg-tear-controls"><span class="dg-tear-label" data-dg-tear-label>← 左から右へなぞって開封 →</span><button type="button" data-dg-action="reveal">タップで開封</button><button type="button" class="dg-sound-toggle" data-dg-action="mute" aria-pressed="${audioMuted}">${audioMuted ? "🔇 効果音 OFF" : "🔊 効果音 ON"}</button></div></div><div class="dg-error" role="status">${escapeHtml(errorText || "表示を復旧しました。開封できます。")}</div>`;
+  }
+
   function renderModal(errorText = "") {
     const modal = document.getElementById("daily-gacha-modal");
-    const content = modal?.querySelector("[data-dg-content]");
-    if (!content) return;
-    content.innerHTML = `<h2 class="dg-title" id="dg-title">✨ MyBias DAILY PACK</h2><p class="dg-subtitle">1日1回のコレクターズチェックイン</p>${state?.claimed ? renderResult() : renderPack()}<div class="dg-error" role="status">${escapeHtml(errorText)}</div>`;
-    const cardImage = content.querySelector(".dg-card-image");
-    cardImage?.addEventListener("error", async () => {
-      const attempted = new Set(JSON.parse(cardImage.dataset.attemptedImageUrls || "[]"));
-      attempted.add(safeImageUrl(cardImage.currentSrc || cardImage.src));
-      cardImage.dataset.attemptedImageUrls = JSON.stringify(Array.from(attempted));
-      let candidates = [];
+    if (!modal) return;
+    let content = modal.querySelector("[data-dg-content]");
+    if (!content) {
+      let dialog = modal.querySelector(".dg-dialog");
+      if (!dialog) {
+        dialog = document.createElement("section");
+        dialog.className = "dg-dialog";
+        dialog.setAttribute("role", "dialog");
+        dialog.setAttribute("aria-modal", "true");
+        dialog.setAttribute("aria-labelledby", "dg-title");
+        modal.replaceChildren(dialog);
+      }
+      if (!dialog.querySelector("[data-dg-action='close']")) {
+        const closeButton = document.createElement("button");
+        closeButton.type = "button";
+        closeButton.className = "dg-close";
+        closeButton.dataset.dgAction = "close";
+        closeButton.setAttribute("aria-label", "閉じる");
+        closeButton.textContent = "×";
+        dialog.appendChild(closeButton);
+      }
+      content = document.createElement("div");
+      content.dataset.dgContent = "";
+      dialog.appendChild(content);
+    }
+    try {
+      content.innerHTML = `<h2 class="dg-title" id="dg-title">✨ MyBias DAILY PACK</h2><p class="dg-subtitle">1日1回のコレクターズチェックイン</p>${state?.claimed ? renderResult() : renderPack()}<div class="dg-error" role="status">${escapeHtml(errorText)}</div>`;
+      const cardImage = content.querySelector(".dg-card-image");
+      cardImage?.addEventListener("error", async () => {
+        const attempted = new Set(JSON.parse(cardImage.dataset.attemptedImageUrls || "[]"));
+        attempted.add(safeImageUrl(cardImage.currentSrc || cardImage.src));
+        cardImage.dataset.attemptedImageUrls = JSON.stringify(Array.from(attempted));
+        let candidates = [];
+        try {
+          candidates = await getCardCandidates();
+        } catch (error) {
+          console.warn("Daily gacha image fallback could not be loaded:", error);
+        }
+        const card = state?.todayCard || {};
+        const fallbackUrl = [
+          state?.cardFallbackImageUrl,
+          fallbackPhotoForCard(card),
+          card.id ? `./cards_clean/${card.id}.jpg` : "",
+          ...candidates.map((candidate) => cardImageUrl(candidate))
+        ].map(safeImageUrl).find((url) => url && !attempted.has(url));
+        if (fallbackUrl) {
+          cardImage.src = fallbackUrl;
+          return;
+        }
+        const backdrop = document.createElement("div");
+        backdrop.className = "dg-card-image-backdrop";
+        cardImage.replaceWith(backdrop);
+      });
+    } catch (error) {
+      console.error("Daily gacha modal content could not render:", error);
       try {
-        candidates = await getCardCandidates();
-      } catch (error) {
-        console.warn("Daily gacha image fallback could not be loaded:", error);
+        renderEmergencyModalContent(content, errorText || "表示を復旧しました。");
+      } catch (recoveryError) {
+        console.error("Daily gacha modal fallback could not render:", recoveryError);
+        content.textContent = errorText || "パック表示を復旧できませんでした。閉じてもう一度お試しください。";
       }
-      const card = state?.todayCard || {};
-      const fallbackUrl = [
-        state?.cardFallbackImageUrl,
-        fallbackPhotoForCard(card),
-        card.id ? `./cards_clean/${card.id}.jpg` : "",
-        ...candidates.map((candidate) => cardImageUrl(candidate))
-      ].map(safeImageUrl).find((url) => url && !attempted.has(url));
-      if (fallbackUrl) {
-        cardImage.src = fallbackUrl;
-        return;
-      }
-      const backdrop = document.createElement("div");
-      backdrop.className = "dg-card-image-backdrop";
-      cardImage.replaceWith(backdrop);
-    });
-    requestAnimationFrame(() => {
-      prepareFxCanvas();
-      syncTearProgress();
-    });
+    }
+    try {
+      requestAnimationFrame(() => {
+        try {
+          prepareFxCanvas();
+          syncTearProgress();
+        } catch (error) {
+          console.warn("Daily gacha visual effects are unavailable:", error);
+        }
+      });
+    } catch (error) {
+      console.warn("Daily gacha visual effects could not start:", error);
+    }
   }
 
   function renderPack() {
@@ -1158,10 +1211,18 @@
         : rarity === "UR"
           ? '<div class="dg-special-banner dg-ur-banner">👑 ULTRA RARE 👑</div>'
           : "";
-    requestAnimationFrame(() => {
-      prepareFxCanvas();
-      emitResultBurst(rarity);
-    });
+    try {
+      requestAnimationFrame(() => {
+        try {
+          prepareFxCanvas();
+          emitResultBurst(rarity);
+        } catch (error) {
+          console.warn("Daily gacha result effects are unavailable:", error);
+        }
+      });
+    } catch (error) {
+      console.warn("Daily gacha result effects could not start:", error);
+    }
     const photo = imageUrl
       ? `<img class="dg-card-image" src="${escapeHtml(imageUrl)}" alt="" decoding="async">`
       : `<div class="dg-card-image-backdrop"></div>`;
@@ -1172,15 +1233,64 @@
     ensureUi();
     const modal = document.getElementById("daily-gacha-modal");
     if (!modal) return;
+    if (modal.parentElement !== document.body) document.body.appendChild(modal);
+    [
+      ["position", "fixed"],
+      ["inset", "0"],
+      ["width", "100vw"],
+      ["height", "100dvh"],
+      ["z-index", "99999"],
+      ["align-items", "center"],
+      ["justify-content", "center"],
+      ["overflow", "hidden"],
+      ["box-sizing", "border-box"],
+      ["visibility", "visible"],
+      ["pointer-events", "auto"]
+    ].forEach(([property, value]) => modal.style.setProperty(property, value, "important"));
+    modal.style.setProperty("display", "flex");
+    modal.style.removeProperty("opacity");
+    modal.style.removeProperty("transform");
     if (!uid) { uid = window.firebase?.auth?.().currentUser?.uid || "guest-preview"; }
     modal.hidden = false;
     modal.setAttribute("aria-hidden", "false");
-    requestAnimationFrame(() => modal.classList.add("dg-visible"));
-    renderModal();
-    if (!state) {
-      state = typeof buildLocalPreviewDraw === "function" ? buildLocalPreviewDraw([]) : { today: new Date().toISOString().slice(0,10), claimed: false, rarity: "SR", points: 80, todayCard: { id: "preview-1", name: "限定トレカ", group: "MYBIAS", imageUrl: "" }, card: { id: "preview-1", name: "限定トレカ", group: "MYBIAS", imageUrl: "" } };
-      renderModal();
+    modal.classList.remove("dg-visible", "dg-suspense", "dg-screen-shake");
+    const dialog = modal.querySelector(".dg-dialog");
+    if (dialog) {
+      dialog.hidden = false;
+      dialog.style.setProperty("display", "block", "important");
+      dialog.style.setProperty("visibility", "visible", "important");
+      dialog.style.removeProperty("opacity");
     }
+    if (!opening && !state?.claimed) {
+      clearTimeout(resistanceTimer);
+      clearTimeout(tearOpenTimer);
+      resistanceTimer = 0;
+      tearOpenTimer = 0;
+      pointerStartX = null;
+      tearProgress = 0;
+      hasResisted = false;
+      resistanceCooling = false;
+      tearCompleting = false;
+      tearLine = null;
+    }
+    if (!state) {
+      try {
+        state = typeof buildLocalPreviewDraw === "function" ? buildLocalPreviewDraw([]) : null;
+      } catch (error) {
+        console.warn("Daily gacha preview could not be prepared:", error);
+      }
+      if (!state) {
+        state = normalizeState({
+          today: currentDate(),
+          claimed: false,
+          pendingRarity: "SR",
+          todayPoints: 80,
+          todayCard: { id: "preview-1", name: "限定トレカ", group: "MYBIAS", imageUrl: "" }
+        });
+      }
+    }
+    renderModal();
+    modal.classList.add("dg-visible");
     if (api) {
       const token = requestId;
       loadState(token).catch((error) => {
@@ -1194,7 +1304,16 @@
   function close() {
     const modal = document.getElementById("daily-gacha-modal");
     if (modal) {
-      modal.classList.remove("dg-visible");
+      modal.classList.remove("dg-visible", "dg-suspense", "dg-screen-shake");
+      modal.querySelectorAll(".dg-cutscene").forEach((cutscene) => cutscene.remove());
+      modal.style.removeProperty("opacity");
+      modal.style.removeProperty("transform");
+      modal.style.removeProperty("visibility");
+      modal.style.removeProperty("pointer-events");
+      const dialog = modal.querySelector(".dg-dialog");
+      dialog?.style.removeProperty("display");
+      dialog?.style.removeProperty("visibility");
+      dialog?.style.removeProperty("opacity");
       modal.hidden = true;
       modal.setAttribute("aria-hidden", "true");
     }
@@ -1205,6 +1324,11 @@
     resistanceCooling = false;
     tearCompleting = false;
     pointerStartX = null;
+    if (!opening) {
+      tearProgress = 0;
+      hasResisted = false;
+      tearLine = null;
+    }
     modal?.querySelector(".dg-pack")?.classList.remove("dg-pressed");
     dismissOffer();
   }
@@ -1260,7 +1384,12 @@
       previewPromoted = result.todayPromoted;
       applyRarityTeaser(previewRarity, false);
       if (claimUid !== uid || token !== requestId) return;
-      await playRevealSequence(result);
+      try {
+        await playRevealSequence(result);
+      } catch (error) {
+        console.warn("Daily gacha reveal animation is unavailable:", error);
+        document.getElementById("daily-gacha-modal")?.classList.remove("dg-screen-shake", "dg-suspense");
+      }
       if (claimUid !== uid || token !== requestId) return;
       tearProgress = 0;
       tearLine = null;
