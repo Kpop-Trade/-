@@ -462,6 +462,15 @@
     renderOffer();
     const modal = document.getElementById("daily-gacha-modal");
     if (modal && !modal.hidden) renderModal();
+
+    setTimeout(() => {
+      try { if (typeof renderModal === "function") renderModal(); } catch (e) { console.error(e); }
+      const c = document.querySelector("#daily-gacha-modal [data-dg-content]");
+      if (c && !c.innerHTML.trim()) {
+        c.innerHTML = "<h2 class=\"dg-title\">✨ MyBias DAILY PACK</h2><p class=\"dg-subtitle\">1日1回のコレクターズチェックイン</p><div class=\"dg-pack\"><div style=\"font-weight:900;letter-spacing:.12em;\">MYBIAS FOIL PACK</div><div style=\"font-size:48px;\">🎴</div><div class=\"dg-tear\"><div class=\"dg-tear-track\" data-dg-action=\"reveal\"><span class=\"dg-tear-label\">タップまたはなぞって開封</span></div></div></div><button type=\"button\" data-dg-action=\"reveal\">タップで開封</button>";
+      }
+    }, 30);
+
   }
 
   function pickClientDailyReward(cards) {
