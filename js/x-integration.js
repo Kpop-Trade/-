@@ -45,6 +45,22 @@
     return "";
   }
 
+  function verifiedBadgeTier(user) {
+    if (!user || user.xVerified !== true || !Number.isInteger(user.xFollowersCount) || user.xFollowersCount < 200) return "";
+    const tier = user.xBadgeTier;
+    return ["blue", "silver", "gold"].includes(tier) && tier === tierForCount(user.xFollowersCount) ? tier : "";
+  }
+
+  function myPageControlSignature(user) {
+    if (user && (user.isOfficial === true || isOfficialUid(String(user.uid || "")))) return "official";
+    if (!user || !user.uid || user.xVerified !== true) return "unverified";
+    const handle = String(user.xUsername || "").replace(/^@/, "");
+    const tier = verifiedBadgeTier(user);
+    return tier && HANDLE_RE.test(handle)
+      ? "verified-badge|" + tier + "|" + handle
+      : "verified-label|" + (HANDLE_RE.test(handle) ? handle : "");
+  }
+
   function tierLabel(tier) {
     if (tier === "gold") return "金認証";
     if (tier === "silver") return "銀認証";
@@ -143,7 +159,7 @@
     if ((!source || source.xVerified !== true) && uid && !badgeCache.has(uid)) loadPublicBadge(uid).then(() => paintBadges());
     let verifiedBadge = "";
     if (source && source.xVerified === true) {
-      const tier = source.xBadgeTier || tierForCount(Number(source.xFollowersCount) || 0);
+      const tier = verifiedBadgeTier(source);
       const handle = String(source.xUsername || "").replace(/^@/, "");
       if (tier && HANDLE_RE.test(handle)) {
         const label = "@" + handle + " · " + tierLabel(tier);
@@ -169,26 +185,28 @@
       });
     }
     const isVerified = source && source.xVerified === true;
-    const tier = isVerified ? source.xBadgeTier || tierForCount(Number(source.xFollowersCount) || 0) : "";
+    const tier = isVerified ? verifiedBadgeTier(source) : "";
     const handle = isVerified ? String(source.xUsername || "").replace(/^@/, "") : "";
-    const verified = !!(tier && HANDLE_RE.test(handle));
-    const label = verified ? "@" + handle + " · " + tierLabel(tier) + "。タップして認証情報を確認・更新" : "認証を受ける";
-    const content = verified
+    const hasBadge = !!(tier && HANDLE_RE.test(handle));
+    const label = hasBadge
+      ? "@" + handle + " · " + tierLabel(tier) + "。タップして認証情報を確認・更新"
+      : isVerified
+        ? (HANDLE_RE.test(handle) ? "@" + handle + " と連携済み。タップして認証情報を確認・更新" : "認証済み。タップして認証情報を確認・更新")
+        : "認証を受ける";
+    const content = hasBadge
       ? renderBadge(source)
-      : `${renderCheckIcon("blue", 18)}<span>認証を受ける</span>`;
-    const signature = verified ? "verified|" + tier + "|" + handle : "unverified";
-    return `<button type="button" class="x-mypage-verify-trigger${verified ? " is-verified" : ""}" data-badge-rendered="1" data-badge-signature="${escapeHtml(signature)}" aria-label="${escapeHtml(label)}" aria-controls="x-verify-page" aria-expanded="false">${content}</button>`;
+      : isVerified
+        ? `<span class="x-verified-label">認証済み</span>`
+        : `${renderCheckIcon("blue", 18)}<span>認証を受ける</span>`;
+    const signature = myPageControlSignature(user);
+    return `<button type="button" class="x-mypage-verify-trigger${isVerified ? " is-verified" : ""}" data-badge-rendered="1" data-badge-signature="${escapeHtml(signature)}" aria-label="${escapeHtml(label)}" aria-controls="x-verify-page" aria-expanded="false">${content}</button>`;
   }
 
   function refreshMyPageControl(user) {
     const name = document.getElementById("mypage-name");
     if (!name) return;
     const html = renderMyPageControl(user);
-    const signature = isOfficialUid(user && user.uid) || (user && user.isOfficial === true)
-      ? "official"
-      : (user && user.xVerified === true && HANDLE_RE.test(String(user.xUsername || "").replace(/^@/, ""))
-        ? "verified|" + String(user.xBadgeTier || tierForCount(Number(user.xFollowersCount) || 0)) + "|" + String(user.xUsername || "").replace(/^@/, "")
-        : "unverified");
+    const signature = myPageControlSignature(user);
     const current = name.querySelector(".x-mypage-verify-trigger");
     if (current && current.getAttribute("data-badge-signature") === signature) return;
     name.querySelectorAll(".x-mypage-verify-trigger, .x-official-badge").forEach((el) => el.remove());
@@ -252,6 +270,7 @@
       .x-mypage-verify-trigger.is-verified{padding:0;border:0;background:transparent}
       .x-mypage-verify-trigger.is-verified:hover{background:transparent}
       .x-mypage-verify-trigger .x-badge{margin:0}
+      .x-verified-label{display:inline-flex;align-items:center;padding:5px 10px;border:1px solid #CFD9DE;border-radius:9999px;background:#fff;color:#0F1419;font-size:12px;font-weight:700;line-height:1.2}
       .x-import-row,.x-verify-row{display:flex;gap:6px}
       .x-import-row input,.x-verify-row input{flex:1;min-width:0;border:1px solid #e5e7eb;border-radius:10px;padding:8px 10px;font-size:12px;background:#fff}
       .x-import-row button,.x-verify-row button,.x-verify-actions button,.x-verify-copy{border:0;border-radius:999px;padding:8px 12px;font-size:12px;font-weight:800;background:#111;color:#fff}
@@ -266,13 +285,12 @@
     document.head.appendChild(style);
   }
 
-  async function fetchJson(url) {
-    const targets = [
-      url,
+  async function fetchJson(url, includeDirect) {
+    const targets = (includeDirect === false ? [] : [url]).concat([
       "https://corsproxy.io/?" + encodeURIComponent(url),
       "https://api.allorigins.win/raw?url=" + encodeURIComponent(url),
       "https://api.codetabs.com/v1/proxy?quest=" + encodeURIComponent(url)
-    ];
+    ]);
     let lastError = null;
     for (let i = 0; i < targets.length; i += 1) {
       try {
@@ -354,7 +372,7 @@
     try {
       data = await fetchJsonp(endpoint);
     } catch (jsonpError) {
-      try { data = await fetchJson(endpoint); }
+      try { data = await fetchJson(endpoint, false); }
       catch (fetchError) {
         console.error("X post retrieval failed:", { jsonpError, fetchError });
         const error = new Error("ポストの取得に失敗しました（非公開アカウントの可能性があります）");
@@ -561,7 +579,22 @@
       refreshVerifyCode();
     });
     page.querySelector("#x-verify-btn").addEventListener("click", () => { verifyAccount(); });
+    page.querySelector("#x-verify-url").addEventListener("keydown", (event) => {
+      if (event.key === "Enter") {
+        event.preventDefault();
+        verifyAccount();
+      }
+    });
     refreshVerifyCode();
+  }
+
+  function activeVerifyElement(page, selector) {
+    if (!page) return null;
+    const matches = Array.from(page.querySelectorAll(selector));
+    return matches.find((element) => {
+      const style = window.getComputedStyle(element);
+      return !element.disabled && element.getClientRects().length > 0 && style.visibility !== "hidden" && style.display !== "none";
+    }) || matches.find((element) => !element.disabled) || matches[0] || null;
   }
 
   function refreshVerifyCode() {
@@ -592,7 +625,7 @@
   async function verifyAccount() {
     const result = document.getElementById("x-verify-result");
     const page = document.getElementById("x-verify-page");
-    const button = page && page.querySelector("#x-verify-btn");
+    const button = activeVerifyElement(page, "#x-verify-btn");
     const uid = currentUid();
     if (!uid) {
       if (result) result.textContent = "ログインしてください";
@@ -603,7 +636,7 @@
       if (result) result.textContent = "認証の準備中です。少し待って再試行してください";
       return;
     }
-    const input = page && page.querySelector("#x-verify-url");
+    const input = activeVerifyElement(page, "#x-verify-url");
     const parsed = parseStatusUrl(input && input.value);
     if (!parsed) {
       if (result) result.textContent = "URLの形式が正しくありません。x.com/.../status/... のポストURLを入力してください";
@@ -632,19 +665,13 @@
       try {
         followers = await loadFollowers(handle);
       } catch (error) {
-        console.warn("X follower count unavailable; completing verification with a blue badge:", error);
+        console.warn("X follower count unavailable; completing identity verification without a follower badge:", error);
       }
-      if (followers !== null && followers < 200) {
-        if (result) result.textContent = "フォロワー数が200人未満のためバッジ対象外です（200人以上で再申請できます）";
-        return;
+      const storedFollowers = followers;
+      const tier = followers === null ? "none" : (tierForCount(followers) || "none");
+      if (tier === "none" && typeof bag.deleteDoc !== "function") {
+        throw new Error("Firestore保存エラー: xPublicBadgesの削除機能が利用できません");
       }
-      const cachedUser = badgeCache.get(uid) || {};
-      const cachedCount = Number(cachedUser.xFollowersCount);
-      const storedFollowers = followers === null
-        ? (Number.isFinite(cachedCount) && cachedCount >= 200 ? Math.floor(cachedCount) : 200)
-        : followers;
-      const cachedTier = ["blue", "silver", "gold"].includes(cachedUser.xBadgeTier) ? cachedUser.xBadgeTier : "";
-      const tier = followers === null ? (cachedTier || tierForCount(storedFollowers) || "blue") : tierForCount(followers);
       const handleId = handle.toLowerCase();
       const handleRef = bag.doc(bag.db, "xHandles", handleId);
       const postRef = bag.doc(bag.db, "xStatusPosts", parsed.postId);
@@ -676,19 +703,23 @@
         console.error("X verification user profile save failed:", error);
         throw new Error("Firestore保存エラー（users）: " + (error && error.code ? error.code : "保存に失敗しました"));
       }
-      stage = "公開バッジの保存";
+      stage = tier === "none" ? "公開バッジの削除" : "公開バッジの保存";
       try {
-        await bag.setDoc(bag.doc(bag.db, "xPublicBadges", uid), {
-          uid: uid,
-          xVerified: true,
-          xUsername: handle,
-          xFollowersCount: storedFollowers,
-          xBadgeTier: tier,
-          xVerifiedPostId: parsed.postId,
-          updatedAt: bag.serverTimestamp()
-        });
+        if (tier === "none") {
+          await bag.deleteDoc(bag.doc(bag.db, "xPublicBadges", uid));
+        } else {
+          await bag.setDoc(bag.doc(bag.db, "xPublicBadges", uid), {
+            uid: uid,
+            xVerified: true,
+            xUsername: handle,
+            xFollowersCount: storedFollowers,
+            xBadgeTier: tier,
+            xVerifiedPostId: parsed.postId,
+            updatedAt: bag.serverTimestamp()
+          });
+        }
       } catch (error) {
-        console.error("X verification public badge save failed:", error);
+        console.error("X verification public badge update failed:", error);
         throw new Error("Firestore保存エラー（xPublicBadges）: " + (error && error.code ? error.code : "保存に失敗しました"));
       }
       const publicUser = {
@@ -702,8 +733,10 @@
       badgeCache.set(uid, publicUser);
       if (result) {
         result.textContent = followers === null
-          ? "@" + handle + " を" + tierLabel(tier) + "として認証しました（フォロワー数は取得できなかったため未確認です）"
-          : "@" + handle + " を" + tierLabel(tier) + "として認証しました（フォロワー " + followers + "人）";
+          ? "Xアカウントの本人連携が完了しました（※現在フォロワー数を自動取得できなかったため、フォロワー数バッジは未付与です。時間をおいて再確認できます）"
+          : followers < 200
+            ? "Xアカウントの本人連携が完了しました（※フォロワー数が200人未満のため、青・銀・金バッジは200人到達後の再認証で付与されます）"
+            : "@" + handle + " を" + tierLabel(tier) + "として認証しました（フォロワー " + followers + "人）";
       }
       refreshMyPageControl(publicUser);
       paintBadges();
@@ -727,9 +760,20 @@
     if (pendingLoads.has(uid)) return pendingLoads.get(uid);
     const bag = refs();
     if (!bag) return Promise.resolve(null);
-    const task = bag.getDoc(bag.doc(bag.db, "xPublicBadges", uid)).then((snap) => {
+    const isOwnProfile = uid === currentUid();
+    const collection = isOwnProfile ? "users" : "xPublicBadges";
+    const task = bag.getDoc(bag.doc(bag.db, collection, uid)).then((snap) => {
       const data = snap.exists() ? snap.data() : null;
-      const user = data && data.xVerified === true ? data : null;
+      const hasVerifiedIdentity = data && data.xVerified === true;
+      const user = hasVerifiedIdentity && (isOwnProfile || verifiedBadgeTier(data))
+        ? {
+          uid: uid,
+          xVerified: true,
+          xUsername: data.xUsername || "",
+          xFollowersCount: data.xFollowersCount == null ? null : data.xFollowersCount,
+          xBadgeTier: data.xBadgeTier || "none"
+        }
+        : null;
       badgeCache.set(uid, user);
       pendingLoads.delete(uid);
       return user;
@@ -746,7 +790,7 @@
     if (!el) return;
     const uid = String(uidOverride || (user && (user.uid || user.userId)) || "");
     const isOfficial = !!(user && user.isOfficial === true) || isOfficialUid(uid);
-    const signature = (isOfficial ? "official|" : "") + (user && user.xVerified ? String(user.xBadgeTier || "") + "|" + String(user.xUsername || "") : "");
+    const signature = (isOfficial ? "official|" : "") + (verifiedBadgeTier(user) ? String(user.xBadgeTier || "") + "|" + String(user.xUsername || "") : "");
     const anchors = Array.from(el.querySelectorAll(":scope > .x-badge-anchor, :scope > .x-badge"));
     const existingOfficial = el.querySelector(".official-badge:not(.x-official-badge)");
     if (isOfficial && existingOfficial) {
@@ -900,6 +944,7 @@
       btn.innerHTML = "<svg width=\"15\" height=\"15\" viewBox=\"0 0 24 24\" fill=\"#1D9BF0\"><path d=\"M22.25 12c0-1.43-.88-2.67-2.19-3.34.46-1.39.2-2.9-.81-3.91s-2.52-1.27-3.91-.81c-.66-1.31-1.91-2.19-3.34-2.19s-2.67.88-3.33 2.19c-1.4-.46-2.91-.2-3.92.81s-1.26 2.52-.8 3.91c-1.31.67-2.2 1.91-2.2 3.34s.89 2.67 2.2 3.34c-.46 1.39-.21 2.9.8 3.91s2.52 1.26 3.91.81c.67 1.31 1.91 2.19 3.34 2.19s2.68-.88 3.34-2.19c1.39.45 2.9.2 3.91-.81s1.27-2.52.81-3.91c1.31-.67 2.19-1.91 2.19-3.34zm-11.71 4.2L6.8 12.46l1.41-1.42 2.26 2.26 4.8-5.23 1.47 1.36-6.2 6.77z\"/></svg><span>認証を受ける</span>";
       nameEl.appendChild(btn);
     }
+    if (window.currentUser && window.currentUser.uid) refreshMyPageControl(window.currentUser);
   }
 
 })();

@@ -600,14 +600,29 @@ service cloud.firestore {
           request.resource.data.xVerified == true
           && request.resource.data.xUsername is string
           && request.resource.data.xUsername.matches('^[A-Za-z0-9_]{1,15}$')
-          && request.resource.data.xFollowersCount is int
-          && request.resource.data.xFollowersCount >= 200
-          && request.resource.data.xFollowersCount <= 100000000
-          && request.resource.data.xBadgeTier in ['blue', 'silver', 'gold']
           && (
-            (request.resource.data.xFollowersCount < 500 && request.resource.data.xBadgeTier == 'blue')
-            || (request.resource.data.xFollowersCount >= 500 && request.resource.data.xFollowersCount < 1000 && request.resource.data.xBadgeTier == 'silver')
-            || (request.resource.data.xFollowersCount >= 1000 && request.resource.data.xBadgeTier == 'gold')
+            (
+              request.resource.data.xFollowersCount is int
+              && request.resource.data.xFollowersCount >= 200
+              && request.resource.data.xFollowersCount <= 100000000
+              && request.resource.data.xBadgeTier in ['blue', 'silver', 'gold']
+              && (
+                (request.resource.data.xFollowersCount < 500 && request.resource.data.xBadgeTier == 'blue')
+                || (request.resource.data.xFollowersCount >= 500 && request.resource.data.xFollowersCount < 1000 && request.resource.data.xBadgeTier == 'silver')
+                || (request.resource.data.xFollowersCount >= 1000 && request.resource.data.xBadgeTier == 'gold')
+              )
+            )
+            || (
+              (
+                request.resource.data.xFollowersCount == null
+                || (
+                  request.resource.data.xFollowersCount is int
+                  && request.resource.data.xFollowersCount >= 0
+                  && request.resource.data.xFollowersCount < 200
+                )
+              )
+              && (request.resource.data.xBadgeTier == 'none' || request.resource.data.xBadgeTier == null)
+            )
           )
           && request.resource.data.xVerifiedPostId is string
           && request.resource.data.xVerifiedPostId.matches('^[0-9]{1,30}$')
