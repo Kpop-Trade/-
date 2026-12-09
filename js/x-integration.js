@@ -139,7 +139,7 @@
     const uid = String(user.uid);
     const isOfficial = user.isOfficial === true || isOfficialUid(uid);
     if (isOfficial) {
-      return `<button type="button" class="x-mypage-verify-trigger is-verified is-official" data-badge-rendered="1" data-badge-signature="official" aria-label="MyBias運営公式。タップしてX認証を確認" aria-controls="x-verify-box" aria-expanded="false">${officialBadgeMarkup()}</button>`;
+      return `<button type="button" class="x-mypage-verify-trigger is-verified is-official" data-badge-rendered="1" data-badge-signature="official" aria-label="MyBias運営公式。タップしてX認証を確認" aria-controls="x-verify-page" aria-expanded="false">${officialBadgeMarkup()}</button>`;
     }
     let source = user;
     if (source.xVerified !== true && badgeCache.has(uid)) source = badgeCache.get(uid) || user;
@@ -157,7 +157,7 @@
       ? renderBadge(source)
       : `${renderCheckIcon("blue", 18)}<span>認証を受ける</span>`;
     const signature = verified ? "verified|" + tier + "|" + handle : "unverified";
-    return `<button type="button" class="x-mypage-verify-trigger${verified ? " is-verified" : ""}" data-badge-rendered="1" data-badge-signature="${escapeHtml(signature)}" aria-label="${escapeHtml(label)}" aria-controls="x-verify-box" aria-expanded="false">${content}</button>`;
+    return `<button type="button" class="x-mypage-verify-trigger${verified ? " is-verified" : ""}" data-badge-rendered="1" data-badge-signature="${escapeHtml(signature)}" aria-label="${escapeHtml(label)}" aria-controls="x-verify-page" aria-expanded="false">${content}</button>`;
   }
 
   function refreshMyPageControl(user) {
@@ -175,15 +175,24 @@
     if (html) name.insertAdjacentHTML("beforeend", html);
   }
 
-  function setVerifyPanelOpen(open) {
-    const box = document.getElementById("x-verify-box");
-    const trigger = document.querySelector("#mypage-name .x-mypage-verify-trigger");
-    if (!box || !trigger) return;
-    box.hidden = !open;
-    trigger.setAttribute("aria-expanded", String(open));
+  function setVerifyPageOpen(open) {
+    const page = document.getElementById("x-verify-page");
+    if (!page) return;
+    const wasOpen = !page.hidden;
+    if (wasOpen === open) return;
+    document.querySelectorAll("#mypage-name .x-mypage-verify-trigger").forEach((trigger) => {
+      trigger.setAttribute("aria-expanded", String(open));
+    });
+    page.hidden = !open;
     if (open) {
-      box.scrollIntoView({ behavior: "smooth", block: "center" });
-      window.setTimeout(() => document.getElementById("x-verify-url")?.focus({ preventScroll: true }), 120);
+      page.scrollTop = 0;
+      page.dataset.previousBodyOverflow = document.body.style.overflow;
+      document.body.style.overflow = "hidden";
+      refreshVerifyCode();
+      page.querySelector("#x-verify-back")?.focus({ preventScroll: true });
+    } else if (page.dataset.previousBodyOverflow !== undefined) {
+      document.body.style.overflow = page.dataset.previousBodyOverflow;
+      delete page.dataset.previousBodyOverflow;
     }
   }
 
@@ -192,9 +201,32 @@
     const style = document.createElement("style");
     style.id = "x-integration-style";
     style.textContent = `
-      .x-import-box,.x-verify-box{background:#f5f5f7;border-radius:14px;padding:12px;display:grid;gap:8px}
-      .x-import-box label,.x-verify-box h4{font-size:12px;font-weight:800;color:#111}
-      .x-verify-box[hidden]{display:none!important}
+      .x-import-box{background:#f5f5f7;border-radius:14px;padding:12px;display:grid;gap:8px}
+      .x-import-box label{font-size:12px;font-weight:800;color:#111}
+      .x-verify-page[hidden]{display:none!important}
+      .x-verify-page{position:fixed;inset:0;z-index:9990;box-sizing:border-box;overflow-y:auto;overscroll-behavior:contain;background:#f3f4f6;padding:calc(10px + env(safe-area-inset-top,0px)) 16px calc(18px + env(safe-area-inset-bottom,0px));color:#111827}
+      .x-verify-page-inner{width:min(100%,680px);min-height:100%;margin:0 auto;display:flex;flex-direction:column;gap:14px}
+      .x-verify-page-header{position:sticky;top:0;z-index:2;display:grid;grid-template-columns:1fr auto 1fr;align-items:center;gap:8px;padding:9px 0;background:#f3f4f6}
+      .x-verify-back{justify-self:start;border:1px solid #d1d5db;border-radius:999px;background:#fff;color:#111827;padding:9px 13px;font-size:13px;font-weight:800;white-space:nowrap}
+      .x-verify-page-title{margin:0;font-size:17px;font-weight:900;text-align:center;white-space:nowrap}
+      .x-verify-spacer{width:1px}
+      .x-verify-intro,.x-verify-step,.x-verify-tier-guide{border:1px solid #e5e7eb;border-radius:16px;background:#fff;padding:16px;box-shadow:0 2px 8px rgba(15,23,42,.04)}
+      .x-verify-intro{font-size:13px;line-height:1.6;color:#4b5563}
+      .x-verify-step{display:grid;gap:10px}
+      .x-verify-step-title{margin:0;font-size:14px;font-weight:900;color:#111827}
+      .x-verify-step-copy{margin:0;font-size:13px;line-height:1.6;color:#4b5563}
+      .x-verify-code-wrap{display:flex;align-items:center;justify-content:space-between;gap:8px;border:1px dashed #9ca3af;border-radius:12px;background:#f9fafb;padding:10px 12px}
+      .x-verify-code{font-size:15px;line-height:1.45;color:#111;font-weight:900;letter-spacing:.04em;overflow-wrap:anywhere}
+      .x-verify-post-text{border-radius:10px;background:#f3f4f6;padding:10px;font-size:12px;line-height:1.5;color:#374151;overflow-wrap:anywhere}
+      .x-verify-compose{justify-self:start;color:#1d9bf0;font-size:13px;font-weight:800;text-decoration:underline}
+      .x-verify-page .x-verify-box{display:grid;gap:10px}
+      .x-verify-page .x-verify-row{display:grid;grid-template-columns:minmax(0,1fr) auto;gap:8px}
+      .x-verify-page .x-verify-row input{min-height:42px;font-size:14px}
+      .x-verify-page .x-verify-row button,.x-verify-copy{min-height:40px}
+      .x-verify-tier-guide{display:grid;gap:9px}
+      .x-verify-tier-guide h3{margin:0;font-size:14px;font-weight:900}
+      .x-verify-tier-row{display:flex;align-items:center;gap:8px;font-size:13px;color:#374151}
+      @media(max-width:420px){.x-verify-page-header{grid-template-columns:1fr auto}.x-verify-page-title{grid-column:1/-1;grid-row:1;text-align:center}.x-verify-back{grid-column:1;grid-row:2}.x-verify-spacer{display:none}.x-verify-code-wrap{align-items:flex-start;flex-direction:column}.x-verify-page .x-verify-row{grid-template-columns:1fr}}
       .x-mypage-verify-trigger{display:inline-flex;align-items:center;gap:5px;margin-left:8px;padding:5px 11px;border:1px solid #CFD9DE;border-radius:9999px;background:#fff;color:#0F1419;font-size:13px;font-weight:700;line-height:1.2;vertical-align:middle;white-space:nowrap;cursor:pointer}
       .x-mypage-verify-trigger:hover{background:#f7f9f9}
       .x-mypage-verify-trigger.is-verified{padding:0;border:0;background:transparent}
@@ -202,7 +234,7 @@
       .x-mypage-verify-trigger .x-badge{margin:0}
       .x-import-row,.x-verify-row{display:flex;gap:6px}
       .x-import-row input,.x-verify-row input{flex:1;min-width:0;border:1px solid #e5e7eb;border-radius:10px;padding:8px 10px;font-size:12px;background:#fff}
-      .x-import-row button,.x-verify-row button,.x-verify-actions button{border:0;border-radius:999px;padding:8px 12px;font-size:12px;font-weight:800;background:#111;color:#fff}
+      .x-import-row button,.x-verify-row button,.x-verify-actions button,.x-verify-copy{border:0;border-radius:999px;padding:8px 12px;font-size:12px;font-weight:800;background:#111;color:#fff}
       .x-import-status,.x-verify-status,.x-verify-code{font-size:11px;line-height:1.45;color:#4b5563}
       .x-verify-code{font-weight:800;color:#111;letter-spacing:.04em}
       .x-official-badge{display:inline-flex;align-items:center;gap:3px;margin-left:4px;padding:3px 7px;border-radius:999px;background:#111827;color:#facc15;font-size:9px;font-weight:900;letter-spacing:.04em;line-height:1;vertical-align:middle;white-space:nowrap}
@@ -388,51 +420,84 @@
     });
   }
 
-  function ensureVerifyBox() {
-    const name = document.getElementById("mypage-name");
-    const card = name && name.closest(".liquid-glass");
-    if (!card || !card.parentElement || document.getElementById("x-verify-box")) return;
-    const box = document.createElement("div");
-    box.id = "x-verify-box";
-    box.className = "x-verify-box";
-    box.hidden = true;
-    box.innerHTML = `
-      <h4>Xアカウント認証バッジ</h4>
-      <p class="x-verify-status">本人のXアカウントで、下の認証コードを含むポストを投稿してください。</p>
-      <p id="x-verify-code" class="x-verify-code"></p>
-      <div class="x-verify-actions"><button type="button" id="x-verify-copy">認証ポスト文をコピー</button></div>
-      <div class="x-verify-row">
-        <input id="x-verify-url" type="url" inputmode="url" placeholder="認証ポストのURL" autocomplete="off">
-        <button type="button" id="x-verify-btn">認証する</button>
-      </div>
-      <p id="x-verify-result" class="x-verify-status" role="status"></p>`;
-    card.parentElement.insertBefore(box, card.nextSibling);
-    box.querySelector("#x-verify-copy").addEventListener("click", async () => {
+  function ensureVerifyPage() {
+    if (document.getElementById("x-verify-page")) return;
+    const page = document.createElement("section");
+    page.id = "x-verify-page";
+    page.className = "x-verify-page";
+    page.hidden = true;
+    page.setAttribute("role", "dialog");
+    page.setAttribute("aria-modal", "true");
+    page.setAttribute("aria-labelledby", "x-verify-page-title");
+    page.innerHTML = `
+      <div class="x-verify-page-inner">
+        <header class="x-verify-page-header">
+          <button type="button" class="x-verify-back" id="x-verify-back">← マイページへ戻る</button>
+          <h1 class="x-verify-page-title" id="x-verify-page-title">Xアカウント認証</h1>
+          <span class="x-verify-spacer" aria-hidden="true"></span>
+        </header>
+        <p class="x-verify-intro">3つのステップで認証できます。認証には、あなた自身のXアカウントとフォロワー200人以上が必要です。</p>
+        <section class="x-verify-step" aria-labelledby="x-verify-step-1">
+          <h2 class="x-verify-step-title" id="x-verify-step-1">STEP 1：認証コードをコピー</h2>
+          <p class="x-verify-step-copy">下のコードはあなた専用です。コピーして次のステップで投稿してください。</p>
+          <div class="x-verify-code-wrap">
+            <p id="x-verify-code" class="x-verify-code"></p>
+            <button type="button" class="x-verify-copy" id="x-verify-copy">コードをコピー</button>
+          </div>
+        </section>
+        <section class="x-verify-step" aria-labelledby="x-verify-step-2">
+          <h2 class="x-verify-step-title" id="x-verify-step-2">STEP 2：自分のXアカウントで投稿</h2>
+          <p class="x-verify-step-copy">認証するXアカウントから、下の文章を含むポストを投稿してください。ポストは認証確認後も削除しないでください。</p>
+          <p id="x-verify-post-text" class="x-verify-post-text"></p>
+          <a id="x-verify-compose" class="x-verify-compose" href="https://x.com/intent/post" target="_blank" rel="noopener noreferrer">Xで投稿画面を開く ↗</a>
+        </section>
+        <section class="x-verify-step x-verify-box" aria-labelledby="x-verify-step-3">
+          <h2 class="x-verify-step-title" id="x-verify-step-3">STEP 3：ポストURLを貼って認証</h2>
+          <p class="x-verify-step-copy">投稿したポストのURL（x.com または twitter.com の status URL）を貼り、「認証を完了する」を押してください。</p>
+          <div class="x-verify-row">
+            <input id="x-verify-url" type="url" inputmode="url" placeholder="https://x.com/.../status/..." autocomplete="url">
+            <button type="button" id="x-verify-btn">認証を完了する</button>
+          </div>
+          <p id="x-verify-result" class="x-verify-status" role="status" aria-live="polite"></p>
+        </section>
+        <section class="x-verify-tier-guide" aria-label="認証バッジのランク">
+          <h3>フォロワー数とバッジの目安</h3>
+          <div class="x-verify-tier-row">${renderCheckIcon("blue", 18)}<span>200人以上：青チェック</span></div>
+          <div class="x-verify-tier-row">${renderCheckIcon("silver", 18)}<span>500人以上：銀チェック</span></div>
+          <div class="x-verify-tier-row">${renderCheckIcon("gold", 18)}<span>1,000人以上：金チェック</span></div>
+        </section>
+      </div>`;
+    document.body.appendChild(page);
+    page.querySelector("#x-verify-back").addEventListener("click", () => setVerifyPageOpen(false));
+    page.querySelector("#x-verify-copy").addEventListener("click", async () => {
       const uid = currentUid();
       if (!uid) {
         toast("ログインしてください", "error");
         return;
       }
       const code = ensureCode(uid);
-      const text = "MyBias本人確認 " + code;
       try {
-        await navigator.clipboard.writeText(text);
-        toast("認証ポスト文をコピーしました", "success");
+        await navigator.clipboard.writeText(code);
+        toast("認証コードをコピーしました", "success");
       } catch (_) {
-        toast(text, "info");
+        toast(code, "info");
       }
       refreshVerifyCode();
     });
-    box.querySelector("#x-verify-btn").addEventListener("click", () => { verifyAccount(); });
+    page.querySelector("#x-verify-btn").addEventListener("click", () => { verifyAccount(); });
     refreshVerifyCode();
   }
 
   function refreshVerifyCode() {
     const el = document.getElementById("x-verify-code");
+    const postText = document.getElementById("x-verify-post-text");
+    const composeLink = document.getElementById("x-verify-compose");
     const uid = currentUid();
-    if (!el) return;
-    const next = uid ? "認証コード: " + ensureCode(uid) : "ログインすると認証コードを発行できます";
-    if (el.textContent !== next) el.textContent = next;
+    const code = uid ? ensureCode(uid) : "";
+    const next = code ? "認証コード: " + code : "ログインすると認証コードを発行できます";
+    if (el && el.textContent !== next) el.textContent = next;
+    if (postText) postText.textContent = code ? "MyBiasのXアカウント認証用コード：" + code : "ログイン後に専用コードが表示されます。";
+    if (composeLink) composeLink.href = "https://x.com/intent/post?text=" + encodeURIComponent(code ? "MyBiasのXアカウント認証用コード：" + code : "");
   }
 
   async function persistCode(uid, code) {
@@ -616,7 +681,7 @@
     if (typeof window.switchTab === "function") window.switchTab("mypage");
     else document.getElementById("nav-mypage")?.click();
     window.setTimeout(() => {
-      setVerifyPanelOpen(true);
+      setVerifyPageOpen(true);
     }, 120);
   }
 
@@ -646,7 +711,7 @@
   function isXBadgeNode(node) {
     const element = node && (node.nodeType === 1 ? node : node.parentElement);
     return !!(element && (element.id === "mypage-name" || element.closest(
-      ".x-badge-anchor, .x-badge, .x-official-badge, .official-badge, .x-mypage-verify-trigger, #x-verify-box, #x-import-box"
+      ".x-badge-anchor, .x-badge, .x-official-badge, .official-badge, .x-mypage-verify-trigger, #x-verify-page, #x-import-box"
     )));
   }
 
@@ -659,7 +724,8 @@
   function mount() {
     injectStyle();
     ensureImportBox();
-    ensureVerifyBox();
+    ensureVerifyPage();
+    ensureMyPageVerifyPill();
     refreshVerifyCode();
     paintBadges();
     if (mounted) return;
@@ -668,16 +734,22 @@
       const trigger = event.target && event.target.closest && event.target.closest(".x-mypage-verify-trigger");
       if (trigger) {
         event.preventDefault();
-        setVerifyPanelOpen(document.getElementById("x-verify-box")?.hidden !== false);
+        setVerifyPageOpen(document.getElementById("x-verify-page")?.hidden !== false);
       }
       if (event.target && event.target.closest && event.target.closest(".x-badge, .x-badge-anchor")) event.stopPropagation();
     }, true);
+    document.addEventListener("keydown", (event) => {
+      if (event.key === "Escape" && document.getElementById("x-verify-page")?.hidden === false) {
+        setVerifyPageOpen(false);
+      }
+    });
     const observer = new MutationObserver((records) => {
       if (!records.some(isRelevantMutation)) return;
       window.clearTimeout(mount._timer);
       mount._timer = window.setTimeout(() => {
         ensureImportBox();
-        ensureVerifyBox();
+        ensureVerifyPage();
+        ensureMyPageVerifyPill();
         refreshVerifyCode();
         paintBadges();
       }, 80);
@@ -699,20 +771,16 @@
     nameEl.style.alignItems = "center";
     nameEl.style.gap = "8px";
     nameEl.style.flexWrap = "wrap";
-    if (!nameEl.querySelector(".xmypage-verify-trigger")) {
+    if (!nameEl.querySelector(".x-mypage-verify-trigger")) {
       const btn = document.createElement("button");
       btn.type = "button";
-      btn.className = "xmypage-verify-trigger";
+      btn.className = "x-mypage-verify-trigger";
+      btn.setAttribute("aria-controls", "x-verify-page");
+      btn.setAttribute("aria-expanded", "false");
       btn.style.cssText = "display:inline-flex;align-items:center;gap:5px;padding:3px 11px;border-radius:9999px;border:1px solid #CFD9DE;background:#FFFFFF;color:#0F1419;font-size:12px;font-weight:700;line-height:1.2;cursor:pointer;vertical-align:middle;";
       btn.innerHTML = "<svg width=\"15\" height=\"15\" viewBox=\"0 0 24 24\" fill=\"#1D9BF0\"><path d=\"M22.25 12c0-1.43-.88-2.67-2.19-3.34.46-1.39.2-2.9-.81-3.91s-2.52-1.27-3.91-.81c-.66-1.31-1.91-2.19-3.34-2.19s-2.67.88-3.33 2.19c-1.4-.46-2.91-.2-3.92.81s-1.26 2.52-.8 3.91c-1.31.67-2.2 1.91-2.2 3.34s.89 2.67 2.2 3.34c-.46 1.39-.21 2.9.8 3.91s2.52 1.26 3.91.81c.67 1.31 1.91 2.19 3.34 2.19s2.68-.88 3.34-2.19c1.39.45 2.9.2 3.91-.81s1.27-2.52.81-3.91c1.31-.67 2.19-1.91 2.19-3.34zm-11.71 4.2L6.8 12.46l1.41-1.42 2.26 2.26 4.8-5.23 1.47 1.36-6.2 6.77z\"/></svg><span>認証を受ける</span>";
-      btn.addEventListener("click", (e) => {
-        e.stopPropagation();
-        const box = document.getElementById("x-verify-box");
-        if (box) { box.hidden = !box.hidden; box.scrollIntoView({ behavior: "smooth", block: "center" }); }
-      });
       nameEl.appendChild(btn);
     }
   }
-  setInterval(ensureMyPageVerifyPill, 800);
 
 })();
