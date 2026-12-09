@@ -322,7 +322,29 @@
       modal.hidden = true;
       modal.setAttribute("aria-hidden", "true");
       modal.innerHTML = `<section class="dg-dialog" role="dialog" aria-modal="true" aria-labelledby="dg-title"><button type="button" class="dg-close" data-dg-action="close" aria-label="閉じる">×</button><div data-dg-content></div></section>`;
-      document.body.appendChild(modal);
+      
+    if (!document.getElementById("daily-gacha-fallback-style")) {
+      const st = document.createElement("style");
+      st.id = "daily-gacha-fallback-style";
+      st.textContent = `
+        #daily-gacha-modal { position: fixed; inset: 0; z-index: 9999; display: flex; align-items: center; justify-content: center; padding: 16px; background: rgba(15, 23, 42, 0.72); backdrop-filter: blur(8px); }
+        #daily-gacha-modal[hidden] { display: none !important; }
+        #daily-gacha-modal .dg-dialog { position: relative; width: 100%; max-width: 390px; min-height: 440px; max-height: 90vh; overflow-y: auto; background: linear-gradient(160deg, #1e1b4b 0%, #311042 50%, #0f172a 100%); color: #fff; border-radius: 24px; padding: 24px 20px; box-shadow: 0 24px 60px rgba(0,0,0,0.6); border: 1px solid rgba(255,255,255,0.2); text-align: center; }
+        #daily-gacha-modal .dg-close { position: absolute; top: 12px; right: 12px; width: 34px; height: 34px; border-radius: 999px; border: 1px solid rgba(255,255,255,0.25); background: rgba(255,255,255,0.12); color: #fff; font-size: 18px; cursor: pointer; z-index: 10; }
+        #daily-gacha-modal .dg-title { font-size: 18px; font-weight: 800; margin: 4px 0; }
+        #daily-gacha-modal .dg-subtitle { font-size: 12px; color: #cbd5e1; margin-bottom: 14px; }
+        #daily-gacha-modal .dg-pack { position: relative; width: 230px; min-height: 310px; margin: 0 auto 14px; border-radius: 18px; background: linear-gradient(135deg, #6366f1, #ec4899, #f59e0b); padding: 18px 14px; box-shadow: 0 16px 36px rgba(236,72,153,0.4); display: flex; flex-direction: column; justify-content: space-between; align-items: center; }
+        #daily-gacha-modal .dg-tear { width: 100%; margin: 10px 0; }
+        #daily-gacha-modal .dg-tear-track { position: relative; height: 38px; border-radius: 999px; background: rgba(0,0,0,0.45); border: 1px dashed rgba(255,255,255,0.6); display: flex; align-items: center; justify-content: center; overflow: hidden; cursor: pointer; }
+        #daily-gacha-modal .dg-tear-strip { position: absolute; left: 0; top: 0; bottom: 0; width: 0%; background: linear-gradient(90deg, #38bdf8, #f472b6); opacity: 0.7; }
+        #daily-gacha-modal .dg-tear-label { position: relative; z-index: 2; font-size: 11px; font-weight: 700; color: #fff; }
+        #daily-gacha-modal button[data-dg-action="reveal"], #daily-gacha-modal .dg-want, #daily-gacha-modal .dg-replay, #daily-gacha-modal .dg-sound-toggle { margin: 6px 4px; padding: 10px 16px; border-radius: 999px; border: none; font-weight: 700; font-size: 13px; cursor: pointer; background: #fff; color: #0f172a; }
+        #daily-gacha-modal .dg-card-image, #daily-gacha-modal img { max-width: 180px; max-height: 240px; border-radius: 12px; margin: 8px auto; display: block; object-fit: cover; }
+      `;
+      document.head.appendChild(st);
+    }
+
+    document.body.appendChild(modal);
       modal.addEventListener("click", (event) => {
         const button = event.target.closest("[data-dg-action]");
         if (button) {
