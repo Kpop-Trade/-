@@ -109,16 +109,18 @@
     return !!uid && typeof window.__isOfficialXBadgeUid === "function" && window.__isOfficialXBadgeUid(uid);
   }
 
+  function officialBadgeMarkup() {
+    return `<span class="x-official-badge" role="img" aria-label="OFFICIAL（運営公式）" title="OFFICIAL（運営公式）"><span>OFFICIAL</span><span class="x-official-badge-ja">運営公式</span></span>`;
+  }
+
   function renderBadge(user) {
     if (!user) return "";
     const uid = String(user.uid || user.userId || "");
     const isOfficial = user.isOfficial === true || isOfficialUid(uid);
+    if (isOfficial) return officialBadgeMarkup();
     let source = user;
     if (source.xVerified !== true && uid && badgeCache.has(uid)) source = badgeCache.get(uid) || user;
     if ((!source || source.xVerified !== true) && uid && !badgeCache.has(uid)) loadPublicBadge(uid).then(() => paintBadges());
-    const officialBadge = isOfficial
-      ? `<span class="x-official-badge" role="img" aria-label="OFFICIAL（運営公式）" title="OFFICIAL（運営公式）"><span>OFFICIAL</span><span class="x-official-badge-ja">運営公式</span></span>`
-      : "";
     let verifiedBadge = "";
     if (source && source.xVerified === true) {
       const tier = source.xBadgeTier || tierForCount(Number(source.xFollowersCount) || 0);
@@ -129,12 +131,16 @@
         verifiedBadge = `<span class="x-badge" data-x-badge data-x-signature="${escapeHtml(signature)}" tabindex="0" role="img" aria-label="${escapeHtml(label)}" title="${escapeHtml(label)}">${renderCheckIcon(tier, 18)}<span class="x-badge-tip">${escapeHtml(label)}</span></span>`;
       }
     }
-    return officialBadge + verifiedBadge;
+    return verifiedBadge;
   }
 
   function renderMyPageControl(user) {
     if (!user || !user.uid) return "";
     const uid = String(user.uid);
+    const isOfficial = user.isOfficial === true || isOfficialUid(uid);
+    if (isOfficial) {
+      return `<button type="button" class="x-mypage-verify-trigger is-verified is-official" data-badge-rendered="1" data-badge-signature="official" aria-label="MyBias運営公式。タップしてX認証を確認" aria-controls="x-verify-box" aria-expanded="false">${officialBadgeMarkup()}</button>`;
+    }
     let source = user;
     if (source.xVerified !== true && badgeCache.has(uid)) source = badgeCache.get(uid) || user;
     if ((!source || source.xVerified !== true) && !badgeCache.has(uid)) {
@@ -150,15 +156,23 @@
     const content = verified
       ? renderBadge(source)
       : `${renderCheckIcon("blue", 18)}<span>認証を受ける</span>`;
-    const official = isOfficialUid(uid) && !verified ? `<span class="x-official-badge" role="img" aria-label="OFFICIAL（運営公式）" title="OFFICIAL（運営公式）"><span>OFFICIAL</span><span class="x-official-badge-ja">運営公式</span></span>` : "";
-    return `<button type="button" class="x-mypage-verify-trigger${verified ? " is-verified" : ""}" aria-label="${escapeHtml(label)}" aria-controls="x-verify-box" aria-expanded="false">${content}</button>${official}`;
+    const signature = verified ? "verified|" + tier + "|" + handle : "unverified";
+    return `<button type="button" class="x-mypage-verify-trigger${verified ? " is-verified" : ""}" data-badge-rendered="1" data-badge-signature="${escapeHtml(signature)}" aria-label="${escapeHtml(label)}" aria-controls="x-verify-box" aria-expanded="false">${content}</button>`;
   }
 
   function refreshMyPageControl(user) {
     const name = document.getElementById("mypage-name");
     if (!name) return;
+    const html = renderMyPageControl(user);
+    const signature = isOfficialUid(user && user.uid) || (user && user.isOfficial === true)
+      ? "official"
+      : (user && user.xVerified === true && HANDLE_RE.test(String(user.xUsername || "").replace(/^@/, ""))
+        ? "verified|" + String(user.xBadgeTier || tierForCount(Number(user.xFollowersCount) || 0)) + "|" + String(user.xUsername || "").replace(/^@/, "")
+        : "unverified");
+    const current = name.querySelector(".x-mypage-verify-trigger");
+    if (current && current.getAttribute("data-badge-signature") === signature) return;
     name.querySelectorAll(".x-mypage-verify-trigger, .x-official-badge").forEach((el) => el.remove());
-    name.insertAdjacentHTML("beforeend", renderMyPageControl(user));
+    if (html) name.insertAdjacentHTML("beforeend", html);
   }
 
   function setVerifyPanelOpen(open) {
@@ -548,20 +562,35 @@
 
   function putBadge(el, user, overlay, uidOverride) {
     if (!el) return;
-    const existing = el.querySelector(":scope > .x-badge-anchor, :scope > .x-badge");
     const uid = String(uidOverride || (user && (user.uid || user.userId)) || "");
     const isOfficial = !!(user && user.isOfficial === true) || isOfficialUid(uid);
     const signature = (isOfficial ? "official|" : "") + (user && user.xVerified ? String(user.xBadgeTier || "") + "|" + String(user.xUsername || "") : "");
-    if (!signature) {
-      if (existing) existing.remove();
+    const anchors = Array.from(el.querySelectorAll(":scope > .x-badge-anchor, :scope > .x-badge"));
+    const existingOfficial = el.querySelector(".official-badge:not(.x-official-badge)");
+    if (isOfficial && existingOfficial) {
+      anchors.forEach((anchor) => anchor.remove());
+      el.querySelectorAll(".x-official-badge").forEach((badge) => badge.remove());
+      existingOfficial.setAttribute("data-badge-rendered", "1");
       return;
     }
-    if (existing && existing.getAttribute("data-x-signature") === signature) return;
+    const existing = anchors[0] || el.querySelector(":scope > .x-official-badge");
+    anchors.slice(1).forEach((anchor) => anchor.remove());
+    if (!signature) {
+      anchors.forEach((anchor) => anchor.remove());
+      return;
+    }
+    if (existing && existing.getAttribute("data-x-signature") === signature && existing.getAttribute("data-badge-rendered") === "1") return;
+    if (isOfficial) {
+      el.querySelectorAll(".x-official-badge").forEach((badge) => {
+        if (badge !== existing) badge.remove();
+      });
+    }
     const html = renderBadge(Object.assign({}, user || {}, { uid: uid, isOfficial: isOfficial }));
     if (!html) return;
     const anchor = existing || document.createElement("span");
     anchor.className = "x-badge-anchor";
     anchor.setAttribute("data-x-signature", signature);
+    anchor.setAttribute("data-badge-rendered", "1");
     anchor.innerHTML = html;
     if (overlay && !anchor.dataset.xStop) {
       anchor.dataset.xStop = "1";
@@ -621,6 +650,19 @@
     });
   }
 
+  function isXBadgeNode(node) {
+    const element = node && (node.nodeType === 1 ? node : node.parentElement);
+    return !!(element && (element.id === "mypage-name" || element.closest(
+      ".x-badge-anchor, .x-badge, .x-official-badge, .official-badge, .x-mypage-verify-trigger, #x-verify-box, #x-import-box"
+    )));
+  }
+
+  function isRelevantMutation(record) {
+    if (isXBadgeNode(record.target)) return false;
+    const changedNodes = Array.from(record.addedNodes).concat(Array.from(record.removedNodes));
+    return changedNodes.length === 0 || changedNodes.some((node) => !isXBadgeNode(node));
+  }
+
   function mount() {
     injectStyle();
     ensureImportBox();
@@ -637,7 +679,8 @@
       }
       if (event.target && event.target.closest && event.target.closest(".x-badge, .x-badge-anchor")) event.stopPropagation();
     }, true);
-    const observer = new MutationObserver(() => {
+    const observer = new MutationObserver((records) => {
+      if (!records.some(isRelevantMutation)) return;
       window.clearTimeout(mount._timer);
       mount._timer = window.setTimeout(() => {
         ensureImportBox();
