@@ -513,7 +513,7 @@
         </section>
         <section class="x-verify-step" aria-labelledby="x-verify-step-2">
           <h2 class="x-verify-step-title" id="x-verify-step-2">STEP 2：自分のXアカウントで投稿</h2>
-          <p class="x-verify-step-copy">認証するXアカウントから、下の文章を含むポストを投稿してください。ポストは認証確認後も削除しないでください。</p>
+          <p class="x-verify-step-copy">認証するXアカウントから、下の文章を含むポストを投稿してください。※認証完了後はXのポストを削除して大丈夫です。</p>
           <p id="x-verify-post-text" class="x-verify-post-text"></p>
           <a id="x-verify-compose" class="x-verify-compose" href="https://x.com/intent/post" target="_blank" rel="noopener noreferrer">Xで投稿画面を開く ↗</a>
         </section>
