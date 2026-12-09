@@ -12414,9 +12414,259 @@ window.renderHomeThemeSections = function(entries, cardHtmlById) {
         button.disabled = false;
       }
     };
+    function setPublicProfileEditChrome(editing) {
+      const modal = document.getElementById("user-profile-modal");
+      const title = document.getElementById("user-profile-title");
+      const back = document.getElementById("profile-topbar-back-button");
+      const save = document.getElementById("profile-edit-save-button");
+      const isSelf = !!currentUser?.uid && window._profileTarget?.id === currentUser.uid;
+      if (title) title.textContent = editing ? "プロフィールを編集" : "Profile";
+      if (back) {
+        back.textContent = editing ? "×" : "←";
+        back.setAttribute("aria-label", editing ? "変更を破棄して戻る" : "戻る");
+      }
+      if (save) save.hidden = !editing;
+      document.querySelectorAll("[data-profile-view-action]").forEach((button) => {
+        button.hidden = editing || (button.id === "profile-settings-button" && !isSelf);
+      });
+      modal?.classList.toggle("profile-editing", editing);
+    }
+    function getCurrentPublicProfileRenderOptions() {
+      const state = window._publicProfileState;
+      if (!state) return null;
+      return {
+        userId: state.userId,
+        profileName: state.profileName,
+        photo: state.profilePhoto || window.getAppProfilePhoto?.() || "",
+        listings: state.listings || [],
+        reviews: state.reviews || [],
+        profileStats: state.profileStats || {},
+        reviewLoadError: !!state.reviewLoadError,
+        statsLoadError: !!state.statsLoadError,
+        preserveState: true,
+        skipOwnedLoad: true
+      };
+    }
+    function renderCurrentPublicProfile() {
+      const options = getCurrentPublicProfileRenderOptions();
+      if (options) window.renderPublicProfilePage(options);
+    }
+    window.handleProfileTopbarBack = function() {
+      if (window._publicProfileEditDraft) window.cancelPublicProfileEdit();
+      else window.closeUserProfileModal();
+    };
     window.editPublicProfile = function() {
-      window.closeUserProfileModal();
-      setTimeout(() => window.openProfileModal?.("basic"), 300);
+      if (!currentUser?.uid || currentUser.isAnonymous) {
+        showToast("プロフィールを編集するにはログインしてください。", "info");
+        return;
+      }
+      const state = window._publicProfileState;
+      if (!state?.isSelf || state.userId !== currentUser.uid) return;
+      const profile = userData.profile || {};
+      window._publicProfileEditDraft = {
+        uid: currentUser.uid,
+        nickname: String(profile.nickname || getMyDisplayName()).slice(0, 30),
+        xId: String(profile.xId || profile.twitter || profile.xUsername || userData.xUsername || "").trim().replace(/^@+/, "").slice(0, 50),
+        oshiGroup: String(profile.oshiGroup || "").slice(0, 40),
+        oshiMember: String(profile.oshiMember || "").slice(0, 40),
+        fandomName: String(profile.fandomName || "").slice(0, 40),
+        bio: String(profile.bio || "").slice(0, 160),
+        profileColor: /^#[0-9a-f]{6}$/i.test(String(profile.profileColor || profile.oshiColor || ""))
+          ? String(profile.profileColor || profile.oshiColor)
+          : "#6255c8",
+        showCollectorBadge: state.showCollectorBadge !== false,
+        avatarDataUrl: ""
+      };
+      setPublicProfileEditChrome(true);
+      renderCurrentPublicProfile();
+      requestAnimationFrame(() => document.getElementById("public-profile-edit-nickname")?.focus());
+    };
+    window.updatePublicProfileDraft = function(field, value) {
+      const draft = window._publicProfileEditDraft;
+      if (!draft || draft.uid !== currentUser?.uid || !["nickname", "xId", "oshiGroup", "oshiMember", "fandomName", "bio", "profileColor", "showCollectorBadge"].includes(field)) return;
+      if (field === "showCollectorBadge") {
+        draft[field] = value === true;
+      } else if (field === "profileColor") {
+        if (!/^#[0-9a-f]{6}$/i.test(String(value || ""))) return;
+        draft[field] = String(value).toUpperCase();
+        document.querySelector(".public-profile-hero")?.style.setProperty("--profile-accent", draft[field]);
+      } else {
+        const limits = { nickname: 30, xId: 50, oshiGroup: 40, oshiMember: 40, fandomName: 40, bio: 160 };
+        const nextValue = String(value || "");
+        draft[field] = (field === "xId" ? nextValue.replace(/^@+/, "") : nextValue).slice(0, limits[field]);
+        if (field === "oshiGroup") {
+          const memberOptions = document.getElementById("public-profile-member-options");
+          const members = window.getKpopGroupMembers?.(draft.oshiGroup) || [];
+          if (memberOptions) memberOptions.innerHTML = members.map((member) => `<option value="${escapeHtml(member)}"></option>`).join("");
+        }
+        const counter = document.getElementById(`public-profile-edit-${field}-count`);
+        if (counter) {
+          const max = limits[field];
+          counter.textContent = `${draft[field].length}/${max}`;
+        }
+      }
+      const badges = document.getElementById("public-profile-upload-badges");
+      if (field === "showCollectorBadge" && badges) badges.hidden = !draft.showCollectorBadge;
+    };
+    window.cancelPublicProfileEdit = function() {
+      if (!window._publicProfileEditDraft) return;
+      window._publicProfileEditDraft = null;
+      setPublicProfileEditChrome(false);
+      renderCurrentPublicProfile();
+    };
+    window.stagePublicProfileAvatar = async function(input) {
+      const file = input?.files?.[0];
+      if (input) input.value = "";
+      if (!file || !file.type.startsWith("image/")) return;
+      if (file.size > 10 * 1024 * 1024) {
+        showToast("10MB以下の画像を選択してください。", "error");
+        return;
+      }
+      try {
+        const image = await loadImageFromFile(file);
+        const canvas = document.createElement("canvas");
+        canvas.width = 256;
+        canvas.height = 256;
+        const context = canvas.getContext("2d");
+        if (!context) throw new Error("画像を処理できませんでした。");
+        const scale = Math.max(256 / image.naturalWidth, 256 / image.naturalHeight);
+        const cropWidth = 256 / scale;
+        const cropHeight = 256 / scale;
+        context.drawImage(
+          image,
+          (image.naturalWidth - cropWidth) / 2,
+          (image.naturalHeight - cropHeight) / 2,
+          cropWidth,
+          cropHeight,
+          0,
+          0,
+          256,
+          256
+        );
+        let dataUrl = "";
+        for (const quality of [0.82, 0.72, 0.62, 0.52]) {
+          dataUrl = canvas.toDataURL("image/webp", quality);
+          if (!dataUrl.startsWith("data:image/webp;base64,")) dataUrl = canvas.toDataURL("image/jpeg", quality);
+          if (dataUrl.length <= 180000) break;
+        }
+        if (!isProfilePhotoSource(dataUrl) || dataUrl.length > 180000) throw new Error("画像を軽量化できませんでした。別の画像をお試しください。");
+        const draft = window._publicProfileEditDraft;
+        if (!draft || draft.uid !== currentUser?.uid || window._publicProfileState?.userId !== currentUser?.uid) return;
+        draft.avatarDataUrl = dataUrl;
+        const host = document.getElementById("public-profile-avatar-host");
+        const existing = host?.querySelector(".public-profile-avatar");
+        if (host && existing) {
+          if (existing instanceof HTMLImageElement) {
+            existing.src = dataUrl;
+          } else {
+            const preview = document.createElement("img");
+            preview.src = dataUrl;
+            preview.alt = "";
+            preview.decoding = "async";
+            preview.className = "public-profile-avatar";
+            existing.replaceWith(preview);
+          }
+        }
+      } catch (error) {
+        console.error("Profile avatar processing failed:", error);
+        showToast(error.message || "プロフィール写真を設定できませんでした。", "error");
+      }
+    };
+    window.savePublicProfileEdit = async function() {
+      const uid = currentUser?.uid;
+      const draft = window._publicProfileEditDraft;
+      const state = window._publicProfileState;
+      const saveButton = document.getElementById("profile-edit-save-button");
+      if (!uid || currentUser.isAnonymous || saveButton?.disabled || !draft || draft.uid !== uid || !state?.isSelf || state.userId !== uid) return;
+      const nickname = String(draft.nickname || "").trim().slice(0, 30);
+      if (!nickname) {
+        showToast("表示名を入力してください。", "error");
+        return;
+      }
+      const rawGroup = String(draft.oshiGroup || "").trim().slice(0, 40);
+      const groupChoices = window.getKpopGroupChoices?.(rawGroup) || [];
+      const oshiGroup = groupChoices.find((group) => String(group).toLocaleLowerCase() === rawGroup.toLocaleLowerCase())
+        || (rawGroup ? window.normalizeKpopGroup?.(rawGroup) || rawGroup : "");
+      const profilePatch = {
+        ...(userData.profile || {}),
+        nickname,
+        xId: String(draft.xId || "").trim().replace(/^@+/, "").slice(0, 50),
+        oshiGroup: String(oshiGroup || "").slice(0, 40),
+        oshiMember: String(draft.oshiMember || "").trim().slice(0, 40),
+        fandomName: String(draft.fandomName || "").trim().slice(0, 40),
+        bio: String(draft.bio || "").slice(0, 160),
+        profileColor: /^#[0-9a-f]{6}$/i.test(String(draft.profileColor || "")) ? draft.profileColor : "#6255c8"
+      };
+      if (draft.avatarDataUrl) {
+        profilePatch.photo = draft.avatarDataUrl;
+        profilePatch.photoUpdatedAt = serverTimestamp();
+      }
+      const safeProfile = stripShippingFromProfile(profilePatch);
+      const showCollectorBadge = draft.showCollectorBadge === true;
+      const patch = { profile: safeProfile, showCollectorBadge };
+      const previousProfile = userData.profile;
+      const previousDocument = userData.firestoreDocument;
+      const previousBadgeVisibility = userData.showCollectorBadge;
+      if (saveButton) {
+        saveButton.disabled = true;
+        saveButton.textContent = "保存中…";
+      }
+      userData.profile = safeProfile;
+      userData.showCollectorBadge = showCollectorBadge;
+      userData.firestoreDocument = { ...(previousDocument || {}), ...patch };
+      window.saveLocalProfileCache?.(uid, userData.firestoreDocument);
+      try {
+        await saveUserData(patch);
+        profileDataUid = uid;
+        profileDataServerConfirmedUid = uid;
+        cacheCollectorBadgeVisibility(uid, showCollectorBadge);
+        const photo = draft.avatarDataUrl || window.getAppProfilePhoto?.() || state.profilePhoto;
+        state.profileName = nickname;
+        state.profilePhoto = photo || "";
+        state.profileStats = {
+          ...(state.profileStats || {}),
+          displayName: nickname,
+          avatarUrl: photo || "",
+          xId: profilePatch.xId,
+          oshiGroup: profilePatch.oshiGroup,
+          oshiMember: profilePatch.oshiMember,
+          fandomName: profilePatch.fandomName,
+          bio: profilePatch.bio,
+          profileColor: profilePatch.profileColor,
+          showCollectorBadge,
+          biasPhotoCardIds: profilePatch.biasPhotoCardIds || []
+        };
+        state.showCollectorBadge = showCollectorBadge;
+        state.profileEditing = false;
+        window._publicProfileEditDraft = null;
+        setPublicProfileEditChrome(false);
+        window.saveLocalProfileCache?.(uid, userData.firestoreDocument);
+        window.XIntegration?.cacheUserProfile?.({
+          uid,
+          xVerified: userData.xVerified === true,
+          xUsername: userData.xUsername || "",
+          xFollowersCount: userData.xFollowersCount,
+          xBadgeTier: userData.xBadgeTier || "none"
+        }, true);
+        document.getElementById("user-name")?.replaceChildren(document.createTextNode(getMyDisplayName()));
+        updateUserAvatar();
+        fillMyPageHeader();
+        updateBadge();
+        renderCurrentPublicProfile();
+        showToast("プロフィールを保存しました。", "success");
+      } catch (error) {
+        console.error("Public profile save failed:", error);
+        userData.profile = previousProfile || {};
+        userData.showCollectorBadge = previousBadgeVisibility;
+        userData.firestoreDocument = previousDocument || {};
+        window.saveLocalProfileCache?.(uid, userData.firestoreDocument);
+        showToast("プロフィールを保存できませんでした。入力内容は保持しています。", "error");
+      } finally {
+        if (saveButton) {
+          saveButton.disabled = false;
+          saveButton.textContent = "保存";
+        }
+      }
     };
     window.previewMyPublicProfile = function() {
       if (!currentUser) {
@@ -12739,10 +12989,16 @@ window.renderHomeThemeSections = function(entries, cardHtmlById) {
       const body = document.getElementById("user-profile-body");
       if (!body) return;
       const isSelf = userId === currentUser?.uid;
+      const canEditProfile = isSelf && !!currentUser?.uid && !currentUser.isAnonymous;
       const previousState = preserveState && window._publicProfileState?.userId === userId
         ? window._publicProfileState
         : null;
+      const editorDraft = canEditProfile && window._publicProfileEditDraft?.uid === currentUser.uid
+        ? window._publicProfileEditDraft
+        : null;
+      const isProfileEditing = !!editorDraft;
       const stats = profileStats || {};
+      const visibleProfileName = isProfileEditing ? editorDraft.nickname : profileName;
       const ratingReviews = reviewLoadError ? [] : reviews.filter((review) => profileRatingKind(review));
       const good = ratingReviews.filter((review) => profileRatingKind(review) === "good").length;
       const bad = ratingReviews.length - good;
@@ -12760,25 +13016,31 @@ window.renderHomeThemeSections = function(entries, cardHtmlById) {
         : stats.showCollectorBadge !== false;
       const earlyUploader = stats.earlyUploader === true || (isSelf && userData.earlyUploader === true);
       const selfProfile = isSelf ? (userData.profile || {}) : {};
-      const bio = String(stats.bio || selfProfile.bio || "").trim().slice(0, 500);
-      const xId = String(stats.xId || selfProfile.xId || selfProfile.twitter || selfProfile.xUsername || "").trim().replace(/^@+/, "").slice(0, 50);
+      const bio = isProfileEditing
+        ? String(editorDraft.bio || "").slice(0, 160)
+        : String(stats.bio || selfProfile.bio || "").trim().slice(0, 500);
+      const xId = String(isProfileEditing ? editorDraft.xId : (stats.xId || selfProfile.xId || selfProfile.twitter || selfProfile.xUsername || "")).trim().replace(/^@+/, "").slice(0, 50);
       const instagram = String(stats.instagram || selfProfile.instagram || "").trim().replace(/^@+/, "").slice(0, 50);
-      const oshiGroup = String(stats.oshiGroup || selfProfile.oshiGroup || "").trim().slice(0, 40);
-      const oshiMember = String(stats.oshiMember || selfProfile.oshiMember || "").trim().slice(0, 40);
-      const fandomName = String(stats.fandomName || selfProfile.fandomName || "").trim().slice(0, 40);
+      const oshiGroup = String(isProfileEditing ? editorDraft.oshiGroup : (stats.oshiGroup || selfProfile.oshiGroup || "")).trim().slice(0, 40);
+      const oshiMember = String(isProfileEditing ? editorDraft.oshiMember : (stats.oshiMember || selfProfile.oshiMember || "")).trim().slice(0, 40);
+      const fandomName = String(isProfileEditing ? editorDraft.fandomName : (stats.fandomName || selfProfile.fandomName || "")).trim().slice(0, 40);
       const savedGalleryIds = Array.isArray(stats.biasPhotoCardIds) && stats.biasPhotoCardIds.length
         ? stats.biasPhotoCardIds.map(String).slice(0, 3)
         : (Array.isArray(selfProfile.biasPhotoCardIds) ? selfProfile.biasPhotoCardIds.map(String).slice(0, 3) : []);
       const accentPalette = ["#6d5dfc", "#0f766e", "#c02676", "#2563eb", "#b45309", "#be123c"];
       const groupHash = Array.from(oshiGroup).reduce((hash, character) => (hash * 31 + character.charCodeAt(0)) >>> 0, 0);
-      const profileAccent = /^#[0-9a-f]{6}$/i.test(String(stats.profileColor || selfProfile.profileColor || stats.oshiColor || selfProfile.oshiColor || ""))
-        ? String(stats.profileColor || selfProfile.profileColor || stats.oshiColor || selfProfile.oshiColor)
+      const profileAccentValue = isProfileEditing
+        ? editorDraft.profileColor
+        : (stats.profileColor || selfProfile.profileColor || stats.oshiColor || selfProfile.oshiColor || "");
+      const profileAccent = /^#[0-9a-f]{6}$/i.test(String(profileAccentValue))
+        ? String(profileAccentValue)
         : (oshiGroup ? accentPalette[groupHash % accentPalette.length] : "#6255c8");
       const profileAccent2 = /^#[0-9a-f]{6}$/i.test(String(stats.profileAccentColor || selfProfile.profileAccentColor || ""))
         ? String(stats.profileAccentColor || selfProfile.profileAccentColor)
         : "#a04f9d";
-      const avatar = photo && isProfilePhotoSource(photo)
-        ? `<img src="${escapeHtml(photo)}" alt="" decoding="async" class="public-profile-avatar">`
+      const displayPhoto = isProfileEditing ? (editorDraft.avatarDataUrl || photo) : photo;
+      const avatar = displayPhoto && isProfilePhotoSource(displayPhoto)
+        ? `<img src="${escapeHtml(displayPhoto)}" alt="" decoding="async" class="public-profile-avatar${isProfileEditing ? " public-profile-avatar-edit-image" : ""}">`
         : `<div class="public-profile-avatar flex items-center justify-center bg-white/15 text-3xl">👤</div>`;
       const badges = [
         ratingReviews.length >= 5 && average >= 4.5
@@ -12795,7 +13057,9 @@ window.renderHomeThemeSections = function(entries, cardHtmlById) {
       const collectorMilestoneMarkup = showCollectorBadge
         ? renderPhotocardUploadMilestones(uploadedCardCount, earlyUploader)
         : "";
-      const followButton = isSelf
+      const followButton = isProfileEditing
+        ? ""
+        : canEditProfile
         ? `<button type="button" onclick="window.editPublicProfile()" class="inline-flex w-full items-center justify-center rounded-xl border border-gray-300 bg-white px-3 py-2.5 text-xs font-bold text-gray-800">プロフィールを編集</button>`
         : currentUser && statsLoadError
           ? `<button type="button" disabled class="inline-flex w-full cursor-not-allowed items-center justify-center rounded-xl border border-gray-200 bg-gray-50 px-3 py-2.5 text-xs font-bold text-gray-400">フォロー状態を取得できません</button>`
@@ -12813,10 +13077,16 @@ window.renderHomeThemeSections = function(entries, cardHtmlById) {
         xId ? `<a href="https://x.com/${encodeURIComponent(xId)}" target="_blank" rel="noopener noreferrer" class="inline-flex items-center gap-1 rounded-full border border-sky-100 bg-sky-50 px-2.5 py-1 text-[11px] font-bold text-sky-700">𝕏 @${escapeHtml(xId)}</a>` : "",
         instagram ? `<a href="https://instagram.com/${encodeURIComponent(instagram)}" target="_blank" rel="noopener noreferrer" class="inline-flex items-center gap-1 rounded-full border border-fuchsia-100 bg-fuchsia-50 px-2.5 py-1 text-[11px] font-bold text-fuchsia-700">IG @${escapeHtml(instagram)}</a>` : ""
       ].filter(Boolean).join("");
+      const groupChoices = window.getKpopGroupChoices?.(oshiGroup) || window.KPOP_GROUPS || [];
+      const memberChoices = window.getKpopGroupMembers?.(oshiGroup) || [];
+      const profileGroupOptions = groupChoices.map(group => `<option value="${escapeHtml(group)}"></option>`).join("");
+      const profileMemberOptions = memberChoices.map(member => `<option value="${escapeHtml(member)}"></option>`).join("");
+      const editCounter = (field, value, max) => `<span id="public-profile-edit-${field}-count" class="public-profile-edit-counter">${String(value || "").length}/${max}</span>`;
       const profileDataSignature = publicProfileDataSignature(userId, stats, reviews, reviewLoadError, statsLoadError);
       if (preserveState && previousState?.profileDataSignature === profileDataSignature &&
+          previousState?.profileEditing === isProfileEditing &&
           body.querySelector(".public-profile-shell")) return;
-      window._profileTarget = { id: userId, name: profileName };
+      window._profileTarget = { id: userId, name: visibleProfileName };
       window._publicProfileFollowStateByUid = window._publicProfileFollowStateByUid || {};
       if (!statsLoadError) window._publicProfileFollowStateByUid[userId] = !!stats.isFollowing;
       const nextProfileState = {
@@ -12830,8 +13100,13 @@ window.renderHomeThemeSections = function(entries, cardHtmlById) {
         listingsLoaded: previousState?.listingsLoaded || false,
         cursor: previousState?.cursor || null,
         isSelf: !!isSelf,
-        profileName: String(profileName || "ユーザー"),
+        profileName: String(visibleProfileName || "ユーザー"),
         profilePhoto: isProfilePhotoSource(photo) ? String(photo) : "",
+        profileStats: stats,
+        reviews: Array.isArray(reviews) ? reviews : [],
+        reviewLoadError: !!reviewLoadError,
+        statsLoadError: !!statsLoadError,
+        profileEditing: isProfileEditing,
         isFollowing: !!stats.isFollowing,
         followerCount: statsLoadError ? 0 : Number(stats.followerCount) || 0,
         oshiMember,
@@ -12866,37 +13141,56 @@ window.renderHomeThemeSections = function(entries, cardHtmlById) {
         <div class="public-profile-shell">
           <section class="public-profile-hero" style="--profile-accent:${profileAccent};--profile-accent-2:${profileAccent2}">
             <div class="public-profile-hero-top">
-              ${avatar}
+              <div id="public-profile-avatar-host" class="public-profile-avatar-host">
+                ${avatar}
+                ${isProfileEditing ? `<label for="public-profile-avatar-input" class="public-profile-avatar-camera" aria-label="プロフィール写真を変更">📷</label><input id="public-profile-avatar-input" type="file" accept="image/*" class="public-profile-avatar-input" onchange="window.stagePublicProfileAvatar(this)">` : ""}
+              </div>
               <div>
                 <div class="grid grid-cols-3 gap-1">
                   <div class="public-profile-stat"><strong>${followerCount}</strong><span>フォロワー</span></div>
                   <div class="public-profile-stat"><strong>${followingCount}</strong><span>フォロー中</span></div>
                   <div class="public-profile-stat"><strong>${reviewCount}</strong><span>★ レビュー</span></div>
                 </div>
-                <div class="public-profile-actions">
-                  ${isSelf ? `<button type="button" class="public-profile-action" onclick="window.editPublicProfile()" aria-label="プロフィールを編集">✏</button>` : ""}
-                  <button type="button" class="public-profile-action" onclick="window.shareUserProfile()" aria-label="プロフィールを共有">↗</button>
-                  <button type="button" class="public-profile-action" onclick="window.setPublicProfileTab('listings'); document.getElementById('public-profile-search')?.focus()" aria-label="出品を検索">⌕</button>
-                  <button type="button" class="public-profile-action" onclick="${isSelf ? "window.openProfileModal('basic')" : `window.toggleSellerNotify('${escapeHtml(userId)}')`}" aria-label="${isSelf ? "プロフィール設定" : "出品通知設定"}">⚙</button>
-                </div>
+                ${!isProfileEditing ? `<div class="public-profile-actions">
+                    ${canEditProfile ? `<button type="button" class="public-profile-action" onclick="window.editPublicProfile()" aria-label="プロフィールを編集">✏</button>` : ""}
+                    <button type="button" class="public-profile-action" onclick="window.shareUserProfile()" aria-label="プロフィールを共有">↗</button>
+                    <button type="button" class="public-profile-action" onclick="window.setPublicProfileTab('listings'); document.getElementById('public-profile-search')?.focus()" aria-label="出品を検索">⌕</button>
+                    <button type="button" class="public-profile-action" onclick="${isSelf ? "window.openProfileModal('basic')" : `window.toggleSellerNotify('${escapeHtml(userId)}')`}" aria-label="${isSelf ? "プロフィール設定" : "出品通知設定"}">⚙</button>
+                  </div>` : ""}
               </div>
             </div>
-            <h3 id="public-profile-name" class="public-profile-name">${escapeHtml(profileName)}${badges ? `<span class="public-profile-achievement-badges">${badges}</span>` : ""}${collectorMilestoneMarkup ? `<span id="public-profile-upload-badges" class="public-profile-upload-badges">${collectorMilestoneMarkup}</span>` : ""}${window.XIntegration?.renderBadge?.({ uid: userId, userId }) || ""}</h3>
+            <h3 id="public-profile-name" class="public-profile-name">${isProfileEditing
+              ? `<span class="public-profile-edit-field public-profile-edit-name-field"><input id="public-profile-edit-nickname" type="text" maxlength="30" autocomplete="nickname" aria-label="表示名" value="${escapeHtml(visibleProfileName || "")}" oninput="window.updatePublicProfileDraft('nickname', this.value)" class="public-profile-edit-name"><span class="public-profile-edit-counter-row">${editCounter("nickname", visibleProfileName, 30)}</span></span>`
+              : escapeHtml(profileName)}${badges ? `<span class="public-profile-achievement-badges">${badges}</span>` : ""}${collectorMilestoneMarkup ? `<span id="public-profile-upload-badges" class="public-profile-upload-badges">${collectorMilestoneMarkup}</span>` : ""}${window.XIntegration?.renderBadge?.({ uid: userId, userId }) || ""}</h3>
             <div class="mt-2 text-white">${window.publicProfileRatingMarkup(userId, reviews, reviewLoadError)}</div>
-            ${xId ? `<p class="public-profile-handle">@${escapeHtml(xId)}</p>` : ""}
-            ${(oshiGroup || fandomName) ? `<div class="public-profile-tags">
-              ${oshiGroup ? `<span class="public-profile-group-tag">${escapeHtml(oshiGroup)}</span>` : ""}
-              ${fandomName ? `<span class="public-profile-fandom-tag">${escapeHtml(fandomName)} ✦</span>` : ""}
-            </div>` : ""}
-            ${oshiMember ? `<div class="public-profile-member"><span id="public-profile-member-photo" class="public-profile-member-placeholder">♡</span><span>${escapeHtml(oshiMember)}（推し）</span></div>` : ""}
-            ${bio ? `<p id="public-profile-bio" class="public-profile-bio line-clamp-3 whitespace-pre-wrap break-words">${escapeHtml(bio)}</p>${bio.length > 100 ? `<button id="public-profile-bio-toggle" type="button" onclick="window.togglePublicProfileBio()" class="mt-1 text-xs font-bold text-white/80">さらに表示</button>` : ""}` : ""}
+            ${isProfileEditing
+              ? `<div class="public-profile-edit-handle"><span aria-hidden="true">@</span><input id="public-profile-edit-xId" type="text" maxlength="50" autocomplete="username" aria-label="XユーザーID" placeholder="username" value="${escapeHtml(xId)}" oninput="window.updatePublicProfileDraft('xId', this.value)"></div>`
+              : xId ? `<p class="public-profile-handle">@${escapeHtml(xId)}</p>` : ""}
+            ${isProfileEditing
+              ? `<div class="public-profile-edit-profile-fields">
+                  <label class="public-profile-edit-field"><span>推しグループ</span><input id="public-profile-edit-oshiGroup" type="text" list="public-profile-group-options" maxlength="40" value="${escapeHtml(oshiGroup)}" placeholder="グループ名" oninput="window.updatePublicProfileDraft('oshiGroup', this.value)"><datalist id="public-profile-group-options">${profileGroupOptions}</datalist>${editCounter("oshiGroup", oshiGroup, 40)}</label>
+                  <label class="public-profile-edit-field"><span>ファンダム名</span><input id="public-profile-edit-fandomName" type="text" maxlength="40" value="${escapeHtml(fandomName)}" placeholder="ファンダム名" oninput="window.updatePublicProfileDraft('fandomName', this.value)">${editCounter("fandomName", fandomName, 40)}</label>
+                  <label class="public-profile-edit-field"><span>推しメンバー</span><input id="public-profile-edit-oshiMember" type="text" list="public-profile-member-options" maxlength="40" value="${escapeHtml(oshiMember)}" placeholder="メンバー名" oninput="window.updatePublicProfileDraft('oshiMember', this.value)"><datalist id="public-profile-member-options">${profileMemberOptions}</datalist>${editCounter("oshiMember", oshiMember, 40)}</label>
+                </div>`
+              : `${(oshiGroup || fandomName) ? `<div class="public-profile-tags">
+                    ${oshiGroup ? `<span class="public-profile-group-tag">${escapeHtml(oshiGroup)}</span>` : ""}
+                    ${fandomName ? `<span class="public-profile-fandom-tag">${escapeHtml(fandomName)} ✦</span>` : ""}
+                  </div>` : ""}
+                  ${oshiMember ? `<div class="public-profile-member"><span id="public-profile-member-photo" class="public-profile-member-placeholder">♡</span><span>${escapeHtml(oshiMember)}（推し）</span></div>` : ""}`}
+            ${isProfileEditing
+              ? `<label class="public-profile-edit-field public-profile-edit-bio-field"><span>自己紹介</span><textarea id="public-profile-edit-bio" maxlength="160" rows="4" aria-label="自己紹介" placeholder="好きなメンバーやコレクションについて" oninput="window.updatePublicProfileDraft('bio', this.value)">${escapeHtml(bio)}</textarea>${editCounter("bio", bio, 160)}</label>`
+              : bio ? `<p id="public-profile-bio" class="public-profile-bio line-clamp-3 whitespace-pre-wrap break-words">${escapeHtml(bio)}</p>${bio.length > 100 ? `<button id="public-profile-bio-toggle" type="button" onclick="window.togglePublicProfileBio()" class="mt-1 text-xs font-bold text-white/80">さらに表示</button>` : ""}` : ""}
             <div class="public-profile-level">
               <div class="public-profile-level-meta"><span id="public-profile-level">Lv. ${initialCollectorLevel}</span><span>・</span><span>ファン</span></div>
               <div class="public-profile-level-track" role="progressbar" aria-label="コレクターレベルの進捗" aria-valuemin="0" aria-valuemax="100" aria-valuenow="${initialCollectorScore % 100}"><div id="public-profile-level-fill" class="public-profile-level-fill" style="width:${initialCollectorScore % 100}%"></div></div>
             </div>
+            ${isProfileEditing ? `<div class="public-profile-edit-preferences">
+              <label class="public-profile-edit-color"><span>アクセントカラー</span><input id="public-profile-edit-profileColor" type="color" value="${escapeHtml(profileAccent)}" aria-label="カードアクセントカラー" oninput="window.updatePublicProfileDraft('profileColor', this.value)"></label>
+              <label class="public-profile-edit-badge"><input id="public-profile-edit-showCollectorBadge" type="checkbox" ${editorDraft.showCollectorBadge ? "checked" : ""} onchange="window.updatePublicProfileDraft('showCollectorBadge', this.checked)"><span>獲得バッジをプロフィールに表示</span></label>
+            </div>` : ""}
             <div class="mt-3 flex items-center justify-between gap-3">
-              <div class="flex flex-wrap gap-1.5">${metaChips}</div>
-              <div class="min-w-[110px] max-w-[150px]">${followButton}</div>
+              <div class="flex flex-wrap gap-1.5">${isProfileEditing ? "" : metaChips}</div>
+              ${isProfileEditing ? "" : `<div class="min-w-[110px] max-w-[150px]">${followButton}</div>`}
             </div>
           </section>
           <nav class="public-profile-tabs" role="tablist" aria-label="プロフィールコンテンツ">
@@ -12910,7 +13204,7 @@ window.renderHomeThemeSections = function(entries, cardHtmlById) {
                 <button type="button" onclick="window.togglePublicProfileGalleryInfo()" aria-label="Bias Galleryについて">ⓘ</button>
                 <button type="button" onclick="window.togglePublicProfileGalleryVisible()" aria-label="Bias Galleryの表示切り替え">◉</button>
               </div>
-              <h3 class="public-profile-gallery-title">${escapeHtml(profileName)}さんのBias Gallery</h3>
+              <h3 class="public-profile-gallery-title">${escapeHtml(visibleProfileName)}さんのBias Gallery</h3>
               <p id="public-profile-gallery-info" class="public-profile-gallery-info" hidden>お気に入りカードを最大3枚選べます。未設定の場合は公開中の所持トレカから自動で表示します。</p>
               <div id="public-profile-gallery-grid" class="public-profile-gallery-grid"></div>
               <p id="public-profile-gallery-edit-hint" class="public-profile-gallery-info" hidden></p>
@@ -13674,6 +13968,10 @@ window.renderHomeThemeSections = function(entries, cardHtmlById) {
     window.closeUserProfileModal = function() {
       const m = document.getElementById("user-profile-modal");
       if (!m) return;
+      if (window._publicProfileEditDraft) {
+        window._publicProfileEditDraft = null;
+        setPublicProfileEditChrome(false);
+      }
       const returnFromProfileTab = window._profileTabMode === true;
       const returnToSelfProfile = returnFromProfileTab && window._profileViewingOtherFromTab && currentUser?.uid;
       clearTimeout(window._profileCloseTimer);
@@ -13703,6 +14001,10 @@ window.renderHomeThemeSections = function(entries, cardHtmlById) {
       const modal = document.getElementById("user-profile-modal");
       const body = document.getElementById("user-profile-body");
       if (!modal || !body) return;
+      if (window._publicProfileEditDraft) {
+        window._publicProfileEditDraft = null;
+        setPublicProfileEditChrome(false);
+      }
       clearTimeout(window._profileCloseTimer);
       document.body.appendChild(modal);
       const requestId = (window._userProfileRequestId || 0) + 1;
@@ -30242,7 +30544,8 @@ window.saveLocalProfileCache = function(uid, data) {
       collectionPublic: data.collectionPublic !== false,
       profile: {
         nickname: profile.nickname || "",
-        avatarUrl: profile.avatarUrl || "",
+        photo: profile.photo || "",
+        avatarUrl: profile.photo || profile.avatarUrl || "",
         bio: profile.bio || "",
         xId: profile.xId || "",
         twitter: profile.twitter || "",
