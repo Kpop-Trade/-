@@ -38,12 +38,16 @@ function forceShowSingleGuideModal() {
     element.style.setProperty("inset", "0", "important");
     element.style.setProperty("width", "100%", "important");
     element.style.setProperty("height", "100%", "important");
+    element.style.setProperty("min-width", "100%", "important");
+    element.style.setProperty("min-height", "100%", "important");
     element.style.setProperty("max-width", "none", "important");
     element.style.setProperty("max-height", "none", "important");
+    element.style.setProperty("aspect-ratio", "auto", "important");
     element.style.setProperty("object-fit", "cover", "important");
     element.style.setProperty("object-position", "50% 50%", "important");
     element.style.setProperty("transform", "none", "important");
     element.style.setProperty("clip-path", "none", "important");
+    element.style.setProperty("margin", "0", "important");
   }
 
   function resetLiveVideoLayout(visible = true) {
@@ -56,11 +60,15 @@ function forceShowSingleGuideModal() {
       stage.style.setProperty("position", "relative", "important");
       stage.style.setProperty("inset", "auto", "important");
       stage.style.setProperty("width", "100%", "important");
-      stage.style.setProperty("height", "auto", "important");
+      stage.style.setProperty("height", "100%", "important");
+      stage.style.setProperty("flex", "1 1 0%", "important");
+      stage.style.setProperty("box-sizing", "border-box", "important");
       stage.style.setProperty("min-height", "0", "important");
+      stage.style.setProperty("min-width", "0", "important");
       stage.style.setProperty("max-width", "none", "important");
       stage.style.setProperty("max-height", "none", "important");
       stage.style.setProperty("overflow", "hidden", "important");
+      stage.style.setProperty("background", "#000", "important");
       stage.style.setProperty("visibility", visible ? "visible" : "hidden", "important");
     }
     resetFullSizeCameraLayout(video, 0);
@@ -137,8 +145,36 @@ function forceShowSingleGuideModal() {
       if (video.srcObject !== stream) {
         video.srcObject.getTracks().forEach((track) => track.stop());
       }
+      video.pause();
       video.srcObject = null;
     }
+  }
+
+  function waitForVideoMetadata(video, stream, timeoutMs = 3000) {
+    const hasMetadata = () => video.srcObject === stream
+      && video.readyState >= HTMLMediaElement.HAVE_METADATA
+      && video.videoWidth > 0
+      && video.videoHeight > 0;
+    return new Promise((resolve) => {
+      let timeoutId = null;
+      const finish = (ready) => {
+        video.removeEventListener("loadedmetadata", onMetadata);
+        video.removeEventListener("error", onError);
+        if (timeoutId !== null) clearTimeout(timeoutId);
+        resolve(ready);
+      };
+      const onMetadata = () => {
+        if (hasMetadata()) finish(true);
+      };
+      const onError = () => {
+        if (video.srcObject === stream) finish(false);
+      };
+      video.addEventListener("loadedmetadata", onMetadata);
+      video.addEventListener("error", onError);
+      timeoutId = setTimeout(() => {
+        finish(hasMetadata());
+      }, timeoutMs);
+    });
   }
 
   function clearPreview() {
@@ -264,8 +300,16 @@ function forceShowSingleGuideModal() {
         return;
       }
       singleStream = stream;
+      const metadataReady = waitForVideoMetadata(video, stream);
       video.srcObject = stream;
+      resetLiveVideoLayout(true);
       await video.play();
+      if (!await metadataReady) {
+        throw new Error("カメラ映像のサイズを取得できませんでした。");
+      }
+      if (requestId !== streamRequestId || modal.classList.contains("hidden")) return;
+      resetLiveVideoLayout(true);
+      video.getBoundingClientRect();
       await new Promise((resolve) => window.requestAnimationFrame(resolve));
       if (requestId === streamRequestId && !modal.classList.contains("hidden")) {
         resetLiveVideoLayout(true);

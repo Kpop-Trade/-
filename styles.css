@@ -3300,3 +3300,32 @@ body.home-tab > footer {
   .mycards-directory-navigation { padding: 11px; }
   .mycards-directory-grid.is-group-step { grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 10px; }
 }
+
+#single-guide-modal #single-guide-stage {
+  position: relative !important;
+  width: 100% !important;
+  height: 100% !important;
+  min-width: 0 !important;
+  min-height: 0 !important;
+  flex: 1 1 0% !important;
+  box-sizing: border-box !important;
+  overflow: hidden !important;
+  background: #000 !important;
+}
+
+#single-guide-modal #single-guide-vid {
+  position: absolute !important;
+  inset: 0 !important;
+  display: block !important;
+  width: 100% !important;
+  height: 100% !important;
+  min-width: 100% !important;
+  min-height: 100% !important;
+  max-width: none !important;
+  max-height: none !important;
+  aspect-ratio: auto !important;
+  margin: 0 !important;
+  object-fit: cover !important;
+  object-position: 50% 50% !important;
+  transform: none !important;
+}

@@ -17680,8 +17680,8 @@ function getAiCardVectors() {
     <span class="text-sm font-bold text-white">カードを枠内に合わせて撮影してください</span>
     <button type="button" onclick="closeSingleGuideCam()" class="px-3 py-1.5 rounded-full bg-white/15 text-xs font-bold">✕ 閉じる</button>
   </div>
-  <div id="single-guide-stage" class="relative flex-1 my-3 rounded-2xl overflow-hidden bg-zinc-950 flex items-center justify-center">
-    <video id="single-guide-vid" autoplay playsinline muted class="w-full h-full object-cover"></video>
+  <div id="single-guide-stage" class="relative flex-1 my-3 rounded-2xl overflow-hidden bg-zinc-950 flex items-center justify-center" style="position:relative;width:100%;height:100%;min-width:0;min-height:0;flex:1 1 0%;overflow:hidden;background:#000;box-sizing:border-box;">
+    <video id="single-guide-vid" autoplay playsinline muted class="w-full h-full object-cover" style="position:absolute;inset:0;width:100%;height:100%;min-width:100%;min-height:100%;max-width:none;max-height:none;aspect-ratio:auto;object-fit:cover;object-position:50% 50%;transform:none;margin:0;"></video>
     <div id="single-guide-frame" style="position:absolute;left:50%;top:50%;z-index:2;transform:translate(-50%,-50%);width:68%;max-width:280px;aspect-ratio:63/88;max-height:80%;border:3px solid #fff;background:rgba(255,255,255,0.04);border-radius:14px;box-shadow:0 0 0 9999px rgba(0,0,0,0.45);pointer-events:none;">
       <span aria-hidden="true" style="display:none!important;">カードの四隅を枠に合わせる</span>
     </div>
