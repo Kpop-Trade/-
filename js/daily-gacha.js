@@ -9,9 +9,8 @@
     "今日は直感が冴える日。ピンときたカードを大切に！"
   ];
   const GACHA_FX_CONFIG = Object.freeze({
-    swipeThreshold: 0.985,
+    swipeThreshold: 0.78,
     resistanceRarities: ["SR", "SSR", "UR"],
-    resistanceAttempts: 1,
     promotionChance: 0.35,
     minimumSwipe: 8,
     timing: {
@@ -37,9 +36,11 @@
   let opening = false;
   let pointerStartX = null;
   let tearProgress = 0;
-  let tearResistanceUsed = 0;
+  let hasResisted = false;
   let resistanceCooling = false;
   let tearCompleting = false;
+  let resistanceTimer = 0;
+  let tearOpenTimer = 0;
   let previewRarity = "";
   let previewPromoted = false;
   let fxCanvas = null;
@@ -339,7 +340,7 @@
         #daily-gacha-modal .dg-subtitle { font-size: 12px; color: #cbd5e1; margin-bottom: 14px; }
         #daily-gacha-modal .dg-pack { position: relative; width: 230px; min-height: 310px; margin: 0 auto 14px; border-radius: 18px; background: linear-gradient(135deg, #6366f1, #ec4899, #f59e0b); padding: 18px 14px; box-shadow: 0 16px 36px rgba(236,72,153,0.4); display: flex; flex-direction: column; justify-content: space-between; align-items: center; }
         #daily-gacha-modal .dg-tear { width: 100%; margin: 10px 0; }
-        #daily-gacha-modal .dg-tear-track { position: relative; height: 38px; border-radius: 999px; background: rgba(0,0,0,0.45); border: 1px dashed rgba(255,255,255,0.6); display: flex; align-items: center; justify-content: center; overflow: hidden; cursor: pointer; }
+        #daily-gacha-modal .dg-tear-track { position: relative; height: 38px; touch-action: none; user-select: none; -webkit-user-select: none; border-radius: 999px; background: rgba(0,0,0,0.45); border: 1px dashed rgba(255,255,255,0.6); display: flex; align-items: center; justify-content: center; overflow: hidden; cursor: grab; }
         #daily-gacha-modal .dg-tear-strip { position: absolute; left: 0; top: 0; bottom: 0; width: 0%; background: linear-gradient(90deg, #38bdf8, #f472b6); opacity: 0.7; }
         #daily-gacha-modal .dg-tear-label { position: relative; z-index: 2; font-size: 11px; font-weight: 700; color: #fff; }
         #daily-gacha-modal button[data-dg-action="reveal"], #daily-gacha-modal .dg-want, #daily-gacha-modal .dg-replay, #daily-gacha-modal .dg-sound-toggle { margin: 6px 4px; padding: 10px 16px; border-radius: 999px; border: none; font-weight: 700; font-size: 13px; cursor: pointer; background: #fff; color: #0f172a; }
@@ -385,32 +386,32 @@
       });
       modal.addEventListener("pointermove", (event) => {
         if (pointerStartX) {
-        moveTearGesture(event);
-        if (tearProgress >= GACHA_FX_CONFIG.swipeThreshold && !tearCompleting && !resistanceCooling) {
-          pointerStartX = null;
-          modal.querySelector(".dg-pack")?.classList.remove("dg-pressed");
-          completeTear(false);
+          moveTearGesture(event);
         }
-      }
         else updatePointerHighlight(event);
       });
       modal.addEventListener("pointerup", (event) => {
-        modal.querySelector(".dg-pack")?.classList.remove("dg-pressed");
         if (pointerStartX == null) return;
         if (pointerStartX.pointerId !== event.pointerId) return;
         const reachedEnd = tearProgress >= GACHA_FX_CONFIG.swipeThreshold;
         pointerStartX = null;
-        if (reachedEnd) completeTear(false);
+        modal.querySelector(".dg-pack")?.classList.remove("dg-pressed");
+        if (reachedEnd) {
+          tearProgress = 1;
+          syncTearProgress();
+          completeTear(false);
+        }
       });
-      modal.addEventListener("pointercancel", () => {
-      if (pointerStartX != null && tearProgress >= GACHA_FX_CONFIG.swipeThreshold) {
+      modal.addEventListener("pointercancel", (event) => {
+        if (pointerStartX == null || pointerStartX.pointerId !== event.pointerId) return;
+        const reachedEnd = tearProgress >= GACHA_FX_CONFIG.swipeThreshold;
         pointerStartX = null;
         modal.querySelector(".dg-pack")?.classList.remove("dg-pressed");
-        completeTear(false);
-        return;
-      }
-        pointerStartX = null;
-        modal.querySelector(".dg-pack")?.classList.remove("dg-pressed");
+        if (reachedEnd) {
+          tearProgress = 1;
+          syncTearProgress();
+          completeTear(false);
+        }
       });
     }
     if (!fxListenersBound) {
@@ -454,9 +455,13 @@
     });
     if (state.claimed) {
       tearProgress = 0;
-      tearResistanceUsed = 0;
+      hasResisted = false;
       resistanceCooling = false;
       tearCompleting = false;
+      clearTimeout(resistanceTimer);
+      clearTimeout(tearOpenTimer);
+      resistanceTimer = 0;
+      tearOpenTimer = 0;
       tearLine = null;
     }
     previewRarity = state.claimed ? "" : state.pendingRarity;
@@ -993,12 +998,23 @@
   }
 
   function completeTear(fromTap) {
-    if (opening || tearCompleting || resistanceCooling || state?.claimed) return;
+    if (opening || state?.claimed) return;
+    if (fromTap) {
+      clearTimeout(resistanceTimer);
+      clearTimeout(tearOpenTimer);
+      resistanceTimer = 0;
+      tearOpenTimer = 0;
+      resistanceCooling = false;
+      tearCompleting = false;
+      pointerStartX = null;
+    } else if (tearCompleting || resistanceCooling) {
+      return;
+    }
     if (fromTap) playTearSound(0.8);
     const rarity = previewRarity || state?.pendingRarity || "N";
     if (!fromTap && GACHA_FX_CONFIG.resistanceRarities.includes(rarity)
-      && tearResistanceUsed < GACHA_FX_CONFIG.resistanceAttempts) {
-      tearResistanceUsed += 1;
+      && !hasResisted) {
+      hasResisted = true;
       resistanceCooling = true;
       tearCompleting = true;
       const pack = document.querySelector("#daily-gacha-modal .dg-pack");
@@ -1007,7 +1023,8 @@
       if (label) label.textContent = "✨ 抵抗している…もう一度なぞって！";
       triggerVibration(GACHA_FX_CONFIG.vibration.resistance);
       playHeartbeat();
-      window.setTimeout(() => {
+      resistanceTimer = window.setTimeout(() => {
+        resistanceTimer = 0;
         pack?.classList.remove("dg-resisting", "dg-pressed");
         tearProgress = 0;
         tearLine = null;
@@ -1025,8 +1042,9 @@
     pack?.closest(".dg-pack-stage")?.classList.add("dg-opening");
     tearCompleting = true;
     const reducedMotion = window.matchMedia && window.matchMedia("(prefers-reduced-motion: reduce)").matches;
-    if (!reducedMotion) {
-      window.setTimeout(() => {
+    if (!reducedMotion && !fromTap) {
+      tearOpenTimer = window.setTimeout(() => {
+        tearOpenTimer = 0;
         tearCompleting = false;
         revealPack();
       }, GACHA_FX_CONFIG.timing.tear);
@@ -1180,6 +1198,12 @@
       modal.hidden = true;
       modal.setAttribute("aria-hidden", "true");
     }
+    clearTimeout(resistanceTimer);
+    clearTimeout(tearOpenTimer);
+    resistanceTimer = 0;
+    tearOpenTimer = 0;
+    resistanceCooling = false;
+    tearCompleting = false;
     pointerStartX = null;
     modal?.querySelector(".dg-pack")?.classList.remove("dg-pressed");
     dismissOffer();
@@ -1240,7 +1264,7 @@
       if (claimUid !== uid || token !== requestId) return;
       tearProgress = 0;
       tearLine = null;
-      tearResistanceUsed = 0;
+      hasResisted = false;
       tearCompleting = false;
       setState(result);
     } catch (error) {
@@ -1285,9 +1309,13 @@
       opening = false;
       pointerStartX = null;
       tearProgress = 0;
-      tearResistanceUsed = 0;
+      hasResisted = false;
       resistanceCooling = false;
       tearCompleting = false;
+      clearTimeout(resistanceTimer);
+      clearTimeout(tearOpenTimer);
+      resistanceTimer = 0;
+      tearOpenTimer = 0;
       tearLine = null;
       previewRarity = "";
       previewPromoted = false;
@@ -1308,9 +1336,13 @@
     opening = false;
     pointerStartX = null;
     tearProgress = 0;
-    tearResistanceUsed = 0;
+    hasResisted = false;
     resistanceCooling = false;
     tearCompleting = false;
+    clearTimeout(resistanceTimer);
+    clearTimeout(tearOpenTimer);
+    resistanceTimer = 0;
+    tearOpenTimer = 0;
     tearLine = null;
     uid = nextUid;
     api = userApi;
