@@ -11227,8 +11227,14 @@ window.renderHomeThemeSections = function(entries, cardHtmlById) {
       const state = window._publicProfileState;
       const host = document.getElementById("public-profile-listings");
       if (!state || !host) return;
-      const list = state.listings.filter((post) => !state.activeOnly ||
-        (!isSoldPost(post) && !isExpired(post) && post.status !== "closed" && post.status !== "cancelled"));
+      const search = String(state.searchQuery || "").normalize("NFKC").trim().toLowerCase();
+      const list = state.listings.filter((post) => {
+        const active = !state.activeOnly ||
+          (!isSoldPost(post) && !isExpired(post) && post.status !== "closed" && post.status !== "cancelled");
+        const searchable = [post.give, post.title, post.member, post.albumName, post.kpopGroup, post.description]
+          .filter(Boolean).join(" ").normalize("NFKC").toLowerCase();
+        return active && (!search || searchable.includes(search));
+      });
       list.sort((a, b) => {
         if (state.sort === "newest") return profileReviewMillis(b.createdAt || b.updatedAt) - profileReviewMillis(a.createdAt || a.updatedAt);
         const scoreA = Math.max(0, Number(a.likesCount) || 0) * 4 + Math.max(0, Number(a.viewsCount) || 0);
@@ -11253,7 +11259,7 @@ window.renderHomeThemeSections = function(entries, cardHtmlById) {
         }`;
       });
       if (!list.length) {
-        host.innerHTML = `<p class="col-span-3 py-10 text-center text-xs text-gray-500">${state.loading ? "出品を読み込んでいます…" : state.activeOnly ? "販売中の商品はありません" : "出品商品はありません"}</p>`;
+        host.innerHTML = `<p class="col-span-3 py-10 text-center text-xs text-gray-500">${state.loading ? "出品を読み込んでいます…" : state.searchQuery ? "検索条件に一致する出品はありません" : state.activeOnly ? "販売中の商品はありません" : "出品商品はありません"}</p>`;
         return;
       }
       host.innerHTML = list.map((post) => {
@@ -11287,6 +11293,11 @@ window.renderHomeThemeSections = function(entries, cardHtmlById) {
       window.renderPublicProfileListings();
     };
     window.togglePublicProfileBio = function() {
+    window.setPublicProfileSearch = function(value) {
+      if (!window._publicProfileState) return;
+      window._publicProfileState.searchQuery = String(value || "").slice(0, 100);
+      window.renderPublicProfileListings();
+    };
       const bio = document.getElementById("public-profile-bio");
       const button = document.getElementById("public-profile-bio-toggle");
       if (!bio || !button) return;
@@ -11466,8 +11477,20 @@ window.renderHomeThemeSections = function(entries, cardHtmlById) {
       const oshiGroup = String(stats.oshiGroup || selfProfile.oshiGroup || "").trim().slice(0, 40);
       const oshiMember = String(stats.oshiMember || selfProfile.oshiMember || "").trim().slice(0, 40);
       const avatar = photo && isProfilePhotoSource(photo)
-        ? `<img src="${escapeHtml(photo)}" alt="" class="h-[72px] w-[72px] shrink-0 rounded-full border border-gray-200 object-cover">`
-        : `<div class="flex h-[72px] w-[72px] shrink-0 items-center justify-center rounded-full border border-gray-200 bg-gray-100 text-3xl">👤</div>`;
+      const fandomName = String(stats.fandomName || selfProfile.fandomName || "").trim().slice(0, 40);
+      const savedGalleryIds = Array.isArray(stats.biasPhotoCardIds) && stats.biasPhotoCardIds.length
+        ? stats.biasPhotoCardIds.map(String).slice(0, 3)
+        : (Array.isArray(selfProfile.biasPhotoCardIds) ? selfProfile.biasPhotoCardIds.map(String).slice(0, 3) : []);
+      const accentPalette = ["#6d5dfc", "#0f766e", "#c02676", "#2563eb", "#b45309", "#be123c"];
+      const groupHash = Array.from(oshiGroup).reduce((hash, character) => (hash * 31 + character.charCodeAt(0)) >>> 0, 0);
+      const profileAccent = /^#[0-9a-f]{6}$/i.test(String(stats.profileColor || selfProfile.profileColor || stats.oshiColor || selfProfile.oshiColor || ""))
+        ? String(stats.profileColor || selfProfile.profileColor || stats.oshiColor || selfProfile.oshiColor)
+        : (oshiGroup ? accentPalette[groupHash % accentPalette.length] : "#6255c8");
+      const profileAccent2 = /^#[0-9a-f]{6}$/i.test(String(stats.profileAccentColor || selfProfile.profileAccentColor || ""))
+        ? String(stats.profileAccentColor || selfProfile.profileAccentColor)
+        : "#a04f9d";
+        ? `<img src="${escapeHtml(photo)}" alt="" class="public-profile-avatar">`
+        : `<div class="public-profile-avatar flex items-center justify-center bg-white/15 text-3xl">👤</div>`;
       const badges = [
         ratingReviews.length >= 5 && average >= 4.5
           ? `<span class="inline-flex items-center gap-1 rounded-full border border-blue-100 bg-blue-50 px-2.5 py-1 text-[11px] font-bold text-blue-700">★ 高評価</span>`
@@ -11476,8 +11499,9 @@ window.renderHomeThemeSections = function(entries, cardHtmlById) {
           ? `<span class="inline-flex items-center gap-1 rounded-full border border-gray-200 bg-gray-50 px-2.5 py-1 text-[11px] font-bold text-gray-700">✓ 取引実績 ${completed.toLocaleString("ja-JP")}件</span>`
           : "",
         dailyGachaTotal > 0
-          ? `<span class="inline-flex items-center gap-1 rounded-full border border-orange-100 bg-orange-50 px-2.5 py-1 text-[11px] font-bold text-orange-700">${dailyGachaStreak >= 7 ? "💎" : "🔥"} ${dailyGachaStreak}日連続</span><span class="inline-flex items-center gap-1 rounded-full border border-amber-100 bg-amber-50 px-2.5 py-1 text-[11px] font-bold text-amber-700">⭐ ${collectorPoints.toLocaleString("ja-JP")} pt</span>`
-          : ""
+          ? `<span class="inline-flex items-center gap-1 rounded-full border border-orange-100 bg-orange-50 px-2.5 py-1 text-[11px] font-bold text-orange-700">${dailyGachaStreak >= 7 ? "💎" : "🔥"} ${dailyGachaStreak}日連続</span>`
+          : "",
+        `<span class="inline-flex items-center gap-1 rounded-full border border-amber-100 bg-amber-50 px-2.5 py-1 text-[11px] font-bold text-amber-700">⭐ ${collectorPoints.toLocaleString("ja-JP")} pt</span>`
       ].filter(Boolean).join("");
       const followButton = isSelf
         ? `<button type="button" onclick="window.editPublicProfile()" class="inline-flex w-full items-center justify-center rounded-xl border border-gray-300 bg-white px-3 py-2.5 text-xs font-bold text-gray-800">プロフィールを編集</button>`
@@ -11489,15 +11513,14 @@ window.renderHomeThemeSections = function(entries, cardHtmlById) {
       const listingCount = (statsLoadError ? listings.length : Number(stats.listingCount ?? listings.length)).toLocaleString("ja-JP");
       const followerCount = statsLoadError ? "—" : Number(stats.followerCount || 0).toLocaleString("ja-JP");
       const followingCount = statsLoadError ? "—" : Number(stats.followingCount || 0).toLocaleString("ja-JP");
-      const oshiLabel = [oshiGroup, oshiMember].filter(Boolean).join(" / ");
+      const reviewCount = reviewLoadError ? "—" : ratingReviews.length.toLocaleString("ja-JP");
+      const initialOwnedCount = Math.max(0, Number(stats.ownedCount) || (Array.isArray(stats.ownedCardIds) ? stats.ownedCardIds.length : 0));
+      const initialCollectorScore = collectorPoints + (completed || 0) * 10 + initialOwnedCount * 2;
+      const initialCollectorLevel = Math.floor(initialCollectorScore / 100) + 1;
       const metaChips = [
-        oshiLabel ? `<span class="inline-flex items-center gap-1 rounded-full border border-pink-100 bg-pink-50 px-2.5 py-1 text-[11px] font-bold text-pink-700">💖 推し ${escapeHtml(oshiLabel)}</span>` : "",
         xId ? `<a href="https://x.com/${encodeURIComponent(xId)}" target="_blank" rel="noopener noreferrer" class="inline-flex items-center gap-1 rounded-full border border-sky-100 bg-sky-50 px-2.5 py-1 text-[11px] font-bold text-sky-700">𝕏 @${escapeHtml(xId)}</a>` : "",
         instagram ? `<a href="https://instagram.com/${encodeURIComponent(instagram)}" target="_blank" rel="noopener noreferrer" class="inline-flex items-center gap-1 rounded-full border border-fuchsia-100 bg-fuchsia-50 px-2.5 py-1 text-[11px] font-bold text-fuchsia-700">IG @${escapeHtml(instagram)}</a>` : ""
       ].filter(Boolean).join("");
-      const bioHtml = bio
-        ? `<section class="mt-4"><p id="public-profile-bio" class="line-clamp-3 whitespace-pre-wrap break-words text-sm leading-relaxed text-gray-700">${escapeHtml(bio)}</p>${bio.length > 100 ? `<button id="public-profile-bio-toggle" type="button" onclick="window.togglePublicProfileBio()" class="mt-1 text-xs font-bold text-blue-600">...さらに表示</button>` : ""}</section>`
-        : "";
       window._profileTarget = { id: userId, name: profileName };
       window._publicProfileFollowStateByUid = window._publicProfileFollowStateByUid || {};
       if (!statsLoadError) window._publicProfileFollowStateByUid[userId] = !!stats.isFollowing;
@@ -11508,7 +11531,16 @@ window.renderHomeThemeSections = function(entries, cardHtmlById) {
         profilePhoto: isProfilePhotoSource(photo) ? String(photo) : "",
         isFollowing: !!stats.isFollowing,
         followerCount: statsLoadError ? 0 : Number(stats.followerCount) || 0,
-        tab: "listings",
+        oshiMember,
+        tab: "bias",
+        searchQuery: "",
+        galleryCardIds: savedGalleryIds,
+        galleryOriginalCardIds: savedGalleryIds.slice(),
+        galleryEditing: false,
+        galleryInfoOpen: false,
+        galleryVisible: true,
+        collectorPoints,
+        completedCount: completed || 0,
         ownedCards: [],
         ownedCount: 0,
         ownedVisible: false,
@@ -11516,80 +11548,258 @@ window.renderHomeThemeSections = function(entries, cardHtmlById) {
         ownedLoading: true
       };
       body.innerHTML = `
-        <div class="mx-auto max-w-2xl px-4 pb-6 pt-5">
-          <section class="flex items-center gap-4">
-            ${avatar}
-            <div class="min-w-0 flex-1">
-              <h3 class="truncate text-base font-black text-gray-900">${escapeHtml(profileName)}${window.XIntegration?.renderBadge?.({ uid: userId, userId }) || ""}</h3>
-              <div class="mt-1">${window.publicProfileRatingMarkup(userId, reviews, reviewLoadError)}</div>
-              <div class="mt-2">${followButton}</div>
-            </div>
-          </section>
-          <section class="mt-5 grid grid-cols-3 divide-x divide-gray-200 border-y border-gray-100 py-3 text-center">
-            <div><strong class="block text-base font-black text-gray-900">${listingCount}</strong><span class="text-[11px] text-gray-500">出品</span></div>
-            <div><strong id="public-profile-followers" class="block text-base font-black text-gray-900">${followerCount}</strong><span class="text-[11px] text-gray-500">フォロワー</span></div>
-            <div><strong id="public-profile-following" class="block text-base font-black text-gray-900">${followingCount}</strong><span class="text-[11px] text-gray-500">フォロー中</span></div>
-          </section>
-          ${(badges || metaChips) ? `<div class="mt-3 flex flex-wrap gap-2">${badges}${metaChips}</div>` : ""}
-          ${bioHtml}
-        </div>
-        <section class="border-t border-gray-200">
-          <div class="flex items-center gap-2 px-4 pt-3" role="tablist" aria-label="プロフィールコンテンツ">
-            <button type="button" id="public-profile-tab-listings" role="tab" aria-selected="true" onclick="window.setPublicProfileTab('listings')" class="rounded-full bg-gray-900 px-3.5 py-1.5 text-[12px] font-bold text-white">出品</button>
-            <button type="button" id="public-profile-tab-owned" role="tab" aria-selected="false" onclick="window.setPublicProfileTab('owned')" class="rounded-full bg-gray-100 px-3.5 py-1.5 text-[12px] font-bold text-gray-600">所持トレカ <span id="public-profile-owned-count-badge" class="text-[10px] opacity-80"></span></button>
-          </div>
-          <div id="public-profile-listings-panel">
-            <div class="flex items-center justify-between gap-2 px-4 py-3">
-              <label class="inline-flex items-center gap-2 text-xs font-semibold text-gray-700"><input id="public-profile-active-only" type="checkbox" checked onchange="window.setPublicProfileActiveOnly(this.checked)" class="h-4 w-4 rounded border-gray-300 text-blue-600 focus:ring-blue-500">販売中のみ表示</label>
-              <div class="flex shrink-0 items-center gap-1">
-                <button type="button" data-public-profile-sort="recommended" onclick="window.setPublicProfileSort('recommended')" aria-pressed="true" class="rounded-full bg-gray-900 px-3 py-1.5 text-[11px] font-bold text-white">↑↓ おすすめ順</button>
-                <button type="button" data-public-profile-sort="newest" onclick="window.setPublicProfileSort('newest')" aria-pressed="false" class="rounded-full bg-gray-100 px-3 py-1.5 text-[11px] font-bold text-gray-600">新着順</button>
+        <div class="public-profile-shell">
+          <section class="public-profile-hero" style="--profile-accent:${profileAccent};--profile-accent-2:${profileAccent2}">
+            <div class="public-profile-hero-top">
+              ${avatar}
+              <div>
+                <div class="grid grid-cols-3 gap-1">
+                  <div class="public-profile-stat"><strong>${followerCount}</strong><span>フォロワー</span></div>
+                  <div class="public-profile-stat"><strong>${followingCount}</strong><span>フォロー中</span></div>
+                  <div class="public-profile-stat"><strong>${reviewCount}</strong><span>★ レビュー</span></div>
+                </div>
+                <div class="public-profile-actions">
+                  ${isSelf ? `<button type="button" class="public-profile-action" onclick="window.editPublicProfile()" aria-label="プロフィールを編集">✏</button>` : ""}
+                  <button type="button" class="public-profile-action" onclick="window.shareUserProfile()" aria-label="プロフィールを共有">↗</button>
+                  <button type="button" class="public-profile-action" onclick="window.setPublicProfileTab('listings'); document.getElementById('public-profile-search')?.focus()" aria-label="出品を検索">⌕</button>
+                  <button type="button" class="public-profile-action" onclick="${isSelf ? "window.openProfileModal('basic')" : `window.toggleSellerNotify('${escapeHtml(userId)}')`}" aria-label="${isSelf ? "プロフィール設定" : "出品通知設定"}">⚙</button>
+                </div>
               </div>
             </div>
-            <div class="px-1">
-              <div id="public-profile-listings" class="grid grid-cols-3 gap-1"></div>
+            <h3 class="public-profile-name">${escapeHtml(profileName)}${badges ? `<span class="public-profile-achievement-badges">${badges}</span>` : ""}${window.XIntegration?.renderBadge?.({ uid: userId, userId }) || ""}</h3>
+            <div class="mt-2 text-white">${window.publicProfileRatingMarkup(userId, reviews, reviewLoadError)}</div>
+            ${xId ? `<p class="public-profile-handle">@${escapeHtml(xId)}</p>` : ""}
+            ${(oshiGroup || fandomName) ? `<div class="public-profile-tags">
+              ${oshiGroup ? `<span class="public-profile-group-tag">${escapeHtml(oshiGroup)}</span>` : ""}
+              ${fandomName ? `<span class="public-profile-fandom-tag">${escapeHtml(fandomName)} ✦</span>` : ""}
+            </div>` : ""}
+            ${oshiMember ? `<div class="public-profile-member"><span id="public-profile-member-photo" class="public-profile-member-placeholder">♡</span><span>${escapeHtml(oshiMember)}（推し）</span></div>` : ""}
+            ${bio ? `<p id="public-profile-bio" class="public-profile-bio line-clamp-3 whitespace-pre-wrap break-words">${escapeHtml(bio)}</p>${bio.length > 100 ? `<button id="public-profile-bio-toggle" type="button" onclick="window.togglePublicProfileBio()" class="mt-1 text-xs font-bold text-white/80">さらに表示</button>` : ""}` : ""}
+            <div class="public-profile-level">
+              <div class="public-profile-level-meta"><span id="public-profile-level">Lv. ${initialCollectorLevel}</span><span>・</span><span>ファン</span></div>
+              <div class="public-profile-level-track" role="progressbar" aria-label="コレクターレベルの進捗" aria-valuemin="0" aria-valuemax="100" aria-valuenow="${initialCollectorScore % 100}"><div id="public-profile-level-fill" class="public-profile-level-fill" style="width:${initialCollectorScore % 100}%"></div></div>
             </div>
+            <div class="mt-3 flex items-center justify-between gap-3">
+              <div class="flex flex-wrap gap-1.5">${metaChips}</div>
+              <div class="min-w-[110px] max-w-[150px]">${followButton}</div>
+            </div>
+          </section>
+          <nav class="public-profile-tabs" role="tablist" aria-label="プロフィールコンテンツ">
+            <button type="button" id="public-profile-tab-bias" role="tab" aria-selected="true" onclick="window.setPublicProfileTab('bias')" class="public-profile-tab">BiasPhoto</button>
+            <button type="button" id="public-profile-tab-listings" role="tab" aria-selected="false" onclick="window.setPublicProfileTab('listings')" class="public-profile-tab">今の出品 <span>${listingCount}</span></button>
+          </nav>
+          <section id="public-profile-bias-panel">
+            <section class="public-profile-gallery">
+              <div class="public-profile-gallery-toolbar">
+                ${isSelf ? `<button type="button" id="public-profile-gallery-edit" onclick="window.togglePublicProfileGalleryEdit()" aria-label="Bias Galleryを編集">✏</button><button type="button" id="public-profile-gallery-cancel" onclick="window.cancelPublicProfileGalleryEdit()" aria-label="編集をキャンセル" hidden>×</button>` : ""}
+                <button type="button" onclick="window.togglePublicProfileGalleryInfo()" aria-label="Bias Galleryについて">ⓘ</button>
+                <button type="button" onclick="window.togglePublicProfileGalleryVisible()" aria-label="Bias Galleryの表示切り替え">◉</button>
+              </div>
+              <h3 class="public-profile-gallery-title">${escapeHtml(profileName)}さんのBias Gallery</h3>
+              <p id="public-profile-gallery-info" class="public-profile-gallery-info" hidden>お気に入りカードを最大3枚選べます。未設定の場合は公開中の所持トレカから自動で表示します。</p>
+              <div id="public-profile-gallery-grid" class="public-profile-gallery-grid"></div>
+              <p id="public-profile-gallery-edit-hint" class="public-profile-gallery-info" hidden></p>
+            </section>
+            <section id="public-profile-owned-panel" class="public-profile-collection">
+              <h3 class="public-profile-collection-title">コレクション <span id="public-profile-owned-count-badge"></span></h3>
+              <p id="public-profile-owned-hint" class="mb-2 px-1 text-[11px] text-gray-500"></p>
+              <div id="public-profile-owned-grid" class="grid grid-cols-3 gap-2"></div>
+            </section>
+          </section>
+          <section id="public-profile-listings-panel" class="public-profile-listings hidden">
+            <div class="flex flex-wrap items-center justify-between gap-2 px-3 py-3">
+              <label class="inline-flex items-center gap-2 text-xs font-semibold text-gray-700"><input id="public-profile-active-only" type="checkbox" checked onchange="window.setPublicProfileActiveOnly(this.checked)" class="h-4 w-4 rounded border-gray-300 text-blue-600 focus:ring-blue-500">販売中</label>
+              <input id="public-profile-search" type="search" class="public-profile-search" placeholder="出品を検索" aria-label="出品を検索" oninput="window.setPublicProfileSearch(this.value)">
+              <div class="flex shrink-0 items-center gap-1">
+                <button type="button" data-public-profile-sort="recommended" onclick="window.setPublicProfileSort('recommended')" aria-pressed="true" class="rounded-full bg-gray-900 px-3 py-1.5 text-[11px] font-bold text-white">おすすめ</button>
+                <button type="button" data-public-profile-sort="newest" onclick="window.setPublicProfileSort('newest')" aria-pressed="false" class="rounded-full bg-gray-100 px-3 py-1.5 text-[11px] font-bold text-gray-600">新着</button>
+              </div>
+            </div>
+            <div class="px-1"><div id="public-profile-listings" class="grid grid-cols-3 gap-1"></div></div>
             <div class="px-4 pt-3 text-[10px] text-gray-400"><span id="public-profile-visible-count">0</span>件を表示</div>
             <div id="public-profile-listings-footer" class="flex justify-center px-4 pb-4"></div>
-          </div>
-          <div id="public-profile-owned-panel" class="hidden px-3 pb-4 pt-3">
-            <p id="public-profile-owned-hint" class="mb-2 px-1 text-[11px] text-gray-500"></p>
-            <div id="public-profile-owned-grid" class="grid grid-cols-3 gap-2"></div>
-          </div>
-        </section>
+          </section>
+        </div>
         ${currentUser && !isSelf ? `<div class="mx-auto grid max-w-2xl grid-cols-2 gap-2 px-4 py-4">
           <button type="button" onclick="blockUser(window._profileTarget.id, window._profileTarget.name)" class="rounded-xl border border-gray-200 bg-white py-2.5 text-sm text-gray-700">ブロック</button>
           <button type="button" id="seller-notify-btn" onclick="toggleSellerNotify(window._profileTarget.id)" class="rounded-xl border border-gray-200 bg-white py-2.5 text-sm text-gray-800">${(userData.watchSellers || []).includes(userId) ? "通知オン" : "通知"}</button>
         </div>` : ""}`;
       window.renderPublicProfileListings();
       window.loadPublicProfileListingsPage();
+      window.renderPublicProfileBiasGallery?.();
       window.loadPublicProfileOwnedCards?.(userId, isSelf, stats);
     };
 
     window.setPublicProfileTab = function(tab) {
       const state = window._publicProfileState;
       if (!state) return;
-      const next = tab === "owned" ? "owned" : "listings";
+      const next = tab === "listings" ? "listings" : "bias";
       state.tab = next;
       const listingsPanel = document.getElementById("public-profile-listings-panel");
-      const ownedPanel = document.getElementById("public-profile-owned-panel");
+      const biasPanel = document.getElementById("public-profile-bias-panel");
+      const biasTab = document.getElementById("public-profile-tab-bias");
       const listingsTab = document.getElementById("public-profile-tab-listings");
-      const ownedTab = document.getElementById("public-profile-tab-owned");
       if (listingsPanel) listingsPanel.classList.toggle("hidden", next !== "listings");
-      if (ownedPanel) ownedPanel.classList.toggle("hidden", next !== "owned");
-      if (listingsTab) {
-        listingsTab.setAttribute("aria-selected", String(next === "listings"));
-        listingsTab.className = next === "listings"
-          ? "rounded-full bg-gray-900 px-3.5 py-1.5 text-[12px] font-bold text-white"
-          : "rounded-full bg-gray-100 px-3.5 py-1.5 text-[12px] font-bold text-gray-600";
+      if (biasPanel) biasPanel.classList.toggle("hidden", next !== "bias");
+      if (biasTab) biasTab.setAttribute("aria-selected", String(next === "bias"));
+      if (listingsTab) listingsTab.setAttribute("aria-selected", String(next === "listings"));
+      [biasTab, listingsTab].filter(Boolean).forEach((button) => {
+        button.classList.toggle("is-active", button.getAttribute("aria-selected") === "true");
+      });
+      if (next === "bias") window.renderPublicProfileOwnedCards?.();
+      else window.renderPublicProfileListings?.();
+    };
+
+    function renderPublicProfileCollectorLevel() {
+      const state = window._publicProfileState;
+      if (!state) return;
+      const score = Math.max(0, Number(state.collectorPoints) || 0)
+        + Math.max(0, Number(state.completedCount) || 0) * 10
+        + Math.max(0, Number(state.ownedCount) || 0) * 2;
+      const level = Math.floor(score / 100) + 1;
+      const progress = score % 100;
+      const levelLabel = document.getElementById("public-profile-level");
+      const fill = document.getElementById("public-profile-level-fill");
+      const track = fill?.parentElement;
+      if (levelLabel) levelLabel.textContent = `Lv. ${level}`;
+      if (fill) fill.style.width = `${progress}%`;
+      if (track) track.setAttribute("aria-valuenow", String(progress));
+    }
+
+    window.renderPublicProfileBiasGallery = function() {
+      const state = window._publicProfileState;
+      const grid = document.getElementById("public-profile-gallery-grid");
+      if (!state || !grid) return;
+      if (grid.dataset.tapBound !== "true") {
+        grid.addEventListener("click", (event) => {
+          const target = event.target instanceof Element
+            ? event.target.closest("[data-profile-gallery-card-index]")
+            : null;
+          if (target && grid.contains(target)) {
+            window.openPublicProfileGalleryCard?.(Number(target.dataset.profileGalleryCardIndex));
+          }
+        });
+        grid.dataset.tapBound = "true";
       }
-      if (ownedTab) {
-        ownedTab.setAttribute("aria-selected", String(next === "owned"));
-        ownedTab.className = next === "owned"
-          ? "rounded-full bg-gray-900 px-3.5 py-1.5 text-[12px] font-bold text-white"
-          : "rounded-full bg-gray-100 px-3.5 py-1.5 text-[12px] font-bold text-gray-600";
+      const cards = Array.isArray(state.ownedCards) ? state.ownedCards : [];
+      const configured = (Array.isArray(state.galleryCardIds) ? state.galleryCardIds : [])
+        .map((id) => cards.find((card) => String(card.id) === String(id)))
+        .filter(Boolean);
+      const selected = configured.slice(0, 3);
+      cards.forEach((card) => {
+        if (selected.length < 3 && !selected.some((item) => String(item.id) === String(card.id))) selected.push(card);
+      });
+      grid.classList.toggle("hidden", state.galleryVisible === false);
+      const info = document.getElementById("public-profile-gallery-info");
+      if (info) info.hidden = !state.galleryInfoOpen;
+      const edit = document.getElementById("public-profile-gallery-edit");
+      const cancel = document.getElementById("public-profile-gallery-cancel");
+      const hint = document.getElementById("public-profile-gallery-edit-hint");
+      if (edit) edit.textContent = state.galleryEditing ? "✓" : "✏";
+      if (edit) edit.setAttribute("aria-label", state.galleryEditing ? "Bias Galleryを保存" : "Bias Galleryを編集");
+      if (cancel) cancel.hidden = !state.galleryEditing;
+      if (hint) {
+        hint.hidden = !state.galleryEditing;
+        hint.textContent = "下のコレクションから最大3枚を選び、「✓」で保存できます。";
       }
-      if (next === "owned") window.renderPublicProfileOwnedCards?.();
+      if (!selected.length) {
+        grid.innerHTML = `<p class="public-profile-gallery-empty">${state.ownedLoading ? "トレカを読み込み中…" : state.ownedVisible ? "登録されたトレカはまだありません" : "コレクションは非公開です"}</p>`;
+      } else {
+        grid.innerHTML = selected.map((item) => {
+          const index = cards.indexOf(item);
+          const photo = resolvePhotocardImageUrl(item) || resolveOwnedCardDisplayPhoto(item.photoUrl, (typeof getCardPhoto === "function" && getCardPhoto(item.id)) || "");
+          const selectedByOwner = state.galleryCardIds.some((id) => String(id) === String(item.id));
+          return `<button type="button" class="public-profile-gallery-card${state.galleryEditing && selectedByOwner ? " is-selected" : ""}" data-profile-gallery-card-index="${index}" aria-label="${escapeHtml(item.name || "トレカ")}の詳細を開く">
+            ${photo ? `<img src="${escapeHtml(photo)}" alt="${escapeHtml(item.name || "トレカ")}" loading="lazy" decoding="async" onerror="window.handleCardPhotoError && window.handleCardPhotoError(this)">` : `<span class="public-profile-gallery-placeholder" aria-hidden="true">🃏</span>`}
+            <span class="public-profile-gallery-card-label">${escapeHtml(item.member || item.name || "トレカ")}</span>
+          </button>`;
+        }).join("");
+      }
+      const memberPhoto = document.getElementById("public-profile-member-photo");
+      if (memberPhoto && state.oshiMember) {
+        const memberCard = cards.find((card) => String(card.member || "") === String(state.oshiMember));
+        const photo = memberCard && (resolvePhotocardImageUrl(memberCard) || resolveOwnedCardDisplayPhoto(memberCard.photoUrl, ""));
+        if (photo && memberPhoto.tagName !== "IMG") {
+          memberPhoto.outerHTML = `<img id="public-profile-member-photo" src="${escapeHtml(photo)}" alt="" loading="lazy">`;
+        } else if (photo && memberPhoto.getAttribute("src") !== photo) {
+          memberPhoto.setAttribute("src", photo);
+        }
+      }
+      renderPublicProfileCollectorLevel();
+    };
+
+    window.openPublicProfileGalleryCard = function(index) {
+      const state = window._publicProfileState;
+      const item = state?.ownedCards?.[Number(index)];
+      if (!state || !item) return;
+      if (state.galleryEditing) {
+        const ids = Array.isArray(state.galleryCardIds) ? state.galleryCardIds : [];
+        const id = String(item.id);
+        const existing = ids.findIndex((value) => String(value) === id);
+        if (existing >= 0) ids.splice(existing, 1);
+        else if (ids.length >= 3) {
+          showToast("Bias Galleryには3枚まで選べます", "info");
+          return;
+        } else ids.push(id);
+        state.galleryCardIds = ids;
+        window.renderPublicProfileBiasGallery();
+        window.renderPublicProfileOwnedCards();
+        return;
+      }
+      window.openCardDetailModal?.(item.id, {
+        profileCard: item,
+        readOnly: !state.isSelf,
+        viewingProfileUid: state.userId,
+        ownerProfile: { uid: state.userId, name: state.profileName, photo: state.profilePhoto }
+      });
+    };
+
+    window.togglePublicProfileGalleryEdit = async function() {
+      const state = window._publicProfileState;
+      if (!state?.isSelf) return;
+      if (!state.galleryEditing) {
+        state.galleryOriginalCardIds = state.galleryCardIds.slice();
+        state.galleryEditing = true;
+        window.renderPublicProfileBiasGallery();
+        window.renderPublicProfileOwnedCards();
+        return;
+      }
+      const profile = { ...(userData.profile || {}), biasPhotoCardIds: state.galleryCardIds.slice(0, 3) };
+      try {
+        await saveUserData({ profile });
+        userData.profile = profile;
+        state.galleryOriginalCardIds = state.galleryCardIds.slice();
+        state.galleryEditing = false;
+        showToast("Bias Galleryを保存しました", "success");
+        window.renderPublicProfileBiasGallery();
+        window.renderPublicProfileOwnedCards();
+      } catch (error) {
+        console.error("Bias Gallery save failed:", error);
+        showToast("Bias Galleryを保存できませんでした。時間をおいて再度お試しください。", "error");
+      }
+    };
+
+    window.cancelPublicProfileGalleryEdit = function() {
+      const state = window._publicProfileState;
+      if (!state) return;
+      state.galleryCardIds = state.galleryOriginalCardIds.slice();
+      state.galleryEditing = false;
+      window.renderPublicProfileBiasGallery();
+      window.renderPublicProfileOwnedCards();
+    };
+
+    window.togglePublicProfileGalleryInfo = function() {
+      const state = window._publicProfileState;
+      if (!state) return;
+      state.galleryInfoOpen = !state.galleryInfoOpen;
+      window.renderPublicProfileBiasGallery();
+    };
+
+    window.togglePublicProfileGalleryVisible = function() {
+      const state = window._publicProfileState;
+      if (!state) return;
+      state.galleryVisible = state.galleryVisible === false;
+      window.renderPublicProfileBiasGallery();
     };
 
     window.renderPublicProfileOwnedCards = function() {
@@ -11607,21 +11817,26 @@ window.renderHomeThemeSections = function(entries, cardHtmlById) {
         if (hint) hint.textContent = "所持トレカを読み込み中…";
         grid.innerHTML = `<p class="col-span-3 py-10 text-center text-xs text-gray-500">読み込み中…</p>`;
         return;
+        window.renderPublicProfileBiasGallery?.();
       }
       if (!state.ownedVisible) {
         if (hint) hint.textContent = "このユーザーはコレクションを非公開にしています。";
         grid.innerHTML = `<p class="col-span-3 py-10 text-center text-xs text-gray-500">所持トレカは公開されていません</p>`;
         return;
+        window.renderPublicProfileBiasGallery?.();
       }
       if (hint) {
         hint.textContent = state.ownedPrivateHint
           ? "自分の画面だけ表示中です。他の人に見せるにはバインダーの「コレクションを公開」をオンにしてください。"
-          : `所持 ${Number(state.ownedCount || 0).toLocaleString("ja-JP")}枚`;
+          : state.galleryEditing
+            ? "Bias Galleryに表示するカードを選択中（最大3枚）"
+            : `所持 ${Number(state.ownedCount || 0).toLocaleString("ja-JP")}枚`;
       }
       const cards = Array.isArray(state.ownedCards) ? state.ownedCards : [];
       if (!cards.length) {
         grid.innerHTML = `<p class="col-span-3 py-10 text-center text-xs text-gray-500">所持登録されたトレカはまだありません</p>`;
         return;
+        window.renderPublicProfileBiasGallery?.();
       }
       if (grid.dataset.detailTapBound !== "true") {
         grid.addEventListener("click", (event) => {
@@ -11634,6 +11849,10 @@ window.renderHomeThemeSections = function(entries, cardHtmlById) {
           if (!item) return;
           event.preventDefault();
           window.openCardDetailModal?.(item.id, {
+          if (activeState.galleryEditing) {
+            window.openPublicProfileGalleryCard?.(Number(target.dataset.profileOwnedCardIndex));
+            return;
+          }
             profileCard: item,
             readOnly: !activeState.isSelf,
             viewingProfileUid: activeState.userId,
@@ -11652,13 +11871,15 @@ window.renderHomeThemeSections = function(entries, cardHtmlById) {
           ? `<img src="${escapeHtml(photo)}" alt="" class="aspect-[3/4] w-full rounded-lg object-cover bg-gray-100" loading="lazy" decoding="async" onerror="window.handleCardPhotoError && window.handleCardPhotoError(this)">`
           : `<div class="flex aspect-[3/4] w-full items-center justify-center rounded-lg bg-gray-100 text-2xl">🃏</div>`;
         const statusLabel = item.status === "trade" ? "譲可" : "所持";
-        return `<button type="button" data-profile-owned-card-index="${index}" aria-label="${escapeHtml(item.name || "トレカ")}の詳細を開く" class="min-w-0 w-full text-left active:scale-[.98] transition">
+        const selected = state.galleryCardIds.some((id) => String(id) === String(item.id));
+        return `<button type="button" data-profile-owned-card-index="${index}" aria-label="${escapeHtml(item.name || "トレカ")}の詳細を開く" class="min-w-0 w-full rounded-xl text-left active:scale-[.98] transition${state.galleryEditing && selected ? " is-selected" : ""}">
           ${thumb}
           <div class="mt-1 truncate text-[11px] font-bold text-gray-900">${escapeHtml(item.name || "トレカ")}</div>
           <div class="truncate text-[10px] text-gray-500">${escapeHtml([item.member, item.albumName].filter(Boolean).join(" · ") || statusLabel)}</div>
         </button>`;
       }).join("");
     };
+      window.renderPublicProfileBiasGallery?.();
 
     window.loadPublicProfileOwnedCards = async function(userId, isSelf, profileStats) {
       const state = window._publicProfileState;
@@ -11759,6 +11980,12 @@ window.renderHomeThemeSections = function(entries, cardHtmlById) {
         oshiGroup: typeof data.oshiGroup === "string" ? data.oshiGroup.slice(0, 40) : "",
         oshiMember: typeof data.oshiMember === "string" ? data.oshiMember.slice(0, 40) : "",
         dailyGachaStreak: Math.max(0, Number(data.dailyGachaStreak) || 0),
+        fandomName: typeof data.fandomName === "string" ? data.fandomName.slice(0, 40) : "",
+        profileColor: typeof data.profileColor === "string" ? data.profileColor : "",
+        profileAccentColor: typeof data.profileAccentColor === "string" ? data.profileAccentColor : "",
+        biasPhotoCardIds: Array.isArray(data.biasPhotoCardIds)
+          ? data.biasPhotoCardIds.map((id) => String(id || "").slice(0, 120)).filter(Boolean).slice(0, 3)
+          : [],
         dailyGachaTotal: Math.max(0, Number(data.dailyGachaTotal) || 0),
         collectorPoints: Math.max(0, Number(data.collectorPoints) || 0),
         collectionPublic: resolveCollectionPublic(data.collectionPublic),
@@ -12080,7 +12307,7 @@ window.renderHomeThemeSections = function(entries, cardHtmlById) {
         modal.addEventListener("pointercancel", () => { swipeStart = null; });
       }
       const title = document.getElementById("user-profile-title");
-      if (title) title.textContent = "プロフィール";
+      if (title) title.textContent = "Profile";
       body.scrollTop = 0;
       body.innerHTML = `<p class="text-center text-gray-500 py-8">読み込み中...</p>`;
 
