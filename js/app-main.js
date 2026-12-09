@@ -11807,6 +11807,11 @@ window.renderHomeThemeSections = function(entries, cardHtmlById) {
       openUserProfile(otherId, otherName || "相手", "");
     };
     const profileReviewsByUid = window.__profileReviewsByUid || (window.__profileReviewsByUid = new Map());
+    const profileReviewsCachedAt = window.__profileReviewsCachedAt || (window.__profileReviewsCachedAt = new Map());
+    const profileReviewsRequests = window.__profileReviewsRequests || (window.__profileReviewsRequests = new Map());
+    const profileStatsByUid = window.__profileStatsByUid || (window.__profileStatsByUid = new Map());
+    const profileStatsRequests = window.__profileStatsRequests || (window.__profileStatsRequests = new Map());
+    const PROFILE_DATA_CACHE_TTL_MS = 60_000;
     function profileRatingKind(review) {
       const type = String(review?.ratingType || "").toLowerCase();
       if (["good", "positive", "良い"].includes(type)) return "good";
@@ -11822,6 +11827,27 @@ window.renderHomeThemeSections = function(entries, cardHtmlById) {
       if (typeof value === "number") return value;
       const parsed = Date.parse(value || "");
       return Number.isFinite(parsed) ? parsed : 0;
+    }
+    function publicProfileDataSignature(userId, profileStats, reviews, reviewLoadError, statsLoadError) {
+      const stats = profileStats || {};
+      return JSON.stringify({
+        userId,
+        reviewLoadError: !!reviewLoadError,
+        statsLoadError: !!statsLoadError,
+        stats: [
+          stats.completedCount, stats.followerCount, stats.followingCount, stats.listingCount,
+          stats.displayName, stats.avatarUrl, stats.bio, stats.xId, stats.instagram,
+          stats.oshiGroup, stats.oshiMember, stats.dailyGachaStreak, stats.dailyGachaTotal,
+          stats.collectorPoints, stats.uploadedCardCount, stats.earlyUploader,
+          stats.showCollectorBadge, stats.collectionPublic, stats.ownedCount,
+          stats.ownedCardIds, stats.biasPhotoCardIds, stats.fandomName,
+          stats.profileColor, stats.profileAccentColor
+        ],
+        reviews: (Array.isArray(reviews) ? reviews : []).map((review) => [
+          review.id, review.ratingType, review.rating, review.comment, review.fromName,
+          review.tradeType, profileReviewMillis(review.createdAt)
+        ])
+      });
     }
     function profileRelativeDate(value) {
       const millis = profileReviewMillis(value);
@@ -11908,6 +11934,7 @@ window.renderHomeThemeSections = function(entries, cardHtmlById) {
         state.listings = [...merged.values()];
         state.cursor = snapshot.docs[snapshot.docs.length - 1] || state.cursor;
         state.hasMore = snapshot.docs.length === 30;
+        state.listingsLoaded = true;
       } catch (error) {
         console.error("Public profile listings failed to load:", error);
         state.loadError = true;
@@ -12392,11 +12419,15 @@ window.renderHomeThemeSections = function(entries, cardHtmlById) {
       if (state) window.refreshPhotocardUploadBadges?.(state.uploadedCardCount, true);
     });
     window.renderPublicProfilePage = function({
-      userId, profileName, photo, listings, reviews, profileStats, reviewLoadError, statsLoadError
+      userId, profileName, photo, listings, reviews, profileStats, reviewLoadError, statsLoadError,
+      preserveState = false, skipOwnedLoad = false
     }) {
       const body = document.getElementById("user-profile-body");
       if (!body) return;
       const isSelf = userId === currentUser?.uid;
+      const previousState = preserveState && window._publicProfileState?.userId === userId
+        ? window._publicProfileState
+        : null;
       const stats = profileStats || {};
       const ratingReviews = reviewLoadError ? [] : reviews.filter((review) => profileRatingKind(review));
       const good = ratingReviews.filter((review) => profileRatingKind(review) === "good").length;
@@ -12433,7 +12464,7 @@ window.renderHomeThemeSections = function(entries, cardHtmlById) {
         ? String(stats.profileAccentColor || selfProfile.profileAccentColor)
         : "#a04f9d";
       const avatar = photo && isProfilePhotoSource(photo)
-        ? `<img src="${escapeHtml(photo)}" alt="" class="public-profile-avatar">`
+        ? `<img src="${escapeHtml(photo)}" alt="" decoding="async" class="public-profile-avatar">`
         : `<div class="public-profile-avatar flex items-center justify-center bg-white/15 text-3xl">👤</div>`;
       const badges = [
         ratingReviews.length >= 5 && average >= 4.5
@@ -12468,35 +12499,55 @@ window.renderHomeThemeSections = function(entries, cardHtmlById) {
         xId ? `<a href="https://x.com/${encodeURIComponent(xId)}" target="_blank" rel="noopener noreferrer" class="inline-flex items-center gap-1 rounded-full border border-sky-100 bg-sky-50 px-2.5 py-1 text-[11px] font-bold text-sky-700">𝕏 @${escapeHtml(xId)}</a>` : "",
         instagram ? `<a href="https://instagram.com/${encodeURIComponent(instagram)}" target="_blank" rel="noopener noreferrer" class="inline-flex items-center gap-1 rounded-full border border-fuchsia-100 bg-fuchsia-50 px-2.5 py-1 text-[11px] font-bold text-fuchsia-700">IG @${escapeHtml(instagram)}</a>` : ""
       ].filter(Boolean).join("");
+      const profileDataSignature = publicProfileDataSignature(userId, stats, reviews, reviewLoadError, statsLoadError);
+      if (preserveState && previousState?.profileDataSignature === profileDataSignature &&
+          body.querySelector(".public-profile-shell")) return;
       window._profileTarget = { id: userId, name: profileName };
       window._publicProfileFollowStateByUid = window._publicProfileFollowStateByUid || {};
       if (!statsLoadError) window._publicProfileFollowStateByUid[userId] = !!stats.isFollowing;
-      window._publicProfileState = {
-        userId, listings, activeOnly: true, sort: "recommended", loading: false, loadError: false, hasMore: true, cursor: null,
+      const nextProfileState = {
+        userId,
+        listings: previousState?.listings || listings,
+        activeOnly: previousState?.activeOnly ?? true,
+        sort: previousState?.sort || "recommended",
+        loading: previousState?.loading || false,
+        loadError: previousState?.loadError || false,
+        hasMore: previousState?.hasMore ?? true,
+        listingsLoaded: previousState?.listingsLoaded || false,
+        cursor: previousState?.cursor || null,
         isSelf: !!isSelf,
         profileName: String(profileName || "ユーザー"),
         profilePhoto: isProfilePhotoSource(photo) ? String(photo) : "",
         isFollowing: !!stats.isFollowing,
         followerCount: statsLoadError ? 0 : Number(stats.followerCount) || 0,
         oshiMember,
-        tab: "bias",
-        searchQuery: "",
-        galleryCardIds: savedGalleryIds,
-        galleryOriginalCardIds: savedGalleryIds.slice(),
-        galleryEditing: false,
-        galleryInfoOpen: false,
-        galleryVisible: true,
+        tab: previousState?.tab || "bias",
+        searchQuery: previousState?.searchQuery || "",
+        galleryCardIds: previousState?.galleryEditing
+          ? previousState.galleryCardIds.slice()
+          : savedGalleryIds,
+        galleryOriginalCardIds: previousState?.galleryOriginalCardIds?.slice() || savedGalleryIds.slice(),
+        galleryEditing: previousState?.galleryEditing || false,
+        galleryInfoOpen: previousState?.galleryInfoOpen || false,
+        galleryVisible: previousState?.galleryVisible ?? true,
         collectorPoints,
         uploadedCardCount,
         earlyUploader,
         showCollectorBadge,
         completedCount: completed || 0,
-        ownedCards: [],
-        ownedCount: 0,
-        ownedVisible: false,
-        ownedPrivateHint: false,
-        ownedLoading: true
+        profileDataSignature,
+        ownedCards: previousState?.ownedCards || (isSelf
+          ? enrichOwnedCardsPhotos(buildPublicOwnedCardEntries(userData.myCards))
+          : []),
+        ownedCount: previousState?.ownedCount ?? (isSelf ? countOwnedCards(userData.myCards) : 0),
+        ownedVisible: previousState?.ownedVisible ?? isSelf,
+        ownedPrivateHint: previousState?.ownedPrivateHint || false,
+        ownedLoading: previousState?.ownedLoading ?? !isSelf,
+        ownedRequestToken: previousState?.ownedRequestToken || 0
       };
+      window._publicProfileState = previousState
+        ? Object.assign(previousState, nextProfileState)
+        : nextProfileState;
       body.innerHTML = `
         <div class="public-profile-shell">
           <section class="public-profile-hero" style="--profile-accent:${profileAccent};--profile-accent-2:${profileAccent2}">
@@ -12574,11 +12625,8 @@ window.renderHomeThemeSections = function(entries, cardHtmlById) {
           <button type="button" onclick="blockUser(window._profileTarget.id, window._profileTarget.name)" class="rounded-xl border border-gray-200 bg-white py-2.5 text-sm text-gray-700">ブロック</button>
           <button type="button" id="seller-notify-btn" onclick="toggleSellerNotify(window._profileTarget.id)" class="rounded-xl border border-gray-200 bg-white py-2.5 text-sm text-gray-800">${(userData.watchSellers || []).includes(userId) ? "通知オン" : "通知"}</button>
         </div>` : ""}`;
-      window.setPublicProfileTab("bias");
-      window.renderPublicProfileListings();
-      window.loadPublicProfileListingsPage();
-      window.renderPublicProfileBiasGallery?.();
-      window.loadPublicProfileOwnedCards?.(userId, isSelf, stats);
+      window.setPublicProfileTab(previousState?.tab || "bias");
+      if (!skipOwnedLoad) window.loadPublicProfileOwnedCards?.(userId, isSelf, stats);
     };
 
     window.setPublicProfileTab = function(tab) {
@@ -12598,7 +12646,13 @@ window.renderHomeThemeSections = function(entries, cardHtmlById) {
         button.classList.toggle("is-active", button.getAttribute("aria-selected") === "true");
       });
       if (next === "bias") window.renderPublicProfileOwnedCards?.();
-      else window.renderPublicProfileListings?.();
+      else {
+        window.renderPublicProfileListings?.();
+        const state = window._publicProfileState;
+        if (state && !state.listingsLoaded && !state.loading) {
+          void window.loadPublicProfileListingsPage?.();
+        }
+      }
     };
 
     function renderPublicProfileCollectorLevel() {
@@ -12855,6 +12909,7 @@ window.renderHomeThemeSections = function(entries, cardHtmlById) {
     window.loadPublicProfileOwnedCards = async function(userId, isSelf, profileStats) {
       const state = window._publicProfileState;
       if (!state || state.userId !== userId) return;
+      if (state.ownedLoading && state.ownedRequestToken) return;
       const requestToken = (state.ownedRequestToken || 0) + 1;
       state.ownedRequestToken = requestToken;
       state.ownedLoading = true;
@@ -12913,60 +12968,119 @@ window.renderHomeThemeSections = function(entries, cardHtmlById) {
       }
     };
 
-    async function fetchProfileReviews(userId) {
-      const snapshot = await getDocs(query(collection(db, "reviews"), where("toId", "==", userId)));
-      const reviews = snapshot.docs.map((item) => ({ id: item.id, ...item.data() }))
-        .sort((a, b) => profileReviewMillis(b.createdAt) - profileReviewMillis(a.createdAt));
-      profileReviewsByUid.set(userId, reviews);
-      return reviews;
-    }
-    async function fetchProfileCompletedCount(userId) {
-      const result = await rewardCalls.getPublicProfileStats({ uid: userId });
-      const data = result?.data || {};
-      const count = Number(data.completedCount);
-      if (!Number.isSafeInteger(count) || count < 0) throw new Error("取引完了件数を取得できませんでした");
-      const followerCount = Number(data.followerCount);
-      const followingCount = Number(data.followingCount);
-      const listingCount = Number(data.listingCount);
-      if (!Number.isSafeInteger(followerCount) || followerCount < 0 ||
-          !Number.isSafeInteger(followingCount) || followingCount < 0 ||
-          !Number.isSafeInteger(listingCount) || listingCount < 0) {
-        throw new Error("公開プロフィール情報を取得できませんでした");
+    async function fetchProfileReviews(userId, forceRefresh = false) {
+      const cached = profileReviewsByUid.get(userId);
+      const cachedAt = profileReviewsCachedAt.get(userId);
+      if (!forceRefresh && cached && (!cachedAt || Date.now() - cachedAt < PROFILE_DATA_CACHE_TTL_MS)) {
+        if (!cachedAt) profileReviewsCachedAt.set(userId, Date.now());
+        return cached;
       }
-      const tradeTypes = data.tradeTypes && typeof data.tradeTypes === "object"
-        ? data.tradeTypes
-        : {};
+      if (profileReviewsRequests.has(userId)) return profileReviewsRequests.get(userId);
+      const request = getDocs(query(collection(db, "reviews"), where("toId", "==", userId)))
+        .then((snapshot) => {
+          const reviews = snapshot.docs.map((item) => ({ id: item.id, ...item.data() }))
+            .sort((a, b) => profileReviewMillis(b.createdAt) - profileReviewMillis(a.createdAt));
+          profileReviewsByUid.set(userId, reviews);
+          profileReviewsCachedAt.set(userId, Date.now());
+          return reviews;
+        })
+        .finally(() => profileReviewsRequests.delete(userId));
+      profileReviewsRequests.set(userId, request);
+      return request;
+    }
+    async function fetchProfileCompletedCount(userId, forceRefresh = false) {
+      const cached = profileStatsByUid.get(userId);
+      if (!forceRefresh && cached && Date.now() - cached.cachedAt < PROFILE_DATA_CACHE_TTL_MS) return cached.data;
+      if (profileStatsRequests.has(userId)) return profileStatsRequests.get(userId);
+      const request = (async () => {
+        const result = await rewardCalls.getPublicProfileStats({ uid: userId });
+        const data = result?.data || {};
+        const count = Number(data.completedCount);
+        if (!Number.isSafeInteger(count) || count < 0) throw new Error("取引完了件数を取得できませんでした");
+        const followerCount = Number(data.followerCount);
+        const followingCount = Number(data.followingCount);
+        const listingCount = Number(data.listingCount);
+        if (!Number.isSafeInteger(followerCount) || followerCount < 0 ||
+            !Number.isSafeInteger(followingCount) || followingCount < 0 ||
+            !Number.isSafeInteger(listingCount) || listingCount < 0) {
+          throw new Error("公開プロフィール情報を取得できませんでした");
+        }
+        const tradeTypes = data.tradeTypes && typeof data.tradeTypes === "object"
+          ? data.tradeTypes
+          : {};
+        const stats = {
+          completedCount: count,
+          tradeTypes,
+          followerCount,
+          followingCount,
+          listingCount,
+          isFollowing: data.isFollowing === true,
+          displayName: typeof data.displayName === "string" ? data.displayName.slice(0, 80) : "",
+          avatarUrl: typeof data.avatarUrl === "string" ? data.avatarUrl : "",
+          bio: typeof data.bio === "string" ? data.bio.slice(0, 500) : "",
+          xId: typeof data.xId === "string" ? data.xId.replace(/^@+/, "").slice(0, 50) : "",
+          instagram: typeof data.instagram === "string" ? data.instagram.replace(/^@+/, "").slice(0, 50) : "",
+          oshiGroup: typeof data.oshiGroup === "string" ? data.oshiGroup.slice(0, 40) : "",
+          oshiMember: typeof data.oshiMember === "string" ? data.oshiMember.slice(0, 40) : "",
+          dailyGachaStreak: Math.max(0, Number(data.dailyGachaStreak) || 0),
+          fandomName: typeof data.fandomName === "string" ? data.fandomName.slice(0, 40) : "",
+          profileColor: typeof data.profileColor === "string" ? data.profileColor : "",
+          profileAccentColor: typeof data.profileAccentColor === "string" ? data.profileAccentColor : "",
+          biasPhotoCardIds: Array.isArray(data.biasPhotoCardIds)
+            ? data.biasPhotoCardIds.map((id) => String(id || "").slice(0, 120)).filter(Boolean).slice(0, 3)
+            : [],
+          dailyGachaTotal: Math.max(0, Number(data.dailyGachaTotal) || 0),
+          collectorPoints: Math.max(0, Number(data.collectorPoints) || 0),
+          uploadedCardCount: Math.max(0, Math.floor(Number(data.uploadedCardCount) || 0)),
+          earlyUploader: data.earlyUploader === true,
+          earlyUploaderNumber: Math.max(0, Math.floor(Number(data.earlyUploaderNumber) || 0)),
+          showCollectorBadge: data.showCollectorBadge !== false,
+          collectionPublic: resolveCollectionPublic(data.collectionPublic),
+          ownedCardIds: Array.isArray(data.ownedCardIds)
+            ? data.ownedCardIds.map((id) => String(id || "").slice(0, 120)).filter(Boolean).slice(0, 300)
+            : []
+        };
+        profileStatsByUid.set(userId, { data: stats, cachedAt: Date.now() });
+        return stats;
+      })().finally(() => profileStatsRequests.delete(userId));
+      profileStatsRequests.set(userId, request);
+      return request;
+    }
+    function getCachedOwnProfileStats(userId) {
+      const cachedStats = profileStatsByUid.get(userId)?.data || {};
+      const profile = userData.profile || {};
+      const cards = typeof buildPublicOwnedCardEntries === "function"
+        ? buildPublicOwnedCardEntries(userData.myCards)
+        : [];
+      const listingCount = (Array.isArray(allPosts) ? allPosts : []).filter((post) => post.userId === userId).length;
+      const ownedCardIds = cards.map((card) => String(card.id || "")).filter(Boolean).slice(0, 300);
       return {
-        completedCount: count,
-        tradeTypes,
-        followerCount,
-        followingCount,
-        listingCount,
-        isFollowing: data.isFollowing === true,
-        displayName: typeof data.displayName === "string" ? data.displayName.slice(0, 80) : "",
-        avatarUrl: typeof data.avatarUrl === "string" ? data.avatarUrl : "",
-        bio: typeof data.bio === "string" ? data.bio.slice(0, 500) : "",
-        xId: typeof data.xId === "string" ? data.xId.replace(/^@+/, "").slice(0, 50) : "",
-        instagram: typeof data.instagram === "string" ? data.instagram.replace(/^@+/, "").slice(0, 50) : "",
-        oshiGroup: typeof data.oshiGroup === "string" ? data.oshiGroup.slice(0, 40) : "",
-        oshiMember: typeof data.oshiMember === "string" ? data.oshiMember.slice(0, 40) : "",
-        dailyGachaStreak: Math.max(0, Number(data.dailyGachaStreak) || 0),
-        fandomName: typeof data.fandomName === "string" ? data.fandomName.slice(0, 40) : "",
-        profileColor: typeof data.profileColor === "string" ? data.profileColor : "",
-        profileAccentColor: typeof data.profileAccentColor === "string" ? data.profileAccentColor : "",
-        biasPhotoCardIds: Array.isArray(data.biasPhotoCardIds)
-          ? data.biasPhotoCardIds.map((id) => String(id || "").slice(0, 120)).filter(Boolean).slice(0, 3)
-          : [],
-        dailyGachaTotal: Math.max(0, Number(data.dailyGachaTotal) || 0),
-        collectorPoints: Math.max(0, Number(data.collectorPoints) || 0),
-        uploadedCardCount: Math.max(0, Math.floor(Number(data.uploadedCardCount) || 0)),
-        earlyUploader: data.earlyUploader === true,
-        earlyUploaderNumber: Math.max(0, Math.floor(Number(data.earlyUploaderNumber) || 0)),
-        showCollectorBadge: data.showCollectorBadge !== false,
-        collectionPublic: resolveCollectionPublic(data.collectionPublic),
-        ownedCardIds: Array.isArray(data.ownedCardIds)
-          ? data.ownedCardIds.map((id) => String(id || "").slice(0, 120)).filter(Boolean).slice(0, 300)
-          : []
+        ...cachedStats,
+        completedCount: Number(cachedStats.completedCount ?? userData.completedCount) || 0,
+        followerCount: Number(cachedStats.followerCount ?? userData.followerCount) || 0,
+        followingCount: Number(cachedStats.followingCount ?? userData.followingCount) || 0,
+        listingCount: Number(cachedStats.listingCount ?? listingCount) || 0,
+        displayName: getMyDisplayName(),
+        avatarUrl: window.getAppProfilePhoto?.() || cachedStats.avatarUrl || userData.avatarUrl || "",
+        bio: profile.bio || cachedStats.bio || "",
+        xId: profile.xId || profile.twitter || profile.xUsername || cachedStats.xId || "",
+        instagram: profile.instagram || cachedStats.instagram || "",
+        oshiGroup: profile.oshiGroup || cachedStats.oshiGroup || "",
+        oshiMember: profile.oshiMember || cachedStats.oshiMember || "",
+        dailyGachaStreak: Number(cachedStats.dailyGachaStreak ?? userData.dailyGachaStreak) || 0,
+        dailyGachaTotal: Number(cachedStats.dailyGachaTotal ?? userData.dailyGachaTotal) || 0,
+        collectorPoints: Number(cachedStats.collectorPoints ?? userData.collectorPoints) || 0,
+        uploadedCardCount: Number(cachedStats.uploadedCardCount ?? userData.uploadedCardCount) || 0,
+        earlyUploader: cachedStats.earlyUploader === true || userData.earlyUploader === true,
+        earlyUploaderNumber: Number(cachedStats.earlyUploaderNumber ?? userData.earlyUploaderNumber) || 0,
+        showCollectorBadge: cachedStats.showCollectorBadge !== false && userData.showCollectorBadge !== false,
+        collectionPublic: userData.collectionPublic !== false,
+        ownedCount: countOwnedCards(userData.myCards),
+        ownedCardIds,
+        biasPhotoCardIds: Array.isArray(profile.biasPhotoCardIds) ? profile.biasPhotoCardIds.slice(0, 3) : [],
+        fandomName: profile.fandomName || cachedStats.fandomName || "",
+        profileColor: profile.profileColor || profile.oshiColor || cachedStats.profileColor || "",
+        profileAccentColor: profile.profileAccentColor || cachedStats.profileAccentColor || ""
       };
     }
 
@@ -13298,6 +13412,78 @@ window.renderHomeThemeSections = function(entries, cardHtmlById) {
       const title = document.getElementById("user-profile-title");
       if (title) title.textContent = "Profile";
       body.scrollTop = 0;
+      const isSelf = userId === currentUser?.uid;
+      if (isSelf) {
+        window.restoreLocalProfileCache?.(userId);
+        window.XIntegration?.cacheUserProfile?.({
+          uid: userId,
+          xVerified: userData.xVerified === true,
+          xUsername: userData.xUsername || "",
+          xFollowersCount: userData.xFollowersCount,
+          xBadgeTier: userData.xBadgeTier || "none"
+        });
+        const cachedReviews = profileReviewsByUid.get(userId) || [];
+        const cachedServerStats = profileStatsByUid.get(userId);
+        const profileStats = getCachedOwnProfileStats(userId);
+        const profileName = getMyDisplayName();
+        const photo = window.getAppProfilePhoto?.() || profileStats.avatarUrl || "";
+        const listings = (allPosts || []).filter((post) => post.userId === userId);
+        window._profileTarget = { id: userId, name: profileName };
+        window.renderPublicProfilePage({
+          userId,
+          profileName,
+          photo,
+          listings,
+          reviews: cachedReviews,
+          profileStats,
+          reviewLoadError: !profileReviewsByUid.has(userId),
+          statsLoadError: !cachedServerStats,
+          preserveState: true,
+          skipOwnedLoad: true
+        });
+
+        const reviewsNeedRefresh = !profileReviewsCachedAt.has(userId) ||
+          Date.now() - profileReviewsCachedAt.get(userId) >= PROFILE_DATA_CACHE_TTL_MS;
+        const statsNeedRefresh = !cachedServerStats ||
+          Date.now() - cachedServerStats.cachedAt >= PROFILE_DATA_CACHE_TTL_MS;
+        void Promise.allSettled([
+          fetchProfileReviews(userId, reviewsNeedRefresh),
+          fetchProfileCompletedCount(userId, statsNeedRefresh)
+        ]).then(([reviewsResult, statsResult]) => {
+          if (requestId !== window._userProfileRequestId) return;
+          if (reviewsResult.status === "rejected") {
+            console.error("User profile reviews failed to refresh:", reviewsResult.reason);
+          }
+          if (statsResult.status === "rejected") {
+            console.error("User profile stats failed to refresh:", statsResult.reason);
+          }
+          const freshReviews = reviewsResult.status === "fulfilled" ? reviewsResult.value : cachedReviews;
+          const freshStats = statsResult.status === "fulfilled"
+            ? { ...getCachedOwnProfileStats(userId), ...statsResult.value }
+            : getCachedOwnProfileStats(userId);
+          if (reviewsResult.status === "fulfilled") {
+            freshReviews.forEach((review) => {
+              if (!["購入", "出品", "交換"].includes(review.tradeType)) {
+                review.tradeType = freshStats.tradeTypes?.[review.tradeId] || "取引";
+              }
+            });
+          }
+          window.renderPublicProfilePage({
+            userId,
+            profileName: getMyDisplayName(),
+            photo: window.getAppProfilePhoto?.() || freshStats.avatarUrl || "",
+            listings: (allPosts || []).filter((post) => post.userId === userId),
+            reviews: freshReviews,
+            profileStats: freshStats,
+            reviewLoadError: reviewsResult.status === "rejected",
+            statsLoadError: statsResult.status === "rejected",
+            preserveState: true,
+            skipOwnedLoad: true
+          });
+        });
+        return;
+      }
+
       body.innerHTML = `<p class="text-center text-gray-500 py-8">読み込み中...</p>`;
 
       const [reviewsResult, countResult] = await Promise.allSettled([
@@ -13337,7 +13523,6 @@ window.renderHomeThemeSections = function(entries, cardHtmlById) {
 
       const listings = (allPosts || []).filter(p => p.userId === userId);
 
-      const isSelf = userId === currentUser?.uid;
       const profileName = isSelf
         ? getMyDisplayName()
         : (displayName && displayName !== "ユーザー" ? displayName : profileStats.displayName || "ユーザー");
@@ -29529,14 +29714,39 @@ window._lastCachedProfileUid = null;
 window.saveLocalProfileCache = function(uid, data) {
   if (!uid || !data) return;
   try {
+    const profile = data.profile && typeof data.profile === "object" ? data.profile : {};
     const slim = {
       nickname: data.nickname || "",
       avatarUrl: data.avatarUrl || "",
       xUsername: data.xUsername || "",
+      xVerified: data.xVerified === true,
+      xFollowersCount: data.xFollowersCount ?? null,
+      xBadgeTier: data.xBadgeTier || "none",
       bio: data.bio || "",
       points: Number(data.points) || 0,
       favMember: data.favMember || "",
       myCards: data.myCards || {},
+      uploadedCardCount: Number(data.uploadedCardCount) || 0,
+      earlyUploader: data.earlyUploader === true,
+      earlyUploaderNumber: Number(data.earlyUploaderNumber) || 0,
+      showCollectorBadge: data.showCollectorBadge !== false,
+      collectionPublic: data.collectionPublic !== false,
+      profile: {
+        nickname: profile.nickname || "",
+        avatarUrl: profile.avatarUrl || "",
+        bio: profile.bio || "",
+        xId: profile.xId || "",
+        twitter: profile.twitter || "",
+        xUsername: profile.xUsername || "",
+        instagram: profile.instagram || "",
+        oshiGroup: profile.oshiGroup || "",
+        oshiMember: profile.oshiMember || "",
+        fandomName: profile.fandomName || "",
+        profileColor: profile.profileColor || "",
+        oshiColor: profile.oshiColor || "",
+        profileAccentColor: profile.profileAccentColor || "",
+        biasPhotoCardIds: Array.isArray(profile.biasPhotoCardIds) ? profile.biasPhotoCardIds.slice(0, 3) : []
+      },
       updatedAt: Date.now()
     };
     localStorage.setItem("illit_profile_cache_" + uid, JSON.stringify(slim));
@@ -29570,6 +29780,7 @@ window.ensureUserProfileLoaded = async function(uid, attempt = 0) {
       if (typeof userData === "object" && userData) {
         Object.assign(userData, data);
       }
+      window.XIntegration?.cacheUserProfile?.({ uid, ...data }, true);
       window.saveLocalProfileCache(uid, data);
       if (typeof renderHeaderProfile === "function") renderHeaderProfile();
       if (typeof renderMyPage === "function") renderMyPage();
@@ -29581,6 +29792,7 @@ window.ensureUserProfileLoaded = async function(uid, attempt = 0) {
         if (!s.exists) return;
         const d = s.data() || {};
         if (typeof userData === "object" && userData) Object.assign(userData, d);
+        window.XIntegration?.cacheUserProfile?.({ uid, ...d }, true);
         window.saveLocalProfileCache(uid, d);
         if (typeof renderHeaderProfile === "function") renderHeaderProfile();
         if (typeof renderMyPage === "function") renderMyPage();

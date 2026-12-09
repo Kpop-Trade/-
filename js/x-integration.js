@@ -781,6 +781,26 @@
     return badgeCache.has(uid) ? badgeCache.get(uid) : undefined;
   }
 
+  function cacheUserProfile(user, authoritative) {
+    const uid = String(user && user.uid || "");
+    if (!uid) return;
+    if (user.isOfficial === true || isOfficialUid(uid)) {
+      badgeCache.set(uid, { uid: uid, isOfficial: true });
+      return;
+    }
+    if (user.xVerified === true) {
+      badgeCache.set(uid, {
+        uid: uid,
+        xVerified: true,
+        xUsername: user.xUsername || "",
+        xFollowersCount: user.xFollowersCount == null ? null : user.xFollowersCount,
+        xBadgeTier: user.xBadgeTier || "none"
+      });
+    } else if (authoritative) {
+      badgeCache.set(uid, null);
+    }
+  }
+
   function loadPublicBadge(uid) {
     if (!uid) return Promise.resolve(null);
     if (badgeCache.has(uid)) return Promise.resolve(badgeCache.get(uid));
@@ -951,6 +971,7 @@
     mount: mount,
     renderBadge: renderBadge,
     renderMyPageControl: renderMyPageControl,
+    cacheUserProfile: cacheUserProfile,
     authStateChanged: (user) => refreshMyPageControl(user),
     showGroupJoinVerificationNotice: showGroupJoinVerificationNotice
   };
