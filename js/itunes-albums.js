@@ -8,6 +8,18 @@
   const SELECTED_ACCENT = "#DE587C";
   const memoryCache = new Map();
   const pickerCache = new Map();
+  const PLACEHOLDER_ALBUM_NAMES = new Set([
+    "登録カード",
+    "トレーディングカード",
+    "未分類",
+    "その他(仮)",
+    "登録カード/その他"
+  ]);
+  function isPlaceholderAlbumName(value) {
+    const name = String(value || "").normalize("NFKC").toLocaleLowerCase().replace(/\s+/g, "");
+    return PLACEHOLDER_ALBUM_NAMES.has(name);
+  }
+  window.isPlaceholderKpopAlbumName = isPlaceholderAlbumName;
   const inflight = new Map();
   const selections = Object.create(null);
   const hosts = new Map();
@@ -409,7 +421,8 @@
   function renderRail(host, state) {
     if (!host) return;
     const group = state.group || "";
-    const albums = Array.isArray(state.albums) ? state.albums : [];
+    const albums = (Array.isArray(state.albums) ? state.albums : [])
+      .filter((album) => !isPlaceholderAlbumName(album.localAlbumName || album.collectionName || album.name));
     const selected = getSelection(state.context);
     const includeAll = state.includeAll !== false;
     const hideArtwork = !!state.hideArtwork;
@@ -486,7 +499,8 @@
   }
 
   function albumsForPicker(albums, options) {
-    const list = Array.isArray(albums) ? albums.slice() : [];
+    const list = (Array.isArray(albums) ? albums : [])
+      .filter((album) => album && !isPlaceholderAlbumName(album.localAlbumName || album.collectionName || album.name));
     // Text-only listing picker: prefer clean official releases, not every single.
     if (!(options && options.hideArtwork)) return list;
     const cacheKey = String((options && options.group) || "") + "|text|" + list.length + "|" +

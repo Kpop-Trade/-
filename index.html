@@ -9389,7 +9389,7 @@ window.ILLIT_CARD_ALBUMS = ILLIT_CARD_ALBUMS;
       if (!tabsEl || !listEl) return;
       const activeChip = "filter-chip bg-illit-purple text-white shadow-md text-[11px]";
       const normalChip = "filter-chip bg-white/70 text-gray-700 hover:bg-white text-[11px]";
-      tabsEl.innerHTML = ILLIT_CARD_ALBUMS.map(a =>
+      tabsEl.innerHTML = ILLIT_CARD_ALBUMS.filter(a => !window.isPlaceholderKpopAlbumName?.(a.name)).map(a =>
         `<button type="button" onclick="setPostCardAlbum('${a.id}')" class="${a.id === postCardAlbum ? activeChip : normalChip}">${a.name}</button>`
       ).join("") + `<button type="button" onclick="clearPostCardSelection()" class="filter-chip bg-white/50 text-gray-500 text-[11px]">選択解除</button>`;
       const cards = getAlbumCards(postCardAlbum).filter(c => !c.custom);
@@ -17109,7 +17109,7 @@ function getAiCardVectors() {
       ).join("");
       const activeChip = "filter-chip bg-teal-500 text-white shadow-md text-[11px] cursor-pointer select-none";
       const normalChip = "filter-chip bg-white/90 text-teal-800 hover:bg-white text-[11px] cursor-pointer select-none border border-teal-200/80";
-      const albumTabsHtml = ILLIT_CARD_ALBUMS.map(a =>
+      const albumTabsHtml = ILLIT_CARD_ALBUMS.filter(a => !window.isPlaceholderKpopAlbumName?.(a.name)).map(a =>
         `<button type="button" data-admin-album="${escapeHtml(a.id)}" class="${a.id === adminCardsAlbum ? activeChip : normalChip}">${escapeHtml(a.name)}</button>`
       ).join("");
       // メンバーフィルターチップ（常に全メンバーを表示）
@@ -17190,7 +17190,7 @@ function getAiCardVectors() {
           </p>
           <div class="space-y-2">
             <select id="admin-zip-album" class="w-full liquid-glass-input rounded-lg px-2.5 py-2.5 text-xs">
-              ${ILLIT_CARD_ALBUMS.map(a => `<option value="${a.id}" ${a.id === adminCardsAlbum ? "selected" : ""}>${a.name}</option>`).join("")}
+              ${ILLIT_CARD_ALBUMS.filter(a => !window.isPlaceholderKpopAlbumName?.(a.name)).map(a => `<option value="${a.id}" ${a.id === adminCardsAlbum ? "selected" : ""}>${a.name}</option>`).join("")}
             </select>
             <input id="admin-zip-prefix" type="text" maxlength="50" placeholder="共通名（空ならファイル名）" class="w-full liquid-glass-input rounded-lg px-2.5 py-2.5 text-xs">
           </div>

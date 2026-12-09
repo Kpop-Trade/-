@@ -309,10 +309,22 @@ const HEARTS2HEARTS_CARD_ALBUMS = [
   { id: "h2h_lemon", name: "Lemon Tang", year: "2025" }
 ];
 window.HEARTS2HEARTS_CARD_ALBUMS = HEARTS2HEARTS_CARD_ALBUMS;
+function isPlaceholderAlbumName(value) {
+  if (typeof window.isPlaceholderKpopAlbumName === "function") {
+    return window.isPlaceholderKpopAlbumName(value);
+  }
+  const name = String(value || "").normalize("NFKC").toLocaleLowerCase().replace(/\s+/g, "");
+  return ["登録カード", "トレーディングカード", "未分類", "その他(仮)", "登録カード/その他"].includes(name);
+}
+function albumOptionLabel(value, fallback = "その他・特典") {
+  const name = String(value || "").trim();
+  return !name || isPlaceholderAlbumName(name) ? fallback : name;
+}
 function albumsForMyCardsGroup(group) {
-  if (group === "ILLIT") return ILLIT_CARD_ALBUMS;
-  if (group === "Hearts2Hearts") return HEARTS2HEARTS_CARD_ALBUMS;
-  return [{ id: "other", name: "登録カード" }];
+  const albums = group === "ILLIT" ? ILLIT_CARD_ALBUMS
+    : group === "Hearts2Hearts" ? HEARTS2HEARTS_CARD_ALBUMS
+      : [];
+  return albums.filter(album => album && !isPlaceholderAlbumName(album.name));
 }
 function defaultMyCardsAlbum(group) {
   return albumsForMyCardsGroup(group)[0]?.id || "other";
@@ -973,9 +985,11 @@ function postsEmptyHtml(msg, hint, extraClass = "") {
     function getAdminAlbumOptionsList(group) {
       const g = window.normalizeKpopGroup?.(group) || group || "ILLIT";
       if (g === "ILLIT") {
-        return (ILLIT_CARD_ALBUMS || []).map((a) => ({ id: a.id, name: a.name }));
+        return (ILLIT_CARD_ALBUMS || [])
+          .filter(a => a && !isPlaceholderAlbumName(a.name))
+          .map((a) => ({ id: a.id, name: a.name }));
       }
-      return [{ id: "other", name: "登録カード／その他" }];
+      return [];
     }
     function getAdminAlbumOptionsHtml(group, selectedAlbumId) {
       const albums = getAdminAlbumOptionsList(group);
@@ -983,8 +997,11 @@ function postsEmptyHtml(msg, hint, extraClass = "") {
       let html = albums.map((a) =>
         `<option value="${escapeHtml(a.id)}" ${a.id === selected ? "selected" : ""}>${escapeHtml(a.name)}</option>`
       ).join("");
+      if (!albums.length) {
+        return `<option value="other" selected>その他・特典</option>`;
+      }
       if (selected && !albums.some((a) => a.id === selected)) {
-        html += `<option value="${escapeHtml(selected)}" selected>${escapeHtml(selected)}</option>`;
+        html += `<option value="${escapeHtml(selected)}" selected>${escapeHtml(albumOptionLabel(selected))}</option>`;
       }
       return html;
     }
@@ -8888,7 +8905,7 @@ window.login = function() { if (typeof window.loginWithGoogle === "function") re
       if (!tabsEl || !listEl) return;
       const activeChip = "filter-chip bg-illit-purple text-white shadow-md text-[11px]";
       const normalChip = "filter-chip bg-white/70 text-gray-700 hover:bg-white text-[11px]";
-      tabsEl.innerHTML = ILLIT_CARD_ALBUMS.map(a =>
+      tabsEl.innerHTML = ILLIT_CARD_ALBUMS.filter(a => !isPlaceholderAlbumName(a.name)).map(a =>
         `<button type="button" onclick="setPostCardAlbum('${a.id}')" class="${a.id === postCardAlbum ? activeChip : normalChip}">${a.name}</button>`
       ).join("") + `<button type="button" onclick="clearPostCardSelection()" class="filter-chip bg-white/50 text-gray-500 text-[11px]">選択解除</button>`;
       const cards = getAlbumCards(postCardAlbum).filter(c => !c.custom);
@@ -20680,19 +20697,19 @@ window.openAzukariApp = function() {
 
     function _candidateAlbumName(card) {
       if (!card) return "";
-      if (card.albumName) return card.albumName;
+      if (card.albumName) return albumOptionLabel(card.albumName, "");
       try {
         const albums = window.ILLIT_CARD_ALBUMS || (typeof ILLIT_CARD_ALBUMS !== "undefined" ? ILLIT_CARD_ALBUMS : []);
         const hit = albums.find(a => a && a.id === card.albumId);
         if (hit && hit.name) return hit.name;
       } catch (_) {}
-      return card.albumId || "";
+      return albumOptionLabel(card.albumId, "");
     }
 
     function getCardAlbumLabel(card) {
-      if (card && card.albumName) return card.albumName;
+      if (card && card.albumName) return albumOptionLabel(card.albumName);
       const album = ILLIT_CARD_ALBUMS.find(item => item.id === (card && card.albumId));
-      return album ? album.name : (card && card.albumId) || "";
+      return album ? albumOptionLabel(album.name) : albumOptionLabel(card && card.albumId, "");
     }
 
     function getSellCardPriceReference(card) {
@@ -21152,8 +21169,8 @@ window.openAzukariApp = function() {
       }
       const activeGroup = window.normalizeKpopGroup?.(adminCardsGroup) || adminCardsGroup || "ILLIT";
       const album = activeGroup === "ILLIT"
-        ? (ILLIT_CARD_ALBUMS.find(a => a.id === adminCardsAlbum) || { id: adminCardsAlbum || "other", name: adminCardsAlbum || "登録カード" })
-        : { id: adminCardsAlbum || "other", name: adminCardsAlbum === "other" ? "登録カード／その他" : (adminCardsAlbum || "登録カード") };
+        ? (ILLIT_CARD_ALBUMS.find(a => a.id === adminCardsAlbum && !isPlaceholderAlbumName(a.name)) || { id: adminCardsAlbum || "other", name: albumOptionLabel(adminCardsAlbum) })
+        : { id: adminCardsAlbum || "other", name: albumOptionLabel(adminCardsAlbum) };
       let cards = activeGroup === "ILLIT"
         ? getAlbumCards(adminCardsAlbum)
         : (typeof getCardsForGroup === "function" ? getCardsForGroup(activeGroup) : (catalogCardsCache || []).filter((c) => cardBelongsToGroup(c, activeGroup)));
@@ -21198,7 +21215,7 @@ window.openAzukariApp = function() {
       const deletableVisibleIds = cards.filter(c => (!!c.admin || isAdminCatalogCard(c.id)) && !c.staticPack).map(c => c.id);
       const filterAlbumName = album.name || adminCardsAlbum;
       const filterMemberName = memberLabel(adminCardsMember || "ALL");
-      const albumCoversHtml = ILLIT_CARD_ALBUMS.map((a) => {
+      const albumCoversHtml = ILLIT_CARD_ALBUMS.filter(a => !isPlaceholderAlbumName(a.name)).map((a) => {
         const hasCover = !!albumCoverCache[a.id];
         const coverSrc = escapeHtml(getAlbumCoverUrl(a.id));
         return `
@@ -21719,7 +21736,9 @@ window.openAzukariApp = function() {
     function getAvailableAlbumOptionsList() {
       const mainSel = document.getElementById("admin-zip-album");
       if (mainSel && mainSel.options && mainSel.options.length > 0) {
-        return Array.from(mainSel.options).map(o => ({ id: o.value, name: o.textContent || o.value })).filter(a => a.id);
+        return Array.from(mainSel.options)
+          .map(o => ({ id: o.value, name: o.textContent || o.value }))
+          .filter(a => a.id && !isPlaceholderAlbumName(a.name));
       }
       return getAdminAlbumOptionsList(getAdminActiveGroup());
     }
@@ -26590,8 +26609,9 @@ window.buildAndDownloadCardPackZip = async function() {
     function directoryAlbumKey(albumId, albumName) {
       const id = String(albumId || "").trim();
       const name = String(albumName || "").trim();
+      if (isPlaceholderAlbumName(name)) return "";
       if (id && id !== "other") return id;
-      if (name && name !== "登録カード") return `name:${name.toLocaleLowerCase()}`;
+      if (name) return `name:${name.toLocaleLowerCase()}`;
       return "other";
     }
     function getMyCardsDirectoryAlbums(group) {
@@ -26599,7 +26619,9 @@ window.buildAndDownloadCardPackZip = async function() {
       const groupCards = getCardsForGroup(group);
       const masterAlbums = albumsForMyCardsGroup(group);
       masterAlbums.forEach(album => {
+        if (!String(album.name || "").trim() || isPlaceholderAlbumName(album.name)) return;
         const key = directoryAlbumKey(album.id, album.name);
+        if (!key) return;
         if (!albums.has(key)) {
           albums.set(key, {
             key,
@@ -26612,21 +26634,25 @@ window.buildAndDownloadCardPackZip = async function() {
       });
       if (!masterAlbums.some(album => album.id && album.id !== "other")) {
         getCachedMyCardsDirectoryItunesAlbums(group).forEach(album => {
+          if (isPlaceholderAlbumName(album.name)) return;
           const key = directoryAlbumKey(album.id, album.name);
-          if (!albums.has(key)) albums.set(key, { key, ...album });
+          if (key && !albums.has(key)) albums.set(key, { key, ...album });
         });
       }
       groupCards.forEach(card => {
         const id = String(card.albumId || "other");
         const name = String(card.albumName || albumMetaForId(id).name || "登録カード");
+        if (isPlaceholderAlbumName(name)) return;
         const key = directoryAlbumKey(id, name);
-        if (!albums.has(key)) albums.set(key, { key, id, name });
+        if (key && !albums.has(key)) albums.set(key, { key, id, name });
       });
       return [...albums.values()].map(album => ({
         ...album,
-        cards: groupCards.filter(card =>
-          directoryAlbumKey(card.albumId || "other", card.albumName || albumMetaForId(card.albumId, card.albumName).name) === album.key
-        )
+        cards: groupCards.filter(card => {
+          const name = card.albumName || albumMetaForId(card.albumId, card.albumName).name;
+          return !isPlaceholderAlbumName(name)
+            && directoryAlbumKey(card.albumId || "other", name) === album.key;
+        })
       }));
     }
     function getMyCardsDirectoryMembers(group, albumKey) {
@@ -26674,7 +26700,7 @@ window.buildAndDownloadCardPackZip = async function() {
                 id: String(album?.id || ""),
                 name: String(album?.name || ""),
                 itunesArtworkUrl: safeHttpUrl(album?.itunesArtworkUrl || "") || ""
-              })).filter(album => album.id && album.name),
+              })).filter(album => album.id && album.name && !isPlaceholderAlbumName(album.name)),
               resolvedAt: Number(entry?.resolvedAt) || 0,
               retryAfter: Number(entry?.retryAfter) || 0
             };
@@ -26732,7 +26758,7 @@ window.buildAndDownloadCardPackZip = async function() {
           selectedResults.forEach(result => {
             const collectionId = String(result?.collectionId || "").trim();
             const name = String(result?.collectionName || "").trim();
-            if (!collectionId || !name || seen.has(collectionId)) return;
+            if (!collectionId || !name || isPlaceholderAlbumName(name) || seen.has(collectionId)) return;
             seen.add(collectionId);
             albums.push({
               id: `itunes_${collectionId}`,
@@ -26827,7 +26853,7 @@ window.buildAndDownloadCardPackZip = async function() {
     function ensureItunesAlbumArtwork(group, album) {
       const groupName = String(window.normalizeKpopGroup?.(group) || group || "").trim();
       const albumName = String(album?.name || "").trim();
-      if (!groupName || !albumName || ["登録カード", "その他・特典"].includes(albumName) || (album?.id === "other" && albumName === "other")) {
+      if (!groupName || !albumName || isPlaceholderAlbumName(albumName) || albumName === "その他・特典" || (album?.id === "other" && albumName === "other")) {
         return Promise.resolve("");
       }
       const key = getItunesAlbumArtCacheKey(groupName, albumName);
@@ -27776,7 +27802,7 @@ window.buildAndDownloadCardPackZip = async function() {
         ? { ...(found?.card || {}), ...profileContext.card, id }
         : found.card;
       const album = profileContext?.card.albumName
-        ? { ...(found?.album || {}), id: profileContext.card.albumId || found?.album?.id || "", name: profileContext.card.albumName }
+        ? { ...(found?.album || {}), id: profileContext.card.albumId || found?.album?.id || "", name: albumOptionLabel(profileContext.card.albumName) }
         : found?.album || albumMetaForId(card.albumId, card.albumName || "登録カード");
       const details = profileContext?.readOnly ? {} : (userData.myCardDetails || {})[card.id] || {};
       const targetOwnerUid = resolveCardOwnerUid(card, profileContext);
@@ -27908,7 +27934,7 @@ window.buildAndDownloadCardPackZip = async function() {
 
       const card = profileCard ? { ...(found?.card || {}), ...profileCard } : found.card;
       const album = profileCard?.albumName
-        ? { ...(found?.album || {}), id: profileCard.albumId || found?.album?.id || "", name: profileCard.albumName }
+        ? { ...(found?.album || {}), id: profileCard.albumId || found?.album?.id || "", name: albumOptionLabel(profileCard.albumName) }
         : found?.album || albumMetaForId(card.albumId, card.albumName || "登録カード");
       const readOnly = detailProfileContext?.readOnly === true;
       const st = readOnly ? (card.status || "owned") : getCardStatus(card.id);
@@ -29275,11 +29301,11 @@ window.buildAndDownloadCardPackZip = async function() {
       }
       const albumSelect = document.getElementById("add-card-album");
       const albumId = String(card.albumId || "");
-      if (albumSelect && albumId) {
+      if (albumSelect && albumId && !isPlaceholderAlbumName(card.albumName)) {
         if (![...albumSelect.options].some((opt) => opt.value === albumId)) {
           albumSelect.insertAdjacentHTML(
             "beforeend",
-            `<option value="${escapeHtml(albumId)}">${escapeHtml(card.albumName || albumId)}</option>`
+            `<option value="${escapeHtml(albumId)}">${escapeHtml(albumOptionLabel(card.albumName || albumId))}</option>`
           );
         }
         albumSelect.value = albumId;
@@ -30041,7 +30067,7 @@ window.buildAndDownloadCardPackZip = async function() {
         const selectedAlbumId = preset?.albumId || myCardsAlbum;
         if (albumSelect && selectedAlbumId) {
           if (![...albumSelect.options].some(option => option.value === selectedAlbumId)) {
-            albumSelect.insertAdjacentHTML("beforeend", `<option value="${escapeHtml(selectedAlbumId)}">${escapeHtml(preset?.albumName || selectedAlbumId)}</option>`);
+            albumSelect.insertAdjacentHTML("beforeend", `<option value="${escapeHtml(selectedAlbumId)}">${escapeHtml(albumOptionLabel(preset?.albumName || selectedAlbumId))}</option>`);
           }
           albumSelect.value = selectedAlbumId;
         }
@@ -30162,7 +30188,7 @@ window.buildAndDownloadCardPackZip = async function() {
           if (![...albumSelect.options].some((opt) => opt.value === albumId)) {
             albumSelect.insertAdjacentHTML(
               "beforeend",
-              `<option value="${escapeHtml(albumId)}">${escapeHtml(template.albumName || albumId)}</option>`
+              `<option value="${escapeHtml(albumId)}">${escapeHtml(albumOptionLabel(template.albumName || albumId))}</option>`
             );
           }
           albumSelect.value = albumId;
@@ -30459,7 +30485,7 @@ window.buildAndDownloadCardPackZip = async function() {
       let totalTrade = 0;
       const albumStats = [];
 
-      ILLIT_CARD_ALBUMS.forEach(alb => {
+      ILLIT_CARD_ALBUMS.filter(alb => !isPlaceholderAlbumName(alb.name)).forEach(alb => {
         const cards = getAlbumCards(alb.id) || [];
         const total = cards.length;
         if (total === 0) return;
@@ -30628,7 +30654,9 @@ window.renderMyCardsPieCharts = function() {
   }
 
   const map = (typeof userData !== "undefined" && userData && userData.myCards) ? userData.myCards : {};
-  const albums = window.ILLIT_CARD_ALBUMS || [];
+  const albums = (window.ILLIT_CARD_ALBUMS || []).filter(alb =>
+    !window.isPlaceholderKpopAlbumName?.(alb.name)
+  );
   let totalAll = 0, totalOwned = 0, totalWant = 0;
   const albumStats = [];
 
