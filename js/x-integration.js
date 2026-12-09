@@ -5,14 +5,14 @@
 (function () {
   "use strict";
 
-  const STATUS_RE = /^https?:\/\/(?:www\.)?(?:x|twitter)\.com\/([A-Za-z0-9_]{1,15})\/status\/(\d{1,30})(?:[/?#].*)?$/i;
-  const BARE_STATUS_RE = /^https?:\/\/(?:www\.)?(?:x|twitter)\.com\/i\/web\/status\/(\d{1,30})(?:[/?#].*)?$/i;
+  const STATUS_HOSTS = new Set(["x.com", "www.x.com", "mobile.x.com", "twitter.com", "www.twitter.com", "mobile.twitter.com", "m.twitter.com"]);
   const CODE_RE = /^KTRADE-[A-Z0-9]{4}$/;
   const HANDLE_RE = /^[A-Za-z0-9_]{1,15}$/;
   let mounted = false;
   let badgeSerial = 0;
   const badgeCache = new Map();
   const pendingLoads = new Map();
+  const codeCache = new Map();
 
   function refs() {
     const bag = window.__autoGoRefs;
@@ -56,16 +56,36 @@
     return "kpop-trade-x-verify-code:" + uid;
   }
 
+  function normalizeCode(value) {
+    return String(value || "").normalize("NFKC").trim().toUpperCase();
+  }
+
   function ensureCode(uid) {
+    if (codeCache.has(uid)) return codeCache.get(uid);
     const key = codeStorageKey(uid);
-    const saved = localStorage.getItem(key) || "";
-    if (CODE_RE.test(saved)) return saved;
+    let rawSaved = "";
+    let saved = "";
+    try {
+      rawSaved = localStorage.getItem(key) || "";
+      saved = normalizeCode(rawSaved);
+    }
+    catch (error) { console.warn("x verify code storage could not be read:", error); }
+    if (CODE_RE.test(saved)) {
+      codeCache.set(uid, saved);
+      if (saved !== rawSaved) {
+        try { localStorage.setItem(key, saved); }
+        catch (error) { console.warn("x verify code normalization could not be saved:", error); }
+      }
+      return saved;
+    }
     const alphabet = "ABCDEFGHJKLMNPQRSTUVWXYZ23456789";
     const bytes = new Uint8Array(4);
     crypto.getRandomValues(bytes);
     let code = "KTRADE-";
     for (let i = 0; i < bytes.length; i += 1) code += alphabet[bytes[i] % alphabet.length];
-    localStorage.setItem(key, code);
+    codeCache.set(uid, code);
+    try { localStorage.setItem(key, code); }
+    catch (error) { console.warn("x verify code storage could not be saved:", error); }
     return code;
   }
 
@@ -250,7 +270,8 @@
     const targets = [
       url,
       "https://corsproxy.io/?" + encodeURIComponent(url),
-      "https://api.allorigins.win/raw?url=" + encodeURIComponent(url)
+      "https://api.allorigins.win/raw?url=" + encodeURIComponent(url),
+      "https://api.codetabs.com/v1/proxy?quest=" + encodeURIComponent(url)
     ];
     let lastError = null;
     for (let i = 0; i < targets.length; i += 1) {
@@ -269,27 +290,72 @@
     throw lastError || new Error("取得に失敗しました");
   }
 
+  function fetchJsonp(url) {
+    return new Promise((resolve, reject) => {
+      const callbackName = "__xOembedCallback" + Date.now().toString(36) + (++badgeSerial).toString(36);
+      const script = document.createElement("script");
+      let settled = false;
+      const cleanup = () => {
+        window.clearTimeout(timeoutId);
+        script.remove();
+        try { delete window[callbackName]; } catch (_) { window[callbackName] = undefined; }
+      };
+      const finish = (error, payload) => {
+        if (settled) return;
+        settled = true;
+        cleanup();
+        if (error) reject(error);
+        else resolve(payload);
+      };
+      const timeoutId = window.setTimeout(() => finish(new Error("JSONP timeout")), 8000);
+      window[callbackName] = (payload) => finish(null, payload);
+      script.onerror = () => finish(new Error("JSONP request failed"));
+      script.src = url + "&callback=" + encodeURIComponent(callbackName);
+      (document.head || document.documentElement).appendChild(script);
+    });
+  }
+
   function htmlToText(html) {
     const parsed = new DOMParser().parseFromString(String(html || ""), "text/html");
     return (parsed.body.textContent || "").replace(/\s+/g, " ").trim();
   }
 
   function parseStatusUrl(raw) {
-    const url = String(raw || "").trim();
-    const named = url.match(STATUS_RE);
-    if (named) return { url: url, handle: named[1], postId: named[2] };
-    const bare = url.match(BARE_STATUS_RE);
-    if (bare) return { url: url, handle: "", postId: bare[1] };
+    const rawUrl = String(raw || "").normalize("NFKC").trim();
+    let parsedUrl;
+    try { parsedUrl = new URL(rawUrl); }
+    catch (_) { return null; }
+    if (!["https:", "http:"].includes(parsedUrl.protocol) || !STATUS_HOSTS.has(parsedUrl.hostname.toLowerCase())) return null;
+    const path = parsedUrl.pathname.replace(/\/+$/, "");
+    const named = path.match(/^\/([A-Za-z0-9_]{1,15})\/status\/(\d{1,30})$/i);
+    if (named) {
+      return {
+        url: `https://x.com/${named[1]}/status/${named[2]}`,
+        handle: named[1],
+        postId: named[2]
+      };
+    }
+    const bare = path.match(/^\/i\/web\/status\/(\d{1,30})$/i);
+    if (bare) return { url: `https://x.com/i/web/status/${bare[1]}`, handle: "", postId: bare[1] };
     return null;
   }
 
   async function loadOEmbed(statusUrl) {
     const endpoint = "https://publish.twitter.com/oembed?omit_script=true&url=" + encodeURIComponent(statusUrl);
-    const data = await fetchJson(endpoint);
+    let data;
+    try {
+      data = await fetchJson(endpoint);
+    } catch (fetchError) {
+      try { data = await fetchJsonp(endpoint); }
+      catch (jsonpError) {
+        console.warn("X post retrieval failed:", fetchError, jsonpError);
+        throw new Error("ポストの取得に失敗しました（非公開アカウントの可能性があります）");
+      }
+    }
     const text = htmlToText(data && data.html);
     const authorUrl = String((data && data.author_url) || "");
     const authorHandle = (authorUrl.match(/\/([A-Za-z0-9_]{1,15})\/?$/) || [])[1] || "";
-    if (!text && !authorHandle) throw new Error("ポストを読み取れませんでした");
+    if (!text && !authorHandle) throw new Error("ポストの取得に失敗しました（非公開アカウントの可能性があります）");
     return {
       text: text,
       authorName: String((data && data.author_name) || ""),
@@ -525,7 +591,7 @@
     }
     const parsed = parseStatusUrl(document.getElementById("x-verify-url") && document.getElementById("x-verify-url").value);
     if (!parsed) {
-      if (result) result.textContent = "認証ポストのURLを入力してください";
+      if (result) result.textContent = "URLの形式が正しくありません。x.com/.../status/... のポストURLを入力してください";
       return;
     }
     if (button) button.disabled = true;
@@ -535,14 +601,27 @@
       await persistCode(uid, code);
       const post = await loadOEmbed(parsed.url);
       const handle = post.handle || parsed.handle;
-      if (!HANDLE_RE.test(handle)) throw new Error("投稿者を確認できませんでした");
-      if (!post.text.includes(code)) throw new Error("ポスト本文にあなたの認証コードがありません");
-      const followers = await loadFollowers(handle);
-      if (followers < 200) {
+      if (!HANDLE_RE.test(handle)) throw new Error("ポストの投稿者を確認できませんでした");
+      if (!normalizeCode(post.text).includes(code)) {
+        throw new Error("ポスト内に認証コードが見つかりません。表示中のコードを含めて投稿してください");
+      }
+      let followers = null;
+      try {
+        followers = await loadFollowers(handle);
+      } catch (error) {
+        console.warn("X follower count unavailable; completing verification with a blue badge:", error);
+      }
+      if (followers !== null && followers < 200) {
         if (result) result.textContent = "フォロワー数が200人未満のためバッジ対象外です（200人以上で再申請できます）";
         return;
       }
-      const tier = tierForCount(followers);
+      const cachedUser = badgeCache.get(uid) || {};
+      const cachedCount = Number(cachedUser.xFollowersCount);
+      const storedFollowers = followers === null
+        ? (Number.isFinite(cachedCount) && cachedCount >= 200 ? Math.floor(cachedCount) : 0)
+        : followers;
+      const cachedTier = ["blue", "silver", "gold"].includes(cachedUser.xBadgeTier) ? cachedUser.xBadgeTier : "";
+      const tier = followers === null ? (cachedTier || tierForCount(storedFollowers) || "blue") : tierForCount(followers);
       const handleId = handle.toLowerCase();
       const handleRef = bag.doc(bag.db, "xHandles", handleId);
       const postRef = bag.doc(bag.db, "xStatusPosts", parsed.postId);
@@ -561,7 +640,8 @@
       const userPatch = {
         xVerified: true,
         xUsername: handle,
-        xFollowersCount: followers,
+        xFollowersCount: storedFollowers,
+        xFollowersCountVerified: followers !== null,
         xBadgeTier: tier,
         xVerifiedPostId: parsed.postId,
         xVerifiedAt: bag.serverTimestamp()
@@ -571,7 +651,8 @@
         uid: uid,
         xVerified: true,
         xUsername: handle,
-        xFollowersCount: followers,
+        xFollowersCount: storedFollowers,
+        xFollowersCountVerified: followers !== null,
         xBadgeTier: tier,
         xVerifiedPostId: parsed.postId,
         updatedAt: bag.serverTimestamp()
@@ -580,19 +661,24 @@
         uid: uid,
         xVerified: true,
         xUsername: handle,
-        xFollowersCount: followers,
+        xFollowersCount: storedFollowers,
+        xFollowersCountVerified: followers !== null,
         xBadgeTier: tier,
         xVerifiedPostId: parsed.postId
       };
       badgeCache.set(uid, publicUser);
-      if (result) result.textContent = "@" + handle + " を" + tierLabel(tier) + "として認証しました（フォロワー " + followers + "人）";
+      if (result) {
+        result.textContent = followers === null
+          ? "@" + handle + " を" + tierLabel(tier) + "として認証しました（フォロワー数は取得できなかったため未確認です）"
+          : "@" + handle + " を" + tierLabel(tier) + "として認証しました（フォロワー " + followers + "人）";
+      }
       refreshMyPageControl(publicUser);
       paintBadges();
     } catch (error) {
       console.warn("X verification failed:", error);
-      if (result) result.textContent = error && error.message && /別のユーザー|認証コード|投稿者|フォロワー|ポスト/.test(error.message)
+      if (result) result.textContent = error && error.message
         ? error.message
-        : "認証できませんでした。ポストURLと認証コードを確認してください";
+        : "認証に失敗しました。ポストURLと認証コードを確認してください";
     } finally {
       if (button) button.disabled = false;
     }
