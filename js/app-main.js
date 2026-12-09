@@ -1125,6 +1125,16 @@ function postsEmptyHtml(msg, hint, extraClass = "") {
     
     let catalogCardsCache = []; // 管理者が登録したカード {id, albumId, name, member}
     let catalogCardsLoaded = false;
+    window.getCachedCatalogMemberCards = function(group) {
+      const target = String(window.normalizeKpopGroup?.(group) || group || "").trim().toLocaleLowerCase();
+      if (!target) return [];
+      return catalogCardsCache.filter((card) => {
+        const cardGroup = String(window.normalizeKpopGroup?.(
+          card?.kpopGroup || card?.groupId || card?.group || card?.groupName || ""
+        ) || "").trim().toLocaleLowerCase();
+        return cardGroup === target;
+      });
+    };
     let selectedPostCard = null; // { id, name, member, albumId } | null
     let postCardAlbum = "srm";
 

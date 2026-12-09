@@ -39,9 +39,24 @@
     SEVENTEEN: ["エスクプス", "ジョンハン", "ジョシュア", "ジュン", "ホシ", "ウォヌ", "ウジ", "ディエイト", "ミンギュ", "ドギョム", "スングァン", "バーノン", "ディノ"],
     TXT: ["スビン", "ヨンジュン", "ボムギュ", "テヒョン", "ヒュニンカイ"],
     ENHYPEN: ["ジョンウォン", "ヒスン", "ジェイ", "ジェイク", "ソンフン", "ソヌ", "ニキ"],
+    BTS: ["RM", "JIN", "SUGA", "J-HOPE", "JIMIN", "V", "JUNG KOOK"],
+    NCT: ["ジャニー", "テヨン", "ユウタ", "クン", "ドヨン", "テン", "ジェヒョン", "ウィンウィン", "ジョンウ", "マーク", "シャオジュン", "ヘンドリー", "ロンジュン", "ジェノ", "ヘチャン", "ジェミン", "ヤンヤン", "チェンル", "チソン", "シオン", "リク", "ユウシ", "ジェヒ", "リョウ", "サクヤ"],
     RIIZE: ["ショウタロウ", "ウンソク", "ソンチャン", "ウォンビン", "ソヒ", "アントン"],
     BOYNEXTDOOR: ["ソンホ", "リウ", "ジェヒョン", "テサン", "イハン", "ウンハク"],
-    ZEROBASEONE: ["ハンビン", "ジウン", "ジャンハオ", "マシュー", "テレ", "リッキー", "ギュビン", "ゴヌク", "ユジン"]
+    ZEROBASEONE: ["ハンビン", "ジウン", "ジャンハオ", "マシュー", "テレ", "リッキー", "ギュビン", "ゴヌク", "ユジン"],
+    TWS: ["シニュ", "ドフン", "ヨンジェ", "ハンジン", "ジフン", "ギョンミン"],
+    "&TEAM": ["EJ", "FUMA", "K", "NICHOLAS", "YUMA", "JO", "HARUA", "TAKI", "MAKI"],
+    TREASURE: ["ヒョンソク", "ジフン", "ヨシ", "ジュンギュ", "ジェヒョク", "アサヒ", "ドヨン", "ハルト", "ジョンウ", "ジョンファン"],
+    ATEEZ: ["ホンジュン", "ソンファ", "ユンホ", "ヨサン", "サン", "ミンギ", "ウヨン", "ジョンホ"],
+    "THE BOYZ": ["サンヨン", "ジェイコブ", "ヨンフン", "ヒョンジェ", "ジュヨン", "ケビン", "ニュー", "キュー", "ソヌ", "エリック"],
+    BLACKPINK: ["ジス", "ジェニー", "ロゼ", "リサ"],
+    BABYMONSTER: ["ルカ", "ファリタ", "アサ", "アヒョン", "ラミ", "ロラ", "チキータ"],
+    NMIXX: ["リリー", "ヘウォン", "ソリュン", "ベイ", "ジウ", "ギュジン"],
+    ITZY: ["イェジ", "リア", "リュジン", "チェリョン", "ユナ"],
+    Kep1er: ["ユジン", "シャオティン", "チェヒョン", "ダヨン", "ヒカル", "ヒュニンバヒエ", "ヨンウン"],
+    "ME:I": ["MOMONA", "RAN", "COCORO", "MIU", "清水恵子", "山本すず", "佐々木心菜", "村上璃杏", "AYANE", "石井蘭", "海老原鼓"],
+    "IS:SUE": ["NANO", "RINO", "YUUKI", "RIN"],
+    NiziU: ["MAKO", "RIO", "MAYA", "RIKU", "AYAKA", "MAYUKA", "RIMA", "MIIHI", "NINA"]
   };
   const MEMBER_ALIASES = {
     ILLIT: { "ウォニ": "ウォンヒ", Wonhee: "ウォンヒ" }
@@ -269,7 +284,7 @@
 
   function listingMembersForGroup(group) {
     if (group === "ILLIT") return ILLIT_LISTING_MEMBERS.slice();
-    return (GROUP_MEMBERS[group] || []).slice();
+    return (window.getKpopGroupMembers?.(group) || GROUP_MEMBERS[group] || []).slice();
   }
 
   function isActualSellListing() {
@@ -409,7 +424,34 @@
   window.postMatchesKpopGroup = postMatchesGroup;
   window.kpopGroupsEqual = groupsEqual;
   window.getKpopCatalogGroup = getCatalogGroup;
-  window.getKpopGroupMembers = (group) => GROUP_MEMBERS[normalizeGroup(group)] || [];
+  window.getKpopGroupMembers = (group) => {
+    const normalizedGroup = normalizeGroup(group);
+    const members = [...(GROUP_MEMBERS[normalizedGroup] || [])];
+    const seen = new Set(members.map((member) => String(member).trim().toLocaleLowerCase()).filter(Boolean));
+    const addMember = (rawMember) => {
+      const name = normalizeMember(normalizedGroup, String(rawMember || "").replace(/\s*[（(].*$/, "").trim());
+      const key = String(name || "").trim().toLocaleLowerCase();
+      if (!key || seen.has(key)) return;
+      seen.add(key);
+      members.push(name);
+    };
+    const matchesGroup = (entry) => {
+      const candidate = entry?.kpopGroup || entry?.groupId || entry?.group || entry?.groupName || entry?.kpop_group;
+      return candidate && normalizeGroup(candidate).toLocaleLowerCase() === normalizedGroup.toLocaleLowerCase();
+    };
+    const sources = [
+      window.allPosts,
+      window.__sharedAllPosts,
+      window.getCachedCatalogMemberCards?.(normalizedGroup)
+    ];
+    sources.forEach((source) => {
+      if (!Array.isArray(source)) return;
+      source.forEach((entry) => {
+        if (matchesGroup(entry)) addMember(entry.member);
+      });
+    });
+    return members;
+  };
   window.syncKpopMemberSelect = syncMemberSelect;
   window.setHomeKpopGroupFilter = setActiveFilter;
   window.openKpopGroupPreferences = () => openPreferences(false);
