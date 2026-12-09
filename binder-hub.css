@@ -176,3 +176,64 @@
   border-bottom-left-radius: 22px;
   border-bottom-right-radius: 22px;
 }
+
+.binder-hub-section {
+  border-radius: 18px;
+  background: #09090b;
+  color: #f4f4f5;
+}
+
+.binder-hub-title {
+  color: #f4f4f5;
+}
+
+.binder-hub-tabs {
+  border: 1px solid rgba(255, 255, 255, .1);
+  background: #16161a;
+}
+
+.binder-hub-tabs button {
+  color: #a1a1aa;
+}
+
+.binder-hub-tabs button.is-active,
+.binder-hub-tabs button[aria-selected="true"] {
+  background: #303036;
+  color: #fff;
+  box-shadow: inset 0 0 0 1px rgba(255, 255, 255, .1);
+}
+
+.binder-hub-guest {
+  border-color: rgba(255, 255, 255, .12);
+  background: #111114;
+  color: #f4f4f5;
+}
+
+.binder-hub-guest strong {
+  color: #f4f4f5;
+}
+
+.binder-hub-guest p {
+  color: #a1a1aa;
+}
+
+.mycards-page.is-hub-panel .mycards-page-header {
+  border-color: rgba(255, 255, 255, .12);
+  background: rgba(17, 17, 20, .96);
+  color: #f4f4f5;
+}
+
+.mycards-page.is-hub-panel .mycards-page-header h2 {
+  color: #f4f4f5;
+}
+
+.digital-binder-page.is-hub-panel {
+  border-color: rgba(255, 255, 255, .12);
+  background: #09090b;
+  box-shadow: 0 10px 28px rgba(0, 0, 0, .35);
+}
+
+.digital-binder-page.is-hub-panel .digital-binder-header {
+  border-color: rgba(255, 255, 255, .12);
+  background: rgba(9, 9, 11, .96);
+}

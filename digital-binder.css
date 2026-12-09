@@ -2107,3 +2107,223 @@
   max-width: 100%;
   min-width: 0;
 }
+
+.digital-binder-page {
+  --db-ink: #f4f4f5;
+  --db-muted: #a1a1aa;
+  --db-line: rgba(255, 255, 255, .12);
+  --db-blush: #27272a;
+  --db-shadow: 0 12px 28px rgba(0, 0, 0, .32);
+  background: #09090b;
+  color: #f4f4f5;
+}
+
+.digital-binder-page .digital-binder-header,
+.digital-binder-page .digital-binder-footer {
+  border-color: rgba(255, 255, 255, .12);
+  background: rgba(9, 9, 11, .94);
+}
+
+.digital-binder-page .digital-binder-header h1,
+.digital-binder-page .digital-binder-library-empty strong,
+.digital-binder-page .digital-binder-owner-title,
+.digital-binder-page .digital-binder-grid-heading h2,
+.digital-binder-page .digital-binder-dialog-head h2,
+.digital-binder-page .digital-binder-wizard-guide h2,
+.digital-binder-page .digital-binder-library-open strong {
+  color: #f4f4f5;
+}
+
+.digital-binder-page .digital-binder-unlock-panel,
+.digital-binder-page .digital-binder-library-card,
+.digital-binder-page .digital-binder-library-empty,
+.digital-binder-page .digital-binder-owner,
+.digital-binder-page .digital-binder-setup,
+.digital-binder-page .digital-binder-grid-section,
+.digital-binder-page .digital-binder-wizard,
+.digital-binder-page .digital-binder-dialog,
+.digital-binder-page .digital-binder-quota-lock-card {
+  border-color: rgba(255, 255, 255, .12);
+  background: #111114;
+  color: #f4f4f5;
+  box-shadow: 0 10px 28px rgba(0, 0, 0, .28);
+}
+
+.digital-binder-page .digital-binder-library-card.is-quota-locked {
+  background: #16161a;
+}
+
+.digital-binder-page .digital-binder-library-empty .digital-binder-empty-mark,
+.digital-binder-page .digital-binder-library-open .digital-binder-cover,
+.digital-binder-page .digital-binder-library-delete,
+.digital-binder-page .digital-binder-library-locked-note,
+.digital-binder-page .digital-binder-back,
+.digital-binder-page .digital-binder-dialog-head button,
+.digital-binder-page .digital-binder-finished-empty,
+.digital-binder-page .digital-binder-photo-slot,
+.digital-binder-page .digital-binder-photo-preview,
+.digital-binder-page .digital-binder-jacket-toggle,
+.digital-binder-page .digital-binder-viewer-actions button,
+.digital-binder-page .digital-binder-listing-row {
+  border-color: rgba(255, 255, 255, .14);
+  background: #202024;
+  color: #e4e4e7;
+}
+
+.digital-binder-page .digital-binder-owner-title,
+.digital-binder-page .digital-binder-owner-mode,
+.digital-binder-page .digital-binder-mode-pill,
+.digital-binder-page .digital-binder-tabs,
+.digital-binder-page .digital-binder-unlock-bar,
+.digital-binder-page .digital-binder-wizard-step-dot,
+.digital-binder-page .digital-binder-wizard-mode,
+.digital-binder-page .digital-binder-listing-search,
+.digital-binder-page .digital-binder-pocket-empty {
+  border-color: rgba(255, 255, 255, .14);
+  background: #27272a;
+  color: #e4e4e7;
+}
+
+.digital-binder-page .digital-binder-tabs button.is-active {
+  background: #3f3f46;
+  color: #fff;
+  box-shadow: inset 0 0 0 1px rgba(255, 255, 255, .12);
+}
+
+.digital-binder-page .digital-binder-tabs button[data-mode="want"].is-active {
+  color: #e9d5ff;
+}
+
+.digital-binder-page .digital-binder-setup input:not([type="checkbox"]):not([type="radio"]):not([type="file"]),
+.digital-binder-page .digital-binder-setup select,
+.digital-binder-page .digital-binder-setup textarea,
+.digital-binder-page .digital-binder-text-input,
+.digital-binder-page .digital-binder-listing-search {
+  border-color: rgba(255, 255, 255, .18);
+  background: #09090b;
+  color: #f4f4f5;
+}
+
+.digital-binder-page .digital-binder-label,
+.digital-binder-page .digital-binder-unlock-badge,
+.digital-binder-page .digital-binder-3d-launch {
+  color: #d4d4d8;
+}
+
+.digital-binder-page .digital-binder-quota-request textarea {
+  border-color: rgba(255, 255, 255, .18);
+  background: #09090b;
+  color: #f4f4f5;
+}
+
+.digital-binder-page input::placeholder,
+.digital-binder-page textarea::placeholder {
+  color: #71717a;
+}
+
+.digital-binder-page select option {
+  background: #111114;
+  color: #f4f4f5;
+}
+
+.digital-binder-page .digital-binder-pocket {
+  border-color: rgba(255, 255, 255, .16);
+  background: #18181b;
+  box-shadow: 0 4px 12px rgba(0, 0, 0, .28);
+}
+
+.digital-binder-page .digital-binder-pocket-placeholder,
+.digital-binder-page .digital-binder-pocket-empty {
+  border-color: rgba(255, 255, 255, .18);
+  background: #202024;
+  color: #a1a1aa;
+}
+
+.digital-binder-page .digital-binder-pocket-add {
+  border-color: rgba(255, 255, 255, .28);
+  background: repeating-linear-gradient(-12deg, #18181b, #18181b 8px, #202024 8px, #202024 16px);
+  color: #fda4af;
+}
+
+.digital-binder-page .digital-binder-pocket-add-plus {
+  background: #303036;
+  color: #fda4af;
+  box-shadow: 0 4px 10px rgba(0, 0, 0, .28);
+}
+
+.digital-binder-page .digital-binder-group-title strong {
+  background: linear-gradient(110deg, #f4f4f5 5%, #fda4af 54%, #e9d5ff 100%);
+  background-clip: text;
+  -webkit-background-clip: text;
+  -webkit-text-stroke: 0;
+  filter: drop-shadow(0 3px 8px rgba(0, 0, 0, .5));
+}
+
+.digital-binder-page .digital-binder-grid-actions button,
+.digital-binder-page .digital-binder-pager button,
+.digital-binder-page .digital-binder-dialog-actions button,
+.digital-binder-page .digital-binder-image-pick,
+.digital-binder-page .digital-binder-3d-launch,
+.digital-binder-page .digital-binder-secondary {
+  border-color: rgba(255, 255, 255, .16);
+  background: #27272a;
+  color: #f4f4f5;
+}
+
+.digital-binder-page .digital-binder-primary {
+  background: linear-gradient(135deg, var(--db-pink), #e87898);
+  color: #fff;
+  box-shadow: 0 8px 18px rgba(222, 88, 124, .24);
+}
+
+.digital-binder-page .digital-binder-grid-actions button[data-action="choose-photos"],
+.digital-binder-page .digital-binder-grid-actions button[data-action="guide-cam"],
+.digital-binder-page .digital-binder-footer button,
+.digital-binder-page .digital-binder-dialog-actions .digital-binder-primary {
+  border-color: transparent;
+  color: #fff;
+}
+
+.digital-binder-page .digital-binder-overlay {
+  background: rgba(0, 0, 0, .76);
+}
+
+.digital-binder-page .digital-binder-owner-jacket {
+  border-color: rgba(255, 255, 255, .3);
+  background: #18181b;
+}
+
+.digital-binder-page .digital-binder-finished-card,
+.digital-binder-page .digital-binder-viewer-card,
+.digital-binder-page .digital-binder-viewer-face {
+  border-color: rgba(255, 255, 255, .2);
+  background: #18181b;
+}
+
+.digital-binder-page .digital-binder-finished-label,
+.digital-binder-page .digital-binder-photo-slot > strong,
+.digital-binder-page .digital-binder-limit-body,
+.digital-binder-page .digital-binder-wizard-step.is-done {
+  color: #e4e4e7;
+}
+
+.digital-binder-page .digital-binder-wizard-step,
+.digital-binder-page .digital-binder-photo-empty,
+.digital-binder-page .digital-binder-library-open small,
+.digital-binder-page .digital-binder-owner-user,
+.digital-binder-page .digital-binder-owner-note,
+.digital-binder-page .digital-binder-helper,
+.digital-binder-page .digital-binder-intro,
+.digital-binder-page .digital-binder-status,
+.digital-binder-page .digital-binder-grid-heading span,
+.digital-binder-page .digital-binder-pager,
+.digital-binder-page .digital-binder-finished-hint,
+.digital-binder-page .digital-binder-wizard-hint,
+.digital-binder-page .digital-binder-wizard-mode span,
+.digital-binder-page .digital-binder-listing-search-label {
+  color: #a1a1aa;
+}
+
+.digital-binder-page .digital-binder-quota-lock {
+  background: rgba(0, 0, 0, .76);
+}
