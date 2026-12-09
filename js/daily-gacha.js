@@ -8,7 +8,7 @@
     "好きな気持ちがパワーになる日。素敵な出会いがありますように。",
     "今日は直感が冴える日。ピンときたカードを大切に！"
   ];
-  const REVEAL_FX_CONFIG = Object.freeze({
+  const GACHA_FX_CONFIG = Object.freeze({
     swipeThreshold: 0.985,
     resistanceRarities: ["SR", "SSR", "UR"],
     resistanceAttempts: 1,
@@ -16,7 +16,7 @@
     minimumSwipe: 8,
     timing: {
       N: 520, R: 700, SR: 1150, SSR: 1450, UR: 1800,
-      cutIn: 880, tear: 550, resistance: 620, float: 3200, heartbeat: 750, holo: 2500
+      cutIn: 880, tear: 550, resistance: 620, float: 3200, heartbeat: 750, holo: 2500, replay: 720
     },
     palette: {
       N: { accent: "#f4fbff", glow: "rgba(255,255,255,.55)", strength: 0.3 },
@@ -150,8 +150,6 @@
         .dg-pack-copy{position:absolute;left:0;right:0;top:98px;text-align:center;color:#8e728b;font-size:9px;font-weight:800;letter-spacing:.22em}
         .dg-pack-mark{position:absolute;left:50%;top:128px;width:66px;height:66px;display:grid;place-items:center;transform:translateX(-50%);border:1px solid #fff;border-radius:50%;background:linear-gradient(145deg,#fff8,#e8d2eb);box-shadow:0 0 22px #fff;font-size:30px}
         .dg-pack-bottom{position:absolute;left:0;right:0;bottom:15px;text-align:center;color:#876d83;font-size:8px;letter-spacing:.12em}
-        .dg-tear{position:absolute;left:50%;top:11px;z-index:2;transform:translateX(-50%);width:100%;padding:0 5px;text-align:center}
-        .dg-tear button{border:1px dashed #a16d91;border-radius:999px;background:#ffffffd9;padding:8px 10px;color:#694860;font-size:10px;font-weight:900;touch-action:pan-y}
         .dg-pack.dg-tearing .dg-pack-top{transform:translate(78px,-50px) rotate(24deg);opacity:0}
         .dg-pack.dg-tearing{animation:dg-pack-shake .35s ease-in-out 2}
         .dg-error{min-height:1.2em;margin-top:8px;color:#be3156;font-size:11px;font-weight:700;text-align:center}
@@ -236,6 +234,7 @@
         @keyframes dg-stars{to{background-position:0 100px,0 -100px,0 120px}}
         @media(prefers-reduced-motion:reduce){.dg-pack:before,.dg-card-face:after{animation:none}.dg-card,.dg-pack.dg-tearing,.dg-flash,.dg-confetti i,.dg-cutscene,.dg-pack[data-tease="UR"]{animation-duration:.01ms!important}}
         .dg-pack-stage{min-height:420px;isolation:isolate;background:radial-gradient(ellipse at 50% 78%,#c47cae55,transparent 58%),linear-gradient(145deg,#191526,#39314c 55%,#191526)}
+        .dg-pack-stage.dg-opening{overflow:visible;z-index:6}
         .dg-dialog{z-index:2}
         .dg-fx-canvas{position:absolute;inset:0;z-index:5;width:100%;height:100%;pointer-events:none}
         .dg-pack{width:min(72vw,258px);height:340px;border:1px solid #fff9;border-radius:12px;background:linear-gradient(115deg,#858896 0%,#f7f5f2 8%,#9ea2ad 15%,#fefaff 28%,#858894 37%,#f2dce9 50%,#888b99 65%,#f7f5f3 76%,#737683 89%,#e6e7eb 100%);box-shadow:0 24px 55px #080611a8,inset 0 0 28px #ffffffbb;transform:rotate(-1.5deg);animation:dg-float var(--dg-float-duration,3.2s) ease-in-out infinite;--pointer-x:50%;--pointer-y:45%;--tear-progress:0}
@@ -248,13 +247,16 @@
         .dg-pack-copy{top:137px;color:#62586b;text-shadow:0 1px 3px #fff}
         .dg-pack-mark{top:171px;background:radial-gradient(circle,#fff,#e7bedc 70%,#aaa8c4);box-shadow:0 0 30px #fff9}
         .dg-pack-bottom{bottom:40px;color:#514b5c;text-shadow:0 1px 3px #fff}
-        .dg-tear{top:20px;left:50%;width:92%;transform:translateX(-50%);z-index:4}
-        .dg-tear-track{height:46px;width:100%;position:relative;touch-action:none;user-select:none;border:1px dashed #fff;border-radius:999px;background:#2823319c;box-shadow:0 0 22px var(--dg-glow,rgba(255,255,255,.55));overflow:hidden}
-        .dg-tear-track:before{content:"";position:absolute;left:0;top:50%;height:2px;width:100%;transform:translateY(-50%);background:repeating-linear-gradient(90deg,#fff 0 5px,transparent 5px 9px);opacity:.85}
-        .dg-tear-strip{position:absolute;left:0;top:50%;width:36px;height:36px;transform:translate(-50%,-50%);border:1px solid #fff;border-radius:50%;background:radial-gradient(circle at 35% 30%,#fff,#b8b8c5 45%,#6b6877);box-shadow:0 0 18px #fff;transition:left .08s linear}
+        .dg-tear-track{position:absolute;left:5%;top:14px;z-index:6;width:90%;height:38px;touch-action:none;user-select:none;border:0;border-radius:999px;background:transparent;overflow:visible;cursor:grab}
+        .dg-tear-track:before{content:"";position:absolute;left:0;top:50%;height:2px;width:100%;transform:translateY(-50%);background:repeating-linear-gradient(90deg,#fff 0 5px,transparent 5px 9px);opacity:.92}
+        .dg-tear-strip{position:absolute;left:0;top:50%;width:36px;height:36px;transform:translate(-50%,-50%);border:1px solid #fff;border-radius:50%;background:radial-gradient(circle at 35% 30%,#fff,#b8b8c5 45%,#6b6877);box-shadow:0 0 18px #fff;transition:left .08s linear;pointer-events:none}
+        .dg-pack-tear-flap{position:absolute;left:0;top:0;width:0;height:100%;opacity:.94;background:linear-gradient(110deg,#fff,#a8aab4 24%,#fff 48%,#777b89 68%,#f7f5f2);clip-path:polygon(0 0,100% 0,100% 72%,96% 100%,92% 72%,88% 100%,84% 72%,80% 100%,76% 72%,72% 100%,68% 72%,64% 100%,60% 72%,56% 100%,52% 72%,48% 100%,44% 72%,40% 100%,36% 72%,32% 100%,28% 72%,24% 100%,20% 72%,16% 100%,12% 72%,8% 100%,4% 72%,0 100%);transform-origin:right center;transition:width .06s linear,transform .06s linear}
+        .dg-tear-controls{position:absolute;left:10px;right:10px;bottom:8px;z-index:8;display:flex;align-items:center;justify-content:center;gap:6px;flex-wrap:wrap}
+        .dg-tear-controls .dg-tear-label{width:100%;margin:0;text-align:center}
+        .dg-tear-controls button{border:1px solid #ffffff85;border-radius:999px;background:#231d30d9;padding:7px 10px;color:#fff;font-size:10px;font-weight:900;touch-action:manipulation}
         .dg-tear-label{display:block;color:#fff;text-shadow:0 1px 5px #150f24;font-size:10px;font-weight:900;margin-top:8px}
         .dg-pack.dg-pressed{transform:rotate(-1.5deg) scale(.975);filter:brightness(.92)}
-        .dg-pack.dg-tearing .dg-pack-top{transform:translate3d(22px,-130px,50px) rotate(34deg);opacity:0}
+        .dg-pack.dg-tearing .dg-pack-top{transform:translate3d(110vw,-150px,80px) rotate(190deg);opacity:0}
         .dg-pack.dg-tearing{animation:dg-pack-rip var(--dg-tear-duration,.55s) cubic-bezier(.15,.7,.2,1) both}
         .dg-pack.dg-resisting{animation:dg-resist .65s ease-in-out}
         .dg-pack-stage.dg-reveal-ssr,.dg-pack-stage.dg-reveal-ur{--dg-accent:#ffe17a}
@@ -275,7 +277,8 @@
         .dg-sound-toggle,.dg-replay{position:relative;z-index:8;width:100%;margin-top:10px;border:1px solid #ffffff73;border-radius:999px;background:#ffffff16;padding:10px 12px;color:#fff;font-size:11px;font-weight:800}
         .dg-replay{background:linear-gradient(100deg,#9b5bcc,#e75b9c);border:0}
         .dg-result-total+.dg-local-only-note{margin:4px 0;color:#d9cbe1;font-size:10px;text-align:center}
-        .dg-result-scene.dg-replay .dg-card{animation:dg-card-reveal .72s cubic-bezier(.15,.8,.2,1) both,dg-card-flight .72s ease-out}
+        .dg-replay-pack{position:absolute;left:50%;top:50%;z-index:6;width:100px;height:138px;border:1px solid #fff;border-radius:9px;background:linear-gradient(115deg,#858896,#f7f5f2 22%,#9ea2ad 40%,#fff 58%,#8d909d);box-shadow:0 14px 32px #0009;display:grid;place-items:center;color:#463b4d;font-size:12px;font-weight:1000;transform:translate(-50%,140%) rotate(-12deg);animation:dg-pack-in var(--dg-replay-duration,720ms) cubic-bezier(.12,.78,.2,1) both}
+        .dg-replay-pack:before{content:"";position:absolute;inset:0 0 auto;height:22%;border-bottom:2px dashed #fff;background:linear-gradient(100deg,#707482,#fff 35%,#9b9eaa 62%,#fff);clip-path:polygon(0 0,100% 0,100% 75%,90% 100%,80% 75%,70% 100%,60% 75%,50% 100%,40% 75%,30% 100%,20% 75%,10% 100%,0 75%)}
         .dg-modal.dg-suspense .dg-dialog{animation:dg-heartbeat var(--dg-heartbeat-duration,.75s) ease-in-out 2}
         .dg-modal.dg-suspense:before{content:"";position:absolute;inset:0;background:#05040bcc;pointer-events:none;animation:dg-dim .7s ease-out both}
         .dg-cutscene{background:radial-gradient(circle,var(--dg-accent,#fff) 0,transparent 72%);animation-duration:var(--dg-cutin-duration,.72s)}
@@ -286,11 +289,12 @@
         @keyframes dg-pack-rip{to{transform:rotate(2deg) scale(.98)}}
         @keyframes dg-resist{25%{transform:translateX(-7px) rotate(-4deg)}70%{transform:translateX(5px) rotate(3deg)}}
         @keyframes dg-card-flight{40%{transform:translateY(-42px) rotateY(540deg) scale(1.05)}100%{transform:translateY(0) rotateY(720deg) scale(1)}}
+        @keyframes dg-pack-in{0%{opacity:0;transform:translate(-50%,140%) rotate(-12deg) scale(.65)}45%{opacity:1;transform:translate(-50%,-60%) rotate(5deg) scale(1.08)}75%{opacity:1;transform:translate(-50%,-50%) rotate(-2deg) scale(1)}100%{opacity:0;transform:translate(-50%,-60%) rotateY(180deg) scale(.88)}}
         @keyframes dg-ultra-card{from{transform:translateY(50px) rotateY(540deg) scale(.78);opacity:0}to{transform:translateY(0) rotateY(900deg) scale(1);opacity:1}}
         @keyframes dg-banner-in{from{opacity:0;transform:translateY(15px) scale(.8)}to{opacity:1;transform:translateY(0) scale(1)}}
         @keyframes dg-heartbeat{20%{transform:scale(1.015)}40%{transform:scale(.99)}60%{transform:scale(1.025)}}
         @keyframes dg-dim{to{opacity:.82}}
-        @media(prefers-reduced-motion:reduce){.dg-pack,.dg-pack:before,.dg-card,.dg-card-face:after,.dg-confetti i,.dg-cutscene,.dg-modal.dg-suspense:before{animation-duration:.01ms!important;transition-duration:.01ms!important}.dg-modal.dg-screen-shake,.dg-modal.dg-suspense{animation:none!important}}
+        @media(prefers-reduced-motion:reduce){.dg-pack,.dg-pack:before,.dg-card,.dg-card-face:after,.dg-confetti i,.dg-cutscene,.dg-replay-pack,.dg-modal.dg-suspense:before{animation-duration:.01ms!important;transition-duration:.01ms!important}.dg-modal.dg-screen-shake,.dg-modal.dg-suspense{animation:none!important}}
       `;
       document.head.appendChild(style);
     }
@@ -382,7 +386,7 @@
       modal.addEventListener("pointermove", (event) => {
         if (pointerStartX) {
         moveTearGesture(event);
-        if (tearProgress >= REVEAL_FX_CONFIG.swipeThreshold && !tearCompleting && !resistanceCooling) {
+        if (tearProgress >= GACHA_FX_CONFIG.swipeThreshold && !tearCompleting && !resistanceCooling) {
           pointerStartX = null;
           modal.querySelector(".dg-pack")?.classList.remove("dg-pressed");
           completeTear(false);
@@ -394,12 +398,12 @@
         modal.querySelector(".dg-pack")?.classList.remove("dg-pressed");
         if (pointerStartX == null) return;
         if (pointerStartX.pointerId !== event.pointerId) return;
-        const reachedEnd = tearProgress >= REVEAL_FX_CONFIG.swipeThreshold;
+        const reachedEnd = tearProgress >= GACHA_FX_CONFIG.swipeThreshold;
         pointerStartX = null;
         if (reachedEnd) completeTear(false);
       });
       modal.addEventListener("pointercancel", () => {
-      if (pointerStartX != null && tearProgress >= REVEAL_FX_CONFIG.swipeThreshold) {
+      if (pointerStartX != null && tearProgress >= GACHA_FX_CONFIG.swipeThreshold) {
         pointerStartX = null;
         modal.querySelector(".dg-pack")?.classList.remove("dg-pressed");
         completeTear(false);
@@ -491,7 +495,7 @@
       group: "MYBIAS",
       imageUrl: ""
     };
-    const promoted = picked.promotedFrom && Math.random() < REVEAL_FX_CONFIG.promotionChance;
+    const promoted = picked.promotedFrom && Math.random() < GACHA_FX_CONFIG.promotionChance;
     return {
       today: currentDate(),
       claimed: false,
@@ -709,8 +713,8 @@
 
   function renderPack() {
     const rarity = previewRarity || state?.pendingRarity || "N";
-    const palette = REVEAL_FX_CONFIG.palette[rarity] || REVEAL_FX_CONFIG.palette.N;
-    return `<div class="dg-pack-stage" data-rarity="${rarity}" style="--dg-accent:${palette.accent};--dg-glow:${palette.glow};--dg-fx-strength:${palette.strength};--dg-reveal-duration:${REVEAL_FX_CONFIG.timing[rarity]}ms;--dg-tear-duration:${REVEAL_FX_CONFIG.timing.tear}ms;--dg-float-duration:${REVEAL_FX_CONFIG.timing.float}ms;--dg-cutin-duration:${REVEAL_FX_CONFIG.timing.cutIn}ms;--dg-heartbeat-duration:${REVEAL_FX_CONFIG.timing.heartbeat}ms;--dg-card-duration:${REVEAL_FX_CONFIG.timing[rarity]}ms;--dg-holo-duration:${REVEAL_FX_CONFIG.timing.holo}ms"><canvas class="dg-fx-canvas" aria-hidden="true"></canvas><div class="dg-pack"><div class="dg-pack-top"></div><div class="dg-pack-logo">MyBias</div><div class="dg-pack-copy">DAILY PACK</div><div class="dg-pack-mark">✦</div><div class="dg-pack-bottom">COLLECTOR'S CHECK-IN</div><div class="dg-pack-bottom-seal"></div></div><div class="dg-tear"><div class="dg-tear-track" data-dg-tear-track role="slider" aria-label="パックを左から右になぞって開封" aria-valuemin="0" aria-valuemax="100"><span class="dg-tear-strip"></span></div><span class="dg-tear-label" data-dg-tear-label>← 左から右へなぞって開封 →</span><button type="button" data-dg-action="reveal">タップで開封</button><button type="button" class="dg-sound-toggle" data-dg-action="mute" aria-pressed="${audioMuted}">${audioMuted ? "🔇 効果音 OFF" : "🔊 効果音 ON"}</button></div></div>`;
+    const palette = GACHA_FX_CONFIG.palette[rarity] || GACHA_FX_CONFIG.palette.N;
+    return `<div class="dg-pack-stage" data-rarity="${rarity}" style="--dg-accent:${palette.accent};--dg-glow:${palette.glow};--dg-fx-strength:${palette.strength};--dg-reveal-duration:${GACHA_FX_CONFIG.timing[rarity]}ms;--dg-tear-duration:${GACHA_FX_CONFIG.timing.tear}ms;--dg-float-duration:${GACHA_FX_CONFIG.timing.float}ms;--dg-cutin-duration:${GACHA_FX_CONFIG.timing.cutIn}ms;--dg-heartbeat-duration:${GACHA_FX_CONFIG.timing.heartbeat}ms;--dg-card-duration:${GACHA_FX_CONFIG.timing[rarity]}ms;--dg-holo-duration:${GACHA_FX_CONFIG.timing.holo}ms;--dg-replay-duration:${GACHA_FX_CONFIG.timing.replay}ms"><canvas class="dg-fx-canvas" aria-hidden="true"></canvas><div class="dg-pack"><div class="dg-pack-top"><span class="dg-pack-tear-flap"></span></div><div class="dg-pack-logo">MyBias</div><div class="dg-pack-copy">DAILY PACK</div><div class="dg-pack-mark">✦</div><div class="dg-pack-bottom">COLLECTOR'S CHECK-IN</div><div class="dg-pack-bottom-seal"></div><div class="dg-tear-track" data-dg-tear-track role="slider" tabindex="0" aria-label="パックを左から右になぞって開封" aria-valuemin="0" aria-valuemax="100"><span class="dg-tear-strip"></span></div></div><div class="dg-tear-controls"><span class="dg-tear-label" data-dg-tear-label>← 左から右へなぞって開封 →</span><button type="button" data-dg-action="reveal">タップで開封</button><button type="button" class="dg-sound-toggle" data-dg-action="mute" aria-pressed="${audioMuted}">${audioMuted ? "🔇 効果音 OFF" : "🔊 効果音 ON"}</button></div></div>`;
   }
 
   function safeImageUrl(value) {
@@ -748,9 +752,10 @@
     strip.style.left = `${tearProgress * track.clientWidth}px`;
     track.setAttribute("aria-valuenow", String(Math.round(tearProgress * 100)));
     pack?.style.setProperty("--tear-progress", String(tearProgress));
-    const topSeal = pack?.querySelector(".dg-pack-top");
-    if (topSeal && !pack.classList.contains("dg-tearing")) {
-      topSeal.style.transform = `translate3d(${tearProgress * 16}px,${tearProgress * -12}px,0) rotate(${tearProgress * 10}deg)`;
+    const flap = pack?.querySelector(".dg-pack-tear-flap");
+    if (flap && !pack.classList.contains("dg-tearing")) {
+      flap.style.width = `${tearProgress * 100}%`;
+      flap.style.transform = `translate3d(0,${tearProgress * -12}px,0) rotate(${tearProgress * 5}deg)`;
     }
   }
 
@@ -809,7 +814,7 @@
     for (const particle of fxParticles) {
       particle.x += particle.vx;
       particle.y += particle.vy;
-      particle.vy += REVEAL_FX_CONFIG.particles.gravity;
+      particle.vy += GACHA_FX_CONFIG.particles.gravity;
       particle.rotation += particle.spin;
       particle.life -= 1;
       fxContext.save();
@@ -830,7 +835,7 @@
     prepareFxCanvas();
     const rect = fxCanvas.getBoundingClientRect();
     for (let index = 0; index < count; index += 1) {
-      if (fxParticles.length >= REVEAL_FX_CONFIG.particles.max) fxParticles.shift();
+      if (fxParticles.length >= GACHA_FX_CONFIG.particles.max) fxParticles.shift();
       const angle = Math.random() * Math.PI * 2;
       const speed = (0.8 + Math.random() * 2.8) * intensity;
       const life = 24 + Math.round(Math.random() * 34);
@@ -855,18 +860,18 @@
     prepareFxCanvas();
     if (!fxCanvas) return;
     const rect = fxCanvas.getBoundingClientRect();
-    const palette = REVEAL_FX_CONFIG.palette[rarity] || REVEAL_FX_CONFIG.palette.N;
+    const palette = GACHA_FX_CONFIG.palette[rarity] || GACHA_FX_CONFIG.palette.N;
     const colors = rarity === "UR"
       ? ["#ff5db4", "#ffe46a", "#75f5e8", "#8d7aff", "#ffffff"]
       : rarity === "SSR"
         ? ["#ffcc42", "#fff4b1", "#ffffff", "#ff8c35"]
         : [palette.accent, "#ffffff", "#f7d8ff"];
     const reducedMotion = window.matchMedia && window.matchMedia("(prefers-reduced-motion: reduce)").matches;
-    const count = rarity === "UR" ? REVEAL_FX_CONFIG.particles.max
-      : rarity === "SSR" ? Math.round(REVEAL_FX_CONFIG.particles.max * 0.78)
-        : rarity === "SR" ? Math.round(REVEAL_FX_CONFIG.particles.max * 0.5)
-          : rarity === "R" ? REVEAL_FX_CONFIG.particles.burstCount
-            : Math.round(REVEAL_FX_CONFIG.particles.burstCount * 0.45);
+    const count = rarity === "UR" ? GACHA_FX_CONFIG.particles.max
+      : rarity === "SSR" ? Math.round(GACHA_FX_CONFIG.particles.max * 0.78)
+        : rarity === "SR" ? Math.round(GACHA_FX_CONFIG.particles.max * 0.5)
+          : rarity === "R" ? GACHA_FX_CONFIG.particles.burstCount
+            : Math.round(GACHA_FX_CONFIG.particles.burstCount * 0.45);
     emitParticles(rect.width / 2, rect.height * 0.42, reducedMotion ? Math.min(18, count) : count,
       colors, reducedMotion ? 0.2 : palette.strength + 0.3);
   }
@@ -910,14 +915,14 @@
         x: rect.left - canvasRect.left,
         y: rect.top + rect.height / 2 - canvasRect.top,
         progress: tearProgress * rect.width,
-        color: (REVEAL_FX_CONFIG.palette[previewRarity] || REVEAL_FX_CONFIG.palette.N).accent
+        color: (GACHA_FX_CONFIG.palette[previewRarity] || GACHA_FX_CONFIG.palette.N).accent
       };
       const reducedMotion = window.matchMedia && window.matchMedia("(prefers-reduced-motion: reduce)").matches;
       emitParticles(event.clientX - canvasRect.left, event.clientY - canvasRect.top,
-        reducedMotion ? 1 : Math.min(8, REVEAL_FX_CONFIG.particles.dragCount + Math.round(speed * 24)),
+        reducedMotion ? 1 : Math.min(8, GACHA_FX_CONFIG.particles.dragCount + Math.round(speed * 24)),
         ["#ffffff", "#d9dce6", "#a9afbd"], reducedMotion ? 0.25 : 0.8 + speed);
     }
-    if (Math.abs(delta) >= REVEAL_FX_CONFIG.minimumSwipe) applyRarityTeaser(previewRarity, false);
+    if (Math.abs(delta) >= GACHA_FX_CONFIG.minimumSwipe) applyRarityTeaser(previewRarity, false);
   }
 
   function toggleMute(button) {
@@ -973,12 +978,12 @@
     const now = performance.now();
     if (now - lastTearSoundAt < 32 || audioMuted) return;
     lastTearSoundAt = now;
-    const frequency = REVEAL_FX_CONFIG.audio.tearBaseHz + Math.min(220, speed * REVEAL_FX_CONFIG.audio.tearHzPerSpeed);
+    const frequency = GACHA_FX_CONFIG.audio.tearBaseHz + Math.min(220, speed * GACHA_FX_CONFIG.audio.tearHzPerSpeed);
     playTone(frequency, 0.09, "sawtooth", Math.min(0.055, 0.015 + speed * 0.035));
   }
 
   function playHeartbeat() {
-    const frequency = REVEAL_FX_CONFIG.audio.heartbeatHz;
+    const frequency = GACHA_FX_CONFIG.audio.heartbeatHz;
     playTone(frequency, 0.18, "sine", 0.06);
     playTone(frequency * 0.94, 0.2, "sine", 0.052, 0.28);
   }
@@ -991,8 +996,8 @@
     if (opening || tearCompleting || resistanceCooling || state?.claimed) return;
     if (fromTap) playTearSound(0.8);
     const rarity = previewRarity || state?.pendingRarity || "N";
-    if (!fromTap && REVEAL_FX_CONFIG.resistanceRarities.includes(rarity)
-      && tearResistanceUsed < 1) {
+    if (!fromTap && GACHA_FX_CONFIG.resistanceRarities.includes(rarity)
+      && tearResistanceUsed < GACHA_FX_CONFIG.resistanceAttempts) {
       tearResistanceUsed += 1;
       resistanceCooling = true;
       tearCompleting = true;
@@ -1000,7 +1005,7 @@
       const label = document.querySelector("#daily-gacha-modal [data-dg-tear-label]");
       pack?.classList.add("dg-resisting");
       if (label) label.textContent = "✨ 抵抗している…もう一度なぞって！";
-      triggerVibration(REVEAL_FX_CONFIG.vibration.resistance);
+      triggerVibration(GACHA_FX_CONFIG.vibration.resistance);
       playHeartbeat();
       window.setTimeout(() => {
         pack?.classList.remove("dg-resisting", "dg-pressed");
@@ -1011,19 +1016,20 @@
         syncTearProgress();
         if (label) label.textContent = "← もう一度、左から右へなぞって開封 →";
         if (fxCanvas) requestFxFrame();
-      }, REVEAL_FX_CONFIG.timing.resistance);
+      }, GACHA_FX_CONFIG.timing.resistance);
       return;
     }
     const pack = document.querySelector("#daily-gacha-modal .dg-pack");
     pack?.querySelector(".dg-pack-top")?.style.removeProperty("transform");
     pack?.classList.add("dg-tearing");
+    pack?.closest(".dg-pack-stage")?.classList.add("dg-opening");
     tearCompleting = true;
     const reducedMotion = window.matchMedia && window.matchMedia("(prefers-reduced-motion: reduce)").matches;
     if (!reducedMotion) {
       window.setTimeout(() => {
         tearCompleting = false;
         revealPack();
-      }, REVEAL_FX_CONFIG.timing.tear);
+      }, GACHA_FX_CONFIG.timing.tear);
     } else {
       tearCompleting = false;
       revealPack();
@@ -1034,13 +1040,26 @@
     const scene = document.querySelector("#daily-gacha-modal .dg-result-scene");
     const card = scene?.querySelector(".dg-card");
     if (!scene || !card || !state?.claimed) return;
-    scene.classList.remove("dg-replay");
-    card.style.animation = "none";
-    void card.offsetWidth;
-    card.style.animation = "";
-    scene.classList.add("dg-replay");
-    emitResultBurst(state.todayRarity || "N");
+    const replayButton = document.querySelector("#daily-gacha-modal [data-dg-action='replay']");
+    if (replayButton?.disabled) return;
+    if (replayButton) replayButton.disabled = true;
+    scene.querySelector(".dg-replay-pack")?.remove();
+    const pack = document.createElement("div");
+    pack.className = "dg-replay-pack";
+    pack.setAttribute("aria-hidden", "true");
+    pack.textContent = "MyBias";
+    scene.appendChild(pack);
     playTone(440, 0.12, "triangle", 0.03);
+    const reducedMotion = window.matchMedia && window.matchMedia("(prefers-reduced-motion: reduce)").matches;
+    window.setTimeout(() => {
+      if (!scene.isConnected) return;
+      pack.remove();
+      card.style.animation = "none";
+      void card.offsetWidth;
+      card.style.animation = "";
+      emitResultBurst(state?.todayRarity || "N");
+      if (replayButton) replayButton.disabled = false;
+    }, reducedMotion ? 120 : GACHA_FX_CONFIG.timing.replay);
   }
 
   function applyRarityTeaser(rarity, vibrate = true) {
@@ -1053,7 +1072,7 @@
       stage?.classList.add(`dg-tease-${rarity}`);
       if (previewPromoted) pack.classList.add("dg-promotion-tease");
     }
-    if (vibrate && rarity === "UR") triggerVibration(REVEAL_FX_CONFIG.vibration.teaser);
+    if (vibrate && rarity === "UR") triggerVibration(GACHA_FX_CONFIG.vibration.teaser);
   }
 
   function triggerVibration(pattern) {
@@ -1070,18 +1089,18 @@
     const modal = document.getElementById("daily-gacha-modal");
     const stage = modal?.querySelector(".dg-pack-stage");
     if (!modal || modal.hidden || !stage) return;
-    const palette = REVEAL_FX_CONFIG.palette[rarity] || REVEAL_FX_CONFIG.palette.N;
+    const palette = GACHA_FX_CONFIG.palette[rarity] || GACHA_FX_CONFIG.palette.N;
     const reducedMotion = window.matchMedia && window.matchMedia("(prefers-reduced-motion: reduce)").matches;
     stage.style.setProperty("--dg-accent", palette.accent);
     stage.style.setProperty("--dg-glow", palette.glow);
-    modal.style.setProperty("--dg-heartbeat-duration", `${REVEAL_FX_CONFIG.timing.heartbeat}ms`);
+    modal.style.setProperty("--dg-heartbeat-duration", `${GACHA_FX_CONFIG.timing.heartbeat}ms`);
     stage.classList.add(`dg-reveal-${rarity.toLowerCase()}`);
     if (["SSR", "UR"].includes(rarity)) {
       modal.classList.add("dg-suspense");
       if (!reducedMotion) modal.classList.add("dg-screen-shake");
       playHeartbeat();
     }
-    const vibration = REVEAL_FX_CONFIG.vibration[rarity];
+    const vibration = GACHA_FX_CONFIG.vibration[rarity];
     if (vibration) triggerVibration(vibration);
     playTone(rarity === "UR" ? 880 : rarity === "SSR" ? 740 : rarity === "SR" ? 590 : rarity === "R" ? 500 : 420,
       0.3, rarity === "N" ? "sine" : "triangle", 0.045);
@@ -1090,17 +1109,17 @@
       const cutscene = document.createElement("div");
       cutscene.className = `dg-cutscene dg-cutscene-${rarity}${result.todayPromoted ? " dg-cutscene-promoted" : ""}`;
       cutscene.style.setProperty("--dg-accent", palette.accent);
-      cutscene.style.setProperty("--dg-cutin-duration", `${REVEAL_FX_CONFIG.timing.cutIn}ms`);
+      cutscene.style.setProperty("--dg-cutin-duration", `${GACHA_FX_CONFIG.timing.cutIn}ms`);
       const label = result.todayPromoted
         ? `🌈 昇格！！<br>${rarity === "UR" ? "👑 ULTRA RARE 👑" : "✨ SSR 確定 ✨"}`
         : rarity === "UR" ? "👑 ULTRA RARE 👑" : "✨ SSR 確定 ✨";
       cutscene.innerHTML = `<span class="dg-cutscene-label">${label}</span>`;
       modal.appendChild(cutscene);
-      await new Promise((resolve) => setTimeout(resolve, reducedMotion ? 120 : REVEAL_FX_CONFIG.timing.cutIn + (rarity === "UR" ? 360 : 0)));
+      await new Promise((resolve) => setTimeout(resolve, reducedMotion ? 120 : GACHA_FX_CONFIG.timing.cutIn + (rarity === "UR" ? 360 : 0)));
       cutscene.remove();
     }
     if (rarity === "UR") playFanfare();
-    const duration = reducedMotion ? 120 : REVEAL_FX_CONFIG.timing[rarity];
+    const duration = reducedMotion ? 120 : GACHA_FX_CONFIG.timing[rarity];
     await new Promise((resolve) => setTimeout(resolve, duration));
     modal.classList.remove("dg-screen-shake", "dg-suspense");
   }
@@ -1108,7 +1127,7 @@
   function renderResult() {
     const card = state.todayCard || {};
     const rarity = ["N", "R", "SR", "SSR", "UR"].includes(state.todayRarity) ? state.todayRarity : "N";
-    const palette = REVEAL_FX_CONFIG.palette[rarity] || REVEAL_FX_CONFIG.palette.N;
+    const palette = GACHA_FX_CONFIG.palette[rarity] || GACHA_FX_CONFIG.palette.N;
     const imageUrl = cardImageUrl(card) || safeImageUrl(state.cardFallbackImageUrl) || fallbackPhotoForCard(card);
     const cardName = String(card.name || "本日のコレクションカード");
     const meta = [card.group, card.albumName, card.member].filter(Boolean).join(" ・ ");
@@ -1128,7 +1147,7 @@
     const photo = imageUrl
       ? `<img class="dg-card-image" src="${escapeHtml(imageUrl)}" alt="" decoding="async">`
       : `<div class="dg-card-image-backdrop"></div>`;
-    return `<div class="dg-result-scene" data-rarity="${rarity}" style="--dg-accent:${palette.accent};--dg-glow:${palette.glow};--dg-fx-strength:${palette.strength};--dg-reveal-duration:${REVEAL_FX_CONFIG.timing[rarity]}ms;--dg-tear-duration:${REVEAL_FX_CONFIG.timing.tear}ms;--dg-float-duration:${REVEAL_FX_CONFIG.timing.float}ms;--dg-cutin-duration:${REVEAL_FX_CONFIG.timing.cutIn}ms;--dg-heartbeat-duration:${REVEAL_FX_CONFIG.timing.heartbeat}ms;--dg-card-duration:${REVEAL_FX_CONFIG.timing[rarity]}ms;--dg-holo-duration:${REVEAL_FX_CONFIG.timing.holo}ms"><canvas class="dg-fx-canvas" aria-hidden="true"></canvas><article class="dg-card" data-rarity="${rarity}" data-dg-holo><div class="dg-card-face">${photo}<span class="dg-rarity">${rarity}</span><div class="dg-card-copy"><div class="dg-card-name">${escapeHtml(cardName)}</div>${meta ? `<div class="dg-card-meta">${escapeHtml(meta)}</div>` : ""}</div></div></article></div>${banner}<div class="dg-result-points">🎉 +${state.todayPoints.toLocaleString("ja-JP")} pt 獲得！</div><p class="dg-fortune">🔮 ${FORTUNES[Math.floor(Math.random() * FORTUNES.length)]}</p><button type="button" class="dg-replay" data-dg-action="replay">✨ もう一回演出を見る</button><button type="button" class="dg-sound-toggle" data-dg-action="mute" aria-pressed="${audioMuted}">${audioMuted ? "🔇 効果音 OFF" : "🔊 効果音 ON"}</button>${canWant ? `<button type="button" class="dg-want" data-dg-action="want" data-card-id="${escapeHtml(card.id)}">＋ 欲しい（求）リストに追加する</button>` : ""}<button type="button" class="dg-want" data-dg-action="close">閉じる</button>`;
+    return `<div class="dg-result-scene" data-rarity="${rarity}" style="--dg-accent:${palette.accent};--dg-glow:${palette.glow};--dg-fx-strength:${palette.strength};--dg-reveal-duration:${GACHA_FX_CONFIG.timing[rarity]}ms;--dg-tear-duration:${GACHA_FX_CONFIG.timing.tear}ms;--dg-float-duration:${GACHA_FX_CONFIG.timing.float}ms;--dg-cutin-duration:${GACHA_FX_CONFIG.timing.cutIn}ms;--dg-heartbeat-duration:${GACHA_FX_CONFIG.timing.heartbeat}ms;--dg-card-duration:${GACHA_FX_CONFIG.timing[rarity]}ms;--dg-holo-duration:${GACHA_FX_CONFIG.timing.holo}ms"><canvas class="dg-fx-canvas" aria-hidden="true"></canvas><article class="dg-card" data-rarity="${rarity}" data-dg-holo><div class="dg-card-face">${photo}<span class="dg-rarity">${rarity}</span><div class="dg-card-copy"><div class="dg-card-name">${escapeHtml(cardName)}</div>${meta ? `<div class="dg-card-meta">${escapeHtml(meta)}</div>` : ""}</div></div></article></div>${banner}<div class="dg-result-points">🎉 +${state.todayPoints.toLocaleString("ja-JP")} pt 獲得！</div><p class="dg-fortune">🔮 ${FORTUNES[Math.floor(Math.random() * FORTUNES.length)]}</p><button type="button" class="dg-replay" data-dg-action="replay">✨ もう一回演出を見る</button><button type="button" class="dg-sound-toggle" data-dg-action="mute" aria-pressed="${audioMuted}">${audioMuted ? "🔇 効果音 OFF" : "🔊 効果音 ON"}</button>${canWant ? `<button type="button" class="dg-want" data-dg-action="want" data-card-id="${escapeHtml(card.id)}">＋ 欲しい（求）リストに追加する</button>` : ""}<button type="button" class="dg-want" data-dg-action="close">閉じる</button>`;
   }
 
   function open() {
