@@ -913,7 +913,8 @@
     queueBadge(document.getElementById("detail-user"), detailUid(), false);
     const roomName = document.querySelector("#room-counterparty .font-semibold");
     queueBadge(roomName, tradeUid(), false);
-    const profileName = document.querySelector("#user-profile-body h3");
+    const profileName = document.getElementById("public-profile-x-badge")
+      || document.querySelector("#user-profile-body h3");
     const profileUid = window._profileTarget && window._profileTarget.id;
     queueBadge(profileName, profileUid || "", false);
   }

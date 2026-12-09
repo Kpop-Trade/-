@@ -13192,9 +13192,9 @@ window.renderHomeThemeSections = function(entries, cardHtmlById) {
                   </div>` : ""}
               </div>
             </div>
-            <h3 id="public-profile-name" class="public-profile-name">${isProfileEditing
+            <h3 id="public-profile-name" class="public-profile-name"><span class="public-profile-display-name">${isProfileEditing
               ? `<span class="public-profile-edit-field public-profile-edit-name-field"><input id="public-profile-edit-nickname" type="text" maxlength="30" autocomplete="nickname" aria-label="表示名" value="${escapeHtml(visibleProfileName || "")}" oninput="window.updatePublicProfileDraft('nickname', this.value)" class="public-profile-edit-name"><span class="public-profile-edit-counter-row">${editCounter("nickname", visibleProfileName, 30)}</span></span>`
-              : escapeHtml(profileName)}${badges ? `<span class="public-profile-achievement-badges">${badges}</span>` : ""}${collectorMilestoneMarkup ? `<span id="public-profile-upload-badges" class="public-profile-upload-badges">${collectorMilestoneMarkup}</span>` : ""}${window.XIntegration?.renderBadge?.({ uid: userId, userId }) || ""}</h3>
+              : escapeHtml(profileName)}</span><span id="public-profile-x-badge">${window.XIntegration?.renderBadge?.({ uid: userId, userId }) || ""}</span>${badges ? `<span class="public-profile-achievement-badges">${badges}</span>` : ""}${collectorMilestoneMarkup ? `<span id="public-profile-upload-badges" class="public-profile-upload-badges">${collectorMilestoneMarkup}</span>` : ""}</h3>
             <div class="mt-2 text-white">${window.publicProfileRatingMarkup(userId, reviews, reviewLoadError)}</div>
             ${isProfileEditing
               ? `<div class="public-profile-edit-handle"><span aria-hidden="true">@</span><input id="public-profile-edit-xId" type="text" maxlength="50" autocomplete="username" aria-label="XユーザーID" placeholder="username" value="${escapeHtml(xId)}" oninput="window.updatePublicProfileDraft('xId', this.value)"></div>`
