@@ -6486,6 +6486,8 @@ window.ILLIT_CARD_ALBUMS = ILLIT_CARD_ALBUMS;
     document.body.classList.toggle("home-tab", tab === "home");
       document.documentElement.classList.toggle("my-page-tab-active", tab === "mypage");
       document.body.classList.toggle("my-page-tab-active", tab === "mypage");
+    document.documentElement.classList.toggle("binder-screen-active", tab === "binder");
+    document.body.classList.toggle("binder-screen-active", tab === "binder");
       if (typeof window.updateTopStatusBarColor === "function") window.updateTopStatusBarColor();
       const scheduleTabWork = work => requestAnimationFrame(() => {
         if (currentPageTab === tab) work();
@@ -18277,8 +18279,13 @@ function getAiCardVectors() {
   }
   function updateTopStatusBarColor(force) {
     const isMyPage = window.currentPageTab === "mypage";
+    const isBinderScreen = ["binder", "collection", "mycards"].includes(window.currentPageTab) ||
+      isVisible("binder-hub-section") || isVisible("mycards-section") || isVisible("digital-binder-page");
+    const useBlackTheme = isMyPage || isBinderScreen;
     document.documentElement.classList.toggle("my-page-tab-active", isMyPage);
     document.body.classList.toggle("my-page-tab-active", isMyPage);
+    document.documentElement.classList.toggle("binder-screen-active", isBinderScreen);
+    document.body.classList.toggle("binder-screen-active", isBinderScreen);
     const scrollTop = Math.max(0, window.scrollY || document.documentElement.scrollTop || 0);
     const topColorValue = getComputedStyle(document.documentElement).getPropertyValue("--banner-top-color").trim() || STATUS_BAR_PINK;
     observedBannerTopColor = topColorValue;
@@ -18300,9 +18307,9 @@ function getAiCardVectors() {
       ? 1
       : (MAX_SCROLL > 0 ? Math.min(1, Math.max(0, scrollTop / MAX_SCROLL)) : 0);
     const colorHex = mixHex(BRAND_TOP, { r: 255, g: 255, b: 255 }, progress);
-    document.body.style.backgroundColor = isMyPage ? "#000000" : "#FFFFFF";
-    // Keep the installed PWA status chrome branded except while the profile is open.
-    const statusColor = isMyPage ? "#000000" : STATUS_BAR_PINK;
+    document.body.style.backgroundColor = useBlackTheme ? "#000000" : "#FFFFFF";
+    // Keep brand chrome on regular tabs; profile and binder surfaces use black.
+    const statusColor = useBlackTheme ? "#000000" : STATUS_BAR_PINK;
     if (!force && colorHex === lastColorHex) {
       applyPwaThemeColor(statusColor);
       return;

@@ -2647,6 +2647,8 @@ window.triggerHeartPop = function(button) {
       document.body.classList.toggle("home-tab", tab === "home");
       document.documentElement.classList.toggle("my-page-tab-active", tab === "mypage");
       document.body.classList.toggle("my-page-tab-active", tab === "mypage");
+      document.documentElement.classList.toggle("binder-screen-active", tab === "binder");
+      document.body.classList.toggle("binder-screen-active", tab === "binder");
       const scheduleTabWork = work => requestAnimationFrame(() => {
         if (currentPageTab === tab) work();
       });

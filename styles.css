@@ -647,6 +647,35 @@
       display: none !important;
       pointer-events: none !important;
     }
+    html.binder-screen-active,
+    body.binder-screen-active,
+    body.binder-screen-active #main-content,
+    body.binder-screen-active #binder-hub-section,
+    body.binder-screen-active #mycards-section,
+    body.binder-screen-active #digital-binder-page {
+      background-color: #000000 !important;
+    }
+    body.binder-screen-active #main-content {
+      box-sizing: border-box;
+      width: 100% !important;
+      max-width: none !important;
+      min-height: 100dvh;
+      margin: 0 !important;
+      padding: env(safe-area-inset-top, 0px) 0 calc(80px + env(safe-area-inset-bottom, 0px)) !important;
+    }
+    body.binder-screen-active #main-content > #binder-hub-section {
+      width: 100% !important;
+      margin: 0 !important;
+      padding-top: 0 !important;
+      border-radius: 0 !important;
+    }
+    body.binder-screen-active #digital-binder-page {
+      inset: 0 !important;
+      max-width: none !important;
+      min-height: 100dvh;
+      margin: 0 !important;
+      border-radius: 0 !important;
+    }
 
     /* iOS Safari: フォーカス時ズーム防止（16px未満だと拡大される） */
     input,
