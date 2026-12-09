@@ -446,17 +446,7 @@
     if (key) {
       const attr = node.getAttribute("data-i18n-attr");
       if (attr) node.setAttribute(attr, t(key));
-      else {
-        const textNodes = Array.from(node.childNodes).filter(
-          (child) => child.nodeType === Node.TEXT_NODE && child.nodeValue.trim()
-        );
-        if (textNodes.length === 1) {
-          const textNode = textNodes[0];
-          if (!TEXT_SOURCE.has(textNode)) TEXT_SOURCE.set(textNode, demoteToJapanese(textNode.nodeValue));
-          const translated = t(key);
-          if (textNode.nodeValue !== translated) textNode.nodeValue = translated;
-        }
-      }
+      else node.textContent = t(key);
     }
     const ph = node.getAttribute("data-i18n-placeholder");
     if (ph) node.setAttribute("placeholder", t(ph));
@@ -519,9 +509,7 @@
 
   function localizeDom(root) {
     const scope = root && root.querySelectorAll ? root : document;
-    const selector = "[data-i18n], [data-i18n-placeholder], [data-i18n-aria], [data-i18n-title]";
-    if (scope.nodeType === Node.ELEMENT_NODE && scope.matches(selector)) applyNode(scope);
-    scope.querySelectorAll(selector).forEach(applyNode);
+    scope.querySelectorAll("[data-i18n], [data-i18n-placeholder], [data-i18n-aria], [data-i18n-title]").forEach(applyNode);
     const walkerRoot = scope.body || (scope.nodeType === 1 ? scope : document.body);
     if (!walkerRoot || !walkerRoot.querySelectorAll) return;
     walkerRoot.querySelectorAll("input, textarea, button, a, label, option, span, p, h1, h2, h3, h4, li, div, th, td, dt, dd, strong, b, small, select").forEach(localizeAttributes);
@@ -785,31 +773,24 @@
   }, 2000);
 
   try {
-    const pendingRoots = new Set();
-    let localizationFrame = 0;
     const observer = new MutationObserver((mutations) => {
+      let touched = false;
       mutations.forEach((mutation) => {
         mutation.addedNodes.forEach((node) => {
           if (!(node instanceof Element)) return;
+          // script/style 等は絶対に触らない（インライン module の識別子破壊 → Unexpected identifier 't' 等）
           if (isNonUiElement(node)) return;
-          pendingRoots.add(node);
+          touched = true;
+          if (node.matches && node.matches("[data-i18n-ugc]")) ensureTranslateUi(node);
+          node.querySelectorAll && node.querySelectorAll("[data-i18n-ugc]").forEach(ensureTranslateUi);
+          node.querySelectorAll && node.querySelectorAll("[data-i18n], [data-i18n-placeholder], [data-i18n-aria], [data-i18n-title]").forEach(applyNode);
+          if (node.matches && node.matches("[data-i18n], [data-i18n-placeholder], [data-i18n-aria], [data-i18n-title]")) applyNode(node);
+          if (node.matches && node.matches("button, a, label, option, span, p, h1, h2, h3, h4, li")) localizeDom(node);
+          else localizeAttributes(node);
         });
       });
-      if (!pendingRoots.size || localizationFrame) return;
-      localizationFrame = requestAnimationFrame(() => {
-        localizationFrame = 0;
-        const queuedRoots = Array.from(pendingRoots);
-        pendingRoots.clear();
-        const roots = queuedRoots.filter((node) =>
-          !queuedRoots.some((other) => other !== node && other.contains(node))
-        );
-        roots.forEach((node) => {
-          if (!node.isConnected) return;
-          if (node.matches("[data-i18n-ugc]")) ensureTranslateUi(node);
-          node.querySelectorAll("[data-i18n-ugc]").forEach(ensureTranslateUi);
-          localizeDom(node);
-        });
-      });
+      // 追加ノードだけ処理済み。全DOM再走査は言語切替時のみ（起動時の負荷を避ける）
+      if (touched) patchRuntimeHelpers();
     });
     observer.observe(document.documentElement, { childList: true, subtree: true });
   } catch (_) {}
