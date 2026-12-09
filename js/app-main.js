@@ -1232,11 +1232,18 @@ function postsEmptyHtml(msg, hint, extraClass = "") {
     function subscribeSuspension() {
       if (unsubSusp) { unsubSusp(); unsubSusp = null; }
       if (!currentUser || isAdmin()) return;
-      unsubSusp = onSnapshot(doc(db, "suspensions", currentUser.uid), (snap) => {
+      const uid = currentUser.uid;
+      const ref = doc(db, "suspensions", uid);
+      unsubSusp = window.__subscribeSharedFirestoreSnapshot(
+        `suspensions/${uid}`,
+        (next, error) => onSnapshot(ref, next, error),
+        (snap) => {
         const modal = document.getElementById("suspended-modal");
         if (snap.exists()) { document.getElementById("suspended-reason").innerText = snap.data().reason || "（理由の記載なし）"; modal.classList.remove("hidden"); }
         else modal.classList.add("hidden");
-      }, (err) => console.warn("suspension snapshot error:", err?.code || err));
+        },
+        (err) => console.warn("suspension snapshot error:", err?.code || err)
+      );
     }
 
     const SHARE_TYPE_LABEL = {
@@ -1868,11 +1875,60 @@ window.triggerHeartPop = function(button) {
     window.closeLoginCalendar = function() {
       document.getElementById("login-calendar-modal").classList.add("hidden");
     };
+    window.__presentCampaignReadCache ||= { campaigns: null, entries: new Map() };
+    window.__loadPresentCampaignsCached ||= async function() {
+      const cache = window.__presentCampaignReadCache;
+      const now = Date.now();
+      if (cache.campaigns?.expiresAt > now) return cache.campaigns.value;
+      if (cache.campaigns?.promise) return cache.campaigns.promise;
+      const request = { promise: null, expiresAt: 0 };
+      request.promise = (async () => {
+        const snapshot = await getDocs(query(collection(db, "present_campaigns"), where("status", "==", "active")));
+        const campaigns = snapshot.docs
+          .map((campaign) => ({ id: campaign.id, ...campaign.data() }))
+          .sort((a, b) => tsMillis(b.createdAt) - tsMillis(a.createdAt));
+        if (cache.campaigns === request) {
+          cache.campaigns = { value: campaigns, expiresAt: Date.now() + 30_000 };
+        }
+        return campaigns;
+      })();
+      cache.campaigns = request;
+      try {
+        return await request.promise;
+      } catch (error) {
+        if (cache.campaigns === request) cache.campaigns = null;
+        throw error;
+      }
+    };
+    window.__getPresentEntryCountCached ||= async function(uid, campaignId) {
+      const cache = window.__presentCampaignReadCache.entries;
+      const key = `${String(uid)}:${String(campaignId)}`;
+      const now = Date.now();
+      const existing = cache.get(key);
+      if (existing?.expiresAt > now) return existing.value;
+      if (existing?.promise) return existing.promise;
+      const request = { promise: null, expiresAt: 0 };
+      request.promise = (async () => {
+        const entry = await getDoc(doc(db, "present_campaigns", campaignId, "entries", uid));
+        const count = entry.exists() ? Number(entry.data().count) || 0 : 0;
+        if (cache.get(key) === request) {
+          cache.set(key, { value: count, expiresAt: Date.now() + 15_000 });
+        }
+        return count;
+      })();
+      cache.set(key, request);
+      try {
+        return await request.promise;
+      } catch (error) {
+        if (cache.get(key) === request) cache.delete(key);
+        throw error;
+      }
+    };
+    window.__invalidatePresentEntryCountCache ||= function(uid, campaignId) {
+      window.__presentCampaignReadCache.entries.delete(`${String(uid)}:${String(campaignId)}`);
+    };
     async function loadActivePresentCampaigns(showPopup = false) {
-      const snapshot = await getDocs(query(collection(db, "present_campaigns"), where("status", "==", "active")));
-      activePresentCampaigns = snapshot.docs
-        .map((campaign) => ({ id: campaign.id, ...campaign.data() }))
-        .sort((a, b) => tsMillis(b.createdAt) - tsMillis(a.createdAt));
+      activePresentCampaigns = await window.__loadPresentCampaignsCached();
       const banner = document.getElementById("home-present-banner");
       if (banner) {
         const showBanner = currentPageTab === "home" && activePresentCampaigns.length > 0;
@@ -1927,6 +1983,7 @@ window.triggerHeartPop = function(button) {
       button.disabled = true;
       try {
         const { data } = await rewardCalls.enterPresentCampaign({ campaignId, count });
+        window.__invalidatePresentEntryCountCache?.(currentUser.uid, campaignId);
         userData.points = Number(data.totalPoints) || 0;
         const balance = String(userData.points);
         document.getElementById("points-balance").textContent = balance;
@@ -2021,8 +2078,7 @@ window.triggerHeartPop = function(button) {
         const cards = await Promise.all(active.map(async (campaign) => {
           let entryCount = 0;
           if (currentUser) {
-            const entry = await getDoc(doc(db, "present_campaigns", campaign.id, "entries", currentUser.uid));
-            entryCount = entry.exists() ? Number(entry.data().count) || 0 : 0;
+            entryCount = await window.__getPresentEntryCountCached(currentUser.uid, campaign.id);
           }
           const image = /^https:\/\//i.test(String(campaign.imageUrl || ""))
             ? `<img src="${escapeHtml(campaign.imageUrl)}" alt="" loading="lazy" class="max-h-56 w-full rounded-t-xl bg-white object-contain">` : "";
@@ -3183,24 +3239,82 @@ window.triggerHeartPop = function(button) {
         transaction.set(ref, { profile: { nickname }, updatedAt: serverTimestamp() }, { merge: true });
       });
     }
+    window.__subscribeSharedFirestoreSnapshot ||= function(key, subscribe, next, error) {
+      const registry = window.__sharedFirestoreSnapshotRegistry ||= new Map();
+      let entry = registry.get(key);
+      if (!entry) {
+        entry = { subscribers: new Set(), unsubscribe: null, hasSnapshot: false, lastArgs: null };
+        registry.set(key, entry);
+      }
+      const subscriber = { next, error };
+      entry.subscribers.add(subscriber);
+      if (entry.hasSnapshot) {
+        queueMicrotask(() => {
+          if (entry.subscribers.has(subscriber)) subscriber.next(...entry.lastArgs);
+        });
+      }
+      if (!entry.unsubscribe) {
+        try {
+          entry.unsubscribe = subscribe(
+            (...args) => {
+              entry.lastArgs = args;
+              entry.hasSnapshot = true;
+              [...entry.subscribers].forEach((item) => {
+                try { item.next(...args); }
+                catch (callbackError) { console.error("Shared Firestore snapshot callback failed:", callbackError); }
+              });
+            },
+            (...args) => {
+              [...entry.subscribers].forEach((item) => {
+                try { item.error?.(...args); }
+                catch (callbackError) { console.error("Shared Firestore snapshot error callback failed:", callbackError); }
+              });
+            }
+          );
+        } catch (subscribeError) {
+          entry.subscribers.delete(subscriber);
+          if (!entry.subscribers.size) registry.delete(key);
+          throw subscribeError;
+        }
+      }
+      let active = true;
+      return () => {
+        if (!active) return;
+        active = false;
+        entry.subscribers.delete(subscriber);
+        if (!entry.subscribers.size) {
+          entry.unsubscribe?.();
+          registry.delete(key);
+        }
+      };
+    };
+    window.__profileInitializationInFlight ||= new Set();
+    window.__userDataMigrationInFlight ||= new Set();
     function subscribeUserData() {
       if (unsubUser) unsubUser();
       const subscribedUser = currentUser;
       const ref = doc(db, "users", subscribedUser.uid);
       let missingProfileInitializationStarted = false;
-      unsubUser = onSnapshot(ref, { includeMetadataChanges: true }, (snap) => {
+      unsubUser = window.__subscribeSharedFirestoreSnapshot(
+        `users/${subscribedUser.uid}`,
+        (next, error) => onSnapshot(ref, { includeMetadataChanges: true }, next, error),
+        (snap) => {
         if (currentUser?.uid !== subscribedUser.uid) return;
         const d = snap.exists() ? snap.data() : {};
         profileDataUid = subscribedUser.uid;
         if (!snap.metadata?.fromCache) profileDataServerConfirmedUid = subscribedUser.uid;
-        if (snap.metadata && !snap.metadata.fromCache && !snap.exists() && !missingProfileInitializationStarted) {
+        if (snap.metadata && !snap.metadata.fromCache && !snap.exists() && !missingProfileInitializationStarted
+            && !window.__profileInitializationInFlight.has(subscribedUser.uid)) {
           missingProfileInitializationStarted = true;
+          window.__profileInitializationInFlight.add(subscribedUser.uid);
           initializeMissingUserProfile(subscribedUser, ref).catch((error) => {
             console.error("New user profile initialization failed:", error?.code || error);
-          });
+          }).finally(() => window.__profileInitializationInFlight.delete(subscribedUser.uid));
         }
-        if (snap.metadata && !snap.metadata.fromCache && snap.exists() && d.migrated === undefined && !migratingLocal) {
+        if (snap.metadata && !snap.metadata.fromCache && snap.exists() && d.migrated === undefined
+            && !migratingLocal && !window.__userDataMigrationInFlight.has(subscribedUser.uid)) {
           migratingLocal = true;
+          window.__userDataMigrationInFlight.add(subscribedUser.uid);
           const read = (k, def) => { try { const v = JSON.parse(localStorage.getItem(k + currentUser.uid)); return v ?? def; } catch(e){ return def; } };
           const localProfile = read("illit_profile_", {});
           const firestoreProfile = d.profile && typeof d.profile === "object" ? d.profile : {};
@@ -3217,7 +3331,10 @@ window.triggerHeartPop = function(button) {
           if (p && Object.keys(p).length > 0) payload.profile = p;
           setDoc(ref, payload, { merge: true })
             .catch((error) => console.warn("Local user data migration failed:", error?.code || error))
-            .finally(() => migratingLocal = false);
+            .finally(() => {
+              migratingLocal = false;
+              window.__userDataMigrationInFlight.delete(subscribedUser.uid);
+            });
         }
         const storedNotifs = trimNotifications(d.notifications || []);
         if (Array.isArray(d.notifications) && storedNotifs.length !== d.notifications.length) {
@@ -3285,7 +3402,9 @@ window.triggerHeartPop = function(button) {
             console.warn("private shipping hydrate:", e?.code || e);
           }
         })();
-      }, (err) => console.warn("user snapshot error:", err?.code || err));
+      },
+        (err) => console.warn("user snapshot error:", err?.code || err)
+      );
       subscribeNotifInbox();
     }
     function mapServerNotif(d) {
@@ -13076,7 +13195,12 @@ window.renderHomeThemeSections = function(entries, cardHtmlById) {
       tradesLoaded = false;
       window._tradeWatchReady = false;
       window._tradeWatch = {};
-      unsubTrades = onSnapshot(query(collection(db, "trades"), where("participants", "array-contains", currentUser.uid)), (snap) => {
+      const uid = currentUser.uid;
+      const tradesQuery = query(collection(db, "trades"), where("participants", "array-contains", uid));
+      unsubTrades = window.__subscribeSharedFirestoreSnapshot(
+        `trades:participants:${uid}`,
+        (next, error) => onSnapshot(tradesQuery, next, error),
+        (snap) => {
         myTrades = snap.docs.map(d => ({ id: d.id, ...d.data() }));
         tradesLoaded = true;
         const lastAct = t => Math.max(tsMillis(t.updatedAt), tsMillis(t.lastMessageAt), tsMillis(t.createdAt));
@@ -13293,11 +13417,17 @@ window.renderHomeThemeSections = function(entries, cardHtmlById) {
       });
       shippingIds.forEach((tradeId) => {
         if (unsubTodoTradeShipping[tradeId]) return;
-        unsubTodoTradeShipping[tradeId] = onSnapshot(doc(db, "trades", tradeId, "shipping", uid), (snap) => {
+        const shippingRef = doc(db, "trades", tradeId, "shipping", uid);
+        unsubTodoTradeShipping[tradeId] = window.__subscribeSharedFirestoreSnapshot(
+          `trades/${tradeId}/shipping/${uid}`,
+          (next, error) => onSnapshot(shippingRef, next, error),
+          (snap) => {
           myTradeShipping[tradeId] = snap.exists() ? (snap.data() || {}) : {};
           updateBadge();
           renderTodoListIfOpen();
-        }, (err) => console.warn("Todo trade shipping snapshot error:", err?.code || err));
+          },
+          (err) => console.warn("Todo trade shipping snapshot error:", err?.code || err)
+        );
       });
 
       const reviewTrades = myTrades.filter((trade) => trade.status !== "cancelled" &&
@@ -13325,12 +13455,22 @@ window.renderHomeThemeSections = function(entries, cardHtmlById) {
           renderTodoListIfOpen();
         };
         // 通常評価(reviews) と 売却の受け取り評価(trades/.../ratings) の両方を見る
-        let unsubReview = onSnapshot(reviewRef, (snap) => {
+        let unsubReview = window.__subscribeSharedFirestoreSnapshot(
+          `reviews/${tradeId}_${uid}`,
+          (next, error) => onSnapshot(reviewRef, next, error),
+          (snap) => {
           applyReviewSnap(snap.exists());
-        }, (err) => console.warn("Todo review snapshot error:", err?.code || err));
-        let unsubRating = onSnapshot(ratingRef, (snap) => {
+          },
+          (err) => console.warn("Todo review snapshot error:", err?.code || err)
+        );
+        let unsubRating = window.__subscribeSharedFirestoreSnapshot(
+          `trades/${tradeId}/ratings/${uid}`,
+          (next, error) => onSnapshot(ratingRef, next, error),
+          (snap) => {
           applyReviewSnap(snap.exists());
-        }, (err) => console.warn("Todo rating snapshot error:", err?.code || err));
+          },
+          (err) => console.warn("Todo rating snapshot error:", err?.code || err)
+        );
         unsubTodoReviews[tradeId] = () => {
           try { unsubReview(); } catch (_) {}
           try { unsubRating(); } catch (_) {}
@@ -22929,15 +23069,20 @@ window.buildAndDownloadCardPackZip = async function() {
       return cards;
     }
 
-    const publicOwnedCollectionSyncs = new Map();
     async function syncPublicOwnedCollection() {
       if (!currentUser?.uid) return;
       const ownerUid = currentUser.uid;
-      const pendingSync = publicOwnedCollectionSyncs.get(ownerUid);
-      if (pendingSync) return pendingSync;
-      const syncPromise = (async () => {
-        const isPublic = !!userData.collectionPublic;
-        const ownedCount = countOwnedCards(userData.myCards);
+      const isPublic = !!userData.collectionPublic;
+      const ownedCount = countOwnedCards(userData.myCards);
+      const signature = JSON.stringify({ isPublic, ownedCount });
+      const cache = window.__publicOwnedCollectionSyncCache ||= new Map();
+      const existing = cache.get(ownerUid);
+      if (existing?.signature === signature) {
+        if (existing.promise) return existing.promise;
+        if (existing.expiresAt > Date.now()) return;
+      }
+      const state = { signature, promise: null, expiresAt: 0 };
+      state.promise = (async () => {
         try {
           await setDoc(doc(db, "publicCollections", ownerUid), {
             uid: ownerUid,
@@ -22946,16 +23091,18 @@ window.buildAndDownloadCardPackZip = async function() {
             cards: deleteField(),
             updatedAt: serverTimestamp()
           }, { merge: true });
+          return true;
         } catch (error) {
           console.warn("public collection sync skipped:", error?.code || error);
+          return false;
         }
       })();
-      publicOwnedCollectionSyncs.set(ownerUid, syncPromise);
-      try {
-        await syncPromise;
-      } finally {
-        if (publicOwnedCollectionSyncs.get(ownerUid) === syncPromise) publicOwnedCollectionSyncs.delete(ownerUid);
-      }
+      cache.set(ownerUid, state);
+      const succeeded = await state.promise;
+      if (cache.get(ownerUid) !== state) return;
+      state.promise = null;
+      if (succeeded) state.expiresAt = Date.now() + 120_000;
+      else cache.delete(ownerUid);
     }
 
     let _collectionRankingCacheByGroup = Object.create(null);
@@ -22971,6 +23118,44 @@ window.buildAndDownloadCardPackZip = async function() {
     }
 
     async function syncOwnedCardRanking(options = {}) {
+      if (!currentUser?.uid) return;
+      const uid = currentUser.uid;
+      const displayName = String(getMyDisplayName() || "ユーザー").slice(0, 80);
+      const photoURL = String(getMyProfilePhoto() || "").slice(0, 2000);
+      const isPublic = !!userData.collectionPublic;
+      const ownedByGroup = countOwnedCardsByGroup(userData.myCards);
+      const allowGroupDeletes = options?.allowGroupDeletes !== false
+        && (_binderCatalogLoaded || (Array.isArray(catalogCardsCache) && catalogCardsCache.length > 0)
+          || Object.keys(userData.myCardDetails || {}).length > 0);
+      const signature = JSON.stringify({
+        displayName,
+        photoURL,
+        isPublic,
+        allowGroupDeletes,
+        ownedByGroup: Object.entries(ownedByGroup).sort(([a], [b]) => a.localeCompare(b, "ja"))
+      });
+      const cache = window.__ownedCardRankingSyncCache ||= new Map();
+      const existing = cache.get(uid);
+      if (existing?.signature === signature) {
+        if (existing.promise) return existing.promise;
+        if (existing.expiresAt > Date.now()) return;
+      }
+      const state = { signature, promise: null, expiresAt: 0 };
+      state.promise = syncOwnedCardRankingNow(options);
+      cache.set(uid, state);
+      try {
+        await state.promise;
+        if (cache.get(uid) === state) {
+          state.promise = null;
+          state.expiresAt = Date.now() + 120_000;
+        }
+      } catch (error) {
+        if (cache.get(uid) === state) cache.delete(uid);
+        throw error;
+      }
+    }
+
+    async function syncOwnedCardRankingNow(options = {}) {
       if (!currentUser?.uid) return;
       const opts = options || {};
       const uid = currentUser.uid;

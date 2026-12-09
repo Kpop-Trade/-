@@ -5112,11 +5112,18 @@ window.ILLIT_CARD_ALBUMS = ILLIT_CARD_ALBUMS;
     function subscribeSuspension() {
       if (unsubSusp) { unsubSusp(); unsubSusp = null; }
       if (!currentUser || isAdmin()) return;
-      unsubSusp = onSnapshot(doc(db, "suspensions", currentUser.uid), (snap) => {
+      const uid = currentUser.uid;
+      const ref = doc(db, "suspensions", uid);
+      unsubSusp = window.__subscribeSharedFirestoreSnapshot(
+        `suspensions/${uid}`,
+        (next, error) => onSnapshot(ref, next, error),
+        (snap) => {
         const modal = document.getElementById("suspended-modal");
         if (snap.exists()) { document.getElementById("suspended-reason").innerText = snap.data().reason || "（理由の記載なし）"; modal.classList.remove("hidden"); }
         else modal.classList.add("hidden");
-      }, (err) => console.warn("suspension snapshot error:", err?.code || err));
+        },
+        (err) => console.warn("suspension snapshot error:", err?.code || err)
+      );
     }
 
     const SHARE_TYPE_LABEL = {
@@ -5653,10 +5660,7 @@ window.ILLIT_CARD_ALBUMS = ILLIT_CARD_ALBUMS;
       document.getElementById("login-calendar-modal").classList.add("hidden");
     };
     async function loadActivePresentCampaigns(showPopup = false) {
-      const snapshot = await getDocs(query(collection(db, "present_campaigns"), where("status", "==", "active")));
-      activePresentCampaigns = snapshot.docs
-        .map((campaign) => ({ id: campaign.id, ...campaign.data() }))
-        .sort((a, b) => tsMillis(b.createdAt) - tsMillis(a.createdAt));
+      activePresentCampaigns = await window.__loadPresentCampaignsCached();
       const banner = document.getElementById("home-present-banner");
       if (banner) {
         banner.classList.toggle("hidden", activePresentCampaigns.length === 0);
@@ -5712,6 +5716,7 @@ window.ILLIT_CARD_ALBUMS = ILLIT_CARD_ALBUMS;
       button.disabled = true;
       try {
         const { data } = await rewardCalls.enterPresentCampaign({ campaignId, count });
+        window.__invalidatePresentEntryCountCache?.(currentUser.uid, campaignId);
         userData.points = Number(data.totalPoints) || 0;
         const balance = String(userData.points);
         document.getElementById("points-balance").textContent = balance;
@@ -5808,8 +5813,7 @@ window.ILLIT_CARD_ALBUMS = ILLIT_CARD_ALBUMS;
         const cards = await Promise.all(active.map(async (campaign) => {
           let entryCount = 0;
           if (currentUser) {
-            const entry = await getDoc(doc(db, "present_campaigns", campaign.id, "entries", currentUser.uid));
-            entryCount = entry.exists() ? Number(entry.data().count) || 0 : 0;
+            entryCount = await window.__getPresentEntryCountCached(currentUser.uid, campaign.id);
           }
           const image = /^https:\/\//i.test(String(campaign.imageUrl || ""))
             ? `<img src="${escapeHtml(campaign.imageUrl)}" alt="" loading="lazy" class="max-h-56 w-full rounded-t-xl bg-white object-contain">` : "";
@@ -6490,19 +6494,26 @@ window.ILLIT_CARD_ALBUMS = ILLIT_CARD_ALBUMS;
       const subscribedUser = currentUser;
       const ref = doc(db, "users", subscribedUser.uid);
       let missingProfileInitializationStarted = false;
-      unsubUser = onSnapshot(ref, { includeMetadataChanges: true }, (snap) => {
+      unsubUser = window.__subscribeSharedFirestoreSnapshot(
+        `users/${subscribedUser.uid}`,
+        (next, error) => onSnapshot(ref, { includeMetadataChanges: true }, next, error),
+        (snap) => {
         if (currentUser?.uid !== subscribedUser.uid) return;
         const d = snap.exists() ? snap.data() : {};
         profileDataUid = subscribedUser.uid;
         if (!snap.metadata?.fromCache) profileDataServerConfirmedUid = subscribedUser.uid;
-        if (snap.metadata && !snap.metadata.fromCache && !snap.exists() && !missingProfileInitializationStarted) {
+        if (snap.metadata && !snap.metadata.fromCache && !snap.exists() && !missingProfileInitializationStarted
+            && !window.__profileInitializationInFlight.has(subscribedUser.uid)) {
           missingProfileInitializationStarted = true;
+          window.__profileInitializationInFlight.add(subscribedUser.uid);
           initializeMissingUserProfile(subscribedUser, ref).catch((error) => {
             console.error("New user profile initialization failed:", error?.code || error);
-          });
+          }).finally(() => window.__profileInitializationInFlight.delete(subscribedUser.uid));
         }
-        if (snap.metadata && !snap.metadata.fromCache && snap.exists() && d.migrated === undefined && !migratingLocal) {
+        if (snap.metadata && !snap.metadata.fromCache && snap.exists() && d.migrated === undefined
+            && !migratingLocal && !window.__userDataMigrationInFlight.has(subscribedUser.uid)) {
           migratingLocal = true;
+          window.__userDataMigrationInFlight.add(subscribedUser.uid);
           const read = (k, def) => { try { const v = JSON.parse(localStorage.getItem(k + currentUser.uid)); return v ?? def; } catch(e){ return def; } };
           const localProfile = read("illit_profile_", {});
           const firestoreProfile = d.profile && typeof d.profile === "object" ? d.profile : {};
@@ -6519,7 +6530,10 @@ window.ILLIT_CARD_ALBUMS = ILLIT_CARD_ALBUMS;
           if (p && Object.keys(p).length > 0) payload.profile = p;
           setDoc(ref, payload, { merge: true })
             .catch((error) => console.warn("Local user data migration failed:", error?.code || error))
-            .finally(() => migratingLocal = false);
+            .finally(() => {
+              migratingLocal = false;
+              window.__userDataMigrationInFlight.delete(subscribedUser.uid);
+            });
         }
         const hasExplicitCollectionPublic = Object.prototype.hasOwnProperty.call(d, "collectionPublic");
         const nextCollectionPublic = (typeof window.resolveCollectionPublic === "function")
@@ -6547,7 +6561,9 @@ window.ILLIT_CARD_ALBUMS = ILLIT_CARD_ALBUMS;
         renderTodoListIfOpen();
         if (!document.getElementById("wallet-modal").classList.contains("hidden")) renderWallet();
         if (!document.getElementById("notifications-modal").classList.contains("hidden")) renderNotificationsList();
-      }, (err) => console.warn("user snapshot error:", err?.code || err));
+      },
+        (err) => console.warn("user snapshot error:", err?.code || err)
+      );
     }
     // 共同購入の参加者は、詳細を開いたときにその投稿の分だけ取得
     const joinsFresh = {};
@@ -12733,7 +12749,12 @@ window.ILLIT_CARD_ALBUMS = ILLIT_CARD_ALBUMS;
       if (unsubTrades) unsubTrades();
       subscribeTodoOwnedPosts();
       tradesLoaded = false;
-      unsubTrades = onSnapshot(query(collection(db, "trades"), where("participants", "array-contains", currentUser.uid)), (snap) => {
+      const uid = currentUser.uid;
+      const tradesQuery = query(collection(db, "trades"), where("participants", "array-contains", uid));
+      unsubTrades = window.__subscribeSharedFirestoreSnapshot(
+        `trades:participants:${uid}`,
+        (next, error) => onSnapshot(tradesQuery, next, error),
+        (snap) => {
         myTrades = snap.docs.map(d => ({ id: d.id, ...d.data() }));
         tradesLoaded = true;
         const lastAct = t => Math.max(tsMillis(t.updatedAt), tsMillis(t.lastMessageAt), tsMillis(t.createdAt));
@@ -12874,11 +12895,17 @@ window.ILLIT_CARD_ALBUMS = ILLIT_CARD_ALBUMS;
       });
       shippingIds.forEach((tradeId) => {
         if (unsubTodoTradeShipping[tradeId]) return;
-        unsubTodoTradeShipping[tradeId] = onSnapshot(doc(db, "trades", tradeId, "shipping", uid), (snap) => {
+        const shippingRef = doc(db, "trades", tradeId, "shipping", uid);
+        unsubTodoTradeShipping[tradeId] = window.__subscribeSharedFirestoreSnapshot(
+          `trades/${tradeId}/shipping/${uid}`,
+          (next, error) => onSnapshot(shippingRef, next, error),
+          (snap) => {
           myTradeShipping[tradeId] = snap.exists() ? (snap.data() || {}) : {};
           updateBadge();
           renderTodoListIfOpen();
-        }, (err) => console.warn("Todo trade shipping snapshot error:", err?.code || err));
+          },
+          (err) => console.warn("Todo trade shipping snapshot error:", err?.code || err)
+        );
       });
 
       const reviewTrades = myTrades.filter((trade) => trade.status !== "cancelled" &&
@@ -12904,12 +12931,22 @@ window.ILLIT_CARD_ALBUMS = ILLIT_CARD_ALBUMS;
           updateBadge();
           renderTodoListIfOpen();
         };
-        const unsubReview = onSnapshot(reviewRef, (snap) => {
+        const unsubReview = window.__subscribeSharedFirestoreSnapshot(
+          `reviews/${tradeId}_${uid}`,
+          (next, error) => onSnapshot(reviewRef, next, error),
+          (snap) => {
           applyReviewSnap(snap.exists());
-        }, (err) => console.warn("Todo review snapshot error:", err?.code || err));
-        const unsubRating = onSnapshot(ratingRef, (snap) => {
+          },
+          (err) => console.warn("Todo review snapshot error:", err?.code || err)
+        );
+        const unsubRating = window.__subscribeSharedFirestoreSnapshot(
+          `trades/${tradeId}/ratings/${uid}`,
+          (next, error) => onSnapshot(ratingRef, next, error),
+          (snap) => {
           applyReviewSnap(snap.exists());
-        }, (err) => console.warn("Todo rating snapshot error:", err?.code || err));
+          },
+          (err) => console.warn("Todo rating snapshot error:", err?.code || err)
+        );
         unsubTodoReviews[tradeId] = () => {
           try { unsubReview(); } catch (_) {}
           try { unsubRating(); } catch (_) {}
