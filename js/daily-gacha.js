@@ -1118,7 +1118,7 @@
     requestAnimationFrame(() => modal.classList.add("dg-visible"));
     renderModal();
     if (!state) {
-      state = typeof buildLocalPreviewDraw === "function" ? buildLocalPreviewDraw([]) : { today: new Date().toISOString().slice(0,10), claimed: false, rarity: "SR", points: 80, card: { id: "preview-1", name: "限定トレカ", group: "MYBIAS", imageUrl: "" } };
+      state = typeof buildLocalPreviewDraw === "function" ? buildLocalPreviewDraw([]) : { today: new Date().toISOString().slice(0,10), claimed: false, rarity: "SR", points: 80, todayCard: { id: "preview-1", name: "限定トレカ", group: "MYBIAS", imageUrl: "" }, card: { id: "preview-1", name: "限定トレカ", group: "MYBIAS", imageUrl: "" } };
       renderModal();
     }
     if (api) {
