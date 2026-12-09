@@ -1111,12 +1111,17 @@
   function open() {
     ensureUi();
     const modal = document.getElementById("daily-gacha-modal");
-    if (!uid || !modal) return;
+    if (!modal) return;
+    if (!uid) { uid = window.firebase?.auth?.().currentUser?.uid || "guest-preview"; }
     modal.hidden = false;
     modal.setAttribute("aria-hidden", "false");
     requestAnimationFrame(() => modal.classList.add("dg-visible"));
     renderModal();
-    if (!state && api) {
+    if (!state) {
+      state = typeof buildLocalPreviewDraw === "function" ? buildLocalPreviewDraw([]) : { today: new Date().toISOString().slice(0,10), claimed: false, rarity: "SR", points: 80, card: { id: "preview-1", name: "限定トレカ", group: "MYBIAS", imageUrl: "" } };
+      renderModal();
+    }
+    if (api) {
       const token = requestId;
       loadState(token).catch((error) => {
         if (token !== requestId) return;
