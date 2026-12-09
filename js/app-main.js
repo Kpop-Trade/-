@@ -2612,13 +2612,6 @@ window.triggerHeartPop = function(button) {
     };
 
     window.switchTab = function(tab) {
-      const setTabViewVisibility = (element, visible) => {
-        if (!element) return;
-        element.classList.toggle("hidden", !visible);
-        if (visible) element.style.removeProperty("display");
-        else element.style.setProperty("display", "none", "important");
-        element.setAttribute("aria-hidden", String(!visible));
-      };
       closeDetailModal();
       if (tab !== "home" && typeof window.closeHomeSearch === "function") window.closeHomeSearch();
       if (!currentUser && (tab === "post" || tab === "mycards")) { const loginMsg = (window.t && window.t("toast.loginRequired")) || "ログインしてください"; if (typeof showToast === "function") { showToast(loginMsg, "error"); } else { alert(loginMsg); } return; }
@@ -2627,17 +2620,29 @@ window.triggerHeartPop = function(button) {
         return;
       }
       const mycardsOverlay = document.getElementById("mycards-section");
+      if (mycardsOverlay && !mycardsOverlay.classList.contains("hidden")) {
+        mycardsOverlay.classList.add("hidden");
+        mycardsOverlay.setAttribute("aria-hidden", "true");
+      }
       if (tab !== "binder") {
         if (typeof window.closeBinderHubContent === "function") window.closeBinderHubContent();
         else if (typeof window.closeDigitalBinderPage === "function") window.closeDigitalBinderPage({ fromTabSwitch: true });
       }
-      const digitalBinderPage = document.getElementById("digital-binder-page");
+      const binderViews = [
+        mycardsOverlay,
+        document.getElementById("binder-hub-section"),
+        document.getElementById("digital-binder-page")
+      ];
       if (tab !== "binder") {
-        setTabViewVisibility(mycardsOverlay, false);
-        setTabViewVisibility(digitalBinderPage, false);
+        binderViews.forEach((element) => {
+          if (!element) return;
+          element.classList.add("hidden");
+          element.style.setProperty("display", "none", "important");
+          element.setAttribute("aria-hidden", "true");
+        });
       } else {
-        mycardsOverlay?.style.removeProperty("display");
-        digitalBinderPage?.style.removeProperty("display");
+        binderViews.forEach((element) => element?.style.removeProperty("display"));
+        binderViews[1]?.setAttribute("aria-hidden", "false");
       }
       if (tab === "mypage" && currentPageTab !== "mypage") {
         window._profileReturnTab = currentPageTab || "home";
@@ -2670,21 +2675,21 @@ window.triggerHeartPop = function(button) {
         presentBanner.classList.toggle("flex", showBanner);
       }
       const showList = tab === 'home';
-      setTabViewVisibility(document.getElementById("post-menu-section"), tab === "post");
-      setTabViewVisibility(document.getElementById("post-list-section"), showList);
+      document.getElementById("post-menu-section").classList.toggle("hidden", tab !== 'post');
+      document.getElementById("post-list-section").classList.toggle("hidden", !showList);
       const likesList = document.getElementById("likes-list-section");
-      setTabViewVisibility(likesList, tab === "likes");
-      setTabViewVisibility(document.getElementById("intro-section"), tab === "home");
+      if (likesList) likesList.classList.toggle("hidden", tab !== "likes");
+      document.getElementById("intro-section").classList.toggle("hidden", tab !== 'home');
       const hub = document.getElementById("gllit-hub");
-      setTabViewVisibility(hub, tab === "home");
+      if (hub) hub.classList.toggle("hidden", tab !== "home");
       const mypageSec = document.getElementById("mypage-section");
       const adminSec = document.getElementById("admin-section");
       const autoGoPage = document.getElementById("autogo-modal");
       const binderHub = document.getElementById("binder-hub-section");
-      setTabViewVisibility(mypageSec, false);
-      setTabViewVisibility(adminSec, tab === "admin");
-      setTabViewVisibility(autoGoPage, tab === "autogo");
-      setTabViewVisibility(binderHub, tab === "binder");
+      if (mypageSec) mypageSec.classList.add("hidden");
+      if (adminSec) adminSec.classList.toggle("hidden", tab !== 'admin');
+      if (autoGoPage) autoGoPage.classList.toggle("hidden", tab !== 'autogo');
+      if (binderHub) binderHub.classList.toggle("hidden", tab !== "binder");
       const fab = document.getElementById("sell-fab");
       fab.classList.toggle("hidden", tab !== 'post');
       fab.classList.toggle("flex", tab === 'post');
