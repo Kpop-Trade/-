@@ -1204,6 +1204,41 @@
     .profile-app-mark { display: inline-flex; width: 25px; height: 25px; flex: 0 0 auto; align-items: center; justify-content: center; border-radius: 9px; background: linear-gradient(135deg,#9a5cff,#fa6fbd); color: #fff; font-size: 14px; font-weight: 900; }
     .profile-topbar-title { margin: 0; color: #fafafa; font-size: 15px; font-weight: 900; letter-spacing: .03em; }
     .profile-topbar-actions { justify-content: flex-end; }
+    .profile-settings-modal {
+      position: fixed;
+      inset: 0;
+      z-index: 100060;
+      display: flex;
+      flex-direction: column;
+      background: #09090b;
+      color: #f4f4f5;
+    }
+    .profile-settings-modal.hidden { display: none; }
+    body:has(#user-profile-modal.profile-visible) #notifications-modal { z-index: 100070 !important; }
+    .profile-settings-header {
+      display: grid;
+      grid-template-columns: 36px minmax(0, 1fr) 36px;
+      align-items: center;
+      gap: 12px;
+      min-height: calc(58px + env(safe-area-inset-top));
+      padding: env(safe-area-inset-top) 14px 0;
+      border-bottom: 1px solid rgba(255,255,255,.1);
+      background: #09090b;
+    }
+    .profile-settings-header h2 { margin: 0; color: #fafafa; font-size: 15px; font-weight: 900; text-align: center; }
+    .profile-settings-header-spacer { width: 36px; height: 36px; }
+    .profile-settings-content { min-height: 0; flex: 1; overflow-y: auto; overscroll-behavior: contain; padding: 14px 14px calc(24px + env(safe-area-inset-bottom)); }
+    body.profile-settings-open .fixed:not(#user-profile-modal),
+    body.profile-settings-open [role="dialog"]:not(#profile-settings-modal):not(#user-profile-modal) {
+      z-index: 100070 !important;
+    }
+    .profile-settings-shortcuts { display: grid; width: min(100%, 720px); gap: 12px; margin: 0 auto 16px; }
+    .profile-settings-shortcuts section { overflow: hidden; border: 1px solid rgba(255,255,255,.1); border-radius: 16px; background: #111114; }
+    .profile-settings-shortcuts h3 { margin: 0; padding: 13px 15px 7px; color: #a1a1aa; font-size: 11px; font-weight: 800; }
+    .profile-settings-shortcuts button { display: flex; width: 100%; min-height: 46px; align-items: center; justify-content: space-between; gap: 12px; border: 0; border-top: 1px solid rgba(255,255,255,.08); padding: 10px 15px; background: transparent; color: #f4f4f5; font-size: 13px; font-weight: 700; text-align: left; }
+    .profile-settings-shortcuts button span { color: #71717a; font-size: 18px; }
+    #profile-settings-content #mypage-section { width: min(100%, 720px); margin: 0 auto; color: #f4f4f5; }
+    #profile-settings-content #mypage-section > div:first-child h2 { display: none; }
     #user-profile-body { background: #09090b; color: #f4f4f5; }
     .public-profile-shell { width: min(100%, 720px); min-height: 100%; margin: 0 auto; padding: 14px 14px 28px; background: #09090b; }
     .public-profile-hero {

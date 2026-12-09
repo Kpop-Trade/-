@@ -3977,6 +3977,9 @@ html.kp-ptr-pulling body {
         <button type="button" onclick="window.shareUserProfile()" aria-label="プロフィールを共有" class="profile-topbar-icon">
           <svg viewBox="0 0 24 24" width="18" height="18" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><circle cx="18" cy="5" r="3"/><circle cx="6" cy="12" r="3"/><circle cx="18" cy="19" r="3"/><path d="m8.7 10.7 6.6-4.4m-6.6 7 6.6 4.4"/></svg>
         </button>
+        <button type="button" id="profile-settings-button" onclick="window.openProfileSettings()" aria-label="設定・マイメニュー" aria-controls="profile-settings-modal" class="profile-topbar-icon" hidden>
+          <svg viewBox="0 0 24 24" width="18" height="18" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M12 8.5a3.5 3.5 0 1 0 0 7 3.5 3.5 0 0 0 0-7Z"/><path d="m19.4 15 .1.1a1.8 1.8 0 1 1-2.5 2.5l-.1-.1a1.8 1.8 0 0 0-3 .9v.2a1.8 1.8 0 1 1-3.6 0v-.2a1.8 1.8 0 0 0-3-.9l-.1.1a1.8 1.8 0 1 1-2.5-2.5l.1-.1a1.8 1.8 0 0 0-.9-3h-.2a1.8 1.8 0 1 1 0-3.6h.2a1.8 1.8 0 0 0 .9-3l-.1-.1a1.8 1.8 0 1 1 2.5-2.5l.1.1a1.8 1.8 0 0 0 3-.9v-.2a1.8 1.8 0 1 1 3.6 0v.2a1.8 1.8 0 0 0 3 .9l.1-.1a1.8 1.8 0 1 1 2.5 2.5l-.1.1a1.8 1.8 0 0 0 .9 3h.2a1.8 1.8 0 1 1 0 3.6h-.2a1.8 1.8 0 0 0-.9 3Z"/></svg>
+        </button>
       </div>
     </header>
     <main id="user-profile-body" class="min-h-0 flex-1 overflow-y-auto bg-white" style="padding-bottom:calc(20px + env(safe-area-inset-bottom))">
@@ -3997,6 +4000,29 @@ html.kp-ptr-pulling body {
         </div>
         <div id="all-reviews-list" class="min-h-0 flex-1 space-y-2 overflow-y-auto"></div>
       </section>
+    </div>
+  </div>
+
+  <div id="profile-settings-modal" class="profile-settings-modal hidden" role="dialog" aria-modal="true" aria-labelledby="profile-settings-title" aria-hidden="true">
+    <header class="profile-settings-header">
+      <button type="button" onclick="window.closeProfileSettings()" aria-label="戻る" class="profile-topbar-back">←</button>
+      <h2 id="profile-settings-title">設定・マイメニュー</h2>
+      <span class="profile-settings-header-spacer" aria-hidden="true"></span>
+    </header>
+    <div id="profile-settings-content" class="profile-settings-content">
+      <div class="profile-settings-shortcuts">
+        <section>
+          <h3>アカウント・通知</h3>
+          <button type="button" onclick="window.openProfileModal('basic')">プロフィール・推し設定<span>›</span></button>
+          <button type="button" onclick="window.openProfileModal('push')">通知設定<span>›</span></button>
+          <button type="button" onclick="window.openNotificationsModal()">通知・報酬受信ボックス<span>›</span></button>
+        </section>
+        <section>
+          <h3>取引・お気に入り</h3>
+          <button type="button" onclick="window.openProfileSettingsActivity('trades')">取引履歴<span>›</span></button>
+          <button type="button" onclick="window.openProfileSettingsActivity('likes')">いいね・お気に入り一覧<span>›</span></button>
+        </section>
+      </div>
     </div>
   </div>
 
@@ -6357,6 +6383,19 @@ window.ILLIT_CARD_ALBUMS = ILLIT_CARD_ALBUMS;
         if (typeof window.closeBinderHubContent === "function") window.closeBinderHubContent();
         else if (typeof window.closeDigitalBinderPage === "function") window.closeDigitalBinderPage({ fromTabSwitch: true });
       }
+      if (tab === "mypage" && currentPageTab !== "mypage") {
+        window._profileReturnTab = currentPageTab || "home";
+      }
+      if (tab !== "mypage") {
+        window.closeProfileSettings?.();
+        if (window._profileTabMode) {
+          window._profileTabMode = false;
+          window._profileViewingOtherFromTab = false;
+          window.closeUserProfileModal?.();
+        }
+      } else {
+        window._profileTabMode = true;
+      }
       const returningHome = tab === "home" && currentPageTab !== "home";
       currentPageTab = tab;
       window.currentPageTab = tab;
@@ -6377,7 +6416,7 @@ window.ILLIT_CARD_ALBUMS = ILLIT_CARD_ALBUMS;
       const adminSec = document.getElementById("admin-section");
       const autoGoPage = document.getElementById("autogo-modal");
       const binderHub = document.getElementById("binder-hub-section");
-      if (mypageSec) mypageSec.classList.toggle("hidden", tab !== 'mypage');
+      if (mypageSec) mypageSec.classList.add("hidden");
       if (adminSec) adminSec.classList.toggle("hidden", tab !== 'admin');
       if (autoGoPage) autoGoPage.classList.toggle("hidden", tab !== 'autogo');
       if (binderHub) binderHub.classList.toggle("hidden", tab !== "binder");
@@ -6386,16 +6425,8 @@ window.ILLIT_CARD_ALBUMS = ILLIT_CARD_ALBUMS;
       fab.classList.toggle("flex", tab === 'post');
       if (tab === 'post') scheduleTabWork(() => renderSellTab());
       if (tab === 'mypage') {
-        document.getElementById("mypage-account-area").classList.toggle("hidden", !currentUser);
         scheduleTabWork(() => {
-          fillMyPageHeader();
-          window.renderRewards();
-          window.renderMyPageTrustSummary();
-          if (currentUser && typeof window.syncPublicOwnedCollection === "function") {
-            window.syncPublicOwnedCollection().catch((error) => {
-              console.warn("Myページ写真のバックグラウンド同期に失敗しました:", error?.code || error);
-            });
-          }
+          window.openMyCollectorProfile?.();
         });
       }
       if (tab === "home") {
@@ -8814,6 +8845,7 @@ window.ILLIT_CARD_ALBUMS = ILLIT_CARD_ALBUMS;
         profileDataServerConfirmedUid = null;
       }
       currentUser = user; window.currentUser = currentUser; window.currentUser = currentUser; window.currentUser = currentUser;
+      if (user && window._profileTabMode && !window._profileTarget?.id) window.openMyCollectorProfile?.();
       connectDailyGacha(user);
       window.openProfileFromDeepLink?.(user);
       if (!autoGoDeepLinkHandled) {
@@ -11619,6 +11651,8 @@ window.ILLIT_CARD_ALBUMS = ILLIT_CARD_ALBUMS;
     window.closeUserProfileModal = function() {
       const m = document.getElementById("user-profile-modal");
       if (!m) return;
+      const returnFromProfileTab = window._profileTabMode === true;
+      const returnToSelfProfile = returnFromProfileTab && window._profileViewingOtherFromTab && currentUser?.uid;
       clearTimeout(window._profileCloseTimer);
       window._userProfileRequestId = (window._userProfileRequestId || 0) + 1;
       m.classList.remove("profile-visible");
@@ -11631,6 +11665,15 @@ window.ILLIT_CARD_ALBUMS = ILLIT_CARD_ALBUMS;
         history.replaceState(history.state, "", url);
         window._publicProfileDeepLinkHandled = false;
       }
+      if (returnFromProfileTab) {
+        window._profileViewingOtherFromTab = false;
+        if (returnToSelfProfile) {
+          setTimeout(() => window.openUserProfile(currentUser.uid, getMyDisplayName(), window.getAppProfilePhoto?.() || ""), 0);
+        } else {
+          window._profileTabMode = false;
+          window.switchTab?.(window._profileReturnTab || "home");
+        }
+      }
     };
     window.openUserProfile = async function(userId, displayName, photoUrl) {
       if (!userId) return;
@@ -11642,6 +11685,9 @@ window.ILLIT_CARD_ALBUMS = ILLIT_CARD_ALBUMS;
       const requestId = (window._userProfileRequestId || 0) + 1;
       window._userProfileRequestId = requestId;
       window._profileTarget = { id: userId, name: displayName || "ユーザー" };
+      window._profileViewingOtherFromTab = !!window._profileTabMode && !!currentUser && userId !== currentUser.uid;
+      const settingsButton = document.getElementById("profile-settings-button");
+      if (settingsButton) settingsButton.hidden = !(userId === currentUser?.uid || (window._profileTabMode && !currentUser?.uid));
       modal.classList.remove("hidden");
       modal.classList.remove("profile-visible");
       void modal.offsetWidth;

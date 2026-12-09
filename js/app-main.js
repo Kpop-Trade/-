@@ -2505,6 +2505,107 @@ window.triggerHeartPop = function(button) {
       _activePostViewsTimer = setTimeout(run, 48);
     }
 
+    window.openProfileSettings = function() {
+      const modal = document.getElementById("profile-settings-modal");
+      const content = document.getElementById("profile-settings-content");
+      const mypage = document.getElementById("mypage-section");
+      if (!modal || !content || !mypage) return;
+      if (mypage.parentElement !== content) content.appendChild(mypage);
+      mypage.classList.remove("hidden");
+      mypage.setAttribute("aria-hidden", "false");
+      modal.classList.remove("hidden");
+      modal.setAttribute("aria-hidden", "false");
+      document.getElementById("profile-settings-button")?.setAttribute("aria-expanded", "true");
+      document.body.classList.add("profile-settings-open");
+      window._profileSettingsOpen = true;
+      fillMyPageHeader();
+      window.renderRewards?.();
+      window.renderMyPageTrustSummary?.();
+    };
+
+    window.closeProfileSettings = function() {
+      const modal = document.getElementById("profile-settings-modal");
+      const mypage = document.getElementById("mypage-section");
+      if (modal) {
+        modal.classList.add("hidden");
+        modal.setAttribute("aria-hidden", "true");
+      }
+      document.getElementById("profile-settings-button")?.setAttribute("aria-expanded", "false");
+      document.body.classList.remove("profile-settings-open");
+      if (mypage) {
+        mypage.classList.add("hidden");
+        mypage.setAttribute("aria-hidden", "true");
+      }
+      window._profileSettingsOpen = false;
+    };
+
+    window.openProfileSettingsActivity = function(destination) {
+      window.closeProfileSettings();
+      window._profileTabMode = false;
+      window._profileViewingOtherFromTab = false;
+      window.closeUserProfileModal?.();
+      if (destination === "likes") {
+        window.switchTab?.("likes");
+        return;
+      }
+      if (destination === "trades") {
+        window.switchTab?.("home");
+        setTimeout(() => window.openTradesModal?.("active"), 320);
+      }
+    };
+
+    window.setGuestProfileTab = function(tab) {
+      const bias = tab === "bias";
+      document.getElementById("guest-profile-tab-bias")?.setAttribute("aria-selected", String(bias));
+      document.getElementById("guest-profile-tab-listings")?.setAttribute("aria-selected", String(!bias));
+      document.getElementById("guest-profile-bias-panel")?.classList.toggle("hidden", !bias);
+      document.getElementById("guest-profile-listings-panel")?.classList.toggle("hidden", bias);
+    };
+
+    window.openMyCollectorProfile = function() {
+      const uid = currentUser?.uid || "";
+      if (uid && typeof window.openUserProfile === "function") {
+        window.openUserProfile(uid, getMyDisplayName(), window.getAppProfilePhoto?.() || "");
+        return;
+      }
+      const modal = document.getElementById("user-profile-modal");
+      const body = document.getElementById("user-profile-body");
+      if (!modal || !body) return;
+      clearTimeout(window._profileCloseTimer);
+      window._userProfileRequestId = (window._userProfileRequestId || 0) + 1;
+      window._profileTarget = null;
+      document.body.appendChild(modal);
+      modal.classList.remove("hidden", "profile-visible");
+      void modal.offsetWidth;
+      requestAnimationFrame(() => modal.classList.add("profile-visible"));
+      const title = document.getElementById("user-profile-title");
+      if (title) title.textContent = "Profile";
+      const settingsButton = document.getElementById("profile-settings-button");
+      if (settingsButton) settingsButton.hidden = false;
+      body.scrollTop = 0;
+      body.innerHTML = `<div class="public-profile-shell">
+        <section class="public-profile-hero">
+          <div class="public-profile-hero-top">
+            <div class="public-profile-avatar flex items-center justify-center bg-white/15 text-3xl">👤</div>
+            <div class="grid grid-cols-3 gap-2">
+              <div class="public-profile-stat"><strong>—</strong><span>フォロワー</span></div>
+              <div class="public-profile-stat"><strong>—</strong><span>フォロー中</span></div>
+              <div class="public-profile-stat"><strong>—</strong><span>★ レビュー</span></div>
+            </div>
+          </div>
+          <h3 class="public-profile-name">ゲスト</h3>
+          <p class="public-profile-handle">ログインしてコレクタープロフィールを作成</p>
+          <button type="button" onclick="login()" class="mt-4 rounded-full bg-white px-4 py-2 text-sm font-bold text-zinc-900">ログイン</button>
+        </section>
+        <nav class="public-profile-tabs" role="tablist" aria-label="プロフィールコンテンツ">
+          <button type="button" id="guest-profile-tab-bias" role="tab" aria-selected="true" onclick="window.setGuestProfileTab('bias')" class="public-profile-tab">BiasPhoto</button>
+          <button type="button" id="guest-profile-tab-listings" role="tab" aria-selected="false" onclick="window.setGuestProfileTab('listings')" class="public-profile-tab">今の出品</button>
+        </nav>
+        <section id="guest-profile-bias-panel" class="public-profile-gallery"><h3 class="public-profile-gallery-title">Bias Gallery</h3><p class="public-profile-gallery-empty">ログインしてBias Galleryを作成しましょう</p></section>
+        <section id="guest-profile-listings-panel" class="public-profile-listings hidden"><p class="public-profile-gallery-empty">ログインすると出品を表示できます</p></section>
+      </div>`;
+    };
+
     window.switchTab = function(tab) {
       closeDetailModal();
       if (tab !== "home" && typeof window.closeHomeSearch === "function") window.closeHomeSearch();
@@ -2521,6 +2622,19 @@ window.triggerHeartPop = function(button) {
       if (tab !== "binder") {
         if (typeof window.closeBinderHubContent === "function") window.closeBinderHubContent();
         else if (typeof window.closeDigitalBinderPage === "function") window.closeDigitalBinderPage({ fromTabSwitch: true });
+      }
+      if (tab === "mypage" && currentPageTab !== "mypage") {
+        window._profileReturnTab = currentPageTab || "home";
+      }
+      if (tab !== "mypage") {
+        window.closeProfileSettings?.();
+        if (window._profileTabMode) {
+          window._profileTabMode = false;
+          window._profileViewingOtherFromTab = false;
+          window.closeUserProfileModal?.();
+        }
+      } else {
+        window._profileTabMode = true;
       }
       const returningHome = tab === "home" && currentPageTab !== "home";
       currentPageTab = tab;
@@ -2547,7 +2661,7 @@ window.triggerHeartPop = function(button) {
       const adminSec = document.getElementById("admin-section");
       const autoGoPage = document.getElementById("autogo-modal");
       const binderHub = document.getElementById("binder-hub-section");
-      if (mypageSec) mypageSec.classList.toggle("hidden", tab !== 'mypage');
+      if (mypageSec) mypageSec.classList.add("hidden");
       if (adminSec) adminSec.classList.toggle("hidden", tab !== 'admin');
       if (autoGoPage) autoGoPage.classList.toggle("hidden", tab !== 'autogo');
       if (binderHub) binderHub.classList.toggle("hidden", tab !== "binder");
@@ -2557,14 +2671,7 @@ window.triggerHeartPop = function(button) {
       if (tab === 'post') scheduleTabWork(() => renderSellTab());
       if (tab === 'mypage') {
         scheduleTabWork(() => {
-          fillMyPageHeader();
-          window.renderRewards();
-          window.renderMyPageTrustSummary();
-          if (currentUser) {
-            syncPublicOwnedCollection().catch((error) => {
-              console.warn("Myページ写真のバックグラウンド同期に失敗しました:", error?.code || error);
-            });
-          }
+          window.openMyCollectorProfile();
         });
       }
       if (tab === "home") {
@@ -7226,6 +7333,7 @@ window.login = function() { if (typeof window.loginWithGoogle === "function") re
         profileDataServerConfirmedUid = null;
       }
       currentUser = user; window.currentUser = currentUser; window.currentUser = currentUser; window.currentUser = currentUser;
+      if (user && window._profileTabMode && !window._profileTarget?.id) window.openMyCollectorProfile?.();
       window.XIntegration?.authStateChanged?.(user);
       connectDailyGacha(user);
       window.openProfileFromDeepLink?.(user);
@@ -13101,6 +13209,8 @@ window.renderHomeThemeSections = function(entries, cardHtmlById) {
     window.closeUserProfileModal = function() {
       const m = document.getElementById("user-profile-modal");
       if (!m) return;
+      const returnFromProfileTab = window._profileTabMode === true;
+      const returnToSelfProfile = returnFromProfileTab && window._profileViewingOtherFromTab && currentUser?.uid;
       clearTimeout(window._profileCloseTimer);
       window._userProfileRequestId = (window._userProfileRequestId || 0) + 1;
       m.classList.remove("profile-visible");
@@ -13113,6 +13223,15 @@ window.renderHomeThemeSections = function(entries, cardHtmlById) {
         history.replaceState(history.state, "", url);
         window._publicProfileDeepLinkHandled = false;
       }
+      if (returnFromProfileTab) {
+        window._profileViewingOtherFromTab = false;
+        if (returnToSelfProfile) {
+          setTimeout(() => window.openUserProfile(currentUser.uid, getMyDisplayName(), window.getAppProfilePhoto?.() || ""), 0);
+        } else {
+          window._profileTabMode = false;
+          window.switchTab?.(window._profileReturnTab || "home");
+        }
+      }
     };
     window.openUserProfile = async function(userId, displayName, photoUrl) {
       if (!userId) return;
@@ -13124,6 +13243,9 @@ window.renderHomeThemeSections = function(entries, cardHtmlById) {
       const requestId = (window._userProfileRequestId || 0) + 1;
       window._userProfileRequestId = requestId;
       window._profileTarget = { id: userId, name: displayName || "ユーザー" };
+      window._profileViewingOtherFromTab = !!window._profileTabMode && !!currentUser && userId !== currentUser.uid;
+      const settingsButton = document.getElementById("profile-settings-button");
+      if (settingsButton) settingsButton.hidden = !(userId === currentUser?.uid || (window._profileTabMode && !currentUser?.uid));
       modal.classList.remove("hidden");
       modal.classList.remove("profile-visible");
       void modal.offsetWidth;
