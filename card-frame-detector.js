@@ -69,6 +69,22 @@
     const frame = frames[0] || null;
     frames.slice(1).forEach((duplicate) => duplicate.remove());
     if (!frame) return;
+    frame.style.position = "absolute";
+    frame.style.left = "50%";
+    frame.style.top = "50%";
+    frame.style.zIndex = "2";
+    frame.style.transform = "translate(-50%, -50%)";
+    frame.style.width = "68%";
+    frame.style.maxWidth = "280px";
+    frame.style.aspectRatio = "63 / 88";
+    frame.style.maxHeight = "80%";
+    frame.style.border = "3px solid #fff";
+    frame.style.borderRadius = "14px";
+    frame.style.pointerEvents = "none";
+    frame.style.filter = "none";
+    frame.style.clipPath = "none";
+    frame.style.maskImage = "none";
+    frame.style.webkitMaskImage = "none";
     frame.style.boxShadow = "0 0 0 9999px rgba(0, 0, 0, 0.45)";
     frame.style.backgroundColor = "rgba(255, 255, 255, 0.04)";
     frame.style.display = "block";
@@ -1526,7 +1542,7 @@
   }
 
   function stopLoop() {
-    if (rafId) {
+    if (rafId !== null) {
       cancelAnimationFrame(rafId);
       rafId = null;
     }
@@ -1574,12 +1590,22 @@
       modal.style.opacity = "1";
       modal.style.visibility = "visible";
       modal.style.zIndex = "9999";
+      modal.style.transform = "none";
+      modal.style.filter = "none";
+      modal.style.clipPath = "none";
+      modal.style.maskImage = "none";
+      modal.style.webkitMaskImage = "none";
     }
     if (stage) {
       stage.style.position = "relative";
       stage.style.opacity = "1";
       stage.style.visibility = "visible";
       stage.style.backgroundColor = "#09090b";
+      stage.style.transform = "none";
+      stage.style.filter = "none";
+      stage.style.clipPath = "none";
+      stage.style.maskImage = "none";
+      stage.style.webkitMaskImage = "none";
     }
     if (video) {
       video.style.display = "block";
@@ -1590,6 +1616,11 @@
       video.style.width = "100%";
       video.style.height = "100%";
       video.style.objectFit = "cover";
+      video.style.backgroundColor = "transparent";
+      video.style.transform = "none";
+      video.style.clipPath = "none";
+      video.style.maskImage = "none";
+      video.style.webkitMaskImage = "none";
       const brightness = document.getElementById("single-cam-bright")?.value || "110";
       video.style.filter = `brightness(${brightness}%) contrast(104%)`;
     }
@@ -1658,6 +1689,39 @@
     }
   }
 
+  function waitForSingleGuideVideoFrame(video, timeoutMs = 1500) {
+    if (video.videoWidth > 0 && video.videoHeight > 0 && video.readyState >= 2) {
+      return Promise.resolve(true);
+    }
+    return new Promise((resolve) => {
+      let timeoutId = null;
+      let frameCallbackId = null;
+      let settled = false;
+      const events = ["loadeddata", "playing", "timeupdate"];
+      const finish = (ready) => {
+        if (settled) return;
+        settled = true;
+        if (timeoutId !== null) clearTimeout(timeoutId);
+        events.forEach((name) => video.removeEventListener(name, check));
+        if (frameCallbackId !== null && typeof video.cancelVideoFrameCallback === "function") {
+          video.cancelVideoFrameCallback(frameCallbackId);
+        }
+        resolve(ready);
+      };
+      const check = () => {
+        if (video.videoWidth > 0 && video.videoHeight > 0 && video.readyState >= 2) finish(true);
+      };
+      events.forEach((name) => video.addEventListener(name, check));
+      if (typeof video.requestVideoFrameCallback === "function") {
+        frameCallbackId = video.requestVideoFrameCallback(check);
+      }
+      timeoutId = setTimeout(() => {
+        finish(video.videoWidth > 0 && video.videoHeight > 0 && video.readyState >= 2);
+      }, timeoutMs);
+      check();
+    });
+  }
+
   function finishSingleGuideCapture(fallbackDataUrl) {
     const video = document.getElementById("single-guide-vid");
     const frame = document.getElementById("single-guide-frame");
@@ -1721,6 +1785,7 @@
     const origOpen = window.openSingleGuideCam;
     if (typeof origOpen === "function") {
       window.openSingleGuideCam = function (...args) {
+        stopLoop();
         stopSingleGuideStream(document.getElementById("single-guide-vid"));
         normalizeGuideFrameOverlay();
         setSingleGuideLiveState();
@@ -1783,6 +1848,7 @@
     const origSnap = window.snapSingleGuideCam;
     if (typeof origSnap === "function") {
       window.snapSingleGuideCam = function (...args) {
+        const performSnap = () => {
         const fallbackDataUrl = captureGuidedFrameFallback();
         const detectionIsUsable = lastFocusScore >= FOCUS_MIN
           && lastEdgeScore >= EDGE_MIN * lastThresholdScale
@@ -1859,6 +1925,20 @@
         }
         finishSingleGuideCapture(fallbackDataUrl);
         return result;
+        };
+        const video = document.getElementById("single-guide-vid");
+        if (video && (video.videoWidth <= 0 || video.videoHeight <= 0 || video.readyState < 2)) {
+          return waitForSingleGuideVideoFrame(video).then((ready) => {
+            if (ready) return performSnap();
+            const message = document.getElementById("single-guide-error");
+            if (message) {
+              message.textContent = "カメラ映像の準備ができていません。少し待ってから撮影してください。";
+              message.classList.remove("hidden");
+            }
+            return undefined;
+          });
+        }
+        return performSnap();
       };
     }
 
