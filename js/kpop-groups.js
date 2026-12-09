@@ -426,6 +426,29 @@
     }
     renderPreferenceGroups();
   };
+  window.toggleKpopGroupFavorite = function (group) {
+    const selected = canonicalGroup(group);
+    if (!validGroup(selected)) return getFavorites();
+    const wasFavorite = getFavorites().includes(selected);
+    const favorites = wasFavorite ? [] : [selected];
+    const savedAt = Date.now();
+    try {
+      localStorage.setItem(FAVORITES_KEY, JSON.stringify(favorites));
+      localStorage.setItem(FAVORITES_UPDATED_KEY, String(savedAt));
+      localStorage.setItem(ONBOARDING_DONE_KEY, "1");
+    } catch (error) {
+      console.error("Favorite K-pop group could not be saved:", error);
+      window.showToast?.("お気に入りグループを保存できませんでした。", "error");
+      return getFavorites();
+    }
+    draftFavorites = favorites.slice();
+    lastAddedFavorite = wasFavorite ? "" : selected;
+    isFirstVisit = false;
+    renderHomeTabs();
+    window.dispatchEvent(new CustomEvent("kpop-groups-updated", { detail: { favorites } }));
+    syncFavoritesToAccount(favorites, savedAt);
+    return favorites;
+  };
   window.addKpopCustomGroupPreference = function () {
     const input = document.getElementById("kpop-custom-group-input");
     const group = String(input?.value || "").trim().slice(0, 40);

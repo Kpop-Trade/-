@@ -3766,6 +3766,15 @@ window.triggerHeartPop = function(button) {
     let adminMemberPhotoSelectionGeneration = 0;
     let pendingAdminMemberPhoto = "";
     let activeAdminMemberPhotoKey = "";
+    const ADMIN_GROUP_COVER_CACHE_PREFIX = "mybias_admin_group_cover_";
+    const ADMIN_GROUP_COVER_CACHE_TTL_MS = 5 * 60 * 1000;
+    const adminGroupCoverCache = new Map();
+    const adminGroupCoverLoadRequests = new Map();
+    let adminGroupCoverCandidates = [];
+    let adminGroupCoverSearchGeneration = 0;
+    let adminGroupCoverSelectionGeneration = 0;
+    let pendingAdminGroupCover = null;
+    let groupCoverBrowseRefreshPending = false;
     function normalizeGroupCardThemes(value) {
       if (!value || typeof value !== "object" || Array.isArray(value)) return {};
       const themes = {};
@@ -3829,6 +3838,86 @@ window.triggerHeartPop = function(button) {
         .map((group) => String(window.normalizeKpopGroup?.(group) || group || "").trim())
         .filter(Boolean))];
       return groups.length ? groups : ["ILLIT"];
+    }
+    function adminGroupCoverKey(group) {
+      return String(group || "").trim();
+    }
+    function adminGroupCoverDocId(group) {
+      return `groupCover_${encodeURIComponent(adminGroupCoverKey(group))}`;
+    }
+    function isValidAdminGroupCoverData(value) {
+      return typeof value === "string" && value.length <= 450000 &&
+        /^data:image\/(?:webp|jpeg|png);base64,[A-Za-z0-9+/=]+$/i.test(value);
+    }
+    function normalizeAdminGroupCategory(value) {
+      const category = String(value || "").trim();
+      return ["Boy Group", "Girl Group", "Co-ed", "Solo", "Other"].includes(category) ? category : "";
+    }
+    function readAdminGroupCoverCache(group) {
+      const key = adminGroupCoverKey(group);
+      const memory = adminGroupCoverCache.get(key);
+      if (memory) return memory;
+      try {
+        const cached = JSON.parse(localStorage.getItem(ADMIN_GROUP_COVER_CACHE_PREFIX + encodeURIComponent(key)) || "null");
+        if (cached && Number.isFinite(cached.cachedAt) &&
+            (cached.coverImageUrl === "" || isValidAdminGroupCoverData(cached.coverImageUrl))) {
+          cached.category = normalizeAdminGroupCategory(cached.category);
+          adminGroupCoverCache.set(key, cached);
+          return cached;
+        }
+      } catch (_) {}
+      return null;
+    }
+    function cacheAdminGroupCover(group, coverImageUrl, category) {
+      if (!(coverImageUrl === "" || isValidAdminGroupCoverData(coverImageUrl))) {
+        throw new Error("グループ表紙画像の形式が正しくありません");
+      }
+      const key = adminGroupCoverKey(group);
+      const cached = {
+        coverImageUrl,
+        category: normalizeAdminGroupCategory(category),
+        cachedAt: Date.now()
+      };
+      adminGroupCoverCache.set(key, cached);
+      try {
+        localStorage.setItem(ADMIN_GROUP_COVER_CACHE_PREFIX + encodeURIComponent(key), JSON.stringify(cached));
+      } catch (error) {
+        console.warn("Group cover cache could not be saved:", error);
+      }
+      return cached;
+    }
+    async function loadAdminGroupCover(group) {
+      const key = adminGroupCoverKey(group);
+      const cached = readAdminGroupCoverCache(key);
+      if (cached && Date.now() - cached.cachedAt < ADMIN_GROUP_COVER_CACHE_TTL_MS) return cached;
+      if (adminGroupCoverLoadRequests.has(key)) return adminGroupCoverLoadRequests.get(key);
+      const request = (async () => {
+        try {
+          const snapshot = await getDoc(doc(db, "settings", adminGroupCoverDocId(key)));
+          const data = snapshot.exists() ? snapshot.data() || {} : {};
+          const candidate = typeof data.coverImageUrl === "string" ? data.coverImageUrl : "";
+          const coverImageUrl = candidate === "" || isValidAdminGroupCoverData(candidate) ? candidate : "";
+          if (candidate && !coverImageUrl) console.warn("Invalid saved group cover; using album or card artwork.");
+          return cacheAdminGroupCover(key, coverImageUrl, data.category);
+        } catch (error) {
+          console.error("Group cover could not be loaded:", error);
+          return cacheAdminGroupCover(key, cached?.coverImageUrl || "", cached?.category || "");
+        }
+      })().finally(() => adminGroupCoverLoadRequests.delete(key));
+      adminGroupCoverLoadRequests.set(key, request);
+      return request;
+    }
+    function inferMyCardsGroupCategory(group) {
+      const categories = Array.isArray(window.KPOP_GROUP_CATEGORIES) ? window.KPOP_GROUP_CATEGORIES : [];
+      const normalizedGroup = String(window.normalizeKpopGroup?.(group) || group || "").toLocaleLowerCase();
+      const match = categories.find((category) => (category.groups || []).some((candidate) =>
+        String(window.normalizeKpopGroup?.(candidate) || candidate || "").toLocaleLowerCase() === normalizedGroup
+      ));
+      if (!match) return "";
+      const label = String(match.label || "").toLowerCase();
+      if (label.includes("ガール") || label.includes("girl")) return "Girl Group";
+      if (label.includes("ボーイ") || label.includes("boy")) return "Boy Group";
+      return "Other";
     }
     function adminMemberPhotoKey(group, member) {
       return `${String(group || "").trim()}\0${String(member || "").trim()}`;
@@ -4213,6 +4302,225 @@ window.triggerHeartPop = function(button) {
         if (status) status.textContent = `削除に失敗しました: ${error.code || error.message || "不明なエラー"}`;
       }
     };
+    function renderAdminGroupCoverPreview(coverImageUrl) {
+      const image = document.getElementById("admin-group-cover-preview");
+      const empty = document.getElementById("admin-group-cover-preview-empty");
+      if (!image || !empty) return;
+      if (isValidAdminGroupCoverData(coverImageUrl)) {
+        image.src = coverImageUrl;
+        image.classList.remove("hidden");
+        empty.classList.add("hidden");
+      } else {
+        image.removeAttribute("src");
+        image.classList.add("hidden");
+        empty.classList.remove("hidden");
+      }
+    }
+    async function loadSelectedAdminGroupCover() {
+      const group = document.getElementById("admin-group-cover-group")?.value || "";
+      const categorySelect = document.getElementById("admin-group-cover-category");
+      const searchNames = document.getElementById("admin-group-cover-search-names");
+      const status = document.getElementById("admin-group-cover-status");
+      const generation = ++adminGroupCoverSelectionGeneration;
+      pendingAdminGroupCover = null;
+      renderAdminGroupCoverPreview("");
+      if (searchNames) searchNames.value = group;
+      if (!group) {
+        if (status) status.textContent = "グループを選択してください。";
+        return;
+      }
+      if (status) status.textContent = "保存済み表紙を確認中...";
+      const result = await loadAdminGroupCover(group);
+      if (generation !== adminGroupCoverSelectionGeneration) return;
+      renderAdminGroupCoverPreview(result.coverImageUrl);
+      if (categorySelect) categorySelect.value = result.category || "";
+      if (status) {
+        status.textContent = result.coverImageUrl
+          ? "保存済み表紙を読み込みました。変更後は「表紙・区分を保存」を押してください。"
+          : "保存済み表紙はありません。アルバム写真・トレカ画像が一覧で代わりに表示されます。";
+      }
+    }
+    window.renderAdminGroupCoverSettings = async function() {
+      if (!isAdmin()) return;
+      const groupSelect = document.getElementById("admin-group-cover-group");
+      if (!groupSelect) return;
+      const groups = registeredKpopGroups();
+      const currentGroup = groupSelect.value;
+      groupSelect.innerHTML = groups.map(group =>
+        `<option value="${escapeHtml(group)}">${escapeHtml(group)}</option>`
+      ).join("");
+      groupSelect.value = groups.includes(currentGroup)
+        ? currentGroup
+        : groups.includes(getAdminActiveGroup()) ? getAdminActiveGroup() : groups[0];
+      await loadSelectedAdminGroupCover();
+    };
+    window.adminGroupCoverGroupChanged = function() {
+      adminGroupCoverSearchGeneration++;
+      adminGroupCoverCandidates = [];
+      document.getElementById("admin-group-cover-candidates")?.replaceChildren();
+      void loadSelectedAdminGroupCover();
+    };
+    async function resizeAdminGroupCover(source, isObjectUrl = false) {
+      const image = new Image();
+      if (!isObjectUrl) image.crossOrigin = "anonymous";
+      await new Promise((resolve, reject) => {
+        image.onload = resolve;
+        image.onerror = () => reject(new Error("画像の取得に失敗しました。別の候補か端末の写真をお試しください。"));
+        image.src = source;
+      });
+      if (!image.naturalWidth || !image.naturalHeight) throw new Error("画像のサイズを読み取れませんでした");
+      const width = 640;
+      const height = 400;
+      const canvas = document.createElement("canvas");
+      canvas.width = width;
+      canvas.height = height;
+      const context = canvas.getContext("2d");
+      if (!context) throw new Error("画像を処理できませんでした");
+      const scale = Math.max(width / image.naturalWidth, height / image.naturalHeight);
+      const cropWidth = width / scale;
+      const cropHeight = height / scale;
+      context.drawImage(
+        image,
+        (image.naturalWidth - cropWidth) / 2,
+        (image.naturalHeight - cropHeight) / 2,
+        cropWidth,
+        cropHeight,
+        0,
+        0,
+        width,
+        height
+      );
+      let output = canvas.toDataURL("image/webp", 0.8);
+      if (!output.startsWith("data:image/webp;base64,")) output = canvas.toDataURL("image/jpeg", 0.8);
+      if (!isValidAdminGroupCoverData(output)) throw new Error("画像の軽量化に失敗しました。別の画像をお試しください。");
+      return output;
+    }
+    async function stageAdminGroupCover(source, isObjectUrl = false) {
+      const status = document.getElementById("admin-group-cover-status");
+      const generation = adminGroupCoverSelectionGeneration;
+      if (status) status.textContent = "表紙を640×400pxに整形中...";
+      try {
+        const coverImageUrl = await resizeAdminGroupCover(source, isObjectUrl);
+        if (generation !== adminGroupCoverSelectionGeneration) return;
+        pendingAdminGroupCover = coverImageUrl;
+        renderAdminGroupCoverPreview(coverImageUrl);
+        if (status) status.textContent = "プレビューを確認して「表紙・区分を保存」を押してください。";
+      } catch (error) {
+        console.error("Group cover processing failed:", error);
+        if (generation === adminGroupCoverSelectionGeneration && status) {
+          status.textContent = `表紙を設定できませんでした: ${error.message || "不明なエラー"}`;
+        }
+      }
+    }
+    window.stageAdminGroupCoverFile = function(input) {
+      if (!isAdmin()) return;
+      const file = input?.files?.[0];
+      if (!file) return;
+      if (!file.type.startsWith("image/") || file.size > 10 * 1024 * 1024) {
+        input.value = "";
+        const status = document.getElementById("admin-group-cover-status");
+        if (status) status.textContent = "10MB以下の画像ファイルを選択してください。";
+        return;
+      }
+      const objectUrl = URL.createObjectURL(file);
+      void stageAdminGroupCover(objectUrl, true).finally(() => URL.revokeObjectURL(objectUrl));
+    };
+    window.searchAdminGroupCoverCandidates = async function() {
+      if (!isAdmin()) return;
+      const group = document.getElementById("admin-group-cover-group")?.value || "";
+      const namesInput = document.getElementById("admin-group-cover-search-names");
+      const status = document.getElementById("admin-group-cover-search-status");
+      const list = document.getElementById("admin-group-cover-candidates");
+      if (!group || !namesInput || !list) {
+        if (status) status.textContent = "グループを選択してください。";
+        return;
+      }
+      const names = [...new Set(namesInput.value.split(/[,，;；\n]+/).map(value => value.trim()).filter(Boolean))].slice(0, 3);
+      if (!names.length) names.push(group);
+      const generation = ++adminGroupCoverSearchGeneration;
+      adminGroupCoverCandidates = [];
+      list.replaceChildren();
+      if (status) status.textContent = "Wikipedia・Wikimedia・iTunesを検索中...";
+      for (const name of names) {
+        try {
+          const results = await fetchMemberPhotoCandidates(name, "");
+          if (generation !== adminGroupCoverSearchGeneration) return;
+          results.forEach(candidate => {
+            if (adminGroupCoverCandidates.length >= 6 ||
+                adminGroupCoverCandidates.some(item => item.url === candidate.url)) return;
+            adminGroupCoverCandidates.push(candidate);
+          });
+          if (adminGroupCoverCandidates.length >= 6) break;
+        } catch (error) {
+          console.warn("Group cover candidate source failed:", error);
+        }
+      }
+      if (generation !== adminGroupCoverSearchGeneration) return;
+      if (!adminGroupCoverCandidates.length) {
+        if (status) status.textContent = "候補が見つかりませんでした。写真・ファイルから選択してください。";
+        return;
+      }
+      list.innerHTML = adminGroupCoverCandidates.map((candidate, index) => `
+        <button type="button" onclick="window.selectAdminGroupCoverCandidate(${index})" class="overflow-hidden rounded-xl border border-gray-200 bg-white text-left shadow-sm">
+          <img src="${escapeHtml(candidate.url)}" alt="" loading="lazy" decoding="async" class="aspect-[16/10] w-full object-cover" onerror="this.classList.add('opacity-30')">
+          <span class="block truncate px-2 pt-1.5 text-[10px] font-bold text-gray-800">${escapeHtml(candidate.title)}</span>
+          <span class="block px-2 pb-1.5 text-[9px] text-gray-500">${escapeHtml(candidate.source)}</span>
+        </button>
+      `).join("");
+      if (status) status.textContent = `${adminGroupCoverCandidates.length}件の候補が見つかりました。使う写真を選択してください。`;
+    };
+    window.selectAdminGroupCoverCandidate = function(index) {
+      if (!isAdmin()) return;
+      const candidate = adminGroupCoverCandidates[Number(index)];
+      if (candidate?.url) void stageAdminGroupCover(candidate.url);
+    };
+    window.clearAdminGroupCover = function() {
+      if (!isAdmin()) return;
+      const group = document.getElementById("admin-group-cover-group")?.value || "";
+      if (!group) return;
+      pendingAdminGroupCover = "";
+      renderAdminGroupCoverPreview("");
+      const status = document.getElementById("admin-group-cover-status");
+      if (status) status.textContent = "表紙画像の解除を予約しました。区分と一緒に保存してください。";
+    };
+    window.saveAdminGroupCover = async function() {
+      if (!isAdmin()) return;
+      const group = document.getElementById("admin-group-cover-group")?.value || "";
+      const category = normalizeAdminGroupCategory(document.getElementById("admin-group-cover-category")?.value);
+      const status = document.getElementById("admin-group-cover-status");
+      const fileInput = document.getElementById("admin-group-cover-file");
+      if (!group) {
+        if (status) status.textContent = "グループを選択してください。";
+        return;
+      }
+      const generation = adminGroupCoverSelectionGeneration;
+      if (status) status.textContent = "表紙・区分を保存中...";
+      try {
+        const current = await loadAdminGroupCover(group);
+        if (generation !== adminGroupCoverSelectionGeneration) return;
+        const coverImageUrl = pendingAdminGroupCover === null
+          ? current.coverImageUrl || ""
+          : pendingAdminGroupCover;
+        if (pendingAdminGroupCover === null && category === (current.category || "")) {
+          if (status) status.textContent = "変更はありません。";
+          return;
+        }
+        await setDoc(doc(db, "settings", adminGroupCoverDocId(group)), {
+          group,
+          coverImageUrl,
+          category,
+          updatedAt: serverTimestamp()
+        }, { merge: true });
+        cacheAdminGroupCover(group, coverImageUrl, category);
+        pendingAdminGroupCover = null;
+        if (fileInput) fileInput.value = "";
+        if (status) status.textContent = "グループ表紙・区分を保存しました。";
+        if (myCardsDirectoryStep === "group") renderMyCardsDirectory();
+      } catch (error) {
+        console.error("Group cover save failed:", error);
+        if (status) status.textContent = `保存に失敗しました: ${error.code || error.message || "不明なエラー"}`;
+      }
+    };
     function groupCardThemeCss(theme) {
       if (theme?.type === "solid" && theme.color) return theme.color;
       if (theme?.type === "gradient" && theme.color && theme.color2) {
@@ -4372,7 +4680,7 @@ window.triggerHeartPop = function(button) {
     window.switchAdminTab = function(tab) {
       adminTab = tab;
       adminSearchQuery = "";
-      const tabs = ["reports", "inquiries", "support", "users", "posts", "trades", "stats", "likes", "broadcast", "cards", "logs", "autogo", "rewards", "group-themes", "member-photos"];
+      const tabs = ["reports", "inquiries", "support", "users", "posts", "trades", "stats", "likes", "broadcast", "cards", "logs", "autogo", "rewards", "group-themes", "group-covers", "member-photos"];
       tabs.forEach((k) => {
         const el = document.getElementById("admin-tab-" + k);
         if (el) {
@@ -4389,12 +4697,14 @@ window.triggerHeartPop = function(button) {
       const controls = document.getElementById("admin-controls");
       const rewardsPanel = document.getElementById("admin-rewards-panel");
       const groupThemesPanel = document.getElementById("admin-group-card-themes-panel");
+      const groupCoversPanel = document.getElementById("admin-group-covers-panel");
       const memberPhotosPanel = document.getElementById("admin-member-photos-panel");
       const adminContent = document.getElementById("admin-content");
       rewardsPanel.classList.toggle("hidden", tab !== "rewards");
       groupThemesPanel?.classList.toggle("hidden", tab !== "group-themes");
+      groupCoversPanel?.classList.toggle("hidden", tab !== "group-covers");
       memberPhotosPanel?.classList.toggle("hidden", tab !== "member-photos");
-      adminContent.classList.toggle("hidden", tab === "rewards" || tab === "group-themes" || tab === "member-photos");
+      adminContent.classList.toggle("hidden", tab === "rewards" || tab === "group-themes" || tab === "group-covers" || tab === "member-photos");
       if (tab === "users" || tab === "posts" || tab === "trades") {
         controls.innerHTML = `<input type="text" placeholder="名前, UID, またはキーワードで検索..." oninput="adminSearch(this.value)" class="liquid-glass-input w-full rounded-xl p-2.5 text-xs text-gray-800">`;
         controls.classList.remove("hidden");
@@ -4413,6 +4723,10 @@ window.triggerHeartPop = function(button) {
       }
       if (tab === "group-themes") {
         window.renderAdminGroupCardThemes();
+        return;
+      }
+      if (tab === "group-covers") {
+        void window.renderAdminGroupCoverSettings?.();
         return;
       }
       if (tab === "member-photos") {
@@ -25763,6 +26077,11 @@ window.buildAndDownloadCardPackZip = async function() {
     }
     function getMyCardsDirectoryGroupCover(group) {
       const albums = getMyCardsDirectoryAlbums(group);
+      const saved = readAdminGroupCoverCache(group)?.coverImageUrl || "";
+      const savedFallback = albums.map(album => getMyCardsDirectoryAlbumCover(album).image).find(Boolean)
+        || getCardsForGroup(group).map(card => resolvePhotocardImageUrl(card)).find(Boolean)
+        || "";
+      if (saved) return { image: saved, fallback: savedFallback };
       const albumWithConfiguredCover = albums.find(album => albumCoverCache[album.id]);
       if (albumWithConfiguredCover) return getMyCardsDirectoryAlbumCover(albumWithConfiguredCover);
       const fallback = getCardsForGroup(group).map(card => resolvePhotocardImageUrl(card)).find(Boolean) || "";
@@ -25772,6 +26091,50 @@ window.buildAndDownloadCardPackZip = async function() {
         return { ...cover, fallback: cover.fallback || fallback };
       }
       return { image: fallback, fallback: "" };
+    }
+    function ensureMyCardsDirectoryGroupCovers(groups) {
+      if (groupCoverBrowseRefreshPending || myCardsDirectoryStep !== "group") return;
+      const needsRefresh = groups.some(group => {
+        const cached = readAdminGroupCoverCache(group);
+        return !cached || Date.now() - cached.cachedAt >= ADMIN_GROUP_COVER_CACHE_TTL_MS;
+      });
+      if (!needsRefresh) return;
+      groupCoverBrowseRefreshPending = true;
+      Promise.all(groups.map(group => loadAdminGroupCover(group)))
+        .then(() => {
+          if (myCardsDirectoryStep === "group") renderMyCardsDirectory();
+        })
+        .catch(error => console.error("MyCards group covers could not be loaded:", error))
+        .finally(() => { groupCoverBrowseRefreshPending = false; });
+    }
+    function getMyCardsDirectoryGroupCategory(group) {
+      return readAdminGroupCoverCache(group)?.category || inferMyCardsGroupCategory(group);
+    }
+    function getMyCardsDirectoryGroupTileHtml(group, index) {
+      const cards = getCardsForGroup(group);
+      const albums = getMyCardsDirectoryAlbums(group);
+      const cover = getMyCardsDirectoryGroupCover(group);
+      const favorite = (window.getFavoriteKpopGroups?.() || []).includes(group);
+      const category = getMyCardsDirectoryGroupCategory(group);
+      const imageHtml = cover.image
+        ? `<img src="${escapeHtml(cover.image)}" data-fallback-src="${escapeHtml(cover.fallback || "")}" alt="" loading="lazy" decoding="async" onerror="if(this.dataset.fallbackSrc&&this.dataset.fallbackSrc!==this.src){this.src=this.dataset.fallbackSrc;this.dataset.fallbackSrc=''}else{this.remove()}">`
+        : "";
+      return `<article class="mycards-group-card${favorite ? " is-favorite" : ""}" style="--member-hue:${(index * 47 + 214) % 360}">
+        <span class="mycards-group-card-cover-wrap">
+          <button type="button" class="mycards-group-card-cover-action" aria-label="${escapeHtml(group)}のアルバム一覧を開く" data-my-cards-directory-action="group" data-directory-key="${escapeHtml(group)}">
+          <span class="mycards-group-card-cover">
+            <span class="mycards-directory-initial">${escapeHtml([...group][0] || "♪")}</span>
+            ${imageHtml}
+          </span>
+          </button>
+          <button type="button" class="mycards-group-card-favorite" data-group-favorite="${escapeHtml(group)}" aria-label="${favorite ? "お気に入りを解除" : "お気に入りに登録"}" aria-pressed="${favorite}">${favorite ? "★" : "☆"}</button>
+        </span>
+        <button type="button" class="mycards-group-card-copy" data-my-cards-directory-action="group" data-directory-key="${escapeHtml(group)}">
+            <span class="mycards-group-card-name">${escapeHtml(group)}</span>
+            <span class="mycards-group-card-summary">PC ${cards.length.toLocaleString("ja-JP")} ・ AV ${albums.length.toLocaleString("ja-JP")}</span>
+            ${category ? `<span class="mycards-group-card-category">${escapeHtml(category)}</span>` : ""}
+        </button>
+      </article>`;
     }
     function ensureMyCardsDirectoryMemberPhotos(group, members) {
       const pending = members.filter(member => {
@@ -25856,6 +26219,16 @@ window.buildAndDownloadCardPackZip = async function() {
 
       if (!grid.dataset.directoryBound) {
         grid.addEventListener("click", event => {
+          const favoriteButton = event.target instanceof Element
+            ? event.target.closest("[data-group-favorite]")
+            : null;
+          if (favoriteButton && grid.contains(favoriteButton)) {
+            event.preventDefault();
+            event.stopPropagation();
+            window.toggleKpopGroupFavorite?.(favoriteButton.dataset.groupFavorite || "");
+            renderMyCardsDirectory();
+            return;
+          }
           const button = event.target instanceof Element
             ? event.target.closest("[data-my-cards-directory-action]")
             : null;
@@ -25880,22 +26253,13 @@ window.buildAndDownloadCardPackZip = async function() {
       }
 
       if (myCardsDirectoryStep === "group") {
-        grid.innerHTML = getMyCardsDirectoryGroups().map((name, index) => {
-          const cards = getCardsForGroup(name);
-          const hue = (index * 47 + 214) % 360;
-          const cover = getMyCardsDirectoryGroupCover(name);
-          return getMyCardsDirectoryTileHtml({
-            action: "group",
-            key: name,
-            title: name,
-            count: cards.length,
-            image: cover.image,
-            fallback: cover.fallback,
-            initial: [...name][0] || "♪",
-            hue
-          });
-        }).join("") || `<p class="mycards-directory-empty">グループがありません。</p>`;
+        const groups = getMyCardsDirectoryGroups();
+        grid.classList.add("is-group-step");
+        grid.innerHTML = groups.map(getMyCardsDirectoryGroupTileHtml).join("")
+          || `<p class="mycards-directory-empty">グループがありません。</p>`;
+        ensureMyCardsDirectoryGroupCovers(groups);
       } else if (myCardsDirectoryStep === "album") {
+        grid.classList.remove("is-group-step");
         grid.innerHTML = albums.map((album, index) => {
           const cover = getMyCardsDirectoryAlbumCover(album);
           return getMyCardsDirectoryTileHtml({
@@ -25910,6 +26274,7 @@ window.buildAndDownloadCardPackZip = async function() {
           });
         }).join("") || `<p class="mycards-directory-empty">アルバムがありません。</p>`;
       } else if (myCardsDirectoryStep === "member") {
+        grid.classList.remove("is-group-step");
         const allCards = selectedAlbum?.cards || getCardsForGroup(group);
         const tiles = [{
           action: "member",
@@ -25939,6 +26304,7 @@ window.buildAndDownloadCardPackZip = async function() {
           || `<p class="mycards-directory-empty">メンバーがありません。</p>`;
         ensureMyCardsDirectoryMemberPhotos(group, members);
       } else {
+        grid.classList.remove("is-group-step");
         grid.innerHTML = "";
       }
     }
