@@ -210,8 +210,6 @@
       .x-badge{position:relative;display:inline-flex;align-items:center;margin-left:4px;vertical-align:middle;line-height:0}
       .x-badge-tip{display:none;position:absolute;left:50%;top:calc(100% + 6px);transform:translateX(-50%);z-index:40;white-space:nowrap;background:#111;color:#fff;font-size:11px;font-weight:700;line-height:1.3;padding:6px 8px;border-radius:8px}
       .x-badge:hover .x-badge-tip,.x-badge:focus .x-badge-tip,.x-badge:focus-within .x-badge-tip{display:block}
-      [data-home-post-card] > .x-badge-anchor,[data-post-card-id] > .x-badge-anchor,[data-home-post-card] > .x-badge,[data-post-card-id] > .x-badge{position:absolute;left:6px;top:6px;z-index:12;margin:0}
-      [data-home-post-card] > .x-badge-anchor .x-badge,[data-post-card-id] > .x-badge-anchor .x-badge,[data-home-post-card] > .x-badge,[data-post-card-id] > .x-badge{margin-left:0;filter:drop-shadow(0 1px 1px rgba(0,0,0,.35))}
     `;
     document.head.appendChild(style);
   }
@@ -643,11 +641,6 @@
     const profileName = document.querySelector("#user-profile-body h3");
     const profileUid = window._profileTarget && window._profileTarget.id;
     queueBadge(profileName, profileUid || "", false);
-    document.querySelectorAll("[data-post-card-id]").forEach((card) => {
-      const postId = card.getAttribute("data-post-card-id") || card.getAttribute("data-search-post-id") || "";
-      const post = (window.allPosts || []).find((item) => item && item.id === postId);
-      if (post && post.userId) queueBadge(card, post.userId, true);
-    });
   }
 
   function isXBadgeNode(node) {

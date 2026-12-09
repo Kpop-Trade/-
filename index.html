@@ -6115,7 +6115,6 @@ window.ILLIT_CARD_ALBUMS = ILLIT_CARD_ALBUMS;
     function renderPostCard(p, index, position) {
       const isLiked = (userData.likes || []).includes(p.id);
       const isSold = isSoldPost(p);
-      const newRibbon = !isSold && isRecentPost(p) ? '<span class="home-post-new-ribbon">NEW</span>' : "";
       const price = Number(p.price || p.startPrice || p.startingPrice || 0);
       const priceText = price > 0 ? "¥" + price.toLocaleString() : "交換";
       const listSrc = getPostListImageSrc(p);
@@ -6131,9 +6130,6 @@ window.ILLIT_CARD_ALBUMS = ILLIT_CARD_ALBUMS;
         <div onclick="openDetailModal(${index})" data-post-card-id="${escapeHtml(p.id)}" data-home-post-card style="${cardStyle}" class="relative cursor-pointer overflow-hidden rounded-[10px] bg-gray-50 ${isExpired(p) || p.status === "closed" ? "opacity-60" : ""}">
           <div class="absolute inset-0 overflow-hidden">
             ${photoBlock}
-            ${isSold ? '<span class="home-post-sold-ribbon">SOLD</span>' : ""}
-            ${newRibbon}
-            ${window.XIntegration?.renderBadge?.({ uid: p.userId, userId: p.userId }) || ""}
             <span class="absolute right-2 top-2 z-10 flex h-8 w-8 items-center justify-center drop-shadow">
               <svg width="25" height="25" viewBox="0 0 24 24" aria-hidden="true">
                 <path d="M20.8 4.9a5.5 5.5 0 0 0-7.8 0L12 5.9l-1-1a5.5 5.5 0 0 0-7.8 7.8L12 21l8.8-8.3a5.5 5.5 0 0 0 0-7.8Z" fill="${isLiked ? "#ec4899" : "rgba(255,255,255,0.08)"}" stroke="#ffffff" stroke-width="1.8" stroke-linejoin="round"/>

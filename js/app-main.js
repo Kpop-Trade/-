@@ -2221,7 +2221,6 @@ window.triggerHeartPop = function(button) {
     function renderPostCard(p, index, position, isSearchResult = false) {
       const isLiked = (userData.likes || []).includes(p.id);
       const isSold = isSoldPost(p);
-      const newRibbon = !isSold && isRecentPost(p) ? '<span class="home-post-new-ribbon">NEW</span>' : "";
       const price = Number(p.price || p.startPrice || p.startingPrice || 0);
       const priceText = price > 0 ? "¥" + price.toLocaleString() : "交換";
       const cardAttributes = isSearchResult
@@ -2245,9 +2244,6 @@ window.triggerHeartPop = function(button) {
         <div ${cardAttributes} data-post-card-id="${escapeHtml(p.id)}" data-home-post-card style="${cardStyle}" class="relative cursor-pointer overflow-hidden rounded-[10px] bg-gray-50 ${isExpired(p) || p.status === "closed" ? "opacity-60" : ""}">
           <div class="absolute inset-0 overflow-hidden">
             ${photoBlock}
-            ${isSold ? '<span class="home-post-sold-ribbon">SOLD</span>' : ""}
-            ${newRibbon}
-            ${window.XIntegration?.renderBadge?.({ uid: p.userId, userId: p.userId }) || ""}
             <span class="absolute right-2 top-2 z-10 flex h-8 w-8 items-center justify-center drop-shadow">
               <svg width="25" height="25" viewBox="0 0 24 24" aria-hidden="true">
                 <path d="M20.8 4.9a5.5 5.5 0 0 0-7.8 0L12 5.9l-1-1a5.5 5.5 0 0 0-7.8 7.8L12 21l8.8-8.3a5.5 5.5 0 0 0 0-7.8Z" fill="${isLiked ? "#ec4899" : "rgba(255,255,255,0.08)"}" stroke="#ffffff" stroke-width="1.8" stroke-linejoin="round"/>
@@ -10917,11 +10913,9 @@ window.renderHomeThemeSections = function(entries, cardHtmlById) {
         const photo = String(post.thumb || "");
         const hasPhoto = /^(data:image\/|https?:\/\/)/i.test(photo);
         const liked = (userData.likes || []).includes(post.id);
-        const sold = isSoldPost(post);
         return `<article class="relative aspect-square min-w-0 overflow-hidden rounded-xl border border-gray-200 bg-gray-100">
           ${hasPhoto ? `<img src="${escapeHtml(photo)}" alt="" loading="lazy" decoding="async" class="absolute inset-0 h-full w-full object-cover">` : `<div class="absolute inset-0 flex items-center justify-center bg-gray-100 text-3xl text-gray-300">🃏</div>`}
           <button type="button" onclick="window.openPublicProfileListing('${escapeHtml(post.id)}')" aria-label="${escapeHtml(name)}の詳細を開く" class="absolute inset-0 z-[1]"></button>
-          ${sold ? `<span class="home-post-sold-ribbon pointer-events-none z-[3]">SOLD</span>` : ""}
           <button type="button" onclick="event.stopPropagation(); const op=window.toggleDetailLikeFromCard('${escapeHtml(post.id)}'); if(op&&op.finally)op.finally(()=>window.renderPublicProfileListings()); setTimeout(()=>window.renderPublicProfileListings(),250)" aria-label="${liked ? "いいねを解除" : "いいね"}" aria-pressed="${liked}" class="absolute right-2 top-2 z-10 flex h-8 w-8 items-center justify-center rounded-full bg-black/35 text-white">
             <svg class="h-5 w-5" viewBox="0 0 24 24" fill="${liked ? "#ff2d55" : "none"}" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M20.8 4.9a5.5 5.5 0 0 0-7.8 0L12 5.9l-1-1a5.5 5.5 0 0 0-7.8 7.8L12 21l8.8-8.3a5.5 5.5 0 0 0 0-7.8Z"/></svg>
           </button>
