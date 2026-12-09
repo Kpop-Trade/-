@@ -4882,7 +4882,6 @@ getRedirectResult(auth)
     function getPostPhotoLimit() {
       return postMode.endsWith("_sell") ? 20 : MAX_POST_PHOTOS;
     }
-    const MAX_NOTIFICATIONS = 50;
 
     const ILLIT_MEMBERS = ["ユナ", "ミンジュ", "モカ", "ウォニ", "イロハ", "OT5"];
 
@@ -5538,13 +5537,16 @@ window.ILLIT_CARD_ALBUMS = ILLIT_CARD_ALBUMS;
       const list = [...(userData.notifications || [])];
       const item = { id: "n_" + Date.now() + "_" + Math.random().toString(36).slice(2, 7), text, type, read: false, createdAt: Date.now(), target: target || null };
       list.unshift(item);
-      if (list.length > MAX_NOTIFICATIONS) list.length = MAX_NOTIFICATIONS;
       userData.notifications = list;
       saveUserData({ notifications: list }).catch(() => {});
       updateNotifBadge();
     }
 
     function updateNotifBadge() {
+      if (window.NotificationCenter) {
+        window.NotificationCenter.updateBadge();
+        return;
+      }
       const badge = document.getElementById("notif-badge");
       if (!badge) return;
       const unread = (userData.notifications || []).filter(n => !n.read).length;
@@ -5556,12 +5558,16 @@ window.ILLIT_CARD_ALBUMS = ILLIT_CARD_ALBUMS;
     window.openPwaGuideModal = function() { document.getElementById("pwa-modal").classList.remove("hidden"); };
     window.closePwaGuideModal = function() { document.getElementById("pwa-modal").classList.add("hidden"); };
 
-    window.openNotificationsModal = function() {
+    window.openNotificationsModal = function(tab) {
+      if (window.NotificationCenter) return window.NotificationCenter.open(tab);
       if (!currentUser) return /* alert hidden */ console.log("ログインが必要です。");
       document.getElementById("notifications-modal").classList.remove("hidden");
       renderNotificationsList();
     };
-    window.closeNotificationsModal = function() { document.getElementById("notifications-modal").classList.add("hidden"); };
+    window.closeNotificationsModal = function() {
+      if (window.NotificationCenter) return window.NotificationCenter.close();
+      document.getElementById("notifications-modal").classList.add("hidden");
+    };
     function formatNotificationSummary(n) {
       return String((n && (n.text || n.title)) || "")
         .replace(/https?:\/\/\S+/gi, "")
@@ -5591,6 +5597,7 @@ window.ILLIT_CARD_ALBUMS = ILLIT_CARD_ALBUMS;
       return (date.getMonth() + 1) + "/" + date.getDate();
     }
     function renderNotificationsList() {
+      if (window.NotificationCenter) return window.NotificationCenter.render();
       const el = document.getElementById("notifications-list");
       const list = [...(userData.notifications || [])]
         .sort((a, b) => notificationCreatedMs(b) - notificationCreatedMs(a));
@@ -5615,6 +5622,7 @@ window.ILLIT_CARD_ALBUMS = ILLIT_CARD_ALBUMS;
       }).join("");
     }
     window.handleNotificationClick = async function(notifId) {
+      if (window.NotificationCenter) return window.NotificationCenter.handleClick(notifId);
       const n = (userData.notifications || []).find(x => x.id === notifId);
       if (!n) return;
       const t = n.target || (n.link && n.link.k
@@ -5658,6 +5666,7 @@ window.ILLIT_CARD_ALBUMS = ILLIT_CARD_ALBUMS;
       }
     };
     window.markAllNotificationsRead = async function() {
+      if (window.NotificationCenter) return window.NotificationCenter.markAllRead();
       if (!currentUser) return;
       const uid = currentUser.uid;
       const originalUnreadIds = new Set((userData.notifications || []).filter(n => n.read !== true).map(n => n.id));
@@ -5665,7 +5674,7 @@ window.ILLIT_CARD_ALBUMS = ILLIT_CARD_ALBUMS;
       updateNotifBadge();
       renderNotificationsList();
       try {
-        const snap = await getDocs(query(collection(db, "users", uid, "notifications"), limit(200)));
+        const snap = await getDocs(query(collection(db, "users", uid, "notifications"), limit(100)));
         const batch = writeBatch(db);
         let hasWrites = false;
         if (originalUnreadIds.size) {
@@ -7231,7 +7240,6 @@ window.ILLIT_CARD_ALBUMS = ILLIT_CARD_ALBUMS;
           read: false, 
           createdAt: Date.now() 
         });
-        if (list.length > MAX_NOTIFICATIONS) list.length = MAX_NOTIFICATIONS;
         await updateDoc(userRef, { notifications: list });
         /* alert hidden */ console.log("警告を送信しました。");
       } catch (e) { /* alert hidden */ console.log("送信に失敗しました。"); }
@@ -7256,7 +7264,6 @@ window.ILLIT_CARD_ALBUMS = ILLIT_CARD_ALBUMS;
           read: false,
           createdAt: Date.now()
         });
-        if (typeof MAX_NOTIFICATIONS === "number" && list.length > MAX_NOTIFICATIONS) list.length = MAX_NOTIFICATIONS;
         await updateDoc(userRef, { notifications: list });
         /* alert hidden */ console.log("返信を送信しました。相手の通知一覧に届きます。");
       } catch (e) {
@@ -7376,7 +7383,6 @@ window.ILLIT_CARD_ALBUMS = ILLIT_CARD_ALBUMS;
         if (us.exists()) {
           const list = Array.isArray(us.data().notifications) ? [...us.data().notifications] : [];
           list.unshift({ id: "admin_reply_" + Date.now(), text: "【運営からの返信】" + msg.trim(), type: "admin", read: false, createdAt: Date.now() });
-          if (typeof MAX_NOTIFICATIONS === "number" && list.length > MAX_NOTIFICATIONS) list.length = MAX_NOTIFICATIONS;
           await updateDoc(userRef, { notifications: list });
         }
         await logAdminAction("inquiry_reply", inquiryId, msg.trim().slice(0, 80));
@@ -7400,7 +7406,6 @@ window.ILLIT_CARD_ALBUMS = ILLIT_CARD_ALBUMS;
         if (us.exists()) {
           const list = Array.isArray(us.data().notifications) ? [...us.data().notifications] : [];
           list.unshift({ id: "admin_reply_" + Date.now(), text: "【運営からの返信】" + msg.trim(), type: "admin", read: false, createdAt: Date.now() });
-          if (typeof MAX_NOTIFICATIONS === "number" && list.length > MAX_NOTIFICATIONS) list.length = MAX_NOTIFICATIONS;
           await updateDoc(userRef, { notifications: list });
         }
         await logAdminAction("report_reply", reportId, msg.trim().slice(0, 80));
@@ -7558,7 +7563,6 @@ window.ILLIT_CARD_ALBUMS = ILLIT_CARD_ALBUMS;
               const data = userDoc.data() || {};
               const list = Array.isArray(data.notifications) ? [...data.notifications] : [];
               list.unshift(notifItem);
-              if (list.length > MAX_NOTIFICATIONS) list.length = MAX_NOTIFICATIONS;
               await updateDoc(doc(db, "users", userDoc.id), { notifications: list });
             } catch (e) {}
             done++; statusEl.innerText = `送信中… ${done} / ${total}`;
@@ -10060,7 +10064,6 @@ window.ILLIT_CARD_ALBUMS = ILLIT_CARD_ALBUMS;
             const us = await getDoc(uref);
             const list = us.exists() ? [...(us.data().notifications || [])] : [];
             list.unshift({ ...itemBase, id: "n_" + Date.now() + "_" + Math.random().toString(36).slice(2, 7) });
-            if (list.length > MAX_NOTIFICATIONS) list.length = MAX_NOTIFICATIONS;
             await updateDoc(uref, { notifications: list });
           } catch (e) { console.warn("notify user failed", uid, e?.code || e); }
         }
@@ -14933,7 +14936,6 @@ window.openAzukariApp = function() {
         if (noticeText) {
           const list = Array.isArray(data.notifications) ? [...data.notifications] : [];
           list.unshift({ id: "p_" + Date.now(), text: noticeText, type: "admin", read: false, createdAt: Date.now() });
-          if (list.length > MAX_NOTIFICATIONS) list.length = MAX_NOTIFICATIONS;
           update.notifications = list;
         }
         await updateDoc(userRef, update);

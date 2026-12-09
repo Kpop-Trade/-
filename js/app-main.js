@@ -239,8 +239,6 @@ getRedirectResult(auth)
     function getPostPhotoLimit() {
       return postMode.endsWith("_sell") ? 20 : MAX_POST_PHOTOS;
     }
-    const NOTIF_KEEP_MS = 30 * 24 * 60 * 60 * 1000;
-    const MAX_NOTIFICATIONS = 300;
     function notifCreatedMs(n) {
       const c = n && n.createdAt;
       if (typeof c === "number") return c;
@@ -278,25 +276,8 @@ getRedirectResult(auth)
       if (/申し込み|発送完了|発送・|合意|取引が|メッセージ|コメント/.test(blob)) return "trade";
       return "notice";
     }
-    function trimNotifications(list) {
-      const now = Date.now();
-      const kept = [];
-      const src = Array.isArray(list) ? list : [];
-      for (let i = 0; i < src.length; i++) {
-        const n = src[i];
-        if (!n) continue;
-        const t = notifCreatedMs(n);
-        if (t && now - t >= NOTIF_KEEP_MS) continue;
-        kept.push(n);
-        if (kept.length >= MAX_NOTIFICATIONS) break;
-      }
-      return kept;
-    }
-    function capNotifications(list) {
-      if (!Array.isArray(list)) return list;
-      const trimmed = trimNotifications(list);
-      if (trimmed.length !== list.length) list.splice(0, list.length, ...trimmed);
-      return list;
+    function normalizeNotifications(list) {
+      return Array.isArray(list) ? list.filter(n => n && typeof n === "object") : [];
     }
     function safeHttpUrl(raw) {
       try {
@@ -1659,7 +1640,7 @@ window.triggerHeartPop = function(button) {
       if (id && (userData.notifications || []).some(n => n.id === id)) return false;
       const item = { id: id || ("n_" + Date.now() + "_" + Math.random().toString(36).slice(2, 7)), text, type, read: false, createdAt: Date.now(), target: target || null };
       item.category = category || notifCategory(item);
-      const list = trimNotifications([item, ...(userData.notifications || [])]);
+      const list = [item, ...normalizeNotifications(userData.notifications)];
       userData.notifications = list;
       saveUserData({ notifications: list }).catch(() => {});
       updateNotifBadge();
@@ -1667,7 +1648,20 @@ window.triggerHeartPop = function(button) {
     }
 
     function inboxNotifications() {
-      return trimNotifications([...(userData.notifications || [])]).sort((a, b) => notifCreatedMs(b) - notifCreatedMs(a));
+      const byId = new Map();
+      const merged = [];
+      [...normalizeNotifications(userData.notifications), ...normalizeNotifications(serverNotifs)].forEach((item, index) => {
+        const key = item.id ? String(item.id) : `notification-${index}`;
+        const existing = byId.get(key);
+        if (existing) {
+          Object.assign(existing, item, { read: existing.read === true || item.read === true });
+          return;
+        }
+        const copy = { ...item };
+        byId.set(key, copy);
+        merged.push(copy);
+      });
+      return merged.sort((a, b) => notifCreatedMs(b) - notifCreatedMs(a));
     }
 
     function updateNotifBadge() {
@@ -1738,7 +1732,7 @@ window.triggerHeartPop = function(button) {
         el.innerHTML = '<p class="notifications-empty">' + emptyCopy[notifTab] + '</p>';
         return;
       }
-      el.innerHTML = list.map(n => {
+      el.innerHTML = list.slice(0, 100).map(n => {
         const ms = notifCreatedMs(n);
         const cat = notifCategory(n);
         const timeStr = formatNotificationTime(ms);
@@ -1781,12 +1775,13 @@ window.triggerHeartPop = function(button) {
       const list = (userData.notifications || []).map(x => x.id === n.id ? { ...x, read: true } : x);
       if (list.some(x => x.id === n.id)) {
         userData.notifications = list;
-        saveUserData({ notifications: list }).catch(() => {});
+        saveUserData({ notifications: list }).catch(error => console.warn("Notification read save failed:", error?.code || error));
       }
       const remote = (serverNotifs || []).find(x => x.id === n.id);
       if (remote) {
         remote.read = true;
-        updateDoc(doc(db, "users", currentUser.uid, "notifications", n.id), { read: true }).catch(() => {});
+        updateDoc(doc(db, "users", currentUser.uid, "notifications", n.id), { read: true })
+          .catch(error => console.warn("Notification read update failed:", error?.code || error));
       }
       updateNotifBadge();
       renderNotificationsList();
@@ -1825,19 +1820,20 @@ window.triggerHeartPop = function(button) {
     window.markAllNotificationsRead = async function() {
       if (!currentUser) return;
       const uid = currentUser.uid;
+      const unreadArrayNotifications = normalizeNotifications(userData.notifications).filter(n => n.read !== true);
       const originalUnreadIds = new Set([
-        ...(userData.notifications || []),
-        ...(serverNotifs || [])
-      ].filter(n => n.read !== true).map(n => n.id));
+        ...unreadArrayNotifications,
+        ...normalizeNotifications(serverNotifs).filter(n => n.read !== true)
+      ].map(n => n.id));
       userData.notifications = (userData.notifications || []).map(n => ({ ...n, read: true }));
       serverNotifs = (serverNotifs || []).map(n => ({ ...n, read: true }));
       updateNotifBadge();
       renderNotificationsList();
       try {
-        const snap = await getDocs(query(collection(db, "users", uid, "notifications"), limit(30)));
+        const snap = await getDocs(query(collection(db, "users", uid, "notifications"), limit(100)));
         const batch = writeBatch(db);
         let hasWrites = false;
-        if (originalUnreadIds.size) {
+        if (unreadArrayNotifications.length) {
           batch.set(doc(db, "users", uid), { notifications: userData.notifications }, { merge: true });
           hasWrites = true;
         }
@@ -1856,6 +1852,30 @@ window.triggerHeartPop = function(button) {
       }
       updateNotifBadge();
       renderNotificationsList();
+    };
+    const handleNotificationClick = window.handleNotificationClick;
+    const markAllNotificationsRead = window.markAllNotificationsRead;
+    window.NotificationCenter = {
+      open(tab) {
+        if (!currentUser) return;
+        if (["all", "notice", "autogo", "campaign"].includes(tab)) notifTab = tab;
+        document.getElementById("notifications-modal")?.classList.remove("hidden");
+        renderNotificationsList();
+      },
+      close() {
+        document.getElementById("notifications-modal")?.classList.add("hidden");
+        const list = document.getElementById("notifications-list");
+        if (list) list.innerHTML = "";
+      },
+      setTab(tab) {
+        if (!["all", "notice", "autogo", "campaign"].includes(tab)) return;
+        notifTab = tab;
+        renderNotificationsList();
+      },
+      render: renderNotificationsList,
+      updateBadge: updateNotifBadge,
+      handleClick: handleNotificationClick,
+      markAllRead: markAllNotificationsRead
     };
     if (!window.__notificationListHandlersBound) {
       window.__notificationListHandlersBound = true;
@@ -3636,10 +3656,7 @@ window.triggerHeartPop = function(button) {
               window.__userDataMigrationInFlight.delete(subscribedUser.uid);
             });
         }
-        const storedNotifs = trimNotifications(d.notifications || []);
-        if (Array.isArray(d.notifications) && storedNotifs.length !== d.notifications.length) {
-          saveUserData({ notifications: storedNotifs }).catch(() => {});
-        }
+        const storedNotifs = normalizeNotifications(d.notifications);
         const nextLikes = Array.isArray(d.likes) ? d.likes : [];
         const nextBlocked = Array.isArray(d.blocked) ? d.blocked : [];
         const likesChanged = nextLikes.join("\0") !== (userData.likes || []).join("\0");
@@ -3716,6 +3733,7 @@ window.triggerHeartPop = function(button) {
       const link = x.link || null;
       const purchaseUrl = safeHttpUrl((link && link.purchaseUrl) || x.purchaseUrl);
       const item = {
+        ...x,
         id: d.id,
         text: x.text || "",
         type: x.type || "info",
@@ -3723,63 +3741,31 @@ window.triggerHeartPop = function(button) {
         link,
         purchaseUrl: purchaseUrl || null,
         read: !!x.read,
-        createdAt: notifCreatedMs(x) || Date.now(),
-        target: link && link.k === "autogo" ? { type: "autogo", id: link.id } : (link && link.k === "trade" ? { type: "trade", id: link.id } : null)
+        createdAt: notifCreatedMs(x),
+        target: x.target || (link && link.k ? { type: link.k, id: link.id } : null)
       };
       item.category = x.category || notifCategory(item);
       return item;
-    }
-    function absorbServerNotifs(items) {
-      const incoming = (items || []).filter(n => {
-        const c = notifCategory(n);
-        if (c === "autogo") return true;
-        if (c === "trade" && !(n.link && n.link.k)) return true;
-        return false;
-      });
-      if (!incoming.length || !currentUser) return;
-      const list = [...(userData.notifications || [])];
-      let changed = false;
-      incoming.forEach(n => {
-        if (list.some(x => x.id === n.id)) return;
-        list.unshift({
-          id: n.id,
-          text: n.text,
-          type: n.type,
-          title: n.title || "",
-          category: notifCategory(n),
-          link: n.link || null,
-          purchaseUrl: n.purchaseUrl || null,
-          target: n.target || null,
-          read: !!n.read,
-          createdAt: notifCreatedMs(n) || Date.now()
-        });
-        changed = true;
-      });
-      if (!changed) return;
-      const trimmed = trimNotifications(list);
-      userData.notifications = trimmed;
-      saveUserData({ notifications: trimmed }).catch(() => {});
-      updateNotifBadge();
     }
     function subscribeNotifInbox() {
       if (!currentUser) return;
       if (unsubNotifs) unsubNotifs();
       const colRef = collection(db, "users", currentUser.uid, "notifications");
       const apply = (snap) => {
-        serverNotifs = snap.docs.map(mapServerNotif);
-        absorbServerNotifs(serverNotifs);
+        serverNotifs = snap.docs.map(mapServerNotif)
+          .sort((a, b) => notifCreatedMs(b) - notifCreatedMs(a))
+          .slice(0, 100);
         updateNotifBadge();
         const modal = document.getElementById("notifications-modal");
         if (modal && !modal.classList.contains("hidden")) renderNotificationsList();
       };
       const fallback = () => {
         if (unsubNotifs) unsubNotifs();
-        unsubNotifs = onSnapshot(query(colRef, limit(30)), apply, (err2) => {
+        unsubNotifs = onSnapshot(colRef, apply, (err2) => {
           console.warn("notif inbox", err2?.code || err2);
-          serverNotifs = [];
         });
       };
-      unsubNotifs = onSnapshot(query(colRef, orderBy("createdAt", "desc"), limit(30)), apply, (err) => {
+      unsubNotifs = onSnapshot(query(colRef, orderBy("createdAt", "desc"), limit(100)), apply, (err) => {
         console.warn("notif inbox order", err?.code || err);
         fallback();
       });
@@ -17783,7 +17769,6 @@ window.openAzukariApp = function() {
         if (noticeText) {
           const list = Array.isArray(data.notifications) ? [...data.notifications] : [];
           list.unshift({ id: "p_" + Date.now(), text: noticeText, type: "admin", read: false, createdAt: Date.now() });
-          capNotifications(list);
           update.notifications = list;
         }
         await updateDoc(userRef, update);
