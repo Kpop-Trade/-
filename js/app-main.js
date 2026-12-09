@@ -13085,8 +13085,7 @@ window.renderHomeThemeSections = function(entries, cardHtmlById) {
           : "",
         dailyGachaTotal > 0
           ? `<span class="inline-flex items-center gap-1 rounded-full border border-orange-100 bg-orange-50 px-2.5 py-1 text-[11px] font-bold text-orange-700">${dailyGachaStreak >= 7 ? "💎" : "🔥"} ${dailyGachaStreak}日連続</span>`
-          : "",
-        `<span class="inline-flex items-center gap-1 rounded-full border border-amber-100 bg-amber-50 px-2.5 py-1 text-[11px] font-bold text-amber-700">⭐ ${collectorPoints.toLocaleString("ja-JP")} pt</span>`
+          : ""
       ].filter(Boolean).join("");
       const collectorMilestoneMarkup = showCollectorBadge
         ? renderPhotocardUploadMilestones(uploadedCardCount, earlyUploader)
