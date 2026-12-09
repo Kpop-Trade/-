@@ -96,19 +96,25 @@
   }
 
   function renderBadge(user) {
-    if (!user || user.xVerified !== true) return "";
-    const tier = user.xBadgeTier || tierForCount(Number(user.xFollowersCount) || 0);
+    if (!user) return "";
+    const uid = String(user.uid || user.userId || "");
+    let source = user;
+    if (source.xVerified !== true && uid && badgeCache.has(uid)) source = badgeCache.get(uid) || user;
+    if ((!source || source.xVerified !== true) && uid && !badgeCache.has(uid)) loadPublicBadge(uid).then(() => paintBadges());
+    if (!source || source.xVerified !== true) return "";
+    const tier = source.xBadgeTier || tierForCount(Number(source.xFollowersCount) || 0);
     if (!tier) return "";
-    const handle = String(user.xUsername || "").replace(/^@/, "");
+    const handle = String(source.xUsername || "").replace(/^@/, "");
     if (!HANDLE_RE.test(handle)) return "";
     const label = "@" + handle + " · " + tierLabel(tier);
+    const signature = tier + "|" + handle;
     const gradientId = "x-badge-grad-" + (badgeSerial += 1);
     const gradient = tier === "gold"
       ? `<linearGradient id="${gradientId}" x1="0" y1="0" x2="1" y2="1"><stop offset="0" stop-color="#E5B80B"/><stop offset="1" stop-color="#FACC15"/></linearGradient>`
       : tier === "silver"
         ? `<linearGradient id="${gradientId}" x1="0" y1="0" x2="1" y2="1"><stop offset="0" stop-color="#94A3B8"/><stop offset="1" stop-color="#E2E8F0"/></linearGradient>`
         : "";
-    return `<span class="x-badge" data-x-badge tabindex="0" role="img" aria-label="${escapeHtml(label)}" title="${escapeHtml(label)}"><svg viewBox="0 0 24 24" width="16" height="16" aria-hidden="true"><defs>${gradient}</defs><path fill="${badgeFill(tier, gradientId)}" d="${scallopPath()}"></path><path fill="#fff" d="M7.15 12.15l2.55 2.55 6.15-6.7 1.15 1.05-7.3 7.95-3.7-3.7z"></path></svg><span class="x-badge-tip">${escapeHtml(label)}</span></span>`;
+    return `<span class="x-badge" data-x-badge data-x-signature="${escapeHtml(signature)}" tabindex="0" role="img" aria-label="${escapeHtml(label)}" title="${escapeHtml(label)}"><svg viewBox="0 0 24 24" width="16" height="16" aria-hidden="true"><defs>${gradient}</defs><path fill="${badgeFill(tier, gradientId)}" d="${scallopPath()}"></path><path fill="#fff" d="M7.15 12.15l2.55 2.55 6.15-6.7 1.15 1.05-7.3 7.95-3.7-3.7z"></path></svg><span class="x-badge-tip">${escapeHtml(label)}</span></span>`;
   }
 
   function injectStyle() {
@@ -126,8 +132,8 @@
       .x-badge{position:relative;display:inline-flex;align-items:center;margin-left:4px;vertical-align:middle;line-height:0}
       .x-badge-tip{display:none;position:absolute;left:50%;top:calc(100% + 6px);transform:translateX(-50%);z-index:40;white-space:nowrap;background:#111;color:#fff;font-size:11px;font-weight:700;line-height:1.3;padding:6px 8px;border-radius:8px}
       .x-badge:hover .x-badge-tip,.x-badge:focus .x-badge-tip,.x-badge:focus-within .x-badge-tip{display:block}
-      [data-home-post-card] > .x-badge-anchor,[data-post-card-id] > .x-badge-anchor{position:absolute;left:6px;top:6px;z-index:12;margin:0}
-      [data-home-post-card] > .x-badge-anchor .x-badge,[data-post-card-id] > .x-badge-anchor .x-badge{margin-left:0;filter:drop-shadow(0 1px 1px rgba(0,0,0,.35))}
+      [data-home-post-card] > .x-badge-anchor,[data-post-card-id] > .x-badge-anchor,[data-home-post-card] > .x-badge,[data-post-card-id] > .x-badge{position:absolute;left:6px;top:6px;z-index:12;margin:0}
+      [data-home-post-card] > .x-badge-anchor .x-badge,[data-post-card-id] > .x-badge-anchor .x-badge,[data-home-post-card] > .x-badge,[data-post-card-id] > .x-badge{margin-left:0;filter:drop-shadow(0 1px 1px rgba(0,0,0,.35))}
     `;
     document.head.appendChild(style);
   }
@@ -476,7 +482,7 @@
 
   function putBadge(el, user, overlay) {
     if (!el) return;
-    const existing = el.querySelector(":scope > .x-badge-anchor");
+    const existing = el.querySelector(":scope > .x-badge-anchor, :scope > .x-badge");
     const signature = user && user.xVerified ? String(user.xBadgeTier || "") + "|" + String(user.xUsername || "") : "";
     if (!signature) {
       if (existing) existing.remove();
@@ -546,6 +552,9 @@
     paintBadges();
     if (mounted) return;
     mounted = true;
+    document.addEventListener("click", (event) => {
+      if (event.target && event.target.closest && event.target.closest(".x-badge, .x-badge-anchor")) event.stopPropagation();
+    }, true);
     const observer = new MutationObserver(() => {
       window.clearTimeout(mount._timer);
       mount._timer = window.setTimeout(() => {

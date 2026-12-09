@@ -1803,6 +1803,8 @@ window.triggerHeartPop = function(button) {
       const placeholder = document.getElementById("mypage-avatar-placeholder");
       if (!nameEl) return;
       nameEl.innerText = currentUser ? getMyDisplayName() : "ゲスト";
+      const xBadgeHtml = window.XIntegration?.renderBadge?.({ uid: currentUser?.uid, xVerified: userData.xVerified, xUsername: userData.xUsername, xFollowersCount: userData.xFollowersCount, xBadgeTier: userData.xBadgeTier }) || "";
+      if (xBadgeHtml) nameEl.insertAdjacentHTML("beforeend", xBadgeHtml);
       const photo = getMyProfilePhoto();
       if (photo && isProfilePhotoSource(photo)) {
         avatar.src = photo; avatar.classList.remove("hidden"); placeholder.classList.add("hidden");
@@ -2244,6 +2246,7 @@ window.triggerHeartPop = function(button) {
             ${photoBlock}
             ${isSold ? '<span class="home-post-sold-ribbon">SOLD</span>' : ""}
             ${newRibbon}
+            ${window.XIntegration?.renderBadge?.({ uid: p.userId, userId: p.userId }) || ""}
             <span class="absolute right-2 top-2 z-10 flex h-8 w-8 items-center justify-center drop-shadow">
               <svg width="25" height="25" viewBox="0 0 24 24" aria-hidden="true">
                 <path d="M20.8 4.9a5.5 5.5 0 0 0-7.8 0L12 5.9l-1-1a5.5 5.5 0 0 0-7.8 7.8L12 21l8.8-8.3a5.5 5.5 0 0 0 0-7.8Z" fill="${isLiked ? "#ec4899" : "rgba(255,255,255,0.08)"}" stroke="#ffffff" stroke-width="1.8" stroke-linejoin="round"/>
@@ -10101,9 +10104,12 @@ window.renderHomeThemeSections = function(entries, cardHtmlById) {
       const _relTime = formatRelativeTimeJa(p.updatedAt || p.createdAt);
       const timeEl = document.getElementById("detail-time");
       if (timeEl) timeEl.textContent = _relTime || "";
-      document.getElementById("detail-user").innerText = p.userId === currentUser?.uid
+      const detailUserEl = document.getElementById("detail-user");
+      detailUserEl.innerText = p.userId === currentUser?.uid
         ? getMyDisplayName()
         : (p.userName || "");
+      const detailBadge = window.XIntegration?.renderBadge?.({ uid: p.userId, userId: p.userId }) || "";
+      if (detailBadge) detailUserEl.insertAdjacentHTML("beforeend", detailBadge);
       trackPostView(p);
       updateDetailLikeUI(p.id);
       const avatarEl = document.getElementById("detail-user-avatar");
@@ -11154,7 +11160,7 @@ window.renderHomeThemeSections = function(entries, cardHtmlById) {
           <section class="flex items-center gap-4">
             ${avatar}
             <div class="min-w-0 flex-1">
-              <h3 class="truncate text-base font-black text-gray-900">${escapeHtml(profileName)}</h3>
+              <h3 class="truncate text-base font-black text-gray-900">${escapeHtml(profileName)}${window.XIntegration?.renderBadge?.({ uid: userId, userId }) || ""}</h3>
               <div class="mt-1">${window.publicProfileRatingMarkup(userId, reviews, reviewLoadError)}</div>
               <div class="mt-2">${followButton}</div>
             </div>
@@ -13897,7 +13903,7 @@ window.renderHomeThemeSections = function(entries, cardHtmlById) {
       el.innerHTML = `${isProfilePhotoSource(photo)
         ? `<img src="${photo}" alt="" class="h-10 w-10 shrink-0 rounded-full border border-gray-200 object-cover">`
         : `<span class="flex h-10 w-10 shrink-0 items-center justify-center rounded-full bg-gray-100 text-lg">👤</span>`}
-        <span class="min-w-0 flex-1 text-left"><span class="block text-[11px] text-gray-500">取引相手</span><span class="block truncate text-sm font-semibold text-gray-900">${escapeHtml(name || "相手")}</span></span>
+        <span class="min-w-0 flex-1 text-left"><span class="block text-[11px] text-gray-500">取引相手</span><span class="block truncate text-sm font-semibold text-gray-900">${escapeHtml(name || "相手")}${window.XIntegration?.renderBadge?.({ uid: otherId, userId: otherId }) || ""}</span></span>
         <span aria-hidden="true" class="text-2xl text-gray-400">›</span>`;
       el.classList.remove("hidden");
     }
