@@ -11295,12 +11295,12 @@ window.renderHomeThemeSections = function(entries, cardHtmlById) {
       window._publicProfileState.activeOnly = !!activeOnly;
       window.renderPublicProfileListings();
     };
-    window.togglePublicProfileBio = function() {
     window.setPublicProfileSearch = function(value) {
       if (!window._publicProfileState) return;
       window._publicProfileState.searchQuery = String(value || "").slice(0, 100);
       window.renderPublicProfileListings();
     };
+    window.togglePublicProfileBio = function() {
       const bio = document.getElementById("public-profile-bio");
       const button = document.getElementById("public-profile-bio-toggle");
       if (!bio || !button) return;
@@ -11819,14 +11819,14 @@ window.renderHomeThemeSections = function(entries, cardHtmlById) {
       if (state.ownedLoading) {
         if (hint) hint.textContent = "所持トレカを読み込み中…";
         grid.innerHTML = `<p class="col-span-3 py-10 text-center text-xs text-gray-500">読み込み中…</p>`;
-        return;
         window.renderPublicProfileBiasGallery?.();
+        return;
       }
       if (!state.ownedVisible) {
         if (hint) hint.textContent = "このユーザーはコレクションを非公開にしています。";
         grid.innerHTML = `<p class="col-span-3 py-10 text-center text-xs text-gray-500">所持トレカは公開されていません</p>`;
-        return;
         window.renderPublicProfileBiasGallery?.();
+        return;
       }
       if (hint) {
         hint.textContent = state.ownedPrivateHint
