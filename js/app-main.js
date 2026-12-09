@@ -13043,8 +13043,8 @@ window.renderHomeThemeSections = function(entries, cardHtmlById) {
         </button>`;
       }).join("");
       const placeholderMarkup = Array.from({ length: Math.max(0, 3 - selected.length) }, () => {
-        const canAdd = state.isSelf && !state.galleryEditing && !state.ownedLoading;
-        const label = state.ownedLoading
+        const canAdd = state.isSelf && !state.galleryEditing && (!state.ownedLoading || cards.length > 0);
+        const label = state.ownedLoading && cards.length === 0
           ? "トレカを読み込み中…"
           : canAdd ? "＋ 推しトレカを選ぶ" : state.ownedVisible ? "未設定" : "コレクションは非公開です";
         const content = `<span class="public-profile-gallery-placeholder${canAdd ? " is-action" : ""}" aria-hidden="true">${canAdd ? "＋" : "🃏"}</span>
@@ -13147,12 +13147,13 @@ window.renderHomeThemeSections = function(entries, cardHtmlById) {
       const hint = document.getElementById("public-profile-owned-hint");
       const badge = document.getElementById("public-profile-owned-count-badge");
       if (!state || !grid) return;
+      const cards = Array.isArray(state.ownedCards) ? state.ownedCards : [];
       if (badge) {
-        badge.textContent = state.ownedLoading
+        badge.textContent = state.ownedLoading && !cards.length
           ? ""
           : (state.ownedVisible ? `(${Number(state.ownedCount || 0).toLocaleString("ja-JP")})` : "");
       }
-      if (state.ownedLoading) {
+      if (state.ownedLoading && !cards.length) {
         if (hint) hint.textContent = "所持トレカを読み込み中…";
         grid.innerHTML = `<p class="col-span-3 py-10 text-center text-xs text-gray-500">読み込み中…</p>`;
         window.renderPublicProfileBiasGallery?.();
@@ -13171,7 +13172,6 @@ window.renderHomeThemeSections = function(entries, cardHtmlById) {
             ? "Bias Galleryに表示するカードを選択中（最大3枚）"
             : `所持 ${Number(state.ownedCount || 0).toLocaleString("ja-JP")}枚`;
       }
-      const cards = Array.isArray(state.ownedCards) ? state.ownedCards : [];
       if (!cards.length) {
         grid.innerHTML = `<p class="col-span-3 py-10 text-center text-xs text-gray-500">所持登録されたトレカはまだありません</p>`;
         window.renderPublicProfileBiasGallery?.();
@@ -13217,12 +13217,21 @@ window.renderHomeThemeSections = function(entries, cardHtmlById) {
           <div class="truncate text-[10px] text-gray-500">${escapeHtml([item.member, item.albumName].filter(Boolean).join(" · ") || statusLabel)}</div>
         </button>`;
       }).join("");
-    };
       window.renderPublicProfileBiasGallery?.();
+    };
 
     window.loadPublicProfileOwnedCards = async function(userId, isSelf, profileStats) {
       const state = window._publicProfileState;
       if (!state || state.userId !== userId) return;
+      if (isSelf && currentUser?.uid === userId && Array.isArray(userData.myCards)) {
+        const cachedCards = enrichOwnedCardsPhotos(buildPublicOwnedCardEntries(userData.myCards));
+        if (cachedCards.length && (!Array.isArray(state.ownedCards) || !state.ownedCards.length)) {
+          state.ownedCards = cachedCards;
+          state.ownedCount = Math.max(Number(state.ownedCount) || 0, countOwnedCards(userData.myCards));
+          state.ownedVisible = true;
+          window.renderPublicProfileOwnedCards?.();
+        }
+      }
       if (state.ownedLoading && state.ownedRequestToken) return;
       const requestToken = (state.ownedRequestToken || 0) + 1;
       state.ownedRequestToken = requestToken;
