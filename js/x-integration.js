@@ -24,6 +24,22 @@
     return window.currentUser && window.currentUser.uid ? String(window.currentUser.uid) : "";
   }
 
+  function authenticatedUser() {
+    let compatAuth = null;
+    try {
+      compatAuth = window.firebase && typeof window.firebase.auth === "function"
+        ? window.firebase.auth()
+        : null;
+    } catch (error) {
+      console.warn("Firebase auth state could not be read for X verification UI:", error);
+    }
+    const user = compatAuth ? compatAuth.currentUser : window.currentUser;
+    if (!user || !user.uid || user.isAnonymous === true || user.isGuest === true || user.guest === true) return null;
+    const uid = String(user.uid).trim();
+    if (!uid || uid.toLowerCase() === "guest" || uid.toLowerCase() === "anonymous") return null;
+    return user;
+  }
+
   function escapeHtml(value) {
     const amp = "\u0026";
     return String(value || "")
@@ -171,8 +187,10 @@
   }
 
   function renderMyPageControl(user) {
-    if (!user || !user.uid) return "";
-    const uid = String(user.uid);
+    const activeUser = authenticatedUser();
+    if (!activeUser || !user || !user.uid || String(user.uid) !== String(activeUser.uid)) return "";
+    user = Object.assign({}, activeUser, user, { uid: String(activeUser.uid) });
+    const uid = String(activeUser.uid);
     const isOfficial = user.isOfficial === true || isOfficialUid(uid);
     if (isOfficial) {
       return `<button type="button" class="x-mypage-verify-trigger is-verified is-official" data-badge-rendered="1" data-badge-signature="official" aria-label="MyBias運営公式。タップしてX認証を確認" aria-controls="x-verify-page" aria-expanded="false">${officialBadgeMarkup()}</button>`;
@@ -205,6 +223,15 @@
   function refreshMyPageControl(user) {
     const name = document.getElementById("mypage-name");
     if (!name) return;
+    const activeUser = authenticatedUser();
+    if (!activeUser) {
+      name.querySelectorAll(".x-mypage-verify-trigger, .x-official-badge, .official-badge").forEach((el) => el.remove());
+      const page = document.getElementById("x-verify-page");
+      if (page && !page.hidden) setVerifyPageOpen(false);
+      return;
+    }
+    if (user && user.uid && String(user.uid) !== String(activeUser.uid)) user = null;
+    user = Object.assign({}, activeUser, user || {}, { uid: String(activeUser.uid) });
     const html = renderMyPageControl(user);
     const signature = myPageControlSignature(user);
     const current = name.querySelector(".x-mypage-verify-trigger");
@@ -924,27 +951,25 @@
     mount: mount,
     renderBadge: renderBadge,
     renderMyPageControl: renderMyPageControl,
+    authStateChanged: (user) => refreshMyPageControl(user),
     showGroupJoinVerificationNotice: showGroupJoinVerificationNotice
   };
 
   function ensureMyPageVerifyPill() {
     const nameEl = document.getElementById("mypage-name");
     if (!nameEl) return;
+    const user = authenticatedUser();
+    if (!user) {
+      nameEl.querySelectorAll(".x-mypage-verify-trigger, .x-official-badge, .official-badge").forEach((el) => el.remove());
+      const page = document.getElementById("x-verify-page");
+      if (page && !page.hidden) setVerifyPageOpen(false);
+      return;
+    }
     nameEl.style.display = "inline-flex";
     nameEl.style.alignItems = "center";
     nameEl.style.gap = "8px";
     nameEl.style.flexWrap = "wrap";
-    if (!nameEl.querySelector(".x-mypage-verify-trigger")) {
-      const btn = document.createElement("button");
-      btn.type = "button";
-      btn.className = "x-mypage-verify-trigger";
-      btn.setAttribute("aria-controls", "x-verify-page");
-      btn.setAttribute("aria-expanded", "false");
-      btn.style.cssText = "display:inline-flex;align-items:center;gap:5px;padding:3px 11px;border-radius:9999px;border:1px solid #CFD9DE;background:#FFFFFF;color:#0F1419;font-size:12px;font-weight:700;line-height:1.2;cursor:pointer;vertical-align:middle;";
-      btn.innerHTML = "<svg width=\"15\" height=\"15\" viewBox=\"0 0 24 24\" fill=\"#1D9BF0\"><path d=\"M22.25 12c0-1.43-.88-2.67-2.19-3.34.46-1.39.2-2.9-.81-3.91s-2.52-1.27-3.91-.81c-.66-1.31-1.91-2.19-3.34-2.19s-2.67.88-3.33 2.19c-1.4-.46-2.91-.2-3.92.81s-1.26 2.52-.8 3.91c-1.31.67-2.2 1.91-2.2 3.34s.89 2.67 2.2 3.34c-.46 1.39-.21 2.9.8 3.91s2.52 1.26 3.91.81c.67 1.31 1.91 2.19 3.34 2.19s2.68-.88 3.34-2.19c1.39.45 2.9.2 3.91-.81s1.27-2.52.81-3.91c1.31-.67 2.19-1.91 2.19-3.34zm-11.71 4.2L6.8 12.46l1.41-1.42 2.26 2.26 4.8-5.23 1.47 1.36-6.2 6.77z\"/></svg><span>認証を受ける</span>";
-      nameEl.appendChild(btn);
-    }
-    if (window.currentUser && window.currentUser.uid) refreshMyPageControl(window.currentUser);
+    refreshMyPageControl(user);
   }
 
 })();

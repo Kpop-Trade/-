@@ -1811,7 +1811,9 @@ window.triggerHeartPop = function(button) {
       const placeholder = document.getElementById("mypage-avatar-placeholder");
       if (!nameEl) return;
       nameEl.innerText = currentUser ? getMyDisplayName() : "ゲスト";
-      const xBadgeHtml = window.XIntegration?.renderMyPageControl?.({ uid: currentUser?.uid, xVerified: userData.xVerified, xUsername: userData.xUsername, xFollowersCount: userData.xFollowersCount, xBadgeTier: userData.xBadgeTier }) || window.XIntegration?.renderBadge?.({ uid: currentUser?.uid, xVerified: userData.xVerified, xUsername: userData.xUsername, xFollowersCount: userData.xFollowersCount, xBadgeTier: userData.xBadgeTier }) || "";
+      const xBadgeHtml = currentUser?.uid && !currentUser.isAnonymous
+        ? window.XIntegration?.renderMyPageControl?.({ uid: currentUser.uid, xVerified: userData.xVerified, xUsername: userData.xUsername, xFollowersCount: userData.xFollowersCount, xBadgeTier: userData.xBadgeTier }) || ""
+        : "";
       if (xBadgeHtml) nameEl.insertAdjacentHTML("beforeend", xBadgeHtml);
       const photo = getMyProfilePhoto();
       if (photo && isProfilePhotoSource(photo)) {
@@ -6651,6 +6653,7 @@ window.login = function() { if (typeof window.loginWithGoogle === "function") re
         profileDataServerConfirmedUid = null;
       }
       currentUser = user; window.currentUser = currentUser; window.currentUser = currentUser; window.currentUser = currentUser;
+      window.XIntegration?.authStateChanged?.(user);
       connectDailyGacha(user);
       window.openProfileFromDeepLink?.(user);
       const loginBtn = document.getElementById("login-btn"), userProfile = document.getElementById("user-profile");
@@ -11476,7 +11479,6 @@ window.renderHomeThemeSections = function(entries, cardHtmlById) {
       const instagram = String(stats.instagram || selfProfile.instagram || "").trim().replace(/^@+/, "").slice(0, 50);
       const oshiGroup = String(stats.oshiGroup || selfProfile.oshiGroup || "").trim().slice(0, 40);
       const oshiMember = String(stats.oshiMember || selfProfile.oshiMember || "").trim().slice(0, 40);
-      const avatar = photo && isProfilePhotoSource(photo)
       const fandomName = String(stats.fandomName || selfProfile.fandomName || "").trim().slice(0, 40);
       const savedGalleryIds = Array.isArray(stats.biasPhotoCardIds) && stats.biasPhotoCardIds.length
         ? stats.biasPhotoCardIds.map(String).slice(0, 3)
@@ -11489,6 +11491,7 @@ window.renderHomeThemeSections = function(entries, cardHtmlById) {
       const profileAccent2 = /^#[0-9a-f]{6}$/i.test(String(stats.profileAccentColor || selfProfile.profileAccentColor || ""))
         ? String(stats.profileAccentColor || selfProfile.profileAccentColor)
         : "#a04f9d";
+      const avatar = photo && isProfilePhotoSource(photo)
         ? `<img src="${escapeHtml(photo)}" alt="" class="public-profile-avatar">`
         : `<div class="public-profile-avatar flex items-center justify-center bg-white/15 text-3xl">👤</div>`;
       const badges = [
@@ -11835,8 +11838,8 @@ window.renderHomeThemeSections = function(entries, cardHtmlById) {
       const cards = Array.isArray(state.ownedCards) ? state.ownedCards : [];
       if (!cards.length) {
         grid.innerHTML = `<p class="col-span-3 py-10 text-center text-xs text-gray-500">所持登録されたトレカはまだありません</p>`;
-        return;
         window.renderPublicProfileBiasGallery?.();
+        return;
       }
       if (grid.dataset.detailTapBound !== "true") {
         grid.addEventListener("click", (event) => {
@@ -11848,11 +11851,11 @@ window.renderHomeThemeSections = function(entries, cardHtmlById) {
           const item = activeState?.ownedCards?.[Number(target.dataset.profileOwnedCardIndex)];
           if (!item) return;
           event.preventDefault();
-          window.openCardDetailModal?.(item.id, {
           if (activeState.galleryEditing) {
             window.openPublicProfileGalleryCard?.(Number(target.dataset.profileOwnedCardIndex));
             return;
           }
+          window.openCardDetailModal?.(item.id, {
             profileCard: item,
             readOnly: !activeState.isSelf,
             viewingProfileUid: activeState.userId,
