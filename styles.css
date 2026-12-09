@@ -676,6 +676,14 @@
       margin: 0 !important;
       border-radius: 0 !important;
     }
+    body:not(.binder-screen-active) #binder-hub-section,
+    body:not(.binder-screen-active) #mycards-section,
+    body:not(.binder-screen-active) #digital-binder-page {
+      display: none !important;
+    }
+    body.binder-screen-active .kp-market-header {
+      display: none !important;
+    }
 
     /* iOS Safari: フォーカス時ズーム防止（16px未満だと拡大される） */
     input,
