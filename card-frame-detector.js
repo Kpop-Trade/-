@@ -1,8 +1,8 @@
 /**
  * リアルタイム・トレカ枠自動検出エンジン v4
- * - ガウシアン平滑化 + RGB/輝度Sobel + 適応的色差
- * - 成分スコアリング / RANSAC直線フィット / 四隅の幾何検証
- * - 四隅サブピクセル補正 + 射影変換切り抜き（内側インセット）
+ * - ガイド外周リングの輝度/彩度勾配と4辺ライン候補の整列評価
+ * - ガイド中心・カード比率・各辺の連続性による四隅検証
+ * - 射影変換切り抜き（内側インセット）とガイド枠クロップへの安全フォールバック
  * - 複数フレーム一致 + ピント + 周縁エッジ強度でオートシャッター
  */
 (function () {
@@ -36,7 +36,7 @@
   const ANALYZE_MAX = 400;
   const HISTORY_NEED = 3;
   const CORNER_AGREE = 0.022; // 正規化座標の一致許容
-  const WARP_INSET = 0.008; // 切り抜き時の内側マージン（机の混入防止）
+  const WARP_INSET = 0.018;
   const EMA_ALPHA = 0.28;
   let bestFrameCanvas = null;
   let bestFrameFocus = 0;
@@ -77,7 +77,7 @@
     frame.style.transform = "translate(-50%, -50%)";
     frame.style.width = "68%";
     frame.style.maxWidth = "280px";
-    frame.style.aspectRatio = "63 / 88";
+    frame.style.aspectRatio = "55 / 85";
     frame.style.maxHeight = "80%";
     frame.style.border = "3px solid #fff";
     frame.style.borderRadius = "14px";
@@ -734,10 +734,258 @@
     return true;
   }
 
-  /**
-   * ガイド枠内のトレカを検出し、AABB + 4頂点（正規化）を返す
-   */
+  function detectGuideBorderQuad(vid, guideNorm) {
+    lastFocusScore = 0;
+    lastEdgeScore = 0;
+    lastConfidence = 0;
+    const thresholdScale = window.__singleGuideSide === "back" ? 0.85 : 1;
+    lastThresholdScale = thresholdScale;
+    const vw = vid.videoWidth || vid.width || 0;
+    const vh = vid.videoHeight || vid.height || 0;
+    if (!vw || !vh || !guideNorm?.w || !guideNorm?.h) return null;
+
+    const scale = ANALYZE_MAX / Math.max(vw, vh);
+    const w = Math.max(64, Math.round(vw * scale));
+    const h = Math.max(64, Math.round(vh * scale));
+    if (!workCanvas) workCanvas = document.createElement("canvas");
+    workCanvas.width = w;
+    workCanvas.height = h;
+    const context = workCanvas.getContext("2d", { willReadFrequently: true });
+    if (!context) return null;
+    context.drawImage(vid, 0, 0, w, h);
+    const data = context.getImageData(0, 0, w, h).data;
+    const planes = gaussianBlurRgb(data, w, h);
+    const gx0 = Math.max(3, Math.floor(guideNorm.x * w));
+    const gy0 = Math.max(3, Math.floor(guideNorm.y * h));
+    const gx1 = Math.min(w - 4, Math.ceil((guideNorm.x + guideNorm.w) * w));
+    const gy1 = Math.min(h - 4, Math.ceil((guideNorm.y + guideNorm.h) * h));
+    const guideW = gx1 - gx0;
+    const guideH = gy1 - gy0;
+    if (guideW < 30 || guideH < 45) return null;
+
+    const grayX = new Float32Array(w * h);
+    const grayY = new Float32Array(w * h);
+    const satX = new Float32Array(w * h);
+    const satY = new Float32Array(w * h);
+    const gray = planes.gray;
+    const saturation = planes.saturation;
+    for (let y = 1; y < h - 1; y++) {
+      for (let x = 1; x < w - 1; x++) {
+        const index = y * w + x;
+        grayX[index] = (
+          -gray[index - w - 1] - 2 * gray[index - 1] - gray[index + w - 1]
+          + gray[index - w + 1] + 2 * gray[index + 1] + gray[index + w + 1]
+        ) / 4;
+        grayY[index] = (
+          -gray[index - w - 1] - 2 * gray[index - w] - gray[index - w + 1]
+          + gray[index + w - 1] + 2 * gray[index + w] + gray[index + w + 1]
+        ) / 4;
+        satX[index] = (
+          -saturation[index - w - 1] - 2 * saturation[index - 1] - saturation[index + w - 1]
+          + saturation[index - w + 1] + 2 * saturation[index + 1] + saturation[index + w + 1]
+        ) / 4;
+        satY[index] = (
+          -saturation[index - w - 1] - 2 * saturation[index - w] - saturation[index - w + 1]
+          + saturation[index + w - 1] + 2 * saturation[index + w] + saturation[index + w + 1]
+        ) / 4;
+      }
+    }
+
+    // Only the border bands are searched; card artwork in the central area is excluded.
+    const padX = guideW * 0.15;
+    const padY = guideH * 0.15;
+    const spanX0 = gx0 + guideW * 0.12;
+    const spanX1 = gx1 - guideW * 0.12;
+    const spanY0 = gy0 + guideH * 0.12;
+    const spanY1 = gy1 - guideH * 0.12;
+    const guideCenterX = (gx0 + gx1) / 2;
+    const guideCenterY = (gy0 + gy1) / 2;
+    const gradientAt = (x, y, nx, ny) => {
+      const px = Math.round(x);
+      const py = Math.round(y);
+      if (px < 1 || py < 1 || px >= w - 1 || py >= h - 1) return 0;
+      const index = py * w + px;
+      return Math.abs(grayX[index] * nx + grayY[index] * ny)
+        + 0.25 * Math.abs(satX[index] * nx + satY[index] * ny);
+    };
+
+    let ringStrength = 0;
+    let ringSamples = 0;
+    const roiX0 = Math.max(2, Math.floor(gx0 - padX));
+    const roiX1 = Math.min(w - 2, Math.ceil(gx1 + padX));
+    const roiY0 = Math.max(2, Math.floor(gy0 - padY));
+    const roiY1 = Math.min(h - 2, Math.ceil(gy1 + padY));
+    for (let y = roiY0; y < roiY1; y += 2) {
+      for (let x = roiX0; x < roiX1; x += 2) {
+        const horizontalBand = x >= spanX0 && x <= spanX1
+          && (Math.abs(y - gy0) <= padY || Math.abs(y - gy1) <= padY);
+        const verticalBand = y >= spanY0 && y <= spanY1
+          && (Math.abs(x - gx0) <= padX || Math.abs(x - gx1) <= padX);
+        if (!horizontalBand && !verticalBand) continue;
+        const index = y * w + x;
+        ringStrength += Math.hypot(grayX[index], grayY[index])
+          + 0.25 * Math.hypot(satX[index], satY[index]);
+        ringSamples++;
+      }
+    }
+    const edgeThreshold = Math.max(7, (ringSamples ? ringStrength / ringSamples : 0) * 1.1)
+      * thresholdScale;
+
+    const findLines = (orientation, edgePosition, halfBand, start, end, center) => {
+      const candidates = [];
+      const sampleCount = 20;
+      for (let base = Math.max(2, Math.floor(edgePosition - halfBand));
+        base <= Math.min((orientation === "horizontal" ? h : w) - 3, Math.ceil(edgePosition + halfBand));
+        base++) {
+        for (let slopeStep = -4; slopeStep <= 4; slopeStep++) {
+          const slope = slopeStep * 0.025;
+          const normalLength = Math.hypot(1, slope);
+          const nx = orientation === "horizontal" ? -slope / normalLength : 1 / normalLength;
+          const ny = orientation === "horizontal" ? 1 / normalLength : -slope / normalLength;
+          let support = 0;
+          let total = 0;
+          for (let sample = 0; sample < sampleCount; sample++) {
+            const position = start + (end - start) * (sample + 0.5) / sampleCount;
+            const x = orientation === "horizontal" ? position : base + slope * (position - center);
+            const y = orientation === "horizontal" ? base + slope * (position - center) : position;
+            let peak = 0;
+            for (let offset = -3; offset <= 3; offset++) {
+              peak = Math.max(peak, gradientAt(x + nx * offset, y + ny * offset, nx, ny));
+            }
+            total += Math.min(peak, edgeThreshold * 3);
+            if (peak >= edgeThreshold) support++;
+          }
+          const supportRatio = support / sampleCount;
+          const meanStrength = total / sampleCount;
+          if (supportRatio < 0.38 || meanStrength < edgeThreshold * 0.75) continue;
+          const signalScore = supportRatio * 0.72
+            + Math.min(1, meanStrength / (edgeThreshold * 2.4)) * 0.28;
+          const alignment = 1 - Math.min(1, Math.abs(base - edgePosition) / Math.max(1, halfBand));
+          candidates.push({
+            base,
+            slope,
+            score: signalScore,
+            rank: signalScore * 0.75 + alignment * 0.25,
+            support: supportRatio
+          });
+        }
+      }
+      candidates.sort((a, b) => b.rank - a.rank);
+      const selected = [];
+      for (const candidate of candidates) {
+        if (selected.some((other) => Math.abs(candidate.base - other.base) < 3
+          && Math.abs(candidate.slope - other.slope) < 0.035)) continue;
+        selected.push(candidate);
+        if (selected.length >= 8) break;
+      }
+      return selected;
+    };
+
+    const topLines = findLines("horizontal", gy0, padY, spanX0, spanX1, guideCenterX);
+    const bottomLines = findLines("horizontal", gy1, padY, spanX0, spanX1, guideCenterX);
+    const leftLines = findLines("vertical", gx0, padX, spanY0, spanY1, guideCenterY);
+    const rightLines = findLines("vertical", gx1, padX, spanY0, spanY1, guideCenterY);
+    if (!topLines.length || !bottomLines.length || !leftLines.length || !rightLines.length) return null;
+
+    const horizontalLine = (candidate) => [
+      { x: gx0 - padX, y: candidate.base + candidate.slope * (gx0 - padX - guideCenterX) },
+      { x: gx1 + padX, y: candidate.base + candidate.slope * (gx1 + padX - guideCenterX) }
+    ];
+    const verticalLine = (candidate) => [
+      { x: candidate.base + candidate.slope * (gy0 - padY - guideCenterY), y: gy0 - padY },
+      { x: candidate.base + candidate.slope * (gy1 + padY - guideCenterY), y: gy1 + padY }
+    ];
+    const best = { confidence: 0 };
+    for (const top of topLines) {
+      for (const bottom of bottomLines) {
+        const topLine = horizontalLine(top);
+        const bottomLine = horizontalLine(bottom);
+        for (const left of leftLines) {
+          const leftLine = verticalLine(left);
+          for (const right of rightLines) {
+            const rightLine = verticalLine(right);
+            const corners = [
+              lineIntersect(leftLine[0], leftLine[1], topLine[0], topLine[1]),
+              lineIntersect(rightLine[0], rightLine[1], topLine[0], topLine[1]),
+              lineIntersect(rightLine[0], rightLine[1], bottomLine[0], bottomLine[1]),
+              lineIntersect(leftLine[0], leftLine[1], bottomLine[0], bottomLine[1])
+            ];
+            if (corners.some((point) => !point)
+              || corners.some((point) => point.x < 1 || point.y < 1 || point.x >= w - 1 || point.y >= h - 1)) continue;
+            const geometry = quadGeometry(corners);
+            if (!geometry
+              || geometry.aspect < CARD_ASPECT * 0.88
+              || geometry.aspect > CARD_ASPECT * 1.12
+              || geometry.angles.some((angle) => angle < 70 || angle > 110)
+              || geometry.parallelError > 0.42
+              || geometry.parallelAngle > 20) continue;
+
+            const centerX = corners.reduce((sum, point) => sum + point.x, 0) / 4;
+            const centerY = corners.reduce((sum, point) => sum + point.y, 0) / 4;
+            const offsetX = Math.abs(centerX - guideCenterX) / guideW;
+            const offsetY = Math.abs(centerY - guideCenterY) / guideH;
+            if (offsetX > 0.15 || offsetY > 0.15) continue;
+            const areaRatio = geometry.area / (guideW * guideH);
+            if (areaRatio < 0.70 || areaRatio > 1.30) continue;
+            const sideScores = [top.score, right.score, bottom.score, left.score];
+            const minimumSideScore = Math.min(...sideScores);
+            if (minimumSideScore < 0.43) continue;
+
+            const averageSideScore = sideScores.reduce((sum, score) => sum + score, 0) / 4;
+            const alignmentError = (
+              Math.abs(top.base - gy0) / padY
+              + Math.abs(right.base - gx1) / padX
+              + Math.abs(bottom.base - gy1) / padY
+              + Math.abs(left.base - gx0) / padX
+            ) / 4;
+            const alignmentScore = 1 - Math.min(1, alignmentError);
+            const aspectScore = 1 - Math.min(1, Math.abs(geometry.aspect / CARD_ASPECT - 1) / 0.12);
+            const centerScore = 1 - Math.max(offsetX, offsetY) / 0.15;
+            const areaScore = 1 - Math.min(1, Math.abs(areaRatio - 1) / 0.30);
+            const confidence = averageSideScore * 0.58
+              + alignmentScore * 0.17
+              + aspectScore * 0.13
+              + centerScore * 0.08
+              + areaScore * 0.04;
+            if (confidence <= best.confidence) continue;
+
+            const minX = Math.min(...corners.map((point) => point.x));
+            const maxX = Math.max(...corners.map((point) => point.x));
+            const minY = Math.min(...corners.map((point) => point.y));
+            const maxY = Math.max(...corners.map((point) => point.y));
+            const focus = laplacianVariance(
+              planes.rawGray, w, h,
+              Math.floor(minX), Math.floor(minY), Math.ceil(maxX), Math.ceil(maxY)
+            );
+            best.confidence = confidence;
+            best.result = {
+              box: { x: minX / w, y: minY / h, w: (maxX - minX) / w, h: (maxY - minY) / h },
+              corners: corners.map((point) => ({ x: point.x / w, y: point.y / h })),
+              focus,
+              edgeScore: averageSideScore * 100,
+              confidence,
+              aspect: geometry.aspect,
+              thresholdScale
+            };
+            best.minimumSideScore = minimumSideScore;
+          }
+        }
+      }
+    }
+
+    if (!best.result) return null;
+    lastConfidence = best.result.confidence;
+    lastEdgeScore = best.result.edgeScore;
+    lastFocusScore = best.result.focus;
+    if (best.minimumSideScore < 0.43 || best.result.confidence < CONF_MIN * thresholdScale) return null;
+    return best.result;
+  }
+
   function detectCardQuad(vid, guideNorm) {
+    return detectGuideBorderQuad(vid, guideNorm);
+  }
+
+  function detectCardQuadLegacy(vid, guideNorm) {
     lastFocusScore = 0;
     lastEdgeScore = 0;
     lastConfidence = 0;
@@ -2225,20 +2473,25 @@
         const performSnap = async () => {
         const video = document.getElementById("single-guide-vid");
         const captureSource = window.__autoCaptureFrame || video;
-        const detectedCorners = window.__autoCaptureFrame && bestFrameCorners
+        const detectedCandidate = window.__autoCaptureFrame && bestFrameCorners
           ? bestFrameCorners
           : (window.__detectedCardCorners || smoothCorners);
-        const captureCorners = isUsableQuad(detectedCorners)
-          ? detectedCorners.map((point) => ({ ...point }))
-          : getGuideCornersNorm(video);
+        const detectionIsUsable = lastFocusScore >= FOCUS_MIN
+          && lastEdgeScore >= EDGE_MIN * lastThresholdScale
+          && lastConfidence >= CONF_MIN * lastThresholdScale
+          && isUsableQuad(detectedCandidate);
+        const detectedCorners = detectionIsUsable
+          ? detectedCandidate.map((point) => ({ ...point }))
+          : null;
+        const captureCorners = detectedCorners || getGuideCornersNorm(video);
         let rawCapture = null;
         let perspectiveCapture = null;
         try {
           rawCapture = captureRawFrame(captureSource);
-          if (rawCapture && isUsableQuad(captureCorners)) {
+          if (rawCapture && detectedCorners) {
             const image = await loadCaptureImage(rawCapture.dataUrl);
             const brightness = Number(document.getElementById("single-cam-bright")?.value || 100);
-            perspectiveCapture = warpCardFromSource(image, captureCorners, brightness);
+            perspectiveCapture = warpCardFromSource(image, detectedCorners, brightness);
           }
         } catch (error) {
           console.warn("撮影フレームの透視補正に失敗しました", error);
@@ -2251,9 +2504,10 @@
           ? perspectiveCapture.toDataURL("image/jpeg", 0.92)
           : captureGuidedFrameFallback();
         const fallbackDataUrl = window.__singleGuideWarpDataUrl;
-        const detectionIsUsable = lastFocusScore >= FOCUS_MIN
-          && lastEdgeScore >= EDGE_MIN * lastThresholdScale
-          && lastConfidence >= CONF_MIN * lastThresholdScale;
+        if (!detectionIsUsable) {
+          window.__detectedCardCorners = null;
+          window.__detectedCardNormBox = null;
+        }
         if (!window.__detectedCardCorners && smoothCorners && detectionIsUsable) {
           window.__detectedCardCorners = smoothCorners.map((c) => ({ ...c }));
         }
