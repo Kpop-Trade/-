@@ -706,10 +706,11 @@ service cloud.firestore {
           'profile', 'notifications', 'terms', 'updatedAt', 'lastLoginAt',
           'likes', 'blocked', 'reads', 'migrated', 'myCards', 'collectionPublic',
           'customCards', 'myCardDetails', 'cardWatch', 'watchSellers', 'fcmToken', 'fcmTokenUpdatedAt',
-          'favoriteGroups', 'favoriteGroupsUpdatedAt'
+          'favoriteGroups', 'favoriteGroupsUpdatedAt', 'showCollectorBadge'
         ])
         && (!('fcmToken' in request.resource.data) || request.resource.data.fcmToken is string)
         && (!('fcmTokenUpdatedAt' in request.resource.data) || request.resource.data.fcmTokenUpdatedAt is timestamp)
+        && (!('showCollectorBadge' in request.resource.data) || request.resource.data.showCollectorBadge is bool)
         && favoriteGroupsShapeOk()
         && favoriteGroupsTimestampOk();
 
@@ -728,7 +729,9 @@ service cloud.firestore {
                           'myCards', 'collectionPublic', 'customCards', 'myCardDetails', 'cardWatch',
                           'watchSellers', 'fcmToken', 'fcmTokenUpdatedAt',
                           'favoriteGroups', 'favoriteGroupsUpdatedAt',
-                          'xVerified', 'xUsername', 'xFollowersCount', 'xBadgeTier', 'xVerifiedPostId', 'xVerifiedAt', 'xVerifyCode']) &&
+                          'xVerified', 'xUsername', 'xFollowersCount', 'xBadgeTier', 'xVerifiedPostId', 'xVerifiedAt', 'xVerifyCode',
+                          'showCollectorBadge']) &&
+              (!('showCollectorBadge' in request.resource.data) || request.resource.data.showCollectorBadge is bool) &&
               validCancelFieldsUpdate() &&
               xBadgeFieldsOk() &&
               xVerifyCodeOk()

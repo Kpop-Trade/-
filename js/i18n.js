@@ -131,6 +131,36 @@
       en: "✨ Upload a photocard to earn +10 pts & Collector Badges!",
       ko: "✨ 포토카드 사진 등록하고 +10포인트와 한정 배지를 받으세요!"
     },
+    "collector.uploadIncentiveLoading": {
+      ja: "✨ 先着300名限定バッジの残り枠を確認中…",
+      en: "✨ Checking remaining spots for the first-300 badge…",
+      ko: "✨ 선착순 300명 한정 배지 잔여 수를 확인 중…"
+    },
+    "collector.uploadIncentiveRemaining": {
+      ja: "✨ 写真付き登録で +10pt ＆ 先着300名限定バッジ（残り{count}枠）！",
+      en: "✨ Upload a photocard for +10 pts & an Early Uploader badge ({count} spots left)!",
+      ko: "✨ 사진 등록하고 +10포인트와 선착순 300명 한정 배지를 받으세요 (잔여 {count}자리)!"
+    },
+    "collector.uploadIncentiveFull": {
+      ja: "✨ 写真付き登録で +10pt！",
+      en: "✨ Upload a photocard to earn +10 pts!",
+      ko: "✨ 사진을 등록하고 +10포인트를 받으세요!"
+    },
+    "collector.uploadIncentiveUnavailable": {
+      ja: "✨ 写真付き登録で +10pt！（限定バッジ残り枠は現在確認できません）",
+      en: "✨ Upload a photocard to earn +10 pts! (Badge availability is temporarily unavailable.)",
+      ko: "✨ 사진을 등록하고 +10포인트를 받으세요! (한정 배지 잔여 수를 확인할 수 없습니다.)"
+    },
+    "collector.showBadgeToggle": {
+      ja: "獲得したコレクターバッジをプロフィールに表示する",
+      en: "Show earned collector badges on my profile",
+      ko: "획득한 컬렉터 배지를 프로필에 표시"
+    },
+    "collector.showBadgeHint": {
+      ja: "X認証バッジには影響しません。",
+      en: "This does not affect your X verification badge.",
+      ko: "X 인증 배지에는 영향을 주지 않습니다."
+    },
     "collector.uploadReward": {
       ja: "📸 トレカ登録ボーナス +10pt 獲得！",
       en: "📸 +10 pts for uploading a photocard!",
@@ -146,7 +176,7 @@
       en: "Your photocard was saved, but the bonus couldn't be added. Please check again later.",
       ko: "포토카드는 저장됐지만 보너스를 지급하지 못했습니다. 잠시 후 다시 확인해 주세요."
     },
-    "collector.badge.early": { ja: "写真付きトレカを1枚以上登録", en: "Upload at least 1 photocard", ko: "포토카드 1장 이상 등록" },
+    "collector.badge.early": { ja: "写真付きトレカを登録した先着300人に付与", en: "Awarded to the first 300 users to upload a photocard", ko: "사진이 포함된 포토카드를 등록한 선착순 300명에게 지급" },
     "collector.badge.archivist": { ja: "写真付きトレカを10枚以上登録", en: "Upload at least 10 photocards", ko: "포토카드 10장 이상 등록" },
     "collector.badge.master": { ja: "写真付きトレカを30枚以上登録", en: "Upload at least 30 photocards", ko: "포토카드 30장 이상 등록" },
     "collector.badge.tooltip": {

@@ -3052,7 +3052,10 @@ exports.getPublicProfileStats = onCall(async (request) => {
     dailyGachaStreak: Number(userSnapshot.get("dailyGachaStreak")) || 0,
     dailyGachaTotal: Number(userSnapshot.get("dailyGachaTotal")) || 0,
     collectorPoints: Number(userSnapshot.get("collectorPoints")) || 0,
-    uploadedCardCount: Math.max(0, Math.floor(Number(userSnapshot.get("uploadedCardCount")) || 0))
+    uploadedCardCount: Math.max(0, Math.floor(Number(userSnapshot.get("uploadedCardCount")) || 0)),
+    earlyUploader: userSnapshot.get("earlyUploader") === true,
+    earlyUploaderNumber: Math.max(0, Math.floor(Number(userSnapshot.get("earlyUploaderNumber")) || 0)),
+    showCollectorBadge: userSnapshot.get("showCollectorBadge") !== false
   };
 });
 
@@ -4075,6 +4078,18 @@ exports.claimDailyLoginBonus = onCall(async (request) => {
 
 const PHOTOCARD_UPLOAD_REWARD_PTS = 10;
 const PHOTOCARD_UPLOAD_REWARD_DAILY_LIMIT = 10;
+const EARLY_UPLOADER_LIMIT = 300;
+
+exports.getEarlyUploaderStatus = onCall(async (request) => {
+  if (!request.auth) throw new HttpsError("unauthenticated", "authentication required");
+  const statsSnap = await db.collection("settings").doc("appStats").get();
+  const count = Math.max(0, Math.floor(Number(statsSnap.get("earlyUploaderCount")) || 0));
+  return {
+    count: Math.min(count, EARLY_UPLOADER_LIMIT),
+    limit: EARLY_UPLOADER_LIMIT,
+    remaining: Math.max(0, EARLY_UPLOADER_LIMIT - count)
+  };
+});
 
 exports.claimPhotocardUploadReward = onCall(async (request) => {
   if (!request.auth) throw new HttpsError("unauthenticated", "authentication required");
@@ -4086,6 +4101,7 @@ exports.claimPhotocardUploadReward = onCall(async (request) => {
 
   const userRef = db.collection("users").doc(uid);
   const cardRef = userRef.collection("myCards").doc(cardId);
+  const appStatsRef = db.collection("settings").doc("appStats");
   const today = jstDate();
 
   return db.runTransaction(async (tx) => {
@@ -4110,10 +4126,20 @@ exports.claimPhotocardUploadReward = onCall(async (request) => {
         awarded: false,
         duplicate: true,
         uploadedCardCount,
-        totalPoints
+        totalPoints,
+        earlyUploader: user.earlyUploader === true,
+        earlyUploaderNumber: Math.max(0, Math.floor(Number(user.earlyUploaderNumber) || 0)),
+        earlyUploaderRemaining: null
       };
     }
 
+    const alreadyEarlyUploader = user.earlyUploader === true;
+    const appStatsSnap = alreadyEarlyUploader ? null : await tx.get(appStatsRef);
+    const earlyUploaderCount = Math.max(0, Math.floor(Number(appStatsSnap?.get("earlyUploaderCount")) || 0));
+    const grantEarlyUploader = !alreadyEarlyUploader && earlyUploaderCount < EARLY_UPLOADER_LIMIT;
+    const earlyUploaderNumber = alreadyEarlyUploader
+      ? Math.max(0, Math.floor(Number(user.earlyUploaderNumber) || 0))
+      : grantEarlyUploader ? earlyUploaderCount + 1 : 0;
     const previousDailyCount = user.photocardUploadRewardDate === today
       ? Math.max(0, Math.floor(Number(user.photocardUploadRewardDailyCount) || 0))
       : 0;
@@ -4123,6 +4149,9 @@ exports.claimPhotocardUploadReward = onCall(async (request) => {
     const nextUploadedCardCount = uploadedCardCount + 1;
     const nextDailyCount = awarded ? previousDailyCount + 1 : previousDailyCount;
 
+    if (grantEarlyUploader) {
+      tx.set(appStatsRef, { earlyUploaderCount: earlyUploaderCount + 1 }, { merge: true });
+    }
     tx.set(rewardRef, {
       cardId,
       photoHash,
@@ -4135,6 +4164,10 @@ exports.claimPhotocardUploadReward = onCall(async (request) => {
       uploadedCardCount: nextUploadedCardCount,
       photocardUploadRewardDate: today,
       photocardUploadRewardDailyCount: nextDailyCount,
+      ...(grantEarlyUploader ? {
+        earlyUploader: true,
+        earlyUploaderNumber
+      } : {}),
       ...(awarded ? {
         pointHistory: appendPointHistory(
           user.pointHistory,
@@ -4151,7 +4184,12 @@ exports.claimPhotocardUploadReward = onCall(async (request) => {
       pointsAdded,
       totalPoints: nextPoints,
       uploadedCardCount: nextUploadedCardCount,
-      dailyRewardCount: nextDailyCount
+      dailyRewardCount: nextDailyCount,
+      earlyUploader: alreadyEarlyUploader || grantEarlyUploader,
+      earlyUploaderNumber,
+      earlyUploaderRemaining: appStatsSnap
+        ? Math.max(0, EARLY_UPLOADER_LIMIT - earlyUploaderCount - (grantEarlyUploader ? 1 : 0))
+        : null
     };
   });
 });
