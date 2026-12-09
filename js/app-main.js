@@ -13246,7 +13246,7 @@ window.renderHomeThemeSections = function(entries, cardHtmlById) {
             <section id="public-profile-owned-panel" class="public-profile-collection">
               <div class="public-profile-collection-header">
                 <h3 class="public-profile-collection-title">コレクション <span id="public-profile-owned-count-badge"></span></h3>
-                ${canEditProfile ? `<button type="button" class="public-profile-add-card" onclick="window.openProfileAddCard()" aria-label="トレカを追加">＋ トレカを追加</button>` : ""}
+                ${canEditProfile ? `<button type="button" class="public-profile-add-card" data-action="add-photocard" aria-label="トレカを追加">＋ トレカを追加</button>` : ""}
               </div>
               <p id="public-profile-owned-hint" class="mb-2 px-1 text-[11px] text-gray-500"></p>
               <div id="public-profile-owned-grid" class="grid grid-cols-3 gap-2"></div>
@@ -13280,9 +13280,34 @@ window.renderHomeThemeSections = function(entries, cardHtmlById) {
         return;
       }
       const modal = document.getElementById("add-card-modal");
-      if (modal) modal.style.zIndex = "100060";
-      window.openAddCustomCard?.();
+      if (!modal || typeof window.openAddCustomCard !== "function") {
+        console.error("Profile add-card flow is unavailable.");
+        showToast("トレカ登録画面を開けませんでした。画面を再読み込みしてください。", "error");
+        return;
+      }
+      modal.style.setProperty("z-index", "100060", "important");
+      try {
+        window.openAddCustomCard();
+      } catch (error) {
+        modal.style.removeProperty("z-index");
+        console.error("Profile add-card modal failed to open:", error);
+        showToast("トレカ登録画面を開けませんでした。時間をおいて再度お試しください。", "error");
+        return;
+      }
+      if (modal.classList.contains("hidden")) {
+        modal.classList.remove("hidden");
+      }
     };
+    if (document.documentElement.dataset.profileAddCardDelegation !== "bound") {
+      document.documentElement.dataset.profileAddCardDelegation = "bound";
+      document.addEventListener("click", (event) => {
+        const target = event.target instanceof Element ? event.target.closest('[data-action="add-photocard"]') : null;
+        if (!target) return;
+        event.preventDefault();
+        event.stopPropagation();
+        window.openProfileAddCard();
+      }, true);
+    }
 
     window.setPublicProfileTab = function(tab) {
       const state = window._publicProfileState;

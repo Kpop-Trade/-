@@ -1440,7 +1440,7 @@
     .public-profile-collection { margin-top: 16px; }
     .public-profile-collection-header { display: flex; align-items: center; justify-content: space-between; gap: 10px; margin-bottom: 8px; }
     .public-profile-collection-title { margin: 0; color: #f4f4f5; font-size: 13px; font-weight: 900; }
-    .public-profile-add-card { flex: 0 0 auto; border: 1px solid rgba(255,255,255,.2); border-radius: 999px; padding: 8px 12px; background: #f4f4f5; color: #09090b; font-size: 11px; font-weight: 800; line-height: 1.2; box-shadow: 0 3px 12px rgba(0,0,0,.2); }
+    .public-profile-add-card { position: relative; z-index: 2; pointer-events: auto; flex: 0 0 auto; border: 1px solid rgba(255,255,255,.2); border-radius: 999px; padding: 8px 12px; background: #f4f4f5; color: #09090b; font-size: 11px; font-weight: 800; line-height: 1.2; box-shadow: 0 3px 12px rgba(0,0,0,.2); }
     .public-profile-add-card:active { transform: scale(.97); }
     #user-profile-body .text-gray-500 { color: #a1a1aa; }
     #user-profile-body .text-gray-700 { color: #d4d4d8; }
