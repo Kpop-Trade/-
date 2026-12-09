@@ -2414,11 +2414,11 @@ window.triggerHeartPop = function(button) {
         presentBanner.classList.toggle("flex", showBanner);
       }
       const showList = tab === 'home';
-      document.getElementById("post-menu-section").classList.toggle("hidden", tab !== 'post');
-      document.getElementById("post-list-section").classList.toggle("hidden", !showList);
+      document.getElementById("post-menu-section")?.classList.toggle("hidden", tab !== 'post');
+      document.getElementById("post-list-section")?.classList.toggle("hidden", !showList);
       const likesList = document.getElementById("likes-list-section");
       if (likesList) likesList.classList.toggle("hidden", tab !== "likes");
-      document.getElementById("intro-section").classList.toggle("hidden", tab !== 'home');
+      document.getElementById("intro-section")?.classList.toggle("hidden", tab !== 'home');
       const hub = document.getElementById("gllit-hub");
       if (hub) hub.classList.toggle("hidden", tab !== "home");
       const mypageSec = document.getElementById("mypage-section");
@@ -2430,8 +2430,8 @@ window.triggerHeartPop = function(button) {
       if (autoGoPage) autoGoPage.classList.toggle("hidden", tab !== 'autogo');
       if (binderHub) binderHub.classList.toggle("hidden", tab !== "binder");
       const fab = document.getElementById("sell-fab");
-      fab.classList.toggle("hidden", tab !== 'post');
-      fab.classList.toggle("flex", tab === 'post');
+      fab?.classList.toggle("hidden", tab !== 'post');
+      fab?.classList.toggle("flex", tab === 'post');
       if (tab === 'post') scheduleTabWork(() => renderSellTab());
       if (tab === 'mypage') {
         scheduleTabWork(() => {
@@ -2492,34 +2492,30 @@ window.triggerHeartPop = function(button) {
     const mainNav = document.getElementById("kpop-bottom-nav");
     if (mainNav && !mainNav.__myBiasGlassRouteBound) {
       mainNav.__myBiasGlassRouteBound = true;
-      mainNav.addEventListener("lg-nav-change", (event) => {
-        const item = event.detail?.item;
-        if (!item) return;
-        if (item.id === "nav-autogo") {
-          ["closeDetailModal", "closeSearchPage", "closeHomeSearch"].forEach((name) => {
-            if (typeof window[name] === "function") window[name]();
-          });
-          if (typeof window.openAutoGoModal === "function") window.openAutoGoModal();
-          return;
-        }
-        const tab = {
-          "nav-home": "home",
-          "nav-post": "post",
-          "nav-binder": "binder",
-          "nav-mypage": "mypage"
-        }[item.id];
-        if (tab && typeof window.switchTab === "function") {
-          window.switchTab(tab);
-          if (window.currentPageTab !== tab) {
-            const currentId = `nav-${window.currentPageTab || "home"}`;
-            mainNav.querySelectorAll(".lg-nav-item").forEach((button) => {
-              if (button.id === currentId) button.setAttribute("aria-current", "page");
-              else button.removeAttribute("aria-current");
-            });
-            window.LiquidGlass?.nav(mainNav);
-          }
-        }
+      mainNav.addEventListener("click", (event) => {
+        const target = event.target instanceof Element ? event.target.closest("button[data-tab]") : null;
+        if (!target || !mainNav.contains(target)) return;
+        const tab = target.dataset.tab;
+        if (!tab || typeof window.switchTab !== "function") return;
+        event.preventDefault();
+        window.switchTab(tab);
       });
+    }
+    if (!document.__postCardClickRouteBound) {
+      document.__postCardClickRouteBound = true;
+      document.addEventListener("click", (event) => {
+        const target = event.target instanceof Element ? event.target : null;
+        if (!target) return;
+        const card = target.closest("[data-post-card-id]");
+        if (!card) return;
+        if (target.closest("button, a, input, select, textarea, [data-card-action]")) return;
+        const postId = card.getAttribute("data-post-card-id");
+        const index = allPosts.findIndex((post) => String(post.id) === String(postId));
+        if (index < 0 || typeof window.openDetailModal !== "function") return;
+        event.preventDefault();
+        event.stopPropagation();
+        window.openDetailModal(index);
+      }, true);
     }
     window.openHeaderImageSearch = function() {
       document.getElementById("header-image-search-input").click();
@@ -10418,6 +10414,10 @@ window.renderHomeThemeSections = function(entries, cardHtmlById) {
     }
     window.openDetailModal = function(index) {
       const p = allPosts[index]; if (!p) return;
+      if (!document.getElementById("detail-modal")) {
+        console.error("Cannot open post detail: #detail-modal is missing");
+        return;
+      }
       resetDetailViewport();
       currentDetailIndex = index; currentDetailId = p.id; window._bundlePick = new Set(); const isGroup = p.kind === "group", isBuy = !!p.isBuy;
       window._currentDetailPostId = p.id;
@@ -10439,8 +10439,10 @@ window.renderHomeThemeSections = function(entries, cardHtmlById) {
       const priceHead = document.getElementById("detail-price-head");
       const priceValue = Number(p.price || p.startPrice || p.startingPrice || 0);
       if (priceHead) priceHead.innerText = priceValue > 0 ? "¥" + priceValue.toLocaleString() : "交換";
-      document.getElementById("detail-price").innerText = priceValue > 0 ? "¥" + priceValue.toLocaleString() : "交換";
-      document.getElementById("detail-price-note").innerText = p.isSell
+      const detailPrice = document.getElementById("detail-price");
+      if (detailPrice) detailPrice.innerText = priceValue > 0 ? "¥" + priceValue.toLocaleString() : "交換";
+      const detailPriceNote = document.getElementById("detail-price-note");
+      if (detailPriceNote) detailPriceNote.innerText = p.isSell
         ? "送料込み（出品者負担）"
         : priceValue > 0 ? "送料込み" : "";
       const paymentMethodBadge = document.getElementById("detail-payment-method");
@@ -10462,48 +10464,58 @@ window.renderHomeThemeSections = function(entries, cardHtmlById) {
         if (giveEl) giveEl.innerText = p.give;
         if (wantEl) wantEl.innerText = p.want || "（なし）";
       }
-      document.getElementById("detail-member").innerText = p.member || "指定なし";
+      const detailMember = document.getElementById("detail-member");
+      if (detailMember) detailMember.innerText = p.member || "指定なし";
       const _relTime = formatRelativeTimeJa(p.updatedAt || p.createdAt);
       const timeEl = document.getElementById("detail-time");
       if (timeEl) timeEl.textContent = _relTime || "";
       const detailUserEl = document.getElementById("detail-user");
-      detailUserEl.innerText = p.userId === currentUser?.uid
-        ? getMyDisplayName()
-        : (p.userName || "");
-      const detailBadge = window.XIntegration?.renderBadge?.({ uid: p.userId, userId: p.userId }) || "";
-      if (detailBadge) detailUserEl.insertAdjacentHTML("beforeend", detailBadge);
+      if (detailUserEl) {
+        detailUserEl.innerText = p.userId === currentUser?.uid
+          ? getMyDisplayName()
+          : (p.userName || "");
+        const detailBadge = window.XIntegration?.renderBadge?.({ uid: p.userId, userId: p.userId }) || "";
+        if (detailBadge) detailUserEl.insertAdjacentHTML("beforeend", detailBadge);
+      }
       trackPostView(p);
       updateDetailLikeUI(p.id);
       const avatarEl = document.getElementById("detail-user-avatar");
       const placeholder = document.getElementById("detail-user-avatar-placeholder");
       const sellerPhoto = p.userId === currentUser?.uid ? getMyProfilePhoto() : p.userPhoto;
-      if (sellerPhoto && isProfilePhotoSource(sellerPhoto)) {
-        avatarEl.src = sellerPhoto; avatarEl.classList.remove("hidden"); placeholder.classList.add("hidden");
-      } else {
-        avatarEl.classList.add("hidden"); avatarEl.removeAttribute("src"); placeholder.classList.remove("hidden");
+      if (avatarEl && placeholder) {
+        if (sellerPhoto && isProfilePhotoSource(sellerPhoto)) {
+          avatarEl.src = sellerPhoto; avatarEl.classList.remove("hidden"); placeholder.classList.add("hidden");
+        } else {
+          avatarEl.classList.add("hidden"); avatarEl.removeAttribute("src"); placeholder.classList.remove("hidden");
+        }
       }
-      document.getElementById("detail-give-box").querySelector("span").innerText = isGroup ? "商品" : (isBuy ? "求" : "譲");
-      document.getElementById("detail-want-box").classList.toggle("hidden", isBuy || isGroup || p.isSell);
-      document.getElementById("detail-price-box").classList.remove("hidden");
+      document.getElementById("detail-give-box")?.querySelector("span")?.replaceChildren(
+        document.createTextNode(isGroup ? "商品" : (isBuy ? "求" : "譲"))
+      );
+      document.getElementById("detail-want-box")?.classList.toggle("hidden", isBuy || isGroup || p.isSell);
+      document.getElementById("detail-price-box")?.classList.remove("hidden");
       const condBox = document.getElementById("detail-condition-box");
       if (p.condition && CONDITION_LABEL[p.condition]) {
-        condBox.classList.remove("hidden");
-        document.getElementById("detail-condition").innerText = String(CONDITION_LABEL[p.condition] || "").split("：").pop();
-      } else condBox.classList.add("hidden");
+        condBox?.classList.remove("hidden");
+        const condition = document.getElementById("detail-condition");
+        if (condition) condition.innerText = String(CONDITION_LABEL[p.condition] || "").split("：").pop();
+      } else condBox?.classList.add("hidden");
       const descBox = document.getElementById("detail-desc-box");
       const descMore = document.getElementById("detail-desc-more");
       if (p.description) {
-        descBox.classList.remove("hidden");
+        descBox?.classList.remove("hidden");
         if (window.MyBiasI18n && typeof window.MyBiasI18n.bindUgcText === "function") window.MyBiasI18n.bindUgcText(descBox, p.description);
         else descBox.innerText = p.description;
         const longDescription = p.description.length > 220;
-        descBox.classList.toggle("line-clamp-4", longDescription);
-        descMore.classList.toggle("hidden", !longDescription);
-        descMore.innerText = "もっと見る";
-        descMore.dataset.expanded = "false";
+        descBox?.classList.toggle("line-clamp-4", longDescription);
+        descMore?.classList.toggle("hidden", !longDescription);
+        if (descMore) {
+          descMore.innerText = "もっと見る";
+          descMore.dataset.expanded = "false";
+        }
       } else {
-        descBox.classList.add("hidden");
-        descMore.classList.add("hidden");
+        descBox?.classList.add("hidden");
+        descMore?.classList.add("hidden");
         if (window.MyBiasI18n && typeof window.MyBiasI18n.bindUgcText === "function") window.MyBiasI18n.bindUgcText(descBox, "");
       }
       const followButton = document.getElementById("detail-follow-btn");
@@ -10522,7 +10534,8 @@ window.renderHomeThemeSections = function(entries, cardHtmlById) {
         if (p.bundle !== "ng" && p.bundleNote) extra += `<div class="bg-white/60 rounded-xl p-2 border border-white mt-2 shadow-inner">内容: <b>${escapeHtml(p.bundleNote)}</b></div>`;
         if (currentUser && p.userId === currentUser.uid) extra += `<div class="pt-2 mt-2 border-t border-white/50"><div class="text-xs text-gray-700 mb-1">参加者一覧</div>${joins.map(j => `<div>・${escapeHtml(j.userName)}</div>`).join("")}</div>`;
       }
-      document.getElementById("detail-extra").innerHTML = extra;
+      const detailExtra = document.getElementById("detail-extra");
+      if (detailExtra) detailExtra.innerHTML = extra;
       const actions = document.getElementById("detail-actions");
       // 売却のみ即購入（合意スキップ）。共同購入は応募→合意
       const isDirectPurchase = !!p.isSell;
