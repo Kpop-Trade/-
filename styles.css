@@ -1171,6 +1171,7 @@
       transition: transform .28s cubic-bezier(.22, 1, .36, 1);
       touch-action: pan-y;
       will-change: transform;
+      background: #09090b;
     }
     #user-profile-modal.profile-visible { transform: translateX(0); }
     .profile-topbar {
@@ -1180,12 +1181,12 @@
       align-items: center;
       min-height: calc(58px + env(safe-area-inset-top));
       padding: env(safe-area-inset-top) 14px 0;
-      border-bottom: 1px solid #f0eef5;
-      background: #fff;
+      border-bottom: 1px solid rgba(255,255,255,.1);
+      background: #09090b;
     }
     .profile-topbar-brand, .profile-topbar-actions { display: flex; align-items: center; gap: 8px; }
     .profile-topbar-brand { min-width: 0; }
-    .profile-topbar-brand-label { overflow: hidden; color: #49445b; font-size: 11px; font-weight: 800; text-overflow: ellipsis; white-space: nowrap; }
+    .profile-topbar-brand-label { overflow: hidden; color: #d4d4d8; font-size: 11px; font-weight: 800; text-overflow: ellipsis; white-space: nowrap; }
     .profile-topbar-back, .profile-topbar-icon {
       display: inline-flex;
       width: 36px;
@@ -1193,25 +1194,29 @@
       flex: 0 0 auto;
       align-items: center;
       justify-content: center;
-      border: 1px solid #eeebf3;
+      border: 1px solid rgba(255,255,255,.14);
       border-radius: 50%;
-      background: #fff;
-      color: #332d42;
+      background: #18181b;
+      color: #f4f4f5;
       font-size: 19px;
       font-weight: 700;
     }
     .profile-app-mark { display: inline-flex; width: 25px; height: 25px; flex: 0 0 auto; align-items: center; justify-content: center; border-radius: 9px; background: linear-gradient(135deg,#9a5cff,#fa6fbd); color: #fff; font-size: 14px; font-weight: 900; }
-    .profile-topbar-title { margin: 0; color: #231f2d; font-size: 15px; font-weight: 900; letter-spacing: .03em; }
+    .profile-topbar-title { margin: 0; color: #fafafa; font-size: 15px; font-weight: 900; letter-spacing: .03em; }
     .profile-topbar-actions { justify-content: flex-end; }
-    #user-profile-body { background: #f7f6fa; }
-    .public-profile-shell { width: min(100%, 720px); margin: 0 auto; padding: 14px 14px 28px; }
+    #user-profile-body { background: #09090b; color: #f4f4f5; }
+    .public-profile-shell { width: min(100%, 720px); min-height: 100%; margin: 0 auto; padding: 14px 14px 28px; background: #09090b; }
     .public-profile-hero {
       overflow: hidden;
       padding: 18px;
       border-radius: 20px;
-      background: linear-gradient(135deg,var(--profile-accent,#6d5dfc),var(--profile-accent-2,#9b56c8));
+      border: 1px solid rgba(255,255,255,.12);
+      background-color: #151518;
+      background:
+        radial-gradient(ellipse at 92% 0%, color-mix(in srgb, var(--profile-accent,#6d5dfc) 30%, transparent), transparent 48%),
+        linear-gradient(145deg,#18181b,#111114 62%,#151419);
       color: #fff;
-      box-shadow: 0 12px 30px rgba(44,30,87,.18);
+      box-shadow: 0 16px 38px rgba(0,0,0,.42);
     }
     .public-profile-hero-top { display: grid; grid-template-columns: 80px minmax(0,1fr); align-items: start; gap: 14px; }
     .public-profile-avatar { width: 80px; height: 80px; border: 2px solid rgba(255,255,255,.72); border-radius: 50%; object-fit: cover; box-shadow: 0 4px 14px rgba(0,0,0,.12); }
@@ -1241,7 +1246,7 @@
     .public-profile-handle { margin: 4px 0 0; color: rgba(255,255,255,.68); font-size: 12px; }
     .public-profile-tags { display: flex; flex-wrap: wrap; gap: 7px; margin-top: 11px; }
     .public-profile-group-tag, .public-profile-fandom-tag { display: inline-flex; align-items: center; gap: 5px; border-radius: 999px; padding: 6px 10px; font-size: 11px; font-weight: 800; }
-    .public-profile-group-tag { background: #17151e; color: #fff; }
+    .public-profile-group-tag { border: 1px solid rgba(255,255,255,.14); background: #09090b; color: #fff; }
     .public-profile-fandom-tag { border: 1px solid rgba(255,255,255,.26); background: rgba(255,255,255,.14); color: #fff; }
     .public-profile-member { display: flex; align-items: center; gap: 8px; margin-top: 11px; color: rgba(255,255,255,.92); font-size: 12px; font-weight: 700; }
     .public-profile-member img, .public-profile-member-placeholder { width: 27px; height: 27px; border: 1px solid rgba(255,255,255,.55); border-radius: 50%; object-fit: cover; }
@@ -1251,26 +1256,44 @@
     .public-profile-level-meta { display: flex; justify-content: flex-end; gap: 5px; color: rgba(255,255,255,.88); font-size: 10px; font-weight: 800; }
     .public-profile-level-track { height: 7px; overflow: hidden; margin-top: 6px; border-radius: 99px; background: rgba(255,255,255,.26); }
     .public-profile-level-fill { height: 100%; border-radius: inherit; background: linear-gradient(90deg,#fff,#ffe6a4); transition: width .25s ease; }
-    .public-profile-tabs { display: grid; grid-template-columns: 1fr 1fr; gap: 5px; margin: 14px 2px 12px; border-bottom: 1px solid #e8e5ee; }
-    .public-profile-tab { position: relative; min-height: 44px; border: 0; background: transparent; color: #888392; font-size: 13px; font-weight: 800; }
-    .public-profile-tab[aria-selected="true"] { color: #241e31; }
-    .public-profile-tab[aria-selected="true"]::after { position: absolute; right: 12px; bottom: -1px; left: 12px; height: 3px; border-radius: 99px 99px 0 0; background: #211b2c; content: ""; }
-    .public-profile-gallery { overflow: hidden; border-radius: 18px; background: #17151d; padding: 15px; color: #fff; box-shadow: 0 9px 22px rgba(22,18,31,.13); }
+    .public-profile-tabs { display: grid; grid-template-columns: 1fr 1fr; gap: 5px; margin: 14px 2px 12px; border-bottom: 1px solid rgba(255,255,255,.14); }
+    .public-profile-tab { position: relative; min-height: 44px; border: 0; background: transparent; color: #a1a1aa; font-size: 13px; font-weight: 800; }
+    .public-profile-tab[aria-selected="true"] { color: #fff; }
+    .public-profile-tab[aria-selected="true"]::after { position: absolute; right: 12px; bottom: -1px; left: 12px; height: 3px; border-radius: 99px 99px 0 0; background: #fff; content: ""; }
+    .public-profile-gallery { overflow: hidden; border: 1px solid rgba(255,255,255,.1); border-radius: 18px; background: #111114; padding: 15px; color: #fff; box-shadow: 0 12px 30px rgba(0,0,0,.3); }
     .public-profile-gallery-toolbar { display: flex; justify-content: flex-end; gap: 7px; }
     .public-profile-gallery-toolbar button { display: inline-flex; width: 31px; height: 31px; align-items: center; justify-content: center; border: 1px solid rgba(255,255,255,.18); border-radius: 50%; background: rgba(255,255,255,.08); color: #fff; }
     .public-profile-gallery-title { margin: 5px 0 12px; color: #fff; font-size: 15px; font-weight: 900; }
     .public-profile-gallery-info { margin: -4px 0 12px; color: #b7b2c1; font-size: 11px; line-height: 1.5; }
     .public-profile-gallery-grid { display: grid; grid-template-columns: repeat(3,minmax(0,1fr)); gap: 9px; }
-    .public-profile-gallery-card { min-width: 0; overflow: hidden; border: 1px solid rgba(255,255,255,.1); border-radius: 12px; background: #25222d; text-align: left; }
+    .public-profile-gallery-card { min-width: 0; overflow: hidden; border: 1px solid rgba(255,255,255,.12); border-radius: 12px; background: #1c1c20; text-align: left; }
     .public-profile-gallery-card img, .public-profile-gallery-placeholder { display: block; width: 100%; aspect-ratio: 55 / 85; object-fit: cover; }
     .public-profile-gallery-placeholder { display: flex; align-items: center; justify-content: center; background: linear-gradient(150deg,#373341,#24212b); color: #9c96a7; font-size: 24px; }
     .public-profile-gallery-card-label { display: block; overflow: hidden; padding: 7px 6px; color: #eeeaf5; font-size: 10px; font-weight: 700; text-overflow: ellipsis; white-space: nowrap; }
     .public-profile-gallery-empty { grid-column: 1/-1; padding: 25px 10px; color: #b7b2c1; font-size: 12px; text-align: center; }
     .public-profile-collection { margin-top: 16px; }
-    .public-profile-collection-title { margin: 0 0 8px; color: #272331; font-size: 13px; font-weight: 900; }
-    .public-profile-listings { overflow: hidden; border: 1px solid #ece9f1; border-radius: 18px; background: #fff; }
-    .public-profile-search { width: min(46%, 190px); border: 1px solid #e9e6ed; border-radius: 999px; padding: 8px 11px; background: #faf9fc; font-size: 11px; outline: none; }
+    .public-profile-collection-title { margin: 0 0 8px; color: #f4f4f5; font-size: 13px; font-weight: 900; }
+    #user-profile-body .text-gray-500 { color: #a1a1aa; }
+    #user-profile-body .text-gray-700 { color: #d4d4d8; }
+    .public-profile-listings { overflow: hidden; border: 1px solid rgba(255,255,255,.12); border-radius: 18px; background: #111114; color: #f4f4f5; }
+    .public-profile-listings > .flex { color: #e4e4e7; }
+    .public-profile-listings > .flex button[aria-pressed="false"] { background: #27272a; color: #d4d4d8; }
+    .public-profile-listings > .flex button[aria-pressed="true"] { background: #f4f4f5; color: #09090b; }
+    .public-profile-search { width: min(46%, 190px); border: 1px solid rgba(255,255,255,.16); border-radius: 999px; padding: 8px 11px; background: #18181b; color: #fafafa; font-size: 11px; outline: none; }
+    .public-profile-search::placeholder { color: #a1a1aa; }
     .public-profile-search:focus { border-color: #9b84e8; box-shadow: 0 0 0 3px rgba(155,132,232,.12); }
+    #public-profile-listings article { border-color: rgba(255,255,255,.12); background: #18181b; }
+    #public-profile-listings article > .bg-gray-100 { background: #27272a; color: #a1a1aa; }
+    #public-profile-owned-grid img,
+    #public-profile-owned-grid .bg-gray-100 { background: #27272a; }
+    #public-profile-owned-grid [data-profile-owned-card-index] > div { color: #f4f4f5; }
+    #public-profile-owned-grid [data-profile-owned-card-index] > div + div { color: #a1a1aa; }
+    #public-profile-listings-footer button,
+    #user-profile-body > div:not(.public-profile-shell) button {
+      border-color: rgba(255,255,255,.16);
+      background: #18181b;
+      color: #f4f4f5;
+    }
     .public-profile-gallery-card.is-selected, #public-profile-owned-grid [data-profile-owned-card-index].is-selected { outline: 2px solid #c9a9ff; outline-offset: 1px; }
     @media (max-width: 390px) {
       .profile-topbar-brand-label { display: none; }
