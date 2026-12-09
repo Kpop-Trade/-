@@ -13244,7 +13244,10 @@ window.renderHomeThemeSections = function(entries, cardHtmlById) {
               <p id="public-profile-gallery-edit-hint" class="public-profile-gallery-info" hidden></p>
             </section>
             <section id="public-profile-owned-panel" class="public-profile-collection">
-              <h3 class="public-profile-collection-title">コレクション <span id="public-profile-owned-count-badge"></span></h3>
+              <div class="public-profile-collection-header">
+                <h3 class="public-profile-collection-title">コレクション <span id="public-profile-owned-count-badge"></span></h3>
+                ${canEditProfile ? `<button type="button" class="public-profile-add-card" onclick="window.openProfileAddCard()" aria-label="トレカを追加">＋ トレカを追加</button>` : ""}
+              </div>
               <p id="public-profile-owned-hint" class="mb-2 px-1 text-[11px] text-gray-500"></p>
               <div id="public-profile-owned-grid" class="grid grid-cols-3 gap-2"></div>
             </section>
@@ -13269,6 +13272,16 @@ window.renderHomeThemeSections = function(entries, cardHtmlById) {
         </div>` : ""}`;
       window.setPublicProfileTab(previousState?.tab || "bias");
       if (!skipOwnedLoad) window.loadPublicProfileOwnedCards?.(userId, isSelf, stats);
+    };
+
+    window.openProfileAddCard = function() {
+      if (!currentUser?.uid || currentUser.isAnonymous) {
+        showToast("トレカの追加にはログインが必要です", "info");
+        return;
+      }
+      const modal = document.getElementById("add-card-modal");
+      if (modal) modal.style.zIndex = "100060";
+      window.openAddCustomCard?.();
     };
 
     window.setPublicProfileTab = function(tab) {
@@ -13546,6 +13559,18 @@ window.renderHomeThemeSections = function(entries, cardHtmlById) {
         </button>`;
       }).join("");
       window.renderPublicProfileBiasGallery?.();
+    };
+
+    window.refreshOwnPublicProfileCollectionFromCache = function() {
+      const state = window._publicProfileState;
+      if (!state?.isSelf || state.userId !== currentUser?.uid) return;
+      state.ownedRequestToken = (state.ownedRequestToken || 0) + 1;
+      state.ownedLoading = false;
+      state.ownedVisible = true;
+      state.ownedPrivateHint = !userData.collectionPublic;
+      state.ownedCards = enrichOwnedCardsPhotos(buildPublicOwnedCardEntries(userData.myCards));
+      state.ownedCount = countOwnedCards(userData.myCards);
+      window.renderPublicProfileOwnedCards?.();
     };
 
     window.loadPublicProfileOwnedCards = async function(userId, isSelf, profileStats) {
@@ -29479,6 +29504,7 @@ window.buildAndDownloadCardPackZip = async function() {
     }
 
     async function refreshAfterCandidateClaim() {
+      window.refreshOwnPublicProfileCollectionFromCache?.();
       let publicCollectionSynced = true;
       try {
         await syncPublicOwnedCollection();
@@ -29961,7 +29987,9 @@ window.buildAndDownloadCardPackZip = async function() {
     };
     window.closeAddCustomCard = function() {
       customCardImageRequestId++;
-      document.getElementById("add-card-modal").classList.add("hidden");
+      const modal = document.getElementById("add-card-modal");
+      modal?.classList.add("hidden");
+      modal?.style.removeProperty("z-index");
       pendingCustomCardImageData = "";
       pendingCustomCardEmbedding = null;
       pendingCustomCardImageQueue = [];
@@ -30163,6 +30191,7 @@ window.buildAndDownloadCardPackZip = async function() {
         userData.myCards = cards;
         userData.myCardDetails = details;
         cardPhotoCache[id] = image;
+        window.refreshOwnPublicProfileCollectionFromCache?.();
         await grantPhotocardUploadReward(id);
         if (isValidDinoVector(embedding)) {
           userCardVectorCache[userCardVectorKey(currentUser.uid, id)] = embedding;
