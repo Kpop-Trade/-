@@ -4079,6 +4079,7 @@ exports.claimDailyLoginBonus = onCall(async (request) => {
 const PHOTOCARD_UPLOAD_REWARD_PTS = 10;
 const PHOTOCARD_UPLOAD_REWARD_DAILY_LIMIT = 10;
 const EARLY_UPLOADER_LIMIT = 300;
+const MONTHLY_ACTIVITY_DAILY_LIMIT = 15;
 
 exports.getEarlyUploaderStatus = onCall(async (request) => {
   if (!request.auth) throw new HttpsError("unauthenticated", "authentication required");
@@ -4103,6 +4104,10 @@ exports.claimPhotocardUploadReward = onCall(async (request) => {
   const cardRef = userRef.collection("myCards").doc(cardId);
   const appStatsRef = db.collection("settings").doc("appStats");
   const today = jstDate();
+  const month = today.slice(0, 7);
+  const monthlyUsageRef = db.collection("monthlyActivityDailyUsage").doc(`${uid}_${today}`);
+  const monthlyEventRef = db.collection("monthlyActivityEvents").doc(`${uid}_photocard_${cardId}`);
+  const monthlyRankRef = db.collection("monthlyRankings").doc(month).collection("users").doc(uid);
 
   return db.runTransaction(async (tx) => {
     const [userSnap, cardSnap] = await Promise.all([tx.get(userRef), tx.get(cardRef)]);
@@ -4133,6 +4138,20 @@ exports.claimPhotocardUploadReward = onCall(async (request) => {
       };
     }
 
+    const [monthlyUsageSnap, monthlyEventSnap, monthlyRankSnap] = await Promise.all([
+      tx.get(monthlyUsageRef),
+      tx.get(monthlyEventRef),
+      tx.get(monthlyRankRef)
+    ]);
+    const dailyActivityCount = Math.max(0, Math.floor(Number(monthlyUsageSnap.get("count")) || 0));
+    const countMonthlyActivity = !monthlyEventSnap.exists && dailyActivityCount < MONTHLY_ACTIVITY_DAILY_LIMIT;
+    const currentMonthlyCount = Math.max(0, Math.floor(Number(monthlyRankSnap.get("monthlyActivityCount")) || 0));
+    const nextMonthlyCount = countMonthlyActivity ? currentMonthlyCount + 1 : currentMonthlyCount;
+    const isPublicCollection = user.collectionPublic !== false;
+    const profile = user.profile && typeof user.profile === "object" ? user.profile : {};
+    const displayName = String(custom.ownerName || profile.nickname || profile.name || user.name || user.displayName || `Collector ${uid.slice(0, 6)}`).slice(0, 80);
+    const rawPhotoURL = String(custom.ownerPhoto || profile.photoURL || user.photoURL || "").trim();
+    const photoURL = /^https:\/\//i.test(rawPhotoURL) ? rawPhotoURL.slice(0, 2048) : "";
     const alreadyEarlyUploader = user.earlyUploader === true;
     const appStatsSnap = alreadyEarlyUploader ? null : await tx.get(appStatsRef);
     const earlyUploaderCount = Math.max(0, Math.floor(Number(appStatsSnap?.get("earlyUploaderCount")) || 0));
@@ -4148,6 +4167,35 @@ exports.claimPhotocardUploadReward = onCall(async (request) => {
     const nextPoints = totalPoints + pointsAdded;
     const nextUploadedCardCount = uploadedCardCount + 1;
     const nextDailyCount = awarded ? previousDailyCount + 1 : previousDailyCount;
+
+    tx.set(monthlyEventRef, {
+      type: "photocard",
+      cardId,
+      date: today,
+      month,
+      counted: countMonthlyActivity,
+      createdAt: FV.serverTimestamp()
+    });
+    if (countMonthlyActivity) {
+      const monthlyActivityCounts = user.monthlyActivityCounts && typeof user.monthlyActivityCounts === "object"
+        ? user.monthlyActivityCounts
+        : {};
+      tx.set(monthlyUsageRef, { count: dailyActivityCount + 1, date: today }, { merge: true });
+      tx.set(monthlyRankRef, {
+        uid,
+        monthlyActivityCount: nextMonthlyCount,
+        public: isPublicCollection,
+        displayName: isPublicCollection ? displayName : "",
+        photoURL: isPublicCollection ? photoURL : "",
+        updatedAt: FV.serverTimestamp()
+      }, { merge: true });
+      tx.set(userRef, {
+        monthlyActivityCounts: {
+          ...monthlyActivityCounts,
+          [month]: nextMonthlyCount
+        }
+      }, { merge: true });
+    }
 
     if (grantEarlyUploader) {
       tx.set(appStatsRef, { earlyUploaderCount: earlyUploaderCount + 1 }, { merge: true });
@@ -4181,6 +4229,8 @@ exports.claimPhotocardUploadReward = onCall(async (request) => {
     return {
       awarded,
       dailyLimitReached: !awarded,
+      monthlyActivityCounted: countMonthlyActivity,
+      monthlyActivityCount: nextMonthlyCount,
       pointsAdded,
       totalPoints: nextPoints,
       uploadedCardCount: nextUploadedCardCount,
@@ -4458,10 +4508,8 @@ exports.claimListingCampaignBonus = onCall(async (request) => {
       const post = postSnap.data() || {};
       if (post.userId !== uid) throw new HttpsError("permission-denied", "post owner required");
       const userRef = db.collection("users").doc(uid);
-      if (post.listingCampaignBonusStatus === "awarded" ||
-          post.listingCampaignBonusStatus === "daily_limit") {
-        return { alreadyProcessed: true };
-      }
+      const campaignAlreadyProcessed = post.listingCampaignBonusStatus === "awarded" ||
+        post.listingCampaignBonusStatus === "daily_limit";
 
       // i18n 誤置換で isSell→is出品 / isBuy→is購入 になった投稿も拾う
       const rawIsBuy = post.isBuy !== undefined ? post.isBuy : post["is購入"];
@@ -4477,6 +4525,14 @@ exports.claimListingCampaignBonus = onCall(async (request) => {
       const photoCount = Number(post.photoCount) ||
         (Array.isArray(post.imageUrls) ? post.imageUrls.length : 0);
       const hasRequiredPhoto = post.kind === "serial" || photoCount > 0;
+      const hasActualPhoto = photoCount > 0 && (
+        [...(Array.isArray(post.imageUrls) ? post.imageUrls : []), post.thumb].some((url) => {
+          if (typeof url !== "string") return false;
+          const value = url.trim();
+          return /^https:\/\//i.test(value) ||
+            (/^data:image\/(?:jpeg|png|webp);base64,/i.test(value) && value.length > 1000);
+        })
+      );
       if (!isEligibleType || !createdAtMs || ageMs < -5 * 60 * 1000 ||
           ageMs > 24 * 60 * 60 * 1000 || !hasRequiredPhoto) {
         return { eligible: false };
@@ -4484,17 +4540,79 @@ exports.claimListingCampaignBonus = onCall(async (request) => {
 
       const campaignDate = jstDate(new Date(createdAtMs));
       const usageRef = db.collection("listingCampaignDailyUsage").doc(`${uid}_${campaignDate}`);
-      const [userSnap, usageSnap] = await Promise.all([tx.get(userRef), tx.get(usageRef)]);
+      const month = campaignDate.slice(0, 7);
+      const monthlyUsageRef = db.collection("monthlyActivityDailyUsage").doc(`${uid}_${campaignDate}`);
+      const monthlyEventRef = db.collection("monthlyActivityEvents").doc(`${uid}_listing_${postId}`);
+      const monthlyRankRef = db.collection("monthlyRankings").doc(month).collection("users").doc(uid);
+      const countMonthlyActivity = hasActualPhoto && post.monthlyActivityCounted !== true;
+      const [userSnap, usageSnap, monthlyUsageSnap, monthlyEventSnap, monthlyRankSnap] = await Promise.all([
+        tx.get(userRef),
+        tx.get(usageRef),
+        countMonthlyActivity ? tx.get(monthlyUsageRef) : Promise.resolve(null),
+        countMonthlyActivity ? tx.get(monthlyEventRef) : Promise.resolve(null),
+        countMonthlyActivity ? tx.get(monthlyRankRef) : Promise.resolve(null)
+      ]);
       const user = userSnap.exists ? userSnap.data() : {};
       const usage = usageSnap.exists ? usageSnap.data() : {};
+      let monthlyActivityCounted = post.monthlyActivityCounted === true;
+      let nextMonthlyCount = Math.max(0, Math.floor(Number(monthlyRankSnap?.get("monthlyActivityCount")) || 0));
+      const monthlyPostFields = {};
+      if (countMonthlyActivity) {
+        const dailyActivityCount = Math.max(0, Math.floor(Number(monthlyUsageSnap?.get("count")) || 0));
+        const hasEventRecord = monthlyEventSnap?.exists === true;
+        const countActivity = !hasEventRecord && dailyActivityCount < MONTHLY_ACTIVITY_DAILY_LIMIT;
+        monthlyActivityCounted = true;
+        monthlyPostFields.monthlyActivityCounted = true;
+        if (!hasEventRecord) {
+          tx.set(monthlyEventRef, {
+            type: "listing",
+            postId,
+            date: campaignDate,
+            month,
+            counted: countActivity,
+            createdAt: FV.serverTimestamp()
+          });
+        }
+        if (countActivity) {
+          nextMonthlyCount += 1;
+          const monthlyActivityCounts = user.monthlyActivityCounts && typeof user.monthlyActivityCounts === "object"
+            ? user.monthlyActivityCounts
+            : {};
+          const isPublicCollection = user.collectionPublic !== false;
+          const profile = user.profile && typeof user.profile === "object" ? user.profile : {};
+          const displayName = String(post.userName || profile.nickname || profile.name || user.name || user.displayName || `Collector ${uid.slice(0, 6)}`).slice(0, 80);
+          const rawPhotoURL = String(post.userPhoto || profile.photoURL || user.photoURL || "").trim();
+          const photoURL = /^https:\/\//i.test(rawPhotoURL) ? rawPhotoURL.slice(0, 2048) : "";
+          tx.set(monthlyUsageRef, { count: dailyActivityCount + 1, date: campaignDate }, { merge: true });
+          tx.set(monthlyRankRef, {
+            uid,
+            monthlyActivityCount: nextMonthlyCount,
+            public: isPublicCollection,
+            displayName: isPublicCollection ? displayName : "",
+            photoURL: isPublicCollection ? photoURL : "",
+            updatedAt: FV.serverTimestamp()
+          }, { merge: true });
+          tx.set(userRef, {
+            monthlyActivityCounts: {
+              ...monthlyActivityCounts,
+              [month]: nextMonthlyCount
+            }
+          }, { merge: true });
+        }
+      }
+      if (campaignAlreadyProcessed) {
+        if (countMonthlyActivity) tx.update(postRef, monthlyPostFields);
+        return { alreadyProcessed: true, monthlyActivityCounted };
+      }
       const awardedToday = Number(usage.count) || 0;
       if (awardedToday >= 3) {
         tx.update(postRef, {
           listingCampaignBonusStatus: "daily_limit",
           listingCampaignBonusDate: campaignDate,
-          listingCampaignBonusPoints: 0
+          listingCampaignBonusPoints: 0,
+          ...monthlyPostFields
         });
-        return { eligible: true, limited: true, totalPoints: Number(user.points) || 0 };
+        return { eligible: true, limited: true, totalPoints: Number(user.points) || 0, monthlyActivityCounted };
       }
 
       const points = 20;
@@ -4509,6 +4627,7 @@ exports.claimListingCampaignBonus = onCall(async (request) => {
         listingCampaignBonusDate: campaignDate,
         listingCampaignBonusPoints: points,
         listingCampaignBonusAt: FV.serverTimestamp(),
+        ...monthlyPostFields,
         // ASCII キーへ正規化（誤置換フィールドがあっても次回判定できるようにする）
         isBuy: false,
         isSell: sellFlag === true

@@ -6413,6 +6413,33 @@ window.triggerHeartPop = function(button) {
       }
       throw new Error("画像大");
     }
+    function compressPhotocardFromImage(img, opt) {
+      let width = Math.min(Number(opt?.maxSide) || 900, 900);
+      let quality = Number(opt?.quality) || 0.72;
+      const maxChars = Number(opt?.maxChars) || PHOTO_FULL.maxChars;
+      const mime = opt?.mime || "image/jpeg";
+      for (let attempt = 0; attempt < 7; attempt++) {
+        const height = Math.round(width * 85 / 55);
+        const canvas = document.createElement("canvas");
+        canvas.width = width;
+        canvas.height = height;
+        const context = canvas.getContext("2d");
+        if (!context) throw new Error("画像を処理できませんでした");
+        context.fillStyle = "#ffffff";
+        context.fillRect(0, 0, width, height);
+        const scale = Math.min(width / img.width, height / img.height);
+        const drawWidth = img.width * scale;
+        const drawHeight = img.height * scale;
+        context.drawImage(img, (width - drawWidth) / 2, (height - drawHeight) / 2, drawWidth, drawHeight);
+        const output = canvas.toDataURL(mime, quality);
+        canvas.width = 0;
+        canvas.height = 0;
+        if (output.length < maxChars) return output;
+        width = Math.max(160, Math.round(width * 0.8));
+        quality = Math.max(0.4, quality - 0.07);
+      }
+      throw new Error("画像を適切なサイズに圧縮できませんでした");
+    }
         async function compressImage(file, opt) { return compressFromImage(await loadImageFromFile(file), opt); }
 
         function loadImageFast(file) {
@@ -8411,8 +8438,8 @@ window.login = function() { if (typeof window.loginWithGoogle === "function") re
         for (const [index, file] of targets.entries()) {
           const img = await loadImageFromFile(file);
           // 圧縮は選択時に1回だけ。プレビューは ObjectURL を保持して文字入力時の巨大Base64再描画を避ける
-          const full = compressFromImage(img, PHOTO_FULL);
-          const thumbData = compressFromImage(img, PHOTO_THUMB);
+          const full = compressPhotocardFromImage(img, PHOTO_FULL);
+          const thumbData = compressPhotocardFromImage(img, PHOTO_THUMB);
           const previewUrl = window.ListingFormPerf?.previewUrlFromDataUrl?.(thumbData)
             || window.ListingFormPerf?.createPreviewObjectUrl?.(file)
             || thumbData;
@@ -24747,6 +24774,60 @@ window.buildAndDownloadCardPackZip = async function() {
       return _collectionRankingPromiseByGroup[groupId];
     }
 
+    let monthlyActivityRankingCache = { month: "", loadedAt: 0, rows: [] };
+    window.refreshMonthlyActivityRanking = async function(force = false) {
+      const hosts = [...document.querySelectorAll("[data-monthly-activity-ranking]")];
+      if (!hosts.length) return;
+      const parts = new Intl.DateTimeFormat("en-CA", {
+        timeZone: "Asia/Tokyo",
+        year: "numeric",
+        month: "2-digit"
+      }).formatToParts(new Date());
+      const month = `${parts.find((part) => part.type === "year")?.value}-${parts.find((part) => part.type === "month")?.value}`;
+      const render = (rows, message = "") => {
+        const html = message
+          ? `<p class="py-3 text-center text-[11px] text-gray-500">${escapeHtml(message)}</p>`
+          : !rows.length
+            ? '<p class="py-3 text-center text-[11px] text-gray-500">今月の貢献はまだありません。</p>'
+            : `<ol class="space-y-1.5">${rows.map((row, index) => {
+              const isPublic = row.public === true;
+              const name = isPublic && row.displayName ? row.displayName : "非公開コレクター";
+              const photo = isPublic && row.photoURL
+                ? `<img src="${escapeHtml(row.photoURL)}" alt="" class="h-8 w-8 rounded-full border border-white object-cover shadow-sm" onerror="this.remove()">`
+                : '<span class="flex h-8 w-8 items-center justify-center rounded-full bg-gray-200 text-xs">👤</span>';
+              const profileButton = isPublic && row.uid
+                ? `onclick="window.openUserProfile && window.openUserProfile('${escapeHtml(row.uid)}', '${escapeHtml(name)}', '${escapeHtml(row.photoURL || "")}')"`
+                : "";
+              return `<li class="flex items-center gap-2 rounded-xl border border-white bg-white/80 px-2 py-1.5">
+                <span class="w-6 text-center text-[12px] font-black ${index < 3 ? "text-[#DE587C]" : "text-gray-500"}">${index + 1}</span>
+                <button type="button" class="flex min-w-0 flex-1 items-center gap-2 text-left" ${profileButton}>${photo}<span class="truncate text-[12px] font-bold text-gray-800">${escapeHtml(name)}</span></button>
+                <span class="shrink-0 text-[12px] font-extrabold text-gray-900">${Math.max(0, Math.floor(Number(row.monthlyActivityCount) || 0)).toLocaleString("ja-JP")}<span class="text-[10px] font-bold text-gray-500">件</span></span>
+              </li>`;
+            }).join("")}</ol>`;
+        hosts.forEach((host) => { host.innerHTML = html; });
+      };
+      if (!force && monthlyActivityRankingCache.month === month &&
+          Date.now() - monthlyActivityRankingCache.loadedAt < 60_000) {
+        render(monthlyActivityRankingCache.rows);
+        return;
+      }
+      render([], "今月のアクティブ貢献ランキングを読み込み中...");
+      try {
+        const snapshot = await getDocs(query(
+          collection(db, "monthlyRankings", month, "users"),
+          orderBy("monthlyActivityCount", "desc"),
+          limit(50)
+        ));
+        const rows = snapshot.docs.map((entry) => ({ uid: entry.id, ...entry.data() }))
+          .filter((row) => Math.max(0, Number(row.monthlyActivityCount) || 0) > 0);
+        monthlyActivityRankingCache = { month, loadedAt: Date.now(), rows };
+        render(rows);
+      } catch (error) {
+        console.error("Monthly activity ranking could not be loaded:", error);
+        render([], "ランキングを読み込めませんでした。時間をおいて再度お試しください。");
+      }
+    };
+
     function renderOwnedCardRanking(rows, group, loading = false) {
       const selectedGroup = normalizeRankingGroupSelection(group) || myCardsGroup || "ILLIT";
       const selectedLabel = rankingGroupLabel(selectedGroup);
@@ -25088,6 +25169,7 @@ window.buildAndDownloadCardPackZip = async function() {
       if (pub) pub.checked = !!userData.collectionPublic;
       renderMyCardsShareStats();
       try { window.refreshOwnedCardRanking?.(); } catch (_) {}
+      void window.refreshMonthlyActivityRanking?.();
     }
     window.openMyCardsPage = openMyCardsPage;
 
@@ -25148,6 +25230,7 @@ window.buildAndDownloadCardPackZip = async function() {
       if (pub) pub.checked = !!userData.collectionPublic;
       renderMyCardsShareStats();
       try { window.refreshOwnedCardRanking?.(); } catch (_) {}
+      void window.refreshMonthlyActivityRanking?.();
     };
     window.setMyCardsTab = function(tab) {
       myCardsTab = tab;
@@ -27977,7 +28060,7 @@ window.buildAndDownloadCardPackZip = async function() {
             if (requestId !== customCardImageRequestId) return "";
             if (status) status.textContent = `画像を圧縮中… (${i + 1}/${files.length})`;
             try {
-              compressedList.push(await compressImage(files[i], PHOTO_THUMB));
+              compressedList.push(compressPhotocardFromImage(await loadImageFromFile(files[i]), PHOTO_THUMB));
             } catch (error) {
               console.warn("skip image compress:", files[i]?.name, error);
             }
@@ -28351,6 +28434,7 @@ window.buildAndDownloadCardPackZip = async function() {
         userData.myCards = cards;
         userData.myCardDetails = details;
         cardPhotoCache[id] = image;
+        await grantPhotocardUploadReward(id);
         if (isValidDinoVector(embedding)) {
           userCardVectorCache[userCardVectorKey(currentUser.uid, id)] = embedding;
           mergeAiRuntimeVector(id, embedding);
@@ -28378,7 +28462,6 @@ window.buildAndDownloadCardPackZip = async function() {
             ? "実物写真を追加し、指定の仮写真を非表示にしました"
             : (status === "owned" && ownedCount > 1 ? `トレカを登録しました（×${ownedCount}）` : "トレカを登録しました"));
         await advanceAddCardImageQueueAfterSave(toastMsg);
-        await grantPhotocardUploadReward(id);
       } catch (error) {
         console.error("カスタムトレカの保存に失敗しました:", error);
         if (!userCardSaved) delete cardPhotoCache[id];

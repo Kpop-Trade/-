@@ -1765,6 +1765,11 @@ service cloud.firestore {
       allow delete: if settingId.matches('^memberPhoto_.+$') && isAdmin();
     }
 
+    match /monthlyRankings/{monthId}/users/{uid} {
+      allow read: if true;
+      allow write: if false;
+    }
+
     match /app_settings/auto_go_lottery {
       allow read: if true;
       allow write: if false;
