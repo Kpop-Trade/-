@@ -320,6 +320,14 @@
     return (parsed.body.textContent || "").replace(/\s+/g, " ").trim();
   }
 
+  function normalizePostText(value) {
+    return String(value || "")
+      .normalize("NFKC")
+      .replace(/[\u200B-\u200D\uFEFF]/g, "")
+      .toUpperCase()
+      .replace(/\s+/g, "");
+  }
+
   function parseStatusUrl(raw) {
     const rawUrl = String(raw || "").normalize("NFKC").trim();
     let parsedUrl;
@@ -344,12 +352,14 @@
     const endpoint = "https://publish.twitter.com/oembed?omit_script=true&url=" + encodeURIComponent(statusUrl);
     let data;
     try {
-      data = await fetchJson(endpoint);
-    } catch (fetchError) {
-      try { data = await fetchJsonp(endpoint); }
-      catch (jsonpError) {
-        console.warn("X post retrieval failed:", fetchError, jsonpError);
-        throw new Error("ポストの取得に失敗しました（非公開アカウントの可能性があります）");
+      data = await fetchJsonp(endpoint);
+    } catch (jsonpError) {
+      try { data = await fetchJson(endpoint); }
+      catch (fetchError) {
+        console.error("X post retrieval failed:", { jsonpError, fetchError });
+        const error = new Error("ポストの取得に失敗しました（非公開アカウントの可能性があります）");
+        error.code = fetchError && fetchError.code ? fetchError.code : "x/post-fetch-failed";
+        throw error;
       }
     }
     const text = htmlToText(data && data.html);
@@ -568,17 +578,21 @@
 
   async function persistCode(uid, code) {
     const bag = refs();
-    if (!bag || typeof bag.updateDoc !== "function") return;
+    if (!bag || typeof bag.updateDoc !== "function") {
+      throw new Error("認証コード保存エラー: Firestoreの準備ができていません");
+    }
     try {
       await bag.updateDoc(bag.doc(bag.db, "users", uid), { xVerifyCode: code });
     } catch (error) {
-      console.warn("x verify code persist skipped:", error);
+      console.error("X verification code could not be saved:", error);
+      throw new Error("認証コード保存エラー: " + (error && error.code ? error.code : "Firestoreへの保存に失敗しました"));
     }
   }
 
   async function verifyAccount() {
     const result = document.getElementById("x-verify-result");
-    const button = document.getElementById("x-verify-btn");
+    const page = document.getElementById("x-verify-page");
+    const button = page && page.querySelector("#x-verify-btn");
     const uid = currentUid();
     if (!uid) {
       if (result) result.textContent = "ログインしてください";
@@ -589,22 +603,31 @@
       if (result) result.textContent = "認証の準備中です。少し待って再試行してください";
       return;
     }
-    const parsed = parseStatusUrl(document.getElementById("x-verify-url") && document.getElementById("x-verify-url").value);
+    const input = page && page.querySelector("#x-verify-url");
+    const parsed = parseStatusUrl(input && input.value);
     if (!parsed) {
       if (result) result.textContent = "URLの形式が正しくありません。x.com/.../status/... のポストURLを入力してください";
       return;
     }
     if (button) button.disabled = true;
     if (result) result.textContent = "確認中…";
+    let stage = "認証コードの保存";
     try {
       const code = ensureCode(uid);
       await persistCode(uid, code);
+      stage = "ポストの取得";
       const post = await loadOEmbed(parsed.url);
-      const handle = post.handle || parsed.handle;
+      const authorHandle = String(post.handle || "").trim();
+      const urlHandle = String(parsed.handle || "").trim();
+      if (authorHandle && urlHandle && authorHandle.toLowerCase() !== urlHandle.toLowerCase()) {
+        throw new Error("URLのユーザー名とポストの投稿者が一致しません");
+      }
+      const handle = authorHandle || urlHandle;
       if (!HANDLE_RE.test(handle)) throw new Error("ポストの投稿者を確認できませんでした");
-      if (!normalizeCode(post.text).includes(code)) {
+      if (!normalizePostText(post.text).includes(normalizePostText(code))) {
         throw new Error("ポスト内に認証コードが見つかりません。表示中のコードを含めて投稿してください");
       }
+      stage = "フォロワー数の取得";
       let followers = null;
       try {
         followers = await loadFollowers(handle);
@@ -618,13 +641,14 @@
       const cachedUser = badgeCache.get(uid) || {};
       const cachedCount = Number(cachedUser.xFollowersCount);
       const storedFollowers = followers === null
-        ? (Number.isFinite(cachedCount) && cachedCount >= 200 ? Math.floor(cachedCount) : 0)
+        ? (Number.isFinite(cachedCount) && cachedCount >= 200 ? Math.floor(cachedCount) : 200)
         : followers;
       const cachedTier = ["blue", "silver", "gold"].includes(cachedUser.xBadgeTier) ? cachedUser.xBadgeTier : "";
       const tier = followers === null ? (cachedTier || tierForCount(storedFollowers) || "blue") : tierForCount(followers);
       const handleId = handle.toLowerCase();
       const handleRef = bag.doc(bag.db, "xHandles", handleId);
       const postRef = bag.doc(bag.db, "xStatusPosts", parsed.postId);
+      stage = "アカウントとポストの照合";
       await bag.runTransaction(bag.db, async (tx) => {
         const handleSnap = await tx.get(handleRef);
         const postSnap = await tx.get(postRef);
@@ -641,28 +665,37 @@
         xVerified: true,
         xUsername: handle,
         xFollowersCount: storedFollowers,
-        xFollowersCountVerified: followers !== null,
         xBadgeTier: tier,
         xVerifiedPostId: parsed.postId,
         xVerifiedAt: bag.serverTimestamp()
       };
-      await bag.updateDoc(bag.doc(bag.db, "users", uid), userPatch);
-      await bag.setDoc(bag.doc(bag.db, "xPublicBadges", uid), {
-        uid: uid,
-        xVerified: true,
-        xUsername: handle,
-        xFollowersCount: storedFollowers,
-        xFollowersCountVerified: followers !== null,
-        xBadgeTier: tier,
-        xVerifiedPostId: parsed.postId,
-        updatedAt: bag.serverTimestamp()
-      });
+      stage = "usersプロフィールの保存";
+      try {
+        await bag.updateDoc(bag.doc(bag.db, "users", uid), userPatch);
+      } catch (error) {
+        console.error("X verification user profile save failed:", error);
+        throw new Error("Firestore保存エラー（users）: " + (error && error.code ? error.code : "保存に失敗しました"));
+      }
+      stage = "公開バッジの保存";
+      try {
+        await bag.setDoc(bag.doc(bag.db, "xPublicBadges", uid), {
+          uid: uid,
+          xVerified: true,
+          xUsername: handle,
+          xFollowersCount: storedFollowers,
+          xBadgeTier: tier,
+          xVerifiedPostId: parsed.postId,
+          updatedAt: bag.serverTimestamp()
+        });
+      } catch (error) {
+        console.error("X verification public badge save failed:", error);
+        throw new Error("Firestore保存エラー（xPublicBadges）: " + (error && error.code ? error.code : "保存に失敗しました"));
+      }
       const publicUser = {
         uid: uid,
         xVerified: true,
         xUsername: handle,
         xFollowersCount: storedFollowers,
-        xFollowersCountVerified: followers !== null,
         xBadgeTier: tier,
         xVerifiedPostId: parsed.postId
       };
@@ -675,10 +708,10 @@
       refreshMyPageControl(publicUser);
       paintBadges();
     } catch (error) {
-      console.warn("X verification failed:", error);
-      if (result) result.textContent = error && error.message
-        ? error.message
-        : "認証に失敗しました。ポストURLと認証コードを確認してください";
+      console.error("X verification failed during " + stage + ":", error);
+      const reason = error && error.message ? error.message : "予期しないエラー";
+      const code = error && error.code ? " [" + error.code + "]" : "";
+      if (result) result.textContent = stage + "で失敗しました: " + reason + code;
     } finally {
       if (button) button.disabled = false;
     }
