@@ -13,6 +13,17 @@
   const badgeCache = new Map();
   const pendingLoads = new Map();
   const codeCache = new Map();
+  let badgeObserver = null;
+  const badgeObserverOptions = { childList: true, subtree: true };
+
+  function withBadgeObserverPaused(update) {
+    if (badgeObserver) badgeObserver.disconnect();
+    try {
+      update();
+    } finally {
+      if (badgeObserver && document.body) badgeObserver.observe(document.body, badgeObserverOptions);
+    }
+  }
 
   function refs() {
     const bag = window.__autoGoRefs;
@@ -225,19 +236,36 @@
     if (!name) return;
     const activeUser = authenticatedUser();
     if (!activeUser) {
-      name.querySelectorAll(".x-mypage-verify-trigger, .x-official-badge, .official-badge").forEach((el) => el.remove());
+      withBadgeObserverPaused(() => {
+        name.querySelectorAll(".x-mypage-verify-trigger, .x-official-badge, .official-badge").forEach((el) => el.remove());
+      });
       const page = document.getElementById("x-verify-page");
       if (page && !page.hidden) setVerifyPageOpen(false);
       return;
     }
     if (user && user.uid && String(user.uid) !== String(activeUser.uid)) user = null;
     user = Object.assign({}, activeUser, user || {}, { uid: String(activeUser.uid) });
-    const html = renderMyPageControl(user);
     const signature = myPageControlSignature(user);
+    const renderKey = [
+      activeUser.uid,
+      signature,
+      user.xVerified === true ? "verified" : "unverified",
+      verifiedBadgeTier(user),
+      !!authenticatedUser()
+    ].join("|");
     const current = name.querySelector(".x-mypage-verify-trigger");
-    if (current && current.getAttribute("data-badge-signature") === signature) return;
-    name.querySelectorAll(".x-mypage-verify-trigger, .x-official-badge").forEach((el) => el.remove());
-    if (html) name.insertAdjacentHTML("beforeend", html);
+    if (current?.getAttribute("data-rendered-key") === renderKey) return;
+    const html = renderMyPageControl(user);
+    withBadgeObserverPaused(() => {
+      name.querySelectorAll(".x-mypage-verify-trigger, .x-official-badge").forEach((el) => el.remove());
+      if (html) {
+        const template = document.createElement("template");
+        template.innerHTML = html;
+        const trigger = template.content.firstElementChild;
+        trigger?.setAttribute("data-rendered-key", renderKey);
+        if (trigger) name.appendChild(trigger);
+      }
+    });
   }
 
   function setVerifyPageOpen(open) {
@@ -306,6 +334,7 @@
       .x-official-badge{display:inline-flex;align-items:center;gap:3px;margin-left:4px;padding:3px 7px;border-radius:999px;background:#111827;color:#facc15;font-size:9px;font-weight:900;letter-spacing:.04em;line-height:1;vertical-align:middle;white-space:nowrap}
       .x-official-badge-ja{color:#fff;font-size:8px}
       .x-badge{position:relative;display:inline-flex;align-items:center;margin-left:4px;vertical-align:middle;line-height:0}
+      #public-profile-name .x-verify-slot,#public-profile-name .official-badge-slot{display:inline-flex;align-items:center}
       .x-badge-tip{display:none;position:absolute;left:50%;top:calc(100% + 6px);transform:translateX(-50%);z-index:40;white-space:nowrap;background:#111;color:#fff;font-size:11px;font-weight:700;line-height:1.3;padding:6px 8px;border-radius:8px}
       .x-badge:hover .x-badge-tip,.x-badge:focus .x-badge-tip,.x-badge:focus-within .x-badge-tip{display:block}
     `;
@@ -837,39 +866,74 @@
     if (!el) return;
     const uid = String(uidOverride || (user && (user.uid || user.userId)) || "");
     const isOfficial = !!(user && user.isOfficial === true) || isOfficialUid(uid);
+    if (el.id === "public-profile-x-badge" || el.id === "public-profile-official-badge") {
+      const desiredId = isOfficial ? "public-profile-official-badge" : "public-profile-x-badge";
+      const desiredSlot = document.getElementById(desiredId);
+      if (desiredSlot && desiredSlot !== el) {
+        withBadgeObserverPaused(() => {
+          el.querySelectorAll(".x-badge-anchor, .x-badge, .x-official-badge").forEach((badge) => badge.remove());
+          delete el.dataset.xBadgeRenderedKey;
+        });
+        el = desiredSlot;
+      }
+    }
     const signature = (isOfficial ? "official|" : "") + (verifiedBadgeTier(user) ? String(user.xBadgeTier || "") + "|" + String(user.xUsername || "") : "");
+    const renderKey = [
+      uid,
+      isOfficial ? "official" : "regular",
+      user?.xVerified === true ? "verified" : "unverified",
+      verifiedBadgeTier(user),
+      String(user?.xUsername || ""),
+      !!authenticatedUser()
+    ].join("|");
     const anchors = Array.from(el.querySelectorAll(":scope > .x-badge-anchor, :scope > .x-badge"));
     const existingOfficial = el.querySelector(".official-badge:not(.x-official-badge)");
+    const hasBadge = anchors.length > 0 || !!el.querySelector(":scope > .x-official-badge, :scope > .official-badge");
+    const tier = verifiedBadgeTier(user);
+    const handle = String(user?.xUsername || "").replace(/^@/, "");
+    const expectsBadge = isOfficial || (!!tier && HANDLE_RE.test(handle));
+    if (el.dataset.xBadgeRenderedKey === renderKey && (expectsBadge ? hasBadge : !hasBadge)) return;
+    const html = renderBadge(Object.assign({}, user || {}, { uid: uid, isOfficial: isOfficial }));
     if (isOfficial && existingOfficial) {
-      anchors.forEach((anchor) => anchor.remove());
-      el.querySelectorAll(".x-official-badge").forEach((badge) => badge.remove());
-      existingOfficial.setAttribute("data-badge-rendered", "1");
+      withBadgeObserverPaused(() => {
+        anchors.forEach((anchor) => anchor.remove());
+        el.querySelectorAll(".x-official-badge").forEach((badge) => badge.remove());
+        existingOfficial.setAttribute("data-badge-rendered", "1");
+        el.dataset.xBadgeRenderedKey = renderKey;
+      });
       return;
     }
     const existing = anchors[0] || el.querySelector(":scope > .x-official-badge");
-    anchors.slice(1).forEach((anchor) => anchor.remove());
     if (!signature) {
-      anchors.forEach((anchor) => anchor.remove());
+      withBadgeObserverPaused(() => {
+        anchors.forEach((anchor) => anchor.remove());
+        el.querySelectorAll(":scope > .x-official-badge").forEach((badge) => badge.remove());
+        el.dataset.xBadgeRenderedKey = renderKey;
+      });
       return;
     }
-    if (existing && existing.getAttribute("data-x-signature") === signature && existing.getAttribute("data-badge-rendered") === "1") return;
-    if (isOfficial) {
-      el.querySelectorAll(".x-official-badge").forEach((badge) => {
-        if (badge !== existing) badge.remove();
-      });
-    }
-    const html = renderBadge(Object.assign({}, user || {}, { uid: uid, isOfficial: isOfficial }));
+    if (existing && existing.getAttribute("data-rendered-key") === renderKey) return;
     if (!html) return;
-    const anchor = existing || document.createElement("span");
-    anchor.className = "x-badge-anchor";
-    anchor.setAttribute("data-x-signature", signature);
-    anchor.setAttribute("data-badge-rendered", "1");
-    anchor.innerHTML = html;
-    if (overlay && !anchor.dataset.xStop) {
-      anchor.dataset.xStop = "1";
-      anchor.addEventListener("click", (event) => event.stopPropagation());
-    }
-    if (!existing) el.appendChild(anchor);
+    withBadgeObserverPaused(() => {
+      anchors.slice(1).forEach((anchor) => anchor.remove());
+      if (isOfficial) {
+        el.querySelectorAll(".x-official-badge").forEach((badge) => {
+          if (badge !== existing) badge.remove();
+        });
+      }
+      const anchor = existing || document.createElement("span");
+      anchor.className = "x-badge-anchor";
+      anchor.setAttribute("data-x-signature", signature);
+      anchor.setAttribute("data-rendered-key", renderKey);
+      anchor.setAttribute("data-badge-rendered", "1");
+      anchor.innerHTML = html;
+      if (overlay && !anchor.dataset.xStop) {
+        anchor.dataset.xStop = "1";
+        anchor.addEventListener("click", (event) => event.stopPropagation());
+      }
+      if (!existing) el.appendChild(anchor);
+      el.dataset.xBadgeRenderedKey = renderKey;
+    });
   }
 
   function queueBadge(el, uid, overlay) {
@@ -913,16 +977,18 @@
     queueBadge(document.getElementById("detail-user"), detailUid(), false);
     const roomName = document.querySelector("#room-counterparty .font-semibold");
     queueBadge(roomName, tradeUid(), false);
-    const profileName = document.getElementById("public-profile-x-badge")
-      || document.querySelector("#user-profile-body h3");
     const profileUid = window._profileTarget && window._profileTarget.id;
+    const cachedProfile = profileUid ? userFromCache(profileUid) : null;
+    const profileIsOfficial = isOfficialUid(profileUid) || cachedProfile?.isOfficial === true;
+    const profileName = document.getElementById(profileIsOfficial ? "public-profile-official-badge" : "public-profile-x-badge")
+      || document.querySelector("#user-profile-body h3");
     queueBadge(profileName, profileUid || "", false);
   }
 
   function isXBadgeNode(node) {
     const element = node && (node.nodeType === 1 ? node : node.parentElement);
-    return !!(element && (element.id === "mypage-name" || element.closest(
-      ".x-badge-anchor, .x-badge, .x-official-badge, .official-badge, .x-mypage-verify-trigger, #x-verify-page, #x-import-box"
+    return !!(element && (element.id === "mypage-name" || element.matches?.(".x-verify-slot, .official-badge-slot") || element.closest(
+      ".x-verify-slot, .official-badge-slot, .x-badge-anchor, .x-badge, .x-official-badge, .official-badge, .x-mypage-verify-trigger, #x-verify-page, #x-import-box"
     )));
   }
 
@@ -954,7 +1020,7 @@
         setVerifyPageOpen(false);
       }
     });
-    const observer = new MutationObserver((records) => {
+    badgeObserver = new MutationObserver((records) => {
       if (!records.some(isRelevantMutation)) return;
       window.clearTimeout(mount._timer);
       mount._timer = window.setTimeout(() => {
@@ -965,7 +1031,7 @@
         paintBadges();
       }, 80);
     });
-    observer.observe(document.body, { childList: true, subtree: true });
+    badgeObserver.observe(document.body, badgeObserverOptions);
   }
 
   window.XIntegration = {
