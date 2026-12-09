@@ -2484,6 +2484,15 @@ html.kp-ptr-pulling body {
         </div>
 
         <div id="mycards-stage-cards" class="hidden space-y-3">
+          <section id="mycards-quick-register" class="rounded-2xl border border-white/10 bg-[#16161A] p-3 text-white shadow-sm" aria-label="選択中のメンバーのトレカ写真をクイック登録">
+            <p class="mb-1 text-[10px] font-extrabold tracking-wide text-pink-300">📸 写真だけでクイック登録</p>
+            <h3 id="mycards-quick-register-title" class="text-sm font-black leading-relaxed text-white">選択したメンバーのトレカ写真を登録</h3>
+            <p class="mt-1 text-[10px] leading-relaxed text-zinc-400">グループ・アルバム・メンバーは選択済みです。写真を選び、プレビューと重複候補を確認して登録できます。</p>
+            <div class="mt-3 grid grid-cols-2 gap-2">
+              <button type="button" onclick="window.openMyCardsQuickPhotoRegistration('camera')" class="min-h-11 rounded-xl bg-gradient-to-r from-pink-600 to-rose-500 px-2 py-2 text-[11px] font-extrabold text-white shadow-sm">📷 カメラで撮影</button>
+              <button type="button" onclick="window.openMyCardsQuickPhotoRegistration('file')" class="min-h-11 rounded-xl border border-white/15 bg-[#27272A] px-2 py-2 text-[11px] font-extrabold text-zinc-100">🖼️ 写真・ファイルから選ぶ</button>
+            </div>
+          </section>
           <div class="binder-toolbar px-0.5">
             <button type="button" id="mycards-filter-listing" class="binder-switch" onclick="toggleMyCardsFilter('listingOnly')" data-i18n="binder.listingOnly">出品ありのみ</button>
           </div>
@@ -3350,6 +3359,11 @@ html.kp-ptr-pulling body {
         <button onclick="closeAddCustomCard()" class="text-gray-400 font-bold text-xl">&times;</button>
       </div>
       <p class="text-[11px] text-gray-600 leading-relaxed">表面写真を登録すると、管理者テンプレートと公開設定済みの登録トレカをAIで照合します。候補の置き換え／所持追加、または新規登録を選んでください。</p>
+      <div id="add-card-quick-context" class="hidden rounded-xl border border-emerald-200 bg-emerald-50 p-2.5 text-[11px] leading-relaxed text-emerald-900">
+        <strong class="block font-extrabold">カタログからのクイック登録</strong>
+        <span id="add-card-quick-context-text"></span>
+        <span class="mt-1 block">内容は自動入力済みです。写真プレビューと重複候補を確認して登録してください。</span>
+      </div>
       <div class="space-y-2 text-xs">
         <div id="add-card-new-panel" class="space-y-2">
           <div>
