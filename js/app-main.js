@@ -11245,10 +11245,8 @@ window.renderHomeThemeSections = function(entries, cardHtmlById) {
       if (count) count.textContent = list.length.toLocaleString("ja-JP");
       const footer = document.getElementById("public-profile-listings-footer");
       if (footer) {
-        const translate = window.t || ((key) => key);
-        const footerKey = state.loading ? "profile.loadingListings" : state.loadError ? "profile.retry" : "profile.loadMore";
         footer.innerHTML = state.loading || state.hasMore || state.loadError
-          ? `<button type="button" onclick="window.loadPublicProfileListingsPage()" ${state.loading ? "disabled" : ""} class="rounded-full border border-gray-200 bg-white px-4 py-2 text-xs font-bold text-gray-700 disabled:opacity-50"><span data-i18n="${footerKey}">${translate(footerKey)}</span></button>`
+          ? `<button type="button" onclick="window.loadPublicProfileListingsPage()" ${state.loading ? "disabled" : ""} class="rounded-full border border-gray-200 bg-white px-4 py-2 text-xs font-bold text-gray-700 disabled:opacity-50">${state.loading ? "読み込み中..." : state.loadError ? "再読み込み" : "さらに表示"}</button>`
           : "";
       }
       const checked = document.getElementById("public-profile-active-only");
@@ -11261,14 +11259,7 @@ window.renderHomeThemeSections = function(entries, cardHtmlById) {
         }`;
       });
       if (!list.length) {
-        const translate = window.t || ((key) => key);
-        const emptyMessage = state.loading
-          ? translate("profile.loadingListings")
-          : state.searchQuery
-            ? translate("profile.noSearchListings")
-            : translate("profile.noListings");
-        const emptyKey = state.loading ? "profile.loadingListings" : state.searchQuery ? "profile.noSearchListings" : "profile.noListings";
-        host.innerHTML = `<p class="col-span-3 py-10 text-center text-xs text-gray-500" data-i18n="${emptyKey}">${emptyMessage}</p>`;
+        host.innerHTML = `<p class="col-span-3 py-10 text-center text-xs text-gray-500">${state.loading ? "出品を読み込んでいます…" : state.searchQuery ? "検索条件に一致する出品はありません" : state.activeOnly ? "販売中の商品はありません" : "出品商品はありません"}</p>`;
         return;
       }
       host.innerHTML = list.map((post) => {
@@ -11563,14 +11554,14 @@ window.renderHomeThemeSections = function(entries, cardHtmlById) {
               ${avatar}
               <div>
                 <div class="grid grid-cols-3 gap-1">
-                  <div class="public-profile-stat"><strong>${followerCount}</strong><span data-i18n="profile.followers">フォロワー</span></div>
-                  <div class="public-profile-stat"><strong>${followingCount}</strong><span data-i18n="profile.following">フォロー中</span></div>
-                  <div class="public-profile-stat"><strong>${reviewCount}</strong><span>★ <span data-i18n="profile.reviews">レビュー</span></span></div>
+                  <div class="public-profile-stat"><strong>${followerCount}</strong><span>フォロワー</span></div>
+                  <div class="public-profile-stat"><strong>${followingCount}</strong><span>フォロー中</span></div>
+                  <div class="public-profile-stat"><strong>${reviewCount}</strong><span>★ レビュー</span></div>
                 </div>
                 <div class="public-profile-actions">
-                  ${isSelf ? `<button type="button" class="public-profile-action" onclick="window.editPublicProfile()" aria-label="プロフィールを編集" data-i18n-aria="profile.edit">✏</button>` : ""}
-                  <button type="button" class="public-profile-action" onclick="window.shareUserProfile()" aria-label="プロフィールを共有" data-i18n-aria="profile.share">↗</button>
-                  <button type="button" class="public-profile-action" onclick="window.setPublicProfileTab('listings'); document.getElementById('public-profile-search')?.focus()" aria-label="出品を検索" data-i18n-aria="profile.searchListings">⌕</button>
+                  ${isSelf ? `<button type="button" class="public-profile-action" onclick="window.editPublicProfile()" aria-label="プロフィールを編集">✏</button>` : ""}
+                  <button type="button" class="public-profile-action" onclick="window.shareUserProfile()" aria-label="プロフィールを共有">↗</button>
+                  <button type="button" class="public-profile-action" onclick="window.setPublicProfileTab('listings'); document.getElementById('public-profile-search')?.focus()" aria-label="出品を検索">⌕</button>
                   <button type="button" class="public-profile-action" onclick="${isSelf ? "window.openProfileModal('basic')" : `window.toggleSellerNotify('${escapeHtml(userId)}')`}" aria-label="${isSelf ? "プロフィール設定" : "出品通知設定"}">⚙</button>
                 </div>
               </div>
@@ -11585,7 +11576,7 @@ window.renderHomeThemeSections = function(entries, cardHtmlById) {
             ${oshiMember ? `<div class="public-profile-member"><span id="public-profile-member-photo" class="public-profile-member-placeholder">♡</span><span>${escapeHtml(oshiMember)}（推し）</span></div>` : ""}
             ${bio ? `<p id="public-profile-bio" class="public-profile-bio line-clamp-3 whitespace-pre-wrap break-words">${escapeHtml(bio)}</p>${bio.length > 100 ? `<button id="public-profile-bio-toggle" type="button" onclick="window.togglePublicProfileBio()" class="mt-1 text-xs font-bold text-white/80">さらに表示</button>` : ""}` : ""}
             <div class="public-profile-level">
-              <div class="public-profile-level-meta"><span id="public-profile-level">Lv. ${initialCollectorLevel}</span><span>・</span><span data-i18n="profile.fan">ファン</span></div>
+              <div class="public-profile-level-meta"><span id="public-profile-level">Lv. ${initialCollectorLevel}</span><span>・</span><span>ファン</span></div>
               <div class="public-profile-level-track" role="progressbar" aria-label="コレクターレベルの進捗" aria-valuemin="0" aria-valuemax="100" aria-valuenow="${initialCollectorScore % 100}"><div id="public-profile-level-fill" class="public-profile-level-fill" style="width:${initialCollectorScore % 100}%"></div></div>
             </div>
             <div class="mt-3 flex items-center justify-between gap-3">
@@ -11594,8 +11585,8 @@ window.renderHomeThemeSections = function(entries, cardHtmlById) {
             </div>
           </section>
           <nav class="public-profile-tabs" role="tablist" aria-label="プロフィールコンテンツ">
-            <button type="button" id="public-profile-tab-bias" role="tab" aria-selected="true" onclick="window.setPublicProfileTab('bias')" class="public-profile-tab" data-i18n="profile.biasPhoto">BiasPhoto</button>
-            <button type="button" id="public-profile-tab-listings" role="tab" aria-selected="false" onclick="window.setPublicProfileTab('listings')" class="public-profile-tab"><span data-i18n="profile.activeListings">今の出品</span> <span>${listingCount}</span></button>
+            <button type="button" id="public-profile-tab-bias" role="tab" aria-selected="true" onclick="window.setPublicProfileTab('bias')" class="public-profile-tab">BiasPhoto</button>
+            <button type="button" id="public-profile-tab-listings" role="tab" aria-selected="false" onclick="window.setPublicProfileTab('listings')" class="public-profile-tab">今の出品 <span>${listingCount}</span></button>
           </nav>
           <section id="public-profile-bias-panel">
             <section class="public-profile-gallery">
@@ -11604,24 +11595,24 @@ window.renderHomeThemeSections = function(entries, cardHtmlById) {
                 <button type="button" onclick="window.togglePublicProfileGalleryInfo()" aria-label="Bias Galleryについて">ⓘ</button>
                 <button type="button" onclick="window.togglePublicProfileGalleryVisible()" aria-label="Bias Galleryの表示切り替え">◉</button>
               </div>
-              <h3 class="public-profile-gallery-title">${escapeHtml(profileName)}<span data-i18n="profile.biasGalleryTail">さんのBias Gallery</span></h3>
-              <p id="public-profile-gallery-info" class="public-profile-gallery-info" hidden data-i18n="profile.galleryInfo">お気に入りカードを最大3枚選べます。未設定の場合は公開中の所持トレカから自動で表示します。</p>
+              <h3 class="public-profile-gallery-title">${escapeHtml(profileName)}さんのBias Gallery</h3>
+              <p id="public-profile-gallery-info" class="public-profile-gallery-info" hidden>お気に入りカードを最大3枚選べます。未設定の場合は公開中の所持トレカから自動で表示します。</p>
               <div id="public-profile-gallery-grid" class="public-profile-gallery-grid"></div>
               <p id="public-profile-gallery-edit-hint" class="public-profile-gallery-info" hidden></p>
             </section>
             <section id="public-profile-owned-panel" class="public-profile-collection">
-              <h3 class="public-profile-collection-title"><span data-i18n="profile.collection">コレクション</span> <span id="public-profile-owned-count-badge"></span></h3>
+              <h3 class="public-profile-collection-title">コレクション <span id="public-profile-owned-count-badge"></span></h3>
               <p id="public-profile-owned-hint" class="mb-2 px-1 text-[11px] text-gray-500"></p>
               <div id="public-profile-owned-grid" class="grid grid-cols-3 gap-2"></div>
             </section>
           </section>
           <section id="public-profile-listings-panel" class="public-profile-listings hidden">
             <div class="flex flex-wrap items-center justify-between gap-2 px-3 py-3">
-              <label class="inline-flex items-center gap-2 text-xs font-semibold text-gray-700"><input id="public-profile-active-only" type="checkbox" checked onchange="window.setPublicProfileActiveOnly(this.checked)" class="h-4 w-4 rounded border-gray-300 text-blue-600 focus:ring-blue-500"><span data-i18n="profile.activeOnly">販売中</span></label>
-              <input id="public-profile-search" type="search" class="public-profile-search" placeholder="出品を検索" aria-label="出品を検索" data-i18n-placeholder="profile.searchListings" data-i18n-aria="profile.searchListings" oninput="window.setPublicProfileSearch(this.value)">
+              <label class="inline-flex items-center gap-2 text-xs font-semibold text-gray-700"><input id="public-profile-active-only" type="checkbox" checked onchange="window.setPublicProfileActiveOnly(this.checked)" class="h-4 w-4 rounded border-gray-300 text-blue-600 focus:ring-blue-500">販売中</label>
+              <input id="public-profile-search" type="search" class="public-profile-search" placeholder="出品を検索" aria-label="出品を検索" oninput="window.setPublicProfileSearch(this.value)">
               <div class="flex shrink-0 items-center gap-1">
-                <button type="button" data-public-profile-sort="recommended" onclick="window.setPublicProfileSort('recommended')" aria-pressed="true" class="rounded-full bg-gray-900 px-3 py-1.5 text-[11px] font-bold text-white" data-i18n="profile.recommended">おすすめ</button>
-                <button type="button" data-public-profile-sort="newest" onclick="window.setPublicProfileSort('newest')" aria-pressed="false" class="rounded-full bg-gray-100 px-3 py-1.5 text-[11px] font-bold text-gray-600" data-i18n="profile.newest">新着</button>
+                <button type="button" data-public-profile-sort="recommended" onclick="window.setPublicProfileSort('recommended')" aria-pressed="true" class="rounded-full bg-gray-900 px-3 py-1.5 text-[11px] font-bold text-white">おすすめ</button>
+                <button type="button" data-public-profile-sort="newest" onclick="window.setPublicProfileSort('newest')" aria-pressed="false" class="rounded-full bg-gray-100 px-3 py-1.5 text-[11px] font-bold text-gray-600">新着</button>
               </div>
             </div>
             <div class="px-1"><div id="public-profile-listings" class="grid grid-cols-3 gap-1"></div></div>
@@ -11709,15 +11700,10 @@ window.renderHomeThemeSections = function(entries, cardHtmlById) {
       if (cancel) cancel.hidden = !state.galleryEditing;
       if (hint) {
         hint.hidden = !state.galleryEditing;
-        hint.setAttribute("data-i18n", "profile.selectGallery");
-        hint.textContent = window.t ? window.t("profile.selectGallery") : "下のコレクションから最大3枚を選び、「✓」で保存できます。";
+        hint.textContent = "下のコレクションから最大3枚を選び、「✓」で保存できます。";
       }
       if (!selected.length) {
-        const emptyMessage = window.t
-          ? window.t(state.ownedLoading ? "profile.loadingCards" : state.ownedVisible ? "profile.galleryEmpty" : "profile.privateCollection")
-          : state.ownedLoading ? "トレカを読み込み中…" : state.ownedVisible ? "登録されたトレカはまだありません" : "コレクションは非公開です";
-        const emptyKey = state.ownedLoading ? "profile.loadingCards" : state.ownedVisible ? "profile.galleryEmpty" : "profile.privateCollection";
-        grid.innerHTML = `<p class="public-profile-gallery-empty" data-i18n="${emptyKey}">${escapeHtml(emptyMessage)}</p>`;
+        grid.innerHTML = `<p class="public-profile-gallery-empty">${state.ownedLoading ? "トレカを読み込み中…" : state.ownedVisible ? "登録されたトレカはまだありません" : "コレクションは非公開です"}</p>`;
       } else {
         grid.innerHTML = selected.map((item) => {
           const index = cards.indexOf(item);
@@ -12321,7 +12307,7 @@ window.renderHomeThemeSections = function(entries, cardHtmlById) {
         modal.addEventListener("pointercancel", () => { swipeStart = null; });
       }
       const title = document.getElementById("user-profile-title");
-      if (title) title.textContent = window.t ? window.t("profile.title") : "Profile";
+      if (title) title.textContent = "Profile";
       body.scrollTop = 0;
       body.innerHTML = `<p class="text-center text-gray-500 py-8">読み込み中...</p>`;
 
