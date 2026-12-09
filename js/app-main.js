@@ -3768,6 +3768,9 @@ window.triggerHeartPop = function(button) {
 
     let adminTab = "stats";
     let adminSearchQuery = "";
+    let adminXSearchQuery = "";
+    let adminXUsers = [];
+    let adminXLoadVersion = 0;
 
     const ADMIN_ALLOWED_ACTIONS = ["adminSendWarning", "adminSuspendUser", "adminUnsuspendUser", "adminDeletePost", "adminForceCancelTrade", "deleteReportedPost", "markInquiryDone", "markSupportTicketDone", "approveBinderUnlockRequest", "copyText", "adminFixLikes", "adminFixAllLikes", "adminReplyUser", "adminOpenUserDetail", "adminHidePost", "adminUnhidePost", "adminBanDevice", "adminUnbanDevice", "adminReplyInquiry", "adminReplyReport"];
     window.copyText = function(t) { navigator.clipboard.writeText(String(t || "")).catch(() => {}); };
@@ -4723,7 +4726,12 @@ window.triggerHeartPop = function(button) {
     window.switchAdminTab = function(tab) {
       adminTab = tab;
       adminSearchQuery = "";
-      const tabs = ["reports", "inquiries", "support", "users", "posts", "trades", "stats", "likes", "broadcast", "cards", "logs", "autogo", "rewards", "group-themes", "group-covers", "member-photos"];
+      if (tab === "x-verification") {
+        adminXSearchQuery = "";
+        adminXUsers = [];
+        adminXLoadVersion += 1;
+      }
+      const tabs = ["reports", "inquiries", "support", "users", "x-verification", "posts", "trades", "stats", "likes", "broadcast", "cards", "logs", "autogo", "rewards", "group-themes", "group-covers", "member-photos"];
       tabs.forEach((k) => {
         const el = document.getElementById("admin-tab-" + k);
         if (el) {
@@ -4889,6 +4897,116 @@ window.triggerHeartPop = function(button) {
     };
 
     window.adminSearch = function(v) { adminSearchQuery = String(v || "").trim().toLowerCase(); loadAdminData(); };
+    window.searchAdminXUsers = function() {
+      if (!isAdmin()) return;
+      adminXSearchQuery = String(document.getElementById("admin-x-user-search")?.value || "").trim();
+      loadAdminData();
+    };
+
+    function cleanAdminXUsername(value) {
+      return window.XIntegration?.cleanUsername?.(value)
+        || String(value || "").trim().replace(/^@+/, "")
+          .replace(/^https?:\/\/(www\.)?(x|twitter)\.com\//i, "").split(/[/?#]/)[0].replace(/^@+/, "");
+    }
+
+    function renderAdminXUserRows() {
+      const host = document.getElementById("admin-x-user-list");
+      if (!host) return;
+      const search = adminXSearchQuery.toLowerCase().replace(/^@+/, "");
+      const users = adminXUsers.filter((user) => {
+        if (!search) return true;
+        const handle = cleanAdminXUsername(user.xUsername).toLowerCase();
+        const name = String(user.profile?.nickname || user.profile?.name || user.displayName || "").toLowerCase();
+        return name.includes(search) || handle.includes(search) || String(user.id || "").toLowerCase().includes(search);
+      });
+      if (!users.length) {
+        host.innerHTML = '<p class="py-4 text-center text-xs text-gray-500">該当するユーザーがいません。</p>';
+        return;
+      }
+      const tiers = { none: "なし", blue: "青", silver: "銀", gold: "金" };
+      host.innerHTML = users.map((user) => {
+        const verified = user.xVerified === true;
+        const handle = cleanAdminXUsername(user.xUsername);
+        const profileUrl = window.XIntegration?.profileUrl?.(handle)
+          || (/^[A-Za-z0-9_]{1,15}$/.test(handle) ? "https://x.com/" + handle : "");
+        const followers = Number.isFinite(Number(user.xFollowersCount)) && user.xFollowersCount !== null
+          ? Number(user.xFollowersCount).toLocaleString("ja-JP") + " 人"
+          : "未取得";
+        const tier = ["blue", "silver", "gold"].includes(user.xBadgeTier) ? user.xBadgeTier : "none";
+        const name = user.profile?.nickname || user.profile?.name || user.displayName || "名無し";
+        return `<article class="rounded-xl border border-purple-100 bg-white/80 p-3 shadow-sm" data-admin-x-user-id="${escapeHtml(user.id)}">
+          <div class="flex flex-wrap items-start justify-between gap-2">
+            <div class="min-w-0">
+              <p class="truncate text-sm font-bold text-gray-800">${escapeHtml(name)}</p>
+              <p class="mt-0.5 break-all font-mono text-[10px] text-gray-400">UID: ${escapeHtml(user.id)}</p>
+            </div>
+            <span class="rounded-full px-2.5 py-1 text-[10px] font-bold ${verified ? "bg-green-100 text-green-700" : "bg-gray-100 text-gray-500"}">${verified ? "✅ 認証完了" : "未認証"}</span>
+          </div>
+          <div class="mt-2 flex flex-wrap items-center gap-x-3 gap-y-1 text-[11px] text-gray-600">
+            <span>X: ${verified && handle && profileUrl
+              ? `<a href="${escapeHtml(profileUrl)}" target="_blank" rel="noopener noreferrer" class="font-bold text-sky-600 hover:underline">@${escapeHtml(handle)} ↗</a>`
+              : verified ? "ユーザー名未登録" : "—"}</span>
+            <span>フォロワー: ${escapeHtml(followers)}</span>
+            <span>現在のランク: <b class="text-gray-800">${tiers[tier]}</b></span>
+          </div>
+          <div class="mt-3 flex items-center gap-2 border-t border-gray-100 pt-2">
+            <label class="min-w-0 flex-1 text-[10px] font-bold text-gray-600">バッジランク
+              <select data-admin-x-tier class="liquid-glass-input mt-1 w-full rounded-lg p-2 text-xs">
+                <option value="none"${tier === "none" ? " selected" : ""}>なし（認証済みのみ）</option>
+                <option value="blue"${tier === "blue" ? " selected" : ""}>🔵 青バッジ（200+）</option>
+                <option value="silver"${tier === "silver" ? " selected" : ""}>⚪ 銀バッジ（500+）</option>
+                <option value="gold"${tier === "gold" ? " selected" : ""}>🟡 金バッジ（1000+）</option>
+              </select>
+            </label>
+            <button type="button" onclick="window.saveAdminXBadge(this)" class="mt-4 shrink-0 rounded-lg bg-purple-600 px-3 py-2 text-[10px] font-bold text-white hover:bg-purple-700">保存</button>
+          </div>
+        </article>`;
+      }).join("");
+    }
+
+    window.saveAdminXBadge = async function(button) {
+      if (!isAdmin() || !button) return;
+      const row = button.closest("[data-admin-x-user-id]");
+      const uid = row?.dataset.adminXUserId || "";
+      const tier = row?.querySelector("[data-admin-x-tier]")?.value || "";
+      if (!uid || !["none", "blue", "silver", "gold"].includes(tier)) return;
+      const user = adminXUsers.find((item) => item.id === uid);
+      if (!user) {
+        showToast("対象ユーザーを再読み込みしてから保存してください", "error");
+        return;
+      }
+      button.disabled = true;
+      try {
+        const batch = writeBatch(db);
+        const userUpdate = { xVerified: true, xBadgeTier: tier };
+        batch.set(doc(db, "users", uid), userUpdate, { merge: true });
+
+        const handle = cleanAdminXUsername(user.xUsername);
+        const publicBadge = {
+          uid,
+          xVerified: true,
+          xBadgeTier: tier,
+          xFollowersCount: Number.isInteger(user.xFollowersCount) ? user.xFollowersCount : null,
+          updatedAt: serverTimestamp()
+        };
+        if (/^[A-Za-z0-9_]{1,15}$/.test(handle)) publicBadge.xUsername = handle;
+        if (/^[0-9]{1,30}$/.test(String(user.xVerifiedPostId || ""))) {
+          publicBadge.xVerifiedPostId = String(user.xVerifiedPostId);
+        }
+        batch.set(doc(db, "xPublicBadges", uid), publicBadge);
+        await batch.commit();
+        Object.assign(user, userUpdate);
+        user.xVerified = true;
+        window.XIntegration?.updateBadge?.(user);
+        renderAdminXUserRows();
+        showToast("X認証・バッジ設定を保存しました", "success");
+      } catch (error) {
+        console.error("Admin X badge update failed:", error);
+        showToast("X認証・バッジ設定を保存できませんでした: " + (error?.code || error?.message || "不明なエラー"), "error");
+      } finally {
+        button.disabled = false;
+      }
+    };
 
     async function loadAdminData() {
       const el = document.getElementById("admin-content"); 
@@ -4903,6 +5021,61 @@ window.triggerHeartPop = function(button) {
         return { docs: [], size: 0, empty: true, forEach: () => {} };
       }
     };
+      if (adminTab === "x-verification") {
+        if (!isAdmin()) return;
+        const version = ++adminXLoadVersion;
+        el.innerHTML = `<section class="space-y-3 rounded-2xl border border-sky-100 bg-sky-50/60 p-3">
+          <div>
+            <h3 class="text-sm font-black text-gray-800">✓ X認証状況確認・チェックバッジ管理</h3>
+            <p class="mt-1 text-[10px] leading-relaxed text-gray-600">表示名・@username・UIDで検索できます。通常一覧・検索は最大30件を取得します。UIDを完全一致で入力した場合は該当ドキュメント1件のみ取得します。</p>
+          </div>
+          <form class="flex gap-2" onsubmit="event.preventDefault(); window.searchAdminXUsers()">
+            <input id="admin-x-user-search" type="search" value="${escapeHtml(adminXSearchQuery)}" maxlength="120" placeholder="表示名・@username・UID" class="liquid-glass-input min-w-0 flex-1 rounded-xl p-2.5 text-xs text-gray-800">
+            <button type="submit" class="shrink-0 rounded-xl bg-sky-600 px-3 py-2 text-xs font-bold text-white">検索</button>
+          </form>
+          <p id="admin-x-user-status" class="text-[10px] text-gray-500" role="status" aria-live="polite">取得中...</p>
+          <div id="admin-x-user-list" class="space-y-2"></div>
+        </section>`;
+        try {
+          const search = adminXSearchQuery.trim();
+          let users = [];
+          if (/^[A-Za-z0-9_-]{20,}$/.test(search)) {
+            const userSnap = await getDoc(doc(db, "users", search));
+            if (userSnap.exists()) users = [{ id: userSnap.id, ...userSnap.data() }];
+          } else if (search.startsWith("@")) {
+            const handleQuery = cleanAdminXUsername(search);
+            const userSnap = handleQuery
+              ? await getDocs(query(collection(db, "users"),
+                where("xUsername", ">=", handleQuery),
+                where("xUsername", "<=", handleQuery + "\uf8ff"),
+                limit(30)))
+              : { docs: [] };
+            users = userSnap.docs.map((userDoc) => ({ id: userDoc.id, ...userDoc.data() }));
+          } else if (search) {
+            const userSnap = await getDocs(query(collection(db, "users"),
+              where("profile.nickname", ">=", search),
+              where("profile.nickname", "<=", search + "\uf8ff"),
+              limit(30)));
+            users = userSnap.docs.map((userDoc) => ({ id: userDoc.id, ...userDoc.data() }));
+          } else {
+            const userSnap = await getDocs(query(collection(db, "users"), limit(30)));
+            users = userSnap.docs.map((userDoc) => ({ id: userDoc.id, ...userDoc.data() }));
+          }
+          if (version !== adminXLoadVersion || adminTab !== "x-verification") return;
+          adminXUsers = users;
+          const status = document.getElementById("admin-x-user-status");
+          if (status) status.textContent = search && !/^[A-Za-z0-9_-]{20,}$/.test(search)
+            ? `検索結果: ${users.length} 件（最大30件）`
+            : `取得件数: ${users.length} 件`;
+          renderAdminXUserRows();
+        } catch (error) {
+          if (version !== adminXLoadVersion) return;
+          console.error("Admin X verification users could not be loaded:", error);
+          const status = document.getElementById("admin-x-user-status");
+          if (status) status.textContent = "ユーザー情報を取得できませんでした: " + (error?.code || error?.message || "不明なエラー");
+        }
+        return;
+      }
     if (adminTab === "autogo") {
       await window.renderAdminAutoGoPanel(el);
       return;

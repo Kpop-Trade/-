@@ -639,22 +639,45 @@ service cloud.firestore {
         );
     }
 
-    match /xPublicBadges/{uid} {
-      allow read: if true;
-      allow create, update: if isSignedIn()
-        && isNotSuspended()
-        && request.auth.uid == uid
-        && request.resource.data.keys().hasOnly([
+    function adminXPublicBadgeFieldsOk(uid) {
+      return request.resource.data.keys().hasOnly([
           'uid', 'xVerified', 'xUsername', 'xFollowersCount', 'xBadgeTier', 'xVerifiedPostId', 'updatedAt'
         ])
         && request.resource.data.uid == uid
-        && request.resource.data.xVerified == true
-        && request.resource.data.xUsername.matches('^[A-Za-z0-9_]{1,15}$')
-        && request.resource.data.xFollowersCount is int
-        && request.resource.data.xVerifiedPostId.matches('^[0-9]{1,30}$')
-        && request.resource.data.xBadgeTier in ['blue', 'silver', 'gold']
-        && xTierMatchesCount()
-        && request.resource.data.updatedAt == request.time;
+        && request.resource.data.xVerified is bool
+        && request.resource.data.xBadgeTier in ['none', 'blue', 'silver', 'gold']
+        && (request.resource.data.xVerified || request.resource.data.xBadgeTier == 'none')
+        && (!('xUsername' in request.resource.data)
+          || (request.resource.data.xUsername is string
+            && request.resource.data.xUsername.matches('^[A-Za-z0-9_]{1,15}$')))
+        && (!('xFollowersCount' in request.resource.data)
+          || request.resource.data.xFollowersCount == null
+          || (request.resource.data.xFollowersCount is int
+            && request.resource.data.xFollowersCount >= 0
+            && request.resource.data.xFollowersCount <= 100000000))
+        && (!('xVerifiedPostId' in request.resource.data)
+          || (request.resource.data.xVerifiedPostId is string
+            && request.resource.data.xVerifiedPostId.matches('^[0-9]{1,30}$')))
+        && (!('updatedAt' in request.resource.data) || request.resource.data.updatedAt == request.time);
+    }
+
+    match /xPublicBadges/{uid} {
+      allow read: if true;
+      allow create, update: if (isAdmin() && adminXPublicBadgeFieldsOk(uid))
+        || (isSignedIn()
+          && isNotSuspended()
+          && request.auth.uid == uid
+          && request.resource.data.keys().hasOnly([
+            'uid', 'xVerified', 'xUsername', 'xFollowersCount', 'xBadgeTier', 'xVerifiedPostId', 'updatedAt'
+          ])
+          && request.resource.data.uid == uid
+          && request.resource.data.xVerified == true
+          && request.resource.data.xUsername.matches('^[A-Za-z0-9_]{1,15}$')
+          && request.resource.data.xFollowersCount is int
+          && request.resource.data.xVerifiedPostId.matches('^[0-9]{1,30}$')
+          && request.resource.data.xBadgeTier in ['blue', 'silver', 'gold']
+          && xTierMatchesCount()
+          && request.resource.data.updatedAt == request.time);
       allow delete: if isSignedIn() && (request.auth.uid == uid || isAdmin());
     }
 
