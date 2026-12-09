@@ -20728,6 +20728,47 @@ window.openAzukariApp = function() {
       return { price, count: prices.length };
     }
 
+    function normalizeAiCandidateText(value) {
+      const text = String(value || "").normalize("NFKC").trim().replace(/\s+/g, " ");
+      if (!text) return "";
+      const tokens = text.split(" ");
+      for (let size = Math.floor(tokens.length / 2); size > 0; size--) {
+        if (tokens.length % size !== 0) continue;
+        const pattern = tokens.slice(0, size);
+        let repeated = true;
+        for (let offset = size; offset < tokens.length && repeated; offset += size) {
+          repeated = pattern.every((token, index) => token === tokens[offset + index]);
+        }
+        if (repeated) return pattern.join(" ");
+      }
+      return tokens.filter((token, index) => index === 0 || token !== tokens[index - 1]).join(" ");
+    }
+
+    function getAiCandidateTitle(card) {
+      const member = normalizeAiCandidateText(card?.member);
+      const title = normalizeAiCandidateText(card?.name);
+      if (!member) return title;
+      if (!title) return member;
+      const titleTokens = title.toLocaleLowerCase().split(" ");
+      const memberTokens = member.toLocaleLowerCase().split(" ");
+      const includesMember = titleTokens.some((_, index) =>
+        memberTokens.every((token, offset) => titleTokens[index + offset] === token)
+      );
+      return includesMember ? title : `${member} ${title}`;
+    }
+
+    function collapseAiCandidates(container, card, albumName) {
+      if (!container) return;
+      const title = getAiCandidateTitle(card) || card?.id || "カード";
+      const code = card?.cardNo || card?.model || card?.number || card?.code || card?.id || "";
+      container.dataset.aiCandidatesCollapsed = "true";
+      container.innerHTML = `<div class="flex items-center justify-between gap-2 rounded-lg bg-emerald-50 px-2.5 py-2 text-[10px] font-bold text-emerald-800">
+        <span class="min-w-0 truncate">✅ AI候補から入力済み（${escapeHtml(title)}${code ? ` / ${escapeHtml(code)}` : ""}）</span>
+        <button type="button" onclick="expandAiCandidates()" class="shrink-0 rounded-full border border-emerald-200 bg-white px-2 py-1 text-[10px] font-bold text-emerald-700">候補を再表示</button>
+      </div>`;
+      container.dataset.aiCandidateAlbumName = String(albumName || "");
+    }
+
     function renderSellCardCandidateList(container, matches, fromSearch = false) {
       const list = container && container.querySelector("#sell-card-candidate-list");
       if (!list) return;
@@ -20746,10 +20787,10 @@ window.openAzukariApp = function() {
           : "アプリ内の掲載価格データなし";
         const image = (typeof getCardPhoto === "function" && getCardPhoto(card.id)) || card.img || card.photoUrl || match.photoUrl || "";
         const score = Number(match.score) > 0 ? `<span class="shrink-0 rounded-full bg-purple-100 px-2 py-0.5 text-[10px] font-bold text-purple-700">${Math.round(Number(match.score))}%</span>` : "";
-        return `<button type="button" onclick="applyRecognizedCard('${escapeHtml(card.id)}', true)" class="flex w-full items-center gap-2 rounded-xl border border-gray-200 bg-white p-2 text-left shadow-sm active:scale-[.99]">
+        return `<button type="button" onclick="applyRecognizedCard('${escapeHtml(card.id)}', true, true)" class="flex w-full items-center gap-2 rounded-xl border border-gray-200 bg-white p-2 text-left shadow-sm active:scale-[.99]">
           <div class="h-[68px] w-[52px] shrink-0 overflow-hidden rounded-lg bg-gray-100">${image ? `<img src="${escapeHtml(image)}" alt="" class="h-full w-full object-cover" loading="lazy" decoding="async">` : `<div class="flex h-full items-center justify-center text-[9px] text-gray-400">画像なし</div>`}</div>
           <div class="min-w-0 flex-1">
-            <div class="flex items-start justify-between gap-1"><span class="truncate text-[12px] font-bold text-gray-900">${escapeHtml([card.member, card.name].filter(Boolean).join(" ") || card.id || "カード")}</span>${score}</div>
+            <div class="flex items-start justify-between gap-1"><span class="truncate text-[12px] font-bold text-gray-900">${escapeHtml(getAiCandidateTitle(card) || card.id || "カード")}</span>${score}</div>
             <div class="truncate text-[10px] text-gray-600">収録弾: ${escapeHtml(album || "情報なし")}</div>
             <div class="truncate text-[10px] text-gray-500">型番: ${escapeHtml(model)} · レアリティ: ${escapeHtml(rarity)}</div>
             <div class="truncate text-[10px] font-semibold text-indigo-700">${escapeHtml(priceText)}</div>
@@ -20762,7 +20803,12 @@ window.openAzukariApp = function() {
       const container = document.getElementById("similar-cards-suggest");
       if (!container) return;
       const term = String(query || "").trim().toLocaleLowerCase();
+      if (container.dataset.aiCandidatesCollapsed === "true") {
+        container.dataset.aiCandidatesCollapsed = "false";
+        renderAiCandidates(container, window._sellAiCandidates || []);
+      }
       window._sellCardSearchQuery = String(query || "");
+      container.classList.remove("hidden");
       if (!term) {
         renderSellCardCandidateList(container, window._sellAiCandidates || []);
         return;
@@ -20787,6 +20833,8 @@ window.openAzukariApp = function() {
 
     function renderAiCandidates(container, matches) {
       if (!container) return;
+      container.dataset.aiCandidatesCollapsed = "false";
+      window._aiCandidateMatches = Array.isArray(matches) ? matches : [];
       const esc = window.escapeHtml || ((s) => String(s || "").replace(/[&<>"']/g, m => ({"&":"&amp;","<":"&lt;",">":"&gt;","\"":"&quot;","'":"&#39;"}[m] || m)));
       if (postMode.endsWith("_sell")) {
         window._sellAiCandidates = Array.isArray(matches) ? matches : [];
@@ -20823,21 +20871,26 @@ window.openAzukariApp = function() {
             const album = _candidateAlbumName(c);
             const pct = Math.max(0, Math.min(99, Number(m.score) || 0));
             const rank = idx === 0 ? "1位" : idx === 1 ? "2位" : "3位";
-            return `<button type="button" onclick="applyRecognizedCard('${esc(c.id)}')" class="bg-white border-2 ${idx === 0 ? "border-purple-500" : "border-purple-200"} hover:border-purple-600 rounded-xl p-1.5 text-left shadow-md transition active:scale-95">
+            return `<button type="button" onclick="applyRecognizedCard('${esc(c.id)}', false, true)" class="bg-white border-2 ${idx === 0 ? "border-purple-500" : "border-purple-200"} hover:border-purple-600 rounded-xl p-1.5 text-left shadow-md transition active:scale-95">
               <div class="relative aspect-[3/4] bg-gray-100 rounded-lg overflow-hidden mb-1">
                 ${img ? `<img src="${esc(img)}" class="w-full h-full object-cover" loading="lazy" decoding="async">` : `<div class="w-full h-full flex items-center justify-center text-[10px] text-gray-400">No Img</div>`}
                 <span class="absolute top-1 left-1 bg-black/70 text-white text-[9px] font-bold px-1 rounded">${rank}</span>
                 <span class="absolute top-1 right-1 bg-purple-600 text-white text-[9px] font-bold px-1 rounded">${pct}%</span>
               </div>
-              <div class="text-[10px] font-bold text-gray-800 truncate">${esc(c.member || "")}</div>
-              <div class="text-[9px] text-gray-500 truncate">${esc(album || c.name || "")}</div>
-              <div class="text-[9px] text-gray-400 truncate">${esc(c.name || "")}</div>
+              <div class="text-[10px] font-bold text-gray-800 truncate">${esc(getAiCandidateTitle(c) || album || c.id || "")}</div>
+              <div class="text-[9px] text-gray-500 truncate">${esc(album || "")}</div>
             </button>`;
           }).join("")}
         </div>
         <button type="button" onclick="dismissAiCandidates()" class="mt-2 w-full py-2 rounded-xl bg-white text-[12px] font-medium text-gray-600 border border-gray-200">この中にない</button>
       `;
     }
+    window.expandAiCandidates = function() {
+      const container = document.getElementById("similar-cards-suggest");
+      if (!container) return;
+      container.dataset.aiCandidatesCollapsed = "false";
+      renderAiCandidates(container, window._aiCandidateMatches || window._sellAiCandidates || []);
+    };
     window.dismissAiCandidates = function() {
       selectedPostCard = null;
       const container = document.getElementById("similar-cards-suggest");
@@ -20942,7 +20995,7 @@ window.openAzukariApp = function() {
       }
     };
 
-    window.applyRecognizedCard = function(cardId, keepList) {
+    window.applyRecognizedCard = function(cardId, keepList, collapseCandidates) {
       const found = findCardById(cardId);
       if (!found) return;
       const { card, album } = found;
@@ -20952,8 +21005,9 @@ window.openAzukariApp = function() {
       }
       const giveEl = document.getElementById("input-give");
       const albumName = (album && album.name) || getCardAlbumLabel(card);
+      const cardTitle = getAiCandidateTitle(card) || card.id || "";
       if (giveEl) {
-        giveEl.value = [albumName, card.member || "", card.name || ""].filter(Boolean).join(" / ").slice(0, giveEl.maxLength || 40);
+        giveEl.value = [albumName, cardTitle].filter(Boolean).join(" / ").slice(0, giveEl.maxLength || 40);
       }
       if (postMode.endsWith("_sell")) {
         const memEl = document.getElementById("input-member");
@@ -20977,7 +21031,11 @@ window.openAzukariApp = function() {
       }
 
       const container = document.getElementById("similar-cards-suggest");
-      const noteText = "「" + [albumName, card.member, card.name].filter(Boolean).join(" / ") + "」を入力しました";
+      const noteText = "「" + [albumName, cardTitle].filter(Boolean).join(" / ") + "」を入力しました";
+      if (collapseCandidates && container) {
+        collapseAiCandidates(container, card, albumName);
+        return;
+      }
       if (keepList && container) {
         let note = document.getElementById("ai-autofill-note");
         if (!note) {
