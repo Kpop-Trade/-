@@ -90,7 +90,7 @@
       margin: 0;
       padding: 0;
     }
-    /* Always sits above the header safe-area so iOS black-translucent shows brand pink */
+    /* Follows the active PWA theme through the iOS safe-area. */
     #pwa-status-bar-bg {
       position: fixed;
       top: 0;
@@ -98,7 +98,7 @@
       right: 0;
       height: max(env(safe-area-inset-top, 0px), 0px);
       min-height: env(safe-area-inset-top, 0px);
-      background: #FCD5E2 !important;
+      background: var(--pwa-status-bar-color, #FCD5E2) !important;
       z-index: 1001;
       pointer-events: none;
     }
@@ -3052,6 +3052,14 @@ html.kp-ptr-pulling body {
     -webkit-tap-highlight-color: transparent;
     user-select: none;
     -webkit-user-select: none;
+  }
+  body.my-page-tab-active #kpop-bottom-nav {
+    z-index: 100055 !important;
+  }
+  body:has(#profile-settings-modal:not(.hidden)) #kpop-bottom-nav,
+  body:has(#profile-modal:not(.hidden)) #kpop-bottom-nav {
+    display: none !important;
+    pointer-events: none !important;
   }
   #kpop-bottom-nav .kpop-nav-btn {
     flex: 1 1 0%;
@@ -6476,6 +6484,8 @@ window.ILLIT_CARD_ALBUMS = ILLIT_CARD_ALBUMS;
       currentPageTab = tab;
       window.currentPageTab = tab;
     document.body.classList.toggle("home-tab", tab === "home");
+      document.documentElement.classList.toggle("my-page-tab-active", tab === "mypage");
+      document.body.classList.toggle("my-page-tab-active", tab === "mypage");
       if (typeof window.updateTopStatusBarColor === "function") window.updateTopStatusBarColor();
       const scheduleTabWork = work => requestAnimationFrame(() => {
         if (currentPageTab === tab) work();
@@ -18266,6 +18276,9 @@ function getAiCardVectors() {
     }
   }
   function updateTopStatusBarColor(force) {
+    const isMyPage = window.currentPageTab === "mypage";
+    document.documentElement.classList.toggle("my-page-tab-active", isMyPage);
+    document.body.classList.toggle("my-page-tab-active", isMyPage);
     const scrollTop = Math.max(0, window.scrollY || document.documentElement.scrollTop || 0);
     const topColorValue = getComputedStyle(document.documentElement).getPropertyValue("--banner-top-color").trim() || STATUS_BAR_PINK;
     observedBannerTopColor = topColorValue;
@@ -18287,9 +18300,9 @@ function getAiCardVectors() {
       ? 1
       : (MAX_SCROLL > 0 ? Math.min(1, Math.max(0, scrollTop / MAX_SCROLL)) : 0);
     const colorHex = mixHex(BRAND_TOP, { r: 255, g: 255, b: 255 }, progress);
-    // Status chrome must stay brand pink — fading the header to white was making the
-    // installed PWA status bar look white even at the top of home.
-    const statusColor = STATUS_BAR_PINK;
+    document.body.style.backgroundColor = isMyPage ? "#000000" : "#FFFFFF";
+    // Keep the installed PWA status chrome branded except while the profile is open.
+    const statusColor = isMyPage ? "#000000" : STATUS_BAR_PINK;
     if (!force && colorHex === lastColorHex) {
       applyPwaThemeColor(statusColor);
       return;
@@ -18309,7 +18322,6 @@ function getAiCardVectors() {
     document.body.style.setProperty("--home-feed-tab-active-background", isHomeTransition && progress < 0.55 ? "rgba(255, 255, 255, 0.94)" : "#FFFFFF");
     document.body.style.setProperty("--home-feed-tab-active-color", isHomeTransition && progress < 0.55 ? BRAND_ROSE : "#222222");
     document.body.style.setProperty("--home-feed-tab-shadow", isHomeTransition && progress < 0.1 ? "none" : "0 2px 6px rgba(222, 88, 124, 0.14)");
-    document.body.style.backgroundColor = "#FFFFFF";
     applyPwaThemeColor(statusColor);
     lastColorHex = colorHex;
   }

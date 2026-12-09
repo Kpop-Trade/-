@@ -641,6 +641,12 @@
       display: none !important;
       pointer-events: none !important;
     }
+    body.my-page-tab-active #kpop-bottom-nav { z-index: 100055 !important; }
+    body:has(#profile-settings-modal:not(.hidden)) #kpop-bottom-nav,
+    body:has(#profile-modal:not(.hidden)) #kpop-bottom-nav {
+      display: none !important;
+      pointer-events: none !important;
+    }
 
     /* iOS Safari: フォーカス時ズーム防止（16px未満だと拡大される） */
     input,
@@ -1172,6 +1178,16 @@
       touch-action: pan-y;
       will-change: transform;
       background: #09090b;
+    }
+    html.my-page-tab-active,
+    body.my-page-tab-active,
+    body.my-page-tab-active #user-profile-modal,
+    body.my-page-tab-active #user-profile-body,
+    body.my-page-tab-active .profile-topbar {
+      background-color: #000000 !important;
+    }
+    body.my-page-tab-active #user-profile-body {
+      padding-bottom: calc(80px + env(safe-area-inset-bottom)) !important;
     }
     #user-profile-modal.profile-visible { transform: translateX(0); }
     .profile-topbar {
