@@ -2447,32 +2447,46 @@ html.kp-ptr-pulling body {
           <button type="button" onclick="openSingleGuideCam('mycards')" class="shrink-0 bg-purple-600 text-white font-bold py-2.5 px-3 rounded-full text-[13px] shadow-sm active:scale-95 transition" data-i18n="binder.guideCam">📷 ガイド枠</button>
           <button type="button" id="mycards-image-search-clear" onclick="clearMyCardsImageSearch()" class="hidden shrink-0 px-2 py-2 text-[12px] text-gray-500">クリア</button>
         </div>
-        <img src="./guide-pictogram.svg?v=12" alt="机に置いて、明るくして、真上から撮る" class="w-full h-auto object-contain rounded-xl border border-gray-200 bg-white">
         <div id="mycards-image-search-result" class="hidden"></div>
 
-        <div class="space-y-1.5">
-          <label class="block text-[11px] font-bold text-gray-500 px-1" for="mycards-group-select" data-i18n="binder.group">グループ</label>
-          <select id="mycards-group-select" class="liquid-glass-input w-full rounded-xl p-2.5 text-sm text-gray-800" onchange="window.setMyCardsGroup(this.value)"></select>
-        </div>
-        <div class="space-y-1.5">
-          <div class="text-[11px] font-bold text-gray-500 px-1" data-i18n="binder.albumJackets">アルバムジャケット</div>
-          <div id="mycards-itunes-albums" class="itunes-album-host" aria-live="polite"></div>
-          <div id="mycards-album-tabs" class="hidden binder-chip-row" role="tablist" aria-label="アルバム別" aria-hidden="true"></div>
-        </div>
-        <div class="space-y-1.5">
-          <div class="text-[11px] font-bold text-gray-500 px-1" data-i18n="binder.members">メンバー</div>
-          <div id="mycards-member-tabs" class="binder-chip-row" role="tablist" aria-label="メンバー別"></div>
-        </div>
-
-        <div class="binder-toolbar px-0.5">
-          <button type="button" id="mycards-filter-listing" class="binder-switch" onclick="toggleMyCardsFilter('listingOnly')" data-i18n="binder.listingOnly">出品ありのみ</button>
+        <div id="mycards-directory-navigation" class="mycards-directory-navigation">
+          <div class="mycards-directory-topline">
+            <button type="button" id="mycards-directory-back" class="mycards-directory-back" onclick="window.backMyCardsDirectory()" hidden>← 戻る</button>
+            <nav id="mycards-directory-breadcrumb" class="mycards-directory-breadcrumb" aria-label="トレカ一覧の階層"></nav>
+          </div>
+          <div class="mycards-directory-heading">
+            <div>
+              <span id="mycards-directory-step" class="mycards-directory-step">STEP 1</span>
+              <h3 id="mycards-directory-title">グループを選択</h3>
+            </div>
+            <button type="button" id="mycards-directory-all-group" class="mycards-directory-shortcut" onclick="window.showAllMyCardsForGroup()" hidden>このグループの全トレカを見る</button>
+          </div>
+          <div id="mycards-directory-grid" class="mycards-directory-grid" aria-live="polite"></div>
         </div>
 
-        <!-- 互換用（非表示） -->
-        <select id="mycards-album-select" class="hidden" onchange="setMyCardsAlbum(this.value)" aria-hidden="true"></select>
-        <select id="mycards-member-select" class="hidden" onchange="setMyCardsMember(this.value)" aria-hidden="true"></select>
-        <div id="mycards-own-rate" class="hidden" aria-hidden="true"></div>
+        <div id="mycards-legacy-directory-controls" class="hidden" aria-hidden="true">
+          <div class="space-y-1.5">
+            <label class="block text-[11px] font-bold text-gray-500 px-1" for="mycards-group-select" data-i18n="binder.group">グループ</label>
+            <select id="mycards-group-select" class="liquid-glass-input w-full rounded-xl p-2.5 text-sm text-gray-800" onchange="window.setMyCardsGroup(this.value)"></select>
+          </div>
+          <div class="space-y-1.5">
+            <div class="text-[11px] font-bold text-gray-500 px-1" data-i18n="binder.albumJackets">アルバムジャケット</div>
+            <div id="mycards-itunes-albums" class="itunes-album-host" aria-live="polite"></div>
+            <div id="mycards-album-tabs" class="hidden binder-chip-row" role="tablist" aria-label="アルバム別" aria-hidden="true"></div>
+          </div>
+          <div class="space-y-1.5">
+            <div class="text-[11px] font-bold text-gray-500 px-1" data-i18n="binder.members">メンバー</div>
+            <div id="mycards-member-tabs" class="binder-chip-row" role="tablist" aria-label="メンバー別"></div>
+          </div>
+          <select id="mycards-album-select" class="hidden" onchange="setMyCardsAlbum(this.value)" aria-hidden="true"></select>
+          <select id="mycards-member-select" class="hidden" onchange="setMyCardsMember(this.value)" aria-hidden="true"></select>
+          <div id="mycards-own-rate" class="hidden" aria-hidden="true"></div>
+        </div>
 
+        <div id="mycards-stage-cards" class="hidden space-y-3">
+          <div class="binder-toolbar px-0.5">
+            <button type="button" id="mycards-filter-listing" class="binder-switch" onclick="toggleMyCardsFilter('listingOnly')" data-i18n="binder.listingOnly">出品ありのみ</button>
+          </div>
         <div id="mycards-progress" class="binder-progress-card"></div>
         <section class="mycards-ranking-card" aria-label="所持トレカ数ランキング" data-i18n-aria="binder.ranking">
           <div class="flex items-center justify-between gap-2 mb-1.5">
@@ -2492,6 +2506,7 @@ html.kp-ptr-pulling body {
         </section>
         <div id="mycards-list" class="space-y-2"></div>
         <button type="button" onclick="openAddCustomCard()" class="w-full text-[13px] font-bold text-indigo-700 bg-white border border-indigo-100 rounded-xl py-3 shadow-sm" data-i18n="binder.addCard">＋ トレカを追加</button>
+        </div>
       </div>
       <div id="mycards-share-panel" class="space-y-3 hidden">
         <div class="bg-white/50 rounded-xl p-3 border border-white space-y-2">
