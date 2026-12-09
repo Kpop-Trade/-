@@ -883,7 +883,7 @@ function postsEmptyHtml(msg, hint, extraClass = "") {
     let currentDetailId = null, submittingSerial = false;
     let roomActionsKey = null, cancellingTrade = false;
     let pendingExchangePostIndex = -1, pendingExchangeSubmission = null, exchangeImageUrls = [], submittingExchangeApply = false;
-    let myCardsGroup = window.getKpopCatalogGroup?.() || window.getInitialKpopGroup?.() || "ILLIT";
+    let myCardsGroup = "ILLIT";
     let myCardsAlbum = defaultMyCardsAlbum(myCardsGroup), myCardsMember = "ALL", myCardsTab = "own";
     let myCardsDirectoryStep = "group";
     let myCardsDirectoryAlbumKey = "";
@@ -9844,13 +9844,6 @@ window.login = function() { if (typeof window.loginWithGoogle === "function") re
           if (container) delete container.dataset.kpFeedSig;
         });
         window.__skipFeedRepaintUntil = 0;
-        try {
-          const catalog = window.getKpopCatalogGroup?.() || (selectedKpopGroup !== "すべて" ? selectedKpopGroup : myCardsGroup);
-          syncMyCardsGroup(catalog, false);
-        } catch (error) { console.error("Myトレカ group sync failed:", error); }
-        try {
-          if (selectedKpopGroup && selectedKpopGroup !== "すべて") window.syncDigitalBinderGroup?.(selectedKpopGroup);
-        } catch (error) { console.error("Digital binder group sync failed:", error); }
         try { window.refreshHomeItunesAlbums?.(selectedKpopGroup); } catch (error) { console.warn("Home iTunes albums:", error); }
         try { window.refreshSearchItunesAlbums?.(selectedKpopGroup); } catch (error) { console.warn("Search iTunes albums:", error); }
         try { renderPosts(); } catch (error) { console.error("Group feed render failed:", error); }
@@ -25642,10 +25635,7 @@ window.buildAndDownloadCardPackZip = async function() {
     let _collectionRankingCacheByGroup = Object.create(null);
     let _collectionRankingPromiseByGroup = Object.create(null);
     let _ownedRankingAvailableGroups = [];
-    let _ownedRankingSelectedGroup = window.getActiveKpopGroupFilter?.();
-    if (!_ownedRankingSelectedGroup || _ownedRankingSelectedGroup === "すべて") {
-      _ownedRankingSelectedGroup = myCardsGroup || window.getInitialKpopGroup?.() || "ILLIT";
-    }
+    let _ownedRankingSelectedGroup = myCardsGroup || "ILLIT";
     function invalidateOwnedRankingCache() {
       _collectionRankingCacheByGroup = Object.create(null);
       _collectionRankingPromiseByGroup = Object.create(null);
@@ -26140,7 +26130,7 @@ window.buildAndDownloadCardPackZip = async function() {
     };
     window.refreshOwnedCardRanking = async function(force = false, group) {
       const selectedGroup = normalizeRankingGroupSelection(group || _ownedRankingSelectedGroup || myCardsGroup)
-        || myCardsGroup || window.getInitialKpopGroup?.() || "ILLIT";
+        || myCardsGroup || "ILLIT";
       _ownedRankingSelectedGroup = selectedGroup;
       try {
         await Promise.all([
@@ -26354,12 +26344,6 @@ window.buildAndDownloadCardPackZip = async function() {
       });
     };
             async function openMyCardsPage() {
-            const activeCatalogGroup = window.getKpopCatalogGroup?.() || myCardsGroup;
-            if (activeCatalogGroup && activeCatalogGroup !== myCardsGroup) {
-              myCardsGroup = window.normalizeKpopGroup?.(activeCatalogGroup) || activeCatalogGroup;
-              myCardsAlbum = defaultMyCardsAlbum(myCardsGroup);
-              myCardsMember = "ALL";
-            }
             myCardsDirectoryStep = "group";
             myCardsDirectoryAlbumKey = "";
             // autoSwitchOwnedAlbum: 現在のアルバムに所持0件で他に所持があれば自動切替
@@ -27293,7 +27277,6 @@ window.buildAndDownloadCardPackZip = async function() {
       window.__myCardsItunesAlbum = null;
       resetMyCardsVisibleCount();
       try { window.MyBiasItunesAlbums?.setSelection?.("mycards", "ALL", null); } catch (_) {}
-      if (window.getActiveKpopGroupFilter?.() !== next) window.setHomeKpopGroupFilter?.(next);
       const paint = () => {
         if (myCardsGroup !== next) return;
         renderMyCardsAlbumTabs();
@@ -27310,7 +27293,7 @@ window.buildAndDownloadCardPackZip = async function() {
       ]).then(paint).catch((error) => console.warn("Myトレカ group switch:", error));
     };
     window.addEventListener("kpop-groups-updated", () => {
-      syncMyCardsGroup(window.getKpopCatalogGroup?.() || myCardsGroup, true);
+      syncMyCardsGroup(myCardsGroup, true);
     });
 
     // カード1枚分のHTMLを純粋関数として構築（他カード再生成を避けるための単位）
