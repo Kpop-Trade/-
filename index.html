@@ -18264,6 +18264,20 @@ function getAiCardVectors() {
     return el.getClientRects().length > 0;
   }
   const STATUS_BAR_PINK = "#FCD5E2";
+  function syncThemeByActiveTab(tabName = window.currentPageTab) {
+    const activeTab = tabName || "home";
+    const isMyPage = activeTab === "mypage";
+    const isBinderScreen = ["binder", "collection", "mycards"].includes(activeTab);
+    const useBlackTheme = isMyPage || isBinderScreen;
+    document.documentElement.classList.toggle("my-page-tab-active", isMyPage);
+    document.body.classList.toggle("my-page-tab-active", isMyPage);
+    document.documentElement.classList.toggle("binder-screen-active", isBinderScreen);
+    document.body.classList.toggle("binder-screen-active", isBinderScreen);
+    if (useBlackTheme) document.body.style.backgroundColor = "#000000";
+    else document.body.style.removeProperty("background-color");
+    return { isMyPage, isBinderScreen, useBlackTheme };
+  }
+  window.syncThemeByActiveTab = syncThemeByActiveTab;
   function applyPwaThemeColor(colorHex) {
     const tint = colorHex || STATUS_BAR_PINK;
     document.querySelectorAll('meta[name="theme-color"]').forEach((node) => node.remove());
@@ -18292,14 +18306,7 @@ function getAiCardVectors() {
     }
   }
   function updateTopStatusBarColor(force) {
-    const isMyPage = window.currentPageTab === "mypage";
-    const isBinderScreen = ["binder", "collection", "mycards"].includes(window.currentPageTab) ||
-      isVisible("binder-hub-section") || isVisible("mycards-section") || isVisible("digital-binder-page");
-    const useBlackTheme = isMyPage || isBinderScreen;
-    document.documentElement.classList.toggle("my-page-tab-active", isMyPage);
-    document.body.classList.toggle("my-page-tab-active", isMyPage);
-    document.documentElement.classList.toggle("binder-screen-active", isBinderScreen);
-    document.body.classList.toggle("binder-screen-active", isBinderScreen);
+    const { useBlackTheme } = syncThemeByActiveTab();
     const scrollTop = Math.max(0, window.scrollY || document.documentElement.scrollTop || 0);
     const topColorValue = getComputedStyle(document.documentElement).getPropertyValue("--banner-top-color").trim() || STATUS_BAR_PINK;
     observedBannerTopColor = topColorValue;
@@ -18321,7 +18328,6 @@ function getAiCardVectors() {
       ? 1
       : (MAX_SCROLL > 0 ? Math.min(1, Math.max(0, scrollTop / MAX_SCROLL)) : 0);
     const colorHex = mixHex(BRAND_TOP, { r: 255, g: 255, b: 255 }, progress);
-    document.body.style.backgroundColor = useBlackTheme ? "#000000" : "#FFFFFF";
     // Keep brand chrome on regular tabs; profile and binder surfaces use black.
     const statusColor = useBlackTheme ? "#000000" : STATUS_BAR_PINK;
     if (!force && colorHex === lastColorHex) {
