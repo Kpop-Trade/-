@@ -1234,6 +1234,10 @@
     }
     .public-profile-name { display: flex; flex-wrap: wrap; align-items: center; gap: 7px; margin: 16px 0 0; color: #fff; font-size: 22px; font-weight: 900; line-height: 1.2; }
     .public-profile-name .x-badge { margin-left: 0; }
+    .public-profile-achievement-badges, .public-profile-upload-badges { display: inline-flex; flex-wrap: wrap; align-items: center; gap: 4px; }
+    .collector-milestone { position: relative; display: inline-flex; align-items: center; border: 1px solid rgba(255,255,255,.35); border-radius: 999px; padding: 4px 7px; background: rgba(15,23,42,.35); color: #fff; font-size: 10px; font-weight: 800; line-height: 1.2; cursor: help; }
+    .collector-milestone-tooltip { display: none; position: absolute; top: calc(100% + 5px); left: 0; z-index: 20; width: max-content; max-width: min(260px, 80vw); border-radius: 8px; padding: 7px 9px; background: #111827; color: #fff; font-size: 10px; font-weight: 600; line-height: 1.4; white-space: normal; box-shadow: 0 5px 16px rgba(0,0,0,.24); }
+    .collector-milestone:hover .collector-milestone-tooltip, .collector-milestone:focus .collector-milestone-tooltip, .collector-milestone:focus-within .collector-milestone-tooltip { display: block; }
     .public-profile-handle { margin: 4px 0 0; color: rgba(255,255,255,.68); font-size: 12px; }
     .public-profile-tags { display: flex; flex-wrap: wrap; gap: 7px; margin-top: 11px; }
     .public-profile-group-tag, .public-profile-fandom-tag { display: inline-flex; align-items: center; gap: 5px; border-radius: 999px; padding: 6px 10px; font-size: 11px; font-weight: 800; }

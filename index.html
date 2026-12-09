@@ -3218,6 +3218,7 @@ html.kp-ptr-pulling body {
                 <strong>📷 表面（オモテ）</strong>
                 <input type="file" id="add-card-image" accept="image/*" multiple class="hidden" onchange="window.prepareCustomCardImage(this)">
                 <button type="button" class="mycard-photo-camera" onclick="window.openSingleGuideCam('mycards-catalog', { inputId: 'add-card-image', fallbackLabel: '📁 アルバムから選ぶ' })">📷 ガイド枠カメラで撮影・写真を選択</button>
+                <p class="mt-1 inline-flex rounded-full border border-amber-200 bg-amber-50 px-2.5 py-1 text-[10px] font-bold text-amber-800"><span data-i18n="collector.uploadIncentive">✨ 写真付き登録で +10pt ＆ 限定バッジ獲得！</span></p>
                 <div id="add-card-image-queue" class="mt-2 hidden flex gap-1.5 overflow-x-auto pb-1" aria-live="polite"></div>
                 <div id="add-card-image-preview-wrap" class="ai-scan-target mt-2 hidden overflow-hidden rounded-xl border border-gray-200 bg-white">
                   <img id="add-card-image-preview" class="h-32 w-full object-contain" alt="選択した表面写真のプレビュー">

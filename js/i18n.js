@@ -126,6 +126,35 @@
     "binder.shareX": { ja: "𝕏 で所持状況をシェア", en: "Share owned list on 𝕏", ko: "𝕏로 보유 현황 공유" },
     "binder.copyLink": { ja: "共有リンクをコピー", en: "Copy share link", ko: "공유 링크 복사" },
 
+    "collector.uploadIncentive": {
+      ja: "✨ 写真付き登録で +10pt ＆ 限定バッジ獲得！",
+      en: "✨ Upload a photocard to earn +10 pts & Collector Badges!",
+      ko: "✨ 포토카드 사진 등록하고 +10포인트와 한정 배지를 받으세요!"
+    },
+    "collector.uploadReward": {
+      ja: "📸 トレカ登録ボーナス +10pt 獲得！",
+      en: "📸 +10 pts for uploading a photocard!",
+      ko: "📸 포토카드 등록 보너스 +10포인트 획득!"
+    },
+    "collector.uploadDailyCap": {
+      ja: "本日の写真付きトレカ登録ボーナス上限（10枚）に達しました",
+      en: "You've reached today's 10-photocard reward limit.",
+      ko: "오늘의 포토카드 등록 보너스 한도(10장)에 도달했습니다."
+    },
+    "collector.uploadRewardFailed": {
+      ja: "トレカは登録しましたが、ボーナスを付与できませんでした。時間をおいてご確認ください。",
+      en: "Your photocard was saved, but the bonus couldn't be added. Please check again later.",
+      ko: "포토카드는 저장됐지만 보너스를 지급하지 못했습니다. 잠시 후 다시 확인해 주세요."
+    },
+    "collector.badge.early": { ja: "写真付きトレカを1枚以上登録", en: "Upload at least 1 photocard", ko: "포토카드 1장 이상 등록" },
+    "collector.badge.archivist": { ja: "写真付きトレカを10枚以上登録", en: "Upload at least 10 photocards", ko: "포토카드 10장 이상 등록" },
+    "collector.badge.master": { ja: "写真付きトレカを30枚以上登録", en: "Upload at least 30 photocards", ko: "포토카드 30장 이상 등록" },
+    "collector.badge.tooltip": {
+      ja: "登録枚数: {count}枚 / 獲得条件: {condition}",
+      en: "Uploaded: {count} cards / Requirement: {condition}",
+      ko: "등록 수: {count}장 / 획득 조건: {condition}"
+    },
+
     "mypage.title": { ja: "マイページ", en: "My Page", ko: "마이페이지" },
     "mypage.googleLogin": { ja: "Googleログイン", en: "Google Log in", ko: "Google 로그인" },
     "mypage.publicProfileHint": { ja: "写真をタップすると公開プロフィール", en: "Tap photo for public profile", ko: "사진을 탭하면 공개 프로필" },

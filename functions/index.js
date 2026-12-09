@@ -3051,7 +3051,8 @@ exports.getPublicProfileStats = onCall(async (request) => {
     ownedCardIds,
     dailyGachaStreak: Number(userSnapshot.get("dailyGachaStreak")) || 0,
     dailyGachaTotal: Number(userSnapshot.get("dailyGachaTotal")) || 0,
-    collectorPoints: Number(userSnapshot.get("collectorPoints")) || 0
+    collectorPoints: Number(userSnapshot.get("collectorPoints")) || 0,
+    uploadedCardCount: Math.max(0, Math.floor(Number(userSnapshot.get("uploadedCardCount")) || 0))
   };
 });
 
@@ -4068,6 +4069,89 @@ exports.claimDailyLoginBonus = onCall(async (request) => {
       awarded: true, pointsAdded, isDoubleDay, totalPoints: totalPoints + pointsAdded,
       loginStamps: updatedStamps, doublePointDates, doubleActive: campaign.doubleActive === true,
       lastLoginBonusDate: today
+    };
+  });
+});
+
+const PHOTOCARD_UPLOAD_REWARD_PTS = 10;
+const PHOTOCARD_UPLOAD_REWARD_DAILY_LIMIT = 10;
+
+exports.claimPhotocardUploadReward = onCall(async (request) => {
+  if (!request.auth) throw new HttpsError("unauthenticated", "authentication required");
+  const uid = request.auth.uid;
+  const cardId = typeof request.data?.cardId === "string" ? request.data.cardId.trim() : "";
+  if (!cardId || cardId.length > 180 || /[\/\s]/.test(cardId)) {
+    throw new HttpsError("invalid-argument", "card ID is invalid");
+  }
+
+  const userRef = db.collection("users").doc(uid);
+  const cardRef = userRef.collection("myCards").doc(cardId);
+  const today = jstDate();
+
+  return db.runTransaction(async (tx) => {
+    const [userSnap, cardSnap] = await Promise.all([tx.get(userRef), tx.get(cardRef)]);
+    if (!cardSnap.exists) throw new HttpsError("failed-precondition", "saved photocard not found");
+    const card = cardSnap.data() || {};
+    const custom = card.customCard && typeof card.customCard === "object" ? card.customCard : {};
+    const photo = [card.imageUrl, card.photoUrl, card.image]
+      .find((value) => typeof value === "string" && /^(data:image\/|https:\/\/)/i.test(value.trim()));
+    if (custom.custom !== true || custom.imageSource !== "user" || custom.ownerUid !== uid || !photo) {
+      throw new HttpsError("failed-precondition", "saved photocard does not contain an uploaded photo");
+    }
+
+    const photoHash = createHash("sha256").update(photo.trim()).digest("hex");
+    const rewardRef = userRef.collection("photocardUploadRewards").doc(photoHash);
+    const rewardSnap = await tx.get(rewardRef);
+    const user = userSnap.exists ? userSnap.data() || {} : {};
+    const uploadedCardCount = Math.max(0, Math.floor(Number(user.uploadedCardCount) || 0));
+    const totalPoints = Math.max(0, Number(user.points) || 0);
+    if (rewardSnap.exists) {
+      return {
+        awarded: false,
+        duplicate: true,
+        uploadedCardCount,
+        totalPoints
+      };
+    }
+
+    const previousDailyCount = user.photocardUploadRewardDate === today
+      ? Math.max(0, Math.floor(Number(user.photocardUploadRewardDailyCount) || 0))
+      : 0;
+    const awarded = previousDailyCount < PHOTOCARD_UPLOAD_REWARD_DAILY_LIMIT;
+    const pointsAdded = awarded ? PHOTOCARD_UPLOAD_REWARD_PTS : 0;
+    const nextPoints = totalPoints + pointsAdded;
+    const nextUploadedCardCount = uploadedCardCount + 1;
+    const nextDailyCount = awarded ? previousDailyCount + 1 : previousDailyCount;
+
+    tx.set(rewardRef, {
+      cardId,
+      photoHash,
+      date: today,
+      pointsAwarded: awarded ? pointsAdded : 0,
+      createdAt: FV.serverTimestamp()
+    });
+    tx.set(userRef, {
+      points: nextPoints,
+      uploadedCardCount: nextUploadedCardCount,
+      photocardUploadRewardDate: today,
+      photocardUploadRewardDailyCount: nextDailyCount,
+      ...(awarded ? {
+        pointHistory: appendPointHistory(
+          user.pointHistory,
+          pointsAdded,
+          "photocard_upload",
+          "写真付きトレカ登録ボーナス"
+        )
+      } : {})
+    }, { merge: true });
+
+    return {
+      awarded,
+      dailyLimitReached: !awarded,
+      pointsAdded,
+      totalPoints: nextPoints,
+      uploadedCardCount: nextUploadedCardCount,
+      dailyRewardCount: nextDailyCount
     };
   });
 });

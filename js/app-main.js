@@ -94,6 +94,7 @@ function ensureMyPageLoginButton(user) {
       claimListingCampaignBonus: httpsCallable(getFunctions(app, "asia-northeast1"), "claimListingCampaignBonus"),
       claimRegistrationAndInviteBonus: httpsCallable(getFunctions(app, "asia-northeast1"), "claimRegistrationAndInviteBonus"),
       claimProfileBonus: httpsCallable(getFunctions(app, "asia-northeast1"), "claimProfileBonus"),
+      claimPhotocardUploadReward: httpsCallable(getFunctions(app, "asia-northeast1"), "claimPhotocardUploadReward"),
       getPublicProfileStats: httpsCallable(getFunctions(app, "asia-northeast1"), "getPublicProfileStats"),
       getOwnedCardRankings: httpsCallable(getFunctions(app, "asia-northeast1"), "getOwnedCardRankings", { timeout: 120000 }),
       setPublicProfileFollow: httpsCallable(getFunctions(app, "asia-northeast1"), "setPublicProfileFollow"),
@@ -715,7 +716,8 @@ function postsEmptyHtml(msg, hint, extraClass = "") {
       return !!value;
     }
     window.resolveCollectionPublic = resolveCollectionPublic;
-    let reviewState = { tradeId: null, done: null }, selectedRating = 0, sendingImage = false, roomBoxKey = null, userData = { profile: {}, blocked: [], likes: [], reads: {}, notifications: [], cancelHistory: [], myCards: {}, myCardDetails: {}, collectionPublic: true, customCards: [], cardWatch: {}, points: 0, collectorPoints: 0, extraBinderSlots: 0, pointHistory: [], inviteCode: "", loginStamps: [], lastLoginBonusDate: "", lastDailyLotteryDate: "", lastDailyLotteryPoints: 0, registrationBonusGranted: false, profileBonusGranted: false, referredBy: "" };
+    const PHOTOCARD_UPLOAD_REWARD_PTS = 10;
+    let reviewState = { tradeId: null, done: null }, selectedRating = 0, sendingImage = false, roomBoxKey = null, userData = { profile: {}, blocked: [], likes: [], reads: {}, notifications: [], cancelHistory: [], myCards: {}, myCardDetails: {}, collectionPublic: true, customCards: [], cardWatch: {}, points: 0, collectorPoints: 0, uploadedCardCount: 0, extraBinderSlots: 0, pointHistory: [], inviteCode: "", loginStamps: [], lastLoginBonusDate: "", lastDailyLotteryDate: "", lastDailyLotteryPoints: 0, registrationBonusGranted: false, profileBonusGranted: false, referredBy: "" };
     let loginCalendarData = null;
     let dailyBonusRequestUid = null;
     let activePresentCampaigns = [];
@@ -3348,7 +3350,7 @@ window.triggerHeartPop = function(button) {
         const blockedChanged = nextBlocked.join("\0") !== (userData.blocked || []).join("\0");
         const hasExplicitCollectionPublic = Object.prototype.hasOwnProperty.call(d, "collectionPublic");
         const nextCollectionPublic = resolveCollectionPublic(d.collectionPublic, hasExplicitCollectionPublic);
-        userData = { firestoreDocument: d, profile: d.profile || {}, blocked: nextBlocked, likes: nextLikes, reads: d.reads || {}, notifications: storedNotifs, cancelHistory: d.cancelHistory || [], myCards: d.myCards && typeof d.myCards === "object" ? d.myCards : (userData.myCards || {}), myCardDetails: d.myCardDetails && typeof d.myCardDetails === "object" ? d.myCardDetails : (userData.myCardDetails || {}), collectionPublic: nextCollectionPublic, customCards: Array.isArray(d.customCards) ? d.customCards : (userData.customCards || []), cardWatch: d.cardWatch && typeof d.cardWatch === "object" ? d.cardWatch : {}, shipping: userData.shipping || {}, points: Number(d.points) || 0, collectorPoints: Math.max(0, Number(d.collectorPoints) || 0), extraBinderSlots: Math.max(0, Math.floor(Number(d.extraBinderSlots) || 0)), pointHistory: Array.isArray(d.pointHistory) ? d.pointHistory : [], inviteCode: d.inviteCode || "", loginStamps: Array.isArray(d.loginStamps) ? d.loginStamps : [], lastLoginBonusDate: d.lastLoginBonusDate || "", lastDailyLotteryDate: d.lastDailyLotteryDate || "", lastDailyLotteryPoints: Number(d.lastDailyLotteryPoints) || 0, registrationBonusGranted: !!d.registrationBonusGranted, profileBonusGranted: !!d.profileBonusGranted, referredBy: d.referredBy || "", isProfileCompleted: d.isProfileCompleted === true };
+        userData = { firestoreDocument: d, profile: d.profile || {}, blocked: nextBlocked, likes: nextLikes, reads: d.reads || {}, notifications: storedNotifs, cancelHistory: d.cancelHistory || [], myCards: d.myCards && typeof d.myCards === "object" ? d.myCards : (userData.myCards || {}), myCardDetails: d.myCardDetails && typeof d.myCardDetails === "object" ? d.myCardDetails : (userData.myCardDetails || {}), collectionPublic: nextCollectionPublic, customCards: Array.isArray(d.customCards) ? d.customCards : (userData.customCards || []), cardWatch: d.cardWatch && typeof d.cardWatch === "object" ? d.cardWatch : {}, shipping: userData.shipping || {}, points: Number(d.points) || 0, collectorPoints: Math.max(0, Number(d.collectorPoints) || 0), uploadedCardCount: Math.max(0, Math.floor(Number(d.uploadedCardCount) || 0)), extraBinderSlots: Math.max(0, Math.floor(Number(d.extraBinderSlots) || 0)), pointHistory: Array.isArray(d.pointHistory) ? d.pointHistory : [], inviteCode: d.inviteCode || "", loginStamps: Array.isArray(d.loginStamps) ? d.loginStamps : [], lastLoginBonusDate: d.lastLoginBonusDate || "", lastDailyLotteryDate: d.lastDailyLotteryDate || "", lastDailyLotteryPoints: Number(d.lastDailyLotteryPoints) || 0, registrationBonusGranted: !!d.registrationBonusGranted, profileBonusGranted: !!d.profileBonusGranted, referredBy: d.referredBy || "", isProfileCompleted: d.isProfileCompleted === true };
         subscribeMyCardDocuments(subscribedUser.uid, {
           myCards: d.myCards || {},
           myCardDetails: d.myCardDetails || {},
@@ -6736,7 +6738,7 @@ window.login = function() { if (typeof window.loginWithGoogle === "function") re
         if (unsubSusp) { unsubSusp(); unsubSusp = null; }
         document.getElementById("suspended-modal").classList.add("hidden");
         Object.keys(cardPhotoCache).filter(cardId => cardId.startsWith("custom_")).forEach(cardId => delete cardPhotoCache[cardId]);
-        userData = { profile: {}, blocked: [], likes: [], reads: {}, notifications: [], cancelHistory: [], myCards: {}, myCardDetails: {}, collectionPublic: true, customCards: [], cardWatch: {}, points: 0, collectorPoints: 0, extraBinderSlots: 0, pointHistory: [], inviteCode: "", loginStamps: [], lastLoginBonusDate: "", lastDailyLotteryDate: "", lastDailyLotteryPoints: 0, registrationBonusGranted: false, profileBonusGranted: false, referredBy: "" }; myTrades = []; myAutoGoEntries = []; updateUserAvatar(); updateBadge(); updateNotifBadge();
+        userData = { profile: {}, blocked: [], likes: [], reads: {}, notifications: [], cancelHistory: [], myCards: {}, myCardDetails: {}, collectionPublic: true, customCards: [], cardWatch: {}, points: 0, collectorPoints: 0, uploadedCardCount: 0, extraBinderSlots: 0, pointHistory: [], inviteCode: "", loginStamps: [], lastLoginBonusDate: "", lastDailyLotteryDate: "", lastDailyLotteryPoints: 0, registrationBonusGranted: false, profileBonusGranted: false, referredBy: "" }; myTrades = []; myAutoGoEntries = []; updateUserAvatar(); updateBadge(); updateNotifBadge();
         window.renderRewards();
         prevUnreadCount = -1; prevTradeCountAsOwner = -1;
         window._tradeWatchReady = false;
@@ -11458,6 +11460,48 @@ window.renderHomeThemeSections = function(entries, cardHtmlById) {
         window.openUserProfile(target.id, name, photo);
       }
     };
+    function renderPhotocardUploadMilestones(rawCount) {
+      const count = Math.max(0, Math.floor(Number(rawCount) || 0));
+      const lang = window.MyBiasI18n?.getLanguage?.() || "ja";
+      const formatCount = count.toLocaleString(lang === "ja" ? "ja-JP" : lang === "ko" ? "ko-KR" : "en-US");
+      const translate = (key, vars, fallback) => {
+        const value = window.MyBiasI18n?.t?.(key, vars);
+        return value && value !== key ? value : fallback;
+      };
+      const milestones = [
+        { threshold: 1, name: "🌟 Early Uploader", key: "collector.badge.early", fallback: "写真付きトレカを1枚以上登録" },
+        { threshold: 10, name: "📸 Card Archivist", key: "collector.badge.archivist", fallback: "写真付きトレカを10枚以上登録" },
+        { threshold: 30, name: "👑 Master Collector", key: "collector.badge.master", fallback: "写真付きトレカを30枚以上登録" }
+      ];
+      return milestones.filter((milestone) => count >= milestone.threshold).map((milestone) => {
+        const condition = translate(milestone.key, undefined, milestone.fallback);
+        const tooltip = translate("collector.badge.tooltip", {
+          count: formatCount,
+          condition
+        }, `登録枚数: ${formatCount}枚 / 獲得条件: ${condition}`);
+        const safeTooltip = escapeHtml(tooltip);
+        return `<span class="collector-milestone" tabindex="0" role="img" aria-label="${safeTooltip}" title="${safeTooltip}">${milestone.name}<span class="collector-milestone-tooltip" role="tooltip">${safeTooltip}</span></span>`;
+      }).join("");
+    }
+    window.refreshPhotocardUploadBadges = function(uploadedCardCount, allowOtherProfile = false) {
+      const state = window._publicProfileState;
+      const name = document.getElementById("public-profile-name");
+      if (!name || !state || (!allowOtherProfile && (!state.isSelf || String(state.userId) !== String(currentUser?.uid || "")))) return;
+      let host = document.getElementById("public-profile-upload-badges");
+      const count = Math.max(0, Math.floor(Number(uploadedCardCount) || 0));
+      state.uploadedCardCount = count;
+      if (!host && count > 0) {
+        host = document.createElement("span");
+        host.id = "public-profile-upload-badges";
+        host.className = "public-profile-upload-badges";
+        name.appendChild(host);
+      }
+      if (host) host.innerHTML = renderPhotocardUploadMilestones(count);
+    };
+    window.addEventListener("i18n-changed", () => {
+      const state = window._publicProfileState;
+      if (state) window.refreshPhotocardUploadBadges?.(state.uploadedCardCount, true);
+    });
     window.renderPublicProfilePage = function({
       userId, profileName, photo, listings, reviews, profileStats, reviewLoadError, statsLoadError
     }) {
@@ -11473,6 +11517,10 @@ window.renderHomeThemeSections = function(entries, cardHtmlById) {
       const dailyGachaStreak = Math.max(0, Number(stats.dailyGachaStreak) || 0);
       const dailyGachaTotal = Math.max(0, Number(stats.dailyGachaTotal) || 0);
       const collectorPoints = Math.max(0, Number(stats.collectorPoints) || 0);
+      const uploadedCardCount = Math.max(
+        0,
+        Math.floor(Math.max(Number(stats.uploadedCardCount) || 0, isSelf ? Number(userData.uploadedCardCount) || 0 : 0))
+      );
       const selfProfile = isSelf ? (userData.profile || {}) : {};
       const bio = String(stats.bio || selfProfile.bio || "").trim().slice(0, 500);
       const xId = String(stats.xId || selfProfile.xId || selfProfile.twitter || selfProfile.xUsername || "").trim().replace(/^@+/, "").slice(0, 50);
@@ -11543,6 +11591,7 @@ window.renderHomeThemeSections = function(entries, cardHtmlById) {
         galleryInfoOpen: false,
         galleryVisible: true,
         collectorPoints,
+        uploadedCardCount,
         completedCount: completed || 0,
         ownedCards: [],
         ownedCount: 0,
@@ -11569,7 +11618,7 @@ window.renderHomeThemeSections = function(entries, cardHtmlById) {
                 </div>
               </div>
             </div>
-            <h3 class="public-profile-name">${escapeHtml(profileName)}${badges ? `<span class="public-profile-achievement-badges">${badges}</span>` : ""}${window.XIntegration?.renderBadge?.({ uid: userId, userId }) || ""}</h3>
+            <h3 id="public-profile-name" class="public-profile-name">${escapeHtml(profileName)}${badges ? `<span class="public-profile-achievement-badges">${badges}</span>` : ""}<span id="public-profile-upload-badges" class="public-profile-upload-badges">${renderPhotocardUploadMilestones(uploadedCardCount)}</span>${window.XIntegration?.renderBadge?.({ uid: userId, userId }) || ""}</h3>
             <div class="mt-2 text-white">${window.publicProfileRatingMarkup(userId, reviews, reviewLoadError)}</div>
             ${xId ? `<p class="public-profile-handle">@${escapeHtml(xId)}</p>` : ""}
             ${(oshiGroup || fandomName) ? `<div class="public-profile-tags">
@@ -11991,6 +12040,7 @@ window.renderHomeThemeSections = function(entries, cardHtmlById) {
           : [],
         dailyGachaTotal: Math.max(0, Number(data.dailyGachaTotal) || 0),
         collectorPoints: Math.max(0, Number(data.collectorPoints) || 0),
+        uploadedCardCount: Math.max(0, Math.floor(Number(data.uploadedCardCount) || 0)),
         collectionPublic: resolveCollectionPublic(data.collectionPublic),
         ownedCardIds: Array.isArray(data.ownedCardIds)
           ? data.ownedCardIds.map((id) => String(id || "").slice(0, 120)).filter(Boolean).slice(0, 300)
@@ -27370,6 +27420,38 @@ window.buildAndDownloadCardPackZip = async function() {
       renderAddCardImageQueueStrip();
       resetAddCardSimilarGate();
     };
+    async function grantPhotocardUploadReward(cardId) {
+      try {
+        const result = await rewardCalls.claimPhotocardUploadReward({ cardId });
+        const data = result?.data || {};
+        userData.uploadedCardCount = Math.max(0, Math.floor(Number(data.uploadedCardCount) || userData.uploadedCardCount || 0));
+        if (Number.isFinite(Number(data.totalPoints))) userData.points = Math.max(0, Number(data.totalPoints));
+        if (userData.firestoreDocument && typeof userData.firestoreDocument === "object") {
+          userData.firestoreDocument.uploadedCardCount = userData.uploadedCardCount;
+          userData.firestoreDocument.points = userData.points;
+        }
+        const pointsBalance = document.getElementById("points-balance");
+        const modalBalance = document.getElementById("points-modal-balance");
+        if (pointsBalance) pointsBalance.textContent = String(userData.points);
+        if (modalBalance) modalBalance.textContent = String(userData.points);
+        updateBadge();
+        window.refreshPhotocardUploadBadges?.(userData.uploadedCardCount);
+        const translate = (key, fallback) => {
+          const value = window.MyBiasI18n?.t?.(key);
+          return value && value !== key ? value : fallback;
+        };
+        if (data.awarded === true) {
+          showToast(translate("collector.uploadReward", `📸 トレカ登録ボーナス +${PHOTOCARD_UPLOAD_REWARD_PTS}pt 獲得！`), "success");
+        } else if (data.dailyLimitReached === true) {
+          showToast(translate("collector.uploadDailyCap", "本日の写真付きトレカ登録ボーナス上限（10枚）に達しました"), "info");
+        }
+      } catch (error) {
+        console.error("Photocard upload reward failed:", error);
+        const message = window.MyBiasI18n?.t?.("collector.uploadRewardFailed")
+          || "トレカは登録しましたが、ボーナスを付与できませんでした。時間をおいてご確認ください。";
+        showToast(message, "error");
+      }
+    }
     window.submitAddCustomCard = async function() {
       if (!currentUser) {
         showToast("トレカを登録するにはログインしてください", "error");
@@ -27520,6 +27602,7 @@ window.buildAndDownloadCardPackZip = async function() {
             ? "実物写真を追加し、指定の仮写真を非表示にしました"
             : (status === "owned" && ownedCount > 1 ? `トレカを登録しました（×${ownedCount}）` : "トレカを登録しました"));
         await advanceAddCardImageQueueAfterSave(toastMsg);
+        await grantPhotocardUploadReward(id);
       } catch (error) {
         console.error("カスタムトレカの保存に失敗しました:", error);
         if (!userCardSaved) delete cardPhotoCache[id];
