@@ -2647,3 +2647,10 @@ body.home-tab > footer {
 .legal-ol { margin: 0; padding-left: 1.15rem; }
 .legal-ol li + li { margin-top: 4px; }
 
+#mycards-list .binder-pocket > img[data-my-toreca-id] {
+  display: block;
+  width: 100%;
+  height: auto;
+  aspect-ratio: 55 / 85;
+  object-fit: cover;
+}

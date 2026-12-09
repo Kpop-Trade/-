@@ -15418,24 +15418,35 @@ if(field==="received"){window.__localReceivedTrades=window.__localReceivedTrades
     function toClearCardPhotoUrl(url) {
       const src = String(url || "").trim();
       if (!src) return "";
-      if (/(^|\/)clean\//.test(src) || /(^|\/)cards_clean\//.test(src)) return src;
-      return src.replace(/(^|\/)cards\//, "$1clean/");
+      if (/(^|\/)cards_clean\//.test(src)) return src;
+      return src.replace(/(^|\/)(?:clean|cards)\//, "$1cards_clean/");
     }
     async function loadStaticCardPack(force = false) {
       if (!force && staticPackLoaded && staticPackCards.length > 0) return;
       try {
-        const res = await fetch("./catalog.json?v=20261207-all-groups-ai-search", { cache: "force-cache" });
-        if (!res.ok) return;
-        const data = await res.json();
-        const items = Array.isArray(data) ? data : (Array.isArray(data.cards) ? data.cards : []);
+        const [res, manifestRes] = await Promise.all([
+          fetch("./catalog.json?v=cards-clean-manifest-1", { cache: "force-cache" }),
+          fetch("./manifest.json?v=cards-clean-manifest-1", { cache: "force-cache" })
+        ]);
+        const data = res.ok ? await res.json() : {};
+        const manifestData = manifestRes.ok ? await manifestRes.json() : {};
+        const catalogItems = Array.isArray(data) ? data : (Array.isArray(data.cards) ? data.cards : []);
+        const manifestItems = Array.isArray(manifestData) ? manifestData : (Array.isArray(manifestData.cards) ? manifestData.cards : []);
+        const manifestById = new Map(manifestItems.filter(item => item && item.id != null).map(item => [String(item.id), item]));
+        const manifestByFile = new Map(manifestItems.filter(item => item && item.filename).map(item => [String(item.filename).replace(/^\.\//, ""), item]));
+        const items = catalogItems.length ? catalogItems : manifestItems;
         staticPackCards = items.map(c => {
-          const rawPhoto = String(c.cleanPhoto || c.clean || c.image || c.photo || c.img || c.photoUrl || "");
+          const manifest = manifestById.get(String(c.id || "")) || manifestByFile.get(String(c.filename || "").replace(/^\.\//, "")) || {};
+          const merged = { ...manifest, ...c };
+          const rawPhoto = String(merged.cleanPhoto || merged.photoUrl || merged.photo || merged.image || merged.img || merged.filename || "");
           return {
-            ...c,
-            id: String(c.id || ""),
-            albumId: String(c.albumId || "other"),
-            name: String(c.name || ""),
-            member: String(c.member || ""),
+            ...merged,
+            id: String(merged.id || ""),
+            albumId: String(merged.albumId || merged.album || "other"),
+            albumName: String(merged.albumName || merged.album || ""),
+            kpopGroup: String(merged.kpopGroup || merged.group || ""),
+            name: String(merged.name || ""),
+            member: String(merged.member || ""),
             photoUrl: toClearCardPhotoUrl(rawPhoto),
             staticPack: true
           };
@@ -15901,23 +15912,36 @@ function getAiCardVectors() {
         } catch (_) {}
         if (!Array.isArray(catalogCardsCache) || catalogCardsCache.length === 0) {
             try {
-                const res = await fetch("./catalog.json?v=20261207-all-groups-ai-search", { cache: "force-cache" });
+                if (typeof loadStaticCardPack === "function") await loadStaticCardPack();
+                if (Array.isArray(staticPackCards) && staticPackCards.length) {
+                    catalogCardsCache = staticPackCards.map(card => ({ ...card, photoUrl: card.photoUrl || "" }));
+                }
+            } catch (_) {}
+        }
+        if (!Array.isArray(catalogCardsCache) || catalogCardsCache.length === 0) {
+            try {
+                const res = await fetch("./catalog.json?v=cards-clean-manifest-1", { cache: "force-cache" });
                 if (res.ok) {
                     const data = await res.json();
                     const raw = data && data.cards ? data.cards : data;
                     const arr = Array.isArray(raw) ? raw : Object.values(raw || {});
                     const valid = arr.filter(c => c && c.id);
                     if (valid.length > 0) {
-                        catalogCardsCache = valid.map(c => ({
-                          ...c,
-                          id: String(c.id),
-                          albumId: String(c.albumId || "other"),
-                          name: c.name || "",
-                          member: c.member || "",
-                          photoUrl: c.photoUrl || c.image || c.photo || c.img || ""
-                        }));
+                        catalogCardsCache = valid.map(c => {
+                          const photoUrl = toClearCardPhotoUrl(c.cleanPhoto || c.clean || c.photoUrl || c.image || c.photo || c.img || "");
+                          return {
+                            ...c,
+                            id: String(c.id),
+                            albumId: String(c.albumId || c.album || "other"),
+                            albumName: c.albumName || c.album || "",
+                            kpopGroup: c.kpopGroup || c.group || "",
+                            name: c.name || "",
+                            member: c.member || "",
+                            photoUrl
+                          };
+                        });
                         catalogCardsCache.forEach(c => {
-                            const img = c.photoUrl || c.image || c.photo || c.img;
+                            const img = c.photoUrl || c.cleanPhoto || c.clean || c.image || c.photo || c.img;
                             if (img && !cardPhotoCache[c.id]) cardPhotoCache[c.id] = img;
                         });
                     }
@@ -16836,7 +16860,7 @@ function getAiCardVectors() {
             <span class="text-[10px] font-bold text-indigo-600">ZIP書き出し</span>
           </div>
           <p class="text-[11px] text-gray-600 leading-relaxed">
-            選んだ画像を自動で<strong>透かし＋軽量JPEG圧縮</strong>し、GitHubに置くだけの <code>catalog.json</code> と <code>cards/</code> フォルダをZIPで出力します。
+            選んだ画像を<strong>550×850px</strong>に統一し、クリーン画像のみの <code>cards_clean/</code>・<code>catalog.json</code>・<code>manifest.json</code> をZIPで出力します。
           </p>
           <div class="space-y-2">
             <select id="admin-zip-album" class="w-full liquid-glass-input rounded-lg px-2.5 py-2.5 text-xs">

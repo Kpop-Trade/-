@@ -15932,16 +15932,17 @@ window.openAzukariApp = function() {
     function toClearCardPhotoUrl(url) {
       const src = String(url || "").trim();
       if (!src) return "";
-      if (/(^|\/)clean\//.test(src) || /(^|\/)cards_clean\//.test(src)) return src;
-      return src.replace(/(^|\/)cards\//, "$1clean/");
+      if (/(^|\/)cards_clean\//.test(src)) return src;
+      return src.replace(/(^|\/)(?:clean|cards)\//, "$1cards_clean/");
     }
     function normalizeCardPhotoSrc(url) {
       const src = String(url || "").trim();
       if (!src) return "";
       if (/^(?:https?:|data:image\/|blob:)/i.test(src)) return src;
-      if (src.startsWith("./") || src.startsWith("../") || src.startsWith("/")) return src;
-      if (/^(?:clean|cards|cards_clean|albums)\//i.test(src)) return `./${src}`;
-      return src;
+      const migrated = src.replace(/(^|\/)(?:clean|cards)\//gi, "$1cards_clean/");
+      if (migrated.startsWith("./") || migrated.startsWith("../") || migrated.startsWith("/")) return migrated;
+      if (/^(?:cards_clean|albums)\//i.test(migrated)) return `./${migrated}`;
+      return migrated;
     }
     window.normalizeCardPhotoSrc = normalizeCardPhotoSrc;
     function rebuildStaticPackIndex(cards) {
@@ -15956,18 +15957,29 @@ window.openAzukariApp = function() {
       if (!force && staticPackLoadPromise) return staticPackLoadPromise;
       staticPackLoadPromise = (async () => {
         try {
-          const res = await fetch("./catalog.json?v=20261207-all-groups-ai-search", { cache: "force-cache" });
-          if (!res.ok) return staticPackCards;
-          const data = await res.json();
-          const items = Array.isArray(data) ? data : (Array.isArray(data.cards) ? data.cards : []);
+          const [res, manifestRes] = await Promise.all([
+            fetch("./catalog.json?v=cards-clean-manifest-1", { cache: "force-cache" }),
+            fetch("./manifest.json?v=cards-clean-manifest-1", { cache: "force-cache" })
+          ]);
+          const data = res.ok ? await res.json() : {};
+          const manifestData = manifestRes.ok ? await manifestRes.json() : {};
+          const catalogItems = Array.isArray(data) ? data : (Array.isArray(data.cards) ? data.cards : []);
+          const manifestItems = Array.isArray(manifestData) ? manifestData : (Array.isArray(manifestData.cards) ? manifestData.cards : []);
+          const manifestById = new Map(manifestItems.filter(item => item && item.id != null).map(item => [String(item.id), item]));
+          const manifestByFile = new Map(manifestItems.filter(item => item && item.filename).map(item => [String(item.filename).replace(/^\.\//, ""), item]));
+          const items = catalogItems.length ? catalogItems : manifestItems;
           staticPackCards = items.map(c => {
-            const rawPhoto = String(c.cleanPhoto || c.clean || c.image || c.photo || c.img || c.photoUrl || "");
+            const manifest = manifestById.get(String(c.id || "")) || manifestByFile.get(String(c.filename || "").replace(/^\.\//, "")) || {};
+            const merged = { ...manifest, ...c };
+            const rawPhoto = String(merged.cleanPhoto || merged.photoUrl || merged.photo || merged.image || merged.img || merged.filename || "");
             return {
-              ...c,
-              id: String(c.id || ""),
-              albumId: String(c.albumId || "other"),
-              name: String(c.name || ""),
-              member: String(c.member || ""),
+              ...merged,
+              id: String(merged.id || ""),
+              albumId: String(merged.albumId || merged.album || "other"),
+              albumName: String(merged.albumName || merged.album || ""),
+              kpopGroup: String(merged.kpopGroup || merged.group || ""),
+              name: String(merged.name || ""),
+              member: String(merged.member || ""),
               photoUrl: toClearCardPhotoUrl(rawPhoto),
               staticPack: true,
               imageSource: "template"
@@ -17399,23 +17411,36 @@ window.openAzukariApp = function() {
         } catch (_) {}
         if (!Array.isArray(catalogCardsCache) || catalogCardsCache.length === 0) {
             try {
-                const res = await fetch("./catalog.json?v=20261207-all-groups-ai-search", { cache: "force-cache" });
+                if (typeof loadStaticCardPack === "function") await loadStaticCardPack();
+                if (Array.isArray(staticPackCards) && staticPackCards.length) {
+                    catalogCardsCache = staticPackCards.map(card => ({ ...card, photoUrl: card.photoUrl || "" }));
+                }
+            } catch (_) {}
+        }
+        if (!Array.isArray(catalogCardsCache) || catalogCardsCache.length === 0) {
+            try {
+                const res = await fetch("./catalog.json?v=cards-clean-manifest-1", { cache: "force-cache" });
                 if (res.ok) {
                     const data = await res.json();
                     const raw = data && data.cards ? data.cards : data;
                     const arr = Array.isArray(raw) ? raw : Object.values(raw || {});
                     const valid = arr.filter(c => c && c.id);
                     if (valid.length > 0) {
-                        catalogCardsCache = valid.map(c => ({
-                          ...c,
-                          id: String(c.id),
-                          albumId: String(c.albumId || "other"),
-                          name: c.name || "",
-                          member: c.member || "",
-                          photoUrl: c.clean || c.photoUrl || c.image || c.photo || c.img || ""
-                        }));
+                        catalogCardsCache = valid.map(c => {
+                          const photoUrl = toClearCardPhotoUrl(c.cleanPhoto || c.clean || c.photoUrl || c.image || c.photo || c.img || "");
+                          return {
+                            ...c,
+                            id: String(c.id),
+                            albumId: String(c.albumId || c.album || "other"),
+                            albumName: c.albumName || c.album || "",
+                            kpopGroup: c.kpopGroup || c.group || "",
+                            name: c.name || "",
+                            member: c.member || "",
+                            photoUrl
+                          };
+                        });
                         catalogCardsCache.forEach(c => {
-                            const img = c.clean || c.photoUrl || c.image || c.photo || c.img;
+                            const img = c.photoUrl || c.cleanPhoto || c.clean || c.image || c.photo || c.img;
                             if (img && !cardPhotoCache[c.id]) cardPhotoCache[c.id] = img;
                         });
                     }
@@ -18325,7 +18350,7 @@ window.openAzukariApp = function() {
       if (/^https:\/\//i.test(src)) return true;
       if (src.startsWith("data:image/")) return true;
       if (src.startsWith("blob:")) return true;
-      if (/^(?:\.?\.?\/)?(?:clean|cards|cards_clean|albums)\//i.test(src)) return true;
+      if (/^(?:\.?\.?\/)?(?:cards_clean|albums)\//i.test(src)) return true;
       if (src.startsWith("/") && /\.(?:jpe?g|png|webp|gif)(?:$|\?)/i.test(src)) return true;
       return false;
     }
@@ -18356,16 +18381,6 @@ window.openAzukariApp = function() {
         if (alt && alt !== src) {
           img.src = alt;
           return;
-        }
-        // data URL / 外部URLはパス書き換えで壊さない。静的パックだけ clean ⇔ cards を試す。
-        if (src && !/^(?:data:|blob:|https?:)/i.test(src)) {
-          let next = "";
-          if (/\/clean\//.test(src) || /(^|\/)clean\//.test(src)) next = src.replace(/\/clean\//, "/cards/").replace(/(^|\/)clean\//, "$1cards/");
-          else if (/\/cards\//.test(src) || /(^|\/)cards\//.test(src)) next = src.replace(/\/cards\//, "/clean/").replace(/(^|\/)cards\//, "$1clean/");
-          if (next && next !== src) {
-            img.src = next;
-            return;
-          }
         }
       }
       const fallback = document.createElement("div");
@@ -18605,10 +18620,10 @@ window.openAzukariApp = function() {
         <div class="liquid-glass rounded-2xl p-3 mb-3 space-y-2.5 border border-indigo-200/60 bg-gradient-to-br from-indigo-50/80 to-purple-50/80">
           <div class="flex items-center justify-between">
             <div class="text-xs font-bold text-indigo-900">🚀 2400枚大量パック生成（Firestore消費0回）</div>
-            <span class="text-[10px] font-bold text-indigo-600">ZIP書き出し</span>
+            <span class="text-[10px] font-bold text-indigo-600">クリーンZIP書き出し</span>
           </div>
           <p class="text-[11px] text-gray-600 leading-relaxed">
-            選んだ画像を自動で<strong>透かし＋軽量JPEG圧縮</strong>し、GitHubに置くだけの <code>catalog.json</code> と <code>cards/</code> フォルダをZIPで出力します。
+            選んだ画像を<strong>550×850px</strong>に統一し、クリーン画像のみの <code>cards_clean/</code>・<code>catalog.json</code>・<code>manifest.json</code> をZIPで出力します。
           </p>
           <div class="space-y-2">
             <label class="block text-[10px] font-bold text-gray-500 px-0.5" for="admin-reg-kpop-group">K-POPグループ</label>
@@ -18710,7 +18725,7 @@ window.openAzukariApp = function() {
             <button id="admin-export-fs-catalog-btn" onclick="adminExportFirestoreToCatalogZip()" class="w-full bg-gradient-to-r from-fuchsia-500 to-pink-500 text-white text-xs font-bold py-2.5 rounded-full shadow-md">
               ☁️→📦 Firebase写真をcatalog ZIPに一括出力
             </button>
-            <p class="text-[10px] text-gray-500 text-center leading-snug">上2つ: 手元画像の登録　／　下: Firestoreの cardCatalog＋cardPhotos を GitHub用 catalog.json + cards/ に変換</p>
+            <p class="text-[10px] text-gray-500 text-center leading-snug">上2つ: 手元画像の登録　／　下: Firestoreの cardCatalog＋cardPhotos を cards_clean/ と catalog.json / manifest.json に変換</p>
             <div id="admin-zip-progress" class="text-[11px] text-center text-indigo-800 font-medium hidden"></div>
           </div>
         </div>
@@ -19213,6 +19228,65 @@ window.openAzukariApp = function() {
       }).join("");
     };
 
+    function cleanCardPathPart(value, fallback) {
+      const part = String(value || "").trim().replace(/[\\/:*?"<>|\u0000-\u001f]/g, "_").replace(/^\.+|\.+$/g, "");
+      return part || fallback;
+    }
+
+    function cleanCardExportPath(group, album, member, fileName) {
+      const safeGroup = cleanCardPathPart(group, "unknown-group");
+      const safeAlbum = cleanCardPathPart(album, "unknown-album");
+      const safeMember = cleanCardPathPart(member, "unassigned");
+      return `cards_clean/${safeGroup}/${safeAlbum}/${safeMember}/${fileName}`;
+    }
+
+    async function normalizeCleanCardExportBlob(sourceBlob) {
+      if (!(sourceBlob instanceof Blob)) throw new Error("画像ファイルが不正です");
+      const objectUrl = URL.createObjectURL(sourceBlob);
+      try {
+        const image = await new Promise((resolve, reject) => {
+          const element = new Image();
+          element.onload = () => resolve(element);
+          element.onerror = () => reject(new Error("画像を読み込めません"));
+          element.src = objectUrl;
+        });
+        const width = 550;
+        const height = 850;
+        const sourceWidth = image.naturalWidth || image.width;
+        const sourceHeight = image.naturalHeight || image.height;
+        if (!sourceWidth || !sourceHeight) throw new Error("画像サイズを取得できません");
+        const scale = Math.max(width / sourceWidth, height / sourceHeight);
+        const cropWidth = width / scale;
+        const cropHeight = height / scale;
+        const canvas = document.createElement("canvas");
+        canvas.width = width;
+        canvas.height = height;
+        const context = canvas.getContext("2d");
+        if (!context) throw new Error("画像変換用Canvasを作成できません");
+        context.fillStyle = "#fff";
+        context.fillRect(0, 0, width, height);
+        context.drawImage(
+          image,
+          (sourceWidth - cropWidth) / 2,
+          (sourceHeight - cropHeight) / 2,
+          cropWidth,
+          cropHeight,
+          0,
+          0,
+          width,
+          height
+        );
+        const blob = await new Promise((resolve, reject) => {
+          canvas.toBlob(result => result ? resolve(result) : reject(new Error("JPEG画像を生成できません")), "image/jpeg", 0.92);
+        });
+        canvas.width = 0;
+        canvas.height = 0;
+        return { blob, width, height };
+      } finally {
+        URL.revokeObjectURL(objectUrl);
+      }
+    }
+
     window.runBatchSheetsToZip = async function() {
       const items = window.batchSheetItems || [];
       if (!items.length) {
@@ -19234,6 +19308,7 @@ window.openAzukariApp = function() {
 
       const mainAlbumEl = document.getElementById("admin-zip-album");
       const origMainAlbum = mainAlbumEl ? mainAlbumEl.value : "";
+      const selectedGroup = typeof getAdminActiveGroup === "function" ? getAdminActiveGroup() : "";
 
       try {
         const croppedList = [];
@@ -19286,46 +19361,19 @@ window.openAzukariApp = function() {
             const sh = Math.min(img.height - sy, Math.round(b.h));
             if (sw < 10 || sh < 10) continue;
 
-            // 1. クリーン画像（判定用：元解像度・透かしなし）
+            // Crop output is kept clean and normalized when it is added to the ZIP.
             cropCanvas.width = sw;
             cropCanvas.height = sh;
             cctx.clearRect(0, 0, sw, sh);
             cctx.drawImage(img, sx, sy, sw, sh, 0, 0, sw, sh);
             const cleanBlob = await new Promise(res => cropCanvas.toBlob(res, "image/jpeg", 0.92));
 
-            // 2. 公開用画像（解像度落とし・透かしあり）
-            const maxW = 360;
-            const scale = sw > maxW ? (maxW / sw) : 1;
-            const dw = Math.max(1, Math.round(sw * scale));
-            const dh = Math.max(1, Math.round(sh * scale));
-            cropCanvas.width = dw;
-            cropCanvas.height = dh;
-            cctx.clearRect(0, 0, dw, dh);
-            cctx.drawImage(img, sx, sy, sw, sh, 0, 0, dw, dh);
-
-            // 透かし（ウォーターマーク）描画
-            cctx.save();
-            cctx.globalAlpha = 0.28;
-            cctx.fillStyle = "#ffffff";
-            cctx.strokeStyle = "rgba(0,0,0,0.45)";
-            cctx.lineWidth = 2;
-            const fontSize = Math.max(14, Math.round(dw * 0.085));
-            cctx.font = "bold " + fontSize + "px sans-serif";
-            cctx.textAlign = "center";
-            cctx.textBaseline = "middle";
-            cctx.translate(dw / 2, dh / 2);
-            cctx.rotate(-Math.PI / 6);
-            cctx.strokeText("MYBIAS SAMPLE", 0, 0);
-            cctx.fillText("MYBIAS SAMPLE", 0, 0);
-            cctx.restore();
-
-            const wmBlob = await new Promise(res => cropCanvas.toBlob(res, "image/jpeg", 0.78));
-
-            if (cleanBlob && wmBlob) {
+            if (cleanBlob) {
               croppedList.push({
                 cleanBlob,
-                wmBlob,
                 albumId,
+                albumName: mainAlbumEl?.selectedOptions?.[0]?.textContent?.trim() || albumId,
+                group: it.group || selectedGroup,
                 member: (b.member || it.member || "").trim()
               });
             }
@@ -19350,30 +19398,50 @@ window.openAzukariApp = function() {
         await new Promise(r => setTimeout(r, 20));
 
         const zip = new JSZip();
-        const cardsFolder = zip.folder("cards");
-        const cleanFolder = zip.folder("clean");
         const batchTs = Date.now().toString(36);
         const catalogList = [];
+        const manifestCards = [];
+        const group = selectedGroup || "unknown-group";
 
         for (let idx = 0; idx < croppedList.length; idx++) {
           const item = croppedList[idx];
           const cardId = "pk_" + batchTs + "_" + String(idx + 1).padStart(4, "0");
           const fileName = cardId + ".jpg";
-
-          cardsFolder.file(fileName, item.wmBlob);
-          cleanFolder.file(fileName, item.cleanBlob);
+          const normalized = await normalizeCleanCardExportBlob(item.cleanBlob);
+          const groupName = item.group || group;
+          const albumName = item.albumName || item.albumId;
+          const relativePath = cleanCardExportPath(groupName, albumName, item.member, fileName);
+          zip.file(relativePath, normalized.blob);
 
           catalogList.push({
             id: cardId,
             albumId: item.albumId,
+            albumName,
+            kpopGroup: groupName,
             member: item.member,
-            image: "cards/" + fileName
+            name: item.member || `トレカ ${idx + 1}`,
+            photo: relativePath,
+            cleanPhoto: relativePath
+          });
+          manifestCards.push({
+            id: cardId,
+            filename: relativePath,
+            group: groupName,
+            album: albumName,
+            albumId: item.albumId,
+            member: item.member,
+            width: normalized.width,
+            height: normalized.height
           });
         }
 
         zip.file("catalog.json", JSON.stringify({
           updatedAt: new Date().toISOString(),
           cards: catalogList
+        }, null, 2));
+        zip.file("manifest.json", JSON.stringify({
+          updatedAt: new Date().toISOString(),
+          cards: manifestCards
         }, null, 2));
 
         const zipBlob = await zip.generateAsync({ type: "blob", compression: "STORE" });
@@ -19394,7 +19462,7 @@ window.openAzukariApp = function() {
             '<div style="font-size:18px;font-weight:900;color:#065f46;margin-bottom:8px;">✅ 一括ZIP作成完了！</div>' +
             '<div style="font-size:13px;color:#374151;margin-bottom:14px;line-height:1.5;">' +
               '<b>' + croppedList.length + '枚</b>（' + sizeMb + 'MB）<br>' +
-              '同一IDで <b>cards/（透かし・低解像度）</b> と <b>clean/（判定用）</b> を同梱しました。' +
+              '<b>cards_clean/</b> のみを収録し、画像は550×850pxに統一。<b>manifest.json</b>も同梱しました。' +
             '</div>' +
             '<a href="' + url + '" download="' + zipFileName + '" style="display:block;width:100%;padding:14px 16px;border-radius:14px;background:#059669;color:#fff;font-weight:900;font-size:15px;text-decoration:none;margin-bottom:10px;">📦 ZIPをダウンロード保存</a>' +
             '<button type="button" onclick="document.getElementById(\'batch-zip-ready-modal\').remove()" style="width:100%;padding:10px;border-radius:12px;background:#f3f4f6;color:#4b5563;font-weight:700;font-size:13px;border:none;">閉じる</button>' +
@@ -20392,7 +20460,7 @@ window.openAzukariApp = function() {
 
         const mergeExisting = !!document.getElementById("admin-zip-merge-existing")?.checked;
         const ok = await appConfirm(
-          "Firebase（cardCatalog / cardPhotos）の写真を catalog.json + cards/ のZIPにします。\n\n" +
+          "Firebase（cardCatalog / cardPhotos）の写真を cards_clean/ と catalog.json / manifest.json のZIPにします。\n\n" +
           "範囲: " + (albumFilter ? ("アルバム " + albumFilter) : "全アルバム") +
           (memberFilter && memberFilter !== "ALL" ? (" / メンバー " + (memberFilter === "__NONE__" ? "なし" : memberFilter)) : "") + "\n" +
           "既存catalog.jsonへ追記: " + (mergeExisting ? "する" : "しない（新規のみ）") + "\n\n" +
@@ -20453,18 +20521,19 @@ window.openAzukariApp = function() {
           ? (staticPackCards || []).map(c => ({
               id: c.id,
               albumId: c.albumId,
+              albumName: c.albumName || "",
+              kpopGroup: c.kpopGroup || c.group || "",
               name: c.name,
               member: c.member || "",
-              photo: c.photoUrl || ("./cards/" + c.id + ".jpg")
+              photo: c.photoUrl || ("./cards_clean/" + c.id + ".jpg"),
+              cleanPhoto: c.photoUrl || ("./cards_clean/" + c.id + ".jpg")
             }))
           : [];
 
-        // 既存ZIP内の cards/ は再同梱できない（URL参照のみ）ので、
-        // merge時は catalog.json のエントリだけ継承し、今回のFirestore分の画像ファイルを追加する
         const zip = new JSZip();
-        const cardsFolder = zip.folder("cards");
+        const manifestCards = [];
 
-        // merge時に既存の相対パス写真を可能な範囲で同梱（同一オリジンの ./cards/ のみ）
+        // Merge existing catalog photos into the clean-only archive.
         if (mergeExisting && staticPackCards && staticPackCards.length) {
           if (prog) prog.textContent = "既存パックの画像を取得中...";
           let emb = 0;
@@ -20474,31 +20543,40 @@ window.openAzukariApp = function() {
             let src = c.photoUrl || cardPhotoCache[c.id] || "";
             if (!src) continue;
             try {
-              let dataUrl = null;
+              let imageBlob = null;
               if (typeof src === "string" && src.startsWith("data:image")) {
-                dataUrl = src;
-              } else if (typeof src === "string" && (src.startsWith("./") || src.startsWith("cards/") || src.startsWith("/"))) {
+                imageBlob = await (await fetch(src)).blob();
+              } else if (typeof src === "string" && (src.startsWith("./") || src.startsWith("cards_clean/") || src.startsWith("/"))) {
                 const res = await fetch(src);
-                if (res.ok) {
-                  const blob = await res.blob();
-                  dataUrl = await new Promise((resolve, reject) => {
-                    const fr = new FileReader();
-                    fr.onload = () => resolve(fr.result);
-                    fr.onerror = reject;
-                    fr.readAsDataURL(blob);
-                  });
-                }
+                if (res.ok) imageBlob = await res.blob();
               }
-              if (dataUrl && typeof dataUrl === "string" && /^data:image\/jpeg;base64,/i.test(dataUrl)) {
-                const b64 = dataUrl.split(",")[1];
+              if (imageBlob && /^image\//i.test(imageBlob.type || "")) {
+                const normalized = await normalizeCleanCardExportBlob(imageBlob);
                 const fname = String(c.id).replace(/[^\w.-]/g, "_") + ".jpg";
-                cardsFolder.file(fname, b64, { base64: true });
-                // catalog の photo パスを統一
+                const cardGroup = c.kpopGroup || c.group || (typeof getAdminActiveGroup === "function" ? getAdminActiveGroup() : "unknown-group");
+                const cardAlbum = c.albumName || c.albumId || "unknown-album";
+                const relativePath = cleanCardExportPath(cardGroup, cardAlbum, c.member, fname);
+                zip.file(relativePath, normalized.blob);
                 const hit = catalogList.find(x => x.id === c.id);
-                if (hit) hit.photo = "./cards/" + fname;
+                if (hit) {
+                  hit.photo = relativePath;
+                  hit.cleanPhoto = relativePath;
+                }
+                manifestCards.push({
+                  id: c.id,
+                  filename: relativePath,
+                  group: cardGroup,
+                  album: cardAlbum,
+                  albumId: c.albumId || "",
+                  member: c.member || "",
+                  width: normalized.width,
+                  height: normalized.height
+                });
                 emb++;
               }
-            } catch (_) {}
+            } catch (error) {
+              console.warn("Skipping existing catalog image in ZIP:", c.id, error);
+            }
             if (i % 8 === 0) await new Promise(r => setTimeout(r, 0));
           }
           if (prog) prog.textContent = "既存画像 " + emb + " 枚を同梱しました。Firestore分を取得中...";
@@ -20543,52 +20621,41 @@ window.openAzukariApp = function() {
             continue;
           }
 
-          // JPEG dataURL でなければ再エンコードを試みる（サイズ上限は緩め）
-          const isJpegLoose = (s) => typeof s === "string" && /^data:image\/jpeg;base64,/i.test(s);
-          let jpegUrl = dataUrl;
-          if (!isJpegLoose(jpegUrl)) {
-            try {
-              const img = await new Promise((resolve, reject) => {
-                const im = new Image();
-                if (!dataUrl.startsWith("data:")) {
-                  try { im.crossOrigin = "anonymous"; } catch (_) {}
-                }
-                im.onload = () => resolve(im);
-                im.onerror = reject;
-                im.src = dataUrl;
-              });
-              const maxSide = PHOTO_THUMB.maxSide || 600;
-              const scale = Math.min(1, maxSide / Math.max(img.width, img.height));
-              const canvas = document.createElement("canvas");
-              canvas.width = Math.max(1, Math.round(img.width * scale));
-              canvas.height = Math.max(1, Math.round(img.height * scale));
-              const ctx = canvas.getContext("2d");
-              ctx.fillStyle = "#fff";
-              ctx.fillRect(0, 0, canvas.width, canvas.height);
-              ctx.drawImage(img, 0, 0, canvas.width, canvas.height);
-              jpegUrl = canvas.toDataURL("image/jpeg", PHOTO_THUMB.quality || 0.88);
-              canvas.width = 0; canvas.height = 0;
-            } catch (e) {
-              skipped++;
-              continue;
-            }
-          }
-          if (!isJpegLoose(jpegUrl)) {
+          let normalized;
+          try {
+            const sourceBlob = await (await fetch(dataUrl)).blob();
+            normalized = await normalizeCleanCardExportBlob(sourceBlob);
+          } catch (e) {
             skipped++;
             continue;
           }
 
           const safeId = String(c.id).replace(/[^\w.-]/g, "_") || ("card_" + i);
           const fileName = safeId + ".jpg";
-          const b64 = jpegUrl.split(",")[1];
-          cardsFolder.file(fileName, b64, { base64: true });
+          const cardGroup = c.kpopGroup || c.group || (typeof getAdminActiveGroup === "function" ? getAdminActiveGroup() : "unknown-group");
+          const cardAlbum = c.albumName || c.albumId || "unknown-album";
+          const relativePath = cleanCardExportPath(cardGroup, cardAlbum, c.member, fileName);
+          zip.file(relativePath, normalized.blob);
 
           catalogList.push({
             id: c.id,
             albumId: c.albumId || "other",
+            albumName: cardAlbum,
+            kpopGroup: cardGroup,
             name: c.name || safeId,
             member: c.member || "",
-            photo: "./cards/" + fileName
+            photo: relativePath,
+            cleanPhoto: relativePath
+          });
+          manifestCards.push({
+            id: c.id,
+            filename: relativePath,
+            group: cardGroup,
+            album: cardAlbum,
+            albumId: c.albumId || "",
+            member: c.member || "",
+            width: normalized.width,
+            height: normalized.height
           });
           processed++;
         }
@@ -20609,6 +20676,10 @@ window.openAzukariApp = function() {
           source: "firestore-export",
           cards: finalList
         }, null, 2));
+        zip.file("manifest.json", JSON.stringify({
+          updatedAt: new Date().toISOString(),
+          cards: manifestCards
+        }, null, 2));
 
         const blob = await zip.generateAsync({ type: "blob", compression: "STORE" });
         const url = URL.createObjectURL(blob);
@@ -20625,7 +20696,7 @@ window.openAzukariApp = function() {
           "（写真なし " + skippedNoPhoto + "）/ catalog合計 " + finalList.length + " 件";
         if (prog) prog.textContent = msg;
         showToast("catalog ZIPをダウンロードしました", "success");
-        /* alert hidden */ console.log(msg + "\n\nZIP内の catalog.json と cards/ をGitHubの公開先に配置してください。");
+        /* alert hidden */ console.log(msg + "\n\nZIP内の cards_clean/、catalog.json、manifest.json を公開先に配置してください。");
       } catch (e) {
         console.error(e);
         const prog = document.getElementById("admin-zip-progress");
@@ -20637,8 +20708,7 @@ window.openAzukariApp = function() {
       }
     };
 
-        // ===== ZIP生成（クリーン画像＋透かし画像の両方を含む） =====
-// 既存の buildAndDownloadCardPackZip を以下に置き換え
+        // ===== ZIP生成（cards_clean のみ） =====
 
 window.buildAndDownloadCardPackZip = async function() {
   if (!adminZipPackFiles.length) return;
@@ -20654,11 +20724,12 @@ window.buildAndDownloadCardPackZip = async function() {
 
   try {
     const zip = new JSZip();
-    const cardsFolder = zip.folder("cards");
-    const cleanFolder = zip.folder("cards_clean");
     const catalogList = [];
+    const manifestCards = [];
 
     const batchTs = Date.now().toString(36);
+    const group = typeof getAdminActiveGroup === "function" ? getAdminActiveGroup() : "unknown-group";
+    const albumName = document.getElementById("admin-zip-album")?.selectedOptions?.[0]?.textContent?.trim() || selectedAlbum || "unknown-album";
     let processed = 0;
 
     for (let i = 0; i < adminZipPackFiles.length; i++) {
@@ -20668,28 +20739,14 @@ window.buildAndDownloadCardPackZip = async function() {
 
       try {
         const cardId = item.cardId || ("pk_" + batchTs + "_" + String(i + 1).padStart(4, "0"));
-        const fileName = cardId + ".jpg";
-
-        // 透かし画像（公開用）
-        const wmDataUrl = await compressCardWithWatermark(item.file, PHOTO_THUMB);
-        if (isJpegData(wmDataUrl)) {
-          const b64 = wmDataUrl.split(",")[1];
-          cardsFolder.file(fileName, b64, { base64: true });
-        }
-
-        // クリーン画像（判定用）
-        if (item.cleanFile) {
-          const cleanDataUrl = await new Promise((resolve, reject) => {
-            const fr = new FileReader();
-            fr.onload = () => resolve(fr.result);
-            fr.onerror = reject;
-            fr.readAsDataURL(item.cleanFile);
-          });
-          if (cleanDataUrl && cleanDataUrl.startsWith("data:image")) {
-            const b64 = cleanDataUrl.split(",")[1];
-            cleanFolder.file(fileName, b64, { base64: true });
-          }
-        }
+        const safeId = cleanCardPathPart(cardId, "card_" + (i + 1));
+        const fileName = safeId + ".jpg";
+        const source = item.cleanFile || item.file;
+        const normalized = await normalizeCleanCardExportBlob(source);
+        const cardGroup = item.kpopGroup || item.group || group;
+        const cardAlbumName = item.albumName || albumName;
+        const relativePath = cleanCardExportPath(cardGroup, cardAlbumName, item.member, fileName);
+        zip.file(relativePath, normalized.blob);
 
         const rawStem = item.file.name.replace(/\.[^.]+$/, "").replace(/[_-]+/g, " ").trim();
         const cardName = prefix
@@ -20699,14 +20756,26 @@ window.buildAndDownloadCardPackZip = async function() {
         catalogList.push({
           id: cardId,
           albumId: selectedAlbum || item.albumId,
+          albumName: cardAlbumName,
+          kpopGroup: cardGroup,
           name: cardName,
           member: item.member || "",
-          photo: "./cards/" + fileName,
-          cleanPhoto: "./cards_clean/" + fileName
+          photo: relativePath,
+          cleanPhoto: relativePath
+        });
+        manifestCards.push({
+          id: cardId,
+          filename: relativePath,
+          group: cardGroup,
+          album: cardAlbumName,
+          albumId: selectedAlbum || item.albumId || "",
+          member: item.member || "",
+          width: normalized.width,
+          height: normalized.height
         });
         processed++;
       } catch (e) {
-        console.warn("Skip:", item.file.name, e);
+        console.warn("Skip:", item.file?.name || "unknown image", e);
       }
     }
 
@@ -20715,6 +20784,10 @@ window.buildAndDownloadCardPackZip = async function() {
     zip.file("catalog.json", JSON.stringify({
       updatedAt: new Date().toISOString(),
       cards: catalogList
+    }, null, 2));
+    zip.file("manifest.json", JSON.stringify({
+      updatedAt: new Date().toISOString(),
+      cards: manifestCards
     }, null, 2));
 
     const blob = await zip.generateAsync({ type: "blob", compression: "STORE" });
@@ -20757,14 +20830,6 @@ window.buildAndDownloadCardPackZip = async function() {
     if (btn) btn.disabled = false;
   }
 };
-
-// 使い方：
-// 1. 上記のコードを既存の buildAndDownloadCardPackZip と置き換え
-// 2. ZIPには cards/（透かし）と cards_clean/（クリーン）の両方が入る
-// 3. catalog.json に photo と cleanPhoto の両方が記録される
-// 4. GitHubにZIPを展開すれば、Firestoreを圧迫せずに両方を保存できる
-
-
 
     window.adminRegisterZipPackToFirestore = async function() {
       if (typeof isAdmin === "function" && !isAdmin()) {
@@ -21521,7 +21586,7 @@ window.buildAndDownloadCardPackZip = async function() {
             || fromStatic.image
             || fromStatic.photo
             || fromStatic.img
-            || ("./clean/" + id + ".jpg")
+            || ("./cards_clean/" + id + ".jpg")
           );
         }
       }
