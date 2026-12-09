@@ -443,7 +443,9 @@ function defaultMyCardsAlbum(group) {
     try {
       const bootPosts = (window.SWR && window.SWR.readPosts && window.SWR.readPosts()) || window.__swrBootPosts;
       if (Array.isArray(bootPosts) && bootPosts.length) assignAllPosts(bootPosts.slice());
-    } catch (_) {}
+    } catch (error) {
+      console.warn("Member photo cache could not be read:", error);
+    }
     window.kpSetLoadingStatus = function (element, message, loading = true) {
       if (!element) return;
       element.setAttribute("aria-busy", String(loading));
@@ -3644,6 +3646,15 @@ window.triggerHeartPop = function(button) {
     let groupCardThemesCacheAt = 0;
     let groupCardThemesLoadPromise = null;
     let adminGroupCardThemeDraft = null;
+    const ADMIN_MEMBER_PHOTO_CACHE_PREFIX = "mybias_admin_member_photo_";
+    const ADMIN_MEMBER_PHOTO_CACHE_TTL_MS = 5 * 60 * 1000;
+    const adminMemberPhotoCache = new Map();
+    const adminMemberPhotoLoadRequests = new Map();
+    let adminMemberPhotoCandidates = [];
+    let adminMemberPhotoSearchGeneration = 0;
+    let adminMemberPhotoSelectionGeneration = 0;
+    let pendingAdminMemberPhoto = "";
+    let activeAdminMemberPhotoKey = "";
     function normalizeGroupCardThemes(value) {
       if (!value || typeof value !== "object" || Array.isArray(value)) return {};
       const themes = {};
@@ -3708,6 +3719,389 @@ window.triggerHeartPop = function(button) {
         .filter(Boolean))];
       return groups.length ? groups : ["ILLIT"];
     }
+    function adminMemberPhotoKey(group, member) {
+      return `${String(group || "").trim()}\0${String(member || "").trim()}`;
+    }
+    function adminMemberPhotoDocId(group, member) {
+      return `memberPhoto_${encodeURIComponent(adminMemberPhotoKey(group, member))}`;
+    }
+    function isValidAdminMemberPhotoData(value) {
+      return typeof value === "string" && value.length <= 200000 &&
+        /^data:image\/(?:webp|jpeg|png);base64,[A-Za-z0-9+/=]+$/i.test(value);
+    }
+    function readAdminMemberPhotoCache(key) {
+      const memory = adminMemberPhotoCache.get(key);
+      if (memory) return memory;
+      try {
+        const cached = JSON.parse(localStorage.getItem(ADMIN_MEMBER_PHOTO_CACHE_PREFIX + encodeURIComponent(key)) || "null");
+        if (cached && Number.isFinite(cached.cachedAt) &&
+            (cached.imageDataUrl === "" || isValidAdminMemberPhotoData(cached.imageDataUrl))) {
+          adminMemberPhotoCache.set(key, cached);
+          return cached;
+        }
+      } catch (_) {}
+      return null;
+    }
+    function cacheAdminMemberPhoto(key, imageDataUrl) {
+      if (!(imageDataUrl === "" || isValidAdminMemberPhotoData(imageDataUrl))) {
+        throw new Error("メンバー写真の形式が正しくありません");
+      }
+      const cached = { imageDataUrl, cachedAt: Date.now() };
+      adminMemberPhotoCache.set(key, cached);
+      try {
+        localStorage.setItem(ADMIN_MEMBER_PHOTO_CACHE_PREFIX + encodeURIComponent(key), JSON.stringify(cached));
+      } catch (error) {
+        console.warn("Member photo cache could not be saved:", error);
+      }
+    }
+    async function loadAdminMemberPhoto(group, member) {
+      const key = adminMemberPhotoKey(group, member);
+      const cached = readAdminMemberPhotoCache(key);
+      if (cached && Date.now() - cached.cachedAt < ADMIN_MEMBER_PHOTO_CACHE_TTL_MS) {
+        return { imageDataUrl: cached.imageDataUrl, error: null };
+      }
+      if (adminMemberPhotoLoadRequests.has(key)) return adminMemberPhotoLoadRequests.get(key);
+      const request = (async () => {
+        try {
+          const snapshot = await getDoc(doc(db, "settings", adminMemberPhotoDocId(group, member)));
+          const candidate = snapshot.exists() ? snapshot.get("imageDataUrl") : "";
+          const imageDataUrl = candidate === "" || isValidAdminMemberPhotoData(candidate) ? candidate : "";
+          if (candidate && !imageDataUrl) console.warn("Invalid saved member photo; using the default icon.");
+          cacheAdminMemberPhoto(key, imageDataUrl);
+          return { imageDataUrl, error: null };
+        } catch (error) {
+          console.error("Member photo could not be loaded:", error);
+          const fallback = cached?.imageDataUrl || "";
+          cacheAdminMemberPhoto(key, fallback);
+          return { imageDataUrl: fallback, error };
+        }
+      })().finally(() => adminMemberPhotoLoadRequests.delete(key));
+      adminMemberPhotoLoadRequests.set(key, request);
+      return request;
+    }
+    function renderAdminMemberPhotoPreview(imageDataUrl) {
+      const image = document.getElementById("admin-member-photo-preview");
+      const empty = document.getElementById("admin-member-photo-preview-empty");
+      if (!image || !empty) return;
+      if (isValidAdminMemberPhotoData(imageDataUrl)) {
+        image.src = imageDataUrl;
+        image.classList.remove("hidden");
+        empty.classList.add("hidden");
+      } else {
+        image.removeAttribute("src");
+        image.classList.add("hidden");
+        empty.classList.remove("hidden");
+      }
+    }
+    function setAdminMemberPhotoMembers(group, preferredMember = "") {
+      const memberSelect = document.getElementById("admin-member-photo-member");
+      if (!memberSelect) return "";
+      const members = getAdminGroupMemberList(group).filter(Boolean);
+      memberSelect.innerHTML = members.length
+        ? members.map((member) => `<option value="${escapeHtml(member)}">${escapeHtml(member)}</option>`).join("")
+        : '<option value="">このグループのメンバーがありません</option>';
+      const selected = members.includes(preferredMember) ? preferredMember : (members[0] || "");
+      memberSelect.value = selected;
+      const searchNames = document.getElementById("admin-member-photo-search-names");
+      if (searchNames) searchNames.value = selected;
+      return selected;
+    }
+    async function loadSelectedAdminMemberPhoto() {
+      const group = document.getElementById("admin-member-photo-group")?.value || "";
+      const member = document.getElementById("admin-member-photo-member")?.value || "";
+      const status = document.getElementById("admin-member-photo-status");
+      const generation = ++adminMemberPhotoSelectionGeneration;
+      pendingAdminMemberPhoto = "";
+      activeAdminMemberPhotoKey = adminMemberPhotoKey(group, member);
+      renderAdminMemberPhotoPreview("");
+      if (!group || !member) {
+        if (status) status.textContent = "グループとメンバーを選択してください。";
+        return;
+      }
+      if (status) status.textContent = "保存済み写真を確認中...";
+      const result = await loadAdminMemberPhoto(group, member);
+      if (generation !== adminMemberPhotoSelectionGeneration) return;
+      renderAdminMemberPhotoPreview(result.imageDataUrl);
+      if (status) {
+        status.textContent = result.error
+          ? `写真を読み込めませんでした: ${result.error.code || result.error.message || "不明なエラー"}`
+          : result.imageDataUrl ? "現在の写真を読み込みました。変更後は「写真を保存」を押してください。" : "保存済み写真はありません。";
+      }
+    }
+    window.renderAdminMemberPhotoSettings = async function() {
+      if (!isAdmin()) return;
+      const groupSelect = document.getElementById("admin-member-photo-group");
+      if (!groupSelect) return;
+      const groups = registeredKpopGroups();
+      const currentGroup = groupSelect.value;
+      groupSelect.innerHTML = groups.map((group) => `<option value="${escapeHtml(group)}">${escapeHtml(group)}</option>`).join("");
+      groupSelect.value = groups.includes(currentGroup)
+        ? currentGroup
+        : groups.includes(getAdminActiveGroup()) ? getAdminActiveGroup() : groups[0];
+      setAdminMemberPhotoMembers(groupSelect.value, document.getElementById("admin-member-photo-member")?.value || "");
+      await loadSelectedAdminMemberPhoto();
+    };
+    window.adminMemberPhotoGroupChanged = function(group) {
+      setAdminMemberPhotoMembers(group);
+      adminMemberPhotoSearchGeneration++;
+      adminMemberPhotoCandidates = [];
+      const candidates = document.getElementById("admin-member-photo-candidates");
+      if (candidates) candidates.replaceChildren();
+      void loadSelectedAdminMemberPhoto();
+    };
+    window.adminMemberPhotoMemberChanged = function() {
+      const member = document.getElementById("admin-member-photo-member")?.value || "";
+      const names = document.getElementById("admin-member-photo-search-names");
+      if (names) names.value = member;
+      adminMemberPhotoSearchGeneration++;
+      adminMemberPhotoCandidates = [];
+      const candidates = document.getElementById("admin-member-photo-candidates");
+      if (candidates) candidates.replaceChildren();
+      void loadSelectedAdminMemberPhoto();
+    };
+    async function resizeAdminMemberPhoto(source, isObjectUrl = false) {
+      const image = new Image();
+      if (!isObjectUrl) image.crossOrigin = "anonymous";
+      await new Promise((resolve, reject) => {
+        image.onload = resolve;
+        image.onerror = () => reject(new Error("画像の取得に失敗しました。別の候補か端末の写真をお試しください。"));
+        image.src = source;
+      });
+      if (!image.naturalWidth || !image.naturalHeight) throw new Error("画像のサイズを読み取れませんでした");
+      const canvas = document.createElement("canvas");
+      canvas.width = 200;
+      canvas.height = 200;
+      const context = canvas.getContext("2d");
+      if (!context) throw new Error("画像を処理できませんでした");
+      const scale = Math.max(200 / image.naturalWidth, 200 / image.naturalHeight);
+      const cropWidth = 200 / scale;
+      const cropHeight = 200 / scale;
+      context.drawImage(
+        image,
+        (image.naturalWidth - cropWidth) / 2,
+        (image.naturalHeight - cropHeight) / 2,
+        cropWidth,
+        cropHeight,
+        0,
+        0,
+        200,
+        200
+      );
+      let output = canvas.toDataURL("image/webp", 0.84);
+      if (!output.startsWith("data:image/webp;base64,")) output = canvas.toDataURL("image/jpeg", 0.84);
+      if (!isValidAdminMemberPhotoData(output)) throw new Error("画像を軽量化できませんでした");
+      return output;
+    }
+    async function stageAdminMemberPhoto(source, isObjectUrl = false) {
+      const status = document.getElementById("admin-member-photo-status");
+      const generation = adminMemberPhotoSelectionGeneration;
+      if (status) status.textContent = "写真を200×200pxに整形中...";
+      try {
+        const imageDataUrl = await resizeAdminMemberPhoto(source, isObjectUrl);
+        if (generation !== adminMemberPhotoSelectionGeneration) return;
+        pendingAdminMemberPhoto = imageDataUrl;
+        renderAdminMemberPhotoPreview(imageDataUrl);
+        if (status) status.textContent = "プレビューを確認して「写真を保存」を押してください。";
+      } catch (error) {
+        console.error("Member photo processing failed:", error);
+        if (generation === adminMemberPhotoSelectionGeneration && status) {
+          status.textContent = `写真を設定できませんでした: ${error.message || "不明なエラー"}`;
+        }
+      }
+    }
+    window.stageAdminMemberPhotoFile = function(input) {
+      if (!isAdmin()) return;
+      const file = input?.files?.[0];
+      if (!file) return;
+      if (!file.type.startsWith("image/") || file.size > 10 * 1024 * 1024) {
+        input.value = "";
+        const status = document.getElementById("admin-member-photo-status");
+        if (status) status.textContent = "10MB以下の画像ファイルを選択してください。";
+        return;
+      }
+      const objectUrl = URL.createObjectURL(file);
+      void stageAdminMemberPhoto(objectUrl, true).finally(() => URL.revokeObjectURL(objectUrl));
+    };
+    window.stageAdminMemberPhotoUrl = function() {
+      if (!isAdmin()) return;
+      const value = document.getElementById("admin-member-photo-url")?.value.trim() || "";
+      try {
+        const url = new URL(value);
+        if (url.protocol !== "https:") throw new Error("HTTPSの画像URLを入力してください。");
+        void stageAdminMemberPhoto(url.href);
+      } catch (error) {
+        const status = document.getElementById("admin-member-photo-status");
+        if (status) status.textContent = error.message || "画像URLの形式を確認してください。";
+      }
+    };
+    async function fetchMemberPhotoCandidates(name, group) {
+      const term = `${name} ${group}`.trim();
+      const params = new URLSearchParams({
+        action: "query",
+        generator: "search",
+        gsrsearch: term,
+        gsrlimit: "4",
+        prop: "pageimages",
+        pithumbsize: "400",
+        format: "json",
+        origin: "*"
+      });
+      const wikipediaUrl = `https://en.wikipedia.org/w/api.php?${params}`;
+      const commonsParams = new URLSearchParams(params);
+      commonsParams.set("gsrnamespace", "6");
+      commonsParams.set("prop", "imageinfo");
+      commonsParams.set("iiprop", "url");
+      commonsParams.set("iiurlwidth", "400");
+      const [wikipediaResult, commonsResult, itunesResult] = await Promise.allSettled([
+        fetch(wikipediaUrl).then(async (response) => {
+          if (!response.ok) throw new Error(`Wikipedia ${response.status}`);
+          return response.json();
+        }),
+        fetch(`https://commons.wikimedia.org/w/api.php?${commonsParams}`).then(async (response) => {
+          if (!response.ok) throw new Error(`Wikimedia ${response.status}`);
+          return response.json();
+        }),
+        fetch(`https://itunes.apple.com/search?term=${encodeURIComponent(term)}&entity=album&limit=4`).then(async (response) => {
+          if (!response.ok) throw new Error(`iTunes ${response.status}`);
+          return response.json();
+        })
+      ]);
+      const results = [];
+      const pages = wikipediaResult.status === "fulfilled"
+        ? Object.values(wikipediaResult.value?.query?.pages || {}).sort((a, b) => Number(a.index || 0) - Number(b.index || 0))
+        : [];
+      pages.forEach((page) => {
+        const url = page.thumbnail?.source;
+        if (typeof url === "string" && url.startsWith("https://")) {
+          results.push({ url, title: page.title || name, source: "Wikipedia", href: `https://en.wikipedia.org/?curid=${encodeURIComponent(page.pageid || "")}` });
+        }
+      });
+      const commonsPages = commonsResult.status === "fulfilled"
+        ? Object.values(commonsResult.value?.query?.pages || {}).sort((a, b) => Number(a.index || 0) - Number(b.index || 0))
+        : [];
+      commonsPages.forEach((page) => {
+        const info = page.imageinfo?.[0] || {};
+        const url = page.thumbnail?.source || info.thumburl || info.url;
+        if (typeof url === "string" && url.startsWith("https://")) {
+          results.push({ url, title: page.title || name, source: "Wikimedia Commons", href: `https://commons.wikimedia.org/wiki/${encodeURIComponent(page.title || "")}` });
+        }
+      });
+      if (itunesResult.status === "fulfilled") {
+        (itunesResult.value?.results || []).slice(0, 4).forEach((album) => {
+          const url = String(album.artworkUrl100 || "").replace(/\/100x100bb(?=\.)/i, "/400x400bb");
+          if (url.startsWith("https://")) {
+            results.push({ url, title: album.collectionName || album.artistName || name, source: "iTunes", href: album.collectionViewUrl || url });
+          }
+        });
+      }
+      return results;
+    }
+    window.searchAdminMemberPhotoCandidates = async function() {
+      if (!isAdmin()) return;
+      const group = document.getElementById("admin-member-photo-group")?.value || "";
+      const member = document.getElementById("admin-member-photo-member")?.value || "";
+      const namesInput = document.getElementById("admin-member-photo-search-names");
+      const status = document.getElementById("admin-member-photo-search-status");
+      const list = document.getElementById("admin-member-photo-candidates");
+      if (!group || !member || !namesInput || !list) {
+        if (status) status.textContent = "グループとメンバーを選択してください。";
+        return;
+      }
+      const names = [...new Set(namesInput.value.split(/[,，;；\n]+/).map((value) => value.trim()).filter(Boolean))].slice(0, 3);
+      if (!names.length) names.push(member);
+      const generation = ++adminMemberPhotoSearchGeneration;
+      adminMemberPhotoCandidates = [];
+      list.replaceChildren();
+      if (status) status.textContent = "Wikipedia・Wikimedia・iTunesを検索中...";
+      for (const name of names) {
+        try {
+          const results = await fetchMemberPhotoCandidates(name, group);
+          if (generation !== adminMemberPhotoSearchGeneration) return;
+          results.forEach((candidate) => {
+            if (adminMemberPhotoCandidates.length >= 6 || adminMemberPhotoCandidates.some((item) => item.url === candidate.url)) return;
+            adminMemberPhotoCandidates.push(candidate);
+          });
+          if (adminMemberPhotoCandidates.length >= 6) break;
+        } catch (error) {
+          console.warn("Member photo candidate source failed:", error);
+        }
+      }
+      if (generation !== adminMemberPhotoSearchGeneration) return;
+      if (!adminMemberPhotoCandidates.length) {
+        if (status) status.textContent = "候補が見つかりませんでした。写真を選択から登録してください";
+        return;
+      }
+      list.innerHTML = adminMemberPhotoCandidates.map((candidate, index) => `
+        <button type="button" onclick="window.selectAdminMemberPhotoCandidate(${index})" class="overflow-hidden rounded-xl border border-gray-200 bg-white text-left shadow-sm">
+          <img src="${escapeHtml(candidate.url)}" alt="" loading="lazy" class="h-28 w-full object-cover" onerror="this.classList.add('opacity-30')">
+          <span class="block truncate px-2 pt-1.5 text-[10px] font-bold text-gray-800">${escapeHtml(candidate.title)}</span>
+          <span class="block px-2 pb-1.5 text-[9px] text-gray-500">${escapeHtml(candidate.source)}</span>
+        </button>
+      `).join("");
+      if (status) status.textContent = `${adminMemberPhotoCandidates.length}件の候補が見つかりました。使う写真を選択してください。`;
+    };
+    window.selectAdminMemberPhotoCandidate = function(index) {
+      if (!isAdmin()) return;
+      const candidate = adminMemberPhotoCandidates[Number(index)];
+      if (candidate?.url) void stageAdminMemberPhoto(candidate.url);
+    };
+    window.saveAdminMemberPhoto = async function() {
+      if (!isAdmin()) return;
+      const group = document.getElementById("admin-member-photo-group")?.value || "";
+      const member = document.getElementById("admin-member-photo-member")?.value || "";
+      const status = document.getElementById("admin-member-photo-status");
+      const button = document.getElementById("admin-member-photo-save");
+      if (!group || !member || !pendingAdminMemberPhoto) {
+        if (status) status.textContent = "保存する写真を選択してください。";
+        return;
+      }
+      if (button) button.disabled = true;
+      try {
+        const photo = pendingAdminMemberPhoto;
+        const key = adminMemberPhotoKey(group, member);
+        const generation = adminMemberPhotoSelectionGeneration;
+        await setDoc(doc(db, "settings", adminMemberPhotoDocId(group, member)), {
+          group,
+          member,
+          imageDataUrl: photo,
+          updatedAt: serverTimestamp()
+        });
+        cacheAdminMemberPhoto(key, photo);
+        if (generation === adminMemberPhotoSelectionGeneration) {
+          pendingAdminMemberPhoto = "";
+          const fileInput = document.getElementById("admin-member-photo-file");
+          if (fileInput) fileInput.value = "";
+          if (status) status.textContent = "メンバー写真を保存しました。";
+        }
+      } catch (error) {
+        console.error("Member photo save failed:", error);
+        if (status) status.textContent = `保存に失敗しました: ${error.code || error.message || "不明なエラー"}`;
+      } finally {
+        if (button) button.disabled = false;
+      }
+    };
+    window.resetAdminMemberPhoto = async function() {
+      if (!isAdmin()) return;
+      const group = document.getElementById("admin-member-photo-group")?.value || "";
+      const member = document.getElementById("admin-member-photo-member")?.value || "";
+      const status = document.getElementById("admin-member-photo-status");
+      if (!group || !member) return;
+      try {
+        const generation = adminMemberPhotoSelectionGeneration;
+        await deleteDoc(doc(db, "settings", adminMemberPhotoDocId(group, member)));
+        cacheAdminMemberPhoto(adminMemberPhotoKey(group, member), "");
+        if (generation === adminMemberPhotoSelectionGeneration) {
+          pendingAdminMemberPhoto = "";
+          const fileInput = document.getElementById("admin-member-photo-file");
+          if (fileInput) fileInput.value = "";
+          renderAdminMemberPhotoPreview("");
+          if (status) status.textContent = "メンバー写真を削除しました。";
+        }
+      } catch (error) {
+        console.error("Member photo reset failed:", error);
+        if (status) status.textContent = `削除に失敗しました: ${error.code || error.message || "不明なエラー"}`;
+      }
+    };
     function groupCardThemeCss(theme) {
       if (theme?.type === "solid" && theme.color) return theme.color;
       if (theme?.type === "gradient" && theme.color && theme.color2) {
@@ -3867,7 +4261,7 @@ window.triggerHeartPop = function(button) {
     window.switchAdminTab = function(tab) {
       adminTab = tab;
       adminSearchQuery = "";
-      const tabs = ["reports", "inquiries", "support", "users", "posts", "trades", "stats", "likes", "broadcast", "cards", "logs", "autogo", "rewards", "group-themes"];
+      const tabs = ["reports", "inquiries", "support", "users", "posts", "trades", "stats", "likes", "broadcast", "cards", "logs", "autogo", "rewards", "group-themes", "member-photos"];
       tabs.forEach((k) => {
         const el = document.getElementById("admin-tab-" + k);
         if (el) {
@@ -3884,10 +4278,12 @@ window.triggerHeartPop = function(button) {
       const controls = document.getElementById("admin-controls");
       const rewardsPanel = document.getElementById("admin-rewards-panel");
       const groupThemesPanel = document.getElementById("admin-group-card-themes-panel");
+      const memberPhotosPanel = document.getElementById("admin-member-photos-panel");
       const adminContent = document.getElementById("admin-content");
       rewardsPanel.classList.toggle("hidden", tab !== "rewards");
       groupThemesPanel?.classList.toggle("hidden", tab !== "group-themes");
-      adminContent.classList.toggle("hidden", tab === "rewards" || tab === "group-themes");
+      memberPhotosPanel?.classList.toggle("hidden", tab !== "member-photos");
+      adminContent.classList.toggle("hidden", tab === "rewards" || tab === "group-themes" || tab === "member-photos");
       if (tab === "users" || tab === "posts" || tab === "trades") {
         controls.innerHTML = `<input type="text" placeholder="名前, UID, またはキーワードで検索..." oninput="adminSearch(this.value)" class="liquid-glass-input w-full rounded-xl p-2.5 text-xs text-gray-800">`;
         controls.classList.remove("hidden");
@@ -3906,6 +4302,10 @@ window.triggerHeartPop = function(button) {
       }
       if (tab === "group-themes") {
         window.renderAdminGroupCardThemes();
+        return;
+      }
+      if (tab === "member-photos") {
+        void window.renderAdminMemberPhotoSettings?.();
         return;
       }
       loadAdminData();
