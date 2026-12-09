@@ -95,26 +95,37 @@
     return "#1D9BF0";
   }
 
+  function isOfficialUid(uid) {
+    return !!uid && typeof window.__isOfficialXBadgeUid === "function" && window.__isOfficialXBadgeUid(uid);
+  }
+
   function renderBadge(user) {
     if (!user) return "";
     const uid = String(user.uid || user.userId || "");
+    const isOfficial = user.isOfficial === true || isOfficialUid(uid);
     let source = user;
     if (source.xVerified !== true && uid && badgeCache.has(uid)) source = badgeCache.get(uid) || user;
     if ((!source || source.xVerified !== true) && uid && !badgeCache.has(uid)) loadPublicBadge(uid).then(() => paintBadges());
-    if (!source || source.xVerified !== true) return "";
-    const tier = source.xBadgeTier || tierForCount(Number(source.xFollowersCount) || 0);
-    if (!tier) return "";
-    const handle = String(source.xUsername || "").replace(/^@/, "");
-    if (!HANDLE_RE.test(handle)) return "";
-    const label = "@" + handle + " · " + tierLabel(tier);
-    const signature = tier + "|" + handle;
-    const gradientId = "x-badge-grad-" + (badgeSerial += 1);
-    const gradient = tier === "gold"
-      ? `<linearGradient id="${gradientId}" x1="0" y1="0" x2="1" y2="1"><stop offset="0" stop-color="#E5B80B"/><stop offset="1" stop-color="#FACC15"/></linearGradient>`
-      : tier === "silver"
-        ? `<linearGradient id="${gradientId}" x1="0" y1="0" x2="1" y2="1"><stop offset="0" stop-color="#94A3B8"/><stop offset="1" stop-color="#E2E8F0"/></linearGradient>`
-        : "";
-    return `<span class="x-badge" data-x-badge data-x-signature="${escapeHtml(signature)}" tabindex="0" role="img" aria-label="${escapeHtml(label)}" title="${escapeHtml(label)}"><svg viewBox="0 0 24 24" width="16" height="16" aria-hidden="true"><defs>${gradient}</defs><path fill="${badgeFill(tier, gradientId)}" d="${scallopPath()}"></path><path fill="#fff" d="M7.15 12.15l2.55 2.55 6.15-6.7 1.15 1.05-7.3 7.95-3.7-3.7z"></path></svg><span class="x-badge-tip">${escapeHtml(label)}</span></span>`;
+    const officialBadge = isOfficial
+      ? `<span class="x-official-badge" role="img" aria-label="OFFICIAL（運営公式）" title="OFFICIAL（運営公式）"><span>OFFICIAL</span><span class="x-official-badge-ja">運営公式</span></span>`
+      : "";
+    let verifiedBadge = "";
+    if (source && source.xVerified === true) {
+      const tier = source.xBadgeTier || tierForCount(Number(source.xFollowersCount) || 0);
+      const handle = String(source.xUsername || "").replace(/^@/, "");
+      if (tier && HANDLE_RE.test(handle)) {
+        const label = "@" + handle + " · " + tierLabel(tier);
+        const signature = tier + "|" + handle;
+        const gradientId = "x-badge-grad-" + (badgeSerial += 1);
+        const gradient = tier === "gold"
+          ? `<linearGradient id="${gradientId}" x1="0" y1="0" x2="1" y2="1"><stop offset="0" stop-color="#E5B80B"/><stop offset="1" stop-color="#FACC15"/></linearGradient>`
+          : tier === "silver"
+            ? `<linearGradient id="${gradientId}" x1="0" y1="0" x2="1" y2="1"><stop offset="0" stop-color="#94A3B8"/><stop offset="1" stop-color="#E2E8F0"/></linearGradient>`
+            : "";
+        verifiedBadge = `<span class="x-badge" data-x-badge data-x-signature="${escapeHtml(signature)}" tabindex="0" role="img" aria-label="${escapeHtml(label)}" title="${escapeHtml(label)}"><svg viewBox="0 0 24 24" width="16" height="16" aria-hidden="true"><defs>${gradient}</defs><path fill="${badgeFill(tier, gradientId)}" d="${scallopPath()}"></path><path fill="#fff" d="M7.15 12.15l2.55 2.55 6.15-6.7 1.15 1.05-7.3 7.95-3.7-3.7z"></path></svg><span class="x-badge-tip">${escapeHtml(label)}</span></span>`;
+      }
+    }
+    return officialBadge + verifiedBadge;
   }
 
   function injectStyle() {
@@ -129,6 +140,8 @@
       .x-import-row button,.x-verify-row button,.x-verify-actions button{border:0;border-radius:999px;padding:8px 12px;font-size:12px;font-weight:800;background:#111;color:#fff}
       .x-import-status,.x-verify-status,.x-verify-code{font-size:11px;line-height:1.45;color:#4b5563}
       .x-verify-code{font-weight:800;color:#111;letter-spacing:.04em}
+      .x-official-badge{display:inline-flex;align-items:center;gap:3px;margin-left:4px;padding:3px 7px;border-radius:999px;background:#111827;color:#facc15;font-size:9px;font-weight:900;letter-spacing:.04em;line-height:1;vertical-align:middle;white-space:nowrap}
+      .x-official-badge-ja{color:#fff;font-size:8px}
       .x-badge{position:relative;display:inline-flex;align-items:center;margin-left:4px;vertical-align:middle;line-height:0}
       .x-badge-tip{display:none;position:absolute;left:50%;top:calc(100% + 6px);transform:translateX(-50%);z-index:40;white-space:nowrap;background:#111;color:#fff;font-size:11px;font-weight:700;line-height:1.3;padding:6px 8px;border-radius:8px}
       .x-badge:hover .x-badge-tip,.x-badge:focus .x-badge-tip,.x-badge:focus-within .x-badge-tip{display:block}
@@ -480,16 +493,18 @@
     return task;
   }
 
-  function putBadge(el, user, overlay) {
+  function putBadge(el, user, overlay, uidOverride) {
     if (!el) return;
     const existing = el.querySelector(":scope > .x-badge-anchor, :scope > .x-badge");
-    const signature = user && user.xVerified ? String(user.xBadgeTier || "") + "|" + String(user.xUsername || "") : "";
+    const uid = String(uidOverride || (user && (user.uid || user.userId)) || "");
+    const isOfficial = !!(user && user.isOfficial === true) || isOfficialUid(uid);
+    const signature = (isOfficial ? "official|" : "") + (user && user.xVerified ? String(user.xBadgeTier || "") + "|" + String(user.xUsername || "") : "");
     if (!signature) {
       if (existing) existing.remove();
       return;
     }
     if (existing && existing.getAttribute("data-x-signature") === signature) return;
-    const html = renderBadge(user);
+    const html = renderBadge(Object.assign({}, user || {}, { uid: uid, isOfficial: isOfficial }));
     if (!html) return;
     const anchor = existing || document.createElement("span");
     anchor.className = "x-badge-anchor";
@@ -506,12 +521,25 @@
     if (!el || !uid) return;
     const known = userFromCache(uid);
     if (known !== undefined) {
-      putBadge(el, known, overlay);
+      putBadge(el, known, overlay, uid);
       return;
     }
+    const isOfficial = isOfficialUid(uid);
+    if (isOfficial) putBadge(el, { uid: uid, isOfficial: true }, overlay, uid);
     loadPublicBadge(uid).then((user) => {
-      if (user) putBadge(el, user, overlay);
+      if (user || isOfficial) putBadge(el, user || { uid: uid, isOfficial: true }, overlay, uid);
     });
+  }
+
+  function showGroupJoinVerificationNotice() {
+    toast("共同購入の募集作成にはXアカウント認証（フォロワー200人以上）が必要です", "info");
+    if (typeof window.switchTab === "function") window.switchTab("mypage");
+    else document.getElementById("nav-mypage")?.click();
+    window.setTimeout(() => {
+      const box = document.getElementById("x-verify-box");
+      if (box) box.scrollIntoView({ behavior: "smooth", block: "center" });
+      document.getElementById("x-verify-url")?.focus({ preventScroll: true });
+    }, 120);
   }
 
   function detailUid() {
@@ -569,6 +597,7 @@
 
   window.XIntegration = {
     mount: mount,
-    renderBadge: renderBadge
+    renderBadge: renderBadge,
+    showGroupJoinVerificationNotice: showGroupJoinVerificationNotice
   };
 })();

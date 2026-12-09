@@ -188,6 +188,7 @@ getRedirectResult(auth)
     const ADMIN_UIDS = ["Ay6VCS8HTgM3RqjDYZ0wKdHrSKz1", "GvVhAmT56GZjsWrl1YRaStB81im1"];
     function isAdmin() { return currentUser && ADMIN_UIDS.includes(currentUser.uid); }
     window.__isAutoGoAdmin = isAdmin;
+    window.__isOfficialXBadgeUid = function(uid) { return typeof ADMIN_UIDS !== "undefined" && ADMIN_UIDS.includes(String(uid || "")); };
     window.isAdmin = isAdmin;
 
     const MEMBERS = ["すべて", "ウォニ (Wonhee)", "ミンジュ (Minju)", "イロハ (Iroha)", "モカ (Moka)", "ユナ (Yuna)"];
@@ -8127,8 +8128,23 @@ window.login = function() { if (typeof window.loginWithGoogle === "function") re
     };
 
     window.onGroupBundleChange = function() { document.getElementById("group-bundle-note-box").classList.toggle("hidden", document.getElementById("group-bundle").value === "ng"); };
+    function requireGroupJoinVerification() {
+      if (userData?.xVerified === true || (typeof ADMIN_UIDS !== "undefined" && currentUser && ADMIN_UIDS.includes(currentUser.uid))) return true;
+      if (typeof window.XIntegration?.showGroupJoinVerificationNotice === "function") {
+        window.XIntegration.showGroupJoinVerificationNotice();
+      } else {
+        showToast("共同購入の募集作成にはXアカウント認証（フォロワー200人以上）が必要です", "info");
+        if (typeof window.switchTab === "function") window.switchTab("mypage");
+        window.setTimeout(() => {
+          const box = document.getElementById("x-verify-box");
+          if (box) box.scrollIntoView({ behavior: "smooth", block: "center" });
+        }, 120);
+      }
+      return false;
+    }
     window.openGroupPostModal = async function() {
       if (!currentUser) return /* alert hidden */ console.log("ログインが必要です。");
+      if (!requireGroupJoinVerification()) return;
       if (!(await checkDeviceLock())) return;
       document.getElementById("group-give").value = ""; document.getElementById("group-price").value = ""; document.getElementById("group-target").value = ""; document.getElementById("group-deadline").value = ""; document.getElementById("group-bundle").value = "ok"; document.getElementById("group-bundle-note").value = ""; document.getElementById("group-desc").value = "";
       syncListingPostPhotos([]); renderPostPhotoPreview(); onGroupBundleChange();
@@ -8139,7 +8155,7 @@ window.login = function() { if (typeof window.loginWithGoogle === "function") re
     };
     window.closeGroupPostModal = function() { document.getElementById("group-post-modal").classList.add("hidden"); };
     window.submitGroupPost = async function() {
-      if (submittingGroup || processingPhotos || !(await checkDeviceLock())) return;
+      if (submittingGroup || processingPhotos || !requireGroupJoinVerification() || !(await checkDeviceLock())) return;
       const member = document.getElementById("group-member").value, kpopGroup = window.normalizeKpopGroup?.(document.getElementById("group-kpop-group")?.value) || "ILLIT", give = document.getElementById("group-give").value.trim(), price = Number(document.getElementById("group-price").value), target = Number(document.getElementById("group-target").value), bundle = document.getElementById("group-bundle").value, bundleNote = document.getElementById("group-bundle-note").value.trim().slice(0, 100), ship = document.getElementById("group-shipping").value, dl = document.getElementById("group-deadline").value, desc = document.getElementById("group-desc").value.trim().slice(0, 200);
       if (!give || !price || price <= 0 || !Number.isInteger(target) || target < 1 || target > 100) return /* alert hidden */ console.log("正しく入力してください。");
       if (!dl) return /* alert hidden */ console.log("募集締切を設定してください。");
