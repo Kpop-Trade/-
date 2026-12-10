@@ -5052,89 +5052,109 @@ textarea::placeholder {
   color: #fff !important;
 }
 
-#mycards-stage-cards .binder-ranking-disclosure {
-  display: grid;
-  gap: 8px;
+#mycards-ranking-modal {
+  position: fixed !important;
+  inset: 0 !important;
+  z-index: 12000 !important;
+  align-items: flex-end;
+  justify-content: center;
+  padding: 12px;
+  background: #09090b !important;
+  color: #f4f4f6 !important;
 }
 
-#mycards-stage-cards .binder-ranking-disclosure > summary {
+#mycards-ranking-modal.hidden {
+  display: none !important;
+}
+
+#mycards-ranking-modal:not(.hidden) {
+  display: flex !important;
+}
+
+#mycards-ranking-modal .mycards-ranking-modal__panel {
+  width: min(100%, 680px);
+  max-height: 100%;
+  overflow: auto;
+  padding: 12px;
+  border: 1px solid #262830;
+  border-radius: 18px 18px 12px 12px;
+  background: #09090b;
+  color: #f4f4f6;
+}
+
+#mycards-ranking-modal .mycards-ranking-modal__header {
   display: flex;
   align-items: center;
-  justify-content: space-between;
-  min-height: 38px;
-  padding: 8px 12px;
+  gap: 12px;
+  padding: 4px 2px 14px;
+}
+
+#mycards-ranking-modal .mycards-ranking-modal__header button,
+#mycards-ranking-modal .mycards-ranking-card button:not([data-ranking-group]) {
   border: 1px solid #262830 !important;
-  border-radius: 12px;
-  background: #16171b !important;
+  border-radius: 9999px;
+  background: #202228 !important;
   color: #f4f4f6 !important;
-  cursor: pointer;
   font-size: 12px;
   font-weight: 700;
-  list-style: none;
+  padding: 7px 12px;
 }
 
-#mycards-stage-cards .binder-ranking-disclosure > summary::-webkit-details-marker {
-  display: none;
+#mycards-ranking-modal .mycards-ranking-modal__header h2,
+#mycards-ranking-modal .mycards-ranking-card h3 {
+  color: #f4f4f6 !important;
 }
 
-#mycards-stage-cards .binder-ranking-chevron {
-  color: #9ca3af !important;
-  transition: transform 160ms ease;
-}
-
-#mycards-stage-cards .binder-ranking-disclosure[open] .binder-ranking-chevron {
-  transform: rotate(180deg);
-}
-
-#mycards-stage-cards .mycards-ranking-card,
-#mycards-share-panel .mycards-ranking-card {
+#mycards-ranking-modal .mycards-ranking-card {
   border: 1px solid #262830 !important;
   border-radius: 14px !important;
   background: #16171b !important;
   color: #f4f4f6 !important;
+  margin-bottom: 10px;
+  padding: 12px;
 }
 
-#mycards-stage-cards .mycards-ranking-card h3,
-#mycards-share-panel .mycards-ranking-card h3 {
-  color: #f4f4f6 !important;
-}
-
-#mycards-stage-cards .mycards-ranking-card p,
-#mycards-share-panel .mycards-ranking-card p,
-#mycards-stage-cards .mycards-ranking-list,
-#mycards-share-panel .mycards-ranking-list {
+#mycards-ranking-modal .mycards-ranking-card p,
+#mycards-ranking-modal .mycards-ranking-list {
   color: #9ca3af !important;
 }
 
-#mycards-stage-cards .mycards-ranking-list li,
-#mycards-share-panel .mycards-ranking-list li {
+#mycards-ranking-modal .mycards-ranking-list li {
   border-color: #262830 !important;
   background: #202228 !important;
   color: #f4f4f6 !important;
 }
 
-#mycards-stage-cards .mycards-ranking-list li.bg-pink-50,
-#mycards-share-panel .mycards-ranking-list li.bg-pink-50 {
+#mycards-ranking-modal .mycards-ranking-list li.bg-pink-50 {
   border-color: #9d174d !important;
   background: #30202a !important;
 }
 
-#mycards-stage-cards .mycards-ranking-list li button,
-#mycards-stage-cards .mycards-ranking-list li button span,
-#mycards-share-panel .mycards-ranking-list li button,
-#mycards-share-panel .mycards-ranking-list li button span {
+#mycards-ranking-modal .mycards-ranking-list li button,
+#mycards-ranking-modal .mycards-ranking-list li button span {
   color: #f4f4f6 !important;
 }
 
-#mycards-stage-cards .mycards-ranking-card [data-owned-ranking-tabs] button,
-#mycards-share-panel .mycards-ranking-card [data-owned-ranking-tabs] button {
+#mycards-ranking-modal .mycards-ranking-list li > span {
+  color: #f4f4f6 !important;
+}
+
+#mycards-ranking-modal .mycards-ranking-list li > span span {
+  color: #9ca3af !important;
+}
+
+#mycards-ranking-modal .mycards-ranking-list > div,
+#mycards-ranking-modal .mycards-ranking-list > p {
+  color: #9ca3af !important;
+}
+
+#mycards-ranking-modal [data-owned-ranking-tabs] button {
   border: 1px solid #2e323d !important;
   background: #202228 !important;
   color: #f4f4f6 !important;
 }
 
-#mycards-stage-cards .mycards-ranking-card [data-owned-ranking-tabs] button[aria-selected="true"],
-#mycards-share-panel .mycards-ranking-card [data-owned-ranking-tabs] button[aria-selected="true"] {
+#mycards-ranking-modal [data-owned-ranking-tabs] button[aria-selected="true"] {
   border-color: #ec4899 !important;
   background: #ec4899 !important;
   color: #fff !important;
