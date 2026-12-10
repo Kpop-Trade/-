@@ -4573,3 +4573,431 @@ textarea::placeholder {
     margin-inline: auto;
   }
 }
+
+#detail-modal,
+#detail-modal .detail-sheet,
+#detail-modal .detail-scroll,
+#detail-header,
+#detail-actions {
+  background: #09090b !important;
+  color: #f4f4f6 !important;
+}
+
+#detail-modal,
+#post-type-sheet,
+#post-modal,
+#listing-guide-modal,
+#serial-post-modal,
+#group-post-modal,
+#purchase-payment-link-modal,
+#price-offer-modal,
+#bundle-request-modal,
+#exchange-apply-modal,
+#trades-modal,
+#room-modal {
+  color-scheme: dark;
+}
+
+#detail-modal {
+  z-index: 10000 !important;
+}
+
+#price-offer-modal,
+#bundle-request-modal,
+#exchange-apply-modal,
+#trades-modal {
+  z-index: 10020 !important;
+}
+
+#room-modal {
+  z-index: 10030 !important;
+}
+
+#purchase-payment-link-modal {
+  z-index: 12100 !important;
+}
+
+#detail-modal .detail-scroll {
+  overscroll-behavior-y: contain;
+}
+
+#detail-header {
+  border-bottom: 1px solid #262830 !important;
+}
+
+#detail-header > button,
+#detail-more-btn,
+#detail-like-btn,
+#detail-comment-btn,
+#detail-follow-btn {
+  border-color: #262830 !important;
+  background: #202228 !important;
+  color: #f4f4f6 !important;
+}
+
+#detail-menu,
+#detail-modal .detail-card,
+#detail-modal .detail-note,
+#detail-payment-lock,
+#detail-give-box,
+#detail-want-box,
+#detail-extra,
+#detail-offers,
+#detail-desc-box,
+#detail-seller-btn,
+#detail-price-box,
+#detail-payment-method,
+#detail-modal #detail-member,
+#detail-modal .detail-chip {
+  border: 1px solid #262830 !important;
+  border-radius: 14px;
+  background: #16171b !important;
+  color: #f4f4f6 !important;
+}
+
+#detail-menu button,
+#detail-modal #detail-user,
+#detail-modal #detail-item-title,
+#detail-modal #detail-title,
+#detail-modal #detail-price,
+#detail-modal #detail-price-head,
+#detail-modal #detail-give,
+#detail-modal #detail-want,
+#detail-modal #detail-desc-box,
+#detail-modal #detail-comments,
+#detail-modal #detail-offers,
+#detail-modal #detail-extra,
+#detail-modal #detail-seller-items,
+#detail-modal #detail-more {
+  color: #f4f4f6 !important;
+}
+
+#detail-modal #detail-time,
+#detail-modal #detail-condition-box,
+#detail-modal #detail-price-note,
+#detail-modal #detail-rating,
+#detail-modal #detail-comment-count,
+#detail-modal #detail-like-count {
+  color: #9ca3af !important;
+}
+
+#detail-modal #detail-pricecut-pill-wrap button {
+  border-color: #262830 !important;
+  background: #202228 !important;
+  color: #f4f4f6 !important;
+}
+
+#detail-more-btn span span {
+  background: #9ca3af !important;
+}
+
+#detail-photo-wrap,
+#detail-photos,
+#detail-photos .detail-film,
+#detail-photos .detail-film .shot,
+#detail-photos .detail-film .bundle-frame {
+  background: #09090b !important;
+}
+
+#detail-like-btn svg,
+#detail-comment-btn svg {
+  stroke: #f4f4f6 !important;
+}
+
+#detail-modal .detail-photo-3d-btn {
+  border-color: #262830 !important;
+  background: #202228 !important;
+  color: #f4f4f6 !important;
+  box-shadow: none !important;
+}
+
+#detail-modal #detail-comment-submit {
+  border-color: #ec4899 !important;
+  background: #ec4899 !important;
+  color: #fff !important;
+}
+
+#detail-actions {
+  border-top: 1px solid #262830 !important;
+}
+
+#detail-actions .detail-action-row > div button:not(.detail-bundle-request):not(.bg-white\/80):not(.bg-red-50):not(.bg-teal-50) {
+  border-color: #ec4899 !important;
+  background: #ec4899 !important;
+  color: #fff !important;
+}
+
+#detail-actions .detail-bundle-request,
+#detail-actions button.bg-white\/80,
+#detail-actions button.bg-teal-50 {
+  border-color: #262830 !important;
+  background: #202228 !important;
+  color: #f4f4f6 !important;
+}
+
+#detail-actions button.bg-red-50 {
+  border-color: #7f1d1d !important;
+  background: #3b151b !important;
+  color: #fca5a5 !important;
+}
+
+#post-type-sheet,
+#post-modal,
+#listing-guide-modal,
+#listing-drafts-panel,
+#serial-post-modal,
+#group-post-modal,
+#purchase-payment-link-modal,
+#price-offer-modal,
+#bundle-request-modal,
+#exchange-apply-modal,
+#trades-modal,
+#room-modal {
+  background-color: #09090b !important;
+  color: #f4f4f6 !important;
+}
+
+#post-type-sheet > div,
+#post-modal.post-modal--listing #post-modal-sheet,
+#listing-guide-modal > section,
+#listing-drafts-panel > div,
+#serial-post-modal > .liquid-glass-heavy,
+#group-post-modal > .liquid-glass-heavy,
+#purchase-payment-link-modal > form,
+#price-offer-modal > div,
+#bundle-request-modal > div,
+#exchange-apply-modal > div,
+#trades-modal > div {
+  border: 1px solid #262830 !important;
+  background: #16171b !important;
+  color: #f4f4f6 !important;
+}
+
+#post-type-sheet button,
+#post-modal.post-modal--listing #post-photo-section button,
+#post-modal.post-modal--listing #listing-guide-card button,
+#post-modal.post-modal--listing #listing-description-templates button,
+#post-modal.post-modal--listing #exchange-style-box button,
+#serial-post-modal button:not(#serial-submit-btn),
+#group-post-modal button:not(#group-submit-btn) {
+  border-color: #262830 !important;
+  background: #202228 !important;
+  color: #f4f4f6 !important;
+}
+
+#post-modal.post-modal--listing #post-modal-header,
+#post-modal.post-modal--listing #post-modal-actions,
+#post-modal.post-modal--listing,
+#trades-modal > div > div:first-child {
+  border-color: #262830 !important;
+  background: #09090b !important;
+  color: #f4f4f6 !important;
+}
+
+#post-modal.post-modal--listing #listing-guide-card,
+#post-modal.post-modal--listing #handover-post-toggle,
+#post-modal.post-modal--listing #post-photo-section,
+#post-modal.post-modal--listing #post-guide-figure,
+#post-modal.post-modal--listing #exchange-style-box,
+#post-modal.post-modal--listing #bulk-slot-setup-box,
+#post-modal.post-modal--listing #bundle-box,
+#post-modal.post-modal--listing #similar-cards-suggest,
+#post-modal.post-modal--listing .sell-price-card,
+#post-modal.post-modal--listing .sell-price-rows,
+#post-modal.post-modal--listing .sell-price-row,
+#post-modal.post-modal--listing .listing-template-option,
+#post-modal.post-modal--listing #listing-description-templates {
+  border-color: #262830 !important;
+  background: #16171b !important;
+  color: #f4f4f6 !important;
+}
+
+#post-modal.post-modal--listing #listing-guide-card,
+#post-modal.post-modal--listing #handover-post-toggle,
+#post-modal.post-modal--listing #post-photo-section {
+  border: 1px solid #262830 !important;
+}
+
+#post-modal.post-modal--listing input:not([type="checkbox"]):not([type="radio"]),
+#post-modal.post-modal--listing select,
+#post-modal.post-modal--listing textarea,
+#serial-post-modal input:not([type="checkbox"]):not([type="radio"]),
+#serial-post-modal select,
+#serial-post-modal textarea,
+#group-post-modal input:not([type="checkbox"]):not([type="radio"]),
+#group-post-modal select,
+#group-post-modal textarea,
+#purchase-payment-link-modal input,
+#price-offer-modal input,
+#bundle-request-modal input,
+#bundle-request-modal textarea,
+#exchange-apply-modal input:not([type="file"]),
+#room-modal input:not([type="file"]):not([type="checkbox"]):not([type="radio"]):not([type="hidden"]),
+#room-modal textarea {
+  border-color: #2e323d !important;
+  background-color: #202228 !important;
+  color: #f4f4f6 !important;
+}
+
+#post-modal.post-modal--listing #input-give,
+#post-modal.post-modal--listing #input-want,
+#post-modal.post-modal--listing #input-member,
+#post-modal.post-modal--listing #input-condition,
+#post-modal.post-modal--listing #input-desc,
+#post-modal.post-modal--listing #input-price,
+#post-modal.post-modal--listing #input-shipping,
+#post-modal.post-modal--listing.post-modal--actual-sell #condition-container select {
+  border-color: #2e323d !important;
+  background: #202228 !important;
+  color: #f4f4f6 !important;
+}
+
+#post-modal.post-modal--listing #input-price.sell-price-input {
+  border: 1px solid #2e323d !important;
+  border-radius: 9px !important;
+  background: #202228 !important;
+  color: #f4f4f6 !important;
+}
+
+#post-modal .listing-field-error,
+#post-modal .listing-field-error.liquid-glass-input,
+#post-modal .listing-field-error.sell-price-input {
+  border-color: #ef4444 !important;
+  background: #3b151b !important;
+  color: #f4f4f6 !important;
+}
+
+#post-modal.post-modal--listing #listing-required-banner:not([hidden]),
+#post-modal.post-modal--listing .draft-save-feedback {
+  border-color: #7f1d1d !important;
+  background: #3b151b !important;
+  color: #fecaca !important;
+}
+
+#post-modal.post-modal--listing #post-modal-title,
+#post-modal.post-modal--listing h4,
+#post-modal.post-modal--listing #photo-section-label,
+#post-modal.post-modal--listing #label-give,
+#post-modal.post-modal--listing #label-want,
+#post-modal.post-modal--listing #label-member,
+#post-modal.post-modal--listing #label-condition,
+#post-modal.post-modal--listing #label-desc,
+#post-modal.post-modal--listing #label-price,
+#post-modal.post-modal--listing #label-shipping,
+#post-modal.post-modal--listing .sell-row-label,
+#serial-post-modal label,
+#group-post-modal label,
+#purchase-payment-link-modal h3,
+#price-offer-modal h3,
+#bundle-request-modal h3,
+#exchange-apply-modal h3 {
+  color: #f4f4f6 !important;
+}
+
+#post-modal.post-modal--listing #post-modal-close,
+#post-modal.post-modal--listing #post-secondary-btn,
+#purchase-payment-link-modal button:not(#purchase-payment-link-submit),
+#price-offer-modal button,
+#bundle-request-modal button:not(#bundle-request-submit),
+#exchange-apply-modal button:not(#exchange-apply-submit) {
+  border-color: #262830 !important;
+  background: #202228 !important;
+  color: #f4f4f6 !important;
+}
+
+#post-modal.post-modal--listing #post-submit-btn,
+#serial-submit-btn,
+#group-submit-btn,
+#group-post-modal button[type="submit"],
+#purchase-payment-link-submit,
+#price-offer-modal #price-offer-submit,
+#bundle-request-submit,
+#exchange-apply-submit,
+#room-send {
+  border-color: #ec4899 !important;
+  background: #ec4899 !important;
+  color: #fff !important;
+}
+
+#room-modal,
+#room-modal > .trade-room-page,
+#room-modal .trade-room-header,
+#room-modal .trade-room-content {
+  background: #09090b !important;
+  color: #f4f4f6 !important;
+}
+
+#room-modal .trade-room-status-card,
+#room-modal .trade-room-counterparty,
+#room-modal .trade-room-chat-section,
+#room-modal .trade-room-info-section,
+#room-modal #hq-panel,
+#room-modal #room-address-box,
+#room-modal #room-messages > * {
+  border-color: #262830 !important;
+  background: #16171b !important;
+  color: #f4f4f6 !important;
+}
+
+#room-modal .trade-room-header,
+#room-modal #room-composer {
+  border-color: #262830 !important;
+}
+
+#room-modal .trade-room-back,
+#room-modal #room-photo {
+  border-color: #262830 !important;
+  background: #202228 !important;
+  color: #f4f4f6 !important;
+}
+
+#room-modal .trade-room-chip {
+  border-color: #262830 !important;
+  background: #202228 !important;
+  color: #f4f4f6 !important;
+}
+
+#room-modal .trade-status-step,
+#room-modal .trade-progress-badge {
+  border-color: #262830 !important;
+  background: #202228 !important;
+  color: #9ca3af !important;
+}
+
+#room-modal .trade-status-step.is-complete {
+  border-color: #065f46 !important;
+  background: #102a24 !important;
+  color: #a7f3d0 !important;
+}
+
+#room-modal .trade-status-step.is-current {
+  border-color: #9d174d !important;
+  background: #30202a !important;
+  color: #fbcfe8 !important;
+}
+
+#room-modal .trade-progress-badge b {
+  color: #f4f4f6 !important;
+}
+
+#room-modal .room-message-bubble {
+  border-color: #262830 !important;
+  background: #202228 !important;
+  color: #f4f4f6 !important;
+}
+
+#room-modal .room-message-bubble.bg-blue-100 {
+  background: #30202a !important;
+}
+
+#room-modal .room-message-bubble button {
+  border-color: #262830 !important;
+  background: #16171b !important;
+  color: #f4f4f6 !important;
+}
+
+#room-modal .room-message-bubble a {
+  border-color: #ec4899 !important;
+  background: #ec4899 !important;
+  color: #fff !important;
+}

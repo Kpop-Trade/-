@@ -60,7 +60,7 @@
   <script src="https://cdnjs.cloudflare.com/ajax/libs/jszip/3.10.1/jszip.min.js?v=20261121"></script>
 
   <script src="./js/tailwind-config.js?v=20261206-brand-palette"></script>
-  <link rel="stylesheet" href="./styles.css?v=20261209-binder-full-bleed-black-v1">
+  <link rel="stylesheet" href="./styles.css?v=20261210-listing-dark-theme-v1">
   <link rel="stylesheet" href="./liquid-glass.css?v=20261206-brand-palette">
   <link rel="stylesheet" href="./mycards-binder.css?v=20261208-owned-card-camera-v1">
   <link rel="stylesheet" href="./card-3d-view.css?v=20261208-card-3d-immersive-v1">
@@ -707,7 +707,7 @@
       font-size: 12px !important;
       font-weight: 700 !important;
     }
-    #detail-actions .detail-action-row > div button {
+    #detail-actions .detail-action-row > div button:not(.detail-bundle-request):not(.bg-white\/80):not(.bg-red-50):not(.bg-teal-50) {
       height: 46px !important;
       border-radius: 8px !important;
       padding-top: 0 !important;
@@ -18266,8 +18266,9 @@ function getAiCardVectors() {
     z-index: 9990 !important;
   }
   #detail-modal {
-    z-index: 1300 !important;
-    background-color: rgba(0, 0, 0, 0.18) !important;
+    z-index: 10000 !important;
+    background-color: #09090B !important;
+    color: #F4F4F6 !important;
   }
   body:has(#detail-modal:not(.hidden)) header.kp-market-header {
     display: flex !important;
@@ -18301,13 +18302,14 @@ function getAiCardVectors() {
     flex-shrink: 0 !important;
   }
   body:has(#detail-modal:not(.hidden)) #detail-modal {
-    z-index: 1300 !important;
+    z-index: 10000 !important;
+    background-color: #09090B !important;
   }
   body:has(#detail-modal:not(.hidden)) #detail-header {
     display: flex !important;
     visibility: visible !important;
     min-height: 48px !important;
-    background: #ffffff !important;
+    background: #09090B !important;
   }
   body:has(#detail-modal:not(.hidden)) #detail-header > button,
   body:has(#detail-modal:not(.hidden)) #detail-more-btn {
@@ -18321,8 +18323,8 @@ function getAiCardVectors() {
     justify-content: center !important;
     border: 0 !important;
     border-radius: 50% !important;
-    background: #f3f4f6 !important;
-    color: #222222 !important;
+    background: #202228 !important;
+    color: #F4F4F6 !important;
     box-shadow: none !important;
   }
   /* 詳細の購入ボタンより上にナビが乗るとタップ不能になるため、詳細表示中は隠す */
@@ -18332,7 +18334,7 @@ function getAiCardVectors() {
   }
   #detail-photo-wrap {
     margin-top: 12px !important;
-    background: #ffffff !important;
+    background: #09090B !important;
     border-radius: 12px !important;
     overflow: hidden !important;
   }
@@ -18340,12 +18342,12 @@ function getAiCardVectors() {
     height: 42vh;
     min-height: 240px;
     max-height: 520px;
-    background: #ffffff !important;
+    background: #09090B !important;
   }
   #detail-photos .detail-film,
   #detail-photos .detail-film .shot,
   #detail-photos .detail-film .bundle-frame {
-    background: #ffffff !important;
+    background: #09090B !important;
     border-radius: 12px !important;
     overflow: hidden !important;
   }
@@ -18385,16 +18387,47 @@ function getAiCardVectors() {
     padding: 0 !important;
     border: 0 !important;
     border-radius: 9999px !important;
-    background-color: #efefef !important;
-    color: #262626 !important;
+    background-color: #202228 !important;
+    color: #F4F4F6 !important;
     box-shadow: none !important;
+  }
+  #detail-like-btn svg,
+  #detail-comment-btn svg {
+    stroke: #F4F4F6 !important;
+  }
+  #detail-actions {
+    background: #09090B !important;
+    border-top: 1px solid #262830 !important;
+  }
+  #detail-actions .detail-action-row > div button:not(.detail-bundle-request):not(.bg-white\/80):not(.bg-red-50):not(.bg-teal-50) {
+    background: #EC4899 !important;
+    color: #FFFFFF !important;
+    border-color: #EC4899 !important;
+  }
+  #detail-actions .detail-bundle-request,
+  #detail-actions button.bg-white\/80,
+  #detail-actions button.bg-teal-50 {
+    background: #202228 !important;
+    color: #F4F4F6 !important;
+    border-color: #262830 !important;
+  }
+  #detail-actions button.bg-red-50 {
+    background: #3B151B !important;
+    color: #FCA5A5 !important;
+    border-color: #7F1D1D !important;
+  }
+  #detail-actions p {
+    background: #202228 !important;
+    color: #9CA3AF !important;
+    border-color: #262830 !important;
   }
   #detail-like-count,
   #detail-comment-count {
     margin-left: 8px !important;
   }
   #detail-pricecut-pill-wrap button {
-    background-color: #efefef !important;
+    background-color: #202228 !important;
+    color: #F4F4F6 !important;
   }
   #image-viewer {
     position: fixed !important;
