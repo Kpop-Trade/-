@@ -2506,6 +2506,27 @@ html.kp-ptr-pulling body {
         <div id="mycards-image-search-result" class="hidden"></div>
 
         <div id="mycards-directory-navigation" class="mycards-directory-navigation">
+          <section id="mycards-group-detail" class="mycards-group-detail hidden" aria-label="グループ詳細">
+            <header class="mycards-group-detail-header">
+              <button type="button" class="mycards-group-detail-back" onclick="window.backMyCardsDirectory()" aria-label="グループ一覧へ戻る">‹</button>
+              <div class="mycards-group-detail-title">
+                <h2 id="mycards-group-detail-name"></h2>
+                <p id="mycards-group-detail-subtitle"></p>
+              </div>
+              <button type="button" class="mycards-group-detail-menu" onclick="window.setMyCardsGroupDetailTab('info')" aria-label="グループ情報">···</button>
+            </header>
+            <nav id="mycards-group-detail-tabs" class="mycards-group-detail-tabs" role="tablist" aria-label="グループの情報">
+              <button type="button" role="tab" data-group-detail-tab="members" aria-selected="true" onclick="window.setMyCardsGroupDetailTab('members')">メンバー</button>
+              <button type="button" role="tab" data-group-detail-tab="albums" aria-selected="false" onclick="window.setMyCardsGroupDetailTab('albums')">アルバム</button>
+              <button type="button" role="tab" data-group-detail-tab="events" aria-selected="false" onclick="window.setMyCardsGroupDetailTab('events')">イベント</button>
+              <button type="button" role="tab" data-group-detail-tab="other" aria-selected="false" onclick="window.setMyCardsGroupDetailTab('other')">その他</button>
+              <button type="button" role="tab" data-group-detail-tab="info" aria-selected="false" onclick="window.setMyCardsGroupDetailTab('info')">情報</button>
+            </nav>
+            <section id="mycards-group-admin-memo" class="mycards-group-admin-memo hidden" aria-label="管理者メモ">
+              <div><h3>管理者メモ</h3><p id="mycards-group-admin-memo-text"></p></div>
+              <button id="mycards-group-admin-memo-edit" type="button" class="hidden" onclick="window.editMyCardsGroupMemo()">編集</button>
+            </section>
+          </section>
           <div class="mycards-directory-topline">
             <button type="button" id="mycards-directory-back" class="mycards-directory-back" onclick="window.backMyCardsDirectory()" hidden>← 戻る</button>
             <nav id="mycards-directory-breadcrumb" class="mycards-directory-breadcrumb" aria-label="トレカ一覧の階層"></nav>

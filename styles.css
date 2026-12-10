@@ -3330,6 +3330,281 @@ body.home-tab > footer {
   transform: none !important;
 }
 
+#mycards-directory-navigation {
+  border: 1px solid #262830 !important;
+  border-radius: 16px !important;
+  background: #09090b !important;
+  color: #f4f4f6;
+}
+
+.mycards-group-detail {
+  margin: -14px -14px 0;
+  padding: 8px 14px 0;
+  background: #09090b;
+}
+
+.mycards-group-detail[hidden],
+.mycards-group-detail.hidden {
+  display: none !important;
+}
+
+.mycards-group-detail-header {
+  display: flex;
+  align-items: center;
+  gap: 12px;
+  min-height: 58px;
+}
+
+.mycards-group-detail-back,
+.mycards-group-detail-menu {
+  display: grid;
+  flex: 0 0 38px;
+  width: 38px;
+  height: 38px;
+  place-items: center;
+  border: 1px solid #262830;
+  border-radius: 50%;
+  color: #f4f4f6;
+  background: #16171b;
+  font-size: 25px;
+  line-height: 1;
+}
+
+.mycards-group-detail-menu {
+  font-size: 21px;
+  letter-spacing: 1px;
+}
+
+.mycards-group-detail-title {
+  flex: 1 1 auto;
+  min-width: 0;
+}
+
+.mycards-group-detail-title h2 {
+  overflow: hidden;
+  margin: 0;
+  color: #f4f4f6;
+  font-size: 19px;
+  font-weight: 800;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+.mycards-group-detail-title p {
+  overflow: hidden;
+  margin: 2px 0 0;
+  color: #9ca3af;
+  font-size: 10px;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+.mycards-group-detail-tabs {
+  display: grid;
+  grid-template-columns: repeat(5, minmax(0, 1fr));
+  gap: 2px;
+  margin: 7px -6px 0;
+  overflow-x: auto;
+  border-bottom: 1px solid #262830;
+  scrollbar-width: none;
+}
+
+.mycards-group-detail-tabs::-webkit-scrollbar { display: none; }
+
+.mycards-group-detail-tabs button {
+  position: relative;
+  min-width: 0;
+  padding: 12px 3px 11px;
+  color: #9ca3af;
+  background: transparent;
+  font-size: 11px;
+  font-weight: 700;
+  white-space: nowrap;
+}
+
+.mycards-group-detail-tabs button[aria-selected="true"] {
+  color: #fff;
+}
+
+.mycards-group-detail-tabs button[aria-selected="true"]::after {
+  position: absolute;
+  right: 12%;
+  bottom: -1px;
+  left: 12%;
+  height: 2px;
+  border-radius: 2px 2px 0 0;
+  background: #fff;
+  content: "";
+}
+
+.mycards-group-admin-memo {
+  display: flex;
+  align-items: flex-start;
+  justify-content: space-between;
+  gap: 10px;
+  margin-top: 12px;
+  padding: 12px 14px;
+  border-radius: 10px;
+  color: #111827;
+  background: #eab308;
+}
+
+.mycards-group-admin-memo[hidden],
+.mycards-group-admin-memo.hidden { display: none !important; }
+
+.mycards-group-admin-memo h3 {
+  margin: 0 0 4px;
+  font-size: 11px;
+  font-weight: 800;
+}
+
+.mycards-group-admin-memo p {
+  margin: 0;
+  font-size: 12px;
+  font-weight: 500;
+  white-space: pre-wrap;
+}
+
+.mycards-group-admin-memo button {
+  flex: 0 0 auto;
+  padding: 5px 9px;
+  border: 1px solid rgba(17, 24, 39, .25);
+  border-radius: 9999px;
+  color: #111827;
+  background: rgba(255, 255, 255, .25);
+  font-size: 10px;
+  font-weight: 800;
+}
+
+.mycards-group-admin-memo button.hidden { display: none !important; }
+
+#mycards-directory-grid:not(.is-group-step):not(.hidden) {
+  grid-template-columns: repeat(3, minmax(0, 1fr)) !important;
+  gap: 8px !important;
+  margin-top: 12px;
+}
+
+.mycards-group-member-card {
+  display: flex;
+  min-width: 0;
+  flex-direction: column;
+  overflow: hidden;
+  padding: 0;
+  border: 1px solid #262830;
+  border-radius: 10px;
+  color: #f4f4f6;
+  background: #16171b;
+  text-align: center;
+}
+
+.mycards-group-member-cover {
+  position: relative;
+  display: grid;
+  width: 100%;
+  aspect-ratio: 3 / 4;
+  place-items: center;
+  overflow: hidden;
+  background: linear-gradient(145deg, hsl(var(--member-hue, 260) 28% 22%), #202228);
+}
+
+.mycards-group-member-cover > img,
+.mycards-group-member-placeholder {
+  display: grid;
+  width: 100%;
+  height: 100%;
+  place-items: center;
+  object-fit: cover;
+  color: rgba(255, 255, 255, .8);
+  font-size: 34px;
+  font-weight: 800;
+}
+
+.mycards-group-member-badge {
+  position: absolute;
+  top: 6px;
+  right: 5px;
+  max-width: calc(100% - 10px);
+  overflow: hidden;
+  padding: 3px 7px;
+  border-radius: 9999px;
+  color: #fff;
+  background: #ec4899;
+  font-size: 9px;
+  font-weight: 700;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+.mycards-group-member-copy {
+  display: grid;
+  gap: 4px;
+  padding: 8px 4px 9px;
+}
+
+.mycards-group-member-copy strong {
+  overflow: hidden;
+  color: #f4f4f6;
+  font-size: 13px;
+  font-weight: 800;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+.mycards-group-member-copy small {
+  overflow: hidden;
+  color: #9ca3af;
+  font-size: 9px;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+.mycards-group-detail-empty,
+.mycards-group-info {
+  grid-column: 1 / -1;
+  padding: 16px;
+  border: 1px solid #262830;
+  border-radius: 12px;
+  color: #f4f4f6;
+  background: #16171b;
+}
+
+.mycards-group-detail-empty strong,
+.mycards-group-info h4 {
+  margin: 0;
+  font-size: 13px;
+  font-weight: 800;
+}
+
+.mycards-group-detail-empty p {
+  margin: 6px 0 0;
+  color: #9ca3af;
+  font-size: 11px;
+}
+
+.mycards-group-info dl {
+  display: grid;
+  gap: 0;
+  margin: 10px 0 0;
+}
+
+.mycards-group-info dl > div {
+  display: flex;
+  justify-content: space-between;
+  gap: 12px;
+  padding: 9px 0;
+  border-top: 1px solid #262830;
+  font-size: 11px;
+}
+
+.mycards-group-info dt { color: #9ca3af; }
+.mycards-group-info dd { margin: 0; color: #f4f4f6; font-weight: 700; }
+
+@media (max-width: 360px) {
+  .mycards-group-detail { margin-inline: -11px; padding-inline: 11px; }
+  .mycards-group-detail-tabs button { font-size: 10px; }
+  .mycards-group-member-copy small { font-size: 8px; }
+}
+
 :root {
   color-scheme: dark;
   --app-bg: #09090b;

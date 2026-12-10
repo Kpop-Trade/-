@@ -899,6 +899,8 @@ function postsEmptyHtml(msg, hint, extraClass = "") {
     let myCardsAlbum = defaultMyCardsAlbum(myCardsGroup), myCardsMember = "ALL", myCardsTab = "own";
     let myCardsDirectoryStep = "group";
     let myCardsDirectoryAlbumKey = "";
+    let myCardsGroupDetailTab = "members";
+    let myCardsReturnToGroupDetail = false;
     const myCardsDirectoryMemberPhotoRequests = new Set();
     const myCardsDirectoryMemberPhotosResolved = new Set();
     let myCardsFilterListingOnly = false;
@@ -3912,20 +3914,23 @@ window.triggerHeartPop = function(button) {
         if (cached && Number.isFinite(cached.cachedAt) &&
             (cached.coverImageUrl === "" || isValidAdminGroupCoverData(cached.coverImageUrl))) {
           cached.category = normalizeAdminGroupCategory(cached.category);
+          cached.groupMemo = typeof cached.groupMemo === "string" ? cached.groupMemo.slice(0, 1000) : "";
           adminGroupCoverCache.set(key, cached);
           return cached;
         }
       } catch (_) {}
       return null;
     }
-    function cacheAdminGroupCover(group, coverImageUrl, category) {
+    function cacheAdminGroupCover(group, coverImageUrl, category, groupMemo) {
       if (!(coverImageUrl === "" || isValidAdminGroupCoverData(coverImageUrl))) {
         throw new Error("グループ表紙画像の形式が正しくありません");
       }
       const key = adminGroupCoverKey(group);
+      const previous = adminGroupCoverCache.get(key) || readAdminGroupCoverCache(key) || {};
       const cached = {
         coverImageUrl,
         category: normalizeAdminGroupCategory(category),
+        groupMemo: String(groupMemo ?? previous.groupMemo ?? "").slice(0, 1000),
         cachedAt: Date.now()
       };
       adminGroupCoverCache.set(key, cached);
@@ -3948,10 +3953,10 @@ window.triggerHeartPop = function(button) {
           const candidate = typeof data.coverImageUrl === "string" ? data.coverImageUrl : "";
           const coverImageUrl = candidate === "" || isValidAdminGroupCoverData(candidate) ? candidate : "";
           if (candidate && !coverImageUrl) console.warn("Invalid saved group cover; using album or card artwork.");
-          return cacheAdminGroupCover(key, coverImageUrl, data.category);
+          return cacheAdminGroupCover(key, coverImageUrl, data.category, data.groupMemo);
         } catch (error) {
           console.error("Group cover could not be loaded:", error);
-          return cacheAdminGroupCover(key, cached?.coverImageUrl || "", cached?.category || "");
+          return cacheAdminGroupCover(key, cached?.coverImageUrl || "", cached?.category || "", cached?.groupMemo || "");
         }
       })().finally(() => adminGroupCoverLoadRequests.delete(key));
       adminGroupCoverLoadRequests.set(key, request);
@@ -4564,7 +4569,7 @@ window.triggerHeartPop = function(button) {
           category,
           updatedAt: serverTimestamp()
         }, { merge: true });
-        cacheAdminGroupCover(group, coverImageUrl, category);
+        cacheAdminGroupCover(group, coverImageUrl, category, current.groupMemo);
         pendingAdminGroupCover = null;
         if (fileInput) fileInput.value = "";
         if (status) status.textContent = "グループ表紙・区分を保存しました。";
@@ -27007,6 +27012,8 @@ window.buildAndDownloadCardPackZip = async function() {
             async function openMyCardsPage() {
             myCardsDirectoryStep = "group";
             myCardsDirectoryAlbumKey = "";
+            myCardsGroupDetailTab = "members";
+            myCardsReturnToGroupDetail = false;
             // autoSwitchOwnedAlbum: 現在のアルバムに所持0件で他に所持があれば自動切替
             try {
                 if (myCardsGroup === "ILLIT") {
@@ -27643,7 +27650,10 @@ window.buildAndDownloadCardPackZip = async function() {
           myCardsDirectoryMemberPhotosResolved.add(key);
         }
       })).then(() => {
-        if (myCardsGroup === group && myCardsDirectoryStep === "member") renderMyCardsDirectory();
+        if (myCardsGroup === group && (
+          myCardsDirectoryStep === "member"
+          || (myCardsDirectoryStep === "album" && myCardsGroupDetailTab === "members")
+        )) renderMyCardsDirectory();
       }).catch(error => console.error("MyCards member photos could not be loaded:", error));
     }
     function getMyCardsDirectoryTileHtml({ action, key, title, count, image, fallback, initial, hue }) {
@@ -27696,6 +27706,124 @@ window.buildAndDownloadCardPackZip = async function() {
       allGroupButton.hidden = myCardsDirectoryStep !== "album";
       cardsStage.classList.toggle("hidden", myCardsDirectoryStep !== "cards");
       grid.classList.toggle("hidden", myCardsDirectoryStep === "cards");
+      if (!grid.dataset.directoryBound) {
+        grid.addEventListener("click", event => {
+          const favoriteButton = event.target instanceof Element
+            ? event.target.closest("[data-group-favorite]")
+            : null;
+          if (favoriteButton && grid.contains(favoriteButton)) {
+            event.preventDefault();
+            event.stopPropagation();
+            window.toggleKpopGroupFavorite?.(favoriteButton.dataset.groupFavorite || "");
+            renderMyCardsDirectory();
+            return;
+          }
+          const button = event.target instanceof Element
+            ? event.target.closest("[data-my-cards-directory-action]")
+            : null;
+          if (!button || !grid.contains(button)) return;
+          const action = button.dataset.myCardsDirectoryAction;
+          const key = button.dataset.directoryKey || "";
+          if (action === "group") window.setMyCardsGroup(key);
+          else if (action === "album") void window.selectMyCardsDirectoryAlbum(key);
+          else if (action === "member") window.selectMyCardsDirectoryMember(key);
+          else if (action === "step") window.goToMyCardsDirectoryStep(key);
+        });
+        grid.dataset.directoryBound = "true";
+      }
+      const groupDetail = document.getElementById("mycards-group-detail");
+      const groupDetailActive = myCardsDirectoryStep === "album";
+      groupDetail?.classList.toggle("hidden", !groupDetailActive);
+      document.querySelector(".mycards-directory-topline")?.classList.toggle("hidden", groupDetailActive);
+      document.querySelector(".mycards-directory-heading")?.classList.toggle("hidden", groupDetailActive);
+      if (groupDetailActive) {
+        const groupName = document.getElementById("mycards-group-detail-name");
+        const subtitle = document.getElementById("mycards-group-detail-subtitle");
+        const memoBanner = document.getElementById("mycards-group-admin-memo");
+        const memoText = document.getElementById("mycards-group-admin-memo-text");
+        const memoEdit = document.getElementById("mycards-group-admin-memo-edit");
+        const groupCache = readAdminGroupCoverCache(group);
+        const membersForGroup = getMyCardsDirectoryMembers(group, "");
+        const allGroupCards = getCardsForGroup(group);
+        if (groupName) groupName.textContent = group;
+        if (subtitle) subtitle.textContent = groupCache?.category || group;
+        if (memoText) memoText.textContent = groupCache?.groupMemo || "";
+        if (memoBanner) memoBanner.classList.toggle("hidden", !groupCache?.groupMemo && !isAdmin());
+        if (memoEdit) memoEdit.classList.toggle("hidden", !isAdmin());
+        document.querySelectorAll("[data-group-detail-tab]").forEach(button => {
+          button.setAttribute("aria-selected", String(button.dataset.groupDetailTab === myCardsGroupDetailTab));
+        });
+
+        if (myCardsGroupDetailTab === "members") {
+          const memberTiles = membersForGroup.map((member, index) => {
+            const memberCards = allGroupCards.filter(card => getMyCardsDirectoryMemberKey(group, card.member) === member.key);
+            const ownedCount = memberCards.reduce((sum, card) => sum + ownedCountFromStatus((userData.myCards || {})[card.id]), 0);
+            const cache = readAdminMemberPhotoCache(adminMemberPhotoKey(group, member.name));
+            const fallback = memberCards.map(card => resolvePhotocardImageUrl(card)).find(Boolean) || "";
+            const image = cache?.imageDataUrl || fallback;
+            const imageHtml = image
+              ? `<img src="${escapeHtml(image)}" alt="" loading="lazy" decoding="async">`
+              : `<span class="mycards-group-member-placeholder">${escapeHtml([...member.name][0] || "♪")}</span>`;
+            return `<button type="button" class="mycards-group-member-card" data-my-cards-directory-action="member" data-directory-key="${escapeHtml(member.key)}" style="--member-hue:${(index * 47 + 214) % 360}">
+              <span class="mycards-group-member-cover">${imageHtml}<span class="mycards-group-member-badge">${ownedCount ? "所持中" : escapeHtml(group)}</span></span>
+              <span class="mycards-group-member-copy"><strong>${escapeHtml(member.name)}</strong><small>PC ${memberCards.length.toLocaleString("ja-JP")} ・ 所持 ${ownedCount.toLocaleString("ja-JP")}</small></span>
+            </button>`;
+          }).join("");
+          grid.classList.remove("is-group-step");
+          grid.innerHTML = memberTiles || `<p class="mycards-directory-empty">メンバーが登録されていません。</p>`;
+        } else if (myCardsGroupDetailTab === "albums") {
+          const officialAlbums = albums.filter(album => !/event|ラキドロ|lucky|サイン|popup|ポップアップ|fan.?meet|ファンミ|特典|イベント|soundwave|m2u|withmuu|goods|merch|season.?greeting|シーグ|グッズ|ファンクラブ|membership/i.test(album.name));
+          grid.classList.remove("is-group-step");
+          grid.innerHTML = officialAlbums.map((album, index) => {
+            const cover = getMyCardsDirectoryAlbumCover(album);
+            return getMyCardsDirectoryTileHtml({
+              action: "album",
+              key: album.key,
+              title: album.name,
+              count: album.cards.length,
+              image: cover.image,
+              fallback: cover.fallback,
+              initial: [...album.name][0] || "♪",
+              hue: (index * 47 + 214) % 360
+            });
+          }).join("") || `<p class="mycards-directory-empty">公式アルバムがまだ登録されていません。</p>`;
+          ensureMyCardsDirectoryAlbumArt(group, officialAlbums);
+        } else if (myCardsGroupDetailTab === "events" || myCardsGroupDetailTab === "other") {
+          const eventPattern = /event|ラキドロ|lucky|サイン|popup|ポップアップ|fan.?meet|ファンミ|特典|イベント|soundwave|m2u|withmuu/i;
+          const otherPattern = /goods|merch|season.?greeting|シーグ|グッズ|ファンクラブ|membership|md/i;
+          const filteredAlbums = albums.filter(album => (myCardsGroupDetailTab === "events" ? eventPattern : otherPattern).test(album.name));
+          grid.classList.remove("is-group-step");
+          grid.innerHTML = filteredAlbums.length
+            ? filteredAlbums.map((album, index) => {
+                const cover = getMyCardsDirectoryAlbumCover(album);
+                return getMyCardsDirectoryTileHtml({
+                  action: "album",
+                  key: album.key,
+                  title: album.name,
+                  count: album.cards.length,
+                  image: cover.image,
+                  fallback: cover.fallback,
+                  initial: [...album.name][0] || "♪",
+                  hue: (index * 47 + 214) % 360
+                });
+              }).join("")
+            : `<div class="mycards-group-detail-empty"><strong>${myCardsGroupDetailTab === "events" ? "イベント・特典トレカ" : "その他のトレカ"}</strong><p>このカテゴリの登録データはまだありません。</p></div>`;
+        } else {
+          const groupMemo = groupCache?.groupMemo || "";
+          const registeredCount = allGroupCards.length;
+          grid.classList.remove("is-group-step");
+          grid.innerHTML = `<section class="mycards-group-info">
+            <h4>グループ情報</h4>
+            <dl><div><dt>メンバー</dt><dd>${membersForGroup.length} 人</dd></div><div><dt>登録済みトレカ</dt><dd>${registeredCount.toLocaleString("ja-JP")} 枚</dd></div><div><dt>アルバム</dt><dd>${albums.length} 件</dd></div>${groupMemo ? `<div><dt>グループメモ</dt><dd>${escapeHtml(groupMemo)}</dd></div>` : ""}</dl>
+          </section>`;
+        }
+        if (!groupCache || Date.now() - groupCache.cachedAt >= ADMIN_GROUP_COVER_CACHE_TTL_MS) {
+          void loadAdminGroupCover(group).then(() => {
+            if (myCardsGroup === group && myCardsDirectoryStep === "album") renderMyCardsDirectory();
+          });
+        }
+        return;
+      }
 
       const crumbs = [{ label: "グループ", step: "group" }];
       if (myCardsDirectoryStep !== "group") crumbs.push({ label: group, step: "album" });
@@ -27808,10 +27936,39 @@ window.buildAndDownloadCardPackZip = async function() {
       }
     }
     window.backMyCardsDirectory = function() {
-      if (myCardsDirectoryStep === "cards") myCardsDirectoryStep = "member";
+      if (myCardsDirectoryStep === "cards" && myCardsReturnToGroupDetail) {
+        myCardsDirectoryStep = "album";
+        myCardsReturnToGroupDetail = false;
+      } else if (myCardsDirectoryStep === "cards") myCardsDirectoryStep = "member";
       else if (myCardsDirectoryStep === "member") myCardsDirectoryStep = "album";
       else if (myCardsDirectoryStep === "album") myCardsDirectoryStep = "group";
       renderMyCardsDirectory();
+    };
+    window.setMyCardsGroupDetailTab = function(tab) {
+      if (!["members", "albums", "events", "other", "info"].includes(tab)) return;
+      myCardsGroupDetailTab = tab;
+      renderMyCardsDirectory();
+    };
+    window.editMyCardsGroupMemo = async function() {
+      if (!isAdmin()) return;
+      const group = myCardsGroup;
+      const current = await loadAdminGroupCover(group);
+      const nextMemo = window.prompt(`${group} の管理者メモ`, current.groupMemo || "");
+      if (nextMemo === null) return;
+      const groupMemo = String(nextMemo).trim().slice(0, 1000);
+      try {
+        await setDoc(doc(db, "settings", adminGroupCoverDocId(group)), {
+          group,
+          groupMemo,
+          updatedAt: serverTimestamp()
+        }, { merge: true });
+        cacheAdminGroupCover(group, current.coverImageUrl || "", current.category || "", groupMemo);
+        if (myCardsGroup === group && myCardsDirectoryStep === "album") renderMyCardsDirectory();
+        showToast(groupMemo ? "管理者メモを保存しました" : "管理者メモを非表示にしました", "success");
+      } catch (error) {
+        console.error("MyCards group memo save failed:", error);
+        showToast("管理者メモを保存できませんでした", "error");
+      }
     };
     window.goToMyCardsDirectoryStep = function(step) {
       if (["group", "album", "member", "cards"].includes(step)) {
@@ -27826,11 +27983,14 @@ window.buildAndDownloadCardPackZip = async function() {
       myCardsDirectoryAlbumKey = album.key;
       myCardsAlbum = album.id;
       myCardsMember = "ALL";
-      myCardsDirectoryStep = "member";
+      const fromGroupDetail = myCardsDirectoryStep === "album";
+      myCardsReturnToGroupDetail = fromGroupDetail;
+      myCardsDirectoryStep = fromGroupDetail ? "cards" : "member";
       window.__myCardsItunesAlbum = null;
       try { window.MyBiasItunesAlbums?.setSelection?.("mycards", "ALL", null); } catch (_) {}
       resetMyCardsVisibleCount();
       renderMyCardsDirectory();
+      if (fromGroupDetail) renderMyCardsList();
       try {
         await Promise.all([ensureCatalogCardsLoaded(), ensureCardPhotosLoaded(album.id), ensureCustomCardPhotosLoaded()]);
       } catch (error) {
@@ -27838,8 +27998,13 @@ window.buildAndDownloadCardPackZip = async function() {
         showToast("アルバム情報の一部を読み込めませんでした", "error");
       }
       if (myCardsDirectoryAlbumKey === album.key && myCardsDirectoryStep === "member") renderMyCardsDirectory();
+      else if (myCardsDirectoryAlbumKey === album.key && myCardsDirectoryStep === "cards") {
+        renderMyCardsDirectory();
+        renderMyCardsList({ preserveLimit: true });
+      }
     };
     window.selectMyCardsDirectoryMember = function(member) {
+      myCardsReturnToGroupDetail = myCardsDirectoryStep === "album";
       myCardsMember = member === "ALL" ? "ALL" : getMyCardsDirectoryMemberKey(myCardsGroup, member);
       myCardsDirectoryStep = "cards";
       resetMyCardsVisibleCount();
@@ -27881,6 +28046,7 @@ window.buildAndDownloadCardPackZip = async function() {
       }
     };
     window.showAllMyCardsForGroup = function() {
+      myCardsReturnToGroupDetail = myCardsDirectoryStep === "album";
       myCardsDirectoryAlbumKey = "";
       myCardsMember = "ALL";
       myCardsDirectoryStep = "cards";
@@ -27919,6 +28085,7 @@ window.buildAndDownloadCardPackZip = async function() {
       renderMyCardsList();
     };
     window.setMyCardsAlbum = async function(id) {
+      myCardsReturnToGroupDetail = false;
       myCardsAlbum = id;
       const selectedAlbum = getMyCardsDirectoryAlbums(myCardsGroup).find(album => album.id === id);
       myCardsDirectoryAlbumKey = selectedAlbum?.key || "";
@@ -27937,6 +28104,7 @@ window.buildAndDownloadCardPackZip = async function() {
       renderMyCardsList();
     };
     window.setMyCardsMember = function(member) {
+      myCardsReturnToGroupDetail = false;
       myCardsMember = member;
       myCardsDirectoryStep = "cards";
       resetMyCardsVisibleCount();
@@ -27953,6 +28121,8 @@ window.buildAndDownloadCardPackZip = async function() {
         sessionStorage.setItem("mybias-add-card-album", myCardsAlbum || "");
       } catch (_) {}
       myCardsMember = "ALL";
+      myCardsGroupDetailTab = "members";
+      myCardsReturnToGroupDetail = false;
       myCardsDirectoryStep = "album";
       myCardsDirectoryAlbumKey = "";
       window.__myCardsItunesAlbum = null;
