@@ -2990,24 +2990,16 @@ function validateDeviceId(deviceId) {
 }
 
 async function claimDeviceLockForUid(uid, deviceId, bypass = false) {
-  if (!validateDeviceId(deviceId)) {
-    throw new HttpsError("invalid-argument", "端末情報を確認できません。再読み込みして再度お試しください。");
-  }
   const userRef = db.collection("users").doc(uid);
-  const lockRef = db.collection("deviceLocks").doc(deviceId);
   return db.runTransaction(async (transaction) => {
-    const [userSnapshot, lockSnapshot] = await Promise.all([
-      transaction.get(userRef),
-      transaction.get(lockRef)
-    ]);
-    if (bypass) return { allowed: true, existing: userSnapshot.exists };
-
-    if (userSnapshot.exists) {
-      if (!lockSnapshot.exists) {
-        transaction.create(lockRef, { uid, createdAt: FV.serverTimestamp() });
-      }
-      return { allowed: true, existing: true };
+    const userSnapshot = await transaction.get(userRef);
+    if (userSnapshot.exists || bypass) return { allowed: true, existing: userSnapshot.exists };
+    if (!validateDeviceId(deviceId)) {
+      throw new HttpsError("invalid-argument", "端末情報を確認できません。再読み込みして再度お試しください。");
     }
+
+    const lockRef = db.collection("deviceLocks").doc(deviceId);
+    const lockSnapshot = await transaction.get(lockRef);
 
     if (lockSnapshot.exists && lockSnapshot.data()?.uid !== uid) {
       return { allowed: false, existing: false };

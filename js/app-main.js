@@ -122,6 +122,18 @@ function ensureMyPageLoginButton(user) {
       if (deviceLockChecks.has(key)) return deviceLockChecks.get(key);
 
       const check = (async () => {
+        let userDocumentExists = null;
+        try {
+          const userSnapshot = await getDocFromServer(doc(db, "users", user.uid));
+          userDocumentExists = userSnapshot.exists();
+          if (userDocumentExists) {
+            window.__deviceAccountLockAllowed.add(key);
+            return true;
+          }
+        } catch (error) {
+          console.warn("Could not check the user document before device lock:", error?.code || error);
+        }
+
         try {
           const { data } = await rewardCalls.claimDeviceLock({ deviceId });
           if (data?.allowed) {
@@ -140,6 +152,10 @@ function ensureMyPageLoginButton(user) {
           return false;
         } catch (error) {
           console.error("Device account check failed:", error?.code || error);
+          if (userDocumentExists !== false) {
+            window.showToast?.("端末確認を完了できませんでした。既存アカウントでログインを続行します。", "info");
+            return true;
+          }
           try {
             await signOut(auth);
           } catch (signOutError) {
