@@ -42,10 +42,12 @@
   const ANALYZE_MAX = 230;
   const HISTORY_NEED = 3;
   const CORNER_AGREE = 0.022; // 正規化座標の一致許容
-  const WARP_INSET = 0.018;
+  const WARP_INSET = 0.025;
   let bestFrameCanvas = null;
   let bestFrameFocus = 0;
   let bestFrameCorners = null;
+  let recognitionFrameSamples = [];
+  let lastRecognitionSampleAt = 0;
 
   function ensureOverlay(vid) {
     const parent = vid.parentElement;
@@ -1664,9 +1666,7 @@
     gauge.style.background = locked
       ? "conic-gradient(#10b981 100%,rgba(255,255,255,.24) 0)"
       : `conic-gradient(#fb7185 ${percent}%,rgba(255,255,255,.24) 0)`;
-    frame.style.border = locked
-      ? "3px solid #10b981"
-      : hasDetection ? "3px solid #fb7185" : "2px dashed #fbcfe8";
+    frame.style.border = locked ? "3px solid #10b981" : "3px solid #fff";
     if (label) {
       label.textContent = locked
         ? "✨ カード認識完了！シャッターで綺麗に切り抜きます"
@@ -1697,6 +1697,38 @@
     bestFrameCorners = corners.map((point) => ({ ...point }));
   }
 
+  function rememberRecognitionFrame(video, corners, now) {
+    if (now - lastRecognitionSampleAt < 180) return;
+    const scale = Math.min(1, 512 / Math.max(video.videoWidth, video.videoHeight));
+    const canvas = document.createElement("canvas");
+    canvas.width = Math.max(1, Math.round(video.videoWidth * scale));
+    canvas.height = Math.max(1, Math.round(video.videoHeight * scale));
+    const context = canvas.getContext("2d");
+    if (!context) return;
+    context.drawImage(video, 0, 0, canvas.width, canvas.height);
+    recognitionFrameSamples.push({
+      canvas,
+      corners: corners.map((point) => ({ ...point }))
+    });
+    if (recognitionFrameSamples.length > 4) recognitionFrameSamples.shift();
+    lastRecognitionSampleAt = now;
+  }
+
+  function getRecognitionFrameDataUrls(brightness) {
+    const frames = [];
+    for (const sample of recognitionFrameSamples.slice(-4)) {
+      try {
+        const warped = warpCardFromSource(sample.canvas, sample.corners, brightness);
+        if (warped && warped.width > 0 && warped.height > 0) {
+          frames.push(warped.toDataURL("image/jpeg", 0.88));
+        }
+      } catch (error) {
+        console.warn("認識用カメラフレームの補正に失敗しました", error);
+      }
+    }
+    return frames;
+  }
+
   function startLoop() {
     stopLoop();
     resetOverlay();
@@ -1718,6 +1750,9 @@
     bestFrameCorners = null;
     bestFrameCanvas = null;
     window.__autoCaptureFrame = null;
+    recognitionFrameSamples = [];
+    lastRecognitionSampleAt = 0;
+    window.__singleGuideRecognitionFrames = [];
 
     const tick = () => {
       const modal = document.getElementById("single-guide-modal");
@@ -1805,6 +1840,11 @@
               window.__detectedCardCorners = targetCorners.map((c) => ({ ...c }));
               window.__detectedCardFocus = lastFocusScore;
               window.__detectedCardConfidence = lastConfidence;
+              if (detected.focus >= FOCUS_MIN
+                && detected.edgeScore >= EDGE_MIN * lastThresholdScale
+                && detected.confidence >= CONF_MIN * lastThresholdScale) {
+                rememberRecognitionFrame(vid, detected.corners, detectionTime);
+              }
             } else {
               missedDetectionFrames++;
               detectionStartedAt = 0;
@@ -1826,6 +1866,8 @@
                 smoothBox = null;
                 targetCorners = null;
                 currentCorners = null;
+                recognitionFrameSamples = [];
+                lastRecognitionSampleAt = 0;
               }
             }
           }
@@ -1898,7 +1940,16 @@
     bestFrameCanvas = null;
     bestFrameCorners = null;
     bestFrameFocus = 0;
+    autoCaptured = false;
+    lastFocusScore = 0;
+    lastEdgeScore = 0;
+    lastConfidence = 0;
+    lastThresholdScale = 1;
+    recognitionFrameSamples = [];
+    lastRecognitionSampleAt = 0;
     window.__autoCaptureFrame = null;
+    window.__detectedCardNormBox = null;
+    window.__detectedCardCorners = null;
   }
 
   window.__warpCardFromVideo = warpCardFromVideo;
@@ -1977,6 +2028,8 @@
       preview.style.cssText = "";
     }
     if (frame) {
+      frame.style.border = "3px solid #fff";
+      frame.style.borderRadius = "14px";
       frame.style.boxShadow = "0 0 0 9999px rgba(0, 0, 0, 0.35)";
       frame.style.backgroundColor = "rgba(255, 255, 255, 0.04)";
       frame.style.display = "block";
@@ -2203,6 +2256,15 @@
 
   async function deliverCapturedPhoto(options, dataUrl) {
     const file = dataUrlToFile(dataUrl);
+    const recognitionFrames = Array.isArray(window.__singleGuideRecognitionFrames)
+      ? window.__singleGuideRecognitionFrames.slice(-4)
+      : [];
+    if (recognitionFrames.length) {
+      if (!(window.__singleGuideRecognitionFramesByFile instanceof WeakMap)) {
+        window.__singleGuideRecognitionFramesByFile = new WeakMap();
+      }
+      window.__singleGuideRecognitionFramesByFile.set(file, recognitionFrames);
+    }
     if (typeof options.onComplete === "function") {
       await options.onComplete(file);
       return true;
@@ -2581,6 +2643,9 @@
           ? perspectiveCapture.toDataURL("image/jpeg", 0.92)
           : captureGuidedFrameFallback();
         const fallbackDataUrl = window.__singleGuideWarpDataUrl;
+        window.__singleGuideRecognitionFrames = getRecognitionFrameDataUrls(
+          Number(document.getElementById("single-cam-bright")?.value || 110)
+        );
         if (!detectionIsUsable) {
           window.__detectedCardCorners = null;
           window.__detectedCardNormBox = null;
@@ -2599,9 +2664,7 @@
           } finally {
             window.__detectedCardNormBox = null;
             window.__detectedCardCorners = null;
-            // 連続撮影に備え、安定カウントだけリセット
             autoCaptured = true;
-            setTimeout(() => { autoCaptured = false; stableFrames = 0; cornerHistory = []; }, 900);
           }
           if (result && typeof result.then === "function") {
             return result.then((value) => {
@@ -2637,7 +2700,6 @@
             window.__detectedCardNormBox = null;
             window.__detectedCardCorners = null;
             autoCaptured = true;
-            setTimeout(() => { autoCaptured = false; stableFrames = 0; cornerHistory = []; }, 900);
           }
           if (result && typeof result.then === "function") {
             return result.then((value) => {

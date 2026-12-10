@@ -85,6 +85,7 @@ function ensureMyPageLoginButton(user) {
     window.__listingStorage = { storage, storageRef, uploadBytes, getDownloadURL };
     const auth = getAuth(app);
     const rewardCalls = {
+      claimDeviceLock: httpsCallable(getFunctions(app, "asia-northeast1"), "claimDeviceLock"),
       claimDailyLoginBonus: httpsCallable(getFunctions(app, "asia-northeast1"), "claimDailyLoginBonus"),
       claimDailyLottery: httpsCallable(getFunctions(app, "asia-northeast1"), "claimDailyLottery"),
       getDailyGachaState: httpsCallable(getFunctions(app, "asia-northeast1"), "getDailyGachaState"),
@@ -108,6 +109,50 @@ function ensureMyPageLoginButton(user) {
       sendTestPush: httpsCallable(getFunctions(app, "asia-northeast1"), "sendTestPush"),
       registerBinderExportCard: httpsCallable(getFunctions(app, "asia-northeast1"), "registerBinderExportCard", { timeout: 120000 }),
       mergeCatalogCards: httpsCallable(getFunctions(app, "asia-northeast1"), "mergeCatalogCards", { timeout: 540000 })
+    };
+    const deviceLockChecks = window.__deviceLockChecks ||= new Map();
+    window.__deviceAccountLockAllowed ||= new Set();
+    window.__ensureDeviceAccountAllowed = function(user) {
+      if (!user?.uid) return Promise.resolve(true);
+      const deviceId = typeof window.getOrCreateDeviceId === "function"
+        ? window.getOrCreateDeviceId()
+        : "";
+      const key = `${user.uid}:${deviceId}`;
+      if (window.__deviceAccountLockAllowed.has(key)) return Promise.resolve(true);
+      if (deviceLockChecks.has(key)) return deviceLockChecks.get(key);
+
+      const check = (async () => {
+        try {
+          const { data } = await rewardCalls.claimDeviceLock({ deviceId });
+          if (data?.allowed) {
+            window.__deviceAccountLockAllowed.add(key);
+            return true;
+          }
+          try {
+            await signOut(auth);
+          } catch (error) {
+            console.error("Blocked duplicate-account sign-out failed:", error?.code || error);
+          }
+          window.showToast?.(
+            data?.message || "この端末では既に別のアカウントが作成されています。元のアカウントでログインしてください",
+            "error"
+          );
+          return false;
+        } catch (error) {
+          console.error("Device account check failed:", error?.code || error);
+          try {
+            await signOut(auth);
+          } catch (signOutError) {
+            console.error("Unverified-account sign-out failed:", signOutError?.code || signOutError);
+          }
+          window.showToast?.("アカウント確認ができませんでした。通信を確認して再読み込みしてください。", "error");
+          return false;
+        } finally {
+          deviceLockChecks.delete(key);
+        }
+      })();
+      deviceLockChecks.set(key, check);
+      return check;
     };
 window.__autoGoRefs = {
   app, auth,
@@ -3566,7 +3611,11 @@ window.triggerHeartPop = function(button) {
       await runTransaction(db, async (transaction) => {
         const snap = await transaction.get(ref);
         if (snap.exists()) return;
-        transaction.set(ref, { profile: { nickname }, updatedAt: serverTimestamp() }, { merge: true });
+        transaction.set(ref, {
+          profile: { nickname },
+          deviceId: window.getOrCreateDeviceId(),
+          updatedAt: serverTimestamp()
+        }, { merge: true });
       });
     }
     window.__subscribeSharedFirestoreSnapshot ||= function(key, subscribe, next, error) {
@@ -3693,7 +3742,7 @@ window.triggerHeartPop = function(button) {
           refreshProfilePhotoPreview();
           maybeShowProfileOnboarding();
         }
-        syncTermsRecord(d);
+        if (snap.exists()) syncTermsRecord(d);
         const adminBtn = document.getElementById("admin-panel-btn"); if (adminBtn) adminBtn.classList.toggle("hidden", !isAdmin());
         // likes/blocked が変わったときだけフィード再計算（メタデータのみの snapshot で全画面を触らない）
         if (likesChanged || blockedChanged) renderActivePostViews();
@@ -7250,10 +7299,15 @@ window.triggerHeartPop = function(button) {
         ua: navigator.userAgent.slice(0, 120), 
         updatedAt: serverTimestamp() 
       });
-      await setDoc(doc(db, "users", user.uid), {
-        fcmToken: token,
-        fcmTokenUpdatedAt: serverTimestamp()
-      }, { merge: true });
+      const userRef = doc(db, "users", user.uid);
+      await runTransaction(db, async (transaction) => {
+        const userSnapshot = await transaction.get(userRef);
+        transaction.set(userRef, {
+          ...(!userSnapshot.exists() ? { deviceId: getOrCreateDeviceId() } : {}),
+          fcmToken: token,
+          fcmTokenUpdatedAt: serverTimestamp()
+        }, { merge: true });
+      });
       localStorage.setItem(`illit_push_${user.uid}`, token);
       bindForegroundPush();
       updatePushUI();
@@ -7886,7 +7940,9 @@ window.login = function() { if (typeof window.loginWithGoogle === "function") re
       } : null);
     }
 
-    onAuthStateChanged(auth, (user) => {
+    onAuthStateChanged(auth, async (user) => {
+      if (user && !(await window.__ensureDeviceAccountAllowed(user))) return;
+      if (user && auth.currentUser?.uid !== user.uid) return;
   ensureMyPageLoginButton(user);
       if (currentUser?.uid !== user?.uid) {
         profileDataUid = null;
@@ -20286,26 +20342,20 @@ window.openAzukariApp = function() {
       } catch (_) {}
       return out;
     }
-    function paintSquareView(img, mode) {
-      const side = 518;
-      const c = document.createElement("canvas");
-      c.width = side;
-      c.height = side;
-      const ctx = c.getContext("2d");
+    function paintCenterCropView(img, cropRatio = 0.8) {
       const w = img.naturalWidth || img.width;
       const h = img.naturalHeight || img.height;
-      ctx.fillStyle = "#f3f3f3";
-      ctx.fillRect(0, 0, side, side);
-      if (!w || !h) return c.toDataURL("image/jpeg", 0.92);
-      if (mode === "crop") {
-        const s = Math.min(w, h);
-        ctx.drawImage(img, (w - s) / 2, (h - s) / 2, s, s, 0, 0, side, side);
-      } else {
-        const scale = Math.min(side / w, side / h);
-        const dw = Math.round(w * scale);
-        const dh = Math.round(h * scale);
-        ctx.drawImage(img, (side - dw) / 2, (side - dh) / 2, dw, dh);
-      }
+      if (!w || !h) return "";
+      const cropW = w * cropRatio;
+      const cropH = h * cropRatio;
+      const scale = Math.min(1, 768 / Math.max(cropW, cropH));
+      const c = document.createElement("canvas");
+      c.width = Math.max(1, Math.round(cropW * scale));
+      c.height = Math.max(1, Math.round(cropH * scale));
+      const ctx = c.getContext("2d");
+      if (!ctx) return "";
+      ctx.filter = "blur(0.35px)";
+      ctx.drawImage(img, (w - cropW) / 2, (h - cropH) / 2, cropW, cropH, 0, 0, c.width, c.height);
       return c.toDataURL("image/jpeg", 0.92);
     }
     function cardQueryViews(dataUrl) {
@@ -20323,8 +20373,9 @@ window.openAzukariApp = function() {
             tight.height = Math.max(1, Math.round(h * scale));
             const context = tight.getContext("2d");
             if (!context) throw new Error("画像処理用Canvasを初期化できません");
+            context.filter = "blur(0.35px)";
             context.drawImage(src, 0, 0, tight.width, tight.height);
-            resolve([tight.toDataURL("image/jpeg", 0.92), paintSquareView(src, "crop")]);
+            resolve([tight.toDataURL("image/jpeg", 0.92), paintCenterCropView(src)]);
           } catch (error) {
             console.warn("AI image preprocessing fallback:", error);
             resolve([dataUrl]);
@@ -20335,10 +20386,16 @@ window.openAzukariApp = function() {
       });
     }
     function pickNearMatches(scored, candidateLimit = CARD_CANDIDATE_TOP_K) {
-      if (!scored.length || scored[0].raw < 0.5) return [];
-      const best = scored[0].raw;
+      if (!scored.length) return [];
+      const best = scored.reduce((maximum, item) => Math.max(maximum, item.raw), -Infinity);
+      if (best < 0.5) return [];
       const span = best >= 0.93 ? 0.018 : best >= 0.86 ? 0.032 : 0.050;
-      const near = scored.filter(s => best - s.raw <= span);
+      const hasFrameVotes = scored.some(item => item.frameCount > 1);
+      const topVotes = hasFrameVotes
+        ? scored.reduce((maximum, item) => Math.max(maximum, item.frameVotes || 0), 0)
+        : 0;
+      const near = scored.filter(s => best - s.raw <= span
+        || (hasFrameVotes && s.frameVotes === topVotes && topVotes > 0));
       return (near.length ? near : scored).slice(0, candidateLimit);
     }
     function dinov2MatchScore(dot) {
@@ -20359,7 +20416,7 @@ window.openAzukariApp = function() {
       return vectors.find(isValidDinoVector) || null;
     }
 
-    async function _findSimilarCardsWithAIRaw(dataUrl, precomputedVectors = null, candidateLimit = CARD_CANDIDATE_TOP_K) {
+    async function _findSimilarCardsWithAIRaw(dataUrl, precomputedVectors = null, candidateLimit = CARD_CANDIDATE_TOP_K, recognitionFrameDataUrls = []) {
       setAiSearchStatus("🔍 トレカデータベースを読み込み中…");
       if (typeof loadStaticCardPack === "function") {
         try { await loadStaticCardPack(); } catch (_) {}
@@ -20373,18 +20430,30 @@ window.openAzukariApp = function() {
       setAiSearchStatus(`🔍 トレカデータベースを読み込みました（${vectorCount.toLocaleString("ja-JP")}件）`);
       const extractor = await getAiClipExtractor();
       setAiSearchStatus("🧠 画像の特徴を解析中…");
-      const qVecs = Array.isArray(precomputedVectors)
+      const precomputedQVecs = Array.isArray(precomputedVectors)
         ? precomputedVectors.filter(isValidDinoVector)
         : [];
-      if (!qVecs.length) {
-        const views = await cardQueryViews(dataUrl);
+      const queryGroups = [];
+      const extractQueryGroup = async (source) => {
+        const views = await cardQueryViews(source);
+        const group = [];
         for (const view of views) {
           const out = await extractor(view, { pooling: "mean", normalize: true });
           const qVec = poolImageEmbedding(out);
-          if (isValidDinoVector(qVec)) qVecs.push(qVec);
+          if (isValidDinoVector(qVec)) group.push(qVec);
         }
+        if (group.length) queryGroups.push(group);
+      };
+      if (precomputedQVecs.length) queryGroups.push(precomputedQVecs.slice(0, 2));
+      else await extractQueryGroup(dataUrl);
+      const frameSources = Array.isArray(recognitionFrameDataUrls)
+        ? recognitionFrameDataUrls.filter(source => typeof source === "string" && source.startsWith("data:")).slice(-4)
+        : [];
+      for (const source of frameSources) {
+        await extractQueryGroup(source);
+        await new Promise(resolve => setTimeout(resolve, 0));
       }
-      if (!qVecs.length) {
+      if (!queryGroups.length) {
         throw new Error("検索画像から768次元の特徴量を抽出できませんでした");
       }
 
@@ -20407,21 +20476,40 @@ window.openAzukariApp = function() {
 
       setAiSearchStatus(`✨ 類似トレカを検索中…（${allCards.length.toLocaleString("ja-JP")}件）`);
       const scored = [];
+      const frameWinners = queryGroups.map(() => ({ card: null, raw: -Infinity }));
       let compared = 0;
       for (let cardIndex = 0; cardIndex < allCards.length; cardIndex++) {
         const c = allCards[cardIndex];
         const v = vecMap[c.vectorId || c.id] || c.embedding;
         if (!isValidDinoVector(v)) continue;
-        let dot = -1;
-        for (const qVec of qVecs) {
-          if (!isValidDinoVector(qVec)) continue;
-          let d = 0;
-          for (let i = 0; i < qVec.length; i++) d += qVec[i] * v[i];
-          if (Number.isFinite(d) && d > dot) dot = d;
-        }
-        if (dot < 0) continue;
+        const frameScores = queryGroups.map((group) => {
+          const dot = (qVec) => {
+            if (!isValidDinoVector(qVec)) return -1;
+            let value = 0;
+            for (let i = 0; i < qVec.length; i++) value += qVec[i] * v[i];
+            return Number.isFinite(value) ? value : -1;
+          };
+          const full = dot(group[0]);
+          const center = dot(group[1] || group[0]);
+          return full * 0.68 + center * 0.32;
+        });
+        if (!frameScores.some(score => score >= 0)) continue;
         compared++;
-        scored.push({ card: c, score: dinov2MatchScore(dot), raw: dot });
+        const raw = frameScores.reduce((sum, score) => sum + score, 0) / frameScores.length;
+        const result = {
+          card: c,
+          score: dinov2MatchScore(raw),
+          raw,
+          frameScores,
+          frameVotes: 0,
+          frameCount: queryGroups.length
+        };
+        scored.push(result);
+        frameScores.forEach((score, frameIndex) => {
+          if (score >= 0.5 && score > frameWinners[frameIndex].raw) {
+            frameWinners[frameIndex] = { card: result, raw: score };
+          }
+        });
         if (cardIndex > 0 && cardIndex % 1000 === 0) {
           setAiSearchStatus(`✨ 類似トレカを検索中…（${cardIndex.toLocaleString("ja-JP")}/${allCards.length.toLocaleString("ja-JP")}件）`);
           await new Promise((resolve) => setTimeout(resolve, 0));
@@ -20430,7 +20518,15 @@ window.openAzukariApp = function() {
       if (!compared) {
         throw new Error("有効なトレカベクトルがありません（次元数または形式を確認してください）");
       }
-      scored.sort((a, b) => b.raw - a.raw);
+      if (queryGroups.length > 1) {
+        frameWinners.forEach(winner => {
+          if (winner.card) winner.card.frameVotes++;
+        });
+      }
+      const scoreOrder = queryGroups.length > 1
+        ? (a, b) => b.frameVotes - a.frameVotes || b.raw - a.raw
+        : (a, b) => b.raw - a.raw;
+      scored.sort(scoreOrder);
       const head = scored.slice(0, 12);
       try {
         const qFeat = await extractImageFeatures(dataUrl);
@@ -20452,18 +20548,23 @@ window.openAzukariApp = function() {
             if (pix > 0) s.raw = s.base * 0.82 + pix * 0.18;
             s.score = Math.max(1, Math.min(99, Math.round((s.raw * 0.55 + pix * 0.45) * 100)));
           }));
-          head.sort((a, b) => b.raw - a.raw);
+          head.sort(scoreOrder);
         }
       } catch (error) {
         console.warn("Image feature reranking skipped:", error);
       }
-      const matches = pickNearMatches(head.concat(scored.slice(8)), candidateLimit);
+      const rankedCandidates = new Map();
+      head.concat(scored.slice(head.length)).forEach(item => {
+        const id = String(item.card?.id || "");
+        if (id && !rankedCandidates.has(id)) rankedCandidates.set(id, item);
+      });
+      const matches = pickNearMatches([...rankedCandidates.values()].sort(scoreOrder), candidateLimit);
       setAiSearchStatus(matches.length ? `✨ 検索完了（候補${matches.length}件）` : "一致するトレカが見つかりませんでした", false);
       return matches;
     }
 
-    window.findSimilarCardsWithDinoVectors = function(dataUrl, precomputedVectors, candidateLimit) {
-      return _findSimilarCardsWithAIRaw(dataUrl, precomputedVectors, candidateLimit);
+    window.findSimilarCardsWithDinoVectors = function(dataUrl, precomputedVectors, candidateLimit, recognitionFrameDataUrls) {
+      return _findSimilarCardsWithAIRaw(dataUrl, precomputedVectors, candidateLimit, recognitionFrameDataUrls);
     };
 
     async function recognizeCardImage(dataUrl, precomputedVectors = null) {

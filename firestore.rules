@@ -729,8 +729,20 @@ service cloud.firestore {
           'profile', 'notifications', 'terms', 'updatedAt', 'lastLoginAt',
           'likes', 'blocked', 'reads', 'migrated', 'myCards', 'collectionPublic',
           'customCards', 'myCardDetails', 'cardWatch', 'watchSellers', 'fcmToken', 'fcmTokenUpdatedAt',
-          'favoriteGroups', 'favoriteGroupsUpdatedAt', 'showCollectorBadge'
+          'favoriteGroups', 'favoriteGroupsUpdatedAt', 'showCollectorBadge', 'deviceId'
         ])
+        && (
+          isAdmin()
+          || request.auth.token.get('deviceLockBypass', false) == true
+          || (
+            request.resource.data.deviceId is string
+            && request.resource.data.deviceId.size() >= 8
+            && request.resource.data.deviceId.size() <= 200
+            && exists(/databases/$(database)/documents/deviceLocks/$(request.resource.data.deviceId))
+            && get(/databases/$(database)/documents/deviceLocks/$(request.resource.data.deviceId)).data.uid == request.auth.uid
+          )
+        )
+        && (!('deviceId' in request.resource.data) || request.resource.data.deviceId is string)
         && (!('fcmToken' in request.resource.data) || request.resource.data.fcmToken is string)
         && (!('fcmTokenUpdatedAt' in request.resource.data) || request.resource.data.fcmTokenUpdatedAt is timestamp)
         && (!('showCollectorBadge' in request.resource.data) || request.resource.data.showCollectorBadge is bool)
@@ -1746,6 +1758,14 @@ service cloud.firestore {
         && request.resource.data.uid == request.auth.uid
         && resource.data.uid == request.auth.uid;
       allow delete: if isAdmin();
+    }
+
+    match /deviceLocks/{deviceId} {
+      allow read, write: if false;
+    }
+
+    match /lineAccounts/{lineAccountId} {
+      allow read, write: if false;
     }
 
     match /deviceBans/{deviceId} {

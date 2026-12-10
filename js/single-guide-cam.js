@@ -85,7 +85,11 @@ function forceShowSingleGuideModal() {
     const frame = document.getElementById("single-guide-frame");
     if (frame) {
       frame.style.border = "3px solid #fff";
+      frame.style.borderRadius = "14px";
       frame.style.background = "rgba(255,255,255,0.04)";
+      frame.style.boxShadow = "0 0 0 9999px rgba(0,0,0,0.35)";
+      frame.style.opacity = "1";
+      frame.style.visibility = "visible";
       const label = frame.querySelector("span");
       if (label) {
         label.textContent = "カードの四隅を枠に合わせる";

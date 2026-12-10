@@ -182,6 +182,26 @@
   window.openAccountSettings = function () {
     if (!requireUser()) return;
     show("account-settings-page");
+    window.refreshLineLinkStatus?.();
+  };
+  window.refreshLineLinkStatus = async function () {
+    const status = document.getElementById("line-account-link-status");
+    const button = document.getElementById("line-account-link-btn");
+    const userId = uid();
+    if (!status || !button || !userId) return;
+    status.textContent = "状態を確認中...";
+    button.disabled = true;
+    try {
+      const { fs } = await firestore();
+      const snapshot = await fs.getDoc(fs.doc(window.db, "users", userId));
+      const linked = Boolean(snapshot.exists() && snapshot.data()?.lineUserId);
+      status.textContent = linked ? "連携済み" : "未連携";
+      button.disabled = linked;
+    } catch (error) {
+      console.error("LINE連携状態を読み込めませんでした:", error);
+      status.textContent = "確認できません";
+      button.disabled = false;
+    }
   };
   window.closeAccountSettings = function () {
     hide("address-editor-page");
