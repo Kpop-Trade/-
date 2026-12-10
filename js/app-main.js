@@ -25462,6 +25462,10 @@ window.buildAndDownloadCardPackZip = async function() {
       const owner = String(card.ownerUid || card.createdBy || "");
       return owner === uid;
     }
+    function isDummyPresetCard(card) {
+      const blob = [card?.name, card?.member, card?.series, card?.id].map((value) => String(value || "")).join(" ").toLowerCase();
+      return /member\s*standard|standard\s*[a-d]\b|ダミーカード|サンプルカード|placeholder|preset card|テスト用トレカ/.test(blob);
+    }
     function isTemplatePlaceholderCard(card) {
       const cardId = String(card?.id || "");
       if (cardId && (userData.myCardDetails || {})[cardId]?.personalPhoto) return false;
@@ -26537,14 +26541,22 @@ window.buildAndDownloadCardPackZip = async function() {
     };
     window.setMyCardsTab = function(tab) {
       myCardsTab = tab;
-      document.getElementById("mycards-own-panel").classList.toggle("hidden", tab !== "own");
-      document.getElementById("mycards-share-panel").classList.toggle("hidden", tab !== "share");
+      document.getElementById("mycards-own-panel")?.classList.toggle("hidden", tab !== "own");
+      document.getElementById("mycards-share-panel")?.classList.toggle("hidden", tab !== "share");
+      document.getElementById("mycards-rank-panel")?.classList.toggle("hidden", tab !== "rank");
       const active = "py-2 rounded-full text-[13px] font-medium bg-white text-gray-900 shadow-sm";
       const normal = "py-2 rounded-full text-[13px] font-medium text-gray-500";
-      document.getElementById("mycards-tab-own").className = tab === "own" ? active : normal;
-      document.getElementById("mycards-tab-share").className = tab === "share" ? active : normal;
+      const ownTab = document.getElementById("mycards-tab-own");
+      const shareTab = document.getElementById("mycards-tab-share");
+      const rankTab = document.getElementById("mycards-tab-rank");
+      if (ownTab) ownTab.className = tab === "own" ? active : normal;
+      if (shareTab) shareTab.className = tab === "share" ? active : normal;
+      if (rankTab) rankTab.className = tab === "rank" ? active : normal;
       if (tab === "share") renderMyCardsShareStats();
-      try { window.refreshOwnedCardRanking?.(tab === "share"); } catch (_) {}
+      if (tab === "rank") {
+        try { window.refreshOwnedCardRanking?.(true); } catch (_) {}
+        try { window.refreshMonthlyActivityRanking?.(true); } catch (_) {}
+      }
     };
     window.toggleCollectionPublic = async function(checked) {
       if (!currentUser) return;
@@ -27331,6 +27343,7 @@ window.buildAndDownloadCardPackZip = async function() {
       const selectedAlbum = getMyCardsDirectoryAlbums(myCardsGroup).find(album => album.id === id);
       myCardsDirectoryAlbumKey = selectedAlbum?.key || "";
       myCardsDirectoryStep = "member";
+      try { sessionStorage.setItem("mybias-add-card-album", id || ""); } catch (_) {}
       myCardsMember = "ALL";
       resetMyCardsVisibleCount();
       renderMyCardsDirectory();
@@ -27355,6 +27368,10 @@ window.buildAndDownloadCardPackZip = async function() {
       const next = window.normalizeKpopGroup?.(group) || "ILLIT";
       myCardsGroup = next;
       myCardsAlbum = next === "ILLIT" ? "srm" : defaultMyCardsAlbum(next);
+      try {
+        sessionStorage.setItem("mybias-add-card-group", next || "");
+        sessionStorage.setItem("mybias-add-card-album", myCardsAlbum || "");
+      } catch (_) {}
       myCardsMember = "ALL";
       myCardsDirectoryStep = "album";
       myCardsDirectoryAlbumKey = "";
@@ -27427,6 +27444,7 @@ window.buildAndDownloadCardPackZip = async function() {
         ${watching ? `<span class="binder-watch-dot">🔔</span>` : ""}
         ${ownerBadge}
         ${nameLabel ? `<span class="binder-member-chip${owner ? " with-owner" : ""}">${escapeHtml(nameLabel)}</span>` : ""}
+        ${myCardsMultiSelect ? "" : `<span data-mycards-open-detail="1" style="position:absolute;right:4px;top:4px;z-index:4;background:rgba(255,255,255,.94);color:#374151;font-size:9px;font-weight:800;line-height:1;border-radius:999px;padding:4px 6px">詳細</span>`}
       </button>`;
     }
 
@@ -27681,7 +27699,7 @@ window.buildAndDownloadCardPackZip = async function() {
       const rateOwned = rateCards.filter(c => getCardStatus(c.id) === "owned").length;
       renderMyCardsOwnRate(rateOwned, rateCards.length);
 
-      let cards = rateCards.slice();
+      let cards = rateCards.slice().filter((card) => !isDummyPresetCard(card));
       if (myCardsImageFilterIds) cards = cards.filter(c => myCardsImageFilterIds.has(c.id));
       const listingCardIds = getMyListingCardIds();
       if (myCardsFilterListingOnly) cards = cards.filter(c => listingCardIds.has(c.id));
@@ -27729,7 +27747,11 @@ window.buildAndDownloadCardPackZip = async function() {
             window.toggleMyCardsSelection?.(target.dataset.myTorecaId);
             return;
           }
-          window.openCardDetailModal(target.dataset.myTorecaId);
+          if (event.target.closest?.("[data-mycards-open-detail]")) {
+            window.openCardDetailModal(target.dataset.myTorecaId);
+            return;
+          }
+          window.quickToggleMyCardOwned?.(target.dataset.myTorecaId);
         });
         el.dataset.cardTapBound = "true";
       }
@@ -28758,7 +28780,7 @@ window.buildAndDownloadCardPackZip = async function() {
       const map = { ...(userData.myCards || {}) };
       let details = { ...(userData.myCardDetails || {}) };
       const wasOwned = getCardStatus(cardId) === "owned" || getCardStatus(cardId) === "trade";
-      const shouldOfferOwnedPhoto = nextStatus === "owned" && !wasOwned && !opts.fromClaim;
+      const shouldOfferOwnedPhoto = nextStatus === "owned" && !wasOwned && !opts.fromClaim && !opts.skipPhotoPrompt;
       if ((nextStatus === "owned" || nextStatus === "trade") && !(details[cardId] || {}).kpopGroup) {
         details = stampOwnedCardGroupDetail(cardId, details, opts.kpopGroup || myCardsGroup);
         userData.myCardDetails = details;
@@ -29118,6 +29140,22 @@ window.buildAndDownloadCardPackZip = async function() {
         showToast("通知設定に失敗しました", "error");
       }
     };
+    window.quickToggleMyCardOwned = async function(cardId) {
+      if (!cardId) return;
+      if (!currentUser) {
+        showToast("ログインすると所持に追加できます", "info");
+        return;
+      }
+      const status = getCardStatus(cardId);
+      const next = status === "owned" || status === "trade" ? "none" : "owned";
+      try {
+        await window.setCardStatusFromDetail(cardId, next, { skipPhotoPrompt: true });
+        showToast(next === "owned" ? "所持に追加しました" : "所持を解除しました", next === "owned" ? "success" : "info");
+      } catch (error) {
+        console.error(error);
+        showToast("所持の更新に失敗しました", "error");
+      }
+    };
     window.cycleCardStatus = async function(cardId) {
       if (!currentUser) return;
       const order = ["owned", "trade", "want"];
@@ -29158,6 +29196,7 @@ window.buildAndDownloadCardPackZip = async function() {
       const input = document.getElementById("add-card-member");
       if (input) input.value = member;
       window.refreshAddCardSuggestions?.();
+      window.updateAddCardSaveButtonState?.();
     };
     function getAddCardFilterParts() {
       const groupId = window.normalizeKpopGroup?.(document.getElementById("add-card-kpop-group")?.value) || myCardsGroup || "ILLIT";
@@ -29319,12 +29358,54 @@ window.buildAndDownloadCardPackZip = async function() {
       }
     }
 
+    function rememberAddCardContext() {
+      try {
+        sessionStorage.setItem("mybias-add-card-group", document.getElementById("add-card-kpop-group")?.value || myCardsGroup || "");
+        sessionStorage.setItem("mybias-add-card-album", document.getElementById("add-card-album")?.value || myCardsAlbum || "");
+        sessionStorage.setItem("mybias-add-card-member", document.getElementById("add-card-member")?.value || "");
+        sessionStorage.setItem("mybias-add-card-category", document.getElementById("add-card-category")?.value || "enclosed");
+      } catch (_) {}
+    }
+    function applyRememberedAddCardContext() {
+      let savedGroup = "";
+      let savedAlbum = "";
+      let savedMember = "";
+      let savedCategory = "";
+      try {
+        savedGroup = sessionStorage.getItem("mybias-add-card-group") || "";
+        savedAlbum = sessionStorage.getItem("mybias-add-card-album") || "";
+        savedMember = sessionStorage.getItem("mybias-add-card-member") || "";
+        savedCategory = sessionStorage.getItem("mybias-add-card-category") || "";
+      } catch (_) {}
+      const groupSel = document.getElementById("add-card-kpop-group");
+      const group = window.normalizeKpopGroup?.(savedGroup || myCardsGroup) || myCardsGroup;
+      if (groupSel && group) {
+        groupSel.value = group;
+        window.updateCustomCardMembers?.(group);
+      }
+      const albumSelect = document.getElementById("add-card-album");
+      const album = savedAlbum || myCardsAlbum;
+      if (albumSelect && album && Array.from(albumSelect.options).some((option) => option.value === album)) {
+        albumSelect.value = album;
+      }
+      const memberInput = document.getElementById("add-card-member");
+      if (memberInput) {
+        memberInput.value = savedMember || (myCardsMember && myCardsMember !== "ALL" && myCardsMember !== "__NONE__" ? myCardsMember : "");
+      }
+      const categorySel = document.getElementById("add-card-category");
+      if (categorySel && savedCategory && Array.from(categorySel.options).some((option) => option.value === savedCategory)) {
+        categorySel.value = savedCategory;
+      }
+    }
+
     window.updateAddCardSaveButtonState = function() {
       const button = document.getElementById("add-card-submit-btn");
       if (!button) return;
-      const canSave = !!pendingCustomCardImageData
-        && addCardImageSimilarDone
-        && addCardDifferentConfirmed;
+      const memberReady = !!String(document.getElementById("add-card-member")?.value || "").trim();
+      const albumReady = !!String(document.getElementById("add-card-album")?.value || "").trim();
+      const metaReady = memberReady && albumReady;
+      const imageReady = !!pendingCustomCardImageData && addCardImageSimilarDone && addCardDifferentConfirmed;
+      const canSave = imageReady || metaReady;
       button.disabled = !canSave;
       button.setAttribute("aria-disabled", canSave ? "false" : "true");
     };
@@ -29741,8 +29822,22 @@ window.buildAndDownloadCardPackZip = async function() {
         await applyAddCardQueueImage(customCardImageRequestId);
         return true;
       }
-      showToast(toastMessage || "トレカを登録しました", "success");
-      closeAddCustomCard();
+      showToast(toastMessage || "トレカを登録しました。同じグループ・アルバムのまま続けて登録できます", "success");
+      document.getElementById("add-card-name").value = "";
+      document.getElementById("add-card-image").value = "";
+      pendingCustomCardImageData = "";
+      pendingCustomCardEmbedding = null;
+      pendingCustomCardImageQueue = [];
+      pendingCustomCardQueueIndex = 0;
+      pendingCustomCardImagePromise = Promise.resolve("");
+      pendingCustomCardBackImageData = "";
+      pendingCustomCardBackImagePromise = Promise.resolve("");
+      document.getElementById("add-card-image-preview")?.classList.add("hidden");
+      document.getElementById("add-card-image-preview-wrap")?.classList.add("hidden");
+      resetAddCardSimilarGate();
+      applyRememberedAddCardContext();
+      unlockAddCardNewDetails({ skipSuggestions: true });
+      renderAddCardImageQueueStrip();
       return false;
     }
     async function advanceAddCardQueueAfterSave(toastMessage) {
@@ -30162,7 +30257,7 @@ window.buildAndDownloadCardPackZip = async function() {
       renderAddCardImageQueueStrip();
       document.getElementById("add-card-image-status").textContent = pendingTargetTemplateId
         ? "この仮写真を実物写真に更新します。画像を選んでください（他のテンプレは消しません）。"
-        : "まず画像を選んでください。画像検索の候補を確認してから登録します。";
+        : "グループ・アルバム・メンバー・種別、または写真だけで登録できます。直前の選択は残ります。";
       window.setAiScanBusy?.(false);
       const newPanel = document.getElementById("add-card-new-panel");
       if (newPanel) {
@@ -30170,8 +30265,9 @@ window.buildAndDownloadCardPackZip = async function() {
         delete newPanel.dataset.forceOpen;
       }
       resetAddCardSimilarGate();
+      if (!pendingTargetTemplateId) applyRememberedAddCardContext();
+      unlockAddCardNewDetails({ skipSuggestions: true });
       document.getElementById("add-card-suggestions")?.classList.add("hidden");
-      document.getElementById("add-card-submit-btn")?.classList.add("hidden");
       document.getElementById("add-card-show-new-btn")?.classList.add("hidden");
       pendingCustomCardImageData = "";
       pendingCustomCardEmbedding = null;
@@ -30359,39 +30455,40 @@ window.buildAndDownloadCardPackZip = async function() {
         await pendingCustomCardBackImagePromise;
       }
       const image = pendingCustomCardImageData;
-      if (!image) {
-        showToast("まずトレカ画像を登録してください", "error");
-        document.getElementById("add-card-image")?.scrollIntoView?.({ behavior: "smooth", block: "center" });
-        return;
-      }
-      if (!addCardImageSimilarDone) {
-        showToast("画像検索の候補を確認しています…", "info");
-        await runAddCardImageSimilarCheck(image, customCardImageRequestId);
-        return;
-      }
-      if (!addCardDifferentConfirmed) {
-        showToast("候補を確認し、該当カードがなければ『候補にない』を選んでください", "info");
-        document.getElementById("add-card-confirm-different-btn")?.scrollIntoView?.({ behavior: "smooth", block: "center" });
-        return;
-      }
-      const meta = document.getElementById("add-card-meta-fields");
-      if (meta?.classList.contains("hidden")) {
-        unlockAddCardNewDetails({ scroll: true, focusName: true });
-        showToast("カード情報を入力してください", "info");
-        return;
-      }
       const albumId = document.getElementById("add-card-album").value || "other";
-      const name = document.getElementById("add-card-name").value.trim();
       const member = document.getElementById("add-card-member").value.trim();
       const category = normalizeCategoryKey(document.getElementById("add-card-category")?.value || "other");
+      let name = document.getElementById("add-card-name").value.trim();
+      if (!image) {
+        if (!member) {
+          showToast("メンバーを選ぶか、トレカ画像を追加してください", "error");
+          return;
+        }
+        if (!name) name = [member, cardCategoryLabel(category), ""].filter(Boolean).join(" ").trim();
+      } else {
+        if (!addCardImageSimilarDone) {
+          showToast("画像検索の候補を確認しています…", "info");
+          await runAddCardImageSimilarCheck(image, customCardImageRequestId);
+          return;
+        }
+        if (!addCardDifferentConfirmed) {
+          showToast("候補を確認し、該当カードがなければ『候補にない』を選んでください", "info");
+          document.getElementById("add-card-confirm-different-btn")?.scrollIntoView?.({ behavior: "smooth", block: "center" });
+          return;
+        }
+        if (!name) {
+          showToast("カード名・特典名を入力してください", "error");
+          return;
+        }
+      }
       const status = document.getElementById("add-card-status").value;
       const ownedCount = Math.max(1, Math.min(99, Math.floor(Number(document.getElementById("add-card-count")?.value) || 1)));
-      if (!name) {
-        showToast("カード名・特典名を入力してください", "error");
-        return;
-      }
       if (!["owned", "want", "trade"].includes(status)) {
         showToast("ステータスを選択してください", "error");
+        return;
+      }
+      if (!name) {
+        showToast("カード名を入力してください", "error");
         return;
       }
       const kpopGroup = window.normalizeKpopGroup?.(document.getElementById("add-card-kpop-group")?.value) || myCardsGroup;
@@ -30486,6 +30583,13 @@ window.buildAndDownloadCardPackZip = async function() {
         customCardPhotosLoadedUid = currentUser.uid;
         myCardsAlbum = kpopGroup === "ILLIT" ? albumId : "other";
         myCardsGroup = kpopGroup;
+        rememberAddCardContext();
+        try {
+          sessionStorage.setItem("mybias-add-card-group", kpopGroup || "");
+          sessionStorage.setItem("mybias-add-card-album", albumId || "");
+          sessionStorage.setItem("mybias-add-card-member", member || "");
+          sessionStorage.setItem("mybias-add-card-category", category || "");
+        } catch (_) {}
         // ピンポイント更新時のみ、指定テンプレ1枚を spent にする（名前一致の一括消去はしない）
         if (targetTemplateId) {
           await markTemplateStatus(targetTemplateId, {

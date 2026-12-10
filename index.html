@@ -2434,9 +2434,10 @@ html.kp-ptr-pulling body {
         <button type="button" onclick="generateTradeWantShareImage()" class="mycards-header-action" data-i18n="binder.shareImage">譲・求画像</button>
       </header>
       <div class="mycards-page-body space-y-3">
-      <div class="grid grid-cols-2 gap-1 p-1 bg-[#f2f2f2] rounded-full lg-pill-track lg-segment">
+      <div class="grid grid-cols-3 gap-1 p-1 bg-[#f2f2f2] rounded-full lg-pill-track lg-segment">
         <button id="mycards-tab-own" onclick="setMyCardsTab('own')" class="py-2 rounded-full text-[13px] font-medium bg-white text-gray-900 shadow-sm" data-i18n="binder.owned">所持</button>
         <button id="mycards-tab-share" onclick="setMyCardsTab('share')" class="py-2 rounded-full text-[13px] font-medium text-gray-500" data-i18n="binder.share">共有</button>
+        <button id="mycards-tab-rank" onclick="setMyCardsTab('rank')" class="py-2 rounded-full text-[13px] font-medium text-gray-500">ランキング</button>
       </div>
       <div id="mycards-own-panel" class="space-y-3">
         <div class="flex gap-2 items-center flex-wrap">
@@ -2497,22 +2498,6 @@ html.kp-ptr-pulling body {
             <button type="button" id="mycards-filter-listing" class="binder-switch" onclick="toggleMyCardsFilter('listingOnly')" data-i18n="binder.listingOnly">出品ありのみ</button>
           </div>
         <div id="mycards-progress" class="binder-progress-card"></div>
-        <section class="mycards-ranking-card" aria-label="所持トレカ数ランキング" data-i18n-aria="binder.ranking">
-          <div class="flex items-center justify-between gap-2 mb-1.5">
-            <h3 class="text-[12px] font-extrabold text-gray-800" data-owned-ranking-title>所持トレカ数ランキング</h3>
-            <button type="button" class="text-[10px] font-bold text-[#DE587C]" onclick="window.refreshOwnedCardRanking && window.refreshOwnedCardRanking(true)" data-i18n="binder.refresh">更新</button>
-          </div>
-          <div data-owned-ranking-tabs class="mb-2"></div>
-          <div id="mycards-owned-ranking" class="mycards-ranking-list"><div class="text-[11px] text-gray-500 text-center py-3" data-i18n="common.loading">読み込み中...</div></div>
-        </section>
-        <section class="mycards-ranking-card" aria-label="今月のアクティブ貢献ランキング">
-          <div class="mb-1.5 flex items-center justify-between gap-2">
-            <h3 class="text-[12px] font-extrabold text-gray-800">🏆 今月のアクティブ貢献ランキング（出品＆トレカ写真登録）</h3>
-            <button type="button" class="shrink-0 text-[10px] font-bold text-[#DE587C]" onclick="window.refreshMonthlyActivityRanking && window.refreshMonthlyActivityRanking(true)">更新</button>
-          </div>
-          <p class="mb-2 text-[10px] text-gray-500">写真付きの有効な出品と実物トレカ登録を集計します（合算で1日15件まで）。</p>
-          <div data-monthly-activity-ranking class="mycards-ranking-list"><div class="py-3 text-center text-[11px] text-gray-500">読み込み中...</div></div>
-        </section>
         <div id="mycards-list" class="space-y-2"></div>
         <button type="button" onclick="openAddCustomCard()" class="w-full text-[13px] font-bold text-indigo-700 bg-white border border-indigo-100 rounded-xl py-3 shadow-sm" data-i18n="binder.addCard">＋ トレカを追加</button>
         </div>
@@ -2526,13 +2511,18 @@ html.kp-ptr-pulling body {
           <p class="text-[11px] text-gray-500" data-i18n="binder.publicHint">初期設定は公開です。オフにするとプロフィールから所持状況が見られなくなります。</p>
         </div>
         <div id="mycards-share-stats" class="text-xs text-gray-700 space-y-1"></div>
-        <section class="mycards-ranking-card" aria-label="所持トレカ数ランキング" data-i18n-aria="binder.ranking">
+      <div id="mycards-pie-charts" class="mt-3"></div>
+        <button onclick="shareMyCollectionText()" class="w-full bg-black text-white font-medium py-3 rounded-full text-sm shadow-md" data-i18n="binder.shareX">𝕏 で所持状況をシェア</button>
+        <button onclick="copyMyCollectionLink()" class="w-full bg-white/80 border border-white text-illit-darkPurple font-medium py-2.5 rounded-full text-sm" data-i18n="binder.copyLink">共有リンクをコピー</button>
+      </div>
+      <div id="mycards-rank-panel" class="space-y-3 hidden">
+        <section class="mycards-ranking-card" aria-label="所持トレカ数ランキング">
           <div class="flex items-center justify-between gap-2 mb-1.5">
             <h3 class="text-[12px] font-extrabold text-gray-800" data-owned-ranking-title>所持トレカ数ランキング</h3>
-            <button type="button" class="text-[10px] font-bold text-[#DE587C]" onclick="window.refreshOwnedCardRanking && window.refreshOwnedCardRanking(true)" data-i18n="binder.refresh">更新</button>
+            <button type="button" class="text-[10px] font-bold text-[#DE587C]" onclick="window.refreshOwnedCardRanking && window.refreshOwnedCardRanking(true)">更新</button>
           </div>
           <div data-owned-ranking-tabs class="mb-2"></div>
-          <div id="mycards-owned-ranking-share" class="mycards-ranking-list"><div class="text-[11px] text-gray-500 text-center py-3" data-i18n="common.loading">読み込み中...</div></div>
+          <div id="mycards-owned-ranking" class="mycards-ranking-list"><div class="text-[11px] text-gray-500 text-center py-3">ランキングタブを開くと表示します</div></div>
         </section>
         <section class="mycards-ranking-card" aria-label="今月のアクティブ貢献ランキング">
           <div class="mb-1.5 flex items-center justify-between gap-2">
@@ -2540,11 +2530,8 @@ html.kp-ptr-pulling body {
             <button type="button" class="shrink-0 text-[10px] font-bold text-[#DE587C]" onclick="window.refreshMonthlyActivityRanking && window.refreshMonthlyActivityRanking(true)">更新</button>
           </div>
           <p class="mb-2 text-[10px] text-gray-500">写真付きの有効な出品と実物トレカ登録を集計します（合算で1日15件まで）。</p>
-          <div data-monthly-activity-ranking class="mycards-ranking-list"><div class="py-3 text-center text-[11px] text-gray-500">読み込み中...</div></div>
+          <div data-monthly-activity-ranking class="mycards-ranking-list"><div class="py-3 text-center text-[11px] text-gray-500">ランキングタブを開くと表示します</div></div>
         </section>
-      <div id="mycards-pie-charts" class="mt-3"></div>
-        <button onclick="shareMyCollectionText()" class="w-full bg-black text-white font-medium py-3 rounded-full text-sm shadow-md" data-i18n="binder.shareX">𝕏 で所持状況をシェア</button>
-        <button onclick="copyMyCollectionLink()" class="w-full bg-white/80 border border-white text-illit-darkPurple font-medium py-2.5 rounded-full text-sm" data-i18n="binder.copyLink">共有リンクをコピー</button>
       </div>
       </div>
     </section>
@@ -3440,7 +3427,7 @@ html.kp-ptr-pulling body {
           <div>
             <label class="block font-medium text-gray-700 mb-1" for="add-card-member">メンバー（選択または自由入力）</label>
             <div id="add-card-member-options" class="binder-chip-row"></div>
-            <input type="text" id="add-card-member" maxlength="40" placeholder="メンバー名を入力（任意）" class="liquid-glass-input w-full rounded-xl p-2.5" oninput="window.refreshAddCardSuggestions && window.refreshAddCardSuggestions()">
+            <input type="text" id="add-card-member" maxlength="40" placeholder="メンバー名を入力（任意）" class="liquid-glass-input w-full rounded-xl p-2.5" oninput="window.refreshAddCardSuggestions && window.refreshAddCardSuggestions(); window.updateAddCardSaveButtonState && window.updateAddCardSaveButtonState()">
           </div>
           <div id="add-card-suggestions" class="hidden space-y-2 rounded-2xl border border-[#FCD5E2] bg-[#FFF7FA] p-2.5" aria-live="polite">
             <div class="text-[11px] font-bold text-gray-800">同じ組み合わせの登録済みカード</div>
@@ -4642,7 +4629,7 @@ html.kp-ptr-pulling body {
   <script src="./js/listing-persist.js?v=20261208-listing-back-3d-v1"></script>
   <script src="./js/ai-support.js?v=20261207-mypage-no-emoji"></script>
   <script src="./js/daily-gacha.js?v=20261210-gacha-modal-front-v1"></script>
-  <script type="module" src="./js/app-main.js?v=20261210-x-badge-hooks"></script>
+  <script type="module" src="./js/app-main.js?v=20261210-mycards-quick-own"></script>
   <script type="module" src="./js/guest-login-screen.js?v=20261208-auth-language-switcher-v1"></script>
 
   <div id="xlogin-help-modal" class="hidden fixed inset-0 z-[10040] modal-backdrop items-end sm:items-center justify-center p-3" style="padding-top: max(12px, env(safe-area-inset-top)); padding-bottom: max(12px, env(safe-area-inset-bottom));" onclick="if(event.target===this) closeGoogleLoginHelp()">
