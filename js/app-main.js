@@ -10856,7 +10856,7 @@ window.renderHomeThemeSections = function(entries, cardHtmlById) {
       const imageRanks = getImageSearchPostRanks();
       const filtered = [];
       let groupListingCount = 0;
-      const hasSpecificGroup = !!selectedKpopGroup && !["すべて", "all"].includes(String(selectedKpopGroup).trim().toLowerCase());
+      const hasSpecificGroup = !isHomeFeed && !!selectedKpopGroup && !["すべて", "all"].includes(String(selectedKpopGroup).trim().toLowerCase());
       allPosts.forEach((p, index) => {
         if (imageSearchState && (p.status !== "active" || !imageRanks.has(p.id))) return;
         if (blocked.includes(p.userId)) return;
@@ -10871,9 +10871,9 @@ window.renderHomeThemeSections = function(entries, cardHtmlById) {
         if (isHomeFeed && window.marketPostMatchesFilters && !window.marketPostMatchesFilters(p)) return;
         const okKind = kindFilter === "all" || kindFilter === type;
         const okMember = selectedMember === "すべて" || p.member === selectedMember;
-        const okGroup = window.postMatchesKpopGroup
+        const okGroup = isHomeFeed || (window.postMatchesKpopGroup
           ? window.postMatchesKpopGroup(p, selectedKpopGroup)
-          : (selectedKpopGroup === "すべて" || (window.getKpopPostGroup?.(p) || "ILLIT") === selectedKpopGroup);
+          : (selectedKpopGroup === "すべて" || (window.getKpopPostGroup?.(p) || "ILLIT") === selectedKpopGroup));
         if (okGroup) groupListingCount++;
         const feedAlbumSel = window.getItunesAlbumSelection?.(isSearchResults ? "search-feed" : "home-feed");
         const okAlbum = !feedAlbumSel || feedAlbumSel.key === "ALL" || !feedAlbumSel.album
@@ -10921,7 +10921,7 @@ window.renderHomeThemeSections = function(entries, cardHtmlById) {
         container.id,
         kindFilter,
         selectedMember,
-        selectedKpopGroup,
+        isHomeFeed ? (window.__marketUiFilters?.group || "すべて") : selectedKpopGroup,
         sortFilter,
         searchText,
         bundleFilter,

@@ -3921,6 +3921,7 @@ textarea::placeholder {
 
 .market-category-pills,
 .market-status-pills,
+.market-group-pills,
 .market-trade-tabs,
 .collections-category-pills,
 .collections-insight-tabs {
@@ -3933,6 +3934,7 @@ textarea::placeholder {
 
 .market-category-pills::-webkit-scrollbar,
 .market-status-pills::-webkit-scrollbar,
+.market-group-pills::-webkit-scrollbar,
 .market-trade-tabs::-webkit-scrollbar,
 .collections-category-pills::-webkit-scrollbar,
 .collections-insight-tabs::-webkit-scrollbar {
@@ -3952,6 +3954,29 @@ textarea::placeholder {
   background: var(--app-control);
   font-size: 12px;
   font-weight: 700;
+}
+
+.market-group-pills {
+  gap: 7px;
+}
+
+.market-group-pills button {
+  flex: 0 0 auto;
+  min-height: 32px;
+  padding: 0 12px;
+  border: 1px solid #202228;
+  border-radius: 9999px;
+  color: #a1a1aa;
+  background: #16171b;
+  font-size: 11px;
+  font-weight: 700;
+  white-space: nowrap;
+}
+
+.market-group-pills button[aria-pressed="true"] {
+  border-color: #ec4899;
+  color: #fff;
+  background: #ec4899;
 }
 
 .market-category-pills button[aria-pressed="true"],

@@ -2307,6 +2307,9 @@ html.kp-ptr-pulling body {
           <button type="button" aria-label="並べ替え" onclick="cycleSort()">↕</button>
           <button type="button" aria-label="詳細フィルター" onclick="openFilterModal()">☷</button>
         </div>
+        <div id="market-group-filters" class="market-group-pills" role="group" aria-label="グループで絞り込み">
+          <button type="button" data-market-group="すべて" aria-pressed="true">すべて</button>
+        </div>
         <div class="market-status-pills" role="tablist" aria-label="出品ステータス">
           <button type="button" data-market-status="active" aria-pressed="true" onclick="window.setMarketFilter('status','active')">販売中 <span data-market-count="active">0</span></button>
           <button type="button" data-market-status="reserved" aria-pressed="false" onclick="window.setMarketFilter('status','reserved')">予約済み <span data-market-count="reserved">0</span></button>
@@ -3001,8 +3004,10 @@ html.kp-ptr-pulling body {
       category: "photocard",
       trade: "sell",
       status: "active",
-      query: ""
+      query: "",
+      group: "すべて"
     };
+    if (!window.__marketUiFilters.group) window.__marketUiFilters.group = "すべて";
     window.marketEscapeHtml = function (value) {
       return String(value ?? "").replace(/[&<>"']/g, (character) => ({
         "&": "&amp;", "<": "&lt;", ">": "&gt;", '"': "&quot;", "'": "&#39;"
@@ -3017,6 +3022,15 @@ html.kp-ptr-pulling body {
       if (filters.category === "photocard" && (isAlbum || isGoods || kind === "serial" || kind === "group" || kind === "dearlit")) return false;
       if (filters.category === "album" && !isAlbum) return false;
       if (filters.category === "goods" && !isGoods) return false;
+
+      const selectedGroup = String(filters.group || "すべて").trim();
+      if (selectedGroup && !["すべて", "all"].includes(selectedGroup.toLowerCase())) {
+        const matchesGroup = window.postMatchesKpopGroup
+          ? window.postMatchesKpopGroup(post, selectedGroup)
+          : (window.normalizeKpopGroup?.(window.getKpopPostGroup?.(post) || post?.groupName || post?.kpopGroup || post?.group)
+            || window.getKpopPostGroup?.(post) || post?.groupName || post?.kpopGroup || post?.group) === selectedGroup;
+        if (!matchesGroup) return false;
+      }
 
       const tradeType = `${post?.kind || ""} ${post?.type || ""} ${post?.category || ""} ${post?.postType || ""}`.toLowerCase();
       const isBuy = post?.isBuy === true || /buy|買取|求む/.test(tradeType);
@@ -3044,7 +3058,8 @@ html.kp-ptr-pulling body {
     };
     window.setMarketFilter = function (key, value) {
       const filters = window.__marketUiFilters;
-      if (!["category", "trade", "status", "query"].includes(key)) return;
+      if (!["category", "trade", "status", "query", "group"].includes(key)) return;
+      if (key === "group" && value !== "すべて" && value === filters.group) value = "すべて";
       filters[key] = value;
       document.querySelectorAll("[data-market-category]").forEach((button) => {
         button.setAttribute("aria-pressed", String(button.dataset.marketCategory === filters.category));
@@ -3055,6 +3070,9 @@ html.kp-ptr-pulling body {
       document.querySelectorAll("[data-market-status]").forEach((button) => {
         button.setAttribute("aria-pressed", String(button.dataset.marketStatus === filters.status));
       });
+      document.querySelectorAll("[data-market-group]").forEach((button) => {
+        button.setAttribute("aria-pressed", String(button.dataset.marketGroup === filters.group));
+      });
       if (key !== "query") {
         const input = document.getElementById("market-search-input");
         if (input && input.value !== filters.query) input.value = filters.query;
@@ -3062,7 +3080,28 @@ html.kp-ptr-pulling body {
       if (typeof window.renderHomeFeed === "function") window.renderHomeFeed();
       else window.renderPosts?.();
     };
+    const marketGroupFilters = document.getElementById("market-group-filters");
+    marketGroupFilters?.addEventListener("click", (event) => {
+      const button = event.target.closest?.("[data-market-group]");
+      if (button) window.setMarketFilter("group", button.dataset.marketGroup);
+    });
+    window.renderMarketGroupFilters = function (posts) {
+      const filters = document.getElementById("market-group-filters");
+      if (!filters) return;
+      const groups = new Set((posts || []).map((post) => {
+        const rawGroup = window.getKpopPostGroup?.(post) || post?.groupName || post?.kpopGroup || post?.group || "";
+        return String(window.normalizeKpopGroup?.(rawGroup) || rawGroup).trim();
+      }).filter((group) => group && !["すべて", "all"].includes(group.toLowerCase())));
+      const selectedGroup = window.__marketUiFilters.group;
+      if (selectedGroup && !["すべて", "all"].includes(selectedGroup.toLowerCase())) groups.add(selectedGroup);
+      const orderedGroups = Array.from(groups).sort((a, b) => a.localeCompare(b, "ja"));
+      const buttons = ["すべて", ...orderedGroups].map((group) =>
+        `<button type="button" data-market-group="${window.marketEscapeHtml(group)}" aria-pressed="${group === selectedGroup}">${window.marketEscapeHtml(group)}</button>`
+      ).join("");
+      if (filters.innerHTML !== buttons) filters.innerHTML = buttons;
+    };
     window.updateMarketStatusCounts = function (posts) {
+      window.renderMarketGroupFilters(posts);
       const visibleBase = (posts || []).filter((post) => window.marketPostMatchesFilters(post, false));
       const counts = {
         active: visibleBase.filter((post) => !["sold", "traded", "closed", "hidden"].includes(String(post.status || "").toLowerCase())
@@ -10548,7 +10587,7 @@ window.ILLIT_CARD_ALBUMS = ILLIT_CARD_ALBUMS;
       const watchedSellers = Array.isArray(userData.watchSellers) ? userData.watchSellers : [];
       const filtered = [];
       let groupListingCount = 0;
-      const hasSpecificGroup = !!selectedKpopGroup && !["すべて", "all"].includes(String(selectedKpopGroup).trim().toLowerCase());
+      const hasSpecificGroup = !isHomeFeed && !!selectedKpopGroup && !["すべて", "all"].includes(String(selectedKpopGroup).trim().toLowerCase());
       allPosts.forEach((p, index) => {
         if (blocked.includes(p.userId)) return;
         if (isHomeFeed && window.marketPostMatchesFilters && !window.marketPostMatchesFilters(p)) return;
@@ -10563,9 +10602,9 @@ window.ILLIT_CARD_ALBUMS = ILLIT_CARD_ALBUMS;
         const type = getPostTypeKey(p);
         const okKind = kindFilter === "all" || kindFilter === type;
         const okMember = selectedMember === "すべて" || p.member === selectedMember;
-        const okGroup = window.postMatchesKpopGroup
+        const okGroup = isHomeFeed || (window.postMatchesKpopGroup
           ? window.postMatchesKpopGroup(p, selectedKpopGroup)
-          : (selectedKpopGroup === "すべて" || (window.getKpopPostGroup?.(p) || "ILLIT") === selectedKpopGroup);
+          : (selectedKpopGroup === "すべて" || (window.getKpopPostGroup?.(p) || "ILLIT") === selectedKpopGroup));
         if (okGroup) groupListingCount++;
         const okBundle = kindFilter !== "group_buy" || bundleFilter === "all" || p.bundle === bundleFilter;
         const okText = !searchText || (p.give + " " + p.want + " " + p.userName + " " + (p.price || "")).toLowerCase().includes(searchText);
