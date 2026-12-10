@@ -60,7 +60,7 @@
   <script src="https://cdnjs.cloudflare.com/ajax/libs/jszip/3.10.1/jszip.min.js?v=20261121"></script>
 
   <script src="./js/tailwind-config.js?v=20261206-brand-palette"></script>
-  <link rel="stylesheet" href="./styles.css?v=20261210-binder-fast-rank-view-v1">
+  <link rel="stylesheet" href="./styles.css?v=20261210-search-dark-v1">
   <link rel="stylesheet" href="./liquid-glass.css?v=20261206-brand-palette">
   <link rel="stylesheet" href="./mycards-binder.css?v=20261208-owned-card-camera-v1">
   <link rel="stylesheet" href="./card-3d-view.css?v=20261208-card-3d-immersive-v1">
@@ -246,11 +246,11 @@
     #posts-container {
       display: grid !important;
       grid-template-columns: repeat(3, minmax(0, 1fr)) !important;
-      grid-auto-rows: calc((100vw - 18px) / 3) !important;
-      gap: 3px !important;
-      padding: 0 6px !important;
+      grid-auto-rows: auto !important;
+      gap: 7px !important;
+      padding: 0 8px 100px !important;
       margin: 0 !important;
-      grid-auto-flow: dense !important;
+      grid-auto-flow: row !important;
     }
     #likes-posts-container {
       display: grid;
@@ -1929,7 +1929,10 @@ html.kp-ptr-pulling body {
   }
 </style>
 <style id="status-bar-overlay-style">
-  #search-page,
+  #search-page {
+    z-index: 11000 !important;
+    background: #0F0F10 !important;
+  }
   #notifications-modal,
   #todo-modal:not(.hidden) {
     z-index: 11000 !important;
@@ -1937,7 +1940,8 @@ html.kp-ptr-pulling body {
   }
   #search-page > div:first-child {
     padding-top: calc(env(safe-area-inset-top, 0px) + 8px);
-    background: #FFFFFF;
+    background: #0F0F10 !important;
+    border-color: #262629 !important;
   }
   #notifications-modal .notifications-page,
   #notifications-modal .notifications-header {
@@ -2119,7 +2123,7 @@ html.kp-ptr-pulling body {
     <div id="search-home-content" class="flex-1 overflow-y-auto overscroll-contain px-4 pb-8">
       <div class="grid grid-cols-2 gap-2 py-4">
         <button type="button" onclick="showSearchQuickOptions('members')" class="rounded-full bg-gray-100 px-3 py-2.5 text-xs font-bold text-gray-700">グループ・メンバー</button>
-        <button type="button" onclick="showSearchQuickOptions('categories')" class="rounded-full bg-gray-100 px-3 py-2.5 text-xs font-bold text-gray-700">カテゴリー（トレカ・アルバム等）</button>
+        <button type="button" onclick="showSearchQuickOptions('categories')" class="rounded-full bg-gray-100 px-2 py-2.5 text-[11px] font-bold text-gray-700 whitespace-nowrap">カテゴリー（トレカ等）</button>
       </div>
       <div id="search-suggestions" class="space-y-1"></div>
       <section id="saved-searches-section" class="mt-5">
@@ -2289,6 +2293,14 @@ html.kp-ptr-pulling body {
         <section id="post-list-section" class="space-y-0" style="margin-top:8px;margin-left:-10px;margin-right:-10px">
 
       <section id="market-control-panel" aria-label="マーケット">
+        <div class="market-search-row">
+          <label class="market-search-field">
+            <span aria-hidden="true">⌕</span>
+            <input id="market-search-input" type="search" placeholder="出品者またはフォトカードを検索" oninput="window.setMarketFilter('query',this.value)">
+          </label>
+          <button type="button" aria-label="並べ替え" onclick="cycleSort()">⇅</button>
+          <button type="button" aria-label="詳細フィルター" onclick="openFilterModal()">☷</button>
+        </div>
         <div class="market-category-pills" role="tablist" aria-label="カテゴリ">
           <button type="button" data-market-category="photocard" aria-pressed="true" onclick="window.setMarketFilter('category','photocard')">フォトカード</button>
           <button type="button" data-market-category="album" aria-pressed="false" onclick="window.setMarketFilter('category','album')">アルバム</button>
@@ -2298,14 +2310,6 @@ html.kp-ptr-pulling body {
           <button type="button" data-market-trade="sell" aria-pressed="true" onclick="window.setMarketFilter('trade','sell')"><span>売り</span><small>WTS</small></button>
           <button type="button" data-market-trade="exchange" aria-pressed="false" onclick="window.setMarketFilter('trade','exchange')"><span>交換</span><small>WTT</small></button>
           <button type="button" data-market-trade="buy" aria-pressed="false" onclick="window.setMarketFilter('trade','buy')"><span>欲しい</span><small>WTB</small></button>
-        </div>
-        <div class="market-search-row">
-          <label class="market-search-field">
-            <span aria-hidden="true">⌕</span>
-            <input id="market-search-input" type="search" placeholder="出品者、グループ、メンバー、アルバムを検索" oninput="window.setMarketFilter('query',this.value)">
-          </label>
-          <button type="button" aria-label="並べ替え" onclick="cycleSort()">↕</button>
-          <button type="button" aria-label="詳細フィルター" onclick="openFilterModal()">☷</button>
         </div>
         <div id="market-group-filters" class="market-group-pills" role="group" aria-label="グループで絞り込み">
           <button type="button" data-market-group="すべて" aria-pressed="true">すべて</button>
@@ -3124,10 +3128,19 @@ html.kp-ptr-pulling body {
       const status = String(post.status || "").toLowerCase();
       const sold = ["sold", "traded", "closed"].includes(status) || post.isSold === true || post.sold === true;
       const reserved = !sold && (["reserved", "hold"].includes(status) || post.reserved === true || post.reservationStatus === "reserved");
-      const statusLabel = sold ? "SOLD" : reserved ? "予約済み" : "販売中";
+      const statusLabel = sold ? "SOLD" : reserved ? "予約済み" : isSell ? "販売中" : isBuy ? "買取希望" : "交換希望";
+      const statusClass = sold ? "is-sold" : reserved ? "is-reserved" : isBuy ? "is-buy" : !isSell ? "is-exchange" : "";
       const priceLabel = isBuy ? (price > 0 ? `希望 ¥${price.toLocaleString("ja-JP")}` : "求む")
         : isSell ? (price > 0 ? `¥${price.toLocaleString("ja-JP")}` : "価格相談")
           : "交換希望";
+      const shippingInfo = post.shippingLabel || (post.shippingIncluded ? "送料込み" : "");
+      const priceNote = !isSell && post.want ? `希望: ${post.want}` : isSell && post.shippingIncluded ? "送料込み" : "";
+      const transactionInfo = [
+        isBuy ? "買取希望" : isSell ? "販売" : "交換",
+        shippingInfo,
+        post.shippingTrackingRequired ? "追跡あり" : "",
+        post.region || post.prefecture || ""
+      ].filter(Boolean).join(" ・ ");
       const group = post.groupName || post.kpopGroup || post.group || "グループ";
       const member = post.member || "メンバー";
       const title = post.albumName || post.album || post.give || post.title || "トレカ";
@@ -3136,6 +3149,7 @@ html.kp-ptr-pulling body {
       const time = options.time || "";
       const src = options.image || "";
       const escape = window.marketEscapeHtml;
+      const saved = Array.isArray(window.userData?.likes) && window.userData.likes.includes(post.id);
       const image = src
         ? `<img src="${escape(src)}" alt="" ${position < 6 ? 'loading="eager" fetchpriority="high"' : 'loading="lazy" decoding="async"'}${options.upgrade ? ` data-feed-upgrade="${escape(post.id)}"` : ""} class="market-post-image">`
         : '<div class="market-post-placeholder">✦</div>';
@@ -3143,20 +3157,22 @@ html.kp-ptr-pulling body {
         ? `data-search-post-id="${escape(post.id)}"`
         : `onclick="openDetailModal(${index})"`;
       const saveButton = options.searchResult
-        ? `<button type="button" class="market-post-save" aria-label="保存" data-search-like-id="${escape(post.id)}"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M6 3.8h12v17l-6-4-6 4z"/></svg></button>`
-        : `<button type="button" class="market-post-save" aria-label="保存" onclick="event.stopPropagation();window.toggleDetailLikeFromCard&&window.toggleDetailLikeFromCard('${escape(post.id)}')"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M6 3.8h12v17l-6-4-6 4z"/></svg></button>`;
+        ? `<button type="button" class="market-post-save${saved ? " is-saved" : ""}" aria-label="${saved ? "保存を解除" : "保存"}" aria-pressed="${saved}" data-search-like-id="${escape(post.id)}"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M6 3.8h12v17l-6-4-6 4z"/></svg></button>`
+        : `<button type="button" class="market-post-save${saved ? " is-saved" : ""}" aria-label="${saved ? "保存を解除" : "保存"}" aria-pressed="${saved}" onclick="event.stopPropagation();window.toggleDetailLikeFromCard&&window.toggleDetailLikeFromCard('${escape(post.id)}')"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M6 3.8h12v17l-6-4-6 4z"/></svg></button>`;
       return `<article class="market-post-card ${sold ? "is-sold" : ""}" data-post-card-id="${escape(post.id)}" ${cardAttributes}>
         <div class="market-post-media">${image}
           ${time ? `<span class="market-post-time">${escape(time)}</span>` : ""}
           ${saveButton}
-          <span class="market-post-status ${sold ? "is-sold" : reserved ? "is-reserved" : ""}">${statusLabel}</span>
+          <span class="market-post-status ${statusClass}">${statusLabel}</span>
           ${sold ? '<span class="market-post-sold-shade" aria-hidden="true"></span>' : ""}
         </div>
         <div class="market-post-meta">
           <div class="market-post-tags"><span>${escape(group)}</span><span>${escape(member)}</span></div>
           <h3 title="${escape(title)}">${escape(title)}</h3>
           <strong class="market-post-price">${escape(priceLabel)}</strong>
-          <div class="market-post-seller"><span class="market-post-avatar">${escape(initial)}</span><span>${escape(seller)}</span><time>${escape(time)}</time></div>
+          ${priceNote ? `<p class="market-post-price-note" title="${escape(priceNote)}">${escape(priceNote)}</p>` : ""}
+          <p class="market-post-transaction" title="${escape(transactionInfo)}">${escape(transactionInfo)}</p>
+          <div class="market-post-seller"><span class="market-post-avatar">${escape(initial)}</span><span>${escape(seller)}</span><time>${time ? `• ${escape(time)}` : ""}</time></div>
         </div>
       </article>`;
     };
@@ -3165,6 +3181,7 @@ html.kp-ptr-pulling body {
   <button id="sell-fab" type="button" onclick="openPostTypeSheet()" aria-label="出品・募集を作成" class="market-create-fab hidden fixed z-30 items-center justify-center">
     <span aria-hidden="true">＋</span>
   </button>
+  <button id="market-drafts-fab" type="button" onclick="window.openListingDraftsPanel && window.openListingDraftsPanel()" aria-label="出品の下書きを開く">下書き</button>
 
   <!-- 下書き一覧 -->
   <div id="listing-drafts-panel" class="fixed inset-0 modal-backdrop hidden z-[1100] flex items-end md:items-center justify-center" style="padding-bottom:calc(12px + env(safe-area-inset-bottom, 0px))" onclick="if(event.target===this)window.closeListingDraftsPanel()">
@@ -3934,10 +3951,6 @@ html.kp-ptr-pulling body {
                     <div class="flex items-center justify-between">
                         <label id="photo-section-label" class="block font-bold text-gray-800">📷 トレカ写真・AI自動入力 <span id="photo-req-label" class="text-pink-600">（必須・最大3枚）</span></label>
                     </div>
-                    <figure id="post-guide-figure" class="post-guide-figure bg-white border border-gray-200 rounded-xl overflow-hidden">
-                      <img src="./guide-pictogram.svg?v=12" alt="机に置いて、明るくして、真上から撮る" class="post-guide-figure-img object-contain">
-                      <figcaption class="px-2 py-1 text-[10px] text-gray-600">机に置いて、明るくして、真上から撮る</figcaption>
-                    </figure>
                     <input id="post-camera-input" type="file" accept="image/*" class="hidden" onchange="addPostPhotos(this)">
                     <input id="post-photo-input" type="file" accept="image/*" multiple class="hidden" onchange="addPostPhotos(this)">
                     <div id="post-photo-preview" class="flex flex-wrap gap-2"></div>
@@ -4839,7 +4852,7 @@ html.kp-ptr-pulling body {
   <script src="./js/listing-persist.js?v=20261208-listing-back-3d-v1"></script>
   <script src="./js/ai-support.js?v=20261207-mypage-no-emoji"></script>
   <script src="./js/daily-gacha.js?v=20261210-gacha-modal-front-v1"></script>
-  <script type="module" src="./js/app-main.js?v=20261210-sheet-member-ocr-v1"></script>
+  <script type="module" src="./js/app-main.js?v=20261210-binder-member-photo-only-v1"></script>
   <script type="module" src="./js/guest-login-screen.js?v=20261208-auth-language-switcher-v1"></script>
 
   <div id="xlogin-help-modal" class="hidden fixed inset-0 z-[10040] modal-backdrop items-end sm:items-center justify-center p-3" style="padding-top: max(12px, env(safe-area-inset-top)); padding-bottom: max(12px, env(safe-area-inset-bottom));" onclick="if(event.target===this) closeGoogleLoginHelp()">
@@ -17865,7 +17878,7 @@ function getAiCardVectors() {
   </div>
   <div id="single-guide-stage" class="relative flex-1 my-3 rounded-2xl overflow-hidden bg-zinc-950 flex items-center justify-center" style="position:relative;width:100%;height:100%;min-width:0;min-height:0;flex:1 1 0%;overflow:hidden;background:#000;box-sizing:border-box;">
     <video id="single-guide-vid" autoplay playsinline muted class="w-full h-full object-cover" style="position:absolute;inset:0;width:100%;height:100%;min-width:100%;min-height:100%;max-width:none;max-height:none;aspect-ratio:auto;object-fit:cover;object-position:50% 50%;transform:none;margin:0;"></video>
-    <div id="single-guide-frame" style="position:absolute;left:50%;top:50%;z-index:2;transform:translate(-50%,-50%);width:68%;max-width:280px;aspect-ratio:63/88;max-height:80%;border:3px solid #fff;background:rgba(255,255,255,0.04);border-radius:14px;box-shadow:0 0 0 9999px rgba(0,0,0,0.45);pointer-events:none;">
+    <div id="single-guide-frame" style="position:absolute;left:50%;top:50%;z-index:2;transform:translate(-50%,-50%);width:68%;max-width:280px;aspect-ratio:63/88;max-height:80%;border:3px solid #fff;background:rgba(255,255,255,0.04);border-radius:14px;box-shadow:0 0 0 9999px rgba(0,0,0,0.35);pointer-events:none;">
       <span aria-hidden="true" style="display:none!important;">カードの四隅を枠に合わせる</span>
     </div>
     <img id="single-guide-preview" alt="撮影した写真のプレビュー" class="hidden">
@@ -17874,7 +17887,7 @@ function getAiCardVectors() {
   <div id="single-guide-live-controls" class="space-y-3 pb-2">
     <div class="flex items-center gap-2 text-xs">
       <span>明るさ</span>
-      <input id="single-cam-bright" type="range" min="80" max="150" value="110" oninput="document.getElementById('single-guide-vid').style.filter='brightness('+this.value+'%) contrast(104%)'" class="flex-1">
+      <input id="single-cam-bright" type="range" min="70" max="180" value="110" oninput="document.getElementById('single-guide-vid').style.filter='brightness('+this.value+'%) contrast(104%)'" class="flex-1">
     </div>
     <div class="flex items-center justify-center gap-4">
       <button id="single-guide-snap" type="button" onclick="snapSingleGuideCam()" aria-label="枠内を撮影" class="w-[68px] h-[68px] rounded-full border-[5px] border-white bg-white/20 shadow-lg active:scale-95 transition"><span class="sr-only">枠内を撮影</span></button>

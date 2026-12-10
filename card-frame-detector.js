@@ -1,7 +1,7 @@
 /**
  * リアルタイム・トレカ枠自動検出エンジン v4
- * - ガイド外周リングの輝度/彩度勾配と4辺ライン候補の整列評価
- * - ガイド中心・カード比率・各辺の連続性による四隅検証
+ * - ガイド内ROIの色差/エッジからカード本体を抽出
+ * - カード比率・各辺の連続性による四隅検証
  * - 射影変換切り抜き（内側インセット）とガイド枠クロップへの安全フォールバック
  * - 複数フレーム一致 + ピント + 周縁エッジ強度でオートシャッター
  */
@@ -10,8 +10,11 @@
   let overlayCanvas = null;
   let workCanvas = null;
   let smoothBox = null;
-  let smoothCorners = null; // 正規化 0..1 の4点 [TL,TR,BR,BL]
+  let targetCorners = null; // 検出目標の正規化四隅 [TL,TR,BR,BL]
+  let currentCorners = null; // 描画中の正規化四隅
   let stableFrames = 0;
+  let missedDetectionFrames = 0;
+  let isProcessing = false;
   let autoCaptured = false;
   let autoCaptureEnabled = true;
   let lastFocusScore = 0;
@@ -24,20 +27,22 @@
   let lockStartedAt = 0;
 
   const CARD_ASPECT = 85 / 55;
-  const ASPECT_MIN = 1.38;
-  const ASPECT_MAX = 1.72;
+  const ASPECT_MIN = 1.36;
+  const ASPECT_MAX = 1.62;
   const STABLE_NEED = 3;
-  const DETECTION_INTERVAL_MS = 170;
+  const DETECTION_INTERVAL_MS = 50;
+  const MAX_MISSED_DETECTION_FRAMES = 5;
+  const MAX_CORNER_JUMP = 0.18;
+  const CORNER_LERP = 0.35;
   const MOVE_EPS = 0.025;
   const STABLE_MIN_MS = 340;
   const FOCUS_MIN = 22; // ラプラシアン分散の下限（ぼやけ除外）
   const EDGE_MIN = 28; // 周縁エッジ平均の下限
   const CONF_MIN = 0.55;
-  const ANALYZE_MAX = 400;
+  const ANALYZE_MAX = 230;
   const HISTORY_NEED = 3;
   const CORNER_AGREE = 0.022; // 正規化座標の一致許容
   const WARP_INSET = 0.018;
-  const EMA_ALPHA = 0.28;
   let bestFrameCanvas = null;
   let bestFrameFocus = 0;
   let bestFrameCorners = null;
@@ -86,7 +91,7 @@
     frame.style.clipPath = "none";
     frame.style.maskImage = "none";
     frame.style.webkitMaskImage = "none";
-    frame.style.boxShadow = "0 0 0 9999px rgba(0, 0, 0, 0.45)";
+    frame.style.boxShadow = "0 0 0 9999px rgba(0, 0, 0, 0.35)";
     frame.style.backgroundColor = "rgba(255, 255, 255, 0.04)";
     frame.style.display = "block";
     frame.style.visibility = "visible";
@@ -744,7 +749,7 @@
     const vh = vid.videoHeight || vid.height || 0;
     if (!vw || !vh || !guideNorm?.w || !guideNorm?.h) return null;
 
-    const scale = ANALYZE_MAX / Math.max(vw, vh);
+    const scale = Math.min(1, ANALYZE_MAX / vw);
     const w = Math.max(64, Math.round(vw * scale));
     const h = Math.max(64, Math.round(vh * scale));
     if (!workCanvas) workCanvas = document.createElement("canvas");
@@ -982,7 +987,7 @@
   }
 
   function detectCardQuad(vid, guideNorm) {
-    return detectGuideBorderQuad(vid, guideNorm);
+    return detectCardQuadLegacy(vid, guideNorm);
   }
 
   function detectCardQuadLegacy(vid, guideNorm) {
@@ -995,7 +1000,7 @@
     const vh = vid.videoHeight || vid.height || 0;
     if (!vw || !vh) return null;
 
-    const scale = ANALYZE_MAX / Math.max(vw, vh);
+    const scale = Math.min(1, ANALYZE_MAX / vw);
     const w = Math.max(64, Math.round(vw * scale));
     const h = Math.max(64, Math.round(vh * scale));
     if (!workCanvas) workCanvas = document.createElement("canvas");
@@ -1048,12 +1053,12 @@
     const dEThrSoft = Math.max(9, Math.min(18, 8 + bgStd * 0.85));
     const dEThrHard = Math.max(16, Math.min(32, 14 + bgStd * 1.1));
 
-    const padX = Math.round((gx1 - gx0) * 0.15);
-    const padY = Math.round((gy1 - gy0) * 0.15);
-    const rx0 = Math.max(2, gx0 - padX);
-    const ry0 = Math.max(2, gy0 - padY);
-    const rx1 = Math.min(w - 3, gx1 + padX);
-    const ry1 = Math.min(h - 3, gy1 + padY);
+    const padX = Math.max(2, Math.round((gx1 - gx0) * 0.025));
+    const padY = Math.max(2, Math.round((gy1 - gy0) * 0.025));
+    const rx0 = Math.max(2, gx0 + padX);
+    const ry0 = Math.max(2, gy0 + padY);
+    const rx1 = Math.min(w - 3, gx1 - padX);
+    const ry1 = Math.min(h - 3, gy1 - padY);
     const rw = rx1 - rx0;
     const rh = ry1 - ry0;
     if (rw < 28 || rh < 28) return null;
@@ -1384,11 +1389,13 @@
     };
   }
 
-  function drawOverlay(cv, box, corners, progress, focused, confident, coverMap) {
+  function drawOverlay(cv, box, corners, progress, focused, confident, hasDetection, coverMap) {
     const rect = cv.getBoundingClientRect();
     if (!rect.width || !rect.height) return;
-    cv.width = Math.round(rect.width * devicePixelRatio);
-    cv.height = Math.round(rect.height * devicePixelRatio);
+    const width = Math.round(rect.width * devicePixelRatio);
+    const height = Math.round(rect.height * devicePixelRatio);
+    if (cv.width !== width) cv.width = width;
+    if (cv.height !== height) cv.height = height;
     const ctx = cv.getContext("2d");
     ctx.setTransform(devicePixelRatio, 0, 0, devicePixelRatio, 0, 0);
     ctx.clearRect(0, 0, rect.width, rect.height);
@@ -1426,11 +1433,13 @@
       const topY = Math.min(pts[0].y, pts[1].y, pts[2].y, pts[3].y);
       const label = isLocked
         ? "✨ 認識しました！キープしてください"
-        : !focused
-          ? "ピントを合わせてください"
-          : !confident
-            ? "枠をガイドに合わせてください"
-            : `検出中 ${Math.min(100, Math.round(progress * 100))}%`;
+        : !hasDetection
+          ? "検出中 0%"
+          : !focused
+            ? "ピントを合わせてください"
+            : !confident
+              ? "枠をガイドに合わせてください"
+              : `検出中 ${Math.min(100, Math.round(progress * 100))}%`;
       ctx.font = "bold 11px sans-serif";
       const tw = ctx.measureText(label).width + 16;
       const bx = cx - tw / 2;
@@ -1501,6 +1510,38 @@
     };
   }
 
+  function autoContrastPixels(data) {
+    const histogram = new Uint32Array(256);
+    const pixelCount = data.length / 4;
+    for (let i = 0; i < data.length; i += 4) {
+      const luminance = Math.round(0.299 * data[i] + 0.587 * data[i + 1] + 0.114 * data[i + 2]);
+      histogram[luminance]++;
+    }
+
+    const percentile = (fraction) => {
+      const target = Math.floor(pixelCount * fraction);
+      let total = 0;
+      for (let value = 0; value < histogram.length; value++) {
+        total += histogram[value];
+        if (total > target) return value;
+      }
+      return 255;
+    };
+    const low = percentile(0.02);
+    const high = percentile(0.98);
+    if (high - low < 24) return;
+
+    const gain = Math.max(1, Math.min(1.35, 235 / (high - low)));
+    const offset = 10 - low * gain;
+    for (let i = 0; i < data.length; i += 4) {
+      const luminance = 0.299 * data[i] + 0.587 * data[i + 1] + 0.114 * data[i + 2];
+      const delta = luminance * gain + offset - luminance;
+      data[i] = Math.max(0, Math.min(255, data[i] + delta));
+      data[i + 1] = Math.max(0, Math.min(255, data[i + 1] + delta));
+      data[i + 2] = Math.max(0, Math.min(255, data[i + 2] + delta));
+    }
+  }
+
   /**
    * ビデオ座標の4隅から真っ直ぐなトレカ画像を生成
    * cornersNorm: 正規化 [TL,TR,BR,BL]
@@ -1563,6 +1604,7 @@
       }
     }
     octx.putImageData(outImg, 0, 0);
+    autoContrastPixels(od);
     return out;
   }
 
@@ -1628,11 +1670,11 @@
     if (label) {
       label.textContent = locked
         ? "✨ カード認識完了！シャッターで綺麗に切り抜きます"
-        : hasDetection
-          ? focused && confident
+        : !hasDetection
+          ? "検出中 0%"
+          : focused && confident
             ? `あと少しキープで自動撮影… ${percent}%`
-            : focused ? "トレカを枠内に合わせてください" : "ピントを合わせてください"
-          : "トレカを枠内に合わせてください";
+            : focused ? "トレカを枠内に合わせてください" : "ピントを合わせてください";
     }
   }
 
@@ -1659,8 +1701,11 @@
     stopLoop();
     resetOverlay();
     smoothBox = null;
-    smoothCorners = null;
+    targetCorners = null;
+    currentCorners = null;
     stableFrames = 0;
+    missedDetectionFrames = 0;
+    isProcessing = false;
     autoCaptured = false;
     lastDetectionAt = 0;
     lockStartedAt = 0;
@@ -1703,16 +1748,29 @@
           };
 
           const detectionTime = performance.now();
-          if (detectionTime - lastDetectionAt >= DETECTION_INTERVAL_MS) {
+          if (!isProcessing && detectionTime - lastDetectionAt >= DETECTION_INTERVAL_MS) {
             lastDetectionAt = detectionTime;
-            const detected = detectCardQuad(vid, guideNorm);
+            let detected = null;
+            isProcessing = true;
+            try {
+              detected = detectCardQuad(vid, guideNorm);
+            } finally {
+              isProcessing = false;
+            }
+            if (detected && targetCorners
+              && cornerMovement(detected.corners, targetCorners) > MAX_CORNER_JUMP) {
+              detected = null;
+            }
+
             if (detected) {
+              missedDetectionFrames = 0;
               if (!detectionStartedAt) detectionStartedAt = performance.now();
               const previousCorners = cornerHistory[cornerHistory.length - 1];
               const movement = cornerMovement(detected.corners, previousCorners);
-              if (!smoothBox) {
+              if (!targetCorners) {
                 smoothBox = { ...detected.box };
-                smoothCorners = detected.corners.map((c) => ({ ...c }));
+                targetCorners = detected.corners.map((c) => ({ ...c }));
+                currentCorners = targetCorners.map((c) => ({ ...c }));
                 stableFrames = 1;
                 cornerHistory = [detected.corners.map((c) => ({ ...c }))];
                 if (detected.focus >= FOCUS_MIN
@@ -1721,14 +1779,11 @@
                   rememberBestFrame(vid, detected.focus, detected.corners);
                 }
               } else {
-                smoothBox.x = smoothBox.x * (1 - EMA_ALPHA) + detected.box.x * EMA_ALPHA;
-                smoothBox.y = smoothBox.y * (1 - EMA_ALPHA) + detected.box.y * EMA_ALPHA;
-                smoothBox.w = smoothBox.w * (1 - EMA_ALPHA) + detected.box.w * EMA_ALPHA;
-                smoothBox.h = smoothBox.h * (1 - EMA_ALPHA) + detected.box.h * EMA_ALPHA;
-                for (let i = 0; i < 4; i++) {
-                  smoothCorners[i].x = smoothCorners[i].x * (1 - EMA_ALPHA) + detected.corners[i].x * EMA_ALPHA;
-                  smoothCorners[i].y = smoothCorners[i].y * (1 - EMA_ALPHA) + detected.corners[i].y * EMA_ALPHA;
-                }
+                smoothBox.x += (detected.box.x - smoothBox.x) * CORNER_LERP;
+                smoothBox.y += (detected.box.y - smoothBox.y) * CORNER_LERP;
+                smoothBox.w += (detected.box.w - smoothBox.w) * CORNER_LERP;
+                smoothBox.h += (detected.box.h - smoothBox.h) * CORNER_LERP;
+                targetCorners = detected.corners.map((c) => ({ ...c }));
 
                 const focused = detected.focus >= FOCUS_MIN;
                 const edged = detected.edgeScore >= EDGE_MIN * lastThresholdScale;
@@ -1747,23 +1802,41 @@
               }
 
               window.__detectedCardNormBox = { ...smoothBox };
-              window.__detectedCardCorners = smoothCorners.map((c) => ({ ...c }));
+              window.__detectedCardCorners = targetCorners.map((c) => ({ ...c }));
               window.__detectedCardFocus = lastFocusScore;
               window.__detectedCardConfidence = lastConfidence;
             } else {
+              missedDetectionFrames++;
               detectionStartedAt = 0;
-              stableFrames = Math.max(0, stableFrames - 2);
+              stableFrames = 0;
               cornerHistory = [];
               bestFrameFocus = 0;
               bestFrameCorners = null;
+              bestFrameCanvas = null;
               lastFocusScore = 0;
               lastEdgeScore = 0;
               lastConfidence = 0;
+              lockStartedAt = 0;
               window.__detectedCardNormBox = null;
               window.__detectedCardCorners = null;
-              if (stableFrames === 0) {
+              window.__detectedCardFocus = 0;
+              window.__detectedCardConfidence = 0;
+              window.__autoCaptureFrame = null;
+              if (missedDetectionFrames > MAX_MISSED_DETECTION_FRAMES) {
                 smoothBox = null;
-                smoothCorners = null;
+                targetCorners = null;
+                currentCorners = null;
+              }
+            }
+          }
+
+          if (targetCorners) {
+            if (!currentCorners) {
+              currentCorners = targetCorners.map((c) => ({ ...c }));
+            } else {
+              for (let i = 0; i < 4; i++) {
+                currentCorners[i].x += (targetCorners[i].x - currentCorners[i].x) * CORNER_LERP;
+                currentCorners[i].y += (targetCorners[i].y - currentCorners[i].y) * CORNER_LERP;
               }
             }
           }
@@ -1776,22 +1849,23 @@
             && lastEdgeScore >= EDGE_MIN * lastThresholdScale;
           const stableReady = stableFrames >= STABLE_NEED && detectionElapsed >= STABLE_MIN_MS
             && focused && confident
-            && historyAgrees(smoothCorners);
+            && historyAgrees(targetCorners);
           const isLocked = stableReady;
           if (isLocked) {
             if (!lockStartedAt) lockStartedAt = now;
           } else {
             lockStartedAt = 0;
           }
-          const captureReady = autoCaptureEnabled && !autoCaptured && !!smoothCorners
+          const captureReady = autoCaptureEnabled && !autoCaptured && !!targetCorners
             && lockStartedAt > 0 && now - lockStartedAt >= 550;
-          updateFrameFeedback(frame, isLocked ? 1 : progress, !!smoothCorners, focused, confident);
-          if (cv) drawOverlay(cv, smoothBox, smoothCorners, progress, focused, confident, coverMap);
+          const hasDetection = !!targetCorners && missedDetectionFrames === 0;
+          updateFrameFeedback(frame, isLocked ? 1 : progress, hasDetection, focused, confident);
+          if (cv) drawOverlay(cv, smoothBox, currentCorners, progress, focused, confident, hasDetection, coverMap);
 
           if (captureReady) {
             autoCaptured = true;
             window.__detectedCardNormBox = { ...smoothBox };
-            window.__detectedCardCorners = (bestFrameCorners || smoothCorners).map((c) => ({ ...c }));
+            window.__detectedCardCorners = (bestFrameCorners || targetCorners).map((c) => ({ ...c }));
             if (bestFrameCanvas && bestFrameFocus >= FOCUS_MIN) {
               window.__autoCaptureFrame = bestFrameCanvas;
             }
@@ -1812,8 +1886,11 @@
       rafId = null;
     }
     smoothBox = null;
-    smoothCorners = null;
+    targetCorners = null;
+    currentCorners = null;
     stableFrames = 0;
+    missedDetectionFrames = 0;
+    isProcessing = false;
     cornerHistory = [];
     detectionStartedAt = 0;
     lastDetectionAt = 0;
@@ -1900,7 +1977,7 @@
       preview.style.cssText = "";
     }
     if (frame) {
-      frame.style.boxShadow = "0 0 0 9999px rgba(0, 0, 0, 0.45)";
+      frame.style.boxShadow = "0 0 0 9999px rgba(0, 0, 0, 0.35)";
       frame.style.backgroundColor = "rgba(255, 255, 255, 0.04)";
       frame.style.display = "block";
       frame.style.visibility = "visible";
@@ -2475,7 +2552,7 @@
         const captureSource = window.__autoCaptureFrame || video;
         const detectedCandidate = window.__autoCaptureFrame && bestFrameCorners
           ? bestFrameCorners
-          : (window.__detectedCardCorners || smoothCorners);
+          : (window.__detectedCardCorners || targetCorners);
         const detectionIsUsable = lastFocusScore >= FOCUS_MIN
           && lastEdgeScore >= EDGE_MIN * lastThresholdScale
           && lastConfidence >= CONF_MIN * lastThresholdScale
@@ -2490,7 +2567,7 @@
           rawCapture = captureRawFrame(captureSource);
           if (rawCapture && detectedCorners) {
             const image = await loadCaptureImage(rawCapture.dataUrl);
-            const brightness = Number(document.getElementById("single-cam-bright")?.value || 100);
+            const brightness = Number(document.getElementById("single-cam-bright")?.value || 110);
             perspectiveCapture = warpCardFromSource(image, detectedCorners, brightness);
           }
         } catch (error) {
@@ -2508,8 +2585,8 @@
           window.__detectedCardCorners = null;
           window.__detectedCardNormBox = null;
         }
-        if (!window.__detectedCardCorners && smoothCorners && detectionIsUsable) {
-          window.__detectedCardCorners = smoothCorners.map((c) => ({ ...c }));
+        if (!window.__detectedCardCorners && targetCorners && detectionIsUsable) {
+          window.__detectedCardCorners = targetCorners.map((c) => ({ ...c }));
         }
         if (!window.__detectedCardNormBox && smoothBox && detectionIsUsable) {
           window.__detectedCardNormBox = { ...smoothBox };

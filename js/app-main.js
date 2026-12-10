@@ -27907,10 +27907,12 @@ window.buildAndDownloadCardPackZip = async function() {
         )) renderMyCardsDirectory();
       }).catch(error => console.error("MyCards member photos could not be loaded:", error));
     }
-    function getMyCardsDirectoryTileHtml({ action, key, title, count, image, fallback, initial, hue }) {
+    function getMyCardsDirectoryTileHtml({ action, key, title, count, image, memberPhoto, fallback, initial, hue }) {
       const escapedTitle = escapeHtml(title);
-      const imageHtml = image
-        ? `<img src="${escapeHtml(image)}" data-fallback-src="${escapeHtml(fallback || "")}" alt="" loading="lazy" decoding="async" onerror="if(this.dataset.fallbackSrc&&this.dataset.fallbackSrc!==this.src){this.src=this.dataset.fallbackSrc;this.dataset.fallbackSrc=''}else{this.remove()}">`
+      const imageSource = action === "member" ? memberPhoto : image;
+      const fallbackSource = action === "member" ? "" : fallback || "";
+      const imageHtml = imageSource
+        ? `<img src="${escapeHtml(imageSource)}" data-fallback-src="${escapeHtml(fallbackSource)}" alt="" loading="lazy" decoding="async" onerror="if(this.dataset.fallbackSrc&&this.dataset.fallbackSrc!==this.src){this.src=this.dataset.fallbackSrc;this.dataset.fallbackSrc=''}else{this.remove()}">`
         : "";
       const memberAttribute = action === "member" ? ` data-member="${key === "ALL" ? "ALL" : escapedTitle}"` : "";
       const albumAttribute = action === "album" ? ` data-album="${escapeHtml(key)}"` : "";
@@ -28017,9 +28019,7 @@ window.buildAndDownloadCardPackZip = async function() {
             const memberCards = memberCardIndex.get(member.key) || [];
             const ownedCount = memberCards.reduce((sum, card) => sum + ownedCountFromStatus((userData.myCards || {})[card.id]), 0);
             const cache = readAdminMemberPhotoCache(adminMemberPhotoKey(group, member.name));
-            const fallbackCard = memberCards.find(card => resolvePhotocardImageUrl(card));
-            const fallback = fallbackCard ? resolvePhotocardImageUrl(fallbackCard) : "";
-            const image = cache?.imageDataUrl || fallback;
+            const image = cache?.imageDataUrl || "";
             const imageHtml = image
               ? `<img src="${escapeHtml(image)}" alt="" loading="lazy" decoding="async">`
               : `<span class="mycards-group-member-placeholder">${escapeHtml([...member.name][0] || "♪")}</span>`;
@@ -28030,6 +28030,7 @@ window.buildAndDownloadCardPackZip = async function() {
           }).join("");
           grid.classList.remove("is-group-step");
           grid.innerHTML = memberTiles || `<p class="mycards-directory-empty">メンバーが登録されていません。</p>`;
+          ensureMyCardsDirectoryMemberPhotos(group, membersForGroup);
         } else if (myCardsGroupDetailTab === "albums") {
           const officialAlbums = albums.filter(album => !/event|ラキドロ|lucky|サイン|popup|ポップアップ|fan.?meet|ファンミ|特典|イベント|soundwave|m2u|withmuu|goods|merch|season.?greeting|シーグ|グッズ|ファンクラブ|membership/i.test(album.name));
           grid.classList.remove("is-group-step");
@@ -28167,22 +28168,19 @@ window.buildAndDownloadCardPackZip = async function() {
           key: "ALL",
           title: "全員分（ALL）",
           count: allCards.length,
-          image: "",
+          memberPhoto: "",
           initial: "ALL",
           hue: 260
         }];
         const memberTiles = members.map((member, index) => {
           const memberCards = memberCardIndex.get(member.key) || [];
           const cache = readAdminMemberPhotoCache(adminMemberPhotoKey(group, member.name));
-          const fallbackCard = memberCards.find(card => resolvePhotocardImageUrl(card));
-          const fallback = fallbackCard ? resolvePhotocardImageUrl(fallbackCard) : "";
           return {
             action: "member",
             key: member.key,
             title: member.name,
             count: memberCards.length,
-            image: cache?.imageDataUrl || fallback,
-            fallback: cache?.imageDataUrl ? fallback : "",
+            memberPhoto: cache?.imageDataUrl || "",
             initial: [...member.name][0] || "♪",
             hue: (index * 47 + 214) % 360
           };

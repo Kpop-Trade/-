@@ -2240,20 +2240,6 @@ body:has(#group-post-modal:not(.hidden)) #sell-fab {
   object-fit: cover;
   display: block;
 }
-#post-guide-figure.post-guide-figure,
-#post-guide-figure {
-  max-width: 220px;
-  margin: 0 auto;
-}
-#post-guide-figure .post-guide-figure-img,
-#post-guide-figure img {
-  display: block;
-  width: 100%;
-  max-height: 88px;
-  height: auto;
-  object-fit: contain;
-  margin: 0 auto;
-}
 #post-modal.post-modal--listing #photo-section-label {
   font-size: 13px;
   color: #222;
@@ -3784,7 +3770,7 @@ body.home-tab #notif-badge {
   position: fixed !important;
   right: 16px !important;
   left: auto !important;
-  bottom: 86px !important;
+  bottom: calc(128px + env(safe-area-inset-bottom, 0px)) !important;
   transform: none !important;
   width: 56px !important;
   height: 56px !important;
@@ -3913,8 +3899,8 @@ textarea::placeholder {
 
 #market-control-panel {
   display: grid;
-  gap: 12px;
-  padding: 14px 12px 12px;
+  gap: 10px;
+  padding: 10px 8px 12px;
   color: var(--app-text);
   background: var(--app-bg);
 }
@@ -4048,9 +4034,9 @@ textarea::placeholder {
   min-height: 42px;
   padding: 0 11px;
   border: 1px solid var(--app-border);
-  border-radius: 13px;
+  border-radius: 9999px;
   color: var(--app-muted);
-  background: var(--app-control);
+  background: #1c1c1e;
 }
 
 .market-search-field input {
@@ -4068,7 +4054,7 @@ textarea::placeholder {
   width: 42px;
   height: 42px;
   border: 1px solid var(--app-border);
-  border-radius: 13px;
+  border-radius: 50%;
   color: var(--app-text);
   background: var(--app-control);
   font-size: 19px;
@@ -4079,9 +4065,9 @@ textarea::placeholder {
   grid-template-columns: repeat(3, minmax(0, 1fr)) !important;
   grid-auto-rows: auto !important;
   grid-auto-flow: row !important;
-  gap: 8px !important;
+  gap: 7px !important;
   width: 100% !important;
-  padding: 0 10px 100px !important;
+  padding: 0 8px 100px !important;
   overflow: visible !important;
 }
 
@@ -4099,15 +4085,15 @@ textarea::placeholder {
   min-width: 0;
   overflow: hidden;
   border: 1px solid var(--app-border);
-  border-radius: 12px;
+  border-radius: 11px;
   color: var(--app-text);
-  background: var(--app-surface);
+  background: #1c1c1e;
   cursor: pointer;
 }
 
 .market-post-media {
   position: relative;
-  aspect-ratio: 3 / 4;
+  aspect-ratio: 3 / 4.2;
   overflow: hidden;
   background: #202228;
 }
@@ -4151,7 +4137,15 @@ textarea::placeholder {
 .market-post-status {
   bottom: 6px;
   left: 6px;
-  background: #059669;
+  background: #22c55e;
+}
+
+.market-post-status.is-exchange {
+  background: #7c3aed;
+}
+
+.market-post-status.is-buy {
+  background: #2563eb;
 }
 
 .market-post-status.is-reserved {
@@ -4186,6 +4180,14 @@ textarea::placeholder {
   stroke-width: 1.8;
 }
 
+.market-post-save.is-saved {
+  color: #22c55e;
+}
+
+.market-post-save.is-saved svg {
+  fill: currentColor;
+}
+
 .market-post-sold-shade {
   position: absolute;
   z-index: 1;
@@ -4196,8 +4198,8 @@ textarea::placeholder {
 
 .market-post-meta {
   display: grid;
-  gap: 6px;
-  padding: 8px 7px;
+  gap: 4px;
+  padding: 6px 8px;
 }
 
 .market-post-tags {
@@ -4209,12 +4211,13 @@ textarea::placeholder {
 .market-post-tags span {
   min-width: 0;
   overflow: hidden;
-  padding: 4px 3px;
-  border: 1px solid #2a2d36;
+  padding: 3px 4px;
+  border: 0;
   border-radius: 6px;
   color: var(--app-muted);
-  font-size: 9px;
-  text-align: center;
+  background: #202228;
+  font-size: 11px;
+  text-align: left;
   text-overflow: ellipsis;
   white-space: nowrap;
 }
@@ -4223,7 +4226,7 @@ textarea::placeholder {
   overflow: hidden;
   margin: 0;
   color: var(--app-text);
-  font-size: 11px;
+  font-size: 12px;
   font-weight: 700;
   text-overflow: ellipsis;
   white-space: nowrap;
@@ -4238,13 +4241,24 @@ textarea::placeholder {
   white-space: nowrap;
 }
 
+.market-post-price-note,
+.market-post-transaction {
+  overflow: hidden;
+  margin: 0;
+  color: var(--app-muted);
+  font-size: 10px;
+  line-height: 1.3;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
 .market-post-seller {
   display: flex;
   align-items: center;
   gap: 4px;
   min-width: 0;
   color: var(--app-muted);
-  font-size: 9px;
+  font-size: 11px;
 }
 
 .market-post-seller > span:nth-child(2) {
@@ -4255,9 +4269,9 @@ textarea::placeholder {
 
 .market-post-avatar {
   display: grid;
-  flex: 0 0 18px;
-  width: 18px;
-  height: 18px;
+  flex: 0 0 16px;
+  width: 16px;
+  height: 16px;
   place-items: center;
   border-radius: 50%;
   color: #fff;
@@ -4268,13 +4282,14 @@ textarea::placeholder {
 
 .market-post-seller time {
   margin-left: auto;
+  font-size: 10px;
   white-space: nowrap;
 }
 
 .market-create-fab {
   position: fixed !important;
   right: 18px !important;
-  bottom: calc(88px + env(safe-area-inset-bottom, 0px)) !important;
+  bottom: calc(128px + env(safe-area-inset-bottom, 0px)) !important;
   z-index: 900 !important;
   width: 56px !important;
   height: 56px !important;
@@ -4285,6 +4300,28 @@ textarea::placeholder {
   box-shadow: 0 6px 20px rgba(34, 197, 94, .45) !important;
   font-size: 32px;
   line-height: 1;
+}
+
+#market-drafts-fab {
+  display: none;
+  position: fixed;
+  right: 20px;
+  bottom: calc(88px + env(safe-area-inset-bottom, 0px));
+  z-index: 949;
+  min-height: 26px;
+  padding: 0 11px;
+  border: 1px solid #34363f;
+  border-radius: 9999px;
+  color: #f4f4f6;
+  background: #1c1c1e;
+  font-size: 10px;
+  font-weight: 700;
+}
+
+body.home-tab #market-drafts-fab {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
 }
 
 .collections-page {
@@ -4729,6 +4766,30 @@ textarea::placeholder {
   stroke: #f4f4f6 !important;
 }
 
+#detail-comment-btn svg path {
+  stroke: #e5e7eb !important;
+}
+
+#detail-modal #detail-price-box,
+#detail-modal #detail-member,
+#detail-modal #detail-desc-box {
+  padding: 0 !important;
+  border: 0 !important;
+  border-radius: 0 !important;
+  background: transparent !important;
+  box-shadow: none !important;
+}
+
+#detail-modal #detail-desc-box {
+  line-height: 1.75 !important;
+  white-space: pre-wrap;
+}
+
+#detail-modal #detail-item-title + .i18n-ugc-translate,
+#detail-modal #detail-item-title + .i18n-ugc-translate + .i18n-ugc-result {
+  display: none !important;
+}
+
 #detail-modal .detail-photo-3d-btn {
   border-color: #262830 !important;
   background: #202228 !important;
@@ -4822,7 +4883,6 @@ textarea::placeholder {
 #post-modal.post-modal--listing #listing-guide-card,
 #post-modal.post-modal--listing #handover-post-toggle,
 #post-modal.post-modal--listing #post-photo-section,
-#post-modal.post-modal--listing #post-guide-figure,
 #post-modal.post-modal--listing #exchange-style-box,
 #post-modal.post-modal--listing #bulk-slot-setup-box,
 #post-modal.post-modal--listing #bundle-box,
@@ -4942,6 +5002,119 @@ textarea::placeholder {
   border-color: #ec4899 !important;
   background: #ec4899 !important;
   color: #fff !important;
+}
+
+#post-modal.post-modal--listing #post-modal-header > div > button:first-child,
+#post-modal.post-modal--listing #listing-template-button,
+#post-modal.post-modal--listing #bundle-box > div:first-child,
+#post-modal.post-modal--listing .sell-ship-pill {
+  border-color: #2c2c2e !important;
+  background: #1c1c1e !important;
+  color: #f4f4f6 !important;
+}
+
+#post-modal.post-modal--listing #handover-post-toggle .text-slate-900,
+#post-modal.post-modal--listing #bulk-slot-setup-box .text-purple-900,
+#post-modal.post-modal--listing #bulk-slot-setup-box .text-purple-700,
+#post-modal.post-modal--listing #bundle-box > div:first-child span {
+  color: #f4f4f6 !important;
+}
+
+#post-modal.post-modal--listing #exchange-style-box > .grid {
+  background: #202228 !important;
+}
+
+#post-modal.post-modal--listing #exchange-style-single.bg-white,
+#post-modal.post-modal--listing #exchange-style-bundle.bg-white {
+  background: #ec4899 !important;
+  color: #fff !important;
+}
+
+#post-modal.post-modal--listing #input-kpop-group {
+  appearance: none;
+  border-color: #2c2c2e !important;
+  background: #1c1c1e !important;
+  color: #fff !important;
+}
+
+#post-modal.post-modal--listing #post-itunes-albums .itunes-album-rail,
+#post-modal.post-modal--listing #post-itunes-albums .itunes-album-rail--text {
+  flex-wrap: wrap;
+  overflow: visible;
+  padding-right: 6px;
+}
+
+#post-modal.post-modal--listing #post-itunes-albums .itunes-album-card--text {
+  border-color: #2c2c2e !important;
+  background: #1c1c1e !important;
+  color: #f4f4f6 !important;
+}
+
+#post-modal.post-modal--listing #post-itunes-albums .itunes-album-card--text .itunes-album-name {
+  color: #f4f4f6 !important;
+}
+
+#post-modal.post-modal--listing #post-itunes-albums .itunes-album-card--text.is-selected {
+  border-color: #ec4899 !important;
+  background: #ec4899 !important;
+  color: #fff !important;
+}
+
+#post-modal.post-modal--listing #post-itunes-albums .itunes-album-card--text.is-selected .itunes-album-name {
+  color: #fff !important;
+}
+
+#post-modal.post-modal--listing .sell-payment-option {
+  border: 1px solid #2c2c2e !important;
+  background: #1c1c1e !important;
+  color: #fff !important;
+}
+
+#post-modal.post-modal--listing .sell-payment-option.is-selected {
+  border-color: #ec4899 !important;
+  background: rgba(236, 72, 153, .16) !important;
+  color: #fff !important;
+}
+
+#post-modal.post-modal--listing .x-import-box {
+  box-sizing: border-box;
+  width: 100%;
+  min-width: 0;
+  max-width: 100%;
+  border: 1px solid #2c2c2e;
+  background: #1c1c1e;
+  color: #f4f4f6;
+}
+
+#post-modal.post-modal--listing .x-import-box label {
+  color: #f4f4f6;
+}
+
+#post-modal.post-modal--listing .x-import-row {
+  min-width: 0;
+}
+
+#post-modal.post-modal--listing .x-import-row input {
+  box-sizing: border-box;
+  flex: 1 1 0;
+  width: 100%;
+  min-width: 0;
+  max-width: 100%;
+  border-color: #2c2c2e !important;
+  background: #202228 !important;
+  color: #fff !important;
+}
+
+#post-modal.post-modal--listing .x-import-row button {
+  flex-shrink: 0;
+  white-space: nowrap;
+  border: 1px solid #2c2c2e;
+  background: #202228;
+  color: #fff;
+}
+
+#post-modal.post-modal--listing .x-import-status {
+  color: #9ca3af;
 }
 
 #room-modal,
@@ -5181,6 +5354,136 @@ textarea::placeholder {
 
 #mycards-ranking-modal [data-owned-ranking-tabs] button[aria-selected="true"] {
   border-color: #ec4899 !important;
+  background: #ec4899 !important;
+  color: #fff !important;
+}
+
+#search-page,
+#search-page #search-home-content,
+#search-page #search-results-view {
+  background-color: #0f0f10 !important;
+  color: #f3f4f6;
+}
+
+#search-page > div:first-child {
+  border-color: #262629 !important;
+  background: #0f0f10 !important;
+}
+
+#search-page > div:first-child > button {
+  background: #1c1c1e !important;
+  color: #f3f4f6 !important;
+}
+
+#search-page > div:first-child > div {
+  border: 1px solid #2c2c2e;
+  background: #1c1c1e !important;
+}
+
+#search-page #search-page-input {
+  border: 0 !important;
+  background: transparent !important;
+  color: #fff !important;
+  box-shadow: none !important;
+}
+
+#search-page #search-page-input::placeholder {
+  color: #9ca3af !important;
+  opacity: 1;
+}
+
+#search-page > div:first-child svg,
+#search-page > div:first-child button[aria-label="検索をクリア"] {
+  color: #9ca3af !important;
+}
+
+#search-page #search-home-content > .grid:first-child button {
+  min-width: 0;
+  padding-right: 8px !important;
+  padding-left: 8px !important;
+  border: 1px solid #2c2c2e !important;
+  background: #1c1c1e !important;
+  color: #f3f4f6 !important;
+  font-size: 11px !important;
+  white-space: nowrap;
+}
+
+#search-page #search-home-content h3 {
+  color: #f3f4f6 !important;
+}
+
+#search-page #saved-searches-list > :not([hidden]) ~ :not([hidden]),
+#search-page #search-history-list > :not([hidden]) ~ :not([hidden]),
+#search-page #search-suggestions [data-search-action="run"] {
+  border-color: #262629 !important;
+}
+
+#search-page #saved-searches-list [data-search-action="run"],
+#search-page #search-history-list [data-search-action="run"],
+#search-page #search-suggestions [data-search-action="run"] span:first-child,
+#search-page #search-suggestions [data-search-action="run"] {
+  color: #f3f4f6 !important;
+}
+
+#search-page #search-history-list [aria-hidden="true"],
+#search-page #saved-searches-list button[aria-label],
+#search-page #search-history-list button[aria-label],
+#search-page #saved-searches-list > p,
+#search-page #search-history-list > p {
+  color: #9ca3af !important;
+}
+
+#search-page #saved-searches-list [data-search-action="favorite"],
+#search-page #search-history-list [data-search-action="favorite"][aria-label="保存を解除"] {
+  color: #ec4899 !important;
+}
+
+#search-page #search-suggestions [data-search-action="run"] span:last-child {
+  color: #9ca3af !important;
+}
+
+#search-page #search-results-view .border-gray-100 {
+  border-color: #262629 !important;
+}
+
+#search-page #search-results-view .text-gray-700 {
+  color: #f3f4f6 !important;
+}
+
+#search-page #search-results-view .text-gray-500,
+#search-page #search-results-view .text-gray-400 {
+  color: #9ca3af !important;
+}
+
+#search-page #search-results-view .bg-gray-100,
+#search-page #search-results-view .search-filter-chip,
+#search-page #search-load-more button {
+  border-color: #2c2c2e !important;
+  background: #1c1c1e !important;
+  color: #f3f4f6 !important;
+}
+
+#search-page #search-results-view [data-search-filter].bg-gray-900 {
+  border-color: #ec4899 !important;
+  background: #ec4899 !important;
+  color: #fff !important;
+}
+
+#search-page #search-results-view [data-search-filter] {
+  white-space: nowrap;
+}
+
+#search-page #search-active-only-check {
+  accent-color: #ec4899;
+}
+
+#search-page #search-token-row button {
+  border-color: #2c2c2e !important;
+  background: #262629 !important;
+  color: #f3f4f6 !important;
+}
+
+#search-page #save-search-button {
   background: #ec4899 !important;
   color: #fff !important;
 }

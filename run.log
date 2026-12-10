@@ -1,0 +1,1561 @@
+nohup: ignoring input
+
+🚀 [IVE] 収集開始(現在カタログ 10710枚 / アルバム候補 12)
+  ✓ ユジン: +115枚(検索ヒット 444 / アルバム一致 68 / 価格 20 / 重複 12 / アルバム未解決 0 / 画像失敗 0 / 価格追加 0 / 売切検出 0 / 累計新規 115)
+  ✓ ガウル: +131枚(検索ヒット 442 / アルバム一致 58 / 価格 20 / 重複 11 / アルバム未解決 0 / 画像失敗 0 / 価格追加 0 / 売切検出 0 / 累計新規 246)
+  ✓ レイ: +136枚(検索ヒット 404 / アルバム一致 64 / 価格 19 / 重複 15 / アルバム未解決 0 / 画像失敗 0 / 価格追加 0 / 売切検出 0 / 累計新規 382)
+  ✓ ウォニョン: +145枚(検索ヒット 460 / アルバム一致 72 / 価格 20 / 重複 16 / アルバム未解決 0 / 画像失敗 0 / 価格追加 0 / 売切検出 0 / 累計新規 527)
+  ✓ リズ: +87枚(検索ヒット 354 / アルバム一致 42 / 価格 20 / 重複 14 / アルバム未解決 0 / 画像失敗 0 / 価格追加 0 / 売切検出 0 / 累計新規 614)
+  ⚠ 検索結果0件(title="【2026年最新】IVE イソ ラキドロの人気アイテム - メルカリ")。セレクタ変更または取得制限の可能性
+  ✓ イソ: +84枚(検索ヒット 306 / アルバム一致 42 / 価格 19 / 重複 8 / アルバム未解決 0 / 画像失敗 0 / 価格追加 0 / 売切検出 0 / 累計新規 698)
+
+🚀 [LE SSERAFIM] 収集開始(現在カタログ 11408枚 / アルバム候補 12)
+  ⚠ サクラ / トレカ 特典: page.goto: Page crashed
+Call log:
+[2m  - navigating to "https://jp.mercari.com/search?keyword=LE%20SSERAFIM%20%E3%82%B5%E3%82%AF%E3%83%A9%2
+  ⚠ サクラ / ラキドロ: page.goto: Page crashed
+Call log:
+[2m  - navigating to "https://jp.mercari.com/search?keyword=LE%20SSERAFIM%20%E3%82%B5%E3%82%AF%E3%83%A9%2
+  ✓ サクラ: +33枚(検索ヒット 160 / アルバム一致 12 / 価格 16 / 重複 5 / アルバム未解決 0 / 画像失敗 0 / 価格追加 0 / 売切検出 0 / 累計新規 731)
+  ⚠ チェウォン / トレカ: page.goto: Page crashed
+Call log:
+[2m  - navigating to "https://jp.mercari.com/search?keyword=LE%20SSERAFIM%20%E3%83%81%E3%82%A7%E3%82%A6%E
+  ⚠ チェウォン / トレカ 特典: page.goto: Page crashed
+Call log:
+[2m  - navigating to "https://jp.mercari.com/search?keyword=LE%20SSERAFIM%20%E3%83%81%E3%82%A7%E3%82%A6%E
+  ⚠ チェウォン / ラキドロ: page.goto: Page crashed
+Call log:
+[2m  - navigating to "https://jp.mercari.com/search?keyword=LE%20SSERAFIM%20%E3%83%81%E3%82%A7%E3%82%A6%E
+  ✓ チェウォン: +0枚(検索ヒット 0 / アルバム一致 0 / 価格 0 / 重複 0 / アルバム未解決 0 / 画像失敗 0 / 価格追加 0 / 売切検出 0 / 累計新規 731)
+  ⚠ ユンジン / トレカ: page.goto: Page crashed
+Call log:
+[2m  - navigating to "https://jp.mercari.com/search?keyword=LE%20SSERAFIM%20%E3%83%A6%E3%83%B3%E3%82%B8%E
+  ⚠ ユンジン / トレカ 特典: page.goto: Page crashed
+Call log:
+[2m  - navigating to "https://jp.mercari.com/search?keyword=LE%20SSERAFIM%20%E3%83%A6%E3%83%B3%E3%82%B8%E
+  ⚠ ユンジン / ラキドロ: page.goto: Page crashed
+Call log:
+[2m  - navigating to "https://jp.mercari.com/search?keyword=LE%20SSERAFIM%20%E3%83%A6%E3%83%B3%E3%82%B8%E
+  ✓ ユンジン: +0枚(検索ヒット 0 / アルバム一致 0 / 価格 0 / 重複 0 / アルバム未解決 0 / 画像失敗 0 / 価格追加 0 / 売切検出 0 / 累計新規 731)
+  ⚠ カズハ / トレカ: page.goto: Page crashed
+Call log:
+[2m  - navigating to "https://jp.mercari.com/search?keyword=LE%20SSERAFIM%20%E3%82%AB%E3%82%BA%E3%83%8F%2
+  ⚠ カズハ / トレカ 特典: page.goto: Page crashed
+Call log:
+[2m  - navigating to "https://jp.mercari.com/search?keyword=LE%20SSERAFIM%20%E3%82%AB%E3%82%BA%E3%83%8F%2
+  ⚠ カズハ / ラキドロ: page.goto: Page crashed
+Call log:
+[2m  - navigating to "https://jp.mercari.com/search?keyword=LE%20SSERAFIM%20%E3%82%AB%E3%82%BA%E3%83%8F%2
+  ✓ カズハ: +0枚(検索ヒット 0 / アルバム一致 0 / 価格 0 / 重複 0 / アルバム未解決 0 / 画像失敗 0 / 価格追加 0 / 売切検出 0 / 累計新規 731)
+  ⚠ ウンチェ / トレカ: page.goto: Page crashed
+Call log:
+[2m  - navigating to "https://jp.mercari.com/search?keyword=LE%20SSERAFIM%20%E3%82%A6%E3%83%B3%E3%83%81%E
+  ⚠ ウンチェ / トレカ 特典: page.goto: Page crashed
+Call log:
+[2m  - navigating to "https://jp.mercari.com/search?keyword=LE%20SSERAFIM%20%E3%82%A6%E3%83%B3%E3%83%81%E
+  ⚠ ウンチェ / ラキドロ: page.goto: Page crashed
+Call log:
+[2m  - navigating to "https://jp.mercari.com/search?keyword=LE%20SSERAFIM%20%E3%82%A6%E3%83%B3%E3%83%81%E
+  ✓ ウンチェ: +0枚(検索ヒット 0 / アルバム一致 0 / 価格 0 / 重複 0 / アルバム未解決 0 / 画像失敗 0 / 価格追加 0 / 売切検出 0 / 累計新規 731)
+
+🚀 [NewJeans] 収集開始(現在カタログ 11441枚 / アルバム候補 12)
+  ⚠ ミンジ / トレカ: page.goto: Page crashed
+Call log:
+[2m  - navigating to "https://jp.mercari.com/search?keyword=NewJeans%20%E3%83%9F%E3%83%B3%E3%82%B8%20%E3%
+  ⚠ ミンジ / トレカ 特典: page.goto: Page crashed
+Call log:
+[2m  - navigating to "https://jp.mercari.com/search?keyword=NewJeans%20%E3%83%9F%E3%83%B3%E3%82%B8%20%E3%
+  ⚠ ミンジ / ラキドロ: page.goto: Page crashed
+Call log:
+[2m  - navigating to "https://jp.mercari.com/search?keyword=NewJeans%20%E3%83%9F%E3%83%B3%E3%82%B8%20%E3%
+  ✓ ミンジ: +0枚(検索ヒット 0 / アルバム一致 0 / 価格 0 / 重複 0 / アルバム未解決 0 / 画像失敗 0 / 価格追加 0 / 売切検出 0 / 累計新規 731)
+  ⚠ ハニ / トレカ: page.goto: Page crashed
+Call log:
+[2m  - navigating to "https://jp.mercari.com/search?keyword=NewJeans%20%E3%83%8F%E3%83%8B%20%E3%83%88%E3%
+  ⚠ ハニ / トレカ 特典: page.goto: Page crashed
+Call log:
+[2m  - navigating to "https://jp.mercari.com/search?keyword=NewJeans%20%E3%83%8F%E3%83%8B%20%E3%83%88%E3%
+  ⚠ ハニ / ラキドロ: page.goto: Page crashed
+Call log:
+[2m  - navigating to "https://jp.mercari.com/search?keyword=NewJeans%20%E3%83%8F%E3%83%8B%20%E3%83%A9%E3%
+  ✓ ハニ: +0枚(検索ヒット 0 / アルバム一致 0 / 価格 0 / 重複 0 / アルバム未解決 0 / 画像失敗 0 / 価格追加 0 / 売切検出 0 / 累計新規 731)
+  ⚠ ダニエル / トレカ: page.goto: Page crashed
+Call log:
+[2m  - navigating to "https://jp.mercari.com/search?keyword=NewJeans%20%E3%83%80%E3%83%8B%E3%82%A8%E3%83%
+  ⚠ ダニエル / トレカ 特典: page.goto: Page crashed
+Call log:
+[2m  - navigating to "https://jp.mercari.com/search?keyword=NewJeans%20%E3%83%80%E3%83%8B%E3%82%A8%E3%83%
+  ⚠ ダニエル / ラキドロ: page.goto: Page crashed
+Call log:
+[2m  - navigating to "https://jp.mercari.com/search?keyword=NewJeans%20%E3%83%80%E3%83%8B%E3%82%A8%E3%83%
+  ✓ ダニエル: +0枚(検索ヒット 0 / アルバム一致 0 / 価格 0 / 重複 0 / アルバム未解決 0 / 画像失敗 0 / 価格追加 0 / 売切検出 0 / 累計新規 731)
+  ⚠ ヘリン / トレカ: page.goto: Page crashed
+Call log:
+[2m  - navigating to "https://jp.mercari.com/search?keyword=NewJeans%20%E3%83%98%E3%83%AA%E3%83%B3%20%E3%
+  ⚠ ヘリン / トレカ 特典: page.goto: Page crashed
+Call log:
+[2m  - navigating to "https://jp.mercari.com/search?keyword=NewJeans%20%E3%83%98%E3%83%AA%E3%83%B3%20%E3%
+  ⚠ ヘリン / ラキドロ: page.goto: Page crashed
+Call log:
+[2m  - navigating to "https://jp.mercari.com/search?keyword=NewJeans%20%E3%83%98%E3%83%AA%E3%83%B3%20%E3%
+  ✓ ヘリン: +0枚(検索ヒット 0 / アルバム一致 0 / 価格 0 / 重複 0 / アルバム未解決 0 / 画像失敗 0 / 価格追加 0 / 売切検出 0 / 累計新規 731)
+  ⚠ ヘイン / トレカ: page.goto: Page crashed
+Call log:
+[2m  - navigating to "https://jp.mercari.com/search?keyword=NewJeans%20%E3%83%98%E3%82%A4%E3%83%B3%20%E3%
+  ⚠ ヘイン / トレカ 特典: page.goto: Page crashed
+Call log:
+[2m  - navigating to "https://jp.mercari.com/search?keyword=NewJeans%20%E3%83%98%E3%82%A4%E3%83%B3%20%E3%
+  ⚠ ヘイン / ラキドロ: page.goto: Page crashed
+Call log:
+[2m  - navigating to "https://jp.mercari.com/search?keyword=NewJeans%20%E3%83%98%E3%82%A4%E3%83%B3%20%E3%
+  ✓ ヘイン: +0枚(検索ヒット 0 / アルバム一致 0 / 価格 0 / 重複 0 / アルバム未解決 0 / 画像失敗 0 / 価格追加 0 / 売切検出 0 / 累計新規 731)
+
+🚀 [TWICE] 収集開始(現在カタログ 11441枚 / アルバム候補 12)
+  ⚠ ナヨン / トレカ: page.goto: Page crashed
+Call log:
+[2m  - navigating to "https://jp.mercari.com/search?keyword=TWICE%20%E3%83%8A%E3%83%A8%E3%83%B3%20%E3%83%
+  ⚠ ナヨン / トレカ 特典: page.goto: Page crashed
+Call log:
+[2m  - navigating to "https://jp.mercari.com/search?keyword=TWICE%20%E3%83%8A%E3%83%A8%E3%83%B3%20%E3%83%
+  ⚠ ナヨン / ラキドロ: page.goto: Page crashed
+Call log:
+[2m  - navigating to "https://jp.mercari.com/search?keyword=TWICE%20%E3%83%8A%E3%83%A8%E3%83%B3%20%E3%83%
+  ✓ ナヨン: +0枚(検索ヒット 0 / アルバム一致 0 / 価格 0 / 重複 0 / アルバム未解決 0 / 画像失敗 0 / 価格追加 0 / 売切検出 0 / 累計新規 731)
+  ⚠ ジョンヨン / トレカ: page.goto: Page crashed
+Call log:
+[2m  - navigating to "https://jp.mercari.com/search?keyword=TWICE%20%E3%82%B8%E3%83%A7%E3%83%B3%E3%83%A8%
+  ⚠ ジョンヨン / トレカ 特典: page.goto: Page crashed
+Call log:
+[2m  - navigating to "https://jp.mercari.com/search?keyword=TWICE%20%E3%82%B8%E3%83%A7%E3%83%B3%E3%83%A8%
+  ⚠ ジョンヨン / ラキドロ: page.goto: Page crashed
+Call log:
+[2m  - navigating to "https://jp.mercari.com/search?keyword=TWICE%20%E3%82%B8%E3%83%A7%E3%83%B3%E3%83%A8%
+  ✓ ジョンヨン: +0枚(検索ヒット 0 / アルバム一致 0 / 価格 0 / 重複 0 / アルバム未解決 0 / 画像失敗 0 / 価格追加 0 / 売切検出 0 / 累計新規 731)
+  ⚠ モモ / トレカ: page.goto: Page crashed
+Call log:
+[2m  - navigating to "https://jp.mercari.com/search?keyword=TWICE%20%E3%83%A2%E3%83%A2%20%E3%83%88%E3%83%
+  ⚠ モモ / トレカ 特典: page.goto: Page crashed
+Call log:
+[2m  - navigating to "https://jp.mercari.com/search?keyword=TWICE%20%E3%83%A2%E3%83%A2%20%E3%83%88%E3%83%
+  ⚠ モモ / ラキドロ: page.goto: Page crashed
+Call log:
+[2m  - navigating to "https://jp.mercari.com/search?keyword=TWICE%20%E3%83%A2%E3%83%A2%20%E3%83%A9%E3%82%
+  ✓ モモ: +0枚(検索ヒット 0 / アルバム一致 0 / 価格 0 / 重複 0 / アルバム未解決 0 / 画像失敗 0 / 価格追加 0 / 売切検出 0 / 累計新規 731)
+  ⚠ サナ / トレカ: page.goto: Page crashed
+Call log:
+[2m  - navigating to "https://jp.mercari.com/search?keyword=TWICE%20%E3%82%B5%E3%83%8A%20%E3%83%88%E3%83%
+  ⚠ サナ / トレカ 特典: page.goto: Page crashed
+Call log:
+[2m  - navigating to "https://jp.mercari.com/search?keyword=TWICE%20%E3%82%B5%E3%83%8A%20%E3%83%88%E3%83%
+  ⚠ サナ / ラキドロ: page.goto: Page crashed
+Call log:
+[2m  - navigating to "https://jp.mercari.com/search?keyword=TWICE%20%E3%82%B5%E3%83%8A%20%E3%83%A9%E3%82%
+  ✓ サナ: +0枚(検索ヒット 0 / アルバム一致 0 / 価格 0 / 重複 0 / アルバム未解決 0 / 画像失敗 0 / 価格追加 0 / 売切検出 0 / 累計新規 731)
+  ⚠ ジヒョ / トレカ: page.goto: Page crashed
+Call log:
+[2m  - navigating to "https://jp.mercari.com/search?keyword=TWICE%20%E3%82%B8%E3%83%92%E3%83%A7%20%E3%83%
+  ⚠ ジヒョ / トレカ 特典: page.goto: Page crashed
+Call log:
+[2m  - navigating to "https://jp.mercari.com/search?keyword=TWICE%20%E3%82%B8%E3%83%92%E3%83%A7%20%E3%83%
+  ⚠ ジヒョ / ラキドロ: page.goto: Page crashed
+Call log:
+[2m  - navigating to "https://jp.mercari.com/search?keyword=TWICE%20%E3%82%B8%E3%83%92%E3%83%A7%20%E3%83%
+  ✓ ジヒョ: +0枚(検索ヒット 0 / アルバム一致 0 / 価格 0 / 重複 0 / アルバム未解決 0 / 画像失敗 0 / 価格追加 0 / 売切検出 0 / 累計新規 731)
+  ⚠ ミナ / トレカ: page.goto: Page crashed
+Call log:
+[2m  - navigating to "https://jp.mercari.com/search?keyword=TWICE%20%E3%83%9F%E3%83%8A%20%E3%83%88%E3%83%
+  ⚠ ミナ / トレカ 特典: page.goto: Page crashed
+Call log:
+[2m  - navigating to "https://jp.mercari.com/search?keyword=TWICE%20%E3%83%9F%E3%83%8A%20%E3%83%88%E3%83%
+  ⚠ ミナ / ラキドロ: page.goto: Page crashed
+Call log:
+[2m  - navigating to "https://jp.mercari.com/search?keyword=TWICE%20%E3%83%9F%E3%83%8A%20%E3%83%A9%E3%82%
+  ✓ ミナ: +0枚(検索ヒット 0 / アルバム一致 0 / 価格 0 / 重複 0 / アルバム未解決 0 / 画像失敗 0 / 価格追加 0 / 売切検出 0 / 累計新規 731)
+  ⚠ ダヒョン / トレカ: page.goto: Page crashed
+Call log:
+[2m  - navigating to "https://jp.mercari.com/search?keyword=TWICE%20%E3%83%80%E3%83%92%E3%83%A7%E3%83%B3%
+  ⚠ ダヒョン / トレカ 特典: page.goto: Page crashed
+Call log:
+[2m  - navigating to "https://jp.mercari.com/search?keyword=TWICE%20%E3%83%80%E3%83%92%E3%83%A7%E3%83%B3%
+  ⚠ ダヒョン / ラキドロ: page.goto: Page crashed
+Call log:
+[2m  - navigating to "https://jp.mercari.com/search?keyword=TWICE%20%E3%83%80%E3%83%92%E3%83%A7%E3%83%B3%
+  ✓ ダヒョン: +0枚(検索ヒット 0 / アルバム一致 0 / 価格 0 / 重複 0 / アルバム未解決 0 / 画像失敗 0 / 価格追加 0 / 売切検出 0 / 累計新規 731)
+  ⚠ チェヨン / トレカ: page.goto: Page crashed
+Call log:
+[2m  - navigating to "https://jp.mercari.com/search?keyword=TWICE%20%E3%83%81%E3%82%A7%E3%83%A8%E3%83%B3%
+  ⚠ チェヨン / トレカ 特典: page.goto: Page crashed
+Call log:
+[2m  - navigating to "https://jp.mercari.com/search?keyword=TWICE%20%E3%83%81%E3%82%A7%E3%83%A8%E3%83%B3%
+  ⚠ チェヨン / ラキドロ: page.goto: Page crashed
+Call log:
+[2m  - navigating to "https://jp.mercari.com/search?keyword=TWICE%20%E3%83%81%E3%82%A7%E3%83%A8%E3%83%B3%
+  ✓ チェヨン: +0枚(検索ヒット 0 / アルバム一致 0 / 価格 0 / 重複 0 / アルバム未解決 0 / 画像失敗 0 / 価格追加 0 / 売切検出 0 / 累計新規 731)
+  ⚠ ツウィ / トレカ: page.goto: Page crashed
+Call log:
+[2m  - navigating to "https://jp.mercari.com/search?keyword=TWICE%20%E3%83%84%E3%82%A6%E3%82%A3%20%E3%83%
+  ⚠ ツウィ / トレカ 特典: page.goto: Page crashed
+Call log:
+[2m  - navigating to "https://jp.mercari.com/search?keyword=TWICE%20%E3%83%84%E3%82%A6%E3%82%A3%20%E3%83%
+  ⚠ ツウィ / ラキドロ: page.goto: Page crashed
+Call log:
+[2m  - navigating to "https://jp.mercari.com/search?keyword=TWICE%20%E3%83%84%E3%82%A6%E3%82%A3%20%E3%83%
+  ✓ ツウィ: +0枚(検索ヒット 0 / アルバム一致 0 / 価格 0 / 重複 0 / アルバム未解決 0 / 画像失敗 0 / 価格追加 0 / 売切検出 0 / 累計新規 731)
+
+🚀 [Hearts2Hearts] 収集開始(現在カタログ 11441枚 / アルバム候補 12)
+  ⚠ ユハ / トレカ: page.goto: Page crashed
+Call log:
+[2m  - navigating to "https://jp.mercari.com/search?keyword=Hearts2Hearts%20%E3%83%A6%E3%83%8F%20%E3%83%8
+  ⚠ ユハ / トレカ 特典: page.goto: Page crashed
+Call log:
+[2m  - navigating to "https://jp.mercari.com/search?keyword=Hearts2Hearts%20%E3%83%A6%E3%83%8F%20%E3%83%8
+  ⚠ ユハ / ラキドロ: page.goto: Page crashed
+Call log:
+[2m  - navigating to "https://jp.mercari.com/search?keyword=Hearts2Hearts%20%E3%83%A6%E3%83%8F%20%E3%83%A
+  ✓ ユハ: +0枚(検索ヒット 0 / アルバム一致 0 / 価格 0 / 重複 0 / アルバム未解決 0 / 画像失敗 0 / 価格追加 0 / 売切検出 0 / 累計新規 731)
+  ⚠ ジュウン / トレカ: page.goto: Page crashed
+Call log:
+[2m  - navigating to "https://jp.mercari.com/search?keyword=Hearts2Hearts%20%E3%82%B8%E3%83%A5%E3%82%A6%E
+  ⚠ ジュウン / トレカ 特典: page.goto: Page crashed
+Call log:
+[2m  - navigating to "https://jp.mercari.com/search?keyword=Hearts2Hearts%20%E3%82%B8%E3%83%A5%E3%82%A6%E
+  ⚠ ジュウン / ラキドロ: page.goto: Page crashed
+Call log:
+[2m  - navigating to "https://jp.mercari.com/search?keyword=Hearts2Hearts%20%E3%82%B8%E3%83%A5%E3%82%A6%E
+  ✓ ジュウン: +0枚(検索ヒット 0 / アルバム一致 0 / 価格 0 / 重複 0 / アルバム未解決 0 / 画像失敗 0 / 価格追加 0 / 売切検出 0 / 累計新規 731)
+  ⚠ エイナ / トレカ: page.goto: Page crashed
+Call log:
+[2m  - navigating to "https://jp.mercari.com/search?keyword=Hearts2Hearts%20%E3%82%A8%E3%82%A4%E3%83%8A%2
+  ⚠ エイナ / トレカ 特典: page.goto: Page crashed
+Call log:
+[2m  - navigating to "https://jp.mercari.com/search?keyword=Hearts2Hearts%20%E3%82%A8%E3%82%A4%E3%83%8A%2
+  ⚠ エイナ / ラキドロ: page.goto: Page crashed
+Call log:
+[2m  - navigating to "https://jp.mercari.com/search?keyword=Hearts2Hearts%20%E3%82%A8%E3%82%A4%E3%83%8A%2
+  ✓ エイナ: +0枚(検索ヒット 0 / アルバム一致 0 / 価格 0 / 重複 0 / アルバム未解決 0 / 画像失敗 0 / 価格追加 0 / 売切検出 0 / 累計新規 731)
+  ⚠ ジウ / トレカ: page.goto: Page crashed
+Call log:
+[2m  - navigating to "https://jp.mercari.com/search?keyword=Hearts2Hearts%20%E3%82%B8%E3%82%A6%20%E3%83%8
+  ⚠ ジウ / トレカ 特典: page.goto: Page crashed
+Call log:
+[2m  - navigating to "https://jp.mercari.com/search?keyword=Hearts2Hearts%20%E3%82%B8%E3%82%A6%20%E3%83%8
+  ⚠ ジウ / ラキドロ: page.goto: Page crashed
+Call log:
+[2m  - navigating to "https://jp.mercari.com/search?keyword=Hearts2Hearts%20%E3%82%B8%E3%82%A6%20%E3%83%A
+  ✓ ジウ: +0枚(検索ヒット 0 / アルバム一致 0 / 価格 0 / 重複 0 / アルバム未解決 0 / 画像失敗 0 / 価格追加 0 / 売切検出 0 / 累計新規 731)
+  ⚠ カルメン / トレカ: page.goto: Page crashed
+Call log:
+[2m  - navigating to "https://jp.mercari.com/search?keyword=Hearts2Hearts%20%E3%82%AB%E3%83%AB%E3%83%A1%E
+  ⚠ カルメン / トレカ 特典: page.goto: Page crashed
+Call log:
+[2m  - navigating to "https://jp.mercari.com/search?keyword=Hearts2Hearts%20%E3%82%AB%E3%83%AB%E3%83%A1%E
+  ⚠ カルメン / ラキドロ: page.goto: Page crashed
+Call log:
+[2m  - navigating to "https://jp.mercari.com/search?keyword=Hearts2Hearts%20%E3%82%AB%E3%83%AB%E3%83%A1%E
+  ✓ カルメン: +0枚(検索ヒット 0 / アルバム一致 0 / 価格 0 / 重複 0 / アルバム未解決 0 / 画像失敗 0 / 価格追加 0 / 売切検出 0 / 累計新規 731)
+  ⚠ ステラ / トレカ: page.goto: Page crashed
+Call log:
+[2m  - navigating to "https://jp.mercari.com/search?keyword=Hearts2Hearts%20%E3%82%B9%E3%83%86%E3%83%A9%2
+  ⚠ ステラ / トレカ 特典: page.goto: Page crashed
+Call log:
+[2m  - navigating to "https://jp.mercari.com/search?keyword=Hearts2Hearts%20%E3%82%B9%E3%83%86%E3%83%A9%2
+  ⚠ ステラ / ラキドロ: page.goto: Page crashed
+Call log:
+[2m  - navigating to "https://jp.mercari.com/search?keyword=Hearts2Hearts%20%E3%82%B9%E3%83%86%E3%83%A9%2
+  ✓ ステラ: +0枚(検索ヒット 0 / アルバム一致 0 / 価格 0 / 重複 0 / アルバム未解決 0 / 画像失敗 0 / 価格追加 0 / 売切検出 0 / 累計新規 731)
+  ⚠ イェオン / トレカ: page.goto: Page crashed
+Call log:
+[2m  - navigating to "https://jp.mercari.com/search?keyword=Hearts2Hearts%20%E3%82%A4%E3%82%A7%E3%82%AA%E
+  ⚠ イェオン / トレカ 特典: page.goto: Page crashed
+Call log:
+[2m  - navigating to "https://jp.mercari.com/search?keyword=Hearts2Hearts%20%E3%82%A4%E3%82%A7%E3%82%AA%E
+  ⚠ イェオン / ラキドロ: page.goto: Page crashed
+Call log:
+[2m  - navigating to "https://jp.mercari.com/search?keyword=Hearts2Hearts%20%E3%82%A4%E3%82%A7%E3%82%AA%E
+  ✓ イェオン: +0枚(検索ヒット 0 / アルバム一致 0 / 価格 0 / 重複 0 / アルバム未解決 0 / 画像失敗 0 / 価格追加 0 / 売切検出 0 / 累計新規 731)
+  ⚠ イアン / トレカ: page.goto: Page crashed
+Call log:
+[2m  - navigating to "https://jp.mercari.com/search?keyword=Hearts2Hearts%20%E3%82%A4%E3%82%A2%E3%83%B3%2
+  ⚠ イアン / トレカ 特典: page.goto: Page crashed
+Call log:
+[2m  - navigating to "https://jp.mercari.com/search?keyword=Hearts2Hearts%20%E3%82%A4%E3%82%A2%E3%83%B3%2
+  ⚠ イアン / ラキドロ: page.goto: Page crashed
+Call log:
+[2m  - navigating to "https://jp.mercari.com/search?keyword=Hearts2Hearts%20%E3%82%A4%E3%82%A2%E3%83%B3%2
+  ✓ イアン: +0枚(検索ヒット 0 / アルバム一致 0 / 価格 0 / 重複 0 / アルバム未解決 0 / 画像失敗 0 / 価格追加 0 / 売切検出 0 / 累計新規 731)
+
+🚀 [SEVENTEEN] 収集開始(現在カタログ 11441枚 / アルバム候補 12)
+  ⚠ エスクプス / トレカ: page.goto: Page crashed
+Call log:
+[2m  - navigating to "https://jp.mercari.com/search?keyword=SEVENTEEN%20%E3%82%A8%E3%82%B9%E3%82%AF%E3%83
+  ⚠ エスクプス / トレカ 特典: page.goto: Page crashed
+Call log:
+[2m  - navigating to "https://jp.mercari.com/search?keyword=SEVENTEEN%20%E3%82%A8%E3%82%B9%E3%82%AF%E3%83
+  ⚠ エスクプス / ラキドロ: page.goto: Page crashed
+Call log:
+[2m  - navigating to "https://jp.mercari.com/search?keyword=SEVENTEEN%20%E3%82%A8%E3%82%B9%E3%82%AF%E3%83
+  ✓ エスクプス: +0枚(検索ヒット 0 / アルバム一致 0 / 価格 0 / 重複 0 / アルバム未解決 0 / 画像失敗 0 / 価格追加 0 / 売切検出 0 / 累計新規 731)
+  ⚠ ジョンハン / トレカ: page.goto: Page crashed
+Call log:
+[2m  - navigating to "https://jp.mercari.com/search?keyword=SEVENTEEN%20%E3%82%B8%E3%83%A7%E3%83%B3%E3%83
+  ⚠ ジョンハン / トレカ 特典: page.goto: Page crashed
+Call log:
+[2m  - navigating to "https://jp.mercari.com/search?keyword=SEVENTEEN%20%E3%82%B8%E3%83%A7%E3%83%B3%E3%83
+  ⚠ ジョンハン / ラキドロ: page.goto: Page crashed
+Call log:
+[2m  - navigating to "https://jp.mercari.com/search?keyword=SEVENTEEN%20%E3%82%B8%E3%83%A7%E3%83%B3%E3%83
+  ✓ ジョンハン: +0枚(検索ヒット 0 / アルバム一致 0 / 価格 0 / 重複 0 / アルバム未解決 0 / 画像失敗 0 / 価格追加 0 / 売切検出 0 / 累計新規 731)
+  ⚠ ジョシュア / トレカ: page.goto: Page crashed
+Call log:
+[2m  - navigating to "https://jp.mercari.com/search?keyword=SEVENTEEN%20%E3%82%B8%E3%83%A7%E3%82%B7%E3%83
+  ⚠ ジョシュア / トレカ 特典: page.goto: Page crashed
+Call log:
+[2m  - navigating to "https://jp.mercari.com/search?keyword=SEVENTEEN%20%E3%82%B8%E3%83%A7%E3%82%B7%E3%83
+  ⚠ ジョシュア / ラキドロ: page.goto: Page crashed
+Call log:
+[2m  - navigating to "https://jp.mercari.com/search?keyword=SEVENTEEN%20%E3%82%B8%E3%83%A7%E3%82%B7%E3%83
+  ✓ ジョシュア: +0枚(検索ヒット 0 / アルバム一致 0 / 価格 0 / 重複 0 / アルバム未解決 0 / 画像失敗 0 / 価格追加 0 / 売切検出 0 / 累計新規 731)
+  ⚠ ジュン / トレカ: page.goto: Page crashed
+Call log:
+[2m  - navigating to "https://jp.mercari.com/search?keyword=SEVENTEEN%20%E3%82%B8%E3%83%A5%E3%83%B3%20%E3
+  ⚠ ジュン / トレカ 特典: page.goto: Page crashed
+Call log:
+[2m  - navigating to "https://jp.mercari.com/search?keyword=SEVENTEEN%20%E3%82%B8%E3%83%A5%E3%83%B3%20%E3
+  ⚠ ジュン / ラキドロ: page.goto: Page crashed
+Call log:
+[2m  - navigating to "https://jp.mercari.com/search?keyword=SEVENTEEN%20%E3%82%B8%E3%83%A5%E3%83%B3%20%E3
+  ✓ ジュン: +0枚(検索ヒット 0 / アルバム一致 0 / 価格 0 / 重複 0 / アルバム未解決 0 / 画像失敗 0 / 価格追加 0 / 売切検出 0 / 累計新規 731)
+  ⚠ ホシ / トレカ: page.goto: Page crashed
+Call log:
+[2m  - navigating to "https://jp.mercari.com/search?keyword=SEVENTEEN%20%E3%83%9B%E3%82%B7%20%E3%83%88%E3
+  ⚠ ホシ / トレカ 特典: page.goto: Page crashed
+Call log:
+[2m  - navigating to "https://jp.mercari.com/search?keyword=SEVENTEEN%20%E3%83%9B%E3%82%B7%20%E3%83%88%E3
+  ⚠ ホシ / ラキドロ: page.goto: Page crashed
+Call log:
+[2m  - navigating to "https://jp.mercari.com/search?keyword=SEVENTEEN%20%E3%83%9B%E3%82%B7%20%E3%83%A9%E3
+  ✓ ホシ: +0枚(検索ヒット 0 / アルバム一致 0 / 価格 0 / 重複 0 / アルバム未解決 0 / 画像失敗 0 / 価格追加 0 / 売切検出 0 / 累計新規 731)
+  ⚠ ウォヌ / トレカ: page.goto: Page crashed
+Call log:
+[2m  - navigating to "https://jp.mercari.com/search?keyword=SEVENTEEN%20%E3%82%A6%E3%82%A9%E3%83%8C%20%E3
+  ⚠ ウォヌ / トレカ 特典: page.goto: Page crashed
+Call log:
+[2m  - navigating to "https://jp.mercari.com/search?keyword=SEVENTEEN%20%E3%82%A6%E3%82%A9%E3%83%8C%20%E3
+  ⚠ ウォヌ / ラキドロ: page.goto: Page crashed
+Call log:
+[2m  - navigating to "https://jp.mercari.com/search?keyword=SEVENTEEN%20%E3%82%A6%E3%82%A9%E3%83%8C%20%E3
+  ✓ ウォヌ: +0枚(検索ヒット 0 / アルバム一致 0 / 価格 0 / 重複 0 / アルバム未解決 0 / 画像失敗 0 / 価格追加 0 / 売切検出 0 / 累計新規 731)
+  ⚠ ウジ / トレカ: page.goto: Page crashed
+Call log:
+[2m  - navigating to "https://jp.mercari.com/search?keyword=SEVENTEEN%20%E3%82%A6%E3%82%B8%20%E3%83%88%E3
+  ⚠ ウジ / トレカ 特典: page.goto: Page crashed
+Call log:
+[2m  - navigating to "https://jp.mercari.com/search?keyword=SEVENTEEN%20%E3%82%A6%E3%82%B8%20%E3%83%88%E3
+  ⚠ ウジ / ラキドロ: page.goto: Page crashed
+Call log:
+[2m  - navigating to "https://jp.mercari.com/search?keyword=SEVENTEEN%20%E3%82%A6%E3%82%B8%20%E3%83%A9%E3
+  ✓ ウジ: +0枚(検索ヒット 0 / アルバム一致 0 / 価格 0 / 重複 0 / アルバム未解決 0 / 画像失敗 0 / 価格追加 0 / 売切検出 0 / 累計新規 731)
+  ⚠ ディエイト / トレカ: page.goto: Page crashed
+Call log:
+[2m  - navigating to "https://jp.mercari.com/search?keyword=SEVENTEEN%20%E3%83%87%E3%82%A3%E3%82%A8%E3%82
+  ⚠ ディエイト / トレカ 特典: page.goto: Page crashed
+Call log:
+[2m  - navigating to "https://jp.mercari.com/search?keyword=SEVENTEEN%20%E3%83%87%E3%82%A3%E3%82%A8%E3%82
+  ⚠ ディエイト / ラキドロ: page.goto: Page crashed
+Call log:
+[2m  - navigating to "https://jp.mercari.com/search?keyword=SEVENTEEN%20%E3%83%87%E3%82%A3%E3%82%A8%E3%82
+  ✓ ディエイト: +0枚(検索ヒット 0 / アルバム一致 0 / 価格 0 / 重複 0 / アルバム未解決 0 / 画像失敗 0 / 価格追加 0 / 売切検出 0 / 累計新規 731)
+  ⚠ ミンギュ / トレカ: page.goto: Page crashed
+Call log:
+[2m  - navigating to "https://jp.mercari.com/search?keyword=SEVENTEEN%20%E3%83%9F%E3%83%B3%E3%82%AE%E3%83
+  ⚠ ミンギュ / トレカ 特典: page.goto: Page crashed
+Call log:
+[2m  - navigating to "https://jp.mercari.com/search?keyword=SEVENTEEN%20%E3%83%9F%E3%83%B3%E3%82%AE%E3%83
+  ⚠ ミンギュ / ラキドロ: page.goto: Page crashed
+Call log:
+[2m  - navigating to "https://jp.mercari.com/search?keyword=SEVENTEEN%20%E3%83%9F%E3%83%B3%E3%82%AE%E3%83
+  ✓ ミンギュ: +0枚(検索ヒット 0 / アルバム一致 0 / 価格 0 / 重複 0 / アルバム未解決 0 / 画像失敗 0 / 価格追加 0 / 売切検出 0 / 累計新規 731)
+  ⚠ ドギョム / トレカ: page.goto: Page crashed
+Call log:
+[2m  - navigating to "https://jp.mercari.com/search?keyword=SEVENTEEN%20%E3%83%89%E3%82%AE%E3%83%A7%E3%83
+  ⚠ ドギョム / トレカ 特典: page.goto: Page crashed
+Call log:
+[2m  - navigating to "https://jp.mercari.com/search?keyword=SEVENTEEN%20%E3%83%89%E3%82%AE%E3%83%A7%E3%83
+  ⚠ ドギョム / ラキドロ: page.goto: Page crashed
+Call log:
+[2m  - navigating to "https://jp.mercari.com/search?keyword=SEVENTEEN%20%E3%83%89%E3%82%AE%E3%83%A7%E3%83
+  ✓ ドギョム: +0枚(検索ヒット 0 / アルバム一致 0 / 価格 0 / 重複 0 / アルバム未解決 0 / 画像失敗 0 / 価格追加 0 / 売切検出 0 / 累計新規 731)
+  ⚠ スングァン / トレカ: page.goto: Page crashed
+Call log:
+[2m  - navigating to "https://jp.mercari.com/search?keyword=SEVENTEEN%20%E3%82%B9%E3%83%B3%E3%82%B0%E3%82
+  ⚠ スングァン / トレカ 特典: page.goto: Page crashed
+Call log:
+[2m  - navigating to "https://jp.mercari.com/search?keyword=SEVENTEEN%20%E3%82%B9%E3%83%B3%E3%82%B0%E3%82
+  ⚠ スングァン / ラキドロ: page.goto: Page crashed
+Call log:
+[2m  - navigating to "https://jp.mercari.com/search?keyword=SEVENTEEN%20%E3%82%B9%E3%83%B3%E3%82%B0%E3%82
+  ✓ スングァン: +0枚(検索ヒット 0 / アルバム一致 0 / 価格 0 / 重複 0 / アルバム未解決 0 / 画像失敗 0 / 価格追加 0 / 売切検出 0 / 累計新規 731)
+  ⚠ バーノン / トレカ: page.goto: Page crashed
+Call log:
+[2m  - navigating to "https://jp.mercari.com/search?keyword=SEVENTEEN%20%E3%83%90%E3%83%BC%E3%83%8E%E3%83
+  ⚠ バーノン / トレカ 特典: page.goto: Page crashed
+Call log:
+[2m  - navigating to "https://jp.mercari.com/search?keyword=SEVENTEEN%20%E3%83%90%E3%83%BC%E3%83%8E%E3%83
+  ⚠ バーノン / ラキドロ: page.goto: Page crashed
+Call log:
+[2m  - navigating to "https://jp.mercari.com/search?keyword=SEVENTEEN%20%E3%83%90%E3%83%BC%E3%83%8E%E3%83
+  ✓ バーノン: +0枚(検索ヒット 0 / アルバム一致 0 / 価格 0 / 重複 0 / アルバム未解決 0 / 画像失敗 0 / 価格追加 0 / 売切検出 0 / 累計新規 731)
+  ⚠ ディノ / トレカ: page.goto: Page crashed
+Call log:
+[2m  - navigating to "https://jp.mercari.com/search?keyword=SEVENTEEN%20%E3%83%87%E3%82%A3%E3%83%8E%20%E3
+  ⚠ ディノ / トレカ 特典: page.goto: Page crashed
+Call log:
+[2m  - navigating to "https://jp.mercari.com/search?keyword=SEVENTEEN%20%E3%83%87%E3%82%A3%E3%83%8E%20%E3
+  ⚠ ディノ / ラキドロ: page.goto: Page crashed
+Call log:
+[2m  - navigating to "https://jp.mercari.com/search?keyword=SEVENTEEN%20%E3%83%87%E3%82%A3%E3%83%8E%20%E3
+  ✓ ディノ: +0枚(検索ヒット 0 / アルバム一致 0 / 価格 0 / 重複 0 / アルバム未解決 0 / 画像失敗 0 / 価格追加 0 / 売切検出 0 / 累計新規 731)
+
+🚀 [Stray Kids] 収集開始(現在カタログ 11441枚 / アルバム候補 12)
+  ⚠ バンチャン / トレカ: page.goto: Page crashed
+Call log:
+[2m  - navigating to "https://jp.mercari.com/search?keyword=Stray%20Kids%20%E3%83%90%E3%83%B3%E3%83%81%E3
+  ⚠ バンチャン / トレカ 特典: page.goto: Page crashed
+Call log:
+[2m  - navigating to "https://jp.mercari.com/search?keyword=Stray%20Kids%20%E3%83%90%E3%83%B3%E3%83%81%E3
+  ⚠ バンチャン / ラキドロ: page.goto: Page crashed
+Call log:
+[2m  - navigating to "https://jp.mercari.com/search?keyword=Stray%20Kids%20%E3%83%90%E3%83%B3%E3%83%81%E3
+  ✓ バンチャン: +0枚(検索ヒット 0 / アルバム一致 0 / 価格 0 / 重複 0 / アルバム未解決 0 / 画像失敗 0 / 価格追加 0 / 売切検出 0 / 累計新規 731)
+  ⚠ リノ / トレカ: page.goto: Page crashed
+Call log:
+[2m  - navigating to "https://jp.mercari.com/search?keyword=Stray%20Kids%20%E3%83%AA%E3%83%8E%20%E3%83%88
+  ⚠ リノ / トレカ 特典: page.goto: Page crashed
+Call log:
+[2m  - navigating to "https://jp.mercari.com/search?keyword=Stray%20Kids%20%E3%83%AA%E3%83%8E%20%E3%83%88
+  ⚠ リノ / ラキドロ: page.goto: Page crashed
+Call log:
+[2m  - navigating to "https://jp.mercari.com/search?keyword=Stray%20Kids%20%E3%83%AA%E3%83%8E%20%E3%83%A9
+  ✓ リノ: +0枚(検索ヒット 0 / アルバム一致 0 / 価格 0 / 重複 0 / アルバム未解決 0 / 画像失敗 0 / 価格追加 0 / 売切検出 0 / 累計新規 731)
+  ⚠ チャンビン / トレカ: page.goto: Page crashed
+Call log:
+[2m  - navigating to "https://jp.mercari.com/search?keyword=Stray%20Kids%20%E3%83%81%E3%83%A3%E3%83%B3%E3
+  ⚠ チャンビン / トレカ 特典: page.goto: Page crashed
+Call log:
+[2m  - navigating to "https://jp.mercari.com/search?keyword=Stray%20Kids%20%E3%83%81%E3%83%A3%E3%83%B3%E3
+  ⚠ チャンビン / ラキドロ: page.goto: Page crashed
+Call log:
+[2m  - navigating to "https://jp.mercari.com/search?keyword=Stray%20Kids%20%E3%83%81%E3%83%A3%E3%83%B3%E3
+  ✓ チャンビン: +0枚(検索ヒット 0 / アルバム一致 0 / 価格 0 / 重複 0 / アルバム未解決 0 / 画像失敗 0 / 価格追加 0 / 売切検出 0 / 累計新規 731)
+  ⚠ ヒョンジン / トレカ: page.goto: Page crashed
+Call log:
+[2m  - navigating to "https://jp.mercari.com/search?keyword=Stray%20Kids%20%E3%83%92%E3%83%A7%E3%83%B3%E3
+  ⚠ ヒョンジン / トレカ 特典: page.goto: Page crashed
+Call log:
+[2m  - navigating to "https://jp.mercari.com/search?keyword=Stray%20Kids%20%E3%83%92%E3%83%A7%E3%83%B3%E3
+  ⚠ ヒョンジン / ラキドロ: page.goto: Page crashed
+Call log:
+[2m  - navigating to "https://jp.mercari.com/search?keyword=Stray%20Kids%20%E3%83%92%E3%83%A7%E3%83%B3%E3
+  ✓ ヒョンジン: +0枚(検索ヒット 0 / アルバム一致 0 / 価格 0 / 重複 0 / アルバム未解決 0 / 画像失敗 0 / 価格追加 0 / 売切検出 0 / 累計新規 731)
+  ⚠ ハン / トレカ: page.goto: Page crashed
+Call log:
+[2m  - navigating to "https://jp.mercari.com/search?keyword=Stray%20Kids%20%E3%83%8F%E3%83%B3%20%E3%83%88
+  ⚠ ハン / トレカ 特典: page.goto: Page crashed
+Call log:
+[2m  - navigating to "https://jp.mercari.com/search?keyword=Stray%20Kids%20%E3%83%8F%E3%83%B3%20%E3%83%88
+  ⚠ ハン / ラキドロ: page.goto: Page crashed
+Call log:
+[2m  - navigating to "https://jp.mercari.com/search?keyword=Stray%20Kids%20%E3%83%8F%E3%83%B3%20%E3%83%A9
+  ✓ ハン: +0枚(検索ヒット 0 / アルバム一致 0 / 価格 0 / 重複 0 / アルバム未解決 0 / 画像失敗 0 / 価格追加 0 / 売切検出 0 / 累計新規 731)
+  ⚠ フィリックス / トレカ: page.goto: Page crashed
+Call log:
+[2m  - navigating to "https://jp.mercari.com/search?keyword=Stray%20Kids%20%E3%83%95%E3%82%A3%E3%83%AA%E3
+  ⚠ フィリックス / トレカ 特典: page.goto: Page crashed
+Call log:
+[2m  - navigating to "https://jp.mercari.com/search?keyword=Stray%20Kids%20%E3%83%95%E3%82%A3%E3%83%AA%E3
+  ⚠ フィリックス / ラキドロ: page.goto: Page crashed
+Call log:
+[2m  - navigating to "https://jp.mercari.com/search?keyword=Stray%20Kids%20%E3%83%95%E3%82%A3%E3%83%AA%E3
+  ✓ フィリックス: +0枚(検索ヒット 0 / アルバム一致 0 / 価格 0 / 重複 0 / アルバム未解決 0 / 画像失敗 0 / 価格追加 0 / 売切検出 0 / 累計新規 731)
+  ⚠ スンミン / トレカ: page.goto: Page crashed
+Call log:
+[2m  - navigating to "https://jp.mercari.com/search?keyword=Stray%20Kids%20%E3%82%B9%E3%83%B3%E3%83%9F%E3
+  ⚠ スンミン / トレカ 特典: page.goto: Page crashed
+Call log:
+[2m  - navigating to "https://jp.mercari.com/search?keyword=Stray%20Kids%20%E3%82%B9%E3%83%B3%E3%83%9F%E3
+  ⚠ スンミン / ラキドロ: page.goto: Page crashed
+Call log:
+[2m  - navigating to "https://jp.mercari.com/search?keyword=Stray%20Kids%20%E3%82%B9%E3%83%B3%E3%83%9F%E3
+  ✓ スンミン: +0枚(検索ヒット 0 / アルバム一致 0 / 価格 0 / 重複 0 / アルバム未解決 0 / 画像失敗 0 / 価格追加 0 / 売切検出 0 / 累計新規 731)
+  ⚠ アイエン / トレカ: page.goto: Page crashed
+Call log:
+[2m  - navigating to "https://jp.mercari.com/search?keyword=Stray%20Kids%20%E3%82%A2%E3%82%A4%E3%82%A8%E3
+  ⚠ アイエン / トレカ 特典: page.goto: Page crashed
+Call log:
+[2m  - navigating to "https://jp.mercari.com/search?keyword=Stray%20Kids%20%E3%82%A2%E3%82%A4%E3%82%A8%E3
+  ⚠ アイエン / ラキドロ: page.goto: Page crashed
+Call log:
+[2m  - navigating to "https://jp.mercari.com/search?keyword=Stray%20Kids%20%E3%82%A2%E3%82%A4%E3%82%A8%E3
+  ✓ アイエン: +0枚(検索ヒット 0 / アルバム一致 0 / 価格 0 / 重複 0 / アルバム未解決 0 / 画像失敗 0 / 価格追加 0 / 売切検出 0 / 累計新規 731)
+
+🚀 [ENHYPEN] 収集開始(現在カタログ 11441枚 / アルバム候補 12)
+  ⚠ ジョンウォン / トレカ: page.goto: Page crashed
+Call log:
+[2m  - navigating to "https://jp.mercari.com/search?keyword=ENHYPEN%20%E3%82%B8%E3%83%A7%E3%83%B3%E3%82%A
+  ⚠ ジョンウォン / トレカ 特典: page.goto: Page crashed
+Call log:
+[2m  - navigating to "https://jp.mercari.com/search?keyword=ENHYPEN%20%E3%82%B8%E3%83%A7%E3%83%B3%E3%82%A
+  ⚠ ジョンウォン / ラキドロ: page.goto: Page crashed
+Call log:
+[2m  - navigating to "https://jp.mercari.com/search?keyword=ENHYPEN%20%E3%82%B8%E3%83%A7%E3%83%B3%E3%82%A
+  ✓ ジョンウォン: +0枚(検索ヒット 0 / アルバム一致 0 / 価格 0 / 重複 0 / アルバム未解決 0 / 画像失敗 0 / 価格追加 0 / 売切検出 0 / 累計新規 731)
+  ⚠ ヒスン / トレカ: page.goto: Page crashed
+Call log:
+[2m  - navigating to "https://jp.mercari.com/search?keyword=ENHYPEN%20%E3%83%92%E3%82%B9%E3%83%B3%20%E3%8
+  ⚠ ヒスン / トレカ 特典: page.goto: Page crashed
+Call log:
+[2m  - navigating to "https://jp.mercari.com/search?keyword=ENHYPEN%20%E3%83%92%E3%82%B9%E3%83%B3%20%E3%8
+  ⚠ ヒスン / ラキドロ: page.goto: Page crashed
+Call log:
+[2m  - navigating to "https://jp.mercari.com/search?keyword=ENHYPEN%20%E3%83%92%E3%82%B9%E3%83%B3%20%E3%8
+  ✓ ヒスン: +0枚(検索ヒット 0 / アルバム一致 0 / 価格 0 / 重複 0 / アルバム未解決 0 / 画像失敗 0 / 価格追加 0 / 売切検出 0 / 累計新規 731)
+  ⚠ ジェイ / トレカ: page.goto: Page crashed
+Call log:
+[2m  - navigating to "https://jp.mercari.com/search?keyword=ENHYPEN%20%E3%82%B8%E3%82%A7%E3%82%A4%20%E3%8
+  ⚠ ジェイ / トレカ 特典: page.goto: Page crashed
+Call log:
+[2m  - navigating to "https://jp.mercari.com/search?keyword=ENHYPEN%20%E3%82%B8%E3%82%A7%E3%82%A4%20%E3%8
+  ⚠ ジェイ / ラキドロ: page.goto: Page crashed
+Call log:
+[2m  - navigating to "https://jp.mercari.com/search?keyword=ENHYPEN%20%E3%82%B8%E3%82%A7%E3%82%A4%20%E3%8
+  ✓ ジェイ: +0枚(検索ヒット 0 / アルバム一致 0 / 価格 0 / 重複 0 / アルバム未解決 0 / 画像失敗 0 / 価格追加 0 / 売切検出 0 / 累計新規 731)
+  ⚠ ジェイク / トレカ: page.goto: Page crashed
+Call log:
+[2m  - navigating to "https://jp.mercari.com/search?keyword=ENHYPEN%20%E3%82%B8%E3%82%A7%E3%82%A4%E3%82%A
+  ⚠ ジェイク / トレカ 特典: page.goto: Page crashed
+Call log:
+[2m  - navigating to "https://jp.mercari.com/search?keyword=ENHYPEN%20%E3%82%B8%E3%82%A7%E3%82%A4%E3%82%A
+  ⚠ ジェイク / ラキドロ: page.goto: Page crashed
+Call log:
+[2m  - navigating to "https://jp.mercari.com/search?keyword=ENHYPEN%20%E3%82%B8%E3%82%A7%E3%82%A4%E3%82%A
+  ✓ ジェイク: +0枚(検索ヒット 0 / アルバム一致 0 / 価格 0 / 重複 0 / アルバム未解決 0 / 画像失敗 0 / 価格追加 0 / 売切検出 0 / 累計新規 731)
+  ⚠ ソンフン / トレカ: page.goto: Page crashed
+Call log:
+[2m  - navigating to "https://jp.mercari.com/search?keyword=ENHYPEN%20%E3%82%BD%E3%83%B3%E3%83%95%E3%83%B
+  ⚠ ソンフン / トレカ 特典: page.goto: Page crashed
+Call log:
+[2m  - navigating to "https://jp.mercari.com/search?keyword=ENHYPEN%20%E3%82%BD%E3%83%B3%E3%83%95%E3%83%B
+  ⚠ ソンフン / ラキドロ: page.goto: Page crashed
+Call log:
+[2m  - navigating to "https://jp.mercari.com/search?keyword=ENHYPEN%20%E3%82%BD%E3%83%B3%E3%83%95%E3%83%B
+  ✓ ソンフン: +0枚(検索ヒット 0 / アルバム一致 0 / 価格 0 / 重複 0 / アルバム未解決 0 / 画像失敗 0 / 価格追加 0 / 売切検出 0 / 累計新規 731)
+  ⚠ ソヌ / トレカ: page.goto: Page crashed
+Call log:
+[2m  - navigating to "https://jp.mercari.com/search?keyword=ENHYPEN%20%E3%82%BD%E3%83%8C%20%E3%83%88%E3%8
+  ⚠ ソヌ / トレカ 特典: page.goto: Page crashed
+Call log:
+[2m  - navigating to "https://jp.mercari.com/search?keyword=ENHYPEN%20%E3%82%BD%E3%83%8C%20%E3%83%88%E3%8
+  ⚠ ソヌ / ラキドロ: page.goto: Page crashed
+Call log:
+[2m  - navigating to "https://jp.mercari.com/search?keyword=ENHYPEN%20%E3%82%BD%E3%83%8C%20%E3%83%A9%E3%8
+  ✓ ソヌ: +0枚(検索ヒット 0 / アルバム一致 0 / 価格 0 / 重複 0 / アルバム未解決 0 / 画像失敗 0 / 価格追加 0 / 売切検出 0 / 累計新規 731)
+  ⚠ ニキ / トレカ: page.goto: Page crashed
+Call log:
+[2m  - navigating to "https://jp.mercari.com/search?keyword=ENHYPEN%20%E3%83%8B%E3%82%AD%20%E3%83%88%E3%8
+  ⚠ ニキ / トレカ 特典: page.goto: Page crashed
+Call log:
+[2m  - navigating to "https://jp.mercari.com/search?keyword=ENHYPEN%20%E3%83%8B%E3%82%AD%20%E3%83%88%E3%8
+  ⚠ ニキ / ラキドロ: page.goto: Page crashed
+Call log:
+[2m  - navigating to "https://jp.mercari.com/search?keyword=ENHYPEN%20%E3%83%8B%E3%82%AD%20%E3%83%A9%E3%8
+  ✓ ニキ: +0枚(検索ヒット 0 / アルバム一致 0 / 価格 0 / 重複 0 / アルバム未解決 0 / 画像失敗 0 / 価格追加 0 / 売切検出 0 / 累計新規 731)
+
+🚀 [TOMORROW X TOGETHER] 収集開始(現在カタログ 11441枚 / アルバム候補 12)
+  ⚠ スビン / トレカ: page.goto: Page crashed
+Call log:
+[2m  - navigating to "https://jp.mercari.com/search?keyword=TOMORROW%20X%20TOGETHER%20%E3%82%B9%E3%83%93%
+  ⚠ スビン / トレカ 特典: page.goto: Page crashed
+Call log:
+[2m  - navigating to "https://jp.mercari.com/search?keyword=TOMORROW%20X%20TOGETHER%20%E3%82%B9%E3%83%93%
+  ⚠ スビン / ラキドロ: page.goto: Page crashed
+Call log:
+[2m  - navigating to "https://jp.mercari.com/search?keyword=TOMORROW%20X%20TOGETHER%20%E3%82%B9%E3%83%93%
+  ✓ スビン: +0枚(検索ヒット 0 / アルバム一致 0 / 価格 0 / 重複 0 / アルバム未解決 0 / 画像失敗 0 / 価格追加 0 / 売切検出 0 / 累計新規 731)
+  ⚠ ヨンジュン / トレカ: page.goto: Page crashed
+Call log:
+[2m  - navigating to "https://jp.mercari.com/search?keyword=TOMORROW%20X%20TOGETHER%20%E3%83%A8%E3%83%B3%
+  ⚠ ヨンジュン / トレカ 特典: page.goto: Page crashed
+Call log:
+[2m  - navigating to "https://jp.mercari.com/search?keyword=TOMORROW%20X%20TOGETHER%20%E3%83%A8%E3%83%B3%
+  ⚠ ヨンジュン / ラキドロ: page.goto: Page crashed
+Call log:
+[2m  - navigating to "https://jp.mercari.com/search?keyword=TOMORROW%20X%20TOGETHER%20%E3%83%A8%E3%83%B3%
+  ✓ ヨンジュン: +0枚(検索ヒット 0 / アルバム一致 0 / 価格 0 / 重複 0 / アルバム未解決 0 / 画像失敗 0 / 価格追加 0 / 売切検出 0 / 累計新規 731)
+  ⚠ ボムギュ / トレカ: page.goto: Page crashed
+Call log:
+[2m  - navigating to "https://jp.mercari.com/search?keyword=TOMORROW%20X%20TOGETHER%20%E3%83%9C%E3%83%A0%
+  ⚠ ボムギュ / トレカ 特典: page.goto: Page crashed
+Call log:
+[2m  - navigating to "https://jp.mercari.com/search?keyword=TOMORROW%20X%20TOGETHER%20%E3%83%9C%E3%83%A0%
+  ⚠ ボムギュ / ラキドロ: page.goto: Page crashed
+Call log:
+[2m  - navigating to "https://jp.mercari.com/search?keyword=TOMORROW%20X%20TOGETHER%20%E3%83%9C%E3%83%A0%
+  ✓ ボムギュ: +0枚(検索ヒット 0 / アルバム一致 0 / 価格 0 / 重複 0 / アルバム未解決 0 / 画像失敗 0 / 価格追加 0 / 売切検出 0 / 累計新規 731)
+  ⚠ テヒョン / トレカ: page.goto: Page crashed
+Call log:
+[2m  - navigating to "https://jp.mercari.com/search?keyword=TOMORROW%20X%20TOGETHER%20%E3%83%86%E3%83%92%
+  ⚠ テヒョン / トレカ 特典: page.goto: Page crashed
+Call log:
+[2m  - navigating to "https://jp.mercari.com/search?keyword=TOMORROW%20X%20TOGETHER%20%E3%83%86%E3%83%92%
+  ⚠ テヒョン / ラキドロ: page.goto: Page crashed
+Call log:
+[2m  - navigating to "https://jp.mercari.com/search?keyword=TOMORROW%20X%20TOGETHER%20%E3%83%86%E3%83%92%
+  ✓ テヒョン: +0枚(検索ヒット 0 / アルバム一致 0 / 価格 0 / 重複 0 / アルバム未解決 0 / 画像失敗 0 / 価格追加 0 / 売切検出 0 / 累計新規 731)
+  ⚠ ヒュニンカイ / トレカ: page.goto: Page crashed
+Call log:
+[2m  - navigating to "https://jp.mercari.com/search?keyword=TOMORROW%20X%20TOGETHER%20%E3%83%92%E3%83%A5%
+  ⚠ ヒュニンカイ / トレカ 特典: page.goto: Page crashed
+Call log:
+[2m  - navigating to "https://jp.mercari.com/search?keyword=TOMORROW%20X%20TOGETHER%20%E3%83%92%E3%83%A5%
+  ⚠ ヒュニンカイ / ラキドロ: page.goto: Page crashed
+Call log:
+[2m  - navigating to "https://jp.mercari.com/search?keyword=TOMORROW%20X%20TOGETHER%20%E3%83%92%E3%83%A5%
+  ✓ ヒュニンカイ: +0枚(検索ヒット 0 / アルバム一致 0 / 価格 0 / 重複 0 / アルバム未解決 0 / 画像失敗 0 / 価格追加 0 / 売切検出 0 / 累計新規 731)
+
+🚀 [RIIZE] 収集開始(現在カタログ 11441枚 / アルバム候補 12)
+  ⚠ ショウタロウ / トレカ: page.goto: Page crashed
+Call log:
+[2m  - navigating to "https://jp.mercari.com/search?keyword=RIIZE%20%E3%82%B7%E3%83%A7%E3%82%A6%E3%82%BF%
+  ⚠ ショウタロウ / トレカ 特典: page.goto: Page crashed
+Call log:
+[2m  - navigating to "https://jp.mercari.com/search?keyword=RIIZE%20%E3%82%B7%E3%83%A7%E3%82%A6%E3%82%BF%
+  ⚠ ショウタロウ / ラキドロ: page.goto: Page crashed
+Call log:
+[2m  - navigating to "https://jp.mercari.com/search?keyword=RIIZE%20%E3%82%B7%E3%83%A7%E3%82%A6%E3%82%BF%
+  ✓ ショウタロウ: +0枚(検索ヒット 0 / アルバム一致 0 / 価格 0 / 重複 0 / アルバム未解決 0 / 画像失敗 0 / 価格追加 0 / 売切検出 0 / 累計新規 731)
+  ⚠ ウンソク / トレカ: page.goto: Page crashed
+Call log:
+[2m  - navigating to "https://jp.mercari.com/search?keyword=RIIZE%20%E3%82%A6%E3%83%B3%E3%82%BD%E3%82%AF%
+  ⚠ ウンソク / トレカ 特典: page.goto: Page crashed
+Call log:
+[2m  - navigating to "https://jp.mercari.com/search?keyword=RIIZE%20%E3%82%A6%E3%83%B3%E3%82%BD%E3%82%AF%
+  ⚠ ウンソク / ラキドロ: page.goto: Page crashed
+Call log:
+[2m  - navigating to "https://jp.mercari.com/search?keyword=RIIZE%20%E3%82%A6%E3%83%B3%E3%82%BD%E3%82%AF%
+  ✓ ウンソク: +0枚(検索ヒット 0 / アルバム一致 0 / 価格 0 / 重複 0 / アルバム未解決 0 / 画像失敗 0 / 価格追加 0 / 売切検出 0 / 累計新規 731)
+  ⚠ ソンチャン / トレカ: page.goto: Page crashed
+Call log:
+[2m  - navigating to "https://jp.mercari.com/search?keyword=RIIZE%20%E3%82%BD%E3%83%B3%E3%83%81%E3%83%A3%
+  ⚠ ソンチャン / トレカ 特典: page.goto: Page crashed
+Call log:
+[2m  - navigating to "https://jp.mercari.com/search?keyword=RIIZE%20%E3%82%BD%E3%83%B3%E3%83%81%E3%83%A3%
+  ⚠ ソンチャン / ラキドロ: page.goto: Page crashed
+Call log:
+[2m  - navigating to "https://jp.mercari.com/search?keyword=RIIZE%20%E3%82%BD%E3%83%B3%E3%83%81%E3%83%A3%
+  ✓ ソンチャン: +0枚(検索ヒット 0 / アルバム一致 0 / 価格 0 / 重複 0 / アルバム未解決 0 / 画像失敗 0 / 価格追加 0 / 売切検出 0 / 累計新規 731)
+  ⚠ ウォンビン / トレカ: page.goto: Page crashed
+Call log:
+[2m  - navigating to "https://jp.mercari.com/search?keyword=RIIZE%20%E3%82%A6%E3%82%A9%E3%83%B3%E3%83%93%
+  ⚠ ウォンビン / トレカ 特典: page.goto: Page crashed
+Call log:
+[2m  - navigating to "https://jp.mercari.com/search?keyword=RIIZE%20%E3%82%A6%E3%82%A9%E3%83%B3%E3%83%93%
+  ⚠ ウォンビン / ラキドロ: page.goto: Page crashed
+Call log:
+[2m  - navigating to "https://jp.mercari.com/search?keyword=RIIZE%20%E3%82%A6%E3%82%A9%E3%83%B3%E3%83%93%
+  ✓ ウォンビン: +0枚(検索ヒット 0 / アルバム一致 0 / 価格 0 / 重複 0 / アルバム未解決 0 / 画像失敗 0 / 価格追加 0 / 売切検出 0 / 累計新規 731)
+  ⚠ ソヒ / トレカ: page.goto: Page crashed
+Call log:
+[2m  - navigating to "https://jp.mercari.com/search?keyword=RIIZE%20%E3%82%BD%E3%83%92%20%E3%83%88%E3%83%
+  ⚠ ソヒ / トレカ 特典: page.goto: Page crashed
+Call log:
+[2m  - navigating to "https://jp.mercari.com/search?keyword=RIIZE%20%E3%82%BD%E3%83%92%20%E3%83%88%E3%83%
+  ⚠ ソヒ / ラキドロ: page.goto: Page crashed
+Call log:
+[2m  - navigating to "https://jp.mercari.com/search?keyword=RIIZE%20%E3%82%BD%E3%83%92%20%E3%83%A9%E3%82%
+  ✓ ソヒ: +0枚(検索ヒット 0 / アルバム一致 0 / 価格 0 / 重複 0 / アルバム未解決 0 / 画像失敗 0 / 価格追加 0 / 売切検出 0 / 累計新規 731)
+  ⚠ アントン / トレカ: page.goto: Page crashed
+Call log:
+[2m  - navigating to "https://jp.mercari.com/search?keyword=RIIZE%20%E3%82%A2%E3%83%B3%E3%83%88%E3%83%B3%
+  ⚠ アントン / トレカ 特典: page.goto: Page crashed
+Call log:
+[2m  - navigating to "https://jp.mercari.com/search?keyword=RIIZE%20%E3%82%A2%E3%83%B3%E3%83%88%E3%83%B3%
+  ⚠ アントン / ラキドロ: page.goto: Page crashed
+Call log:
+[2m  - navigating to "https://jp.mercari.com/search?keyword=RIIZE%20%E3%82%A2%E3%83%B3%E3%83%88%E3%83%B3%
+  ✓ アントン: +0枚(検索ヒット 0 / アルバム一致 0 / 価格 0 / 重複 0 / アルバム未解決 0 / 画像失敗 0 / 価格追加 0 / 売切検出 0 / 累計新規 731)
+
+🚀 [ZEROBASEONE] 収集開始(現在カタログ 11441枚 / アルバム候補 12)
+  ⚠ ソンハンビン / トレカ: page.goto: Page crashed
+Call log:
+[2m  - navigating to "https://jp.mercari.com/search?keyword=ZEROBASEONE%20%E3%82%BD%E3%83%B3%E3%83%8F%E3%
+  ⚠ ソンハンビン / トレカ 特典: page.goto: Page crashed
+Call log:
+[2m  - navigating to "https://jp.mercari.com/search?keyword=ZEROBASEONE%20%E3%82%BD%E3%83%B3%E3%83%8F%E3%
+  ⚠ ソンハンビン / ラキドロ: page.goto: Page crashed
+Call log:
+[2m  - navigating to "https://jp.mercari.com/search?keyword=ZEROBASEONE%20%E3%82%BD%E3%83%B3%E3%83%8F%E3%
+  ✓ ソンハンビン: +0枚(検索ヒット 0 / アルバム一致 0 / 価格 0 / 重複 0 / アルバム未解決 0 / 画像失敗 0 / 価格追加 0 / 売切検出 0 / 累計新規 731)
+  ⚠ キムジウン / トレカ: page.goto: Page crashed
+Call log:
+[2m  - navigating to "https://jp.mercari.com/search?keyword=ZEROBASEONE%20%E3%82%AD%E3%83%A0%E3%82%B8%E3%
+  ⚠ キムジウン / トレカ 特典: page.goto: Page crashed
+Call log:
+[2m  - navigating to "https://jp.mercari.com/search?keyword=ZEROBASEONE%20%E3%82%AD%E3%83%A0%E3%82%B8%E3%
+  ⚠ キムジウン / ラキドロ: page.goto: Page crashed
+Call log:
+[2m  - navigating to "https://jp.mercari.com/search?keyword=ZEROBASEONE%20%E3%82%AD%E3%83%A0%E3%82%B8%E3%
+  ✓ キムジウン: +0枚(検索ヒット 0 / アルバム一致 0 / 価格 0 / 重複 0 / アルバム未解決 0 / 画像失敗 0 / 価格追加 0 / 売切検出 0 / 累計新規 731)
+  ⚠ ジャンハオ / トレカ: page.goto: Page crashed
+Call log:
+[2m  - navigating to "https://jp.mercari.com/search?keyword=ZEROBASEONE%20%E3%82%B8%E3%83%A3%E3%83%B3%E3%
+  ⚠ ジャンハオ / トレカ 特典: page.goto: Page crashed
+Call log:
+[2m  - navigating to "https://jp.mercari.com/search?keyword=ZEROBASEONE%20%E3%82%B8%E3%83%A3%E3%83%B3%E3%
+  ⚠ ジャンハオ / ラキドロ: page.goto: Page crashed
+Call log:
+[2m  - navigating to "https://jp.mercari.com/search?keyword=ZEROBASEONE%20%E3%82%B8%E3%83%A3%E3%83%B3%E3%
+  ✓ ジャンハオ: +0枚(検索ヒット 0 / アルバム一致 0 / 価格 0 / 重複 0 / アルバム未解決 0 / 画像失敗 0 / 価格追加 0 / 売切検出 0 / 累計新規 731)
+  ⚠ ソクマシュー / トレカ: page.goto: Page crashed
+Call log:
+[2m  - navigating to "https://jp.mercari.com/search?keyword=ZEROBASEONE%20%E3%82%BD%E3%82%AF%E3%83%9E%E3%
+  ⚠ ソクマシュー / トレカ 特典: page.goto: Page crashed
+Call log:
+[2m  - navigating to "https://jp.mercari.com/search?keyword=ZEROBASEONE%20%E3%82%BD%E3%82%AF%E3%83%9E%E3%
+  ⚠ ソクマシュー / ラキドロ: page.goto: Page crashed
+Call log:
+[2m  - navigating to "https://jp.mercari.com/search?keyword=ZEROBASEONE%20%E3%82%BD%E3%82%AF%E3%83%9E%E3%
+  ✓ ソクマシュー: +0枚(検索ヒット 0 / アルバム一致 0 / 価格 0 / 重複 0 / アルバム未解決 0 / 画像失敗 0 / 価格追加 0 / 売切検出 0 / 累計新規 731)
+  ⚠ キムテレ / トレカ: page.goto: Page crashed
+Call log:
+[2m  - navigating to "https://jp.mercari.com/search?keyword=ZEROBASEONE%20%E3%82%AD%E3%83%A0%E3%83%86%E3%
+  ⚠ キムテレ / トレカ 特典: page.goto: Page crashed
+Call log:
+[2m  - navigating to "https://jp.mercari.com/search?keyword=ZEROBASEONE%20%E3%82%AD%E3%83%A0%E3%83%86%E3%
+  ⚠ キムテレ / ラキドロ: page.goto: Page crashed
+Call log:
+[2m  - navigating to "https://jp.mercari.com/search?keyword=ZEROBASEONE%20%E3%82%AD%E3%83%A0%E3%83%86%E3%
+  ✓ キムテレ: +0枚(検索ヒット 0 / アルバム一致 0 / 価格 0 / 重複 0 / アルバム未解決 0 / 画像失敗 0 / 価格追加 0 / 売切検出 0 / 累計新規 731)
+  ⚠ リッキー / トレカ: page.goto: Page crashed
+Call log:
+[2m  - navigating to "https://jp.mercari.com/search?keyword=ZEROBASEONE%20%E3%83%AA%E3%83%83%E3%82%AD%E3%
+  ⚠ リッキー / トレカ 特典: page.goto: Page crashed
+Call log:
+[2m  - navigating to "https://jp.mercari.com/search?keyword=ZEROBASEONE%20%E3%83%AA%E3%83%83%E3%82%AD%E3%
+  ⚠ リッキー / ラキドロ: page.goto: Page crashed
+Call log:
+[2m  - navigating to "https://jp.mercari.com/search?keyword=ZEROBASEONE%20%E3%83%AA%E3%83%83%E3%82%AD%E3%
+  ✓ リッキー: +0枚(検索ヒット 0 / アルバム一致 0 / 価格 0 / 重複 0 / アルバム未解決 0 / 画像失敗 0 / 価格追加 0 / 売切検出 0 / 累計新規 731)
+  ⚠ キムギュビン / トレカ: page.goto: Page crashed
+Call log:
+[2m  - navigating to "https://jp.mercari.com/search?keyword=ZEROBASEONE%20%E3%82%AD%E3%83%A0%E3%82%AE%E3%
+  ⚠ キムギュビン / トレカ 特典: page.goto: Page crashed
+Call log:
+[2m  - navigating to "https://jp.mercari.com/search?keyword=ZEROBASEONE%20%E3%82%AD%E3%83%A0%E3%82%AE%E3%
+  ⚠ キムギュビン / ラキドロ: page.goto: Page crashed
+Call log:
+[2m  - navigating to "https://jp.mercari.com/search?keyword=ZEROBASEONE%20%E3%82%AD%E3%83%A0%E3%82%AE%E3%
+  ✓ キムギュビン: +0枚(検索ヒット 0 / アルバム一致 0 / 価格 0 / 重複 0 / アルバム未解決 0 / 画像失敗 0 / 価格追加 0 / 売切検出 0 / 累計新規 731)
+  ⚠ パクゴヌク / トレカ: page.goto: Page crashed
+Call log:
+[2m  - navigating to "https://jp.mercari.com/search?keyword=ZEROBASEONE%20%E3%83%91%E3%82%AF%E3%82%B4%E3%
+  ⚠ パクゴヌク / トレカ 特典: page.goto: Page crashed
+Call log:
+[2m  - navigating to "https://jp.mercari.com/search?keyword=ZEROBASEONE%20%E3%83%91%E3%82%AF%E3%82%B4%E3%
+  ⚠ パクゴヌク / ラキドロ: page.goto: Page crashed
+Call log:
+[2m  - navigating to "https://jp.mercari.com/search?keyword=ZEROBASEONE%20%E3%83%91%E3%82%AF%E3%82%B4%E3%
+  ✓ パクゴヌク: +0枚(検索ヒット 0 / アルバム一致 0 / 価格 0 / 重複 0 / アルバム未解決 0 / 画像失敗 0 / 価格追加 0 / 売切検出 0 / 累計新規 731)
+  ⚠ ハンユジン / トレカ: page.goto: Page crashed
+Call log:
+[2m  - navigating to "https://jp.mercari.com/search?keyword=ZEROBASEONE%20%E3%83%8F%E3%83%B3%E3%83%A6%E3%
+  ⚠ ハンユジン / トレカ 特典: page.goto: Page crashed
+Call log:
+[2m  - navigating to "https://jp.mercari.com/search?keyword=ZEROBASEONE%20%E3%83%8F%E3%83%B3%E3%83%A6%E3%
+  ⚠ ハンユジン / ラキドロ: page.goto: Page crashed
+Call log:
+[2m  - navigating to "https://jp.mercari.com/search?keyword=ZEROBASEONE%20%E3%83%8F%E3%83%B3%E3%83%A6%E3%
+  ✓ ハンユジン: +0枚(検索ヒット 0 / アルバム一致 0 / 価格 0 / 重複 0 / アルバム未解決 0 / 画像失敗 0 / 価格追加 0 / 売切検出 0 / 累計新規 731)
+
+🚀 [ATEEZ] 収集開始(現在カタログ 11441枚 / アルバム候補 12)
+  ⚠ ホンジュン / トレカ: page.goto: Page crashed
+Call log:
+[2m  - navigating to "https://jp.mercari.com/search?keyword=ATEEZ%20%E3%83%9B%E3%83%B3%E3%82%B8%E3%83%A5%
+  ⚠ ホンジュン / トレカ 特典: page.goto: Page crashed
+Call log:
+[2m  - navigating to "https://jp.mercari.com/search?keyword=ATEEZ%20%E3%83%9B%E3%83%B3%E3%82%B8%E3%83%A5%
+  ⚠ ホンジュン / ラキドロ: page.goto: Page crashed
+Call log:
+[2m  - navigating to "https://jp.mercari.com/search?keyword=ATEEZ%20%E3%83%9B%E3%83%B3%E3%82%B8%E3%83%A5%
+  ✓ ホンジュン: +0枚(検索ヒット 0 / アルバム一致 0 / 価格 0 / 重複 0 / アルバム未解決 0 / 画像失敗 0 / 価格追加 0 / 売切検出 0 / 累計新規 731)
+  ⚠ ソンファ / トレカ: page.goto: Page crashed
+Call log:
+[2m  - navigating to "https://jp.mercari.com/search?keyword=ATEEZ%20%E3%82%BD%E3%83%B3%E3%83%95%E3%82%A1%
+  ⚠ ソンファ / トレカ 特典: page.goto: Page crashed
+Call log:
+[2m  - navigating to "https://jp.mercari.com/search?keyword=ATEEZ%20%E3%82%BD%E3%83%B3%E3%83%95%E3%82%A1%
+  ⚠ ソンファ / ラキドロ: page.goto: Page crashed
+Call log:
+[2m  - navigating to "https://jp.mercari.com/search?keyword=ATEEZ%20%E3%82%BD%E3%83%B3%E3%83%95%E3%82%A1%
+  ✓ ソンファ: +0枚(検索ヒット 0 / アルバム一致 0 / 価格 0 / 重複 0 / アルバム未解決 0 / 画像失敗 0 / 価格追加 0 / 売切検出 0 / 累計新規 731)
+  ⚠ ユンホ / トレカ: page.goto: Page crashed
+Call log:
+[2m  - navigating to "https://jp.mercari.com/search?keyword=ATEEZ%20%E3%83%A6%E3%83%B3%E3%83%9B%20%E3%83%
+  ⚠ ユンホ / トレカ 特典: page.goto: Page crashed
+Call log:
+[2m  - navigating to "https://jp.mercari.com/search?keyword=ATEEZ%20%E3%83%A6%E3%83%B3%E3%83%9B%20%E3%83%
+  ⚠ ユンホ / ラキドロ: page.goto: Page crashed
+Call log:
+[2m  - navigating to "https://jp.mercari.com/search?keyword=ATEEZ%20%E3%83%A6%E3%83%B3%E3%83%9B%20%E3%83%
+  ✓ ユンホ: +0枚(検索ヒット 0 / アルバム一致 0 / 価格 0 / 重複 0 / アルバム未解決 0 / 画像失敗 0 / 価格追加 0 / 売切検出 0 / 累計新規 731)
+  ⚠ ヨサン / トレカ: page.goto: Page crashed
+Call log:
+[2m  - navigating to "https://jp.mercari.com/search?keyword=ATEEZ%20%E3%83%A8%E3%82%B5%E3%83%B3%20%E3%83%
+  ⚠ ヨサン / トレカ 特典: page.goto: Page crashed
+Call log:
+[2m  - navigating to "https://jp.mercari.com/search?keyword=ATEEZ%20%E3%83%A8%E3%82%B5%E3%83%B3%20%E3%83%
+  ⚠ ヨサン / ラキドロ: page.goto: Page crashed
+Call log:
+[2m  - navigating to "https://jp.mercari.com/search?keyword=ATEEZ%20%E3%83%A8%E3%82%B5%E3%83%B3%20%E3%83%
+  ✓ ヨサン: +0枚(検索ヒット 0 / アルバム一致 0 / 価格 0 / 重複 0 / アルバム未解決 0 / 画像失敗 0 / 価格追加 0 / 売切検出 0 / 累計新規 731)
+  ⚠ サン / トレカ: page.goto: Page crashed
+Call log:
+[2m  - navigating to "https://jp.mercari.com/search?keyword=ATEEZ%20%E3%82%B5%E3%83%B3%20%E3%83%88%E3%83%
+  ⚠ サン / トレカ 特典: page.goto: Page crashed
+Call log:
+[2m  - navigating to "https://jp.mercari.com/search?keyword=ATEEZ%20%E3%82%B5%E3%83%B3%20%E3%83%88%E3%83%
+  ⚠ サン / ラキドロ: page.goto: Page crashed
+Call log:
+[2m  - navigating to "https://jp.mercari.com/search?keyword=ATEEZ%20%E3%82%B5%E3%83%B3%20%E3%83%A9%E3%82%
+  ✓ サン: +0枚(検索ヒット 0 / アルバム一致 0 / 価格 0 / 重複 0 / アルバム未解決 0 / 画像失敗 0 / 価格追加 0 / 売切検出 0 / 累計新規 731)
+  ⚠ ミンギ / トレカ: page.goto: Page crashed
+Call log:
+[2m  - navigating to "https://jp.mercari.com/search?keyword=ATEEZ%20%E3%83%9F%E3%83%B3%E3%82%AE%20%E3%83%
+  ⚠ ミンギ / トレカ 特典: page.goto: Page crashed
+Call log:
+[2m  - navigating to "https://jp.mercari.com/search?keyword=ATEEZ%20%E3%83%9F%E3%83%B3%E3%82%AE%20%E3%83%
+  ⚠ ミンギ / ラキドロ: page.goto: Page crashed
+Call log:
+[2m  - navigating to "https://jp.mercari.com/search?keyword=ATEEZ%20%E3%83%9F%E3%83%B3%E3%82%AE%20%E3%83%
+  ✓ ミンギ: +0枚(検索ヒット 0 / アルバム一致 0 / 価格 0 / 重複 0 / アルバム未解決 0 / 画像失敗 0 / 価格追加 0 / 売切検出 0 / 累計新規 731)
+  ⚠ ウヨン / トレカ: page.goto: Page crashed
+Call log:
+[2m  - navigating to "https://jp.mercari.com/search?keyword=ATEEZ%20%E3%82%A6%E3%83%A8%E3%83%B3%20%E3%83%
+  ⚠ ウヨン / トレカ 特典: page.goto: Page crashed
+Call log:
+[2m  - navigating to "https://jp.mercari.com/search?keyword=ATEEZ%20%E3%82%A6%E3%83%A8%E3%83%B3%20%E3%83%
+  ⚠ ウヨン / ラキドロ: page.goto: Page crashed
+Call log:
+[2m  - navigating to "https://jp.mercari.com/search?keyword=ATEEZ%20%E3%82%A6%E3%83%A8%E3%83%B3%20%E3%83%
+  ✓ ウヨン: +0枚(検索ヒット 0 / アルバム一致 0 / 価格 0 / 重複 0 / アルバム未解決 0 / 画像失敗 0 / 価格追加 0 / 売切検出 0 / 累計新規 731)
+  ⚠ ジョンホ / トレカ: page.goto: Page crashed
+Call log:
+[2m  - navigating to "https://jp.mercari.com/search?keyword=ATEEZ%20%E3%82%B8%E3%83%A7%E3%83%B3%E3%83%9B%
+  ⚠ ジョンホ / トレカ 特典: page.goto: Page crashed
+Call log:
+[2m  - navigating to "https://jp.mercari.com/search?keyword=ATEEZ%20%E3%82%B8%E3%83%A7%E3%83%B3%E3%83%9B%
+  ⚠ ジョンホ / ラキドロ: page.goto: Page crashed
+Call log:
+[2m  - navigating to "https://jp.mercari.com/search?keyword=ATEEZ%20%E3%82%B8%E3%83%A7%E3%83%B3%E3%83%9B%
+  ✓ ジョンホ: +0枚(検索ヒット 0 / アルバム一致 0 / 価格 0 / 重複 0 / アルバム未解決 0 / 画像失敗 0 / 価格追加 0 / 売切検出 0 / 累計新規 731)
+
+🚀 [NMIXX] 収集開始(現在カタログ 11441枚 / アルバム候補 12)
+  ⚠ リリー / トレカ: page.goto: Page crashed
+Call log:
+[2m  - navigating to "https://jp.mercari.com/search?keyword=NMIXX%20%E3%83%AA%E3%83%AA%E3%83%BC%20%E3%83%
+  ⚠ リリー / トレカ 特典: page.goto: Page crashed
+Call log:
+[2m  - navigating to "https://jp.mercari.com/search?keyword=NMIXX%20%E3%83%AA%E3%83%AA%E3%83%BC%20%E3%83%
+  ⚠ リリー / ラキドロ: page.goto: Page crashed
+Call log:
+[2m  - navigating to "https://jp.mercari.com/search?keyword=NMIXX%20%E3%83%AA%E3%83%AA%E3%83%BC%20%E3%83%
+  ✓ リリー: +0枚(検索ヒット 0 / アルバム一致 0 / 価格 0 / 重複 0 / アルバム未解決 0 / 画像失敗 0 / 価格追加 0 / 売切検出 0 / 累計新規 731)
+  ⚠ ヘウォン / トレカ: page.goto: Page crashed
+Call log:
+[2m  - navigating to "https://jp.mercari.com/search?keyword=NMIXX%20%E3%83%98%E3%82%A6%E3%82%A9%E3%83%B3%
+  ⚠ ヘウォン / トレカ 特典: page.goto: Page crashed
+Call log:
+[2m  - navigating to "https://jp.mercari.com/search?keyword=NMIXX%20%E3%83%98%E3%82%A6%E3%82%A9%E3%83%B3%
+  ⚠ ヘウォン / ラキドロ: page.goto: Page crashed
+Call log:
+[2m  - navigating to "https://jp.mercari.com/search?keyword=NMIXX%20%E3%83%98%E3%82%A6%E3%82%A9%E3%83%B3%
+  ✓ ヘウォン: +0枚(検索ヒット 0 / アルバム一致 0 / 価格 0 / 重複 0 / アルバム未解決 0 / 画像失敗 0 / 価格追加 0 / 売切検出 0 / 累計新規 731)
+  ⚠ ソリュン / トレカ: page.goto: Page crashed
+Call log:
+[2m  - navigating to "https://jp.mercari.com/search?keyword=NMIXX%20%E3%82%BD%E3%83%AA%E3%83%A5%E3%83%B3%
+  ⚠ ソリュン / トレカ 特典: page.goto: Page crashed
+Call log:
+[2m  - navigating to "https://jp.mercari.com/search?keyword=NMIXX%20%E3%82%BD%E3%83%AA%E3%83%A5%E3%83%B3%
+  ⚠ ソリュン / ラキドロ: page.goto: Page crashed
+Call log:
+[2m  - navigating to "https://jp.mercari.com/search?keyword=NMIXX%20%E3%82%BD%E3%83%AA%E3%83%A5%E3%83%B3%
+  ✓ ソリュン: +0枚(検索ヒット 0 / アルバム一致 0 / 価格 0 / 重複 0 / アルバム未解決 0 / 画像失敗 0 / 価格追加 0 / 売切検出 0 / 累計新規 731)
+  ⚠ ベイ / トレカ: page.goto: Page crashed
+Call log:
+[2m  - navigating to "https://jp.mercari.com/search?keyword=NMIXX%20%E3%83%99%E3%82%A4%20%E3%83%88%E3%83%
+  ⚠ ベイ / トレカ 特典: page.goto: Page crashed
+Call log:
+[2m  - navigating to "https://jp.mercari.com/search?keyword=NMIXX%20%E3%83%99%E3%82%A4%20%E3%83%88%E3%83%
+  ⚠ ベイ / ラキドロ: page.goto: Page crashed
+Call log:
+[2m  - navigating to "https://jp.mercari.com/search?keyword=NMIXX%20%E3%83%99%E3%82%A4%20%E3%83%A9%E3%82%
+  ✓ ベイ: +0枚(検索ヒット 0 / アルバム一致 0 / 価格 0 / 重複 0 / アルバム未解決 0 / 画像失敗 0 / 価格追加 0 / 売切検出 0 / 累計新規 731)
+  ⚠ ジウ / トレカ: page.goto: Page crashed
+Call log:
+[2m  - navigating to "https://jp.mercari.com/search?keyword=NMIXX%20%E3%82%B8%E3%82%A6%20%E3%83%88%E3%83%
+  ⚠ ジウ / トレカ 特典: page.goto: Page crashed
+Call log:
+[2m  - navigating to "https://jp.mercari.com/search?keyword=NMIXX%20%E3%82%B8%E3%82%A6%20%E3%83%88%E3%83%
+  ⚠ ジウ / ラキドロ: page.goto: Page crashed
+Call log:
+[2m  - navigating to "https://jp.mercari.com/search?keyword=NMIXX%20%E3%82%B8%E3%82%A6%20%E3%83%A9%E3%82%
+  ✓ ジウ: +0枚(検索ヒット 0 / アルバム一致 0 / 価格 0 / 重複 0 / アルバム未解決 0 / 画像失敗 0 / 価格追加 0 / 売切検出 0 / 累計新規 731)
+  ⚠ ギュジン / トレカ: page.goto: Page crashed
+Call log:
+[2m  - navigating to "https://jp.mercari.com/search?keyword=NMIXX%20%E3%82%AE%E3%83%A5%E3%82%B8%E3%83%B3%
+  ⚠ ギュジン / トレカ 特典: page.goto: Page crashed
+Call log:
+[2m  - navigating to "https://jp.mercari.com/search?keyword=NMIXX%20%E3%82%AE%E3%83%A5%E3%82%B8%E3%83%B3%
+  ⚠ ギュジン / ラキドロ: page.goto: Page crashed
+Call log:
+[2m  - navigating to "https://jp.mercari.com/search?keyword=NMIXX%20%E3%82%AE%E3%83%A5%E3%82%B8%E3%83%B3%
+  ✓ ギュジン: +0枚(検索ヒット 0 / アルバム一致 0 / 価格 0 / 重複 0 / アルバム未解決 0 / 画像失敗 0 / 価格追加 0 / 売切検出 0 / 累計新規 731)
+
+🚀 [BABYMONSTER] 収集開始(現在カタログ 11441枚 / アルバム候補 12)
+  ⚠ ルカ / トレカ: page.goto: Page crashed
+Call log:
+[2m  - navigating to "https://jp.mercari.com/search?keyword=BABYMONSTER%20%E3%83%AB%E3%82%AB%20%E3%83%88%
+  ⚠ ルカ / トレカ 特典: page.goto: Page crashed
+Call log:
+[2m  - navigating to "https://jp.mercari.com/search?keyword=BABYMONSTER%20%E3%83%AB%E3%82%AB%20%E3%83%88%
+  ⚠ ルカ / ラキドロ: page.goto: Page crashed
+Call log:
+[2m  - navigating to "https://jp.mercari.com/search?keyword=BABYMONSTER%20%E3%83%AB%E3%82%AB%20%E3%83%A9%
+  ✓ ルカ: +0枚(検索ヒット 0 / アルバム一致 0 / 価格 0 / 重複 0 / アルバム未解決 0 / 画像失敗 0 / 価格追加 0 / 売切検出 0 / 累計新規 731)
+  ⚠ パリタ / トレカ: page.goto: Page crashed
+Call log:
+[2m  - navigating to "https://jp.mercari.com/search?keyword=BABYMONSTER%20%E3%83%91%E3%83%AA%E3%82%BF%20%
+  ⚠ パリタ / トレカ 特典: page.goto: Page crashed
+Call log:
+[2m  - navigating to "https://jp.mercari.com/search?keyword=BABYMONSTER%20%E3%83%91%E3%83%AA%E3%82%BF%20%
+  ⚠ パリタ / ラキドロ: page.goto: Page crashed
+Call log:
+[2m  - navigating to "https://jp.mercari.com/search?keyword=BABYMONSTER%20%E3%83%91%E3%83%AA%E3%82%BF%20%
+  ✓ パリタ: +0枚(検索ヒット 0 / アルバム一致 0 / 価格 0 / 重複 0 / アルバム未解決 0 / 画像失敗 0 / 価格追加 0 / 売切検出 0 / 累計新規 731)
+  ⚠ アサ / トレカ: page.goto: Page crashed
+Call log:
+[2m  - navigating to "https://jp.mercari.com/search?keyword=BABYMONSTER%20%E3%82%A2%E3%82%B5%20%E3%83%88%
+  ⚠ アサ / トレカ 特典: page.goto: Page crashed
+Call log:
+[2m  - navigating to "https://jp.mercari.com/search?keyword=BABYMONSTER%20%E3%82%A2%E3%82%B5%20%E3%83%88%
+  ⚠ アサ / ラキドロ: page.goto: Page crashed
+Call log:
+[2m  - navigating to "https://jp.mercari.com/search?keyword=BABYMONSTER%20%E3%82%A2%E3%82%B5%20%E3%83%A9%
+  ✓ アサ: +0枚(検索ヒット 0 / アルバム一致 0 / 価格 0 / 重複 0 / アルバム未解決 0 / 画像失敗 0 / 価格追加 0 / 売切検出 0 / 累計新規 731)
+  ⚠ アヒョン / トレカ: page.goto: Page crashed
+Call log:
+[2m  - navigating to "https://jp.mercari.com/search?keyword=BABYMONSTER%20%E3%82%A2%E3%83%92%E3%83%A7%E3%
+  ⚠ アヒョン / トレカ 特典: page.goto: Page crashed
+Call log:
+[2m  - navigating to "https://jp.mercari.com/search?keyword=BABYMONSTER%20%E3%82%A2%E3%83%92%E3%83%A7%E3%
+  ⚠ アヒョン / ラキドロ: page.goto: Page crashed
+Call log:
+[2m  - navigating to "https://jp.mercari.com/search?keyword=BABYMONSTER%20%E3%82%A2%E3%83%92%E3%83%A7%E3%
+  ✓ アヒョン: +0枚(検索ヒット 0 / アルバム一致 0 / 価格 0 / 重複 0 / アルバム未解決 0 / 画像失敗 0 / 価格追加 0 / 売切検出 0 / 累計新規 731)
+  ⚠ ラミ / トレカ: page.goto: Page crashed
+Call log:
+[2m  - navigating to "https://jp.mercari.com/search?keyword=BABYMONSTER%20%E3%83%A9%E3%83%9F%20%E3%83%88%
+  ⚠ ラミ / トレカ 特典: page.goto: Page crashed
+Call log:
+[2m  - navigating to "https://jp.mercari.com/search?keyword=BABYMONSTER%20%E3%83%A9%E3%83%9F%20%E3%83%88%
+  ⚠ ラミ / ラキドロ: page.goto: Page crashed
+Call log:
+[2m  - navigating to "https://jp.mercari.com/search?keyword=BABYMONSTER%20%E3%83%A9%E3%83%9F%20%E3%83%A9%
+  ✓ ラミ: +0枚(検索ヒット 0 / アルバム一致 0 / 価格 0 / 重複 0 / アルバム未解決 0 / 画像失敗 0 / 価格追加 0 / 売切検出 0 / 累計新規 731)
+  ⚠ ローラ / トレカ: page.goto: Page crashed
+Call log:
+[2m  - navigating to "https://jp.mercari.com/search?keyword=BABYMONSTER%20%E3%83%AD%E3%83%BC%E3%83%A9%20%
+  ⚠ ローラ / トレカ 特典: page.goto: Page crashed
+Call log:
+[2m  - navigating to "https://jp.mercari.com/search?keyword=BABYMONSTER%20%E3%83%AD%E3%83%BC%E3%83%A9%20%
+  ⚠ ローラ / ラキドロ: page.goto: Page crashed
+Call log:
+[2m  - navigating to "https://jp.mercari.com/search?keyword=BABYMONSTER%20%E3%83%AD%E3%83%BC%E3%83%A9%20%
+  ✓ ローラ: +0枚(検索ヒット 0 / アルバム一致 0 / 価格 0 / 重複 0 / アルバム未解決 0 / 画像失敗 0 / 価格追加 0 / 売切検出 0 / 累計新規 731)
+  ⚠ チキータ / トレカ: page.goto: Page crashed
+Call log:
+[2m  - navigating to "https://jp.mercari.com/search?keyword=BABYMONSTER%20%E3%83%81%E3%82%AD%E3%83%BC%E3%
+  ⚠ チキータ / トレカ 特典: page.goto: Page crashed
+Call log:
+[2m  - navigating to "https://jp.mercari.com/search?keyword=BABYMONSTER%20%E3%83%81%E3%82%AD%E3%83%BC%E3%
+  ⚠ チキータ / ラキドロ: page.goto: Page crashed
+Call log:
+[2m  - navigating to "https://jp.mercari.com/search?keyword=BABYMONSTER%20%E3%83%81%E3%82%AD%E3%83%BC%E3%
+  ✓ チキータ: +0枚(検索ヒット 0 / アルバム一致 0 / 価格 0 / 重複 0 / アルバム未解決 0 / 画像失敗 0 / 価格追加 0 / 売切検出 0 / 累計新規 731)
+
+🚀 [BTS] 収集開始(現在カタログ 11441枚 / アルバム候補 12)
+  ⚠ ジン / トレカ: page.goto: Page crashed
+Call log:
+[2m  - navigating to "https://jp.mercari.com/search?keyword=BTS%20%E3%82%B8%E3%83%B3%20%E3%83%88%E3%83%AC
+  ⚠ ジン / トレカ 特典: page.goto: Page crashed
+Call log:
+[2m  - navigating to "https://jp.mercari.com/search?keyword=BTS%20%E3%82%B8%E3%83%B3%20%E3%83%88%E3%83%AC
+  ⚠ ジン / ラキドロ: page.goto: Page crashed
+Call log:
+[2m  - navigating to "https://jp.mercari.com/search?keyword=BTS%20%E3%82%B8%E3%83%B3%20%E3%83%A9%E3%82%AD
+  ✓ ジン: +0枚(検索ヒット 0 / アルバム一致 0 / 価格 0 / 重複 0 / アルバム未解決 0 / 画像失敗 0 / 価格追加 0 / 売切検出 0 / 累計新規 731)
+  ⚠ シュガ / トレカ: page.goto: Page crashed
+Call log:
+[2m  - navigating to "https://jp.mercari.com/search?keyword=BTS%20%E3%82%B7%E3%83%A5%E3%82%AC%20%E3%83%88
+  ⚠ シュガ / トレカ 特典: page.goto: Page crashed
+Call log:
+[2m  - navigating to "https://jp.mercari.com/search?keyword=BTS%20%E3%82%B7%E3%83%A5%E3%82%AC%20%E3%83%88
+  ⚠ シュガ / ラキドロ: page.goto: Page crashed
+Call log:
+[2m  - navigating to "https://jp.mercari.com/search?keyword=BTS%20%E3%82%B7%E3%83%A5%E3%82%AC%20%E3%83%A9
+  ✓ シュガ: +0枚(検索ヒット 0 / アルバム一致 0 / 価格 0 / 重複 0 / アルバム未解決 0 / 画像失敗 0 / 価格追加 0 / 売切検出 0 / 累計新規 731)
+  ⚠ ジェイホープ / トレカ: page.goto: Page crashed
+Call log:
+[2m  - navigating to "https://jp.mercari.com/search?keyword=BTS%20%E3%82%B8%E3%82%A7%E3%82%A4%E3%83%9B%E3
+  ⚠ ジェイホープ / トレカ 特典: page.goto: Page crashed
+Call log:
+[2m  - navigating to "https://jp.mercari.com/search?keyword=BTS%20%E3%82%B8%E3%82%A7%E3%82%A4%E3%83%9B%E3
+  ⚠ ジェイホープ / ラキドロ: page.goto: Page crashed
+Call log:
+[2m  - navigating to "https://jp.mercari.com/search?keyword=BTS%20%E3%82%B8%E3%82%A7%E3%82%A4%E3%83%9B%E3
+  ✓ ジェイホープ: +0枚(検索ヒット 0 / アルバム一致 0 / 価格 0 / 重複 0 / アルバム未解決 0 / 画像失敗 0 / 価格追加 0 / 売切検出 0 / 累計新規 731)
+  ⚠ RM / トレカ: page.goto: Page crashed
+Call log:
+[2m  - navigating to "https://jp.mercari.com/search?keyword=BTS%20RM%20%E3%83%88%E3%83%AC%E3%82%AB&status
+  ⚠ RM / トレカ 特典: page.goto: Page crashed
+Call log:
+[2m  - navigating to "https://jp.mercari.com/search?keyword=BTS%20RM%20%E3%83%88%E3%83%AC%E3%82%AB%20%E7%
+  ⚠ RM / ラキドロ: page.goto: Page crashed
+Call log:
+[2m  - navigating to "https://jp.mercari.com/search?keyword=BTS%20RM%20%E3%83%A9%E3%82%AD%E3%83%89%E3%83%
+  ✓ RM: +0枚(検索ヒット 0 / アルバム一致 0 / 価格 0 / 重複 0 / アルバム未解決 0 / 画像失敗 0 / 価格追加 0 / 売切検出 0 / 累計新規 731)
+  ⚠ ジミン / トレカ: page.goto: Page crashed
+Call log:
+[2m  - navigating to "https://jp.mercari.com/search?keyword=BTS%20%E3%82%B8%E3%83%9F%E3%83%B3%20%E3%83%88
+  ⚠ ジミン / トレカ 特典: page.goto: Page crashed
+Call log:
+[2m  - navigating to "https://jp.mercari.com/search?keyword=BTS%20%E3%82%B8%E3%83%9F%E3%83%B3%20%E3%83%88
+  ⚠ ジミン / ラキドロ: page.goto: Page crashed
+Call log:
+[2m  - navigating to "https://jp.mercari.com/search?keyword=BTS%20%E3%82%B8%E3%83%9F%E3%83%B3%20%E3%83%A9
+  ✓ ジミン: +0枚(検索ヒット 0 / アルバム一致 0 / 価格 0 / 重複 0 / アルバム未解決 0 / 画像失敗 0 / 価格追加 0 / 売切検出 0 / 累計新規 731)
+  ⚠ テテ / トレカ: page.goto: Page crashed
+Call log:
+[2m  - navigating to "https://jp.mercari.com/search?keyword=BTS%20%E3%83%86%E3%83%86%20%E3%83%88%E3%83%AC
+  ⚠ テテ / トレカ 特典: page.goto: Page crashed
+Call log:
+[2m  - navigating to "https://jp.mercari.com/search?keyword=BTS%20%E3%83%86%E3%83%86%20%E3%83%88%E3%83%AC
+  ⚠ テテ / ラキドロ: page.goto: Page crashed
+Call log:
+[2m  - navigating to "https://jp.mercari.com/search?keyword=BTS%20%E3%83%86%E3%83%86%20%E3%83%A9%E3%82%AD
+  ✓ テテ: +0枚(検索ヒット 0 / アルバム一致 0 / 価格 0 / 重複 0 / アルバム未解決 0 / 画像失敗 0 / 価格追加 0 / 売切検出 0 / 累計新規 731)
+  ⚠ ジョングク / トレカ: page.goto: Page crashed
+Call log:
+[2m  - navigating to "https://jp.mercari.com/search?keyword=BTS%20%E3%82%B8%E3%83%A7%E3%83%B3%E3%82%B0%E3
+  ⚠ ジョングク / トレカ 特典: page.goto: Page crashed
+Call log:
+[2m  - navigating to "https://jp.mercari.com/search?keyword=BTS%20%E3%82%B8%E3%83%A7%E3%83%B3%E3%82%B0%E3
+  ⚠ ジョングク / ラキドロ: page.goto: Page crashed
+Call log:
+[2m  - navigating to "https://jp.mercari.com/search?keyword=BTS%20%E3%82%B8%E3%83%A7%E3%83%B3%E3%82%B0%E3
+  ✓ ジョングク: +0枚(検索ヒット 0 / アルバム一致 0 / 価格 0 / 重複 0 / アルバム未解決 0 / 画像失敗 0 / 価格追加 0 / 売切検出 0 / 累計新規 731)
+
+🚀 [BLACKPINK] 収集開始(現在カタログ 11441枚 / アルバム候補 12)
+  ⚠ ジス / トレカ: page.goto: Page crashed
+Call log:
+[2m  - navigating to "https://jp.mercari.com/search?keyword=BLACKPINK%20%E3%82%B8%E3%82%B9%20%E3%83%88%E3
+  ⚠ ジス / トレカ 特典: page.goto: Page crashed
+Call log:
+[2m  - navigating to "https://jp.mercari.com/search?keyword=BLACKPINK%20%E3%82%B8%E3%82%B9%20%E3%83%88%E3
+  ⚠ ジス / ラキドロ: page.goto: Page crashed
+Call log:
+[2m  - navigating to "https://jp.mercari.com/search?keyword=BLACKPINK%20%E3%82%B8%E3%82%B9%20%E3%83%A9%E3
+  ✓ ジス: +0枚(検索ヒット 0 / アルバム一致 0 / 価格 0 / 重複 0 / アルバム未解決 0 / 画像失敗 0 / 価格追加 0 / 売切検出 0 / 累計新規 731)
+  ⚠ ジェニー / トレカ: page.goto: Page crashed
+Call log:
+[2m  - navigating to "https://jp.mercari.com/search?keyword=BLACKPINK%20%E3%82%B8%E3%82%A7%E3%83%8B%E3%83
+  ⚠ ジェニー / トレカ 特典: page.goto: Page crashed
+Call log:
+[2m  - navigating to "https://jp.mercari.com/search?keyword=BLACKPINK%20%E3%82%B8%E3%82%A7%E3%83%8B%E3%83
+  ⚠ ジェニー / ラキドロ: page.goto: Page crashed
+Call log:
+[2m  - navigating to "https://jp.mercari.com/search?keyword=BLACKPINK%20%E3%82%B8%E3%82%A7%E3%83%8B%E3%83
+  ✓ ジェニー: +0枚(検索ヒット 0 / アルバム一致 0 / 価格 0 / 重複 0 / アルバム未解決 0 / 画像失敗 0 / 価格追加 0 / 売切検出 0 / 累計新規 731)
+  ⚠ ロゼ / トレカ: page.goto: Page crashed
+Call log:
+[2m  - navigating to "https://jp.mercari.com/search?keyword=BLACKPINK%20%E3%83%AD%E3%82%BC%20%E3%83%88%E3
+  ⚠ ロゼ / トレカ 特典: page.goto: Page crashed
+Call log:
+[2m  - navigating to "https://jp.mercari.com/search?keyword=BLACKPINK%20%E3%83%AD%E3%82%BC%20%E3%83%88%E3
+  ⚠ ロゼ / ラキドロ: page.goto: Page crashed
+Call log:
+[2m  - navigating to "https://jp.mercari.com/search?keyword=BLACKPINK%20%E3%83%AD%E3%82%BC%20%E3%83%A9%E3
+  ✓ ロゼ: +0枚(検索ヒット 0 / アルバム一致 0 / 価格 0 / 重複 0 / アルバム未解決 0 / 画像失敗 0 / 価格追加 0 / 売切検出 0 / 累計新規 731)
+  ⚠ リサ / トレカ: page.goto: Page crashed
+Call log:
+[2m  - navigating to "https://jp.mercari.com/search?keyword=BLACKPINK%20%E3%83%AA%E3%82%B5%20%E3%83%88%E3
+  ⚠ リサ / トレカ 特典: page.goto: Page crashed
+Call log:
+[2m  - navigating to "https://jp.mercari.com/search?keyword=BLACKPINK%20%E3%83%AA%E3%82%B5%20%E3%83%88%E3
+  ⚠ リサ / ラキドロ: page.goto: Page crashed
+Call log:
+[2m  - navigating to "https://jp.mercari.com/search?keyword=BLACKPINK%20%E3%83%AA%E3%82%B5%20%E3%83%A9%E3
+  ✓ リサ: +0枚(検索ヒット 0 / アルバム一致 0 / 価格 0 / 重複 0 / アルバム未解決 0 / 画像失敗 0 / 価格追加 0 / 売切検出 0 / 累計新規 731)
+
+🚀 [TREASURE] 収集開始(現在カタログ 11441枚 / アルバム候補 10)
+  ⚠ ヒョンソク / トレカ: page.goto: Page crashed
+Call log:
+[2m  - navigating to "https://jp.mercari.com/search?keyword=TREASURE%20%E3%83%92%E3%83%A7%E3%83%B3%E3%82%
+  ⚠ ヒョンソク / トレカ 特典: page.goto: Page crashed
+Call log:
+[2m  - navigating to "https://jp.mercari.com/search?keyword=TREASURE%20%E3%83%92%E3%83%A7%E3%83%B3%E3%82%
+  ⚠ ヒョンソク / ラキドロ: page.goto: Page crashed
+Call log:
+[2m  - navigating to "https://jp.mercari.com/search?keyword=TREASURE%20%E3%83%92%E3%83%A7%E3%83%B3%E3%82%
+  ✓ ヒョンソク: +0枚(検索ヒット 0 / アルバム一致 0 / 価格 0 / 重複 0 / アルバム未解決 0 / 画像失敗 0 / 価格追加 0 / 売切検出 0 / 累計新規 731)
+  ⚠ ジフン / トレカ: page.goto: Page crashed
+Call log:
+[2m  - navigating to "https://jp.mercari.com/search?keyword=TREASURE%20%E3%82%B8%E3%83%95%E3%83%B3%20%E3%
+  ⚠ ジフン / トレカ 特典: page.goto: Page crashed
+Call log:
+[2m  - navigating to "https://jp.mercari.com/search?keyword=TREASURE%20%E3%82%B8%E3%83%95%E3%83%B3%20%E3%
+  ⚠ ジフン / ラキドロ: page.goto: Page crashed
+Call log:
+[2m  - navigating to "https://jp.mercari.com/search?keyword=TREASURE%20%E3%82%B8%E3%83%95%E3%83%B3%20%E3%
+  ✓ ジフン: +0枚(検索ヒット 0 / アルバム一致 0 / 価格 0 / 重複 0 / アルバム未解決 0 / 画像失敗 0 / 価格追加 0 / 売切検出 0 / 累計新規 731)
+  ⚠ ヨシ / トレカ: page.goto: Page crashed
+Call log:
+[2m  - navigating to "https://jp.mercari.com/search?keyword=TREASURE%20%E3%83%A8%E3%82%B7%20%E3%83%88%E3%
+  ⚠ ヨシ / トレカ 特典: page.goto: Page crashed
+Call log:
+[2m  - navigating to "https://jp.mercari.com/search?keyword=TREASURE%20%E3%83%A8%E3%82%B7%20%E3%83%88%E3%
+  ⚠ ヨシ / ラキドロ: page.goto: Page crashed
+Call log:
+[2m  - navigating to "https://jp.mercari.com/search?keyword=TREASURE%20%E3%83%A8%E3%82%B7%20%E3%83%A9%E3%
+  ✓ ヨシ: +0枚(検索ヒット 0 / アルバム一致 0 / 価格 0 / 重複 0 / アルバム未解決 0 / 画像失敗 0 / 価格追加 0 / 売切検出 0 / 累計新規 731)
+  ⚠ ジュンギュ / トレカ: page.goto: Page crashed
+Call log:
+[2m  - navigating to "https://jp.mercari.com/search?keyword=TREASURE%20%E3%82%B8%E3%83%A5%E3%83%B3%E3%82%
+  ⚠ ジュンギュ / トレカ 特典: page.goto: Page crashed
+Call log:
+[2m  - navigating to "https://jp.mercari.com/search?keyword=TREASURE%20%E3%82%B8%E3%83%A5%E3%83%B3%E3%82%
+  ⚠ ジュンギュ / ラキドロ: page.goto: Page crashed
+Call log:
+[2m  - navigating to "https://jp.mercari.com/search?keyword=TREASURE%20%E3%82%B8%E3%83%A5%E3%83%B3%E3%82%
+  ✓ ジュンギュ: +0枚(検索ヒット 0 / アルバム一致 0 / 価格 0 / 重複 0 / アルバム未解決 0 / 画像失敗 0 / 価格追加 0 / 売切検出 0 / 累計新規 731)
+  ⚠ ジェヒョク / トレカ: page.goto: Page crashed
+Call log:
+[2m  - navigating to "https://jp.mercari.com/search?keyword=TREASURE%20%E3%82%B8%E3%82%A7%E3%83%92%E3%83%
+  ⚠ ジェヒョク / トレカ 特典: page.goto: Page crashed
+Call log:
+[2m  - navigating to "https://jp.mercari.com/search?keyword=TREASURE%20%E3%82%B8%E3%82%A7%E3%83%92%E3%83%
+  ⚠ ジェヒョク / ラキドロ: page.goto: Page crashed
+Call log:
+[2m  - navigating to "https://jp.mercari.com/search?keyword=TREASURE%20%E3%82%B8%E3%82%A7%E3%83%92%E3%83%
+  ✓ ジェヒョク: +0枚(検索ヒット 0 / アルバム一致 0 / 価格 0 / 重複 0 / アルバム未解決 0 / 画像失敗 0 / 価格追加 0 / 売切検出 0 / 累計新規 731)
+  ⚠ アサヒ / トレカ: page.goto: Page crashed
+Call log:
+[2m  - navigating to "https://jp.mercari.com/search?keyword=TREASURE%20%E3%82%A2%E3%82%B5%E3%83%92%20%E3%
+  ⚠ アサヒ / トレカ 特典: page.goto: Page crashed
+Call log:
+[2m  - navigating to "https://jp.mercari.com/search?keyword=TREASURE%20%E3%82%A2%E3%82%B5%E3%83%92%20%E3%
+  ⚠ アサヒ / ラキドロ: page.goto: Page crashed
+Call log:
+[2m  - navigating to "https://jp.mercari.com/search?keyword=TREASURE%20%E3%82%A2%E3%82%B5%E3%83%92%20%E3%
+  ✓ アサヒ: +0枚(検索ヒット 0 / アルバム一致 0 / 価格 0 / 重複 0 / アルバム未解決 0 / 画像失敗 0 / 価格追加 0 / 売切検出 0 / 累計新規 731)
+  ⚠ ドヨン / トレカ: page.goto: Page crashed
+Call log:
+[2m  - navigating to "https://jp.mercari.com/search?keyword=TREASURE%20%E3%83%89%E3%83%A8%E3%83%B3%20%E3%
+  ⚠ ドヨン / トレカ 特典: page.goto: Page crashed
+Call log:
+[2m  - navigating to "https://jp.mercari.com/search?keyword=TREASURE%20%E3%83%89%E3%83%A8%E3%83%B3%20%E3%
+  ⚠ ドヨン / ラキドロ: page.goto: Page crashed
+Call log:
+[2m  - navigating to "https://jp.mercari.com/search?keyword=TREASURE%20%E3%83%89%E3%83%A8%E3%83%B3%20%E3%
+  ✓ ドヨン: +0枚(検索ヒット 0 / アルバム一致 0 / 価格 0 / 重複 0 / アルバム未解決 0 / 画像失敗 0 / 価格追加 0 / 売切検出 0 / 累計新規 731)
+  ⚠ ハルト / トレカ: page.goto: Page crashed
+Call log:
+[2m  - navigating to "https://jp.mercari.com/search?keyword=TREASURE%20%E3%83%8F%E3%83%AB%E3%83%88%20%E3%
+  ⚠ ハルト / トレカ 特典: page.goto: Page crashed
+Call log:
+[2m  - navigating to "https://jp.mercari.com/search?keyword=TREASURE%20%E3%83%8F%E3%83%AB%E3%83%88%20%E3%
+  ⚠ ハルト / ラキドロ: page.goto: Page crashed
+Call log:
+[2m  - navigating to "https://jp.mercari.com/search?keyword=TREASURE%20%E3%83%8F%E3%83%AB%E3%83%88%20%E3%
+  ✓ ハルト: +0枚(検索ヒット 0 / アルバム一致 0 / 価格 0 / 重複 0 / アルバム未解決 0 / 画像失敗 0 / 価格追加 0 / 売切検出 0 / 累計新規 731)
+  ⚠ ジョンウ / トレカ: page.goto: Page crashed
+Call log:
+[2m  - navigating to "https://jp.mercari.com/search?keyword=TREASURE%20%E3%82%B8%E3%83%A7%E3%83%B3%E3%82%
+  ⚠ ジョンウ / トレカ 特典: page.goto: Page crashed
+Call log:
+[2m  - navigating to "https://jp.mercari.com/search?keyword=TREASURE%20%E3%82%B8%E3%83%A7%E3%83%B3%E3%82%
+  ⚠ ジョンウ / ラキドロ: page.goto: Page crashed
+Call log:
+[2m  - navigating to "https://jp.mercari.com/search?keyword=TREASURE%20%E3%82%B8%E3%83%A7%E3%83%B3%E3%82%
+  ✓ ジョンウ: +0枚(検索ヒット 0 / アルバム一致 0 / 価格 0 / 重複 0 / アルバム未解決 0 / 画像失敗 0 / 価格追加 0 / 売切検出 0 / 累計新規 731)
+  ⚠ ジョンファン / トレカ: page.goto: Page crashed
+Call log:
+[2m  - navigating to "https://jp.mercari.com/search?keyword=TREASURE%20%E3%82%B8%E3%83%A7%E3%83%B3%E3%83%
+  ⚠ ジョンファン / トレカ 特典: page.goto: Page crashed
+Call log:
+[2m  - navigating to "https://jp.mercari.com/search?keyword=TREASURE%20%E3%82%B8%E3%83%A7%E3%83%B3%E3%83%
+  ⚠ ジョンファン / ラキドロ: page.goto: Page crashed
+Call log:
+[2m  - navigating to "https://jp.mercari.com/search?keyword=TREASURE%20%E3%82%B8%E3%83%A7%E3%83%B3%E3%83%
+  ✓ ジョンファン: +0枚(検索ヒット 0 / アルバム一致 0 / 価格 0 / 重複 0 / アルバム未解決 0 / 画像失敗 0 / 価格追加 0 / 売切検出 0 / 累計新規 731)
+
+🚀 [BOYNEXTDOOR] 収集開始(現在カタログ 11441枚 / アルバム候補 12)
+  ⚠ ソンホ / トレカ: page.goto: Page crashed
+Call log:
+[2m  - navigating to "https://jp.mercari.com/search?keyword=BOYNEXTDOOR%20%E3%82%BD%E3%83%B3%E3%83%9B%20%
+  ⚠ ソンホ / トレカ 特典: page.goto: Page crashed
+Call log:
+[2m  - navigating to "https://jp.mercari.com/search?keyword=BOYNEXTDOOR%20%E3%82%BD%E3%83%B3%E3%83%9B%20%
+  ⚠ ソンホ / ラキドロ: page.goto: Page crashed
+Call log:
+[2m  - navigating to "https://jp.mercari.com/search?keyword=BOYNEXTDOOR%20%E3%82%BD%E3%83%B3%E3%83%9B%20%
+  ✓ ソンホ: +0枚(検索ヒット 0 / アルバム一致 0 / 価格 0 / 重複 0 / アルバム未解決 0 / 画像失敗 0 / 価格追加 0 / 売切検出 0 / 累計新規 731)
+  ⚠ リウ / トレカ: page.goto: Page crashed
+Call log:
+[2m  - navigating to "https://jp.mercari.com/search?keyword=BOYNEXTDOOR%20%E3%83%AA%E3%82%A6%20%E3%83%88%
+  ⚠ リウ / トレカ 特典: page.goto: Page crashed
+Call log:
+[2m  - navigating to "https://jp.mercari.com/search?keyword=BOYNEXTDOOR%20%E3%83%AA%E3%82%A6%20%E3%83%88%
+  ⚠ リウ / ラキドロ: page.goto: Page crashed
+Call log:
+[2m  - navigating to "https://jp.mercari.com/search?keyword=BOYNEXTDOOR%20%E3%83%AA%E3%82%A6%20%E3%83%A9%
+  ✓ リウ: +0枚(検索ヒット 0 / アルバム一致 0 / 価格 0 / 重複 0 / アルバム未解決 0 / 画像失敗 0 / 価格追加 0 / 売切検出 0 / 累計新規 731)
+  ⚠ ジェヒョン / トレカ: page.goto: Page crashed
+Call log:
+[2m  - navigating to "https://jp.mercari.com/search?keyword=BOYNEXTDOOR%20%E3%82%B8%E3%82%A7%E3%83%92%E3%
+  ⚠ ジェヒョン / トレカ 特典: page.goto: Page crashed
+Call log:
+[2m  - navigating to "https://jp.mercari.com/search?keyword=BOYNEXTDOOR%20%E3%82%B8%E3%82%A7%E3%83%92%E3%
+  ⚠ ジェヒョン / ラキドロ: page.goto: Page crashed
+Call log:
+[2m  - navigating to "https://jp.mercari.com/search?keyword=BOYNEXTDOOR%20%E3%82%B8%E3%82%A7%E3%83%92%E3%
+  ✓ ジェヒョン: +0枚(検索ヒット 0 / アルバム一致 0 / 価格 0 / 重複 0 / アルバム未解決 0 / 画像失敗 0 / 価格追加 0 / 売切検出 0 / 累計新規 731)
+  ⚠ テサン / トレカ: page.goto: Page crashed
+Call log:
+[2m  - navigating to "https://jp.mercari.com/search?keyword=BOYNEXTDOOR%20%E3%83%86%E3%82%B5%E3%83%B3%20%
+  ⚠ テサン / トレカ 特典: page.goto: Page crashed
+Call log:
+[2m  - navigating to "https://jp.mercari.com/search?keyword=BOYNEXTDOOR%20%E3%83%86%E3%82%B5%E3%83%B3%20%
+  ⚠ テサン / ラキドロ: page.goto: Page crashed
+Call log:
+[2m  - navigating to "https://jp.mercari.com/search?keyword=BOYNEXTDOOR%20%E3%83%86%E3%82%B5%E3%83%B3%20%
+  ✓ テサン: +0枚(検索ヒット 0 / アルバム一致 0 / 価格 0 / 重複 0 / アルバム未解決 0 / 画像失敗 0 / 価格追加 0 / 売切検出 0 / 累計新規 731)
+  ⚠ イハン / トレカ: page.goto: Page crashed
+Call log:
+[2m  - navigating to "https://jp.mercari.com/search?keyword=BOYNEXTDOOR%20%E3%82%A4%E3%83%8F%E3%83%B3%20%
+  ⚠ イハン / トレカ 特典: page.goto: Page crashed
+Call log:
+[2m  - navigating to "https://jp.mercari.com/search?keyword=BOYNEXTDOOR%20%E3%82%A4%E3%83%8F%E3%83%B3%20%
+  ⚠ イハン / ラキドロ: page.goto: Page crashed
+Call log:
+[2m  - navigating to "https://jp.mercari.com/search?keyword=BOYNEXTDOOR%20%E3%82%A4%E3%83%8F%E3%83%B3%20%
+  ✓ イハン: +0枚(検索ヒット 0 / アルバム一致 0 / 価格 0 / 重複 0 / アルバム未解決 0 / 画像失敗 0 / 価格追加 0 / 売切検出 0 / 累計新規 731)
+  ⚠ ウンハク / トレカ: page.goto: Page crashed
+Call log:
+[2m  - navigating to "https://jp.mercari.com/search?keyword=BOYNEXTDOOR%20%E3%82%A6%E3%83%B3%E3%83%8F%E3%
+  ⚠ ウンハク / トレカ 特典: page.goto: Page crashed
+Call log:
+[2m  - navigating to "https://jp.mercari.com/search?keyword=BOYNEXTDOOR%20%E3%82%A6%E3%83%B3%E3%83%8F%E3%
+  ⚠ ウンハク / ラキドロ: page.goto: Page crashed
+Call log:
+[2m  - navigating to "https://jp.mercari.com/search?keyword=BOYNEXTDOOR%20%E3%82%A6%E3%83%B3%E3%83%8F%E3%
+  ✓ ウンハク: +0枚(検索ヒット 0 / アルバム一致 0 / 価格 0 / 重複 0 / アルバム未解決 0 / 画像失敗 0 / 価格追加 0 / 売切検出 0 / 累計新規 731)
+
+🚀 [TWS] 収集開始(現在カタログ 11441枚 / アルバム候補 12)
+  ⚠ シニュ / トレカ: page.goto: Page crashed
+Call log:
+[2m  - navigating to "https://jp.mercari.com/search?keyword=TWS%20%E3%82%B7%E3%83%8B%E3%83%A5%20%E3%83%88
+  ⚠ シニュ / トレカ 特典: page.goto: Page crashed
+Call log:
+[2m  - navigating to "https://jp.mercari.com/search?keyword=TWS%20%E3%82%B7%E3%83%8B%E3%83%A5%20%E3%83%88
+  ⚠ シニュ / ラキドロ: page.goto: Page crashed
+Call log:
+[2m  - navigating to "https://jp.mercari.com/search?keyword=TWS%20%E3%82%B7%E3%83%8B%E3%83%A5%20%E3%83%A9
+  ✓ シニュ: +0枚(検索ヒット 0 / アルバム一致 0 / 価格 0 / 重複 0 / アルバム未解決 0 / 画像失敗 0 / 価格追加 0 / 売切検出 0 / 累計新規 731)
+  ⚠ ドフン / トレカ: page.goto: Page crashed
+Call log:
+[2m  - navigating to "https://jp.mercari.com/search?keyword=TWS%20%E3%83%89%E3%83%95%E3%83%B3%20%E3%83%88
+  ⚠ ドフン / トレカ 特典: page.goto: Page crashed
+Call log:
+[2m  - navigating to "https://jp.mercari.com/search?keyword=TWS%20%E3%83%89%E3%83%95%E3%83%B3%20%E3%83%88
+  ⚠ ドフン / ラキドロ: page.goto: Page crashed
+Call log:
+[2m  - navigating to "https://jp.mercari.com/search?keyword=TWS%20%E3%83%89%E3%83%95%E3%83%B3%20%E3%83%A9
+  ✓ ドフン: +0枚(検索ヒット 0 / アルバム一致 0 / 価格 0 / 重複 0 / アルバム未解決 0 / 画像失敗 0 / 価格追加 0 / 売切検出 0 / 累計新規 731)
+  ⚠ ヨンジェ / トレカ: page.goto: Page crashed
+Call log:
+[2m  - navigating to "https://jp.mercari.com/search?keyword=TWS%20%E3%83%A8%E3%83%B3%E3%82%B8%E3%82%A7%20
+  ⚠ ヨンジェ / トレカ 特典: page.goto: Page crashed
+Call log:
+[2m  - navigating to "https://jp.mercari.com/search?keyword=TWS%20%E3%83%A8%E3%83%B3%E3%82%B8%E3%82%A7%20
+  ⚠ ヨンジェ / ラキドロ: page.goto: Page crashed
+Call log:
+[2m  - navigating to "https://jp.mercari.com/search?keyword=TWS%20%E3%83%A8%E3%83%B3%E3%82%B8%E3%82%A7%20
+  ✓ ヨンジェ: +0枚(検索ヒット 0 / アルバム一致 0 / 価格 0 / 重複 0 / アルバム未解決 0 / 画像失敗 0 / 価格追加 0 / 売切検出 0 / 累計新規 731)
+  ⚠ ハンジン / トレカ: page.goto: Page crashed
+Call log:
+[2m  - navigating to "https://jp.mercari.com/search?keyword=TWS%20%E3%83%8F%E3%83%B3%E3%82%B8%E3%83%B3%20
+  ⚠ ハンジン / トレカ 特典: page.goto: Page crashed
+Call log:
+[2m  - navigating to "https://jp.mercari.com/search?keyword=TWS%20%E3%83%8F%E3%83%B3%E3%82%B8%E3%83%B3%20
+  ⚠ ハンジン / ラキドロ: page.goto: Page crashed
+Call log:
+[2m  - navigating to "https://jp.mercari.com/search?keyword=TWS%20%E3%83%8F%E3%83%B3%E3%82%B8%E3%83%B3%20
+  ✓ ハンジン: +0枚(検索ヒット 0 / アルバム一致 0 / 価格 0 / 重複 0 / アルバム未解決 0 / 画像失敗 0 / 価格追加 0 / 売切検出 0 / 累計新規 731)
+  ⚠ ジフン / トレカ: page.goto: Page crashed
+Call log:
+[2m  - navigating to "https://jp.mercari.com/search?keyword=TWS%20%E3%82%B8%E3%83%95%E3%83%B3%20%E3%83%88
+  ⚠ ジフン / トレカ 特典: page.goto: Page crashed
+Call log:
+[2m  - navigating to "https://jp.mercari.com/search?keyword=TWS%20%E3%82%B8%E3%83%95%E3%83%B3%20%E3%83%88
+  ⚠ ジフン / ラキドロ: page.goto: Page crashed
+Call log:
+[2m  - navigating to "https://jp.mercari.com/search?keyword=TWS%20%E3%82%B8%E3%83%95%E3%83%B3%20%E3%83%A9
+  ✓ ジフン: +0枚(検索ヒット 0 / アルバム一致 0 / 価格 0 / 重複 0 / アルバム未解決 0 / 画像失敗 0 / 価格追加 0 / 売切検出 0 / 累計新規 731)
+  ⚠ ギョンミン / トレカ: page.goto: Page crashed
+Call log:
+[2m  - navigating to "https://jp.mercari.com/search?keyword=TWS%20%E3%82%AE%E3%83%A7%E3%83%B3%E3%83%9F%E3
+  ⚠ ギョンミン / トレカ 特典: page.goto: Page crashed
+Call log:
+[2m  - navigating to "https://jp.mercari.com/search?keyword=TWS%20%E3%82%AE%E3%83%A7%E3%83%B3%E3%83%9F%E3
+  ⚠ ギョンミン / ラキドロ: page.goto: Page crashed
+Call log:
+[2m  - navigating to "https://jp.mercari.com/search?keyword=TWS%20%E3%82%AE%E3%83%A7%E3%83%B3%E3%83%9F%E3
+  ✓ ギョンミン: +0枚(検索ヒット 0 / アルバム一致 0 / 価格 0 / 重複 0 / アルバム未解決 0 / 画像失敗 0 / 価格追加 0 / 売切検出 0 / 累計新規 731)
+
+🚀 [KISS OF LIFE] 収集開始(現在カタログ 11441枚 / アルバム候補 11)
+  ⚠ ジュリー / トレカ: page.goto: Page crashed
+Call log:
+[2m  - navigating to "https://jp.mercari.com/search?keyword=KISS%20OF%20LIFE%20%E3%82%B8%E3%83%A5%E3%83%A
+  ⚠ ジュリー / トレカ 特典: page.goto: Page crashed
+Call log:
+[2m  - navigating to "https://jp.mercari.com/search?keyword=KISS%20OF%20LIFE%20%E3%82%B8%E3%83%A5%E3%83%A
+  ⚠ ジュリー / ラキドロ: page.goto: Page crashed
+Call log:
+[2m  - navigating to "https://jp.mercari.com/search?keyword=KISS%20OF%20LIFE%20%E3%82%B8%E3%83%A5%E3%83%A
+  ✓ ジュリー: +0枚(検索ヒット 0 / アルバム一致 0 / 価格 0 / 重複 0 / アルバム未解決 0 / 画像失敗 0 / 価格追加 0 / 売切検出 0 / 累計新規 731)
+  ⚠ ナッティ / トレカ: page.goto: Page crashed
+Call log:
+[2m  - navigating to "https://jp.mercari.com/search?keyword=KISS%20OF%20LIFE%20%E3%83%8A%E3%83%83%E3%83%8
+  ⚠ ナッティ / トレカ 特典: page.goto: Page crashed
+Call log:
+[2m  - navigating to "https://jp.mercari.com/search?keyword=KISS%20OF%20LIFE%20%E3%83%8A%E3%83%83%E3%83%8
+  ⚠ ナッティ / ラキドロ: page.goto: Page crashed
+Call log:
+[2m  - navigating to "https://jp.mercari.com/search?keyword=KISS%20OF%20LIFE%20%E3%83%8A%E3%83%83%E3%83%8
+  ✓ ナッティ: +0枚(検索ヒット 0 / アルバム一致 0 / 価格 0 / 重複 0 / アルバム未解決 0 / 画像失敗 0 / 価格追加 0 / 売切検出 0 / 累計新規 731)
+  ⚠ ベル / トレカ: page.goto: Page crashed
+Call log:
+[2m  - navigating to "https://jp.mercari.com/search?keyword=KISS%20OF%20LIFE%20%E3%83%99%E3%83%AB%20%E3%8
+  ⚠ ベル / トレカ 特典: page.goto: Page crashed
+Call log:
+[2m  - navigating to "https://jp.mercari.com/search?keyword=KISS%20OF%20LIFE%20%E3%83%99%E3%83%AB%20%E3%8
+  ⚠ ベル / ラキドロ: page.goto: Page crashed
+Call log:
+[2m  - navigating to "https://jp.mercari.com/search?keyword=KISS%20OF%20LIFE%20%E3%83%99%E3%83%AB%20%E3%8
+  ✓ ベル: +0枚(検索ヒット 0 / アルバム一致 0 / 価格 0 / 重複 0 / アルバム未解決 0 / 画像失敗 0 / 価格追加 0 / 売切検出 0 / 累計新規 731)
+  ⚠ ハヌル / トレカ: page.goto: Page crashed
+Call log:
+[2m  - navigating to "https://jp.mercari.com/search?keyword=KISS%20OF%20LIFE%20%E3%83%8F%E3%83%8C%E3%83%A
+  ⚠ ハヌル / トレカ 特典: page.goto: Page crashed
+Call log:
+[2m  - navigating to "https://jp.mercari.com/search?keyword=KISS%20OF%20LIFE%20%E3%83%8F%E3%83%8C%E3%83%A
+  ⚠ ハヌル / ラキドロ: page.goto: Page crashed
+Call log:
+[2m  - navigating to "https://jp.mercari.com/search?keyword=KISS%20OF%20LIFE%20%E3%83%8F%E3%83%8C%E3%83%A
+  ✓ ハヌル: +0枚(検索ヒット 0 / アルバム一致 0 / 価格 0 / 重複 0 / アルバム未解決 0 / 画像失敗 0 / 価格追加 0 / 売切検出 0 / 累計新規 731)
+
+🚀 [ME:I] 収集開始(現在カタログ 11441枚 / アルバム候補 12)
+  ⚠ 笠原桃奈 / トレカ: page.goto: Page crashed
+Call log:
+[2m  - navigating to "https://jp.mercari.com/search?keyword=ME%3AI%20%E7%AC%A0%E5%8E%9F%E6%A1%83%E5%A5%88
+  ⚠ 笠原桃奈 / トレカ 特典: page.goto: Page crashed
+Call log:
+[2m  - navigating to "https://jp.mercari.com/search?keyword=ME%3AI%20%E7%AC%A0%E5%8E%9F%E6%A1%83%E5%A5%88
+  ⚠ 笠原桃奈 / ラキドロ: page.goto: Page crashed
+Call log:
+[2m  - navigating to "https://jp.mercari.com/search?keyword=ME%3AI%20%E7%AC%A0%E5%8E%9F%E6%A1%83%E5%A5%88
+  ✓ 笠原桃奈: +0枚(検索ヒット 0 / アルバム一致 0 / 価格 0 / 重複 0 / アルバム未解決 0 / 画像失敗 0 / 価格追加 0 / 売切検出 0 / 累計新規 731)
+  ⚠ 村上璃杏 / トレカ: page.goto: Page crashed
+Call log:
+[2m  - navigating to "https://jp.mercari.com/search?keyword=ME%3AI%20%E6%9D%91%E4%B8%8A%E7%92%83%E6%9D%8F
+  ⚠ 村上璃杏 / トレカ 特典: page.goto: Page crashed
+Call log:
+[2m  - navigating to "https://jp.mercari.com/search?keyword=ME%3AI%20%E6%9D%91%E4%B8%8A%E7%92%83%E6%9D%8F
+  ⚠ 村上璃杏 / ラキドロ: page.goto: Page crashed
+Call log:
+[2m  - navigating to "https://jp.mercari.com/search?keyword=ME%3AI%20%E6%9D%91%E4%B8%8A%E7%92%83%E6%9D%8F
+  ✓ 村上璃杏: +0枚(検索ヒット 0 / アルバム一致 0 / 価格 0 / 重複 0 / アルバム未解決 0 / 画像失敗 0 / 価格追加 0 / 売切検出 0 / 累計新規 731)
+  ⚠ 高見文寧 / トレカ: page.goto: Page crashed
+Call log:
+[2m  - navigating to "https://jp.mercari.com/search?keyword=ME%3AI%20%E9%AB%98%E8%A6%8B%E6%96%87%E5%AF%A7
+  ⚠ 高見文寧 / トレカ 特典: page.goto: Page crashed
+Call log:
+[2m  - navigating to "https://jp.mercari.com/search?keyword=ME%3AI%20%E9%AB%98%E8%A6%8B%E6%96%87%E5%AF%A7
+  ⚠ 高見文寧 / ラキドロ: page.goto: Page crashed
+Call log:
+[2m  - navigating to "https://jp.mercari.com/search?keyword=ME%3AI%20%E9%AB%98%E8%A6%8B%E6%96%87%E5%AF%A7
+  ✓ 高見文寧: +0枚(検索ヒット 0 / アルバム一致 0 / 価格 0 / 重複 0 / アルバム未解決 0 / 画像失敗 0 / 価格追加 0 / 売切検出 0 / 累計新規 731)
+  ⚠ 櫻井美羽 / トレカ: page.goto: Page crashed
+Call log:
+[2m  - navigating to "https://jp.mercari.com/search?keyword=ME%3AI%20%E6%AB%BB%E4%BA%95%E7%BE%8E%E7%BE%BD
+  ⚠ 櫻井美羽 / トレカ 特典: page.goto: Page crashed
+Call log:
+[2m  - navigating to "https://jp.mercari.com/search?keyword=ME%3AI%20%E6%AB%BB%E4%BA%95%E7%BE%8E%E7%BE%BD
+  ⚠ 櫻井美羽 / ラキドロ: page.goto: Page crashed
+Call log:
+[2m  - navigating to "https://jp.mercari.com/search?keyword=ME%3AI%20%E6%AB%BB%E4%BA%95%E7%BE%8E%E7%BE%BD
+  ✓ 櫻井美羽: +0枚(検索ヒット 0 / アルバム一致 0 / 価格 0 / 重複 0 / アルバム未解決 0 / 画像失敗 0 / 価格追加 0 / 売切検出 0 / 累計新規 731)
+  ⚠ 山本すず / トレカ: page.goto: Page crashed
+Call log:
+[2m  - navigating to "https://jp.mercari.com/search?keyword=ME%3AI%20%E5%B1%B1%E6%9C%AC%E3%81%99%E3%81%9A
+  ⚠ 山本すず / トレカ 特典: page.goto: Page crashed
+Call log:
+[2m  - navigating to "https://jp.mercari.com/search?keyword=ME%3AI%20%E5%B1%B1%E6%9C%AC%E3%81%99%E3%81%9A
+  ⚠ 山本すず / ラキドロ: page.goto: Page crashed
+Call log:
+[2m  - navigating to "https://jp.mercari.com/search?keyword=ME%3AI%20%E5%B1%B1%E6%9C%AC%E3%81%99%E3%81%9A
+  ✓ 山本すず: +0枚(検索ヒット 0 / アルバム一致 0 / 価格 0 / 重複 0 / アルバム未解決 0 / 画像失敗 0 / 価格追加 0 / 売切検出 0 / 累計新規 731)
+  ⚠ 佐々木心菜 / トレカ: page.goto: Page crashed
+Call log:
+[2m  - navigating to "https://jp.mercari.com/search?keyword=ME%3AI%20%E4%BD%90%E3%80%85%E6%9C%A8%E5%BF%83
+  ⚠ 佐々木心菜 / トレカ 特典: page.goto: Page crashed
+Call log:
+[2m  - navigating to "https://jp.mercari.com/search?keyword=ME%3AI%20%E4%BD%90%E3%80%85%E6%9C%A8%E5%BF%83
+  ⚠ 佐々木心菜 / ラキドロ: page.goto: Page crashed
+Call log:
+[2m  - navigating to "https://jp.mercari.com/search?keyword=ME%3AI%20%E4%BD%90%E3%80%85%E6%9C%A8%E5%BF%83
+  ✓ 佐々木心菜: +0枚(検索ヒット 0 / アルバム一致 0 / 価格 0 / 重複 0 / アルバム未解決 0 / 画像失敗 0 / 価格追加 0 / 売切検出 0 / 累計新規 731)
+  ⚠ 飯田栞月 / トレカ: page.goto: Page crashed
+Call log:
+[2m  - navigating to "https://jp.mercari.com/search?keyword=ME%3AI%20%E9%A3%AF%E7%94%B0%E6%A0%9E%E6%9C%88
+  ⚠ 飯田栞月 / トレカ 特典: page.goto: Page crashed
+Call log:
+[2m  - navigating to "https://jp.mercari.com/search?keyword=ME%3AI%20%E9%A3%AF%E7%94%B0%E6%A0%9E%E6%9C%88
+  ⚠ 飯田栞月 / ラキドロ: page.goto: Page crashed
+Call log:
+[2m  - navigating to "https://jp.mercari.com/search?keyword=ME%3AI%20%E9%A3%AF%E7%94%B0%E6%A0%9E%E6%9C%88
+  ✓ 飯田栞月: +0枚(検索ヒット 0 / アルバム一致 0 / 価格 0 / 重複 0 / アルバム未解決 0 / 画像失敗 0 / 価格追加 0 / 売切検出 0 / 累計新規 731)
+  ⚠ 清水恵子 / トレカ: page.goto: Page crashed
+Call log:
+[2m  - navigating to "https://jp.mercari.com/search?keyword=ME%3AI%20%E6%B8%85%E6%B0%B4%E6%81%B5%E5%AD%90
+  ⚠ 清水恵子 / トレカ 特典: page.goto: Page crashed
+Call log:
+[2m  - navigating to "https://jp.mercari.com/search?keyword=ME%3AI%20%E6%B8%85%E6%B0%B4%E6%81%B5%E5%AD%90
+  ⚠ 清水恵子 / ラキドロ: page.goto: Page crashed
+Call log:
+[2m  - navigating to "https://jp.mercari.com/search?keyword=ME%3AI%20%E6%B8%85%E6%B0%B4%E6%81%B5%E5%AD%90
+  ✓ 清水恵子: +0枚(検索ヒット 0 / アルバム一致 0 / 価格 0 / 重複 0 / アルバム未解決 0 / 画像失敗 0 / 価格追加 0 / 売切検出 0 / 累計新規 731)
+  ⚠ 石井蘭 / トレカ: page.goto: Page crashed
+Call log:
+[2m  - navigating to "https://jp.mercari.com/search?keyword=ME%3AI%20%E7%9F%B3%E4%BA%95%E8%98%AD%20%E3%83
+  ⚠ 石井蘭 / トレカ 特典: page.goto: Page crashed
+Call log:
+[2m  - navigating to "https://jp.mercari.com/search?keyword=ME%3AI%20%E7%9F%B3%E4%BA%95%E8%98%AD%20%E3%83
+  ⚠ 石井蘭 / ラキドロ: page.goto: Page crashed
+Call log:
+[2m  - navigating to "https://jp.mercari.com/search?keyword=ME%3AI%20%E7%9F%B3%E4%BA%95%E8%98%AD%20%E3%83
+  ✓ 石井蘭: +0枚(検索ヒット 0 / アルバム一致 0 / 価格 0 / 重複 0 / アルバム未解決 0 / 画像失敗 0 / 価格追加 0 / 売切検出 0 / 累計新規 731)
+  ⚠ 海老原鼓 / トレカ: page.goto: Page crashed
+Call log:
+[2m  - navigating to "https://jp.mercari.com/search?keyword=ME%3AI%20%E6%B5%B7%E8%80%81%E5%8E%9F%E9%BC%93
+  ⚠ 海老原鼓 / トレカ 特典: page.goto: Page crashed
+Call log:
+[2m  - navigating to "https://jp.mercari.com/search?keyword=ME%3AI%20%E6%B5%B7%E8%80%81%E5%8E%9F%E9%BC%93
+  ⚠ 海老原鼓 / ラキドロ: page.goto: Page crashed
+Call log:
+[2m  - navigating to "https://jp.mercari.com/search?keyword=ME%3AI%20%E6%B5%B7%E8%80%81%E5%8E%9F%E9%BC%93
+  ✓ 海老原鼓: +0枚(検索ヒット 0 / アルバム一致 0 / 価格 0 / 重複 0 / アルバム未解決 0 / 画像失敗 0 / 価格追加 0 / 売切検出 0 / 累計新規 731)
+  ⚠ 加藤心 / トレカ: page.goto: Page crashed
+Call log:
+[2m  - navigating to "https://jp.mercari.com/search?keyword=ME%3AI%20%E5%8A%A0%E8%97%A4%E5%BF%83%20%E3%83
+  ⚠ 加藤心 / トレカ 特典: page.goto: Page crashed
+Call log:
+[2m  - navigating to "https://jp.mercari.com/search?keyword=ME%3AI%20%E5%8A%A0%E8%97%A4%E5%BF%83%20%E3%83
+  ⚠ 加藤心 / ラキドロ: page.goto: Page crashed
+Call log:
+[2m  - navigating to "https://jp.mercari.com/search?keyword=ME%3AI%20%E5%8A%A0%E8%97%A4%E5%BF%83%20%E3%83
+  ✓ 加藤心: +0枚(検索ヒット 0 / アルバム一致 0 / 価格 0 / 重複 0 / アルバム未解決 0 / 画像失敗 0 / 価格追加 0 / 売切検出 0 / 累計新規 731)
+
+🚀 [izna] 収集開始(現在カタログ 11441枚 / アルバム候補 12)
+  ⚠ マイ / トレカ: page.goto: Page crashed
+Call log:
+[2m  - navigating to "https://jp.mercari.com/search?keyword=izna%20%E3%83%9E%E3%82%A4%20%E3%83%88%E3%83%A
+  ⚠ マイ / トレカ 特典: page.goto: Page crashed
+Call log:
+[2m  - navigating to "https://jp.mercari.com/search?keyword=izna%20%E3%83%9E%E3%82%A4%20%E3%83%88%E3%83%A
+  ⚠ マイ / ラキドロ: page.goto: Page crashed
+Call log:
+[2m  - navigating to "https://jp.mercari.com/search?keyword=izna%20%E3%83%9E%E3%82%A4%20%E3%83%A9%E3%82%A
+  ✓ マイ: +0枚(検索ヒット 0 / アルバム一致 0 / 価格 0 / 重複 0 / アルバム未解決 0 / 画像失敗 0 / 価格追加 0 / 売切検出 0 / 累計新規 731)
+  ⚠ ジミン / トレカ: page.goto: Page crashed
+Call log:
+[2m  - navigating to "https://jp.mercari.com/search?keyword=izna%20%E3%82%B8%E3%83%9F%E3%83%B3%20%E3%83%8
+  ⚠ ジミン / トレカ 特典: page.goto: Page crashed
+Call log:
+[2m  - navigating to "https://jp.mercari.com/search?keyword=izna%20%E3%82%B8%E3%83%9F%E3%83%B3%20%E3%83%8
+  ⚠ ジミン / ラキドロ: page.goto: Page crashed
+Call log:
+[2m  - navigating to "https://jp.mercari.com/search?keyword=izna%20%E3%82%B8%E3%83%9F%E3%83%B3%20%E3%83%A
+  ✓ ジミン: +0枚(検索ヒット 0 / アルバム一致 0 / 価格 0 / 重複 0 / アルバム未解決 0 / 画像失敗 0 / 価格追加 0 / 売切検出 0 / 累計新規 731)
+  ⚠ ジユン / トレカ: page.goto: Page crashed
+Call log:
+[2m  - navigating to "https://jp.mercari.com/search?keyword=izna%20%E3%82%B8%E3%83%A6%E3%83%B3%20%E3%83%8
+  ⚠ ジユン / トレカ 特典: page.goto: Page crashed
+Call log:
+[2m  - navigating to "https://jp.mercari.com/search?keyword=izna%20%E3%82%B8%E3%83%A6%E3%83%B3%20%E3%83%8
+  ⚠ ジユン / ラキドロ: page.goto: Page crashed
+Call log:
+[2m  - navigating to "https://jp.mercari.com/search?keyword=izna%20%E3%82%B8%E3%83%A6%E3%83%B3%20%E3%83%A
+  ✓ ジユン: +0枚(検索ヒット 0 / アルバム一致 0 / 価格 0 / 重複 0 / アルバム未解決 0 / 画像失敗 0 / 価格追加 0 / 売切検出 0 / 累計新規 731)
+  ⚠ ココ / トレカ: page.goto: Page crashed
+Call log:
+[2m  - navigating to "https://jp.mercari.com/search?keyword=izna%20%E3%82%B3%E3%82%B3%20%E3%83%88%E3%83%A
+  ⚠ ココ / トレカ 特典: page.goto: Page crashed
+Call log:
+[2m  - navigating to "https://jp.mercari.com/search?keyword=izna%20%E3%82%B3%E3%82%B3%20%E3%83%88%E3%83%A
+  ⚠ ココ / ラキドロ: page.goto: Page crashed
+Call log:
+[2m  - navigating to "https://jp.mercari.com/search?keyword=izna%20%E3%82%B3%E3%82%B3%20%E3%83%A9%E3%82%A
+  ✓ ココ: +0枚(検索ヒット 0 / アルバム一致 0 / 価格 0 / 重複 0 / アルバム未解決 0 / 画像失敗 0 / 価格追加 0 / 売切検出 0 / 累計新規 731)
+  ⚠ サラン / トレカ: page.goto: Page crashed
+Call log:
+[2m  - navigating to "https://jp.mercari.com/search?keyword=izna%20%E3%82%B5%E3%83%A9%E3%83%B3%20%E3%83%8
+  ⚠ サラン / トレカ 特典: page.goto: Page crashed
+Call log:
+[2m  - navigating to "https://jp.mercari.com/search?keyword=izna%20%E3%82%B5%E3%83%A9%E3%83%B3%20%E3%83%8
+  ⚠ サラン / ラキドロ: page.goto: Page crashed
+Call log:
+[2m  - navigating to "https://jp.mercari.com/search?keyword=izna%20%E3%82%B5%E3%83%A9%E3%83%B3%20%E3%83%A
+  ✓ サラン: +0枚(検索ヒット 0 / アルバム一致 0 / 価格 0 / 重複 0 / アルバム未解決 0 / 画像失敗 0 / 価格追加 0 / 売切検出 0 / 累計新規 731)
+  ⚠ ジョンウン / トレカ: page.goto: Page crashed
+Call log:
+[2m  - navigating to "https://jp.mercari.com/search?keyword=izna%20%E3%82%B8%E3%83%A7%E3%83%B3%E3%82%A6%E
+  ⚠ ジョンウン / トレカ 特典: page.goto: Page crashed
+Call log:
+[2m  - navigating to "https://jp.mercari.com/search?keyword=izna%20%E3%82%B8%E3%83%A7%E3%83%B3%E3%82%A6%E
+  ⚠ ジョンウン / ラキドロ: page.goto: Page crashed
+Call log:
+[2m  - navigating to "https://jp.mercari.com/search?keyword=izna%20%E3%82%B8%E3%83%A7%E3%83%B3%E3%82%A6%E
+  ✓ ジョンウン: +0枚(検索ヒット 0 / アルバム一致 0 / 価格 0 / 重複 0 / アルバム未解決 0 / 画像失敗 0 / 価格追加 0 / 売切検出 0 / 累計新規 731)
+  ⚠ セビ / トレカ: page.goto: Page crashed
+Call log:
+[2m  - navigating to "https://jp.mercari.com/search?keyword=izna%20%E3%82%BB%E3%83%93%20%E3%83%88%E3%83%A
+  ⚠ セビ / トレカ 特典: page.goto: Page crashed
+Call log:
+[2m  - navigating to "https://jp.mercari.com/search?keyword=izna%20%E3%82%BB%E3%83%93%20%E3%83%88%E3%83%A
+  ⚠ セビ / ラキドロ: page.goto: Page crashed
+Call log:
+[2m  - navigating to "https://jp.mercari.com/search?keyword=izna%20%E3%82%BB%E3%83%93%20%E3%83%A9%E3%82%A
+  ✓ セビ: +0枚(検索ヒット 0 / アルバム一致 0 / 価格 0 / 重複 0 / アルバム未解決 0 / 画像失敗 0 / 価格追加 0 / 売切検出 0 / 累計新規 731)
+
+🎉 完了: 新規 731枚を追加しました。ログは logs/ を確認してください。
