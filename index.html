@@ -2595,10 +2595,30 @@ html.kp-ptr-pulling body {
         <div id="i18n-switcher-mypage" class="i18n-switcher i18n-switcher--mypage" role="group" aria-label="Language"></div>
       </div>
       <div id="mypage-account-area">
-      <div class="flex flex-wrap items-center gap-2 mb-3">
-        <button id="login-btn" onclick="loginWithGoogle()" class="bg-white/80 backdrop-blur border border-white text-illit-darkPurple text-xs md:text-sm font-bold py-2 px-4 rounded-full transition shadow-sm hover:bg-white" data-i18n="mypage.googleLogin">Googleログイン</button>
-        <button id="line-login-btn" type="button" onclick="window.loginWithLine && window.loginWithLine()" class="line-login-button"><span class="line-login-mark" aria-hidden="true">LINE</span><span>LINEでログイン</span></button>
-        <button id="admin-panel-btn" onclick="openAdminModal()" class="hidden bg-red-100/80 text-red-700 text-xs font-bold px-3 py-2 rounded-full hover:bg-red-200 transition" title="管理者パネル">管理者パネル</button>
+      <div id="auth-signin-card" class="rounded-3xl bg-[#111113] border border-white/10 p-6 mb-4 text-white shadow-2xl">
+                            <div class="relative flex items-center justify-center mb-6">
+                                <button type="button" onclick="if(typeof switchTab==='function') switchTab('market');" class="absolute left-0 w-9 h-9 flex items-center justify-center rounded-full text-white/80 hover:bg-white/10 transition" aria-label="戻る">
+                                    <svg class="w-5 h-5" fill="none" stroke="currentColor" stroke-width="2.2" viewBox="0 0 24 24"><path stroke-linecap="round" stroke-linejoin="round" d="M15 19l-7-7 7-7"/></svg>
+                                </button>
+                                <span class="text-base font-bold tracking-wide text-white">MyBias</span>
+                            </div>
+                            <div class="space-y-4">
+                                <button id="login-btn" type="button" onclick="loginWithGoogle()" class="w-full py-3.5 px-5 rounded-xl bg-white hover:bg-gray-100 active:scale-[0.99] text-[#111113] font-bold text-sm flex items-center justify-center gap-3 shadow-md transition">
+                                    <svg class="w-5 h-5 shrink-0" viewBox="0 0 24 24"><path fill="#4285F4" d="M23.49 12.275c0-.85-.075-1.675-.215-2.475H12v4.68h6.445c-.28 1.49-1.125 2.755-2.395 3.605v2.995h3.875c2.265-2.085 3.565-5.155 3.565-8.805z"/><path fill="#34A853" d="M12 24c3.24 0 5.955-1.075 7.94-2.91l-3.875-2.995c-1.075.72-2.45 1.15-4.065 1.15-3.125 0-5.77-2.11-6.715-4.945H1.28v3.09C3.255 21.31 7.31 24 12 24z"/><path fill="#FBBC05" d="M5.285 14.3c-.24-.72-.38-1.49-.38-2.3s.14-1.58.38-2.3V6.61H1.28C.465 8.235 0 10.065 0 12s.465 3.765 1.28 5.39l4.005-3.09z"/><path fill="#EA4335" d="M12 4.75c1.76 0 3.34.605 4.585 1.795l3.435-3.435C17.95 1.19 15.235 0 12 0 7.31 0 3.255 2.69 1.28 6.61l4.005 3.09c.945-2.835 3.59-4.95 6.715-4.95z"/></svg>
+                                    <span data-i18n="mypage.googleLogin">Google でサインイン</span>
+                                </button>
+                                <div class="text-center text-xs text-white/45 py-0.5">または</div>
+                                <button id="line-login-btn" type="button" onclick="window.loginWithLine && window.loginWithLine('login')" class="w-full py-3.5 px-5 rounded-xl bg-white hover:bg-gray-100 active:scale-[0.99] text-[#111113] font-bold text-sm flex items-center justify-center gap-3 shadow-md transition">
+                                    <svg class="w-5 h-5 shrink-0" viewBox="0 0 24 24"><path fill="#06C755" d="M19.365 9.863c.349 0 .63.285.63.631 0 .345-.281.63-.63.63H17.61v1.125h1.755c.349 0 .63.283.63.63 0 .344-.281.629-.63.629h-2.386c-.345 0-.627-.285-.627-.629V8.108c0-.345.282-.63.63-.63h2.386c.346 0 .627.285.627.63 0 .349-.281.63-.63.63H17.61v1.125h1.755zm-3.855 3.016c0 .27-.174.51-.432.596-.064.021-.133.031-.199.031-.211 0-.391-.09-.51-.25l-2.443-3.317v2.94c0 .344-.279.629-.631.629-.346 0-.626-.285-.626-.629V8.108c0-.27.173-.51.43-.595.06-.023.136-.033.194-.033.195 0 .375.104.495.254l2.462 3.33V8.108c0-.345.282-.63.63-.63.345 0 .63.285.63.63v4.771zm-5.741 0c0 .344-.282.629-.631.629-.345 0-.627-.285-.627-.629V8.108c0-.345.282-.63.63-.63.346 0 .628.285.628.63v4.771zm-2.466.629H4.917c-.345 0-.63-.285-.63-.629V8.108c0-.345.285-.63.63-.63.348 0 .63.285.63.63v4.141h1.756c.348 0 .629.283.629.63 0 .344-.282.629-.629.629M24 10.314C24 4.943 18.615.572 12 .572S0 4.943 0 10.314c0 4.811 4.27 8.842 10.035 9.608.391.082.923.258 1.058.59.12.301.079.766.038 1.08l-.164 1.02c-.045.301-.24 1.186 1.049.645 1.291-.539 6.916-4.078 9.436-6.975C23.176 14.393 24 12.458 24 10.314"/></svg>
+                                    <span>LINE でサインイン</span>
+                                </button>
+                            </div>
+                            <p class="mt-6 text-[11px] leading-relaxed text-center text-white/50">
+                                MyBiasにアクセスまたは利用することで、<button type="button" onclick="if(typeof openLegalModal==='function') openLegalModal('terms')" class="text-[#E85D9E] underline underline-offset-2">利用規約</button>および<button type="button" onclick="if(typeof openLegalModal==='function') openLegalModal('privacy')" class="text-[#E85D9E] underline underline-offset-2">プライバシーポリシー</button>を読み、理解し、これに同意したものとみなされます。同意されない場合、本サービスをご利用いただけません。
+                            </p>
+                        </div>
+                        <div class="flex flex-wrap items-center gap-2 mb-3">
+                            <button id="admin-panel-btn" onclick="openAdminModal()" class="hidden bg-red-100/80 text-red-700 text-xs font-bold px-3 py-2 rounded-full hover:bg-red-200 transition" title="管理者パネル">管理者パネル</button>
       </div>
       <div class="flex items-center space-x-4 bg-white/40 rounded-2xl p-4 border border-white/60 liquid-glass">
         <button type="button" id="mypage-avatar-btn" class="mypage-avatar-btn" onclick="window.previewMyPublicProfile()" aria-label="公開プロフィールを見る">
