@@ -1233,26 +1233,26 @@
     ensureUi();
     const modal = document.getElementById("daily-gacha-modal");
     if (!modal) return;
-    if (modal.parentElement !== document.body) document.body.appendChild(modal);
+    document.body.appendChild(modal);
+    modal.hidden = false;
+    modal.setAttribute("aria-hidden", "false");
     [
       ["position", "fixed"],
       ["inset", "0"],
       ["width", "100vw"],
       ["height", "100dvh"],
-      ["z-index", "99999"],
+      ["z-index", "2147483000"],
+      ["display", "flex"],
+      ["opacity", "1"],
+      ["visibility", "visible"],
+      ["pointer-events", "auto"],
       ["align-items", "center"],
       ["justify-content", "center"],
       ["overflow", "hidden"],
-      ["box-sizing", "border-box"],
-      ["visibility", "visible"],
-      ["pointer-events", "auto"]
+      ["box-sizing", "border-box"]
     ].forEach(([property, value]) => modal.style.setProperty(property, value, "important"));
-    modal.style.setProperty("display", "flex");
-    modal.style.removeProperty("opacity");
     modal.style.removeProperty("transform");
     if (!uid) { uid = window.firebase?.auth?.().currentUser?.uid || "guest-preview"; }
-    modal.hidden = false;
-    modal.setAttribute("aria-hidden", "false");
     modal.classList.remove("dg-visible", "dg-suspense", "dg-screen-shake");
     const dialog = modal.querySelector(".dg-dialog");
     if (dialog) {
@@ -1308,8 +1308,10 @@
       modal.querySelectorAll(".dg-cutscene").forEach((cutscene) => cutscene.remove());
       modal.style.removeProperty("opacity");
       modal.style.removeProperty("transform");
-      modal.style.removeProperty("visibility");
-      modal.style.removeProperty("pointer-events");
+      modal.style.setProperty("display", "none", "important");
+      modal.style.setProperty("opacity", "0", "important");
+      modal.style.setProperty("visibility", "hidden", "important");
+      modal.style.setProperty("pointer-events", "none", "important");
       const dialog = modal.querySelector(".dg-dialog");
       dialog?.style.removeProperty("display");
       dialog?.style.removeProperty("visibility");
