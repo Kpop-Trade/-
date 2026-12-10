@@ -2458,40 +2458,15 @@ window.triggerHeartPop = function(button) {
     loadActivePresentCampaigns(true).catch((error) => console.error("Home present campaign load failed:", error));
 
     function renderPostCard(p, index, position, isSearchResult = false) {
-      const isLiked = (userData.likes || []).includes(p.id);
-      const isSold = isSoldPost(p);
-      const price = Number(p.price || p.startPrice || p.startingPrice || 0);
-      const priceText = price > 0 ? "¥" + price.toLocaleString() : "交換";
-      const cardAttributes = isSearchResult
-        ? `data-search-post-id="${escapeHtml(p.id)}"`
-        : `onclick="openDetailModal(${index})"`;
-      const likeAction = isSearchResult
-        ? `window.toggleSearchResultLike('${escapeHtml(p.id)}')`
-        : `toggleDetailLikeFromCard('${escapeHtml(p.id)}')`;
       const listSrc = getPostListImageSrc(p);
       const hasPhoto = !!(p.photoCount && listSrc);
       const needsFeedUpgrade = hasPhoto && isJpegData(listSrc) && listSrc.length < FEED_THUMB_SHARP_MIN_CHARS;
-      const imageAttrs = position < 6
-        ? 'loading="eager" decoding="async" fetchpriority="high"'
-        : 'loading="lazy" decoding="async"';
-      const upgradeAttr = needsFeedUpgrade ? ` data-feed-upgrade="${escapeHtml(p.id)}"` : "";
-      const photoBlock = hasPhoto
-        ? `<img src="${escapeHtml(listSrc)}" alt="" ${imageAttrs}${upgradeAttr} style="width:100%;height:100%;object-fit:cover;object-position:center;image-rendering:auto;display:block;border-radius:10px;overflow:hidden" class="home-post-thumb kpop-feed-image ${isSold ? "opacity-50 grayscale" : ""}">`
-        : '<div style="width:100%;height:100%;display:block;border-radius:10px;overflow:hidden" class="bg-gradient-to-br from-purple-50 to-pink-50"></div>';
-      const cardStyle = "margin:0;padding:0;width:100%;height:100%;aspect-ratio:1/1;object-fit:cover;display:block;border-radius:10px;overflow:hidden";
-      return `
-        <div ${cardAttributes} data-post-card-id="${escapeHtml(p.id)}" data-home-post-card style="${cardStyle}" class="relative cursor-pointer overflow-hidden rounded-[10px] bg-gray-50 ${isExpired(p) || p.status === "closed" ? "opacity-60" : ""}">
-          <div class="absolute inset-0 overflow-hidden">
-            ${photoBlock}
-            <span class="absolute right-2 top-2 z-10 flex h-8 w-8 items-center justify-center drop-shadow">
-              <svg width="25" height="25" viewBox="0 0 24 24" aria-hidden="true">
-                <path d="M20.8 4.9a5.5 5.5 0 0 0-7.8 0L12 5.9l-1-1a5.5 5.5 0 0 0-7.8 7.8L12 21l8.8-8.3a5.5 5.5 0 0 0 0-7.8Z" fill="${isLiked ? "#ec4899" : "rgba(255,255,255,0.08)"}" stroke="#ffffff" stroke-width="1.8" stroke-linejoin="round"/>
-              </svg>
-              <input type="checkbox" switch ${isLiked ? "checked" : ""} aria-label="${isLiked ? "いいねを解除" : "いいね"}" class="haptic-switch-overlay" onclick="event.stopPropagation()" onchange="event.stopPropagation(); if(this.checked) window.triggerHeartPop(this.parentElement); ${likeAction}">
-            </span>
-            <span class="price-badge">${priceText}</span>
-          </div>
-        </div>`;
+      return window.renderMarketPostCard?.(p, index, position, {
+        image: listSrc,
+        time: formatRelativeTimeJa(p.createdAt || p.updatedAt),
+        upgrade: needsFeedUpgrade,
+        searchResult: isSearchResult
+      }) || "";
     }
 
     function renderHomeFeed() {
@@ -2760,6 +2735,8 @@ window.triggerHeartPop = function(button) {
       const showList = tab === 'home';
       document.getElementById("post-menu-section").classList.toggle("hidden", tab !== 'post');
       document.getElementById("post-list-section").classList.toggle("hidden", !showList);
+      document.getElementById("collections-section")?.classList.toggle("hidden", tab !== "collections");
+      if (tab === "collections") scheduleTabWork(() => window.renderCollectionsPage?.());
       const likesList = document.getElementById("likes-list-section");
       if (likesList) likesList.classList.toggle("hidden", tab !== "likes");
       document.getElementById("intro-section").classList.toggle("hidden", tab !== 'home');
@@ -2774,8 +2751,8 @@ window.triggerHeartPop = function(button) {
       if (autoGoPage) autoGoPage.classList.toggle("hidden", tab !== 'autogo');
       if (binderHub) binderHub.classList.toggle("hidden", tab !== "binder");
       const fab = document.getElementById("sell-fab");
-      fab.classList.toggle("hidden", tab !== 'post');
-      fab.classList.toggle("flex", tab === 'post');
+      fab.classList.toggle("hidden", tab !== 'home');
+      fab.classList.toggle("flex", tab === 'home');
       if (tab === 'post') scheduleTabWork(() => renderSellTab());
       if (tab === 'mypage') {
         scheduleTabWork(() => {
@@ -2804,10 +2781,10 @@ window.triggerHeartPop = function(button) {
       };
       setNav("nav-home", tab === 'home');
       setNav("nav-autogo", tab === 'autogo');
-      setNav("nav-post", tab === 'post');
+      setNav("nav-post", tab === 'collections');
       setNav("nav-binder", tab === 'binder');
       setNav("nav-mypage", tab === 'mypage');
-      const activeNavId = `nav-${tab}`;
+      const activeNavId = tab === "collections" ? "nav-post" : `nav-${tab}`;
       document.querySelectorAll("#kpop-bottom-nav .kpop-nav-btn").forEach((button) => {
         button.classList.toggle("kpop-only-active", button.id === activeNavId);
         if (button.id === activeNavId) button.setAttribute("aria-current", "page");
@@ -2836,12 +2813,12 @@ window.triggerHeartPop = function(button) {
           ["closeDetailModal", "closeSearchPage", "closeHomeSearch"].forEach((name) => {
             if (typeof window[name] === "function") window[name]();
           });
-          if (typeof window.openAutoGoModal === "function") window.openAutoGoModal();
+          if (typeof window.openSearchPage === "function") window.openSearchPage();
           return;
         }
         const tab = {
           "nav-home": "home",
-          "nav-post": "post",
+          "nav-post": "collections",
           "nav-binder": "binder",
           "nav-mypage": "mypage"
         }[item.id];
@@ -10843,6 +10820,7 @@ window.renderHomeThemeSections = function(entries, cardHtmlById) {
       if (!container) return;
       const isSearchResults = container.id === "search-results-container";
       const isHomeFeed = !isSearchResults && container.id === "posts-container";
+      if (isHomeFeed) window.updateMarketStatusCounts?.(allPosts);
       if (isHomeFeed && !postsHasLoaded && !postsLoadError) {
         container.classList.remove("home-feed-empty");
         container.classList.add("home-feed-loading");
@@ -10871,6 +10849,7 @@ window.renderHomeThemeSections = function(entries, cardHtmlById) {
           if (jcnt >= Number(p.target) && !(currentUser && (p.userId === currentUser.uid || isAdmin()))) return;
         }
         const type = getPostTypeKey(p);
+        if (isHomeFeed && window.marketPostMatchesFilters && !window.marketPostMatchesFilters(p)) return;
         const okKind = kindFilter === "all" || kindFilter === type;
         const okMember = selectedMember === "すべて" || p.member === selectedMember;
         const okGroup = window.postMatchesKpopGroup
@@ -10950,7 +10929,8 @@ window.renderHomeThemeSections = function(entries, cardHtmlById) {
       if (isHomeFeed) container.classList.toggle("home-feed-empty", cards.length === 0 && postsHasLoaded && !postsLoadError);
       const shouldGroupHome = !isSearchResults && container.id === "posts-container"
         && document.body.classList.contains("home-tab") && !searchText.trim()
-        && kindFilter === "all" && selectedMember === "すべて" && !imageSearchState;
+        && kindFilter === "all" && selectedMember === "すべて" && !imageSearchState
+        && !window.__marketUiFilters;
       if (shouldGroupHome && filtered.length && !postsLoadError && typeof window.renderHomeThemeSections === "function") {
         container.classList.add("home-theme-grouped");
         const markup = window.renderHomeThemeSections(filtered, new Map(filtered.map((entry, index) => [entry.p.id, cards[index]])));
@@ -21076,6 +21056,379 @@ window.openAzukariApp = function() {
       return "";
     }
 
+    const SHEET_MEMBER_OCR_ALIASES = [
+      { group: "ILLIT", name: "ユナ", english: "YUNAH", aliases: ["윤아"] },
+      { group: "ILLIT", name: "ミンジュ", english: "MINJU", aliases: ["민주", "MINJOO"] },
+      { group: "ILLIT", name: "モカ", english: "MOKA", aliases: ["모카"] },
+      { group: "ILLIT", name: "ウォニ", english: "WONHEE", aliases: ["ウォンヒ", "원희", "WONHI"] },
+      { group: "ILLIT", name: "イロハ", english: "IROHA", aliases: ["이로하"] },
+      { group: "NewJeans", name: "ミンジ", english: "MINJI", aliases: ["민지"] },
+      { group: "NewJeans", name: "ハニ", english: "HANNI", aliases: ["하니"] },
+      { group: "NewJeans", name: "ダニエル", english: "DANIELLE", aliases: ["다니엘"] },
+      { group: "NewJeans", name: "ヘリン", english: "HAERIN", aliases: ["해린"] },
+      { group: "NewJeans", name: "ヘイン", english: "HYEIN", aliases: ["혜인"] },
+      { group: "IVE", name: "ユジン", english: "YUJIN", aliases: ["유진"] },
+      { group: "IVE", name: "ガウル", english: "GAEUL", aliases: ["가을"] },
+      { group: "IVE", name: "レイ", english: "REI", aliases: ["레이"] },
+      { group: "IVE", name: "ウォニョン", english: "WONYOUNG", aliases: ["원영"] },
+      { group: "IVE", name: "リズ", english: "LIZ", aliases: ["리즈"] },
+      { group: "IVE", name: "イソ", english: "LEESEO", aliases: ["이서"] },
+      { group: "aespa", name: "カリナ", english: "KARINA", aliases: ["카리나"] },
+      { group: "aespa", name: "ジゼル", english: "GISELLE", aliases: ["지젤"] },
+      { group: "aespa", name: "ウィンター", english: "WINTER", aliases: ["윈터"] },
+      { group: "aespa", name: "ニンニン", english: "NINGNING", aliases: ["닝닝"] },
+      { group: "Stray Kids", name: "バンチャン", english: "BANGCHAN", aliases: ["방찬"] },
+      { group: "Stray Kids", name: "リノ", english: "LEEKNOW", aliases: ["리노", "MINHO"] },
+      { group: "Stray Kids", name: "チャンビン", english: "CHANGBIN", aliases: ["창빈"] },
+      { group: "Stray Kids", name: "ヒョンジン", english: "HYUNJIN", aliases: ["현진"] },
+      { group: "Stray Kids", name: "ハン", english: "HAN", aliases: ["한"] },
+      { group: "Stray Kids", name: "フィリックス", english: "FELIX", aliases: ["필릭스"] },
+      { group: "Stray Kids", name: "スンミン", english: "SEUNGMIN", aliases: ["승민"] },
+      { group: "Stray Kids", name: "アイエン", english: "I.N", aliases: ["アイエヌ", "아이엔", "JEONGIN"] },
+      { group: "SEVENTEEN", name: "エスクプス", english: "SCOUPS", aliases: ["에스쿱스", "S.COUPS"] },
+      { group: "SEVENTEEN", name: "ジョンハン", english: "JEONGHAN", aliases: ["정한"] },
+      { group: "SEVENTEEN", name: "ジョシュア", english: "JOSHUA", aliases: ["조슈아"] },
+      { group: "SEVENTEEN", name: "ジュン", english: "JUN", aliases: ["준"] },
+      { group: "SEVENTEEN", name: "ホシ", english: "HOSHI", aliases: ["호시"] },
+      { group: "SEVENTEEN", name: "ウォヌ", english: "WONWOO", aliases: ["원우"] },
+      { group: "SEVENTEEN", name: "ウジ", english: "WOOZI", aliases: ["우지"] },
+      { group: "SEVENTEEN", name: "ディエイト", english: "THE8", aliases: ["디에잇", "MINGHAO"] },
+      { group: "SEVENTEEN", name: "ミンギュ", english: "MINGYU", aliases: ["민규"] },
+      { group: "SEVENTEEN", name: "ドギョム", english: "DK", aliases: ["도겸"] },
+      { group: "SEVENTEEN", name: "スングァン", english: "SEUNGKWAN", aliases: ["승관"] },
+      { group: "SEVENTEEN", name: "バーノン", english: "VERNON", aliases: ["버논"] },
+      { group: "SEVENTEEN", name: "ディノ", english: "DINO", aliases: ["디노"] },
+      { group: "TWICE", name: "ナヨン", english: "NAYEON", aliases: ["나연"] },
+      { group: "TWICE", name: "ジョンヨン", english: "JEONGYEON", aliases: ["정연"] },
+      { group: "TWICE", name: "モモ", english: "MOMO", aliases: ["모모"] },
+      { group: "TWICE", name: "サナ", english: "SANA", aliases: ["사나"] },
+      { group: "TWICE", name: "ジヒョ", english: "JIHYO", aliases: ["지효"] },
+      { group: "TWICE", name: "ミナ", english: "MINA", aliases: ["미나"] },
+      { group: "TWICE", name: "ダヒョン", english: "DAHYUN", aliases: ["다현"] },
+      { group: "TWICE", name: "チェヨン", english: "CHAEYOUNG", aliases: ["채영"] },
+      { group: "TWICE", name: "ツウィ", english: "TZUYU", aliases: ["쯔위"] },
+      { group: "BLACKPINK", name: "ジス", english: "JISOO", aliases: ["지수"] },
+      { group: "BLACKPINK", name: "ジェニー", english: "JENNIE", aliases: ["제니"] },
+      { group: "BLACKPINK", name: "ロゼ", english: "ROSÉ", aliases: ["로제", "ROSE"] },
+      { group: "BLACKPINK", name: "リサ", english: "LISA", aliases: ["리사"] },
+      { group: "LE SSERAFIM", name: "サクラ", english: "SAKURA", aliases: ["사쿠라"] },
+      { group: "LE SSERAFIM", name: "チェウォン", english: "CHAEWON", aliases: ["채원"] },
+      { group: "LE SSERAFIM", name: "ユンジン", english: "YUNJIN", aliases: ["윤진"] },
+      { group: "LE SSERAFIM", name: "カズハ", english: "KAZUHA", aliases: ["카즈하"] },
+      { group: "LE SSERAFIM", name: "ウンチェ", english: "EUNCHAE", aliases: ["은채"] },
+      { group: "NMIXX", name: "リリー", english: "LILY", aliases: ["릴리"] },
+      { group: "NMIXX", name: "ヘウォン", english: "HAEWON", aliases: ["해원"] },
+      { group: "NMIXX", name: "ソリュン", english: "SULLYOON", aliases: ["설윤"] },
+      { group: "NMIXX", name: "ベイ", english: "BAE", aliases: ["배이"] },
+      { group: "NMIXX", name: "ジウ", english: "JIWOO", aliases: ["지우"] },
+      { group: "NMIXX", name: "ギュジン", english: "KYUJIN", aliases: ["규진"] },
+      { group: "Hearts2Hearts", name: "ジウ", english: "JIWOO", aliases: ["지우"] },
+      { group: "Hearts2Hearts", name: "カルメン", english: "CARMEN", aliases: ["카르멘"] },
+      { group: "Hearts2Hearts", name: "ユハ", english: "YUHA", aliases: ["유하"] },
+      { group: "Hearts2Hearts", name: "ステラ", english: "STELLA", aliases: ["스텔라"] },
+      { group: "Hearts2Hearts", name: "ジュウン", english: "JUUN", aliases: ["주은"] },
+      { group: "Hearts2Hearts", name: "エイナ", english: "A-NA", aliases: ["에이나", "ANA"] },
+      { group: "Hearts2Hearts", name: "イアン", english: "IAN", aliases: ["이안"] },
+      { group: "Hearts2Hearts", name: "イェオン", english: "YE-ON", aliases: ["예온", "YEON"] }
+    ];
+    let sheetOcrLibraryPromise = null;
+
+    function normalizeOcrName(value) {
+      return String(value || "")
+        .normalize("NFKC")
+        .toLocaleUpperCase("en-US")
+        .replace(/[01]/g, character => character === "0" ? "O" : "I")
+        .replace(/[\s\p{P}\p{S}]+/gu, "");
+    }
+
+    function getSheetOcrMemberCandidates(selectedGroup) {
+      const currentGroup = window.normalizeKpopGroup?.(selectedGroup) || selectedGroup || getAdminActiveGroup();
+      const currentGroupKey = normalizeOcrName(currentGroup);
+      const candidates = new Map();
+      const staticForName = (name, group) => SHEET_MEMBER_OCR_ALIASES.find(entry =>
+        normalizeOcrName(entry.name) === normalizeOcrName(name)
+        && (!group || normalizeOcrName(entry.group) === normalizeOcrName(group))
+      ) || SHEET_MEMBER_OCR_ALIASES.find(entry =>
+        [entry.english, ...(entry.aliases || [])].some(alias => normalizeOcrName(alias) === normalizeOcrName(name))
+        && (!group || normalizeOcrName(entry.group) === normalizeOcrName(group))
+      );
+      const addMember = (rawMember, group, isCurrent) => {
+        const member = typeof rawMember === "string"
+          ? rawMember.trim()
+          : String(rawMember?.name || rawMember?.displayName || rawMember?.member || rawMember?.ja || rawMember?.ko || "").trim();
+        if (!member) return;
+        const mapped = staticForName(member, group);
+        const displayName = mapped && normalizeOcrName(member) === normalizeOcrName(mapped.english)
+          ? mapped.name
+          : member;
+        const key = `${normalizeOcrName(group)}:${normalizeOcrName(displayName)}`;
+        const existing = candidates.get(key);
+        const rawAliases = rawMember && typeof rawMember === "object"
+          ? [rawMember.en, rawMember.english, rawMember.romanized, rawMember.romanization, rawMember.alias, ...(Array.isArray(rawMember.aliases) ? rawMember.aliases : [])]
+          : [];
+        const aliases = [...new Set([
+          displayName,
+          member,
+          mapped?.name,
+          mapped?.english,
+          ...(mapped?.aliases || []),
+          ...rawAliases
+        ].filter(value => typeof value === "string" && value.trim()).map(value => value.trim()))];
+        candidates.set(key, {
+          member: displayName,
+          english: mapped?.english || rawMember?.english || rawMember?.en || "",
+          aliases: [...new Set([...(existing?.aliases || []), ...aliases])],
+          isCurrent: isCurrent || !!existing?.isCurrent
+        });
+      };
+
+      const groupNames = [...new Set([
+        currentGroup,
+        ...(Array.isArray(window.KPOP_GROUPS) ? window.KPOP_GROUPS : []).map(group => typeof group === "string" ? group : group?.name || group?.id || ""),
+        ...Object.keys(window.KPOP_GROUP_MEMBERS || {})
+      ].filter(Boolean))];
+      groupNames.forEach(group => {
+        const normalizedGroup = window.normalizeKpopGroup?.(group) || group;
+        const isCurrent = normalizeOcrName(normalizedGroup) === currentGroupKey;
+        const members = typeof window.getKpopGroupMembers === "function"
+          ? window.getKpopGroupMembers(normalizedGroup) || []
+          : (window.KPOP_GROUP_MEMBERS?.[normalizedGroup] || []);
+        members.forEach(member => addMember(member, normalizedGroup, isCurrent));
+      });
+      SHEET_MEMBER_OCR_ALIASES.forEach(entry => {
+        const group = window.normalizeKpopGroup?.(entry.group) || entry.group;
+        const isCurrent = normalizeOcrName(group) === currentGroupKey;
+        addMember(entry.name, group, isCurrent);
+      });
+      return [...candidates.values()];
+    }
+
+    function levenshteinDistance(left, right) {
+      const a = String(left || "");
+      const b = String(right || "");
+      if (!a) return b.length;
+      if (!b) return a.length;
+      let previous = Array.from({ length: b.length + 1 }, (_, index) => index);
+      for (let i = 1; i <= a.length; i++) {
+        const current = [i];
+        for (let j = 1; j <= b.length; j++) {
+          current[j] = Math.min(
+            current[j - 1] + 1,
+            previous[j] + 1,
+            previous[j - 1] + (a[i - 1] === b[j - 1] ? 0 : 1)
+          );
+        }
+        previous = current;
+      }
+      return previous[b.length];
+    }
+
+    function ocrAliasScore(text, alias) {
+      const source = normalizeOcrName(text);
+      const target = normalizeOcrName(alias);
+      if (!source || !target) return 0;
+      if (source === target || source.includes(target)) return 1;
+      if (target.length < 3) return 0;
+      let best = 0;
+      const minLength = Math.max(2, target.length - 1);
+      const maxLength = Math.min(source.length, target.length + 1);
+      for (let length = minLength; length <= maxLength; length++) {
+        for (let start = 0; start + length <= source.length; start++) {
+          const sample = source.slice(start, start + length);
+          const score = 1 - levenshteinDistance(sample, target) / Math.max(sample.length, target.length);
+          if (score > best) best = score;
+        }
+      }
+      if (source.length < target.length) {
+        const score = 1 - levenshteinDistance(source, target) / target.length;
+        best = Math.max(best, score);
+      }
+      return best;
+    }
+
+    function matchSheetOcrMember(text, selectedGroup) {
+      const candidates = getSheetOcrMemberCandidates(selectedGroup);
+      const findBest = list => {
+        let best = null;
+        list.forEach(candidate => {
+          const score = Math.max(...candidate.aliases.map(alias => ocrAliasScore(text, alias)));
+          if (!best || score > best.score) best = { ...candidate, score };
+        });
+        return best && best.score >= 0.70 ? best : null;
+      };
+      return findBest(candidates.filter(candidate => candidate.isCurrent)) || findBest(candidates);
+    }
+
+    function otsuThreshold(histogram, total) {
+      let sum = 0;
+      for (let value = 0; value < 256; value++) sum += value * histogram[value];
+      let sumBackground = 0;
+      let weightBackground = 0;
+      let bestVariance = -1;
+      let threshold = 160;
+      for (let value = 0; value < 256; value++) {
+        weightBackground += histogram[value];
+        if (!weightBackground) continue;
+        const weightForeground = total - weightBackground;
+        if (!weightForeground) break;
+        sumBackground += value * histogram[value];
+        const meanBackground = sumBackground / weightBackground;
+        const meanForeground = (sum - sumBackground) / weightForeground;
+        const variance = weightBackground * weightForeground * (meanBackground - meanForeground) ** 2;
+        if (variance > bestVariance) {
+          bestVariance = variance;
+          threshold = value;
+        }
+      }
+      return threshold;
+    }
+
+    function prepareSheetOcrRegion(image, rect) {
+      const sourceWidth = image.naturalWidth || image.width;
+      const sourceHeight = image.naturalHeight || image.height;
+      const sx = Math.max(0, Math.floor(rect.x));
+      const sy = Math.max(0, Math.floor(rect.y));
+      const sw = Math.min(sourceWidth - sx, Math.ceil(rect.w));
+      const sh = Math.min(sourceHeight - sy, Math.ceil(rect.h));
+      if (sw < 2 || sh < 2) return null;
+      const scale = 2;
+      const canvas = document.createElement("canvas");
+      canvas.width = Math.max(1, sw * scale);
+      canvas.height = Math.max(1, sh * scale);
+      const context = canvas.getContext("2d", { willReadFrequently: true });
+      if (!context) return null;
+      context.fillStyle = "#ffffff";
+      context.fillRect(0, 0, canvas.width, canvas.height);
+      context.imageSmoothingEnabled = true;
+      context.imageSmoothingQuality = "high";
+      context.drawImage(image, sx, sy, sw, sh, 0, 0, canvas.width, canvas.height);
+      const imageData = context.getImageData(0, 0, canvas.width, canvas.height);
+      const data = imageData.data;
+      const pixels = canvas.width * canvas.height;
+      const histogram = new Uint32Array(256);
+      let sum = 0;
+      for (let index = 0; index < data.length; index += 4) {
+        const gray = Math.round(data[index] * 0.299 + data[index + 1] * 0.587 + data[index + 2] * 0.114);
+        sum += gray;
+      }
+      const invert = sum / pixels < 118;
+      for (let index = 0; index < data.length; index += 4) {
+        let gray = Math.round(data[index] * 0.299 + data[index + 1] * 0.587 + data[index + 2] * 0.114);
+        if (invert) gray = 255 - gray;
+        gray = Math.max(0, Math.min(255, Math.round((gray - 128) * 1.65 + 128)));
+        histogram[gray]++;
+        data[index] = gray;
+        data[index + 1] = gray;
+        data[index + 2] = gray;
+      }
+      const threshold = otsuThreshold(histogram, pixels);
+      for (let index = 0; index < data.length; index += 4) {
+        const value = data[index] >= threshold ? 255 : 0;
+        data[index] = value;
+        data[index + 1] = value;
+        data[index + 2] = value;
+        data[index + 3] = 255;
+      }
+      context.putImageData(imageData, 0, 0);
+      return canvas;
+    }
+
+    function createSheetMemberOcrCanvas(image, box) {
+      const width = Number(image.naturalWidth || image.width);
+      const height = Number(image.naturalHeight || image.height);
+      const x = Math.max(0, Number(box.x) || 0);
+      const y = Math.max(0, Number(box.y) || 0);
+      const w = Math.max(1, Math.min(width - x, Number(box.w) || 1));
+      const h = Math.max(1, Math.min(height - y, Number(box.h) || 1));
+      const side = w * 0.06;
+      const regions = [
+        { x: x - side, y: y - h * 0.12, w: w + side * 2, h: h * 0.12 },
+        { x, y: y + h * 0.80, w, h: h * 0.20 },
+        { x: x - side, y: y + h, w: w + side * 2, h: h * 0.22 }
+      ].map(rect => ({
+        ...rect,
+        x: Math.max(0, rect.x),
+        y: Math.max(0, rect.y),
+        w: Math.min(width, rect.x + rect.w) - Math.max(0, rect.x),
+        h: Math.min(height, rect.y + rect.h) - Math.max(0, rect.y)
+      })).map(rect => prepareSheetOcrRegion(image, rect)).filter(Boolean);
+      if (!regions.length) return null;
+      const canvas = document.createElement("canvas");
+      canvas.width = Math.max(...regions.map(region => region.width)) + 16;
+      canvas.height = regions.reduce((total, region) => total + region.height + 8, 8);
+      const context = canvas.getContext("2d");
+      if (!context) return null;
+      context.fillStyle = "#ffffff";
+      context.fillRect(0, 0, canvas.width, canvas.height);
+      let offsetY = 4;
+      regions.forEach(region => {
+        context.drawImage(region, 8, offsetY);
+        offsetY += region.height + 8;
+        region.width = 0;
+        region.height = 0;
+      });
+      return canvas;
+    }
+
+    function loadSheetOcrLibrary() {
+      if (window.Tesseract?.createWorker) return Promise.resolve(window.Tesseract);
+      if (sheetOcrLibraryPromise) return sheetOcrLibraryPromise;
+      sheetOcrLibraryPromise = new Promise((resolve, reject) => {
+        const script = document.createElement("script");
+        const timeout = window.setTimeout(() => {
+          script.remove();
+          reject(new Error("OCR library load timeout"));
+        }, 12000);
+        script.src = "https://cdn.jsdelivr.net/npm/tesseract.js@5/dist/tesseract.min.js";
+        script.async = true;
+        script.onload = () => {
+          window.clearTimeout(timeout);
+          if (window.Tesseract?.createWorker) resolve(window.Tesseract);
+          else reject(new Error("OCR library missing"));
+        };
+        script.onerror = () => {
+          window.clearTimeout(timeout);
+          reject(new Error("OCR library unavailable"));
+        };
+        document.head.appendChild(script);
+      }).catch(error => {
+        sheetOcrLibraryPromise = null;
+        throw error;
+      });
+      return sheetOcrLibraryPromise;
+    }
+
+    async function createSheetOcrWorker() {
+      const tesseract = await loadSheetOcrLibrary();
+      const workerPromise = tesseract.createWorker("eng+jpn", 1, { logger: () => {} });
+      let timeout = 0;
+      try {
+        return await Promise.race([
+          workerPromise,
+          new Promise((_, reject) => {
+            timeout = window.setTimeout(() => reject(new Error("OCR language data load timeout")), 20000);
+          })
+        ]);
+      } catch (error) {
+        workerPromise.then(worker => worker.terminate()).catch(() => {});
+        throw error;
+      } finally {
+        window.clearTimeout(timeout);
+      }
+    }
+
+    async function recognizeSheetMember(worker, image, box, group) {
+      const canvas = createSheetMemberOcrCanvas(image, box);
+      if (!canvas) return null;
+      try {
+        const result = await worker.recognize(canvas);
+        return matchSheetOcrMember(result?.data?.text || "", group);
+      } finally {
+        canvas.width = 0;
+        canvas.height = 0;
+      }
+    }
+
     function guessAlbumFromPath(pathOrName, fallbackAlbumId) {
       const n = String(pathOrName || "").toLowerCase();
       for (const a of ILLIT_CARD_ALBUMS) {
@@ -21673,6 +22026,7 @@ window.openAzukariApp = function() {
             fileBuffer: it._cachedBuffer || null,
             albumId: it.albumId || "",
             member: it.member || "",
+            memberManual: it.memberManual === true,
             threshold: Number(it.threshold || 22),
             detectedCount: it.detectedCount,
             customBoxes: Array.isArray(it.customBoxes) ? it.customBoxes.map(b => ({ ...b })) : null
@@ -21756,6 +22110,7 @@ window.openAzukariApp = function() {
             imgObj: null,
             albumId: raw.albumId || "",
             member: raw.member || "",
+            memberManual: raw.memberManual === true,
             threshold: Number(raw.threshold || 22),
             detectedCount: raw.detectedCount !== undefined ? raw.detectedCount : null,
             customBoxes: Array.isArray(raw.customBoxes) ? raw.customBoxes : null
@@ -21840,6 +22195,7 @@ window.openAzukariApp = function() {
           imgObj: null,
           albumId: defaultAlb,
           member: guessed || "",
+          memberManual: false,
           threshold: curThr,
           detectedCount: null,
           customBoxes: null
@@ -21897,6 +22253,10 @@ window.openAzukariApp = function() {
         }
       } else {
         it[key] = val;
+        if (key === "member") {
+          it.memberManual = !!String(val || "").trim();
+          it.autoMemberSummary = [];
+        }
       }
       if (typeof scheduleSaveBatchSheetsDraft === "function") scheduleSaveBatchSheetsDraft();
     };
@@ -21944,10 +22304,15 @@ window.openAzukariApp = function() {
         const albOpts = albums.length
           ? albums.map(a => "<option value=\"" + a.id + "\"" + (a.id === it.albumId ? " selected" : "") + ">" + a.name + "</option>").join("")
           : "<option value=\"\">アルバム未取得</option>";
-        const memOpts = members.map(m => "<option value=\"" + escapeHtml(m) + "\"" + (m === it.member ? " selected" : "") + ">" + (m || "メンバー自動/なし") + "</option>").join("");
+        const memberOptions = members.slice();
+        if (it.member && !memberOptions.includes(it.member)) memberOptions.push(it.member);
+        const memOpts = memberOptions.map(m => "<option value=\"" + escapeHtml(m) + "\"" + (m === it.member ? " selected" : "") + ">" + (m || "メンバー自動/なし") + "</option>").join("");
         const safeName = String(it.file.name || "").replace(/</g, "&lt;");
         const thr = Number(it.threshold || 22);
         const cntLabel = it.detectedCount !== null ? (it.detectedCount + "枚検出") : "解析中...";
+        const autoMemberSummary = Array.isArray(it.autoMemberSummary) && it.autoMemberSummary.length
+          ? `<div class="rounded-lg bg-violet-50 px-2 py-1 text-[9px] font-bold text-violet-700">🤖 自動認識: ${it.autoMemberSummary.map(item => `${escapeHtml(item.member)}${item.english ? ` (${escapeHtml(item.english)})` : ""}`).join("・")}</div>`
+          : "";
         return "<div class=\"bg-white border border-fuchsia-200 rounded-xl p-2.5 space-y-1.5 shadow-xs\">" +
           "<div class=\"flex gap-2 items-center\">" +
             "<img src=\"" + it.previewUrl + "\" class=\"w-12 h-14 object-cover rounded-lg border border-gray-200 shrink-0\" />" +
@@ -21961,6 +22326,7 @@ window.openAzukariApp = function() {
               "</div>" +
               "<select onchange=\"updateBatchSheetField(" + idx + ", 'albumId', this.value)\" class=\"w-full liquid-glass-input rounded-lg px-2 py-1 text-[11px]\">" + albOpts + "</select>" +
               "<select onchange=\"updateBatchSheetField(" + idx + ", 'member', this.value)\" class=\"w-full liquid-glass-input rounded-lg px-2 py-1 text-[11px]\">" + memOpts + "</select>" +
+              autoMemberSummary +
             "</div>" +
           "</div>" +
           "<div class=\"flex items-center gap-2 bg-fuchsia-50/70 px-2 py-1 rounded-lg text-[10px]\">" +
@@ -22053,6 +22419,8 @@ window.openAzukariApp = function() {
       const mainAlbumEl = document.getElementById("admin-zip-album");
       const origMainAlbum = mainAlbumEl ? mainAlbumEl.value : "";
       const selectedGroup = typeof getAdminActiveGroup === "function" ? getAdminActiveGroup() : "";
+      let ocrWorker = null;
+      let ocrUnavailable = false;
 
       try {
         const croppedList = [];
@@ -22093,12 +22461,44 @@ window.openAzukariApp = function() {
               : [];
           }
 
+          if (!it.memberManual && boxes.some(box => !String(box.member || "").trim()) && !ocrWorker && !ocrUnavailable) {
+            try {
+              if (btn) btn.textContent = "🤖 メンバーOCRを準備中...";
+              ocrWorker = await createSheetOcrWorker();
+            } catch (ocrError) {
+              ocrUnavailable = true;
+              console.warn("複数シートのメンバーOCRをスキップします:", ocrError?.message || ocrError);
+            }
+          }
+
           const albumId = it.albumId || origMainAlbum || "srm";
           const cropCanvas = document.createElement("canvas");
           const cctx = cropCanvas.getContext("2d");
+          const autoMemberSummary = new Map();
 
           for (let bi = 0; bi < boxes.length; bi++) {
             const b = boxes[bi];
+            let member = String(b.member || "").trim();
+            let memberAuto = b.memberAuto === true;
+            let memberAutoEnglish = String(b.memberAutoEnglish || "");
+            if (!member && !it.memberManual && ocrWorker) {
+              try {
+                if (btn) btn.textContent = `🤖 メンバーOCR中... (${i + 1}/${items.length}: ${bi + 1}/${boxes.length})`;
+                const match = await recognizeSheetMember(ocrWorker, img, b, it.group || selectedGroup);
+                if (match) {
+                  member = match.member;
+                  memberAuto = true;
+                  memberAutoEnglish = match.english || "";
+                  b.member = member;
+                  b.memberAuto = true;
+                  b.memberAutoEnglish = memberAutoEnglish;
+                  autoMemberSummary.set(`${member}:${memberAutoEnglish}`, { member, english: memberAutoEnglish });
+                }
+              } catch (ocrError) {
+                console.warn(`シート${i + 1}カード${bi + 1}のOCRをスキップしました:`, ocrError?.message || ocrError);
+              }
+            }
+            if (!member) member = String(it.member || "").trim();
             const sx = Math.max(0, Math.round(b.x));
             const sy = Math.max(0, Math.round(b.y));
             const sw = Math.min(img.width - sx, Math.round(b.w));
@@ -22118,7 +22518,9 @@ window.openAzukariApp = function() {
                 albumId,
                 albumName: mainAlbumEl?.selectedOptions?.[0]?.textContent?.trim() || albumId,
                 group: it.group || selectedGroup,
-                member: (b.member || it.member || "").trim()
+                member,
+                memberAuto,
+                memberAutoEnglish
               });
             }
 
@@ -22130,6 +22532,8 @@ window.openAzukariApp = function() {
 
           cropCanvas.width = 0;
           cropCanvas.height = 0;
+          it.autoMemberSummary = [...autoMemberSummary.values()];
+          if (it.autoMemberSummary.length) renderBatchSheetsList();
           if (needRevoke && objUrl) URL.revokeObjectURL(objUrl);
         }
 
@@ -22215,6 +22619,9 @@ window.openAzukariApp = function() {
         console.error("runBatchSheetsToZip error:", e);
         /* alert hidden */ console.log("一括切り抜き中にエラーが発生しました: " + (e && e.message ? e.message : e));
       } finally {
+        if (ocrWorker) {
+          try { await ocrWorker.terminate(); } catch (_) {}
+        }
         if (btn) {
           btn.disabled = false;
           btn.textContent = origText;
@@ -22950,7 +23357,11 @@ window.openAzukariApp = function() {
       const activeBoxes = sheetCropState.boxes.filter(b => b.active);
       if (!activeBoxes.length) return;
       if (mode === "clear") {
-        sheetCropState.boxes.forEach(b => { b.member = ""; });
+        sheetCropState.boxes.forEach(b => {
+          b.member = "";
+          b.memberAuto = false;
+          b.memberAutoEnglish = "";
+        });
         drawSheetCropPreview();
         return;
       }
@@ -22974,13 +23385,18 @@ window.openAzukariApp = function() {
 
       rows.forEach((r, rowIdx) => {
         const memberName = order[rowIdx] || "";
-        r.items.forEach(b => { b.member = memberName; });
+        r.items.forEach(b => {
+          b.member = memberName;
+          b.memberAuto = false;
+          b.memberAutoEnglish = "";
+        });
       });
       drawSheetCropPreview();
       showToast(`${rows.length}行にメンバー名を割り当てました`, "info");
     };
 
     window.commitSheetAutoCropsToZip = async function() {
+      let ocrWorker = null;
       try {
         const img = sheetCropState && sheetCropState.img;
         const allBoxes = (sheetCropState && sheetCropState.boxes) ? sheetCropState.boxes : [];
@@ -22998,6 +23414,15 @@ window.openAzukariApp = function() {
 
         const btn = document.getElementById("sheet-crop-confirm-btn");
         const origText = btn ? btn.textContent : "✂️ 有効な枠を切り抜いてZIPリストへ追加";
+        const selectedGroup = getAdminActiveGroup();
+        if (boxes.some(box => !String(box.member || "").trim())) {
+          if (btn) btn.textContent = "🤖 メンバーOCRを準備中...";
+          try {
+            ocrWorker = await createSheetOcrWorker();
+          } catch (ocrError) {
+            console.warn("メンバーOCRを利用できません。手動選択を続けます:", ocrError?.message || ocrError);
+          }
+        }
         if (btn) {
           btn.disabled = true;
           btn.textContent = "切り抜き中... (0 / " + boxes.length + ")";
@@ -23015,6 +23440,26 @@ window.openAzukariApp = function() {
           await new Promise(function(r) { setTimeout(r, 30); });
 
           try {
+            let member = String(b.member || "").trim();
+            let memberAuto = b.memberAuto === true;
+            let memberAutoEnglish = String(b.memberAutoEnglish || "");
+            if (!member && ocrWorker) {
+              try {
+                if (btn) btn.textContent = `🤖 メンバーOCR中... (${i + 1} / ${boxes.length})`;
+                const match = await recognizeSheetMember(ocrWorker, img, b, selectedGroup);
+                if (match) {
+                  member = match.member;
+                  memberAuto = true;
+                  memberAutoEnglish = match.english || "";
+                  b.member = member;
+                  b.memberAuto = true;
+                  b.memberAutoEnglish = memberAutoEnglish;
+                  drawSheetCropPreview();
+                }
+              } catch (ocrError) {
+                console.warn(`カード${i + 1}のメンバーOCRをスキップしました:`, ocrError?.message || ocrError);
+              }
+            }
             const sx = Math.max(0, Math.round(Number(b.x) || 0));
             const sy = Math.max(0, Math.round(Number(b.y) || 0));
             const sw = Math.max(1, Math.min(img.naturalWidth || img.width, Math.round(Number(b.w) || 1)));
@@ -23055,7 +23500,6 @@ window.openAzukariApp = function() {
               continue;
             }
 
-            const member = (b.member || "").trim();
             const fileName = (member ? member + "_" : "") + baseStem + "_" + String(i + 1).padStart(2, "0") + ".jpg";
             const file = new File([blob], fileName, { type: "image/jpeg" });
 
@@ -23063,7 +23507,9 @@ window.openAzukariApp = function() {
               file: file,
               relPath: fileName,
               albumId: defaultAlbum,
-              member: member || (typeof guessMemberFromFileName === "function" ? guessMemberFromFileName(fileName) : "")
+              member: member || (typeof guessMemberFromFileName === "function" ? guessMemberFromFileName(fileName) : ""),
+              memberAuto,
+              memberAutoEnglish
             });
             added++;
           } catch (itemErr) {
@@ -23099,6 +23545,10 @@ window.openAzukariApp = function() {
         if (btn) {
           btn.disabled = false;
           btn.textContent = "✂️ 有効な枠を切り抜いてZIPリストへ追加";
+        }
+      } finally {
+        if (ocrWorker) {
+          try { await ocrWorker.terminate(); } catch (_) {}
         }
       }
     };
@@ -23139,7 +23589,20 @@ window.openAzukariApp = function() {
 
     window.setAllAdminZipMember = function(member) {
       if (!member) return;
-      adminZipPackFiles.forEach(item => { item.member = member; });
+      adminZipPackFiles.forEach(item => {
+        item.member = member;
+        item.memberAuto = false;
+        item.memberAutoEnglish = "";
+      });
+      updateAdminZipPackUI();
+    };
+
+    window.updateAdminZipMember = function(index, member) {
+      const item = adminZipPackFiles[index];
+      if (!item) return;
+      item.member = String(member || "");
+      item.memberAuto = false;
+      item.memberAutoEnglish = "";
       updateAdminZipPackUI();
     };
 
@@ -23156,6 +23619,11 @@ window.openAzukariApp = function() {
         if (!item.previewUrl && item.file) {
           item.previewUrl = URL.createObjectURL(item.file);
         }
+        const memberOptions = members.slice();
+        if (item.member && !memberOptions.includes(item.member)) memberOptions.push(item.member);
+        const autoBadge = item.memberAuto && item.member
+          ? `<span class="inline-flex items-center gap-1 rounded-full bg-violet-50 px-2 py-0.5 text-[9px] font-bold text-violet-700">🤖 自動認識: ${escapeHtml(item.member)}${item.memberAutoEnglish ? ` (${escapeHtml(item.memberAutoEnglish)})` : ""}</span>`
+          : "";
         return `
           <div class="bg-white/90 rounded-lg p-1.5 flex items-center gap-2 border border-indigo-100">
             ${item.previewUrl
@@ -23166,8 +23634,9 @@ window.openAzukariApp = function() {
               : ""}
             <div class="flex-1 min-w-0 space-y-1">
               <div class="text-[10px] text-gray-500 truncate">${escapeHtml(item.file?.name || `画像 ${idx + 1}`)}</div>
-              <select data-admin-member-select onchange="adminZipPackFiles[${idx}].member = this.value" class="w-full liquid-glass-input rounded px-2 py-1 text-xs font-bold text-gray-800">
-                ${members.map(m => `<option value="${escapeHtml(m)}" ${m === item.member ? "selected" : ""}>${escapeHtml(m || "（メンバー選択）")}</option>`).join("")}
+              ${autoBadge}
+              <select data-admin-member-select onchange="window.updateAdminZipMember(${idx}, this.value)" class="w-full liquid-glass-input rounded px-2 py-1 text-xs font-bold text-gray-800">
+                ${memberOptions.map(m => `<option value="${escapeHtml(m)}" ${m === item.member ? "selected" : ""}>${escapeHtml(m || "（メンバー選択）")}</option>`).join("")}
               </select>
             </div>
             <button type="button" onclick="removeAdminZipItem(${idx})" class="text-gray-400 hover:text-red-500 px-1.5 text-xs font-bold" aria-label="削除">✕</button>
@@ -26403,6 +26872,117 @@ window.buildAndDownloadCardPackZip = async function() {
       return null;
     }
     window.findCardById = findCardById;
+    let collectionCategory = "photocard";
+    let collectionsInsightTab = "value";
+    window.setCollectionsInsightTab = function (tab) {
+      if (!["value", "groups", "highlights"].includes(tab)) return;
+      collectionsInsightTab = tab;
+      window.renderCollectionsPage?.();
+    };
+    window.setCollectionCategory = function (category) {
+      if (!["photocard", "album", "goods"].includes(category)) return;
+      collectionCategory = category;
+      window.renderCollectionsPage?.();
+    };
+    window.toggleCollectionsBreakdown = function () {
+      document.getElementById("collections-breakdown")?.classList.toggle("hidden");
+    };
+    window.renderCollectionsPage = function () {
+      const kpis = document.getElementById("collections-kpis");
+      const insight = document.getElementById("collections-insight-content");
+      const grid = document.getElementById("collections-items-grid");
+      if (!kpis || !insight || !grid) return;
+
+      const source = userData.myCards || {};
+      const entries = Object.entries(source).flatMap(([cardId, status]) => {
+        const quantity = ownedCountFromStatus(status);
+        if (quantity <= 0 || isExplicitRankingTemplate(cardId)) return [];
+        const found = findCardById(cardId);
+        const card = found?.card || {};
+        const details = userData.myCardDetails?.[cardId] || {};
+        const type = String(details.type || card.type || card.kind || card.category || "photocard").toLowerCase();
+        const isAlbum = /album/.test(type);
+        const isGoods = /goods|merch|グッズ/.test(type);
+        if (collectionCategory === "album" && !isAlbum) return [];
+        if (collectionCategory === "goods" && !isGoods) return [];
+        if (collectionCategory === "photocard" && (isAlbum || isGoods)) return [];
+        const group = String(resolveOwnedCardGroup(cardId) || details.group || card.group || "その他");
+        const unitValue = Math.max(0, Number(
+          details.referencePrice ?? details.estimatedPrice ?? details.marketPrice
+          ?? card.referencePrice ?? card.estimatedPrice ?? card.marketPrice ?? card.price ?? 0
+        ) || 0);
+        let photo = details.personalPhoto || details.photoUrl || details.imageUrl
+          || card.imageUrl || card.photoUrl || card.image || "";
+        if (!photo && typeof resolvePhotocardImageUrl === "function") photo = resolvePhotocardImageUrl(cardId);
+        return [{
+          id: String(cardId),
+          name: String(details.name || card.name || card.title || "トレカ"),
+          group,
+          member: String(details.member || card.member || ""),
+          album: String(details.albumName || card.albumName || found?.album?.name || ""),
+          photo: coercePhotocardUrl(photo || ""),
+          quantity,
+          value: unitValue * quantity,
+          unitValue
+        }];
+      });
+      const groups = new Map();
+      entries.forEach((item) => {
+        const group = groups.get(item.group) || { name: item.group, count: 0, value: 0 };
+        group.count += item.quantity;
+        group.value += item.value;
+        groups.set(item.group, group);
+      });
+      const totalCount = entries.reduce((sum, item) => sum + item.quantity, 0);
+      const totalValue = entries.reduce((sum, item) => sum + item.value, 0);
+      const groupList = [...groups.values()].sort((a, b) => b.value - a.value || b.count - a.count);
+      const currency = (amount) => `¥${Math.round(amount).toLocaleString("ja-JP")}`;
+      const escape = (value) => escapeHtml(String(value ?? ""));
+      const itemLabel = collectionCategory === "album" ? "保有アルバム" : collectionCategory === "goods" ? "保有グッズ" : "保有トレカ";
+
+      document.querySelectorAll("[data-collection-category]").forEach((button) => {
+        button.setAttribute("aria-pressed", String(button.dataset.collectionCategory === collectionCategory));
+      });
+      document.querySelectorAll("[data-collection-insight]").forEach((button) => {
+        button.setAttribute("aria-selected", String(button.dataset.collectionInsight === collectionsInsightTab));
+      });
+
+      kpis.innerHTML = `
+        <article class="collection-kpi"><span>${itemLabel}</span><strong>${totalCount}<small> 点</small></strong><em>${entries.length} 種類</em></article>
+        <article class="collection-kpi collection-kpi-value"><span>コレクション資産</span><strong>${currency(totalValue)}</strong><button type="button" onclick="window.toggleCollectionsBreakdown()">内訳</button></article>
+        <article class="collection-kpi"><span>収集グループ</span><strong>${groupList.length}<small> グループ</small></strong><em>保有データから集計</em></article>`;
+
+      const breakdown = document.getElementById("collections-breakdown");
+      if (breakdown) {
+        breakdown.innerHTML = `<div class="collection-breakdown-card"><div class="collections-section-heading"><h3>グループ別資産内訳</h3><button type="button" onclick="window.toggleCollectionsBreakdown()">閉じる</button></div>${groupList.length
+          ? groupList.map((group) => `<div class="collection-group-row"><span>${escape(group.name)}</span><strong>${currency(group.value)}</strong></div>`).join("")
+          : '<p class="collection-empty">まだデータがありません。</p>'}</div>`;
+      }
+
+      if (!entries.length) {
+        insight.innerHTML = '<p class="collection-empty">まだデータがありません。</p>';
+      } else if (collectionsInsightTab === "groups") {
+        insight.innerHTML = `<div class="collection-group-list">${groupList.map((group) =>
+          `<article class="collection-group-row"><span>${escape(group.name)}<small>${group.count}枚</small></span><strong>${currency(group.value)}</strong></article>`
+        ).join("")}</div>`;
+      } else if (collectionsInsightTab === "highlights") {
+        const highlight = entries.slice().sort((a, b) => b.unitValue - a.unitValue)[0];
+        insight.innerHTML = `<article class="collection-highlight">${highlight.photo ? `<img src="${escape(highlight.photo)}" alt="">` : '<div class="collection-highlight-placeholder">✦</div>'}<div><span>最高額コレクション</span><h3>${escape(highlight.name)}</h3><p>${escape(highlight.group)}${highlight.member ? ` · ${escape(highlight.member)}` : ""}</p><strong>${currency(highlight.unitValue)}</strong></div></article>`;
+      } else {
+        const maximum = Math.max(1, ...groupList.map((group) => group.value));
+        insight.innerHTML = `<div class="collection-group-list">${groupList.map((group) =>
+          `<article class="collection-value-row"><div><span>${escape(group.name)}</span><strong>${group.count}枚 · ${currency(group.value)}</strong></div><i><b style="width:${Math.max(3, group.value / maximum * 100)}%"></b></i></article>`
+        ).join("")}</div>`;
+      }
+
+      grid.innerHTML = entries.length ? entries.map((item) => `
+        <article class="collection-item">
+          ${item.photo ? `<img src="${escape(item.photo)}" alt="" loading="lazy">` : '<div class="collection-item-placeholder">✦</div>'}
+          <div class="collection-item-meta"><span>${escape(item.group)}</span><span>${escape(item.member || "メンバー未設定")}</span></div>
+          <h3>${escape(item.album || item.name)}</h3>
+          <p>${currency(item.unitValue)} <small>× ${item.quantity}</small></p>
+        </article>`).join("") : '<p class="collection-empty">まだデータがありません。Myトレカで所持カードを登録しましょう。</p>';
+    };
     window.getMyCardsForDigitalBinder = function(kind) {
       return Object.entries(userData.myCards || {}).flatMap(([cardId]) => {
         const status = getCardStatus(cardId);

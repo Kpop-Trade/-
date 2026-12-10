@@ -2323,6 +2323,32 @@ html.kp-ptr-pulling body {
 
         <section id="post-list-section" class="space-y-0" style="margin-top:8px;margin-left:-10px;margin-right:-10px">
 
+      <section id="market-control-panel" aria-label="マーケット">
+        <div class="market-category-pills" role="tablist" aria-label="カテゴリ">
+          <button type="button" data-market-category="photocard" aria-pressed="true" onclick="window.setMarketFilter('category','photocard')">フォトカード</button>
+          <button type="button" data-market-category="album" aria-pressed="false" onclick="window.setMarketFilter('category','album')">アルバム</button>
+          <button type="button" data-market-category="goods" aria-pressed="false" onclick="window.setMarketFilter('category','goods')">グッズ</button>
+        </div>
+        <div class="market-trade-tabs" role="tablist" aria-label="取引タイプ">
+          <button type="button" data-market-trade="sell" aria-pressed="true" onclick="window.setMarketFilter('trade','sell')"><span>売り</span><small>WTS</small></button>
+          <button type="button" data-market-trade="exchange" aria-pressed="false" onclick="window.setMarketFilter('trade','exchange')"><span>交換</span><small>WTT</small></button>
+          <button type="button" data-market-trade="buy" aria-pressed="false" onclick="window.setMarketFilter('trade','buy')"><span>欲しい</span><small>WTB</small></button>
+        </div>
+        <div class="market-search-row">
+          <label class="market-search-field">
+            <span aria-hidden="true">⌕</span>
+            <input id="market-search-input" type="search" placeholder="出品者、グループ、メンバー、アルバムを検索" oninput="window.setMarketFilter('query',this.value)">
+          </label>
+          <button type="button" aria-label="並べ替え" onclick="cycleSort()">↕</button>
+          <button type="button" aria-label="詳細フィルター" onclick="openFilterModal()">☷</button>
+        </div>
+        <div class="market-status-pills" role="tablist" aria-label="出品ステータス">
+          <button type="button" data-market-status="active" aria-pressed="true" onclick="window.setMarketFilter('status','active')">販売中 <span data-market-count="active">0</span></button>
+          <button type="button" data-market-status="reserved" aria-pressed="false" onclick="window.setMarketFilter('status','reserved')">予約済み <span data-market-count="reserved">0</span></button>
+          <button type="button" data-market-status="sold" aria-pressed="false" onclick="window.setMarketFilter('status','sold')">売却済み <span data-market-count="sold">0</span></button>
+        </div>
+      </section>
+
       <!-- 募集中 Auto-GO ヒーロー（新着投稿一覧より上・未ログイン閲覧可）。プール取得前もフォールバックCTAを表示 -->
       <div class="w-full mb-1" id="autogo-home-wrap" aria-live="polite">
         <span class="autogo-new-tag" aria-hidden="true">NEW!!</span>
@@ -2413,6 +2439,36 @@ html.kp-ptr-pulling body {
       <div id="likes-posts-container" class="likes-feed-container"></div>
     </section>
 
+    <section id="collections-section" class="collections-page hidden" aria-label="コレクション">
+      <header class="collections-header">
+        <div>
+          <p>MY COLLECTION</p>
+          <h1>コレクション</h1>
+        </div>
+        <button type="button" onclick="window.switchTab('binder')" aria-label="バインダーを開く">▤</button>
+      </header>
+      <div class="collections-category-pills" role="tablist" aria-label="コレクションのカテゴリ">
+        <button type="button" data-collection-category="photocard" aria-pressed="true" onclick="window.setCollectionCategory('photocard')">フォトカード</button>
+        <button type="button" data-collection-category="album" aria-pressed="false" onclick="window.setCollectionCategory('album')">アルバム</button>
+        <button type="button" data-collection-category="goods" aria-pressed="false" onclick="window.setCollectionCategory('goods')">グッズ</button>
+      </div>
+      <div id="collections-kpis" class="collections-kpis" aria-live="polite"></div>
+      <section class="collections-insights">
+        <div class="collections-section-heading"><h2>コレクションインサイト</h2><span>所持データから集計</span></div>
+        <div class="collections-insight-tabs" role="tablist" aria-label="インサイト">
+          <button type="button" data-collection-insight="value" aria-selected="true" onclick="window.setCollectionsInsightTab('value')">資産価値</button>
+          <button type="button" data-collection-insight="groups" aria-selected="false" onclick="window.setCollectionsInsightTab('groups')">グループ</button>
+          <button type="button" data-collection-insight="highlights" aria-selected="false" onclick="window.setCollectionsInsightTab('highlights')">ハイライト</button>
+        </div>
+        <div id="collections-insight-content"></div>
+      </section>
+      <section class="collections-items-section">
+        <div class="collections-section-heading"><h2>コレクションアイテム</h2><button type="button" onclick="window.switchTab('binder')">すべて見る ›</button></div>
+        <div id="collections-items-grid" class="collections-items-grid"></div>
+      </section>
+      <div id="collections-breakdown" class="collections-breakdown hidden"></div>
+    </section>
+
     <!-- バインダーハブ（トレカ一覧 / バインダー） -->
     <section id="binder-hub-section" class="binder-hub-section hidden" aria-label="バインダー" data-i18n-aria="binder.hubTitle">
       <div class="binder-hub-top">
@@ -2434,10 +2490,9 @@ html.kp-ptr-pulling body {
         <button type="button" onclick="generateTradeWantShareImage()" class="mycards-header-action" data-i18n="binder.shareImage">譲・求画像</button>
       </header>
       <div class="mycards-page-body space-y-3">
-      <div class="grid grid-cols-3 gap-1 p-1 bg-[#f2f2f2] rounded-full lg-pill-track lg-segment">
+      <div class="grid grid-cols-2 gap-1 p-1 bg-[#f2f2f2] rounded-full lg-pill-track lg-segment">
         <button id="mycards-tab-own" onclick="setMyCardsTab('own')" class="py-2 rounded-full text-[13px] font-medium bg-white text-gray-900 shadow-sm" data-i18n="binder.owned">所持</button>
         <button id="mycards-tab-share" onclick="setMyCardsTab('share')" class="py-2 rounded-full text-[13px] font-medium text-gray-500" data-i18n="binder.share">共有</button>
-        <button id="mycards-tab-rank" onclick="setMyCardsTab('rank')" class="py-2 rounded-full text-[13px] font-medium text-gray-500">ランキング</button>
       </div>
       <div id="mycards-own-panel" class="space-y-3">
         <div class="flex gap-2 items-center flex-wrap">
@@ -2498,6 +2553,22 @@ html.kp-ptr-pulling body {
             <button type="button" id="mycards-filter-listing" class="binder-switch" onclick="toggleMyCardsFilter('listingOnly')" data-i18n="binder.listingOnly">出品ありのみ</button>
           </div>
         <div id="mycards-progress" class="binder-progress-card"></div>
+        <section class="mycards-ranking-card" aria-label="所持トレカ数ランキング" data-i18n-aria="binder.ranking">
+          <div class="flex items-center justify-between gap-2 mb-1.5">
+            <h3 class="text-[12px] font-extrabold text-gray-800" data-owned-ranking-title>所持トレカ数ランキング</h3>
+            <button type="button" class="text-[10px] font-bold text-[#DE587C]" onclick="window.refreshOwnedCardRanking && window.refreshOwnedCardRanking(true)" data-i18n="binder.refresh">更新</button>
+          </div>
+          <div data-owned-ranking-tabs class="mb-2"></div>
+          <div id="mycards-owned-ranking" class="mycards-ranking-list"><div class="text-[11px] text-gray-500 text-center py-3" data-i18n="common.loading">読み込み中...</div></div>
+        </section>
+        <section class="mycards-ranking-card" aria-label="今月のアクティブ貢献ランキング">
+          <div class="mb-1.5 flex items-center justify-between gap-2">
+            <h3 class="text-[12px] font-extrabold text-gray-800">🏆 今月のアクティブ貢献ランキング（出品＆トレカ写真登録）</h3>
+            <button type="button" class="shrink-0 text-[10px] font-bold text-[#DE587C]" onclick="window.refreshMonthlyActivityRanking && window.refreshMonthlyActivityRanking(true)">更新</button>
+          </div>
+          <p class="mb-2 text-[10px] text-gray-500">写真付きの有効な出品と実物トレカ登録を集計します（合算で1日15件まで）。</p>
+          <div data-monthly-activity-ranking class="mycards-ranking-list"><div class="py-3 text-center text-[11px] text-gray-500">読み込み中...</div></div>
+        </section>
         <div id="mycards-list" class="space-y-2"></div>
         <button type="button" onclick="openAddCustomCard()" class="w-full text-[13px] font-bold text-indigo-700 bg-white border border-indigo-100 rounded-xl py-3 shadow-sm" data-i18n="binder.addCard">＋ トレカを追加</button>
         </div>
@@ -2511,18 +2582,13 @@ html.kp-ptr-pulling body {
           <p class="text-[11px] text-gray-500" data-i18n="binder.publicHint">初期設定は公開です。オフにするとプロフィールから所持状況が見られなくなります。</p>
         </div>
         <div id="mycards-share-stats" class="text-xs text-gray-700 space-y-1"></div>
-      <div id="mycards-pie-charts" class="mt-3"></div>
-        <button onclick="shareMyCollectionText()" class="w-full bg-black text-white font-medium py-3 rounded-full text-sm shadow-md" data-i18n="binder.shareX">𝕏 で所持状況をシェア</button>
-        <button onclick="copyMyCollectionLink()" class="w-full bg-white/80 border border-white text-illit-darkPurple font-medium py-2.5 rounded-full text-sm" data-i18n="binder.copyLink">共有リンクをコピー</button>
-      </div>
-      <div id="mycards-rank-panel" class="space-y-3 hidden">
-        <section class="mycards-ranking-card" aria-label="所持トレカ数ランキング">
+        <section class="mycards-ranking-card" aria-label="所持トレカ数ランキング" data-i18n-aria="binder.ranking">
           <div class="flex items-center justify-between gap-2 mb-1.5">
             <h3 class="text-[12px] font-extrabold text-gray-800" data-owned-ranking-title>所持トレカ数ランキング</h3>
-            <button type="button" class="text-[10px] font-bold text-[#DE587C]" onclick="window.refreshOwnedCardRanking && window.refreshOwnedCardRanking(true)">更新</button>
+            <button type="button" class="text-[10px] font-bold text-[#DE587C]" onclick="window.refreshOwnedCardRanking && window.refreshOwnedCardRanking(true)" data-i18n="binder.refresh">更新</button>
           </div>
           <div data-owned-ranking-tabs class="mb-2"></div>
-          <div id="mycards-owned-ranking" class="mycards-ranking-list"><div class="text-[11px] text-gray-500 text-center py-3">ランキングタブを開くと表示します</div></div>
+          <div id="mycards-owned-ranking-share" class="mycards-ranking-list"><div class="text-[11px] text-gray-500 text-center py-3" data-i18n="common.loading">読み込み中...</div></div>
         </section>
         <section class="mycards-ranking-card" aria-label="今月のアクティブ貢献ランキング">
           <div class="mb-1.5 flex items-center justify-between gap-2">
@@ -2530,8 +2596,11 @@ html.kp-ptr-pulling body {
             <button type="button" class="shrink-0 text-[10px] font-bold text-[#DE587C]" onclick="window.refreshMonthlyActivityRanking && window.refreshMonthlyActivityRanking(true)">更新</button>
           </div>
           <p class="mb-2 text-[10px] text-gray-500">写真付きの有効な出品と実物トレカ登録を集計します（合算で1日15件まで）。</p>
-          <div data-monthly-activity-ranking class="mycards-ranking-list"><div class="py-3 text-center text-[11px] text-gray-500">ランキングタブを開くと表示します</div></div>
+          <div data-monthly-activity-ranking class="mycards-ranking-list"><div class="py-3 text-center text-[11px] text-gray-500">読み込み中...</div></div>
         </section>
+      <div id="mycards-pie-charts" class="mt-3"></div>
+        <button onclick="shareMyCollectionText()" class="w-full bg-black text-white font-medium py-3 rounded-full text-sm shadow-md" data-i18n="binder.shareX">𝕏 で所持状況をシェア</button>
+        <button onclick="copyMyCollectionLink()" class="w-full bg-white/80 border border-white text-illit-darkPurple font-medium py-2.5 rounded-full text-sm" data-i18n="binder.copyLink">共有リンクをコピー</button>
       </div>
       </div>
     </section>
@@ -2951,9 +3020,135 @@ html.kp-ptr-pulling body {
 
   </main>
 
-  <button id="sell-fab" onclick="openPostTypeSheet()" class="hidden fixed z-30 lg-fab lg-press bg-[#ff0211] text-white font-bold text-base py-4 rounded-xl items-center justify-center gap-2">
-    <svg class="w-6 h-6" fill="currentColor" viewBox="0 0 24 24"><path d="M9 3L7.2 5H4a2 2 0 00-2 2v11a2 2 0 002 2h16a2 2 0 002-2V7a2 2 0 00-2-2h-3.2L15 3H9zm3 15a5 5 0 110-10 5 5 0 010 10zm0-2a3 3 0 100-6 3 3 0 000 6z"/></svg>
-    出品する
+  <script>
+    window.__marketUiFilters = window.__marketUiFilters || {
+      category: "photocard",
+      trade: "sell",
+      status: "active",
+      query: ""
+    };
+    window.marketEscapeHtml = function (value) {
+      return String(value ?? "").replace(/[&<>"']/g, (character) => ({
+        "&": "&amp;", "<": "&lt;", ">": "&gt;", '"': "&quot;", "'": "&#39;"
+      })[character]);
+    };
+    window.marketPostMatchesFilters = function (post, includeStatus = true) {
+      const filters = window.__marketUiFilters;
+      const kind = String(post?.kind || "").toLowerCase();
+      const postType = String(post?.type || post?.category || "").toLowerCase();
+      const isAlbum = /album|アルバム/.test(`${kind} ${postType}`);
+      const isGoods = /goods|good|merch|グッズ/.test(`${kind} ${postType}`);
+      if (filters.category === "photocard" && (isAlbum || isGoods || kind === "serial" || kind === "group" || kind === "dearlit")) return false;
+      if (filters.category === "album" && !isAlbum) return false;
+      if (filters.category === "goods" && !isGoods) return false;
+
+      const tradeType = `${post?.kind || ""} ${post?.type || ""} ${post?.category || ""} ${post?.postType || ""}`.toLowerCase();
+      const isBuy = post?.isBuy === true || /buy|買取|求む/.test(tradeType);
+      const isSell = post?.isSell === true || /sell|売却/.test(tradeType);
+      if (filters.trade === "sell" && !isSell) return false;
+      if (filters.trade === "buy" && !isBuy) return false;
+      if (filters.trade === "exchange" && (isBuy || isSell)) return false;
+
+      const status = String(post?.status || "").toLowerCase();
+      const sold = ["sold", "traded", "closed"].includes(status) || post?.isSold === true || post?.sold === true;
+      const reserved = !sold && (["reserved", "hold"].includes(status) || post?.reserved === true || post?.reservationStatus === "reserved");
+      if (includeStatus && filters.status === "active" && (sold || reserved || status === "hidden")) return false;
+      if (includeStatus && filters.status === "reserved" && !reserved) return false;
+      if (includeStatus && filters.status === "sold" && !sold) return false;
+
+      const query = String(filters.query || "").trim().toLocaleLowerCase("ja");
+      if (query) {
+        const searchable = [
+          post?.userName, post?.sellerName, post?.groupName, post?.group, post?.kpopGroup,
+          post?.member, post?.albumName, post?.album, post?.title, post?.give, post?.want
+        ].join(" ").toLocaleLowerCase("ja");
+        if (!query.split(/\s+/).every((term) => searchable.includes(term))) return false;
+      }
+      return true;
+    };
+    window.setMarketFilter = function (key, value) {
+      const filters = window.__marketUiFilters;
+      if (!["category", "trade", "status", "query"].includes(key)) return;
+      filters[key] = value;
+      document.querySelectorAll("[data-market-category]").forEach((button) => {
+        button.setAttribute("aria-pressed", String(button.dataset.marketCategory === filters.category));
+      });
+      document.querySelectorAll("[data-market-trade]").forEach((button) => {
+        button.setAttribute("aria-pressed", String(button.dataset.marketTrade === filters.trade));
+      });
+      document.querySelectorAll("[data-market-status]").forEach((button) => {
+        button.setAttribute("aria-pressed", String(button.dataset.marketStatus === filters.status));
+      });
+      if (key !== "query") {
+        const input = document.getElementById("market-search-input");
+        if (input && input.value !== filters.query) input.value = filters.query;
+      }
+      if (typeof window.renderHomeFeed === "function") window.renderHomeFeed();
+      else window.renderPosts?.();
+    };
+    window.updateMarketStatusCounts = function (posts) {
+      const visibleBase = (posts || []).filter((post) => window.marketPostMatchesFilters(post, false));
+      const counts = {
+        active: visibleBase.filter((post) => !["sold", "traded", "closed", "hidden"].includes(String(post.status || "").toLowerCase())
+          && post.isSold !== true && post.sold !== true
+          && !["reserved", "hold"].includes(String(post.status || "").toLowerCase())
+          && post.reserved !== true && post.reservationStatus !== "reserved").length,
+        reserved: visibleBase.filter((post) => ["reserved", "hold"].includes(String(post.status || "").toLowerCase())
+          || post.reserved === true || post.reservationStatus === "reserved").length,
+        sold: visibleBase.filter((post) => ["sold", "traded", "closed"].includes(String(post.status || "").toLowerCase())
+          || post.isSold === true || post.sold === true).length
+      };
+      document.querySelectorAll("[data-market-count]").forEach((node) => {
+        node.textContent = String(counts[node.dataset.marketCount] || 0);
+      });
+    };
+    window.renderMarketPostCard = function (post, index, position, options = {}) {
+      const price = Number(post.price || post.startPrice || post.startingPrice || 0);
+      const isBuy = post.isBuy === true;
+      const isSell = post.isSell === true;
+      const status = String(post.status || "").toLowerCase();
+      const sold = ["sold", "traded", "closed"].includes(status) || post.isSold === true || post.sold === true;
+      const reserved = !sold && (["reserved", "hold"].includes(status) || post.reserved === true || post.reservationStatus === "reserved");
+      const statusLabel = sold ? "SOLD" : reserved ? "予約済み" : "販売中";
+      const priceLabel = isBuy ? (price > 0 ? `希望 ¥${price.toLocaleString("ja-JP")}` : "求む")
+        : isSell ? (price > 0 ? `¥${price.toLocaleString("ja-JP")}` : "価格相談")
+          : "交換希望";
+      const group = post.groupName || post.kpopGroup || post.group || "グループ";
+      const member = post.member || "メンバー";
+      const title = post.albumName || post.album || post.give || post.title || "トレカ";
+      const seller = post.userName || post.sellerName || "コレクター";
+      const initial = String(seller).trim().slice(0, 1) || "M";
+      const time = options.time || "";
+      const src = options.image || "";
+      const escape = window.marketEscapeHtml;
+      const image = src
+        ? `<img src="${escape(src)}" alt="" ${position < 6 ? 'loading="eager" fetchpriority="high"' : 'loading="lazy" decoding="async"'}${options.upgrade ? ` data-feed-upgrade="${escape(post.id)}"` : ""} class="market-post-image">`
+        : '<div class="market-post-placeholder">✦</div>';
+      const cardAttributes = options.searchResult
+        ? `data-search-post-id="${escape(post.id)}"`
+        : `onclick="openDetailModal(${index})"`;
+      const saveButton = options.searchResult
+        ? `<button type="button" class="market-post-save" aria-label="保存" data-search-like-id="${escape(post.id)}"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M6 3.8h12v17l-6-4-6 4z"/></svg></button>`
+        : `<button type="button" class="market-post-save" aria-label="保存" onclick="event.stopPropagation();window.toggleDetailLikeFromCard&&window.toggleDetailLikeFromCard('${escape(post.id)}')"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M6 3.8h12v17l-6-4-6 4z"/></svg></button>`;
+      return `<article class="market-post-card ${sold ? "is-sold" : ""}" data-post-card-id="${escape(post.id)}" ${cardAttributes}>
+        <div class="market-post-media">${image}
+          ${time ? `<span class="market-post-time">${escape(time)}</span>` : ""}
+          ${saveButton}
+          <span class="market-post-status ${sold ? "is-sold" : reserved ? "is-reserved" : ""}">${statusLabel}</span>
+          ${sold ? '<span class="market-post-sold-shade" aria-hidden="true"></span>' : ""}
+        </div>
+        <div class="market-post-meta">
+          <div class="market-post-tags"><span>${escape(group)}</span><span>${escape(member)}</span></div>
+          <h3 title="${escape(title)}">${escape(title)}</h3>
+          <strong class="market-post-price">${escape(priceLabel)}</strong>
+          <div class="market-post-seller"><span class="market-post-avatar">${escape(initial)}</span><span>${escape(seller)}</span><time>${escape(time)}</time></div>
+        </div>
+      </article>`;
+    };
+  </script>
+
+  <button id="sell-fab" type="button" onclick="openPostTypeSheet()" aria-label="出品・募集を作成" class="market-create-fab hidden fixed z-30 items-center justify-center">
+    <span aria-hidden="true">＋</span>
   </button>
 
   <!-- 下書き一覧 -->
@@ -3027,15 +3222,15 @@ html.kp-ptr-pulling body {
     height: 64px;
     margin-inline: auto;
     box-sizing: border-box;
-    background: #ffffff !important;
-    border: 1px solid #e2e4e8 !important;
+    background: rgba(22, 23, 27, .88) !important;
+    border: 1px solid #262830 !important;
     border-radius: 9999px;
-    box-shadow: 0 2px 10px rgba(0, 0, 0, .06) !important;
+    box-shadow: 0 10px 32px rgba(0, 0, 0, .42) !important;
     padding: 4px !important;
     gap: 0 !important;
     transform: none !important;
-    -webkit-backdrop-filter: none !important;
-    backdrop-filter: none !important;
+    -webkit-backdrop-filter: blur(20px) saturate(1.3) !important;
+    backdrop-filter: blur(20px) saturate(1.3) !important;
     touch-action: manipulation;
     -webkit-tap-highlight-color: transparent;
     user-select: none;
@@ -3061,7 +3256,7 @@ html.kp-ptr-pulling body {
     border-radius: 9999px;
     background: transparent !important;
     box-shadow: none !important;
-    color: #777777 !important;
+    color: #9ca3af !important;
     touch-action: manipulation;
     -webkit-tap-highlight-color: transparent;
     user-select: none;
@@ -3072,7 +3267,7 @@ html.kp-ptr-pulling body {
     transition: none !important;
   }
   #kpop-bottom-nav .kpop-nav-btn > span {
-    color: #777777 !important;
+    color: #9ca3af !important;
     font-weight: 500 !important;
   }
   #kpop-bottom-nav .kpop-nav-btn svg {
@@ -3080,7 +3275,7 @@ html.kp-ptr-pulling body {
     height: 24px !important;
     fill: none !important;
     stroke: currentColor;
-    color: #777777 !important;
+    color: #9ca3af !important;
   }
   #kpop-bottom-nav .kpop-nav-btn svg path,
   #kpop-bottom-nav .kpop-nav-btn svg circle {
@@ -3090,7 +3285,7 @@ html.kp-ptr-pulling body {
   #kpop-bottom-nav .kpop-nav-btn.kpop-only-active,
   #kpop-bottom-nav .kpop-nav-btn.kpop-only-active > span,
   #kpop-bottom-nav .kpop-nav-btn.kpop-only-active svg {
-    color: #333333 !important;
+    color: #f4f4f6 !important;
   }
   #kpop-bottom-nav .kpop-nav-btn.kpop-only-active > span {
     font-weight: 700 !important;
@@ -3107,7 +3302,7 @@ html.kp-ptr-pulling body {
     z-index: 0;
     width: 0;
     border-radius: 9999px;
-    background: #efefef !important;
+    background: #ec4899 !important;
     box-shadow: none !important;
     -webkit-backdrop-filter: none !important;
     backdrop-filter: none !important;
@@ -3126,12 +3321,12 @@ html.kp-ptr-pulling body {
       <span class="text-[10.5px] tracking-tight text-[#111111] font-bold" data-i18n="nav.home">ホーム</span>
     </button>
     <button id="nav-autogo" type="button" class="kpop-nav-btn lg-nav-item flex-1 rounded-full flex flex-col items-center justify-center gap-0.5">
-      <svg viewBox="0 0 24 24" aria-hidden="true"><path d="M13 2 4.5 13h6L9.5 22 19 10h-6l0-8z"/></svg>
-      <span class="text-[10.5px] tracking-tight text-[#111111] font-bold" data-i18n="nav.autogo">Auto-GO</span>
+      <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" aria-hidden="true"><circle cx="10.8" cy="10.8" r="6.8"/><path stroke-linecap="round" d="m16 16 4.2 4.2"/></svg>
+      <span class="text-[10.5px] tracking-tight text-white font-bold">探す</span>
     </button>
     <button id="nav-post" class="kpop-nav-btn lg-nav-item flex-1 rounded-full flex flex-col items-center justify-center gap-0.5">
-      <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><path stroke-linecap="round" stroke-linejoin="round" d="M3 9a2 2 0 012-2h.93a2 2 0 001.664-.89l.812-1.22A2 2 0 0110.07 4h3.86a2 2 0 011.664.89l.812 1.22A2 2 0 0118.07 7H19a2 2 0 012 2v9a2 2 0 01-2 2H5a2 2 0 01-2-2V9z"/><circle cx="12" cy="13" r="4"/></svg>
-      <span class="text-[10.5px] tracking-tight text-[#111111] font-bold" data-i18n="nav.post">出品</span>
+      <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><path stroke-linecap="round" stroke-linejoin="round" d="M4 5.5A1.5 1.5 0 015.5 4H20v16H5.5A1.5 1.5 0 014 18.5z"/><path stroke-linecap="round" d="M8 8h8M8 12h8M8 16h5"/></svg>
+      <span class="text-[10.5px] tracking-tight text-white font-bold">コレクション</span>
     </button>
     <button id="nav-binder" type="button" class="kpop-nav-btn lg-nav-item flex-1 rounded-full flex flex-col items-center justify-center gap-0.5">
       <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" aria-hidden="true"><path stroke-linecap="round" stroke-linejoin="round" d="M4 19.5A2.5 2.5 0 016.5 17H20"/><path stroke-linecap="round" stroke-linejoin="round" d="M6.5 2H20v20H6.5A2.5 2.5 0 014 19.5v-15A2.5 2.5 0 016.5 2z"/><path stroke-linecap="round" d="M8 7h8M8 11h8"/></svg>
@@ -3427,7 +3622,7 @@ html.kp-ptr-pulling body {
           <div>
             <label class="block font-medium text-gray-700 mb-1" for="add-card-member">メンバー（選択または自由入力）</label>
             <div id="add-card-member-options" class="binder-chip-row"></div>
-            <input type="text" id="add-card-member" maxlength="40" placeholder="メンバー名を入力（任意）" class="liquid-glass-input w-full rounded-xl p-2.5" oninput="window.refreshAddCardSuggestions && window.refreshAddCardSuggestions(); window.updateAddCardSaveButtonState && window.updateAddCardSaveButtonState()">
+            <input type="text" id="add-card-member" maxlength="40" placeholder="メンバー名を入力（任意）" class="liquid-glass-input w-full rounded-xl p-2.5" oninput="window.refreshAddCardSuggestions && window.refreshAddCardSuggestions()">
           </div>
           <div id="add-card-suggestions" class="hidden space-y-2 rounded-2xl border border-[#FCD5E2] bg-[#FFF7FA] p-2.5" aria-live="polite">
             <div class="text-[11px] font-bold text-gray-800">同じ組み合わせの登録済みカード</div>
@@ -4629,7 +4824,7 @@ html.kp-ptr-pulling body {
   <script src="./js/listing-persist.js?v=20261208-listing-back-3d-v1"></script>
   <script src="./js/ai-support.js?v=20261207-mypage-no-emoji"></script>
   <script src="./js/daily-gacha.js?v=20261210-gacha-modal-front-v1"></script>
-  <script type="module" src="./js/app-main.js?v=20261210-mycards-quick-own"></script>
+  <script type="module" src="./js/app-main.js?v=20261210-sheet-member-ocr-v1"></script>
   <script type="module" src="./js/guest-login-screen.js?v=20261208-auth-language-switcher-v1"></script>
 
   <div id="xlogin-help-modal" class="hidden fixed inset-0 z-[10040] modal-backdrop items-end sm:items-center justify-center p-3" style="padding-top: max(12px, env(safe-area-inset-top)); padding-bottom: max(12px, env(safe-area-inset-bottom));" onclick="if(event.target===this) closeGoogleLoginHelp()">
@@ -6335,32 +6530,14 @@ window.ILLIT_CARD_ALBUMS = ILLIT_CARD_ALBUMS;
     loadActivePresentCampaigns(true).catch((error) => console.error("Home present campaign load failed:", error));
 
     function renderPostCard(p, index, position) {
-      const isLiked = (userData.likes || []).includes(p.id);
-      const isSold = isSoldPost(p);
-      const price = Number(p.price || p.startPrice || p.startingPrice || 0);
-      const priceText = price > 0 ? "¥" + price.toLocaleString() : "交換";
       const listSrc = getPostListImageSrc(p);
       const hasPhoto = !!(p.photoCount && listSrc);
       const needsFeedUpgrade = hasPhoto && isJpegData(listSrc) && listSrc.length < FEED_THUMB_SHARP_MIN_CHARS;
-      const imageAttrs = position < 8 ? 'loading="eager" fetchpriority="high"' : 'loading="lazy" decoding="async"';
-      const upgradeAttr = needsFeedUpgrade ? ` data-feed-upgrade="${escapeHtml(p.id)}"` : "";
-      const photoBlock = hasPhoto
-        ? `<img src="${escapeHtml(listSrc)}" alt="" ${imageAttrs}${upgradeAttr} style="width:100%;height:100%;object-fit:cover;object-position:center;image-rendering:auto;display:block;border-radius:10px;overflow:hidden" class="home-post-thumb kpop-feed-image ${isSold ? "opacity-50 grayscale" : ""}">`
-        : '<div style="width:100%;height:100%;display:block;border-radius:10px;overflow:hidden" class="bg-gradient-to-br from-purple-50 to-pink-50"></div>';
-      const cardStyle = "margin:0;padding:0;width:100%;height:100%;aspect-ratio:1/1;object-fit:cover;display:block;border-radius:10px;overflow:hidden";
-      return `
-        <div onclick="openDetailModal(${index})" data-post-card-id="${escapeHtml(p.id)}" data-home-post-card style="${cardStyle}" class="relative cursor-pointer overflow-hidden rounded-[10px] bg-gray-50 ${isExpired(p) || p.status === "closed" ? "opacity-60" : ""}">
-          <div class="absolute inset-0 overflow-hidden">
-            ${photoBlock}
-            <span class="absolute right-2 top-2 z-10 flex h-8 w-8 items-center justify-center drop-shadow">
-              <svg width="25" height="25" viewBox="0 0 24 24" aria-hidden="true">
-                <path d="M20.8 4.9a5.5 5.5 0 0 0-7.8 0L12 5.9l-1-1a5.5 5.5 0 0 0-7.8 7.8L12 21l8.8-8.3a5.5 5.5 0 0 0 0-7.8Z" fill="${isLiked ? "#ec4899" : "rgba(255,255,255,0.08)"}" stroke="#ffffff" stroke-width="1.8" stroke-linejoin="round"/>
-              </svg>
-              <input type="checkbox" switch ${isLiked ? "checked" : ""} aria-label="${isLiked ? "いいねを解除" : "いいね"}" class="haptic-switch-overlay" onclick="event.stopPropagation()" onchange="event.stopPropagation(); if(this.checked) window.triggerHeartPop(this.parentElement); toggleDetailLikeFromCard('${escapeHtml(p.id)}')">
-            </span>
-            <span class="price-badge">${priceText}</span>
-          </div>
-        </div>`;
+      return window.renderMarketPostCard?.(p, index, position, {
+        image: listSrc,
+        time: formatRelativeTimeJa(p.createdAt || p.updatedAt),
+        upgrade: needsFeedUpgrade
+      }) || "";
     }
 
     function renderHomeFeed() {
@@ -6506,6 +6683,8 @@ window.ILLIT_CARD_ALBUMS = ILLIT_CARD_ALBUMS;
       const showList = tab === 'home';
       document.getElementById("post-menu-section").classList.toggle("hidden", tab !== 'post');
       document.getElementById("post-list-section").classList.toggle("hidden", !showList);
+      document.getElementById("collections-section")?.classList.toggle("hidden", tab !== "collections");
+      if (tab === "collections") scheduleTabWork(() => window.renderCollectionsPage?.());
       const likesList = document.getElementById("likes-list-section");
       if (likesList) likesList.classList.toggle("hidden", tab !== "likes");
       document.getElementById("intro-section").classList.toggle("hidden", tab !== 'home');
@@ -6520,8 +6699,8 @@ window.ILLIT_CARD_ALBUMS = ILLIT_CARD_ALBUMS;
       if (autoGoPage) autoGoPage.classList.toggle("hidden", tab !== 'autogo');
       if (binderHub) binderHub.classList.toggle("hidden", tab !== "binder");
       const fab = document.getElementById("sell-fab");
-      fab.classList.toggle("hidden", tab !== 'post');
-      fab.classList.toggle("flex", tab === 'post');
+      fab.classList.toggle("hidden", tab !== 'home');
+      fab.classList.toggle("flex", tab === 'home');
       if (tab === 'post') scheduleTabWork(() => renderSellTab());
       if (tab === 'mypage') {
         scheduleTabWork(() => {
@@ -6552,10 +6731,10 @@ window.ILLIT_CARD_ALBUMS = ILLIT_CARD_ALBUMS;
       };
       setNav("nav-home", tab === 'home');
       setNav("nav-autogo", tab === 'autogo');
-      setNav("nav-post", tab === 'post');
+      setNav("nav-post", tab === 'collections');
       setNav("nav-binder", tab === 'binder');
       setNav("nav-mypage", tab === 'mypage');
-      const activeNavId = `nav-${tab}`;
+      const activeNavId = tab === "collections" ? "nav-post" : `nav-${tab}`;
       document.querySelectorAll("#kpop-bottom-nav .kpop-nav-btn").forEach((button) => {
         button.classList.toggle("kpop-only-active", button.id === activeNavId);
       });
@@ -10371,6 +10550,7 @@ window.ILLIT_CARD_ALBUMS = ILLIT_CARD_ALBUMS;
       const container = targetContainer || document.getElementById("posts-container");
       if (!container) return;
       const isHomeFeed = container.id === "posts-container";
+      if (isHomeFeed) window.updateMarketStatusCounts?.(allPosts);
       if (!postsHasLoaded && !postsLoadError) {
         if (isHomeFeed) {
           container.classList.remove("home-feed-empty");
@@ -10395,6 +10575,7 @@ window.ILLIT_CARD_ALBUMS = ILLIT_CARD_ALBUMS;
       const hasSpecificGroup = !!selectedKpopGroup && !["すべて", "all"].includes(String(selectedKpopGroup).trim().toLowerCase());
       allPosts.forEach((p, index) => {
         if (blocked.includes(p.userId)) return;
+        if (isHomeFeed && window.marketPostMatchesFilters && !window.marketPostMatchesFilters(p)) return;
         if (document.body.classList.contains("home-tab") && homeFeedMode === "following" && !watchedSellers.includes(p.userId)) return;
         // 審査中（hidden）は本人・管理者以外に見せない
         if (p.status === "hidden" && !(currentUser && (p.userId === currentUser.uid || isAdmin()))) return;
@@ -10435,7 +10616,7 @@ window.ILLIT_CARD_ALBUMS = ILLIT_CARD_ALBUMS;
       );
       if (isHomeFeed) container.classList.toggle("home-feed-empty", cards.length === 0 && postsHasLoaded && !postsLoadError);
       const shouldGroupHome = isHomeFeed && document.body.classList.contains("home-tab") && !searchText.trim()
-        && kindFilter === "all" && selectedMember === "すべて";
+        && kindFilter === "all" && selectedMember === "すべて" && !window.__marketUiFilters;
       if (shouldGroupHome && filtered.length && !postsLoadError && typeof window.renderHomeThemeSections === "function") {
         container.classList.add("home-theme-grouped");
         const markup = window.renderHomeThemeSections(filtered, new Map(filtered.map((entry, index) => [entry.p.id, cards[index]])));
