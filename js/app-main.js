@@ -27674,7 +27674,9 @@ window.buildAndDownloadCardPackZip = async function() {
       const imageHtml = image
         ? `<img src="${escapeHtml(image)}" data-fallback-src="${escapeHtml(fallback || "")}" alt="" loading="lazy" decoding="async" onerror="if(this.dataset.fallbackSrc&&this.dataset.fallbackSrc!==this.src){this.src=this.dataset.fallbackSrc;this.dataset.fallbackSrc=''}else{this.remove()}">`
         : "";
-      return `<button type="button" class="mycards-directory-tile" data-my-cards-directory-action="${escapeHtml(action)}" data-directory-key="${escapeHtml(key)}">
+      const memberAttribute = action === "member" ? ` data-member="${key === "ALL" ? "ALL" : escapedTitle}"` : "";
+      const albumAttribute = action === "album" ? ` data-album="${escapeHtml(key)}"` : "";
+      return `<button type="button" class="mycards-directory-tile" data-my-cards-directory-action="${escapeHtml(action)}" data-directory-key="${escapeHtml(key)}"${memberAttribute}${albumAttribute}>
         <span class="mycards-directory-cover">
           <span class="mycards-directory-initial" style="--member-hue:${Number(hue) || 260}">${escapeHtml(initial || String(title).slice(0, 1))}</span>
           ${imageHtml}
@@ -27738,8 +27740,8 @@ window.buildAndDownloadCardPackZip = async function() {
           const action = button.dataset.myCardsDirectoryAction;
           const key = button.dataset.directoryKey || "";
           if (action === "group") window.setMyCardsGroup(key);
-          else if (action === "album") void window.selectMyCardsDirectoryAlbum(key);
-          else if (action === "member") window.selectMyCardsDirectoryMember(key);
+          else if (action === "album") void window.selectMyCardsDirectoryAlbum(button.dataset.album || key);
+          else if (action === "member") window.selectMyCardsDirectoryMember(button.dataset.member || key);
           else if (action === "step") window.goToMyCardsDirectoryStep(key);
         });
         grid.dataset.directoryBound = "true";
@@ -27777,7 +27779,7 @@ window.buildAndDownloadCardPackZip = async function() {
             const imageHtml = image
               ? `<img src="${escapeHtml(image)}" alt="" loading="lazy" decoding="async">`
               : `<span class="mycards-group-member-placeholder">${escapeHtml([...member.name][0] || "♪")}</span>`;
-            return `<button type="button" class="mycards-group-member-card" data-my-cards-directory-action="member" data-directory-key="${escapeHtml(member.key)}" style="--member-hue:${(index * 47 + 214) % 360}">
+            return `<button type="button" class="mycards-group-member-card" data-my-cards-directory-action="member" data-directory-key="${escapeHtml(member.key)}" data-member="${escapeHtml(member.name)}" style="--member-hue:${(index * 47 + 214) % 360}">
               <span class="mycards-group-member-cover">${imageHtml}<span class="mycards-group-member-badge">${ownedCount ? "所持中" : escapeHtml(group)}</span></span>
               <span class="mycards-group-member-copy"><strong>${escapeHtml(member.name)}</strong><small>PC ${memberCards.length.toLocaleString("ja-JP")} ・ 所持 ${ownedCount.toLocaleString("ja-JP")}</small></span>
             </button>`;
@@ -27873,8 +27875,8 @@ window.buildAndDownloadCardPackZip = async function() {
           const action = button.dataset.myCardsDirectoryAction;
           const key = button.dataset.directoryKey || "";
           if (action === "group") window.setMyCardsGroup(key);
-          else if (action === "album") void window.selectMyCardsDirectoryAlbum(key);
-          else if (action === "member") window.selectMyCardsDirectoryMember(key);
+          else if (action === "album") void window.selectMyCardsDirectoryAlbum(button.dataset.album || key);
+          else if (action === "member") window.selectMyCardsDirectoryMember(button.dataset.member || key);
           else if (action === "step") window.goToMyCardsDirectoryStep(key);
         });
         grid.dataset.directoryBound = "true";
@@ -28197,7 +28199,7 @@ window.buildAndDownloadCardPackZip = async function() {
       const countPill = isOwned
         ? (count >= 2 ? `<span class="binder-count-pill">×${count}</span>` : `<span class="binder-count-pill" style="background:rgba(16,185,129,.9)">✓</span>`)
         : (isWant ? `<span class="binder-count-pill" style="background:rgba(236,72,153,.9)">欲</span>` : (isTrade ? `<span class="binder-count-pill" style="background:rgba(59,130,246,.9)">譲</span>` : ""));
-      return `<button type="button" data-card-id="${escapeHtml(String(c.id))}" data-my-toreca-id="${escapeHtml(String(c.id))}" class="binder-pocket ${pocketClass}${owner ? " has-owner" : ""}${isTemplate ? " is-template" : " is-user-photo"}${myCardsMultiSelect ? " is-selectable" : ""}${isSelected ? " is-selected" : ""}" style="cursor:pointer" aria-pressed="${isSelected ? "true" : "false"}" aria-label="${escapeHtml(displayName)}">
+      return `<button type="button" data-card-id="${escapeHtml(String(c.id))}" data-my-toreca-id="${escapeHtml(String(c.id))}" data-member="${escapeHtml(String(c.member || c.memberName || ""))}" data-album="${escapeHtml(String(c.albumName || c.album || c.albumId || ""))}" class="binder-pocket ${pocketClass}${owner ? " has-owner" : ""}${isTemplate ? " is-template" : " is-user-photo"}${myCardsMultiSelect ? " is-selectable" : ""}${isSelected ? " is-selected" : ""}" style="cursor:pointer" aria-pressed="${isSelected ? "true" : "false"}" aria-label="${escapeHtml(displayName)}">
         ${myCardsMultiSelect ? `<span class="binder-select-box" aria-hidden="true">${isSelected ? "✓" : ""}</span>` : ""}
         ${isListing ? `<span class="binder-listing-tag">出品中</span>` : ""}
         ${isTemplate ? `<span class="binder-template-tag">仮</span>` : ""}
@@ -28503,18 +28505,21 @@ window.buildAndDownloadCardPackZip = async function() {
             if (typeof window.openAddCustomCard === "function") window.openAddCustomCard();
             return;
           }
-          const target = event.target instanceof Element ? event.target.closest("[data-my-toreca-id]") : null;
+          const target = event.target instanceof Element
+            ? event.target.closest("[data-card-id], [data-my-toreca-id], .photocard-item, .mycard-item")
+            : null;
           if (!target || !el.contains(target)) return;
           event.preventDefault();
+          const cardElement = target.matches("[data-card-id], [data-my-toreca-id]")
+            ? target
+            : target.closest("[data-card-id], [data-my-toreca-id]") || target.querySelector("[data-card-id], [data-my-toreca-id]");
+          const cardId = cardElement?.dataset.myTorecaId || cardElement?.dataset.cardId;
+          if (!cardId) return;
           if (myCardsMultiSelect) {
-            window.toggleMyCardsSelection?.(target.dataset.myTorecaId);
+            window.toggleMyCardsSelection?.(cardId);
             return;
           }
-          if (event.target.closest?.("[data-mycards-open-detail]")) {
-            window.openCardDetailModal(target.dataset.myTorecaId);
-            return;
-          }
-          window.quickToggleMyCardOwned?.(target.dataset.myTorecaId);
+          window.openCardDetailModal?.(cardId);
         });
         el.dataset.cardTapBound = "true";
       }

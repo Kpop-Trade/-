@@ -3038,6 +3038,25 @@ body.home-tab > footer {
   object-fit: cover;
 }
 
+#card-detail-modal:not(.hidden) {
+  position: fixed !important;
+  inset: 0 !important;
+  display: flex !important;
+  visibility: visible !important;
+  opacity: 1 !important;
+  z-index: 99999 !important;
+  pointer-events: auto !important;
+}
+
+.card-detail-dialog {
+  max-height: min(90dvh, 880px);
+  overflow-y: auto;
+  overscroll-behavior: contain;
+  border-color: #262830 !important;
+  background-color: #16171b !important;
+  color: #f4f4f6;
+}
+
 .mycards-directory-navigation {
   overflow: hidden;
   padding: 14px;
