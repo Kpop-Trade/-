@@ -31,10 +31,10 @@
   <script type="application/ld+json">
     {"@context":"https://schema.org","@type":"WebSite","name":"MyBias","url":"https://mybias.jp/"}
   </script>
-  <meta name="color-scheme" content="light">
-  <meta name="theme-color" id="theme-color-meta" content="#FCD5E2">
-  <meta name="theme-color" content="#FCD5E2" media="(prefers-color-scheme: light)">
-  <meta name="theme-color" content="#FCD5E2" media="(prefers-color-scheme: dark)">
+  <meta name="color-scheme" content="dark">
+  <meta name="theme-color" id="theme-color-meta" content="#09090B">
+  <meta name="theme-color" content="#09090B" media="(prefers-color-scheme: light)">
+  <meta name="theme-color" content="#09090B" media="(prefers-color-scheme: dark)">
   <meta name="apple-mobile-web-app-capable" content="yes">
   <!-- black-translucent: content paints under the status bar (needed for iOS PWA tint) -->
   <meta name="apple-mobile-web-app-status-bar-style" content="black-translucent">
@@ -2034,6 +2034,10 @@ html.kp-ptr-pulling body {
   </div>
   <header class="kp-market-header lg-header" style="position:fixed;top:0;left:0;right:0;z-index:1000">
     <div class="kp-market-header-inner">
+      <div id="header-market-title" aria-label="マーケット">
+        <img src="icon-512.png?v=3" alt="" aria-hidden="true">
+        <strong>マーケット</strong>
+      </div>
       <div id="header-searchbar">
         <button type="button" id="home-search-back" onclick="window.closeHomeSearch()" aria-label="検索を閉じる">←</button>
         <svg class="header-search-icon" width="16" height="16" viewBox="0 0 24 24" fill="none" aria-hidden="true">
@@ -2062,6 +2066,12 @@ html.kp-ptr-pulling body {
             <path d="M9.6 18.3 A2.4 2.4 0 0 0 14.4 18.3" style="fill: none !important;" />
           </svg>
           <span id="notif-badge" class="hidden absolute bg-red-500 text-white text-[8px] font-bold rounded-full w-4 h-4 min-w-0 flex items-center justify-center p-0 border border-white">0</span>
+        </button>
+        <button id="header-market-trades" type="button" onclick="openTradesModal('active')" aria-label="取引・メッセージ" title="取引・メッセージ">
+          <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
+            <path d="M20 11.5a7.5 7.5 0 0 1-7.5 7.5H7l-4 2v-5.5A7.5 7.5 0 1 1 20 11.5Z"/>
+            <path d="M8 11h8M8 14.5h5"/>
+          </svg>
         </button>
         <button type="button" class="header-icon-button" onclick="openTodoModal()" aria-label="やることリスト">
           <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.75" stroke-linecap="round" stroke-linejoin="round" style="width: 23px; height: 23px; fill: none !important; display: block;">
@@ -2155,52 +2165,7 @@ html.kp-ptr-pulling body {
     </div>
   </div>
 
-  <button id="home-present-banner" type="button" onclick="openPresentCampaignPopup(false)" class="hidden mx-3 mt-2 mb-2 h-10 w-[calc(100%_-_24px)] items-center rounded-[10px] border border-amber-300 bg-amber-50 px-3 text-left shadow-sm">
-    <span class="min-w-0 flex-1 truncate text-xs font-black text-amber-900">🎁 トレカプレゼント企画 開催中！（100pt＝1口）＞</span>
-  </button>
-
   <main id="main-content" class="max-w-5xl mx-auto px-4 pb-6 space-y-6">
-    <section id="home-event-campaign" aria-label="キャンペーン">
-      <nav class="home-feed-tabs" role="tablist" aria-label="ホームの投稿カテゴリ" data-i18n-aria="home.feedTabs">
-        <button type="button" class="home-feed-tab" data-home-feed-tab="recommended" role="tab" aria-selected="true" onclick="window.setHomeFeedTab('recommended')" data-i18n="home.recommended">おすすめ</button>
-        <button type="button" class="home-feed-tab" data-home-feed-tab="likes" role="tab" aria-selected="false" onclick="window.setHomeFeedTab('likes')" data-i18n="home.likes">いいね！</button>
-        <button type="button" class="home-feed-tab" data-home-feed-tab="saved" role="tab" aria-selected="false" onclick="window.setHomeFeedTab('saved')" data-i18n="home.saved">保存検索</button>
-        <button type="button" class="home-feed-tab" data-home-feed-tab="following" role="tab" aria-selected="false" onclick="window.setHomeFeedTab('following')" data-i18n="home.following">フォロー中</button>
-      </nav>
-      <div class="flex items-center justify-between gap-2">
-        <div>
-          <p class="text-[10px] font-bold tracking-wider text-[#DE587C]/opacity-90">MYBIAS CAMPAIGN</p>
-          <h2 class="text-sm font-black leading-tight text-[#5c2140]">毎日のおトクをチェック！</h2>
-        </div>
-        <span class="rounded-full bg-white/90 px-2.5 py-1 text-[9px] font-black text-[#DE587C] shadow-sm">開催中</span>
-      </div>
-      <div class="grid grid-cols-4 gap-1" role="group" aria-label="キャンペーンメニュー">
-        <button type="button" onclick="window.openDailyLottery && window.openDailyLottery()" class="home-campaign-shortcut">
-          <span class="home-campaign-shortcut-icon" aria-hidden="true">🎯</span>
-          <span>毎日くじ</span>
-        </button>
-        <button type="button" onclick="window.openListingCampaign && window.openListingCampaign()" class="home-campaign-shortcut">
-          <span class="home-campaign-shortcut-icon" aria-hidden="true">📦</span>
-          <span>出品で20pt</span>
-        </button>
-        <button type="button" onclick="window.openPointsModal && window.openPointsModal()" class="home-campaign-shortcut">
-          <span class="home-campaign-shortcut-icon" aria-hidden="true">🤝</span>
-          <span>取引ボーナス</span>
-        </button>
-        <button type="button" onclick="window.openAutoGoModal && window.openAutoGoModal()" class="home-campaign-shortcut">
-          <span class="home-campaign-shortcut-icon" aria-hidden="true">⚡</span>
-          <span>Auto-GO</span>
-        </button>
-      </div>
-      <div class="home-campaign-ticker" role="status" aria-label="キャンペーン情報">
-        <div class="home-campaign-ticker-track">
-          <div><span aria-hidden="true">📢</span><span>毎日くじで最大100ptが当たるチャンス</span></div>
-          <div><span aria-hidden="true">🎁</span><span>販売・交換の募集投稿で1件20pt（1日3件まで）</span></div>
-          <div><span aria-hidden="true">✨</span><span>取引完了ポイントやAuto-GOの募集もチェック</span></div>
-          <div><span aria-hidden="true">📣</span><span id="home-campaign-announcement">最新のお知らせをお届けします</span></div>
-        </div>
-      </div>
-    </section>
     <section id="intro-section" class="space-y-3">
       <div id="first-visit-welcome" class="hidden relative rounded-2xl border border-purple-100 bg-white/90 px-3 py-2.5 pr-10 shadow-sm">
         <button type="button" onclick="dismissFirstVisitWelcome()" aria-label="閉じる" class="absolute top-2 right-2 w-7 h-7 rounded-full bg-gray-100 text-gray-500 font-bold leading-none">×</button>
@@ -2371,10 +2336,6 @@ html.kp-ptr-pulling body {
           <button type="button" onclick="toggleHomeFeedWatch(this)" aria-label="最新の募集をウォッチ" aria-pressed="false" class="h-8 w-8 rounded-full bg-gray-100 text-lg text-gray-500">♡</button>
           <button type="button" onclick="openFilterModal()" aria-label="一覧メニュー" class="h-8 w-8 rounded-full bg-gray-100 text-lg leading-none text-gray-500">⋮</button>
         </div>
-      </div>
-      <div id="home-itunes-albums-wrap" class="px-2 mb-2">
-        <div class="text-[11px] font-bold text-gray-500 px-1 mb-1">アルバムで絞り込み</div>
-        <div id="home-itunes-albums" class="itunes-album-host hidden" aria-live="polite"></div>
       </div>
       <div id="home-filter-bar" class="hidden liquid-glass rounded-2xl px-3 py-2.5 flex items-center justify-between gap-2" style="display:none">
         <label class="flex items-center gap-2 cursor-pointer select-none">
@@ -18514,23 +18475,24 @@ function getAiCardVectors() {
     if (style.display === "none" || style.visibility === "hidden" || Number(style.opacity || "1") === 0) return false;
     return el.getClientRects().length > 0;
   }
-  const STATUS_BAR_PINK = "#FCD5E2";
+  const STATUS_BAR_COLOR = "#09090B";
   function syncThemeByActiveTab(tabName = window.currentPageTab) {
     const activeTab = tabName || "home";
     const isMyPage = activeTab === "mypage";
     const isBinderScreen = ["binder", "collection", "mycards"].includes(activeTab);
-    const useBlackTheme = isMyPage || isBinderScreen;
+    const useBlackTheme = true;
     document.documentElement.classList.toggle("my-page-tab-active", isMyPage);
     document.body.classList.toggle("my-page-tab-active", isMyPage);
     document.documentElement.classList.toggle("binder-screen-active", isBinderScreen);
     document.body.classList.toggle("binder-screen-active", isBinderScreen);
-    if (useBlackTheme) document.body.style.backgroundColor = "#000000";
-    else document.body.style.removeProperty("background-color");
+    document.documentElement.style.backgroundColor = STATUS_BAR_COLOR;
+    document.documentElement.style.setProperty("--banner-top-color", STATUS_BAR_COLOR);
+    document.body.style.setProperty("background-color", STATUS_BAR_COLOR, "important");
     return { isMyPage, isBinderScreen, useBlackTheme };
   }
   window.syncThemeByActiveTab = syncThemeByActiveTab;
   function applyPwaThemeColor(colorHex) {
-    const tint = colorHex || STATUS_BAR_PINK;
+    const tint = STATUS_BAR_COLOR;
     document.querySelectorAll('meta[name="theme-color"]').forEach((node) => node.remove());
     const medias = [null, "(prefers-color-scheme: light)", "(prefers-color-scheme: dark)"];
     medias.forEach((media) => {
@@ -18557,49 +18519,25 @@ function getAiCardVectors() {
     }
   }
   function updateTopStatusBarColor(force) {
-    const { useBlackTheme } = syncThemeByActiveTab();
-    const scrollTop = Math.max(0, window.scrollY || document.documentElement.scrollTop || 0);
-    const topColorValue = getComputedStyle(document.documentElement).getPropertyValue("--banner-top-color").trim() || STATUS_BAR_PINK;
-    observedBannerTopColor = topColorValue;
-    const searchPanel = document.getElementById("home-search-panel");
-    const visibleBackdrop = Array.from(document.querySelectorAll(".modal-backdrop")).some(isReallyOpen);
-    const hasOpenOverlay = visibleBackdrop || isReallyOpen(document.getElementById("notifications-modal")) ||
-      isReallyOpen(document.getElementById("search-page")) ||
-      isReallyOpen(document.getElementById("todo-modal")) || isReallyOpen(document.getElementById("post-modal")) ||
-      isReallyOpen(document.getElementById("post-type-sheet")) || isReallyOpen(document.getElementById("detail-modal")) ||
-      isReallyOpen(document.getElementById("filter-modal")) || isReallyOpen(document.getElementById("autogo-modal")) ||
-      header.classList.contains("is-searching") ||
-      searchPanel?.getAttribute("aria-hidden") === "false";
-    const isHome = document.body.classList.contains("home-tab");
-    const heroBottom = campaign ? campaign.getBoundingClientRect().bottom + scrollTop : 0;
-    const MAX_SCROLL = Math.max(0, heroBottom - header.offsetHeight);
-    const isHomeTransition = isHome && !hasOpenOverlay;
-    // On home, keep brand pink until the hero actually scrolls away.
-    const progress = !isHomeTransition
-      ? 1
-      : (MAX_SCROLL > 0 ? Math.min(1, Math.max(0, scrollTop / MAX_SCROLL)) : 0);
-    const colorHex = mixHex(BRAND_TOP, { r: 255, g: 255, b: 255 }, progress);
-    // Keep brand chrome on regular tabs; profile and binder surfaces use black.
-    const statusColor = useBlackTheme ? "#000000" : STATUS_BAR_PINK;
+    observedBannerTopColor = STATUS_BAR_COLOR;
+    syncThemeByActiveTab();
+    const colorHex = STATUS_BAR_COLOR;
+    const statusColor = STATUS_BAR_COLOR;
     if (!force && colorHex === lastColorHex) {
       applyPwaThemeColor(statusColor);
       return;
     }
-    const backgroundColor = colorHex;
-    const iconColor = isHomeTransition && progress < 0.55 ? BRAND_ROSE : "#222222";
-    const tabInk = isHomeTransition && progress < 0.55 ? "#5c2140" : "#222222";
-    const searchColor = isHomeTransition && progress < 0.55 ? "#FFFFFF" : "#F2F4F7";
-    header.style.setProperty("--home-header-background", backgroundColor);
-    header.style.setProperty("--home-header-border", progress === 0 && isHomeTransition ? "none" : "1px solid rgba(222, 88, 124, 0.10)");
-    header.style.setProperty("--home-header-shadow", progress === 0 && isHomeTransition ? "none" : "0 1px 2px rgba(222, 88, 124, 0.08)");
-    header.style.setProperty("--home-header-search-background", searchColor);
-    header.style.setProperty("--home-header-icon-color", iconColor);
-    header.style.setProperty("--home-header-ink", iconColor);
-    header.style.setProperty("background-color", backgroundColor, "important");
-    document.body.style.setProperty("--home-feed-tab-color", tabInk);
-    document.body.style.setProperty("--home-feed-tab-active-background", isHomeTransition && progress < 0.55 ? "rgba(255, 255, 255, 0.94)" : "#FFFFFF");
-    document.body.style.setProperty("--home-feed-tab-active-color", isHomeTransition && progress < 0.55 ? BRAND_ROSE : "#222222");
-    document.body.style.setProperty("--home-feed-tab-shadow", isHomeTransition && progress < 0.1 ? "none" : "0 2px 6px rgba(222, 88, 124, 0.14)");
+    header.style.setProperty("--home-header-background", colorHex);
+    header.style.setProperty("--home-header-border", "1px solid #262830");
+    header.style.setProperty("--home-header-shadow", "none");
+    header.style.setProperty("--home-header-search-background", "#202228");
+    header.style.setProperty("--home-header-icon-color", "#F4F4F6");
+    header.style.setProperty("--home-header-ink", "#F4F4F6");
+    header.style.setProperty("background-color", colorHex, "important");
+    document.body.style.setProperty("--home-feed-tab-color", "#9CA3AF");
+    document.body.style.setProperty("--home-feed-tab-active-background", "#16171B");
+    document.body.style.setProperty("--home-feed-tab-active-color", "#F4F4F6");
+    document.body.style.setProperty("--home-feed-tab-shadow", "none");
     applyPwaThemeColor(statusColor);
     lastColorHex = colorHex;
   }

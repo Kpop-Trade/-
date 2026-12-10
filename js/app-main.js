@@ -9858,7 +9858,7 @@ window.login = function() { if (typeof window.loginWithGoogle === "function") re
       const g = group || selectedKpopGroup || window.getActiveKpopGroupFilter?.() || "すべて";
       const wrap = document.getElementById("home-itunes-albums-wrap");
       if (wrap) wrap.classList.toggle("hidden", !g || g === "すべて");
-      if (!window.mountAlbumJacketRail) return;
+      if (!wrap || !document.getElementById("home-itunes-albums") || !window.mountAlbumJacketRail) return;
       window.mountAlbumJacketRail("home-itunes-albums", {
         context: "home-feed",
         group: g,
@@ -26916,16 +26916,24 @@ window.buildAndDownloadCardPackZip = async function() {
           details.referencePrice ?? details.estimatedPrice ?? details.marketPrice
           ?? card.referencePrice ?? card.estimatedPrice ?? card.marketPrice ?? card.price ?? 0
         ) || 0);
-        let photo = details.personalPhoto || details.photoUrl || details.imageUrl
-          || card.imageUrl || card.photoUrl || card.image || "";
-        if (!photo && typeof resolvePhotocardImageUrl === "function") photo = resolvePhotocardImageUrl(cardId);
+        const photo = [
+          details.image, details.photo, details.cleanPhoto, details.imageUrl, details.cardImage, details.thumbnail,
+          details.personalPhoto, details.photoUrl,
+          card.image, card.photo, card.cleanPhoto, card.imageUrl, card.cardImage, card.thumbnail, card.photoUrl
+        ].find(value => typeof value === "string" && value.trim())
+          || (typeof resolvePhotocardImageUrl === "function" ? resolvePhotocardImageUrl(cardId) : "");
+        const member = details.member || details.memberName || card.member || card.memberName || card.name || "";
+        const album = details.albumName || details.album || card.albumName || card.album || found?.album?.name || "";
         return [{
           id: String(cardId),
           name: String(details.name || card.name || card.title || "トレカ"),
           group,
-          member: String(details.member || card.member || ""),
-          album: String(details.albumName || card.albumName || found?.album?.name || ""),
+          member: String(member),
+          memberName: String(member),
+          album: String(album),
+          albumName: String(album),
           photo: coercePhotocardUrl(photo || ""),
+          image: coercePhotocardUrl(photo || ""),
           quantity,
           value: unitValue * quantity,
           unitValue
@@ -26980,13 +26988,18 @@ window.buildAndDownloadCardPackZip = async function() {
         ).join("")}</div>`;
       }
 
-      grid.innerHTML = entries.length ? entries.map((item) => `
+      grid.innerHTML = entries.length ? entries.map((item) => {
+        const image = item.image || item.photo || item.cleanPhoto || item.imageUrl || item.cardImage || item.thumbnail || "";
+        const memberName = item.member || item.memberName || item.name || "メンバー未設定";
+        const albumName = item.albumName || item.album || item.name;
+        return `
         <article class="collection-item">
-          ${item.photo ? `<img src="${escape(item.photo)}" alt="" loading="lazy">` : '<div class="collection-item-placeholder">✦</div>'}
-          <div class="collection-item-meta"><span>${escape(item.group)}</span><span>${escape(item.member || "メンバー未設定")}</span></div>
-          <h3>${escape(item.album || item.name)}</h3>
+          ${image ? `<img src="${escape(image)}" alt="" loading="lazy">` : '<div class="collection-item-placeholder">✦</div>'}
+          <div class="collection-item-meta"><span>${escape(item.group)}</span><span>${escape(memberName)}</span></div>
+          <h3>${escape(albumName)}</h3>
           <p>${currency(item.unitValue)} <small>× ${item.quantity}</small></p>
-        </article>`).join("") : '<p class="collection-empty">まだデータがありません。Myトレカで所持カードを登録しましょう。</p>';
+        </article>`;
+      }).join("") : '<p class="collection-empty">まだデータがありません。Myトレカで所持カードを登録しましょう。</p>';
     };
     window.getMyCardsForDigitalBinder = function(kind) {
       return Object.entries(userData.myCards || {}).flatMap(([cardId]) => {

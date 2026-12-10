@@ -3605,6 +3605,180 @@ body.home-tab > footer {
   .mycards-group-member-copy small { font-size: 8px; }
 }
 
+html,
+body,
+#app,
+main,
+.page,
+.screen,
+.view,
+header,
+.top-bar {
+  color: #f4f4f6 !important;
+  background-color: #09090b !important;
+  background-image: none !important;
+}
+
+html,
+body {
+  min-height: 100%;
+}
+
+body,
+body.bg-illit-bg,
+body.home-tab,
+#main-content,
+body.home-tab #main-content,
+body.home-tab #post-list-section,
+body.home-tab #posts-container.home-feed-empty,
+body.home-tab > footer,
+#pwa-status-bar-bg {
+  background-color: #09090b !important;
+  background-image: none !important;
+}
+
+#bg-blobs,
+body.home-tab #intro-section,
+body.home-tab #gllit-hub,
+body.home-tab #autogo-home-wrap,
+body.home-tab #home-itunes-albums-wrap,
+body.home-tab #home-filter-bar {
+  display: none !important;
+}
+
+body.home-tab #main-content {
+  padding-top: calc(60px + env(safe-area-inset-top, 0px)) !important;
+}
+
+body.home-tab #main-content > * {
+  margin-top: 0 !important;
+}
+
+body.home-tab #post-list-section {
+  margin: 0 !important;
+  padding: 0 !important;
+}
+
+body.home-tab .kp-market-header {
+  height: calc(60px + env(safe-area-inset-top, 0px)) !important;
+  min-height: calc(60px + env(safe-area-inset-top, 0px)) !important;
+  max-height: calc(60px + env(safe-area-inset-top, 0px)) !important;
+  padding-top: env(safe-area-inset-top, 0px) !important;
+  border: 0 !important;
+  border-bottom: 1px solid #262830 !important;
+  background: #09090b !important;
+  box-shadow: none !important;
+}
+
+body.home-tab .kp-market-header-inner {
+  height: 60px !important;
+  align-items: center !important;
+  gap: 12px;
+  padding: 0 16px !important;
+}
+
+#header-market-title {
+  display: none;
+  align-items: center;
+  gap: 9px;
+  min-width: 0;
+  color: #f4f4f6;
+}
+
+body.home-tab #header-market-title {
+  display: flex;
+  flex: 1 1 auto;
+}
+
+#header-market-title img {
+  display: block;
+  width: 28px;
+  height: 28px;
+  border: 1px solid #262830;
+  border-radius: 8px;
+  object-fit: cover;
+}
+
+#header-market-title strong {
+  color: #f4f4f6;
+  font-size: 16px;
+  font-weight: 800;
+}
+
+body.home-tab #header-searchbar {
+  display: none !important;
+}
+
+body.home-tab #user-profile {
+  flex: 0 0 auto;
+  gap: 12px !important;
+  margin-left: auto;
+}
+
+body.home-tab #user-profile .header-icon-button,
+body.home-tab #user-profile .header-profile-button {
+  display: none !important;
+}
+
+#header-market-trades {
+  display: none;
+  width: 40px;
+  height: 40px;
+  align-items: center;
+  justify-content: center;
+  border: 0;
+  border-radius: 50%;
+  color: #f4f4f6;
+  background: transparent;
+}
+
+#header-market-trades svg {
+  width: 22px;
+  height: 22px;
+}
+
+body.home-tab #header-market-trades {
+  display: inline-flex;
+}
+
+body.home-tab #notif-btn {
+  width: 40px !important;
+  height: 40px !important;
+  color: #f4f4f6 !important;
+}
+
+body.home-tab #notif-btn svg [stroke],
+body.home-tab #header-market-trades svg [stroke] {
+  stroke: #f4f4f6 !important;
+}
+
+body.home-tab #notif-btn .notif-ring {
+  border-color: #f4f4f6 !important;
+}
+
+body.home-tab #notif-badge {
+  border-color: #09090b !important;
+}
+
+#sell-fab,
+#sell-fab.market-create-fab {
+  position: fixed !important;
+  right: 16px !important;
+  left: auto !important;
+  bottom: 86px !important;
+  transform: none !important;
+  width: 56px !important;
+  height: 56px !important;
+  max-width: none !important;
+  margin: 0 !important;
+  border-radius: 9999px !important;
+  background: #22c55e !important;
+  color: #ffffff !important;
+  font-size: 28px !important;
+  box-shadow: 0 6px 20px rgba(34, 197, 94, .45) !important;
+  z-index: 950 !important;
+}
+
 :root {
   color-scheme: dark;
   --app-bg: #09090b;
