@@ -5001,3 +5001,141 @@ textarea::placeholder {
   background: #ec4899 !important;
   color: #fff !important;
 }
+
+#mycards-stage-cards .binder-progress-card,
+#mycards-share-panel .binder-progress-card {
+  border: 1px solid #262830 !important;
+  border-radius: 14px !important;
+  background: #16171b !important;
+  color: #f4f4f6 !important;
+}
+
+#mycards-stage-cards .binder-progress-title,
+#mycards-share-panel .binder-progress-title {
+  color: #f4f4f6 !important;
+}
+
+#mycards-stage-cards .binder-progress-meta,
+#mycards-share-panel .binder-progress-meta {
+  color: #9ca3af !important;
+}
+
+#mycards-stage-cards .binder-bar,
+#mycards-share-panel .binder-bar {
+  background: #262830 !important;
+}
+
+#mycards-stage-cards .binder-bar > span,
+#mycards-share-panel .binder-bar > span {
+  background: #ec4899 !important;
+}
+
+#mycards-stage-cards .binder-complete-badge,
+#mycards-share-panel .binder-complete-badge {
+  color: #f4f4f6 !important;
+}
+
+#mycards-stage-cards .binder-progress-top > span,
+#mycards-share-panel .binder-progress-top > span {
+  color: #ec4899 !important;
+}
+
+#mycards-stage-cards .binder-switch {
+  border: 1px solid #2e323d !important;
+  background: #202228 !important;
+  color: #f4f4f6 !important;
+}
+
+#mycards-stage-cards .binder-switch.is-on {
+  border-color: #ec4899 !important;
+  background: #ec4899 !important;
+  color: #fff !important;
+}
+
+#mycards-stage-cards .binder-ranking-disclosure {
+  display: grid;
+  gap: 8px;
+}
+
+#mycards-stage-cards .binder-ranking-disclosure > summary {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  min-height: 38px;
+  padding: 8px 12px;
+  border: 1px solid #262830 !important;
+  border-radius: 12px;
+  background: #16171b !important;
+  color: #f4f4f6 !important;
+  cursor: pointer;
+  font-size: 12px;
+  font-weight: 700;
+  list-style: none;
+}
+
+#mycards-stage-cards .binder-ranking-disclosure > summary::-webkit-details-marker {
+  display: none;
+}
+
+#mycards-stage-cards .binder-ranking-chevron {
+  color: #9ca3af !important;
+  transition: transform 160ms ease;
+}
+
+#mycards-stage-cards .binder-ranking-disclosure[open] .binder-ranking-chevron {
+  transform: rotate(180deg);
+}
+
+#mycards-stage-cards .mycards-ranking-card,
+#mycards-share-panel .mycards-ranking-card {
+  border: 1px solid #262830 !important;
+  border-radius: 14px !important;
+  background: #16171b !important;
+  color: #f4f4f6 !important;
+}
+
+#mycards-stage-cards .mycards-ranking-card h3,
+#mycards-share-panel .mycards-ranking-card h3 {
+  color: #f4f4f6 !important;
+}
+
+#mycards-stage-cards .mycards-ranking-card p,
+#mycards-share-panel .mycards-ranking-card p,
+#mycards-stage-cards .mycards-ranking-list,
+#mycards-share-panel .mycards-ranking-list {
+  color: #9ca3af !important;
+}
+
+#mycards-stage-cards .mycards-ranking-list li,
+#mycards-share-panel .mycards-ranking-list li {
+  border-color: #262830 !important;
+  background: #202228 !important;
+  color: #f4f4f6 !important;
+}
+
+#mycards-stage-cards .mycards-ranking-list li.bg-pink-50,
+#mycards-share-panel .mycards-ranking-list li.bg-pink-50 {
+  border-color: #9d174d !important;
+  background: #30202a !important;
+}
+
+#mycards-stage-cards .mycards-ranking-list li button,
+#mycards-stage-cards .mycards-ranking-list li button span,
+#mycards-share-panel .mycards-ranking-list li button,
+#mycards-share-panel .mycards-ranking-list li button span {
+  color: #f4f4f6 !important;
+}
+
+#mycards-stage-cards .mycards-ranking-card [data-owned-ranking-tabs] button,
+#mycards-share-panel .mycards-ranking-card [data-owned-ranking-tabs] button {
+  border: 1px solid #2e323d !important;
+  background: #202228 !important;
+  color: #f4f4f6 !important;
+}
+
+#mycards-stage-cards .mycards-ranking-card [data-owned-ranking-tabs] button[aria-selected="true"],
+#mycards-share-panel .mycards-ranking-card [data-owned-ranking-tabs] button[aria-selected="true"] {
+  border-color: #ec4899 !important;
+  background: #ec4899 !important;
+  color: #fff !important;
+}
