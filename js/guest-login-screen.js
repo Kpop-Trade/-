@@ -329,6 +329,18 @@ function bindProviderButtons(root) {
 
 function startProviderLogin(provider) {
   document.body.classList.add("guest-login-auth-flow");
+  // 連打防止: 実行中ロック／60秒3回クールダウン（実API呼び出し前にブロック）
+  if (typeof window.MyBiasAuthProvider?.isAuthInProgress === "boolean" && window.MyBiasAuthProvider.isAuthInProgress) {
+    window.showToast?.("認証処理中です。完了までお待ちください", "info");
+    return;
+  }
+  if (typeof window.checkAuthRateLimit === "function") {
+    const limit = window.checkAuthRateLimit();
+    if (limit && !limit.ok) {
+      window.showToast?.(`アクセスが集中しています。${limit.waitSec}秒後に再度お試しください`, "error");
+      return;
+    }
+  }
   if (typeof window.startAuthProviderLogin === "function") {
     window.startAuthProviderLogin(provider);
     return;
