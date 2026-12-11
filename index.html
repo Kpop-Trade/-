@@ -60,7 +60,7 @@
   <script src="https://cdnjs.cloudflare.com/ajax/libs/jszip/3.10.1/jszip.min.js?v=20261121"></script>
 
   <script src="./js/tailwind-config.js?v=20261206-brand-palette"></script>
-  <link rel="stylesheet" href="./styles.css?v=20261211-mypage-auth-layout-v1">
+  <link rel="stylesheet" href="./styles.css?v=20261211-binder-header-pills-v1">
   <link rel="stylesheet" href="./liquid-glass.css?v=20261206-brand-palette">
   <link rel="stylesheet" href="./mycards-binder.css?v=20261208-owned-card-camera-v1">
   <link rel="stylesheet" href="./card-3d-view.css?v=20261208-card-3d-immersive-v1">
@@ -2455,8 +2455,8 @@ html.kp-ptr-pulling body {
       <header class="mycards-page-header">
         <button type="button" id="mycards-back-btn" class="mycards-back" onclick="window.closeMyCardsModal()" aria-label="戻る">←</button>
         <h2 id="mycards-heading" data-i18n="binder.cardsHeading">トレカ一覧</h2>
-        <button type="button" class="mycards-header-action" onclick="window.openMyCardsRankings()">🏆 ランキング</button>
-        <button type="button" onclick="generateTradeWantShareImage()" class="mycards-header-action" data-i18n="binder.shareImage">譲・求画像</button>
+        <button type="button" id="mycards-ranking-btn" class="mycards-header-action" onclick="window.openMyCardsRankings()">🏆 ランキング</button>
+        <button type="button" id="mycards-share-image-btn" onclick="generateTradeWantShareImage()" class="mycards-header-action" data-i18n="binder.shareImage">譲・求画像</button>
       </header>
       <div class="mycards-page-body space-y-3">
       <div class="grid grid-cols-2 gap-1 p-1 bg-[#f2f2f2] rounded-full lg-pill-track lg-segment">
