@@ -1422,6 +1422,25 @@
     .profile-settings-shortcuts button span { color: #71717a; font-size: 18px; }
     #profile-settings-content #mypage-section { width: min(100%, 720px); margin: 0 auto; color: #f4f4f5; }
     #profile-settings-content #mypage-section > div:first-child h2 { display: none; }
+    .profile-settings-profile-slot { width: min(100%, 720px); margin: 0 auto 12px; }
+    #mypage-profile-card {
+      border-color: rgba(255,255,255,.1) !important;
+      background: #16171b !important;
+      color: #f8fafc !important;
+    }
+    #mypage-profile-card #mypage-name { color: #f8fafc !important; }
+    #mypage-profile-card [data-i18n="mypage.publicProfileHint"] { color: #a1a1aa !important; }
+    #mypage-profile-card #mypage-avatar-placeholder {
+      border-color: rgba(255,255,255,.1) !important;
+      background: #27272a !important;
+    }
+    #mypage-rewards-area #points-row {
+      border-color: rgba(255,255,255,.1) !important;
+      background: #16171b !important;
+      color: #f8fafc !important;
+    }
+    #mypage-rewards-area #points-row > span { color: #f8fafc !important; }
+    #mypage-rewards-area #points-row path { stroke: #f8fafc; }
     #user-profile-body { background: #09090b; color: #f4f4f5; }
     .public-profile-shell { width: min(100%, 720px); min-height: 100%; margin: 0 auto; padding: 14px 14px 28px; background: #09090b; }
     .public-profile-hero {
@@ -2771,7 +2790,6 @@ body:has(#group-post-modal:not(.hidden)) #sell-fab {
   color: #F4F4F6 !important;
 }
 #guest-login-screen .gl-card,
-#auth-signin-card,
 #xlogin-help-sheet,
 .signup-method-sheet {
   background: #16171B !important;

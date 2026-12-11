@@ -2624,6 +2624,11 @@ window.triggerHeartPop = function(button) {
       const mypage = document.getElementById("mypage-section");
       if (!modal || !content || !mypage) return;
       if (mypage.parentElement !== content) content.appendChild(mypage);
+      const profileCard = document.getElementById("mypage-profile-card");
+      const profileSlot = document.getElementById("profile-settings-profile-slot");
+      if (profileCard && profileSlot && profileCard.parentElement !== profileSlot) {
+        profileSlot.appendChild(profileCard);
+      }
       mypage.classList.remove("hidden");
       mypage.setAttribute("aria-hidden", "false");
       modal.classList.remove("hidden");
@@ -2645,6 +2650,11 @@ window.triggerHeartPop = function(button) {
       }
       document.getElementById("profile-settings-button")?.setAttribute("aria-expanded", "false");
       document.body.classList.remove("profile-settings-open");
+      const profileCard = document.getElementById("mypage-profile-card");
+      const accountArea = document.getElementById("mypage-account-area");
+      if (profileCard && accountArea && profileCard.parentElement !== accountArea) {
+        accountArea.insertBefore(profileCard, accountArea.firstChild);
+      }
       if (mypage) {
         mypage.classList.add("hidden");
         mypage.setAttribute("aria-hidden", "true");
