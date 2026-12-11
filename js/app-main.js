@@ -53,7 +53,7 @@ function ensureMyPageLoginButton(user) {
 })();
 
     import { initializeApp, getApps, getApp } from "https://www.gstatic.com/firebasejs/10.8.0/firebase-app.js";
-    import { getAuth, GoogleAuthProvider, signInWithPopup, signInWithRedirect, signInWithCustomToken, getRedirectResult, onAuthStateChanged, signOut, updateProfile } from "https://www.gstatic.com/firebasejs/10.8.0/firebase-auth.js";
+    import { getAuth, GoogleAuthProvider, signInWithPopup, signInWithCustomToken, getRedirectResult, onAuthStateChanged, signOut, updateProfile } from "https://www.gstatic.com/firebasejs/10.8.0/firebase-auth.js";
     import { getFirestore, collection, collectionGroup, addDoc, getDocs, getDoc, getDocFromServer, doc, setDoc, updateDoc, deleteDoc, deleteField, query, where, orderBy, limit, startAfter, onSnapshot, serverTimestamp, increment, runTransaction, writeBatch, getCountFromServer, documentId } from "https://www.gstatic.com/firebasejs/10.8.0/firebase-firestore.js";
     import { getFunctions, httpsCallable } from "https://www.gstatic.com/firebasejs/10.8.0/firebase-functions.js";
     import { getStorage, ref as storageRef, uploadBytes, getDownloadURL } from "https://www.gstatic.com/firebasejs/10.8.0/firebase-storage.js";
@@ -231,8 +231,24 @@ window.__autoGoRefs = {
     const X_OAUTH_VERIFIER_KEY = "mybias_x_oauth_verifier";
     const X_OAUTH_MODE_KEY = "mybias_x_oauth_mode";
     const X_OAUTH_LINK_UID_KEY = "mybias_x_oauth_link_uid";
+    const X_OAUTH_PENDING_KEY = "mybias_x_oauth_pending";
     let xOAuthMessageBound = false;
     let xOAuthInFlight = false;
+    function writeXOauthStorage(key, value) {
+      try { sessionStorage.setItem(key, value); } catch (_) {}
+      try { localStorage.setItem(key, value); } catch (_) {}
+    }
+    function readXOauthStorage(key) {
+      try {
+        const fromSession = sessionStorage.getItem(key);
+        if (fromSession) return fromSession;
+      } catch (_) {}
+      try { return localStorage.getItem(key) || ""; } catch (_) { return ""; }
+    }
+    function removeXOauthStorage(key) {
+      try { sessionStorage.removeItem(key); } catch (_) {}
+      try { localStorage.removeItem(key); } catch (_) {}
+    }
     function rememberAuthProvider(providerKey) {
       if (typeof window.setLastAuthProvider === "function") window.setLastAuthProvider(providerKey);
     }
@@ -265,12 +281,8 @@ window.__autoGoRefs = {
       return { codeVerifier, codeChallenge };
     }
     function clearXOauthSession() {
-      try {
-        sessionStorage.removeItem(X_OAUTH_STATE_KEY);
-        sessionStorage.removeItem(X_OAUTH_VERIFIER_KEY);
-        sessionStorage.removeItem(X_OAUTH_MODE_KEY);
-        sessionStorage.removeItem(X_OAUTH_LINK_UID_KEY);
-      } catch (_) {}
+      [X_OAUTH_STATE_KEY, X_OAUTH_VERIFIER_KEY, X_OAUTH_MODE_KEY, X_OAUTH_LINK_UID_KEY, X_OAUTH_PENDING_KEY]
+        .forEach((key) => removeXOauthStorage(key));
     }
     function applyXUserToLocalProfile(xUser) {
       if (!xUser || !userData) return;
@@ -325,9 +337,9 @@ window.__autoGoRefs = {
         : "Xログインに失敗しました。時間をおいて再度お試しください。";
     }
     async function completeXOauthWithCode({ code, state, mode }) {
-      const savedState = sessionStorage.getItem(X_OAUTH_STATE_KEY) || "";
-      const codeVerifier = sessionStorage.getItem(X_OAUTH_VERIFIER_KEY) || "";
-      const expectedLinkUid = sessionStorage.getItem(X_OAUTH_LINK_UID_KEY) || "";
+      const savedState = readXOauthStorage(X_OAUTH_STATE_KEY);
+      const codeVerifier = readXOauthStorage(X_OAUTH_VERIFIER_KEY);
+      const expectedLinkUid = readXOauthStorage(X_OAUTH_LINK_UID_KEY);
       clearXOauthSession();
       if (!code || !state || !savedState || state !== savedState || !codeVerifier) {
         throw new Error("X OAuth state mismatch");
@@ -358,48 +370,100 @@ window.__autoGoRefs = {
       rememberAuthProvider("twitter");
       if (typeof showToast === "function") showToast("Xでログインしました", "success");
     }
+    async function handleXOauthCallbackPayload(payload, modeHint) {
+      if (xOAuthInFlight) return;
+      xOAuthInFlight = true;
+      const mode = modeHint || (readXOauthStorage(X_OAUTH_MODE_KEY) === "link" ? "link" : "login");
+      try {
+        if (payload?.error) {
+          clearXOauthSession();
+          if (typeof showToast === "function") showToast("X認証がキャンセルされました", "info");
+          return;
+        }
+        await completeXOauthWithCode({
+          code: String(payload?.code || ""),
+          state: String(payload?.state || ""),
+          mode
+        });
+      } catch (error) {
+        console.error("X OAuth callback failed:", error?.code || error);
+        const msg = twitterAuthErrorMessage(error, mode);
+        if (msg && typeof showToast === "function") showToast(msg, "error");
+      } finally {
+        xOAuthInFlight = false;
+      }
+    }
     function ensureXOauthMessageListener() {
       if (xOAuthMessageBound) return;
       xOAuthMessageBound = true;
-      window.addEventListener("message", async (event) => {
+      window.addEventListener("message", (event) => {
         if (event.origin !== window.location.origin) return;
         const payload = event.data;
         if (!payload || payload.type !== "X_OAUTH_CALLBACK") return;
-        if (xOAuthInFlight) return;
-        xOAuthInFlight = true;
-        const mode = sessionStorage.getItem(X_OAUTH_MODE_KEY) === "link" ? "link" : "login";
+        void handleXOauthCallbackPayload(payload);
+      });
+    }
+    async function waitForAuthReadyBriefly(timeoutMs = 8000) {
+      if (typeof auth.authStateReady === "function") {
         try {
-          if (payload.error) {
-            clearXOauthSession();
-            if (typeof showToast === "function") showToast("X認証がキャンセルされました", "info");
-            return;
-          }
-          await completeXOauthWithCode({
-            code: String(payload.code || ""),
-            state: String(payload.state || ""),
-            mode
+          await Promise.race([
+            auth.authStateReady(),
+            new Promise((resolve) => setTimeout(resolve, timeoutMs))
+          ]);
+          return;
+        } catch (_) {}
+      }
+      await new Promise((resolve) => {
+        let settled = false;
+        const finish = () => {
+          if (settled) return;
+          settled = true;
+          resolve();
+        };
+        const timer = setTimeout(finish, timeoutMs);
+        try {
+          const unsub = onAuthStateChanged(auth, () => {
+            clearTimeout(timer);
+            try { unsub(); } catch (_) {}
+            finish();
           });
-        } catch (error) {
-          console.error("X OAuth callback failed:", error?.code || error);
-          const msg = twitterAuthErrorMessage(error, mode);
-          if (msg && typeof showToast === "function") showToast(msg, "error");
-        } finally {
-          xOAuthInFlight = false;
+        } catch (_) {
+          clearTimeout(timer);
+          finish();
         }
       });
     }
-    async function beginXOauthPopup(mode) {
+    async function consumePendingXOauthCallback() {
+      let raw = "";
+      try { raw = sessionStorage.getItem(X_OAUTH_PENDING_KEY) || ""; } catch (_) {}
+      if (!raw) {
+        try { raw = localStorage.getItem(X_OAUTH_PENDING_KEY) || ""; } catch (_) {}
+      }
+      if (!raw) return;
+      removeXOauthStorage(X_OAUTH_PENDING_KEY);
+      let payload = null;
+      try { payload = JSON.parse(raw); } catch (_) { payload = null; }
+      if (!payload || payload.type !== "X_OAUTH_CALLBACK") return;
+      const mode = readXOauthStorage(X_OAUTH_MODE_KEY) === "link" ? "link" : "login";
+      if (mode === "link") await waitForAuthReadyBriefly();
+      await handleXOauthCallbackPayload(payload, mode);
+    }
+    /**
+     * Always navigate to X OAuth 2.0 authorize (PKCE). Never use Firebase Auth
+     * TwitterAuthProvider /__/auth/handler redirects.
+     */
+    async function beginXOauth(mode) {
       ensureXOauthMessageListener();
       const oauthMode = mode === "link" ? "link" : "login";
       const { codeVerifier, codeChallenge } = await createXPkcePair();
       const state = createOAuthRandomState();
-      sessionStorage.setItem(X_OAUTH_STATE_KEY, state);
-      sessionStorage.setItem(X_OAUTH_VERIFIER_KEY, codeVerifier);
-      sessionStorage.setItem(X_OAUTH_MODE_KEY, oauthMode);
+      writeXOauthStorage(X_OAUTH_STATE_KEY, state);
+      writeXOauthStorage(X_OAUTH_VERIFIER_KEY, codeVerifier);
+      writeXOauthStorage(X_OAUTH_MODE_KEY, oauthMode);
       if (oauthMode === "link" && auth.currentUser?.uid) {
-        sessionStorage.setItem(X_OAUTH_LINK_UID_KEY, auth.currentUser.uid);
+        writeXOauthStorage(X_OAUTH_LINK_UID_KEY, auth.currentUser.uid);
       } else {
-        sessionStorage.removeItem(X_OAUTH_LINK_UID_KEY);
+        removeXOauthStorage(X_OAUTH_LINK_UID_KEY);
       }
       const authorizeUrl = "https://x.com/i/oauth2/authorize"
         + "?response_type=code"
@@ -409,12 +473,8 @@ window.__autoGoRefs = {
         + `&state=${encodeURIComponent(state)}`
         + `&code_challenge=${encodeURIComponent(codeChallenge)}`
         + "&code_challenge_method=S256";
-      const popup = window.open(authorizeUrl, "x_oauth", "width=500,height=680");
-      if (!popup) {
-        clearXOauthSession();
-        throw new Error("popup-blocked");
-      }
-      try { popup.focus(); } catch (_) {}
+      // Full-page navigation — avoids firebaseapp.com/__/auth/handler entirely.
+      window.location.assign(authorizeUrl);
     }
 // PWA/モバイル判定
 function isPwaOrMobile() {
@@ -424,7 +484,7 @@ function isPwaOrMobile() {
   const mobile = /iPhone|iPad|iPod|Android/i.test(navigator.userAgent);
   return standalone || mobile;
 }
-// リダイレクト結果の処理（Google 等。X は OAuth 2.0 PKCE ポップアップへ移行済み）
+// Google 等の Firebase redirect 結果（X は PKCE フルページ遷移のためここを通らない）
 getRedirectResult(auth)
   .then(async (result) => {
     if (result && result.user) {
@@ -432,9 +492,15 @@ getRedirectResult(auth)
       let pending = "";
       try { pending = sessionStorage.getItem("mybias_pending_auth_provider") || ""; sessionStorage.removeItem("mybias_pending_auth_provider"); } catch (_) {}
       const providerKey = detectAuthProviderFromResult(result) || "";
-      if (providerKey) rememberAuthProvider(providerKey);
+      // Ignore leftover twitter pending flags from older builds — X no longer uses Firebase redirect.
+      if (providerKey && providerKey !== "twitter" && pending !== "twitter" && pending !== "twitter-link") {
+        rememberAuthProvider(providerKey);
+      } else if (providerKey && providerKey !== "twitter") {
+        rememberAuthProvider(providerKey);
+      }
       setTimeout(() => {
         if (typeof showToast !== "function") return;
+        if (providerKey === "twitter" || pending.startsWith("twitter")) return;
         showToast("ログインしました！", "success");
       }, 600);
     }
@@ -452,6 +518,7 @@ getRedirectResult(auth)
     }
   });
 ensureXOauthMessageListener();
+void consumePendingXOauthCallback();
     const ADMIN_UIDS = ["Ay6VCS8HTgM3RqjDYZ0wKdHrSKz1", "GvVhAmT56GZjsWrl1YRaStB81im1"];
     function isAdmin() { return currentUser && ADMIN_UIDS.includes(currentUser.uid); }
     window.__isAutoGoAdmin = isAdmin;
@@ -8051,11 +8118,9 @@ window.triggerHeartPop = function(button) {
         return;
       }
       try {
-        await beginXOauthPopup("login");
+        await beginXOauth("login");
       } catch (error) {
-        const msg = String(error?.message || "") === "popup-blocked"
-          ? "ポップアップがブロックされました。ブラウザで許可してから再度お試しください。"
-          : twitterAuthErrorMessage(error, "login");
+        const msg = twitterAuthErrorMessage(error, "login");
         if (msg && typeof showToast === "function") showToast(msg, "error");
         else window.openGoogleLoginHelp?.(error);
       }
@@ -8088,11 +8153,9 @@ window.triggerHeartPop = function(button) {
         return;
       }
       try {
-        await beginXOauthPopup("link");
+        await beginXOauth("link");
       } catch (error) {
-        const msg = String(error?.message || "") === "popup-blocked"
-          ? "ポップアップがブロックされました。ブラウザで許可してから再度お試しください。"
-          : twitterAuthErrorMessage(error, "link");
+        const msg = twitterAuthErrorMessage(error, "link");
         if (msg) showToast(msg, "error");
       }
     };

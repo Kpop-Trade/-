@@ -4837,9 +4837,9 @@ html.kp-ptr-pulling body {
   <script src="./js/listing-persist.js?v=20261208-listing-back-3d-v1"></script>
   <script src="./js/ai-support.js?v=20261207-mypage-no-emoji"></script>
   <script src="./js/daily-gacha.js?v=20261210-gacha-modal-front-v1"></script>
-  <script src="./js/auth-last-provider.js?v=20261211-x-oauth2-pkce-v1"></script>
-  <script type="module" src="./js/app-main.js?v=20261211-x-oauth2-followers-v1"></script>
-  <script type="module" src="./js/guest-login-screen.js?v=20261211-x-oauth2-pkce-v1"></script>
+  <script src="./js/auth-last-provider.js?v=20261211-x-oauth2-direct-v2"></script>
+  <script type="module" src="./js/app-main.js?v=20261211-x-oauth2-direct-v2"></script>
+  <script type="module" src="./js/guest-login-screen.js?v=20261211-x-oauth2-direct-v2"></script>
 
   <div id="xlogin-help-modal" class="hidden fixed inset-0 z-[10040] modal-backdrop items-end sm:items-center justify-center p-3" style="padding-top: max(12px, env(safe-area-inset-top)); padding-bottom: max(12px, env(safe-area-inset-bottom));" onclick="if(event.target===this) closeGoogleLoginHelp()">
     <div id="xlogin-help-sheet" class="liquid-glass-heavy w-full max-w-sm rounded-[1.75rem] p-5 shadow-2xl border border-white" role="dialog" aria-modal="true" aria-labelledby="xlogin-help-title">
@@ -4877,7 +4877,7 @@ html.kp-ptr-pulling body {
   </div>
   <script type="module">
     import { initializeApp, getApps, getApp } from "https://www.gstatic.com/firebasejs/10.8.0/firebase-app.js";
-    import { getAuth, GoogleAuthProvider, signInWithPopup, signInWithRedirect, getRedirectResult, onAuthStateChanged, signOut, updateProfile, signInWithCustomToken } from "https://www.gstatic.com/firebasejs/10.8.0/firebase-auth.js";
+    import { getAuth, getRedirectResult, onAuthStateChanged, signOut, updateProfile, signInWithCustomToken } from "https://www.gstatic.com/firebasejs/10.8.0/firebase-auth.js";
     import { getFirestore, collection, collectionGroup, addDoc, getDocs, getDoc, getDocFromServer, doc, setDoc, updateDoc, deleteDoc, deleteField, query, where, orderBy, limit, startAfter, onSnapshot, serverTimestamp, increment, runTransaction, writeBatch } from "https://www.gstatic.com/firebasejs/10.8.0/firebase-firestore.js";
     import { getFunctions, httpsCallable } from "https://www.gstatic.com/firebasejs/10.8.0/firebase-functions.js";
     import { getStorage, ref as storageRef, uploadBytes, getDownloadURL } from "https://www.gstatic.com/firebasejs/10.8.0/firebase-storage.js";
@@ -5019,8 +5019,6 @@ window.__autoGoRefs = Object.assign({
     window.addDoc = addDoc;
     window.serverTimestamp = serverTimestamp;
 
-    const provider = new GoogleAuthProvider();
-    provider.setCustomParameters({ prompt: "select_account" });
     const VAPID_KEY = "BDDp7KKSAF7CUspZG5J6wnkIqJlwgPaabfUnjuAQd8EcIgeiVj8zzazsy_O4Ick_t8w__7NasrngncK102c7wWg";
 // PWA/モバイル判定
 function isPwaOrMobile() {
@@ -5031,7 +5029,7 @@ function isPwaOrMobile() {
   return standalone || mobile;
 }
 
-// リダイレクト結果の処理
+// Google 等の Firebase redirect 結果のみ（X は PKCE で x.com へ直接遷移）
 getRedirectResult(auth)
   .then((result) => {
     if (result && result.user) {
