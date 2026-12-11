@@ -60,7 +60,7 @@
   <script src="https://cdnjs.cloudflare.com/ajax/libs/jszip/3.10.1/jszip.min.js?v=20261121"></script>
 
   <script src="./js/tailwind-config.js?v=20261206-brand-palette"></script>
-  <link rel="stylesheet" href="./styles.css?v=20261211-fix2">
+  <link rel="stylesheet" href="./styles.css?v=20261211-auth-screen-fix3">
   <link rel="stylesheet" href="./liquid-glass.css?v=20261206-brand-palette">
   <link rel="stylesheet" href="./mycards-binder.css?v=20261208-owned-card-camera-v1">
   <link rel="stylesheet" href="./card-3d-view.css?v=20261208-card-3d-immersive-v1">
@@ -2600,7 +2600,7 @@ html.kp-ptr-pulling body {
                                 <button type="button" onclick="if(typeof switchTab==='function') switchTab('market');" class="absolute left-0 w-9 h-9 flex items-center justify-center rounded-full text-white/80 hover:bg-white/10 transition" aria-label="戻る">
                                     <svg class="w-5 h-5" fill="none" stroke="currentColor" stroke-width="2.2" viewBox="0 0 24 24"><path stroke-linecap="round" stroke-linejoin="round" d="M15 19l-7-7 7-7"/></svg>
                                 </button>
-                                <span class="text-base font-bold tracking-wide text-white">MyBias</span>
+                                <span class="text-base font-bold tracking-wide text-[#f8fafc]">MyBias</span>
                             </div>
                             <div class="space-y-4">
                                 <button id="login-btn" type="button" onclick="loginWithGoogle()" class="w-full py-3.5 px-5 rounded-xl bg-white hover:bg-gray-100 active:scale-[0.99] text-[#111113] font-bold text-sm flex items-center justify-center gap-3 shadow-md transition">
@@ -4875,7 +4875,7 @@ html.kp-ptr-pulling body {
   <script src="./js/ai-support.js?v=20261207-mypage-no-emoji"></script>
   <script src="./js/daily-gacha.js?v=20261210-gacha-modal-front-v1"></script>
   <script type="module" src="./js/app-main.js?v=20261211-signup-methods-v1"></script>
-  <script type="module" src="./js/guest-login-screen.js?v=20261211-welcome-line-login-v1"></script>
+  <script type="module" src="./js/guest-login-screen.js?v=20261211-auth-screen-fix2"></script>
 
   <div id="xlogin-help-modal" class="hidden fixed inset-0 z-[10040] modal-backdrop items-end sm:items-center justify-center p-3" style="padding-top: max(12px, env(safe-area-inset-top)); padding-bottom: max(12px, env(safe-area-inset-bottom));" onclick="if(event.target===this) closeGoogleLoginHelp()">
     <div id="xlogin-help-sheet" class="liquid-glass-heavy w-full max-w-sm rounded-[1.75rem] p-5 shadow-2xl border border-white" role="dialog" aria-modal="true" aria-labelledby="xlogin-help-title">

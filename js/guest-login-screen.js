@@ -78,7 +78,7 @@ function ensureStyle() {
     }
     #guest-login-screen .gl-word {
       margin: 0;
-      color: #111111;
+      color: #f8fafc;
       font-size: 32px;
       font-weight: 800;
       letter-spacing: -0.03em;

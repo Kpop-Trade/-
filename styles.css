@@ -5742,6 +5742,7 @@ body.home-tab #market-drafts-fab {
 .auth-screen .logo-title,
 #auth-view h1,
 #login-view h1,
+#guest-login-screen .gl-word,
 .welcome-logo-text,
 [class*="auth"] [class*="brand"],
 [class*="auth"] [class*="logo"] + div,
@@ -5759,14 +5760,13 @@ body.home-tab #market-drafts-fab {
   height: 22px !important;
 }
 
-/* === Ensure Terms / Auth / Help Modals Appear Above Guest Login Screen === */
-#terms-agreement-modal,
-#terms-modal,
-#privacy-modal,
-#xlogin-help-modal,
-#google-login-help-modal,
-.modal-backdrop {
-  z-index: 99999 !important;
+#welcome-line-login-btn {
+  margin-top: 10px !important;
+}
+
+#welcome-line-login-btn svg {
+  width: 22px !important;
+  height: 22px !important;
 }
 
 /* === Ensure Terms / Auth / Help Modals Appear Above Guest Login Screen === */
@@ -5775,6 +5775,18 @@ body.home-tab #market-drafts-fab {
 #privacy-modal,
 #xlogin-help-modal,
 #google-login-help-modal,
+#signup-method-modal,
 .modal-backdrop {
-  z-index: 99999 !important;
+  z-index: 1000002 !important;
+}
+
+/* === Ensure Terms / Auth / Help Modals Appear Above Guest Login Screen === */
+#terms-agreement-modal,
+#terms-modal,
+#privacy-modal,
+#xlogin-help-modal,
+#google-login-help-modal,
+#signup-method-modal,
+.modal-backdrop {
+  z-index: 1000002 !important;
 }
