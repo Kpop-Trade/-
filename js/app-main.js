@@ -53,7 +53,7 @@ function ensureMyPageLoginButton(user) {
 })();
 
     import { initializeApp, getApps, getApp } from "https://www.gstatic.com/firebasejs/10.8.0/firebase-app.js";
-    import { getAuth, GoogleAuthProvider, signInWithPopup, signInWithRedirect, getRedirectResult, onAuthStateChanged, signOut, createUserWithEmailAndPassword, signInWithEmailAndPassword, updateProfile } from "https://www.gstatic.com/firebasejs/10.8.0/firebase-auth.js";
+    import { getAuth, GoogleAuthProvider, signInWithPopup, signInWithRedirect, getRedirectResult, onAuthStateChanged, signOut, updateProfile } from "https://www.gstatic.com/firebasejs/10.8.0/firebase-auth.js";
     import { getFirestore, collection, collectionGroup, addDoc, getDocs, getDoc, getDocFromServer, doc, setDoc, updateDoc, deleteDoc, deleteField, query, where, orderBy, limit, startAfter, onSnapshot, serverTimestamp, increment, runTransaction, writeBatch, getCountFromServer, documentId } from "https://www.gstatic.com/firebasejs/10.8.0/firebase-firestore.js";
     import { getFunctions, httpsCallable } from "https://www.gstatic.com/firebasejs/10.8.0/firebase-functions.js";
     import { getStorage, ref as storageRef, uploadBytes, getDownloadURL } from "https://www.gstatic.com/firebasejs/10.8.0/firebase-storage.js";
@@ -7630,11 +7630,9 @@ window.triggerHeartPop = function(button) {
       const title = document.getElementById("xlogin-help-title");
       const lead = document.getElementById("xlogin-help-lead");
       const status = document.getElementById("xlogin-copy-status");
-      const emailError = document.getElementById("xlogin-email-error");
       setI18nText(title, copy.titleKey);
       setI18nText(lead, copy.leadKey);
       setI18nText(status, "");
-      setI18nText(emailError, "");
       modal.classList.remove("hidden");
     };
 
@@ -7679,34 +7677,12 @@ window.triggerHeartPop = function(button) {
       }
     };
 
-    window.focusEmailAuthForm = function() {
-      const box = document.getElementById("xlogin-email-box");
-      const email = document.getElementById("xlogin-email");
-      if (box && box.scrollIntoView) {
-        box.scrollIntoView({ block: "center", behavior: "smooth" });
-      }
-      if (email) email.focus();
-    };
-
-    function emailAuthErrorKey(error) {
-      const code = error && error.code ? String(error.code) : "";
-      if (code === "auth/email-already-in-use") return "auth.emailAlreadyInUse";
-      if (code === "auth/invalid-email") return "auth.invalidEmail";
-      if (code === "auth/weak-password") return "auth.weakPassword";
-      if (code === "auth/user-not-found") return "auth.userNotFound";
-      if (code === "auth/wrong-password" || code === "auth/invalid-credential") return "auth.wrongCredentials";
-      if (code === "auth/too-many-requests") return "auth.tooManyRequests";
-      if (code === "auth/operation-not-allowed") return "auth.emailAuthUnavailable";
-      if (code === "auth/network-request-failed") return "auth.networkError";
-      return "auth.genericError";
-    }
-
     window.openSignupMethodPicker = function() {
       const modal = document.getElementById("signup-method-modal");
       if (!modal) return;
       modal.classList.remove("hidden");
       modal.setAttribute("aria-hidden", "false");
-      requestAnimationFrame(() => document.getElementById("signup-email")?.focus({ preventScroll: true }));
+      requestAnimationFrame(() => modal.querySelector(".signup-method-google")?.focus({ preventScroll: true }));
     };
     window.closeSignupMethodPicker = function() {
       const modal = document.getElementById("signup-method-modal");
@@ -7722,63 +7698,6 @@ window.triggerHeartPop = function(button) {
       window.closeSignupMethodPicker();
       window.loginWithLine?.("login");
     };
-    if (!window.__signupMethodCaptureBound) {
-      window.__signupMethodCaptureBound = true;
-      document.addEventListener("click", (event) => {
-        const registerButton = event.target instanceof Element
-          ? event.target.closest("#guest-login-register")
-          : null;
-        if (!registerButton) return;
-        event.preventDefault();
-        event.stopImmediatePropagation();
-        window.openSignupMethodPicker();
-      }, true);
-    }
-
-    window.submitEmailAuth = function(mode) {
-      const signupModal = document.getElementById("signup-method-modal");
-      const isSignupPanelOpen = !!signupModal && !signupModal.classList.contains("hidden");
-      const emailInput = document.getElementById(isSignupPanelOpen ? "signup-email" : "xlogin-email");
-      const passwordInput = document.getElementById(isSignupPanelOpen ? "signup-password" : "xlogin-password");
-      const errorBox = document.getElementById(isSignupPanelOpen ? "signup-email-error" : "xlogin-email-error");
-      const email = emailInput ? String(emailInput.value || "").trim() : "";
-      const password = passwordInput ? String(passwordInput.value || "") : "";
-      setI18nText(errorBox, "");
-      if (!email || email.indexOf("@") < 1) {
-        setI18nText(errorBox, "auth.emailRequired");
-        if (emailInput) emailInput.focus();
-        return;
-      }
-      if (!password || password.length < 6) {
-        setI18nText(errorBox, "auth.weakPassword");
-        if (passwordInput) passwordInput.focus();
-        return;
-      }
-      const run = async function() {
-        if (window.__emailAuthBusy) return;
-        window.__emailAuthBusy = true;
-        try {
-          if (mode === "register") {
-            await createUserWithEmailAndPassword(auth, email, password);
-          } else {
-            await signInWithEmailAndPassword(auth, email, password);
-          }
-          if (isSignupPanelOpen) window.closeSignupMethodPicker();
-          window.closeGoogleLoginHelp?.();
-          if (typeof showToast === "function") showToast("ログインしました", "success");
-        } catch (error) {
-          setI18nText(errorBox, emailAuthErrorKey(error));
-        } finally {
-          window.__emailAuthBusy = false;
-        }
-      };
-      if (typeof window.requireTermsAgreement === "function" &&
-          !window.requireTermsAgreement({ resume: function() { run(); } })) {
-        return;
-      }
-      run();
-    };
-
          window.loginWithGoogle = function() { 
       // iPhoneのホーム画面アプリでもSafariでも、小窓（ポップアップ）方式に統一
       // Auto-GO 参加途中なら、今開いているプールを復帰先に覚えておく

@@ -344,6 +344,10 @@ function startGoogleLogin() {
 }
 
 function startRegister() {
+  if (typeof window.openSignupMethodPicker === "function") {
+    window.openSignupMethodPicker();
+    return;
+  }
   startGoogleLogin();
 }
 
