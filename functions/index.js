@@ -2972,46 +2972,10 @@ exports.onTradeUpdated = onDocumentUpdated("trades/{tradeId}", async (event) => 
   await Promise.all(jobs);
 });
 
-function lineAccountKey(lineUserId) {
-  return createHash("sha256").update(lineUserId).digest("hex");
-}
-
-function isDeviceLockBypass(uid, token = {}) {
-  return ADMIN_UIDS.includes(uid)
-    || token.admin === true
-    || token.deviceLockBypass === true;
-}
-
-function validateDeviceId(deviceId) {
-  return typeof deviceId === "string"
-    && deviceId.length >= 8
-    && deviceId.length <= 200
-    && /^[A-Za-z0-9_-]+$/.test(deviceId);
-}
-
-async function claimDeviceLockForUid(uid, deviceId, bypass = false) {
-  const userRef = db.collection("users").doc(uid);
-  return db.runTransaction(async (transaction) => {
-    const userSnapshot = await transaction.get(userRef);
-    if (userSnapshot.exists || bypass) return { allowed: true, existing: userSnapshot.exists };
-    if (!validateDeviceId(deviceId)) {
-      throw new HttpsError("invalid-argument", "端末情報を確認できません。再読み込みして再度お試しください。");
-    }
-
-    const lockRef = db.collection("deviceLocks").doc(deviceId);
-    const lockSnapshot = await transaction.get(lockRef);
-
-    if (lockSnapshot.exists && lockSnapshot.data()?.uid !== uid) {
-      return { allowed: false, existing: false };
-    }
-    if (!lockSnapshot.exists) {
-      transaction.create(lockRef, { uid, createdAt: FV.serverTimestamp() });
-    }
-    return { allowed: true, existing: false };
-  });
-}
-
-async function fetchLineProfile(request) {
+exports.authWithLine = onCall({
+  cors: true,
+  secrets: [LINE_CHANNEL_ID, LINE_CHANNEL_SECRET]
+}, async (request) => {
   const code = typeof request.data?.code === "string" ? request.data.code.trim() : "";
   const redirectUri = typeof request.data?.redirectUri === "string" ? request.data.redirectUri.trim() : "";
   const originHeader = request.rawRequest?.headers?.origin || "";
@@ -3072,11 +3036,7 @@ async function fetchLineProfile(request) {
       headers: { Authorization: `Bearer ${tokenData.access_token}` }
     });
     lineProfile = await profileResponse.json();
-    if (!profileResponse.ok
-      || typeof lineProfile?.userId !== "string"
-      || !lineProfile.userId.trim()
-      || lineProfile.userId.length > 120
-      || /[\/\s]/.test(lineProfile.userId)) {
+    if (!profileResponse.ok || typeof lineProfile?.userId !== "string" || !lineProfile.userId.trim()) {
       console.warn("LINE profile request was rejected:", profileResponse.status);
       throw new Error("profile request failed");
     }
@@ -3085,179 +3045,35 @@ async function fetchLineProfile(request) {
     throw new HttpsError("unauthenticated", "LINEプロフィールを取得できませんでした。");
   }
 
-  return {
-    userId: lineProfile.userId.trim(),
-    displayName: String(lineProfile.displayName || "").trim().slice(0, 80),
-    pictureUrl: /^https:\/\//i.test(String(lineProfile.pictureUrl || ""))
-      ? String(lineProfile.pictureUrl).slice(0, 2000)
-      : ""
-  };
-}
-
-exports.claimDeviceLock = onCall({ cors: true }, async (request) => {
-  if (!request.auth?.uid) throw new HttpsError("unauthenticated", "ログインしてください。");
-  const uid = request.auth.uid;
-  const deviceId = typeof request.data?.deviceId === "string" ? request.data.deviceId : "";
-  const result = await claimDeviceLockForUid(
-    uid,
-    deviceId,
-    isDeviceLockBypass(uid, request.auth.token || {})
-  );
-  return {
-    allowed: result.allowed,
-    message: result.allowed
-      ? ""
-      : "この端末では既に別のアカウントが作成されています。元のアカウントでログインしてください"
-  };
-});
-
-exports.authWithLine = onCall({
-  cors: true,
-  secrets: [LINE_CHANNEL_ID, LINE_CHANNEL_SECRET]
-}, async (request) => {
-  const { userId, displayName, pictureUrl } = await fetchLineProfile(request);
-  const deviceId = typeof request.data?.deviceId === "string" ? request.data.deviceId : "";
-  const candidateUid = `line:${userId}`;
-  let candidateAuthExists = false;
-  try {
-    await admin.auth().getUser(candidateUid);
-    candidateAuthExists = true;
-  } catch (error) {
-    if (error?.code !== "auth/user-not-found") throw error;
-  }
-
-  const lineRef = db.collection("lineAccounts").doc(lineAccountKey(userId));
-  const lineUsersQuery = db.collection("users").where("lineUserId", "==", userId).limit(2);
-  const candidateUserRef = db.collection("users").doc(candidateUid);
-  const lockRef = validateDeviceId(deviceId) ? db.collection("deviceLocks").doc(deviceId) : null;
-  const resolution = await db.runTransaction(async (transaction) => {
-    const [lineSnapshot, lineUsersSnapshot, candidateUserSnapshot] = await Promise.all([
-      transaction.get(lineRef),
-      transaction.get(lineUsersQuery),
-      transaction.get(candidateUserRef)
-    ]);
-    const matchedUids = [...new Set(lineUsersSnapshot.docs.map((snapshot) => snapshot.id))];
-    const mappedUid = lineSnapshot.exists ? String(lineSnapshot.data()?.uid || "") : "";
-    if (matchedUids.length > 1 || (mappedUid && matchedUids.some((uid) => uid !== mappedUid))) {
-      throw new HttpsError("failed-precondition", "LINE連携情報に不整合があります。サポートにお問い合わせください。");
-    }
-
-    const uid = mappedUid || matchedUids[0] || candidateUid;
-    const userRef = uid === candidateUid ? candidateUserRef : db.collection("users").doc(uid);
-    const userSnapshot = uid === candidateUid
-      ? candidateUserSnapshot
-      : await transaction.get(userRef);
-    const storedLineUserId = String(userSnapshot.data()?.lineUserId || "");
-    if (storedLineUserId && storedLineUserId !== userId) {
-      throw new HttpsError("failed-precondition", "このLINEアカウントは既に使用されています");
-    }
-
-    const existingAccount = lineSnapshot.exists
-      || matchedUids.length > 0
-      || candidateUserSnapshot.exists
-      || candidateAuthExists;
-    const newAccount = !existingAccount;
-    let lockSnapshot = null;
-    if (!lockRef && newAccount) {
-      throw new HttpsError("invalid-argument", "端末情報を確認できません。再読み込みして再度お試しください。");
-    }
-    if (lockRef) lockSnapshot = await transaction.get(lockRef);
-    if (newAccount && lockSnapshot?.exists && lockSnapshot.data()?.uid !== uid) {
-      return { allowed: false, uid, newAccount: false };
-    }
-    if (lockRef && !lockSnapshot?.exists) {
-      transaction.create(lockRef, { uid, createdAt: FV.serverTimestamp() });
-    }
-
-    const userPatch = { lineUserId: userId, updatedAt: FV.serverTimestamp() };
-    if (!userSnapshot.exists) {
-      if (validateDeviceId(deviceId)) userPatch.deviceId = deviceId;
-      userPatch.profile = {
-        nickname: displayName || "LINEユーザー",
-        ...(pictureUrl ? {
-          photoURL: pictureUrl,
-          photo: pictureUrl,
-          photoUpdatedAt: FV.serverTimestamp()
-        } : {})
-      };
-    }
-    transaction.set(userRef, userPatch, { merge: true });
-    transaction.set(lineRef, { uid, updatedAt: FV.serverTimestamp() }, { merge: true });
-    return { allowed: true, uid, newAccount };
-  });
-  if (!resolution.allowed) {
-    throw new HttpsError(
-      "failed-precondition",
-      "この端末では既に別のアカウントが作成されています。元のアカウントでログインしてください"
-    );
-  }
+  const userId = lineProfile.userId.trim();
+  const uid = `line:${userId}`;
+  const displayName = String(lineProfile.displayName || "").trim().slice(0, 80);
+  const pictureUrl = /^https:\/\//i.test(String(lineProfile.pictureUrl || ""))
+    ? String(lineProfile.pictureUrl).slice(0, 2000)
+    : "";
 
   try {
     let firebaseUser;
     try {
-      firebaseUser = await admin.auth().getUser(resolution.uid);
+      firebaseUser = await admin.auth().getUser(uid);
     } catch (error) {
-      if (error?.code !== "auth/user-not-found" || resolution.uid !== candidateUid) throw error;
-      try {
-        firebaseUser = await admin.auth().createUser({
-          uid: resolution.uid,
-          ...(displayName ? { displayName } : {}),
-          ...(pictureUrl ? { photoURL: pictureUrl } : {})
-        });
-      } catch (createError) {
-        if (createError?.code !== "auth/uid-already-exists") throw createError;
-        firebaseUser = await admin.auth().getUser(resolution.uid);
-      }
+      if (error?.code !== "auth/user-not-found") throw error;
+      firebaseUser = await admin.auth().createUser({
+        uid,
+        ...(displayName ? { displayName } : {}),
+        ...(pictureUrl ? { photoURL: pictureUrl } : {})
+      });
     }
     const authUpdates = {};
     if (displayName && !firebaseUser.displayName) authUpdates.displayName = displayName;
     if (pictureUrl && !firebaseUser.photoURL) authUpdates.photoURL = pictureUrl;
-    if (Object.keys(authUpdates).length) await admin.auth().updateUser(resolution.uid, authUpdates);
-    const customToken = await admin.auth().createCustomToken(resolution.uid);
-    return { customToken, userId, displayName, pictureUrl, uid: resolution.uid };
+    if (Object.keys(authUpdates).length) await admin.auth().updateUser(uid, authUpdates);
+    const customToken = await admin.auth().createCustomToken(uid);
+    return { customToken, userId, displayName, pictureUrl };
   } catch (error) {
     console.error("LINE Firebase custom token creation failed:", error?.code || error);
-    if (error instanceof HttpsError) throw error;
     throw new HttpsError("internal", "LINEログインを完了できませんでした。");
   }
-});
-
-exports.linkLineAccount = onCall({
-  cors: true,
-  secrets: [LINE_CHANNEL_ID, LINE_CHANNEL_SECRET]
-}, async (request) => {
-  if (!request.auth?.uid) throw new HttpsError("unauthenticated", "ログインしてください。");
-  const { userId } = await fetchLineProfile(request);
-  const uid = request.auth.uid;
-  const userRef = db.collection("users").doc(uid);
-  const lineRef = db.collection("lineAccounts").doc(lineAccountKey(userId));
-  const lineUsersQuery = db.collection("users").where("lineUserId", "==", userId).limit(2);
-
-  await db.runTransaction(async (transaction) => {
-    const [userSnapshot, lineSnapshot, lineUsersSnapshot] = await Promise.all([
-      transaction.get(userRef),
-      transaction.get(lineRef),
-      transaction.get(lineUsersQuery)
-    ]);
-    if (!userSnapshot.exists) {
-      throw new HttpsError("failed-precondition", "ログイン情報を確認できません。再度ログインしてください。");
-    }
-    const mappedUid = lineSnapshot.exists ? String(lineSnapshot.data()?.uid || "") : "";
-    const matchedUids = [...new Set(lineUsersSnapshot.docs.map((snapshot) => snapshot.id))];
-    if ((mappedUid && mappedUid !== uid) || matchedUids.some((matchedUid) => matchedUid !== uid)) {
-      throw new HttpsError("already-exists", "このLINEアカウントは既に使用されています");
-    }
-    if (matchedUids.length > 1) {
-      throw new HttpsError("failed-precondition", "LINE連携情報に不整合があります。サポートにお問い合わせください。");
-    }
-    const currentLineUserId = String(userSnapshot.data()?.lineUserId || "");
-    if (currentLineUserId && currentLineUserId !== userId) {
-      throw new HttpsError("failed-precondition", "このアカウントには別のLINEアカウントが既に連携されています。");
-    }
-    transaction.set(userRef, { lineUserId: userId, updatedAt: FV.serverTimestamp() }, { merge: true });
-    transaction.set(lineRef, { uid, updatedAt: FV.serverTimestamp() }, { merge: true });
-  });
-  return { uid, lineUserId: userId };
 });
 
 exports.getPublicProfileStats = onCall(async (request) => {
