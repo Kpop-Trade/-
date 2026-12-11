@@ -7701,10 +7701,46 @@ window.triggerHeartPop = function(button) {
       return "auth.genericError";
     }
 
+    window.openSignupMethodPicker = function() {
+      const modal = document.getElementById("signup-method-modal");
+      if (!modal) return;
+      modal.classList.remove("hidden");
+      modal.setAttribute("aria-hidden", "false");
+      requestAnimationFrame(() => document.getElementById("signup-email")?.focus({ preventScroll: true }));
+    };
+    window.closeSignupMethodPicker = function() {
+      const modal = document.getElementById("signup-method-modal");
+      if (!modal) return;
+      modal.classList.add("hidden");
+      modal.setAttribute("aria-hidden", "true");
+    };
+    window.startGoogleSignup = function() {
+      window.closeSignupMethodPicker();
+      window.loginWithGoogle?.();
+    };
+    window.startLineSignup = function() {
+      window.closeSignupMethodPicker();
+      window.loginWithLine?.("login");
+    };
+    if (!window.__signupMethodCaptureBound) {
+      window.__signupMethodCaptureBound = true;
+      document.addEventListener("click", (event) => {
+        const registerButton = event.target instanceof Element
+          ? event.target.closest("#guest-login-register")
+          : null;
+        if (!registerButton) return;
+        event.preventDefault();
+        event.stopImmediatePropagation();
+        window.openSignupMethodPicker();
+      }, true);
+    }
+
     window.submitEmailAuth = function(mode) {
-      const emailInput = document.getElementById("xlogin-email");
-      const passwordInput = document.getElementById("xlogin-password");
-      const errorBox = document.getElementById("xlogin-email-error");
+      const signupModal = document.getElementById("signup-method-modal");
+      const isSignupPanelOpen = !!signupModal && !signupModal.classList.contains("hidden");
+      const emailInput = document.getElementById(isSignupPanelOpen ? "signup-email" : "xlogin-email");
+      const passwordInput = document.getElementById(isSignupPanelOpen ? "signup-password" : "xlogin-password");
+      const errorBox = document.getElementById(isSignupPanelOpen ? "signup-email-error" : "xlogin-email-error");
       const email = emailInput ? String(emailInput.value || "").trim() : "";
       const password = passwordInput ? String(passwordInput.value || "") : "";
       setI18nText(errorBox, "");
@@ -7727,7 +7763,8 @@ window.triggerHeartPop = function(button) {
           } else {
             await signInWithEmailAndPassword(auth, email, password);
           }
-          window.closeGoogleLoginHelp();
+          if (isSignupPanelOpen) window.closeSignupMethodPicker();
+          window.closeGoogleLoginHelp?.();
           if (typeof showToast === "function") showToast("ログインしました", "success");
         } catch (error) {
           setI18nText(errorBox, emailAuthErrorKey(error));
