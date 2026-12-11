@@ -5758,3 +5758,13 @@ body.home-tab #market-drafts-fab {
   width: 22px !important;
   height: 22px !important;
 }
+
+/* === Ensure Terms / Auth / Help Modals Appear Above Guest Login Screen === */
+#terms-agreement-modal,
+#terms-modal,
+#privacy-modal,
+#xlogin-help-modal,
+#google-login-help-modal,
+.modal-backdrop {
+  z-index: 99999 !important;
+}
