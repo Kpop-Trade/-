@@ -2630,6 +2630,8 @@ window.triggerHeartPop = function(button) {
       const content = document.getElementById("profile-settings-content");
       const mypage = document.getElementById("mypage-section");
       if (!modal || !content || !mypage) return;
+      document.body.appendChild(modal);
+      modal.style.setProperty("z-index", "100072", "important");
       if (mypage.parentElement !== content) content.appendChild(mypage);
       const profileCard = document.getElementById("mypage-profile-card");
       const profileSlot = document.getElementById("profile-settings-profile-slot");
