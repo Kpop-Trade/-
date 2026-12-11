@@ -1411,8 +1411,8 @@
     .profile-settings-header h2 { margin: 0; color: #fafafa; font-size: 15px; font-weight: 900; text-align: center; }
     .profile-settings-header-spacer { width: 36px; height: 36px; }
     .profile-settings-content { min-height: 0; flex: 1; overflow-y: auto; overscroll-behavior: contain; padding: 14px 14px calc(24px + env(safe-area-inset-bottom)); }
-    body.profile-settings-open .fixed:not(#user-profile-modal),
-    body.profile-settings-open [role="dialog"]:not(#profile-settings-modal):not(#user-profile-modal) {
+    body.profile-settings-open .fixed:not(#user-profile-modal):not(#profile-modal):not(#venue-exchange-modal),
+    body.profile-settings-open [role="dialog"]:not(#profile-settings-modal):not(#user-profile-modal):not(#profile-modal):not(#venue-exchange-modal) {
       z-index: 100090 !important;
     }
     .profile-settings-shortcuts { display: grid; width: min(100%, 720px); gap: 12px; margin: 0 auto 16px; }

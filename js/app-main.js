@@ -6405,7 +6405,12 @@ window.triggerHeartPop = function(button) {
         preview.innerHTML = "👤"; clearBtn.classList.add("hidden");
       }
       renderBlockedBox(); updatePushUI();
-      document.getElementById("profile-modal").classList.remove("hidden");
+      const profileModal = document.getElementById("profile-modal");
+      if (profileModal) {
+        document.body.appendChild(profileModal);
+        profileModal.style.setProperty("z-index", "100120", "important");
+        profileModal.classList.remove("hidden");
+      }
       if (section === "address") {
         const existingZip = normalizeProfileZipDigits(s.zip || "");
         if (existingZip.length === 7 && !(s.address1 || "").trim()) {

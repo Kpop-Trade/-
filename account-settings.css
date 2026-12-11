@@ -16,7 +16,7 @@
 #address-editor-page { z-index: 1200; }
 
 body:has(#account-settings-page:not(.hidden)) #profile-modal {
-  z-index: 1300 !important;
+  z-index: 100120 !important;
 }
 
 .account-page-header {

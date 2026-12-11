@@ -608,7 +608,7 @@
     document.body.appendChild(modal);
     modal.style.setProperty("position", "fixed", "important");
     modal.style.setProperty("inset", "0", "important");
-    modal.style.setProperty("z-index", "99999", "important");
+    modal.style.setProperty("z-index", "100120", "important");
     modal.classList.remove("hidden");
     state.lastSlot = null;
     void renderQr(true);
