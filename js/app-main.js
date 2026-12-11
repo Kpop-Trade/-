@@ -278,10 +278,13 @@ window.__autoGoRefs = {
       const xId = String(xUser.id || "").trim();
       const xName = String(xUser.name || "").trim();
       const xAvatar = String(xUser.profile_image_url || "").trim();
+      const followersRaw = xUser.followersCount ?? xUser.xFollowersCount;
+      const followersCount = Number.isFinite(Number(followersRaw)) ? Math.max(0, Math.floor(Number(followersRaw))) : null;
       userData.xId = xId || userData.xId;
       userData.xUsername = username || userData.xUsername;
       userData.xName = xName || userData.xName;
       userData.xAvatar = xAvatar || userData.xAvatar;
+      if (followersCount != null) userData.xFollowersCount = followersCount;
       if (!userData.profile || typeof userData.profile !== "object") userData.profile = {};
       if (xId) userData.profile.xId = xId;
       if (username) {
@@ -290,6 +293,7 @@ window.__autoGoRefs = {
       }
       if (xName) userData.profile.xName = xName;
       if (xAvatar) userData.profile.xAvatar = xAvatar;
+      if (followersCount != null) userData.profile.xFollowersCount = followersCount;
     }
     function paintXLinkStatusImmediate(xUser) {
       applyXUserToLocalProfile(xUser);
