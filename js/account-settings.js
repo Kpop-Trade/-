@@ -183,6 +183,7 @@
     if (!requireUser()) return;
     show("account-settings-page");
     window.refreshLineLinkStatus?.();
+    window.refreshTwitterLinkStatus?.();
   };
   window.refreshLineLinkStatus = async function () {
     const status = document.getElementById("line-account-link-status");
@@ -199,6 +200,35 @@
       button.disabled = linked;
     } catch (error) {
       console.error("LINE連携状態を読み込めませんでした:", error);
+      status.textContent = "確認できません";
+      button.disabled = false;
+    }
+  };
+  window.refreshTwitterLinkStatus = async function () {
+    const status = document.getElementById("twitter-account-link-status");
+    const button = document.getElementById("twitter-account-link-btn");
+    const userId = uid();
+    if (!status || !button || !userId) return;
+    status.textContent = "状態を確認中...";
+    button.disabled = true;
+    try {
+      const authUser = window.currentUser;
+      const providerLinked = Array.isArray(authUser?.providerData)
+        && authUser.providerData.some((item) => String(item?.providerId || "") === "twitter.com");
+      const { fs } = await firestore();
+      const snapshot = await fs.getDoc(fs.doc(window.db, "users", userId));
+      const data = snapshot.exists() ? (snapshot.data() || {}) : {};
+      const profile = data.profile && typeof data.profile === "object" ? data.profile : {};
+      const username = String(
+        profile.xUsername || profile.xId || profile.twitter || data.xUsername || ""
+      ).trim().replace(/^@+/, "");
+      const linked = providerLinked || Boolean(username);
+      status.textContent = linked
+        ? (username ? `@${username}` : "連携済み")
+        : "未連携";
+      button.disabled = providerLinked;
+    } catch (error) {
+      console.error("X連携状態を読み込めませんでした:", error);
       status.textContent = "確認できません";
       button.disabled = false;
     }
