@@ -28511,18 +28511,12 @@ window.buildAndDownloadCardPackZip = async function() {
       if (groupDetailActive) {
         const groupName = document.getElementById("mycards-group-detail-name");
         const subtitle = document.getElementById("mycards-group-detail-subtitle");
-        const memoBanner = document.getElementById("mycards-group-admin-memo");
-        const memoText = document.getElementById("mycards-group-admin-memo-text");
-        const memoEdit = document.getElementById("mycards-group-admin-memo-edit");
         const groupCache = readAdminGroupCoverCache(group);
         const membersForGroup = getMyCardsDirectoryMembers(group, "");
         const allGroupCards = getCardsForGroup(group, false);
         const memberCardIndex = getMyCardsDirectoryMemberCardIndex(group, allGroupCards);
         if (groupName) groupName.textContent = group;
         if (subtitle) subtitle.textContent = groupCache?.category || group;
-        if (memoText) memoText.textContent = groupCache?.groupMemo || "";
-        if (memoBanner) memoBanner.classList.toggle("hidden", !groupCache?.groupMemo && !isAdmin());
-        if (memoEdit) memoEdit.classList.toggle("hidden", !isAdmin());
         document.querySelectorAll("[data-group-detail-tab]").forEach(button => {
           button.setAttribute("aria-selected", String(button.dataset.groupDetailTab === myCardsGroupDetailTab));
         });
@@ -28582,12 +28576,11 @@ window.buildAndDownloadCardPackZip = async function() {
               }).join("")
             : `<div class="mycards-group-detail-empty"><strong>${myCardsGroupDetailTab === "events" ? "イベント・特典トレカ" : "その他のトレカ"}</strong><p>このカテゴリの登録データはまだありません。</p></div>`;
         } else {
-          const groupMemo = groupCache?.groupMemo || "";
           const registeredCount = allGroupCards.length;
           grid.classList.remove("is-group-step");
           grid.innerHTML = `<section class="mycards-group-info">
             <h4>グループ情報</h4>
-            <dl><div><dt>メンバー</dt><dd>${membersForGroup.length} 人</dd></div><div><dt>登録済みトレカ</dt><dd>${registeredCount.toLocaleString("ja-JP")} 枚</dd></div><div><dt>アルバム</dt><dd>${albums.length} 件</dd></div>${groupMemo ? `<div><dt>グループメモ</dt><dd>${escapeHtml(groupMemo)}</dd></div>` : ""}</dl>
+            <dl><div><dt>メンバー</dt><dd>${membersForGroup.length} 人</dd></div><div><dt>登録済みトレカ</dt><dd>${registeredCount.toLocaleString("ja-JP")} 枚</dd></div><div><dt>アルバム</dt><dd>${albums.length} 件</dd></div></dl>
           </section>`;
         }
         if (!groupCache || Date.now() - groupCache.cachedAt >= ADMIN_GROUP_COVER_CACHE_TTL_MS) {
@@ -28719,27 +28712,6 @@ window.buildAndDownloadCardPackZip = async function() {
       if (!["members", "albums", "events", "other", "info"].includes(tab)) return;
       myCardsGroupDetailTab = tab;
       renderMyCardsDirectory();
-    };
-    window.editMyCardsGroupMemo = async function() {
-      if (!isAdmin()) return;
-      const group = myCardsGroup;
-      const current = await loadAdminGroupCover(group);
-      const nextMemo = window.prompt(`${group} の管理者メモ`, current.groupMemo || "");
-      if (nextMemo === null) return;
-      const groupMemo = String(nextMemo).trim().slice(0, 1000);
-      try {
-        await setDoc(doc(db, "settings", adminGroupCoverDocId(group)), {
-          group,
-          groupMemo,
-          updatedAt: serverTimestamp()
-        }, { merge: true });
-        cacheAdminGroupCover(group, current.coverImageUrl || "", current.category || "", groupMemo);
-        if (myCardsGroup === group && myCardsDirectoryStep === "album") renderMyCardsDirectory();
-        showToast(groupMemo ? "管理者メモを保存しました" : "管理者メモを非表示にしました", "success");
-      } catch (error) {
-        console.error("MyCards group memo save failed:", error);
-        showToast("管理者メモを保存できませんでした", "error");
-      }
     };
     function requireMyCardsDirectoryLogin(member, returnToGroupDetail, selectedAlbumOverride) {
       if (currentUser) return false;

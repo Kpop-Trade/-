@@ -3851,47 +3851,6 @@ body.home-tab > footer {
   content: "";
 }
 
-.mycards-group-admin-memo {
-  display: flex;
-  align-items: flex-start;
-  justify-content: space-between;
-  gap: 10px;
-  margin-top: 12px;
-  padding: 12px 14px;
-  border-radius: 10px;
-  color: #111827;
-  background: #eab308;
-}
-
-.mycards-group-admin-memo[hidden],
-.mycards-group-admin-memo.hidden { display: none !important; }
-
-.mycards-group-admin-memo h3 {
-  margin: 0 0 4px;
-  font-size: 11px;
-  font-weight: 800;
-}
-
-.mycards-group-admin-memo p {
-  margin: 0;
-  font-size: 12px;
-  font-weight: 500;
-  white-space: pre-wrap;
-}
-
-.mycards-group-admin-memo button {
-  flex: 0 0 auto;
-  padding: 5px 9px;
-  border: 1px solid rgba(17, 24, 39, .25);
-  border-radius: 9999px;
-  color: #111827;
-  background: rgba(255, 255, 255, .25);
-  font-size: 10px;
-  font-weight: 800;
-}
-
-.mycards-group-admin-memo button.hidden { display: none !important; }
-
 #mycards-directory-grid:not(.is-group-step):not(.hidden) {
   grid-template-columns: repeat(3, minmax(0, 1fr)) !important;
   gap: 8px !important;

@@ -60,7 +60,7 @@
   <script src="https://cdnjs.cloudflare.com/ajax/libs/jszip/3.10.1/jszip.min.js?v=20261121"></script>
 
   <script src="./js/tailwind-config.js?v=20261206-brand-palette"></script>
-  <link rel="stylesheet" href="./styles.css?v=20261211-twitter-auth-guard-v1">
+  <link rel="stylesheet" href="./styles.css?v=20261211-remove-admin-memo-v1">
   <link rel="stylesheet" href="./liquid-glass.css?v=20261206-brand-palette">
   <link rel="stylesheet" href="./mycards-binder.css?v=20261208-owned-card-camera-v1">
   <link rel="stylesheet" href="./card-3d-view.css?v=20261208-card-3d-immersive-v1">
@@ -2472,10 +2472,6 @@ html.kp-ptr-pulling body {
               <button type="button" role="tab" data-group-detail-tab="other" aria-selected="false" onclick="window.setMyCardsGroupDetailTab('other')">その他</button>
               <button type="button" role="tab" data-group-detail-tab="info" aria-selected="false" onclick="window.setMyCardsGroupDetailTab('info')">情報</button>
             </nav>
-            <section id="mycards-group-admin-memo" class="mycards-group-admin-memo hidden" aria-label="管理者メモ">
-              <div><h3>管理者メモ</h3><p id="mycards-group-admin-memo-text"></p></div>
-              <button id="mycards-group-admin-memo-edit" type="button" class="hidden" onclick="window.editMyCardsGroupMemo()">編集</button>
-            </section>
           </section>
           <div class="mycards-directory-topline">
             <button type="button" id="mycards-directory-back" class="mycards-directory-back" onclick="window.backMyCardsDirectory()" hidden>← 戻る</button>
@@ -4842,7 +4838,7 @@ html.kp-ptr-pulling body {
   <script src="./js/ai-support.js?v=20261207-mypage-no-emoji"></script>
   <script src="./js/daily-gacha.js?v=20261210-gacha-modal-front-v1"></script>
   <script src="./js/auth-last-provider.js?v=20261211-twitter-auth-guard-v1"></script>
-  <script type="module" src="./js/app-main.js?v=20261211-twitter-auth-guard-v1"></script>
+  <script type="module" src="./js/app-main.js?v=20261211-remove-admin-memo-v1"></script>
   <script type="module" src="./js/guest-login-screen.js?v=20261211-twitter-auth-guard-v1"></script>
 
   <div id="xlogin-help-modal" class="hidden fixed inset-0 z-[10040] modal-backdrop items-end sm:items-center justify-center p-3" style="padding-top: max(12px, env(safe-area-inset-top)); padding-bottom: max(12px, env(safe-area-inset-bottom));" onclick="if(event.target===this) closeGoogleLoginHelp()">
