@@ -11768,7 +11768,7 @@ window.renderHomeThemeSections = function(entries, cardHtmlById) {
     window.loadMorePosts = function() { loadPosts(false); };
     window.loadMoreSearchPosts = function() { loadPosts(false); };
     window.refreshPosts = async function(options = {}) {
-      await loadPosts(true);
+      await loadPosts(true, { forceServer: true, bustCache: !!options.bustCache });
       if (!options.quiet) showToast("最新の情報に更新しました。", "info");
     };
 
