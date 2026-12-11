@@ -678,14 +678,8 @@ function defaultMyCardsAlbum(group) {
       if (typeof window.homeFeedSkeletonMarkup === "string" && window.homeFeedSkeletonMarkup) {
         return window.homeFeedSkeletonMarkup;
       }
-      const section = (layout) => `<section>
-        <div class="home-feed-skeleton-header">
-          <div class="kpop-skeleton-box home-feed-skeleton-title"></div>
-          <div class="home-feed-skeleton-actions"><div class="kpop-skeleton-box home-feed-skeleton-action"></div><div class="kpop-skeleton-box home-feed-skeleton-action"></div></div>
-        </div>
-        <div class="home-feed-skeleton-grid ${layout}">${Array.from({ length: 6 }, () => '<div class="kpop-skeleton-box"></div>').join("")}</div>
-      </section>`;
-      return `<div class="home-feed-skeleton posts-loading-state" aria-busy="true" aria-label="読み込み中">${section("is-odd")}${section("is-even")}<p class="posts-loading-label"><span class="kp-loading-spinner" aria-hidden="true"></span> 募集を読み込み中...</p></div>`;
+      const card = `<article class="market-post-card market-feed-skeleton-card" aria-hidden="true"><div class="market-post-media"><div class="kpop-skeleton-box"></div></div><div class="market-post-meta"><div class="market-post-tags"><span></span><span></span></div><h3></h3><strong class="market-post-price"></strong></div></article>`;
+      return `<div class="home-feed-skeleton posts-loading-state market-feed-skeleton" aria-busy="true" aria-label="読み込み中"><div class="market-feed-skeleton-grid">${card.repeat(6)}</div></div>`;
     }
     
 window.__kpInitialPostsLoaded = window.__kpInitialPostsLoaded || false;

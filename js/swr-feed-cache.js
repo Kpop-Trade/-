@@ -624,25 +624,113 @@
     scanImages(document.documentElement);
   }
 
+  function postListImage(post) {
+    var keys = ["listThumb", "feedThumb", "thumb", "imageUrl", "photoUrl", "thumbnailUrl"];
+    for (var i = 0; i < keys.length; i++) {
+      var src = post && post[keys[i]];
+      if (typeof src !== "string" || !src) continue;
+      if (/^https?:\/\//i.test(src) || /^data:image\/(?:jpeg|png|webp|gif);base64,/i.test(src)) return src;
+    }
+    return "";
+  }
+
+  function postTimeLabel(ts) {
+    if (!ts) return "";
+    var ms = 0;
+    if (typeof ts.seconds === "number") ms = ts.seconds * 1000;
+    else if (typeof ts === "number") ms = ts;
+    else if (typeof ts === "string") {
+      var parsed = Date.parse(ts);
+      if (!isNaN(parsed)) ms = parsed;
+    }
+    if (!ms) return "";
+    var min = Math.floor(Math.max(0, Date.now() - ms) / 60000);
+    if (min < 1) return "たった今";
+    if (min < 60) return min + "分前";
+    var hr = Math.floor(min / 60);
+    if (hr < 24) return hr + "時間前";
+    return Math.floor(hr / 24) + "日前";
+  }
+
+  function fallbackMarketCard(post, index, position) {
+    var price = Number(post.price || post.startPrice || post.startingPrice || 0);
+    var isBuy = post.isBuy === true;
+    var tradeType = String((post.kind || "") + " " + (post.type || "") + " " + (post.category || "") + " " + (post.postType || "")).toLowerCase();
+    if (!isBuy && /buy|買取|求む/.test(tradeType)) isBuy = true;
+    var isSell = post.isSell === true || /sell|売却/.test(tradeType);
+    var status = String(post.status || "").toLowerCase();
+    var sold = status === "sold" || status === "traded" || status === "closed" || post.isSold === true || post.sold === true;
+    var reserved = !sold && (status === "reserved" || status === "hold" || post.reserved === true || post.reservationStatus === "reserved");
+    var statusLabel = sold ? "SOLD" : reserved ? "予約済み" : isSell ? "販売中" : isBuy ? "買取希望" : "交換希望";
+    var statusClass = sold ? "is-sold" : reserved ? "is-reserved" : isBuy ? "is-buy" : !isSell ? "is-exchange" : "";
+    var priceLabel = isBuy ? (price > 0 ? "希望 ¥" + price.toLocaleString("ja-JP") : "求む")
+      : isSell ? (price > 0 ? "¥" + price.toLocaleString("ja-JP") : "価格相談")
+        : "交換希望";
+    var shippingInfo = post.shippingLabel || (post.shippingIncluded ? "送料込み" : "");
+    var priceNote = !isSell && post.want ? "希望: " + post.want : isSell && post.shippingIncluded ? "送料込み" : "";
+    var transactionInfo = [
+      isBuy ? "買取希望" : isSell ? "販売" : "交換",
+      shippingInfo,
+      post.shippingTrackingRequired ? "追跡あり" : "",
+      post.region || post.prefecture || ""
+    ].filter(Boolean).join(" ・ ");
+    var group = post.groupName || post.kpopGroup || post.group || "グループ";
+    var member = post.member || "メンバー";
+    var title = post.albumName || post.album || post.give || post.title || "トレカ";
+    var seller = post.userName || post.sellerName || "コレクター";
+    var initial = String(seller).trim().slice(0, 1) || "M";
+    var time = postTimeLabel(post.createdAt || post.updatedAt);
+    var src = postListImage(post);
+    var image = src
+      ? '<img src="' + esc(src) + '" alt="" ' + (position < 6 ? 'loading="eager" fetchpriority="high"' : 'loading="lazy" decoding="async"') + ' class="market-post-image">'
+      : '<div class="market-post-placeholder">✦</div>';
+    return '<article class="market-post-card' + (sold ? " is-sold" : "") + '" data-post-card-id="' + esc(post.id) + '" data-home-post-card data-swr-cached="1" onclick="openDetailModal(' + index + ')">' +
+      '<div class="market-post-media">' + image +
+      (time ? '<span class="market-post-time">' + esc(time) + "</span>" : "") +
+      '<button type="button" class="market-post-save" aria-label="保存" aria-pressed="false" onclick="event.stopPropagation();window.toggleDetailLikeFromCard&&window.toggleDetailLikeFromCard(\'' + esc(post.id) + '\')"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M6 3.8h12v17l-6-4-6 4z"/></svg></button>' +
+      '<span class="market-post-status ' + statusClass + '">' + esc(statusLabel) + "</span>" +
+      (sold ? '<span class="market-post-sold-shade" aria-hidden="true"></span>' : "") +
+      "</div>" +
+      '<div class="market-post-meta">' +
+      '<div class="market-post-tags"><span>' + esc(group) + "</span><span>" + esc(member) + "</span></div>" +
+      '<h3 title="' + esc(title) + '">' + esc(title) + "</h3>" +
+      '<strong class="market-post-price">' + esc(priceLabel) + "</strong>" +
+      (priceNote ? '<p class="market-post-price-note" title="' + esc(priceNote) + '">' + esc(priceNote) + "</p>" : "") +
+      '<p class="market-post-transaction" title="' + esc(transactionInfo) + '">' + esc(transactionInfo) + "</p>" +
+      '<div class="market-post-seller"><span class="market-post-avatar">' + esc(initial) + "</span><span>" + esc(seller) + "</span><time>" + (time ? "• " + esc(time) : "") + "</time></div>" +
+      "</div></article>";
+  }
+
   function paintPosts() {
     var posts = readPosts();
     var container = document.getElementById("posts-container");
     if (!posts || !container) return false;
     window.__swrBootPosts = posts;
-    var html = posts.slice(0, 60).map(function (post, index) {
-      var price = Number(post.price || post.startPrice || post.startingPrice || 0);
-      var priceText = price > 0 ? "¥" + price.toLocaleString("ja-JP") : "交換";
-      var thumb = typeof post.thumb === "string" && (/^https?:\/\//i.test(post.thumb) || /^data:image\/(?:jpeg|png|webp|gif);base64,/i.test(post.thumb)) ? post.thumb : "";
-      var imageAttrs = index < 6 ? 'loading="eager" decoding="async" fetchpriority="high"' : 'loading="lazy" decoding="async"';
-      var photo = thumb
-        ? '<img src="' + esc(thumb) + '" alt="" class="kpop-feed-image" ' + imageAttrs + ' style="width:100%;height:100%;object-fit:cover;display:block">'
-        : '<div style="width:100%;height:100%;background:linear-gradient(135deg,#faf5ff,#fce7f3)"></div>';
-      return '<div data-post-card-id="' + esc(post.id) + '" data-home-post-card data-swr-cached="1" style="margin:0;padding:0;width:100%;height:100%;aspect-ratio:1/1;display:block;border-radius:10px;overflow:hidden;position:relative;background:#f9fafb">' +
-        photo + '<span class="price-badge">' + esc(priceText) + "</span></div>";
+    var indexed = posts.map(function (post, index) { return { post: post, index: index }; });
+    if (typeof window.marketPostMatchesFilters === "function") {
+      var matched = indexed.filter(function (entry) { return window.marketPostMatchesFilters(entry.post); });
+      if (matched.length) indexed = matched;
+    }
+    var html = indexed.slice(0, 60).map(function (entry, position) {
+      var post = entry.post;
+      var image = postListImage(post);
+      var time = postTimeLabel(post.createdAt || post.updatedAt);
+      if (typeof window.renderMarketPostCard === "function") {
+        var card = window.renderMarketPostCard(post, entry.index, position, { image: image, time: time });
+        if (card) return card.replace("<article ", '<article data-home-post-card data-swr-cached="1" ');
+      }
+      return fallbackMarketCard(post, entry.index, position);
     }).join("");
+    if (!html) return false;
     container.classList.remove("home-feed-loading");
     container.classList.remove("home-theme-grouped");
+    container.classList.remove("home-feed-empty");
     renderMarkup(container, html);
+    try {
+      if (typeof window.updateMarketStatusCounts === "function") window.updateMarketStatusCounts(posts);
+    } catch (error) {
+      console.warn("SWR market counts:", error);
+    }
     window.__swrPostsPainted = true;
     return true;
   }

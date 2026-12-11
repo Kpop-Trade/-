@@ -4388,6 +4388,69 @@ textarea::placeholder {
   min-height: 0 !important;
 }
 
+#posts-container:not(.home-theme-grouped) > article.market-post-card {
+  display: block !important;
+  grid-column: auto !important;
+  grid-row: auto !important;
+  width: auto !important;
+  height: auto !important;
+  min-height: 0 !important;
+  max-height: none !important;
+  aspect-ratio: auto !important;
+}
+
+#posts-container:not(.home-theme-grouped) > article.market-post-card > .market-post-media {
+  display: block !important;
+  flex: none !important;
+  width: 100% !important;
+  height: auto !important;
+  min-height: 0 !important;
+  aspect-ratio: 3 / 4.2 !important;
+}
+
+.market-feed-skeleton {
+  grid-column: 1 / -1;
+  width: 100%;
+}
+
+.market-feed-skeleton-grid {
+  display: grid;
+  grid-template-columns: repeat(3, minmax(0, 1fr));
+  gap: 7px;
+  width: 100%;
+}
+
+.market-feed-skeleton-card {
+  pointer-events: none;
+}
+
+.market-feed-skeleton-card .kpop-skeleton-box {
+  background: linear-gradient(90deg, #2a2c31 25%, #3a3d44 50%, #2a2c31 75%);
+  background-size: 200% 100%;
+  border-radius: 0;
+}
+
+.market-feed-skeleton-card .market-post-tags span,
+.market-feed-skeleton-card .market-post-meta h3,
+.market-feed-skeleton-card .market-post-price {
+  display: block;
+  min-height: 12px;
+  border-radius: 4px;
+  background: #2a2c31;
+  color: transparent;
+}
+
+.market-feed-skeleton-card .market-post-meta h3 { width: 80%; }
+.market-feed-skeleton-card .market-post-price { width: 42%; min-height: 14px; }
+
+#posts-container > .market-feed-skeleton.posts-loading-state,
+#posts-container > .market-feed-skeleton.posts-loading-state:nth-child(6n+1) {
+  align-items: stretch !important;
+  justify-content: flex-start !important;
+  min-height: 0 !important;
+  text-align: left !important;
+}
+
 .market-post-card {
   min-width: 0;
   overflow: hidden;
