@@ -7904,6 +7904,8 @@ window.triggerHeartPop = function(button) {
           !window.requireTermsAgreement({ resume: function() { window.__loginWithGoogleDirect(); } })) {
         return;
       }
+      const gate = window.beginAuthAttempt?.();
+      if (gate && !gate.ok) return;
       signInWithPopup(auth, provider).then(() => {
         rememberAuthProvider("google");
       }).catch(e => {
@@ -7916,6 +7918,8 @@ window.triggerHeartPop = function(button) {
           return;
         }
         window.openGoogleLoginHelp(e);
+      }).finally(() => {
+        window.endAuthAttempt?.();
       });
     };
     window.__loginWithTwitterDirect = async function() {
@@ -7934,12 +7938,16 @@ window.triggerHeartPop = function(button) {
           !window.requireTermsAgreement({ resume: function() { window.__loginWithTwitterDirect(); } })) {
         return;
       }
+      const gate = window.beginAuthAttempt?.();
+      if (gate && !gate.ok) return;
       const useRedirect = isPwaOrMobile() && /iPhone|iPad|iPod/i.test(String(navigator.userAgent || ""));
+      let keepLock = false;
       try {
         let result;
         if (useRedirect) {
           // iOS PWA / Safari はリダイレクトにフォールバック（Google と同様の環境差吸収）
           sessionStorage.setItem("mybias_pending_auth_provider", "twitter");
+          keepLock = true;
           await signInWithRedirect(auth, twitterProvider);
           return;
         }
@@ -7954,6 +7962,7 @@ window.triggerHeartPop = function(button) {
         if (String(error?.code || "") === "auth/popup-blocked" && typeof signInWithRedirect === "function") {
           try {
             sessionStorage.setItem("mybias_pending_auth_provider", "twitter");
+            keepLock = true;
             await signInWithRedirect(auth, twitterProvider);
             return;
           } catch (redirectError) {
@@ -7964,6 +7973,8 @@ window.triggerHeartPop = function(button) {
         }
         if (typeof showToast === "function") showToast(msg, "error");
         else window.openGoogleLoginHelp?.(error);
+      } finally {
+        if (!keepLock) window.endAuthAttempt?.();
       }
     };
     window.startTwitterAccountLink = async function() {
@@ -7982,11 +7993,15 @@ window.triggerHeartPop = function(button) {
         if (typeof window.refreshTwitterLinkStatus === "function") window.refreshTwitterLinkStatus();
         return;
       }
+      const gate = window.beginAuthAttempt?.();
+      if (gate && !gate.ok) return;
       const useRedirect = isPwaOrMobile() && /iPhone|iPad|iPod/i.test(String(navigator.userAgent || ""));
+      let keepLock = false;
       try {
         let result;
         if (useRedirect) {
           sessionStorage.setItem("mybias_pending_auth_provider", "twitter-link");
+          keepLock = true;
           await linkWithRedirect(auth.currentUser, twitterProvider);
           return;
         }
@@ -8000,6 +8015,7 @@ window.triggerHeartPop = function(button) {
         if (String(error?.code || "") === "auth/popup-blocked") {
           try {
             sessionStorage.setItem("mybias_pending_auth_provider", "twitter-link");
+            keepLock = true;
             await linkWithRedirect(auth.currentUser, twitterProvider);
             return;
           } catch (redirectError) {
@@ -8009,6 +8025,8 @@ window.triggerHeartPop = function(button) {
           }
         }
         showToast(msg, "error");
+      } finally {
+        if (!keepLock) window.endAuthAttempt?.();
       }
     };
     window.loginWithTwitter = function() {
@@ -8285,6 +8303,7 @@ window.login = function() { if (typeof window.loginWithGoogle === "function") re
         }, 500);
         if (typeof window.closeGoogleLoginHelp === "function") window.closeGoogleLoginHelp();
         syncFirstVisitWelcome();
+        try { window.syncMyCardsGuestLoginGate?.(false); } catch (_) {}
       } else {
         dailyBonusRequestUid = null;
         loginCalendarData = null;
@@ -8313,6 +8332,7 @@ window.login = function() { if (typeof window.loginWithGoogle === "function") re
           if (typeof window.maybeGateTermsOnBoot === "function") window.maybeGateTermsOnBoot();
         }, 200);
         syncFirstVisitWelcome();
+        try { window.syncMyCardsGuestLoginGate?.(); } catch (_) {}
       }
     });
 
@@ -28478,6 +28498,7 @@ window.buildAndDownloadCardPackZip = async function() {
       allGroupButton.hidden = !currentUser || myCardsDirectoryStep !== "album";
       cardsStage.classList.toggle("hidden", myCardsDirectoryStep !== "cards");
       grid.classList.toggle("hidden", myCardsDirectoryStep === "cards");
+      window.syncMyCardsGuestLoginGate?.();
       if (!grid.dataset.directoryBound) {
         grid.addEventListener("click", event => {
           const favoriteButton = event.target instanceof Element
@@ -28714,6 +28735,7 @@ window.buildAndDownloadCardPackZip = async function() {
       else if (myCardsDirectoryStep === "member") myCardsDirectoryStep = "album";
       else if (myCardsDirectoryStep === "album") myCardsDirectoryStep = "group";
       renderMyCardsDirectory();
+      window.syncMyCardsGuestLoginGate?.();
     };
     window.setMyCardsGroupDetailTab = function(tab) {
       if (!["members", "albums", "events", "other", "info"].includes(tab)) return;
@@ -28741,8 +28763,53 @@ window.buildAndDownloadCardPackZip = async function() {
         showToast("管理者メモを保存できませんでした", "error");
       }
     };
+    function ensureMyCardsGuestLoginGateElement() {
+      const stage = document.getElementById("mycards-stage-cards");
+      if (!stage) return null;
+      let gate = document.getElementById("mycards-guest-login-gate");
+      if (gate) return gate;
+      gate = document.createElement("div");
+      gate.id = "mycards-guest-login-gate";
+      gate.className = "mycards-guest-login-gate hidden";
+      gate.setAttribute("role", "dialog");
+      gate.setAttribute("aria-modal", "true");
+      gate.setAttribute("aria-labelledby", "mycards-guest-login-title");
+      gate.innerHTML = `
+        <div class="mycards-guest-login-card">
+          <div class="mycards-guest-login-icon" aria-hidden="true">
+            <svg viewBox="0 0 24 24" width="28" height="28" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round">
+              <rect x="5" y="11" width="14" height="10" rx="2"></rect>
+              <path d="M8 11V8a4 4 0 0 1 8 0v3"></path>
+            </svg>
+          </div>
+          <h3 id="mycards-guest-login-title">ログインが必要です</h3>
+          <p>メンバー別ページ・アルバムの詳細を見るにはログインしてください</p>
+          <button type="button" class="mycards-guest-login-cta" id="mycards-guest-login-cta">ログイン・新規登録</button>
+        </div>`;
+      stage.appendChild(gate);
+      gate.querySelector("#mycards-guest-login-cta")?.addEventListener("click", (event) => {
+        event.preventDefault();
+        event.stopPropagation();
+        window.openAuthChoiceModal?.("ログインすると推しメンバーのトレカ一覧・所持管理が使えます");
+      });
+      return gate;
+    }
+    window.syncMyCardsGuestLoginGate = function(forceShow) {
+      const stage = document.getElementById("mycards-stage-cards");
+      const gate = ensureMyCardsGuestLoginGateElement();
+      if (!stage || !gate) return;
+      const show = typeof forceShow === "boolean"
+        ? forceShow
+        : (!currentUser && myCardsDirectoryStep === "cards");
+      stage.classList.toggle("is-guest-mosaic", show);
+      gate.classList.toggle("hidden", !show);
+      gate.setAttribute("aria-hidden", show ? "false" : "true");
+    };
     function requireMyCardsDirectoryLogin(member, returnToGroupDetail, selectedAlbumOverride) {
-      if (currentUser) return false;
+      if (currentUser) {
+        window.syncMyCardsGuestLoginGate?.(false);
+        return false;
+      }
       const album = selectedAlbumOverride || getMyCardsDirectoryAlbums(myCardsGroup)
         .find(item => item.key === myCardsDirectoryAlbumKey);
       pendingMyCardsDirectorySelection = {
@@ -28752,12 +28819,15 @@ window.buildAndDownloadCardPackZip = async function() {
         member,
         returnToGroupDetail: !!returnToGroupDetail
       };
-      window.openAuthChoiceModal?.("ログインすると推しメンバーのトレカ一覧・所持管理が使えます");
-      return true;
+      // 強制リダイレクト／モーダル遮断はしない。カード画面を開いたうえでモザイク案内する。
+      return false;
     }
     function resumePendingMyCardsDirectorySelection() {
       const pending = pendingMyCardsDirectorySelection;
-      if (!currentUser || !pending) return;
+      if (!currentUser || !pending) {
+        window.syncMyCardsGuestLoginGate?.();
+        return;
+      }
       pendingMyCardsDirectorySelection = null;
       myCardsGroup = pending.group;
       myCardsAlbum = pending.albumId;
@@ -28770,6 +28840,7 @@ window.buildAndDownloadCardPackZip = async function() {
       resetMyCardsVisibleCount();
       renderMyCardsDirectory();
       renderMyCardsList();
+      window.syncMyCardsGuestLoginGate?.(false);
       Promise.all([
         ensureCatalogCardsLoaded(),
         ensureBinderExportedCatalogLoaded(),
@@ -28778,6 +28849,7 @@ window.buildAndDownloadCardPackZip = async function() {
         ensureTemplateStatusLoaded()
       ]).then(() => {
         if (myCardsDirectoryStep === "cards") renderMyCardsList({ preserveLimit: true });
+        window.syncMyCardsGuestLoginGate?.(false);
       }).catch(error => {
         console.error("MyCards card list could not be resumed after login:", error);
         showToast("トレカ一覧の読み込みに失敗しました。再度お試しください", "error");
