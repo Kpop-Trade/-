@@ -28,6 +28,7 @@ function ensureStyle() {
       position: fixed;
       inset: 0;
       z-index: 1000000 !important;
+      pointer-events: auto;
       display: flex;
       flex-direction: column;
       align-items: center;
@@ -39,7 +40,10 @@ function ensureStyle() {
       -webkit-font-smoothing: antialiased;
       color: #222;
     }
-    #guest-login-screen[hidden] { display: none !important; }
+    #guest-login-screen[hidden] {
+      display: none !important;
+      pointer-events: none !important;
+    }
     #guest-login-screen .gl-logo {
       display: flex;
       flex-direction: column;
@@ -103,6 +107,9 @@ function ensureStyle() {
     #guest-login-screen .gl-register {
       appearance: none;
       -webkit-appearance: none;
+      position: relative;
+      z-index: 10;
+      pointer-events: auto;
       width: 100%;
       box-sizing: border-box;
       margin: 0;
@@ -202,6 +209,7 @@ function ensureScreen() {
   ensureStyle();
   const existingScreen = document.getElementById("guest-login-screen");
   if (existingScreen) {
+    bindRegisterButton(existingScreen);
     ensureAuthLanguageSwitchers(existingScreen);
     return;
   }
@@ -237,12 +245,19 @@ function ensureScreen() {
     </div>
   `;
   document.body.appendChild(root);
+  bindRegisterButton(root);
   ensureAuthLanguageSwitchers(root);
-  document.getElementById("guest-login-register").addEventListener("click", startRegister);
   document.getElementById("guest-login-google").addEventListener("click", startExistingLogin);
   document.getElementById("guest-login-skip").addEventListener("click", skipScreen);
   document.getElementById("guest-legal-terms").addEventListener("click", () => window.openTerms?.(true));
   document.getElementById("guest-legal-privacy").addEventListener("click", () => window.openPrivacy?.());
+}
+
+function bindRegisterButton(root) {
+  const button = root.querySelector("#guest-login-register");
+  if (!button || button.dataset.registerHandlerBound === "true") return;
+  button.dataset.registerHandlerBound = "true";
+  button.addEventListener("click", startRegister);
 }
 
 function ensureAuthLanguageSwitchers(screen) {
@@ -344,10 +359,6 @@ function startGoogleLogin() {
 }
 
 function startRegister() {
-  if (typeof window.openSignupMethodPicker === "function") {
-    window.openSignupMethodPicker();
-    return;
-  }
   startGoogleLogin();
 }
 

@@ -4134,6 +4134,43 @@ textarea::placeholder {
   background: rgba(0, 0, 0, .76) !important;
 }
 
+#guest-login-screen[hidden],
+.modal-backdrop.hidden,
+.modal-backdrop[hidden],
+.modal-backdrop[aria-hidden="true"],
+.modal-backdrop[style*="opacity: 0"],
+#xlogin-modal.hidden,
+#xlogin-modal[hidden],
+#terms-agreement-modal.hidden,
+#terms-agreement-modal[hidden],
+#terms-modal.hidden,
+#terms-modal[hidden],
+#privacy-modal.hidden,
+#privacy-modal[hidden],
+#xlogin-help-modal.hidden,
+#xlogin-help-modal[hidden],
+#signup-method-modal.hidden,
+#signup-method-modal[hidden] {
+  display: none !important;
+  pointer-events: none !important;
+}
+
+.modal-backdrop:not(.hidden),
+#xlogin-modal:not(.hidden),
+#terms-agreement-modal:not(.hidden),
+#terms-modal:not(.hidden),
+#privacy-modal:not(.hidden),
+#xlogin-help-modal:not(.hidden),
+#signup-method-modal:not(.hidden) {
+  pointer-events: auto !important;
+}
+
+#guest-login-register {
+  position: relative;
+  z-index: 10;
+  pointer-events: auto !important;
+}
+
 .modal-backdrop > :not(.hidden),
 .modal-backdrop [role="dialog"],
 .modal-backdrop .liquid-glass-heavy {
