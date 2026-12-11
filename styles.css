@@ -5768,3 +5768,13 @@ body.home-tab #market-drafts-fab {
 .modal-backdrop {
   z-index: 99999 !important;
 }
+
+/* === Ensure Terms / Auth / Help Modals Appear Above Guest Login Screen === */
+#terms-agreement-modal,
+#terms-modal,
+#privacy-modal,
+#xlogin-help-modal,
+#google-login-help-modal,
+.modal-backdrop {
+  z-index: 99999 !important;
+}
