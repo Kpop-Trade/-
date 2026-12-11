@@ -4862,7 +4862,7 @@ html.kp-ptr-pulling body {
   <script src="./js/listing-persist.js?v=20261208-listing-back-3d-v1"></script>
   <script src="./js/ai-support.js?v=20261207-mypage-no-emoji"></script>
   <script src="./js/daily-gacha.js?v=20261210-gacha-modal-front-v1"></script>
-  <script type="module" src="./js/app-main.js?v=20261211-binder-card-auth-gate-v1"></script>
+  <script type="module" src="./js/app-main.js?v=20261211-profile-open"></script>
   <script type="module" src="./js/guest-login-screen.js?v=20261211-guest-auth-gate-v1"></script>
 
   <div id="xlogin-help-modal" class="hidden fixed inset-0 z-[10040] modal-backdrop items-end sm:items-center justify-center p-3" style="padding-top: max(12px, env(safe-area-inset-top)); padding-bottom: max(12px, env(safe-area-inset-bottom));" onclick="if(event.target===this) closeGoogleLoginHelp()">
@@ -11502,6 +11502,20 @@ window.ILLIT_CARD_ALBUMS = ILLIT_CARD_ALBUMS;
         : (p.userName || "");
       const detailBadge = window.XIntegration?.renderBadge?.({ uid: p.userId, userId: p.userId }) || "";
       if (detailBadge) detailUserEl.insertAdjacentHTML("beforeend", detailBadge);
+      const sellerBtn = document.getElementById("detail-seller-btn");
+      if (sellerBtn) {
+        const sellerName = p.userId === currentUser?.uid ? getMyDisplayName() : (p.userName || "出品者");
+        const sellerPhotoValue = p.userId === currentUser?.uid ? (typeof getMyProfilePhoto === "function" ? getMyProfilePhoto() : "") : (p.userPhoto || "");
+        if (p.userId) {
+          sellerBtn.dataset.openProfile = p.userId;
+          sellerBtn.dataset.profileName = sellerName;
+          sellerBtn.dataset.profilePhoto = sellerPhotoValue;
+        } else {
+          delete sellerBtn.dataset.openProfile;
+          delete sellerBtn.dataset.profileName;
+          delete sellerBtn.dataset.profilePhoto;
+        }
+      }
       trackPostView(p);
       updateDetailLikeUI(p.id);
       const avatarEl = document.getElementById("detail-user-avatar");
@@ -11888,14 +11902,22 @@ window.ILLIT_CARD_ALBUMS = ILLIT_CARD_ALBUMS;
     }
 
     window.openSellerProfileFromDetail = function() {
-      const p = (currentDetailIndex >= 0) ? allPosts[currentDetailIndex] : null;
-      if (!p || !p.userId) return;
-      const isSelf = p.userId === currentUser?.uid;
-      openUserProfile(
-        p.userId,
-        isSelf ? getMyDisplayName() : (p.userName || "出品者"),
-        isSelf ? getMyProfilePhoto() : (p.userPhoto || "")
-      );
+      const btn = document.getElementById("detail-seller-btn");
+      let userId = btn?.dataset.openProfile || "";
+      let name = btn?.dataset.profileName || "";
+      let photo = btn?.dataset.profilePhoto || "";
+      if (!userId) {
+        const postId = window._currentDetailPostId || currentDetailId;
+        const posts = Array.isArray(allPosts) ? allPosts : (window.__sharedAllPosts || []);
+        const p = (postId && posts.find((item) => item && item.id === postId))
+          || ((currentDetailIndex >= 0) ? posts[currentDetailIndex] : null);
+        if (!p || !p.userId) return;
+        const isSelf = p.userId === currentUser?.uid;
+        userId = p.userId;
+        name = isSelf ? getMyDisplayName() : (p.userName || "出品者");
+        photo = isSelf ? (typeof getMyProfilePhoto === "function" ? getMyProfilePhoto() : "") : (p.userPhoto || "");
+      }
+      window.openUserProfile(userId, name || "出品者", photo || "");
     };
     window.openSellerProfileFromRoom = function() {
       const t = currentTrade; if (!t || !currentUser) return;
@@ -12143,9 +12165,13 @@ window.ILLIT_CARD_ALBUMS = ILLIT_CARD_ALBUMS;
       const returnToSelfProfile = returnFromProfileTab && window._profileViewingOtherFromTab && currentUser?.uid;
       clearTimeout(window._profileCloseTimer);
       window._userProfileRequestId = (window._userProfileRequestId || 0) + 1;
+      m.style.removeProperty("transform");
       m.classList.remove("profile-visible");
       window._profileCloseTimer = setTimeout(() => {
-        if (!m.classList.contains("profile-visible")) m.classList.add("hidden");
+        if (!m.classList.contains("profile-visible")) {
+          window.releaseUserProfileModal?.(m);
+          m.classList.add("hidden");
+        }
       }, 300);
       const url = new URL(location.href);
       if (url.searchParams.get("profile") === window._profileTarget?.id) {
@@ -12176,12 +12202,7 @@ window.ILLIT_CARD_ALBUMS = ILLIT_CARD_ALBUMS;
       window._profileViewingOtherFromTab = !!window._profileTabMode && !!currentUser && userId !== currentUser.uid;
       const settingsButton = document.getElementById("profile-settings-button");
       if (settingsButton) settingsButton.hidden = !(userId === currentUser?.uid || (window._profileTabMode && !currentUser?.uid));
-      modal.classList.remove("hidden");
-      modal.classList.remove("profile-visible");
-      void modal.offsetWidth;
-      requestAnimationFrame(() => {
-        if (requestId === window._userProfileRequestId) modal.classList.add("profile-visible");
-      });
+      window.revealUserProfileModal?.(modal);
       if (!window._profileSwipeCloseBound && !window.KPPageTransitions?.handles(modal)) {
         window._profileSwipeCloseBound = true;
         let swipeStart = null;
@@ -18856,9 +18877,9 @@ function getAiCardVectors() {
 <script src="./js/account-settings.js?v=20261206-group-select"></script>
   <script src="./js/digital-binder.js?v=20261208-guide-cam-photo-flows-v2"></script>
 <script src="./js/binder-hub.js?v=20261206-binder-vanish-fix"></script>
-<script src="./js/ios-page-transitions.js?v=20261206-listing-shell"></script>
+<script src="./js/ios-page-transitions.js?v=20261211-profile-open"></script>
 <script src="./mybias-liquid-glass.js"></script>
-<script src="./js/x-integration.js?v=1796785953980"></script>
+<script src="./js/x-integration.js?v=20261211-profile-open"></script>
 <script>window.XIntegration&&window.XIntegration.mount()</script>
 </body>
 

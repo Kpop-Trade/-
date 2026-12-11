@@ -11784,6 +11784,20 @@ window.renderHomeThemeSections = function(entries, cardHtmlById) {
         : (p.userName || "");
       const detailBadge = window.XIntegration?.renderBadge?.({ uid: p.userId, userId: p.userId }) || "";
       if (detailBadge) detailUserEl.insertAdjacentHTML("beforeend", detailBadge);
+      const sellerBtn = document.getElementById("detail-seller-btn");
+      if (sellerBtn) {
+        const sellerName = p.userId === currentUser?.uid ? getMyDisplayName() : (p.userName || "出品者");
+        const sellerPhotoValue = p.userId === currentUser?.uid ? (getMyProfilePhoto?.() || "") : (p.userPhoto || "");
+        if (p.userId) {
+          sellerBtn.dataset.openProfile = p.userId;
+          sellerBtn.dataset.profileName = sellerName;
+          sellerBtn.dataset.profilePhoto = sellerPhotoValue;
+        } else {
+          delete sellerBtn.dataset.openProfile;
+          delete sellerBtn.dataset.profileName;
+          delete sellerBtn.dataset.profilePhoto;
+        }
+      }
       trackPostView(p);
       updateDetailLikeUI(p.id);
       const avatarEl = document.getElementById("detail-user-avatar");
@@ -12408,14 +12422,22 @@ window.renderHomeThemeSections = function(entries, cardHtmlById) {
     }
 
     window.openSellerProfileFromDetail = function() {
-      const p = (currentDetailIndex >= 0) ? allPosts[currentDetailIndex] : null;
-      if (!p || !p.userId) return;
-      const isSelf = p.userId === currentUser?.uid;
-      openUserProfile(
-        p.userId,
-        isSelf ? getMyDisplayName() : (p.userName || "出品者"),
-        isSelf ? getMyProfilePhoto() : (p.userPhoto || "")
-      );
+      const btn = document.getElementById("detail-seller-btn");
+      let userId = btn?.dataset.openProfile || "";
+      let name = btn?.dataset.profileName || "";
+      let photo = btn?.dataset.profilePhoto || "";
+      if (!userId) {
+        const postId = window._currentDetailPostId || currentDetailId;
+        const posts = Array.isArray(allPosts) ? allPosts : (window.__sharedAllPosts || []);
+        const p = (postId && posts.find((item) => item && item.id === postId))
+          || ((currentDetailIndex >= 0) ? posts[currentDetailIndex] : null);
+        if (!p || !p.userId) return;
+        const isSelf = p.userId === currentUser?.uid;
+        userId = p.userId;
+        name = isSelf ? getMyDisplayName() : (p.userName || "出品者");
+        photo = isSelf ? (getMyProfilePhoto?.() || "") : (p.userPhoto || "");
+      }
+      window.openUserProfile(userId, name || "出品者", photo || "");
     };
     window.openSellerProfileFromRoom = function() {
       const t = currentTrade; if (!t || !currentUser) return;
@@ -14318,6 +14340,48 @@ window.renderHomeThemeSections = function(entries, cardHtmlById) {
         list.innerHTML = `<p class="rounded-xl bg-red-50 px-3 py-6 text-center text-xs text-red-700">評価を読み込めませんでした。時間をおいて再度お試しください。</p>`;
       }
     };
+    window.revealUserProfileModal = function (modal) {
+      if (!modal) return;
+      if (modal.parentElement !== document.body) document.body.appendChild(modal);
+      const pin = () => {
+        if (!modal.isConnected) return;
+        if (modal.classList.contains("hidden") || !modal.classList.contains("profile-visible")) return;
+        modal.style.setProperty("z-index", "100060", "important");
+        modal.style.setProperty("display", "flex", "important");
+        modal.style.setProperty("visibility", "visible", "important");
+        modal.style.setProperty("opacity", "1", "important");
+        modal.style.setProperty("transform", "translate3d(0, 0, 0)", "important");
+        modal.removeAttribute("aria-hidden");
+      };
+      modal.classList.remove("hidden");
+      modal.classList.add("profile-visible");
+      pin();
+      requestAnimationFrame(pin);
+      window.setTimeout(pin, 40);
+      window.setTimeout(pin, 360);
+    };
+    window.releaseUserProfileModal = function (modal) {
+      if (!modal) return;
+      modal.style.removeProperty("transform");
+      modal.style.removeProperty("display");
+      modal.style.removeProperty("visibility");
+      modal.style.removeProperty("opacity");
+    };
+    if (!window.__profileOpenClickBound) {
+      window.__profileOpenClickBound = true;
+      document.addEventListener("click", (event) => {
+        const raw = event.target;
+        if (!raw || typeof raw.closest !== "function") return;
+        if (raw.closest("a[href]")) return;
+        const opener = raw.closest("[data-open-profile]");
+        if (!opener) return;
+        const userId = opener.dataset.openProfile || "";
+        if (!userId || typeof window.openUserProfile !== "function") return;
+        event.preventDefault();
+        event.stopPropagation();
+        window.openUserProfile(userId, opener.dataset.profileName || "ユーザー", opener.dataset.profilePhoto || "");
+      }, true);
+    }
     window.closeUserProfileModal = function() {
       const m = document.getElementById("user-profile-modal");
       if (!m) return;
@@ -14329,9 +14393,13 @@ window.renderHomeThemeSections = function(entries, cardHtmlById) {
       const returnToSelfProfile = returnFromProfileTab && window._profileViewingOtherFromTab && currentUser?.uid;
       clearTimeout(window._profileCloseTimer);
       window._userProfileRequestId = (window._userProfileRequestId || 0) + 1;
+      m.style.removeProperty("transform");
       m.classList.remove("profile-visible");
       window._profileCloseTimer = setTimeout(() => {
-        if (!m.classList.contains("profile-visible")) m.classList.add("hidden");
+        if (!m.classList.contains("profile-visible")) {
+          window.releaseUserProfileModal?.(m);
+          m.classList.add("hidden");
+        }
       }, 300);
       const url = new URL(location.href);
       if (url.searchParams.get("profile") === window._profileTarget?.id) {
@@ -14366,12 +14434,7 @@ window.renderHomeThemeSections = function(entries, cardHtmlById) {
       window._profileViewingOtherFromTab = !!window._profileTabMode && !!currentUser && userId !== currentUser.uid;
       const settingsButton = document.getElementById("profile-settings-button");
       if (settingsButton) settingsButton.hidden = !(userId === currentUser?.uid || (window._profileTabMode && !currentUser?.uid));
-      modal.classList.remove("hidden");
-      modal.classList.remove("profile-visible");
-      void modal.offsetWidth;
-      requestAnimationFrame(() => {
-        if (requestId === window._userProfileRequestId) modal.classList.add("profile-visible");
-      });
+      window.revealUserProfileModal?.(modal);
       if (!window._profileSwipeCloseBound && !window.KPPageTransitions?.handles(modal)) {
         window._profileSwipeCloseBound = true;
         let swipeStart = null;
@@ -26734,12 +26797,12 @@ window.buildAndDownloadCardPackZip = async function() {
                   const photo = isPublic && row.photoURL
                     ? `<img src="${escapeHtml(row.photoURL)}" alt="" loading="lazy" decoding="async" class="h-8 w-8 rounded-full border border-white object-cover shadow-sm" onerror="this.remove()">`
                 : '<span class="flex h-8 w-8 items-center justify-center rounded-full bg-gray-200 text-xs">👤</span>';
-              const profileButton = isPublic && row.uid
-                ? `onclick="window.openUserProfile && window.openUserProfile('${escapeHtml(row.uid)}', '${escapeHtml(name)}', '${escapeHtml(row.photoURL || "")}')"`
+              const profileAttrs = isPublic && row.uid
+                ? `data-open-profile="${escapeHtml(row.uid)}" data-profile-name="${escapeHtml(name)}" data-profile-photo="${escapeHtml(row.photoURL || "")}"`
                 : "";
               return `<li class="flex items-center gap-2 rounded-xl border border-white bg-white/80 px-2 py-1.5">
                 <span class="w-6 text-center text-[12px] font-black ${index < 3 ? "text-[#DE587C]" : "text-gray-500"}">${index + 1}</span>
-                <button type="button" class="flex min-w-0 flex-1 items-center gap-2 text-left" ${profileButton}>${photo}<span class="truncate text-[12px] font-bold text-gray-800">${escapeHtml(name)}</span></button>
+                <button type="button" class="flex min-w-0 flex-1 items-center gap-2 text-left" ${profileAttrs}>${photo}<span class="truncate text-[12px] font-bold text-gray-800">${escapeHtml(name)}</span></button>
                 <span class="shrink-0 text-[12px] font-extrabold text-gray-900">${Math.max(0, Math.floor(Number(row.monthlyActivityCount) || 0)).toLocaleString("ja-JP")}<span class="text-[10px] font-bold text-gray-500">件</span></span>
               </li>`;
             }).join("")}</ol>`;
@@ -26816,7 +26879,7 @@ window.buildAndDownloadCardPackZip = async function() {
             ? `<img src="${escapeHtml(row.photoURL)}" alt="" loading="lazy" decoding="async" class="w-8 h-8 rounded-full object-cover border border-white shadow-sm" onerror="this.remove()">`
             : `<span class="w-8 h-8 rounded-full bg-gray-200 text-[12px] flex items-center justify-center">👤</span>`;
           const openProfile = row.uid
-            ? `onclick="window.openUserProfile && window.openUserProfile('${escapeHtml(row.uid)}', '${escapeHtml(row.displayName)}', '${escapeHtml(row.photoURL || "")}')"`
+            ? `data-open-profile="${escapeHtml(row.uid)}" data-profile-name="${escapeHtml(row.displayName || "ユーザー")}" data-profile-photo="${escapeHtml(row.photoURL || "")}"`
             : "";
           return `<li class="flex items-center gap-2 rounded-xl px-2 py-1.5 ${isMe ? "bg-pink-50 border border-pink-200" : "bg-white/80 border border-white"}">
             <span class="w-6 text-center text-[12px] font-black ${rank <= 3 ? "text-[#DE587C]" : "text-gray-500"}">${rank}</span>
@@ -29262,7 +29325,7 @@ window.buildAndDownloadCardPackZip = async function() {
         ${!backImage && canAddBackPhoto ? `<button type="button" class="binder-add-back-photo" onclick="window.openCardBackEditor()">＋ 背面写真を登録する</button>` : ""}
       </div>`;
       const ownerBlock = owner ? `
-        <button type="button" class="binder-detail-owner" ${owner.uid ? `onclick="window.openUserProfile && window.openUserProfile('${escapeHtml(owner.uid)}', '${escapeHtml(owner.name || "ユーザー")}', '${escapeHtml(owner.photo || "")}')"` : ""}>
+        <button type="button" class="binder-detail-owner" ${owner.uid ? `data-open-profile="${escapeHtml(owner.uid)}" data-profile-name="${escapeHtml(owner.name || "ユーザー")}" data-profile-photo="${escapeHtml(owner.photo || "")}"` : ""}>
           ${owner.photo
             ? `<img src="${escapeHtml(owner.photo)}" alt="" class="binder-detail-owner-photo" onerror="this.replaceWith(Object.assign(document.createElement('span'),{className:'binder-detail-owner-photo is-fallback',textContent:'👤'}))">`
             : `<span class="binder-detail-owner-photo is-fallback">👤</span>`}

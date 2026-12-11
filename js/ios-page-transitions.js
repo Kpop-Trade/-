@@ -232,6 +232,16 @@
     const profileVisible = el.classList.contains("profile-visible");
 
     if (state.closing) {
+      if (visible && profileVisible && el.id === "user-profile-modal") {
+        clearTimeout(state.closeTimer);
+        state.closing = false;
+        state.opening = false;
+        state.visible = true;
+        const existingIndex = stack.indexOf(el.id);
+        if (existingIndex !== -1) stack.splice(existingIndex, 1);
+        stack.push(el.id);
+        setPagePosition(el, "0%", false);
+      }
       state.profileVisible = profileVisible;
       return;
     }

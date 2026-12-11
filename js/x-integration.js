@@ -1129,7 +1129,11 @@
         event.preventDefault();
         setVerifyPageOpen(document.getElementById("x-verify-page")?.hidden !== false);
       }
-      if (event.target && event.target.closest && event.target.closest(".x-badge, .x-badge-anchor")) event.stopPropagation();
+      if (event.target && event.target.closest && event.target.closest(".x-badge, .x-badge-anchor")) {
+        const link = event.target.closest("a[href]");
+        const opener = event.target.closest("[data-open-profile]");
+        if (link || !opener) event.stopPropagation();
+      }
     }, true);
     document.addEventListener("keydown", (event) => {
       if (event.key === "Escape" && document.getElementById("x-verify-page")?.hidden === false) {
