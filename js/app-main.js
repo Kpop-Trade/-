@@ -53,7 +53,7 @@ function ensureMyPageLoginButton(user) {
 })();
 
     import { initializeApp, getApps, getApp } from "https://www.gstatic.com/firebasejs/10.8.0/firebase-app.js";
-    import { getAuth, GoogleAuthProvider, TwitterAuthProvider, signInWithPopup, signInWithRedirect, linkWithPopup, linkWithRedirect, getRedirectResult, getAdditionalUserInfo, onAuthStateChanged, signOut, updateProfile } from "https://www.gstatic.com/firebasejs/10.8.0/firebase-auth.js";
+    import { getAuth, GoogleAuthProvider, TwitterAuthProvider, signInWithPopup, signInWithRedirect, linkWithPopup, getRedirectResult, getAdditionalUserInfo, onAuthStateChanged, signOut, updateProfile } from "https://www.gstatic.com/firebasejs/10.8.0/firebase-auth.js";
     import { getFirestore, collection, collectionGroup, addDoc, getDocs, getDoc, getDocFromServer, doc, setDoc, updateDoc, deleteDoc, deleteField, query, where, orderBy, limit, startAfter, onSnapshot, serverTimestamp, increment, runTransaction, writeBatch, getCountFromServer, documentId } from "https://www.gstatic.com/firebasejs/10.8.0/firebase-firestore.js";
     import { getFunctions, httpsCallable } from "https://www.gstatic.com/firebasejs/10.8.0/firebase-functions.js";
     import { getStorage, ref as storageRef, uploadBytes, getDownloadURL } from "https://www.gstatic.com/firebasejs/10.8.0/firebase-storage.js";
@@ -278,6 +278,7 @@ window.__autoGoRefs = {
     }
     function twitterAuthErrorMessage(error, mode) {
       const code = String(error?.code || "");
+      const detail = String(error?.message || "").trim();
       if (code === "auth/account-exists-with-different-credential") {
         return "このメールアドレスは別のログイン方法で登録済みです。元の方法でログインしてからマイページでXを連携してください";
       }
@@ -290,9 +291,11 @@ window.__autoGoRefs = {
       if (code === "auth/popup-closed-by-user" || code === "auth/cancelled-popup-request") {
         return "";
       }
-      return mode === "link"
+      const fallback = mode === "link"
         ? "X連携に失敗しました。時間をおいて再度お試しください。"
         : "Xログインに失敗しました。時間をおいて再度お試しください。";
+      const bits = [code, detail].filter(Boolean).join(" / ");
+      return bits ? `${fallback}（${bits}）` : fallback;
     }
 // PWA/モバイル判定
 function isPwaOrMobile() {
@@ -7966,7 +7969,11 @@ window.triggerHeartPop = function(button) {
         else window.openGoogleLoginHelp?.(error);
       }
     };
-    window.startTwitterAccountLink = async function() {
+    window.startTwitterAccountLink = function(event) {
+      if (event) {
+        event.preventDefault();
+        event.stopPropagation();
+      }
       if (!auth.currentUser) {
         showToast("X連携にはログインが必要です", "info");
         return window.openAuthChoiceModal?.();
@@ -7982,34 +7989,28 @@ window.triggerHeartPop = function(button) {
         if (typeof window.refreshTwitterLinkStatus === "function") window.refreshTwitterLinkStatus();
         return;
       }
-      const useRedirect = isPwaOrMobile() && /iPhone|iPad|iPod/i.test(String(navigator.userAgent || ""));
+      // ユーザー操作の同期コンテキストで popup を開く（await の前に linkWithPopup）
+      // linkWithRedirect は親PWAをリロードするため使わない
+      let linkPromise;
       try {
-        let result;
-        if (useRedirect) {
-          sessionStorage.setItem("mybias_pending_auth_provider", "twitter-link");
-          await linkWithRedirect(auth.currentUser, twitterProvider);
-          return;
-        }
-        result = await linkWithPopup(auth.currentUser, twitterProvider);
-        await persistTwitterProfileFromAuthResult(result);
-        if (typeof window.refreshTwitterLinkStatus === "function") window.refreshTwitterLinkStatus();
-        showToast("Xアカウントを連携しました", "success");
+        linkPromise = linkWithPopup(auth.currentUser, new TwitterAuthProvider());
       } catch (error) {
         const msg = twitterAuthErrorMessage(error, "link");
-        if (!msg) return;
-        if (String(error?.code || "") === "auth/popup-blocked") {
-          try {
-            sessionStorage.setItem("mybias_pending_auth_provider", "twitter-link");
-            await linkWithRedirect(auth.currentUser, twitterProvider);
-            return;
-          } catch (redirectError) {
-            const redirectMsg = twitterAuthErrorMessage(redirectError, "link");
-            if (redirectMsg) showToast(redirectMsg, "error");
-            return;
-          }
-        }
-        showToast(msg, "error");
+        if (msg) showToast(msg, "error");
+        return;
       }
+      void (async () => {
+        try {
+          const result = await linkPromise;
+          await persistTwitterProfileFromAuthResult(result);
+          if (typeof window.refreshTwitterLinkStatus === "function") window.refreshTwitterLinkStatus();
+          showToast("Xアカウントを連携しました", "success");
+        } catch (error) {
+          const msg = twitterAuthErrorMessage(error, "link");
+          if (!msg) return;
+          showToast(msg, "error");
+        }
+      })();
     };
     window.loginWithTwitter = function() {
       if (auth.currentUser) return window.__loginWithTwitterDirect();
