@@ -7904,6 +7904,8 @@ window.triggerHeartPop = function(button) {
           !window.requireTermsAgreement({ resume: function() { window.__loginWithGoogleDirect(); } })) {
         return;
       }
+      const gate = window.beginAuthAttempt?.();
+      if (gate && !gate.ok) return;
       signInWithPopup(auth, provider).then(() => {
         rememberAuthProvider("google");
       }).catch(e => {
@@ -7916,6 +7918,8 @@ window.triggerHeartPop = function(button) {
           return;
         }
         window.openGoogleLoginHelp(e);
+      }).finally(() => {
+        window.endAuthAttempt?.();
       });
     };
     window.__loginWithTwitterDirect = async function() {
@@ -7934,12 +7938,16 @@ window.triggerHeartPop = function(button) {
           !window.requireTermsAgreement({ resume: function() { window.__loginWithTwitterDirect(); } })) {
         return;
       }
+      const gate = window.beginAuthAttempt?.();
+      if (gate && !gate.ok) return;
       const useRedirect = isPwaOrMobile() && /iPhone|iPad|iPod/i.test(String(navigator.userAgent || ""));
+      let keepLock = false;
       try {
         let result;
         if (useRedirect) {
           // iOS PWA / Safari はリダイレクトにフォールバック（Google と同様の環境差吸収）
           sessionStorage.setItem("mybias_pending_auth_provider", "twitter");
+          keepLock = true;
           await signInWithRedirect(auth, twitterProvider);
           return;
         }
@@ -7954,6 +7962,7 @@ window.triggerHeartPop = function(button) {
         if (String(error?.code || "") === "auth/popup-blocked" && typeof signInWithRedirect === "function") {
           try {
             sessionStorage.setItem("mybias_pending_auth_provider", "twitter");
+            keepLock = true;
             await signInWithRedirect(auth, twitterProvider);
             return;
           } catch (redirectError) {
@@ -7964,6 +7973,8 @@ window.triggerHeartPop = function(button) {
         }
         if (typeof showToast === "function") showToast(msg, "error");
         else window.openGoogleLoginHelp?.(error);
+      } finally {
+        if (!keepLock) window.endAuthAttempt?.();
       }
     };
     window.startTwitterAccountLink = async function() {
@@ -7982,11 +7993,15 @@ window.triggerHeartPop = function(button) {
         if (typeof window.refreshTwitterLinkStatus === "function") window.refreshTwitterLinkStatus();
         return;
       }
+      const gate = window.beginAuthAttempt?.();
+      if (gate && !gate.ok) return;
       const useRedirect = isPwaOrMobile() && /iPhone|iPad|iPod/i.test(String(navigator.userAgent || ""));
+      let keepLock = false;
       try {
         let result;
         if (useRedirect) {
           sessionStorage.setItem("mybias_pending_auth_provider", "twitter-link");
+          keepLock = true;
           await linkWithRedirect(auth.currentUser, twitterProvider);
           return;
         }
@@ -8000,6 +8015,7 @@ window.triggerHeartPop = function(button) {
         if (String(error?.code || "") === "auth/popup-blocked") {
           try {
             sessionStorage.setItem("mybias_pending_auth_provider", "twitter-link");
+            keepLock = true;
             await linkWithRedirect(auth.currentUser, twitterProvider);
             return;
           } catch (redirectError) {
@@ -8009,6 +8025,8 @@ window.triggerHeartPop = function(button) {
           }
         }
         showToast(msg, "error");
+      } finally {
+        if (!keepLock) window.endAuthAttempt?.();
       }
     };
     window.loginWithTwitter = function() {

@@ -6,12 +6,16 @@
   "use strict";
 
   const STORAGE_KEY = "mybias_last_auth_provider";
+  const AUTH_ATTEMPTS_KEY = "mybias_auth_attempts";
+  const AUTH_WINDOW_MS = 60 * 1000;
+  const AUTH_MAX_ATTEMPTS = 3;
   const PROVIDERS = ["google", "line", "twitter"];
   const LABELS = {
     google: "Google",
     line: "LINE",
     twitter: "X"
   };
+  let isAuthInProgress = false;
 
   function normalizeProvider(value) {
     const key = String(value || "").trim().toLowerCase();
@@ -250,6 +254,133 @@
     });
   }
 
+  function readAuthAttempts() {
+    try {
+      const raw = JSON.parse(localStorage.getItem(AUTH_ATTEMPTS_KEY) || "[]");
+      return Array.isArray(raw) ? raw.map(Number).filter((n) => Number.isFinite(n)) : [];
+    } catch (_) {
+      return [];
+    }
+  }
+
+  function writeAuthAttempts(list) {
+    try {
+      localStorage.setItem(AUTH_ATTEMPTS_KEY, JSON.stringify((list || []).slice(-12)));
+    } catch (_) {}
+  }
+
+  function checkAuthRateLimit() {
+    const now = Date.now();
+    const recent = readAuthAttempts().filter((ts) => now - ts < AUTH_WINDOW_MS);
+    if (recent.length >= AUTH_MAX_ATTEMPTS) {
+      const waitSec = Math.max(1, Math.ceil((AUTH_WINDOW_MS - (now - recent[0])) / 1000));
+      return { ok: false, reason: "cooldown", waitSec, recent };
+    }
+    return { ok: true, recent };
+  }
+
+  function authButtonSelector() {
+    return [
+      "#guest-login-google",
+      "#guest-login-twitter",
+      "#welcome-line-login-btn",
+      "#guest-login-register",
+      ".signup-method-google",
+      ".signup-method-line",
+      ".signup-method-twitter",
+      "#line-account-link-btn",
+      "#twitter-account-link-btn",
+      "#mypage-login-btn",
+      "#login-btn",
+      "#line-login-btn"
+    ].join(",");
+  }
+
+  function setAuthButtonsBusy(busy, label) {
+    const text = label || "認証中...";
+    document.querySelectorAll(authButtonSelector()).forEach((btn) => {
+      if (!(btn instanceof HTMLElement)) return;
+      if (busy) {
+        if (!btn.dataset.authBusyPrepared) {
+          btn.dataset.authBusyPrepared = "1";
+          btn.dataset.authDisabledWas = btn.disabled ? "1" : "0";
+          const labelSpan = btn.querySelector("span:not(.auth-last-login-badge):not(.account-row-side):not(.account-row-note)");
+          if (labelSpan) btn.dataset.authTextBackup = labelSpan.textContent || "";
+          const note = btn.querySelector(".account-row-note");
+          if (note) btn.dataset.authNoteBackup = note.textContent || "";
+        }
+        btn.disabled = true;
+        btn.setAttribute("aria-busy", "true");
+        btn.classList.add("is-auth-busy");
+        const labelSpan = btn.querySelector("span:not(.auth-last-login-badge):not(.account-row-side):not(.account-row-note)");
+        if (labelSpan) labelSpan.textContent = text;
+        const note = btn.querySelector(".account-row-note");
+        if (note) note.textContent = text;
+      } else if (btn.dataset.authBusyPrepared === "1") {
+        btn.disabled = btn.dataset.authDisabledWas === "1";
+        btn.removeAttribute("aria-busy");
+        btn.classList.remove("is-auth-busy");
+        const labelSpan = btn.querySelector("span:not(.auth-last-login-badge):not(.account-row-side):not(.account-row-note)");
+        if (labelSpan && Object.prototype.hasOwnProperty.call(btn.dataset, "authTextBackup")) {
+          labelSpan.textContent = btn.dataset.authTextBackup;
+        }
+        const note = btn.querySelector(".account-row-note");
+        if (note && Object.prototype.hasOwnProperty.call(btn.dataset, "authNoteBackup")) {
+          note.textContent = btn.dataset.authNoteBackup;
+        }
+        delete btn.dataset.authBusyPrepared;
+        delete btn.dataset.authDisabledWas;
+        delete btn.dataset.authTextBackup;
+        delete btn.dataset.authNoteBackup;
+      }
+    });
+  }
+
+  function beginAuthAttempt(options) {
+    const opts = options || {};
+    if (isAuthInProgress) {
+      if (typeof window.showToast === "function") {
+        window.showToast("認証処理中です。完了までお待ちください", "info");
+      }
+      return { ok: false, reason: "busy" };
+    }
+    const limit = checkAuthRateLimit();
+    if (!limit.ok) {
+      if (typeof window.showToast === "function") {
+        window.showToast(`アクセスが集中しています。${limit.waitSec}秒後に再度お試しください`, "error");
+      }
+      return limit;
+    }
+    if (!opts.skipRecord) {
+      const now = Date.now();
+      writeAuthAttempts([...(limit.recent || []), now]);
+    }
+    isAuthInProgress = true;
+    setAuthButtonsBusy(true, opts.label || "認証中...");
+    return { ok: true };
+  }
+
+  function endAuthAttempt() {
+    isAuthInProgress = false;
+    setAuthButtonsBusy(false);
+  }
+
+  function withAuthAttempt(run, options) {
+    const gate = beginAuthAttempt(options);
+    if (!gate.ok) return Promise.resolve(gate);
+    const keepLockOnSuccess = !!(options && options.keepLockOnSuccess);
+    return Promise.resolve()
+      .then(() => run())
+      .then((result) => {
+        if (!keepLockOnSuccess) endAuthAttempt();
+        return result;
+      })
+      .catch((error) => {
+        endAuthAttempt();
+        throw error;
+      });
+  }
+
   function startAuthProviderLogin(provider, options) {
     const key = normalizeProvider(provider);
     const runners = {
@@ -273,6 +404,7 @@
 
   window.MyBiasAuthProvider = {
     STORAGE_KEY,
+    AUTH_ATTEMPTS_KEY,
     PROVIDERS,
     LABELS,
     normalizeProvider,
@@ -285,7 +417,12 @@
     refreshAuthProviderBadges,
     openAuthProviderMismatchModal,
     closeAuthProviderMismatchModal,
-    startAuthProviderLogin
+    startAuthProviderLogin,
+    checkAuthRateLimit,
+    beginAuthAttempt,
+    endAuthAttempt,
+    withAuthAttempt,
+    get isAuthInProgress() { return isAuthInProgress; }
   };
   window.getLastAuthProvider = getLastAuthProvider;
   window.setLastAuthProvider = setLastAuthProvider;
@@ -294,6 +431,10 @@
   window.closeAuthProviderMismatchModal = closeAuthProviderMismatchModal;
   window.startAuthProviderLogin = startAuthProviderLogin;
   window.runGuardedAuthProviderLogin = runGuardedAuthProviderLogin;
+  window.beginAuthAttempt = beginAuthAttempt;
+  window.endAuthAttempt = endAuthAttempt;
+  window.withAuthAttempt = withAuthAttempt;
+  window.checkAuthRateLimit = checkAuthRateLimit;
 
   if (document.readyState === "loading") {
     document.addEventListener("DOMContentLoaded", () => refreshAuthProviderBadges(), { once: true });
