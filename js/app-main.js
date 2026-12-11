@@ -54,7 +54,7 @@ function ensureMyPageLoginButton(user) {
 
     import { initializeApp, getApps, getApp } from "https://www.gstatic.com/firebasejs/10.8.0/firebase-app.js";
     import { getAuth, GoogleAuthProvider, TwitterAuthProvider, signInWithPopup, signInWithRedirect, linkWithPopup, linkWithRedirect, getRedirectResult, getAdditionalUserInfo, onAuthStateChanged, signOut, updateProfile } from "https://www.gstatic.com/firebasejs/10.8.0/firebase-auth.js";
-    import { getFirestore, collection, collectionGroup, addDoc, getDocs, getDoc, getDocFromServer, doc, setDoc, updateDoc, deleteDoc, deleteField, query, where, orderBy, limit, startAfter, onSnapshot, serverTimestamp, increment, runTransaction, writeBatch, getCountFromServer, documentId } from "https://www.gstatic.com/firebasejs/10.8.0/firebase-firestore.js";
+    import { getFirestore, collection, collectionGroup, addDoc, getDocs, getDocsFromServer, getDoc, getDocFromServer, doc, setDoc, updateDoc, deleteDoc, deleteField, query, where, orderBy, limit, startAfter, onSnapshot, serverTimestamp, increment, runTransaction, writeBatch, getCountFromServer, documentId } from "https://www.gstatic.com/firebasejs/10.8.0/firebase-firestore.js";
     import { getFunctions, httpsCallable } from "https://www.gstatic.com/firebasejs/10.8.0/firebase-functions.js";
     import { getStorage, ref as storageRef, uploadBytes, getDownloadURL } from "https://www.gstatic.com/firebasejs/10.8.0/firebase-storage.js";
     import {
@@ -2937,7 +2937,9 @@ window.triggerHeartPop = function(button) {
       if (tab === "home") {
         window.resetFilters();
         renderHomeFeed();
-        if (returningHome && typeof loadPosts === "function") loadPosts(true);
+        if (returningHome && typeof window.maybeRefreshHomePosts === "function") {
+          window.maybeRefreshHomePosts("tab");
+        }
         loadActivePresentCampaigns(true)
           .catch((error) => console.error("Home present campaign load failed:", error));
       }
@@ -8246,7 +8248,7 @@ window.login = function() { if (typeof window.loginWithGoogle === "function") re
         updateUserAvatar();
         fillMyPageHeader();
         subscribeUserData(); subscribeTrades(); subscribeAutoGoEntries(); subscribeSuspension();
-        if (typeof loadPosts === "function") loadPosts(true);
+        if (typeof loadPosts === "function") loadPosts(true, { forceServer: true });
         setTimeout(() => { if (typeof updateUserAvatar === "function") updateUserAvatar(); }, 800);
         if ("Notification" in window && Notification.permission === "granted") {
           saveToken().catch((error) => {
@@ -8295,7 +8297,7 @@ window.login = function() { if (typeof window.loginWithGoogle === "function") re
         if (unsubTrades) unsubTrades(); if (unsubAutoGoEntries) unsubAutoGoEntries(); if (unsubUser) unsubUser(); if (unsubNotifs) unsubNotifs(); stopTodoSubscriptions(); unsubTrades=null; unsubAutoGoEntries=null; unsubUser=null; unsubNotifs=null; serverNotifs = [];
         if (unsubMyCardDocs) unsubMyCardDocs(); unsubMyCardDocs = null; myCardDocsUid = ""; myCardLegacyState = null; customCardPhotosLoadedUid = "";
         tradesLoaded = false;
-        if (typeof loadPosts === "function" && allPosts.length === 0) loadPosts(true);
+        if (typeof loadPosts === "function") loadPosts(true, { forceServer: true });
         if (unsubSusp) { unsubSusp(); unsubSusp = null; }
         document.getElementById("suspended-modal").classList.add("hidden");
         Object.keys(cardPhotoCache).filter(cardId => cardId.startsWith("custom_")).forEach(cardId => delete cardPhotoCache[cardId]);
@@ -9876,7 +9878,7 @@ window.login = function() { if (typeof window.loginWithGoogle === "function") re
         const postSuccessTitle = items.length > 1 ? `${items.length}件の出品が完了しました` : "出品が完了しました";
         const postSuccessMsg = "ホームとマイページから確認できます";
         closePostModal();
-        loadPosts(true);
+        window.refreshHomePostsNow?.() || loadPosts(true, { forceServer: true, bustCache: true });
         switchTab("home");
         if (typeof window.showListingSuccessFeedback === "function") {
           window.showListingSuccessFeedback({
@@ -10019,7 +10021,9 @@ window.login = function() { if (typeof window.loginWithGoogle === "function") re
             console.error("Serial listing campaign bonus claim failed:", error);
           }
         }
-        closeSerialPostModal(); loadPosts(true); switchTab('home');
+        closeSerialPostModal();
+        window.refreshHomePostsNow?.() || loadPosts(true, { forceServer: true, bustCache: true });
+        switchTab('home');
         if (typeof window.showListingSuccessFeedback === "function") {
           window.showListingSuccessFeedback({
             postIds: [serialRef.id],
@@ -10104,7 +10108,9 @@ window.login = function() { if (typeof window.loginWithGoogle === "function") re
           userId: currentUser.uid, userName: getMyDisplayName(), likesCount: 0,
           createdAt: { seconds: Math.floor(Date.now() / 1000) }
         });
-        closeGroupPostModal(); loadPosts(true); switchTab('home');
+        closeGroupPostModal();
+        window.refreshHomePostsNow?.() || loadPosts(true, { forceServer: true, bustCache: true });
+        switchTab('home');
         if (typeof window.showListingSuccessFeedback === "function") {
           window.showListingSuccessFeedback({
             postIds: [ref.id],
@@ -10872,7 +10878,8 @@ document.addEventListener("DOMContentLoaded",()=>{const mi=document.getElementBy
     window.resetHomeFiltersAndReload = function() {
       window.resetFilters();
       window._retriedInitialPosts = false;
-      if (window.loadPosts) window.loadPosts(true);
+      if (typeof window.refreshHomePostsNow === "function") window.refreshHomePostsNow();
+      else if (window.loadPosts) window.loadPosts(true, { forceServer: true, bustCache: true });
     };
     const searchUiWindowHandlers = {
       openSearchPage: window.openSearchPage,
@@ -11386,34 +11393,56 @@ window.renderHomeThemeSections = function(entries, cardHtmlById) {
     function postsErrorHtml(title, detail) {
       return `<div class="posts-status col-span-full p-4 m-2 bg-red-100 text-red-700 text-sm rounded-xl border border-red-300 text-center font-bold">⚠️ ${title}<br><span class="text-xs font-normal">${escapeHtml(detail || "")}</span><br><button type="button" onclick="window._retriedInitialPosts=false; window.loadPosts && window.loadPosts(true)" class="mt-2 text-xs underline text-red-600">再読み込み</button></div>`;
     }
-    async function fetchPostsSnap(reset, useOrderBy) {
+    let lastHomePostsFetchAt = 0;
+    const HOME_POSTS_REFRESH_MS = 30000;
+    function invalidateHomePostsCache() {
+      try { localStorage.removeItem(POSTS_CACHE_KEY); } catch (_) {}
+      try { if (window.SWR && typeof window.SWR.writePosts === "function") window.SWR.writePosts([]); } catch (_) {}
+    }
+    function logPostsIndexError(error) {
+      const message = String(error?.message || error || "");
+      const code = String(error?.code || "");
+      if (!(code.includes("failed-precondition") || /index/i.test(message))) return;
+      const urlMatch = message.match(/https:\/\/console\.firebase\.google\.com[^\s)]+/);
+      console.error(
+        "Firestore posts query needs a composite index (failed-precondition).",
+        urlMatch ? `Create index: ${urlMatch[0]}` : message,
+        error
+      );
+    }
+    async function fetchPostsSnap(reset, useOrderBy, fromServer) {
       const timeoutMs = 12000;
       const withTimeout = (p) => Promise.race([
         p,
         new Promise((_, rej) => setTimeout(() => rej(new Error("通信がタイムアウトしました")), timeoutMs))
       ]);
+      const runner = (fromServer && typeof getDocsFromServer === "function") ? getDocsFromServer : getDocs;
       if (useOrderBy) {
         const base = [collection(db, "posts"), orderBy("createdAt", "desc")];
         const q = (!reset && postsCursor)
           ? query(...base, startAfter(postsCursor), limit(POSTS_PAGE))
           : query(...base, limit(POSTS_PAGE));
-        return withTimeout(getDocs(q));
+        return withTimeout(runner(q));
       }
-      // インデックス未整備・一時障害時のフォールバック（作成日ソートなし）
-      return withTimeout(getDocs(query(collection(db, "posts"), limit(POSTS_PAGE))));
+      // インデックス未整備・一時障害時のフォールバック（作成日ソートなし → 後でクライアントソート）
+      return withTimeout(runner(query(collection(db, "posts"), limit(POSTS_PAGE))));
     }
-    async function loadPosts(reset = true) {
-      console.log("loadPosts called, reset=", reset, "loading=", loadingPosts);
+    async function loadPosts(reset = true, options = {}) {
+      const opts = options && typeof options === "object" ? options : {};
+      const forceServer = opts.forceServer === true || (reset && opts.forceServer !== false);
+      console.log("loadPosts called, reset=", reset, "loading=", loadingPosts, "forceServer=", forceServer);
       // 追加読み込み中に「もっと見る」が重なったときだけスキップ。
       // reset=true（初回・再試行・更新）は進行中でも世代を上げてやり直す。
       if (loadingPosts && !reset) {
         console.log("loadPosts skipped (already loading more)");
         return;
       }
+      if (opts.bustCache) invalidateHomePostsCache();
       const gen = ++loadPostsGen;
       loadingPosts = true;
       postsLoadError = null;
       if (window.SWR) window.SWR.setSyncing(true, "posts");
+      // SWR: キャッシュがあれば先に描画し、裏でサーバー取得して上書きする
       if (reset && !postsHasLoaded && allPosts.length) postsHasLoaded = true;
       if (reset && !postsHasLoaded) {
         const cachedPosts = readPostsCache();
@@ -11437,22 +11466,27 @@ window.renderHomeThemeSections = function(entries, cardHtmlById) {
       try {
         let snap = null;
         let lastErr = null;
+        let usedOrderBy = true;
         for (let attempt = 0; attempt < 3; attempt++) {
           if (gen !== loadPostsGen) return;
+          const useOrderBy = attempt < 2;
           try {
-            // 1回目・2回目は orderBy、3回目はフォールバック
-            snap = await fetchPostsSnap(reset, attempt < 2);
-            if (reset && snap.metadata?.fromCache && allPosts.length) {
+            // reset 時は getDocsFromServer で古い IndexedDB/メモリキャッシュに縛られない
+            snap = await fetchPostsSnap(reset, useOrderBy, forceServer || attempt > 0);
+            if (reset && snap.metadata?.fromCache && forceServer && attempt < 2) {
+              // サーバー指定なのにキャッシュだけ返った場合はリトライ
               lastErr = new Error("cache-only");
               snap = null;
               continue;
             }
+            usedOrderBy = useOrderBy;
             lastErr = null;
             break;
           } catch (e) {
             snap = null;
             lastErr = e;
-            console.warn("loadPosts attempt", attempt + 1, e?.message || e);
+            logPostsIndexError(e);
+            console.warn("loadPosts attempt", attempt + 1, e?.code || e?.message || e);
             await new Promise((r) => setTimeout(r, 180 * (attempt + 1)));
           }
         }
@@ -11461,6 +11495,7 @@ window.renderHomeThemeSections = function(entries, cardHtmlById) {
           loadingPosts = false;
           homeFeedSkeletonVisible = false;
           if (window.SWR) window.SWR.setSyncing(false, "posts");
+          // サーバー取得失敗時のみ、既存の画面キャッシュを維持（成功扱いにせず次回再取得）
           if (allPosts.length && lastErr && lastErr.message === "cache-only") {
             postsHasLoaded = true;
             postsLoadError = null;
@@ -11475,11 +11510,11 @@ window.renderHomeThemeSections = function(entries, cardHtmlById) {
           window._retriedInitialPosts = true;
           await new Promise((r) => setTimeout(r, 200));
           if (gen !== loadPostsGen) return;
-          try { snap = await fetchPostsSnap(true, true); } catch (_) {}
+          try { snap = await fetchPostsSnap(true, true, true); usedOrderBy = true; } catch (_) {}
         }
         const list = snap.docs.map(d => ({ id: d.id, ...d.data() }));
-        // フォールバック取得時はクライアント側で新しい順に寄せる
-        if (list.length && list.every(x => x.createdAt)) {
+        // orderBy なし／インデックス障害フォールバック時はクライアント側で新しい順へ
+        if (!usedOrderBy || (list.length && list.some(x => x.createdAt))) {
           list.sort((a, b) => tsMillis(b.createdAt) - tsMillis(a.createdAt));
         }
         if (reset) {
@@ -11493,6 +11528,7 @@ window.renderHomeThemeSections = function(entries, cardHtmlById) {
         }
         postsHasLoaded = true;
         postsLoadError = null;
+        lastHomePostsFetchAt = Date.now();
         writePostsCache(allPosts);
         postsHasMore = snap.docs.length === POSTS_PAGE;
         const wrap = document.getElementById("load-more-wrap");
@@ -11522,6 +11558,7 @@ window.renderHomeThemeSections = function(entries, cardHtmlById) {
         }
       } catch (err) {
         console.error("posts load error:", err);
+        logPostsIndexError(err);
         if (gen === loadPostsGen) {
           loadingPosts = false;
           homeFeedSkeletonVisible = false;
@@ -11539,6 +11576,20 @@ window.renderHomeThemeSections = function(entries, cardHtmlById) {
       }
     }
     window.loadPosts = loadPosts;
+    window.invalidateHomePostsCache = invalidateHomePostsCache;
+    window.maybeRefreshHomePosts = function(reason) {
+      const now = Date.now();
+      if (now - lastHomePostsFetchAt < HOME_POSTS_REFRESH_MS) {
+        console.log("maybeRefreshHomePosts skipped (", reason || "unknown", "), age=", now - lastHomePostsFetchAt);
+        return false;
+      }
+      if (typeof loadPosts === "function") loadPosts(true, { forceServer: true });
+      return true;
+    };
+    window.refreshHomePostsNow = function(options) {
+      const opts = Object.assign({ forceServer: true, bustCache: true }, options || {});
+      return loadPosts(true, opts);
+    };
     window.renderPosts = renderPosts;
     window.addEventListener("i18n-changed", () => {
       document.querySelectorAll("#posts-container .group-specific-empty-state, #search-results-container .group-specific-empty-state")
@@ -11547,12 +11598,17 @@ window.renderHomeThemeSections = function(entries, cardHtmlById) {
           if (container) renderPosts(container);
         });
     });
-    // 認証待ちでも早めに一覧取得を開始（ゲスト閲覧含む）
+    // キャッシュがあっても必ず裏でサーバー再取得（ゲスト含む）
     setTimeout(function() {
-      if (typeof loadPosts === "function" && allPosts.length === 0 && !loadingPosts) {
-        loadPosts(true);
+      if (typeof loadPosts === "function" && !loadingPosts) {
+        loadPosts(true, { forceServer: true });
       }
     }, 80);
+    document.addEventListener("visibilitychange", () => {
+      if (document.visibilityState !== "visible") return;
+      if (currentPageTab !== "home") return;
+      window.maybeRefreshHomePosts?.("visibility");
+    });
 
     let _gllitRoutine = null;
     let _gllitEvents = null;
@@ -11708,7 +11764,7 @@ window.renderHomeThemeSections = function(entries, cardHtmlById) {
     }
     window.renderGllitHub = renderGllitHub;
 
-    function subscribePosts() { loadPosts(true); }
+    function subscribePosts() { loadPosts(true, { forceServer: true }); }
     window.loadMorePosts = function() { loadPosts(false); };
     window.loadMoreSearchPosts = function() { loadPosts(false); };
     window.refreshPosts = async function(options = {}) {
@@ -14940,6 +14996,7 @@ window.renderHomeThemeSections = function(entries, cardHtmlById) {
         } catch (_) {}
         try { if (typeof window.onDigitalBinderListingsChanged === "function") window.onDigitalBinderListingsChanged(); } catch (e) { console.warn("binder overage sync:", e); }
         closeDetailModal(); renderPosts();
+        window.refreshHomePostsNow?.();
       } catch(e) { /* alert hidden */ console.log("失敗しました。"); }
     };
     window.blockPostOwner = function(index) { const p = allPosts[index]; if (p) blockUser(p.userId, p.userName); };
@@ -15000,7 +15057,14 @@ window.renderHomeThemeSections = function(entries, cardHtmlById) {
     window.toggleGroupClosed = async function(index) {
       const p = allPosts[index]; if (!p || !currentUser || p.userId !== currentUser.uid) return;
       const nextStatus = p.status === "closed" ? "active" : "closed";
-      try { await updateDoc(doc(db, "posts", p.id), { status: nextStatus }); p.status = nextStatus; rememberListedPost(p.id, p); closeDetailModal(); renderPosts(); } catch(e) {}
+      try {
+        await updateDoc(doc(db, "posts", p.id), { status: nextStatus });
+        p.status = nextStatus;
+        rememberListedPost(p.id, p);
+        closeDetailModal();
+        renderPosts();
+        window.refreshHomePostsNow?.();
+      } catch(e) {}
     };
 
     window.onEditBundleChange = function() { document.getElementById("edit-bundle-note-box").classList.toggle("hidden", document.getElementById("edit-bundle").value === "ng"); };
@@ -15143,7 +15207,8 @@ window.renderHomeThemeSections = function(entries, cardHtmlById) {
         rememberListedPost(p.id, p);
         showToast("投稿を更新しました", "success");
         closeEditModal();
-        if (typeof loadPosts === "function") loadPosts(true);
+        if (typeof window.refreshHomePostsNow === "function") window.refreshHomePostsNow();
+        else if (typeof loadPosts === "function") loadPosts(true, { forceServer: true, bustCache: true });
         if (typeof renderSellTab === "function") renderSellTab();
       } catch (error) {
         console.error("submitEditPost failed:", error);
