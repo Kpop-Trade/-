@@ -60,7 +60,7 @@
   <script src="https://cdnjs.cloudflare.com/ajax/libs/jszip/3.10.1/jszip.min.js?v=20261121"></script>
 
   <script src="./js/tailwind-config.js?v=20261206-brand-palette"></script>
-  <link rel="stylesheet" href="./styles.css?v=20261211-register-choice-v1">
+  <link rel="stylesheet" href="./styles.css?v=20261211-guest-auth-gate-v1">
   <link rel="stylesheet" href="./liquid-glass.css?v=20261206-brand-palette">
   <link rel="stylesheet" href="./mycards-binder.css?v=20261208-owned-card-camera-v1">
   <link rel="stylesheet" href="./card-3d-view.css?v=20261208-card-3d-immersive-v1">
@@ -4862,8 +4862,8 @@ html.kp-ptr-pulling body {
   <script src="./js/listing-persist.js?v=20261208-listing-back-3d-v1"></script>
   <script src="./js/ai-support.js?v=20261207-mypage-no-emoji"></script>
   <script src="./js/daily-gacha.js?v=20261210-gacha-modal-front-v1"></script>
-  <script type="module" src="./js/app-main.js?v=20261211-mypage-auth-layout-v1"></script>
-  <script type="module" src="./js/guest-login-screen.js?v=20261211-register-choice-v1"></script>
+  <script type="module" src="./js/app-main.js?v=20261211-guest-auth-gate-v1"></script>
+  <script type="module" src="./js/guest-login-screen.js?v=20261211-guest-auth-gate-v1"></script>
 
   <div id="xlogin-help-modal" class="hidden fixed inset-0 z-[10040] modal-backdrop items-end sm:items-center justify-center p-3" style="padding-top: max(12px, env(safe-area-inset-top)); padding-bottom: max(12px, env(safe-area-inset-bottom));" onclick="if(event.target===this) closeGoogleLoginHelp()">
     <div id="xlogin-help-sheet" class="liquid-glass-heavy w-full max-w-sm rounded-[1.75rem] p-5 shadow-2xl border border-white" role="dialog" aria-modal="true" aria-labelledby="xlogin-help-title">
@@ -4880,17 +4880,17 @@ html.kp-ptr-pulling body {
   <div id="signup-method-modal" class="signup-method-modal hidden" role="dialog" aria-modal="true" aria-labelledby="signup-method-title" aria-hidden="true" onclick="if(event.target===this)window.closeSignupMethodPicker()">
     <section class="signup-method-sheet">
       <header class="signup-method-header">
-        <div><p class="signup-method-eyebrow">WELCOME TO MYBIAS</p><h2 id="signup-method-title">新規会員登録</h2></div>
-        <button type="button" aria-label="閉じる" onclick="window.closeSignupMethodPicker()">×</button>
-      </header>
-      <p class="signup-method-copy">登録方法を選んでください</p>
+          <div><h2 id="signup-method-title">ログイン</h2></div>
+          <button type="button" aria-label="閉じる" onclick="window.closeAuthChoiceModal()">×</button>
+        </header>
+        <p class="signup-method-copy">Google または LINE で続ける</p>
       <button type="button" class="signup-method-google" onclick="window.startGoogleSignup()">
         <svg viewBox="0 0 24 24" aria-hidden="true"><path fill="#4285F4" d="M23.49 12.275c0-.85-.075-1.675-.215-2.475H12v4.68h6.445c-.28 1.49-1.125 2.755-2.395 3.605v2.995h3.875c2.265-2.085 3.565-5.155 3.565-8.805z"/><path fill="#34A853" d="M12 24c3.24 0 5.955-1.075 7.94-2.91l-3.875-2.995c-1.075.72-2.45 1.15-4.065 1.15-3.125 0-5.77-2.11-6.715-4.945H1.28v3.09C3.255 21.31 7.31 24 12 24z"/><path fill="#FBBC05" d="M5.285 14.3c-.24-.72-.38-1.49-.38-2.3s.14-1.58.38-2.3V6.61H1.28C.465 8.235 0 10.065 0 12s.465 3.765 1.28 5.39l4.005-3.09z"/><path fill="#EA4335" d="M12 4.75c1.76 0 3.34.605 4.585 1.795l3.435-3.435C17.95 1.19 15.235 0 12 0 7.31 0 3.255 2.69 1.28 6.61l4.005 3.09c.945-2.835 3.59-4.95 6.715-4.95z"/></svg>
-        <span>Googleで新規登録</span>
+        <span>Googleで続ける</span>
       </button>
       <button type="button" class="line-auth-pill signup-method-line" onclick="window.startLineSignup()">
         <svg viewBox="0 0 24 24" aria-hidden="true"><path fill="#06C755" d="M19.365 9.863c.349 0 .63.285.63.631 0 .345-.281.63-.63.63H17.61v1.125h1.755c.349 0 .63.283.63.63 0 .344-.281.629-.63.629h-2.386c-.345 0-.627-.285-.627-.629V8.108c0-.345.282-.63.63-.63h2.386c.346 0 .627.285.627.63 0 .349-.281.63-.63.63H17.61v1.125h1.755zm-3.855 3.016c0 .27-.174.51-.432.596-.064.021-.133.031-.199.031-.211 0-.391-.09-.51-.25l-2.443-3.317v2.94c0 .344-.279.629-.631.629-.346 0-.626-.285-.626-.629V8.108c0-.27.173-.51.43-.595.06-.023.136-.033.194-.033.195 0 .375.104.495.254l2.462 3.33V8.108c0-.345.282-.63.63-.63.345 0 .63.285.63.63v4.771zm-5.741 0c0 .344-.282.629-.631.629-.345 0-.627-.285-.627-.629V8.108c0-.345.282-.63.63-.63.346 0 .628.285.628.63v4.771zm-2.466.629H4.917c-.345 0-.63-.285-.63-.629V8.108c0-.345.285-.63.63-.63.348 0 .63.285.63.63v4.141h1.756c.348 0 .629.283.629.63 0 .344-.282.629-.629.629M24 10.314C24 4.943 18.615.572 12 .572S0 4.943 0 10.314c0 4.811 4.27 8.842 10.035 9.608.391.082.923.258 1.058.59.12.301.079.766.038 1.08l-.164 1.02c-.045.301-.24 1.186 1.049.645 1.291-.539 6.916-4.078 9.436-6.975C23.176 14.393 24 12.458 24 10.314"/></svg>
-        <span>LINE で新規登録</span>
+        <span>LINE で続ける</span>
       </button>
     </section>
   </div>
@@ -4951,7 +4951,13 @@ window.__autoGoRefs = Object.assign({
   registerBinderExportCard: httpsCallable(getFunctions(app, "asia-northeast1"), "registerBinderExportCard", { timeout: 120000 }),
   uploadAutoGoEvidence: httpsCallable(getFunctions(app, "asia-northeast1"), "uploadAutoGoEvidence"),
   registerAutoGoPurchase: httpsCallable(getFunctions(app, "asia-northeast1"), "registerAutoGoPurchase"),
-  reserveAutoGoEntry: httpsCallable(getFunctions(app, "asia-northeast1"), "reserveAutoGoEntry"),
+  reserveAutoGoEntry: (...args) => {
+    if (!auth.currentUser) {
+      window.openAuthChoiceModal?.();
+      return Promise.reject(new Error("Auto-GOへの参加にはログインが必要です"));
+    }
+    return httpsCallable(getFunctions(app, "asia-northeast1"), "reserveAutoGoEntry")(...args);
+  },
   cancelAutoGoEntry: httpsCallable(getFunctions(app, "asia-northeast1"), "cancelAutoGoEntry"),
   registerAutoGoReveal: httpsCallable(getFunctions(app, "asia-northeast1"), "registerAutoGoReveal"),
   registerAutoGoArrival: httpsCallable(getFunctions(app, "asia-northeast1"), "registerAutoGoArrival"),
@@ -5794,7 +5800,7 @@ window.ILLIT_CARD_ALBUMS = ILLIT_CARD_ALBUMS;
 
     window.openNotificationsModal = function(tab) {
       if (window.NotificationCenter) return window.NotificationCenter.open(tab);
-      if (!currentUser) return /* alert hidden */ console.log("ログインが必要です。");
+      if (!currentUser) return window.openAuthChoiceModal?.();
       document.getElementById("notifications-modal").classList.remove("hidden");
       renderNotificationsList();
     };
@@ -6175,7 +6181,7 @@ window.ILLIT_CARD_ALBUMS = ILLIT_CARD_ALBUMS;
     };
     async function enterPresentCampaign(campaignId, count, button) {
       if (!currentUser) {
-        showToast("応募するにはログインしてください", "error");
+        window.openAuthChoiceModal?.();
         return;
       }
       button.disabled = true;
@@ -6339,7 +6345,7 @@ window.ILLIT_CARD_ALBUMS = ILLIT_CARD_ALBUMS;
     };
     window.claimDailyLottery = async function() {
       if (!currentUser) {
-        showToast("くじを引くにはログインしてください", "info");
+        window.openAuthChoiceModal?.();
         return;
       }
       const button = document.getElementById("daily-lottery-claim-btn");
@@ -6673,13 +6679,16 @@ window.ILLIT_CARD_ALBUMS = ILLIT_CARD_ALBUMS;
       }
     };
     window.switchTab = function(tab) {
+      if (!currentUser && ["post", "mycards", "mypage"].includes(tab)) {
+        window.openAuthChoiceModal?.();
+        return;
+      }
       if (tab === "home") {
         homeFeedMode = "recommended";
         updateHomeFeedTabs("recommended");
       }
       closeDetailModal();
       if (tab !== "home" && typeof window.closeHomeSearch === "function") window.closeHomeSearch();
-    if (!currentUser && (tab === "post" || tab === "mycards")) { const loginMsg = (window.t && window.t("toast.loginRequired")) || "ログインしてください"; if (typeof showToast === "function") { showToast(loginMsg, "error"); } else { alert(loginMsg); } return; }
       if (tab === "mycards") {
         if (typeof window.openMyCardsModal === "function") window.openMyCardsModal();
         return;
@@ -6830,7 +6839,7 @@ window.ILLIT_CARD_ALBUMS = ILLIT_CARD_ALBUMS;
     }
     async function ensureDeviceLinkedForWrite() {
       if (!currentUser) {
-        showToast("ログインが必要です", "error");
+        window.openAuthChoiceModal?.();
         return false;
       }
       if (typeof isAdmin === "function" && isAdmin()) return true;
@@ -7916,7 +7925,7 @@ window.ILLIT_CARD_ALBUMS = ILLIT_CARD_ALBUMS;
     }
     async function doToggleLike(p) {
       window.triggerHaptic();
-      if (!currentUser) return /* alert hidden */ console.log("ログインが必要です。");
+      if (!currentUser) return window.openAuthChoiceModal?.();
       if (!p || likeBusy.has(p.id)) return;
       if (!(await checkDeviceLockCached())) return;
       likeBusy.add(p.id);
@@ -9112,11 +9121,9 @@ window.ILLIT_CARD_ALBUMS = ILLIT_CARD_ALBUMS;
       renderSellTab(); showToast("通知をオフにしました。", "info");
     };
 
-         window.loginWithGoogle = function() { 
-      // iPhoneのホーム画面アプリでもSafariでも、小窓（ポップアップ）方式に統一
-      signInWithPopup(auth, provider).catch(e => {
-        /* alert hidden */ console.log("ログインエラー: " + (e.message || e));
-      });
+    window.loginWithGoogle = function() {
+      if (auth.currentUser) return window.__loginWithGoogleDirect?.();
+      return window.openAuthChoiceModal?.();
     };
 
     const LINE_OAUTH_STATE_KEY = "mybias-line-oauth-state";
@@ -9127,14 +9134,14 @@ window.ILLIT_CARD_ALBUMS = ILLIT_CARD_ALBUMS;
       crypto.getRandomValues(bytes);
       return Array.from(bytes, (byte) => byte.toString(16).padStart(2, "0")).join("");
     }
-    window.loginWithLine = function(action = "login") {
+    window.__loginWithLineDirect = function(action = "login") {
       const oauthAction = action === "link" ? "link" : "login";
       if (oauthAction === "link" && !auth.currentUser) {
         showToast("LINE連携にはログインが必要です", "info");
         return;
       }
       if (oauthAction === "login" && typeof window.requireTermsAgreement === "function" &&
-          !window.requireTermsAgreement({ resume: function() { window.loginWithLine(); } })) return;
+          !window.requireTermsAgreement({ resume: function() { window.__loginWithLineDirect("login"); } })) return;
       try {
         const state = createLineOAuthState();
         const redirectUri = `${window.location.origin}/`;
@@ -9153,6 +9160,11 @@ window.ILLIT_CARD_ALBUMS = ILLIT_CARD_ALBUMS;
         console.error("LINEログインを開始できませんでした:", error);
         if (typeof showToast === "function") showToast("LINEログインを開始できませんでした", "error");
       }
+    };
+    window.loginWithLine = function(action = "login") {
+      if (action === "link" && auth.currentUser) return window.__loginWithLineDirect("link");
+      if (auth.currentUser) return window.__loginWithLineDirect("login");
+      return window.openAuthChoiceModal?.();
     };
     window.startLineAccountLink = function() { window.loginWithLine("link"); };
 
@@ -9404,7 +9416,7 @@ window.ILLIT_CARD_ALBUMS = ILLIT_CARD_ALBUMS;
     };
 
     window.openPostModal = async function(mode, initialGroup = "") {
-      if (!currentUser) return /* alert hidden */ console.log("ログインが必要です。");
+      if (!currentUser) return window.openAuthChoiceModal?.();
       const returnTab = currentPageTab;
       const resumeDraftId = window.__resumeListingDraftId || "";
       window.__resumeListingDraftId = "";
@@ -10442,7 +10454,7 @@ window.ILLIT_CARD_ALBUMS = ILLIT_CARD_ALBUMS;
     }
 
     window.openSerialPostModal = async function(mode) {
-      if (!currentUser) return /* alert hidden */ console.log("ログインが必要です。");
+      if (!currentUser) return window.openAuthChoiceModal?.();
       try {
         if (typeof checkDeviceLock === "function" && !(await checkDeviceLock())) return;
       } catch (lockErr) {
@@ -10532,7 +10544,7 @@ window.ILLIT_CARD_ALBUMS = ILLIT_CARD_ALBUMS;
 
     window.onGroupBundleChange = function() { document.getElementById("group-bundle-note-box").classList.toggle("hidden", document.getElementById("group-bundle").value === "ng"); };
     window.openGroupPostModal = async function() {
-      if (!currentUser) return /* alert hidden */ console.log("ログインが必要です。");
+      if (!currentUser) return window.openAuthChoiceModal?.();
       if (!(await checkDeviceLock())) return;
       document.getElementById("group-give").value = ""; document.getElementById("group-price").value = ""; document.getElementById("group-target").value = ""; document.getElementById("group-deadline").value = ""; document.getElementById("group-bundle").value = "ok"; document.getElementById("group-bundle-note").value = ""; document.getElementById("group-desc").value = "";
       syncListingPostPhotos([]); renderPostPhotoPreview(); onGroupBundleChange();
@@ -10669,7 +10681,7 @@ window.ILLIT_CARD_ALBUMS = ILLIT_CARD_ALBUMS;
 
     window.openPostTypeSheet = function() {
       if (!currentUser) {
-        showToast("ログインしてください", "info");
+        window.openAuthChoiceModal?.();
         return;
       }
       const sheet = document.getElementById("post-type-sheet");
@@ -11736,7 +11748,7 @@ window.ILLIT_CARD_ALBUMS = ILLIT_CARD_ALBUMS;
     };
     window.submitPostComment = async function(ev) {
       if (ev) ev.preventDefault();
-      if (!currentUser) return /* alert hidden */ console.log("ログインが必要です。");
+      if (!currentUser) return window.openAuthChoiceModal?.();
       const input = document.getElementById("detail-comment-input");
       const text = (input && input.value || "").trim();
       const postId = currentDetailId;
@@ -11782,7 +11794,7 @@ window.ILLIT_CARD_ALBUMS = ILLIT_CARD_ALBUMS;
       } catch (e) {}
     }
     window.proposePriceCutById = function(postId) {
-      if (!currentUser) { showToast("ログインが必要です", "info"); return; }
+      if (!currentUser) { window.openAuthChoiceModal?.(); return; }
       const p = allPosts.find(x => x.id === postId);
       if (!p || !p.isSell) return;
       if (p.userId === currentUser.uid) { showToast("自分の出品には提案できません", "info"); return; }
@@ -12280,7 +12292,7 @@ window.ILLIT_CARD_ALBUMS = ILLIT_CARD_ALBUMS;
       reportPost(currentDetailIndex);
     };
     window.toggleSellerNotify = async function(userId) {
-      if (!currentUser) return /* alert hidden */ console.log("ログインが必要です。");
+      if (!currentUser) return window.openAuthChoiceModal?.();
       if (!userId) return;
       const list = Array.isArray(userData.watchSellers) ? [...userData.watchSellers] : [];
       const on = list.includes(userId);
@@ -12570,7 +12582,7 @@ window.ILLIT_CARD_ALBUMS = ILLIT_CARD_ALBUMS;
       }
       const p = allPosts[index];
       if (!currentUser) {
-        showToast("購入にはログインが必要です", "info");
+        window.openAuthChoiceModal?.();
         return;
       }
       if (!p || !p.isSell) return applyToPost(index);
@@ -13075,16 +13087,16 @@ window.ILLIT_CARD_ALBUMS = ILLIT_CARD_ALBUMS;
 
     window.applyToPost = async function(index, purchaseOptions = {}) {
       const exchangeSubmission = pendingExchangeSubmission && pendingExchangeSubmission.index === index ? pendingExchangeSubmission : null;
-      pendingExchangeSubmission = null;
       if (typeof checkCancelAccountLock === "function" && checkCancelAccountLock()) {
         showToast("いまは購入できません（キャンセル制限中）", "error");
         return false;
       }
       const p = allPosts[index];
       if (!currentUser) {
-        showToast("購入にはログインが必要です", "info");
+        window.openAuthChoiceModal?.();
         return false;
       }
+      pendingExchangeSubmission = null;
       if (!p || !p.userId) {
         showToast("出品情報を読み込めませんでした。画面を更新して再度お試しください。", "error");
         return false;
@@ -13386,7 +13398,7 @@ window.ILLIT_CARD_ALBUMS = ILLIT_CARD_ALBUMS;
       if (t) { closeDetailModal(); openTrade(t.id); } else /* alert hidden */ console.log("取引ルームが見つかりません。");
     };
 
-    window.openWalletModal = function() { if (!currentUser) return /* alert hidden */ console.log("ログインが必要です。"); renderWallet(); document.getElementById("wallet-modal").classList.remove("hidden"); };
+    window.openWalletModal = function() { if (!currentUser) return window.openAuthChoiceModal?.(); renderWallet(); document.getElementById("wallet-modal").classList.remove("hidden"); };
     window.closeWalletModal = function() { document.getElementById("wallet-modal").classList.add("hidden"); };
     function renderWallet() {
       const now = new Date(); let totalCompleted = 0, totalPending = 0, completedCount = 0;
@@ -15489,11 +15501,13 @@ window.openAzukariApp = function() {
     };
 
     window.sendMessage = async function() {
+      if (!currentUser) return window.openAuthChoiceModal?.();
       const input = document.getElementById("room-input"), text = input.value.trim(); if (!text || !currentTrade || currentTrade.status === "cancelled") return;
       input.value = ""; try { await postMessage({ senderId: currentUser.uid, senderName: getMyDisplayName(), text: text.slice(0, 1000), createdAt: serverTimestamp(), deviceId: getOrCreateDeviceId() }); } catch(e) { input.value = text; }
     };
-    window.sendQuickMsg = async function(text) { if (!currentTrade || currentTrade.status === "cancelled") return; try { await postMessage({ senderId: currentUser.uid, senderName: getMyDisplayName(), text: text, createdAt: serverTimestamp(), deviceId: getOrCreateDeviceId() }); } catch(e){} };
+    window.sendQuickMsg = async function(text) { if (!currentUser) return window.openAuthChoiceModal?.(); if (!currentTrade || currentTrade.status === "cancelled") return; try { await postMessage({ senderId: currentUser.uid, senderName: getMyDisplayName(), text: text, createdAt: serverTimestamp(), deviceId: getOrCreateDeviceId() }); } catch(e){} };
     window.sendImage = async function(inputEl) {
+      if (!currentUser) return window.openAuthChoiceModal?.();
       const file = inputEl.files && inputEl.files[0]; inputEl.value = ""; if (!file || !currentTrade || currentTrade.status === "cancelled" || sendingImage) return;
       sendingImage = true; try { const dataUrl = await compressImage(file, CHAT_PHOTO); await postMessage({ senderId: currentUser.uid, senderName: getMyDisplayName(), text: "", image: dataUrl, createdAt: serverTimestamp(), deviceId: getOrCreateDeviceId() }); } catch(e) { /* alert hidden */ console.log("送信失敗"); } finally { sendingImage = false; }
     };

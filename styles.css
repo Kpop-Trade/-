@@ -5846,6 +5846,17 @@ body.home-tab #market-drafts-fab {
   z-index: 1000002 !important;
 }
 
+#terms-agreement-modal,
+#terms-modal {
+  z-index: 1000004 !important;
+  pointer-events: auto !important;
+}
+
+#signup-method-modal:not(.hidden) {
+  z-index: 99999 !important;
+  pointer-events: auto !important;
+}
+
 /* === Hide Email/Password Auth Inputs === */
 #xlogin-email,
 #xlogin-password,

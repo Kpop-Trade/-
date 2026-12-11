@@ -302,18 +302,11 @@ function screenEl() {
 }
 
 async function showScreen() {
-  ensureScreen();
-  // Let the launch card-peek animation + haptic finish before covering the splash.
   try {
     await whenSplashFinished();
   } catch (error) {}
   dismissSplash();
-  const el = screenEl();
-  if (!el) return;
-  el.hidden = false;
-  el.setAttribute("aria-hidden", "false");
-  document.documentElement.classList.add("guest-login-open");
-  document.body.style.overflow = "hidden";
+  hideScreen();
 }
 
 function hideScreen() {
@@ -378,17 +371,9 @@ function startExistingLogin() {
 
 function applyAuth(user) {
   rememberAuth(user);
-  if (user) {
-    hideScreen();
-    notifyGate("login");
-    return;
-  }
-  if (skipped()) {
-    hideScreen();
-    notifyGate("skip");
-    return;
-  }
-  showScreen();
+  hideScreen();
+  if (user) window.closeAuthChoiceModal?.();
+  notifyGate(user ? "login" : skipped() ? "skip" : "guest");
 }
 
 function watchAuth(attempt) {
@@ -403,8 +388,5 @@ function watchAuth(attempt) {
   }
 }
 
-ensureScreen();
-if (!skipped() && !likelySignedIn()) {
-  showScreen();
-}
+showScreen();
 watchAuth(0);

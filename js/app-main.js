@@ -180,7 +180,13 @@ window.__autoGoRefs = {
   resolveVenueExchangeCode: httpsCallable(getFunctions(app, "asia-northeast1"), "resolveVenueExchangeCode"),
   uploadAutoGoEvidence: httpsCallable(getFunctions(app, "asia-northeast1"), "uploadAutoGoEvidence", { timeout: 180000 }),
   registerAutoGoPurchase: httpsCallable(getFunctions(app, "asia-northeast1"), "registerAutoGoPurchase", { timeout: 60000 }),
-  reserveAutoGoEntry: httpsCallable(getFunctions(app, "asia-northeast1"), "reserveAutoGoEntry"),
+  reserveAutoGoEntry: (...args) => {
+    if (!auth.currentUser) {
+      window.openAuthChoiceModal?.();
+      return Promise.reject(new Error("Auto-GOへの参加にはログインが必要です"));
+    }
+    return httpsCallable(getFunctions(app, "asia-northeast1"), "reserveAutoGoEntry")(...args);
+  },
   cancelAutoGoEntry: httpsCallable(getFunctions(app, "asia-northeast1"), "cancelAutoGoEntry"),
   registerAutoGoReveal: httpsCallable(getFunctions(app, "asia-northeast1"), "registerAutoGoReveal"),
   registerAutoGoArrival: httpsCallable(getFunctions(app, "asia-northeast1"), "registerAutoGoArrival"),
@@ -1793,7 +1799,7 @@ window.triggerHeartPop = function(button) {
     };
 
     window.openNotificationsModal = function(tab) {
-      if (!currentUser) return /* alert hidden */ console.log("ログインが必要です。");
+      if (!currentUser) return window.openAuthChoiceModal?.();
       if (["all", "notice", "autogo", "campaign"].includes(tab)) notifTab = tab;
       document.getElementById("notifications-modal").classList.remove("hidden");
       renderNotificationsList();
@@ -1951,7 +1957,7 @@ window.triggerHeartPop = function(button) {
     const markAllNotificationsRead = window.markAllNotificationsRead;
     window.NotificationCenter = {
       open(tab) {
-        if (!currentUser) return;
+        if (!currentUser) return window.openAuthChoiceModal?.();
         if (["all", "notice", "autogo", "campaign"].includes(tab)) notifTab = tab;
         document.getElementById("notifications-modal")?.classList.remove("hidden");
         renderNotificationsList();
@@ -2237,7 +2243,7 @@ window.triggerHeartPop = function(button) {
     };
     async function enterPresentCampaign(campaignId, count, button) {
       if (!currentUser) {
-        showToast("応募するにはログインしてください", "error");
+        window.openAuthChoiceModal?.();
         return;
       }
       button.disabled = true;
@@ -2400,7 +2406,7 @@ window.triggerHeartPop = function(button) {
     };
     window.claimDailyLottery = async function() {
       if (!currentUser) {
-        showToast("くじを引くにはログインしてください", "info");
+        window.openAuthChoiceModal?.();
         return;
       }
       const button = document.getElementById("daily-lottery-claim-btn");
@@ -2757,9 +2763,12 @@ window.triggerHeartPop = function(button) {
     };
 
     window.switchTab = function(tab) {
+      if (!currentUser && ["post", "mycards", "mypage"].includes(tab)) {
+        window.openAuthChoiceModal?.();
+        return;
+      }
       closeDetailModal();
       if (tab !== "home" && typeof window.closeHomeSearch === "function") window.closeHomeSearch();
-      if (!currentUser && (tab === "post" || tab === "mycards")) { const loginMsg = (window.t && window.t("toast.loginRequired")) || "ログインしてください"; if (typeof showToast === "function") { showToast(loginMsg, "error"); } else { alert(loginMsg); } return; }
       if (tab === "mycards") {
         window.openMyCardsModal();
         return;
@@ -2956,7 +2965,7 @@ window.triggerHeartPop = function(button) {
     }
     async function ensureDeviceLinkedForWrite() {
       if (!currentUser) {
-        showToast("ログインが必要です", "error");
+        window.openAuthChoiceModal?.();
         return false;
       }
       if (typeof isAdmin === "function" && isAdmin()) return true;
@@ -6132,7 +6141,7 @@ window.triggerHeartPop = function(button) {
     }
     async function doToggleLike(p) {
       window.triggerHaptic();
-      if (!currentUser) return /* alert hidden */ console.log("ログインが必要です。");
+      if (!currentUser) return window.openAuthChoiceModal?.();
       if (!p || likeBusy.has(p.id)) return;
       if (!(await checkDeviceLockCached())) return;
       likeBusy.add(p.id);
@@ -7687,28 +7696,37 @@ window.triggerHeartPop = function(button) {
       }
     };
 
-    window.openSignupMethodPicker = function() {
+    window.openAuthChoiceModal = function() {
       const modal = document.getElementById("signup-method-modal");
-      if (!modal) return;
+      if (!modal) {
+        console.error("Authentication choice modal is unavailable");
+        return;
+      }
       modal.classList.remove("hidden");
       modal.setAttribute("aria-hidden", "false");
+      modal.style.pointerEvents = "auto";
       requestAnimationFrame(() => modal.querySelector(".signup-method-google")?.focus({ preventScroll: true }));
     };
-    window.closeSignupMethodPicker = function() {
+    window.closeAuthChoiceModal = function() {
       const modal = document.getElementById("signup-method-modal");
       if (!modal) return;
       modal.classList.add("hidden");
       modal.setAttribute("aria-hidden", "true");
+      modal.style.pointerEvents = "";
     };
+    window.openSignupMethodPicker = window.openAuthChoiceModal;
+    window.closeSignupMethodPicker = window.closeAuthChoiceModal;
     window.startGoogleSignup = function() {
-      window.closeSignupMethodPicker();
-      window.loginWithGoogle?.();
+      window.closeAuthChoiceModal();
+      if (typeof window.__loginWithGoogleDirect === "function") window.__loginWithGoogleDirect();
+      else console.error("Google authentication is unavailable");
     };
     window.startLineSignup = function() {
-      window.closeSignupMethodPicker();
-      window.loginWithLine?.("login");
+      window.closeAuthChoiceModal();
+      if (typeof window.__loginWithLineDirect === "function") window.__loginWithLineDirect("login");
+      else console.error("LINE authentication is unavailable");
     };
-         window.loginWithGoogle = function() { 
+    window.__loginWithGoogleDirect = function() {
       // iPhoneのホーム画面アプリでもSafariでも、小窓（ポップアップ）方式に統一
       // Auto-GO 参加途中なら、今開いているプールを復帰先に覚えておく
       try {
@@ -7724,7 +7742,7 @@ window.triggerHeartPop = function(button) {
       }
       // 未同意なら先に利用規約同意ボタン → アプリ登録案内
       if (typeof window.requireTermsAgreement === "function" &&
-          !window.requireTermsAgreement({ resume: function() { window.loginWithGoogle(); } })) {
+          !window.requireTermsAgreement({ resume: function() { window.__loginWithGoogleDirect(); } })) {
         return;
       }
       signInWithPopup(auth, provider).catch(e => {
@@ -7734,6 +7752,10 @@ window.triggerHeartPop = function(button) {
         }
         window.openGoogleLoginHelp(e);
       });
+    };
+    window.loginWithGoogle = function() {
+      if (auth.currentUser) return window.__loginWithGoogleDirect();
+      return window.openAuthChoiceModal();
     };
    
     window.logout = async function() {
@@ -8059,7 +8081,7 @@ window.login = function() { if (typeof window.loginWithGoogle === "function") re
     };
 
     window.openPostModal = async function(mode, initialGroup = "") {
-      if (!currentUser) return /* alert hidden */ console.log("ログインが必要です。");
+      if (!currentUser) return window.openAuthChoiceModal?.();
       const returnTab = currentPageTab;
       const resumeDraftId = window.__resumeListingDraftId || "";
       window.__resumeListingDraftId = "";
@@ -9670,7 +9692,7 @@ window.login = function() { if (typeof window.loginWithGoogle === "function") re
     }
 
     window.openSerialPostModal = async function(mode) {
-      if (!currentUser) return /* alert hidden */ console.log("ログインが必要です。");
+      if (!currentUser) return window.openAuthChoiceModal?.();
       try {
         if (typeof checkDeviceLock === "function" && !(await checkDeviceLock())) return;
       } catch (lockErr) {
@@ -9774,7 +9796,7 @@ window.login = function() { if (typeof window.loginWithGoogle === "function") re
       return false;
     }
     window.openGroupPostModal = async function() {
-      if (!currentUser) return /* alert hidden */ console.log("ログインが必要です。");
+      if (!currentUser) return window.openAuthChoiceModal?.();
       if (!requireGroupJoinVerification()) return;
       if (!(await checkDeviceLock())) return;
       document.getElementById("group-give").value = ""; document.getElementById("group-price").value = ""; document.getElementById("group-target").value = ""; document.getElementById("group-deadline").value = ""; document.getElementById("group-bundle").value = "ok"; document.getElementById("group-bundle-note").value = ""; document.getElementById("group-desc").value = "";
@@ -10627,7 +10649,7 @@ document.addEventListener("DOMContentLoaded",()=>{const mi=document.getElementBy
 
     window.openPostTypeSheet = function() {
       if (!currentUser) {
-        showToast("ログインしてください", "info");
+        window.openAuthChoiceModal?.();
         return;
       }
       const sheet = document.getElementById("post-type-sheet");
@@ -12225,7 +12247,7 @@ window.renderHomeThemeSections = function(entries, cardHtmlById) {
     window.submitPostComment = async function(ev) {
       if (ev) ev.preventDefault();
       if (submittingComment) return;
-      if (!currentUser) return /* alert hidden */ console.log("ログインが必要です。");
+      if (!currentUser) return window.openAuthChoiceModal?.();
       const input = document.getElementById("detail-comment-input");
       const submitBtn = document.getElementById("detail-comment-submit");
       const text = (input && input.value || "").trim();
@@ -12278,7 +12300,7 @@ window.renderHomeThemeSections = function(entries, cardHtmlById) {
       } catch (e) {}
     }
     window.proposePriceCutById = function(postId) {
-      if (!currentUser) { showToast("ログインが必要です", "info"); return; }
+      if (!currentUser) { window.openAuthChoiceModal?.(); return; }
       const p = allPosts.find(x => x.id === postId);
       if (!p || !p.isSell) return;
       if (p.userId === currentUser.uid) { showToast("自分の出品には提案できません", "info"); return; }
@@ -14539,7 +14561,7 @@ window.renderHomeThemeSections = function(entries, cardHtmlById) {
       reportPost(currentDetailIndex);
     };
     window.toggleSellerNotify = async function(userId) {
-      if (!currentUser) return /* alert hidden */ console.log("ログインが必要です。");
+      if (!currentUser) return window.openAuthChoiceModal?.();
       if (!userId) return;
       const list = Array.isArray(userData.watchSellers) ? [...userData.watchSellers] : [];
       const on = list.includes(userId);
@@ -14829,7 +14851,7 @@ window.renderHomeThemeSections = function(entries, cardHtmlById) {
       }
       const p = allPosts[index];
       if (!currentUser) {
-        showToast("購入にはログインが必要です", "info");
+        window.openAuthChoiceModal?.();
         return;
       }
       if (!p || !p.isSell) return applyToPost(index);
@@ -15337,16 +15359,16 @@ window.renderHomeThemeSections = function(entries, cardHtmlById) {
     window.applyToPost = async function(index, purchaseOptions = {}) {
       if (applyingToPost) return false;
       const exchangeSubmission = pendingExchangeSubmission && pendingExchangeSubmission.index === index ? pendingExchangeSubmission : null;
-      pendingExchangeSubmission = null;
       if (typeof checkCancelAccountLock === "function" && checkCancelAccountLock()) {
         showToast("いまは購入できません（キャンセル制限中）", "error");
         return false;
       }
       const p = allPosts[index];
       if (!currentUser) {
-        showToast("購入にはログインが必要です", "info");
+        window.openAuthChoiceModal?.();
         return false;
       }
+      pendingExchangeSubmission = null;
       if (!p || !p.userId) {
         showToast("出品情報を読み込めませんでした。画面を更新して再度お試しください。", "error");
         return false;
@@ -15590,7 +15612,8 @@ window.renderHomeThemeSections = function(entries, cardHtmlById) {
     };
     window.joinGroup = async function(index) {
       if (typeof checkCancelAccountLock === "function" && checkCancelAccountLock()) return;
-      const p = allPosts[index]; if (!currentUser || !p || !p.userId || p.kind !== "group" || !(await checkDeviceLock())) return;
+      if (!currentUser) return window.openAuthChoiceModal?.();
+      const p = allPosts[index]; if (!p || !p.userId || p.kind !== "group" || !(await checkDeviceLock())) return;
       if (!requireShippingInfo()) return;
       if (p.status === "closed" || isExpired(p)) return /* alert hidden */ console.log("募集終了。");
       
@@ -15656,7 +15679,7 @@ window.renderHomeThemeSections = function(entries, cardHtmlById) {
       if (t) { closeDetailModal(); openTrade(t.id); } else /* alert hidden */ console.log("取引ルームが見つかりません。");
     };
 
-    window.openWalletModal = function() { if (!currentUser) return /* alert hidden */ console.log("ログインが必要です。"); renderWallet(); document.getElementById("wallet-modal").classList.remove("hidden"); };
+    window.openWalletModal = function() { if (!currentUser) return window.openAuthChoiceModal?.(); renderWallet(); document.getElementById("wallet-modal").classList.remove("hidden"); };
     window.closeWalletModal = function() { document.getElementById("wallet-modal").classList.add("hidden"); };
     function renderWallet() {
       const now = new Date(); let totalCompleted = 0, totalPending = 0, completedCount = 0;
@@ -17999,6 +18022,7 @@ window.openAzukariApp = function() {
     };
 
     window.sendMessage = async function() {
+      if (!currentUser) return window.openAuthChoiceModal?.();
       if (sendingChatMessage) return;
       const input = document.getElementById("room-input");
       const sendBtn = document.getElementById("room-send");
@@ -18019,8 +18043,9 @@ window.openAzukariApp = function() {
         if (sendBtn && currentTrade && currentTrade.status === "cancelled") sendBtn.disabled = true;
       }
     };
-    window.sendQuickMsg = async function(text) { if (!currentTrade || currentTrade.status === "cancelled") return; try { await postMessage({ senderId: currentUser.uid, senderName: getMyDisplayName(), text: text, createdAt: serverTimestamp(), deviceId: getOrCreateDeviceId() }); } catch(e){} };
+    window.sendQuickMsg = async function(text) { if (!currentUser) return window.openAuthChoiceModal?.(); if (!currentTrade || currentTrade.status === "cancelled") return; try { await postMessage({ senderId: currentUser.uid, senderName: getMyDisplayName(), text: text, createdAt: serverTimestamp(), deviceId: getOrCreateDeviceId() }); } catch(e){} };
     window.sendImage = async function(inputEl) {
+      if (!currentUser) return window.openAuthChoiceModal?.();
       const file = inputEl.files && inputEl.files[0]; inputEl.value = ""; if (!file || !currentTrade || currentTrade.status === "cancelled" || sendingImage) return;
       sendingImage = true; try { const dataUrl = await compressImage(file, CHAT_PHOTO); await postMessage({ senderId: currentUser.uid, senderName: getMyDisplayName(), text: "", image: dataUrl, createdAt: serverTimestamp(), deviceId: getOrCreateDeviceId() }); } catch(e) { /* alert hidden */ console.log("送信失敗"); } finally { sendingImage = false; }
     };
@@ -26828,7 +26853,7 @@ window.buildAndDownloadCardPackZip = async function() {
     };
     window.openMyCardsRankings = function() {
       if (!currentUser) {
-        showToast("ランキングを見るにはログインしてください", "error");
+        window.openAuthChoiceModal?.();
         return;
       }
       const modal = document.getElementById("mycards-ranking-modal");
@@ -27345,8 +27370,7 @@ window.buildAndDownloadCardPackZip = async function() {
 
     window.openMyCardsModal = function() {
       if (!currentUser) {
-        if (typeof showToast === "function") showToast("ログインしてください", "error");
-        else alert("ログインしてください");
+        window.openAuthChoiceModal?.();
         return;
       }
       window.__binderHubPreferredTab = "cards";
