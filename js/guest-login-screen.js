@@ -359,7 +359,17 @@ function startGoogleLogin() {
 }
 
 function startRegister() {
-  startGoogleLogin();
+  const modal = document.getElementById("signup-method-modal");
+  if (typeof window.openSignupMethodPicker === "function") {
+    window.openSignupMethodPicker();
+    return;
+  }
+  if (modal) {
+    modal.classList.remove("hidden");
+    modal.setAttribute("aria-hidden", "false");
+    return;
+  }
+  console.error("guest login: signup method picker is unavailable");
 }
 
 function startExistingLogin() {
