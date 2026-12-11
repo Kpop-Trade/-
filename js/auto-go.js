@@ -72,28 +72,32 @@ window.triggerAutoGoRecruitmentCloseIfNeeded = function(poolId, poolData) {
       Array.isArray(autoGoLotterySettings.poolIds) &&
       autoGoLotterySettings.poolIds.includes(poolId);
   }
+  function applyAutoGoLotterySettings(settingsSnap) {
+    const settings = settingsSnap && settingsSnap.exists && settingsSnap.exists()
+      ? (settingsSnap.data() || {})
+      : {};
+    autoGoLotterySettings = {
+      isActive: settings.isActive === true,
+      prizeTitle: String(settings.prizeTitle || ""),
+      targetMode: settings.targetMode === "specific" ? "specific" : "all_active",
+      poolIds: Array.isArray(settings.poolIds) ? settings.poolIds.filter((id) => typeof id === "string") : []
+    };
+    try { renderAutoGoUI(); } catch (error) { console.warn("Auto-GO lottery campaign render:", error); }
+  }
   function subscribeAutoGoLotterySettings() {
     if (unsubAutoGoLotterySettings) return;
     const refs = window.__autoGoRefs;
-    if (!refs || !refs.db || typeof refs.onSnapshot !== "function" || typeof refs.doc !== "function") return;
-    unsubAutoGoLotterySettings = refs.onSnapshot(
-      refs.doc(refs.db, "app_settings", "auto_go_lottery"),
-      (settingsSnap) => {
-        const settings = settingsSnap.exists() ? settingsSnap.data() || {} : {};
-        autoGoLotterySettings = {
-          isActive: settings.isActive === true,
-          prizeTitle: String(settings.prizeTitle || ""),
-          targetMode: settings.targetMode === "specific" ? "specific" : "all_active",
-          poolIds: Array.isArray(settings.poolIds) ? settings.poolIds.filter((id) => typeof id === "string") : []
-        };
-        try { renderAutoGoUI(); } catch (error) { console.warn("Auto-GO lottery campaign render:", error); }
-      },
-      (error) => {
-        console.error("Auto-GO lottery settings listener failed:", error);
+    if (!refs || !refs.db || typeof refs.doc !== "function") return;
+    // 設定マスターは getDoc 1回（ライブ購読しない）
+    unsubAutoGoLotterySettings = () => {};
+    if (typeof refs.getDoc !== "function") return;
+    refs.getDoc(refs.doc(refs.db, "app_settings", "auto_go_lottery"))
+      .then((settingsSnap) => applyAutoGoLotterySettings(settingsSnap))
+      .catch((error) => {
+        console.error("Auto-GO lottery settings load failed:", error);
         autoGoLotterySettings = { isActive: false, prizeTitle: "", targetMode: "all_active", poolIds: [] };
         try { renderAutoGoUI(); } catch (renderError) { console.warn("Auto-GO lottery fallback render:", renderError); }
-      }
-    );
+      });
   }
   function readPoolsCache() {
     try {
