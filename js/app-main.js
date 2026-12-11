@@ -19634,7 +19634,7 @@ window.openAzukariApp = function() {
     }
 
     
-    // AI画像検索 (Transformers.js DINOv2 + card_vectors.json)
+    // AI画像検索 (Transformers.js DINOv2 + card_vectors.json 全体カタログ + binder/public マージ)
     let _aiCardVectorsPromise = null;
     let _aiClipExtractorPromise = null;
     const AI_VECTOR_INDEX_SYNC_INTERVAL = 30 * 60 * 1000;
@@ -19671,21 +19671,24 @@ window.openAzukariApp = function() {
 
     function getAiCardVectors() {
       if (!_aiCardVectorsPromise) {
-        _aiCardVectorsPromise = (async () => {
+        const pending = (async () => {
+          // 共通マスター DINOv2 インデックス（全ユーザーが参照する全体カタログ）
           const base = await fetch("./card_vectors.json?v=20261207-all-groups-ai-search", { cache: "force-cache" })
             .then(r => r.ok ? r.json() : null)
             .then(d => (d && d.vectors) ? { ...d.vectors } : {})
             .catch(() => ({}));
           try {
+            // IndexedDB には binder-export / public-mycards 等が混在。全ソースをマージ（カタログJSONを上書き可）
             const cachedEntries = await loadDinoVectorEntries();
-            cachedEntries.filter((entry) => entry.source === "binder-export").forEach((entry) => {
-              const vector = decodeDinoVector(entry.vectorQ);
-              if (!isValidDinoVector(vector)) return;
-              base[entry.cardId] = vector;
-              _aiRuntimeVectors[entry.cardId] = vector;
+            cachedEntries.forEach((entry) => {
+              const cardId = String(entry?.cardId || "");
+              const vector = decodeDinoVector(entry?.vectorQ);
+              if (!cardId || !isValidDinoVector(vector)) return;
+              base[cardId] = vector;
+              _aiRuntimeVectors[cardId] = vector;
             });
           } catch (error) {
-            console.warn("binder vector IndexedDB load skipped:", error?.message || error);
+            console.warn("dino vector IndexedDB load skipped:", error?.message || error);
           }
           const now = Date.now();
           const checkedAt = Number(await getDinoVectorMeta("binderVectorCheckedAt")) || 0;
@@ -19731,6 +19734,17 @@ window.openAzukariApp = function() {
           );
           return Object.keys(valid).length > 0 ? valid : null;
         })();
+        _aiCardVectorsPromise = pending.then((result) => {
+          // 空結果はキャッシュしない（次回検索で再取得）。成功時のみ Promise を再利用。
+          if (!result || !Object.keys(result).length) {
+            _aiCardVectorsPromise = null;
+            return null;
+          }
+          return result;
+        }, (error) => {
+          _aiCardVectorsPromise = null;
+          throw error;
+        });
       }
       return _aiCardVectorsPromise;
     }
@@ -20544,34 +20558,67 @@ window.openAzukariApp = function() {
       return _aiClipExtractorPromise;
     }
         window.ensureCatalogCardsLoaded = async function() {
-    // 初回マウント時のみ取得。完了済み Promise を再利用して Firestore / catalog.json の重複クエリを防ぐ
-    if (window._catalogJsonLoadingPromise) {
+    // 初回完了後は Promise を再利用し、Firestore / catalog.json の重複フル取得を防ぐ
+    // index.html 旧実装の Promise が残っていても、バージョン不一致なら再実行する
+    const CATALOG_LOAD_VERSION = 2;
+    if (window._catalogJsonLoadingPromise && window._catalogJsonLoadedVersion === CATALOG_LOAD_VERSION) {
       return await window._catalogJsonLoadingPromise;
     }
+    window._catalogJsonLoadedVersion = CATALOG_LOAD_VERSION;
     window._catalogJsonLoadingPromise = (async () => {
+        // 全体カタログ（静的パック / catalog.json）を必ずマージする。
+        // binder-export が先に catalogCardsCache を埋めてもスキップしない。
         try {
-            if (typeof loadCatalogCards === "function") await loadCatalogCards();
+            if (typeof loadStaticCardPack === "function") await loadStaticCardPack();
         } catch (_) {}
-        if (!Array.isArray(catalogCardsCache) || catalogCardsCache.length === 0) {
-            try {
-                if (typeof loadStaticCardPack === "function") await loadStaticCardPack();
-                if (Array.isArray(staticPackCards) && staticPackCards.length) {
-                    catalogCardsCache = staticPackCards.map(card => ({ ...card, photoUrl: card.photoUrl || "" }));
-                }
-            } catch (_) {}
-        }
-        if (!Array.isArray(catalogCardsCache) || catalogCardsCache.length === 0) {
+        const mergeCatalogCards = (cards, opts = {}) => {
+            const list = Array.isArray(cards) ? cards : [];
+            if (!list.length) return;
+            if (!Array.isArray(catalogCardsCache)) catalogCardsCache = [];
+            const byId = new Map(catalogCardsCache.map((card) => [String(card.id), card]));
+            list.forEach((card) => {
+                if (!card || card.id == null) return;
+                const id = String(card.id);
+                const prev = byId.get(id);
+                const photoUrl = toClearCardPhotoUrl(
+                    card.photoUrl || card.cleanPhoto || card.clean || card.image || card.photo || card.img
+                    || prev?.photoUrl || ""
+                );
+                const merged = {
+                    ...(opts.preferIncoming ? (prev || {}) : card),
+                    ...(opts.preferIncoming ? card : (prev || {})),
+                    id,
+                    albumId: String(card.albumId || card.album || prev?.albumId || "other"),
+                    albumName: card.albumName || card.album || prev?.albumName || "",
+                    kpopGroup: card.kpopGroup || card.group || prev?.kpopGroup || "",
+                    name: card.name || prev?.name || "",
+                    member: card.member || prev?.member || "",
+                    photoUrl: photoUrl || coercePhotocardUrl(prev?.photoUrl) || "",
+                    staticPack: !!(card.staticPack || prev?.staticPack || opts.staticPack)
+                };
+                // binder-export / user メタは既存を優先して残す
+                if (prev?.source) merged.source = prev.source;
+                if (prev?.imageSource) merged.imageSource = prev.imageSource;
+                if (prev?.ownerUid) merged.ownerUid = prev.ownerUid;
+                if (prev?.binderId) merged.binderId = prev.binderId;
+                if (opts.staticPack && !merged.imageSource) merged.imageSource = "template";
+                byId.set(id, merged);
+                if (merged.photoUrl && !cardPhotoCache[id]) cardPhotoCache[id] = merged.photoUrl;
+            });
+            catalogCardsCache = [...byId.values()];
+        };
+        if (Array.isArray(staticPackCards) && staticPackCards.length) {
+            mergeCatalogCards(staticPackCards, { staticPack: true });
+        } else {
             try {
                 const res = await fetch("./catalog.json?v=cards-clean-manifest-1", { cache: "force-cache" });
                 if (res.ok) {
                     const data = await res.json();
                     const raw = data && data.cards ? data.cards : data;
                     const arr = Array.isArray(raw) ? raw : Object.values(raw || {});
-                    const valid = arr.filter(c => c && c.id);
-                    if (valid.length > 0) {
-                        catalogCardsCache = valid.map(c => {
-                          const photoUrl = toClearCardPhotoUrl(c.cleanPhoto || c.clean || c.photoUrl || c.image || c.photo || c.img || "");
-                          return {
+                    const valid = arr.filter(c => c && c.id).map(c => {
+                        const photoUrl = toClearCardPhotoUrl(c.cleanPhoto || c.clean || c.photoUrl || c.image || c.photo || c.img || "");
+                        return {
                             ...c,
                             id: String(c.id),
                             albumId: String(c.albumId || c.album || "other"),
@@ -20579,14 +20626,12 @@ window.openAzukariApp = function() {
                             kpopGroup: c.kpopGroup || c.group || "",
                             name: c.name || "",
                             member: c.member || "",
-                            photoUrl
-                          };
-                        });
-                        catalogCardsCache.forEach(c => {
-                            const img = c.photoUrl || c.cleanPhoto || c.clean || c.image || c.photo || c.img;
-                            if (img && !cardPhotoCache[c.id]) cardPhotoCache[c.id] = img;
-                        });
-                    }
+                            photoUrl,
+                            staticPack: true,
+                            imageSource: "template"
+                        };
+                    });
+                    mergeCatalogCards(valid, { staticPack: true });
                 }
             } catch (e) {
                 console.warn("catalog.json load error:", e);
@@ -20820,16 +20865,44 @@ window.openAzukariApp = function() {
       return vectors.find(isValidDinoVector) || null;
     }
 
-    async function _findSimilarCardsWithAIRaw(dataUrl, precomputedVectors = null, candidateLimit = CARD_CANDIDATE_TOP_K, recognitionFrameDataUrls = []) {
+    function imageSearchCanonicalId(card) {
+      if (!card) return "";
+      const sourceCardId = String(card.sourceCardId || "").trim();
+      if (sourceCardId) return sourceCardId;
+      const id = String(card.id || "").trim();
+      if (!id) return "";
+      if (id.startsWith("public_mycards_")) {
+        const rest = id.slice("public_mycards_".length);
+        const slash = rest.indexOf("_");
+        if (slash >= 0 && slash < rest.length - 1) return rest.slice(slash + 1);
+      }
+      return id;
+    }
+    function imageSearchCardPriority(card) {
+      if (!card) return 0;
+      if (card.staticPack || card.imageSource === "template") return 40;
+      if (card.source === "binder-export") return 30;
+      if (card.source === "public-mycards" || String(card.id || "").startsWith("public_mycards_")) return 10;
+      if (card.custom || card.imageSource === "user") return 20;
+      return 25;
+    }
+    async function ensureImageSearchCorpusReady() {
       setAiSearchStatus("🔍 トレカデータベースを読み込み中…");
+      // 全体カタログ＋特徴量インデックスを検索前に必ず揃える（キャッシュ済み Promise を再利用）
       if (typeof loadStaticCardPack === "function") {
         try { await loadStaticCardPack(); } catch (_) {}
       }
       if (typeof ensureCatalogCardsLoaded === "function") {
         try { await ensureCatalogCardsLoaded(); } catch (_) {}
       }
-      const firestoreCards = await ensureAiFirestoreCardsLoaded();
-      const vecMap = (await getAiCardVectors()) || {};
+      const [firestoreCards, vecMap] = await Promise.all([
+        ensureAiFirestoreCardsLoaded(),
+        getAiCardVectors().then((map) => map || {})
+      ]);
+      return { firestoreCards, vecMap };
+    }
+    async function _findSimilarCardsWithAIRaw(dataUrl, precomputedVectors = null, candidateLimit = CARD_CANDIDATE_TOP_K, recognitionFrameDataUrls = []) {
+      const { firestoreCards, vecMap } = await ensureImageSearchCorpusReady();
       const vectorCount = Object.keys(vecMap).length;
       setAiSearchStatus(`🔍 トレカデータベースを読み込みました（${vectorCount.toLocaleString("ja-JP")}件）`);
       const extractor = await getAiClipExtractor();
@@ -20862,15 +20935,28 @@ window.openAzukariApp = function() {
       }
 
       const allCards = [];
-      const seen = new Set();
+      const seenIds = new Set();
+      const seenCanonical = new Map();
       const pushCard = (c) => {
         const id = String(c?.id || "");
-        if (!id || seen.has(id)) return;
+        if (!id || seenIds.has(id)) return;
         if (getCardImageSource(c) === "template"
           && ((userData.myCardDetails || {})[id]?.personalPhoto || isTemplateHiddenOrSpent(id))) return;
-        seen.add(id);
+        const canonical = imageSearchCanonicalId(c) || id;
+        const existingIndex = seenCanonical.get(canonical);
+        if (existingIndex != null) {
+          const prev = allCards[existingIndex];
+          if (imageSearchCardPriority(c) <= imageSearchCardPriority(prev)) return;
+          seenIds.delete(String(prev.id));
+          seenIds.add(id);
+          allCards[existingIndex] = c;
+          return;
+        }
+        seenIds.add(id);
+        seenCanonical.set(canonical, allCards.length);
         allCards.push(c);
       };
+      // 全体カタログ → 静的パック → Firestore/公開所持 の順で母集団を構築（重複は canonical id で除外）
       (window.ILLIT_CARD_ALBUMS || (typeof ILLIT_CARD_ALBUMS !== "undefined" ? ILLIT_CARD_ALBUMS : [])).forEach(a => {
         if (typeof getAlbumCards === "function") getAlbumCards(a.id).forEach(pushCard);
       });
@@ -20963,8 +21049,17 @@ window.openAzukariApp = function() {
         if (id && !rankedCandidates.has(id)) rankedCandidates.set(id, item);
       });
       const matches = pickNearMatches([...rankedCandidates.values()].sort(scoreOrder), candidateLimit);
-      setAiSearchStatus(matches.length ? `✨ 検索完了（候補${matches.length}件）` : "一致するトレカが見つかりませんでした", false);
-      return matches;
+      // 自分の所持カードと全体カタログの同一トレカが両方ヒットした場合は優先度の高い一方だけ残す
+      const dedupedMatches = [];
+      const matchCanonical = new Set();
+      for (const item of matches) {
+        const key = imageSearchCanonicalId(item?.card) || String(item?.card?.id || "");
+        if (!key || matchCanonical.has(key)) continue;
+        matchCanonical.add(key);
+        dedupedMatches.push(item);
+      }
+      setAiSearchStatus(dedupedMatches.length ? `✨ 検索完了（候補${dedupedMatches.length}件）` : "一致するトレカが見つかりませんでした", false);
+      return dedupedMatches;
     }
 
     window.findSimilarCardsWithDinoVectors = function(dataUrl, precomputedVectors, candidateLimit, recognitionFrameDataUrls) {

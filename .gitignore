@@ -2,9 +2,7 @@ node_modules/
 scripts/__pycache__/
 __pycache__/
 *.pyc
-card_vectors.json
-
-card_vectors.json
+# card_vectors.json is required for full-catalog image search (DINOv2 index)
 clean.zip
 cards_clean/
 *.zip
