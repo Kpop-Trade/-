@@ -665,6 +665,22 @@
   }
 
   async function readAccountFavorites(refs, user) {
+    // subscribeUserData 済みのメモリ／キャッシュがあれば追加 getDoc を避ける
+    try {
+      const live = window.userData || null;
+      const liveDoc = live && live.firestoreDocument && typeof live.firestoreDocument === "object"
+        ? live.firestoreDocument
+        : live;
+      if (liveDoc && Object.prototype.hasOwnProperty.call(liveDoc, "favoriteGroups")
+          && Array.isArray(liveDoc.favoriteGroups)
+          && window.currentUser?.uid === user.uid) {
+        const timestamp = liveDoc.favoriteGroupsUpdatedAt;
+        const remoteTs = timestamp && typeof timestamp.toMillis === "function"
+          ? timestamp.toMillis()
+          : (typeof timestamp === "number" ? timestamp : 0);
+        return { favorites: sanitizeFavorites(liveDoc.favoriteGroups), updatedAt: remoteTs };
+      }
+    } catch (_) {}
     const snap = await refs.getDoc(refs.doc(refs.db, "users", user.uid));
     if (!snap.exists()) return null;
     const data = snap.data() || {};

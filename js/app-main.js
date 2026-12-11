@@ -54,9 +54,10 @@ function ensureMyPageLoginButton(user) {
 
     import { initializeApp, getApps, getApp } from "https://www.gstatic.com/firebasejs/10.8.0/firebase-app.js";
     import { getAuth, GoogleAuthProvider, TwitterAuthProvider, signInWithPopup, signInWithRedirect, linkWithPopup, linkWithRedirect, getRedirectResult, getAdditionalUserInfo, onAuthStateChanged, signOut, updateProfile } from "https://www.gstatic.com/firebasejs/10.8.0/firebase-auth.js";
-    import { getFirestore, collection, collectionGroup, addDoc, getDocs, getDoc, getDocFromServer, doc, setDoc, updateDoc, deleteDoc, deleteField, query, where, orderBy, limit, startAfter, onSnapshot, serverTimestamp, increment, runTransaction, writeBatch, getCountFromServer, documentId } from "https://www.gstatic.com/firebasejs/10.8.0/firebase-firestore.js";
+    import { collection, collectionGroup, addDoc, getDocs, getDoc, getDocFromServer, doc, setDoc, updateDoc, deleteDoc, deleteField, query, where, orderBy, limit, startAfter, onSnapshot, serverTimestamp, increment, runTransaction, writeBatch, getCountFromServer, documentId } from "https://www.gstatic.com/firebasejs/10.8.0/firebase-firestore.js";
     import { getFunctions, httpsCallable } from "https://www.gstatic.com/firebasejs/10.8.0/firebase-functions.js";
     import { getStorage, ref as storageRef, uploadBytes, getDownloadURL } from "https://www.gstatic.com/firebasejs/10.8.0/firebase-storage.js";
+    import { getPersistentFirestore } from "./firestore-db.js";
     import {
       decodeDinoVector,
       deleteDinoVectorEntry,
@@ -172,7 +173,7 @@ function ensureMyPageLoginButton(user) {
     };
 window.__autoGoRefs = {
   app, auth,
-  db: getFirestore(app),
+  db: getPersistentFirestore(app),
   collection, doc, getDoc, getDocs, setDoc, updateDoc, deleteDoc,
   query, where, orderBy, limit, onSnapshot, serverTimestamp, increment, runTransaction,
   finalizeBlindTradeRating: httpsCallable(getFunctions(app, "asia-northeast1"), "finalizeBlindTradeRating"),
@@ -213,8 +214,9 @@ window.__autoGoRefs = {
 };
 
   
-    const db = getFirestore(app);
+    const db = getPersistentFirestore(app);
     window.db = db;
+    window.__appMainOwnsFirestoreSubscriptions = true;
     window.collection = collection;
     window.getDocs = getDocs; window.query = query; window.where = where; window.orderBy = orderBy; window.limit = limit; window.getDoc = getDoc; window.doc = doc; window.setDoc = setDoc; window.updateDoc = updateDoc; window.addDoc = addDoc; window.deleteDoc = deleteDoc; window.serverTimestamp = serverTimestamp;
     window.getDocs = getDocs;
@@ -1260,9 +1262,22 @@ function postsEmptyHtml(msg, hint, extraClass = "") {
     async function ensureAlbumCoversLoaded(force = false) {
       if (!force && albumCoversLoaded) return;
       if (!force && albumCoversLoadPromise) return albumCoversLoadPromise;
+      const ALBUM_COVER_CACHE_KEY = "mybias_album_covers_v1";
+      const ALBUM_COVER_TTL_MS = 12 * 60 * 60 * 1000;
+      if (!force) {
+        try {
+          const cached = JSON.parse(localStorage.getItem(ALBUM_COVER_CACHE_KEY) || "null");
+          if (cached && cached.at && Date.now() - Number(cached.at) < ALBUM_COVER_TTL_MS
+              && cached.map && typeof cached.map === "object") {
+            albumCoverCache = cached.map;
+            albumCoversLoaded = true;
+            return;
+          }
+        } catch (_) {}
+      }
       albumCoversLoadPromise = (async () => {
         try {
-          const snap = await getDocs(collection(db, "cardCatalogAlbums"));
+          const snap = await getDocs(query(collection(db, "cardCatalogAlbums"), limit(200)));
           const next = {};
           snap.forEach((albumDoc) => {
             const data = albumDoc.data() || {};
@@ -1271,6 +1286,9 @@ function postsEmptyHtml(msg, hint, extraClass = "") {
           });
           albumCoverCache = next;
           albumCoversLoaded = true;
+          try {
+            localStorage.setItem(ALBUM_COVER_CACHE_KEY, JSON.stringify({ at: Date.now(), map: next }));
+          } catch (_) {}
         } catch (e) {
           console.warn("album covers load error:", e);
         } finally {
@@ -1510,7 +1528,7 @@ function postsEmptyHtml(msg, hint, extraClass = "") {
       healing = true;
       try {
         // 同期ズレ対策：復旧の直前にサーバーから最新の取引一覧を取り直して再判定する
-        const fresh = await getDocs(query(collection(db, "trades"), where("participants", "array-contains", uid)));
+        const fresh = await getDocs(query(collection(db, "trades"), where("participants", "array-contains", uid), limit(50)));
         const busy = new Set(fresh.docs.map(d => d.data()).filter(t => t.status !== "cancelled").map(t => t.postId));
         for (const p of findTargets(busy)) {
           try { await updateDoc(doc(db, "posts", p.id), { status: "active", isSold: false, sold: false }); p.status = "active"; p.isSold = false; p.sold = false; renderPosts(); }
@@ -3513,10 +3531,13 @@ window.triggerHeartPop = function(button) {
       }
       if (unsubMyCardDocs) unsubMyCardDocs();
       myCardDocsUid = uid;
-      unsubMyCardDocs = onSnapshot(
-        collection(db, "users", uid, "myCards"),
-        (snapshot) => {
-          if (currentUser?.uid !== uid) return;
+      // マスターに近い所持データはライブ購読せず 1 回 getDocs（編集後はローカル状態を更新）
+      let cancelled = false;
+      unsubMyCardDocs = () => { cancelled = true; };
+      (async () => {
+        try {
+          const snapshot = await getDocs(collection(db, "users", uid, "myCards"));
+          if (cancelled || currentUser?.uid !== uid) return;
           if (myCardMigrationPromises.has(uid)) return;
           const legacyData = myCardLegacyState || {};
           if (snapshot.size) {
@@ -3532,7 +3553,6 @@ window.triggerHeartPop = function(button) {
             applyMyCardDocuments(uid, snapshot);
             return;
           }
-          if (snapshot.metadata?.fromCache) return;
           const hasLegacyData = Object.keys(legacyData.myCards || {}).length
             || Object.keys(legacyData.myCardDetails || {}).length
             || (legacyData.customCards || []).length;
@@ -3542,9 +3562,10 @@ window.triggerHeartPop = function(button) {
               console.error("MyトレカのFirestore移行に失敗しました:", error?.code || error);
             });
           }
-        },
-        (error) => console.error("Myトレカドキュメントの購読に失敗しました:", error?.code || error)
-      );
+        } catch (error) {
+          console.error("Myトレカドキュメントの読み込みに失敗しました:", error?.code || error);
+        }
+      })();
     }
 
     async function deleteMyCardOwnershipFields(cardIds, extraFields) {
@@ -3838,6 +3859,7 @@ window.triggerHeartPop = function(button) {
         const hasExplicitCollectionPublic = Object.prototype.hasOwnProperty.call(d, "collectionPublic");
         const nextCollectionPublic = resolveCollectionPublic(d.collectionPublic, hasExplicitCollectionPublic);
         userData = { firestoreDocument: d, profile: d.profile || {}, blocked: nextBlocked, likes: nextLikes, reads: d.reads || {}, notifications: storedNotifs, cancelHistory: d.cancelHistory || [], myCards: d.myCards && typeof d.myCards === "object" ? d.myCards : (userData.myCards || {}), myCardDetails: d.myCardDetails && typeof d.myCardDetails === "object" ? d.myCardDetails : (userData.myCardDetails || {}), collectionPublic: nextCollectionPublic, customCards: Array.isArray(d.customCards) ? d.customCards : (userData.customCards || []), cardWatch: d.cardWatch && typeof d.cardWatch === "object" ? d.cardWatch : {}, shipping: userData.shipping || {}, points: Number(d.points) || 0, collectorPoints: Math.max(0, Number(d.collectorPoints) || 0), uploadedCardCount: Math.max(0, Math.floor(Number(d.uploadedCardCount) || 0)), extraBinderSlots: Math.max(0, Math.floor(Number(d.extraBinderSlots) || 0)), pointHistory: Array.isArray(d.pointHistory) ? d.pointHistory : [], inviteCode: d.inviteCode || "", loginStamps: Array.isArray(d.loginStamps) ? d.loginStamps : [], lastLoginBonusDate: d.lastLoginBonusDate || "", lastDailyLotteryDate: d.lastDailyLotteryDate || "", lastDailyLotteryPoints: Number(d.lastDailyLotteryPoints) || 0, registrationBonusGranted: !!d.registrationBonusGranted, profileBonusGranted: !!d.profileBonusGranted, referredBy: d.referredBy || "", isProfileCompleted: d.isProfileCompleted === true };
+        window.userData = userData;
         resumePendingMyCardsDirectorySelection();
         userData.earlyUploader = d.earlyUploader === true;
         userData.earlyUploaderNumber = Math.max(0, Math.floor(Number(d.earlyUploaderNumber) || 0));
@@ -3937,11 +3959,12 @@ window.triggerHeartPop = function(button) {
       };
       const fallback = () => {
         if (unsubNotifs) unsubNotifs();
-        unsubNotifs = onSnapshot(colRef, apply, (err2) => {
+        // 全件購読はせず上限付きのままフォールバック
+        unsubNotifs = onSnapshot(query(colRef, limit(50)), apply, (err2) => {
           console.warn("notif inbox", err2?.code || err2);
         });
       };
-      unsubNotifs = onSnapshot(query(colRef, orderBy("createdAt", "desc"), limit(100)), apply, (err) => {
+      unsubNotifs = onSnapshot(query(colRef, orderBy("createdAt", "desc"), limit(50)), apply, (err) => {
         console.warn("notif inbox order", err?.code || err);
         fallback();
       });
@@ -5967,8 +5990,8 @@ window.triggerHeartPop = function(button) {
         const [userSnap, suspSnap, reviewsSnap, tradesSnap] = await Promise.all([
           getDoc(doc(db, "users", uid)),
           getDoc(doc(db, "suspensions", uid)),
-          getDocs(query(collection(db, "reviews"), where("toId", "==", uid))),
-          getDocs(query(collection(db, "trades"), where("participants", "array-contains", uid)))
+          getDocs(query(collection(db, "reviews"), where("toId", "==", uid), limit(50))),
+          getDocs(query(collection(db, "trades"), where("participants", "array-contains", uid), limit(50)))
         ]);
         const u = userSnap.exists() ? userSnap.data() : {};
         const name = u.profile?.nickname || "名無し";
@@ -8111,7 +8134,14 @@ window.login = function() { if (typeof window.loginWithGoogle === "function") re
           console.warn("DAU local storage:", e?.message || e);
         }
         if (recorded || force) {
-          saveUserData({ lastLoginAt: serverTimestamp() }).catch(() => {});
+          // 同じ日の lastLoginAt 書き込みは1回まで（ログイン直後の重複 setDoc を抑制）
+          const loginWriteKey = "illit_last_login_write_" + currentUser.uid + "_" + day;
+          let alreadyWrote = false;
+          try { alreadyWrote = localStorage.getItem(loginWriteKey) === "1"; } catch (_) {}
+          if (!alreadyWrote) {
+            try { localStorage.setItem(loginWriteKey, "1"); } catch (_) {}
+            saveUserData({ lastLoginAt: serverTimestamp() }).catch(() => {});
+          }
         }
       } catch (e) {
         console.warn("DAU record:", e?.code || e?.message || e);
@@ -16198,9 +16228,13 @@ window.renderHomeThemeSections = function(entries, cardHtmlById) {
       window._tradeWatchReady = false;
       window._tradeWatch = {};
       const uid = currentUser.uid;
-      const tradesQuery = query(collection(db, "trades"), where("participants", "array-contains", uid));
+      const tradesQuery = query(
+        collection(db, "trades"),
+        where("participants", "array-contains", uid),
+        limit(50)
+      );
       unsubTrades = window.__subscribeSharedFirestoreSnapshot(
-        `trades:participants:${uid}`,
+        `trades:participants:${uid}:lim50`,
         (next, error) => onSnapshot(tradesQuery, next, error),
         (snap) => {
         myTrades = snap.docs.map(d => ({ id: d.id, ...d.data() }));
@@ -16398,13 +16432,14 @@ window.renderHomeThemeSections = function(entries, cardHtmlById) {
       };
       const ownedBase = [collection(db, "posts"), where("userId", "==", currentUser.uid)];
       try {
-        unsubOwnedPosts = onSnapshot(query(...ownedBase, orderBy("createdAt", "desc"), limit(200)), applyOwned, (err) => {
+        unsubOwnedPosts = onSnapshot(query(...ownedBase, orderBy("createdAt", "desc"), limit(50)), applyOwned, (err) => {
           console.warn("Todo owned-post ordered snapshot fallback:", err?.code || err);
           if (unsubOwnedPosts) unsubOwnedPosts();
-          unsubOwnedPosts = onSnapshot(query(...ownedBase), applyOwned, (err2) => console.warn("Todo owned-post snapshot error:", err2?.code || err2));
+          // インデックス未整備時も全件は取らず上限付き
+          unsubOwnedPosts = onSnapshot(query(...ownedBase, limit(50)), applyOwned, (err2) => console.warn("Todo owned-post snapshot error:", err2?.code || err2));
         });
       } catch (error) {
-        unsubOwnedPosts = onSnapshot(query(...ownedBase), applyOwned, (err) => console.warn("Todo owned-post snapshot error:", err?.code || err));
+        unsubOwnedPosts = onSnapshot(query(...ownedBase, limit(50)), applyOwned, (err) => console.warn("Todo owned-post snapshot error:", err?.code || err));
       }
     }
     function syncTodoTradeSubscriptions() {
@@ -17885,16 +17920,33 @@ window.openAzukariApp = function() {
           console.error("Trade information could not be loaded:", error);
           if (!tradeRendered) setRoomLoadStatus("取引情報を読み込めませんでした。通信状態・ログイン状態を確認して再試行してください。", tradeId);
         });
-        unsubMsgs = onSnapshot(query(collection(db, "trades", tradeId, "messages"), orderBy("createdAt", "asc")), (snap) => {
-          if (requestToken !== roomLoadToken) return;
-          roomMessages = snap.docs.map(d => d.data());
-          renderMessages();
-        }, (error) => {
-          if (requestToken === roomLoadToken) {
-            console.error("Trade messages could not be loaded:", error);
-            showToast("取引メッセージを読み込めませんでした", "error");
+        unsubMsgs = onSnapshot(
+          query(collection(db, "trades", tradeId, "messages"), orderBy("createdAt", "desc"), limit(100)),
+          (snap) => {
+            if (requestToken !== roomLoadToken) return;
+            roomMessages = snap.docs.map(d => d.data()).reverse();
+            renderMessages();
+          },
+          (error) => {
+            if (requestToken !== roomLoadToken) return;
+            console.warn("Trade messages ordered snapshot fallback:", error?.code || error);
+            if (unsubMsgs) unsubMsgs();
+            unsubMsgs = onSnapshot(
+              query(collection(db, "trades", tradeId, "messages"), limit(100)),
+              (snap) => {
+                if (requestToken !== roomLoadToken) return;
+                roomMessages = snap.docs.map(d => d.data());
+                renderMessages();
+              },
+              (err2) => {
+                if (requestToken === roomLoadToken) {
+                  console.error("Trade messages could not be loaded:", err2);
+                  showToast("取引メッセージを読み込めませんでした", "error");
+                }
+              }
+            );
           }
-        });
+        );
       } catch (error) {
         if (roomLoadTimeout) { clearTimeout(roomLoadTimeout); roomLoadTimeout = null; }
         console.error("Trade room subscription could not be started:", error);
@@ -22023,11 +22075,16 @@ window.openAzukariApp = function() {
     async function ensureCustomCardPhotosLoaded() {
       if (!currentUser) return;
       const ownerUid = currentUser.uid;
-      if (customCardPhotosLoadedUid !== ownerUid) {
-        const snapshot = await getDocs(collection(db, "users", ownerUid, "myCards"));
-        if (currentUser?.uid !== ownerUid) return;
-        if (snapshot.size) applyMyCardDocuments(ownerUid, snapshot);
+      // subscribeMyCardDocuments / applyMyCardDocuments 済みなら再取得しない
+      if (customCardPhotosLoadedUid === ownerUid) return;
+      if (myCardDocsUid === ownerUid && Object.keys(userData.myCards || {}).length) {
+        customCardPhotosLoadedUid = ownerUid;
+        return;
       }
+      const snapshot = await getDocs(collection(db, "users", ownerUid, "myCards"));
+      if (currentUser?.uid !== ownerUid) return;
+      if (snapshot.size) applyMyCardDocuments(ownerUid, snapshot);
+      else customCardPhotosLoadedUid = ownerUid;
     }
     window.ensureMyCardPhotosLoaded = ensureCustomCardPhotosLoaded;
     function isAdminCatalogCard(cardId) {
@@ -26934,7 +26991,7 @@ window.buildAndDownloadCardPackZip = async function() {
       };
 
       try {
-        const legacySnap = await getDocs(collection(db, "collectionRankings"));
+        const legacySnap = await getDocs(query(collection(db, "collectionRankings"), limit(100)));
         legacySnap.forEach((docSnap) => {
           const raw = docSnap.data() || {};
           const uid = String(raw.uid || docSnap.id);
@@ -26952,7 +27009,7 @@ window.buildAndDownloadCardPackZip = async function() {
       } catch (_) {}
 
       try {
-        const publicSnap = await getDocs(collection(db, "publicCollections"));
+        const publicSnap = await getDocs(query(collection(db, "publicCollections"), limit(50)));
         publicSnap.forEach((docSnap) => {
           const raw = docSnap.data() || {};
           const uid = String(raw.uid || docSnap.id);
@@ -32853,6 +32910,14 @@ window.restoreLocalProfileCache = function(uid) {
 window.ensureUserProfileLoaded = async function(uid, attempt = 0) {
   if (!uid || typeof db === "undefined" || !db || !auth.currentUser || auth.currentUser.uid !== uid) return;
   window.restoreLocalProfileCache(uid);
+  // subscribeUserData が既に users/{uid} を監視している場合は追加 getDoc / onSnapshot しない
+  if (typeof profileDataUid !== "undefined" && profileDataUid === uid && typeof unsubUser !== "undefined" && unsubUser) {
+    return;
+  }
+  if (window.__appMainOwnsFirestoreSubscriptions && typeof subscribeUserData === "function" && currentUser?.uid === uid) {
+    if (!unsubUser) subscribeUserData();
+    return;
+  }
   try {
     const docRef = db.collection("users").doc(uid);
     const snap = await docRef.get();
@@ -32867,8 +32932,8 @@ window.ensureUserProfileLoaded = async function(uid, attempt = 0) {
       if (typeof renderMyPage === "function") renderMyPage();
       if (typeof renderMyCards === "function") renderMyCards();
     }
-    // リアルタイム監視が未接続または切れている場合は張り直す
-    if (!unsubUser) {
+    // 互換フォールバック: 主購読が無い場合のみ接続（二重監視を避ける）
+    if (!unsubUser && !window.__appMainOwnsFirestoreSubscriptions) {
       unsubUser = docRef.onSnapshot(function(s) {
         if (!s.exists) return;
         const d = s.data() || {};
@@ -32883,7 +32948,7 @@ window.ensureUserProfileLoaded = async function(uid, attempt = 0) {
       });
     }
   } catch (e) {
-    if (attempt < 4) {
+    if (attempt < 2) {
       clearTimeout(window._profileRetryTimer);
       window._profileRetryTimer = setTimeout(function() {
         window.ensureUserProfileLoaded(uid, attempt + 1);
@@ -32892,22 +32957,13 @@ window.ensureUserProfileLoaded = async function(uid, attempt = 0) {
   }
 };
 
-// Auth復元直後・タブ切替・画面復帰時にプロフィール読み込みを保証
+// Auth復元直後はキャッシュ復元のみ（Firestore購読は onAuthStateChanged → subscribeUserData に一本化）
 setTimeout(function() {
   if (typeof auth !== "undefined" && auth && auth.onAuthStateChanged) {
     auth.onAuthStateChanged(function(u) {
-      if (u && u.uid) {
-        window.restoreLocalProfileCache(u.uid);
-        window.ensureUserProfileLoaded(u.uid, 0);
-        setTimeout(function() { window.ensureUserProfileLoaded(u.uid, 1); }, 900);
-      }
+      if (u && u.uid) window.restoreLocalProfileCache(u.uid);
     });
   }
-  document.addEventListener("visibilitychange", function() {
-    if (document.visibilityState === "visible" && typeof currentUser !== "undefined" && currentUser && currentUser.uid) {
-      window.ensureUserProfileLoaded(currentUser.uid, 0);
-    }
-  });
 }, 100);
 
 // === 取引一覧UI強化（ステータス絞り込みタブ＋見やすいカード整形） ===

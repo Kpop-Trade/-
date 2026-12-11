@@ -372,6 +372,11 @@
         unlockListingsReady = true;
       }
 
+      // マイページ購読が揃っていれば追加の getDocs はしない
+      if (live && Array.isArray(window.myOwnedPosts) && window.__myOwnedPostsReady === true) {
+        return unlockListingsCache || [];
+      }
+
       if (!(window.getDocs && window.collection && window.db && window.query && window.where)) {
         if (!unlockListingsReady && Array.isArray(window.myOwnedPosts)) {
           unlockListingsCache = window.myOwnedPosts.slice();
@@ -385,19 +390,24 @@
         return unlockListingsCache || [];
       }
 
-      // マイページと同じコレクション／フィールドで直接取得
-      // posts: userId == uid（出品中は status === "active"）
-      // trades: participants array-contains uid（取引中/完了）
-      const [postsSnap, tradesSnap] = await Promise.all([
-        window.getDocs(
-          window.query(window.collection(window.db, "posts"), window.where("userId", "==", userId))
-        ),
-        window.getDocs(
-          window.query(
-            window.collection(window.db, "trades"),
-            window.where("participants", "array-contains", userId)
-          )
+      // フォールバック時のみ上限付きで取得（全件スキャン禁止）
+      const lim = typeof window.limit === "function" ? window.limit : null;
+      const postsQ = lim
+        ? window.query(window.collection(window.db, "posts"), window.where("userId", "==", userId), lim(50))
+        : window.query(window.collection(window.db, "posts"), window.where("userId", "==", userId));
+      const tradesQ = lim
+        ? window.query(
+          window.collection(window.db, "trades"),
+          window.where("participants", "array-contains", userId),
+          lim(50)
         )
+        : window.query(
+          window.collection(window.db, "trades"),
+          window.where("participants", "array-contains", userId)
+        );
+      const [postsSnap, tradesSnap] = await Promise.all([
+        window.getDocs(postsQ),
+        window.getDocs(tradesQ)
       ]);
       const posts = postsSnap.docs.map((postDoc) => ({ id: postDoc.id, ...postDoc.data() }));
       const trades = tradesSnap.docs.map((tradeDoc) => ({ id: tradeDoc.id, ...tradeDoc.data() }));
