@@ -5853,7 +5853,7 @@ body.home-tab #market-drafts-fab {
 }
 
 #signup-method-modal:not(.hidden) {
-  z-index: 99999 !important;
+  z-index: 1000003 !important;
   pointer-events: auto !important;
 }
 
