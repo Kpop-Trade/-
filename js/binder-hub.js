@@ -55,24 +55,9 @@
   }
 
   function showGuestCardsPrompt(show) {
-    let el = byId("binder-hub-cards-guest");
-    if (!show) {
-      if (el) el.classList.add("hidden");
-      return;
-    }
-    if (!el) {
-      const panel = byId("binder-hub-cards-panel");
-      if (!panel) return;
-      el = document.createElement("div");
-      el.id = "binder-hub-cards-guest";
-      el.className = "binder-hub-guest";
-      el.innerHTML = `
-        <strong>ログインするとトレカ一覧を使えます</strong>
-        <p>所持管理・画像検索・共有はこのページの「トレカ一覧」から開けます。</p>
-        <button type="button" onclick="login()">ログイン</button>`;
-      panel.appendChild(el);
-    }
-    el.classList.remove("hidden");
+    // ゲストでもグループ→アルバム／メンバー導線は開く（詳細のみモザイク）。旧プロンプトは出さない。
+    const el = byId("binder-hub-cards-guest");
+    if (el) el.classList.add("hidden");
   }
 
   function activateCardsPanel() {
@@ -86,14 +71,8 @@
       binder.classList.add("hidden");
       binder.setAttribute("aria-hidden", "true");
     }
-    const loggedIn = Boolean(window.currentUser);
-    showGuestCardsPrompt(!loggedIn);
+    showGuestCardsPrompt(false);
     if (!mycards) return;
-    if (!loggedIn) {
-      mycards.classList.add("hidden");
-      mycards.setAttribute("aria-hidden", "true");
-      return;
-    }
     mycards.classList.remove("hidden");
     mycards.setAttribute("aria-hidden", "false");
     const heading = byId("mycards-heading");
@@ -102,6 +81,9 @@
       try { window.openMyCardsPage(); } catch (error) { console.warn("Myトレカ表示に失敗:", error); }
     } else if (typeof window.refreshMyCardsView === "function") {
       window.refreshMyCardsView();
+    }
+    if (typeof window.syncMyCardsGuestLoginGate === "function") {
+      try { window.syncMyCardsGuestLoginGate(); } catch (_) {}
     }
   }
 

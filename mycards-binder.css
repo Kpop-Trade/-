@@ -1211,3 +1211,90 @@
   background: #303036;
   color: #f4f4f5;
 }
+
+/* Guest mosaic: album / member card stage (keep header & directory back usable) */
+#mycards-stage-cards {
+  position: relative;
+}
+
+#mycards-stage-cards.is-guest-mosaic > :not(#mycards-guest-login-gate) {
+  filter: blur(10px);
+  pointer-events: none;
+  user-select: none;
+  -webkit-user-select: none;
+}
+
+.mycards-guest-login-gate {
+  position: absolute;
+  inset: 0;
+  z-index: 20;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  padding: 24px 16px;
+  pointer-events: none;
+}
+
+.mycards-guest-login-gate.hidden {
+  display: none !important;
+}
+
+.mycards-guest-login-card {
+  pointer-events: auto;
+  width: min(100%, 320px);
+  padding: 22px 20px 18px;
+  border-radius: 20px;
+  text-align: center;
+  color: #f4f4f5;
+  background: rgba(18, 18, 22, 0.72);
+  border: 1px solid rgba(255, 255, 255, 0.12);
+  box-shadow: 0 18px 48px rgba(0, 0, 0, 0.45);
+  backdrop-filter: blur(18px) saturate(1.2);
+  -webkit-backdrop-filter: blur(18px) saturate(1.2);
+}
+
+.mycards-guest-login-icon {
+  width: 52px;
+  height: 52px;
+  margin: 0 auto 12px;
+  display: grid;
+  place-items: center;
+  border-radius: 16px;
+  color: #fafafa;
+  background: rgba(255, 255, 255, 0.08);
+  border: 1px solid rgba(255, 255, 255, 0.1);
+}
+
+.mycards-guest-login-card h3 {
+  margin: 0;
+  font-size: 17px;
+  font-weight: 800;
+  letter-spacing: 0.01em;
+  color: #fafafa;
+}
+
+.mycards-guest-login-card p {
+  margin: 8px 0 0;
+  font-size: 12px;
+  line-height: 1.55;
+  color: rgba(244, 244, 245, 0.72);
+}
+
+.mycards-guest-login-cta {
+  display: block;
+  width: 100%;
+  margin-top: 16px;
+  min-height: 44px;
+  border: 0;
+  border-radius: 12px;
+  font-size: 14px;
+  font-weight: 800;
+  color: #111;
+  background: linear-gradient(180deg, #fff 0%, #e8e8ea 100%);
+  box-shadow: 0 1px 0 rgba(255, 255, 255, 0.35) inset;
+}
+
+.mycards-guest-login-cta:active {
+  filter: brightness(0.96);
+  transform: scale(0.99);
+}
