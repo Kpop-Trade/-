@@ -15,6 +15,31 @@
       } catch (e) {}
     })();
   </script>
+  <script>
+    /* LINE OAuth 子ウィンドウ: code/state を親へ返して即閉じる（親PWAのリロードを防ぐ） */
+    (function () {
+      try {
+        if (!window.opener || window.opener.closed) return;
+        var params = new URLSearchParams(location.search || "");
+        var code = params.get("code") || "";
+        var state = params.get("state") || "";
+        var error = params.get("error") || "";
+        if (!code && !error) return;
+        window.name = "line_link";
+        window.opener.postMessage({
+          type: "mybias-line-oauth",
+          code: code,
+          state: state,
+          error: error,
+          errorDescription: params.get("error_description") || ""
+        }, location.origin);
+        window.__mybiasLineOauthPostedToOpener = true;
+        setTimeout(function () {
+          try { window.close(); } catch (_) {}
+        }, 50);
+      } catch (e) {}
+    })();
+  </script>
   <script src="./js/boot-globals.js?v=20261121"></script>
   <script src="./js/swr-feed-cache.js?v=20261211-market-boot-v1"></script>
   <meta charset="UTF-8">
@@ -2633,8 +2658,8 @@ html.kp-ptr-pulling body {
     <div class="account-page-body">
       <h3 class="account-section-label">アカウント</h3>
       <div class="account-list">
-        <button type="button" id="line-account-link-btn" class="account-row" onclick="window.startLineAccountLink()">LINEを連携する<span class="account-row-side"><span id="line-account-link-status" class="account-row-note">状態を確認中...</span><span aria-hidden="true">›</span></span></button>
-        <button type="button" id="twitter-account-link-btn" class="account-row" onclick="window.startTwitterAccountLink()">Xを連携する<span class="account-row-side"><span id="twitter-account-link-status" class="account-row-note">状態を確認中...</span><span aria-hidden="true">›</span></span></button>
+        <button type="button" id="line-account-link-btn" class="account-row">LINEを連携する<span class="account-row-side"><span id="line-account-link-status" class="account-row-note">状態を確認中...</span><span aria-hidden="true">›</span></span></button>
+        <button type="button" id="twitter-account-link-btn" class="account-row">Xを連携する<span class="account-row-side"><span id="twitter-account-link-status" class="account-row-note">状態を確認中...</span><span aria-hidden="true">›</span></span></button>
         <button type="button" class="account-row" onclick="window.openMyProfileEditorFromSettings()">プロフィール設定<span class="account-row-side" aria-hidden="true">›</span></button>
         <button type="button" class="account-row" onclick="window.openVenueExchange()">マイQRコード（会場手渡し用）<span class="account-row-side" aria-hidden="true">›</span></button>
         <button type="button" class="account-row" onclick="window.openAddressBook()">住所一覧<span class="account-row-side" aria-hidden="true">›</span></button>
@@ -4842,7 +4867,7 @@ html.kp-ptr-pulling body {
   <script src="./js/ai-support.js?v=20261207-mypage-no-emoji"></script>
   <script src="./js/daily-gacha.js?v=20261210-gacha-modal-front-v1"></script>
   <script src="./js/auth-last-provider.js?v=20261211-twitter-auth-guard-v1"></script>
-  <script type="module" src="./js/app-main.js?v=20261211-twitter-auth-guard-v1"></script>
+  <script type="module" src="./js/app-main.js?v=20261211-sns-link-popup-v1"></script>
   <script type="module" src="./js/guest-login-screen.js?v=20261211-twitter-auth-guard-v1"></script>
 
   <div id="xlogin-help-modal" class="hidden fixed inset-0 z-[10040] modal-backdrop items-end sm:items-center justify-center p-3" style="padding-top: max(12px, env(safe-area-inset-top)); padding-bottom: max(12px, env(safe-area-inset-bottom));" onclick="if(event.target===this) closeGoogleLoginHelp()">
@@ -9159,10 +9184,42 @@ window.ILLIT_CARD_ALBUMS = ILLIT_CARD_ALBUMS;
     const LINE_OAUTH_STATE_KEY = "mybias-line-oauth-state";
     const LINE_OAUTH_ACTION_KEY = "mybias-line-oauth-action";
     const LINE_LINK_UID_KEY = "mybias-line-link-uid";
+    const LINE_OAUTH_MESSAGE_TYPE = "mybias-line-oauth";
+    let linePopupWatchTimer = null;
+    let linePopupMessageHandled = false;
     function createLineOAuthState() {
       const bytes = new Uint8Array(32);
       crypto.getRandomValues(bytes);
       return Array.from(bytes, (byte) => byte.toString(16).padStart(2, "0")).join("");
+    }
+    function clearLineOAuthSession() {
+      try {
+        sessionStorage.removeItem(LINE_OAUTH_STATE_KEY);
+        sessionStorage.removeItem(LINE_OAUTH_ACTION_KEY);
+        sessionStorage.removeItem(LINE_LINK_UID_KEY);
+      } catch (_) {}
+    }
+    function formatLineAuthError(error, fallback) {
+      const code = String(error?.code || "");
+      const message = String(error?.message || error || "").trim();
+      if (code.includes("already-exists")) return "このLINEアカウントは既に使用されています";
+      if (code.includes("failed-precondition")) return "このアカウントには別のLINEアカウントが既に連携されています";
+      const detail = [code, message].filter(Boolean).join(" / ");
+      return detail ? `${fallback}（${detail}）` : fallback;
+    }
+    function stopLinePopupWatch() {
+      if (linePopupWatchTimer) {
+        clearInterval(linePopupWatchTimer);
+        linePopupWatchTimer = null;
+      }
+    }
+    function buildLineAuthorizeUrl(state, redirectUri) {
+      return "https://access.line.me/oauth2/v2.1/authorize"
+        + "?response_type=code"
+        + "&client_id=2013114856"
+        + `&redirect_uri=${encodeURIComponent(redirectUri)}`
+        + `&state=${encodeURIComponent(state)}`
+        + "&scope=profile%20openid";
     }
     window.__loginWithLineDirect = function(action = "login") {
       const oauthAction = action === "link" ? "link" : "login";
@@ -9179,16 +9236,31 @@ window.ILLIT_CARD_ALBUMS = ILLIT_CARD_ALBUMS;
         sessionStorage.setItem(LINE_OAUTH_ACTION_KEY, oauthAction);
         if (oauthAction === "link") sessionStorage.setItem(LINE_LINK_UID_KEY, auth.currentUser.uid);
         else sessionStorage.removeItem(LINE_LINK_UID_KEY);
-        const authorizeUrl = "https://access.line.me/oauth2/v2.1/authorize"
-          + "?response_type=code"
-          + "&client_id=2013114856"
-          + `&redirect_uri=${encodeURIComponent(redirectUri)}`
-          + `&state=${encodeURIComponent(state)}`
-          + "&scope=profile%20openid";
-        window.location.assign(authorizeUrl);
+        const authorizeUrl = buildLineAuthorizeUrl(state, redirectUri);
+        linePopupMessageHandled = false;
+        stopLinePopupWatch();
+        const popup = window.open(authorizeUrl, "line_link", "width=500,height=650");
+        if (!popup) {
+          clearLineOAuthSession();
+          if (typeof showToast === "function") {
+            showToast("ポップアップがブロックされました。ブラウザでポップアップを許可してください", "error");
+          }
+          return;
+        }
+        try { popup.focus(); } catch (_) {}
+        linePopupWatchTimer = setInterval(() => {
+          if (!popup.closed) return;
+          stopLinePopupWatch();
+          if (linePopupMessageHandled) return;
+          clearLineOAuthSession();
+          if (typeof showToast === "function") showToast("LINE認証ウィンドウが閉じられました", "info");
+        }, 400);
       } catch (error) {
         console.error("LINEログインを開始できませんでした:", error);
-        if (typeof showToast === "function") showToast("LINEログインを開始できませんでした", "error");
+        clearLineOAuthSession();
+        if (typeof showToast === "function") {
+          showToast(formatLineAuthError(error, "LINEログインを開始できませんでした"), "error");
+        }
       }
     };
     window.loginWithLine = function(action = "login") {
@@ -9196,7 +9268,13 @@ window.ILLIT_CARD_ALBUMS = ILLIT_CARD_ALBUMS;
       if (auth.currentUser) return window.__loginWithLineDirect("login");
       return window.openAuthChoiceModal?.();
     };
-    window.startLineAccountLink = function() { window.loginWithLine("link"); };
+    window.startLineAccountLink = function(event) {
+      if (event) {
+        event.preventDefault();
+        event.stopPropagation();
+      }
+      return window.loginWithLine("link");
+    };
 
     let lineCallbackHandled = false;
     function waitForAuthUser() {
@@ -9208,23 +9286,7 @@ window.ILLIT_CARD_ALBUMS = ILLIT_CARD_ALBUMS;
         });
       });
     }
-    async function handleLineLoginCallback() {
-      if (lineCallbackHandled) return;
-      const params = new URLSearchParams(window.location.search);
-      const code = params.get("code") || "";
-      const returnedState = params.get("state") || "";
-      const providerError = params.get("error") || "";
-      if (!code && !providerError) return;
-      lineCallbackHandled = true;
-      const savedState = sessionStorage.getItem(LINE_OAUTH_STATE_KEY) || "";
-      const oauthAction = sessionStorage.getItem(LINE_OAUTH_ACTION_KEY) === "link" ? "link" : "login";
-      const expectedLinkUid = sessionStorage.getItem(LINE_LINK_UID_KEY) || "";
-      sessionStorage.removeItem(LINE_OAUTH_STATE_KEY);
-      sessionStorage.removeItem(LINE_OAUTH_ACTION_KEY);
-      sessionStorage.removeItem(LINE_LINK_UID_KEY);
-      const cleanUrl = new URL(window.location.href);
-      ["code", "state", "error", "error_description"].forEach((key) => cleanUrl.searchParams.delete(key));
-      history.replaceState(history.state, "", cleanUrl);
+    async function completeLineOAuthWithCode({ code, returnedState, providerError, oauthAction, savedState, expectedLinkUid }) {
       if (providerError) {
         if (typeof showToast === "function") showToast("LINEログインがキャンセルされました", "info");
         return;
@@ -9278,16 +9340,82 @@ window.ILLIT_CARD_ALBUMS = ILLIT_CARD_ALBUMS;
         if (typeof showToast === "function") showToast("LINEでログインしました", "success");
       } catch (error) {
         console.error("LINEログインに失敗しました:", error?.code || error);
-        const code = String(error?.code || "");
-        const message = oauthAction === "link" && code.includes("already-exists")
-          ? "このLINEアカウントは既に使用されています"
-          : oauthAction === "link" && code.includes("failed-precondition")
-            ? "このアカウントには別のLINEアカウントが既に連携されています"
-            : oauthAction === "link"
-              ? "LINE連携に失敗しました。時間をおいて再度お試しください。"
-              : "LINEログインに失敗しました。時間をおいて再度お試しください。";
-        if (typeof showToast === "function") showToast(message, "error");
+        const fallback = oauthAction === "link"
+          ? "LINE連携に失敗しました。時間をおいて再度お試しください。"
+          : "LINEログインに失敗しました。時間をおいて再度お試しください。";
+        if (typeof showToast === "function") showToast(formatLineAuthError(error, fallback), "error");
       }
+    }
+    async function handleLineOAuthPopupMessage(payload) {
+      if (linePopupMessageHandled) return;
+      linePopupMessageHandled = true;
+      stopLinePopupWatch();
+      const savedState = sessionStorage.getItem(LINE_OAUTH_STATE_KEY) || "";
+      const oauthAction = sessionStorage.getItem(LINE_OAUTH_ACTION_KEY) === "link" ? "link" : "login";
+      const expectedLinkUid = sessionStorage.getItem(LINE_LINK_UID_KEY) || "";
+      clearLineOAuthSession();
+      await completeLineOAuthWithCode({
+        code: String(payload?.code || ""),
+        returnedState: String(payload?.state || ""),
+        providerError: String(payload?.error || ""),
+        oauthAction,
+        savedState,
+        expectedLinkUid
+      });
+    }
+    window.addEventListener("message", (event) => {
+      if (event.origin !== window.location.origin) return;
+      const data = event.data;
+      if (!data || data.type !== LINE_OAUTH_MESSAGE_TYPE) return;
+      void handleLineOAuthPopupMessage(data);
+    });
+    async function handleLineLoginCallback() {
+      if (lineCallbackHandled) return;
+      if (window.__mybiasLineOauthPostedToOpener) {
+        lineCallbackHandled = true;
+        return;
+      }
+      const params = new URLSearchParams(window.location.search);
+      const code = params.get("code") || "";
+      const returnedState = params.get("state") || "";
+      const providerError = params.get("error") || "";
+      if (!code && !providerError) return;
+      // 子ウィンドウで開かれた場合は親へ返して閉じる（同一オリジンのフォールバック）
+      if (window.opener && !window.opener.closed) {
+        lineCallbackHandled = true;
+        try {
+          window.opener.postMessage({
+            type: LINE_OAUTH_MESSAGE_TYPE,
+            code,
+            state: returnedState,
+            error: providerError,
+            errorDescription: params.get("error_description") || ""
+          }, window.location.origin);
+        } catch (error) {
+          console.error("LINE OAuth postMessage failed:", error);
+        }
+        const cleanUrl = new URL(window.location.href);
+        ["code", "state", "error", "error_description"].forEach((key) => cleanUrl.searchParams.delete(key));
+        history.replaceState(history.state, "", cleanUrl);
+        try { window.close(); } catch (_) {}
+        return;
+      }
+      lineCallbackHandled = true;
+      const savedState = sessionStorage.getItem(LINE_OAUTH_STATE_KEY) || "";
+      const oauthAction = sessionStorage.getItem(LINE_OAUTH_ACTION_KEY) === "link" ? "link" : "login";
+      const expectedLinkUid = sessionStorage.getItem(LINE_LINK_UID_KEY) || "";
+      clearLineOAuthSession();
+      const cleanUrl = new URL(window.location.href);
+      ["code", "state", "error", "error_description"].forEach((key) => cleanUrl.searchParams.delete(key));
+      history.replaceState(history.state, "", cleanUrl);
+      await completeLineOAuthWithCode({
+        code,
+        returnedState,
+        providerError,
+        oauthAction,
+        savedState,
+        expectedLinkUid
+      });
     }
    
     window.logout = async function() {
@@ -18917,7 +19045,7 @@ function getAiCardVectors() {
   requestAnimationFrame(() => updateTopStatusBarColor(true));
 })();
 </script>
-<script src="./js/account-settings.js?v=20261211-twitter-auth-guard-v1"></script>
+<script src="./js/account-settings.js?v=20261211-sns-link-popup-v1"></script>
   <script src="./js/digital-binder.js?v=20261208-guide-cam-photo-flows-v2"></script>
 <script src="./js/binder-hub.js?v=20261206-binder-vanish-fix"></script>
 <script src="./js/ios-page-transitions.js?v=20261211-settings-overlay-v1"></script>

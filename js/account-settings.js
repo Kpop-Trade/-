@@ -179,9 +179,37 @@
     document.getElementById("addr-phone").value = value.phone || "";
   }
 
+  function bindAccountSnsLinkButtons() {
+    const lineBtn = document.getElementById("line-account-link-btn");
+    const twitterBtn = document.getElementById("twitter-account-link-btn");
+    if (lineBtn instanceof HTMLButtonElement) {
+      lineBtn.type = "button";
+      if (!lineBtn.dataset.snsLinkBound) {
+        lineBtn.dataset.snsLinkBound = "1";
+        lineBtn.addEventListener("click", (event) => {
+          event.preventDefault();
+          event.stopPropagation();
+          window.startLineAccountLink?.(event);
+        });
+      }
+    }
+    if (twitterBtn instanceof HTMLButtonElement) {
+      twitterBtn.type = "button";
+      if (!twitterBtn.dataset.snsLinkBound) {
+        twitterBtn.dataset.snsLinkBound = "1";
+        twitterBtn.addEventListener("click", (event) => {
+          event.preventDefault();
+          event.stopPropagation();
+          window.startTwitterAccountLink?.(event);
+        });
+      }
+    }
+  }
+
   window.openAccountSettings = function () {
     if (!requireUser()) return;
     show("account-settings-page");
+    bindAccountSnsLinkButtons();
     window.refreshLineLinkStatus?.();
     window.refreshTwitterLinkStatus?.();
   };
@@ -364,4 +392,10 @@
       window.showToast?.("住所を削除できませんでした", "error");
     }
   });
+
+  if (document.readyState === "loading") {
+    document.addEventListener("DOMContentLoaded", bindAccountSnsLinkButtons);
+  } else {
+    bindAccountSnsLinkButtons();
+  }
 })();
