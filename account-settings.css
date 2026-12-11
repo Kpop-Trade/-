@@ -25,15 +25,19 @@ body:has(#account-settings-page:not(.hidden)) #profile-modal {
   align-items: center;
   min-height: calc(52px + env(safe-area-inset-top, 0px));
   padding: env(safe-area-inset-top, 0px) 8px 0;
-  background: #fff;
+  background-color: #ffffff !important;
+  background-image: none !important;
   border-bottom: 1px solid #eee;
+  color: #111111 !important;
 }
 
 .account-page-header h2 {
   margin: 0;
   text-align: center;
-  font-size: 16px;
-  font-weight: 700;
+  font-size: 17px;
+  font-weight: 800;
+  color: #111111 !important;
+  -webkit-text-fill-color: #111111;
 }
 
 .account-back,
@@ -41,9 +45,10 @@ body:has(#account-settings-page:not(.hidden)) #profile-modal {
   height: 40px;
   border: 0;
   background: transparent;
-  color: #222;
-  font-size: 20px;
-  font-weight: 600;
+  color: #111111 !important;
+  -webkit-text-fill-color: #111111;
+  font-size: 22px;
+  font-weight: 700;
 }
 
 .account-header-action {
