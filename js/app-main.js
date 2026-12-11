@@ -53,7 +53,7 @@ function ensureMyPageLoginButton(user) {
 })();
 
     import { initializeApp, getApps, getApp } from "https://www.gstatic.com/firebasejs/10.8.0/firebase-app.js";
-    import { getAuth, GoogleAuthProvider, TwitterAuthProvider, signInWithPopup, signInWithRedirect, linkWithPopup, linkWithRedirect, getRedirectResult, getAdditionalUserInfo, onAuthStateChanged, signOut, updateProfile } from "https://www.gstatic.com/firebasejs/10.8.0/firebase-auth.js";
+    import { getAuth, GoogleAuthProvider, signInWithPopup, signInWithRedirect, signInWithCustomToken, getRedirectResult, onAuthStateChanged, signOut, updateProfile } from "https://www.gstatic.com/firebasejs/10.8.0/firebase-auth.js";
     import { getFirestore, collection, collectionGroup, addDoc, getDocs, getDoc, getDocFromServer, doc, setDoc, updateDoc, deleteDoc, deleteField, query, where, orderBy, limit, startAfter, onSnapshot, serverTimestamp, increment, runTransaction, writeBatch, getCountFromServer, documentId } from "https://www.gstatic.com/firebasejs/10.8.0/firebase-firestore.js";
     import { getFunctions, httpsCallable } from "https://www.gstatic.com/firebasejs/10.8.0/firebase-functions.js";
     import { getStorage, ref as storageRef, uploadBytes, getDownloadURL } from "https://www.gstatic.com/firebasejs/10.8.0/firebase-storage.js";
@@ -108,7 +108,8 @@ function ensureMyPageLoginButton(user) {
       adminUploadPresentCampaignImage: httpsCallable(getFunctions(app, "asia-northeast1"), "adminUploadPresentCampaignImage", { timeout: 120000 }),
       sendTestPush: httpsCallable(getFunctions(app, "asia-northeast1"), "sendTestPush"),
       registerBinderExportCard: httpsCallable(getFunctions(app, "asia-northeast1"), "registerBinderExportCard", { timeout: 120000 }),
-      mergeCatalogCards: httpsCallable(getFunctions(app, "asia-northeast1"), "mergeCatalogCards", { timeout: 540000 })
+      mergeCatalogCards: httpsCallable(getFunctions(app, "asia-northeast1"), "mergeCatalogCards", { timeout: 540000 }),
+      exchangeXToken: httpsCallable(getFunctions(app, "asia-northeast1"), "exchangeXToken", { timeout: 60000 })
     };
     const deviceLockChecks = window.__deviceLockChecks ||= new Map();
     window.__deviceAccountLockAllowed ||= new Set();
@@ -223,8 +224,15 @@ window.__autoGoRefs = {
 
     const provider = new GoogleAuthProvider();
     provider.setCustomParameters({ prompt: "select_account" });
-    const twitterProvider = new TwitterAuthProvider();
     const VAPID_KEY = "BDDp7KKSAF7CUspZG5J6wnkIqJlwgPaabfUnjuAQd8EcIgeiVj8zzazsy_O4Ick_t8w__7NasrngncK102c7wWg";
+    const X_OAUTH_CLIENT_ID = "Q0VFSWtMa2ZBazNTMUpnYnNXR2Y6MTpjaQ";
+    const X_OAUTH_REDIRECT_URI = "https://mybias.jp/x-callback.html";
+    const X_OAUTH_STATE_KEY = "mybias_x_oauth_state";
+    const X_OAUTH_VERIFIER_KEY = "mybias_x_oauth_verifier";
+    const X_OAUTH_MODE_KEY = "mybias_x_oauth_mode";
+    const X_OAUTH_LINK_UID_KEY = "mybias_x_oauth_link_uid";
+    let xOAuthMessageBound = false;
+    let xOAuthInFlight = false;
     function rememberAuthProvider(providerKey) {
       if (typeof window.setLastAuthProvider === "function") window.setLastAuthProvider(providerKey);
     }
@@ -232,67 +240,177 @@ window.__autoGoRefs = {
       const providerId = String(result?.providerId || result?.user?.providerData?.[0]?.providerId || "");
       if (providerId.includes("google")) return "google";
       if (providerId.includes("twitter")) return "twitter";
+      if (String(result?.user?.uid || "").startsWith("x:")) return "twitter";
       if (typeof window.MyBiasAuthProvider?.providerFromUser === "function") {
         return window.MyBiasAuthProvider.providerFromUser(result?.user) || "";
       }
       return "";
     }
-    async function persistTwitterProfileFromAuthResult(result) {
-      const user = result?.user;
-      if (!user?.uid) return;
-      let username = "";
+    function base64UrlEncodeBytes(bytes) {
+      let binary = "";
+      bytes.forEach((value) => { binary += String.fromCharCode(value); });
+      return btoa(binary).replace(/\+/g, "-").replace(/\//g, "_").replace(/=+$/g, "");
+    }
+    function createOAuthRandomState() {
+      const bytes = new Uint8Array(32);
+      crypto.getRandomValues(bytes);
+      return base64UrlEncodeBytes(bytes);
+    }
+    async function createXPkcePair() {
+      const verifierBytes = new Uint8Array(32);
+      crypto.getRandomValues(verifierBytes);
+      const codeVerifier = base64UrlEncodeBytes(verifierBytes);
+      const digest = await crypto.subtle.digest("SHA-256", new TextEncoder().encode(codeVerifier));
+      const codeChallenge = base64UrlEncodeBytes(new Uint8Array(digest));
+      return { codeVerifier, codeChallenge };
+    }
+    function clearXOauthSession() {
       try {
-        username = String(getAdditionalUserInfo(result)?.username || "").trim().replace(/^@+/, "");
-      } catch (_) {
-        username = "";
+        sessionStorage.removeItem(X_OAUTH_STATE_KEY);
+        sessionStorage.removeItem(X_OAUTH_VERIFIER_KEY);
+        sessionStorage.removeItem(X_OAUTH_MODE_KEY);
+        sessionStorage.removeItem(X_OAUTH_LINK_UID_KEY);
+      } catch (_) {}
+    }
+    function applyXUserToLocalProfile(xUser) {
+      if (!xUser || !userData) return;
+      const username = String(xUser.username || "").trim().replace(/^@+/, "");
+      const xId = String(xUser.id || "").trim();
+      const xName = String(xUser.name || "").trim();
+      const xAvatar = String(xUser.profile_image_url || "").trim();
+      userData.xId = xId || userData.xId;
+      userData.xUsername = username || userData.xUsername;
+      userData.xName = xName || userData.xName;
+      userData.xAvatar = xAvatar || userData.xAvatar;
+      if (!userData.profile || typeof userData.profile !== "object") userData.profile = {};
+      if (xId) userData.profile.xId = xId;
+      if (username) {
+        userData.profile.xUsername = username;
+        userData.profile.twitter = userData.profile.twitter || username;
       }
-      if (!username) {
-        const twitterProfile = (user.providerData || []).find((item) => String(item?.providerId || "") === "twitter.com");
-        username = String(twitterProfile?.displayName || "").trim().replace(/^@+/, "");
-      }
-      if (!username) return;
-      try {
-        const userRef = doc(db, "users", user.uid);
-        const snap = await getDoc(userRef);
-        const currentProfile = snap.exists() && snap.data()?.profile && typeof snap.data().profile === "object"
-          ? snap.data().profile
-          : {};
-        // トップレベル xUsername はバッジ検証ルール（xVerified必須）があるため、profile 側のみ保存する
-        await setDoc(userRef, {
-          profile: {
-            ...currentProfile,
-            xId: currentProfile.xId || username,
-            xUsername: username,
-            twitter: currentProfile.twitter || username
-          },
-          updatedAt: serverTimestamp()
-        }, { merge: true });
-        if (userData?.profile) {
-          userData.profile.xId = userData.profile.xId || username;
-          userData.profile.xUsername = username;
-          userData.profile.twitter = userData.profile.twitter || username;
-        }
-      } catch (error) {
-        console.warn("X username sync skipped:", error?.code || error);
+      if (xName) userData.profile.xName = xName;
+      if (xAvatar) userData.profile.xAvatar = xAvatar;
+    }
+    function paintXLinkStatusImmediate(xUser) {
+      applyXUserToLocalProfile(xUser);
+      const status = document.getElementById("twitter-account-link-status");
+      const button = document.getElementById("twitter-account-link-btn");
+      const username = String(xUser?.username || "").trim().replace(/^@+/, "");
+      if (status) status.textContent = username ? `@${username}` : "連携済み";
+      if (button) button.disabled = true;
+      if (typeof window.refreshTwitterLinkStatus === "function") {
+        try { window.refreshTwitterLinkStatus(); } catch (_) {}
       }
     }
     function twitterAuthErrorMessage(error, mode) {
-      const code = String(error?.code || "");
-      if (code === "auth/account-exists-with-different-credential") {
-        return "このメールアドレスは別のログイン方法で登録済みです。元の方法でログインしてからマイページでXを連携してください";
+      const code = String(error?.code || error?.message || "");
+      if (code.includes("resource-exhausted") || code.includes("too-many")) {
+        return "試行が多すぎます。しばらくしてからお試しください。";
       }
-      if (code === "auth/credential-already-in-use") {
+      if (code.includes("already-exists") || code.includes("credential-already-in-use")) {
         return "このXアカウントは既に別のユーザーに連携されています";
       }
-      if (code === "auth/provider-already-linked") {
+      if (code.includes("failed-precondition") && mode === "link") {
         return "このアカウントには既にXが連携されています";
       }
-      if (code === "auth/popup-closed-by-user" || code === "auth/cancelled-popup-request") {
+      if (code.includes("popup-closed") || code.includes("cancelled")) {
         return "";
       }
       return mode === "link"
         ? "X連携に失敗しました。時間をおいて再度お試しください。"
         : "Xログインに失敗しました。時間をおいて再度お試しください。";
+    }
+    async function completeXOauthWithCode({ code, state, mode }) {
+      const savedState = sessionStorage.getItem(X_OAUTH_STATE_KEY) || "";
+      const codeVerifier = sessionStorage.getItem(X_OAUTH_VERIFIER_KEY) || "";
+      const expectedLinkUid = sessionStorage.getItem(X_OAUTH_LINK_UID_KEY) || "";
+      clearXOauthSession();
+      if (!code || !state || !savedState || state !== savedState || !codeVerifier) {
+        throw new Error("X OAuth state mismatch");
+      }
+      const result = await rewardCalls.exchangeXToken({
+        mode,
+        code,
+        codeVerifier
+      });
+      const data = result?.data || {};
+      if (mode === "link") {
+        if (!auth.currentUser || (expectedLinkUid && auth.currentUser.uid !== expectedLinkUid)) {
+          throw new Error("The signed-in account changed during X linking");
+        }
+        if (!data.success) throw new Error("X link was not confirmed");
+        paintXLinkStatusImmediate(data.xUser || {});
+        if (typeof showToast === "function") showToast("Xアカウントを連携しました", "success");
+        return;
+      }
+      if (!data.customToken) throw new Error("Custom token was not returned");
+      const credential = await signInWithCustomToken(auth, data.customToken);
+      const xUser = data.xUser || {};
+      const authProfile = {};
+      if (xUser.name && !credential.user.displayName) authProfile.displayName = xUser.name;
+      if (xUser.profile_image_url && !credential.user.photoURL) authProfile.photoURL = xUser.profile_image_url;
+      if (Object.keys(authProfile).length) await updateProfile(credential.user, authProfile);
+      applyXUserToLocalProfile(xUser);
+      rememberAuthProvider("twitter");
+      if (typeof showToast === "function") showToast("Xでログインしました", "success");
+    }
+    function ensureXOauthMessageListener() {
+      if (xOAuthMessageBound) return;
+      xOAuthMessageBound = true;
+      window.addEventListener("message", async (event) => {
+        if (event.origin !== window.location.origin) return;
+        const payload = event.data;
+        if (!payload || payload.type !== "X_OAUTH_CALLBACK") return;
+        if (xOAuthInFlight) return;
+        xOAuthInFlight = true;
+        const mode = sessionStorage.getItem(X_OAUTH_MODE_KEY) === "link" ? "link" : "login";
+        try {
+          if (payload.error) {
+            clearXOauthSession();
+            if (typeof showToast === "function") showToast("X認証がキャンセルされました", "info");
+            return;
+          }
+          await completeXOauthWithCode({
+            code: String(payload.code || ""),
+            state: String(payload.state || ""),
+            mode
+          });
+        } catch (error) {
+          console.error("X OAuth callback failed:", error?.code || error);
+          const msg = twitterAuthErrorMessage(error, mode);
+          if (msg && typeof showToast === "function") showToast(msg, "error");
+        } finally {
+          xOAuthInFlight = false;
+        }
+      });
+    }
+    async function beginXOauthPopup(mode) {
+      ensureXOauthMessageListener();
+      const oauthMode = mode === "link" ? "link" : "login";
+      const { codeVerifier, codeChallenge } = await createXPkcePair();
+      const state = createOAuthRandomState();
+      sessionStorage.setItem(X_OAUTH_STATE_KEY, state);
+      sessionStorage.setItem(X_OAUTH_VERIFIER_KEY, codeVerifier);
+      sessionStorage.setItem(X_OAUTH_MODE_KEY, oauthMode);
+      if (oauthMode === "link" && auth.currentUser?.uid) {
+        sessionStorage.setItem(X_OAUTH_LINK_UID_KEY, auth.currentUser.uid);
+      } else {
+        sessionStorage.removeItem(X_OAUTH_LINK_UID_KEY);
+      }
+      const authorizeUrl = "https://x.com/i/oauth2/authorize"
+        + "?response_type=code"
+        + `&client_id=${encodeURIComponent(X_OAUTH_CLIENT_ID)}`
+        + `&redirect_uri=${encodeURIComponent(X_OAUTH_REDIRECT_URI)}`
+        + `&scope=${encodeURIComponent("users.read tweet.read")}`
+        + `&state=${encodeURIComponent(state)}`
+        + `&code_challenge=${encodeURIComponent(codeChallenge)}`
+        + "&code_challenge_method=S256";
+      const popup = window.open(authorizeUrl, "x_oauth", "width=500,height=680");
+      if (!popup) {
+        clearXOauthSession();
+        throw new Error("popup-blocked");
+      }
+      try { popup.focus(); } catch (_) {}
     }
 // PWA/モバイル判定
 function isPwaOrMobile() {
@@ -302,25 +420,18 @@ function isPwaOrMobile() {
   const mobile = /iPhone|iPad|iPod|Android/i.test(navigator.userAgent);
   return standalone || mobile;
 }
-// リダイレクト結果の処理（Google / X 共通）
+// リダイレクト結果の処理（Google 等。X は OAuth 2.0 PKCE ポップアップへ移行済み）
 getRedirectResult(auth)
   .then(async (result) => {
     if (result && result.user) {
       console.log("Redirect login success:", result.user.uid);
       let pending = "";
       try { pending = sessionStorage.getItem("mybias_pending_auth_provider") || ""; sessionStorage.removeItem("mybias_pending_auth_provider"); } catch (_) {}
-      const providerKey = detectAuthProviderFromResult(result) || (pending.startsWith("twitter") ? "twitter" : "");
-      const isTwitter = providerKey === "twitter" || String(result.providerId || "").includes("twitter") || pending.startsWith("twitter");
-      if (providerKey && pending !== "twitter-link") rememberAuthProvider(providerKey);
-      if (isTwitter) {
-        await persistTwitterProfileFromAuthResult(result);
-        if (typeof window.refreshTwitterLinkStatus === "function") window.refreshTwitterLinkStatus();
-      }
+      const providerKey = detectAuthProviderFromResult(result) || "";
+      if (providerKey) rememberAuthProvider(providerKey);
       setTimeout(() => {
         if (typeof showToast !== "function") return;
-        if (pending === "twitter-link") showToast("Xアカウントを連携しました", "success");
-        else if (providerKey === "twitter") showToast("Xでログインしました", "success");
-        else showToast("ログインしました！", "success");
+        showToast("ログインしました！", "success");
       }, 600);
     }
   })
@@ -336,6 +447,7 @@ getRedirectResult(auth)
       }
     }
   });
+ensureXOauthMessageListener();
     const ADMIN_UIDS = ["Ay6VCS8HTgM3RqjDYZ0wKdHrSKz1", "GvVhAmT56GZjsWrl1YRaStB81im1"];
     function isAdmin() { return currentUser && ADMIN_UIDS.includes(currentUser.uid); }
     window.__isAutoGoAdmin = isAdmin;
@@ -7934,39 +8046,21 @@ window.triggerHeartPop = function(button) {
           !window.requireTermsAgreement({ resume: function() { window.__loginWithTwitterDirect(); } })) {
         return;
       }
-      const useRedirect = isPwaOrMobile() && /iPhone|iPad|iPod/i.test(String(navigator.userAgent || ""));
       try {
-        let result;
-        if (useRedirect) {
-          // iOS PWA / Safari はリダイレクトにフォールバック（Google と同様の環境差吸収）
-          sessionStorage.setItem("mybias_pending_auth_provider", "twitter");
-          await signInWithRedirect(auth, twitterProvider);
-          return;
-        }
-        result = await signInWithPopup(auth, twitterProvider);
-        rememberAuthProvider("twitter");
-        await persistTwitterProfileFromAuthResult(result);
-        if (typeof window.refreshTwitterLinkStatus === "function") window.refreshTwitterLinkStatus();
-        if (typeof showToast === "function") showToast("Xでログインしました", "success");
+        await beginXOauthPopup("login");
       } catch (error) {
-        const msg = twitterAuthErrorMessage(error, "login");
-        if (!msg) return;
-        if (String(error?.code || "") === "auth/popup-blocked" && typeof signInWithRedirect === "function") {
-          try {
-            sessionStorage.setItem("mybias_pending_auth_provider", "twitter");
-            await signInWithRedirect(auth, twitterProvider);
-            return;
-          } catch (redirectError) {
-            const redirectMsg = twitterAuthErrorMessage(redirectError, "login");
-            if (redirectMsg && typeof showToast === "function") showToast(redirectMsg, "error");
-            return;
-          }
-        }
-        if (typeof showToast === "function") showToast(msg, "error");
+        const msg = String(error?.message || "") === "popup-blocked"
+          ? "ポップアップがブロックされました。ブラウザで許可してから再度お試しください。"
+          : twitterAuthErrorMessage(error, "login");
+        if (msg && typeof showToast === "function") showToast(msg, "error");
         else window.openGoogleLoginHelp?.(error);
       }
     };
-    window.startTwitterAccountLink = async function() {
+    window.startTwitterAccountLink = async function(e) {
+      if (e && typeof e.preventDefault === "function") {
+        e.preventDefault();
+        e.stopPropagation();
+      }
       if (!auth.currentUser) {
         showToast("X連携にはログインが必要です", "info");
         return window.openAuthChoiceModal?.();
@@ -7975,40 +8069,27 @@ window.triggerHeartPop = function(button) {
         window.openGoogleLoginHelp(null);
         return;
       }
-      const alreadyLinked = (auth.currentUser.providerData || [])
-        .some((item) => String(item?.providerId || "") === "twitter.com");
+      const profile = userData?.profile && typeof userData.profile === "object" ? userData.profile : {};
+      const alreadyLinked = Boolean(
+        userData?.xId || userData?.xUsername || profile.xId || profile.xUsername || profile.twitter
+      );
       if (alreadyLinked) {
         showToast("このアカウントには既にXが連携されています", "info");
-        if (typeof window.refreshTwitterLinkStatus === "function") window.refreshTwitterLinkStatus();
+        paintXLinkStatusImmediate({
+          id: userData?.xId || profile.xId || "",
+          username: userData?.xUsername || profile.xUsername || profile.twitter || "",
+          name: userData?.xName || profile.xName || "",
+          profile_image_url: userData?.xAvatar || profile.xAvatar || ""
+        });
         return;
       }
-      const useRedirect = isPwaOrMobile() && /iPhone|iPad|iPod/i.test(String(navigator.userAgent || ""));
       try {
-        let result;
-        if (useRedirect) {
-          sessionStorage.setItem("mybias_pending_auth_provider", "twitter-link");
-          await linkWithRedirect(auth.currentUser, twitterProvider);
-          return;
-        }
-        result = await linkWithPopup(auth.currentUser, twitterProvider);
-        await persistTwitterProfileFromAuthResult(result);
-        if (typeof window.refreshTwitterLinkStatus === "function") window.refreshTwitterLinkStatus();
-        showToast("Xアカウントを連携しました", "success");
+        await beginXOauthPopup("link");
       } catch (error) {
-        const msg = twitterAuthErrorMessage(error, "link");
-        if (!msg) return;
-        if (String(error?.code || "") === "auth/popup-blocked") {
-          try {
-            sessionStorage.setItem("mybias_pending_auth_provider", "twitter-link");
-            await linkWithRedirect(auth.currentUser, twitterProvider);
-            return;
-          } catch (redirectError) {
-            const redirectMsg = twitterAuthErrorMessage(redirectError, "link");
-            if (redirectMsg) showToast(redirectMsg, "error");
-            return;
-          }
-        }
-        showToast(msg, "error");
+        const msg = String(error?.message || "") === "popup-blocked"
+          ? "ポップアップがブロックされました。ブラウザで許可してから再度お試しください。"
+          : twitterAuthErrorMessage(error, "link");
+        if (msg) showToast(msg, "error");
       }
     };
     window.loginWithTwitter = function() {
