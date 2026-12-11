@@ -4840,7 +4840,7 @@ html.kp-ptr-pulling body {
   <script src="./js/listing-persist.js?v=20261208-listing-back-3d-v1"></script>
   <script src="./js/ai-support.js?v=20261207-mypage-no-emoji"></script>
   <script src="./js/daily-gacha.js?v=20261210-gacha-modal-front-v1"></script>
-  <script type="module" src="./js/app-main.js?v=20261211-market-boot-v1"></script>
+  <script type="module" src="./js/app-main.js?v=20261211-line-oauth-callback-fix-v1"></script>
   <script type="module" src="./js/guest-login-screen.js?v=20261211-guest-auth-gate-v1"></script>
 
   <div id="xlogin-help-modal" class="hidden fixed inset-0 z-[10040] modal-backdrop items-end sm:items-center justify-center p-3" style="padding-top: max(12px, env(safe-area-inset-top)); padding-bottom: max(12px, env(safe-area-inset-bottom));" onclick="if(event.target===this) closeGoogleLoginHelp()">
@@ -9152,10 +9152,64 @@ window.ILLIT_CARD_ALBUMS = ILLIT_CARD_ALBUMS;
     const LINE_OAUTH_STATE_KEY = "mybias-line-oauth-state";
     const LINE_OAUTH_ACTION_KEY = "mybias-line-oauth-action";
     const LINE_LINK_UID_KEY = "mybias-line-link-uid";
+    const LINE_OAUTH_REDIRECT_KEY = "mybias-line-oauth-redirect";
+    const LINE_OAUTH_META_KEY = "mybias-line-oauth-meta";
     function createLineOAuthState() {
       const bytes = new Uint8Array(32);
       crypto.getRandomValues(bytes);
       return Array.from(bytes, (byte) => byte.toString(16).padStart(2, "0")).join("");
+    }
+    function writeStorageBoth(key, value) {
+      try { sessionStorage.setItem(key, value); } catch (_) {}
+      try { localStorage.setItem(key, value); } catch (_) {}
+    }
+    function readStorageBoth(key) {
+      try {
+        const fromSession = sessionStorage.getItem(key);
+        if (fromSession != null && fromSession !== "") return fromSession;
+      } catch (_) {}
+      try {
+        const fromLocal = localStorage.getItem(key);
+        if (fromLocal != null && fromLocal !== "") return fromLocal;
+      } catch (_) {}
+      return "";
+    }
+    function removeStorageBoth(key) {
+      try { sessionStorage.removeItem(key); } catch (_) {}
+      try { localStorage.removeItem(key); } catch (_) {}
+    }
+    function saveLineOAuthMeta({ state, action, linkUid, redirectUri }) {
+      const meta = {
+        state: String(state || ""),
+        action: action === "link" ? "link" : "login",
+        linkUid: String(linkUid || ""),
+        redirectUri: String(redirectUri || `${window.location.origin}/`),
+        savedAt: Date.now()
+      };
+      // 個別キー + JSON（iOS Safari/PWA で sessionStorage が消えても localStorage から復元）
+      writeStorageBoth(LINE_OAUTH_STATE_KEY, meta.state);
+      writeStorageBoth(LINE_OAUTH_ACTION_KEY, meta.action);
+      writeStorageBoth(LINE_OAUTH_REDIRECT_KEY, meta.redirectUri);
+      if (meta.action === "link" && meta.linkUid) writeStorageBoth(LINE_LINK_UID_KEY, meta.linkUid);
+      else removeStorageBoth(LINE_LINK_UID_KEY);
+      try { writeStorageBoth(LINE_OAUTH_META_KEY, JSON.stringify(meta)); } catch (_) {}
+      return meta;
+    }
+    function loadLineOAuthMeta() {
+      let meta = null;
+      try {
+        const raw = readStorageBoth(LINE_OAUTH_META_KEY);
+        if (raw) meta = JSON.parse(raw);
+      } catch (_) { meta = null; }
+      const state = String(meta?.state || readStorageBoth(LINE_OAUTH_STATE_KEY) || "");
+      const action = (meta?.action || readStorageBoth(LINE_OAUTH_ACTION_KEY)) === "link" ? "link" : "login";
+      const linkUid = String(meta?.linkUid || readStorageBoth(LINE_LINK_UID_KEY) || "");
+      const redirectUri = String(meta?.redirectUri || readStorageBoth(LINE_OAUTH_REDIRECT_KEY) || `${window.location.origin}/`);
+      return { state, action, linkUid, redirectUri };
+    }
+    function clearLineOAuthMeta() {
+      [LINE_OAUTH_STATE_KEY, LINE_OAUTH_ACTION_KEY, LINE_LINK_UID_KEY, LINE_OAUTH_REDIRECT_KEY, LINE_OAUTH_META_KEY]
+        .forEach(removeStorageBoth);
     }
     window.__loginWithLineDirect = function(action = "login") {
       const oauthAction = action === "link" ? "link" : "login";
@@ -9168,10 +9222,12 @@ window.ILLIT_CARD_ALBUMS = ILLIT_CARD_ALBUMS;
       try {
         const state = createLineOAuthState();
         const redirectUri = `${window.location.origin}/`;
-        sessionStorage.setItem(LINE_OAUTH_STATE_KEY, state);
-        sessionStorage.setItem(LINE_OAUTH_ACTION_KEY, oauthAction);
-        if (oauthAction === "link") sessionStorage.setItem(LINE_LINK_UID_KEY, auth.currentUser.uid);
-        else sessionStorage.removeItem(LINE_LINK_UID_KEY);
+        saveLineOAuthMeta({
+          state,
+          action: oauthAction,
+          linkUid: oauthAction === "link" ? auth.currentUser.uid : "",
+          redirectUri
+        });
         const authorizeUrl = "https://access.line.me/oauth2/v2.1/authorize"
           + "?response_type=code"
           + "&client_id=2013114856"
@@ -9181,7 +9237,9 @@ window.ILLIT_CARD_ALBUMS = ILLIT_CARD_ALBUMS;
         window.location.assign(authorizeUrl);
       } catch (error) {
         console.error("LINEログインを開始できませんでした:", error);
-        if (typeof showToast === "function") showToast("LINEログインを開始できませんでした", "error");
+        if (typeof showToast === "function") {
+          showToast(`LINEログインを開始できませんでした（${error?.message || error}）`, "error");
+        }
       }
     };
     window.loginWithLine = function(action = "login") {
@@ -9192,14 +9250,35 @@ window.ILLIT_CARD_ALBUMS = ILLIT_CARD_ALBUMS;
     window.startLineAccountLink = function() { window.loginWithLine("link"); };
 
     let lineCallbackHandled = false;
-    function waitForAuthUser() {
-      if (auth.currentUser) return Promise.resolve(auth.currentUser);
-      return new Promise((resolve) => {
-        const unsubscribe = onAuthStateChanged(auth, (user) => {
+    async function waitForAuthReady() {
+      try {
+        if (typeof auth.authStateReady === "function") {
+          await auth.authStateReady();
+          return;
+        }
+      } catch (error) {
+        console.warn("auth.authStateReady failed, falling back to onAuthStateChanged:", error);
+      }
+      await new Promise((resolve) => {
+        const unsubscribe = onAuthStateChanged(auth, () => {
           unsubscribe();
-          resolve(user);
+          resolve();
         });
       });
+    }
+    async function waitForAuthUser() {
+      await waitForAuthReady();
+      if (auth.currentUser) return auth.currentUser;
+      // 復元が遅い端末向けに短く再待機
+      await new Promise((resolve) => setTimeout(resolve, 300));
+      await waitForAuthReady();
+      return auth.currentUser || null;
+    }
+    function formatLineAuthError(error) {
+      const code = String(error?.code || error?.name || "").trim();
+      const message = String(error?.message || error || "").trim();
+      if (code && message) return `${code}: ${message}`;
+      return message || code || "unknown error";
     }
     async function handleLineLoginCallback() {
       if (lineCallbackHandled) return;
@@ -9209,29 +9288,40 @@ window.ILLIT_CARD_ALBUMS = ILLIT_CARD_ALBUMS;
       const providerError = params.get("error") || "";
       if (!code && !providerError) return;
       lineCallbackHandled = true;
-      const savedState = sessionStorage.getItem(LINE_OAUTH_STATE_KEY) || "";
-      const oauthAction = sessionStorage.getItem(LINE_OAUTH_ACTION_KEY) === "link" ? "link" : "login";
-      const expectedLinkUid = sessionStorage.getItem(LINE_LINK_UID_KEY) || "";
-      sessionStorage.removeItem(LINE_OAUTH_STATE_KEY);
-      sessionStorage.removeItem(LINE_OAUTH_ACTION_KEY);
-      sessionStorage.removeItem(LINE_LINK_UID_KEY);
+      // LINE アプリ→Safari/PWA 復帰で sessionStorage が空でも localStorage から復元
+      const oauthMeta = loadLineOAuthMeta();
+      const savedState = oauthMeta.state;
+      const oauthAction = oauthMeta.action;
+      const expectedLinkUid = oauthMeta.linkUid;
+      const redirectUri = oauthMeta.redirectUri || `${window.location.origin}/`;
+      clearLineOAuthMeta();
       const cleanUrl = new URL(window.location.href);
       ["code", "state", "error", "error_description"].forEach((key) => cleanUrl.searchParams.delete(key));
       history.replaceState(history.state, "", cleanUrl);
       if (providerError) {
-        if (typeof showToast === "function") showToast("LINEログインがキャンセルされました", "info");
+        const detail = params.get("error_description") || providerError;
+        console.error("LINE OAuth provider error:", providerError, detail);
+        if (typeof showToast === "function") showToast(`LINEログインがキャンセルされました（${detail}）`, "info");
         return;
       }
       if (!code || !returnedState || !savedState || returnedState !== savedState) {
-        if (typeof showToast === "function") showToast("LINEログインの確認に失敗しました。もう一度お試しください。", "error");
+        const detail = `stateMismatch saved=${savedState ? "yes" : "no"} returned=${returnedState ? "yes" : "no"} action=${oauthAction}`;
+        console.error("LINE OAuth state check failed:", detail, { savedState: !!savedState, returnedState: !!returnedState, oauthAction });
+        if (typeof showToast === "function") {
+          showToast(`LINEログインの確認に失敗しました（${detail}）。もう一度お試しください。`, "error");
+        }
         return;
       }
       try {
-        const redirectUri = `${window.location.origin}/`;
+        // Cloud Function 呼び出し前に必ず Auth 復元を待つ（連携時の currentUser=null 防止）
+        await waitForAuthReady();
         if (oauthAction === "link") {
           const user = await waitForAuthUser();
-          if (!user || !expectedLinkUid || user.uid !== expectedLinkUid) {
-            throw new Error("The signed-in account changed during LINE linking");
+          if (!user) {
+            throw new Error("auth/current-user-null: LINE連携前にログイン状態を復元できませんでした");
+          }
+          if (expectedLinkUid && user.uid !== expectedLinkUid) {
+            throw new Error(`auth/uid-mismatch: expected=${expectedLinkUid} actual=${user.uid}`);
           }
           await rewardCalls.linkLineAccount({ code, redirectUri });
           if (typeof showToast === "function") showToast("LINEアカウントを連携しました", "success");
@@ -9269,16 +9359,17 @@ window.ILLIT_CARD_ALBUMS = ILLIT_CARD_ALBUMS;
         }
         if (typeof showToast === "function") showToast("LINEでログインしました", "success");
       } catch (error) {
-        console.error("LINEログインに失敗しました:", error?.code || error);
+        const detail = formatLineAuthError(error);
+        console.error("LINEログインに失敗しました:", detail, error);
         const code = String(error?.code || "");
         const message = oauthAction === "link" && code.includes("already-exists")
           ? "このLINEアカウントは既に使用されています"
           : oauthAction === "link" && code.includes("failed-precondition")
             ? "このアカウントには別のLINEアカウントが既に連携されています"
             : oauthAction === "link"
-              ? "LINE連携に失敗しました。時間をおいて再度お試しください。"
-              : "LINEログインに失敗しました。時間をおいて再度お試しください。";
-        if (typeof showToast === "function") showToast(message, "error");
+              ? "LINE連携に失敗しました"
+              : "LINEログインに失敗しました";
+        if (typeof showToast === "function") showToast(`${message}（${detail}）`, "error");
       }
     }
    
@@ -9418,7 +9509,9 @@ window.ILLIT_CARD_ALBUMS = ILLIT_CARD_ALBUMS;
         updateUserAvatar();
       }
     });
-    handleLineLoginCallback();
+    handleLineLoginCallback().catch((error) => {
+      console.error("LINE callback bootstrap failed:", error?.code || error?.message || error);
+    });
 
     window.syncSellPaymentFields = function() {
       const method = document.getElementById("sell-payment-method")?.value || "azukari";
