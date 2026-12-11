@@ -5735,3 +5735,26 @@ body.home-tab #market-drafts-fab {
 #mypage-section .mypage-menu-card > span:last-child {
   color: #9ca3af !important;
 }
+
+/* === Auth Screen Contrast & Spacing Fix === */
+.auth-screen h1,
+.auth-screen .brand-title,
+.auth-screen .logo-title,
+#auth-view h1,
+#login-view h1,
+.welcome-logo-text,
+[class*="auth"] [class*="brand"],
+[class*="auth"] [class*="logo"] + div,
+[class*="auth"] [class*="logo"] + h1,
+[class*="auth"] [class*="logo"] + p {
+  color: #f8fafc !important;
+}
+
+.line-auth-pill {
+  margin-top: 10px !important;
+}
+
+.line-auth-pill svg {
+  width: 22px !important;
+  height: 22px !important;
+}
