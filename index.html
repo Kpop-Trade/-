@@ -60,7 +60,7 @@
   <script src="https://cdnjs.cloudflare.com/ajax/libs/jszip/3.10.1/jszip.min.js?v=20261121"></script>
 
   <script src="./js/tailwind-config.js?v=20261206-brand-palette"></script>
-  <link rel="stylesheet" href="./styles.css?v=20261211-noemail">
+  <link rel="stylesheet" href="./styles.css?v=20261211-mypage-layout-fix1">
   <link rel="stylesheet" href="./liquid-glass.css?v=20261206-brand-palette">
   <link rel="stylesheet" href="./mycards-binder.css?v=20261208-owned-card-camera-v1">
   <link rel="stylesheet" href="./card-3d-view.css?v=20261208-card-3d-immersive-v1">
@@ -2595,7 +2595,7 @@ html.kp-ptr-pulling body {
         <div id="i18n-switcher-mypage" class="i18n-switcher i18n-switcher--mypage" role="group" aria-label="Language"></div>
       </div>
       <div id="mypage-account-area">
-      <div id="auth-signin-card" class="rounded-3xl bg-[#111113] border border-white/10 p-6 mb-4 text-white shadow-2xl">
+      <div id="auth-signin-card" class="hidden rounded-3xl bg-[#111113] border border-white/10 p-6 mb-4 text-white shadow-2xl">
                             <div class="relative flex items-center justify-center mb-6">
                                 <button type="button" onclick="if(typeof switchTab==='function') switchTab('market');" class="absolute left-0 w-9 h-9 flex items-center justify-center rounded-full text-white/80 hover:bg-white/10 transition" aria-label="戻る">
                                     <svg class="w-5 h-5" fill="none" stroke="currentColor" stroke-width="2.2" viewBox="0 0 24 24"><path stroke-linecap="round" stroke-linejoin="round" d="M15 19l-7-7 7-7"/></svg>
@@ -2645,9 +2645,9 @@ html.kp-ptr-pulling body {
         <button id="points-row" type="button" onclick="openPointsModal()" class="w-full flex items-center justify-between gap-3 bg-white border-b border-[#eeeeee] px-4 py-[15px] text-left">
           <span class="flex min-w-0 items-center">
             <span class="flex h-[26px] w-[26px] shrink-0 items-center justify-center rounded-full bg-[#ffb800] text-sm font-black text-white">P</span>
-            <span class="ml-[10px] text-[15px] font-bold text-[#222]" data-i18n="mypage.points">ポイント</span>
+            <span class="ml-[10px] text-[15px] font-bold text-[#f8fafc]" data-i18n="mypage.points">ポイント</span>
           </span>
-          <span class="flex shrink-0 items-center gap-2 text-[#222]"><span class="text-[13px] font-bold">P</span><span id="points-balance" class="text-base font-bold">0</span><svg width="8" height="14" viewBox="0 0 8 14" fill="none" aria-hidden="true"><path d="m1 1 5 6-5 6" stroke="#333" stroke-width="1.4" stroke-linecap="round" stroke-linejoin="round"/></svg></span>
+          <span class="flex shrink-0 items-center gap-2 text-[#f8fafc]"><span class="text-[13px] font-bold">P</span><span id="points-balance" class="text-base font-bold">0</span><svg width="8" height="14" viewBox="0 0 8 14" fill="none" aria-hidden="true"><path d="m1 1 5 6-5 6" stroke="#f8fafc" stroke-width="1.4" stroke-linecap="round" stroke-linejoin="round"/></svg></span>
         </button>
         <button type="button" onclick="window.DailyGacha && window.DailyGacha.open()" class="w-full flex items-center justify-between gap-3 rounded-xl border border-pink-100 bg-gradient-to-r from-pink-50 via-white to-violet-50 px-4 py-3 text-left shadow-sm">
           <span class="min-w-0"><span class="block text-sm font-black text-[#74466f]">✨ 本日のトレカパック</span><span class="block text-[10px] text-gray-500">チェックイン結果を開く・見返す</span></span><span class="shrink-0 text-lg">›</span>
