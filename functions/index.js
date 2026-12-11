@@ -3076,6 +3076,39 @@ exports.authWithLine = onCall({
   }
 });
 
+const PUBLIC_PROFILE_PLACEHOLDERS = new Set(["匿名ファン", "ゲスト", "ユーザー", "名無し", "名無しユーザー"]);
+
+function publicProfileLabel(value, max = 80) {
+  if (typeof value !== "string") return "";
+  const text = value.trim().slice(0, max);
+  return text && !PUBLIC_PROFILE_PLACEHOLDERS.has(text) ? text : "";
+}
+
+function publicProfileDisplayName(user, profile) {
+  const fields = ["nickname", "nickName", "username", "userName", "displayName", "display_name", "fullName"];
+  const sources = [profile || {}, user || {}];
+  for (const field of fields) {
+    for (const source of sources) {
+      const label = publicProfileLabel(source[field]);
+      if (label) return label;
+    }
+  }
+  return "";
+}
+
+function storedSocialCount(user, profile, key) {
+  const arrayKey = key === "followerCount" ? "followers" : "following";
+  let best = 0;
+  [user?.[key], profile?.[key]].forEach((value) => {
+    const count = Number(value);
+    if (Number.isFinite(count) && count > best) best = count;
+  });
+  [user?.[arrayKey], profile?.[arrayKey]].forEach((value) => {
+    if (Array.isArray(value) && value.length > best) best = value.length;
+  });
+  return best;
+}
+
 exports.getPublicProfileStats = onCall(async (request) => {
   const uid = typeof request.data?.uid === "string" ? request.data.uid.trim() : "";
   if (!uid || uid.length > 128 || /[\/\s]/.test(uid)) {
@@ -3109,7 +3142,14 @@ exports.getPublicProfileStats = onCall(async (request) => {
   const profile = userSnapshot.exists && userSnapshot.get("profile") && typeof userSnapshot.get("profile") === "object"
     ? userSnapshot.get("profile")
     : {};
-  const displayName = typeof profile.nickname === "string" ? profile.nickname.trim().slice(0, 80) : "";
+  const user = userSnapshot.exists ? (userSnapshot.data() || {}) : {};
+  let displayName = publicProfileDisplayName(user, profile);
+  if (!displayName) {
+    try {
+      const authUser = await admin.auth().getUser(uid);
+      displayName = publicProfileLabel(authUser.displayName);
+    } catch (_) {}
+  }
   const avatarUrl = profile.photoUpdatedAt && typeof profile.photo === "string" &&
     (/^https:\/\/\S+$/i.test(profile.photo) || /^data:image\/(?:jpeg|png|webp|gif);base64,[A-Za-z0-9+/=]+$/i.test(profile.photo))
     ? profile.photo
@@ -3150,8 +3190,8 @@ exports.getPublicProfileStats = onCall(async (request) => {
     instagram,
     oshiGroup,
     oshiMember,
-    followerCount: followers.data().count,
-    followingCount: following.data().count,
+    followerCount: Math.max(Number(followers.data().count) || 0, storedSocialCount(user, profile, "followerCount")),
+    followingCount: Math.max(Number(following.data().count) || 0, storedSocialCount(user, profile, "followingCount")),
     listingCount: listings.data().count,
     isFollowing: !!followSnapshot?.exists,
     collectionPublic,

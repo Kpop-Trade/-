@@ -60,7 +60,7 @@
   <script src="https://cdnjs.cloudflare.com/ajax/libs/jszip/3.10.1/jszip.min.js?v=20261121"></script>
 
   <script src="./js/tailwind-config.js?v=20261206-brand-palette"></script>
-  <link rel="stylesheet" href="./styles.css?v=20261211-binder-card-auth-gate-v1">
+  <link rel="stylesheet" href="./styles.css?v=20261211-profile-skeleton-v1">
   <link rel="stylesheet" href="./liquid-glass.css?v=20261206-brand-palette">
   <link rel="stylesheet" href="./mycards-binder.css?v=20261208-owned-card-camera-v1">
   <link rel="stylesheet" href="./card-3d-view.css?v=20261208-card-3d-immersive-v1">
@@ -4287,7 +4287,17 @@ html.kp-ptr-pulling body {
       </div>
     </header>
     <main id="user-profile-body" class="min-h-0 flex-1 overflow-y-auto bg-white" style="padding-bottom:calc(20px + env(safe-area-inset-bottom))">
-      <p class="py-8 text-center text-sm text-gray-500">読み込み中...</p>
+      <div class="public-profile-shell public-profile-skeleton" aria-busy="true" aria-label="プロフィールを読み込み中">
+        <section class="public-profile-hero">
+          <div class="public-profile-hero-top">
+            <span class="public-profile-skeleton-avatar"></span>
+            <div class="public-profile-skeleton-stats"><span class="public-profile-skeleton-bar is-stat"></span><span class="public-profile-skeleton-bar is-stat"></span><span class="public-profile-skeleton-bar is-stat"></span></div>
+          </div>
+          <span class="public-profile-skeleton-bar is-name"></span><span class="public-profile-skeleton-bar is-handle"></span><span class="public-profile-skeleton-bar is-line"></span><span class="public-profile-skeleton-bar is-line is-short"></span><span class="public-profile-skeleton-bar is-level"></span>
+        </section>
+        <div class="public-profile-skeleton-tabs" aria-hidden="true"><span class="public-profile-skeleton-bar is-tab"></span><span class="public-profile-skeleton-bar is-tab"></span></div>
+        <section class="public-profile-gallery"><span class="public-profile-skeleton-bar is-title"></span><div class="public-profile-skeleton-cards"><span class="public-profile-skeleton-card"></span><span class="public-profile-skeleton-card"></span><span class="public-profile-skeleton-card"></span></div></section>
+      </div>
     </main>
 
     <div id="all-reviews-modal" class="fixed inset-0 hidden flex items-end justify-center bg-black/50 p-0 sm:items-center sm:p-4" style="position:fixed;inset:0;z-index:99990" onclick="if(event.target===this)window.closeAllReviews()">
@@ -4862,7 +4872,7 @@ html.kp-ptr-pulling body {
   <script src="./js/listing-persist.js?v=20261208-listing-back-3d-v1"></script>
   <script src="./js/ai-support.js?v=20261207-mypage-no-emoji"></script>
   <script src="./js/daily-gacha.js?v=20261210-gacha-modal-front-v1"></script>
-  <script type="module" src="./js/app-main.js?v=20261211-profile-open"></script>
+  <script type="module" src="./js/app-main.js?v=20261211-profile-skeleton-hold-v2"></script>
   <script type="module" src="./js/guest-login-screen.js?v=20261211-guest-auth-gate-v1"></script>
 
   <div id="xlogin-help-modal" class="hidden fixed inset-0 z-[10040] modal-backdrop items-end sm:items-center justify-center p-3" style="padding-top: max(12px, env(safe-area-inset-top)); padding-bottom: max(12px, env(safe-area-inset-bottom));" onclick="if(event.target===this) closeGoogleLoginHelp()">
@@ -6950,12 +6960,13 @@ window.ILLIT_CARD_ALBUMS = ILLIT_CARD_ALBUMS;
         .find((name) => typeof name === "string" && name.trim())?.trim() || "匿名ファン";
     }
     async function initializeMissingUserProfile(user, ref) {
-      const nickname = getInitialUserProfileName(user);
+      const candidate = getInitialUserProfileName(user);
+      const nickname = candidate && candidate !== "匿名ファン" ? candidate : "";
       await runTransaction(db, async (transaction) => {
         const snap = await transaction.get(ref);
         if (snap.exists()) return;
         transaction.set(ref, {
-          profile: { nickname },
+          ...(nickname ? { profile: { nickname }, displayName: nickname } : {}),
           deviceId: getOrCreateDeviceId(),
           updatedAt: serverTimestamp()
         }, { merge: true });
@@ -7033,6 +7044,7 @@ window.ILLIT_CARD_ALBUMS = ILLIT_CARD_ALBUMS;
           updateUserAvatar();
           fillMyPageHeader();
           refreshProfilePhotoPreview();
+          window.refreshOpenProfileIdentity?.();
           maybeShowProfileOnboarding();
         }
         if (snap.exists()) syncTermsRecord(d);
@@ -8061,8 +8073,13 @@ window.ILLIT_CARD_ALBUMS = ILLIT_CARD_ALBUMS;
           ? (window.normalizeKpopGroup?.(rawOshiGroup) || rawOshiGroup).slice(0, 40)
           : "";
         const oshiMember = oshiGroup ? String(oshiMemberEl?.value || "").trim().slice(0, 40) : "";
+        const typedNickname = document.getElementById("profile-nickname").value.trim();
+        const previousNickname = String(prev.nickname || "").trim();
+        const nickname = (typedNickname && typedNickname !== "匿名ファン")
+          ? typedNickname
+          : (previousNickname && previousNickname !== "匿名ファン" ? previousNickname : "");
         p = {
-          nickname: document.getElementById("profile-nickname").value.trim(),
+          ...(nickname ? { nickname } : {}),
           bio: document.getElementById("profile-bio").value.trim().slice(0, 500),
           xId: snsX ? snsX.value.trim().replace(/^@/, "") : (prev.xId || ""),
           instagram: snsIg ? snsIg.value.trim().replace(/^@/, "") : (prev.instagram || ""),
@@ -8143,9 +8160,8 @@ window.ILLIT_CARD_ALBUMS = ILLIT_CARD_ALBUMS;
     }
     function getFirestoreProfilePhoto(data) {
       const profile = data?.profile && typeof data.profile === "object" ? data.profile : {};
-      if (profile.photoUpdatedAt) {
-        return isProfilePhotoSource(profile.photo) ? profile.photo : "";
-      }
+      if (profile.photoUpdatedAt && isProfilePhotoSource(profile.photo)) return profile.photo;
+      if (profile.photoUpdatedAt && profile.photo === "") return "";
       const aliases = ["avatar", "avatarUrl", "avatarURL", "icon", "iconUrl", "iconURL", "image", "imageUrl", "imageURL", "profilePhoto", "profileImage", "photoUrl", "photoURL"];
       const explicitCandidates = [profile, data || {}]
         .flatMap(source => aliases.map(field => source[field]))
@@ -8156,14 +8172,25 @@ window.ILLIT_CARD_ALBUMS = ILLIT_CARD_ALBUMS;
         photoCandidates.find(photo => photo !== authPhoto) ||
         explicitCandidates[0] || photoCandidates[0] || null;
     }
-    function getFirestoreProfileName(data) {
+    const PLACEHOLDER_PROFILE_NAMES = new Set(["匿名ファン", "ゲスト", "ユーザー", "名無し", "名無しユーザー"]);
+    function isUsableProfileName(value) {
+      const name = String(value || "").trim();
+      return !!name && !PLACEHOLDER_PROFILE_NAMES.has(name);
+    }
+    function readProfileName(data, fields) {
       const profile = data?.profile && typeof data.profile === "object" ? data.profile : {};
-      const fields = ["nickname", "nickName", "username", "userName", "user_name", "displayName", "display_name", "name", "fullName"];
-      const candidates = [profile, data || {}]
-        .flatMap(source => fields.map(field => source[field]))
-        .filter(value => typeof value === "string" && value.trim())
-        .map(value => value.trim());
-      return candidates[0] || "";
+      const sources = [profile, data || {}];
+      for (const field of fields) {
+        for (const source of sources) {
+          const value = source?.[field];
+          if (isUsableProfileName(value)) return String(value).trim();
+        }
+      }
+      return "";
+    }
+    function getFirestoreProfileName(data) {
+      const primary = ["nickname", "nickName", "username", "userName", "user_name", "displayName", "display_name", "fullName"];
+      return readProfileName(data, primary) || readProfileName(data, ["name"]);
     }
     function getMyProfile() {
       return currentUser && profileDataUid === currentUser.uid &&
@@ -8175,15 +8202,20 @@ window.ILLIT_CARD_ALBUMS = ILLIT_CARD_ALBUMS;
       const data = sameUserData ? (userData.firestoreDocument || { profile: userData.profile }) : {};
       const storedPhoto = getFirestoreProfilePhoto(data);
       if (storedPhoto !== null) return storedPhoto;
-      return profileDataServerConfirmedUid === currentUser.uid && isProfilePhotoSource(currentUser.photoURL)
-        ? currentUser.photoURL
-        : "";
+      return profileDataServerConfirmedUid === currentUser.uid ? authProfilePhoto() : "";
+    }
+    function authProfilePhoto() {
+      const providers = Array.isArray(currentUser?.providerData) ? currentUser.providerData : [];
+      return [currentUser?.photoURL, ...providers.map((provider) => provider?.photoURL)].find(isProfilePhotoSource) || "";
     }
     window.getAppProfilePhoto = function() {
-      if (!currentUser || profileDataUid !== currentUser.uid) return "";
+      if (!currentUser) return "";
+      if (profileDataUid !== currentUser.uid) return authProfilePhoto();
       const data = userData.firestoreDocument || { profile: userData.profile };
       const photo = getFirestoreProfilePhoto(data);
-      return typeof photo === "string" && isProfilePhotoSource(photo) ? photo : "";
+      if (typeof photo === "string" && isProfilePhotoSource(photo)) return photo;
+      if (photo === "") return "";
+      return authProfilePhoto();
     };
     function refreshProfilePhotoPreview() {
       const preview = document.getElementById("profile-photo-preview");
@@ -8201,14 +8233,32 @@ window.ILLIT_CARD_ALBUMS = ILLIT_CARD_ALBUMS;
     }
     function getMyDisplayName() {
       if (!currentUser) return "匿名ファン";
-      const data = profileDataUid === currentUser.uid
-        ? (userData.firestoreDocument || { profile: userData.profile })
-        : {};
-      const storedName = getFirestoreProfileName(data);
-      if (storedName) return storedName;
-      return profileDataServerConfirmedUid === currentUser.uid
-        ? (String(currentUser.displayName || "").trim() || "匿名ファン")
-        : "匿名ファン";
+      const primary = ["nickname", "nickName", "username", "userName", "user_name", "displayName", "display_name", "fullName"];
+      const sources = profileDataUid === currentUser.uid
+        ? [userData.firestoreDocument || {}, { profile: userData.profile || {} }, userData]
+        : [];
+      for (const data of sources) {
+        const storedName = readProfileName(data, primary);
+        if (storedName) return storedName;
+      }
+      const providerNames = Array.isArray(currentUser.providerData)
+        ? currentUser.providerData.map((provider) => provider?.displayName)
+        : [];
+      const authName = [currentUser.displayName, ...providerNames].find(isUsableProfileName);
+      if (authName) return String(authName).trim();
+      if (profileDataUid === currentUser.uid) {
+        const handle = [userData.xUsername, userData.profile?.xId, userData.profile?.xUsername, userData.firestoreDocument?.xUsername]
+          .find(isUsableProfileName);
+        if (handle) return String(handle).trim().replace(/^@+/, "");
+      }
+      const posts = Array.isArray(allPosts) ? allPosts : [];
+      const postName = posts.find((post) => post?.userId === currentUser.uid && isUsableProfileName(post.userName))?.userName;
+      if (postName) return String(postName).trim();
+      for (const data of sources) {
+        const shippingName = readProfileName(data, ["name"]);
+        if (shippingName) return shippingName;
+      }
+      return "匿名ファン";
     }
     window.getMyDisplayName = getMyDisplayName;
 
@@ -8230,7 +8280,7 @@ window.ILLIT_CARD_ALBUMS = ILLIT_CARD_ALBUMS;
     }
     function getOnboardingDisplayNameCandidate() {
       const d = userData.firestoreDocument || {};
-      return String(userData.profile?.nickname || getStoredProfileName(d) || "").trim();
+      return String(userData.profile?.nickname || getFirestoreProfileName(d) || "").trim();
     }
     function needsProfileOnboarding() {
       if (!currentUser) return false;
@@ -11924,7 +11974,7 @@ window.ILLIT_CARD_ALBUMS = ILLIT_CARD_ALBUMS;
       const otherId = currentUser.uid === t.ownerId ? t.applicantId : t.ownerId;
       const otherName = currentUser.uid === t.ownerId ? t.applicantName : t.ownerName;
       if (!otherId) return;
-      openUserProfile(otherId, otherName || "相手", "");
+      window.openUserProfile(otherId, otherName || "相手", "");
     };
     const profileReviewsByUid = window.__profileReviewsByUid || (window.__profileReviewsByUid = new Map());
     function profileRatingKind(review) {
@@ -12202,7 +12252,16 @@ window.ILLIT_CARD_ALBUMS = ILLIT_CARD_ALBUMS;
       window._profileViewingOtherFromTab = !!window._profileTabMode && !!currentUser && userId !== currentUser.uid;
       const settingsButton = document.getElementById("profile-settings-button");
       if (settingsButton) settingsButton.hidden = !(userId === currentUser?.uid || (window._profileTabMode && !currentUser?.uid));
+      body.scrollTop = 0;
+      body.innerHTML = window.publicProfileSkeletonMarkup?.() || `<div class="public-profile-shell public-profile-skeleton" aria-busy="true" aria-label="プロフィールを読み込み中"></div>`;
       window.revealUserProfileModal?.(modal);
+      if (modal.classList.contains("hidden")) {
+        modal.classList.remove("hidden");
+        modal.classList.add("profile-visible");
+      }
+      const skeletonHold = new Promise((resolve) => {
+        requestAnimationFrame(() => setTimeout(resolve, 380));
+      });
       if (!window._profileSwipeCloseBound && !window.KPPageTransitions?.handles(modal)) {
         window._profileSwipeCloseBound = true;
         let swipeStart = null;
@@ -12220,14 +12279,13 @@ window.ILLIT_CARD_ALBUMS = ILLIT_CARD_ALBUMS;
       }
       const title = document.getElementById("user-profile-title");
       if (title) title.textContent = "Profile";
-      body.scrollTop = 0;
-      body.innerHTML = `<p class="text-center text-gray-500 py-8">読み込み中...</p>`;
-
-      const [reviewsResult, countResult] = await Promise.allSettled([
+      const loading = Promise.allSettled([
         fetchProfileReviews(userId),
         fetchProfileCompletedCount(userId)
       ]);
+      await skeletonHold;
       if (requestId !== window._userProfileRequestId) return;
+      const [reviewsResult, countResult] = await loading;
       const reviews = reviewsResult.status === "fulfilled" ? reviewsResult.value : [];
       if (reviewsResult.status === "rejected") console.error("User profile reviews failed to load:", reviewsResult.reason);
       if (countResult.status === "rejected") console.error("User profile completed trade count failed to load:", countResult.reason);
@@ -12261,10 +12319,14 @@ window.ILLIT_CARD_ALBUMS = ILLIT_CARD_ALBUMS;
       const listings = (allPosts || []).filter(p => p.userId === userId);
 
       const isSelf = userId === currentUser?.uid;
+      const selfName = isSelf ? getMyDisplayName() : "";
+      const serverName = String(profileStats.displayName || "").trim();
       const profileName = isSelf
-        ? getMyDisplayName()
+        ? (selfName && selfName !== "匿名ファン" ? selfName : (serverName && serverName !== "匿名ファン" ? serverName : selfName))
         : (displayName && displayName !== "ユーザー" ? displayName : profileStats.displayName || "ユーザー");
-      let photo = isSelf ? (window.getAppProfilePhoto?.() || profileStats.avatarUrl || "") : (profileStats.avatarUrl || photoUrl || "");
+      let photo = isSelf
+        ? (window.getAppProfilePhoto?.() || getMyProfilePhoto() || profileStats.avatarUrl || currentUser?.photoURL || photoUrl || "")
+        : (profileStats.avatarUrl || photoUrl || "");
       if (!isSelf && (!photo || !isProfilePhotoSource(photo)) && listings.length) {
         const hit = listings.find(p => p.userPhoto && isProfilePhotoSource(p.userPhoto));
         if (hit) photo = hit.userPhoto;
