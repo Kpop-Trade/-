@@ -141,34 +141,75 @@ function ensureStyle() {
       height: 1px;
       background: #e3e3e3;
     }
-    #guest-login-screen .gl-google {
+    #guest-login-screen .gl-google,
+    #guest-login-screen .gl-twitter,
+    #guest-login-screen #welcome-line-login-btn {
       appearance: none;
       -webkit-appearance: none;
       position: relative;
       width: 100%;
       box-sizing: border-box;
       margin: 0;
-      min-height: 48px;
-      border-radius: 8px;
-      border: 1px solid #ccc;
-      background: #ffffff;
-      color: #222222;
+      min-height: 50px;
+      height: 50px;
+      border-radius: 9999px;
       font-size: 15px;
-      font-weight: 500;
+      font-weight: 700;
       line-height: 1.2;
       padding: 12px 44px;
       cursor: pointer;
       display: flex;
       align-items: center;
       justify-content: center;
+      gap: 10px;
+      overflow: visible;
+    }
+    #guest-login-screen .gl-google {
+      border: 1px solid #ccc;
+      background: #ffffff;
+      color: #222222;
     }
     #guest-login-screen .gl-google:active { background: #fafafa; }
-    #guest-login-screen .gl-google svg {
+    #guest-login-screen .gl-twitter {
+      margin-top: 10px;
+      border: 1px solid rgba(255,255,255,0.55);
+      background: #000000;
+      color: #ffffff;
+    }
+    #guest-login-screen .gl-twitter:active { filter: brightness(1.08); }
+    #guest-login-screen #welcome-line-login-btn {
+      margin-top: 10px;
+    }
+    #guest-login-screen .gl-google svg,
+    #guest-login-screen .gl-twitter svg {
       position: absolute;
       left: 14px;
       width: 20px;
       height: 20px;
       display: block;
+    }
+    #guest-login-screen .auth-last-login-badge {
+      position: absolute;
+      top: -8px;
+      right: -4px;
+      z-index: 2;
+      padding: 3px 8px;
+      border-radius: 9999px;
+      background: #ff2d55;
+      color: #fff;
+      font-size: 10px;
+      font-weight: 800;
+      line-height: 1.2;
+      pointer-events: none;
+      white-space: nowrap;
+    }
+    #guest-login-screen .auth-last-login-hint {
+      margin: 0 0 10px;
+      text-align: center;
+      color: #6b7280;
+      font-size: 11px;
+      font-weight: 700;
+      line-height: 1.45;
     }
     #guest-login-screen .gl-skip {
       appearance: none;
@@ -187,8 +228,10 @@ function ensureStyle() {
     }
     body.guest-login-auth-flow #terms-modal,
     body.guest-login-auth-flow #pwa-modal,
-    body.guest-login-auth-flow #xlogin-help-modal {
-      z-index: 1000002 !important;
+    body.guest-login-auth-flow #xlogin-help-modal,
+    body.guest-login-auth-flow #auth-provider-mismatch-modal,
+    body.guest-login-auth-flow #signup-method-modal {
+      z-index: 1000010 !important;
     }
     html.guest-login-open #kpop-group-onboarding {
       display: none !important;
@@ -205,12 +248,19 @@ const GOOGLE_ICON = `
     <path fill="#1976D2" d="M43.611 20.083H42V20H24v8h11.303a12.04 12.04 0 0 1-4.087 5.571l.003-.002 6.19 5.238C36.971 39.205 44 34 44 24c0-1.341-.138-2.65-.389-3.917z"/>
   </svg>`;
 
+const X_ICON = `
+  <svg viewBox="0 0 24 24" aria-hidden="true">
+    <path fill="#ffffff" d="M18.244 2H21.5l-7.5 8.57L22.5 22h-6.563l-5.14-6.71L5.25 22H2l8.02-9.16L1.5 2h6.75l4.64 6.15L18.244 2Zm-1.15 18h1.82L7.02 3.94H5.08L17.094 20Z"/>
+  </svg>`;
+
 function ensureScreen() {
   ensureStyle();
   const existingScreen = document.getElementById("guest-login-screen");
   if (existingScreen) {
     bindRegisterButton(existingScreen);
+    bindProviderButtons(existingScreen);
     ensureAuthLanguageSwitchers(existingScreen);
+    window.refreshAuthProviderBadges?.();
     return;
   }
   const root = document.createElement("div");
@@ -229,13 +279,18 @@ function ensureScreen() {
       <p class="gl-lead" data-i18n="auth.guestLead">アカウントをお持ちでない方はこちら</p>
       <button type="button" class="gl-register" id="guest-login-register" data-i18n="auth.registerMember">新規会員登録</button>
       <div class="gl-divider" data-i18n="auth.existingAccount">アカウントをお持ちの方</div>
-      <button type="button" class="gl-google" id="guest-login-google">
+      <p id="guest-auth-last-hint" class="auth-last-login-hint" hidden></p>
+      <button type="button" class="gl-google auth-provider-btn" id="guest-login-google" data-auth-provider="google">
         ${GOOGLE_ICON}
         <span data-i18n="auth.googleLogin">Googleでログイン</span>
       </button>
-      <button id="welcome-line-login-btn" type="button" onclick="window.loginWithLine && window.loginWithLine('login')" class="w-full py-3.5 px-5 rounded-xl bg-white hover:bg-gray-100 active:scale-[0.99] text-[#111113] font-bold text-sm flex items-center justify-center gap-3 shadow-md transition">
-        <svg class="w-5 h-5 shrink-0" viewBox="0 0 24 24"><path fill="#06C755" d="M19.365 9.863c.349 0 .63.285.63.631 0 .345-.281.63-.63.63H17.61v1.125h1.755c.349 0 .63.283.63.63 0 .344-.281.629-.63.629h-2.386c-.345 0-.627-.285-.627-.629V8.108c0-.345.282-.63.63-.63h2.386c.346 0 .627.285.627.63 0 .349-.281.63-.63.63H17.61v1.125h1.755zm-3.855 3.016c0 .27-.174.51-.432.596-.064.021-.133.031-.199.031-.211 0-.391-.09-.51-.25l-2.443-3.317v2.94c0 .344-.279.629-.631.629-.346 0-.626-.285-.626-.629V8.108c0-.27.173-.51.43-.595.06-.023.136-.033.194-.033.195 0 .375.104.495.254l2.462 3.33V8.108c0-.345.282-.63.63-.63.345 0 .63.285.63.63v4.771zm-5.741 0c0 .344-.282.629-.631.629-.345 0-.627-.285-.627-.629V8.108c0-.345.282-.63.63-.63.346 0 .628.285.628.63v4.771zm-2.466.629H4.917c-.345 0-.63-.285-.63-.629V8.108c0-.345.285-.63.63-.63.348 0 .63.285.63.63v4.141h1.756c.348 0 .629.283.629.63 0 .344-.282.629-.629.629M24 10.314C24 4.943 18.615.572 12 .572S0 4.943 0 10.314c0 4.811 4.27 8.842 10.035 9.608.391.082.923.258 1.058.59.12.301.079.766.038 1.08l-.164 1.02c-.045.301-.24 1.186 1.049.645 1.291-.539 6.916-4.078 9.436-6.975C23.176 14.393 24 12.458 24 10.314"/></svg>
-        <span>LINE でサインイン</span>
+      <button id="welcome-line-login-btn" type="button" class="line-auth-pill auth-provider-btn" data-auth-provider="line">
+        <svg class="w-5 h-5 shrink-0" viewBox="0 0 24 24" aria-hidden="true"><path fill="#06C755" d="M19.365 9.863c.349 0 .63.285.63.631 0 .345-.281.63-.63.63H17.61v1.125h1.755c.349 0 .63.283.63.63 0 .344-.281.629-.63.629h-2.386c-.345 0-.627-.285-.627-.629V8.108c0-.345.282-.63.63-.63h2.386c.346 0 .627.285.627.63 0 .349-.281.63-.63.63H17.61v1.125h1.755zm-3.855 3.016c0 .27-.174.51-.432.596-.064.021-.133.031-.199.031-.211 0-.391-.09-.51-.25l-2.443-3.317v2.94c0 .344-.279.629-.631.629-.346 0-.626-.285-.626-.629V8.108c0-.27.173-.51.43-.595.06-.023.136-.033.194-.033.195 0 .375.104.495.254l2.462 3.33V8.108c0-.345.282-.63.63-.63.345 0 .63.285.63.63v4.771zm-5.741 0c0 .344-.282.629-.631.629-.345 0-.627-.285-.627-.629V8.108c0-.345.282-.63.63-.63.346 0 .628.285.628.63v4.771zm-2.466.629H4.917c-.345 0-.63-.285-.63-.629V8.108c0-.345.285-.63.63-.63.348 0 .63.285.63.63v4.141h1.756c.348 0 .629.283.629.63 0 .344-.282.629-.629.629M24 10.314C24 4.943 18.615.572 12 .572S0 4.943 0 10.314c0 4.811 4.27 8.842 10.035 9.608.391.082.923.258 1.058.59.12.301.079.766.038 1.08l-.164 1.02c-.045.301-.24 1.186 1.049.645 1.291-.539 6.916-4.078 9.436-6.975C23.176 14.393 24 12.458 24 10.314"/></svg>
+        <span>LINEでサインイン</span>
+      </button>
+      <button type="button" class="gl-twitter auth-provider-btn" id="guest-login-twitter" data-auth-provider="twitter">
+        ${X_ICON}
+        <span>Xでログイン</span>
       </button>
     </div>
     <button type="button" class="gl-skip" id="guest-login-skip" data-i18n="auth.skip">スキップして見る</button>
@@ -247,10 +302,40 @@ function ensureScreen() {
   document.body.appendChild(root);
   bindRegisterButton(root);
   ensureAuthLanguageSwitchers(root);
-  document.getElementById("guest-login-google").addEventListener("click", startExistingLogin);
+  bindProviderButtons(root);
   document.getElementById("guest-login-skip").addEventListener("click", skipScreen);
   document.getElementById("guest-legal-terms").addEventListener("click", () => window.openTerms?.(true));
   document.getElementById("guest-legal-privacy").addEventListener("click", () => window.openPrivacy?.());
+  window.refreshAuthProviderBadges?.();
+}
+
+function bindProviderButtons(root) {
+  const google = root.querySelector("#guest-login-google");
+  const line = root.querySelector("#welcome-line-login-btn");
+  const twitter = root.querySelector("#guest-login-twitter");
+  if (google && google.dataset.authBound !== "1") {
+    google.dataset.authBound = "1";
+    google.addEventListener("click", () => startProviderLogin("google"));
+  }
+  if (line && line.dataset.authBound !== "1") {
+    line.dataset.authBound = "1";
+    line.addEventListener("click", () => startProviderLogin("line"));
+  }
+  if (twitter && twitter.dataset.authBound !== "1") {
+    twitter.dataset.authBound = "1";
+    twitter.addEventListener("click", () => startProviderLogin("twitter"));
+  }
+}
+
+function startProviderLogin(provider) {
+  document.body.classList.add("guest-login-auth-flow");
+  if (typeof window.startAuthProviderLogin === "function") {
+    window.startAuthProviderLogin(provider);
+    return;
+  }
+  if (provider === "google") startGoogleLogin();
+  else if (provider === "line" && typeof window.__loginWithLineDirect === "function") window.__loginWithLineDirect("login");
+  else if (provider === "twitter" && typeof window.__loginWithTwitterDirect === "function") window.__loginWithTwitterDirect();
 }
 
 function bindRegisterButton(root) {
@@ -365,14 +450,11 @@ function startRegister() {
   console.error("guest login: signup method picker is unavailable");
 }
 
-function startExistingLogin() {
-  startGoogleLogin();
-}
-
 function applyAuth(user) {
   rememberAuth(user);
   hideScreen();
   if (user) window.closeAuthChoiceModal?.();
+  window.refreshAuthProviderBadges?.();
   notifyGate(user ? "login" : skipped() ? "skip" : "guest");
 }
 

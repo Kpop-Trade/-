@@ -53,7 +53,7 @@ function ensureMyPageLoginButton(user) {
 })();
 
     import { initializeApp, getApps, getApp } from "https://www.gstatic.com/firebasejs/10.8.0/firebase-app.js";
-    import { getAuth, GoogleAuthProvider, signInWithPopup, signInWithRedirect, getRedirectResult, onAuthStateChanged, signOut, updateProfile } from "https://www.gstatic.com/firebasejs/10.8.0/firebase-auth.js";
+    import { getAuth, GoogleAuthProvider, TwitterAuthProvider, signInWithPopup, signInWithRedirect, linkWithPopup, linkWithRedirect, getRedirectResult, getAdditionalUserInfo, onAuthStateChanged, signOut, updateProfile } from "https://www.gstatic.com/firebasejs/10.8.0/firebase-auth.js";
     import { getFirestore, collection, collectionGroup, addDoc, getDocs, getDoc, getDocFromServer, doc, setDoc, updateDoc, deleteDoc, deleteField, query, where, orderBy, limit, startAfter, onSnapshot, serverTimestamp, increment, runTransaction, writeBatch, getCountFromServer, documentId } from "https://www.gstatic.com/firebasejs/10.8.0/firebase-firestore.js";
     import { getFunctions, httpsCallable } from "https://www.gstatic.com/firebasejs/10.8.0/firebase-functions.js";
     import { getStorage, ref as storageRef, uploadBytes, getDownloadURL } from "https://www.gstatic.com/firebasejs/10.8.0/firebase-storage.js";
@@ -223,7 +223,77 @@ window.__autoGoRefs = {
 
     const provider = new GoogleAuthProvider();
     provider.setCustomParameters({ prompt: "select_account" });
+    const twitterProvider = new TwitterAuthProvider();
     const VAPID_KEY = "BDDp7KKSAF7CUspZG5J6wnkIqJlwgPaabfUnjuAQd8EcIgeiVj8zzazsy_O4Ick_t8w__7NasrngncK102c7wWg";
+    function rememberAuthProvider(providerKey) {
+      if (typeof window.setLastAuthProvider === "function") window.setLastAuthProvider(providerKey);
+    }
+    function detectAuthProviderFromResult(result) {
+      const providerId = String(result?.providerId || result?.user?.providerData?.[0]?.providerId || "");
+      if (providerId.includes("google")) return "google";
+      if (providerId.includes("twitter")) return "twitter";
+      if (typeof window.MyBiasAuthProvider?.providerFromUser === "function") {
+        return window.MyBiasAuthProvider.providerFromUser(result?.user) || "";
+      }
+      return "";
+    }
+    async function persistTwitterProfileFromAuthResult(result) {
+      const user = result?.user;
+      if (!user?.uid) return;
+      let username = "";
+      try {
+        username = String(getAdditionalUserInfo(result)?.username || "").trim().replace(/^@+/, "");
+      } catch (_) {
+        username = "";
+      }
+      if (!username) {
+        const twitterProfile = (user.providerData || []).find((item) => String(item?.providerId || "") === "twitter.com");
+        username = String(twitterProfile?.displayName || "").trim().replace(/^@+/, "");
+      }
+      if (!username) return;
+      try {
+        const userRef = doc(db, "users", user.uid);
+        const snap = await getDoc(userRef);
+        const currentProfile = snap.exists() && snap.data()?.profile && typeof snap.data().profile === "object"
+          ? snap.data().profile
+          : {};
+        // トップレベル xUsername はバッジ検証ルール（xVerified必須）があるため、profile 側のみ保存する
+        await setDoc(userRef, {
+          profile: {
+            ...currentProfile,
+            xId: currentProfile.xId || username,
+            xUsername: username,
+            twitter: currentProfile.twitter || username
+          },
+          updatedAt: serverTimestamp()
+        }, { merge: true });
+        if (userData?.profile) {
+          userData.profile.xId = userData.profile.xId || username;
+          userData.profile.xUsername = username;
+          userData.profile.twitter = userData.profile.twitter || username;
+        }
+      } catch (error) {
+        console.warn("X username sync skipped:", error?.code || error);
+      }
+    }
+    function twitterAuthErrorMessage(error, mode) {
+      const code = String(error?.code || "");
+      if (code === "auth/account-exists-with-different-credential") {
+        return "このメールアドレスは別のログイン方法で登録済みです。元の方法でログインしてからマイページでXを連携してください";
+      }
+      if (code === "auth/credential-already-in-use") {
+        return "このXアカウントは既に別のユーザーに連携されています";
+      }
+      if (code === "auth/provider-already-linked") {
+        return "このアカウントには既にXが連携されています";
+      }
+      if (code === "auth/popup-closed-by-user" || code === "auth/cancelled-popup-request") {
+        return "";
+      }
+      return mode === "link"
+        ? "X連携に失敗しました。時間をおいて再度お試しください。"
+        : "Xログインに失敗しました。時間をおいて再度お試しください。";
+    }
 // PWA/モバイル判定
 function isPwaOrMobile() {
   const standalone = window.matchMedia('(display-mode: standalone)').matches 
@@ -232,22 +302,34 @@ function isPwaOrMobile() {
   const mobile = /iPhone|iPad|iPod|Android/i.test(navigator.userAgent);
   return standalone || mobile;
 }
-// リダイレクト結果の処理
+// リダイレクト結果の処理（Google / X 共通）
 getRedirectResult(auth)
-  .then((result) => {
+  .then(async (result) => {
     if (result && result.user) {
       console.log("Redirect login success:", result.user.uid);
+      let pending = "";
+      try { pending = sessionStorage.getItem("mybias_pending_auth_provider") || ""; sessionStorage.removeItem("mybias_pending_auth_provider"); } catch (_) {}
+      const providerKey = detectAuthProviderFromResult(result) || (pending.startsWith("twitter") ? "twitter" : "");
+      const isTwitter = providerKey === "twitter" || String(result.providerId || "").includes("twitter") || pending.startsWith("twitter");
+      if (providerKey && pending !== "twitter-link") rememberAuthProvider(providerKey);
+      if (isTwitter) {
+        await persistTwitterProfileFromAuthResult(result);
+        if (typeof window.refreshTwitterLinkStatus === "function") window.refreshTwitterLinkStatus();
+      }
       setTimeout(() => {
-        if (typeof showToast === "function") showToast("ログインしました！", "success");
+        if (typeof showToast !== "function") return;
+        if (pending === "twitter-link") showToast("Xアカウントを連携しました", "success");
+        else if (providerKey === "twitter") showToast("Xでログインしました", "success");
+        else showToast("ログインしました！", "success");
       }, 600);
     }
   })
   .catch((error) => {
     console.error("Redirect result error:", error);
     if (error.code === 'auth/account-exists-with-different-credential') {
-      if (typeof window.openGoogleLoginHelp === "function") {
-        window.openGoogleLoginHelp(error);
-      }
+      const msg = twitterAuthErrorMessage(error, "login");
+      if (msg && typeof showToast === "function") showToast(msg, "error");
+      else if (typeof window.openGoogleLoginHelp === "function") window.openGoogleLoginHelp(error);
     } else if (error.code && error.code !== 'auth/popup-closed-by-user' && error.code !== 'auth/cancelled-popup-request') {
       if (typeof window.openGoogleLoginHelp === "function") {
         window.openGoogleLoginHelp(error);
@@ -7770,10 +7852,11 @@ window.triggerHeartPop = function(button) {
         return;
       }
       const copy = document.getElementById("signup-method-copy");
-      if (copy) copy.textContent = message || "Google または LINE で続ける";
+      if (copy) copy.textContent = message || "Google / LINE / X で続ける";
       modal.classList.remove("hidden");
       modal.setAttribute("aria-hidden", "false");
       modal.style.pointerEvents = "auto";
+      window.refreshAuthProviderBadges?.();
       requestAnimationFrame(() => modal.querySelector(".signup-method-google")?.focus({ preventScroll: true }));
     };
     window.closeAuthChoiceModal = function() {
@@ -7783,19 +7866,24 @@ window.triggerHeartPop = function(button) {
       modal.setAttribute("aria-hidden", "true");
       modal.style.pointerEvents = "";
       const copy = document.getElementById("signup-method-copy");
-      if (copy) copy.textContent = "Google または LINE で続ける";
+      if (copy) copy.textContent = "Google / LINE / X で続ける";
     };
     window.openSignupMethodPicker = window.openAuthChoiceModal;
     window.closeSignupMethodPicker = window.closeAuthChoiceModal;
     window.startGoogleSignup = function() {
       window.closeAuthChoiceModal();
-      if (typeof window.__loginWithGoogleDirect === "function") window.__loginWithGoogleDirect();
-      else console.error("Google authentication is unavailable");
+      if (typeof window.startAuthProviderLogin === "function") window.startAuthProviderLogin("google");
+      else window.__loginWithGoogleDirect?.();
     };
     window.startLineSignup = function() {
       window.closeAuthChoiceModal();
-      if (typeof window.__loginWithLineDirect === "function") window.__loginWithLineDirect("login");
-      else console.error("LINE authentication is unavailable");
+      if (typeof window.startAuthProviderLogin === "function") window.startAuthProviderLogin("line");
+      else window.__loginWithLineDirect?.("login");
+    };
+    window.startTwitterSignup = function() {
+      window.closeAuthChoiceModal();
+      if (typeof window.startAuthProviderLogin === "function") window.startAuthProviderLogin("twitter");
+      else window.__loginWithTwitterDirect?.();
     };
     window.__loginWithGoogleDirect = function() {
       // iPhoneのホーム画面アプリでもSafariでも、小窓（ポップアップ）方式に統一
@@ -7816,13 +7904,116 @@ window.triggerHeartPop = function(button) {
           !window.requireTermsAgreement({ resume: function() { window.__loginWithGoogleDirect(); } })) {
         return;
       }
-      signInWithPopup(auth, provider).catch(e => {
+      signInWithPopup(auth, provider).then(() => {
+        rememberAuthProvider("google");
+      }).catch(e => {
         const code = e && e.code ? String(e.code) : "";
         if (code === "auth/popup-closed-by-user" || code === "auth/cancelled-popup-request") {
           return;
         }
+        if (code === "auth/account-exists-with-different-credential") {
+          showToast("このメールアドレスは別のログイン方法で登録済みです。元の方法でログインしてからマイページで連携してください", "error");
+          return;
+        }
         window.openGoogleLoginHelp(e);
       });
+    };
+    window.__loginWithTwitterDirect = async function() {
+      try {
+        const poolId = window.__agActivePoolId || window.__pendingAutoGoPoolId ||
+          (new URLSearchParams(location.search).get("pool") || "");
+        if (poolId && typeof window.__agRememberPoolForLogin === "function") {
+          window.__agRememberPoolForLogin(poolId);
+        }
+      } catch (_) {}
+      if (isInAppBrowser()) {
+        window.openGoogleLoginHelp(null);
+        return;
+      }
+      if (typeof window.requireTermsAgreement === "function" &&
+          !window.requireTermsAgreement({ resume: function() { window.__loginWithTwitterDirect(); } })) {
+        return;
+      }
+      const useRedirect = isPwaOrMobile() && /iPhone|iPad|iPod/i.test(String(navigator.userAgent || ""));
+      try {
+        let result;
+        if (useRedirect) {
+          // iOS PWA / Safari はリダイレクトにフォールバック（Google と同様の環境差吸収）
+          sessionStorage.setItem("mybias_pending_auth_provider", "twitter");
+          await signInWithRedirect(auth, twitterProvider);
+          return;
+        }
+        result = await signInWithPopup(auth, twitterProvider);
+        rememberAuthProvider("twitter");
+        await persistTwitterProfileFromAuthResult(result);
+        if (typeof window.refreshTwitterLinkStatus === "function") window.refreshTwitterLinkStatus();
+        if (typeof showToast === "function") showToast("Xでログインしました", "success");
+      } catch (error) {
+        const msg = twitterAuthErrorMessage(error, "login");
+        if (!msg) return;
+        if (String(error?.code || "") === "auth/popup-blocked" && typeof signInWithRedirect === "function") {
+          try {
+            sessionStorage.setItem("mybias_pending_auth_provider", "twitter");
+            await signInWithRedirect(auth, twitterProvider);
+            return;
+          } catch (redirectError) {
+            const redirectMsg = twitterAuthErrorMessage(redirectError, "login");
+            if (redirectMsg && typeof showToast === "function") showToast(redirectMsg, "error");
+            return;
+          }
+        }
+        if (typeof showToast === "function") showToast(msg, "error");
+        else window.openGoogleLoginHelp?.(error);
+      }
+    };
+    window.startTwitterAccountLink = async function() {
+      if (!auth.currentUser) {
+        showToast("X連携にはログインが必要です", "info");
+        return window.openAuthChoiceModal?.();
+      }
+      if (isInAppBrowser()) {
+        window.openGoogleLoginHelp(null);
+        return;
+      }
+      const alreadyLinked = (auth.currentUser.providerData || [])
+        .some((item) => String(item?.providerId || "") === "twitter.com");
+      if (alreadyLinked) {
+        showToast("このアカウントには既にXが連携されています", "info");
+        if (typeof window.refreshTwitterLinkStatus === "function") window.refreshTwitterLinkStatus();
+        return;
+      }
+      const useRedirect = isPwaOrMobile() && /iPhone|iPad|iPod/i.test(String(navigator.userAgent || ""));
+      try {
+        let result;
+        if (useRedirect) {
+          sessionStorage.setItem("mybias_pending_auth_provider", "twitter-link");
+          await linkWithRedirect(auth.currentUser, twitterProvider);
+          return;
+        }
+        result = await linkWithPopup(auth.currentUser, twitterProvider);
+        await persistTwitterProfileFromAuthResult(result);
+        if (typeof window.refreshTwitterLinkStatus === "function") window.refreshTwitterLinkStatus();
+        showToast("Xアカウントを連携しました", "success");
+      } catch (error) {
+        const msg = twitterAuthErrorMessage(error, "link");
+        if (!msg) return;
+        if (String(error?.code || "") === "auth/popup-blocked") {
+          try {
+            sessionStorage.setItem("mybias_pending_auth_provider", "twitter-link");
+            await linkWithRedirect(auth.currentUser, twitterProvider);
+            return;
+          } catch (redirectError) {
+            const redirectMsg = twitterAuthErrorMessage(redirectError, "link");
+            if (redirectMsg) showToast(redirectMsg, "error");
+            return;
+          }
+        }
+        showToast(msg, "error");
+      }
+    };
+    window.loginWithTwitter = function() {
+      if (auth.currentUser) return window.__loginWithTwitterDirect();
+      return window.openAuthChoiceModal();
     };
     window.loginWithGoogle = function() {
       if (auth.currentUser) return window.__loginWithGoogleDirect();
