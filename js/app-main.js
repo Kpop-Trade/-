@@ -365,25 +365,45 @@ window.__autoGoRefs = {
       }
     }
 
+    async function postExchangeXTokenWithoutAuth(payload) {
+      // httpsCallable は currentUser の ID トークンを必ず付ける。
+      // ログインは未認証で呼ぶ必要があるので、Authorization を付けない。
+      const response = await fetch("https://asia-northeast1-illit-7ecd4.cloudfunctions.net/exchangeXToken", {
+        method: "POST",
+        headers: { "Content-Type": "application/json" },
+        body: JSON.stringify({ data: payload })
+      });
+      const body = await response.json().catch(() => ({}));
+      if (!response.ok || body?.error) {
+        const message = String(body?.error?.message || "Xログインに失敗しました");
+        const error = new Error(message);
+        error.code = String(body?.error?.status || response.status);
+        throw error;
+      }
+      return { data: body?.result || {} };
+    }
+
     async function callExchangeXToken({ mode, code, codeVerifier }) {
       const oauthMode = mode === "link" ? "link" : "login";
+      const payload = { mode: oauthMode, code, codeVerifier };
       if (oauthMode === "link") {
         await waitForAuthReadyBriefly(8000);
         const user = auth.currentUser;
         if (!user) {
           throw new Error("X連携にはログインが必要です");
         }
-        // 連携は有効な最新 ID トークン必須
         await user.getIdToken(true);
-      } else {
-        // ログイン（新規作成含む）は未認証 Callable。不正トークンを絶対に乗せない。
-        await clearAuthSessionForUnauthenticatedCallable();
+        return rewardCalls.exchangeXToken(payload);
       }
-      return rewardCalls.exchangeXToken({
-        mode: oauthMode,
-        code,
-        codeVerifier
-      });
+      await clearAuthSessionForUnauthenticatedCallable();
+      if (auth.currentUser) {
+        try { await signOut(auth); } catch (_) {}
+        await waitForAuthReadyBriefly(3000);
+      }
+      // 未ログインなら httpsCallable は Authorization を付けない。
+      if (!auth.currentUser) return rewardCalls.exchangeXToken(payload);
+      // セッションが残って不正トークンが付く場合だけ、Authorization なしで呼ぶ。
+      return postExchangeXTokenWithoutAuth(payload);
     }
 
     async function completeXOauthWithCode({ code, state, mode }) {
@@ -491,14 +511,19 @@ window.__autoGoRefs = {
         try { raw = localStorage.getItem(X_OAUTH_PENDING_KEY) || ""; } catch (_) {}
       }
       if (!raw) return;
-      removeXOauthStorage(X_OAUTH_PENDING_KEY);
       let payload = null;
       try { payload = JSON.parse(raw); } catch (_) { payload = null; }
-      if (!payload || payload.type !== "X_OAUTH_CALLBACK") return;
+      if (!payload || payload.type !== "X_OAUTH_CALLBACK") {
+        removeXOauthStorage(X_OAUTH_PENDING_KEY);
+        return;
+      }
       const mode = readXOauthStorage(X_OAUTH_MODE_KEY) === "link" ? "link" : "login";
-      // ログイン／連携どちらも Auth 復元を待ってからトークン整理→exchangeXToken
       await waitForAuthReadyBriefly(8000);
-      await handleXOauthCallbackPayload(payload, mode);
+      try {
+        await handleXOauthCallbackPayload(payload, mode);
+      } finally {
+        removeXOauthStorage(X_OAUTH_PENDING_KEY);
+      }
     }
     /**
      * Always navigate to X OAuth 2.0 authorize (PKCE). Never use Firebase Auth

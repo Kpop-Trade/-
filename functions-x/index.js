@@ -93,7 +93,8 @@ async function assertExchangeXTokenRateLimit(request) {
 exports.exchangeXToken = onCall({
   region: "asia-northeast1",
   cors: true,
-  enforceAppCheck: true,
+  // クライアントは App Check を初期化していない。login は未認証で customToken を返す。
+  enforceAppCheck: false,
   secrets: [X_CLIENT_SECRET]
 }, async (request) => {
   const admin = ensureAdmin();
