@@ -47,82 +47,12 @@
     }
   }
 
-  function pointsLabel() {
-    const quota = window.__guideCamSearchQuota;
-    if (!window.currentUser) return "ログインで無料3回";
-    if (quota && Number.isFinite(Number(quota.freeRemaining))) {
-      const free = Math.max(0, Math.floor(Number(quota.freeRemaining)));
-      return free > 0 ? "無料 残り" + free + "回" : "1回 5pt";
-    }
-    return "無料 残り3回";
-  }
-
-  window.consumeGuideCamSearch = async function (peek) {
-    if (!window.currentUser) {
-      window.showToast?.("検索するにはログインしてください", "info");
-      window.openAuthChoiceModal?.();
-      return false;
-    }
-    const call = window.rewardCalls?.consumeGuideCamSearch;
-    if (typeof call !== "function") {
-      window.showToast?.("検索回数を確認できませんでした", "error");
-      return false;
-    }
-    try {
-      const { data } = await call({ peek: peek === true });
-      window.__guideCamSearchQuota = data || {};
-      if (Number.isFinite(Number(data?.totalPoints)) && window.userData) {
-        window.userData.points = Number(data.totalPoints);
-        const balance = String(window.userData.points);
-        const balanceEl = document.getElementById("points-balance");
-        const modalBalance = document.getElementById("points-modal-balance");
-        if (balanceEl) balanceEl.textContent = balance;
-        if (modalBalance) modalBalance.textContent = balance;
-      }
-      const status = document.getElementById("single-guide-status-text");
-      if (status) status.textContent = pointsLabel();
-      if (peek) return data?.allowed !== false;
-      if (Number(data?.charged) > 0) window.showToast?.("ガイド枠カメラ検索で5pt使いました", "info");
-      return true;
-    } catch (error) {
-      const code = String(error?.code || error?.message || "");
-      if (code.includes("failed-precondition") || code.includes("5 points")) {
-        window.showToast?.("無料は1日3回までです。続けるには5pt必要です", "error");
-        window.openPointsModal?.();
-      } else if (code.includes("unauthenticated")) {
-        window.showToast?.("検索するにはログインしてください", "info");
-        window.openAuthChoiceModal?.();
-      } else {
-        window.showToast?.("検索回数を確認できませんでした", "error");
-      }
-      return false;
-    }
-  };
-
   function syncShell() {
-    const status = document.getElementById("single-guide-status-text");
-    if (status) status.textContent = pointsLabel();
     renderRecent();
-    if (window.currentUser && typeof window.consumeGuideCamSearch === "function" && !syncShell.pending) {
-      syncShell.pending = true;
-      window.consumeGuideCamSearch(true).finally(() => { syncShell.pending = false; });
-    }
   }
 
   function openHelp() {
     window.showToast?.("白い枠にフォトカードを合わせて撮影します。枠の外も薄く見えるので、机や指が写り込まない位置に合わせてください。", "info");
-  }
-
-  function openStatus() {
-    if (typeof window.openPointsModal === "function" && window.currentUser) {
-      window.openPointsModal();
-      return;
-    }
-    if (typeof window.openAuthChoiceModal === "function") {
-      window.openAuthChoiceModal();
-      return;
-    }
-    window.showToast?.("ログインするとポイントと利用状況を確認できます", "info");
   }
 
   function openMulti() {
@@ -171,7 +101,6 @@
 
   function bind() {
     document.getElementById("single-guide-help")?.addEventListener("click", openHelp);
-    document.getElementById("single-guide-status")?.addEventListener("click", openStatus);
     document.getElementById("single-guide-multi")?.addEventListener("click", openMulti);
     document.getElementById("single-guide-box")?.addEventListener("click", toggleBox);
     document.getElementById("single-guide-settings")?.addEventListener("click", toggleSettings);
