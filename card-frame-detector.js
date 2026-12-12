@@ -2072,8 +2072,13 @@
       stage.style.setProperty("inset", "0", "important");
       stage.style.setProperty("width", "100vw", "important");
       stage.style.setProperty("height", "100dvh", "important");
-      stage.style.opacity = "1";
-      stage.style.visibility = "visible";
+      stage.style.setProperty("min-width", "100vw", "important");
+      stage.style.setProperty("min-height", "100dvh", "important");
+      stage.style.setProperty("max-width", "none", "important");
+      stage.style.setProperty("max-height", "none", "important");
+      stage.style.setProperty("opacity", "1", "important");
+      stage.style.setProperty("visibility", "visible", "important");
+      stage.style.setProperty("display", "block", "important");
       stage.style.backgroundColor = "transparent";
       stage.style.transform = "none";
       stage.style.filter = "none";
@@ -2081,28 +2086,33 @@
       stage.style.maskImage = "none";
       stage.style.webkitMaskImage = "none";
     }
-    if (video) {
-      video.style.display = "block";
-      video.style.opacity = "1";
-      video.style.visibility = "visible";
+    if (typeof window.__pinSingleGuideCameraLayer === "function") {
+      window.__pinSingleGuideCameraLayer(true);
+    } else if (video) {
+      video.style.setProperty("display", "block", "important");
+      video.style.setProperty("opacity", "1", "important");
+      video.style.setProperty("visibility", "visible", "important");
       video.style.setProperty("position", "fixed", "important");
       video.style.setProperty("inset", "0", "important");
       video.style.setProperty("z-index", "1", "important");
       video.style.setProperty("width", "100vw", "important");
       video.style.setProperty("height", "100dvh", "important");
-      video.style.objectFit = "cover";
+      video.style.setProperty("object-fit", "cover", "important");
       video.style.backgroundColor = "transparent";
       video.style.transform = "none";
       video.style.clipPath = "none";
       video.style.maskImage = "none";
       video.style.webkitMaskImage = "none";
+    }
+    if (video) {
       const brightness = document.getElementById("single-cam-bright")?.value || "110";
       video.style.filter = `brightness(${brightness}%) contrast(104%)`;
     }
     if (preview) {
       preview.removeAttribute("src");
       preview.classList.add("hidden");
-      preview.style.cssText = "";
+      preview.style.setProperty("display", "none", "important");
+      preview.style.setProperty("visibility", "hidden", "important");
     }
     if (frame) {
       frame.style.border = "3px solid #fff";
@@ -2846,11 +2856,15 @@
         const result = origRetake.apply(this, args);
         const finishRetake = () => {
           setSingleGuideLiveState();
+          window.__scheduleSingleGuideCameraLayerSync?.();
           const video = document.getElementById("single-guide-vid");
           if (!video) return;
           const playResult = video.play();
           if (playResult && typeof playResult.then === "function") {
-            playResult.then(() => startLoop()).catch((error) => {
+            playResult.then(() => {
+              window.__pinSingleGuideCameraLayer?.(true);
+              startLoop();
+            }).catch((error) => {
               const message = document.getElementById("single-guide-error");
               if (message) {
                 message.textContent = "カメラ映像を再開できませんでした。もう一度カメラを開いてください。";
@@ -2859,6 +2873,7 @@
               console.warn("撮り直し時にカメラ映像を再開できませんでした", error);
             });
           } else {
+            window.__pinSingleGuideCameraLayer?.(true);
             startLoop();
           }
         };
