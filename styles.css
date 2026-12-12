@@ -641,11 +641,21 @@
       display: none !important;
       pointer-events: none !important;
     }
-    body.my-page-tab-active #kpop-bottom-nav { z-index: 100055 !important; }
     body:has(#profile-settings-modal:not(.hidden)) #kpop-bottom-nav,
-    body:has(#profile-modal:not(.hidden)) #kpop-bottom-nav {
+    body:has(#profile-modal:not(.hidden)) #kpop-bottom-nav,
+    body:has(#user-profile-modal.profile-visible) #kpop-bottom-nav,
+    body:has(#account-settings-page:not(.hidden)) #kpop-bottom-nav,
+    body:has(#address-book-page:not(.hidden)) #kpop-bottom-nav,
+    body:has(#address-editor-page:not(.hidden)) #kpop-bottom-nav {
       display: none !important;
       pointer-events: none !important;
+    }
+    body.my-page-tab-active #main-content {
+      box-sizing: border-box;
+      padding-bottom: calc(96px + env(safe-area-inset-bottom, 0px)) !important;
+    }
+    body.my-page-tab-active #mypage-section {
+      display: block !important;
     }
     html.binder-screen-active,
     body.binder-screen-active,
@@ -5978,6 +5988,36 @@ body.home-tab #market-drafts-fab {
 #search-page #save-search-button {
   background: #ec4899 !important;
   color: #fff !important;
+}
+
+.mypage-page {
+  min-height: calc(100dvh - 76px);
+  padding: 16px 0 calc(112px + env(safe-area-inset-bottom, 0px));
+  color: var(--app-text, #f3f4f6);
+}
+
+.mypage-page-header {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 12px;
+  margin-bottom: 18px;
+  padding: 0 2px;
+}
+
+.mypage-page-header p {
+  margin: 0 0 4px;
+  color: var(--app-accent, #ec4899);
+  font-size: 9px;
+  font-weight: 800;
+  letter-spacing: .18em;
+}
+
+.mypage-page-header h1 {
+  margin: 0;
+  color: #f8fafc;
+  font-size: 23px;
+  font-weight: 800;
 }
 
 #mypage-section .account-entry,

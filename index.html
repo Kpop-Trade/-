@@ -2565,11 +2565,14 @@ html.kp-ptr-pulling body {
       </div>
     </section>
 
-    <!-- マイページ -->
-    <section id="mypage-section" class="hidden space-y-4 pb-8">
-      <div class="flex items-center justify-between gap-3 px-1">
-        <h2 class="font-bold text-lg text-gray-900" data-i18n="mypage.title">マイページ</h2>
-      </div>
+    <!-- マイページ（ボトムナビと同位のメインタブ） -->
+    <section id="mypage-section" class="mypage-page hidden" aria-label="マイページ">
+      <header class="mypage-page-header">
+        <div>
+          <p>MY PAGE</p>
+          <h1 data-i18n="mypage.title">マイページ</h1>
+        </div>
+      </header>
       <div id="mypage-account-area">
         <div id="mypage-profile-card" class="flex items-center space-x-4 rounded-2xl border border-white/10 bg-[#16171b] p-4 liquid-glass">
         <button type="button" id="mypage-avatar-btn" class="mypage-avatar-btn" onclick="window.previewMyPublicProfile()" aria-label="公開プロフィールを見る">
@@ -3255,11 +3258,12 @@ html.kp-ptr-pulling body {
     border: 0 !important;
     box-shadow: none !important;
   }
-  body.my-page-tab-active #kpop-bottom-nav {
-    z-index: 100055 !important;
-  }
   body:has(#profile-settings-modal:not(.hidden)) #kpop-bottom-nav,
-  body:has(#profile-modal:not(.hidden)) #kpop-bottom-nav {
+  body:has(#profile-modal:not(.hidden)) #kpop-bottom-nav,
+  body:has(#user-profile-modal.profile-visible) #kpop-bottom-nav,
+  body:has(#account-settings-page:not(.hidden)) #kpop-bottom-nav,
+  body:has(#address-book-page:not(.hidden)) #kpop-bottom-nav,
+  body:has(#address-editor-page:not(.hidden)) #kpop-bottom-nav {
     display: none !important;
     pointer-events: none !important;
   }
@@ -6658,7 +6662,7 @@ window.ILLIT_CARD_ALBUMS = ILLIT_CARD_ALBUMS;
       }
     };
     window.switchTab = function(tab) {
-      if (!currentUser && ["post", "mycards", "mypage"].includes(tab)) {
+      if (!currentUser && ["post", "mycards"].includes(tab)) {
         window.openAuthChoiceModal?.();
         return;
       }
@@ -6695,18 +6699,20 @@ window.ILLIT_CARD_ALBUMS = ILLIT_CARD_ALBUMS;
           .forEach((element) => element?.style.removeProperty("display"));
         document.getElementById("binder-hub-section")?.setAttribute("aria-hidden", "false");
       }
-      if (tab === "mypage" && currentPageTab !== "mypage") {
-        window._profileReturnTab = currentPageTab || "home";
-      }
       if (tab !== "mypage") {
         window.closeProfileSettings?.();
-        if (window._profileTabMode) {
+        if (window._profileTabMode || currentPageTab === "mypage") {
           window._profileTabMode = false;
           window._profileViewingOtherFromTab = false;
-          window.closeUserProfileModal?.();
+          const profileModal = document.getElementById("user-profile-modal");
+          if (profileModal && !profileModal.classList.contains("hidden")) {
+            profileModal.classList.remove("profile-visible");
+            profileModal.classList.add("hidden");
+          }
         }
       } else {
-        window._profileTabMode = true;
+        window._profileTabMode = false;
+        window._profileViewingOtherFromTab = false;
       }
       const returningHome = tab === "home" && currentPageTab !== "home";
       currentPageTab = tab;
@@ -6734,7 +6740,10 @@ window.ILLIT_CARD_ALBUMS = ILLIT_CARD_ALBUMS;
       const adminSec = document.getElementById("admin-section");
       const autoGoPage = document.getElementById("autogo-modal");
       const binderHub = document.getElementById("binder-hub-section");
-      if (mypageSec) mypageSec.classList.add("hidden");
+      if (mypageSec) {
+        mypageSec.classList.toggle("hidden", tab !== "mypage");
+        mypageSec.setAttribute("aria-hidden", tab === "mypage" ? "false" : "true");
+      }
       if (adminSec) adminSec.classList.toggle("hidden", tab !== 'admin');
       if (autoGoPage) autoGoPage.classList.toggle("hidden", tab !== 'autogo');
       if (binderHub) binderHub.classList.toggle("hidden", tab !== "binder");
@@ -6744,7 +6753,12 @@ window.ILLIT_CARD_ALBUMS = ILLIT_CARD_ALBUMS;
       if (tab === 'post') scheduleTabWork(() => renderSellTab());
       if (tab === 'mypage') {
         scheduleTabWork(() => {
-          window.openMyCollectorProfile?.();
+          if (typeof window.activateMypagePage === "function") window.activateMypagePage();
+          else {
+            fillMyPageHeader?.();
+            window.renderRewards?.();
+            window.renderMyPageTrustSummary?.();
+          }
         });
       }
       if (tab === "home") {
@@ -9440,7 +9454,7 @@ window.ILLIT_CARD_ALBUMS = ILLIT_CARD_ALBUMS;
         profileDataServerConfirmedUid = null;
       }
       currentUser = user; window.currentUser = currentUser; window.currentUser = currentUser; window.currentUser = currentUser;
-      if (user && window._profileTabMode && !window._profileTarget?.id) window.openMyCollectorProfile?.();
+      if (currentPageTab === "mypage") window.activateMypagePage?.();
       connectDailyGacha(user);
       window.openProfileFromDeepLink?.(user);
       if (!autoGoDeepLinkHandled) {
