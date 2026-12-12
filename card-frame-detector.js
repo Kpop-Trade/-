@@ -2055,7 +2055,7 @@
       .forEach((id) => document.getElementById(id)?.classList.add("hidden"));
     if (modal) {
       modal.classList.remove("hidden");
-      modal.style.display = "flex";
+      modal.style.setProperty("display", "block", "important");
       modal.style.setProperty("background", "#000", "important");
       modal.style.setProperty("z-index", "9999", "important");
       modal.style.opacity = "1";
@@ -2090,25 +2090,6 @@
     }
     if (typeof window.__pinSingleGuideCameraLayer === "function") {
       window.__pinSingleGuideCameraLayer(true);
-    } else if (video) {
-      video.style.setProperty("display", "block", "important");
-      video.style.setProperty("opacity", "1", "important");
-      video.style.setProperty("visibility", "visible", "important");
-      video.style.setProperty("position", "fixed", "important");
-      video.style.setProperty("inset", "0", "important");
-      video.style.setProperty("z-index", "1", "important");
-      video.style.setProperty("width", "100vw", "important");
-      video.style.setProperty("height", "100dvh", "important");
-      video.style.setProperty("object-fit", "cover", "important");
-      video.style.backgroundColor = "transparent";
-      video.style.transform = "none";
-      video.style.clipPath = "none";
-      video.style.maskImage = "none";
-      video.style.webkitMaskImage = "none";
-    }
-    if (video) {
-      const brightness = document.getElementById("single-cam-bright")?.value || "110";
-      video.style.filter = `brightness(${brightness}%) contrast(104%)`;
     }
     if (preview) {
       preview.removeAttribute("src");
@@ -2563,10 +2544,10 @@
     stopLoop();
     setOverlayVisible(false);
     if (!preview || !source) {
+      if (typeof window.__pinSingleGuideCameraLayer === "function") {
+        window.__pinSingleGuideCameraLayer(true);
+      }
       if (video) {
-        video.style.display = "block";
-        video.style.opacity = "1";
-        video.style.visibility = "visible";
         video.play().catch((playError) => {
           console.warn("ガイド枠カメラ映像を再開できませんでした", playError);
         });
@@ -2586,7 +2567,8 @@
     if (modal) modal.style.setProperty("background", "#000", "important");
     if (video) {
       video.pause();
-      video.style.display = "none";
+      video.style.setProperty("visibility", "hidden", "important");
+      video.style.setProperty("display", "none", "important");
     }
     if (frame) frame.style.display = "none";
     if (overlay) overlay.style.setProperty("display", "none", "important");
