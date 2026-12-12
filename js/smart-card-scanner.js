@@ -4,7 +4,7 @@
   const TARGET_ASPECT = 85 / 55;
   const ASPECT_TOLERANCE = 0.18;
   const RECENT_KEY = "mybias-recent-scans-v1";
-  const DETECT_LONG_EDGE = 280;
+  const DETECT_WIDTH = 320;
   let lastQuality = 0;
 
   function dist(a, b) {
@@ -145,7 +145,7 @@
   function aspectOk(ratio) {
     if (!(ratio > 0) || !isFinite(ratio)) return false;
     const portrait = ratio >= 1 ? ratio : 1 / ratio;
-    return Math.abs(portrait - TARGET_ASPECT) / TARGET_ASPECT <= ASPECT_TOLERANCE;
+    return portrait >= 1.4 && portrait <= 1.68;
   }
 
   function oppositeSidesOk(pts) {
@@ -340,33 +340,114 @@
     return found;
   }
 
-  function edgeFields(imageData, w, h) {
-    const src = imageData.data;
-    const blurred = new Uint8Array(w * h);
-    const gray = new Uint8Array(w * h);
+  function closeBinary(bin, w, h) {
+    const dil = new Uint8Array(w * h);
+    for (let y = 1; y < h - 1; y++) {
+      for (let x = 1; x < w - 1; x++) {
+        const i = y * w + x;
+        let on = 0;
+        for (let ky = -1; ky <= 1 && !on; ky++) {
+          for (let kx = -1; kx <= 1; kx++) {
+            if (bin[i + ky * w + kx]) { on = 1; break; }
+          }
+        }
+        dil[i] = on;
+      }
+    }
+    const out = new Uint8Array(w * h);
+    for (let y = 1; y < h - 1; y++) {
+      for (let x = 1; x < w - 1; x++) {
+        const i = y * w + x;
+        let keep = 1;
+        for (let ky = -1; ky <= 1 && keep; ky++) {
+          for (let kx = -1; kx <= 1; kx++) {
+            if (!dil[i + ky * w + kx]) { keep = 0; break; }
+          }
+        }
+        out[i] = keep;
+      }
+    }
+    return out;
+  }
+
+  function sobelChannel(channel, w, h) {
     const mag = new Float32Array(w * h);
     const gx = new Float32Array(w * h);
     const gy = new Float32Array(w * h);
-    for (let i = 0, p = 0; i < src.length; i += 4, p++) {
-      gray[p] = (src[i] * 77 + src[i + 1] * 150 + src[i + 2] * 29) >> 8;
+    for (let y = 1; y < h - 1; y++) {
+      for (let x = 1; x < w - 1; x++) {
+        const i = y * w + x;
+        const gxx = -channel[i - w - 1] + channel[i - w + 1] - 2 * channel[i - 1] + 2 * channel[i + 1] - channel[i + w - 1] + channel[i + w + 1];
+        const gyy = -channel[i - w - 1] - 2 * channel[i - w] - channel[i - w + 1] + channel[i + w - 1] + 2 * channel[i + w] + channel[i + w + 1];
+        gx[i] = gxx;
+        gy[i] = gyy;
+        mag[i] = Math.hypot(gxx, gyy);
+      }
     }
+    return { mag, gx, gy };
+  }
+
+  function edgeFields(imageData, w, h) {
+    const src = imageData.data;
+    const count = w * h;
+    const value = new Float32Array(count);
+    const sat = new Float32Array(count);
+    const hueX = new Float32Array(count);
+    const hueY = new Float32Array(count);
+    for (let i = 0, p = 0; i < src.length; i += 4, p++) {
+      const r = src[i] / 255;
+      const g = src[i + 1] / 255;
+      const b = src[i + 2] / 255;
+      const max = Math.max(r, g, b);
+      const min = Math.min(r, g, b);
+      const delta = max - min;
+      let hue = 0;
+      if (delta > 1e-4) {
+        if (max === r) hue = ((g - b) / delta) % 6;
+        else if (max === g) hue = (b - r) / delta + 2;
+        else hue = (r - g) / delta + 4;
+        if (hue < 0) hue += 6;
+        hue /= 6;
+      }
+      value[p] = max * 255;
+      sat[p] = (max === 0 ? 0 : delta / max) * 255;
+      const angle = hue * Math.PI * 2;
+      hueX[p] = Math.cos(angle) * 255;
+      hueY[p] = Math.sin(angle) * 255;
+    }
+    const blurred = new Uint8Array(count);
     for (let y = 1; y < h - 1; y++) {
       for (let x = 1; x < w - 1; x++) {
         let sum = 0;
         for (let ky = -1; ky <= 1; ky++) {
-          for (let kx = -1; kx <= 1; kx++) sum += gray[(y + ky) * w + (x + kx)];
+          for (let kx = -1; kx <= 1; kx++) sum += value[(y + ky) * w + (x + kx)];
         }
         blurred[y * w + x] = (sum / 9) | 0;
       }
     }
-    for (let y = 1; y < h - 1; y++) {
-      for (let x = 1; x < w - 1; x++) {
-        const i = y * w + x;
-        const gxx = -blurred[i - w - 1] + blurred[i - w + 1] - 2 * blurred[i - 1] + 2 * blurred[i + 1] - blurred[i + w - 1] + blurred[i + w + 1];
-        const gyy = -blurred[i - w - 1] - 2 * blurred[i - w] - blurred[i - w + 1] + blurred[i + w - 1] + 2 * blurred[i + w] + blurred[i + w + 1];
-        gx[i] = gxx;
-        gy[i] = gyy;
-        mag[i] = Math.hypot(gxx, gyy);
+    const gV = sobelChannel(value, w, h);
+    const gS = sobelChannel(sat, w, h);
+    const gHx = sobelChannel(hueX, w, h);
+    const gHy = sobelChannel(hueY, w, h);
+    const mag = new Float32Array(count);
+    const gx = new Float32Array(count);
+    const gy = new Float32Array(count);
+    for (let i = 0; i < count; i++) {
+      const hueMag = Math.hypot(gHx.mag[i], gHy.mag[i]) * 0.45;
+      const satMag = gS.mag[i] * 1.25;
+      const valMag = gV.mag[i];
+      if (satMag >= valMag && satMag >= hueMag) {
+        mag[i] = satMag;
+        gx[i] = gS.gx[i];
+        gy[i] = gS.gy[i];
+      } else if (hueMag >= valMag) {
+        mag[i] = hueMag;
+        gx[i] = gHx.gx[i];
+        gy[i] = gHx.gy[i];
+      } else {
+        mag[i] = valMag;
+        gx[i] = gV.gx[i];
+        gy[i] = gV.gy[i];
       }
     }
     return { blurred, mag, gx, gy };
@@ -408,6 +489,7 @@
   function refineQuad(mag, gx, gy, w, h, quad) {
     const ordered = orderQuad(quad);
     const lines = [];
+    const edgeSamples = [];
     for (let i = 0; i < 4; i++) {
       const a = ordered[i];
       const b = ordered[(i + 1) % 4];
@@ -436,16 +518,35 @@
         }
         if (best) samples.push(best);
       }
-      if (samples.length < 8) return null;
-      lines.push(fitLine(samples));
+      if (samples.length >= 5) lines.push(fitLine(samples));
+      else lines.push(null);
+      edgeSamples.push(samples);
     }
-    const corners = [
-      intersectLine(lines[3], lines[0]),
-      intersectLine(lines[0], lines[1]),
-      intersectLine(lines[1], lines[2]),
-      intersectLine(lines[2], lines[3])
-    ];
-    if (corners.some((point) => !point)) return null;
+    if (lines.filter(Boolean).length < 3) return null;
+    const known = [null, null, null, null];
+    for (let i = 0; i < 4; i++) {
+      const prev = (i + 3) % 4;
+      if (lines[prev] && lines[i]) known[i] = intersectLine(lines[prev], lines[i]);
+    }
+    let corners = known.map((point, index) => point || { x: ordered[index].x, y: ordered[index].y });
+    const support = [0, 1, 2, 3].map((index) => Math.min(edgeSamples[(index + 3) % 4].length, edgeSamples[index].length));
+    let weak = 0;
+    for (let i = 1; i < 4; i++) if (support[i] < support[weak]) weak = i;
+    const strongSupport = support.reduce((sum, value, index) => index === weak ? sum : sum + value, 0) / 3;
+    if (support[weak] < strongSupport * 0.6) {
+      const tl = corners[0];
+      const tr = corners[1];
+      const br = corners[2];
+      const bl = corners[3];
+      const filled = [
+        { x: tr.x + bl.x - br.x, y: tr.y + bl.y - br.y },
+        { x: tl.x + br.x - bl.x, y: tl.y + br.y - bl.y },
+        { x: tr.x + bl.x - tl.x, y: tr.y + bl.y - tl.y },
+        { x: tl.x + br.x - tr.x, y: tl.y + br.y - tr.y }
+      ];
+      corners[weak] = filled[weak];
+    }
+    if (corners.some((point) => !point || !isFinite(point.x) || !isFinite(point.y))) return null;
     if (corners.some((point) => point.x < -6 || point.y < -6 || point.x > w + 6 || point.y > h + 6)) return null;
     const next = orderQuad(corners);
     if (!isConvex(next)) return null;
@@ -471,7 +572,7 @@
       const floor = floors[pass];
       const bin = new Uint8Array(w * h);
       for (let i = 0; i < mag.length; i++) if (mag[i] >= floor) bin[i] = 1;
-      componentPoints(bin, w, h).forEach((points) => {
+      componentPoints(closeBinary(bin, w, h), w, h).forEach((points) => {
         quadsFromPoints(points).forEach((candidate) => {
           const ordered = quadAccepted(candidate, blurred, w, h);
           if (!ordered) return;
@@ -499,9 +600,10 @@
     const aspect = recoveredAspect(quad, w, h) || sideAspect(quad);
     if (!(aspect > 0)) return 0;
     const portrait = aspect >= 1 ? aspect : 1 / aspect;
-    const aspectFit = Math.max(0, 1 - Math.abs(portrait - TARGET_ASPECT) / (TARGET_ASPECT * ASPECT_TOLERANCE));
-    const contrastFit = Math.max(0, Math.min(1, (edgeContrast(blurred, w, h, quad) - 12) / 36));
-    return Math.round(aspectFit * 48 + contrastFit * 52);
+    if (portrait < 1.4 || portrait > 1.68) return Math.max(8, Math.round(28 - Math.abs(portrait - TARGET_ASPECT) * 20));
+    const aspectFit = 1 - Math.min(1, Math.abs(portrait - TARGET_ASPECT) / 0.14);
+    const contrastFit = Math.max(0, Math.min(1, (edgeContrast(blurred, w, h, quad) - 10) / 28));
+    return Math.round(62 + aspectFit * 20 + contrastFit * 18);
   }
 
   function lockQuad(imageData, w, h, hint) {
@@ -693,8 +795,11 @@
   let jumpCount = 0;
   let displayedRate = 0;
   let highSince = 0;
+  let highCount = 0;
   let frameFresh = false;
   let pendingFile = null;
+  let captureSource = null;
+  let adjustCorners = null;
   let previewUrl = "";
   let phase = "closed";
   let workCanvas = null;
@@ -724,6 +829,13 @@
       '<button type="button" id="smart-card-scanner-shutter" aria-label="撮影"></button>',
       "<span></span>",
       "</div>",
+      '<canvas id="smart-card-scanner-still" hidden></canvas>',
+      '<div id="smart-card-scanner-handles" hidden>',
+      '<button type="button" data-corner="0" aria-label="左上"></button>',
+      '<button type="button" data-corner="1" aria-label="右上"></button>',
+      '<button type="button" data-corner="2" aria-label="右下"></button>',
+      '<button type="button" data-corner="3" aria-label="左下"></button>',
+      "</div>",
       '<img id="smart-card-scanner-preview" alt="撮影した写真" hidden>',
       '<div id="smart-card-scanner-actions" hidden>',
       '<button type="button" id="smart-card-scanner-retake">撮り直す</button>',
@@ -751,9 +863,31 @@
     ui.recent = modal.querySelector("#smart-card-scanner-recent");
     ui.recentList = modal.querySelector("#smart-card-scanner-recent-list");
     ui.shutter = modal.querySelector("#smart-card-scanner-shutter");
+    ui.still = modal.querySelector("#smart-card-scanner-still");
+    ui.handles = modal.querySelector("#smart-card-scanner-handles");
     pinVideo();
     modal.querySelector("#smart-card-scanner-close").addEventListener("click", close);
     ui.shutter.addEventListener("click", () => capture(false));
+    ui.handles.querySelectorAll("button").forEach((button) => {
+      button.addEventListener("pointerdown", (event) => {
+        event.preventDefault();
+        button.setPointerCapture(event.pointerId);
+        const move = (ev) => {
+          const index = Number(button.dataset.corner);
+          if (!adjustCorners) return;
+          adjustCorners[index] = viewportToSource(ev.clientX, ev.clientY);
+          placeHandles();
+        };
+        const end = () => {
+          button.removeEventListener("pointermove", move);
+          button.removeEventListener("pointerup", end);
+          button.removeEventListener("pointercancel", end);
+        };
+        button.addEventListener("pointermove", move);
+        button.addEventListener("pointerup", end);
+        button.addEventListener("pointercancel", end);
+      });
+    });
     modal.querySelector("#smart-card-scanner-gallery").addEventListener("click", chooseGallery);
     modal.querySelector("#smart-card-scanner-retake").addEventListener("click", retake);
     modal.querySelector("#smart-card-scanner-use").addEventListener("click", usePhoto);
@@ -866,32 +1000,48 @@
     try { await video.play(); } catch (error) {}
   }
 
-  function videoPointToViewport(point) {
-    const video = ui.video;
-    const rect = video.getBoundingClientRect();
-    const scale = Math.max(rect.width / video.videoWidth, rect.height / video.videoHeight);
-    const drawnW = video.videoWidth * scale;
-    const drawnH = video.videoHeight * scale;
+  function coverPoint(point, element, source) {
+    const rect = element.getBoundingClientRect();
+    const srcW = source.videoWidth || source.width;
+    const srcH = source.videoHeight || source.height;
+    const scale = Math.max(rect.width / srcW, rect.height / srcH);
+    const drawnW = srcW * scale;
+    const drawnH = srcH * scale;
     return {
       x: rect.left + (rect.width - drawnW) / 2 + point.x * scale,
       y: rect.top + (rect.height - drawnH) / 2 + point.y * scale
     };
   }
 
-  function drawCorners(corners, rate) {
+  function viewportToSource(x, y) {
+    const rect = ui.still.getBoundingClientRect();
+    const srcW = captureSource.width;
+    const srcH = captureSource.height;
+    const scale = Math.max(rect.width / srcW, rect.height / srcH);
+    const drawnW = srcW * scale;
+    const drawnH = srcH * scale;
+    const ox = rect.left + (rect.width - drawnW) / 2;
+    const oy = rect.top + (rect.height - drawnH) / 2;
+    return {
+      x: Math.max(0, Math.min(srcW - 1, (x - ox) / scale)),
+      y: Math.max(0, Math.min(srcH - 1, (y - oy) / scale))
+    };
+  }
+
+  function drawCorners(corners, rate, colorOverride) {
     const canvas = ui.canvas;
     const ctx = canvas.getContext("2d");
     ctx.setTransform(1, 0, 0, 1, 0, 0);
     ctx.clearRect(0, 0, canvas.width, canvas.height);
-    if (!corners || !ui.video.videoWidth) return;
+    if (!corners || !(ui.video.videoWidth || captureSource)) return;
     const dpr = window.devicePixelRatio || 1;
     ctx.setTransform(dpr, 0, 0, dpr, 0, 0);
-    const view = corners.map(videoPointToViewport);
-    const color = rate >= 88 ? "#34d399" : rate >= 50 ? "#fbbf24" : "#ffffff";
+    const view = corners.map((point) => coverPoint(point, phase === "adjust" ? ui.still : ui.video, phase === "adjust" ? captureSource : ui.video));
+    const color = colorOverride || (rate > 90 ? "#34d399" : "#fbbf24");
     ctx.beginPath();
     view.forEach((point, index) => index ? ctx.lineTo(point.x, point.y) : ctx.moveTo(point.x, point.y));
     ctx.closePath();
-    ctx.lineWidth = 3;
+    ctx.lineWidth = colorOverride ? 5 : 3;
     ctx.strokeStyle = color;
     ctx.stroke();
     view.forEach((point) => {
@@ -915,8 +1065,8 @@
     }
     if (ui.meter) {
       ui.meter.classList.toggle("is-low", shown < 50);
-      ui.meter.classList.toggle("is-mid", shown >= 50 && shown < 88);
-      ui.meter.classList.toggle("is-high", shown >= 88);
+      ui.meter.classList.toggle("is-mid", shown >= 50 && shown <= 90);
+      ui.meter.classList.toggle("is-high", shown > 90);
     }
     if (ui.holdBar) ui.holdBar.style.width = Math.round(hold * 100) + "%";
   }
@@ -944,37 +1094,21 @@
       dist(smoothed[0], smoothed[1]) + dist(smoothed[1], smoothed[2])
       + dist(smoothed[2], smoothed[3]) + dist(smoothed[3], smoothed[0])
     ) / 4;
-    if (shift > size * 0.16) {
-      if (!jumpCandidate || jumpCandidate.reduce((sum, point, index) => sum + dist(point, next[index]), 0) / 4 > size * 0.08) {
-        jumpCandidate = next.map((point) => ({ x: point.x, y: point.y }));
-        jumpCount = 1;
-      } else jumpCount += 1;
-      if (jumpCount < 6) return smoothed;
-      smoothed = next.map((point) => ({ x: point.x, y: point.y }));
-      jumpCount = 0;
-      stableFrames = 0;
-      highSince = 0;
-      return smoothed;
-    }
-    jumpCount = 0;
-    jumpCandidate = null;
-    if (shift < Math.max(2, size * 0.012)) {
-      stableFrames += 1;
-      return smoothed;
-    }
+    const ratio = size > 0 ? shift / size : 1;
+    const alpha = ratio >= 0.035 ? 0.8 : 0.2;
     smoothed = smoothed.map((point, index) => ({
-      x: point.x * 0.82 + next[index].x * 0.18,
-      y: point.y * 0.82 + next[index].y * 0.18
+      x: point.x * (1 - alpha) + next[index].x * alpha,
+      y: point.y * (1 - alpha) + next[index].y * alpha
     }));
-    stableFrames = shift < size * 0.03 ? stableFrames + 1 : 0;
+    stableFrames = ratio < 0.03 ? stableFrames + 1 : 0;
     return smoothed;
   }
 
   function detectFrame() {
     const video = ui.video;
     if (!video.videoWidth || !video.videoHeight) return null;
-    const scale = DETECT_LONG_EDGE / Math.max(video.videoWidth, video.videoHeight);
-    const w = Math.max(32, Math.round(video.videoWidth * scale));
+    const scale = DETECT_WIDTH / video.videoWidth;
+    const w = DETECT_WIDTH;
     const h = Math.max(32, Math.round(video.videoHeight * scale));
     if (!workCanvas) workCanvas = document.createElement("canvas");
     workCanvas.width = w;
@@ -1000,27 +1134,35 @@
   let lastDetectAt = 0;
   let recognitionUrl = "";
 
-  function loop(now) {
+  function loop() {
     if (!loopOn || phase !== "live") return;
-    const time = typeof now === "number" ? now : performance.now();
-    if (!detecting && time - lastDetectAt >= 16) {
-      lastDetectAt = time;
+    const video = ui.video;
+    const step = (time) => {
+      if (!loopOn || phase !== "live") return;
+      if (detecting) {
+        loop();
+        return;
+      }
       detecting = true;
       try {
         const corners = smoothCorners(detectFrame());
-        const target = frameFresh ? lastQuality : Math.max(0, displayedRate - 18);
-        displayedRate += (target - displayedRate) * (frameFresh ? 0.45 : 0.6);
-        const ready = frameFresh && lastQuality >= 88;
+        const shown = frameFresh ? lastQuality : Math.max(0, displayedRate - 12);
+        displayedRate = shown;
+        const ready = frameFresh && lastQuality > 90;
         if (ready) {
+          highCount += 1;
           if (!highSince) highSince = time;
-        } else highSince = 0;
-        const hold = highSince ? Math.min(1, (time - highSince) / 1200) : 0;
+        } else {
+          highCount = 0;
+          highSince = 0;
+        }
+        const hold = highSince ? Math.min(1, (time - highSince) / 300) : 0;
         paintRate(displayedRate, hold);
         drawCorners(corners, displayedRate);
         const guide = document.getElementById("smart-card-scanner-guide");
         if (guide) guide.classList.toggle("is-tracking", !!corners);
         if (!corners) setStatus("トレカを映してください");
-        else if (hold >= 1) {
+        else if (ready && (highCount >= 3 || hold >= 1)) {
           setStatus("撮影します");
           capture(true);
           return;
@@ -1031,8 +1173,10 @@
       } finally {
         detecting = false;
       }
-    }
-    if (loopOn && phase === "live") requestAnimationFrame(loop);
+      loop();
+    };
+    if (video && video.srcObject && video.requestVideoFrameCallback) video.requestVideoFrameCallback(step);
+    else requestAnimationFrame(step);
   }
 
   function grabSourceCanvas() {
@@ -1099,27 +1243,61 @@
     });
   }
 
+  function hideAdjust() {
+    if (ui.still) ui.still.hidden = true;
+    if (ui.handles) ui.handles.hidden = true;
+    if (ui.meter) ui.meter.hidden = false;
+    captureSource = null;
+    adjustCorners = null;
+  }
+
+  function placeHandles() {
+    if (!ui.handles || !adjustCorners || !captureSource || !ui.still) return;
+    const buttons = ui.handles.querySelectorAll("button");
+    adjustCorners.forEach((point, index) => {
+      const view = coverPoint(point, ui.still, captureSource);
+      buttons[index].style.left = view.x + "px";
+      buttons[index].style.top = view.y + "px";
+    });
+    drawCorners(adjustCorners, 100, "#ec4899");
+  }
+
+  function showAdjust(source, corners) {
+    captureSource = source;
+    adjustCorners = corners.map((point) => ({ x: point.x, y: point.y }));
+    ui.still.width = source.width;
+    ui.still.height = source.height;
+    ui.still.getContext("2d").drawImage(source, 0, 0);
+    ui.still.hidden = false;
+    ui.handles.hidden = false;
+    ui.preview.hidden = true;
+    ui.actions.hidden = false;
+    ui.shutter.parentElement.hidden = true;
+    if (ui.meter) ui.meter.hidden = true;
+    phase = "adjust";
+    setStatus("四隅をドラッグして合わせてください");
+    requestAnimationFrame(placeHandles);
+  }
+
   async function capture(auto) {
     if (phase !== "live" || !ui.video.videoWidth) return;
+    const tracked = smoothed && smoothed.length === 4 ? smoothed.map((point) => ({ x: point.x, y: point.y })) : null;
+    const corners = tracked || guideCornersInVideo();
+    if (!corners) {
+      showError("枠を認識してから撮影してください。");
+      return;
+    }
+    if (auto) {
+      try { navigator.vibrate?.(30); } catch (error) {}
+      drawCorners(corners, 100, "#ec4899");
+    }
     phase = "capturing";
     loopOn = false;
-    setStatus(auto ? "撮影しました" : "撮影しました");
     try {
       const source = grabSourceCanvas();
-      const tracked = smoothed && smoothed.length === 4 ? smoothed : null;
-      const corners = tracked || guideCornersInVideo();
-      const warped = corners && corners.length === 4 ? warpToCard(source, corners) : null;
-      const output = warped || coverFitCard(source);
-      recognitionUrl = output.toDataURL("image/jpeg", 0.88);
-      pendingFile = await canvasToFile(output);
-      previewUrl = URL.createObjectURL(pendingFile);
-      ui.preview.src = previewUrl;
-      ui.preview.hidden = false;
-      ui.actions.hidden = false;
-      ui.shutter.parentElement.hidden = true;
+      if (auto) await new Promise((resolve) => setTimeout(resolve, 90));
       stopStream();
-      phase = "preview";
-      drawCorners(null);
+      showAdjust(source, corners);
     } catch (error) {
       console.error(error);
       showError("撮影できませんでした。もう一度お試しください。");
@@ -1173,14 +1351,21 @@
     input.dispatchEvent(new Event("change", { bubbles: true }));
   }
 
-  function usePhoto() {
+  async function usePhoto() {
+    let thumbSource = null;
+    if (captureSource && adjustCorners && adjustCorners.length === 4) {
+      const warped = warpToCard(captureSource, adjustCorners) || coverFitCard(captureSource);
+      thumbSource = warped;
+      pendingFile = await canvasToFile(warped);
+      recognitionUrl = warped.toDataURL("image/jpeg", 0.88);
+    }
     if (!pendingFile) return;
     try {
       const thumb = document.createElement("canvas");
       thumb.width = 110;
       thumb.height = 170;
-      const image = ui.preview;
-      if (image.naturalWidth) thumb.getContext("2d").drawImage(image, 0, 0, 110, 170);
+      if (thumbSource) thumb.getContext("2d").drawImage(thumbSource, 0, 0, 110, 170);
+      else if (ui.preview.naturalWidth) thumb.getContext("2d").drawImage(ui.preview, 0, 0, 110, 170);
       rememberScan(thumb.toDataURL("image/jpeg", 0.72));
     } catch (error) {}
     deliver(pendingFile);
@@ -1198,7 +1383,9 @@
     lastQuality = 0;
     displayedRate = 0;
     highSince = 0;
+    highCount = 0;
     frameFresh = false;
+    hideAdjust();
     ui.preview.hidden = true;
     ui.preview.removeAttribute("src");
     ui.actions.hidden = true;
@@ -1231,8 +1418,8 @@
       source.width = Math.max(1, Math.round(image.width * scale));
       source.height = Math.max(1, Math.round(image.height * scale));
       source.getContext("2d").drawImage(image, 0, 0, source.width, source.height);
-      const detScale = DETECT_LONG_EDGE / Math.max(source.width, source.height);
-      const dw = Math.max(32, Math.round(source.width * detScale));
+      const detScale = DETECT_WIDTH / source.width;
+      const dw = DETECT_WIDTH;
       const dh = Math.max(32, Math.round(source.height * detScale));
       const det = document.createElement("canvas");
       det.width = dw;
@@ -1240,17 +1427,26 @@
       const detCtx = det.getContext("2d", { willReadFrequently: true });
       detCtx.drawImage(source, 0, 0, dw, dh);
       const quad = detectQuad(detCtx.getImageData(0, 0, dw, dh), dw, dh);
-      let output = null;
+      let corners = null;
       if (quad) {
-        const corners = quad.map((point) => ({
+        corners = quad.map((point) => ({
           x: point.x / dw * source.width,
           y: point.y / dh * source.height
         }));
-        output = warpToCard(source, corners);
       }
-      if (!output) output = coverFitCard(source);
-      const recognition = output.toDataURL("image/jpeg", 0.88);
-      return { file: await canvasToFile(output), recognitionUrl: recognition };
+      if (!corners) {
+        const cardW = source.width * 0.62;
+        const cardH = cardW * (85 / 55);
+        const x = (source.width - cardW) / 2;
+        const y = (source.height - cardH) / 2;
+        corners = [
+          { x, y },
+          { x: x + cardW, y },
+          { x: x + cardW, y: y + cardH },
+          { x, y: y + cardH }
+        ];
+      }
+      return { source, corners };
     } finally {
       URL.revokeObjectURL(url);
     }
@@ -1267,18 +1463,9 @@
       if (!file) return;
       try {
         const prepared = await prepareGalleryFile(file);
-        pendingFile = prepared.file;
-        recognitionUrl = prepared.recognitionUrl;
-        if (previewUrl) URL.revokeObjectURL(previewUrl);
-        previewUrl = URL.createObjectURL(pendingFile);
-        ui.preview.src = previewUrl;
-        ui.preview.hidden = false;
-        ui.actions.hidden = false;
-        ui.shutter.parentElement.hidden = true;
         loopOn = false;
         stopStream();
-        phase = "preview";
-        setStatus("この写真を使うか、撮り直してください");
+        showAdjust(prepared.source, prepared.corners);
       } catch (error) {
         console.error(error);
         showError("画像を読み込めませんでした。別の写真を選んでください。");
@@ -1300,7 +1487,9 @@
     lastQuality = 0;
     displayedRate = 0;
     highSince = 0;
+    highCount = 0;
     frameFresh = false;
+    hideAdjust();
     pendingFile = null;
     if (previewUrl) URL.revokeObjectURL(previewUrl);
     previewUrl = "";
@@ -1324,7 +1513,9 @@
     lastQuality = 0;
     displayedRate = 0;
     highSince = 0;
+    highCount = 0;
     frameFresh = false;
+    hideAdjust();
     ui.preview.hidden = true;
     ui.actions.hidden = true;
     ui.shutter.parentElement.hidden = false;
