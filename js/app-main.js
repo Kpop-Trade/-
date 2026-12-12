@@ -19402,7 +19402,11 @@ window.openAzukariApp = function() {
     };
 
     window.openTerms = function(readOnly) {
-      const view = !!readOnly && hasAgreedLocally();
+      if (readOnly) {
+        window.location.href = "/terms";
+        return;
+      }
+      const view = false;
       document.getElementById("terms-agree-area").classList.toggle("hidden", view);
       document.getElementById("terms-close-btn").classList.toggle("hidden", !view);
       document.getElementById("terms-lead").classList.toggle("hidden", view);

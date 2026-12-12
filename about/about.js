@@ -240,6 +240,10 @@
     });
     document.querySelectorAll("[data-app-legal]").forEach(function (el) {
       var kind = el.getAttribute("data-app-legal") || "terms";
+      if (kind === "terms") {
+        el.setAttribute("href", getAppUrl("").replace(/\/$/, "") + "/terms");
+        return;
+      }
       el.setAttribute("href", getAppUrl("open=" + encodeURIComponent(kind)));
     });
   }
