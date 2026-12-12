@@ -2894,29 +2894,56 @@ window.triggerHeartPop = function(button) {
       _activePostViewsTimer = setTimeout(run, 48);
     }
 
-    window.openProfileSettings = function() {
-      const modal = document.getElementById("profile-settings-modal");
-      const content = document.getElementById("profile-settings-content");
+    function ensureMypageSectionHost() {
       const mypage = document.getElementById("mypage-section");
-      if (!modal || !content || !mypage) return;
-      document.body.appendChild(modal);
-      modal.style.setProperty("z-index", "100072", "important");
-      if (mypage.parentElement !== content) content.appendChild(mypage);
+      const main = document.getElementById("main-content");
+      if (!mypage || !main) return mypage;
       const profileCard = document.getElementById("mypage-profile-card");
-      const profileSlot = document.getElementById("profile-settings-profile-slot");
-      if (profileCard && profileSlot && profileCard.parentElement !== profileSlot) {
-        profileSlot.appendChild(profileCard);
+      const accountArea = document.getElementById("mypage-account-area");
+      if (profileCard && accountArea && profileCard.parentElement !== accountArea) {
+        accountArea.insertBefore(profileCard, accountArea.firstChild);
       }
+      if (mypage.parentElement !== main) {
+        const admin = document.getElementById("admin-section");
+        if (admin && admin.parentElement === main) main.insertBefore(mypage, admin);
+        else main.appendChild(mypage);
+      }
+      return mypage;
+    }
+
+    window.activateMypagePage = function activateMypagePage() {
+      const mypage = ensureMypageSectionHost();
+      if (!mypage) return;
       mypage.classList.remove("hidden");
       mypage.setAttribute("aria-hidden", "false");
-      modal.classList.remove("hidden");
-      modal.setAttribute("aria-hidden", "false");
-      document.getElementById("profile-settings-button")?.setAttribute("aria-expanded", "true");
-      document.body.classList.add("profile-settings-open");
-      window._profileSettingsOpen = true;
       fillMyPageHeader();
+      syncGuestLoginBanner(currentUser);
+      ensureMyPageLoginButton(currentUser);
       window.renderRewards?.();
       window.renderMyPageTrustSummary?.();
+    };
+
+    window.openProfileSettings = function() {
+      // Gear on public profile → main My Page tab (not fullscreen settings modal)
+      window._profileTabMode = false;
+      window._profileViewingOtherFromTab = false;
+      window._profileSettingsOpen = false;
+      document.body.classList.remove("profile-settings-open");
+      document.getElementById("profile-settings-button")?.setAttribute("aria-expanded", "false");
+      const settingsModal = document.getElementById("profile-settings-modal");
+      if (settingsModal) {
+        settingsModal.classList.add("hidden");
+        settingsModal.setAttribute("aria-hidden", "true");
+      }
+      const profileModal = document.getElementById("user-profile-modal");
+      if (profileModal && !profileModal.classList.contains("hidden")) {
+        clearTimeout(window._profileCloseTimer);
+        profileModal.classList.remove("profile-visible");
+        profileModal.classList.add("hidden");
+        window.releaseUserProfileModal?.(profileModal);
+      }
+      if (typeof window.switchTab === "function") window.switchTab("mypage");
+      else activateMypagePage();
     };
 
     window.closeProfileSettings = function() {
@@ -2933,7 +2960,8 @@ window.triggerHeartPop = function(button) {
       if (profileCard && accountArea && profileCard.parentElement !== accountArea) {
         accountArea.insertBefore(profileCard, accountArea.firstChild);
       }
-      if (mypage) {
+      // Keep mypage visible when it is the active main tab
+      if (mypage && currentPageTab !== "mypage") {
         mypage.classList.add("hidden");
         mypage.setAttribute("aria-hidden", "true");
       }
@@ -3035,7 +3063,7 @@ window.triggerHeartPop = function(button) {
     };
 
     window.switchTab = function(tab) {
-      if (!currentUser && ["post", "mycards", "mypage"].includes(tab)) {
+      if (!currentUser && ["post", "mycards"].includes(tab)) {
         window.openAuthChoiceModal?.();
         return;
       }
@@ -3070,18 +3098,23 @@ window.triggerHeartPop = function(button) {
         binderViews.forEach((element) => element?.style.removeProperty("display"));
         binderViews[1]?.setAttribute("aria-hidden", "false");
       }
-      if (tab === "mypage" && currentPageTab !== "mypage") {
-        window._profileReturnTab = currentPageTab || "home";
-      }
       if (tab !== "mypage") {
         window.closeProfileSettings?.();
-        if (window._profileTabMode) {
+        // Leaving mypage: dismiss public-profile overlay opened from this tab
+        if (window._profileTabMode || currentPageTab === "mypage") {
           window._profileTabMode = false;
           window._profileViewingOtherFromTab = false;
-          window.closeUserProfileModal?.();
+          const profileModal = document.getElementById("user-profile-modal");
+          if (profileModal && !profileModal.classList.contains("hidden")) {
+            clearTimeout(window._profileCloseTimer);
+            profileModal.classList.remove("profile-visible");
+            profileModal.classList.add("hidden");
+            window.releaseUserProfileModal?.(profileModal);
+          }
         }
       } else {
-        window._profileTabMode = true;
+        window._profileTabMode = false;
+        window._profileViewingOtherFromTab = false;
       }
       const returningHome = tab === "home" && currentPageTab !== "home";
       currentPageTab = tab;
@@ -3110,11 +3143,14 @@ window.triggerHeartPop = function(button) {
       document.getElementById("intro-section").classList.toggle("hidden", tab !== 'home');
       const hub = document.getElementById("gllit-hub");
       if (hub) hub.classList.toggle("hidden", tab !== "home");
-      const mypageSec = document.getElementById("mypage-section");
+      const mypageSec = ensureMypageSectionHost();
       const adminSec = document.getElementById("admin-section");
       const autoGoPage = document.getElementById("autogo-modal");
       const binderHub = document.getElementById("binder-hub-section");
-      if (mypageSec) mypageSec.classList.add("hidden");
+      if (mypageSec) {
+        mypageSec.classList.toggle("hidden", tab !== "mypage");
+        mypageSec.setAttribute("aria-hidden", tab === "mypage" ? "false" : "true");
+      }
       if (adminSec) adminSec.classList.toggle("hidden", tab !== 'admin');
       if (autoGoPage) autoGoPage.classList.toggle("hidden", tab !== 'autogo');
       if (binderHub) binderHub.classList.toggle("hidden", tab !== "binder");
@@ -3123,9 +3159,7 @@ window.triggerHeartPop = function(button) {
       fab.classList.toggle("flex", tab === 'home');
       if (tab === 'post') scheduleTabWork(() => renderSellTab());
       if (tab === 'mypage') {
-        scheduleTabWork(() => {
-          window.openMyCollectorProfile();
-        });
+        scheduleTabWork(() => activateMypagePage());
       }
       if (tab === "home") {
         window.resetFilters();
@@ -8376,7 +8410,9 @@ window.login = function() { if (typeof window.loginWithGoogle === "function") re
         profileDataServerConfirmedUid = null;
       }
       currentUser = user; window.currentUser = currentUser; window.currentUser = currentUser; window.currentUser = currentUser;
-      if (user && window._profileTabMode && !window._profileTarget?.id) window.openMyCollectorProfile?.();
+      if (currentPageTab === "mypage") {
+        activateMypagePage();
+      }
       window.XIntegration?.authStateChanged?.(user);
       connectDailyGacha(user);
       window.openProfileFromDeepLink?.(user);
@@ -14874,10 +14910,11 @@ window.renderHomeThemeSections = function(entries, cardHtmlById) {
       }
       if (returnFromProfileTab) {
         window._profileViewingOtherFromTab = false;
+        window._profileTabMode = false;
         if (returnToSelfProfile) {
           setTimeout(() => window.openUserProfile(currentUser.uid, getMyDisplayName(), window.getAppProfilePhoto?.() || ""), 0);
-        } else {
-          window._profileTabMode = false;
+        } else if (currentPageTab !== "mypage") {
+          // Legacy modal-as-tab return; main mypage tab stays put when already active
           window.switchTab?.(window._profileReturnTab || "home");
         }
       }
