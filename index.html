@@ -4855,7 +4855,7 @@ html.kp-ptr-pulling body {
   <script src="./js/ai-support.js?v=20261207-mypage-no-emoji"></script>
   <script src="./js/daily-gacha.js?v=20261212-pack-result-persist-v1"></script>
   <script src="./js/auth-last-provider.js?v=20261211-x-oauth2-direct-v2"></script>
-  <script type="module" src="./js/app-main.js?v=20261212-market-camera-verify-v1"></script>
+  <script type="module" src="./js/app-main.js?v=20261212-auth-guest-state-v1"></script>
   <script type="module" src="./js/guest-login-screen.js?v=20261211-x-oauth2-direct-v2"></script>
 
   <div id="xlogin-help-modal" class="hidden fixed inset-0 z-[10040] modal-backdrop items-end sm:items-center justify-center p-3" style="padding-top: max(12px, env(safe-area-inset-top)); padding-bottom: max(12px, env(safe-area-inset-bottom));" onclick="if(event.target===this) closeGoogleLoginHelp()">
@@ -9361,6 +9361,8 @@ window.ILLIT_CARD_ALBUMS = ILLIT_CARD_ALBUMS;
         const data = result?.data || {};
         if (!data.customToken) throw new Error("Custom token was not returned");
         const credential = await signInWithCustomToken(auth, data.customToken);
+        if (typeof auth.authStateReady === "function") await auth.authStateReady();
+        window.syncSignedInUi?.(auth.currentUser || credential.user);
         // CF already persists lineUserId / lineDisplayName / linePictureUrl (Admin SDK).
         const displayName = String(data.displayName || data.lineDisplayName || "").trim();
         const pictureUrl = /^https:\/\//i.test(String(data.pictureUrl || data.linePictureUrl || ""))
@@ -9465,7 +9467,8 @@ window.ILLIT_CARD_ALBUMS = ILLIT_CARD_ALBUMS;
 
     onAuthStateChanged(auth, async (user) => {
       if (user && !(await window.__ensureDeviceAccountAllowed(user))) return;
-      if (user && auth.currentUser?.uid !== user.uid) return;
+      if (user && auth.currentUser && auth.currentUser.uid !== user.uid) return;
+      window.syncSignedInUi?.(user || auth.currentUser);
       if (currentUser?.uid !== user?.uid) {
         profileDataUid = null;
         profileDataServerConfirmedUid = null;
