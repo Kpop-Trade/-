@@ -635,6 +635,7 @@
       if (document.hidden) stopStream();
       else if (phase === "live") startStream();
     });
+    window.addEventListener("pagehide", stopStream);
   }
 
   function pinVideo() {
@@ -653,6 +654,8 @@
     video.style.setProperty("object-position", "center center", "important");
     video.style.setProperty("transform", "none", "important");
     video.style.setProperty("z-index", "1", "important");
+    video.setAttribute("playsinline", "");
+    video.setAttribute("webkit-playsinline", "");
     video.playsInline = true;
     video.muted = true;
   }
@@ -793,7 +796,7 @@
       x: point.x * 0.65 + next[index].x * 0.35,
       y: point.y * 0.65 + next[index].y * 0.35
     }));
-    const motion = Math.max(ui.video.videoWidth, ui.video.videoHeight) * 0.008;
+    const motion = Math.max(ui.video.videoWidth, ui.video.videoHeight) * 0.018;
     stableFrames = shift < motion ? stableFrames + 1 : 0;
     return smoothed;
   }
@@ -817,13 +820,20 @@
     }));
   }
 
-  function loop() {
+  let lastDetectAt = 0;
+  let recognitionUrl = "";
+
+  function loop(now) {
     if (!loopOn || phase !== "live") return;
-    if (!detecting) {
+    const time = typeof now === "number" ? now : performance.now();
+    if (!detecting && time - lastDetectAt >= 16) {
+      lastDetectAt = time;
       detecting = true;
       try {
         const corners = smoothCorners(detectFrame());
         drawCorners(corners);
+        const guide = document.getElementById("smart-card-scanner-guide");
+        if (guide) guide.classList.toggle("is-tracking", !!corners);
         if (!corners) setStatus("トレカを映してください");
         else if (stableFrames >= 13) {
           setStatus("認識中…動かさないでください");
@@ -848,6 +858,52 @@
     return canvas;
   }
 
+  function guideCornersInVideo() {
+    const video = ui.video;
+    const guide = document.getElementById("smart-card-scanner-guide");
+    if (!video || !guide || !video.videoWidth || !video.videoHeight) return null;
+    const videoRect = video.getBoundingClientRect();
+    const frameRect = guide.getBoundingClientRect();
+    if (!(videoRect.width > 0 && frameRect.width > 0)) return null;
+    const scale = Math.max(videoRect.width / video.videoWidth, videoRect.height / video.videoHeight);
+    const drawnW = video.videoWidth * scale;
+    const drawnH = video.videoHeight * scale;
+    const ox = videoRect.left + (videoRect.width - drawnW) / 2;
+    const oy = videoRect.top + (videoRect.height - drawnH) / 2;
+    const toVideo = (x, y) => ({
+      x: Math.max(0, Math.min(video.videoWidth - 1, (x - ox) / scale)),
+      y: Math.max(0, Math.min(video.videoHeight - 1, (y - oy) / scale))
+    });
+    return [
+      toVideo(frameRect.left, frameRect.top),
+      toVideo(frameRect.right, frameRect.top),
+      toVideo(frameRect.right, frameRect.bottom),
+      toVideo(frameRect.left, frameRect.bottom)
+    ];
+  }
+
+  function coverFitCard(source) {
+    const fitted = document.createElement("canvas");
+    fitted.width = OUT_W;
+    fitted.height = OUT_H;
+    const ctx = fitted.getContext("2d");
+    const target = OUT_W / OUT_H;
+    const srcAspect = source.width / source.height;
+    let sx = 0;
+    let sy = 0;
+    let sw = source.width;
+    let sh = source.height;
+    if (srcAspect > target) {
+      sw = source.height * target;
+      sx = (source.width - sw) / 2;
+    } else {
+      sh = source.width / target;
+      sy = (source.height - sh) / 2;
+    }
+    ctx.drawImage(source, sx, sy, sw, sh, 0, 0, OUT_W, OUT_H);
+    return fitted;
+  }
+
   function canvasToFile(canvas) {
     return new Promise((resolve, reject) => {
       canvas.toBlob((blob) => {
@@ -864,22 +920,12 @@
     setStatus(auto ? "撮影しました" : "撮影しました");
     try {
       const source = grabSourceCanvas();
-      const corners = smoothed;
+      const tracked = smoothed && smoothed.length === 4 ? smoothed : null;
+      const corners = tracked || guideCornersInVideo();
       const warped = corners && corners.length === 4 ? warpToCard(source, corners) : null;
-      const output = warped || source;
-      if (!warped) {
-        const fitted = document.createElement("canvas");
-        fitted.width = OUT_W;
-        fitted.height = OUT_H;
-        const ctx = fitted.getContext("2d");
-        const scale = Math.min(OUT_W / source.width, OUT_H / source.height);
-        const dw = source.width * scale;
-        const dh = source.height * scale;
-        ctx.fillStyle = "#111";
-        ctx.fillRect(0, 0, OUT_W, OUT_H);
-        ctx.drawImage(source, (OUT_W - dw) / 2, (OUT_H - dh) / 2, dw, dh);
-        pendingFile = await canvasToFile(fitted);
-      } else pendingFile = await canvasToFile(output);
+      const output = warped || coverFitCard(source);
+      recognitionUrl = output.toDataURL("image/jpeg", 0.88);
+      pendingFile = await canvasToFile(output);
       previewUrl = URL.createObjectURL(pendingFile);
       ui.preview.src = previewUrl;
       ui.preview.hidden = false;
@@ -913,6 +959,13 @@
     window.__fromGuide = true;
     if (mode === "mycards" || mode === "post") window.__guideCamSearch = true;
     if (mode === "post") window._requestSellAiSearch = true;
+    if (recognitionUrl) {
+      if (!(window.__singleGuideRecognitionFramesByFile instanceof WeakMap)) {
+        window.__singleGuideRecognitionFramesByFile = new WeakMap();
+      }
+      window.__singleGuideRecognitionFramesByFile.set(file, [recognitionUrl]);
+      window.__singleGuideRecognitionFrames = [recognitionUrl];
+    }
     const onComplete = options.onComplete;
     const snapshot = options;
     close();
@@ -965,27 +1018,48 @@
     requestAnimationFrame(loop);
   }
 
-  async function warpStillFile(file) {
-    const bitmap = await createImageBitmap(file);
-    const scale = DETECT_LONG_EDGE / Math.max(bitmap.width, bitmap.height);
-    const w = Math.max(32, Math.round(bitmap.width * scale));
-    const h = Math.max(32, Math.round(bitmap.height * scale));
-    const small = document.createElement("canvas");
-    small.width = w;
-    small.height = h;
-    const smallCtx = small.getContext("2d", { willReadFrequently: true });
-    smallCtx.drawImage(bitmap, 0, 0, w, h);
-    const quad = detectQuad(smallCtx.getImageData(0, 0, w, h), w, h);
-    if (!quad) return file;
-    const full = document.createElement("canvas");
-    full.width = bitmap.width;
-    full.height = bitmap.height;
-    full.getContext("2d").drawImage(bitmap, 0, 0);
-    const warped = warpToCard(full, quad.map((point) => ({
-      x: point.x / w * bitmap.width,
-      y: point.y / h * bitmap.height
-    })));
-    return warped ? canvasToFile(warped) : file;
+  function loadImage(src) {
+    return new Promise((resolve, reject) => {
+      const image = new Image();
+      image.onload = () => resolve(image);
+      image.onerror = () => reject(new Error("画像を読み込めませんでした。"));
+      image.src = src;
+    });
+  }
+
+  async function prepareGalleryFile(file) {
+    const url = URL.createObjectURL(file);
+    try {
+      const image = await loadImage(url);
+      const maxEdge = 1600;
+      const scale = Math.min(1, maxEdge / Math.max(image.width, image.height));
+      const source = document.createElement("canvas");
+      source.width = Math.max(1, Math.round(image.width * scale));
+      source.height = Math.max(1, Math.round(image.height * scale));
+      source.getContext("2d").drawImage(image, 0, 0, source.width, source.height);
+      const detScale = DETECT_LONG_EDGE / Math.max(source.width, source.height);
+      const dw = Math.max(32, Math.round(source.width * detScale));
+      const dh = Math.max(32, Math.round(source.height * detScale));
+      const det = document.createElement("canvas");
+      det.width = dw;
+      det.height = dh;
+      const detCtx = det.getContext("2d", { willReadFrequently: true });
+      detCtx.drawImage(source, 0, 0, dw, dh);
+      const quad = detectQuad(detCtx.getImageData(0, 0, dw, dh), dw, dh);
+      let output = null;
+      if (quad) {
+        const corners = quad.map((point) => ({
+          x: point.x / dw * source.width,
+          y: point.y / dh * source.height
+        }));
+        output = warpToCard(source, corners);
+      }
+      if (!output) output = coverFitCard(source);
+      const recognition = output.toDataURL("image/jpeg", 0.88);
+      return { file: await canvasToFile(output), recognitionUrl: recognition };
+    } finally {
+      URL.revokeObjectURL(url);
+    }
   }
 
   function chooseGallery() {
@@ -997,18 +1071,24 @@
       const file = input.files && input.files[0];
       input.remove();
       if (!file) return;
-      let next = file;
-      try { next = await warpStillFile(file); } catch (error) { next = file; }
-      pendingFile = next;
-      if (previewUrl) URL.revokeObjectURL(previewUrl);
-      previewUrl = URL.createObjectURL(next);
-      ui.preview.src = previewUrl;
-      ui.preview.hidden = false;
-      ui.actions.hidden = false;
-      ui.shutter.parentElement.hidden = true;
-      loopOn = false;
-      stopStream();
-      phase = "preview";
+      try {
+        const prepared = await prepareGalleryFile(file);
+        pendingFile = prepared.file;
+        recognitionUrl = prepared.recognitionUrl;
+        if (previewUrl) URL.revokeObjectURL(previewUrl);
+        previewUrl = URL.createObjectURL(pendingFile);
+        ui.preview.src = previewUrl;
+        ui.preview.hidden = false;
+        ui.actions.hidden = false;
+        ui.shutter.parentElement.hidden = true;
+        loopOn = false;
+        stopStream();
+        phase = "preview";
+        setStatus("この写真を使うか、撮り直してください");
+      } catch (error) {
+        console.error(error);
+        showError("画像を読み込めませんでした。別の写真を選んでください。");
+      }
     }, { once: true });
     document.body.appendChild(input);
     input.click();

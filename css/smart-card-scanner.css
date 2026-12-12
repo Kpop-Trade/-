@@ -66,6 +66,9 @@
   box-shadow: none;
   pointer-events: none;
 }
+#smart-card-scanner-guide.is-tracking {
+  opacity: 0.35;
+}
 #smart-card-scanner-status {
   position: fixed;
   left: 50%;
