@@ -60,7 +60,7 @@
   <script src="https://cdnjs.cloudflare.com/ajax/libs/jszip/3.10.1/jszip.min.js?v=20261121"></script>
 
   <script src="./js/tailwind-config.js?v=20261206-brand-palette"></script>
-  <link rel="stylesheet" href="./styles.css?v=20261212-guide-cam-preview-v1">
+  <link rel="stylesheet" href="./styles.css?v=20261212-guide-cam-layer-v1">
   <link rel="stylesheet" href="./liquid-glass.css?v=20261206-brand-palette">
   <link rel="stylesheet" href="./mycards-binder.css?v=20261211-binder-album-first-v1">
   <link rel="stylesheet" href="./card-3d-view.css?v=20261208-card-3d-immersive-v1">
@@ -18363,8 +18363,8 @@ function getAiCardVectors() {
 
 <script src="./js/guide-cam-bulk.js?v=20261121"></script>
 <div id="single-guide-modal" class="hidden fixed inset-0 z-[9999] text-white">
+  <video id="single-guide-vid" autoplay playsinline muted></video>
   <div id="single-guide-stage" class="sg-stage">
-    <video id="single-guide-vid" autoplay playsinline muted></video>
     <div id="single-guide-frame" aria-hidden="true">
       <span aria-hidden="true" style="display:none!important;">カードの四隅を枠に合わせる</span>
     </div>
@@ -18404,13 +18404,13 @@ function getAiCardVectors() {
     <div id="single-guide-recent-list"></div>
   </section>
 </div>
-<script src="./js/single-guide-cam.js?v=20261212-guide-cam-preview-v1"></script>
+<script src="./js/single-guide-cam.js?v=20261212-guide-cam-layer-v1"></script>
 
 <script src="./js/guide-cam-mode-sync.js?v=20261206-listing-perf"></script>
 
 
 <script id="ai-scan-anim-script" src="./js/ai-scan-anim.js?v=20261207-smooth-ai-scan"></script>
-  <script src="./card-frame-detector.js?v=20261212-guide-cam-preview-v1"></script>
+  <script src="./card-frame-detector.js?v=20261212-guide-cam-layer-v1"></script>
 <script src="./js/guide-cam-shell.js?v=20261212-guide-cam-quota-v1"></script>
 
 <script src="./js/member-field-toggle.js?v=20261206-listing-perf"></script>
