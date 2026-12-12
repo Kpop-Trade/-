@@ -343,9 +343,11 @@ window.__autoGoRefs = {
       if (code.includes("popup-closed") || code.includes("cancelled")) {
         return "";
       }
+      const detail = error?.detail ? JSON.stringify(error.detail).slice(0, 240) : "";
+      const reason = [error?.code, error?.message, detail].filter(Boolean).join(" / ");
       return mode === "link"
-        ? "X連携に失敗しました。時間をおいて再度お試しください。"
-        : "Xログインに失敗しました。時間をおいて再度お試しください。";
+        ? `X連携に失敗しました（${reason || "原因不明"}）`
+        : `Xログインに失敗しました（${reason || "原因不明"}）`;
     }
     async function clearAuthSessionForUnauthenticatedCallable() {
       // httpsCallable は currentUser がいれば必ず ID トークンを付ける。
@@ -365,45 +367,40 @@ window.__autoGoRefs = {
       }
     }
 
-    async function postExchangeXTokenWithoutAuth(payload) {
-      // httpsCallable は currentUser の ID トークンを必ず付ける。
-      // ログインは未認証で呼ぶ必要があるので、Authorization を付けない。
+    async function postExchangeXToken(payload) {
       const response = await fetch("https://asia-northeast1-illit-7ecd4.cloudfunctions.net/exchangeXToken", {
         method: "POST",
         headers: { "Content-Type": "application/json" },
-        body: JSON.stringify({ data: payload })
+        body: JSON.stringify(payload)
       });
       const body = await response.json().catch(() => ({}));
       if (!response.ok || body?.error) {
-        const message = String(body?.error?.message || "Xログインに失敗しました");
+        const message = String(body?.error || body?.message || `HTTP ${response.status}`);
         const error = new Error(message);
-        error.code = String(body?.error?.status || response.status);
+        error.code = String(body?.code || response.status);
+        error.detail = body?.detail || null;
         throw error;
       }
-      return { data: body?.result || {} };
+      return body || {};
     }
 
     async function callExchangeXToken({ mode, code, codeVerifier }) {
       const oauthMode = mode === "link" ? "link" : "login";
-      const payload = { mode: oauthMode, code, codeVerifier };
+      const payload = {
+        mode: oauthMode,
+        code,
+        codeVerifier,
+        redirectUri: X_OAUTH_REDIRECT_URI
+      };
       if (oauthMode === "link") {
         await waitForAuthReadyBriefly(8000);
         const user = auth.currentUser;
-        if (!user) {
-          throw new Error("X連携にはログインが必要です");
-        }
-        await user.getIdToken(true);
-        return rewardCalls.exchangeXToken(payload);
+        if (!user) throw new Error("X連携にはログインが必要です");
+        payload.idToken = await user.getIdToken(true);
+        return postExchangeXToken(payload);
       }
       await clearAuthSessionForUnauthenticatedCallable();
-      if (auth.currentUser) {
-        try { await signOut(auth); } catch (_) {}
-        await waitForAuthReadyBriefly(3000);
-      }
-      // 未ログインなら httpsCallable は Authorization を付けない。
-      if (!auth.currentUser) return rewardCalls.exchangeXToken(payload);
-      // セッションが残って不正トークンが付く場合だけ、Authorization なしで呼ぶ。
-      return postExchangeXTokenWithoutAuth(payload);
+      return postExchangeXToken(payload);
     }
 
     async function completeXOauthWithCode({ code, state, mode }) {
@@ -415,12 +412,11 @@ window.__autoGoRefs = {
         throw new Error("X OAuth state mismatch");
       }
       const oauthMode = mode === "link" ? "link" : "login";
-      const result = await callExchangeXToken({
+      const data = await callExchangeXToken({
         mode: oauthMode,
         code,
         codeVerifier
       });
-      const data = result?.data || {};
       if (oauthMode === "link") {
         if (!auth.currentUser || (expectedLinkUid && auth.currentUser.uid !== expectedLinkUid)) {
           throw new Error("The signed-in account changed during X linking");

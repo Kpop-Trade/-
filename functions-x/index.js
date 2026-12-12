@@ -4,7 +4,7 @@
  * Top-level work is kept under ~1s: only requires + defineSecret + onCall registration.
  */
 const { setGlobalOptions } = require("firebase-functions/v2");
-const { onCall, HttpsError } = require("firebase-functions/v2/https");
+const { onRequest } = require("firebase-functions/v2/https");
 const { defineSecret } = require("firebase-functions/params");
 const { createHash } = require("crypto");
 
@@ -48,11 +48,10 @@ function normalizeFollowersCount(value) {
   return Math.floor(n);
 }
 
-async function assertExchangeXTokenRateLimit(request) {
+async function assertExchangeXTokenRateLimit(req, uid) {
   const admin = ensureAdmin();
-  const uid = typeof request.auth?.uid === "string" ? request.auth.uid : "";
-  const forwarded = String(request.rawRequest?.headers?.["x-forwarded-for"] || "").split(",")[0].trim();
-  const ip = forwarded || String(request.rawRequest?.ip || request.rawRequest?.socket?.remoteAddress || "unknown");
+  const forwarded = String(req.headers?.["x-forwarded-for"] || "").split(",")[0].trim();
+  const ip = forwarded || String(req.ip || req.socket?.remoteAddress || "unknown");
   const bucketKey = createHash("sha256")
     .update(uid ? `uid:${uid}` : `ip:${ip}`)
     .digest("hex")
@@ -68,7 +67,10 @@ async function assertExchangeXTokenRateLimit(request) {
     const count = Number(data.count) || 0;
     if (now - windowStart < windowMs) {
       if (count >= maxAttempts) {
-        throw new HttpsError("resource-exhausted", "試行が多すぎます。しばらくしてからお試しください。");
+        const error = new Error("試行が多すぎます。しばらくしてからお試しください。");
+        error.status = 429;
+        error.code = "resource-exhausted";
+        throw error;
       }
       tx.set(ref, {
         windowStart,
@@ -88,82 +90,132 @@ async function assertExchangeXTokenRateLimit(request) {
   void admin;
 }
 
-// login: 未認証で customToken を発行（クライアントは無効 ID トークンを付けないこと）
-// link: ログイン済みユーザーの有効 ID トークン必須
-exports.exchangeXToken = onCall({
+function fail(status, code, message, detail) {
+  const error = new Error(message);
+  error.status = status;
+  error.code = code;
+  error.detail = detail || null;
+  return error;
+}
+
+function readJsonBody(req) {
+  if (req.body && typeof req.body === "object" && !Buffer.isBuffer(req.body)) return req.body;
+  if (typeof req.body === "string" && req.body.trim()) {
+    try { return JSON.parse(req.body); } catch (_) { return {}; }
+  }
+  return {};
+}
+
+async function exchangeXAuthorizationCode(code, codeVerifier, redirectUri) {
+  const clientSecret = String(X_CLIENT_SECRET.value() || "").trim();
+  const form = {
+    grant_type: "authorization_code",
+    code,
+    redirect_uri: redirectUri,
+    code_verifier: codeVerifier,
+    client_id: X_OAUTH_CLIENT_ID
+  };
+  async function requestToken(confidential) {
+    const headers = { "Content-Type": "application/x-www-form-urlencoded" };
+    if (confidential) {
+      headers.Authorization = `Basic ${Buffer.from(`${X_OAUTH_CLIENT_ID}:${clientSecret}`).toString("base64")}`;
+    }
+    const response = await fetch("https://api.x.com/2/oauth2/token", {
+      method: "POST",
+      headers,
+      body: new URLSearchParams(form)
+    });
+    const data = await response.json().catch(() => ({}));
+    return { ok: response.ok, status: response.status, data };
+  }
+  let exchanged = await requestToken(false);
+  const clientRejected = !exchanged.ok
+    && ["invalid_client", "unauthorized_client"].includes(String(exchanged.data?.error || ""));
+  if (clientRejected && clientSecret) exchanged = await requestToken(true);
+  if (!exchanged.ok || typeof exchanged.data?.access_token !== "string") {
+    console.error("X token exchange rejected:", exchanged.status, exchanged.data);
+    throw fail(
+      401,
+      String(exchanged.data?.error || "x-token-exchange-failed"),
+      `Xトークン交換に失敗しました（${exchanged.status} ${exchanged.data?.error || "unknown"}）`,
+      exchanged.data
+    );
+  }
+  return exchanged.data;
+}
+
+// login: 未認証 HTTP で customToken を発行。Callable の 401 を避ける。
+// link: body.idToken を検証してから X を連携する。
+exports.exchangeXToken = onRequest({
   region: "asia-northeast1",
   cors: true,
-  // クライアントは App Check を初期化していない。login は未認証で customToken を返す。
-  enforceAppCheck: false,
+  invoker: "public",
   secrets: [X_CLIENT_SECRET]
-}, async (request) => {
-  const admin = ensureAdmin();
-  await assertExchangeXTokenRateLimit(request);
-
-  const mode = request.data?.mode === "link" ? "link" : "login";
-  const code = typeof request.data?.code === "string" ? request.data.code.trim() : "";
-  const codeVerifier = typeof request.data?.codeVerifier === "string" ? request.data.codeVerifier.trim() : "";
-  if (!code || code.length > 4096 || !codeVerifier || codeVerifier.length > 256) {
-    throw new HttpsError("invalid-argument", "X認証情報を確認してください。");
+}, async (req, res) => {
+  if (req.method === "OPTIONS") {
+    res.status(204).send("");
+    return;
   }
-  // login は request.auth なしで続行。link のみ認証必須。
-  // （不正トークンは Functions プロトコル層で弾かれるため、クライアント側で除去する）
-  if (mode === "link" && !request.auth?.uid) {
-    throw new HttpsError("unauthenticated", "X連携にはログインが必要です。");
-  }
-  if (mode === "login" && request.auth?.uid) {
-    // 付いていても害はないが、ログインフローは customToken サインイン前提
-    console.info("exchangeXToken login called with existing auth uid:", request.auth.uid);
+  if (req.method !== "POST") {
+    res.status(405).json({ error: "POST のみ受け付けます。", code: "method-not-allowed" });
+    return;
   }
 
-  const clientSecret = X_CLIENT_SECRET.value();
-  if (!clientSecret) {
-    console.error("X_CLIENT_SECRET is not configured.");
-    throw new HttpsError("failed-precondition", "Xログインを利用できません。");
-  }
-
-  const basic = Buffer.from(`${X_OAUTH_CLIENT_ID}:${clientSecret}`).toString("base64");
-  let tokenData;
   try {
-    const tokenResponse = await fetch("https://api.x.com/2/oauth2/token", {
-      method: "POST",
-      headers: {
-        Authorization: `Basic ${basic}`,
-        "Content-Type": "application/x-www-form-urlencoded"
-      },
-      body: new URLSearchParams({
-        grant_type: "authorization_code",
-        code,
-        redirect_uri: X_OAUTH_REDIRECT_URI,
-        code_verifier: codeVerifier
-      })
-    });
-    tokenData = await tokenResponse.json().catch(() => ({}));
-    if (!tokenResponse.ok || typeof tokenData?.access_token !== "string") {
-      console.warn("X token exchange rejected:", tokenResponse.status, tokenData?.error || "unknown");
-      throw new Error("token exchange failed");
+    const admin = ensureAdmin();
+    const body = readJsonBody(req);
+    const mode = body.mode === "link" ? "link" : "login";
+    const code = typeof body.code === "string" ? body.code.trim() : "";
+    const codeVerifier = typeof body.codeVerifier === "string" ? body.codeVerifier.trim() : "";
+    const redirectUri = typeof body.redirectUri === "string" && body.redirectUri.trim()
+      ? body.redirectUri.trim()
+      : X_OAUTH_REDIRECT_URI;
+    if (!code || code.length > 4096 || !codeVerifier || codeVerifier.length > 256) {
+      throw fail(400, "invalid-argument", "X認証情報を確認してください。");
     }
-  } catch (error) {
-    console.warn("X token exchange failed:", error?.message || error);
-    throw new HttpsError("unauthenticated", "X認証を完了できませんでした。もう一度お試しください。");
-  }
+    if (redirectUri !== X_OAUTH_REDIRECT_URI) {
+      throw fail(400, "redirect-uri-mismatch", "redirectUri が登録済みの Callback URL と一致しません。", {
+        expected: X_OAUTH_REDIRECT_URI,
+        received: redirectUri
+      });
+    }
 
-  let xUserRaw;
-  try {
-    const meResponse = await fetch(
-      "https://api.x.com/2/users/me?user.fields=profile_image_url,username,name,public_metrics",
-      { headers: { Authorization: `Bearer ${tokenData.access_token}` } }
-    );
-    const meData = await meResponse.json().catch(() => ({}));
-    xUserRaw = meData?.data;
-    if (!meResponse.ok || typeof xUserRaw?.id !== "string" || !xUserRaw.id.trim()) {
-      console.warn("X users/me rejected:", meResponse.status, meData?.detail || meData?.title || "unknown");
-      throw new Error("profile request failed");
+    let linkUid = "";
+    if (mode === "link") {
+      const idToken = typeof body.idToken === "string" ? body.idToken.trim() : "";
+      if (!idToken) throw fail(401, "missing-id-token", "X連携にはログインが必要です。");
+      try {
+        const decoded = await admin.auth().verifyIdToken(idToken);
+        linkUid = decoded.uid;
+      } catch (error) {
+        console.error("X link idToken rejected:", error?.code || error);
+        throw fail(401, error?.code || "invalid-id-token", "ログイン状態を確認できませんでした。", {
+          message: error?.message || String(error)
+        });
+      }
     }
-  } catch (error) {
-    console.warn("X profile request failed:", error?.message || error);
-    throw new HttpsError("unauthenticated", "Xプロフィールを取得できませんでした。");
-  }
+
+    await assertExchangeXTokenRateLimit(req, linkUid);
+    const tokenData = await exchangeXAuthorizationCode(code, codeVerifier, redirectUri);
+
+    let xUserRaw;
+    let meData = {};
+    try {
+      const meResponse = await fetch(
+        "https://api.x.com/2/users/me?user.fields=profile_image_url,username,name,public_metrics",
+        { headers: { Authorization: `Bearer ${tokenData.access_token}` } }
+      );
+      meData = await meResponse.json().catch(() => ({}));
+      xUserRaw = meData?.data;
+      if (!meResponse.ok || typeof xUserRaw?.id !== "string" || !xUserRaw.id.trim()) {
+        console.error("X users/me rejected:", meResponse.status, meData);
+        throw fail(401, "x-profile-failed", `Xプロフィールを取得できませんでした（${meResponse.status}）`, meData);
+      }
+    } catch (error) {
+      if (error?.code) throw error;
+      console.error("X profile request failed:", error?.message || error);
+      throw fail(401, "x-profile-failed", "Xプロフィールを取得できませんでした。", { message: error?.message || String(error) });
+    }
 
   const followersCount = normalizeFollowersCount(xUserRaw.public_metrics?.followers_count ?? 0);
   const xUser = {
@@ -176,7 +228,7 @@ exports.exchangeXToken = onCall({
     followersCount
   };
   if (!xUser.id) {
-    throw new HttpsError("unauthenticated", "Xユーザーを確認できませんでした。");
+    throw fail(401, "x-user-missing", "Xユーザーを確認できませんでした。");
   }
 
   const xProfilePatch = {
@@ -196,9 +248,8 @@ exports.exchangeXToken = onCall({
   };
 
   if (mode === "link") {
-    const uid = request.auth.uid;
     try {
-      const userRef = db().collection("users").doc(uid);
+      const userRef = db().collection("users").doc(linkUid);
       await db().runTransaction(async (tx) => {
         const snap = await tx.get(userRef);
         const data = snap.exists ? (snap.data() || {}) : {};
@@ -212,11 +263,12 @@ exports.exchangeXToken = onCall({
           updatedAt: FV().serverTimestamp()
         }, { merge: true });
       });
-      return { success: true, xUser };
+      res.status(200).json({ success: true, xUser });
+      return;
     } catch (error) {
-      if (error instanceof HttpsError) throw error;
+      if (error?.code && error?.status) throw error;
       console.error("X account link failed:", error?.code || error);
-      throw new HttpsError("internal", "X連携を完了できませんでした。");
+      throw fail(500, error?.code || "link-failed", "X連携を完了できませんでした。", { message: error?.message || String(error) });
     }
   }
 
@@ -259,10 +311,23 @@ exports.exchangeXToken = onCall({
     }, { merge: true });
 
     const customToken = await admin.auth().createCustomToken(uid);
-    return { customToken, xUser };
+    res.status(200).json({ customToken, xUser });
   } catch (error) {
-    if (error instanceof HttpsError) throw error;
+    if (error?.code && error?.status) throw error;
     console.error("X Firebase custom token creation failed:", error?.code || error);
-    throw new HttpsError("internal", "Xログインを完了できませんでした。");
+    throw fail(500, error?.code || "custom-token-failed", "Xログインを完了できませんでした。", { message: error?.message || String(error) });
+  }
+  } catch (error) {
+    const status = Number(error?.status) || 500;
+    const code = String(error?.code || "internal");
+    const message = String(error?.message || "Xログインを完了できませんでした。");
+    console.error("exchangeXToken failed:", status, code, message, error?.detail || "");
+    if (!res.headersSent) {
+      res.status(status).json({
+        error: message,
+        code,
+        detail: error?.detail || null
+      });
+    }
   }
 });
