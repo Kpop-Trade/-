@@ -93,7 +93,8 @@ async function assertExchangeXTokenRateLimit(request) {
 exports.exchangeXToken = onCall({
   region: "asia-northeast1",
   cors: true,
-  // クライアントは App Check を初期化していない。login は未認証で customToken を返す。
+  invoker: "public",
+  // 未ログインの X ログインを 401 で止めない。App Check はクライアント未初期化。
   enforceAppCheck: false,
   secrets: [X_CLIENT_SECRET]
 }, async (request) => {
@@ -116,31 +117,41 @@ exports.exchangeXToken = onCall({
     console.info("exchangeXToken login called with existing auth uid:", request.auth.uid);
   }
 
-  const clientSecret = X_CLIENT_SECRET.value();
-  if (!clientSecret) {
-    console.error("X_CLIENT_SECRET is not configured.");
-    throw new HttpsError("failed-precondition", "Xログインを利用できません。");
-  }
+  const clientSecret = String(X_CLIENT_SECRET.value() || "").trim();
+  const tokenBody = {
+    grant_type: "authorization_code",
+    code,
+    redirect_uri: X_OAUTH_REDIRECT_URI,
+    code_verifier: codeVerifier,
+    client_id: X_OAUTH_CLIENT_ID
+  };
 
-  const basic = Buffer.from(`${X_OAUTH_CLIENT_ID}:${clientSecret}`).toString("base64");
-  let tokenData;
-  try {
+  async function requestXToken(useConfidentialClient) {
+    const headers = { "Content-Type": "application/x-www-form-urlencoded" };
+    if (useConfidentialClient) {
+      headers.Authorization = `Basic ${Buffer.from(`${X_OAUTH_CLIENT_ID}:${clientSecret}`).toString("base64")}`;
+    }
     const tokenResponse = await fetch("https://api.x.com/2/oauth2/token", {
       method: "POST",
-      headers: {
-        Authorization: `Basic ${basic}`,
-        "Content-Type": "application/x-www-form-urlencoded"
-      },
-      body: new URLSearchParams({
-        grant_type: "authorization_code",
-        code,
-        redirect_uri: X_OAUTH_REDIRECT_URI,
-        code_verifier: codeVerifier
-      })
+      headers,
+      body: new URLSearchParams(tokenBody)
     });
-    tokenData = await tokenResponse.json().catch(() => ({}));
-    if (!tokenResponse.ok || typeof tokenData?.access_token !== "string") {
-      console.warn("X token exchange rejected:", tokenResponse.status, tokenData?.error || "unknown");
+    const data = await tokenResponse.json().catch(() => ({}));
+    return { ok: tokenResponse.ok, status: tokenResponse.status, data };
+  }
+
+  let tokenData;
+  try {
+    // Public client は client_id を body に入れ、secret は送らない。
+    // Confidential client だけ Basic 認証。先に public で試し、invalid_client のときだけ confidential に切り替える。
+    let exchanged = await requestXToken(false);
+    const clientRejected = !exchanged.ok && ["invalid_client", "unauthorized_client"].includes(String(exchanged.data?.error || ""));
+    if (clientRejected && clientSecret) {
+      exchanged = await requestXToken(true);
+    }
+    tokenData = exchanged.data;
+    if (!exchanged.ok || typeof tokenData?.access_token !== "string") {
+      console.warn("X token exchange rejected:", exchanged.status, tokenData?.error || "unknown");
       throw new Error("token exchange failed");
     }
   } catch (error) {
