@@ -34,6 +34,7 @@
   const MAX_MISSED_DETECTION_FRAMES = 5;
   const MAX_CORNER_JUMP = 0.18;
   const CORNER_LERP = 0.35;
+  const OVERLAY_GRACE_MS = 150;
   const MOVE_EPS = 0.025;
   const STABLE_MIN_MS = 340;
   const FOCUS_MIN = 22; // ラプラシアン分散の下限（ぼやけ除外）
@@ -48,6 +49,7 @@
   let bestFrameCorners = null;
   let recognitionFrameSamples = [];
   let lastRecognitionSampleAt = 0;
+  let lastTrackedAt = 0;
 
   function ensureOverlay(vid) {
     const parent = vid.parentElement;
@@ -61,9 +63,12 @@
       if (canvas !== overlayCanvas) canvas.remove();
     });
     if (!overlayCanvas) {
+      overlayCanvas = document.getElementById("card-auto-detect-overlay");
+    }
+    if (!overlayCanvas) {
       overlayCanvas = document.createElement("canvas");
       overlayCanvas.id = "card-auto-detect-overlay";
-      parent.appendChild(overlayCanvas);
+      vid.insertAdjacentElement("afterend", overlayCanvas);
     }
     overlayCanvas.style.cssText =
       "position:fixed;inset:0;width:100vw;height:100dvh;pointer-events:none;z-index:2;background:transparent;";
@@ -1391,6 +1396,32 @@
     };
   }
 
+  function coverScreenPoint(corner, video, overlay) {
+    const viewW = video.clientWidth || video.getBoundingClientRect().width;
+    const viewH = video.clientHeight || video.getBoundingClientRect().height;
+    const scale = Math.max(viewW / video.videoWidth, viewH / video.videoHeight);
+    const renderedW = video.videoWidth * scale;
+    const renderedH = video.videoHeight * scale;
+    const cropX = (viewW - renderedW) / 2;
+    const cropY = (viewH - renderedH) / 2;
+    const videoRect = video.getBoundingClientRect();
+    const overlayRect = overlay.getBoundingClientRect();
+    return {
+      x: videoRect.left - overlayRect.left + cropX + corner.x * renderedW,
+      y: videoRect.top - overlayRect.top + cropY + corner.y * renderedH
+    };
+  }
+
+  function overlayStillVisible() {
+    return !!(currentCorners && currentCorners.length === 4 && lastTrackedAt
+      && performance.now() - lastTrackedAt <= OVERLAY_GRACE_MS);
+  }
+
+  function setGuideFrameTracking(tracking) {
+    const frame = document.getElementById("single-guide-frame");
+    if (frame) frame.classList.toggle("is-tracking", !!tracking);
+  }
+
   function drawOverlay(cv, box, corners, progress, focused, confident, hasDetection, coverMap) {
     const rect = cv.getBoundingClientRect();
     if (!rect.width || !rect.height) return;
@@ -1407,10 +1438,8 @@
     const color = isLocked ? "#10b981" : progress >= 0.35 ? "#34d399" : "#a855f7";
 
     if (corners && corners.length === 4) {
-      const pts = corners.map((c) => ({
-        x: coverMap.offsetX + c.x * coverMap.width,
-        y: coverMap.offsetY + c.y * coverMap.height
-      }));
+      const video = document.getElementById("single-guide-vid");
+      const pts = corners.map((c) => coverScreenPoint(c, video, cv));
       ctx.beginPath();
       ctx.moveTo(pts[0].x, pts[0].y);
       for (let i = 1; i < 4; i++) ctx.lineTo(pts[i].x, pts[i].y);
@@ -1548,12 +1577,12 @@
    * ビデオ座標の4隅から真っ直ぐなトレカ画像を生成
    * cornersNorm: 正規化 [TL,TR,BR,BL]
    */
-  function warpCardFromSource(source, cornersNorm, brightness) {
+  function warpCardFromSource(source, cornersNorm, brightness, insetAmount) {
     const vw = source.videoWidth || source.naturalWidth || source.width || 0;
     const vh = source.videoHeight || source.naturalHeight || source.height || 0;
     if (!vw || !vh || !cornersNorm || cornersNorm.length !== 4) return null;
 
-    const inset = insetCorners(cornersNorm, WARP_INSET);
+    const inset = insetCorners(cornersNorm, insetAmount == null ? WARP_INSET : insetAmount);
     const src = inset.map((c) => ({ x: c.x * vw, y: c.y * vh }));
     const outW = 660;
     const outH = 1020;
@@ -1779,6 +1808,8 @@
     bestFrameCorners = null;
     bestFrameCanvas = null;
     window.__autoCaptureFrame = null;
+    lastTrackedAt = 0;
+    setGuideFrameTracking(false);
     recognitionFrameSamples = [];
     lastRecognitionSampleAt = 0;
     window.__singleGuideRecognitionFrames = [];
@@ -1826,7 +1857,13 @@
               detected = null;
             }
 
-            if (detected) {
+            const trackingNow = detected
+              && detected.focus >= FOCUS_MIN
+              && detected.edgeScore >= EDGE_MIN * lastThresholdScale
+              && detected.confidence >= CONF_MIN * lastThresholdScale
+              && isUsableQuad(detected.corners);
+            if (trackingNow) {
+              lastTrackedAt = performance.now();
               missedDetectionFrames = 0;
               if (!detectionStartedAt) detectionStartedAt = performance.now();
               const previousCorners = cornerHistory[cornerHistory.length - 1];
@@ -1891,10 +1928,11 @@
               window.__detectedCardFocus = 0;
               window.__detectedCardConfidence = 0;
               window.__autoCaptureFrame = null;
-              if (missedDetectionFrames > MAX_MISSED_DETECTION_FRAMES) {
+              if (performance.now() - lastTrackedAt > OVERLAY_GRACE_MS) {
                 smoothBox = null;
                 targetCorners = null;
                 currentCorners = null;
+                lastTrackedAt = 0;
                 recognitionFrameSamples = [];
                 lastRecognitionSampleAt = 0;
               }
@@ -1929,9 +1967,11 @@
           }
           const captureReady = autoCaptureEnabled && !autoCaptured && !!targetCorners
             && lockStartedAt > 0 && now - lockStartedAt >= 550;
-          const hasDetection = !!targetCorners && missedDetectionFrames === 0;
+          const overlayVisible = overlayStillVisible();
+          const hasDetection = overlayVisible;
+          setGuideFrameTracking(overlayVisible);
           updateFrameFeedback(frame, isLocked ? 1 : progress, hasDetection, focused, confident);
-          if (cv) drawOverlay(cv, smoothBox, currentCorners, progress, focused, confident, hasDetection, coverMap);
+          if (cv) drawOverlay(cv, overlayVisible ? smoothBox : null, overlayVisible ? currentCorners : null, progress, focused, confident, hasDetection, coverMap);
 
           if (captureReady) {
             autoCaptured = true;
@@ -1959,6 +1999,8 @@
     smoothBox = null;
     targetCorners = null;
     currentCorners = null;
+    lastTrackedAt = 0;
+    setGuideFrameTracking(false);
     stableFrames = 0;
     missedDetectionFrames = 0;
     isProcessing = false;
@@ -2651,36 +2693,13 @@
       window.snapSingleGuideCam = function (...args) {
         const performSnap = async () => {
         const video = document.getElementById("single-guide-vid");
-        const captureSource = window.__autoCaptureFrame || video;
-        const shutterGuide = video ? guideNormFromVideo(video) : null;
-        const shutterDetection = shutterGuide && video && video.videoWidth > 0
-          ? detectCardQuad(video, shutterGuide)
+        const captureSource = video;
+        const displayedCorners = overlayStillVisible() && isUsableQuad(currentCorners)
+          ? currentCorners.map((point) => ({ ...point }))
           : null;
-        const shutterUsable = shutterDetection
-          && shutterDetection.focus >= FOCUS_MIN
-          && shutterDetection.edgeScore >= EDGE_MIN * lastThresholdScale
-          && shutterDetection.confidence >= CONF_MIN * lastThresholdScale
-          && isUsableQuad(shutterDetection.corners);
-        if (shutterUsable) {
-          lastFocusScore = shutterDetection.focus;
-          lastEdgeScore = shutterDetection.edgeScore;
-          lastConfidence = shutterDetection.confidence;
-          targetCorners = shutterDetection.corners.map((point) => ({ ...point }));
-          window.__detectedCardCorners = targetCorners.map((point) => ({ ...point }));
-        }
-        const detectedCandidate = shutterUsable
-          ? shutterDetection.corners
-          : (window.__autoCaptureFrame && bestFrameCorners
-            ? bestFrameCorners
-            : (window.__detectedCardCorners || targetCorners));
-        const detectionIsUsable = lastFocusScore >= FOCUS_MIN
-          && lastEdgeScore >= EDGE_MIN * lastThresholdScale
-          && lastConfidence >= CONF_MIN * lastThresholdScale
-          && isUsableQuad(detectedCandidate);
-        const detectedCorners = detectionIsUsable
-          ? detectedCandidate.map((point) => ({ ...point }))
-          : null;
-        const captureCorners = detectedCorners || getGuideCornersNorm(video);
+        const detectedCorners = displayedCorners;
+        const captureCorners = displayedCorners || getGuideCornersNorm(video);
+        const detectionIsUsable = !!displayedCorners;
         let rawCapture = null;
         let perspectiveCapture = null;
         try {
@@ -2688,7 +2707,7 @@
           if (rawCapture && detectedCorners) {
             const image = await loadCaptureImage(rawCapture.dataUrl);
             const brightness = Number(document.getElementById("single-cam-bright")?.value || 110);
-            perspectiveCapture = warpCardFromSource(image, detectedCorners, brightness);
+            perspectiveCapture = warpCardFromSource(image, detectedCorners, brightness, 0);
           }
         } catch (error) {
           console.warn("撮影フレームの透視補正に失敗しました", error);
@@ -2697,6 +2716,15 @@
         window.__singleGuideCaptureCornersNorm = isUsableQuad(captureCorners)
           ? captureCorners.map((point) => ({ ...point }))
           : null;
+        if (!perspectiveCapture && captureCorners && video) {
+          try {
+            const image = rawCapture ? await loadCaptureImage(rawCapture.dataUrl) : video;
+            const brightness = Number(document.getElementById("single-cam-bright")?.value || 110);
+            perspectiveCapture = warpCardFromSource(image, captureCorners, brightness, 0);
+          } catch (error) {
+            console.warn("ガイド枠の切り抜きに失敗しました", error);
+          }
+        }
         window.__singleGuideWarpDataUrl = perspectiveCapture
           ? perspectiveCapture.toDataURL("image/jpeg", 0.92)
           : captureGuidedFrameFallback();
@@ -2707,9 +2735,8 @@
         if (!detectionIsUsable) {
           window.__detectedCardCorners = null;
           window.__detectedCardNormBox = null;
-        }
-        if (!window.__detectedCardCorners && targetCorners && detectionIsUsable) {
-          window.__detectedCardCorners = targetCorners.map((c) => ({ ...c }));
+        } else {
+          window.__detectedCardCorners = displayedCorners.map((c) => ({ ...c }));
         }
         if (!window.__detectedCardNormBox && smoothBox && detectionIsUsable) {
           window.__detectedCardNormBox = { ...smoothBox };
