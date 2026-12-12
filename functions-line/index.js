@@ -101,8 +101,13 @@ async function assertLineAuthRateLimit(request, action) {
 async function fetchLineProfile(request) {
   const code = typeof request.data?.code === "string" ? request.data.code.trim() : "";
   const redirectUri = typeof request.data?.redirectUri === "string" ? request.data.redirectUri.trim() : "";
-  const originHeader = request.rawRequest?.headers?.origin || "";
-  if (!code || code.length > 4096 || !redirectUri || redirectUri.length > 2048 || !originHeader) {
+  const originHeader = String(request.rawRequest?.headers?.origin || "").trim();
+  const refererHeader = String(request.rawRequest?.headers?.referer || "").trim();
+  let requestOriginHeader = originHeader;
+  if (!requestOriginHeader && refererHeader) {
+    try { requestOriginHeader = new URL(refererHeader).origin; } catch (_) { requestOriginHeader = ""; }
+  }
+  if (!code || code.length > 4096 || !redirectUri || redirectUri.length > 2048 || !requestOriginHeader) {
     throw new HttpsError("invalid-argument", "LINEログイン情報を確認してください。");
   }
 
@@ -110,13 +115,20 @@ async function fetchLineProfile(request) {
   let requestOrigin;
   try {
     redirect = new URL(redirectUri);
-    requestOrigin = new URL(originHeader);
+    requestOrigin = new URL(requestOriginHeader);
   } catch (_) {
     throw new HttpsError("invalid-argument", "リダイレクトURLを確認してください。");
   }
+  const productionOrigins = new Set([
+    "https://mybias.jp",
+    "https://www.mybias.jp",
+    "https://illit-7ecd4.web.app",
+    "https://illit-7ecd4.firebaseapp.com"
+  ]);
   const localHttp = redirect.protocol === "http:" && ["localhost", "127.0.0.1"].includes(redirect.hostname);
+  const canonicalProductionRedirect = redirect.href === "https://mybias.jp/" && productionOrigins.has(requestOrigin.origin);
   if ((!localHttp && redirect.protocol !== "https:")
-    || redirect.origin !== requestOrigin.origin
+    || (!canonicalProductionRedirect && redirect.origin !== requestOrigin.origin)
     || redirect.pathname !== "/"
     || redirect.search
     || redirect.hash) {
