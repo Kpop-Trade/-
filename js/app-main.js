@@ -109,7 +109,6 @@ function ensureMyPageLoginButton(user) {
       sendTestPush: httpsCallable(getFunctions(app, "asia-northeast1"), "sendTestPush"),
       registerBinderExportCard: httpsCallable(getFunctions(app, "asia-northeast1"), "registerBinderExportCard", { timeout: 120000 }),
       mergeCatalogCards: httpsCallable(getFunctions(app, "asia-northeast1"), "mergeCatalogCards", { timeout: 540000 }),
-      exchangeXToken: httpsCallable(getFunctions(app, "asia-northeast1"), "exchangeXToken", { timeout: 60000 }),
       authWithLine: httpsCallable(getFunctions(app, "asia-northeast1"), "authWithLine"),
       linkLineAccount: httpsCallable(getFunctions(app, "asia-northeast1"), "linkLineAccount"),
       exchangeLineToken: httpsCallable(getFunctions(app, "asia-northeast1"), "exchangeLineToken")

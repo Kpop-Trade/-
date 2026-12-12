@@ -1,7 +1,7 @@
 /**
  * X OAuth 2.0 token exchange — isolated codebase so deploy discovery
  * does not load the large default functions/index.js (10s timeout).
- * Top-level work is kept under ~1s: only requires + defineSecret + onCall registration.
+ * Top-level work is kept under ~1s: only requires + defineSecret + onRequest registration.
  */
 const { setGlobalOptions } = require("firebase-functions/v2");
 const { onRequest } = require("firebase-functions/v2/https");
