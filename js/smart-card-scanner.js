@@ -5,6 +5,7 @@
   const ASPECT_TOLERANCE = 0.18;
   const RECENT_KEY = "mybias-recent-scans-v1";
   const DETECT_LONG_EDGE = 280;
+  let lastQuality = 0;
 
   function dist(a, b) {
     return Math.hypot(a.x - b.x, a.y - b.y);
@@ -485,6 +486,7 @@
           if (score > bestScore) {
             bestScore = score;
             best = refined;
+            lastQuality = qualityOf(refined, blurred, w, h);
           }
         });
       });
@@ -493,12 +495,22 @@
     return null;
   }
 
+  function qualityOf(quad, blurred, w, h) {
+    const aspect = recoveredAspect(quad, w, h) || sideAspect(quad);
+    if (!(aspect > 0)) return 0;
+    const portrait = aspect >= 1 ? aspect : 1 / aspect;
+    const aspectFit = Math.max(0, 1 - Math.abs(portrait - TARGET_ASPECT) / (TARGET_ASPECT * ASPECT_TOLERANCE));
+    const contrastFit = Math.max(0, Math.min(1, (edgeContrast(blurred, w, h, quad) - 12) / 36));
+    return Math.round(aspectFit * 48 + contrastFit * 52);
+  }
+
   function lockQuad(imageData, w, h, hint) {
     const fields = edgeFields(imageData, w, h);
     const refined = refineQuad(fields.mag, fields.gx, fields.gy, w, h, hint);
     if (!refined) return null;
     if (quadDistance(refined, hint) > Math.max(w, h) * 0.07) return null;
     if (!quadAccepted(refined, fields.blurred, w, h)) return null;
+    lastQuality = qualityOf(refined, fields.blurred, w, h);
     return refined;
   }
 
@@ -679,6 +691,9 @@
   let missFrames = 0;
   let jumpCandidate = null;
   let jumpCount = 0;
+  let displayedRate = 0;
+  let highSince = 0;
+  let frameFresh = false;
   let pendingFile = null;
   let previewUrl = "";
   let phase = "closed";
@@ -695,6 +710,14 @@
       '<div id="smart-card-scanner-ui">',
       '<button type="button" id="smart-card-scanner-close" aria-label="閉じる">×</button>',
       '<div id="smart-card-scanner-guide"></div>',
+      '<div id="smart-card-scanner-meter">',
+      '<div class="meter-ring">',
+      '<svg viewBox="0 0 72 72" aria-hidden="true"><circle class="track" cx="36" cy="36" r="30"></circle><circle id="smart-card-scanner-ring" class="value" cx="36" cy="36" r="30"></circle></svg>',
+      '<strong id="smart-card-scanner-rate">0%</strong>',
+      "</div>",
+      '<span id="smart-card-scanner-rate-label">検出率</span>',
+      '<div id="smart-card-scanner-hold" aria-hidden="true"><span></span></div>',
+      "</div>",
       '<p id="smart-card-scanner-status">トレカを映してください</p>',
       '<div id="smart-card-scanner-shutter-row">',
       '<button type="button" id="smart-card-scanner-gallery" aria-label="アルバムから選ぶ"><svg viewBox="0 0 24 24" width="22" height="22" aria-hidden="true"><rect x="3" y="5" width="18" height="14" rx="2.5" fill="none" stroke="currentColor" stroke-width="1.8"/><circle cx="8.2" cy="10" r="1.5" fill="currentColor"/><path d="M4.5 16.2l4.2-4.1 3.1 3 2.4-2.3 5.3 3.4" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"/></svg></button>',
@@ -718,6 +741,10 @@
     ui.video = modal.querySelector("#smart-card-scanner-vid");
     ui.canvas = modal.querySelector("#smart-card-scanner-canvas");
     ui.status = modal.querySelector("#smart-card-scanner-status");
+    ui.rate = modal.querySelector("#smart-card-scanner-rate");
+    ui.rateRing = modal.querySelector("#smart-card-scanner-ring");
+    ui.meter = modal.querySelector("#smart-card-scanner-meter");
+    ui.holdBar = modal.querySelector("#smart-card-scanner-hold span");
     ui.preview = modal.querySelector("#smart-card-scanner-preview");
     ui.actions = modal.querySelector("#smart-card-scanner-actions");
     ui.error = modal.querySelector("#smart-card-scanner-error");
@@ -851,7 +878,7 @@
     };
   }
 
-  function drawCorners(corners) {
+  function drawCorners(corners, rate) {
     const canvas = ui.canvas;
     const ctx = canvas.getContext("2d");
     ctx.setTransform(1, 0, 0, 1, 0, 0);
@@ -860,21 +887,38 @@
     const dpr = window.devicePixelRatio || 1;
     ctx.setTransform(dpr, 0, 0, dpr, 0, 0);
     const view = corners.map(videoPointToViewport);
+    const color = rate >= 88 ? "#34d399" : rate >= 50 ? "#fbbf24" : "#ffffff";
     ctx.beginPath();
     view.forEach((point, index) => index ? ctx.lineTo(point.x, point.y) : ctx.moveTo(point.x, point.y));
     ctx.closePath();
     ctx.lineWidth = 3;
-    ctx.strokeStyle = "rgba(255,255,255,0.96)";
+    ctx.strokeStyle = color;
     ctx.stroke();
     view.forEach((point) => {
       ctx.beginPath();
       ctx.arc(point.x, point.y, 7, 0, Math.PI * 2);
-      ctx.fillStyle = "#ec4899";
+      ctx.fillStyle = color;
       ctx.fill();
       ctx.lineWidth = 2;
-      ctx.strokeStyle = "#fff";
+      ctx.strokeStyle = "#111";
       ctx.stroke();
     });
+  }
+
+  function paintRate(rate, hold) {
+    const shown = Math.max(0, Math.min(100, Math.round(rate)));
+    if (ui.rate) ui.rate.textContent = shown + "%";
+    if (ui.rateRing) {
+      const length = 2 * Math.PI * 30;
+      ui.rateRing.style.strokeDasharray = String(length);
+      ui.rateRing.style.strokeDashoffset = String(length * (1 - shown / 100));
+    }
+    if (ui.meter) {
+      ui.meter.classList.toggle("is-low", shown < 50);
+      ui.meter.classList.toggle("is-mid", shown >= 50 && shown < 88);
+      ui.meter.classList.toggle("is-high", shown >= 88);
+    }
+    if (ui.holdBar) ui.holdBar.style.width = Math.round(hold * 100) + "%";
   }
 
   function smoothCorners(next) {
@@ -909,6 +953,7 @@
       smoothed = next.map((point) => ({ x: point.x, y: point.y }));
       jumpCount = 0;
       stableFrames = 0;
+      highSince = 0;
       return smoothed;
     }
     jumpCount = 0;
@@ -941,8 +986,11 @@
       x: point.x / video.videoWidth * w,
       y: point.y / video.videoHeight * h
     })) : null;
+    frameFresh = false;
+    lastQuality = 0;
     const quad = (hint && lockQuad(image, w, h, hint)) || detectQuad(image, w, h, hint);
     if (!quad) return null;
+    frameFresh = true;
     return quad.map((point) => ({
       x: point.x / w * video.videoWidth,
       y: point.y / h * video.videoHeight
@@ -960,15 +1008,24 @@
       detecting = true;
       try {
         const corners = smoothCorners(detectFrame());
-        drawCorners(corners);
+        const target = frameFresh ? lastQuality : Math.max(0, displayedRate - 18);
+        displayedRate += (target - displayedRate) * (frameFresh ? 0.45 : 0.6);
+        const ready = frameFresh && lastQuality >= 88;
+        if (ready) {
+          if (!highSince) highSince = time;
+        } else highSince = 0;
+        const hold = highSince ? Math.min(1, (time - highSince) / 1200) : 0;
+        paintRate(displayedRate, hold);
+        drawCorners(corners, displayedRate);
         const guide = document.getElementById("smart-card-scanner-guide");
         if (guide) guide.classList.toggle("is-tracking", !!corners);
         if (!corners) setStatus("トレカを映してください");
-        else if (stableFrames >= 13) {
-          setStatus("認識中…動かさないでください");
+        else if (hold >= 1) {
+          setStatus("撮影します");
           capture(true);
           return;
-        } else setStatus("認識中…動かさないでください");
+        } else if (ready) setStatus("動かさないでください");
+        else setStatus("認識を続けています");
       } catch (error) {
         console.warn("smart card detect failed", error);
       } finally {
@@ -1138,6 +1195,10 @@
     missFrames = 0;
     jumpCount = 0;
     jumpCandidate = null;
+    lastQuality = 0;
+    displayedRate = 0;
+    highSince = 0;
+    frameFresh = false;
     ui.preview.hidden = true;
     ui.preview.removeAttribute("src");
     ui.actions.hidden = true;
@@ -1145,6 +1206,7 @@
     phase = "live";
     pinVideo();
     setStatus("トレカを映してください");
+    paintRate(0, 0);
     await startStream();
     loopOn = true;
     requestAnimationFrame(loop);
@@ -1235,6 +1297,10 @@
     missFrames = 0;
     jumpCount = 0;
     jumpCandidate = null;
+    lastQuality = 0;
+    displayedRate = 0;
+    highSince = 0;
+    frameFresh = false;
     pendingFile = null;
     if (previewUrl) URL.revokeObjectURL(previewUrl);
     previewUrl = "";
@@ -1255,6 +1321,10 @@
     missFrames = 0;
     jumpCount = 0;
     jumpCandidate = null;
+    lastQuality = 0;
+    displayedRate = 0;
+    highSince = 0;
+    frameFresh = false;
     ui.preview.hidden = true;
     ui.actions.hidden = true;
     ui.shutter.parentElement.hidden = false;
@@ -1264,6 +1334,7 @@
     resizeCanvas();
     renderRecent();
     setStatus("トレカを映してください");
+    paintRate(0, 0);
     showError("");
     phase = "live";
     await startStream();
