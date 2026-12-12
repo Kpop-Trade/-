@@ -88,6 +88,8 @@ async function assertExchangeXTokenRateLimit(request) {
   void admin;
 }
 
+// login: 未認証で customToken を発行（クライアントは無効 ID トークンを付けないこと）
+// link: ログイン済みユーザーの有効 ID トークン必須
 exports.exchangeXToken = onCall({
   region: "asia-northeast1",
   cors: true,
@@ -103,8 +105,14 @@ exports.exchangeXToken = onCall({
   if (!code || code.length > 4096 || !codeVerifier || codeVerifier.length > 256) {
     throw new HttpsError("invalid-argument", "X認証情報を確認してください。");
   }
+  // login は request.auth なしで続行。link のみ認証必須。
+  // （不正トークンは Functions プロトコル層で弾かれるため、クライアント側で除去する）
   if (mode === "link" && !request.auth?.uid) {
     throw new HttpsError("unauthenticated", "X連携にはログインが必要です。");
+  }
+  if (mode === "login" && request.auth?.uid) {
+    // 付いていても害はないが、ログインフローは customToken サインイン前提
+    console.info("exchangeXToken login called with existing auth uid:", request.auth.uid);
   }
 
   const clientSecret = X_CLIENT_SECRET.value();
