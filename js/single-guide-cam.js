@@ -80,6 +80,8 @@ function forceShowSingleGuideModal() {
     video.style.setProperty("display", "block", "important");
     video.style.setProperty("opacity", "1", "important");
     video.style.setProperty("visibility", visible ? "visible" : "hidden", "important");
+    video.style.setProperty("clip-path", "none", "important");
+    video.style.setProperty("overflow", "visible", "important");
     video.classList.remove("hidden");
   }
 
@@ -199,6 +201,7 @@ function forceShowSingleGuideModal() {
       }
       video.pause();
       video.srcObject = null;
+      try { video.load(); } catch (error) {}
     }
   }
 
@@ -650,12 +653,6 @@ function forceShowSingleGuideModal() {
   };
 
   window.retakeSingleGuidePhoto = async function () {
-  const _m = document.getElementById("single-guide-modal");
-  const _s = document.getElementById("single-guide-stage");
-  const _v = document.getElementById("single-guide-vid");
-  if (_m) _m.removeAttribute("style");
-  if (_s) _s.removeAttribute("style");
-  if (_v) { _v.removeAttribute("style"); _v.classList.remove("hidden"); }
     if (capturePromise) await capturePromise.catch((error) => {
       console.warn("Capture cleanup before retake failed:", error?.message || error);
     });
@@ -726,32 +723,3 @@ document.addEventListener("click", function (event) {
 }, true);
 
 
-;(function enforceSingleGuideFullscreen() {
-  const applyLock = () => {
-    const modal = document.getElementById("single-guide-modal");
-    if (!modal || modal.classList.contains("hidden")) return;
-    const stage = document.getElementById("single-guide-stage");
-    const vid = document.getElementById("single-guide-vid");
-    if (stage) {
-      stage.style.cssText = "position:fixed!important;inset:0!important;width:100vw!important;height:100dvh!important;max-width:none!important;max-height:none!important;overflow:visible!important;";
-    }
-    if (vid) {
-      vid.classList.remove("hidden");
-      vid.style.cssText = "position:fixed!important;inset:0!important;width:100vw!important;height:100dvh!important;max-width:none!important;max-height:none!important;object-fit:cover!important;z-index:1!important;display:block!important;";
-    }
-  };
-  const obs = new MutationObserver(applyLock);
-  const startObs = () => {
-    const modal = document.getElementById("single-guide-modal");
-    if (modal) {
-      obs.observe(modal, { attributes: true, subtree: true, attributeFilter: ["class", "style"] });
-      applyLock();
-    }
-  };
-  if (document.readyState === "loading") {
-    document.addEventListener("DOMContentLoaded", startObs);
-  } else {
-    startObs();
-  }
-  setInterval(applyLock, 250);
-})();
