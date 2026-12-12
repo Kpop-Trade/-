@@ -6235,6 +6235,21 @@ body.home-tab #market-drafts-fab {
   z-index: 1 !important;
   background: transparent;
 }
+#card-auto-detect-overlay {
+  position: fixed;
+  inset: 0;
+  width: 100vw;
+  height: 100dvh;
+  pointer-events: none;
+  z-index: 2;
+  background: transparent;
+}
+#single-guide-frame.is-tracking {
+  border-color: transparent !important;
+}
+#single-guide-frame.is-tracking [data-card-lock-gauge] {
+  opacity: 0 !important;
+}
 #single-guide-stage.sg-stage,
 #single-guide-stage {
   position: fixed !important;
