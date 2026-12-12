@@ -2429,8 +2429,9 @@ window.triggerHeartPop = function(button) {
       window.XIntegration?.authStateChanged?.({
         ...(currentUser || {}),
         xVerified: userData.xVerified,
-        xUsername: userData.xUsername,
-        xFollowersCount: userData.xFollowersCount,
+        xId: userData.xId || userData.profile?.xId || "",
+        xUsername: userData.xUsername || userData.profile?.xUsername || userData.profile?.twitter || "",
+        xFollowersCount: userData.xFollowersCount ?? userData.profile?.xFollowersCount,
         xBadgeTier: userData.xBadgeTier
       });
       const photo = getMyProfilePhoto();
