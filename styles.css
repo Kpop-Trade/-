@@ -3402,6 +3402,20 @@ body:has(#group-post-modal:not(.hidden)) #sell-fab {
   grid-auto-flow: row !important;
   background: #FFFFFF !important;
 }
+
+#posts-container:not(.home-theme-grouped) > .posts-status,
+#posts-container:not(.home-theme-grouped) > .posts-status:nth-child(6n+1),
+#posts-container:not(.home-theme-grouped) > .home-posts-empty,
+#posts-container:not(.home-theme-grouped) > .kp-empty,
+#posts-container:not(.home-theme-grouped) > button {
+  grid-column: 1 / -1 !important;
+  grid-row: auto !important;
+  width: 100% !important;
+  max-width: 100% !important;
+  min-width: 0 !important;
+  height: auto !important;
+  min-height: 0 !important;
+}
 body.home-tab #post-list-section,
 body.home-tab #load-more-wrap,
 body.home-tab > footer {
