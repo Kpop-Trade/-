@@ -3752,6 +3752,29 @@ body.home-tab > footer {
   object-fit: cover !important;
   object-position: 50% 50% !important;
   transform: none !important;
+  background: transparent !important;
+}
+
+#single-guide-modal .single-guide-shade {
+  position: absolute !important;
+  z-index: 1 !important;
+  pointer-events: none !important;
+  background: rgba(0, 0, 0, 0.35) !important;
+  margin: 0 !important;
+  border: 0 !important;
+}
+
+#single-guide-modal #single-guide-frame {
+  background: transparent !important;
+  background-color: transparent !important;
+  box-shadow: none !important;
+  z-index: 2 !important;
+}
+
+#single-guide-modal #single-guide-frame::before,
+#single-guide-modal #single-guide-frame::after {
+  content: none !important;
+  display: none !important;
 }
 
 #mycards-directory-navigation {

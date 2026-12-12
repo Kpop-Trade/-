@@ -86,8 +86,10 @@ function forceShowSingleGuideModal() {
     if (frame) {
       frame.style.border = "3px solid #fff";
       frame.style.borderRadius = "14px";
-      frame.style.background = "rgba(255,255,255,0.04)";
-      frame.style.boxShadow = "0 0 0 9999px rgba(0,0,0,0.35)";
+      frame.style.background = "transparent";
+      frame.style.backgroundColor = "transparent";
+      frame.style.boxShadow = "none";
+      frame.style.setProperty("z-index", "2", "important");
       frame.style.opacity = "1";
       frame.style.visibility = "visible";
       const label = frame.querySelector("span");
@@ -126,6 +128,70 @@ function forceShowSingleGuideModal() {
       });
     }
     window.__cardFrameDetector?.resetOverlay?.();
+    syncSingleGuideShades();
+  }
+
+  function ensureSingleGuideShades(stage) {
+    if (!stage) return;
+    ["top", "bottom", "left", "right"].forEach((side) => {
+      const id = "single-guide-shade-" + side;
+      let shade = document.getElementById(id);
+      if (!shade) {
+        shade = document.createElement("div");
+        shade.id = id;
+        shade.className = "single-guide-shade";
+        shade.setAttribute("aria-hidden", "true");
+        stage.appendChild(shade);
+      }
+      shade.style.setProperty("position", "absolute", "important");
+      shade.style.setProperty("z-index", "1", "important");
+      shade.style.setProperty("pointer-events", "none", "important");
+      shade.style.setProperty("background", "rgba(0,0,0,0.35)", "important");
+      shade.style.setProperty("margin", "0", "important");
+    });
+  }
+
+  function syncSingleGuideShades() {
+    const stage = document.getElementById("single-guide-stage");
+    const frame = document.getElementById("single-guide-frame");
+    if (!stage || !frame) return;
+    ensureSingleGuideShades(stage);
+    const stageRect = stage.getBoundingClientRect();
+    const frameRect = frame.getBoundingClientRect();
+    const top = Math.max(0, frameRect.top - stageRect.top);
+    const left = Math.max(0, frameRect.left - stageRect.left);
+    const right = Math.max(0, stageRect.right - frameRect.right);
+    const bottom = Math.max(0, stageRect.bottom - frameRect.bottom);
+    const holeHeight = Math.max(0, frameRect.height);
+    const place = (id, styles) => {
+      const shade = document.getElementById(id);
+      if (!shade) return;
+      Object.entries(styles).forEach(([key, value]) => shade.style.setProperty(key, value, "important"));
+    };
+    place("single-guide-shade-top", { left: "0px", top: "0px", right: "0px", width: "100%", height: `${top}px` });
+    place("single-guide-shade-bottom", { left: "0px", bottom: "0px", right: "0px", width: "100%", height: `${bottom}px` });
+    place("single-guide-shade-left", { left: "0px", top: `${top}px`, width: `${left}px`, height: `${holeHeight}px` });
+    place("single-guide-shade-right", { right: "0px", top: `${top}px`, width: `${right}px`, height: `${holeHeight}px` });
+    ["top", "bottom", "left", "right"].forEach((side) => {
+      const shade = document.getElementById("single-guide-shade-" + side);
+      if (!shade) return;
+      const live = !frame.classList.contains("hidden") && frame.style.visibility !== "hidden";
+      shade.style.setProperty("display", live ? "block" : "none", "important");
+      shade.style.setProperty("visibility", live ? "visible" : "hidden", "important");
+    });
+  }
+  window.syncSingleGuideShades = syncSingleGuideShades;
+  window.addEventListener("resize", () => {
+    const modal = document.getElementById("single-guide-modal");
+    if (!modal || modal.classList.contains("hidden")) return;
+    syncSingleGuideShades();
+  });
+  if (window.visualViewport) {
+    window.visualViewport.addEventListener("resize", () => {
+      const modal = document.getElementById("single-guide-modal");
+      if (!modal || modal.classList.contains("hidden")) return;
+      syncSingleGuideShades();
+    });
   }
 
   function scheduleBackSideLayoutSync() {
@@ -243,6 +309,7 @@ function forceShowSingleGuideModal() {
     if (frame) frame.style.setProperty("visibility", visible ? "visible" : "hidden", "important");
     setVisible(liveControls, visible);
     setVisible(previewActions, !visible, "block");
+    syncSingleGuideShades();
   }
 
   async function startSingleStream() {
