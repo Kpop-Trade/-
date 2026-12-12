@@ -428,7 +428,7 @@ function forceShowSingleGuideModal() {
     if (fallback) setVisible(fallback, supportsImageFallback(), "inline-flex");
     window.__syncGuideCamShell?.();
     setLiveView(true);
-    scheduleBackSideLayoutSync();
+    /* scheduleBackSideLayoutSync disabled */
     await startSingleStream();
     window.__cardFrameDetector?.startLoop?.();
   };
@@ -650,6 +650,12 @@ function forceShowSingleGuideModal() {
   };
 
   window.retakeSingleGuidePhoto = async function () {
+  const _m = document.getElementById("single-guide-modal");
+  const _s = document.getElementById("single-guide-stage");
+  const _v = document.getElementById("single-guide-vid");
+  if (_m) _m.removeAttribute("style");
+  if (_s) _s.removeAttribute("style");
+  if (_v) { _v.removeAttribute("style"); _v.classList.remove("hidden"); }
     if (capturePromise) await capturePromise.catch((error) => {
       console.warn("Capture cleanup before retake failed:", error?.message || error);
     });
@@ -671,7 +677,7 @@ function forceShowSingleGuideModal() {
     await startSingleStream();
     pinFullscreenCameraLayer(true);
     scheduleFullscreenCameraLayerSync();
-    scheduleBackSideLayoutSync();
+    /* scheduleBackSideLayoutSync disabled */
     const video = document.getElementById("single-guide-vid");
     if (video?.paused) {
       try {
