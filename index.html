@@ -16,7 +16,7 @@
     })();
   </script>
   <script src="./js/boot-globals.js?v=20261121"></script>
-  <script src="./js/swr-feed-cache.js?v=20261211-market-boot-v1"></script>
+  <script src="./js/swr-feed-cache.js?v=20261212-seller-live-name-v1"></script>
   <meta charset="UTF-8">
   <meta name="viewport" content="width=device-width, initial-scale=1.0, maximum-scale=1.0, user-scalable=no, viewport-fit=cover">
   <script src="./js/boot-error-overlay.js?v=20261202ag-load-fix"></script>
@@ -3124,7 +3124,7 @@ html.kp-ptr-pulling body {
       const group = post.groupName || post.kpopGroup || post.group || "グループ";
       const member = post.member || "メンバー";
       const title = post.albumName || post.album || post.give || post.title || "トレカ";
-      const seller = post.userName || post.sellerName || "コレクター";
+      const seller = window.resolvePostSellerName?.(post) || post.userName || post.sellerName || "コレクター";
       const initial = String(seller).trim().slice(0, 1) || "M";
       const time = options.time || "";
       const src = options.image || "";
@@ -4842,7 +4842,7 @@ html.kp-ptr-pulling body {
   <script src="./js/ai-support.js?v=20261207-mypage-no-emoji"></script>
   <script src="./js/daily-gacha.js?v=20261212-pack-result-persist-v1"></script>
   <script src="./js/auth-last-provider.js?v=20261211-x-oauth2-direct-v2"></script>
-  <script type="module" src="./js/app-main.js?v=20261212-x-oauth-401-v2"></script>
+  <script type="module" src="./js/app-main.js?v=20261212-seller-live-name-v1"></script>
   <script type="module" src="./js/guest-login-screen.js?v=20261211-x-oauth2-direct-v2"></script>
 
   <div id="xlogin-help-modal" class="hidden fixed inset-0 z-[10040] modal-backdrop items-end sm:items-center justify-center p-3" style="padding-top: max(12px, env(safe-area-inset-top)); padding-bottom: max(12px, env(safe-area-inset-bottom));" onclick="if(event.target===this) closeGoogleLoginHelp()">

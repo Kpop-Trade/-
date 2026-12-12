@@ -2896,6 +2896,135 @@ window.triggerHeartPop = function(button) {
     window.closeMyPage = function() { switchTab('home'); };
     loadActivePresentCampaigns(true).catch((error) => console.error("Home present campaign load failed:", error));
 
+    const sellerLiveProfiles = new Map();
+    let sellerProfileRefresh = null;
+    let sellerProfileEpoch = 0;
+    function liveSellerProfile(uid) {
+      const id = String(uid || "");
+      if (!id) return null;
+      if (id === currentUser?.uid) {
+        return { name: getMyDisplayName() || "", photo: getMyProfilePhoto?.() || "" };
+      }
+      const cached = sellerLiveProfiles.get(id);
+      if (cached?.name) return cached;
+      const stats = profileStatsByUid.get(id)?.data;
+      if (stats?.displayName) return { name: stats.displayName, photo: stats.avatarUrl || "" };
+      return cached || null;
+    }
+    window.resolvePostSellerName = function(post) {
+      const live = liveSellerProfile(post?.userId);
+      if (live?.name) return live.name;
+      return String(post?.userName || post?.sellerName || "").trim();
+    };
+    window.resolvePostSellerPhoto = function(post) {
+      const live = liveSellerProfile(post?.userId);
+      if (live?.photo) return live.photo;
+      return String(post?.userPhoto || "").trim();
+    };
+    async function refreshSellerLiveProfiles(posts) {
+      const ids = [...new Set((posts || []).map((post) => String(post?.userId || "")).filter(Boolean))];
+      if (!ids.length) return;
+      if (sellerProfileRefresh) return sellerProfileRefresh;
+      sellerProfileRefresh = (async () => {
+        let changed = false;
+        const queue = ids.slice();
+        const worker = async () => {
+          while (queue.length) {
+            const uid = queue.shift();
+            const prev = sellerLiveProfiles.get(uid);
+            if (prev && Date.now() - (prev.at || 0) < 60000 && prev.name) continue;
+            try {
+              const stats = await fetchProfileCompletedCount(uid);
+              const name = String(stats?.displayName || "").trim();
+              const photo = String(stats?.avatarUrl || "").trim();
+              if (name && (!prev || prev.name !== name || prev.photo !== photo)) changed = true;
+              sellerLiveProfiles.set(uid, { name, photo, at: Date.now() });
+            } catch (error) {
+              try {
+                const snap = await getDoc(doc(db, "collectionRankings", uid));
+                const data = snap.exists() ? (snap.data() || {}) : {};
+                const name = String(data.displayName || "").trim();
+                if (name && (!prev || prev.name !== name)) changed = true;
+                sellerLiveProfiles.set(uid, {
+                  name: name || prev?.name || "",
+                  photo: String(data.photoURL || prev?.photo || ""),
+                  at: Date.now()
+                });
+              } catch (fallbackError) {
+                console.warn("Seller profile refresh skipped:", uid, fallbackError?.code || error?.code || fallbackError);
+              }
+            }
+          }
+        };
+        await Promise.all(Array.from({ length: Math.min(4, ids.length) }, () => worker()));
+        if (!changed) return;
+        sellerProfileEpoch += 1;
+        renderActivePostViews(true);
+        const detailId = window._currentDetailPostId || currentDetailId;
+        const detailPost = detailId && Array.isArray(allPosts) ? allPosts.find((post) => post?.id === detailId) : null;
+        const detailUser = document.getElementById("detail-user");
+        if (detailPost && detailUser) {
+          const name = window.resolvePostSellerName(detailPost) || detailPost.userName || "";
+          if (name && detailUser.childNodes[0]?.nodeValue !== name) {
+            detailUser.childNodes[0].nodeValue = name;
+          }
+          const sellerBtn = document.getElementById("detail-seller-btn");
+          if (sellerBtn?.dataset.openProfile === detailPost.userId) {
+            sellerBtn.dataset.profileName = name || sellerBtn.dataset.profileName;
+            const photo = window.resolvePostSellerPhoto(detailPost);
+            if (photo) sellerBtn.dataset.profilePhoto = photo;
+          }
+        }
+      })().finally(() => { sellerProfileRefresh = null; });
+      return sellerProfileRefresh;
+    }
+    async function syncOwnListingProfile() {
+      if (!currentUser?.uid) return;
+      const userName = String(getMyDisplayName() || "").trim().slice(0, 80);
+      const userPhoto = String(getMyProfilePhoto?.() || "").slice(0, 2000);
+      if (!userName) return;
+      sellerLiveProfiles.set(currentUser.uid, { name: userName, photo: userPhoto, at: Date.now() });
+      const cachedStats = profileStatsByUid.get(currentUser.uid);
+      if (cachedStats?.data) {
+        cachedStats.data.displayName = userName;
+        if (userPhoto) cachedStats.data.avatarUrl = userPhoto;
+      }
+      const snap = await getDocs(query(collection(db, "posts"), where("userId", "==", currentUser.uid)));
+      const docs = snap.docs || [];
+      for (let i = 0; i < docs.length; i += 400) {
+        const batch = writeBatch(db);
+        docs.slice(i, i + 400).forEach((postDoc) => {
+          const patch = { userName };
+          if (userPhoto) patch.userPhoto = userPhoto;
+          if (typeof postDoc.data()?.sellerName === "string") patch.sellerName = userName;
+          batch.update(postDoc.ref, patch);
+        });
+        await batch.commit();
+      }
+      (allPosts || []).forEach((post) => {
+        if (!post || post.userId !== currentUser.uid) return;
+        post.userName = userName;
+        if (userPhoto) post.userPhoto = userPhoto;
+        if (typeof post.sellerName === "string") post.sellerName = userName;
+      });
+      writePostsCache(allPosts || []);
+      try {
+        const rankingRef = doc(db, "collectionRankings", currentUser.uid);
+        const rankingSnap = await getDoc(rankingRef);
+        if (rankingSnap.exists()) {
+          await setDoc(rankingRef, {
+            displayName: userName,
+            photoURL: userPhoto || String(rankingSnap.data()?.photoURL || ""),
+            updatedAt: serverTimestamp()
+          }, { merge: true });
+        }
+      } catch (error) {
+        console.warn("Collection ranking name sync skipped:", error?.code || error);
+      }
+      renderActivePostViews(true);
+      renderSellTab?.();
+    }
+
     function renderPostCard(p, index, position, isSearchResult = false) {
       const listSrc = getPostListImageSrc(p);
       const hasPhoto = !!(p.photoCount && listSrc);
@@ -6947,6 +7076,11 @@ window.triggerHeartPop = function(button) {
         console.error("Profile bonus claim failed:", e);
         showToast("ポイント特典を反映できませんでした。時間をおいて再度お試しください。", "error");
       }
+      try {
+        await syncOwnListingProfile();
+      } catch (syncError) {
+        console.warn("Listing profile sync failed:", syncError?.code || syncError);
+      }
       showToast("設定を保存しました！", "success");
       closeProfileModal();
       if (!document.getElementById("mypage-section").classList.contains("hidden")) window.renderRewards();
@@ -7383,6 +7517,11 @@ window.triggerHeartPop = function(button) {
           console.warn("Auth updateProfile skipped:", authErr?.code || authErr);
         }
 
+        try {
+          await syncOwnListingProfile();
+        } catch (syncError) {
+          console.warn("Listing profile sync failed:", syncError?.code || syncError);
+        }
         document.getElementById("user-name") && (document.getElementById("user-name").innerText = getMyDisplayName());
         updateUserAvatar();
         fillMyPageHeader();
@@ -11530,6 +11669,7 @@ window.renderHomeThemeSections = function(entries, cardHtmlById) {
         selectedMember,
         isHomeFeed ? (window.__marketUiFilters?.group || "すべて") : selectedKpopGroup,
         sortFilter,
+        sellerProfileEpoch,
         searchText,
         bundleFilter,
         activeOnly ? 1 : 0,
@@ -11583,6 +11723,7 @@ window.renderHomeThemeSections = function(entries, cardHtmlById) {
       }
       }
       scheduleFeedThumbUpgrades(container);
+      refreshSellerLiveProfiles(filtered.map((entry) => entry.p)).catch(() => {});
       if (!isSearchResults) {
         // 出品タブ表示中だけ再描画（ホーム再計算のたびに出品DOMを触らない）
         if (currentPageTab === "post") renderSellTab();
@@ -12320,15 +12461,16 @@ window.renderHomeThemeSections = function(entries, cardHtmlById) {
       const timeEl = document.getElementById("detail-time");
       if (timeEl) timeEl.textContent = _relTime || "";
       const detailUserEl = document.getElementById("detail-user");
-      detailUserEl.innerText = p.userId === currentUser?.uid
-        ? getMyDisplayName()
-        : (p.userName || "");
+      detailUserEl.innerText = window.resolvePostSellerName?.(p)
+        || (p.userId === currentUser?.uid ? getMyDisplayName() : (p.userName || ""));
       const detailBadge = window.XIntegration?.renderBadge?.({ uid: p.userId, userId: p.userId }) || "";
       if (detailBadge) detailUserEl.insertAdjacentHTML("beforeend", detailBadge);
       const sellerBtn = document.getElementById("detail-seller-btn");
       if (sellerBtn) {
-        const sellerName = p.userId === currentUser?.uid ? getMyDisplayName() : (p.userName || "出品者");
-        const sellerPhotoValue = p.userId === currentUser?.uid ? (getMyProfilePhoto?.() || "") : (p.userPhoto || "");
+        const sellerName = window.resolvePostSellerName?.(p)
+          || (p.userId === currentUser?.uid ? getMyDisplayName() : (p.userName || "出品者"));
+        const sellerPhotoValue = window.resolvePostSellerPhoto?.(p)
+          || (p.userId === currentUser?.uid ? (getMyProfilePhoto?.() || "") : (p.userPhoto || ""));
         if (p.userId) {
           sellerBtn.dataset.openProfile = p.userId;
           sellerBtn.dataset.profileName = sellerName;
@@ -12975,8 +13117,8 @@ window.renderHomeThemeSections = function(entries, cardHtmlById) {
         if (!p || !p.userId) return;
         const isSelf = p.userId === currentUser?.uid;
         userId = p.userId;
-        name = isSelf ? getMyDisplayName() : (p.userName || "出品者");
-        photo = isSelf ? (getMyProfilePhoto?.() || "") : (p.userPhoto || "");
+        name = isSelf ? getMyDisplayName() : (window.resolvePostSellerName?.(p) || p.userName || "出品者");
+        photo = isSelf ? (getMyProfilePhoto?.() || "") : (window.resolvePostSellerPhoto?.(p) || p.userPhoto || "");
       }
       window.openUserProfile(userId, name || "出品者", photo || "");
     };
@@ -15180,7 +15322,7 @@ window.renderHomeThemeSections = function(entries, cardHtmlById) {
 
       const profileName = isSelf
         ? getMyDisplayName()
-        : (displayName && displayName !== "ユーザー" ? displayName : profileStats.displayName || "ユーザー");
+        : (profileStats.displayName || displayName || "ユーザー");
       let photo = isSelf ? (window.getAppProfilePhoto?.() || profileStats.avatarUrl || "") : (profileStats.avatarUrl || photoUrl || "");
       if (!isSelf && (!photo || !isProfilePhotoSource(photo)) && listings.length) {
         const hit = listings.find(p => p.userPhoto && isProfilePhotoSource(p.userPhoto));
