@@ -4842,7 +4842,7 @@ html.kp-ptr-pulling body {
   <script src="./js/ai-support.js?v=20261207-mypage-no-emoji"></script>
   <script src="./js/daily-gacha.js?v=20261212-pack-result-persist-v1"></script>
   <script src="./js/auth-last-provider.js?v=20261211-x-oauth2-direct-v2"></script>
-  <script type="module" src="./js/app-main.js?v=20261212-mypage-main-tab-v1"></script>
+  <script type="module" src="./js/app-main.js?v=20261212-image-search-full-catalog-v2"></script>
   <script type="module" src="./js/guest-login-screen.js?v=20261211-x-oauth2-direct-v2"></script>
 
   <div id="xlogin-help-modal" class="hidden fixed inset-0 z-[10040] modal-backdrop items-end sm:items-center justify-center p-3" style="padding-top: max(12px, env(safe-area-inset-top)); padding-bottom: max(12px, env(safe-area-inset-bottom));" onclick="if(event.target===this) closeGoogleLoginHelp()">
@@ -16782,47 +16782,56 @@ function getAiCardVectors() {
       return _aiClipExtractorPromise;
     }
         window.ensureCatalogCardsLoaded = async function() {
-    // 初回のみ。完了済み Promise を再利用して重複取得を防ぐ
-    if (window._catalogJsonLoadingPromise) return await window._catalogJsonLoadingPromise;
+    // app-main.js が後から同関数を上書きする。ここではフォールバック用に全体カタログをマージする。
+    const CATALOG_LOAD_VERSION = 2;
+    if (window._catalogJsonLoadingPromise && window._catalogJsonLoadedVersion === CATALOG_LOAD_VERSION) {
+      return await window._catalogJsonLoadingPromise;
+    }
+    window._catalogJsonLoadedVersion = CATALOG_LOAD_VERSION;
     window._catalogJsonLoadingPromise = (async () => {
         try {
-            if (typeof loadCatalogCards === "function") await loadCatalogCards();
+            if (typeof loadStaticCardPack === "function") await loadStaticCardPack();
         } catch (_) {}
-        if (!Array.isArray(catalogCardsCache) || catalogCardsCache.length === 0) {
-            try {
-                if (typeof loadStaticCardPack === "function") await loadStaticCardPack();
-                if (Array.isArray(staticPackCards) && staticPackCards.length) {
-                    catalogCardsCache = staticPackCards.map(card => ({ ...card, photoUrl: card.photoUrl || "" }));
-                }
-            } catch (_) {}
-        }
-        if (!Array.isArray(catalogCardsCache) || catalogCardsCache.length === 0) {
+        const mergeCatalogCards = (cards) => {
+            const list = Array.isArray(cards) ? cards : [];
+            if (!list.length) return;
+            if (!Array.isArray(catalogCardsCache)) catalogCardsCache = [];
+            const byId = new Map(catalogCardsCache.map((card) => [String(card.id), card]));
+            list.forEach((card) => {
+                if (!card || card.id == null) return;
+                const id = String(card.id);
+                const prev = byId.get(id);
+                const photoUrl = typeof toClearCardPhotoUrl === "function"
+                  ? toClearCardPhotoUrl(card.photoUrl || card.cleanPhoto || card.clean || card.image || card.photo || card.img || prev?.photoUrl || "")
+                  : (card.photoUrl || prev?.photoUrl || "");
+                byId.set(id, {
+                    ...(prev || {}),
+                    ...card,
+                    id,
+                    albumId: String(card.albumId || card.album || prev?.albumId || "other"),
+                    albumName: card.albumName || card.album || prev?.albumName || "",
+                    kpopGroup: card.kpopGroup || card.group || prev?.kpopGroup || "",
+                    name: card.name || prev?.name || "",
+                    member: card.member || prev?.member || "",
+                    photoUrl: photoUrl || prev?.photoUrl || "",
+                    staticPack: true,
+                    imageSource: prev?.imageSource || card.imageSource || "template",
+                    source: prev?.source || card.source
+                });
+                if (photoUrl && typeof cardPhotoCache === "object" && !cardPhotoCache[id]) cardPhotoCache[id] = photoUrl;
+            });
+            catalogCardsCache = [...byId.values()];
+        };
+        if (typeof staticPackCards !== "undefined" && Array.isArray(staticPackCards) && staticPackCards.length) {
+            mergeCatalogCards(staticPackCards);
+        } else {
             try {
                 const res = await fetch("./catalog.json?v=cards-clean-manifest-1", { cache: "force-cache" });
                 if (res.ok) {
                     const data = await res.json();
                     const raw = data && data.cards ? data.cards : data;
                     const arr = Array.isArray(raw) ? raw : Object.values(raw || {});
-                    const valid = arr.filter(c => c && c.id);
-                    if (valid.length > 0) {
-                        catalogCardsCache = valid.map(c => {
-                          const photoUrl = toClearCardPhotoUrl(c.cleanPhoto || c.clean || c.photoUrl || c.image || c.photo || c.img || "");
-                          return {
-                            ...c,
-                            id: String(c.id),
-                            albumId: String(c.albumId || c.album || "other"),
-                            albumName: c.albumName || c.album || "",
-                            kpopGroup: c.kpopGroup || c.group || "",
-                            name: c.name || "",
-                            member: c.member || "",
-                            photoUrl
-                          };
-                        });
-                        catalogCardsCache.forEach(c => {
-                            const img = c.photoUrl || c.cleanPhoto || c.clean || c.image || c.photo || c.img;
-                            if (img && !cardPhotoCache[c.id]) cardPhotoCache[c.id] = img;
-                        });
-                    }
+                    mergeCatalogCards(arr.filter(c => c && c.id));
                 }
             } catch (e) {
                 console.warn("catalog.json load error:", e);
