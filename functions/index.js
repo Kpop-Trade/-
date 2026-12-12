@@ -4523,6 +4523,49 @@ exports.claimDailyGacha = onCall(async (request) => {
   });
 });
 
+exports.consumeGuideCamSearch = onCall(async (request) => {
+  if (!request.auth) throw new HttpsError("unauthenticated", "authentication required");
+  const peek = request.data?.peek === true;
+  const uid = request.auth.uid;
+  const today = jstDate();
+  const userRef = db.collection("users").doc(uid);
+  return db.runTransaction(async (tx) => {
+    const userSnap = await tx.get(userRef);
+    const user = userSnap.exists ? userSnap.data() : {};
+    const storedPoints = Number(user.points);
+    const points = Number.isSafeInteger(storedPoints) && storedPoints >= 0 ? storedPoints : 0;
+    const usedToday = user.guideCamSearchDate === today
+      ? Math.max(0, Math.floor(Number(user.guideCamSearchCount) || 0))
+      : 0;
+    const freeRemaining = Math.max(0, 3 - usedToday);
+    if (peek) {
+      return { freeRemaining, usedToday, charged: 0, totalPoints: points, allowed: freeRemaining > 0 || points >= 5 };
+    }
+    if (freeRemaining <= 0 && points < 5) {
+      throw new HttpsError("failed-precondition", "5 points are required");
+    }
+    const charged = freeRemaining > 0 ? 0 : 5;
+    const totalPoints = points - charged;
+    const nextUsed = usedToday + 1;
+    const patch = {
+      guideCamSearchDate: today,
+      guideCamSearchCount: nextUsed
+    };
+    if (charged) {
+      patch.points = totalPoints;
+      patch.pointHistory = appendPointHistory(user.pointHistory, -charged, "guide_cam_search", "ガイド枠カメラ検索");
+    }
+    tx.set(userRef, patch, { merge: true });
+    return {
+      freeRemaining: Math.max(0, 3 - nextUsed),
+      usedToday: nextUsed,
+      charged,
+      totalPoints,
+      allowed: true
+    };
+  });
+});
+
 exports.purchaseDigitalBinderSlot = onCall(async (request) => {
   if (!request.auth) throw new HttpsError("unauthenticated", "authentication required");
   const userRef = db.collection("users").doc(request.auth.uid);

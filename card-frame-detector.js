@@ -77,24 +77,24 @@
     const frame = frames[0] || null;
     frames.slice(1).forEach((duplicate) => duplicate.remove());
     if (!frame) return;
-    frame.style.position = "absolute";
+    frame.style.position = "fixed";
     frame.style.left = "50%";
-    frame.style.top = "50%";
-    frame.style.zIndex = "2";
+    frame.style.top = "46%";
+    frame.style.zIndex = "9992";
     frame.style.transform = "translate(-50%, -50%)";
     frame.style.width = "68%";
     frame.style.maxWidth = "280px";
     frame.style.aspectRatio = "55 / 85";
     frame.style.maxHeight = "80%";
-    frame.style.border = "3px solid #fff";
-    frame.style.borderRadius = "14px";
+    frame.style.border = "2px solid rgba(255, 255, 255, 0.92)";
+    frame.style.borderRadius = "16px";
     frame.style.pointerEvents = "none";
     frame.style.filter = "none";
     frame.style.clipPath = "none";
     frame.style.maskImage = "none";
     frame.style.webkitMaskImage = "none";
-    frame.style.boxShadow = "0 0 0 9999px rgba(0, 0, 0, 0.35)";
-    frame.style.backgroundColor = "rgba(255, 255, 255, 0.04)";
+    frame.style.boxShadow = "0 0 0 9999px rgba(0, 0, 0, 0.22)";
+    frame.style.backgroundColor = "transparent";
     frame.style.display = "block";
     frame.style.visibility = "visible";
     frame.style.opacity = "1";
@@ -1627,6 +1627,35 @@
     if (cornerHistory.length > HISTORY_NEED) cornerHistory.shift();
   }
 
+  function expandGuideNorm(guide, margin) {
+    const mx = guide.w * margin;
+    const my = guide.h * margin;
+    const x = Math.max(0, guide.x - mx);
+    const y = Math.max(0, guide.y - my);
+    const right = Math.min(1, guide.x + guide.w + mx);
+    const bottom = Math.min(1, guide.y + guide.h + my);
+    return { x: x, y: y, w: Math.max(0, right - x), h: Math.max(0, bottom - y) };
+  }
+
+  function guideNormFromVideo(video) {
+    const frame = document.getElementById("single-guide-frame");
+    if (!video || !frame || !video.videoWidth || !video.videoHeight) return null;
+    const videoRect = video.getBoundingClientRect();
+    const frameRect = frame.getBoundingClientRect();
+    if (!videoRect.width || !videoRect.height || !frameRect.width || !frameRect.height) return null;
+    const coverMap = getCoverMap(video, videoRect, video);
+    const x0 = (frameRect.left - videoRect.left - coverMap.cropX) / coverMap.width;
+    const y0 = (frameRect.top - videoRect.top - coverMap.cropY) / coverMap.height;
+    const x1 = (frameRect.right - videoRect.left - coverMap.cropX) / coverMap.width;
+    const y1 = (frameRect.bottom - videoRect.top - coverMap.cropY) / coverMap.height;
+    return expandGuideNorm({
+      x: Math.max(0, x0),
+      y: Math.max(0, y0),
+      w: Math.max(0, Math.min(1, x1) - Math.max(0, x0)),
+      h: Math.max(0, Math.min(1, y1) - Math.max(0, y0))
+    }, 0.14);
+  }
+
   function getCoverMap(video, videoRect, overlay) {
     const coverScale = Math.max(
       videoRect.width / video.videoWidth,
@@ -1775,12 +1804,12 @@
           const y0 = (fRect.top - vRect.top - coverMap.cropY) / coverMap.height;
           const x1 = (fRect.right - vRect.left - coverMap.cropX) / coverMap.width;
           const y1 = (fRect.bottom - vRect.top - coverMap.cropY) / coverMap.height;
-          const guideNorm = {
+          const guideNorm = expandGuideNorm({
             x: Math.max(0, x0),
             y: Math.max(0, y0),
             w: Math.max(0, Math.min(1, x1) - Math.max(0, x0)),
             h: Math.max(0, Math.min(1, y1) - Math.max(0, y0))
-          };
+          }, 0.14);
 
           const detectionTime = performance.now();
           if (!isProcessing && detectionTime - lastDetectionAt >= DETECTION_INTERVAL_MS) {
@@ -1995,10 +2024,13 @@
       modal.style.webkitMaskImage = "none";
     }
     if (stage) {
-      stage.style.position = "relative";
+      stage.style.setProperty("position", "fixed", "important");
+      stage.style.setProperty("inset", "0", "important");
+      stage.style.setProperty("width", "100vw", "important");
+      stage.style.setProperty("height", "100dvh", "important");
       stage.style.opacity = "1";
       stage.style.visibility = "visible";
-      stage.style.backgroundColor = "#09090b";
+      stage.style.backgroundColor = "transparent";
       stage.style.transform = "none";
       stage.style.filter = "none";
       stage.style.clipPath = "none";
@@ -2009,10 +2041,11 @@
       video.style.display = "block";
       video.style.opacity = "1";
       video.style.visibility = "visible";
-      video.style.position = "relative";
-      video.style.zIndex = "1";
-      video.style.width = "100%";
-      video.style.height = "100%";
+      video.style.setProperty("position", "fixed", "important");
+      video.style.setProperty("inset", "0", "important");
+      video.style.setProperty("z-index", "9990", "important");
+      video.style.setProperty("width", "100vw", "important");
+      video.style.setProperty("height", "100dvh", "important");
       video.style.objectFit = "cover";
       video.style.backgroundColor = "transparent";
       video.style.transform = "none";
@@ -2612,9 +2645,27 @@
         const performSnap = async () => {
         const video = document.getElementById("single-guide-vid");
         const captureSource = window.__autoCaptureFrame || video;
-        const detectedCandidate = window.__autoCaptureFrame && bestFrameCorners
-          ? bestFrameCorners
-          : (window.__detectedCardCorners || targetCorners);
+        const shutterGuide = video ? guideNormFromVideo(video) : null;
+        const shutterDetection = shutterGuide && video && video.videoWidth > 0
+          ? detectCardQuad(video, shutterGuide)
+          : null;
+        const shutterUsable = shutterDetection
+          && shutterDetection.focus >= FOCUS_MIN
+          && shutterDetection.edgeScore >= EDGE_MIN * lastThresholdScale
+          && shutterDetection.confidence >= CONF_MIN * lastThresholdScale
+          && isUsableQuad(shutterDetection.corners);
+        if (shutterUsable) {
+          lastFocusScore = shutterDetection.focus;
+          lastEdgeScore = shutterDetection.edgeScore;
+          lastConfidence = shutterDetection.confidence;
+          targetCorners = shutterDetection.corners.map((point) => ({ ...point }));
+          window.__detectedCardCorners = targetCorners.map((point) => ({ ...point }));
+        }
+        const detectedCandidate = shutterUsable
+          ? shutterDetection.corners
+          : (window.__autoCaptureFrame && bestFrameCorners
+            ? bestFrameCorners
+            : (window.__detectedCardCorners || targetCorners));
         const detectionIsUsable = lastFocusScore >= FOCUS_MIN
           && lastEdgeScore >= EDGE_MIN * lastThresholdScale
           && lastConfidence >= CONF_MIN * lastThresholdScale
