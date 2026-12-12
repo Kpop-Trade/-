@@ -22,6 +22,7 @@
   <p>認証を完了しています…</p>
   <script>
     (function () {
+      var PENDING_KEY = "mybias_x_oauth_pending";
       var params = new URLSearchParams(window.location.search || "");
       var payload = {
         type: "X_OAUTH_CALLBACK",
@@ -30,18 +31,27 @@
         error: params.get("error") || "",
         error_description: params.get("error_description") || ""
       };
+      var hasOpener = false;
       try {
-        if (window.opener && !window.opener.closed) {
+        hasOpener = !!(window.opener && !window.opener.closed);
+        if (hasOpener) {
           window.opener.postMessage(payload, window.location.origin);
         }
       } catch (error) {
         console.error("X OAuth callback postMessage failed:", error);
+        hasOpener = false;
       }
-      try { window.close(); } catch (_) {}
-      // ポップアップが閉じられない場合のフォールバック表示
-      setTimeout(function () {
-        document.querySelector("p").textContent = "このウィンドウを閉じて、元の画面に戻ってください。";
-      }, 400);
+      if (hasOpener) {
+        try { window.close(); } catch (_) {}
+        setTimeout(function () {
+          document.querySelector("p").textContent = "このウィンドウを閉じて、元の画面に戻ってください。";
+        }, 400);
+        return;
+      }
+      // Full-page OAuth return: stash payload and go back to the app.
+      try { sessionStorage.setItem(PENDING_KEY, JSON.stringify(payload)); } catch (_) {}
+      try { localStorage.setItem(PENDING_KEY, JSON.stringify(payload)); } catch (_) {}
+      window.location.replace("/");
     })();
   </script>
 </body>
