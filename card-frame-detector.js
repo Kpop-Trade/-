@@ -66,7 +66,7 @@
       parent.appendChild(overlayCanvas);
     }
     overlayCanvas.style.cssText =
-      "position:absolute;inset:0;width:100%;height:100%;pointer-events:none;z-index:25;background:transparent;";
+      "position:fixed;inset:0;width:100vw;height:100dvh;pointer-events:none;z-index:2;background:transparent;";
     if (!workCanvas) workCanvas = document.createElement("canvas");
     return overlayCanvas;
   }
@@ -80,7 +80,7 @@
     frame.style.position = "fixed";
     frame.style.left = "50%";
     frame.style.top = "46%";
-    frame.style.zIndex = "9992";
+    frame.style.zIndex = "2";
     frame.style.transform = "translate(-50%, -50%)";
     frame.style.width = "68%";
     frame.style.maxWidth = "280px";
@@ -93,7 +93,7 @@
     frame.style.clipPath = "none";
     frame.style.maskImage = "none";
     frame.style.webkitMaskImage = "none";
-    frame.style.boxShadow = "0 0 0 9999px rgba(0, 0, 0, 0.22)";
+    frame.style.boxShadow = "0 0 0 9999px rgba(0, 0, 0, 0.28)";
     frame.style.backgroundColor = "transparent";
     frame.style.display = "block";
     frame.style.visibility = "visible";
@@ -2014,6 +2014,7 @@
     if (modal) {
       modal.classList.remove("hidden");
       modal.style.display = "flex";
+      modal.style.setProperty("background", "transparent", "important");
       modal.style.opacity = "1";
       modal.style.visibility = "visible";
       modal.style.zIndex = "9999";
@@ -2043,7 +2044,7 @@
       video.style.visibility = "visible";
       video.style.setProperty("position", "fixed", "important");
       video.style.setProperty("inset", "0", "important");
-      video.style.setProperty("z-index", "9990", "important");
+      video.style.setProperty("z-index", "1", "important");
       video.style.setProperty("width", "100vw", "important");
       video.style.setProperty("height", "100dvh", "important");
       video.style.objectFit = "cover";
@@ -2063,7 +2064,7 @@
     if (frame) {
       frame.style.border = "3px solid #fff";
       frame.style.borderRadius = "14px";
-      frame.style.boxShadow = "0 0 0 9999px rgba(0, 0, 0, 0.35)";
+      frame.style.boxShadow = "0 0 0 9999px rgba(0, 0, 0, 0.28)";
       frame.style.backgroundColor = "rgba(255, 255, 255, 0.04)";
       frame.style.display = "block";
       frame.style.visibility = "visible";
@@ -2526,6 +2527,8 @@
     }
 
     setCroppedPreview(preview, source);
+    const modal = document.getElementById("single-guide-modal");
+    if (modal) modal.style.setProperty("background", "#000", "important");
     if (video) {
       video.pause();
       video.style.display = "none";

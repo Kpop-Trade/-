@@ -67,7 +67,8 @@ function forceShowSingleGuideModal() {
       stage.style.setProperty("min-width", "100vw", "important");
       stage.style.setProperty("max-width", "none", "important");
       stage.style.setProperty("max-height", "none", "important");
-      stage.style.setProperty("overflow", "hidden", "important");
+      stage.style.setProperty("overflow", "visible", "important");
+      stage.style.setProperty("z-index", "2", "important");
       stage.style.setProperty("background", "transparent", "important");
       stage.style.setProperty("visibility", visible ? "visible" : "hidden", "important");
     }
@@ -77,7 +78,7 @@ function forceShowSingleGuideModal() {
     video.style.setProperty("height", "100dvh", "important");
     video.style.setProperty("object-fit", "cover", "important");
     video.style.setProperty("object-position", "50% 50%", "important");
-    video.style.setProperty("z-index", "9990", "important");
+    video.style.setProperty("z-index", "1", "important");
     video.style.setProperty("transform", "none", "important");
     video.style.setProperty("margin", "0", "important");
     video.classList.remove("hidden");
@@ -95,7 +96,7 @@ function forceShowSingleGuideModal() {
       frame.style.border = "2px solid rgba(255,255,255,0.92)";
       frame.style.borderRadius = "16px";
       frame.style.background = "transparent";
-      frame.style.boxShadow = "0 0 0 9999px rgba(0,0,0,0.22)";
+      frame.style.boxShadow = "0 0 0 9999px rgba(0,0,0,0.28)";
       frame.style.opacity = "1";
       frame.style.visibility = "visible";
       const label = frame.querySelector("span");
@@ -251,6 +252,8 @@ function forceShowSingleGuideModal() {
     if (frame) frame.style.setProperty("visibility", visible ? "visible" : "hidden", "important");
     setVisible(liveControls, visible);
     setVisible(previewActions, !visible, "grid");
+    const modal = document.getElementById("single-guide-modal");
+    if (modal) modal.style.setProperty("background", visible ? "transparent" : "#000", "important");
   }
 
   async function startSingleStream() {
