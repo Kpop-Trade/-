@@ -153,8 +153,8 @@
     const left = dist(pts[0], pts[3]);
     const right = dist(pts[1], pts[2]);
     if (!(top > 1 && bottom > 1 && left > 1 && right > 1)) return false;
-    return Math.max(top, bottom) / Math.min(top, bottom) <= 2.2
-      && Math.max(left, right) / Math.min(left, right) <= 2.2;
+    return Math.max(top, bottom) / Math.min(top, bottom) <= 1.75
+      && Math.max(left, right) / Math.min(left, right) <= 1.75;
   }
 
   function sampleGray(gray, w, h, x, y) {
@@ -280,11 +280,17 @@
             }
           }
         }
-        if (pts.length >= 24) {
-          if (pts.length > 700) {
-            const step = Math.ceil(pts.length / 700);
+        if (pts.length >= 40) {
+          if (pts.length > 900) {
+            const cell = Math.ceil(Math.sqrt(pts.length / 700));
+            const seen = new Set();
             const slim = [];
-            for (let i = 0; i < pts.length; i += step) slim.push(pts[i]);
+            pts.forEach((p) => {
+              const key = ((p.x / cell) | 0) + ":" + ((p.y / cell) | 0);
+              if (seen.has(key)) return;
+              seen.add(key);
+              slim.push(p);
+            });
             groups.push(slim);
           } else groups.push(pts);
         }
@@ -333,22 +339,13 @@
     return found;
   }
 
-  function dilate(bin, w, h) {
-    const out = new Uint8Array(w * h);
-    for (let y = 1; y < h - 1; y++) {
-      const row = y * w;
-      for (let x = 1; x < w - 1; x++) {
-        const i = row + x;
-        if (bin[i] || bin[i - 1] || bin[i + 1] || bin[i - w] || bin[i + w]) out[i] = 1;
-      }
-    }
-    return out;
-  }
-
-  function detectQuad(imageData, w, h) {
+  function edgeFields(imageData, w, h) {
     const src = imageData.data;
     const blurred = new Uint8Array(w * h);
     const gray = new Uint8Array(w * h);
+    const mag = new Float32Array(w * h);
+    const gx = new Float32Array(w * h);
+    const gy = new Float32Array(w * h);
     for (let i = 0, p = 0; i < src.length; i += 4, p++) {
       gray[p] = (src[i] * 77 + src[i + 1] * 150 + src[i + 2] * 29) >> 8;
     }
@@ -361,45 +358,148 @@
         blurred[y * w + x] = (sum / 9) | 0;
       }
     }
-    const mag = new Float32Array(w * h);
-    const values = [];
     for (let y = 1; y < h - 1; y++) {
       for (let x = 1; x < w - 1; x++) {
         const i = y * w + x;
-        const gx = -blurred[i - w - 1] + blurred[i - w + 1] - 2 * blurred[i - 1] + 2 * blurred[i + 1] - blurred[i + w - 1] + blurred[i + w + 1];
-        const gy = -blurred[i - w - 1] - 2 * blurred[i - w] - blurred[i - w + 1] + blurred[i + w - 1] + 2 * blurred[i + w] + blurred[i + w + 1];
-        const value = Math.hypot(gx, gy);
-        mag[i] = value;
-        if (value > 8) values.push(value);
+        const gxx = -blurred[i - w - 1] + blurred[i - w + 1] - 2 * blurred[i - 1] + 2 * blurred[i + 1] - blurred[i + w - 1] + blurred[i + w + 1];
+        const gyy = -blurred[i - w - 1] - 2 * blurred[i - w] - blurred[i - w + 1] + blurred[i + w - 1] + 2 * blurred[i + w] + blurred[i + w + 1];
+        gx[i] = gxx;
+        gy[i] = gyy;
+        mag[i] = Math.hypot(gxx, gyy);
       }
     }
+    return { blurred, mag, gx, gy };
+  }
+
+  function fitLine(points) {
+    let mx = 0;
+    let my = 0;
+    points.forEach((p) => { mx += p.x; my += p.y; });
+    mx /= points.length;
+    my /= points.length;
+    let sxx = 0;
+    let syy = 0;
+    let sxy = 0;
+    points.forEach((p) => {
+      const dx = p.x - mx;
+      const dy = p.y - my;
+      sxx += dx * dx;
+      syy += dy * dy;
+      sxy += dx * dy;
+    });
+    const theta = 0.5 * Math.atan2(2 * sxy, sxx - syy);
+    return { mx, my, dx: Math.cos(theta), dy: Math.sin(theta) };
+  }
+
+  function intersectLine(a, b) {
+    const den = a.dx * b.dy - a.dy * b.dx;
+    if (Math.abs(den) < 1e-4) return null;
+    const t = ((b.mx - a.mx) * b.dy - (b.my - a.my) * b.dx) / den;
+    return { x: a.mx + a.dx * t, y: a.my + a.dy * t };
+  }
+
+  function quadDistance(a, b) {
+    const left = orderQuad(a);
+    const right = orderQuad(b);
+    return left.reduce((sum, point, index) => sum + dist(point, right[index]), 0) / 4;
+  }
+
+  function refineQuad(mag, gx, gy, w, h, quad) {
+    const ordered = orderQuad(quad);
+    const lines = [];
+    for (let i = 0; i < 4; i++) {
+      const a = ordered[i];
+      const b = ordered[(i + 1) % 4];
+      const edx = b.x - a.x;
+      const edy = b.y - a.y;
+      const len = Math.hypot(edx, edy) || 1;
+      const nx = -edy / len;
+      const ny = edx / len;
+      const samples = [];
+      for (let t = 0.1; t <= 0.9; t += 0.04) {
+        const x = a.x + edx * t;
+        const y = a.y + edy * t;
+        let best = null;
+        let bestMag = 20;
+        for (let o = -8; o <= 8; o++) {
+          const sx = Math.round(x + nx * o);
+          const sy = Math.round(y + ny * o);
+          if (sx < 1 || sy < 1 || sx >= w - 1 || sy >= h - 1) continue;
+          const idx = sy * w + sx;
+          const strength = mag[idx];
+          if (strength < bestMag) continue;
+          const align = Math.abs(gx[idx] * nx + gy[idx] * ny) / strength;
+          if (align < 0.55) continue;
+          bestMag = strength;
+          best = { x: sx, y: sy };
+        }
+        if (best) samples.push(best);
+      }
+      if (samples.length < 8) return null;
+      lines.push(fitLine(samples));
+    }
+    const corners = [
+      intersectLine(lines[3], lines[0]),
+      intersectLine(lines[0], lines[1]),
+      intersectLine(lines[1], lines[2]),
+      intersectLine(lines[2], lines[3])
+    ];
+    if (corners.some((point) => !point)) return null;
+    if (corners.some((point) => point.x < -6 || point.y < -6 || point.x > w + 6 || point.y > h + 6)) return null;
+    const next = orderQuad(corners);
+    if (!isConvex(next)) return null;
+    const angles = interiorAngles(next);
+    if (!angles || angles.some((angle) => angle < 58 || angle > 122)) return null;
+    if (quadDistance(next, ordered) > Math.max(w, h) * 0.12) return null;
+    return next;
+  }
+
+  function detectQuad(imageData, w, h, hint) {
+    const fields = edgeFields(imageData, w, h);
+    const { blurred, mag } = fields;
+    const values = [];
+    for (let i = 0; i < mag.length; i++) if (mag[i] > 12) values.push(mag[i]);
     if (!values.length) return null;
     values.sort((a, b) => a - b);
-    const strong = values[Math.min(values.length - 1, Math.floor(values.length * 0.82))];
-    const loose = values[Math.min(values.length - 1, Math.floor(values.length * 0.68))];
-    const floors = [Math.max(28, strong)];
-    if (loose < floors[0] - 4) floors.push(Math.max(20, loose));
+    const floors = [Math.max(32, values[Math.min(values.length - 1, Math.floor(values.length * 0.8))])];
+    const loose = values[Math.min(values.length - 1, Math.floor(values.length * 0.62))];
+    if (loose < floors[0] - 6) floors.push(Math.max(22, loose));
     let best = null;
     let bestScore = 0;
     for (let pass = 0; pass < floors.length; pass++) {
       const floor = floors[pass];
       const bin = new Uint8Array(w * h);
       for (let i = 0; i < mag.length; i++) if (mag[i] >= floor) bin[i] = 1;
-      const groups = componentPoints(dilate(bin, w, h), w, h);
-      groups.forEach((points) => {
+      componentPoints(bin, w, h).forEach((points) => {
         quadsFromPoints(points).forEach((candidate) => {
           const ordered = quadAccepted(candidate, blurred, w, h);
           if (!ordered) return;
-          const score = shoelace(ordered) * edgeContrast(blurred, w, h, ordered);
+          const refined = refineQuad(fields.mag, fields.gx, fields.gy, w, h, ordered);
+          if (!refined || !quadAccepted(refined, blurred, w, h)) return;
+          let score = shoelace(refined) * edgeContrast(blurred, w, h, refined);
+          if (hint) {
+            const gap = quadDistance(refined, hint);
+            if (gap > Math.max(w, h) * 0.16) score *= 0.05;
+            else score *= 1.5;
+          }
           if (score > bestScore) {
             bestScore = score;
-            best = ordered;
+            best = refined;
           }
         });
       });
       if (best) return best;
     }
     return null;
+  }
+
+  function lockQuad(imageData, w, h, hint) {
+    const fields = edgeFields(imageData, w, h);
+    const refined = refineQuad(fields.mag, fields.gx, fields.gy, w, h, hint);
+    if (!refined) return null;
+    if (quadDistance(refined, hint) > Math.max(w, h) * 0.07) return null;
+    if (!quadAccepted(refined, fields.blurred, w, h)) return null;
+    return refined;
   }
 
   function solveHomography(from, to) {
@@ -576,6 +676,9 @@
   let detecting = false;
   let smoothed = null;
   let stableFrames = 0;
+  let missFrames = 0;
+  let jumpCandidate = null;
+  let jumpCount = 0;
   let pendingFile = null;
   let previewUrl = "";
   let phase = "closed";
@@ -776,28 +879,49 @@
 
   function smoothCorners(next) {
     if (!next) {
-      smoothed = null;
-      stableFrames = 0;
-      return null;
+      missFrames += 1;
+      if (missFrames > 8 || !smoothed) {
+        smoothed = null;
+        stableFrames = 0;
+        jumpCount = 0;
+        return null;
+      }
+      return smoothed;
     }
+    missFrames = 0;
     if (!smoothed) {
       smoothed = next.map((point) => ({ x: point.x, y: point.y }));
       stableFrames = 0;
+      jumpCount = 0;
       return smoothed;
     }
     const shift = next.reduce((sum, point, index) => sum + dist(point, smoothed[index]), 0) / 4;
-    const limit = Math.max(ui.video.videoWidth, ui.video.videoHeight) * 0.08;
-    if (shift > limit) {
+    const size = (
+      dist(smoothed[0], smoothed[1]) + dist(smoothed[1], smoothed[2])
+      + dist(smoothed[2], smoothed[3]) + dist(smoothed[3], smoothed[0])
+    ) / 4;
+    if (shift > size * 0.16) {
+      if (!jumpCandidate || jumpCandidate.reduce((sum, point, index) => sum + dist(point, next[index]), 0) / 4 > size * 0.08) {
+        jumpCandidate = next.map((point) => ({ x: point.x, y: point.y }));
+        jumpCount = 1;
+      } else jumpCount += 1;
+      if (jumpCount < 6) return smoothed;
       smoothed = next.map((point) => ({ x: point.x, y: point.y }));
+      jumpCount = 0;
       stableFrames = 0;
       return smoothed;
     }
+    jumpCount = 0;
+    jumpCandidate = null;
+    if (shift < Math.max(2, size * 0.012)) {
+      stableFrames += 1;
+      return smoothed;
+    }
     smoothed = smoothed.map((point, index) => ({
-      x: point.x * 0.65 + next[index].x * 0.35,
-      y: point.y * 0.65 + next[index].y * 0.35
+      x: point.x * 0.82 + next[index].x * 0.18,
+      y: point.y * 0.82 + next[index].y * 0.18
     }));
-    const motion = Math.max(ui.video.videoWidth, ui.video.videoHeight) * 0.018;
-    stableFrames = shift < motion ? stableFrames + 1 : 0;
+    stableFrames = shift < size * 0.03 ? stableFrames + 1 : 0;
     return smoothed;
   }
 
@@ -812,7 +936,12 @@
     workCanvas.height = h;
     const ctx = workCanvas.getContext("2d", { willReadFrequently: true });
     ctx.drawImage(video, 0, 0, w, h);
-    const quad = detectQuad(ctx.getImageData(0, 0, w, h), w, h);
+    const image = ctx.getImageData(0, 0, w, h);
+    const hint = smoothed ? smoothed.map((point) => ({
+      x: point.x / video.videoWidth * w,
+      y: point.y / video.videoHeight * h
+    })) : null;
+    const quad = (hint && lockQuad(image, w, h, hint)) || detectQuad(image, w, h, hint);
     if (!quad) return null;
     return quad.map((point) => ({
       x: point.x / w * video.videoWidth,
@@ -1006,6 +1135,9 @@
     pendingFile = null;
     smoothed = null;
     stableFrames = 0;
+    missFrames = 0;
+    jumpCount = 0;
+    jumpCandidate = null;
     ui.preview.hidden = true;
     ui.preview.removeAttribute("src");
     ui.actions.hidden = true;
@@ -1100,6 +1232,9 @@
     stopStream();
     smoothed = null;
     stableFrames = 0;
+    missFrames = 0;
+    jumpCount = 0;
+    jumpCandidate = null;
     pendingFile = null;
     if (previewUrl) URL.revokeObjectURL(previewUrl);
     previewUrl = "";
@@ -1117,6 +1252,9 @@
     pendingFile = null;
     smoothed = null;
     stableFrames = 0;
+    missFrames = 0;
+    jumpCount = 0;
+    jumpCandidate = null;
     ui.preview.hidden = true;
     ui.actions.hidden = true;
     ui.shutter.parentElement.hidden = false;

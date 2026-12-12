@@ -67,7 +67,7 @@
   pointer-events: none;
 }
 #smart-card-scanner-guide.is-tracking {
-  opacity: 0.35;
+  opacity: 0;
 }
 #smart-card-scanner-status {
   position: fixed;

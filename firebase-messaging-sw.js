@@ -1,4 +1,4 @@
-const IMAGE_CACHE_NAME = 'kpop-image-cache-v20261212-smart-scanner-v2';
+const IMAGE_CACHE_NAME = 'kpop-image-cache-v20261212-smart-scanner-v3';
 const IMAGE_CACHE_LIMIT = 400;
 const imageRefreshTimes = new Map();
 const IMAGE_REFRESH_INTERVAL = 60000;
