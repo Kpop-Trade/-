@@ -60,7 +60,7 @@
   <script src="https://cdnjs.cloudflare.com/ajax/libs/jszip/3.10.1/jszip.min.js?v=20261121"></script>
 
   <script src="./js/tailwind-config.js?v=20261206-brand-palette"></script>
-  <link rel="stylesheet" href="./styles.css?v=20261212-guide-cam-corners-v1">
+  <link rel="stylesheet" href="./styles.css?v=20261212-guide-cam-unlimited-v1">
   <link rel="stylesheet" href="./liquid-glass.css?v=20261206-brand-palette">
   <link rel="stylesheet" href="./mycards-binder.css?v=20261211-binder-album-first-v1">
   <link rel="stylesheet" href="./card-3d-view.css?v=20261208-card-3d-immersive-v1">
@@ -4855,7 +4855,7 @@ html.kp-ptr-pulling body {
   <script src="./js/ai-support.js?v=20261207-mypage-no-emoji"></script>
   <script src="./js/daily-gacha.js?v=20261212-pack-result-persist-v1"></script>
   <script src="./js/auth-last-provider.js?v=20261211-x-oauth2-direct-v2"></script>
-  <script type="module" src="./js/app-main.js?v=20261212-terms-page-v1"></script>
+  <script type="module" src="./js/app-main.js?v=20261212-guide-cam-unlimited-v1"></script>
   <script type="module" src="./js/guest-login-screen.js?v=20261212-terms-page-v1"></script>
 
   <div id="xlogin-help-modal" class="hidden fixed inset-0 z-[10040] modal-backdrop items-end sm:items-center justify-center p-3" style="padding-top: max(12px, env(safe-area-inset-top)); padding-bottom: max(12px, env(safe-area-inset-bottom));" onclick="if(event.target===this) closeGoogleLoginHelp()">
@@ -18364,6 +18364,7 @@ function getAiCardVectors() {
 <script src="./js/guide-cam-bulk.js?v=20261121"></script>
 <div id="single-guide-modal" class="hidden fixed inset-0 z-[9999] text-white">
   <video id="single-guide-vid" autoplay playsinline muted></video>
+  <div id="single-guide-dim" aria-hidden="true"></div>
   <canvas id="card-auto-detect-overlay" aria-hidden="true"></canvas>
   <div id="single-guide-stage" class="sg-stage">
     <div id="single-guide-frame" aria-hidden="true">
@@ -18378,7 +18379,6 @@ function getAiCardVectors() {
       <button type="button" id="single-guide-close" onclick="closeSingleGuideCam()" aria-label="閉じる">×</button>
       <button type="button" id="single-guide-help" aria-label="ガイド">？</button>
     </div>
-    <button type="button" id="single-guide-status" class="sg-status-pill"><span id="single-guide-status-text">スキャン残りを確認</span></button>
     <div class="sg-top-actions">
       <button type="button" id="single-guide-multi">マルチ</button>
       <button type="button" id="single-guide-box">ボックス</button>
@@ -18405,14 +18405,14 @@ function getAiCardVectors() {
     <div id="single-guide-recent-list"></div>
   </section>
 </div>
-<script src="./js/single-guide-cam.js?v=20261212-guide-cam-layer-v1"></script>
+<script src="./js/single-guide-cam.js?v=20261212-guide-cam-unlimited-v1"></script>
 
 <script src="./js/guide-cam-mode-sync.js?v=20261206-listing-perf"></script>
 
 
 <script id="ai-scan-anim-script" src="./js/ai-scan-anim.js?v=20261207-smooth-ai-scan"></script>
-  <script src="./card-frame-detector.js?v=20261212-guide-cam-corners-v1"></script>
-<script src="./js/guide-cam-shell.js?v=20261212-guide-cam-quota-v1"></script>
+  <script src="./card-frame-detector.js?v=20261212-guide-cam-unlimited-v1"></script>
+<script src="./js/guide-cam-shell.js?v=20261212-guide-cam-unlimited-v1"></script>
 
 <script src="./js/member-field-toggle.js?v=20261206-listing-perf"></script>
 

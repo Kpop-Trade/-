@@ -9827,11 +9827,7 @@ window.login = function() { if (typeof window.loginWithGoogle === "function") re
     };
     window.searchPostCardWithAI = async function() {
       if (processingPhotos) return;
-      if (window.__guideCamSearch && typeof window.consumeGuideCamSearch === "function") {
-        const allowed = await window.consumeGuideCamSearch();
-        if (!allowed) return;
-        window.__guideCamSearch = false;
-      }
+      window.__guideCamSearch = false;
       if (Array.isArray(window.__listingPostPhotos)) postPhotos = window.__listingPostPhotos;
       const image = window._pendingRecogImage || (postPhotos[0] && postPhotos[0].full);
       if (!image) {
@@ -21546,11 +21542,7 @@ window.openAzukariApp = function() {
       const file = inputEl && inputEl.files && inputEl.files[0];
       if (inputEl) inputEl.value = "";
       if (!file) return;
-      if (window.__guideCamSearch && typeof window.consumeGuideCamSearch === "function") {
-        const allowed = await window.consumeGuideCamSearch();
-        if (!allowed) return;
-        window.__guideCamSearch = false;
-      }
+      window.__guideCamSearch = false;
 
       const requestToken = ++imageSearchToken;
       imageSearchState = null;
@@ -26765,11 +26757,7 @@ window.buildAndDownloadCardPackZip = async function() {
       const file = inputEl && inputEl.files && inputEl.files[0];
       if (inputEl) inputEl.value = "";
       if (!file) return;
-      if (window.__guideCamSearch && typeof window.consumeGuideCamSearch === "function") {
-        const allowed = await window.consumeGuideCamSearch();
-        if (!allowed) return;
-        window.__guideCamSearch = false;
-      }
+      window.__guideCamSearch = false;
       const resultEl = document.getElementById("mycards-image-search-result");
       const clearBtn = document.getElementById("mycards-image-search-clear");
       let scanWrap = null;

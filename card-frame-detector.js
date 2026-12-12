@@ -71,7 +71,7 @@
       vid.insertAdjacentElement("afterend", overlayCanvas);
     }
     overlayCanvas.style.cssText =
-      "position:fixed;inset:0;width:100vw;height:100dvh;pointer-events:none;z-index:2;background:transparent;";
+      "position:fixed;inset:0;width:100vw;height:100dvh;pointer-events:none;z-index:3;background:transparent;";
     if (!workCanvas) workCanvas = document.createElement("canvas");
     return overlayCanvas;
   }
@@ -85,7 +85,7 @@
     frame.style.position = "fixed";
     frame.style.left = "50%";
     frame.style.top = "46%";
-    frame.style.zIndex = "2";
+    frame.style.zIndex = "3";
     frame.style.transform = "translate(-50%, -50%)";
     frame.style.width = "68%";
     frame.style.maxWidth = "280px";
@@ -98,7 +98,7 @@
     frame.style.clipPath = "none";
     frame.style.maskImage = "none";
     frame.style.webkitMaskImage = "none";
-    frame.style.boxShadow = "0 0 0 9999px rgba(0, 0, 0, 0.28)";
+    frame.style.boxShadow = "none";
     frame.style.backgroundColor = "transparent";
     frame.style.display = "block";
     frame.style.visibility = "visible";
@@ -2056,10 +2056,11 @@
     if (modal) {
       modal.classList.remove("hidden");
       modal.style.display = "flex";
-      modal.style.setProperty("background", "transparent", "important");
+      modal.style.setProperty("background", "#000", "important");
+      modal.style.setProperty("z-index", "9999", "important");
       modal.style.opacity = "1";
       modal.style.visibility = "visible";
-      modal.style.zIndex = "9999";
+      modal.style.setProperty("z-index", "9999", "important");
       modal.style.transform = "none";
       modal.style.filter = "none";
       modal.style.clipPath = "none";
@@ -2106,7 +2107,7 @@
     if (frame) {
       frame.style.border = "3px solid #fff";
       frame.style.borderRadius = "14px";
-      frame.style.boxShadow = "0 0 0 9999px rgba(0, 0, 0, 0.28)";
+      frame.style.boxShadow = "none";
       frame.style.backgroundColor = "rgba(255, 255, 255, 0.04)";
       frame.style.display = "block";
       frame.style.visibility = "visible";
