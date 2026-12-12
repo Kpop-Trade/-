@@ -98,7 +98,7 @@
     frame.style.clipPath = "none";
     frame.style.maskImage = "none";
     frame.style.webkitMaskImage = "none";
-    frame.style.boxShadow = "0 0 0 9999px rgba(0, 0, 0, 0.25)";
+    frame.style.setProperty("box-shadow", "none", "important");
     frame.style.backgroundColor = "transparent";
     frame.style.display = "block";
     frame.style.visibility = "visible";
@@ -2064,6 +2064,7 @@
       modal.style.transform = "none";
       modal.style.filter = "none";
       modal.style.clipPath = "none";
+      modal.style.setProperty("overflow", "visible", "important");
       modal.style.maskImage = "none";
       modal.style.webkitMaskImage = "none";
     }
@@ -2083,6 +2084,7 @@
       stage.style.transform = "none";
       stage.style.filter = "none";
       stage.style.clipPath = "none";
+      stage.style.setProperty("overflow", "visible", "important");
       stage.style.maskImage = "none";
       stage.style.webkitMaskImage = "none";
     }
@@ -2117,8 +2119,8 @@
     if (frame) {
       frame.style.border = "3px solid #fff";
       frame.style.borderRadius = "14px";
-      frame.style.boxShadow = "0 0 0 9999px rgba(0, 0, 0, 0.25)";
-      frame.style.backgroundColor = "rgba(255, 255, 255, 0.04)";
+      frame.style.setProperty("box-shadow", "none", "important");
+      frame.style.backgroundColor = "transparent";
       frame.style.display = "block";
       frame.style.visibility = "visible";
       frame.style.opacity = "1";

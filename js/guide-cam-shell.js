@@ -52,7 +52,7 @@
   }
 
   function openHelp() {
-    window.showToast?.("白い枠にフォトカードを合わせて撮影します。枠の外も薄く見えるので、机や指が写り込まない位置に合わせてください。", "info");
+    window.showToast?.("白い枠にフォトカードを合わせて撮影します。枠の外も画面いっぱいに映るので、机や指が写り込まない位置に合わせてください。", "info");
   }
 
   function openMulti() {

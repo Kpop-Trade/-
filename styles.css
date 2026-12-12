@@ -6224,7 +6224,7 @@ body.home-tab #market-drafts-fab {
   inset: 0;
   z-index: 9999 !important;
   background: #000;
-  overflow: hidden;
+  overflow: visible;
 }
 #single-guide-modal.hidden { display: none !important; }
 #single-guide-vid {
@@ -6279,8 +6279,15 @@ body.home-tab #market-drafts-fab {
   border: 2px solid rgba(255, 255, 255, 0.92) !important;
   border-radius: 16px !important;
   background: transparent !important;
-  box-shadow: 0 0 0 9999px rgba(0, 0, 0, 0.25) !important;
+  box-shadow: none !important;
   pointer-events: none !important;
+}
+#single-guide-frame::before,
+#single-guide-frame::after {
+  content: none !important;
+  display: none !important;
+  box-shadow: none !important;
+  background: transparent !important;
 }
 #single-guide-frame.is-box-mode {
   border-style: dashed !important;

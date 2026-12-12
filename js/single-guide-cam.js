@@ -60,6 +60,10 @@ function forceShowSingleGuideModal() {
     if (modal && video.parentElement !== modal) {
       modal.insertBefore(video, stage && stage.parentElement === modal ? stage : modal.firstChild);
     }
+    if (modal) {
+      modal.style.setProperty("overflow", "visible", "important");
+      modal.style.setProperty("clip-path", "none", "important");
+    }
     video.style.setProperty("position", "fixed", "important");
     video.style.setProperty("inset", "0", "important");
     video.style.setProperty("top", "0", "important");
@@ -137,7 +141,7 @@ function forceShowSingleGuideModal() {
       frame.style.border = "2px solid rgba(255,255,255,0.92)";
       frame.style.borderRadius = "16px";
       frame.style.background = "transparent";
-      frame.style.boxShadow = "0 0 0 9999px rgba(0,0,0,0.25)";
+      frame.style.setProperty("box-shadow", "none", "important");
       frame.style.opacity = "1";
       frame.style.visibility = "visible";
       const label = frame.querySelector("span");
