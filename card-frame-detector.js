@@ -2090,16 +2090,20 @@
     preview.classList.remove("hidden");
     preview.style.cssText = [
       "display:block",
-      "position:absolute",
+      "position:fixed",
       "left:50%",
-      "top:50%",
+      "top:46%",
+      "right:auto",
+      "bottom:auto",
       "transform:translate(-50%,-50%)",
-      "width:min(260px,68vw)",
+      "width:min(82vw,340px)",
+      "max-width:min(82vw,340px)",
       "aspect-ratio:55/85",
       "height:auto",
-      "object-fit:cover",
-      "border-radius:14px",
-      "z-index:30",
+      "margin:0 auto",
+      "object-fit:contain",
+      "border-radius:16px",
+      "z-index:9994",
       "opacity:1",
       "visibility:visible"
     ].join(";");
@@ -2168,7 +2172,7 @@
     }
     window.__singleGuideAdjustmentActive = true;
     preview.src = raw.dataUrl;
-    preview.style.cssText = "display:block;position:absolute;inset:0;width:100%;height:100%;object-fit:contain;border-radius:0;z-index:30;opacity:1;visibility:visible;";
+    preview.style.cssText = "display:block!important;position:fixed!important;inset:0!important;left:0!important;top:0!important;width:100vw!important;height:100dvh!important;max-width:none!important;aspect-ratio:auto!important;object-fit:contain!important;border-radius:0!important;transform:none!important;z-index:9994!important;opacity:1;visibility:visible;";
     let overlay = document.getElementById("single-guide-corner-overlay");
     if (!overlay) {
       overlay = document.createElement("div");
@@ -2732,17 +2736,31 @@
         const box = window.__detectedCardNormBox;
         if (vid && frame && box) {
           const vRect = vid.getBoundingClientRect();
+          const coverScale = Math.max(
+            vRect.width / Math.max(1, vid.videoWidth),
+            vRect.height / Math.max(1, vid.videoHeight)
+          );
+          const renderedWidth = vid.videoWidth * coverScale;
+          const renderedHeight = vid.videoHeight * coverScale;
+          const cropX = (vRect.width - renderedWidth) / 2;
+          const cropY = (vRect.height - renderedHeight) / 2;
           const origGetRect = frame.getBoundingClientRect.bind(frame);
-          frame.getBoundingClientRect = () => ({
-            left: vRect.left + box.x * vRect.width,
-            top: vRect.top + box.y * vRect.height,
-            width: box.w * vRect.width,
-            height: box.h * vRect.height,
-            right: vRect.left + (box.x + box.w) * vRect.width,
-            bottom: vRect.top + (box.y + box.h) * vRect.height,
-            x: vRect.left + box.x * vRect.width,
-            y: vRect.top + box.y * vRect.height
-          });
+          frame.getBoundingClientRect = () => {
+            const left = vRect.left + cropX + box.x * renderedWidth;
+            const top = vRect.top + cropY + box.y * renderedHeight;
+            const width = box.w * renderedWidth;
+            const height = box.h * renderedHeight;
+            return {
+              left,
+              top,
+              width,
+              height,
+              right: left + width,
+              bottom: top + height,
+              x: left,
+              y: top
+            };
+          };
           let result;
           try {
             result = origSnap.apply(this, args);

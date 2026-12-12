@@ -6327,7 +6327,6 @@ body.home-tab #market-drafts-fab {
   font-size: 12px;
   font-weight: 700;
 }
-.sg-status-pill b { color: #f9a8d4; }
 #single-guide-live-controls {
   position: fixed;
   left: 0;
@@ -6374,10 +6373,18 @@ body.home-tab #market-drafts-fab {
 }
 #single-guide-preview {
   position: fixed !important;
-  inset: 0 !important;
-  width: 100vw !important;
-  height: 100dvh !important;
+  left: 50% !important;
+  top: 46% !important;
+  right: auto !important;
+  bottom: auto !important;
+  width: min(82vw, 340px) !important;
+  max-width: min(82vw, 340px) !important;
+  height: auto !important;
+  aspect-ratio: 55 / 85 !important;
+  margin: 0 auto !important;
   object-fit: contain !important;
+  border-radius: 16px !important;
+  transform: translate(-50%, -50%) !important;
   z-index: 9994 !important;
   background: #000;
 }
@@ -6400,15 +6407,28 @@ body.home-tab #market-drafts-fab {
   bottom: calc(92px + env(safe-area-inset-bottom, 0px));
   z-index: 9997;
   display: grid;
-  gap: 8px;
+  grid-template-columns: 1fr 1fr;
+  gap: 12px;
+  width: auto;
+  box-sizing: border-box;
 }
 #single-guide-preview-actions button {
-  min-height: 46px;
+  height: 48px;
+  min-height: 48px;
   border: 0;
-  border-radius: 999px;
+  border-radius: 9999px;
   background: #fff;
   color: #111;
   font-weight: 800;
+  white-space: nowrap;
+}
+#single-guide-preview-actions #single-guide-adjust-corners,
+#single-guide-preview-actions #single-guide-recrop,
+#single-guide-preview-actions #single-guide-cancel-adjustment {
+  grid-column: 1 / -1;
+  color: #fff !important;
+  background: rgba(24, 24, 27, 0.82) !important;
+  border: 1px solid rgba(255, 255, 255, 0.78) !important;
 }
 #single-guide-recent {
   position: fixed;
