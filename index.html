@@ -2621,7 +2621,7 @@ html.kp-ptr-pulling body {
         <button onclick="openFaq()" class="mypage-menu-card w-full liquid-glass-input rounded-2xl p-4 flex items-center justify-between hover:bg-white/70 transition text-left"><span class="font-medium text-sm text-gray-800" data-i18n="mypage.faq">FAQ</span><span class="text-gray-400">›</span></button>
         <button type="button" onclick="window.openAiSupport ? window.openAiSupport() : window.openInquiry()" class="mypage-menu-card w-full liquid-glass-input rounded-2xl p-4 flex items-center justify-between hover:bg-white/70 transition text-left"><span class="font-medium text-sm text-gray-800" data-i18n="mypage.inquiry">お問い合わせ・サポート</span><span class="text-gray-400">›</span></button>
         <button onclick="openTerms(true)" class="mypage-menu-card w-full liquid-glass-input rounded-2xl p-4 flex items-center justify-between hover:bg-white/70 transition text-left"><span class="font-medium text-sm text-gray-800" data-i18n="mypage.terms">利用規約</span><span class="text-gray-400">›</span></button>
-        <button onclick="openPrivacy()" class="mypage-menu-card w-full liquid-glass-input rounded-2xl p-4 flex items-center justify-between hover:bg-white/70 transition text-left"><span class="font-medium text-sm text-gray-800" data-i18n="mypage.privacy">プライバシーポリシー</span><span class="text-gray-400">›</span></button>
+        <a href="/privacy" class="mypage-menu-card w-full liquid-glass-input rounded-2xl p-4 flex items-center justify-between hover:bg-white/70 transition text-left"><span class="font-medium text-sm text-gray-800" data-i18n="mypage.privacy">プライバシーポリシー</span><span class="text-gray-400">›</span></a>
         <button onclick="logout()" class="mypage-menu-card w-full bg-white border border-gray-200 text-gray-600 font-medium py-3 rounded-full text-sm" data-i18n="common.logout">ログアウト</button>
       </div>
     </section>
@@ -3378,7 +3378,7 @@ html.kp-ptr-pulling body {
 
   <footer class="max-w-5xl mx-auto px-4 pb-32 text-center text-[11px] text-gray-500 space-x-3 drop-shadow-sm font-bold flex flex-wrap justify-center gap-y-2">
     <a href="#" onclick="openTerms(true); return false;" class="underline hover:text-gray-700" data-i18n="footer.terms">利用規約</a>
-    <a href="#" onclick="openPrivacy(); return false;" class="underline hover:text-gray-700" data-i18n="footer.privacy">プライバシー</a>
+    <a href="/privacy" class="underline hover:text-gray-700" data-i18n="footer.privacy">プライバシー</a>
     <a href="#" onclick="openFaq(); return false;" class="underline hover:text-gray-700" data-i18n="footer.faq">FAQ</a>
     <a href="#ai-support" onclick="window.openAiSupport ? window.openAiSupport() : window.openInquiry(); return false;" class="underline hover:text-gray-700" data-i18n="mypage.inquiry">お問い合わせ・サポート</a>
     <span class="w-full mt-2 block">MyBias（全K-POPグループ対応のトレカ交流・取引サービス）</span>
@@ -4855,8 +4855,8 @@ html.kp-ptr-pulling body {
   <script src="./js/ai-support.js?v=20261207-mypage-no-emoji"></script>
   <script src="./js/daily-gacha.js?v=20261212-pack-result-persist-v1"></script>
   <script src="./js/auth-last-provider.js?v=20261211-x-oauth2-direct-v2"></script>
-  <script type="module" src="./js/app-main.js?v=20261212-auth-guest-state-v1"></script>
-  <script type="module" src="./js/guest-login-screen.js?v=20261211-x-oauth2-direct-v2"></script>
+  <script type="module" src="./js/app-main.js?v=20261212-privacy-page-v1"></script>
+  <script type="module" src="./js/guest-login-screen.js?v=20261212-privacy-page-v1"></script>
 
   <div id="xlogin-help-modal" class="hidden fixed inset-0 z-[10040] modal-backdrop items-end sm:items-center justify-center p-3" style="padding-top: max(12px, env(safe-area-inset-top)); padding-bottom: max(12px, env(safe-area-inset-bottom));" onclick="if(event.target===this) closeGoogleLoginHelp()">
     <div id="xlogin-help-sheet" class="liquid-glass-heavy w-full max-w-sm rounded-[1.75rem] p-5 shadow-2xl border border-white" role="dialog" aria-modal="true" aria-labelledby="xlogin-help-title">
@@ -5937,12 +5937,7 @@ window.ILLIT_CARD_ALBUMS = ILLIT_CARD_ALBUMS;
     window.openFaq = function() { document.getElementById("faq-modal").classList.remove("hidden"); };
     window.closeFaq = function() { document.getElementById("faq-modal").classList.add("hidden"); };
     window.openPrivacy = function() {
-      const agreed = (function() { try { return localStorage.getItem("illit_terms_version") === "2026-12-07c"; } catch (e) { return false; } })();
-      document.getElementById("terms-agree-area")?.classList.toggle("hidden", agreed);
-      document.getElementById("terms-close-btn")?.classList.toggle("hidden", !agreed);
-      document.getElementById("terms-lead")?.classList.toggle("hidden", agreed);
-      document.getElementById("terms-modal")?.classList.remove("hidden");
-      window.setLegalTab?.("privacy");
+      window.location.href = "/privacy";
     };
     window.closePrivacy = function() { document.getElementById("privacy-modal").classList.add("hidden"); };
     function consumeLandingDeepLink() {

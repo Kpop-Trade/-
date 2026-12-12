@@ -57,6 +57,12 @@
         "type": 301
       }
     ],
+    "rewrites": [
+      {
+        "source": "/privacy",
+        "destination": "/privacy.html"
+      }
+    ],
     "headers": [
       {
         "source": "/firebase-messaging-sw.js",

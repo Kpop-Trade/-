@@ -2357,12 +2357,7 @@ window.triggerHeartPop = function(button) {
     window.openFaq = function() { document.getElementById("faq-modal").classList.remove("hidden"); };
     window.closeFaq = function() { document.getElementById("faq-modal").classList.add("hidden"); };
     window.openPrivacy = function() {
-      const agreed = (function() { try { return localStorage.getItem("illit_terms_version") === "2026-12-07c"; } catch (e) { return false; } })();
-      document.getElementById("terms-agree-area")?.classList.toggle("hidden", agreed);
-      document.getElementById("terms-close-btn")?.classList.toggle("hidden", !agreed);
-      document.getElementById("terms-lead")?.classList.toggle("hidden", agreed);
-      document.getElementById("terms-modal")?.classList.remove("hidden");
-      window.setLegalTab?.("privacy");
+      window.location.href = "/privacy";
     };
     window.closePrivacy = function() { document.getElementById("privacy-modal").classList.add("hidden"); };
 
