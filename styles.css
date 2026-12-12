@@ -3779,7 +3779,7 @@ body.home-tab > footer {
   box-sizing: border-box !important;
   overflow: visible !important;
   background: transparent !important;
-  z-index: 3 !important;
+  z-index: 2 !important;
   pointer-events: none;
 }
 
@@ -6239,15 +6239,6 @@ body.home-tab #market-drafts-fab {
   opacity: 1 !important;
   background: transparent;
 }
-#single-guide-dim {
-  position: fixed;
-  inset: 0;
-  width: 100vw;
-  height: 100dvh;
-  pointer-events: none;
-  z-index: 2;
-  background: rgba(0, 0, 0, 0.25);
-}
 #card-auto-detect-overlay {
   position: fixed;
   inset: 0;
@@ -6272,14 +6263,14 @@ body.home-tab #market-drafts-fab {
   overflow: visible !important;
   background: transparent !important;
   border-radius: 0 !important;
-  z-index: 3 !important;
+  z-index: 2 !important;
   pointer-events: none;
 }
 #single-guide-frame {
   position: fixed !important;
   left: 50% !important;
   top: 46% !important;
-  z-index: 3 !important;
+  z-index: 2 !important;
   transform: translate(-50%, -50%) !important;
   width: min(68vw, 280px) !important;
   max-width: 280px !important;
@@ -6288,7 +6279,7 @@ body.home-tab #market-drafts-fab {
   border: 2px solid rgba(255, 255, 255, 0.92) !important;
   border-radius: 16px !important;
   background: transparent !important;
-  box-shadow: none !important;
+  box-shadow: 0 0 0 9999px rgba(0, 0, 0, 0.25) !important;
   pointer-events: none !important;
 }
 #single-guide-frame.is-box-mode {
@@ -6314,7 +6305,7 @@ body.home-tab #market-drafts-fab {
   top: calc(10px + env(safe-area-inset-top, 0px));
   left: 12px;
   right: 12px;
-  z-index: 4;
+  z-index: 5 !important;
   display: grid;
   grid-template-columns: auto 1fr auto;
   align-items: start;
@@ -6365,7 +6356,7 @@ body.home-tab #market-drafts-fab {
   left: 0;
   right: 0;
   bottom: calc(78px + env(safe-area-inset-bottom, 0px));
-  z-index: 4;
+  z-index: 5 !important;
   padding: 0 22px;
 }
 #single-guide-bright-panel {
@@ -6382,18 +6373,20 @@ body.home-tab #market-drafts-fab {
 #single-guide-bright-panel input { flex: 1; }
 .sg-shutter-row {
   display: grid;
-  grid-template-columns: 56px 1fr 56px;
+  grid-template-columns: 48px 1fr 48px;
   align-items: center;
 }
 #single-guide-fallback {
-  width: 52px;
-  height: 52px;
+  width: 48px;
+  height: 48px;
+  padding: 0;
   border: 0;
-  border-radius: 16px;
+  border-radius: 999px;
   background: rgba(20, 20, 24, 0.55);
   color: #fff;
-  font-size: 12px;
-  font-weight: 800;
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
 }
 #single-guide-snap {
   justify-self: center;
@@ -6468,7 +6461,7 @@ body.home-tab #market-drafts-fab {
   left: 0;
   right: 0;
   bottom: 0;
-  z-index: 4;
+  z-index: 5 !important;
   height: calc(64px + env(safe-area-inset-bottom, 0px));
   padding: 8px 12px calc(8px + env(safe-area-inset-bottom, 0px));
   border-radius: 18px 18px 0 0;
