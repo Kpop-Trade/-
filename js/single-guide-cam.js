@@ -250,7 +250,7 @@ function forceShowSingleGuideModal() {
     setVisible(frame, visible);
     if (frame) frame.style.setProperty("visibility", visible ? "visible" : "hidden", "important");
     setVisible(liveControls, visible);
-    setVisible(previewActions, !visible, "block");
+    setVisible(previewActions, !visible, "grid");
   }
 
   async function startSingleStream() {
