@@ -55,6 +55,14 @@ jobs:
         working-directory: functions
         run: npm ci
 
+      - name: Install Functions X dependencies
+        working-directory: functions-x
+        run: npm ci
+
+      - name: Install Functions LINE dependencies
+        working-directory: functions-line
+        run: npm ci
+
       - name: Deploy Cloud Functions
         env:
           FIREBASE_SERVICE_ACCOUNT: ${{ secrets.FIREBASE_SERVICE_ACCOUNT }}
