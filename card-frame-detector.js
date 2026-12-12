@@ -2064,27 +2064,19 @@
       modal.style.transform = "none";
       modal.style.filter = "none";
       modal.style.clipPath = "none";
-      modal.style.setProperty("overflow", "visible", "important");
+      modal.style.setProperty("overflow", "hidden", "important");
       modal.style.maskImage = "none";
       modal.style.webkitMaskImage = "none";
     }
     if (stage) {
-      stage.style.setProperty("position", "fixed", "important");
-      stage.style.setProperty("inset", "0", "important");
-      stage.style.setProperty("width", "100vw", "important");
-      stage.style.setProperty("height", "100dvh", "important");
-      stage.style.setProperty("min-width", "100vw", "important");
-      stage.style.setProperty("min-height", "100dvh", "important");
-      stage.style.setProperty("max-width", "none", "important");
-      stage.style.setProperty("max-height", "none", "important");
+      ["position", "inset", "top", "right", "bottom", "left", "width", "height", "min-width", "min-height", "max-width", "max-height", "transform", "clip-path", "overflow"].forEach((property) => {
+        stage.style.removeProperty(property);
+      });
       stage.style.setProperty("opacity", "1", "important");
       stage.style.setProperty("visibility", "visible", "important");
       stage.style.setProperty("display", "block", "important");
       stage.style.backgroundColor = "transparent";
-      stage.style.transform = "none";
       stage.style.filter = "none";
-      stage.style.clipPath = "none";
-      stage.style.setProperty("overflow", "visible", "important");
       stage.style.maskImage = "none";
       stage.style.webkitMaskImage = "none";
     }

@@ -60,7 +60,7 @@
   <script src="https://cdnjs.cloudflare.com/ajax/libs/jszip/3.10.1/jszip.min.js?v=20261121"></script>
 
   <script src="./js/tailwind-config.js?v=20261206-brand-palette"></script>
-  <link rel="stylesheet" href="./styles.css?v=20261212-guide-cam-cover-v1">
+  <link rel="stylesheet" href="./styles.css?v=20261212-guide-cam-abs-v1">
   <link rel="stylesheet" href="./liquid-glass.css?v=20261206-brand-palette">
   <link rel="stylesheet" href="./mycards-binder.css?v=20261211-binder-album-first-v1">
   <link rel="stylesheet" href="./card-3d-view.css?v=20261208-card-3d-immersive-v1">
@@ -18484,13 +18484,13 @@ function getAiCardVectors() {
     <div id="single-guide-recent-list"></div>
   </section>
 </div>
-<script src="./js/single-guide-cam.js?v=20261212-guide-cam-cover-v1"></script>
+<script src="./js/single-guide-cam.js?v=20261212-guide-cam-abs-v1"></script>
 
 <script src="./js/guide-cam-mode-sync.js?v=20261206-listing-perf"></script>
 
 
 <script id="ai-scan-anim-script" src="./js/ai-scan-anim.js?v=20261207-smooth-ai-scan"></script>
-  <script src="./card-frame-detector.js?v=20261212-guide-cam-cover-v1"></script>
+  <script src="./card-frame-detector.js?v=20261212-guide-cam-abs-v1"></script>
 <script src="./js/guide-cam-shell.js?v=20261212-guide-cam-nomask-v1"></script>
 
 <script src="./js/member-field-toggle.js?v=20261206-listing-perf"></script>
@@ -19253,14 +19253,5 @@ function getAiCardVectors() {
 <script src="./mybias-liquid-glass.js"></script>
 <script src="./js/x-integration.js?v=20261212-x-verify-oauth-v1"></script>
 <script>window.XIntegration&&window.XIntegration.mount()</script>
-<style id="single-guide-fullscreen-lock">
-#single-guide-modal { position: fixed !important; inset: 0 !important; width: 100vw !important; height: 100dvh !important; background: #000 !important; overflow: visible !important; clip-path: none !important; z-index: 9999 !important; }
-#single-guide-stage { position: fixed !important; inset: 0 !important; width: 100vw !important; height: 100dvh !important; max-width: none !important; max-height: none !important; overflow: visible !important; background: transparent !important; clip-path: none !important; }
-#single-guide-vid { position: fixed !important; top: 50% !important; left: 50% !important; right: auto !important; bottom: auto !important; max-width: none !important; max-height: none !important; z-index: 1 !important; display: block !important; background: transparent !important; filter: none !important; -webkit-filter: none !important; clip-path: none !important; box-shadow: none !important; }
-#single-guide-frame { position: fixed !important; top: 45% !important; left: 50% !important; transform: translate(-50%, -50%) !important; width: min(72vw, 290px) !important; aspect-ratio: 55 / 85 !important; border: 2px solid rgba(255,255,255,0.92) !important; border-radius: 16px !important; background: transparent !important; box-shadow: none !important; z-index: 2 !important; pointer-events: none !important; }
-#single-guide-frame::before, #single-guide-frame::after { content: none !important; display: none !important; box-shadow: none !important; background: transparent !important; }
-#single-guide-topbar, #single-guide-caption, #single-guide-preview, #single-guide-error { z-index: 5 !important; }
-#single-guide-status b, #single-guide-box, #single-guide-settings { display: none !important; }
-</style>
 </body>
 
