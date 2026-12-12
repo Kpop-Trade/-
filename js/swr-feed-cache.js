@@ -677,7 +677,7 @@
     var group = post.groupName || post.kpopGroup || post.group || "グループ";
     var member = post.member || "メンバー";
     var title = post.albumName || post.album || post.give || post.title || "トレカ";
-    var seller = post.userName || post.sellerName || "コレクター";
+    var seller = (window.resolvePostSellerName && window.resolvePostSellerName(post)) || post.userName || post.sellerName || "コレクター";
     var initial = String(seller).trim().slice(0, 1) || "M";
     var time = postTimeLabel(post.createdAt || post.updatedAt);
     var src = postListImage(post);
