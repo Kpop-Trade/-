@@ -60,7 +60,7 @@
   <script src="https://cdnjs.cloudflare.com/ajax/libs/jszip/3.10.1/jszip.min.js?v=20261121"></script>
 
   <script src="./js/tailwind-config.js?v=20261206-brand-palette"></script>
-  <link rel="stylesheet" href="./styles.css?v=20261212-market-search-ellipsis-v1">
+  <link rel="stylesheet" href="./styles.css?v=20261212-guide-cam-fullscreen-v1">
   <link rel="stylesheet" href="./liquid-glass.css?v=20261206-brand-palette">
   <link rel="stylesheet" href="./mycards-binder.css?v=20261211-binder-album-first-v1">
   <link rel="stylesheet" href="./card-3d-view.css?v=20261208-card-3d-immersive-v1">
@@ -18244,41 +18244,56 @@ function getAiCardVectors() {
 
 
 <script src="./js/guide-cam-bulk.js?v=20261121"></script>
-<div id="single-guide-modal" class="hidden fixed inset-0 z-[9999] bg-black/95 flex flex-col justify-between text-white" style="padding:calc(12px + env(safe-area-inset-top, 0px)) 16px calc(12px + env(safe-area-inset-bottom, 0px));">
-  <div class="flex items-center justify-between gap-3">
-    <span class="text-sm font-bold text-white">カードを枠内に合わせて撮影してください</span>
-    <button type="button" onclick="closeSingleGuideCam()" class="px-3 py-1.5 rounded-full bg-white/15 text-xs font-bold">✕ 閉じる</button>
-  </div>
-  <div id="single-guide-stage" class="relative flex-1 my-3 rounded-2xl overflow-hidden bg-zinc-950 flex items-center justify-center" style="position:relative;width:100%;height:100%;min-width:0;min-height:0;flex:1 1 0%;overflow:hidden;background:#000;box-sizing:border-box;">
-    <video id="single-guide-vid" autoplay playsinline muted class="w-full h-full object-cover" style="position:absolute;inset:0;width:100%;height:100%;min-width:100%;min-height:100%;max-width:none;max-height:none;aspect-ratio:auto;object-fit:cover;object-position:50% 50%;transform:none;margin:0;"></video>
-    <div id="single-guide-frame" style="position:absolute;left:50%;top:50%;z-index:2;transform:translate(-50%,-50%);width:68%;max-width:280px;aspect-ratio:63/88;max-height:80%;border:3px solid #fff;background:rgba(255,255,255,0.04);border-radius:14px;box-shadow:0 0 0 9999px rgba(0,0,0,0.35);pointer-events:none;">
+<div id="single-guide-modal" class="hidden fixed inset-0 z-[9999] text-white">
+  <div id="single-guide-stage" class="sg-stage">
+    <video id="single-guide-vid" autoplay playsinline muted></video>
+    <div id="single-guide-frame" aria-hidden="true">
       <span aria-hidden="true" style="display:none!important;">カードの四隅を枠に合わせる</span>
     </div>
+    <p id="single-guide-caption">フォトカードを合わせてください</p>
     <img id="single-guide-preview" alt="撮影した写真のプレビュー" class="hidden">
-    <div id="single-guide-error" class="hidden absolute bottom-3 left-3 right-3 z-30 rounded-lg bg-red-950/90 px-3 py-2 text-center text-xs text-white"></div>
+    <div id="single-guide-error" class="hidden"></div>
   </div>
-  <div id="single-guide-live-controls" class="space-y-3 pb-2">
-    <div class="flex items-center gap-2 text-xs">
+  <div id="single-guide-topbar">
+    <div class="sg-top-left">
+      <button type="button" id="single-guide-close" onclick="closeSingleGuideCam()" aria-label="閉じる">×</button>
+      <button type="button" id="single-guide-help" aria-label="ガイド">？</button>
+    </div>
+    <button type="button" id="single-guide-status" class="sg-status-pill"><b>PRO</b><span id="single-guide-status-text">スキャン残りを確認</span></button>
+    <div class="sg-top-actions">
+      <button type="button" id="single-guide-multi">マルチ</button>
+      <button type="button" id="single-guide-box">ボックス</button>
+      <button type="button" id="single-guide-settings">設定</button>
+    </div>
+  </div>
+  <div id="single-guide-live-controls">
+    <div id="single-guide-bright-panel" hidden>
       <span>明るさ</span>
-      <input id="single-cam-bright" type="range" min="70" max="180" value="110" oninput="document.getElementById('single-guide-vid').style.filter='brightness('+this.value+'%) contrast(104%)'" class="flex-1">
+      <input id="single-cam-bright" type="range" min="70" max="180" value="110" oninput="document.getElementById('single-guide-vid').style.filter='brightness('+this.value+'%) contrast(104%)'">
     </div>
-    <div class="flex items-center justify-center gap-4">
-      <button id="single-guide-snap" type="button" onclick="snapSingleGuideCam()" aria-label="枠内を撮影" class="w-[68px] h-[68px] rounded-full border-[5px] border-white bg-white/20 shadow-lg active:scale-95 transition"><span class="sr-only">枠内を撮影</span></button>
-      <button id="single-guide-fallback" type="button" onclick="chooseSingleGuideFallback()" class="hidden px-3 py-2 rounded-full bg-white/15 text-xs font-bold">📁 アルバムから選ぶ</button>
+    <div class="sg-shutter-row">
+      <button id="single-guide-fallback" type="button" onclick="chooseSingleGuideFallback()" aria-label="アルバムから選ぶ">画像</button>
+      <button id="single-guide-snap" type="button" onclick="snapSingleGuideCam()" aria-label="撮影"><span class="sr-only">撮影</span></button>
+      <span class="sg-shutter-spacer" aria-hidden="true"></span>
     </div>
   </div>
-  <div id="single-guide-preview-actions" class="hidden space-y-3 pb-2">
-    <button type="button" onclick="useSingleGuidePhoto()" class="w-full py-3.5 rounded-full bg-gradient-to-r from-purple-600 to-cyan-500 text-white font-bold text-sm shadow-lg active:scale-95 transition">この写真を使う</button>
-    <button type="button" onclick="retakeSingleGuidePhoto()" class="w-full py-3 rounded-full bg-white/15 text-white font-bold text-sm active:scale-95 transition">撮り直す</button>
+  <div id="single-guide-preview-actions" class="hidden">
+    <button type="button" onclick="useSingleGuidePhoto()">この写真を使う</button>
+    <button type="button" onclick="retakeSingleGuidePhoto()">撮り直す</button>
   </div>
+  <section id="single-guide-recent" aria-label="最近のスキャン">
+    <button type="button" id="single-guide-recent-handle">最近のスキャン</button>
+    <div id="single-guide-recent-list"></div>
+  </section>
 </div>
-<script src="./js/single-guide-cam.js?v=20261210-guide-cam-layer-reset-back-photo-save-v1-hide-sleeve-warning-v1-preview-overlays-v1-back-side-detection-v1-listing-back-callback-v1-frame-crop-align-v2-consistent-ui-v1"></script>
+<script src="./js/single-guide-cam.js?v=20261212-guide-cam-fullscreen-v1"></script>
 
 <script src="./js/guide-cam-mode-sync.js?v=20261206-listing-perf"></script>
 
 
 <script id="ai-scan-anim-script" src="./js/ai-scan-anim.js?v=20261207-smooth-ai-scan"></script>
-  <script src="./card-frame-detector.js?v=20261210-card-scanner-layer-reset-back-photo-save-v1-subpixel-lock-precision-v1-preview-overlays-v1-back-side-detection-v1-recognition-ensemble-v1"></script>
+  <script src="./card-frame-detector.js?v=20261212-guide-cam-fullscreen-v1"></script>
+<script src="./js/guide-cam-shell.js?v=20261212-guide-cam-fullscreen-v1"></script>
 
 <script src="./js/member-field-toggle.js?v=20261206-listing-perf"></script>
 

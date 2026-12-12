@@ -57,21 +57,29 @@ function forceShowSingleGuideModal() {
     if (stage) {
       stage.classList.remove("hidden");
       stage.style.setProperty("display", "block", "important");
-      stage.style.setProperty("position", "relative", "important");
-      stage.style.setProperty("inset", "auto", "important");
-      stage.style.setProperty("width", "100%", "important");
-      stage.style.setProperty("height", "100%", "important");
-      stage.style.setProperty("flex", "1 1 0%", "important");
+      stage.style.setProperty("position", "fixed", "important");
+      stage.style.setProperty("inset", "0", "important");
+      stage.style.setProperty("width", "100vw", "important");
+      stage.style.setProperty("height", "100dvh", "important");
+      stage.style.setProperty("flex", "none", "important");
       stage.style.setProperty("box-sizing", "border-box", "important");
-      stage.style.setProperty("min-height", "0", "important");
-      stage.style.setProperty("min-width", "0", "important");
+      stage.style.setProperty("min-height", "100dvh", "important");
+      stage.style.setProperty("min-width", "100vw", "important");
       stage.style.setProperty("max-width", "none", "important");
       stage.style.setProperty("max-height", "none", "important");
       stage.style.setProperty("overflow", "hidden", "important");
-      stage.style.setProperty("background", "#000", "important");
+      stage.style.setProperty("background", "transparent", "important");
       stage.style.setProperty("visibility", visible ? "visible" : "hidden", "important");
     }
-    resetFullSizeCameraLayout(video, 0);
+    video.style.setProperty("position", "fixed", "important");
+    video.style.setProperty("inset", "0", "important");
+    video.style.setProperty("width", "100vw", "important");
+    video.style.setProperty("height", "100dvh", "important");
+    video.style.setProperty("object-fit", "cover", "important");
+    video.style.setProperty("object-position", "50% 50%", "important");
+    video.style.setProperty("z-index", "9990", "important");
+    video.style.setProperty("transform", "none", "important");
+    video.style.setProperty("margin", "0", "important");
     video.classList.remove("hidden");
     video.style.setProperty("display", "block", "important");
     video.style.setProperty("visibility", visible ? "visible" : "hidden", "important");
@@ -84,10 +92,10 @@ function forceShowSingleGuideModal() {
     window.__autoCaptureFrame = null;
     const frame = document.getElementById("single-guide-frame");
     if (frame) {
-      frame.style.border = "3px solid #fff";
-      frame.style.borderRadius = "14px";
-      frame.style.background = "rgba(255,255,255,0.04)";
-      frame.style.boxShadow = "0 0 0 9999px rgba(0,0,0,0.35)";
+      frame.style.border = "2px solid rgba(255,255,255,0.92)";
+      frame.style.borderRadius = "16px";
+      frame.style.background = "transparent";
+      frame.style.boxShadow = "0 0 0 9999px rgba(0,0,0,0.22)";
       frame.style.opacity = "1";
       frame.style.visibility = "visible";
       const label = frame.querySelector("span");
@@ -224,7 +232,7 @@ function forceShowSingleGuideModal() {
       setVisible(error, false);
     }
     const fallback = document.getElementById("single-guide-fallback");
-    if (fallback) setVisible(fallback, false);
+    if (fallback) setVisible(fallback, true, "inline-flex");
   }
 
   function setLiveView(visible) {
@@ -377,6 +385,7 @@ function forceShowSingleGuideModal() {
     syncFallbackLabel();
     const fallback = document.getElementById("single-guide-fallback");
     if (fallback) setVisible(fallback, supportsImageFallback(), "inline-flex");
+    window.__syncGuideCamShell?.();
     setLiveView(true);
     scheduleBackSideLayoutSync();
     await startSingleStream();
