@@ -4836,7 +4836,7 @@ html.kp-ptr-pulling body {
   <script src="./js/itunes-albums.js?v=20261207-remove-h2h-0524-0526"></script>
   <script src="./js/listing-persist.js?v=20261208-listing-back-3d-v1"></script>
   <script src="./js/ai-support.js?v=20261207-mypage-no-emoji"></script>
-  <script src="./js/daily-gacha.js?v=20261210-gacha-modal-front-v1"></script>
+  <script src="./js/daily-gacha.js?v=20261212-pack-result-persist-v1"></script>
   <script src="./js/auth-last-provider.js?v=20261211-x-oauth2-direct-v2"></script>
   <script type="module" src="./js/app-main.js?v=20261211-x-oauth2-direct-v2"></script>
   <script type="module" src="./js/guest-login-screen.js?v=20261211-x-oauth2-direct-v2"></script>
@@ -9415,8 +9415,11 @@ window.ILLIT_CARD_ALBUMS = ILLIT_CARD_ALBUMS;
           syncDailyGachaUserData(data);
           return data;
         },
-        claim: async (cards) => {
-          const { data } = await rewardCalls.claimDailyGacha({ cards });
+        claim: async (cards, selectedCardId = "") => {
+          const { data } = await rewardCalls.claimDailyGacha({
+            cards,
+            selectedCardId: String(selectedCardId || "").trim()
+          });
           syncDailyGachaUserData(data);
           return data;
         },
