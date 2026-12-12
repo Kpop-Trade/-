@@ -323,7 +323,11 @@ function bindProviderButtons(root) {
   }
   if (twitter && twitter.dataset.authBound !== "1") {
     twitter.dataset.authBound = "1";
-    twitter.addEventListener("click", () => startProviderLogin("twitter"));
+    twitter.addEventListener("click", (event) => {
+      event.preventDefault();
+      event.stopPropagation();
+      startProviderLogin("twitter");
+    });
   }
 }
 
