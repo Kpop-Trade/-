@@ -1,20 +1,3 @@
-
-function recreateFreshSingleGuideVideo() {
-  const oldVid = document.getElementById("single-guide-vid");
-  if (!oldVid || !oldVid.parentNode) return oldVid;
-  const freshVid = document.createElement("video");
-  freshVid.id = "single-guide-vid";
-  freshVid.autoplay = true;
-  freshVid.playsInline = true;
-  freshVid.muted = true;
-  freshVid.setAttribute("autoplay", "");
-  freshVid.setAttribute("playsinline", "");
-  freshVid.setAttribute("muted", "");
-  freshVid.style.cssText = "position:fixed!important;inset:0!important;top:0!important;left:0!important;width:100vw!important;height:100dvh!important;min-width:100vw!important;min-height:100dvh!important;max-width:none!important;max-height:none!important;object-fit:cover!important;transform:none!important;clip-path:none!important;z-index:1!important;display:block!important;visibility:visible!important;opacity:1!important;";
-  oldVid.parentNode.replaceChild(freshVid, oldVid);
-  return freshVid;
-}
-
 function forceShowSingleGuideModal() {
   const modal = document.getElementById("single-guide-modal");
   if (!modal) return null;
@@ -312,7 +295,6 @@ function forceShowSingleGuideModal() {
   }
 
   async function startSingleStream() {
-  recreateFreshSingleGuideVideo();
     const video = document.getElementById("single-guide-vid");
     if (!video) return;
     const requestId = ++streamRequestId;
