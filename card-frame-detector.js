@@ -93,8 +93,11 @@
     frame.style.clipPath = "none";
     frame.style.maskImage = "none";
     frame.style.webkitMaskImage = "none";
-    frame.style.boxShadow = "0 0 0 9999px rgba(0, 0, 0, 0.35)";
-    frame.style.backgroundColor = "rgba(255, 255, 255, 0.04)";
+    frame.style.boxShadow = "none";
+    frame.style.backgroundColor = "transparent";
+    if (typeof window.syncSingleGuideShades === "function") {
+      window.requestAnimationFrame(() => window.syncSingleGuideShades());
+    }
     frame.style.display = "block";
     frame.style.visibility = "visible";
     frame.style.opacity = "1";
@@ -2009,8 +2012,9 @@
       video.style.display = "block";
       video.style.opacity = "1";
       video.style.visibility = "visible";
-      video.style.position = "relative";
-      video.style.zIndex = "1";
+      video.style.position = "absolute";
+      video.style.inset = "0";
+      video.style.zIndex = "0";
       video.style.width = "100%";
       video.style.height = "100%";
       video.style.objectFit = "cover";
@@ -2030,8 +2034,8 @@
     if (frame) {
       frame.style.border = "3px solid #fff";
       frame.style.borderRadius = "14px";
-      frame.style.boxShadow = "0 0 0 9999px rgba(0, 0, 0, 0.35)";
-      frame.style.backgroundColor = "rgba(255, 255, 255, 0.04)";
+      frame.style.boxShadow = "none";
+      frame.style.backgroundColor = "transparent";
       frame.style.display = "block";
       frame.style.visibility = "visible";
       frame.style.opacity = "1";
