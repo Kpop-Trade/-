@@ -84,6 +84,7 @@ function ensureMyPageLoginButton(user) {
     const storage = getStorage(app);
     window.__listingStorage = { storage, storageRef, uploadBytes, getDownloadURL };
     const auth = getAuth(app);
+    window.__readFirebaseUser = function() { return auth.currentUser || null; };
     const rewardCalls = {
       claimDeviceLock: httpsCallable(getFunctions(app, "asia-northeast1"), "claimDeviceLock"),
       claimDailyLoginBonus: httpsCallable(getFunctions(app, "asia-northeast1"), "claimDailyLoginBonus"),
@@ -436,6 +437,8 @@ window.__autoGoRefs = {
       if (Object.keys(authProfile).length) await updateProfile(credential.user, authProfile);
       applyXUserToLocalProfile(xUser);
       rememberAuthProvider("twitter");
+      if (typeof auth.authStateReady === "function") await auth.authStateReady();
+      window.syncSignedInUi?.(auth.currentUser || credential.user);
       if (typeof showToast === "function") showToast("Xでログインしました", "success");
     }
     async function handleXOauthCallbackPayload(payload, modeHint) {
@@ -8627,10 +8630,30 @@ window.login = function() { if (typeof window.loginWithGoogle === "function") re
       } : null);
     }
 
+    window.syncSignedInUi = function(user) {
+      const live = user || auth.currentUser || null;
+      if (live) window.currentUser = live;
+      ensureMyPageLoginButton(live);
+      syncGuestLoginBanner(live);
+      const nameEl = document.getElementById("mypage-name");
+      if (live && nameEl && /^(ゲスト|Guest)/.test((nameEl.textContent || "").trim())) {
+        const label = String(live.displayName || "").trim() || "ログイン済み";
+        const nameText = Array.from(nameEl.childNodes).find((node) => node.nodeType === Node.TEXT_NODE);
+        if (nameText) nameText.nodeValue = label;
+        else nameEl.insertBefore(document.createTextNode(label), nameEl.firstChild);
+      }
+      const loginBtn = document.getElementById("login-btn");
+      const mypageLogin = document.getElementById("mypage-login-btn");
+      if (live) {
+        loginBtn?.classList.add("hidden");
+        mypageLogin?.classList.add("hidden");
+      }
+    };
     onAuthStateChanged(auth, async (user) => {
       if (user && !(await window.__ensureDeviceAccountAllowed(user))) return;
-      if (user && auth.currentUser?.uid !== user.uid) return;
-  ensureMyPageLoginButton(user);
+      if (user && auth.currentUser && auth.currentUser.uid !== user.uid) return;
+      window.syncSignedInUi(user || auth.currentUser);
+  ensureMyPageLoginButton(user || auth.currentUser);
       if (currentUser?.uid !== user?.uid) {
         profileDataUid = null;
         profileDataServerConfirmedUid = null;
@@ -35109,13 +35132,17 @@ setTimeout(() => {
   if (typeof window.renderHomeFeed === "function") window.renderHomeFeed();
 }, 3500);
 
-setInterval(() => { ensureMyPageLoginButton(typeof currentUser !== "undefined" ? currentUser : null); }, 4000);
+function liveSignedInUser() {
+  return window.__readFirebaseUser?.() || window.currentUser || null;
+}
 
-setInterval(() => { syncGuestLoginBanner(typeof currentUser !== "undefined" ? currentUser : null); }, 4000);
+setInterval(() => { ensureMyPageLoginButton(liveSignedInUser()); }, 4000);
+
+setInterval(() => { syncGuestLoginBanner(liveSignedInUser()); }, 4000);
 
 
 function ensureLoginUiVisible() {
-  const user = typeof currentUser !== "undefined" ? currentUser : null;
+  const user = liveSignedInUser();
   let banner = document.getElementById("guest-login-banner");
   const rewards = document.getElementById("mypage-rewards-area") || document.getElementById("points-row");
   if (!banner && rewards && rewards.parentElement) {

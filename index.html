@@ -4855,7 +4855,7 @@ html.kp-ptr-pulling body {
   <script src="./js/ai-support.js?v=20261207-mypage-no-emoji"></script>
   <script src="./js/daily-gacha.js?v=20261212-pack-result-persist-v1"></script>
   <script src="./js/auth-last-provider.js?v=20261211-x-oauth2-direct-v2"></script>
-  <script type="module" src="./js/app-main.js?v=20261212-market-camera-verify-v1"></script>
+  <script type="module" src="./js/app-main.js?v=20261212-auth-guest-state-v1"></script>
   <script type="module" src="./js/guest-login-screen.js?v=20261211-x-oauth2-direct-v2"></script>
 
   <div id="xlogin-help-modal" class="hidden fixed inset-0 z-[10040] modal-backdrop items-end sm:items-center justify-center p-3" style="padding-top: max(12px, env(safe-area-inset-top)); padding-bottom: max(12px, env(safe-area-inset-bottom));" onclick="if(event.target===this) closeGoogleLoginHelp()">
@@ -9183,16 +9183,24 @@ window.ILLIT_CARD_ALBUMS = ILLIT_CARD_ALBUMS;
     const LINE_LINK_UID_KEY = "mybias-line-link-uid";
     const LINE_OAUTH_REDIRECT_KEY = "mybias-line-oauth-redirect";
     const LINE_OAUTH_META_KEY = "mybias-line-oauth-meta";
-    const LINE_OAUTH_COOKIE = "mybias_line_oauth";
-    const LINE_OAUTH_TTL_MS = 10 * 60 * 1000;
     function createLineOAuthState() {
       const bytes = new Uint8Array(32);
       crypto.getRandomValues(bytes);
       return Array.from(bytes, (byte) => byte.toString(16).padStart(2, "0")).join("");
     }
+    const LINE_OAUTH_COOKIE = "mybias_line_oauth";
+    const LINE_OAUTH_TTL_MS = 10 * 60 * 1000;
     function writeStorageBoth(key, value) {
       try { sessionStorage.setItem(key, value); } catch (_) {}
       try { localStorage.setItem(key, value); } catch (_) {}
+    }
+    function readStorageLayer(store, key) {
+      try {
+        const value = store.getItem(key);
+        return value != null && value !== "" ? value : "";
+      } catch (_) {
+        return "";
+      }
     }
     function readCookie(name) {
       try {
@@ -9205,30 +9213,18 @@ window.ILLIT_CARD_ALBUMS = ILLIT_CARD_ALBUMS;
     }
     function writeCookie(name, value, maxAgeSec) {
       try {
-        const secure = window.location.protocol === "https:" ? "; Secure" : "";
-        document.cookie = `${name}=${encodeURIComponent(value)}; Max-Age=${maxAgeSec}; Path=/; SameSite=Lax${secure}`;
+        document.cookie = `${name}=${encodeURIComponent(value)}; Max-Age=${maxAgeSec}; Path=/; SameSite=Lax; Secure`;
       } catch (_) {}
     }
     function clearCookie(name) {
       try {
-        const secure = window.location.protocol === "https:" ? "; Secure" : "";
-        document.cookie = `${name}=; Max-Age=0; Path=/; SameSite=Lax${secure}`;
+        document.cookie = `${name}=; Max-Age=0; Path=/; SameSite=Lax; Secure`;
       } catch (_) {}
     }
-    function readStorageLayer(store, key) {
-      try {
-        const value = store.getItem(key);
-        return value != null && value !== "" ? value : "";
-      } catch (_) {
-        return "";
-      }
-    }
     function readStorageBoth(key) {
-      const fromSession = readStorageLayer(sessionStorage, key);
-      if (fromSession) return fromSession;
-      const fromLocal = readStorageLayer(localStorage, key);
-      if (fromLocal) return fromLocal;
-      return "";
+      return readStorageLayer(sessionStorage, key)
+        || readStorageLayer(localStorage, key)
+        || "";
     }
     function removeStorageBoth(key) {
       try { sessionStorage.removeItem(key); } catch (_) {}
@@ -9243,16 +9239,13 @@ window.ILLIT_CARD_ALBUMS = ILLIT_CARD_ALBUMS;
         return null;
       }
     }
-    function lineOAuthMetaFresh(meta) {
-      const savedAt = Number(meta?.savedAt);
-      return Number.isFinite(savedAt) && savedAt > 0 && (Date.now() - savedAt) <= LINE_OAUTH_TTL_MS;
-    }
-    function saveLineOAuthMeta({ state, action, linkUid, redirectUri }) {
+    function saveLineOAuthMeta({ state, action, linkUid, redirectUri, returnPath }) {
       const meta = {
         state: String(state || ""),
         action: action === "link" ? "link" : "login",
         linkUid: String(linkUid || ""),
         redirectUri: String(redirectUri || `${window.location.origin}/`),
+        returnPath: String(returnPath || "/"),
         savedAt: Date.now()
       };
       const packed = JSON.stringify(meta);
@@ -9262,40 +9255,40 @@ window.ILLIT_CARD_ALBUMS = ILLIT_CARD_ALBUMS;
       if (meta.action === "link" && meta.linkUid) writeStorageBoth(LINE_LINK_UID_KEY, meta.linkUid);
       else removeStorageBoth(LINE_LINK_UID_KEY);
       writeStorageBoth(LINE_OAUTH_META_KEY, packed);
+      try { localStorage.setItem(LINE_OAUTH_META_KEY, packed); } catch (_) {}
       writeCookie(LINE_OAUTH_COOKIE, packed, Math.ceil(LINE_OAUTH_TTL_MS / 1000));
       return meta;
     }
     function loadLineOAuthMeta() {
-      const sources = {
-        session: readStorageLayer(sessionStorage, LINE_OAUTH_META_KEY) || readStorageLayer(sessionStorage, LINE_OAUTH_STATE_KEY),
-        local: readStorageLayer(localStorage, LINE_OAUTH_META_KEY) || readStorageLayer(localStorage, LINE_OAUTH_STATE_KEY),
-        cookie: readCookie(LINE_OAUTH_COOKIE)
-      };
-      const meta = parseLineOAuthMeta(readStorageLayer(sessionStorage, LINE_OAUTH_META_KEY))
-        || parseLineOAuthMeta(readStorageLayer(localStorage, LINE_OAUTH_META_KEY))
-        || parseLineOAuthMeta(sources.cookie);
+      const sessionMeta = parseLineOAuthMeta(readStorageLayer(sessionStorage, LINE_OAUTH_META_KEY));
+      const localMeta = parseLineOAuthMeta(readStorageLayer(localStorage, LINE_OAUTH_META_KEY));
+      const cookieMeta = parseLineOAuthMeta(readCookie(LINE_OAUTH_COOKIE));
+      const meta = sessionMeta || localMeta || cookieMeta;
       const state = String(
-        meta?.state
+        sessionMeta?.state
+        || localMeta?.state
+        || cookieMeta?.state
         || readStorageLayer(sessionStorage, LINE_OAUTH_STATE_KEY)
         || readStorageLayer(localStorage, LINE_OAUTH_STATE_KEY)
         || ""
       );
       const savedAt = Number(meta?.savedAt) || 0;
-      const expired = !!state && (!savedAt || !lineOAuthMetaFresh({ savedAt }));
+      const expired = !!state && (!savedAt || Date.now() - savedAt > LINE_OAUTH_TTL_MS);
       const action = (meta?.action || readStorageBoth(LINE_OAUTH_ACTION_KEY)) === "link" ? "link" : "login";
       const linkUid = String(meta?.linkUid || readStorageBoth(LINE_LINK_UID_KEY) || "");
       const redirectUri = String(meta?.redirectUri || readStorageBoth(LINE_OAUTH_REDIRECT_KEY) || `${window.location.origin}/`);
+      const returnPath = String(meta?.returnPath || "/");
       return {
         state: expired ? "" : state,
         action,
         linkUid,
         redirectUri,
-        savedAt,
+        returnPath,
         expired,
         sources: {
-          session: !!sources.session,
-          local: !!sources.local,
-          cookie: !!sources.cookie
+          session: !!(sessionMeta || readStorageLayer(sessionStorage, LINE_OAUTH_STATE_KEY)),
+          local: !!(localMeta || readStorageLayer(localStorage, LINE_OAUTH_STATE_KEY)),
+          cookie: !!cookieMeta
         }
       };
     }
@@ -9303,6 +9296,21 @@ window.ILLIT_CARD_ALBUMS = ILLIT_CARD_ALBUMS;
       [LINE_OAUTH_STATE_KEY, LINE_OAUTH_ACTION_KEY, LINE_LINK_UID_KEY, LINE_OAUTH_REDIRECT_KEY, LINE_OAUTH_META_KEY]
         .forEach(removeStorageBoth);
       clearCookie(LINE_OAUTH_COOKIE);
+    }
+    function cleanLineCallbackUrl(returnPath) {
+      const cleanUrl = new URL(window.location.href);
+      ["code", "state", "error", "error_description"].forEach((key) => cleanUrl.searchParams.delete(key));
+      if (cleanUrl.hash && /(?:^|[&#])(code|state|error)=/.test(cleanUrl.hash)) cleanUrl.hash = "";
+      const nextPath = String(returnPath || "");
+      if (nextPath.startsWith("/") && !nextPath.startsWith("//")) {
+        history.replaceState(history.state, "", nextPath);
+        return;
+      }
+      history.replaceState(history.state, "", cleanUrl);
+    }
+    function holdGuestUiDuringLineAuth() {
+      document.getElementById("guest-login-banner")?.classList.add("hidden");
+      document.getElementById("mypage-login-btn")?.classList.add("hidden");
     }
     window.__loginWithLineDirect = function(action = "login") {
       const oauthAction = action === "link" ? "link" : "login";
@@ -9315,11 +9323,13 @@ window.ILLIT_CARD_ALBUMS = ILLIT_CARD_ALBUMS;
       try {
         const state = createLineOAuthState();
         const redirectUri = `${window.location.origin}/`;
+        const returnPath = `${window.location.pathname || "/"}${window.location.search || ""}${window.location.hash || ""}`;
         saveLineOAuthMeta({
           state,
           action: oauthAction,
           linkUid: oauthAction === "link" ? auth.currentUser.uid : "",
-          redirectUri
+          redirectUri,
+          returnPath
         });
         const authorizeUrl = "https://access.line.me/oauth2/v2.1/authorize"
           + "?response_type=code"
@@ -9381,16 +9391,18 @@ window.ILLIT_CARD_ALBUMS = ILLIT_CARD_ALBUMS;
       const providerError = params.get("error") || "";
       if (!code && !providerError) return;
       lineCallbackHandled = true;
+      window.__lineAuthPending = true;
+      holdGuestUiDuringLineAuth();
       const oauthMeta = loadLineOAuthMeta();
       const savedState = oauthMeta.state;
       const oauthAction = oauthMeta.action;
       const expectedLinkUid = oauthMeta.linkUid;
       const redirectUri = oauthMeta.redirectUri || `${window.location.origin}/`;
-      const cleanUrl = new URL(window.location.href);
-      ["code", "state", "error", "error_description"].forEach((key) => cleanUrl.searchParams.delete(key));
-      history.replaceState(history.state, "", cleanUrl);
+      const returnPath = oauthMeta.returnPath || "/";
       if (providerError) {
         clearLineOAuthMeta();
+        window.__lineAuthPending = false;
+        cleanLineCallbackUrl(returnPath);
         const detail = params.get("error_description") || providerError;
         console.error("LINE OAuth provider error:", providerError, detail);
         if (typeof showToast === "function") showToast(`LINEログインがキャンセルされました（${detail}）`, "info");
@@ -9405,16 +9417,16 @@ window.ILLIT_CARD_ALBUMS = ILLIT_CARD_ALBUMS;
           session: !!oauthMeta.sources?.session,
           local: !!oauthMeta.sources?.local,
           cookie: !!oauthMeta.sources?.cookie,
-          savedAt: oauthMeta.savedAt || 0,
           action: oauthAction
         });
         if (oauthMeta.expired) clearLineOAuthMeta();
+        window.__lineAuthPending = false;
+        cleanLineCallbackUrl(returnPath);
         if (typeof showToast === "function") {
           showToast("LINEログインの確認に失敗しました。ログインを最初からやり直してください。", "error");
         }
         return;
       }
-      clearLineOAuthMeta();
       try {
         // Cloud Function 呼び出し前に必ず Auth 復元を待つ（連携時の currentUser=null 防止）
         await waitForAuthReady();
@@ -9429,12 +9441,18 @@ window.ILLIT_CARD_ALBUMS = ILLIT_CARD_ALBUMS;
           await rewardCalls.linkLineAccount({ code, redirectUri });
           if (typeof showToast === "function") showToast("LINEアカウントを連携しました", "success");
           if (typeof window.refreshLineLinkStatus === "function") window.refreshLineLinkStatus();
+          clearLineOAuthMeta();
+          window.__lineAuthPending = false;
+          cleanLineCallbackUrl(returnPath);
           return;
         }
         const result = await rewardCalls.authWithLine({ code, redirectUri, deviceId: getOrCreateDeviceId() });
         const data = result?.data || {};
         if (!data.customToken) throw new Error("Custom token was not returned");
         const credential = await signInWithCustomToken(auth, data.customToken);
+        if (typeof auth.authStateReady === "function") await auth.authStateReady();
+        await waitForAuthUser();
+        window.syncSignedInUi?.(auth.currentUser || credential.user);
         // CF already persists lineUserId / lineDisplayName / linePictureUrl (Admin SDK).
         const displayName = String(data.displayName || data.lineDisplayName || "").trim();
         const pictureUrl = /^https:\/\//i.test(String(data.pictureUrl || data.linePictureUrl || ""))
@@ -9465,6 +9483,9 @@ window.ILLIT_CARD_ALBUMS = ILLIT_CARD_ALBUMS;
         }
         if (typeof window.setLastAuthProvider === "function") window.setLastAuthProvider("line");
         if (typeof showToast === "function") showToast("LINEでログインしました", "success");
+        clearLineOAuthMeta();
+        window.__lineAuthPending = false;
+        cleanLineCallbackUrl(returnPath);
       } catch (error) {
         const detail = formatLineAuthError(error);
         console.error("LINEログインに失敗しました:", detail, error);
@@ -9477,6 +9498,8 @@ window.ILLIT_CARD_ALBUMS = ILLIT_CARD_ALBUMS;
               ? "LINE連携に失敗しました"
               : "LINEログインに失敗しました";
         if (typeof showToast === "function") showToast(`${message}（${detail}）`, "error");
+        window.__lineAuthPending = false;
+        cleanLineCallbackUrl(returnPath);
       }
     }
    
@@ -9537,9 +9560,15 @@ window.ILLIT_CARD_ALBUMS = ILLIT_CARD_ALBUMS;
       } : null);
     }
 
+    const lineCallbackParams = new URLSearchParams(window.location.search);
+    if (lineCallbackParams.get("code") || lineCallbackParams.get("state") || lineCallbackParams.get("error")) {
+      window.__lineAuthPending = true;
+      holdGuestUiDuringLineAuth();
+    }
     onAuthStateChanged(auth, async (user) => {
       if (user && !(await window.__ensureDeviceAccountAllowed(user))) return;
-      if (user && auth.currentUser?.uid !== user.uid) return;
+      if (user && auth.currentUser && auth.currentUser.uid !== user.uid) return;
+      window.syncSignedInUi?.(user || auth.currentUser);
       if (currentUser?.uid !== user?.uid) {
         profileDataUid = null;
         profileDataServerConfirmedUid = null;
@@ -9600,6 +9629,8 @@ window.ILLIT_CARD_ALBUMS = ILLIT_CARD_ALBUMS;
         }
         // ログイン済み・規約同意済みなら初回のみ通知オン確認
         if (typeof maybeShowPushPrompt === "function") maybeShowPushPrompt();
+      } else if (window.__lineAuthPending) {
+        holdGuestUiDuringLineAuth();
       } else {
         dailyBonusRequestUid = null;
         registrationBonusRequestUid = null;
@@ -9620,6 +9651,7 @@ window.ILLIT_CARD_ALBUMS = ILLIT_CARD_ALBUMS;
       }
     });
     handleLineLoginCallback().catch((error) => {
+      window.__lineAuthPending = false;
       console.error("LINE callback bootstrap failed:", error?.code || error?.message || error);
     });
 
