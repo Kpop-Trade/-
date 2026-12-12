@@ -2972,6 +2972,9 @@ exports.onTradeUpdated = onDocumentUpdated("trades/{tradeId}", async (event) => 
   await Promise.all(jobs);
 });
 
+// exchangeXToken lives in codebase "x" (functions-x/) so deploy discovery
+ // does not load this large default index (fixes 10s backend-spec timeout).
+
 exports.authWithLine = onCall({
   cors: true,
   secrets: [LINE_CHANNEL_ID, LINE_CHANNEL_SECRET]
