@@ -92,10 +92,30 @@
     return ["blue", "silver", "gold"].includes(tier) ? tier : "";
   }
 
+  function linkedXHandle(user) {
+    const data = window.userData || {};
+    const profile = data.profile && typeof data.profile === "object" ? data.profile : {};
+    return cleanUsername(user?.xUsername || data.xUsername || profile.xUsername || profile.twitter);
+  }
+
+  function linkedXId(user) {
+    const data = window.userData || {};
+    const profile = data.profile && typeof data.profile === "object" ? data.profile : {};
+    return String(user?.xId || data.xId || profile.xId || "").trim();
+  }
+
+  function isXLinked(user) {
+    const handle = linkedXHandle(user);
+    return HANDLE_RE.test(handle) || !!linkedXId(user) || String(user?.uid || "").startsWith("x:");
+  }
+
   function myPageControlSignature(user) {
     if (user && (user.isOfficial === true || isOfficialUid(String(user.uid || "")))) return "official";
-    if (!user || !user.uid || user.xVerified !== true) return "unverified";
-    const handle = cleanUsername(user.xUsername);
+    if (!user || !user.uid) return "unverified";
+    const handle = cleanUsername(user.xUsername) || linkedXHandle(user);
+    if (user.xVerified !== true) {
+      return isXLinked(user) ? "linked|" + (HANDLE_RE.test(handle) ? handle : linkedXId(user) || "x") : "unverified";
+    }
     const tier = verifiedBadgeTier(user);
     return tier
       ? "verified-badge|" + tier + "|" + handle
@@ -267,19 +287,20 @@
       });
     }
     const isVerified = source && source.xVerified === true;
+    const linked = isXLinked(source);
     const tier = isVerified ? verifiedBadgeTier(source) : "";
-    const handle = isVerified ? cleanUsername(source.xUsername) : "";
+    const handle = (isVerified || linked) ? (cleanUsername(source.xUsername) || linkedXHandle(source)) : "";
     const hasBadge = !!tier;
     const badgeLabel = (HANDLE_RE.test(handle) ? "@" + handle + " · " : "") + tierLabel(tier);
     const label = hasBadge
-      ? badgeLabel + "。タップして認証情報を確認・更新"
-      : isVerified
-        ? (HANDLE_RE.test(handle) ? "@" + handle + " と連携済み。タップして認証情報を確認・更新" : "認証済み。タップして認証情報を確認・更新")
+      ? badgeLabel + "。タップして連携情報を確認"
+      : isVerified || linked
+        ? (HANDLE_RE.test(handle) ? "@" + handle + " と連携済み。タップして連携情報を確認" : "X連携済み。タップして連携情報を確認")
         : "認証を受ける";
     const content = hasBadge
       ? renderBadge(source, { link: false })
-      : isVerified
-        ? `<span class="x-verified-label">認証済み</span>`
+      : isVerified || linked
+        ? `<span class="x-verified-label">${HANDLE_RE.test(handle) ? "@" + escapeHtml(handle) : "X連携済み"}</span>`
         : `${renderCheckIcon("blue", 18)}<span>認証を受ける</span>`;
     const signature = myPageControlSignature(user);
     return `<button type="button" class="x-mypage-verify-trigger${isVerified ? " is-verified" : ""}" data-badge-rendered="1" data-badge-signature="${escapeHtml(signature)}" aria-label="${escapeHtml(label)}" aria-controls="x-verify-page" aria-expanded="false">${content}</button>${renderProfileXLink(source)}`;
@@ -341,7 +362,7 @@
       page.scrollTop = 0;
       page.dataset.previousBodyOverflow = document.body.style.overflow;
       document.body.style.overflow = "hidden";
-      refreshVerifyCode();
+      renderOauthVerifyStatus();
       page.querySelector("#x-verify-back")?.focus({ preventScroll: true });
     } else if (page.dataset.previousBodyOverflow !== undefined) {
       document.body.style.overflow = page.dataset.previousBodyOverflow;
@@ -651,29 +672,11 @@
           <h1 class="x-verify-page-title" id="x-verify-page-title">Xアカウント認証</h1>
           <span class="x-verify-spacer" aria-hidden="true"></span>
         </header>
-        <p class="x-verify-intro">3つのステップで認証できます。認証には、あなた自身のXアカウントとフォロワー200人以上が必要です。</p>
-        <section class="x-verify-step" aria-labelledby="x-verify-step-1">
-          <h2 class="x-verify-step-title" id="x-verify-step-1">STEP 1：認証コードをコピー</h2>
-          <p class="x-verify-step-copy">下のコードはあなた専用です。コピーして次のステップで投稿してください。</p>
-          <div class="x-verify-code-wrap">
-            <p id="x-verify-code" class="x-verify-code"></p>
-            <button type="button" class="x-verify-copy" id="x-verify-copy">コードをコピー</button>
-          </div>
-        </section>
-        <section class="x-verify-step" aria-labelledby="x-verify-step-2">
-          <h2 class="x-verify-step-title" id="x-verify-step-2">STEP 2：自分のXアカウントで投稿</h2>
-          <p class="x-verify-step-copy">認証するXアカウントから、下の文章を含むポストを投稿してください。※認証完了後はXのポストを削除して大丈夫です。</p>
-          <p id="x-verify-post-text" class="x-verify-post-text"></p>
-          <a id="x-verify-compose" class="x-verify-compose" href="https://x.com/intent/post" target="_blank" rel="noopener noreferrer">Xで投稿画面を開く ↗</a>
-        </section>
-        <section class="x-verify-step x-verify-box" aria-labelledby="x-verify-step-3">
-          <h2 class="x-verify-step-title" id="x-verify-step-3">STEP 3：ポストURLを貼って認証</h2>
-          <p class="x-verify-step-copy">投稿したポストのURL（x.com または twitter.com の status URL）を貼り、「認証を完了する」を押してください。</p>
-          <div class="x-verify-row">
-            <input id="x-verify-url" type="url" inputmode="url" placeholder="https://x.com/.../status/..." autocomplete="url">
-            <button type="button" id="x-verify-btn">認証を完了する</button>
-          </div>
-          <p id="x-verify-result" class="x-verify-status" role="status" aria-live="polite"></p>
+        <p class="x-verify-intro">Xでログインするか、ログイン中のアカウントにXを連携すると認証できます。投稿や認証コードの入力は不要です。</p>
+        <section class="x-verify-step" aria-labelledby="x-verify-status-title">
+          <h2 class="x-verify-step-title" id="x-verify-status-title">連携状態</h2>
+          <p id="x-verify-linked-status" class="x-verify-step-copy">状態を確認しています…</p>
+          <button type="button" id="x-verify-link-btn" class="x-verify-copy">Xを連携する</button>
         </section>
         <section class="x-verify-tier-guide" aria-label="認証バッジのランク">
           <h3>フォロワー数とバッジの目安</h3>
@@ -684,29 +687,58 @@
       </div>`;
     document.body.appendChild(page);
     page.querySelector("#x-verify-back").addEventListener("click", () => setVerifyPageOpen(false));
-    page.querySelector("#x-verify-copy").addEventListener("click", async () => {
-      const uid = currentUid();
-      if (!uid) {
-        toast("ログインしてください", "error");
-        return;
-      }
-      const code = ensureCode(uid);
-      try {
-        await navigator.clipboard.writeText(code);
-        toast("認証コードをコピーしました", "success");
-      } catch (_) {
-        toast(code, "info");
-      }
-      refreshVerifyCode();
-    });
-    page.querySelector("#x-verify-btn").addEventListener("click", () => { verifyAccount(); });
-    page.querySelector("#x-verify-url").addEventListener("keydown", (event) => {
-      if (event.key === "Enter") {
-        event.preventDefault();
-        verifyAccount();
-      }
-    });
-    refreshVerifyCode();
+    page.querySelector("#x-verify-link-btn").addEventListener("click", () => { startXVerifyLink(); });
+    renderOauthVerifyStatus();
+  }
+
+  function startXVerifyLink() {
+    if (typeof window.startTwitterAccountLink === "function") {
+      window.startTwitterAccountLink();
+      return;
+    }
+    toast("X連携を開始できませんでした", "error");
+  }
+
+  function renderOauthVerifyStatus() {
+    const status = document.getElementById("x-verify-linked-status");
+    const button = document.getElementById("x-verify-link-btn");
+    const user = authenticatedUser();
+    if (!status || !button) return;
+    if (!user) {
+      status.textContent = "ログインするとX連携で認証できます。";
+      button.hidden = false;
+      button.textContent = "Xでログインする";
+      return;
+    }
+    const handle = linkedXHandle(user);
+    const followersRaw = user.xFollowersCount ?? window.userData?.xFollowersCount ?? window.userData?.profile?.xFollowersCount;
+    const followers = Number.isFinite(Number(followersRaw)) ? Number(followersRaw) : null;
+    if (isXLinked(user) || isXLinked(window.userData)) {
+      const handleText = HANDLE_RE.test(handle) ? "@" + handle : "連携済み";
+      const followerText = followers == null ? "" : "（フォロワー " + followers.toLocaleString("ja-JP") + "人）";
+      status.textContent = handleText + " のXアカウントで認証されています" + followerText + "。";
+      button.hidden = true;
+      return;
+    }
+    status.textContent = "まだXアカウントは連携されていません。Xでログインまたは連携すると認証できます。";
+    button.hidden = false;
+    button.textContent = "Xを連携する";
+  }
+
+  async function openMyPageXVerify() {
+    const user = authenticatedUser();
+    if (!user) {
+      toast("ログインしてください", "info");
+      if (typeof window.openAuthChoiceModal === "function") window.openAuthChoiceModal();
+      return;
+    }
+    if (!isXLinked(user) && !isXLinked(window.userData)) {
+      startXVerifyLink();
+      return;
+    }
+    ensureVerifyPage();
+    renderOauthVerifyStatus();
+    setVerifyPageOpen(true);
   }
 
   function activeVerifyElement(page, selector) {
@@ -1053,7 +1085,7 @@
     if (typeof window.switchTab === "function") window.switchTab("mypage");
     else document.getElementById("nav-mypage")?.click();
     window.setTimeout(() => {
-      setVerifyPageOpen(true);
+      openMyPageXVerify();
     }, 120);
   }
 
@@ -1127,7 +1159,7 @@
       const trigger = event.target && event.target.closest && event.target.closest(".x-mypage-verify-trigger");
       if (trigger) {
         event.preventDefault();
-        setVerifyPageOpen(document.getElementById("x-verify-page")?.hidden !== false);
+        openMyPageXVerify();
       }
       if (event.target && event.target.closest && event.target.closest(".x-badge, .x-badge-anchor")) {
         const link = event.target.closest("a[href]");

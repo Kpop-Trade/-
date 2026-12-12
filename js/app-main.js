@@ -1054,16 +1054,19 @@ function __kpSkeletonCardsHTML() {
 }
 
 function postsEmptyHtml(msg, hint, extraClass = "") {
-  if (!window.__kpInitialPostsLoaded) return __kpSkeletonCardsHTML();
+  if (!window.__kpInitialPostsLoaded && !(window.allPosts && window.allPosts.length)) return __kpSkeletonCardsHTML();
       return `<div class="posts-status kp-empty ${extraClass} col-span-full">
         <p class="text-sm font-bold text-gray-700">${msg || "まだ募集がありません"}</p>
         <p class="text-[12px] text-gray-500 mt-1.5 leading-relaxed">${hint || "条件を変えるか、右下の出品から投稿してみましょう"}</p>
       </div>`;
     }
     function homePostsEmptyHtml() {
-  if (!window.__kpInitialPostsLoaded) return __kpSkeletonCardsHTML();
-      return `${postsEmptyHtml("条件に合う募集はありません", "フィルターを外すか、キーワードを変えてみてください", "home-posts-empty")}
-        <button type="button" onclick="window.resetHomeFiltersAndReload && window.resetHomeFiltersAndReload()" class="col-span-full mx-auto mb-4 rounded-full bg-indigo-50 px-4 py-2 text-xs font-bold text-indigo-700">フィルターをリセット</button>`;
+  if (!window.__kpInitialPostsLoaded && !(window.allPosts && window.allPosts.length) && !window.__kpPostsHasLoaded) return __kpSkeletonCardsHTML();
+      return `<div class="posts-status kp-empty home-posts-empty col-span-full">
+        <p class="text-sm font-bold text-gray-700">条件に合う募集はありません。</p>
+        <p class="text-[12px] text-gray-500 mt-1.5 leading-relaxed">フィルターをリセットするか、キーワードを変えてみてください。</p>
+        <button type="button" onclick="window.resetHomeFiltersAndReload && window.resetHomeFiltersAndReload()" class="mt-3 rounded-full bg-indigo-50 px-4 py-2 text-xs font-bold text-indigo-700">フィルターをリセット</button>
+      </div>`;
     }
     window.groupSpecificEmptyHtml = function(groupName) {
       const t = window.t || ((key, vars) => key === "posts.groupEmptyMessage"
@@ -2428,8 +2431,9 @@ window.triggerHeartPop = function(button) {
       window.XIntegration?.authStateChanged?.({
         ...(currentUser || {}),
         xVerified: userData.xVerified,
-        xUsername: userData.xUsername,
-        xFollowersCount: userData.xFollowersCount,
+        xId: userData.xId || userData.profile?.xId || "",
+        xUsername: userData.xUsername || userData.profile?.xUsername || userData.profile?.twitter || "",
+        xFollowersCount: userData.xFollowersCount ?? userData.profile?.xFollowersCount,
         xBadgeTier: userData.xBadgeTier
       });
       const photo = getMyProfilePhoto();
@@ -11669,7 +11673,13 @@ window.renderHomeThemeSections = function(entries, cardHtmlById) {
         container.id,
         kindFilter,
         selectedMember,
-        isHomeFeed ? (window.__marketUiFilters?.group || "すべて") : selectedKpopGroup,
+        isHomeFeed ? [
+          window.__marketUiFilters?.category || "",
+          window.__marketUiFilters?.trade || "",
+          window.__marketUiFilters?.status || "",
+          window.__marketUiFilters?.group || "すべて",
+          window.__marketUiFilters?.query || ""
+        ].join("/") : selectedKpopGroup,
         sortFilter,
         sellerProfileEpoch,
         searchText,
@@ -11920,6 +11930,8 @@ window.renderHomeThemeSections = function(entries, cardHtmlById) {
           if (snap.docs.length) postsCursor = snap.docs[snap.docs.length - 1];
         }
         postsHasLoaded = true;
+        window.__kpPostsHasLoaded = true;
+        window.__kpInitialPostsLoaded = true;
         postsLoadError = null;
         writePostsCache(allPosts);
         postsHasMore = snap.docs.length === POSTS_PAGE;
@@ -11928,6 +11940,8 @@ window.renderHomeThemeSections = function(entries, cardHtmlById) {
         if (gen === loadPostsGen) {
           loadingPosts = false;
           homeFeedSkeletonVisible = false;
+          window.__kpPostsHasLoaded = true;
+          window.__kpInitialPostsLoaded = true;
           if (window.SWR) window.SWR.setSyncing(false, "posts");
         }
         renderActivePostViews();
@@ -35090,7 +35104,10 @@ window._changeSavedBannerPhoto = function(idx, input) {
   setInterval(bindAll, 8000);
 })();
 
-setTimeout(() => { window.__kpInitialPostsLoaded = true; }, 3500);
+setTimeout(() => {
+  window.__kpInitialPostsLoaded = true;
+  if (typeof window.renderHomeFeed === "function") window.renderHomeFeed();
+}, 3500);
 
 setInterval(() => { ensureMyPageLoginButton(typeof currentUser !== "undefined" ? currentUser : null); }, 4000);
 
