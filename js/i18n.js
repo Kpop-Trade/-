@@ -6,7 +6,7 @@
   const LABELS = { ja: "JP", en: "EN", ko: "KR" };
 
   const DICT = {
-    "nav.home": { ja: "ホーム", en: "Home", ko: "홈" },
+    "nav.home": { ja: "マーケット", en: "Market", ko: "마켓" },
     "nav.autogo": { ja: "Auto-GO", en: "Auto-GO", ko: "Auto-GO" },
     "nav.post": { ja: "出品", en: "Sell", ko: "판매" },
     "nav.binder": { ja: "バインダー", en: "Binder", ko: "바인더" },
