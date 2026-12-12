@@ -398,7 +398,11 @@ window.__autoGoRefs = {
       await clearAuthSessionForUnauthenticatedCallable();
       if (auth.currentUser) {
         try { await signOut(auth); } catch (_) {}
+        await waitForAuthReadyBriefly(3000);
       }
+      // 未ログインなら httpsCallable は Authorization を付けない。
+      if (!auth.currentUser) return rewardCalls.exchangeXToken(payload);
+      // セッションが残って不正トークンが付く場合だけ、Authorization なしで呼ぶ。
       return postExchangeXTokenWithoutAuth(payload);
     }
 
