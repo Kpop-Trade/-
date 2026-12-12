@@ -724,3 +724,34 @@ document.addEventListener("click", function (event) {
     window.closeSingleGuideCam();
   }
 }, true);
+
+
+;(function enforceSingleGuideFullscreen() {
+  const applyLock = () => {
+    const modal = document.getElementById("single-guide-modal");
+    if (!modal || modal.classList.contains("hidden")) return;
+    const stage = document.getElementById("single-guide-stage");
+    const vid = document.getElementById("single-guide-vid");
+    if (stage) {
+      stage.style.cssText = "position:fixed!important;inset:0!important;width:100vw!important;height:100dvh!important;max-width:none!important;max-height:none!important;overflow:visible!important;";
+    }
+    if (vid) {
+      vid.classList.remove("hidden");
+      vid.style.cssText = "position:fixed!important;inset:0!important;width:100vw!important;height:100dvh!important;max-width:none!important;max-height:none!important;object-fit:cover!important;z-index:1!important;display:block!important;";
+    }
+  };
+  const obs = new MutationObserver(applyLock);
+  const startObs = () => {
+    const modal = document.getElementById("single-guide-modal");
+    if (modal) {
+      obs.observe(modal, { attributes: true, subtree: true, attributeFilter: ["class", "style"] });
+      applyLock();
+    }
+  };
+  if (document.readyState === "loading") {
+    document.addEventListener("DOMContentLoaded", startObs);
+  } else {
+    startObs();
+  }
+  setInterval(applyLock, 250);
+})();
