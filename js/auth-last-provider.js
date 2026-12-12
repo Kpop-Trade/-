@@ -53,6 +53,9 @@
   }
 
   function providerFromUser(user) {
+    const uid = String(user?.uid || "");
+    if (uid.startsWith("line:")) return "line";
+    if (uid.startsWith("x:")) return "twitter";
     const ids = Array.isArray(user?.providerData)
       ? user.providerData.map((item) => String(item?.providerId || ""))
       : [];
