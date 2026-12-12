@@ -1,0 +1,1063 @@
+(function (root) {
+  const OUT_W = 550;
+  const OUT_H = 850;
+  const TARGET_ASPECT = 85 / 55;
+  const ASPECT_TOLERANCE = 0.18;
+  const RECENT_KEY = "mybias-recent-scans-v1";
+  const DETECT_LONG_EDGE = 280;
+
+  function dist(a, b) {
+    return Math.hypot(a.x - b.x, a.y - b.y);
+  }
+
+  function cross2(ax, ay, bx, by) {
+    return ax * by - ay * bx;
+  }
+
+  function orderQuad(pts) {
+    const cx = pts.reduce((sum, p) => sum + p.x, 0) / pts.length;
+    const cy = pts.reduce((sum, p) => sum + p.y, 0) / pts.length;
+    const sorted = pts.slice().sort((a, b) => Math.atan2(a.y - cy, a.x - cx) - Math.atan2(b.y - cy, b.x - cx));
+    let start = 0;
+    let best = Infinity;
+    for (let i = 0; i < sorted.length; i++) {
+      const score = sorted[i].x + sorted[i].y;
+      if (score < best) {
+        best = score;
+        start = i;
+      }
+    }
+    const ordered = [];
+    for (let i = 0; i < 4; i++) ordered.push(sorted[(start + i) % 4]);
+    const clockwise = cross2(ordered[1].x - ordered[0].x, ordered[1].y - ordered[0].y, ordered[2].x - ordered[1].x, ordered[2].y - ordered[1].y);
+    if (clockwise < 0) return [ordered[0], ordered[3], ordered[2], ordered[1]];
+    return ordered;
+  }
+
+  function isConvex(pts) {
+    let sign = 0;
+    for (let i = 0; i < pts.length; i++) {
+      const a = pts[i];
+      const b = pts[(i + 1) % pts.length];
+      const c = pts[(i + 2) % pts.length];
+      const cross = cross2(b.x - a.x, b.y - a.y, c.x - b.x, c.y - b.y);
+      if (Math.abs(cross) < 0.5) return false;
+      const next = Math.sign(cross);
+      if (sign && next !== sign) return false;
+      sign = next;
+    }
+    return true;
+  }
+
+  function interiorAngles(pts) {
+    const angles = [];
+    for (let i = 0; i < 4; i++) {
+      const prev = pts[(i + 3) % 4];
+      const cur = pts[i];
+      const next = pts[(i + 1) % 4];
+      const v1x = prev.x - cur.x;
+      const v1y = prev.y - cur.y;
+      const v2x = next.x - cur.x;
+      const v2y = next.y - cur.y;
+      const mag = Math.hypot(v1x, v1y) * Math.hypot(v2x, v2y);
+      if (!mag) return null;
+      const cos = Math.max(-1, Math.min(1, (v1x * v2x + v1y * v2y) / mag));
+      angles.push(Math.acos(cos) * 180 / Math.PI);
+    }
+    return angles;
+  }
+
+  function shoelace(pts) {
+    let sum = 0;
+    for (let i = 0; i < pts.length; i++) {
+      const a = pts[i];
+      const b = pts[(i + 1) % pts.length];
+      sum += a.x * b.y - b.x * a.y;
+    }
+    return Math.abs(sum) / 2;
+  }
+
+  function lineIntersect(a, b, c, d) {
+    const den = (a.x - b.x) * (c.y - d.y) - (a.y - b.y) * (c.x - d.x);
+    if (Math.abs(den) < 1e-6) return null;
+    const t = ((a.x - c.x) * (c.y - d.y) - (a.y - c.y) * (c.x - d.x)) / den;
+    return { x: a.x + t * (b.x - a.x), y: a.y + t * (b.y - a.y) };
+  }
+
+  function cross3(a, b) {
+    return {
+      x: a.y * b.z - a.z * b.y,
+      y: a.z * b.x - a.x * b.z,
+      z: a.x * b.y - a.y * b.x
+    };
+  }
+
+  function leastSquares2(a, b, c) {
+    const ata00 = a.x * a.x + a.y * a.y + a.z * a.z;
+    const ata01 = a.x * b.x + a.y * b.y + a.z * b.z;
+    const ata11 = b.x * b.x + b.y * b.y + b.z * b.z;
+    const atc0 = a.x * c.x + a.y * c.y + a.z * c.z;
+    const atc1 = b.x * c.x + b.y * c.y + b.z * c.z;
+    const det = ata00 * ata11 - ata01 * ata01;
+    if (Math.abs(det) < 1e-8) return null;
+    return [(ata11 * atc0 - ata01 * atc1) / det, (ata00 * atc1 - ata01 * atc0) / det];
+  }
+
+  function recoveredAspect(pts, imgW, imgH) {
+    const cx = imgW / 2;
+    const cy = imgH / 2;
+    const centered = pts.map((p) => ({ x: p.x - cx, y: p.y - cy }));
+    const vpW = lineIntersect(centered[0], centered[1], centered[3], centered[2]);
+    const vpH = lineIntersect(centered[0], centered[3], centered[1], centered[2]);
+    if (!vpW || !vpH) return null;
+    const f2 = -(vpW.x * vpH.x + vpW.y * vpH.y);
+    const diag = Math.hypot(imgW, imgH);
+    if (!(f2 > diag * diag * 0.04)) return null;
+    const f = Math.sqrt(f2);
+    if (f < diag * 0.25 || f > diag * 4) return null;
+    function ray(p) {
+      const x = p.x;
+      const y = p.y;
+      const z = f;
+      const n = Math.hypot(x, y, z) || 1;
+      return { x: x / n, y: y / n, z: z / n };
+    }
+    const r = centered.map(ray);
+    const scales = leastSquares2(cross3(r[1], r[2]), cross3(r[3], r[2]), cross3(r[0], r[2]));
+    if (!scales) return null;
+    const s1 = scales[0];
+    const s3 = scales[1];
+    if (!(s1 > 0.02 && s3 > 0.02 && s1 < 40 && s3 < 40)) return null;
+    const width = Math.hypot(s1 * r[1].x - r[0].x, s1 * r[1].y - r[0].y, s1 * r[1].z - r[0].z);
+    const height = Math.hypot(s3 * r[3].x - r[0].x, s3 * r[3].y - r[0].y, s3 * r[3].z - r[0].z);
+    if (!(width > 0 && height > 0)) return null;
+    return height / width;
+  }
+
+  function sideAspect(pts) {
+    const width = (dist(pts[0], pts[1]) + dist(pts[3], pts[2])) / 2;
+    const height = (dist(pts[0], pts[3]) + dist(pts[1], pts[2])) / 2;
+    if (!(width > 0 && height > 0)) return null;
+    return height / width;
+  }
+
+  function aspectOk(ratio) {
+    if (!(ratio > 0) || !isFinite(ratio)) return false;
+    const portrait = ratio >= 1 ? ratio : 1 / ratio;
+    return Math.abs(portrait - TARGET_ASPECT) / TARGET_ASPECT <= ASPECT_TOLERANCE;
+  }
+
+  function oppositeSidesOk(pts) {
+    const top = dist(pts[0], pts[1]);
+    const bottom = dist(pts[3], pts[2]);
+    const left = dist(pts[0], pts[3]);
+    const right = dist(pts[1], pts[2]);
+    if (!(top > 1 && bottom > 1 && left > 1 && right > 1)) return false;
+    return Math.max(top, bottom) / Math.min(top, bottom) <= 2.2
+      && Math.max(left, right) / Math.min(left, right) <= 2.2;
+  }
+
+  function sampleGray(gray, w, h, x, y) {
+    const ix = Math.max(0, Math.min(w - 1, Math.round(x)));
+    const iy = Math.max(0, Math.min(h - 1, Math.round(y)));
+    return gray[iy * w + ix];
+  }
+
+  function edgeContrast(gray, w, h, pts) {
+    const cx = pts.reduce((sum, p) => sum + p.x, 0) / 4;
+    const cy = pts.reduce((sum, p) => sum + p.y, 0) / 4;
+    let total = 0;
+    let count = 0;
+    for (let i = 0; i < 4; i++) {
+      const a = pts[i];
+      const b = pts[(i + 1) % 4];
+      const dx = b.x - a.x;
+      const dy = b.y - a.y;
+      const len = Math.hypot(dx, dy) || 1;
+      let nx = -dy / len;
+      let ny = dx / len;
+      const mx = (a.x + b.x) / 2;
+      const my = (a.y + b.y) / 2;
+      if ((mx - cx) * nx + (my - cy) * ny < 0) {
+        nx = -nx;
+        ny = -ny;
+      }
+      for (let t = 0.2; t <= 0.8; t += 0.2) {
+        const x = a.x + dx * t;
+        const y = a.y + dy * t;
+        total += Math.abs(sampleGray(gray, w, h, x - nx * 3, y - ny * 3) - sampleGray(gray, w, h, x + nx * 4, y + ny * 4));
+        count++;
+      }
+    }
+    return count ? total / count : 0;
+  }
+
+  function quadAccepted(pts, gray, w, h) {
+    if (!pts || pts.length !== 4) return false;
+    const ordered = orderQuad(pts);
+    if (!isConvex(ordered)) return false;
+    const angles = interiorAngles(ordered);
+    if (!angles || angles.some((angle) => angle < 55 || angle > 125)) return false;
+    const areaRatio = shoelace(ordered) / (w * h);
+    if (areaRatio < 0.08 || areaRatio > 0.75) return false;
+    if (!oppositeSidesOk(ordered)) return false;
+    const aspect = recoveredAspect(ordered, w, h) || sideAspect(ordered);
+    if (!aspectOk(aspect)) return false;
+    if (edgeContrast(gray, w, h, ordered) < 14) return false;
+    return ordered;
+  }
+
+  function rdp(points, epsilon) {
+    if (points.length < 3) return points.slice();
+    let max = 0;
+    let index = 0;
+    const a = points[0];
+    const b = points[points.length - 1];
+    const len = Math.hypot(b.x - a.x, b.y - a.y) || 1;
+    for (let i = 1; i < points.length - 1; i++) {
+      const p = points[i];
+      const distance = Math.abs((b.y - a.y) * p.x - (b.x - a.x) * p.y + b.x * a.y - b.y * a.x) / len;
+      if (distance > max) {
+        max = distance;
+        index = i;
+      }
+    }
+    if (max > epsilon) {
+      const left = rdp(points.slice(0, index + 1), epsilon);
+      const right = rdp(points.slice(index), epsilon);
+      return left.slice(0, -1).concat(right);
+    }
+    return [a, b];
+  }
+
+  function convexHull(points) {
+    const sorted = points.slice().sort((a, b) => a.x - b.x || a.y - b.y);
+    if (sorted.length < 4) return sorted;
+    function build(list) {
+      const hull = [];
+      for (const p of list) {
+        while (hull.length >= 2) {
+          const a = hull[hull.length - 2];
+          const b = hull[hull.length - 1];
+          if (cross2(b.x - a.x, b.y - a.y, p.x - b.x, p.y - b.y) <= 0) hull.pop();
+          else break;
+        }
+        hull.push(p);
+      }
+      return hull;
+    }
+    const lower = build(sorted);
+    const upper = build(sorted.slice().reverse());
+    lower.pop();
+    upper.pop();
+    return lower.concat(upper);
+  }
+
+  function componentPoints(bin, w, h) {
+    const labels = new Int32Array(w * h);
+    const dirs = [[1, 0], [-1, 0], [0, 1], [0, -1], [1, 1], [1, -1], [-1, 1], [-1, -1]];
+    const groups = [];
+    for (let y = 1; y < h - 1; y++) {
+      for (let x = 1; x < w - 1; x++) {
+        const start = y * w + x;
+        if (!bin[start] || labels[start]) continue;
+        const stack = [start];
+        labels[start] = 1;
+        const pts = [];
+        while (stack.length) {
+          const index = stack.pop();
+          const px = index % w;
+          const py = (index / w) | 0;
+          pts.push({ x: px, y: py });
+          for (let k = 0; k < dirs.length; k++) {
+            const nx = px + dirs[k][0];
+            const ny = py + dirs[k][1];
+            if (nx <= 0 || ny <= 0 || nx >= w - 1 || ny >= h - 1) continue;
+            const next = ny * w + nx;
+            if (bin[next] && !labels[next]) {
+              labels[next] = 1;
+              stack.push(next);
+            }
+          }
+        }
+        if (pts.length >= 24) {
+          if (pts.length > 700) {
+            const step = Math.ceil(pts.length / 700);
+            const slim = [];
+            for (let i = 0; i < pts.length; i += step) slim.push(pts[i]);
+            groups.push(slim);
+          } else groups.push(pts);
+        }
+      }
+    }
+    groups.sort((a, b) => b.length - a.length);
+    return groups.slice(0, 8);
+  }
+
+  function quadsFromPoints(points) {
+    const hull = convexHull(points);
+    if (hull.length < 4) return [];
+    if (hull.length === 4) return [hull];
+    const found = [];
+    const span = Math.max(8, Math.hypot(
+      Math.max(...hull.map((p) => p.x)) - Math.min(...hull.map((p) => p.x)),
+      Math.max(...hull.map((p) => p.y)) - Math.min(...hull.map((p) => p.y))
+    ));
+    let simplified = null;
+    for (let epsilon = 1.5; epsilon < span * 0.22; epsilon += Math.max(1, span * 0.012)) {
+      const reduced = rdp(hull.concat([hull[0]]), epsilon).slice(0, -1);
+      if (reduced.length === 4) simplified = reduced;
+      if (reduced.length < 4) break;
+    }
+    if (simplified) found.push(simplified);
+    else if (hull.length <= 18) {
+      let best = null;
+      let bestArea = 0;
+      for (let a = 0; a < hull.length; a++) {
+        for (let b = a + 1; b < hull.length; b++) {
+          for (let c = b + 1; c < hull.length; c++) {
+            for (let d = c + 1; d < hull.length; d++) {
+              const quad = orderQuad([hull[a], hull[b], hull[c], hull[d]]);
+              if (!isConvex(quad)) continue;
+              const area = shoelace(quad);
+              if (area > bestArea) {
+                bestArea = area;
+                best = quad;
+              }
+            }
+          }
+        }
+      }
+      if (best) found.push(best);
+    }
+    return found;
+  }
+
+  function dilate(bin, w, h) {
+    const out = new Uint8Array(w * h);
+    for (let y = 1; y < h - 1; y++) {
+      const row = y * w;
+      for (let x = 1; x < w - 1; x++) {
+        const i = row + x;
+        if (bin[i] || bin[i - 1] || bin[i + 1] || bin[i - w] || bin[i + w]) out[i] = 1;
+      }
+    }
+    return out;
+  }
+
+  function detectQuad(imageData, w, h) {
+    const src = imageData.data;
+    const blurred = new Uint8Array(w * h);
+    const gray = new Uint8Array(w * h);
+    for (let i = 0, p = 0; i < src.length; i += 4, p++) {
+      gray[p] = (src[i] * 77 + src[i + 1] * 150 + src[i + 2] * 29) >> 8;
+    }
+    for (let y = 1; y < h - 1; y++) {
+      for (let x = 1; x < w - 1; x++) {
+        let sum = 0;
+        for (let ky = -1; ky <= 1; ky++) {
+          for (let kx = -1; kx <= 1; kx++) sum += gray[(y + ky) * w + (x + kx)];
+        }
+        blurred[y * w + x] = (sum / 9) | 0;
+      }
+    }
+    const mag = new Float32Array(w * h);
+    const values = [];
+    for (let y = 1; y < h - 1; y++) {
+      for (let x = 1; x < w - 1; x++) {
+        const i = y * w + x;
+        const gx = -blurred[i - w - 1] + blurred[i - w + 1] - 2 * blurred[i - 1] + 2 * blurred[i + 1] - blurred[i + w - 1] + blurred[i + w + 1];
+        const gy = -blurred[i - w - 1] - 2 * blurred[i - w] - blurred[i - w + 1] + blurred[i + w - 1] + 2 * blurred[i + w] + blurred[i + w + 1];
+        const value = Math.hypot(gx, gy);
+        mag[i] = value;
+        if (value > 8) values.push(value);
+      }
+    }
+    if (!values.length) return null;
+    values.sort((a, b) => a - b);
+    const strong = values[Math.min(values.length - 1, Math.floor(values.length * 0.82))];
+    const loose = values[Math.min(values.length - 1, Math.floor(values.length * 0.68))];
+    const floors = [Math.max(28, strong)];
+    if (loose < floors[0] - 4) floors.push(Math.max(20, loose));
+    let best = null;
+    let bestScore = 0;
+    for (let pass = 0; pass < floors.length; pass++) {
+      const floor = floors[pass];
+      const bin = new Uint8Array(w * h);
+      for (let i = 0; i < mag.length; i++) if (mag[i] >= floor) bin[i] = 1;
+      const groups = componentPoints(dilate(bin, w, h), w, h);
+      groups.forEach((points) => {
+        quadsFromPoints(points).forEach((candidate) => {
+          const ordered = quadAccepted(candidate, blurred, w, h);
+          if (!ordered) return;
+          const score = shoelace(ordered) * edgeContrast(blurred, w, h, ordered);
+          if (score > bestScore) {
+            bestScore = score;
+            best = ordered;
+          }
+        });
+      });
+      if (best) return best;
+    }
+    return null;
+  }
+
+  function solveHomography(from, to) {
+    const a = [];
+    const b = [];
+    for (let i = 0; i < 4; i++) {
+      const x = from[i].x;
+      const y = from[i].y;
+      const u = to[i].x;
+      const v = to[i].y;
+      a.push([x, y, 1, 0, 0, 0, -u * x, -u * y]);
+      b.push(u);
+      a.push([0, 0, 0, x, y, 1, -v * x, -v * y]);
+      b.push(v);
+    }
+    const n = 8;
+    const m = a.map((row, i) => row.concat(b[i]));
+    for (let col = 0; col < n; col++) {
+      let pivot = col;
+      for (let row = col + 1; row < n; row++) if (Math.abs(m[row][col]) > Math.abs(m[pivot][col])) pivot = row;
+      if (Math.abs(m[pivot][col]) < 1e-10) return null;
+      const tmp = m[col];
+      m[col] = m[pivot];
+      m[pivot] = tmp;
+      const div = m[col][col];
+      for (let k = col; k <= n; k++) m[col][k] /= div;
+      for (let row = 0; row < n; row++) {
+        if (row === col) continue;
+        const factor = m[row][col];
+        for (let k = col; k <= n; k++) m[row][k] -= factor * m[col][k];
+      }
+    }
+    return m.map((row) => row[n]);
+  }
+
+  function applyHomography(h, x, y) {
+    const w = h[6] * x + h[7] * y + 1;
+    return { x: (h[0] * x + h[1] * y + h[2]) / w, y: (h[3] * x + h[4] * y + h[5]) / w };
+  }
+
+  function warpToCard(source, corners) {
+    const h = solveHomography(
+      [{ x: 0, y: 0 }, { x: OUT_W - 1, y: 0 }, { x: OUT_W - 1, y: OUT_H - 1 }, { x: 0, y: OUT_H - 1 }],
+      corners
+    );
+    if (!h) return null;
+    const sw = source.width;
+    const sh = source.height;
+    const srcCtx = source.getContext("2d", { willReadFrequently: true });
+    const src = srcCtx.getImageData(0, 0, sw, sh).data;
+    const canvas = document.createElement("canvas");
+    canvas.width = OUT_W;
+    canvas.height = OUT_H;
+    const ctx = canvas.getContext("2d", { willReadFrequently: true });
+    const out = ctx.createImageData(OUT_W, OUT_H);
+    const dst = out.data;
+    for (let y = 0; y < OUT_H; y++) {
+      for (let x = 0; x < OUT_W; x++) {
+        const p = applyHomography(h, x, y);
+        const sx = p.x;
+        const sy = p.y;
+        const di = (y * OUT_W + x) * 4;
+        if (sx < 0 || sy < 0 || sx >= sw - 1 || sy >= sh - 1) {
+          dst[di + 3] = 255;
+          continue;
+        }
+        const x0 = Math.floor(sx);
+        const y0 = Math.floor(sy);
+        const dx = sx - x0;
+        const dy = sy - y0;
+        const i00 = (y0 * sw + x0) * 4;
+        const i10 = i00 + 4;
+        const i01 = i00 + sw * 4;
+        const i11 = i01 + 4;
+        for (let c = 0; c < 3; c++) {
+          const value = src[i00 + c] * (1 - dx) * (1 - dy)
+            + src[i10 + c] * dx * (1 - dy)
+            + src[i01 + c] * (1 - dx) * dy
+            + src[i11 + c] * dx * dy;
+          dst[di + c] = value;
+        }
+        dst[di + 3] = 255;
+      }
+    }
+    normalizeCard(dst);
+    ctx.putImageData(out, 0, 0);
+    return canvas;
+  }
+
+  function normalizeCard(data) {
+    const hist = new Uint32Array(256);
+    let sum = 0;
+    const count = data.length / 4;
+    for (let i = 0; i < data.length; i += 4) {
+      const y = (data[i] * 0.299 + data[i + 1] * 0.587 + data[i + 2] * 0.114) | 0;
+      hist[Math.max(0, Math.min(255, y))]++;
+      sum += y;
+    }
+    const mean = sum / count;
+    let acc = 0;
+    let p5 = 0;
+    let p95 = 255;
+    let sawLow = false;
+    const lowMark = count * 0.05;
+    const highMark = count * 0.95;
+    for (let i = 0; i < 256; i++) {
+      acc += hist[i];
+      if (!sawLow && acc >= lowMark) {
+        p5 = i;
+        sawLow = true;
+      }
+      if (acc >= highMark) {
+        p95 = i;
+        break;
+      }
+    }
+    const spread = p95 - p5;
+    const dark = mean < 92;
+    const hazy = spread < 46;
+    if (!dark && !hazy) return;
+    const gamma = dark
+      ? Math.max(0.62, Math.min(0.96, Math.log(0.48) / Math.log(Math.max(0.08, mean / 255))))
+      : 1;
+    const low = p5;
+    const high = Math.max(low + 16, p95);
+    for (let i = 0; i < data.length; i += 4) {
+      for (let c = 0; c < 3; c++) {
+        let value = data[i + c] / 255;
+        if (gamma !== 1) value = Math.pow(Math.max(0, value), gamma);
+        value = (value * 255 - low) / (high - low);
+        value = 12 + value * 231;
+        data[i + c] = value < 12 ? 12 : value > 243 ? 243 : value;
+      }
+    }
+  }
+
+  function readRecent() {
+    try {
+      const parsed = JSON.parse(localStorage.getItem(RECENT_KEY) || "[]");
+      return Array.isArray(parsed) ? parsed.filter((item) => item && item.src) : [];
+    } catch (error) {
+      return [];
+    }
+  }
+
+  function rememberScan(dataUrl) {
+    if (!dataUrl) return;
+    const items = readRecent().filter((item) => item.src !== dataUrl);
+    items.unshift({ src: dataUrl, at: Date.now() });
+    try { localStorage.setItem(RECENT_KEY, JSON.stringify(items.slice(0, 12))); } catch (error) {}
+  }
+
+  const api = { detectQuad, orderQuad, solveHomography, applyHomography, aspectOk, recoveredAspect };
+  root.SmartCardScanner = api;
+
+  if (typeof document === "undefined") return;
+
+  const ui = {
+    modal: null,
+    video: null,
+    canvas: null,
+    status: null,
+    preview: null,
+    actions: null,
+    error: null,
+    recent: null,
+    recentList: null,
+    shutter: null
+  };
+  let stream = null;
+  let mode = "post";
+  let options = {};
+  let loopOn = false;
+  let detecting = false;
+  let smoothed = null;
+  let stableFrames = 0;
+  let pendingFile = null;
+  let previewUrl = "";
+  let phase = "closed";
+  let workCanvas = null;
+
+  function ensureDom() {
+    if (ui.modal) return;
+    const modal = document.createElement("div");
+    modal.id = "smart-card-scanner-modal";
+    modal.hidden = true;
+    modal.innerHTML = [
+      '<video id="smart-card-scanner-vid" autoplay playsinline muted></video>',
+      '<canvas id="smart-card-scanner-canvas"></canvas>',
+      '<div id="smart-card-scanner-ui">',
+      '<button type="button" id="smart-card-scanner-close" aria-label="閉じる">×</button>',
+      '<div id="smart-card-scanner-guide"></div>',
+      '<p id="smart-card-scanner-status">トレカを映してください</p>',
+      '<div id="smart-card-scanner-shutter-row">',
+      '<button type="button" id="smart-card-scanner-gallery" aria-label="アルバムから選ぶ"><svg viewBox="0 0 24 24" width="22" height="22" aria-hidden="true"><rect x="3" y="5" width="18" height="14" rx="2.5" fill="none" stroke="currentColor" stroke-width="1.8"/><circle cx="8.2" cy="10" r="1.5" fill="currentColor"/><path d="M4.5 16.2l4.2-4.1 3.1 3 2.4-2.3 5.3 3.4" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"/></svg></button>',
+      '<button type="button" id="smart-card-scanner-shutter" aria-label="撮影"></button>',
+      "<span></span>",
+      "</div>",
+      '<img id="smart-card-scanner-preview" alt="撮影した写真" hidden>',
+      '<div id="smart-card-scanner-actions" hidden>',
+      '<button type="button" id="smart-card-scanner-retake">撮り直す</button>',
+      '<button type="button" id="smart-card-scanner-use">この写真を使う</button>',
+      "</div>",
+      '<p id="smart-card-scanner-error" hidden></p>',
+      '<section id="smart-card-scanner-recent" aria-label="最近のスキャン">',
+      '<button type="button" id="smart-card-scanner-recent-handle">最近のスキャン</button>',
+      '<div id="smart-card-scanner-recent-list"></div>',
+      "</section>",
+      "</div>"
+    ].join("");
+    document.body.appendChild(modal);
+    ui.modal = modal;
+    ui.video = modal.querySelector("#smart-card-scanner-vid");
+    ui.canvas = modal.querySelector("#smart-card-scanner-canvas");
+    ui.status = modal.querySelector("#smart-card-scanner-status");
+    ui.preview = modal.querySelector("#smart-card-scanner-preview");
+    ui.actions = modal.querySelector("#smart-card-scanner-actions");
+    ui.error = modal.querySelector("#smart-card-scanner-error");
+    ui.recent = modal.querySelector("#smart-card-scanner-recent");
+    ui.recentList = modal.querySelector("#smart-card-scanner-recent-list");
+    ui.shutter = modal.querySelector("#smart-card-scanner-shutter");
+    pinVideo();
+    modal.querySelector("#smart-card-scanner-close").addEventListener("click", close);
+    ui.shutter.addEventListener("click", () => capture(false));
+    modal.querySelector("#smart-card-scanner-gallery").addEventListener("click", chooseGallery);
+    modal.querySelector("#smart-card-scanner-retake").addEventListener("click", retake);
+    modal.querySelector("#smart-card-scanner-use").addEventListener("click", usePhoto);
+    modal.querySelector("#smart-card-scanner-recent-handle").addEventListener("click", () => {
+      ui.recent.classList.toggle("is-open");
+    });
+    window.addEventListener("resize", resizeCanvas);
+    document.addEventListener("visibilitychange", () => {
+      if (document.hidden) stopStream();
+      else if (phase === "live") startStream();
+    });
+  }
+
+  function pinVideo() {
+    const video = ui.video;
+    if (!video) return;
+    ["position", "inset", "top", "right", "bottom", "left", "width", "height", "object-fit", "transform"].forEach((prop) => {
+      video.style.removeProperty(prop);
+    });
+    video.style.setProperty("position", "fixed", "important");
+    video.style.setProperty("inset", "0", "important");
+    video.style.setProperty("width", "100vw", "important");
+    video.style.setProperty("height", "100dvh", "important");
+    video.style.setProperty("max-width", "none", "important");
+    video.style.setProperty("max-height", "none", "important");
+    video.style.setProperty("object-fit", "cover", "important");
+    video.style.setProperty("object-position", "center center", "important");
+    video.style.setProperty("transform", "none", "important");
+    video.style.setProperty("z-index", "1", "important");
+    video.playsInline = true;
+    video.muted = true;
+  }
+
+  function resizeCanvas() {
+    const canvas = ui.canvas;
+    if (!canvas) return;
+    const dpr = window.devicePixelRatio || 1;
+    const width = Math.max(1, Math.round(window.innerWidth * dpr));
+    const height = Math.max(1, Math.round(window.innerHeight * dpr));
+    if (canvas.width !== width) canvas.width = width;
+    if (canvas.height !== height) canvas.height = height;
+  }
+
+  function setStatus(text) {
+    if (ui.status) ui.status.textContent = text;
+  }
+
+  function showError(message) {
+    if (!ui.error) return;
+    ui.error.hidden = !message;
+    ui.error.textContent = message || "";
+  }
+
+  function renderRecent() {
+    if (!ui.recentList) return;
+    const items = readRecent();
+    ui.recentList.innerHTML = items.length
+      ? items.map((item) => `<img src="${item.src}" alt="最近のスキャン">`).join("")
+      : '<p style="margin:8px 0 0;color:rgba(255,255,255,.72);font-size:12px;">まだスキャンはありません</p>';
+  }
+
+  function stopStream() {
+    const current = stream;
+    stream = null;
+    if (current) current.getTracks().forEach((track) => track.stop());
+    if (ui.video) {
+      ui.video.pause();
+      ui.video.srcObject = null;
+      try { ui.video.load(); } catch (error) {}
+    }
+  }
+
+  async function startStream() {
+    stopStream();
+    pinVideo();
+    showError("");
+    const video = ui.video;
+    let next;
+    try {
+      next = await navigator.mediaDevices.getUserMedia({
+        audio: false,
+        video: {
+          facingMode: { ideal: "environment" },
+          width: { ideal: 1920 },
+          height: { ideal: 1080 }
+        }
+      });
+    } catch (error) {
+      showError("カメラを起動できません。アルバムから選んでください。");
+      return;
+    }
+    if (phase !== "live") {
+      next.getTracks().forEach((track) => track.stop());
+      return;
+    }
+    stream = next;
+    const track = next.getVideoTracks()[0];
+    const caps = track?.getCapabilities?.() || {};
+    const advanced = [];
+    if (caps.focusMode?.includes("continuous")) advanced.push({ focusMode: "continuous" });
+    if (caps.exposureMode?.includes("continuous")) advanced.push({ exposureMode: "continuous" });
+    if (advanced.length && track.applyConstraints) {
+      try { await track.applyConstraints({ advanced }); } catch (error) {}
+    }
+    video.srcObject = next;
+    pinVideo();
+    try { await video.play(); } catch (error) {}
+  }
+
+  function videoPointToViewport(point) {
+    const video = ui.video;
+    const rect = video.getBoundingClientRect();
+    const scale = Math.max(rect.width / video.videoWidth, rect.height / video.videoHeight);
+    const drawnW = video.videoWidth * scale;
+    const drawnH = video.videoHeight * scale;
+    return {
+      x: rect.left + (rect.width - drawnW) / 2 + point.x * scale,
+      y: rect.top + (rect.height - drawnH) / 2 + point.y * scale
+    };
+  }
+
+  function drawCorners(corners) {
+    const canvas = ui.canvas;
+    const ctx = canvas.getContext("2d");
+    ctx.setTransform(1, 0, 0, 1, 0, 0);
+    ctx.clearRect(0, 0, canvas.width, canvas.height);
+    if (!corners || !ui.video.videoWidth) return;
+    const dpr = window.devicePixelRatio || 1;
+    ctx.setTransform(dpr, 0, 0, dpr, 0, 0);
+    const view = corners.map(videoPointToViewport);
+    ctx.beginPath();
+    view.forEach((point, index) => index ? ctx.lineTo(point.x, point.y) : ctx.moveTo(point.x, point.y));
+    ctx.closePath();
+    ctx.lineWidth = 3;
+    ctx.strokeStyle = "rgba(255,255,255,0.96)";
+    ctx.stroke();
+    view.forEach((point) => {
+      ctx.beginPath();
+      ctx.arc(point.x, point.y, 7, 0, Math.PI * 2);
+      ctx.fillStyle = "#ec4899";
+      ctx.fill();
+      ctx.lineWidth = 2;
+      ctx.strokeStyle = "#fff";
+      ctx.stroke();
+    });
+  }
+
+  function smoothCorners(next) {
+    if (!next) {
+      smoothed = null;
+      stableFrames = 0;
+      return null;
+    }
+    if (!smoothed) {
+      smoothed = next.map((point) => ({ x: point.x, y: point.y }));
+      stableFrames = 0;
+      return smoothed;
+    }
+    const shift = next.reduce((sum, point, index) => sum + dist(point, smoothed[index]), 0) / 4;
+    const limit = Math.max(ui.video.videoWidth, ui.video.videoHeight) * 0.08;
+    if (shift > limit) {
+      smoothed = next.map((point) => ({ x: point.x, y: point.y }));
+      stableFrames = 0;
+      return smoothed;
+    }
+    smoothed = smoothed.map((point, index) => ({
+      x: point.x * 0.65 + next[index].x * 0.35,
+      y: point.y * 0.65 + next[index].y * 0.35
+    }));
+    const motion = Math.max(ui.video.videoWidth, ui.video.videoHeight) * 0.008;
+    stableFrames = shift < motion ? stableFrames + 1 : 0;
+    return smoothed;
+  }
+
+  function detectFrame() {
+    const video = ui.video;
+    if (!video.videoWidth || !video.videoHeight) return null;
+    const scale = DETECT_LONG_EDGE / Math.max(video.videoWidth, video.videoHeight);
+    const w = Math.max(32, Math.round(video.videoWidth * scale));
+    const h = Math.max(32, Math.round(video.videoHeight * scale));
+    if (!workCanvas) workCanvas = document.createElement("canvas");
+    workCanvas.width = w;
+    workCanvas.height = h;
+    const ctx = workCanvas.getContext("2d", { willReadFrequently: true });
+    ctx.drawImage(video, 0, 0, w, h);
+    const quad = detectQuad(ctx.getImageData(0, 0, w, h), w, h);
+    if (!quad) return null;
+    return quad.map((point) => ({
+      x: point.x / w * video.videoWidth,
+      y: point.y / h * video.videoHeight
+    }));
+  }
+
+  function loop() {
+    if (!loopOn || phase !== "live") return;
+    if (!detecting) {
+      detecting = true;
+      try {
+        const corners = smoothCorners(detectFrame());
+        drawCorners(corners);
+        if (!corners) setStatus("トレカを映してください");
+        else if (stableFrames >= 13) {
+          setStatus("認識中…動かさないでください");
+          capture(true);
+          return;
+        } else setStatus("認識中…動かさないでください");
+      } catch (error) {
+        console.warn("smart card detect failed", error);
+      } finally {
+        detecting = false;
+      }
+    }
+    if (loopOn && phase === "live") requestAnimationFrame(loop);
+  }
+
+  function grabSourceCanvas() {
+    const video = ui.video;
+    const canvas = document.createElement("canvas");
+    canvas.width = video.videoWidth;
+    canvas.height = video.videoHeight;
+    canvas.getContext("2d").drawImage(video, 0, 0);
+    return canvas;
+  }
+
+  function canvasToFile(canvas) {
+    return new Promise((resolve, reject) => {
+      canvas.toBlob((blob) => {
+        if (!blob) reject(new Error("写真データを作成できませんでした。"));
+        else resolve(new File([blob], "smart-card.jpg", { type: "image/jpeg" }));
+      }, "image/jpeg", 0.92);
+    });
+  }
+
+  async function capture(auto) {
+    if (phase !== "live" || !ui.video.videoWidth) return;
+    phase = "capturing";
+    loopOn = false;
+    setStatus(auto ? "撮影しました" : "撮影しました");
+    try {
+      const source = grabSourceCanvas();
+      const corners = smoothed;
+      const warped = corners && corners.length === 4 ? warpToCard(source, corners) : null;
+      const output = warped || source;
+      if (!warped) {
+        const fitted = document.createElement("canvas");
+        fitted.width = OUT_W;
+        fitted.height = OUT_H;
+        const ctx = fitted.getContext("2d");
+        const scale = Math.min(OUT_W / source.width, OUT_H / source.height);
+        const dw = source.width * scale;
+        const dh = source.height * scale;
+        ctx.fillStyle = "#111";
+        ctx.fillRect(0, 0, OUT_W, OUT_H);
+        ctx.drawImage(source, (OUT_W - dw) / 2, (OUT_H - dh) / 2, dw, dh);
+        pendingFile = await canvasToFile(fitted);
+      } else pendingFile = await canvasToFile(output);
+      previewUrl = URL.createObjectURL(pendingFile);
+      ui.preview.src = previewUrl;
+      ui.preview.hidden = false;
+      ui.actions.hidden = false;
+      ui.shutter.parentElement.hidden = true;
+      stopStream();
+      phase = "preview";
+      drawCorners(null);
+    } catch (error) {
+      console.error(error);
+      showError("撮影できませんでした。もう一度お試しください。");
+      phase = "live";
+      loopOn = true;
+      requestAnimationFrame(loop);
+    }
+  }
+
+  function resolveInput(nextMode, nextOptions) {
+    if (nextOptions.inputElement instanceof HTMLInputElement) return nextOptions.inputElement;
+    if (nextOptions.inputId) return document.getElementById(nextOptions.inputId);
+    if (nextMode === "mycards") return document.querySelector("input[onchange*='runMyCardsImageSearch']");
+    if (nextMode === "binder") return document.getElementById("digital-binder-files");
+    if (nextMode === "binder-card") return document.getElementById("digital-binder-card-file");
+    return document.getElementById("post-photo-input") || document.getElementById("post-camera-input");
+  }
+
+  function deliver(file) {
+    const side = options.side === "back" || /(?:^|[-_])back(?:$|[-_])/i.test(String(mode)) ? "back" : "front";
+    window.__singleGuideMode = mode;
+    window.__singleGuideSide = side;
+    window.__fromGuide = true;
+    if (mode === "mycards" || mode === "post") window.__guideCamSearch = true;
+    if (mode === "post") window._requestSellAiSearch = true;
+    const onComplete = options.onComplete;
+    const snapshot = options;
+    close();
+    if (typeof onComplete === "function") {
+      Promise.resolve(onComplete(file, { mode, side })).catch((error) => {
+        console.error(error);
+        window.showToast?.("撮影した画像を読み込めませんでした。", "error");
+      });
+      return;
+    }
+    const input = resolveInput(mode, snapshot);
+    if (!input) {
+      window.showToast?.("画像の受け渡し先が見つかりません。", "error");
+      return;
+    }
+    const transfer = new DataTransfer();
+    transfer.items.add(file);
+    input.files = transfer.files;
+    input.dispatchEvent(new Event("change", { bubbles: true }));
+  }
+
+  function usePhoto() {
+    if (!pendingFile) return;
+    try {
+      const thumb = document.createElement("canvas");
+      thumb.width = 110;
+      thumb.height = 170;
+      const image = ui.preview;
+      if (image.naturalWidth) thumb.getContext("2d").drawImage(image, 0, 0, 110, 170);
+      rememberScan(thumb.toDataURL("image/jpeg", 0.72));
+    } catch (error) {}
+    deliver(pendingFile);
+  }
+
+  async function retake() {
+    if (previewUrl) URL.revokeObjectURL(previewUrl);
+    previewUrl = "";
+    pendingFile = null;
+    smoothed = null;
+    stableFrames = 0;
+    ui.preview.hidden = true;
+    ui.preview.removeAttribute("src");
+    ui.actions.hidden = true;
+    ui.shutter.parentElement.hidden = false;
+    phase = "live";
+    pinVideo();
+    setStatus("トレカを映してください");
+    await startStream();
+    loopOn = true;
+    requestAnimationFrame(loop);
+  }
+
+  async function warpStillFile(file) {
+    const bitmap = await createImageBitmap(file);
+    const scale = DETECT_LONG_EDGE / Math.max(bitmap.width, bitmap.height);
+    const w = Math.max(32, Math.round(bitmap.width * scale));
+    const h = Math.max(32, Math.round(bitmap.height * scale));
+    const small = document.createElement("canvas");
+    small.width = w;
+    small.height = h;
+    const smallCtx = small.getContext("2d", { willReadFrequently: true });
+    smallCtx.drawImage(bitmap, 0, 0, w, h);
+    const quad = detectQuad(smallCtx.getImageData(0, 0, w, h), w, h);
+    if (!quad) return file;
+    const full = document.createElement("canvas");
+    full.width = bitmap.width;
+    full.height = bitmap.height;
+    full.getContext("2d").drawImage(bitmap, 0, 0);
+    const warped = warpToCard(full, quad.map((point) => ({
+      x: point.x / w * bitmap.width,
+      y: point.y / h * bitmap.height
+    })));
+    return warped ? canvasToFile(warped) : file;
+  }
+
+  function chooseGallery() {
+    const input = document.createElement("input");
+    input.type = "file";
+    input.accept = "image/*";
+    input.hidden = true;
+    input.addEventListener("change", async () => {
+      const file = input.files && input.files[0];
+      input.remove();
+      if (!file) return;
+      let next = file;
+      try { next = await warpStillFile(file); } catch (error) { next = file; }
+      pendingFile = next;
+      if (previewUrl) URL.revokeObjectURL(previewUrl);
+      previewUrl = URL.createObjectURL(next);
+      ui.preview.src = previewUrl;
+      ui.preview.hidden = false;
+      ui.actions.hidden = false;
+      ui.shutter.parentElement.hidden = true;
+      loopOn = false;
+      stopStream();
+      phase = "preview";
+    }, { once: true });
+    document.body.appendChild(input);
+    input.click();
+  }
+
+  function close() {
+    phase = "closed";
+    loopOn = false;
+    stopStream();
+    smoothed = null;
+    stableFrames = 0;
+    pendingFile = null;
+    if (previewUrl) URL.revokeObjectURL(previewUrl);
+    previewUrl = "";
+    if (ui.modal) ui.modal.hidden = true;
+    document.body.style.overflow = "";
+  }
+
+  async function open(nextMode, nextOptions) {
+    ensureDom();
+    try { root.closeSingleGuideCam?.(); } catch (error) {}
+    mode = nextMode || "post";
+    options = nextOptions && typeof nextOptions === "object" ? nextOptions : {};
+    window.__singleGuideMode = mode;
+    window.__singleGuideSide = options.side === "back" || /back/i.test(String(mode)) ? "back" : "front";
+    pendingFile = null;
+    smoothed = null;
+    stableFrames = 0;
+    ui.preview.hidden = true;
+    ui.actions.hidden = true;
+    ui.shutter.parentElement.hidden = false;
+    ui.modal.hidden = false;
+    document.body.style.overflow = "hidden";
+    pinVideo();
+    resizeCanvas();
+    renderRecent();
+    setStatus("トレカを映してください");
+    showError("");
+    phase = "live";
+    await startStream();
+    loopOn = true;
+    requestAnimationFrame(loop);
+  }
+
+  api.open = open;
+  api.close = close;
+  const previousOpen = root.openSingleGuideCam;
+  root.openSingleGuideCam = function (nextMode, nextOptions) {
+    return open(nextMode, nextOptions);
+  };
+  root.__previousOpenSingleGuideCam = previousOpen;
+})(typeof window !== "undefined" ? window : globalThis);
