@@ -2633,7 +2633,7 @@ html.kp-ptr-pulling body {
       <h3 class="account-section-label">アカウント</h3>
       <div class="account-list">
         <button type="button" id="line-account-link-btn" class="account-row" onclick="window.startLineAccountLink()">LINEを連携する<span class="account-row-side"><span id="line-account-link-status" class="account-row-note">状態を確認中...</span><span aria-hidden="true">›</span></span></button>
-        <button type="button" id="twitter-account-link-btn" class="account-row" onclick="window.startTwitterAccountLink()">Xを連携する<span class="account-row-side"><span id="twitter-account-link-status" class="account-row-note">状態を確認中...</span><span aria-hidden="true">›</span></span></button>
+        <button type="button" id="twitter-account-link-btn" class="account-row" onclick="window.startTwitterAccountLink(event)">Xを連携する<span class="account-row-side"><span id="twitter-account-link-status" class="account-row-note">状態を確認中...</span><span aria-hidden="true">›</span></span></button>
         <button type="button" class="account-row" onclick="window.openMyProfileEditorFromSettings()">プロフィール設定<span class="account-row-side" aria-hidden="true">›</span></button>
         <button type="button" class="account-row" onclick="window.openVenueExchange()">マイQRコード（会場手渡し用）<span class="account-row-side" aria-hidden="true">›</span></button>
         <button type="button" class="account-row" onclick="window.openAddressBook()">住所一覧<span class="account-row-side" aria-hidden="true">›</span></button>
@@ -4841,9 +4841,9 @@ html.kp-ptr-pulling body {
   <script src="./js/listing-persist.js?v=20261208-listing-back-3d-v1"></script>
   <script src="./js/ai-support.js?v=20261207-mypage-no-emoji"></script>
   <script src="./js/daily-gacha.js?v=20261210-gacha-modal-front-v1"></script>
-  <script src="./js/auth-last-provider.js?v=20261211-twitter-auth-guard-v1"></script>
+  <script src="./js/auth-last-provider.js?v=20261211-x-oauth2-direct-v2"></script>
   <script type="module" src="./js/app-main.js?v=20261212-mypage-main-tab-v1"></script>
-  <script type="module" src="./js/guest-login-screen.js?v=20261211-guest-auth-gate-v1"></script>
+  <script type="module" src="./js/guest-login-screen.js?v=20261211-x-oauth2-direct-v2"></script>
 
   <div id="xlogin-help-modal" class="hidden fixed inset-0 z-[10040] modal-backdrop items-end sm:items-center justify-center p-3" style="padding-top: max(12px, env(safe-area-inset-top)); padding-bottom: max(12px, env(safe-area-inset-bottom));" onclick="if(event.target===this) closeGoogleLoginHelp()">
     <div id="xlogin-help-sheet" class="liquid-glass-heavy w-full max-w-sm rounded-[1.75rem] p-5 shadow-2xl border border-white" role="dialog" aria-modal="true" aria-labelledby="xlogin-help-title">
@@ -4881,7 +4881,7 @@ html.kp-ptr-pulling body {
   </div>
   <script type="module">
     import { initializeApp, getApps, getApp } from "https://www.gstatic.com/firebasejs/10.8.0/firebase-app.js";
-    import { getAuth, GoogleAuthProvider, signInWithPopup, signInWithRedirect, getRedirectResult, onAuthStateChanged, signOut, updateProfile, signInWithCustomToken } from "https://www.gstatic.com/firebasejs/10.8.0/firebase-auth.js";
+    import { getAuth, getRedirectResult, onAuthStateChanged, signOut, updateProfile, signInWithCustomToken } from "https://www.gstatic.com/firebasejs/10.8.0/firebase-auth.js";
     import { getFirestore, collection, collectionGroup, addDoc, getDocs, getDoc, getDocFromServer, doc, setDoc, updateDoc, deleteDoc, deleteField, query, where, orderBy, limit, startAfter, onSnapshot, serverTimestamp, increment, runTransaction, writeBatch } from "https://www.gstatic.com/firebasejs/10.8.0/firebase-firestore.js";
     import { getFunctions, httpsCallable } from "https://www.gstatic.com/firebasejs/10.8.0/firebase-functions.js";
     import { getStorage, ref as storageRef, uploadBytes, getDownloadURL } from "https://www.gstatic.com/firebasejs/10.8.0/firebase-storage.js";
@@ -5023,8 +5023,6 @@ window.__autoGoRefs = Object.assign({
     window.addDoc = addDoc;
     window.serverTimestamp = serverTimestamp;
 
-    const provider = new GoogleAuthProvider();
-    provider.setCustomParameters({ prompt: "select_account" });
     const VAPID_KEY = "BDDp7KKSAF7CUspZG5J6wnkIqJlwgPaabfUnjuAQd8EcIgeiVj8zzazsy_O4Ick_t8w__7NasrngncK102c7wWg";
 // PWA/モバイル判定
 function isPwaOrMobile() {
@@ -5035,7 +5033,7 @@ function isPwaOrMobile() {
   return standalone || mobile;
 }
 
-// リダイレクト結果の処理
+// Google 等の Firebase redirect 結果のみ（X は PKCE で x.com へ直接遷移）
 getRedirectResult(auth)
   .then((result) => {
     if (result && result.user) {
@@ -19020,7 +19018,7 @@ function getAiCardVectors() {
   requestAnimationFrame(() => updateTopStatusBarColor(true));
 })();
 </script>
-<script src="./js/account-settings.js?v=20261211-twitter-auth-guard-v1"></script>
+<script src="./js/account-settings.js?v=20261211-x-oauth2-pkce-v1"></script>
   <script src="./js/digital-binder.js?v=20261208-guide-cam-photo-flows-v2"></script>
 <script src="./js/binder-hub.js?v=20261206-binder-vanish-fix"></script>
 <script src="./js/ios-page-transitions.js?v=20261211-settings-overlay-v1"></script>
