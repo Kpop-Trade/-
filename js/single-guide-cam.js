@@ -437,6 +437,7 @@ function forceShowSingleGuideModal() {
       return;
     }
     if (mode === "post") window._requestSellAiSearch = true;
+    if (mode === "mycards" || mode === "post") window.__guideCamSearch = true;
     singleModeOptions = {};
     forceCloseModal();
     input.click();
@@ -462,6 +463,7 @@ function forceShowSingleGuideModal() {
     forceCloseModal();
     if (!input) return;
     window.__fromGuide = true;
+    if (mode === "mycards" || mode === "post") window.__guideCamSearch = true;
     input.files = dt.files;
     input.dispatchEvent(new Event("change", { bubbles: true }));
   }
