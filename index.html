@@ -9183,6 +9183,8 @@ window.ILLIT_CARD_ALBUMS = ILLIT_CARD_ALBUMS;
     const LINE_LINK_UID_KEY = "mybias-line-link-uid";
     const LINE_OAUTH_REDIRECT_KEY = "mybias-line-oauth-redirect";
     const LINE_OAUTH_META_KEY = "mybias-line-oauth-meta";
+    const LINE_OAUTH_COOKIE = "mybias_line_oauth";
+    const LINE_OAUTH_TTL_MS = 10 * 60 * 1000;
     function createLineOAuthState() {
       const bytes = new Uint8Array(32);
       crypto.getRandomValues(bytes);
@@ -9192,20 +9194,58 @@ window.ILLIT_CARD_ALBUMS = ILLIT_CARD_ALBUMS;
       try { sessionStorage.setItem(key, value); } catch (_) {}
       try { localStorage.setItem(key, value); } catch (_) {}
     }
+    function readCookie(name) {
+      try {
+        const prefix = name + "=";
+        const found = String(document.cookie || "").split(";").map((part) => part.trim()).find((part) => part.startsWith(prefix));
+        return found ? decodeURIComponent(found.slice(prefix.length)) : "";
+      } catch (_) {
+        return "";
+      }
+    }
+    function writeCookie(name, value, maxAgeSec) {
+      try {
+        const secure = window.location.protocol === "https:" ? "; Secure" : "";
+        document.cookie = `${name}=${encodeURIComponent(value)}; Max-Age=${maxAgeSec}; Path=/; SameSite=Lax${secure}`;
+      } catch (_) {}
+    }
+    function clearCookie(name) {
+      try {
+        const secure = window.location.protocol === "https:" ? "; Secure" : "";
+        document.cookie = `${name}=; Max-Age=0; Path=/; SameSite=Lax${secure}`;
+      } catch (_) {}
+    }
+    function readStorageLayer(store, key) {
+      try {
+        const value = store.getItem(key);
+        return value != null && value !== "" ? value : "";
+      } catch (_) {
+        return "";
+      }
+    }
     function readStorageBoth(key) {
-      try {
-        const fromSession = sessionStorage.getItem(key);
-        if (fromSession != null && fromSession !== "") return fromSession;
-      } catch (_) {}
-      try {
-        const fromLocal = localStorage.getItem(key);
-        if (fromLocal != null && fromLocal !== "") return fromLocal;
-      } catch (_) {}
+      const fromSession = readStorageLayer(sessionStorage, key);
+      if (fromSession) return fromSession;
+      const fromLocal = readStorageLayer(localStorage, key);
+      if (fromLocal) return fromLocal;
       return "";
     }
     function removeStorageBoth(key) {
       try { sessionStorage.removeItem(key); } catch (_) {}
       try { localStorage.removeItem(key); } catch (_) {}
+    }
+    function parseLineOAuthMeta(raw) {
+      if (!raw) return null;
+      try {
+        const meta = JSON.parse(raw);
+        return meta && typeof meta === "object" ? meta : null;
+      } catch (_) {
+        return null;
+      }
+    }
+    function lineOAuthMetaFresh(meta) {
+      const savedAt = Number(meta?.savedAt);
+      return Number.isFinite(savedAt) && savedAt > 0 && (Date.now() - savedAt) <= LINE_OAUTH_TTL_MS;
     }
     function saveLineOAuthMeta({ state, action, linkUid, redirectUri }) {
       const meta = {
@@ -9215,30 +9255,54 @@ window.ILLIT_CARD_ALBUMS = ILLIT_CARD_ALBUMS;
         redirectUri: String(redirectUri || `${window.location.origin}/`),
         savedAt: Date.now()
       };
-      // 個別キー + JSON（iOS Safari/PWA で sessionStorage が消えても localStorage から復元）
+      const packed = JSON.stringify(meta);
       writeStorageBoth(LINE_OAUTH_STATE_KEY, meta.state);
       writeStorageBoth(LINE_OAUTH_ACTION_KEY, meta.action);
       writeStorageBoth(LINE_OAUTH_REDIRECT_KEY, meta.redirectUri);
       if (meta.action === "link" && meta.linkUid) writeStorageBoth(LINE_LINK_UID_KEY, meta.linkUid);
       else removeStorageBoth(LINE_LINK_UID_KEY);
-      try { writeStorageBoth(LINE_OAUTH_META_KEY, JSON.stringify(meta)); } catch (_) {}
+      writeStorageBoth(LINE_OAUTH_META_KEY, packed);
+      writeCookie(LINE_OAUTH_COOKIE, packed, Math.ceil(LINE_OAUTH_TTL_MS / 1000));
       return meta;
     }
     function loadLineOAuthMeta() {
-      let meta = null;
-      try {
-        const raw = readStorageBoth(LINE_OAUTH_META_KEY);
-        if (raw) meta = JSON.parse(raw);
-      } catch (_) { meta = null; }
-      const state = String(meta?.state || readStorageBoth(LINE_OAUTH_STATE_KEY) || "");
+      const sources = {
+        session: readStorageLayer(sessionStorage, LINE_OAUTH_META_KEY) || readStorageLayer(sessionStorage, LINE_OAUTH_STATE_KEY),
+        local: readStorageLayer(localStorage, LINE_OAUTH_META_KEY) || readStorageLayer(localStorage, LINE_OAUTH_STATE_KEY),
+        cookie: readCookie(LINE_OAUTH_COOKIE)
+      };
+      const meta = parseLineOAuthMeta(readStorageLayer(sessionStorage, LINE_OAUTH_META_KEY))
+        || parseLineOAuthMeta(readStorageLayer(localStorage, LINE_OAUTH_META_KEY))
+        || parseLineOAuthMeta(sources.cookie);
+      const state = String(
+        meta?.state
+        || readStorageLayer(sessionStorage, LINE_OAUTH_STATE_KEY)
+        || readStorageLayer(localStorage, LINE_OAUTH_STATE_KEY)
+        || ""
+      );
+      const savedAt = Number(meta?.savedAt) || 0;
+      const expired = !!state && (!savedAt || !lineOAuthMetaFresh({ savedAt }));
       const action = (meta?.action || readStorageBoth(LINE_OAUTH_ACTION_KEY)) === "link" ? "link" : "login";
       const linkUid = String(meta?.linkUid || readStorageBoth(LINE_LINK_UID_KEY) || "");
       const redirectUri = String(meta?.redirectUri || readStorageBoth(LINE_OAUTH_REDIRECT_KEY) || `${window.location.origin}/`);
-      return { state, action, linkUid, redirectUri };
+      return {
+        state: expired ? "" : state,
+        action,
+        linkUid,
+        redirectUri,
+        savedAt,
+        expired,
+        sources: {
+          session: !!sources.session,
+          local: !!sources.local,
+          cookie: !!sources.cookie
+        }
+      };
     }
     function clearLineOAuthMeta() {
       [LINE_OAUTH_STATE_KEY, LINE_OAUTH_ACTION_KEY, LINE_LINK_UID_KEY, LINE_OAUTH_REDIRECT_KEY, LINE_OAUTH_META_KEY]
         .forEach(removeStorageBoth);
+      clearCookie(LINE_OAUTH_COOKIE);
     }
     window.__loginWithLineDirect = function(action = "login") {
       const oauthAction = action === "link" ? "link" : "login";
@@ -9317,17 +9381,16 @@ window.ILLIT_CARD_ALBUMS = ILLIT_CARD_ALBUMS;
       const providerError = params.get("error") || "";
       if (!code && !providerError) return;
       lineCallbackHandled = true;
-      // LINE アプリ→Safari/PWA 復帰で sessionStorage が空でも localStorage から復元
       const oauthMeta = loadLineOAuthMeta();
       const savedState = oauthMeta.state;
       const oauthAction = oauthMeta.action;
       const expectedLinkUid = oauthMeta.linkUid;
       const redirectUri = oauthMeta.redirectUri || `${window.location.origin}/`;
-      clearLineOAuthMeta();
       const cleanUrl = new URL(window.location.href);
       ["code", "state", "error", "error_description"].forEach((key) => cleanUrl.searchParams.delete(key));
       history.replaceState(history.state, "", cleanUrl);
       if (providerError) {
+        clearLineOAuthMeta();
         const detail = params.get("error_description") || providerError;
         console.error("LINE OAuth provider error:", providerError, detail);
         if (typeof showToast === "function") showToast(`LINEログインがキャンセルされました（${detail}）`, "info");
@@ -9335,12 +9398,23 @@ window.ILLIT_CARD_ALBUMS = ILLIT_CARD_ALBUMS;
       }
       if (!code || !returnedState || !savedState || returnedState !== savedState) {
         const detail = `stateMismatch saved=${savedState ? "yes" : "no"} returned=${returnedState ? "yes" : "no"} action=${oauthAction}`;
-        console.error("LINE OAuth state check failed:", detail, { savedState: !!savedState, returnedState: !!returnedState, oauthAction });
+        console.error("LINE OAuth state check failed:", detail, {
+          saved: !!savedState,
+          returned: !!returnedState,
+          expired: !!oauthMeta.expired,
+          session: !!oauthMeta.sources?.session,
+          local: !!oauthMeta.sources?.local,
+          cookie: !!oauthMeta.sources?.cookie,
+          savedAt: oauthMeta.savedAt || 0,
+          action: oauthAction
+        });
+        if (oauthMeta.expired) clearLineOAuthMeta();
         if (typeof showToast === "function") {
-          showToast(`LINEログインの確認に失敗しました（${detail}）。もう一度お試しください。`, "error");
+          showToast("LINEログインの確認に失敗しました。ログインを最初からやり直してください。", "error");
         }
         return;
       }
+      clearLineOAuthMeta();
       try {
         // Cloud Function 呼び出し前に必ず Auth 復元を待つ（連携時の currentUser=null 防止）
         await waitForAuthReady();
