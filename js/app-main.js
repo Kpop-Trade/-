@@ -8347,8 +8347,11 @@ window.login = function() { if (typeof window.loginWithGoogle === "function") re
           const { data } = await rewardCalls.prepareDailyGacha();
           return data;
         },
-        claim: async (cards) => {
-          const { data } = await rewardCalls.claimDailyGacha({ cards });
+        claim: async (cards, selectedCardId = "") => {
+          const { data } = await rewardCalls.claimDailyGacha({
+            cards,
+            selectedCardId: String(selectedCardId || "").trim()
+          });
           syncDailyGachaUserData(data);
           return {
             ...data,
@@ -22231,7 +22234,7 @@ window.openAzukariApp = function() {
             id: c.id,
             albumId: c.albumId,
             name: c.name || "",
-            member: c.member || "OT5",
+            member: c.member || "",
             photo: c.photoUrl || c.photo || ""
           }))
         };
