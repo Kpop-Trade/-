@@ -32,6 +32,9 @@
   let api = null;
   let state = null;
   let cache = null;
+  let wins = [];
+  let collectionOpen = false;
+  let collectionDealPending = false;
   let requestId = 0;
   let opening = false;
   let pointerStartX = null;
@@ -67,6 +70,87 @@
       console.warn("Daily gacha local cache could not be read:", error);
       return {};
     }
+  }
+
+  const WINS_PREFIX = "mybias-daily-gacha-wins-v1:";
+
+  function sanitizeWin(entry) {
+    if (!entry || typeof entry !== "object") return null;
+    const id = String(entry.id || "").trim().slice(0, 120);
+    const date = /^\d{4}-\d{2}-\d{2}$/.test(entry.date || "") ? entry.date : "";
+    if (!id || !date) return null;
+    return {
+      date,
+      id,
+      name: String(entry.name || "トレカ").slice(0, 120),
+      member: String(entry.member || "").slice(0, 60),
+      albumName: String(entry.albumName || "").slice(0, 100),
+      group: String(entry.group || "").slice(0, 60),
+      imageUrl: safeImageUrl(entry.imageUrl) || "",
+      rarity: ["N", "R", "SR", "SSR", "UR"].includes(entry.rarity) ? entry.rarity : "N",
+      points: Math.max(0, Math.floor(Number(entry.points) || 0))
+    };
+  }
+
+  function mergeWins(...lists) {
+    const byKey = new Map();
+    lists.flat().forEach((entry) => {
+      const win = sanitizeWin(entry);
+      if (!win) return;
+      const key = `${win.date}:${win.id}`;
+      const prev = byKey.get(key);
+      byKey.set(key, {
+        ...(prev || {}),
+        ...win,
+        imageUrl: win.imageUrl || prev?.imageUrl || ""
+      });
+    });
+    return [...byKey.values()].sort((a, b) => a.date.localeCompare(b.date) || a.id.localeCompare(b.id)).slice(-180);
+  }
+
+  function readWins(userId) {
+    try {
+      const value = JSON.parse(localStorage.getItem(WINS_PREFIX + userId) || "[]");
+      return Array.isArray(value) ? mergeWins(value) : [];
+    } catch (_) {
+      return [];
+    }
+  }
+
+  function writeWins() {
+    if (!uid) return;
+    try {
+      localStorage.setItem(WINS_PREFIX + uid, JSON.stringify(wins));
+    } catch (error) {
+      console.warn("Daily gacha win list could not be saved:", error);
+    }
+  }
+
+  function rememberWin(card, rarity, points, date) {
+    const win = sanitizeWin({
+      ...(card && typeof card === "object" ? card : {}),
+      date: date || currentDate(),
+      rarity,
+      points,
+      imageUrl: resolveCardImageById(card) || card?.imageUrl || ""
+    });
+    if (!win) return;
+    wins = mergeWins(wins, [win]);
+    writeWins();
+  }
+
+  function collectionWins() {
+    const list = mergeWins(wins);
+    if (state?.claimed && state.todayCard) {
+      return mergeWins(list, [{
+        ...state.todayCard,
+        date: state.today || currentDate(),
+        rarity: state.todayRarity,
+        points: state.todayPoints,
+        imageUrl: resolveCardImageById(state.todayCard) || state.todayCard.imageUrl || ""
+      }]);
+    }
+    return list;
   }
 
   function writeCache() {
@@ -175,6 +259,18 @@
         .dg-result-total{text-align:center;font-size:11px;font-weight:800;color:#87728b}
         .dg-fortune{margin:10px 0 0;text-align:center;font-size:12px;line-height:1.55;color:#715d77}
         .dg-want{width:100%;margin-top:13px;border:0;border-radius:999px;background:linear-gradient(100deg,#e85a95,#b868dc);padding:12px 14px;color:#fff;font-size:12px;font-weight:900;box-shadow:0 7px 18px #bf5b9838}
+        .dg-collection-open{width:100%;margin-top:10px;border:1px solid #ead7c4;border-radius:999px;background:#fff8f1;padding:11px 14px;color:#6b4632;font-size:12px;font-weight:900}
+        .dg-table{position:relative;min-height:340px;overflow:visible;border-radius:18px;padding:28px 14px 18px;background:radial-gradient(ellipse at 28% 18%,#f6e2c6 0,transparent 42%),linear-gradient(165deg,#c98452,#8a5534 58%,#6a3f28);box-shadow:inset 0 0 0 7px #5a341f,inset 0 0 36px #3a1d1088}
+        .dg-table-grid{display:grid;grid-template-columns:repeat(3,minmax(0,1fr));gap:12px 8px;align-items:start}
+        .dg-table-card{position:relative;opacity:0;transform:translate(-34px,-52px) rotate(-16deg) scale(.82);filter:drop-shadow(0 8px 8px #2a140c66)}
+        .dg-table-card.dg-table-card-land{animation:dg-table-drop .46s cubic-bezier(.18,.8,.22,1) forwards;animation-delay:var(--dg-drop-delay,0ms)}
+        .dg-table-photo{position:relative;width:100%;aspect-ratio:63/88}
+        .dg-table-photo img,.dg-table-fallback{position:absolute;inset:0;display:block;width:100%;height:100%;object-fit:cover;border-radius:8px;border:2px solid #fffdf8;background:#efe4d8}
+        .dg-table-rarity{position:absolute;left:5px;top:5px;border-radius:999px;background:#ffffffea;padding:2px 6px;color:#5b3a4e;font-size:9px;font-weight:900}
+        .dg-table-name{margin-top:4px;color:#fffaf4;font-size:9px;font-weight:800;line-height:1.25;text-shadow:0 1px 2px #2a140c}
+        .dg-table-empty{margin:48px 8px;color:#fff8ef;font-size:12px;font-weight:800;text-align:center}
+        @keyframes dg-table-drop{70%{opacity:1;transform:translate(var(--dg-jitter-x,0px),5px) rotate(calc(var(--dg-tilt,0deg) + 3deg)) scale(1.04)}100%{opacity:1;transform:translate(var(--dg-jitter-x,0px),var(--dg-jitter-y,0px)) rotate(var(--dg-tilt,0deg)) scale(1)}}
+        @media (prefers-reduced-motion:reduce){.dg-table-card{opacity:1;transform:none}.dg-table-card.dg-table-card-land{animation:none}}
         .dg-confetti{position:absolute;inset:0;z-index:4;overflow:hidden;pointer-events:none}
         .dg-confetti i{position:absolute;top:-12px;width:8px;height:13px;border-radius:2px;background:hsl(var(--hue),90%,60%);animation:dg-confetti-fall 1.8s ease-in forwards}
         .dg-confetti-gold i{background:hsl(var(--hue),98%,60%);box-shadow:0 0 8px #fff3a8}
@@ -359,6 +455,8 @@
           else if (action === "want") addToWant(button);
           else if (action === "mute") toggleMute(button);
           else if (action === "replay") replayResultFx();
+          else if (action === "collection") openCollection();
+          else if (action === "collection-back") closeCollection();
           return;
         }
         if (event.target === modal) close();
@@ -713,6 +811,9 @@
         mergeTodayCard(cached?.todayCard, serverState?.todayCard),
         cards
       );
+      wins = mergeWins(readWins(uid), serverState?.wins || [], cached?.wins || []);
+      if (mergedCard) rememberWin(mergedCard, serverState?.todayRarity || cached?.todayRarity, serverState?.todayPoints ?? cached?.todayPoints, today);
+      writeWins();
       const claimedState = normalizeState({
         ...(cached || {}),
         ...(serverState || {}),
@@ -732,6 +833,8 @@
 
     const cards = await getCardCandidates();
     if (token !== requestId) return;
+    wins = mergeWins(readWins(uid), serverState?.wins || []);
+    writeWins();
     if (serverState && typeof serverState === "object") {
       cached = {
         ...(cached || {}),
@@ -803,7 +906,13 @@
       dialog.appendChild(content);
     }
     try {
-      content.innerHTML = `<h2 class="dg-title" id="dg-title">✨ MyBias DAILY PACK</h2><p class="dg-subtitle">1日1回のコレクターズチェックイン</p>${state?.claimed ? renderResult() : renderPack()}<div class="dg-error" role="status">${escapeHtml(errorText)}</div>`;
+      content.innerHTML = collectionOpen
+        ? renderCollection()
+        : `<h2 class="dg-title" id="dg-title">✨ MyBias DAILY PACK</h2><p class="dg-subtitle">1日1回のコレクターズチェックイン</p>${state?.claimed ? renderResult() : renderPack()}<button type="button" class="dg-collection-open" data-dg-action="collection">当たったトレカ一覧</button><div class="dg-error" role="status">${escapeHtml(errorText)}</div>`;
+      if (collectionOpen && collectionDealPending) {
+        collectionDealPending = false;
+        playTableDrop();
+      }
       const cardImage = content.querySelector(".dg-card-image");
       cardImage?.addEventListener("error", async () => {
         const attempted = new Set(JSON.parse(cardImage.dataset.attemptedImageUrls || "[]"));
@@ -855,6 +964,45 @@
     } catch (error) {
       console.warn("Daily gacha visual effects could not start:", error);
     }
+  }
+
+  function openCollection() {
+    collectionOpen = true;
+    collectionDealPending = true;
+    renderModal();
+  }
+
+  function closeCollection() {
+    collectionOpen = false;
+    collectionDealPending = false;
+    renderModal();
+  }
+
+  function playTableDrop() {
+    const cards = Array.from(document.querySelectorAll("#daily-gacha-modal .dg-table-card"));
+    const reduce = window.matchMedia?.("(prefers-reduced-motion: reduce)")?.matches;
+    cards.forEach((card, index) => {
+      const tilt = ((index * 17) % 11) - 5;
+      const jitterX = ((index * 7) % 7) - 3;
+      const jitterY = ((index * 5) % 5) - 2;
+      card.style.setProperty("--dg-tilt", `${tilt}deg`);
+      card.style.setProperty("--dg-jitter-x", `${jitterX}px`);
+      card.style.setProperty("--dg-jitter-y", `${jitterY}px`);
+      card.style.setProperty("--dg-drop-delay", reduce ? "0ms" : `${index * 110}ms`);
+      card.classList.remove("dg-table-card-land");
+      void card.offsetWidth;
+      card.classList.add("dg-table-card-land");
+    });
+  }
+
+  function renderCollection() {
+    const list = collectionWins();
+    const cards = list.map((win) => {
+      const imageUrl = resolveCardImageById(win) || safeImageUrl(win.imageUrl) || "";
+      const photo = `<div class="dg-table-photo"><div class="dg-table-fallback"></div>${imageUrl ? `<img src="${escapeHtml(imageUrl)}" alt="" decoding="async" onerror="this.remove()">` : ""}</div>`;
+      return `<article class="dg-table-card" data-rarity="${escapeHtml(win.rarity)}">${photo}<span class="dg-table-rarity">${escapeHtml(win.rarity)}</span><div class="dg-table-name">${escapeHtml(win.name)}</div></article>`;
+    }).join("");
+    return `<h2 class="dg-title" id="dg-title">当たったトレカ</h2><p class="dg-subtitle">${list.length ? `${list.length}枚` : "まだパックから出たカードはありません"}</p><div class="dg-table" aria-label="当たったトレカの一覧">${list.length ? `<div class="dg-table-grid">${cards}</div>` : `<p class="dg-table-empty">パックを開封すると、ここに1枚ずつ並びます。</p>`}</div><button type="button" class="dg-collection-open" data-dg-action="collection-back">パックに戻る</button>`;
   }
 
   function renderPack() {
@@ -1336,6 +1484,7 @@
     ].forEach(([property, value]) => modal.style.setProperty(property, value, "important"));
     modal.style.removeProperty("transform");
     if (!uid) { uid = window.firebase?.auth?.().currentUser?.uid || "guest-preview"; }
+    if (uid) wins = mergeWins(wins, readWins(uid));
     modal.classList.remove("dg-visible", "dg-suspense", "dg-screen-shake");
     const dialog = modal.querySelector(".dg-dialog");
     if (dialog) {
@@ -1385,6 +1534,8 @@
   }
 
   function close() {
+    collectionOpen = false;
+    collectionDealPending = false;
     const modal = document.getElementById("daily-gacha-modal");
     if (modal) {
       modal.classList.remove("dg-visible", "dg-suspense", "dg-screen-shake");
@@ -1455,6 +1606,8 @@
             previewRarity = restored.todayRarity;
             previewPromoted = restored.todayPromoted;
             if (claimUid !== uid || token !== requestId) return;
+            wins = mergeWins(wins, existing.wins || []);
+            rememberWin(restoredCard, restored.todayRarity, restored.todayPoints, restored.today);
             setState(restored);
             return;
           }
@@ -1495,6 +1648,8 @@
       };
       result.todayCard = persistedCard;
       result.cardFallbackImageUrl = resolveCardImageById(persistedCard, cards);
+      wins = mergeWins(wins, claimData.wins || []);
+      rememberWin(persistedCard, result.todayRarity, result.todayPoints, result.today);
       previewRarity = result.todayRarity;
       previewPromoted = result.todayPromoted;
       applyRarityTeaser(previewRarity, false);
@@ -1550,6 +1705,9 @@
       api = null;
       state = null;
       cache = null;
+      wins = [];
+      collectionOpen = false;
+      collectionDealPending = false;
       opening = false;
       pointerStartX = null;
       tearProgress = 0;
@@ -1591,6 +1749,9 @@
     uid = nextUid;
     api = userApi;
     cache = readCache(uid);
+    wins = readWins(uid);
+    collectionOpen = false;
+    collectionDealPending = false;
     state = cache.today === new Date().toLocaleDateString("sv-SE") ? normalizeState(cache) : null;
     renderBadges();
     renderOffer();
