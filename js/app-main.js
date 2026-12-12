@@ -439,6 +439,15 @@ window.__autoGoRefs = {
       rememberAuthProvider("twitter");
       if (typeof auth.authStateReady === "function") await auth.authStateReady();
       window.syncSignedInUi?.(auth.currentUser || credential.user);
+  try {
+    ["autogo-modal", "autogo-home-wrap"].forEach((id) => {
+      const el = document.getElementById(id);
+      if (el) el.classList.add("hidden");
+    });
+    if (typeof window.switchMainTab === "function") window.switchMainTab("home");
+    else if (typeof window.openHomeTab === "function") window.openHomeTab();
+    else document.querySelector("[data-tab=\"home\"], #nav-home, .nav-item[data-target=\"home\"]")?.click();
+  } catch (_) {}
       if (typeof showToast === "function") showToast("Xでログインしました", "success");
     }
     async function handleXOauthCallbackPayload(payload, modeHint) {
