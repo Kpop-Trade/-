@@ -4325,6 +4325,19 @@ exports.claimDailyLottery = onCall(async (request) => {
   });
 });
 
+function sanitizeDailyGachaImageUrl(value) {
+  const imageUrl = typeof value === "string" ? value.trim().slice(0, 2048) : "";
+  if (!imageUrl || /[\s"'<>]/.test(imageUrl) || /^javascript:/i.test(imageUrl)) return "";
+  if (/^https:\/\/[^\s"'<>]+$/i.test(imageUrl)) return imageUrl;
+  // カタログ相対パス（cards_clean/...）も永続化し、再表示時の写真すり替わりを防ぐ
+  let relative = imageUrl;
+  if (/^(?:clean|cards|cards_clean|albums)\//i.test(relative)) relative = `./${relative}`;
+  if (/^(?:\.\/|\.\.\/|\/)(?:cards_clean|clean|cards|albums)\//i.test(relative) && !relative.includes("..")) {
+    return relative.replace(/(^|\/)(?:clean|cards)\//i, "$1cards_clean/");
+  }
+  return "";
+}
+
 function sanitizeDailyGachaCards(cards) {
   if (!Array.isArray(cards)) return [];
   return cards.slice(0, 300).flatMap((card) => {
@@ -4332,14 +4345,13 @@ function sanitizeDailyGachaCards(cards) {
     const id = typeof card.id === "string" ? card.id.trim().slice(0, 120) : "";
     if (!id || id.includes("/")) return [];
     const text = (value, max) => typeof value === "string" ? value.trim().slice(0, max) : "";
-    const imageUrl = text(card.imageUrl, 2048);
     return [{
       id,
       name: text(card.name, 120) || "トレカ",
       member: text(card.member, 60),
       albumName: text(card.albumName, 100),
       group: text(card.group, 60),
-      imageUrl: /^https:\/\/[^\s"'<>]+$/i.test(imageUrl) ? imageUrl : ""
+      imageUrl: sanitizeDailyGachaImageUrl(card.imageUrl)
     }];
   });
 }
@@ -4433,9 +4445,16 @@ exports.claimDailyGacha = onCall(async (request) => {
   const uid = request.auth.uid;
   const today = jstDate();
   const cards = sanitizeDailyGachaCards(request.data?.cards);
-  const todayCard = cards.length
-    ? cards[randomInt(cards.length)]
-    : { id: `daily-gacha-${today}`, name: "MyBias DAILY PACK", member: "", albumName: "今日のカード", group: "MyBias", imageUrl: "" };
+  const selectedCardId = typeof request.data?.selectedCardId === "string"
+    ? request.data.selectedCardId.trim().slice(0, 120)
+    : "";
+  // 開封時に確定したカードIDを優先。無ければ従来どおり候補から抽選。
+  const lockedCard = selectedCardId
+    ? cards.find((card) => card.id === selectedCardId)
+    : null;
+  const todayCard = lockedCard
+    || (cards.length ? cards[randomInt(cards.length)] : null)
+    || { id: `daily-gacha-${today}`, name: "MyBias DAILY PACK", member: "", albumName: "今日のカード", group: "MyBias", imageUrl: "" };
   const userRef = db.collection("users").doc(uid);
 
   return db.runTransaction(async (tx) => {

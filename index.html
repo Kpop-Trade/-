@@ -60,7 +60,7 @@
   <script src="https://cdnjs.cloudflare.com/ajax/libs/jszip/3.10.1/jszip.min.js?v=20261121"></script>
 
   <script src="./js/tailwind-config.js?v=20261206-brand-palette"></script>
-  <link rel="stylesheet" href="./styles.css?v=20261211-remove-admin-memo-v1">
+  <link rel="stylesheet" href="./styles.css?v=20261212-market-search-ellipsis-v1">
   <link rel="stylesheet" href="./liquid-glass.css?v=20261206-brand-palette">
   <link rel="stylesheet" href="./mycards-binder.css?v=20261208-owned-card-camera-v1">
   <link rel="stylesheet" href="./card-3d-view.css?v=20261208-card-3d-immersive-v1">
@@ -2296,7 +2296,7 @@ html.kp-ptr-pulling body {
         <div class="market-search-row">
           <label class="market-search-field">
             <span aria-hidden="true">⌕</span>
-            <input id="market-search-input" type="search" placeholder="出品者またはフォトカードを検索" oninput="window.setMarketFilter('query',this.value)">
+            <input id="market-search-input" type="search" placeholder="出品者・フォトカードを検索" oninput="window.setMarketFilter('query',this.value)" aria-label="出品者・フォトカードを検索">
           </label>
           <button type="button" aria-label="並べ替え" onclick="cycleSort()">⇅</button>
           <button type="button" aria-label="詳細フィルター" onclick="openFilterModal()">☷</button>
@@ -4832,11 +4832,11 @@ html.kp-ptr-pulling body {
 
   <script src="./js/card-3d-view.js?v=20261208-card-3d-immersive-v1-modal-layer-fix-v1"></script>
   <script src="./js/mycards-binder.js?v=20261121"></script>
-  <script src="./js/kpop-groups.js?v=20261208-illit-category"></script>
+  <script src="./js/kpop-groups.js?v=20261211-illit-member-filter-v1"></script>
   <script src="./js/itunes-albums.js?v=20261207-remove-h2h-0524-0526"></script>
   <script src="./js/listing-persist.js?v=20261208-listing-back-3d-v1"></script>
   <script src="./js/ai-support.js?v=20261207-mypage-no-emoji"></script>
-  <script src="./js/daily-gacha.js?v=20261210-gacha-modal-front-v1"></script>
+  <script src="./js/daily-gacha.js?v=20261212-pack-result-persist-v1"></script>
   <script src="./js/auth-last-provider.js?v=20261211-x-oauth2-direct-v2"></script>
   <script type="module" src="./js/app-main.js?v=20261211-functions-line-v1"></script>
   <script type="module" src="./js/guest-login-screen.js?v=20261211-x-oauth2-direct-v2"></script>
@@ -5099,7 +5099,7 @@ getRedirectResult(auth)
       return postMode.endsWith("_sell") ? 20 : MAX_POST_PHOTOS;
     }
 
-    const ILLIT_MEMBERS = ["ユナ", "ミンジュ", "モカ", "ウォニ", "イロハ", "OT5"];
+    const ILLIT_MEMBERS = ["ユナ", "ミンジュ", "モカ", "ウォニ", "イロハ"];
 
 const ILLIT_CARD_ALBUMS = [
   { id: "srm", name: "SUPER REAL ME", year: "2024", cards: [] },
@@ -9419,8 +9419,11 @@ window.ILLIT_CARD_ALBUMS = ILLIT_CARD_ALBUMS;
           syncDailyGachaUserData(data);
           return data;
         },
-        claim: async (cards) => {
-          const { data } = await rewardCalls.claimDailyGacha({ cards });
+        claim: async (cards, selectedCardId = "") => {
+          const { data } = await rewardCalls.claimDailyGacha({
+            cards,
+            selectedCardId: String(selectedCardId || "").trim()
+          });
           syncDailyGachaUserData(data);
           return data;
         },
@@ -17672,7 +17675,7 @@ function getAiCardVectors() {
             id: c.id,
             albumId: c.albumId,
             name: c.name || "",
-            member: c.member || "OT5",
+            member: c.member || "",
             photo: c.photoUrl || c.photo || ""
           }))
         };
@@ -17707,7 +17710,7 @@ function getAiCardVectors() {
       } else if (adminCardsMember && adminCardsMember !== "ALL") {
         cards = cards.filter(c => normMember(c.member) === adminCardsMember);
       }
-      const memberOpts = ["", "ウォニ", "ミンジュ", "イロハ", "モカ", "ユナ", "OT5"].map(m =>
+      const memberOpts = ["", "ウォニ", "ミンジュ", "イロハ", "モカ", "ユナ"].map(m =>
         `<option value="${m}">${m || "（メンバーなし）"}</option>`
       ).join("");
       const activeChip = "filter-chip bg-teal-500 text-white shadow-md text-[11px] cursor-pointer select-none";
@@ -17716,7 +17719,7 @@ function getAiCardVectors() {
         `<button type="button" data-admin-album="${escapeHtml(a.id)}" class="${a.id === adminCardsAlbum ? activeChip : normalChip}">${escapeHtml(a.name)}</button>`
       ).join("");
       // メンバーフィルターチップ（常に全メンバーを表示）
-      const memberOrder = ["ALL", "ウォニ", "ミンジュ", "イロハ", "モカ", "ユナ", "OT5"];
+      const memberOrder = ["ALL", "ウォニ", "ミンジュ", "イロハ", "モカ", "ユナ"];
       const existingMembers = new Set(getAlbumCards(adminCardsAlbum).map(c => normMember(c.member)).filter(Boolean));
       const memberTabs = memberOrder.slice();
       existingMembers.forEach(m => { if (!memberTabs.includes(m)) memberTabs.push(m); });
@@ -17850,7 +17853,6 @@ function getAiCardVectors() {
                 <option value="イロハ">イロハ</option>
                 <option value="モカ">モカ</option>
                 <option value="ユナ">ユナ</option>
-                <option value="OT5">OT5</option>
               </select>
             </div>
             <div id="admin-zip-list" class="space-y-1.5 max-h-56 overflow-y-auto pr-1"></div>

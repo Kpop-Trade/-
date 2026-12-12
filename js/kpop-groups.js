@@ -131,6 +131,34 @@
     return MEMBER_ALIASES[normalizeGroup(group)]?.[member] || member;
   }
 
+  // バインダー／メンバー選択に出してはいけない「グループショット・カテゴリ名・全員」系
+  function isNonPersonMemberName(value) {
+    const raw = String(value || "").normalize("NFKC").trim();
+    if (!raw) return true;
+    const head = raw.split(/[ (（]/)[0].trim();
+    const compact = head.toLocaleLowerCase().replace(/[\s_\-・･./]/g, "");
+    if (!compact) return true;
+    if (/^ot\d+$/i.test(compact)) return true; // OT5 / OT4 など
+    if (compact.startsWith("トレーディング") || compact.startsWith("trading")) return true;
+    const blocked = new Set([
+      "ot5",
+      "all",
+      "全員",
+      "グループ",
+      "group",
+      "groups",
+      "指定なし",
+      "トレーディングカード",
+      "tradingcard",
+      "登録カード",
+      "未分類",
+      "その他",
+      "その他仮",
+      "その他特典"
+    ]);
+    return blocked.has(compact) || blocked.has(head.toLocaleLowerCase());
+  }
+
   function validGroup(value) {
     const group = String(value || "").trim();
     return group && group !== "すべて" && group.length <= 40;
@@ -424,14 +452,20 @@
   window.postMatchesKpopGroup = postMatchesGroup;
   window.kpopGroupsEqual = groupsEqual;
   window.getKpopCatalogGroup = getCatalogGroup;
+  window.isNonPersonKpopMember = isNonPersonMemberName;
   window.getKpopGroupMembers = (group) => {
     const normalizedGroup = normalizeGroup(group);
-    const members = [...(GROUP_MEMBERS[normalizedGroup] || [])];
+    // ILLIT は正規5人のみ（カタログ OT5 / 出品の「トレーディングカード」を名簿に混ぜない）
+    if (normalizedGroup === "ILLIT") {
+      return [...(GROUP_MEMBERS.ILLIT || [])];
+    }
+    const members = [...(GROUP_MEMBERS[normalizedGroup] || [])]
+      .filter((member) => !isNonPersonMemberName(member));
     const seen = new Set(members.map((member) => String(member).trim().toLocaleLowerCase()).filter(Boolean));
     const addMember = (rawMember) => {
       const name = normalizeMember(normalizedGroup, String(rawMember || "").replace(/\s*[（(].*$/, "").trim());
       const key = String(name || "").trim().toLocaleLowerCase();
-      if (!key || seen.has(key)) return;
+      if (!key || seen.has(key) || isNonPersonMemberName(name)) return;
       seen.add(key);
       members.push(name);
     };

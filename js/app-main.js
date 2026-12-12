@@ -622,7 +622,17 @@ void consumePendingXOauthCallback();
       return "";
     }
 
-    const ILLIT_MEMBERS = ["ユナ", "ミンジュ", "モカ", "ウォニ", "イロハ", "OT5"];
+    const ILLIT_MEMBERS = ["ユナ", "ミンジュ", "モカ", "ウォニ", "イロハ"];
+    function isNonPersonMyCardsMember(value) {
+      if (typeof window.isNonPersonKpopMember === "function") return window.isNonPersonKpopMember(value);
+      const head = String(value || "").normalize("NFKC").split(/[ (（]/)[0].trim();
+      const compact = head.toLocaleLowerCase().replace(/[\s_\-・･./]/g, "");
+      return !compact
+        || /^ot\d+$/i.test(compact)
+        || compact.startsWith("トレーディング")
+        || compact.startsWith("trading")
+        || ["全員", "グループ", "group", "指定なし", "登録カード", "未分類"].includes(compact);
+    }
 
 const ILLIT_CARD_ALBUMS = [
   { id: "srm", name: "SUPER REAL ME", year: "2024", cards: [] },
@@ -1316,7 +1326,7 @@ function postsEmptyHtml(msg, hint, extraClass = "") {
         if (m && !list.includes(m)) list.push(m);
       });
       if (g === "ILLIT") {
-        ["ウォニ", "ウォンヒ", "ミンジュ", "イロハ", "モカ", "ユナ", "OT5"].forEach((m) => {
+        ["ウォニ", "ウォンヒ", "ミンジュ", "イロハ", "モカ", "ユナ"].forEach((m) => {
           if (!list.includes(m)) list.push(m);
         });
       }
@@ -8340,8 +8350,11 @@ window.login = function() { if (typeof window.loginWithGoogle === "function") re
           const { data } = await rewardCalls.prepareDailyGacha();
           return data;
         },
-        claim: async (cards) => {
-          const { data } = await rewardCalls.claimDailyGacha({ cards });
+        claim: async (cards, selectedCardId = "") => {
+          const { data } = await rewardCalls.claimDailyGacha({
+            cards,
+            selectedCardId: String(selectedCardId || "").trim()
+          });
           syncDailyGachaUserData(data);
           return {
             ...data,
@@ -22222,7 +22235,7 @@ window.openAzukariApp = function() {
             id: c.id,
             albumId: c.albumId,
             name: c.name || "",
-            member: c.member || "OT5",
+            member: c.member || "",
             photo: c.photoUrl || c.photo || ""
           }))
         };
@@ -28219,18 +28232,23 @@ window.buildAndDownloadCardPackZip = async function() {
         : getCardsForGroup(group, false);
       const groupMembers = window.getKpopGroupMembers?.(group) || [];
       const members = new Map();
+      const closedRoster = String(window.normalizeKpopGroup?.(group) || group) === "ILLIT";
       groupMembers.forEach(rawMember => {
         const name = String(rawMember || "").trim();
         const key = window.normalizeKpopMember?.(group, name) || name;
-        if (key) members.set(String(key).toLocaleLowerCase(), { key, name: key });
+        if (!key || isNonPersonMyCardsMember(key)) return;
+        members.set(String(key).toLocaleLowerCase(), { key, name: key });
       });
-      cards.forEach(card => {
-        const rawMember = String(card.member || "").split(/[ (（]/)[0].trim();
-        const name = window.normalizeKpopMember?.(group, rawMember) || rawMember;
-        if (!name) return;
-        const key = String(name).toLocaleLowerCase();
-        if (!members.has(key)) members.set(key, { key: name, name });
-      });
+      // ILLIT は正規メンバー以外をカタログから追加しない（OT5 / トレーディングカード対策）
+      if (!closedRoster) {
+        cards.forEach(card => {
+          const rawMember = String(card.member || "").split(/[ (（]/)[0].trim();
+          const name = window.normalizeKpopMember?.(group, rawMember) || rawMember;
+          if (!name || isNonPersonMyCardsMember(name)) return;
+          const key = String(name).toLocaleLowerCase();
+          if (!members.has(key)) members.set(key, { key: name, name });
+        });
+      }
       return [...members.values()];
     }
     function getMyCardsDirectoryMemberKey(group, member) {
@@ -29002,12 +29020,23 @@ window.buildAndDownloadCardPackZip = async function() {
       const chips = document.getElementById("mycards-member-tabs");
       const sel = document.getElementById("mycards-member-select");
       const cards = getCardsForGroup(myCardsGroup, false);
-      const groupMembers = window.getKpopGroupMembers?.(myCardsGroup) || [];
+      const groupMembers = (window.getKpopGroupMembers?.(myCardsGroup) || [])
+        .filter((m) => !isNonPersonMyCardsMember(m));
       const order = groupMembers.length ? groupMembers : [];
-      const existing = new Set(cards.map(c => window.normalizeKpopMember?.(myCardsGroup, String(c.member || "").split(/[ (]/)[0]) || String(c.member || "").split(/[ (]/)[0]).filter(Boolean));
+      const closedRoster = String(window.normalizeKpopGroup?.(myCardsGroup) || myCardsGroup) === "ILLIT";
+      const existing = new Set(
+        closedRoster
+          ? []
+          : cards
+            .map(c => window.normalizeKpopMember?.(myCardsGroup, String(c.member || "").split(/[ (]/)[0]) || String(c.member || "").split(/[ (]/)[0])
+            .filter((m) => m && !isNonPersonMyCardsMember(m))
+      );
       const sorted = [...order];
       existing.forEach(m => { if (!sorted.includes(m)) sorted.push(m); });
       const tabsFinal = [{ key: "ALL", label: "全員" }, ...sorted.filter(m => groupMembers.includes(m) || existing.has(m)).map(m => ({ key: m, label: m }))];
+      if (myCardsMember && myCardsMember !== "ALL" && isNonPersonMyCardsMember(myCardsMember)) {
+        myCardsMember = "ALL";
+      }
       if (sel) {
         sel.innerHTML = tabsFinal.map(t =>
           `<option value="${escapeHtml(t.key)}" ${t.key === myCardsMember ? "selected" : ""}>${escapeHtml(t.label)}</option>`
