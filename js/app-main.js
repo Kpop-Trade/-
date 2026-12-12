@@ -332,6 +332,14 @@ window.__autoGoRefs = {
       if (code.includes("failed-precondition") && mode === "link") {
         return "このアカウントには既にXが連携されています";
       }
+      if (code.includes("Auth token was rejected")
+        || code.includes("Decoding Firebase ID token failed")
+        || code.includes("id-token-revoked")
+        || code.includes("invalid-argument") && code.includes("token")) {
+        return mode === "link"
+          ? "ログイン状態の更新に失敗しました。再ログインしてからX連携してください。"
+          : "前回のログイン情報が残っていたため失敗しました。もう一度Xログインしてください。";
+      }
       if (code.includes("popup-closed") || code.includes("cancelled")) {
         return "";
       }
@@ -339,6 +347,45 @@ window.__autoGoRefs = {
         ? "X連携に失敗しました。時間をおいて再度お試しください。"
         : "Xログインに失敗しました。時間をおいて再度お試しください。";
     }
+    async function clearAuthSessionForUnauthenticatedCallable() {
+      // httpsCallable は currentUser がいれば必ず ID トークンを付ける。
+      // 期限切れ・破損トークンが付くと関数本体の前に
+      // "Auth token was rejected" / "Decoding Firebase ID token failed" で落ちる。
+      await waitForAuthReadyBriefly(5000);
+      if (!auth.currentUser) return;
+      try {
+        await signOut(auth);
+      } catch (error) {
+        console.warn("Failed to sign out before unauthenticated callable:", error?.code || error);
+      }
+      await waitForAuthReadyBriefly(5000);
+      if (auth.currentUser) {
+        try { await signOut(auth); } catch (_) {}
+        await waitForAuthReadyBriefly(3000);
+      }
+    }
+
+    async function callExchangeXToken({ mode, code, codeVerifier }) {
+      const oauthMode = mode === "link" ? "link" : "login";
+      if (oauthMode === "link") {
+        await waitForAuthReadyBriefly(8000);
+        const user = auth.currentUser;
+        if (!user) {
+          throw new Error("X連携にはログインが必要です");
+        }
+        // 連携は有効な最新 ID トークン必須
+        await user.getIdToken(true);
+      } else {
+        // ログイン（新規作成含む）は未認証 Callable。不正トークンを絶対に乗せない。
+        await clearAuthSessionForUnauthenticatedCallable();
+      }
+      return rewardCalls.exchangeXToken({
+        mode: oauthMode,
+        code,
+        codeVerifier
+      });
+    }
+
     async function completeXOauthWithCode({ code, state, mode }) {
       const savedState = readXOauthStorage(X_OAUTH_STATE_KEY);
       const codeVerifier = readXOauthStorage(X_OAUTH_VERIFIER_KEY);
@@ -347,13 +394,14 @@ window.__autoGoRefs = {
       if (!code || !state || !savedState || state !== savedState || !codeVerifier) {
         throw new Error("X OAuth state mismatch");
       }
-      const result = await rewardCalls.exchangeXToken({
-        mode,
+      const oauthMode = mode === "link" ? "link" : "login";
+      const result = await callExchangeXToken({
+        mode: oauthMode,
         code,
         codeVerifier
       });
       const data = result?.data || {};
-      if (mode === "link") {
+      if (oauthMode === "link") {
         if (!auth.currentUser || (expectedLinkUid && auth.currentUser.uid !== expectedLinkUid)) {
           throw new Error("The signed-in account changed during X linking");
         }
@@ -448,7 +496,8 @@ window.__autoGoRefs = {
       try { payload = JSON.parse(raw); } catch (_) { payload = null; }
       if (!payload || payload.type !== "X_OAUTH_CALLBACK") return;
       const mode = readXOauthStorage(X_OAUTH_MODE_KEY) === "link" ? "link" : "login";
-      if (mode === "link") await waitForAuthReadyBriefly();
+      // ログイン／連携どちらも Auth 復元を待ってからトークン整理→exchangeXToken
+      await waitForAuthReadyBriefly(8000);
       await handleXOauthCallbackPayload(payload, mode);
     }
     /**
@@ -458,6 +507,15 @@ window.__autoGoRefs = {
     async function beginXOauth(mode) {
       ensureXOauthMessageListener();
       const oauthMode = mode === "link" ? "link" : "login";
+      if (oauthMode === "link") {
+        await waitForAuthReadyBriefly(8000);
+        const user = auth.currentUser;
+        if (!user) throw new Error("X連携にはログインが必要です");
+        await user.getIdToken(true);
+      } else {
+        // 戻り後の exchangeXToken に壊れた ID トークンが付かないよう、先にセッションをクリア
+        await clearAuthSessionForUnauthenticatedCallable();
+      }
       const { codeVerifier, codeChallenge } = await createXPkcePair();
       const state = createOAuthRandomState();
       writeXOauthStorage(X_OAUTH_STATE_KEY, state);
