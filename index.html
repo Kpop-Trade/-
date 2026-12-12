@@ -60,7 +60,7 @@
   <script src="https://cdnjs.cloudflare.com/ajax/libs/jszip/3.10.1/jszip.min.js?v=20261121"></script>
 
   <script src="./js/tailwind-config.js?v=20261206-brand-palette"></script>
-  <link rel="stylesheet" href="./styles.css?v=20261212-market-search-ellipsis-v1">
+  <link rel="stylesheet" href="./styles.css?v=20261212-market-empty-contrast-v1">
   <link rel="stylesheet" href="./liquid-glass.css?v=20261206-brand-palette">
   <link rel="stylesheet" href="./mycards-binder.css?v=20261211-binder-album-first-v1">
   <link rel="stylesheet" href="./card-3d-view.css?v=20261208-card-3d-immersive-v1">
@@ -1496,6 +1496,7 @@ html.kp-ptr-pulling body {
   async function runRefresh() {
     if (isRefreshing) return;
     isRefreshing = true;
+    window.__kpPtrRefreshing = true;
     const startedAt = Date.now();
     ptrTriggered = true;
     ptrCandidate = false;
@@ -1546,6 +1547,7 @@ html.kp-ptr-pulling body {
           } finally {
             ptrTriggered = false;
             isRefreshing = false;
+            window.__kpPtrRefreshing = false;
           }
         }
       }
@@ -3063,6 +3065,13 @@ html.kp-ptr-pulling body {
       }
       if (typeof window.renderHomeFeed === "function") window.renderHomeFeed();
       else window.renderPosts?.();
+      if (typeof window.updateMarketStatusCounts === "function") {
+        window.updateMarketStatusCounts(window.allPosts || window.__swrBootPosts || []);
+      }
+      const ptr = document.getElementById("kp-ptr-indicator");
+      if (ptr && !window.__kpPtrRefreshing) {
+        ptr.classList.remove("kp-ptr-visible", "kp-ptr-armed", "kp-ptr-refreshing");
+      }
     };
     const marketGroupFilters = document.getElementById("market-group-filters");
     marketGroupFilters?.addEventListener("click", (event) => {
@@ -3087,16 +3096,20 @@ html.kp-ptr-pulling body {
     window.updateMarketStatusCounts = function (posts) {
       window.renderMarketGroupFilters(posts);
       const visibleBase = (posts || []).filter((post) => window.marketPostMatchesFilters(post, false));
-      const counts = {
-        active: visibleBase.filter((post) => !["sold", "traded", "closed", "hidden"].includes(String(post.status || "").toLowerCase())
-          && post.isSold !== true && post.sold !== true
-          && !["reserved", "hold"].includes(String(post.status || "").toLowerCase())
-          && post.reserved !== true && post.reservationStatus !== "reserved").length,
-        reserved: visibleBase.filter((post) => ["reserved", "hold"].includes(String(post.status || "").toLowerCase())
-          || post.reserved === true || post.reservationStatus === "reserved").length,
-        sold: visibleBase.filter((post) => ["sold", "traded", "closed"].includes(String(post.status || "").toLowerCase())
-          || post.isSold === true || post.sold === true).length
+      const bucket = (post) => {
+        const status = String(post?.status || "").toLowerCase();
+        const sold = ["sold", "traded", "closed"].includes(status) || post?.isSold === true || post?.sold === true;
+        if (sold) return "sold";
+        const reserved = ["reserved", "hold"].includes(status) || post?.reserved === true || post?.reservationStatus === "reserved";
+        if (reserved) return "reserved";
+        if (status === "hidden") return "";
+        return "active";
       };
+      const counts = { active: 0, reserved: 0, sold: 0 };
+      visibleBase.forEach((post) => {
+        const key = bucket(post);
+        if (key) counts[key] += 1;
+      });
       document.querySelectorAll("[data-market-count]").forEach((node) => {
         node.textContent = String(counts[node.dataset.marketCount] || 0);
       });
@@ -4842,7 +4855,7 @@ html.kp-ptr-pulling body {
   <script src="./js/ai-support.js?v=20261207-mypage-no-emoji"></script>
   <script src="./js/daily-gacha.js?v=20261212-pack-result-persist-v1"></script>
   <script src="./js/auth-last-provider.js?v=20261211-x-oauth2-direct-v2"></script>
-  <script type="module" src="./js/app-main.js?v=20261212-x-verify-oauth-v1"></script>
+  <script type="module" src="./js/app-main.js?v=20261212-market-and-x-verify-v1"></script>
   <script type="module" src="./js/guest-login-screen.js?v=20261211-x-oauth2-direct-v2"></script>
 
   <div id="xlogin-help-modal" class="hidden fixed inset-0 z-[10040] modal-backdrop items-end sm:items-center justify-center p-3" style="padding-top: max(12px, env(safe-area-inset-top)); padding-bottom: max(12px, env(safe-area-inset-bottom));" onclick="if(event.target===this) closeGoogleLoginHelp()">
@@ -10986,7 +10999,7 @@ window.ILLIT_CARD_ALBUMS = ILLIT_CARD_ALBUMS;
               ? ""
               : hasSpecificGroup && groupListingCount === 0
                 ? window.groupSpecificEmptyHtml?.(selectedKpopGroup) || '<div class="posts-status home-posts-empty col-span-full"><p class="text-xs font-bold text-gray-700">条件に合う募集はありません。</p><p class="mt-1.5 text-[12px] leading-relaxed text-gray-500">フィルターをリセットするか、キーワードを変えてみてください。</p></div>'
-              : '<div class="posts-status home-posts-empty col-span-full"><p class="text-xs font-bold text-gray-700">条件に合う募集はありません。</p><p class="mt-1.5 text-[12px] leading-relaxed text-gray-500">フィルターをリセットするか、キーワードを変えてみてください。</p></div><button type="button" onclick="window.resetHomeFiltersAndReload && window.resetHomeFiltersAndReload()" class="col-span-full mx-auto mb-4 rounded-full bg-indigo-50 px-4 py-2 text-xs font-bold text-indigo-700">フィルターをリセット</button>';
+              : '<div class="posts-status kp-empty home-posts-empty col-span-full"><p class="text-xs font-bold text-gray-700">条件に合う募集はありません。</p><p class="mt-1.5 text-[12px] leading-relaxed text-gray-500">フィルターをリセットするか、キーワードを変えてみてください。</p><button type="button" onclick="window.resetHomeFiltersAndReload && window.resetHomeFiltersAndReload()" class="mt-3 rounded-full bg-indigo-50 px-4 py-2 text-xs font-bold text-indigo-700">フィルターをリセット</button></div>';
         const errorNotice = postsLoadError
           ? `<div class="posts-status col-span-full p-4 m-2 bg-red-100 text-red-700 text-sm rounded-xl border border-red-300 text-center font-bold">⚠️ 通信エラーが発生しました<br><span class="text-xs font-normal">${escapeHtml(postsLoadError.message || "再読み込みしてください")}</span><br><button type="button" onclick="window._retriedInitialPosts=false; window.loadPosts && window.loadPosts(true)" class="mt-2 text-xs underline text-red-600">再読み込み</button></div>`
           : "";
