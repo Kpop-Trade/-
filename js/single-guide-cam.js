@@ -69,7 +69,7 @@ function forceShowSingleGuideModal() {
       stage.style.setProperty("max-width", "none", "important");
       stage.style.setProperty("max-height", "none", "important");
       stage.style.setProperty("overflow", "visible", "important");
-      stage.style.setProperty("z-index", "3", "important");
+      stage.style.setProperty("z-index", "2", "important");
       stage.style.setProperty("background", "transparent", "important");
       stage.style.setProperty("visibility", visible ? "visible" : "hidden", "important");
     }
@@ -98,7 +98,7 @@ function forceShowSingleGuideModal() {
       frame.style.border = "2px solid rgba(255,255,255,0.92)";
       frame.style.borderRadius = "16px";
       frame.style.background = "transparent";
-      frame.style.boxShadow = "none";
+      frame.style.boxShadow = "0 0 0 9999px rgba(0,0,0,0.25)";
       frame.style.opacity = "1";
       frame.style.visibility = "visible";
       const label = frame.querySelector("span");
@@ -214,8 +214,7 @@ function forceShowSingleGuideModal() {
   function syncFallbackLabel() {
     const fallback = document.getElementById("single-guide-fallback");
     if (!fallback) return;
-    if (singleModeOptions.fallbackLabel) fallback.textContent = singleModeOptions.fallbackLabel;
-    else fallback.textContent = "📁 アルバムから選ぶ";
+    fallback.setAttribute("aria-label", "アルバムから選ぶ");
   }
 
   function showError(message) {

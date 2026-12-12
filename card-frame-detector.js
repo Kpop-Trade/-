@@ -85,7 +85,7 @@
     frame.style.position = "fixed";
     frame.style.left = "50%";
     frame.style.top = "46%";
-    frame.style.zIndex = "3";
+    frame.style.zIndex = "2";
     frame.style.transform = "translate(-50%, -50%)";
     frame.style.width = "68%";
     frame.style.maxWidth = "280px";
@@ -98,7 +98,7 @@
     frame.style.clipPath = "none";
     frame.style.maskImage = "none";
     frame.style.webkitMaskImage = "none";
-    frame.style.boxShadow = "none";
+    frame.style.boxShadow = "0 0 0 9999px rgba(0, 0, 0, 0.25)";
     frame.style.backgroundColor = "transparent";
     frame.style.display = "block";
     frame.style.visibility = "visible";
@@ -2107,7 +2107,7 @@
     if (frame) {
       frame.style.border = "3px solid #fff";
       frame.style.borderRadius = "14px";
-      frame.style.boxShadow = "none";
+      frame.style.boxShadow = "0 0 0 9999px rgba(0, 0, 0, 0.25)";
       frame.style.backgroundColor = "rgba(255, 255, 255, 0.04)";
       frame.style.display = "block";
       frame.style.visibility = "visible";
