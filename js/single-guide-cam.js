@@ -55,28 +55,48 @@ function forceShowSingleGuideModal() {
     element.style.setProperty("margin", "0", "important");
   }
 
-  function clearVideoLayoutOverrides(video) {
-    [
-      "position", "inset", "top", "right", "bottom", "left",
-      "width", "height", "min-width", "min-height", "max-width", "max-height",
-      "transform", "object-fit", "object-position", "filter", "-webkit-filter",
-      "clip-path", "-webkit-clip-path", "margin", "aspect-ratio", "box-shadow", "overflow"
-    ].forEach((property) => video.style.removeProperty(property));
-    video.removeAttribute("width");
-    video.removeAttribute("height");
-  }
-
   function pinFullscreenCameraLayer(visible = true) {
     const modal = document.getElementById("single-guide-modal");
     const video = document.getElementById("single-guide-vid");
     const stage = document.getElementById("single-guide-stage");
     if (!video) return;
-    if (modal && video.parentElement !== modal) {
-      modal.insertBefore(video, stage && stage.parentElement === modal ? stage : modal.firstChild);
+    if (modal) {
+      if (video.parentElement !== modal) modal.insertBefore(video, modal.firstChild);
+      modal.style.setProperty("position", "fixed", "important");
+      modal.style.setProperty("inset", "0", "important");
+      modal.style.setProperty("width", "100vw", "important");
+      modal.style.setProperty("height", "100dvh", "important");
+      modal.style.setProperty("overflow", "visible", "important");
+      modal.style.setProperty("transform", "none", "important");
+      modal.style.setProperty("filter", "none", "important");
+      modal.style.setProperty("clip-path", "none", "important");
+      modal.style.setProperty("contain", "none", "important");
     }
-    clearVideoLayoutOverrides(video);
+    if (stage && stage.contains(video)) modal?.insertBefore(video, modal.firstChild);
+    video.style.setProperty("position", "fixed", "important");
+    video.style.setProperty("inset", "0", "important");
+    video.style.setProperty("top", "0", "important");
+    video.style.setProperty("right", "0", "important");
+    video.style.setProperty("bottom", "0", "important");
+    video.style.setProperty("left", "0", "important");
+    video.style.setProperty("width", "100vw", "important");
+    video.style.setProperty("height", "100dvh", "important");
+    video.style.setProperty("min-width", "100vw", "important");
+    video.style.setProperty("min-height", "100dvh", "important");
+    video.style.setProperty("max-width", "none", "important");
+    video.style.setProperty("max-height", "none", "important");
+    video.style.setProperty("margin", "0", "important");
+    video.style.setProperty("transform", "none", "important");
+    video.style.setProperty("object-fit", "cover", "important");
+    video.style.setProperty("object-position", "center center", "important");
+    video.style.setProperty("aspect-ratio", "auto", "important");
+    video.style.setProperty("clip-path", "none", "important");
+    video.style.setProperty("filter", "none", "important");
+    video.style.setProperty("z-index", "1", "important");
     video.style.setProperty("display", visible ? "block" : "none", "important");
     video.style.setProperty("visibility", visible ? "visible" : "hidden", "important");
+    video.removeAttribute("width");
+    video.removeAttribute("height");
     video.classList.remove("hidden");
   }
 

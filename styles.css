@@ -3769,32 +3769,35 @@ body.home-tab > footer {
 }
 
 #single-guide-modal #single-guide-stage {
-  position: absolute !important;
+  position: fixed !important;
   inset: 0 !important;
-  width: 100% !important;
-  height: 100% !important;
+  width: 100vw !important;
+  height: 100dvh !important;
   overflow: visible !important;
   background: transparent !important;
+  transform: none !important;
+  clip-path: none !important;
   z-index: 2 !important;
   pointer-events: none;
 }
 
 #single-guide-modal #single-guide-vid {
-  position: absolute !important;
+  position: fixed !important;
   inset: 0 !important;
   top: 0 !important;
   right: 0 !important;
   bottom: 0 !important;
   left: 0 !important;
   display: block !important;
-  width: 100% !important;
-  height: 100% !important;
-  min-width: 0 !important;
-  min-height: 0 !important;
+  width: 100vw !important;
+  height: 100dvh !important;
+  min-width: 100vw !important;
+  min-height: 100dvh !important;
   max-width: none !important;
   max-height: none !important;
   margin: 0 !important;
   transform: none !important;
+  aspect-ratio: auto !important;
   object-fit: cover !important;
   object-position: center center !important;
   z-index: 1 !important;
@@ -6228,25 +6231,29 @@ body.home-tab #market-drafts-fab {
   height: 100dvh !important;
   z-index: 9999 !important;
   background: #000;
-  overflow: hidden !important;
+  overflow: visible !important;
   transform: none !important;
+  filter: none !important;
+  clip-path: none !important;
+  contain: none !important;
 }
 #single-guide-modal.hidden { display: none !important; }
 #single-guide-vid {
-  position: absolute !important;
+  position: fixed !important;
   inset: 0 !important;
   top: 0 !important;
   right: 0 !important;
   bottom: 0 !important;
   left: 0 !important;
-  width: 100% !important;
-  height: 100% !important;
-  min-width: 0 !important;
-  min-height: 0 !important;
+  width: 100vw !important;
+  height: 100dvh !important;
+  min-width: 100vw !important;
+  min-height: 100dvh !important;
   max-width: none !important;
   max-height: none !important;
   margin: 0 !important;
   transform: none !important;
+  aspect-ratio: auto !important;
   object-fit: cover !important;
   object-position: center center !important;
   z-index: 1 !important;
@@ -6274,12 +6281,14 @@ body.home-tab #market-drafts-fab {
 }
 #single-guide-stage.sg-stage,
 #single-guide-stage {
-  position: absolute !important;
+  position: fixed !important;
   inset: 0 !important;
-  width: 100% !important;
-  height: 100% !important;
+  width: 100vw !important;
+  height: 100dvh !important;
   overflow: visible !important;
   background: transparent !important;
+  transform: none !important;
+  clip-path: none !important;
   border-radius: 0 !important;
   z-index: 2 !important;
   pointer-events: none;

@@ -2064,7 +2064,7 @@
       modal.style.transform = "none";
       modal.style.filter = "none";
       modal.style.clipPath = "none";
-      modal.style.setProperty("overflow", "hidden", "important");
+      modal.style.setProperty("overflow", "visible", "important");
       modal.style.maskImage = "none";
       modal.style.webkitMaskImage = "none";
     }
