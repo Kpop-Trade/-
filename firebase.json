@@ -26,6 +26,16 @@
         "firebase-debug.log",
         "firebase-debug.*.log"
       ]
+    },
+    {
+      "source": "functions-line",
+      "codebase": "line",
+      "ignore": [
+        "node_modules",
+        ".git",
+        "firebase-debug.log",
+        "firebase-debug.*.log"
+      ]
     }
   ],
   "hosting": {
@@ -35,7 +45,8 @@
       "**/.*",
       "**/node_modules/**",
       "functions/**",
-      "functions-x/**"
+      "functions-x/**",
+      "functions-line/**"
     ],
     "cleanUrls": true,
     "trailingSlash": false,
