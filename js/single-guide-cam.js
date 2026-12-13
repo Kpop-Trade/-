@@ -24,7 +24,7 @@ function forceShowSingleGuideModal() {
   let capturePromise = null;
   let closeAfterCapture = false;
   let isCapturedPreview = false;
-  let pendingPhoto = null;
+  let pendingCapture = null;
   let previewUrl = null;
 
   function setVisible(element, visible, display = "block") {
@@ -251,7 +251,7 @@ function forceShowSingleGuideModal() {
       URL.revokeObjectURL(previewUrl);
       previewUrl = null;
     }
-    pendingPhoto = null;
+    pendingCapture = null;
     const preview = document.getElementById("single-guide-preview");
     if (preview) {
       preview.src = "";
@@ -313,7 +313,7 @@ function forceShowSingleGuideModal() {
       snapButton.style.setProperty("display", visible ? "block" : "none", "important");
     }
     if (previewActions) {
-      previewActions.style.setProperty("z-index", "9998", "important");
+      previewActions.style.setProperty("z-index", "50", "important");
       previewActions.style.setProperty("pointer-events", "auto", "important");
       previewActions.querySelectorAll("button").forEach((button) => {
         button.style.setProperty("pointer-events", "auto", "important");
@@ -323,13 +323,16 @@ function forceShowSingleGuideModal() {
     const preview = document.getElementById("single-guide-preview");
     if (!visible && isCapturedPreview && preview?.src) {
       setVisible(preview, true);
-      preview.style.setProperty("z-index", "9994", "important");
+      preview.style.setProperty("z-index", "20", "important");
     }
     const modal = document.getElementById("single-guide-modal");
-    if (modal) modal.style.setProperty("background", visible ? "transparent" : "#000", "important");
+    if (modal) {
+      modal.classList.toggle("is-captured-preview", !visible && isCapturedPreview);
+      modal.style.setProperty("background", visible ? "transparent" : "#000", "important");
+    }
   }
 
-  async function startSingleStream() {
+  async function startSingleStream({ showStartError = false } = {}) {
     const video = document.getElementById("single-guide-vid");
     if (!video) return;
     const requestId = ++streamRequestId;
@@ -368,9 +371,11 @@ function forceShowSingleGuideModal() {
         });
       }
     } catch (error) {
-      if (requestId === streamRequestId && !isCapturedPreview) {
+      if (requestId === streamRequestId && showStartError && !isCapturedPreview) {
         console.error("ガイド枠カメラを起動できませんでした:", error);
         showError("カメラを起動できませんでした。カメラの使用を許可してから、もう一度お試しください。");
+      } else {
+        console.error("ガイド枠カメラの再起動に失敗しました:", error);
       }
       return;
     }
@@ -439,6 +444,7 @@ function forceShowSingleGuideModal() {
     captureInProgress = false;
     closeAfterCapture = false;
     isCapturedPreview = false;
+    document.getElementById("single-guide-modal")?.classList.remove("is-captured-preview");
     window.__singleGuideCapturedPreview = false;
     singleMode = mode || "post";
     singleModeOptions = options && typeof options === "object" ? options : {};
@@ -474,7 +480,7 @@ function forceShowSingleGuideModal() {
     window.__syncGuideCamShell?.();
     setLiveView(true);
     /* scheduleBackSideLayoutSync disabled */
-    await startSingleStream();
+    await startSingleStream({ showStartError: true });
     window.__cardFrameDetector?.startLoop?.();
   };
 
@@ -534,6 +540,18 @@ function forceShowSingleGuideModal() {
     const mode = window.__singleGuideMode || singleMode || "post";
     const side = window.__singleGuideSide || "front";
     const onComplete = singleModeOptions?.onComplete;
+    if (singleModeOptions?.imageSearch === true
+      || mode === "image-search"
+      || mode === "listing-image-search") {
+      if (typeof window.runListingImageSearch !== "function") {
+        showError("画像検索を起動できません。画面を再読み込みしてください。");
+        return;
+      }
+      singleModeOptions = {};
+      forceCloseModal();
+      await window.runListingImageSearch(file);
+      return;
+    }
     if (typeof onComplete === "function") {
       try {
         await onComplete(file, { mode, side });
@@ -699,19 +717,42 @@ function forceShowSingleGuideModal() {
     try {
       const blob = await jpegPromise;
       if (requestId !== captureRequestId) return;
-      isCapturedPreview = true;
-      window.__singleGuideCapturedPreview = true;
-      stopSingleStream();
       const file = new File([blob], "single_guide_card.jpg", { type: "image/jpeg" });
       clearPreview();
-      pendingPhoto = file;
+      pendingCapture = file;
       previewUrl = URL.createObjectURL(blob);
       const preview = document.getElementById("single-guide-preview");
       if (!preview) throw new Error("写真プレビューを表示できませんでした。");
       preview.src = previewUrl;
+      isCapturedPreview = true;
+      window.__singleGuideCapturedPreview = true;
+      stopSingleStream();
       setVisible(preview, true);
-
       setLiveView(false);
+      const videoOverlay = document.getElementById("card-auto-detect-overlay");
+      if (videoOverlay) {
+        videoOverlay.style.setProperty("display", "none", "important");
+        videoOverlay.style.setProperty("visibility", "hidden", "important");
+      }
+      const video = document.getElementById("single-guide-vid");
+      if (video) {
+        video.style.setProperty("display", "none", "important");
+        video.style.setProperty("pointer-events", "none", "important");
+      }
+      preview.style.setProperty("display", "block", "important");
+      preview.style.setProperty("visibility", "visible", "important");
+      preview.style.setProperty("z-index", "20", "important");
+      const snap = document.getElementById("single-guide-snap");
+      if (snap) {
+        snap.style.setProperty("display", "none", "important");
+        snap.style.setProperty("pointer-events", "none", "important");
+      }
+      const actions = document.getElementById("single-guide-preview-actions");
+      if (actions) {
+        actions.style.setProperty("display", "grid", "important");
+        actions.style.setProperty("z-index", "50", "important");
+        actions.style.setProperty("pointer-events", "auto", "important");
+      }
     } catch (error) {
       if (requestId === captureRequestId) {
         console.error("ガイド枠写真の撮影に失敗しました:", error);
@@ -735,7 +776,7 @@ function forceShowSingleGuideModal() {
   };
 
   window.useSingleGuidePhoto = async function () {
-    if (pendingPhoto) await dispatchGuideShotFile(pendingPhoto);
+    if (pendingCapture) await dispatchGuideShotFile(pendingCapture);
   };
 
   window.retakeSingleGuidePhoto = async function () {
@@ -747,6 +788,7 @@ function forceShowSingleGuideModal() {
     closeAfterCapture = false;
     isCapturedPreview = false;
     window.__singleGuideCapturedPreview = false;
+    document.getElementById("single-guide-modal")?.classList.remove("is-captured-preview");
     const snapButton = document.getElementById("single-guide-snap");
     if (snapButton) snapButton.disabled = false;
     clearPreview();
@@ -780,6 +822,26 @@ function forceShowSingleGuideModal() {
 
   window.__pinSingleGuideCameraLayer = pinFullscreenCameraLayer;
   window.__scheduleSingleGuideCameraLayerSync = scheduleFullscreenCameraLayerSync;
+
+  const modal = document.getElementById("single-guide-modal");
+  modal?.addEventListener("click", (event) => {
+    const target = event.target;
+    if (!(target instanceof Element)) return;
+    const action = target.closest("[data-single-guide-action]");
+    if (!action || !modal.contains(action)) return;
+    event.preventDefault();
+    if (action.dataset.singleGuideAction === "use") {
+      Promise.resolve(window.useSingleGuidePhoto?.()).catch((error) => {
+        console.error("撮影した写真を使用できませんでした:", error);
+        window.showToast?.("撮影した写真を使用できませんでした。", "error");
+      });
+    } else if (action.dataset.singleGuideAction === "retake") {
+      Promise.resolve(window.retakeSingleGuidePhoto?.()).catch((error) => {
+        console.error("カメラを再開できませんでした:", error);
+        window.showToast?.("カメラを再開できませんでした。", "error");
+      });
+    }
+  });
 })();
 
 window.forceCloseSingleGuideModal = function () {

@@ -6480,8 +6480,24 @@ body.home-tab #market-drafts-fab {
   object-fit: contain !important;
   border-radius: 16px !important;
   transform: translate(-50%, -50%) !important;
-  z-index: 9994 !important;
+  z-index: 20 !important;
   background: #000;
+}
+#single-guide-modal.is-captured-preview #single-guide-vid,
+#single-guide-modal.is-captured-preview #card-auto-detect-overlay,
+#single-guide-modal.is-captured-preview #single-guide-snap {
+  display: none !important;
+  pointer-events: none !important;
+}
+#single-guide-modal.is-captured-preview #single-guide-preview {
+  display: block !important;
+  visibility: visible !important;
+  z-index: 20 !important;
+}
+#single-guide-modal.is-captured-preview #single-guide-preview-actions {
+  display: grid !important;
+  z-index: 50 !important;
+  pointer-events: auto !important;
 }
 #single-guide-error {
   position: fixed;
@@ -6500,7 +6516,7 @@ body.home-tab #market-drafts-fab {
   left: 16px;
   right: 16px;
   bottom: calc(92px + env(safe-area-inset-bottom, 0px));
-  z-index: 9997;
+  z-index: 50;
   display: grid;
   grid-template-columns: 1fr 1fr;
   gap: 12px;

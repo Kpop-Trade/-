@@ -4904,7 +4904,7 @@ html.kp-ptr-pulling body {
   <script src="./js/ai-support.js?v=20261207-mypage-no-emoji"></script>
   <script src="./js/daily-gacha.js?v=20261213-firestore-read-cut-merge-v1"></script>
   <script src="./js/auth-last-provider.js?v=20261213-firestore-read-cut-merge-v1"></script>
-  <script type="module" src="./js/app-main.js?v=20261213-firestore-read-cut-merge-v1"></script>
+  <script type="module" src="./js/app-main.js?v=20261213-image-search-preprocess-v1"></script>
   <script type="module" src="./js/guest-login-screen.js?v=20261213-firestore-read-cut-merge-v1"></script>
 
   <div id="xlogin-help-modal" class="hidden fixed inset-0 z-[10040] modal-backdrop items-end sm:items-center justify-center p-3" style="padding-top: max(12px, env(safe-area-inset-top)); padding-bottom: max(12px, env(safe-area-inset-bottom));" onclick="if(event.target===this) closeGoogleLoginHelp()">
@@ -16762,7 +16762,7 @@ if(field==="received"){window.__localReceivedTrades=window.__localReceivedTrades
     // 🔍 トレカ画像認識（v3: pHash + パッチ相関 + 顔領域・厳格ゲート）
     // ==========================================
     const _cardFeatureCache = {};
-    const CARD_FEAT_VERSION = 5;
+    const CARD_FEAT_VERSION = 6;
 
     function _cosineVec(a, b) {
       if (!a || !b || a.length !== b.length) return 0;
@@ -17325,78 +17325,69 @@ function getAiCardVectors() {
     function isolateCardSource(img) {
       const w0 = img.naturalWidth || img.width;
       const h0 = img.naturalHeight || img.height;
-      if (!w0 || !h0) return img;
-      const scale = Math.min(1, 320 / w0);
-      const w = Math.max(48, Math.round(w0 * scale));
-      const h = Math.max(48, Math.round(h0 * scale));
+      if (w0 < 2 || h0 < 2) return img;
+      const cropX = Math.floor(w0 * 0.03);
+      const cropY = Math.floor(h0 * 0.03);
+      const cropWidth = Math.max(1, w0 - cropX * 2);
+      const cropHeight = Math.max(1, h0 - cropY * 2);
+      const scale = Math.min(1, 768 / Math.max(cropWidth, cropHeight));
+      const w = Math.max(1, Math.round(cropWidth * scale));
+      const h = Math.max(1, Math.round(cropHeight * scale));
       const c = document.createElement("canvas");
       c.width = w;
       c.height = h;
       const ctx = c.getContext("2d", { willReadFrequently: true });
-      ctx.drawImage(img, 0, 0, w, h);
-      const data = ctx.getImageData(0, 0, w, h).data;
-      const samples = [];
-      const take = (x, y) => {
-        const i = (y * w + x) * 4;
-        samples.push([data[i], data[i + 1], data[i + 2]]);
+      if (!ctx) return img;
+      ctx.drawImage(img, cropX, cropY, cropWidth, cropHeight, 0, 0, w, h);
+      const imageData = ctx.getImageData(0, 0, w, h);
+      const data = imageData.data;
+      const pixelCount = w * h;
+      const histograms = [new Uint32Array(256), new Uint32Array(256), new Uint32Array(256)];
+      for (let i = 0; i < data.length; i += 4) {
+        histograms[0][data[i]]++;
+        histograms[1][data[i + 1]]++;
+        histograms[2][data[i + 2]]++;
+      }
+      const percentile = (histogram, fraction) => {
+        const target = Math.floor((pixelCount - 1) * fraction);
+        let total = 0;
+        for (let value = 0; value < histogram.length; value++) {
+          total += histogram[value];
+          if (total > target) return value;
+        }
+        return 255;
       };
-      for (let x = 0; x < w; x += 3) { take(x, 1); take(x, h - 2); }
-      for (let y = 0; y < h; y += 3) { take(1, y); take(w - 2, y); }
-      samples.sort((a, b) => (a[0] + a[1] + a[2]) - (b[0] + b[1] + b[2]));
-      const mid = samples[Math.floor(samples.length / 2)] || [200, 200, 200];
-      let minX = w, minY = h, maxX = 0, maxY = 0, count = 0;
-      for (let y = 2; y < h - 2; y += 2) {
-        for (let x = 2; x < w - 2; x += 2) {
-          const i = (y * w + x) * 4;
-          const dr = data[i] - mid[0];
-          const dg = data[i + 1] - mid[1];
-          const db = data[i + 2] - mid[2];
-          if (dr * dr + dg * dg + db * db > 38 * 38) {
-            if (x < minX) minX = x;
-            if (y < minY) minY = y;
-            if (x > maxX) maxX = x;
-            if (y > maxY) maxY = y;
-            count++;
-          }
+      const levels = histograms.map((histogram) => [
+        percentile(histogram, 0.02),
+        percentile(histogram, 0.98)
+      ]);
+      for (let i = 0; i < data.length; i += 4) {
+        for (let channel = 0; channel < 3; channel++) {
+          const [low, high] = levels[channel];
+          if (high <= low) continue;
+          data[i + channel] = Math.max(0, Math.min(255,
+            Math.round((data[i + channel] - low) * 255 / (high - low))
+          ));
         }
       }
-      const bw = maxX - minX;
-      const bh = maxY - minY;
-      const area = (bw * bh) / (w * h);
-      if (count < 60 || bw < 24 || bh < 24 || area < 0.2 || area > 0.9) return img;
-      const inv = w0 / w;
-      const padX = bw * 0.04;
-      const padY = bh * 0.04;
-      const sx = Math.max(0, (minX - padX) * inv);
-      const sy = Math.max(0, (minY - padY) * inv);
-      const sw = Math.min(w0 - sx, (bw + padX * 2) * inv);
-      const sh = Math.min(h0 - sy, (bh + padY * 2) * inv);
-      const out = document.createElement("canvas");
-      out.width = Math.max(1, Math.round(sw));
-      out.height = Math.max(1, Math.round(sh));
-      out.getContext("2d").drawImage(img, sx, sy, sw, sh, 0, 0, out.width, out.height);
-      return out;
+      ctx.putImageData(imageData, 0, 0);
+      return c;
     }
-    function paintSquareView(img, mode) {
-      const side = 518;
-      const c = document.createElement("canvas");
-      c.width = side;
-      c.height = side;
-      const ctx = c.getContext("2d");
+    function paintCenterCropView(img) {
       const w = img.naturalWidth || img.width;
       const h = img.naturalHeight || img.height;
-      ctx.fillStyle = "#f3f3f3";
-      ctx.fillRect(0, 0, side, side);
-      if (!w || !h) return c.toDataURL("image/jpeg", 0.92);
-      if (mode === "crop") {
-        const s = Math.min(w, h);
-        ctx.drawImage(img, (w - s) / 2, (h - s) / 2, s, s, 0, 0, side, side);
-      } else {
-        const scale = Math.min(side / w, side / h);
-        const dw = Math.round(w * scale);
-        const dh = Math.round(h * scale);
-        ctx.drawImage(img, (side - dw) / 2, (side - dh) / 2, dw, dh);
-      }
+      if (!w || !h) return "";
+      const cropWidth = w * 0.8;
+      const cropHeight = h * 0.8;
+      const scale = Math.min(1, 768 / Math.max(cropWidth, cropHeight));
+      const c = document.createElement("canvas");
+      c.width = Math.max(1, Math.round(cropWidth * scale));
+      c.height = Math.max(1, Math.round(cropHeight * scale));
+      const ctx = c.getContext("2d");
+      if (!ctx) return "";
+      ctx.filter = "blur(0.35px)";
+      ctx.drawImage(img, (w - cropWidth) / 2, (h - cropHeight) / 2,
+        cropWidth, cropHeight, 0, 0, c.width, c.height);
       return c.toDataURL("image/jpeg", 0.92);
     }
     function cardQueryViews(dataUrl) {
@@ -17415,7 +17406,7 @@ function getAiCardVectors() {
             const context = tight.getContext("2d");
             if (!context) throw new Error("画像処理用Canvasを初期化できません");
             context.drawImage(src, 0, 0, tight.width, tight.height);
-            resolve([tight.toDataURL("image/jpeg", 0.92), paintSquareView(src, "crop")]);
+            resolve([tight.toDataURL("image/jpeg", 0.92), paintCenterCropView(src)]);
           } catch (error) {
             console.warn("AI image preprocessing fallback:", error);
             resolve([dataUrl]);
@@ -18720,21 +18711,21 @@ function getAiCardVectors() {
     </div>
   </div>
   <div id="single-guide-preview-actions" class="hidden">
-    <button type="button" onclick="useSingleGuidePhoto()">この写真を使う</button>
-    <button type="button" onclick="retakeSingleGuidePhoto()">撮り直す</button>
+    <button type="button" data-single-guide-action="use">この写真を使う</button>
+    <button type="button" data-single-guide-action="retake">撮り直す</button>
   </div>
   <section id="single-guide-recent" aria-label="最近のスキャン">
     <button type="button" id="single-guide-recent-handle">最近のスキャン</button>
     <div id="single-guide-recent-list"></div>
   </section>
 </div>
-<script src="./js/single-guide-cam.js?v=20261213-guide-cam-preview-fallback-v2"></script>
+<script src="./js/single-guide-cam.js?v=20261213-guide-cam-preview-fallback-v3"></script>
 
 <script src="./js/guide-cam-mode-sync.js?v=20261206-listing-perf"></script>
 
 
 <script id="ai-scan-anim-script" src="./js/ai-scan-anim.js?v=20261207-smooth-ai-scan"></script>
-  <script src="./card-frame-detector.js?v=20261213-multichannel-edge-hull-v2"></script>
+  <script src="./card-frame-detector.js?v=20261213-multichannel-edge-hull-v3"></script>
 <script src="./js/guide-cam-shell.js?v=20261212-guide-cam-nomask-v1"></script>
 <script src="./js/smart-card-scanner.js?v=20261212-smart-scanner-v6"></script>
 

@@ -34,7 +34,7 @@
   const MAX_MISSED_DETECTION_FRAMES = 10;
   const MAX_CORNER_JUMP = 0.18;
   const CORNER_LERP = 0.35;
-  const OVERLAY_GRACE_MS = 150;
+  const OVERLAY_GRACE_MS = 600;
   const MOVE_EPS = 0.025;
   const STABLE_MIN_MS = 340;
   const FOCUS_MIN = 22; // ラプラシアン分散の下限（ぼやけ除外）
@@ -2623,7 +2623,7 @@
       "margin:0 auto",
       "object-fit:contain",
       "border-radius:16px",
-      "z-index:9994",
+      "z-index:20",
       "opacity:1",
       "visibility:visible"
     ].join(";");
@@ -2635,7 +2635,7 @@
   function ensureManualAdjustmentControls() {
     const actions = document.getElementById("single-guide-preview-actions");
     if (!actions || document.getElementById("single-guide-adjust-corners")) return;
-    const retake = actions.querySelector('[onclick*="retakeSingleGuidePhoto"]');
+    const retake = actions.querySelector('[data-single-guide-action="retake"]');
     const buttonClass = retake?.className || "w-full py-3 rounded-full bg-white/15 text-white font-bold text-sm";
     [
       ["single-guide-adjust-corners", "✂️ 四隅を微調整"],
@@ -3087,7 +3087,7 @@
     if (previewActions) {
       previewActions.style.setProperty("display", "grid", "important");
       previewActions.style.setProperty("visibility", "visible", "important");
-      previewActions.style.setProperty("z-index", "9998", "important");
+      previewActions.style.setProperty("z-index", "50", "important");
       previewActions.style.setProperty("pointer-events", "auto", "important");
       previewActions.querySelectorAll("button").forEach((button) => {
         button.style.setProperty("pointer-events", "auto", "important");
@@ -3114,6 +3114,10 @@
         }
         const dataUrl = window.__singleGuideWarpDataUrl;
         const options = findSingleGuideOptions(window.__singleGuideOpenArgs || args);
+        if (options.imageSearch === true
+          || ["image-search", "listing-image-search"].includes(String(options.mode || window.__singleGuideMode))) {
+          return origUse.apply(this, args);
+        }
         if (!dataUrl || (!options.inputId && typeof options.onComplete !== "function"
           && options.mode !== "post")) {
           return origUse.apply(this, args);
