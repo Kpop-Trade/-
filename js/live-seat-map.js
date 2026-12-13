@@ -1102,3 +1102,6 @@ document.addEventListener("keydown", (event) => {
     window.closeLiveSeatMap();
   }
 });
+
+// Ensure admin venue selector is populated on load when moved to Admin panel
+window.addEventListener("DOMContentLoaded", () => { try { const btn = document.getElementById("seat-seed-button"); if (btn && typeof renderVenueOptions === "function") renderVenueOptions(); } catch (_) {} });
