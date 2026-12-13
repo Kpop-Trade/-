@@ -2909,8 +2909,12 @@ html.kp-ptr-pulling body {
               <label>アーティスト<input id="seat-new-artist" class="live-seat-input" value="ILLIT" maxlength="60"></label>
               <label>公演名<input id="seat-new-title" class="live-seat-input" value="ILLIT LIVE 'PRESS START' ENCORE" maxlength="120"></label>
               <label>公演日<input id="seat-new-date" type="date" class="live-seat-input"></label>
-              <label>会場<select id="seat-new-venue" class="live-seat-input"></select></label>
+              <label>会場<select id="seat-new-venue" class="live-seat-input"><option value="lala-arena-tokyo-bay" selected>LaLa arena TOKYO-BAY（ららアリーナ 東京ベイ）</option></select></label>
               <label>ステージ配置<select id="seat-new-stage" class="live-seat-input"><option value="end_stage">エンドステージ</option><option value="center_stage_hanamichi">センステ・花道</option></select></label>
+            </div>
+            <div class="live-seat-form-grid">
+              <label><span><input id="seat-create-arena-enabled" type="checkbox" checked> アリーナを有効にする</span></label>
+              <label><span><input id="seat-create-stand-enabled" type="checkbox" checked> スタンドを有効にする</span></label>
             </div>
             <button type="button" id="seat-create-event" class="live-seat-primary">公演を作成</button>
           </details>
@@ -19103,6 +19107,8 @@ function getAiCardVectors() {
     </header>
     <main class="live-seat-content">
       <section class="live-seat-card">
+        <label for="seat-venue-select">会場を選ぶ</label>
+        <select id="seat-venue-select" class="live-seat-input"><option value="lala-arena-tokyo-bay" selected>LaLa arena TOKYO-BAY（ららアリーナ 東京ベイ）</option></select>
         <label for="seat-event-select">公演を選ぶ</label>
         <select id="seat-event-select" class="live-seat-input"></select>
         <p id="seat-event-meta" class="live-seat-help" aria-live="polite"></p>
@@ -19112,6 +19118,7 @@ function getAiCardVectors() {
       <section id="seat-report-section" class="live-seat-card">
         <h2>自分の座席を入力</h2>
         <p class="live-seat-help">※公開されるのはブロックと傾向のみです（座席番号は公開されません）</p>
+        <p class="live-seat-help">スタンドは座席マップで該当セクションを選び、チケット記載の列・席番号を入力してください。</p>
         <div class="live-seat-form-grid">
           <label>エリア<select id="seat-area-type" class="live-seat-input"><option value="arena">アリーナ</option><option value="stand">スタンド</option></select></label>
           <label id="seat-floor-field" class="hidden">スタンド階<select id="seat-stand-floor" class="live-seat-input"></select></label>
@@ -19163,7 +19170,7 @@ function getAiCardVectors() {
 </div>
 <script src="js/handover-qr.js?v=20261203-loading-spinner"></script>
 <script src="js/venue-exchange.js?v=20261211-settings-overlay-v1"></script>
-<script type="module" src="./js/live-seat-map.js?v=20261213-seat-map-v1"></script>
+<script type="module" src="./js/live-seat-map.js?v=20261213-seat-map-v2"></script>
 
 <style id="search-detail-zindex-fix">
   #detail-modal,
