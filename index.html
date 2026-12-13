@@ -16762,7 +16762,7 @@ if(field==="received"){window.__localReceivedTrades=window.__localReceivedTrades
     // 🔍 トレカ画像認識（v3: pHash + パッチ相関 + 顔領域・厳格ゲート）
     // ==========================================
     const _cardFeatureCache = {};
-    const CARD_FEAT_VERSION = 3;
+    const CARD_FEAT_VERSION = 5;
 
     function _cosineVec(a, b) {
       if (!a || !b || a.length !== b.length) return 0;
@@ -16961,6 +16961,9 @@ if(field==="received"){window.__localReceivedTrades=window.__localReceivedTrades
     }
 
     async function extractImageFeatures(imgSrc) {
+      if (typeof window.extractCardImageFeatures === "function") {
+        return window.extractCardImageFeatures(imgSrc);
+      }
       if (!imgSrc || typeof imgSrc !== "string") return null;
       const isRemote = !imgSrc.startsWith("data:") && !imgSrc.startsWith("blob:");
       const sources = [];
@@ -17029,6 +17032,9 @@ if(field==="received"){window.__localReceivedTrades=window.__localReceivedTrades
      * 構造（pHash・パッチ）が弱い場合は大きく減点して「全然違う」誤検知を抑える
      */
     function calcFeatureSimilarity(fa, fb) {
+      if (typeof window.calcCardFeatureSimilarity === "function") {
+        return window.calcCardFeatureSimilarity(fa, fb);
+      }
       if (!fa || !fb) return 0;
       // 旧形式（配列 / v2）は不一致扱い → 再計算させる
       if (Array.isArray(fa) || Array.isArray(fb)) return 0;
@@ -17513,7 +17519,7 @@ function getAiCardVectors() {
         }
         if (dot < 0) continue;
         compared++;
-        scored.push({ card: c, score: dinov2MatchScore(dot), raw: dot });
+        scored.push({ card: c, score: dinov2MatchScore(dot), raw: dot, embeddingCosine: dot });
         if (cardIndex > 0 && cardIndex % 1000 === 0) {
           setAiSearchStatus(`✨ 類似トレカを検索中…（${cardIndex.toLocaleString("ja-JP")}/${allCards.length.toLocaleString("ja-JP")}件）`);
           await new Promise((resolve) => setTimeout(resolve, 0));
@@ -17532,11 +17538,12 @@ function getAiCardVectors() {
             if (!url) return;
             const feat = await extractImageFeatures(url);
             if (!feat) return;
-            const pix = calcFeatureSimilarity(qFeat, feat) / 100;
-            s.base = s.raw;
-            s.pix = pix;
-            s.raw = (s.base * 0.40 + pix * 0.60) * (pix < 0.45 ? 0.40 : 1);
-            s.score = Math.max(1, Math.min(99, Math.round(s.raw * 100)));
+            s.raw = typeof window.calcHybridCardSimilarity === "function"
+              ? window.calcHybridCardSimilarity(s.embeddingCosine, qFeat, feat)
+              : (s.raw * 0.40 + calcFeatureSimilarity(qFeat, feat) / 100 * 0.60);
+            s.score = typeof window.calibrateCardMatchScore === "function"
+              ? window.calibrateCardMatchScore(s.raw)
+              : Math.max(1, Math.min(99, Math.round(s.raw * 100)));
           };
           for (let i = 0; i < head.length; i += 8) {
             await Promise.all(head.slice(i, i + 8).map(rerankCandidate));
@@ -17546,12 +17553,22 @@ function getAiCardVectors() {
       } catch (error) {
         console.warn("Image feature reranking skipped:", error);
       }
-      const rankedCandidates = new Map();
-      head.concat(scored.slice(head.length)).forEach(item => {
-        const id = String(item.card?.id || "");
-        if (id && !rankedCandidates.has(id)) rankedCandidates.set(id, item);
+      const rankedCandidates = [];
+      const seenCandidateKeys = new Set();
+      head.concat(scored.slice(head.length)).sort((a, b) => b.raw - a.raw).forEach(item => {
+        const card = item.card || {};
+        const id = String(card.id || "").trim();
+        const keys = new Set(id ? [`id:${id}`] : []);
+        const canonical = String(card.sourceCardId || id).trim();
+        if (canonical) keys.add(`card:${canonical}`);
+        const imageUrl = (typeof getCardPhoto === "function" && getCardPhoto(id))
+          || card.photoUrl || card.imageUrl || "";
+        if (imageUrl) keys.add(`url:${String(imageUrl).trim()}`);
+        if (!keys.size || [...keys].some(key => seenCandidateKeys.has(key))) return;
+        keys.forEach(key => seenCandidateKeys.add(key));
+        rankedCandidates.push(item);
       });
-      const matches = pickNearMatches([...rankedCandidates.values()].sort((a, b) => b.raw - a.raw));
+      const matches = pickNearMatches(rankedCandidates);
       setAiSearchStatus(matches.length ? `✨ 検索完了（候補${matches.length}件）` : "一致するトレカが見つかりませんでした", false);
       return matches;
     }
