@@ -124,7 +124,13 @@ export async function runCardImageRecognition(uploadedDataUrl) {
       }
     });
   };
-  const esc = window.escapeHtml || ((s) => String(s || "").replace(/[&<>"']/g, m => ({"&":"&","<":"<",">":">","\"":""","'":"&#39;"}[m] || m)));
+  const esc = window.escapeHtml || ((s) => String(s || "").replace(/[&<>"']/g, (match) => ({
+    "&": "&amp;",
+    "<": "&lt;",
+    ">": "&gt;",
+    "\"": "&quot;",
+    "'": "&#39;"
+  }[match] || match)));
 
   const timeoutPromise = new Promise((_, reject) =>
     setTimeout(() => reject(new Error("AI画像解析がタイムアウトしました")), 120000)
