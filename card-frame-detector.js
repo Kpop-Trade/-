@@ -2919,19 +2919,23 @@
     let width = right - left;
     let height = bottom - top;
     const targetRatio = 55 / 85;
-    if (width / height > targetRatio) {
-      const croppedWidth = height * targetRatio;
-      left += (width - croppedWidth) / 2;
-      width = croppedWidth;
+    const sourceWidth = video.videoWidth;
+    const sourceHeight = video.videoHeight;
+    const centerX = (left + right) * sourceWidth / 2;
+    const centerY = (top + bottom) * sourceHeight / 2;
+    let cropWidth = width * sourceWidth;
+    let cropHeight = height * sourceHeight;
+    if (cropWidth / cropHeight > targetRatio) {
+      cropWidth = cropHeight * targetRatio;
     } else {
-      const croppedHeight = width / targetRatio;
-      top += (height - croppedHeight) / 2;
-      height = croppedHeight;
+      cropHeight = cropWidth / targetRatio;
     }
-    left = Math.max(0, left);
-    top = Math.max(0, top);
-    right = Math.min(1, left + width);
-    bottom = Math.min(1, top + height);
+    const cropLeft = Math.max(0, Math.min(sourceWidth - cropWidth, centerX - cropWidth / 2));
+    const cropTop = Math.max(0, Math.min(sourceHeight - cropHeight, centerY - cropHeight / 2));
+    left = cropLeft / sourceWidth;
+    top = cropTop / sourceHeight;
+    right = (cropLeft + cropWidth) / sourceWidth;
+    bottom = (cropTop + cropHeight) / sourceHeight;
     return [
       { x: left, y: top },
       { x: right, y: top },
