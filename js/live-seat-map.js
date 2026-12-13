@@ -345,7 +345,7 @@ function renderMap() {
   }
   const venue = currentVenue();
   $("seat-event-meta").textContent = `${event.artist || ""} · ${event.title || ""} · ${event.date || ""} · ${venue.name}`;
-  $("seat-report-count").textContent = `現在 ${state.reports.length} 人の報告から生成（会場：${venue.capacity.toLocaleString()}人）`;
+  $("seat-report-count").textContent = `報告 ${state.reports.length}件（キャパ約${venue.capacity.toLocaleString()}人）`;
   const standFloorField = $("seat-floor-field");
   standFloorField?.classList.toggle("hidden", $("seat-area-type").value !== "stand");
   $("seat-stand-floor").innerHTML = venue.standSections.map((section) =>
@@ -382,11 +382,9 @@ function showBlockDetail(selection) {
   const vipBadge = filtered.length && vipPercent >= 40 ? `<p>👑 VIPエリア推定（VIP率 ${vipPercent}%）</p>` : "";
   box.classList.remove("hidden");
   box.innerHTML = `<h3>${selection.areaType === "stand" ? "スタンド" : "アリーナ"} ${esc(selection.blockRow)}${esc(selection.blockCol)} ブロック${floor}</h3>
-    <p>このブロックの最大列：${maxRow || "未報告"}列 / 最大席番号：${maxSeat || "未報告"} / 報告数：${filtered.length}件 / VIP率：${vipPercent}%</p>
+    <p>最大列：${maxRow ? maxRow + "列" : "未報告"} / 最大席番号：${maxSeat || "未報告"}</p><p>報告：${filtered.length}件（VIP ${vipPercent}%）</p>
     ${vipBadge}<p>花道・センステ・トロッコ関連：${filtered.filter((report) => ["hanamichi_side", "center_stage_front", "torokko_side"].includes(report.adjacentFeature)).length}件</p>
-    <p>同じブロック・近くの席の報告者：${nearbyCount}人</p>
-    <button type="button" class="live-seat-secondary" data-open-local-exchange>現地交換・代行募集を見る</button>`;
-  box.querySelector("[data-open-local-exchange]")?.addEventListener("click", openLocalExchange);
+    <p>近くの席の報告：${nearbyCount}件</p>
 }
 
 function updateNearbyText() {
@@ -402,7 +400,7 @@ function updateNearbyText() {
     Math.abs(rowIndex(report.blockRow, venue.defaultGrid.maxRows) - rowIndex(own.blockRow, venue.defaultGrid.maxRows)) <= 1 &&
     Math.abs((Number(report.blockCol) || 1) - (Number(own.blockCol) || 1)) <= 1 &&
     (own.areaType !== "stand" || report.standFloor === own.standFloor)).length;
-  target.textContent = `同じブロック・近くの席の報告者：${nearby}人。会場交換の約束リストから現地での連絡を確認できます。`;
+  target.textContent = `近くの席の報告：${nearby}件`;
 }
 
 function openLocalExchange() {
@@ -806,7 +804,7 @@ function createShareCanvas() {
   drawRoundRect(74, 235, 932, 57, 20);
   ctx.fillStyle = "#fff";
   ctx.font = "800 25px system-ui, sans-serif";
-  ctx.fillText(`現在 ${state.reports.length} 人の報告から生成`, 100, 273);
+  ctx.fillText(`報告 ${state.reports.length}件から予想`, 100, 273);
   ctx.fillStyle = "#322637";
   drawRoundRect(stageX, stageY, stageWidth, 48, 18);
   ctx.fillStyle = "#fff";
