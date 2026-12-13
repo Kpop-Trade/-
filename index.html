@@ -19095,7 +19095,7 @@ function getAiCardVectors() {
   <div class="live-seat-page">
     <header class="live-seat-header">
       <button type="button" onclick="window.closeLiveSeatMap()" aria-label="閉じる" class="live-seat-close">×</button>
-      <div class="min-w-0"><h1 id="seat-map-title">🎤 予想座席マップ</h1><p>みんなの座席報告から会場をシミュレーション</p></div>
+      <div class="min-w-0"><h1 id="seat-map-title">🎤 予想座席マップ</h1><p>みんなの報告から座席を予想</p></div>
       <span class="live-seat-brand">MyBias</span>
     </header>
     <main class="live-seat-content">
@@ -19109,7 +19109,7 @@ function getAiCardVectors() {
 
       <section id="seat-report-section" class="live-seat-card">
         <h2>自分の座席を入力</h2>
-        <p class="live-seat-help">座席番号や扉情報など、個人を特定できる情報は入力しないでください。</p>
+        <p class="live-seat-help">※公開されるのはブロックと傾向のみです（座席番号は公開されません）</p>
         <div class="live-seat-form-grid">
           <label>エリア<select id="seat-area-type" class="live-seat-input"><option value="arena">アリーナ</option><option value="stand">スタンド</option></select></label>
           <label id="seat-floor-field" class="hidden">スタンド階<select id="seat-stand-floor" class="live-seat-input"></select></label>
@@ -19126,7 +19126,7 @@ function getAiCardVectors() {
       </section>
 
       <section class="live-seat-card">
-        <div class="live-seat-map-heading"><div><h2>集合知・予想マップ</h2><p id="seat-report-count">報告を読み込み中…</p></div><div class="live-seat-zoom"><button type="button" id="seat-zoom-out" aria-label="縮小">−</button><button type="button" id="seat-zoom-reset" aria-label="ズームをリセット">リセット</button><button type="button" id="seat-zoom-in" aria-label="拡大">＋</button></div></div>
+        <div class="live-seat-map-heading"><div><h2>座席マップ</h2><p id="seat-report-count">報告を読み込み中…</p></div><div class="live-seat-zoom"><button type="button" id="seat-zoom-out" aria-label="縮小">−</button><button type="button" id="seat-zoom-reset" aria-label="ズームをリセット">リセット</button><button type="button" id="seat-zoom-in" aria-label="拡大">＋</button></div></div>
         <div id="seat-map-area-tabs" class="live-seat-tabs" role="tablist" aria-label="エリア種別"></div>
         <div id="seat-stand-tabs" class="live-seat-tabs hidden" role="tablist" aria-label="スタンド階"></div>
         <div id="seat-map-viewport" class="live-seat-map-viewport" aria-label="座席マップ。ドラッグで移動、ピンチまたはボタンで拡大縮小できます。">
@@ -19136,12 +19136,8 @@ function getAiCardVectors() {
         <div id="seat-block-detail" class="live-seat-detail hidden"></div>
       </section>
 
-      <section class="live-seat-card live-seat-community">
-        <div><h2>現地の交換・代行</h2><p id="seat-nearby-count">同じブロックの報告者を表示します。</p></div>
-        <button type="button" onclick="window.openVenueExchange && window.openVenueExchange()" class="live-seat-secondary">会場交換・募集を見る</button>
-      </section>
-      <button type="button" id="seat-share-button" class="live-seat-share">予想座席カードを保存してXでシェア</button>
-      <p class="live-seat-footer-note">座席位置は参加者の報告に基づく目安です。実際の座席配置・ステージ構成とは異なる場合があります。</p>
+      <button type="button" id="seat-share-button" class="live-seat-share">画像保存してXでシェア</button>
+      <p class="live-seat-footer-note">※参加者の報告をもとにした目安です。実際の座席配置と異なる場合があります。</p>
     </main>
   </div>
 </div>
