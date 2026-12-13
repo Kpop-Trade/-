@@ -781,9 +781,10 @@
     modal: null,
     video: null,
     canvas: null,
-    status: null,
     preview: null,
     actions: null,
+    shutterRow: null,
+    status: null,
     error: null,
     recent: null,
     recentList: null,
@@ -804,6 +805,7 @@
   let highCount = 0;
   let frameFresh = false;
   let pendingFile = null;
+  let pendingRecentUrl = "";
   let previewUrl = "";
   let phase = "closed";
   let scanSessionId = 0;
@@ -834,6 +836,11 @@
       '<button type="button" id="smart-card-scanner-shutter" aria-label="撮影"></button>',
       "<span></span>",
       "</div>",
+      '<img id="smart-card-scanner-preview" alt="撮影した写真のプレビュー" hidden>',
+      '<div id="smart-card-scanner-preview-actions" hidden>',
+      '<button type="button" id="smart-card-scanner-retake">撮り直す</button>',
+      '<button type="button" id="smart-card-scanner-use">この写真を使う</button>',
+      "</div>",
       '<p id="smart-card-scanner-error" hidden></p>',
       '<section id="smart-card-scanner-recent" aria-label="最近のスキャン">',
       '<button type="button" id="smart-card-scanner-recent-handle">最近のスキャン</button>',
@@ -845,6 +852,9 @@
     ui.modal = modal;
     ui.video = modal.querySelector("#smart-card-scanner-vid");
     ui.canvas = modal.querySelector("#smart-card-scanner-canvas");
+    ui.preview = modal.querySelector("#smart-card-scanner-preview");
+    ui.actions = modal.querySelector("#smart-card-scanner-preview-actions");
+    ui.shutterRow = modal.querySelector("#smart-card-scanner-shutter-row");
     ui.status = modal.querySelector("#smart-card-scanner-status");
     ui.rate = modal.querySelector("#smart-card-scanner-rate");
     ui.rateRing = modal.querySelector("#smart-card-scanner-ring");
@@ -856,6 +866,8 @@
     ui.shutter = modal.querySelector("#smart-card-scanner-shutter");
     pinVideo();
     modal.querySelector("#smart-card-scanner-close").addEventListener("click", close);
+    modal.querySelector("#smart-card-scanner-use").addEventListener("click", usePhoto);
+    modal.querySelector("#smart-card-scanner-retake").addEventListener("click", retake);
     ui.shutter.addEventListener("click", () => capture(false));
     modal.querySelector("#smart-card-scanner-gallery").addEventListener("click", chooseGallery);
     modal.querySelector("#smart-card-scanner-recent-handle").addEventListener("click", () => {
@@ -1240,13 +1252,52 @@
       thumb.width = 110;
       thumb.height = 170;
       thumb.getContext("2d").drawImage(warped, 0, 0, 110, 170);
-      rememberScan(thumb.toDataURL("image/jpeg", 0.72));
-      renderRecent();
+      pendingRecentUrl = thumb.toDataURL("image/jpeg", 0.72);
     } catch (error) {}
     if (auto) {
       try { navigator.vibrate?.(30); } catch (error) {}
     }
-    deliver(file, requestId);
+    pendingFile = file;
+    if (previewUrl) URL.revokeObjectURL(previewUrl);
+    previewUrl = URL.createObjectURL(file);
+    ui.preview.src = previewUrl;
+    ui.preview.hidden = false;
+    ui.actions.hidden = false;
+    ui.shutterRow.hidden = true;
+    ui.modal.classList.add("is-preview");
+    stopStream();
+    phase = "preview";
+  }
+
+  function usePhoto() {
+    if (phase !== "preview" || !pendingFile) return;
+    if (pendingRecentUrl) {
+      rememberScan(pendingRecentUrl);
+      renderRecent();
+    }
+    deliver(pendingFile, scanSessionId);
+  }
+
+  async function retake() {
+    const requestId = scanSessionId;
+    if (previewUrl) URL.revokeObjectURL(previewUrl);
+    previewUrl = "";
+    pendingFile = null;
+    pendingRecentUrl = "";
+    recognitionUrl = "";
+    ui.preview.removeAttribute("src");
+    ui.preview.hidden = true;
+    ui.actions.hidden = true;
+    ui.shutterRow.hidden = false;
+    ui.modal.classList.remove("is-preview");
+    smoothed = null;
+    stableFrames = 0;
+    phase = "live";
+    setStatus("トレカを映してください");
+    await startStream();
+    if (requestId !== scanSessionId || phase !== "live") return;
+    loopOn = true;
+    requestAnimationFrame(loop);
   }
 
   async function capture(auto) {
@@ -1413,9 +1464,19 @@
     highCount = 0;
     frameFresh = false;
     pendingFile = null;
+    pendingRecentUrl = "";
     if (previewUrl) URL.revokeObjectURL(previewUrl);
     previewUrl = "";
-    if (ui.modal) ui.modal.hidden = true;
+    if (ui.modal) {
+      ui.modal.classList.remove("is-preview");
+      ui.modal.hidden = true;
+    }
+    if (ui.preview) {
+      ui.preview.removeAttribute("src");
+      ui.preview.hidden = true;
+    }
+    if (ui.actions) ui.actions.hidden = true;
+    if (ui.shutterRow) ui.shutterRow.hidden = false;
     document.body.style.overflow = "";
   }
 
@@ -1428,6 +1489,7 @@
     window.__singleGuideMode = mode;
     window.__singleGuideSide = options.side === "back" || /back/i.test(String(mode)) ? "back" : "front";
     pendingFile = null;
+    pendingRecentUrl = "";
     smoothed = null;
     stableFrames = 0;
     missFrames = 0;
@@ -1439,6 +1501,10 @@
     highCount = 0;
     frameFresh = false;
     ui.modal.hidden = false;
+    ui.modal.classList.remove("is-preview");
+    ui.preview.hidden = true;
+    ui.actions.hidden = true;
+    ui.shutterRow.hidden = false;
     document.body.style.overflow = "hidden";
     pinVideo();
     resizeCanvas();
