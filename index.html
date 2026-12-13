@@ -50,6 +50,7 @@
   <meta property="og:image" content="https://mybias.jp/icon-512.png?v=3">
   <meta name="twitter:title" content="MyBias｜K-POPトレカ交換・売買・コレクション">
   <meta name="twitter:description" content="全K-POPグループ対応のトレカ交換・売買・コレクションプラットフォーム。">
+  <link rel="stylesheet" href="./css/live-seat-map.css?v=20261213-seat-map-v1">
   <script type="application/ld+json">
     {"@context":"https://schema.org","@type":"WebSite","name":"MyBias","url":"https://mybias.jp/"}
   </script>
@@ -2206,7 +2207,7 @@ html.kp-ptr-pulling body {
         </ul>
       </div>
       <div id="home-quick-menu" class="rounded-2xl border border-white/80 bg-gradient-to-br from-[#FDE6EE] via-[#FCD5E2]/70 to-white p-3 shadow-sm">
-        <div class="grid grid-cols-4 gap-1" role="group" aria-label="ホームのショートカット" data-i18n-aria="home.shortcuts">
+        <div class="grid grid-cols-5 gap-1" role="group" aria-label="ホームのショートカット" data-i18n-aria="home.shortcuts">
           <button type="button" onclick="window.openAutoGoModal && window.openAutoGoModal()" class="flex min-w-0 flex-col items-center gap-1 rounded-xl py-1 text-[10px] font-bold text-gray-800 active:scale-95">
             <span class="flex h-10 w-10 items-center justify-center rounded-full bg-white text-xl shadow-sm">⚡</span>
             <span class="truncate" data-i18n="home.autogo">Auto-GO</span>
@@ -2222,6 +2223,10 @@ html.kp-ptr-pulling body {
           <button type="button" onclick="window.openLoginCalendar && window.openLoginCalendar()" class="flex min-w-0 flex-col items-center gap-1 rounded-xl py-1 text-[10px] font-bold text-gray-800 active:scale-95">
             <span class="flex h-10 w-10 items-center justify-center rounded-full bg-white text-xl shadow-sm">🎁</span>
             <span class="truncate" data-i18n="home.loginBonus">ログイン特典</span>
+          </button>
+          <button type="button" onclick="window.openLiveSeatMap && window.openLiveSeatMap()" class="flex min-w-0 flex-col items-center gap-1 rounded-xl py-1 text-[10px] font-bold text-gray-800 active:scale-95">
+            <span class="flex h-10 w-10 items-center justify-center rounded-full bg-white text-xl shadow-sm">🎤</span>
+            <span class="truncate">現地・ライブ</span>
           </button>
         </div>
       </div>
@@ -19039,6 +19044,75 @@ function getAiCardVectors() {
   </div>
 </div>
 
+<div id="live-seat-map" class="live-seat-overlay hidden" role="dialog" aria-modal="true" aria-labelledby="seat-map-title">
+  <div class="live-seat-page">
+    <header class="live-seat-header">
+      <button type="button" onclick="window.closeLiveSeatMap()" aria-label="閉じる" class="live-seat-close">×</button>
+      <div class="min-w-0"><h1 id="seat-map-title">🎤 予想座席マップ</h1><p>みんなの座席報告から会場をシミュレーション</p></div>
+      <span class="live-seat-brand">MyBias</span>
+    </header>
+    <main class="live-seat-content">
+      <section class="live-seat-card">
+        <label for="seat-event-select">公演を選ぶ</label>
+        <select id="seat-event-select" class="live-seat-input"></select>
+        <p id="seat-event-meta" class="live-seat-help" aria-live="polite"></p>
+        <p id="seat-map-status" class="live-seat-status" role="status" aria-live="polite"></p>
+        <div id="seat-admin-tools" class="hidden live-seat-admin">
+          <p>管理者：プリセット会場を同期し、サンプル公演を登録できます。</p>
+          <button type="button" id="seat-seed-button" class="live-seat-secondary">会場プリセット・サンプル公演を登録</button>
+          <details>
+            <summary>新しい公演をクイック作成</summary>
+            <div class="live-seat-form-grid">
+              <label>アーティスト<input id="seat-new-artist" class="live-seat-input" value="ILLIT" maxlength="60"></label>
+              <label>公演名<input id="seat-new-title" class="live-seat-input" value="ILLIT LIVE 'PRESS START' ENCORE" maxlength="120"></label>
+              <label>公演日<input id="seat-new-date" type="date" class="live-seat-input"></label>
+              <label>会場<select id="seat-new-venue" class="live-seat-input"></select></label>
+              <label>ステージ配置<select id="seat-new-stage" class="live-seat-input"><option value="end_stage">エンドステージ</option><option value="center_stage_hanamichi">センステ・花道</option></select></label>
+            </div>
+            <button type="button" id="seat-create-event" class="live-seat-primary">公演を作成</button>
+          </details>
+        </div>
+      </section>
+
+      <section id="seat-report-section" class="live-seat-card">
+        <h2>自分の座席を入力</h2>
+        <p class="live-seat-help">座席番号や扉情報など、個人を特定できる情報は入力しないでください。</p>
+        <div class="live-seat-form-grid">
+          <label>エリア<select id="seat-area-type" class="live-seat-input"><option value="arena">アリーナ</option><option value="stand">スタンド</option></select></label>
+          <label id="seat-floor-field" class="hidden">スタンド階<select id="seat-stand-floor" class="live-seat-input"></select></label>
+          <label>縦ブロック<input id="seat-block-row" class="live-seat-input" maxlength="3" placeholder="例：A" autocomplete="off"></label>
+          <label>横ブロック番号<input id="seat-block-col" type="number" inputmode="numeric" min="1" max="8" class="live-seat-input" value="1"></label>
+          <label>列<input id="seat-row-num" type="number" inputmode="numeric" min="1" max="300" class="live-seat-input" placeholder="例：16"></label>
+          <label>席番号<input id="seat-number" type="number" inputmode="numeric" min="1" max="1000" class="live-seat-input" placeholder="例：24"></label>
+          <label>席種<select id="seat-ticket-tier" class="live-seat-input"><option value="general">一般指定</option><option value="vip">VIPアップグレード</option><option value="annotated">注釈付き</option></select></label>
+          <label>周辺メモ<select id="seat-adjacent-feature" class="live-seat-input"><option value="none">なし</option><option value="main_stage_front">メインステージ前</option><option value="center_stage_front">センステ前</option><option value="hanamichi_side">花道横</option><option value="torokko_side">トロッコ横・前</option></select></label>
+          <label class="live-seat-wide">扉・エリア（任意）<input id="seat-gate" class="live-seat-input" maxlength="32" placeholder="例：C21扉 / 南側"></label>
+        </div>
+        <button type="button" id="seat-report-submit" class="live-seat-primary">予想マップに自分の席を表示＆報告</button>
+        <p id="seat-report-message" class="live-seat-status" role="status" aria-live="polite"></p>
+      </section>
+
+      <section class="live-seat-card">
+        <div class="live-seat-map-heading"><div><h2>集合知・予想マップ</h2><p id="seat-report-count">報告を読み込み中…</p></div><div class="live-seat-zoom"><button type="button" id="seat-zoom-out" aria-label="縮小">−</button><button type="button" id="seat-zoom-reset" aria-label="ズームをリセット">リセット</button><button type="button" id="seat-zoom-in" aria-label="拡大">＋</button></div></div>
+        <div id="seat-map-area-tabs" class="live-seat-tabs" role="tablist" aria-label="エリア種別"></div>
+        <div id="seat-stand-tabs" class="live-seat-tabs hidden" role="tablist" aria-label="スタンド階"></div>
+        <div id="seat-map-viewport" class="live-seat-map-viewport" aria-label="座席マップ。ドラッグで移動、ピンチまたはボタンで拡大縮小できます。">
+          <div id="seat-map-content" class="live-seat-map-content"></div>
+        </div>
+        <p class="live-seat-legend"><span>■ 未報告・予想</span><span>■ 報告少</span><span>■ 報告多数</span><span>📍 あなたの席</span></p>
+        <div id="seat-block-detail" class="live-seat-detail hidden"></div>
+      </section>
+
+      <section class="live-seat-card live-seat-community">
+        <div><h2>現地の交換・代行</h2><p id="seat-nearby-count">同じブロックの報告者を表示します。</p></div>
+        <button type="button" onclick="window.openVenueExchange && window.openVenueExchange()" class="live-seat-secondary">会場交換・募集を見る</button>
+      </section>
+      <button type="button" id="seat-share-button" class="live-seat-share">予想座席カードを保存してXでシェア</button>
+      <p class="live-seat-footer-note">座席位置は参加者の報告に基づく目安です。実際の座席配置・ステージ構成とは異なる場合があります。</p>
+    </main>
+  </div>
+</div>
+
 <script src="./js/x-trade-share.js?v=20261204-xtrade-room-fix"></script>
 
 
@@ -19058,6 +19132,7 @@ function getAiCardVectors() {
 </div>
 <script src="js/handover-qr.js?v=20261203-loading-spinner"></script>
 <script src="js/venue-exchange.js?v=20261211-settings-overlay-v1"></script>
+<script type="module" src="./js/live-seat-map.js?v=20261213-seat-map-v1"></script>
 
 <style id="search-detail-zindex-fix">
   #detail-modal,

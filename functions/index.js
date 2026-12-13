@@ -4761,6 +4761,39 @@ exports.claimListingCampaignBonus = onCall(async (request) => {
   return { awardedPoints, eligibleCount, limitedCount, totalPoints };
 });
 
+exports.claimSeatReportBonus = onCall(async (request) => {
+  if (!request.auth) throw new HttpsError("unauthenticated", "authentication required");
+  const eventId = String(request.data?.eventId || "");
+  if (!/^[a-zA-Z0-9_-]{1,120}$/.test(eventId)) {
+    throw new HttpsError("invalid-argument", "invalid event id");
+  }
+  const uid = request.auth.uid;
+  const eventRef = db.collection("live_events").doc(eventId);
+  const reportRef = eventRef.collection("seat_reports").doc(uid);
+  const userRef = db.collection("users").doc(uid);
+
+  return db.runTransaction(async (tx) => {
+    const [eventSnap, reportSnap, userSnap] = await Promise.all([
+      tx.get(eventRef), tx.get(reportRef), tx.get(userRef)
+    ]);
+    if (!eventSnap.exists || !reportSnap.exists) {
+      throw new HttpsError("failed-precondition", "seat report required");
+    }
+    const user = userSnap.exists ? userSnap.data() : {};
+    if (user.seatReportBonusGranted === true) {
+      return { awarded: false, totalPoints: Number(user.points) || 0 };
+    }
+    const points = 10;
+    const totalPoints = (Number(user.points) || 0) + points;
+    tx.set(userRef, {
+      points: totalPoints,
+      seatReportBonusGranted: true,
+      pointHistory: appendPointHistory(user.pointHistory, points, "seat_report", "初回座席報告ボーナス")
+    }, { merge: true });
+    return { awarded: true, points, totalPoints };
+  });
+});
+
 async function claimRegistrationAndInviteBonus(request) {
   if (!request.auth) throw new HttpsError("unauthenticated", "authentication required");
   const uid = request.auth.uid;
