@@ -708,6 +708,41 @@ service cloud.firestore {
       allow delete: if isSignedIn() && (request.auth.uid == uid || isAdmin());
     }
 
+    function xAccountLinked(data) {
+      let topName = data.get('xUsername', '');
+      let topId = data.get('xId', '');
+      return (topName is string && topName.matches('^[A-Za-z0-9_]{1,15}$'))
+        || (topId is string && topId.size() > 0 && topId.size() <= 40);
+    }
+
+    function xLinkProven(uid) {
+      return exists(/databases/$(database)/documents/users/$(uid))
+        && xAccountLinked(get(/databases/$(database)/documents/users/$(uid)).data);
+    }
+
+    match /snsLinkBadges/{uid} {
+      allow read: if true;
+      allow create, update: if isSignedIn()
+        && isNotSuspended()
+        && request.auth.uid == uid
+        && request.resource.data.keys().hasOnly(['uid', 'xLinked', 'lineLinked', 'xUsername', 'updatedAt'])
+        && request.resource.data.uid == uid
+        && request.resource.data.xLinked is bool
+        && request.resource.data.lineLinked is bool
+        && request.resource.data.updatedAt == request.time
+        && (!request.resource.data.xLinked || xLinkProven(uid))
+        && (!request.resource.data.lineLinked || lineLinkProven(uid))
+        && (
+          !('xUsername' in request.resource.data)
+          || (
+            request.resource.data.xUsername is string
+            && request.resource.data.xUsername.matches('^[A-Za-z0-9_]{1,15}$')
+            && request.resource.data.xLinked == true
+          )
+        );
+      allow delete: if isSignedIn() && (request.auth.uid == uid || isAdmin());
+    }
+
     match /xHandles/{handle} {
       allow read: if isSignedIn();
       allow create: if isSignedIn()

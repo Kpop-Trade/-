@@ -91,40 +91,58 @@
     return "blue";
   }
 
-  function isLineLinked(user) {
-    if (user && (user.lineLinked === true || String(user.lineUserId || "").trim())) return true;
+  function sameAccount(user) {
     const uid = String((user && (user.uid || user.userId)) || "");
-    if (!uid || uid !== currentUid()) return false;
+    const mine = currentUid();
+    return !!uid && !!mine && uid === mine;
+  }
+
+  function ownAccountFields() {
     const data = window.userData || {};
     const doc = data.firestoreDocument && typeof data.firestoreDocument === "object" ? data.firestoreDocument : {};
-    return data.lineLinked === true || !!String(data.lineUserId || doc.lineUserId || "").trim();
+    return { data: data, doc: doc };
+  }
+
+  function isLineLinked(user) {
+    if (user && (user.lineLinked === true || String(user.lineUserId || "").trim())) return true;
+    if (!sameAccount(user)) return false;
+    const own = ownAccountFields();
+    return own.data.lineLinked === true || !!String(own.data.lineUserId || own.doc.lineUserId || "").trim();
   }
 
   function linkedXHandle(user) {
-    const data = window.userData || {};
-    const profile = data.profile && typeof data.profile === "object" ? data.profile : {};
-    return cleanUsername(user?.xUsername || data.xUsername || profile.xUsername || profile.twitter);
+    const direct = cleanUsername(user && user.xUsername);
+    if (HANDLE_RE.test(direct) && (user.xLinked === true || user.xVerified === true || !sameAccount(user))) return direct;
+    if (!sameAccount(user)) return HANDLE_RE.test(direct) ? direct : "";
+    const own = ownAccountFields();
+    return cleanUsername(own.data.xUsername || own.doc.xUsername) || (HANDLE_RE.test(direct) ? direct : "");
   }
 
   function linkedXId(user) {
-    const data = window.userData || {};
-    const profile = data.profile && typeof data.profile === "object" ? data.profile : {};
-    return String(user?.xId || data.xId || profile.xId || "").trim();
+    if (!sameAccount(user)) return String((user && user.xLinked === true && user.xId) || "").trim();
+    const own = ownAccountFields();
+    return String(own.data.xId || own.doc.xId || "").trim();
   }
 
   function isXLinked(user) {
-    const handle = linkedXHandle(user);
-    return HANDLE_RE.test(handle) || !!linkedXId(user) || String(user?.uid || "").startsWith("x:");
+    if (!user) return false;
+    if (user.xLinked === true || user.xVerified === true) return true;
+    const uid = String(user.uid || user.userId || "");
+    if (uid.startsWith("x:")) return true;
+    if (!sameAccount(user)) return false;
+    const own = ownAccountFields();
+    const id = String(own.data.xId || own.doc.xId || "").trim();
+    const handle = cleanUsername(own.data.xUsername || own.doc.xUsername);
+    return !!id || HANDLE_RE.test(handle);
   }
 
   function myPageControlSignature(user) {
     if (user && (user.isOfficial === true || isOfficialUid(String(user.uid || "")))) return "official";
     if (!user || !user.uid) return "unverified";
+    const tier = trustTier(user);
+    if (!tier) return "unverified";
     const handle = cleanUsername(user.xUsername) || linkedXHandle(user);
-    const line = isLineLinked(user) ? "line" : "";
-    const linked = user.xVerified === true || isXLinked(user);
-    if (!linked && !line) return "unverified";
-    return (linked ? "x-blue|" + (HANDLE_RE.test(handle) ? handle : "") : "x-none") + "|" + line;
+    return tier + "|" + (HANDLE_RE.test(handle) ? handle : "") + "|" + (isLineLinked(user) ? "line" : "");
   }
 
   function tierLabel(tier) {
@@ -241,10 +259,7 @@
   }
 
   function hasXTrust(user) {
-    if (!user) return false;
-    if (user.xVerified === true) return true;
-    const uid = String(user.uid || user.userId || "");
-    return !!uid && uid === currentUid() && isXLinked(user);
+    return isXLinked(user);
   }
 
   function trustTier(user) {
@@ -258,7 +273,7 @@
   function trustLabel(user, tier) {
     if (tier === "silver") return "XとLINEを連携済み";
     if (isLineLinked(user)) return "LINE連携済み";
-    return "X認証済み";
+    return "X連携済み";
   }
 
   function renderTrustMarks(user, options) {
@@ -680,17 +695,16 @@
           <h1 class="x-verify-page-title" id="x-verify-page-title">Xアカウント認証</h1>
           <span class="x-verify-spacer" aria-hidden="true"></span>
         </header>
-        <p class="x-verify-intro">Xでログインするか、ログイン中のアカウントにXを連携すると認証できます。投稿や認証コードの入力は不要です。</p>
+        <p class="x-verify-intro">XとLINEの連携でチェックの色が決まります。片方だけなら青、両方連携していると銀です。</p>
         <section class="x-verify-step" aria-labelledby="x-verify-status-title">
           <h2 class="x-verify-step-title" id="x-verify-status-title">連携状態</h2>
           <p id="x-verify-linked-status" class="x-verify-step-copy">状態を確認しています…</p>
           <button type="button" id="x-verify-link-btn" class="x-verify-copy">Xを連携する</button>
         </section>
-        <section class="x-verify-tier-guide" aria-label="認証バッジのランク">
-          <h3>フォロワー数とバッジの目安</h3>
-          <div class="x-verify-tier-row">${renderCheckIcon("blue", 18)}<span>200人以上：青チェック</span></div>
-          <div class="x-verify-tier-row">${renderCheckIcon("silver", 18)}<span>500人以上：銀チェック</span></div>
-          <div class="x-verify-tier-row">${renderCheckIcon("gold", 18)}<span>1,000人以上：金チェック</span></div>
+        <section class="x-verify-tier-guide" aria-label="認証バッジの色">
+          <h3>チェックマークの色</h3>
+          <div class="x-verify-tier-row">${renderCheckIcon("blue", 18)}<span>XかLINEの片方だけ：青チェック</span></div>
+          <div class="x-verify-tier-row">${renderCheckIcon("silver", 18)}<span>XとLINEの両方：銀チェック</span></div>
         </section>
       </div>`;
     document.body.appendChild(page);
@@ -719,16 +733,26 @@
       return;
     }
     const handle = linkedXHandle(user);
-    const followersRaw = user.xFollowersCount ?? window.userData?.xFollowersCount ?? window.userData?.profile?.xFollowersCount;
-    const followers = Number.isFinite(Number(followersRaw)) ? Number(followersRaw) : null;
-    if (isXLinked(user) || isXLinked(window.userData)) {
-      const handleText = HANDLE_RE.test(handle) ? "@" + handle : "連携済み";
-      const followerText = followers == null ? "" : "（フォロワー " + followers.toLocaleString("ja-JP") + "人）";
-      status.textContent = handleText + " のXアカウントで認証されています" + followerText + "。";
+    const xLinked = isXLinked(user) || isXLinked(Object.assign({ uid: String(user.uid) }, window.userData || {}));
+    const lineLinked = isLineLinked(user);
+    const handleText = HANDLE_RE.test(handle) ? "@" + handle : "X";
+    if (xLinked && lineLinked) {
+      status.textContent = handleText + " とLINEを両方連携済みです。銀のチェックが付きます。";
       button.hidden = true;
       return;
     }
-    status.textContent = "まだXアカウントは連携されていません。Xでログインまたは連携すると認証できます。";
+    if (xLinked) {
+      status.textContent = handleText + " を連携済みです。LINEも連携すると銀、今は青のチェックです。";
+      button.hidden = true;
+      return;
+    }
+    if (lineLinked) {
+      status.textContent = "LINEを連携済みです。Xも連携すると銀、今は青のチェックです。";
+      button.hidden = false;
+      button.textContent = "Xを連携する";
+      return;
+    }
+    status.textContent = "まだXもLINEも連携されていません。片方だけなら青、両方なら銀のチェックです。";
     button.hidden = false;
     button.textContent = "Xを連携する";
   }
@@ -740,7 +764,8 @@
       if (typeof window.openAuthChoiceModal === "function") window.openAuthChoiceModal();
       return;
     }
-    if (!isXLinked(user) && !isXLinked(window.userData)) {
+    const xLinked = isXLinked(user) || isXLinked(Object.assign({ uid: String(user.uid) }, window.userData || {}));
+    if (!xLinked && !isLineLinked(user)) {
       startXVerifyLink();
       return;
     }
@@ -909,28 +934,35 @@
     if (!uid) return;
     badgeLoadGeneration.set(uid, (badgeLoadGeneration.get(uid) || 0) + 1);
     pendingLoads.delete(uid);
-    const lineLinked = user.lineLinked === true || !!String(user.lineUserId || "").trim();
+    const subject = Object.assign({ uid: uid }, user);
+    const xLinked = isXLinked(subject);
+    const lineLinked = isLineLinked(subject);
+    const handle = linkedXHandle(subject);
+    const tier = xLinked && lineLinked ? "silver" : (xLinked || lineLinked ? "blue" : "");
     if (user.isOfficial === true || isOfficialUid(uid)) {
-      const official = { uid: uid, isOfficial: true, lineLinked: lineLinked };
-      if (user.xVerified === true) {
-        Object.assign(official, {
-          xVerified: true,
-          xUsername: user.xUsername || "",
-          xFollowersCount: user.xFollowersCount == null ? null : user.xFollowersCount,
-          xBadgeTier: "blue"
-        });
-      }
+      const official = {
+        uid: uid,
+        isOfficial: true,
+        xLinked: xLinked,
+        xVerified: user.xVerified === true,
+        xUsername: handle,
+        xId: linkedXId(subject),
+        lineLinked: lineLinked,
+        lineUserId: user.lineUserId || ""
+      };
       badgeCache.set(uid, official);
       if (uid === currentUid()) publishOwnTrustBadges(official);
       return;
     }
-    if (user.xVerified === true || lineLinked) {
+    if (xLinked || lineLinked) {
       badgeCache.set(uid, {
         uid: uid,
         xVerified: user.xVerified === true,
-        xUsername: user.xUsername || "",
+        xLinked: xLinked,
+        xUsername: handle,
+        xId: linkedXId(subject),
         xFollowersCount: user.xFollowersCount == null ? null : user.xFollowersCount,
-        xBadgeTier: user.xVerified === true ? "blue" : "none",
+        xBadgeTier: tier,
         xVerifiedPostId: user.xVerifiedPostId || "",
         lineLinked: lineLinked,
         lineUserId: user.lineUserId || ""
@@ -938,6 +970,7 @@
       if (uid === currentUid()) publishOwnTrustBadges(badgeCache.get(uid));
     } else if (authoritative) {
       badgeCache.set(uid, null);
+      if (uid === currentUid()) publishOwnTrustBadges({ uid: uid, xLinked: false, lineLinked: false });
     }
     if (uid === currentUid()) refreshMyPageControl(user);
   }
@@ -957,13 +990,25 @@
         updatedAt: bag.serverTimestamp()
       }).catch((error) => console.warn("blue badge publish skipped:", error && error.code ? error.code : error));
     }
-    if (user.lineLinked === true || String(user.lineUserId || "").trim()) {
+    if (user.lineLinked === true || String(user.lineUserId || "").trim() || isLineLinked(user)) {
       bag.setDoc(bag.doc(bag.db, "linePublicBadges", uid), {
         uid: uid,
         lineLinked: true,
         updatedAt: bag.serverTimestamp()
       }).catch((error) => console.warn("line badge publish skipped:", error && error.code ? error.code : error));
     }
+    const xLinked = user.xLinked === true || user.xVerified === true || isXLinked(Object.assign({ uid: uid }, user));
+    const lineLinked = user.lineLinked === true || !!String(user.lineUserId || "").trim() || isLineLinked(Object.assign({ uid: uid }, user));
+    const handle = cleanUsername(user.xUsername) || linkedXHandle(Object.assign({ uid: uid }, user));
+    const linkBadge = {
+      uid: uid,
+      xLinked: !!xLinked,
+      lineLinked: !!lineLinked,
+      updatedAt: bag.serverTimestamp()
+    };
+    if (xLinked && HANDLE_RE.test(handle)) linkBadge.xUsername = handle;
+    bag.setDoc(bag.doc(bag.db, "snsLinkBadges", uid), linkBadge)
+      .catch((error) => console.warn("link badge publish skipped:", error && error.code ? error.code : error));
   }
 
   function loadPublicBadge(uid) {
@@ -978,27 +1023,34 @@
     let task;
     task = Promise.all([
       bag.getDoc(bag.doc(bag.db, collection, uid)),
-      isOwnProfile ? Promise.resolve(null) : bag.getDoc(bag.doc(bag.db, "linePublicBadges", uid)).catch(() => null)
+      bag.getDoc(bag.doc(bag.db, "linePublicBadges", uid)).catch(() => null),
+      bag.getDoc(bag.doc(bag.db, "snsLinkBadges", uid)).catch(() => null)
     ]).then((snaps) => {
       const snap = snaps[0];
       const lineSnap = snaps[1];
+      const linkSnap = snaps[2];
       if (generation !== (badgeLoadGeneration.get(uid) || 0)) {
         if (pendingLoads.get(uid) === task) pendingLoads.delete(uid);
         return badgeCache.get(uid) || null;
       }
       const data = snap && snap.exists && snap.exists() ? snap.data() : null;
-      const lineLinked = isOwnProfile
-        ? !!(data && (data.lineLinked === true || String(data.lineUserId || "").trim()))
-        : !!(lineSnap && lineSnap.exists && lineSnap.exists() && lineSnap.data() && lineSnap.data().lineLinked === true);
-      const xVerified = !!(data && data.xVerified === true);
-      const cleanHandle = cleanUsername(data && data.xUsername);
-      const user = (xVerified || lineLinked)
+      const linkData = linkSnap && linkSnap.exists && linkSnap.exists() ? linkSnap.data() : null;
+      const lineFromBadge = !!(lineSnap && lineSnap.exists && lineSnap.exists() && lineSnap.data() && lineSnap.data().lineLinked === true);
+      const record = Object.assign({ uid: uid }, data || {});
+      const xVerified = !!(data && data.xVerified === true) || !!(linkData && linkData.xVerified === true);
+      const xLinked = xVerified || !!(linkData && linkData.xLinked === true) || (isOwnProfile && isXLinked(record));
+      const lineLinked = lineFromBadge || !!(linkData && linkData.lineLinked === true) || (isOwnProfile && isLineLinked(record));
+      const cleanHandle = cleanUsername((linkData && linkData.xUsername) || (data && data.xUsername) || (isOwnProfile ? linkedXHandle(record) : ""));
+      const tier = xLinked && lineLinked ? "silver" : (xLinked || lineLinked ? "blue" : "");
+      const user = tier
         ? {
           uid: uid,
           xVerified: xVerified,
+          xLinked: xLinked,
           xUsername: cleanHandle,
+          xId: data && data.xId ? String(data.xId) : "",
           xFollowersCount: data && data.xFollowersCount == null ? null : (data ? data.xFollowersCount : null),
-          xBadgeTier: xVerified ? "blue" : "none",
+          xBadgeTier: tier,
           xVerifiedPostId: data && data.xVerifiedPostId ? String(data.xVerifiedPostId) : "",
           lineLinked: lineLinked,
           lineUserId: data && data.lineUserId ? String(data.lineUserId) : ""
@@ -1032,17 +1084,15 @@
         el = desiredSlot;
       }
     }
-    const tier = verifiedBadgeTier(user);
-    const handle = cleanUsername(user && user.xUsername);
-    const line = isLineLinked(user) ? "line" : "";
-    const signature = isOfficial
-      ? "official|" + line
-      : [tier ? tier + "|" + handle : "", line].filter(Boolean).join("|");
+    const viewed = Object.assign({}, user || {}, { uid: uid });
+    const trust = isOfficial ? "" : trustTier(viewed);
+    const handle = cleanUsername(viewed.xUsername) || linkedXHandle(viewed);
+    const line = isLineLinked(viewed) ? "line" : "";
+    const signature = isOfficial ? "official|" + line : trust;
     const renderKey = [
       uid,
       isOfficial ? "official" : "regular",
-      user?.xVerified === true ? "verified" : "unverified",
-      tier,
+      trust || "none",
       line,
       handle,
       !!authenticatedUser()
@@ -1050,7 +1100,7 @@
     const anchors = Array.from(el.querySelectorAll(":scope > .x-badge-anchor, :scope > .x-badge"));
     const existingOfficial = el.querySelector(".official-badge:not(.x-official-badge)");
     const hasBadge = anchors.length > 0 || !!el.querySelector(":scope > .x-official-badge, :scope > .official-badge");
-    const expectsBadge = isOfficial || !!tier || !!line || (user?.xVerified === true && HANDLE_RE.test(handle));
+    const expectsBadge = isOfficial || !!trust;
     if (el.dataset.xBadgeRenderedKey === renderKey && (expectsBadge ? hasBadge : !hasBadge)) return;
     const html = isOfficial
       ? officialBadgeMarkup() + renderProfileXLink(user)
@@ -1149,6 +1199,7 @@
       const user = badgeCache.get(uid);
       const renderKey = [
         uid,
+        user ? (trustTier(user) || "none") : "none",
         user?.xVerified === true ? "verified" : "unverified",
         isLineLinked(user) ? "line" : "noline",
         cleanUsername(user?.xUsername),
