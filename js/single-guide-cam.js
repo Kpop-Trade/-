@@ -25,7 +25,6 @@ function forceShowSingleGuideModal() {
   let captureInProgress = false;
   let capturePromise = null;
   let isSubmitting = false;
-  let closeAfterCapture = false;
   let isCapturedPreview = false;
   let pendingCapture = null;
   let previewUrl = null;
@@ -176,6 +175,7 @@ function forceShowSingleGuideModal() {
     activeVideo.style.setProperty("z-index", "1", "important");
     activeVideo.style.setProperty("display", visible ? "block" : "none", "important");
     activeVideo.style.setProperty("visibility", visible ? "visible" : "hidden", "important");
+    activeVideo.style.setProperty("pointer-events", "none", "important");
     activeVideo.removeAttribute("width");
     activeVideo.removeAttribute("height");
     activeVideo.classList.remove("hidden");
@@ -224,6 +224,7 @@ function forceShowSingleGuideModal() {
     window.__singleGuideQuadCache = null;
     const frame = document.getElementById("single-guide-frame");
     if (frame) {
+      frame.classList.remove("is-box-mode", "is-tracking");
       frame.style.border = "2px solid rgba(255,255,255,0.92)";
       frame.style.borderRadius = "16px";
       frame.style.background = "transparent";
@@ -331,11 +332,38 @@ function forceShowSingleGuideModal() {
     pendingCapture = null;
     const preview = document.getElementById("single-guide-preview");
     if (preview) {
-      preview.src = "";
+      preview.removeAttribute("src");
+      preview.removeAttribute("srcset");
       setVisible(preview, false);
-      ["width", "height", "top", "left", "right", "bottom", "transform", "clip-path"]
+      ["width", "height", "top", "left", "right", "bottom", "transform", "clip-path", "z-index"]
         .forEach((property) => preview.style.removeProperty(property));
     }
+  }
+
+  function resetModalInteractionState() {
+    captureInProgress = false;
+    isSubmitting = false;
+    isCapturedPreview = false;
+    singleModeOptions = {};
+    window.__singleGuideCapturedPreview = false;
+    window.__autoCaptureFrame = null;
+    window.__singleGuideAutoCapture = false;
+    window.__singleGuideQuadCache = null;
+    window.__detectedCardNormBox = null;
+    window.__detectedCardCorners = null;
+    clearPreview();
+    setPreviewActions("hidden");
+
+    const snapButton = document.getElementById("single-guide-snap");
+    if (snapButton) {
+      snapButton.disabled = false;
+      snapButton.style.setProperty("pointer-events", "auto", "important");
+    }
+    document.querySelectorAll("#single-guide-preview-actions button").forEach((button) => {
+      button.disabled = false;
+      button.style.setProperty("pointer-events", "auto", "important");
+    });
+    window.__cardFrameDetector?.setOverlayVisible?.(false);
   }
 
   function supportsImageFallback() {
@@ -546,12 +574,10 @@ function forceShowSingleGuideModal() {
     streamRequestId += 1;
     captureRequestId += 1;
     stopCameraDebugPanel();
-    if (captureInProgress) closeAfterCapture = true;
-    else stopSingleStream();
+    stopSingleStream();
     window.__cardFrameDetector?.stopLoop?.();
-    clearPreview();
-    isCapturedPreview = false;
-    window.__singleGuideCapturedPreview = false;
+    resetModalInteractionState();
+    setLiveView(false);
     const modal = document.getElementById("single-guide-modal");
     if (modal) {
       modal.classList.remove("is-captured-preview");
@@ -565,12 +591,10 @@ function forceShowSingleGuideModal() {
   window.openSingleGuideCam = async function (mode, options = {}) {
     video = getVideoElement();
     window.SmartCardScanner?.close?.();
+    streamRequestId += 1;
     captureRequestId += 1;
-    captureInProgress = false;
-    closeAfterCapture = false;
-    isCapturedPreview = false;
+    resetModalInteractionState();
     document.getElementById("single-guide-modal")?.classList.remove("is-captured-preview");
-    window.__singleGuideCapturedPreview = false;
     singleMode = mode || "post";
     singleModeOptions = options && typeof options === "object" ? options : {};
     window.__singleGuideMode = singleMode;
@@ -914,12 +938,6 @@ function forceShowSingleGuideModal() {
       }
     } finally {
       if (jpegPromise && capturePromise === jpegPromise) capturePromise = null;
-      if (closeAfterCapture) {
-        stopSingleStream();
-        closeAfterCapture = false;
-        captureInProgress = false;
-        if (snapButton) snapButton.disabled = false;
-      }
       if (requestId === captureRequestId) {
         captureInProgress = false;
         if (snapButton) snapButton.disabled = false;
@@ -952,7 +970,6 @@ function forceShowSingleGuideModal() {
     });
     captureRequestId += 1;
     captureInProgress = false;
-    closeAfterCapture = false;
     isCapturedPreview = false;
     startCameraDebugPanel();
     window.__singleGuideCapturedPreview = false;
@@ -992,24 +1009,27 @@ function forceShowSingleGuideModal() {
   window.__scheduleSingleGuideCameraLayerSync = scheduleFullscreenCameraLayerSync;
 
   const modal = document.getElementById("single-guide-modal");
-  modal?.addEventListener("click", (event) => {
-    const target = event.target;
-    if (!(target instanceof Element)) return;
-    const action = target.closest("[data-single-guide-action]");
-    if (!action || !modal.contains(action)) return;
-    event.preventDefault();
-    if (action.dataset.singleGuideAction === "use") {
-      Promise.resolve(window.useSingleGuidePhoto?.()).catch((error) => {
-        console.error("撮影した写真を使用できませんでした:", error);
-        window.showToast?.("撮影した写真を使用できませんでした。", "error");
-      });
-    } else if (action.dataset.singleGuideAction === "retake") {
-      Promise.resolve(window.retakeSingleGuidePhoto?.()).catch((error) => {
-        console.error("カメラを再開できませんでした:", error);
-        window.showToast?.("カメラを再開できませんでした。", "error");
-      });
-    }
-  });
+  if (modal && modal.dataset.singleGuideActionsBound !== "1") {
+    modal.dataset.singleGuideActionsBound = "1";
+    modal.addEventListener("click", (event) => {
+      const target = event.target;
+      if (!(target instanceof Element)) return;
+      const action = target.closest("[data-single-guide-action]");
+      if (!action || !modal.contains(action)) return;
+      event.preventDefault();
+      if (action.dataset.singleGuideAction === "use") {
+        Promise.resolve(window.useSingleGuidePhoto?.()).catch((error) => {
+          console.error("撮影した写真を使用できませんでした:", error);
+          window.showToast?.("撮影した写真を使用できませんでした。", "error");
+        });
+      } else if (action.dataset.singleGuideAction === "retake") {
+        Promise.resolve(window.retakeSingleGuidePhoto?.()).catch((error) => {
+          console.error("カメラを再開できませんでした:", error);
+          window.showToast?.("カメラを再開できませんでした。", "error");
+        });
+      }
+    });
+  }
 })();
 
 window.forceCloseSingleGuideModal = function () {
@@ -1025,18 +1045,21 @@ window.forceCloseSingleGuideModal = function () {
   }
 };
 
-document.addEventListener("click", function (event) {
-  const modal = document.getElementById("single-guide-modal");
-  if (!modal || modal.classList.contains("hidden")) return;
-  const target = event.target;
-  if (!(target instanceof Element)) return;
-  const button = target.closest("button, [role='button'], a, span");
-  if (!button || !modal.contains(button)) return;
-  const text = (button.textContent || "").trim();
-  const onclick = (button.getAttribute("onclick") || "") + " " + (button.id || "") + " " + (button.className || "");
-  if (["×", "✕", "✖", "閉じる", "戻る"].includes(text) || /close/i.test(onclick)) {
-    window.closeSingleGuideCam();
-  }
-}, true);
+if (document.documentElement.dataset.singleGuideCloseBound !== "1") {
+  document.documentElement.dataset.singleGuideCloseBound = "1";
+  document.addEventListener("click", function (event) {
+    const modal = document.getElementById("single-guide-modal");
+    if (!modal || modal.classList.contains("hidden")) return;
+    const target = event.target;
+    if (!(target instanceof Element)) return;
+    const button = target.closest("button, [role='button'], a, span");
+    if (!button || !modal.contains(button)) return;
+    const text = (button.textContent || "").trim();
+    const onclick = (button.getAttribute("onclick") || "") + " " + (button.id || "") + " " + (button.className || "");
+    if (["×", "✕", "✖", "閉じる", "戻る"].includes(text) || /close/i.test(onclick)) {
+      window.closeSingleGuideCam();
+    }
+  }, true);
+}
 
 
