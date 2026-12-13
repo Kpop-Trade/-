@@ -1183,6 +1183,21 @@
     return canvas;
   }
 
+  function hasVisibleFrame(source) {
+    const sample = document.createElement("canvas");
+    sample.width = 32;
+    sample.height = 32;
+    const context = sample.getContext("2d", { willReadFrequently: true });
+    if (!context) return false;
+    context.drawImage(source, 0, 0, sample.width, sample.height);
+    const pixels = context.getImageData(0, 0, sample.width, sample.height).data;
+    let visiblePixels = 0;
+    for (let i = 0; i < pixels.length; i += 4) {
+      if (Math.max(pixels[i], pixels[i + 1], pixels[i + 2]) > 20) visiblePixels += 1;
+    }
+    return visiblePixels > sample.width * sample.height * 0.01;
+  }
+
   function guideCornersInVideo() {
     const video = ui.video;
     const guide = document.getElementById("smart-card-scanner-guide");
@@ -1310,11 +1325,19 @@
       showError("カードを枠の中に合わせてください。");
       return;
     }
+    showError("");
     phase = "capturing";
     loopOn = false;
     if (auto) drawCorners(corners, 100, "#ec4899");
     try {
       const source = grabSourceCanvas();
+      if (!hasVisibleFrame(source)) {
+        showError("カメラ映像がまだ表示されていません。映像が表示されてから撮影してください。");
+        phase = "live";
+        loopOn = true;
+        requestAnimationFrame(loop);
+        return;
+      }
       await finishScan(source, corners, auto, requestId);
     } catch (error) {
       if (requestId !== scanSessionId || phase === "closed") return;
