@@ -277,8 +277,15 @@ function forceShowSingleGuideModal() {
       error.textContent = message;
       setVisible(error, true);
     }
+    document.getElementById("single-guide-retry-use")?.classList.add("hidden");
     const fallback = document.getElementById("single-guide-fallback");
     if (fallback) setVisible(fallback, singleMode === "post" || supportsImageFallback(), "inline-flex");
+  }
+
+  function showDeliveryError(message, cause) {
+    console.error("ガイド枠カメラの画像追加に失敗しました:", cause);
+    showError(message);
+    document.getElementById("single-guide-retry-use")?.classList.remove("hidden");
   }
 
   function hideError() {
@@ -287,6 +294,7 @@ function forceShowSingleGuideModal() {
       error.textContent = "";
       setVisible(error, false);
     }
+    document.getElementById("single-guide-retry-use")?.classList.add("hidden");
     const fallback = document.getElementById("single-guide-fallback");
     if (fallback) setVisible(fallback, true, "inline-flex");
   }
@@ -550,20 +558,25 @@ function forceShowSingleGuideModal() {
       || mode === "image-search"
       || mode === "listing-image-search") {
       if (typeof window.runListingImageSearch !== "function") {
-        showError("画像検索を起動できません。画面を再読み込みしてください。");
+        const error = new Error("画像検索を起動できません。画面を再読み込みしてください。");
+        showDeliveryError(error.message, error);
+        return;
+      }
+      try {
+        await window.runListingImageSearch(file);
+      } catch (error) {
+        showDeliveryError(error.message || "画像検索に失敗しました。", error);
         return;
       }
       singleModeOptions = {};
       forceCloseModal();
-      await window.runListingImageSearch(file);
       return;
     }
     if (typeof onComplete === "function") {
       try {
         await onComplete(file, { mode, side });
       } catch (error) {
-        console.error("ガイド枠カメラの撮影画像を処理できませんでした:", error);
-        window.showToast?.("撮影した画像を読み込めませんでした。もう一度お試しください。", "error");
+        showDeliveryError(error.message || "撮影した画像を読み込めませんでした。", error);
         return;
       }
       singleModeOptions = {};
@@ -572,11 +585,13 @@ function forceShowSingleGuideModal() {
     }
     const input = guideShotInputForMode(mode);
     if (!input) {
-      showError("撮影した画像を渡せませんでした。画面を閉じて、もう一度お試しください。");
+      const error = new Error("撮影画像の追加先が見つかりません。画面を再読み込みして再試行してください。");
+      showDeliveryError(error.message, error);
       return;
     }
     if (typeof DataTransfer !== "function") {
-      showError("このブラウザでは撮影した画像を渡せません。別のブラウザでお試しください。");
+      const error = new Error("このブラウザでは撮影画像を追加できません。別のブラウザで再試行してください。");
+      showDeliveryError(error.message, error);
       return;
     }
     const dt = new DataTransfer();
@@ -802,7 +817,16 @@ function forceShowSingleGuideModal() {
   };
 
   window.useSingleGuidePhoto = async function () {
-    if (pendingCapture) await dispatchGuideShotFile(pendingCapture);
+    if (!pendingCapture) {
+      const error = new Error("撮影データがありません。撮り直してください。");
+      showDeliveryError(error.message, error);
+      return;
+    }
+    try {
+      await dispatchGuideShotFile(pendingCapture);
+    } catch (error) {
+      showDeliveryError(error.message || "撮影画像の追加に失敗しました。", error);
+    }
   };
 
   window.retakeSingleGuidePhoto = async function () {

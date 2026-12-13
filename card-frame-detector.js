@@ -2597,12 +2597,13 @@
     setOverlayVisible(false);
   }
 
-  function showCaptureError(message) {
+  function showCaptureError(message, retryable = false) {
     const error = document.getElementById("single-guide-error");
     if (error) {
       error.textContent = message;
       error.classList.remove("hidden");
     }
+    document.getElementById("single-guide-retry-use")?.classList.toggle("hidden", !retryable);
   }
 
   function setCroppedPreview(preview, dataUrl) {
@@ -2832,7 +2833,9 @@
 
     if (options.inputId) {
       const input = document.getElementById(options.inputId);
-      if (!input || input.type !== "file" || typeof DataTransfer === "undefined") return false;
+      if (!input) throw new Error(`撮影画像の追加先 (${options.inputId}) が見つかりません。`);
+      if (input.type !== "file") throw new Error(`撮影画像の追加先 (${options.inputId}) はファイル入力ではありません。`);
+      if (typeof DataTransfer !== "function") throw new Error("このブラウザでは撮影画像を追加できません。");
       const transfer = new DataTransfer();
       Array.from(input.files || []).forEach((existing) => transfer.items.add(existing));
       transfer.items.add(file);
@@ -2841,8 +2844,11 @@
       return true;
     }
 
-    if (options.mode === "post" && typeof window.addPostPhotos === "function"
-      && typeof DataTransfer !== "undefined") {
+    if (options.mode === "post") {
+      if (typeof window.addPostPhotos !== "function") {
+        throw new Error("出品画像の追加機能を利用できません。画面を再読み込みしてください。");
+      }
+      if (typeof DataTransfer !== "function") throw new Error("このブラウザでは撮影画像を追加できません。");
       const input = document.createElement("input");
       input.type = "file";
       input.hidden = true;
@@ -2857,7 +2863,7 @@
       }
       return true;
     }
-    return false;
+    throw new Error("撮影画像の追加先が指定されていません。");
   }
 
   function captureGuidedFrameFallback() {
@@ -3062,6 +3068,7 @@
         error.textContent = "写真を読み込めませんでした。もう一度撮影してください。";
         error.classList.remove("hidden");
       }
+      document.getElementById("single-guide-retry-use")?.classList.add("hidden");
       return;
     }
 
@@ -3104,6 +3111,7 @@
       !window.__singleGuideRawCapture?.dataUrl || !isUsableQuad(window.__singleGuideCaptureCornersNorm)
     );
     error?.classList.add("hidden");
+    document.getElementById("single-guide-retry-use")?.classList.add("hidden");
   }
 
   window.addEventListener("DOMContentLoaded", () => {
@@ -3132,7 +3140,7 @@
           return undefined;
         }).catch((error) => {
           console.error("撮影したカード画像をフォームへ追加できませんでした", error);
-          showCaptureError(error.message || "写真をフォームに追加できませんでした。");
+          showCaptureError(error.message || "写真をフォームに追加できませんでした。", true);
           return undefined;
         });
       };

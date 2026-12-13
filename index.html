@@ -18667,19 +18667,20 @@ function getAiCardVectors() {
   <div id="single-guide-preview-actions" class="hidden">
     <button type="button" data-single-guide-action="use">この写真を使う</button>
     <button type="button" data-single-guide-action="retake">撮り直す</button>
+    <button type="button" id="single-guide-retry-use" class="hidden" data-single-guide-action="use">もう一度試す</button>
   </div>
   <section id="single-guide-recent" aria-label="最近のスキャン">
     <button type="button" id="single-guide-recent-handle">最近のスキャン</button>
     <div id="single-guide-recent-list"></div>
   </section>
 </div>
-<script src="./js/single-guide-cam.js?v=20261213-guide-cam-restore-v1"></script>
+<script src="./js/single-guide-cam.js?v=20261213-camera-delivery-retry-v1"></script>
 
 <script src="./js/guide-cam-mode-sync.js?v=20261206-listing-perf"></script>
 
 
 <script id="ai-scan-anim-script" src="./js/ai-scan-anim.js?v=20261207-smooth-ai-scan"></script>
-  <script src="./card-frame-detector.js?v=20261213-multichannel-edge-hull-v3"></script>
+  <script src="./card-frame-detector.js?v=20261213-camera-delivery-retry-v1"></script>
 <script src="./js/guide-cam-shell.js?v=20261212-guide-cam-nomask-v1"></script>
 <script>
   window.GUIDE_CAMERA_CONFIG = Object.assign({ useSmartCardScanner: false }, window.GUIDE_CAMERA_CONFIG || {});
