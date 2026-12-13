@@ -17082,19 +17082,13 @@ if(field==="received"){window.__localReceivedTrades=window.__localReceivedTrades
 function getAiCardVectors() {
       if (!_aiCardVectorsPromise) {
         _aiCardVectorsPromise = (async () => {
-          const base = await fetch("./card_vectors.json?v=20261207-all-groups-ai-search", { cache: "force-cache" })
+          const base = await fetch("./card_vectors.json?v=20261117b", { cache: "no-store" })
             .then(r => r.ok ? r.json() : null)
             .then(d => (d && d.vectors) ? { ...d.vectors } : {})
-            .catch(error => {
-              console.error("card_vectors.json could not be loaded:", error);
-              return {};
-            });
+            .catch(() => ({}));
           // ベクトルは clean/ から作った静的ファイルだけを使う。
           // Firestore を読むと古いベクトルで上書きされ、読み取りも増える。
-          const valid = Object.fromEntries(
-            Object.entries(base).filter(([, vector]) => isValidDinoVector(vector))
-          );
-          return Object.keys(valid).length > 0 ? valid : null;
+          return Object.keys(base).length > 0 ? base : null;
         })();
       }
       return _aiCardVectorsPromise;
@@ -18713,7 +18707,10 @@ function getAiCardVectors() {
 
 
 <script id="ai-scan-anim-script" src="./js/ai-scan-anim.js?v=20261207-smooth-ai-scan"></script>
-  <script src="./card-frame-detector.js?v=20261212-guide-cam-vw-v1"></script>
+  <script src="./js/single-guide-cam.js?v=20261206-binder-guide"></script>
+<script src="./js/guide-cam-mode-sync.js?v=1795442728"></script>
+<script id="ai-scan-anim-script" src="./js/ai-scan-anim.js?v=20261121"></script>
+<script src="./card-frame-detector.js?v=20261121"></script>
 <script src="./js/guide-cam-shell.js?v=20261212-guide-cam-nomask-v1"></script>
 <script src="./js/smart-card-scanner.js?v=20261212-smart-scanner-v6"></script>
 
