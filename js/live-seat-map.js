@@ -21,11 +21,13 @@ const claimSeatReportBonus = httpsCallable(getFunctions(app, "asia-northeast1"),
 const ADMIN_UIDS = ["Ay6VCS8HTgM3RqjDYZ0wKdHrSKz1", "GvVhAmT56GZjsWrl1YRaStB81im1"];
 const GUEST_DRAFT_KEY = "mybias_live_seat_report_draft_v1";
 const DEFAULT_EVENT_ID = "illit_press_start_encore_2026_12_13";
+const LEGACY_LALA_VENUE_ID = "lala_arena_tokyobay";
+const LALA_VENUE_ID = "lala-arena-tokyo-bay";
 const VENUE_PRESETS = [
   {
-    id: "lala_arena_tokyobay", name: "LaLa arena TOKYO-BAY", capacity: 10000,
-    arenaShape: "vertical_rectangle", defaultGrid: { maxCols: 6, maxRows: 5, avgRowsPerBlock: 16, avgSeatsPerRow: 20 },
-    standSections: ["2階スタンド", "3階スタンド", "4階スタンド"],
+    id: LALA_VENUE_ID, name: "LaLa arena TOKYO-BAY（ららアリーナ 東京ベイ）", capacity: 10000,
+    arenaShape: "u_shape", defaultGrid: { maxCols: 6, maxRows: 5, avgRowsPerBlock: 16, avgSeatsPerRow: 20 },
+    standSections: ["2階スタンド", "3階VIPフロア", "4階スタンド 下段", "4階スタンド 上段"],
     knownFeatures: { hasCenterStage: true, torokkoHint: "外周通路をトロッコが通過する可能性があります。" }
   },
   {
@@ -53,6 +55,41 @@ const VENUE_PRESETS = [
     knownFeatures: { hasCenterStage: false, torokkoHint: "LEVEL1アリーナとLEVEL3/5/7スタンドの構成です。" }
   }
 ];
+const LALA_STAND_LAYOUTS = {
+  "2階スタンド": [
+    { id: "2f-stage-mobile", label: "移動観覧席 417-470番", seats: [417, 470], rows: [1, 14], block: ["A", 3], path: "M275 52H485V98H275Z", x: 380, y: 76 },
+    { id: "2f-left-corner", label: "左角 001-028番", seats: [1, 28], rows: [12, 19], block: ["B", 1], path: "M105 98H232V145H144Z", x: 170, y: 124 },
+    { id: "2f-left-mobile", label: "左長辺 移動 036-124番", seats: [36, 124], rows: [1, 9], block: ["C", 1], path: "M62 152H119V282H62Z", x: 90, y: 217 },
+    { id: "2f-left-fixed", label: "左長辺 固定 029-116番", seats: [29, 116], rows: [10, 24], block: ["C", 2], path: "M126 152H183V282H126Z", x: 154, y: 217 },
+    { id: "2f-left-lower-corner", label: "左下角 117-179番", seats: [117, 179], rows: [10, 28], block: ["D", 2], path: "M126 290H239V338H150Z", x: 184, y: 314 },
+    { id: "2f-front-mobile", label: "正面 移動 180-233番", seats: [180, 233], rows: [1, 7], block: ["E", 3], path: "M247 350H513V393H247Z", x: 380, y: 373 },
+    { id: "2f-front-fixed", label: "正面 固定 180-239番", seats: [180, 239], rows: [8, 25], block: ["D", 3], path: "M247 294H513V338H247Z", x: 380, y: 316 },
+    { id: "2f-right-lower-corner", label: "右下角 240-300番", seats: [240, 300], rows: [10, 28], block: ["D", 5], path: "M521 290H634L610 338H521Z", x: 570, y: 314 },
+    { id: "2f-right-fixed", label: "右長辺 固定 301-388番", seats: [301, 388], rows: [10, 23], block: ["C", 5], path: "M577 152H634V282H577Z", x: 605, y: 217 },
+    { id: "2f-right-mobile", label: "右長辺 移動 293-381番", seats: [293, 381], rows: [1, 9], block: ["C", 6], path: "M641 152H698V282H641Z", x: 670, y: 217 },
+    { id: "2f-right-corner", label: "右角 389-416番", seats: [389, 416], rows: [12, 19], block: ["B", 6], path: "M528 98H655L616 145H528Z", x: 591, y: 124 }
+  ],
+  "3階VIPフロア": [
+    { id: "3f-vip-room", label: "VIP ROOM", block: ["B", 1], path: "M90 105H280V175H90Z", x: 185, y: 140 },
+    { id: "3f-vip-box", label: "VIP BOX", block: ["B", 6], path: "M480 105H670V175H480Z", x: 575, y: 140 },
+    { id: "3f-balcony", label: "Balcony", block: ["D", 2], path: "M110 245H650V292H110Z", x: 380, y: 271 },
+    { id: "3f-general", label: "一般席 001-038番", seats: [1, 38], rows: [1, 3], block: ["E", 3], path: "M285 315H475V365H285Z", x: 380, y: 343 }
+  ],
+  "4階スタンド 下段": [
+    { id: "4f-lower-left", label: "左長辺 下段 001-087番", seats: [1, 87], rows: [1, 8], block: ["B", 1], path: "M78 112H145V282H78Z", x: 111, y: 197 },
+    { id: "4f-lower-left-corner", label: "左下角 下段 093-147番", seats: [93, 147], rows: [1, 8], block: ["D", 2], path: "M145 290H265V338H177Z", x: 204, y: 314 },
+    { id: "4f-lower-front", label: "正面短辺 下段 151-210番", seats: [151, 210], rows: [1, 8], block: ["E", 3], path: "M273 350H487V393H273Z", x: 380, y: 373 },
+    { id: "4f-lower-right-corner", label: "右下角 下段 214-266番", seats: [214, 266], rows: [1, 8], block: ["D", 5], path: "M495 290H615L583 338H495Z", x: 554, y: 314 },
+    { id: "4f-lower-right", label: "右長辺 下段 273-360番", seats: [273, 360], rows: [1, 8], block: ["B", 6], path: "M615 112H682V282H615Z", x: 648, y: 197 }
+  ],
+  "4階スタンド 上段": [
+    { id: "4f-upper-left", label: "左長辺 上段 001-092番", seats: [1, 92], rows: [5, 17], block: ["B", 1], path: "M62 112H129V282H62Z", x: 95, y: 197 },
+    { id: "4f-upper-left-corner", label: "左下角 上段 093-150番", seats: [93, 150], rows: [1, 17], block: ["D", 2], path: "M129 290H249V338H161Z", x: 188, y: 314 },
+    { id: "4f-upper-front", label: "正面短辺 上段 151-210番", seats: [151, 210], rows: [1, 17], block: ["E", 3], path: "M257 350H503V393H257Z", x: 380, y: 373 },
+    { id: "4f-upper-right-corner", label: "右下角 上段 211-272番", seats: [211, 272], rows: [1, 17], block: ["D", 5], path: "M511 290H631L599 338H511Z", x: 570, y: 314 },
+    { id: "4f-upper-right", label: "右長辺 上段 273-360番", seats: [273, 360], rows: [5, 17], block: ["B", 6], path: "M631 112H698V282H631Z", x: 664, y: 197 }
+  ]
+};
 const FEATURE_LABELS = {
   none: "なし",
   main_stage_front: "メインステージ前",
@@ -64,7 +101,8 @@ const TIER_LABELS = { vip: "VIP", general: "一般", annotated: "注釈付き" }
 const state = {
   user: null, venues: new Map(VENUE_PRESETS.map((venue) => [venue.id, venue])),
   events: [], event: null, reports: [], reportByUid: new Map(), mapArea: "arena",
-  standFloor: "", detail: null, zoom: 1, panX: 0, panY: 0,
+  standFloor: "", selectedVenueId: LALA_VENUE_ID, selectedSeatSection: null,
+  detail: null, zoom: 1, panX: 0, panY: 0,
   reportUnsubscribe: null, venueUnsubscribe: null,
   initialized: false, bodyOverflow: "", activePointers: new Map(), dragStart: null
 };
@@ -73,8 +111,35 @@ const esc = (value) => String(value ?? "").replace(/[&<>"']/g, (char) => ({
   "&": "&amp;", "<": "&lt;", ">": "&gt;", '"': "&quot;", "'": "&#39;"
 })[char]);
 const isAdmin = () => !!state.user && ADMIN_UIDS.includes(state.user.uid);
-const currentVenue = () => state.venues.get(state.event?.venueId) ||
-  VENUE_PRESETS.find((venue) => venue.id === state.event?.venueId) || VENUE_PRESETS[0];
+const canonicalVenueId = (id) => !id || id === LEGACY_LALA_VENUE_ID ? LALA_VENUE_ID : id;
+const currentVenue = () => {
+  const id = canonicalVenueId(state.event?.venueId || state.selectedVenueId);
+  return state.venues.get(id) || VENUE_PRESETS.find((venue) => venue.id === id) || VENUE_PRESETS[0];
+};
+function displayStandFloor(report) {
+  const floor = String(report?.standFloor || "");
+  if (state.event?.venueId !== LEGACY_LALA_VENUE_ID) return floor;
+  if (floor === "3階スタンド") return "3階VIPフロア";
+  if (floor === "4階スタンド") {
+    if (String(report.gateOrSection || "").includes("上段")) return "4階スタンド 上段";
+    if (String(report.gateOrSection || "").includes("下段")) return "4階スタンド 下段";
+    return Number(report.rowNum) >= 9 ? "4階スタンド 上段" : "4階スタンド 下段";
+  }
+  return floor;
+}
+function storedStandFloor(floor) {
+  if (state.event?.venueId !== LEGACY_LALA_VENUE_ID) return floor;
+  if (floor === "3階VIPフロア") return "3階スタンド";
+  if (floor === "4階スタンド 下段" || floor === "4階スタンド 上段") return "4階スタンド";
+  return floor;
+}
+const enabledAreas = () => {
+  const configured = state.event?.enabledAreas;
+  const areas = Array.isArray(configured)
+    ? configured.filter((area) => ["arena", "stand"].includes(area))
+    : [];
+  return areas.length ? areas : ["arena", "stand"];
+};
 const notify = (message, type = "info") => {
   if (typeof window.showToast === "function") window.showToast(message, type);
   else setStatus(message);
@@ -95,11 +160,14 @@ function setReportMessage(message, type = "info") {
 }
 
 function sanitizeVenue(id, data) {
+  id = canonicalVenueId(id);
   const preset = VENUE_PRESETS.find((venue) => venue.id === id);
   if (!preset) return null;
   const grid = data.defaultGrid || {};
-  const shape = ["vertical_rectangle", "wide_rectangle", "fan_shape"].includes(data.arenaShape)
-    ? data.arenaShape : preset.arenaShape;
+  const shape = id === LALA_VENUE_ID
+    ? preset.arenaShape
+    : ["vertical_rectangle", "wide_rectangle", "fan_shape", "u_shape"].includes(data.arenaShape)
+      ? data.arenaShape : preset.arenaShape;
   const maxCols = Math.min(8, Math.max(1, Math.floor(Number(grid.maxCols) || preset.defaultGrid.maxCols)));
   const maxRows = Math.min(7, Math.max(1, Math.floor(Number(grid.maxRows) || preset.defaultGrid.maxRows)));
   return {
@@ -110,8 +178,11 @@ function sanitizeVenue(id, data) {
       avgRowsPerBlock: Math.min(300, Math.max(1, Math.floor(Number(grid.avgRowsPerBlock) || preset.defaultGrid.avgRowsPerBlock))),
       avgSeatsPerRow: Math.min(1000, Math.max(1, Math.floor(Number(grid.avgSeatsPerRow) || preset.defaultGrid.avgSeatsPerRow)))
     },
-    standSections: Array.isArray(data.standSections) && data.standSections.length
-      ? data.standSections.filter((name) => typeof name === "string").slice(0, 12) : preset.standSections,
+    standSections: id === LALA_VENUE_ID
+      ? preset.standSections
+      : Array.isArray(data.standSections) && data.standSections.length
+        ? data.standSections.filter((name) => typeof name === "string").slice(0, 12)
+        : preset.standSections,
     knownFeatures: { ...preset.knownFeatures, ...(data.knownFeatures || {}) }
   };
 }
@@ -164,10 +235,10 @@ function blockColor(count) {
 function renderAreaTabs() {
   const tabs = $("seat-map-area-tabs");
   if (!tabs) return;
-  tabs.innerHTML = [
-    ["arena", "アリーナ"],
-    ["stand", "スタンド"]
-  ].map(([area, label]) => `<button type="button" role="tab" aria-selected="${state.mapArea === area}" data-area="${area}">${label}</button>`).join("");
+  const labels = { arena: "アリーナ", stand: "スタンド" };
+  tabs.innerHTML = enabledAreas().map((area) =>
+    `<button type="button" role="tab" aria-selected="${state.mapArea === area}" data-area="${area}">${labels[area]}</button>`
+  ).join("");
   tabs.querySelectorAll("button").forEach((button) => button.addEventListener("click", () => {
     state.mapArea = button.dataset.area;
     if (state.mapArea === "stand" && !currentVenue().standSections.includes(state.standFloor)) {
@@ -295,7 +366,71 @@ function renderArenaMap() {
 function renderStandMap() {
   const venue = currentVenue();
   const floor = state.standFloor || venue.standSections[0] || "スタンド";
-  const reports = mapData().filter((report) => report.areaType === "stand" && (report.standFloor || "") === floor);
+  const reports = mapData().filter((report) => report.areaType === "stand" && displayStandFloor(report) === floor);
+  if (venue.id === LALA_VENUE_ID) {
+    const layout = LALA_STAND_LAYOUTS[floor] || [];
+    const sectionReports = (section) => reports.filter((report) => {
+      if (report.gateOrSection === section.label) return true;
+      const row = Number(report.rowNum) || 0;
+      const seat = Number(report.seatNum) || 0;
+      if (section.seats && section.rows) {
+        return seat >= section.seats[0] && seat <= section.seats[1] &&
+          row >= section.rows[0] && row <= section.rows[1];
+      }
+      return String(report.blockRow).toUpperCase() === section.block[0] &&
+        Number(report.blockCol) === section.block[1];
+    });
+    const zones = layout.map((section) => {
+      const matchingReports = sectionReports(section);
+      const selected = state.selectedSeatSection?.id === section.id &&
+        state.selectedSeatSection?.floor === floor;
+      const seatLabel = section.seats
+        ? `${String(section.seats[0]).padStart(3, "0")}-${String(section.seats[1]).padStart(3, "0")}番`
+        : section.label;
+      const count = matchingReports.length;
+      const own = matchingReports.some((report) => report.uid === state.user?.uid);
+      const rowLabel = section.rows ? `<text x="${section.x}" y="${section.y + 8}" text-anchor="middle" class="lala-seat-zone-row">${section.rows[0]}-${section.rows[1]}列</text>` : "";
+      const countY = section.rows ? section.y + 18 : section.y + 12;
+      return `<g class="lala-seat-zone${selected ? " selected" : ""}" data-section-id="${section.id}" role="button" tabindex="0" aria-label="${esc(section.label)}、${section.rows ? `${section.rows[0]}-${section.rows[1]}列、` : ""}報告${count}件">
+        <path d="${section.path}" fill="${blockColor(count)}" stroke="${selected ? "#be185d" : "#806e88"}" stroke-width="${selected ? 4 : 2}" />
+        <text x="${section.x}" y="${section.y - 3}" text-anchor="middle" class="lala-seat-zone-label">${esc(seatLabel)}</text>
+        ${rowLabel}
+        <text x="${section.x}" y="${countY}" text-anchor="middle" class="lala-seat-zone-count">${count ? `${count}件${own ? " · 📍あなた" : ""}` : "選択"}</text>
+      </g>`;
+    }).join("");
+    const centerStage = state.event?.stagePattern === "center_stage_hanamichi";
+    const stage = centerStage
+      ? `<path d="M380 44V184" stroke="#be185d" stroke-width="8" stroke-dasharray="8 5"/><rect x="310" y="185" width="140" height="48" rx="12" class="lala-seat-stage"/><text x="380" y="214" text-anchor="middle" class="lala-seat-stage-label">センターステージ</text>`
+      : `<rect x="295" y="12" width="170" height="32" rx="10" class="lala-seat-stage"/><text x="380" y="33" text-anchor="middle" class="lala-seat-stage-label">MAIN STAGE</text>`;
+    const svg = `<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 760 425" role="img" aria-label="${esc(floor)} LaLa arena TOKYO-BAY 座席マップ">
+      <style>.lala-seat-zone{cursor:pointer}.lala-seat-zone:focus path,.lala-seat-zone:hover path{stroke:#be185d;stroke-width:4}.lala-seat-zone-label{font-size:10px;font-weight:800;fill:#33283a;pointer-events:none}.lala-seat-zone-row{font-size:8px;font-weight:700;fill:#604f68;pointer-events:none}.lala-seat-zone-count{font-size:8px;font-weight:700;fill:#604f68;pointer-events:none}.lala-seat-stage{fill:#4c1d5b}.lala-seat-stage-label{font-size:12px;font-weight:800;fill:#fff}</style>
+      <path d="M215 145V282Q215 350 280 350H480Q545 350 545 282V145" fill="none" stroke="#ded3e1" stroke-width="2" stroke-dasharray="5 5"/>
+      ${stage}
+      <text x="380" y="${centerStage ? 250 : 218}" text-anchor="middle" class="live-seat-level-label">${centerStage ? "花道・センターステージ配置" : "アリーナ"}</text>
+      <text x="380" y="${centerStage ? 267 : 237}" text-anchor="middle" class="live-seat-level-label">LaLa arena TOKYO-BAY · ${esc(floor)}</text>
+      <text x="380" y="414" text-anchor="middle" class="live-seat-level-label">座席番号は北側の端 001番から外周に沿って増加</text>
+      ${zones}
+    </svg>`;
+    $("seat-map-content").innerHTML = svg;
+    $("seat-map-content").style.transform = `translate(${state.panX}px, ${state.panY}px) scale(${state.zoom})`;
+    $("seat-map-content").querySelectorAll(".lala-seat-zone").forEach((zone) => {
+      const section = layout.find((item) => item.id === zone.dataset.sectionId);
+      if (!section) return;
+      const select = () => {
+        selectSeatSection(section, floor);
+        const related = sectionReports(section);
+        if (related.length) showBlockDetail(related[0]);
+      };
+      zone.addEventListener("click", select);
+      zone.addEventListener("keydown", (event) => {
+        if (event.key === "Enter" || event.key === " ") {
+          event.preventDefault();
+          select();
+        }
+      });
+    });
+    return;
+  }
   const width = 560, height = 300, centerX = width / 2, centerY = 155;
   const sections = new Map();
   reports.forEach((report) => {
@@ -334,20 +469,41 @@ function renderStandMap() {
   });
 }
 
+function selectSeatSection(section, floor) {
+  state.selectedSeatSection = { ...section, floor };
+  state.detail = null;
+  state.standFloor = floor;
+  state.mapArea = "stand";
+  $("seat-area-type").value = "stand";
+  $("seat-stand-floor").value = floor;
+  $("seat-block-row").value = section.block[0];
+  $("seat-block-col").value = section.block[1];
+  $("seat-gate").value = section.label;
+  renderMap();
+}
+
 function renderMap() {
-  renderAreaTabs();
-  renderStandTabs();
   const event = state.event;
   const content = $("seat-map-content");
-  if (!event || !content) {
-    if (content) content.innerHTML = `<p class="live-seat-help">公演データを読み込んでいます。</p>`;
-    return;
-  }
+  if (!content) return;
   const venue = currentVenue();
-  $("seat-event-meta").textContent = `${event.artist || ""} · ${event.title || ""} · ${event.date || ""} · ${venue.name}`;
-  $("seat-report-count").textContent = `報告 ${state.reports.length}件（キャパ約${venue.capacity.toLocaleString()}人）`;
+  $("seat-event-meta").textContent = event
+    ? `${event.artist || ""} · ${event.title || ""} · ${event.date || ""} · ${venue.name}`
+    : `${venue.name} · 公演未選択（座席図を表示中）`;
+  $("seat-report-count").textContent = event
+    ? `報告 ${state.reports.length}件（キャパ約${venue.capacity.toLocaleString()}人）`
+    : `キャパ約${venue.capacity.toLocaleString()}人 · 公演を選ぶと報告とマッチングが表示されます`;
+  const activeAreas = enabledAreas();
+  const areaSelect = $("seat-area-type");
+  areaSelect.innerHTML = activeAreas.map((area) =>
+    `<option value="${area}">${area === "arena" ? "アリーナ" : "スタンド"}</option>`
+  ).join("");
+  state.mapArea = activeAreas.includes(state.mapArea) ? state.mapArea : activeAreas[0] || "arena";
+  areaSelect.value = state.mapArea;
+  $("seat-report-submit").disabled = !event;
+  $("seat-share-button").disabled = !event;
   const standFloorField = $("seat-floor-field");
-  standFloorField?.classList.toggle("hidden", $("seat-area-type").value !== "stand");
+  standFloorField?.classList.toggle("hidden", state.mapArea !== "stand");
   $("seat-stand-floor").innerHTML = venue.standSections.map((section) =>
     `<option value="${esc(section)}">${esc(section)}</option>`
   ).join("");
@@ -356,6 +512,8 @@ function renderMap() {
     state.standFloor = venue.standSections[0] || "";
     $("seat-stand-floor").value = state.standFloor;
   }
+  renderAreaTabs();
+  renderStandTabs();
   if (state.mapArea === "stand") renderStandMap();
   else renderArenaMap();
   if (state.detail) showBlockDetail(state.detail);
@@ -367,9 +525,12 @@ function showBlockDetail(selection) {
   const box = $("seat-block-detail");
   if (!box) return;
   const venue = currentVenue();
+  const selectedFloor = selection.areaType === "stand"
+    ? displayStandFloor(selection) || selection.standFloor || state.standFloor
+    : "";
   const filtered = mapData().filter((report) => report.areaType === selection.areaType &&
     reportCellKey(report) === `${rowIndex(selection.blockRow, venue.defaultGrid.maxRows)}:${Math.min(venue.defaultGrid.maxCols, Math.max(1, Number(selection.blockCol) || 1))}` &&
-    (selection.areaType !== "stand" || (report.standFloor || "") === (selection.standFloor || state.standFloor)));
+    (selection.areaType !== "stand" || displayStandFloor(report) === selectedFloor));
   const vipCount = filtered.filter((report) => report.ticketTier === "vip").length;
   const vipPercent = filtered.length ? Math.round(vipCount / filtered.length * 100) : 0;
   const maxRow = Math.max(0, ...filtered.map((report) => Number(report.rowNum) || 0));
@@ -377,8 +538,8 @@ function showBlockDetail(selection) {
   const nearbyCount = mapData().filter((report) => report.areaType === selection.areaType &&
     Math.abs(rowIndex(report.blockRow, venue.defaultGrid.maxRows) - rowIndex(selection.blockRow, venue.defaultGrid.maxRows)) <= 1 &&
     Math.abs((Number(report.blockCol) || 1) - (Number(selection.blockCol) || 1)) <= 1 &&
-    (selection.areaType !== "stand" || (report.standFloor || "") === (selection.standFloor || state.standFloor))).length;
-  const floor = selection.areaType === "stand" ? ` · ${esc(selection.standFloor || state.standFloor)}` : "";
+    (selection.areaType !== "stand" || displayStandFloor(report) === selectedFloor)).length;
+  const floor = selection.areaType === "stand" ? ` · ${esc(selectedFloor)}` : "";
   const vipBadge = filtered.length && vipPercent >= 40 ? `<p>👑 VIPエリア推定（VIP率 ${vipPercent}%）</p>` : "";
   box.classList.remove("hidden");
   box.innerHTML = `<h3>${selection.areaType === "stand" ? "スタンド" : "アリーナ"} ${esc(selection.blockRow)}${esc(selection.blockCol)} ブロック${floor}</h3>
@@ -399,7 +560,7 @@ function updateNearbyText() {
   const nearby = mapData().filter((report) => report.areaType === own.areaType &&
     Math.abs(rowIndex(report.blockRow, venue.defaultGrid.maxRows) - rowIndex(own.blockRow, venue.defaultGrid.maxRows)) <= 1 &&
     Math.abs((Number(report.blockCol) || 1) - (Number(own.blockCol) || 1)) <= 1 &&
-    (own.areaType !== "stand" || report.standFloor === own.standFloor)).length;
+    (own.areaType !== "stand" || displayStandFloor(report) === displayStandFloor(own))).length;
   target.textContent = `近くの席の報告：${nearby}件`;
 }
 
@@ -414,6 +575,11 @@ function openLocalExchange() {
 
 function selectedEventChanged(eventId) {
   state.event = state.events.find((event) => event.id === eventId) || null;
+  state.selectedSeatSection = null;
+  if (state.event) {
+    state.selectedVenueId = canonicalVenueId(state.event.venueId);
+    $("seat-venue-select").value = state.selectedVenueId;
+  }
   state.reports = [];
   state.reportByUid.clear();
   state.detail = null;
@@ -426,7 +592,7 @@ function selectedEventChanged(eventId) {
       const own = state.reportByUid.get(state.user?.uid);
       if (own) {
         state.mapArea = own.areaType;
-        state.standFloor = own.standFloor || state.standFloor;
+        state.standFloor = displayStandFloor(own) || state.standFloor;
         fillFormFromReport(own);
       }
       renderMap();
@@ -438,31 +604,38 @@ function selectedEventChanged(eventId) {
   renderMap();
 }
 
+function renderEventOptions() {
+  const selector = $("seat-event-select");
+  const events = state.events.filter((event) => canonicalVenueId(event.venueId) === state.selectedVenueId);
+  selector.innerHTML = events.length
+    ? events.map((event) => `<option value="${esc(event.id)}">${esc(event.artist)} · ${esc(event.title)} · ${esc(event.date)}</option>`).join("")
+    : `<option value="">この会場の公演はまだ登録されていません</option>`;
+  selector.disabled = !events.length;
+  $("seat-report-submit").disabled = !events.length;
+  $("seat-share-button").disabled = !events.length;
+  if (events.length) {
+    const selected = events.some((event) => event.id === state.event?.id) ? state.event.id : events[0].id;
+    selector.value = selected;
+    selectedEventChanged(selected);
+  } else {
+    state.event = null;
+    state.reports = [];
+    state.reportByUid.clear();
+    state.reportUnsubscribe?.();
+    state.reportUnsubscribe = null;
+    renderMap();
+  }
+}
+
 async function loadEvents() {
   try {
     const snapshot = await getDocs(collection(db, "live_events"));
     state.events = snapshot.docs.map((item) => ({ ...item.data(), id: item.id }))
       .sort((a, b) => String(b.date || "").localeCompare(String(a.date || "")));
-    const selector = $("seat-event-select");
-    selector.innerHTML = state.events.length
-      ? state.events.map((event) => `<option value="${esc(event.id)}">${esc(event.artist)} · ${esc(event.title)} · ${esc(event.date)}</option>`).join("")
-      : `<option value="">公演はまだ登録されていません</option>`;
-    selector.disabled = !state.events.length;
-    $("seat-report-submit").disabled = !state.events.length;
-    $("seat-share-button").disabled = !state.events.length;
-    if (state.events.length) {
-      const selected = state.events.some((event) => event.id === state.event?.id) ? state.event.id : state.events[0].id;
-      selector.value = selected;
-      selectedEventChanged(selected);
-    } else {
-      state.event = null;
-      state.reportUnsubscribe?.();
-      state.reportUnsubscribe = null;
-      renderMap();
-      setStatus(isAdmin()
-        ? "公演がありません。会場プリセットを登録するとサンプル公演も作成されます。"
-        : "公演データがまだありません。管理者による公演登録後にご利用いただけます。");
-    }
+    renderEventOptions();
+    if (!state.events.length) setStatus(isAdmin()
+      ? "公演がありません。会場プリセットを登録するとサンプル公演も作成されます。"
+      : "公演データがまだありません。管理者による公演登録後にご利用いただけます。");
   } catch (error) {
     console.error("Live events could not be loaded:", error);
     setStatus("公演一覧を読み込めませんでした。通信状態をご確認ください。");
@@ -474,7 +647,7 @@ function listenToVenues() {
   state.venueUnsubscribe = onSnapshot(collection(db, "venues"), (snapshot) => {
     snapshot.docs.forEach((item) => {
       const venue = sanitizeVenue(item.id, item.data());
-      if (venue) state.venues.set(item.id, venue);
+      if (venue) state.venues.set(venue.id, venue);
     });
     if (state.event) renderMap();
   }, (error) => {
@@ -496,9 +669,10 @@ async function seedInitialData() {
   await setDoc(doc(db, "live_events", DEFAULT_EVENT_ID), {
     artist: "ILLIT",
     title: "ILLIT LIVE 'PRESS START' ENCORE",
-    venueId: "lala_arena_tokyobay",
+    venueId: LALA_VENUE_ID,
     date: "2026-12-13",
     stagePattern: "end_stage",
+    enabledAreas: ["arena", "stand"],
     reportCount: 0
   });
 }
@@ -510,16 +684,24 @@ async function createEvent() {
   const date = $("seat-new-date").value;
   const venueId = $("seat-new-venue").value;
   const stagePattern = $("seat-new-stage").value;
+  const enabled = [
+    $("seat-create-arena-enabled").checked ? "arena" : "",
+    $("seat-create-stand-enabled").checked ? "stand" : ""
+  ].filter(Boolean);
   if (!artist || !title || !date || !VENUE_PRESETS.some((venue) => venue.id === venueId)) {
     throw new Error("アーティスト、公演名、公演日、会場を入力してください。");
   }
+  if (!enabled.length) throw new Error("有効にするエリアを1つ以上選択してください。");
   if (!["end_stage", "center_stage_hanamichi"].includes(stagePattern)) throw new Error("ステージ配置を選択してください。");
   const baseId = `${artist}-${date}`.toLowerCase().replace(/[^a-z0-9-]+/g, "-").replace(/^-|-$/g, "").slice(0, 70) || "live-event";
   const id = `${baseId}-${Date.now().toString(36)}`;
   await setDoc(doc(db, "live_events", id), {
-    artist, title, venueId, date, stagePattern, reportCount: 0,
+    artist, title, venueId, date, stagePattern, enabledAreas: enabled, reportCount: 0,
     createdAt: serverTimestamp()
   });
+  state.selectedVenueId = venueId;
+  $("seat-venue-select").value = venueId;
+  state.selectedSeatSection = null;
   await loadEvents();
   $("seat-event-select").value = id;
   selectedEventChanged(id);
@@ -527,13 +709,22 @@ async function createEvent() {
 }
 
 function fillFormFromReport(report) {
+  const floor = displayStandFloor(report);
+  const sections = currentVenue().id === LALA_VENUE_ID ? LALA_STAND_LAYOUTS[floor] || [] : [];
+  const section = report.areaType === "stand"
+    ? sections.find((item) => item.label === report.gateOrSection) ||
+      sections.find((item) => item.seats &&
+        Number(report.seatNum) >= item.seats[0] && Number(report.seatNum) <= item.seats[1] &&
+        Number(report.rowNum) >= item.rows[0] && Number(report.rowNum) <= item.rows[1])
+    : null;
   $("seat-area-type").value = report.areaType || "arena";
   $("seat-block-row").value = report.blockRow || "";
   $("seat-block-col").value = report.blockCol || 1;
   $("seat-row-num").value = report.rowNum || "";
   $("seat-number").value = report.seatNum || "";
-  $("seat-stand-floor").value = report.standFloor || "";
-  $("seat-gate").value = report.gateOrSection || "";
+  $("seat-stand-floor").value = floor;
+  $("seat-gate").value = section?.label || report.gateOrSection || "";
+  state.selectedSeatSection = section ? { ...section, floor } : null;
   $("seat-ticket-tier").value = report.ticketTier || "general";
   $("seat-adjacent-feature").value = report.adjacentFeature || "none";
   $("seat-floor-field").classList.toggle("hidden", report.areaType !== "stand");
@@ -556,8 +747,30 @@ function reportFromForm() {
   if (!Number.isInteger(rowNum) || rowNum < 1 || rowNum > 300) throw new Error("列番号は1〜300の整数で入力してください。");
   if (!Number.isInteger(seatNum) || seatNum < 1 || seatNum > 1000) throw new Error("席番号は1〜1000の整数で入力してください。");
   if (!["arena", "stand"].includes(areaType)) throw new Error("エリアを選択してください。");
+  if (!enabledAreas().includes(areaType)) throw new Error("この公演では選択したエリアが無効です。");
   const standFloor = areaType === "stand" ? $("seat-stand-floor").value : "";
   if (areaType === "stand" && !venue.standSections.includes(standFloor)) throw new Error("会場のスタンド階を選択してください。");
+  if (areaType === "stand" && venue.id === LALA_VENUE_ID) {
+    const sections = LALA_STAND_LAYOUTS[standFloor] || [];
+    const gateOrSection = $("seat-gate").value;
+    const selected = state.selectedSeatSection?.floor === standFloor &&
+      state.selectedSeatSection?.label === gateOrSection
+      ? state.selectedSeatSection
+      : sections.find((section) => section.seats &&
+        seatNum >= section.seats[0] && seatNum <= section.seats[1] &&
+        rowNum >= section.rows[0] && rowNum <= section.rows[1]);
+    if (!selected) {
+      throw new Error("座席マップで該当セクションを選択し、列・席番号を確認してください。");
+    }
+    if (selected.seats && (seatNum < selected.seats[0] || seatNum > selected.seats[1])) {
+      throw new Error(`席番号は ${selected.seats[0]}〜${selected.seats[1]}番の範囲で入力してください。`);
+    }
+    if (selected.rows && (rowNum < selected.rows[0] || rowNum > selected.rows[1])) {
+      throw new Error(`列番号は ${selected.rows[0]}〜${selected.rows[1]}列の範囲で入力してください。`);
+    }
+    state.selectedSeatSection = selected;
+    $("seat-gate").value = selected.label;
+  }
   const ticketTier = $("seat-ticket-tier").value;
   const adjacentFeature = $("seat-adjacent-feature").value;
   if (!Object.prototype.hasOwnProperty.call(TIER_LABELS, ticketTier) ||
@@ -565,7 +778,7 @@ function reportFromForm() {
     throw new Error("席種または周辺メモを選択し直してください。");
   }
   return {
-    areaType, blockRow, blockCol, standFloor,
+    areaType, blockRow, blockCol, standFloor: areaType === "stand" ? storedStandFloor(standFloor) : "",
     gateOrSection: $("seat-gate").value.trim().slice(0, 32),
     rowNum, seatNum, ticketTier, adjacentFeature,
     updatedAt: serverTimestamp()
@@ -619,6 +832,10 @@ function restoreDraftIfAvailable() {
     setReportMessage("以前の座席報告の下書きがありますが、公演データが見つかりません。", "error");
     return;
   }
+  const draftEvent = state.events.find((event) => event.id === draft.eventId);
+  state.selectedVenueId = canonicalVenueId(draftEvent?.venueId);
+  $("seat-venue-select").value = state.selectedVenueId;
+  renderEventOptions();
   $("seat-event-select").value = draft.eventId;
   selectedEventChanged(draft.eventId);
   fillFormFromReport(draft.report);
@@ -658,7 +875,7 @@ async function submitReport(reportOverride, eventId) {
     state.reportByUid.set(state.user.uid, optimistic);
     state.reports = [...state.reportByUid.values()];
     state.mapArea = report.areaType;
-    state.standFloor = report.standFloor || state.standFloor;
+    state.standFloor = state.selectedSeatSection?.floor || displayStandFloor(report) || state.standFloor;
     state.detail = report;
     renderMap();
     focusOwnPin();
@@ -902,7 +1119,7 @@ function createShareCanvas() {
         ctx.stroke();
         ctx.fillStyle = "#be185d";
         ctx.font = "800 18px system-ui, sans-serif";
-        ctx.fillText(`📍 ${report.standFloor} ${report.blockRow}${report.blockCol}`, x, y - 18);
+        ctx.fillText(`📍 ${displayStandFloor(report)} ${report.blockRow}${report.blockCol}`, x, y - 18);
       }
     });
   }
@@ -995,8 +1212,15 @@ async function initLiveSeatMap() {
   state.initialized = true;
   listenToVenues();
   $("seat-event-select").addEventListener("change", (event) => selectedEventChanged(event.target.value));
+  $("seat-venue-select").addEventListener("change", (event) => {
+    state.selectedVenueId = canonicalVenueId(event.target.value);
+    state.selectedSeatSection = null;
+    state.standFloor = "";
+    renderEventOptions();
+  });
   $("seat-area-type").addEventListener("change", (event) => {
     state.mapArea = event.target.value;
+    state.selectedSeatSection = null;
     $("seat-floor-field").classList.toggle("hidden", event.target.value !== "stand");
     if (event.target.value === "stand") {
       state.standFloor = currentVenue().standSections[0] || "";
@@ -1005,6 +1229,7 @@ async function initLiveSeatMap() {
   });
   $("seat-stand-floor").addEventListener("change", (event) => {
     state.standFloor = event.target.value;
+    state.selectedSeatSection = null;
     renderMap();
   });
   $("seat-report-submit").addEventListener("click", () => {
@@ -1046,9 +1271,14 @@ async function initLiveSeatMap() {
     } finally { button.disabled = false; }
   });
   $("seat-new-date").value = new Date().toISOString().slice(0, 10);
+  $("seat-venue-select").innerHTML = VENUE_PRESETS.map((venue) =>
+    `<option value="${venue.id}">${esc(venue.name)}</option>`
+  ).join("");
+  $("seat-venue-select").value = state.selectedVenueId;
   $("seat-new-venue").innerHTML = VENUE_PRESETS.map((venue) =>
     `<option value="${venue.id}">${esc(venue.name)}</option>`
   ).join("");
+  $("seat-new-venue").value = LALA_VENUE_ID;
   $("seat-admin-tools").classList.toggle("hidden", !isAdmin());
   state.standFloor = VENUE_PRESETS[0].standSections[0];
   if (isAdmin()) {
@@ -1100,6 +1330,3 @@ document.addEventListener("keydown", (event) => {
     window.closeLiveSeatMap();
   }
 });
-
-// Ensure admin venue selector is populated on load when moved to Admin panel
-window.addEventListener("DOMContentLoaded", () => { try { const btn = document.getElementById("seat-seed-button"); if (btn && typeof renderVenueOptions === "function") renderVenueOptions(); } catch (_) {} });
