@@ -384,7 +384,7 @@ function showBlockDetail(selection) {
   box.innerHTML = `<h3>${selection.areaType === "stand" ? "スタンド" : "アリーナ"} ${esc(selection.blockRow)}${esc(selection.blockCol)} ブロック${floor}</h3>
     <p>最大列：${maxRow ? maxRow + "列" : "未報告"} / 最大席番号：${maxSeat || "未報告"}</p><p>報告：${filtered.length}件（VIP ${vipPercent}%）</p>
     ${vipBadge}<p>花道・センステ・トロッコ関連：${filtered.filter((report) => ["hanamichi_side", "center_stage_front", "torokko_side"].includes(report.adjacentFeature)).length}件</p>
-    <p>近くの席の報告：${nearbyCount}件</p>
+    <p>近くの席の報告：${nearbyCount}件</p>`;
 }
 
 function updateNearbyText() {

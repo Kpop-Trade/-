@@ -19630,7 +19630,7 @@ window.openAzukariApp = function() {
     // ==========================================
     const _cardFeatureCache = {};
     const CARD_FEAT_VERSION = 4;
-    const CARD_CANDIDATE_TOP_K = 8;
+    const CARD_CANDIDATE_TOP_K = 3;
 
     function setAiSearchStatus(message, loading = true) {
       ["similar-cards-suggest", "mycards-image-search-result"].forEach((id) => {
@@ -20142,7 +20142,7 @@ window.openAzukariApp = function() {
       if (!_aiCardVectorsPromise) {
         const pending = (async () => {
           // 共通マスター DINOv2 インデックス（全ユーザーが参照する全体カタログ）
-          const base = await fetch("./card_vectors.json?v=20261207-all-groups-ai-search", { cache: "force-cache" })
+          const base = await fetch("./card_vectors.json?v=20261117b", { cache: "no-store" })
             .then(r => r.ok ? r.json() : null)
             .then(d => (d && d.vectors) ? { ...d.vectors } : {})
             .catch(() => ({}));
@@ -21308,8 +21308,7 @@ window.openAzukariApp = function() {
       const best = scored.reduce((maximum, item) => Math.max(maximum, item.raw), -Infinity);
       if (best < 0.5) return [];
       const span = best >= 0.93 ? 0.018 : best >= 0.86 ? 0.032 : 0.050;
-      const near = scored.filter(s => best - s.raw <= span
-        && !(Number.isFinite(s.pix) && s.pix < 0.45));
+      const near = scored.filter(s => best - s.raw <= span);
       return (near.length ? near : scored).slice(0, candidateLimit);
     }
     function dinov2MatchScore(dot) {
@@ -21375,27 +21374,28 @@ window.openAzukariApp = function() {
       const precomputedQVecs = Array.isArray(precomputedVectors)
         ? precomputedVectors.filter(isValidDinoVector)
         : [];
-      const queryGroups = [];
-      const extractQueryGroup = async (source) => {
-        const views = await cardQueryViews(source);
-        const group = [];
-        for (const view of views) {
+      const queryViews = await cardQueryViews(dataUrl);
+      const queryVectors = precomputedQVecs.slice(0, 2);
+      if (!queryVectors.length) {
+        for (const view of queryViews) {
           const out = await extractor(view, { pooling: "mean", normalize: true });
-          const qVec = poolImageEmbedding(out);
-          if (isValidDinoVector(qVec)) group.push(qVec);
+          const queryVector = poolImageEmbedding(out);
+          if (isValidDinoVector(queryVector)) queryVectors.push(queryVector);
         }
-        if (group.length) queryGroups.push(group);
-      };
-      if (precomputedQVecs.length) queryGroups.push(precomputedQVecs.slice(0, 2));
-      else await extractQueryGroup(dataUrl);
+      }
       const frameSources = Array.isArray(recognitionFrameDataUrls)
         ? recognitionFrameDataUrls.filter(source => typeof source === "string" && source.startsWith("data:")).slice(-4)
         : [];
       for (const source of frameSources) {
-        await extractQueryGroup(source);
+        const views = await cardQueryViews(source);
+        for (const view of views) {
+          const out = await extractor(view, { pooling: "mean", normalize: true });
+          const queryVector = poolImageEmbedding(out);
+          if (isValidDinoVector(queryVector)) queryVectors.push(queryVector);
+        }
         await new Promise(resolve => setTimeout(resolve, 0));
       }
-      if (!queryGroups.length) {
+      if (!queryVectors.length) {
         throw new Error("検索画像から768次元の特徴量を抽出できませんでした");
       }
 
@@ -21431,40 +21431,20 @@ window.openAzukariApp = function() {
 
       setAiSearchStatus(`✨ 類似トレカを検索中…（${allCards.length.toLocaleString("ja-JP")}件）`);
       const scored = [];
-      const frameWinners = queryGroups.map(() => ({ card: null, raw: -Infinity }));
       let compared = 0;
       for (let cardIndex = 0; cardIndex < allCards.length; cardIndex++) {
         const c = allCards[cardIndex];
         const v = vecMap[c.vectorId || c.id] || c.embedding;
         if (!isValidDinoVector(v)) continue;
-        const frameScores = queryGroups.map((group) => {
-          const dot = (qVec) => {
-            if (!isValidDinoVector(qVec)) return -1;
-            let value = 0;
-            for (let i = 0; i < qVec.length; i++) value += qVec[i] * v[i];
-            return Number.isFinite(value) ? value : -1;
-          };
-          const full = dot(group[0]);
-          const center = dot(group[1] || group[0]);
-          return full * 0.68 + center * 0.32;
-        });
-        if (!frameScores.some(score => score >= 0)) continue;
+        let dot = -1;
+        for (const queryVector of queryVectors) {
+          let score = 0;
+          for (let i = 0; i < queryVector.length; i++) score += queryVector[i] * v[i];
+          if (Number.isFinite(score) && score > dot) dot = score;
+        }
+        if (dot < 0) continue;
         compared++;
-        const raw = frameScores.reduce((sum, score) => sum + score, 0) / frameScores.length;
-        const result = {
-          card: c,
-          score: dinov2MatchScore(raw),
-          raw,
-          frameScores,
-          frameVotes: 0,
-          frameCount: queryGroups.length
-        };
-        scored.push(result);
-        frameScores.forEach((score, frameIndex) => {
-          if (score >= 0.5 && score > frameWinners[frameIndex].raw) {
-            frameWinners[frameIndex] = { card: result, raw: score };
-          }
-        });
+        scored.push({ card: c, score: dinov2MatchScore(dot), raw: dot });
         if (cardIndex > 0 && cardIndex % 1000 === 0) {
           setAiSearchStatus(`✨ 類似トレカを検索中…（${cardIndex.toLocaleString("ja-JP")}/${allCards.length.toLocaleString("ja-JP")}件）`);
           await new Promise((resolve) => setTimeout(resolve, 0));
@@ -21473,18 +21453,10 @@ window.openAzukariApp = function() {
       if (!compared) {
         throw new Error("有効なトレカベクトルがありません（次元数または形式を確認してください）");
       }
-      if (queryGroups.length > 1) {
-        frameWinners.forEach(winner => {
-          if (winner.card) winner.card.frameVotes++;
-        });
-      }
-      const scoreOrder = queryGroups.length > 1
-        ? (a, b) => b.raw - a.raw || b.frameVotes - a.frameVotes
-        : (a, b) => b.raw - a.raw;
-      scored.sort(scoreOrder);
-      const head = scored.slice(0, 80);
+      scored.sort((a, b) => b.raw - a.raw);
+      const head = scored.slice(0, 12);
       try {
-        const qFeat = await extractImageFeatures(dataUrl);
+        const qFeat = await extractImageFeatures(queryViews[0]);
         if (qFeat) {
           const rerankCandidate = async (s) => {
             const url = typeof getCardPhoto === "function" ? getCardPhoto(s.card && s.card.id) : "";
@@ -21498,23 +21470,19 @@ window.openAzukariApp = function() {
             const pix = calcFeatureSimilarity(qFeat, feat) / 100;
             s.base = s.raw;
             s.pix = pix;
-            s.raw = (s.base * 0.40 + pix * 0.60) * (pix < 0.45 ? 0.40 : 1);
-            s.score = Math.max(1, Math.min(99, Math.round(s.raw * 100)));
+            if (pix > 0) s.raw = s.base * 0.82 + pix * 0.18;
+            s.score = Math.max(1, Math.min(99, Math.round((s.raw * 0.55 + pix * 0.45) * 100)));
           };
-          for (let i = 0; i < head.length; i += 8) {
-            await Promise.all(head.slice(i, i + 8).map(rerankCandidate));
-          }
-          head.sort(scoreOrder);
+          await Promise.all(head.map(rerankCandidate));
+          head.sort((a, b) => b.raw - a.raw);
         }
-      } catch (error) {
-        console.warn("Image feature reranking skipped:", error);
-      }
+      } catch (_) {}
       const rankedCandidates = new Map();
-      head.concat(scored.slice(head.length)).forEach(item => {
+      head.concat(scored.slice(12)).forEach(item => {
         const id = String(item.card?.id || "");
         if (id && !rankedCandidates.has(id)) rankedCandidates.set(id, item);
       });
-      const matches = pickNearMatches([...rankedCandidates.values()].sort(scoreOrder), candidateLimit);
+      const matches = pickNearMatches([...rankedCandidates.values()].sort((a, b) => b.raw - a.raw), candidateLimit);
       // 自分の所持カードと全体カタログの同一トレカが両方ヒットした場合は優先度の高い一方だけ残す
       const dedupedMatches = [];
       const matchCanonical = new Set();
@@ -21533,14 +21501,13 @@ window.openAzukariApp = function() {
     };
 
     async function recognizeCardImage(dataUrl, precomputedVectors = null) {
-      let aiMatches = [];
       try {
-        aiMatches = await _findSimilarCardsWithAIRaw(dataUrl, precomputedVectors);
+        const aiMatches = await _findSimilarCardsWithAIRaw(dataUrl, precomputedVectors);
+        if (aiMatches && aiMatches.length) return aiMatches;
       } catch (e) {
-        setAiSearchStatus(`⚠️ AI画像検索に失敗しました: ${e?.message || e}`, false);
-        throw e;
+        console.warn("DINOv2 search failed:", e);
       }
-      return Array.isArray(aiMatches) ? aiMatches : [];
+      return findSimilarCards(dataUrl, true);
     }
     window.runListingImageSearch = async function(inputEl) {
       const file = inputEl && inputEl.files && inputEl.files[0];
@@ -21595,7 +21562,7 @@ window.openAzukariApp = function() {
         if (requestToken !== imageSearchToken) return;
         let cards = [];
         try {
-          const matches = await recognizeCardImage(query, vectors);
+          const matches = await recognizeCardImage(query);
           cards = Array.isArray(matches) ? matches : [];
         } catch (error) {
           aiSearchError = error;
