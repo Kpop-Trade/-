@@ -430,16 +430,22 @@ function forceShowSingleGuideModal() {
     captureRequestId += 1;
     if (captureInProgress) closeAfterCapture = true;
     else stopSingleStream();
+    window.__cardFrameDetector?.stopLoop?.();
     clearPreview();
+    isCapturedPreview = false;
+    window.__singleGuideCapturedPreview = false;
     const modal = document.getElementById("single-guide-modal");
     if (modal) {
+      modal.classList.remove("is-captured-preview");
       modal.classList.add("hidden");
       modal.style.setProperty("display", "none", "important");
       modal.style.setProperty("visibility", "hidden", "important");
     }
+    document.body.style.overflow = "";
   }
 
   window.openSingleGuideCam = async function (mode, options = {}) {
+    window.SmartCardScanner?.close?.();
     captureRequestId += 1;
     captureInProgress = false;
     closeAfterCapture = false;
@@ -606,6 +612,21 @@ function forceShowSingleGuideModal() {
     });
   }
 
+  function hasVisibleVideoFrame(video) {
+    const sample = document.createElement("canvas");
+    sample.width = 32;
+    sample.height = 32;
+    const context = sample.getContext("2d", { willReadFrequently: true });
+    if (!context) return false;
+    context.drawImage(video, 0, 0, sample.width, sample.height);
+    const pixels = context.getImageData(0, 0, sample.width, sample.height).data;
+    let visiblePixels = 0;
+    for (let i = 0; i < pixels.length; i += 4) {
+      if (Math.max(pixels[i], pixels[i + 1], pixels[i + 2]) > 20) visiblePixels += 1;
+    }
+    return visiblePixels > sample.width * sample.height * 0.01;
+  }
+
   function isValidQuad(corners) {
     return Array.isArray(corners) && corners.length === 4
       && corners.every((point) => Number.isFinite(point?.x) && Number.isFinite(point?.y)
@@ -712,9 +733,14 @@ function forceShowSingleGuideModal() {
     const requestId = ++captureRequestId;
     if (snapButton) snapButton.disabled = true;
     hideError();
-    const jpegPromise = createCapturedPhoto(video, frame, brightnessInput ? brightnessInput.value : 110);
-    capturePromise = jpegPromise;
+    let jpegPromise = null;
     try {
+      if (!hasVisibleVideoFrame(video)) {
+        showError("カメラ映像がまだ表示されていません。映像が表示されてから撮影してください。");
+        return;
+      }
+      jpegPromise = createCapturedPhoto(video, frame, brightnessInput ? brightnessInput.value : 110);
+      capturePromise = jpegPromise;
       const blob = await jpegPromise;
       if (requestId !== captureRequestId) return;
       const file = new File([blob], "single_guide_card.jpg", { type: "image/jpeg" });
@@ -759,7 +785,7 @@ function forceShowSingleGuideModal() {
         showError(error.message || "写真を撮影できませんでした。もう一度お試しください。");
       }
     } finally {
-      if (capturePromise === jpegPromise) capturePromise = null;
+      if (jpegPromise && capturePromise === jpegPromise) capturePromise = null;
       if (closeAfterCapture) {
         stopSingleStream();
         closeAfterCapture = false;

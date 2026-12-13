@@ -84,7 +84,7 @@
 
   <script src="./js/tailwind-config.js?v=20261206-brand-palette"></script>
   <link rel="stylesheet" href="./styles.css?v=20261213-seller-icon">
-  <link rel="stylesheet" href="./css/smart-card-scanner.css?v=20261212-smart-scanner-v6">
+  <link rel="stylesheet" href="./css/smart-card-scanner.css?v=20261213-smart-scanner-preview-v1">
   <link rel="stylesheet" href="./liquid-glass.css?v=20261206-brand-palette">
   <link rel="stylesheet" href="./mycards-binder.css?v=20261211-binder-album-first-v1">
   <link rel="stylesheet" href="./card-3d-view.css?v=20261208-card-3d-immersive-v1">
@@ -18673,7 +18673,7 @@ function getAiCardVectors() {
     <div id="single-guide-recent-list"></div>
   </section>
 </div>
-<script src="./js/single-guide-cam.js?v=20261213-guide-cam-preview-fallback-v3"></script>
+<script src="./js/single-guide-cam.js?v=20261213-guide-cam-restore-v1"></script>
 
 <script src="./js/guide-cam-mode-sync.js?v=20261206-listing-perf"></script>
 
@@ -18681,7 +18681,10 @@ function getAiCardVectors() {
 <script id="ai-scan-anim-script" src="./js/ai-scan-anim.js?v=20261207-smooth-ai-scan"></script>
   <script src="./card-frame-detector.js?v=20261213-multichannel-edge-hull-v3"></script>
 <script src="./js/guide-cam-shell.js?v=20261212-guide-cam-nomask-v1"></script>
-<script src="./js/smart-card-scanner.js?v=20261212-smart-scanner-v6"></script>
+<script>
+  window.GUIDE_CAMERA_CONFIG = Object.assign({ useSmartCardScanner: false }, window.GUIDE_CAMERA_CONFIG || {});
+</script>
+<script src="./js/smart-card-scanner.js?v=20261213-smart-scanner-preview-v1"></script>
 
 <script src="./js/member-field-toggle.js?v=20261206-listing-perf"></script>
 

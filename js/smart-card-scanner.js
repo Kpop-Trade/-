@@ -1,4 +1,10 @@
 (function (root) {
+  const cameraConfig = root.GUIDE_CAMERA_CONFIG && typeof root.GUIDE_CAMERA_CONFIG === "object"
+    ? root.GUIDE_CAMERA_CONFIG
+    : {};
+  cameraConfig.useSmartCardScanner = cameraConfig.useSmartCardScanner === true;
+  root.GUIDE_CAMERA_CONFIG = cameraConfig;
+
   const OUT_W = 550;
   const OUT_H = 850;
   const TARGET_ASPECT = 85 / 55;
@@ -775,9 +781,10 @@
     modal: null,
     video: null,
     canvas: null,
-    status: null,
     preview: null,
     actions: null,
+    shutterRow: null,
+    status: null,
     error: null,
     recent: null,
     recentList: null,
@@ -798,8 +805,10 @@
   let highCount = 0;
   let frameFresh = false;
   let pendingFile = null;
+  let pendingRecentUrl = "";
   let previewUrl = "";
   let phase = "closed";
+  let scanSessionId = 0;
   let workCanvas = null;
 
   function ensureDom() {
@@ -827,6 +836,11 @@
       '<button type="button" id="smart-card-scanner-shutter" aria-label="撮影"></button>',
       "<span></span>",
       "</div>",
+      '<img id="smart-card-scanner-preview" alt="撮影した写真のプレビュー" hidden>',
+      '<div id="smart-card-scanner-preview-actions" hidden>',
+      '<button type="button" id="smart-card-scanner-retake">撮り直す</button>',
+      '<button type="button" id="smart-card-scanner-use">この写真を使う</button>',
+      "</div>",
       '<p id="smart-card-scanner-error" hidden></p>',
       '<section id="smart-card-scanner-recent" aria-label="最近のスキャン">',
       '<button type="button" id="smart-card-scanner-recent-handle">最近のスキャン</button>',
@@ -838,6 +852,9 @@
     ui.modal = modal;
     ui.video = modal.querySelector("#smart-card-scanner-vid");
     ui.canvas = modal.querySelector("#smart-card-scanner-canvas");
+    ui.preview = modal.querySelector("#smart-card-scanner-preview");
+    ui.actions = modal.querySelector("#smart-card-scanner-preview-actions");
+    ui.shutterRow = modal.querySelector("#smart-card-scanner-shutter-row");
     ui.status = modal.querySelector("#smart-card-scanner-status");
     ui.rate = modal.querySelector("#smart-card-scanner-rate");
     ui.rateRing = modal.querySelector("#smart-card-scanner-ring");
@@ -849,6 +866,8 @@
     ui.shutter = modal.querySelector("#smart-card-scanner-shutter");
     pinVideo();
     modal.querySelector("#smart-card-scanner-close").addEventListener("click", close);
+    modal.querySelector("#smart-card-scanner-use").addEventListener("click", usePhoto);
+    modal.querySelector("#smart-card-scanner-retake").addEventListener("click", retake);
     ui.shutter.addEventListener("click", () => capture(false));
     modal.querySelector("#smart-card-scanner-gallery").addEventListener("click", chooseGallery);
     modal.querySelector("#smart-card-scanner-recent-handle").addEventListener("click", () => {
@@ -1164,6 +1183,21 @@
     return canvas;
   }
 
+  function hasVisibleFrame(source) {
+    const sample = document.createElement("canvas");
+    sample.width = 32;
+    sample.height = 32;
+    const context = sample.getContext("2d", { willReadFrequently: true });
+    if (!context) return false;
+    context.drawImage(source, 0, 0, sample.width, sample.height);
+    const pixels = context.getImageData(0, 0, sample.width, sample.height).data;
+    let visiblePixels = 0;
+    for (let i = 0; i < pixels.length; i += 4) {
+      if (Math.max(pixels[i], pixels[i + 1], pixels[i + 2]) > 20) visiblePixels += 1;
+    }
+    return visiblePixels > sample.width * sample.height * 0.01;
+  }
+
   function guideCornersInVideo() {
     const video = ui.video;
     const guide = document.getElementById("smart-card-scanner-guide");
@@ -1219,30 +1253,71 @@
     });
   }
 
-  async function finishScan(source, normCorners, auto) {
+  async function finishScan(source, normCorners, auto, requestId) {
     const pixels = normCorners.map((point) => ({
       x: point.x * source.width,
       y: point.y * source.height
     }));
     const warped = warpToCard(source, pixels) || coverFitCard(source);
     const file = await canvasToFile(warped);
+    if (requestId !== scanSessionId || phase === "closed") return;
     recognitionUrl = warped.toDataURL("image/jpeg", 0.88);
     try {
       const thumb = document.createElement("canvas");
       thumb.width = 110;
       thumb.height = 170;
       thumb.getContext("2d").drawImage(warped, 0, 0, 110, 170);
-      rememberScan(thumb.toDataURL("image/jpeg", 0.72));
-      renderRecent();
+      pendingRecentUrl = thumb.toDataURL("image/jpeg", 0.72);
     } catch (error) {}
     if (auto) {
       try { navigator.vibrate?.(30); } catch (error) {}
     }
-    deliver(file);
+    pendingFile = file;
+    if (previewUrl) URL.revokeObjectURL(previewUrl);
+    previewUrl = URL.createObjectURL(file);
+    ui.preview.src = previewUrl;
+    ui.preview.hidden = false;
+    ui.actions.hidden = false;
+    ui.shutterRow.hidden = true;
+    ui.modal.classList.add("is-preview");
+    stopStream();
+    phase = "preview";
+  }
+
+  function usePhoto() {
+    if (phase !== "preview" || !pendingFile) return;
+    if (pendingRecentUrl) {
+      rememberScan(pendingRecentUrl);
+      renderRecent();
+    }
+    deliver(pendingFile, scanSessionId);
+  }
+
+  async function retake() {
+    const requestId = scanSessionId;
+    if (previewUrl) URL.revokeObjectURL(previewUrl);
+    previewUrl = "";
+    pendingFile = null;
+    pendingRecentUrl = "";
+    recognitionUrl = "";
+    ui.preview.removeAttribute("src");
+    ui.preview.hidden = true;
+    ui.actions.hidden = true;
+    ui.shutterRow.hidden = false;
+    ui.modal.classList.remove("is-preview");
+    smoothed = null;
+    stableFrames = 0;
+    phase = "live";
+    setStatus("トレカを映してください");
+    await startStream();
+    if (requestId !== scanSessionId || phase !== "live") return;
+    loopOn = true;
+    requestAnimationFrame(loop);
   }
 
   async function capture(auto) {
     if (phase !== "live" || !ui.video.videoWidth) return;
+    const requestId = scanSessionId;
     const corners = smoothed && smoothed.length === 4 ? smoothed.map((point) => ({ x: point.x, y: point.y })) : null;
     if (!corners || !viewportCardOk(corners)) {
       displayedRate = 0;
@@ -1250,13 +1325,22 @@
       showError("カードを枠の中に合わせてください。");
       return;
     }
+    showError("");
     phase = "capturing";
     loopOn = false;
     if (auto) drawCorners(corners, 100, "#ec4899");
     try {
       const source = grabSourceCanvas();
-      await finishScan(source, corners, auto);
+      if (!hasVisibleFrame(source)) {
+        showError("カメラ映像がまだ表示されていません。映像が表示されてから撮影してください。");
+        phase = "live";
+        loopOn = true;
+        requestAnimationFrame(loop);
+        return;
+      }
+      await finishScan(source, corners, auto, requestId);
     } catch (error) {
+      if (requestId !== scanSessionId || phase === "closed") return;
       console.error(error);
       showError("撮影できませんでした。もう一度お試しください。");
       phase = "live";
@@ -1274,7 +1358,8 @@
     return document.getElementById("post-photo-input") || document.getElementById("post-camera-input");
   }
 
-  function deliver(file) {
+  function deliver(file, requestId) {
+    if (requestId !== scanSessionId || phase === "closed") return;
     const side = options.side === "back" || /(?:^|[-_])back(?:$|[-_])/i.test(String(mode)) ? "back" : "front";
     window.__singleGuideMode = mode;
     window.__singleGuideSide = side;
@@ -1364,8 +1449,10 @@
       const file = input.files && input.files[0];
       input.remove();
       if (!file) return;
+      const requestId = scanSessionId;
       try {
         const prepared = await prepareGalleryFile(file);
+        if (requestId !== scanSessionId || phase !== "live") return;
         if (!prepared) {
           showError("トレカを認識できませんでした。中央に大きく写してください。");
           return;
@@ -1373,8 +1460,9 @@
         loopOn = false;
         phase = "capturing";
         stopStream();
-        await finishScan(prepared.source, prepared.corners, false);
+        await finishScan(prepared.source, prepared.corners, false, requestId);
       } catch (error) {
+        if (requestId !== scanSessionId || phase === "closed") return;
         console.error(error);
         showError("画像を読み込めませんでした。別の写真を選んでください。");
       }
@@ -1384,6 +1472,7 @@
   }
 
   function close() {
+    scanSessionId += 1;
     phase = "closed";
     loopOn = false;
     stopStream();
@@ -1398,20 +1487,32 @@
     highCount = 0;
     frameFresh = false;
     pendingFile = null;
+    pendingRecentUrl = "";
     if (previewUrl) URL.revokeObjectURL(previewUrl);
     previewUrl = "";
-    if (ui.modal) ui.modal.hidden = true;
+    if (ui.modal) {
+      ui.modal.classList.remove("is-preview");
+      ui.modal.hidden = true;
+    }
+    if (ui.preview) {
+      ui.preview.removeAttribute("src");
+      ui.preview.hidden = true;
+    }
+    if (ui.actions) ui.actions.hidden = true;
+    if (ui.shutterRow) ui.shutterRow.hidden = false;
     document.body.style.overflow = "";
   }
 
   async function open(nextMode, nextOptions) {
     ensureDom();
     try { root.closeSingleGuideCam?.(); } catch (error) {}
+    const requestId = ++scanSessionId;
     mode = nextMode || "post";
     options = nextOptions && typeof nextOptions === "object" ? nextOptions : {};
     window.__singleGuideMode = mode;
     window.__singleGuideSide = options.side === "back" || /back/i.test(String(mode)) ? "back" : "front";
     pendingFile = null;
+    pendingRecentUrl = "";
     smoothed = null;
     stableFrames = 0;
     missFrames = 0;
@@ -1423,6 +1524,10 @@
     highCount = 0;
     frameFresh = false;
     ui.modal.hidden = false;
+    ui.modal.classList.remove("is-preview");
+    ui.preview.hidden = true;
+    ui.actions.hidden = true;
+    ui.shutterRow.hidden = false;
     document.body.style.overflow = "hidden";
     pinVideo();
     resizeCanvas();
@@ -1432,6 +1537,7 @@
     showError("");
     phase = "live";
     await startStream();
+    if (requestId !== scanSessionId || phase !== "live") return;
     loopOn = true;
     requestAnimationFrame(loop);
   }
@@ -1439,8 +1545,10 @@
   api.open = open;
   api.close = close;
   const previousOpen = root.openSingleGuideCam;
-  root.openSingleGuideCam = function (nextMode, nextOptions) {
-    return open(nextMode, nextOptions);
-  };
   root.__previousOpenSingleGuideCam = previousOpen;
+  if (cameraConfig.useSmartCardScanner) {
+    root.openSingleGuideCam = function (nextMode, nextOptions) {
+      return open(nextMode, nextOptions);
+    };
+  }
 })(typeof window !== "undefined" ? window : globalThis);

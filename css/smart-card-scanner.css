@@ -40,10 +40,48 @@
   pointer-events: none;
 }
 #smart-card-scanner-ui button { pointer-events: auto; }
+#smart-card-scanner-preview {
+  position: fixed;
+  inset: 0;
+  z-index: 1;
+  width: 100vw;
+  height: 100dvh;
+  object-fit: contain;
+  background: #000;
+  pointer-events: none;
+}
+#smart-card-scanner-preview[hidden],
+#smart-card-scanner-preview-actions[hidden],
+#smart-card-scanner-shutter-row[hidden] { display: none !important; }
+#smart-card-scanner-preview-actions {
+  position: fixed;
+  left: 16px;
+  right: 16px;
+  bottom: calc(28px + env(safe-area-inset-bottom, 0px));
+  z-index: 6;
+  display: grid;
+  grid-template-columns: 1fr 1fr;
+  gap: 12px;
+}
+#smart-card-scanner-preview-actions button {
+  min-height: 48px;
+  border: 0;
+  border-radius: 999px;
+  color: #fff;
+  font-size: 15px;
+  font-weight: 800;
+}
+#smart-card-scanner-retake { background: rgba(55, 55, 60, 0.92); }
+#smart-card-scanner-use { background: #db2777; }
+#smart-card-scanner-modal.is-preview #smart-card-scanner-guide,
+#smart-card-scanner-modal.is-preview #smart-card-scanner-meter,
+#smart-card-scanner-modal.is-preview #smart-card-scanner-status,
+#smart-card-scanner-modal.is-preview #smart-card-scanner-recent { display: none !important; }
 #smart-card-scanner-close {
   position: fixed;
   top: calc(12px + env(safe-area-inset-top, 0px));
   left: 12px;
+  z-index: 10;
   width: 44px;
   height: 44px;
   border: 0;
