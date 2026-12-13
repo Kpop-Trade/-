@@ -6533,6 +6533,9 @@ body.home-tab #market-drafts-fab {
   font-weight: 800;
   white-space: nowrap;
 }
+#single-guide-preview-actions #single-guide-retry-use {
+  grid-column: 1 / -1;
+}
 #single-guide-preview-actions #single-guide-adjust-corners,
 #single-guide-preview-actions #single-guide-recrop,
 #single-guide-preview-actions #single-guide-cancel-adjustment {

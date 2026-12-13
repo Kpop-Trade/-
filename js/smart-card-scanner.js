@@ -765,6 +765,18 @@
     }
   }
 
+  function hasNonBlackContent(canvas) {
+    const context = canvas.getContext("2d", { willReadFrequently: true });
+    if (!context) return false;
+    const pixels = context.getImageData(0, 0, canvas.width, canvas.height).data;
+    let visiblePixels = 0;
+    for (let index = 0; index < pixels.length; index += 4) {
+      const luminance = pixels[index] * 0.299 + pixels[index + 1] * 0.587 + pixels[index + 2] * 0.114;
+      if (luminance > 18) visiblePixels += 1;
+    }
+    return visiblePixels > canvas.width * canvas.height * 0.02;
+  }
+
   function rememberScan(dataUrl) {
     if (!dataUrl) return;
     const items = readRecent().filter((item) => item.src !== dataUrl);
@@ -1267,8 +1279,12 @@
       thumb.width = 110;
       thumb.height = 170;
       thumb.getContext("2d").drawImage(warped, 0, 0, 110, 170);
-      pendingRecentUrl = thumb.toDataURL("image/jpeg", 0.72);
-    } catch (error) {}
+      if (hasNonBlackContent(thumb)) {
+        pendingRecentUrl = thumb.toDataURL("image/jpeg", 0.72);
+      }
+    } catch (error) {
+      console.warn("smart card recent thumbnail check failed", error);
+    }
     if (auto) {
       try { navigator.vibrate?.(30); } catch (error) {}
     }

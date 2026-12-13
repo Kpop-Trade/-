@@ -31,6 +31,18 @@
     renderRecent();
   }
 
+  function hasNonBlackContent(canvas) {
+    const context = canvas.getContext("2d", { willReadFrequently: true });
+    if (!context) return false;
+    const pixels = context.getImageData(0, 0, canvas.width, canvas.height).data;
+    let visiblePixels = 0;
+    for (let index = 0; index < pixels.length; index += 4) {
+      const luminance = pixels[index] * 0.299 + pixels[index + 1] * 0.587 + pixels[index + 2] * 0.114;
+      if (luminance > 18) visiblePixels += 1;
+    }
+    return visiblePixels > canvas.width * canvas.height * 0.02;
+  }
+
   function thumbnailFromPreview() {
     const preview = document.getElementById("single-guide-preview");
     if (!preview || !preview.src || preview.classList.contains("hidden")) return "";
@@ -41,8 +53,10 @@
       const context = canvas.getContext("2d");
       if (!context || !preview.naturalWidth) return "";
       context.drawImage(preview, 0, 0, canvas.width, canvas.height);
+      if (!hasNonBlackContent(canvas)) return "";
       return canvas.toDataURL("image/jpeg", 0.72);
-    } catch (_) {
+    } catch (error) {
+      console.warn("ガイド枠の最近のスキャン画像を確認できませんでした:", error);
       return "";
     }
   }

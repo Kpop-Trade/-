@@ -2597,12 +2597,13 @@
     setOverlayVisible(false);
   }
 
-  function showCaptureError(message) {
+  function showCaptureError(message, retryable = false) {
     const error = document.getElementById("single-guide-error");
     if (error) {
       error.textContent = message;
       error.classList.remove("hidden");
     }
+    document.getElementById("single-guide-retry-use")?.classList.toggle("hidden", !retryable);
   }
 
   function setCroppedPreview(preview, dataUrl) {
@@ -2832,7 +2833,9 @@
 
     if (options.inputId) {
       const input = document.getElementById(options.inputId);
-      if (!input || input.type !== "file" || typeof DataTransfer === "undefined") return false;
+      if (!input) throw new Error(`撮影画像の追加先 (${options.inputId}) が見つかりません。`);
+      if (input.type !== "file") throw new Error(`撮影画像の追加先 (${options.inputId}) はファイル入力ではありません。`);
+      if (typeof DataTransfer !== "function") throw new Error("このブラウザでは撮影画像を追加できません。");
       const transfer = new DataTransfer();
       Array.from(input.files || []).forEach((existing) => transfer.items.add(existing));
       transfer.items.add(file);
@@ -2841,8 +2844,11 @@
       return true;
     }
 
-    if (options.mode === "post" && typeof window.addPostPhotos === "function"
-      && typeof DataTransfer !== "undefined") {
+    if (options.mode === "post") {
+      if (typeof window.addPostPhotos !== "function") {
+        throw new Error("出品画像の追加機能を利用できません。画面を再読み込みしてください。");
+      }
+      if (typeof DataTransfer !== "function") throw new Error("このブラウザでは撮影画像を追加できません。");
       const input = document.createElement("input");
       input.type = "file";
       input.hidden = true;
@@ -2857,7 +2863,7 @@
       }
       return true;
     }
-    return false;
+    throw new Error("撮影画像の追加先が指定されていません。");
   }
 
   function captureGuidedFrameFallback() {
@@ -2919,19 +2925,23 @@
     let width = right - left;
     let height = bottom - top;
     const targetRatio = 55 / 85;
-    if (width / height > targetRatio) {
-      const croppedWidth = height * targetRatio;
-      left += (width - croppedWidth) / 2;
-      width = croppedWidth;
+    const sourceWidth = video.videoWidth;
+    const sourceHeight = video.videoHeight;
+    const centerX = (left + right) * sourceWidth / 2;
+    const centerY = (top + bottom) * sourceHeight / 2;
+    let cropWidth = width * sourceWidth;
+    let cropHeight = height * sourceHeight;
+    if (cropWidth / cropHeight > targetRatio) {
+      cropWidth = cropHeight * targetRatio;
     } else {
-      const croppedHeight = width / targetRatio;
-      top += (height - croppedHeight) / 2;
-      height = croppedHeight;
+      cropHeight = cropWidth / targetRatio;
     }
-    left = Math.max(0, left);
-    top = Math.max(0, top);
-    right = Math.min(1, left + width);
-    bottom = Math.min(1, top + height);
+    const cropLeft = Math.max(0, Math.min(sourceWidth - cropWidth, centerX - cropWidth / 2));
+    const cropTop = Math.max(0, Math.min(sourceHeight - cropHeight, centerY - cropHeight / 2));
+    left = cropLeft / sourceWidth;
+    top = cropTop / sourceHeight;
+    right = (cropLeft + cropWidth) / sourceWidth;
+    bottom = (cropTop + cropHeight) / sourceHeight;
     return [
       { x: left, y: top },
       { x: right, y: top },
@@ -3058,6 +3068,7 @@
         error.textContent = "写真を読み込めませんでした。もう一度撮影してください。";
         error.classList.remove("hidden");
       }
+      document.getElementById("single-guide-retry-use")?.classList.add("hidden");
       return;
     }
 
@@ -3100,6 +3111,7 @@
       !window.__singleGuideRawCapture?.dataUrl || !isUsableQuad(window.__singleGuideCaptureCornersNorm)
     );
     error?.classList.add("hidden");
+    document.getElementById("single-guide-retry-use")?.classList.add("hidden");
   }
 
   window.addEventListener("DOMContentLoaded", () => {
@@ -3128,7 +3140,7 @@
           return undefined;
         }).catch((error) => {
           console.error("撮影したカード画像をフォームへ追加できませんでした", error);
-          showCaptureError(error.message || "写真をフォームに追加できませんでした。");
+          showCaptureError(error.message || "写真をフォームに追加できませんでした。", true);
           return undefined;
         });
       };
