@@ -3480,6 +3480,13 @@ window.triggerHeartPop = function(button) {
       });
     }
     window.openHeaderImageSearch = function() {
+      if (typeof window.openSingleGuideCam === "function") {
+        window.openSingleGuideCam("image-search", {
+          imageSearch: true,
+          onComplete: (file) => window.runListingImageSearch(file)
+        });
+        return;
+      }
       document.getElementById("header-image-search-input").click();
     };
 
@@ -19681,7 +19688,7 @@ window.openAzukariApp = function() {
     // トレカ画像認識（パーセンタイル正規化 + 12ゾーンLab/HOG + DINOv2）
     // ==========================================
     const _cardFeatureCache = {};
-    const CARD_FEAT_VERSION = 5;
+    const CARD_FEAT_VERSION = 6;
     const CARD_CANDIDATE_TOP_K = 3;
 
     function setAiSearchStatus(message, loading = true) {
@@ -21467,69 +21474,53 @@ window.openAzukariApp = function() {
     function isolateCardSource(img) {
       const w0 = img.naturalWidth || img.width;
       const h0 = img.naturalHeight || img.height;
-      if (!w0 || !h0) return img;
-      const scale = Math.min(1, 360 / w0);
-      const w = Math.max(48, Math.round(w0 * scale));
-      const h = Math.max(48, Math.round(h0 * scale));
+      if (w0 < 2 || h0 < 2) return img;
+      const cropX = Math.floor(w0 * 0.03);
+      const cropY = Math.floor(h0 * 0.03);
+      const cropWidth = Math.max(1, w0 - cropX * 2);
+      const cropHeight = Math.max(1, h0 - cropY * 2);
+      const scale = Math.min(1, 768 / Math.max(cropWidth, cropHeight));
+      const w = Math.max(1, Math.round(cropWidth * scale));
+      const h = Math.max(1, Math.round(cropHeight * scale));
       const c = document.createElement("canvas");
       c.width = w;
       c.height = h;
       const ctx = c.getContext("2d", { willReadFrequently: true });
-      ctx.drawImage(img, 0, 0, w, h);
+      if (!ctx) return img;
+      ctx.drawImage(img, cropX, cropY, cropWidth, cropHeight, 0, 0, w, h);
       const imageData = ctx.getImageData(0, 0, w, h);
       const data = imageData.data;
-      const samples = [];
-      const take = (x, y) => {
-        const i = (y * w + x) * 4;
-        samples.push([data[i], data[i + 1], data[i + 2]]);
+      const pixelCount = w * h;
+      const histograms = [new Uint32Array(256), new Uint32Array(256), new Uint32Array(256)];
+      for (let i = 0; i < data.length; i += 4) {
+        histograms[0][data[i]]++;
+        histograms[1][data[i + 1]]++;
+        histograms[2][data[i + 2]]++;
+      }
+      const percentile = (histogram, fraction) => {
+        const target = Math.floor((pixelCount - 1) * fraction);
+        let total = 0;
+        for (let value = 0; value < histogram.length; value++) {
+          total += histogram[value];
+          if (total > target) return value;
+        }
+        return 255;
       };
-      for (let x = 0; x < w; x += 3) { take(x, 1); take(x, h - 2); }
-      for (let y = 0; y < h; y += 3) { take(1, y); take(w - 2, y); }
-      samples.sort((a, b) => (a[0] + a[1] + a[2]) - (b[0] + b[1] + b[2]));
-      const mid = samples[Math.floor(samples.length / 2)] || [200, 200, 200];
-      let minX = w, minY = h, maxX = 0, maxY = 0, count = 0;
-      for (let y = 2; y < h - 2; y += 2) {
-        for (let x = 2; x < w - 2; x += 2) {
-          const i = (y * w + x) * 4;
-          const dr = data[i] - mid[0];
-          const dg = data[i + 1] - mid[1];
-          const db = data[i + 2] - mid[2];
-          if (dr * dr + dg * dg + db * db > 38 * 38) {
-            if (x < minX) minX = x;
-            if (y < minY) minY = y;
-            if (x > maxX) maxX = x;
-            if (y > maxY) maxY = y;
-            count++;
-          }
+      const levels = histograms.map((histogram) => [
+        percentile(histogram, 0.02),
+        percentile(histogram, 0.98)
+      ]);
+      for (let i = 0; i < data.length; i += 4) {
+        for (let channel = 0; channel < 3; channel++) {
+          const [low, high] = levels[channel];
+          if (high <= low) continue;
+          data[i + channel] = Math.max(0, Math.min(255,
+            Math.round((data[i + channel] - low) * 255 / (high - low))
+          ));
         }
       }
-      const bw = maxX - minX;
-      const bh = maxY - minY;
-      const area = (bw * bh) / (w * h);
-      let sx, sy, sw, sh;
-      if (count < 60 || bw < 24 || bh < 24 || area < 0.2 || area > 0.9) {
-        sx = 0; sy = 0; sw = w0; sh = h0;
-      } else {
-        const inv = w0 / w;
-        const padX = bw * 0.04;
-        const padY = bh * 0.04;
-        sx = Math.max(0, (minX - padX) * inv);
-        sy = Math.max(0, (minY - padY) * inv);
-        sw = Math.min(w0 - sx, (bw + padX * 2) * inv);
-        sh = Math.min(h0 - sy, (bh + padY * 2) * inv);
-      }
-      const out = document.createElement("canvas");
-      out.width = Math.max(1, Math.round(sw));
-      out.height = Math.max(1, Math.round(sh));
-      const octx = out.getContext("2d", { willReadFrequently: true });
-      octx.drawImage(img, sx, sy, sw, sh, 0, 0, out.width, out.height);
-      // クロップ後に照明正規化（DINOv2・特徴量の両方に効かせる）
-      try {
-        const od = octx.getImageData(0, 0, out.width, out.height);
-        _normalizeLightingInPlace(od.data, out.width, out.height, { x: 0, y: 0, w: out.width, h: out.height });
-        octx.putImageData(od, 0, 0);
-      } catch (_) {}
-      return out;
+      ctx.putImageData(imageData, 0, 0);
+      return c;
     }
     function paintCenterCropView(img, cropRatio = 0.8) {
       const w = img.naturalWidth || img.width;
@@ -21780,11 +21771,11 @@ window.openAzukariApp = function() {
       const matches = pickNearMatches(rankedCandidates, candidateLimit);
       // 自分の所持カードと全体カタログの同一トレカが両方ヒットした場合は優先度の高い一方だけ残す
       const dedupedMatches = [];
-      const matchCanonical = new Set();
+      const matchKeys = new Set();
       for (const item of matches) {
-        const key = imageSearchCanonicalId(item?.card) || String(item?.card?.id || "");
-        if (!key || matchCanonical.has(key)) continue;
-        matchCanonical.add(key);
+        const keys = imageSearchDedupeKeys(item?.card);
+        if (!keys.size || [...keys].some((key) => matchKeys.has(key))) continue;
+        keys.forEach((key) => matchKeys.add(key));
         dedupedMatches.push(item);
       }
       setAiSearchStatus(dedupedMatches.length ? `✨ 検索完了（候補${dedupedMatches.length}件）` : "一致するトレカが見つかりませんでした", false);
@@ -21805,8 +21796,9 @@ window.openAzukariApp = function() {
       return findSimilarCards(dataUrl, true);
     }
     window.runListingImageSearch = async function(inputEl) {
-      const file = inputEl && inputEl.files && inputEl.files[0];
-      if (inputEl) inputEl.value = "";
+      const isBlob = typeof Blob === "function" && inputEl instanceof Blob;
+      const file = isBlob ? inputEl : inputEl && inputEl.files && inputEl.files[0];
+      if (inputEl && !isBlob) inputEl.value = "";
       if (!file) return;
       window.__guideCamSearch = false;
 
