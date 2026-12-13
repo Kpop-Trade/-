@@ -149,6 +149,8 @@ async function exchangeXAuthorizationCode(code, codeVerifier, redirectUri) {
 exports.exchangeXToken = onRequest({
   region: "asia-northeast1",
   cors: true,
+  // クライアントは App Check を初期化していない。login は未認証で customToken を返す。
+  enforceAppCheck: false,
   invoker: "public",
   secrets: [X_CLIENT_SECRET]
 }, async (req, res) => {

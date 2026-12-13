@@ -4379,8 +4379,67 @@ function rollDailyGachaReward() {
   return { ...reward, promoted };
 }
 
+function sanitizeDailyGachaWin(entry) {
+  if (!entry || typeof entry !== "object") return null;
+  const id = typeof entry.id === "string" ? entry.id.trim().slice(0, 120) : "";
+  const date = typeof entry.date === "string" && /^\d{4}-\d{2}-\d{2}$/.test(entry.date) ? entry.date : "";
+  if (!id || !date || id.includes("/")) return null;
+  const text = (value, max) => typeof value === "string" ? value.trim().slice(0, max) : "";
+  const rarity = ["N", "R", "SR", "SSR", "UR"].includes(entry.rarity) ? entry.rarity : "N";
+  return {
+    date,
+    id,
+    name: text(entry.name, 120) || "トレカ",
+    member: text(entry.member, 60),
+    albumName: text(entry.albumName, 100),
+    group: text(entry.group, 60),
+    imageUrl: sanitizeDailyGachaImageUrl(entry.imageUrl),
+    rarity,
+    points: Math.max(0, Math.floor(Number(entry.points) || 0))
+  };
+}
+
+function dailyGachaWins(user) {
+  const raw = Array.isArray(user?.dailyGachaWins) ? user.dailyGachaWins : [];
+  const wins = [];
+  const seen = new Set();
+  raw.forEach((entry) => {
+    const win = sanitizeDailyGachaWin(entry);
+    if (!win) return;
+    const key = `${win.date}:${win.id}`;
+    if (seen.has(key)) return;
+    seen.add(key);
+    wins.push(win);
+  });
+  return wins.slice(-180);
+}
+
+function appendDailyGachaWin(user, today, card, rarity, points) {
+  const wins = dailyGachaWins(user);
+  const next = sanitizeDailyGachaWin({
+    ...(card && typeof card === "object" ? card : {}),
+    date: today,
+    rarity,
+    points
+  });
+  if (!next) return wins;
+  if (wins.some((win) => win.date === today)) return wins;
+  wins.push(next);
+  return wins.slice(-180);
+}
+
 function dailyGachaState(user, today) {
   const claimed = user.lastDailyGachaDate === today;
+  const wins = dailyGachaWins(user);
+  if (claimed && user.todayCard && typeof user.todayCard === "object") {
+    const todayWin = sanitizeDailyGachaWin({
+      ...user.todayCard,
+      date: today,
+      rarity: user.todayRarity,
+      points: user.todayPoints
+    });
+    if (todayWin && !wins.some((win) => win.date === today)) wins.push(todayWin);
+  }
   return {
     today,
     claimed,
@@ -4393,6 +4452,7 @@ function dailyGachaState(user, today) {
     todayRarity: claimed && typeof user.todayRarity === "string" ? user.todayRarity : "",
     todayPoints: claimed ? Math.max(0, Number(user.todayPoints) || 0) : 0,
     todayPromoted: claimed && user.todayPromoted === true,
+    wins,
     pendingRarity: !claimed && user.pendingDailyGachaDate === today
       ? String(user.pendingDailyGachaRarity || "")
       : "",
@@ -4461,6 +4521,11 @@ exports.claimDailyGacha = onCall(async (request) => {
     const userSnap = await tx.get(userRef);
     const user = userSnap.exists ? userSnap.data() : {};
     if (user.lastDailyGachaDate === today) {
+      const wins = appendDailyGachaWin(user, today, user.todayCard, user.todayRarity, user.todayPoints);
+      if (wins.length !== dailyGachaWins(user).length) {
+        tx.set(userRef, { dailyGachaWins: wins }, { merge: true });
+        user = { ...user, dailyGachaWins: wins };
+      }
       return {
         awarded: false,
         ...dailyGachaState(user, today),
@@ -4486,6 +4551,7 @@ exports.claimDailyGacha = onCall(async (request) => {
     const total = Math.max(0, Number(user.dailyGachaTotal) || 0) + 1;
     const collectorPoints = Math.max(0, Number(user.collectorPoints) || 0) + rarityReward.points;
     const totalPoints = Math.max(0, Number(user.points) || 0) + rarityReward.points;
+    const wins = appendDailyGachaWin(user, today, todayCard, rarityReward.rarity, rarityReward.points);
     tx.set(userRef, {
       points: totalPoints,
       collectorPoints,
@@ -4493,6 +4559,7 @@ exports.claimDailyGacha = onCall(async (request) => {
       dailyGachaTotal: total,
       lastDailyGachaDate: today,
       todayCard,
+      dailyGachaWins: wins,
       todayRarity: rarityReward.rarity,
       todayPoints: rarityReward.points,
       todayPromoted: rarityReward.promoted === true,
@@ -4518,6 +4585,7 @@ exports.claimDailyGacha = onCall(async (request) => {
       todayRarity: rarityReward.rarity,
       todayPoints: rarityReward.points,
       todayPromoted: rarityReward.promoted === true,
+      wins,
       totalPoints
     };
   });
