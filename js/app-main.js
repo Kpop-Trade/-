@@ -19989,49 +19989,66 @@ window.openAzukariApp = function() {
 
     async function extractImageFeatures(imgSrc) {
       if (!imgSrc || typeof imgSrc !== "string") return null;
-      let resolvedSrc = imgSrc;
-      if (!imgSrc.startsWith("data:") && !imgSrc.startsWith("blob:")) {
+      const isRemote = !imgSrc.startsWith("data:") && !imgSrc.startsWith("blob:");
+      const sources = [];
+      if (isRemote) {
         try {
-          const res = await fetch(imgSrc, { mode: "cors" });
+          const res = await fetch(imgSrc, { mode: "cors", cache: "no-store" });
           if (res.ok) {
             const blob = await res.blob();
-            resolvedSrc = URL.createObjectURL(blob);
+            sources.push(URL.createObjectURL(blob));
           }
         } catch (_) {}
       }
-      return new Promise((resolve) => {
-        const img = new Image();
-        if (!resolvedSrc.startsWith("data:") && !resolvedSrc.startsWith("blob:")) {
-          try { img.crossOrigin = "anonymous"; } catch (_) {}
-        }
-        const cleanup = () => { if (resolvedSrc.startsWith("blob:")) try { URL.revokeObjectURL(resolvedSrc); } catch (_) {} };
-        const timer = setTimeout(() => { cleanup(); resolve(null); }, 15000);
-        img.onload = () => {
-          clearTimeout(timer);
-          try {
-            const maxSide = 280;
-            const scale = Math.min(1, maxSide / Math.max(img.width, img.height));
-            const tw = Math.max(48, Math.round(img.width * scale));
-            const th = Math.max(48, Math.round(img.height * scale));
-            const canvas = document.createElement("canvas");
-            canvas.width = tw;
-            canvas.height = th;
-            const ctx = canvas.getContext("2d", { willReadFrequently: true });
-            ctx.drawImage(img, 0, 0, tw, th);
-            const imageData = ctx.getImageData(0, 0, tw, th);
-            const feat = _featuresFromCanvasData(imageData.data, tw, th);
-            canvas.width = 0; canvas.height = 0;
-            cleanup();
-            resolve(feat);
-          } catch (e) {
-            console.warn("extractImageFeatures", e);
-            cleanup();
-            resolve(null);
-          }
-        };
-        img.onerror = () => { clearTimeout(timer); cleanup(); resolve(null); };
-        img.src = resolvedSrc;
-      });
+      sources.push(imgSrc);
+      if (isRemote) {
+        try {
+          const retryUrl = new URL(imgSrc, window.location.href);
+          retryUrl.searchParams.set("_feature_retry", `${Date.now()}-${Math.random().toString(36).slice(2)}`);
+          sources.push(retryUrl.href);
+        } catch (_) {}
+      }
+
+      for (const src of sources) {
+        const feat = await new Promise((resolve) => {
+          const img = new Image();
+          if (!src.startsWith("data:") && !src.startsWith("blob:")) img.crossOrigin = "anonymous";
+          const cleanup = () => {
+            if (src.startsWith("blob:")) {
+              try { URL.revokeObjectURL(src); } catch (_) {}
+            }
+          };
+          const timer = setTimeout(() => { cleanup(); resolve(null); }, 10000);
+          img.onload = () => {
+            clearTimeout(timer);
+            try {
+              const maxSide = 280;
+              const scale = Math.min(1, maxSide / Math.max(img.width, img.height));
+              const tw = Math.max(48, Math.round(img.width * scale));
+              const th = Math.max(48, Math.round(img.height * scale));
+              const canvas = document.createElement("canvas");
+              canvas.width = tw;
+              canvas.height = th;
+              const ctx = canvas.getContext("2d", { willReadFrequently: true });
+              ctx.drawImage(img, 0, 0, tw, th);
+              const imageData = ctx.getImageData(0, 0, tw, th);
+              const feat = _featuresFromCanvasData(imageData.data, tw, th);
+              canvas.width = 0;
+              canvas.height = 0;
+              cleanup();
+              resolve(feat);
+            } catch (error) {
+              console.warn("extractImageFeatures", error);
+              cleanup();
+              resolve(null);
+            }
+          };
+          img.onerror = () => { clearTimeout(timer); cleanup(); resolve(null); };
+          img.src = src;
+        });
+        if (feat) return feat;
+      }
+      return null;
     }
 
     /**
@@ -20064,16 +20081,17 @@ window.openAzukariApp = function() {
       const localCol = _cosineVec(fa.localColor, fb.localColor);
 
       const structure = hashScore * 0.42 + patch * 0.22 + face * 0.18 + edge * 0.18;
-      const colorScore = localCol * 0.40 + color * 0.30 + faceCol * 0.20 + lower * 0.10;
-      let score = structure * 0.70 + colorScore * 0.30;
+      const colorScore = localCol * 0.45 + color * 0.35 + faceCol * 0.20;
+      let score = structure * 0.40 + colorScore * 0.60;
 
       // 厳格ゲート: 構図だけ似て別メンバーになる誤爆を落とす
       if (hashScore < 0.68) score *= 0.55;
       if (pHash < 0.62) score *= 0.50;
       if (edge < 0.45) score *= 0.70;
       if (face < 0.48) score *= 0.72;
-      if (localCol < 0.55 && face >= 0.55) score *= 0.85;
-      if (hashScore >= 0.88 && edge >= 0.72 && face >= 0.70 && localCol >= 0.70) {
+      if (colorScore < 0.45) score *= 0.55;
+      if (localCol < 0.55 && face >= 0.55) score *= 0.75;
+      if (hashScore >= 0.88 && edge >= 0.72 && face >= 0.70 && localCol >= 0.70 && color >= 0.70) {
         score = Math.min(1, score * 1.10);
       }
 
@@ -21290,12 +21308,8 @@ window.openAzukariApp = function() {
       const best = scored.reduce((maximum, item) => Math.max(maximum, item.raw), -Infinity);
       if (best < 0.5) return [];
       const span = best >= 0.93 ? 0.018 : best >= 0.86 ? 0.032 : 0.050;
-      const hasFrameVotes = scored.some(item => item.frameCount > 1);
-      const topVotes = hasFrameVotes
-        ? scored.reduce((maximum, item) => Math.max(maximum, item.frameVotes || 0), 0)
-        : 0;
       const near = scored.filter(s => best - s.raw <= span
-        || (hasFrameVotes && s.frameVotes === topVotes && topVotes > 0));
+        && !(Number.isFinite(s.pix) && s.pix < 0.45));
       return (near.length ? near : scored).slice(0, candidateLimit);
     }
     function dinov2MatchScore(dot) {
@@ -21465,15 +21479,14 @@ window.openAzukariApp = function() {
         });
       }
       const scoreOrder = queryGroups.length > 1
-        ? (a, b) => b.frameVotes - a.frameVotes || b.raw - a.raw
+        ? (a, b) => b.raw - a.raw || b.frameVotes - a.frameVotes
         : (a, b) => b.raw - a.raw;
       scored.sort(scoreOrder);
-      const head = scored.slice(0, 12);
+      const head = scored.slice(0, 80);
       try {
         const qFeat = await extractImageFeatures(dataUrl);
         if (qFeat) {
-          // 上位候補だけマルチ特徴量で再ランク（体感速度を維持）
-          await Promise.all(head.map(async (s) => {
+          const rerankCandidate = async (s) => {
             const url = typeof getCardPhoto === "function" ? getCardPhoto(s.card && s.card.id) : "";
             if (!url) return;
             let feat = _cardFeatureCache[s.card.id];
@@ -21485,10 +21498,12 @@ window.openAzukariApp = function() {
             const pix = calcFeatureSimilarity(qFeat, feat) / 100;
             s.base = s.raw;
             s.pix = pix;
-            // DINOv2 を主軸にしつつ、マルチ特徴量の寄与を強化（誤判定低減）
-            if (pix > 0) s.raw = s.base * 0.82 + pix * 0.18;
-            s.score = Math.max(1, Math.min(99, Math.round((s.raw * 0.55 + pix * 0.45) * 100)));
-          }));
+            s.raw = (s.base * 0.40 + pix * 0.60) * (pix < 0.45 ? 0.40 : 1);
+            s.score = Math.max(1, Math.min(99, Math.round(s.raw * 100)));
+          };
+          for (let i = 0; i < head.length; i += 8) {
+            await Promise.all(head.slice(i, i + 8).map(rerankCandidate));
+          }
           head.sort(scoreOrder);
         }
       } catch (error) {

@@ -16938,47 +16938,66 @@ if(field==="received"){window.__localReceivedTrades=window.__localReceivedTrades
 
     async function extractImageFeatures(imgSrc) {
       if (!imgSrc || typeof imgSrc !== "string") return null;
-      let resolvedSrc = imgSrc;
-      if (!imgSrc.startsWith("data:") && !imgSrc.startsWith("blob:")) {
+      const isRemote = !imgSrc.startsWith("data:") && !imgSrc.startsWith("blob:");
+      const sources = [];
+      if (isRemote) {
         try {
-          const res = await fetch(imgSrc, { mode: "cors" });
+          const res = await fetch(imgSrc, { mode: "cors", cache: "no-store" });
           if (res.ok) {
             const blob = await res.blob();
-            resolvedSrc = URL.createObjectURL(blob);
+            sources.push(URL.createObjectURL(blob));
           }
         } catch (_) {}
       }
-      return new Promise((resolve) => {
-        const img = new Image();
-        if (!resolvedSrc.startsWith("data:") && !resolvedSrc.startsWith("blob:")) {
-          try { img.crossOrigin = "anonymous"; } catch (_) {}
-        }
-        const cleanup = () => { if (resolvedSrc.startsWith("blob:")) try { URL.revokeObjectURL(resolvedSrc); } catch (_) {} };
-    const timer = setTimeout(() => { cleanup(); resolve(null); }, 15000);
-        img.onload = () => {
-          clearTimeout(timer);
-          try {
-            const maxSide = 240;
-            const scale = Math.min(1, maxSide / Math.max(img.width, img.height));
-            const tw = Math.max(48, Math.round(img.width * scale));
-            const th = Math.max(48, Math.round(img.height * scale));
-            const canvas = document.createElement("canvas");
-            canvas.width = tw;
-            canvas.height = th;
-            const ctx = canvas.getContext("2d", { willReadFrequently: true });
-            ctx.drawImage(img, 0, 0, tw, th);
-            const data = ctx.getImageData(0, 0, tw, th).data;
-            const feat = _featuresFromCanvasData(data, tw, th);
-            canvas.width = 0; canvas.height = 0;
-            resolve(feat);
-          } catch (e) {
-            console.warn("extractImageFeatures", e);
-            resolve(null);
-          }
-        };
-        img.onerror = () => { clearTimeout(timer); resolve(null); };
-        img.src = resolvedSrc;
-      });
+      sources.push(imgSrc);
+      if (isRemote) {
+        try {
+          const retryUrl = new URL(imgSrc, window.location.href);
+          retryUrl.searchParams.set("_feature_retry", `${Date.now()}-${Math.random().toString(36).slice(2)}`);
+          sources.push(retryUrl.href);
+        } catch (_) {}
+      }
+
+      for (const src of sources) {
+        const feat = await new Promise((resolve) => {
+          const img = new Image();
+          if (!src.startsWith("data:") && !src.startsWith("blob:")) img.crossOrigin = "anonymous";
+          const cleanup = () => {
+            if (src.startsWith("blob:")) {
+              try { URL.revokeObjectURL(src); } catch (_) {}
+            }
+          };
+          const timer = setTimeout(() => { cleanup(); resolve(null); }, 10000);
+          img.onload = () => {
+            clearTimeout(timer);
+            try {
+              const maxSide = 240;
+              const scale = Math.min(1, maxSide / Math.max(img.width, img.height));
+              const tw = Math.max(48, Math.round(img.width * scale));
+              const th = Math.max(48, Math.round(img.height * scale));
+              const canvas = document.createElement("canvas");
+              canvas.width = tw;
+              canvas.height = th;
+              const ctx = canvas.getContext("2d", { willReadFrequently: true });
+              ctx.drawImage(img, 0, 0, tw, th);
+              const data = ctx.getImageData(0, 0, tw, th).data;
+              const feat = _featuresFromCanvasData(data, tw, th);
+              canvas.width = 0;
+              canvas.height = 0;
+              cleanup();
+              resolve(feat);
+            } catch (error) {
+              console.warn("extractImageFeatures", error);
+              cleanup();
+              resolve(null);
+            }
+          };
+          img.onerror = () => { clearTimeout(timer); cleanup(); resolve(null); };
+          img.src = src;
+        });
+        if (feat) return feat;
+      }
+      return null;
     }
 
     /**
@@ -17002,15 +17021,16 @@ if(field==="received"){window.__localReceivedTrades=window.__localReceivedTrades
       // 構造スコア（写真の形・模様）
       const structure = pHash * 0.40 + patch * 0.35 + face * 0.25;
       // 色スコア
-      const colorScore = color * 0.55 + faceCol * 0.30 + lower * 0.15;
+      const colorScore = color * 0.65 + faceCol * 0.25 + lower * 0.10;
 
-      let score = structure * 0.72 + colorScore * 0.28;
+      let score = structure * 0.40 + colorScore * 0.60;
 
       // 厳格ゲート: 構造が弱いのに色だけ似ている誤爆を落とす
       if (pHash < 0.70) score *= 0.55;
       if (pHash < 0.62) score *= 0.45;
       if (patch < 0.55) score *= 0.60;
       if (face < 0.50) score *= 0.75;
+      if (colorScore < 0.45) score *= 0.55;
       // 両方とも高いときだけボーナス
       if (pHash >= 0.88 && patch >= 0.80 && face >= 0.72) score = Math.min(1, score * 1.08);
 
@@ -17479,25 +17499,35 @@ function getAiCardVectors() {
         throw new Error("有効なトレカベクトルがありません（次元数または形式を確認してください）");
       }
       scored.sort((a, b) => b.raw - a.raw);
-      const head = scored.slice(0, 12);
+      const head = scored.slice(0, 80);
       try {
         const qFeat = await extractImageFeatures(dataUrl);
         if (qFeat) {
-          await Promise.all(head.map(async (s) => {
+          const rerankCandidate = async (s) => {
             const url = typeof getCardPhoto === "function" ? getCardPhoto(s.card && s.card.id) : "";
             if (!url) return;
             const feat = await extractImageFeatures(url);
             if (!feat) return;
             const pix = calcFeatureSimilarity(qFeat, feat) / 100;
             s.base = s.raw;
-            if (pix > 0) s.raw += pix * 0.05;
-          }));
+            s.pix = pix;
+            s.raw = (s.base * 0.40 + pix * 0.60) * (pix < 0.45 ? 0.40 : 1);
+            s.score = Math.max(1, Math.min(99, Math.round(s.raw * 100)));
+          };
+          for (let i = 0; i < head.length; i += 8) {
+            await Promise.all(head.slice(i, i + 8).map(rerankCandidate));
+          }
           head.sort((a, b) => b.raw - a.raw);
         }
       } catch (error) {
         console.warn("Image feature reranking skipped:", error);
       }
-      const matches = pickNearMatches(head.concat(scored.slice(8)));
+      const rankedCandidates = new Map();
+      head.concat(scored.slice(head.length)).forEach(item => {
+        const id = String(item.card?.id || "");
+        if (id && !rankedCandidates.has(id)) rankedCandidates.set(id, item);
+      });
+      const matches = pickNearMatches([...rankedCandidates.values()].sort((a, b) => b.raw - a.raw));
       setAiSearchStatus(matches.length ? `✨ 検索完了（候補${matches.length}件）` : "一致するトレカが見つかりませんでした", false);
       return matches;
     }
