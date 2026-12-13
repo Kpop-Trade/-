@@ -430,16 +430,22 @@ function forceShowSingleGuideModal() {
     captureRequestId += 1;
     if (captureInProgress) closeAfterCapture = true;
     else stopSingleStream();
+    window.__cardFrameDetector?.stopLoop?.();
     clearPreview();
+    isCapturedPreview = false;
+    window.__singleGuideCapturedPreview = false;
     const modal = document.getElementById("single-guide-modal");
     if (modal) {
+      modal.classList.remove("is-captured-preview");
       modal.classList.add("hidden");
       modal.style.setProperty("display", "none", "important");
       modal.style.setProperty("visibility", "hidden", "important");
     }
+    document.body.style.overflow = "";
   }
 
   window.openSingleGuideCam = async function (mode, options = {}) {
+    window.SmartCardScanner?.close?.();
     captureRequestId += 1;
     captureInProgress = false;
     closeAfterCapture = false;
