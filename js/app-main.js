@@ -4206,7 +4206,7 @@ window.triggerHeartPop = function(button) {
         const snap = await transaction.get(ref);
         if (snap.exists()) return;
         transaction.set(ref, {
-          ...(nickname ? { profile: { nickname }, displayName: nickname } : {}),
+          ...(nickname ? { profile: { nickname } } : {}),
           deviceId: window.getOrCreateDeviceId(),
           updatedAt: serverTimestamp()
         }, { merge: true });
@@ -4337,7 +4337,7 @@ window.triggerHeartPop = function(button) {
           fillMyPageHeader();
           refreshProfilePhotoPreview();
           window.refreshOpenProfileIdentity?.();
-          maybeShowProfileOnboarding();
+          maybeShowProfileOnboarding(snap);
         }
         if (snap.exists()) syncTermsRecord(d);
         const adminBtn = document.getElementById("admin-panel-btn"); if (adminBtn) adminBtn.classList.toggle("hidden", !isAdmin());
@@ -7278,18 +7278,33 @@ window.triggerHeartPop = function(button) {
       return new Blob([arr], { type: mime });
     }
 
+    function profileOnboardingStorageKey(uid) {
+      return "mybias_profile_onboarding_" + uid;
+    }
+    function markProfileOnboardingDone(uid) {
+      try { localStorage.setItem(profileOnboardingStorageKey(uid), "1"); } catch (_) {}
+    }
+    function profileOnboardingDoneLocally(uid) {
+      try { return localStorage.getItem(profileOnboardingStorageKey(uid)) === "1"; } catch (_) { return false; }
+    }
+    function profileDocLooksComplete(data) {
+      if (!data || typeof data !== "object") return false;
+      if (data.isProfileCompleted === true || data.onboardingCompleted === true) return true;
+      const profile = data.profile && typeof data.profile === "object" ? data.profile : {};
+      if (profile.onboardingCompleted === true || profile.isProfileCompleted === true) return true;
+      const name = getFirestoreProfileName(data);
+      return !!(name && name !== "匿名ファン" && name.length >= 2);
+    }
     function getOnboardingDisplayNameCandidate() {
       const d = userData.firestoreDocument || {};
       const nick = String(userData.profile?.nickname || getFirestoreProfileName(d) || "").trim();
       return nick;
     }
-
     function needsProfileOnboarding() {
       if (!currentUser) return false;
-      const d = userData.firestoreDocument || {};
-      if (d.isProfileCompleted === true || userData.isProfileCompleted === true) return false;
-      const name = getOnboardingDisplayNameCandidate();
-      if (name && name !== "匿名ファン" && name.length >= 2) return false;
+      if (profileOnboardingDoneLocally(currentUser.uid)) return false;
+      if (userData.isProfileCompleted === true) return false;
+      if (profileDocLooksComplete(userData.firestoreDocument || {})) return false;
       return true;
     }
 
@@ -7389,7 +7404,7 @@ window.triggerHeartPop = function(button) {
     async function uploadOnboardingAvatar(dataUrl) {
       if (!currentUser || !dataUrl) return "";
       const blob = dataUrlToBlob(dataUrl);
-      if (!blob) return dataUrl;
+      if (!blob) return "";
       const path = `users/${currentUser.uid}/avatar_${Date.now()}.jpg`;
       const ref = storageRef(storage, path);
       await uploadBytes(ref, blob, { contentType: blob.type || "image/jpeg" });
@@ -7448,7 +7463,11 @@ window.triggerHeartPop = function(button) {
     };
 
     async function completeProfileOnboarding() {
-      if (!currentUser || onboardingBusy) return;
+      if (!currentUser) {
+        showToast("ログインが切れているため保存できません。もう一度ログインしてください", "error");
+        return;
+      }
+      if (onboardingBusy) return;
       const usernameInput = document.getElementById("onboarding-username");
       const inviteInput = document.getElementById("onboarding-invite-code");
       const userErr = document.getElementById("onboarding-username-error");
@@ -7505,30 +7524,56 @@ window.triggerHeartPop = function(button) {
         let photoURL = "";
         if (onboardingPendingPhoto) {
           if (status) status.textContent = "写真をアップロード中…";
-          photoURL = await uploadOnboardingAvatar(onboardingPendingPhoto);
+          try {
+            photoURL = await uploadOnboardingAvatar(onboardingPendingPhoto);
+          } catch (photoError) {
+            console.warn("Onboarding photo upload failed:", photoError?.code || photoError);
+            showToast("写真は保存できませんでした。ユーザーネームだけ保存します", "error");
+            photoURL = "";
+          }
         } else {
           photoURL = getMyProfilePhoto() || String(currentUser.photoURL || "");
         }
+        if (String(photoURL).startsWith("data:") || String(photoURL).length > 2000) photoURL = "";
 
-        const prev = userData.profile || {};
+        const prev = {};
+        Object.keys(userData.profile || {}).forEach((key) => {
+          const value = userData.profile[key];
+          if (value === undefined) return;
+          if (typeof value === "string" && value.startsWith("data:")) return;
+          prev[key] = value;
+        });
         const profilePatch = {
           ...prev,
           nickname: displayName,
-          displayName
+          displayName,
+          onboardingCompleted: true,
+          isProfileCompleted: true
         };
-        if (onboardingPendingPhoto) {
-          profilePatch.photo = photoURL || onboardingPendingPhoto;
+        if (photoURL) {
+          profilePatch.photo = photoURL;
+          profilePatch.photoURL = photoURL;
           profilePatch.photoUpdatedAt = serverTimestamp();
-          profilePatch.photoURL = photoURL || onboardingPendingPhoto;
         }
 
         if (status) status.textContent = "プロフィールを保存中…";
-        await saveUserData({
+        const userRef = doc(db, "users", currentUser.uid);
+        let userExists = true;
+        try {
+          userExists = (await getDoc(userRef)).exists();
+        } catch (readError) {
+          console.warn("Onboarding profile read failed:", readError?.code || readError);
+        }
+        const payload = {
           profile: profilePatch,
           displayName,
-          photoURL: photoURL || null,
-          isProfileCompleted: true
-        });
+          isProfileCompleted: true,
+          onboardingCompleted: true,
+          updatedAt: serverTimestamp()
+        };
+        if (photoURL) payload.photoURL = photoURL;
+        if (!userExists) payload.deviceId = getOrCreateDeviceId();
+        await setDoc(userRef, payload, { merge: true });
         userData.profile = profilePatch;
         userData.isProfileCompleted = true;
         userData.firestoreDocument = {
@@ -7536,11 +7581,12 @@ window.triggerHeartPop = function(button) {
           profile: profilePatch,
           displayName,
           photoURL: photoURL || "",
-          isProfileCompleted: true
+          isProfileCompleted: true,
+          onboardingCompleted: true
         };
         profileDataUid = currentUser.uid;
         profileDataServerConfirmedUid = currentUser.uid;
-
+        markProfileOnboardingDone(currentUser.uid);
         try {
           await updateProfile(currentUser, {
             displayName,
@@ -7563,26 +7609,45 @@ window.triggerHeartPop = function(button) {
         showToast("プロフィールを保存しました", "success");
       } catch (error) {
         console.error("Profile onboarding failed:", error);
-        if (status) status.textContent = "";
-        showToast("保存に失敗しました。時間をおいて再度お試しください", "error");
+        const code = String(error?.code || "");
+        const raw = String(error?.message || "");
+        const message = !currentUser || code === "unauthenticated" || /not signed|auth\//i.test(code + raw)
+          ? "ログインが切れているため保存できません。もう一度ログインしてください"
+          : code === "permission-denied" || /permission/i.test(raw)
+            ? "保存する権限がありません。ログインし直してからもう一度お試しください"
+            : code === "unavailable" || code === "deadline-exceeded" || /network|offline/i.test(raw)
+              ? "通信できないため保存できませんでした。時間をおいて再度お試しください"
+              : code === "already-exists" || /already exists|duplicate/i.test(raw)
+                ? "このユーザーネームはすでに使われています"
+                : code === "invalid-argument"
+                  ? "入力内容を保存できませんでした。写真を外すか、ユーザーネームを短くして再度お試しください"
+                  : "保存に失敗しました。時間をおいて再度お試しください";
+        if (status) status.textContent = message;
+        showToast(message, "error");
         onboardingBusy = false;
         syncOnboardingSubmitEnabled();
         if (submit) submit.textContent = "✨ MyBias をはじめる";
       }
     }
 
-    function maybeShowProfileOnboarding() {
+    function maybeShowProfileOnboarding(snap) {
       if (!currentUser) return;
       bindProfileOnboardingUi();
+      const fromCache = !!(snap && snap.metadata && snap.metadata.fromCache && !snap.metadata.hasPendingWrites);
+      const serverReady = profileDataServerConfirmedUid === currentUser.uid && !fromCache;
       if (!needsProfileOnboarding()) {
-        // 既存ユーザーでユーザーネーム済みなら完了フラグだけ静かに補完
-        const d = userData.firestoreDocument || {};
-        if (d.isProfileCompleted !== true && getOnboardingDisplayNameCandidate()) {
-          saveUserData({ isProfileCompleted: true }).catch(() => {});
-          userData.isProfileCompleted = true;
+        const modal = document.getElementById("profile-onboarding-modal");
+        if (modal && !modal.classList.contains("hidden")) window.closeProfileOnboarding();
+        if (serverReady) {
+          const d = userData.firestoreDocument || {};
+          if (d.isProfileCompleted !== true && d.onboardingCompleted !== true && getOnboardingDisplayNameCandidate()) {
+            saveUserData({ isProfileCompleted: true, onboardingCompleted: true }).catch(() => {});
+            userData.isProfileCompleted = true;
+          }
         }
         return;
       }
+      if (!serverReady) return;
       window.openProfileOnboarding();
     }
     window.maybeShowProfileOnboarding = maybeShowProfileOnboarding;

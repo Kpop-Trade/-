@@ -89,6 +89,12 @@
     "home.searchPc": { ja: "トレカ検索", en: "PC Search", ko: "포카 검색" },
     "home.exchange": { ja: "交換募集", en: "Trade Post", ko: "교환 모집" },
     "home.loginBonus": { ja: "ログイン特典", en: "Check-in", ko: "출석 보너스" },
+    "onboarding.title": { ja: "🎀 初回プロフィール設定", en: "🎀 Set up your profile", ko: "🎀 첫 프로필 설정" },
+    "onboarding.lead": { ja: "はじめる前に、アイコンとユーザーネームを設定しましょう", en: "Set your icon and username before you start", ko: "시작하기 전에 아이콘과 사용자 이름을 설정하세요" },
+    "onboarding.photoHint": { ja: "写真は任意です（あとから変更できます）", en: "Photo is optional (you can change it later)", ko: "사진은 선택입니다 (나중에 변경할 수 있어요)" },
+    "onboarding.usernameLabel": { ja: "ユーザーネーム（必須）", en: "Username (required)", ko: "사용자 이름 (필수)" },
+    "onboarding.inviteLabel": { ja: "招待コードをお持ちの方（任意）", en: "Invite code (optional)", ko: "초대 코드가 있다면 (선택)" },
+    "onboarding.submit": { ja: "✨ MyBias をはじめる", en: "✨ Start MyBias", ko: "✨ MyBias 시작하기" },
     "home.albumFilter": { ja: "アルバムで絞り込み", en: "Filter by album", ko: "앨범으로 필터" },
     "home.activeOnly": { ja: "販売中のみ", en: "Active only", ko: "판매중만" },
     "home.announcement": { ja: "お知らせ", en: "Announcement", ko: "공지" },
@@ -467,9 +473,14 @@
     if (!node || node.nodeType !== 1) return;
     const key = node.getAttribute("data-i18n");
     if (key) {
+      const translated = t(key);
+      const missing = !DICT[key] && translated === key;
       const attr = node.getAttribute("data-i18n-attr");
-      if (attr) node.setAttribute(attr, t(key));
-      else node.textContent = t(key);
+      if (attr) {
+        if (!missing) node.setAttribute(attr, translated);
+      } else if (!missing) {
+        node.textContent = translated;
+      }
     }
     const ph = node.getAttribute("data-i18n-placeholder");
     if (ph) node.setAttribute("placeholder", t(ph));
