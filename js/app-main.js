@@ -19678,10 +19678,10 @@ window.openAzukariApp = function() {
     }
 
         // ==========================================
-    // 🔍 トレカ画像認識（v4: 前処理強化 + dHash/pHash + エッジ + 局所色）
+    // トレカ画像認識（パーセンタイル正規化 + 12ゾーンLab/HOG + DINOv2）
     // ==========================================
     const _cardFeatureCache = {};
-    const CARD_FEAT_VERSION = 4;
+    const CARD_FEAT_VERSION = 5;
     const CARD_CANDIDATE_TOP_K = 3;
 
     function setAiSearchStatus(message, loading = true) {
@@ -19905,6 +19905,163 @@ window.openAzukariApp = function() {
       return vec;
     }
 
+    function _percentileFromHistogram(hist, total, percentile) {
+      const target = Math.max(1, Math.ceil(total * percentile));
+      let count = 0;
+      for (let i = 0; i < hist.length; i++) {
+        count += hist[i];
+        if (count >= target) return i;
+      }
+      return hist.length - 1;
+    }
+
+    function _prepareCardFeatureImage(img) {
+      const targetW = 128;
+      const targetH = 192;
+      const targetRatio = targetW / targetH;
+      const sourceW = img.naturalWidth || img.width;
+      const sourceH = img.naturalHeight || img.height;
+      if (!sourceW || !sourceH) return null;
+
+      let sx = 0, sy = 0, sw = sourceW, sh = sourceH;
+      if (sourceW / sourceH > targetRatio) {
+        sw = sourceH * targetRatio;
+        sx = (sourceW - sw) / 2;
+      } else {
+        sh = sourceW / targetRatio;
+        sy = (sourceH - sh) / 2;
+      }
+
+      const canvas = document.createElement("canvas");
+      canvas.width = targetW;
+      canvas.height = targetH;
+      const context = canvas.getContext("2d", { willReadFrequently: true });
+      if (!context) return null;
+      context.drawImage(img, sx, sy, sw, sh, 0, 0, targetW, targetH);
+
+      const imageData = context.getImageData(0, 0, targetW, targetH);
+      const data = imageData.data;
+      const x0 = Math.ceil(targetW * 0.03);
+      const y0 = Math.ceil(targetH * 0.03);
+      const x1 = Math.floor(targetW * 0.97);
+      const y1 = Math.floor(targetH * 0.97);
+      const histograms = [new Uint32Array(256), new Uint32Array(256), new Uint32Array(256)];
+      const total = (x1 - x0) * (y1 - y0);
+      for (let y = y0; y < y1; y++) {
+        for (let x = x0; x < x1; x++) {
+          const i = (y * targetW + x) * 4;
+          histograms[0][data[i]]++;
+          histograms[1][data[i + 1]]++;
+          histograms[2][data[i + 2]]++;
+        }
+      }
+      const ranges = histograms.map((hist) => ({
+        low: _percentileFromHistogram(hist, total, 0.02),
+        high: _percentileFromHistogram(hist, total, 0.98)
+      }));
+      for (let i = 0; i < data.length; i += 4) {
+        for (let channel = 0; channel < 3; channel++) {
+          const { low, high } = ranges[channel];
+          data[i + channel] = high > low
+            ? Math.max(0, Math.min(255, Math.round((data[i + channel] - low) * 255 / (high - low))))
+            : data[i + channel];
+        }
+      }
+      canvas.width = 0;
+      canvas.height = 0;
+      return { data, width: targetW, height: targetH };
+    }
+
+    function _rgbToLab(r, g, b) {
+      const linearize = (value) => {
+        const channel = value / 255;
+        return channel <= 0.04045 ? channel / 12.92 : ((channel + 0.055) / 1.055) ** 2.4;
+      };
+      const red = linearize(r), green = linearize(g), blue = linearize(b);
+      const x = (red * 0.4124564 + green * 0.3575761 + blue * 0.1804375) / 0.95047;
+      const y = red * 0.2126729 + green * 0.7151522 + blue * 0.0721750;
+      const z = (red * 0.0193339 + green * 0.1191920 + blue * 0.9503041) / 1.08883;
+      const transform = (value) => value > 0.0088564517
+        ? Math.cbrt(value)
+        : 7.787037 * value + 16 / 116;
+      const fx = transform(x), fy = transform(y), fz = transform(z);
+      return [116 * fy - 16, 500 * (fx - fy), 200 * (fy - fz)];
+    }
+
+    function _sampleLabZones(data, srcW, srcH, rect) {
+      const zones = [];
+      const histBins = 8;
+      for (let gy = 0; gy < 4; gy++) {
+        for (let gx = 0; gx < 3; gx++) {
+          const x0 = rect.x + Math.floor(gx * rect.w / 3);
+          const x1 = rect.x + Math.floor((gx + 1) * rect.w / 3);
+          const y0 = rect.y + Math.floor(gy * rect.h / 4);
+          const y1 = rect.y + Math.floor((gy + 1) * rect.h / 4);
+          const sums = [0, 0, 0];
+          const hist = [new Float32Array(histBins), new Float32Array(histBins), new Float32Array(histBins)];
+          let count = 0;
+          for (let y = y0; y < y1; y++) {
+            for (let x = x0; x < x1; x++) {
+              const i = (y * srcW + x) * 4;
+              const lab = _rgbToLab(data[i], data[i + 1], data[i + 2]);
+              sums[0] += lab[0];
+              sums[1] += lab[1];
+              sums[2] += lab[2];
+              hist[0][Math.min(histBins - 1, Math.floor(lab[0] / 100 * histBins))]++;
+              hist[1][Math.min(histBins - 1, Math.floor((lab[1] + 128) / 256 * histBins))]++;
+              hist[2][Math.min(histBins - 1, Math.floor((lab[2] + 128) / 256 * histBins))]++;
+              count++;
+            }
+          }
+          const invCount = 1 / Math.max(1, count);
+          zones.push({
+            mean: sums.map((value) => value * invCount),
+            hist: hist.map((channel) => Array.from(channel, (value) => value * invCount))
+          });
+        }
+      }
+      return zones;
+    }
+
+    function _sampleEdgeOrientationZones(data, srcW, rect) {
+      const zones = [];
+      const grayAt = (x, y) => {
+        const i = (y * srcW + x) * 4;
+        return 0.299 * data[i] + 0.587 * data[i + 1] + 0.114 * data[i + 2];
+      };
+      for (let gy = 0; gy < 4; gy++) {
+        for (let gx = 0; gx < 3; gx++) {
+          const x0 = rect.x + Math.floor(gx * rect.w / 3);
+          const x1 = rect.x + Math.floor((gx + 1) * rect.w / 3);
+          const y0 = rect.y + Math.floor(gy * rect.h / 4);
+          const y1 = rect.y + Math.floor((gy + 1) * rect.h / 4);
+          const histogram = new Float32Array(8);
+          for (let y = Math.max(1, y0); y < Math.min(y1, rect.y + rect.h - 1); y++) {
+            for (let x = Math.max(1, x0); x < Math.min(x1, rect.x + rect.w - 1); x++) {
+              const gxValue =
+                -grayAt(x - 1, y - 1) - 2 * grayAt(x - 1, y) - grayAt(x - 1, y + 1) +
+                 grayAt(x + 1, y - 1) + 2 * grayAt(x + 1, y) + grayAt(x + 1, y + 1);
+              const gyValue =
+                -grayAt(x - 1, y - 1) - 2 * grayAt(x, y - 1) - grayAt(x + 1, y - 1) +
+                 grayAt(x - 1, y + 1) + 2 * grayAt(x, y + 1) + grayAt(x + 1, y + 1);
+              const magnitude = Math.hypot(gxValue, gyValue);
+              if (magnitude < 24) continue;
+              let angle = Math.atan2(gyValue, gxValue);
+              if (angle < 0) angle += Math.PI;
+              if (angle >= Math.PI) angle -= Math.PI;
+              const bin = Math.min(7, Math.floor(angle * 8 / Math.PI));
+              histogram[bin] += magnitude;
+            }
+          }
+          let norm = 0;
+          for (const value of histogram) norm += value * value;
+          norm = Math.sqrt(norm);
+          zones.push(Array.from(histogram, (value) => norm ? value / norm : 0));
+        }
+      }
+      return zones;
+    }
+
     function _makePHash(gray32) {
       const N = 32;
       const dct = _dct2d(gray32, N);
@@ -19957,9 +20114,12 @@ window.openAzukariApp = function() {
     }
 
     function _featuresFromCanvasData(data, w, h) {
-      const content = _detectContentRect(data, w, h);
-      // 照明・反射のバラつきを抑えてから特徴抽出
-      _normalizeLightingInPlace(data, w, h, content);
+      const content = {
+        x: Math.ceil(w * 0.03),
+        y: Math.ceil(h * 0.03),
+        w: Math.floor(w * 0.97) - Math.ceil(w * 0.03),
+        h: Math.floor(h * 0.97) - Math.ceil(h * 0.03)
+      };
 
       const patch = _sampleGrayRect(data, w, h, content, 32, 32);
       const faceRect = {
@@ -20013,6 +20173,8 @@ window.openAzukariApp = function() {
       const colorGrid = _sampleRgbGrid(data, w, h, content, 6, 8);
       const faceColor = _sampleRgbGrid(data, w, h, faceRect, 4, 4);
       const localColor = _sampleLocalColorHist(data, w, h, content, 3, 4);
+      const labZones = _sampleLabZones(data, w, h, content);
+      const edgeZones = _sampleEdgeOrientationZones(data, w, content);
 
       const norm = (arr) => {
         let s = 0;
@@ -20035,6 +20197,8 @@ window.openAzukariApp = function() {
         colorGrid,
         faceColor,
         localColor,
+        labZones,
+        edgeZones,
         version: CARD_FEAT_VERSION
       };
     }
@@ -20074,19 +20238,10 @@ window.openAzukariApp = function() {
           img.onload = () => {
             clearTimeout(timer);
             try {
-              const maxSide = 280;
-              const scale = Math.min(1, maxSide / Math.max(img.width, img.height));
-              const tw = Math.max(48, Math.round(img.width * scale));
-              const th = Math.max(48, Math.round(img.height * scale));
-              const canvas = document.createElement("canvas");
-              canvas.width = tw;
-              canvas.height = th;
-              const ctx = canvas.getContext("2d", { willReadFrequently: true });
-              ctx.drawImage(img, 0, 0, tw, th);
-              const imageData = ctx.getImageData(0, 0, tw, th);
-              const feat = _featuresFromCanvasData(imageData.data, tw, th);
-              canvas.width = 0;
-              canvas.height = 0;
+              const prepared = _prepareCardFeatureImage(img);
+              const feat = prepared
+                ? _featuresFromCanvasData(prepared.data, prepared.width, prepared.height)
+                : null;
               cleanup();
               resolve(feat);
             } catch (error) {
@@ -20103,9 +20258,72 @@ window.openAzukariApp = function() {
       return null;
     }
 
+    function _labZoneSimilarity(zonesA, zonesB) {
+      if (!Array.isArray(zonesA) || !Array.isArray(zonesB)
+        || zonesA.length !== 12 || zonesB.length !== 12) return 0;
+      let total = 0;
+      for (let i = 0; i < zonesA.length; i++) {
+        const zoneA = zonesA[i], zoneB = zonesB[i];
+        if (!zoneA?.mean || !zoneB?.mean || !zoneA?.hist || !zoneB?.hist) continue;
+        const dL = (zoneA.mean[0] - zoneB.mean[0]) / 100;
+        const da = (zoneA.mean[1] - zoneB.mean[1]) / 128;
+        const db = (zoneA.mean[2] - zoneB.mean[2]) / 128;
+        const distance = Math.sqrt(0.20 * dL * dL + 0.40 * da * da + 0.40 * db * db);
+        const meanScore = Math.exp(-4 * distance);
+        let histogramScore = 0;
+        const channelWeights = [0.20, 0.40, 0.40];
+        for (let channel = 0; channel < 3; channel++) {
+          let intersection = 0;
+          const histA = zoneA.hist[channel] || [];
+          const histB = zoneB.hist[channel] || [];
+          for (let bin = 0; bin < Math.min(histA.length, histB.length); bin++) {
+            intersection += Math.min(histA[bin], histB[bin]);
+          }
+          histogramScore += intersection * channelWeights[channel];
+        }
+        total += meanScore * 0.65 + histogramScore * 0.35;
+      }
+      return total / zonesA.length;
+    }
+
+    function _edgeZoneSimilarity(zonesA, zonesB) {
+      if (!Array.isArray(zonesA) || !Array.isArray(zonesB)
+        || zonesA.length !== 12 || zonesB.length !== 12) return 0;
+      let total = 0;
+      for (let zone = 0; zone < zonesA.length; zone++) {
+        const a = zonesA[zone], b = zonesB[zone];
+        let dot = 0, normA = 0, normB = 0;
+        for (let i = 0; i < Math.min(a.length, b.length); i++) {
+          dot += a[i] * b[i];
+          normA += a[i] * a[i];
+          normB += b[i] * b[i];
+        }
+        total += normA < 1e-8 && normB < 1e-8
+          ? 1
+          : normA < 1e-8 || normB < 1e-8
+            ? 0
+            : Math.max(0, Math.min(1, dot / Math.sqrt(normA * normB)));
+      }
+      return total / zonesA.length;
+    }
+
+    function calcHybridCardSimilarity(embeddingCosine, queryFeatures, cardFeatures) {
+      const embedding = Math.max(0, Math.min(1, (embeddingCosine - 0.88) / 0.12));
+      const lab = _labZoneSimilarity(queryFeatures?.labZones, cardFeatures?.labZones);
+      const edge = _edgeZoneSimilarity(queryFeatures?.edgeZones, cardFeatures?.edgeZones);
+      return embedding * 0.50 + lab * 0.35 + edge * 0.15;
+    }
+
+    function calibrateCardMatchScore(similarity) {
+      const value = Math.max(0, Math.min(1, similarity));
+      if (value <= 0.70) return Math.round(40 + value / 0.70 * 25);
+      if (value <= 0.90) return Math.round(65 + (value - 0.70) / 0.20 * 20);
+      return Math.min(99, Math.round(85 + (value - 0.90) / 0.10 * 14));
+    }
+
     /**
      * 類似度 0–100
-     * dHash/pHash + エッジ + 局所色の重み付け。似た構図の別メンバー誤判定を抑える。
+     * 構造・Lab配色・局所エッジを比較し、似た構図の誤判定を抑える。
      */
     function calcFeatureSimilarity(fa, fb) {
       if (!fa || !fb) return 0;
@@ -20126,33 +20344,34 @@ window.openAzukariApp = function() {
 
       const patch = _ncc(fa.patch, fb.patch);
       const face = _ncc(fa.face, fb.face);
-      const lower = _ncc(fa.lower, fb.lower);
       const edge = _ncc(fa.edgeGrid, fb.edgeGrid);
-      const color = _cosineVec(fa.colorGrid, fb.colorGrid);
-      const faceCol = _cosineVec(fa.faceColor, fb.faceColor);
-      const localCol = _cosineVec(fa.localColor, fb.localColor);
 
       const structure = hashScore * 0.42 + patch * 0.22 + face * 0.18 + edge * 0.18;
-      const colorScore = localCol * 0.45 + color * 0.35 + faceCol * 0.20;
-      let score = structure * 0.40 + colorScore * 0.60;
+      const colorScore = _labZoneSimilarity(fa.labZones, fb.labZones);
+      const edgeZones = _edgeZoneSimilarity(fa.edgeZones, fb.edgeZones);
+      let score = structure * 0.20 + colorScore * 0.55 + edgeZones * 0.25;
 
       // 厳格ゲート: 構図だけ似て別メンバーになる誤爆を落とす
       if (hashScore < 0.68) score *= 0.55;
       if (pHash < 0.62) score *= 0.50;
-      if (edge < 0.45) score *= 0.70;
+      if (edgeZones < 0.35) score *= 0.70;
       if (face < 0.48) score *= 0.72;
       if (colorScore < 0.45) score *= 0.55;
-      if (localCol < 0.55 && face >= 0.55) score *= 0.75;
-      if (hashScore >= 0.88 && edge >= 0.72 && face >= 0.70 && localCol >= 0.70 && color >= 0.70) {
+      if (hashScore >= 0.88 && edgeZones >= 0.72 && face >= 0.70 && colorScore >= 0.70) {
         score = Math.min(1, score * 1.10);
       }
 
-      return Math.round(Math.max(0, Math.min(100, score * 100)));
+      return calibrateCardMatchScore(score);
     }
 
     function calcCosineSimilarity(vecA, vecB) {
       return calcFeatureSimilarity(vecA, vecB);
     }
+
+    window.extractCardImageFeatures = extractImageFeatures;
+    window.calcCardFeatureSimilarity = calcFeatureSimilarity;
+    window.calcHybridCardSimilarity = calcHybridCardSimilarity;
+    window.calibrateCardMatchScore = calibrateCardMatchScore;
 
     
     // AI画像検索 (Transformers.js DINOv2 + card_vectors.json 全体カタログ + binder/public マージ)
@@ -21394,6 +21613,23 @@ window.openAzukariApp = function() {
       }
       return id;
     }
+    function imageSearchDedupeKeys(card) {
+      const id = String(card?.id || "").trim();
+      const keys = new Set();
+      if (id) keys.add(`id:${id}`);
+      const canonical = imageSearchCanonicalId(card);
+      if (canonical) keys.add(`card:${canonical}`);
+      let photoUrl = "";
+      try {
+        photoUrl = (typeof getCardPhoto === "function" && getCardPhoto(id))
+          || resolvePhotocardImageUrl(card)
+          || card?.photoUrl || card?.imageUrl || "";
+      } catch (_) {
+        photoUrl = card?.photoUrl || card?.imageUrl || "";
+      }
+      if (photoUrl) keys.add(`url:${String(photoUrl).trim()}`);
+      return keys;
+    }
     function imageSearchCardPriority(card) {
       if (!card) return 0;
       if (card.staticPack || card.imageSource === "template") return 40;
@@ -21496,7 +21732,13 @@ window.openAzukariApp = function() {
         }
         if (dot < 0) continue;
         compared++;
-        scored.push({ card: c, score: dinov2MatchScore(dot), raw: dot });
+        const embedding = Math.max(0, Math.min(1, (dot - 0.88) / 0.12));
+        scored.push({
+          card: c,
+          score: calibrateCardMatchScore(embedding * 0.5),
+          raw: embedding * 0.5,
+          embeddingCosine: dot
+        });
         if (cardIndex > 0 && cardIndex % 1000 === 0) {
           setAiSearchStatus(`✨ 類似トレカを検索中…（${cardIndex.toLocaleString("ja-JP")}/${allCards.length.toLocaleString("ja-JP")}件）`);
           await new Promise((resolve) => setTimeout(resolve, 0));
@@ -21519,22 +21761,23 @@ window.openAzukariApp = function() {
               if (feat) _cardFeatureCache[s.card.id] = feat;
             }
             if (!feat) return;
-            const pix = calcFeatureSimilarity(qFeat, feat) / 100;
-            s.base = s.raw;
-            s.pix = pix;
-            if (pix > 0) s.raw = s.base * 0.82 + pix * 0.18;
-            s.score = Math.max(1, Math.min(99, Math.round((s.raw * 0.55 + pix * 0.45) * 100)));
+            const hybrid = calcHybridCardSimilarity(s.embeddingCosine, qFeat, feat);
+            s.raw = hybrid;
+            s.score = calibrateCardMatchScore(hybrid);
           };
           await Promise.all(head.map(rerankCandidate));
           head.sort((a, b) => b.raw - a.raw);
         }
       } catch (_) {}
-      const rankedCandidates = new Map();
-      head.concat(scored.slice(12)).forEach(item => {
-        const id = String(item.card?.id || "");
-        if (id && !rankedCandidates.has(id)) rankedCandidates.set(id, item);
+      const rankedCandidates = [];
+      const seenCandidateKeys = new Set();
+      head.concat(scored.slice(12)).sort((a, b) => b.raw - a.raw).forEach(item => {
+        const keys = imageSearchDedupeKeys(item.card);
+        if (!keys.size || [...keys].some(key => seenCandidateKeys.has(key))) return;
+        keys.forEach(key => seenCandidateKeys.add(key));
+        rankedCandidates.push(item);
       });
-      const matches = pickNearMatches([...rankedCandidates.values()].sort((a, b) => b.raw - a.raw), candidateLimit);
+      const matches = pickNearMatches(rankedCandidates, candidateLimit);
       // 自分の所持カードと全体カタログの同一トレカが両方ヒットした場合は優先度の高い一方だけ残す
       const dedupedMatches = [];
       const matchCanonical = new Set();
