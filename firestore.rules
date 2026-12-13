@@ -846,7 +846,8 @@ service cloud.firestore {
           'profile', 'notifications', 'terms', 'updatedAt', 'lastLoginAt',
           'likes', 'blocked', 'reads', 'migrated', 'myCards', 'collectionPublic',
           'customCards', 'myCardDetails', 'cardWatch', 'watchSellers', 'fcmToken', 'fcmTokenUpdatedAt',
-          'favoriteGroups', 'favoriteGroupsUpdatedAt', 'showCollectorBadge', 'deviceId'
+          'favoriteGroups', 'favoriteGroupsUpdatedAt', 'showCollectorBadge', 'deviceId',
+          'displayName', 'photoURL', 'isProfileCompleted', 'onboardingCompleted'
         ])
         && (
           isAdmin()
@@ -863,6 +864,10 @@ service cloud.firestore {
         && (!('fcmToken' in request.resource.data) || request.resource.data.fcmToken is string)
         && (!('fcmTokenUpdatedAt' in request.resource.data) || request.resource.data.fcmTokenUpdatedAt is timestamp)
         && (!('showCollectorBadge' in request.resource.data) || request.resource.data.showCollectorBadge is bool)
+        && (!('displayName' in request.resource.data) || (request.resource.data.displayName is string && request.resource.data.displayName.size() >= 1 && request.resource.data.displayName.size() <= 40))
+        && (!('photoURL' in request.resource.data) || (request.resource.data.photoURL is string && request.resource.data.photoURL.size() <= 2000))
+        && (!('isProfileCompleted' in request.resource.data) || request.resource.data.isProfileCompleted is bool)
+        && (!('onboardingCompleted' in request.resource.data) || request.resource.data.onboardingCompleted is bool)
         && favoriteGroupsShapeOk()
         && favoriteGroupsTimestampOk();
 
@@ -882,8 +887,12 @@ service cloud.firestore {
                           'watchSellers', 'fcmToken', 'fcmTokenUpdatedAt',
                           'favoriteGroups', 'favoriteGroupsUpdatedAt',
                           'xVerified', 'xUsername', 'xFollowersCount', 'xBadgeTier', 'xVerifiedPostId', 'xVerifiedAt', 'xVerifyCode',
-                          'showCollectorBadge']) &&
+                          'showCollectorBadge', 'displayName', 'photoURL', 'isProfileCompleted', 'onboardingCompleted']) &&
               (!('showCollectorBadge' in request.resource.data) || request.resource.data.showCollectorBadge is bool) &&
+              (!request.resource.data.diff(resource.data).affectedKeys().hasAny(['displayName']) || (request.resource.data.displayName is string && request.resource.data.displayName.size() >= 1 && request.resource.data.displayName.size() <= 40)) &&
+              (!request.resource.data.diff(resource.data).affectedKeys().hasAny(['photoURL']) || (request.resource.data.photoURL is string && request.resource.data.photoURL.size() <= 2000)) &&
+              (!request.resource.data.diff(resource.data).affectedKeys().hasAny(['isProfileCompleted']) || request.resource.data.isProfileCompleted is bool) &&
+              (!request.resource.data.diff(resource.data).affectedKeys().hasAny(['onboardingCompleted']) || request.resource.data.onboardingCompleted is bool) &&
               validCancelFieldsUpdate() &&
               xBadgeFieldsOk() &&
               xVerifyCodeOk()
