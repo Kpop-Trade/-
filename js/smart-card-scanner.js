@@ -806,6 +806,7 @@
   let pendingFile = null;
   let previewUrl = "";
   let phase = "closed";
+  let scanSessionId = 0;
   let workCanvas = null;
 
   function ensureDom() {
@@ -1225,13 +1226,14 @@
     });
   }
 
-  async function finishScan(source, normCorners, auto) {
+  async function finishScan(source, normCorners, auto, requestId) {
     const pixels = normCorners.map((point) => ({
       x: point.x * source.width,
       y: point.y * source.height
     }));
     const warped = warpToCard(source, pixels) || coverFitCard(source);
     const file = await canvasToFile(warped);
+    if (requestId !== scanSessionId || phase === "closed") return;
     recognitionUrl = warped.toDataURL("image/jpeg", 0.88);
     try {
       const thumb = document.createElement("canvas");
@@ -1244,11 +1246,12 @@
     if (auto) {
       try { navigator.vibrate?.(30); } catch (error) {}
     }
-    deliver(file);
+    deliver(file, requestId);
   }
 
   async function capture(auto) {
     if (phase !== "live" || !ui.video.videoWidth) return;
+    const requestId = scanSessionId;
     const corners = smoothed && smoothed.length === 4 ? smoothed.map((point) => ({ x: point.x, y: point.y })) : null;
     if (!corners || !viewportCardOk(corners)) {
       displayedRate = 0;
@@ -1261,8 +1264,9 @@
     if (auto) drawCorners(corners, 100, "#ec4899");
     try {
       const source = grabSourceCanvas();
-      await finishScan(source, corners, auto);
+      await finishScan(source, corners, auto, requestId);
     } catch (error) {
+      if (requestId !== scanSessionId || phase === "closed") return;
       console.error(error);
       showError("撮影できませんでした。もう一度お試しください。");
       phase = "live";
@@ -1280,7 +1284,8 @@
     return document.getElementById("post-photo-input") || document.getElementById("post-camera-input");
   }
 
-  function deliver(file) {
+  function deliver(file, requestId) {
+    if (requestId !== scanSessionId || phase === "closed") return;
     const side = options.side === "back" || /(?:^|[-_])back(?:$|[-_])/i.test(String(mode)) ? "back" : "front";
     window.__singleGuideMode = mode;
     window.__singleGuideSide = side;
@@ -1370,8 +1375,10 @@
       const file = input.files && input.files[0];
       input.remove();
       if (!file) return;
+      const requestId = scanSessionId;
       try {
         const prepared = await prepareGalleryFile(file);
+        if (requestId !== scanSessionId || phase !== "live") return;
         if (!prepared) {
           showError("トレカを認識できませんでした。中央に大きく写してください。");
           return;
@@ -1379,8 +1386,9 @@
         loopOn = false;
         phase = "capturing";
         stopStream();
-        await finishScan(prepared.source, prepared.corners, false);
+        await finishScan(prepared.source, prepared.corners, false, requestId);
       } catch (error) {
+        if (requestId !== scanSessionId || phase === "closed") return;
         console.error(error);
         showError("画像を読み込めませんでした。別の写真を選んでください。");
       }
@@ -1390,6 +1398,7 @@
   }
 
   function close() {
+    scanSessionId += 1;
     phase = "closed";
     loopOn = false;
     stopStream();
@@ -1413,6 +1422,7 @@
   async function open(nextMode, nextOptions) {
     ensureDom();
     try { root.closeSingleGuideCam?.(); } catch (error) {}
+    const requestId = ++scanSessionId;
     mode = nextMode || "post";
     options = nextOptions && typeof nextOptions === "object" ? nextOptions : {};
     window.__singleGuideMode = mode;
@@ -1438,6 +1448,7 @@
     showError("");
     phase = "live";
     await startStream();
+    if (requestId !== scanSessionId || phase !== "live") return;
     loopOn = true;
     requestAnimationFrame(loop);
   }
