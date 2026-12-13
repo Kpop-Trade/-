@@ -16,7 +16,7 @@
     })();
   </script>
   <script src="./js/boot-globals.js?v=20261121"></script>
-  <script src="./js/swr-feed-cache.js?v=20261212-seller-live-name-v1"></script>
+  <script src="./js/swr-feed-cache.js?v=20261213-seller-icon"></script>
   <meta charset="UTF-8">
   <meta name="viewport" content="width=device-width, initial-scale=1.0, maximum-scale=1.0, user-scalable=no, viewport-fit=cover">
   <script src="./js/boot-error-overlay.js?v=20261202ag-load-fix"></script>
@@ -60,7 +60,7 @@
   <script src="https://cdnjs.cloudflare.com/ajax/libs/jszip/3.10.1/jszip.min.js?v=20261121"></script>
 
   <script src="./js/tailwind-config.js?v=20261206-brand-palette"></script>
-  <link rel="stylesheet" href="./styles.css?v=20261212-guide-cam-vw-v1">
+  <link rel="stylesheet" href="./styles.css?v=20261213-seller-icon">
   <link rel="stylesheet" href="./css/smart-card-scanner.css?v=20261212-smart-scanner-v6">
   <link rel="stylesheet" href="./liquid-glass.css?v=20261206-brand-palette">
   <link rel="stylesheet" href="./mycards-binder.css?v=20261211-binder-album-first-v1">
@@ -3166,7 +3166,7 @@ html.kp-ptr-pulling body {
           <strong class="market-post-price">${escape(priceLabel)}</strong>
           ${priceNote ? `<p class="market-post-price-note" title="${escape(priceNote)}">${escape(priceNote)}</p>` : ""}
           <p class="market-post-transaction" title="${escape(transactionInfo)}">${escape(transactionInfo)}</p>
-          <div class="market-post-seller"><span class="market-post-avatar">${escape(initial)}</span><span>${escape(seller)}</span><time>${time ? `• ${escape(time)}` : ""}</time></div>
+          ${window.marketSellerRowHtml ? window.marketSellerRowHtml(post) : `<div class="market-post-seller"><span class="market-post-avatar">${escape(initial)}</span><span class="market-post-seller-name">${escape(seller)}</span></div>`}
         </div>
       </article>`;
     };
