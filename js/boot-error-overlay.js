@@ -125,6 +125,12 @@
   window.closeAutoGoModal = function() {
     var page = document.getElementById("autogo-modal");
     if (!page) return;
+    try {
+      sessionStorage.removeItem("ag_pending_pool_after_login");
+      sessionStorage.removeItem("ag_pending_tab_autogo");
+      sessionStorage.removeItem("ag_return_after_login");
+    } catch (error) {}
+    window.__agActivePoolId = "";
     if (typeof window.switchTab === "function") window.switchTab("home");
     else page.classList.add("hidden");
   };

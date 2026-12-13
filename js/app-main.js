@@ -8342,14 +8342,6 @@ window.triggerHeartPop = function(button) {
     };
     window.__loginWithGoogleDirect = function() {
       // iPhoneのホーム画面アプリでもSafariでも、小窓（ポップアップ）方式に統一
-      // Auto-GO 参加途中なら、今開いているプールを復帰先に覚えておく
-      try {
-        const poolId = window.__agActivePoolId || window.__pendingAutoGoPoolId ||
-          (new URLSearchParams(location.search).get("pool") || "");
-        if (poolId && typeof window.__agRememberPoolForLogin === "function") {
-          window.__agRememberPoolForLogin(poolId);
-        }
-      } catch (_) {}
       if (isInAppBrowser()) {
         window.openGoogleLoginHelp(null);
         return;
@@ -8374,13 +8366,6 @@ window.triggerHeartPop = function(button) {
       });
     };
     window.__loginWithTwitterDirect = async function() {
-      try {
-        const poolId = window.__agActivePoolId || window.__pendingAutoGoPoolId ||
-          (new URLSearchParams(location.search).get("pool") || "");
-        if (poolId && typeof window.__agRememberPoolForLogin === "function") {
-          window.__agRememberPoolForLogin(poolId);
-        }
-      } catch (_) {}
       if (isInAppBrowser()) {
         window.openGoogleLoginHelp(null);
         return;
