@@ -4856,7 +4856,7 @@ html.kp-ptr-pulling body {
   <script src="./js/ai-support.js?v=20261207-mypage-no-emoji"></script>
   <script src="./js/daily-gacha.js?v=20261212-pack-result-persist-v1"></script>
   <script src="./js/auth-last-provider.js?v=20261211-x-oauth2-direct-v2"></script>
-  <script type="module" src="./js/app-main.js?v=20261212-guide-cam-unlimited-v1"></script>
+  <script type="module" src="./js/app-main.js?v=20261213-profile-name-badge"></script>
   <script type="module" src="./js/guest-login-screen.js?v=20261212-terms-page-v1"></script>
 
   <div id="xlogin-help-modal" class="hidden fixed inset-0 z-[10040] modal-backdrop items-end sm:items-center justify-center p-3" style="padding-top: max(12px, env(safe-area-inset-top)); padding-bottom: max(12px, env(safe-area-inset-bottom));" onclick="if(event.target===this) closeGoogleLoginHelp()">
@@ -5998,12 +5998,26 @@ window.ILLIT_CARD_ALBUMS = ILLIT_CARD_ALBUMS;
       const avatar = document.getElementById("mypage-avatar");
       const placeholder = document.getElementById("mypage-avatar-placeholder");
       if (!nameEl) return;
-      nameEl.innerText = currentUser ? getMyDisplayName() : "ゲスト";
-      const photo = getMyProfilePhoto();
-      if (photo && isProfilePhotoSource(photo)) {
-        avatar.src = photo; avatar.classList.remove("hidden"); placeholder.classList.add("hidden");
+      const displayName = currentUser ? getMyDisplayName() : "ゲスト";
+      const nameText = Array.from(nameEl.childNodes).find((node) => node.nodeType === Node.TEXT_NODE);
+      if (nameText) {
+        if (nameText.nodeValue !== displayName) nameText.nodeValue = displayName;
       } else {
-        avatar.classList.add("hidden"); placeholder.classList.remove("hidden");
+        nameEl.insertBefore(document.createTextNode(displayName), nameEl.firstChild);
+      }
+      window.XIntegration?.authStateChanged?.({
+        ...(currentUser || {}),
+        xVerified: userData.xVerified,
+        xUsername: userData.xUsername,
+        xFollowersCount: userData.xFollowersCount,
+        xBadgeTier: userData.xBadgeTier,
+        lineUserId: userData.lineUserId || userData.firestoreDocument?.lineUserId || ""
+      });
+      const photo = getMyProfilePhoto();
+      if (avatar && photo && isProfilePhotoSource(photo)) {
+        avatar.src = photo; avatar.classList.remove("hidden"); placeholder?.classList.add("hidden");
+      } else if (avatar) {
+        avatar.classList.add("hidden"); placeholder?.classList.remove("hidden");
       }
     }
     let loginCalendarData = null;
@@ -8199,21 +8213,15 @@ window.ILLIT_CARD_ALBUMS = ILLIT_CARD_ALBUMS;
       const sameUserData = profileDataUid === currentUser.uid;
       const data = sameUserData ? (userData.firestoreDocument || { profile: userData.profile }) : {};
       const storedPhoto = getFirestoreProfilePhoto(data);
-      if (storedPhoto !== null) return storedPhoto;
-      return profileDataServerConfirmedUid === currentUser.uid ? authProfilePhoto() : "";
+      if (storedPhoto) return storedPhoto;
+      return authProfilePhoto();
     }
     function authProfilePhoto() {
       const providers = Array.isArray(currentUser?.providerData) ? currentUser.providerData : [];
       return [currentUser?.photoURL, ...providers.map((provider) => provider?.photoURL)].find(isProfilePhotoSource) || "";
     }
     window.getAppProfilePhoto = function() {
-      if (!currentUser) return "";
-      if (profileDataUid !== currentUser.uid) return authProfilePhoto();
-      const data = userData.firestoreDocument || { profile: userData.profile };
-      const photo = getFirestoreProfilePhoto(data);
-      if (typeof photo === "string" && isProfilePhotoSource(photo)) return photo;
-      if (photo === "") return "";
-      return authProfilePhoto();
+      return getMyProfilePhoto();
     };
     function refreshProfilePhotoPreview() {
       const preview = document.getElementById("profile-photo-preview");
@@ -19253,7 +19261,7 @@ function getAiCardVectors() {
 <script src="./js/binder-hub.js?v=20261211-binder-album-first-v1"></script>
 <script src="./js/ios-page-transitions.js?v=20261211-settings-overlay-v1"></script>
 <script src="./mybias-liquid-glass.js"></script>
-<script src="./js/x-integration.js?v=20261213-link-tier"></script>
+<script src="./js/x-integration.js?v=20261213-link-tier-public"></script>
 <script>window.XIntegration&&window.XIntegration.mount()</script>
 </body>
 

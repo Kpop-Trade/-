@@ -669,7 +669,7 @@ service cloud.firestore {
           && isNotSuspended()
           && request.auth.uid == uid
           && request.resource.data.keys().hasOnly([
-            'uid', 'xVerified', 'xUsername', 'xFollowersCount', 'xBadgeTier', 'xVerifiedPostId', 'updatedAt'
+            'uid', 'xVerified', 'xUsername', 'xFollowersCount', 'xBadgeTier', 'xVerifiedPostId', 'lineLinked', 'updatedAt'
           ])
           && request.resource.data.uid == uid
           && request.resource.data.xVerified == true
@@ -683,8 +683,7 @@ service cloud.firestore {
             )
           )
           && request.resource.data.xVerifiedPostId.matches('^[0-9]{1,30}$')
-          && request.resource.data.xBadgeTier == 'blue'
-          && xTierMatchesCount()
+          && request.resource.data.xBadgeTier in ['blue', 'silver']
           && request.resource.data.updatedAt == request.time);
       allow delete: if isSignedIn() && (request.auth.uid == uid || isAdmin());
     }

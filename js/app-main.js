@@ -2441,7 +2441,8 @@ window.triggerHeartPop = function(button) {
         xId: userData.xId || userData.profile?.xId || "",
         xUsername: userData.xUsername || userData.profile?.xUsername || userData.profile?.twitter || "",
         xFollowersCount: userData.xFollowersCount ?? userData.profile?.xFollowersCount,
-        xBadgeTier: userData.xBadgeTier
+        xBadgeTier: userData.xBadgeTier,
+        lineUserId: userData.lineUserId || userData.firestoreDocument?.lineUserId || ""
       });
       const photo = getMyProfilePhoto();
       if (photo && isProfilePhotoSource(photo)) {
@@ -7151,21 +7152,15 @@ window.triggerHeartPop = function(button) {
       const sameUserData = profileDataUid === currentUser.uid;
       const data = sameUserData ? (userData.firestoreDocument || { profile: userData.profile }) : {};
       const storedPhoto = getFirestoreProfilePhoto(data);
-      if (storedPhoto !== null) return storedPhoto;
-      return profileDataServerConfirmedUid === currentUser.uid ? authProfilePhoto() : "";
+      if (storedPhoto) return storedPhoto;
+      return authProfilePhoto();
     }
     function authProfilePhoto() {
       const providers = Array.isArray(currentUser?.providerData) ? currentUser.providerData : [];
       return [currentUser?.photoURL, ...providers.map((provider) => provider?.photoURL)].find(isProfilePhotoSource) || "";
     }
     window.getAppProfilePhoto = function() {
-      if (!currentUser) return "";
-      if (profileDataUid !== currentUser.uid) return authProfilePhoto();
-      const data = userData.firestoreDocument || { profile: userData.profile };
-      const photo = getFirestoreProfilePhoto(data);
-      if (typeof photo === "string" && isProfilePhotoSource(photo)) return photo;
-      if (photo === "") return "";
-      return authProfilePhoto();
+      return getMyProfilePhoto();
     };
     window.refreshOpenProfileIdentity = function() {
       const state = window._publicProfileState;

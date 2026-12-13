@@ -86,9 +86,29 @@
     return HANDLE_RE.test(handle) ? "https://x.com/" + handle : "";
   }
 
+  function hasLineLink(user) {
+    if (!user) return false;
+    if (user.lineLinked === true) return true;
+    return !!String(user.lineUserId || user.lineId || "").trim();
+  }
+
+  function hasXLink(user) {
+    if (!user) return false;
+    if (user.xVerified === true) return true;
+    return HANDLE_RE.test(cleanUsername(user.xUsername));
+  }
+
+  function linkTier(user) {
+    if (!user || user.isOfficial === true) return "";
+    const line = hasLineLink(user);
+    const x = hasXLink(user);
+    if (line && x) return "silver";
+    if (line || x) return "blue";
+    return "";
+  }
+
   function verifiedBadgeTier(user) {
-    if (!user || user.xVerified !== true) return "";
-    return "blue";
+    return trustTier(user);
   }
 
   function sameAccount(user) {
@@ -146,9 +166,9 @@
   }
 
   function tierLabel(tier) {
+    if (tier === "silver") return "銀認証（LINE・X連携）";
+    if (tier === "blue") return "青認証（LINEまたはX連携）";
     if (tier === "gold") return "金認証";
-    if (tier === "silver") return "銀認証";
-    if (tier === "blue") return "青認証";
     return "";
   }
 
@@ -247,7 +267,7 @@
       return shouldLink && uid ? badgeSlotMarkup(uid, content) : content;
     }
     let source = user;
-    if (source.xVerified !== true && uid && badgeCache.has(uid)) source = badgeCache.get(uid) || user;
+    if (uid && badgeCache.has(uid)) source = Object.assign({}, user, badgeCache.get(uid) || {});
     if (uid && !badgeCache.has(uid)) loadPublicBadge(uid).then(() => paintBadges());
     const verifiedBadge = renderTrustMarks(source, { link: shouldLink });
     if (shouldLink && uid) return badgeSlotMarkup(uid, verifiedBadge);
@@ -886,6 +906,25 @@
         console.error("X verification user profile save failed:", error);
         throw new Error("Firestore保存エラー（users）: " + (error && error.code ? error.code : "保存に失敗しました"));
       }
+      const publicUser = {
+        uid: uid,
+        xVerified: true,
+        xUsername: handle,
+        xFollowersCount: storedFollowers,
+        xBadgeTier: "blue",
+        xVerifiedPostId: parsed.postId
+      };
+      try {
+        const ownSnap = await bag.getDoc(bag.doc(bag.db, "users", uid));
+        const own = ownSnap.exists() ? ownSnap.data() : {};
+        publicUser.lineUserId = String(own.lineUserId || "");
+        publicUser.lineLinked = own.lineLinked === true || !!publicUser.lineUserId;
+        publicUser.xLinked = true;
+      } catch (error) {
+        console.warn("LINE link state could not be read for the public badge:", error);
+      }
+      const visibleTier = trustTier(publicUser) || "blue";
+      publicUser.xBadgeTier = visibleTier;
       stage = "公開バッジの保存";
       try {
         await bag.setDoc(bag.doc(bag.db, "xPublicBadges", uid), {
@@ -893,7 +932,7 @@
           xVerified: true,
           xUsername: handle,
           xFollowersCount: storedFollowers == null ? null : storedFollowers,
-          xBadgeTier: "blue",
+          xBadgeTier: visibleTier,
           xVerifiedPostId: parsed.postId,
           updatedAt: bag.serverTimestamp()
         });
@@ -901,17 +940,11 @@
         console.error("X verification public badge update failed:", error);
         throw new Error("Firestore保存エラー（xPublicBadges）: " + (error && error.code ? error.code : "保存に失敗しました"));
       }
-      const publicUser = {
-        uid: uid,
-        xVerified: true,
-        xUsername: handle,
-        xFollowersCount: storedFollowers,
-        xBadgeTier: tier,
-        xVerifiedPostId: parsed.postId
-      };
       badgeCache.set(uid, publicUser);
       if (result) {
-        result.textContent = "@" + handle + " を認証し、青のチェックマークを付与しました";
+        result.textContent = visibleTier === "silver"
+          ? "@" + handle + " を銀のチェックマークにしました（LINEとXの両方を連携済み）"
+          : "@" + handle + " を青のチェックマークにしました（X連携済み）";
       }
       refreshMyPageControl(publicUser);
       paintBadges();
@@ -985,7 +1018,7 @@
         xVerified: true,
         xUsername: cleanUsername(user.xUsername),
         xFollowersCount: user.xFollowersCount == null ? null : user.xFollowersCount,
-        xBadgeTier: "blue",
+        xBadgeTier: (user.lineLinked === true || isLineLinked(user)) ? "silver" : "blue",
         xVerifiedPostId: String(user.xVerifiedPostId),
         updatedAt: bag.serverTimestamp()
       }).catch((error) => console.warn("blue badge publish skipped:", error && error.code ? error.code : error));
