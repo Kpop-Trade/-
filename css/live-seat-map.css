@@ -169,3 +169,6 @@
 @media (prefers-reduced-motion: reduce) {
   .live-seat-pin-pulse { animation: none; }
 }
+
+/* Fix light card label & heading contrast */
+.live-seat-card > label:first-child, .live-seat-card h2, .live-seat-card h3 { color: #111827 !important; }

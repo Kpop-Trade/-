@@ -2899,7 +2899,23 @@ html.kp-ptr-pulling body {
         <p id="admin-group-card-themes-status" class="text-[11px] text-gray-600" role="status" aria-live="polite"></p>
       </div>
     </div>
-    <div id="admin-group-covers-panel" class="hidden liquid-glass rounded-2xl p-4 space-y-4">
+    <div id="seat-admin-tools" class="liquid-glass rounded-2xl p-4 space-y-3">
+          <h3 class="font-bold text-sm">🎤 予想座席マップ管理</h3>
+          <p class="text-[11px] text-gray-600">プリセット会場を同期し、サンプル公演や新規公演を登録できます。</p>
+          <button type="button" id="seat-seed-button" class="live-seat-secondary">会場プリセット・サンプル公演を登録</button>
+          <details>
+            <summary>新しい公演をクイック作成</summary>
+            <div class="live-seat-form-grid">
+              <label>アーティスト<input id="seat-new-artist" class="live-seat-input" value="ILLIT" maxlength="60"></label>
+              <label>公演名<input id="seat-new-title" class="live-seat-input" value="ILLIT LIVE 'PRESS START' ENCORE" maxlength="120"></label>
+              <label>公演日<input id="seat-new-date" type="date" class="live-seat-input"></label>
+              <label>会場<select id="seat-new-venue" class="live-seat-input"></select></label>
+              <label>ステージ配置<select id="seat-new-stage" class="live-seat-input"><option value="end_stage">エンドステージ</option><option value="center_stage_hanamichi">センステ・花道</option></select></label>
+            </div>
+            <button type="button" id="seat-create-event" class="live-seat-primary">公演を作成</button>
+          </details>
+        </div>
+          <div id="admin-group-covers-panel" class="hidden liquid-glass rounded-2xl p-4 space-y-4">
       <div>
         <h3 class="font-bold text-sm">🖼️ グループ表紙写真・区分</h3>
         <p class="mt-1 text-[11px] text-gray-600">グループ一覧用の横長カバーを自動取得または端末から選択できます。画像は640×400pxに調整され、選択した区分と一度に保存されます。</p>
@@ -19088,21 +19104,7 @@ function getAiCardVectors() {
         <select id="seat-event-select" class="live-seat-input"></select>
         <p id="seat-event-meta" class="live-seat-help" aria-live="polite"></p>
         <p id="seat-map-status" class="live-seat-status" role="status" aria-live="polite"></p>
-        <div id="seat-admin-tools" class="hidden live-seat-admin">
-          <p>管理者：プリセット会場を同期し、サンプル公演を登録できます。</p>
-          <button type="button" id="seat-seed-button" class="live-seat-secondary">会場プリセット・サンプル公演を登録</button>
-          <details>
-            <summary>新しい公演をクイック作成</summary>
-            <div class="live-seat-form-grid">
-              <label>アーティスト<input id="seat-new-artist" class="live-seat-input" value="ILLIT" maxlength="60"></label>
-              <label>公演名<input id="seat-new-title" class="live-seat-input" value="ILLIT LIVE 'PRESS START' ENCORE" maxlength="120"></label>
-              <label>公演日<input id="seat-new-date" type="date" class="live-seat-input"></label>
-              <label>会場<select id="seat-new-venue" class="live-seat-input"></select></label>
-              <label>ステージ配置<select id="seat-new-stage" class="live-seat-input"><option value="end_stage">エンドステージ</option><option value="center_stage_hanamichi">センステ・花道</option></select></label>
-            </div>
-            <button type="button" id="seat-create-event" class="live-seat-primary">公演を作成</button>
-          </details>
-        </div>
+        
       </section>
 
       <section id="seat-report-section" class="live-seat-card">
