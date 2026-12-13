@@ -15,6 +15,7 @@ function forceShowSingleGuideModal() {
 
 (function () {
   const MAX_CAPTURE_EDGE = 1920;
+  const cameraDebugEnabled = new URLSearchParams(window.location.search).get("debug") === "1";
   let singleStream = null;
   let singleMode = "post";
   let singleModeOptions = {};
@@ -26,6 +27,67 @@ function forceShowSingleGuideModal() {
   let isCapturedPreview = false;
   let pendingCapture = null;
   let previewUrl = null;
+  let cameraDebugPanel = null;
+  let cameraDebugRafId = 0;
+
+  function updateCameraDebugPanel() {
+    cameraDebugRafId = 0;
+    if (!cameraDebugEnabled || !cameraDebugPanel) return;
+    const modal = document.getElementById("single-guide-modal");
+    if (!modal || modal.classList.contains("hidden") || isCapturedPreview) {
+      cameraDebugPanel.hidden = true;
+      return;
+    }
+
+    const video = document.getElementById("single-guide-vid");
+    const detectorLoaded = typeof window.__cardFrameDetector?.detectCardQuad === "function";
+    const corners = window.__detectedCardCorners;
+    const detected = Array.isArray(corners) && corners.length === 4;
+    const smartEnabled = window.GUIDE_CAMERA_CONFIG?.useSmartCardScanner === true;
+    const smartLoaded = typeof window.SmartCardScanner?.open === "function";
+    cameraDebugPanel.hidden = false;
+    cameraDebugPanel.textContent = [
+      `検出: ${detected ? "あり" : "なし"}`,
+      `映像: ${video?.videoWidth || 0} x ${video?.videoHeight || 0} (readyState ${video?.readyState ?? 0})`,
+      `card-frame-detector.js: ${detectorLoaded ? "読み込み済み" : "未読込"}`,
+      `smart-card-scanner.js: ${smartLoaded ? "読み込み済み" : "未読込"} / useSmartCardScanner=${smartEnabled}`
+    ].join("\n");
+    cameraDebugRafId = window.requestAnimationFrame(updateCameraDebugPanel);
+  }
+
+  function startCameraDebugPanel() {
+    if (!cameraDebugEnabled) return;
+    if (!cameraDebugPanel) {
+      cameraDebugPanel = document.createElement("pre");
+      cameraDebugPanel.id = "single-guide-camera-debug";
+      cameraDebugPanel.setAttribute("role", "status");
+      cameraDebugPanel.setAttribute("aria-live", "polite");
+      cameraDebugPanel.style.cssText = [
+        "position:fixed",
+        "top:calc(58px + env(safe-area-inset-top, 0px))",
+        "left:8px",
+        "z-index:2147483000",
+        "max-width:calc(100vw - 16px)",
+        "margin:0",
+        "padding:8px 10px",
+        "border:1px solid rgba(255,255,255,.55)",
+        "border-radius:8px",
+        "background:rgba(0,0,0,.82)",
+        "color:#fff",
+        "font:11px/1.45 ui-monospace,monospace",
+        "white-space:pre-wrap",
+        "pointer-events:none"
+      ].join(";");
+      document.body.appendChild(cameraDebugPanel);
+    }
+    if (!cameraDebugRafId) cameraDebugRafId = window.requestAnimationFrame(updateCameraDebugPanel);
+  }
+
+  function stopCameraDebugPanel() {
+    if (cameraDebugRafId) window.cancelAnimationFrame(cameraDebugRafId);
+    cameraDebugRafId = 0;
+    if (cameraDebugPanel) cameraDebugPanel.hidden = true;
+  }
 
   function setVisible(element, visible, display = "block") {
     if (!element) return;
@@ -436,6 +498,7 @@ function forceShowSingleGuideModal() {
   function forceCloseModal() {
     streamRequestId += 1;
     captureRequestId += 1;
+    stopCameraDebugPanel();
     if (captureInProgress) closeAfterCapture = true;
     else stopSingleStream();
     window.__cardFrameDetector?.stopLoop?.();
@@ -483,6 +546,7 @@ function forceShowSingleGuideModal() {
 
     const modal = forceShowSingleGuideModal();
     if (!modal) return;
+    startCameraDebugPanel();
     resetGuideCameraLayers();
     hideError();
     resetLiveVideoLayout(true);
@@ -837,6 +901,7 @@ function forceShowSingleGuideModal() {
     captureInProgress = false;
     closeAfterCapture = false;
     isCapturedPreview = false;
+    startCameraDebugPanel();
     window.__singleGuideCapturedPreview = false;
     document.getElementById("single-guide-modal")?.classList.remove("is-captured-preview");
     const snapButton = document.getElementById("single-guide-snap");
