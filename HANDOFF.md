@@ -65,6 +65,10 @@ df139b2f Merge pull request #93 from Kpop-Trade/cursor/fix-guide-cam-retake-full
 - CIは修復済み。**main へのpushは自動で本番にデプロイされる(--force付き)。** そのため、この作業は feat/guide-crop-v2 ブランチだけで行い、評価で改善を確認して私が承認するまで main にマージしない。
 - 作業はこまめにコミットして、都度 origin に push する(環境が消えても失われないようにする)。
 
+## 進捗（2026-12-13）
+- `feat/guide-crop-v2` で `eval/guide-crop/scenes.js` と `run-baseline.mjs` を作成。木目・明るい机・スリーブ・回転±30°・透視・白飛び・枠ずれ・反射・指・ぼかし・暗所・二重縁を含む合成データ30枚で、IoUと隅誤差を測定する。
+- 検出器本体は変更しない。標準実行はモデル取得をせず、DINOv2は `--with-dino` 指定時だけ実行する。
+
 ### 現在の main の状態(自動出力)
 ```
   2867 card-frame-detector.js
