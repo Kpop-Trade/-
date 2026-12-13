@@ -34,6 +34,7 @@
   const MAX_MISSED_DETECTION_FRAMES = 5;
   const MAX_CORNER_JUMP = 0.18;
   const CORNER_LERP = 0.35;
+  const OVERLAY_GRACE_MS = 150;
   const MOVE_EPS = 0.025;
   const STABLE_MIN_MS = 340;
   const FOCUS_MIN = 22; // ラプラシアン分散の下限（ぼやけ除外）
@@ -43,11 +44,31 @@
   const HISTORY_NEED = 3;
   const CORNER_AGREE = 0.022; // 正規化座標の一致許容
   const WARP_INSET = 0.025;
+  const TILTED_CANDIDATE_CONFIG = Object.freeze({
+    roiMarginX: 0.62,
+    roiMarginY: 0.42,
+    gradientFloor: 28,
+    angleBins: 90,
+    rhoStep: 2,
+    peakCount: 32,
+    peakNmsAngle: 2,
+    peakNmsRho: 3,
+    lineFitTolerance: 2.6,
+    minLinePoints: 12,
+    minLineSpan: 24,
+    lineDedupAngle: 7 * Math.PI / 180,
+    lineDedupDistance: 5,
+    pairParallelAngle: 12 * Math.PI / 180,
+    pairOrthogonalMin: 55 * Math.PI / 180,
+    pairOrthogonalMax: 125 * Math.PI / 180,
+    maxCandidateCount: 1600
+  });
   let bestFrameCanvas = null;
   let bestFrameFocus = 0;
   let bestFrameCorners = null;
   let recognitionFrameSamples = [];
   let lastRecognitionSampleAt = 0;
+  let lastTrackedAt = 0;
 
   function ensureOverlay(vid) {
     const parent = vid.parentElement;
@@ -61,12 +82,15 @@
       if (canvas !== overlayCanvas) canvas.remove();
     });
     if (!overlayCanvas) {
+      overlayCanvas = document.getElementById("card-auto-detect-overlay");
+    }
+    if (!overlayCanvas) {
       overlayCanvas = document.createElement("canvas");
       overlayCanvas.id = "card-auto-detect-overlay";
-      parent.appendChild(overlayCanvas);
+      vid.insertAdjacentElement("afterend", overlayCanvas);
     }
     overlayCanvas.style.cssText =
-      "position:absolute;inset:0;width:100%;height:100%;pointer-events:none;z-index:25;background:transparent;";
+      "position:fixed;inset:0;width:100vw;height:100dvh;pointer-events:none;z-index:3;background:transparent;";
     if (!workCanvas) workCanvas = document.createElement("canvas");
     return overlayCanvas;
   }
@@ -77,24 +101,24 @@
     const frame = frames[0] || null;
     frames.slice(1).forEach((duplicate) => duplicate.remove());
     if (!frame) return;
-    frame.style.position = "absolute";
+    frame.style.position = "fixed";
     frame.style.left = "50%";
-    frame.style.top = "50%";
+    frame.style.top = "46%";
     frame.style.zIndex = "2";
     frame.style.transform = "translate(-50%, -50%)";
     frame.style.width = "68%";
     frame.style.maxWidth = "280px";
     frame.style.aspectRatio = "55 / 85";
     frame.style.maxHeight = "80%";
-    frame.style.border = "3px solid #fff";
-    frame.style.borderRadius = "14px";
+    frame.style.border = "2px solid rgba(255, 255, 255, 0.92)";
+    frame.style.borderRadius = "16px";
     frame.style.pointerEvents = "none";
     frame.style.filter = "none";
     frame.style.clipPath = "none";
     frame.style.maskImage = "none";
     frame.style.webkitMaskImage = "none";
-    frame.style.boxShadow = "0 0 0 9999px rgba(0, 0, 0, 0.35)";
-    frame.style.backgroundColor = "rgba(255, 255, 255, 0.04)";
+    frame.style.setProperty("box-shadow", "none", "important");
+    frame.style.backgroundColor = "transparent";
     frame.style.display = "block";
     frame.style.visibility = "visible";
     frame.style.opacity = "1";
@@ -988,8 +1012,343 @@
     return best.result;
   }
 
+  function normalizeLineAngle(angle) {
+    while (angle < 0) angle += Math.PI;
+    while (angle >= Math.PI) angle -= Math.PI;
+    return angle;
+  }
+
+  function lineAngleDifference(a, b) {
+    const difference = Math.abs(normalizeLineAngle(a) - normalizeLineAngle(b));
+    return Math.min(difference, Math.PI - difference);
+  }
+
+  function meanLineAngle(a, b) {
+    return normalizeLineAngle(Math.atan2(Math.sin(2 * a) + Math.sin(2 * b),
+      Math.cos(2 * a) + Math.cos(2 * b)) / 2);
+  }
+
+  function orderCardQuad(points) {
+    const center = points.reduce((sum, point) => ({
+      x: sum.x + point.x / 4,
+      y: sum.y + point.y / 4
+    }), { x: 0, y: 0 });
+    const cyclic = points.slice().sort((a, b) => (
+      Math.atan2(a.y - center.y, a.x - center.x)
+      - Math.atan2(b.y - center.y, b.x - center.x)
+    ));
+    const signedArea = cyclic.reduce((sum, point, index) => {
+      const next = cyclic[(index + 1) % 4];
+      return sum + point.x * next.y - next.x * point.y;
+    }, 0);
+    if (signedArea < 0) cyclic.reverse();
+    const lengths = cyclic.map((point, index) => {
+      const next = cyclic[(index + 1) % 4];
+      return Math.hypot(next.x - point.x, next.y - point.y);
+    });
+    const shortEdge = lengths[0] + lengths[2] <= lengths[1] + lengths[3] ? 0 : 1;
+    let ux = cyclic[(shortEdge + 1) % 4].x - cyclic[shortEdge].x;
+    let uy = cyclic[(shortEdge + 1) % 4].y - cyclic[shortEdge].y;
+    const shortLength = Math.hypot(ux, uy) || 1;
+    ux /= shortLength;
+    uy /= shortLength;
+    if (ux < 0) {
+      ux = -ux;
+      uy = -uy;
+    }
+    let vx = -uy;
+    let vy = ux;
+    if (vy < 0) {
+      vx = -vx;
+      vy = -vy;
+    }
+    const projected = cyclic.map((point) => ({
+      point,
+      u: point.x * ux + point.y * uy,
+      v: point.x * vx + point.y * vy
+    })).sort((a, b) => a.v - b.v);
+    const top = projected.slice(0, 2).sort((a, b) => a.u - b.u);
+    const bottom = projected.slice(2).sort((a, b) => a.u - b.u);
+    return [top[0].point, top[1].point, bottom[1].point, bottom[0].point];
+  }
+
+  function detectTiltedCardQuad(vid, guideNorm) {
+    const vw = vid.videoWidth || vid.width || 0;
+    const vh = vid.videoHeight || vid.height || 0;
+    if (!vw || !vh || !guideNorm?.w || !guideNorm?.h) return null;
+
+    const scale = Math.min(1, ANALYZE_MAX / vw);
+    const w = Math.max(64, Math.round(vw * scale));
+    const h = Math.max(64, Math.round(vh * scale));
+    if (!workCanvas) workCanvas = document.createElement("canvas");
+    workCanvas.width = w;
+    workCanvas.height = h;
+    const context = workCanvas.getContext("2d", { willReadFrequently: true });
+    if (!context) return null;
+    context.drawImage(vid, 0, 0, w, h);
+    const data = context.getImageData(0, 0, w, h).data;
+    const planes = gaussianBlurRgb(data, w, h);
+    const config = TILTED_CANDIDATE_CONFIG;
+    const guide = {
+      x0: Math.max(2, Math.floor(guideNorm.x * w)),
+      y0: Math.max(2, Math.floor(guideNorm.y * h)),
+      x1: Math.min(w - 2, Math.ceil((guideNorm.x + guideNorm.w) * w)),
+      y1: Math.min(h - 2, Math.ceil((guideNorm.y + guideNorm.h) * h))
+    };
+    const guideW = guide.x1 - guide.x0;
+    const guideH = guide.y1 - guide.y0;
+    if (guideW < 30 || guideH < 45) return null;
+    const roi = {
+      x0: Math.max(2, Math.floor(guide.x0 - guideW * config.roiMarginX)),
+      y0: Math.max(2, Math.floor(guide.y0 - guideH * config.roiMarginY)),
+      x1: Math.min(w - 2, Math.ceil(guide.x1 + guideW * config.roiMarginX)),
+      y1: Math.min(h - 2, Math.ceil(guide.y1 + guideH * config.roiMarginY))
+    };
+
+    const edgePoints = [];
+    const edgeMagnitude = new Float32Array(w * h);
+    const gradientX = new Float32Array(w * h);
+    const gradientY = new Float32Array(w * h);
+    for (let y = roi.y0 + 1; y < roi.y1 - 1; y++) {
+      for (let x = roi.x0 + 1; x < roi.x1 - 1; x++) {
+        const index = y * w + x;
+        const grayX = (
+          -planes.gray[index - w - 1] - 2 * planes.gray[index - 1] - planes.gray[index + w - 1]
+          + planes.gray[index - w + 1] + 2 * planes.gray[index + 1] + planes.gray[index + w + 1]
+        ) / 4;
+        const grayY = (
+          -planes.gray[index - w - 1] - 2 * planes.gray[index - w] - planes.gray[index - w + 1]
+          + planes.gray[index + w - 1] + 2 * planes.gray[index + w] + planes.gray[index + w + 1]
+        ) / 4;
+        const satX = (
+          -planes.saturation[index - w - 1] - 2 * planes.saturation[index - 1] - planes.saturation[index + w - 1]
+          + planes.saturation[index - w + 1] + 2 * planes.saturation[index + 1] + planes.saturation[index + w + 1]
+        ) / 4;
+        const satY = (
+          -planes.saturation[index - w - 1] - 2 * planes.saturation[index - w] - planes.saturation[index - w + 1]
+          + planes.saturation[index + w - 1] + 2 * planes.saturation[index + w] + planes.saturation[index + w + 1]
+        ) / 4;
+        const grayStrength = Math.hypot(grayX, grayY);
+        const satStrength = Math.hypot(satX, satY) * 0.7;
+        const strength = Math.max(grayStrength, satStrength);
+        edgeMagnitude[index] = strength;
+        gradientX[index] = satStrength > grayStrength ? satX : grayX;
+        gradientY[index] = satStrength > grayStrength ? satY : grayY;
+        if (strength < config.gradientFloor) continue;
+        const gx = satStrength > grayStrength ? satX : grayX;
+        const gy = satStrength > grayStrength ? satY : grayY;
+        edgePoints.push({
+          x, y, strength,
+          normalAngle: normalizeLineAngle(Math.atan2(gy, gx))
+        });
+      }
+    }
+    if (edgePoints.length < config.minLinePoints * 4
+      || edgePoints.length > config.maxCandidateCount * 32) return null;
+
+    const angleStep = Math.PI / config.angleBins;
+    const rhoOffset = Math.ceil(Math.hypot(w, h));
+    const rhoBins = Math.ceil(rhoOffset * 2 / config.rhoStep) + 1;
+    const accumulator = new Uint16Array(config.angleBins * rhoBins);
+    for (const point of edgePoints) {
+      const baseAngle = Math.round(point.normalAngle / angleStep) % config.angleBins;
+      for (let offset = -1; offset <= 1; offset++) {
+        const angleIndex = (baseAngle + offset + config.angleBins) % config.angleBins;
+        const theta = angleIndex * angleStep;
+        const rho = point.x * Math.cos(theta) + point.y * Math.sin(theta);
+        const rhoIndex = Math.round((rho + rhoOffset) / config.rhoStep);
+        if (rhoIndex >= 0 && rhoIndex < rhoBins) {
+          accumulator[angleIndex * rhoBins + rhoIndex]++;
+        }
+      }
+    }
+
+    const peaks = [];
+    const suppressed = new Uint8Array(accumulator.length);
+    for (let count = 0; count < config.peakCount; count++) {
+      let peakIndex = -1;
+      let peakVotes = config.minLinePoints;
+      for (let angle = 0; angle < config.angleBins; angle++) {
+        const offset = angle * rhoBins;
+        for (let rho = 1; rho < rhoBins - 1; rho++) {
+          const index = offset + rho;
+          if (!suppressed[index] && accumulator[index] > peakVotes) {
+            peakVotes = accumulator[index];
+            peakIndex = index;
+          }
+        }
+      }
+      if (peakIndex < 0) break;
+      const angleIndex = Math.floor(peakIndex / rhoBins);
+      const rhoIndex = peakIndex % rhoBins;
+      const theta = angleIndex * angleStep;
+      const rho = rhoIndex * config.rhoStep - rhoOffset;
+      peaks.push({ theta, rho, votes: peakVotes });
+      for (let da = -config.peakNmsAngle; da <= config.peakNmsAngle; da++) {
+        const angle = (angleIndex + da + config.angleBins) % config.angleBins;
+        for (let dr = -config.peakNmsRho; dr <= config.peakNmsRho; dr++) {
+          const r = rhoIndex + dr;
+          if (r >= 0 && r < rhoBins) suppressed[angle * rhoBins + r] = 1;
+        }
+      }
+    }
+    if (peaks.length < 4) return null;
+
+    const lines = [];
+    const maxSpan = Math.hypot(roi.x1 - roi.x0, roi.y1 - roi.y0);
+    for (const peak of peaks) {
+      const nx = Math.cos(peak.theta);
+      const ny = Math.sin(peak.theta);
+      const points = [];
+      let minProjection = Infinity;
+      let maxProjection = -Infinity;
+      for (const point of edgePoints) {
+        const distance = Math.abs(point.x * nx + point.y * ny - peak.rho);
+        if (distance > config.lineFitTolerance) continue;
+        const alignment = Math.abs(
+          Math.cos(point.normalAngle) * nx + Math.sin(point.normalAngle) * ny
+        );
+        if (alignment < 0.52) continue;
+        points.push(point);
+        const projection = point.x * -ny + point.y * nx;
+        minProjection = Math.min(minProjection, projection);
+        maxProjection = Math.max(maxProjection, projection);
+      }
+      if (points.length < config.minLinePoints
+        || maxProjection - minProjection < config.minLineSpan) continue;
+      const fit = fitLineRansac(points, 32, config.lineFitTolerance);
+      if (!fit) continue;
+      let lineNx = -fit.dy;
+      let lineNy = fit.dx;
+      if (lineNx < 0 || (Math.abs(lineNx) < 1e-6 && lineNy < 0)) {
+        lineNx = -lineNx;
+        lineNy = -lineNy;
+      }
+      const line = {
+        ...fit,
+        angle: normalizeLineAngle(Math.atan2(lineNy, lineNx) + Math.PI / 2),
+        rho: fit.mx * lineNx + fit.my * lineNy,
+        span: maxProjection - minProjection,
+        support: points.length / Math.max(1, maxProjection - minProjection),
+        votes: peak.votes
+      };
+      if (lines.some((other) => (
+        lineAngleDifference(line.angle, other.angle) < config.lineDedupAngle
+        && Math.abs(line.rho - other.rho) < config.lineDedupDistance
+      ))) continue;
+      lines.push(line);
+    }
+    if (lines.length < 4) return null;
+
+    const linePairs = [];
+    for (let first = 0; first < lines.length; first++) {
+      for (let second = first + 1; second < lines.length; second++) {
+        const a = lines[first];
+        const b = lines[second];
+        if (lineAngleDifference(a.angle, b.angle) > config.pairParallelAngle) continue;
+        const separation = Math.abs(a.rho - b.rho);
+        if (separation < config.minLineSpan || separation > maxSpan * 0.78) continue;
+        linePairs.push({
+          a, b,
+            angle: meanLineAngle(a.angle, b.angle),
+          strength: Math.min(a.support, b.support) * Math.min(a.votes, b.votes)
+        });
+      }
+    }
+    if (linePairs.length < 2) return null;
+
+    const guideArea = guideW * guideH;
+    const thresholdScale = window.__singleGuideSide === "back" ? 0.78 : 1;
+    let best = null;
+    let candidatesTested = 0;
+    for (let first = 0; first < linePairs.length && candidatesTested < config.maxCandidateCount; first++) {
+      const pairA = linePairs[first];
+      for (let second = first + 1; second < linePairs.length && candidatesTested < config.maxCandidateCount; second++) {
+        const pairB = linePairs[second];
+        const orthogonalAngle = lineAngleDifference(pairA.angle, pairB.angle);
+        if (orthogonalAngle < config.pairOrthogonalMin || orthogonalAngle > config.pairOrthogonalMax) continue;
+        candidatesTested++;
+        const points = [
+          lineIntersect(pairA.a.p1, pairA.a.p2, pairB.a.p1, pairB.a.p2),
+          lineIntersect(pairA.b.p1, pairA.b.p2, pairB.a.p1, pairB.a.p2),
+          lineIntersect(pairA.b.p1, pairA.b.p2, pairB.b.p1, pairB.b.p2),
+          lineIntersect(pairA.a.p1, pairA.a.p2, pairB.b.p1, pairB.b.p2)
+        ];
+        if (points.some((point) => !point || point.x < roi.x0 - 8 || point.x > roi.x1 + 8
+          || point.y < roi.y0 - 8 || point.y > roi.y1 + 8)) continue;
+        const corners = orderCardQuad(points);
+        const geometry = quadGeometry(corners);
+        if (!geometry
+          || geometry.aspect < ASPECT_MIN * 0.92
+          || geometry.aspect > ASPECT_MAX * 1.08
+          || geometry.angles.some((angle) => angle < 52 || angle > 128)
+          || geometry.parallelError > 0.48
+          || geometry.parallelAngle > 25) continue;
+
+        const areaRatio = geometry.area / guideArea;
+        if (areaRatio < 0.24 || areaRatio > 1.55) continue;
+        const minX = Math.min(...corners.map((point) => point.x));
+        const maxX = Math.max(...corners.map((point) => point.x));
+        const minY = Math.min(...corners.map((point) => point.y));
+        const maxY = Math.max(...corners.map((point) => point.y));
+        if (minX < 1 || minY < 1 || maxX >= w - 1 || maxY >= h - 1) continue;
+        const centerX = corners.reduce((sum, point) => sum + point.x, 0) / 4;
+        const centerY = corners.reduce((sum, point) => sum + point.y, 0) / 4;
+        const offsetX = Math.abs(centerX - (guide.x0 + guide.x1) / 2) / guideW;
+        const offsetY = Math.abs(centerY - (guide.y0 + guide.y1) / 2) / guideH;
+        if (offsetX > config.roiMarginX + 0.2 || offsetY > config.roiMarginY + 0.2) continue;
+
+        const edgeScore = perimeterEdgeScore(edgeMagnitude, w, corners);
+        const edgeSupport = perimeterEdgeSupport(
+          gradientX, gradientY, w, h, corners, config.gradientFloor
+        );
+        if (edgeSupport.minimum < 0.12 || edgeSupport.average < 0.30) continue;
+        const aspectScore = 1 - Math.min(1, Math.abs(geometry.aspect - CARD_ASPECT) / 0.30);
+        const areaScore = 1 - Math.min(1, Math.abs(areaRatio - 0.62) / 0.8);
+        const centerDistance = Math.hypot(offsetX, offsetY);
+        const centerScore = 1 - Math.min(1, centerDistance / 0.9);
+        const supportScore = edgeSupport.average * 0.65 + edgeSupport.minimum * 0.35;
+        const separation = cardBackgroundSeparation(data, w, h, corners);
+        const confidence = aspectScore * 0.22
+          + areaScore * 0.12
+          + centerScore * 0.10
+          + supportScore * 0.34
+          + Math.min(1, edgeScore / 80) * 0.12
+          + separation.score * 0.10;
+        if (confidence < CONF_MIN * thresholdScale) continue;
+        const score = confidence * 0.75 + Math.min(1, pairA.strength + pairB.strength) * 0.25;
+        if (best && score <= best.score) continue;
+        const focus = laplacianVariance(
+          planes.rawGray, w, h,
+          Math.floor(minX), Math.floor(minY), Math.ceil(maxX), Math.ceil(maxY)
+        );
+        best = {
+          score,
+          result: {
+            box: { x: minX / w, y: minY / h, w: (maxX - minX) / w, h: (maxY - minY) / h },
+            corners: corners.map((point) => ({ x: point.x / w, y: point.y / h })),
+            focus,
+            edgeScore,
+            confidence,
+            aspect: geometry.aspect,
+            backgroundSeparation: separation,
+            thresholdScale
+          }
+        };
+      }
+    }
+    return best?.result || null;
+  }
+
   function detectCardQuad(vid, guideNorm) {
-    return detectCardQuadLegacy(vid, guideNorm);
+    const legacy = detectCardQuadLegacy(vid, guideNorm);
+    const tilted = detectTiltedCardQuad(vid, guideNorm);
+    if (!tilted || (legacy && legacy.confidence >= tilted.confidence)) return legacy;
+    lastFocusScore = tilted.focus;
+    lastEdgeScore = tilted.edgeScore;
+    lastConfidence = tilted.confidence;
+    lastThresholdScale = tilted.thresholdScale;
+    return tilted;
   }
 
   function detectCardQuadLegacy(vid, guideNorm) {
@@ -1391,6 +1750,32 @@
     };
   }
 
+  function coverScreenPoint(corner, video, overlay) {
+    const viewW = video.clientWidth || video.getBoundingClientRect().width;
+    const viewH = video.clientHeight || video.getBoundingClientRect().height;
+    const scale = Math.max(viewW / video.videoWidth, viewH / video.videoHeight);
+    const renderedW = video.videoWidth * scale;
+    const renderedH = video.videoHeight * scale;
+    const cropX = (viewW - renderedW) / 2;
+    const cropY = (viewH - renderedH) / 2;
+    const videoRect = video.getBoundingClientRect();
+    const overlayRect = overlay.getBoundingClientRect();
+    return {
+      x: videoRect.left - overlayRect.left + cropX + corner.x * renderedW,
+      y: videoRect.top - overlayRect.top + cropY + corner.y * renderedH
+    };
+  }
+
+  function overlayStillVisible() {
+    return !!(currentCorners && currentCorners.length === 4 && lastTrackedAt
+      && performance.now() - lastTrackedAt <= OVERLAY_GRACE_MS);
+  }
+
+  function setGuideFrameTracking(tracking) {
+    const frame = document.getElementById("single-guide-frame");
+    if (frame) frame.classList.toggle("is-tracking", !!tracking);
+  }
+
   function drawOverlay(cv, box, corners, progress, focused, confident, hasDetection, coverMap) {
     const rect = cv.getBoundingClientRect();
     if (!rect.width || !rect.height) return;
@@ -1407,10 +1792,8 @@
     const color = isLocked ? "#10b981" : progress >= 0.35 ? "#34d399" : "#a855f7";
 
     if (corners && corners.length === 4) {
-      const pts = corners.map((c) => ({
-        x: coverMap.offsetX + c.x * coverMap.width,
-        y: coverMap.offsetY + c.y * coverMap.height
-      }));
+      const video = document.getElementById("single-guide-vid");
+      const pts = corners.map((c) => coverScreenPoint(c, video, cv));
       ctx.beginPath();
       ctx.moveTo(pts[0].x, pts[0].y);
       for (let i = 1; i < 4; i++) ctx.lineTo(pts[i].x, pts[i].y);
@@ -1548,12 +1931,12 @@
    * ビデオ座標の4隅から真っ直ぐなトレカ画像を生成
    * cornersNorm: 正規化 [TL,TR,BR,BL]
    */
-  function warpCardFromSource(source, cornersNorm, brightness) {
+  function warpCardFromSource(source, cornersNorm, brightness, insetAmount) {
     const vw = source.videoWidth || source.naturalWidth || source.width || 0;
     const vh = source.videoHeight || source.naturalHeight || source.height || 0;
     if (!vw || !vh || !cornersNorm || cornersNorm.length !== 4) return null;
 
-    const inset = insetCorners(cornersNorm, WARP_INSET);
+    const inset = insetCorners(cornersNorm, insetAmount == null ? WARP_INSET : insetAmount);
     const src = inset.map((c) => ({ x: c.x * vw, y: c.y * vh }));
     const outW = 660;
     const outH = 1020;
@@ -1625,6 +2008,35 @@
   function pushHistory(corners) {
     cornerHistory.push(corners.map((c) => ({ ...c })));
     if (cornerHistory.length > HISTORY_NEED) cornerHistory.shift();
+  }
+
+  function expandGuideNorm(guide, margin) {
+    const mx = guide.w * margin;
+    const my = guide.h * margin;
+    const x = Math.max(0, guide.x - mx);
+    const y = Math.max(0, guide.y - my);
+    const right = Math.min(1, guide.x + guide.w + mx);
+    const bottom = Math.min(1, guide.y + guide.h + my);
+    return { x: x, y: y, w: Math.max(0, right - x), h: Math.max(0, bottom - y) };
+  }
+
+  function guideNormFromVideo(video) {
+    const frame = document.getElementById("single-guide-frame");
+    if (!video || !frame || !video.videoWidth || !video.videoHeight) return null;
+    const videoRect = video.getBoundingClientRect();
+    const frameRect = frame.getBoundingClientRect();
+    if (!videoRect.width || !videoRect.height || !frameRect.width || !frameRect.height) return null;
+    const coverMap = getCoverMap(video, videoRect, video);
+    const x0 = (frameRect.left - videoRect.left - coverMap.cropX) / coverMap.width;
+    const y0 = (frameRect.top - videoRect.top - coverMap.cropY) / coverMap.height;
+    const x1 = (frameRect.right - videoRect.left - coverMap.cropX) / coverMap.width;
+    const y1 = (frameRect.bottom - videoRect.top - coverMap.cropY) / coverMap.height;
+    return expandGuideNorm({
+      x: Math.max(0, x0),
+      y: Math.max(0, y0),
+      w: Math.max(0, Math.min(1, x1) - Math.max(0, x0)),
+      h: Math.max(0, Math.min(1, y1) - Math.max(0, y0))
+    }, 0.14);
   }
 
   function getCoverMap(video, videoRect, overlay) {
@@ -1750,6 +2162,8 @@
     bestFrameCorners = null;
     bestFrameCanvas = null;
     window.__autoCaptureFrame = null;
+    lastTrackedAt = 0;
+    setGuideFrameTracking(false);
     recognitionFrameSamples = [];
     lastRecognitionSampleAt = 0;
     window.__singleGuideRecognitionFrames = [];
@@ -1775,12 +2189,12 @@
           const y0 = (fRect.top - vRect.top - coverMap.cropY) / coverMap.height;
           const x1 = (fRect.right - vRect.left - coverMap.cropX) / coverMap.width;
           const y1 = (fRect.bottom - vRect.top - coverMap.cropY) / coverMap.height;
-          const guideNorm = {
+          const guideNorm = expandGuideNorm({
             x: Math.max(0, x0),
             y: Math.max(0, y0),
             w: Math.max(0, Math.min(1, x1) - Math.max(0, x0)),
             h: Math.max(0, Math.min(1, y1) - Math.max(0, y0))
-          };
+          }, 0.14);
 
           const detectionTime = performance.now();
           if (!isProcessing && detectionTime - lastDetectionAt >= DETECTION_INTERVAL_MS) {
@@ -1797,7 +2211,13 @@
               detected = null;
             }
 
-            if (detected) {
+            const trackingNow = detected
+              && detected.focus >= FOCUS_MIN
+              && detected.edgeScore >= EDGE_MIN * lastThresholdScale
+              && detected.confidence >= CONF_MIN * lastThresholdScale
+              && isUsableQuad(detected.corners);
+            if (trackingNow) {
+              lastTrackedAt = performance.now();
               missedDetectionFrames = 0;
               if (!detectionStartedAt) detectionStartedAt = performance.now();
               const previousCorners = cornerHistory[cornerHistory.length - 1];
@@ -1862,10 +2282,11 @@
               window.__detectedCardFocus = 0;
               window.__detectedCardConfidence = 0;
               window.__autoCaptureFrame = null;
-              if (missedDetectionFrames > MAX_MISSED_DETECTION_FRAMES) {
+              if (performance.now() - lastTrackedAt > OVERLAY_GRACE_MS) {
                 smoothBox = null;
                 targetCorners = null;
                 currentCorners = null;
+                lastTrackedAt = 0;
                 recognitionFrameSamples = [];
                 lastRecognitionSampleAt = 0;
               }
@@ -1900,9 +2321,11 @@
           }
           const captureReady = autoCaptureEnabled && !autoCaptured && !!targetCorners
             && lockStartedAt > 0 && now - lockStartedAt >= 550;
-          const hasDetection = !!targetCorners && missedDetectionFrames === 0;
+          const overlayVisible = overlayStillVisible();
+          const hasDetection = overlayVisible;
+          setGuideFrameTracking(overlayVisible);
           updateFrameFeedback(frame, isLocked ? 1 : progress, hasDetection, focused, confident);
-          if (cv) drawOverlay(cv, smoothBox, currentCorners, progress, focused, confident, hasDetection, coverMap);
+          if (cv) drawOverlay(cv, overlayVisible ? smoothBox : null, overlayVisible ? currentCorners : null, progress, focused, confident, hasDetection, coverMap);
 
           if (captureReady) {
             autoCaptured = true;
@@ -1930,6 +2353,8 @@
     smoothBox = null;
     targetCorners = null;
     currentCorners = null;
+    lastTrackedAt = 0;
+    setGuideFrameTracking(false);
     stableFrames = 0;
     missedDetectionFrames = 0;
     isProcessing = false;
@@ -1984,54 +2409,45 @@
       .forEach((id) => document.getElementById(id)?.classList.add("hidden"));
     if (modal) {
       modal.classList.remove("hidden");
-      modal.style.display = "flex";
+      modal.style.setProperty("display", "block", "important");
+      modal.style.setProperty("background", "#000", "important");
+      modal.style.setProperty("z-index", "9999", "important");
       modal.style.opacity = "1";
       modal.style.visibility = "visible";
-      modal.style.zIndex = "9999";
+      modal.style.setProperty("z-index", "9999", "important");
       modal.style.transform = "none";
       modal.style.filter = "none";
       modal.style.clipPath = "none";
+      modal.style.setProperty("overflow", "visible", "important");
       modal.style.maskImage = "none";
       modal.style.webkitMaskImage = "none";
     }
     if (stage) {
-      stage.style.position = "relative";
-      stage.style.opacity = "1";
-      stage.style.visibility = "visible";
-      stage.style.backgroundColor = "#09090b";
-      stage.style.transform = "none";
+      ["position", "inset", "top", "right", "bottom", "left", "width", "height", "min-width", "min-height", "max-width", "max-height", "transform", "clip-path", "overflow"].forEach((property) => {
+        stage.style.removeProperty(property);
+      });
+      stage.style.setProperty("opacity", "1", "important");
+      stage.style.setProperty("visibility", "visible", "important");
+      stage.style.setProperty("display", "block", "important");
+      stage.style.backgroundColor = "transparent";
       stage.style.filter = "none";
-      stage.style.clipPath = "none";
       stage.style.maskImage = "none";
       stage.style.webkitMaskImage = "none";
     }
-    if (video) {
-      video.style.display = "block";
-      video.style.opacity = "1";
-      video.style.visibility = "visible";
-      video.style.position = "relative";
-      video.style.zIndex = "1";
-      video.style.width = "100%";
-      video.style.height = "100%";
-      video.style.objectFit = "cover";
-      video.style.backgroundColor = "transparent";
-      video.style.transform = "none";
-      video.style.clipPath = "none";
-      video.style.maskImage = "none";
-      video.style.webkitMaskImage = "none";
-      const brightness = document.getElementById("single-cam-bright")?.value || "110";
-      video.style.filter = `brightness(${brightness}%) contrast(104%)`;
+    if (typeof window.__pinSingleGuideCameraLayer === "function") {
+      window.__pinSingleGuideCameraLayer(true);
     }
     if (preview) {
       preview.removeAttribute("src");
       preview.classList.add("hidden");
-      preview.style.cssText = "";
+      preview.style.setProperty("display", "none", "important");
+      preview.style.setProperty("visibility", "hidden", "important");
     }
     if (frame) {
       frame.style.border = "3px solid #fff";
       frame.style.borderRadius = "14px";
-      frame.style.boxShadow = "0 0 0 9999px rgba(0, 0, 0, 0.35)";
-      frame.style.backgroundColor = "rgba(255, 255, 255, 0.04)";
+      frame.style.setProperty("box-shadow", "none", "important");
+      frame.style.backgroundColor = "transparent";
       frame.style.display = "block";
       frame.style.visibility = "visible";
       frame.style.opacity = "1";
@@ -2057,19 +2473,26 @@
     preview.classList.remove("hidden");
     preview.style.cssText = [
       "display:block",
-      "position:absolute",
+      "position:fixed",
       "left:50%",
-      "top:50%",
+      "top:46%",
+      "right:auto",
+      "bottom:auto",
       "transform:translate(-50%,-50%)",
-      "width:min(260px,68vw)",
+      "width:min(82vw,340px)",
+      "max-width:min(82vw,340px)",
       "aspect-ratio:55/85",
       "height:auto",
-      "object-fit:cover",
-      "border-radius:14px",
-      "z-index:30",
+      "margin:0 auto",
+      "object-fit:contain",
+      "border-radius:16px",
+      "z-index:9994",
       "opacity:1",
       "visibility:visible"
     ].join(";");
+    preview.style.setProperty("display", "block", "important");
+    preview.style.setProperty("visibility", "visible", "important");
+    preview.style.setProperty("opacity", "1", "important");
   }
 
   function ensureManualAdjustmentControls() {
@@ -2135,7 +2558,7 @@
     }
     window.__singleGuideAdjustmentActive = true;
     preview.src = raw.dataUrl;
-    preview.style.cssText = "display:block;position:absolute;inset:0;width:100%;height:100%;object-fit:contain;border-radius:0;z-index:30;opacity:1;visibility:visible;";
+    preview.style.cssText = "display:block!important;position:fixed!important;inset:0!important;left:0!important;top:0!important;width:100vw!important;height:100dvh!important;max-width:none!important;aspect-ratio:auto!important;object-fit:contain!important;border-radius:0!important;transform:none!important;z-index:9994!important;opacity:1;visibility:visible;";
     let overlay = document.getElementById("single-guide-corner-overlay");
     if (!overlay) {
       overlay = document.createElement("div");
@@ -2458,6 +2881,7 @@
   function finishSingleGuideCapture(fallbackDataUrl) {
     const video = document.getElementById("single-guide-vid");
     const frame = document.getElementById("single-guide-frame");
+    const stage = document.getElementById("single-guide-stage");
     const preview = document.getElementById("single-guide-preview");
     const error = document.getElementById("single-guide-error");
     const liveControls = document.getElementById("single-guide-live-controls");
@@ -2470,10 +2894,10 @@
     stopLoop();
     setOverlayVisible(false);
     if (!preview || !source) {
+      if (typeof window.__pinSingleGuideCameraLayer === "function") {
+        window.__pinSingleGuideCameraLayer(true);
+      }
       if (video) {
-        video.style.display = "block";
-        video.style.opacity = "1";
-        video.style.visibility = "visible";
         video.play().catch((playError) => {
           console.warn("ガイド枠カメラ映像を再開できませんでした", playError);
         });
@@ -2489,9 +2913,18 @@
     }
 
     setCroppedPreview(preview, source);
+    if (stage) {
+      stage.classList.remove("hidden");
+      stage.style.setProperty("display", "block", "important");
+      stage.style.setProperty("visibility", "visible", "important");
+      stage.style.setProperty("opacity", "1", "important");
+    }
+    const modal = document.getElementById("single-guide-modal");
+    if (modal) modal.style.setProperty("background", "#000", "important");
     if (video) {
       video.pause();
-      video.style.display = "none";
+      video.style.setProperty("visibility", "hidden", "important");
+      video.style.setProperty("display", "none", "important");
     }
     if (frame) frame.style.display = "none";
     if (overlay) overlay.style.setProperty("display", "none", "important");
@@ -2611,18 +3044,13 @@
       window.snapSingleGuideCam = function (...args) {
         const performSnap = async () => {
         const video = document.getElementById("single-guide-vid");
-        const captureSource = window.__autoCaptureFrame || video;
-        const detectedCandidate = window.__autoCaptureFrame && bestFrameCorners
-          ? bestFrameCorners
-          : (window.__detectedCardCorners || targetCorners);
-        const detectionIsUsable = lastFocusScore >= FOCUS_MIN
-          && lastEdgeScore >= EDGE_MIN * lastThresholdScale
-          && lastConfidence >= CONF_MIN * lastThresholdScale
-          && isUsableQuad(detectedCandidate);
-        const detectedCorners = detectionIsUsable
-          ? detectedCandidate.map((point) => ({ ...point }))
+        const captureSource = video;
+        const displayedCorners = overlayStillVisible() && isUsableQuad(currentCorners)
+          ? currentCorners.map((point) => ({ ...point }))
           : null;
-        const captureCorners = detectedCorners || getGuideCornersNorm(video);
+        const detectedCorners = displayedCorners;
+        const captureCorners = displayedCorners || getGuideCornersNorm(video);
+        const detectionIsUsable = !!displayedCorners;
         let rawCapture = null;
         let perspectiveCapture = null;
         try {
@@ -2630,7 +3058,7 @@
           if (rawCapture && detectedCorners) {
             const image = await loadCaptureImage(rawCapture.dataUrl);
             const brightness = Number(document.getElementById("single-cam-bright")?.value || 110);
-            perspectiveCapture = warpCardFromSource(image, detectedCorners, brightness);
+            perspectiveCapture = warpCardFromSource(image, detectedCorners, brightness, 0);
           }
         } catch (error) {
           console.warn("撮影フレームの透視補正に失敗しました", error);
@@ -2639,6 +3067,15 @@
         window.__singleGuideCaptureCornersNorm = isUsableQuad(captureCorners)
           ? captureCorners.map((point) => ({ ...point }))
           : null;
+        if (!perspectiveCapture && captureCorners && video) {
+          try {
+            const image = rawCapture ? await loadCaptureImage(rawCapture.dataUrl) : video;
+            const brightness = Number(document.getElementById("single-cam-bright")?.value || 110);
+            perspectiveCapture = warpCardFromSource(image, captureCorners, brightness, 0);
+          } catch (error) {
+            console.warn("ガイド枠の切り抜きに失敗しました", error);
+          }
+        }
         window.__singleGuideWarpDataUrl = perspectiveCapture
           ? perspectiveCapture.toDataURL("image/jpeg", 0.92)
           : captureGuidedFrameFallback();
@@ -2649,9 +3086,8 @@
         if (!detectionIsUsable) {
           window.__detectedCardCorners = null;
           window.__detectedCardNormBox = null;
-        }
-        if (!window.__detectedCardCorners && targetCorners && detectionIsUsable) {
-          window.__detectedCardCorners = targetCorners.map((c) => ({ ...c }));
+        } else {
+          window.__detectedCardCorners = displayedCorners.map((c) => ({ ...c }));
         }
         if (!window.__detectedCardNormBox && smoothBox && detectionIsUsable) {
           window.__detectedCardNormBox = { ...smoothBox };
@@ -2681,17 +3117,31 @@
         const box = window.__detectedCardNormBox;
         if (vid && frame && box) {
           const vRect = vid.getBoundingClientRect();
+          const coverScale = Math.max(
+            vRect.width / Math.max(1, vid.videoWidth),
+            vRect.height / Math.max(1, vid.videoHeight)
+          );
+          const renderedWidth = vid.videoWidth * coverScale;
+          const renderedHeight = vid.videoHeight * coverScale;
+          const cropX = (vRect.width - renderedWidth) / 2;
+          const cropY = (vRect.height - renderedHeight) / 2;
           const origGetRect = frame.getBoundingClientRect.bind(frame);
-          frame.getBoundingClientRect = () => ({
-            left: vRect.left + box.x * vRect.width,
-            top: vRect.top + box.y * vRect.height,
-            width: box.w * vRect.width,
-            height: box.h * vRect.height,
-            right: vRect.left + (box.x + box.w) * vRect.width,
-            bottom: vRect.top + (box.y + box.h) * vRect.height,
-            x: vRect.left + box.x * vRect.width,
-            y: vRect.top + box.y * vRect.height
-          });
+          frame.getBoundingClientRect = () => {
+            const left = vRect.left + cropX + box.x * renderedWidth;
+            const top = vRect.top + cropY + box.y * renderedHeight;
+            const width = box.w * renderedWidth;
+            const height = box.h * renderedHeight;
+            return {
+              left,
+              top,
+              width,
+              height,
+              right: left + width,
+              bottom: top + height,
+              x: left,
+              y: top
+            };
+          };
           let result;
           try {
             result = origSnap.apply(this, args);
@@ -2746,11 +3196,15 @@
         const result = origRetake.apply(this, args);
         const finishRetake = () => {
           setSingleGuideLiveState();
+          window.__scheduleSingleGuideCameraLayerSync?.();
           const video = document.getElementById("single-guide-vid");
           if (!video) return;
           const playResult = video.play();
           if (playResult && typeof playResult.then === "function") {
-            playResult.then(() => startLoop()).catch((error) => {
+            playResult.then(() => {
+              window.__pinSingleGuideCameraLayer?.(true);
+              startLoop();
+            }).catch((error) => {
               const message = document.getElementById("single-guide-error");
               if (message) {
                 message.textContent = "カメラ映像を再開できませんでした。もう一度カメラを開いてください。";
@@ -2759,6 +3213,7 @@
               console.warn("撮り直し時にカメラ映像を再開できませんでした", error);
             });
           } else {
+            window.__pinSingleGuideCameraLayer?.(true);
             startLoop();
           }
         };

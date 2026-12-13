@@ -212,21 +212,19 @@
     status.textContent = "状態を確認中...";
     button.disabled = true;
     try {
-      const authUser = window.currentUser;
-      const providerLinked = Array.isArray(authUser?.providerData)
-        && authUser.providerData.some((item) => String(item?.providerId || "") === "twitter.com");
       const { fs } = await firestore();
       const snapshot = await fs.getDoc(fs.doc(window.db, "users", userId));
       const data = snapshot.exists() ? (snapshot.data() || {}) : {};
       const profile = data.profile && typeof data.profile === "object" ? data.profile : {};
       const username = String(
-        profile.xUsername || profile.xId || profile.twitter || data.xUsername || ""
+        profile.xUsername || data.xUsername || profile.twitter || ""
       ).trim().replace(/^@+/, "");
-      const linked = providerLinked || Boolean(username);
+      const xId = String(profile.xId || data.xId || "").trim();
+      const linked = Boolean(username || xId || String(userId).startsWith("x:"));
       status.textContent = linked
         ? (username ? `@${username}` : "連携済み")
         : "未連携";
-      button.disabled = providerLinked;
+      button.disabled = linked;
     } catch (error) {
       console.error("X連携状態を読み込めませんでした:", error);
       status.textContent = "確認できません";

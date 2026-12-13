@@ -652,6 +652,47 @@
     return Math.floor(hr / 24) + "日前";
   }
 
+  function sellerPhotoSrc(post) {
+    var uid = String((post && (post.userId || post.sellerId || post.uid)) || "");
+    var own = window.currentUser && uid && window.currentUser.uid === uid;
+    var raw = "";
+    if (own) {
+      raw = (typeof window.getMyProfilePhoto === "function" && window.getMyProfilePhoto())
+        || (typeof window.getAppProfilePhoto === "function" && window.getAppProfilePhoto())
+        || "";
+    }
+    if (!raw && post) raw = post.userPhoto || post.sellerPhoto || post.avatarUrl || post.photoURL || "";
+    raw = String(raw || "").trim();
+    if (/^https?:\/\//i.test(raw) || /^data:image\/(?:jpeg|jpg|png|webp|gif);/i.test(raw)) return raw;
+    return "";
+  }
+
+  function sellerBadgeHtml(post) {
+    var uid = String((post && (post.userId || post.sellerId || post.uid)) || "");
+    if (!uid || !window.XIntegration || typeof window.XIntegration.renderBadge !== "function") return "";
+    return window.XIntegration.renderBadge({
+      uid: uid,
+      userId: uid,
+      xVerified: post.xVerified === true,
+      xBadgeTier: post.xBadgeTier || "",
+      xUsername: post.xUsername || ""
+    }) || "";
+  }
+
+  window.marketSellerRowHtml = function (post) {
+    var seller = (window.resolvePostSellerName && window.resolvePostSellerName(post)) || (post && (post.userName || post.sellerName)) || "コレクター";
+    var initial = String(seller).trim().slice(0, 1) || "M";
+    var photo = sellerPhotoSrc(post);
+    var avatar = photo
+      ? '<span class="market-post-avatar" data-fallback="' + esc(initial) + '"><img src="' + esc(photo) + '" alt="" onerror="var p=this.parentElement;if(p){p.textContent=p.dataset.fallback||\'\';}"></span>'
+      : '<span class="market-post-avatar">' + esc(initial) + "</span>";
+    var badge = sellerBadgeHtml(post || {});
+    return '<div class="market-post-seller">' + avatar +
+      '<span class="market-post-seller-name">' + esc(seller) + "</span>" +
+      (badge ? '<span class="market-post-badge" onclick="event.stopPropagation()">' + badge + "</span>" : "") +
+      "</div>";
+  };
+
   function fallbackMarketCard(post, index, position) {
     var price = Number(post.price || post.startPrice || post.startingPrice || 0);
     var isBuy = post.isBuy === true;
@@ -677,8 +718,6 @@
     var group = post.groupName || post.kpopGroup || post.group || "グループ";
     var member = post.member || "メンバー";
     var title = post.albumName || post.album || post.give || post.title || "トレカ";
-    var seller = post.userName || post.sellerName || "コレクター";
-    var initial = String(seller).trim().slice(0, 1) || "M";
     var time = postTimeLabel(post.createdAt || post.updatedAt);
     var src = postListImage(post);
     var image = src
@@ -697,7 +736,7 @@
       '<strong class="market-post-price">' + esc(priceLabel) + "</strong>" +
       (priceNote ? '<p class="market-post-price-note" title="' + esc(priceNote) + '">' + esc(priceNote) + "</p>" : "") +
       '<p class="market-post-transaction" title="' + esc(transactionInfo) + '">' + esc(transactionInfo) + "</p>" +
-      '<div class="market-post-seller"><span class="market-post-avatar">' + esc(initial) + "</span><span>" + esc(seller) + "</span><time>" + (time ? "• " + esc(time) : "") + "</time></div>" +
+      (window.marketSellerRowHtml ? window.marketSellerRowHtml(post) : "") +
       "</div></article>";
   }
 

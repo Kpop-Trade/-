@@ -2,7 +2,6 @@ const { setGlobalOptions } = require("firebase-functions/v2");
 const { onDocumentCreated, onDocumentUpdated, onDocumentWritten } = require("firebase-functions/v2/firestore");
 const { onCall, HttpsError } = require("firebase-functions/v2/https");
 const { onSchedule } = require("firebase-functions/v2/scheduler");
-const { defineSecret } = require("firebase-functions/params");
 const admin = require("firebase-admin");
 const { randomUUID, randomInt, createHash } = require("crypto");
 // Admin SDK の Storage は GCS 実バケット名（通常 *.appspot.com）を使う
@@ -13,8 +12,6 @@ setGlobalOptions({ region: "asia-northeast1", maxInstances: 10 });
 
 const db = admin.firestore();
 const FV = admin.firestore.FieldValue;
-const LINE_CHANNEL_ID = defineSecret("LINE_CHANNEL_ID");
-const LINE_CHANNEL_SECRET = defineSecret("LINE_CHANNEL_SECRET");
 const STORAGE_BUCKET_CANDIDATES = [
   "illit-7ecd4.appspot.com",
   "illit-7ecd4.firebasestorage.app"
@@ -2972,109 +2969,9 @@ exports.onTradeUpdated = onDocumentUpdated("trades/{tradeId}", async (event) => 
   await Promise.all(jobs);
 });
 
-exports.authWithLine = onCall({
-  cors: true,
-  secrets: [LINE_CHANNEL_ID, LINE_CHANNEL_SECRET]
-}, async (request) => {
-  const code = typeof request.data?.code === "string" ? request.data.code.trim() : "";
-  const redirectUri = typeof request.data?.redirectUri === "string" ? request.data.redirectUri.trim() : "";
-  const originHeader = request.rawRequest?.headers?.origin || "";
-  if (!code || code.length > 4096 || !redirectUri || redirectUri.length > 2048 || !originHeader) {
-    throw new HttpsError("invalid-argument", "LINEログイン情報を確認してください。");
-  }
-
-  let redirect;
-  let requestOrigin;
-  try {
-    redirect = new URL(redirectUri);
-    requestOrigin = new URL(originHeader);
-  } catch (_) {
-    throw new HttpsError("invalid-argument", "リダイレクトURLを確認してください。");
-  }
-  const localHttp = redirect.protocol === "http:" && ["localhost", "127.0.0.1"].includes(redirect.hostname);
-  if ((!localHttp && redirect.protocol !== "https:")
-    || redirect.origin !== requestOrigin.origin
-    || redirect.pathname !== "/"
-    || redirect.search
-    || redirect.hash) {
-    throw new HttpsError("invalid-argument", "リダイレクトURLが一致しません。");
-  }
-
-  const channelId = LINE_CHANNEL_ID.value();
-  const channelSecret = LINE_CHANNEL_SECRET.value();
-  if (!channelId || !channelSecret) {
-    console.error("LINE authentication secrets are not configured.");
-    throw new HttpsError("failed-precondition", "LINEログインを利用できません。");
-  }
-
-  let tokenData;
-  try {
-    const tokenResponse = await fetch("https://api.line.me/oauth2/v2.1/token", {
-      method: "POST",
-      headers: { "Content-Type": "application/x-www-form-urlencoded" },
-      body: new URLSearchParams({
-        grant_type: "authorization_code",
-        code,
-        redirect_uri: redirectUri,
-        client_id: channelId,
-        client_secret: channelSecret
-      })
-    });
-    tokenData = await tokenResponse.json();
-    if (!tokenResponse.ok || typeof tokenData?.access_token !== "string") {
-      console.warn("LINE token exchange was rejected:", tokenResponse.status, tokenData?.error || "unknown");
-      throw new Error("token exchange failed");
-    }
-  } catch (error) {
-    console.warn("LINE token exchange failed:", error?.message || error);
-    throw new HttpsError("unauthenticated", "LINE認証を完了できませんでした。もう一度お試しください。");
-  }
-
-  let lineProfile;
-  try {
-    const profileResponse = await fetch("https://api.line.me/v2/profile", {
-      headers: { Authorization: `Bearer ${tokenData.access_token}` }
-    });
-    lineProfile = await profileResponse.json();
-    if (!profileResponse.ok || typeof lineProfile?.userId !== "string" || !lineProfile.userId.trim()) {
-      console.warn("LINE profile request was rejected:", profileResponse.status);
-      throw new Error("profile request failed");
-    }
-  } catch (error) {
-    console.warn("LINE profile request failed:", error?.message || error);
-    throw new HttpsError("unauthenticated", "LINEプロフィールを取得できませんでした。");
-  }
-
-  const userId = lineProfile.userId.trim();
-  const uid = `line:${userId}`;
-  const displayName = String(lineProfile.displayName || "").trim().slice(0, 80);
-  const pictureUrl = /^https:\/\//i.test(String(lineProfile.pictureUrl || ""))
-    ? String(lineProfile.pictureUrl).slice(0, 2000)
-    : "";
-
-  try {
-    let firebaseUser;
-    try {
-      firebaseUser = await admin.auth().getUser(uid);
-    } catch (error) {
-      if (error?.code !== "auth/user-not-found") throw error;
-      firebaseUser = await admin.auth().createUser({
-        uid,
-        ...(displayName ? { displayName } : {}),
-        ...(pictureUrl ? { photoURL: pictureUrl } : {})
-      });
-    }
-    const authUpdates = {};
-    if (displayName && !firebaseUser.displayName) authUpdates.displayName = displayName;
-    if (pictureUrl && !firebaseUser.photoURL) authUpdates.photoURL = pictureUrl;
-    if (Object.keys(authUpdates).length) await admin.auth().updateUser(uid, authUpdates);
-    const customToken = await admin.auth().createCustomToken(uid);
-    return { customToken, userId, displayName, pictureUrl };
-  } catch (error) {
-    console.error("LINE Firebase custom token creation failed:", error?.code || error);
-    throw new HttpsError("internal", "LINEログインを完了できませんでした。");
-  }
-});
+// exchangeXToken lives in codebase "x" (functions-x/)
+// authWithLine / linkLineAccount / exchangeLineToken live in codebase "line" (functions-line/)
+// so deploy discovery does not load this large default index (fixes 10s backend-spec timeout).
 
 const PUBLIC_PROFILE_PLACEHOLDERS = new Set(["匿名ファン", "ゲスト", "ユーザー", "名無し", "名無しユーザー"]);
 
@@ -4428,6 +4325,19 @@ exports.claimDailyLottery = onCall(async (request) => {
   });
 });
 
+function sanitizeDailyGachaImageUrl(value) {
+  const imageUrl = typeof value === "string" ? value.trim().slice(0, 2048) : "";
+  if (!imageUrl || /[\s"'<>]/.test(imageUrl) || /^javascript:/i.test(imageUrl)) return "";
+  if (/^https:\/\/[^\s"'<>]+$/i.test(imageUrl)) return imageUrl;
+  // カタログ相対パス（cards_clean/...）も永続化し、再表示時の写真すり替わりを防ぐ
+  let relative = imageUrl;
+  if (/^(?:clean|cards|cards_clean|albums)\//i.test(relative)) relative = `./${relative}`;
+  if (/^(?:\.\/|\.\.\/|\/)(?:cards_clean|clean|cards|albums)\//i.test(relative) && !relative.includes("..")) {
+    return relative.replace(/(^|\/)(?:clean|cards)\//i, "$1cards_clean/");
+  }
+  return "";
+}
+
 function sanitizeDailyGachaCards(cards) {
   if (!Array.isArray(cards)) return [];
   return cards.slice(0, 300).flatMap((card) => {
@@ -4435,14 +4345,13 @@ function sanitizeDailyGachaCards(cards) {
     const id = typeof card.id === "string" ? card.id.trim().slice(0, 120) : "";
     if (!id || id.includes("/")) return [];
     const text = (value, max) => typeof value === "string" ? value.trim().slice(0, max) : "";
-    const imageUrl = text(card.imageUrl, 2048);
     return [{
       id,
       name: text(card.name, 120) || "トレカ",
       member: text(card.member, 60),
       albumName: text(card.albumName, 100),
       group: text(card.group, 60),
-      imageUrl: /^https:\/\/[^\s"'<>]+$/i.test(imageUrl) ? imageUrl : ""
+      imageUrl: sanitizeDailyGachaImageUrl(card.imageUrl)
     }];
   });
 }
@@ -4536,9 +4445,16 @@ exports.claimDailyGacha = onCall(async (request) => {
   const uid = request.auth.uid;
   const today = jstDate();
   const cards = sanitizeDailyGachaCards(request.data?.cards);
-  const todayCard = cards.length
-    ? cards[randomInt(cards.length)]
-    : { id: `daily-gacha-${today}`, name: "MyBias DAILY PACK", member: "", albumName: "今日のカード", group: "MyBias", imageUrl: "" };
+  const selectedCardId = typeof request.data?.selectedCardId === "string"
+    ? request.data.selectedCardId.trim().slice(0, 120)
+    : "";
+  // 開封時に確定したカードIDを優先。無ければ従来どおり候補から抽選。
+  const lockedCard = selectedCardId
+    ? cards.find((card) => card.id === selectedCardId)
+    : null;
+  const todayCard = lockedCard
+    || (cards.length ? cards[randomInt(cards.length)] : null)
+    || { id: `daily-gacha-${today}`, name: "MyBias DAILY PACK", member: "", albumName: "今日のカード", group: "MyBias", imageUrl: "" };
   const userRef = db.collection("users").doc(uid);
 
   return db.runTransaction(async (tx) => {
@@ -4603,6 +4519,49 @@ exports.claimDailyGacha = onCall(async (request) => {
       todayPoints: rarityReward.points,
       todayPromoted: rarityReward.promoted === true,
       totalPoints
+    };
+  });
+});
+
+exports.consumeGuideCamSearch = onCall(async (request) => {
+  if (!request.auth) throw new HttpsError("unauthenticated", "authentication required");
+  const peek = request.data?.peek === true;
+  const uid = request.auth.uid;
+  const today = jstDate();
+  const userRef = db.collection("users").doc(uid);
+  return db.runTransaction(async (tx) => {
+    const userSnap = await tx.get(userRef);
+    const user = userSnap.exists ? userSnap.data() : {};
+    const storedPoints = Number(user.points);
+    const points = Number.isSafeInteger(storedPoints) && storedPoints >= 0 ? storedPoints : 0;
+    const usedToday = user.guideCamSearchDate === today
+      ? Math.max(0, Math.floor(Number(user.guideCamSearchCount) || 0))
+      : 0;
+    const freeRemaining = Math.max(0, 3 - usedToday);
+    if (peek) {
+      return { freeRemaining, usedToday, charged: 0, totalPoints: points, allowed: freeRemaining > 0 || points >= 5 };
+    }
+    if (freeRemaining <= 0 && points < 5) {
+      throw new HttpsError("failed-precondition", "5 points are required");
+    }
+    const charged = freeRemaining > 0 ? 0 : 5;
+    const totalPoints = points - charged;
+    const nextUsed = usedToday + 1;
+    const patch = {
+      guideCamSearchDate: today,
+      guideCamSearchCount: nextUsed
+    };
+    if (charged) {
+      patch.points = totalPoints;
+      patch.pointHistory = appendPointHistory(user.pointHistory, -charged, "guide_cam_search", "ガイド枠カメラ検索");
+    }
+    tx.set(userRef, patch, { merge: true });
+    return {
+      freeRemaining: Math.max(0, 3 - nextUsed),
+      usedToday: nextUsed,
+      charged,
+      totalPoints,
+      allowed: true
     };
   });
 });
@@ -4800,6 +4759,39 @@ exports.claimListingCampaignBonus = onCall(async (request) => {
   }
 
   return { awardedPoints, eligibleCount, limitedCount, totalPoints };
+});
+
+exports.claimSeatReportBonus = onCall(async (request) => {
+  if (!request.auth) throw new HttpsError("unauthenticated", "authentication required");
+  const eventId = String(request.data?.eventId || "");
+  if (!/^[a-zA-Z0-9_-]{1,120}$/.test(eventId)) {
+    throw new HttpsError("invalid-argument", "invalid event id");
+  }
+  const uid = request.auth.uid;
+  const eventRef = db.collection("live_events").doc(eventId);
+  const reportRef = eventRef.collection("seat_reports").doc(uid);
+  const userRef = db.collection("users").doc(uid);
+
+  return db.runTransaction(async (tx) => {
+    const [eventSnap, reportSnap, userSnap] = await Promise.all([
+      tx.get(eventRef), tx.get(reportRef), tx.get(userRef)
+    ]);
+    if (!eventSnap.exists || !reportSnap.exists) {
+      throw new HttpsError("failed-precondition", "seat report required");
+    }
+    const user = userSnap.exists ? userSnap.data() : {};
+    if (user.seatReportBonusGranted === true) {
+      return { awarded: false, totalPoints: Number(user.points) || 0 };
+    }
+    const points = 10;
+    const totalPoints = (Number(user.points) || 0) + points;
+    tx.set(userRef, {
+      points: totalPoints,
+      seatReportBonusGranted: true,
+      pointHistory: appendPointHistory(user.pointHistory, points, "seat_report", "初回座席報告ボーナス")
+    }, { merge: true });
+    return { awarded: true, points, totalPoints };
+  });
 });
 
 async function claimRegistrationAndInviteBonus(request) {

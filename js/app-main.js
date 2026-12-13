@@ -53,7 +53,7 @@ function ensureMyPageLoginButton(user) {
 })();
 
     import { initializeApp, getApps, getApp } from "https://www.gstatic.com/firebasejs/10.8.0/firebase-app.js";
-    import { getAuth, GoogleAuthProvider, TwitterAuthProvider, signInWithPopup, signInWithRedirect, linkWithPopup, linkWithRedirect, getRedirectResult, getAdditionalUserInfo, onAuthStateChanged, signOut, updateProfile } from "https://www.gstatic.com/firebasejs/10.8.0/firebase-auth.js";
+    import { getAuth, GoogleAuthProvider, TwitterAuthProvider, signInWithPopup, signInWithRedirect, linkWithPopup, linkWithRedirect, getRedirectResult, getAdditionalUserInfo, onAuthStateChanged, signOut, updateProfile, signInWithCustomToken } from "https://www.gstatic.com/firebasejs/10.8.0/firebase-auth.js";
     import { collection, collectionGroup, addDoc, getDocs, getDoc, getDocFromServer, doc, setDoc, updateDoc, deleteDoc, deleteField, query, where, orderBy, limit, startAfter, onSnapshot, serverTimestamp, increment, runTransaction, writeBatch, getCountFromServer, documentId } from "https://www.gstatic.com/firebasejs/10.8.0/firebase-firestore.js";
     import { getFunctions, httpsCallable } from "https://www.gstatic.com/firebasejs/10.8.0/firebase-functions.js";
     import { getStorage, ref as storageRef, uploadBytes, getDownloadURL } from "https://www.gstatic.com/firebasejs/10.8.0/firebase-storage.js";
@@ -85,6 +85,7 @@ function ensureMyPageLoginButton(user) {
     const storage = getStorage(app);
     window.__listingStorage = { storage, storageRef, uploadBytes, getDownloadURL };
     const auth = getAuth(app);
+    window.__readFirebaseUser = function() { return auth.currentUser || null; };
     const rewardCalls = {
       claimDeviceLock: httpsCallable(getFunctions(app, "asia-northeast1"), "claimDeviceLock"),
       claimDailyLoginBonus: httpsCallable(getFunctions(app, "asia-northeast1"), "claimDailyLoginBonus"),
@@ -93,6 +94,7 @@ function ensureMyPageLoginButton(user) {
       prepareDailyGacha: httpsCallable(getFunctions(app, "asia-northeast1"), "prepareDailyGacha"),
       claimDailyGacha: httpsCallable(getFunctions(app, "asia-northeast1"), "claimDailyGacha"),
       purchaseDigitalBinderSlot: httpsCallable(getFunctions(app, "asia-northeast1"), "purchaseDigitalBinderSlot"),
+      consumeGuideCamSearch: httpsCallable(getFunctions(app, "asia-northeast1"), "consumeGuideCamSearch"),
       claimListingCampaignBonus: httpsCallable(getFunctions(app, "asia-northeast1"), "claimListingCampaignBonus"),
       claimRegistrationAndInviteBonus: httpsCallable(getFunctions(app, "asia-northeast1"), "claimRegistrationAndInviteBonus"),
       claimProfileBonus: httpsCallable(getFunctions(app, "asia-northeast1"), "claimProfileBonus"),
@@ -109,8 +111,12 @@ function ensureMyPageLoginButton(user) {
       adminUploadPresentCampaignImage: httpsCallable(getFunctions(app, "asia-northeast1"), "adminUploadPresentCampaignImage", { timeout: 120000 }),
       sendTestPush: httpsCallable(getFunctions(app, "asia-northeast1"), "sendTestPush"),
       registerBinderExportCard: httpsCallable(getFunctions(app, "asia-northeast1"), "registerBinderExportCard", { timeout: 120000 }),
-      mergeCatalogCards: httpsCallable(getFunctions(app, "asia-northeast1"), "mergeCatalogCards", { timeout: 540000 })
+      mergeCatalogCards: httpsCallable(getFunctions(app, "asia-northeast1"), "mergeCatalogCards", { timeout: 540000 }),
+      authWithLine: httpsCallable(getFunctions(app, "asia-northeast1"), "authWithLine"),
+      linkLineAccount: httpsCallable(getFunctions(app, "asia-northeast1"), "linkLineAccount"),
+      exchangeLineToken: httpsCallable(getFunctions(app, "asia-northeast1"), "exchangeLineToken")
     };
+    window.rewardCalls = rewardCalls;
     const deviceLockChecks = window.__deviceLockChecks ||= new Map();
     window.__deviceAccountLockAllowed ||= new Set();
     window.__ensureDeviceAccountAllowed = function(user) {
@@ -225,8 +231,31 @@ window.__autoGoRefs = {
 
     const provider = new GoogleAuthProvider();
     provider.setCustomParameters({ prompt: "select_account" });
-    const twitterProvider = new TwitterAuthProvider();
     const VAPID_KEY = "BDDp7KKSAF7CUspZG5J6wnkIqJlwgPaabfUnjuAQd8EcIgeiVj8zzazsy_O4Ick_t8w__7NasrngncK102c7wWg";
+    const X_OAUTH_CLIENT_ID = "Q0VFSWtMa2ZBazNTMUpnYnNXR2Y6MTpjaQ";
+    const X_OAUTH_REDIRECT_URI = "https://mybias.jp/x-callback.html";
+    const X_OAUTH_STATE_KEY = "mybias_x_oauth_state";
+    const X_OAUTH_VERIFIER_KEY = "mybias_x_oauth_verifier";
+    const X_OAUTH_MODE_KEY = "mybias_x_oauth_mode";
+    const X_OAUTH_LINK_UID_KEY = "mybias_x_oauth_link_uid";
+    const X_OAUTH_PENDING_KEY = "mybias_x_oauth_pending";
+    let xOAuthMessageBound = false;
+    let xOAuthInFlight = false;
+    function writeXOauthStorage(key, value) {
+      try { sessionStorage.setItem(key, value); } catch (_) {}
+      try { localStorage.setItem(key, value); } catch (_) {}
+    }
+    function readXOauthStorage(key) {
+      try {
+        const fromSession = sessionStorage.getItem(key);
+        if (fromSession) return fromSession;
+      } catch (_) {}
+      try { return localStorage.getItem(key) || ""; } catch (_) { return ""; }
+    }
+    function removeXOauthStorage(key) {
+      try { sessionStorage.removeItem(key); } catch (_) {}
+      try { localStorage.removeItem(key); } catch (_) {}
+    }
     function rememberAuthProvider(providerKey) {
       if (typeof window.setLastAuthProvider === "function") window.setLastAuthProvider(providerKey);
     }
@@ -234,67 +263,315 @@ window.__autoGoRefs = {
       const providerId = String(result?.providerId || result?.user?.providerData?.[0]?.providerId || "");
       if (providerId.includes("google")) return "google";
       if (providerId.includes("twitter")) return "twitter";
+      if (String(result?.user?.uid || "").startsWith("x:")) return "twitter";
       if (typeof window.MyBiasAuthProvider?.providerFromUser === "function") {
         return window.MyBiasAuthProvider.providerFromUser(result?.user) || "";
       }
       return "";
     }
-    async function persistTwitterProfileFromAuthResult(result) {
-      const user = result?.user;
-      if (!user?.uid) return;
-      let username = "";
-      try {
-        username = String(getAdditionalUserInfo(result)?.username || "").trim().replace(/^@+/, "");
-      } catch (_) {
-        username = "";
+    function base64UrlEncodeBytes(bytes) {
+      let binary = "";
+      bytes.forEach((value) => { binary += String.fromCharCode(value); });
+      return btoa(binary).replace(/\+/g, "-").replace(/\//g, "_").replace(/=+$/g, "");
+    }
+    function createOAuthRandomState() {
+      const bytes = new Uint8Array(32);
+      crypto.getRandomValues(bytes);
+      return base64UrlEncodeBytes(bytes);
+    }
+    async function createXPkcePair() {
+      const verifierBytes = new Uint8Array(32);
+      crypto.getRandomValues(verifierBytes);
+      const codeVerifier = base64UrlEncodeBytes(verifierBytes);
+      const digest = await crypto.subtle.digest("SHA-256", new TextEncoder().encode(codeVerifier));
+      const codeChallenge = base64UrlEncodeBytes(new Uint8Array(digest));
+      return { codeVerifier, codeChallenge };
+    }
+    function clearXOauthSession() {
+      [X_OAUTH_STATE_KEY, X_OAUTH_VERIFIER_KEY, X_OAUTH_MODE_KEY, X_OAUTH_LINK_UID_KEY, X_OAUTH_PENDING_KEY]
+        .forEach((key) => removeXOauthStorage(key));
+    }
+    function applyXUserToLocalProfile(xUser) {
+      if (!xUser || !userData) return;
+      const username = String(xUser.username || "").trim().replace(/^@+/, "");
+      const xId = String(xUser.id || "").trim();
+      const xName = String(xUser.name || "").trim();
+      const xAvatar = String(xUser.profile_image_url || "").trim();
+      const followersRaw = xUser.followersCount ?? xUser.xFollowersCount;
+      const followersCount = Number.isFinite(Number(followersRaw)) ? Math.max(0, Math.floor(Number(followersRaw))) : null;
+      userData.xId = xId || userData.xId;
+      userData.xUsername = username || userData.xUsername;
+      userData.xName = xName || userData.xName;
+      userData.xAvatar = xAvatar || userData.xAvatar;
+      if (followersCount != null) userData.xFollowersCount = followersCount;
+      if (!userData.profile || typeof userData.profile !== "object") userData.profile = {};
+      if (xId) userData.profile.xId = xId;
+      if (username) {
+        userData.profile.xUsername = username;
+        userData.profile.twitter = userData.profile.twitter || username;
       }
-      if (!username) {
-        const twitterProfile = (user.providerData || []).find((item) => String(item?.providerId || "") === "twitter.com");
-        username = String(twitterProfile?.displayName || "").trim().replace(/^@+/, "");
-      }
-      if (!username) return;
-      try {
-        const userRef = doc(db, "users", user.uid);
-        const snap = await getDoc(userRef);
-        const currentProfile = snap.exists() && snap.data()?.profile && typeof snap.data().profile === "object"
-          ? snap.data().profile
-          : {};
-        // トップレベル xUsername はバッジ検証ルール（xVerified必須）があるため、profile 側のみ保存する
-        await setDoc(userRef, {
-          profile: {
-            ...currentProfile,
-            xId: currentProfile.xId || username,
-            xUsername: username,
-            twitter: currentProfile.twitter || username
-          },
-          updatedAt: serverTimestamp()
-        }, { merge: true });
-        if (userData?.profile) {
-          userData.profile.xId = userData.profile.xId || username;
-          userData.profile.xUsername = username;
-          userData.profile.twitter = userData.profile.twitter || username;
-        }
-      } catch (error) {
-        console.warn("X username sync skipped:", error?.code || error);
+      if (xName) userData.profile.xName = xName;
+      if (xAvatar) userData.profile.xAvatar = xAvatar;
+      if (followersCount != null) userData.profile.xFollowersCount = followersCount;
+    }
+    function paintXLinkStatusImmediate(xUser) {
+      applyXUserToLocalProfile(xUser);
+      const status = document.getElementById("twitter-account-link-status");
+      const button = document.getElementById("twitter-account-link-btn");
+      const username = String(xUser?.username || "").trim().replace(/^@+/, "");
+      if (status) status.textContent = username ? `@${username}` : "連携済み";
+      if (button) button.disabled = true;
+      if (typeof window.refreshTwitterLinkStatus === "function") {
+        try { window.refreshTwitterLinkStatus(); } catch (_) {}
       }
     }
     function twitterAuthErrorMessage(error, mode) {
-      const code = String(error?.code || "");
-      if (code === "auth/account-exists-with-different-credential") {
-        return "このメールアドレスは別のログイン方法で登録済みです。元の方法でログインしてからマイページでXを連携してください";
+      const code = String(error?.code || error?.message || "");
+      if (code.includes("resource-exhausted") || code.includes("too-many")) {
+        return "試行が多すぎます。しばらくしてからお試しください。";
       }
-      if (code === "auth/credential-already-in-use") {
+      if (code.includes("already-exists") || code.includes("credential-already-in-use")) {
         return "このXアカウントは既に別のユーザーに連携されています";
       }
-      if (code === "auth/provider-already-linked") {
+      if (code.includes("failed-precondition") && mode === "link") {
         return "このアカウントには既にXが連携されています";
       }
-      if (code === "auth/popup-closed-by-user" || code === "auth/cancelled-popup-request") {
+      if (code.includes("Auth token was rejected")
+        || code.includes("Decoding Firebase ID token failed")
+        || code.includes("id-token-revoked")
+        || code.includes("invalid-argument") && code.includes("token")) {
+        return mode === "link"
+          ? "ログイン状態の更新に失敗しました。再ログインしてからX連携してください。"
+          : "前回のログイン情報が残っていたため失敗しました。もう一度Xログインしてください。";
+      }
+      if (code.includes("popup-closed") || code.includes("cancelled")) {
         return "";
       }
+      const detail = error?.detail ? JSON.stringify(error.detail).slice(0, 240) : "";
+      const reason = [error?.code, error?.message, detail].filter(Boolean).join(" / ");
       return mode === "link"
-        ? "X連携に失敗しました。時間をおいて再度お試しください。"
-        : "Xログインに失敗しました。時間をおいて再度お試しください。";
+        ? `X連携に失敗しました（${reason || "原因不明"}）`
+        : `Xログインに失敗しました（${reason || "原因不明"}）`;
+    }
+    async function clearAuthSessionForUnauthenticatedCallable() {
+      // httpsCallable は currentUser がいれば必ず ID トークンを付ける。
+      // 期限切れ・破損トークンが付くと関数本体の前に
+      // "Auth token was rejected" / "Decoding Firebase ID token failed" で落ちる。
+      await waitForAuthReadyBriefly(5000);
+      if (!auth.currentUser) return;
+      try {
+        await signOut(auth);
+      } catch (error) {
+        console.warn("Failed to sign out before unauthenticated callable:", error?.code || error);
+      }
+      await waitForAuthReadyBriefly(5000);
+      if (auth.currentUser) {
+        try { await signOut(auth); } catch (_) {}
+        await waitForAuthReadyBriefly(3000);
+      }
+    }
+
+    async function postExchangeXToken(payload) {
+      const response = await fetch("https://asia-northeast1-illit-7ecd4.cloudfunctions.net/exchangeXToken", {
+        method: "POST",
+        headers: { "Content-Type": "application/json" },
+        body: JSON.stringify(payload)
+      });
+      const body = await response.json().catch(() => ({}));
+      if (!response.ok || body?.error) {
+        const message = String(body?.error || body?.message || `HTTP ${response.status}`);
+        const error = new Error(message);
+        error.code = String(body?.code || response.status);
+        error.detail = body?.detail || null;
+        throw error;
+      }
+      return body || {};
+    }
+
+    async function callExchangeXToken({ mode, code, codeVerifier }) {
+      const oauthMode = mode === "link" ? "link" : "login";
+      const payload = {
+        mode: oauthMode,
+        code,
+        codeVerifier,
+        redirectUri: X_OAUTH_REDIRECT_URI
+      };
+      if (oauthMode === "link") {
+        await waitForAuthReadyBriefly(8000);
+        const user = auth.currentUser;
+        if (!user) throw new Error("X連携にはログインが必要です");
+        payload.idToken = await user.getIdToken(true);
+        return postExchangeXToken(payload);
+      }
+      await clearAuthSessionForUnauthenticatedCallable();
+      return postExchangeXToken(payload);
+    }
+
+    async function completeXOauthWithCode({ code, state, mode }) {
+      const savedState = readXOauthStorage(X_OAUTH_STATE_KEY);
+      const codeVerifier = readXOauthStorage(X_OAUTH_VERIFIER_KEY);
+      const expectedLinkUid = readXOauthStorage(X_OAUTH_LINK_UID_KEY);
+      clearXOauthSession();
+      if (!code || !state || !savedState || state !== savedState || !codeVerifier) {
+        throw new Error("X OAuth state mismatch");
+      }
+      const oauthMode = mode === "link" ? "link" : "login";
+      const data = await callExchangeXToken({
+        mode: oauthMode,
+        code,
+        codeVerifier
+      });
+      if (oauthMode === "link") {
+        if (!auth.currentUser || (expectedLinkUid && auth.currentUser.uid !== expectedLinkUid)) {
+          throw new Error("The signed-in account changed during X linking");
+        }
+        if (!data.success) throw new Error("X link was not confirmed");
+        paintXLinkStatusImmediate(data.xUser || {});
+        if (typeof showToast === "function") showToast("Xアカウントを連携しました", "success");
+        return;
+      }
+      if (!data.customToken) throw new Error("Custom token was not returned");
+      const credential = await signInWithCustomToken(auth, data.customToken);
+      const xUser = data.xUser || {};
+      const authProfile = {};
+      if (xUser.name && !credential.user.displayName) authProfile.displayName = xUser.name;
+      if (xUser.profile_image_url && !credential.user.photoURL) authProfile.photoURL = xUser.profile_image_url;
+      if (Object.keys(authProfile).length) await updateProfile(credential.user, authProfile);
+      applyXUserToLocalProfile(xUser);
+      rememberAuthProvider("twitter");
+      if (typeof auth.authStateReady === "function") await auth.authStateReady();
+      window.syncSignedInUi?.(auth.currentUser || credential.user);
+  try {
+    ["autogo-modal", "autogo-home-wrap"].forEach((id) => {
+      const el = document.getElementById(id);
+      if (el) el.classList.add("hidden");
+    });
+    if (typeof window.switchMainTab === "function") window.switchMainTab("home");
+    else if (typeof window.openHomeTab === "function") window.openHomeTab();
+    else document.querySelector("[data-tab=\"home\"], #nav-home, .nav-item[data-target=\"home\"]")?.click();
+  } catch (_) {}
+      if (typeof showToast === "function") showToast("Xでログインしました", "success");
+    }
+    async function handleXOauthCallbackPayload(payload, modeHint) {
+      if (xOAuthInFlight) return;
+      xOAuthInFlight = true;
+      const mode = modeHint || (readXOauthStorage(X_OAUTH_MODE_KEY) === "link" ? "link" : "login");
+      try {
+        if (payload?.error) {
+          clearXOauthSession();
+          if (typeof showToast === "function") showToast("X認証がキャンセルされました", "info");
+          return;
+        }
+        await completeXOauthWithCode({
+          code: String(payload?.code || ""),
+          state: String(payload?.state || ""),
+          mode
+        });
+      } catch (error) {
+        console.error("X OAuth callback failed:", error?.code || error);
+        const msg = twitterAuthErrorMessage(error, mode);
+        if (msg && typeof showToast === "function") showToast(msg, "error");
+      } finally {
+        xOAuthInFlight = false;
+      }
+    }
+    function ensureXOauthMessageListener() {
+      if (xOAuthMessageBound) return;
+      xOAuthMessageBound = true;
+      window.addEventListener("message", (event) => {
+        if (event.origin !== window.location.origin) return;
+        const payload = event.data;
+        if (!payload || payload.type !== "X_OAUTH_CALLBACK") return;
+        void handleXOauthCallbackPayload(payload);
+      });
+    }
+    async function waitForAuthReadyBriefly(timeoutMs = 8000) {
+      if (typeof auth.authStateReady === "function") {
+        try {
+          await Promise.race([
+            auth.authStateReady(),
+            new Promise((resolve) => setTimeout(resolve, timeoutMs))
+          ]);
+          return;
+        } catch (_) {}
+      }
+      await new Promise((resolve) => {
+        let settled = false;
+        const finish = () => {
+          if (settled) return;
+          settled = true;
+          resolve();
+        };
+        const timer = setTimeout(finish, timeoutMs);
+        try {
+          const unsub = onAuthStateChanged(auth, () => {
+            clearTimeout(timer);
+            try { unsub(); } catch (_) {}
+            finish();
+          });
+        } catch (_) {
+          clearTimeout(timer);
+          finish();
+        }
+      });
+    }
+    async function consumePendingXOauthCallback() {
+      let raw = "";
+      try { raw = sessionStorage.getItem(X_OAUTH_PENDING_KEY) || ""; } catch (_) {}
+      if (!raw) {
+        try { raw = localStorage.getItem(X_OAUTH_PENDING_KEY) || ""; } catch (_) {}
+      }
+      if (!raw) return;
+      let payload = null;
+      try { payload = JSON.parse(raw); } catch (_) { payload = null; }
+      if (!payload || payload.type !== "X_OAUTH_CALLBACK") {
+        removeXOauthStorage(X_OAUTH_PENDING_KEY);
+        return;
+      }
+      const mode = readXOauthStorage(X_OAUTH_MODE_KEY) === "link" ? "link" : "login";
+      await waitForAuthReadyBriefly(8000);
+      try {
+        await handleXOauthCallbackPayload(payload, mode);
+      } finally {
+        removeXOauthStorage(X_OAUTH_PENDING_KEY);
+      }
+    }
+    /**
+     * Always navigate to X OAuth 2.0 authorize (PKCE). Never use Firebase Auth
+     * TwitterAuthProvider /__/auth/handler redirects.
+     */
+    async function beginXOauth(mode) {
+      ensureXOauthMessageListener();
+      const oauthMode = mode === "link" ? "link" : "login";
+      if (oauthMode === "link") {
+        await waitForAuthReadyBriefly(8000);
+        const user = auth.currentUser;
+        if (!user) throw new Error("X連携にはログインが必要です");
+        await user.getIdToken(true);
+      } else {
+        // 戻り後の exchangeXToken に壊れた ID トークンが付かないよう、先にセッションをクリア
+        await clearAuthSessionForUnauthenticatedCallable();
+      }
+      const { codeVerifier, codeChallenge } = await createXPkcePair();
+      const state = createOAuthRandomState();
+      writeXOauthStorage(X_OAUTH_STATE_KEY, state);
+      writeXOauthStorage(X_OAUTH_VERIFIER_KEY, codeVerifier);
+      writeXOauthStorage(X_OAUTH_MODE_KEY, oauthMode);
+      if (oauthMode === "link" && auth.currentUser?.uid) {
+        writeXOauthStorage(X_OAUTH_LINK_UID_KEY, auth.currentUser.uid);
+      } else {
+        removeXOauthStorage(X_OAUTH_LINK_UID_KEY);
+      }
+      const authorizeUrl = "https://x.com/i/oauth2/authorize"
+        + "?response_type=code"
+        + `&client_id=${encodeURIComponent(X_OAUTH_CLIENT_ID)}`
+        + `&redirect_uri=${encodeURIComponent(X_OAUTH_REDIRECT_URI)}`
+        + `&scope=${encodeURIComponent("users.read tweet.read")}`
+        + `&state=${encodeURIComponent(state)}`
+        + `&code_challenge=${encodeURIComponent(codeChallenge)}`
+        + "&code_challenge_method=S256";
+      // Full-page navigation — avoids firebaseapp.com/__/auth/handler entirely.
+      window.location.assign(authorizeUrl);
     }
 // PWA/モバイル判定
 function isPwaOrMobile() {
@@ -304,25 +581,24 @@ function isPwaOrMobile() {
   const mobile = /iPhone|iPad|iPod|Android/i.test(navigator.userAgent);
   return standalone || mobile;
 }
-// リダイレクト結果の処理（Google / X 共通）
+// Google 等の Firebase redirect 結果（X は PKCE フルページ遷移のためここを通らない）
 getRedirectResult(auth)
   .then(async (result) => {
     if (result && result.user) {
       console.log("Redirect login success:", result.user.uid);
       let pending = "";
       try { pending = sessionStorage.getItem("mybias_pending_auth_provider") || ""; sessionStorage.removeItem("mybias_pending_auth_provider"); } catch (_) {}
-      const providerKey = detectAuthProviderFromResult(result) || (pending.startsWith("twitter") ? "twitter" : "");
-      const isTwitter = providerKey === "twitter" || String(result.providerId || "").includes("twitter") || pending.startsWith("twitter");
-      if (providerKey && pending !== "twitter-link") rememberAuthProvider(providerKey);
-      if (isTwitter) {
-        await persistTwitterProfileFromAuthResult(result);
-        if (typeof window.refreshTwitterLinkStatus === "function") window.refreshTwitterLinkStatus();
+      const providerKey = detectAuthProviderFromResult(result) || "";
+      // Ignore leftover twitter pending flags from older builds — X no longer uses Firebase redirect.
+      if (providerKey && providerKey !== "twitter" && pending !== "twitter" && pending !== "twitter-link") {
+        rememberAuthProvider(providerKey);
+      } else if (providerKey && providerKey !== "twitter") {
+        rememberAuthProvider(providerKey);
       }
       setTimeout(() => {
         if (typeof showToast !== "function") return;
-        if (pending === "twitter-link") showToast("Xアカウントを連携しました", "success");
-        else if (providerKey === "twitter") showToast("Xでログインしました", "success");
-        else showToast("ログインしました！", "success");
+        if (providerKey === "twitter" || pending.startsWith("twitter")) return;
+        showToast("ログインしました！", "success");
       }, 600);
     }
   })
@@ -338,6 +614,8 @@ getRedirectResult(auth)
       }
     }
   });
+ensureXOauthMessageListener();
+void consumePendingXOauthCallback();
     const ADMIN_UIDS = ["Ay6VCS8HTgM3RqjDYZ0wKdHrSKz1", "GvVhAmT56GZjsWrl1YRaStB81im1"];
     function isAdmin() { return currentUser && ADMIN_UIDS.includes(currentUser.uid); }
     window.__isAutoGoAdmin = isAdmin;
@@ -438,7 +716,17 @@ getRedirectResult(auth)
       return "";
     }
 
-    const ILLIT_MEMBERS = ["ユナ", "ミンジュ", "モカ", "ウォニ", "イロハ", "OT5"];
+    const ILLIT_MEMBERS = ["ユナ", "ミンジュ", "モカ", "ウォニ", "イロハ"];
+    function isNonPersonMyCardsMember(value) {
+      if (typeof window.isNonPersonKpopMember === "function") return window.isNonPersonKpopMember(value);
+      const head = String(value || "").normalize("NFKC").split(/[ (（]/)[0].trim();
+      const compact = head.toLocaleLowerCase().replace(/[\s_\-・･./]/g, "");
+      return !compact
+        || /^ot\d+$/i.test(compact)
+        || compact.startsWith("トレーディング")
+        || compact.startsWith("trading")
+        || ["全員", "グループ", "group", "指定なし", "登録カード", "未分類"].includes(compact);
+    }
 
 const ILLIT_CARD_ALBUMS = [
   { id: "srm", name: "SUPER REAL ME", year: "2024", cards: [] },
@@ -780,16 +1068,19 @@ function __kpSkeletonCardsHTML() {
 }
 
 function postsEmptyHtml(msg, hint, extraClass = "") {
-  if (!window.__kpInitialPostsLoaded) return __kpSkeletonCardsHTML();
+  if (!window.__kpInitialPostsLoaded && !(window.allPosts && window.allPosts.length)) return __kpSkeletonCardsHTML();
       return `<div class="posts-status kp-empty ${extraClass} col-span-full">
         <p class="text-sm font-bold text-gray-700">${msg || "まだ募集がありません"}</p>
         <p class="text-[12px] text-gray-500 mt-1.5 leading-relaxed">${hint || "条件を変えるか、右下の出品から投稿してみましょう"}</p>
       </div>`;
     }
     function homePostsEmptyHtml() {
-  if (!window.__kpInitialPostsLoaded) return __kpSkeletonCardsHTML();
-      return `${postsEmptyHtml("条件に合う募集はありません", "フィルターを外すか、キーワードを変えてみてください", "home-posts-empty")}
-        <button type="button" onclick="window.resetHomeFiltersAndReload && window.resetHomeFiltersAndReload()" class="col-span-full mx-auto mb-4 rounded-full bg-indigo-50 px-4 py-2 text-xs font-bold text-indigo-700">フィルターをリセット</button>`;
+  if (!window.__kpInitialPostsLoaded && !(window.allPosts && window.allPosts.length) && !window.__kpPostsHasLoaded) return __kpSkeletonCardsHTML();
+      return `<div class="posts-status kp-empty home-posts-empty col-span-full">
+        <p class="text-sm font-bold text-gray-700">条件に合う募集はありません。</p>
+        <p class="text-[12px] text-gray-500 mt-1.5 leading-relaxed">フィルターをリセットするか、キーワードを変えてみてください。</p>
+        <button type="button" onclick="window.resetHomeFiltersAndReload && window.resetHomeFiltersAndReload()" class="mt-3 rounded-full bg-indigo-50 px-4 py-2 text-xs font-bold text-indigo-700">フィルターをリセット</button>
+      </div>`;
     }
     window.groupSpecificEmptyHtml = function(groupName) {
       const t = window.t || ((key, vars) => key === "posts.groupEmptyMessage"
@@ -1132,7 +1423,7 @@ function postsEmptyHtml(msg, hint, extraClass = "") {
         if (m && !list.includes(m)) list.push(m);
       });
       if (g === "ILLIT") {
-        ["ウォニ", "ウォンヒ", "ミンジュ", "イロハ", "モカ", "ユナ", "OT5"].forEach((m) => {
+        ["ウォニ", "ウォンヒ", "ミンジュ", "イロハ", "モカ", "ユナ"].forEach((m) => {
           if (!list.includes(m)) list.push(m);
         });
       }
@@ -2093,12 +2384,7 @@ window.triggerHeartPop = function(button) {
     window.openFaq = function() { document.getElementById("faq-modal").classList.remove("hidden"); };
     window.closeFaq = function() { document.getElementById("faq-modal").classList.add("hidden"); };
     window.openPrivacy = function() {
-      const agreed = (function() { try { return localStorage.getItem("illit_terms_version") === "2026-12-07c"; } catch (e) { return false; } })();
-      document.getElementById("terms-agree-area")?.classList.toggle("hidden", agreed);
-      document.getElementById("terms-close-btn")?.classList.toggle("hidden", !agreed);
-      document.getElementById("terms-lead")?.classList.toggle("hidden", agreed);
-      document.getElementById("terms-modal")?.classList.remove("hidden");
-      window.setLegalTab?.("privacy");
+      window.location.href = "/privacy";
     };
     window.closePrivacy = function() { document.getElementById("privacy-modal").classList.add("hidden"); };
 
@@ -2170,9 +2456,11 @@ window.triggerHeartPop = function(button) {
       window.XIntegration?.authStateChanged?.({
         ...(currentUser || {}),
         xVerified: userData.xVerified,
-        xUsername: userData.xUsername,
-        xFollowersCount: userData.xFollowersCount,
-        xBadgeTier: userData.xBadgeTier
+        xId: userData.xId || userData.profile?.xId || "",
+        xUsername: userData.xUsername || userData.profile?.xUsername || userData.profile?.twitter || "",
+        xFollowersCount: userData.xFollowersCount ?? userData.profile?.xFollowersCount,
+        xBadgeTier: userData.xBadgeTier,
+        lineUserId: userData.lineUserId || userData.firestoreDocument?.lineUserId || ""
       });
       const photo = getMyProfilePhoto();
       if (photo && isProfilePhotoSource(photo)) {
@@ -2635,6 +2923,135 @@ window.triggerHeartPop = function(button) {
     window.closeMyPage = function() { switchTab('home'); };
     loadActivePresentCampaigns(true).catch((error) => console.error("Home present campaign load failed:", error));
 
+    const sellerLiveProfiles = new Map();
+    let sellerProfileRefresh = null;
+    let sellerProfileEpoch = 0;
+    function liveSellerProfile(uid) {
+      const id = String(uid || "");
+      if (!id) return null;
+      if (id === currentUser?.uid) {
+        return { name: getMyDisplayName() || "", photo: getMyProfilePhoto?.() || "" };
+      }
+      const cached = sellerLiveProfiles.get(id);
+      if (cached?.name) return cached;
+      const stats = profileStatsByUid.get(id)?.data;
+      if (stats?.displayName) return { name: stats.displayName, photo: stats.avatarUrl || "" };
+      return cached || null;
+    }
+    window.resolvePostSellerName = function(post) {
+      const live = liveSellerProfile(post?.userId);
+      if (live?.name) return live.name;
+      return String(post?.userName || post?.sellerName || "").trim();
+    };
+    window.resolvePostSellerPhoto = function(post) {
+      const live = liveSellerProfile(post?.userId);
+      if (live?.photo) return live.photo;
+      return String(post?.userPhoto || "").trim();
+    };
+    async function refreshSellerLiveProfiles(posts) {
+      const ids = [...new Set((posts || []).map((post) => String(post?.userId || "")).filter(Boolean))];
+      if (!ids.length) return;
+      if (sellerProfileRefresh) return sellerProfileRefresh;
+      sellerProfileRefresh = (async () => {
+        let changed = false;
+        const queue = ids.slice();
+        const worker = async () => {
+          while (queue.length) {
+            const uid = queue.shift();
+            const prev = sellerLiveProfiles.get(uid);
+            if (prev && Date.now() - (prev.at || 0) < 60000 && prev.name) continue;
+            try {
+              const stats = await fetchProfileCompletedCount(uid);
+              const name = String(stats?.displayName || "").trim();
+              const photo = String(stats?.avatarUrl || "").trim();
+              if (name && (!prev || prev.name !== name || prev.photo !== photo)) changed = true;
+              sellerLiveProfiles.set(uid, { name, photo, at: Date.now() });
+            } catch (error) {
+              try {
+                const snap = await getDoc(doc(db, "collectionRankings", uid));
+                const data = snap.exists() ? (snap.data() || {}) : {};
+                const name = String(data.displayName || "").trim();
+                if (name && (!prev || prev.name !== name)) changed = true;
+                sellerLiveProfiles.set(uid, {
+                  name: name || prev?.name || "",
+                  photo: String(data.photoURL || prev?.photo || ""),
+                  at: Date.now()
+                });
+              } catch (fallbackError) {
+                console.warn("Seller profile refresh skipped:", uid, fallbackError?.code || error?.code || fallbackError);
+              }
+            }
+          }
+        };
+        await Promise.all(Array.from({ length: Math.min(4, ids.length) }, () => worker()));
+        if (!changed) return;
+        sellerProfileEpoch += 1;
+        renderActivePostViews(true);
+        const detailId = window._currentDetailPostId || currentDetailId;
+        const detailPost = detailId && Array.isArray(allPosts) ? allPosts.find((post) => post?.id === detailId) : null;
+        const detailUser = document.getElementById("detail-user");
+        if (detailPost && detailUser) {
+          const name = window.resolvePostSellerName(detailPost) || detailPost.userName || "";
+          if (name && detailUser.childNodes[0]?.nodeValue !== name) {
+            detailUser.childNodes[0].nodeValue = name;
+          }
+          const sellerBtn = document.getElementById("detail-seller-btn");
+          if (sellerBtn?.dataset.openProfile === detailPost.userId) {
+            sellerBtn.dataset.profileName = name || sellerBtn.dataset.profileName;
+            const photo = window.resolvePostSellerPhoto(detailPost);
+            if (photo) sellerBtn.dataset.profilePhoto = photo;
+          }
+        }
+      })().finally(() => { sellerProfileRefresh = null; });
+      return sellerProfileRefresh;
+    }
+    async function syncOwnListingProfile() {
+      if (!currentUser?.uid) return;
+      const userName = String(getMyDisplayName() || "").trim().slice(0, 80);
+      const userPhoto = String(getMyProfilePhoto?.() || "").slice(0, 2000);
+      if (!userName) return;
+      sellerLiveProfiles.set(currentUser.uid, { name: userName, photo: userPhoto, at: Date.now() });
+      const cachedStats = profileStatsByUid.get(currentUser.uid);
+      if (cachedStats?.data) {
+        cachedStats.data.displayName = userName;
+        if (userPhoto) cachedStats.data.avatarUrl = userPhoto;
+      }
+      const snap = await getDocs(query(collection(db, "posts"), where("userId", "==", currentUser.uid)));
+      const docs = snap.docs || [];
+      for (let i = 0; i < docs.length; i += 400) {
+        const batch = writeBatch(db);
+        docs.slice(i, i + 400).forEach((postDoc) => {
+          const patch = { userName };
+          if (userPhoto) patch.userPhoto = userPhoto;
+          if (typeof postDoc.data()?.sellerName === "string") patch.sellerName = userName;
+          batch.update(postDoc.ref, patch);
+        });
+        await batch.commit();
+      }
+      (allPosts || []).forEach((post) => {
+        if (!post || post.userId !== currentUser.uid) return;
+        post.userName = userName;
+        if (userPhoto) post.userPhoto = userPhoto;
+        if (typeof post.sellerName === "string") post.sellerName = userName;
+      });
+      writePostsCache(allPosts || []);
+      try {
+        const rankingRef = doc(db, "collectionRankings", currentUser.uid);
+        const rankingSnap = await getDoc(rankingRef);
+        if (rankingSnap.exists()) {
+          await setDoc(rankingRef, {
+            displayName: userName,
+            photoURL: userPhoto || String(rankingSnap.data()?.photoURL || ""),
+            updatedAt: serverTimestamp()
+          }, { merge: true });
+        }
+      } catch (error) {
+        console.warn("Collection ranking name sync skipped:", error?.code || error);
+      }
+      renderActivePostViews(true);
+      renderSellTab?.();
+    }
+
     function renderPostCard(p, index, position, isSearchResult = false) {
       const listSrc = getPostListImageSrc(p);
       const hasPhoto = !!(p.photoCount && listSrc);
@@ -2719,29 +3136,56 @@ window.triggerHeartPop = function(button) {
       _activePostViewsTimer = setTimeout(run, 48);
     }
 
-    window.openProfileSettings = function() {
-      const modal = document.getElementById("profile-settings-modal");
-      const content = document.getElementById("profile-settings-content");
+    function ensureMypageSectionHost() {
       const mypage = document.getElementById("mypage-section");
-      if (!modal || !content || !mypage) return;
-      document.body.appendChild(modal);
-      modal.style.setProperty("z-index", "100072", "important");
-      if (mypage.parentElement !== content) content.appendChild(mypage);
+      const main = document.getElementById("main-content");
+      if (!mypage || !main) return mypage;
       const profileCard = document.getElementById("mypage-profile-card");
-      const profileSlot = document.getElementById("profile-settings-profile-slot");
-      if (profileCard && profileSlot && profileCard.parentElement !== profileSlot) {
-        profileSlot.appendChild(profileCard);
+      const accountArea = document.getElementById("mypage-account-area");
+      if (profileCard && accountArea && profileCard.parentElement !== accountArea) {
+        accountArea.insertBefore(profileCard, accountArea.firstChild);
       }
+      if (mypage.parentElement !== main) {
+        const admin = document.getElementById("admin-section");
+        if (admin && admin.parentElement === main) main.insertBefore(mypage, admin);
+        else main.appendChild(mypage);
+      }
+      return mypage;
+    }
+
+    window.activateMypagePage = function activateMypagePage() {
+      const mypage = ensureMypageSectionHost();
+      if (!mypage) return;
       mypage.classList.remove("hidden");
       mypage.setAttribute("aria-hidden", "false");
-      modal.classList.remove("hidden");
-      modal.setAttribute("aria-hidden", "false");
-      document.getElementById("profile-settings-button")?.setAttribute("aria-expanded", "true");
-      document.body.classList.add("profile-settings-open");
-      window._profileSettingsOpen = true;
       fillMyPageHeader();
+      syncGuestLoginBanner(currentUser);
+      ensureMyPageLoginButton(currentUser);
       window.renderRewards?.();
       window.renderMyPageTrustSummary?.();
+    };
+
+    window.openProfileSettings = function() {
+      // Gear on public profile → main My Page tab (not fullscreen settings modal)
+      window._profileTabMode = false;
+      window._profileViewingOtherFromTab = false;
+      window._profileSettingsOpen = false;
+      document.body.classList.remove("profile-settings-open");
+      document.getElementById("profile-settings-button")?.setAttribute("aria-expanded", "false");
+      const settingsModal = document.getElementById("profile-settings-modal");
+      if (settingsModal) {
+        settingsModal.classList.add("hidden");
+        settingsModal.setAttribute("aria-hidden", "true");
+      }
+      const profileModal = document.getElementById("user-profile-modal");
+      if (profileModal && !profileModal.classList.contains("hidden")) {
+        clearTimeout(window._profileCloseTimer);
+        profileModal.classList.remove("profile-visible");
+        profileModal.classList.add("hidden");
+        window.releaseUserProfileModal?.(profileModal);
+      }
+      if (typeof window.switchTab === "function") window.switchTab("mypage");
+      else activateMypagePage();
     };
 
     window.closeProfileSettings = function() {
@@ -2758,7 +3202,8 @@ window.triggerHeartPop = function(button) {
       if (profileCard && accountArea && profileCard.parentElement !== accountArea) {
         accountArea.insertBefore(profileCard, accountArea.firstChild);
       }
-      if (mypage) {
+      // Keep mypage visible when it is the active main tab
+      if (mypage && currentPageTab !== "mypage") {
         mypage.classList.add("hidden");
         mypage.setAttribute("aria-hidden", "true");
       }
@@ -2860,7 +3305,7 @@ window.triggerHeartPop = function(button) {
     };
 
     window.switchTab = function(tab) {
-      if (!currentUser && ["post", "mycards", "mypage"].includes(tab)) {
+      if (!currentUser && ["post", "mycards"].includes(tab)) {
         window.openAuthChoiceModal?.();
         return;
       }
@@ -2895,18 +3340,23 @@ window.triggerHeartPop = function(button) {
         binderViews.forEach((element) => element?.style.removeProperty("display"));
         binderViews[1]?.setAttribute("aria-hidden", "false");
       }
-      if (tab === "mypage" && currentPageTab !== "mypage") {
-        window._profileReturnTab = currentPageTab || "home";
-      }
       if (tab !== "mypage") {
         window.closeProfileSettings?.();
-        if (window._profileTabMode) {
+        // Leaving mypage: dismiss public-profile overlay opened from this tab
+        if (window._profileTabMode || currentPageTab === "mypage") {
           window._profileTabMode = false;
           window._profileViewingOtherFromTab = false;
-          window.closeUserProfileModal?.();
+          const profileModal = document.getElementById("user-profile-modal");
+          if (profileModal && !profileModal.classList.contains("hidden")) {
+            clearTimeout(window._profileCloseTimer);
+            profileModal.classList.remove("profile-visible");
+            profileModal.classList.add("hidden");
+            window.releaseUserProfileModal?.(profileModal);
+          }
         }
       } else {
-        window._profileTabMode = true;
+        window._profileTabMode = false;
+        window._profileViewingOtherFromTab = false;
       }
       const returningHome = tab === "home" && currentPageTab !== "home";
       currentPageTab = tab;
@@ -2935,11 +3385,14 @@ window.triggerHeartPop = function(button) {
       document.getElementById("intro-section").classList.toggle("hidden", tab !== 'home');
       const hub = document.getElementById("gllit-hub");
       if (hub) hub.classList.toggle("hidden", tab !== "home");
-      const mypageSec = document.getElementById("mypage-section");
+      const mypageSec = ensureMypageSectionHost();
       const adminSec = document.getElementById("admin-section");
       const autoGoPage = document.getElementById("autogo-modal");
       const binderHub = document.getElementById("binder-hub-section");
-      if (mypageSec) mypageSec.classList.add("hidden");
+      if (mypageSec) {
+        mypageSec.classList.toggle("hidden", tab !== "mypage");
+        mypageSec.setAttribute("aria-hidden", tab === "mypage" ? "false" : "true");
+      }
       if (adminSec) adminSec.classList.toggle("hidden", tab !== 'admin');
       if (autoGoPage) autoGoPage.classList.toggle("hidden", tab !== 'autogo');
       if (binderHub) binderHub.classList.toggle("hidden", tab !== "binder");
@@ -2948,9 +3401,7 @@ window.triggerHeartPop = function(button) {
       fab.classList.toggle("flex", tab === 'home');
       if (tab === 'post') scheduleTabWork(() => renderSellTab());
       if (tab === 'mypage') {
-        scheduleTabWork(() => {
-          window.openMyCollectorProfile();
-        });
+        scheduleTabWork(() => activateMypagePage());
       }
       if (tab === "home") {
         window.resetFilters();
@@ -6657,6 +7108,11 @@ window.triggerHeartPop = function(button) {
         console.error("Profile bonus claim failed:", e);
         showToast("ポイント特典を反映できませんでした。時間をおいて再度お試しください。", "error");
       }
+      try {
+        await syncOwnListingProfile();
+      } catch (syncError) {
+        console.warn("Listing profile sync failed:", syncError?.code || syncError);
+      }
       showToast("設定を保存しました！", "success");
       closeProfileModal();
       if (!document.getElementById("mypage-section").classList.contains("hidden")) window.renderRewards();
@@ -6719,21 +7175,15 @@ window.triggerHeartPop = function(button) {
       const sameUserData = profileDataUid === currentUser.uid;
       const data = sameUserData ? (userData.firestoreDocument || { profile: userData.profile }) : {};
       const storedPhoto = getFirestoreProfilePhoto(data);
-      if (storedPhoto !== null) return storedPhoto;
-      return profileDataServerConfirmedUid === currentUser.uid ? authProfilePhoto() : "";
+      if (storedPhoto) return storedPhoto;
+      return authProfilePhoto();
     }
     function authProfilePhoto() {
       const providers = Array.isArray(currentUser?.providerData) ? currentUser.providerData : [];
       return [currentUser?.photoURL, ...providers.map((provider) => provider?.photoURL)].find(isProfilePhotoSource) || "";
     }
     window.getAppProfilePhoto = function() {
-      if (!currentUser) return "";
-      if (profileDataUid !== currentUser.uid) return authProfilePhoto();
-      const data = userData.firestoreDocument || { profile: userData.profile };
-      const photo = getFirestoreProfilePhoto(data);
-      if (typeof photo === "string" && isProfilePhotoSource(photo)) return photo;
-      if (photo === "") return "";
-      return authProfilePhoto();
+      return getMyProfilePhoto();
     };
     window.refreshOpenProfileIdentity = function() {
       const state = window._publicProfileState;
@@ -7093,6 +7543,11 @@ window.triggerHeartPop = function(button) {
           console.warn("Auth updateProfile skipped:", authErr?.code || authErr);
         }
 
+        try {
+          await syncOwnListingProfile();
+        } catch (syncError) {
+          console.warn("Listing profile sync failed:", syncError?.code || syncError);
+        }
         document.getElementById("user-name") && (document.getElementById("user-name").innerText = getMyDisplayName());
         updateUserAvatar();
         fillMyPageHeader();
@@ -7910,14 +8365,6 @@ window.triggerHeartPop = function(button) {
     };
     window.__loginWithGoogleDirect = function() {
       // iPhoneのホーム画面アプリでもSafariでも、小窓（ポップアップ）方式に統一
-      // Auto-GO 参加途中なら、今開いているプールを復帰先に覚えておく
-      try {
-        const poolId = window.__agActivePoolId || window.__pendingAutoGoPoolId ||
-          (new URLSearchParams(location.search).get("pool") || "");
-        if (poolId && typeof window.__agRememberPoolForLogin === "function") {
-          window.__agRememberPoolForLogin(poolId);
-        }
-      } catch (_) {}
       if (isInAppBrowser()) {
         window.openGoogleLoginHelp(null);
         return;
@@ -7942,13 +8389,6 @@ window.triggerHeartPop = function(button) {
       });
     };
     window.__loginWithTwitterDirect = async function() {
-      try {
-        const poolId = window.__agActivePoolId || window.__pendingAutoGoPoolId ||
-          (new URLSearchParams(location.search).get("pool") || "");
-        if (poolId && typeof window.__agRememberPoolForLogin === "function") {
-          window.__agRememberPoolForLogin(poolId);
-        }
-      } catch (_) {}
       if (isInAppBrowser()) {
         window.openGoogleLoginHelp(null);
         return;
@@ -7957,39 +8397,19 @@ window.triggerHeartPop = function(button) {
           !window.requireTermsAgreement({ resume: function() { window.__loginWithTwitterDirect(); } })) {
         return;
       }
-      const useRedirect = isPwaOrMobile() && /iPhone|iPad|iPod/i.test(String(navigator.userAgent || ""));
       try {
-        let result;
-        if (useRedirect) {
-          // iOS PWA / Safari はリダイレクトにフォールバック（Google と同様の環境差吸収）
-          sessionStorage.setItem("mybias_pending_auth_provider", "twitter");
-          await signInWithRedirect(auth, twitterProvider);
-          return;
-        }
-        result = await signInWithPopup(auth, twitterProvider);
-        rememberAuthProvider("twitter");
-        await persistTwitterProfileFromAuthResult(result);
-        if (typeof window.refreshTwitterLinkStatus === "function") window.refreshTwitterLinkStatus();
-        if (typeof showToast === "function") showToast("Xでログインしました", "success");
+        await beginXOauth("login");
       } catch (error) {
         const msg = twitterAuthErrorMessage(error, "login");
-        if (!msg) return;
-        if (String(error?.code || "") === "auth/popup-blocked" && typeof signInWithRedirect === "function") {
-          try {
-            sessionStorage.setItem("mybias_pending_auth_provider", "twitter");
-            await signInWithRedirect(auth, twitterProvider);
-            return;
-          } catch (redirectError) {
-            const redirectMsg = twitterAuthErrorMessage(redirectError, "login");
-            if (redirectMsg && typeof showToast === "function") showToast(redirectMsg, "error");
-            return;
-          }
-        }
-        if (typeof showToast === "function") showToast(msg, "error");
+        if (msg && typeof showToast === "function") showToast(msg, "error");
         else window.openGoogleLoginHelp?.(error);
       }
     };
-    window.startTwitterAccountLink = async function() {
+    window.startTwitterAccountLink = async function(e) {
+      if (e && typeof e.preventDefault === "function") {
+        e.preventDefault();
+        e.stopPropagation();
+      }
       if (!auth.currentUser) {
         showToast("X連携にはログインが必要です", "info");
         return window.openAuthChoiceModal?.();
@@ -7998,40 +8418,25 @@ window.triggerHeartPop = function(button) {
         window.openGoogleLoginHelp(null);
         return;
       }
-      const alreadyLinked = (auth.currentUser.providerData || [])
-        .some((item) => String(item?.providerId || "") === "twitter.com");
+      const profile = userData?.profile && typeof userData.profile === "object" ? userData.profile : {};
+      const alreadyLinked = Boolean(
+        userData?.xId || userData?.xUsername || profile.xId || profile.xUsername || profile.twitter
+      );
       if (alreadyLinked) {
         showToast("このアカウントには既にXが連携されています", "info");
-        if (typeof window.refreshTwitterLinkStatus === "function") window.refreshTwitterLinkStatus();
+        paintXLinkStatusImmediate({
+          id: userData?.xId || profile.xId || "",
+          username: userData?.xUsername || profile.xUsername || profile.twitter || "",
+          name: userData?.xName || profile.xName || "",
+          profile_image_url: userData?.xAvatar || profile.xAvatar || ""
+        });
         return;
       }
-      const useRedirect = isPwaOrMobile() && /iPhone|iPad|iPod/i.test(String(navigator.userAgent || ""));
       try {
-        let result;
-        if (useRedirect) {
-          sessionStorage.setItem("mybias_pending_auth_provider", "twitter-link");
-          await linkWithRedirect(auth.currentUser, twitterProvider);
-          return;
-        }
-        result = await linkWithPopup(auth.currentUser, twitterProvider);
-        await persistTwitterProfileFromAuthResult(result);
-        if (typeof window.refreshTwitterLinkStatus === "function") window.refreshTwitterLinkStatus();
-        showToast("Xアカウントを連携しました", "success");
+        await beginXOauth("link");
       } catch (error) {
         const msg = twitterAuthErrorMessage(error, "link");
-        if (!msg) return;
-        if (String(error?.code || "") === "auth/popup-blocked") {
-          try {
-            sessionStorage.setItem("mybias_pending_auth_provider", "twitter-link");
-            await linkWithRedirect(auth.currentUser, twitterProvider);
-            return;
-          } catch (redirectError) {
-            const redirectMsg = twitterAuthErrorMessage(redirectError, "link");
-            if (redirectMsg) showToast(redirectMsg, "error");
-            return;
-          }
-        }
-        showToast(msg, "error");
+        if (msg) showToast(msg, "error");
       }
     };
     window.loginWithTwitter = function() {
@@ -8219,8 +8624,11 @@ window.login = function() { if (typeof window.loginWithGoogle === "function") re
           const { data } = await rewardCalls.prepareDailyGacha();
           return data;
         },
-        claim: async (cards) => {
-          const { data } = await rewardCalls.claimDailyGacha({ cards });
+        claim: async (cards, selectedCardId = "") => {
+          const { data } = await rewardCalls.claimDailyGacha({
+            cards,
+            selectedCardId: String(selectedCardId || "").trim()
+          });
           syncDailyGachaUserData(data);
           return {
             ...data,
@@ -8236,16 +8644,38 @@ window.login = function() { if (typeof window.loginWithGoogle === "function") re
       } : null);
     }
 
+    window.syncSignedInUi = function(user) {
+      const live = user || auth.currentUser || null;
+      if (live) window.currentUser = live;
+      ensureMyPageLoginButton(live);
+      syncGuestLoginBanner(live);
+      const nameEl = document.getElementById("mypage-name");
+      if (live && nameEl && /^(ゲスト|Guest)/.test((nameEl.textContent || "").trim())) {
+        const label = String(live.displayName || "").trim() || "ログイン済み";
+        const nameText = Array.from(nameEl.childNodes).find((node) => node.nodeType === Node.TEXT_NODE);
+        if (nameText) nameText.nodeValue = label;
+        else nameEl.insertBefore(document.createTextNode(label), nameEl.firstChild);
+      }
+      const loginBtn = document.getElementById("login-btn");
+      const mypageLogin = document.getElementById("mypage-login-btn");
+      if (live) {
+        loginBtn?.classList.add("hidden");
+        mypageLogin?.classList.add("hidden");
+      }
+    };
     onAuthStateChanged(auth, async (user) => {
       if (user && !(await window.__ensureDeviceAccountAllowed(user))) return;
-      if (user && auth.currentUser?.uid !== user.uid) return;
-  ensureMyPageLoginButton(user);
+      if (user && auth.currentUser && auth.currentUser.uid !== user.uid) return;
+      window.syncSignedInUi(user || auth.currentUser);
+  ensureMyPageLoginButton(user || auth.currentUser);
       if (currentUser?.uid !== user?.uid) {
         profileDataUid = null;
         profileDataServerConfirmedUid = null;
       }
       currentUser = user; window.currentUser = currentUser; window.currentUser = currentUser; window.currentUser = currentUser;
-      if (user && window._profileTabMode && !window._profileTarget?.id) window.openMyCollectorProfile?.();
+      if (currentPageTab === "mypage") {
+        activateMypagePage();
+      }
       window.XIntegration?.authStateChanged?.(user);
       connectDailyGacha(user);
       window.openProfileFromDeepLink?.(user);
@@ -8315,6 +8745,7 @@ window.login = function() { if (typeof window.loginWithGoogle === "function") re
         }, 500);
         if (typeof window.closeGoogleLoginHelp === "function") window.closeGoogleLoginHelp();
         syncFirstVisitWelcome();
+        try { window.syncMyCardsGuestLoginGate?.(false); } catch (_) {}
       } else {
         dailyBonusRequestUid = null;
         loginCalendarData = null;
@@ -8343,6 +8774,7 @@ window.login = function() { if (typeof window.loginWithGoogle === "function") re
           if (typeof window.maybeGateTermsOnBoot === "function") window.maybeGateTermsOnBoot();
         }, 200);
         syncFirstVisitWelcome();
+        try { window.syncMyCardsGuestLoginGate?.(); } catch (_) {}
       }
     });
 
@@ -9414,6 +9846,7 @@ window.login = function() { if (typeof window.loginWithGoogle === "function") re
     };
     window.searchPostCardWithAI = async function() {
       if (processingPhotos) return;
+      window.__guideCamSearch = false;
       if (Array.isArray(window.__listingPostPhotos)) postPhotos = window.__listingPostPhotos;
       const image = window._pendingRecogImage || (postPhotos[0] && postPhotos[0].full);
       if (!image) {
@@ -11273,8 +11706,15 @@ window.renderHomeThemeSections = function(entries, cardHtmlById) {
         container.id,
         kindFilter,
         selectedMember,
-        isHomeFeed ? (window.__marketUiFilters?.group || "すべて") : selectedKpopGroup,
+        isHomeFeed ? [
+          window.__marketUiFilters?.category || "",
+          window.__marketUiFilters?.trade || "",
+          window.__marketUiFilters?.status || "",
+          window.__marketUiFilters?.group || "すべて",
+          window.__marketUiFilters?.query || ""
+        ].join("/") : selectedKpopGroup,
         sortFilter,
+        sellerProfileEpoch,
         searchText,
         bundleFilter,
         activeOnly ? 1 : 0,
@@ -11328,6 +11768,7 @@ window.renderHomeThemeSections = function(entries, cardHtmlById) {
       }
       }
       scheduleFeedThumbUpgrades(container);
+      refreshSellerLiveProfiles(filtered.map((entry) => entry.p)).catch(() => {});
       if (!isSearchResults) {
         // 出品タブ表示中だけ再描画（ホーム再計算のたびに出品DOMを触らない）
         if (currentPageTab === "post") renderSellTab();
@@ -11522,6 +11963,8 @@ window.renderHomeThemeSections = function(entries, cardHtmlById) {
           if (snap.docs.length) postsCursor = snap.docs[snap.docs.length - 1];
         }
         postsHasLoaded = true;
+        window.__kpPostsHasLoaded = true;
+        window.__kpInitialPostsLoaded = true;
         postsLoadError = null;
         writePostsCache(allPosts);
         postsHasMore = snap.docs.length === POSTS_PAGE;
@@ -11530,6 +11973,8 @@ window.renderHomeThemeSections = function(entries, cardHtmlById) {
         if (gen === loadPostsGen) {
           loadingPosts = false;
           homeFeedSkeletonVisible = false;
+          window.__kpPostsHasLoaded = true;
+          window.__kpInitialPostsLoaded = true;
           if (window.SWR) window.SWR.setSyncing(false, "posts");
         }
         renderActivePostViews();
@@ -12065,15 +12510,16 @@ window.renderHomeThemeSections = function(entries, cardHtmlById) {
       const timeEl = document.getElementById("detail-time");
       if (timeEl) timeEl.textContent = _relTime || "";
       const detailUserEl = document.getElementById("detail-user");
-      detailUserEl.innerText = p.userId === currentUser?.uid
-        ? getMyDisplayName()
-        : (p.userName || "");
+      detailUserEl.innerText = window.resolvePostSellerName?.(p)
+        || (p.userId === currentUser?.uid ? getMyDisplayName() : (p.userName || ""));
       const detailBadge = window.XIntegration?.renderBadge?.({ uid: p.userId, userId: p.userId }) || "";
       if (detailBadge) detailUserEl.insertAdjacentHTML("beforeend", detailBadge);
       const sellerBtn = document.getElementById("detail-seller-btn");
       if (sellerBtn) {
-        const sellerName = p.userId === currentUser?.uid ? getMyDisplayName() : (p.userName || "出品者");
-        const sellerPhotoValue = p.userId === currentUser?.uid ? (getMyProfilePhoto?.() || "") : (p.userPhoto || "");
+        const sellerName = window.resolvePostSellerName?.(p)
+          || (p.userId === currentUser?.uid ? getMyDisplayName() : (p.userName || "出品者"));
+        const sellerPhotoValue = window.resolvePostSellerPhoto?.(p)
+          || (p.userId === currentUser?.uid ? (getMyProfilePhoto?.() || "") : (p.userPhoto || ""));
         if (p.userId) {
           sellerBtn.dataset.openProfile = p.userId;
           sellerBtn.dataset.profileName = sellerName;
@@ -12720,8 +13166,8 @@ window.renderHomeThemeSections = function(entries, cardHtmlById) {
         if (!p || !p.userId) return;
         const isSelf = p.userId === currentUser?.uid;
         userId = p.userId;
-        name = isSelf ? getMyDisplayName() : (p.userName || "出品者");
-        photo = isSelf ? (getMyProfilePhoto?.() || "") : (p.userPhoto || "");
+        name = isSelf ? getMyDisplayName() : (window.resolvePostSellerName?.(p) || p.userName || "出品者");
+        photo = isSelf ? (getMyProfilePhoto?.() || "") : (window.resolvePostSellerPhoto?.(p) || p.userPhoto || "");
       }
       window.openUserProfile(userId, name || "出品者", photo || "");
     };
@@ -14743,10 +15189,11 @@ window.renderHomeThemeSections = function(entries, cardHtmlById) {
       }
       if (returnFromProfileTab) {
         window._profileViewingOtherFromTab = false;
+        window._profileTabMode = false;
         if (returnToSelfProfile) {
           setTimeout(() => window.openUserProfile(currentUser.uid, getMyDisplayName(), window.getAppProfilePhoto?.() || ""), 0);
-        } else {
-          window._profileTabMode = false;
+        } else if (currentPageTab !== "mypage") {
+          // Legacy modal-as-tab return; main mypage tab stays put when already active
           window.switchTab?.(window._profileReturnTab || "home");
         }
       }
@@ -14924,7 +15371,7 @@ window.renderHomeThemeSections = function(entries, cardHtmlById) {
 
       const profileName = isSelf
         ? getMyDisplayName()
-        : (displayName && displayName !== "ユーザー" ? displayName : profileStats.displayName || "ユーザー");
+        : (profileStats.displayName || displayName || "ユーザー");
       let photo = isSelf ? (window.getAppProfilePhoto?.() || profileStats.avatarUrl || "") : (profileStats.avatarUrl || photoUrl || "");
       if (!isSelf && (!photo || !isProfilePhotoSource(photo)) && listings.length) {
         const hit = listings.find(p => p.userPhoto && isProfilePhotoSource(p.userPhoto));
@@ -18992,7 +19439,11 @@ window.openAzukariApp = function() {
     };
 
     window.openTerms = function(readOnly) {
-      const view = !!readOnly && hasAgreedLocally();
+      if (readOnly) {
+        window.location.href = "/terms";
+        return;
+      }
+      const view = false;
       document.getElementById("terms-agree-area").classList.toggle("hidden", view);
       document.getElementById("terms-close-btn").classList.toggle("hidden", !view);
       document.getElementById("terms-lead").classList.toggle("hidden", view);
@@ -19231,7 +19682,7 @@ window.openAzukariApp = function() {
     // ==========================================
     const _cardFeatureCache = {};
     const CARD_FEAT_VERSION = 4;
-    const CARD_CANDIDATE_TOP_K = 8;
+    const CARD_CANDIDATE_TOP_K = 3;
 
     function setAiSearchStatus(message, loading = true) {
       ["similar-cards-suggest", "mycards-image-search-result"].forEach((id) => {
@@ -19590,49 +20041,66 @@ window.openAzukariApp = function() {
 
     async function extractImageFeatures(imgSrc) {
       if (!imgSrc || typeof imgSrc !== "string") return null;
-      let resolvedSrc = imgSrc;
-      if (!imgSrc.startsWith("data:") && !imgSrc.startsWith("blob:")) {
+      const isRemote = !imgSrc.startsWith("data:") && !imgSrc.startsWith("blob:");
+      const sources = [];
+      if (isRemote) {
         try {
-          const res = await fetch(imgSrc, { mode: "cors" });
+          const res = await fetch(imgSrc, { mode: "cors", cache: "no-store" });
           if (res.ok) {
             const blob = await res.blob();
-            resolvedSrc = URL.createObjectURL(blob);
+            sources.push(URL.createObjectURL(blob));
           }
         } catch (_) {}
       }
-      return new Promise((resolve) => {
-        const img = new Image();
-        if (!resolvedSrc.startsWith("data:") && !resolvedSrc.startsWith("blob:")) {
-          try { img.crossOrigin = "anonymous"; } catch (_) {}
-        }
-        const cleanup = () => { if (resolvedSrc.startsWith("blob:")) try { URL.revokeObjectURL(resolvedSrc); } catch (_) {} };
-        const timer = setTimeout(() => { cleanup(); resolve(null); }, 15000);
-        img.onload = () => {
-          clearTimeout(timer);
-          try {
-            const maxSide = 280;
-            const scale = Math.min(1, maxSide / Math.max(img.width, img.height));
-            const tw = Math.max(48, Math.round(img.width * scale));
-            const th = Math.max(48, Math.round(img.height * scale));
-            const canvas = document.createElement("canvas");
-            canvas.width = tw;
-            canvas.height = th;
-            const ctx = canvas.getContext("2d", { willReadFrequently: true });
-            ctx.drawImage(img, 0, 0, tw, th);
-            const imageData = ctx.getImageData(0, 0, tw, th);
-            const feat = _featuresFromCanvasData(imageData.data, tw, th);
-            canvas.width = 0; canvas.height = 0;
-            cleanup();
-            resolve(feat);
-          } catch (e) {
-            console.warn("extractImageFeatures", e);
-            cleanup();
-            resolve(null);
-          }
-        };
-        img.onerror = () => { clearTimeout(timer); cleanup(); resolve(null); };
-        img.src = resolvedSrc;
-      });
+      sources.push(imgSrc);
+      if (isRemote) {
+        try {
+          const retryUrl = new URL(imgSrc, window.location.href);
+          retryUrl.searchParams.set("_feature_retry", `${Date.now()}-${Math.random().toString(36).slice(2)}`);
+          sources.push(retryUrl.href);
+        } catch (_) {}
+      }
+
+      for (const src of sources) {
+        const feat = await new Promise((resolve) => {
+          const img = new Image();
+          if (!src.startsWith("data:") && !src.startsWith("blob:")) img.crossOrigin = "anonymous";
+          const cleanup = () => {
+            if (src.startsWith("blob:")) {
+              try { URL.revokeObjectURL(src); } catch (_) {}
+            }
+          };
+          const timer = setTimeout(() => { cleanup(); resolve(null); }, 10000);
+          img.onload = () => {
+            clearTimeout(timer);
+            try {
+              const maxSide = 280;
+              const scale = Math.min(1, maxSide / Math.max(img.width, img.height));
+              const tw = Math.max(48, Math.round(img.width * scale));
+              const th = Math.max(48, Math.round(img.height * scale));
+              const canvas = document.createElement("canvas");
+              canvas.width = tw;
+              canvas.height = th;
+              const ctx = canvas.getContext("2d", { willReadFrequently: true });
+              ctx.drawImage(img, 0, 0, tw, th);
+              const imageData = ctx.getImageData(0, 0, tw, th);
+              const feat = _featuresFromCanvasData(imageData.data, tw, th);
+              canvas.width = 0;
+              canvas.height = 0;
+              cleanup();
+              resolve(feat);
+            } catch (error) {
+              console.warn("extractImageFeatures", error);
+              cleanup();
+              resolve(null);
+            }
+          };
+          img.onerror = () => { clearTimeout(timer); cleanup(); resolve(null); };
+          img.src = src;
+        });
+        if (feat) return feat;
+      }
+      return null;
     }
 
     /**
@@ -19665,16 +20133,17 @@ window.openAzukariApp = function() {
       const localCol = _cosineVec(fa.localColor, fb.localColor);
 
       const structure = hashScore * 0.42 + patch * 0.22 + face * 0.18 + edge * 0.18;
-      const colorScore = localCol * 0.40 + color * 0.30 + faceCol * 0.20 + lower * 0.10;
-      let score = structure * 0.70 + colorScore * 0.30;
+      const colorScore = localCol * 0.45 + color * 0.35 + faceCol * 0.20;
+      let score = structure * 0.40 + colorScore * 0.60;
 
       // 厳格ゲート: 構図だけ似て別メンバーになる誤爆を落とす
       if (hashScore < 0.68) score *= 0.55;
       if (pHash < 0.62) score *= 0.50;
       if (edge < 0.45) score *= 0.70;
       if (face < 0.48) score *= 0.72;
-      if (localCol < 0.55 && face >= 0.55) score *= 0.85;
-      if (hashScore >= 0.88 && edge >= 0.72 && face >= 0.70 && localCol >= 0.70) {
+      if (colorScore < 0.45) score *= 0.55;
+      if (localCol < 0.55 && face >= 0.55) score *= 0.75;
+      if (hashScore >= 0.88 && edge >= 0.72 && face >= 0.70 && localCol >= 0.70 && color >= 0.70) {
         score = Math.min(1, score * 1.10);
       }
 
@@ -19686,7 +20155,7 @@ window.openAzukariApp = function() {
     }
 
     
-    // AI画像検索 (Transformers.js DINOv2 + card_vectors.json)
+    // AI画像検索 (Transformers.js DINOv2 + card_vectors.json 全体カタログ + binder/public マージ)
     let _aiCardVectorsPromise = null;
     let _aiClipExtractorPromise = null;
     const AI_VECTOR_INDEX_SYNC_INTERVAL = 30 * 60 * 1000;
@@ -19723,21 +20192,24 @@ window.openAzukariApp = function() {
 
     function getAiCardVectors() {
       if (!_aiCardVectorsPromise) {
-        _aiCardVectorsPromise = (async () => {
-          const base = await fetch("./card_vectors.json?v=20261207-all-groups-ai-search", { cache: "force-cache" })
+        const pending = (async () => {
+          // 共通マスター DINOv2 インデックス（全ユーザーが参照する全体カタログ）
+          const base = await fetch("./card_vectors.json?v=20261117b", { cache: "no-store" })
             .then(r => r.ok ? r.json() : null)
             .then(d => (d && d.vectors) ? { ...d.vectors } : {})
             .catch(() => ({}));
           try {
+            // IndexedDB には binder-export / public-mycards 等が混在。全ソースをマージ（カタログJSONを上書き可）
             const cachedEntries = await loadDinoVectorEntries();
-            cachedEntries.filter((entry) => entry.source === "binder-export").forEach((entry) => {
-              const vector = decodeDinoVector(entry.vectorQ);
-              if (!isValidDinoVector(vector)) return;
-              base[entry.cardId] = vector;
-              _aiRuntimeVectors[entry.cardId] = vector;
+            cachedEntries.forEach((entry) => {
+              const cardId = String(entry?.cardId || "");
+              const vector = decodeDinoVector(entry?.vectorQ);
+              if (!cardId || !isValidDinoVector(vector)) return;
+              base[cardId] = vector;
+              _aiRuntimeVectors[cardId] = vector;
             });
           } catch (error) {
-            console.warn("binder vector IndexedDB load skipped:", error?.message || error);
+            console.warn("dino vector IndexedDB load skipped:", error?.message || error);
           }
           const now = Date.now();
           const checkedAt = Number(await getDinoVectorMeta("binderVectorCheckedAt")) || 0;
@@ -19783,6 +20255,17 @@ window.openAzukariApp = function() {
           );
           return Object.keys(valid).length > 0 ? valid : null;
         })();
+        _aiCardVectorsPromise = pending.then((result) => {
+          // 空結果はキャッシュしない（次回検索で再取得）。成功時のみ Promise を再利用。
+          if (!result || !Object.keys(result).length) {
+            _aiCardVectorsPromise = null;
+            return null;
+          }
+          return result;
+        }, (error) => {
+          _aiCardVectorsPromise = null;
+          throw error;
+        });
       }
       return _aiCardVectorsPromise;
     }
@@ -20596,34 +21079,67 @@ window.openAzukariApp = function() {
       return _aiClipExtractorPromise;
     }
         window.ensureCatalogCardsLoaded = async function() {
-    // 初回マウント時のみ取得。完了済み Promise を再利用して Firestore / catalog.json の重複クエリを防ぐ
-    if (window._catalogJsonLoadingPromise) {
+    // 初回完了後は Promise を再利用し、Firestore / catalog.json の重複フル取得を防ぐ
+    // index.html 旧実装の Promise が残っていても、バージョン不一致なら再実行する
+    const CATALOG_LOAD_VERSION = 2;
+    if (window._catalogJsonLoadingPromise && window._catalogJsonLoadedVersion === CATALOG_LOAD_VERSION) {
       return await window._catalogJsonLoadingPromise;
     }
+    window._catalogJsonLoadedVersion = CATALOG_LOAD_VERSION;
     window._catalogJsonLoadingPromise = (async () => {
+        // 全体カタログ（静的パック / catalog.json）を必ずマージする。
+        // binder-export が先に catalogCardsCache を埋めてもスキップしない。
         try {
-            if (typeof loadCatalogCards === "function") await loadCatalogCards();
+            if (typeof loadStaticCardPack === "function") await loadStaticCardPack();
         } catch (_) {}
-        if (!Array.isArray(catalogCardsCache) || catalogCardsCache.length === 0) {
-            try {
-                if (typeof loadStaticCardPack === "function") await loadStaticCardPack();
-                if (Array.isArray(staticPackCards) && staticPackCards.length) {
-                    catalogCardsCache = staticPackCards.map(card => ({ ...card, photoUrl: card.photoUrl || "" }));
-                }
-            } catch (_) {}
-        }
-        if (!Array.isArray(catalogCardsCache) || catalogCardsCache.length === 0) {
+        const mergeCatalogCards = (cards, opts = {}) => {
+            const list = Array.isArray(cards) ? cards : [];
+            if (!list.length) return;
+            if (!Array.isArray(catalogCardsCache)) catalogCardsCache = [];
+            const byId = new Map(catalogCardsCache.map((card) => [String(card.id), card]));
+            list.forEach((card) => {
+                if (!card || card.id == null) return;
+                const id = String(card.id);
+                const prev = byId.get(id);
+                const photoUrl = toClearCardPhotoUrl(
+                    card.photoUrl || card.cleanPhoto || card.clean || card.image || card.photo || card.img
+                    || prev?.photoUrl || ""
+                );
+                const merged = {
+                    ...(opts.preferIncoming ? (prev || {}) : card),
+                    ...(opts.preferIncoming ? card : (prev || {})),
+                    id,
+                    albumId: String(card.albumId || card.album || prev?.albumId || "other"),
+                    albumName: card.albumName || card.album || prev?.albumName || "",
+                    kpopGroup: card.kpopGroup || card.group || prev?.kpopGroup || "",
+                    name: card.name || prev?.name || "",
+                    member: card.member || prev?.member || "",
+                    photoUrl: photoUrl || coercePhotocardUrl(prev?.photoUrl) || "",
+                    staticPack: !!(card.staticPack || prev?.staticPack || opts.staticPack)
+                };
+                // binder-export / user メタは既存を優先して残す
+                if (prev?.source) merged.source = prev.source;
+                if (prev?.imageSource) merged.imageSource = prev.imageSource;
+                if (prev?.ownerUid) merged.ownerUid = prev.ownerUid;
+                if (prev?.binderId) merged.binderId = prev.binderId;
+                if (opts.staticPack && !merged.imageSource) merged.imageSource = "template";
+                byId.set(id, merged);
+                if (merged.photoUrl && !cardPhotoCache[id]) cardPhotoCache[id] = merged.photoUrl;
+            });
+            catalogCardsCache = [...byId.values()];
+        };
+        if (Array.isArray(staticPackCards) && staticPackCards.length) {
+            mergeCatalogCards(staticPackCards, { staticPack: true });
+        } else {
             try {
                 const res = await fetch("./catalog.json?v=cards-clean-manifest-1", { cache: "force-cache" });
                 if (res.ok) {
                     const data = await res.json();
                     const raw = data && data.cards ? data.cards : data;
                     const arr = Array.isArray(raw) ? raw : Object.values(raw || {});
-                    const valid = arr.filter(c => c && c.id);
-                    if (valid.length > 0) {
-                        catalogCardsCache = valid.map(c => {
-                          const photoUrl = toClearCardPhotoUrl(c.cleanPhoto || c.clean || c.photoUrl || c.image || c.photo || c.img || "");
-                          return {
+                    const valid = arr.filter(c => c && c.id).map(c => {
+                        const photoUrl = toClearCardPhotoUrl(c.cleanPhoto || c.clean || c.photoUrl || c.image || c.photo || c.img || "");
+                        return {
                             ...c,
                             id: String(c.id),
                             albumId: String(c.albumId || c.album || "other"),
@@ -20631,14 +21147,12 @@ window.openAzukariApp = function() {
                             kpopGroup: c.kpopGroup || c.group || "",
                             name: c.name || "",
                             member: c.member || "",
-                            photoUrl
-                          };
-                        });
-                        catalogCardsCache.forEach(c => {
-                            const img = c.photoUrl || c.cleanPhoto || c.clean || c.image || c.photo || c.img;
-                            if (img && !cardPhotoCache[c.id]) cardPhotoCache[c.id] = img;
-                        });
-                    }
+                            photoUrl,
+                            staticPack: true,
+                            imageSource: "template"
+                        };
+                    });
+                    mergeCatalogCards(valid, { staticPack: true });
                 }
             } catch (e) {
                 console.warn("catalog.json load error:", e);
@@ -20846,12 +21360,7 @@ window.openAzukariApp = function() {
       const best = scored.reduce((maximum, item) => Math.max(maximum, item.raw), -Infinity);
       if (best < 0.5) return [];
       const span = best >= 0.93 ? 0.018 : best >= 0.86 ? 0.032 : 0.050;
-      const hasFrameVotes = scored.some(item => item.frameCount > 1);
-      const topVotes = hasFrameVotes
-        ? scored.reduce((maximum, item) => Math.max(maximum, item.frameVotes || 0), 0)
-        : 0;
-      const near = scored.filter(s => best - s.raw <= span
-        || (hasFrameVotes && s.frameVotes === topVotes && topVotes > 0));
+      const near = scored.filter(s => best - s.raw <= span);
       return (near.length ? near : scored).slice(0, candidateLimit);
     }
     function dinov2MatchScore(dot) {
@@ -20872,16 +21381,44 @@ window.openAzukariApp = function() {
       return vectors.find(isValidDinoVector) || null;
     }
 
-    async function _findSimilarCardsWithAIRaw(dataUrl, precomputedVectors = null, candidateLimit = CARD_CANDIDATE_TOP_K, recognitionFrameDataUrls = []) {
+    function imageSearchCanonicalId(card) {
+      if (!card) return "";
+      const sourceCardId = String(card.sourceCardId || "").trim();
+      if (sourceCardId) return sourceCardId;
+      const id = String(card.id || "").trim();
+      if (!id) return "";
+      if (id.startsWith("public_mycards_")) {
+        const rest = id.slice("public_mycards_".length);
+        const slash = rest.indexOf("_");
+        if (slash >= 0 && slash < rest.length - 1) return rest.slice(slash + 1);
+      }
+      return id;
+    }
+    function imageSearchCardPriority(card) {
+      if (!card) return 0;
+      if (card.staticPack || card.imageSource === "template") return 40;
+      if (card.source === "binder-export") return 30;
+      if (card.source === "public-mycards" || String(card.id || "").startsWith("public_mycards_")) return 10;
+      if (card.custom || card.imageSource === "user") return 20;
+      return 25;
+    }
+    async function ensureImageSearchCorpusReady() {
       setAiSearchStatus("🔍 トレカデータベースを読み込み中…");
+      // 全体カタログ＋特徴量インデックスを検索前に必ず揃える（キャッシュ済み Promise を再利用）
       if (typeof loadStaticCardPack === "function") {
         try { await loadStaticCardPack(); } catch (_) {}
       }
       if (typeof ensureCatalogCardsLoaded === "function") {
         try { await ensureCatalogCardsLoaded(); } catch (_) {}
       }
-      const firestoreCards = await ensureAiFirestoreCardsLoaded();
-      const vecMap = (await getAiCardVectors()) || {};
+      const [firestoreCards, vecMap] = await Promise.all([
+        ensureAiFirestoreCardsLoaded(),
+        getAiCardVectors().then((map) => map || {})
+      ]);
+      return { firestoreCards, vecMap };
+    }
+    async function _findSimilarCardsWithAIRaw(dataUrl, precomputedVectors = null, candidateLimit = CARD_CANDIDATE_TOP_K, recognitionFrameDataUrls = []) {
+      const { firestoreCards, vecMap } = await ensureImageSearchCorpusReady();
       const vectorCount = Object.keys(vecMap).length;
       setAiSearchStatus(`🔍 トレカデータベースを読み込みました（${vectorCount.toLocaleString("ja-JP")}件）`);
       const extractor = await getAiClipExtractor();
@@ -20889,40 +21426,54 @@ window.openAzukariApp = function() {
       const precomputedQVecs = Array.isArray(precomputedVectors)
         ? precomputedVectors.filter(isValidDinoVector)
         : [];
-      const queryGroups = [];
-      const extractQueryGroup = async (source) => {
-        const views = await cardQueryViews(source);
-        const group = [];
-        for (const view of views) {
+      const queryViews = await cardQueryViews(dataUrl);
+      const queryVectors = precomputedQVecs.slice(0, 2);
+      if (!queryVectors.length) {
+        for (const view of queryViews) {
           const out = await extractor(view, { pooling: "mean", normalize: true });
-          const qVec = poolImageEmbedding(out);
-          if (isValidDinoVector(qVec)) group.push(qVec);
+          const queryVector = poolImageEmbedding(out);
+          if (isValidDinoVector(queryVector)) queryVectors.push(queryVector);
         }
-        if (group.length) queryGroups.push(group);
-      };
-      if (precomputedQVecs.length) queryGroups.push(precomputedQVecs.slice(0, 2));
-      else await extractQueryGroup(dataUrl);
+      }
       const frameSources = Array.isArray(recognitionFrameDataUrls)
         ? recognitionFrameDataUrls.filter(source => typeof source === "string" && source.startsWith("data:")).slice(-4)
         : [];
       for (const source of frameSources) {
-        await extractQueryGroup(source);
+        const views = await cardQueryViews(source);
+        for (const view of views) {
+          const out = await extractor(view, { pooling: "mean", normalize: true });
+          const queryVector = poolImageEmbedding(out);
+          if (isValidDinoVector(queryVector)) queryVectors.push(queryVector);
+        }
         await new Promise(resolve => setTimeout(resolve, 0));
       }
-      if (!queryGroups.length) {
+      if (!queryVectors.length) {
         throw new Error("検索画像から768次元の特徴量を抽出できませんでした");
       }
 
       const allCards = [];
-      const seen = new Set();
+      const seenIds = new Set();
+      const seenCanonical = new Map();
       const pushCard = (c) => {
         const id = String(c?.id || "");
-        if (!id || seen.has(id)) return;
+        if (!id || seenIds.has(id)) return;
         if (getCardImageSource(c) === "template"
           && ((userData.myCardDetails || {})[id]?.personalPhoto || isTemplateHiddenOrSpent(id))) return;
-        seen.add(id);
+        const canonical = imageSearchCanonicalId(c) || id;
+        const existingIndex = seenCanonical.get(canonical);
+        if (existingIndex != null) {
+          const prev = allCards[existingIndex];
+          if (imageSearchCardPriority(c) <= imageSearchCardPriority(prev)) return;
+          seenIds.delete(String(prev.id));
+          seenIds.add(id);
+          allCards[existingIndex] = c;
+          return;
+        }
+        seenIds.add(id);
+        seenCanonical.set(canonical, allCards.length);
         allCards.push(c);
       };
+      // 全体カタログ → 静的パック → Firestore/公開所持 の順で母集団を構築（重複は canonical id で除外）
       (window.ILLIT_CARD_ALBUMS || (typeof ILLIT_CARD_ALBUMS !== "undefined" ? ILLIT_CARD_ALBUMS : [])).forEach(a => {
         if (typeof getAlbumCards === "function") getAlbumCards(a.id).forEach(pushCard);
       });
@@ -20932,40 +21483,20 @@ window.openAzukariApp = function() {
 
       setAiSearchStatus(`✨ 類似トレカを検索中…（${allCards.length.toLocaleString("ja-JP")}件）`);
       const scored = [];
-      const frameWinners = queryGroups.map(() => ({ card: null, raw: -Infinity }));
       let compared = 0;
       for (let cardIndex = 0; cardIndex < allCards.length; cardIndex++) {
         const c = allCards[cardIndex];
         const v = vecMap[c.vectorId || c.id] || c.embedding;
         if (!isValidDinoVector(v)) continue;
-        const frameScores = queryGroups.map((group) => {
-          const dot = (qVec) => {
-            if (!isValidDinoVector(qVec)) return -1;
-            let value = 0;
-            for (let i = 0; i < qVec.length; i++) value += qVec[i] * v[i];
-            return Number.isFinite(value) ? value : -1;
-          };
-          const full = dot(group[0]);
-          const center = dot(group[1] || group[0]);
-          return full * 0.68 + center * 0.32;
-        });
-        if (!frameScores.some(score => score >= 0)) continue;
+        let dot = -1;
+        for (const queryVector of queryVectors) {
+          let score = 0;
+          for (let i = 0; i < queryVector.length; i++) score += queryVector[i] * v[i];
+          if (Number.isFinite(score) && score > dot) dot = score;
+        }
+        if (dot < 0) continue;
         compared++;
-        const raw = frameScores.reduce((sum, score) => sum + score, 0) / frameScores.length;
-        const result = {
-          card: c,
-          score: dinov2MatchScore(raw),
-          raw,
-          frameScores,
-          frameVotes: 0,
-          frameCount: queryGroups.length
-        };
-        scored.push(result);
-        frameScores.forEach((score, frameIndex) => {
-          if (score >= 0.5 && score > frameWinners[frameIndex].raw) {
-            frameWinners[frameIndex] = { card: result, raw: score };
-          }
-        });
+        scored.push({ card: c, score: dinov2MatchScore(dot), raw: dot });
         if (cardIndex > 0 && cardIndex % 1000 === 0) {
           setAiSearchStatus(`✨ 類似トレカを検索中…（${cardIndex.toLocaleString("ja-JP")}/${allCards.length.toLocaleString("ja-JP")}件）`);
           await new Promise((resolve) => setTimeout(resolve, 0));
@@ -20974,21 +21505,12 @@ window.openAzukariApp = function() {
       if (!compared) {
         throw new Error("有効なトレカベクトルがありません（次元数または形式を確認してください）");
       }
-      if (queryGroups.length > 1) {
-        frameWinners.forEach(winner => {
-          if (winner.card) winner.card.frameVotes++;
-        });
-      }
-      const scoreOrder = queryGroups.length > 1
-        ? (a, b) => b.frameVotes - a.frameVotes || b.raw - a.raw
-        : (a, b) => b.raw - a.raw;
-      scored.sort(scoreOrder);
+      scored.sort((a, b) => b.raw - a.raw);
       const head = scored.slice(0, 12);
       try {
-        const qFeat = await extractImageFeatures(dataUrl);
+        const qFeat = await extractImageFeatures(queryViews[0]);
         if (qFeat) {
-          // 上位候補だけマルチ特徴量で再ランク（体感速度を維持）
-          await Promise.all(head.map(async (s) => {
+          const rerankCandidate = async (s) => {
             const url = typeof getCardPhoto === "function" ? getCardPhoto(s.card && s.card.id) : "";
             if (!url) return;
             let feat = _cardFeatureCache[s.card.id];
@@ -21000,23 +21522,30 @@ window.openAzukariApp = function() {
             const pix = calcFeatureSimilarity(qFeat, feat) / 100;
             s.base = s.raw;
             s.pix = pix;
-            // DINOv2 を主軸にしつつ、マルチ特徴量の寄与を強化（誤判定低減）
             if (pix > 0) s.raw = s.base * 0.82 + pix * 0.18;
             s.score = Math.max(1, Math.min(99, Math.round((s.raw * 0.55 + pix * 0.45) * 100)));
-          }));
-          head.sort(scoreOrder);
+          };
+          await Promise.all(head.map(rerankCandidate));
+          head.sort((a, b) => b.raw - a.raw);
         }
-      } catch (error) {
-        console.warn("Image feature reranking skipped:", error);
-      }
+      } catch (_) {}
       const rankedCandidates = new Map();
-      head.concat(scored.slice(head.length)).forEach(item => {
+      head.concat(scored.slice(12)).forEach(item => {
         const id = String(item.card?.id || "");
         if (id && !rankedCandidates.has(id)) rankedCandidates.set(id, item);
       });
-      const matches = pickNearMatches([...rankedCandidates.values()].sort(scoreOrder), candidateLimit);
-      setAiSearchStatus(matches.length ? `✨ 検索完了（候補${matches.length}件）` : "一致するトレカが見つかりませんでした", false);
-      return matches;
+      const matches = pickNearMatches([...rankedCandidates.values()].sort((a, b) => b.raw - a.raw), candidateLimit);
+      // 自分の所持カードと全体カタログの同一トレカが両方ヒットした場合は優先度の高い一方だけ残す
+      const dedupedMatches = [];
+      const matchCanonical = new Set();
+      for (const item of matches) {
+        const key = imageSearchCanonicalId(item?.card) || String(item?.card?.id || "");
+        if (!key || matchCanonical.has(key)) continue;
+        matchCanonical.add(key);
+        dedupedMatches.push(item);
+      }
+      setAiSearchStatus(dedupedMatches.length ? `✨ 検索完了（候補${dedupedMatches.length}件）` : "一致するトレカが見つかりませんでした", false);
+      return dedupedMatches;
     }
 
     window.findSimilarCardsWithDinoVectors = function(dataUrl, precomputedVectors, candidateLimit, recognitionFrameDataUrls) {
@@ -21024,19 +21553,19 @@ window.openAzukariApp = function() {
     };
 
     async function recognizeCardImage(dataUrl, precomputedVectors = null) {
-      let aiMatches = [];
       try {
-        aiMatches = await _findSimilarCardsWithAIRaw(dataUrl, precomputedVectors);
+        const aiMatches = await _findSimilarCardsWithAIRaw(dataUrl, precomputedVectors);
+        if (aiMatches && aiMatches.length) return aiMatches;
       } catch (e) {
-        setAiSearchStatus(`⚠️ AI画像検索に失敗しました: ${e?.message || e}`, false);
-        throw e;
+        console.warn("DINOv2 search failed:", e);
       }
-      return Array.isArray(aiMatches) ? aiMatches : [];
+      return findSimilarCards(dataUrl, true);
     }
     window.runListingImageSearch = async function(inputEl) {
       const file = inputEl && inputEl.files && inputEl.files[0];
       if (inputEl) inputEl.value = "";
       if (!file) return;
+      window.__guideCamSearch = false;
 
       const requestToken = ++imageSearchToken;
       imageSearchState = null;
@@ -21085,7 +21614,7 @@ window.openAzukariApp = function() {
         if (requestToken !== imageSearchToken) return;
         let cards = [];
         try {
-          const matches = await recognizeCardImage(query, vectors);
+          const matches = await recognizeCardImage(query);
           cards = Array.isArray(matches) ? matches : [];
         } catch (error) {
           aiSearchError = error;
@@ -22128,7 +22657,7 @@ window.openAzukariApp = function() {
             id: c.id,
             albumId: c.albumId,
             name: c.name || "",
-            member: c.member || "OT5",
+            member: c.member || "",
             photo: c.photoUrl || c.photo || ""
           }))
         };
@@ -26256,6 +26785,7 @@ window.buildAndDownloadCardPackZip = async function() {
       const file = inputEl && inputEl.files && inputEl.files[0];
       if (inputEl) inputEl.value = "";
       if (!file) return;
+      window.__guideCamSearch = false;
       const resultEl = document.getElementById("mycards-image-search-result");
       const clearBtn = document.getElementById("mycards-image-search-clear");
       let scanWrap = null;
@@ -27785,7 +28315,7 @@ window.buildAndDownloadCardPackZip = async function() {
             async function openMyCardsPage() {
             myCardsDirectoryStep = "group";
             myCardsDirectoryAlbumKey = "";
-            myCardsGroupDetailTab = "members";
+            myCardsGroupDetailTab = "albums";
             myCardsReturnToGroupDetail = false;
             // autoSwitchOwnedAlbum: 現在のアルバムに所持0件で他に所持があれば自動切替
             try {
@@ -28125,18 +28655,23 @@ window.buildAndDownloadCardPackZip = async function() {
         : getCardsForGroup(group, false);
       const groupMembers = window.getKpopGroupMembers?.(group) || [];
       const members = new Map();
+      const closedRoster = String(window.normalizeKpopGroup?.(group) || group) === "ILLIT";
       groupMembers.forEach(rawMember => {
         const name = String(rawMember || "").trim();
         const key = window.normalizeKpopMember?.(group, name) || name;
-        if (key) members.set(String(key).toLocaleLowerCase(), { key, name: key });
+        if (!key || isNonPersonMyCardsMember(key)) return;
+        members.set(String(key).toLocaleLowerCase(), { key, name: key });
       });
-      cards.forEach(card => {
-        const rawMember = String(card.member || "").split(/[ (（]/)[0].trim();
-        const name = window.normalizeKpopMember?.(group, rawMember) || rawMember;
-        if (!name) return;
-        const key = String(name).toLocaleLowerCase();
-        if (!members.has(key)) members.set(key, { key: name, name });
-      });
+      // ILLIT は正規メンバー以外をカタログから追加しない（OT5 / トレーディングカード対策）
+      if (!closedRoster) {
+        cards.forEach(card => {
+          const rawMember = String(card.member || "").split(/[ (（]/)[0].trim();
+          const name = window.normalizeKpopMember?.(group, rawMember) || rawMember;
+          if (!name || isNonPersonMyCardsMember(name)) return;
+          const key = String(name).toLocaleLowerCase();
+          if (!members.has(key)) members.set(key, { key: name, name });
+        });
+      }
       return [...members.values()];
     }
     function getMyCardsDirectoryMemberKey(group, member) {
@@ -28471,13 +29006,10 @@ window.buildAndDownloadCardPackZip = async function() {
           myCardsDirectoryMemberPhotosResolved.add(key);
         }
       })).then(() => {
-        if (myCardsGroup === group && (
-          myCardsDirectoryStep === "member"
-          || (myCardsDirectoryStep === "album" && myCardsGroupDetailTab === "members")
-        )) renderMyCardsDirectory();
+        if (myCardsGroup === group && myCardsDirectoryStep === "member") renderMyCardsDirectory();
       }).catch(error => console.error("MyCards member photos could not be loaded:", error));
     }
-    function getMyCardsDirectoryTileHtml({ action, key, title, count, image, memberPhoto, fallback, initial, hue }) {
+    function getMyCardsDirectoryTileHtml({ action, key, title, count, ownedCount, countLabel, image, memberPhoto, fallback, initial, hue }) {
       const escapedTitle = escapeHtml(title);
       const imageSource = action === "member" ? memberPhoto : image;
       const fallbackSource = action === "member" ? "" : fallback || "";
@@ -28486,13 +29018,17 @@ window.buildAndDownloadCardPackZip = async function() {
         : "";
       const memberAttribute = action === "member" ? ` data-member="${key === "ALL" ? "ALL" : escapedTitle}"` : "";
       const albumAttribute = action === "album" ? ` data-album="${escapeHtml(key)}"` : "";
+      const countText = countLabel
+        || (action === "member" && ownedCount != null
+          ? `PC ${Number(count) || 0} ・ 所持 ${Number(ownedCount) || 0}`
+          : `${Number(count) || 0} 枚`);
       return `<button type="button" class="mycards-directory-tile" data-my-cards-directory-action="${escapeHtml(action)}" data-directory-key="${escapeHtml(key)}"${memberAttribute}${albumAttribute}>
         <span class="mycards-directory-cover">
           <span class="mycards-directory-initial" style="--member-hue:${Number(hue) || 260}">${escapeHtml(initial || String(title).slice(0, 1))}</span>
           ${imageHtml}
         </span>
         <span class="mycards-directory-tile-title">${escapedTitle}</span>
-        <span class="mycards-directory-tile-count">${Number(count) || 0} 枚</span>
+        <span class="mycards-directory-tile-count">${escapeHtml(countText)}</span>
       </button>`;
     }
     function renderMyCardsDirectory() {
@@ -28522,19 +29058,25 @@ window.buildAndDownloadCardPackZip = async function() {
         const memberLabel = selectedMember?.name || "全員分";
         quickRegisterTitle.textContent = `📸 ${group} / ${albumLabel} / ${memberLabel} のトレカ写真を登録`;
       }
+      const albumScopeLabel = selectedAlbum?.name || (myCardsDirectoryStep !== "group" && myCardsDirectoryStep !== "album" ? "すべてのアルバム" : "");
       const labels = {
         group: "グループを選択",
         album: `${group} のアルバム`,
-        member: selectedAlbum ? `${selectedAlbum.name} のメンバー` : `${group} のメンバー`,
+        member: albumScopeLabel ? `${albumScopeLabel} のメンバー` : `${group} のメンバー`,
         cards: "トレカ一覧"
       };
       const stepNumber = { group: 1, album: 2, member: 3, cards: 4 }[myCardsDirectoryStep] || 1;
       stepLabel.textContent = `STEP ${stepNumber}`;
       titleEl.textContent = labels[myCardsDirectoryStep];
       backButton.hidden = myCardsDirectoryStep === "group";
-      allGroupButton.hidden = !currentUser || myCardsDirectoryStep !== "album";
+      // 「すべてのアルバム」はアルバム一覧タイルで提供するため、旧ショートカットは常に隠す
+      allGroupButton.hidden = true;
       cardsStage.classList.toggle("hidden", myCardsDirectoryStep !== "cards");
       grid.classList.toggle("hidden", myCardsDirectoryStep === "cards");
+      // グループ詳細タブ UI は線形フロー（グループ→アルバム→メンバー→トレカ）では使わない
+      document.getElementById("mycards-group-detail")?.classList.add("hidden");
+      document.querySelector(".mycards-directory-topline")?.classList.remove("hidden");
+      document.querySelector(".mycards-directory-heading")?.classList.remove("hidden");
       if (!grid.dataset.directoryBound) {
         grid.addEventListener("click", event => {
           const favoriteButton = event.target instanceof Element
@@ -28560,105 +29102,11 @@ window.buildAndDownloadCardPackZip = async function() {
         });
         grid.dataset.directoryBound = "true";
       }
-      const groupDetail = document.getElementById("mycards-group-detail");
-      const groupDetailActive = myCardsDirectoryStep === "album";
-      groupDetail?.classList.toggle("hidden", !groupDetailActive);
-      document.querySelector(".mycards-directory-topline")?.classList.toggle("hidden", groupDetailActive);
-      document.querySelector(".mycards-directory-heading")?.classList.toggle("hidden", groupDetailActive);
-      if (groupDetailActive) {
-        const groupName = document.getElementById("mycards-group-detail-name");
-        const subtitle = document.getElementById("mycards-group-detail-subtitle");
-        const memoBanner = document.getElementById("mycards-group-admin-memo");
-        const memoText = document.getElementById("mycards-group-admin-memo-text");
-        const memoEdit = document.getElementById("mycards-group-admin-memo-edit");
-        const groupCache = readAdminGroupCoverCache(group);
-        const membersForGroup = getMyCardsDirectoryMembers(group, "");
-        const allGroupCards = getCardsForGroup(group, false);
-        const memberCardIndex = getMyCardsDirectoryMemberCardIndex(group, allGroupCards);
-        if (groupName) groupName.textContent = group;
-        if (subtitle) subtitle.textContent = groupCache?.category || group;
-        if (memoText) memoText.textContent = groupCache?.groupMemo || "";
-        if (memoBanner) memoBanner.classList.toggle("hidden", !groupCache?.groupMemo && !isAdmin());
-        if (memoEdit) memoEdit.classList.toggle("hidden", !isAdmin());
-        document.querySelectorAll("[data-group-detail-tab]").forEach(button => {
-          button.setAttribute("aria-selected", String(button.dataset.groupDetailTab === myCardsGroupDetailTab));
-        });
-
-        if (myCardsGroupDetailTab === "members") {
-          const memberTiles = membersForGroup.map((member, index) => {
-            const memberCards = memberCardIndex.get(member.key) || [];
-            const ownedCount = memberCards.reduce((sum, card) => sum + ownedCountFromStatus((userData.myCards || {})[card.id]), 0);
-            const cache = readAdminMemberPhotoCache(adminMemberPhotoKey(group, member.name));
-            const image = cache?.imageDataUrl || "";
-            const imageHtml = image
-              ? `<img src="${escapeHtml(image)}" alt="" loading="lazy" decoding="async">`
-              : `<span class="mycards-group-member-placeholder">${escapeHtml([...member.name][0] || "♪")}</span>`;
-            return `<button type="button" class="mycards-group-member-card" data-my-cards-directory-action="member" data-directory-key="${escapeHtml(member.key)}" data-member="${escapeHtml(member.name)}" style="--member-hue:${(index * 47 + 214) % 360}">
-              <span class="mycards-group-member-cover">${imageHtml}<span class="mycards-group-member-badge">${ownedCount ? "所持中" : escapeHtml(group)}</span></span>
-              <span class="mycards-group-member-copy"><strong>${escapeHtml(member.name)}</strong><small>PC ${memberCards.length.toLocaleString("ja-JP")} ・ 所持 ${ownedCount.toLocaleString("ja-JP")}</small></span>
-            </button>`;
-          }).join("");
-          grid.classList.remove("is-group-step");
-          grid.innerHTML = memberTiles || `<p class="mycards-directory-empty">メンバーが登録されていません。</p>`;
-          ensureMyCardsDirectoryMemberPhotos(group, membersForGroup);
-        } else if (myCardsGroupDetailTab === "albums") {
-          const officialAlbums = albums.filter(album => !/event|ラキドロ|lucky|サイン|popup|ポップアップ|fan.?meet|ファンミ|特典|イベント|soundwave|m2u|withmuu|goods|merch|season.?greeting|シーグ|グッズ|ファンクラブ|membership/i.test(album.name));
-          grid.classList.remove("is-group-step");
-          grid.innerHTML = officialAlbums.map((album, index) => {
-            const cover = getMyCardsDirectoryAlbumCover(album);
-            return getMyCardsDirectoryTileHtml({
-              action: "album",
-              key: album.key,
-              title: album.name,
-              count: album.cards.length,
-              image: cover.image,
-              fallback: cover.fallback,
-              initial: [...album.name][0] || "♪",
-              hue: (index * 47 + 214) % 360
-            });
-          }).join("") || `<p class="mycards-directory-empty">公式アルバムがまだ登録されていません。</p>`;
-          ensureMyCardsDirectoryAlbumArt(group, officialAlbums);
-        } else if (myCardsGroupDetailTab === "events" || myCardsGroupDetailTab === "other") {
-          const eventPattern = /event|ラキドロ|lucky|サイン|popup|ポップアップ|fan.?meet|ファンミ|特典|イベント|soundwave|m2u|withmuu/i;
-          const otherPattern = /goods|merch|season.?greeting|シーグ|グッズ|ファンクラブ|membership|md/i;
-          const filteredAlbums = albums.filter(album => (myCardsGroupDetailTab === "events" ? eventPattern : otherPattern).test(album.name));
-          grid.classList.remove("is-group-step");
-          grid.innerHTML = filteredAlbums.length
-            ? filteredAlbums.map((album, index) => {
-                const cover = getMyCardsDirectoryAlbumCover(album);
-                return getMyCardsDirectoryTileHtml({
-                  action: "album",
-                  key: album.key,
-                  title: album.name,
-                  count: album.cards.length,
-                  image: cover.image,
-                  fallback: cover.fallback,
-                  initial: [...album.name][0] || "♪",
-                  hue: (index * 47 + 214) % 360
-                });
-              }).join("")
-            : `<div class="mycards-group-detail-empty"><strong>${myCardsGroupDetailTab === "events" ? "イベント・特典トレカ" : "その他のトレカ"}</strong><p>このカテゴリの登録データはまだありません。</p></div>`;
-        } else {
-          const groupMemo = groupCache?.groupMemo || "";
-          const registeredCount = allGroupCards.length;
-          grid.classList.remove("is-group-step");
-          grid.innerHTML = `<section class="mycards-group-info">
-            <h4>グループ情報</h4>
-            <dl><div><dt>メンバー</dt><dd>${membersForGroup.length} 人</dd></div><div><dt>登録済みトレカ</dt><dd>${registeredCount.toLocaleString("ja-JP")} 枚</dd></div><div><dt>アルバム</dt><dd>${albums.length} 件</dd></div>${groupMemo ? `<div><dt>グループメモ</dt><dd>${escapeHtml(groupMemo)}</dd></div>` : ""}</dl>
-          </section>`;
-        }
-        if (!groupCache || Date.now() - groupCache.cachedAt >= ADMIN_GROUP_COVER_CACHE_TTL_MS) {
-          void loadAdminGroupCover(group).then(() => {
-            if (myCardsGroup === group && myCardsDirectoryStep === "album") renderMyCardsDirectory();
-          });
-        }
-        return;
-      }
 
       const crumbs = [{ label: "グループ", step: "group" }];
       if (myCardsDirectoryStep !== "group") crumbs.push({ label: group, step: "album" });
-      if (myCardsDirectoryAlbumKey && ["member", "cards"].includes(myCardsDirectoryStep) && selectedAlbum) {
-        crumbs.push({ label: selectedAlbum.name, step: "member" });
+      if (["member", "cards"].includes(myCardsDirectoryStep)) {
+        crumbs.push({ label: selectedAlbum?.name || "すべてのアルバム", step: "member" });
       }
       if (myCardsDirectoryStep === "cards") {
         crumbs.push({ label: selectedMember?.name || "全員", step: "cards" });
@@ -28671,31 +29119,6 @@ window.buildAndDownloadCardPackZip = async function() {
             : `<button type="button" class="mycards-directory-crumb" data-my-cards-directory-action="step" data-directory-key="${escapeHtml(crumb.step)}">${escapeHtml(crumb.label)}</button>`}`;
       }).join("");
 
-      if (!grid.dataset.directoryBound) {
-        grid.addEventListener("click", event => {
-          const favoriteButton = event.target instanceof Element
-            ? event.target.closest("[data-group-favorite]")
-            : null;
-          if (favoriteButton && grid.contains(favoriteButton)) {
-            event.preventDefault();
-            event.stopPropagation();
-            window.toggleKpopGroupFavorite?.(favoriteButton.dataset.groupFavorite || "");
-            renderMyCardsDirectory();
-            return;
-          }
-          const button = event.target instanceof Element
-            ? event.target.closest("[data-my-cards-directory-action]")
-            : null;
-          if (!button || !grid.contains(button)) return;
-          const action = button.dataset.myCardsDirectoryAction;
-          const key = button.dataset.directoryKey || "";
-          if (action === "group") window.setMyCardsGroup(key);
-          else if (action === "album") void window.selectMyCardsDirectoryAlbum(button.dataset.album || key);
-          else if (action === "member") window.selectMyCardsDirectoryMember(button.dataset.member || key);
-          else if (action === "step") window.goToMyCardsDirectoryStep(key);
-        });
-        grid.dataset.directoryBound = "true";
-      }
       if (!crumbHost.dataset.directoryBound) {
         crumbHost.addEventListener("click", event => {
           const button = event.target instanceof Element
@@ -28714,7 +29137,18 @@ window.buildAndDownloadCardPackZip = async function() {
         ensureMyCardsDirectoryGroupCovers();
       } else if (myCardsDirectoryStep === "album") {
         grid.classList.remove("is-group-step");
-        grid.innerHTML = albums.map((album, index) => {
+        const allGroupCards = getCardsForGroup(group, false);
+        const allAlbumsTile = getMyCardsDirectoryTileHtml({
+          action: "album",
+          key: "__ALL__",
+          title: "すべてのアルバム（全トレカ対象）",
+          count: allGroupCards.length,
+          image: "",
+          fallback: "",
+          initial: "全",
+          hue: 210
+        });
+        const albumTiles = albums.map((album, index) => {
           const cover = getMyCardsDirectoryAlbumCover(album);
           return getMyCardsDirectoryTileHtml({
             action: "album",
@@ -28726,30 +29160,36 @@ window.buildAndDownloadCardPackZip = async function() {
             initial: [...album.name][0] || "♪",
             hue: (index * 47 + 214) % 360
           });
-        }).join("") || `<p class="mycards-directory-empty">アルバムがありません。</p>`;
+        }).join("");
+        grid.innerHTML = `${allAlbumsTile}${albumTiles}`
+          || `<p class="mycards-directory-empty">アルバムがありません。</p>`;
         ensureMyCardsDirectoryAlbumArt(group, albums);
         ensureMyCardsDirectoryItunesAlbums(group);
       } else if (myCardsDirectoryStep === "member") {
         grid.classList.remove("is-group-step");
         const allCards = selectedAlbum?.cards || getCardsForGroup(group, false);
         const memberCardIndex = getMyCardsDirectoryMemberCardIndex(group, allCards);
+        const allOwned = allCards.reduce((sum, card) => sum + ownedCountFromStatus((userData.myCards || {})[card.id]), 0);
         const tiles = [{
           action: "member",
           key: "ALL",
           title: "全員分（ALL）",
           count: allCards.length,
+          ownedCount: allOwned,
           memberPhoto: "",
           initial: "ALL",
           hue: 260
         }];
         const memberTiles = members.map((member, index) => {
           const memberCards = memberCardIndex.get(member.key) || [];
+          const ownedCount = memberCards.reduce((sum, card) => sum + ownedCountFromStatus((userData.myCards || {})[card.id]), 0);
           const cache = readAdminMemberPhotoCache(adminMemberPhotoKey(group, member.name));
           return {
             action: "member",
             key: member.key,
             title: member.name,
             count: memberCards.length,
+            ownedCount,
             memberPhoto: cache?.imageDataUrl || "",
             initial: [...member.name][0] || "♪",
             hue: (index * 47 + 214) % 360
@@ -28762,71 +29202,127 @@ window.buildAndDownloadCardPackZip = async function() {
         grid.classList.remove("is-group-step");
         grid.innerHTML = "";
       }
+      window.syncMyCardsGuestLoginGate?.();
     }
     window.backMyCardsDirectory = function() {
-      if (myCardsDirectoryStep === "cards" && myCardsReturnToGroupDetail) {
+      if (myCardsDirectoryStep === "cards") {
+        myCardsDirectoryStep = "member";
+      } else if (myCardsDirectoryStep === "member") {
         myCardsDirectoryStep = "album";
-        myCardsReturnToGroupDetail = false;
-      } else if (myCardsDirectoryStep === "cards") myCardsDirectoryStep = "member";
-      else if (myCardsDirectoryStep === "member") myCardsDirectoryStep = "album";
-      else if (myCardsDirectoryStep === "album") myCardsDirectoryStep = "group";
+        myCardsDirectoryAlbumKey = "";
+      } else if (myCardsDirectoryStep === "album") {
+        myCardsDirectoryStep = "group";
+      }
+      myCardsReturnToGroupDetail = false;
       renderMyCardsDirectory();
+      window.syncMyCardsGuestLoginGate?.();
     };
     window.setMyCardsGroupDetailTab = function(tab) {
       if (!["members", "albums", "events", "other", "info"].includes(tab)) return;
       myCardsGroupDetailTab = tab;
-      renderMyCardsDirectory();
+      // 線形フローではアルバム一覧を優先表示
+      if (myCardsDirectoryStep === "album") renderMyCardsDirectory();
     };
-    window.editMyCardsGroupMemo = async function() {
-      if (!isAdmin()) return;
-      const group = myCardsGroup;
-      const current = await loadAdminGroupCover(group);
-      const nextMemo = window.prompt(`${group} の管理者メモ`, current.groupMemo || "");
-      if (nextMemo === null) return;
-      const groupMemo = String(nextMemo).trim().slice(0, 1000);
-      try {
-        await setDoc(doc(db, "settings", adminGroupCoverDocId(group)), {
-          group,
-          groupMemo,
-          updatedAt: serverTimestamp()
-        }, { merge: true });
-        cacheAdminGroupCover(group, current.coverImageUrl || "", current.category || "", groupMemo);
-        if (myCardsGroup === group && myCardsDirectoryStep === "album") renderMyCardsDirectory();
-        showToast(groupMemo ? "管理者メモを保存しました" : "管理者メモを非表示にしました", "success");
-      } catch (error) {
-        console.error("MyCards group memo save failed:", error);
-        showToast("管理者メモを保存できませんでした", "error");
+    function ensureMyCardsGuestLoginGateElement(host) {
+      if (!host) return null;
+      let gate = document.getElementById("mycards-guest-login-gate");
+      if (gate && gate.parentElement !== host) {
+        host.appendChild(gate);
+        return gate;
       }
+      if (gate) return gate;
+      gate = document.createElement("div");
+      gate.id = "mycards-guest-login-gate";
+      gate.className = "mycards-guest-login-gate hidden";
+      gate.setAttribute("role", "dialog");
+      gate.setAttribute("aria-modal", "true");
+      gate.setAttribute("aria-labelledby", "mycards-guest-login-title");
+      gate.innerHTML = `
+        <div class="mycards-guest-login-card">
+          <div class="mycards-guest-login-icon" aria-hidden="true">
+            <svg viewBox="0 0 24 24" width="28" height="28" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round">
+              <rect x="5" y="11" width="14" height="10" rx="2"></rect>
+              <path d="M8 11V8a4 4 0 0 1 8 0v3"></path>
+            </svg>
+          </div>
+          <h3 id="mycards-guest-login-title">ログインが必要です</h3>
+          <p>メンバー別ページ・アルバムの詳細を見るにはログインしてください</p>
+          <button type="button" class="mycards-guest-login-cta" id="mycards-guest-login-cta">ログイン・新規登録</button>
+        </div>`;
+      host.appendChild(gate);
+      gate.querySelector("#mycards-guest-login-cta")?.addEventListener("click", (event) => {
+        event.preventDefault();
+        event.stopPropagation();
+        window.openAuthChoiceModal?.("ログインすると推しメンバーのトレカ一覧・所持管理が使えます");
+      });
+      return gate;
+    }
+    window.syncMyCardsGuestLoginGate = function(forceShow) {
+      const cardsStage = document.getElementById("mycards-stage-cards");
+      const directoryNav = document.getElementById("mycards-directory-navigation");
+      const grid = document.getElementById("mycards-directory-grid");
+      const show = typeof forceShow === "boolean"
+        ? forceShow
+        : (!currentUser && (myCardsDirectoryStep === "member" || myCardsDirectoryStep === "cards"));
+      // メンバー一覧は grid.innerHTML 再描画で消えないよう navigation 側にゲートを置く
+      const host = myCardsDirectoryStep === "cards"
+        ? cardsStage
+        : (myCardsDirectoryStep === "member" ? directoryNav : null);
+      cardsStage?.classList.toggle("is-guest-mosaic", show && myCardsDirectoryStep === "cards");
+      grid?.classList.toggle("is-guest-mosaic", show && myCardsDirectoryStep === "member");
+      directoryNav?.classList.toggle("is-guest-mosaic-member", show && myCardsDirectoryStep === "member");
+      if (!show || !host) {
+        const gate = document.getElementById("mycards-guest-login-gate");
+        if (gate) {
+          gate.classList.add("hidden");
+          gate.setAttribute("aria-hidden", "true");
+        }
+        return;
+      }
+      const gate = ensureMyCardsGuestLoginGateElement(host);
+      if (!gate) return;
+      gate.classList.toggle("hidden", !show);
+      gate.setAttribute("aria-hidden", show ? "false" : "true");
     };
     function requireMyCardsDirectoryLogin(member, returnToGroupDetail, selectedAlbumOverride) {
-      if (currentUser) return false;
-      const album = selectedAlbumOverride || getMyCardsDirectoryAlbums(myCardsGroup)
-        .find(item => item.key === myCardsDirectoryAlbumKey);
+      if (currentUser) {
+        window.syncMyCardsGuestLoginGate?.(false);
+        return false;
+      }
+      const album = selectedAlbumOverride === null
+        ? null
+        : (selectedAlbumOverride || getMyCardsDirectoryAlbums(myCardsGroup)
+          .find(item => item.key === myCardsDirectoryAlbumKey));
       pendingMyCardsDirectorySelection = {
         group: myCardsGroup,
         albumId: album?.id || myCardsAlbum,
-        albumKey: album?.key || myCardsDirectoryAlbumKey,
+        albumKey: selectedAlbumOverride === null ? "" : (album?.key || myCardsDirectoryAlbumKey),
         member,
-        returnToGroupDetail: !!returnToGroupDetail
+        returnToGroupDetail: !!returnToGroupDetail,
+        resumeStep: myCardsDirectoryStep === "album" ? "member" : "cards"
       };
-      window.openAuthChoiceModal?.("ログインすると推しメンバーのトレカ一覧・所持管理が使えます");
-      return true;
+      // 強制リダイレクト／モーダル遮断はしない。画面を開いたうえでモザイク案内する。
+      return false;
     }
     function resumePendingMyCardsDirectorySelection() {
       const pending = pendingMyCardsDirectorySelection;
-      if (!currentUser || !pending) return;
+      if (!currentUser || !pending) {
+        window.syncMyCardsGuestLoginGate?.();
+        return;
+      }
       pendingMyCardsDirectorySelection = null;
       myCardsGroup = pending.group;
       myCardsAlbum = pending.albumId;
       myCardsDirectoryAlbumKey = pending.albumKey;
       myCardsMember = pending.member;
-      myCardsReturnToGroupDetail = pending.returnToGroupDetail;
-      myCardsDirectoryStep = "cards";
+      myCardsReturnToGroupDetail = false;
+      myCardsDirectoryStep = pending.resumeStep === "member" ? "member" : "cards";
       window.__myCardsItunesAlbum = null;
       try { window.MyBiasItunesAlbums?.setSelection?.("mycards", "ALL", null); } catch (_) {}
       resetMyCardsVisibleCount();
       renderMyCardsDirectory();
-      renderMyCardsList();
+      if (myCardsDirectoryStep === "cards") renderMyCardsList();
+      window.syncMyCardsGuestLoginGate?.(false);
       Promise.all([
         ensureCatalogCardsLoaded(),
         ensureBinderExportedCatalogLoaded(),
@@ -28835,6 +29331,7 @@ window.buildAndDownloadCardPackZip = async function() {
         ensureTemplateStatusLoaded()
       ]).then(() => {
         if (myCardsDirectoryStep === "cards") renderMyCardsList({ preserveLimit: true });
+        window.syncMyCardsGuestLoginGate?.(false);
       }).catch(error => {
         console.error("MyCards card list could not be resumed after login:", error);
         showToast("トレカ一覧の読み込みに失敗しました。再度お試しください", "error");
@@ -28842,49 +29339,57 @@ window.buildAndDownloadCardPackZip = async function() {
     }
     window.goToMyCardsDirectoryStep = function(step) {
       if (["group", "album", "member", "cards"].includes(step)) {
-        if (step === "cards" && requireMyCardsDirectoryLogin(myCardsMember, myCardsReturnToGroupDetail)) return;
+        if ((step === "member" || step === "cards") && !currentUser) {
+          requireMyCardsDirectoryLogin(myCardsMember, false);
+        }
         myCardsDirectoryStep = step;
+        if (step === "album") myCardsDirectoryAlbumKey = myCardsDirectoryAlbumKey; // keep until explicit clear via back
+        if (step === "group") myCardsDirectoryAlbumKey = "";
         renderMyCardsDirectory();
         if (step === "cards") renderMyCardsList();
+        window.syncMyCardsGuestLoginGate?.();
       }
     };
     window.selectMyCardsDirectoryAlbum = async function(key) {
-      const album = getMyCardsDirectoryAlbums(myCardsGroup).find(item => item.key === key);
-      if (!album) return;
-      const fromGroupDetail = myCardsDirectoryStep === "album";
-      if (fromGroupDetail && requireMyCardsDirectoryLogin("ALL", true, album)) return;
-      myCardsDirectoryAlbumKey = album.key;
-      myCardsAlbum = album.id;
+      const isAllAlbums = key === "__ALL__" || key === "" || key === "ALL";
+      const album = isAllAlbums ? null : getMyCardsDirectoryAlbums(myCardsGroup).find(item => item.key === key);
+      if (!isAllAlbums && !album) return;
+      requireMyCardsDirectoryLogin("ALL", false, isAllAlbums ? null : album);
+      myCardsDirectoryAlbumKey = isAllAlbums ? "" : album.key;
+      myCardsAlbum = isAllAlbums ? defaultMyCardsAlbum(myCardsGroup) : album.id;
       myCardsMember = "ALL";
-      myCardsReturnToGroupDetail = fromGroupDetail;
-      myCardsDirectoryStep = fromGroupDetail ? "cards" : "member";
+      myCardsReturnToGroupDetail = false;
+      myCardsDirectoryStep = "member";
       window.__myCardsItunesAlbum = null;
       try { window.MyBiasItunesAlbums?.setSelection?.("mycards", "ALL", null); } catch (_) {}
       resetMyCardsVisibleCount();
       renderMyCardsDirectory();
-      if (fromGroupDetail) renderMyCardsList();
       try {
-        await Promise.all([ensureCatalogCardsLoaded(), ensureCardPhotosLoaded(album.id), ensureCustomCardPhotosLoaded()]);
+        await Promise.all([
+          ensureCatalogCardsLoaded(),
+          isAllAlbums ? Promise.resolve() : ensureCardPhotosLoaded(album.id),
+          currentUser ? ensureCustomCardPhotosLoaded() : Promise.resolve()
+        ]);
       } catch (error) {
         console.warn("MyCards album selection:", error);
         showToast("アルバム情報の一部を読み込めませんでした", "error");
       }
-      if (myCardsDirectoryAlbumKey === album.key && myCardsDirectoryStep === "member") renderMyCardsDirectory();
-      else if (myCardsDirectoryAlbumKey === album.key && myCardsDirectoryStep === "cards") {
+      if (myCardsDirectoryStep === "member"
+        && myCardsDirectoryAlbumKey === (isAllAlbums ? "" : album.key)) {
         renderMyCardsDirectory();
-        renderMyCardsList({ preserveLimit: true });
       }
+      window.syncMyCardsGuestLoginGate?.();
     };
     window.selectMyCardsDirectoryMember = function(member) {
       const selectedMember = member === "ALL" ? "ALL" : getMyCardsDirectoryMemberKey(myCardsGroup, member);
-      const returnToGroupDetail = myCardsDirectoryStep === "album";
-      if (requireMyCardsDirectoryLogin(selectedMember, returnToGroupDetail)) return;
-      myCardsReturnToGroupDetail = returnToGroupDetail;
+      requireMyCardsDirectoryLogin(selectedMember, false);
+      myCardsReturnToGroupDetail = false;
       myCardsMember = selectedMember;
       myCardsDirectoryStep = "cards";
       resetMyCardsVisibleCount();
       renderMyCardsDirectory();
       renderMyCardsList();
+      window.syncMyCardsGuestLoginGate?.();
     };
     window.openMyCardsQuickPhotoRegistration = function(method) {
       if (!currentUser) {
@@ -28921,27 +29426,29 @@ window.buildAndDownloadCardPackZip = async function() {
       }
     };
     window.showAllMyCardsForGroup = function() {
-      if (requireMyCardsDirectoryLogin("ALL", true)) return;
-      myCardsReturnToGroupDetail = myCardsDirectoryStep === "album";
-      myCardsDirectoryAlbumKey = "";
-      myCardsMember = "ALL";
-      myCardsDirectoryStep = "cards";
-      window.__myCardsItunesAlbum = null;
-      try { window.MyBiasItunesAlbums?.setSelection?.("mycards", "ALL", null); } catch (_) {}
-      resetMyCardsVisibleCount();
-      renderMyCardsDirectory();
-      renderMyCardsList();
+      void window.selectMyCardsDirectoryAlbum("__ALL__");
     };
     function renderMyCardsMemberTabs() {
       const chips = document.getElementById("mycards-member-tabs");
       const sel = document.getElementById("mycards-member-select");
       const cards = getCardsForGroup(myCardsGroup, false);
-      const groupMembers = window.getKpopGroupMembers?.(myCardsGroup) || [];
+      const groupMembers = (window.getKpopGroupMembers?.(myCardsGroup) || [])
+        .filter((m) => !isNonPersonMyCardsMember(m));
       const order = groupMembers.length ? groupMembers : [];
-      const existing = new Set(cards.map(c => window.normalizeKpopMember?.(myCardsGroup, String(c.member || "").split(/[ (]/)[0]) || String(c.member || "").split(/[ (]/)[0]).filter(Boolean));
+      const closedRoster = String(window.normalizeKpopGroup?.(myCardsGroup) || myCardsGroup) === "ILLIT";
+      const existing = new Set(
+        closedRoster
+          ? []
+          : cards
+            .map(c => window.normalizeKpopMember?.(myCardsGroup, String(c.member || "").split(/[ (（]/)[0]) || String(c.member || "").split(/[ (（]/)[0])
+            .filter((m) => m && !isNonPersonMyCardsMember(m))
+      );
       const sorted = [...order];
       existing.forEach(m => { if (!sorted.includes(m)) sorted.push(m); });
       const tabsFinal = [{ key: "ALL", label: "全員" }, ...sorted.filter(m => groupMembers.includes(m) || existing.has(m)).map(m => ({ key: m, label: m }))];
+      if (myCardsMember && myCardsMember !== "ALL" && isNonPersonMyCardsMember(myCardsMember)) {
+        myCardsMember = "ALL";
+      }
       if (sel) {
         sel.innerHTML = tabsFinal.map(t =>
           `<option value="${escapeHtml(t.key)}" ${t.key === myCardsMember ? "selected" : ""}>${escapeHtml(t.label)}</option>`
@@ -28998,7 +29505,7 @@ window.buildAndDownloadCardPackZip = async function() {
         sessionStorage.setItem("mybias-add-card-album", myCardsAlbum || "");
       } catch (_) {}
       myCardsMember = "ALL";
-      myCardsGroupDetailTab = "members";
+      myCardsGroupDetailTab = "albums";
       myCardsReturnToGroupDetail = false;
       myCardsDirectoryStep = "album";
       myCardsDirectoryAlbumKey = "";
@@ -29011,13 +29518,14 @@ window.buildAndDownloadCardPackZip = async function() {
         renderMyCardsMemberTabs();
         renderMyCardsDirectory();
         renderMyCardsList();
+        window.syncMyCardsGuestLoginGate?.();
         try { window.refreshOwnedCardRanking?.(true, next); } catch (_) {}
       };
       paint();
       Promise.all([
         typeof ensureCatalogCardsLoaded === "function" ? ensureCatalogCardsLoaded() : Promise.resolve(),
         next === "ILLIT" && typeof ensureCardPhotosLoaded === "function" ? ensureCardPhotosLoaded(myCardsAlbum) : Promise.resolve(),
-        typeof ensureCustomCardPhotosLoaded === "function" ? ensureCustomCardPhotosLoaded() : Promise.resolve()
+        currentUser && typeof ensureCustomCardPhotosLoaded === "function" ? ensureCustomCardPhotosLoaded() : Promise.resolve()
       ]).then(paint).catch((error) => console.warn("Myトレカ group switch:", error));
     };
     window.addEventListener("kpop-groups-updated", () => {
@@ -34633,15 +35141,22 @@ window._changeSavedBannerPhoto = function(idx, input) {
   setInterval(bindAll, 8000);
 })();
 
-setTimeout(() => { window.__kpInitialPostsLoaded = true; }, 3500);
+setTimeout(() => {
+  window.__kpInitialPostsLoaded = true;
+  if (typeof window.renderHomeFeed === "function") window.renderHomeFeed();
+}, 3500);
 
-setInterval(() => { ensureMyPageLoginButton(typeof currentUser !== "undefined" ? currentUser : null); }, 4000);
+function liveSignedInUser() {
+  return window.__readFirebaseUser?.() || window.currentUser || null;
+}
 
-setInterval(() => { syncGuestLoginBanner(typeof currentUser !== "undefined" ? currentUser : null); }, 4000);
+setInterval(() => { ensureMyPageLoginButton(liveSignedInUser()); }, 4000);
+
+setInterval(() => { syncGuestLoginBanner(liveSignedInUser()); }, 4000);
 
 
 function ensureLoginUiVisible() {
-  const user = typeof currentUser !== "undefined" ? currentUser : null;
+  const user = liveSignedInUser();
   let banner = document.getElementById("guest-login-banner");
   const rewards = document.getElementById("mypage-rewards-area") || document.getElementById("points-row");
   if (!banner && rewards && rewards.parentElement) {

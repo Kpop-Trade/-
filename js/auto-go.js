@@ -1581,6 +1581,10 @@ window.triggerAutoGoRecruitmentCloseIfNeeded = function(poolId, poolData) {
   }, 0);
 
   async function initPoolsListListener(opts) {
+    const options = opts || {};
+    const modal = document.getElementById("autogo-modal");
+    const quiet = options.prefetch === true && (!modal || modal.classList.contains("hidden"));
+    if (quiet) window.__agQuietPrefetch = true;
     try {
       return await loadAutoGoPoolsInner(opts);
     } catch (error) {
@@ -1605,6 +1609,8 @@ window.triggerAutoGoRecruitmentCloseIfNeeded = function(poolId, poolData) {
       }
       if (typeof window.__setAutoGoHomeStatus === "function") window.__setAutoGoHomeStatus("error", message);
       if (typeof showToast === "function") showToast("Auto-GOの読み込みに失敗しました: " + message, "error");
+    } finally {
+      if (quiet) window.__agQuietPrefetch = false;
     }
   }
 
@@ -2278,6 +2284,7 @@ window.triggerAutoGoRecruitmentCloseIfNeeded = function(poolId, poolData) {
   };
   async function selectAutoGoPoolNow(poolId) {
     if (!poolId || !window.__autoGoRefs) return;
+    if (window.__agQuietPrefetch && !requestedPoolId) return;
     if (requestedPoolId && poolId !== requestedPoolId) requestedPoolId = "";
     // 同じプールを再購読し直すと購入報告画面が一瞬消えて待ちが発生するためスキップ
     if (poolId === subscribedPoolId && currentPoolData && (unsubPool || unsubEntry)) {

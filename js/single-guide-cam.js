@@ -5,8 +5,9 @@ function forceShowSingleGuideModal() {
     document.body.appendChild(modal);
   }
   modal.classList.remove("hidden");
-  modal.style.setProperty("display", "flex", "important");
-  modal.style.setProperty("z-index", "2147483647", "important");
+  modal.style.setProperty("display", "block", "important");
+  modal.style.setProperty("z-index", "9999", "important");
+  modal.style.setProperty("background", "#000", "important");
   modal.style.setProperty("visibility", "visible", "important");
   modal.style.setProperty("opacity", "1", "important");
   return modal;
@@ -29,10 +30,18 @@ function forceShowSingleGuideModal() {
     if (!element) return;
     element.classList.toggle("hidden", !visible);
     element.style.setProperty("display", visible ? display : "none", "important");
+    if (visible) {
+      element.style.removeProperty("visibility");
+      element.style.removeProperty("opacity");
+    }
   }
 
   function resetFullSizeCameraLayout(element, zIndex = 1) {
     if (!element) return;
+    if (element.id === "single-guide-vid") {
+      pinFullscreenCameraLayer(true);
+      return;
+    }
     element.style.setProperty("position", "absolute", "important");
     element.style.setProperty("z-index", String(zIndex), "important");
     element.style.setProperty("inset", "0", "important");
@@ -50,44 +59,96 @@ function forceShowSingleGuideModal() {
     element.style.setProperty("margin", "0", "important");
   }
 
+  function pinFullscreenCameraLayer(visible = true) {
+    const modal = document.getElementById("single-guide-modal");
+    const video = document.getElementById("single-guide-vid");
+    const stage = document.getElementById("single-guide-stage");
+    if (!video) return;
+    if (modal) {
+      if (video.parentElement !== modal) modal.insertBefore(video, modal.firstChild);
+      modal.style.setProperty("position", "fixed", "important");
+      modal.style.setProperty("inset", "0", "important");
+      modal.style.setProperty("width", "100vw", "important");
+      modal.style.setProperty("height", "100dvh", "important");
+      modal.style.setProperty("overflow", "visible", "important");
+      modal.style.setProperty("transform", "none", "important");
+      modal.style.setProperty("filter", "none", "important");
+      modal.style.setProperty("clip-path", "none", "important");
+      modal.style.setProperty("contain", "none", "important");
+    }
+    if (stage && stage.contains(video)) modal?.insertBefore(video, modal.firstChild);
+    video.style.setProperty("position", "fixed", "important");
+    video.style.setProperty("inset", "0", "important");
+    video.style.setProperty("top", "0", "important");
+    video.style.setProperty("right", "0", "important");
+    video.style.setProperty("bottom", "0", "important");
+    video.style.setProperty("left", "0", "important");
+    video.style.setProperty("width", "100vw", "important");
+    video.style.setProperty("height", "100dvh", "important");
+    video.style.setProperty("min-width", "100vw", "important");
+    video.style.setProperty("min-height", "100dvh", "important");
+    video.style.setProperty("max-width", "none", "important");
+    video.style.setProperty("max-height", "none", "important");
+    video.style.setProperty("margin", "0", "important");
+    video.style.setProperty("transform", "none", "important");
+    video.style.setProperty("object-fit", "cover", "important");
+    video.style.setProperty("object-position", "center center", "important");
+    video.style.setProperty("aspect-ratio", "auto", "important");
+    video.style.setProperty("clip-path", "none", "important");
+    video.style.setProperty("filter", "none", "important");
+    video.style.setProperty("z-index", "1", "important");
+    video.style.setProperty("display", visible ? "block" : "none", "important");
+    video.style.setProperty("visibility", visible ? "visible" : "hidden", "important");
+    video.removeAttribute("width");
+    video.removeAttribute("height");
+    video.classList.remove("hidden");
+  }
+
+  function scheduleFullscreenCameraLayerSync() {
+    const apply = () => {
+      const modal = document.getElementById("single-guide-modal");
+      if (!modal || modal.classList.contains("hidden")) return;
+      pinFullscreenCameraLayer(true);
+      resetLiveVideoLayout(true);
+    };
+    apply();
+    window.requestAnimationFrame(() => {
+      apply();
+      window.requestAnimationFrame(apply);
+    });
+    window.setTimeout(apply, 80);
+    window.setTimeout(apply, 240);
+  }
+
   function resetLiveVideoLayout(visible = true) {
     const video = document.getElementById("single-guide-vid");
     const stage = document.getElementById("single-guide-stage");
     if (!video) return;
+    pinFullscreenCameraLayer(visible);
     if (stage) {
       stage.classList.remove("hidden");
+      ["position", "inset", "top", "right", "bottom", "left", "width", "height", "min-width", "min-height", "max-width", "max-height", "transform", "clip-path", "overflow"].forEach((property) => {
+        stage.style.removeProperty(property);
+      });
       stage.style.setProperty("display", "block", "important");
-      stage.style.setProperty("position", "relative", "important");
-      stage.style.setProperty("inset", "auto", "important");
-      stage.style.setProperty("width", "100%", "important");
-      stage.style.setProperty("height", "100%", "important");
-      stage.style.setProperty("flex", "1 1 0%", "important");
-      stage.style.setProperty("box-sizing", "border-box", "important");
-      stage.style.setProperty("min-height", "0", "important");
-      stage.style.setProperty("min-width", "0", "important");
-      stage.style.setProperty("max-width", "none", "important");
-      stage.style.setProperty("max-height", "none", "important");
-      stage.style.setProperty("overflow", "hidden", "important");
-      stage.style.setProperty("background", "#000", "important");
-      stage.style.setProperty("visibility", visible ? "visible" : "hidden", "important");
+      stage.style.setProperty("visibility", "visible", "important");
+      stage.style.setProperty("background", "transparent", "important");
     }
-    resetFullSizeCameraLayout(video, 0);
-    video.classList.remove("hidden");
-    video.style.setProperty("display", "block", "important");
-    video.style.setProperty("visibility", visible ? "visible" : "hidden", "important");
+    pinFullscreenCameraLayer(visible);
   }
 
   function resetGuideCameraLayers() {
+    if (captureInProgress) return;
     clearPreview();
     window.__detectedCardNormBox = null;
     window.__detectedCardCorners = null;
     window.__autoCaptureFrame = null;
     const frame = document.getElementById("single-guide-frame");
     if (frame) {
-      frame.style.border = "3px solid #fff";
-      frame.style.borderRadius = "14px";
-      frame.style.background = "rgba(255,255,255,0.04)";
-      frame.style.boxShadow = "0 0 0 9999px rgba(0,0,0,0.35)";
+      frame.style.border = "2px solid rgba(255,255,255,0.92)";
+      frame.style.borderRadius = "16px";
+      frame.style.background = "transparent";
+      frame.style.setProperty("box-shadow", "none", "important");
       frame.style.opacity = "1";
       frame.style.visibility = "visible";
       const label = frame.querySelector("span");
@@ -151,6 +212,7 @@ function forceShowSingleGuideModal() {
       }
       video.pause();
       video.srcObject = null;
+      try { video.load(); } catch (error) {}
     }
   }
 
@@ -203,8 +265,7 @@ function forceShowSingleGuideModal() {
   function syncFallbackLabel() {
     const fallback = document.getElementById("single-guide-fallback");
     if (!fallback) return;
-    if (singleModeOptions.fallbackLabel) fallback.textContent = singleModeOptions.fallbackLabel;
-    else fallback.textContent = "📁 アルバムから選ぶ";
+    fallback.setAttribute("aria-label", "アルバムから選ぶ");
   }
 
   function showError(message) {
@@ -224,7 +285,7 @@ function forceShowSingleGuideModal() {
       setVisible(error, false);
     }
     const fallback = document.getElementById("single-guide-fallback");
-    if (fallback) setVisible(fallback, false);
+    if (fallback) setVisible(fallback, true, "inline-flex");
   }
 
   function setLiveView(visible) {
@@ -242,7 +303,9 @@ function forceShowSingleGuideModal() {
     setVisible(frame, visible);
     if (frame) frame.style.setProperty("visibility", visible ? "visible" : "hidden", "important");
     setVisible(liveControls, visible);
-    setVisible(previewActions, !visible, "block");
+    setVisible(previewActions, !visible, "grid");
+    const modal = document.getElementById("single-guide-modal");
+    if (modal) modal.style.setProperty("background", visible ? "transparent" : "#000", "important");
   }
 
   async function startSingleStream() {
@@ -377,8 +440,9 @@ function forceShowSingleGuideModal() {
     syncFallbackLabel();
     const fallback = document.getElementById("single-guide-fallback");
     if (fallback) setVisible(fallback, supportsImageFallback(), "inline-flex");
+    window.__syncGuideCamShell?.();
     setLiveView(true);
-    scheduleBackSideLayoutSync();
+    /* scheduleBackSideLayoutSync disabled */
     await startSingleStream();
     window.__cardFrameDetector?.startLoop?.();
   };
@@ -428,33 +492,46 @@ function forceShowSingleGuideModal() {
       return;
     }
     if (mode === "post") window._requestSellAiSearch = true;
+    if (mode === "mycards" || mode === "post") window.__guideCamSearch = true;
     singleModeOptions = {};
     forceCloseModal();
     input.click();
   };
 
-  function dispatchGuideShotFile(file) {
+  async function dispatchGuideShotFile(file) {
+    if (!file) return;
     const mode = window.__singleGuideMode || singleMode || "post";
     const side = window.__singleGuideSide || "front";
-    const onComplete = singleModeOptions.onComplete;
+    const onComplete = singleModeOptions?.onComplete;
     if (typeof onComplete === "function") {
-      singleModeOptions = {};
-      forceCloseModal();
-      Promise.resolve().then(() => onComplete(file, { mode, side })).catch((error) => {
+      try {
+        await onComplete(file, { mode, side });
+      } catch (error) {
         console.error("ガイド枠カメラの撮影画像を処理できませんでした:", error);
         window.showToast?.("撮影した画像を読み込めませんでした。もう一度お試しください。", "error");
-      });
+        return;
+      }
+      singleModeOptions = {};
+      forceCloseModal();
+      return;
+    }
+    const input = guideShotInputForMode(mode);
+    if (!input) {
+      showError("撮影した画像を渡せませんでした。画面を閉じて、もう一度お試しください。");
+      return;
+    }
+    if (typeof DataTransfer !== "function") {
+      showError("このブラウザでは撮影した画像を渡せません。別のブラウザでお試しください。");
       return;
     }
     const dt = new DataTransfer();
     dt.items.add(file);
-    const input = guideShotInputForMode(mode);
-    singleModeOptions = {};
-    forceCloseModal();
-    if (!input) return;
     window.__fromGuide = true;
+    if (mode === "mycards" || mode === "post") window.__guideCamSearch = true;
     input.files = dt.files;
     input.dispatchEvent(new Event("change", { bubbles: true }));
+    singleModeOptions = {};
+    forceCloseModal();
   }
 
   window.__dispatchGuideShotFile = dispatchGuideShotFile;
@@ -593,8 +670,8 @@ function forceShowSingleGuideModal() {
     }
   };
 
-  window.useSingleGuidePhoto = function () {
-    if (pendingPhoto) dispatchGuideShotFile(pendingPhoto);
+  window.useSingleGuidePhoto = async function () {
+    if (pendingPhoto) await dispatchGuideShotFile(pendingPhoto);
   };
 
   window.retakeSingleGuidePhoto = async function () {
@@ -608,9 +685,18 @@ function forceShowSingleGuideModal() {
     if (snapButton) snapButton.disabled = false;
     clearPreview();
     hideError();
+    const preview = document.getElementById("single-guide-preview");
+    if (preview) {
+      preview.classList.add("hidden");
+      preview.style.setProperty("display", "none", "important");
+      preview.style.setProperty("visibility", "hidden", "important");
+    }
     setLiveView(true);
+    pinFullscreenCameraLayer(true);
     await startSingleStream();
-    scheduleBackSideLayoutSync();
+    pinFullscreenCameraLayer(true);
+    scheduleFullscreenCameraLayerSync();
+    /* scheduleBackSideLayoutSync disabled */
     const video = document.getElementById("single-guide-vid");
     if (video?.paused) {
       try {
@@ -624,7 +710,11 @@ function forceShowSingleGuideModal() {
     window.__detectedCardCorners = null;
     window.__autoCaptureFrame = null;
     window.__cardFrameDetector?.startLoop?.();
+    scheduleFullscreenCameraLayerSync();
   };
+
+  window.__pinSingleGuideCameraLayer = pinFullscreenCameraLayer;
+  window.__scheduleSingleGuideCameraLayerSync = scheduleFullscreenCameraLayerSync;
 })();
 
 window.forceCloseSingleGuideModal = function () {
@@ -653,3 +743,5 @@ document.addEventListener("click", function (event) {
     window.closeSingleGuideCam();
   }
 }, true);
+
+

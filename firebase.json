@@ -16,6 +16,26 @@
         "firebase-debug.log",
         "firebase-debug.*.log"
       ]
+    },
+    {
+      "source": "functions-x",
+      "codebase": "x",
+      "ignore": [
+        "node_modules",
+        ".git",
+        "firebase-debug.log",
+        "firebase-debug.*.log"
+      ]
+    },
+    {
+      "source": "functions-line",
+      "codebase": "line",
+      "ignore": [
+        "node_modules",
+        ".git",
+        "firebase-debug.log",
+        "firebase-debug.*.log"
+      ]
     }
   ],
   "hosting": {
@@ -24,7 +44,9 @@
       "firebase.json",
       "**/.*",
       "**/node_modules/**",
-      "functions/**"
+      "functions/**",
+      "functions-x/**",
+      "functions-line/**"
     ],
     "cleanUrls": true,
     "trailingSlash": false,
@@ -33,6 +55,16 @@
         "source": "/about.html",
         "destination": "/about/",
         "type": 301
+      }
+    ],
+    "rewrites": [
+      {
+        "source": "/privacy",
+        "destination": "/privacy.html"
+      },
+      {
+        "source": "/terms",
+        "destination": "/terms.html"
       }
     ],
     "headers": [

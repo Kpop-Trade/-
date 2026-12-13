@@ -53,6 +53,9 @@
   }
 
   function providerFromUser(user) {
+    const uid = String(user?.uid || "");
+    if (uid.startsWith("line:")) return "line";
+    if (uid.startsWith("x:")) return "twitter";
     const ids = Array.isArray(user?.providerData)
       ? user.providerData.map((item) => String(item?.providerId || ""))
       : [];
@@ -126,8 +129,8 @@
       otherBtn.onclick = async () => {
         const ok = typeof window.appConfirm === "function"
           ? await window.appConfirm(
-            "この端末の「前回ログイン」記憶を消して、別のアカウントで新しくログインしますか？\n（複垢になる可能性があります）",
-            "記憶を消して続行",
+            "この端末には以前ログインしたアカウントの履歴があります。別のアカウントでログインを続けますか？（複数アカウントの作成は規約で禁止されています）",
+            "別アカウントで続行",
             true
           )
           : window.confirm("前回ログインの記憶を消して別アカウントでログインしますか？");
