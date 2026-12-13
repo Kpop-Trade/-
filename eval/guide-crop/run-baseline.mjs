@@ -181,6 +181,32 @@ function toReportRow(result) {
   };
 }
 
+function compareReports(baseline, rows) {
+  const before = baseline.cases || [];
+  const initiallyMissed = before.filter((row) => !row.detection);
+  const current = new Map(rows.map((row) => [row.id, row]));
+  const byCategory = {};
+  for (const row of initiallyMissed) {
+    const category = row.category || "unknown";
+    const after = current.get(row.id);
+    if (!byCategory[category]) {
+      byCategory[category] = { baselineMisses: 0, newlyDetected: 0, stillUndetected: 0 };
+    }
+    byCategory[category].baselineMisses++;
+    if (after?.detection) byCategory[category].newlyDetected++;
+    else byCategory[category].stillUndetected++;
+  }
+  const recovered = initiallyMissed.filter((row) => current.get(row.id)?.detection).length;
+  return {
+    baseline: baseline.summary,
+    current: summarize(rows),
+    originalMisses: initiallyMissed.length,
+    newlyDetected: recovered,
+    stillUndetected: initiallyMissed.length - recovered,
+    byCategory
+  };
+}
+
 async function main() {
   process.env.HF_HUB_DISABLE_TELEMETRY = "1";
   const runDino = process.argv.includes("--with-dino");
@@ -255,6 +281,10 @@ async function main() {
         byCategory[category] = summarize(categoryRows);
       }
     }
+    const compareArg = process.argv.find((arg) => arg.startsWith("--compare="));
+    const comparison = compareArg
+      ? compareReports(JSON.parse(await readFile(path.resolve(ROOT, compareArg.slice("--compare=".length)), "utf8")), rows)
+      : null;
     const report = {
       generatedAt: new Date().toISOString(),
       model: MODEL_ID,
@@ -270,6 +300,7 @@ async function main() {
         warpInsetPercent: warpInset * 100
       },
       summary: summarize(rows),
+      comparison,
       negativeCases: {
         cases: rows.filter((row) => row.category === "negative").length,
         falsePositives: rows.filter((row) => row.category === "negative" && row.detection).length
@@ -277,13 +308,16 @@ async function main() {
       byCategory,
       cases: rows
     };
-    const outputPath = path.join(HERE, "baseline.json");
-    const { writeFile: writeReport } = await import("node:fs/promises");
-    await writeReport(outputPath, `${JSON.stringify(report, null, 2)}\n`);
+    const outputArg = process.argv.find((arg) => arg.startsWith("--output="));
+    const outputPath = outputArg
+      ? path.resolve(ROOT, outputArg.slice("--output=".length))
+      : path.join(HERE, "baseline.json");
+    await writeFile(outputPath, `${JSON.stringify(report, null, 2)}\n`);
     console.log(JSON.stringify({
       output: path.relative(ROOT, outputPath),
       dino: report.dino,
       summary: report.summary,
+      comparison: report.comparison,
       negativeCases: report.negativeCases,
       byCategory: report.byCategory
     }, null, 2));
