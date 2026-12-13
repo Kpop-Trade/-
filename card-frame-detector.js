@@ -31,7 +31,7 @@
   const ASPECT_MAX = 1.62;
   const STABLE_NEED = 3;
   const DETECTION_INTERVAL_MS = 50;
-  const MAX_MISSED_DETECTION_FRAMES = 5;
+  const MAX_MISSED_DETECTION_FRAMES = 10;
   const MAX_CORNER_JUMP = 0.18;
   const CORNER_LERP = 0.35;
   const OVERLAY_GRACE_MS = 150;
@@ -66,6 +66,8 @@
     pairParallelAngle: 12 * Math.PI / 180,
     pairOrthogonalMin: 55 * Math.PI / 180,
     pairOrthogonalMax: 125 * Math.PI / 180,
+    guideOrientationTolerance: 22 * Math.PI / 180,
+    guideBandFraction: 0.22,
     maxCandidateCount: 1600
   });
   let bestFrameCanvas = null;
@@ -384,6 +386,28 @@
     if (Math.abs(den) < 1e-6) return null;
     const t = ((p1.x - p3.x) * (p3.y - p4.y) - (p1.y - p3.y) * (p3.x - p4.x)) / den;
     return { x: p1.x + t * (p2.x - p1.x), y: p1.y + t * (p2.y - p1.y) };
+  }
+
+  function linePositionAt(line, axis, coordinate) {
+    if (axis === "horizontal") {
+      if (Math.abs(line.dx) < 1e-6) return null;
+      return line.my + ((coordinate - line.mx) * line.dy) / line.dx;
+    }
+    if (Math.abs(line.dy) < 1e-6) return null;
+    return line.mx + ((coordinate - line.my) * line.dx) / line.dy;
+  }
+
+  function pairMatchesGuideSides(pair, axis, guide, bandFraction) {
+    const horizontal = axis === "horizontal";
+    const first = horizontal ? guide.y0 : guide.x0;
+    const second = horizontal ? guide.y1 : guide.x1;
+    const center = horizontal ? (guide.x0 + guide.x1) / 2 : (guide.y0 + guide.y1) / 2;
+    const span = second - first;
+    const positions = [linePositionAt(pair.a, axis, center), linePositionAt(pair.b, axis, center)];
+    if (positions.some((position) => position == null)) return false;
+    positions.sort((a, b) => a - b);
+    return Math.abs(positions[0] - first) <= span * bandFraction
+      && Math.abs(positions[1] - second) <= span * bandFraction;
   }
 
   /** 最小二乗直線フィット */
@@ -1119,68 +1143,39 @@
     for (let y = roi.y0 + 1; y < roi.y1 - 1; y++) {
       for (let x = roi.x0 + 1; x < roi.x1 - 1; x++) {
         const index = y * w + x;
-        const grayX = (
-          -planes.gray[index - w - 1] - 2 * planes.gray[index - 1] - planes.gray[index + w - 1]
-          + planes.gray[index - w + 1] + 2 * planes.gray[index + 1] + planes.gray[index + w + 1]
+        const redX = (
+          -planes.r[index - w - 1] - 2 * planes.r[index - 1] - planes.r[index + w - 1]
+          + planes.r[index - w + 1] + 2 * planes.r[index + 1] + planes.r[index + w + 1]
         ) / 4;
-        const grayY = (
-          -planes.gray[index - w - 1] - 2 * planes.gray[index - w] - planes.gray[index - w + 1]
-          + planes.gray[index + w - 1] + 2 * planes.gray[index + w] + planes.gray[index + w + 1]
+        const redY = (
+          -planes.r[index - w - 1] - 2 * planes.r[index - w] - planes.r[index - w + 1]
+          + planes.r[index + w - 1] + 2 * planes.r[index + w] + planes.r[index + w + 1]
         ) / 4;
-        const satX = (
-          -planes.saturation[index - w - 1] - 2 * planes.saturation[index - 1] - planes.saturation[index + w - 1]
-          + planes.saturation[index - w + 1] + 2 * planes.saturation[index + 1] + planes.saturation[index + w + 1]
+        const greenX = (
+          -planes.g[index - w - 1] - 2 * planes.g[index - 1] - planes.g[index + w - 1]
+          + planes.g[index - w + 1] + 2 * planes.g[index + 1] + planes.g[index + w + 1]
         ) / 4;
-        const satY = (
-          -planes.saturation[index - w - 1] - 2 * planes.saturation[index - w] - planes.saturation[index - w + 1]
-          + planes.saturation[index + w - 1] + 2 * planes.saturation[index + w] + planes.saturation[index + w + 1]
+        const greenY = (
+          -planes.g[index - w - 1] - 2 * planes.g[index - w] - planes.g[index - w + 1]
+          + planes.g[index + w - 1] + 2 * planes.g[index + w] + planes.g[index + w + 1]
         ) / 4;
-        const grayStrength = Math.hypot(grayX, grayY);
-        const satStrength = Math.hypot(satX, satY) * 0.7;
-        let directionX = grayX, directionY = grayY;
-        let directionStrength = grayStrength;
-        if (satStrength > directionStrength) {
-          directionX = satX; directionY = satY; directionStrength = satStrength;
+        const blueX = (
+          -planes.b[index - w - 1] - 2 * planes.b[index - 1] - planes.b[index + w - 1]
+          + planes.b[index - w + 1] + 2 * planes.b[index + 1] + planes.b[index + w + 1]
+        ) / 4;
+        const blueY = (
+          -planes.b[index - w - 1] - 2 * planes.b[index - w] - planes.b[index - w + 1]
+          + planes.b[index + w - 1] + 2 * planes.b[index + w] + planes.b[index + w + 1]
+        ) / 4;
+        let directionX = redX, directionY = redY;
+        let strength = Math.hypot(redX, redY);
+        const greenStrength = Math.hypot(greenX, greenY);
+        if (greenStrength > strength) {
+          directionX = greenX; directionY = greenY; strength = greenStrength;
         }
-        let strength = Math.max(grayStrength, satStrength);
-        if (backSide) {
-          const redX = (
-            -planes.r[index - w - 1] - 2 * planes.r[index - 1] - planes.r[index + w - 1]
-            + planes.r[index - w + 1] + 2 * planes.r[index + 1] + planes.r[index + w + 1]
-          ) / 4;
-          const redY = (
-            -planes.r[index - w - 1] - 2 * planes.r[index - w] - planes.r[index - w + 1]
-            + planes.r[index + w - 1] + 2 * planes.r[index + w] + planes.r[index + w + 1]
-          ) / 4;
-          const greenX = (
-            -planes.g[index - w - 1] - 2 * planes.g[index - 1] - planes.g[index + w - 1]
-            + planes.g[index - w + 1] + 2 * planes.g[index + 1] + planes.g[index + w + 1]
-          ) / 4;
-          const greenY = (
-            -planes.g[index - w - 1] - 2 * planes.g[index - w] - planes.g[index - w + 1]
-            + planes.g[index + w - 1] + 2 * planes.g[index + w] + planes.g[index + w + 1]
-          ) / 4;
-          const blueX = (
-            -planes.b[index - w - 1] - 2 * planes.b[index - 1] - planes.b[index + w - 1]
-            + planes.b[index - w + 1] + 2 * planes.b[index + 1] + planes.b[index + w + 1]
-          ) / 4;
-          const blueY = (
-            -planes.b[index - w - 1] - 2 * planes.b[index - w] - planes.b[index - w + 1]
-            + planes.b[index + w - 1] + 2 * planes.b[index + w] + planes.b[index + w + 1]
-          ) / 4;
-          const colorStrength = Math.hypot(redX, redY, greenX, greenY, blueX, blueY);
-          strength = Math.max(strength, colorStrength);
-          if (colorStrength > directionStrength) {
-            let channelStrength = Math.hypot(redX, redY);
-            directionX = redX; directionY = redY;
-            const greenStrength = Math.hypot(greenX, greenY);
-            if (greenStrength > channelStrength) {
-              channelStrength = greenStrength; directionX = greenX; directionY = greenY;
-            }
-            if (Math.hypot(blueX, blueY) > channelStrength) {
-              directionX = blueX; directionY = blueY;
-            }
-          }
+        const blueStrength = Math.hypot(blueX, blueY);
+        if (blueStrength > strength) {
+          directionX = blueX; directionY = blueY; strength = blueStrength;
         }
         edgeMagnitude[index] = strength;
         gradientX[index] = directionX;
@@ -1299,9 +1294,13 @@
         if (lineAngleDifference(a.angle, b.angle) > config.pairParallelAngle) continue;
         const separation = Math.abs(a.rho - b.rho);
         if (separation < config.minLineSpan || separation > maxSpan * 0.78) continue;
+        const horizontal = lineAngleDifference(a.angle, 0) <= config.guideOrientationTolerance;
+        const vertical = lineAngleDifference(a.angle, Math.PI / 2) <= config.guideOrientationTolerance;
+        if (!horizontal && !vertical) continue;
         linePairs.push({
           a, b,
-            angle: meanLineAngle(a.angle, b.angle),
+          axis: horizontal ? "horizontal" : "vertical",
+          angle: meanLineAngle(a.angle, b.angle),
           strength: Math.min(a.support, b.support) * Math.min(a.votes, b.votes)
         });
       }
@@ -1316,6 +1315,11 @@
       const pairA = linePairs[first];
       for (let second = first + 1; second < linePairs.length && candidatesTested < config.maxCandidateCount; second++) {
         const pairB = linePairs[second];
+        if (pairA.axis === pairB.axis) continue;
+        const horizontalPair = pairA.axis === "horizontal" ? pairA : pairB;
+        const verticalPair = pairA.axis === "vertical" ? pairA : pairB;
+        if (!pairMatchesGuideSides(horizontalPair, "horizontal", guide, config.guideBandFraction)
+          || !pairMatchesGuideSides(verticalPair, "vertical", guide, config.guideBandFraction)) continue;
         const orthogonalAngle = lineAngleDifference(pairA.angle, pairB.angle);
         if (orthogonalAngle < config.pairOrthogonalMin || orthogonalAngle > config.pairOrthogonalMax) continue;
         candidatesTested++;
@@ -1337,7 +1341,7 @@
           || geometry.parallelAngle > 25) continue;
 
         const areaRatio = geometry.area / guideArea;
-        if (areaRatio < 0.24 || areaRatio > 1.55) continue;
+        if (areaRatio < 0.65 || areaRatio > 0.98) continue;
         const minX = Math.min(...corners.map((point) => point.x));
         const maxX = Math.max(...corners.map((point) => point.x));
         const minY = Math.min(...corners.map((point) => point.y));
@@ -1355,7 +1359,7 @@
         );
         if (edgeSupport.minimum < 0.12 || edgeSupport.average < 0.30) continue;
         const aspectScore = 1 - Math.min(1, Math.abs(geometry.aspect - CARD_ASPECT) / 0.30);
-        const areaScore = 1 - Math.min(1, Math.abs(areaRatio - 0.62) / 0.8);
+        const areaScore = 1 - Math.min(1, Math.abs(areaRatio - 0.82) / 0.33);
         const centerDistance = Math.hypot(offsetX, offsetY);
         const centerScore = 1 - Math.min(1, centerDistance / 0.9);
         const supportScore = edgeSupport.average * 0.65 + edgeSupport.minimum * 0.35;
@@ -1434,9 +1438,6 @@
     const pushBg = (x, y) => {
       if (x < 1 || y < 1 || x >= w - 1 || y >= h - 1) return;
       const i = (y * w + x) * 4;
-      // 極端なハイライト/影は除外
-      const lum = 0.299 * data[i] + 0.587 * data[i + 1] + 0.114 * data[i + 2];
-      if (lum < 18 || lum > 245) return;
       bgLabs.push(rgbToLab(data[i], data[i + 1], data[i + 2]));
     };
     for (let x = Math.max(1, gx0 - 10); x <= Math.min(w - 2, gx1 + 10); x += 2) {
@@ -1494,43 +1495,20 @@
     for (let y = ry0 + 1; y < ry1 - 1; y++) {
       for (let x = rx0 + 1; x < rx1 - 1; x++) {
         const i = y * w + x;
-        const [grayX, grayY] = sobelPlane(gray, i);
         const [redX, redY] = sobelPlane(planes.r, i);
         const [greenX, greenY] = sobelPlane(planes.g, i);
         const [blueX, blueY] = sobelPlane(planes.b, i);
-        const [saturationX, saturationY] = sobelPlane(planes.saturation, i);
-        const [valueX, valueY] = sobelPlane(planes.value, i);
-        const luminanceGradient = Math.hypot(grayX, grayY);
-        const colorGradient = Math.sqrt(
-          redX * redX + redY * redY +
-          greenX * greenX + greenY * greenY +
-          blueX * blueX + blueY * blueY +
-          saturationX * saturationX + saturationY * saturationY +
-          valueX * valueX + valueY * valueY
-        ) / 2;
-        let directionX = grayX, directionY = grayY;
-        let directionStrength = luminanceGradient;
+        let directionX = redX, directionY = redY;
         let strength = Math.hypot(redX, redY);
-        if (strength > directionStrength) {
-          directionX = redX; directionY = redY; directionStrength = strength;
+        const greenStrength = Math.hypot(greenX, greenY);
+        if (greenStrength > strength) {
+          directionX = greenX; directionY = greenY; strength = greenStrength;
         }
-        strength = Math.hypot(greenX, greenY);
-        if (strength > directionStrength) {
-          directionX = greenX; directionY = greenY; directionStrength = strength;
+        const blueStrength = Math.hypot(blueX, blueY);
+        if (blueStrength > strength) {
+          directionX = blueX; directionY = blueY; strength = blueStrength;
         }
-        strength = Math.hypot(blueX, blueY);
-        if (strength > directionStrength) {
-          directionX = blueX; directionY = blueY; directionStrength = strength;
-        }
-        strength = Math.hypot(saturationX, saturationY);
-        if (strength > directionStrength) {
-          directionX = saturationX; directionY = saturationY;
-        }
-        strength = Math.hypot(valueX, valueY);
-        if (strength > directionStrength) {
-          directionX = valueX; directionY = valueY;
-        }
-        sobel[i] = luminanceGradient * 0.45 + colorGradient * 0.55;
+        sobel[i] = strength;
         sobelX[i] = directionX;
         sobelY[i] = directionY;
       }
@@ -1730,7 +1708,7 @@
     const maxY = Math.max(...cornersPx.map((point) => point.y));
     const boxArea = Math.max(1, (maxX - minX) * (maxY - minY));
     const areaRatio = geometry.area / guideArea;
-    if (areaRatio < 0.55 || areaRatio > 1.20) return null;
+    if (areaRatio < 0.65 || areaRatio > 0.98) return null;
     const overlapWidth = Math.max(0, Math.min(maxX, gx1) - Math.max(minX, gx0));
     const overlapHeight = Math.max(0, Math.min(maxY, gy1) - Math.max(minY, gy0));
     const overlapRatio = overlapWidth * overlapHeight / boxArea;
@@ -1753,7 +1731,7 @@
 
     // 面積・アスペクト・エッジ・ピントから信頼度
     const aspectScore = 1 - Math.min(1, Math.abs(geometry.aspect - CARD_ASPECT) / 0.24);
-    const areaScore = 1 - Math.min(1, Math.abs(areaRatio - 0.82) / 0.70);
+    const areaScore = 1 - Math.min(1, Math.abs(areaRatio - 0.82) / 0.33);
     const centerScore = 1 - Math.min(1, centerDistance / 0.52);
     const overlapScore = Math.min(1, overlapRatio);
     const angleError = Math.max(...geometry.angles.map((angle) => Math.abs(angle - 90)));
@@ -2095,7 +2073,7 @@
       y: Math.max(0, y0),
       w: Math.max(0, Math.min(1, x1) - Math.max(0, x0)),
       h: Math.max(0, Math.min(1, y1) - Math.max(0, y0))
-    }, 0.14);
+    }, 0.11);
   }
 
   function getCoverMap(video, videoRect, overlay) {
@@ -2255,7 +2233,7 @@
             y: Math.max(0, y0),
             w: Math.max(0, Math.min(1, x1) - Math.max(0, x0)),
             h: Math.max(0, Math.min(1, y1) - Math.max(0, y0))
-          }, 0.14);
+          }, 0.11);
 
           const detectionTime = performance.now();
           if (!isProcessing && detectionTime - lastDetectionAt >= DETECTION_INTERVAL_MS) {
@@ -2292,7 +2270,7 @@
               if (!detectionStartedAt) detectionStartedAt = performance.now();
               if (!targetCorners) {
                 smoothBox = { ...detected.box };
-                targetCorners = detected.corners.map((c) => ({ ...c }));
+                targetCorners = detected.corners.map((corner) => ({ ...corner }));
                 currentCorners = targetCorners.map((c) => ({ ...c }));
                 stableFrames = 1;
                 cornerHistory = [detected.corners.map((c) => ({ ...c }))];
@@ -2306,7 +2284,10 @@
                 smoothBox.y += (detected.box.y - smoothBox.y) * CORNER_LERP;
                 smoothBox.w += (detected.box.w - smoothBox.w) * CORNER_LERP;
                 smoothBox.h += (detected.box.h - smoothBox.h) * CORNER_LERP;
-                targetCorners = detected.corners.map((c) => ({ ...c }));
+                targetCorners = targetCorners.map((corner, index) => ({
+                  x: corner.x + (detected.corners[index].x - corner.x) * CORNER_LERP,
+                  y: corner.y + (detected.corners[index].y - corner.y) * CORNER_LERP
+                }));
 
                 const focused = detected.focus >= FOCUS_MIN;
                 const edged = detected.edgeScore >= EDGE_MIN * lastThresholdScale;
@@ -2340,22 +2321,24 @@
               }
             } else {
               missedDetectionFrames++;
-              detectionStartedAt = 0;
-              stableFrames = 0;
-              cornerHistory = [];
-              bestFrameFocus = 0;
-              bestFrameCorners = null;
-              bestFrameCanvas = null;
-              lastFocusScore = 0;
-              lastEdgeScore = 0;
-              lastConfidence = 0;
-              lockStartedAt = 0;
-              window.__detectedCardNormBox = null;
-              window.__detectedCardCorners = null;
-              window.__detectedCardFocus = 0;
-              window.__detectedCardConfidence = 0;
-              window.__autoCaptureFrame = null;
-              if (performance.now() - lastTrackedAt > OVERLAY_GRACE_MS) {
+              if (targetCorners && missedDetectionFrames <= MAX_MISSED_DETECTION_FRAMES) {
+                lastTrackedAt = performance.now();
+              } else {
+                detectionStartedAt = 0;
+                stableFrames = 0;
+                cornerHistory = [];
+                bestFrameFocus = 0;
+                bestFrameCorners = null;
+                bestFrameCanvas = null;
+                lastFocusScore = 0;
+                lastEdgeScore = 0;
+                lastConfidence = 0;
+                lockStartedAt = 0;
+                window.__detectedCardNormBox = null;
+                window.__detectedCardCorners = null;
+                window.__detectedCardFocus = 0;
+                window.__detectedCardConfidence = 0;
+                window.__autoCaptureFrame = null;
                 smoothBox = null;
                 targetCorners = null;
                 currentCorners = null;
@@ -2405,15 +2388,15 @@
           if (captureReady) {
             autoCaptured = true;
             window.__detectedCardNormBox = { ...smoothBox };
-            const captureCorners = targetCorners.map((c) => ({ ...c }));
+            const captureCorners = (bestFrameCorners || targetCorners).map((c) => ({ ...c }));
+            window.__autoCaptureFrame = bestFrameCanvas;
             window.__detectedCardCorners = captureCorners.map((c) => ({ ...c }));
             window.__singleGuideAutoCapture = true;
             window.__singleGuideQuadCache = {
               corners: captureCorners,
               capturedAt: now,
-              frame: null
+              frame: bestFrameCanvas
             };
-            window.__autoCaptureFrame = null;
             if (typeof window.snapSingleGuideCam === "function") {
               window.snapSingleGuideCam();
             }
