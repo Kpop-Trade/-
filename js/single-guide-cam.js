@@ -23,6 +23,7 @@ function forceShowSingleGuideModal() {
   let captureInProgress = false;
   let capturePromise = null;
   let closeAfterCapture = false;
+  let isCapturedPreview = false;
   let pendingPhoto = null;
   let previewUrl = null;
 
@@ -316,7 +317,13 @@ function forceShowSingleGuideModal() {
       previewActions.style.setProperty("pointer-events", "auto", "important");
       previewActions.querySelectorAll("button").forEach((button) => {
         button.style.setProperty("pointer-events", "auto", "important");
+        button.disabled = false;
       });
+    }
+    const preview = document.getElementById("single-guide-preview");
+    if (!visible && isCapturedPreview && preview?.src) {
+      setVisible(preview, true);
+      preview.style.setProperty("z-index", "9994", "important");
     }
     const modal = document.getElementById("single-guide-modal");
     if (modal) modal.style.setProperty("background", visible ? "transparent" : "#000", "important");
@@ -332,11 +339,11 @@ function forceShowSingleGuideModal() {
     resetLiveVideoLayout(true);
     hideError();
 
+    let stream;
     try {
       if (!navigator.mediaDevices || typeof navigator.mediaDevices.getUserMedia !== "function") {
         throw new Error("この環境ではカメラを利用できません。画像を選択してください。");
       }
-      let stream;
       try {
         stream = await navigator.mediaDevices.getUserMedia({
           video: {
@@ -360,6 +367,15 @@ function forceShowSingleGuideModal() {
           audio: false
         });
       }
+    } catch (error) {
+      if (requestId === streamRequestId && !isCapturedPreview) {
+        console.error("ガイド枠カメラを起動できませんでした:", error);
+        showError("カメラを起動できませんでした。カメラの使用を許可してから、もう一度お試しください。");
+      }
+      return;
+    }
+
+    try {
       const videoTrack = stream.getVideoTracks()[0];
       const capabilities = videoTrack?.getCapabilities?.();
       const continuousFocus = capabilities?.focusMode?.includes("continuous");
@@ -399,8 +415,7 @@ function forceShowSingleGuideModal() {
     } catch (error) {
       if (requestId === streamRequestId) {
         stopSingleStream();
-        console.error("ガイド枠カメラを起動できませんでした:", error);
-        showError("カメラを起動できませんでした。カメラの使用を許可してから、もう一度お試しください。");
+        console.error("ガイド枠カメラ映像の準備に失敗しました:", error);
       }
     }
   }
@@ -423,6 +438,8 @@ function forceShowSingleGuideModal() {
     captureRequestId += 1;
     captureInProgress = false;
     closeAfterCapture = false;
+    isCapturedPreview = false;
+    window.__singleGuideCapturedPreview = false;
     singleMode = mode || "post";
     singleModeOptions = options && typeof options === "object" ? options : {};
     window.__singleGuideMode = singleMode;
@@ -681,8 +698,10 @@ function forceShowSingleGuideModal() {
     capturePromise = jpegPromise;
     try {
       const blob = await jpegPromise;
-      stopSingleStream();
       if (requestId !== captureRequestId) return;
+      isCapturedPreview = true;
+      window.__singleGuideCapturedPreview = true;
+      stopSingleStream();
       const file = new File([blob], "single_guide_card.jpg", { type: "image/jpeg" });
       clearPreview();
       pendingPhoto = file;
@@ -726,6 +745,8 @@ function forceShowSingleGuideModal() {
     captureRequestId += 1;
     captureInProgress = false;
     closeAfterCapture = false;
+    isCapturedPreview = false;
+    window.__singleGuideCapturedPreview = false;
     const snapButton = document.getElementById("single-guide-snap");
     if (snapButton) snapButton.disabled = false;
     clearPreview();
@@ -748,7 +769,6 @@ function forceShowSingleGuideModal() {
         await video.play();
       } catch (error) {
         console.error("ガイド枠カメラの再生を再開できませんでした:", error);
-        showError("カメラ映像を再開できませんでした。もう一度お試しください。");
       }
     }
     window.__detectedCardNormBox = null;
