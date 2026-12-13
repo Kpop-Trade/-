@@ -240,26 +240,39 @@
     return renderTrustMarks(user, { link: false });
   }
 
-  function lineBadgeMarkup() {
-    const label = "LINE連携済み";
-    return `<span class="x-badge x-badge-line" data-x-badge data-x-signature="line" role="img" aria-label="${escapeHtml(label)}" title="${escapeHtml(label)}">${renderCheckIcon("silver", 18)}<span class="x-badge-tip">${escapeHtml(label)}</span></span>`;
+  function hasXTrust(user) {
+    if (!user) return false;
+    if (user.xVerified === true) return true;
+    const uid = String(user.uid || user.userId || "");
+    return !!uid && uid === currentUid() && isXLinked(user);
+  }
+
+  function trustTier(user) {
+    const x = hasXTrust(user);
+    const line = isLineLinked(user);
+    if (x && line) return "silver";
+    if (x || line) return "blue";
+    return "";
+  }
+
+  function trustLabel(user, tier) {
+    if (tier === "silver") return "XとLINEを連携済み";
+    if (isLineLinked(user)) return "LINE連携済み";
+    return "X認証済み";
   }
 
   function renderTrustMarks(user, options) {
+    const tier = trustTier(user);
+    if (!tier) return "";
     const shouldLink = !options || options.link !== false;
-    let html = "";
-    if (user && user.xVerified === true) {
-      const handle = cleanUsername(user.xUsername);
-      const label = (HANDLE_RE.test(handle) ? "@" + handle + " · " : "") + "青認証";
-      const signature = "blue|" + handle;
-      const icon = renderCheckIcon("blue", 18);
-      const href = shouldLink ? profileUrl(handle) : "";
-      html += href
-        ? `<a class="x-badge x-badge-link" href="${escapeHtml(href)}" target="_blank" rel="noopener noreferrer" data-x-badge data-x-signature="${escapeHtml(signature)}" aria-label="${escapeHtml(label)}" title="${escapeHtml(label)}">${icon}<span class="x-badge-tip">${escapeHtml(label)}</span></a>`
-        : `<span class="x-badge" data-x-badge data-x-signature="${escapeHtml(signature)}" tabindex="0" role="img" aria-label="${escapeHtml(label)}" title="${escapeHtml(label)}">${icon}<span class="x-badge-tip">${escapeHtml(label)}</span></span>`;
-    }
-    if (isLineLinked(user)) html += lineBadgeMarkup();
-    return html;
+    const handle = cleanUsername(user && user.xUsername);
+    const label = trustLabel(user, tier);
+    const signature = tier + "|" + handle;
+    const icon = renderCheckIcon(tier, 18);
+    const href = shouldLink && tier !== "silver" ? profileUrl(handle) : "";
+    return href
+      ? `<a class="x-badge x-badge-link" href="${escapeHtml(href)}" target="_blank" rel="noopener noreferrer" data-x-badge data-x-signature="${escapeHtml(signature)}" aria-label="${escapeHtml(label)}" title="${escapeHtml(label)}">${icon}<span class="x-badge-tip">${escapeHtml(label)}</span></a>`
+      : `<span class="x-badge" data-x-badge data-x-signature="${escapeHtml(signature)}" tabindex="0" role="img" aria-label="${escapeHtml(label)}" title="${escapeHtml(label)}">${icon}<span class="x-badge-tip">${escapeHtml(label)}</span></span>`;
   }
 
   function renderProfileXLink(user) {
@@ -293,19 +306,15 @@
         if (verifiedUser) refreshMyPageControl(verifiedUser);
       });
     }
-    const showX = source.xVerified === true || isXLinked(source);
-    const showLine = isLineLinked(source);
-    const marks = [];
-    if (showX) marks.push(renderCheckIcon("blue", 18));
-    if (showLine) marks.push(renderCheckIcon("silver", 18));
-    const label = marks.length
-      ? [showX ? "X認証済み" : "", showLine ? "LINE連携済み" : ""].filter(Boolean).join("・") + "。タップして連携情報を確認"
+    const tier = trustTier(source);
+    const label = tier
+      ? trustLabel(source, tier) + "。タップして連携情報を確認"
       : "認証を受ける";
-    const content = marks.length
-      ? `<span class="x-badge" role="img" aria-label="${escapeHtml(label)}">${marks.join("")}</span>`
+    const content = tier
+      ? `<span class="x-badge" role="img" aria-label="${escapeHtml(label)}">${renderCheckIcon(tier, 18)}</span>`
       : `${renderCheckIcon("blue", 18)}<span>認証を受ける</span>`;
     const signature = myPageControlSignature(user);
-    return `<button type="button" class="x-mypage-verify-trigger${marks.length ? " is-verified" : ""}" data-badge-rendered="1" data-badge-signature="${escapeHtml(signature)}" aria-label="${escapeHtml(label)}" aria-controls="x-verify-page" aria-expanded="false">${content}</button>`;
+    return `<button type="button" class="x-mypage-verify-trigger${tier ? " is-verified" : ""}" data-badge-rendered="1" data-badge-signature="${escapeHtml(signature)}" aria-label="${escapeHtml(label)}" aria-controls="x-verify-page" aria-expanded="false">${content}</button>`;
   }
 
   function refreshMyPageControl(user) {
