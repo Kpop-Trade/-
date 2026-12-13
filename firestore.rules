@@ -14,6 +14,62 @@ service cloud.firestore {
       ];
     }
 
+    function validSeatReport(data, eventId) {
+      let eventPath = /databases/$(database)/documents/live_events/$(eventId);
+      let eventData = get(eventPath).data;
+      let venueData = get(/databases/$(database)/documents/venues/$(eventData.venueId)).data;
+      return data.keys().hasOnly([
+          'areaType', 'blockRow', 'blockCol', 'standFloor', 'gateOrSection',
+          'rowNum', 'seatNum', 'ticketTier', 'adjacentFeature', 'updatedAt'
+        ])
+        && data.keys().hasAll([
+          'areaType', 'blockRow', 'blockCol', 'standFloor', 'gateOrSection',
+          'rowNum', 'seatNum', 'ticketTier', 'adjacentFeature', 'updatedAt'
+        ])
+        && data.areaType in ['arena', 'stand']
+        && data.blockRow is string
+        && data.blockRow.matches('^[A-G1-7]$')
+        && (
+          (venueData.defaultGrid.maxRows >= 7 && data.blockRow in ['A', 'B', 'C', 'D', 'E', 'F', 'G', '1', '2', '3', '4', '5', '6', '7'])
+          || (venueData.defaultGrid.maxRows < 7 && data.blockRow in ['A', 'B', 'C', 'D', 'E', '1', '2', '3', '4', '5'])
+        )
+        && data.blockCol is int
+        && data.blockCol >= 1
+        && data.blockCol <= venueData.defaultGrid.maxCols
+        && data.standFloor is string
+        && (
+          (data.areaType == 'arena' && data.standFloor == '')
+          || (data.areaType == 'stand' && venueData.standSections.hasAny([data.standFloor]))
+        )
+        && data.gateOrSection is string
+        && data.gateOrSection.size() <= 32
+        && data.rowNum is int
+        && data.rowNum >= 1
+        && data.rowNum <= 300
+        && data.seatNum is int
+        && data.seatNum >= 1
+        && data.seatNum <= 1000
+        && data.ticketTier in ['vip', 'general', 'annotated']
+        && data.adjacentFeature in [
+          'none', 'main_stage_front', 'center_stage_front',
+          'hanamichi_side', 'torokko_side'
+        ]
+        && data.updatedAt is timestamp
+        && data.updatedAt == request.time;
+    }
+
+    function validSeatReportCounterUpdate(eventId) {
+      let reportPath = /databases/$(database)/documents/live_events/$(eventId)/seat_reports/$(request.auth.uid);
+      return isSignedIn()
+        && request.resource.data.diff(resource.data).affectedKeys().hasOnly(['reportCount', 'updatedAt'])
+        && request.resource.data.reportCount == resource.data.reportCount + 1
+        && request.resource.data.updatedAt is timestamp
+        && request.resource.data.updatedAt == request.time
+        && !exists(reportPath)
+        && existsAfter(reportPath)
+        && getAfter(reportPath).data.updatedAt == request.time;
+    }
+
     function favoriteGroupsShapeOk() {
       return !('favoriteGroups' in request.resource.data)
         || (
@@ -2415,6 +2471,26 @@ service cloud.firestore {
       allow read, update: if signedIn() && resource.data.uid == request.auth.uid;
       allow create: if signedIn() && request.resource.data.uid == request.auth.uid;
       allow delete: if signedIn() && resource.data.uid == request.auth.uid;
+    }
+
+    match /venues/{venueId} {
+      allow read: if true;
+      allow write: if isAdmin();
+    }
+
+    match /live_events/{eventId} {
+      allow read: if true;
+      allow create, delete: if isAdmin();
+      allow update: if isAdmin() || validSeatReportCounterUpdate(eventId);
+
+      match /seat_reports/{uid} {
+        allow read: if true;
+        allow create, update: if isSignedIn()
+          && isNotSuspended()
+          && request.auth.uid == uid
+          && validSeatReport(request.resource.data, eventId);
+        allow delete: if isAdmin();
+      }
     }
   }
 }
