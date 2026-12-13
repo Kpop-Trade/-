@@ -40,6 +40,10 @@
   const FOCUS_MIN = 22; // ラプラシアン分散の下限（ぼやけ除外）
   const EDGE_MIN = 28; // 周縁エッジ平均の下限
   const CONF_MIN = 0.55;
+  const AUTO_CAPTURE_CONFIDENCE = 0.80;
+  const AUTO_CAPTURE_DWELL_MS = 1500;
+  const STABILITY_WEIGHT = 0.20;
+  const STABILITY_MOVEMENT_RANGE = 0.04;
   const ANALYZE_MAX = 230;
   const HISTORY_NEED = 3;
   const CORNER_AGREE = 0.022; // 正規化座標の一致許容
@@ -1109,6 +1113,8 @@
     const edgeMagnitude = new Float32Array(w * h);
     const gradientX = new Float32Array(w * h);
     const gradientY = new Float32Array(w * h);
+    const backSide = window.__singleGuideSide === "back";
+    const edgeFloor = config.gradientFloor * (backSide ? 0.4 : 1);
     for (let y = roi.y0 + 1; y < roi.y1 - 1; y++) {
       for (let x = roi.x0 + 1; x < roi.x1 - 1; x++) {
         const index = y * w + x;
@@ -1130,13 +1136,57 @@
         ) / 4;
         const grayStrength = Math.hypot(grayX, grayY);
         const satStrength = Math.hypot(satX, satY) * 0.7;
-        const strength = Math.max(grayStrength, satStrength);
+        let directionX = grayX, directionY = grayY;
+        let directionStrength = grayStrength;
+        if (satStrength > directionStrength) {
+          directionX = satX; directionY = satY; directionStrength = satStrength;
+        }
+        let strength = Math.max(grayStrength, satStrength);
+        if (backSide) {
+          const redX = (
+            -planes.r[index - w - 1] - 2 * planes.r[index - 1] - planes.r[index + w - 1]
+            + planes.r[index - w + 1] + 2 * planes.r[index + 1] + planes.r[index + w + 1]
+          ) / 4;
+          const redY = (
+            -planes.r[index - w - 1] - 2 * planes.r[index - w] - planes.r[index - w + 1]
+            + planes.r[index + w - 1] + 2 * planes.r[index + w] + planes.r[index + w + 1]
+          ) / 4;
+          const greenX = (
+            -planes.g[index - w - 1] - 2 * planes.g[index - 1] - planes.g[index + w - 1]
+            + planes.g[index - w + 1] + 2 * planes.g[index + 1] + planes.g[index + w + 1]
+          ) / 4;
+          const greenY = (
+            -planes.g[index - w - 1] - 2 * planes.g[index - w] - planes.g[index - w + 1]
+            + planes.g[index + w - 1] + 2 * planes.g[index + w] + planes.g[index + w + 1]
+          ) / 4;
+          const blueX = (
+            -planes.b[index - w - 1] - 2 * planes.b[index - 1] - planes.b[index + w - 1]
+            + planes.b[index - w + 1] + 2 * planes.b[index + 1] + planes.b[index + w + 1]
+          ) / 4;
+          const blueY = (
+            -planes.b[index - w - 1] - 2 * planes.b[index - w] - planes.b[index - w + 1]
+            + planes.b[index + w - 1] + 2 * planes.b[index + w] + planes.b[index + w + 1]
+          ) / 4;
+          const colorStrength = Math.hypot(redX, redY, greenX, greenY, blueX, blueY);
+          strength = Math.max(strength, colorStrength);
+          if (colorStrength > directionStrength) {
+            let channelStrength = Math.hypot(redX, redY);
+            directionX = redX; directionY = redY;
+            const greenStrength = Math.hypot(greenX, greenY);
+            if (greenStrength > channelStrength) {
+              channelStrength = greenStrength; directionX = greenX; directionY = greenY;
+            }
+            if (Math.hypot(blueX, blueY) > channelStrength) {
+              directionX = blueX; directionY = blueY;
+            }
+          }
+        }
         edgeMagnitude[index] = strength;
-        gradientX[index] = satStrength > grayStrength ? satX : grayX;
-        gradientY[index] = satStrength > grayStrength ? satY : grayY;
-        if (strength < config.gradientFloor) continue;
-        const gx = satStrength > grayStrength ? satX : grayX;
-        const gy = satStrength > grayStrength ? satY : grayY;
+        gradientX[index] = directionX;
+        gradientY[index] = directionY;
+        if (strength < edgeFloor) continue;
+        const gx = directionX;
+        const gy = directionY;
         edgePoints.push({
           x, y, strength,
           normalAngle: normalizeLineAngle(Math.atan2(gy, gx))
@@ -1300,7 +1350,7 @@
 
         const edgeScore = perimeterEdgeScore(edgeMagnitude, w, corners);
         const edgeSupport = perimeterEdgeSupport(
-          gradientX, gradientY, w, h, corners, config.gradientFloor
+          gradientX, gradientY, w, h, corners, edgeFloor
         );
         if (edgeSupport.minimum < 0.12 || edgeSupport.average < 0.30) continue;
         const aspectScore = 1 - Math.min(1, Math.abs(geometry.aspect - CARD_ASPECT) / 0.30);
@@ -2211,6 +2261,14 @@
               detected = null;
             }
 
+            const previousCorners = cornerHistory[cornerHistory.length - 1];
+            const movement = detected ? cornerMovement(detected.corners, previousCorners) : Infinity;
+            const stability = Number.isFinite(movement)
+              ? Math.max(0, Math.min(1, 1 - movement / STABILITY_MOVEMENT_RANGE))
+              : 0;
+            const trackingConfidence = detected
+              ? detected.confidence * (1 - STABILITY_WEIGHT) + stability * STABILITY_WEIGHT
+              : 0;
             const trackingNow = detected
               && detected.focus >= FOCUS_MIN
               && detected.edgeScore >= EDGE_MIN * lastThresholdScale
@@ -2218,10 +2276,9 @@
               && isUsableQuad(detected.corners);
             if (trackingNow) {
               lastTrackedAt = performance.now();
+              lastConfidence = trackingConfidence;
               missedDetectionFrames = 0;
               if (!detectionStartedAt) detectionStartedAt = performance.now();
-              const previousCorners = cornerHistory[cornerHistory.length - 1];
-              const movement = cornerMovement(detected.corners, previousCorners);
               if (!targetCorners) {
                 smoothBox = { ...detected.box };
                 targetCorners = detected.corners.map((c) => ({ ...c }));
@@ -2242,7 +2299,7 @@
 
                 const focused = detected.focus >= FOCUS_MIN;
                 const edged = detected.edgeScore >= EDGE_MIN * lastThresholdScale;
-                const confident = detected.confidence >= CONF_MIN * lastThresholdScale;
+                const confident = trackingConfidence >= AUTO_CAPTURE_CONFIDENCE;
                 pushHistory(detected.corners);
 
                 if (movement < MOVE_EPS && focused && edged && confident) {
@@ -2259,7 +2316,7 @@
               window.__detectedCardNormBox = { ...smoothBox };
               window.__detectedCardCorners = targetCorners.map((c) => ({ ...c }));
               window.__detectedCardFocus = lastFocusScore;
-              window.__detectedCardConfidence = lastConfidence;
+              window.__detectedCardConfidence = trackingConfidence;
               if (detected.focus >= FOCUS_MIN
                 && detected.edgeScore >= EDGE_MIN * lastThresholdScale
                 && detected.confidence >= CONF_MIN * lastThresholdScale) {
@@ -2306,9 +2363,8 @@
 
           const now = performance.now();
           const detectionElapsed = detectionStartedAt > 0 ? now - detectionStartedAt : 0;
-          const progress = Math.min(stableFrames / STABLE_NEED, detectionElapsed / STABLE_MIN_MS);
           const focused = lastFocusScore >= FOCUS_MIN;
-          const confident = lastConfidence >= CONF_MIN * lastThresholdScale
+          const confident = lastConfidence >= AUTO_CAPTURE_CONFIDENCE
             && lastEdgeScore >= EDGE_MIN * lastThresholdScale;
           const stableReady = stableFrames >= STABLE_NEED && detectionElapsed >= STABLE_MIN_MS
             && focused && confident
@@ -2319,8 +2375,11 @@
           } else {
             lockStartedAt = 0;
           }
+          const progress = lockStartedAt
+            ? Math.min(1, (now - lockStartedAt) / AUTO_CAPTURE_DWELL_MS)
+            : 0;
           const captureReady = autoCaptureEnabled && !autoCaptured && !!targetCorners
-            && lockStartedAt > 0 && now - lockStartedAt >= 550;
+            && lockStartedAt > 0 && now - lockStartedAt >= AUTO_CAPTURE_DWELL_MS;
           const overlayVisible = overlayStillVisible();
           const hasDetection = overlayVisible;
           setGuideFrameTracking(overlayVisible);
