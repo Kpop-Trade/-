@@ -2,9 +2,31 @@
 <!DOCTYPE html>
 <html lang="ja">
 <head>
+  <meta name="referrer" content="origin">
   <script>
-    /* about.mybias.jp → 公式LP（メインアプリを起動しない） */
+    /* about.mybias.jp → 公式LP（メインアプリを起動しない）
+       LINEの戻りURLはすぐ消して、認可コードを外部リクエストの参照元に残さない。 */
     (function () {
+      try {
+        var params = new URLSearchParams(location.search);
+        var code = params.get("code") || "";
+        var state = params.get("state") || "";
+        var oauthError = params.get("error") || "";
+        if (code || state || oauthError) {
+          window.__lineOAuthCallback = {
+            code: code,
+            state: state,
+            error: oauthError,
+            error_description: params.get("error_description") || ""
+          };
+          params.delete("code");
+          params.delete("state");
+          params.delete("error");
+          params.delete("error_description");
+          var next = location.pathname + (params.toString() ? "?" + params.toString() : "") + location.hash;
+          history.replaceState(history.state, "", next);
+        }
+      } catch (e) {}
       try {
         var host = String(location.hostname || "").toLowerCase();
         var path = String(location.pathname || "");
@@ -9204,18 +9226,29 @@ window.ILLIT_CARD_ALBUMS = ILLIT_CARD_ALBUMS;
       return path.startsWith("/") && !path.startsWith("//") ? path : "/";
     }
     function encodeLineOAuthState(meta) {
-      const json = JSON.stringify({
+      const payload = {
         v: 1,
         n: String(meta.state || ""),
         a: meta.action === "link" ? "link" : "login",
         t: Number(meta.savedAt) || Date.now(),
         r: String(meta.returnPath || "/"),
         u: String(meta.redirectUri || lineCanonicalRedirectUri())
-      });
-      const bytes = new TextEncoder().encode(json);
-      let binary = "";
-      bytes.forEach((byte) => { binary += String.fromCharCode(byte); });
-      return btoa(binary).replace(/\+/g, "-").replace(/\//g, "_").replace(/=+$/g, "");
+      };
+      if (payload.a === "link" && meta.linkToken) payload.k = String(meta.linkToken);
+      if (payload.a === "link" && meta.linkUid) payload.i = String(meta.linkUid);
+      const encode = (body) => {
+        const json = JSON.stringify(body);
+        const bytes = new TextEncoder().encode(json);
+        let binary = "";
+        bytes.forEach((byte) => { binary += String.fromCharCode(byte); });
+        return btoa(binary).replace(/\+/g, "-").replace(/\//g, "_").replace(/=+$/g, "");
+      };
+      let encoded = encode(payload);
+      if (payload.k && encoded.length > 3500) {
+        delete payload.k;
+        encoded = encode(payload);
+      }
+      return encoded;
     }
     function decodeLineOAuthState(raw) {
       const value = String(raw || "");
@@ -9234,7 +9267,9 @@ window.ILLIT_CARD_ALBUMS = ILLIT_CARD_ALBUMS;
           action: parsed.a === "link" ? "link" : "login",
           redirectUri: String(parsed.u || ""),
           returnPath: String(parsed.r || "/"),
-          savedAt: issuedAt
+          savedAt: issuedAt,
+          linkToken: String(parsed.k || ""),
+          linkUid: String(parsed.i || "")
         };
       } catch (_) {
         return null;
@@ -9257,6 +9292,8 @@ window.ILLIT_CARD_ALBUMS = ILLIT_CARD_ALBUMS;
       return body.result || body.data || {};
     }
     const LINE_OAUTH_COOKIE = "mybias_line_oauth";
+    const LINE_LINK_TOKEN_KEY = "mybias-line-link-token";
+    const LINE_LINK_RESULT_KEY = "mybias-line-link-result";
     const LINE_OAUTH_TTL_MS = 10 * 60 * 1000;
     function writeStorageBoth(key, value) {
       try { sessionStorage.setItem(key, value); } catch (_) {}
@@ -9305,6 +9342,37 @@ window.ILLIT_CARD_ALBUMS = ILLIT_CARD_ALBUMS;
         return meta && typeof meta === "object" ? meta : null;
       } catch (_) {
         return null;
+      }
+    }
+    function saveLineLinkResume(token, uid) {
+      const packed = JSON.stringify({
+        token: String(token || ""),
+        uid: String(uid || ""),
+        savedAt: Date.now()
+      });
+      writeStorageBoth(LINE_LINK_TOKEN_KEY, packed);
+      writeCookie("mybias_line_link_token", packed, Math.ceil(LINE_OAUTH_TTL_MS / 1000));
+    }
+    function loadLineLinkResume() {
+      const meta = parseLineOAuthMeta(readStorageBoth(LINE_LINK_TOKEN_KEY) || readCookie("mybias_line_link_token"));
+      if (!meta || !meta.token) return null;
+      const savedAt = Number(meta.savedAt) || 0;
+      if (!savedAt || Date.now() - savedAt > LINE_OAUTH_TTL_MS) return null;
+      return { token: String(meta.token), uid: String(meta.uid || ""), savedAt };
+    }
+    function clearLineLinkResume() {
+      removeStorageBoth(LINE_LINK_TOKEN_KEY);
+      clearCookie("mybias_line_link_token");
+    }
+    function uidFromIdToken(token) {
+      try {
+        const part = String(token || "").split(".")[1] || "";
+        if (!part) return "";
+        const padded = part.replace(/-/g, "+").replace(/_/g, "/") + "===".slice((part.length + 3) % 4);
+        const parsed = JSON.parse(atob(padded));
+        return String(parsed.user_id || parsed.sub || "");
+      } catch (_) {
+        return "";
       }
     }
     function saveLineOAuthMeta({ state, action, linkUid, redirectUri, returnPath }) {
@@ -9364,6 +9432,7 @@ window.ILLIT_CARD_ALBUMS = ILLIT_CARD_ALBUMS;
       [LINE_OAUTH_STATE_KEY, LINE_OAUTH_ACTION_KEY, LINE_LINK_UID_KEY, LINE_OAUTH_REDIRECT_KEY, LINE_OAUTH_META_KEY]
         .forEach(removeStorageBoth);
       clearCookie(LINE_OAUTH_COOKIE);
+      clearLineLinkResume();
     }
     function cleanLineCallbackUrl(returnPath) {
       const cleanUrl = new URL(window.location.href);
@@ -9380,7 +9449,7 @@ window.ILLIT_CARD_ALBUMS = ILLIT_CARD_ALBUMS;
       document.getElementById("guest-login-banner")?.classList.add("hidden");
       document.getElementById("mypage-login-btn")?.classList.add("hidden");
     }
-    window.__loginWithLineDirect = function(action = "login") {
+    window.__loginWithLineDirect = async function(action = "login") {
       const oauthAction = action === "link" ? "link" : "login";
       if (oauthAction === "link" && !auth.currentUser) {
         showToast("LINE連携にはログインが必要です", "info");
@@ -9389,6 +9458,16 @@ window.ILLIT_CARD_ALBUMS = ILLIT_CARD_ALBUMS;
       if (oauthAction === "login" && typeof window.requireTermsAgreement === "function" &&
           !window.requireTermsAgreement({ resume: function() { window.__loginWithLineDirect("login"); } })) return;
       try {
+        let linkToken = "";
+        if (oauthAction === "link") {
+          try { linkToken = await auth.currentUser.getIdToken(); }
+          catch (error) { console.warn("LINE link token could not be prepared:", error); }
+          if (!linkToken) {
+            showToast("ログイン状態を確認できません。再度ログインしてからLINE連携してください", "error");
+            return;
+          }
+          saveLineLinkResume(linkToken, auth.currentUser.uid);
+        }
         const nonce = createLineOAuthState();
         const redirectUri = lineCanonicalRedirectUri();
         const returnPath = lineReturnPath();
@@ -9398,7 +9477,8 @@ window.ILLIT_CARD_ALBUMS = ILLIT_CARD_ALBUMS;
           action: oauthAction,
           redirectUri,
           returnPath,
-          savedAt
+          savedAt,
+          linkUid: oauthAction === "link" ? auth.currentUser.uid : ""
         });
         saveLineOAuthMeta({
           state,
@@ -9412,7 +9492,8 @@ window.ILLIT_CARD_ALBUMS = ILLIT_CARD_ALBUMS;
           + "&client_id=2013114856"
           + `&redirect_uri=${encodeURIComponent(redirectUri)}`
           + `&state=${encodeURIComponent(state)}`
-          + "&scope=profile%20openid";
+          + "&scope=profile%20openid"
+          + (oauthAction === "link" ? "&disable_auto_login=true" : "");
         window.location.assign(authorizeUrl);
       } catch (error) {
         console.error("LINEログインを開始できませんでした:", error);
@@ -9445,13 +9526,23 @@ window.ILLIT_CARD_ALBUMS = ILLIT_CARD_ALBUMS;
         });
       });
     }
-    async function waitForAuthUser() {
+    async function waitForAuthUser(timeoutMs = 4500) {
       await waitForAuthReady();
       if (auth.currentUser) return auth.currentUser;
-      // 復元が遅い端末向けに短く再待機
-      await new Promise((resolve) => setTimeout(resolve, 300));
-      await waitForAuthReady();
-      return auth.currentUser || null;
+      return await new Promise((resolve) => {
+        let settled = false;
+        const finish = (user) => {
+          if (settled) return;
+          settled = true;
+          clearTimeout(timer);
+          try { unsubscribe(); } catch (_) {}
+          resolve(user || null);
+        };
+        const unsubscribe = onAuthStateChanged(auth, (user) => {
+          if (user) finish(user);
+        });
+        const timer = setTimeout(() => finish(auth.currentUser || null), timeoutMs);
+      });
     }
     function formatLineAuthError(error) {
       const code = String(error?.code || error?.name || "").trim();
@@ -9459,14 +9550,62 @@ window.ILLIT_CARD_ALBUMS = ILLIT_CARD_ALBUMS;
       if (code && message) return `${code}: ${message}`;
       return message || code || "unknown error";
     }
+    function lineCallbackQuery() {
+      const stashed = window.__lineOAuthCallback && typeof window.__lineOAuthCallback === "object"
+        ? window.__lineOAuthCallback
+        : null;
+      const params = new URLSearchParams(window.location.search);
+      return {
+        code: String(stashed?.code || params.get("code") || ""),
+        state: String(stashed?.state || params.get("state") || ""),
+        error: String(stashed?.error || params.get("error") || ""),
+        error_description: String(stashed?.error_description || params.get("error_description") || "")
+      };
+    }
+    function acceptSavedLinkToken(token, tokenUidHint, expectedLinkUid, stateLinkUid) {
+      const tokenUid = uidFromIdToken(token);
+      if (!tokenUid) return "";
+      if (expectedLinkUid && tokenUid !== expectedLinkUid) {
+        throw new Error(`auth/uid-mismatch: expected=${expectedLinkUid} actual=${tokenUid}`);
+      }
+      if (tokenUidHint && expectedLinkUid && tokenUidHint !== expectedLinkUid) {
+        throw new Error(`auth/uid-mismatch: expected=${expectedLinkUid} actual=${tokenUidHint}`);
+      }
+      if (stateLinkUid && tokenUid !== stateLinkUid) {
+        throw new Error(`auth/uid-mismatch: expected=${stateLinkUid} actual=${tokenUid}`);
+      }
+      return token;
+    }
+    function consumeLineLinkResult() {
+      let data = null;
+      try { data = JSON.parse(localStorage.getItem(LINE_LINK_RESULT_KEY) || ""); } catch (_) { data = null; }
+      if (!data) return;
+      const at = Number(data.at) || 0;
+      if (data.ok !== true || !at || Date.now() - at > LINE_OAUTH_TTL_MS) {
+        try { localStorage.removeItem(LINE_LINK_RESULT_KEY); } catch (_) {}
+        return;
+      }
+      if (!auth.currentUser) return;
+      try { localStorage.removeItem(LINE_LINK_RESULT_KEY); } catch (_) {}
+      if (typeof showToast === "function") showToast("LINEアカウントを連携しました", "success");
+      if (typeof window.refreshLineLinkStatus === "function") window.refreshLineLinkStatus();
+    }
+    window.addEventListener("storage", (event) => {
+      if (event.key === LINE_LINK_RESULT_KEY && event.newValue) consumeLineLinkResult();
+    });
+    window.addEventListener("focus", () => { consumeLineLinkResult(); });
+    document.addEventListener("visibilitychange", () => {
+      if (document.visibilityState === "visible") consumeLineLinkResult();
+    });
     async function handleLineLoginCallback() {
       if (lineCallbackHandled) return;
-      const params = new URLSearchParams(window.location.search);
-      const code = params.get("code") || "";
-      const returnedState = params.get("state") || "";
-      const providerError = params.get("error") || "";
+      const query = lineCallbackQuery();
+      const code = query.code;
+      const returnedState = query.state;
+      const providerError = query.error;
       if (!code && !providerError) return;
       lineCallbackHandled = true;
+      window.__lineOAuthCallback = null;
       window.__lineAuthPending = true;
       holdGuestUiDuringLineAuth();
       const oauthMeta = loadLineOAuthMeta();
@@ -9474,7 +9613,7 @@ window.ILLIT_CARD_ALBUMS = ILLIT_CARD_ALBUMS;
       const storageMatches = !!(oauthMeta.state && returnedState && oauthMeta.state === returnedState);
       const savedState = storageMatches ? oauthMeta.state : (recovered ? recovered.state : oauthMeta.state);
       const oauthAction = storageMatches ? oauthMeta.action : (recovered?.action || oauthMeta.action);
-      const expectedLinkUid = oauthMeta.linkUid;
+      const expectedLinkUid = oauthMeta.linkUid || recovered?.linkUid || "";
       const redirectUri = (storageMatches ? oauthMeta.redirectUri : (recovered?.redirectUri || oauthMeta.redirectUri)) || lineCanonicalRedirectUri();
       const returnPath = storageMatches ? (oauthMeta.returnPath || "/") : (recovered?.returnPath || oauthMeta.returnPath || "/");
       const stateAccepted = storageMatches || (!oauthMeta.state && !!recovered && recovered.state === returnedState);
@@ -9482,7 +9621,7 @@ window.ILLIT_CARD_ALBUMS = ILLIT_CARD_ALBUMS;
         clearLineOAuthMeta();
         window.__lineAuthPending = false;
         cleanLineCallbackUrl(returnPath);
-        const detail = params.get("error_description") || providerError;
+        const detail = query.error_description || providerError;
         console.error("LINE OAuth provider error:", providerError, detail);
         if (typeof showToast === "function") showToast(`LINEログインがキャンセルされました（${detail}）`, "info");
         return;
@@ -9511,26 +9650,45 @@ window.ILLIT_CARD_ALBUMS = ILLIT_CARD_ALBUMS;
         await waitForAuthReady();
         if (oauthAction === "link") {
           const user = await waitForAuthUser();
-          if (!user) {
+          const resume = !user ? loadLineLinkResume() : null;
+          const stateToken = !user && !resume?.token ? String(recovered?.linkToken || "") : "";
+          let linkToken = "";
+          if (user) {
+            if (expectedLinkUid && user.uid !== expectedLinkUid) {
+              throw new Error(`auth/uid-mismatch: expected=${expectedLinkUid} actual=${user.uid}`);
+            }
+            linkToken = await user.getIdToken();
+          } else if (resume?.token) {
+            linkToken = acceptSavedLinkToken(resume.token, resume.uid, expectedLinkUid, recovered?.linkUid || "");
+          } else if (stateToken) {
+            linkToken = acceptSavedLinkToken(stateToken, "", expectedLinkUid, recovered?.linkUid || "");
+          }
+          if (!linkToken) {
             throw new Error("auth/current-user-null: LINE連携前にログイン状態を復元できませんでした");
           }
-          if (expectedLinkUid && user.uid !== expectedLinkUid) {
-            throw new Error(`auth/uid-mismatch: expected=${expectedLinkUid} actual=${user.uid}`);
-          }
-          const linkToken = await user.getIdToken();
           try {
             await callLineCloudFunction("linkLineAccount", { code, redirectUri }, linkToken);
           } catch (linkError) {
             const linkStatus = String(linkError?.code || "");
-            if (!/unauthenticated|401/i.test(linkStatus)) throw linkError;
+            if (!user || !/unauthenticated|401/i.test(linkStatus)) throw linkError;
             const refreshed = await user.getIdToken(true);
             await callLineCloudFunction("linkLineAccount", { code, redirectUri }, refreshed);
           }
-          if (typeof showToast === "function") showToast("LINEアカウントを連携しました", "success");
-          if (typeof window.refreshLineLinkStatus === "function") window.refreshLineLinkStatus();
           clearLineOAuthMeta();
           window.__lineAuthPending = false;
           cleanLineCallbackUrl(returnPath);
+          if (user) {
+            if (typeof showToast === "function") showToast("LINEアカウントを連携しました", "success");
+            if (typeof window.refreshLineLinkStatus === "function") window.refreshLineLinkStatus();
+          } else {
+            try {
+              localStorage.setItem(LINE_LINK_RESULT_KEY, JSON.stringify({ ok: true, at: Date.now() }));
+            } catch (_) {}
+            if (typeof showToast === "function") {
+              showToast("LINEアカウントを連携しました。この画面を閉じて、元の画面にお戻りください", "success");
+            }
+            setTimeout(() => { try { window.close(); } catch (_) {} }, 700);
+          }
           return;
         }
         const data = await callLineCloudFunction("authWithLine", { code, redirectUri, deviceId: getOrCreateDeviceId() });
@@ -9649,8 +9807,8 @@ window.ILLIT_CARD_ALBUMS = ILLIT_CARD_ALBUMS;
       } : null);
     }
 
-    const lineCallbackParams = new URLSearchParams(window.location.search);
-    if (lineCallbackParams.get("code") || lineCallbackParams.get("state") || lineCallbackParams.get("error")) {
+    const lineCallbackParams = lineCallbackQuery();
+    if (lineCallbackParams.code || lineCallbackParams.state || lineCallbackParams.error) {
       window.__lineAuthPending = true;
       holdGuestUiDuringLineAuth();
     }
@@ -9683,6 +9841,7 @@ window.ILLIT_CARD_ALBUMS = ILLIT_CARD_ALBUMS;
       if (pushTestButton) pushTestButton.classList.toggle("hidden", !isAdmin());
       const loginBtn = document.getElementById("login-btn"), lineLoginBtn = document.getElementById("line-login-btn"), userProfile = document.getElementById("user-profile");
       if (user) {
+        consumeLineLinkResult();
         if (dailyBonusRequestUid !== user.uid) {
           dailyBonusRequestUid = user.uid;
           rewardCalls.claimDailyLoginBonus().then(({ data }) => {
