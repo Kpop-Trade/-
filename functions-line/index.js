@@ -67,6 +67,7 @@ async function assertLineAuthRateLimit(request, action) {
   const now = Date.now();
   const windowMs = 60 * 1000;
   const maxAttempts = 5;
+  let blocked = false;
   await db().runTransaction(async (tx) => {
     const snap = await tx.get(ref);
     const data = snap.exists ? (snap.data() || {}) : {};
@@ -74,7 +75,8 @@ async function assertLineAuthRateLimit(request, action) {
     const count = Number(data.count) || 0;
     if (now - windowStart < windowMs) {
       if (count >= maxAttempts) {
-        throw new HttpsError("resource-exhausted", "試行が多すぎます。しばらくしてからお試しください。");
+        blocked = true;
+        return;
       }
       tx.set(ref, {
         windowStart,
@@ -92,6 +94,9 @@ async function assertLineAuthRateLimit(request, action) {
     }, { merge: true });
   });
   void admin;
+  if (blocked) {
+    throw new HttpsError("resource-exhausted", "試行が多すぎます。しばらくしてからお試しください。");
+  }
 }
 
 /**
@@ -101,8 +106,13 @@ async function assertLineAuthRateLimit(request, action) {
 async function fetchLineProfile(request) {
   const code = typeof request.data?.code === "string" ? request.data.code.trim() : "";
   const redirectUri = typeof request.data?.redirectUri === "string" ? request.data.redirectUri.trim() : "";
-  const originHeader = request.rawRequest?.headers?.origin || "";
-  if (!code || code.length > 4096 || !redirectUri || redirectUri.length > 2048 || !originHeader) {
+  const originHeader = String(request.rawRequest?.headers?.origin || "").trim();
+  const refererHeader = String(request.rawRequest?.headers?.referer || "").trim();
+  let requestOriginHeader = originHeader;
+  if (!requestOriginHeader && refererHeader) {
+    try { requestOriginHeader = new URL(refererHeader).origin; } catch (_) { requestOriginHeader = ""; }
+  }
+  if (!code || code.length > 4096 || !redirectUri || redirectUri.length > 2048 || !requestOriginHeader) {
     throw new HttpsError("invalid-argument", "LINEログイン情報を確認してください。");
   }
 
@@ -110,21 +120,35 @@ async function fetchLineProfile(request) {
   let requestOrigin;
   try {
     redirect = new URL(redirectUri);
-    requestOrigin = new URL(originHeader);
+    requestOrigin = new URL(requestOriginHeader);
   } catch (_) {
     throw new HttpsError("invalid-argument", "リダイレクトURLを確認してください。");
   }
+  const productionOrigins = new Set([
+    "https://mybias.jp",
+    "https://www.mybias.jp",
+    "https://illit-7ecd4.web.app",
+    "https://illit-7ecd4.firebaseapp.com"
+  ]);
   const localHttp = redirect.protocol === "http:" && ["localhost", "127.0.0.1"].includes(redirect.hostname);
+  const canonicalProductionRedirect = redirect.href === "https://mybias.jp/" && productionOrigins.has(requestOrigin.origin);
   if ((!localHttp && redirect.protocol !== "https:")
-    || redirect.origin !== requestOrigin.origin
+    || (!canonicalProductionRedirect && redirect.origin !== requestOrigin.origin)
     || redirect.pathname !== "/"
     || redirect.search
     || redirect.hash) {
     throw new HttpsError("invalid-argument", "リダイレクトURLが一致しません。");
   }
 
-  const channelId = LINE_CHANNEL_ID.value();
-  const channelSecret = LINE_CHANNEL_SECRET.value();
+  let channelId = "";
+  let channelSecret = "";
+  try {
+    channelId = LINE_CHANNEL_ID.value();
+    channelSecret = LINE_CHANNEL_SECRET.value();
+  } catch (error) {
+    console.error("LINE secrets unavailable:", error?.message || error);
+    throw new HttpsError("failed-precondition", "LINEログインを利用できません。");
+  }
   if (!channelId || !channelSecret) {
     console.error("LINE authentication secrets are not configured.");
     throw new HttpsError("failed-precondition", "LINEログインを利用できません。");
@@ -300,32 +324,58 @@ async function linkWithLineProfile(request, profile) {
   const uid = request.auth.uid;
   const userRef = db().collection("users").doc(uid);
   const lineRef = db().collection("lineAccounts").doc(lineAccountKey(userId));
+  const lineBadgeRef = db().collection("linePublicBadges").doc(uid);
   const lineUsersQuery = db().collection("users").where("lineUserId", "==", userId).limit(2);
+  let failure = null;
 
-  await db().runTransaction(async (transaction) => {
-    const [userSnapshot, lineSnapshot, lineUsersSnapshot] = await Promise.all([
-      transaction.get(userRef),
-      transaction.get(lineRef),
-      transaction.get(lineUsersQuery)
-    ]);
-    if (!userSnapshot.exists) {
-      throw new HttpsError("failed-precondition", "ログイン情報を確認できません。再度ログインしてください。");
-    }
-    const mappedUid = lineSnapshot.exists ? String(lineSnapshot.data()?.uid || "") : "";
-    const matchedUids = [...new Set(lineUsersSnapshot.docs.map((snapshot) => snapshot.id))];
-    if ((mappedUid && mappedUid !== uid) || matchedUids.some((matchedUid) => matchedUid !== uid)) {
-      throw new HttpsError("already-exists", "このLINEアカウントは既に使用されています");
-    }
-    if (matchedUids.length > 1) {
-      throw new HttpsError("failed-precondition", "LINE連携情報に不整合があります。サポートにお問い合わせください。");
-    }
-    const currentLineUserId = String(userSnapshot.data()?.lineUserId || "");
-    if (currentLineUserId && currentLineUserId !== userId) {
-      throw new HttpsError("failed-precondition", "このアカウントには別のLINEアカウントが既に連携されています。");
-    }
-    transaction.set(userRef, lineFirestorePatch(userId, displayName, pictureUrl), { merge: true });
-    transaction.set(lineRef, { uid, updatedAt: FV().serverTimestamp() }, { merge: true });
-  });
+  try {
+    await db().runTransaction(async (transaction) => {
+      const [userSnapshot, lineSnapshot, lineUsersSnapshot] = await Promise.all([
+        transaction.get(userRef),
+        transaction.get(lineRef),
+        transaction.get(lineUsersQuery)
+      ]);
+      const mappedUid = lineSnapshot.exists ? String(lineSnapshot.data()?.uid || "") : "";
+      const matchedUids = [...new Set(lineUsersSnapshot.docs.map((snapshot) => snapshot.id))];
+      if ((mappedUid && mappedUid !== uid) || matchedUids.some((matchedUid) => matchedUid !== uid)) {
+        failure = { code: "already-exists", message: "このLINEアカウントは既に使用されています" };
+        return;
+      }
+      if (matchedUids.length > 1) {
+        failure = { code: "failed-precondition", message: "LINE連携情報に不整合があります。サポートにお問い合わせください。" };
+        return;
+      }
+      const currentLineUserId = String(userSnapshot.data()?.lineUserId || "");
+      if (currentLineUserId && currentLineUserId !== userId) {
+        failure = { code: "failed-precondition", message: "このアカウントには別のLINEアカウントが既に連携されています。" };
+        return;
+      }
+      const patch = lineFirestorePatch(userId, displayName, pictureUrl);
+      if (!userSnapshot.exists) {
+        patch.profile = {
+          nickname: displayName || "LINEユーザー",
+          ...(pictureUrl ? {
+            photoURL: pictureUrl,
+            photo: pictureUrl,
+            photoUpdatedAt: FV().serverTimestamp()
+          } : {})
+        };
+      }
+      transaction.set(userRef, patch, { merge: true });
+      transaction.set(lineRef, { uid, updatedAt: FV().serverTimestamp() }, { merge: true });
+      transaction.set(lineBadgeRef, {
+        uid,
+        lineLinked: true,
+        updatedAt: FV().serverTimestamp()
+      }, { merge: true });
+    });
+  } catch (error) {
+    if (error instanceof HttpsError) throw error;
+    console.error("linkWithLineProfile transaction failed:", error?.stack || error);
+    const detail = String(error?.message || "unknown").replace(/\s+/g, " ").slice(0, 140);
+    throw new HttpsError("internal", `連携処理に失敗しました: ${detail}`);
+  }
+  if (failure) throw new HttpsError(failure.code, failure.message);
   return {
     uid,
     lineUserId: userId,
@@ -340,16 +390,31 @@ const lineCallOptions = {
   secrets: [LINE_CHANNEL_ID, LINE_CHANNEL_SECRET]
 };
 
+function rethrowLineCallError(error, label) {
+  if (error instanceof HttpsError) throw error;
+  console.error(`${label} failed:`, error?.stack || error);
+  const detail = String(error?.message || "unknown").replace(/\s+/g, " ").slice(0, 160);
+  throw new HttpsError("internal", detail);
+}
+
 exports.authWithLine = onCall(lineCallOptions, async (request) => {
-  await assertLineAuthRateLimit(request, "authWithLine");
-  const profile = await fetchLineProfile(request);
-  return loginWithLineProfile(request, profile);
+  try {
+    await assertLineAuthRateLimit(request, "authWithLine");
+    const profile = await fetchLineProfile(request);
+    return await loginWithLineProfile(request, profile);
+  } catch (error) {
+    rethrowLineCallError(error, "authWithLine");
+  }
 });
 
 exports.linkLineAccount = onCall(lineCallOptions, async (request) => {
-  await assertLineAuthRateLimit(request, "linkLineAccount");
-  const profile = await fetchLineProfile(request);
-  return linkWithLineProfile(request, profile);
+  try {
+    await assertLineAuthRateLimit(request, "linkLineAccount");
+    const profile = await fetchLineProfile(request);
+    return await linkWithLineProfile(request, profile);
+  } catch (error) {
+    rethrowLineCallError(error, "linkLineAccount");
+  }
 });
 
 /**

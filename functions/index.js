@@ -4591,6 +4591,49 @@ exports.claimDailyGacha = onCall(async (request) => {
   });
 });
 
+exports.consumeGuideCamSearch = onCall(async (request) => {
+  if (!request.auth) throw new HttpsError("unauthenticated", "authentication required");
+  const peek = request.data?.peek === true;
+  const uid = request.auth.uid;
+  const today = jstDate();
+  const userRef = db.collection("users").doc(uid);
+  return db.runTransaction(async (tx) => {
+    const userSnap = await tx.get(userRef);
+    const user = userSnap.exists ? userSnap.data() : {};
+    const storedPoints = Number(user.points);
+    const points = Number.isSafeInteger(storedPoints) && storedPoints >= 0 ? storedPoints : 0;
+    const usedToday = user.guideCamSearchDate === today
+      ? Math.max(0, Math.floor(Number(user.guideCamSearchCount) || 0))
+      : 0;
+    const freeRemaining = Math.max(0, 3 - usedToday);
+    if (peek) {
+      return { freeRemaining, usedToday, charged: 0, totalPoints: points, allowed: freeRemaining > 0 || points >= 5 };
+    }
+    if (freeRemaining <= 0 && points < 5) {
+      throw new HttpsError("failed-precondition", "5 points are required");
+    }
+    const charged = freeRemaining > 0 ? 0 : 5;
+    const totalPoints = points - charged;
+    const nextUsed = usedToday + 1;
+    const patch = {
+      guideCamSearchDate: today,
+      guideCamSearchCount: nextUsed
+    };
+    if (charged) {
+      patch.points = totalPoints;
+      patch.pointHistory = appendPointHistory(user.pointHistory, -charged, "guide_cam_search", "ガイド枠カメラ検索");
+    }
+    tx.set(userRef, patch, { merge: true });
+    return {
+      freeRemaining: Math.max(0, 3 - nextUsed),
+      usedToday: nextUsed,
+      charged,
+      totalPoints,
+      allowed: true
+    };
+  });
+});
+
 exports.purchaseDigitalBinderSlot = onCall(async (request) => {
   if (!request.auth) throw new HttpsError("unauthenticated", "authentication required");
   const userRef = db.collection("users").doc(request.auth.uid);
@@ -4784,6 +4827,39 @@ exports.claimListingCampaignBonus = onCall(async (request) => {
   }
 
   return { awardedPoints, eligibleCount, limitedCount, totalPoints };
+});
+
+exports.claimSeatReportBonus = onCall(async (request) => {
+  if (!request.auth) throw new HttpsError("unauthenticated", "authentication required");
+  const eventId = String(request.data?.eventId || "");
+  if (!/^[a-zA-Z0-9_-]{1,120}$/.test(eventId)) {
+    throw new HttpsError("invalid-argument", "invalid event id");
+  }
+  const uid = request.auth.uid;
+  const eventRef = db.collection("live_events").doc(eventId);
+  const reportRef = eventRef.collection("seat_reports").doc(uid);
+  const userRef = db.collection("users").doc(uid);
+
+  return db.runTransaction(async (tx) => {
+    const [eventSnap, reportSnap, userSnap] = await Promise.all([
+      tx.get(eventRef), tx.get(reportRef), tx.get(userRef)
+    ]);
+    if (!eventSnap.exists || !reportSnap.exists) {
+      throw new HttpsError("failed-precondition", "seat report required");
+    }
+    const user = userSnap.exists ? userSnap.data() : {};
+    if (user.seatReportBonusGranted === true) {
+      return { awarded: false, totalPoints: Number(user.points) || 0 };
+    }
+    const points = 10;
+    const totalPoints = (Number(user.points) || 0) + points;
+    tx.set(userRef, {
+      points: totalPoints,
+      seatReportBonusGranted: true,
+      pointHistory: appendPointHistory(user.pointHistory, points, "seat_report", "初回座席報告ボーナス")
+    }, { merge: true });
+    return { awarded: true, points, totalPoints };
+  });
 });
 
 async function claimRegistrationAndInviteBonus(request) {

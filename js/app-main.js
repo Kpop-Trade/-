@@ -53,10 +53,11 @@ function ensureMyPageLoginButton(user) {
 })();
 
     import { initializeApp, getApps, getApp } from "https://www.gstatic.com/firebasejs/10.8.0/firebase-app.js";
-    import { getAuth, GoogleAuthProvider, signInWithPopup, signInWithCustomToken, getRedirectResult, onAuthStateChanged, signOut, updateProfile } from "https://www.gstatic.com/firebasejs/10.8.0/firebase-auth.js";
-    import { getFirestore, collection, collectionGroup, addDoc, getDocs, getDoc, getDocFromServer, doc, setDoc, updateDoc, deleteDoc, deleteField, query, where, orderBy, limit, startAfter, onSnapshot, serverTimestamp, increment, runTransaction, writeBatch, getCountFromServer, documentId } from "https://www.gstatic.com/firebasejs/10.8.0/firebase-firestore.js";
+    import { getAuth, GoogleAuthProvider, TwitterAuthProvider, signInWithPopup, signInWithRedirect, linkWithPopup, linkWithRedirect, getRedirectResult, getAdditionalUserInfo, onAuthStateChanged, signOut, updateProfile, signInWithCustomToken } from "https://www.gstatic.com/firebasejs/10.8.0/firebase-auth.js";
+    import { collection, collectionGroup, addDoc, getDocs, getDoc, getDocFromServer, doc, setDoc, updateDoc, deleteDoc, deleteField, query, where, orderBy, limit, startAfter, onSnapshot, serverTimestamp, increment, runTransaction, writeBatch, getCountFromServer, documentId } from "https://www.gstatic.com/firebasejs/10.8.0/firebase-firestore.js";
     import { getFunctions, httpsCallable } from "https://www.gstatic.com/firebasejs/10.8.0/firebase-functions.js";
     import { getStorage, ref as storageRef, uploadBytes, getDownloadURL } from "https://www.gstatic.com/firebasejs/10.8.0/firebase-storage.js";
+    import { getPersistentFirestore } from "./firestore-db.js";
     import {
       decodeDinoVector,
       deleteDinoVectorEntry,
@@ -84,6 +85,7 @@ function ensureMyPageLoginButton(user) {
     const storage = getStorage(app);
     window.__listingStorage = { storage, storageRef, uploadBytes, getDownloadURL };
     const auth = getAuth(app);
+    window.__readFirebaseUser = function() { return auth.currentUser || null; };
     const rewardCalls = {
       claimDeviceLock: httpsCallable(getFunctions(app, "asia-northeast1"), "claimDeviceLock"),
       claimDailyLoginBonus: httpsCallable(getFunctions(app, "asia-northeast1"), "claimDailyLoginBonus"),
@@ -92,6 +94,7 @@ function ensureMyPageLoginButton(user) {
       prepareDailyGacha: httpsCallable(getFunctions(app, "asia-northeast1"), "prepareDailyGacha"),
       claimDailyGacha: httpsCallable(getFunctions(app, "asia-northeast1"), "claimDailyGacha"),
       purchaseDigitalBinderSlot: httpsCallable(getFunctions(app, "asia-northeast1"), "purchaseDigitalBinderSlot"),
+      consumeGuideCamSearch: httpsCallable(getFunctions(app, "asia-northeast1"), "consumeGuideCamSearch"),
       claimListingCampaignBonus: httpsCallable(getFunctions(app, "asia-northeast1"), "claimListingCampaignBonus"),
       claimRegistrationAndInviteBonus: httpsCallable(getFunctions(app, "asia-northeast1"), "claimRegistrationAndInviteBonus"),
       claimProfileBonus: httpsCallable(getFunctions(app, "asia-northeast1"), "claimProfileBonus"),
@@ -109,11 +112,11 @@ function ensureMyPageLoginButton(user) {
       sendTestPush: httpsCallable(getFunctions(app, "asia-northeast1"), "sendTestPush"),
       registerBinderExportCard: httpsCallable(getFunctions(app, "asia-northeast1"), "registerBinderExportCard", { timeout: 120000 }),
       mergeCatalogCards: httpsCallable(getFunctions(app, "asia-northeast1"), "mergeCatalogCards", { timeout: 540000 }),
-      exchangeXToken: httpsCallable(getFunctions(app, "asia-northeast1"), "exchangeXToken", { timeout: 60000 }),
       authWithLine: httpsCallable(getFunctions(app, "asia-northeast1"), "authWithLine"),
       linkLineAccount: httpsCallable(getFunctions(app, "asia-northeast1"), "linkLineAccount"),
       exchangeLineToken: httpsCallable(getFunctions(app, "asia-northeast1"), "exchangeLineToken")
     };
+    window.rewardCalls = rewardCalls;
     const deviceLockChecks = window.__deviceLockChecks ||= new Map();
     window.__deviceAccountLockAllowed ||= new Set();
     window.__ensureDeviceAccountAllowed = function(user) {
@@ -176,7 +179,7 @@ function ensureMyPageLoginButton(user) {
     };
 window.__autoGoRefs = {
   app, auth,
-  db: getFirestore(app),
+  db: getPersistentFirestore(app),
   collection, doc, getDoc, getDocs, setDoc, updateDoc, deleteDoc,
   query, where, orderBy, limit, onSnapshot, serverTimestamp, increment, runTransaction,
   finalizeBlindTradeRating: httpsCallable(getFunctions(app, "asia-northeast1"), "finalizeBlindTradeRating"),
@@ -217,8 +220,9 @@ window.__autoGoRefs = {
 };
 
   
-    const db = getFirestore(app);
+    const db = getPersistentFirestore(app);
     window.db = db;
+    window.__appMainOwnsFirestoreSubscriptions = true;
     window.collection = collection;
     window.getDocs = getDocs; window.query = query; window.where = where; window.orderBy = orderBy; window.limit = limit; window.getDoc = getDoc; window.doc = doc; window.setDoc = setDoc; window.updateDoc = updateDoc; window.addDoc = addDoc; window.deleteDoc = deleteDoc; window.serverTimestamp = serverTimestamp;
     window.getDocs = getDocs;
@@ -343,9 +347,11 @@ window.__autoGoRefs = {
       if (code.includes("popup-closed") || code.includes("cancelled")) {
         return "";
       }
+      const detail = error?.detail ? JSON.stringify(error.detail).slice(0, 240) : "";
+      const reason = [error?.code, error?.message, detail].filter(Boolean).join(" / ");
       return mode === "link"
-        ? "X連携に失敗しました。時間をおいて再度お試しください。"
-        : "Xログインに失敗しました。時間をおいて再度お試しください。";
+        ? `X連携に失敗しました（${reason || "原因不明"}）`
+        : `Xログインに失敗しました（${reason || "原因不明"}）`;
     }
     async function clearAuthSessionForUnauthenticatedCallable() {
       // httpsCallable は currentUser がいれば必ず ID トークンを付ける。
@@ -365,45 +371,40 @@ window.__autoGoRefs = {
       }
     }
 
-    async function postExchangeXTokenWithoutAuth(payload) {
-      // httpsCallable は currentUser の ID トークンを必ず付ける。
-      // ログインは未認証で呼ぶ必要があるので、Authorization を付けない。
+    async function postExchangeXToken(payload) {
       const response = await fetch("https://asia-northeast1-illit-7ecd4.cloudfunctions.net/exchangeXToken", {
         method: "POST",
         headers: { "Content-Type": "application/json" },
-        body: JSON.stringify({ data: payload })
+        body: JSON.stringify(payload)
       });
       const body = await response.json().catch(() => ({}));
       if (!response.ok || body?.error) {
-        const message = String(body?.error?.message || "Xログインに失敗しました");
+        const message = String(body?.error || body?.message || `HTTP ${response.status}`);
         const error = new Error(message);
-        error.code = String(body?.error?.status || response.status);
+        error.code = String(body?.code || response.status);
+        error.detail = body?.detail || null;
         throw error;
       }
-      return { data: body?.result || {} };
+      return body || {};
     }
 
     async function callExchangeXToken({ mode, code, codeVerifier }) {
       const oauthMode = mode === "link" ? "link" : "login";
-      const payload = { mode: oauthMode, code, codeVerifier };
+      const payload = {
+        mode: oauthMode,
+        code,
+        codeVerifier,
+        redirectUri: X_OAUTH_REDIRECT_URI
+      };
       if (oauthMode === "link") {
         await waitForAuthReadyBriefly(8000);
         const user = auth.currentUser;
-        if (!user) {
-          throw new Error("X連携にはログインが必要です");
-        }
-        await user.getIdToken(true);
-        return rewardCalls.exchangeXToken(payload);
+        if (!user) throw new Error("X連携にはログインが必要です");
+        payload.idToken = await user.getIdToken(true);
+        return postExchangeXToken(payload);
       }
       await clearAuthSessionForUnauthenticatedCallable();
-      if (auth.currentUser) {
-        try { await signOut(auth); } catch (_) {}
-        await waitForAuthReadyBriefly(3000);
-      }
-      // 未ログインなら httpsCallable は Authorization を付けない。
-      if (!auth.currentUser) return rewardCalls.exchangeXToken(payload);
-      // セッションが残って不正トークンが付く場合だけ、Authorization なしで呼ぶ。
-      return postExchangeXTokenWithoutAuth(payload);
+      return postExchangeXToken(payload);
     }
 
     async function completeXOauthWithCode({ code, state, mode }) {
@@ -415,12 +416,11 @@ window.__autoGoRefs = {
         throw new Error("X OAuth state mismatch");
       }
       const oauthMode = mode === "link" ? "link" : "login";
-      const result = await callExchangeXToken({
+      const data = await callExchangeXToken({
         mode: oauthMode,
         code,
         codeVerifier
       });
-      const data = result?.data || {};
       if (oauthMode === "link") {
         if (!auth.currentUser || (expectedLinkUid && auth.currentUser.uid !== expectedLinkUid)) {
           throw new Error("The signed-in account changed during X linking");
@@ -439,6 +439,17 @@ window.__autoGoRefs = {
       if (Object.keys(authProfile).length) await updateProfile(credential.user, authProfile);
       applyXUserToLocalProfile(xUser);
       rememberAuthProvider("twitter");
+      if (typeof auth.authStateReady === "function") await auth.authStateReady();
+      window.syncSignedInUi?.(auth.currentUser || credential.user);
+  try {
+    ["autogo-modal", "autogo-home-wrap"].forEach((id) => {
+      const el = document.getElementById(id);
+      if (el) el.classList.add("hidden");
+    });
+    if (typeof window.switchMainTab === "function") window.switchMainTab("home");
+    else if (typeof window.openHomeTab === "function") window.openHomeTab();
+    else document.querySelector("[data-tab=\"home\"], #nav-home, .nav-item[data-target=\"home\"]")?.click();
+  } catch (_) {}
       if (typeof showToast === "function") showToast("Xでログインしました", "success");
     }
     async function handleXOauthCallbackPayload(payload, modeHint) {
@@ -1057,16 +1068,19 @@ function __kpSkeletonCardsHTML() {
 }
 
 function postsEmptyHtml(msg, hint, extraClass = "") {
-  if (!window.__kpInitialPostsLoaded) return __kpSkeletonCardsHTML();
+  if (!window.__kpInitialPostsLoaded && !(window.allPosts && window.allPosts.length)) return __kpSkeletonCardsHTML();
       return `<div class="posts-status kp-empty ${extraClass} col-span-full">
         <p class="text-sm font-bold text-gray-700">${msg || "まだ募集がありません"}</p>
         <p class="text-[12px] text-gray-500 mt-1.5 leading-relaxed">${hint || "条件を変えるか、右下の出品から投稿してみましょう"}</p>
       </div>`;
     }
     function homePostsEmptyHtml() {
-  if (!window.__kpInitialPostsLoaded) return __kpSkeletonCardsHTML();
-      return `${postsEmptyHtml("条件に合う募集はありません", "フィルターを外すか、キーワードを変えてみてください", "home-posts-empty")}
-        <button type="button" onclick="window.resetHomeFiltersAndReload && window.resetHomeFiltersAndReload()" class="col-span-full mx-auto mb-4 rounded-full bg-indigo-50 px-4 py-2 text-xs font-bold text-indigo-700">フィルターをリセット</button>`;
+  if (!window.__kpInitialPostsLoaded && !(window.allPosts && window.allPosts.length) && !window.__kpPostsHasLoaded) return __kpSkeletonCardsHTML();
+      return `<div class="posts-status kp-empty home-posts-empty col-span-full">
+        <p class="text-sm font-bold text-gray-700">条件に合う募集はありません。</p>
+        <p class="text-[12px] text-gray-500 mt-1.5 leading-relaxed">フィルターをリセットするか、キーワードを変えてみてください。</p>
+        <button type="button" onclick="window.resetHomeFiltersAndReload && window.resetHomeFiltersAndReload()" class="mt-3 rounded-full bg-indigo-50 px-4 py-2 text-xs font-bold text-indigo-700">フィルターをリセット</button>
+      </div>`;
     }
     window.groupSpecificEmptyHtml = function(groupName) {
       const t = window.t || ((key, vars) => key === "posts.groupEmptyMessage"
@@ -1539,9 +1553,22 @@ function postsEmptyHtml(msg, hint, extraClass = "") {
     async function ensureAlbumCoversLoaded(force = false) {
       if (!force && albumCoversLoaded) return;
       if (!force && albumCoversLoadPromise) return albumCoversLoadPromise;
+      const ALBUM_COVER_CACHE_KEY = "mybias_album_covers_v1";
+      const ALBUM_COVER_TTL_MS = 12 * 60 * 60 * 1000;
+      if (!force) {
+        try {
+          const cached = JSON.parse(localStorage.getItem(ALBUM_COVER_CACHE_KEY) || "null");
+          if (cached && cached.at && Date.now() - Number(cached.at) < ALBUM_COVER_TTL_MS
+              && cached.map && typeof cached.map === "object") {
+            albumCoverCache = cached.map;
+            albumCoversLoaded = true;
+            return;
+          }
+        } catch (_) {}
+      }
       albumCoversLoadPromise = (async () => {
         try {
-          const snap = await getDocs(collection(db, "cardCatalogAlbums"));
+          const snap = await getDocs(query(collection(db, "cardCatalogAlbums"), limit(200)));
           const next = {};
           snap.forEach((albumDoc) => {
             const data = albumDoc.data() || {};
@@ -1550,6 +1577,9 @@ function postsEmptyHtml(msg, hint, extraClass = "") {
           });
           albumCoverCache = next;
           albumCoversLoaded = true;
+          try {
+            localStorage.setItem(ALBUM_COVER_CACHE_KEY, JSON.stringify({ at: Date.now(), map: next }));
+          } catch (_) {}
         } catch (e) {
           console.warn("album covers load error:", e);
         } finally {
@@ -1789,7 +1819,7 @@ function postsEmptyHtml(msg, hint, extraClass = "") {
       healing = true;
       try {
         // 同期ズレ対策：復旧の直前にサーバーから最新の取引一覧を取り直して再判定する
-        const fresh = await getDocs(query(collection(db, "trades"), where("participants", "array-contains", uid)));
+        const fresh = await getDocs(query(collection(db, "trades"), where("participants", "array-contains", uid), limit(50)));
         const busy = new Set(fresh.docs.map(d => d.data()).filter(t => t.status !== "cancelled").map(t => t.postId));
         for (const p of findTargets(busy)) {
           try { await updateDoc(doc(db, "posts", p.id), { status: "active", isSold: false, sold: false }); p.status = "active"; p.isSold = false; p.sold = false; renderPosts(); }
@@ -2354,12 +2384,7 @@ window.triggerHeartPop = function(button) {
     window.openFaq = function() { document.getElementById("faq-modal").classList.remove("hidden"); };
     window.closeFaq = function() { document.getElementById("faq-modal").classList.add("hidden"); };
     window.openPrivacy = function() {
-      const agreed = (function() { try { return localStorage.getItem("illit_terms_version") === "2026-12-07c"; } catch (e) { return false; } })();
-      document.getElementById("terms-agree-area")?.classList.toggle("hidden", agreed);
-      document.getElementById("terms-close-btn")?.classList.toggle("hidden", !agreed);
-      document.getElementById("terms-lead")?.classList.toggle("hidden", agreed);
-      document.getElementById("terms-modal")?.classList.remove("hidden");
-      window.setLegalTab?.("privacy");
+      window.location.href = "/privacy";
     };
     window.closePrivacy = function() { document.getElementById("privacy-modal").classList.add("hidden"); };
 
@@ -2431,9 +2456,11 @@ window.triggerHeartPop = function(button) {
       window.XIntegration?.authStateChanged?.({
         ...(currentUser || {}),
         xVerified: userData.xVerified,
-        xUsername: userData.xUsername,
-        xFollowersCount: userData.xFollowersCount,
-        xBadgeTier: userData.xBadgeTier
+        xId: userData.xId || userData.profile?.xId || "",
+        xUsername: userData.xUsername || userData.profile?.xUsername || userData.profile?.twitter || "",
+        xFollowersCount: userData.xFollowersCount ?? userData.profile?.xFollowersCount,
+        xBadgeTier: userData.xBadgeTier,
+        lineUserId: userData.lineUserId || userData.firestoreDocument?.lineUserId || ""
       });
       const photo = getMyProfilePhoto();
       if (photo && isProfilePhotoSource(photo)) {
@@ -2895,6 +2922,135 @@ window.triggerHeartPop = function(button) {
     window.openMyPage = function() { switchTab('mypage'); };
     window.closeMyPage = function() { switchTab('home'); };
     loadActivePresentCampaigns(true).catch((error) => console.error("Home present campaign load failed:", error));
+
+    const sellerLiveProfiles = new Map();
+    let sellerProfileRefresh = null;
+    let sellerProfileEpoch = 0;
+    function liveSellerProfile(uid) {
+      const id = String(uid || "");
+      if (!id) return null;
+      if (id === currentUser?.uid) {
+        return { name: getMyDisplayName() || "", photo: getMyProfilePhoto?.() || "" };
+      }
+      const cached = sellerLiveProfiles.get(id);
+      if (cached?.name) return cached;
+      const stats = profileStatsByUid.get(id)?.data;
+      if (stats?.displayName) return { name: stats.displayName, photo: stats.avatarUrl || "" };
+      return cached || null;
+    }
+    window.resolvePostSellerName = function(post) {
+      const live = liveSellerProfile(post?.userId);
+      if (live?.name) return live.name;
+      return String(post?.userName || post?.sellerName || "").trim();
+    };
+    window.resolvePostSellerPhoto = function(post) {
+      const live = liveSellerProfile(post?.userId);
+      if (live?.photo) return live.photo;
+      return String(post?.userPhoto || "").trim();
+    };
+    async function refreshSellerLiveProfiles(posts) {
+      const ids = [...new Set((posts || []).map((post) => String(post?.userId || "")).filter(Boolean))];
+      if (!ids.length) return;
+      if (sellerProfileRefresh) return sellerProfileRefresh;
+      sellerProfileRefresh = (async () => {
+        let changed = false;
+        const queue = ids.slice();
+        const worker = async () => {
+          while (queue.length) {
+            const uid = queue.shift();
+            const prev = sellerLiveProfiles.get(uid);
+            if (prev && Date.now() - (prev.at || 0) < 60000 && prev.name) continue;
+            try {
+              const stats = await fetchProfileCompletedCount(uid);
+              const name = String(stats?.displayName || "").trim();
+              const photo = String(stats?.avatarUrl || "").trim();
+              if (name && (!prev || prev.name !== name || prev.photo !== photo)) changed = true;
+              sellerLiveProfiles.set(uid, { name, photo, at: Date.now() });
+            } catch (error) {
+              try {
+                const snap = await getDoc(doc(db, "collectionRankings", uid));
+                const data = snap.exists() ? (snap.data() || {}) : {};
+                const name = String(data.displayName || "").trim();
+                if (name && (!prev || prev.name !== name)) changed = true;
+                sellerLiveProfiles.set(uid, {
+                  name: name || prev?.name || "",
+                  photo: String(data.photoURL || prev?.photo || ""),
+                  at: Date.now()
+                });
+              } catch (fallbackError) {
+                console.warn("Seller profile refresh skipped:", uid, fallbackError?.code || error?.code || fallbackError);
+              }
+            }
+          }
+        };
+        await Promise.all(Array.from({ length: Math.min(4, ids.length) }, () => worker()));
+        if (!changed) return;
+        sellerProfileEpoch += 1;
+        renderActivePostViews(true);
+        const detailId = window._currentDetailPostId || currentDetailId;
+        const detailPost = detailId && Array.isArray(allPosts) ? allPosts.find((post) => post?.id === detailId) : null;
+        const detailUser = document.getElementById("detail-user");
+        if (detailPost && detailUser) {
+          const name = window.resolvePostSellerName(detailPost) || detailPost.userName || "";
+          if (name && detailUser.childNodes[0]?.nodeValue !== name) {
+            detailUser.childNodes[0].nodeValue = name;
+          }
+          const sellerBtn = document.getElementById("detail-seller-btn");
+          if (sellerBtn?.dataset.openProfile === detailPost.userId) {
+            sellerBtn.dataset.profileName = name || sellerBtn.dataset.profileName;
+            const photo = window.resolvePostSellerPhoto(detailPost);
+            if (photo) sellerBtn.dataset.profilePhoto = photo;
+          }
+        }
+      })().finally(() => { sellerProfileRefresh = null; });
+      return sellerProfileRefresh;
+    }
+    async function syncOwnListingProfile() {
+      if (!currentUser?.uid) return;
+      const userName = String(getMyDisplayName() || "").trim().slice(0, 80);
+      const userPhoto = String(getMyProfilePhoto?.() || "").slice(0, 2000);
+      if (!userName) return;
+      sellerLiveProfiles.set(currentUser.uid, { name: userName, photo: userPhoto, at: Date.now() });
+      const cachedStats = profileStatsByUid.get(currentUser.uid);
+      if (cachedStats?.data) {
+        cachedStats.data.displayName = userName;
+        if (userPhoto) cachedStats.data.avatarUrl = userPhoto;
+      }
+      const snap = await getDocs(query(collection(db, "posts"), where("userId", "==", currentUser.uid)));
+      const docs = snap.docs || [];
+      for (let i = 0; i < docs.length; i += 400) {
+        const batch = writeBatch(db);
+        docs.slice(i, i + 400).forEach((postDoc) => {
+          const patch = { userName };
+          if (userPhoto) patch.userPhoto = userPhoto;
+          if (typeof postDoc.data()?.sellerName === "string") patch.sellerName = userName;
+          batch.update(postDoc.ref, patch);
+        });
+        await batch.commit();
+      }
+      (allPosts || []).forEach((post) => {
+        if (!post || post.userId !== currentUser.uid) return;
+        post.userName = userName;
+        if (userPhoto) post.userPhoto = userPhoto;
+        if (typeof post.sellerName === "string") post.sellerName = userName;
+      });
+      writePostsCache(allPosts || []);
+      try {
+        const rankingRef = doc(db, "collectionRankings", currentUser.uid);
+        const rankingSnap = await getDoc(rankingRef);
+        if (rankingSnap.exists()) {
+          await setDoc(rankingRef, {
+            displayName: userName,
+            photoURL: userPhoto || String(rankingSnap.data()?.photoURL || ""),
+            updatedAt: serverTimestamp()
+          }, { merge: true });
+        }
+      } catch (error) {
+        console.warn("Collection ranking name sync skipped:", error?.code || error);
+      }
+      renderActivePostViews(true);
+      renderSellTab?.();
+    }
 
     function renderPostCard(p, index, position, isSearchResult = false) {
       const listSrc = getPostListImageSrc(p);
@@ -3826,10 +3982,13 @@ window.triggerHeartPop = function(button) {
       }
       if (unsubMyCardDocs) unsubMyCardDocs();
       myCardDocsUid = uid;
-      unsubMyCardDocs = onSnapshot(
-        collection(db, "users", uid, "myCards"),
-        (snapshot) => {
-          if (currentUser?.uid !== uid) return;
+      // マスターに近い所持データはライブ購読せず 1 回 getDocs（編集後はローカル状態を更新）
+      let cancelled = false;
+      unsubMyCardDocs = () => { cancelled = true; };
+      (async () => {
+        try {
+          const snapshot = await getDocs(collection(db, "users", uid, "myCards"));
+          if (cancelled || currentUser?.uid !== uid) return;
           if (myCardMigrationPromises.has(uid)) return;
           const legacyData = myCardLegacyState || {};
           if (snapshot.size) {
@@ -3845,7 +4004,6 @@ window.triggerHeartPop = function(button) {
             applyMyCardDocuments(uid, snapshot);
             return;
           }
-          if (snapshot.metadata?.fromCache) return;
           const hasLegacyData = Object.keys(legacyData.myCards || {}).length
             || Object.keys(legacyData.myCardDetails || {}).length
             || (legacyData.customCards || []).length;
@@ -3855,9 +4013,10 @@ window.triggerHeartPop = function(button) {
               console.error("MyトレカのFirestore移行に失敗しました:", error?.code || error);
             });
           }
-        },
-        (error) => console.error("Myトレカドキュメントの購読に失敗しました:", error?.code || error)
-      );
+        } catch (error) {
+          console.error("Myトレカドキュメントの読み込みに失敗しました:", error?.code || error);
+        }
+      })();
     }
 
     async function deleteMyCardOwnershipFields(cardIds, extraFields) {
@@ -4151,6 +4310,7 @@ window.triggerHeartPop = function(button) {
         const hasExplicitCollectionPublic = Object.prototype.hasOwnProperty.call(d, "collectionPublic");
         const nextCollectionPublic = resolveCollectionPublic(d.collectionPublic, hasExplicitCollectionPublic);
         userData = { firestoreDocument: d, profile: d.profile || {}, blocked: nextBlocked, likes: nextLikes, reads: d.reads || {}, notifications: storedNotifs, cancelHistory: d.cancelHistory || [], myCards: d.myCards && typeof d.myCards === "object" ? d.myCards : (userData.myCards || {}), myCardDetails: d.myCardDetails && typeof d.myCardDetails === "object" ? d.myCardDetails : (userData.myCardDetails || {}), collectionPublic: nextCollectionPublic, customCards: Array.isArray(d.customCards) ? d.customCards : (userData.customCards || []), cardWatch: d.cardWatch && typeof d.cardWatch === "object" ? d.cardWatch : {}, shipping: userData.shipping || {}, points: Number(d.points) || 0, collectorPoints: Math.max(0, Number(d.collectorPoints) || 0), uploadedCardCount: Math.max(0, Math.floor(Number(d.uploadedCardCount) || 0)), extraBinderSlots: Math.max(0, Math.floor(Number(d.extraBinderSlots) || 0)), pointHistory: Array.isArray(d.pointHistory) ? d.pointHistory : [], inviteCode: d.inviteCode || "", loginStamps: Array.isArray(d.loginStamps) ? d.loginStamps : [], lastLoginBonusDate: d.lastLoginBonusDate || "", lastDailyLotteryDate: d.lastDailyLotteryDate || "", lastDailyLotteryPoints: Number(d.lastDailyLotteryPoints) || 0, registrationBonusGranted: !!d.registrationBonusGranted, profileBonusGranted: !!d.profileBonusGranted, referredBy: d.referredBy || "", isProfileCompleted: d.isProfileCompleted === true };
+        window.userData = userData;
         resumePendingMyCardsDirectorySelection();
         userData.earlyUploader = d.earlyUploader === true;
         userData.earlyUploaderNumber = Math.max(0, Math.floor(Number(d.earlyUploaderNumber) || 0));
@@ -4250,11 +4410,12 @@ window.triggerHeartPop = function(button) {
       };
       const fallback = () => {
         if (unsubNotifs) unsubNotifs();
-        unsubNotifs = onSnapshot(colRef, apply, (err2) => {
+        // 全件購読はせず上限付きのままフォールバック
+        unsubNotifs = onSnapshot(query(colRef, limit(50)), apply, (err2) => {
           console.warn("notif inbox", err2?.code || err2);
         });
       };
-      unsubNotifs = onSnapshot(query(colRef, orderBy("createdAt", "desc"), limit(100)), apply, (err) => {
+      unsubNotifs = onSnapshot(query(colRef, orderBy("createdAt", "desc"), limit(50)), apply, (err) => {
         console.warn("notif inbox order", err?.code || err);
         fallback();
       });
@@ -6280,8 +6441,8 @@ window.triggerHeartPop = function(button) {
         const [userSnap, suspSnap, reviewsSnap, tradesSnap] = await Promise.all([
           getDoc(doc(db, "users", uid)),
           getDoc(doc(db, "suspensions", uid)),
-          getDocs(query(collection(db, "reviews"), where("toId", "==", uid))),
-          getDocs(query(collection(db, "trades"), where("participants", "array-contains", uid)))
+          getDocs(query(collection(db, "reviews"), where("toId", "==", uid), limit(50))),
+          getDocs(query(collection(db, "trades"), where("participants", "array-contains", uid), limit(50)))
         ]);
         const u = userSnap.exists() ? userSnap.data() : {};
         const name = u.profile?.nickname || "名無し";
@@ -6947,6 +7108,11 @@ window.triggerHeartPop = function(button) {
         console.error("Profile bonus claim failed:", e);
         showToast("ポイント特典を反映できませんでした。時間をおいて再度お試しください。", "error");
       }
+      try {
+        await syncOwnListingProfile();
+      } catch (syncError) {
+        console.warn("Listing profile sync failed:", syncError?.code || syncError);
+      }
       showToast("設定を保存しました！", "success");
       closeProfileModal();
       if (!document.getElementById("mypage-section").classList.contains("hidden")) window.renderRewards();
@@ -7009,21 +7175,15 @@ window.triggerHeartPop = function(button) {
       const sameUserData = profileDataUid === currentUser.uid;
       const data = sameUserData ? (userData.firestoreDocument || { profile: userData.profile }) : {};
       const storedPhoto = getFirestoreProfilePhoto(data);
-      if (storedPhoto !== null) return storedPhoto;
-      return profileDataServerConfirmedUid === currentUser.uid ? authProfilePhoto() : "";
+      if (storedPhoto) return storedPhoto;
+      return authProfilePhoto();
     }
     function authProfilePhoto() {
       const providers = Array.isArray(currentUser?.providerData) ? currentUser.providerData : [];
       return [currentUser?.photoURL, ...providers.map((provider) => provider?.photoURL)].find(isProfilePhotoSource) || "";
     }
     window.getAppProfilePhoto = function() {
-      if (!currentUser) return "";
-      if (profileDataUid !== currentUser.uid) return authProfilePhoto();
-      const data = userData.firestoreDocument || { profile: userData.profile };
-      const photo = getFirestoreProfilePhoto(data);
-      if (typeof photo === "string" && isProfilePhotoSource(photo)) return photo;
-      if (photo === "") return "";
-      return authProfilePhoto();
+      return getMyProfilePhoto();
     };
     window.refreshOpenProfileIdentity = function() {
       const state = window._publicProfileState;
@@ -7383,6 +7543,11 @@ window.triggerHeartPop = function(button) {
           console.warn("Auth updateProfile skipped:", authErr?.code || authErr);
         }
 
+        try {
+          await syncOwnListingProfile();
+        } catch (syncError) {
+          console.warn("Listing profile sync failed:", syncError?.code || syncError);
+        }
         document.getElementById("user-name") && (document.getElementById("user-name").innerText = getMyDisplayName());
         updateUserAvatar();
         fillMyPageHeader();
@@ -8200,14 +8365,6 @@ window.triggerHeartPop = function(button) {
     };
     window.__loginWithGoogleDirect = function() {
       // iPhoneのホーム画面アプリでもSafariでも、小窓（ポップアップ）方式に統一
-      // Auto-GO 参加途中なら、今開いているプールを復帰先に覚えておく
-      try {
-        const poolId = window.__agActivePoolId || window.__pendingAutoGoPoolId ||
-          (new URLSearchParams(location.search).get("pool") || "");
-        if (poolId && typeof window.__agRememberPoolForLogin === "function") {
-          window.__agRememberPoolForLogin(poolId);
-        }
-      } catch (_) {}
       if (isInAppBrowser()) {
         window.openGoogleLoginHelp(null);
         return;
@@ -8232,13 +8389,6 @@ window.triggerHeartPop = function(button) {
       });
     };
     window.__loginWithTwitterDirect = async function() {
-      try {
-        const poolId = window.__agActivePoolId || window.__pendingAutoGoPoolId ||
-          (new URLSearchParams(location.search).get("pool") || "");
-        if (poolId && typeof window.__agRememberPoolForLogin === "function") {
-          window.__agRememberPoolForLogin(poolId);
-        }
-      } catch (_) {}
       if (isInAppBrowser()) {
         window.openGoogleLoginHelp(null);
         return;
@@ -8389,7 +8539,14 @@ window.login = function() { if (typeof window.loginWithGoogle === "function") re
           console.warn("DAU local storage:", e?.message || e);
         }
         if (recorded || force) {
-          saveUserData({ lastLoginAt: serverTimestamp() }).catch(() => {});
+          // 同じ日の lastLoginAt 書き込みは1回まで（ログイン直後の重複 setDoc を抑制）
+          const loginWriteKey = "illit_last_login_write_" + currentUser.uid + "_" + day;
+          let alreadyWrote = false;
+          try { alreadyWrote = localStorage.getItem(loginWriteKey) === "1"; } catch (_) {}
+          if (!alreadyWrote) {
+            try { localStorage.setItem(loginWriteKey, "1"); } catch (_) {}
+            saveUserData({ lastLoginAt: serverTimestamp() }).catch(() => {});
+          }
         }
       } catch (e) {
         console.warn("DAU record:", e?.code || e?.message || e);
@@ -8487,10 +8644,30 @@ window.login = function() { if (typeof window.loginWithGoogle === "function") re
       } : null);
     }
 
+    window.syncSignedInUi = function(user) {
+      const live = user || auth.currentUser || null;
+      if (live) window.currentUser = live;
+      ensureMyPageLoginButton(live);
+      syncGuestLoginBanner(live);
+      const nameEl = document.getElementById("mypage-name");
+      if (live && nameEl && /^(ゲスト|Guest)/.test((nameEl.textContent || "").trim())) {
+        const label = String(live.displayName || "").trim() || "ログイン済み";
+        const nameText = Array.from(nameEl.childNodes).find((node) => node.nodeType === Node.TEXT_NODE);
+        if (nameText) nameText.nodeValue = label;
+        else nameEl.insertBefore(document.createTextNode(label), nameEl.firstChild);
+      }
+      const loginBtn = document.getElementById("login-btn");
+      const mypageLogin = document.getElementById("mypage-login-btn");
+      if (live) {
+        loginBtn?.classList.add("hidden");
+        mypageLogin?.classList.add("hidden");
+      }
+    };
     onAuthStateChanged(auth, async (user) => {
       if (user && !(await window.__ensureDeviceAccountAllowed(user))) return;
-      if (user && auth.currentUser?.uid !== user.uid) return;
-  ensureMyPageLoginButton(user);
+      if (user && auth.currentUser && auth.currentUser.uid !== user.uid) return;
+      window.syncSignedInUi(user || auth.currentUser);
+  ensureMyPageLoginButton(user || auth.currentUser);
       if (currentUser?.uid !== user?.uid) {
         profileDataUid = null;
         profileDataServerConfirmedUid = null;
@@ -9669,6 +9846,7 @@ window.login = function() { if (typeof window.loginWithGoogle === "function") re
     };
     window.searchPostCardWithAI = async function() {
       if (processingPhotos) return;
+      window.__guideCamSearch = false;
       if (Array.isArray(window.__listingPostPhotos)) postPhotos = window.__listingPostPhotos;
       const image = window._pendingRecogImage || (postPhotos[0] && postPhotos[0].full);
       if (!image) {
@@ -11528,8 +11706,15 @@ window.renderHomeThemeSections = function(entries, cardHtmlById) {
         container.id,
         kindFilter,
         selectedMember,
-        isHomeFeed ? (window.__marketUiFilters?.group || "すべて") : selectedKpopGroup,
+        isHomeFeed ? [
+          window.__marketUiFilters?.category || "",
+          window.__marketUiFilters?.trade || "",
+          window.__marketUiFilters?.status || "",
+          window.__marketUiFilters?.group || "すべて",
+          window.__marketUiFilters?.query || ""
+        ].join("/") : selectedKpopGroup,
         sortFilter,
+        sellerProfileEpoch,
         searchText,
         bundleFilter,
         activeOnly ? 1 : 0,
@@ -11583,6 +11768,7 @@ window.renderHomeThemeSections = function(entries, cardHtmlById) {
       }
       }
       scheduleFeedThumbUpgrades(container);
+      refreshSellerLiveProfiles(filtered.map((entry) => entry.p)).catch(() => {});
       if (!isSearchResults) {
         // 出品タブ表示中だけ再描画（ホーム再計算のたびに出品DOMを触らない）
         if (currentPageTab === "post") renderSellTab();
@@ -11777,6 +11963,8 @@ window.renderHomeThemeSections = function(entries, cardHtmlById) {
           if (snap.docs.length) postsCursor = snap.docs[snap.docs.length - 1];
         }
         postsHasLoaded = true;
+        window.__kpPostsHasLoaded = true;
+        window.__kpInitialPostsLoaded = true;
         postsLoadError = null;
         writePostsCache(allPosts);
         postsHasMore = snap.docs.length === POSTS_PAGE;
@@ -11785,6 +11973,8 @@ window.renderHomeThemeSections = function(entries, cardHtmlById) {
         if (gen === loadPostsGen) {
           loadingPosts = false;
           homeFeedSkeletonVisible = false;
+          window.__kpPostsHasLoaded = true;
+          window.__kpInitialPostsLoaded = true;
           if (window.SWR) window.SWR.setSyncing(false, "posts");
         }
         renderActivePostViews();
@@ -12320,15 +12510,16 @@ window.renderHomeThemeSections = function(entries, cardHtmlById) {
       const timeEl = document.getElementById("detail-time");
       if (timeEl) timeEl.textContent = _relTime || "";
       const detailUserEl = document.getElementById("detail-user");
-      detailUserEl.innerText = p.userId === currentUser?.uid
-        ? getMyDisplayName()
-        : (p.userName || "");
+      detailUserEl.innerText = window.resolvePostSellerName?.(p)
+        || (p.userId === currentUser?.uid ? getMyDisplayName() : (p.userName || ""));
       const detailBadge = window.XIntegration?.renderBadge?.({ uid: p.userId, userId: p.userId }) || "";
       if (detailBadge) detailUserEl.insertAdjacentHTML("beforeend", detailBadge);
       const sellerBtn = document.getElementById("detail-seller-btn");
       if (sellerBtn) {
-        const sellerName = p.userId === currentUser?.uid ? getMyDisplayName() : (p.userName || "出品者");
-        const sellerPhotoValue = p.userId === currentUser?.uid ? (getMyProfilePhoto?.() || "") : (p.userPhoto || "");
+        const sellerName = window.resolvePostSellerName?.(p)
+          || (p.userId === currentUser?.uid ? getMyDisplayName() : (p.userName || "出品者"));
+        const sellerPhotoValue = window.resolvePostSellerPhoto?.(p)
+          || (p.userId === currentUser?.uid ? (getMyProfilePhoto?.() || "") : (p.userPhoto || ""));
         if (p.userId) {
           sellerBtn.dataset.openProfile = p.userId;
           sellerBtn.dataset.profileName = sellerName;
@@ -12975,8 +13166,8 @@ window.renderHomeThemeSections = function(entries, cardHtmlById) {
         if (!p || !p.userId) return;
         const isSelf = p.userId === currentUser?.uid;
         userId = p.userId;
-        name = isSelf ? getMyDisplayName() : (p.userName || "出品者");
-        photo = isSelf ? (getMyProfilePhoto?.() || "") : (p.userPhoto || "");
+        name = isSelf ? getMyDisplayName() : (window.resolvePostSellerName?.(p) || p.userName || "出品者");
+        photo = isSelf ? (getMyProfilePhoto?.() || "") : (window.resolvePostSellerPhoto?.(p) || p.userPhoto || "");
       }
       window.openUserProfile(userId, name || "出品者", photo || "");
     };
@@ -15180,7 +15371,7 @@ window.renderHomeThemeSections = function(entries, cardHtmlById) {
 
       const profileName = isSelf
         ? getMyDisplayName()
-        : (displayName && displayName !== "ユーザー" ? displayName : profileStats.displayName || "ユーザー");
+        : (profileStats.displayName || displayName || "ユーザー");
       let photo = isSelf ? (window.getAppProfilePhoto?.() || profileStats.avatarUrl || "") : (profileStats.avatarUrl || photoUrl || "");
       if (!isSelf && (!photo || !isProfilePhotoSource(photo)) && listings.length) {
         const hit = listings.find(p => p.userPhoto && isProfilePhotoSource(p.userPhoto));
@@ -16484,9 +16675,13 @@ window.renderHomeThemeSections = function(entries, cardHtmlById) {
       window._tradeWatchReady = false;
       window._tradeWatch = {};
       const uid = currentUser.uid;
-      const tradesQuery = query(collection(db, "trades"), where("participants", "array-contains", uid));
+      const tradesQuery = query(
+        collection(db, "trades"),
+        where("participants", "array-contains", uid),
+        limit(50)
+      );
       unsubTrades = window.__subscribeSharedFirestoreSnapshot(
-        `trades:participants:${uid}`,
+        `trades:participants:${uid}:lim50`,
         (next, error) => onSnapshot(tradesQuery, next, error),
         (snap) => {
         myTrades = snap.docs.map(d => ({ id: d.id, ...d.data() }));
@@ -16684,13 +16879,14 @@ window.renderHomeThemeSections = function(entries, cardHtmlById) {
       };
       const ownedBase = [collection(db, "posts"), where("userId", "==", currentUser.uid)];
       try {
-        unsubOwnedPosts = onSnapshot(query(...ownedBase, orderBy("createdAt", "desc"), limit(200)), applyOwned, (err) => {
+        unsubOwnedPosts = onSnapshot(query(...ownedBase, orderBy("createdAt", "desc"), limit(50)), applyOwned, (err) => {
           console.warn("Todo owned-post ordered snapshot fallback:", err?.code || err);
           if (unsubOwnedPosts) unsubOwnedPosts();
-          unsubOwnedPosts = onSnapshot(query(...ownedBase), applyOwned, (err2) => console.warn("Todo owned-post snapshot error:", err2?.code || err2));
+          // インデックス未整備時も全件は取らず上限付き
+          unsubOwnedPosts = onSnapshot(query(...ownedBase, limit(50)), applyOwned, (err2) => console.warn("Todo owned-post snapshot error:", err2?.code || err2));
         });
       } catch (error) {
-        unsubOwnedPosts = onSnapshot(query(...ownedBase), applyOwned, (err) => console.warn("Todo owned-post snapshot error:", err?.code || err));
+        unsubOwnedPosts = onSnapshot(query(...ownedBase, limit(50)), applyOwned, (err) => console.warn("Todo owned-post snapshot error:", err?.code || err));
       }
     }
     function syncTodoTradeSubscriptions() {
@@ -18171,16 +18367,33 @@ window.openAzukariApp = function() {
           console.error("Trade information could not be loaded:", error);
           if (!tradeRendered) setRoomLoadStatus("取引情報を読み込めませんでした。通信状態・ログイン状態を確認して再試行してください。", tradeId);
         });
-        unsubMsgs = onSnapshot(query(collection(db, "trades", tradeId, "messages"), orderBy("createdAt", "asc")), (snap) => {
-          if (requestToken !== roomLoadToken) return;
-          roomMessages = snap.docs.map(d => d.data());
-          renderMessages();
-        }, (error) => {
-          if (requestToken === roomLoadToken) {
-            console.error("Trade messages could not be loaded:", error);
-            showToast("取引メッセージを読み込めませんでした", "error");
+        unsubMsgs = onSnapshot(
+          query(collection(db, "trades", tradeId, "messages"), orderBy("createdAt", "desc"), limit(100)),
+          (snap) => {
+            if (requestToken !== roomLoadToken) return;
+            roomMessages = snap.docs.map(d => d.data()).reverse();
+            renderMessages();
+          },
+          (error) => {
+            if (requestToken !== roomLoadToken) return;
+            console.warn("Trade messages ordered snapshot fallback:", error?.code || error);
+            if (unsubMsgs) unsubMsgs();
+            unsubMsgs = onSnapshot(
+              query(collection(db, "trades", tradeId, "messages"), limit(100)),
+              (snap) => {
+                if (requestToken !== roomLoadToken) return;
+                roomMessages = snap.docs.map(d => d.data());
+                renderMessages();
+              },
+              (err2) => {
+                if (requestToken === roomLoadToken) {
+                  console.error("Trade messages could not be loaded:", err2);
+                  showToast("取引メッセージを読み込めませんでした", "error");
+                }
+              }
+            );
           }
-        });
+        );
       } catch (error) {
         if (roomLoadTimeout) { clearTimeout(roomLoadTimeout); roomLoadTimeout = null; }
         console.error("Trade room subscription could not be started:", error);
@@ -19226,7 +19439,11 @@ window.openAzukariApp = function() {
     };
 
     window.openTerms = function(readOnly) {
-      const view = !!readOnly && hasAgreedLocally();
+      if (readOnly) {
+        window.location.href = "/terms";
+        return;
+      }
+      const view = false;
       document.getElementById("terms-agree-area").classList.toggle("hidden", view);
       document.getElementById("terms-close-btn").classList.toggle("hidden", !view);
       document.getElementById("terms-lead").classList.toggle("hidden", view);
@@ -19465,7 +19682,7 @@ window.openAzukariApp = function() {
     // ==========================================
     const _cardFeatureCache = {};
     const CARD_FEAT_VERSION = 4;
-    const CARD_CANDIDATE_TOP_K = 8;
+    const CARD_CANDIDATE_TOP_K = 3;
 
     function setAiSearchStatus(message, loading = true) {
       ["similar-cards-suggest", "mycards-image-search-result"].forEach((id) => {
@@ -19824,49 +20041,66 @@ window.openAzukariApp = function() {
 
     async function extractImageFeatures(imgSrc) {
       if (!imgSrc || typeof imgSrc !== "string") return null;
-      let resolvedSrc = imgSrc;
-      if (!imgSrc.startsWith("data:") && !imgSrc.startsWith("blob:")) {
+      const isRemote = !imgSrc.startsWith("data:") && !imgSrc.startsWith("blob:");
+      const sources = [];
+      if (isRemote) {
         try {
-          const res = await fetch(imgSrc, { mode: "cors" });
+          const res = await fetch(imgSrc, { mode: "cors", cache: "no-store" });
           if (res.ok) {
             const blob = await res.blob();
-            resolvedSrc = URL.createObjectURL(blob);
+            sources.push(URL.createObjectURL(blob));
           }
         } catch (_) {}
       }
-      return new Promise((resolve) => {
-        const img = new Image();
-        if (!resolvedSrc.startsWith("data:") && !resolvedSrc.startsWith("blob:")) {
-          try { img.crossOrigin = "anonymous"; } catch (_) {}
-        }
-        const cleanup = () => { if (resolvedSrc.startsWith("blob:")) try { URL.revokeObjectURL(resolvedSrc); } catch (_) {} };
-        const timer = setTimeout(() => { cleanup(); resolve(null); }, 15000);
-        img.onload = () => {
-          clearTimeout(timer);
-          try {
-            const maxSide = 280;
-            const scale = Math.min(1, maxSide / Math.max(img.width, img.height));
-            const tw = Math.max(48, Math.round(img.width * scale));
-            const th = Math.max(48, Math.round(img.height * scale));
-            const canvas = document.createElement("canvas");
-            canvas.width = tw;
-            canvas.height = th;
-            const ctx = canvas.getContext("2d", { willReadFrequently: true });
-            ctx.drawImage(img, 0, 0, tw, th);
-            const imageData = ctx.getImageData(0, 0, tw, th);
-            const feat = _featuresFromCanvasData(imageData.data, tw, th);
-            canvas.width = 0; canvas.height = 0;
-            cleanup();
-            resolve(feat);
-          } catch (e) {
-            console.warn("extractImageFeatures", e);
-            cleanup();
-            resolve(null);
-          }
-        };
-        img.onerror = () => { clearTimeout(timer); cleanup(); resolve(null); };
-        img.src = resolvedSrc;
-      });
+      sources.push(imgSrc);
+      if (isRemote) {
+        try {
+          const retryUrl = new URL(imgSrc, window.location.href);
+          retryUrl.searchParams.set("_feature_retry", `${Date.now()}-${Math.random().toString(36).slice(2)}`);
+          sources.push(retryUrl.href);
+        } catch (_) {}
+      }
+
+      for (const src of sources) {
+        const feat = await new Promise((resolve) => {
+          const img = new Image();
+          if (!src.startsWith("data:") && !src.startsWith("blob:")) img.crossOrigin = "anonymous";
+          const cleanup = () => {
+            if (src.startsWith("blob:")) {
+              try { URL.revokeObjectURL(src); } catch (_) {}
+            }
+          };
+          const timer = setTimeout(() => { cleanup(); resolve(null); }, 10000);
+          img.onload = () => {
+            clearTimeout(timer);
+            try {
+              const maxSide = 280;
+              const scale = Math.min(1, maxSide / Math.max(img.width, img.height));
+              const tw = Math.max(48, Math.round(img.width * scale));
+              const th = Math.max(48, Math.round(img.height * scale));
+              const canvas = document.createElement("canvas");
+              canvas.width = tw;
+              canvas.height = th;
+              const ctx = canvas.getContext("2d", { willReadFrequently: true });
+              ctx.drawImage(img, 0, 0, tw, th);
+              const imageData = ctx.getImageData(0, 0, tw, th);
+              const feat = _featuresFromCanvasData(imageData.data, tw, th);
+              canvas.width = 0;
+              canvas.height = 0;
+              cleanup();
+              resolve(feat);
+            } catch (error) {
+              console.warn("extractImageFeatures", error);
+              cleanup();
+              resolve(null);
+            }
+          };
+          img.onerror = () => { clearTimeout(timer); cleanup(); resolve(null); };
+          img.src = src;
+        });
+        if (feat) return feat;
+      }
+      return null;
     }
 
     /**
@@ -19899,16 +20133,17 @@ window.openAzukariApp = function() {
       const localCol = _cosineVec(fa.localColor, fb.localColor);
 
       const structure = hashScore * 0.42 + patch * 0.22 + face * 0.18 + edge * 0.18;
-      const colorScore = localCol * 0.40 + color * 0.30 + faceCol * 0.20 + lower * 0.10;
-      let score = structure * 0.70 + colorScore * 0.30;
+      const colorScore = localCol * 0.45 + color * 0.35 + faceCol * 0.20;
+      let score = structure * 0.40 + colorScore * 0.60;
 
       // 厳格ゲート: 構図だけ似て別メンバーになる誤爆を落とす
       if (hashScore < 0.68) score *= 0.55;
       if (pHash < 0.62) score *= 0.50;
       if (edge < 0.45) score *= 0.70;
       if (face < 0.48) score *= 0.72;
-      if (localCol < 0.55 && face >= 0.55) score *= 0.85;
-      if (hashScore >= 0.88 && edge >= 0.72 && face >= 0.70 && localCol >= 0.70) {
+      if (colorScore < 0.45) score *= 0.55;
+      if (localCol < 0.55 && face >= 0.55) score *= 0.75;
+      if (hashScore >= 0.88 && edge >= 0.72 && face >= 0.70 && localCol >= 0.70 && color >= 0.70) {
         score = Math.min(1, score * 1.10);
       }
 
@@ -19959,7 +20194,7 @@ window.openAzukariApp = function() {
       if (!_aiCardVectorsPromise) {
         const pending = (async () => {
           // 共通マスター DINOv2 インデックス（全ユーザーが参照する全体カタログ）
-          const base = await fetch("./card_vectors.json?v=20261207-all-groups-ai-search", { cache: "force-cache" })
+          const base = await fetch("./card_vectors.json?v=20261117b", { cache: "no-store" })
             .then(r => r.ok ? r.json() : null)
             .then(d => (d && d.vectors) ? { ...d.vectors } : {})
             .catch(() => ({}));
@@ -21125,12 +21360,7 @@ window.openAzukariApp = function() {
       const best = scored.reduce((maximum, item) => Math.max(maximum, item.raw), -Infinity);
       if (best < 0.5) return [];
       const span = best >= 0.93 ? 0.018 : best >= 0.86 ? 0.032 : 0.050;
-      const hasFrameVotes = scored.some(item => item.frameCount > 1);
-      const topVotes = hasFrameVotes
-        ? scored.reduce((maximum, item) => Math.max(maximum, item.frameVotes || 0), 0)
-        : 0;
-      const near = scored.filter(s => best - s.raw <= span
-        || (hasFrameVotes && s.frameVotes === topVotes && topVotes > 0));
+      const near = scored.filter(s => best - s.raw <= span);
       return (near.length ? near : scored).slice(0, candidateLimit);
     }
     function dinov2MatchScore(dot) {
@@ -21196,27 +21426,28 @@ window.openAzukariApp = function() {
       const precomputedQVecs = Array.isArray(precomputedVectors)
         ? precomputedVectors.filter(isValidDinoVector)
         : [];
-      const queryGroups = [];
-      const extractQueryGroup = async (source) => {
-        const views = await cardQueryViews(source);
-        const group = [];
-        for (const view of views) {
+      const queryViews = await cardQueryViews(dataUrl);
+      const queryVectors = precomputedQVecs.slice(0, 2);
+      if (!queryVectors.length) {
+        for (const view of queryViews) {
           const out = await extractor(view, { pooling: "mean", normalize: true });
-          const qVec = poolImageEmbedding(out);
-          if (isValidDinoVector(qVec)) group.push(qVec);
+          const queryVector = poolImageEmbedding(out);
+          if (isValidDinoVector(queryVector)) queryVectors.push(queryVector);
         }
-        if (group.length) queryGroups.push(group);
-      };
-      if (precomputedQVecs.length) queryGroups.push(precomputedQVecs.slice(0, 2));
-      else await extractQueryGroup(dataUrl);
+      }
       const frameSources = Array.isArray(recognitionFrameDataUrls)
         ? recognitionFrameDataUrls.filter(source => typeof source === "string" && source.startsWith("data:")).slice(-4)
         : [];
       for (const source of frameSources) {
-        await extractQueryGroup(source);
+        const views = await cardQueryViews(source);
+        for (const view of views) {
+          const out = await extractor(view, { pooling: "mean", normalize: true });
+          const queryVector = poolImageEmbedding(out);
+          if (isValidDinoVector(queryVector)) queryVectors.push(queryVector);
+        }
         await new Promise(resolve => setTimeout(resolve, 0));
       }
-      if (!queryGroups.length) {
+      if (!queryVectors.length) {
         throw new Error("検索画像から768次元の特徴量を抽出できませんでした");
       }
 
@@ -21252,40 +21483,20 @@ window.openAzukariApp = function() {
 
       setAiSearchStatus(`✨ 類似トレカを検索中…（${allCards.length.toLocaleString("ja-JP")}件）`);
       const scored = [];
-      const frameWinners = queryGroups.map(() => ({ card: null, raw: -Infinity }));
       let compared = 0;
       for (let cardIndex = 0; cardIndex < allCards.length; cardIndex++) {
         const c = allCards[cardIndex];
         const v = vecMap[c.vectorId || c.id] || c.embedding;
         if (!isValidDinoVector(v)) continue;
-        const frameScores = queryGroups.map((group) => {
-          const dot = (qVec) => {
-            if (!isValidDinoVector(qVec)) return -1;
-            let value = 0;
-            for (let i = 0; i < qVec.length; i++) value += qVec[i] * v[i];
-            return Number.isFinite(value) ? value : -1;
-          };
-          const full = dot(group[0]);
-          const center = dot(group[1] || group[0]);
-          return full * 0.68 + center * 0.32;
-        });
-        if (!frameScores.some(score => score >= 0)) continue;
+        let dot = -1;
+        for (const queryVector of queryVectors) {
+          let score = 0;
+          for (let i = 0; i < queryVector.length; i++) score += queryVector[i] * v[i];
+          if (Number.isFinite(score) && score > dot) dot = score;
+        }
+        if (dot < 0) continue;
         compared++;
-        const raw = frameScores.reduce((sum, score) => sum + score, 0) / frameScores.length;
-        const result = {
-          card: c,
-          score: dinov2MatchScore(raw),
-          raw,
-          frameScores,
-          frameVotes: 0,
-          frameCount: queryGroups.length
-        };
-        scored.push(result);
-        frameScores.forEach((score, frameIndex) => {
-          if (score >= 0.5 && score > frameWinners[frameIndex].raw) {
-            frameWinners[frameIndex] = { card: result, raw: score };
-          }
-        });
+        scored.push({ card: c, score: dinov2MatchScore(dot), raw: dot });
         if (cardIndex > 0 && cardIndex % 1000 === 0) {
           setAiSearchStatus(`✨ 類似トレカを検索中…（${cardIndex.toLocaleString("ja-JP")}/${allCards.length.toLocaleString("ja-JP")}件）`);
           await new Promise((resolve) => setTimeout(resolve, 0));
@@ -21294,21 +21505,12 @@ window.openAzukariApp = function() {
       if (!compared) {
         throw new Error("有効なトレカベクトルがありません（次元数または形式を確認してください）");
       }
-      if (queryGroups.length > 1) {
-        frameWinners.forEach(winner => {
-          if (winner.card) winner.card.frameVotes++;
-        });
-      }
-      const scoreOrder = queryGroups.length > 1
-        ? (a, b) => b.frameVotes - a.frameVotes || b.raw - a.raw
-        : (a, b) => b.raw - a.raw;
-      scored.sort(scoreOrder);
+      scored.sort((a, b) => b.raw - a.raw);
       const head = scored.slice(0, 12);
       try {
-        const qFeat = await extractImageFeatures(dataUrl);
+        const qFeat = await extractImageFeatures(queryViews[0]);
         if (qFeat) {
-          // 上位候補だけマルチ特徴量で再ランク（体感速度を維持）
-          await Promise.all(head.map(async (s) => {
+          const rerankCandidate = async (s) => {
             const url = typeof getCardPhoto === "function" ? getCardPhoto(s.card && s.card.id) : "";
             if (!url) return;
             let feat = _cardFeatureCache[s.card.id];
@@ -21320,21 +21522,19 @@ window.openAzukariApp = function() {
             const pix = calcFeatureSimilarity(qFeat, feat) / 100;
             s.base = s.raw;
             s.pix = pix;
-            // DINOv2 を主軸にしつつ、マルチ特徴量の寄与を強化（誤判定低減）
             if (pix > 0) s.raw = s.base * 0.82 + pix * 0.18;
             s.score = Math.max(1, Math.min(99, Math.round((s.raw * 0.55 + pix * 0.45) * 100)));
-          }));
-          head.sort(scoreOrder);
+          };
+          await Promise.all(head.map(rerankCandidate));
+          head.sort((a, b) => b.raw - a.raw);
         }
-      } catch (error) {
-        console.warn("Image feature reranking skipped:", error);
-      }
+      } catch (_) {}
       const rankedCandidates = new Map();
-      head.concat(scored.slice(head.length)).forEach(item => {
+      head.concat(scored.slice(12)).forEach(item => {
         const id = String(item.card?.id || "");
         if (id && !rankedCandidates.has(id)) rankedCandidates.set(id, item);
       });
-      const matches = pickNearMatches([...rankedCandidates.values()].sort(scoreOrder), candidateLimit);
+      const matches = pickNearMatches([...rankedCandidates.values()].sort((a, b) => b.raw - a.raw), candidateLimit);
       // 自分の所持カードと全体カタログの同一トレカが両方ヒットした場合は優先度の高い一方だけ残す
       const dedupedMatches = [];
       const matchCanonical = new Set();
@@ -21353,19 +21553,19 @@ window.openAzukariApp = function() {
     };
 
     async function recognizeCardImage(dataUrl, precomputedVectors = null) {
-      let aiMatches = [];
       try {
-        aiMatches = await _findSimilarCardsWithAIRaw(dataUrl, precomputedVectors);
+        const aiMatches = await _findSimilarCardsWithAIRaw(dataUrl, precomputedVectors);
+        if (aiMatches && aiMatches.length) return aiMatches;
       } catch (e) {
-        setAiSearchStatus(`⚠️ AI画像検索に失敗しました: ${e?.message || e}`, false);
-        throw e;
+        console.warn("DINOv2 search failed:", e);
       }
-      return Array.isArray(aiMatches) ? aiMatches : [];
+      return findSimilarCards(dataUrl, true);
     }
     window.runListingImageSearch = async function(inputEl) {
       const file = inputEl && inputEl.files && inputEl.files[0];
       if (inputEl) inputEl.value = "";
       if (!file) return;
+      window.__guideCamSearch = false;
 
       const requestToken = ++imageSearchToken;
       imageSearchState = null;
@@ -21414,7 +21614,7 @@ window.openAzukariApp = function() {
         if (requestToken !== imageSearchToken) return;
         let cards = [];
         try {
-          const matches = await recognizeCardImage(query, vectors);
+          const matches = await recognizeCardImage(query);
           cards = Array.isArray(matches) ? matches : [];
         } catch (error) {
           aiSearchError = error;
@@ -22404,11 +22604,16 @@ window.openAzukariApp = function() {
     async function ensureCustomCardPhotosLoaded() {
       if (!currentUser) return;
       const ownerUid = currentUser.uid;
-      if (customCardPhotosLoadedUid !== ownerUid) {
-        const snapshot = await getDocs(collection(db, "users", ownerUid, "myCards"));
-        if (currentUser?.uid !== ownerUid) return;
-        if (snapshot.size) applyMyCardDocuments(ownerUid, snapshot);
+      // subscribeMyCardDocuments / applyMyCardDocuments 済みなら再取得しない
+      if (customCardPhotosLoadedUid === ownerUid) return;
+      if (myCardDocsUid === ownerUid && Object.keys(userData.myCards || {}).length) {
+        customCardPhotosLoadedUid = ownerUid;
+        return;
       }
+      const snapshot = await getDocs(collection(db, "users", ownerUid, "myCards"));
+      if (currentUser?.uid !== ownerUid) return;
+      if (snapshot.size) applyMyCardDocuments(ownerUid, snapshot);
+      else customCardPhotosLoadedUid = ownerUid;
     }
     window.ensureMyCardPhotosLoaded = ensureCustomCardPhotosLoaded;
     function isAdminCatalogCard(cardId) {
@@ -26580,6 +26785,7 @@ window.buildAndDownloadCardPackZip = async function() {
       const file = inputEl && inputEl.files && inputEl.files[0];
       if (inputEl) inputEl.value = "";
       if (!file) return;
+      window.__guideCamSearch = false;
       const resultEl = document.getElementById("mycards-image-search-result");
       const clearBtn = document.getElementById("mycards-image-search-clear");
       let scanWrap = null;
@@ -27315,7 +27521,7 @@ window.buildAndDownloadCardPackZip = async function() {
       };
 
       try {
-        const legacySnap = await getDocs(collection(db, "collectionRankings"));
+        const legacySnap = await getDocs(query(collection(db, "collectionRankings"), limit(100)));
         legacySnap.forEach((docSnap) => {
           const raw = docSnap.data() || {};
           const uid = String(raw.uid || docSnap.id);
@@ -27333,7 +27539,7 @@ window.buildAndDownloadCardPackZip = async function() {
       } catch (_) {}
 
       try {
-        const publicSnap = await getDocs(collection(db, "publicCollections"));
+        const publicSnap = await getDocs(query(collection(db, "publicCollections"), limit(50)));
         publicSnap.forEach((docSnap) => {
           const raw = docSnap.data() || {};
           const uid = String(raw.uid || docSnap.id);
@@ -33212,6 +33418,14 @@ window.restoreLocalProfileCache = function(uid) {
 window.ensureUserProfileLoaded = async function(uid, attempt = 0) {
   if (!uid || typeof db === "undefined" || !db || !auth.currentUser || auth.currentUser.uid !== uid) return;
   window.restoreLocalProfileCache(uid);
+  // subscribeUserData が既に users/{uid} を監視している場合は追加 getDoc / onSnapshot しない
+  if (typeof profileDataUid !== "undefined" && profileDataUid === uid && typeof unsubUser !== "undefined" && unsubUser) {
+    return;
+  }
+  if (window.__appMainOwnsFirestoreSubscriptions && typeof subscribeUserData === "function" && currentUser?.uid === uid) {
+    if (!unsubUser) subscribeUserData();
+    return;
+  }
   try {
     const docRef = db.collection("users").doc(uid);
     const snap = await docRef.get();
@@ -33226,8 +33440,8 @@ window.ensureUserProfileLoaded = async function(uid, attempt = 0) {
       if (typeof renderMyPage === "function") renderMyPage();
       if (typeof renderMyCards === "function") renderMyCards();
     }
-    // リアルタイム監視が未接続または切れている場合は張り直す
-    if (!unsubUser) {
+    // 互換フォールバック: 主購読が無い場合のみ接続（二重監視を避ける）
+    if (!unsubUser && !window.__appMainOwnsFirestoreSubscriptions) {
       unsubUser = docRef.onSnapshot(function(s) {
         if (!s.exists) return;
         const d = s.data() || {};
@@ -33242,7 +33456,7 @@ window.ensureUserProfileLoaded = async function(uid, attempt = 0) {
       });
     }
   } catch (e) {
-    if (attempt < 4) {
+    if (attempt < 2) {
       clearTimeout(window._profileRetryTimer);
       window._profileRetryTimer = setTimeout(function() {
         window.ensureUserProfileLoaded(uid, attempt + 1);
@@ -33251,22 +33465,13 @@ window.ensureUserProfileLoaded = async function(uid, attempt = 0) {
   }
 };
 
-// Auth復元直後・タブ切替・画面復帰時にプロフィール読み込みを保証
+// Auth復元直後はキャッシュ復元のみ（Firestore購読は onAuthStateChanged → subscribeUserData に一本化）
 setTimeout(function() {
   if (typeof auth !== "undefined" && auth && auth.onAuthStateChanged) {
     auth.onAuthStateChanged(function(u) {
-      if (u && u.uid) {
-        window.restoreLocalProfileCache(u.uid);
-        window.ensureUserProfileLoaded(u.uid, 0);
-        setTimeout(function() { window.ensureUserProfileLoaded(u.uid, 1); }, 900);
-      }
+      if (u && u.uid) window.restoreLocalProfileCache(u.uid);
     });
   }
-  document.addEventListener("visibilitychange", function() {
-    if (document.visibilityState === "visible" && typeof currentUser !== "undefined" && currentUser && currentUser.uid) {
-      window.ensureUserProfileLoaded(currentUser.uid, 0);
-    }
-  });
 }, 100);
 
 // === 取引一覧UI強化（ステータス絞り込みタブ＋見やすいカード整形） ===
@@ -34936,15 +35141,22 @@ window._changeSavedBannerPhoto = function(idx, input) {
   setInterval(bindAll, 8000);
 })();
 
-setTimeout(() => { window.__kpInitialPostsLoaded = true; }, 3500);
+setTimeout(() => {
+  window.__kpInitialPostsLoaded = true;
+  if (typeof window.renderHomeFeed === "function") window.renderHomeFeed();
+}, 3500);
 
-setInterval(() => { ensureMyPageLoginButton(typeof currentUser !== "undefined" ? currentUser : null); }, 4000);
+function liveSignedInUser() {
+  return window.__readFirebaseUser?.() || window.currentUser || null;
+}
 
-setInterval(() => { syncGuestLoginBanner(typeof currentUser !== "undefined" ? currentUser : null); }, 4000);
+setInterval(() => { ensureMyPageLoginButton(liveSignedInUser()); }, 4000);
+
+setInterval(() => { syncGuestLoginBanner(liveSignedInUser()); }, 4000);
 
 
 function ensureLoginUiVisible() {
-  const user = typeof currentUser !== "undefined" ? currentUser : null;
+  const user = liveSignedInUser();
   let banner = document.getElementById("guest-login-banner");
   const rewards = document.getElementById("mypage-rewards-area") || document.getElementById("points-row");
   if (!banner && rewards && rewards.parentElement) {

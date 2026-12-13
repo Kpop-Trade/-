@@ -416,26 +416,33 @@
   /** ログイン後にプール詳細へ戻すための保存 */
   window.__agRememberPoolForLogin = function (poolId) {
     try {
-      if (poolId) sessionStorage.setItem(PENDING_KEY, String(poolId));
-      else sessionStorage.removeItem(PENDING_KEY);
+      if (poolId) {
+        sessionStorage.setItem(PENDING_KEY, String(poolId));
+        sessionStorage.setItem("ag_return_after_login", String(Date.now()));
+      } else {
+        sessionStorage.removeItem(PENDING_KEY);
+        sessionStorage.removeItem("ag_return_after_login");
+      }
     } catch (_) {}
   };
 
   window.__agConsumePendingPoolAfterLogin = function () {
     let poolId = "";
-    let wantTab = false;
+    let stamp = 0;
     try {
       poolId = sessionStorage.getItem(PENDING_KEY) || "";
-      wantTab = sessionStorage.getItem(PENDING_TAB_KEY) === "1";
-      if (!poolId && !wantTab) return false;
+      stamp = Number(sessionStorage.getItem("ag_return_after_login")) || 0;
       sessionStorage.removeItem(PENDING_KEY);
       sessionStorage.removeItem(PENDING_TAB_KEY);
+      sessionStorage.removeItem("ag_return_after_login");
     } catch (_) {
       return false;
     }
+    // 予約の途中でログインした場合だけ戻す。通常ログインでは Auto-GO を開かない。
+    if (!poolId || !stamp || Date.now() - stamp > 15 * 60 * 1000) return false;
     setTimeout(function () {
       if (typeof window.openAutoGoModal === "function") {
-        window.openAutoGoModal(poolId || undefined);
+        window.openAutoGoModal(poolId);
       }
     }, 400);
     return true;

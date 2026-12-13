@@ -72,28 +72,32 @@ window.triggerAutoGoRecruitmentCloseIfNeeded = function(poolId, poolData) {
       Array.isArray(autoGoLotterySettings.poolIds) &&
       autoGoLotterySettings.poolIds.includes(poolId);
   }
+  function applyAutoGoLotterySettings(settingsSnap) {
+    const settings = settingsSnap && settingsSnap.exists && settingsSnap.exists()
+      ? (settingsSnap.data() || {})
+      : {};
+    autoGoLotterySettings = {
+      isActive: settings.isActive === true,
+      prizeTitle: String(settings.prizeTitle || ""),
+      targetMode: settings.targetMode === "specific" ? "specific" : "all_active",
+      poolIds: Array.isArray(settings.poolIds) ? settings.poolIds.filter((id) => typeof id === "string") : []
+    };
+    try { renderAutoGoUI(); } catch (error) { console.warn("Auto-GO lottery campaign render:", error); }
+  }
   function subscribeAutoGoLotterySettings() {
     if (unsubAutoGoLotterySettings) return;
     const refs = window.__autoGoRefs;
-    if (!refs || !refs.db || typeof refs.onSnapshot !== "function" || typeof refs.doc !== "function") return;
-    unsubAutoGoLotterySettings = refs.onSnapshot(
-      refs.doc(refs.db, "app_settings", "auto_go_lottery"),
-      (settingsSnap) => {
-        const settings = settingsSnap.exists() ? settingsSnap.data() || {} : {};
-        autoGoLotterySettings = {
-          isActive: settings.isActive === true,
-          prizeTitle: String(settings.prizeTitle || ""),
-          targetMode: settings.targetMode === "specific" ? "specific" : "all_active",
-          poolIds: Array.isArray(settings.poolIds) ? settings.poolIds.filter((id) => typeof id === "string") : []
-        };
-        try { renderAutoGoUI(); } catch (error) { console.warn("Auto-GO lottery campaign render:", error); }
-      },
-      (error) => {
-        console.error("Auto-GO lottery settings listener failed:", error);
+    if (!refs || !refs.db || typeof refs.doc !== "function") return;
+    // 設定マスターは getDoc 1回（ライブ購読しない）
+    unsubAutoGoLotterySettings = () => {};
+    if (typeof refs.getDoc !== "function") return;
+    refs.getDoc(refs.doc(refs.db, "app_settings", "auto_go_lottery"))
+      .then((settingsSnap) => applyAutoGoLotterySettings(settingsSnap))
+      .catch((error) => {
+        console.error("Auto-GO lottery settings load failed:", error);
         autoGoLotterySettings = { isActive: false, prizeTitle: "", targetMode: "all_active", poolIds: [] };
         try { renderAutoGoUI(); } catch (renderError) { console.warn("Auto-GO lottery fallback render:", renderError); }
-      }
-    );
+      });
   }
   function readPoolsCache() {
     try {
@@ -1577,6 +1581,10 @@ window.triggerAutoGoRecruitmentCloseIfNeeded = function(poolId, poolData) {
   }, 0);
 
   async function initPoolsListListener(opts) {
+    const options = opts || {};
+    const modal = document.getElementById("autogo-modal");
+    const quiet = options.prefetch === true && (!modal || modal.classList.contains("hidden"));
+    if (quiet) window.__agQuietPrefetch = true;
     try {
       return await loadAutoGoPoolsInner(opts);
     } catch (error) {
@@ -1601,6 +1609,8 @@ window.triggerAutoGoRecruitmentCloseIfNeeded = function(poolId, poolData) {
       }
       if (typeof window.__setAutoGoHomeStatus === "function") window.__setAutoGoHomeStatus("error", message);
       if (typeof showToast === "function") showToast("Auto-GOの読み込みに失敗しました: " + message, "error");
+    } finally {
+      if (quiet) window.__agQuietPrefetch = false;
     }
   }
 
@@ -2274,6 +2284,7 @@ window.triggerAutoGoRecruitmentCloseIfNeeded = function(poolId, poolData) {
   };
   async function selectAutoGoPoolNow(poolId) {
     if (!poolId || !window.__autoGoRefs) return;
+    if (window.__agQuietPrefetch && !requestedPoolId) return;
     if (requestedPoolId && poolId !== requestedPoolId) requestedPoolId = "";
     // 同じプールを再購読し直すと購入報告画面が一瞬消えて待ちが発生するためスキップ
     if (poolId === subscribedPoolId && currentPoolData && (unsubPool || unsubEntry)) {

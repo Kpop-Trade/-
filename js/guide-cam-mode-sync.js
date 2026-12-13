@@ -44,7 +44,7 @@
     camBox.style.maxWidth = "";
     camBox.style.marginLeft = "";
     camBox.style.marginRight = "";
-    if (vidWrap) {
+    if (vidWrap && vid.id !== "single-guide-vid") {
       vidWrap.style.aspectRatio = "";
       vidWrap.style.height = "";
       vidWrap.style.maxHeight = "";

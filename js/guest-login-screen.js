@@ -304,8 +304,8 @@ function ensureScreen() {
   ensureAuthLanguageSwitchers(root);
   bindProviderButtons(root);
   document.getElementById("guest-login-skip").addEventListener("click", skipScreen);
-  document.getElementById("guest-legal-terms").addEventListener("click", () => window.openTerms?.(true));
-  document.getElementById("guest-legal-privacy").addEventListener("click", () => window.openPrivacy?.());
+  document.getElementById("guest-legal-terms").addEventListener("click", () => { window.location.href = "/terms"; });
+  document.getElementById("guest-legal-privacy").addEventListener("click", () => { window.location.href = "/privacy"; });
   window.refreshAuthProviderBadges?.();
 }
 
