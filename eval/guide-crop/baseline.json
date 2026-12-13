@@ -1,0 +1,1441 @@
+{
+  "generatedAt": "2026-12-13T05:48:11.040Z",
+  "model": "Xenova/dinov2-base",
+  "dino": {
+    "status": "skipped",
+    "model": "Xenova/dinov2-base",
+    "error": null
+  },
+  "embedding": "L2-normalized mean-pooled DINOv2 token features; cosine similarity to a ground-truth warp",
+  "environment": {
+    "browser": "Google Chrome headless",
+    "browserVersion": "158.0.8127.88",
+    "imageSize": "720x1000",
+    "detectorAnalysisMax": 230,
+    "outputSize": "660x1020",
+    "warpInset": 0.025,
+    "warpInsetPercent": 2.5
+  },
+  "summary": {
+    "cases": 30,
+    "detected": 10,
+    "detectionRate": 0.3333333333333333,
+    "iouMean": 0.3150180842653356,
+    "iouMedian": 0,
+    "iouAtLeast080": 0.3333333333333333,
+    "iouAtLeast090": 0.3333333333333333,
+    "iouAtLeast095": 0.13333333333333333,
+    "cornerErrorMedianPx": 8.988500585749936,
+    "cornerErrorMedianPercent": 2.0758661860854355,
+    "dinoSimilarityMean": null,
+    "dinoSimilarityMedian": null,
+    "processingTimeMedianMs": 10.100000000034925,
+    "processingTimeP90Ms": 18.20000000001164
+  },
+  "negativeCases": {
+    "cases": 0,
+    "falsePositives": 0
+  },
+  "byCategory": {
+    "control": {
+      "cases": 3,
+      "detected": 1,
+      "detectionRate": 0.3333333333333333,
+      "iouMean": 0.30762929541879913,
+      "iouMedian": 0,
+      "iouAtLeast080": 0.3333333333333333,
+      "iouAtLeast090": 0.3333333333333333,
+      "iouAtLeast095": 0,
+      "cornerErrorMedianPx": 14.511904790341609,
+      "cornerErrorMedianPercent": 3.3514791663606482,
+      "dinoSimilarityMean": null,
+      "dinoSimilarityMedian": null,
+      "processingTimeMedianMs": 24.70000000001164,
+      "processingTimeP90Ms": 24.70000000001164
+    },
+    "woodgrain": {
+      "cases": 2,
+      "detected": 1,
+      "detectionRate": 0.5,
+      "iouMean": 0.46500336611360743,
+      "iouMedian": 0,
+      "iouAtLeast080": 0.5,
+      "iouAtLeast090": 0.5,
+      "iouAtLeast095": 0,
+      "cornerErrorMedianPx": 12.952009089236405,
+      "cornerErrorMedianPercent": 2.99122611760656,
+      "dinoSimilarityMean": null,
+      "dinoSimilarityMedian": null,
+      "processingTimeMedianMs": 11.599999999976717,
+      "processingTimeP90Ms": 11.599999999976717
+    },
+    "bright-desk": {
+      "cases": 2,
+      "detected": 0,
+      "detectionRate": 0,
+      "iouMean": 0,
+      "iouMedian": 0,
+      "iouAtLeast080": 0,
+      "iouAtLeast090": 0,
+      "iouAtLeast095": 0,
+      "cornerErrorMedianPx": null,
+      "cornerErrorMedianPercent": null,
+      "dinoSimilarityMean": null,
+      "dinoSimilarityMedian": null,
+      "processingTimeMedianMs": 11.599999999976717,
+      "processingTimeP90Ms": 11.599999999976717
+    },
+    "sleeve": {
+      "cases": 2,
+      "detected": 2,
+      "detectionRate": 1,
+      "iouMean": 0.9754722571747512,
+      "iouMedian": 0.9734329631374279,
+      "iouAtLeast080": 1,
+      "iouAtLeast090": 1,
+      "iouAtLeast095": 1,
+      "cornerErrorMedianPx": 2.9243702401567493,
+      "cornerErrorMedianPercent": 0.6753741894126442,
+      "dinoSimilarityMean": null,
+      "dinoSimilarityMedian": null,
+      "processingTimeMedianMs": 10.400000000023283,
+      "processingTimeP90Ms": 10.400000000023283
+    },
+    "rotation": {
+      "cases": 6,
+      "detected": 0,
+      "detectionRate": 0,
+      "iouMean": 0,
+      "iouMedian": 0,
+      "iouAtLeast080": 0,
+      "iouAtLeast090": 0,
+      "iouAtLeast095": 0,
+      "cornerErrorMedianPx": null,
+      "cornerErrorMedianPercent": null,
+      "dinoSimilarityMean": null,
+      "dinoSimilarityMedian": null,
+      "processingTimeMedianMs": 10.100000000034925,
+      "processingTimeP90Ms": 10.300000000046566
+    },
+    "perspective": {
+      "cases": 4,
+      "detected": 1,
+      "detectionRate": 0.25,
+      "iouMean": 0.23120958411985845,
+      "iouMedian": 0,
+      "iouAtLeast080": 0.25,
+      "iouAtLeast090": 0.25,
+      "iouAtLeast095": 0,
+      "cornerErrorMedianPx": 13.278264822487415,
+      "cornerErrorMedianPercent": 3.0646940915789282,
+      "dinoSimilarityMean": null,
+      "dinoSimilarityMedian": null,
+      "processingTimeMedianMs": 10,
+      "processingTimeP90Ms": 10
+    },
+    "overexposure": {
+      "cases": 2,
+      "detected": 0,
+      "detectionRate": 0,
+      "iouMean": 0,
+      "iouMedian": 0,
+      "iouAtLeast080": 0,
+      "iouAtLeast090": 0,
+      "iouAtLeast095": 0,
+      "cornerErrorMedianPx": null,
+      "cornerErrorMedianPercent": null,
+      "dinoSimilarityMean": null,
+      "dinoSimilarityMedian": null,
+      "processingTimeMedianMs": 0.30000000004656613,
+      "processingTimeP90Ms": 0.30000000004656613
+    },
+    "guide-offset": {
+      "cases": 2,
+      "detected": 0,
+      "detectionRate": 0,
+      "iouMean": 0,
+      "iouMedian": 0,
+      "iouAtLeast080": 0,
+      "iouAtLeast090": 0,
+      "iouAtLeast095": 0,
+      "cornerErrorMedianPx": null,
+      "cornerErrorMedianPercent": null,
+      "dinoSimilarityMean": null,
+      "dinoSimilarityMedian": null,
+      "processingTimeMedianMs": 9.899999999965075,
+      "processingTimeP90Ms": 9.899999999965075
+    },
+    "reflection": {
+      "cases": 2,
+      "detected": 1,
+      "detectionRate": 0.5,
+      "iouMean": 0.46146992010931465,
+      "iouMedian": 0,
+      "iouAtLeast080": 0.5,
+      "iouAtLeast090": 0.5,
+      "iouAtLeast095": 0,
+      "cornerErrorMedianPx": 14.502772365406173,
+      "cornerErrorMedianPercent": 3.3493700612947284,
+      "dinoSimilarityMean": null,
+      "dinoSimilarityMedian": null,
+      "processingTimeMedianMs": 9.699999999953434,
+      "processingTimeP90Ms": 9.699999999953434
+    },
+    "finger": {
+      "cases": 1,
+      "detected": 1,
+      "detectionRate": 1,
+      "iouMean": 0.9351517158701611,
+      "iouMedian": 0.9351517158701611,
+      "iouAtLeast080": 1,
+      "iouAtLeast090": 1,
+      "iouAtLeast095": 0,
+      "cornerErrorMedianPx": 11.757687079713246,
+      "cornerErrorMedianPercent": 2.715401173143937,
+      "dinoSimilarityMean": null,
+      "dinoSimilarityMedian": null,
+      "processingTimeMedianMs": 9.899999999965075,
+      "processingTimeP90Ms": 9.899999999965075
+    },
+    "blur": {
+      "cases": 1,
+      "detected": 1,
+      "detectionRate": 1,
+      "iouMean": 0.957198539451342,
+      "iouMedian": 0.957198539451342,
+      "iouAtLeast080": 1,
+      "iouAtLeast090": 1,
+      "iouAtLeast095": 1,
+      "cornerErrorMedianPx": 6.5678917363000755,
+      "cornerErrorMedianPercent": 1.5168341192378927,
+      "dinoSimilarityMean": null,
+      "dinoSimilarityMedian": null,
+      "processingTimeMedianMs": 10,
+      "processingTimeP90Ms": 10
+    },
+    "dark": {
+      "cases": 1,
+      "detected": 0,
+      "detectionRate": 0,
+      "iouMean": 0,
+      "iouMedian": 0,
+      "iouAtLeast080": 0,
+      "iouAtLeast090": 0,
+      "iouAtLeast095": 0,
+      "cornerErrorMedianPx": null,
+      "cornerErrorMedianPercent": null,
+      "dinoSimilarityMean": null,
+      "dinoSimilarityMedian": null,
+      "processingTimeMedianMs": 14.400000000023283,
+      "processingTimeP90Ms": 14.400000000023283
+    },
+    "double-edge": {
+      "cases": 2,
+      "detected": 2,
+      "detectionRate": 1,
+      "iouMean": 0.9532874815536938,
+      "iouMedian": 0.9445868226573988,
+      "iouAtLeast080": 1,
+      "iouAtLeast090": 1,
+      "iouAtLeast095": 0.5,
+      "cornerErrorMedianPx": 7.428043068438477,
+      "cornerErrorMedianPercent": 1.7154833876301332,
+      "dinoSimilarityMean": null,
+      "dinoSimilarityMedian": null,
+      "processingTimeMedianMs": 11.400000000023283,
+      "processingTimeP90Ms": 11.400000000023283
+    }
+  },
+  "cases": [
+    {
+      "id": "upright-wood-1",
+      "category": "control",
+      "seed": 4200,
+      "truth": [
+        {
+          "x": 0.3055555555555556,
+          "y": 0.201
+        },
+        {
+          "x": 0.6944444444444444,
+          "y": 0.201
+        },
+        {
+          "x": 0.6944444444444444,
+          "y": 0.634
+        },
+        {
+          "x": 0.3055555555555556,
+          "y": 0.634
+        }
+      ],
+      "predicted": null,
+      "detection": false,
+      "confidence": null,
+      "focus": null,
+      "edgeScore": null,
+      "iou": 0,
+      "meanCornerErrorPx": null,
+      "meanCornerErrorPercent": null,
+      "medianDetectionMs": 17.599999999976717,
+      "p90DetectionMs": 21.899999999965075,
+      "dinoSimilarity": null
+    },
+    {
+      "id": "upright-wood-2",
+      "category": "control",
+      "seed": 4238,
+      "truth": [
+        {
+          "x": 0.3055555555555556,
+          "y": 0.201
+        },
+        {
+          "x": 0.6944444444444444,
+          "y": 0.201
+        },
+        {
+          "x": 0.6944444444444444,
+          "y": 0.634
+        },
+        {
+          "x": 0.3055555555555556,
+          "y": 0.634
+        }
+      ],
+      "predicted": [
+        {
+          "x": 0.3009932987102787,
+          "y": 0.21316969860488852
+        },
+        {
+          "x": 0.6946921100721529,
+          "y": 0.21316162148409049
+        },
+        {
+          "x": 0.6948655945280512,
+          "y": 0.6175276039286985
+        },
+        {
+          "x": 0.30087369783146745,
+          "y": 0.617537295508871
+        }
+      ],
+      "detection": true,
+      "confidence": 0.8112573087233979,
+      "focus": 1920.8817908913873,
+      "edgeScore": 268.51206325303326,
+      "iou": 0.9228878862563974,
+      "meanCornerErrorPx": 14.511904790341609,
+      "meanCornerErrorPercent": 3.3514791663606482,
+      "medianDetectionMs": 24.70000000001164,
+      "p90DetectionMs": 27,
+      "dinoSimilarity": null
+    },
+    {
+      "id": "upright-wood-3",
+      "category": "control",
+      "seed": 4276,
+      "truth": [
+        {
+          "x": 0.3055555555555556,
+          "y": 0.201
+        },
+        {
+          "x": 0.6944444444444444,
+          "y": 0.201
+        },
+        {
+          "x": 0.6944444444444444,
+          "y": 0.634
+        },
+        {
+          "x": 0.3055555555555556,
+          "y": 0.634
+        }
+      ],
+      "predicted": null,
+      "detection": false,
+      "confidence": null,
+      "focus": null,
+      "edgeScore": null,
+      "iou": 0,
+      "meanCornerErrorPx": null,
+      "meanCornerErrorPercent": null,
+      "medianDetectionMs": 24.70000000001164,
+      "p90DetectionMs": 27.20000000001164,
+      "dinoSimilarity": null
+    },
+    {
+      "id": "woodgrain-busy-1",
+      "category": "woodgrain",
+      "seed": 4311,
+      "truth": [
+        {
+          "x": 0.3055555555555556,
+          "y": 0.201
+        },
+        {
+          "x": 0.6944444444444444,
+          "y": 0.201
+        },
+        {
+          "x": 0.6944444444444444,
+          "y": 0.634
+        },
+        {
+          "x": 0.3055555555555556,
+          "y": 0.634
+        }
+      ],
+      "predicted": [
+        {
+          "x": 0.30099218093690316,
+          "y": 0.21316908120129824
+        },
+        {
+          "x": 0.6946932423824582,
+          "y": 0.21316099465235047
+        },
+        {
+          "x": 0.6948701417113761,
+          "y": 0.6206799930009176
+        },
+        {
+          "x": 0.3008743098167687,
+          "y": 0.6207031760567199
+        }
+      ],
+      "detection": true,
+      "confidence": 0.8218088479284507,
+      "focus": 2071.932417000695,
+      "edgeScore": 269.132602541436,
+      "iou": 0.9300067322272149,
+      "meanCornerErrorPx": 12.952009089236405,
+      "meanCornerErrorPercent": 2.99122611760656,
+      "medianDetectionMs": 23,
+      "p90DetectionMs": 23.29999999998836,
+      "dinoSimilarity": null
+    },
+    {
+      "id": "woodgrain-busy-2",
+      "category": "woodgrain",
+      "seed": 4349,
+      "truth": [
+        {
+          "x": 0.3055555555555556,
+          "y": 0.201
+        },
+        {
+          "x": 0.6944444444444444,
+          "y": 0.201
+        },
+        {
+          "x": 0.6944444444444444,
+          "y": 0.634
+        },
+        {
+          "x": 0.3055555555555556,
+          "y": 0.634
+        }
+      ],
+      "predicted": null,
+      "detection": false,
+      "confidence": null,
+      "focus": null,
+      "edgeScore": null,
+      "iou": 0,
+      "meanCornerErrorPx": null,
+      "meanCornerErrorPercent": null,
+      "medianDetectionMs": 11.599999999976717,
+      "p90DetectionMs": 16.800000000046566,
+      "dinoSimilarity": null
+    },
+    {
+      "id": "white-card-light-desk-1",
+      "category": "bright-desk",
+      "seed": 4385,
+      "truth": [
+        {
+          "x": 0.3055555555555556,
+          "y": 0.201
+        },
+        {
+          "x": 0.6944444444444444,
+          "y": 0.201
+        },
+        {
+          "x": 0.6944444444444444,
+          "y": 0.634
+        },
+        {
+          "x": 0.3055555555555556,
+          "y": 0.634
+        }
+      ],
+      "predicted": null,
+      "detection": false,
+      "confidence": null,
+      "focus": null,
+      "edgeScore": null,
+      "iou": 0,
+      "meanCornerErrorPx": null,
+      "meanCornerErrorPercent": null,
+      "medianDetectionMs": 18.20000000001164,
+      "p90DetectionMs": 22,
+      "dinoSimilarity": null
+    },
+    {
+      "id": "white-card-light-desk-2",
+      "category": "bright-desk",
+      "seed": 4423,
+      "truth": [
+        {
+          "x": 0.3055555555555556,
+          "y": 0.201
+        },
+        {
+          "x": 0.6944444444444444,
+          "y": 0.201
+        },
+        {
+          "x": 0.6944444444444444,
+          "y": 0.634
+        },
+        {
+          "x": 0.3055555555555556,
+          "y": 0.634
+        }
+      ],
+      "predicted": null,
+      "detection": false,
+      "confidence": null,
+      "focus": null,
+      "edgeScore": null,
+      "iou": 0,
+      "meanCornerErrorPx": null,
+      "meanCornerErrorPercent": null,
+      "medianDetectionMs": 11.599999999976717,
+      "p90DetectionMs": 13.200000000011642,
+      "dinoSimilarity": null
+    },
+    {
+      "id": "clear-sleeve-1",
+      "category": "sleeve",
+      "seed": 4459,
+      "truth": [
+        {
+          "x": 0.3055555555555556,
+          "y": 0.201
+        },
+        {
+          "x": 0.6944444444444444,
+          "y": 0.201
+        },
+        {
+          "x": 0.6944444444444444,
+          "y": 0.634
+        },
+        {
+          "x": 0.3055555555555556,
+          "y": 0.634
+        }
+      ],
+      "predicted": [
+        {
+          "x": 0.3049529144020296,
+          "y": 0.20076134694624748
+        },
+        {
+          "x": 0.6908143732404262,
+          "y": 0.20068953026857841
+        },
+        {
+          "x": 0.6869838067578695,
+          "y": 0.6322254861895767
+        },
+        {
+          "x": 0.30871530566244076,
+          "y": 0.6321805765229122
+        }
+      ],
+      "detection": true,
+      "confidence": 0.9247114301120913,
+      "focus": 1823.7122594017833,
+      "edgeScore": 334.78399930920517,
+      "iou": 0.9775115512120744,
+      "meanCornerErrorPx": 2.9243702401567493,
+      "meanCornerErrorPercent": 0.6753741894126442,
+      "medianDetectionMs": 13.200000000011642,
+      "p90DetectionMs": 21.79999999998836,
+      "dinoSimilarity": null
+    },
+    {
+      "id": "clear-sleeve-2",
+      "category": "sleeve",
+      "seed": 4497,
+      "truth": [
+        {
+          "x": 0.3055555555555556,
+          "y": 0.201
+        },
+        {
+          "x": 0.6944444444444444,
+          "y": 0.201
+        },
+        {
+          "x": 0.6944444444444444,
+          "y": 0.634
+        },
+        {
+          "x": 0.3055555555555556,
+          "y": 0.634
+        }
+      ],
+      "predicted": [
+        {
+          "x": 0.30422125054741034,
+          "y": 0.20359223184118652
+        },
+        {
+          "x": 0.6915844715478932,
+          "y": 0.2035405749862759
+        },
+        {
+          "x": 0.6869905793562887,
+          "y": 0.632218373952595
+        },
+        {
+          "x": 0.30872744660474805,
+          "y": 0.6321595859502476
+        }
+      ],
+      "detection": true,
+      "confidence": 0.9456167544616229,
+      "focus": 2064.0092587773715,
+      "edgeScore": 292.84039385623345,
+      "iou": 0.9734329631374279,
+      "meanCornerErrorPx": 3.6556561805252716,
+      "meanCornerErrorPercent": 0.8442623973499472,
+      "medianDetectionMs": 10.400000000023283,
+      "p90DetectionMs": 10.400000000023283,
+      "dinoSimilarity": null
+    },
+    {
+      "id": "rotate-minus-30-1",
+      "category": "rotation",
+      "seed": 4533,
+      "truth": [
+        {
+          "x": 0.1812589492641369,
+          "y": 0.300005500080669
+        },
+        {
+          "x": 0.5180466062914186,
+          "y": 0.16000550008066902
+        },
+        {
+          "x": 0.818741050735863,
+          "y": 0.534994499919331
+        },
+        {
+          "x": 0.48195339370858137,
+          "y": 0.674994499919331
+        }
+      ],
+      "predicted": null,
+      "detection": false,
+      "confidence": null,
+      "focus": null,
+      "edgeScore": null,
+      "iou": 0,
+      "meanCornerErrorPx": null,
+      "meanCornerErrorPercent": null,
+      "medianDetectionMs": 10.5,
+      "p90DetectionMs": 15.599999999976717,
+      "dinoSimilarity": null
+    },
+    {
+      "id": "rotate-minus-30-2",
+      "category": "rotation",
+      "seed": 4571,
+      "truth": [
+        {
+          "x": 0.1812589492641369,
+          "y": 0.300005500080669
+        },
+        {
+          "x": 0.5180466062914186,
+          "y": 0.16000550008066902
+        },
+        {
+          "x": 0.818741050735863,
+          "y": 0.534994499919331
+        },
+        {
+          "x": 0.48195339370858137,
+          "y": 0.674994499919331
+        }
+      ],
+      "predicted": null,
+      "detection": false,
+      "confidence": null,
+      "focus": null,
+      "edgeScore": null,
+      "iou": 0,
+      "meanCornerErrorPx": null,
+      "meanCornerErrorPercent": null,
+      "medianDetectionMs": 10.300000000046566,
+      "p90DetectionMs": 10.399999999965075,
+      "dinoSimilarity": null
+    },
+    {
+      "id": "rotate-minus-15-1",
+      "category": "rotation",
+      "seed": 4607,
+      "truth": [
+        {
+          "x": 0.23435564035393708,
+          "y": 0.24461172492276964
+        },
+        {
+          "x": 0.6099934616885748,
+          "y": 0.1721423922940638
+        },
+        {
+          "x": 0.765644359646063,
+          "y": 0.5903882750772304
+        },
+        {
+          "x": 0.3900065383114253,
+          "y": 0.6628576077059362
+        }
+      ],
+      "predicted": null,
+      "detection": false,
+      "confidence": null,
+      "focus": null,
+      "edgeScore": null,
+      "iou": 0,
+      "meanCornerErrorPx": null,
+      "meanCornerErrorPercent": null,
+      "medianDetectionMs": 10.099999999976717,
+      "p90DetectionMs": 10.400000000023283,
+      "dinoSimilarity": null
+    },
+    {
+      "id": "rotate-plus-15-1",
+      "category": "rotation",
+      "seed": 4644,
+      "truth": [
+        {
+          "x": 0.3900065383114253,
+          "y": 0.1721423922940638
+        },
+        {
+          "x": 0.765644359646063,
+          "y": 0.24461172492276964
+        },
+        {
+          "x": 0.6099934616885748,
+          "y": 0.6628576077059362
+        },
+        {
+          "x": 0.23435564035393708,
+          "y": 0.5903882750772304
+        }
+      ],
+      "predicted": null,
+      "detection": false,
+      "confidence": null,
+      "focus": null,
+      "edgeScore": null,
+      "iou": 0,
+      "meanCornerErrorPx": null,
+      "meanCornerErrorPercent": null,
+      "medianDetectionMs": 10.199999999953434,
+      "p90DetectionMs": 10.300000000046566,
+      "dinoSimilarity": null
+    },
+    {
+      "id": "rotate-plus-30-1",
+      "category": "rotation",
+      "seed": 4681,
+      "truth": [
+        {
+          "x": 0.48195339370858137,
+          "y": 0.16000550008066902
+        },
+        {
+          "x": 0.818741050735863,
+          "y": 0.300005500080669
+        },
+        {
+          "x": 0.5180466062914186,
+          "y": 0.674994499919331
+        },
+        {
+          "x": 0.1812589492641369,
+          "y": 0.534994499919331
+        }
+      ],
+      "predicted": null,
+      "detection": false,
+      "confidence": null,
+      "focus": null,
+      "edgeScore": null,
+      "iou": 0,
+      "meanCornerErrorPx": null,
+      "meanCornerErrorPercent": null,
+      "medianDetectionMs": 10.100000000034925,
+      "p90DetectionMs": 10.399999999965075,
+      "dinoSimilarity": null
+    },
+    {
+      "id": "rotate-plus-30-2",
+      "category": "rotation",
+      "seed": 4719,
+      "truth": [
+        {
+          "x": 0.48195339370858137,
+          "y": 0.16000550008066902
+        },
+        {
+          "x": 0.818741050735863,
+          "y": 0.300005500080669
+        },
+        {
+          "x": 0.5180466062914186,
+          "y": 0.674994499919331
+        },
+        {
+          "x": 0.1812589492641369,
+          "y": 0.534994499919331
+        }
+      ],
+      "predicted": null,
+      "detection": false,
+      "confidence": null,
+      "focus": null,
+      "edgeScore": null,
+      "iou": 0,
+      "meanCornerErrorPx": null,
+      "meanCornerErrorPercent": null,
+      "medianDetectionMs": 9.699999999953434,
+      "p90DetectionMs": 9.700000000011642,
+      "dinoSimilarity": null
+    },
+    {
+      "id": "perspective-mild-1",
+      "category": "perspective",
+      "seed": 4755,
+      "truth": [
+        {
+          "x": 0.32022222222222224,
+          "y": 0.201
+        },
+        {
+          "x": 0.6904444444444444,
+          "y": 0.201
+        },
+        {
+          "x": 0.6955111111111112,
+          "y": 0.634
+        },
+        {
+          "x": 0.29915555555555556,
+          "y": 0.634
+        }
+      ],
+      "predicted": [
+        {
+          "x": 0.3347831286523944,
+          "y": 0.1982189226123885
+        },
+        {
+          "x": 0.6782505949616805,
+          "y": 0.1982511759001082
+        },
+        {
+          "x": 0.695144833249753,
+          "y": 0.6175443734361012
+        },
+        {
+          "x": 0.2963914202875281,
+          "y": 0.6175106337886217
+        }
+      ],
+      "detection": true,
+      "confidence": 0.8901691684544006,
+      "focus": 1720.7423971537398,
+      "edgeScore": 211.45878656992255,
+      "iou": 0.9248383364794338,
+      "meanCornerErrorPx": 13.278264822487415,
+      "meanCornerErrorPercent": 3.0646940915789282,
+      "medianDetectionMs": 10,
+      "p90DetectionMs": 10.400000000023283,
+      "dinoSimilarity": null
+    },
+    {
+      "id": "perspective-mild-2",
+      "category": "perspective",
+      "seed": 4793,
+      "truth": [
+        {
+          "x": 0.32022222222222224,
+          "y": 0.201
+        },
+        {
+          "x": 0.6904444444444444,
+          "y": 0.201
+        },
+        {
+          "x": 0.6955111111111112,
+          "y": 0.634
+        },
+        {
+          "x": 0.29915555555555556,
+          "y": 0.634
+        }
+      ],
+      "predicted": null,
+      "detection": false,
+      "confidence": null,
+      "focus": null,
+      "edgeScore": null,
+      "iou": 0,
+      "meanCornerErrorPx": null,
+      "meanCornerErrorPercent": null,
+      "medianDetectionMs": 10.099999999976717,
+      "p90DetectionMs": 10.300000000046566,
+      "dinoSimilarity": null
+    },
+    {
+      "id": "perspective-strong-1",
+      "category": "perspective",
+      "seed": 4829,
+      "truth": [
+        {
+          "x": 0.33305555555555555,
+          "y": 0.201
+        },
+        {
+          "x": 0.6869444444444445,
+          "y": 0.201
+        },
+        {
+          "x": 0.6964444444444444,
+          "y": 0.634
+        },
+        {
+          "x": 0.29355555555555557,
+          "y": 0.634
+        }
+      ],
+      "predicted": null,
+      "detection": false,
+      "confidence": null,
+      "focus": null,
+      "edgeScore": null,
+      "iou": 0,
+      "meanCornerErrorPx": null,
+      "meanCornerErrorPercent": null,
+      "medianDetectionMs": 10,
+      "p90DetectionMs": 10.299999999988358,
+      "dinoSimilarity": null
+    },
+    {
+      "id": "perspective-strong-2",
+      "category": "perspective",
+      "seed": 4867,
+      "truth": [
+        {
+          "x": 0.33305555555555555,
+          "y": 0.201
+        },
+        {
+          "x": 0.6869444444444445,
+          "y": 0.201
+        },
+        {
+          "x": 0.6964444444444444,
+          "y": 0.634
+        },
+        {
+          "x": 0.29355555555555557,
+          "y": 0.634
+        }
+      ],
+      "predicted": null,
+      "detection": false,
+      "confidence": null,
+      "focus": null,
+      "edgeScore": null,
+      "iou": 0,
+      "meanCornerErrorPx": null,
+      "meanCornerErrorPercent": null,
+      "medianDetectionMs": 9.800000000046566,
+      "p90DetectionMs": 10,
+      "dinoSimilarity": null
+    },
+    {
+      "id": "overexposed-1",
+      "category": "overexposure",
+      "seed": 4903,
+      "truth": [
+        {
+          "x": 0.3055555555555556,
+          "y": 0.201
+        },
+        {
+          "x": 0.6944444444444444,
+          "y": 0.201
+        },
+        {
+          "x": 0.6944444444444444,
+          "y": 0.634
+        },
+        {
+          "x": 0.3055555555555556,
+          "y": 0.634
+        }
+      ],
+      "predicted": null,
+      "detection": false,
+      "confidence": null,
+      "focus": null,
+      "edgeScore": null,
+      "iou": 0,
+      "meanCornerErrorPx": null,
+      "meanCornerErrorPercent": null,
+      "medianDetectionMs": 0.40000000002328306,
+      "p90DetectionMs": 0.40000000002328306,
+      "dinoSimilarity": null
+    },
+    {
+      "id": "overexposed-2",
+      "category": "overexposure",
+      "seed": 4941,
+      "truth": [
+        {
+          "x": 0.3055555555555556,
+          "y": 0.201
+        },
+        {
+          "x": 0.6944444444444444,
+          "y": 0.201
+        },
+        {
+          "x": 0.6944444444444444,
+          "y": 0.634
+        },
+        {
+          "x": 0.3055555555555556,
+          "y": 0.634
+        }
+      ],
+      "predicted": null,
+      "detection": false,
+      "confidence": null,
+      "focus": null,
+      "edgeScore": null,
+      "iou": 0,
+      "meanCornerErrorPx": null,
+      "meanCornerErrorPercent": null,
+      "medianDetectionMs": 0.30000000004656613,
+      "p90DetectionMs": 0.3999999999650754,
+      "dinoSimilarity": null
+    },
+    {
+      "id": "offset-left-1",
+      "category": "guide-offset",
+      "seed": 4977,
+      "truth": [
+        {
+          "x": 0.25755555555555554,
+          "y": 0.201
+        },
+        {
+          "x": 0.6464444444444445,
+          "y": 0.201
+        },
+        {
+          "x": 0.6464444444444445,
+          "y": 0.634
+        },
+        {
+          "x": 0.25755555555555554,
+          "y": 0.634
+        }
+      ],
+      "predicted": null,
+      "detection": false,
+      "confidence": null,
+      "focus": null,
+      "edgeScore": null,
+      "iou": 0,
+      "meanCornerErrorPx": null,
+      "meanCornerErrorPercent": null,
+      "medianDetectionMs": 10,
+      "p90DetectionMs": 10,
+      "dinoSimilarity": null
+    },
+    {
+      "id": "offset-right-down-1",
+      "category": "guide-offset",
+      "seed": 5014,
+      "truth": [
+        {
+          "x": 0.34875555555555554,
+          "y": 0.23310000000000003
+        },
+        {
+          "x": 0.7376444444444445,
+          "y": 0.23310000000000003
+        },
+        {
+          "x": 0.7376444444444445,
+          "y": 0.6661
+        },
+        {
+          "x": 0.34875555555555554,
+          "y": 0.6661
+        }
+      ],
+      "predicted": null,
+      "detection": false,
+      "confidence": null,
+      "focus": null,
+      "edgeScore": null,
+      "iou": 0,
+      "meanCornerErrorPx": null,
+      "meanCornerErrorPercent": null,
+      "medianDetectionMs": 9.899999999965075,
+      "p90DetectionMs": 10.100000000034925,
+      "dinoSimilarity": null
+    },
+    {
+      "id": "glare-band-1",
+      "category": "reflection",
+      "seed": 5051,
+      "truth": [
+        {
+          "x": 0.3055555555555556,
+          "y": 0.201
+        },
+        {
+          "x": 0.6944444444444444,
+          "y": 0.201
+        },
+        {
+          "x": 0.6944444444444444,
+          "y": 0.634
+        },
+        {
+          "x": 0.3055555555555556,
+          "y": 0.634
+        }
+      ],
+      "predicted": [
+        {
+          "x": 0.3009934700149427,
+          "y": 0.21316920553700466
+        },
+        {
+          "x": 0.694692594346865,
+          "y": 0.2131592747826766
+        },
+        {
+          "x": 0.6948600551538066,
+          "y": 0.617546060449597
+        },
+        {
+          "x": 0.30087868926001604,
+          "y": 0.6175520278564431
+        }
+      ],
+      "detection": true,
+      "confidence": 0.8109968601720635,
+      "focus": 1897.159861680553,
+      "edgeScore": 268.91173800799226,
+      "iou": 0.9229398402186293,
+      "meanCornerErrorPx": 14.502772365406173,
+      "meanCornerErrorPercent": 3.3493700612947284,
+      "medianDetectionMs": 10,
+      "p90DetectionMs": 10.200000000011642,
+      "dinoSimilarity": null
+    },
+    {
+      "id": "glare-band-2",
+      "category": "reflection",
+      "seed": 5089,
+      "truth": [
+        {
+          "x": 0.3055555555555556,
+          "y": 0.201
+        },
+        {
+          "x": 0.6944444444444444,
+          "y": 0.201
+        },
+        {
+          "x": 0.6944444444444444,
+          "y": 0.634
+        },
+        {
+          "x": 0.3055555555555556,
+          "y": 0.634
+        }
+      ],
+      "predicted": null,
+      "detection": false,
+      "confidence": null,
+      "focus": null,
+      "edgeScore": null,
+      "iou": 0,
+      "meanCornerErrorPx": null,
+      "meanCornerErrorPercent": null,
+      "medianDetectionMs": 9.699999999953434,
+      "p90DetectionMs": 9.800000000046566,
+      "dinoSimilarity": null
+    },
+    {
+      "id": "finger-over-edge-1",
+      "category": "finger",
+      "seed": 5125,
+      "truth": [
+        {
+          "x": 0.3055555555555556,
+          "y": 0.201
+        },
+        {
+          "x": 0.6944444444444444,
+          "y": 0.201
+        },
+        {
+          "x": 0.6944444444444444,
+          "y": 0.634
+        },
+        {
+          "x": 0.3055555555555556,
+          "y": 0.634
+        }
+      ],
+      "predicted": [
+        {
+          "x": 0.31736967421459517,
+          "y": 0.19820606368171115
+        },
+        {
+          "x": 0.6946165033653745,
+          "y": 0.20688642099381457
+        },
+        {
+          "x": 0.6832093481433915,
+          "y": 0.6209100382173206
+        },
+        {
+          "x": 0.3007946913200293,
+          "y": 0.6175513828760262
+        }
+      ],
+      "detection": true,
+      "confidence": 0.8889741736926543,
+      "focus": 1616.3104842009775,
+      "edgeScore": 219.88354273699642,
+      "iou": 0.9351517158701611,
+      "meanCornerErrorPx": 11.757687079713246,
+      "meanCornerErrorPercent": 2.715401173143937,
+      "medianDetectionMs": 9.899999999965075,
+      "p90DetectionMs": 9.900000000023283,
+      "dinoSimilarity": null
+    },
+    {
+      "id": "soft-focus-1",
+      "category": "blur",
+      "seed": 5162,
+      "truth": [
+        {
+          "x": 0.3055555555555556,
+          "y": 0.201
+        },
+        {
+          "x": 0.6944444444444444,
+          "y": 0.201
+        },
+        {
+          "x": 0.6944444444444444,
+          "y": 0.634
+        },
+        {
+          "x": 0.3055555555555556,
+          "y": 0.634
+        }
+      ],
+      "predicted": [
+        {
+          "x": 0.30376036707200604,
+          "y": 0.20687910796186837
+        },
+        {
+          "x": 0.6920945040827429,
+          "y": 0.20683817878372546
+        },
+        {
+          "x": 0.6826870780779984,
+          "y": 0.6325768030651479
+        },
+        {
+          "x": 0.3130216014598661,
+          "y": 0.6324682129727207
+        }
+      ],
+      "detection": true,
+      "confidence": 0.9347406302310962,
+      "focus": 424.41326798873666,
+      "edgeScore": 192.14561923556857,
+      "iou": 0.957198539451342,
+      "meanCornerErrorPx": 6.5678917363000755,
+      "meanCornerErrorPercent": 1.5168341192378927,
+      "medianDetectionMs": 10,
+      "p90DetectionMs": 10.199999999953434,
+      "dinoSimilarity": null
+    },
+    {
+      "id": "underexposed-1",
+      "category": "dark",
+      "seed": 5199,
+      "truth": [
+        {
+          "x": 0.3055555555555556,
+          "y": 0.201
+        },
+        {
+          "x": 0.6944444444444444,
+          "y": 0.201
+        },
+        {
+          "x": 0.6944444444444444,
+          "y": 0.634
+        },
+        {
+          "x": 0.3055555555555556,
+          "y": 0.634
+        }
+      ],
+      "predicted": null,
+      "detection": false,
+      "confidence": null,
+      "focus": null,
+      "edgeScore": null,
+      "iou": 0,
+      "meanCornerErrorPx": null,
+      "meanCornerErrorPercent": null,
+      "medianDetectionMs": 14.400000000023283,
+      "p90DetectionMs": 19.099999999976717,
+      "dinoSimilarity": null
+    },
+    {
+      "id": "toploader-double-edge-1",
+      "category": "double-edge",
+      "seed": 5236,
+      "truth": [
+        {
+          "x": 0.3055555555555556,
+          "y": 0.201
+        },
+        {
+          "x": 0.6944444444444444,
+          "y": 0.201
+        },
+        {
+          "x": 0.6944444444444444,
+          "y": 0.634
+        },
+        {
+          "x": 0.3055555555555556,
+          "y": 0.634
+        }
+      ],
+      "predicted": [
+        {
+          "x": 0.32173538569832144,
+          "y": 0.19771760710844763
+        },
+        {
+          "x": 0.6826101887644375,
+          "y": 0.19778547857684703
+        },
+        {
+          "x": 0.6941491661576863,
+          "y": 0.6268953389900459
+        },
+        {
+          "x": 0.3016397894803567,
+          "y": 0.6269032944991082
+        }
+      ],
+      "detection": true,
+      "confidence": 0.8595143801450723,
+      "focus": 1448.8231637900692,
+      "edgeScore": 317.1060517775246,
+      "iou": 0.9445868226573988,
+      "meanCornerErrorPx": 8.988500585749936,
+      "meanCornerErrorPercent": 2.0758661860854355,
+      "medianDetectionMs": 11.400000000023283,
+      "p90DetectionMs": 11.5,
+      "dinoSimilarity": null
+    },
+    {
+      "id": "toploader-glare-1",
+      "category": "double-edge",
+      "seed": 5273,
+      "truth": [
+        {
+          "x": 0.3055555555555556,
+          "y": 0.201
+        },
+        {
+          "x": 0.6944444444444444,
+          "y": 0.201
+        },
+        {
+          "x": 0.6944444444444444,
+          "y": 0.634
+        },
+        {
+          "x": 0.3055555555555556,
+          "y": 0.634
+        }
+      ],
+      "predicted": [
+        {
+          "x": 0.32173538569832144,
+          "y": 0.19771760710844763
+        },
+        {
+          "x": 0.693900250355622,
+          "y": 0.20383895148463896
+        },
+        {
+          "x": 0.6941499644323121,
+          "y": 0.626896049883282
+        },
+        {
+          "x": 0.30164062721282925,
+          "y": 0.6269031698060838
+        }
+      ],
+      "detection": true,
+      "confidence": 0.8941462224389909,
+      "focus": 1484.8475460132095,
+      "edgeScore": 358.27607252903744,
+      "iou": 0.9619881404499889,
+      "meanCornerErrorPx": 7.428043068438477,
+      "meanCornerErrorPercent": 1.7154833876301332,
+      "medianDetectionMs": 12.599999999976717,
+      "p90DetectionMs": 12.600000000034925,
+      "dinoSimilarity": null
+    }
+  ]
+}

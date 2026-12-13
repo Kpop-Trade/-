@@ -68,6 +68,7 @@ df139b2f Merge pull request #93 from Kpop-Trade/cursor/fix-guide-cam-retake-full
 ## 進捗（2026-12-13）
 - `feat/guide-crop-v2` で `eval/guide-crop/scenes.js` と `run-baseline.mjs` を作成。木目・明るい机・スリーブ・回転±30°・透視・白飛び・枠ずれ・反射・指・ぼかし・暗所・二重縁を含む合成データ30枚で、IoUと隅誤差を測定する。
 - 検出器本体は変更しない。標準実行はモデル取得をせず、DINOv2は `--with-dino` 指定時だけ実行する。
+- 現行検出器の合成ベースライン: IoU 0.95以上は4/30枚(13.3%)。検出成功10枚に限った、1枚あたり4隅の平均誤差の中央値は8.99px(カード長辺比2.08%)。未検出20枚は隅誤差の中央値に含めない。詳細は `eval/guide-crop/baseline.json`。
 
 ### 現在の main の状態(自動出力)
 ```
