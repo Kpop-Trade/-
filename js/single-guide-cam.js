@@ -30,6 +30,10 @@ function forceShowSingleGuideModal() {
     if (!element) return;
     element.classList.toggle("hidden", !visible);
     element.style.setProperty("display", visible ? display : "none", "important");
+    if (visible) {
+      element.style.removeProperty("visibility");
+      element.style.removeProperty("opacity");
+    }
   }
 
   function resetFullSizeCameraLayout(element, zIndex = 1) {
@@ -493,29 +497,40 @@ function forceShowSingleGuideModal() {
     input.click();
   };
 
-  function dispatchGuideShotFile(file) {
+  async function dispatchGuideShotFile(file) {
+    if (!file) return;
     const mode = window.__singleGuideMode || singleMode || "post";
     const side = window.__singleGuideSide || "front";
-    const onComplete = singleModeOptions.onComplete;
+    const onComplete = singleModeOptions?.onComplete;
     if (typeof onComplete === "function") {
-      singleModeOptions = {};
-      forceCloseModal();
-      Promise.resolve().then(() => onComplete(file, { mode, side })).catch((error) => {
+      try {
+        await onComplete(file, { mode, side });
+      } catch (error) {
         console.error("ガイド枠カメラの撮影画像を処理できませんでした:", error);
         window.showToast?.("撮影した画像を読み込めませんでした。もう一度お試しください。", "error");
-      });
+        return;
+      }
+      singleModeOptions = {};
+      forceCloseModal();
+      return;
+    }
+    const input = guideShotInputForMode(mode);
+    if (!input) {
+      showError("撮影した画像を渡せませんでした。画面を閉じて、もう一度お試しください。");
+      return;
+    }
+    if (typeof DataTransfer !== "function") {
+      showError("このブラウザでは撮影した画像を渡せません。別のブラウザでお試しください。");
       return;
     }
     const dt = new DataTransfer();
     dt.items.add(file);
-    const input = guideShotInputForMode(mode);
-    singleModeOptions = {};
-    forceCloseModal();
-    if (!input) return;
     window.__fromGuide = true;
     if (mode === "mycards" || mode === "post") window.__guideCamSearch = true;
     input.files = dt.files;
     input.dispatchEvent(new Event("change", { bubbles: true }));
+    singleModeOptions = {};
+    forceCloseModal();
   }
 
   window.__dispatchGuideShotFile = dispatchGuideShotFile;
@@ -654,8 +669,8 @@ function forceShowSingleGuideModal() {
     }
   };
 
-  window.useSingleGuidePhoto = function () {
-    if (pendingPhoto) dispatchGuideShotFile(pendingPhoto);
+  window.useSingleGuidePhoto = async function () {
+    if (pendingPhoto) await dispatchGuideShotFile(pendingPhoto);
   };
 
   window.retakeSingleGuidePhoto = async function () {
