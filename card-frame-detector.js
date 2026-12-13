@@ -44,6 +44,25 @@
   const HISTORY_NEED = 3;
   const CORNER_AGREE = 0.022; // 正規化座標の一致許容
   const WARP_INSET = 0.025;
+  const TILTED_CANDIDATE_CONFIG = Object.freeze({
+    roiMarginX: 0.62,
+    roiMarginY: 0.42,
+    gradientFloor: 28,
+    angleBins: 90,
+    rhoStep: 2,
+    peakCount: 32,
+    peakNmsAngle: 2,
+    peakNmsRho: 3,
+    lineFitTolerance: 2.6,
+    minLinePoints: 12,
+    minLineSpan: 24,
+    lineDedupAngle: 7 * Math.PI / 180,
+    lineDedupDistance: 5,
+    pairParallelAngle: 12 * Math.PI / 180,
+    pairOrthogonalMin: 55 * Math.PI / 180,
+    pairOrthogonalMax: 125 * Math.PI / 180,
+    maxCandidateCount: 1600
+  });
   let bestFrameCanvas = null;
   let bestFrameFocus = 0;
   let bestFrameCorners = null;
@@ -993,8 +1012,343 @@
     return best.result;
   }
 
+  function normalizeLineAngle(angle) {
+    while (angle < 0) angle += Math.PI;
+    while (angle >= Math.PI) angle -= Math.PI;
+    return angle;
+  }
+
+  function lineAngleDifference(a, b) {
+    const difference = Math.abs(normalizeLineAngle(a) - normalizeLineAngle(b));
+    return Math.min(difference, Math.PI - difference);
+  }
+
+  function meanLineAngle(a, b) {
+    return normalizeLineAngle(Math.atan2(Math.sin(2 * a) + Math.sin(2 * b),
+      Math.cos(2 * a) + Math.cos(2 * b)) / 2);
+  }
+
+  function orderCardQuad(points) {
+    const center = points.reduce((sum, point) => ({
+      x: sum.x + point.x / 4,
+      y: sum.y + point.y / 4
+    }), { x: 0, y: 0 });
+    const cyclic = points.slice().sort((a, b) => (
+      Math.atan2(a.y - center.y, a.x - center.x)
+      - Math.atan2(b.y - center.y, b.x - center.x)
+    ));
+    const signedArea = cyclic.reduce((sum, point, index) => {
+      const next = cyclic[(index + 1) % 4];
+      return sum + point.x * next.y - next.x * point.y;
+    }, 0);
+    if (signedArea < 0) cyclic.reverse();
+    const lengths = cyclic.map((point, index) => {
+      const next = cyclic[(index + 1) % 4];
+      return Math.hypot(next.x - point.x, next.y - point.y);
+    });
+    const shortEdge = lengths[0] + lengths[2] <= lengths[1] + lengths[3] ? 0 : 1;
+    let ux = cyclic[(shortEdge + 1) % 4].x - cyclic[shortEdge].x;
+    let uy = cyclic[(shortEdge + 1) % 4].y - cyclic[shortEdge].y;
+    const shortLength = Math.hypot(ux, uy) || 1;
+    ux /= shortLength;
+    uy /= shortLength;
+    if (ux < 0) {
+      ux = -ux;
+      uy = -uy;
+    }
+    let vx = -uy;
+    let vy = ux;
+    if (vy < 0) {
+      vx = -vx;
+      vy = -vy;
+    }
+    const projected = cyclic.map((point) => ({
+      point,
+      u: point.x * ux + point.y * uy,
+      v: point.x * vx + point.y * vy
+    })).sort((a, b) => a.v - b.v);
+    const top = projected.slice(0, 2).sort((a, b) => a.u - b.u);
+    const bottom = projected.slice(2).sort((a, b) => a.u - b.u);
+    return [top[0].point, top[1].point, bottom[1].point, bottom[0].point];
+  }
+
+  function detectTiltedCardQuad(vid, guideNorm) {
+    const vw = vid.videoWidth || vid.width || 0;
+    const vh = vid.videoHeight || vid.height || 0;
+    if (!vw || !vh || !guideNorm?.w || !guideNorm?.h) return null;
+
+    const scale = Math.min(1, ANALYZE_MAX / vw);
+    const w = Math.max(64, Math.round(vw * scale));
+    const h = Math.max(64, Math.round(vh * scale));
+    if (!workCanvas) workCanvas = document.createElement("canvas");
+    workCanvas.width = w;
+    workCanvas.height = h;
+    const context = workCanvas.getContext("2d", { willReadFrequently: true });
+    if (!context) return null;
+    context.drawImage(vid, 0, 0, w, h);
+    const data = context.getImageData(0, 0, w, h).data;
+    const planes = gaussianBlurRgb(data, w, h);
+    const config = TILTED_CANDIDATE_CONFIG;
+    const guide = {
+      x0: Math.max(2, Math.floor(guideNorm.x * w)),
+      y0: Math.max(2, Math.floor(guideNorm.y * h)),
+      x1: Math.min(w - 2, Math.ceil((guideNorm.x + guideNorm.w) * w)),
+      y1: Math.min(h - 2, Math.ceil((guideNorm.y + guideNorm.h) * h))
+    };
+    const guideW = guide.x1 - guide.x0;
+    const guideH = guide.y1 - guide.y0;
+    if (guideW < 30 || guideH < 45) return null;
+    const roi = {
+      x0: Math.max(2, Math.floor(guide.x0 - guideW * config.roiMarginX)),
+      y0: Math.max(2, Math.floor(guide.y0 - guideH * config.roiMarginY)),
+      x1: Math.min(w - 2, Math.ceil(guide.x1 + guideW * config.roiMarginX)),
+      y1: Math.min(h - 2, Math.ceil(guide.y1 + guideH * config.roiMarginY))
+    };
+
+    const edgePoints = [];
+    const edgeMagnitude = new Float32Array(w * h);
+    const gradientX = new Float32Array(w * h);
+    const gradientY = new Float32Array(w * h);
+    for (let y = roi.y0 + 1; y < roi.y1 - 1; y++) {
+      for (let x = roi.x0 + 1; x < roi.x1 - 1; x++) {
+        const index = y * w + x;
+        const grayX = (
+          -planes.gray[index - w - 1] - 2 * planes.gray[index - 1] - planes.gray[index + w - 1]
+          + planes.gray[index - w + 1] + 2 * planes.gray[index + 1] + planes.gray[index + w + 1]
+        ) / 4;
+        const grayY = (
+          -planes.gray[index - w - 1] - 2 * planes.gray[index - w] - planes.gray[index - w + 1]
+          + planes.gray[index + w - 1] + 2 * planes.gray[index + w] + planes.gray[index + w + 1]
+        ) / 4;
+        const satX = (
+          -planes.saturation[index - w - 1] - 2 * planes.saturation[index - 1] - planes.saturation[index + w - 1]
+          + planes.saturation[index - w + 1] + 2 * planes.saturation[index + 1] + planes.saturation[index + w + 1]
+        ) / 4;
+        const satY = (
+          -planes.saturation[index - w - 1] - 2 * planes.saturation[index - w] - planes.saturation[index - w + 1]
+          + planes.saturation[index + w - 1] + 2 * planes.saturation[index + w] + planes.saturation[index + w + 1]
+        ) / 4;
+        const grayStrength = Math.hypot(grayX, grayY);
+        const satStrength = Math.hypot(satX, satY) * 0.7;
+        const strength = Math.max(grayStrength, satStrength);
+        edgeMagnitude[index] = strength;
+        gradientX[index] = satStrength > grayStrength ? satX : grayX;
+        gradientY[index] = satStrength > grayStrength ? satY : grayY;
+        if (strength < config.gradientFloor) continue;
+        const gx = satStrength > grayStrength ? satX : grayX;
+        const gy = satStrength > grayStrength ? satY : grayY;
+        edgePoints.push({
+          x, y, strength,
+          normalAngle: normalizeLineAngle(Math.atan2(gy, gx))
+        });
+      }
+    }
+    if (edgePoints.length < config.minLinePoints * 4
+      || edgePoints.length > config.maxCandidateCount * 32) return null;
+
+    const angleStep = Math.PI / config.angleBins;
+    const rhoOffset = Math.ceil(Math.hypot(w, h));
+    const rhoBins = Math.ceil(rhoOffset * 2 / config.rhoStep) + 1;
+    const accumulator = new Uint16Array(config.angleBins * rhoBins);
+    for (const point of edgePoints) {
+      const baseAngle = Math.round(point.normalAngle / angleStep) % config.angleBins;
+      for (let offset = -1; offset <= 1; offset++) {
+        const angleIndex = (baseAngle + offset + config.angleBins) % config.angleBins;
+        const theta = angleIndex * angleStep;
+        const rho = point.x * Math.cos(theta) + point.y * Math.sin(theta);
+        const rhoIndex = Math.round((rho + rhoOffset) / config.rhoStep);
+        if (rhoIndex >= 0 && rhoIndex < rhoBins) {
+          accumulator[angleIndex * rhoBins + rhoIndex]++;
+        }
+      }
+    }
+
+    const peaks = [];
+    const suppressed = new Uint8Array(accumulator.length);
+    for (let count = 0; count < config.peakCount; count++) {
+      let peakIndex = -1;
+      let peakVotes = config.minLinePoints;
+      for (let angle = 0; angle < config.angleBins; angle++) {
+        const offset = angle * rhoBins;
+        for (let rho = 1; rho < rhoBins - 1; rho++) {
+          const index = offset + rho;
+          if (!suppressed[index] && accumulator[index] > peakVotes) {
+            peakVotes = accumulator[index];
+            peakIndex = index;
+          }
+        }
+      }
+      if (peakIndex < 0) break;
+      const angleIndex = Math.floor(peakIndex / rhoBins);
+      const rhoIndex = peakIndex % rhoBins;
+      const theta = angleIndex * angleStep;
+      const rho = rhoIndex * config.rhoStep - rhoOffset;
+      peaks.push({ theta, rho, votes: peakVotes });
+      for (let da = -config.peakNmsAngle; da <= config.peakNmsAngle; da++) {
+        const angle = (angleIndex + da + config.angleBins) % config.angleBins;
+        for (let dr = -config.peakNmsRho; dr <= config.peakNmsRho; dr++) {
+          const r = rhoIndex + dr;
+          if (r >= 0 && r < rhoBins) suppressed[angle * rhoBins + r] = 1;
+        }
+      }
+    }
+    if (peaks.length < 4) return null;
+
+    const lines = [];
+    const maxSpan = Math.hypot(roi.x1 - roi.x0, roi.y1 - roi.y0);
+    for (const peak of peaks) {
+      const nx = Math.cos(peak.theta);
+      const ny = Math.sin(peak.theta);
+      const points = [];
+      let minProjection = Infinity;
+      let maxProjection = -Infinity;
+      for (const point of edgePoints) {
+        const distance = Math.abs(point.x * nx + point.y * ny - peak.rho);
+        if (distance > config.lineFitTolerance) continue;
+        const alignment = Math.abs(
+          Math.cos(point.normalAngle) * nx + Math.sin(point.normalAngle) * ny
+        );
+        if (alignment < 0.52) continue;
+        points.push(point);
+        const projection = point.x * -ny + point.y * nx;
+        minProjection = Math.min(minProjection, projection);
+        maxProjection = Math.max(maxProjection, projection);
+      }
+      if (points.length < config.minLinePoints
+        || maxProjection - minProjection < config.minLineSpan) continue;
+      const fit = fitLineRansac(points, 32, config.lineFitTolerance);
+      if (!fit) continue;
+      let lineNx = -fit.dy;
+      let lineNy = fit.dx;
+      if (lineNx < 0 || (Math.abs(lineNx) < 1e-6 && lineNy < 0)) {
+        lineNx = -lineNx;
+        lineNy = -lineNy;
+      }
+      const line = {
+        ...fit,
+        angle: normalizeLineAngle(Math.atan2(lineNy, lineNx) + Math.PI / 2),
+        rho: fit.mx * lineNx + fit.my * lineNy,
+        span: maxProjection - minProjection,
+        support: points.length / Math.max(1, maxProjection - minProjection),
+        votes: peak.votes
+      };
+      if (lines.some((other) => (
+        lineAngleDifference(line.angle, other.angle) < config.lineDedupAngle
+        && Math.abs(line.rho - other.rho) < config.lineDedupDistance
+      ))) continue;
+      lines.push(line);
+    }
+    if (lines.length < 4) return null;
+
+    const linePairs = [];
+    for (let first = 0; first < lines.length; first++) {
+      for (let second = first + 1; second < lines.length; second++) {
+        const a = lines[first];
+        const b = lines[second];
+        if (lineAngleDifference(a.angle, b.angle) > config.pairParallelAngle) continue;
+        const separation = Math.abs(a.rho - b.rho);
+        if (separation < config.minLineSpan || separation > maxSpan * 0.78) continue;
+        linePairs.push({
+          a, b,
+            angle: meanLineAngle(a.angle, b.angle),
+          strength: Math.min(a.support, b.support) * Math.min(a.votes, b.votes)
+        });
+      }
+    }
+    if (linePairs.length < 2) return null;
+
+    const guideArea = guideW * guideH;
+    const thresholdScale = window.__singleGuideSide === "back" ? 0.78 : 1;
+    let best = null;
+    let candidatesTested = 0;
+    for (let first = 0; first < linePairs.length && candidatesTested < config.maxCandidateCount; first++) {
+      const pairA = linePairs[first];
+      for (let second = first + 1; second < linePairs.length && candidatesTested < config.maxCandidateCount; second++) {
+        const pairB = linePairs[second];
+        const orthogonalAngle = lineAngleDifference(pairA.angle, pairB.angle);
+        if (orthogonalAngle < config.pairOrthogonalMin || orthogonalAngle > config.pairOrthogonalMax) continue;
+        candidatesTested++;
+        const points = [
+          lineIntersect(pairA.a.p1, pairA.a.p2, pairB.a.p1, pairB.a.p2),
+          lineIntersect(pairA.b.p1, pairA.b.p2, pairB.a.p1, pairB.a.p2),
+          lineIntersect(pairA.b.p1, pairA.b.p2, pairB.b.p1, pairB.b.p2),
+          lineIntersect(pairA.a.p1, pairA.a.p2, pairB.b.p1, pairB.b.p2)
+        ];
+        if (points.some((point) => !point || point.x < roi.x0 - 8 || point.x > roi.x1 + 8
+          || point.y < roi.y0 - 8 || point.y > roi.y1 + 8)) continue;
+        const corners = orderCardQuad(points);
+        const geometry = quadGeometry(corners);
+        if (!geometry
+          || geometry.aspect < ASPECT_MIN * 0.92
+          || geometry.aspect > ASPECT_MAX * 1.08
+          || geometry.angles.some((angle) => angle < 52 || angle > 128)
+          || geometry.parallelError > 0.48
+          || geometry.parallelAngle > 25) continue;
+
+        const areaRatio = geometry.area / guideArea;
+        if (areaRatio < 0.24 || areaRatio > 1.55) continue;
+        const minX = Math.min(...corners.map((point) => point.x));
+        const maxX = Math.max(...corners.map((point) => point.x));
+        const minY = Math.min(...corners.map((point) => point.y));
+        const maxY = Math.max(...corners.map((point) => point.y));
+        if (minX < 1 || minY < 1 || maxX >= w - 1 || maxY >= h - 1) continue;
+        const centerX = corners.reduce((sum, point) => sum + point.x, 0) / 4;
+        const centerY = corners.reduce((sum, point) => sum + point.y, 0) / 4;
+        const offsetX = Math.abs(centerX - (guide.x0 + guide.x1) / 2) / guideW;
+        const offsetY = Math.abs(centerY - (guide.y0 + guide.y1) / 2) / guideH;
+        if (offsetX > config.roiMarginX + 0.2 || offsetY > config.roiMarginY + 0.2) continue;
+
+        const edgeScore = perimeterEdgeScore(edgeMagnitude, w, corners);
+        const edgeSupport = perimeterEdgeSupport(
+          gradientX, gradientY, w, h, corners, config.gradientFloor
+        );
+        if (edgeSupport.minimum < 0.12 || edgeSupport.average < 0.30) continue;
+        const aspectScore = 1 - Math.min(1, Math.abs(geometry.aspect - CARD_ASPECT) / 0.30);
+        const areaScore = 1 - Math.min(1, Math.abs(areaRatio - 0.62) / 0.8);
+        const centerDistance = Math.hypot(offsetX, offsetY);
+        const centerScore = 1 - Math.min(1, centerDistance / 0.9);
+        const supportScore = edgeSupport.average * 0.65 + edgeSupport.minimum * 0.35;
+        const separation = cardBackgroundSeparation(data, w, h, corners);
+        const confidence = aspectScore * 0.22
+          + areaScore * 0.12
+          + centerScore * 0.10
+          + supportScore * 0.34
+          + Math.min(1, edgeScore / 80) * 0.12
+          + separation.score * 0.10;
+        if (confidence < CONF_MIN * thresholdScale) continue;
+        const score = confidence * 0.75 + Math.min(1, pairA.strength + pairB.strength) * 0.25;
+        if (best && score <= best.score) continue;
+        const focus = laplacianVariance(
+          planes.rawGray, w, h,
+          Math.floor(minX), Math.floor(minY), Math.ceil(maxX), Math.ceil(maxY)
+        );
+        best = {
+          score,
+          result: {
+            box: { x: minX / w, y: minY / h, w: (maxX - minX) / w, h: (maxY - minY) / h },
+            corners: corners.map((point) => ({ x: point.x / w, y: point.y / h })),
+            focus,
+            edgeScore,
+            confidence,
+            aspect: geometry.aspect,
+            backgroundSeparation: separation,
+            thresholdScale
+          }
+        };
+      }
+    }
+    return best?.result || null;
+  }
+
   function detectCardQuad(vid, guideNorm) {
-    return detectCardQuadLegacy(vid, guideNorm);
+    const legacy = detectCardQuadLegacy(vid, guideNorm);
+    const tilted = detectTiltedCardQuad(vid, guideNorm);
+    if (!tilted || (legacy && legacy.confidence >= tilted.confidence)) return legacy;
+    lastFocusScore = tilted.focus;
+    lastEdgeScore = tilted.edgeScore;
+    lastConfidence = tilted.confidence;
+    lastThresholdScale = tilted.thresholdScale;
+    return tilted;
   }
 
   function detectCardQuadLegacy(vid, guideNorm) {
