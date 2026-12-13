@@ -2490,6 +2490,9 @@
       "opacity:1",
       "visibility:visible"
     ].join(";");
+    preview.style.setProperty("display", "block", "important");
+    preview.style.setProperty("visibility", "visible", "important");
+    preview.style.setProperty("opacity", "1", "important");
   }
 
   function ensureManualAdjustmentControls() {
@@ -2878,6 +2881,7 @@
   function finishSingleGuideCapture(fallbackDataUrl) {
     const video = document.getElementById("single-guide-vid");
     const frame = document.getElementById("single-guide-frame");
+    const stage = document.getElementById("single-guide-stage");
     const preview = document.getElementById("single-guide-preview");
     const error = document.getElementById("single-guide-error");
     const liveControls = document.getElementById("single-guide-live-controls");
@@ -2909,6 +2913,12 @@
     }
 
     setCroppedPreview(preview, source);
+    if (stage) {
+      stage.classList.remove("hidden");
+      stage.style.setProperty("display", "block", "important");
+      stage.style.setProperty("visibility", "visible", "important");
+      stage.style.setProperty("opacity", "1", "important");
+    }
     const modal = document.getElementById("single-guide-modal");
     if (modal) modal.style.setProperty("background", "#000", "important");
     if (video) {

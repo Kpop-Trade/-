@@ -131,13 +131,14 @@ function forceShowSingleGuideModal() {
         stage.style.removeProperty(property);
       });
       stage.style.setProperty("display", "block", "important");
-      stage.style.setProperty("visibility", visible ? "visible" : "hidden", "important");
+      stage.style.setProperty("visibility", "visible", "important");
       stage.style.setProperty("background", "transparent", "important");
     }
     pinFullscreenCameraLayer(visible);
   }
 
   function resetGuideCameraLayers() {
+    if (captureInProgress) return;
     clearPreview();
     window.__detectedCardNormBox = null;
     window.__detectedCardCorners = null;
