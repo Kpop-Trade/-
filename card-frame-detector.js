@@ -42,6 +42,7 @@
   const CONF_MIN = 0.55;
   const AUTO_CAPTURE_CONFIDENCE = 0.80;
   const AUTO_CAPTURE_DWELL_MS = 1500;
+  const QUAD_CACHE_MAX_AGE_MS = 1500;
   const STABILITY_WEIGHT = 0.20;
   const STABILITY_MOVEMENT_RANGE = 0.04;
   const ANALYZE_MAX = 230;
@@ -1988,8 +1989,16 @@
 
     const inset = insetCorners(cornersNorm, insetAmount == null ? WARP_INSET : insetAmount);
     const src = inset.map((c) => ({ x: c.x * vw, y: c.y * vh }));
+    const sideLength = (a, b) => Math.hypot((b.x - a.x) * vw, (b.y - a.y) * vh);
+    const cardWidth = (sideLength(cornersNorm[0], cornersNorm[1])
+      + sideLength(cornersNorm[3], cornersNorm[2])) / 2;
+    const cardHeight = (sideLength(cornersNorm[0], cornersNorm[3])
+      + sideLength(cornersNorm[1], cornersNorm[2])) / 2;
+    const measuredHeightWidth = cardHeight / Math.max(cardWidth, 0.0001);
+    const cardHeightWidth = [85 / 55, 88 / 63]
+      .sort((a, b) => Math.abs(a - measuredHeightWidth) - Math.abs(b - measuredHeightWidth))[0];
     const outW = 660;
-    const outH = 1020;
+    const outH = Math.round(outW * cardHeightWidth);
     const dst = [
       { x: 0, y: 0 },
       { x: outW - 1, y: 0 },
@@ -2212,6 +2221,8 @@
     bestFrameCorners = null;
     bestFrameCanvas = null;
     window.__autoCaptureFrame = null;
+    window.__singleGuideAutoCapture = false;
+    window.__singleGuideQuadCache = null;
     lastTrackedAt = 0;
     setGuideFrameTracking(false);
     recognitionFrameSamples = [];
@@ -2315,6 +2326,11 @@
 
               window.__detectedCardNormBox = { ...smoothBox };
               window.__detectedCardCorners = targetCorners.map((c) => ({ ...c }));
+              window.__singleGuideQuadCache = {
+                corners: targetCorners.map((c) => ({ ...c })),
+                capturedAt: detectionTime,
+                frame: null
+              };
               window.__detectedCardFocus = lastFocusScore;
               window.__detectedCardConfidence = trackingConfidence;
               if (detected.focus >= FOCUS_MIN
@@ -2389,10 +2405,15 @@
           if (captureReady) {
             autoCaptured = true;
             window.__detectedCardNormBox = { ...smoothBox };
-            window.__detectedCardCorners = (bestFrameCorners || targetCorners).map((c) => ({ ...c }));
-            if (bestFrameCanvas && bestFrameFocus >= FOCUS_MIN) {
-              window.__autoCaptureFrame = bestFrameCanvas;
-            }
+            const captureCorners = targetCorners.map((c) => ({ ...c }));
+            window.__detectedCardCorners = captureCorners.map((c) => ({ ...c }));
+            window.__singleGuideAutoCapture = true;
+            window.__singleGuideQuadCache = {
+              corners: captureCorners,
+              capturedAt: now,
+              frame: null
+            };
+            window.__autoCaptureFrame = null;
             if (typeof window.snapSingleGuideCam === "function") {
               window.snapSingleGuideCam();
             }
@@ -2432,6 +2453,8 @@
     recognitionFrameSamples = [];
     lastRecognitionSampleAt = 0;
     window.__autoCaptureFrame = null;
+    window.__singleGuideAutoCapture = false;
+    window.__singleGuideQuadCache = null;
     window.__detectedCardNormBox = null;
     window.__detectedCardCorners = null;
   }
@@ -2963,7 +2986,17 @@
       }
       if (frame) frame.style.display = "block";
       liveControls?.classList.remove("hidden");
+      if (liveControls) {
+        liveControls.style.setProperty("display", "block", "important");
+        liveControls.style.setProperty("visibility", "visible", "important");
+      }
       previewActions?.classList.add("hidden");
+      if (previewActions) previewActions.style.setProperty("display", "none", "important");
+      const snapButton = document.getElementById("single-guide-snap");
+      if (snapButton) {
+        snapButton.hidden = false;
+        snapButton.style.setProperty("display", "block", "important");
+      }
       if (error) {
         error.textContent = "写真を読み込めませんでした。もう一度撮影してください。";
         error.classList.remove("hidden");
@@ -2988,7 +3021,21 @@
     if (frame) frame.style.display = "none";
     if (overlay) overlay.style.setProperty("display", "none", "important");
     liveControls?.classList.add("hidden");
+    const snapButton = document.getElementById("single-guide-snap");
+    if (snapButton) {
+      snapButton.hidden = true;
+      snapButton.style.setProperty("display", "none", "important");
+    }
     previewActions?.classList.remove("hidden");
+    if (previewActions) {
+      previewActions.style.setProperty("display", "grid", "important");
+      previewActions.style.setProperty("visibility", "visible", "important");
+      previewActions.style.setProperty("z-index", "9998", "important");
+      previewActions.style.setProperty("pointer-events", "auto", "important");
+      previewActions.querySelectorAll("button").forEach((button) => {
+        button.style.setProperty("pointer-events", "auto", "important");
+      });
+    }
     ensureManualAdjustmentControls();
     document.getElementById("single-guide-adjust-corners")?.classList.toggle(
       "hidden",
@@ -3103,12 +3150,25 @@
       window.snapSingleGuideCam = function (...args) {
         const performSnap = async () => {
         const video = document.getElementById("single-guide-vid");
-        const captureSource = video;
+        const autoCapture = window.__singleGuideAutoCapture === true;
+        const quadCache = window.__singleGuideQuadCache;
+        const cacheIsRecent = Number.isFinite(Number(quadCache?.capturedAt))
+          && performance.now() - Number(quadCache.capturedAt) <= QUAD_CACHE_MAX_AGE_MS;
         const displayedCorners = overlayStillVisible() && isUsableQuad(currentCorners)
           ? currentCorners.map((point) => ({ ...point }))
           : null;
-        const detectedCorners = displayedCorners;
-        const captureCorners = displayedCorners || getGuideCornersNorm(video);
+        const detectedCorners = autoCapture && isUsableQuad(quadCache?.corners)
+          ? quadCache.corners.map((point) => ({ ...point }))
+          : displayedCorners
+            || (isUsableQuad(window.__detectedCardCorners)
+              ? window.__detectedCardCorners.map((point) => ({ ...point }))
+              : cacheIsRecent && isUsableQuad(quadCache?.corners)
+                ? quadCache.corners.map((point) => ({ ...point }))
+                : null);
+        const captureSource = autoCapture && quadCache?.frame
+          ? quadCache.frame
+          : window.__autoCaptureFrame || video;
+        const captureCorners = detectedCorners || (autoCapture ? null : getGuideCornersNorm(video));
         const detectionIsUsable = !!displayedCorners;
         let rawCapture = null;
         let perspectiveCapture = null;
@@ -3126,7 +3186,7 @@
         window.__singleGuideCaptureCornersNorm = isUsableQuad(captureCorners)
           ? captureCorners.map((point) => ({ ...point }))
           : null;
-        if (!perspectiveCapture && captureCorners && video) {
+        if (!perspectiveCapture && !autoCapture && captureCorners && video) {
           try {
             const image = rawCapture ? await loadCaptureImage(rawCapture.dataUrl) : video;
             const brightness = Number(document.getElementById("single-cam-bright")?.value || 110);
@@ -3137,12 +3197,14 @@
         }
         window.__singleGuideWarpDataUrl = perspectiveCapture
           ? perspectiveCapture.toDataURL("image/jpeg", 0.92)
-          : captureGuidedFrameFallback();
+          : (autoCapture || detectedCorners) ? "" : captureGuidedFrameFallback();
         const fallbackDataUrl = window.__singleGuideWarpDataUrl;
         window.__singleGuideRecognitionFrames = getRecognitionFrameDataUrls(
           Number(document.getElementById("single-cam-bright")?.value || 110)
         );
-        if (!detectionIsUsable) {
+        if (isUsableQuad(detectedCorners)) {
+          window.__detectedCardCorners = detectedCorners.map((c) => ({ ...c }));
+        } else if (!detectionIsUsable) {
           window.__detectedCardCorners = null;
           window.__detectedCardNormBox = null;
         } else {
@@ -3174,7 +3236,7 @@
         const vid = document.getElementById("single-guide-vid");
         const frame = document.getElementById("single-guide-frame");
         const box = window.__detectedCardNormBox;
-        if (vid && frame && box) {
+        if (!autoCapture && vid && frame && box) {
           const vRect = vid.getBoundingClientRect();
           const coverScale = Math.max(
             vRect.width / Math.max(1, vid.videoWidth),

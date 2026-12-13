@@ -143,6 +143,8 @@ function forceShowSingleGuideModal() {
     window.__detectedCardNormBox = null;
     window.__detectedCardCorners = null;
     window.__autoCaptureFrame = null;
+    window.__singleGuideAutoCapture = false;
+    window.__singleGuideQuadCache = null;
     const frame = document.getElementById("single-guide-frame");
     if (frame) {
       frame.style.border = "2px solid rgba(255,255,255,0.92)";
@@ -300,10 +302,22 @@ function forceShowSingleGuideModal() {
     const frame = document.getElementById("single-guide-frame");
     const liveControls = document.getElementById("single-guide-live-controls");
     const previewActions = document.getElementById("single-guide-preview-actions");
+    const snapButton = document.getElementById("single-guide-snap");
     setVisible(frame, visible);
     if (frame) frame.style.setProperty("visibility", visible ? "visible" : "hidden", "important");
     setVisible(liveControls, visible);
     setVisible(previewActions, !visible, "grid");
+    if (snapButton) {
+      snapButton.hidden = !visible;
+      snapButton.style.setProperty("display", visible ? "block" : "none", "important");
+    }
+    if (previewActions) {
+      previewActions.style.setProperty("z-index", "9998", "important");
+      previewActions.style.setProperty("pointer-events", "auto", "important");
+      previewActions.querySelectorAll("button").forEach((button) => {
+        button.style.setProperty("pointer-events", "auto", "important");
+      });
+    }
     const modal = document.getElementById("single-guide-modal");
     if (modal) modal.style.setProperty("background", visible ? "transparent" : "#000", "important");
   }
@@ -557,23 +571,47 @@ function forceShowSingleGuideModal() {
     });
   }
 
+  function isValidQuad(corners) {
+    return Array.isArray(corners) && corners.length === 4
+      && corners.every((point) => Number.isFinite(point?.x) && Number.isFinite(point?.y)
+        && point.x >= 0 && point.x <= 1 && point.y >= 0 && point.y <= 1);
+  }
+
   async function createCapturedPhoto(video, frame, brightness) {
     let outputCanvas;
-    const source = video;
-    window.__autoCaptureFrame = null;
-    const corners = window.__detectedCardCorners;
-    if (corners && corners.length === 4 && typeof window.__warpCardFromVideo === "function") {
+    const autoCapture = window.__singleGuideAutoCapture === true;
+    const quadCache = window.__singleGuideQuadCache;
+    const autoFrame = window.__autoCaptureFrame || (autoCapture ? quadCache?.frame : null);
+    const cachedAt = Number(quadCache?.capturedAt);
+    const cacheIsRecent = Number.isFinite(cachedAt)
+      && performance.now() - cachedAt <= 1500;
+    const corners = autoFrame && isValidQuad(quadCache?.corners)
+      ? quadCache.corners.map((point) => ({ ...point }))
+      : isValidQuad(window.__detectedCardCorners)
+        ? window.__detectedCardCorners.map((point) => ({ ...point }))
+        : cacheIsRecent && isValidQuad(quadCache?.corners)
+          ? quadCache.corners.map((point) => ({ ...point }))
+          : null;
+    const source = autoFrame || video;
+    if (corners && typeof window.__warpCardFromVideo === "function") {
       try {
         const warped = window.__warpCardFromVideo(source, corners, brightness);
         if (warped && warped.width > 0 && warped.height > 0) {
           outputCanvas = createBoundedJpeg(warped, warped.width, warped.height, 100);
+        } else {
+          throw new Error("4点座標からカードを切り抜けませんでした。");
         }
       } catch (error) {
-        console.warn("perspective warp failed, fallback crop:", error);
+        console.warn("perspective warp failed:", error);
+        throw error;
       }
     }
 
     if (!outputCanvas) {
+      if (autoCapture) {
+        window.__autoCaptureFrame = null;
+        throw new Error("カードの4点座標を取得できませんでした。カードを枠に合わせて撮り直してください。");
+      }
       const videoRect = video.getBoundingClientRect();
       const frameRect = frame.getBoundingClientRect();
       const sourceWidth = video.videoWidth;
@@ -616,7 +654,12 @@ function forceShowSingleGuideModal() {
       context.drawImage(source, sx, sy, sw, sh, 0, 0, outputCanvas.width, outputCanvas.height);
     }
 
-    return canvasToJpeg(outputCanvas);
+    try {
+      return await canvasToJpeg(outputCanvas);
+    } finally {
+      window.__autoCaptureFrame = null;
+      window.__singleGuideAutoCapture = false;
+    }
   }
 
   window.snapSingleGuideCam = async function () {
@@ -667,6 +710,8 @@ function forceShowSingleGuideModal() {
         captureInProgress = false;
         if (snapButton) snapButton.disabled = false;
       }
+      window.__autoCaptureFrame = null;
+      window.__singleGuideAutoCapture = false;
     }
   };
 
