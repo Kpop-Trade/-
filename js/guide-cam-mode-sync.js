@@ -9,19 +9,10 @@
   }
   window.isPostBundleMode = isPostBundleMode;
 
-  function isPostModalOpen() {
-    const pm = document.getElementById("post-modal");
-    return !!(pm && !pm.classList.contains("hidden") && pm.style.display !== "none");
-  }
-
   function syncGuideCamByMode() {
     const camBox = document.getElementById("inline-guide-cam-box");
     const gridBtns = document.getElementById("cam-grid-btns");
     if (!camBox) return;
-    if (!isPostModalOpen()) {
-      camBox.style.display = "none";
-      return;
-    }
     const isBulk = isPostBundleMode();
     document.querySelectorAll("[onclick*=\"openSingleGuideCam('post')\"]").forEach(b => b.style.display = isBulk ? "none" : "");
     const vid = camBox.querySelector("video");
@@ -44,7 +35,7 @@
     camBox.style.maxWidth = "";
     camBox.style.marginLeft = "";
     camBox.style.marginRight = "";
-    if (vidWrap && vid.id !== "single-guide-vid") {
+    if (vidWrap) {
       vidWrap.style.aspectRatio = "";
       vidWrap.style.height = "";
       vidWrap.style.maxHeight = "";
@@ -52,9 +43,7 @@
     const btn1x1 = camBox.querySelector("[data-g=\"1x1\"]");
     if (btn1x1) delete btn1x1.dataset.forcedSingle;
   }
-  // 出品モーダルが開いているときだけ同期（常時800msポーリングを避ける）
-  setInterval(function() {
-    if (!isPostModalOpen()) return;
-    syncGuideCamByMode();
-  }, 1200);
+  setInterval(syncGuideCamByMode, 800);
 })();
+
+
