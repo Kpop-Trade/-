@@ -16,6 +16,7 @@ function forceShowSingleGuideModal() {
 (function () {
   const MAX_CAPTURE_EDGE = 1920;
   const cameraDebugEnabled = new URLSearchParams(window.location.search).get("debug") === "1";
+  let video = null;
   let singleStream = null;
   let singleMode = "post";
   let singleModeOptions = {};
@@ -23,12 +24,25 @@ function forceShowSingleGuideModal() {
   let captureRequestId = 0;
   let captureInProgress = false;
   let capturePromise = null;
+  let isSubmitting = false;
   let closeAfterCapture = false;
   let isCapturedPreview = false;
   let pendingCapture = null;
   let previewUrl = null;
   let cameraDebugPanel = null;
   let cameraDebugRafId = 0;
+
+  function getVideoElement() {
+    if (!video) video = document.getElementById("single-guide-vid");
+    return video;
+  }
+
+  video = getVideoElement();
+  if (!video && document.readyState === "loading") {
+    document.addEventListener("DOMContentLoaded", () => {
+      video = getVideoElement();
+    }, { once: true });
+  }
 
   function updateCameraDebugPanel() {
     cameraDebugRafId = 0;
@@ -39,7 +53,7 @@ function forceShowSingleGuideModal() {
       return;
     }
 
-    const video = document.getElementById("single-guide-vid");
+    const activeVideo = getVideoElement();
     const detectorLoaded = typeof window.__cardFrameDetector?.detectCardQuad === "function";
     const corners = window.__detectedCardCorners;
     const detected = Array.isArray(corners) && corners.length === 4;
@@ -48,7 +62,7 @@ function forceShowSingleGuideModal() {
     cameraDebugPanel.hidden = false;
     cameraDebugPanel.textContent = [
       `検出: ${detected ? "あり" : "なし"}`,
-      `映像: ${video?.videoWidth || 0} x ${video?.videoHeight || 0} (readyState ${video?.readyState ?? 0})`,
+      `映像: ${activeVideo?.videoWidth || 0} x ${activeVideo?.videoHeight || 0} (readyState ${activeVideo?.readyState ?? 0})`,
       `card-frame-detector.js: ${detectorLoaded ? "読み込み済み" : "未読込"}`,
       `smart-card-scanner.js: ${smartLoaded ? "読み込み済み" : "未読込"} / useSmartCardScanner=${smartEnabled}`
     ].join("\n");
@@ -124,11 +138,11 @@ function forceShowSingleGuideModal() {
 
   function pinFullscreenCameraLayer(visible = true) {
     const modal = document.getElementById("single-guide-modal");
-    const video = document.getElementById("single-guide-vid");
+    const activeVideo = getVideoElement();
     const stage = document.getElementById("single-guide-stage");
-    if (!video) return;
+    if (!activeVideo) return;
     if (modal) {
-      if (video.parentElement !== modal) modal.insertBefore(video, modal.firstChild);
+      if (activeVideo.parentElement !== modal) modal.insertBefore(activeVideo, modal.firstChild);
       modal.style.setProperty("position", "fixed", "important");
       modal.style.setProperty("inset", "0", "important");
       modal.style.setProperty("width", "100vw", "important");
@@ -139,32 +153,32 @@ function forceShowSingleGuideModal() {
       modal.style.setProperty("clip-path", "none", "important");
       modal.style.setProperty("contain", "none", "important");
     }
-    if (stage && stage.contains(video)) modal?.insertBefore(video, modal.firstChild);
-    video.style.setProperty("position", "fixed", "important");
-    video.style.setProperty("inset", "0", "important");
-    video.style.setProperty("top", "0", "important");
-    video.style.setProperty("right", "0", "important");
-    video.style.setProperty("bottom", "0", "important");
-    video.style.setProperty("left", "0", "important");
-    video.style.setProperty("width", "100vw", "important");
-    video.style.setProperty("height", "100dvh", "important");
-    video.style.setProperty("min-width", "100vw", "important");
-    video.style.setProperty("min-height", "100dvh", "important");
-    video.style.setProperty("max-width", "none", "important");
-    video.style.setProperty("max-height", "none", "important");
-    video.style.setProperty("margin", "0", "important");
-    video.style.setProperty("transform", "none", "important");
-    video.style.setProperty("object-fit", "cover", "important");
-    video.style.setProperty("object-position", "center center", "important");
-    video.style.setProperty("aspect-ratio", "auto", "important");
-    video.style.setProperty("clip-path", "none", "important");
-    video.style.setProperty("filter", "none", "important");
-    video.style.setProperty("z-index", "1", "important");
-    video.style.setProperty("display", visible ? "block" : "none", "important");
-    video.style.setProperty("visibility", visible ? "visible" : "hidden", "important");
-    video.removeAttribute("width");
-    video.removeAttribute("height");
-    video.classList.remove("hidden");
+    if (stage && stage.contains(activeVideo)) modal?.insertBefore(activeVideo, modal.firstChild);
+    activeVideo.style.setProperty("position", "fixed", "important");
+    activeVideo.style.setProperty("inset", "0", "important");
+    activeVideo.style.setProperty("top", "0", "important");
+    activeVideo.style.setProperty("right", "0", "important");
+    activeVideo.style.setProperty("bottom", "0", "important");
+    activeVideo.style.setProperty("left", "0", "important");
+    activeVideo.style.setProperty("width", "100vw", "important");
+    activeVideo.style.setProperty("height", "100dvh", "important");
+    activeVideo.style.setProperty("min-width", "100vw", "important");
+    activeVideo.style.setProperty("min-height", "100dvh", "important");
+    activeVideo.style.setProperty("max-width", "none", "important");
+    activeVideo.style.setProperty("max-height", "none", "important");
+    activeVideo.style.setProperty("margin", "0", "important");
+    activeVideo.style.setProperty("transform", "none", "important");
+    activeVideo.style.setProperty("object-fit", "cover", "important");
+    activeVideo.style.setProperty("object-position", "center center", "important");
+    activeVideo.style.setProperty("aspect-ratio", "auto", "important");
+    activeVideo.style.setProperty("clip-path", "none", "important");
+    activeVideo.style.setProperty("filter", "none", "important");
+    activeVideo.style.setProperty("z-index", "1", "important");
+    activeVideo.style.setProperty("display", visible ? "block" : "none", "important");
+    activeVideo.style.setProperty("visibility", visible ? "visible" : "hidden", "important");
+    activeVideo.removeAttribute("width");
+    activeVideo.removeAttribute("height");
+    activeVideo.classList.remove("hidden");
   }
 
   function scheduleFullscreenCameraLayerSync() {
@@ -184,9 +198,9 @@ function forceShowSingleGuideModal() {
   }
 
   function resetLiveVideoLayout(visible = true) {
-    const video = document.getElementById("single-guide-vid");
+    const activeVideo = getVideoElement();
     const stage = document.getElementById("single-guide-stage");
-    if (!video) return;
+    if (!activeVideo) return;
     pinFullscreenCameraLayer(visible);
     if (stage) {
       stage.classList.remove("hidden");
@@ -265,23 +279,24 @@ function forceShowSingleGuideModal() {
   }
 
   function stopSingleStream() {
-    const video = document.getElementById("single-guide-vid");
+    const activeVideo = getVideoElement();
     const stream = singleStream;
     singleStream = null;
     if (stream) {
       stream.getTracks().forEach((track) => track.stop());
     }
-    if (video && video.srcObject) {
-      if (video.srcObject !== stream) {
-        video.srcObject.getTracks().forEach((track) => track.stop());
+    if (activeVideo && activeVideo.srcObject) {
+      if (activeVideo.srcObject !== stream) {
+        activeVideo.srcObject.getTracks().forEach((track) => track.stop());
       }
-      video.pause();
-      video.srcObject = null;
-      try { video.load(); } catch (error) {}
+      activeVideo.pause();
+      activeVideo.srcObject = null;
+      try { activeVideo.load(); } catch (error) {}
     }
   }
 
   function waitForVideoMetadata(video, stream, timeoutMs = 3000) {
+    if (!video) return Promise.resolve(false);
     const hasMetadata = () => video.srcObject === stream
       && video.readyState >= HTMLMediaElement.HAVE_METADATA
       && video.videoWidth > 0
@@ -339,7 +354,7 @@ function forceShowSingleGuideModal() {
       error.textContent = message;
       setVisible(error, true);
     }
-    document.getElementById("single-guide-retry-use")?.classList.add("hidden");
+    setPreviewActions("hidden");
     const fallback = document.getElementById("single-guide-fallback");
     if (fallback) setVisible(fallback, singleMode === "post" || supportsImageFallback(), "inline-flex");
   }
@@ -347,7 +362,9 @@ function forceShowSingleGuideModal() {
   function showDeliveryError(message, cause) {
     console.error("ガイド枠カメラの画像追加に失敗しました:", cause);
     showError(message);
-    document.getElementById("single-guide-retry-use")?.classList.remove("hidden");
+    const fallback = document.getElementById("single-guide-fallback");
+    if (fallback) setVisible(fallback, false);
+    setPreviewActions("retry");
   }
 
   function hideError() {
@@ -356,9 +373,35 @@ function forceShowSingleGuideModal() {
       error.textContent = "";
       setVisible(error, false);
     }
-    document.getElementById("single-guide-retry-use")?.classList.add("hidden");
+    setPreviewActions("hidden");
     const fallback = document.getElementById("single-guide-fallback");
     if (fallback) setVisible(fallback, true, "inline-flex");
+  }
+
+  function setPreviewActions(mode) {
+    const actions = document.getElementById("single-guide-preview-actions");
+    if (!actions) return;
+    const useButtons = actions.querySelectorAll('[data-single-guide-action="use"]:not(#single-guide-retry-use)');
+    const retakeButton = actions.querySelector('[data-single-guide-action="retake"]');
+    const retryButton = document.getElementById("single-guide-retry-use");
+    if (mode === "preview") {
+      setVisible(actions, true, "flex");
+      useButtons.forEach((button) => setVisible(button, true, "flex"));
+      setVisible(retakeButton, true, "flex");
+      setVisible(retryButton, false);
+      return;
+    }
+    if (mode === "retry") {
+      setVisible(actions, true, "flex");
+      useButtons.forEach((button) => setVisible(button, false));
+      setVisible(retakeButton, false);
+      setVisible(retryButton, true, "flex");
+      return;
+    }
+    setVisible(actions, false);
+    useButtons.forEach((button) => setVisible(button, false));
+    setVisible(retakeButton, false);
+    setVisible(retryButton, false);
   }
 
   function setLiveView(visible) {
@@ -377,7 +420,11 @@ function forceShowSingleGuideModal() {
     setVisible(frame, visible);
     if (frame) frame.style.setProperty("visibility", visible ? "visible" : "hidden", "important");
     setVisible(liveControls, visible);
-    setVisible(previewActions, !visible, "grid");
+    if (visible) setPreviewActions("hidden");
+    else if (isCapturedPreview) {
+      hideError();
+      setPreviewActions("preview");
+    } else setPreviewActions("hidden");
     if (snapButton) {
       snapButton.hidden = !visible;
       snapButton.style.setProperty("display", visible ? "block" : "none", "important");
@@ -387,7 +434,7 @@ function forceShowSingleGuideModal() {
       previewActions.style.setProperty("pointer-events", "auto", "important");
       previewActions.querySelectorAll("button").forEach((button) => {
         button.style.setProperty("pointer-events", "auto", "important");
-        button.disabled = false;
+        if (!isSubmitting) button.disabled = false;
       });
     }
     const preview = document.getElementById("single-guide-preview");
@@ -403,7 +450,7 @@ function forceShowSingleGuideModal() {
   }
 
   async function startSingleStream({ showStartError = false } = {}) {
-    const video = document.getElementById("single-guide-vid");
+    video = getVideoElement();
     if (!video) return;
     const requestId = ++streamRequestId;
     if (capturePromise) await capturePromise.catch(() => {});
@@ -516,6 +563,7 @@ function forceShowSingleGuideModal() {
   }
 
   window.openSingleGuideCam = async function (mode, options = {}) {
+    video = getVideoElement();
     window.SmartCardScanner?.close?.();
     captureRequestId += 1;
     captureInProgress = false;
@@ -626,14 +674,13 @@ function forceShowSingleGuideModal() {
         showDeliveryError(error.message, error);
         return;
       }
-      try {
-        await window.runListingImageSearch(file);
-      } catch (error) {
-        showDeliveryError(error.message || "画像検索に失敗しました。", error);
-        return;
-      }
+      const searchPromise = window.runListingImageSearch(file);
       singleModeOptions = {};
       forceCloseModal();
+      Promise.resolve(searchPromise).catch((error) => {
+        console.error("ガイド枠カメラ画像からの検索に失敗しました:", error);
+        window.showToast?.(error.message || "画像検索に失敗しました。", "error");
+      });
       return;
     }
     if (typeof onComplete === "function") {
@@ -692,6 +739,7 @@ function forceShowSingleGuideModal() {
   }
 
   function hasVisibleVideoFrame(video) {
+    if (!video) return false;
     const sample = document.createElement("canvas");
     sample.width = 32;
     sample.height = 32;
@@ -713,6 +761,7 @@ function forceShowSingleGuideModal() {
   }
 
   async function createCapturedPhoto(video, frame, brightness) {
+    if (!video) throw new Error("カメラ映像を取得できませんでした。");
     let outputCanvas;
     const autoCapture = window.__singleGuideAutoCapture === true;
     const quadCache = window.__singleGuideQuadCache;
@@ -798,7 +847,7 @@ function forceShowSingleGuideModal() {
   }
 
   window.snapSingleGuideCam = async function () {
-    const video = document.getElementById("single-guide-vid");
+    video = getVideoElement();
     const frame = document.getElementById("single-guide-frame");
     const brightnessInput = document.getElementById("single-cam-bright");
     const snapButton = document.getElementById("single-guide-snap");
@@ -839,7 +888,6 @@ function forceShowSingleGuideModal() {
         videoOverlay.style.setProperty("display", "none", "important");
         videoOverlay.style.setProperty("visibility", "hidden", "important");
       }
-      const video = document.getElementById("single-guide-vid");
       if (video) {
         video.style.setProperty("display", "none", "important");
         video.style.setProperty("pointer-events", "none", "important");
@@ -854,7 +902,8 @@ function forceShowSingleGuideModal() {
       }
       const actions = document.getElementById("single-guide-preview-actions");
       if (actions) {
-        actions.style.setProperty("display", "grid", "important");
+        setPreviewActions("preview");
+        actions.style.setProperty("display", "flex", "important");
         actions.style.setProperty("z-index", "50", "important");
         actions.style.setProperty("pointer-events", "auto", "important");
       }
@@ -881,19 +930,23 @@ function forceShowSingleGuideModal() {
   };
 
   window.useSingleGuidePhoto = async function () {
-    if (!pendingCapture) {
-      const error = new Error("撮影データがありません。撮り直してください。");
-      showDeliveryError(error.message, error);
-      return;
-    }
+    if (isSubmitting) return;
+    isSubmitting = true;
+    document.querySelectorAll("#single-guide-preview-actions button")
+      .forEach((button) => { button.disabled = true; });
     try {
+      if (!pendingCapture) throw new Error("撮影データがありません。撮り直してください。");
       await dispatchGuideShotFile(pendingCapture);
     } catch (error) {
       showDeliveryError(error.message || "撮影画像の追加に失敗しました。", error);
+    } finally {
+      isSubmitting = false;
+      document.querySelectorAll("#single-guide-preview-actions button").forEach((button) => { button.disabled = false; });
     }
   };
 
   window.retakeSingleGuidePhoto = async function () {
+    if (isSubmitting) return;
     if (capturePromise) await capturePromise.catch((error) => {
       console.warn("Capture cleanup before retake failed:", error?.message || error);
     });
@@ -920,7 +973,7 @@ function forceShowSingleGuideModal() {
     pinFullscreenCameraLayer(true);
     scheduleFullscreenCameraLayerSync();
     /* scheduleBackSideLayoutSync disabled */
-    const video = document.getElementById("single-guide-vid");
+    video = getVideoElement();
     if (video?.paused) {
       try {
         await video.play();

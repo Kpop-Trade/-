@@ -6495,7 +6495,7 @@ body.home-tab #market-drafts-fab {
   z-index: 20 !important;
 }
 #single-guide-modal.is-captured-preview #single-guide-preview-actions {
-  display: grid !important;
+  display: flex !important;
   z-index: 50 !important;
   pointer-events: auto !important;
 }
@@ -6517,13 +6517,17 @@ body.home-tab #market-drafts-fab {
   right: 16px;
   bottom: calc(92px + env(safe-area-inset-bottom, 0px));
   z-index: 50;
-  display: grid;
-  grid-template-columns: 1fr 1fr;
+  display: flex;
+  align-items: center;
   gap: 12px;
   width: auto;
   box-sizing: border-box;
 }
 #single-guide-preview-actions button {
+  display: flex;
+  flex: 1 1 0;
+  align-items: center;
+  justify-content: center;
   height: 48px;
   min-height: 48px;
   border: 0;
@@ -6534,12 +6538,12 @@ body.home-tab #market-drafts-fab {
   white-space: nowrap;
 }
 #single-guide-preview-actions #single-guide-retry-use {
-  grid-column: 1 / -1;
+  flex: 1 1 100%;
 }
 #single-guide-preview-actions #single-guide-adjust-corners,
 #single-guide-preview-actions #single-guide-recrop,
 #single-guide-preview-actions #single-guide-cancel-adjustment {
-  grid-column: 1 / -1;
+  flex: 1 1 100%;
   color: #fff !important;
   background: rgba(24, 24, 27, 0.82) !important;
   border: 1px solid rgba(255, 255, 255, 0.78) !important;
