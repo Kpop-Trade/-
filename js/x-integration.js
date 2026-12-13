@@ -303,7 +303,7 @@
     const handle = cleanUsername(user && user.xUsername);
     const label = trustLabel(user, tier);
     const signature = tier + "|" + handle;
-    const icon = renderCheckIcon(tier, 18);
+    const icon = renderCheckIcon(tier, 23);
     const href = shouldLink && tier !== "silver" ? profileUrl(handle) : "";
     return href
       ? `<a class="x-badge x-badge-link" href="${escapeHtml(href)}" target="_blank" rel="noopener noreferrer" data-x-badge data-x-signature="${escapeHtml(signature)}" aria-label="${escapeHtml(label)}" title="${escapeHtml(label)}">${icon}<span class="x-badge-tip">${escapeHtml(label)}</span></a>`
@@ -346,8 +346,8 @@
       ? trustLabel(source, tier) + "。タップして連携情報を確認"
       : "認証を受ける";
     const content = tier
-      ? `<span class="x-badge" role="img" aria-label="${escapeHtml(label)}">${renderCheckIcon(tier, 18)}</span>`
-      : `${renderCheckIcon("blue", 18)}<span>認証を受ける</span>`;
+      ? `<span class="x-badge" role="img" aria-label="${escapeHtml(label)}">${renderCheckIcon(tier, 23)}</span>`
+      : `${renderCheckIcon("blue", 23)}<span>認証を受ける</span>`;
     const signature = myPageControlSignature(user);
     return `<button type="button" class="x-mypage-verify-trigger${tier ? " is-verified" : ""}" data-badge-rendered="1" data-badge-signature="${escapeHtml(signature)}" aria-label="${escapeHtml(label)}" aria-controls="x-verify-page" aria-expanded="false">${content}</button>`;
   }
@@ -461,7 +461,7 @@
       .x-verify-code{font-weight:800;color:#111;letter-spacing:.04em}
       .x-official-badge{display:inline-flex;align-items:center;gap:3px;margin-left:4px;padding:3px 7px;border-radius:999px;background:#111827;color:#facc15;font-size:9px;font-weight:900;letter-spacing:.04em;line-height:1;vertical-align:middle;white-space:nowrap}
       .x-official-badge-ja{color:#fff;font-size:8px}
-      .x-badge{position:relative;display:inline-flex;align-items:center;margin-left:4px;vertical-align:middle;line-height:0}
+      .x-badge{position:relative;display:inline-flex;align-items:center;margin-left:5px;vertical-align:middle;line-height:0}
       .x-badge-link{color:inherit;text-decoration:none}
       #public-profile-name .x-verify-slot,#public-profile-name .official-badge-slot{display:inline-flex;align-items:center}
       .x-badge-tip{display:none;position:absolute;left:50%;top:calc(100% + 6px);transform:translateX(-50%);z-index:40;white-space:nowrap;background:#111;color:#fff;font-size:11px;font-weight:700;line-height:1.3;padding:6px 8px;border-radius:8px}
@@ -723,8 +723,8 @@
         </section>
         <section class="x-verify-tier-guide" aria-label="認証バッジの色">
           <h3>チェックマークの色</h3>
-          <div class="x-verify-tier-row">${renderCheckIcon("blue", 18)}<span>XかLINEの片方だけ：青チェック</span></div>
-          <div class="x-verify-tier-row">${renderCheckIcon("silver", 18)}<span>XとLINEの両方：銀チェック</span></div>
+          <div class="x-verify-tier-row">${renderCheckIcon("blue", 23)}<span>XかLINEの片方だけ：青チェック</span></div>
+          <div class="x-verify-tier-row">${renderCheckIcon("silver", 23)}<span>XとLINEの両方：銀チェック</span></div>
         </section>
       </div>`;
     document.body.appendChild(page);

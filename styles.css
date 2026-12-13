@@ -4811,7 +4811,7 @@ textarea::placeholder {
 .market-post-seller {
   display: flex;
   align-items: center;
-  gap: 4px;
+  gap: 5px;
   min-width: 0;
   color: var(--app-muted);
   font-size: 11px;
@@ -4862,9 +4862,13 @@ textarea::placeholder {
   line-height: 0;
 }
 
+.market-post-badge .x-badge {
+  margin-left: 0;
+}
+
 .market-post-badge svg {
-  width: 13px;
-  height: 13px;
+  width: 17px;
+  height: 17px;
 }
 
 .market-post-badge .x-badge-tip,
