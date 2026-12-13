@@ -19753,7 +19753,7 @@ window.openAzukariApp = function() {
     // トレカ画像認識（pHash + パッチ相関 + DINOv2）
     // ==========================================
     const _cardFeatureCache = {};
-    const CARD_FEAT_VERSION = 6;
+    const CARD_FEAT_VERSION = 7;
     const CARD_CANDIDATE_TOP_K = 3;
 
     function setAiSearchStatus(message, loading = true) {
@@ -19915,6 +19915,53 @@ window.openAzukariApp = function() {
       return vec;
     }
 
+    function _dHashFromGray(gray, width, height) {
+      let bits = "";
+      for (let y = 0; y < height; y++) {
+        const row = y * width;
+        for (let x = 0; x < width - 1; x++) {
+          bits += gray[row + x] >= gray[row + x + 1] ? "1" : "0";
+        }
+      }
+      return bits;
+    }
+
+    function _edgeMagnitudeGrid(data, srcW, srcH, rect, gw, gh) {
+      const vec = [];
+      const grayAt = (x, y) => {
+        const cx = Math.max(0, Math.min(srcW - 1, x));
+        const cy = Math.max(0, Math.min(srcH - 1, y));
+        const i = (cy * srcW + cx) * 4;
+        return 0.299 * data[i] + 0.587 * data[i + 1] + 0.114 * data[i + 2];
+      };
+      for (let by = 0; by < gh; by++) {
+        for (let bx = 0; bx < gw; bx++) {
+          const x0 = rect.x + Math.floor(bx * rect.w / gw);
+          const x1 = Math.max(x0 + 2, rect.x + Math.floor((bx + 1) * rect.w / gw));
+          const y0 = rect.y + Math.floor(by * rect.h / gh);
+          const y1 = Math.max(y0 + 2, rect.y + Math.floor((by + 1) * rect.h / gh));
+          let mag = 0;
+          let count = 0;
+          const xEnd = Math.min(srcW - 2, x1);
+          const yEnd = Math.min(srcH - 2, y1);
+          for (let y = y0; y < yEnd; y += 2) {
+            for (let x = x0; x < xEnd; x += 2) {
+              const g = grayAt(x, y);
+              mag += Math.abs(grayAt(x + 1, y) - g) + Math.abs(grayAt(x, y + 1) - g);
+              count++;
+            }
+          }
+          vec.push(count ? mag / count : 0);
+        }
+      }
+      let max = 0;
+      for (const value of vec) if (value > max) max = value;
+      if (max > 0) {
+        for (let i = 0; i < vec.length; i++) vec[i] /= max;
+      }
+      return vec;
+    }
+
     function _prepareCardFeatureImage(img) {
       const sourceW = img.naturalWidth || img.width;
       const sourceH = img.naturalHeight || img.height;
@@ -19971,6 +20018,37 @@ window.openAzukariApp = function() {
       const pHash = _makePHash(patch);
       const colorGrid = _sampleRgbGrid(data, w, h, content, 6, 8);
       const faceColor = _sampleRgbGrid(data, w, h, faceRect, 4, 4);
+      const dSmGray = _sampleGrayRect(data, w, h, content, 9, 8);
+      const dMdGray = _sampleGrayRect(data, w, h, content, 17, 16);
+      const dHashSm = _dHashFromGray(dSmGray, 9, 8);
+      const dHashMd = _dHashFromGray(dMdGray, 17, 16);
+      const gridDHashes = [];
+      const gridCols = 3;
+      const gridRows = 4;
+      for (let gy = 0; gy < gridRows; gy++) {
+        for (let gx = 0; gx < gridCols; gx++) {
+          const cell = {
+            x: content.x + Math.floor(gx * content.w / gridCols),
+            y: content.y + Math.floor(gy * content.h / gridRows),
+            w: Math.max(2, Math.floor(content.w / gridCols)),
+            h: Math.max(2, Math.floor(content.h / gridRows))
+          };
+          cell.w = Math.min(cell.w, w - cell.x);
+          cell.h = Math.min(cell.h, h - cell.y);
+          const cellGray = _sampleGrayRect(data, w, h, cell, 5, 4);
+          gridDHashes.push(_dHashFromGray(cellGray, 5, 4));
+        }
+      }
+      const edgeGrid = _edgeMagnitudeGrid(data, w, h, content, 6, 8);
+      const inner = {
+        x: Math.min(w - 2, content.x + Math.round(content.w * 0.12)),
+        y: Math.min(h - 2, content.y + Math.round(content.h * 0.08)),
+        w: Math.max(2, Math.round(content.w * 0.76)),
+        h: Math.max(2, Math.round(content.h * 0.84))
+      };
+      inner.w = Math.max(2, Math.min(inner.w, w - inner.x));
+      inner.h = Math.max(2, Math.min(inner.h, h - inner.y));
+      const localColor = _sampleRgbGrid(data, w, h, inner, 4, 6);
       const norm = (arr) => {
         let s = 0;
         for (let i = 0; i < arr.length; i++) s += arr[i];
@@ -19987,6 +20065,11 @@ window.openAzukariApp = function() {
         lower: Array.from(norm(lower)),
         colorGrid,
         faceColor,
+        dHashSm,
+        dHashMd,
+        gridDHashes,
+        edgeGrid,
+        localColor,
         version: CARD_FEAT_VERSION
       };
     }
@@ -20063,6 +20146,32 @@ window.openAzukariApp = function() {
       if (colorScore < 0.45) score *= 0.55;
       if (pHash >= 0.88 && patch >= 0.80 && face >= 0.72) score = Math.min(1, score * 1.08);
       return Math.round(Math.max(0, Math.min(100, score * 100)));
+    }
+
+    // スマホ写真と公式スキャンの再順位用。pHashの厳しい減点はしない。
+    function calcPhotoAwareSimilarity(fa, fb) {
+      if (!fa || !fb || Array.isArray(fa) || Array.isArray(fb)) return 0;
+      if (fa.version !== CARD_FEAT_VERSION || fb.version !== CARD_FEAT_VERSION) return 0;
+      if (!fa.pHash || !fb.pHash) return 0;
+      const pHash = _hammingSim(fa.pHash, fb.pHash);
+      const dSm = _hammingSim(fa.dHashSm, fb.dHashSm);
+      const dMd = _hammingSim(fa.dHashMd, fb.dHashMd);
+      let gridD = 0;
+      if (Array.isArray(fa.gridDHashes) && Array.isArray(fb.gridDHashes) && fa.gridDHashes.length === fb.gridDHashes.length) {
+        let sum = 0;
+        for (let i = 0; i < fa.gridDHashes.length; i++) sum += _hammingSim(fa.gridDHashes[i], fb.gridDHashes[i]);
+        gridD = sum / fa.gridDHashes.length;
+      }
+      const hashScore = pHash * 0.20 + dSm * 0.20 + dMd * 0.25 + gridD * 0.35;
+      const patch = _ncc(fa.patch, fb.patch);
+      const face = _ncc(fa.face, fb.face);
+      const edge = _ncc(fa.edgeGrid, fb.edgeGrid);
+      const color = _cosineVec(fa.colorGrid, fb.colorGrid);
+      const faceCol = _cosineVec(fa.faceColor, fb.faceColor);
+      const localCol = _cosineVec(fa.localColor, fb.localColor);
+      const structure = face * 0.34 + patch * 0.24 + edge * 0.22 + hashScore * 0.20;
+      const colorScore = localCol * 0.46 + faceCol * 0.32 + color * 0.22;
+      return Math.max(0, Math.min(1, structure * 0.68 + colorScore * 0.32));
     }
 
     function calcCosineSimilarity(vecA, vecB) {
@@ -21141,8 +21250,7 @@ window.openAzukariApp = function() {
         if (isValidDinoVector(vector)) vectors.push(vector);
         if (!includeAlternateViews) break;
       }
-      const average = averageDinoVectors(vectors);
-      return average ? [average] : [];
+      return vectors;
     }
     async function savePostImageVector(postId, dataUrl) {
       if (!postId || !dataUrl) return;
@@ -21163,29 +21271,100 @@ window.openAzukariApp = function() {
         .catch(error => console.warn("Post image vector queue failed:", postId, error?.code || error));
     }
 
+    function isolateCardSource(img) {
+      const w0 = img.naturalWidth || img.width;
+      const h0 = img.naturalHeight || img.height;
+      if (!w0 || !h0) return img;
+      const scale = Math.min(1, 360 / w0);
+      const w = Math.max(48, Math.round(w0 * scale));
+      const h = Math.max(48, Math.round(h0 * scale));
+      const c = document.createElement("canvas");
+      c.width = w;
+      c.height = h;
+      const ctx = c.getContext("2d", { willReadFrequently: true });
+      ctx.drawImage(img, 0, 0, w, h);
+      const imageData = ctx.getImageData(0, 0, w, h);
+      const data = imageData.data;
+      const samples = [];
+      const take = (x, y) => {
+        const i = (y * w + x) * 4;
+        samples.push([data[i], data[i + 1], data[i + 2]]);
+      };
+      for (let x = 0; x < w; x += 3) { take(x, 1); take(x, h - 2); }
+      for (let y = 0; y < h; y += 3) { take(1, y); take(w - 2, y); }
+      samples.sort((a, b) => (a[0] + a[1] + a[2]) - (b[0] + b[1] + b[2]));
+      const mid = samples[Math.floor(samples.length / 2)] || [200, 200, 200];
+      let minX = w, minY = h, maxX = 0, maxY = 0, count = 0;
+      for (let y = 2; y < h - 2; y += 2) {
+        for (let x = 2; x < w - 2; x += 2) {
+          const i = (y * w + x) * 4;
+          const dr = data[i] - mid[0];
+          const dg = data[i + 1] - mid[1];
+          const db = data[i + 2] - mid[2];
+          if (dr * dr + dg * dg + db * db > 38 * 38) {
+            if (x < minX) minX = x;
+            if (y < minY) minY = y;
+            if (x > maxX) maxX = x;
+            if (y > maxY) maxY = y;
+            count++;
+          }
+        }
+      }
+      const bw = maxX - minX;
+      const bh = maxY - minY;
+      const area = (bw * bh) / (w * h);
+      let sx, sy, sw, sh;
+      const photoAspect = w0 / Math.max(1, h0);
+      const alreadyCardFrame = photoAspect >= 0.52 && photoAspect <= 0.78 && area > 0.72;
+      if (count < 60 || bw < 24 || bh < 24 || area < 0.2 || area > 0.9 || alreadyCardFrame) {
+        sx = 0; sy = 0; sw = w0; sh = h0;
+      } else {
+        const inv = w0 / w;
+        const padX = bw * 0.06;
+        const padY = bh * 0.06;
+        sx = Math.max(0, (minX - padX) * inv);
+        sy = Math.max(0, (minY - padY) * inv);
+        sw = Math.min(w0 - sx, (bw + padX * 2) * inv);
+        sh = Math.min(h0 - sy, (bh + padY * 2) * inv);
+      }
+      const out = document.createElement("canvas");
+      out.width = Math.max(1, Math.round(sw));
+      out.height = Math.max(1, Math.round(sh));
+      const octx = out.getContext("2d", { willReadFrequently: true });
+      octx.drawImage(img, sx, sy, sw, sh, 0, 0, out.width, out.height);
+      return out;
+    }
     function cardQueryViews(dataUrl) {
       return new Promise((resolve) => {
         const img = new Image();
         img.onload = () => {
           try {
-            const render = (crop = 0, brightness = 1) => {
-              const sourceW = img.naturalWidth || img.width;
-              const sourceH = img.naturalHeight || img.height;
-              const cropX = Math.round(sourceW * crop);
-              const cropY = Math.round(sourceH * crop);
-              const width = Math.max(1, sourceW - cropX * 2);
-              const height = Math.max(1, sourceH - cropY * 2);
-              const scale = Math.min(1, 768 / Math.max(width, height));
+            const sourceW = img.naturalWidth || img.width;
+            const sourceH = img.naturalHeight || img.height;
+            const src = isolateCardSource(img);
+            const views = [];
+            const pushScaled = (image, sx, sy, sw, sh) => {
+              if (!sw || !sh) return;
+              const scale = Math.min(1, 768 / Math.max(sw, sh, 1));
               const canvas = document.createElement("canvas");
-              canvas.width = Math.max(1, Math.round(width * scale));
-              canvas.height = Math.max(1, Math.round(height * scale));
+              canvas.width = Math.max(1, Math.round(sw * scale));
+              canvas.height = Math.max(1, Math.round(sh * scale));
               const context = canvas.getContext("2d");
-              if (!context) return "";
-              context.filter = `brightness(${brightness})`;
-              context.drawImage(img, cropX, cropY, width, height, 0, 0, canvas.width, canvas.height);
-              return canvas.toDataURL("image/jpeg", 0.92);
+              if (!context) return;
+              context.drawImage(image, sx, sy, sw, sh, 0, 0, canvas.width, canvas.height);
+              views.push(canvas.toDataURL("image/jpeg", 0.92));
             };
-            const views = [render(), render(0.03), render(0, 1.08)].filter(Boolean);
+            const srcW = src.width || sourceW;
+            const srcH = src.height || sourceH;
+            pushScaled(src, 0, 0, srcW, srcH);
+            const aspect = srcW / Math.max(1, srcH);
+            if (aspect > 0.82) {
+              const cropH = srcH;
+              const cropW = Math.max(1, Math.min(srcW, Math.round(cropH * 0.66)));
+              pushScaled(src, Math.round((srcW - cropW) / 2), 0, cropW, cropH);
+            }
+            const isolatedShrunk = srcW < sourceW * 0.98 || srcH < sourceH * 0.98;
+            if (isolatedShrunk && sourceW && sourceH) pushScaled(img, 0, 0, sourceW, sourceH);
             resolve(views.length ? views : [dataUrl]);
           } catch (error) {
             console.warn("AI image preprocessing fallback:", error);
@@ -21286,32 +21465,40 @@ window.openAzukariApp = function() {
         : [];
       const queryViews = await cardQueryViews(dataUrl);
       const queryVectors = [];
-      const precomputedAverage = averageDinoVectors(precomputedQVecs);
-      if (precomputedAverage) {
-        queryVectors.push(precomputedAverage);
+      const appendQueryVectors = (vectors, limit) => {
+        let added = 0;
+        for (const vector of vectors) {
+          if (queryVectors.length >= 8 || added >= limit) break;
+          if (!isValidDinoVector(vector)) continue;
+          queryVectors.push(vector);
+          added++;
+        }
+      };
+      if (precomputedQVecs.length) {
+        appendQueryVectors(precomputedQVecs, 3);
       } else {
         const viewVectors = [];
-        for (const view of queryViews) {
-          const out = await extractor(view, { pooling: "mean", normalize: true });
+        for (let index = 0; index < queryViews.length; index++) {
+          setAiSearchStatus(`🧠 画像の特徴を解析中…（${index + 1}/${queryViews.length}）`);
+          const out = await extractor(queryViews[index], { pooling: "mean", normalize: true });
           const queryVector = poolImageEmbedding(out);
           if (isValidDinoVector(queryVector)) viewVectors.push(queryVector);
         }
-        const average = averageDinoVectors(viewVectors);
-        if (average) queryVectors.push(average);
+        appendQueryVectors(viewVectors, 3);
       }
       const frameSources = Array.isArray(recognitionFrameDataUrls)
         ? recognitionFrameDataUrls.filter(source => typeof source === "string" && source.startsWith("data:")).slice(-4)
         : [];
       for (const source of frameSources) {
-        const views = await cardQueryViews(source);
+        if (queryVectors.length >= 8) break;
+        const views = (await cardQueryViews(source)).slice(0, 2);
         const frameVectors = [];
         for (const view of views) {
           const out = await extractor(view, { pooling: "mean", normalize: true });
           const queryVector = poolImageEmbedding(out);
           if (isValidDinoVector(queryVector)) frameVectors.push(queryVector);
         }
-        const average = averageDinoVectors(frameVectors);
-        if (average) queryVectors.push(average);
+        appendQueryVectors(frameVectors, 2);
         await new Promise(resolve => setTimeout(resolve, 0));
       }
       if (!queryVectors.length) {
@@ -21377,6 +21564,48 @@ window.openAzukariApp = function() {
         throw new Error("有効なトレカベクトルがありません（次元数または形式を確認してください）");
       }
       scored.sort((a, b) => b.raw - a.raw);
+      const head = scored.slice(0, 16);
+      try {
+        const featureSource = queryViews[0] || dataUrl;
+        const qFeat = await extractImageFeatures(featureSource);
+        if (qFeat) {
+          await Promise.all(head.map(async (s) => {
+            const card = s.card || {};
+            let url = card.cleanPhoto || card.clean || card.photoUrl || card.imageUrl || card.image || card.photo || "";
+            if (!url) {
+              try {
+                url = (typeof getCardPhoto === "function" && getCardPhoto(card.id)) || "";
+              } catch (_) {
+                url = "";
+              }
+            }
+            if (!url) return;
+            let feat = _cardFeatureCache[card.id];
+            if (!feat || Array.isArray(feat) || feat.version !== CARD_FEAT_VERSION) {
+              feat = await extractImageFeatures(url);
+              if (feat && card.id) _cardFeatureCache[card.id] = feat;
+            }
+            if (!feat) return;
+            s.pix = calcPhotoAwareSimilarity(qFeat, feat);
+          }));
+          let bestPix = 0;
+          for (const item of head) bestPix = Math.max(bestPix, item.pix || 0);
+          for (const s of head) {
+            const pix = s.pix || 0;
+            if (!(pix > 0)) continue;
+            s.base = s.raw;
+            if (pix >= 0.78) s.raw = s.base + 0.05;
+            else if (pix >= 0.58) s.raw = s.base + (pix - 0.58) * 0.12;
+            else if (pix < 0.32 && s.base < 0.97 && bestPix >= 0.58 && bestPix - pix >= 0.25) {
+              s.raw = Math.max(0, s.base - 0.035);
+            }
+            s.score = dinov2MatchScore(s.raw);
+          }
+          scored.sort((a, b) => b.raw - a.raw);
+        }
+      } catch (error) {
+        console.warn("Image feature reranking skipped:", error);
+      }
       const rankedCandidates = [];
       const seenCandidateKeys = new Set();
       scored.forEach(item => {
@@ -21466,7 +21695,7 @@ window.openAzukariApp = function() {
         if (requestToken !== imageSearchToken) return;
         let cards = [];
         try {
-          const matches = await recognizeCardImage(query);
+          const matches = await recognizeCardImage(query, vectors);
           cards = Array.isArray(matches) ? matches : [];
         } catch (error) {
           aiSearchError = error;
@@ -31616,7 +31845,7 @@ window.buildAndDownloadCardPackZip = async function() {
       window.setAiScanBusy?.(true, previewWrap);
 
       try {
-        const queryVectors = await extractListingImageVectors(dataUrl, false);
+        const queryVectors = await extractListingImageVectors(dataUrl);
         const queryVector = queryVectors.find(isValidDinoVector) || null;
         if (queryVector) pendingCustomCardEmbedding = queryVector;
         const rawMatches = await _findSimilarCardsWithAIRaw(dataUrl, queryVectors, 24);
