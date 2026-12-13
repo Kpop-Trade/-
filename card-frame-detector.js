@@ -358,6 +358,56 @@
     return best ? { labels, label: best.label } : null;
   }
 
+  function convexHull(points) {
+    if (points.length < 3) return points;
+    const sorted = points.slice().sort((a, b) => a.x - b.x || a.y - b.y);
+    const cross = (origin, a, b) =>
+      (a.x - origin.x) * (b.y - origin.y) - (a.y - origin.y) * (b.x - origin.x);
+    const lower = [];
+    for (const point of sorted) {
+      while (lower.length >= 2 && cross(lower[lower.length - 2], lower[lower.length - 1], point) <= 0) {
+        lower.pop();
+      }
+      lower.push(point);
+    }
+    const upper = [];
+    for (let i = sorted.length - 1; i >= 0; i--) {
+      const point = sorted[i];
+      while (upper.length >= 2 && cross(upper[upper.length - 2], upper[upper.length - 1], point) <= 0) {
+        upper.pop();
+      }
+      upper.push(point);
+    }
+    lower.pop();
+    upper.pop();
+    return lower.concat(upper);
+  }
+
+  function fillConvexHull(mask, w, h, points, roi) {
+    const hull = convexHull(points);
+    if (hull.length < 3) return;
+    let minHullY = Infinity, maxHullY = -Infinity;
+    for (const point of hull) {
+      minHullY = Math.min(minHullY, point.y);
+      maxHullY = Math.max(maxHullY, point.y);
+    }
+    const minY = Math.max(roi.y0, Math.floor(minHullY));
+    const maxY = Math.min(roi.y1 - 1, Math.ceil(maxHullY));
+    for (let y = minY; y <= maxY; y++) {
+      const intersections = [];
+      for (let i = 0; i < hull.length; i++) {
+        const a = hull[i], b = hull[(i + 1) % hull.length];
+        if ((a.y <= y && b.y > y) || (b.y <= y && a.y > y)) {
+          intersections.push(a.x + ((y - a.y) * (b.x - a.x)) / (b.y - a.y));
+        }
+      }
+      if (intersections.length < 2) continue;
+      const left = Math.max(roi.x0, Math.ceil(Math.min(...intersections)));
+      const right = Math.min(roi.x1 - 1, Math.floor(Math.max(...intersections)));
+      for (let x = left; x <= right; x++) mask[y * w + x] = 1;
+    }
+  }
+
   function laplacianVariance(gray, w, h, x0, y0, x1, y1) {
     let sum = 0, sum2 = 0, n = 0;
     const step = 2;
@@ -598,10 +648,16 @@
       for (let y = y0 + 1; y < y1 - 1; y++) {
         for (let x = x0 + 1; x < x1 - 1; x++) {
           const i = y * w + x;
-          dst[i] =
-            src[i] &
-            src[i - 1] & src[i + 1] &
-            src[i - w] & src[i + w] ? 1 : 0;
+          let keep = 1;
+          for (let dy = -1; dy <= 1 && keep; dy++) {
+            for (let dx = -1; dx <= 1; dx++) {
+              if (!src[(y + dy) * w + x + dx]) {
+                keep = 0;
+                break;
+              }
+            }
+          }
+          dst[i] = keep;
         }
       }
     };
@@ -1545,13 +1601,13 @@
         const edge = sobel[y * w + x];
         const lum = gray[y * w + x];
         // 強いスペキュラはエッジ誤認しやすいので色差必須
-        const isGlare = lum > 245 && dE < dEThrHard
-          && !(thresholdScale < 1 && edge > edgeThrHard * 1.25 && dE > dEThrSoft * 0.5);
+        const isGlare = lum > 245 && dE < dEThrHard && edge < edgeThrHard * 1.25;
         const hit =
           !isGlare && (
             (dE > dEThrSoft * 1.35 && edge > edgeThrSoft) ||
             dE > dEThrHard ||
             (dE > dEThrSoft * 1.5 && edge > edgeThrHard) ||
+            edge > edgeThrHard * 1.25 ||
             (thresholdScale < 1
               && dE > Math.min(dEThrSoft * 0.72, edgeThrSoft * 0.25)
               && edge > edgeThrSoft)
@@ -1575,12 +1631,30 @@
       guideArea
     );
     if (!component) return null;
+    const componentBoundary = [];
     for (let y = ry0; y < ry1; y++) {
       for (let x = rx0; x < rx1; x++) {
         const i = y * w + x;
-        if (component.labels[i] !== component.label) mask[i] = 0;
+        if (component.labels[i] !== component.label) {
+          mask[i] = 0;
+          continue;
+        }
+        let boundary = false;
+        for (let dy = -1; dy <= 1 && !boundary; dy++) {
+          for (let dx = -1; dx <= 1; dx++) {
+            if (!dx && !dy) continue;
+            const nx = x + dx, ny = y + dy;
+            if (nx < rx0 || nx >= rx1 || ny < ry0 || ny >= ry1
+              || component.labels[ny * w + nx] !== component.label) {
+              boundary = true;
+              break;
+            }
+          }
+        }
+        if (boundary) componentBoundary.push({ x, y });
       }
     }
+    fillConvexHull(mask, w, h, componentBoundary, { x0: rx0, y0: ry0, x1: rx1, y1: ry1 });
 
     // 選択したカード成分だけを使って投影を再集計
     rowScores.fill(0);
@@ -2466,7 +2540,6 @@
     const video = document.getElementById("single-guide-vid");
     const frame = document.getElementById("single-guide-frame");
     const preview = document.getElementById("single-guide-preview");
-    const error = document.getElementById("single-guide-error");
     const liveControls = document.getElementById("single-guide-live-controls");
     const previewActions = document.getElementById("single-guide-preview-actions");
     document.getElementById("single-guide-corner-overlay")?.remove();
@@ -2519,7 +2592,6 @@
     }
     normalizeGuideFrameOverlay();
     if (video) ensureOverlay(video);
-    error?.classList.add("hidden");
     liveControls?.classList.remove("hidden");
     previewActions?.classList.add("hidden");
     setOverlayVisible(false);
@@ -2956,9 +3028,11 @@
       || preview?.getAttribute("src")
       || fallbackDataUrl;
 
+    window.__singleGuideCapturedPreview = true;
     stopLoop();
     setOverlayVisible(false);
     if (!preview || !source) {
+      window.__singleGuideCapturedPreview = false;
       if (typeof window.__pinSingleGuideCameraLayer === "function") {
         window.__pinSingleGuideCameraLayer(true);
       }
@@ -3017,6 +3091,7 @@
       previewActions.style.setProperty("pointer-events", "auto", "important");
       previewActions.querySelectorAll("button").forEach((button) => {
         button.style.setProperty("pointer-events", "auto", "important");
+        button.disabled = false;
       });
     }
     ensureManualAdjustmentControls();
@@ -3077,11 +3152,6 @@
           const playResult = video.play();
           if (playResult && typeof playResult.then === "function") {
             playResult.then(() => startLoop()).catch((error) => {
-              const message = document.getElementById("single-guide-error");
-              if (message) {
-                message.textContent = "カメラ映像を開始できませんでした。カメラの使用を許可してください。";
-                message.classList.remove("hidden");
-              }
               console.warn("ガイド枠カメラ映像を開始できませんでした", error);
             });
           } else {
@@ -3216,54 +3286,6 @@
           return result;
         }
 
-        const vid = document.getElementById("single-guide-vid");
-        const frame = document.getElementById("single-guide-frame");
-        const box = window.__detectedCardNormBox;
-        if (!autoCapture && vid && frame && box) {
-          const vRect = vid.getBoundingClientRect();
-          const coverScale = Math.max(
-            vRect.width / Math.max(1, vid.videoWidth),
-            vRect.height / Math.max(1, vid.videoHeight)
-          );
-          const renderedWidth = vid.videoWidth * coverScale;
-          const renderedHeight = vid.videoHeight * coverScale;
-          const cropX = (vRect.width - renderedWidth) / 2;
-          const cropY = (vRect.height - renderedHeight) / 2;
-          const origGetRect = frame.getBoundingClientRect.bind(frame);
-          frame.getBoundingClientRect = () => {
-            const left = vRect.left + cropX + box.x * renderedWidth;
-            const top = vRect.top + cropY + box.y * renderedHeight;
-            const width = box.w * renderedWidth;
-            const height = box.h * renderedHeight;
-            return {
-              left,
-              top,
-              width,
-              height,
-              right: left + width,
-              bottom: top + height,
-              x: left,
-              y: top
-            };
-          };
-          let result;
-          try {
-            result = origSnap.apply(this, args);
-          } finally {
-            frame.getBoundingClientRect = origGetRect;
-            window.__detectedCardNormBox = null;
-            window.__detectedCardCorners = null;
-            autoCaptured = true;
-          }
-          if (result && typeof result.then === "function") {
-            return result.then((value) => {
-              finishSingleGuideCapture(fallbackDataUrl);
-              return value;
-            });
-          }
-          finishSingleGuideCapture(fallbackDataUrl);
-          return result;
-        }
         const result = origSnap.apply(this, args);
         if (result && typeof result.then === "function") {
           return result.then((value) => {
@@ -3309,11 +3331,6 @@
               window.__pinSingleGuideCameraLayer?.(true);
               startLoop();
             }).catch((error) => {
-              const message = document.getElementById("single-guide-error");
-              if (message) {
-                message.textContent = "カメラ映像を再開できませんでした。もう一度カメラを開いてください。";
-                message.classList.remove("hidden");
-              }
               console.warn("撮り直し時にカメラ映像を再開できませんでした", error);
             });
           } else {
