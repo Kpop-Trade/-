@@ -602,26 +602,25 @@ service cloud.firestore {
           && request.resource.data.xUsername.matches('^[A-Za-z0-9_]{1,15}$')
           && (
             (
-              request.resource.data.xFollowersCount is int
-              && request.resource.data.xFollowersCount >= 200
-              && request.resource.data.xFollowersCount <= 100000000
-              && request.resource.data.xBadgeTier in ['blue', 'silver', 'gold']
+              request.resource.data.xBadgeTier == 'blue'
               && (
-                (request.resource.data.xFollowersCount < 500 && request.resource.data.xBadgeTier == 'blue')
-                || (request.resource.data.xFollowersCount >= 500 && request.resource.data.xFollowersCount < 1000 && request.resource.data.xBadgeTier == 'silver')
-                || (request.resource.data.xFollowersCount >= 1000 && request.resource.data.xBadgeTier == 'gold')
-              )
-            )
-            || (
-              (
                 request.resource.data.xFollowersCount == null
                 || (
                   request.resource.data.xFollowersCount is int
                   && request.resource.data.xFollowersCount >= 0
-                  && request.resource.data.xFollowersCount < 200
+                  && request.resource.data.xFollowersCount <= 100000000
                 )
               )
-              && (request.resource.data.xBadgeTier == 'none' || request.resource.data.xBadgeTier == null)
+            )
+            || (
+              request.resource.data.xFollowersCount is int
+              && request.resource.data.xFollowersCount >= 500
+              && request.resource.data.xFollowersCount <= 100000000
+              && request.resource.data.xBadgeTier in ['silver', 'gold']
+              && (
+                (request.resource.data.xFollowersCount < 1000 && request.resource.data.xBadgeTier == 'silver')
+                || (request.resource.data.xFollowersCount >= 1000 && request.resource.data.xBadgeTier == 'gold')
+              )
             )
           )
           && request.resource.data.xVerifiedPostId is string
@@ -631,11 +630,13 @@ service cloud.firestore {
     }
 
     function xTierMatchesCount() {
-      return request.resource.data.xFollowersCount >= 200
-        && (
-          (request.resource.data.xFollowersCount < 500 && request.resource.data.xBadgeTier == 'blue')
-          || (request.resource.data.xFollowersCount >= 500 && request.resource.data.xFollowersCount < 1000 && request.resource.data.xBadgeTier == 'silver')
-          || (request.resource.data.xFollowersCount >= 1000 && request.resource.data.xBadgeTier == 'gold')
+      return request.resource.data.xBadgeTier == 'blue'
+        || (
+          request.resource.data.xFollowersCount >= 500
+          && (
+            (request.resource.data.xFollowersCount < 1000 && request.resource.data.xBadgeTier == 'silver')
+            || (request.resource.data.xFollowersCount >= 1000 && request.resource.data.xBadgeTier == 'gold')
+          )
         );
     }
 
@@ -673,11 +674,37 @@ service cloud.firestore {
           && request.resource.data.uid == uid
           && request.resource.data.xVerified == true
           && request.resource.data.xUsername.matches('^[A-Za-z0-9_]{1,15}$')
-          && request.resource.data.xFollowersCount is int
+          && (
+            request.resource.data.xFollowersCount == null
+            || (
+              request.resource.data.xFollowersCount is int
+              && request.resource.data.xFollowersCount >= 0
+              && request.resource.data.xFollowersCount <= 100000000
+            )
+          )
           && request.resource.data.xVerifiedPostId.matches('^[0-9]{1,30}$')
-          && request.resource.data.xBadgeTier in ['blue', 'silver', 'gold']
+          && request.resource.data.xBadgeTier == 'blue'
           && xTierMatchesCount()
           && request.resource.data.updatedAt == request.time);
+      allow delete: if isSignedIn() && (request.auth.uid == uid || isAdmin());
+    }
+
+    function lineLinkProven(uid) {
+      return exists(/databases/$(database)/documents/users/$(uid))
+        && get(/databases/$(database)/documents/users/$(uid)).data.lineUserId is string
+        && get(/databases/$(database)/documents/users/$(uid)).data.lineUserId.size() > 0;
+    }
+
+    match /linePublicBadges/{uid} {
+      allow read: if true;
+      allow create, update: if isSignedIn()
+        && isNotSuspended()
+        && request.auth.uid == uid
+        && request.resource.data.keys().hasOnly(['uid', 'lineLinked', 'updatedAt'])
+        && request.resource.data.uid == uid
+        && request.resource.data.lineLinked == true
+        && request.resource.data.updatedAt == request.time
+        && lineLinkProven(uid);
       allow delete: if isSignedIn() && (request.auth.uid == uid || isAdmin());
     }
 

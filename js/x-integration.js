@@ -88,8 +88,16 @@
 
   function verifiedBadgeTier(user) {
     if (!user || user.xVerified !== true) return "";
-    const tier = user.xBadgeTier;
-    return ["blue", "silver", "gold"].includes(tier) ? tier : "";
+    return "blue";
+  }
+
+  function isLineLinked(user) {
+    if (user && (user.lineLinked === true || String(user.lineUserId || "").trim())) return true;
+    const uid = String((user && (user.uid || user.userId)) || "");
+    if (!uid || uid !== currentUid()) return false;
+    const data = window.userData || {};
+    const doc = data.firestoreDocument && typeof data.firestoreDocument === "object" ? data.firestoreDocument : {};
+    return data.lineLinked === true || !!String(data.lineUserId || doc.lineUserId || "").trim();
   }
 
   function linkedXHandle(user) {
@@ -113,13 +121,10 @@
     if (user && (user.isOfficial === true || isOfficialUid(String(user.uid || "")))) return "official";
     if (!user || !user.uid) return "unverified";
     const handle = cleanUsername(user.xUsername) || linkedXHandle(user);
-    if (user.xVerified !== true) {
-      return isXLinked(user) ? "linked|" + (HANDLE_RE.test(handle) ? handle : linkedXId(user) || "x") : "unverified";
-    }
-    const tier = verifiedBadgeTier(user);
-    return tier
-      ? "verified-badge|" + tier + "|" + handle
-      : "verified-label|" + (HANDLE_RE.test(handle) ? handle : "");
+    const line = isLineLinked(user) ? "line" : "";
+    const linked = user.xVerified === true || isXLinked(user);
+    if (!linked && !line) return "unverified";
+    return (linked ? "x-blue|" + (HANDLE_RE.test(handle) ? handle : "") : "x-none") + "|" + line;
   }
 
   function tierLabel(tier) {
@@ -225,24 +230,36 @@
     }
     let source = user;
     if (source.xVerified !== true && uid && badgeCache.has(uid)) source = badgeCache.get(uid) || user;
-    if ((!source || source.xVerified !== true) && uid && !badgeCache.has(uid)) {
-      loadPublicBadge(uid).then(() => paintBadges());
-    }
-    let verifiedBadge = "";
-    if (source && source.xVerified === true) {
-      verifiedBadge = shouldLink ? renderLinkedBadge(source) : renderCheckBadge(source);
-    }
+    if (uid && !badgeCache.has(uid)) loadPublicBadge(uid).then(() => paintBadges());
+    const verifiedBadge = renderTrustMarks(source, { link: shouldLink });
     if (shouldLink && uid) return badgeSlotMarkup(uid, verifiedBadge);
     return verifiedBadge;
   }
 
   function renderCheckBadge(user) {
-    const tier = verifiedBadgeTier(user);
-    if (!tier) return "";
-    const handle = cleanUsername(user.xUsername);
-    const label = (HANDLE_RE.test(handle) ? "@" + handle + " · " : "") + tierLabel(tier);
-    const signature = tier + "|" + handle;
-    return `<span class="x-badge" data-x-badge data-x-signature="${escapeHtml(signature)}" tabindex="0" role="img" aria-label="${escapeHtml(label)}" title="${escapeHtml(label)}">${renderCheckIcon(tier, 18)}<span class="x-badge-tip">${escapeHtml(label)}</span></span>`;
+    return renderTrustMarks(user, { link: false });
+  }
+
+  function lineBadgeMarkup() {
+    const label = "LINE連携済み";
+    return `<span class="x-badge x-badge-line" data-x-badge data-x-signature="line" role="img" aria-label="${escapeHtml(label)}" title="${escapeHtml(label)}">${renderCheckIcon("silver", 18)}<span class="x-badge-tip">${escapeHtml(label)}</span></span>`;
+  }
+
+  function renderTrustMarks(user, options) {
+    const shouldLink = !options || options.link !== false;
+    let html = "";
+    if (user && user.xVerified === true) {
+      const handle = cleanUsername(user.xUsername);
+      const label = (HANDLE_RE.test(handle) ? "@" + handle + " · " : "") + "青認証";
+      const signature = "blue|" + handle;
+      const icon = renderCheckIcon("blue", 18);
+      const href = shouldLink ? profileUrl(handle) : "";
+      html += href
+        ? `<a class="x-badge x-badge-link" href="${escapeHtml(href)}" target="_blank" rel="noopener noreferrer" data-x-badge data-x-signature="${escapeHtml(signature)}" aria-label="${escapeHtml(label)}" title="${escapeHtml(label)}">${icon}<span class="x-badge-tip">${escapeHtml(label)}</span></a>`
+        : `<span class="x-badge" data-x-badge data-x-signature="${escapeHtml(signature)}" tabindex="0" role="img" aria-label="${escapeHtml(label)}" title="${escapeHtml(label)}">${icon}<span class="x-badge-tip">${escapeHtml(label)}</span></span>`;
+    }
+    if (isLineLinked(user)) html += lineBadgeMarkup();
+    return html;
   }
 
   function renderProfileXLink(user) {
@@ -254,17 +271,7 @@
   }
 
   function renderLinkedBadge(user) {
-    const href = profileUrl(user && user.xUsername);
-    const tier = verifiedBadgeTier(user);
-    if (tier) {
-      const handle = cleanUsername(user.xUsername);
-      const label = (handle ? "@" + handle + " · " : "") + tierLabel(tier);
-      const signature = tier + "|" + handle;
-      return href
-        ? `<a class="x-badge x-badge-link" href="${escapeHtml(href)}" target="_blank" rel="noopener noreferrer" data-x-badge data-x-signature="${escapeHtml(signature)}" aria-label="${escapeHtml(label)}" title="${escapeHtml(label)}">${renderCheckIcon(tier, 18)}<span class="x-badge-tip">${escapeHtml(label)}</span></a>`
-        : renderCheckBadge(user);
-    }
-    return renderProfileXLink(user);
+    return renderTrustMarks(user, { link: true });
   }
 
   function renderMyPageControl(user) {
@@ -272,38 +279,33 @@
     if (!activeUser || !user || !user.uid || String(user.uid) !== String(activeUser.uid)) return "";
     user = Object.assign({}, activeUser, user, { uid: String(activeUser.uid) });
     const uid = String(activeUser.uid);
-    if (user.xVerified !== true && badgeCache.has(uid) && badgeCache.get(uid)) {
+    if (badgeCache.has(uid) && badgeCache.get(uid)) {
       user = Object.assign({}, user, badgeCache.get(uid));
     }
     const isOfficial = user.isOfficial === true || isOfficialUid(uid);
     if (isOfficial) {
-      return `<button type="button" class="x-mypage-verify-trigger is-verified is-official" data-badge-rendered="1" data-badge-signature="official" aria-label="MyBias運営公式。タップしてX認証を確認" aria-controls="x-verify-page" aria-expanded="false">${officialBadgeMarkup()}</button>${renderProfileXLink(user)}`;
+      return `<button type="button" class="x-mypage-verify-trigger is-verified is-official" data-badge-rendered="1" data-badge-signature="official" aria-label="MyBias運営公式。タップしてX認証を確認" aria-controls="x-verify-page" aria-expanded="false">${officialBadgeMarkup()}</button>`;
     }
     let source = user;
-    if (source.xVerified !== true && badgeCache.has(uid)) source = badgeCache.get(uid) || user;
-    if ((!source || source.xVerified !== true) && !badgeCache.has(uid)) {
+    if (badgeCache.has(uid) && badgeCache.get(uid)) source = Object.assign({}, source, badgeCache.get(uid));
+    if (!badgeCache.has(uid)) {
       loadPublicBadge(uid).then((verifiedUser) => {
         if (verifiedUser) refreshMyPageControl(verifiedUser);
       });
     }
-    const isVerified = source && source.xVerified === true;
-    const linked = isXLinked(source);
-    const tier = isVerified ? verifiedBadgeTier(source) : "";
-    const handle = (isVerified || linked) ? (cleanUsername(source.xUsername) || linkedXHandle(source)) : "";
-    const hasBadge = !!tier;
-    const badgeLabel = (HANDLE_RE.test(handle) ? "@" + handle + " · " : "") + tierLabel(tier);
-    const label = hasBadge
-      ? badgeLabel + "。タップして連携情報を確認"
-      : isVerified || linked
-        ? (HANDLE_RE.test(handle) ? "@" + handle + " と連携済み。タップして連携情報を確認" : "X連携済み。タップして連携情報を確認")
-        : "認証を受ける";
-    const content = hasBadge
-      ? renderBadge(source, { link: false })
-      : isVerified || linked
-        ? `<span class="x-verified-label">${HANDLE_RE.test(handle) ? "@" + escapeHtml(handle) : "X連携済み"}</span>`
-        : `${renderCheckIcon("blue", 18)}<span>認証を受ける</span>`;
+    const showX = source.xVerified === true || isXLinked(source);
+    const showLine = isLineLinked(source);
+    const marks = [];
+    if (showX) marks.push(renderCheckIcon("blue", 18));
+    if (showLine) marks.push(renderCheckIcon("silver", 18));
+    const label = marks.length
+      ? [showX ? "X認証済み" : "", showLine ? "LINE連携済み" : ""].filter(Boolean).join("・") + "。タップして連携情報を確認"
+      : "認証を受ける";
+    const content = marks.length
+      ? `<span class="x-badge" role="img" aria-label="${escapeHtml(label)}">${marks.join("")}</span>`
+      : `${renderCheckIcon("blue", 18)}<span>認証を受ける</span>`;
     const signature = myPageControlSignature(user);
-    return `<button type="button" class="x-mypage-verify-trigger${isVerified ? " is-verified" : ""}" data-badge-rendered="1" data-badge-signature="${escapeHtml(signature)}" aria-label="${escapeHtml(label)}" aria-controls="x-verify-page" aria-expanded="false">${content}</button>${renderProfileXLink(source)}`;
+    return `<button type="button" class="x-mypage-verify-trigger${marks.length ? " is-verified" : ""}" data-badge-rendered="1" data-badge-signature="${escapeHtml(signature)}" aria-label="${escapeHtml(label)}" aria-controls="x-verify-page" aria-expanded="false">${content}</button>`;
   }
 
   function refreshMyPageControl(user) {
@@ -327,15 +329,12 @@
     const renderKey = [
       activeUser.uid,
       signature,
-      user.xVerified === true ? "verified" : "unverified",
-      verifiedBadgeTier(user),
+      user.xVerified === true || isXLinked(user) ? "x" : "nox",
+      isLineLinked(user) ? "line" : "noline",
       !!authenticatedUser()
     ].join("|");
     const current = name.querySelector(".x-mypage-verify-trigger");
-    const currentLink = name.querySelector(".x-profile-x-link");
-    const expectedUrl = user.xVerified === true ? profileUrl(user.xUsername) : "";
-    if (current?.getAttribute("data-rendered-key") === renderKey
-      && (expectedUrl ? currentLink?.href === expectedUrl : !currentLink)) return;
+    if (current?.getAttribute("data-rendered-key") === renderKey && !name.querySelector(".x-profile-x-link")) return;
     const html = renderMyPageControl(user);
     withBadgeObserverPaused(() => {
       name.querySelectorAll(".x-mypage-verify-trigger, .x-profile-x-link, .x-official-badge").forEach((el) => el.remove());
@@ -820,11 +819,8 @@
       } catch (error) {
         console.warn("X follower count unavailable; completing identity verification without a follower badge:", error);
       }
+      const tier = "blue";
       const storedFollowers = followers;
-      const tier = followers === null ? "none" : (tierForCount(followers) || "none");
-      if (tier === "none" && typeof bag.deleteDoc !== "function") {
-        throw new Error("Firestore保存エラー: xPublicBadgesの削除機能が利用できません");
-      }
       const handleId = handle.toLowerCase();
       const handleRef = bag.doc(bag.db, "xHandles", handleId);
       const postRef = bag.doc(bag.db, "xStatusPosts", parsed.postId);
@@ -856,21 +852,17 @@
         console.error("X verification user profile save failed:", error);
         throw new Error("Firestore保存エラー（users）: " + (error && error.code ? error.code : "保存に失敗しました"));
       }
-      stage = tier === "none" ? "公開バッジの削除" : "公開バッジの保存";
+      stage = "公開バッジの保存";
       try {
-        if (tier === "none") {
-          await bag.deleteDoc(bag.doc(bag.db, "xPublicBadges", uid));
-        } else {
-          await bag.setDoc(bag.doc(bag.db, "xPublicBadges", uid), {
-            uid: uid,
-            xVerified: true,
-            xUsername: handle,
-            xFollowersCount: storedFollowers,
-            xBadgeTier: tier,
-            xVerifiedPostId: parsed.postId,
-            updatedAt: bag.serverTimestamp()
-          });
-        }
+        await bag.setDoc(bag.doc(bag.db, "xPublicBadges", uid), {
+          uid: uid,
+          xVerified: true,
+          xUsername: handle,
+          xFollowersCount: storedFollowers == null ? null : storedFollowers,
+          xBadgeTier: "blue",
+          xVerifiedPostId: parsed.postId,
+          updatedAt: bag.serverTimestamp()
+        });
       } catch (error) {
         console.error("X verification public badge update failed:", error);
         throw new Error("Firestore保存エラー（xPublicBadges）: " + (error && error.code ? error.code : "保存に失敗しました"));
@@ -885,11 +877,7 @@
       };
       badgeCache.set(uid, publicUser);
       if (result) {
-        result.textContent = followers === null
-          ? "Xアカウントの本人連携が完了しました（※現在フォロワー数を自動取得できなかったため、フォロワー数バッジは未付与です。時間をおいて再確認できます）"
-          : followers < 200
-            ? "Xアカウントの本人連携が完了しました（※フォロワー数が200人未満のため、青・銀・金バッジは200人到達後の再認証で付与されます）"
-            : "@" + handle + " を" + tierLabel(tier) + "として認証しました（フォロワー " + followers + "人）";
+        result.textContent = "@" + handle + " を認証し、青のチェックマークを付与しました";
       }
       refreshMyPageControl(publicUser);
       paintBadges();
@@ -912,29 +900,60 @@
     if (!uid) return;
     badgeLoadGeneration.set(uid, (badgeLoadGeneration.get(uid) || 0) + 1);
     pendingLoads.delete(uid);
+    const lineLinked = user.lineLinked === true || !!String(user.lineUserId || "").trim();
     if (user.isOfficial === true || isOfficialUid(uid)) {
-      const official = { uid: uid, isOfficial: true };
+      const official = { uid: uid, isOfficial: true, lineLinked: lineLinked };
       if (user.xVerified === true) {
         Object.assign(official, {
           xVerified: true,
           xUsername: user.xUsername || "",
           xFollowersCount: user.xFollowersCount == null ? null : user.xFollowersCount,
-          xBadgeTier: user.xBadgeTier || "none"
+          xBadgeTier: "blue"
         });
       }
       badgeCache.set(uid, official);
+      if (uid === currentUid()) publishOwnTrustBadges(official);
       return;
     }
-    if (user.xVerified === true) {
+    if (user.xVerified === true || lineLinked) {
       badgeCache.set(uid, {
         uid: uid,
-        xVerified: true,
+        xVerified: user.xVerified === true,
         xUsername: user.xUsername || "",
         xFollowersCount: user.xFollowersCount == null ? null : user.xFollowersCount,
-        xBadgeTier: user.xBadgeTier || "none"
+        xBadgeTier: user.xVerified === true ? "blue" : "none",
+        xVerifiedPostId: user.xVerifiedPostId || "",
+        lineLinked: lineLinked,
+        lineUserId: user.lineUserId || ""
       });
+      if (uid === currentUid()) publishOwnTrustBadges(badgeCache.get(uid));
     } else if (authoritative) {
       badgeCache.set(uid, null);
+    }
+    if (uid === currentUid()) refreshMyPageControl(user);
+  }
+
+  function publishOwnTrustBadges(user) {
+    const bag = refs();
+    const uid = currentUid();
+    if (!bag || !uid || !user || typeof bag.setDoc !== "function") return;
+    if (user.xVerified === true && HANDLE_RE.test(cleanUsername(user.xUsername)) && /^[0-9]{1,30}$/.test(String(user.xVerifiedPostId || ""))) {
+      bag.setDoc(bag.doc(bag.db, "xPublicBadges", uid), {
+        uid: uid,
+        xVerified: true,
+        xUsername: cleanUsername(user.xUsername),
+        xFollowersCount: user.xFollowersCount == null ? null : user.xFollowersCount,
+        xBadgeTier: "blue",
+        xVerifiedPostId: String(user.xVerifiedPostId),
+        updatedAt: bag.serverTimestamp()
+      }).catch((error) => console.warn("blue badge publish skipped:", error && error.code ? error.code : error));
+    }
+    if (user.lineLinked === true || String(user.lineUserId || "").trim()) {
+      bag.setDoc(bag.doc(bag.db, "linePublicBadges", uid), {
+        uid: uid,
+        lineLinked: true,
+        updatedAt: bag.serverTimestamp()
+      }).catch((error) => console.warn("line badge publish skipped:", error && error.code ? error.code : error));
     }
   }
 
@@ -948,21 +967,32 @@
     const collection = isOwnProfile ? "users" : "xPublicBadges";
     const generation = badgeLoadGeneration.get(uid) || 0;
     let task;
-    task = bag.getDoc(bag.doc(bag.db, collection, uid)).then((snap) => {
+    task = Promise.all([
+      bag.getDoc(bag.doc(bag.db, collection, uid)),
+      isOwnProfile ? Promise.resolve(null) : bag.getDoc(bag.doc(bag.db, "linePublicBadges", uid)).catch(() => null)
+    ]).then((snaps) => {
+      const snap = snaps[0];
+      const lineSnap = snaps[1];
       if (generation !== (badgeLoadGeneration.get(uid) || 0)) {
         if (pendingLoads.get(uid) === task) pendingLoads.delete(uid);
         return badgeCache.get(uid) || null;
       }
-      const data = snap.exists() ? snap.data() : null;
-      const hasVerifiedIdentity = data && data.xVerified === true;
+      const data = snap && snap.exists && snap.exists() ? snap.data() : null;
+      const lineLinked = isOwnProfile
+        ? !!(data && (data.lineLinked === true || String(data.lineUserId || "").trim()))
+        : !!(lineSnap && lineSnap.exists && lineSnap.exists() && lineSnap.data() && lineSnap.data().lineLinked === true);
+      const xVerified = !!(data && data.xVerified === true);
       const cleanHandle = cleanUsername(data && data.xUsername);
-      const user = hasVerifiedIdentity && (isOwnProfile || verifiedBadgeTier(data) || HANDLE_RE.test(cleanHandle))
+      const user = (xVerified || lineLinked)
         ? {
           uid: uid,
-          xVerified: true,
+          xVerified: xVerified,
           xUsername: cleanHandle,
-          xFollowersCount: data.xFollowersCount == null ? null : data.xFollowersCount,
-          xBadgeTier: data.xBadgeTier || "none"
+          xFollowersCount: data && data.xFollowersCount == null ? null : (data ? data.xFollowersCount : null),
+          xBadgeTier: xVerified ? "blue" : "none",
+          xVerifiedPostId: data && data.xVerifiedPostId ? String(data.xVerifiedPostId) : "",
+          lineLinked: lineLinked,
+          lineUserId: data && data.lineUserId ? String(data.lineUserId) : ""
         }
         : null;
       badgeCache.set(uid, user);
@@ -995,23 +1025,23 @@
     }
     const tier = verifiedBadgeTier(user);
     const handle = cleanUsername(user && user.xUsername);
+    const line = isLineLinked(user) ? "line" : "";
     const signature = isOfficial
-      ? "official|"
-      : tier
-        ? tier + "|" + handle
-        : user?.xVerified === true && HANDLE_RE.test(handle) ? "verified-link|" + handle : "";
+      ? "official|" + line
+      : [tier ? tier + "|" + handle : "", line].filter(Boolean).join("|");
     const renderKey = [
       uid,
       isOfficial ? "official" : "regular",
       user?.xVerified === true ? "verified" : "unverified",
       tier,
+      line,
       handle,
       !!authenticatedUser()
     ].join("|");
     const anchors = Array.from(el.querySelectorAll(":scope > .x-badge-anchor, :scope > .x-badge"));
     const existingOfficial = el.querySelector(".official-badge:not(.x-official-badge)");
     const hasBadge = anchors.length > 0 || !!el.querySelector(":scope > .x-official-badge, :scope > .official-badge");
-    const expectsBadge = isOfficial || !!tier || (user?.xVerified === true && HANDLE_RE.test(handle));
+    const expectsBadge = isOfficial || !!tier || !!line || (user?.xVerified === true && HANDLE_RE.test(handle));
     if (el.dataset.xBadgeRenderedKey === renderKey && (expectsBadge ? hasBadge : !hasBadge)) return;
     const html = isOfficial
       ? officialBadgeMarkup() + renderProfileXLink(user)
@@ -1111,7 +1141,7 @@
       const renderKey = [
         uid,
         user?.xVerified === true ? "verified" : "unverified",
-        verifiedBadgeTier(user),
+        isLineLinked(user) ? "line" : "noline",
         cleanUsername(user?.xUsername),
         user?.isOfficial === true || isOfficialUid(uid) ? "official" : "regular"
       ].join("|");
