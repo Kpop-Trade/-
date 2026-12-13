@@ -1,4 +1,10 @@
 (function (root) {
+  const cameraConfig = root.GUIDE_CAMERA_CONFIG && typeof root.GUIDE_CAMERA_CONFIG === "object"
+    ? root.GUIDE_CAMERA_CONFIG
+    : {};
+  cameraConfig.useSmartCardScanner = cameraConfig.useSmartCardScanner === true;
+  root.GUIDE_CAMERA_CONFIG = cameraConfig;
+
   const OUT_W = 550;
   const OUT_H = 850;
   const TARGET_ASPECT = 85 / 55;
@@ -1439,8 +1445,10 @@
   api.open = open;
   api.close = close;
   const previousOpen = root.openSingleGuideCam;
-  root.openSingleGuideCam = function (nextMode, nextOptions) {
-    return open(nextMode, nextOptions);
-  };
   root.__previousOpenSingleGuideCam = previousOpen;
+  if (cameraConfig.useSmartCardScanner) {
+    root.openSingleGuideCam = function (nextMode, nextOptions) {
+      return open(nextMode, nextOptions);
+    };
+  }
 })(typeof window !== "undefined" ? window : globalThis);
