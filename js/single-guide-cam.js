@@ -5,8 +5,9 @@ function forceShowSingleGuideModal() {
     document.body.appendChild(modal);
   }
   modal.classList.remove("hidden");
-  modal.style.setProperty("display", "flex", "important");
-  modal.style.setProperty("z-index", "2147483647", "important");
+  modal.style.setProperty("display", "block", "important");
+  modal.style.setProperty("z-index", "9999", "important");
+  modal.style.setProperty("background", "#000", "important");
   modal.style.setProperty("visibility", "visible", "important");
   modal.style.setProperty("opacity", "1", "important");
   return modal;
@@ -16,6 +17,7 @@ function forceShowSingleGuideModal() {
   const MAX_CAPTURE_EDGE = 1920;
   let singleStream = null;
   let singleMode = "post";
+  let singleModeOptions = {};
   let streamRequestId = 0;
   let captureRequestId = 0;
   let captureInProgress = false;
@@ -28,6 +30,173 @@ function forceShowSingleGuideModal() {
     if (!element) return;
     element.classList.toggle("hidden", !visible);
     element.style.setProperty("display", visible ? display : "none", "important");
+    if (visible) {
+      element.style.removeProperty("visibility");
+      element.style.removeProperty("opacity");
+    }
+  }
+
+  function resetFullSizeCameraLayout(element, zIndex = 1) {
+    if (!element) return;
+    if (element.id === "single-guide-vid") {
+      pinFullscreenCameraLayer(true);
+      return;
+    }
+    element.style.setProperty("position", "absolute", "important");
+    element.style.setProperty("z-index", String(zIndex), "important");
+    element.style.setProperty("inset", "0", "important");
+    element.style.setProperty("width", "100%", "important");
+    element.style.setProperty("height", "100%", "important");
+    element.style.setProperty("min-width", "100%", "important");
+    element.style.setProperty("min-height", "100%", "important");
+    element.style.setProperty("max-width", "none", "important");
+    element.style.setProperty("max-height", "none", "important");
+    element.style.setProperty("aspect-ratio", "auto", "important");
+    element.style.setProperty("object-fit", "cover", "important");
+    element.style.setProperty("object-position", "50% 50%", "important");
+    element.style.setProperty("transform", "none", "important");
+    element.style.setProperty("clip-path", "none", "important");
+    element.style.setProperty("margin", "0", "important");
+  }
+
+  function pinFullscreenCameraLayer(visible = true) {
+    const modal = document.getElementById("single-guide-modal");
+    const video = document.getElementById("single-guide-vid");
+    const stage = document.getElementById("single-guide-stage");
+    if (!video) return;
+    if (modal) {
+      if (video.parentElement !== modal) modal.insertBefore(video, modal.firstChild);
+      modal.style.setProperty("position", "fixed", "important");
+      modal.style.setProperty("inset", "0", "important");
+      modal.style.setProperty("width", "100vw", "important");
+      modal.style.setProperty("height", "100dvh", "important");
+      modal.style.setProperty("overflow", "visible", "important");
+      modal.style.setProperty("transform", "none", "important");
+      modal.style.setProperty("filter", "none", "important");
+      modal.style.setProperty("clip-path", "none", "important");
+      modal.style.setProperty("contain", "none", "important");
+    }
+    if (stage && stage.contains(video)) modal?.insertBefore(video, modal.firstChild);
+    video.style.setProperty("position", "fixed", "important");
+    video.style.setProperty("inset", "0", "important");
+    video.style.setProperty("top", "0", "important");
+    video.style.setProperty("right", "0", "important");
+    video.style.setProperty("bottom", "0", "important");
+    video.style.setProperty("left", "0", "important");
+    video.style.setProperty("width", "100vw", "important");
+    video.style.setProperty("height", "100dvh", "important");
+    video.style.setProperty("min-width", "100vw", "important");
+    video.style.setProperty("min-height", "100dvh", "important");
+    video.style.setProperty("max-width", "none", "important");
+    video.style.setProperty("max-height", "none", "important");
+    video.style.setProperty("margin", "0", "important");
+    video.style.setProperty("transform", "none", "important");
+    video.style.setProperty("object-fit", "cover", "important");
+    video.style.setProperty("object-position", "center center", "important");
+    video.style.setProperty("aspect-ratio", "auto", "important");
+    video.style.setProperty("clip-path", "none", "important");
+    video.style.setProperty("filter", "none", "important");
+    video.style.setProperty("z-index", "1", "important");
+    video.style.setProperty("display", visible ? "block" : "none", "important");
+    video.style.setProperty("visibility", visible ? "visible" : "hidden", "important");
+    video.removeAttribute("width");
+    video.removeAttribute("height");
+    video.classList.remove("hidden");
+  }
+
+  function scheduleFullscreenCameraLayerSync() {
+    const apply = () => {
+      const modal = document.getElementById("single-guide-modal");
+      if (!modal || modal.classList.contains("hidden")) return;
+      pinFullscreenCameraLayer(true);
+      resetLiveVideoLayout(true);
+    };
+    apply();
+    window.requestAnimationFrame(() => {
+      apply();
+      window.requestAnimationFrame(apply);
+    });
+    window.setTimeout(apply, 80);
+    window.setTimeout(apply, 240);
+  }
+
+  function resetLiveVideoLayout(visible = true) {
+    const video = document.getElementById("single-guide-vid");
+    const stage = document.getElementById("single-guide-stage");
+    if (!video) return;
+    pinFullscreenCameraLayer(visible);
+    if (stage) {
+      stage.classList.remove("hidden");
+      ["position", "inset", "top", "right", "bottom", "left", "width", "height", "min-width", "min-height", "max-width", "max-height", "transform", "clip-path", "overflow"].forEach((property) => {
+        stage.style.removeProperty(property);
+      });
+      stage.style.setProperty("display", "block", "important");
+      stage.style.setProperty("visibility", "visible", "important");
+      stage.style.setProperty("background", "transparent", "important");
+    }
+    pinFullscreenCameraLayer(visible);
+  }
+
+  function resetGuideCameraLayers() {
+    if (captureInProgress) return;
+    clearPreview();
+    window.__detectedCardNormBox = null;
+    window.__detectedCardCorners = null;
+    window.__autoCaptureFrame = null;
+    const frame = document.getElementById("single-guide-frame");
+    if (frame) {
+      frame.style.border = "2px solid rgba(255,255,255,0.92)";
+      frame.style.borderRadius = "16px";
+      frame.style.background = "transparent";
+      frame.style.setProperty("box-shadow", "none", "important");
+      frame.style.opacity = "1";
+      frame.style.visibility = "visible";
+      const label = frame.querySelector("span");
+      if (label) {
+        label.textContent = "カードの四隅を枠に合わせる";
+        label.style.setProperty("display", "none", "important");
+        label.setAttribute("aria-hidden", "true");
+      }
+      const gauge = frame.querySelector("[data-card-lock-gauge]");
+      if (gauge) {
+        gauge.style.opacity = "0";
+        gauge.style.background = "conic-gradient(#fb7185 0%,rgba(255,255,255,.24) 0)";
+      }
+    }
+    const previewActions = document.getElementById("single-guide-preview-actions");
+    if (previewActions) {
+      previewActions.classList.add("hidden");
+      previewActions.style.setProperty("display", "none", "important");
+    }
+    const stage = document.getElementById("single-guide-stage");
+    if (stage) {
+      const rect = stage.getBoundingClientRect();
+      const dpr = window.devicePixelRatio || 1;
+      const width = rect.width * dpr;
+      const height = rect.height * dpr;
+      stage.querySelectorAll("canvas").forEach((canvas) => {
+        resetFullSizeCameraLayout(canvas);
+        canvas.width = Math.max(1, Math.round(width > 0 ? width : window.innerWidth));
+        canvas.height = Math.max(1, Math.round(height > 0 ? height : window.innerHeight));
+        const context = canvas.getContext("2d");
+        if (context) {
+          context.setTransform(1, 0, 0, 1, 0, 0);
+          context.clearRect(0, 0, canvas.width, canvas.height);
+          context.setTransform(dpr, 0, 0, dpr, 0, 0);
+        }
+      });
+    }
+    window.__cardFrameDetector?.resetOverlay?.();
+  }
+
+  function scheduleBackSideLayoutSync() {
+    if (window.__singleGuideSide !== "back") return;
+    window.requestAnimationFrame(() => {
+      const modal = document.getElementById("single-guide-modal");
+      if (!modal || modal.classList.contains("hidden")) return;
+      resetLiveVideoLayout(true);
+      resetGuideCameraLayers();
+    });
   }
 
   function stopSingleStream() {
@@ -41,8 +210,37 @@ function forceShowSingleGuideModal() {
       if (video.srcObject !== stream) {
         video.srcObject.getTracks().forEach((track) => track.stop());
       }
+      video.pause();
       video.srcObject = null;
+      try { video.load(); } catch (error) {}
     }
+  }
+
+  function waitForVideoMetadata(video, stream, timeoutMs = 3000) {
+    const hasMetadata = () => video.srcObject === stream
+      && video.readyState >= HTMLMediaElement.HAVE_METADATA
+      && video.videoWidth > 0
+      && video.videoHeight > 0;
+    return new Promise((resolve) => {
+      let timeoutId = null;
+      const finish = (ready) => {
+        video.removeEventListener("loadedmetadata", onMetadata);
+        video.removeEventListener("error", onError);
+        if (timeoutId !== null) clearTimeout(timeoutId);
+        resolve(ready);
+      };
+      const onMetadata = () => {
+        if (hasMetadata()) finish(true);
+      };
+      const onError = () => {
+        if (video.srcObject === stream) finish(false);
+      };
+      video.addEventListener("loadedmetadata", onMetadata);
+      video.addEventListener("error", onError);
+      timeoutId = setTimeout(() => {
+        finish(hasMetadata());
+      }, timeoutMs);
+    });
   }
 
   function clearPreview() {
@@ -53,21 +251,21 @@ function forceShowSingleGuideModal() {
     pendingPhoto = null;
     const preview = document.getElementById("single-guide-preview");
     if (preview) {
-      preview.removeAttribute("src");
+      preview.src = "";
       setVisible(preview, false);
+      ["width", "height", "top", "left", "right", "bottom", "transform", "clip-path"]
+        .forEach((property) => preview.style.removeProperty(property));
     }
   }
 
-  function binderModes() {
-    return singleMode === "binder" || singleMode === "binder-card";
+  function supportsImageFallback() {
+    return true;
   }
 
   function syncFallbackLabel() {
     const fallback = document.getElementById("single-guide-fallback");
     if (!fallback) return;
-    if (binderModes()) fallback.textContent = "画像を選択";
-    else if (singleMode === "mycards") fallback.textContent = "画像を選択して検索";
-    else fallback.textContent = "画像を選択してAI検索";
+    fallback.setAttribute("aria-label", "アルバムから選ぶ");
   }
 
   function showError(message) {
@@ -77,7 +275,7 @@ function forceShowSingleGuideModal() {
       setVisible(error, true);
     }
     const fallback = document.getElementById("single-guide-fallback");
-    if (fallback) setVisible(fallback, singleMode === "post" || binderModes(), "inline-flex");
+    if (fallback) setVisible(fallback, singleMode === "post" || supportsImageFallback(), "inline-flex");
   }
 
   function hideError() {
@@ -87,20 +285,27 @@ function forceShowSingleGuideModal() {
       setVisible(error, false);
     }
     const fallback = document.getElementById("single-guide-fallback");
-    if (fallback) setVisible(fallback, false);
+    if (fallback) setVisible(fallback, true, "inline-flex");
   }
 
   function setLiveView(visible) {
-    const video = document.getElementById("single-guide-vid");
+    resetLiveVideoLayout(visible);
+    if (visible) resetGuideCameraLayers();
+    else {
+      window.__cardFrameDetector?.stopLoop?.();
+      window.__cardFrameDetector?.setOverlayVisible?.(false);
+      window.__detectedCardNormBox = null;
+      window.__detectedCardCorners = null;
+    }
     const frame = document.getElementById("single-guide-frame");
-    const warning = document.getElementById("single-guide-warning");
     const liveControls = document.getElementById("single-guide-live-controls");
     const previewActions = document.getElementById("single-guide-preview-actions");
-    setVisible(video, visible);
     setVisible(frame, visible);
-    setVisible(warning, visible);
+    if (frame) frame.style.setProperty("visibility", visible ? "visible" : "hidden", "important");
     setVisible(liveControls, visible);
-    setVisible(previewActions, !visible, "block");
+    setVisible(previewActions, !visible, "grid");
+    const modal = document.getElementById("single-guide-modal");
+    if (modal) modal.style.setProperty("background", visible ? "transparent" : "#000", "important");
   }
 
   async function startSingleStream() {
@@ -110,24 +315,73 @@ function forceShowSingleGuideModal() {
     if (capturePromise) await capturePromise.catch(() => {});
     if (requestId !== streamRequestId) return;
     stopSingleStream();
+    resetLiveVideoLayout(true);
     hideError();
 
     try {
       if (!navigator.mediaDevices || typeof navigator.mediaDevices.getUserMedia !== "function") {
         throw new Error("この環境ではカメラを利用できません。画像を選択してください。");
       }
-      const stream = await navigator.mediaDevices.getUserMedia({
-        video: { facingMode: "environment" },
-        audio: false
-      });
+      let stream;
+      try {
+        stream = await navigator.mediaDevices.getUserMedia({
+          video: {
+            facingMode: { ideal: "environment" },
+            width: { ideal: 1920 },
+            height: { ideal: 1080 },
+            frameRate: { ideal: 30, max: 30 },
+            advanced: [{ focusMode: "continuous" }, { exposureMode: "continuous" }]
+          },
+          audio: false
+        });
+      } catch (error) {
+        if (error?.name !== "OverconstrainedError" && error?.name !== "TypeError") throw error;
+        stream = await navigator.mediaDevices.getUserMedia({
+          video: {
+            facingMode: { ideal: "environment" },
+            width: { ideal: 1280 },
+            height: { ideal: 720 },
+            frameRate: { ideal: 30, max: 30 }
+          },
+          audio: false
+        });
+      }
+      const videoTrack = stream.getVideoTracks()[0];
+      const capabilities = videoTrack?.getCapabilities?.();
+      const continuousFocus = capabilities?.focusMode?.includes("continuous");
+      const continuousExposure = capabilities?.exposureMode?.includes("continuous");
+      const cameraAdvanced = [
+        ...(continuousFocus ? [{ focusMode: "continuous" }] : []),
+        ...(continuousExposure ? [{ exposureMode: "continuous" }] : [])
+      ];
+      if (cameraAdvanced.length && videoTrack?.applyConstraints) {
+        try {
+          await videoTrack.applyConstraints({ advanced: cameraAdvanced });
+        } catch (error) {
+          console.info("Continuous camera focus/exposure is unavailable:", error?.name || error);
+        }
+      }
       const modal = document.getElementById("single-guide-modal");
       if (requestId !== streamRequestId || !modal || modal.classList.contains("hidden")) {
         stream.getTracks().forEach((track) => track.stop());
         return;
       }
       singleStream = stream;
+      const metadataReady = waitForVideoMetadata(video, stream);
       video.srcObject = stream;
+      resetLiveVideoLayout(true);
       await video.play();
+      if (!await metadataReady) {
+        throw new Error("カメラ映像のサイズを取得できませんでした。");
+      }
+      if (requestId !== streamRequestId || modal.classList.contains("hidden")) return;
+      resetLiveVideoLayout(true);
+      video.getBoundingClientRect();
+      await new Promise((resolve) => window.requestAnimationFrame(resolve));
+      if (requestId === streamRequestId && !modal.classList.contains("hidden")) {
+        resetLiveVideoLayout(true);
+        resetGuideCameraLayers();
+      }
     } catch (error) {
       if (requestId === streamRequestId) {
         stopSingleStream();
@@ -151,9 +405,17 @@ function forceShowSingleGuideModal() {
     }
   }
 
-  window.openSingleGuideCam = async function (mode) {
+  window.openSingleGuideCam = async function (mode, options = {}) {
+    captureRequestId += 1;
+    captureInProgress = false;
+    closeAfterCapture = false;
     singleMode = mode || "post";
+    singleModeOptions = options && typeof options === "object" ? options : {};
     window.__singleGuideMode = singleMode;
+    window.__singleGuideSide = singleModeOptions.side === "back"
+      || /(?:^|[-_])back(?:$|[-_])/i.test(String(singleMode))
+      ? "back"
+      : "front";
     window.__presetGuideBoxes = null;
     const bulkOv = document.getElementById("guide-cam-ov");
     if (bulkOv) bulkOv.innerHTML = "";
@@ -161,26 +423,35 @@ function forceShowSingleGuideModal() {
     if (inlineCam && window.exchangeStyle === "single") inlineCam.style.display = "none";
     const singleFrame = document.getElementById("single-guide-frame");
     if (singleFrame) {
+      singleFrame.style.aspectRatio = "55 / 85";
       singleFrame.querySelectorAll("[data-bulk-guide],[data-g]").forEach((el) => el.remove());
       if (!singleFrame.querySelector("span")) {
-        singleFrame.innerHTML = '<span style="position:absolute;top:6px;left:8px;background:rgba(0,0,0,0.75);color:#22d3ee;font-size:11px;font-weight:bold;padding:2px 6px;border-radius:6px;">枠内に合わせると自動撮影</span>';
+        singleFrame.innerHTML = '<span aria-hidden="true" style="display:none!important;">枠内に合わせると自動撮影</span>';
       }
     }
 
     const modal = forceShowSingleGuideModal();
     if (!modal) return;
-    clearPreview();
+    resetGuideCameraLayers();
     hideError();
+    resetLiveVideoLayout(true);
+    const snapButton = document.getElementById("single-guide-snap");
+    if (snapButton) snapButton.disabled = false;
     syncFallbackLabel();
     const fallback = document.getElementById("single-guide-fallback");
-    if (fallback) setVisible(fallback, binderModes(), "inline-flex");
+    if (fallback) setVisible(fallback, supportsImageFallback(), "inline-flex");
+    window.__syncGuideCamShell?.();
     setLiveView(true);
+    /* scheduleBackSideLayoutSync disabled */
     await startSingleStream();
+    window.__cardFrameDetector?.startLoop?.();
   };
 
   window.closeSingleGuideCam = forceCloseModal;
 
   function guideShotInputForMode(mode) {
+    if (singleModeOptions.inputElement instanceof HTMLInputElement) return singleModeOptions.inputElement;
+    if (singleModeOptions.inputId) return document.getElementById(singleModeOptions.inputId);
     if (mode === "mycards") return document.querySelector("input[onchange*='runMyCardsImageSearch']");
     if (mode === "binder") return document.getElementById("digital-binder-files");
     if (mode === "binder-card") return document.getElementById("digital-binder-card-file");
@@ -189,26 +460,78 @@ function forceShowSingleGuideModal() {
 
   window.chooseSingleGuideFallback = function () {
     const mode = window.__singleGuideMode || singleMode || "post";
+    const options = singleModeOptions;
+    const onComplete = options.onComplete;
+    if (typeof onComplete === "function") {
+      const side = window.__singleGuideSide || "front";
+      const input = document.createElement("input");
+      input.type = "file";
+      input.accept = "image/*";
+      input.hidden = true;
+      input.addEventListener("change", async () => {
+        const file = input.files && input.files[0];
+        input.remove();
+        if (!file) return;
+        try {
+          await onComplete(file, { mode, side });
+        } catch (error) {
+          console.error("ガイド枠カメラのアルバム画像を処理できませんでした:", error);
+          window.showToast?.("画像を読み込めませんでした。別の画像を選んでください。", "error");
+        }
+      }, { once: true });
+      input.addEventListener("cancel", () => input.remove(), { once: true });
+      document.body.appendChild(input);
+      singleModeOptions = {};
+      forceCloseModal();
+      input.click();
+      return;
+    }
     const input = guideShotInputForMode(mode);
     if (!input) {
       showError("画像を選択できませんでした。画面を閉じて、もう一度お試しください。");
       return;
     }
     if (mode === "post") window._requestSellAiSearch = true;
+    if (mode === "mycards" || mode === "post") window.__guideCamSearch = true;
+    singleModeOptions = {};
     forceCloseModal();
     input.click();
   };
 
-  function dispatchGuideShotFile(file) {
+  async function dispatchGuideShotFile(file) {
+    if (!file) return;
+    const mode = window.__singleGuideMode || singleMode || "post";
+    const side = window.__singleGuideSide || "front";
+    const onComplete = singleModeOptions?.onComplete;
+    if (typeof onComplete === "function") {
+      try {
+        await onComplete(file, { mode, side });
+      } catch (error) {
+        console.error("ガイド枠カメラの撮影画像を処理できませんでした:", error);
+        window.showToast?.("撮影した画像を読み込めませんでした。もう一度お試しください。", "error");
+        return;
+      }
+      singleModeOptions = {};
+      forceCloseModal();
+      return;
+    }
+    const input = guideShotInputForMode(mode);
+    if (!input) {
+      showError("撮影した画像を渡せませんでした。画面を閉じて、もう一度お試しください。");
+      return;
+    }
+    if (typeof DataTransfer !== "function") {
+      showError("このブラウザでは撮影した画像を渡せません。別のブラウザでお試しください。");
+      return;
+    }
     const dt = new DataTransfer();
     dt.items.add(file);
-    const mode = window.__singleGuideMode || singleMode || "post";
-    forceCloseModal();
-    const input = guideShotInputForMode(mode);
-    if (!input) return;
     window.__fromGuide = true;
+    if (mode === "mycards" || mode === "post") window.__guideCamSearch = true;
     input.files = dt.files;
     input.dispatchEvent(new Event("change", { bubbles: true }));
+    singleModeOptions = {};
+    forceCloseModal();
   }
 
   window.__dispatchGuideShotFile = dispatchGuideShotFile;
@@ -236,10 +559,12 @@ function forceShowSingleGuideModal() {
 
   async function createCapturedPhoto(video, frame, brightness) {
     let outputCanvas;
+    const source = video;
+    window.__autoCaptureFrame = null;
     const corners = window.__detectedCardCorners;
     if (corners && corners.length === 4 && typeof window.__warpCardFromVideo === "function") {
       try {
-        const warped = window.__warpCardFromVideo(video, corners, brightness);
+        const warped = window.__warpCardFromVideo(source, corners, brightness);
         if (warped && warped.width > 0 && warped.height > 0) {
           outputCanvas = createBoundedJpeg(warped, warped.width, warped.height, 100);
         }
@@ -251,20 +576,32 @@ function forceShowSingleGuideModal() {
     if (!outputCanvas) {
       const videoRect = video.getBoundingClientRect();
       const frameRect = frame.getBoundingClientRect();
+      const sourceWidth = video.videoWidth;
+      const sourceHeight = video.videoHeight;
+      if (!(videoRect.width > 0 && videoRect.height > 0 && sourceWidth > 0 && sourceHeight > 0)) {
+        throw new Error("カメラ映像のサイズを読み取れませんでした。");
+      }
       const coverScale = Math.max(
-        videoRect.width / video.videoWidth,
-        videoRect.height / video.videoHeight
+        videoRect.width / sourceWidth,
+        videoRect.height / sourceHeight
       );
-      const renderedWidth = video.videoWidth * coverScale;
-      const renderedHeight = video.videoHeight * coverScale;
+      const renderedWidth = sourceWidth * coverScale;
+      const renderedHeight = sourceHeight * coverScale;
       const cropOffsetX = (videoRect.width - renderedWidth) / 2;
       const cropOffsetY = (videoRect.height - renderedHeight) / 2;
-      const frameX = frameRect.left - videoRect.left;
-      const frameY = frameRect.top - videoRect.top;
-      const sx = Math.max(0, (frameX - cropOffsetX) / coverScale);
-      const sy = Math.max(0, (frameY - cropOffsetY) / coverScale);
-      const ex = Math.min(video.videoWidth, (frameX + frameRect.width - cropOffsetX) / coverScale);
-      const ey = Math.min(video.videoHeight, (frameY + frameRect.height - cropOffsetY) / coverScale);
+      const frameStyle = window.getComputedStyle(frame);
+      const borderLeft = parseFloat(frameStyle.borderLeftWidth) || 0;
+      const borderRight = parseFloat(frameStyle.borderRightWidth) || 0;
+      const borderTop = parseFloat(frameStyle.borderTopWidth) || 0;
+      const borderBottom = parseFloat(frameStyle.borderBottomWidth) || 0;
+      const frameX = frameRect.left - videoRect.left + borderLeft;
+      const frameY = frameRect.top - videoRect.top + borderTop;
+      const frameWidth = Math.max(0, frameRect.width - borderLeft - borderRight);
+      const frameHeight = Math.max(0, frameRect.height - borderTop - borderBottom);
+      const sx = Math.max(0, Math.min(sourceWidth, (frameX - cropOffsetX) / coverScale));
+      const sy = Math.max(0, Math.min(sourceHeight, (frameY - cropOffsetY) / coverScale));
+      const ex = Math.max(0, Math.min(sourceWidth, (frameX + frameWidth - cropOffsetX) / coverScale));
+      const ey = Math.max(0, Math.min(sourceHeight, (frameY + frameHeight - cropOffsetY) / coverScale));
       const sw = ex - sx;
       const sh = ey - sy;
       if (!(sw > 0 && sh > 0)) throw new Error("撮影範囲を読み取れませんでした。");
@@ -276,7 +613,7 @@ function forceShowSingleGuideModal() {
       const context = outputCanvas.getContext("2d");
       if (!context) throw new Error("写真を描画できませんでした。");
       context.filter = "brightness(" + brightness + "%) contrast(104%)";
-      context.drawImage(video, sx, sy, sw, sh, 0, 0, outputCanvas.width, outputCanvas.height);
+      context.drawImage(source, sx, sy, sw, sh, 0, 0, outputCanvas.width, outputCanvas.height);
     }
 
     return canvasToJpeg(outputCanvas);
@@ -333,16 +670,51 @@ function forceShowSingleGuideModal() {
     }
   };
 
-  window.useSingleGuidePhoto = function () {
-    if (pendingPhoto) dispatchGuideShotFile(pendingPhoto);
+  window.useSingleGuidePhoto = async function () {
+    if (pendingPhoto) await dispatchGuideShotFile(pendingPhoto);
   };
 
   window.retakeSingleGuidePhoto = async function () {
+    if (capturePromise) await capturePromise.catch((error) => {
+      console.warn("Capture cleanup before retake failed:", error?.message || error);
+    });
+    captureRequestId += 1;
+    captureInProgress = false;
+    closeAfterCapture = false;
+    const snapButton = document.getElementById("single-guide-snap");
+    if (snapButton) snapButton.disabled = false;
     clearPreview();
     hideError();
+    const preview = document.getElementById("single-guide-preview");
+    if (preview) {
+      preview.classList.add("hidden");
+      preview.style.setProperty("display", "none", "important");
+      preview.style.setProperty("visibility", "hidden", "important");
+    }
     setLiveView(true);
+    pinFullscreenCameraLayer(true);
     await startSingleStream();
+    pinFullscreenCameraLayer(true);
+    scheduleFullscreenCameraLayerSync();
+    /* scheduleBackSideLayoutSync disabled */
+    const video = document.getElementById("single-guide-vid");
+    if (video?.paused) {
+      try {
+        await video.play();
+      } catch (error) {
+        console.error("ガイド枠カメラの再生を再開できませんでした:", error);
+        showError("カメラ映像を再開できませんでした。もう一度お試しください。");
+      }
+    }
+    window.__detectedCardNormBox = null;
+    window.__detectedCardCorners = null;
+    window.__autoCaptureFrame = null;
+    window.__cardFrameDetector?.startLoop?.();
+    scheduleFullscreenCameraLayerSync();
   };
+
+  window.__pinSingleGuideCameraLayer = pinFullscreenCameraLayer;
+  window.__scheduleSingleGuideCameraLayerSync = scheduleFullscreenCameraLayerSync;
 })();
 
 window.forceCloseSingleGuideModal = function () {
@@ -371,3 +743,5 @@ document.addEventListener("click", function (event) {
     window.closeSingleGuideCam();
   }
 }, true);
+
+
