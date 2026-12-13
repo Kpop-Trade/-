@@ -4894,14 +4894,14 @@ html.kp-ptr-pulling body {
 
   <script src="./js/card-3d-view.js?v=20261208-card-3d-immersive-v1-modal-layer-fix-v1"></script>
   <script src="./js/mycards-binder.js?v=20261121"></script>
-  <script src="./js/kpop-groups.js?v=20261211-binder-album-first-v1"></script>
+  <script src="./js/kpop-groups.js?v=20261213-firestore-read-cut-merge-v1"></script>
   <script src="./js/itunes-albums.js?v=20261207-remove-h2h-0524-0526"></script>
   <script src="./js/listing-persist.js?v=20261208-listing-back-3d-v1"></script>
   <script src="./js/ai-support.js?v=20261207-mypage-no-emoji"></script>
-  <script src="./js/daily-gacha.js?v=20261212-pack-result-persist-v1"></script>
-  <script src="./js/auth-last-provider.js?v=20261211-x-oauth2-direct-v2"></script>
-  <script type="module" src="./js/app-main.js?v=20261213-login-home"></script>
-  <script type="module" src="./js/guest-login-screen.js?v=20261212-terms-page-v1"></script>
+  <script src="./js/daily-gacha.js?v=20261213-firestore-read-cut-merge-v1"></script>
+  <script src="./js/auth-last-provider.js?v=20261213-firestore-read-cut-merge-v1"></script>
+  <script type="module" src="./js/app-main.js?v=20261213-firestore-read-cut-merge-v1"></script>
+  <script type="module" src="./js/guest-login-screen.js?v=20261213-firestore-read-cut-merge-v1"></script>
 
   <div id="xlogin-help-modal" class="hidden fixed inset-0 z-[10040] modal-backdrop items-end sm:items-center justify-center p-3" style="padding-top: max(12px, env(safe-area-inset-top)); padding-bottom: max(12px, env(safe-area-inset-bottom));" onclick="if(event.target===this) closeGoogleLoginHelp()">
     <div id="xlogin-help-sheet" class="liquid-glass-heavy w-full max-w-sm rounded-[1.75rem] p-5 shadow-2xl border border-white" role="dialog" aria-modal="true" aria-labelledby="xlogin-help-title">
@@ -4939,10 +4939,11 @@ html.kp-ptr-pulling body {
   </div>
   <script type="module">
     import { initializeApp, getApps, getApp } from "https://www.gstatic.com/firebasejs/10.8.0/firebase-app.js";
-    import { getAuth, getRedirectResult, onAuthStateChanged, signOut, updateProfile, signInWithCustomToken } from "https://www.gstatic.com/firebasejs/10.8.0/firebase-auth.js";
-    import { getFirestore, collection, collectionGroup, addDoc, getDocs, getDoc, getDocFromServer, doc, setDoc, updateDoc, deleteDoc, deleteField, query, where, orderBy, limit, startAfter, onSnapshot, serverTimestamp, increment, runTransaction, writeBatch } from "https://www.gstatic.com/firebasejs/10.8.0/firebase-firestore.js";
+    import { getAuth, GoogleAuthProvider, signInWithPopup, signInWithRedirect, getRedirectResult, onAuthStateChanged, signOut, updateProfile, signInWithCustomToken } from "https://www.gstatic.com/firebasejs/10.8.0/firebase-auth.js";
+    import { collection, collectionGroup, addDoc, getDocs, getDoc, getDocFromServer, doc, setDoc, updateDoc, deleteDoc, deleteField, query, where, orderBy, limit, startAfter, onSnapshot, serverTimestamp, increment, runTransaction, writeBatch } from "https://www.gstatic.com/firebasejs/10.8.0/firebase-firestore.js";
     import { getFunctions, httpsCallable } from "https://www.gstatic.com/firebasejs/10.8.0/firebase-functions.js";
     import { getStorage, ref as storageRef, uploadBytes, getDownloadURL } from "https://www.gstatic.com/firebasejs/10.8.0/firebase-storage.js";
+    import { getPersistentFirestore } from "./js/firestore-db.js";
 
 
 
@@ -4986,7 +4987,7 @@ html.kp-ptr-pulling body {
     };
 window.__autoGoRefs = Object.assign({
   app, auth,
-  db: getFirestore(app),
+  db: getPersistentFirestore(app),
   collection, doc, getDoc, getDocs, setDoc, updateDoc, deleteField,
   query, where, orderBy, limit, onSnapshot, serverTimestamp, increment, runTransaction,
   finalizeBlindTradeRating: httpsCallable(getFunctions(app, "asia-northeast1"), "finalizeBlindTradeRating"),
@@ -5016,7 +5017,7 @@ window.__autoGoRefs = Object.assign({
 }, window.__autoGoRefs || {});
 
   
-    const db = getFirestore(app);
+    const db = getPersistentFirestore(app);
 
   
   window._nativeSaveTopBanners = async function(items) {
@@ -5058,19 +5059,15 @@ window.__autoGoRefs = Object.assign({
       if (typeof window.renderAdminTopBannerList === "function") window.renderAdminTopBannerList();
     };
 
-    try {
-      onSnapshot(doc(db, "siteConfig", "topBanners"), (snap) => {
-        const items = (snap.exists() && Array.isArray(snap.data().items)) ? snap.data().items : [];
-        if (snap.metadata && snap.metadata.fromCache && window.__swrBannersPainted && !items.length) return;
-        applyBanners(items);
-        if (!snap.metadata || !snap.metadata.fromCache) {
-          if (window.SWR) window.SWR.setSyncing(false, "banners");
-        }
-      }, (err) => {
-        console.error("topBanners onSnapshot error:", err);
-        if (window.SWR) window.SWR.setSyncing(false, "banners");
-      });
-    } catch (e) {}
+    // マスター設定はライブ購読せず 1 回 getDoc + SWR キャッシュ
+    getDoc(doc(db, "siteConfig", "topBanners")).then((snap) => {
+      const items = (snap.exists() && Array.isArray(snap.data().items)) ? snap.data().items : [];
+      applyBanners(items);
+      if (window.SWR) window.SWR.setSyncing(false, "banners");
+    }).catch((err) => {
+      console.error("topBanners getDoc error:", err);
+      if (window.SWR) window.SWR.setSyncing(false, "banners");
+    });
     setTimeout(function () { if (window.SWR) window.SWR.setSyncing(false, "banners"); }, 20000);
   })();
   window._globalFirestoreModular = { db, doc, getDoc, setDoc, onSnapshot };
@@ -9864,7 +9861,8 @@ window.ILLIT_CARD_ALBUMS = ILLIT_CARD_ALBUMS;
       const loginBtn = document.getElementById("login-btn"), lineLoginBtn = document.getElementById("line-login-btn"), userProfile = document.getElementById("user-profile");
       if (user) {
         consumeLineLinkResult();
-        if (dailyBonusRequestUid !== user.uid) {
+        const deferToAppMain = !!window.__appMainOwnsFirestoreSubscriptions;
+        if (!deferToAppMain && dailyBonusRequestUid !== user.uid) {
           dailyBonusRequestUid = user.uid;
           rewardCalls.claimDailyLoginBonus().then(({ data }) => {
             loginCalendarData = data;
@@ -9880,7 +9878,7 @@ window.ILLIT_CARD_ALBUMS = ILLIT_CARD_ALBUMS;
             console.error("Daily login bonus claim failed:", e);
           });
         }
-        if (registrationBonusRequestUid !== user.uid) {
+        if (!deferToAppMain && registrationBonusRequestUid !== user.uid) {
           registrationBonusRequestUid = user.uid;
           claimRegistrationAndInviteBonus(user);
         }
@@ -9888,16 +9886,18 @@ window.ILLIT_CARD_ALBUMS = ILLIT_CARD_ALBUMS;
         document.getElementById("user-name").innerText = getMyDisplayName();
         updateUserAvatar();
         fillMyPageHeader();
-        subscribeUserData(); subscribeTrades(); subscribeAutoGoEntries(); subscribeSuspension();
-        if (typeof loadPosts === "function") { loadingPosts = false; loadPosts(true); }
-        setTimeout(() => { if (typeof updateUserAvatar === "function") updateUserAvatar(); }, 800);
-        if ("Notification" in window && Notification.permission === "granted") {
-          saveToken().catch((error) => {
-            console.error("FCMトークン再取得エラー:", error);
-            showPushError(error.message || "通知トークンを更新できませんでした。");
-          });
+        // app-main.js が主購読を持つときは二重 onSnapshot / loadPosts / ボーナス請求をスキップ
+        if (!deferToAppMain) {
+          subscribeUserData(); subscribeTrades(); subscribeAutoGoEntries(); subscribeSuspension();
+          if (typeof loadPosts === "function") { loadingPosts = false; loadPosts(true); }
+          setTimeout(() => { if (typeof updateUserAvatar === "function") updateUserAvatar(); }, 800);
+          if ("Notification" in window && Notification.permission === "granted") {
+            saveToken().catch((error) => {
+              console.error("FCMトークン再取得エラー:", error);
+              showPushError(error.message || "通知トークンを更新できませんでした。");
+            });
+          }
         }
-        // ログイン済み・規約同意済みなら初回のみ通知オン確認
         if (typeof maybeShowPushPrompt === "function") maybeShowPushPrompt();
       } else if (window.__lineAuthPending) {
         holdGuestUiDuringLineAuth();
@@ -13983,9 +13983,9 @@ window.ILLIT_CARD_ALBUMS = ILLIT_CARD_ALBUMS;
       subscribeTodoOwnedPosts();
       tradesLoaded = false;
       const uid = currentUser.uid;
-      const tradesQuery = query(collection(db, "trades"), where("participants", "array-contains", uid));
+      const tradesQuery = query(collection(db, "trades"), where("participants", "array-contains", uid), limit(50));
       unsubTrades = window.__subscribeSharedFirestoreSnapshot(
-        `trades:participants:${uid}`,
+        `trades:participants:${uid}:lim50`,
         (next, error) => onSnapshot(tradesQuery, next, error),
         (snap) => {
         myTrades = snap.docs.map(d => ({ id: d.id, ...d.data() }));
@@ -14046,7 +14046,7 @@ window.ILLIT_CARD_ALBUMS = ILLIT_CARD_ALBUMS;
         renderTodoListIfOpen();
       };
       unsubAutoGoEntries = stopSubscriptions;
-      unsubTodoAutoGoPoolsList = onSnapshot(collection(db, "auto_go_pools"), (poolsSnap) => {
+      unsubTodoAutoGoPoolsList = onSnapshot(query(collection(db, "auto_go_pools"), limit(30)), (poolsSnap) => {
         if (!currentUser || currentUser.uid !== uid) return;
         const poolIds = new Set(poolsSnap.docs.map((poolDoc) => poolDoc.id));
         Object.keys(unsubTodoAutoGoEntries).forEach((poolId) => {
@@ -14063,7 +14063,8 @@ window.ILLIT_CARD_ALBUMS = ILLIT_CARD_ALBUMS;
           todoAutoGoEntriesByPool[poolId] = { queryEntries: [], primaryEntry: null, entries: [] };
           const entriesQuery = query(
             collection(db, "auto_go_pools", poolId, "entries"),
-            where("uid", "==", uid)
+            where("uid", "==", uid),
+            limit(30)
           );
           const queryUnsubscribe = onSnapshot(entriesQuery, (entriesSnap) => {
             if (!currentUser || currentUser.uid !== uid || !todoAutoGoEntriesByPool[poolId]) return;
@@ -14100,7 +14101,9 @@ window.ILLIT_CARD_ALBUMS = ILLIT_CARD_ALBUMS;
       window.myOwnedPosts = myOwnedPosts;
       window.__myOwnedPostsReady = false;
       if (!currentUser) return;
-      unsubOwnedPosts = onSnapshot(query(collection(db, "posts"), where("userId", "==", currentUser.uid)), (snap) => {
+      unsubOwnedPosts = onSnapshot(
+        query(collection(db, "posts"), where("userId", "==", currentUser.uid), limit(50)),
+        (snap) => {
         myOwnedPosts = snap.docs.map((postDoc) => ({ id: postDoc.id, ...postDoc.data() }));
         window.myOwnedPosts = myOwnedPosts;
         window.__myOwnedPostsReady = true;
@@ -18946,8 +18949,8 @@ function getAiCardVectors() {
   </div>
 </div>
 
-<script src="./js/auto-go-home-hero.js?v=20261213-login-home"></script>
-<script src="./js/auto-go.js?v=20261213-login-home"></script>
+<script src="./js/auto-go-home-hero.js?v=20261213-firestore-read-cut-merge-v1"></script>
+<script src="./js/auto-go.js?v=20261213-firestore-read-cut-merge-v1"></script>
 <script src="./js/auto-go-admin-sim.js?v=20261202bot-adjust"></script>
 
 
@@ -19104,7 +19107,6 @@ function getAiCardVectors() {
         <select id="seat-event-select" class="live-seat-input"></select>
         <p id="seat-event-meta" class="live-seat-help" aria-live="polite"></p>
         <p id="seat-map-status" class="live-seat-status" role="status" aria-live="polite"></p>
-        
       </section>
 
       <section id="seat-report-section" class="live-seat-card">
@@ -19519,9 +19521,9 @@ function getAiCardVectors() {
   requestAnimationFrame(() => updateTopStatusBarColor(true));
 })();
 </script>
-<script src="./js/account-settings.js?v=20261211-x-oauth2-pkce-v1"></script>
-  <script src="./js/digital-binder.js?v=20261208-guide-cam-photo-flows-v2"></script>
-<script src="./js/binder-hub.js?v=20261211-binder-album-first-v1"></script>
+<script src="./js/account-settings.js?v=20261213-firestore-read-cut-merge-v1"></script>
+  <script src="./js/digital-binder.js?v=20261213-firestore-read-cut-merge-v1"></script>
+<script src="./js/binder-hub.js?v=20261213-firestore-read-cut-merge-v1"></script>
 <script src="./js/ios-page-transitions.js?v=20261211-settings-overlay-v1"></script>
 <script src="./mybias-liquid-glass.js"></script>
 <script src="./js/x-integration.js?v=20261213-link-tier-public"></script>
