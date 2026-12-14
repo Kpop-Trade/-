@@ -173,18 +173,40 @@ export function lalaFloorBounds() {
   return { minX, maxX, minZ, maxZ, centerZ: (minZ + maxZ) / 2 };
 }
 
-export function lalaSeatBlocked(x, z, centerStage) {
+export function lalaStageVolumes(centerStage) {
   const { main, runway, center } = LALA_ARENA_LAYOUT.stage;
-  const overlaps = (box, padX, padZ) =>
-    Math.abs(x) < box.worldWidth / 2 + padX && Math.abs(z - box.worldZ) < box.worldDepth / 2 + padZ;
-  if (overlaps(main, 0.8, 0.4)) return true;
-  if (!centerStage) return false;
-  if (overlaps(center, 0.6, 0.5)) return true;
-  const start = main.worldZ + main.worldDepth / 2;
-  const end = center.worldZ - center.worldDepth / 2;
-  const z0 = Math.min(start, end);
-  const z1 = Math.max(start, end);
-  return Math.abs(x) < runway.worldWidth / 2 + 0.5 && z > z0 && z < z1;
+  const volumes = [{
+    z: main.worldZ,
+    halfX: main.worldWidth / 2 + 1.4,
+    halfZ: main.worldDepth / 2 + 1
+  }];
+  if (!centerStage) return volumes;
+  const runwayStart = main.worldZ + main.worldDepth / 2;
+  const runwayEnd = center.worldZ - center.worldDepth / 2;
+  volumes.push(
+    {
+      z: center.worldZ,
+      halfX: center.worldWidth / 2 + 1,
+      halfZ: center.worldDepth / 2 + 0.8
+    },
+    {
+      z: (runwayStart + runwayEnd) / 2,
+      halfX: runway.worldWidth / 2 + 0.85,
+      halfZ: Math.abs(runwayEnd - runwayStart) / 2 + 0.5
+    }
+  );
+  return volumes;
+}
+
+export function lalaSeatBlocked(x, z, centerStage) {
+  return lalaStageVolumes(centerStage).some((box) =>
+    Math.abs(x) < box.halfX && Math.abs(z - box.z) < box.halfZ
+  );
+}
+
+export function lalaMainStageYaw(x, z) {
+  const main = LALA_ARENA_LAYOUT.stage.main;
+  return Math.atan2(-x, main.worldZ - z);
 }
 
 function standPointToWorld(mapX, mapY) {
@@ -237,12 +259,16 @@ function pointInPolygon(x, z, polygon) {
 }
 
 function stageMouth(x, z) {
-  const main = LALA_ARENA_LAYOUT.stage.main;
-  const stageFront = main.worldZ + main.worldDepth / 2;
-  return z < stageFront + 1.2 && Math.abs(x) < main.worldWidth / 2 + 1;
+  return lalaSeatBlocked(x, z, true);
+}
+
+function overOpenFloor(x, z) {
+  const floor = lalaFloorBounds();
+  return Math.abs(x) < floor.maxX - 1.8 && z > floor.minZ + 2.2 && z < floor.maxZ - 2.4;
 }
 
 function seatsInSection(section, floorName, centerStage) {
+  if (String(section.id || "").includes("stage-mobile")) return [];
   const level = LALA_STAND_LEVELS[floorName] || LALA_STAND_LEVELS["2階スタンド"];
   const polygon = parsePath(section.path);
   if (polygon.length < 3) return [];
@@ -257,9 +283,6 @@ function seatsInSection(section, floorName, centerStage) {
   const spacing = 0.78;
   const xCount = Math.max(1, Math.round((maxX - minX) / spacing));
   const zCount = Math.max(1, Math.round((maxZ - minZ) / spacing));
-  const targetZ = centerStage
-    ? LALA_ARENA_LAYOUT.stage.center.worldZ
-    : LALA_ARENA_LAYOUT.stage.main.worldZ;
   const zOuter = Math.abs(maxZ - floor.centerZ) >= Math.abs(minZ - floor.centerZ) ? maxZ : minZ;
   const zInner = zOuter === maxZ ? minZ : maxZ;
   const xOuter = Math.abs(maxX) >= Math.abs(minX) ? maxX : minX;
@@ -278,7 +301,8 @@ function seatsInSection(section, floorName, centerStage) {
       const across = (row + 0.5) / rowCount;
       const x = wide ? minX + along * (maxX - minX) : xOuter + across * (xInner - xOuter);
       const z = wide ? zOuter + across * (zInner - zOuter) : minZ + along * (maxZ - minZ);
-      if (!pointInPolygon(x, z, polygon) || stageMouth(x, z)) continue;
+      if (!pointInPolygon(x, z, polygon)) continue;
+      if (overOpenFloor(x, z) || stageMouth(x, z) || lalaSeatBlocked(x, z, centerStage)) continue;
       const seatNum = section.seats
         ? section.seats[0] + along * (section.seats[1] - section.seats[0])
         : seat + 1;
@@ -286,7 +310,7 @@ function seatsInSection(section, floorName, centerStage) {
         x,
         y,
         z,
-        yaw: Math.atan2(-x, targetZ - z),
+        yaw: lalaMainStageYaw(x, z),
         floor: floorName,
         sectionId: section.id,
         rowNum,
