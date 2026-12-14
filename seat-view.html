@@ -1,0 +1,652 @@
+<!doctype html>
+<html lang="ja">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <meta name="theme-color" content="#101522">
+  <title>座席イメージ | ららアリーナ東京ベイ</title>
+  <style>
+    :root {
+      color-scheme: dark;
+      font-family: system-ui, -apple-system, BlinkMacSystemFont, "Segoe UI", sans-serif;
+      background: #101522;
+      color: #eef2ff;
+      font-synthesis: none;
+      text-rendering: optimizeLegibility;
+    }
+
+    * {
+      box-sizing: border-box;
+    }
+
+    body {
+      margin: 0;
+      min-width: 320px;
+      min-height: 100vh;
+      padding: 28px 18px 92px;
+      background:
+        radial-gradient(ellipse at 50% 0, #26324b 0, transparent 52%),
+        #101522;
+    }
+
+    main {
+      width: min(100%, 1120px);
+      margin: 0 auto;
+    }
+
+    header {
+      margin-bottom: 20px;
+    }
+
+    h1 {
+      margin: 0;
+      font-size: clamp(1.35rem, 4vw, 2rem);
+      letter-spacing: 0.02em;
+    }
+
+    .subtitle {
+      margin: 8px 0 0;
+      color: #b6c0d8;
+      font-size: 0.95rem;
+    }
+
+    .card {
+      overflow: hidden;
+      border: 1px solid #35415a;
+      border-radius: 18px;
+      background: rgb(20 28 43 / 92%);
+      box-shadow: 0 18px 55px rgb(0 0 0 / 24%);
+    }
+
+    .card-heading {
+      display: flex;
+      flex-wrap: wrap;
+      align-items: center;
+      justify-content: space-between;
+      gap: 12px;
+      padding: 16px 18px 12px;
+    }
+
+    .card-heading h2 {
+      margin: 0;
+      font-size: 1rem;
+    }
+
+    .north-note {
+      color: #b6c0d8;
+      font-size: 0.8rem;
+    }
+
+    .map-wrap {
+      padding: 4px 12px 10px;
+    }
+
+    svg {
+      display: block;
+      width: 100%;
+      height: auto;
+      max-height: 76vh;
+      min-height: 310px;
+      touch-action: pan-y;
+    }
+
+    .map-bg {
+      fill: #111827;
+    }
+
+    .arena-floor {
+      fill: #263248;
+      stroke: #8c9ab7;
+      stroke-width: 2;
+    }
+
+    .arena-row {
+      fill: none;
+      stroke: #66748f;
+      stroke-width: 1;
+      stroke-dasharray: 4 5;
+    }
+
+    .stage {
+      fill: #c45474;
+      stroke: #ffc2d1;
+      stroke-width: 2;
+    }
+
+    .stage-label,
+    .arena-label,
+    .direction-label,
+    .section-label {
+      font-family: inherit;
+      text-anchor: middle;
+      dominant-baseline: middle;
+      pointer-events: none;
+    }
+
+    .stage-label {
+      fill: #fff4f6;
+      font-size: 14px;
+      font-weight: 700;
+    }
+
+    .arena-label {
+      fill: #f0f4ff;
+      font-size: 15px;
+      font-weight: 700;
+    }
+
+    .direction-label {
+      fill: #aab6d0;
+      font-size: 12px;
+    }
+
+    .section {
+      stroke: #101522;
+      stroke-width: 1.5;
+      cursor: default;
+      transition: filter 120ms ease, stroke-width 120ms ease;
+    }
+
+    .section:hover,
+    .section:focus {
+      filter: brightness(1.28);
+      stroke: #fff;
+      stroke-width: 3;
+      outline: none;
+    }
+
+    .section-label {
+      fill: #fff;
+      font-size: 12px;
+      font-weight: 700;
+      paint-order: stroke;
+      stroke: rgb(10 15 25 / 75%);
+      stroke-linejoin: round;
+      stroke-width: 3px;
+    }
+
+    .seat-dot {
+      fill: #f4e7b0;
+      opacity: 0.75;
+      pointer-events: none;
+    }
+
+    .floor-1f {
+      fill: #c45474;
+    }
+
+    .floor-2f {
+      fill: #357f9b;
+    }
+
+    .floor-4f {
+      fill: #7862b5;
+    }
+
+    .legend {
+      display: flex;
+      flex-wrap: wrap;
+      gap: 10px 18px;
+      padding: 14px 18px 17px;
+      border-top: 1px solid #35415a;
+      color: #d7def0;
+      font-size: 0.85rem;
+    }
+
+    .legend-item {
+      display: inline-flex;
+      align-items: center;
+      gap: 8px;
+    }
+
+    .swatch {
+      width: 12px;
+      height: 12px;
+      border-radius: 3px;
+    }
+
+    details {
+      margin-top: 14px;
+      border: 1px solid #35415a;
+      border-radius: 14px;
+      background: #141c2b;
+    }
+
+    summary {
+      padding: 14px 16px;
+      color: #dce5fa;
+      cursor: pointer;
+      font-weight: 650;
+    }
+
+    .assumption-copy {
+      margin: 0;
+      padding: 0 16px 12px;
+      color: #b6c0d8;
+      font-size: 0.9rem;
+      line-height: 1.6;
+    }
+
+    .block-list {
+      display: grid;
+      grid-template-columns: repeat(auto-fit, minmax(230px, 1fr));
+      gap: 8px 18px;
+      margin: 0;
+      padding: 0 16px 18px 36px;
+      color: #c7d0e5;
+      font-size: 0.82rem;
+      line-height: 1.55;
+    }
+
+    .disclaimer {
+      position: fixed;
+      z-index: 5;
+      right: 0;
+      bottom: 0;
+      left: 0;
+      padding: 14px 18px;
+      border-top: 1px solid #f1c76b;
+      background: #302614;
+      color: #fff0c6;
+      font-size: 0.95rem;
+      font-weight: 700;
+      text-align: center;
+      box-shadow: 0 -8px 28px rgb(0 0 0 / 25%);
+    }
+
+    @media (max-width: 600px) {
+      body {
+        padding: 20px 10px 88px;
+      }
+
+      .card-heading {
+        padding-inline: 14px;
+      }
+
+      .map-wrap {
+        padding-inline: 2px;
+      }
+
+      svg {
+        min-height: 260px;
+      }
+    }
+
+    @media (prefers-reduced-motion: reduce) {
+      *,
+      *::before,
+      *::after {
+        scroll-behavior: auto !important;
+        transition-duration: 0.01ms !important;
+      }
+    }
+  </style>
+</head>
+<body>
+  <main>
+    <header>
+      <h1 id="venue-title"></h1>
+      <p class="subtitle">エンドステージ形式の座席配置イメージ</p>
+    </header>
+
+    <section class="card" aria-labelledby="map-title">
+      <div class="card-heading">
+        <h2 id="map-title">上から見た座席配置</h2>
+        <span class="north-note">図の左側がステージ側</span>
+      </div>
+      <div class="map-wrap">
+        <svg id="seat-map" role="img" aria-labelledby="map-title map-description"></svg>
+        <p id="map-description" class="subtitle">
+          各ブロックの扇形範囲、列数、列の奥行き、段差、座席数は仮の値です。
+          列の奥行きと段差は図上単位で、メートルではありません。
+        </p>
+      </div>
+      <div class="legend" aria-label="階層の凡例">
+        <span class="legend-item"><span class="swatch floor-1f"></span>1F</span>
+        <span class="legend-item"><span class="swatch floor-2f"></span>2F</span>
+        <span class="legend-item"><span class="swatch floor-4f"></span>4F</span>
+        <span class="legend-item"><span class="swatch" style="background:#f4e7b0"></span>座席位置（仮）</span>
+      </div>
+    </section>
+
+    <details>
+      <summary>仮の設定値を確認</summary>
+      <p class="assumption-copy">
+        数値は図を自動生成するための仮置きで、実際の寸法・座席数・列数を示しません。
+        列の奥行きと段差は図上単位で、メートルではありません。
+        ブロック名と階層は指定内容を反映しています。下の数値を後からまとめて調整できます。
+      </p>
+      <ul class="block-list" id="block-list"></ul>
+    </details>
+  </main>
+
+  <aside class="disclaimer" role="note">
+    イメージです。実際の見え方と異なる場合があります
+  </aside>
+
+  <script>
+    // 「仮」の数値は diagram と groups に集約。会場の実寸や公式の座席数ではありません。
+    const venueConfig = {
+      name: "ららアリーナ東京ベイ",
+      stageSide: "left",
+      diagram: {
+        viewBox: [0, 0, 800, 720],
+        centerX: 430,
+        centerY: 360,
+        arenaAngleRangeDeg: [0, 360],
+        arenaRadius: 92,
+        arenaRows: 5,
+        arenaRowDepth: 7,
+        arenaSeatsPerRow: 24,
+        arenaRiser: 0.18,
+        stage: { x: 232, y: 322, width: 74, height: 76 },
+        seatRadius: 2.2,
+        labelRadiusRatio: 0.58,
+        groupBaseRadii: {
+          "1F": 134,
+          "2F": 143,
+          "4F": 212
+        },
+        sectionRowDepth: 6,
+        rowCounts: {
+          "1F": 4,
+          "2F": 4,
+          "4F": 5
+        },
+        seatsPerRow: {
+          "1F": 10,
+          "2F": 12,
+          "4F": 14
+        },
+        risers: {
+          "1F": 0.16,
+          "2F": 0.2,
+          "4F": 0.22
+        }
+      },
+      groups: [
+        {
+          floor: "1F",
+          labels: ["101", "102"],
+          angleRangeDeg: [-28, 28],
+          note: "ステージ反対側・右"
+        },
+        {
+          floor: "2F",
+          labels: ["201", "218"],
+          angleRangeDeg: [150, 210],
+          note: "ステージ側・左"
+        },
+        {
+          floor: "2F",
+          labels: ["203", "204", "205", "206", "207"],
+          angleRangeDeg: [45, 135],
+          note: "下側"
+        },
+        {
+          floor: "2F",
+          labels: ["208", "209", "210", "211"],
+          angleRangeDeg: [-45, 45],
+          note: "右側"
+        },
+        {
+          floor: "2F",
+          labels: ["212", "213", "214", "215", "216"],
+          angleRangeDeg: [225, 315],
+          note: "上側"
+        },
+        {
+          floor: "4F",
+          labels: ["217"],
+          angleRangeDeg: [150, 210],
+          note: "位置は仮"
+        },
+        {
+          floor: "4F",
+          labels: ["401", "402", "403", "404", "405"],
+          angleRangeDeg: [225, 315],
+          note: "位置は仮"
+        },
+        {
+          floor: "4F",
+          labels: ["407", "408", "409", "410", "411", "412"],
+          angleRangeDeg: [-45, 45],
+          note: "位置は仮"
+        },
+        {
+          floor: "4F",
+          labels: ["413", "414", "415", "416"],
+          angleRangeDeg: [45, 135],
+          note: "位置は仮"
+        }
+      ]
+    };
+
+    const SVG_NS = "http://www.w3.org/2000/svg";
+    const map = document.getElementById("seat-map");
+    const list = document.getElementById("block-list");
+    const { diagram } = venueConfig;
+    const blocks = [];
+
+    document.getElementById("venue-title").textContent = venueConfig.name;
+    map.setAttribute("viewBox", diagram.viewBox.join(" "));
+
+    function svgElement(name, attributes = {}) {
+      const element = document.createElementNS(SVG_NS, name);
+      for (const [key, value] of Object.entries(attributes)) {
+        element.setAttribute(key, String(value));
+      }
+      return element;
+    }
+
+    function polarPoint(radius, angleDeg) {
+      const radians = angleDeg * Math.PI / 180;
+      return {
+        x: diagram.centerX + Math.cos(radians) * radius,
+        y: diagram.centerY + Math.sin(radians) * radius
+      };
+    }
+
+    function addText(parent, text, x, y, className) {
+      const label = svgElement("text", {
+        x,
+        y,
+        class: className
+      });
+      label.textContent = text;
+      parent.append(label);
+      return label;
+    }
+
+    function sectorPath(innerRadius, outerRadius, startDeg, endDeg) {
+      const startOuter = polarPoint(outerRadius, startDeg);
+      const endOuter = polarPoint(outerRadius, endDeg);
+      const endInner = polarPoint(innerRadius, endDeg);
+      const startInner = polarPoint(innerRadius, startDeg);
+      const span = endDeg - startDeg;
+      const largeArc = span > 180 ? 1 : 0;
+
+      return [
+        `M ${startOuter.x} ${startOuter.y}`,
+        `A ${outerRadius} ${outerRadius} 0 ${largeArc} 1 ${endOuter.x} ${endOuter.y}`,
+        `L ${endInner.x} ${endInner.y}`,
+        `A ${innerRadius} ${innerRadius} 0 ${largeArc} 0 ${startInner.x} ${startInner.y}`,
+        "Z"
+      ].join(" ");
+    }
+
+    function makeBlockRecords() {
+      for (const group of venueConfig.groups) {
+        const [start, end] = group.angleRangeDeg;
+        const step = (end - start) / group.labels.length;
+
+        group.labels.forEach((name, index) => {
+          const angleStartDeg = start + step * index;
+          const angleEndDeg = start + step * (index + 1);
+          blocks.push({
+            name,
+            floor: group.floor,
+            angleStartDeg,
+            angleEndDeg,
+            rowCount: diagram.rowCounts[group.floor],
+            rowDepth: diagram.sectionRowDepth,
+            riser: diagram.risers[group.floor],
+            seatsPerRow: diagram.seatsPerRow[group.floor],
+            innerRadius: diagram.groupBaseRadii[group.floor],
+            note: group.note
+          });
+        });
+      }
+    }
+
+    function addSectionSeats(parent, block) {
+      const span = block.angleEndDeg - block.angleStartDeg;
+
+      for (let row = 0; row < block.rowCount; row += 1) {
+        const radius = block.innerRadius + (row + 0.5) * block.rowDepth;
+        for (let seat = 0; seat < block.seatsPerRow; seat += 1) {
+          const angle = block.angleStartDeg + span * (seat + 0.5) / block.seatsPerRow;
+          const point = polarPoint(radius, angle);
+          parent.append(svgElement("circle", {
+            cx: point.x,
+            cy: point.y,
+            r: diagram.seatRadius,
+            class: "seat-dot"
+          }));
+        }
+      }
+    }
+
+    function renderSection(block) {
+      const section = svgElement("g", {
+        class: `section floor-${block.floor.toLowerCase()}`,
+        tabindex: "0",
+        role: "img",
+        "aria-label": `${block.floor} ${block.name}。列数、列の奥行き、段差、座席数は仮です`
+      });
+      const outerRadius = block.innerRadius + block.rowCount * block.rowDepth;
+      const shape = svgElement("path", {
+        d: sectorPath(block.innerRadius, outerRadius, block.angleStartDeg, block.angleEndDeg),
+        class: "section floor-" + block.floor.toLowerCase()
+      });
+      const tooltip = svgElement("title");
+      tooltip.textContent =
+        `${block.floor} ${block.name} / ${block.rowCount}列（仮） / ` +
+        `1列${block.seatsPerRow}席（仮） / 列奥行${block.rowDepth}（仮） / 段差${block.riser}（仮）`;
+      shape.append(tooltip);
+      section.append(shape);
+      addSectionSeats(section, block);
+
+      const midAngle = (block.angleStartDeg + block.angleEndDeg) / 2;
+      const labelRadius = block.innerRadius + block.rowCount * block.rowDepth * diagram.labelRadiusRatio;
+      const labelPoint = polarPoint(labelRadius, midAngle);
+      addText(section, block.name, labelPoint.x, labelPoint.y, "section-label");
+      map.append(section);
+    }
+
+    function renderArena() {
+      const arena = svgElement("g", {
+        role: "img",
+        "aria-label": "1F アリーナ中央。座席配置は仮です"
+      });
+      const outerRadius = diagram.arenaRadius + diagram.arenaRows * diagram.arenaRowDepth;
+      const outer = svgElement("circle", {
+        cx: diagram.centerX,
+        cy: diagram.centerY,
+        r: outerRadius,
+        class: "arena-floor"
+      });
+      const title = svgElement("title");
+      title.textContent =
+        `1F アリーナ（角度${diagram.arenaAngleRangeDeg.join("〜")}°・仮） / ${diagram.arenaRows}列 / ` +
+        `1列${diagram.arenaSeatsPerRow}席 / 列奥行${diagram.arenaRowDepth} / 段差${diagram.arenaRiser}`;
+      outer.append(title);
+      arena.append(outer);
+
+      for (let row = 0; row < diagram.arenaRows; row += 1) {
+        const radius = diagram.arenaRadius + (row + 1) * diagram.arenaRowDepth;
+        arena.append(svgElement("circle", {
+          cx: diagram.centerX,
+          cy: diagram.centerY,
+          r: radius,
+          class: "arena-row"
+        }));
+        for (let seat = 0; seat < diagram.arenaSeatsPerRow; seat += 1) {
+          const point = polarPoint(
+            radius,
+            seat * 360 / diagram.arenaSeatsPerRow
+          );
+          arena.append(svgElement("circle", {
+            cx: point.x,
+            cy: point.y,
+            r: diagram.seatRadius,
+            class: "seat-dot"
+          }));
+        }
+      }
+
+      addText(arena, "1F アリーナ", diagram.centerX, diagram.centerY, "arena-label");
+      map.append(arena);
+    }
+
+    function renderStage() {
+      const stage = svgElement("g", {
+        role: "img",
+        "aria-label": `ステージ。${venueConfig.stageSide === "left" ? "左側" : "位置は仮"}`
+      });
+      stage.append(svgElement("rect", {
+        x: diagram.stage.x,
+        y: diagram.stage.y,
+        width: diagram.stage.width,
+        height: diagram.stage.height,
+        rx: 8,
+        class: "stage"
+      }));
+      addText(
+        stage,
+        "STAGE",
+        diagram.stage.x + diagram.stage.width / 2,
+        diagram.stage.y + diagram.stage.height / 2,
+        "stage-label"
+      );
+      map.append(stage);
+      addText(map, "左 / ステージ側", diagram.stage.x + diagram.stage.width / 2, diagram.stage.y - 16, "direction-label");
+      addText(map, "右 / 反対側", 690, diagram.centerY, "direction-label");
+      addText(map, "上", diagram.centerX, 30, "direction-label");
+      addText(map, "下", diagram.centerX, 690, "direction-label");
+    }
+
+    function renderBlockList() {
+      for (const block of blocks) {
+        const item = document.createElement("li");
+        item.textContent =
+          `${block.floor} ${block.name}: 角度${block.angleStartDeg.toFixed(0)}〜` +
+          `${block.angleEndDeg.toFixed(0)}°、${block.rowCount}列、` +
+          `列奥行${block.rowDepth}（図上単位）、段差${block.riser}（図上単位）、` +
+          `1列${block.seatsPerRow}席（すべて仮） / ${block.note}`;
+        list.append(item);
+      }
+
+      const arenaItem = document.createElement("li");
+      arenaItem.textContent =
+        `1F アリーナ: 角度${diagram.arenaAngleRangeDeg.join("〜")}°、${diagram.arenaRows}列、` +
+        `列奥行${diagram.arenaRowDepth}（図上単位）、段差${diagram.arenaRiser}（図上単位）、` +
+        `1列${diagram.arenaSeatsPerRow}席（すべて仮）`;
+      list.prepend(arenaItem);
+    }
+
+    map.append(svgElement("rect", {
+      x: 0,
+      y: 0,
+      width: diagram.viewBox[2],
+      height: diagram.viewBox[3],
+      class: "map-bg"
+    }));
+    makeBlockRecords();
+    renderArena();
+    blocks.forEach(renderSection);
+    renderStage();
+    renderBlockList();
+  </script>
+</body>
+</html>
