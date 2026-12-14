@@ -1,4 +1,4 @@
-import { createSeatView3d, locateSeat } from "./live-seat-3d.js?v=20261214-seat-live";
+import { createSeatView3d, locateSeat } from "./live-seat-3d.js?v=20261214-seat-bright";
 
 const FALLBACK_GRID = {
   maxCols: 6,
@@ -401,12 +401,12 @@ function buildArenaScene(THREE, scene, venue, event) {
     }
   });
 
-  const ambient = new THREE.HemisphereLight(0x8d93ad, 0x05060a, 0.22);
+  const ambient = new THREE.HemisphereLight(0xd5d8ea, 0x2a2832, 0.95);
   scene.add(ambient);
-  const fill = new THREE.DirectionalLight(0xb7c0dc, 0.16);
+  const fill = new THREE.DirectionalLight(0xe7ebf8, 0.85);
   fill.position.set(-18, 34, 22);
   scene.add(fill);
-  const stageGlow = new THREE.PointLight(0xff4f9a, 36, 42, 2);
+  const stageGlow = new THREE.PointLight(0xff4f9a, 70, 70, 1.6);
   stageGlow.position.set(0, 8, stageZ + 4);
   scene.add(stageGlow);
 
@@ -657,16 +657,16 @@ function createProceduralArenaRenderer(THREE, canvas, caption, stats, onContextL
   renderer.setPixelRatio(Math.min(window.devicePixelRatio || 1, 1.35));
   renderer.outputColorSpace = THREE.SRGBColorSpace;
   renderer.toneMapping = THREE.ACESFilmicToneMapping;
-  renderer.toneMappingExposure = 0.72;
+  renderer.toneMappingExposure = 1.28;
   renderer.shadowMap.enabled = false;
-  renderer.setClearColor(0x05060a, 1);
+  renderer.setClearColor(0x12141c, 1);
   fallbackCanvas.hidden = true;
   mount.appendChild(glCanvas);
   mount.appendChild(gestureHint);
 
   const scene = new THREE.Scene();
-  scene.background = new THREE.Color(0x05060a);
-  scene.fog = new THREE.FogExp2(0x07080e, 0.018);
+  scene.background = new THREE.Color(0x12141c);
+  scene.fog = new THREE.Fog(0x12141c, 70, 180);
   const camera = new THREE.PerspectiveCamera(59, 1, 0.15, 260);
   const mode = { value: "seat" };
   const reduceMotion = window.matchMedia?.("(prefers-reduced-motion: reduce)")?.matches;
