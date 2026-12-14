@@ -50,7 +50,7 @@
   <meta property="og:image" content="https://mybias.jp/icon-512.png?v=202612140844">
   <meta name="twitter:title" content="MyBias｜K-POPトレカ交換・売買・コレクション">
   <meta name="twitter:description" content="全K-POPグループ対応のトレカ交換・売買・コレクションプラットフォーム。">
-  <link rel="stylesheet" href="./css/live-seat-map.css?v=20261214-seat-bright">
+  <link rel="stylesheet" href="./css/live-seat-map.css?v=202612141153-seat-view-v2">
   <script type="application/ld+json">
     {"@context":"https://schema.org","@type":"WebSite","name":"MyBias","url":"https://mybias.jp/"}
   </script>
@@ -19180,6 +19180,18 @@ function getAiCardVectors() {
           <label class="live-seat-wide">周辺メモ<select id="seat-adjacent-feature" class="live-seat-input"><option value="none">なし</option><option value="main_stage_front">メインステージ前</option><option value="center_stage_front">センステ前</option><option value="hanamichi_side">花道横</option><option value="torokko_side">トロッコ横・前</option></select></label>
           <label class="live-seat-wide">扉・エリア（任意）<input id="seat-gate" class="live-seat-input" maxlength="32" placeholder="例：C21扉 / 南側"></label>
         </div>
+        <fieldset class="seat-view-profile">
+          <legend>見え方の目安（この端末だけで使用・レポートには保存されません）</legend>
+          <p class="live-seat-help live-seat-profile-help">身長・立ち姿勢による視点と埋もれ度の調整はV2で反映されます。</p>
+          <label for="seat-view-height">自分の身長 <output id="seat-view-height-value">165 cm</output>
+            <input id="seat-view-height" type="range" min="140" max="200" step="1" value="165">
+          </label>
+          <label for="seat-view-front-height">前の人の身長 <output id="seat-view-front-height-value">170 cm</output>
+            <input id="seat-view-front-height" type="range" min="140" max="200" step="1" value="170">
+          </label>
+          <label class="seat-view-profile-check"><input id="seat-view-standing" type="checkbox">自分は立って見る</label>
+          <label class="seat-view-profile-check"><input id="seat-view-front-standing" type="checkbox" checked>前の人は立っている</label>
+        </fieldset>
         <p class="live-seat-help">スタンドは、下のマップでセクションを選んでから列と席番号を入れてください。</p>
         <button type="button" id="seat-report-submit" class="live-seat-primary">この席をマップに表示する</button>
         <p id="seat-report-message" class="live-seat-status" role="status" aria-live="polite"></p>
@@ -19210,11 +19222,11 @@ function getAiCardVectors() {
           <span><i class="swatch mine"></i>あなたの席</span>
         </p>
         <div id="seat-block-detail" class="live-seat-detail hidden"></div>
-        <button type="button" class="live-seat-jump" onclick="document.getElementById('seat-view3d-card').scrollIntoView({behavior:'smooth',block:'start'})">席からの見え方を見る</button>
+        <button type="button" id="seat-view3d-open" class="live-seat-jump">入力した条件で3Dの見え方を見る</button>
       </section>
 
-      <section id="seat-view3d-card" class="live-seat-view-screen" aria-label="席からの見え方">
-        <canvas id="seat-view3d" aria-label="選んだ席から会場を見た全画面プレビュー。ドラッグで見回せます。"></canvas>
+      <section id="seat-view3d-card" class="live-seat-view-screen" aria-label="席からの見え方" hidden>
+        <canvas id="seat-view3d" aria-label="選んだ席から会場を見た全画面プレビュー。ドラッグで見回し、2本指で拡大縮小できます。"></canvas>
         <div class="live-seat-view-hud">
           <div class="min-w-0">
             <h2 class="live-seat-step"><b>4</b>席からの見え方</h2>
@@ -19224,6 +19236,7 @@ function getAiCardVectors() {
             <button type="button" id="seat-view3d-seat" class="is-on">自分の席</button>
             <button type="button" id="seat-view3d-bird">会場全体</button>
           </div>
+          <button type="button" id="seat-view3d-close" class="seat-view-close" aria-label="3D表示を閉じる">閉じる ×</button>
         </div>
         <p id="seat-view3d-stats" class="live-seat-view-stats"></p>
         <p class="live-seat-view-note">公式の座席図・距離の公表値ではありません。公開されている会場の階層と、入力した席からの目安です。</p>
@@ -19254,7 +19267,7 @@ function getAiCardVectors() {
 </div>
 <script src="js/handover-qr.js?v=202612140844"></script>
 <script src="js/venue-exchange.js?v=202612140844"></script>
-<script type="module" src="./js/live-seat-map.js?v=20261214-seat-bright"></script>
+<script type="module" src="./js/live-seat-map.js?v=202612141153-seat-view-v2"></script>
 
 <style id="search-detail-zindex-fix">
   #detail-modal,

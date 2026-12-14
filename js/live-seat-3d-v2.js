@@ -1,4 +1,4 @@
-import { createSeatView3d, locateSeat } from "./live-seat-3d.js?v=20261214-seat-bright";
+import { createSeatView3d, locateSeat } from "./live-seat-3d.js?v=202612141153-seat-view-v2";
 
 const FALLBACK_GRID = {
   maxCols: 6,
@@ -21,8 +21,24 @@ const VIEW_GEOMETRY = {
   k_arena_yokohama: { arenaWidth: 36, arenaFront: 4, arenaDepth: 32, stageWidth: 22, stageDepth: 12, stageHeight: 1.8, screenH: 11 }
 };
 
+const DEFAULT_VIEW_SETTINGS = {
+  viewerHeightCm: 165,
+  frontRowHeightCm: 170,
+  viewerStanding: false,
+  frontRowStanding: true
+};
+
 function clamp(value, min, max) {
   return Math.min(max, Math.max(min, value));
+}
+
+function normalizeViewSettings(settings = {}) {
+  return {
+    viewerHeightCm: clamp(Number(settings.viewerHeightCm) || DEFAULT_VIEW_SETTINGS.viewerHeightCm, 140, 200),
+    frontRowHeightCm: clamp(Number(settings.frontRowHeightCm) || DEFAULT_VIEW_SETTINGS.frontRowHeightCm, 140, 200),
+    viewerStanding: settings.viewerStanding === true,
+    frontRowStanding: settings.frontRowStanding !== false
+  };
 }
 
 function gridFor(venue) {
@@ -111,10 +127,17 @@ export function locateSeatV2(venue, input = {}) {
   return locateSeat(positioned.venue, positioned.input);
 }
 
-export function getSeatViewV2Diagnostics(venue, event, input = {}) {
+export function getSeatViewV2Diagnostics(venue, event, input = {}, settings = {}) {
   const resolvedInput = previewInput(venue || {}, input || {});
   const positioned = positionArgs(venue || {}, resolvedInput);
   const seat = locateSeat(positioned.venue, positioned.input);
+  const viewSettings = normalizeViewSettings(settings);
+  const viewerEyeRatio = viewSettings.viewerStanding ? 0.92 : 0.70;
+  const frontHeadRatio = viewSettings.frontRowStanding ? 0.94 : 0.70;
+  const seatFloorY = seat.y - 1.15;
+  const cameraY = seatFloorY + viewSettings.viewerHeightCm / 100 * viewerEyeRatio;
+  const frontHeadTop = seatFloorY - 0.2 + viewSettings.frontRowHeightCm / 100 * frontHeadRatio;
+  const clearance = cameraY - frontHeadTop;
   const id = venue?.id === "lala_arena_tokyobay" ? "lala-arena-tokyo-bay" : venue?.id;
   const geometry = VIEW_GEOMETRY[id] || VIEW_GEOMETRY["lala-arena-tokyo-bay"];
   const centerStage = event?.stagePattern === "center_stage_hanamichi";
@@ -122,16 +145,31 @@ export function getSeatViewV2Diagnostics(venue, event, input = {}) {
     ? geometry.arenaFront + geometry.arenaDepth * 0.48
     : -geometry.stageDepth * 0.2;
   const dx = -seat.x;
-  const dy = geometry.stageHeight + geometry.screenH * 0.28 - seat.y;
+  const dy = geometry.stageHeight + geometry.screenH * 0.28 - cameraY;
   const dz = stageZ - seat.z;
   const horizontalDistance = Math.hypot(dx, dz) || 1;
   const yaw = Math.atan2(dx, dz);
   const pitch = clamp(Math.atan2(dy, horizontalDistance), -0.62, 0.22);
   const horizontalDirection = Math.cos(pitch);
+  const obstructionLevel = clearance < -0.3
+    ? "かなり埋もれやすい"
+    : clearance < -0.05
+      ? "視界が強く遮られやすい"
+      : clearance < 0.18
+        ? "頭が視界に入りやすい"
+        : clearance < 0.38
+          ? "一部が見切れる可能性"
+          : "前方は比較的見通しやすい";
 
   return {
     input: resolvedInput,
-    camera: { x: seat.x, y: seat.y, z: seat.z },
+    settings: viewSettings,
+    camera: { x: seat.x, y: cameraY, z: seat.z },
+    obstruction: {
+      clearance,
+      level: obstructionLevel,
+      note: "前方1列の高さを単純化した目安です。実際の人の姿勢・座席段差とは異なる場合があります。"
+    },
     gaze: {
       yaw,
       pitch,
@@ -301,6 +339,70 @@ function buildPerformer(THREE, scene, model, stageZ) {
   performer.position.set(-1.3, stagePosition, stageZ + model.stageDepth * 0.13);
   scene.add(performer);
   return performer;
+}
+
+function buildFrontRow(THREE, scene) {
+  const row = new THREE.Group();
+  const bodyGeometry = new THREE.CapsuleGeometry(0.19, 0.42, 4, 8);
+  const headGeometry = new THREE.SphereGeometry(0.13, 12, 10);
+  const hairGeometry = new THREE.SphereGeometry(0.137, 12, 8);
+  const armGeometry = new THREE.CapsuleGeometry(0.065, 0.22, 3, 6);
+  const pantsGeometry = new THREE.CapsuleGeometry(0.09, 0.25, 3, 6);
+  const bodyMaterial = new THREE.MeshStandardMaterial({ color: 0x55535a, roughness: 0.9 });
+  const pantsMaterial = new THREE.MeshStandardMaterial({ color: 0x242630, roughness: 0.9 });
+  const headMaterials = [
+    new THREE.MeshStandardMaterial({ color: 0xb78268, roughness: 0.82 }),
+    new THREE.MeshStandardMaterial({ color: 0xd09a7d, roughness: 0.82 }),
+    new THREE.MeshStandardMaterial({ color: 0x91694f, roughness: 0.82 })
+  ];
+  const hairMaterials = [
+    new THREE.MeshStandardMaterial({ color: 0x18151a, roughness: 0.95 }),
+    new THREE.MeshStandardMaterial({ color: 0x30251f, roughness: 0.95 }),
+    new THREE.MeshStandardMaterial({ color: 0x514238, roughness: 0.95 })
+  ];
+  const people = [];
+
+  for (let index = 0; index < 7; index += 1) {
+    const person = new THREE.Group();
+    const body = new THREE.Mesh(bodyGeometry, bodyMaterial);
+    const head = new THREE.Mesh(headGeometry, headMaterials[index % headMaterials.length]);
+    const hair = new THREE.Mesh(hairGeometry, hairMaterials[index % hairMaterials.length]);
+    const leftArm = new THREE.Mesh(armGeometry, bodyMaterial);
+    const rightArm = new THREE.Mesh(armGeometry, bodyMaterial);
+    const leftLeg = new THREE.Mesh(pantsGeometry, pantsMaterial);
+    const rightLeg = new THREE.Mesh(pantsGeometry, pantsMaterial);
+    person.add(body, head, hair, leftArm, rightArm, leftLeg, rightLeg);
+    person.position.set((index - 3) * 0.78, 0, 1.25);
+    person.scale.x = 0.92 + (index % 3) * 0.07;
+    row.add(person);
+    people.push({ person, body, head, hair, leftArm, rightArm, leftLeg, rightLeg });
+  }
+
+  scene.add(row);
+  return { group: row, people };
+}
+
+function updateFrontRow(frontRow, settings) {
+  const standing = settings.frontRowStanding;
+  const height = settings.frontRowHeightCm / 100;
+  frontRow.people.forEach((person, index) => {
+    const personHeight = height * (0.96 + (index % 4) * 0.025);
+    person.body.position.set(0, personHeight * (standing ? 0.52 : 0.4), 0);
+    person.body.scale.set(1, standing ? 1.14 : 0.82, 0.82);
+    person.head.position.set(0, personHeight * (standing ? 0.9 : 0.62), 0.015);
+    person.hair.position.set(0, personHeight * (standing ? 0.94 : 0.65), -0.015);
+    person.hair.scale.set(1, 0.64, 1);
+    person.leftArm.position.set(-0.25, personHeight * (standing ? 0.51 : 0.4), 0.015);
+    person.rightArm.position.set(0.25, personHeight * (standing ? 0.51 : 0.4), 0.015);
+    person.leftArm.rotation.z = standing ? 0.12 : -0.48;
+    person.rightArm.rotation.z = standing ? -0.12 : 0.48;
+    person.leftLeg.visible = standing;
+    person.rightLeg.visible = standing;
+    if (standing) {
+      person.leftLeg.position.set(-0.11, personHeight * 0.19, 0);
+      person.rightLeg.position.set(0.11, personHeight * 0.19, 0);
+    }
+  });
 }
 
 function buildArenaScene(THREE, scene, venue, event) {
@@ -635,7 +737,7 @@ function buildArenaScene(THREE, scene, venue, event) {
     [0, 0, 0]
   );
   marker.visible = false;
-  return { marker, centerZ };
+  return { marker, centerZ, frontRow: buildFrontRow(THREE, scene) };
 }
 
 function createProceduralArenaRenderer(THREE, canvas, caption, stats, onContextLost) {
@@ -670,6 +772,7 @@ function createProceduralArenaRenderer(THREE, canvas, caption, stats, onContextL
   const camera = new THREE.PerspectiveCamera(59, 1, 0.15, 260);
   const mode = { value: "seat" };
   const reduceMotion = window.matchMedia?.("(prefers-reduced-motion: reduce)")?.matches;
+  let viewSettings = normalizeViewSettings();
   let arena = null;
   let arenaKey = "";
   let latest = null;
@@ -711,7 +814,7 @@ function createProceduralArenaRenderer(THREE, canvas, caption, stats, onContextL
 
   const setCamera = () => {
     if (!latest || !arena) return;
-    const diagnostics = getSeatViewV2Diagnostics(latest.venue, latest.event, latest.input);
+    const diagnostics = getSeatViewV2Diagnostics(latest.venue, latest.event, latest.input, latest.settings);
     currentSeat = diagnostics.camera;
     yaw = diagnostics.gaze.yaw;
     pitch = diagnostics.gaze.pitch;
@@ -720,8 +823,15 @@ function createProceduralArenaRenderer(THREE, canvas, caption, stats, onContextL
       camera.lookAt(0, 1.5, arena.centerZ);
       arena.marker.position.set(currentSeat.x, currentSeat.y - 1.05, currentSeat.z);
       arena.marker.visible = true;
+      arena.frontRow.group.visible = false;
     } else {
       arena.marker.visible = false;
+      const eyeRatio = diagnostics.settings.viewerStanding ? 0.92 : 0.70;
+      const seatFloorY = currentSeat.y - diagnostics.settings.viewerHeightCm / 100 * eyeRatio;
+      arena.frontRow.group.position.set(currentSeat.x, seatFloorY - 0.2, currentSeat.z);
+      arena.frontRow.group.rotation.y = yaw;
+      arena.frontRow.group.visible = true;
+      updateFrontRow(arena.frontRow, diagnostics.settings);
       lookFromSeat();
     }
     render();
@@ -864,9 +974,17 @@ function createProceduralArenaRenderer(THREE, canvas, caption, stats, onContextL
   resize();
 
   return {
-    show(venue, event, input) {
-      latest = { venue, event, input };
+    show(venue, event, input, settings = viewSettings) {
+      viewSettings = normalizeViewSettings(settings);
+      latest = { venue, event, input, settings: viewSettings };
       updateScene();
+    },
+    setViewSettings(settings) {
+      viewSettings = normalizeViewSettings(settings);
+      if (latest) {
+        latest.settings = viewSettings;
+        updateScene();
+      }
     },
     setMode,
     start,
@@ -889,8 +1007,25 @@ export function createSeatView3dV2(canvas, caption, stats) {
   let loadPromise = null;
   let latest = null;
   let currentMode = "seat";
+  let viewSettings = normalizeViewSettings();
   let running = false;
   let failureMessage = "";
+
+  const updateViewSummary = () => {
+    if (!stats || !latest) return;
+    const diagnostics = getSeatViewV2Diagnostics(
+      latest.venue,
+      latest.event,
+      latest.input,
+      latest.settings
+    );
+    const baseText = stats.textContent.split("\n埋もれ方の目安:")[0];
+    stats.textContent = [
+      baseText,
+      `埋もれ方の目安: ${diagnostics.obstruction.level}（前方頭部との差 ${Math.round(diagnostics.obstruction.clearance * 100)} cm）`,
+      diagnostics.obstruction.note
+    ].join("\n");
+  };
 
   const reportFailure = (error) => {
     console.error("Seat view V2 WebGL rendering could not start.", error);
@@ -909,10 +1044,13 @@ export function createSeatView3dV2(canvas, caption, stats) {
           threeRenderer = null;
           loadPromise = null;
           lostRenderer?.dispose();
-          if (latest) fallback.show(latest.positioned.venue, latest.event, latest.positioned.input);
+          if (latest) {
+            fallback.show(latest.positioned.venue, latest.event, latest.positioned.input);
+            updateViewSummary();
+          }
           reportFailure(new Error("WebGL context was lost."));
         });
-        if (latest) threeRenderer.show(latest.venue, latest.event, latest.input);
+        if (latest) threeRenderer.show(latest.venue, latest.event, latest.input, latest.settings);
         threeRenderer.setMode(currentMode);
         fallback.stop();
         if (running) threeRenderer.start();
@@ -941,17 +1079,25 @@ export function createSeatView3dV2(canvas, caption, stats) {
       fallback.setMode(currentMode);
       threeRenderer?.setMode(currentMode);
     },
+    setViewSettings(settings) {
+      viewSettings = normalizeViewSettings(settings);
+      if (!latest) return;
+      latest.settings = viewSettings;
+      threeRenderer?.setViewSettings(viewSettings);
+      updateViewSummary();
+    },
     show(venue, event, input = {}) {
       const resolvedInput = previewInput(venue || {}, input || {});
       const positioned = positionArgs(venue || {}, resolvedInput);
-      latest = { venue, event, input: resolvedInput, positioned };
+      latest = { venue, event, input: resolvedInput, positioned, settings: viewSettings };
       running = true;
       fallback.show(positioned.venue, event, positioned.input);
+      updateViewSummary();
       if (failureMessage && stats && !stats.textContent.includes(failureMessage)) {
         stats.textContent = `${stats.textContent} ${failureMessage}`;
       }
       if (threeRenderer) {
-        threeRenderer.show(venue, event, resolvedInput);
+        threeRenderer.show(venue, event, resolvedInput, viewSettings);
         threeRenderer.setMode(currentMode);
         fallback.stop();
       } else {

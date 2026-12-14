@@ -5,11 +5,11 @@ import {
   runTransaction, serverTimestamp, setDoc, writeBatch
 } from "https://www.gstatic.com/firebasejs/10.8.0/firebase-firestore.js";
 import { getFunctions, httpsCallable } from "https://www.gstatic.com/firebasejs/10.8.0/firebase-functions.js";
-import { createSeatView3d } from "./live-seat-3d.js?v=20261214-seat-bright";
+import { createSeatView3d } from "./live-seat-3d.js?v=202612141153-seat-view-v2";
 import {
   createSeatView3dV2,
   getSeatViewV2Diagnostics
-} from "./live-seat-3d-v2.js?v=20261214-seat-bright";
+} from "./live-seat-3d-v2.js?v=202612141153-seat-view-v2";
 
 window.SEAT_VIEW_CONFIG ||= {};
 const seatViewQuery = new URLSearchParams(window.location.search);
@@ -506,6 +506,9 @@ function seatViewInput() {
 
 let seatView3d = null;
 let seatView3dUsesV2 = null;
+let seatView3dOpen = false;
+let seatViewNativeFullscreen = false;
+let seatView3dPlaceholder = null;
 let seatViewDebugPanel = null;
 let seatViewDebugOutput = null;
 let previousSeatViewDebugPosition = null;
@@ -549,7 +552,7 @@ function updateSeatViewDebug(input, event, venue, seatViewVenue, section) {
   ensureSeatViewDebugPanel();
   if (!seatViewDebugOutput) return;
 
-  const diagnostics = getSeatViewV2Diagnostics(seatViewVenue, event, input);
+  const diagnostics = getSeatViewV2Diagnostics(seatViewVenue, event, input, seatViewProfile());
   const camera = diagnostics.camera;
   const rawSeatNumber = String($("seat-number")?.value || "").trim();
   const receivedSeatNumber = String(input.seatNum ?? "").trim();
@@ -640,8 +643,10 @@ function updateSeatViewDebug(input, event, venue, seatViewVenue, section) {
     `フォームの生入力: ${formatSeatViewFields(rawFormInput)}`,
     `show() 受信入力: ${formatSeatViewFields(input)}`,
     `V2計算用入力: ${effectiveFields}`,
+    `視界プロフィール: 自分 ${diagnostics.settings.viewerHeightCm}cm・前方 ${diagnostics.settings.frontRowHeightCm}cm・自分 ${diagnostics.settings.viewerStanding ? "立位" : "着席"}・前方 ${diagnostics.settings.frontRowStanding ? "立位" : "着席"}`,
     `カメラ位置 (x, y, z): (${camera.x.toFixed(3)}, ${camera.y.toFixed(3)}, ${camera.z.toFixed(3)}) m`,
     `初期視線（ドラッグ操作は未反映）: ${gazeSummary}`,
+    `前方席の埋もれ方目安: ${diagnostics.obstruction.level}（頭部との差 ${Math.round(diagnostics.obstruction.clearance * 100)}cm）`,
     `席番号による座標変化: ${seatChangeResult}`,
     `区画の番号範囲: ${rangeStatus}`,
     "キャッシュ: ページからは検出不可（必要なら強制再読み込み）",
@@ -656,7 +661,76 @@ function updateSeatViewDebug(input, event, venue, seatViewVenue, section) {
   };
 }
 
+function seatViewProfile() {
+  return {
+    viewerHeightCm: Number($("seat-view-height")?.value) || 165,
+    frontRowHeightCm: Number($("seat-view-front-height")?.value) || 170,
+    viewerStanding: $("seat-view-standing")?.checked === true,
+    frontRowStanding: $("seat-view-front-standing")?.checked === true
+  };
+}
+
+function updateSeatViewProfileLabels() {
+  $("seat-view-height-value").textContent = `${$("seat-view-height").value} cm`;
+  $("seat-view-front-height-value").textContent = `${$("seat-view-front-height").value} cm`;
+}
+
+function openSeatView3d() {
+  const card = $("seat-view3d-card");
+  if (!card || seatView3dOpen) return;
+  if (!seatView3dPlaceholder) {
+    seatView3dPlaceholder = document.createComment("seat view fullscreen placeholder");
+    card.before(seatView3dPlaceholder);
+  }
+  document.body.appendChild(card);
+  card.hidden = false;
+  card.classList.add("is-fullscreen");
+  seatView3dOpen = true;
+  refreshSeatView3d();
+
+  if (typeof card.requestFullscreen !== "function") {
+    $("seat-view3d-caption").textContent += " · ブラウザー全画面は非対応のため、画面内最大表示です";
+    return;
+  }
+  const fullscreenRequest = card.requestFullscreen();
+  if (!fullscreenRequest || typeof fullscreenRequest.then !== "function") {
+    seatViewNativeFullscreen = document.fullscreenElement === card;
+    return;
+  }
+  fullscreenRequest.then(() => {
+    seatViewNativeFullscreen = document.fullscreenElement === card;
+  }).catch((error) => {
+    seatViewNativeFullscreen = false;
+    if (seatView3dOpen) {
+      $("seat-view3d-caption").textContent += " · 全画面APIを利用できないため、画面内最大表示です";
+      console.warn("Seat view fullscreen request was unavailable; using viewport-sized display.", error);
+    }
+  });
+}
+
+function closeSeatView3d(exitNativeFullscreen = true) {
+  const card = $("seat-view3d-card");
+  if (!card || !seatView3dOpen) return;
+  const shouldExitFullscreen = exitNativeFullscreen && document.fullscreenElement === card;
+  seatView3dOpen = false;
+  seatViewNativeFullscreen = false;
+  card.classList.remove("is-fullscreen");
+  card.hidden = true;
+  if (seatView3dPlaceholder?.isConnected) {
+    seatView3dPlaceholder.after(card);
+    seatView3dPlaceholder.remove();
+    seatView3dPlaceholder = null;
+  }
+  seatView3d?.stop();
+  if (shouldExitFullscreen) {
+    document.exitFullscreen().catch((error) => {
+      console.error("Seat view fullscreen could not be exited.", error);
+    });
+  }
+}
+
 function refreshSeatView3d() {
+  if (!seatView3dOpen) return;
   const canvas = $("seat-view3d");
   if (!canvas) return;
   if (!seatView3d) {
@@ -665,6 +739,7 @@ function refreshSeatView3d() {
     seatView3d = createView(canvas, $("seat-view3d-caption"), $("seat-view3d-stats"));
   }
   const useV2 = seatView3dUsesV2;
+  seatView3d.setViewSettings?.(seatViewProfile());
   const own = state.user && state.reportByUid.get(state.user.uid);
   const typed = seatViewInput();
   const venue = currentVenue();
@@ -1615,8 +1690,21 @@ async function initLiveSeatMap() {
       setReportMessage(error?.message || "入力内容を確認してください。", "error");
     });
   });
+  updateSeatViewProfileLabels();
+  $("seat-view3d-open")?.addEventListener("click", openSeatView3d);
+  $("seat-view3d-close")?.addEventListener("click", () => closeSeatView3d());
   $("seat-view3d-seat")?.addEventListener("click", () => seatView3d?.setMode("seat"));
   $("seat-view3d-bird")?.addEventListener("click", () => seatView3d?.setMode("bird"));
+  ["seat-view-height", "seat-view-front-height", "seat-view-standing", "seat-view-front-standing"].forEach((id) => {
+    $(id)?.addEventListener("input", () => {
+      updateSeatViewProfileLabels();
+      refreshSeatView3d();
+    });
+    $(id)?.addEventListener("change", () => {
+      updateSeatViewProfileLabels();
+      refreshSeatView3d();
+    });
+  });
   ["seat-block-row", "seat-block-col", "seat-row-num", "seat-number", "seat-stand-floor"].forEach((id) => {
     $(id)?.addEventListener("input", () => refreshSeatView3d());
     $(id)?.addEventListener("change", () => refreshSeatView3d());
@@ -1661,6 +1749,7 @@ window.openLiveSeatMap = function openLiveSeatMap() {
 };
 
 window.closeLiveSeatMap = function closeLiveSeatMap() {
+  closeSeatView3d();
   $("live-seat-map")?.classList.add("hidden");
   document.body.style.overflow = state.bodyOverflow;
   state.zoom = 1;
@@ -1668,6 +1757,13 @@ window.closeLiveSeatMap = function closeLiveSeatMap() {
   state.panY = 0;
   seatView3d?.stop();
 };
+
+document.addEventListener("fullscreenchange", () => {
+  const card = $("seat-view3d-card");
+  if (seatViewNativeFullscreen && seatView3dOpen && document.fullscreenElement !== card) {
+    closeSeatView3d(false);
+  }
+});
 
 onAuthStateChanged(auth, (user) => {
   const previousUid = state.user?.uid;
@@ -1693,6 +1789,10 @@ onAuthStateChanged(auth, (user) => {
 
 document.addEventListener("keydown", (event) => {
   if (event.key === "Escape" && !$("live-seat-map")?.classList.contains("hidden")) {
+    if (seatView3dOpen) {
+      closeSeatView3d();
+      return;
+    }
     window.closeLiveSeatMap();
   }
 });
