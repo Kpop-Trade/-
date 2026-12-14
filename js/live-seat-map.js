@@ -5,11 +5,16 @@ import {
   runTransaction, serverTimestamp, setDoc, writeBatch
 } from "https://www.gstatic.com/firebasejs/10.8.0/firebase-firestore.js";
 import { getFunctions, httpsCallable } from "https://www.gstatic.com/firebasejs/10.8.0/firebase-functions.js";
-import { createSeatView3d } from "./live-seat-3d.js?v=20261214-seat-top";
+import { createSeatView3d } from "./live-seat-3d.js?v=202612141230-lala-stage";
 import {
   createSeatView3dV2,
   getSeatViewV2Diagnostics
-} from "./live-seat-3d-v2.js?v=20261214-seat-top";
+} from "./live-seat-3d-v2.js?v=202612141230-lala-stage";
+import {
+  getLalaArenaSection,
+  LALA_ARENA_GRID,
+  LALA_ARENA_LAYOUT
+} from "./lala-arena-layout.js?v=202612141230-lala-stage";
 
 window.SEAT_VIEW_CONFIG ||= {};
 const seatViewQuery = new URLSearchParams(window.location.search);
@@ -211,9 +216,42 @@ function rowIndex(row, maxRows) {
   return Math.min(maxRows - 1, Math.max(0, Number.isFinite(index) ? index : 0));
 }
 
+function seatGridFor(venue, areaType) {
+  return areaType === "arena" && canonicalVenueId(venue?.id) === LALA_VENUE_ID
+    ? LALA_ARENA_GRID
+    : venue.defaultGrid;
+}
+
+function updateSeatInputLimits() {
+  const venue = currentVenue();
+  const areaType = $("seat-area-type")?.value || state.mapArea;
+  const grid = seatGridFor(venue, areaType);
+  const isLalaArena = areaType === "arena" && canonicalVenueId(venue.id) === LALA_VENUE_ID;
+  const section = isLalaArena
+    ? getLalaArenaSection($("seat-block-row")?.value, $("seat-block-col")?.value)
+    : null;
+  const colInput = $("seat-block-col");
+  const rowInput = $("seat-row-num");
+  const seatInput = $("seat-number");
+  if (colInput) colInput.max = String(grid.maxCols);
+  if (rowInput) {
+    rowInput.max = String(section?.rowCount || (isLalaArena ? grid.avgRowsPerBlock : 300));
+    if (isLalaArena) rowInput.placeholder = `例：1〜${grid.avgRowsPerBlock}`;
+    else rowInput.placeholder = "例：16";
+  }
+  if (seatInput) {
+    seatInput.max = String(section?.seatsPerRow || (isLalaArena ? grid.avgSeatsPerRow : 1000));
+    if (isLalaArena) seatInput.placeholder = `例：1〜${section?.seatsPerRow || grid.avgSeatsPerRow}`;
+    else seatInput.placeholder = "例：24";
+  }
+}
+
 function reportCellKey(report) {
   const venue = currentVenue();
-  return `${rowIndex(report.blockRow, venue.defaultGrid.maxRows)}:${Math.min(venue.defaultGrid.maxCols, Math.max(1, Number(report.blockCol) || 1))}`;
+  if (report.areaType === "arena" && canonicalVenueId(venue.id) === LALA_VENUE_ID &&
+      !getLalaArenaSection(report.blockRow, report.blockCol)) return "";
+  const grid = seatGridFor(venue, report.areaType);
+  return `${rowIndex(report.blockRow, grid.maxRows)}:${Math.min(grid.maxCols, Math.max(1, Number(report.blockCol) || 1))}`;
 }
 
 function aggregateArenaReports() {
@@ -221,6 +259,7 @@ function aggregateArenaReports() {
   const blocks = new Map();
   for (const report of mapData().filter((item) => item.areaType === "arena")) {
     const key = reportCellKey(report);
+    if (!key) continue;
     const block = blocks.get(key) || {
       count: 0, vip: 0, maxRow: 0, maxSeat: 0, features: {}, reports: []
     };
@@ -273,8 +312,131 @@ function renderStandTabs() {
   }));
 }
 
+function renderLalaArenaMap(blocks) {
+  const { width, height } = LALA_ARENA_LAYOUT.map;
+  const centerStage = !state.event?.stagePattern || state.event.stagePattern === "center_stage_hanamichi";
+  const unmappedReports = mapData().filter((report) =>
+    report.areaType === "arena" && !getLalaArenaSection(report.blockRow, report.blockCol)
+  ).length;
+  let cells = "";
+
+  for (const rowLayout of LALA_ARENA_LAYOUT.rows) {
+    for (const col of rowLayout.activeCols) {
+      const section = getLalaArenaSection(rowLayout.row, col);
+      if (!section) continue;
+      const key = `${rowIndex(section.row, LALA_ARENA_GRID.maxRows)}:${section.col}`;
+      const aggregate = blocks.get(key);
+      const x = section.mapX, y = section.mapY, w = section.mapWidth, h = section.mapHeight;
+      const insetX = 8, insetY = 31;
+      const usableWidth = Math.max(1, w - insetX * 2);
+      const usableHeight = Math.max(1, h - insetY - 8);
+      let seatDots = "";
+      for (let row = 0; row < section.rowCount; row += 1) {
+        for (let seat = 0; seat < section.seatsPerRow; seat += 1) {
+          const cx = x + insetX + (seat + 0.5) * usableWidth / section.seatsPerRow;
+          const cy = y + insetY + (row + 0.5) * usableHeight / section.rowCount;
+          seatDots += `M${cx - 1.35} ${cy}a1.35 1.35 0 1 0 2.7 0a1.35 1.35 0 1 0 -2.7 0`;
+        }
+      }
+
+      const own = aggregate?.reports.find((report) => report.uid && report.uid === state.user?.uid);
+      let ownPin = "";
+      if (own) {
+        const seat = Math.min(section.seatsPerRow, Math.max(1, Number(own.seatNum) || 1));
+        const row = Math.min(section.rowCount, Math.max(1, Number(own.rowNum) || 1));
+        const cx = x + insetX + (seat - 0.5) * usableWidth / section.seatsPerRow;
+        const cy = y + insetY + (row - 0.5) * usableHeight / section.rowCount;
+        ownPin = `<circle cx="${cx}" cy="${cy}" r="5" fill="#e11d75" stroke="#fff" stroke-width="2"/>`;
+      }
+
+      const fill = aggregate?.count ? blockColor(aggregate.count) : "#fff";
+      const countLabel = aggregate?.count ? `${aggregate.count}件` : "";
+      cells += `<g class="lala-arena-section" data-block-row="${section.row}" data-block-col="${section.col}" role="button" tabindex="0" aria-label="${section.row}${section.col}、${section.door}、報告${aggregate?.count || 0}件">
+        <rect x="${x}" y="${y}" width="${w}" height="${h}" rx="7" fill="${fill}" stroke="#cfc9d5" stroke-width="1.5"/>
+        <path d="${seatDots}" fill="#c9c5cf"/>
+        ${ownPin}
+        <text x="${x + w / 2}" y="${y + 13}" text-anchor="middle" class="lala-arena-label">${section.row}${section.col}</text>
+        <text x="${x + w / 2}" y="${y + 25}" text-anchor="middle" class="lala-arena-door">${section.door}</text>
+        <text x="${x + w / 2}" y="${y + h - 4}" text-anchor="middle" class="lala-arena-count">${countLabel}</text>
+      </g>`;
+      [1, 5, 10, 15].forEach((rowNum) => {
+        if (rowNum > section.rowCount) return;
+        const cy = y + insetY + (rowNum - 0.5) * usableHeight / section.rowCount + 2.5;
+        cells += `<text x="${x - 3}" y="${cy}" text-anchor="end" class="lala-arena-axis">${rowNum}</text>`;
+      });
+    }
+  }
+
+  const walkways = LALA_ARENA_LAYOUT.nonSeatCells.map((cell) => {
+    const column = LALA_ARENA_LAYOUT.columns.find((item) => item.col === cell.col);
+    const row = LALA_ARENA_LAYOUT.rows.find((item) => item.row === cell.row);
+    if (!column || !row) return "";
+    const override = LALA_ARENA_LAYOUT.sectionOverrides[`${cell.row}${cell.col}`] || {};
+    const y = override.mapY ?? row.mapY;
+    const h = override.mapHeight ?? row.mapHeight;
+    return `<g aria-label="${cell.label}">
+      <rect x="${column.mapX}" y="${y}" width="${column.mapWidth}" height="${h}" rx="7" fill="#e7e5ec" stroke="#d4d0da"/>
+      <text x="${column.mapX + column.mapWidth / 2}" y="${y + h / 2}" text-anchor="middle" class="lala-arena-walkway">${cell.label}</text>
+    </g>`;
+  }).join("");
+
+  const stage = LALA_ARENA_LAYOUT.stage;
+  const stageMarkup = centerStage
+    ? `<rect x="${stage.main.mapX}" y="${stage.main.mapY}" width="${stage.main.mapWidth}" height="${stage.main.mapHeight}" rx="9" class="lala-arena-stage"/>
+       <text x="${stage.main.mapX + stage.main.mapWidth / 2}" y="${stage.main.mapY + 28}" text-anchor="middle" class="lala-arena-stage-label">MAIN STAGE</text>
+       <rect x="${stage.runway.mapX}" y="${stage.runway.mapY}" width="${stage.runway.mapWidth}" height="${stage.runway.mapHeight}" class="lala-arena-runway"/>
+       <text x="${stage.runway.mapX + stage.runway.mapWidth / 2}" y="${stage.runway.mapY + stage.runway.mapHeight / 2}" text-anchor="middle" class="lala-arena-walkway" transform="rotate(-90 ${stage.runway.mapX + stage.runway.mapWidth / 2} ${stage.runway.mapY + stage.runway.mapHeight / 2})">花道</text>
+       <rect x="${stage.center.mapX}" y="${stage.center.mapY}" width="${stage.center.mapWidth}" height="${stage.center.mapHeight}" rx="12" class="lala-arena-stage"/>
+       <text x="${stage.center.mapX + stage.center.mapWidth / 2}" y="${stage.center.mapY + 54}" text-anchor="middle" class="lala-arena-stage-label">CENTER STAGE</text>
+       <text x="${stage.center.mapX + stage.center.mapWidth / 2}" y="${stage.center.mapY + 76}" text-anchor="middle" class="lala-arena-stage-note">仮・約10m×8m</text>`
+    : `<rect x="${stage.main.mapX}" y="${stage.main.mapY}" width="${stage.main.mapWidth}" height="${stage.main.mapHeight}" rx="9" class="lala-arena-stage"/>
+       <text x="${stage.main.mapX + stage.main.mapWidth / 2}" y="${stage.main.mapY + 28}" text-anchor="middle" class="lala-arena-stage-label">MAIN STAGE</text>`;
+
+  const svg = `<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 ${width} ${height}" role="img" aria-label="ららアリーナ東京ベイ アリーナ座席配置イメージ">
+    <style>
+      .lala-arena-section{cursor:pointer}.lala-arena-section:focus rect,.lala-arena-section:hover rect{stroke:#be185d;stroke-width:3}
+      .lala-arena-label{font-size:12px;font-weight:800;fill:#33283a;pointer-events:none}
+      .lala-arena-door,.lala-arena-count{font-size:8px;font-weight:700;fill:#6b6171;pointer-events:none}
+      .lala-arena-axis{font-size:7px;fill:#817889;pointer-events:none}
+      .lala-arena-walkway{font-size:10px;font-weight:700;fill:#766e7e;pointer-events:none}
+      .lala-arena-stage,.lala-arena-runway{fill:#c8c8d3}
+      .lala-arena-stage-label{font-size:13px;font-weight:900;letter-spacing:1px;fill:#414453;pointer-events:none}
+      .lala-arena-stage-note{font-size:10px;font-weight:700;fill:#555868;pointer-events:none}
+    </style>
+    ${cells}${walkways}${stageMarkup}
+    ${unmappedReports ? `<text x="${width / 2}" y="750" text-anchor="middle" class="lala-arena-count">旧区画表記など、位置不明の報告 ${unmappedReports}件は区画に表示していません</text>` : ""}
+    <text x="${width / 2}" y="766" text-anchor="middle" class="live-seat-level-label">FLOOR · ${esc(LALA_ARENA_LAYOUT.note)}</text>
+  </svg>`;
+  $("seat-map-content").innerHTML = svg;
+  $("seat-map-content").style.transform = `translate(${state.panX}px, ${state.panY}px) scale(${state.zoom})`;
+  $("seat-map-content").querySelectorAll(".lala-arena-section").forEach((sectionNode) => {
+    const select = () => {
+      const row = sectionNode.dataset.blockRow;
+      const col = Number(sectionNode.dataset.blockCol);
+      state.mapArea = "arena";
+      $("seat-area-type").value = "arena";
+      $("seat-block-row").value = row;
+      $("seat-block-col").value = col;
+      updateSeatInputLimits();
+      showBlockDetail({ areaType: "arena", blockRow: row, blockCol: col });
+      refreshSeatView3d();
+    };
+    sectionNode.addEventListener("click", select);
+    sectionNode.addEventListener("keydown", (event) => {
+      if (event.key === "Enter" || event.key === " ") {
+        event.preventDefault();
+        select();
+      }
+    });
+  });
+}
+
 function renderArenaMap() {
   const { venue, blocks } = aggregateArenaReports();
+  if (venue.id === LALA_VENUE_ID) {
+    renderLalaArenaMap(blocks);
+    return;
+  }
   const { maxCols, maxRows, avgRowsPerBlock, avgSeatsPerRow } = venue.defaultGrid;
   const widthByCol = Array.from({ length: maxCols }, (_, col) => {
     const widest = Math.max(0, ...Array.from({ length: maxRows }, (_, row) =>
@@ -821,6 +983,7 @@ function renderMap() {
     state.standFloor = venue.standSections[0] || "";
     $("seat-stand-floor").value = state.standFloor;
   }
+  updateSeatInputLimits();
   renderAreaTabs();
   renderStandTabs();
   if (state.mapArea === "stand") renderStandMap();
@@ -838,15 +1001,17 @@ function showBlockDetail(selection) {
   const selectedFloor = selection.areaType === "stand"
     ? displayStandFloor(selection) || selection.standFloor || state.standFloor
     : "";
+  const grid = seatGridFor(venue, selection.areaType);
   const filtered = mapData().filter((report) => report.areaType === selection.areaType &&
-    reportCellKey(report) === `${rowIndex(selection.blockRow, venue.defaultGrid.maxRows)}:${Math.min(venue.defaultGrid.maxCols, Math.max(1, Number(selection.blockCol) || 1))}` &&
+    reportCellKey(report) === `${rowIndex(selection.blockRow, grid.maxRows)}:${Math.min(grid.maxCols, Math.max(1, Number(selection.blockCol) || 1))}` &&
     (selection.areaType !== "stand" || displayStandFloor(report) === selectedFloor));
   const vipCount = filtered.filter((report) => report.ticketTier === "vip").length;
   const vipPercent = filtered.length ? Math.round(vipCount / filtered.length * 100) : 0;
   const maxRow = Math.max(0, ...filtered.map((report) => Number(report.rowNum) || 0));
   const maxSeat = Math.max(0, ...filtered.map((report) => Number(report.seatNum) || 0));
   const nearbyCount = mapData().filter((report) => report.areaType === selection.areaType &&
-    Math.abs(rowIndex(report.blockRow, venue.defaultGrid.maxRows) - rowIndex(selection.blockRow, venue.defaultGrid.maxRows)) <= 1 &&
+    reportCellKey(report) &&
+    Math.abs(rowIndex(report.blockRow, grid.maxRows) - rowIndex(selection.blockRow, grid.maxRows)) <= 1 &&
     Math.abs((Number(report.blockCol) || 1) - (Number(selection.blockCol) || 1)) <= 1 &&
     (selection.areaType !== "stand" || displayStandFloor(report) === selectedFloor)).length;
   const floor = selection.areaType === "stand" ? ` · ${esc(selectedFloor)}` : "";
@@ -867,8 +1032,10 @@ function updateNearbyText() {
     return;
   }
   const venue = currentVenue();
+  const grid = seatGridFor(venue, own.areaType);
   const nearby = mapData().filter((report) => report.areaType === own.areaType &&
-    Math.abs(rowIndex(report.blockRow, venue.defaultGrid.maxRows) - rowIndex(own.blockRow, venue.defaultGrid.maxRows)) <= 1 &&
+    reportCellKey(report) &&
+    Math.abs(rowIndex(report.blockRow, grid.maxRows) - rowIndex(own.blockRow, grid.maxRows)) <= 1 &&
     Math.abs((Number(report.blockCol) || 1) - (Number(own.blockCol) || 1)) <= 1 &&
     (own.areaType !== "stand" || displayStandFloor(report) === displayStandFloor(own))).length;
   target.textContent = `近くの席の報告：${nearby}件`;
@@ -1108,6 +1275,7 @@ function fillFormFromReport(report) {
   $("seat-ticket-tier").value = report.ticketTier || "general";
   $("seat-adjacent-feature").value = report.adjacentFeature || "none";
   $("seat-floor-field").classList.toggle("hidden", report.areaType !== "stand");
+  updateSeatInputLimits();
 }
 
 function reportFromForm() {
@@ -1118,16 +1286,28 @@ function reportFromForm() {
   const rowNum = Number($("seat-row-num").value);
   const seatNum = Number($("seat-number").value);
   if (!state.event) throw new Error("公演を選択してください。");
-  if (!/^[A-G1-7]$/.test(blockRow) || rowIndex(blockRow, venue.defaultGrid.maxRows) >= venue.defaultGrid.maxRows) {
-    throw new Error(`縦ブロックは A〜${String.fromCharCode(64 + venue.defaultGrid.maxRows)} または 1〜${venue.defaultGrid.maxRows} で入力してください。`);
+  const grid = seatGridFor(venue, areaType);
+  if (!/^[A-G1-7]$/.test(blockRow) || rowIndex(blockRow, grid.maxRows) >= grid.maxRows) {
+    throw new Error(`縦ブロックは A〜${String.fromCharCode(64 + grid.maxRows)} または 1〜${grid.maxRows} で入力してください。`);
   }
-  if (!Number.isInteger(blockCol) || blockCol < 1 || blockCol > venue.defaultGrid.maxCols) {
-    throw new Error(`横ブロック番号は1〜${venue.defaultGrid.maxCols}で入力してください。`);
+  if (!Number.isInteger(blockCol) || blockCol < 1 || blockCol > grid.maxCols) {
+    throw new Error(`横ブロック番号は1〜${grid.maxCols}で入力してください。`);
   }
-  if (!Number.isInteger(rowNum) || rowNum < 1 || rowNum > 300) throw new Error("列番号は1〜300の整数で入力してください。");
-  if (!Number.isInteger(seatNum) || seatNum < 1 || seatNum > 1000) throw new Error("席番号は1〜1000の整数で入力してください。");
   if (!["arena", "stand"].includes(areaType)) throw new Error("エリアを選択してください。");
   if (!enabledAreas().includes(areaType)) throw new Error("この公演では選択したエリアが無効です。");
+  const isLalaArena = areaType === "arena" && venue.id === LALA_VENUE_ID;
+  const arenaSection = isLalaArena ? getLalaArenaSection(blockRow, blockCol) : null;
+  if (isLalaArena && !arenaSection) {
+    throw new Error("座席マップで座席のあるアリーナ区画（A1〜A3・A5〜A7、B1〜B7、C1〜C3・C6〜C7）を選択してください。");
+  }
+  const maxRowNum = arenaSection?.rowCount || 300;
+  const maxSeatNum = arenaSection?.seatsPerRow || 1000;
+  if (!Number.isInteger(rowNum) || rowNum < 1 || rowNum > maxRowNum) {
+    throw new Error(`列番号は1〜${maxRowNum}の整数で入力してください。`);
+  }
+  if (!Number.isInteger(seatNum) || seatNum < 1 || seatNum > maxSeatNum) {
+    throw new Error(`席番号は1〜${maxSeatNum}の整数で入力してください。`);
+  }
   const standFloor = areaType === "stand" ? $("seat-stand-floor").value : "";
   if (areaType === "stand" && !venue.standSections.includes(standFloor)) throw new Error("会場のスタンド階を選択してください。");
   if (areaType === "stand" && venue.id === LALA_VENUE_ID) {
@@ -1687,8 +1867,14 @@ async function initLiveSeatMap() {
     });
   });
   ["seat-block-row", "seat-block-col", "seat-row-num", "seat-number", "seat-stand-floor"].forEach((id) => {
-    $(id)?.addEventListener("input", () => refreshSeatView3d());
-    $(id)?.addEventListener("change", () => refreshSeatView3d());
+    $(id)?.addEventListener("input", () => {
+      if (id === "seat-block-row" || id === "seat-block-col") updateSeatInputLimits();
+      refreshSeatView3d();
+    });
+    $(id)?.addEventListener("change", () => {
+      if (id === "seat-block-row" || id === "seat-block-col") updateSeatInputLimits();
+      refreshSeatView3d();
+    });
   });
   $("seat-share-button").addEventListener("click", () => void shareSeatCard());
   $("seat-zoom-in").addEventListener("click", () => changeZoom(.2));
