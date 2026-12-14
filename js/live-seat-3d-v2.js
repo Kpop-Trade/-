@@ -1,4 +1,4 @@
-import { createSeatView3d, locateSeat } from "./live-seat-3d.js?v=202612150200-seat-light";
+import { createSeatView3d, locateSeat } from "./live-seat-3d.js?v=202612150815-seat-open";
 import {
   forEachLalaStandSeat,
   getLalaArenaSection,
@@ -9,7 +9,7 @@ import {
   LALA_ARENA_GRID,
   LALA_ARENA_LAYOUT,
   locateLalaStand
-} from "./lala-arena-layout.js?v=202612150200-seat-light";
+} from "./lala-arena-layout.js?v=202612150815-seat-open";
 
 const FALLBACK_GRID = {
   maxCols: 6,
@@ -1114,30 +1114,31 @@ function buildArenaScene(THREE, scene, venue, event) {
   };
 
   if (isLala) {
-    for (const rowLayout of LALA_ARENA_LAYOUT.rows) {
-      for (const col of rowLayout.activeCols) {
-        const section = getLalaArenaSection(rowLayout.row, col);
-        if (!section) continue;
-        const chairWidthScale = Math.min(1, section.worldWidth / section.seatsPerRow / 0.62);
-        for (let row = 0; row < section.rowCount; row += 1) {
-          const rowProgress = (row + 0.5) / section.rowCount;
-          const z = section.worldZStart + rowProgress * (section.worldZEnd - section.worldZStart);
-          for (let seat = 0; seat < section.seatsPerRow; seat += 1) {
-            const seatProgress = (seat + 0.5) / section.seatsPerRow;
-            const x = section.worldX - section.worldWidth * 0.5 + seatProgress * section.worldWidth;
-            if (lalaSeatBlocked(x, z, centerStage)) continue;
-            if (light && (row + seat) % 2 === 1) continue;
-            addSeat(x, 0.35, z, lalaMainStageYaw(x, z), chairWidthScale);
+    if (!light) {
+      for (const rowLayout of LALA_ARENA_LAYOUT.rows) {
+        for (const col of rowLayout.activeCols) {
+          const section = getLalaArenaSection(rowLayout.row, col);
+          if (!section) continue;
+          const chairWidthScale = Math.min(1, section.worldWidth / section.seatsPerRow / 0.62);
+          for (let row = 0; row < section.rowCount; row += 1) {
+            const rowProgress = (row + 0.5) / section.rowCount;
+            const z = section.worldZStart + rowProgress * (section.worldZEnd - section.worldZStart);
+            for (let seat = 0; seat < section.seatsPerRow; seat += 1) {
+              const seatProgress = (seat + 0.5) / section.seatsPerRow;
+              const x = section.worldX - section.worldWidth * 0.5 + seatProgress * section.worldWidth;
+              if (lalaSeatBlocked(x, z, centerStage)) continue;
+              addSeat(x, 0.35, z, lalaMainStageYaw(x, z), chairWidthScale);
+            }
           }
         }
       }
+      const stageFrontZ = LALA_ARENA_LAYOUT.stage.main.worldZ + LALA_ARENA_LAYOUT.stage.main.worldDepth * 0.5;
+      forEachLalaStandSeat(centerStage, (seat) => {
+        if (!centerStage && seat.z < stageFrontZ + 2 && Math.abs(seat.x) < 16 && seat.y < 10) return;
+        addSeat(seat.x, seat.y, seat.z, seat.yaw);
+      });
     }
-    const stageFrontZ = LALA_ARENA_LAYOUT.stage.main.worldZ + LALA_ARENA_LAYOUT.stage.main.worldDepth * 0.5;
-    forEachLalaStandSeat(centerStage, (seat) => {
-      if (!centerStage && seat.z < stageFrontZ + 2 && Math.abs(seat.x) < 16 && seat.y < 10) return;
-      addSeat(seat.x, seat.y, seat.z, seat.yaw);
-    }, light ? { stride: 3, maxY: 14 } : undefined);
-  } else {
+  } else if (!light) {
     const endZ = -model.stageDepth * 0.2;
     const floorRows = 32;
     const floorColumns = Math.floor(model.arenaWidth / 0.74);
@@ -1159,7 +1160,7 @@ function buildArenaScene(THREE, scene, venue, event) {
     { rows: 9, y0: 15.2, rise: 2.4 },
     { rows: 15, y0: 19.5, rise: 3.5 }
   ];
-  if (!isLala) {
+  if (!light && !isLala) {
     tiers.forEach((tier, tierIndex) => {
       for (let row = 0; row < tier.rows; row += 1) {
         if (light && (tierIndex > 0 || row % 2 === 1)) continue;
@@ -1571,7 +1572,8 @@ function createProceduralArenaRenderer(THREE, canvas, caption, stats, onContextL
   renderer.toneMappingExposure = 1.28;
   renderer.shadowMap.enabled = false;
   renderer.setClearColor(0x12141c, 1);
-  fallbackCanvas.hidden = true;
+  glCanvas.style.visibility = "hidden";
+  glCanvas.style.pointerEvents = "none";
   mount.appendChild(glCanvas);
   mount.appendChild(gestureHint);
 
@@ -1605,6 +1607,11 @@ function createProceduralArenaRenderer(THREE, canvas, caption, stats, onContextL
     const context = renderer.getContext();
     if (!context || context.isContextLost()) return;
     renderer.render(scene, camera);
+    if (currentSeat && glCanvas.style.visibility === "hidden") {
+      glCanvas.style.visibility = "visible";
+      glCanvas.style.pointerEvents = "auto";
+      fallbackCanvas.hidden = true;
+    }
   };
 
   const requestRender = () => {
@@ -1613,10 +1620,15 @@ function createProceduralArenaRenderer(THREE, canvas, caption, stats, onContextL
     frameHandle = window.requestAnimationFrame(draw);
   };
 
+  let viewWidth = 0;
+  let viewHeight = 0;
   const resize = () => {
     const rect = glCanvas.getBoundingClientRect();
     const width = Math.max(1, Math.floor(rect.width || mount.clientWidth || 320));
     const height = Math.max(1, Math.floor(rect.height || mount.clientHeight || 480));
+    if (Math.abs(width - viewWidth) < 2 && Math.abs(height - viewHeight) < 2) return;
+    viewWidth = width;
+    viewHeight = height;
     renderer.setSize(width, height, false);
     camera.aspect = width / height;
     camera.updateProjectionMatrix();
