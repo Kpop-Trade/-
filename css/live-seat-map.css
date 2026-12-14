@@ -215,7 +215,8 @@
   background: linear-gradient(to bottom, rgba(10, 6, 14, .72), rgba(10, 6, 14, 0));
   pointer-events: none;
 }
-.live-seat-view-hud h2 {
+.live-seat-view-hud h2,
+.live-seat-view-hud .live-seat-step {
   margin: 0;
   color: #fff;
   font-size: 16px;

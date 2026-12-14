@@ -19163,22 +19163,6 @@ function getAiCardVectors() {
         <p id="seat-map-status" class="live-seat-status" role="status" aria-live="polite"></p>
       </section>
 
-      <section id="seat-view3d-card" class="live-seat-view-screen" aria-label="席からの見え方">
-        <canvas id="seat-view3d" aria-label="選んだ席から会場を見た全画面プレビュー。ドラッグで見回せます。"></canvas>
-        <div class="live-seat-view-hud">
-          <div class="min-w-0">
-            <h2>席からの見え方</h2>
-            <p id="seat-view3d-caption">入力中の席からステージ方向をプレビュー</p>
-          </div>
-          <div class="live-seat-zoom" id="seat-view3d-modes">
-            <button type="button" id="seat-view3d-seat" class="is-on">自分の席</button>
-            <button type="button" id="seat-view3d-bird">会場全体</button>
-          </div>
-        </div>
-        <p id="seat-view3d-stats" class="live-seat-view-stats"></p>
-        <p class="live-seat-view-note">公式の座席図・距離の公表値ではありません。公開されている会場の階層と、入力した席からの目安です。</p>
-      </section>
-
       <section id="seat-report-section" class="live-seat-card">
         <h2 class="live-seat-step"><b>2</b>自分の席を報告</h2>
         <p class="live-seat-help">公開されるのはブロックと傾向だけです。席番号そのものは公開されません。</p>
@@ -19224,6 +19208,22 @@ function getAiCardVectors() {
         </p>
         <div id="seat-block-detail" class="live-seat-detail hidden"></div>
         <button type="button" class="live-seat-jump" onclick="document.getElementById('seat-view3d-card').scrollIntoView({behavior:'smooth',block:'start'})">席からの見え方を見る</button>
+      </section>
+
+      <section id="seat-view3d-card" class="live-seat-view-screen" aria-label="席からの見え方">
+        <canvas id="seat-view3d" aria-label="選んだ席から会場を見た全画面プレビュー。ドラッグで見回せます。"></canvas>
+        <div class="live-seat-view-hud">
+          <div class="min-w-0">
+            <h2 class="live-seat-step"><b>4</b>席からの見え方</h2>
+            <p id="seat-view3d-caption">入力中の席からステージ方向をプレビュー</p>
+          </div>
+          <div class="live-seat-zoom" id="seat-view3d-modes">
+            <button type="button" id="seat-view3d-seat" class="is-on">自分の席</button>
+            <button type="button" id="seat-view3d-bird">会場全体</button>
+          </div>
+        </div>
+        <p id="seat-view3d-stats" class="live-seat-view-stats"></p>
+        <p class="live-seat-view-note">公式の座席図・距離の公表値ではありません。公開されている会場の階層と、入力した席からの目安です。</p>
       </section>
 
       <button type="button" id="seat-share-button" class="live-seat-share">画像を保存してXでシェア</button>
