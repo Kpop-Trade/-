@@ -50,7 +50,7 @@
   <meta property="og:image" content="https://mybias.jp/icon-512.png?v=3">
   <meta name="twitter:title" content="MyBias｜K-POPトレカ交換・売買・コレクション">
   <meta name="twitter:description" content="全K-POPグループ対応のトレカ交換・売買・コレクションプラットフォーム。">
-  <link rel="stylesheet" href="./css/live-seat-map.css?v=20261214-seat-3d">
+  <link rel="stylesheet" href="./css/live-seat-map.css?v=20261214-seat-view-fs">
   <script type="application/ld+json">
     {"@context":"https://schema.org","@type":"WebSite","name":"MyBias","url":"https://mybias.jp/"}
   </script>
@@ -19145,7 +19145,7 @@ function getAiCardVectors() {
   <div class="live-seat-page">
     <header class="live-seat-header">
       <button type="button" onclick="window.closeLiveSeatMap()" aria-label="閉じる" class="live-seat-close">×</button>
-      <div class="min-w-0"><h1 id="seat-map-title">🎤 予想座席マップ</h1><p>会場を選んで、マップを見て、席を報告</p></div>
+      <div class="min-w-0"><h1 id="seat-map-title">🎤 予想座席マップ</h1><p>会場を選んで、席を報告して、マップを見る</p></div>
       <span class="live-seat-brand">MyBias</span>
     </header>
     <main class="live-seat-content">
@@ -19163,10 +19163,45 @@ function getAiCardVectors() {
         <p id="seat-map-status" class="live-seat-status" role="status" aria-live="polite"></p>
       </section>
 
+      <section id="seat-view3d-card" class="live-seat-view-screen" aria-label="席からの見え方">
+        <canvas id="seat-view3d" aria-label="選んだ席から会場を見た全画面プレビュー。ドラッグで見回せます。"></canvas>
+        <div class="live-seat-view-hud">
+          <div class="min-w-0">
+            <h2>席からの見え方</h2>
+            <p id="seat-view3d-caption">入力中の席からステージ方向をプレビュー</p>
+          </div>
+          <div class="live-seat-zoom" id="seat-view3d-modes">
+            <button type="button" id="seat-view3d-seat" class="is-on">自分の席</button>
+            <button type="button" id="seat-view3d-bird">会場全体</button>
+          </div>
+        </div>
+        <p id="seat-view3d-stats" class="live-seat-view-stats"></p>
+        <p class="live-seat-view-note">公式の座席図・距離の公表値ではありません。公開されている会場の階層と、入力した席からの目安です。</p>
+      </section>
+
+      <section id="seat-report-section" class="live-seat-card">
+        <h2 class="live-seat-step"><b>2</b>自分の席を報告</h2>
+        <p class="live-seat-help">公開されるのはブロックと傾向だけです。席番号そのものは公開されません。</p>
+        <div class="live-seat-form-grid">
+          <label>エリア<select id="seat-area-type" class="live-seat-input"><option value="arena">アリーナ</option><option value="stand">スタンド</option></select></label>
+          <label id="seat-floor-field" class="hidden">スタンド階<select id="seat-stand-floor" class="live-seat-input"></select></label>
+          <label>縦ブロック<input id="seat-block-row" class="live-seat-input" maxlength="3" placeholder="例：A" autocomplete="off" inputmode="text"></label>
+          <label>横ブロック<input id="seat-block-col" type="number" inputmode="numeric" min="1" max="8" class="live-seat-input" value="1"></label>
+          <label>列<input id="seat-row-num" type="number" inputmode="numeric" min="1" max="300" class="live-seat-input" placeholder="例：16"></label>
+          <label>席番号<input id="seat-number" type="number" inputmode="numeric" min="1" max="1000" class="live-seat-input" placeholder="例：24"></label>
+          <label class="live-seat-wide">席種<select id="seat-ticket-tier" class="live-seat-input"><option value="general">一般指定</option><option value="vip">VIPアップグレード</option><option value="annotated">注釈付き</option></select></label>
+          <label class="live-seat-wide">周辺メモ<select id="seat-adjacent-feature" class="live-seat-input"><option value="none">なし</option><option value="main_stage_front">メインステージ前</option><option value="center_stage_front">センステ前</option><option value="hanamichi_side">花道横</option><option value="torokko_side">トロッコ横・前</option></select></label>
+          <label class="live-seat-wide">扉・エリア（任意）<input id="seat-gate" class="live-seat-input" maxlength="32" placeholder="例：C21扉 / 南側"></label>
+        </div>
+        <p class="live-seat-help">スタンドは、下のマップでセクションを選んでから列と席番号を入れてください。</p>
+        <button type="button" id="seat-report-submit" class="live-seat-primary">この席をマップに表示する</button>
+        <p id="seat-report-message" class="live-seat-status" role="status" aria-live="polite"></p>
+      </section>
+
       <section class="live-seat-card">
         <div class="live-seat-map-heading">
           <div>
-            <h2 class="live-seat-step"><b>2</b>マップを見る</h2>
+            <h2 class="live-seat-step"><b>3</b>マップを見る</h2>
             <p id="seat-report-count">報告を読み込み中…</p>
           </div>
           <div class="live-seat-zoom">
@@ -19188,42 +19223,7 @@ function getAiCardVectors() {
           <span><i class="swatch mine"></i>あなたの席</span>
         </p>
         <div id="seat-block-detail" class="live-seat-detail hidden"></div>
-        <button type="button" class="live-seat-jump" onclick="document.getElementById('seat-report-section').scrollIntoView({behavior:'smooth',block:'start'})">自分の席を報告する</button>
-      </section>
-
-      <section id="seat-report-section" class="live-seat-card">
-        <h2 class="live-seat-step"><b>3</b>自分の席を報告</h2>
-        <p class="live-seat-help">公開されるのはブロックと傾向だけです。席番号そのものは公開されません。</p>
-        <div class="live-seat-form-grid">
-          <label>エリア<select id="seat-area-type" class="live-seat-input"><option value="arena">アリーナ</option><option value="stand">スタンド</option></select></label>
-          <label id="seat-floor-field" class="hidden">スタンド階<select id="seat-stand-floor" class="live-seat-input"></select></label>
-          <label>縦ブロック<input id="seat-block-row" class="live-seat-input" maxlength="3" placeholder="例：A" autocomplete="off" inputmode="text"></label>
-          <label>横ブロック<input id="seat-block-col" type="number" inputmode="numeric" min="1" max="8" class="live-seat-input" value="1"></label>
-          <label>列<input id="seat-row-num" type="number" inputmode="numeric" min="1" max="300" class="live-seat-input" placeholder="例：16"></label>
-          <label>席番号<input id="seat-number" type="number" inputmode="numeric" min="1" max="1000" class="live-seat-input" placeholder="例：24"></label>
-          <label class="live-seat-wide">席種<select id="seat-ticket-tier" class="live-seat-input"><option value="general">一般指定</option><option value="vip">VIPアップグレード</option><option value="annotated">注釈付き</option></select></label>
-          <label class="live-seat-wide">周辺メモ<select id="seat-adjacent-feature" class="live-seat-input"><option value="none">なし</option><option value="main_stage_front">メインステージ前</option><option value="center_stage_front">センステ前</option><option value="hanamichi_side">花道横</option><option value="torokko_side">トロッコ横・前</option></select></label>
-          <label class="live-seat-wide">扉・エリア（任意）<input id="seat-gate" class="live-seat-input" maxlength="32" placeholder="例：C21扉 / 南側"></label>
-        </div>
-        <p class="live-seat-help">スタンドは、上のマップでセクションを選んでから列と席番号を入れてください。</p>
-        <button type="button" id="seat-report-submit" class="live-seat-primary">この席をマップに表示する</button>
-        <p id="seat-report-message" class="live-seat-status" role="status" aria-live="polite"></p>
-      </section>
-
-      <section class="live-seat-card" id="seat-view3d-card">
-        <div class="live-seat-map-heading">
-          <div>
-            <h2 class="live-seat-step"><b>4</b>席からの見え方</h2>
-            <p id="seat-view3d-caption">入力中の席からステージ方向をプレビュー</p>
-          </div>
-          <div class="live-seat-zoom" id="seat-view3d-modes">
-            <button type="button" id="seat-view3d-seat" class="is-on">自分の席</button>
-            <button type="button" id="seat-view3d-bird">俯瞰</button>
-          </div>
-        </div>
-        <canvas id="seat-view3d" aria-label="選んだ席から会場を見た3Dプレビュー。ドラッグで見回せます。"></canvas>
-        <p id="seat-view3d-stats" class="live-seat-help"></p>
-        <p class="live-seat-footer-note">公式の座席図・距離の公表値ではありません。公開されている会場の階層と、入力した席からの目安です。</p>
+        <button type="button" class="live-seat-jump" onclick="document.getElementById('seat-view3d-card').scrollIntoView({behavior:'smooth',block:'start'})">席からの見え方を見る</button>
       </section>
 
       <button type="button" id="seat-share-button" class="live-seat-share">画像を保存してXでシェア</button>
@@ -19251,7 +19251,7 @@ function getAiCardVectors() {
 </div>
 <script src="js/handover-qr.js?v=20261203-loading-spinner"></script>
 <script src="js/venue-exchange.js?v=20261211-settings-overlay-v1"></script>
-<script type="module" src="./js/live-seat-map.js?v=20261214-seat-3d"></script>
+<script type="module" src="./js/live-seat-map.js?v=20261214-seat-view-fs"></script>
 
 <style id="search-detail-zindex-fix">
   #detail-modal,

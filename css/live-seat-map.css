@@ -2,7 +2,8 @@
   position: fixed;
   inset: 0;
   z-index: 100200;
-  overflow: auto;
+  overflow-x: hidden;
+  overflow-y: auto;
   background:
     radial-gradient(circle at 10% -10%, rgba(244, 63, 138, .22), transparent 42%),
     radial-gradient(circle at 100% 0%, rgba(168, 85, 247, .18), transparent 36%),
@@ -180,16 +181,68 @@
 .live-seat-ring-dot.mine { stroke: #e11d75; stroke-width: 4; }
 .live-seat-ring-dot-label { fill: #5c4d61; font: 600 9px system-ui, sans-serif; text-anchor: middle; }
 #seat-view3d {
+  position: absolute;
+  inset: 0;
   display: block;
   width: 100%;
-  height: auto;
-  aspect-ratio: 4 / 3;
-  margin-top: 8px;
-  border-radius: 14px;
+  height: 100%;
+  margin: 0;
+  border-radius: 0;
   background: #120910;
   touch-action: none;
   cursor: grab;
 }
+.live-seat-view-screen {
+  position: relative;
+  width: 100vw;
+  height: calc(100dvh - 72px - env(safe-area-inset-top, 0px));
+  margin: 0 0 12px calc(50% - 50vw);
+  overflow: hidden;
+  border-radius: 0;
+  background: #120910;
+}
+.live-seat-view-hud {
+  position: absolute;
+  top: 0;
+  right: 0;
+  left: 0;
+  z-index: 2;
+  display: flex;
+  align-items: flex-start;
+  justify-content: space-between;
+  gap: 10px;
+  padding: 12px 12px 28px;
+  background: linear-gradient(to bottom, rgba(10, 6, 14, .72), rgba(10, 6, 14, 0));
+  pointer-events: none;
+}
+.live-seat-view-hud h2 {
+  margin: 0;
+  color: #fff;
+  font-size: 16px;
+  font-weight: 900;
+}
+.live-seat-view-hud p {
+  margin: 3px 0 0;
+  color: rgba(255, 255, 255, .86);
+  font-size: 11px;
+  line-height: 1.4;
+}
+.live-seat-view-hud .live-seat-zoom { pointer-events: auto; }
+.live-seat-view-stats,
+.live-seat-view-note {
+  position: absolute;
+  right: 12px;
+  left: 12px;
+  z-index: 2;
+  margin: 0;
+  color: rgba(255, 255, 255, .88);
+  font-size: 11px;
+  line-height: 1.45;
+  text-shadow: 0 1px 6px rgba(0, 0, 0, .65);
+  pointer-events: none;
+}
+.live-seat-view-stats { bottom: 42px; }
+.live-seat-view-note { bottom: 12px; color: rgba(255, 255, 255, .62); font-size: 10px; }
 #seat-view3d-modes button { font-size: 12px; padding: 0 10px; }
 #seat-view3d-modes button.is-on {
   background: #e11d75;

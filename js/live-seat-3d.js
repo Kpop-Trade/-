@@ -579,8 +579,10 @@ export function createSeatView3d(canvas, caption, stats) {
     ctx.fillStyle = vignette;
     ctx.fillRect(0, 0, w, h);
     ctx.fillStyle = "rgba(255,255,255,.78)";
-    ctx.font = `${Math.max(13, w * 0.02)}px sans-serif`;
-    ctx.fillText(view.mode === "bird" ? "俯瞰 · ピンクが入力中の席" : "ドラッグでステージを見回す", 16, h - 18);
+    const cssHeight = canvas.getBoundingClientRect().height || h;
+    const pixelRatio = h / cssHeight;
+    ctx.font = `${Math.max(13 * pixelRatio, w * 0.02)}px sans-serif`;
+    ctx.fillText(view.mode === "bird" ? "会場全体 · ピンクが入力中の席" : "ドラッグでステージを見回す", 16 * pixelRatio, h - 74 * pixelRatio);
   }
 
   function frame() {
