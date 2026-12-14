@@ -4980,7 +4980,12 @@ exports.enterPresentCampaign = onCall(async (request) => {
     if (points < costPoints) throw new HttpsError("failed-precondition", "not enough points");
     tx.set(userRef, {
       points: points - costPoints,
-      pointHistory: appendPointHistory(user.pointHistory, -costPoints, "present", "トレカプレゼント企画応募")
+      pointHistory: appendPointHistory(
+        user.pointHistory,
+        -costPoints,
+        "present",
+        campaignSnap.data().prizeType === "gift" ? "ギフトプレゼント企画応募" : "トレカプレゼント企画応募"
+      )
     }, { merge: true });
     tx.set(entryRef, {
       userId: uid,
@@ -5034,15 +5039,36 @@ async function adminCreatePresentCampaign(request) {
   const imageUrl = String(data.imageUrl || "").trim();
   const winnerCount = Number(data.winnerCount);
   const prizeDescription = String(data.prizeDescription || "").trim();
-  if (!title || title.length > 120 || !/^https:\/\//i.test(imageUrl) || imageUrl.length > 2048 ||
+  const prizeType = String(data.prizeType || "photocard");
+  const giftCodes = Array.isArray(data.giftCodes)
+    ? data.giftCodes.map((code) => String(code || "").trim())
+    : [];
+  if (!title || title.length > 120 || !["photocard", "gift"].includes(prizeType) ||
+      (imageUrl && (!/^https:\/\//i.test(imageUrl) || imageUrl.length > 2048)) ||
+      (prizeType === "photocard" && !imageUrl) ||
       !Number.isInteger(winnerCount) || winnerCount < 1 || winnerCount > 100 ||
-      !prizeDescription || prizeDescription.length > 1000) {
+      !prizeDescription || prizeDescription.length > 1000 ||
+      (prizeType === "gift" &&
+        (giftCodes.length !== winnerCount ||
+          giftCodes.some((code) => !code || code.length > 500) ||
+          new Set(giftCodes).size !== giftCodes.length)) ||
+      (prizeType === "photocard" && giftCodes.length)) {
     throw new HttpsError("invalid-argument", "invalid campaign data");
   }
   const campaignRef = db.collection("present_campaigns").doc();
-  await campaignRef.set({
-    title, imageUrl, winnerCount, prizeDescription,
+  const campaign = {
+    title, imageUrl, winnerCount, prizeDescription, prizeType,
     status: "active", entriesCount: 0, createdAt: FV.serverTimestamp(), createdBy: request.auth.uid
+  };
+  await db.runTransaction(async (tx) => {
+    tx.create(campaignRef, campaign);
+    if (prizeType === "gift") {
+      tx.create(campaignRef.collection("private").doc("giftCodes"), {
+        codes: giftCodes,
+        createdAt: FV.serverTimestamp(),
+        createdBy: request.auth.uid
+      });
+    }
   });
   return { campaignId: campaignRef.id };
 }
@@ -5083,25 +5109,45 @@ async function finishPresentCampaign(request) {
     }
     await db.runTransaction(async (tx) => {
       const current = await tx.get(campaignRef);
+      const giftCodesRef = campaignRef.collection("private").doc("giftCodes");
+      const giftCodesSnap = initial.prizeType === "gift" ? await tx.get(giftCodesRef) : null;
       if (!current.exists || current.data().status !== "drawing") {
         throw new HttpsError("aborted", "campaign finish was interrupted");
+      }
+      const giftCodes = giftCodesSnap?.exists && Array.isArray(giftCodesSnap.data().codes)
+        ? giftCodesSnap.data().codes
+        : [];
+      if (initial.prizeType === "gift" && giftCodes.length < winners.length) {
+        throw new HttpsError("failed-precondition", "gift codes are missing for one or more winners");
       }
       tx.update(campaignRef, {
         status: "completed", winnerCountDrawn: winners.length,
         endedAt: FV.serverTimestamp(), endedBy: request.auth.uid
       });
-      winners.forEach((uid) => {
-        tx.set(campaignRef.collection("winners").doc(uid), {
-          userId: uid, selectedAt: FV.serverTimestamp()
+      winners.forEach((uid, index) => {
+        tx.create(campaignRef.collection("winners").doc(uid), {
+          userId: uid,
+          prizeType: initial.prizeType || "photocard",
+          selectedAt: FV.serverTimestamp()
         });
+        if (initial.prizeType === "gift") {
+          tx.set(db.collection("users").doc(uid).collection("private").doc(`presentReward_${campaignId}`), {
+            campaignId,
+            campaignTitle: initial.title || "",
+            giftCode: giftCodes[index],
+            awardedAt: FV.serverTimestamp()
+          });
+        }
       });
     });
     await Promise.all(winners.map((uid) =>
       notify(uid, {
         id: `present_winner_${campaignId}`,
-        text: `${initial.title || "トレカプレゼント企画"}に当選しました。賞品の受け取りについて運営からの連絡をご確認ください。`,
+        text: initial.prizeType === "gift"
+          ? `${initial.title || "ギフトプレゼント企画"}に当選しました。ギフトコードはポイント画面の当選履歴から確認できます。`
+          : `${initial.title || "トレカプレゼント企画"}に当選しました。ポイント画面の当選履歴から運営チャットを開いてください。`,
         type: "success",
-        title: "🎉 トレカプレゼント企画に当選しました",
+        title: initial.prizeType === "gift" ? "🎉 ギフトプレゼント企画に当選しました" : "🎉 トレカプレゼント企画に当選しました",
         link: { url: SITE }
       }).catch((error) => console.error("Present campaign winner notification failed:", uid, error))
     ));
@@ -5119,6 +5165,38 @@ async function finishPresentCampaign(request) {
   }
 }
 exports.finishPresentCampaign = onCall({ timeoutSeconds: 300 }, finishPresentCampaign);
+
+exports.onPresentWinnerMessageCreated = onDocumentCreated(
+  "present_campaigns/{campaignId}/winners/{uid}/messages/{messageId}",
+  async (event) => {
+    const message = event.data && event.data.data();
+    if (!message || typeof message.senderId !== "string") return;
+    const { campaignId, uid, messageId } = event.params;
+    const id = `present_chat_${createHash("sha256")
+      .update(`${campaignId}:${uid}:${messageId}`)
+      .digest("hex")
+      .slice(0, 48)}`;
+    if (message.senderId === uid) {
+      await Promise.all(ADMIN_UIDS.map((adminUid) => notify(adminUid, {
+        id,
+        text: "プレゼント企画の当選者から新しいメッセージが届きました。",
+        type: "success",
+        title: "プレゼント当選者チャット",
+        link: { url: SITE }
+      })));
+      return;
+    }
+    if (ADMIN_UIDS.includes(message.senderId)) {
+      await notify(uid, {
+        id,
+        text: "プレゼント企画の運営から新しいメッセージが届きました。ポイント画面の当選履歴からご確認ください。",
+        type: "success",
+        title: "プレゼント企画の運営から返信が届きました",
+        link: { url: SITE }
+      });
+    }
+  }
+);
 
 exports.adminUploadPresentCampaignImage = onCall({
   maxInstances: 10,

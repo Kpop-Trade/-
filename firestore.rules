@@ -1971,12 +1971,78 @@ service cloud.firestore {
     }
 
     match /present_campaigns/{campaignId} {
-      allow read: if isAdmin() || resource.data.status == 'active';
+      allow read: if isAdmin() || resource.data.status in ['active', 'completed'];
       allow create, update, delete: if isAdmin();
 
       match /entries/{userId} {
         allow read: if isAdmin() || (isSignedIn() && request.auth.uid == userId);
         allow write: if false;
+      }
+
+      match /private/{docId} {
+        allow read: if isAdmin();
+        allow write: if false;
+      }
+
+      match /winners/{userId} {
+        allow read: if isAdmin() || (isSignedIn() && request.auth.uid == userId);
+        allow write: if false;
+
+        match /messages/{messageId} {
+          function isWinnerOrAdmin() {
+            return exists(/databases/$(database)/documents/present_campaigns/$(campaignId)/winners/$(userId))
+              && (isAdmin() || (isSignedIn() && request.auth.uid == userId));
+          }
+
+          allow read: if isWinnerOrAdmin();
+          allow create: if isNotSuspended()
+            && isWinnerOrAdmin()
+            && request.resource.data.keys().hasOnly(['senderId', 'senderName', 'text', 'createdAt'])
+            && request.resource.data.keys().hasAll(['senderId', 'senderName', 'text', 'createdAt'])
+            && request.resource.data.senderId == request.auth.uid
+            && request.resource.data.senderName is string
+            && request.resource.data.senderName.size() <= 100
+            && request.resource.data.text is string
+            && request.resource.data.text.size() > 0
+            && request.resource.data.text.size() <= 1000
+            && request.resource.data.createdAt == request.time;
+          allow update, delete: if false;
+        }
+
+        match /private/{docId} {
+          function isWinnerOrAdmin() {
+            return exists(/databases/$(database)/documents/present_campaigns/$(campaignId)/winners/$(userId))
+              && (isAdmin() || (isSignedIn() && request.auth.uid == userId));
+          }
+
+          allow read: if isWinnerOrAdmin();
+          allow create, update: if isNotSuspended()
+            && isSignedIn()
+            && request.auth.uid == userId
+            && exists(/databases/$(database)/documents/present_campaigns/$(campaignId)/winners/$(userId))
+            && docId == 'shipping'
+            && request.resource.data.keys().hasOnly([
+              'name', 'zip', 'address1', 'address2', 'phone', 'sharedAt', 'sharedBy'
+            ])
+            && request.resource.data.keys().hasAll([
+              'name', 'zip', 'address1', 'sharedAt', 'sharedBy'
+            ])
+            && request.resource.data.name is string
+            && request.resource.data.name.size() > 0
+            && request.resource.data.name.size() <= 100
+            && request.resource.data.zip is string
+            && request.resource.data.zip.matches('^[0-9]{3}-?[0-9]{4}$')
+            && request.resource.data.address1 is string
+            && request.resource.data.address1.size() > 0
+            && request.resource.data.address1.size() <= 200
+            && (!('address2' in request.resource.data) ||
+              (request.resource.data.address2 is string && request.resource.data.address2.size() <= 200))
+            && (!('phone' in request.resource.data) ||
+              (request.resource.data.phone is string && request.resource.data.phone.size() <= 30))
+            && request.resource.data.sharedAt == request.time
+            && request.resource.data.sharedBy == request.auth.uid;
+          allow delete: if false;
+        }
       }
     }
 

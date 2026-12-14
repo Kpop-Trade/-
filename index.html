@@ -2801,9 +2801,10 @@ html.kp-ptr-pulling body {
           <div><p class="mb-1 text-xs font-bold text-gray-700">ポイント履歴</p><div id="point-history-list" class="max-h-32 space-y-1 overflow-y-auto text-[11px] text-gray-600">履歴はありません</div></div>
         </div>
         <div class="space-y-3 rounded-2xl border border-amber-100 bg-amber-50/70 p-3">
-          <p class="text-xs font-bold text-gray-800">100pt＝1口としてトレカのプレゼント企画に応募できます。</p>
+          <p class="text-xs font-bold text-gray-800">100pt＝1口としてトレカ・ギフトのプレゼント企画に応募できます。</p>
           <p id="points-login-prompt" class="hidden text-xs text-gray-600">応募するにはログインしてください。</p>
           <div id="present-campaign-list" class="space-y-3"><p class="text-xs text-gray-500">開催中の企画を読み込み中...</p></div>
+          <div id="present-winner-history" class="space-y-2 border-t border-amber-200 pt-3"></div>
         </div>
       </div>
     </div>
@@ -2856,12 +2857,21 @@ html.kp-ptr-pulling body {
         <div id="double-point-date-list" class="flex flex-wrap gap-2 text-xs"></div>
       </div>
       <form class="space-y-2 border-t border-purple-100 pt-3" onsubmit="createPresentCampaignFromAdmin(event)">
-        <h3 class="font-bold text-sm">🃏 新規トレカプレゼント企画</h3>
+        <h3 class="font-bold text-sm">🎁 新規プレゼント企画</h3>
+        <label class="block text-xs text-gray-600">賞品タイプ
+          <select id="present-prize-type-input" onchange="togglePresentPrizeType(this.value)" class="liquid-glass-input mt-1 w-full min-w-0 rounded-xl p-2.5 text-sm">
+            <option value="photocard">トレカ</option>
+            <option value="gift">ギフトコード</option>
+          </select>
+        </label>
         <input id="present-title-input" type="text" maxlength="120" required placeholder="企画タイトル" class="liquid-glass-input w-full min-w-0 rounded-xl p-2.5 text-sm">
-        <label class="block text-xs text-gray-600">トレカ画像<input id="present-image-input" type="file" accept="image/*" required class="liquid-glass-input mt-1 w-full min-w-0 rounded-xl p-2.5 text-xs"></label>
+        <label id="present-image-field" class="block text-xs text-gray-600">トレカ画像<input id="present-image-input" type="file" accept="image/*" required class="liquid-glass-input mt-1 w-full min-w-0 rounded-xl p-2.5 text-xs"></label>
         <input id="present-prize-description-input" type="text" maxlength="1000" required placeholder="賞品の説明" class="liquid-glass-input w-full min-w-0 rounded-xl p-2.5 text-sm">
         <label class="block text-xs text-gray-600">当選人数<input id="present-winner-count-input" type="number" min="1" max="100" required value="1" class="liquid-glass-input mt-1 w-full min-w-0 rounded-xl p-2.5 text-sm text-gray-800"></label>
-        <p class="text-[11px] text-gray-500">応募は100pt＝1口です。企画は当選確定・終了まで開催されます。</p>
+        <label id="present-gift-codes-field" class="hidden block text-xs text-gray-600">ギフトコード（当選者1人につき1つ。改行区切りで入力）
+          <textarea id="present-gift-codes-input" maxlength="50100" rows="4" placeholder="コード1&#10;コード2" class="liquid-glass-input mt-1 w-full min-w-0 rounded-xl p-2.5 text-sm"></textarea>
+        </label>
+        <p class="text-[11px] text-gray-500">応募は100pt＝1口です。ギフトコードは当選確定後、当選者本人だけに開示されます。</p>
         <button type="submit" class="w-full rounded-full bg-purple-600 py-2.5 text-sm font-bold text-white">企画を作成</button>
       </form>
       <div class="border-t border-purple-100 pt-3">
@@ -6186,6 +6196,43 @@ window.ILLIT_CARD_ALBUMS = ILLIT_CARD_ALBUMS;
     window.closeLoginCalendar = function() {
       document.getElementById("login-calendar-modal").classList.add("hidden");
     };
+    async function renderPresentWinnerHistory() {
+      const historyEl = document.getElementById("present-winner-history");
+      if (!historyEl) return;
+      if (!currentUser) {
+        historyEl.innerHTML = "";
+        return;
+      }
+      try {
+        const completed = await getDocs(query(
+          collection(db, "present_campaigns"),
+          where("status", "==", "completed"),
+          limit(100)
+        ));
+        const winners = await Promise.all(completed.docs.map(async (campaignDoc) => {
+          const winnerSnap = await getDoc(doc(db, "present_campaigns", campaignDoc.id, "winners", currentUser.uid));
+          return winnerSnap.exists()
+            ? { campaignId: campaignDoc.id, campaign: campaignDoc.data(), winner: winnerSnap.data() }
+            : null;
+        }));
+        const awarded = winners.filter(Boolean);
+        historyEl.innerHTML = awarded.length
+          ? `<h4 class="text-xs font-black text-gray-800">🎉 当選した賞品</h4>${awarded.map(({ campaignId, campaign, winner }) => {
+              const isGift = winner.prizeType === "gift" || campaign.prizeType === "gift";
+              return `<article class="rounded-xl border border-amber-200 bg-white/80 p-3">
+                <p class="text-xs font-bold text-gray-900">${escapeHtml(campaign.title || "プレゼント企画")} <span class="text-[10px] text-amber-700">(${isGift ? "ギフト" : "トレカ"})</span></p>
+                <p class="mt-1 text-[11px] text-gray-600">${escapeHtml(campaign.prizeDescription || "")}</p>
+                ${isGift
+                  ? `<div class="mt-2" data-present-gift-code-area="${escapeHtml(campaignId)}"><button type="button" data-present-gift-code="${escapeHtml(campaignId)}" class="rounded-full bg-amber-500 px-3 py-1.5 text-[11px] font-bold text-white">ギフトコードを表示</button></div>`
+                  : `<button type="button" data-present-winner-chat="${escapeHtml(campaignId)}" class="mt-2 rounded-full bg-purple-600 px-3 py-1.5 text-[11px] font-bold text-white">運営チャット・住所開示</button>`}
+              </article>`;
+            }).join("")}`
+          : '<p class="text-[11px] text-gray-500">当選した賞品はありません。</p>';
+      } catch (error) {
+        console.error("Present winner history load failed:", error);
+        historyEl.textContent = "当選履歴を読み込めませんでした";
+      }
+    }
     async function loadActivePresentCampaigns(showPopup = false) {
       activePresentCampaigns = await window.__loadPresentCampaignsCached();
       const banner = document.getElementById("home-present-banner");
@@ -6227,7 +6274,8 @@ window.ILLIT_CARD_ALBUMS = ILLIT_CARD_ALBUMS;
       const campaign = campaigns[0];
       const image = /^https:\/\//i.test(String(campaign.imageUrl || ""))
         ? `<img src="${escapeHtml(campaign.imageUrl)}" alt="" class="max-h-64 w-full rounded-xl bg-white object-contain">` : "";
-      document.getElementById("present-popup-content").innerHTML = `<article class="space-y-3">${image}<h4 class="text-base font-black text-gray-900">${escapeHtml(campaign.title || "トレカプレゼント企画")}</h4><p class="text-xs text-gray-700">${escapeHtml(campaign.prizeDescription || "")}</p><p class="text-[11px] font-bold text-amber-900">100pt＝1口で応募できます</p><button type="button" data-present-enter="${escapeHtml(campaign.id)}" data-present-count="1" class="w-full rounded-full bg-purple-600 py-3 text-sm font-bold text-white disabled:bg-gray-300">100pt＝1口で応募する</button></article>`;
+      const prizeLabel = campaign.prizeType === "gift" ? "ギフト" : "トレカ";
+      document.getElementById("present-popup-content").innerHTML = `<article class="space-y-3">${image}<h4 class="text-base font-black text-gray-900">${escapeHtml(campaign.title || `${prizeLabel}プレゼント企画`)}</h4><p class="text-xs text-gray-700">${escapeHtml(campaign.prizeDescription || "")}</p><p class="text-[11px] font-bold text-amber-900">${prizeLabel}プレゼント企画（100pt＝1口）</p><button type="button" data-present-enter="${escapeHtml(campaign.id)}" data-present-count="1" class="w-full rounded-full bg-purple-600 py-3 text-sm font-bold text-white disabled:bg-gray-300">100pt＝1口で応募する</button></article>`;
       document.getElementById("present-campaign-popup").classList.remove("hidden");
       if (!automatic) {
         const parts = formatJstDateParts();
@@ -6270,6 +6318,37 @@ window.ILLIT_CARD_ALBUMS = ILLIT_CARD_ALBUMS;
         }
         await enterPresentCampaign(button.dataset.presentEnter, count, button);
       });
+    }
+    if (!window.__presentWinnerHistoryClickBound) {
+      document.getElementById("present-winner-history")?.addEventListener("click", async (event) => {
+        const chatButton = event.target.closest("[data-present-winner-chat]");
+        if (chatButton) {
+          window.openPresentWinnerChat(chatButton.dataset.presentWinnerChat, currentUser?.uid);
+          return;
+        }
+        const codeButton = event.target.closest("[data-present-gift-code]");
+        if (!codeButton || !currentUser) return;
+        codeButton.disabled = true;
+        try {
+          const rewardSnap = await getDoc(doc(
+            db,
+            "users",
+            currentUser.uid,
+            "private",
+            `presentReward_${codeButton.dataset.presentGiftCode}`
+          ));
+          if (!rewardSnap.exists() || typeof rewardSnap.data().giftCode !== "string") {
+            throw new Error("ギフトコードが見つかりません");
+          }
+          const area = codeButton.closest("[data-present-gift-code-area]");
+          area.innerHTML = `<div class="rounded-lg bg-amber-50 p-2 text-xs"><p class="font-bold text-amber-900">ギフトコード</p><code class="mt-1 block break-all select-all text-gray-900">${escapeHtml(rewardSnap.data().giftCode)}</code></div>`;
+        } catch (error) {
+          console.error("Present gift code read failed:", error);
+          showToast("ギフトコードを読み込めませんでした", "error");
+          codeButton.disabled = false;
+        }
+      });
+      window.__presentWinnerHistoryClickBound = true;
     }
     window.renderRewards = async function() {
       const pointsCard = document.getElementById("points-card");
@@ -6335,23 +6414,25 @@ window.ILLIT_CARD_ALBUMS = ILLIT_CARD_ALBUMS;
         const list = document.getElementById("present-campaign-list");
         if (!active.length) {
           list.innerHTML = '<p class="text-xs text-gray-500">現在開催中のプレゼント企画はありません。</p>';
-          return;
+        } else {
+          const cards = await Promise.all(active.map(async (campaign) => {
+            let entryCount = 0;
+            if (currentUser) {
+              entryCount = await window.__getPresentEntryCountCached(currentUser.uid, campaign.id);
+            }
+            const image = /^https:\/\//i.test(String(campaign.imageUrl || ""))
+              ? `<img src="${escapeHtml(campaign.imageUrl)}" alt="" loading="lazy" class="max-h-56 w-full rounded-t-xl bg-white object-contain">` : "";
+            const prizeLabel = campaign.prizeType === "gift" ? "ギフト" : "トレカ";
+            return `<article class="overflow-hidden rounded-xl border border-white bg-white/70">
+              ${image}<div class="space-y-2 p-3"><h4 class="break-words font-bold text-sm text-gray-900">${escapeHtml(campaign.title || `${prizeLabel}プレゼント企画`)}</h4>
+              <p class="break-words text-xs text-gray-600">${escapeHtml(campaign.prizeDescription || "")}</p>
+              <div class="flex flex-wrap gap-x-3 gap-y-1 text-[11px] text-gray-600"><span>賞品：${prizeLabel}</span><span>当選：${Number(campaign.winnerCount) || 1}人</span><span>応募口数：${Number(campaign.entriesCount) || 0}口</span><span>あなたの応募：${entryCount}口</span></div>
+              <div class="flex gap-2"><select id="present-count-${escapeHtml(campaign.id)}" aria-label="応募口数" class="liquid-glass-input min-w-0 flex-1 rounded-xl p-2 text-xs" ${currentUser ? "" : "disabled"}>${Array.from({ length: 20 }, (_, index) => `<option value="${index + 1}">${index + 1}口（${(index + 1) * 100}pt）</option>`).join("")}</select><button type="button" data-present-enter="${escapeHtml(campaign.id)}" class="shrink-0 rounded-full bg-purple-600 px-4 py-2.5 text-xs font-bold text-white disabled:bg-gray-300" ${currentUser ? "" : "disabled"}>${currentUser ? "応募する" : "ログインして応募"}</button></div></div>
+            </article>`;
+          }));
+          list.innerHTML = cards.join("");
         }
-        const cards = await Promise.all(active.map(async (campaign) => {
-          let entryCount = 0;
-          if (currentUser) {
-            entryCount = await window.__getPresentEntryCountCached(currentUser.uid, campaign.id);
-          }
-          const image = /^https:\/\//i.test(String(campaign.imageUrl || ""))
-            ? `<img src="${escapeHtml(campaign.imageUrl)}" alt="" loading="lazy" class="max-h-56 w-full rounded-t-xl bg-white object-contain">` : "";
-          return `<article class="overflow-hidden rounded-xl border border-white bg-white/70">
-            ${image}<div class="space-y-2 p-3"><h4 class="break-words font-bold text-sm text-gray-900">${escapeHtml(campaign.title || "トレカプレゼント企画")}</h4>
-            <p class="break-words text-xs text-gray-600">${escapeHtml(campaign.prizeDescription || "")}</p>
-            <div class="flex flex-wrap gap-x-3 gap-y-1 text-[11px] text-gray-600"><span>当選：${Number(campaign.winnerCount) || 1}人</span><span>応募口数：${Number(campaign.entriesCount) || 0}口</span><span>あなたの応募：${entryCount}口</span></div>
-            <div class="flex gap-2"><select id="present-count-${escapeHtml(campaign.id)}" aria-label="応募口数" class="liquid-glass-input min-w-0 flex-1 rounded-xl p-2 text-xs" ${currentUser ? "" : "disabled"}>${Array.from({ length: 20 }, (_, index) => `<option value="${index + 1}">${index + 1}口（${(index + 1) * 100}pt）</option>`).join("")}</select><button type="button" data-present-enter="${escapeHtml(campaign.id)}" class="shrink-0 rounded-full bg-purple-600 px-4 py-2.5 text-xs font-bold text-white disabled:bg-gray-300" ${currentUser ? "" : "disabled"}>${currentUser ? "応募する" : "ログインして応募"}</button></div></div>
-          </article>`;
-        }));
-        list.innerHTML = cards.join("");
+        await renderPresentWinnerHistory();
       } catch (e) {
         console.error("Present campaign list load failed:", e);
         document.getElementById("present-campaign-list").innerHTML = '<p class="text-xs text-red-600">企画を読み込めませんでした。</p>';
@@ -6550,7 +6631,15 @@ window.ILLIT_CARD_ALBUMS = ILLIT_CARD_ALBUMS;
           .map((item) => ({ id: item.id, ...item.data() }))
           .sort((a, b) => tsMillis(b.createdAt) - tsMillis(a.createdAt));
         document.getElementById("admin-present-list").innerHTML = records.length
-          ? records.map((item) => `<div class="flex flex-wrap items-center justify-between gap-2 rounded-xl bg-white/70 p-2"><span class="min-w-0 flex-1 break-words">${escapeHtml(item.title || "トレカプレゼント企画")}・${escapeHtml(item.status || "")}（${Number(item.entriesCount) || 0}口）${Number(item.winnerCountDrawn) ? `／当選 ${Number(item.winnerCountDrawn)}人` : ""}</span>${item.status === "active" ? `<button type="button" onclick="finishPresentCampaign('${escapeHtml(item.id)}')" class="shrink-0 rounded-full bg-pink-600 px-3 py-1.5 font-bold text-white">当選確定・終了</button>` : ""}</div>`).join("")
+          ? (await Promise.all(records.map(async (item) => {
+              const winnerDocs = item.status === "completed"
+                ? (await getDocs(collection(db, "present_campaigns", item.id, "winners"))).docs
+                : [];
+              const winnerButtons = winnerDocs.filter((winner) => winner.data().prizeType !== "gift").map((winner) =>
+                `<button type="button" onclick="window.openPresentWinnerChat('${escapeHtml(item.id)}','${escapeHtml(winner.id)}')" class="rounded-full bg-purple-100 px-2 py-1 text-[10px] font-bold text-purple-800">当選者チャット ${escapeHtml(winner.id.slice(-6))}</button>`
+              ).join("");
+              return `<div class="flex flex-wrap items-center justify-between gap-2 rounded-xl bg-white/70 p-2"><span class="min-w-0 flex-1 break-words">${escapeHtml(item.title || "プレゼント企画")}・${escapeHtml(item.status || "")}・${item.prizeType === "gift" ? "ギフト" : "トレカ"}（${Number(item.entriesCount) || 0}口）${Number(item.winnerCountDrawn) ? `／当選 ${Number(item.winnerCountDrawn)}人` : ""}</span>${item.status === "active" ? `<button type="button" onclick="finishPresentCampaign('${escapeHtml(item.id)}')" class="shrink-0 rounded-full bg-pink-600 px-3 py-1.5 font-bold text-white">当選確定・終了</button>` : ""}${winnerButtons}</div>`;
+            }))).join("")
           : '<p class="text-gray-500">プレゼント企画はありません。</p>';
       } catch (e) {
         console.error("Admin reward data load failed:", e);
@@ -6591,35 +6680,64 @@ window.ILLIT_CARD_ALBUMS = ILLIT_CARD_ALBUMS;
         showToast("ポイント2倍デーを更新できませんでした", "error");
       }
     }
+    window.togglePresentPrizeType = function(prizeType) {
+      const isGift = prizeType === "gift";
+      const imageField = document.getElementById("present-image-field");
+      const imageInput = document.getElementById("present-image-input");
+      const codesField = document.getElementById("present-gift-codes-field");
+      imageField?.classList.toggle("hidden", isGift);
+      if (imageInput) {
+        imageInput.required = !isGift;
+        if (isGift) imageInput.value = "";
+      }
+      codesField?.classList.toggle("hidden", !isGift);
+      document.getElementById("present-gift-codes-input")?.toggleAttribute("required", isGift);
+    };
     window.createPresentCampaignFromAdmin = async function(event) {
       event.preventDefault();
       const form = event.currentTarget;
       const button = form.querySelector('button[type="submit"]');
       button.disabled = true;
       try {
+        const prizeType = document.getElementById("present-prize-type-input").value;
+        const winnerCount = Number(document.getElementById("present-winner-count-input").value);
+        const giftCodes = document.getElementById("present-gift-codes-input").value
+          .split(/\r?\n/)
+          .map((code) => code.trim())
+          .filter(Boolean);
         const imageFile = document.getElementById("present-image-input").files?.[0];
         const supportedImageTypes = ["image/jpeg", "image/png", "image/webp", "image/gif", "image/apng", "image/avif", "image/heic", "image/heif"];
-        if (!imageFile || !supportedImageTypes.includes(imageFile.type.toLowerCase())) {
+        if (prizeType === "gift" && giftCodes.length !== winnerCount) {
+          throw new Error("当選人数と同じ数のギフトコードを1行ずつ入力してください");
+        }
+        if (prizeType === "photocard" && (!imageFile || !supportedImageTypes.includes(imageFile.type.toLowerCase()))) {
           throw new Error("JPEG・PNG・WebP・GIFなどの画像を選択してください");
         }
-        if (imageFile.size > 4 * 1024 * 1024) throw new Error("画像は4MB以下にしてください");
-        const imageDataUrl = await new Promise((resolve, reject) => {
-          const reader = new FileReader();
-          reader.onload = () => resolve(reader.result);
-          reader.onerror = () => reject(reader.error || new Error("画像を読み込めませんでした"));
-          reader.readAsDataURL(imageFile);
-        });
-        const uploaded = await rewardCalls.adminUploadPresentCampaignImage({ dataUrl: imageDataUrl });
+        if (prizeType === "photocard" && imageFile && imageFile.size > 4 * 1024 * 1024) throw new Error("画像は4MB以下にしてください");
+        let imageUrl = "";
+        if (prizeType === "photocard" && imageFile) {
+          const imageDataUrl = await new Promise((resolve, reject) => {
+            const reader = new FileReader();
+            reader.onload = () => resolve(reader.result);
+            reader.onerror = () => reject(reader.error || new Error("画像を読み込めませんでした"));
+            reader.readAsDataURL(imageFile);
+          });
+          const uploaded = await rewardCalls.adminUploadPresentCampaignImage({ dataUrl: imageDataUrl });
+          imageUrl = uploaded.data.imageUrl;
+        }
         await rewardCalls.adminCreatePresentCampaign({
+          prizeType,
           title: document.getElementById("present-title-input").value.trim(),
-          imageUrl: uploaded.data.imageUrl,
+          imageUrl,
           prizeDescription: document.getElementById("present-prize-description-input").value.trim(),
-          winnerCount: Number(document.getElementById("present-winner-count-input").value)
+          winnerCount,
+          giftCodes
         });
         form.reset();
+        window.togglePresentPrizeType("photocard");
         await Promise.all([window.renderAdminRewards(), window.renderRewards()]);
         await loadActivePresentCampaigns(false);
-        showToast("トレカプレゼント企画を作成しました", "success");
+        showToast("プレゼント企画を作成しました", "success");
       } catch (e) {
         console.error("Present campaign creation failed:", e);
         showToast(e?.message || "企画を作成できませんでした", "error");
@@ -6637,6 +6755,167 @@ window.ILLIT_CARD_ALBUMS = ILLIT_CARD_ALBUMS;
       } catch (e) {
         console.error("Present campaign finish failed:", e);
         showToast("当選確定・終了に失敗しました", "error");
+      }
+    };
+    let activePresentWinnerChatCleanup = null;
+    let activePresentWinnerChat = null;
+    window.closePresentWinnerChat = function() {
+      activePresentWinnerChatCleanup?.();
+      activePresentWinnerChatCleanup = null;
+      activePresentWinnerChat = null;
+      document.getElementById("present-winner-chat-modal")?.remove();
+    };
+    window.openPresentWinnerChat = async function(campaignId, winnerUid) {
+      if (!currentUser || (!isAdmin() && winnerUid !== currentUser.uid)) return;
+      window.closePresentWinnerChat();
+      const winnerRef = doc(db, "present_campaigns", campaignId, "winners", winnerUid);
+      try {
+        const [winnerSnap, campaignSnap] = await Promise.all([
+          getDoc(winnerRef),
+          getDoc(doc(db, "present_campaigns", campaignId))
+        ]);
+        if (!winnerSnap.exists() || !campaignSnap.exists() ||
+            (winnerSnap.data().prizeType || campaignSnap.data().prizeType) === "gift") {
+          throw new Error("当選チャットが見つかりません");
+        }
+        activePresentWinnerChat = { campaignId, winnerUid, winner: winnerSnap.data(), campaign: campaignSnap.data() };
+        const modal = document.createElement("div");
+        modal.id = "present-winner-chat-modal";
+        modal.className = "fixed inset-0 z-[12000] flex items-center justify-center bg-gray-900/60 p-3";
+        modal.innerHTML = `<section class="flex max-h-[92vh] w-full max-w-lg flex-col overflow-hidden rounded-2xl bg-white shadow-2xl" role="dialog" aria-modal="true" aria-label="プレゼント当選者チャット">
+          <header class="flex items-center justify-between gap-3 border-b p-4"><div class="min-w-0"><h3 class="font-black text-gray-900">プレゼント当選者チャット</h3><p class="truncate text-xs text-gray-500">${escapeHtml(campaignSnap.data().title || "トレカプレゼント企画")}</p></div><button type="button" onclick="window.closePresentWinnerChat()" aria-label="閉じる" class="h-9 w-9 rounded-full bg-gray-100 text-xl text-gray-600">&times;</button></header>
+          <div id="present-winner-address" class="border-b bg-purple-50/70 p-3 text-xs"></div>
+          <div id="present-winner-chat-messages" class="min-h-40 flex-1 space-y-2 overflow-y-auto p-3"></div>
+          <form id="present-winner-chat-form" class="flex gap-2 border-t p-3"><input id="present-winner-chat-input" maxlength="1000" required placeholder="メッセージを入力" class="min-w-0 flex-1 rounded-xl border border-gray-200 px-3 py-2 text-sm"><button type="submit" class="shrink-0 rounded-xl bg-purple-600 px-4 py-2 text-xs font-bold text-white">送信</button></form>
+        </section>`;
+        modal.addEventListener("click", (event) => {
+          if (event.target === modal) window.closePresentWinnerChat();
+        });
+        document.body.appendChild(modal);
+        document.getElementById("present-winner-chat-form").addEventListener("submit", window.sendPresentWinnerChatMessage);
+        const messageUnsub = onSnapshot(
+          query(collection(winnerRef, "messages"), orderBy("createdAt", "asc"), limit(200)),
+          (snapshot) => {
+            const messages = snapshot.docs.map((message) => message.data());
+            const list = document.getElementById("present-winner-chat-messages");
+            if (!list) return;
+            list.innerHTML = messages.length
+              ? messages.map((message) => `<article class="max-w-[90%] rounded-xl ${message.senderId === currentUser.uid ? "ml-auto bg-purple-100" : "mr-auto bg-gray-100"} p-2.5 text-xs"><p class="mb-1 font-bold text-gray-700">${escapeHtml(message.senderName || "ユーザー")}</p><p class="whitespace-pre-wrap break-words text-gray-900">${escapeHtml(message.text || "")}</p></article>`).join("")
+              : '<p class="text-center text-xs text-gray-500">メッセージはまだありません。</p>';
+            list.scrollTop = list.scrollHeight;
+          },
+          (error) => {
+            console.error("Present winner chat messages failed:", error);
+            showToast("チャットを読み込めませんでした", "error");
+          }
+        );
+        const shippingUnsub = onSnapshot(
+          doc(winnerRef, "private", "shipping"),
+          (snapshot) => {
+            const panel = document.getElementById("present-winner-address");
+            if (!panel) return;
+            const shipping = snapshot.exists() ? snapshot.data() : null;
+            const isWinner = winnerUid === currentUser.uid;
+            panel.innerHTML = shipping
+              ? `<p class="font-bold text-emerald-800">📦 配送先は運営に開示済み</p><p class="mt-1 text-gray-700">${escapeHtml(shipping.name || "")}／〒${escapeHtml(shipping.zip || "")}<br>${escapeHtml(shipping.address1 || "")} ${escapeHtml(shipping.address2 || "")}${shipping.phone ? `<br>電話番号: ${escapeHtml(shipping.phone)}` : ""}</p>${isWinner ? `<button type="button" onclick="window.sharePresentWinnerShipping()" class="mt-2 rounded-full border border-emerald-300 bg-white px-3 py-1.5 font-bold text-emerald-800">登録済み配送先を更新</button>` : ""}`
+              : `${isWinner
+                  ? `<p class="font-bold text-gray-800">📦 発送先住所を運営に共有してください</p><p class="mt-1 text-gray-600">共有した住所は、この当選チャットの運営担当者のみ確認できます。</p><button type="button" onclick="window.sharePresentWinnerShipping()" class="mt-2 rounded-full bg-purple-700 px-3 py-2 font-bold text-white">配送先を確認して開示</button>`
+                  : '<p class="text-gray-600">当選者の住所開示待ちです。</p>'}`;
+          },
+          (error) => {
+            console.error("Present winner shipping subscription failed:", error);
+            showToast("配送先の共有状態を確認できませんでした", "error");
+          }
+        );
+        activePresentWinnerChatCleanup = () => {
+          messageUnsub();
+          shippingUnsub();
+        };
+      } catch (error) {
+        console.error("Present winner chat open failed:", error);
+        showToast("当選者チャットを開けませんでした", "error");
+      }
+    };
+    window.sendPresentWinnerChatMessage = async function(event) {
+      event.preventDefault();
+      if (!activePresentWinnerChat || !currentUser) return;
+      const input = document.getElementById("present-winner-chat-input");
+      const text = String(input?.value || "").trim();
+      if (!text || text.length > 1000) return;
+      const submit = document.querySelector("#present-winner-chat-form button[type='submit']");
+      if (submit) submit.disabled = true;
+      try {
+        await addDoc(collection(
+          db,
+          "present_campaigns",
+          activePresentWinnerChat.campaignId,
+          "winners",
+          activePresentWinnerChat.winnerUid,
+          "messages"
+        ), {
+          senderId: currentUser.uid,
+          senderName: String(getMyDisplayName() || "").trim().slice(0, 100) || "ユーザー",
+          text,
+          createdAt: serverTimestamp()
+        });
+        input.value = "";
+      } catch (error) {
+        console.error("Present winner chat send failed:", error);
+        showToast("メッセージを送信できませんでした", "error");
+      } finally {
+        if (submit?.isConnected) submit.disabled = false;
+      }
+    };
+    window.sharePresentWinnerShipping = async function() {
+      if (!activePresentWinnerChat || !currentUser ||
+          activePresentWinnerChat.winnerUid !== currentUser.uid) return;
+      try {
+        const stored = await window.loadPrivateShipping?.(currentUser.uid) || {};
+        const profile = userData.profile || {};
+        const shipping = {
+          name: String(stored.name || profile.name || "").trim(),
+          zip: String(stored.zip || profile.zip || "").trim(),
+          address1: String(stored.address1 || profile.address1 || "").trim(),
+          address2: String(stored.address2 || profile.address2 || "").trim(),
+          phone: String(stored.phone || profile.phone || "").trim()
+        };
+        if (!shipping.name || !/^\d{3}-?\d{4}$/.test(shipping.zip) || !shipping.address1) {
+          showToast("住所一覧から宛名・郵便番号・住所を登録してください", "error");
+          window.openProfileModal?.("address");
+          return;
+        }
+        if (shipping.name.length > 100 || shipping.address1.length > 200 ||
+            shipping.address2.length > 200 || shipping.phone.length > 30) {
+          showToast("配送先の入力内容を確認してください", "error");
+          window.openProfileModal?.("address");
+          return;
+        }
+        const confirmed = typeof window.appConfirm === "function"
+          ? await window.appConfirm(
+            `次の配送先をこの当選チャットの運営担当者に開示します。\n${shipping.name}／〒${shipping.zip}\n${shipping.address1} ${shipping.address2}`,
+            "配送先を開示する",
+            false
+          )
+          : window.confirm(`配送先を運営に開示しますか？\n${shipping.name}／〒${shipping.zip}\n${shipping.address1}`);
+        if (!confirmed) return;
+        await window.savePrivateShipping(shipping);
+        await setDoc(doc(
+          db,
+          "present_campaigns",
+          activePresentWinnerChat.campaignId,
+          "winners",
+          currentUser.uid,
+          "private",
+          "shipping"
+        ), {
+          ...shipping,
+          sharedAt: serverTimestamp(),
+          sharedBy: currentUser.uid
+        });
+        showToast("配送先を運営に開示しました", "success");
+      } catch (error) {
+        console.error("Present winner shipping disclosure failed:", error);
+        showToast("配送先の開示に失敗しました", "error");
       }
     };
     window.openMyPage = function() { switchTab('mypage'); };
