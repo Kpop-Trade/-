@@ -2,7 +2,7 @@ import { initializeApp, getApps, getApp } from "https://www.gstatic.com/firebase
 import { getAuth, onAuthStateChanged } from "https://www.gstatic.com/firebasejs/10.8.0/firebase-auth.js";
 import {
   collection, doc, getDocs, getFirestore, increment, onSnapshot,
-  runTransaction, serverTimestamp, setDoc
+  runTransaction, serverTimestamp, setDoc, writeBatch
 } from "https://www.gstatic.com/firebasejs/10.8.0/firebase-firestore.js";
 import { getFunctions, httpsCallable } from "https://www.gstatic.com/firebasejs/10.8.0/firebase-functions.js";
 
@@ -104,7 +104,7 @@ const state = {
   standFloor: "", selectedVenueId: LALA_VENUE_ID, selectedSeatSection: null,
   detail: null, zoom: 1, panX: 0, panY: 0,
   reportUnsubscribe: null, venueUnsubscribe: null,
-  initialized: false, bodyOverflow: "", activePointers: new Map(), dragStart: null
+  initialized: false, adminBound: false, bodyOverflow: "", activePointers: new Map(), dragStart: null
 };
 const $ = (id) => document.getElementById(id);
 const esc = (value) => String(value ?? "").replace(/[&<>"']/g, (char) => ({
@@ -609,7 +609,7 @@ function renderEventOptions() {
   const events = state.events.filter((event) => canonicalVenueId(event.venueId) === state.selectedVenueId);
   selector.innerHTML = events.length
     ? events.map((event) => `<option value="${esc(event.id)}">${esc(event.artist)} · ${esc(event.title)} · ${esc(event.date)}</option>`).join("")
-    : `<option value="">この会場の公演はまだ登録されていません</option>`;
+    : `<option value="">${state.events.length ? "この会場の公演はありません。会場を切り替えてください" : "この会場の公演はまだ登録されていません"}</option>`;
   selector.disabled = !events.length;
   $("seat-report-submit").disabled = !events.length;
   $("seat-share-button").disabled = !events.length;
@@ -631,15 +631,80 @@ async function loadEvents() {
   try {
     const snapshot = await getDocs(collection(db, "live_events"));
     state.events = snapshot.docs.map((item) => ({ ...item.data(), id: item.id }))
-      .sort((a, b) => String(b.date || "").localeCompare(String(a.date || "")));
-    renderEventOptions();
-    if (!state.events.length) setStatus(isAdmin()
-      ? "公演がありません。会場プリセットを登録するとサンプル公演も作成されます。"
-      : "公演データがまだありません。管理者による公演登録後にご利用いただけます。");
+      .sort((a, b) => String(b.date || "").localeCompare(String(a.date || "")) || String(a.id).localeCompare(String(b.id)));
+    renderAdminEventList();
+    if (state.initialized && $("seat-event-select")) {
+      renderEventOptions();
+      if (!state.events.length) setStatus(isAdmin()
+        ? "公演がありません。会場プリセットを登録するとサンプル公演も作成されます。"
+        : "公演データがまだありません。管理者による公演登録後にご利用いただけます。");
+    }
   } catch (error) {
     console.error("Live events could not be loaded:", error);
+    renderAdminEventList("公演一覧を読み込めませんでした。通信状態をご確認ください。");
     setStatus("公演一覧を読み込めませんでした。通信状態をご確認ください。");
   }
+}
+
+function venueLabel(venueId) {
+  const id = canonicalVenueId(venueId);
+  return state.venues.get(id)?.name || VENUE_PRESETS.find((venue) => venue.id === id)?.name || id || "会場未設定";
+}
+
+function renderAdminEventList(message) {
+  const list = $("seat-admin-event-list");
+  if (!list) return;
+  if (message) {
+    list.innerHTML = `<p class="text-[11px] text-gray-500">${esc(message)}</p>`;
+    return;
+  }
+  if (!state.events.length) {
+    list.innerHTML = `<p class="text-[11px] text-gray-500">登録済みの公演はありません。</p>`;
+    return;
+  }
+  list.innerHTML = state.events.map((event) => `<div class="flex items-start justify-between gap-2 rounded-xl border border-purple-100 bg-white/80 p-2">
+      <div class="min-w-0">
+        <p class="break-words text-xs font-bold text-gray-900">${esc(event.artist || "アーティスト未設定")} · ${esc(event.title || "無題")}</p>
+        <p class="mt-0.5 text-[11px] text-gray-500">${esc(event.date || "日付未設定")} · ${esc(venueLabel(event.venueId))}</p>
+      </div>
+      <button type="button" class="shrink-0 rounded-full bg-red-500 px-3 py-1.5 text-[11px] font-bold text-white" data-seat-delete="${esc(event.id)}">削除</button>
+    </div>`).join("");
+}
+
+async function deleteEvent(eventId) {
+  if (!isAdmin()) throw new Error("管理者のみ公演を削除できます。");
+  if (!eventId || !/^[a-zA-Z0-9_-]{1,120}$/.test(eventId)) throw new Error("公演IDが不正です。");
+  const event = state.events.find((item) => item.id === eventId);
+  const label = event ? `${event.artist || ""}「${event.title || "無題"}」` : "この公演";
+  if (!window.confirm(`${label}を削除しますか？\n座席の報告も削除され、元に戻せません。`)) return false;
+  const reports = await getDocs(collection(db, "live_events", eventId, "seat_reports"));
+  let batch = writeBatch(db);
+  let pending = 0;
+  const commitIfNeeded = async (force) => {
+    if (!pending && !force) return;
+    if (!pending) return;
+    await batch.commit();
+    batch = writeBatch(db);
+    pending = 0;
+  };
+  for (const item of reports.docs) {
+    batch.delete(item.ref);
+    pending++;
+    if (pending >= 400) await commitIfNeeded(true);
+  }
+  batch.delete(doc(db, "live_events", eventId));
+  pending++;
+  await batch.commit();
+  if (state.event?.id === eventId) {
+    state.reportUnsubscribe?.();
+    state.reportUnsubscribe = null;
+    state.event = null;
+    state.reports = [];
+    state.reportByUid.clear();
+  }
+  await loadEvents();
+  notify("公演を削除しました。", "success");
+  return true;
 }
 
 function listenToVenues() {
@@ -699,13 +764,18 @@ async function createEvent() {
     artist, title, venueId, date, stagePattern, enabledAreas: enabled, reportCount: 0,
     createdAt: serverTimestamp()
   });
-  state.selectedVenueId = venueId;
-  $("seat-venue-select").value = venueId;
+  state.selectedVenueId = canonicalVenueId(venueId);
+  const venueSelect = $("seat-venue-select");
+  if (venueSelect && [...venueSelect.options].some((option) => option.value === state.selectedVenueId)) {
+    venueSelect.value = state.selectedVenueId;
+  }
   state.selectedSeatSection = null;
   await loadEvents();
-  $("seat-event-select").value = id;
-  selectedEventChanged(id);
-  notify("公演を作成しました。", "success");
+  if (state.initialized && $("seat-event-select")) {
+    $("seat-event-select").value = id;
+    selectedEventChanged(id);
+  }
+  notify("公演を作成しました。下の一覧から削除できます。", "success");
 }
 
 function fillFormFromReport(report) {
@@ -1207,9 +1277,63 @@ async function shareSeatCard() {
   }
 }
 
+function bindSeatAdmin() {
+  if (state.adminBound || !$("seat-admin-tools")) return;
+  state.adminBound = true;
+  const dateInput = $("seat-new-date");
+  if (dateInput && !dateInput.value) dateInput.value = new Date().toISOString().slice(0, 10);
+  const newVenue = $("seat-new-venue");
+  if (newVenue && newVenue.options.length < VENUE_PRESETS.length) {
+    const current = newVenue.value;
+    newVenue.innerHTML = VENUE_PRESETS.map((venue) =>
+      `<option value="${venue.id}">${esc(venue.name)}</option>`
+    ).join("");
+    newVenue.value = VENUE_PRESETS.some((venue) => venue.id === current) ? current : LALA_VENUE_ID;
+  }
+  $("seat-seed-button")?.addEventListener("click", async () => {
+    const button = $("seat-seed-button");
+    button.disabled = true;
+    try {
+      await seedInitialData();
+      await loadEvents();
+      notify("会場プリセットを同期しました。", "success");
+    } catch (error) {
+      console.error("Venue preset seeding failed:", error);
+      notify(error?.message || "会場プリセットを登録できませんでした。", "error");
+    } finally { button.disabled = false; }
+  });
+  $("seat-create-event")?.addEventListener("click", async () => {
+    const button = $("seat-create-event");
+    button.disabled = true;
+    try { await createEvent(); }
+    catch (error) {
+      console.error("Live event creation failed:", error);
+      notify(error?.message || "公演を作成できませんでした。", "error");
+    } finally { button.disabled = false; }
+  });
+  $("seat-admin-event-list")?.addEventListener("click", (event) => {
+    const button = event.target.closest("[data-seat-delete]");
+    if (!button || button.disabled) return;
+    button.disabled = true;
+    void deleteEvent(button.getAttribute("data-seat-delete")).catch((error) => {
+      console.error("Live event deletion failed:", error);
+      notify(error?.message || "公演を削除できませんでした。", "error");
+    }).finally(() => {
+      if (button.isConnected) button.disabled = false;
+    });
+  });
+}
+
+window.reloadSeatAdminEvents = function reloadSeatAdminEvents() {
+  if (!isAdmin()) return;
+  bindSeatAdmin();
+  return loadEvents();
+};
+
 async function initLiveSeatMap() {
   if (state.initialized) return;
   state.initialized = true;
+  bindSeatAdmin();
   listenToVenues();
   $("seat-event-select").addEventListener("change", (event) => selectedEventChanged(event.target.value));
   $("seat-venue-select").addEventListener("change", (event) => {
@@ -1249,37 +1373,12 @@ async function initLiveSeatMap() {
   viewport.addEventListener("pointermove", mapPointerMove);
   viewport.addEventListener("pointerup", mapPointerUp);
   viewport.addEventListener("pointercancel", mapPointerUp);
-  $("seat-seed-button").addEventListener("click", async () => {
-    const button = $("seat-seed-button");
-    button.disabled = true;
-    try {
-      await seedInitialData();
-      await loadEvents();
-      notify("会場プリセットを同期しました。", "success");
-    } catch (error) {
-      console.error("Venue preset seeding failed:", error);
-      setStatus(error?.message || "会場プリセットを登録できませんでした。", "error");
-    } finally { button.disabled = false; }
-  });
-  $("seat-create-event").addEventListener("click", async () => {
-    const button = $("seat-create-event");
-    button.disabled = true;
-    try { await createEvent(); }
-    catch (error) {
-      console.error("Live event creation failed:", error);
-      setStatus(error?.message || "公演を作成できませんでした。", "error");
-    } finally { button.disabled = false; }
-  });
-  $("seat-new-date").value = new Date().toISOString().slice(0, 10);
-  $("seat-venue-select").innerHTML = VENUE_PRESETS.map((venue) =>
+  const venueOptions = VENUE_PRESETS.map((venue) =>
     `<option value="${venue.id}">${esc(venue.name)}</option>`
   ).join("");
+  $("seat-venue-select").innerHTML = venueOptions;
   $("seat-venue-select").value = state.selectedVenueId;
-  $("seat-new-venue").innerHTML = VENUE_PRESETS.map((venue) =>
-    `<option value="${venue.id}">${esc(venue.name)}</option>`
-  ).join("");
-  $("seat-new-venue").value = LALA_VENUE_ID;
-  $("seat-admin-tools").classList.toggle("hidden", !isAdmin());
+  $("seat-admin-tools")?.classList.toggle("hidden", !isAdmin());
   state.standFloor = VENUE_PRESETS[0].standSections[0];
   if (isAdmin()) {
     try { await seedInitialData(); }
@@ -1313,6 +1412,12 @@ onAuthStateChanged(auth, (user) => {
   const previousUid = state.user?.uid;
   state.user = user;
   $("seat-admin-tools")?.classList.toggle("hidden", !isAdmin());
+  if (isAdmin()) {
+    bindSeatAdmin();
+    void loadEvents().catch((error) => {
+      console.error("Admin seat events could not be loaded:", error);
+    });
+  }
   if (state.initialized && previousUid !== user?.uid) {
     if (isAdmin() && !state.events.length) {
       void seedInitialData().then(loadEvents).catch((error) => {
@@ -1330,3 +1435,5 @@ document.addEventListener("keydown", (event) => {
     window.closeLiveSeatMap();
   }
 });
+
+bindSeatAdmin();
