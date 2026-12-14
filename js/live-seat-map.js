@@ -6,11 +6,16 @@ import {
 } from "https://www.gstatic.com/firebasejs/10.8.0/firebase-firestore.js";
 import { getFunctions, httpsCallable } from "https://www.gstatic.com/firebasejs/10.8.0/firebase-functions.js";
 import { createSeatView3d } from "./live-seat-3d.js?v=20261214-seat-view-fs";
-import { createSeatView3dV2 } from "./live-seat-3d-v2.js?v=20261214-seat-view-v2";
+import {
+  createSeatView3dV2,
+  getSeatViewV2Diagnostics
+} from "./live-seat-3d-v2.js?v=20261214-seat-view-debug";
 
 window.SEAT_VIEW_CONFIG ||= {};
-window.SEAT_VIEW_CONFIG.useV2 =
-  new URLSearchParams(window.location.search).get("seatviewv2") === "1";
+const seatViewQuery = new URLSearchParams(window.location.search);
+window.SEAT_VIEW_CONFIG.useV2 = seatViewQuery.get("seatviewv2") === "1";
+const seatViewDebugEnabled =
+  window.SEAT_VIEW_CONFIG.useV2 && seatViewQuery.get("debug") === "1";
 
 const firebaseConfig = {
   apiKey: "AIzaSyBB1_QTcXpF0Ap72tDaf5_CCUtNBwSlXCs",
@@ -501,6 +506,156 @@ function seatViewInput() {
 
 let seatView3d = null;
 let seatView3dUsesV2 = null;
+let seatViewDebugPanel = null;
+let seatViewDebugOutput = null;
+let previousSeatViewDebugPosition = null;
+let lastSeatViewDebugChange = null;
+
+function ensureSeatViewDebugPanel() {
+  if (!seatViewDebugEnabled || seatViewDebugPanel) return;
+  const seatViewCard = $("seat-view3d-card");
+  if (!seatViewCard) return;
+
+  seatViewDebugPanel = document.createElement("section");
+  seatViewDebugPanel.setAttribute("aria-label", "座席ビュー診断");
+  seatViewDebugPanel.style.cssText = [
+    "margin:12px 0",
+    "padding:14px",
+    "border:1px solid #f0a3c6",
+    "border-radius:12px",
+    "background:#fff7fb",
+    "color:#38152a",
+    "font:12px/1.55 ui-monospace, SFMono-Regular, Menlo, monospace",
+    "overflow-wrap:anywhere"
+  ].join(";");
+
+  const title = document.createElement("h3");
+  title.textContent = "座席ビュー V2 診断";
+  title.style.cssText = "margin:0 0 8px;font:700 14px/1.4 system-ui,sans-serif";
+  seatViewDebugOutput = document.createElement("pre");
+  seatViewDebugOutput.style.cssText = "margin:0;white-space:pre-wrap;font:inherit";
+  seatViewDebugOutput.setAttribute("aria-live", "polite");
+  seatViewDebugPanel.append(title, seatViewDebugOutput);
+  seatViewCard.insertAdjacentElement("afterend", seatViewDebugPanel);
+}
+
+function formatSeatViewFields(value) {
+  const fields = ["areaType", "standFloor", "blockRow", "blockCol", "rowNum", "seatNum"];
+  return JSON.stringify(Object.fromEntries(fields.map((field) => [field, value?.[field] ?? ""])));
+}
+
+function updateSeatViewDebug(input, event, venue, seatViewVenue, section) {
+  if (!seatViewDebugEnabled) return;
+  ensureSeatViewDebugPanel();
+  if (!seatViewDebugOutput) return;
+
+  const diagnostics = getSeatViewV2Diagnostics(seatViewVenue, event, input);
+  const camera = diagnostics.camera;
+  const rawSeatNumber = String($("seat-number")?.value || "").trim();
+  const receivedSeatNumber = String(input.seatNum ?? "").trim();
+  const previous = previousSeatViewDebugPosition;
+  const seatNumberChanged = Boolean(previous && previous.seatNumber !== rawSeatNumber);
+  const moved = previous
+    ? Math.hypot(
+      camera.x - previous.camera.x,
+      camera.y - previous.camera.y,
+      camera.z - previous.camera.z
+    ) > 0.0001
+    : null;
+
+  const rawFormInput = {
+    areaType: $("seat-area-type")?.value || "",
+    standFloor: $("seat-stand-floor")?.value || "",
+    blockRow: $("seat-block-row")?.value || "",
+    blockCol: $("seat-block-col")?.value || "",
+    rowNum: $("seat-row-num")?.value || "",
+    seatNum: $("seat-number")?.value || ""
+  };
+  const receivedInputMatchesForm = rawSeatNumber === receivedSeatNumber;
+  const range = seatViewVenue.seatViewSeatRange;
+  const hasRange = Array.isArray(range) && range.length === 2;
+  const numericSeatNumber = Number(rawSeatNumber);
+  const seatWithinRange = hasRange && rawSeatNumber !== "" &&
+    numericSeatNumber >= Number(range[0]) && numericSeatNumber <= Number(range[1]);
+  const blockMatchesSection = !section?.block || (
+    section.block[0] === String(rawFormInput.blockRow || "").trim().toUpperCase() &&
+    Number(section.block[1]) === Number(rawFormInput.blockCol)
+  );
+  const isLalaStand = venue.id === LALA_VENUE_ID &&
+    rawFormInput.areaType === "stand";
+
+  if (seatNumberChanged) {
+    const likelyCauses = [];
+    if (moved === false) {
+      if (!rawSeatNumber) {
+        likelyCauses.push("席番号欄が空です。保存済み席またはプレビュー用既定値が使われています。");
+      } else if (!receivedInputMatchesForm) {
+        likelyCauses.push("入力未読の可能性: フォームの席番号と show() の席番号が一致しません。");
+      } else {
+        likelyCauses.push("入力値は show() に届いていますが、席番号変更で座標が変わっていません。");
+      }
+      if (isLalaStand && !hasRange) {
+        likelyCauses.push("区画番号範囲が未連携です。ブロックに合う区画を選択してください。");
+      } else if (hasRange && !seatWithinRange) {
+        likelyCauses.push(`席番号 ${rawSeatNumber || "(空)"} は現在の範囲 ${range[0]}-${range[1]} の外です。`);
+      }
+      if (section && !blockMatchesSection) {
+        likelyCauses.push("入力ブロックと選択中区画が不一致です。区画の席番号範囲が合っていない可能性があります。");
+      }
+      if (!seatView3dUsesV2) {
+        likelyCauses.push("実描画器が旧版です。URLの seatviewv2=1 を確認してください。");
+      }
+      likelyCauses.push("キャッシュ状態はページから判定できません。強制再読み込みして再確認してください。");
+    }
+    lastSeatViewDebugChange = {
+      seatNumber: rawSeatNumber,
+      moved,
+      likelyCauses
+    };
+  }
+
+  const currentChange = lastSeatViewDebugChange?.seatNumber === rawSeatNumber
+    ? lastSeatViewDebugChange
+    : null;
+  const seatChangeResult = currentChange
+    ? currentChange.moved ? "席番号変更後: 座標が変わりました" : "席番号変更後: 座標は変わっていません"
+    : !previous ? "比較待ち（席番号を変更してください）" : "席番号変更待ち";
+  const rangeStatus = !isLalaStand
+    ? "対象外（ららアリーナ東京ベイのスタンドではありません）"
+    : hasRange
+      ? `${range[0]}-${range[1]}番 / 入力席は範囲内: ${seatWithinRange ? "はい" : "いいえ"} / ブロック一致: ${blockMatchesSection ? "はい" : "いいえ"}`
+      : "選択区画の座席番号範囲がありません";
+  const effectiveFields = formatSeatViewFields(diagnostics.input);
+  const gaze = diagnostics.gaze;
+  const toDegrees = (radians) => (radians * 180 / Math.PI).toFixed(2);
+  const gazeSummary = [
+    `yaw=${toDegrees(gaze.yaw)}°`,
+    `pitch=${toDegrees(gaze.pitch)}°`,
+    `方向ベクトル=(${gaze.direction.x.toFixed(4)}, ${gaze.direction.y.toFixed(4)}, ${gaze.direction.z.toFixed(4)})`
+  ].join(" / ");
+
+  seatViewDebugOutput.textContent = [
+    `useV2 設定値: ${String(window.SEAT_VIEW_CONFIG.useV2)}`,
+    `実描画器: ${seatView3dUsesV2 ? "V2" : "旧版"}`,
+    `フォームの生入力: ${formatSeatViewFields(rawFormInput)}`,
+    `show() 受信入力: ${formatSeatViewFields(input)}`,
+    `V2計算用入力: ${effectiveFields}`,
+    `カメラ位置 (x, y, z): (${camera.x.toFixed(3)}, ${camera.y.toFixed(3)}, ${camera.z.toFixed(3)}) m`,
+    `初期視線（ドラッグ操作は未反映）: ${gazeSummary}`,
+    `席番号による座標変化: ${seatChangeResult}`,
+    `区画の番号範囲: ${rangeStatus}`,
+    "キャッシュ: ページからは検出不可（必要なら強制再読み込み）",
+    ...(currentChange?.likelyCauses.length
+      ? ["考えられる原因:", ...currentChange.likelyCauses.map((cause) => `- ${cause}`)]
+      : [])
+  ].join("\n");
+
+  previousSeatViewDebugPosition = {
+    seatNumber: rawSeatNumber,
+    camera
+  };
+}
+
 function refreshSeatView3d() {
   const canvas = $("seat-view3d");
   if (!canvas) return;
@@ -562,6 +717,7 @@ function refreshSeatView3d() {
     }
   }
   let seatViewVenue = venue;
+  let seatViewSection = null;
   if (useV2 && input.areaType === "stand" && venue.id === LALA_VENUE_ID) {
     const floor = input.standFloor || state.standFloor;
     const section = state.selectedSeatSection?.floor === floor
@@ -570,11 +726,13 @@ function refreshSeatView3d() {
         item.block?.[0] === String(input.blockRow || "").toUpperCase() &&
         Number(item.block?.[1]) === Number(input.blockCol)
       );
+    seatViewSection = section || null;
     if (section?.seats) {
       seatViewVenue = { ...venue, seatViewSeatRange: section.seats };
     }
   }
   seatView3d.show(seatViewVenue, state.event, input);
+  updateSeatViewDebug(input, state.event, venue, seatViewVenue, seatViewSection);
 }
 
 function renderMap() {

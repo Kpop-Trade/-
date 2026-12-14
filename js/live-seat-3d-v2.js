@@ -13,6 +13,14 @@ const NON_SIDE_BOWL_IDS = new Set([
   "k_arena_yokohama"
 ]);
 
+const VIEW_GEOMETRY = {
+  "lala-arena-tokyo-bay": { arenaFront: 7, arenaDepth: 38, stageDepth: 11, stageHeight: 1.7, screenH: 9 },
+  pia_arena_mm: { arenaFront: 7, arenaDepth: 42, stageDepth: 10, stageHeight: 1.6, screenH: 8 },
+  ariake_arena: { arenaFront: 8, arenaDepth: 36, stageDepth: 12, stageHeight: 1.8, screenH: 10 },
+  saitama_super_arena: { arenaFront: 8, arenaDepth: 58, stageDepth: 14, stageHeight: 2, screenH: 12 },
+  k_arena_yokohama: { arenaFront: 4, arenaDepth: 32, stageDepth: 12, stageHeight: 1.8, screenH: 11 }
+};
+
 function clamp(value, min, max) {
   return Math.min(max, Math.max(min, value));
 }
@@ -101,6 +109,39 @@ export function locateSeatV2(venue, input = {}) {
   const resolvedInput = previewInput(venue || {}, input || {});
   const positioned = positionArgs(venue || {}, resolvedInput);
   return locateSeat(positioned.venue, positioned.input);
+}
+
+export function getSeatViewV2Diagnostics(venue, event, input = {}) {
+  const resolvedInput = previewInput(venue || {}, input || {});
+  const positioned = positionArgs(venue || {}, resolvedInput);
+  const seat = locateSeat(positioned.venue, positioned.input);
+  const id = venue?.id === "lala_arena_tokyobay" ? "lala-arena-tokyo-bay" : venue?.id;
+  const geometry = VIEW_GEOMETRY[id] || VIEW_GEOMETRY["lala-arena-tokyo-bay"];
+  const centerStage = event?.stagePattern === "center_stage_hanamichi";
+  const stageZ = centerStage
+    ? geometry.arenaFront + geometry.arenaDepth * 0.48
+    : -geometry.stageDepth * 0.2;
+  const dx = -seat.x;
+  const dy = geometry.stageHeight + geometry.screenH * 0.28 - seat.y;
+  const dz = stageZ - seat.z;
+  const horizontalDistance = Math.hypot(dx, dz) || 1;
+  const yaw = Math.atan2(dx, dz);
+  const pitch = clamp(Math.atan2(dy, horizontalDistance), -0.62, 0.22);
+  const horizontalDirection = Math.cos(pitch);
+
+  return {
+    input: resolvedInput,
+    camera: { x: seat.x, y: seat.y, z: seat.z },
+    gaze: {
+      yaw,
+      pitch,
+      direction: {
+        x: Math.sin(yaw) * horizontalDirection,
+        y: Math.sin(pitch),
+        z: Math.cos(yaw) * horizontalDirection
+      }
+    }
+  };
 }
 
 export function createSeatView3dV2(canvas, caption, stats) {
