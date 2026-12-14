@@ -1,4 +1,4 @@
-import { createSeatView3d, locateSeat } from "./live-seat-3d.js?v=20261214-seat-bright";
+import { createSeatView3d, locateSeat } from "./live-seat-3d.js?v=20261214-seat-stable";
 
 const FALLBACK_GRID = {
   maxCols: 6,
@@ -364,22 +364,22 @@ function buildArenaScene(THREE, scene, venue, event) {
     }
   };
 
-  const floorRows = 32;
-  const floorColumns = Math.floor(model.arenaWidth / 0.74);
+  const floorRows = 14;
+  const floorColumns = Math.floor(model.arenaWidth / 1.35);
   for (let row = 0; row < floorRows; row += 1) {
     const z = model.arenaFront + 3.2 + row * ((model.arenaDepth - 6) / Math.max(1, floorRows - 1));
     for (let column = 0; column < floorColumns; column += 1) {
-      const x = (column - (floorColumns - 1) / 2) * 0.74;
+      const x = (column - (floorColumns - 1) / 2) * 1.35;
       if (centerStage && Math.abs(x) < 3.2 && z > centerZ - 8 && z < centerZ + 3) continue;
       addSeat(x, 0.35, z, 0);
     }
   }
 
   const tiers = [
-    { rows: 15, y0: 4.5, rise: 4.5 },
-    { rows: 9, y0: 12, rise: 2 },
-    { rows: 9, y0: 15.2, rise: 2.4 },
-    { rows: 15, y0: 19.5, rise: 3.5 }
+    { rows: 7, y0: 4.5, rise: 4.5 },
+    { rows: 5, y0: 12, rise: 2 },
+    { rows: 5, y0: 15.2, rise: 2.4 },
+    { rows: 6, y0: 19.5, rise: 3.5 }
   ];
   tiers.forEach((tier, tierIndex) => {
     for (let row = 0; row < tier.rows; row += 1) {
@@ -389,7 +389,7 @@ function buildArenaScene(THREE, scene, venue, event) {
       const halfWidth = model.arenaWidth * 0.5 + 3 + rowSpread;
       const halfDepth = model.arenaDepth * 0.5 + 4 + rowSpread;
       const corner = 5.2;
-      const spacing = 0.82;
+      const spacing = 1.45;
       addSegment(halfWidth * 2 - corner * 2, spacing, (ratio) => {
         addSeat(-halfWidth + corner + ratio * (halfWidth * 2 - corner * 2), surfaceY, centerZ + halfDepth, Math.PI);
         addSeat(halfWidth - corner - ratio * (halfWidth * 2 - corner * 2), surfaceY, centerZ - halfDepth, 0);
@@ -648,13 +648,14 @@ function createProceduralArenaRenderer(THREE, canvas, caption, stats, onContextL
   const gestureHint = document.createElement("div");
   gestureHint.textContent = "2本指で拡大・縮小";
   gestureHint.style.cssText = "position:absolute;right:12px;bottom:78px;z-index:2;padding:6px 10px;border:1px solid rgba(255,255,255,.16);border-radius:999px;background:rgba(5,6,10,.68);color:rgba(255,255,255,.86);font:11px/1.3 system-ui,sans-serif;pointer-events:none";
+  const mobile = window.matchMedia?.("(pointer: coarse)")?.matches === true;
   const renderer = new THREE.WebGLRenderer({
     canvas: glCanvas,
-    antialias: true,
+    antialias: !mobile,
     alpha: false,
-    powerPreference: "high-performance"
+    powerPreference: mobile ? "low-power" : "high-performance"
   });
-  renderer.setPixelRatio(Math.min(window.devicePixelRatio || 1, 1.35));
+  renderer.setPixelRatio(Math.min(window.devicePixelRatio || 1, mobile ? 1 : 1.25));
   renderer.outputColorSpace = THREE.SRGBColorSpace;
   renderer.toneMapping = THREE.ACESFilmicToneMapping;
   renderer.toneMappingExposure = 1.28;
@@ -758,23 +759,9 @@ function createProceduralArenaRenderer(THREE, canvas, caption, stats, onContextL
     setCamera();
   };
 
-  const drawFrame = (time = 0) => {
-    if (!running) return;
-    if (time - lastFrameTime >= 1000 / 30) {
-      lastFrameTime = time;
-      render();
-    }
-    frameHandle = window.requestAnimationFrame(drawFrame);
-  };
-
   const start = () => {
-    if (reduceMotion) {
-      render();
-      return;
-    }
-    if (running) return;
     running = true;
-    frameHandle = window.requestAnimationFrame(drawFrame);
+    render();
   };
 
   const stop = () => {
@@ -822,6 +809,7 @@ function createProceduralArenaRenderer(THREE, canvas, caption, stats, onContextL
     yaw = drag.yaw - (event.clientX - drag.x) * 0.006;
     pitch = clamp(drag.pitch + (event.clientY - drag.y) * 0.005, -0.62, 0.38);
     lookFromSeat();
+    render();
   };
   const onPointerEnd = (event) => {
     activePointers.delete(event.pointerId);
@@ -920,6 +908,7 @@ export function createSeatView3dV2(canvas, caption, stats) {
       })
       .catch((error) => {
         reportFailure(error);
+        if (latest) fallback.show(latest.positioned.venue, latest.event, latest.positioned.input);
         return null;
       });
     return loadPromise;
@@ -946,17 +935,17 @@ export function createSeatView3dV2(canvas, caption, stats) {
       const positioned = positionArgs(venue || {}, resolvedInput);
       latest = { venue, event, input: resolvedInput, positioned };
       running = true;
-      fallback.show(positioned.venue, event, positioned.input);
-      if (failureMessage && stats && !stats.textContent.includes(failureMessage)) {
-        stats.textContent = `${stats.textContent} ${failureMessage}`;
+      if (failureMessage) {
+        fallback.show(positioned.venue, event, positioned.input);
+        return;
       }
       if (threeRenderer) {
         threeRenderer.show(venue, event, resolvedInput);
         threeRenderer.setMode(currentMode);
         fallback.stop();
-      } else {
-        void loadThree();
+        return;
       }
+      void loadThree();
     }
   };
 }
