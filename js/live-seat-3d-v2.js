@@ -56,26 +56,42 @@ function positionArgs(venue, input) {
   const grid = gridFor(venue);
   const maxCols = Math.max(1, Math.floor(Number(grid.maxCols) || FALLBACK_GRID.maxCols));
   const maxRows = Math.max(1, Math.floor(Number(grid.maxRows) || FALLBACK_GRID.maxRows));
-  const seatCount = Math.max(1, Math.floor(Number(grid.avgSeatsPerRow) || FALLBACK_GRID.avgSeatsPerRow));
+  const defaultSeatCount = Math.max(1, Math.floor(Number(grid.avgSeatsPerRow) || FALLBACK_GRID.avgSeatsPerRow));
+  const providedRange = venue?.seatViewSeatRange;
+  const rangeStart = Array.isArray(providedRange) ? Number(providedRange[0]) : 1;
+  const rangeEnd = Array.isArray(providedRange) ? Number(providedRange[1]) : defaultSeatCount;
+  const seatStart = Number.isFinite(rangeStart) ? rangeStart : 1;
+  const seatEnd = Number.isFinite(rangeEnd) && rangeEnd >= seatStart
+    ? rangeEnd
+    : seatStart + defaultSeatCount - 1;
+  const seatCount = Math.max(1, Math.floor(seatEnd - seatStart + 1));
   const blockCol = clamp(Number(input.blockCol) || Math.ceil(maxCols / 2), 1, maxCols);
-  const seatNum = clamp(Number(input.seatNum) || (seatCount + 1) / 2, 1, seatCount);
+  const seatNum = clamp(Number(input.seatNum) || Math.round((seatStart + seatEnd) / 2), seatStart, seatEnd);
+  const seatIndex = seatNum - seatStart + 1;
   const adjustedVenue = { ...venue, defaultGrid: { ...grid } };
   const adjustedInput = { ...input, blockCol };
 
   if (input.areaType !== "stand") {
-    adjustedInput.seatNum = seatNum - 0.5;
+    adjustedInput.seatNum = seatIndex - 0.5;
     return { venue: adjustedVenue, input: adjustedInput };
   }
 
   const id = venue?.id === "lala_arena_tokyobay" ? "lala-arena-tokyo-bay" : venue?.id;
   const sideBowl = !NON_SIDE_BOWL_IDS.has(id);
+  let colStart = (blockCol - 1) / maxCols;
+  let colEnd = blockCol / maxCols;
+  if (sideBowl && blockCol > 1 && colStart < 0.2) colStart = 0.2;
+  if (sideBowl && blockCol < maxCols && colEnd > 0.8) colEnd = 0.8;
+  const seatFraction = (seatIndex - 0.5) / seatCount;
   adjustedVenue.defaultGrid.maxCols = maxCols * seatCount;
-  adjustedInput.blockCol = (blockCol - 1) * seatCount + seatNum;
+  adjustedInput.blockCol =
+    (colStart + seatFraction * (colEnd - colStart)) * adjustedVenue.defaultGrid.maxCols + 0.5;
 
   if (sideBowl) {
+    // Temporarily subdivide side runs too; their seat positions follow the row axis.
     const blockRowIndex = rowIndex(input.blockRow, maxRows);
     adjustedVenue.defaultGrid.maxRows = maxRows * seatCount;
-    adjustedInput.blockRow = String(blockRowIndex * seatCount + seatNum);
+    adjustedInput.blockRow = String(blockRowIndex * seatCount + seatIndex);
   }
 
   return { venue: adjustedVenue, input: adjustedInput };
