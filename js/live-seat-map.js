@@ -9,9 +9,8 @@ import { createSeatView3d } from "./live-seat-3d.js?v=20261214-seat-view-fs";
 import { createSeatView3dV2 } from "./live-seat-3d-v2.js?v=20261214-seat-view-v2";
 
 window.SEAT_VIEW_CONFIG ||= {};
-if (typeof window.SEAT_VIEW_CONFIG.useV2 !== "boolean") {
-  window.SEAT_VIEW_CONFIG.useV2 = false;
-}
+window.SEAT_VIEW_CONFIG.useV2 =
+  new URLSearchParams(window.location.search).get("seatviewv2") === "1";
 
 const firebaseConfig = {
   apiKey: "AIzaSyBB1_QTcXpF0Ap72tDaf5_CCUtNBwSlXCs",
