@@ -582,20 +582,22 @@ export function createSeatView3d(canvas, caption, stats) {
     const cssHeight = canvas.getBoundingClientRect().height || h;
     const pixelRatio = h / cssHeight;
     ctx.font = `${Math.max(13 * pixelRatio, w * 0.02)}px sans-serif`;
-    ctx.fillText(view.mode === "bird" ? "会場全体 · ピンクが入力中の席" : "ドラッグでステージを見回す", 16 * pixelRatio, h - 74 * pixelRatio);
+    ctx.fillText(view.mode === "bird" ? "上から見る · ピンクが入力中の席" : "ドラッグでステージを見回す", 16 * pixelRatio, h - 74 * pixelRatio);
   }
 
-  function frame() {
-    if (!running || reduceMotion) return;
-    paint();
-    requestAnimationFrame(frame);
+  let paintQueued = false;
+  function requestPaint() {
+    if (!running || paintQueued) return;
+    paintQueued = true;
+    requestAnimationFrame(() => {
+      paintQueued = false;
+      if (running) paint();
+    });
   }
 
   function start() {
-    if (running && !reduceMotion) return;
     running = true;
-    if (reduceMotion) paint();
-    else requestAnimationFrame(frame);
+    requestPaint();
   }
 
   function stop() {
@@ -615,7 +617,7 @@ export function createSeatView3d(canvas, caption, stats) {
     if (!view.drag || view.mode !== "seat") return;
     view.yaw = view.drag.yaw + (event.clientX - view.drag.x) * 0.007;
     view.pitch = clamp(view.drag.pitch + (event.clientY - view.drag.y) * 0.005, -0.55, 0.4);
-    if (reduceMotion) paint();
+    requestPaint();
   });
   const endDrag = () => { view.drag = null; };
   canvas.addEventListener("pointerup", endDrag);

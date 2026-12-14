@@ -1,4 +1,4 @@
-import { createSeatView3d, locateSeat } from "./live-seat-3d.js?v=202612141153-seat-view-v2";
+import { createSeatView3d, locateSeat } from "./live-seat-3d.js?v=20261214-seat-top";
 
 const FALLBACK_GRID = {
   maxCols: 6,
@@ -1024,6 +1024,7 @@ function createProceduralArenaRenderer(THREE, canvas, caption, stats, onContextL
       currentSeat.y + Math.sin(pitch) * 40,
       currentSeat.z + Math.cos(yaw) * cosPitch * 40
     );
+    render();
   };
 
   const render = () => {
@@ -1086,23 +1087,9 @@ function createProceduralArenaRenderer(THREE, canvas, caption, stats, onContextL
     setCamera();
   };
 
-  const drawFrame = (time = 0) => {
-    if (!running) return;
-    if (time - lastFrameTime >= 1000 / 30) {
-      lastFrameTime = time;
-      render();
-    }
-    frameHandle = window.requestAnimationFrame(drawFrame);
-  };
-
   const start = () => {
-    if (reduceMotion) {
-      render();
-      return;
-    }
-    if (running) return;
     running = true;
-    frameHandle = window.requestAnimationFrame(drawFrame);
+    render();
   };
 
   const stop = () => {

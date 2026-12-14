@@ -5,11 +5,11 @@ import {
   runTransaction, serverTimestamp, setDoc, writeBatch
 } from "https://www.gstatic.com/firebasejs/10.8.0/firebase-firestore.js";
 import { getFunctions, httpsCallable } from "https://www.gstatic.com/firebasejs/10.8.0/firebase-functions.js";
-import { createSeatView3d } from "./live-seat-3d.js?v=202612141208-seat-view-release";
+import { createSeatView3d } from "./live-seat-3d.js?v=20261214-seat-top";
 import {
   createSeatView3dV2,
   getSeatViewV2Diagnostics
-} from "./live-seat-3d-v2.js?v=202612141208-seat-view-release";
+} from "./live-seat-3d-v2.js?v=20261214-seat-top";
 
 window.SEAT_VIEW_CONFIG ||= {};
 const seatViewQuery = new URLSearchParams(window.location.search);
@@ -687,25 +687,6 @@ function openSeatView3d() {
   card.classList.add("is-fullscreen");
   seatView3dOpen = true;
   refreshSeatView3d();
-
-  if (typeof card.requestFullscreen !== "function") {
-    $("seat-view3d-caption").textContent += " · ブラウザー全画面は非対応のため、画面内最大表示です";
-    return;
-  }
-  const fullscreenRequest = card.requestFullscreen();
-  if (!fullscreenRequest || typeof fullscreenRequest.then !== "function") {
-    seatViewNativeFullscreen = document.fullscreenElement === card;
-    return;
-  }
-  fullscreenRequest.then(() => {
-    seatViewNativeFullscreen = document.fullscreenElement === card;
-  }).catch((error) => {
-    seatViewNativeFullscreen = false;
-    if (seatView3dOpen) {
-      $("seat-view3d-caption").textContent += " · 全画面APIを利用できないため、画面内最大表示です";
-      console.warn("Seat view fullscreen request was unavailable; using viewport-sized display.", error);
-    }
-  });
 }
 
 function closeSeatView3d(exitNativeFullscreen = true) {
@@ -1745,6 +1726,7 @@ window.openLiveSeatMap = function openLiveSeatMap() {
   state.bodyOverflow = document.body.style.overflow;
   document.body.style.overflow = "hidden";
   overlay.classList.remove("hidden");
+  openSeatView3d();
   void initLiveSeatMap();
 };
 

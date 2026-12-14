@@ -50,7 +50,7 @@
   <meta property="og:image" content="https://mybias.jp/icon-512.png?v=202612140844">
   <meta name="twitter:title" content="MyBias｜K-POPトレカ交換・売買・コレクション">
   <meta name="twitter:description" content="全K-POPグループ対応のトレカ交換・売買・コレクションプラットフォーム。">
-  <link rel="stylesheet" href="./css/live-seat-map.css?v=202612141208-seat-view-release">
+  <link rel="stylesheet" href="./css/live-seat-map.css?v=20261214-seat-top">
   <script type="application/ld+json">
     {"@context":"https://schema.org","@type":"WebSite","name":"MyBias","url":"https://mybias.jp/"}
   </script>
@@ -4908,7 +4908,7 @@ html.kp-ptr-pulling body {
   <script src="./js/ai-support.js?v=202612140844"></script>
   <script src="./js/daily-gacha.js?v=202612140844"></script>
   <script src="./js/auth-last-provider.js?v=202612140844"></script>
-  <script type="module" src="./js/app-main.js?v=202612140844"></script>
+  <script type="module" src="./js/app-main.js?v=20261214-boot-light"></script>
   <script type="module" src="./js/guest-login-screen.js?v=202612140844"></script>
 
   <div id="xlogin-help-modal" class="hidden fixed inset-0 z-[10040] modal-backdrop items-end sm:items-center justify-center p-3" style="padding-top: max(12px, env(safe-area-inset-top)); padding-bottom: max(12px, env(safe-area-inset-bottom));" onclick="if(event.target===this) closeGoogleLoginHelp()">
@@ -16832,11 +16832,7 @@ if(field==="received"){window.__localReceivedTrades=window.__localReceivedTrades
         try { if (typeof renderMyCardsShareStats === "function") renderMyCardsShareStats(); } catch (_) {}
       }).finally(() => { try { _bootStaticPackResolve(); } catch (_) {} });
     }
-    if (typeof requestIdleCallback === "function") {
-      requestIdleCallback(startBootStaticPack, { timeout: 2500 });
-    } else {
-      setTimeout(startBootStaticPack, 1200);
-    }
+    // カタログ（約5MB）は図鑑・画像検索を開いたときだけ読む。起動時に読むとPWAが固まる。
 
         // ==========================================
     // 🔍 トレカ画像認識（v3: pHash + パッチ相関 + 顔領域・厳格ゲート）
@@ -17591,9 +17587,7 @@ function getAiCardVectors() {
       const targetVec = await extractImageFeatures(uploadedDataUrl);
       if (!targetVec) return [];
 
-      if (typeof _bootStaticPackPromise !== "undefined" && _bootStaticPackPromise) {
-        try { await _bootStaticPackPromise; } catch (e) {}
-      }
+      try { await loadStaticCardPack(); } catch (e) {}
       const allCards = [];
       const seenIds = new Set();
       const albumNameMap = {};
@@ -19152,6 +19146,23 @@ function getAiCardVectors() {
       <span class="live-seat-brand">MyBias</span>
     </header>
     <main class="live-seat-content">
+      <section id="seat-view3d-card" class="live-seat-view-screen" aria-label="席からの見え方" hidden>
+        <canvas id="seat-view3d" aria-label="選んだ席から会場を見た全画面プレビュー。ドラッグで見回し、2本指で拡大縮小できます。"></canvas>
+        <div class="live-seat-view-hud">
+          <div class="min-w-0">
+            <h2 class="live-seat-step">席からの見え方</h2>
+            <p id="seat-view3d-caption">入力中の席からステージ方向をプレビュー</p>
+          </div>
+          <div class="live-seat-zoom" id="seat-view3d-modes">
+            <button type="button" id="seat-view3d-seat" class="is-on">自分の席</button>
+            <button type="button" id="seat-view3d-bird">上から見る</button>
+          </div>
+          <button type="button" id="seat-view3d-close" class="seat-view-close" aria-label="3D表示を閉じる">閉じる ×</button>
+        </div>
+        <p id="seat-view3d-stats" class="live-seat-view-stats"></p>
+        <p class="live-seat-view-note">公式の座席図・距離の公表値ではありません。公開されている会場の階層と、入力した席からの目安です。</p>
+      </section>
+
       <section class="live-seat-card">
         <p class="live-seat-step"><b>1</b>会場と公演を選ぶ</p>
         <div class="live-seat-picker-grid">
@@ -19164,6 +19175,7 @@ function getAiCardVectors() {
         </div>
         <p id="seat-event-meta" class="live-seat-help" aria-live="polite"></p>
         <p id="seat-map-status" class="live-seat-status" role="status" aria-live="polite"></p>
+        <button type="button" id="seat-view3d-open" class="live-seat-jump">席からの見え方を全画面で見る</button>
       </section>
 
       <section id="seat-report-section" class="live-seat-card">
@@ -19222,24 +19234,6 @@ function getAiCardVectors() {
           <span><i class="swatch mine"></i>あなたの席</span>
         </p>
         <div id="seat-block-detail" class="live-seat-detail hidden"></div>
-        <button type="button" id="seat-view3d-open" class="live-seat-jump">入力した条件で3Dの見え方を見る</button>
-      </section>
-
-      <section id="seat-view3d-card" class="live-seat-view-screen" aria-label="席からの見え方" hidden>
-        <canvas id="seat-view3d" aria-label="選んだ席から会場を見た全画面プレビュー。ドラッグで見回し、2本指で拡大縮小できます。"></canvas>
-        <div class="live-seat-view-hud">
-          <div class="min-w-0">
-            <h2 class="live-seat-step"><b>4</b>席からの見え方</h2>
-            <p id="seat-view3d-caption">入力中の席からステージ方向をプレビュー</p>
-          </div>
-          <div class="live-seat-zoom" id="seat-view3d-modes">
-            <button type="button" id="seat-view3d-seat" class="is-on">自分の席</button>
-            <button type="button" id="seat-view3d-bird">会場全体</button>
-          </div>
-          <button type="button" id="seat-view3d-close" class="seat-view-close" aria-label="3D表示を閉じる">閉じる ×</button>
-        </div>
-        <p id="seat-view3d-stats" class="live-seat-view-stats"></p>
-        <p class="live-seat-view-note">公式の座席図・距離の公表値ではありません。公開されている会場の階層と、入力した席からの目安です。</p>
       </section>
 
       <button type="button" id="seat-share-button" class="live-seat-share">画像を保存してXでシェア</button>
@@ -19267,7 +19261,7 @@ function getAiCardVectors() {
 </div>
 <script src="js/handover-qr.js?v=202612140844"></script>
 <script src="js/venue-exchange.js?v=202612140844"></script>
-<script type="module" src="./js/live-seat-map.js?v=202612141208-seat-view-release"></script>
+<script type="module" src="./js/live-seat-map.js?v=20261214-seat-top"></script>
 
 <style id="search-detail-zindex-fix">
   #detail-modal,
