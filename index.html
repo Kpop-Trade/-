@@ -50,7 +50,7 @@
   <meta property="og:image" content="https://mybias.jp/icon-512.png?v=3">
   <meta name="twitter:title" content="MyBias｜K-POPトレカ交換・売買・コレクション">
   <meta name="twitter:description" content="全K-POPグループ対応のトレカ交換・売買・コレクションプラットフォーム。">
-  <link rel="stylesheet" href="./css/live-seat-map.css?v=20261214-seat-ui">
+  <link rel="stylesheet" href="./css/live-seat-map.css?v=20261214-seat-3d">
   <script type="application/ld+json">
     {"@context":"https://schema.org","@type":"WebSite","name":"MyBias","url":"https://mybias.jp/"}
   </script>
@@ -19210,6 +19210,22 @@ function getAiCardVectors() {
         <p id="seat-report-message" class="live-seat-status" role="status" aria-live="polite"></p>
       </section>
 
+      <section class="live-seat-card" id="seat-view3d-card">
+        <div class="live-seat-map-heading">
+          <div>
+            <h2 class="live-seat-step"><b>4</b>席からの見え方</h2>
+            <p id="seat-view3d-caption">入力中の席からステージ方向をプレビュー</p>
+          </div>
+          <div class="live-seat-zoom" id="seat-view3d-modes">
+            <button type="button" id="seat-view3d-seat" class="is-on">自分の席</button>
+            <button type="button" id="seat-view3d-bird">俯瞰</button>
+          </div>
+        </div>
+        <canvas id="seat-view3d" aria-label="選んだ席から会場を見た3Dプレビュー。ドラッグで見回せます。"></canvas>
+        <p id="seat-view3d-stats" class="live-seat-help"></p>
+        <p class="live-seat-footer-note">公式の座席図・距離の公表値ではありません。公開されている会場の階層と、入力した席からの目安です。</p>
+      </section>
+
       <button type="button" id="seat-share-button" class="live-seat-share">画像を保存してXでシェア</button>
       <p class="live-seat-footer-note">※参加者の報告をもとにした目安です。実際の座席配置と異なる場合があります。</p>
     </main>
@@ -19235,7 +19251,7 @@ function getAiCardVectors() {
 </div>
 <script src="js/handover-qr.js?v=20261203-loading-spinner"></script>
 <script src="js/venue-exchange.js?v=20261211-settings-overlay-v1"></script>
-<script type="module" src="./js/live-seat-map.js?v=20261214-seat-admin-events"></script>
+<script type="module" src="./js/live-seat-map.js?v=20261214-seat-3d"></script>
 
 <style id="search-detail-zindex-fix">
   #detail-modal,
