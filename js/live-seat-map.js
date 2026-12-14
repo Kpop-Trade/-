@@ -5,7 +5,7 @@ import {
   runTransaction, serverTimestamp, setDoc, writeBatch
 } from "https://www.gstatic.com/firebasejs/10.8.0/firebase-firestore.js";
 import { getFunctions, httpsCallable } from "https://www.gstatic.com/firebasejs/10.8.0/firebase-functions.js";
-import { createSeatView3d } from "./live-seat-3d.js?v=20261214-seat-3d";
+import { createSeatView3d } from "./live-seat-3d.js?v=20261214-seat-view-fs";
 
 const firebaseConfig = {
   apiKey: "AIzaSyBB1_QTcXpF0Ap72tDaf5_CCUtNBwSlXCs",
