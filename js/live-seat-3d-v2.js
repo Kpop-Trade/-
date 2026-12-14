@@ -1,4 +1,4 @@
-import { createSeatView3d, locateSeat } from "./live-seat-3d.js?v=20261214-seat-facing";
+import { createSeatView3d, locateSeat } from "./live-seat-3d.js?v=202612150200-seat-light";
 import {
   forEachLalaStandSeat,
   getLalaArenaSection,
@@ -9,7 +9,7 @@ import {
   LALA_ARENA_GRID,
   LALA_ARENA_LAYOUT,
   locateLalaStand
-} from "./lala-arena-layout.js?v=20261214-seat-facing";
+} from "./lala-arena-layout.js?v=202612150200-seat-light";
 
 const FALLBACK_GRID = {
   maxCols: 6,
@@ -39,6 +39,14 @@ const DEFAULT_VIEW_SETTINGS = {
   frontRowStanding: true
 };
 const CROWD_LIGHT_COLORS = [0xff4f9a, 0x55d7ff, 0xa78bfa, 0x73e8a4];
+
+function lightSeatScene() {
+  const ua = navigator.userAgent || "";
+  const iOS = /iPhone|iPad|iPod/i.test(ua) || (navigator.platform === "MacIntel" && navigator.maxTouchPoints > 1);
+  const standalone = window.matchMedia?.("(display-mode: standalone)")?.matches === true || navigator.standalone === true;
+  const coarse = window.matchMedia?.("(pointer: coarse)")?.matches === true;
+  return iOS || standalone || coarse;
+}
 
 function clamp(value, min, max) {
   return Math.min(max, Math.max(min, value));
@@ -722,9 +730,6 @@ function buildLalaStageSet(THREE, scene, model) {
     }
   }
   addSolid(THREE, scene, new THREE.BoxGeometry(22.4, 0.08, 0.08), bezel, [0, wallTop + 5.15, backZ - 0.35]);
-  const wash = new THREE.PointLight(0xc084fc, 48, 42, 1.7);
-  wash.position.set(0, wallTop + 3.4, backZ + 9);
-  scene.add(wash);
 }
 
 function seededRandom(seed) {
@@ -949,6 +954,7 @@ function updateFrontRow(frontRow, settings) {
 }
 
 function buildArenaScene(THREE, scene, venue, event) {
+  const light = lightSeatScene();
   const id = venue?.id === "lala_arena_tokyobay" ? "lala-arena-tokyo-bay" : venue?.id;
   const model = VIEW_GEOMETRY[id] || VIEW_GEOMETRY["lala-arena-tokyo-bay"];
   const isLala = id === "lala-arena-tokyo-bay";
@@ -1019,14 +1025,16 @@ function buildArenaScene(THREE, scene, venue, event) {
       scale: [scale, scale, scale],
       color: skin
     });
-    audienceNecks.push({
-      x,
-      y: surfaceY + 0.84 * scale,
-      z,
-      yaw,
-      scale: [scale, scale, scale],
-      color: skin
-    });
+    if (!light) {
+      audienceNecks.push({
+        x,
+        y: surfaceY + 0.84 * scale,
+        z,
+        yaw,
+        scale: [scale, scale, scale],
+        color: skin
+      });
+    }
     audienceHair.push({
       x: x - forwardX * 0.025,
       y: surfaceY + 1.035 * scale,
@@ -1038,15 +1046,17 @@ function buildArenaScene(THREE, scene, venue, event) {
 
     const sideX = Math.cos(yaw) * 0.18 * scale;
     const sideZ = -Math.sin(yaw) * 0.18 * scale;
-    audienceArms.push({
-      x: x - sideX,
-      y: surfaceY + 0.52 * scale,
-      z: z - forwardZ * 0.015,
-      yaw,
-      rotation: [0, 0, 0.18],
-      scale: [scale, scale, scale],
-      color: outfit
-    });
+    if (!light) {
+      audienceArms.push({
+        x: x - sideX,
+        y: surfaceY + 0.52 * scale,
+        z: z - forwardZ * 0.015,
+        yaw,
+        rotation: [0, 0, 0.18],
+        scale: [scale, scale, scale],
+        color: outfit
+      });
+    }
     if (holdingLight) {
       audienceArms.push({
         x: x + sideX * 1.1,
@@ -1082,7 +1092,7 @@ function buildArenaScene(THREE, scene, venue, event) {
         yaw,
         scale: [scale, scale, scale]
       });
-    } else {
+    } else if (!light) {
       audienceArms.push({
         x: x + sideX,
         y: surfaceY + 0.52 * scale,
@@ -1116,12 +1126,17 @@ function buildArenaScene(THREE, scene, venue, event) {
             const seatProgress = (seat + 0.5) / section.seatsPerRow;
             const x = section.worldX - section.worldWidth * 0.5 + seatProgress * section.worldWidth;
             if (lalaSeatBlocked(x, z, centerStage)) continue;
+            if (light && (row + seat) % 2 === 1) continue;
             addSeat(x, 0.35, z, lalaMainStageYaw(x, z), chairWidthScale);
           }
         }
       }
     }
-    forEachLalaStandSeat(centerStage, (seat) => addSeat(seat.x, seat.y, seat.z, seat.yaw));
+    const stageFrontZ = LALA_ARENA_LAYOUT.stage.main.worldZ + LALA_ARENA_LAYOUT.stage.main.worldDepth * 0.5;
+    forEachLalaStandSeat(centerStage, (seat) => {
+      if (!centerStage && seat.z < stageFrontZ + 2 && Math.abs(seat.x) < 16 && seat.y < 10) return;
+      addSeat(seat.x, seat.y, seat.z, seat.yaw);
+    }, light ? { stride: 3, maxY: 14 } : undefined);
   } else {
     const endZ = -model.stageDepth * 0.2;
     const floorRows = 32;
@@ -1130,6 +1145,7 @@ function buildArenaScene(THREE, scene, venue, event) {
       const z = model.arenaFront + 3.2 + row * ((model.arenaDepth - 6) / Math.max(1, floorRows - 1));
       for (let column = 0; column < floorColumns; column += 1) {
         const x = (column - (floorColumns - 1) / 2) * 0.74;
+        if (light && (row + column) % 2 === 1) continue;
         if (z < model.arenaFront + 1.5) continue;
         if (centerStage && Math.abs(x) < 3.2 && z > centerZ - 8 && z < centerZ + 3) continue;
         addSeat(x, 0.35, z, Math.atan2(-x, endZ - z));
@@ -1146,13 +1162,14 @@ function buildArenaScene(THREE, scene, venue, event) {
   if (!isLala) {
     tiers.forEach((tier, tierIndex) => {
       for (let row = 0; row < tier.rows; row += 1) {
+        if (light && (tierIndex > 0 || row % 2 === 1)) continue;
         const progress = row / Math.max(1, tier.rows - 1);
         const surfaceY = tier.y0 + tier.rise * progress;
         const rowSpread = 0.6 + tierIndex * 1.25 + row * 0.52;
         const halfWidth = model.arenaWidth * 0.5 + 3 + rowSpread;
         const halfDepth = model.arenaDepth * 0.5 + 4 + rowSpread;
         const corner = 5.2;
-        const spacing = 0.82;
+        const spacing = light ? 1.55 : 0.82;
         const endZ = -model.stageDepth * 0.2;
         const face = (x, z) => Math.atan2(-x, endZ - z);
         addSegment(halfWidth * 2 - corner * 2, spacing, (ratio) => {
@@ -1225,32 +1242,42 @@ function buildArenaScene(THREE, scene, venue, event) {
     });
   }
 
-  const seatMaterial = new THREE.MeshStandardMaterial({ color: 0xffffff, roughness: 0.66, metalness: 0.04 });
+  const seatMaterial = light
+    ? new THREE.MeshLambertMaterial({ color: 0xffffff })
+    : new THREE.MeshStandardMaterial({ color: 0xffffff, roughness: 0.66, metalness: 0.04 });
   addInstances(THREE, scene, new THREE.BoxGeometry(0.62, 0.16, 0.58), seatMaterial, seatBases);
   addInstances(THREE, scene, new THREE.BoxGeometry(0.62, 0.48, 0.14), seatMaterial, seatBacks);
-  const clothingMaterial = new THREE.MeshStandardMaterial({ color: 0xffffff, roughness: 0.92 });
+  const clothingMaterial = light
+    ? new THREE.MeshLambertMaterial({ color: 0xffffff })
+    : new THREE.MeshStandardMaterial({ color: 0xffffff, roughness: 0.92 });
   addInstances(THREE, scene, new THREE.CapsuleGeometry(0.16, 0.35, 3, 6), clothingMaterial, audienceBodies);
-  addInstances(THREE, scene, new THREE.SphereGeometry(0.14, 10, 8), clothingMaterial, audienceHeads);
+  addInstances(THREE, scene, new THREE.SphereGeometry(0.14, light ? 8 : 10, light ? 6 : 8), clothingMaterial, audienceHeads);
   addInstances(THREE, scene, new THREE.CapsuleGeometry(0.055, 0.1, 3, 6), clothingMaterial, audienceNecks);
   addInstances(
     THREE,
     scene,
-    new THREE.SphereGeometry(0.143, 10, 8, 0, Math.PI * 2, 0, Math.PI / 2),
-    new THREE.MeshStandardMaterial({ color: 0xffffff, roughness: 0.9 }),
+    new THREE.SphereGeometry(0.143, light ? 8 : 10, light ? 6 : 8, 0, Math.PI * 2, 0, Math.PI / 2),
+    light
+      ? new THREE.MeshLambertMaterial({ color: 0xffffff })
+      : new THREE.MeshStandardMaterial({ color: 0xffffff, roughness: 0.9 }),
     audienceHair
   );
   addInstances(
     THREE,
     scene,
     new THREE.CapsuleGeometry(0.04, 0.19, 3, 6),
-    new THREE.MeshStandardMaterial({ color: 0xffffff, roughness: 0.9 }),
+    light
+      ? new THREE.MeshLambertMaterial({ color: 0xffffff })
+      : new THREE.MeshStandardMaterial({ color: 0xffffff, roughness: 0.9 }),
     audienceArms
   );
   addInstances(
     THREE,
     scene,
     new THREE.SphereGeometry(0.043, 8, 6),
-    new THREE.MeshStandardMaterial({ color: 0xffffff, roughness: 0.8 }),
+    light
+      ? new THREE.MeshLambertMaterial({ color: 0xffffff })
+      : new THREE.MeshStandardMaterial({ color: 0xffffff, roughness: 0.8 }),
     audienceHands
   );
   const glowGeometry = new THREE.CapsuleGeometry(0.025, 0.23, 4, 8);
@@ -1260,12 +1287,14 @@ function buildArenaScene(THREE, scene, venue, event) {
       THREE,
       scene,
       glowGeometry,
-      new THREE.MeshStandardMaterial({
-        color,
-        emissive: color,
-        emissiveIntensity: 2.8,
-        roughness: 0.25
-      }),
+      light
+        ? new THREE.MeshLambertMaterial({ color, emissive: color, emissiveIntensity: 1.2 })
+        : new THREE.MeshStandardMaterial({
+          color,
+          emissive: color,
+          emissiveIntensity: 2.8,
+          roughness: 0.25
+        }),
       lightItems
     );
   });
@@ -1471,25 +1500,30 @@ function buildArenaScene(THREE, scene, venue, event) {
     [0, model.stageHeight + 0.82, stageZ + stageDepth * 0.52]
   );
 
-  const beamColors = isLala
-    ? [0xe4c6ff, 0xc084fc, 0xf0abfc, 0xddd6fe]
-    : [0xffd0e7, 0xa8c6ff, 0xff72bb, 0xd7e3ff];
-  [-14, -7, 7, 14].forEach((x, index) => {
-    const light = new THREE.SpotLight(beamColors[index], 120, 110, Math.PI / 8, 0.7, 1.1);
-    light.position.set(x, 25, stageZ - 7);
-    light.target.position.set(x * 0.25, 0.4, stageZ + 5);
-    scene.add(light, light.target);
+  const beamXs = light ? [-9, 9] : [-14, -7, 7, 14];
+  const beamColors = light
+    ? [0xe4c6ff, 0xf0abfc]
+    : isLala
+      ? [0xe4c6ff, 0xc084fc, 0xf0abfc, 0xddd6fe]
+      : [0xffd0e7, 0xa8c6ff, 0xff72bb, 0xd7e3ff];
+  beamXs.forEach((x, index) => {
+    if (!light) {
+      const spot = new THREE.SpotLight(beamColors[index], 80, 90, Math.PI / 9, 0.75, 1.2);
+      spot.position.set(x, 25, stageZ - 7);
+      spot.target.position.set(x * 0.25, 0.4, stageZ + 5);
+      scene.add(spot, spot.target);
+    }
     const coneMaterial = new THREE.MeshBasicMaterial({
       color: beamColors[index],
       transparent: true,
-      opacity: 0.055,
+      opacity: light ? 0.04 : 0.055,
       depthWrite: false,
       side: THREE.DoubleSide
     });
     addSolid(
       THREE,
       scene,
-      new THREE.ConeGeometry(3.2, 25, 16, 1, true),
+      new THREE.ConeGeometry(3.2, 25, light ? 8 : 16, 1, true),
       coneMaterial,
       [x * 0.72, 12.5, stageZ - 1.2],
       [Math.PI, 0, 0]
@@ -1524,13 +1558,14 @@ function createProceduralArenaRenderer(THREE, canvas, caption, stats, onContextL
   const gestureHint = document.createElement("div");
   gestureHint.textContent = "2本指で拡大・縮小";
   gestureHint.style.cssText = "position:absolute;left:50%;top:62px;transform:translateX(-50%);z-index:2;padding:5px 10px;border:1px solid rgba(255,255,255,.16);border-radius:999px;background:rgba(5,6,10,.55);color:rgba(255,255,255,.86);font:11px/1.3 system-ui,sans-serif;pointer-events:none;white-space:nowrap";
+  const lightScene = lightSeatScene();
   const renderer = new THREE.WebGLRenderer({
     canvas: glCanvas,
-    antialias: true,
+    antialias: !lightScene,
     alpha: false,
-    powerPreference: "high-performance"
+    powerPreference: lightScene ? "low-power" : "high-performance"
   });
-  renderer.setPixelRatio(Math.min(window.devicePixelRatio || 1, 1.35));
+  renderer.setPixelRatio(Math.min(window.devicePixelRatio || 1, lightScene ? 1 : 1.35));
   renderer.outputColorSpace = THREE.SRGBColorSpace;
   renderer.toneMapping = THREE.ACESFilmicToneMapping;
   renderer.toneMappingExposure = 1.28;
@@ -1549,6 +1584,7 @@ function createProceduralArenaRenderer(THREE, canvas, caption, stats, onContextL
   let viewSettings = normalizeViewSettings();
   let arena = null;
   let arenaKey = "";
+  let buildToken = 0;
   let latest = null;
   let currentSeat = null;
   let yaw = 0;
@@ -1561,6 +1597,22 @@ function createProceduralArenaRenderer(THREE, canvas, caption, stats, onContextL
   let lastFrameTime = 0;
   let resizeObserver = null;
 
+  let renderQueued = false;
+
+  const draw = () => {
+    renderQueued = false;
+    frameHandle = 0;
+    const context = renderer.getContext();
+    if (!context || context.isContextLost()) return;
+    renderer.render(scene, camera);
+  };
+
+  const requestRender = () => {
+    if (renderQueued) return;
+    renderQueued = true;
+    frameHandle = window.requestAnimationFrame(draw);
+  };
+
   const resize = () => {
     const rect = glCanvas.getBoundingClientRect();
     const width = Math.max(1, Math.floor(rect.width || mount.clientWidth || 320));
@@ -1568,7 +1620,7 @@ function createProceduralArenaRenderer(THREE, canvas, caption, stats, onContextL
     renderer.setSize(width, height, false);
     camera.aspect = width / height;
     camera.updateProjectionMatrix();
-    render();
+    requestRender();
   };
 
   const lookFromSeat = () => {
@@ -1580,11 +1632,7 @@ function createProceduralArenaRenderer(THREE, canvas, caption, stats, onContextL
       currentSeat.y + Math.sin(pitch) * 40,
       currentSeat.z + Math.cos(yaw) * cosPitch * 40
     );
-    render();
-  };
-
-  const render = () => {
-    if (!renderer.getContext().isContextLost()) renderer.render(scene, camera);
+    requestRender();
   };
 
   const setCamera = () => {
@@ -1611,10 +1659,11 @@ function createProceduralArenaRenderer(THREE, canvas, caption, stats, onContextL
       }
       lookFromSeat();
     }
-    render();
+    requestRender();
   };
 
   const disposeArena = () => {
+    buildToken += 1;
     if (!arena) return;
     const geometries = new Set();
     const materials = new Set();
@@ -1639,21 +1688,28 @@ function createProceduralArenaRenderer(THREE, canvas, caption, stats, onContextL
     const nextKey = `${latest.venue?.id || "default"}:${stagePatternFor(latest.venue, latest.event)}`;
     if (arenaKey !== nextKey) {
       disposeArena();
-      arena = buildArenaScene(THREE, scene, latest.venue, latest.event);
       arenaKey = nextKey;
+      const token = ++buildToken;
+      window.setTimeout(() => {
+        if (token !== buildToken || !latest) return;
+        arena = buildArenaScene(THREE, scene, latest.venue, latest.event);
+        setCamera();
+      }, 0);
+      return;
     }
     setCamera();
   };
 
   const start = () => {
     running = true;
-    render();
+    requestRender();
   };
 
   const stop = () => {
     running = false;
     if (frameHandle) window.cancelAnimationFrame(frameHandle);
     frameHandle = 0;
+    renderQueued = false;
   };
 
   const setMode = (nextMode) => {
@@ -1686,7 +1742,7 @@ function createProceduralArenaRenderer(THREE, canvas, caption, stats, onContextL
       if (pinch.distance > 0) {
         camera.fov = clamp(pinch.fov * pinch.distance / Math.max(distance, 1), 24, 70);
         camera.updateProjectionMatrix();
-        render();
+        requestRender();
       }
       event.preventDefault();
       return;
@@ -1710,7 +1766,7 @@ function createProceduralArenaRenderer(THREE, canvas, caption, stats, onContextL
     event.preventDefault();
     camera.fov = clamp(camera.fov + Math.sign(event.deltaY) * 2.5, 24, 70);
     camera.updateProjectionMatrix();
-    render();
+    requestRender();
   };
   glCanvas.addEventListener("pointerdown", onPointerDown);
   glCanvas.addEventListener("pointermove", onPointerMove);
