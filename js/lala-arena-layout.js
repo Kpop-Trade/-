@@ -267,7 +267,7 @@ function overOpenFloor(x, z) {
   return Math.abs(x) < floor.maxX - 1.8 && z > floor.minZ + 2.2 && z < floor.maxZ - 2.4;
 }
 
-function seatsInSection(section, floorName, centerStage) {
+function seatsInSection(section, floorName, centerStage, stride = 1) {
   if (String(section.id || "").includes("stage-mobile")) return [];
   const level = LALA_STAND_LEVELS[floorName] || LALA_STAND_LEVELS["2階スタンド"];
   const polygon = parsePath(section.path);
@@ -297,6 +297,7 @@ function seatsInSection(section, floorName, centerStage) {
       ? section.rows[0] + ((row + 0.5) / rowCount) * (section.rows[1] - section.rows[0])
       : row + 1;
     for (let seat = 0; seat < seatCount; seat += 1) {
+      if (stride > 1 && (row + seat) % stride !== 0) continue;
       const along = (seat + 0.5) / seatCount;
       const across = (row + 0.5) / rowCount;
       const x = wide ? minX + along * (maxX - minX) : xOuter + across * (xInner - xOuter);
@@ -322,10 +323,14 @@ function seatsInSection(section, floorName, centerStage) {
   return seats;
 }
 
-export function forEachLalaStandSeat(centerStage, emit) {
+export function forEachLalaStandSeat(centerStage, emit, options = {}) {
+  const stride = Math.max(1, options.stride || 1);
+  const maxY = options.maxY;
   Object.entries(LALA_STAND_LAYOUTS).forEach(([floorName, sections]) => {
+    const level = LALA_STAND_LEVELS[floorName] || LALA_STAND_LEVELS["2階スタンド"];
+    if (maxY != null && level.y0 > maxY) return;
     sections.forEach((section) => {
-      seatsInSection(section, floorName, centerStage).forEach((seat) => emit(seat));
+      seatsInSection(section, floorName, centerStage, stride).forEach((seat) => emit(seat));
     });
   });
 }
