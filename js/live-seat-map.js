@@ -9,7 +9,7 @@ import { createSeatView3d } from "./live-seat-3d.js?v=20261214-seat-view-fs";
 import {
   createSeatView3dV2,
   getSeatViewV2Diagnostics
-} from "./live-seat-3d-v2.js?v=20261214-seat-view-debug";
+} from "./live-seat-3d-v2.js?v=20261214-seat-view-realistic";
 
 window.SEAT_VIEW_CONFIG ||= {};
 const seatViewQuery = new URLSearchParams(window.location.search);

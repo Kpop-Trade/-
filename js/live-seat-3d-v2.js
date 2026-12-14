@@ -14,11 +14,11 @@ const NON_SIDE_BOWL_IDS = new Set([
 ]);
 
 const VIEW_GEOMETRY = {
-  "lala-arena-tokyo-bay": { arenaFront: 7, arenaDepth: 38, stageDepth: 11, stageHeight: 1.7, screenH: 9 },
-  pia_arena_mm: { arenaFront: 7, arenaDepth: 42, stageDepth: 10, stageHeight: 1.6, screenH: 8 },
-  ariake_arena: { arenaFront: 8, arenaDepth: 36, stageDepth: 12, stageHeight: 1.8, screenH: 10 },
-  saitama_super_arena: { arenaFront: 8, arenaDepth: 58, stageDepth: 14, stageHeight: 2, screenH: 12 },
-  k_arena_yokohama: { arenaFront: 4, arenaDepth: 32, stageDepth: 12, stageHeight: 1.8, screenH: 11 }
+  "lala-arena-tokyo-bay": { arenaWidth: 32, arenaFront: 7, arenaDepth: 38, stageWidth: 18, stageDepth: 11, stageHeight: 1.7, screenH: 9 },
+  pia_arena_mm: { arenaWidth: 30, arenaFront: 7, arenaDepth: 42, stageWidth: 16, stageDepth: 10, stageHeight: 1.6, screenH: 8 },
+  ariake_arena: { arenaWidth: 46, arenaFront: 8, arenaDepth: 36, stageWidth: 22, stageDepth: 12, stageHeight: 1.8, screenH: 10 },
+  saitama_super_arena: { arenaWidth: 42, arenaFront: 8, arenaDepth: 58, stageWidth: 24, stageDepth: 14, stageHeight: 2, screenH: 12 },
+  k_arena_yokohama: { arenaWidth: 36, arenaFront: 4, arenaDepth: 32, stageWidth: 22, stageDepth: 12, stageHeight: 1.8, screenH: 11 }
 };
 
 function clamp(value, min, max) {
@@ -144,23 +144,663 @@ export function getSeatViewV2Diagnostics(venue, event, input = {}) {
   };
 }
 
+const THREE_MODULE_URL = "https://cdn.jsdelivr.net/npm/three@0.170.0/build/three.module.js";
+
+function addSolid(THREE, parent, geometry, material, position, rotation = [0, 0, 0]) {
+  const mesh = new THREE.Mesh(geometry, material);
+  mesh.position.set(position[0], position[1], position[2]);
+  mesh.rotation.set(rotation[0], rotation[1], rotation[2]);
+  parent.add(mesh);
+  return mesh;
+}
+
+function addBeam(THREE, parent, from, to, radius, material) {
+  const start = new THREE.Vector3(...from);
+  const end = new THREE.Vector3(...to);
+  const direction = new THREE.Vector3().subVectors(end, start);
+  const mesh = new THREE.Mesh(
+    new THREE.CylinderGeometry(radius, radius, direction.length(), 6),
+    material
+  );
+  mesh.position.copy(start).add(end).multiplyScalar(0.5);
+  mesh.quaternion.setFromUnitVectors(new THREE.Vector3(0, 1, 0), direction.normalize());
+  parent.add(mesh);
+  return mesh;
+}
+
+function addLineSegments(THREE, parent, pairs, color, opacity = 1) {
+  if (!pairs.length) return null;
+  const vertices = new Float32Array(pairs.flat(2));
+  const geometry = new THREE.BufferGeometry();
+  geometry.setAttribute("position", new THREE.BufferAttribute(vertices, 3));
+  const material = new THREE.LineBasicMaterial({ color, transparent: opacity < 1, opacity });
+  const lines = new THREE.LineSegments(geometry, material);
+  parent.add(lines);
+  return lines;
+}
+
+function addInstances(THREE, parent, geometry, material, items) {
+  if (!items.length) return null;
+  const mesh = new THREE.InstancedMesh(geometry, material, items.length);
+  const transform = new THREE.Object3D();
+  const color = new THREE.Color();
+  items.forEach((item, index) => {
+    transform.position.set(item.x, item.y, item.z);
+    transform.rotation.set(0, item.yaw || 0, 0);
+    transform.scale.set(...(item.scale || [1, 1, 1]));
+    transform.updateMatrix();
+    mesh.setMatrixAt(index, transform.matrix);
+    if (item.color) {
+      color.set(item.color);
+      mesh.setColorAt(index, color);
+    }
+  });
+  mesh.instanceMatrix.needsUpdate = true;
+  if (mesh.instanceColor) mesh.instanceColor.needsUpdate = true;
+  mesh.computeBoundingSphere();
+  parent.add(mesh);
+  return mesh;
+}
+
+function createScreenTexture(THREE, title) {
+  const canvas = document.createElement("canvas");
+  canvas.width = 768;
+  canvas.height = 256;
+  const context = canvas.getContext("2d");
+  const gradient = context.createLinearGradient(0, 0, canvas.width, canvas.height);
+  gradient.addColorStop(0, "#150d2d");
+  gradient.addColorStop(0.5, "#4d1747");
+  gradient.addColorStop(1, "#07182b");
+  context.fillStyle = gradient;
+  context.fillRect(0, 0, canvas.width, canvas.height);
+  for (let x = 0; x < canvas.width; x += 16) {
+    context.fillStyle = x % 32 ? "rgba(255,255,255,.025)" : "rgba(255,80,170,.11)";
+    context.fillRect(x, 0, 5, canvas.height);
+  }
+  context.textAlign = "center";
+  context.fillStyle = "rgba(255,255,255,.94)";
+  context.font = "700 50px system-ui, sans-serif";
+  context.fillText(title || "LIVE", canvas.width / 2, canvas.height * 0.56);
+  context.fillStyle = "rgba(255,190,228,.72)";
+  context.font = "22px system-ui, sans-serif";
+  context.fillText("LIGHTS  ·  MUSIC  ·  LIVE", canvas.width / 2, canvas.height * 0.76);
+  const texture = new THREE.CanvasTexture(canvas);
+  texture.colorSpace = THREE.SRGBColorSpace;
+  return texture;
+}
+
+function seededRandom(seed) {
+  let value = seed >>> 0;
+  return () => {
+    value = (value * 1664525 + 1013904223) >>> 0;
+    return value / 0x100000000;
+  };
+}
+
+function buildArenaScene(THREE, scene, venue, event) {
+  const id = venue?.id === "lala_arena_tokyobay" ? "lala-arena-tokyo-bay" : venue?.id;
+  const model = VIEW_GEOMETRY[id] || VIEW_GEOMETRY["lala-arena-tokyo-bay"];
+  const centerZ = model.arenaFront + model.arenaDepth * 0.5;
+  const centerStage = event?.stagePattern === "center_stage_hanamichi";
+  const stageZ = centerStage ? centerZ : -model.stageDepth * 0.2;
+  const stageWidth = model.stageWidth;
+  const stageDepth = centerStage ? model.stageDepth * 0.78 : model.stageDepth;
+  const seatBases = [];
+  const seatBacks = [];
+  const audienceBodies = [];
+  const audienceHeads = [];
+  const random = seededRandom(20261214);
+  const outfitColors = [0x171820, 0x272832, 0x41404a, 0xaaa7a2, 0xd4d0c8, 0x343b4a, 0x786f68];
+  const chairColors = [0x11131b, 0x191b25, 0x231823, 0x292a30];
+
+  const addSeat = (x, surfaceY, z, yaw) => {
+    const forwardX = Math.sin(yaw);
+    const forwardZ = Math.cos(yaw);
+    const outfit = outfitColors[Math.floor(random() * outfitColors.length)];
+    const scale = 0.82 + random() * 0.34;
+    seatBases.push({
+      x,
+      y: surfaceY + 0.15,
+      z,
+      yaw,
+      color: chairColors[Math.floor(random() * chairColors.length)]
+    });
+    seatBacks.push({
+      x: x - forwardX * 0.25,
+      y: surfaceY + 0.43,
+      z: z - forwardZ * 0.25,
+      yaw,
+      color: chairColors[Math.floor(random() * chairColors.length)]
+    });
+    audienceBodies.push({
+      x,
+      y: surfaceY + 0.54 * scale,
+      z,
+      yaw,
+      scale: [scale, scale, scale],
+      color: outfit
+    });
+    audienceHeads.push({
+      x,
+      y: surfaceY + 0.99 * scale,
+      z,
+      yaw,
+      scale: [scale, scale, scale],
+      color: random() > 0.72 ? 0x29211e : 0x8c766a
+    });
+  };
+
+  const addSegment = (length, spacing, place) => {
+    const count = Math.max(1, Math.floor(length / spacing));
+    for (let index = 0; index < count; index += 1) {
+      const ratio = (index + 0.5) / count;
+      place(ratio, index);
+    }
+  };
+
+  const floorRows = 24;
+  const floorColumns = Math.floor(model.arenaWidth / 0.88);
+  for (let row = 0; row < floorRows; row += 1) {
+    const z = model.arenaFront + 4 + row * ((model.arenaDepth - 8) / Math.max(1, floorRows - 1));
+    for (let column = 0; column < floorColumns; column += 1) {
+      const x = (column - (floorColumns - 1) / 2) * 0.88;
+      if (centerStage && Math.abs(x) < 3.2 && z > centerZ - 8 && z < centerZ + 3) continue;
+      addSeat(x, 0.35, z, 0);
+    }
+  }
+
+  const tiers = [
+    { rows: 15, y0: 4.5, rise: 4.5 },
+    { rows: 9, y0: 12, rise: 2 },
+    { rows: 9, y0: 15.2, rise: 2.4 },
+    { rows: 15, y0: 19.5, rise: 3.5 }
+  ];
+  tiers.forEach((tier, tierIndex) => {
+    for (let row = 0; row < tier.rows; row += 1) {
+      const progress = row / Math.max(1, tier.rows - 1);
+      const surfaceY = tier.y0 + tier.rise * progress;
+      const rowSpread = 0.6 + tierIndex * 1.25 + row * 0.52;
+      const halfWidth = model.arenaWidth * 0.5 + 3 + rowSpread;
+      const halfDepth = model.arenaDepth * 0.5 + 4 + rowSpread;
+      const corner = 5.2;
+      const spacing = 0.82;
+      addSegment(halfWidth * 2 - corner * 2, spacing, (ratio) => {
+        addSeat(-halfWidth + corner + ratio * (halfWidth * 2 - corner * 2), surfaceY, centerZ + halfDepth, Math.PI);
+        addSeat(halfWidth - corner - ratio * (halfWidth * 2 - corner * 2), surfaceY, centerZ - halfDepth, 0);
+      });
+      addSegment(halfDepth * 2 - corner * 2, spacing, (ratio) => {
+        addSeat(halfWidth, surfaceY, centerZ - halfDepth + corner + ratio * (halfDepth * 2 - corner * 2), -Math.PI / 2);
+        addSeat(-halfWidth, surfaceY, centerZ + halfDepth - corner - ratio * (halfDepth * 2 - corner * 2), Math.PI / 2);
+      });
+    }
+  });
+
+  const ambient = new THREE.HemisphereLight(0xd8d9ef, 0x17151d, 1.15);
+  scene.add(ambient);
+  const fill = new THREE.DirectionalLight(0x9ca8d1, 1.05);
+  fill.position.set(-18, 30, 26);
+  scene.add(fill);
+  const stageGlow = new THREE.PointLight(0xff3d9b, 68, 60, 2);
+  stageGlow.position.set(0, 8, stageZ + 4);
+  scene.add(stageGlow);
+
+  const darkConcrete = new THREE.MeshStandardMaterial({ color: 0x252731, roughness: 0.94 });
+  const floorMaterial = new THREE.MeshStandardMaterial({ color: 0x292a31, roughness: 0.88 });
+  addSolid(
+    THREE,
+    scene,
+    new THREE.PlaneGeometry(model.arenaWidth + 6, model.arenaDepth + 8),
+    floorMaterial,
+    [0, 0.04, centerZ],
+    [-Math.PI / 2, 0, 0]
+  );
+  addSolid(
+    THREE,
+    scene,
+    new THREE.BoxGeometry(model.arenaWidth * 0.72, 0.42, model.arenaDepth * 0.78),
+    new THREE.MeshStandardMaterial({ color: 0x33343a, roughness: 0.9 }),
+    [0, 0.22, centerZ]
+  );
+
+  tiers.forEach((tier, index) => {
+    const offset = index * 1.25;
+    const halfWidth = model.arenaWidth * 0.5 + 6 + offset;
+    const halfDepth = model.arenaDepth * 0.5 + 7 + offset;
+    const y = tier.y0 + tier.rise + 2.1;
+    addSolid(THREE, scene, new THREE.BoxGeometry(2.4, 4.4, halfDepth * 2), darkConcrete, [-halfWidth, y, centerZ]);
+    addSolid(THREE, scene, new THREE.BoxGeometry(2.4, 4.4, halfDepth * 2), darkConcrete, [halfWidth, y, centerZ]);
+    addSolid(THREE, scene, new THREE.BoxGeometry(halfWidth * 2, 4.4, 2.4), darkConcrete, [0, y, centerZ - halfDepth]);
+    addSolid(THREE, scene, new THREE.BoxGeometry(halfWidth * 2, 4.4, 2.4), darkConcrete, [0, y, centerZ + halfDepth]);
+  });
+
+  const seatMaterial = new THREE.MeshStandardMaterial({ color: 0xffffff, roughness: 0.66, metalness: 0.04 });
+  addInstances(THREE, scene, new THREE.BoxGeometry(0.62, 0.16, 0.58), seatMaterial, seatBases);
+  addInstances(THREE, scene, new THREE.BoxGeometry(0.62, 0.48, 0.14), seatMaterial, seatBacks);
+  const clothingMaterial = new THREE.MeshStandardMaterial({ color: 0xffffff, roughness: 0.92 });
+  addInstances(THREE, scene, new THREE.CapsuleGeometry(0.16, 0.35, 3, 6), clothingMaterial, audienceBodies);
+  addInstances(THREE, scene, new THREE.SphereGeometry(0.14, 7, 6), clothingMaterial, audienceHeads);
+
+  const railPairs = [];
+  const railY = tiers.map((tier) => tier.y0 + tier.rise + 1.05);
+  railY.forEach((y, index) => {
+    const halfWidth = model.arenaWidth * 0.5 + 3 + index * 1.25 + tiers[index].rows * 0.52;
+    const halfDepth = model.arenaDepth * 0.5 + 4 + index * 1.25 + tiers[index].rows * 0.52;
+    const railHeight = y + 0.45;
+    const segments = [
+      [[-halfWidth, railHeight, centerZ + halfDepth], [halfWidth, railHeight, centerZ + halfDepth]],
+      [[-halfWidth, railHeight, centerZ - halfDepth], [halfWidth, railHeight, centerZ - halfDepth]],
+      [[halfWidth, railHeight, centerZ - halfDepth], [halfWidth, railHeight, centerZ + halfDepth]],
+      [[-halfWidth, railHeight, centerZ - halfDepth], [-halfWidth, railHeight, centerZ + halfDepth]]
+    ];
+    segments.forEach(([a, b]) => {
+      railPairs.push(a, b);
+      for (let step = 1; step < 16; step += 1) {
+        const ratio = step / 16;
+        const x = a[0] + (b[0] - a[0]) * ratio;
+        const z = a[2] + (b[2] - a[2]) * ratio;
+        railPairs.push([x, y, z], [x, railHeight, z]);
+      }
+    });
+  });
+  addLineSegments(THREE, scene, railPairs, 0x9b9ba3, 0.58);
+
+  const stageDeck = new THREE.MeshStandardMaterial({ color: 0x090a0d, roughness: 0.74, metalness: 0.12 });
+  const stageTop = new THREE.MeshStandardMaterial({ color: 0x17181c, roughness: 0.52, metalness: 0.18 });
+  addSolid(
+    THREE,
+    scene,
+    new THREE.BoxGeometry(stageWidth + 3.5, 0.78, stageDepth + 2.4),
+    stageDeck,
+    [0, model.stageHeight * 0.28, stageZ]
+  );
+  addSolid(
+    THREE,
+    scene,
+    new THREE.BoxGeometry(stageWidth, 0.16, stageDepth),
+    stageTop,
+    [0, model.stageHeight * 0.72, stageZ]
+  );
+  for (let monitor = -3; monitor <= 3; monitor += 1) {
+    const x = monitor * 2.5;
+    addSolid(
+      THREE,
+      scene,
+      new THREE.BoxGeometry(1.05, 0.48, 0.62),
+      new THREE.MeshStandardMaterial({ color: 0x07080b, roughness: 0.45 }),
+      [x, model.stageHeight + 0.42, stageZ + stageDepth * 0.38],
+      [-0.12, 0, 0]
+    );
+  }
+
+  const screenTitle = id === "lala-arena-tokyo-bay" ? "LaLa arena TOKYO-BAY" : "LIVE";
+  const screenTexture = createScreenTexture(THREE, screenTitle);
+  const screenMaterial = new THREE.MeshStandardMaterial({
+    map: screenTexture,
+    emissive: 0x4d1740,
+    emissiveMap: screenTexture,
+    emissiveIntensity: 0.55,
+    roughness: 0.42,
+    side: THREE.DoubleSide
+  });
+  const screenWidth = stageWidth * 1.42;
+  const screenHeight = model.screenH;
+  const screenZ = centerStage
+    ? stageZ - stageDepth * 0.5 - 1.6
+    : stageZ - stageDepth * 0.5 - 0.75;
+  addSolid(
+    THREE,
+    scene,
+    new THREE.PlaneGeometry(screenWidth, screenHeight),
+    screenMaterial,
+    [0, model.stageHeight + screenHeight * 0.52, screenZ]
+  );
+
+  const trussMaterial = new THREE.MeshStandardMaterial({ color: 0x4a4b53, metalness: 0.68, roughness: 0.34 });
+  const rearTrussZ = screenZ - 1.5;
+  [-1, 1].forEach((side) => {
+    const x = side * (screenWidth * 0.5 + 1.3);
+    addBeam(THREE, scene, [x, 0.2, rearTrussZ], [x, screenHeight + 8, rearTrussZ], 0.16, trussMaterial);
+    addBeam(THREE, scene, [x + side * 0.8, 0.2, rearTrussZ], [x + side * 0.8, screenHeight + 8, rearTrussZ], 0.16, trussMaterial);
+    for (let level = 1; level < screenHeight + 7; level += 2.4) {
+      addBeam(THREE, scene, [x, level, rearTrussZ], [x + side * 0.8, level + 2.4, rearTrussZ], 0.075, trussMaterial);
+      addBeam(THREE, scene, [x + side * 0.8, level, rearTrussZ], [x, level + 2.4, rearTrussZ], 0.075, trussMaterial);
+    }
+  });
+  addBeam(THREE, scene, [-screenWidth * 0.5 - 1, screenHeight + 8, rearTrussZ], [screenWidth * 0.5 + 1, screenHeight + 8, rearTrussZ], 0.18, trussMaterial);
+  for (let x = -screenWidth * 0.5; x < screenWidth * 0.5; x += 3.2) {
+    addBeam(THREE, scene, [x, screenHeight + 8, rearTrussZ], [x + 3.2, screenHeight + 8, rearTrussZ - 0.8], 0.065, trussMaterial);
+  }
+
+  const roofPairs = [];
+  const roofY = 37;
+  const roofWidth = model.arenaWidth * 0.5 + 23;
+  const roofDepth = model.arenaDepth * 0.5 + 30;
+  for (let x = -roofWidth; x <= roofWidth; x += 5) {
+    roofPairs.push([x, roofY, centerZ - roofDepth], [x, roofY, centerZ + roofDepth]);
+    roofPairs.push([x, roofY, centerZ - roofDepth], [x + Math.min(5, roofWidth - x), roofY - 5, centerZ - roofDepth + 5]);
+    roofPairs.push([x, roofY, centerZ + roofDepth], [x + Math.min(5, roofWidth - x), roofY - 5, centerZ + roofDepth - 5]);
+  }
+  for (let z = -roofDepth; z <= roofDepth; z += 5) {
+    const absoluteZ = centerZ + z;
+    roofPairs.push([-roofWidth, roofY, absoluteZ], [roofWidth, roofY, absoluteZ]);
+    for (let x = -roofWidth; x < roofWidth; x += 5) {
+      roofPairs.push([x, roofY, absoluteZ], [x + 5, roofY - 5, absoluteZ + 5]);
+      roofPairs.push([x + 5, roofY - 5, absoluteZ + 5], [x + 10, roofY, absoluteZ]);
+    }
+  }
+  addLineSegments(THREE, scene, roofPairs, 0x252831, 0.9);
+
+  const beamColors = [0xffd0e7, 0xa8c6ff, 0xff72bb, 0xd7e3ff];
+  [-14, -7, 7, 14].forEach((x, index) => {
+    const light = new THREE.SpotLight(beamColors[index], 120, 110, Math.PI / 8, 0.7, 1.1);
+    light.position.set(x, 25, stageZ - 7);
+    light.target.position.set(x * 0.25, 0.4, stageZ + 5);
+    scene.add(light, light.target);
+    const coneMaterial = new THREE.MeshBasicMaterial({
+      color: beamColors[index],
+      transparent: true,
+      opacity: 0.055,
+      depthWrite: false,
+      side: THREE.DoubleSide
+    });
+    addSolid(
+      THREE,
+      scene,
+      new THREE.ConeGeometry(3.2, 25, 16, 1, true),
+      coneMaterial,
+      [x * 0.72, 12.5, stageZ - 1.2],
+      [Math.PI, 0, 0]
+    );
+    addSolid(
+      THREE,
+      scene,
+      new THREE.SphereGeometry(0.3, 8, 6),
+      new THREE.MeshBasicMaterial({ color: beamColors[index] }),
+      [x, 24.7, stageZ - 7]
+    );
+  });
+
+  const marker = addSolid(
+    THREE,
+    scene,
+    new THREE.CylinderGeometry(0.72, 0.9, 0.12, 24),
+    new THREE.MeshBasicMaterial({ color: 0xff2b8a, transparent: true, opacity: 0.82 }),
+    [0, 0, 0]
+  );
+  marker.visible = false;
+  return { marker, centerZ };
+}
+
+function createProceduralArenaRenderer(THREE, canvas, caption, stats, onContextLost) {
+  const fallbackCanvas = canvas;
+  const mount = canvas.parentElement;
+  if (!mount) throw new Error("Seat-view canvas has no parent element.");
+  const glCanvas = document.createElement("canvas");
+  glCanvas.setAttribute("aria-label", "自動生成した会場と観客の3D表示");
+  glCanvas.style.cssText = "position:absolute;inset:0;z-index:1;width:100%;height:100%;display:block;touch-action:none;cursor:grab";
+  const renderer = new THREE.WebGLRenderer({
+    canvas: glCanvas,
+    antialias: true,
+    alpha: false,
+    powerPreference: "high-performance"
+  });
+  renderer.setPixelRatio(Math.min(window.devicePixelRatio || 1, 1.35));
+  renderer.outputColorSpace = THREE.SRGBColorSpace;
+  renderer.toneMapping = THREE.ACESFilmicToneMapping;
+  renderer.toneMappingExposure = 1.18;
+  renderer.shadowMap.enabled = false;
+  renderer.setClearColor(0x030408, 1);
+  mount.appendChild(glCanvas);
+
+  const scene = new THREE.Scene();
+  scene.background = new THREE.Color(0x030408);
+  scene.fog = new THREE.Fog(0x030408, 100, 190);
+  const camera = new THREE.PerspectiveCamera(59, 1, 0.15, 260);
+  const mode = { value: "seat" };
+  const reduceMotion = window.matchMedia?.("(prefers-reduced-motion: reduce)")?.matches;
+  let arena = null;
+  let arenaKey = "";
+  let latest = null;
+  let currentSeat = null;
+  let yaw = 0;
+  let pitch = 0;
+  let drag = null;
+  let running = false;
+  let frameHandle = 0;
+  let lastFrameTime = 0;
+  let resizeObserver = null;
+
+  const resize = () => {
+    const rect = glCanvas.getBoundingClientRect();
+    const width = Math.max(1, Math.floor(rect.width || mount.clientWidth || 320));
+    const height = Math.max(1, Math.floor(rect.height || mount.clientHeight || 480));
+    renderer.setSize(width, height, false);
+    camera.aspect = width / height;
+    camera.updateProjectionMatrix();
+    render();
+  };
+
+  const lookFromSeat = () => {
+    if (!currentSeat) return;
+    camera.position.set(currentSeat.x, currentSeat.y, currentSeat.z);
+    const cosPitch = Math.cos(pitch);
+    camera.lookAt(
+      currentSeat.x + Math.sin(yaw) * cosPitch * 40,
+      currentSeat.y + Math.sin(pitch) * 40,
+      currentSeat.z + Math.cos(yaw) * cosPitch * 40
+    );
+  };
+
+  const render = () => {
+    if (!renderer.getContext().isContextLost()) renderer.render(scene, camera);
+  };
+
+  const setCamera = () => {
+    if (!latest || !arena) return;
+    const diagnostics = getSeatViewV2Diagnostics(latest.venue, latest.event, latest.input);
+    currentSeat = diagnostics.camera;
+    yaw = diagnostics.gaze.yaw;
+    pitch = diagnostics.gaze.pitch;
+    if (mode.value === "bird") {
+      camera.position.set(0, 63, arena.centerZ + 69);
+      camera.lookAt(0, 1.5, arena.centerZ);
+      arena.marker.position.set(currentSeat.x, currentSeat.y - 1.05, currentSeat.z);
+      arena.marker.visible = true;
+    } else {
+      arena.marker.visible = false;
+      lookFromSeat();
+    }
+    render();
+  };
+
+  const disposeArena = () => {
+    if (!arena) return;
+    const geometries = new Set();
+    const materials = new Set();
+    scene.traverse((object) => {
+      if (object.geometry) geometries.add(object.geometry);
+      if (Array.isArray(object.material)) object.material.forEach((material) => materials.add(material));
+      else if (object.material) materials.add(object.material);
+    });
+    geometries.forEach((geometry) => geometry.dispose());
+    materials.forEach((material) => {
+      material.map?.dispose();
+      material.emissiveMap?.dispose();
+      material.dispose();
+    });
+    scene.clear();
+    arena = null;
+    arenaKey = "";
+  };
+
+  const updateScene = () => {
+    if (!latest) return;
+    const nextKey = `${latest.venue?.id || "default"}:${latest.event?.stagePattern || "end_stage"}`;
+    if (arenaKey !== nextKey) {
+      disposeArena();
+      arena = buildArenaScene(THREE, scene, latest.venue, latest.event);
+      arenaKey = nextKey;
+    }
+    setCamera();
+  };
+
+  const drawFrame = (time = 0) => {
+    if (!running) return;
+    if (time - lastFrameTime >= 1000 / 30) {
+      lastFrameTime = time;
+      render();
+    }
+    frameHandle = window.requestAnimationFrame(drawFrame);
+  };
+
+  const start = () => {
+    if (reduceMotion) {
+      render();
+      return;
+    }
+    if (running) return;
+    running = true;
+    frameHandle = window.requestAnimationFrame(drawFrame);
+  };
+
+  const stop = () => {
+    running = false;
+    if (frameHandle) window.cancelAnimationFrame(frameHandle);
+    frameHandle = 0;
+  };
+
+  const setMode = (nextMode) => {
+    mode.value = nextMode === "bird" ? "bird" : "seat";
+    setCamera();
+  };
+
+  const onPointerDown = (event) => {
+    if (mode.value !== "seat") return;
+    drag = { x: event.clientX, y: event.clientY, yaw, pitch };
+    glCanvas.setPointerCapture?.(event.pointerId);
+  };
+  const onPointerMove = (event) => {
+    if (!drag || mode.value !== "seat") return;
+    yaw = drag.yaw - (event.clientX - drag.x) * 0.006;
+    pitch = clamp(drag.pitch + (event.clientY - drag.y) * 0.005, -0.62, 0.38);
+    lookFromSeat();
+  };
+  const onPointerEnd = () => { drag = null; };
+  glCanvas.addEventListener("pointerdown", onPointerDown);
+  glCanvas.addEventListener("pointermove", onPointerMove);
+  glCanvas.addEventListener("pointerup", onPointerEnd);
+  glCanvas.addEventListener("pointercancel", onPointerEnd);
+  glCanvas.addEventListener("webglcontextlost", (event) => {
+    event.preventDefault();
+    stop();
+    glCanvas.remove();
+    fallbackCanvas.hidden = false;
+    if (caption) caption.textContent = "3D描画を継続できないため、簡易プレビューを表示しています。";
+    console.error("Seat view WebGL context was lost.");
+    onContextLost?.();
+  });
+
+  if (typeof ResizeObserver === "function") {
+    resizeObserver = new ResizeObserver(resize);
+    resizeObserver.observe(mount);
+  } else {
+    window.addEventListener("resize", resize);
+  }
+  resize();
+
+  return {
+    show(venue, event, input) {
+      latest = { venue, event, input };
+      updateScene();
+    },
+    setMode,
+    start,
+    stop,
+    dispose() {
+      stop();
+      resizeObserver?.disconnect();
+      window.removeEventListener("resize", resize);
+      disposeArena();
+      renderer.dispose();
+      glCanvas.remove();
+    }
+  };
+}
+
 export function createSeatView3dV2(canvas, caption, stats) {
-  const renderer = createSeatView3d(canvas, caption, stats);
+  const fallback = createSeatView3d(canvas, caption, stats);
+  let threeRenderer = null;
+  let loadPromise = null;
+  let latest = null;
+  let currentMode = "seat";
+  let running = false;
+  let failureMessage = "";
+
+  const reportFailure = (error) => {
+    console.error("Seat view V2 WebGL rendering could not start.", error);
+    failureMessage = "3D表示を利用できないため、簡易表示を継続しています。";
+    if (stats && !stats.textContent.includes(failureMessage)) {
+      stats.textContent = `${stats.textContent} ${failureMessage}`;
+    }
+  };
+
+  const loadThree = () => {
+    if (loadPromise) return loadPromise;
+    loadPromise = import(THREE_MODULE_URL)
+      .then((THREE) => {
+        threeRenderer = createProceduralArenaRenderer(THREE, canvas, caption, stats, () => {
+          const lostRenderer = threeRenderer;
+          threeRenderer = null;
+          loadPromise = null;
+          lostRenderer?.dispose();
+          if (latest) fallback.show(latest.positioned.venue, latest.event, latest.positioned.input);
+          reportFailure(new Error("WebGL context was lost."));
+        });
+        if (latest) threeRenderer.show(latest.venue, latest.event, latest.input);
+        threeRenderer.setMode(currentMode);
+        fallback.stop();
+        if (running) threeRenderer.start();
+        return threeRenderer;
+      })
+      .catch((error) => {
+        reportFailure(error);
+        return null;
+      });
+    return loadPromise;
+  };
 
   return {
     start() {
-      renderer.start();
+      running = true;
+      fallback.start();
+      if (threeRenderer) threeRenderer.start();
     },
     stop() {
-      renderer.stop();
+      running = false;
+      fallback.stop();
+      threeRenderer?.stop();
     },
     setMode(mode) {
-      renderer.setMode(mode);
+      currentMode = mode === "bird" ? "bird" : "seat";
+      fallback.setMode(currentMode);
+      threeRenderer?.setMode(currentMode);
     },
     show(venue, event, input = {}) {
       const resolvedInput = previewInput(venue || {}, input || {});
       const positioned = positionArgs(venue || {}, resolvedInput);
-      renderer.show(positioned.venue, event, positioned.input);
+      latest = { venue, event, input: resolvedInput, positioned };
+      running = true;
+      fallback.show(positioned.venue, event, positioned.input);
+      if (failureMessage && stats && !stats.textContent.includes(failureMessage)) {
+        stats.textContent = `${stats.textContent} ${failureMessage}`;
+      }
+      if (threeRenderer) {
+        threeRenderer.show(venue, event, resolvedInput);
+        threeRenderer.setMode(currentMode);
+        fallback.stop();
+      } else {
+        void loadThree();
+      }
     }
   };
 }
