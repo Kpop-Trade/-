@@ -5,17 +5,17 @@ import {
   runTransaction, serverTimestamp, setDoc, writeBatch
 } from "https://www.gstatic.com/firebasejs/10.8.0/firebase-firestore.js";
 import { getFunctions, httpsCallable } from "https://www.gstatic.com/firebasejs/10.8.0/firebase-functions.js";
-import { createSeatView3d } from "./live-seat-3d.js?v=202612150200-seat-light";
+import { createSeatView3d } from "./live-seat-3d.js?v=202612150815-seat-open";
 import {
   createSeatView3dV2,
   getSeatViewV2Diagnostics
-} from "./live-seat-3d-v2.js?v=202612150200-seat-light";
+} from "./live-seat-3d-v2.js?v=202612150815-seat-open";
 import {
   getLalaArenaSection,
   LALA_ARENA_GRID,
   LALA_ARENA_LAYOUT,
   LALA_STAND_LAYOUTS
-} from "./lala-arena-layout.js?v=202612150200-seat-light";
+} from "./lala-arena-layout.js?v=202612150815-seat-open";
 
 window.SEAT_VIEW_CONFIG ||= {};
 const seatViewQuery = new URLSearchParams(window.location.search);
