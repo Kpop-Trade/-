@@ -168,6 +168,21 @@ function addBeam(THREE, parent, from, to, radius, material) {
   return mesh;
 }
 
+function addLimb(THREE, parent, from, to, radius, material) {
+  const start = new THREE.Vector3(...from);
+  const end = new THREE.Vector3(...to);
+  const direction = new THREE.Vector3().subVectors(end, start);
+  const length = direction.length();
+  const mesh = new THREE.Mesh(
+    new THREE.CapsuleGeometry(radius, Math.max(0.01, length - radius * 2), 4, 8),
+    material
+  );
+  mesh.position.copy(start).add(end).multiplyScalar(0.5);
+  mesh.quaternion.setFromUnitVectors(new THREE.Vector3(0, 1, 0), direction.normalize());
+  parent.add(mesh);
+  return mesh;
+}
+
 function addLineSegments(THREE, parent, pairs, color, opacity = 1) {
   if (!pairs.length) return null;
   const vertices = new Float32Array(pairs.flat(2));
@@ -235,6 +250,57 @@ function seededRandom(seed) {
     value = (value * 1664525 + 1013904223) >>> 0;
     return value / 0x100000000;
   };
+}
+
+function buildPerformer(THREE, scene, model, stageZ) {
+  const performer = new THREE.Group();
+  const skin = new THREE.MeshStandardMaterial({ color: 0xc98e72, roughness: 0.78 });
+  const skinLight = new THREE.MeshStandardMaterial({ color: 0xe0aa8c, roughness: 0.7 });
+  const jacket = new THREE.MeshStandardMaterial({ color: 0xeee9e1, roughness: 0.62 });
+  const jacketShadow = new THREE.MeshStandardMaterial({ color: 0x9ca5b4, roughness: 0.72 });
+  const pants = new THREE.MeshStandardMaterial({ color: 0x171a25, roughness: 0.8 });
+  const shoes = new THREE.MeshStandardMaterial({ color: 0x111217, roughness: 0.52, metalness: 0.12 });
+  const hair = new THREE.MeshStandardMaterial({ color: 0x17131a, roughness: 0.9 });
+  const accent = new THREE.MeshStandardMaterial({ color: 0x8e174f, roughness: 0.5, metalness: 0.18 });
+  const microphone = new THREE.MeshStandardMaterial({ color: 0x252832, roughness: 0.34, metalness: 0.75 });
+
+  addLimb(THREE, performer, [-0.15, 0.86, 0], [-0.21, 0.4, -0.02], 0.105, pants);
+  addLimb(THREE, performer, [0.15, 0.86, 0], [0.25, 0.43, 0.04], 0.105, pants);
+  addLimb(THREE, performer, [-0.21, 0.4, -0.02], [-0.31, 0.12, 0.12], 0.085, pants);
+  addLimb(THREE, performer, [0.25, 0.43, 0.04], [0.36, 0.13, 0.13], 0.085, pants);
+  addSolid(THREE, performer, new THREE.BoxGeometry(0.25, 0.11, 0.38), shoes, [-0.31, 0.08, 0.23]);
+  addSolid(THREE, performer, new THREE.BoxGeometry(0.25, 0.11, 0.38), shoes, [0.36, 0.08, 0.23]);
+
+  addSolid(THREE, performer, new THREE.CapsuleGeometry(0.27, 0.37, 6, 12), jacket, [0, 1.22, 0]);
+  addSolid(THREE, performer, new THREE.SphereGeometry(0.25, 12, 10), jacket, [0, 1.49, 0]);
+  addSolid(THREE, performer, new THREE.BoxGeometry(0.085, 0.48, 0.055), jacketShadow, [0, 1.26, 0.225]);
+  addSolid(THREE, performer, new THREE.BoxGeometry(0.07, 0.22, 0.075), accent, [0, 1.43, 0.255], [0.18, 0, 0]);
+  addSolid(THREE, performer, new THREE.SphereGeometry(0.1, 10, 8), skin, [0, 1.67, 0]);
+
+  addLimb(THREE, performer, [-0.22, 1.42, 0], [-0.42, 1.18, 0.07], 0.095, jacket);
+  addLimb(THREE, performer, [-0.42, 1.18, 0.07], [-0.57, 1.35, 0.1], 0.075, jacket);
+  addLimb(THREE, performer, [-0.57, 1.35, 0.1], [-0.55, 1.48, 0.15], 0.055, skinLight);
+
+  addLimb(THREE, performer, [0.22, 1.42, 0], [0.39, 1.62, 0.02], 0.095, jacket);
+  addLimb(THREE, performer, [0.39, 1.62, 0.02], [0.53, 1.89, 0.06], 0.075, jacket);
+  addLimb(THREE, performer, [0.53, 1.89, 0.06], [0.58, 2.03, 0.12], 0.055, skinLight);
+  addLimb(THREE, performer, [0.58, 2.02, 0.12], [0.57, 2.22, 0.18], 0.024, microphone);
+  addSolid(THREE, performer, new THREE.SphereGeometry(0.038, 8, 6), microphone, [0.57, 2.23, 0.18]);
+
+  addSolid(THREE, performer, new THREE.SphereGeometry(0.145, 16, 12), skinLight, [0, 1.94, 0.015]);
+  addSolid(THREE, performer, new THREE.SphereGeometry(0.15, 16, 10), hair, [0, 2.015, -0.015]);
+  addSolid(THREE, performer, new THREE.SphereGeometry(0.095, 12, 8), hair, [0.06, 1.99, 0.095], [0.15, 0, -0.2]);
+  addSolid(THREE, performer, new THREE.SphereGeometry(0.027, 8, 6), skin, [-0.145, 1.91, 0.02]);
+  addSolid(THREE, performer, new THREE.SphereGeometry(0.027, 8, 6), skin, [0.145, 1.91, 0.02]);
+  addSolid(THREE, performer, new THREE.SphereGeometry(0.018, 8, 6), hair, [-0.052, 1.96, 0.145]);
+  addSolid(THREE, performer, new THREE.SphereGeometry(0.018, 8, 6), hair, [0.052, 1.96, 0.145]);
+  addSolid(THREE, performer, new THREE.SphereGeometry(0.018, 8, 6), skin, [0, 1.918, 0.158]);
+  addSolid(THREE, performer, new THREE.ConeGeometry(0.034, 0.08, 8), skinLight, [0, 1.92, 0.17], [Math.PI / 2, 0, 0]);
+
+  const stagePosition = model.stageHeight * 0.72 + 0.09;
+  performer.position.set(-1.3, stagePosition, stageZ + model.stageDepth * 0.13);
+  scene.add(performer);
+  return performer;
 }
 
 function buildArenaScene(THREE, scene, venue, event) {
@@ -431,6 +497,7 @@ function buildArenaScene(THREE, scene, venue, event) {
       [-0.12, 0, 0]
     );
   }
+  buildPerformer(THREE, scene, model, stageZ);
 
   const screenTitle = id === "lala-arena-tokyo-bay" ? "LaLa arena TOKYO-BAY" : "LIVE";
   const screenTexture = createScreenTexture(THREE, screenTitle);
@@ -536,8 +603,11 @@ function createProceduralArenaRenderer(THREE, canvas, caption, stats, onContextL
   const mount = canvas.parentElement;
   if (!mount) throw new Error("Seat-view canvas has no parent element.");
   const glCanvas = document.createElement("canvas");
-  glCanvas.setAttribute("aria-label", "自動生成した会場と観客の3D表示");
+  glCanvas.setAttribute("aria-label", "自動生成した会場と観客の3D表示。ドラッグで見回し、2本指で拡大縮小できます。");
   glCanvas.style.cssText = "position:absolute;inset:0;z-index:1;width:100%;height:100%;display:block;touch-action:none;cursor:grab";
+  const gestureHint = document.createElement("div");
+  gestureHint.textContent = "2本指で拡大・縮小";
+  gestureHint.style.cssText = "position:absolute;right:12px;bottom:78px;z-index:2;padding:6px 10px;border:1px solid rgba(255,255,255,.16);border-radius:999px;background:rgba(5,6,10,.68);color:rgba(255,255,255,.86);font:11px/1.3 system-ui,sans-serif;pointer-events:none";
   const renderer = new THREE.WebGLRenderer({
     canvas: glCanvas,
     antialias: true,
@@ -551,6 +621,7 @@ function createProceduralArenaRenderer(THREE, canvas, caption, stats, onContextL
   renderer.shadowMap.enabled = false;
   renderer.setClearColor(0x030408, 1);
   mount.appendChild(glCanvas);
+  mount.appendChild(gestureHint);
 
   const scene = new THREE.Scene();
   scene.background = new THREE.Color(0x030408);
@@ -565,6 +636,8 @@ function createProceduralArenaRenderer(THREE, canvas, caption, stats, onContextL
   let yaw = 0;
   let pitch = 0;
   let drag = null;
+  const activePointers = new Map();
+  let pinch = null;
   let running = false;
   let frameHandle = 0;
   let lastFrameTime = 0;
@@ -675,25 +748,66 @@ function createProceduralArenaRenderer(THREE, canvas, caption, stats, onContextL
   };
 
   const onPointerDown = (event) => {
+    activePointers.set(event.pointerId, { x: event.clientX, y: event.clientY });
+    glCanvas.setPointerCapture?.(event.pointerId);
+    if (activePointers.size === 2) {
+      const [first, second] = [...activePointers.values()];
+      pinch = {
+        distance: Math.hypot(second.x - first.x, second.y - first.y),
+        fov: camera.fov
+      };
+      drag = null;
+      event.preventDefault();
+      return;
+    }
     if (mode.value !== "seat") return;
     drag = { x: event.clientX, y: event.clientY, yaw, pitch };
-    glCanvas.setPointerCapture?.(event.pointerId);
   };
   const onPointerMove = (event) => {
+    if (!activePointers.has(event.pointerId)) return;
+    activePointers.set(event.pointerId, { x: event.clientX, y: event.clientY });
+    if (pinch && activePointers.size >= 2) {
+      const [first, second] = [...activePointers.values()];
+      const distance = Math.hypot(second.x - first.x, second.y - first.y);
+      if (pinch.distance > 0) {
+        camera.fov = clamp(pinch.fov * pinch.distance / Math.max(distance, 1), 24, 70);
+        camera.updateProjectionMatrix();
+        render();
+      }
+      event.preventDefault();
+      return;
+    }
     if (!drag || mode.value !== "seat") return;
     yaw = drag.yaw - (event.clientX - drag.x) * 0.006;
     pitch = clamp(drag.pitch + (event.clientY - drag.y) * 0.005, -0.62, 0.38);
     lookFromSeat();
   };
-  const onPointerEnd = () => { drag = null; };
+  const onPointerEnd = (event) => {
+    activePointers.delete(event.pointerId);
+    pinch = null;
+    if (activePointers.size === 1 && mode.value === "seat") {
+      const remaining = [...activePointers.values()][0];
+      drag = { x: remaining.x, y: remaining.y, yaw, pitch };
+    } else {
+      drag = null;
+    }
+  };
+  const onWheel = (event) => {
+    event.preventDefault();
+    camera.fov = clamp(camera.fov + Math.sign(event.deltaY) * 2.5, 24, 70);
+    camera.updateProjectionMatrix();
+    render();
+  };
   glCanvas.addEventListener("pointerdown", onPointerDown);
   glCanvas.addEventListener("pointermove", onPointerMove);
   glCanvas.addEventListener("pointerup", onPointerEnd);
   glCanvas.addEventListener("pointercancel", onPointerEnd);
+  glCanvas.addEventListener("wheel", onWheel, { passive: false });
   glCanvas.addEventListener("webglcontextlost", (event) => {
     event.preventDefault();
     stop();
     glCanvas.remove();
+    gestureHint.remove();
     fallbackCanvas.hidden = false;
     if (caption) caption.textContent = "3D描画を継続できないため、簡易プレビューを表示しています。";
     console.error("Seat view WebGL context was lost.");
@@ -723,6 +837,7 @@ function createProceduralArenaRenderer(THREE, canvas, caption, stats, onContextL
       disposeArena();
       renderer.dispose();
       glCanvas.remove();
+      gestureHint.remove();
     }
   };
 }
