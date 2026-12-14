@@ -1,14 +1,15 @@
-import { createSeatView3d, locateSeat } from "./live-seat-3d.js?v=20261214-seat-layout";
+import { createSeatView3d, locateSeat } from "./live-seat-3d.js?v=20261214-seat-facing";
 import {
   forEachLalaStandSeat,
   getLalaArenaSection,
   lalaFloorBounds,
+  lalaMainStageYaw,
   lalaSeatBlocked,
   lalaStandShell,
   LALA_ARENA_GRID,
   LALA_ARENA_LAYOUT,
   locateLalaStand
-} from "./lala-arena-layout.js?v=20261214-seat-layout";
+} from "./lala-arena-layout.js?v=20261214-seat-facing";
 
 const FALLBACK_GRID = {
   maxCols: 6,
@@ -734,7 +735,7 @@ function seededRandom(seed) {
   };
 }
 
-function buildPerformer(THREE, scene, model, stageZ, xOffset = -1.3, zOffset = 0, scale = 1, costume = "default") {
+function buildPerformer(THREE, scene, model, x, z, scale = 1, costume = "default", facing = 0) {
   const performer = new THREE.Group();
   const whiteCostume = costume === "white";
   const skin = new THREE.MeshStandardMaterial({ color: 0xc98e72, roughness: 0.78 });
@@ -787,7 +788,8 @@ function buildPerformer(THREE, scene, model, stageZ, xOffset = -1.3, zOffset = 0
   addSolid(THREE, performer, new THREE.BoxGeometry(0.045, 0.009, 0.012), lip, [0, 1.875, 0.15]);
 
   const stagePosition = model.stageHeight * 0.72 + 0.09;
-  performer.position.set(xOffset, stagePosition, stageZ + model.stageDepth * 0.13 + zOffset);
+  performer.position.set(x, stagePosition, z);
+  performer.rotation.y = facing;
   performer.scale.setScalar(scale);
   scene.add(performer);
   return performer;
@@ -1102,7 +1104,6 @@ function buildArenaScene(THREE, scene, venue, event) {
   };
 
   if (isLala) {
-    const faceZ = centerStage ? LALA_ARENA_LAYOUT.stage.center.worldZ : LALA_ARENA_LAYOUT.stage.main.worldZ;
     for (const rowLayout of LALA_ARENA_LAYOUT.rows) {
       for (const col of rowLayout.activeCols) {
         const section = getLalaArenaSection(rowLayout.row, col);
@@ -1115,21 +1116,23 @@ function buildArenaScene(THREE, scene, venue, event) {
             const seatProgress = (seat + 0.5) / section.seatsPerRow;
             const x = section.worldX - section.worldWidth * 0.5 + seatProgress * section.worldWidth;
             if (lalaSeatBlocked(x, z, centerStage)) continue;
-            addSeat(x, 0.35, z, Math.atan2(-x, faceZ - z), chairWidthScale);
+            addSeat(x, 0.35, z, lalaMainStageYaw(x, z), chairWidthScale);
           }
         }
       }
     }
     forEachLalaStandSeat(centerStage, (seat) => addSeat(seat.x, seat.y, seat.z, seat.yaw));
   } else {
+    const endZ = -model.stageDepth * 0.2;
     const floorRows = 32;
     const floorColumns = Math.floor(model.arenaWidth / 0.74);
     for (let row = 0; row < floorRows; row += 1) {
       const z = model.arenaFront + 3.2 + row * ((model.arenaDepth - 6) / Math.max(1, floorRows - 1));
       for (let column = 0; column < floorColumns; column += 1) {
         const x = (column - (floorColumns - 1) / 2) * 0.74;
+        if (z < model.arenaFront + 1.5) continue;
         if (centerStage && Math.abs(x) < 3.2 && z > centerZ - 8 && z < centerZ + 3) continue;
-        addSeat(x, 0.35, z, 0);
+        addSeat(x, 0.35, z, Math.atan2(-x, endZ - z));
       }
     }
   }
@@ -1150,13 +1153,18 @@ function buildArenaScene(THREE, scene, venue, event) {
         const halfDepth = model.arenaDepth * 0.5 + 4 + rowSpread;
         const corner = 5.2;
         const spacing = 0.82;
+        const endZ = -model.stageDepth * 0.2;
+        const face = (x, z) => Math.atan2(-x, endZ - z);
         addSegment(halfWidth * 2 - corner * 2, spacing, (ratio) => {
-          addSeat(-halfWidth + corner + ratio * (halfWidth * 2 - corner * 2), surfaceY, centerZ + halfDepth, Math.PI);
-          addSeat(halfWidth - corner - ratio * (halfWidth * 2 - corner * 2), surfaceY, centerZ - halfDepth, 0);
+          const x = -halfWidth + corner + ratio * (halfWidth * 2 - corner * 2);
+          const farZ = centerZ + halfDepth;
+          if (farZ > model.arenaFront + 2) addSeat(x, surfaceY, farZ, face(x, farZ));
         });
         addSegment(halfDepth * 2 - corner * 2, spacing, (ratio) => {
-          addSeat(halfWidth, surfaceY, centerZ - halfDepth + corner + ratio * (halfDepth * 2 - corner * 2), -Math.PI / 2);
-          addSeat(-halfWidth, surfaceY, centerZ + halfDepth - corner - ratio * (halfDepth * 2 - corner * 2), Math.PI / 2);
+          const z = centerZ - halfDepth + corner + ratio * (halfDepth * 2 - corner * 2);
+          if (z < model.arenaFront + 2) return;
+          addSeat(halfWidth, surfaceY, z, face(halfWidth, z));
+          addSeat(-halfWidth, surfaceY, z, face(-halfWidth, z));
         });
       }
     });
@@ -1311,98 +1319,56 @@ function buildArenaScene(THREE, scene, venue, event) {
 
   const stageDeck = new THREE.MeshStandardMaterial({ color: 0x090a0d, roughness: 0.74, metalness: 0.12 });
   const stageTop = new THREE.MeshStandardMaterial({ color: 0x17181c, roughness: 0.52, metalness: 0.18 });
-  if (isLala && centerStage) {
+  const addDeck = (width, depth, z, deckHeight = 0.78) => {
+    addSolid(THREE, scene, new THREE.BoxGeometry(width + 0.3, deckHeight, depth), stageDeck, [0, model.stageHeight * 0.28, z]);
+    addSolid(THREE, scene, new THREE.BoxGeometry(width, 0.14, depth), stageTop, [0, model.stageHeight * 0.72, z]);
+  };
+  if (isLala) {
     const main = LALA_ARENA_LAYOUT.stage.main;
     const center = LALA_ARENA_LAYOUT.stage.center;
-    const runwayStart = main.worldZ + main.worldDepth * 0.5;
-    const runwayEnd = center.worldZ - center.worldDepth * 0.5;
-    const runwayDepth = Math.max(0.1, runwayEnd - runwayStart);
-    const runwayZ = (runwayStart + runwayEnd) * 0.5;
-    addSolid(
-      THREE,
-      scene,
-      new THREE.BoxGeometry(main.worldWidth + 3.5, 0.78, main.worldDepth + 2.4),
-      stageDeck,
-      [0, model.stageHeight * 0.28, main.worldZ]
-    );
-    addSolid(
-      THREE,
-      scene,
-      new THREE.BoxGeometry(main.worldWidth, 0.16, main.worldDepth),
-      stageTop,
-      [0, model.stageHeight * 0.72, main.worldZ]
-    );
-    addSolid(
-      THREE,
-      scene,
-      new THREE.BoxGeometry(LALA_ARENA_LAYOUT.stage.runway.worldWidth + 0.9, 0.48, runwayDepth + 0.8),
-      stageDeck,
-      [0, model.stageHeight * 0.22, runwayZ]
-    );
-    addSolid(
-      THREE,
-      scene,
-      new THREE.BoxGeometry(LALA_ARENA_LAYOUT.stage.runway.worldWidth, 0.12, runwayDepth),
-      stageTop,
-      [0, model.stageHeight * 0.72, runwayZ]
-    );
-  }
-  addSolid(
-    THREE,
-    scene,
-    new THREE.BoxGeometry(stageWidth + 3.5, 0.78, stageDepth + 2.4),
-    stageDeck,
-    [0, model.stageHeight * 0.28, stageZ]
-  );
-  addSolid(
-    THREE,
-    scene,
-    new THREE.BoxGeometry(stageWidth, 0.16, stageDepth),
-    stageTop,
-    [0, model.stageHeight * 0.72, stageZ]
-  );
-  if (isLala) {
+    addDeck(main.worldWidth, main.worldDepth, main.worldZ);
+    const placeArtist = (x, z, scale) => buildPerformer(THREE, scene, model, x, z, scale, "white", 0);
+    const mainFront = main.worldZ + main.worldDepth / 2 - 1.6;
+    if (centerStage) {
+      const runwayStart = main.worldZ + main.worldDepth / 2;
+      const runwayEnd = center.worldZ - center.worldDepth / 2;
+      const runwayDepth = Math.max(0.4, runwayEnd - runwayStart);
+      addDeck(LALA_ARENA_LAYOUT.stage.runway.worldWidth, runwayDepth, (runwayStart + runwayEnd) / 2, 0.5);
+      addDeck(center.worldWidth, center.worldDepth, center.worldZ, 0.7);
+      [-4.2, 4.2].forEach((x) => placeArtist(x, mainFront, 0.82));
+      [0.35, 0.7].forEach((t) => placeArtist(0, runwayStart + 0.8 + (runwayDepth - 1.6) * t, 0.78));
+      [-1.8, 0, 1.8].forEach((x) => placeArtist(x, center.worldZ - 0.4, 0.84));
+    } else {
+      [-6.4, -3.2, 0, 3.2, 6.4].forEach((x) => placeArtist(x, mainFront, 0.9));
+    }
     buildLalaStageSet(THREE, scene, model);
-    const performerXs = centerStage ? [-3.6, -1.8, 0, 1.8, 3.6] : [-5.6, -2.8, 0, 2.8, 5.6];
-    performerXs.forEach((x, index) => {
-      const performerModel = { ...model, stageDepth };
-      buildPerformer(
-        THREE,
-        scene,
-        performerModel,
-        stageZ,
-        x,
-        centerStage ? (index % 2 ? 0.1 : -0.08) : -1.15,
-        centerStage ? 0.72 : 0.9,
-        "white"
-      );
-    });
     const wedge = new THREE.MeshStandardMaterial({ color: 0x11151e, roughness: 0.44 });
-    const wedgeCount = centerStage ? 5 : 9;
-    for (let monitor = 0; monitor < wedgeCount; monitor += 1) {
-      const spread = wedgeCount === 1 ? 0 : (monitor / (wedgeCount - 1)) * 2 - 1;
+    const wedgeZ = centerStage ? center.worldZ + center.worldDepth * 0.36 : mainFront + 1.1;
+    const wedgeSpan = centerStage ? 2.4 : 6.4;
+    for (let monitor = 0; monitor < (centerStage ? 3 : 7); monitor += 1) {
+      const spread = centerStage ? monitor - 1 : (monitor / 6) * 2 - 1;
       addSolid(
         THREE,
         scene,
-        new THREE.BoxGeometry(0.78, 0.34, 0.48),
+        new THREE.BoxGeometry(0.72, 0.3, 0.42),
         wedge,
-        [spread * (centerStage ? 3.2 : 6.2), model.stageHeight + 0.34, stageZ + stageDepth * 0.42],
+        [spread * wedgeSpan, model.stageHeight + 0.32, wedgeZ],
         [-0.18, 0, 0]
       );
     }
   } else {
+    addDeck(stageWidth, stageDepth, stageZ);
     for (let monitor = -3; monitor <= 3; monitor += 1) {
-      const x = monitor * 2.5;
       addSolid(
         THREE,
         scene,
         new THREE.BoxGeometry(1.05, 0.48, 0.62),
         new THREE.MeshStandardMaterial({ color: 0x07080b, roughness: 0.45 }),
-        [x, model.stageHeight + 0.42, stageZ + stageDepth * 0.38],
+        [monitor * 2.5, model.stageHeight + 0.42, stageZ + stageDepth * 0.38],
         [-0.12, 0, 0]
       );
     }
-    buildPerformer(THREE, scene, model, stageZ);
+    buildPerformer(THREE, scene, model, -1.3, stageZ + stageDepth * 0.12, 1, "default", 0);
 
     const screenTexture = createScreenTexture(THREE, "LIVE");
     const screenMaterial = new THREE.MeshStandardMaterial({
