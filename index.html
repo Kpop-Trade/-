@@ -9913,8 +9913,11 @@ window.ILLIT_CARD_ALBUMS = ILLIT_CARD_ALBUMS;
       holdGuestUiDuringLineAuth();
     }
     onAuthStateChanged(auth, async (user) => {
+      const isCurrentAuthEvent = () =>
+        (auth.currentUser?.uid || null) === (user?.uid || null);
+      if (!isCurrentAuthEvent()) return;
       if (user && !(await window.__ensureDeviceAccountAllowed(user))) return;
-      if (user && auth.currentUser && auth.currentUser.uid !== user.uid) return;
+      if (!isCurrentAuthEvent()) return;
       window.syncSignedInUi?.(user || auth.currentUser);
       if (currentUser?.uid !== user?.uid) {
         profileDataUid = null;

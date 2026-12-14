@@ -8736,8 +8736,11 @@ window.login = function() { if (typeof window.loginWithGoogle === "function") re
       }
     };
     onAuthStateChanged(auth, async (user) => {
+      const isCurrentAuthEvent = () =>
+        (auth.currentUser?.uid || null) === (user?.uid || null);
+      if (!isCurrentAuthEvent()) return;
       if (user && !(await window.__ensureDeviceAccountAllowed(user))) return;
-      if (user && auth.currentUser && auth.currentUser.uid !== user.uid) return;
+      if (!isCurrentAuthEvent()) return;
       window.syncSignedInUi(user || auth.currentUser);
   ensureMyPageLoginButton(user || auth.currentUser);
       if (currentUser?.uid !== user?.uid) {
