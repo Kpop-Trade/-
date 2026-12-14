@@ -1,9 +1,9 @@
-import { createSeatView3d, locateSeat } from "./live-seat-3d.js?v=202612141230-lala-stage";
+import { createSeatView3d, locateSeat } from "./live-seat-3d.js?v=202612142210-illit-set";
 import {
   getLalaArenaSection,
   LALA_ARENA_GRID,
   LALA_ARENA_LAYOUT
-} from "./lala-arena-layout.js?v=202612141230-lala-stage";
+} from "./lala-arena-layout.js?v=202612142210-illit-set";
 
 const FALLBACK_GRID = {
   maxCols: 6,
@@ -338,74 +338,156 @@ function createScreenTexture(THREE, title) {
   return texture;
 }
 
+function traceRoundRect(context, x, y, width, height, radius) {
+  const r = Math.min(radius, width * 0.5, height * 0.5);
+  context.beginPath();
+  context.moveTo(x + r, y);
+  context.arcTo(x + width, y, x + width, y + height, r);
+  context.arcTo(x + width, y + height, x, y + height, r);
+  context.arcTo(x, y + height, x, y, r);
+  context.arcTo(x, y, x + width, y, r);
+  context.closePath();
+}
+
+function paintFlutedColumn(context, x, top, bottom, width) {
+  const cap = width * 0.42;
+  context.fillStyle = "#f5f9ff";
+  context.fillRect(x - width * 0.78, top, width * 1.56, cap * 0.55);
+  context.fillStyle = "#ead7f6";
+  context.fillRect(x - width * 0.84, top + cap * 0.55, width * 1.68, cap * 0.22);
+  const shaftTop = top + cap;
+  const shaftBottom = bottom - width * 0.42;
+  const gradient = context.createLinearGradient(x - width * 0.5, 0, x + width * 0.5, 0);
+  gradient.addColorStop(0, "#c5d7ea");
+  gradient.addColorStop(0.2, "#ffffff");
+  gradient.addColorStop(0.5, "#e7f1fb");
+  gradient.addColorStop(0.8, "#ffffff");
+  gradient.addColorStop(1, "#c5d7ea");
+  context.fillStyle = gradient;
+  context.fillRect(x - width * 0.5, shaftTop, width, Math.max(1, shaftBottom - shaftTop));
+  context.strokeStyle = "rgba(120, 156, 186, .45)";
+  context.lineWidth = Math.max(1, width * 0.035);
+  for (let groove = 1; groove < 8; groove += 1) {
+    const grooveX = x - width * 0.5 + (width * groove) / 8;
+    context.beginPath();
+    context.moveTo(grooveX, shaftTop);
+    context.lineTo(grooveX, shaftBottom);
+    context.stroke();
+  }
+  context.fillStyle = "#f7fbff";
+  context.fillRect(x - width * 0.72, shaftBottom, width * 1.44, bottom - shaftBottom);
+}
+
+function paintHeartIcon(context, x, y, size, color) {
+  context.save();
+  context.translate(x, y);
+  context.scale(size, size);
+  context.beginPath();
+  context.moveTo(0, 0.42);
+  context.bezierCurveTo(-0.2, 0.25, -0.5, 0.05, -0.5, -0.2);
+  context.bezierCurveTo(-0.5, -0.55, -0.05, -0.58, 0, -0.25);
+  context.bezierCurveTo(0.05, -0.58, 0.5, -0.55, 0.5, -0.2);
+  context.bezierCurveTo(0.5, 0.05, 0.2, 0.25, 0, 0.42);
+  context.fillStyle = color;
+  context.fill();
+  context.lineWidth = 0.06;
+  context.strokeStyle = "rgba(255,255,255,.9)";
+  context.stroke();
+  context.restore();
+}
+
+function paintIllitWord(context, text, centerX, centerY, size, color) {
+  context.save();
+  context.fillStyle = color;
+  context.font = `700 ${size}px system-ui, sans-serif`;
+  context.textAlign = "center";
+  context.textBaseline = "middle";
+  const gap = size * 0.12;
+  const widths = [...text].map((glyph) => context.measureText(glyph).width);
+  const total = widths.reduce((sum, width) => sum + width, 0) + gap * (text.length - 1);
+  let cursor = centerX - total * 0.5;
+  text.split("").forEach((glyph, index) => {
+    context.fillText(glyph, cursor + widths[index] * 0.5, centerY);
+    cursor += widths[index] + gap;
+  });
+  context.restore();
+}
+
 function createLalaBackdropTexture(THREE, sidePanel = false) {
   const canvas = document.createElement("canvas");
-  canvas.width = 768;
-  canvas.height = 384;
+  canvas.width = sidePanel ? 640 : 1280;
+  canvas.height = sidePanel ? 1024 : 640;
   const context = canvas.getContext("2d");
-  const gradient = context.createLinearGradient(0, 0, 0, canvas.height);
-  gradient.addColorStop(0, "#e5faff");
-  gradient.addColorStop(0.52, "#9edcf6");
-  gradient.addColorStop(1, "#64b8e3");
-  context.fillStyle = gradient;
+  const sky = context.createLinearGradient(0, 0, 0, canvas.height);
+  sky.addColorStop(0, "#e7f8ff");
+  sky.addColorStop(0.42, "#9ad7f6");
+  sky.addColorStop(1, "#5eb6e8");
+  context.fillStyle = sky;
   context.fillRect(0, 0, canvas.width, canvas.height);
-
-  for (let x = 0; x < canvas.width; x += 38) {
-    context.fillStyle = x % 76 ? "rgba(255,255,255,.1)" : "rgba(255,255,255,.22)";
-    context.fillRect(x, 0, 12, canvas.height);
+  for (let x = 24; x < canvas.width; x += 86) {
+    context.fillStyle = "rgba(255,255,255,.16)";
+    context.fillRect(x, 0, 10, canvas.height);
   }
-  context.fillStyle = "rgba(255,255,255,.82)";
-  context.fillRect(0, 22, canvas.width, 16);
-  context.fillStyle = "rgba(148,99,221,.44)";
-  context.fillRect(0, canvas.height - 44, canvas.width, 18);
+  context.fillStyle = "rgba(255,255,255,.88)";
+  context.fillRect(0, 18, canvas.width, sidePanel ? 28 : 22);
 
   if (sidePanel) {
-    context.fillStyle = "rgba(255,255,255,.78)";
-    context.fillRect(74, 0, 46, canvas.height);
-    context.fillRect(canvas.width - 120, 0, 46, canvas.height);
-    context.strokeStyle = "rgba(87,177,225,.72)";
-    context.lineWidth = 12;
-    context.strokeRect(22, 20, canvas.width - 44, canvas.height - 64);
+    paintFlutedColumn(context, canvas.width * 0.5, 70, canvas.height - 70, 168);
+    paintHeartIcon(context, 120, 280, 54, "#ff8ec8");
+    paintHeartIcon(context, canvas.width - 120, 760, 48, "#8df0ff");
   } else {
-    const portal = context.createLinearGradient(0, 80, 0, 310);
-    portal.addColorStop(0, "#4eb8ed");
-    portal.addColorStop(1, "#168bc9");
-    context.fillStyle = "rgba(255,255,255,.2)";
-    context.fillRect(46, 58, canvas.width - 92, 250);
-    context.fillStyle = portal;
-    context.fillRect(220, 82, 328, 220);
-    context.strokeStyle = "#e7b6ff";
-    context.lineWidth = 12;
-    context.strokeRect(226, 88, 316, 208);
-    context.strokeStyle = "rgba(255,255,255,.82)";
-    context.lineWidth = 5;
-    context.strokeRect(240, 102, 288, 180);
+    paintFlutedColumn(context, 168, 36, canvas.height - 28, 108);
+    paintFlutedColumn(context, canvas.width - 168, 36, canvas.height - 28, 108);
+    traceRoundRect(context, 392, 78, 496, 292, 42);
+    context.fillStyle = "#f4fbff";
+    context.fill();
+    traceRoundRect(context, 408, 94, 464, 260, 34);
+    context.fillStyle = "#3aa6e4";
+    context.fill();
+    traceRoundRect(context, 426, 112, 428, 224, 26);
+    context.lineWidth = 8;
+    context.strokeStyle = "#d8f4ff";
+    context.stroke();
+    paintIllitWord(context, "ILLIT", 640, 224, 92, "#f3fbff");
+    paintHeartIcon(context, 300, 210, 42, "#ff8ec8");
+    paintHeartIcon(context, 980, 210, 42, "#8df0ff");
+    paintHeartIcon(context, 250, 470, 28, "#b9f6ff");
+    paintHeartIcon(context, 1030, 470, 28, "#ff9ad2");
+    context.fillStyle = "rgba(255,255,255,.28)";
+    context.fillRect(40, canvas.height - 78, canvas.width - 80, 16);
   }
 
-  const drawHeart = (x, y, size, color) => {
-    context.save();
-    context.translate(x, y);
-    context.scale(size, size);
-    context.beginPath();
-    context.moveTo(0, 0.42);
-    context.bezierCurveTo(-0.2, 0.25, -0.5, 0.05, -0.5, -0.2);
-    context.bezierCurveTo(-0.5, -0.55, -0.05, -0.58, 0, -0.25);
-    context.bezierCurveTo(0.05, -0.58, 0.5, -0.55, 0.5, -0.2);
-    context.bezierCurveTo(0.5, 0.05, 0.2, 0.25, 0, 0.42);
-    context.fillStyle = color;
-    context.fill();
-    context.strokeStyle = "rgba(255,255,255,.9)";
-    context.lineWidth = 0.045;
-    context.stroke();
-    context.restore();
-  };
-  const iconPositions = sidePanel
-    ? [[190, 130], [575, 240]]
-    : [[270, 166], [498, 166], [270, 235], [498, 235]];
-  iconPositions.forEach(([x, y], index) => {
-    drawHeart(x, y, sidePanel ? 43 : 32, index % 2 ? "#e982d4" : "#b8f5ff");
-  });
+  const texture = new THREE.CanvasTexture(canvas);
+  texture.colorSpace = THREE.SRGBColorSpace;
+  return texture;
+}
 
+function createIllitBadgeTexture(THREE) {
+  const canvas = document.createElement("canvas");
+  canvas.width = 640;
+  canvas.height = 360;
+  const context = canvas.getContext("2d");
+  context.clearRect(0, 0, canvas.width, canvas.height);
+  context.lineCap = "round";
+  context.strokeStyle = "#79f0ff";
+  context.lineWidth = 16;
+  context.beginPath();
+  context.moveTo(214, 78);
+  context.lineTo(214, 40);
+  context.lineTo(426, 40);
+  context.lineTo(426, 78);
+  context.stroke();
+  traceRoundRect(context, 46, 78, 548, 230, 46);
+  context.fillStyle = "#1a1448";
+  context.fill();
+  context.lineWidth = 12;
+  context.strokeStyle = "#79f0ff";
+  context.stroke();
+  traceRoundRect(context, 70, 102, 500, 182, 34);
+  context.lineWidth = 6;
+  context.strokeStyle = "#ff8ad8";
+  context.stroke();
+  paintIllitWord(context, "ILLIT", 320, 196, 78, "#f4fbff");
   const texture = new THREE.CanvasTexture(canvas);
   texture.colorSpace = THREE.SRGBColorSpace;
   return texture;
@@ -414,13 +496,11 @@ function createLalaBackdropTexture(THREE, sidePanel = false) {
 function buildLalaStageSet(THREE, scene, model) {
   const main = LALA_ARENA_LAYOUT.stage.main;
   const backZ = main.worldZ - main.worldDepth * 0.5 - 0.3;
-  const frameMaterial = new THREE.MeshStandardMaterial({
-    color: 0xf0f6ff,
-    roughness: 0.38,
-    metalness: 0.12,
-    emissive: 0x173b58,
-    emissiveIntensity: 0.32
-  });
+  const y0 = model.stageHeight * 0.72 + 0.08;
+  const wallH = 8.15;
+  const wallTop = y0 + wallH;
+  const setZ = backZ + 1.05;
+  const bezel = new THREE.MeshStandardMaterial({ color: 0x12182a, roughness: 0.62, metalness: 0.18 });
   const trimMaterial = new THREE.MeshBasicMaterial({ color: 0x8feaff });
   const pinkTrim = new THREE.MeshBasicMaterial({ color: 0xf28de1 });
   const screenMaterial = new THREE.MeshBasicMaterial({
@@ -431,104 +511,89 @@ function buildLalaStageSet(THREE, scene, model) {
     map: createLalaBackdropTexture(THREE, true),
     side: THREE.DoubleSide
   });
-
-  addSolid(
-    THREE,
-    scene,
-    new THREE.BoxGeometry(25.2, 10.1, 0.7),
-    frameMaterial,
-    [0, model.stageHeight + 4.9, backZ - 0.2]
-  );
-  addSolid(
-    THREE,
-    scene,
-    new THREE.PlaneGeometry(23.8, 9.3),
-    screenMaterial,
-    [0, model.stageHeight + 4.9, backZ + 0.18]
-  );
-  [-1, 1].forEach((side) => {
-    const panelX = side * 16.4;
-    addSolid(
-      THREE,
-      scene,
-      new THREE.BoxGeometry(6.2, 10.2, 0.62),
-      frameMaterial,
-      [panelX, model.stageHeight + 4.9, backZ - 0.16]
-    );
-    addSolid(
-      THREE,
-      scene,
-      new THREE.PlaneGeometry(5.5, 9.5),
-      sideScreenMaterial,
-      [panelX, model.stageHeight + 4.9, backZ + 0.18]
-    );
-  });
-
   const columnMaterial = new THREE.MeshStandardMaterial({
-    color: 0xf4f5ff,
-    roughness: 0.3,
-    metalness: 0.1,
-    emissive: 0x425979,
-    emissiveIntensity: 0.22
+    color: 0xf7f9ff,
+    roughness: 0.32,
+    metalness: 0.06,
+    emissive: 0x31465f,
+    emissiveIntensity: 0.18
   });
-  [-20.1, -12.7, 12.7, 20.1].forEach((x) => {
-    const columnZ = backZ + 0.72;
-    addSolid(THREE, scene, new THREE.CylinderGeometry(0.42, 0.52, 8.4, 12), columnMaterial, [x, model.stageHeight + 4.2, columnZ]);
-    addSolid(THREE, scene, new THREE.CylinderGeometry(0.72, 0.72, 0.28, 12), frameMaterial, [x, model.stageHeight + 0.18, columnZ]);
-    addSolid(THREE, scene, new THREE.CylinderGeometry(0.7, 0.5, 0.35, 12), frameMaterial, [x, model.stageHeight + 8.35, columnZ]);
-    addSolid(THREE, scene, new THREE.BoxGeometry(1.45, 0.22, 1.05), frameMaterial, [x, model.stageHeight + 8.55, columnZ]);
+  const stairLight = new THREE.MeshStandardMaterial({ color: 0xe7f6ff, roughness: 0.45, emissive: 0x1c4c6c, emissiveIntensity: 0.18 });
+  const stairShade = new THREE.MeshStandardMaterial({ color: 0xb7def3, roughness: 0.5, emissive: 0x1a5878, emissiveIntensity: 0.16 });
+  const doorFrame = new THREE.MeshStandardMaterial({ color: 0x8fd4f2, roughness: 0.4, emissive: 0x1d6184, emissiveIntensity: 0.28 });
+  const doorPanel = new THREE.MeshStandardMaterial({ color: 0xdff6ff, roughness: 0.55, emissive: 0x24556e, emissiveIntensity: 0.12 });
+  const gold = new THREE.MeshBasicMaterial({ color: 0xf2d36b });
+  const leaf = new THREE.MeshStandardMaterial({ color: 0x3c9a68, roughness: 0.72 });
+  const pot = new THREE.MeshStandardMaterial({ color: 0xd7b48a, roughness: 0.8 });
+  const lamp = new THREE.MeshBasicMaterial({ color: 0xd7b6ff });
+  const lampHot = new THREE.MeshBasicMaterial({ color: 0xf4e9ff });
+
+  addSolid(THREE, scene, new THREE.BoxGeometry(25.4, wallH + 0.45, 0.55), bezel, [0, y0 + wallH * 0.5, backZ]);
+  addSolid(
+    THREE,
+    scene,
+    new THREE.PlaneGeometry(24.2, wallH - 0.35),
+    screenMaterial,
+    [0, y0 + wallH * 0.5, backZ + 0.34]
+  );
+  [-1, 1].forEach((side) => {
+    const panelX = side * 16.5;
+    const sideH = 11.1;
+    addSolid(THREE, scene, new THREE.BoxGeometry(6.5, sideH + 0.35, 0.5), bezel, [panelX, y0 + sideH * 0.5, backZ - 0.02]);
+    addSolid(
+      THREE,
+      scene,
+      new THREE.PlaneGeometry(5.9, sideH - 0.2),
+      sideScreenMaterial,
+      [panelX, y0 + sideH * 0.5, backZ + 0.32]
+    );
+    addSolid(THREE, scene, new THREE.BoxGeometry(6.2, 0.1, 0.08), trimMaterial, [panelX, y0 + sideH + 0.08, backZ + 0.36]);
+    addSolid(THREE, scene, new THREE.BoxGeometry(6.2, 0.08, 0.08), pinkTrim, [panelX, y0 + 0.08, backZ + 0.36]);
   });
 
-  [-1, 1].forEach((side) => {
-    for (let step = 0; step < 6; step += 1) {
-      const height = 0.18 + step * 0.18;
+  const addStairs = (x, z0, steps, width, stepRise, stepDepth) => {
+    for (let step = 0; step < steps; step += 1) {
+      const height = stepRise * (step + 1);
       addSolid(
         THREE,
         scene,
-        new THREE.BoxGeometry(3.1, height, 0.52),
-        step % 2 ? frameMaterial : columnMaterial,
-        [side * 7.1, height * 0.5, main.worldZ + main.worldDepth * 0.5 + 2.8 - step * 0.46]
+        new THREE.BoxGeometry(width, height, stepDepth * 0.94),
+        step % 2 ? stairLight : stairShade,
+        [x, y0 + height * 0.5, z0 + stepDepth * (step + 0.5)]
       );
     }
+  };
+  addStairs(0, setZ + 0.28, 5, 2.35, 0.16, 0.4);
+  [-1, 1].forEach((side) => {
+    addStairs(side * 8.25, setZ + 0.18, 4, 1.15, 0.15, 0.36);
+    addSolid(
+      THREE,
+      scene,
+      new THREE.BoxGeometry(1.35, 0.62, 0.7),
+      stairLight,
+      [side * 8.25, y0 + 0.31, setZ + 0.05]
+    );
   });
 
-  const archShape = new THREE.Shape();
-  archShape.moveTo(-12.4, 10.2);
-  archShape.quadraticCurveTo(0, 15.8, 12.4, 10.2);
-  archShape.lineTo(12.4, 9.25);
-  archShape.quadraticCurveTo(0, 14.72, -12.4, 9.25);
-  archShape.closePath();
-  const arch = new THREE.Mesh(
-    new THREE.ShapeGeometry(archShape, 48),
-    new THREE.MeshBasicMaterial({ color: 0x17143b, side: THREE.DoubleSide })
-  );
-  arch.position.z = backZ + 0.36;
-  scene.add(arch);
-
-  const archLine = (curve, radius, material) => {
-    const line = new THREE.Mesh(new THREE.TubeGeometry(curve, 56, radius, 8, false), material);
-    scene.add(line);
-  };
-  const archZ = backZ + 0.48;
-  archLine(
-    new THREE.QuadraticBezierCurve3(
-      new THREE.Vector3(-12.4, 10.2, archZ),
-      new THREE.Vector3(0, 15.8, archZ),
-      new THREE.Vector3(12.4, 10.2, archZ)
-    ),
-    0.095,
-    trimMaterial
-  );
-  archLine(
-    new THREE.QuadraticBezierCurve3(
-      new THREE.Vector3(-12.4, 9.25, archZ),
-      new THREE.Vector3(0, 14.72, archZ),
-      new THREE.Vector3(12.4, 9.25, archZ)
-    ),
-    0.07,
-    pinkTrim
-  );
-
+  const doorWidth = 1.2;
+  const doorHeight = 2.55;
+  const doorRadius = doorWidth * 0.5;
+  const doorShape = new THREE.Shape();
+  doorShape.moveTo(-doorWidth * 0.5, 0);
+  doorShape.lineTo(-doorWidth * 0.5, doorHeight - doorRadius);
+  doorShape.absarc(0, doorHeight - doorRadius, doorRadius, Math.PI, 0, true);
+  doorShape.lineTo(doorWidth * 0.5, 0);
+  doorShape.closePath();
+  const doorGeometry = new THREE.ShapeGeometry(doorShape, 18);
+  const doorInset = 0.16;
+  const panelShape = new THREE.Shape();
+  const panelRadius = doorRadius - doorInset;
+  panelShape.moveTo(-doorWidth * 0.5 + doorInset, 0);
+  panelShape.lineTo(-doorWidth * 0.5 + doorInset, doorHeight - doorRadius);
+  panelShape.absarc(0, doorHeight - doorRadius, panelRadius, Math.PI, 0, true);
+  panelShape.lineTo(doorWidth * 0.5 - doorInset, 0);
+  panelShape.closePath();
+  const panelGeometry = new THREE.ShapeGeometry(panelShape, 16);
   const heart = new THREE.Shape();
   heart.moveTo(0, -0.48);
   heart.bezierCurveTo(-0.12, -0.25, -0.5, 0.04, -0.5, 0.27);
@@ -536,36 +601,116 @@ function buildLalaStageSet(THREE, scene, model) {
   heart.bezierCurveTo(0.06, 0.58, 0.5, 0.62, 0.5, 0.27);
   heart.bezierCurveTo(0.5, 0.04, 0.12, -0.25, 0, -0.48);
   const heartGeometry = new THREE.ShapeGeometry(heart);
-  [-10, -8, -6, -4, 4, 6, 8, 10].forEach((x, index) => {
-    const y = 10.8 + 4.2 * (1 - (x / 12.4) ** 2);
+
+  [-1, 1].forEach((side) => {
+    const x = side * 5.45;
+    const frameMesh = new THREE.Mesh(doorGeometry, doorFrame);
+    frameMesh.position.set(x, y0, setZ + 0.12);
+    scene.add(frameMesh);
+    const panelMesh = new THREE.Mesh(panelGeometry, doorPanel);
+    panelMesh.position.set(x, y0 + 0.02, setZ + 0.2);
+    scene.add(panelMesh);
+    addSolid(
+      THREE,
+      scene,
+      new THREE.BoxGeometry(doorWidth + 0.18, 0.08, 0.08),
+      gold,
+      [x, y0 + doorHeight - doorRadius, setZ + 0.28]
+    );
+    const doorHeart = new THREE.Mesh(heartGeometry, pinkTrim);
+    doorHeart.position.set(x, y0 + doorHeight + 0.28, setZ + 0.24);
+    doorHeart.scale.setScalar(0.48);
+    scene.add(doorHeart);
+
+    const columnX = side * 6.9;
+    const columnH = 4.35;
+    addSolid(THREE, scene, new THREE.CylinderGeometry(0.34, 0.38, columnH, 12), columnMaterial, [columnX, y0 + columnH * 0.5, setZ]);
+    addSolid(THREE, scene, new THREE.CylinderGeometry(0.52, 0.52, 0.16, 12), columnMaterial, [columnX, y0 + 0.1, setZ]);
+    [gold, trimMaterial, pinkTrim].forEach((material, band) => {
+      addSolid(
+        THREE,
+        scene,
+        new THREE.CylinderGeometry(0.46, 0.46, 0.1, 12),
+        material,
+        [columnX, y0 + columnH - 0.42 + band * 0.13, setZ]
+      );
+    });
+    addSolid(THREE, scene, new THREE.CylinderGeometry(0.5, 0.4, 0.16, 12), columnMaterial, [columnX, y0 + columnH + 0.02, setZ]);
+    addSolid(THREE, scene, new THREE.CylinderGeometry(0.16, 0.18, 0.22, 8), pot, [side * 3.55, y0 + 0.12, setZ + 0.85]);
+    addSolid(THREE, scene, new THREE.ConeGeometry(0.32, 0.72, 8), leaf, [side * 3.55, y0 + 0.58, setZ + 0.85]);
+  });
+
+  const sideOuter = wallTop + 0.72;
+  const sideInner = wallTop + 0.08;
+  const crownOuter = wallTop + 4.05;
+  const crownInner = wallTop + 3.22;
+  const archZ = backZ + 0.58;
+  const archShape = new THREE.Shape();
+  archShape.moveTo(-11.7, sideOuter);
+  archShape.quadraticCurveTo(0, 2 * crownOuter - sideOuter, 11.7, sideOuter);
+  archShape.lineTo(11.7, sideInner);
+  archShape.quadraticCurveTo(0, 2 * crownInner - sideInner, -11.7, sideInner);
+  archShape.closePath();
+  const arch = new THREE.Mesh(
+    new THREE.ShapeGeometry(archShape, 48),
+    new THREE.MeshBasicMaterial({ color: 0x17143b, side: THREE.DoubleSide })
+  );
+  arch.position.z = archZ;
+  scene.add(arch);
+
+  const archLine = (y0Point, yControl, y1Point, radius, material) => {
+    scene.add(new THREE.Mesh(
+      new THREE.TubeGeometry(new THREE.QuadraticBezierCurve3(
+        new THREE.Vector3(-11.7, y0Point, archZ + 0.08),
+        new THREE.Vector3(0, yControl, archZ + 0.08),
+        new THREE.Vector3(11.7, y1Point, archZ + 0.08)
+      ), 56, radius, 8, false),
+      material
+    ));
+  };
+  archLine(sideOuter, 2 * crownOuter - sideOuter, sideOuter, 0.09, trimMaterial);
+  archLine(sideInner, 2 * crownInner - sideInner, sideInner, 0.065, pinkTrim);
+
+  const heartYs = (t) => {
+    const u = 1 - t;
+    const fromY = (sideOuter + sideInner) * 0.5;
+    const controlY = ((2 * crownOuter - sideOuter) + (2 * crownInner - sideInner)) * 0.5;
+    return u * u * fromY + 2 * u * t * controlY + t * t * fromY;
+  };
+  [0.07, 0.15, 0.23, 0.31, 0.69, 0.77, 0.85, 0.93].forEach((t, index) => {
+    const x = (1 - t) * (1 - t) * -11.7 + t * t * 11.7;
     const icon = new THREE.Mesh(
       heartGeometry,
-      new THREE.MeshBasicMaterial({
-        color: index % 2 ? 0x87e9ff : 0xff8ad9,
-        side: THREE.DoubleSide
-      })
+      new THREE.MeshBasicMaterial({ color: index % 2 ? 0x87e9ff : 0xff8ad9, side: THREE.DoubleSide })
     );
-    icon.position.set(x, y, archZ + 0.04);
-    icon.scale.setScalar(0.66);
+    icon.position.set(x, heartYs(t), archZ + 0.16);
+    icon.scale.setScalar(0.62);
     scene.add(icon);
   });
 
-  const badgeFrame = new THREE.MeshStandardMaterial({ color: 0x26204f, emissive: 0x27176c, emissiveIntensity: 0.9, roughness: 0.34 });
-  addSolid(THREE, scene, new THREE.BoxGeometry(4.6, 2.45, 0.34), badgeFrame, [0, 14.2, archZ + 0.14]);
-  [0.72, 1.18].forEach((radius, index) => {
-    const ring = new THREE.Mesh(
-      new THREE.TorusGeometry(radius, 0.07, 8, 32),
-      index ? trimMaterial : pinkTrim
-    );
-    ring.position.set(0, 14.2, archZ + 0.36);
-    scene.add(ring);
-  });
+  const badge = new THREE.Mesh(
+    new THREE.PlaneGeometry(5.15, 2.45),
+    new THREE.MeshBasicMaterial({
+      map: createIllitBadgeTexture(THREE),
+      transparent: true,
+      side: THREE.DoubleSide,
+      depthWrite: false
+    })
+  );
+  badge.position.set(0, crownOuter + 0.15, archZ + 0.28);
+  scene.add(badge);
 
-  const neonEdge = new THREE.MeshBasicMaterial({ color: 0x90eaff });
-  [-1, 1].forEach((side) => {
-    addSolid(THREE, scene, new THREE.BoxGeometry(6.3, 0.1, 0.08), neonEdge, [side * 16.4, model.stageHeight + 10.12, backZ + 0.24]);
-    addSolid(THREE, scene, new THREE.BoxGeometry(6.3, 0.1, 0.08), pinkTrim, [side * 16.4, model.stageHeight - 0.1, backZ + 0.24]);
-  });
+  for (let light = -7; light <= 7; light += 1) {
+    const x = light * 1.45;
+    addSolid(THREE, scene, new THREE.SphereGeometry(0.13, 10, 8), light % 2 ? lamp : lampHot, [x, wallTop + 5.15, backZ - 0.2]);
+    if (light % 2 === 0) {
+      addSolid(THREE, scene, new THREE.SphereGeometry(0.07, 8, 6), lampHot, [x * 0.72, wallTop - 0.02, backZ + 0.48]);
+    }
+  }
+  addSolid(THREE, scene, new THREE.BoxGeometry(22.4, 0.08, 0.08), bezel, [0, wallTop + 5.15, backZ - 0.35]);
+  const wash = new THREE.PointLight(0xc084fc, 48, 42, 1.7);
+  wash.position.set(0, wallTop + 3.4, backZ + 9);
+  scene.add(wash);
 }
 
 function seededRandom(seed) {
@@ -576,16 +721,17 @@ function seededRandom(seed) {
   };
 }
 
-function buildPerformer(THREE, scene, model, stageZ, xOffset = -1.3, zOffset = 0, scale = 1) {
+function buildPerformer(THREE, scene, model, stageZ, xOffset = -1.3, zOffset = 0, scale = 1, costume = "default") {
   const performer = new THREE.Group();
+  const whiteCostume = costume === "white";
   const skin = new THREE.MeshStandardMaterial({ color: 0xc98e72, roughness: 0.78 });
   const skinLight = new THREE.MeshStandardMaterial({ color: 0xe0aa8c, roughness: 0.7 });
-  const jacket = new THREE.MeshStandardMaterial({ color: 0xeee9e1, roughness: 0.62 });
-  const jacketShadow = new THREE.MeshStandardMaterial({ color: 0x9ca5b4, roughness: 0.72 });
-  const pants = new THREE.MeshStandardMaterial({ color: 0x171a25, roughness: 0.8 });
-  const shoes = new THREE.MeshStandardMaterial({ color: 0x111217, roughness: 0.52, metalness: 0.12 });
+  const jacket = new THREE.MeshStandardMaterial({ color: whiteCostume ? 0xf7f7fb : 0xeee9e1, roughness: 0.62 });
+  const jacketShadow = new THREE.MeshStandardMaterial({ color: whiteCostume ? 0xd9dde8 : 0x9ca5b4, roughness: 0.72 });
+  const pants = new THREE.MeshStandardMaterial({ color: whiteCostume ? 0xf3f5fa : 0x171a25, roughness: 0.8 });
+  const shoes = new THREE.MeshStandardMaterial({ color: whiteCostume ? 0xfbfbfe : 0x111217, roughness: 0.52, metalness: whiteCostume ? 0.04 : 0.12 });
   const hair = new THREE.MeshStandardMaterial({ color: 0x17131a, roughness: 0.9 });
-  const accent = new THREE.MeshStandardMaterial({ color: 0x8e174f, roughness: 0.5, metalness: 0.18 });
+  const accent = new THREE.MeshStandardMaterial({ color: whiteCostume ? 0xf4b7d8 : 0x8e174f, roughness: 0.5, metalness: 0.18 });
   const microphone = new THREE.MeshStandardMaterial({ color: 0x252832, roughness: 0.34, metalness: 0.75 });
   const eye = new THREE.MeshStandardMaterial({ color: 0x211a1a, roughness: 0.48 });
   const lip = new THREE.MeshStandardMaterial({ color: 0x8e514d, roughness: 0.72 });
@@ -1005,7 +1151,7 @@ function buildArenaScene(THREE, scene, venue, event) {
   const fill = new THREE.DirectionalLight(0xe7ebf8, 0.85);
   fill.position.set(-18, 34, 22);
   scene.add(fill);
-  const stageGlow = new THREE.PointLight(0xff4f9a, 70, 70, 1.6);
+  const stageGlow = new THREE.PointLight(isLala ? 0xc084fc : 0xff4f9a, isLala ? 80 : 70, 80, 1.6);
   stageGlow.position.set(0, 8, stageZ + 4);
   scene.add(stageGlow);
 
@@ -1170,18 +1316,22 @@ function buildArenaScene(THREE, scene, venue, event) {
         performerModel,
         stageZ,
         x,
-        index % 2 ? 0.1 : -0.08,
-        centerStage ? 0.72 : 0.9
+        centerStage ? (index % 2 ? 0.1 : -0.08) : -1.15,
+        centerStage ? 0.72 : 0.9,
+        "white"
       );
     });
-    for (let monitor = -2; monitor <= 2; monitor += 1) {
+    const wedge = new THREE.MeshStandardMaterial({ color: 0x11151e, roughness: 0.44 });
+    const wedgeCount = centerStage ? 5 : 9;
+    for (let monitor = 0; monitor < wedgeCount; monitor += 1) {
+      const spread = wedgeCount === 1 ? 0 : (monitor / (wedgeCount - 1)) * 2 - 1;
       addSolid(
         THREE,
         scene,
-        new THREE.BoxGeometry(0.82, 0.38, 0.52),
-        new THREE.MeshStandardMaterial({ color: 0x11151e, roughness: 0.44 }),
-        [monitor * (centerStage ? 1.65 : 2.7), model.stageHeight + 0.36, stageZ + stageDepth * 0.38],
-        [-0.12, 0, 0]
+        new THREE.BoxGeometry(0.78, 0.34, 0.48),
+        wedge,
+        [spread * (centerStage ? 3.2 : 6.2), model.stageHeight + 0.34, stageZ + stageDepth * 0.42],
+        [-0.18, 0, 0]
       );
     }
   } else {
@@ -1298,7 +1448,9 @@ function buildArenaScene(THREE, scene, venue, event) {
     [0, model.stageHeight + 0.82, stageZ + stageDepth * 0.52]
   );
 
-  const beamColors = [0xffd0e7, 0xa8c6ff, 0xff72bb, 0xd7e3ff];
+  const beamColors = isLala
+    ? [0xe4c6ff, 0xc084fc, 0xf0abfc, 0xddd6fe]
+    : [0xffd0e7, 0xa8c6ff, 0xff72bb, 0xd7e3ff];
   [-14, -7, 7, 14].forEach((x, index) => {
     const light = new THREE.SpotLight(beamColors[index], 120, 110, Math.PI / 8, 0.7, 1.1);
     light.position.set(x, 25, stageZ - 7);
