@@ -5,6 +5,7 @@ import {
   runTransaction, serverTimestamp, setDoc, writeBatch
 } from "https://www.gstatic.com/firebasejs/10.8.0/firebase-firestore.js";
 import { getFunctions, httpsCallable } from "https://www.gstatic.com/firebasejs/10.8.0/firebase-functions.js";
+import { createSeatView3d } from "./live-seat-3d.js?v=20261214-seat-3d";
 
 const firebaseConfig = {
   apiKey: "AIzaSyBB1_QTcXpF0Ap72tDaf5_CCUtNBwSlXCs",
@@ -482,6 +483,52 @@ function selectSeatSection(section, floor) {
   renderMap();
 }
 
+function seatViewInput() {
+  return {
+    areaType: $("seat-area-type")?.value || state.mapArea,
+    standFloor: $("seat-stand-floor")?.value || state.standFloor,
+    blockRow: $("seat-block-row")?.value || "A",
+    blockCol: $("seat-block-col")?.value || "1",
+    rowNum: $("seat-row-num")?.value || "",
+    seatNum: $("seat-number")?.value || ""
+  };
+}
+
+let seatView3d = null;
+function refreshSeatView3d() {
+  const canvas = $("seat-view3d");
+  if (!canvas) return;
+  if (!seatView3d) {
+    seatView3d = createSeatView3d(canvas, $("seat-view3d-caption"), $("seat-view3d-stats"));
+  }
+  const own = state.user && state.reportByUid.get(state.user.uid);
+  const typed = seatViewInput();
+  const venue = currentVenue();
+  const entered = Boolean(String(typed.blockRow || "").trim() || typed.rowNum || typed.seatNum);
+  let input;
+  if (entered) input = typed;
+  else if (own) {
+    input = {
+      areaType: own.areaType,
+      standFloor: displayStandFloor(own),
+      blockRow: own.blockRow,
+      blockCol: own.blockCol,
+      rowNum: own.rowNum,
+      seatNum: own.seatNum
+    };
+  } else {
+    input = {
+      ...typed,
+      blockRow: "C",
+      blockCol: String(Math.ceil((venue.defaultGrid?.maxCols || 6) / 2)),
+      rowNum: typed.areaType === "stand" ? "8" : "12",
+      seatNum: "10",
+      preview: true
+    };
+  }
+  seatView3d.show(venue, state.event, input);
+}
+
 function renderMap() {
   const event = state.event;
   const content = $("seat-map-content");
@@ -516,6 +563,7 @@ function renderMap() {
   renderStandTabs();
   if (state.mapArea === "stand") renderStandMap();
   else renderArenaMap();
+  refreshSeatView3d();
   if (state.detail) showBlockDetail(state.detail);
   updateNearbyText();
 }
@@ -1361,6 +1409,12 @@ async function initLiveSeatMap() {
       setReportMessage(error?.message || "入力内容を確認してください。", "error");
     });
   });
+  $("seat-view3d-seat")?.addEventListener("click", () => seatView3d?.setMode("seat"));
+  $("seat-view3d-bird")?.addEventListener("click", () => seatView3d?.setMode("bird"));
+  ["seat-block-row", "seat-block-col", "seat-row-num", "seat-number", "seat-stand-floor"].forEach((id) => {
+    $(id)?.addEventListener("input", () => refreshSeatView3d());
+    $(id)?.addEventListener("change", () => refreshSeatView3d());
+  });
   $("seat-share-button").addEventListener("click", () => void shareSeatCard());
   $("seat-zoom-in").addEventListener("click", () => changeZoom(.2));
   $("seat-zoom-out").addEventListener("click", () => changeZoom(-.2));
@@ -1406,6 +1460,7 @@ window.closeLiveSeatMap = function closeLiveSeatMap() {
   state.zoom = 1;
   state.panX = 0;
   state.panY = 0;
+  seatView3d?.stop();
 };
 
 onAuthStateChanged(auth, (user) => {

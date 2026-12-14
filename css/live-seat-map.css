@@ -179,6 +179,24 @@
 .live-seat-ring-dot { stroke: #fff; stroke-width: 2; cursor: pointer; }
 .live-seat-ring-dot.mine { stroke: #e11d75; stroke-width: 4; }
 .live-seat-ring-dot-label { fill: #5c4d61; font: 600 9px system-ui, sans-serif; text-anchor: middle; }
+#seat-view3d {
+  display: block;
+  width: 100%;
+  height: auto;
+  aspect-ratio: 4 / 3;
+  margin-top: 8px;
+  border-radius: 14px;
+  background: #120910;
+  touch-action: none;
+  cursor: grab;
+}
+#seat-view3d-modes button { font-size: 12px; padding: 0 10px; }
+#seat-view3d-modes button.is-on {
+  background: #e11d75;
+  color: #fff;
+  border-color: #e11d75;
+}
+#seat-view3d-stats { margin-top: 8px; }
 @media (min-width: 600px) {
   .live-seat-content { padding: 20px 18px 36px; }
   .live-seat-card { padding: 18px; }
