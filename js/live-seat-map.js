@@ -6,6 +6,11 @@ import {
 } from "https://www.gstatic.com/firebasejs/10.8.0/firebase-firestore.js";
 import { getFunctions, httpsCallable } from "https://www.gstatic.com/firebasejs/10.8.0/firebase-functions.js";
 import { createSeatView3d } from "./live-seat-3d.js?v=20261214-seat-view-fs";
+import { createSeatView3dV2 } from "./live-seat-3d-v2.js?v=20261214-seat-view-v2";
+
+window.SEAT_VIEW_CONFIG ||= {};
+window.SEAT_VIEW_CONFIG.useV2 =
+  new URLSearchParams(window.location.search).get("seatviewv2") === "1";
 
 const firebaseConfig = {
   apiKey: "AIzaSyBB1_QTcXpF0Ap72tDaf5_CCUtNBwSlXCs",
@@ -495,38 +500,81 @@ function seatViewInput() {
 }
 
 let seatView3d = null;
+let seatView3dUsesV2 = null;
 function refreshSeatView3d() {
   const canvas = $("seat-view3d");
   if (!canvas) return;
   if (!seatView3d) {
-    seatView3d = createSeatView3d(canvas, $("seat-view3d-caption"), $("seat-view3d-stats"));
+    seatView3dUsesV2 = window.SEAT_VIEW_CONFIG.useV2 === true;
+    const createView = seatView3dUsesV2 ? createSeatView3dV2 : createSeatView3d;
+    seatView3d = createView(canvas, $("seat-view3d-caption"), $("seat-view3d-stats"));
   }
+  const useV2 = seatView3dUsesV2;
   const own = state.user && state.reportByUid.get(state.user.uid);
   const typed = seatViewInput();
   const venue = currentVenue();
-  const entered = Boolean(String(typed.blockRow || "").trim() || typed.rowNum || typed.seatNum);
   let input;
-  if (entered) input = typed;
-  else if (own) {
-    input = {
-      areaType: own.areaType,
-      standFloor: displayStandFloor(own),
-      blockRow: own.blockRow,
-      blockCol: own.blockCol,
-      rowNum: own.rowNum,
-      seatNum: own.seatNum
-    };
+  if (useV2) {
+    const hasPositionInput = ["seat-block-row", "seat-row-num", "seat-number"].some((id) =>
+      String($(id)?.value || "").trim()
+    );
+    if (hasPositionInput) input = typed;
+    else if (own) {
+      input = {
+        areaType: own.areaType,
+        standFloor: displayStandFloor(own),
+        blockRow: own.blockRow,
+        blockCol: own.blockCol,
+        rowNum: own.rowNum,
+        seatNum: own.seatNum
+      };
+    } else {
+      input = {
+        ...typed,
+        blockRow: String.fromCharCode(65 + Math.floor((venue.defaultGrid?.maxRows || 5) / 2)),
+        blockCol: String(Math.ceil((venue.defaultGrid?.maxCols || 6) / 2)),
+        rowNum: typed.areaType === "stand" ? "8" : "12",
+        seatNum: String(Math.ceil((venue.defaultGrid?.avgSeatsPerRow || 20) / 2)),
+        preview: true
+      };
+    }
   } else {
-    input = {
-      ...typed,
-      blockRow: "C",
-      blockCol: String(Math.ceil((venue.defaultGrid?.maxCols || 6) / 2)),
-      rowNum: typed.areaType === "stand" ? "8" : "12",
-      seatNum: "10",
-      preview: true
-    };
+    const entered = Boolean(String(typed.blockRow || "").trim() || typed.rowNum || typed.seatNum);
+    if (entered) input = typed;
+    else if (own) {
+      input = {
+        areaType: own.areaType,
+        standFloor: displayStandFloor(own),
+        blockRow: own.blockRow,
+        blockCol: own.blockCol,
+        rowNum: own.rowNum,
+        seatNum: own.seatNum
+      };
+    } else {
+      input = {
+        ...typed,
+        blockRow: "C",
+        blockCol: String(Math.ceil((venue.defaultGrid?.maxCols || 6) / 2)),
+        rowNum: typed.areaType === "stand" ? "8" : "12",
+        seatNum: "10",
+        preview: true
+      };
+    }
   }
-  seatView3d.show(venue, state.event, input);
+  let seatViewVenue = venue;
+  if (useV2 && input.areaType === "stand" && venue.id === LALA_VENUE_ID) {
+    const floor = input.standFloor || state.standFloor;
+    const section = state.selectedSeatSection?.floor === floor
+      ? state.selectedSeatSection
+      : (LALA_STAND_LAYOUTS[floor] || []).find((item) =>
+        item.block?.[0] === String(input.blockRow || "").toUpperCase() &&
+        Number(item.block?.[1]) === Number(input.blockCol)
+      );
+    if (section?.seats) {
+      seatViewVenue = { ...venue, seatViewSeatRange: section.seats };
+    }
+  }
+  seatView3d.show(seatViewVenue, state.event, input);
 }
 
 function renderMap() {
