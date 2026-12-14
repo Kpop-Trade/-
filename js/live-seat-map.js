@@ -5,11 +5,11 @@ import {
   runTransaction, serverTimestamp, setDoc, writeBatch
 } from "https://www.gstatic.com/firebasejs/10.8.0/firebase-firestore.js";
 import { getFunctions, httpsCallable } from "https://www.gstatic.com/firebasejs/10.8.0/firebase-functions.js";
-import { createSeatView3d } from "./live-seat-3d.js?v=202612141153-seat-view-v2";
+import { createSeatView3d } from "./live-seat-3d.js?v=202612141208-seat-view-release";
 import {
   createSeatView3dV2,
   getSeatViewV2Diagnostics
-} from "./live-seat-3d-v2.js?v=202612141153-seat-view-v2";
+} from "./live-seat-3d-v2.js?v=202612141208-seat-view-release";
 
 window.SEAT_VIEW_CONFIG ||= {};
 const seatViewQuery = new URLSearchParams(window.location.search);
