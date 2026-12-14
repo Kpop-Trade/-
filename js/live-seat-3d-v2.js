@@ -27,6 +27,7 @@ const DEFAULT_VIEW_SETTINGS = {
   viewerStanding: false,
   frontRowStanding: true
 };
+const CROWD_LIGHT_COLORS = [0xff4f9a, 0x55d7ff, 0xa78bfa, 0x73e8a4];
 
 function clamp(value, min, max) {
   return Math.min(max, Math.max(min, value));
@@ -239,7 +240,7 @@ function addInstances(THREE, parent, geometry, material, items) {
   const color = new THREE.Color();
   items.forEach((item, index) => {
     transform.position.set(item.x, item.y, item.z);
-    transform.rotation.set(0, item.yaw || 0, 0);
+    transform.rotation.set(item.rotation?.[0] || 0, item.yaw || 0, item.rotation?.[2] || 0);
     transform.scale.set(...(item.scale || [1, 1, 1]));
     transform.updateMatrix();
     mesh.setMatrixAt(index, transform.matrix);
@@ -301,6 +302,8 @@ function buildPerformer(THREE, scene, model, stageZ) {
   const hair = new THREE.MeshStandardMaterial({ color: 0x17131a, roughness: 0.9 });
   const accent = new THREE.MeshStandardMaterial({ color: 0x8e174f, roughness: 0.5, metalness: 0.18 });
   const microphone = new THREE.MeshStandardMaterial({ color: 0x252832, roughness: 0.34, metalness: 0.75 });
+  const eye = new THREE.MeshStandardMaterial({ color: 0x211a1a, roughness: 0.48 });
+  const lip = new THREE.MeshStandardMaterial({ color: 0x8e514d, roughness: 0.72 });
 
   addLimb(THREE, performer, [-0.15, 0.86, 0], [-0.21, 0.4, -0.02], 0.105, pants);
   addLimb(THREE, performer, [0.15, 0.86, 0], [0.25, 0.43, 0.04], 0.105, pants);
@@ -314,6 +317,7 @@ function buildPerformer(THREE, scene, model, stageZ) {
   addSolid(THREE, performer, new THREE.BoxGeometry(0.085, 0.48, 0.055), jacketShadow, [0, 1.26, 0.225]);
   addSolid(THREE, performer, new THREE.BoxGeometry(0.07, 0.22, 0.075), accent, [0, 1.43, 0.255], [0.18, 0, 0]);
   addSolid(THREE, performer, new THREE.SphereGeometry(0.1, 10, 8), skin, [0, 1.67, 0]);
+  addSolid(THREE, performer, new THREE.CapsuleGeometry(0.065, 0.12, 4, 8), skin, [0, 1.77, 0]);
 
   addLimb(THREE, performer, [-0.22, 1.42, 0], [-0.42, 1.18, 0.07], 0.095, jacket);
   addLimb(THREE, performer, [-0.42, 1.18, 0.07], [-0.57, 1.35, 0.1], 0.075, jacket);
@@ -330,10 +334,13 @@ function buildPerformer(THREE, scene, model, stageZ) {
   addSolid(THREE, performer, new THREE.SphereGeometry(0.095, 12, 8), hair, [0.06, 1.99, 0.095], [0.15, 0, -0.2]);
   addSolid(THREE, performer, new THREE.SphereGeometry(0.027, 8, 6), skin, [-0.145, 1.91, 0.02]);
   addSolid(THREE, performer, new THREE.SphereGeometry(0.027, 8, 6), skin, [0.145, 1.91, 0.02]);
-  addSolid(THREE, performer, new THREE.SphereGeometry(0.018, 8, 6), hair, [-0.052, 1.96, 0.145]);
-  addSolid(THREE, performer, new THREE.SphereGeometry(0.018, 8, 6), hair, [0.052, 1.96, 0.145]);
+  addSolid(THREE, performer, new THREE.SphereGeometry(0.018, 10, 8), eye, [-0.052, 1.96, 0.145]);
+  addSolid(THREE, performer, new THREE.SphereGeometry(0.018, 10, 8), eye, [0.052, 1.96, 0.145]);
+  addSolid(THREE, performer, new THREE.BoxGeometry(0.047, 0.009, 0.012), hair, [-0.052, 1.99, 0.145], [0, 0, 0.08]);
+  addSolid(THREE, performer, new THREE.BoxGeometry(0.047, 0.009, 0.012), hair, [0.052, 1.99, 0.145], [0, 0, -0.08]);
   addSolid(THREE, performer, new THREE.SphereGeometry(0.018, 8, 6), skin, [0, 1.918, 0.158]);
   addSolid(THREE, performer, new THREE.ConeGeometry(0.034, 0.08, 8), skinLight, [0, 1.92, 0.17], [Math.PI / 2, 0, 0]);
+  addSolid(THREE, performer, new THREE.BoxGeometry(0.045, 0.009, 0.012), lip, [0, 1.875, 0.15]);
 
   const stagePosition = model.stageHeight * 0.72 + 0.09;
   performer.position.set(-1.3, stagePosition, stageZ + model.stageDepth * 0.13);
@@ -343,39 +350,106 @@ function buildPerformer(THREE, scene, model, stageZ) {
 
 function buildFrontRow(THREE, scene) {
   const row = new THREE.Group();
-  const bodyGeometry = new THREE.CapsuleGeometry(0.19, 0.42, 4, 8);
-  const headGeometry = new THREE.SphereGeometry(0.13, 12, 10);
-  const hairGeometry = new THREE.SphereGeometry(0.137, 12, 8);
-  const armGeometry = new THREE.CapsuleGeometry(0.065, 0.22, 3, 6);
-  const pantsGeometry = new THREE.CapsuleGeometry(0.09, 0.25, 3, 6);
-  const bodyMaterial = new THREE.MeshStandardMaterial({ color: 0x55535a, roughness: 0.9 });
+  const bodyGeometry = new THREE.CapsuleGeometry(0.2, 0.35, 6, 12);
+  const shoulderGeometry = new THREE.SphereGeometry(0.22, 12, 10);
+  const neckGeometry = new THREE.CapsuleGeometry(0.055, 0.1, 4, 8);
+  const headGeometry = new THREE.SphereGeometry(0.13, 16, 12);
+  const hairCapGeometry = new THREE.SphereGeometry(0.139, 14, 10, 0, Math.PI * 2, 0, Math.PI / 2);
+  const hairBackGeometry = new THREE.SphereGeometry(0.128, 12, 10);
+  const hairTailGeometry = new THREE.CapsuleGeometry(0.065, 0.16, 4, 8);
+  const armGeometry = new THREE.CapsuleGeometry(0.047, 0.19, 4, 8);
+  const handGeometry = new THREE.SphereGeometry(0.045, 10, 8);
+  const pantsGeometry = new THREE.CapsuleGeometry(0.09, 0.25, 4, 8);
+  const eyeGeometry = new THREE.SphereGeometry(0.012, 8, 6);
+  const browGeometry = new THREE.BoxGeometry(0.035, 0.007, 0.009);
+  const mouthGeometry = new THREE.BoxGeometry(0.032, 0.008, 0.008);
+  const lightHandleGeometry = new THREE.CylinderGeometry(0.018, 0.024, 0.16, 8);
+  const lightBulbGeometry = new THREE.SphereGeometry(0.065, 12, 10);
+  const clothingColors = [0x30313b, 0x4b3540, 0x39464d, 0x6a5548, 0x4b4c56, 0x675c6b, 0x343d52];
+  const skinColors = [0xb78268, 0xd09a7d, 0x91694f, 0xe0b092];
+  const hairColors = [0x18151a, 0x30251f, 0x514238, 0x25212b];
   const pantsMaterial = new THREE.MeshStandardMaterial({ color: 0x242630, roughness: 0.9 });
-  const headMaterials = [
-    new THREE.MeshStandardMaterial({ color: 0xb78268, roughness: 0.82 }),
-    new THREE.MeshStandardMaterial({ color: 0xd09a7d, roughness: 0.82 }),
-    new THREE.MeshStandardMaterial({ color: 0x91694f, roughness: 0.82 })
-  ];
-  const hairMaterials = [
-    new THREE.MeshStandardMaterial({ color: 0x18151a, roughness: 0.95 }),
-    new THREE.MeshStandardMaterial({ color: 0x30251f, roughness: 0.95 }),
-    new THREE.MeshStandardMaterial({ color: 0x514238, roughness: 0.95 })
-  ];
+  const eyeMaterial = new THREE.MeshStandardMaterial({ color: 0x211a1a, roughness: 0.48 });
+  const lipMaterial = new THREE.MeshStandardMaterial({ color: 0x8e514d, roughness: 0.72 });
+  const lightHandleMaterial = new THREE.MeshStandardMaterial({ color: 0x171820, metalness: 0.36, roughness: 0.38 });
+  const lightMaterials = CROWD_LIGHT_COLORS.map((color) => new THREE.MeshStandardMaterial({
+    color,
+    emissive: color,
+    emissiveIntensity: 2.8,
+    roughness: 0.24
+  }));
+  const lightRingGeometry = new THREE.TorusGeometry(0.05, 0.008, 6, 12);
   const people = [];
 
   for (let index = 0; index < 7; index += 1) {
     const person = new THREE.Group();
+    const bodyMaterial = new THREE.MeshStandardMaterial({ color: clothingColors[index], roughness: 0.82 });
+    const skinMaterial = new THREE.MeshStandardMaterial({ color: skinColors[index % skinColors.length], roughness: 0.8 });
+    const hairMaterial = new THREE.MeshStandardMaterial({ color: hairColors[index % hairColors.length], roughness: 0.9 });
     const body = new THREE.Mesh(bodyGeometry, bodyMaterial);
-    const head = new THREE.Mesh(headGeometry, headMaterials[index % headMaterials.length]);
-    const hair = new THREE.Mesh(hairGeometry, hairMaterials[index % hairMaterials.length]);
-    const leftArm = new THREE.Mesh(armGeometry, bodyMaterial);
-    const rightArm = new THREE.Mesh(armGeometry, bodyMaterial);
+    const shoulders = new THREE.Mesh(shoulderGeometry, bodyMaterial);
+    const neck = new THREE.Mesh(neckGeometry, skinMaterial);
+    const head = new THREE.Group();
+    const face = new THREE.Mesh(headGeometry, skinMaterial);
+    const hairCap = new THREE.Mesh(hairCapGeometry, hairMaterial);
+    const hairBack = new THREE.Mesh(hairBackGeometry, hairMaterial);
+    const hairTail = new THREE.Mesh(hairTailGeometry, hairMaterial);
+    hairCap.position.set(0, 0.045, -0.008);
+    hairBack.position.set(0, -0.025, -0.04);
+    hairBack.scale.set(0.94, 1.06, 0.74);
+    hairTail.position.set(0, -0.15, -0.085);
+    hairTail.visible = index % 3 === 1;
+    head.add(face, hairCap, hairBack, hairTail);
+    const leftEye = new THREE.Mesh(eyeGeometry, eyeMaterial);
+    const rightEye = new THREE.Mesh(eyeGeometry, eyeMaterial);
+    leftEye.position.set(-0.044, 0.012, 0.119);
+    rightEye.position.set(0.044, 0.012, 0.119);
+    const leftBrow = new THREE.Mesh(browGeometry, hairMaterial);
+    const rightBrow = new THREE.Mesh(browGeometry, hairMaterial);
+    leftBrow.position.set(-0.044, 0.035, 0.12);
+    rightBrow.position.set(0.044, 0.035, 0.12);
+    const mouth = new THREE.Mesh(mouthGeometry, lipMaterial);
+    mouth.position.set(0, -0.045, 0.124);
+    const nose = new THREE.Mesh(new THREE.SphereGeometry(0.016, 8, 6), skinMaterial);
+    nose.position.set(0, -0.012, 0.13);
+    const leftEar = new THREE.Mesh(new THREE.SphereGeometry(0.026, 8, 6), skinMaterial);
+    const rightEar = new THREE.Mesh(leftEar.geometry, skinMaterial);
+    leftEar.position.set(-0.124, -0.005, 0);
+    rightEar.position.set(0.124, -0.005, 0);
+    head.add(leftEye, rightEye, leftBrow, rightBrow, mouth, nose, leftEar, rightEar);
+    const leftUpperArm = new THREE.Mesh(armGeometry, bodyMaterial);
+    const leftForearm = new THREE.Mesh(armGeometry, bodyMaterial);
+    const rightUpperArm = new THREE.Mesh(armGeometry, bodyMaterial);
+    const rightForearm = new THREE.Mesh(armGeometry, bodyMaterial);
+    const leftHand = new THREE.Mesh(handGeometry, skinMaterial);
+    const rightHand = new THREE.Mesh(handGeometry, skinMaterial);
     const leftLeg = new THREE.Mesh(pantsGeometry, pantsMaterial);
     const rightLeg = new THREE.Mesh(pantsGeometry, pantsMaterial);
-    person.add(body, head, hair, leftArm, rightArm, leftLeg, rightLeg);
+    const holdingLight = index === 0 || index % 2 === 1;
+    const lightStick = new THREE.Group();
+    const bulbMaterial = lightMaterials[index % lightMaterials.length];
+    const lightHandle = new THREE.Mesh(lightHandleGeometry, lightHandleMaterial);
+    const lightBulb = new THREE.Mesh(lightBulbGeometry, bulbMaterial);
+    const lightRing = new THREE.Mesh(lightRingGeometry, bulbMaterial);
+    lightHandle.position.y = -0.01;
+    lightBulb.position.y = 0.12;
+    lightRing.position.y = 0.065;
+    lightRing.rotation.x = Math.PI / 2;
+    lightStick.add(lightHandle, lightBulb, lightRing);
+    lightStick.visible = holdingLight;
+    person.add(
+      body, shoulders, neck, head,
+      leftUpperArm, leftForearm, rightUpperArm, rightForearm, leftHand, rightHand,
+      leftLeg, rightLeg, lightStick
+    );
     person.position.set((index - 3) * 0.78, 0, 1.25);
     person.scale.x = 0.92 + (index % 3) * 0.07;
     row.add(person);
-    people.push({ person, body, head, hair, leftArm, rightArm, leftLeg, rightLeg });
+    people.push({
+      person, body, shoulders, neck, head, hairCap, hairBack,
+      leftUpperArm, leftForearm, rightUpperArm, rightForearm, leftHand, rightHand,
+      leftLeg, rightLeg, lightStick, holdingLight
+    });
   }
 
   scene.add(row);
@@ -389,13 +463,35 @@ function updateFrontRow(frontRow, settings) {
     const personHeight = height * (0.96 + (index % 4) * 0.025);
     person.body.position.set(0, personHeight * (standing ? 0.52 : 0.4), 0);
     person.body.scale.set(1, standing ? 1.14 : 0.82, 0.82);
-    person.head.position.set(0, personHeight * (standing ? 0.9 : 0.62), 0.015);
-    person.hair.position.set(0, personHeight * (standing ? 0.94 : 0.65), -0.015);
-    person.hair.scale.set(1, 0.64, 1);
-    person.leftArm.position.set(-0.25, personHeight * (standing ? 0.51 : 0.4), 0.015);
-    person.rightArm.position.set(0.25, personHeight * (standing ? 0.51 : 0.4), 0.015);
-    person.leftArm.rotation.z = standing ? 0.12 : -0.48;
-    person.rightArm.rotation.z = standing ? -0.12 : 0.48;
+    const headY = personHeight * (standing ? 0.9 : 0.62);
+    const shoulderY = personHeight * (standing ? 0.68 : 0.52);
+    person.shoulders.position.set(0, shoulderY, 0);
+    person.shoulders.scale.set(1, standing ? 0.82 : 0.7, 0.8);
+    person.neck.position.set(0, headY - 0.08, 0.015);
+    person.head.position.set(0, headY, 0.015);
+    person.hairCap.scale.set(1, standing ? 1 : 0.94, 1);
+    person.hairBack.scale.z = 0.74;
+
+    person.leftUpperArm.position.set(-0.22, shoulderY - 0.09, 0);
+    person.leftUpperArm.rotation.z = 0.24;
+    person.leftForearm.position.set(-0.25, shoulderY - 0.29, 0.02);
+    person.leftForearm.rotation.z = -0.1;
+    person.leftHand.position.set(-0.26, shoulderY - 0.4, 0.035);
+    if (person.holdingLight) {
+      person.rightUpperArm.position.set(0.22, shoulderY + 0.12, 0.01);
+      person.rightUpperArm.rotation.z = -0.42;
+      person.rightForearm.position.set(0.34, shoulderY + 0.34, 0.035);
+      person.rightForearm.rotation.z = -0.12;
+      person.rightHand.position.set(0.37, shoulderY + 0.48, 0.055);
+      person.lightStick.position.set(0.38, shoulderY + 0.61, 0.055);
+      person.lightStick.rotation.z = standing ? 0.04 : -0.04;
+    } else {
+      person.rightUpperArm.position.set(0.22, shoulderY - 0.09, 0);
+      person.rightUpperArm.rotation.z = -0.24;
+      person.rightForearm.position.set(0.25, shoulderY - 0.29, 0.02);
+      person.rightForearm.rotation.z = 0.1;
+      person.rightHand.position.set(0.26, shoulderY - 0.4, 0.035);
+    }
     person.leftLeg.visible = standing;
     person.rightLeg.visible = standing;
     if (standing) {
@@ -417,6 +513,13 @@ function buildArenaScene(THREE, scene, venue, event) {
   const seatBacks = [];
   const audienceBodies = [];
   const audienceHeads = [];
+  const audienceNecks = [];
+  const audienceHair = [];
+  const audienceArms = [];
+  const audienceHands = [];
+  const audienceLightSticks = new Map(CROWD_LIGHT_COLORS.map((color) => [color, []]));
+  const audienceHairColors = [0x17151a, 0x29221e, 0x45372f, 0x302a35];
+  const audienceSkinColors = [0x99715d, 0xb18770, 0xc49a80, 0x80604f];
   const random = seededRandom(20261214);
   const outfitColors = [0x171820, 0x272832, 0x41404a, 0xaaa7a2, 0xd4d0c8, 0x343b4a, 0x786f68];
   const chairColors = [0x11131b, 0x191b25, 0x231823, 0x292a30];
@@ -425,7 +528,10 @@ function buildArenaScene(THREE, scene, venue, event) {
     const forwardX = Math.sin(yaw);
     const forwardZ = Math.cos(yaw);
     const outfit = outfitColors[Math.floor(random() * outfitColors.length)];
+    const skin = audienceSkinColors[Math.floor(random() * audienceSkinColors.length)];
+    const hair = audienceHairColors[Math.floor(random() * audienceHairColors.length)];
     const scale = 0.82 + random() * 0.34;
+    const holdingLight = random() > 0.86;
     seatBases.push({
       x,
       y: surfaceY + 0.15,
@@ -454,8 +560,82 @@ function buildArenaScene(THREE, scene, venue, event) {
       z,
       yaw,
       scale: [scale, scale, scale],
-      color: random() > 0.72 ? 0x29211e : 0x8c766a
+      color: skin
     });
+    audienceNecks.push({
+      x,
+      y: surfaceY + 0.84 * scale,
+      z,
+      yaw,
+      scale: [scale, scale, scale],
+      color: skin
+    });
+    audienceHair.push({
+      x: x - forwardX * 0.025,
+      y: surfaceY + 1.035 * scale,
+      z: z - forwardZ * 0.025,
+      yaw,
+      scale: [scale, scale, scale],
+      color: hair
+    });
+
+    const sideX = Math.cos(yaw) * 0.18 * scale;
+    const sideZ = -Math.sin(yaw) * 0.18 * scale;
+    audienceArms.push({
+      x: x - sideX,
+      y: surfaceY + 0.52 * scale,
+      z: z - forwardZ * 0.015,
+      yaw,
+      rotation: [0, 0, 0.18],
+      scale: [scale, scale, scale],
+      color: outfit
+    });
+    if (holdingLight) {
+      audienceArms.push({
+        x: x + sideX * 1.1,
+        y: surfaceY + 0.78 * scale,
+        z: z + forwardZ * 0.02,
+        yaw,
+        rotation: [0, 0, -0.4],
+        scale: [scale, scale, scale],
+        color: outfit
+      });
+      audienceArms.push({
+        x: x + sideX * 1.75,
+        y: surfaceY + 1.02 * scale,
+        z: z + forwardZ * 0.045,
+        yaw,
+        rotation: [0, 0, -0.1],
+        scale: [scale, scale, scale],
+        color: outfit
+      });
+      audienceHands.push({
+        x: x + sideX * 1.9,
+        y: surfaceY + 1.18 * scale,
+        z: z + forwardZ * 0.06,
+        yaw,
+        scale: [scale, scale, scale],
+        color: skin
+      });
+      const lightColor = CROWD_LIGHT_COLORS[Math.floor(random() * CROWD_LIGHT_COLORS.length)];
+      audienceLightSticks.get(lightColor).push({
+        x: x + sideX * 2,
+        y: surfaceY + 1.34 * scale,
+        z: z + forwardZ * 0.075,
+        yaw,
+        scale: [scale, scale, scale]
+      });
+    } else {
+      audienceArms.push({
+        x: x + sideX,
+        y: surfaceY + 0.52 * scale,
+        z: z - forwardZ * 0.015,
+        yaw,
+        rotation: [0, 0, -0.18],
+        scale: [scale, scale, scale],
+        color: outfit
+      });
+    }
   };
 
   const addSegment = (length, spacing, place) => {
@@ -546,7 +726,45 @@ function buildArenaScene(THREE, scene, venue, event) {
   addInstances(THREE, scene, new THREE.BoxGeometry(0.62, 0.48, 0.14), seatMaterial, seatBacks);
   const clothingMaterial = new THREE.MeshStandardMaterial({ color: 0xffffff, roughness: 0.92 });
   addInstances(THREE, scene, new THREE.CapsuleGeometry(0.16, 0.35, 3, 6), clothingMaterial, audienceBodies);
-  addInstances(THREE, scene, new THREE.SphereGeometry(0.14, 7, 6), clothingMaterial, audienceHeads);
+  addInstances(THREE, scene, new THREE.SphereGeometry(0.14, 10, 8), clothingMaterial, audienceHeads);
+  addInstances(THREE, scene, new THREE.CapsuleGeometry(0.055, 0.1, 3, 6), clothingMaterial, audienceNecks);
+  addInstances(
+    THREE,
+    scene,
+    new THREE.SphereGeometry(0.143, 10, 8, 0, Math.PI * 2, 0, Math.PI / 2),
+    new THREE.MeshStandardMaterial({ color: 0xffffff, roughness: 0.9 }),
+    audienceHair
+  );
+  addInstances(
+    THREE,
+    scene,
+    new THREE.CapsuleGeometry(0.04, 0.19, 3, 6),
+    new THREE.MeshStandardMaterial({ color: 0xffffff, roughness: 0.9 }),
+    audienceArms
+  );
+  addInstances(
+    THREE,
+    scene,
+    new THREE.SphereGeometry(0.043, 8, 6),
+    new THREE.MeshStandardMaterial({ color: 0xffffff, roughness: 0.8 }),
+    audienceHands
+  );
+  const glowGeometry = new THREE.CapsuleGeometry(0.025, 0.23, 4, 8);
+  CROWD_LIGHT_COLORS.forEach((color) => {
+    const lightItems = audienceLightSticks.get(color);
+    addInstances(
+      THREE,
+      scene,
+      glowGeometry,
+      new THREE.MeshStandardMaterial({
+        color,
+        emissive: color,
+        emissiveIntensity: 2.8,
+        roughness: 0.25
+      }),
+      lightItems
+    );
+  });
 
   const railPairs = [];
   const railY = tiers.map((tier) => tier.y0 + tier.rise + 1.05);

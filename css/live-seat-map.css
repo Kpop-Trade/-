@@ -258,11 +258,14 @@
   gap: 12px;
   margin: 2px 0;
   padding: 12px;
-  border: 1px solid #e5dce3;
+  border: 1px solid #cfc4d2;
   border-radius: 12px;
+  background: #fff;
+  color: #382f3e;
 }
 .seat-view-profile-help { grid-column: 1 / -1; margin: 0; }
-.seat-view-profile legend { padding: 0 6px; font-size: 12px; font-weight: 800; }
+.seat-view-profile legend { padding: 0 6px; color: #382f3e; font-size: 13px; font-weight: 800; }
+.seat-view-profile label { color: #382f3e; }
 .seat-view-profile > label:not(.seat-view-profile-check) { display: grid; gap: 6px; font-size: 12px; }
 .seat-view-profile output { color: #be185d; font-weight: 800; }
 .seat-view-profile input[type="range"] { width: 100%; accent-color: #e11d75; }
