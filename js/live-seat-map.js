@@ -5,15 +5,15 @@ import {
   runTransaction, serverTimestamp, setDoc, writeBatch
 } from "https://www.gstatic.com/firebasejs/10.8.0/firebase-firestore.js";
 import { getFunctions, httpsCallable } from "https://www.gstatic.com/firebasejs/10.8.0/firebase-functions.js";
-import { createSeatView3d } from "./live-seat-3d.js?v=202612140844";
+import { createSeatView3d } from "./live-seat-3d.js?v=20261214-seat-live";
 import {
   createSeatView3dV2,
   getSeatViewV2Diagnostics
-} from "./live-seat-3d-v2.js?v=202612140844";
+} from "./live-seat-3d-v2.js?v=20261214-seat-live";
 
 window.SEAT_VIEW_CONFIG ||= {};
 const seatViewQuery = new URLSearchParams(window.location.search);
-window.SEAT_VIEW_CONFIG.useV2 = seatViewQuery.get("seatviewv2") === "1";
+window.SEAT_VIEW_CONFIG.useV2 = seatViewQuery.get("seatviewv2") !== "0";
 const seatViewDebugEnabled =
   window.SEAT_VIEW_CONFIG.useV2 && seatViewQuery.get("debug") === "1";
 
@@ -603,7 +603,7 @@ function updateSeatViewDebug(input, event, venue, seatViewVenue, section) {
         likelyCauses.push("入力ブロックと選択中区画が不一致です。区画の席番号範囲が合っていない可能性があります。");
       }
       if (!seatView3dUsesV2) {
-        likelyCauses.push("実描画器が旧版です。URLの seatviewv2=1 を確認してください。");
+        likelyCauses.push("実描画器が旧版です。URLに seatviewv2=0 が付いていないか確認してください。");
       }
       likelyCauses.push("キャッシュ状態はページから判定できません。強制再読み込みして再確認してください。");
     }

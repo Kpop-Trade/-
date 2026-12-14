@@ -1,4 +1,4 @@
-import { createSeatView3d, locateSeat } from "./live-seat-3d.js?v=20261214-seat-view-fs";
+import { createSeatView3d, locateSeat } from "./live-seat-3d.js?v=20261214-seat-live";
 
 const FALLBACK_GRID = {
   maxCols: 6,
@@ -364,12 +364,12 @@ function buildArenaScene(THREE, scene, venue, event) {
     }
   };
 
-  const floorRows = 24;
-  const floorColumns = Math.floor(model.arenaWidth / 0.88);
+  const floorRows = 32;
+  const floorColumns = Math.floor(model.arenaWidth / 0.74);
   for (let row = 0; row < floorRows; row += 1) {
-    const z = model.arenaFront + 4 + row * ((model.arenaDepth - 8) / Math.max(1, floorRows - 1));
+    const z = model.arenaFront + 3.2 + row * ((model.arenaDepth - 6) / Math.max(1, floorRows - 1));
     for (let column = 0; column < floorColumns; column += 1) {
-      const x = (column - (floorColumns - 1) / 2) * 0.88;
+      const x = (column - (floorColumns - 1) / 2) * 0.74;
       if (centerStage && Math.abs(x) < 3.2 && z > centerZ - 8 && z < centerZ + 3) continue;
       addSeat(x, 0.35, z, 0);
     }
@@ -401,12 +401,12 @@ function buildArenaScene(THREE, scene, venue, event) {
     }
   });
 
-  const ambient = new THREE.HemisphereLight(0xd8d9ef, 0x17151d, 1.15);
+  const ambient = new THREE.HemisphereLight(0x8d93ad, 0x05060a, 0.22);
   scene.add(ambient);
-  const fill = new THREE.DirectionalLight(0x9ca8d1, 1.05);
-  fill.position.set(-18, 30, 26);
+  const fill = new THREE.DirectionalLight(0xb7c0dc, 0.16);
+  fill.position.set(-18, 34, 22);
   scene.add(fill);
-  const stageGlow = new THREE.PointLight(0xff3d9b, 68, 60, 2);
+  const stageGlow = new THREE.PointLight(0xff4f9a, 36, 42, 2);
   stageGlow.position.set(0, 8, stageZ + 4);
   scene.add(stageGlow);
 
@@ -555,7 +555,47 @@ function buildArenaScene(THREE, scene, venue, event) {
       roofPairs.push([x + 5, roofY - 5, absoluteZ + 5], [x + 10, roofY, absoluteZ]);
     }
   }
-  addLineSegments(THREE, scene, roofPairs, 0x252831, 0.9);
+  addLineSegments(THREE, scene, roofPairs, 0x3a3e49, 0.95);
+  addSolid(
+    THREE,
+    scene,
+    new THREE.PlaneGeometry(roofWidth * 2.05, roofDepth * 2.05),
+    new THREE.MeshStandardMaterial({ color: 0x05060a, roughness: 1, side: THREE.DoubleSide }),
+    [0, roofY + 0.35, centerZ],
+    [Math.PI / 2, 0, 0]
+  );
+  const roofBeam = new THREE.MeshStandardMaterial({ color: 0x2a2e38, metalness: 0.62, roughness: 0.38 });
+  const longBeam = new THREE.BoxGeometry(0.22, 0.22, roofDepth * 2);
+  const crossBeam = new THREE.BoxGeometry(roofWidth * 2, 0.16, 0.16);
+  for (let x = -roofWidth; x <= roofWidth; x += 6) {
+    addSolid(THREE, scene, longBeam, roofBeam, [x, roofY - 0.55, centerZ]);
+  }
+  for (let z = -roofDepth; z <= roofDepth; z += 8) {
+    addSolid(THREE, scene, crossBeam, roofBeam, [0, roofY - 0.85, centerZ + z]);
+  }
+  const sideScreen = new THREE.MeshStandardMaterial({
+    color: 0x0b1220,
+    emissive: 0x1d4ed8,
+    emissiveIntensity: 1.15,
+    roughness: 0.35
+  });
+  [-1, 1].forEach((side) => {
+    addSolid(
+      THREE,
+      scene,
+      new THREE.PlaneGeometry(8.4, 4.8),
+      sideScreen,
+      [side * (model.arenaWidth * 0.46), 7.2, stageZ + stageDepth * 0.15],
+      [0, side > 0 ? -0.7 : 0.7, 0]
+    );
+  });
+  addSolid(
+    THREE,
+    scene,
+    new THREE.BoxGeometry(stageWidth + 1.2, 0.08, 0.12),
+    new THREE.MeshStandardMaterial({ color: 0xfff4ea, emissive: 0xfff1e4, emissiveIntensity: 1.4, roughness: 0.2 }),
+    [0, model.stageHeight + 0.82, stageZ + stageDepth * 0.52]
+  );
 
   const beamColors = [0xffd0e7, 0xa8c6ff, 0xff72bb, 0xd7e3ff];
   [-14, -7, 7, 14].forEach((x, index) => {
@@ -617,15 +657,16 @@ function createProceduralArenaRenderer(THREE, canvas, caption, stats, onContextL
   renderer.setPixelRatio(Math.min(window.devicePixelRatio || 1, 1.35));
   renderer.outputColorSpace = THREE.SRGBColorSpace;
   renderer.toneMapping = THREE.ACESFilmicToneMapping;
-  renderer.toneMappingExposure = 1.18;
+  renderer.toneMappingExposure = 0.72;
   renderer.shadowMap.enabled = false;
-  renderer.setClearColor(0x030408, 1);
+  renderer.setClearColor(0x05060a, 1);
+  fallbackCanvas.hidden = true;
   mount.appendChild(glCanvas);
   mount.appendChild(gestureHint);
 
   const scene = new THREE.Scene();
-  scene.background = new THREE.Color(0x030408);
-  scene.fog = new THREE.Fog(0x030408, 100, 190);
+  scene.background = new THREE.Color(0x05060a);
+  scene.fog = new THREE.FogExp2(0x07080e, 0.018);
   const camera = new THREE.PerspectiveCamera(59, 1, 0.15, 260);
   const mode = { value: "seat" };
   const reduceMotion = window.matchMedia?.("(prefers-reduced-motion: reduce)")?.matches;
