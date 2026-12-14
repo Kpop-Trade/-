@@ -19734,22 +19734,12 @@ window.openAzukariApp = function() {
         try { if (typeof renderMyCardsShareStats === "function") renderMyCardsShareStats(); } catch (_) {}
       }).finally(() => { try { _bootStaticPackResolve(); } catch (_) {} });
     }
-    if (typeof requestIdleCallback === "function") {
-      requestIdleCallback(startBootStaticPack, { timeout: 2500 });
-    } else {
-      setTimeout(startBootStaticPack, 1200);
-    }
-    // アルバム表紙も起動直後ではなくアイドル時に読む
+    // カタログは図鑑・画像検索を開いたときだけ読む。起動直後の全件描画でPWAが固まらないようにする。
     function startAlbumCoversBoot() {
       ensureAlbumCoversLoaded().then(() => {
         try { if (typeof renderMyCardsAlbumTabs === "function") renderMyCardsAlbumTabs(); } catch (_) {}
         try { if (typeof window.renderMyCardsPieCharts === "function") window.renderMyCardsPieCharts(); } catch (_) {}
       });
-    }
-    if (typeof requestIdleCallback === "function") {
-      requestIdleCallback(startAlbumCoversBoot, { timeout: 4000 });
-    } else {
-      setTimeout(startAlbumCoversBoot, 2000);
     }
 
         // ==========================================
@@ -21764,9 +21754,7 @@ window.openAzukariApp = function() {
       const targetVec = await extractImageFeatures(uploadedDataUrl);
       if (!targetVec) return [];
 
-      if (typeof _bootStaticPackPromise !== "undefined" && _bootStaticPackPromise) {
-        try { await _bootStaticPackPromise; } catch (e) {}
-      }
+      try { await loadStaticCardPack(); } catch (e) {}
       const allCards = [];
       const seenIds = new Set();
       const albumNameMap = {};
