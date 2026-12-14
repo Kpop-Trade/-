@@ -1,7 +1,7 @@
 const MODELS = {
   "lala-arena-tokyo-bay": {
     bowl: "u",
-    arenaWidth: 32, arenaDepth: 38, arenaFront: 7,
+    arenaWidth: 52, arenaDepth: 38, arenaFront: 7,
     stageWidth: 18, stageDepth: 11, stageHeight: 1.7, screenH: 9,
     rake: 34,
     note: "船橋・約1.1万人のすり鉢型。2階が下段、3階はVIP、4階は下段と上段。公式距離は非公開で、これは会場構成からの目安です。",

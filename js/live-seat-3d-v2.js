@@ -1,4 +1,9 @@
-import { createSeatView3d, locateSeat } from "./live-seat-3d.js?v=20261214-seat-top";
+import { createSeatView3d, locateSeat } from "./live-seat-3d.js?v=202612141230-lala-stage";
+import {
+  getLalaArenaSection,
+  LALA_ARENA_GRID,
+  LALA_ARENA_LAYOUT
+} from "./lala-arena-layout.js?v=202612141230-lala-stage";
 
 const FALLBACK_GRID = {
   maxCols: 6,
@@ -14,7 +19,7 @@ const NON_SIDE_BOWL_IDS = new Set([
 ]);
 
 const VIEW_GEOMETRY = {
-  "lala-arena-tokyo-bay": { arenaWidth: 32, arenaFront: 7, arenaDepth: 38, stageWidth: 18, stageDepth: 11, stageHeight: 1.7, screenH: 9 },
+  "lala-arena-tokyo-bay": { arenaWidth: 52, arenaFront: 7, arenaDepth: 38, stageWidth: 18, stageDepth: 11, stageHeight: 1.7, screenH: 9 },
   pia_arena_mm: { arenaWidth: 30, arenaFront: 7, arenaDepth: 42, stageWidth: 16, stageDepth: 10, stageHeight: 1.6, screenH: 8 },
   ariake_arena: { arenaWidth: 46, arenaFront: 8, arenaDepth: 36, stageWidth: 22, stageDepth: 12, stageHeight: 1.8, screenH: 10 },
   saitama_super_arena: { arenaWidth: 42, arenaFront: 8, arenaDepth: 58, stageWidth: 24, stageDepth: 14, stageHeight: 2, screenH: 12 },
@@ -42,7 +47,16 @@ function normalizeViewSettings(settings = {}) {
   };
 }
 
-function gridFor(venue) {
+function isLalaVenue(venue) {
+  return venue?.id === "lala_arena_tokyobay" || venue?.id === "lala-arena-tokyo-bay";
+}
+
+function stagePatternFor(venue, event) {
+  return event?.stagePattern || (isLalaVenue(venue) ? "center_stage_hanamichi" : "end_stage");
+}
+
+function gridFor(venue, areaType) {
+  if (areaType !== "stand" && isLalaVenue(venue)) return LALA_ARENA_GRID;
   return { ...FALLBACK_GRID, ...(venue?.defaultGrid || {}) };
 }
 
@@ -61,7 +75,7 @@ function hasSeatInput(input) {
 function previewInput(venue, input) {
   if (input.preview || hasSeatInput(input)) return input;
 
-  const grid = gridFor(venue);
+  const grid = gridFor(venue, input.areaType);
   const maxRows = Math.max(1, Math.floor(Number(grid.maxRows) || FALLBACK_GRID.maxRows));
   const maxCols = Math.max(1, Math.floor(Number(grid.maxCols) || FALLBACK_GRID.maxCols));
   const avgRows = Math.max(1, Math.floor(Number(grid.avgRowsPerBlock) || FALLBACK_GRID.avgRowsPerBlock));
@@ -78,7 +92,7 @@ function previewInput(venue, input) {
 }
 
 function positionArgs(venue, input) {
-  const grid = gridFor(venue);
+  const grid = gridFor(venue, input.areaType);
   const maxCols = Math.max(1, Math.floor(Number(grid.maxCols) || FALLBACK_GRID.maxCols));
   const maxRows = Math.max(1, Math.floor(Number(grid.maxRows) || FALLBACK_GRID.maxRows));
   const defaultSeatCount = Math.max(1, Math.floor(Number(grid.avgSeatsPerRow) || FALLBACK_GRID.avgSeatsPerRow));
@@ -122,16 +136,55 @@ function positionArgs(venue, input) {
   return { venue: adjustedVenue, input: adjustedInput };
 }
 
+function locateLalaArenaSeat(venue, input) {
+  if (!isLalaVenue(venue) || input.areaType === "stand") return null;
+  const rowId = String(input.blockRow || "").toUpperCase();
+  const col = Number(input.blockCol);
+  const rowLayout = LALA_ARENA_LAYOUT.rows.find((item) => item.row === rowId);
+  const column = LALA_ARENA_LAYOUT.columns.find((item) => item.col === col);
+  if (!rowLayout || !column) return null;
+
+  const section = getLalaArenaSection(rowId, col);
+  const rowCount = section?.rowCount || LALA_ARENA_LAYOUT.rowCount;
+  const seatCount = section?.seatsPerRow || column.seatsPerRow;
+  const rowNum = clamp(Number(input.rowNum) || Math.ceil(rowCount / 2), 1, rowCount);
+  const seatNum = clamp(Number(input.seatNum) || Math.ceil(seatCount / 2), 1, seatCount);
+  const zStart = section?.worldZStart ?? rowLayout.worldZStart;
+  const zEnd = section?.worldZEnd ?? rowLayout.worldZEnd;
+  return {
+    x: column.worldX - column.worldWidth * 0.5 + ((seatNum - 0.5) / seatCount) * column.worldWidth,
+    y: 1.15,
+    z: zStart + ((rowNum - 0.5) / rowCount) * (zEnd - zStart),
+    flat: true,
+    label: section ? `アリーナ ${section.sectionId}` : `アリーナ ${rowId}${col} 通路`
+  };
+}
+
+function locateSeatForInput(venue, input) {
+  const lalaSeat = locateLalaArenaSeat(venue, input);
+  if (lalaSeat) return lalaSeat;
+  if (isLalaVenue(venue) && input.areaType !== "stand") {
+    const lastRow = LALA_ARENA_LAYOUT.rows[LALA_ARENA_LAYOUT.rows.length - 1];
+    return {
+      x: 0,
+      y: 1.15,
+      z: lastRow.worldZEnd + 3,
+      flat: true,
+      label: "アリーナ 配置不明"
+    };
+  }
+  const positioned = positionArgs(venue, input);
+  return locateSeat(positioned.venue, positioned.input);
+}
+
 export function locateSeatV2(venue, input = {}) {
   const resolvedInput = previewInput(venue || {}, input || {});
-  const positioned = positionArgs(venue || {}, resolvedInput);
-  return locateSeat(positioned.venue, positioned.input);
+  return locateSeatForInput(venue || {}, resolvedInput);
 }
 
 export function getSeatViewV2Diagnostics(venue, event, input = {}, settings = {}) {
   const resolvedInput = previewInput(venue || {}, input || {});
-  const positioned = positionArgs(venue || {}, resolvedInput);
-  const seat = locateSeat(positioned.venue, positioned.input);
+  const seat = locateSeatForInput(venue || {}, resolvedInput);
   const viewSettings = normalizeViewSettings(settings);
   const viewerEyeRatio = viewSettings.viewerStanding ? 0.92 : 0.70;
   const frontHeadRatio = viewSettings.frontRowStanding ? 0.94 : 0.70;
@@ -141,10 +194,12 @@ export function getSeatViewV2Diagnostics(venue, event, input = {}, settings = {}
   const clearance = cameraY - frontHeadTop;
   const id = venue?.id === "lala_arena_tokyobay" ? "lala-arena-tokyo-bay" : venue?.id;
   const geometry = VIEW_GEOMETRY[id] || VIEW_GEOMETRY["lala-arena-tokyo-bay"];
-  const centerStage = event?.stagePattern === "center_stage_hanamichi";
-  const stageZ = centerStage
-    ? geometry.arenaFront + geometry.arenaDepth * 0.48
-    : -geometry.stageDepth * 0.2;
+  const centerStage = stagePatternFor(venue, event) === "center_stage_hanamichi";
+  const stageZ = isLalaVenue(venue)
+    ? centerStage ? LALA_ARENA_LAYOUT.stage.center.worldZ : LALA_ARENA_LAYOUT.stage.main.worldZ
+    : centerStage
+      ? geometry.arenaFront + geometry.arenaDepth * 0.48
+      : -geometry.stageDepth * 0.2;
   const dx = -seat.x;
   const dy = geometry.stageHeight + geometry.screenH * 0.28 - cameraY;
   const dz = stageZ - seat.z;
@@ -283,6 +338,236 @@ function createScreenTexture(THREE, title) {
   return texture;
 }
 
+function createLalaBackdropTexture(THREE, sidePanel = false) {
+  const canvas = document.createElement("canvas");
+  canvas.width = 768;
+  canvas.height = 384;
+  const context = canvas.getContext("2d");
+  const gradient = context.createLinearGradient(0, 0, 0, canvas.height);
+  gradient.addColorStop(0, "#e5faff");
+  gradient.addColorStop(0.52, "#9edcf6");
+  gradient.addColorStop(1, "#64b8e3");
+  context.fillStyle = gradient;
+  context.fillRect(0, 0, canvas.width, canvas.height);
+
+  for (let x = 0; x < canvas.width; x += 38) {
+    context.fillStyle = x % 76 ? "rgba(255,255,255,.1)" : "rgba(255,255,255,.22)";
+    context.fillRect(x, 0, 12, canvas.height);
+  }
+  context.fillStyle = "rgba(255,255,255,.82)";
+  context.fillRect(0, 22, canvas.width, 16);
+  context.fillStyle = "rgba(148,99,221,.44)";
+  context.fillRect(0, canvas.height - 44, canvas.width, 18);
+
+  if (sidePanel) {
+    context.fillStyle = "rgba(255,255,255,.78)";
+    context.fillRect(74, 0, 46, canvas.height);
+    context.fillRect(canvas.width - 120, 0, 46, canvas.height);
+    context.strokeStyle = "rgba(87,177,225,.72)";
+    context.lineWidth = 12;
+    context.strokeRect(22, 20, canvas.width - 44, canvas.height - 64);
+  } else {
+    const portal = context.createLinearGradient(0, 80, 0, 310);
+    portal.addColorStop(0, "#4eb8ed");
+    portal.addColorStop(1, "#168bc9");
+    context.fillStyle = "rgba(255,255,255,.2)";
+    context.fillRect(46, 58, canvas.width - 92, 250);
+    context.fillStyle = portal;
+    context.fillRect(220, 82, 328, 220);
+    context.strokeStyle = "#e7b6ff";
+    context.lineWidth = 12;
+    context.strokeRect(226, 88, 316, 208);
+    context.strokeStyle = "rgba(255,255,255,.82)";
+    context.lineWidth = 5;
+    context.strokeRect(240, 102, 288, 180);
+  }
+
+  const drawHeart = (x, y, size, color) => {
+    context.save();
+    context.translate(x, y);
+    context.scale(size, size);
+    context.beginPath();
+    context.moveTo(0, 0.42);
+    context.bezierCurveTo(-0.2, 0.25, -0.5, 0.05, -0.5, -0.2);
+    context.bezierCurveTo(-0.5, -0.55, -0.05, -0.58, 0, -0.25);
+    context.bezierCurveTo(0.05, -0.58, 0.5, -0.55, 0.5, -0.2);
+    context.bezierCurveTo(0.5, 0.05, 0.2, 0.25, 0, 0.42);
+    context.fillStyle = color;
+    context.fill();
+    context.strokeStyle = "rgba(255,255,255,.9)";
+    context.lineWidth = 0.045;
+    context.stroke();
+    context.restore();
+  };
+  const iconPositions = sidePanel
+    ? [[190, 130], [575, 240]]
+    : [[270, 166], [498, 166], [270, 235], [498, 235]];
+  iconPositions.forEach(([x, y], index) => {
+    drawHeart(x, y, sidePanel ? 43 : 32, index % 2 ? "#e982d4" : "#b8f5ff");
+  });
+
+  const texture = new THREE.CanvasTexture(canvas);
+  texture.colorSpace = THREE.SRGBColorSpace;
+  return texture;
+}
+
+function buildLalaStageSet(THREE, scene, model) {
+  const main = LALA_ARENA_LAYOUT.stage.main;
+  const backZ = main.worldZ - main.worldDepth * 0.5 - 0.3;
+  const frameMaterial = new THREE.MeshStandardMaterial({
+    color: 0xf0f6ff,
+    roughness: 0.38,
+    metalness: 0.12,
+    emissive: 0x173b58,
+    emissiveIntensity: 0.32
+  });
+  const trimMaterial = new THREE.MeshBasicMaterial({ color: 0x8feaff });
+  const pinkTrim = new THREE.MeshBasicMaterial({ color: 0xf28de1 });
+  const screenMaterial = new THREE.MeshBasicMaterial({
+    map: createLalaBackdropTexture(THREE),
+    side: THREE.DoubleSide
+  });
+  const sideScreenMaterial = new THREE.MeshBasicMaterial({
+    map: createLalaBackdropTexture(THREE, true),
+    side: THREE.DoubleSide
+  });
+
+  addSolid(
+    THREE,
+    scene,
+    new THREE.BoxGeometry(25.2, 10.1, 0.7),
+    frameMaterial,
+    [0, model.stageHeight + 4.9, backZ - 0.2]
+  );
+  addSolid(
+    THREE,
+    scene,
+    new THREE.PlaneGeometry(23.8, 9.3),
+    screenMaterial,
+    [0, model.stageHeight + 4.9, backZ + 0.18]
+  );
+  [-1, 1].forEach((side) => {
+    const panelX = side * 16.4;
+    addSolid(
+      THREE,
+      scene,
+      new THREE.BoxGeometry(6.2, 10.2, 0.62),
+      frameMaterial,
+      [panelX, model.stageHeight + 4.9, backZ - 0.16]
+    );
+    addSolid(
+      THREE,
+      scene,
+      new THREE.PlaneGeometry(5.5, 9.5),
+      sideScreenMaterial,
+      [panelX, model.stageHeight + 4.9, backZ + 0.18]
+    );
+  });
+
+  const columnMaterial = new THREE.MeshStandardMaterial({
+    color: 0xf4f5ff,
+    roughness: 0.3,
+    metalness: 0.1,
+    emissive: 0x425979,
+    emissiveIntensity: 0.22
+  });
+  [-20.1, -12.7, 12.7, 20.1].forEach((x) => {
+    const columnZ = backZ + 0.72;
+    addSolid(THREE, scene, new THREE.CylinderGeometry(0.42, 0.52, 8.4, 12), columnMaterial, [x, model.stageHeight + 4.2, columnZ]);
+    addSolid(THREE, scene, new THREE.CylinderGeometry(0.72, 0.72, 0.28, 12), frameMaterial, [x, model.stageHeight + 0.18, columnZ]);
+    addSolid(THREE, scene, new THREE.CylinderGeometry(0.7, 0.5, 0.35, 12), frameMaterial, [x, model.stageHeight + 8.35, columnZ]);
+    addSolid(THREE, scene, new THREE.BoxGeometry(1.45, 0.22, 1.05), frameMaterial, [x, model.stageHeight + 8.55, columnZ]);
+  });
+
+  [-1, 1].forEach((side) => {
+    for (let step = 0; step < 6; step += 1) {
+      const height = 0.18 + step * 0.18;
+      addSolid(
+        THREE,
+        scene,
+        new THREE.BoxGeometry(3.1, height, 0.52),
+        step % 2 ? frameMaterial : columnMaterial,
+        [side * 7.1, height * 0.5, main.worldZ + main.worldDepth * 0.5 + 2.8 - step * 0.46]
+      );
+    }
+  });
+
+  const archShape = new THREE.Shape();
+  archShape.moveTo(-12.4, 10.2);
+  archShape.quadraticCurveTo(0, 15.8, 12.4, 10.2);
+  archShape.lineTo(12.4, 9.25);
+  archShape.quadraticCurveTo(0, 14.72, -12.4, 9.25);
+  archShape.closePath();
+  const arch = new THREE.Mesh(
+    new THREE.ShapeGeometry(archShape, 48),
+    new THREE.MeshBasicMaterial({ color: 0x17143b, side: THREE.DoubleSide })
+  );
+  arch.position.z = backZ + 0.36;
+  scene.add(arch);
+
+  const archLine = (curve, radius, material) => {
+    const line = new THREE.Mesh(new THREE.TubeGeometry(curve, 56, radius, 8, false), material);
+    scene.add(line);
+  };
+  const archZ = backZ + 0.48;
+  archLine(
+    new THREE.QuadraticBezierCurve3(
+      new THREE.Vector3(-12.4, 10.2, archZ),
+      new THREE.Vector3(0, 15.8, archZ),
+      new THREE.Vector3(12.4, 10.2, archZ)
+    ),
+    0.095,
+    trimMaterial
+  );
+  archLine(
+    new THREE.QuadraticBezierCurve3(
+      new THREE.Vector3(-12.4, 9.25, archZ),
+      new THREE.Vector3(0, 14.72, archZ),
+      new THREE.Vector3(12.4, 9.25, archZ)
+    ),
+    0.07,
+    pinkTrim
+  );
+
+  const heart = new THREE.Shape();
+  heart.moveTo(0, -0.48);
+  heart.bezierCurveTo(-0.12, -0.25, -0.5, 0.04, -0.5, 0.27);
+  heart.bezierCurveTo(-0.5, 0.62, -0.06, 0.58, 0, 0.27);
+  heart.bezierCurveTo(0.06, 0.58, 0.5, 0.62, 0.5, 0.27);
+  heart.bezierCurveTo(0.5, 0.04, 0.12, -0.25, 0, -0.48);
+  const heartGeometry = new THREE.ShapeGeometry(heart);
+  [-10, -8, -6, -4, 4, 6, 8, 10].forEach((x, index) => {
+    const y = 10.8 + 4.2 * (1 - (x / 12.4) ** 2);
+    const icon = new THREE.Mesh(
+      heartGeometry,
+      new THREE.MeshBasicMaterial({
+        color: index % 2 ? 0x87e9ff : 0xff8ad9,
+        side: THREE.DoubleSide
+      })
+    );
+    icon.position.set(x, y, archZ + 0.04);
+    icon.scale.setScalar(0.66);
+    scene.add(icon);
+  });
+
+  const badgeFrame = new THREE.MeshStandardMaterial({ color: 0x26204f, emissive: 0x27176c, emissiveIntensity: 0.9, roughness: 0.34 });
+  addSolid(THREE, scene, new THREE.BoxGeometry(4.6, 2.45, 0.34), badgeFrame, [0, 14.2, archZ + 0.14]);
+  [0.72, 1.18].forEach((radius, index) => {
+    const ring = new THREE.Mesh(
+      new THREE.TorusGeometry(radius, 0.07, 8, 32),
+      index ? trimMaterial : pinkTrim
+    );
+    ring.position.set(0, 14.2, archZ + 0.36);
+    scene.add(ring);
+  });
+
+  const neonEdge = new THREE.MeshBasicMaterial({ color: 0x90eaff });
+  [-1, 1].forEach((side) => {
+    addSolid(THREE, scene, new THREE.BoxGeometry(6.3, 0.1, 0.08), neonEdge, [side * 16.4, model.stageHeight + 10.12, backZ + 0.24]);
+    addSolid(THREE, scene, new THREE.BoxGeometry(6.3, 0.1, 0.08), pinkTrim, [side * 16.4, model.stageHeight - 0.1, backZ + 0.24]);
+  });
+}
+
 function seededRandom(seed) {
   let value = seed >>> 0;
   return () => {
@@ -291,7 +576,7 @@ function seededRandom(seed) {
   };
 }
 
-function buildPerformer(THREE, scene, model, stageZ) {
+function buildPerformer(THREE, scene, model, stageZ, xOffset = -1.3, zOffset = 0, scale = 1) {
   const performer = new THREE.Group();
   const skin = new THREE.MeshStandardMaterial({ color: 0xc98e72, roughness: 0.78 });
   const skinLight = new THREE.MeshStandardMaterial({ color: 0xe0aa8c, roughness: 0.7 });
@@ -343,7 +628,8 @@ function buildPerformer(THREE, scene, model, stageZ) {
   addSolid(THREE, performer, new THREE.BoxGeometry(0.045, 0.009, 0.012), lip, [0, 1.875, 0.15]);
 
   const stagePosition = model.stageHeight * 0.72 + 0.09;
-  performer.position.set(-1.3, stagePosition, stageZ + model.stageDepth * 0.13);
+  performer.position.set(xOffset, stagePosition, stageZ + model.stageDepth * 0.13 + zOffset);
+  performer.scale.setScalar(scale);
   scene.add(performer);
   return performer;
 }
@@ -504,11 +790,18 @@ function updateFrontRow(frontRow, settings) {
 function buildArenaScene(THREE, scene, venue, event) {
   const id = venue?.id === "lala_arena_tokyobay" ? "lala-arena-tokyo-bay" : venue?.id;
   const model = VIEW_GEOMETRY[id] || VIEW_GEOMETRY["lala-arena-tokyo-bay"];
+  const isLala = id === "lala-arena-tokyo-bay";
   const centerZ = model.arenaFront + model.arenaDepth * 0.5;
-  const centerStage = event?.stagePattern === "center_stage_hanamichi";
-  const stageZ = centerStage ? centerZ : -model.stageDepth * 0.2;
-  const stageWidth = model.stageWidth;
-  const stageDepth = centerStage ? model.stageDepth * 0.78 : model.stageDepth;
+  const centerStage = stagePatternFor(venue, event) === "center_stage_hanamichi";
+  const stageZ = isLala
+    ? centerStage ? LALA_ARENA_LAYOUT.stage.center.worldZ : LALA_ARENA_LAYOUT.stage.main.worldZ
+    : centerStage ? centerZ : -model.stageDepth * 0.2;
+  const stageWidth = isLala
+    ? centerStage ? LALA_ARENA_LAYOUT.stage.center.worldWidth : LALA_ARENA_LAYOUT.stage.main.worldWidth
+    : model.stageWidth;
+  const stageDepth = isLala
+    ? centerStage ? LALA_ARENA_LAYOUT.stage.center.worldDepth : LALA_ARENA_LAYOUT.stage.main.worldDepth
+    : centerStage ? model.stageDepth * 0.78 : model.stageDepth;
   const seatBases = [];
   const seatBacks = [];
   const audienceBodies = [];
@@ -524,7 +817,7 @@ function buildArenaScene(THREE, scene, venue, event) {
   const outfitColors = [0x171820, 0x272832, 0x41404a, 0xaaa7a2, 0xd4d0c8, 0x343b4a, 0x786f68];
   const chairColors = [0x11131b, 0x191b25, 0x231823, 0x292a30];
 
-  const addSeat = (x, surfaceY, z, yaw) => {
+  const addSeat = (x, surfaceY, z, yaw, chairWidthScale = 1) => {
     const forwardX = Math.sin(yaw);
     const forwardZ = Math.cos(yaw);
     const outfit = outfitColors[Math.floor(random() * outfitColors.length)];
@@ -537,6 +830,7 @@ function buildArenaScene(THREE, scene, venue, event) {
       y: surfaceY + 0.15,
       z,
       yaw,
+      scale: [chairWidthScale, 1, 1],
       color: chairColors[Math.floor(random() * chairColors.length)]
     });
     seatBacks.push({
@@ -544,6 +838,7 @@ function buildArenaScene(THREE, scene, venue, event) {
       y: surfaceY + 0.43,
       z: z - forwardZ * 0.25,
       yaw,
+      scale: [chairWidthScale, 1, 1],
       color: chairColors[Math.floor(random() * chairColors.length)]
     });
     audienceBodies.push({
@@ -646,14 +941,36 @@ function buildArenaScene(THREE, scene, venue, event) {
     }
   };
 
-  const floorRows = 32;
-  const floorColumns = Math.floor(model.arenaWidth / 0.74);
-  for (let row = 0; row < floorRows; row += 1) {
-    const z = model.arenaFront + 3.2 + row * ((model.arenaDepth - 6) / Math.max(1, floorRows - 1));
-    for (let column = 0; column < floorColumns; column += 1) {
-      const x = (column - (floorColumns - 1) / 2) * 0.74;
-      if (centerStage && Math.abs(x) < 3.2 && z > centerZ - 8 && z < centerZ + 3) continue;
-      addSeat(x, 0.35, z, 0);
+  if (isLala) {
+    for (const rowLayout of LALA_ARENA_LAYOUT.rows) {
+      for (const col of rowLayout.activeCols) {
+        const section = getLalaArenaSection(rowLayout.row, col);
+        if (!section) continue;
+        const chairWidthScale = Math.min(1, section.worldWidth / section.seatsPerRow / 0.62);
+        for (let row = 0; row < section.rowCount; row += 1) {
+          const rowProgress = (row + 0.5) / section.rowCount;
+          const z = section.worldZStart + rowProgress * (section.worldZEnd - section.worldZStart);
+          for (let seat = 0; seat < section.seatsPerRow; seat += 1) {
+            const seatProgress = (seat + 0.5) / section.seatsPerRow;
+            const x = section.worldX - section.worldWidth * 0.5 + seatProgress * section.worldWidth;
+            const onCenterStage = centerStage &&
+              Math.abs(x) < stageWidth * 0.5 + 0.3 &&
+              Math.abs(z - stageZ) < stageDepth * 0.5 + 0.3;
+            if (!onCenterStage) addSeat(x, 0.35, z, 0, chairWidthScale);
+          }
+        }
+      }
+    }
+  } else {
+    const floorRows = 32;
+    const floorColumns = Math.floor(model.arenaWidth / 0.74);
+    for (let row = 0; row < floorRows; row += 1) {
+      const z = model.arenaFront + 3.2 + row * ((model.arenaDepth - 6) / Math.max(1, floorRows - 1));
+      for (let column = 0; column < floorColumns; column += 1) {
+        const x = (column - (floorColumns - 1) / 2) * 0.74;
+        if (centerStage && Math.abs(x) < 3.2 && z > centerZ - 8 && z < centerZ + 3) continue;
+        addSeat(x, 0.35, z, 0);
+      }
     }
   }
 
@@ -792,6 +1109,42 @@ function buildArenaScene(THREE, scene, venue, event) {
 
   const stageDeck = new THREE.MeshStandardMaterial({ color: 0x090a0d, roughness: 0.74, metalness: 0.12 });
   const stageTop = new THREE.MeshStandardMaterial({ color: 0x17181c, roughness: 0.52, metalness: 0.18 });
+  if (isLala && centerStage) {
+    const main = LALA_ARENA_LAYOUT.stage.main;
+    const center = LALA_ARENA_LAYOUT.stage.center;
+    const runwayStart = main.worldZ + main.worldDepth * 0.5;
+    const runwayEnd = center.worldZ - center.worldDepth * 0.5;
+    const runwayDepth = Math.max(0.1, runwayEnd - runwayStart);
+    const runwayZ = (runwayStart + runwayEnd) * 0.5;
+    addSolid(
+      THREE,
+      scene,
+      new THREE.BoxGeometry(main.worldWidth + 3.5, 0.78, main.worldDepth + 2.4),
+      stageDeck,
+      [0, model.stageHeight * 0.28, main.worldZ]
+    );
+    addSolid(
+      THREE,
+      scene,
+      new THREE.BoxGeometry(main.worldWidth, 0.16, main.worldDepth),
+      stageTop,
+      [0, model.stageHeight * 0.72, main.worldZ]
+    );
+    addSolid(
+      THREE,
+      scene,
+      new THREE.BoxGeometry(LALA_ARENA_LAYOUT.stage.runway.worldWidth + 0.9, 0.48, runwayDepth + 0.8),
+      stageDeck,
+      [0, model.stageHeight * 0.22, runwayZ]
+    );
+    addSolid(
+      THREE,
+      scene,
+      new THREE.BoxGeometry(LALA_ARENA_LAYOUT.stage.runway.worldWidth, 0.12, runwayDepth),
+      stageTop,
+      [0, model.stageHeight * 0.72, runwayZ]
+    );
+  }
   addSolid(
     THREE,
     scene,
@@ -806,56 +1159,82 @@ function buildArenaScene(THREE, scene, venue, event) {
     stageTop,
     [0, model.stageHeight * 0.72, stageZ]
   );
-  for (let monitor = -3; monitor <= 3; monitor += 1) {
-    const x = monitor * 2.5;
+  if (isLala) {
+    buildLalaStageSet(THREE, scene, model);
+    const performerXs = centerStage ? [-3.6, -1.8, 0, 1.8, 3.6] : [-5.6, -2.8, 0, 2.8, 5.6];
+    performerXs.forEach((x, index) => {
+      const performerModel = { ...model, stageDepth };
+      buildPerformer(
+        THREE,
+        scene,
+        performerModel,
+        stageZ,
+        x,
+        index % 2 ? 0.1 : -0.08,
+        centerStage ? 0.72 : 0.9
+      );
+    });
+    for (let monitor = -2; monitor <= 2; monitor += 1) {
+      addSolid(
+        THREE,
+        scene,
+        new THREE.BoxGeometry(0.82, 0.38, 0.52),
+        new THREE.MeshStandardMaterial({ color: 0x11151e, roughness: 0.44 }),
+        [monitor * (centerStage ? 1.65 : 2.7), model.stageHeight + 0.36, stageZ + stageDepth * 0.38],
+        [-0.12, 0, 0]
+      );
+    }
+  } else {
+    for (let monitor = -3; monitor <= 3; monitor += 1) {
+      const x = monitor * 2.5;
+      addSolid(
+        THREE,
+        scene,
+        new THREE.BoxGeometry(1.05, 0.48, 0.62),
+        new THREE.MeshStandardMaterial({ color: 0x07080b, roughness: 0.45 }),
+        [x, model.stageHeight + 0.42, stageZ + stageDepth * 0.38],
+        [-0.12, 0, 0]
+      );
+    }
+    buildPerformer(THREE, scene, model, stageZ);
+
+    const screenTexture = createScreenTexture(THREE, "LIVE");
+    const screenMaterial = new THREE.MeshStandardMaterial({
+      map: screenTexture,
+      emissive: 0x4d1740,
+      emissiveMap: screenTexture,
+      emissiveIntensity: 0.55,
+      roughness: 0.42,
+      side: THREE.DoubleSide
+    });
+    const screenWidth = stageWidth * 1.42;
+    const screenHeight = model.screenH;
+    const screenZ = centerStage
+      ? stageZ - stageDepth * 0.5 - 1.6
+      : stageZ - stageDepth * 0.5 - 0.75;
     addSolid(
       THREE,
       scene,
-      new THREE.BoxGeometry(1.05, 0.48, 0.62),
-      new THREE.MeshStandardMaterial({ color: 0x07080b, roughness: 0.45 }),
-      [x, model.stageHeight + 0.42, stageZ + stageDepth * 0.38],
-      [-0.12, 0, 0]
+      new THREE.PlaneGeometry(screenWidth, screenHeight),
+      screenMaterial,
+      [0, model.stageHeight + screenHeight * 0.52, screenZ]
     );
-  }
-  buildPerformer(THREE, scene, model, stageZ);
 
-  const screenTitle = id === "lala-arena-tokyo-bay" ? "LaLa arena TOKYO-BAY" : "LIVE";
-  const screenTexture = createScreenTexture(THREE, screenTitle);
-  const screenMaterial = new THREE.MeshStandardMaterial({
-    map: screenTexture,
-    emissive: 0x4d1740,
-    emissiveMap: screenTexture,
-    emissiveIntensity: 0.55,
-    roughness: 0.42,
-    side: THREE.DoubleSide
-  });
-  const screenWidth = stageWidth * 1.42;
-  const screenHeight = model.screenH;
-  const screenZ = centerStage
-    ? stageZ - stageDepth * 0.5 - 1.6
-    : stageZ - stageDepth * 0.5 - 0.75;
-  addSolid(
-    THREE,
-    scene,
-    new THREE.PlaneGeometry(screenWidth, screenHeight),
-    screenMaterial,
-    [0, model.stageHeight + screenHeight * 0.52, screenZ]
-  );
-
-  const trussMaterial = new THREE.MeshStandardMaterial({ color: 0x4a4b53, metalness: 0.68, roughness: 0.34 });
-  const rearTrussZ = screenZ - 1.5;
-  [-1, 1].forEach((side) => {
-    const x = side * (screenWidth * 0.5 + 1.3);
-    addBeam(THREE, scene, [x, 0.2, rearTrussZ], [x, screenHeight + 8, rearTrussZ], 0.16, trussMaterial);
-    addBeam(THREE, scene, [x + side * 0.8, 0.2, rearTrussZ], [x + side * 0.8, screenHeight + 8, rearTrussZ], 0.16, trussMaterial);
-    for (let level = 1; level < screenHeight + 7; level += 2.4) {
-      addBeam(THREE, scene, [x, level, rearTrussZ], [x + side * 0.8, level + 2.4, rearTrussZ], 0.075, trussMaterial);
-      addBeam(THREE, scene, [x + side * 0.8, level, rearTrussZ], [x, level + 2.4, rearTrussZ], 0.075, trussMaterial);
+    const trussMaterial = new THREE.MeshStandardMaterial({ color: 0x4a4b53, metalness: 0.68, roughness: 0.34 });
+    const rearTrussZ = screenZ - 1.5;
+    [-1, 1].forEach((side) => {
+      const x = side * (screenWidth * 0.5 + 1.3);
+      addBeam(THREE, scene, [x, 0.2, rearTrussZ], [x, screenHeight + 8, rearTrussZ], 0.16, trussMaterial);
+      addBeam(THREE, scene, [x + side * 0.8, 0.2, rearTrussZ], [x + side * 0.8, screenHeight + 8, rearTrussZ], 0.16, trussMaterial);
+      for (let level = 1; level < screenHeight + 7; level += 2.4) {
+        addBeam(THREE, scene, [x, level, rearTrussZ], [x + side * 0.8, level + 2.4, rearTrussZ], 0.075, trussMaterial);
+        addBeam(THREE, scene, [x + side * 0.8, level, rearTrussZ], [x, level + 2.4, rearTrussZ], 0.075, trussMaterial);
+      }
+    });
+    addBeam(THREE, scene, [-screenWidth * 0.5 - 1, model.screenH + 8, rearTrussZ], [screenWidth * 0.5 + 1, model.screenH + 8, rearTrussZ], 0.18, trussMaterial);
+    for (let x = -screenWidth * 0.5; x < screenWidth * 0.5; x += 3.2) {
+      addBeam(THREE, scene, [x, model.screenH + 8, rearTrussZ], [x + 3.2, model.screenH + 8, rearTrussZ - 0.8], 0.065, trussMaterial);
     }
-  });
-  addBeam(THREE, scene, [-screenWidth * 0.5 - 1, screenHeight + 8, rearTrussZ], [screenWidth * 0.5 + 1, screenHeight + 8, rearTrussZ], 0.18, trussMaterial);
-  for (let x = -screenWidth * 0.5; x < screenWidth * 0.5; x += 3.2) {
-    addBeam(THREE, scene, [x, screenHeight + 8, rearTrussZ], [x + 3.2, screenHeight + 8, rearTrussZ - 0.8], 0.065, trussMaterial);
   }
 
   const roofPairs = [];
@@ -893,22 +1272,24 @@ function buildArenaScene(THREE, scene, venue, event) {
   for (let z = -roofDepth; z <= roofDepth; z += 8) {
     addSolid(THREE, scene, crossBeam, roofBeam, [0, roofY - 0.85, centerZ + z]);
   }
-  const sideScreen = new THREE.MeshStandardMaterial({
-    color: 0x0b1220,
-    emissive: 0x1d4ed8,
-    emissiveIntensity: 1.15,
-    roughness: 0.35
-  });
-  [-1, 1].forEach((side) => {
-    addSolid(
-      THREE,
-      scene,
-      new THREE.PlaneGeometry(8.4, 4.8),
-      sideScreen,
-      [side * (model.arenaWidth * 0.46), 7.2, stageZ + stageDepth * 0.15],
-      [0, side > 0 ? -0.7 : 0.7, 0]
-    );
-  });
+  if (!isLala) {
+    const sideScreen = new THREE.MeshStandardMaterial({
+      color: 0x0b1220,
+      emissive: 0x1d4ed8,
+      emissiveIntensity: 1.15,
+      roughness: 0.35
+    });
+    [-1, 1].forEach((side) => {
+      addSolid(
+        THREE,
+        scene,
+        new THREE.PlaneGeometry(8.4, 4.8),
+        sideScreen,
+        [side * (model.arenaWidth * 0.46), 7.2, stageZ + stageDepth * 0.15],
+        [0, side > 0 ? -0.7 : 0.7, 0]
+      );
+    });
+  }
   addSolid(
     THREE,
     scene,
@@ -1078,7 +1459,7 @@ function createProceduralArenaRenderer(THREE, canvas, caption, stats, onContextL
 
   const updateScene = () => {
     if (!latest) return;
-    const nextKey = `${latest.venue?.id || "default"}:${latest.event?.stagePattern || "end_stage"}`;
+    const nextKey = `${latest.venue?.id || "default"}:${stagePatternFor(latest.venue, latest.event)}`;
     if (arenaKey !== nextKey) {
       disposeArena();
       arena = buildArenaScene(THREE, scene, latest.venue, latest.event);
