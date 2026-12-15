@@ -83,7 +83,7 @@
   font-weight: 750;
   white-space: nowrap;
 }
-.social-feed-groups button[aria-pressed="true"] { color: #ff4d8d; }
+.social-feed-groups button[aria-pressed="true"] { color: #ec4899; }
 .social-feed-groups button[aria-pressed="true"]::after {
   position: absolute;
   right: 12px;
@@ -91,7 +91,7 @@
   left: 12px;
   height: 3px;
   border-radius: 3px 3px 0 0;
-  background: #ff4d8d;
+  background: #ec4899;
   content: "";
 }
 
@@ -124,11 +124,26 @@
 .social-feed-quick-placeholder small { display: block; margin-top: 2px; color: #86868f; font-size: 11px; }
 .social-feed-quick-icon { display: inline-flex; color: #f4f4f7; }
 
-.social-feed-posts { max-width: 640px; margin: 0 auto; }
+.social-feed-spaces { max-width: 640px; margin: 0 auto 15px; }
+.social-feed-spaces-heading { padding: 0 16px 8px; color: #f4f4f7; font-size: 13px; font-weight: 750; }
+.social-feed-spaces-heading small { margin-left: 6px; color: #9999a3; font-size: 10px; font-weight: 500; }
+.social-feed-spaces-rail { display: flex; gap: 8px; overflow-x: auto; padding: 0 14px 3px; scrollbar-width: none; }
+.social-feed-spaces-rail::-webkit-scrollbar { display: none; }
+.social-feed-space { display: flex; flex: 0 0 auto; align-items: center; gap: 9px; padding: 8px 11px 8px 8px; border: 1px solid rgba(255,255,255,.1); border-radius: 999px; background: #19191d; }
+.social-feed-space-icon { display: grid; width: 38px; height: 38px; place-items: center; border: 2px solid #ec4899; border-radius: 50%; color: #fff; background: #7c3aed; }
+.social-feed-space strong, .social-feed-space small { display: block; white-space: nowrap; }
+.social-feed-space strong { font-size: 12px; }
+.social-feed-space small { margin-top: 3px; color: #aaaab2; font-size: 10px; }
+.social-feed-space-badge, .social-feed-preview-label { color: #e9a5cb; font-size: 10px; white-space: nowrap; }
+.social-feed-space-badge { padding: 4px 7px; border-radius: 999px; background: #3c2332; }
+
+.social-feed-posts { max-width: 640px; margin: 0 auto; padding: 0 14px; }
 .social-feed-post {
+  margin-bottom: 12px;
   padding: 17px 16px 13px;
-  border-bottom: 1px solid #2a2a32;
-  background: #18181d;
+  border: 1px solid rgba(255,255,255,.1);
+  border-radius: 16px;
+  background: #161618;
 }
 .social-feed-post-heading,
 .social-feed-author,
@@ -175,8 +190,10 @@
   white-space: pre-wrap;
   overflow-wrap: anywhere;
 }
-.social-feed-hashtag { color: #ff4d8d; font-weight: 650; }
+.social-feed-hashtag { color: #f472b6; font-weight: 650; }
+.social-feed-hashtag:nth-of-type(even) { color: #7cbcff; }
 .social-feed-photo-button {
+  position: relative;
   display: block;
   width: 100%;
   max-height: 540px;
@@ -186,7 +203,8 @@
   border-radius: 16px;
   background: #0d0d10;
 }
-.social-feed-photo-button img { display: block; width: 100%; max-height: 540px; object-fit: cover; }
+.social-feed-photo-button img, .social-feed-photo-button video { display: block; width: 100%; max-height: 540px; object-fit: cover; }
+.social-feed-play { position: absolute; top: 50%; left: 50%; transform: translate(-50%, -50%); color: white; font-size: 32px; text-shadow: 0 1px 8px #000; }
 .social-feed-binder-card {
   display: flex;
   align-items: center;
@@ -236,6 +254,7 @@
   background: transparent;
   font-size: 13px;
 }
+.social-feed-post-actions button:last-child { margin-left: auto; }
 .social-feed-post-actions button.is-active,
 .social-feed-post-actions button.is-active .social-feed-action-icon { color: #ff4d8d; }
 .social-feed-post-actions button.is-active [data-count="likes"] { color: #ff4d8d; }
@@ -340,29 +359,29 @@
 .social-feed-form-error { min-height: 18px; margin: 8px 0 0; color: #ff8eaf; font-size: 12px; }
 .social-feed-login-notice { margin: 12px 16px 0; padding: 10px; border-radius: 10px; color: #f4bfd3; background: #301a24; font-size: 11px; }
 
-.social-feed-detail { color: #fff; background: #000; }
+.social-feed-detail { overflow: hidden; color: #fff; background: #000; }
 .social-feed-detail-top { position: absolute; z-index: 2; top: 0; right: 0; left: 0; border: 0; }
 .social-feed-detail-image {
   display: flex;
   flex: 1 1 auto;
-  min-height: 42vh;
+  min-height: 0;
   align-items: center;
   justify-content: center;
-  padding: calc(60px + env(safe-area-inset-top)) 58px 8px 12px;
+  padding: calc(56px + env(safe-area-inset-top)) 0 0;
 }
-.social-feed-detail-image img { display: block; max-width: 100%; max-height: 68vh; object-fit: contain; }
+.social-feed-detail-image img, .social-feed-detail-image video { display: block; width: 100%; height: 100%; object-fit: contain; }
 .social-feed-detail-no-image { color: #888; }
 .social-feed-detail-rail {
   position: absolute;
   right: 12px;
-  top: 42%;
+  bottom: 30%;
   display: grid;
   gap: 18px;
 }
 .social-feed-detail-rail button { display: grid; justify-items: center; gap: 5px; border: 0; color: #fff; background: transparent; }
 .social-feed-detail-rail button span { font-size: 12px; text-shadow: 0 1px 5px #000; }
 .social-feed-detail-rail button.is-active { color: #ff4d8d; }
-.social-feed-detail-caption { padding: 14px 16px calc(22px + env(safe-area-inset-bottom)); background: #000; }
+.social-feed-detail-caption { flex: 0 1 auto; max-height: 34%; overflow-y: auto; padding: 14px 16px calc(22px + env(safe-area-inset-bottom)); background: #000; }
 .social-feed-detail-author { gap: 9px; }
 .social-feed-detail-author .social-feed-avatar { width: 40px; height: 40px; }
 .social-feed-detail-author strong { font-size: 14px; }
@@ -371,7 +390,7 @@
 .social-feed-detail-tags { display: flex; justify-content: flex-end; gap: 7px; margin-top: 12px; }
 .social-feed-group-badge,
 .social-feed-member-badge { padding: 6px 12px; border-radius: 999px; color: #fff; font-size: 11px; font-weight: 750; }
-.social-feed-group-badge { background: #ff4d8d; }
+.social-feed-group-badge { background: #ec4899; }
 .social-feed-member-badge { background: #8b5cf6; }
 
 .social-feed-comments-dialog { display: flex; flex-direction: column; }
@@ -392,7 +411,6 @@ body:has(#social-feed-root .social-feed-modal:not([hidden])) #kpop-bottom-nav { 
 
 @media (min-width: 700px) {
   .social-feed-header { padding-right: max(24px, calc((100vw - 640px) / 2)); padding-left: max(24px, calc((100vw - 640px) / 2)); }
-  .social-feed-post { margin-bottom: 12px; border: 1px solid #2b2b33; border-radius: 16px; }
 }
 
 @media (prefers-reduced-motion: reduce) {
