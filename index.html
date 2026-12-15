@@ -83,6 +83,7 @@
 
   <script src="./js/tailwind-config.js?v=202612140844"></script>
   <link rel="stylesheet" href="./styles.css?v=20261215-load-more">
+  <link rel="stylesheet" href="./css/social-feed.css?v=20261215-social-feed">
   <link rel="stylesheet" href="./css/smart-card-scanner.css?v=202612140844">
   <link rel="stylesheet" href="./liquid-glass.css?v=202612140844">
   <link rel="stylesheet" href="./mycards-binder.css?v=202612140844">
@@ -4888,7 +4889,7 @@ html.kp-ptr-pulling body {
   <script src="./js/ai-support.js?v=202612140844"></script>
   <script src="./js/daily-gacha.js?v=202612140844"></script>
   <script src="./js/auth-last-provider.js?v=202612140844"></script>
-  <script type="module" src="./js/app-main.js?v=20261215-boot-freeze"></script>
+  <script type="module" src="./js/app-main.js?v=20261215-social-feed"></script>
   <script type="module" src="./js/guest-login-screen.js?v=202612140844"></script>
 
   <div id="xlogin-help-modal" class="hidden fixed inset-0 z-[10040] modal-backdrop items-end sm:items-center justify-center p-3" style="padding-top: max(12px, env(safe-area-inset-top)); padding-bottom: max(12px, env(safe-area-inset-bottom));" onclick="if(event.target===this) closeGoogleLoginHelp()">
@@ -6984,6 +6985,31 @@ window.ILLIT_CARD_ALBUMS = ILLIT_CARD_ALBUMS;
       }
     };
     window.switchTab = function(tab) {
+      if (tab !== "home") window.socialFeed?.hide();
+      if (tab === "home" && window.socialFeed?.enabled) {
+        closeDetailModal();
+        window.closeHomeSearch?.();
+        if (window.currentPageTab === "mypage" && window._profileTabMode) window.closeUserProfileModal?.();
+        currentPageTab = "home";
+        window.currentPageTab = "home";
+        document.body.classList.toggle("home-tab", true);
+        document.body.classList.remove("my-page-tab-active", "binder-screen-active");
+        document.documentElement.classList.remove("my-page-tab-active", "binder-screen-active");
+        document.querySelectorAll("#kpop-bottom-nav .kpop-nav-btn").forEach((button) => {
+          const active = button.id === "nav-home";
+          button.classList.toggle("kpop-only-active", active);
+          button.classList.toggle("bg-white/70", active);
+          button.classList.toggle("shadow-sm", active);
+          button.classList.toggle("text-illit-darkPurple", active);
+          button.classList.toggle("text-gray-500", !active);
+          if (active) button.setAttribute("aria-current", "page");
+          else button.removeAttribute("aria-current");
+        });
+        window.LiquidGlass?.nav?.(document.getElementById("kpop-bottom-nav"));
+        window.socialFeed.show();
+        window.scrollTo(0, 0);
+        return;
+      }
       if (!currentUser && ["post", "mycards"].includes(tab)) {
         window.openAuthChoiceModal?.();
         return;

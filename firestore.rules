@@ -219,6 +219,59 @@ service cloud.firestore {
         );
     }
 
+    function validSocialPost(data) {
+      return data.keys().hasOnly([
+          'userId', 'username', 'displayName', 'avatarUrl', 'text', 'groupTag',
+          'memberTag', 'imageUrl', 'binderAttached', 'createdAt',
+          'likesCount', 'commentsCount', 'bookmarksCount', 'lastCommentId'
+        ])
+        && data.keys().hasAll([
+          'userId', 'username', 'displayName', 'avatarUrl', 'text', 'groupTag',
+          'memberTag', 'imageUrl', 'binderAttached', 'createdAt',
+          'likesCount', 'commentsCount', 'bookmarksCount', 'lastCommentId'
+        ])
+        && data.userId is string
+        && data.username is string && data.username.size() <= 50
+        && data.displayName is string && data.displayName.size() <= 60
+        && data.avatarUrl is string && data.avatarUrl.size() <= 2048
+        && data.text is string && data.text.size() <= 1500
+        && data.groupTag in ['ILLIT', 'LE SSERAFIM', 'Hearts2Hearts', 'aespa', 'IVE', 'NewJeans']
+        && data.memberTag is string && data.memberTag.size() <= 60
+        && data.imageUrl is string && data.imageUrl.size() <= 2048
+        && data.binderAttached is bool
+        && data.createdAt is timestamp
+        && data.likesCount is int && data.likesCount >= 0
+        && data.commentsCount is int && data.commentsCount >= 0
+        && data.bookmarksCount is int && data.bookmarksCount >= 0
+        && data.lastCommentId is string && data.lastCommentId.size() <= 150;
+    }
+
+    function validSocialCounterUpdate(postId, field, collectionName, childId) {
+      let childPath = /databases/$(database)/documents/socialPosts/$(postId)/$(collectionName)/$(childId);
+      let before = resource.data.get(field, 0);
+      let after = request.resource.data.get(field, 0);
+      return isNotSuspended()
+        && request.resource.data.diff(resource.data).affectedKeys().hasOnly([field])
+        && (
+          (!exists(childPath) && existsAfter(childPath) && after == before + 1)
+          || (exists(childPath) && !existsAfter(childPath) && after == before - 1 && after >= 0)
+        );
+    }
+
+    function validSocialCommentCountUpdate(postId) {
+      let commentId = request.resource.data.lastCommentId;
+      let commentPath = /databases/$(database)/documents/socialPosts/$(postId)/comments/$(commentId);
+      return isNotSuspended()
+        && request.resource.data.diff(resource.data).affectedKeys().hasOnly(['commentsCount', 'lastCommentId'])
+        && request.resource.data.lastCommentId is string
+        && request.resource.data.lastCommentId.size() > 0
+        && request.resource.data.lastCommentId != resource.data.get('lastCommentId', '')
+        && request.resource.data.commentsCount == resource.data.get('commentsCount', 0) + 1
+        && !exists(commentPath)
+        && existsAfter(commentPath)
+        && getAfter(commentPath).data.userId == request.auth.uid;
+    }
+
     // 通知配列の先頭1件追加のみ（本文200文字まで）
     function isOnePrependOnly() {
       let oldN = resource.data.get('notifications', []);
@@ -622,6 +675,84 @@ service cloud.firestore {
         );
         allow update: if false;
         allow delete: if isSignedIn() && (request.auth.uid == uid || isAdmin());
+      }
+    }
+
+    // SNS Homeフィードは既存の取引投稿とは別コレクションで管理する。
+    match /socialPosts/{postId} {
+      allow read: if true;
+      allow create: if isNotSuspended()
+        && request.resource.data.userId == request.auth.uid
+        && validSocialPost(request.resource.data)
+        && request.resource.data.likesCount == 0
+        && request.resource.data.commentsCount == 0
+        && request.resource.data.bookmarksCount == 0
+        && (isAdmin() || request.resource.data.createdAt == request.time);
+      allow update: if isAdmin()
+        || validSocialCounterUpdate(postId, 'likesCount', 'likes', request.auth.uid)
+        || validSocialCommentCountUpdate(postId)
+        || validSocialCounterUpdate(postId, 'bookmarksCount', 'bookmarks', request.auth.uid);
+      allow delete: if isSignedIn() && (isAdmin() || resource.data.userId == request.auth.uid);
+
+      match /likes/{uid} {
+        function parentPath() {
+          return /databases/$(database)/documents/socialPosts/$(postId);
+        }
+        allow read: if isSignedIn() && (request.auth.uid == uid || isAdmin());
+        allow create: if isNotSuspended()
+          && request.auth.uid == uid
+          && request.resource.data.keys().hasOnly(['uid', 'createdAt'])
+          && request.resource.data.uid == request.auth.uid
+          && request.resource.data.createdAt == request.time
+          && existsAfter(parentPath())
+          && getAfter(parentPath()).data.likesCount == get(parentPath()).data.get('likesCount', 0) + 1;
+        allow update: if false;
+        allow delete: if isNotSuspended()
+          && request.auth.uid == uid
+          && existsAfter(parentPath())
+          && getAfter(parentPath()).data.likesCount == get(parentPath()).data.get('likesCount', 0) - 1;
+      }
+
+      match /bookmarks/{uid} {
+        function parentPath() {
+          return /databases/$(database)/documents/socialPosts/$(postId);
+        }
+        allow read: if isSignedIn() && (request.auth.uid == uid || isAdmin());
+        allow create: if isNotSuspended()
+          && request.auth.uid == uid
+          && request.resource.data.keys().hasOnly(['uid', 'createdAt'])
+          && request.resource.data.uid == request.auth.uid
+          && request.resource.data.createdAt == request.time
+          && existsAfter(parentPath())
+          && getAfter(parentPath()).data.bookmarksCount == get(parentPath()).data.get('bookmarksCount', 0) + 1;
+        allow update: if false;
+        allow delete: if isNotSuspended()
+          && request.auth.uid == uid
+          && existsAfter(parentPath())
+          && getAfter(parentPath()).data.bookmarksCount == get(parentPath()).data.get('bookmarksCount', 0) - 1;
+      }
+
+      match /comments/{commentId} {
+        function parentPath() {
+          return /databases/$(database)/documents/socialPosts/$(postId);
+        }
+        allow read: if true;
+        allow create: if isNotSuspended()
+          && request.resource.data.keys().hasOnly(['userId', 'displayName', 'avatarUrl', 'text', 'createdAt'])
+          && request.resource.data.userId == request.auth.uid
+          && request.resource.data.displayName is string
+          && request.resource.data.displayName.size() <= 60
+          && request.resource.data.avatarUrl is string
+          && request.resource.data.avatarUrl.size() <= 2048
+          && request.resource.data.text is string
+          && request.resource.data.text.size() > 0
+          && request.resource.data.text.size() <= 500
+          && request.resource.data.createdAt == request.time
+          && existsAfter(parentPath())
+          && getAfter(parentPath()).data.lastCommentId == commentId
+          && getAfter(parentPath()).data.commentsCount == get(parentPath()).data.get('commentsCount', 0) + 1;
+        allow update: if false;
+        allow delete: if isAdmin();
       }
     }
 
