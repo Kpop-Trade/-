@@ -38,7 +38,7 @@
     })();
   </script>
   <script src="./js/boot-globals.js?v=202612140844"></script>
-  <script src="./js/swr-feed-cache.js?v=202612140844"></script>
+  <script src="./js/swr-feed-cache.js?v=20261215-boot-freeze"></script>
   <meta charset="UTF-8">
   <meta name="viewport" content="width=device-width, initial-scale=1.0, maximum-scale=1.0, user-scalable=no, viewport-fit=cover">
   <script src="./js/boot-error-overlay.js?v=202612140844"></script>
@@ -4918,7 +4918,7 @@ html.kp-ptr-pulling body {
   <script src="./js/ai-support.js?v=202612140844"></script>
   <script src="./js/daily-gacha.js?v=202612140844"></script>
   <script src="./js/auth-last-provider.js?v=202612140844"></script>
-  <script type="module" src="./js/app-main.js?v=20261214-boot-light"></script>
+  <script type="module" src="./js/app-main.js?v=20261215-boot-freeze"></script>
   <script type="module" src="./js/guest-login-screen.js?v=202612140844"></script>
 
   <div id="xlogin-help-modal" class="hidden fixed inset-0 z-[10040] modal-backdrop items-end sm:items-center justify-center p-3" style="padding-top: max(12px, env(safe-area-inset-top)); padding-bottom: max(12px, env(safe-area-inset-bottom));" onclick="if(event.target===this) closeGoogleLoginHelp()">
@@ -4961,7 +4961,7 @@ html.kp-ptr-pulling body {
     import { collection, collectionGroup, addDoc, getDocs, getDoc, getDocFromServer, doc, setDoc, updateDoc, deleteDoc, deleteField, query, where, orderBy, limit, startAfter, onSnapshot, serverTimestamp, increment, runTransaction, writeBatch } from "https://www.gstatic.com/firebasejs/10.8.0/firebase-firestore.js";
     import { getFunctions, httpsCallable } from "https://www.gstatic.com/firebasejs/10.8.0/firebase-functions.js";
     import { getStorage, ref as storageRef, uploadBytes, getDownloadURL } from "https://www.gstatic.com/firebasejs/10.8.0/firebase-storage.js";
-    import { getPersistentFirestore } from "./js/firestore-db.js";
+    import { getPersistentFirestore } from "./js/firestore-db.js?v=20261215-boot-freeze";
 
 
 
