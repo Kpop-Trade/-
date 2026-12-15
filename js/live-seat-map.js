@@ -1884,6 +1884,10 @@ window.openLiveSeatMap = function openLiveSeatMap() {
 
 window.closeLiveSeatMap = function closeLiveSeatMap() {
   closeSeatView3d();
+  if (document.body?.dataset.seatPage === "1") {
+    location.href = "/";
+    return;
+  }
   $("live-seat-map")?.classList.add("hidden");
   document.body.style.overflow = state.bodyOverflow;
   state.zoom = 1;
@@ -1932,3 +1936,8 @@ document.addEventListener("keydown", (event) => {
 });
 
 bindSeatAdmin();
+
+if (document.body?.dataset.seatPage === "1") {
+  $("live-seat-map")?.classList.remove("hidden");
+  void initLiveSeatMap();
+}
