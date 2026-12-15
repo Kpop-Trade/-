@@ -90,7 +90,7 @@ jobs:
         with:
           node-version: "22"
 
-      - name: Deploy Firestore rules
+      - name: Deploy Firestore and Storage rules
         env:
           FIREBASE_SERVICE_ACCOUNT: ${{ secrets.FIREBASE_SERVICE_ACCOUNT }}
         run: |
@@ -101,7 +101,7 @@ jobs:
           printf '%s' "$FIREBASE_SERVICE_ACCOUNT" > "$RUNNER_TEMP/firebase-sa.json"
           export GOOGLE_APPLICATION_CREDENTIALS="$RUNNER_TEMP/firebase-sa.json"
           npx --yes firebase-tools@13 deploy \
-            --only firestore:rules \
+            --only firestore:rules,storage \
             --project illit-7ecd4 \
             --non-interactive
 

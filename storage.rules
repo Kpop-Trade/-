@@ -28,6 +28,15 @@ service firebase.storage {
       allow delete: if isOwnerPath(userId);
     }
 
+    match /social-posts/{userId}/{postId}/{fileName} {
+      allow read: if true;
+      allow create, update: if isOwnerPath(userId)
+        && request.resource != null
+        && request.resource.size < 8 * 1024 * 1024
+        && request.resource.contentType == 'image/jpeg';
+      allow delete: if isOwnerPath(userId);
+    }
+
     match /{allPaths=**} {
       allow read, write: if false;
     }
