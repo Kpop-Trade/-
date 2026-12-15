@@ -608,7 +608,9 @@
     navigator.serviceWorker.register("/firebase-messaging-sw.js", { scope: "/", updateViaCache: "none" })
       .catch(function (error) { console.warn("Image cache service worker registration failed:", error); });
   }
-  if (window.MutationObserver && document.documentElement) {
+  function startImageWatch() {
+    if (window.__kpopImageWatchStarted || !window.MutationObserver || !document.documentElement) return;
+    window.__kpopImageWatchStarted = true;
     var imageObserver = new MutationObserver(function (records) {
       records.forEach(function (record) {
         if (record.type === "attributes") scanImages(record.target);
@@ -621,8 +623,11 @@
       attributes: true,
       attributeFilter: ["src"]
     });
-    scanImages(document.documentElement);
+    scanImages(document.body || document.documentElement);
   }
+  window.addEventListener("load", function () {
+    setTimeout(startImageWatch, 1200);
+  }, { once: true });
 
   function postListImage(post) {
     var keys = ["listThumb", "feedThumb", "thumb", "imageUrl", "photoUrl", "thumbnailUrl"];

@@ -6,8 +6,21 @@ import {
   initializeFirestore,
   getFirestore,
   persistentLocalCache,
-  persistentMultipleTabManager
+  persistentMultipleTabManager,
+  persistentSingleTabManager
 } from "https://www.gstatic.com/firebasejs/10.8.0/firebase-firestore.js";
+
+function useSingleTabPersistence() {
+  try {
+    const ios = /iPhone|iPad|iPod/i.test(navigator.userAgent)
+      || (navigator.platform === "MacIntel" && navigator.maxTouchPoints > 1);
+    const standalone = navigator.standalone === true
+      || window.matchMedia("(display-mode: standalone)").matches;
+    return ios || standalone;
+  } catch (error) {
+    return false;
+  }
+}
 
 export function getPersistentFirestore(app) {
   if (typeof window !== "undefined" && window.__mybiasFirestoreDb) {
@@ -15,13 +28,13 @@ export function getPersistentFirestore(app) {
   }
   let db;
   try {
+    const tabManager = useSingleTabPersistence()
+      ? persistentSingleTabManager({ forceOwnership: true })
+      : persistentMultipleTabManager();
     db = initializeFirestore(app, {
-      localCache: persistentLocalCache({
-        tabManager: persistentMultipleTabManager()
-      })
+      localCache: persistentLocalCache({ tabManager })
     });
   } catch (error) {
-    // Already initialized in this page (second module) — reuse the existing instance.
     db = getFirestore(app);
   }
   if (typeof window !== "undefined") window.__mybiasFirestoreDb = db;
