@@ -3446,9 +3446,23 @@ body:has(#group-post-modal:not(.hidden)) #sell-fab {
   min-height: 0 !important;
 }
 body.home-tab #post-list-section,
-body.home-tab #load-more-wrap,
 body.home-tab > footer {
   background-color: #FFFFFF;
+}
+body.home-tab #load-more-wrap {
+  background: transparent !important;
+  background-image: none !important;
+}
+body.home-tab #load-more-wrap button {
+  background: #16171b !important;
+  color: #f4f4f6 !important;
+  border: 1px solid #3a3d48 !important;
+  box-shadow: none !important;
+}
+body.home-tab #load-more-wrap button:hover,
+body.home-tab #load-more-wrap button:active {
+  background: #22232a !important;
+  color: #ffffff !important;
 }
 
 .legal-modal { z-index: 1000010 !important; }
