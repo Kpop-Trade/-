@@ -222,7 +222,7 @@ service cloud.firestore {
     function validSocialPost(data) {
       return data.keys().hasOnly([
           'userId', 'username', 'displayName', 'avatarUrl', 'text', 'groupTag',
-          'memberTag', 'imageUrl', 'binderAttached', 'createdAt',
+          'memberTag', 'imageUrl', 'videoUrl', 'binderAttached', 'createdAt',
           'likesCount', 'commentsCount', 'bookmarksCount', 'lastCommentId'
         ])
         && data.keys().hasAll([
@@ -235,9 +235,10 @@ service cloud.firestore {
         && data.displayName is string && data.displayName.size() <= 60
         && data.avatarUrl is string && data.avatarUrl.size() <= 2048
         && data.text is string && data.text.size() <= 1500
-        && data.groupTag in ['ILLIT', 'LE SSERAFIM', 'Hearts2Hearts', 'aespa', 'IVE', 'NewJeans']
+        && data.groupTag in ['ALL', 'ILLIT', 'LE SSERAFIM', 'Hearts2Hearts', 'aespa', 'IVE', 'NewJeans']
         && data.memberTag is string && data.memberTag.size() <= 60
         && data.imageUrl is string && data.imageUrl.size() <= 2048
+        && data.get('videoUrl', '') is string && data.get('videoUrl', '').size() <= 2048
         && data.binderAttached is bool
         && data.createdAt is timestamp
         && data.likesCount is int && data.likesCount >= 0
