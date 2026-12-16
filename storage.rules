@@ -33,7 +33,7 @@ service firebase.storage {
       allow create, update: if isOwnerPath(userId)
         && request.resource != null
         && request.resource.size < 8 * 1024 * 1024
-        && request.resource.contentType == 'image/jpeg';
+        && request.resource.contentType.matches('(image/jpeg|video/(mp4|webm|quicktime))');
       allow delete: if isOwnerPath(userId);
     }
 

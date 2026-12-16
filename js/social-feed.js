@@ -3,6 +3,7 @@ import {
   collection,
   deleteDoc,
   doc,
+  getCountFromServer,
   getDoc,
   getDocs,
   limit,
@@ -90,6 +91,7 @@ function icon(name, size = 22) {
     bell: '<path d="M18 8a6 6 0 0 0-12 0c0 7-3 7-3 9h18c0-2-3-2-3-9"/><path d="M10 21h4"/>',
     message: '<path d="M21 11.5a8.4 8.4 0 0 1-.9 3.8 8.5 8.5 0 0 1-7.6 4.7 8.4 8.4 0 0 1-3.8-.9L3 21l1.9-5.7a8.4 8.4 0 0 1-.9-3.8 8.5 8.5 0 0 1 4.7-7.6 8.4 8.4 0 0 1 3.8-.9h.5a8.5 8.5 0 0 1 8 8v.5z"/>',
     image: '<rect x="3" y="3" width="18" height="18" rx="3"/><circle cx="8.5" cy="8.5" r="1.5"/><path d="m21 15-5-5L5 21"/>',
+    camera: '<path d="M3 7h4l2-3h6l2 3h4v13H3z"/><circle cx="12" cy="13" r="3"/>',
     binder: '<path d="M4 5.5A1.5 1.5 0 0 1 5.5 4H20v16H5.5A1.5 1.5 0 0 1 4 18.5z"/><path d="M8 8h8M8 12h8"/>',
     heart: '<path d="M20.8 4.6a5.5 5.5 0 0 0-7.8 0L12 5.7l-1.1-1.1a5.5 5.5 0 0 0-7.8 7.8l1.1 1.1L12 21l7.8-7.5 1.1-1.1a5.5 5.5 0 0 0-.1-7.8z"/>',
     comment: '<path d="M21 11.5a8.4 8.4 0 0 1-.9 3.8 8.5 8.5 0 0 1-7.6 4.7 8.4 8.4 0 0 1-3.8-.9L3 21l1.9-5.7a8.4 8.4 0 0 1-.9-3.8 8.5 8.5 0 0 1 4.7-7.6 8.4 8.4 0 0 1 3.8-.9h.5a8.5 8.5 0 0 1 8 8v.5z"/>',
@@ -104,7 +106,7 @@ function icon(name, size = 22) {
   return `<svg width="${size}" height="${size}" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">${paths[name] || ""}</svg>`;
 }
 
-export function initializeSocialFeed({ db, auth, storage, isAdmin }) {
+export function initializeSocialFeed({ db, auth, storage, isAdmin, getPublicProfileStats }) {
   if (window.socialFeed) return window.socialFeed;
 
   const enabled = new URLSearchParams(location.search).get("feed") === "dev";
@@ -144,15 +146,6 @@ export function initializeSocialFeed({ db, auth, storage, isAdmin }) {
       ${GROUPS.map((group) => `<button type="button" data-group="${escapeHtml(group)}" aria-pressed="${group === "ALL"}">${escapeHtml(group === "NewJeans" || group === "aespa" ? group.toUpperCase() : group)}</button>`).join("")}
     </nav>
     <div class="social-feed-scroll">
-      <div class="social-feed-quick-post">
-        <button type="button" class="social-feed-quick-compose" data-action="compose" aria-label="投稿を作成">
-          <span class="social-feed-quick-avatar">${avatarMarkup("", "♡")}</span>
-          <span class="social-feed-quick-placeholder">いま何してる？</span>
-        </button>
-        <button type="button" class="social-feed-quick-icon" data-action="compose-image" aria-label="画像を添付して投稿">${icon("image")}</button>
-        <button type="button" class="social-feed-quick-icon" data-action="compose-binder" aria-label="バインダーを添付して投稿">${icon("binder")}</button>
-        <button type="button" class="social-feed-quick-icon" data-action="start-space" aria-label="LIVE Spaceを開始">${icon("audio")}</button>
-      </div>
       <section class="social-feed-spaces" aria-label="LIVE Space">
         <div class="social-feed-spaces-rail">
           <div class="social-feed-space"><span class="social-feed-space-icon">${icon("audio", 22)}</span><strong>LIVE Space:<br>カムバックを語ろう 🎧</strong></div>
@@ -162,11 +155,13 @@ export function initializeSocialFeed({ db, auth, storage, isAdmin }) {
       <div class="social-feed-posts" aria-live="polite"></div>
       <div class="social-feed-pagination"><span data-role="status"></span><button type="button" data-action="more">さらに読み込む</button></div>
     </div>
-    <div class="social-feed-modal" data-modal="compose" hidden></div>
+    <button type="button" class="social-feed-compose-fab" data-action="compose" aria-label="新規ポストを作成">+</button>
+    <div class="social-feed-modal social-feed-compose-modal" data-modal="compose" hidden></div>
     <div class="social-feed-modal social-feed-detail" data-modal="detail" hidden></div>
     <div class="social-feed-thread-backdrop" aria-hidden="true" hidden></div>
     <div class="social-feed-modal social-feed-comments" data-modal="comments" hidden></div>
     <div class="social-feed-modal social-feed-media-comments" data-modal="media-comments" hidden></div>`;
+  root.insertAdjacentHTML("beforeend", '<div class="social-feed-modal social-feed-profile" data-modal="profile" hidden></div>');
   document.body.appendChild(root);
   if (enabled) {
     const labels = {
@@ -186,7 +181,6 @@ export function initializeSocialFeed({ db, auth, storage, isAdmin }) {
   }
 
   const postsEl = root.querySelector(".social-feed-posts");
-  const quickAvatar = root.querySelector(".social-feed-quick-avatar");
   const statusEl = root.querySelector('[data-role="status"]');
   const moreButton = root.querySelector('[data-action="more"]');
   const modal = (name) => root.querySelector(`[data-modal="${name}"]`);
@@ -207,6 +201,14 @@ export function initializeSocialFeed({ db, auth, storage, isAdmin }) {
   let threadCloseListener = null;
   let threadClosing = false;
   let sheetState = null;
+  let composePreviewUrl = "";
+  let composeCloseTimer = null;
+  let composeSubmitting = false;
+  let profileState = null;
+  let profileRequest = 0;
+  let profileTouch = null;
+  let detailFromProfile = false;
+  let profileReturnHidden = false;
 
   function resetDetailMotion() {
     clearTimeout(detailCloseTimer);
@@ -242,10 +244,6 @@ export function initializeSocialFeed({ db, auth, storage, isAdmin }) {
     navPlaceholder = null;
   }
 
-  onAuthStateChanged(auth, (user) => {
-    quickAvatar.innerHTML = avatarMarkup(user?.photoURL, user?.displayName || user?.email || "♡", "social-feed-avatar");
-  });
-
   function show() {
     if (!enabled || !root.hidden) return;
     root.hidden = false;
@@ -264,6 +262,7 @@ export function initializeSocialFeed({ db, auth, storage, isAdmin }) {
     closeModal("compose");
     closeModal("detail");
     closeModal("comments");
+    closeModal("profile");
   }
 
   function setGroup(group) {
@@ -308,7 +307,8 @@ export function initializeSocialFeed({ db, auth, storage, isAdmin }) {
       moreButton.textContent = "さらに読み込む";
       state.cursor = snapshot.docs[snapshot.docs.length - 1] || state.cursor;
       state.hasMore = snapshot.docs.length === PAGE_SIZE;
-      const nextPosts = snapshot.docs.map((postDoc) => ({ id: postDoc.id, ...postDoc.data() }));
+      const nextPosts = snapshot.docs.map((postDoc) => ({ id: postDoc.id, ...postDoc.data() }))
+        .filter((post) => !state.posts.some((item) => item.id === post.id));
       state.posts.push(...nextPosts);
       if (state.previewPosts.length) {
         state.previewPosts = [];
@@ -344,7 +344,7 @@ export function initializeSocialFeed({ db, auth, storage, isAdmin }) {
     statusEl.textContent = message;
   }
 
-  function renderPosts(posts) {
+  function renderPosts(posts, target = postsEl) {
     const fragment = document.createDocumentFragment();
     posts.forEach((post) => {
       const card = document.createElement("article");
@@ -380,15 +380,15 @@ export function initializeSocialFeed({ db, auth, storage, isAdmin }) {
         </div>`;
       fragment.appendChild(card);
     });
-    postsEl.appendChild(fragment);
+    target.appendChild(fragment);
     posts.filter((post) => post.binderAttached && !post.preview).forEach((post) => {
       loadBinderPreview(post).catch((error) => console.warn("Public binder preview unavailable:", error?.code || error));
     });
   }
 
   async function loadBinderPreview(post) {
-    const target = root.querySelector(`[data-binder-grid="${CSS.escape(post.id)}"]`);
-    if (!target) return;
+    const targets = root.querySelectorAll(`[data-binder-grid="${CSS.escape(post.id)}"]`);
+    if (!targets.length) return;
     let cached = state.binderCache.get(post.userId);
     if (!cached) {
       cached = (async () => {
@@ -407,16 +407,14 @@ export function initializeSocialFeed({ db, auth, storage, isAdmin }) {
       state.binderCache.set(post.userId, cached);
     }
     const urls = await cached;
-    if (!target.isConnected) return;
-    if (!urls.length) {
-      target.innerHTML = '<span>♡</span><span>♡</span><span>♡</span><span>♡</span>';
-      return;
-    }
-    target.innerHTML = urls.map((url) => `<img src="${escapeHtml(url)}" alt="" loading="lazy" referrerpolicy="no-referrer">`).join("") + "<span>♡</span>".repeat(4 - urls.length);
+    targets.forEach((target) => {
+      if (!target.isConnected) return;
+      target.innerHTML = urls.map((url) => `<img src="${escapeHtml(url)}" alt="" loading="lazy" referrerpolicy="no-referrer">`).join("") + "<span>♡</span>".repeat(4 - urls.length);
+    });
   }
 
   function findPost(id) {
-    return state.posts.find((post) => post.id === id) || state.previewPosts.find((post) => post.id === id) || null;
+    return state.posts.find((post) => post.id === id) || state.previewPosts.find((post) => post.id === id) || profileState?.posts.find((post) => post.id === id) || null;
   }
 
   function updateCount(postId, key, delta) {
@@ -471,7 +469,7 @@ export function initializeSocialFeed({ db, auth, storage, isAdmin }) {
         <button type="button" data-action="share" data-post-id="${escapeHtml(post.id)}" aria-label="シェア">${icon("share", 28)}</button>
       </div>
       <footer class="social-feed-detail-caption">
-        <div class="social-feed-detail-author">${avatarMarkup(post.avatarUrl, post.displayName, "social-feed-avatar")}<strong>@${escapeHtml(String(post.username || "mybias").replace(/^@/, ""))}</strong><time>${escapeHtml(formatTime(date))}</time></div>
+        <div class="social-feed-detail-author"><button type="button" class="social-feed-profile-author" data-action="profile" data-post-id="${escapeHtml(post.id)}">${avatarMarkup(post.avatarUrl, post.displayName, "social-feed-avatar")}<strong>@${escapeHtml(String(post.username || "mybias").replace(/^@/, ""))}</strong></button><time>${escapeHtml(formatTime(date))}</time></div>
         <p>${renderText(post.text || "")}</p>
         <div class="social-feed-detail-tags">${post.groupTag ? `<span class="social-feed-group-badge">${escapeHtml(post.groupTag)}</span>` : ""}${post.memberTag ? `<span class="social-feed-member-badge">${escapeHtml(post.memberTag)}</span>` : ""}</div>
       </footer>
@@ -485,6 +483,8 @@ export function initializeSocialFeed({ db, auth, storage, isAdmin }) {
       if (hiddenThumbnail) hiddenThumbnail.classList.remove("social-feed-thumbnail-hidden");
       hiddenThumbnail = detailFromThread
         ? modal("comments").querySelector(`.social-feed-photo-button[data-post-id="${CSS.escape(post.id)}"]`)
+        : detailFromProfile
+          ? Array.from(modal("profile").querySelectorAll(`.social-feed-photo-button[data-post-id="${CSS.escape(post.id)}"], [data-role="profile-media"] [data-post-id="${CSS.escape(post.id)}"]`)).find((element) => element.getClientRects().length)
         : postsEl.querySelector(`.social-feed-photo-button[data-post-id="${CSS.escape(post.id)}"]`);
       hiddenThumbnail?.classList.add("social-feed-thumbnail-hidden");
       activeDetailIndex = index;
@@ -529,7 +529,8 @@ export function initializeSocialFeed({ db, auth, storage, isAdmin }) {
       detailCloseTimer = setTimeout(() => closeModal("detail"), 280);
     };
     const target = hiddenThumbnail?.getBoundingClientRect();
-    const scrollerRect = (detailFromThread ? modal("comments").querySelector(".social-feed-thread-scroll") : root.querySelector(".social-feed-scroll")).getBoundingClientRect();
+    const scrollContainer = detailFromThread ? modal("comments").querySelector(".social-feed-thread-scroll") : detailFromProfile ? modal("profile").querySelector(".social-feed-profile-scroll") : root.querySelector(".social-feed-scroll");
+    const scrollerRect = scrollContainer.getBoundingClientRect();
     const targetVisible = target && target.width && target.height
       && target.top >= scrollerRect.top && target.bottom <= scrollerRect.bottom
       && target.left >= 0 && target.right <= window.innerWidth;
@@ -571,13 +572,14 @@ export function initializeSocialFeed({ db, auth, storage, isAdmin }) {
   async function openDetail(post, fromThread = false) {
     if (detailClosing) return;
     const overlay = modal("detail");
-    const mediaPosts = (state.previewPosts.length ? state.previewPosts : state.posts)
+    const mediaPosts = (profileState && !modal("profile").hidden ? profileState.posts : state.previewPosts.length ? state.previewPosts : state.posts)
       .filter((item) => safeUrl(item.imageUrl) || safeUrl(item.videoUrl));
     const index = mediaPosts.findIndex((item) => item.id === post.id);
     if (index < 0) return;
     if (!overlay.hidden) closeModal("detail");
     resetDetailMotion();
     detailFromThread = fromThread;
+    detailFromProfile = !fromThread && Boolean(profileState && !modal("profile").hidden);
     modal("comments").classList.toggle("social-feed-thread-behind-media", fromThread);
     detailMediaPosts = mediaPosts;
     overlay.setAttribute("role", "dialog");
@@ -625,12 +627,24 @@ export function initializeSocialFeed({ db, auth, storage, isAdmin }) {
     if (Array.from(root.querySelectorAll(".social-feed-modal")).every((item) => item.hidden)) {
       document.body.classList.remove("social-feed-modal-open");
     }
-    if (name === "compose") state.selectedFile = null;
+    if (name === "compose") {
+      clearTimeout(composeCloseTimer);
+      composeCloseTimer = null;
+      if (composePreviewUrl) URL.revokeObjectURL(composePreviewUrl);
+      composePreviewUrl = "";
+      state.selectedFile = null;
+      element.classList.remove("is-open");
+      element.style.removeProperty("top");
+      element.style.removeProperty("bottom");
+      element.style.removeProperty("height");
+      root.classList.remove("social-feed-compose-open");
+    }
     if (name === "detail") {
       element.querySelectorAll("video").forEach((video) => video.pause());
       state.detailPost = null;
       resetDetailMotion();
       detailFromThread = false;
+      detailFromProfile = false;
       modal("comments").classList.remove("social-feed-thread-behind-media");
       restoreNav();
       element.replaceChildren();
@@ -651,9 +665,22 @@ export function initializeSocialFeed({ db, auth, storage, isAdmin }) {
       backdrop.style.removeProperty("opacity");
       backdrop.classList.remove("social-feed-thread-settling");
     }
+    if (name === "profile") {
+      profileRequest++;
+      profileState = null;
+      profileTouch = null;
+      root.classList.remove("social-feed-profile-open");
+      element.replaceChildren();
+      if (profileReturnHidden) {
+        root.hidden = true;
+        root.setAttribute("aria-hidden", "true");
+        profileReturnHidden = false;
+      }
+    }
   }
 
   function renderCompose() {
+    if (composeSubmitting) return;
     const user = currentUser();
     const admin = Boolean(isAdmin?.());
     const postModal = modal("compose");
@@ -661,23 +688,80 @@ export function initializeSocialFeed({ db, auth, storage, isAdmin }) {
     const avatar = user?.photoURL || "";
     state.selectedFile = null;
     postModal.innerHTML = `
-      <div class="social-feed-dialog" role="dialog" aria-modal="true" aria-labelledby="social-feed-compose-title">
-        <header><button type="button" data-action="close-compose" aria-label="閉じる">${icon("close")}</button><h2 id="social-feed-compose-title">新しい投稿</h2><button type="submit" form="social-feed-compose-form" class="social-feed-publish">投稿</button></header>
-        ${user ? "" : '<p class="social-feed-login-notice">投稿にはログインが必要です。投稿ボタンを押すとログイン画面を開きます。</p>'}
-        <form id="social-feed-compose-form">
-          <div class="social-feed-compose-author">${avatarMarkup(avatar, userName, "social-feed-avatar")}<strong>${escapeHtml(userName)}</strong></div>
-          <textarea name="text" maxlength="1500" placeholder="いま何してる？ トレカ・現場レポをシェアしよう..." aria-label="投稿内容"></textarea>
-          <div class="social-feed-compose-tags">
-            <label>グループ<select name="group">${GROUPS.slice(1).map((group) => `<option value="${escapeHtml(group)}" ${state.group === group ? "selected" : ""}>${escapeHtml(group)}</option>`).join("")}</select></label>
-            <label>メンバー<select name="member"><option value="">メンバーを選択</option>${(MEMBERS[state.group === "ALL" ? "ILLIT" : state.group] || []).map((member) => `<option value="${escapeHtml(member)}">${escapeHtml(member)}</option>`).join("")}</select></label>
-          </div>
-          <div class="social-feed-upload-row"><label class="social-feed-upload-button">${icon("image")} 写真を追加<input type="file" name="image" accept="image/*" hidden></label><span data-role="file-name">未選択</span></div>
-          <label class="social-feed-check"><input type="checkbox" name="binderAttached"><span>バインダー / 取引リクエストを添付</span></label>
-          ${admin && enabled ? renderSeedPanel(userName, avatar) : ""}
-          <p class="social-feed-form-error" data-role="form-error" role="alert"></p>
-        </form>
-      </div>`;
+      <form id="social-feed-compose-form" role="dialog" aria-modal="true" aria-label="新しい投稿">
+        <header class="social-feed-compose-header"><button type="button" data-action="close-compose">キャンセル</button><button type="submit" class="social-feed-publish" disabled>ポストする</button></header>
+        <div class="social-feed-compose-groups" role="group" aria-label="投稿先グループ">${GROUPS.map((group) => `<button type="button" data-compose-group="${escapeHtml(group)}" aria-pressed="${group === state.group}">${escapeHtml(group === "NewJeans" || group === "aespa" ? group.toUpperCase() : group)}</button>`).join("")}</div>
+        <input type="hidden" name="group" value="${escapeHtml(state.group)}">
+        <input type="file" name="image" accept="image/*,video/mp4,video/webm,video/quicktime" hidden>
+        <input type="file" name="camera" accept="image/*" capture="environment" hidden>
+        <input type="checkbox" name="binderAttached" hidden>
+        <div class="social-feed-compose-body">
+          ${user ? "" : '<p class="social-feed-login-notice">投稿にはログインが必要です。</p>'}
+          <div class="social-feed-compose-entry">${avatarMarkup(avatar, userName, "social-feed-avatar")}<div class="social-feed-compose-content">
+            <textarea name="text" maxlength="280" placeholder="いまどうしてる？" aria-label="投稿内容"></textarea>
+            <div class="social-feed-compose-preview" data-role="media-preview" hidden></div>
+            <div class="social-feed-compose-attachment" data-role="binder-preview" hidden><span>${icon("binder")} バインダー / 取引リクエスト</span><button type="button" data-action="remove-binder" aria-label="バインダー添付を削除">${icon("close")}</button></div>
+            <div class="social-feed-compose-tags"><label>メンバー<select name="member"><option value="">メンバーを選択</option>${(MEMBERS[state.group] || []).map((member) => `<option value="${escapeHtml(member)}">${escapeHtml(member)}</option>`).join("")}</select></label></div>
+            ${admin && enabled ? renderSeedPanel(userName, avatar) : ""}
+            <p class="social-feed-form-error" data-role="form-error" role="alert"></p>
+          </div></div>
+        </div>
+        <footer class="social-feed-compose-toolbar"><div class="social-feed-reply-status">🌐 全員が返信できます</div><div class="social-feed-compose-tools">
+          <div><button type="button" data-action="choose-media" aria-label="写真・動画を選択">${icon("image")}</button><button type="button" data-action="choose-camera" aria-label="カメラを起動">${icon("camera")}</button><button type="button" data-action="attach-binder" aria-label="バインダーを添付">${icon("binder")}</button><button type="button" data-action="insert-hashtag" aria-label="ハッシュタグを挿入">#</button></div>
+          <span class="social-feed-character-count" aria-label="残り280文字"><svg viewBox="0 0 36 36" aria-hidden="true"><circle cx="18" cy="18" r="15"></circle><circle data-role="progress" cx="18" cy="18" r="15"></circle></svg><span data-role="remaining">280</span></span>
+        </div></footer>
+      </form>`;
     openModal("compose");
+    root.classList.add("social-feed-compose-open");
+    resizeComposeViewport();
+    void postModal.offsetWidth;
+    postModal.classList.add("is-open");
+    postModal.querySelector("textarea").focus({ preventScroll: true });
+  }
+
+  function resizeComposeViewport() {
+    const viewport = window.visualViewport;
+    const element = modal("compose");
+    if (!viewport || element.hidden) return;
+    element.style.top = `${viewport.offsetTop}px`;
+    element.style.bottom = "auto";
+    element.style.height = `${viewport.height}px`;
+  }
+  window.visualViewport?.addEventListener("resize", resizeComposeViewport);
+  window.visualViewport?.addEventListener("scroll", resizeComposeViewport);
+
+  function closeCompose() {
+    if (composeSubmitting || modal("compose").hidden || composeCloseTimer) return;
+    modal("compose").classList.remove("is-open");
+    composeCloseTimer = setTimeout(() => closeModal("compose"), 260);
+  }
+
+  function updateCompose(form) {
+    const remaining = 280 - form.elements.text.value.length;
+    form.querySelector('[data-role="remaining"]').textContent = String(remaining);
+    form.querySelector(".social-feed-character-count").setAttribute("aria-label", `残り${remaining}文字`);
+    form.querySelector('[data-role="progress"]').style.strokeDashoffset = String(94.25 * remaining / 280);
+    form.querySelector(".social-feed-publish").disabled = composeSubmitting || (!form.elements.text.value.trim() && !state.selectedFile);
+    form.querySelector('[data-role="binder-preview"]').hidden = !form.elements.binderAttached.checked;
+  }
+
+  function setComposeFile(form, file) {
+    if (file && !file.type.startsWith("image/") && !["video/mp4", "video/webm", "video/quicktime"].includes(file.type)) {
+      form.querySelector('[data-role="form-error"]').textContent = "対応していないファイル形式です。";
+      return;
+    }
+    if (file && file.type.startsWith("video/") && file.size >= 8 * 1024 * 1024) {
+      form.querySelector('[data-role="form-error"]').textContent = "動画は8MB未満を選択してください。";
+      return;
+    }
+    if (composePreviewUrl) URL.revokeObjectURL(composePreviewUrl);
+    composePreviewUrl = file ? URL.createObjectURL(file) : "";
+    state.selectedFile = file;
+    const preview = form.querySelector('[data-role="media-preview"]');
+    preview.hidden = !file;
+    preview.innerHTML = file ? `${file.type.startsWith("video/") ? `<video src="${escapeHtml(composePreviewUrl)}" controls playsinline></video>` : `<img src="${escapeHtml(composePreviewUrl)}" alt="添付画像のプレビュー">`}<button type="button" data-action="remove-media" aria-label="添付を削除">${icon("close")}</button>` : "";
+    form.querySelector('[data-role="form-error"]').textContent = "";
+    updateCompose(form);
   }
 
   function loadPresets() {
@@ -692,7 +776,7 @@ export function initializeSocialFeed({ db, auth, storage, isAdmin }) {
   function renderSeedPanel(defaultName, defaultAvatar) {
     const presets = loadPresets();
     const options = presets.map((preset, index) => `<option value="${index}">${escapeHtml(preset.displayName || preset.username || `プリセット ${index + 1}`)}</option>`).join("");
-    const members = MEMBERS[state.group === "ALL" ? "ILLIT" : state.group] || [];
+    const members = MEMBERS[state.group] || [];
     return `<section class="social-feed-seed-panel">
       <h3>開発者用シード投稿パネル</h3><p>日時・投稿者を指定したシード投稿は管理者アカウントのみ作成できます。</p>
       <label class="social-feed-check"><input type="checkbox" name="seedMode"><span>開発者用の投稿者・日時を指定する</span></label>
@@ -748,18 +832,24 @@ export function initializeSocialFeed({ db, auth, storage, isAdmin }) {
     const seedMode = form.elements.seedMode?.checked === true;
     if (seedMode && (!enabled || !admin)) throw new Error("シード投稿を作成できるのは開発者モードの管理者のみです。");
     const text = form.elements.text.value.trim();
-    const imageFile = form.elements.image.files?.[0] || null;
-    if (!text && !imageFile) throw new Error("本文か画像を入力してください。");
+    const imageFile = state.selectedFile;
+    if (!text && !imageFile) throw new Error("本文か写真・動画を入力してください。");
+    if (form.elements.text.value.length > 280) throw new Error("本文は280文字以内で入力してください。");
 
     const postRef = doc(collection(db, "socialPosts"));
     let uploadedRef = null;
     try {
       let imageUrl = "";
+      let videoUrl = "";
       if (imageFile) {
-        const compressed = await compressImage(imageFile);
-        uploadedRef = storageRef(storage, `social-posts/${user.uid}/${postRef.id}/image.jpg`);
-        await uploadBytes(uploadedRef, compressed, { contentType: "image/jpeg", cacheControl: "public,max-age=31536000" });
-        imageUrl = await getDownloadURL(uploadedRef);
+        const isVideo = imageFile.type.startsWith("video/");
+        const media = isVideo ? imageFile : await compressImage(imageFile);
+        if (media.size >= 8 * 1024 * 1024) throw new Error("動画は8MB未満を選択してください。");
+        uploadedRef = storageRef(storage, `social-posts/${user.uid}/${postRef.id}/${isVideo ? "video" : "image.jpg"}`);
+        await uploadBytes(uploadedRef, media, { contentType: isVideo ? imageFile.type : "image/jpeg", cacheControl: "public,max-age=31536000" });
+        const url = await getDownloadURL(uploadedRef);
+        if (isVideo) videoUrl = url;
+        else imageUrl = url;
       }
 
       const selectedGroup = form.elements.group.value;
@@ -767,6 +857,7 @@ export function initializeSocialFeed({ db, auth, storage, isAdmin }) {
       const seedName = seedMode ? form.elements.seedDisplayName.value.trim() : "";
       const seedAvatar = seedMode ? safeUrl(form.elements.seedAvatar.value) : "";
       let createdAt = serverTimestamp();
+      let localDate = new Date();
       if (seedMode) {
         const days = Math.min(3650, Math.max(0, Number(form.elements.daysAgo.value) || 0));
         const [hours, minutes] = String(form.elements.postTime.value || "12:00").split(":").map(Number);
@@ -774,28 +865,43 @@ export function initializeSocialFeed({ db, auth, storage, isAdmin }) {
         backdate.setDate(backdate.getDate() - days);
         backdate.setHours(hours || 0, minutes || 0, 0, 0);
         createdAt = Timestamp.fromDate(backdate);
+        localDate = backdate;
       }
       const username = seedMode ? (seedUsername || "mybias_user") : (user.email?.split("@")[0] || user.uid.slice(0, 12));
       const displayName = seedMode ? (seedName || username) : (user.displayName || username);
       const avatarUrl = seedMode ? seedAvatar : safeUrl(user.photoURL);
-      await setDoc(postRef, {
+      const post = {
         userId: user.uid,
         username: username.slice(0, 50),
         displayName: displayName.slice(0, 60),
         avatarUrl: avatarUrl.slice(0, 2048),
-        text: text.slice(0, 1500),
+        text,
         groupTag: selectedGroup,
         memberTag: (seedMode ? form.elements.seedMember.value : form.elements.member.value).slice(0, 60),
         imageUrl: imageUrl.slice(0, 2048),
+        videoUrl: videoUrl.slice(0, 2048),
         binderAttached: form.elements.binderAttached.checked,
         createdAt,
         likesCount: 0,
         commentsCount: 0,
         bookmarksCount: 0,
         lastCommentId: ""
-      });
+      };
+      await setDoc(postRef, post);
+      uploadedRef = null;
       closeModal("compose");
-      if (state.group === "ALL" || state.group === selectedGroup) await loadPage(true);
+      if (state.group === "ALL" || state.group === selectedGroup) {
+        if (state.previewPosts.length) {
+          state.previewPosts = [];
+          postsEl.replaceChildren();
+        }
+        const localPost = { ...post, id: postRef.id, createdAt: localDate };
+        state.posts.unshift(localPost);
+        renderPosts([localPost]);
+        postsEl.prepend(postsEl.lastElementChild);
+        root.querySelector(".social-feed-scroll").scrollTop = 0;
+        statusEl.textContent = "";
+      }
       window.showToast?.("投稿しました", "success");
     } catch (error) {
       if (uploadedRef) {
@@ -809,9 +915,9 @@ export function initializeSocialFeed({ db, auth, storage, isAdmin }) {
     const name = comment.displayName || "ユーザー";
     const handle = String(comment.username || comment.userId || "user").replace(/^@/, "");
     return `<article class="social-feed-comment">
-      ${avatarMarkup(comment.avatarUrl, name, "social-feed-avatar social-feed-comment-avatar")}
+      <button type="button" class="social-feed-comment-profile" data-action="comment-profile" data-user-id="${escapeHtml(comment.userId || "")}" data-name="${escapeHtml(name)}" data-handle="${escapeHtml(handle)}" data-avatar="${escapeHtml(safeUrl(comment.avatarUrl))}" aria-label="プロフィールを表示">${avatarMarkup(comment.avatarUrl, name, "social-feed-avatar social-feed-comment-avatar")}</button>
       <div class="social-feed-comment-body">
-        <div class="social-feed-comment-heading"><strong>${escapeHtml(name)}</strong><span>@${escapeHtml(handle)} · ${escapeHtml(formatTime(dateOf(comment.createdAt)))}</span><button type="button" data-action="comment-menu" aria-label="返信のその他の操作">${icon("more", 20)}</button></div>
+        <div class="social-feed-comment-heading"><button type="button" class="social-feed-comment-profile" data-action="comment-profile" data-user-id="${escapeHtml(comment.userId || "")}" data-name="${escapeHtml(name)}" data-handle="${escapeHtml(handle)}" data-avatar="${escapeHtml(safeUrl(comment.avatarUrl))}"><strong>${escapeHtml(name)}</strong> <span>@${escapeHtml(handle)} · ${escapeHtml(formatTime(dateOf(comment.createdAt)))}</span></button><button type="button" data-action="comment-menu" aria-label="返信のその他の操作">${icon("more", 20)}</button></div>
         <p>${renderText(comment.text || "")}</p>
         <button type="button" data-action="comment-like" class="social-feed-comment-like" aria-label="返信にいいね">${icon("heart", 18)}</button>
       </div>
@@ -1047,10 +1153,213 @@ export function initializeSocialFeed({ db, auth, storage, isAdmin }) {
   }
 
   function navigateProfile(post) {
-    if (typeof window.openUserProfile === "function") {
-      window.openUserProfile(post.userId, post.displayName || post.username || "ユーザー", post.avatarUrl || "");
-    } else {
-      window.showToast?.("プロフィールを開けませんでした", "error");
+    if (!post.userId) {
+      window.showToast?.("プロフィールを表示できません", "info");
+      return;
+    }
+    if (!detailOverlay.hidden) closeModal("detail");
+    if (!modal("comments").hidden) closeModal("comments");
+    openSocialProfile(post);
+  }
+
+  async function loadProfilePosts() {
+    const profile = profileState;
+    if (!profile || profile.loading || !profile.hasMore) return;
+    const request = profileRequest;
+    profile.loading = true;
+    const status = modal("profile").querySelector('[data-role="profile-status"]');
+    status.textContent = "読み込み中...";
+    try {
+      let docs;
+      try {
+        const constraints = [where("userId", "==", profile.uid), orderBy("createdAt", "desc")];
+        if (profile.cursor) constraints.push(startAfter(profile.cursor));
+        constraints.push(limit(PAGE_SIZE));
+        docs = (await getDocs(query(collection(db, "socialPosts"), ...constraints))).docs;
+        profile.cursor = docs[docs.length - 1] || null;
+        profile.hasMore = docs.length === PAGE_SIZE;
+      } catch (error) {
+        if (error?.code !== "failed-precondition") throw error;
+        console.warn("Profile index unavailable; sorting posts locally:", error);
+        docs = (await getDocs(query(collection(db, "socialPosts"), where("userId", "==", profile.uid)))).docs;
+        profile.hasMore = false;
+      }
+      if (request !== profileRequest) return;
+      const next = docs.map((item) => ({ id: item.id, ...item.data() }))
+        .filter((item) => !profile.posts.some((post) => post.id === item.id));
+      profile.posts.push(...next);
+      profile.posts.sort((a, b) => (dateOf(b.createdAt)?.getTime() || 0) - (dateOf(a.createdAt)?.getTime() || 0));
+      renderProfilePosts();
+    } catch (error) {
+      console.error("Profile posts load failed:", error);
+      if (request === profileRequest) status.textContent = "投稿を読み込めませんでした。もう一度お試しください。";
+    } finally {
+      profile.loading = false;
+    }
+  }
+
+  function renderProfilePosts() {
+    const profile = profileState;
+    if (!profile) return;
+    const overlay = modal("profile");
+    const list = overlay.querySelector('[data-role="profile-posts"]');
+    const grid = overlay.querySelector('[data-role="profile-media"]');
+    list.replaceChildren();
+    renderPosts(profile.posts, list);
+    grid.innerHTML = profile.posts.filter((post) => safeUrl(post.imageUrl) || safeUrl(post.videoUrl)).map((post) =>
+      `<button type="button" data-action="detail" data-post-id="${escapeHtml(post.id)}" aria-label="メディアを表示">${safeUrl(post.videoUrl) ? `<video src="${escapeHtml(safeUrl(post.videoUrl))}" preload="metadata" muted playsinline></video>` : `<img src="${escapeHtml(safeUrl(post.imageUrl))}" alt="">`}</button>`).join("");
+    overlay.querySelector('[data-role="profile-count"]').textContent = profile.total == null ? `${profile.posts.length}${profile.hasMore ? "件以上" : "件"}のポスト` : `${profile.total}件のポスト`;
+    overlay.querySelector('[data-role="profile-status"]').textContent = profile.posts.length ? "" : "まだ投稿がありません。";
+    overlay.querySelector('[data-action="profile-more"]').hidden = !profile.hasMore || overlay.querySelector('[data-tab="binder"]').getAttribute("aria-pressed") === "true";
+  }
+
+  function openSocialProfile(post) {
+    const uid = post.userId;
+    if (root.hidden) {
+      profileReturnHidden = true;
+      root.hidden = false;
+      root.setAttribute("aria-hidden", "false");
+    }
+    profileRequest++;
+    profileState = { uid, name: post.displayName, username: post.username, avatarUrl: post.avatarUrl, posts: [], cursor: null, hasMore: true, loading: false };
+    const overlay = modal("profile");
+    const name = post.displayName || post.username || "ユーザー";
+    overlay.innerHTML = `<div class="social-feed-profile-dialog" role="dialog" aria-modal="true" aria-label="プロフィール">
+      <header><button type="button" data-action="close-profile" aria-label="戻る">${icon("back")}</button><div><strong>${escapeHtml(name)}</strong><small data-role="profile-count">読み込み中...</small></div></header>
+      <div class="social-feed-profile-scroll">
+        <div class="social-feed-profile-info">${avatarMarkup(post.avatarUrl, name, "social-feed-avatar")}<strong>${escapeHtml(name)}</strong><span>@${escapeHtml(String(post.username || uid).replace(/^@/, ""))}</span><p data-role="profile-bio"></p><span data-role="profile-providers"></span></div>
+        <nav class="social-feed-profile-tabs" aria-label="プロフィール"><button type="button" data-action="profile-tab" data-tab="posts" aria-pressed="true">ポスト</button><button type="button" data-action="profile-tab" data-tab="media" aria-pressed="false">メディア</button><button type="button" data-action="profile-tab" data-tab="binder" aria-pressed="false">バインダー</button></nav>
+        <div data-role="profile-posts" class="social-feed-posts"></div><div data-role="profile-media" class="social-feed-profile-grid" hidden></div>
+        <div data-role="profile-binder" class="social-feed-profile-binder" hidden><p data-role="binder-status">読み込み中...</p><div class="social-feed-profile-grid" data-role="binder-cards"></div><button type="button" data-action="profile-binder">公開バインダーを見る</button></div>
+        <p data-role="profile-status"></p><button type="button" data-action="profile-more" hidden>さらに読み込む</button>
+      </div></div>`;
+    root.classList.add("social-feed-profile-open");
+    openModal("profile");
+    loadProfilePosts();
+    loadProfileBinder(uid, profileRequest);
+    loadProfileMetadata(uid, profileRequest);
+  }
+
+  async function loadProfileMetadata(uid, request) {
+    const overlay = modal("profile");
+    if (uid === currentUser()?.uid) {
+      const providers = (currentUser().providerData || []).map((provider) => ({ "google.com": "Google", "twitter.com": "X" })[provider.providerId]).filter(Boolean);
+      overlay.querySelector('[data-role="profile-providers"]').textContent = providers.length ? `${providers.join(" / ")} 連携済み` : "";
+    }
+    if (getPublicProfileStats) {
+      try {
+        const result = await getPublicProfileStats({ uid });
+        if (request === profileRequest) overlay.querySelector('[data-role="profile-bio"]').textContent = result.data?.bio || "";
+      } catch (error) {
+        console.warn("Public profile information unavailable:", error);
+        if (request === profileRequest) overlay.querySelector('[data-role="profile-bio"]').textContent = "自己紹介を取得できませんでした。";
+      }
+    }
+    try {
+      const count = await getCountFromServer(query(collection(db, "socialPosts"), where("userId", "==", uid)));
+      if (request !== profileRequest) return;
+      profileState.total = count.data().count;
+      overlay.querySelector('[data-role="profile-count"]').textContent = `${profileState.total}件のポスト`;
+    } catch (error) {
+      console.warn("Profile post count unavailable:", error);
+    }
+  }
+
+  async function loadProfileBinder(uid, request) {
+    const overlay = modal("profile");
+    const status = overlay.querySelector('[data-role="binder-status"]');
+    try {
+      const publicDoc = await getDoc(doc(db, "publicCollections", uid));
+      if (request !== profileRequest) return;
+      if (!publicDoc.exists() || publicDoc.data()?.public !== true) {
+        status.textContent = "バインダーは非公開です。";
+        overlay.querySelector('[data-action="profile-binder"]').hidden = true;
+        return;
+      }
+      const cards = await getDocs(query(collection(db, "users", uid, "myCards"), where("status", "in", ["owned", "trade"]), limit(20)));
+      if (request !== profileRequest) return;
+      const entries = cards.docs.map((item) => item.data());
+      overlay.querySelector('[data-role="binder-cards"]').innerHTML = entries.map((card) => {
+        const raw = card.imageUrl || card.photoUrl || card.image || card.customCard?.imageUrl || "";
+        const image = window.coercePhotocardUrl?.(raw) || raw;
+        const url = /^data:image\/(?:jpeg|png|webp|gif);base64,[a-z0-9+/=\s]+$/i.test(image) ? image : safeUrl(image);
+        return url ? `<img src="${escapeHtml(url)}" alt="トレカ" loading="lazy">` : '<span>トレカ</span>';
+      }).join("");
+      status.textContent = entries.length ? "" : "公開カードはありません。";
+    } catch (error) {
+      console.error("Public binder load failed:", error);
+      if (request === profileRequest) status.textContent = "バインダーを読み込めませんでした。";
+    }
+  }
+
+  if (enabled) {
+    const myPage = document.getElementById("mypage-section");
+    const account = document.getElementById("mypage-account-area");
+    if (myPage && account) {
+      const history = document.createElement("section");
+      history.className = "social-feed-my-history";
+      history.innerHTML = '<h2>自分のポスト</h2><div data-role="my-posts"></div><p data-role="my-post-status"></p><button type="button" data-role="my-post-more" hidden>さらに読み込む</button>';
+      account.appendChild(history);
+      let owner = null;
+      let generation = 0;
+      async function loadMyPosts(reset = false) {
+        const user = currentUser();
+        if (!user || myPage.classList.contains("hidden")) return;
+        if (reset || !owner || owner.uid !== user.uid) {
+          generation++;
+          owner = { uid: user.uid, docs: [], cursor: null, more: true, loading: false };
+          history.querySelector('[data-role="my-posts"]').replaceChildren();
+        }
+        const current = owner;
+        if (current.loading || !current.more) return;
+        const id = generation;
+        current.loading = true;
+        const status = history.querySelector('[data-role="my-post-status"]');
+        status.textContent = "読み込み中...";
+        try {
+          let docs;
+          try {
+            const constraints = [where("userId", "==", user.uid), orderBy("createdAt", "desc")];
+            if (current.cursor) constraints.push(startAfter(current.cursor));
+            constraints.push(limit(PAGE_SIZE));
+            docs = (await getDocs(query(collection(db, "socialPosts"), ...constraints))).docs;
+            current.cursor = docs[docs.length - 1] || null;
+            current.more = docs.length === PAGE_SIZE;
+          } catch (error) {
+            if (error?.code !== "failed-precondition") throw error;
+            console.warn("Profile index unavailable; sorting posts locally:", error);
+            docs = (await getDocs(query(collection(db, "socialPosts"), where("userId", "==", user.uid)))).docs;
+            current.more = false;
+          }
+          if (id !== generation) return;
+          current.docs.push(...docs.map((item) => ({ id: item.id, ...item.data() })));
+          current.docs.sort((a, b) => (dateOf(b.createdAt)?.getTime() || 0) - (dateOf(a.createdAt)?.getTime() || 0));
+          history.querySelector('[data-role="my-posts"]').innerHTML = current.docs.map((post) => `<button type="button" class="social-feed-my-post" data-id="${escapeHtml(post.id)}"><strong>@${escapeHtml(post.username || "mybias")}</strong><p>${renderText(post.text || "")}</p>${safeUrl(post.imageUrl) ? `<img src="${escapeHtml(safeUrl(post.imageUrl))}" alt="">` : safeUrl(post.videoUrl) ? '<span>▶ 動画</span>' : ""}</button>`).join("");
+          status.textContent = current.docs.length ? "" : "まだ投稿がありません。";
+          history.querySelector('[data-role="my-post-more"]').hidden = !current.more;
+        } catch (error) {
+          console.error("My posts load failed:", error);
+          if (id === generation) status.textContent = "投稿を読み込めませんでした。";
+        } finally {
+          current.loading = false;
+        }
+      }
+      history.addEventListener("click", (event) => {
+        if (event.target.closest('[data-role="my-post-more"]')) loadMyPosts();
+        const item = event.target.closest("[data-id]");
+        const post = owner?.docs.find((entry) => entry.id === item?.dataset.id);
+        if (post) openSocialProfile(post);
+      });
+      root.addEventListener("social-feed-post-deleted", () => loadMyPosts(true));
+      new MutationObserver(() => {
+        history.hidden = myPage.classList.contains("hidden") || !currentUser();
+        if (!history.hidden) loadMyPosts(true);
+      }).observe(myPage, { attributes: true, attributeFilter: ["class"] });
+      history.hidden = true;
+      onAuthStateChanged(auth, () => {
+        history.hidden = myPage.classList.contains("hidden") || !currentUser();
+        if (!history.hidden) loadMyPosts(true);
+      });
     }
   }
 
@@ -1061,7 +1370,8 @@ export function initializeSocialFeed({ db, auth, storage, isAdmin }) {
         window.showToast?.("このユーザーのバインダーは非公開です", "info");
         return;
       }
-      navigateProfile(post);
+      if (typeof window.openUserProfile === "function") window.openUserProfile(post.userId, post.displayName || post.username || "ユーザー", post.avatarUrl || "");
+      else window.showToast?.("バインダーを開けませんでした", "error");
     } catch (error) {
       console.error("Public binder check failed:", error);
       window.showToast?.("バインダーを開けませんでした", "error");
@@ -1072,6 +1382,14 @@ export function initializeSocialFeed({ db, auth, storage, isAdmin }) {
     if (sheetState && detailOverlay.contains(event.target) && event.target.closest(".social-feed-detail-image")) {
       event.stopPropagation();
       animateMediaSheet(true);
+      return;
+    }
+    const composeGroup = event.target.closest("[data-compose-group]");
+    if (composeGroup) {
+      const form = composeGroup.closest("form");
+      form.elements.group.value = composeGroup.dataset.composeGroup;
+      form.querySelectorAll("[data-compose-group]").forEach((item) => item.setAttribute("aria-pressed", String(item === composeGroup)));
+      form.elements.group.dispatchEvent(new Event("change", { bubbles: true }));
       return;
     }
     const groupButton = event.target.closest("[data-group]");
@@ -1085,7 +1403,7 @@ export function initializeSocialFeed({ db, auth, storage, isAdmin }) {
         detailOverlay.classList.toggle("social-feed-detail-ui-hidden");
       } else {
         const card = event.target.closest(".social-feed-post");
-        const post = card && postsEl.contains(card) ? findPost(card.dataset.postId) : null;
+        const post = card && (postsEl.contains(card) || modal("profile").contains(card)) ? findPost(card.dataset.postId) : null;
         if (post) openComments(post);
       }
       return;
@@ -1097,16 +1415,45 @@ export function initializeSocialFeed({ db, auth, storage, isAdmin }) {
       window.showToast?.("プレビューのため、この操作は利用できません", "info");
       return;
     }
-    if (action === "compose" || action === "compose-image" || action === "compose-binder") {
-      renderCompose();
-      if (action === "compose-image") modal("compose").querySelector('input[name="image"]').click();
-      if (action === "compose-binder") modal("compose").querySelector('input[name="binderAttached"]').checked = true;
+    if (action === "compose") renderCompose();
+    else if (action === "choose-media" || action === "choose-camera") {
+      const input = button.closest("form").elements[action === "choose-media" ? "image" : "camera"];
+      input.value = "";
+      input.click();
+    }
+    else if (action === "remove-media") setComposeFile(button.closest("form"), null);
+    else if (action === "attach-binder" || action === "remove-binder") {
+      const form = button.closest("form");
+      form.elements.binderAttached.checked = action === "attach-binder";
+      updateCompose(form);
+    }
+    else if (action === "insert-hashtag") {
+      const form = button.closest("form");
+      const field = form.elements.text;
+      const start = field.selectionStart;
+      const end = field.selectionEnd;
+      if (field.value.length - (end - start) < 280) field.setRangeText("#", start, end, "end");
+      field.focus();
+      updateCompose(form);
     }
     else if (action === "start-space") window.showToast?.("LIVE Spaceはまだ利用できません", "info");
-    else if (action === "close-compose") closeModal("compose");
+    else if (action === "close-compose") closeCompose();
     else if (action === "close-detail") animateDetailClose();
     else if (action === "close-comments") closeModal("comments");
     else if (action === "close-media-comments") animateMediaSheet(true);
+    else if (action === "close-profile") closeModal("profile");
+    else if (action === "profile-more") loadProfilePosts();
+    else if (action === "profile-tab") {
+      const overlay = modal("profile");
+      overlay.querySelectorAll('[data-action="profile-tab"]').forEach((item) => item.setAttribute("aria-pressed", String(item === button)));
+      ["posts", "media", "binder"].forEach((tab) => { overlay.querySelector(`[data-role="profile-${tab}"]`).hidden = tab !== button.dataset.tab; });
+      overlay.querySelector('[data-action="profile-more"]').hidden = button.dataset.tab === "binder" || !profileState?.hasMore;
+      overlay.querySelector('[data-role="profile-status"]').hidden = button.dataset.tab === "binder";
+    }
+    else if (action === "profile-binder" && profileState) {
+      navigateBinder({ userId: profileState.uid, displayName: profileState.name, username: profileState.username, avatarUrl: profileState.avatarUrl });
+    }
+    else if (action === "comment-profile") navigateProfile({ userId: button.dataset.userId, displayName: button.dataset.name, username: button.dataset.handle, avatarUrl: button.dataset.avatar });
     else if (action === "focus-reply") modal("comments").querySelector('input[name="comment"]')?.focus();
     else if (action === "comment-menu" || action === "comment-like") window.showToast?.("この操作はまだ利用できません", "info");
     else if (action === "more") loadPage().catch((error) => {
@@ -1136,9 +1483,15 @@ export function initializeSocialFeed({ db, auth, storage, isAdmin }) {
         if (window.confirm("この投稿を削除しますか？")) {
           deleteDoc(doc(db, "socialPosts", post.id)).then(() => {
             state.posts = state.posts.filter((item) => item.id !== post.id);
-            root.querySelector(`[data-post-id="${CSS.escape(post.id)}"]`)?.remove();
+            root.querySelectorAll(`.social-feed-post[data-post-id="${CSS.escape(post.id)}"]`).forEach((item) => item.remove());
+            if (profileState) {
+              profileState.posts = profileState.posts.filter((item) => item.id !== post.id);
+              if (post.userId === profileState.uid && profileState.total != null) profileState.total = Math.max(0, profileState.total - 1);
+              renderProfilePosts();
+            }
             if (state.detailPost?.id === post.id) closeModal("detail");
             if (state.commentsPost?.id === post.id) closeModal("comments");
+            root.dispatchEvent(new Event("social-feed-post-deleted"));
           }).catch((error) => {
             console.error("Social feed post delete failed:", error);
             window.showToast?.("投稿を削除できませんでした", "error");
@@ -1210,6 +1563,32 @@ export function initializeSocialFeed({ db, auth, storage, isAdmin }) {
     openComments(post);
   });
   const threadOverlay = modal("comments");
+  const profileOverlay = modal("profile");
+  profileOverlay.addEventListener("touchstart", (event) => {
+    if (event.touches.length !== 1 || !detailOverlay.hidden || !modal("comments").hidden) return;
+    const touch = event.touches[0];
+    if (touch.clientX > window.innerWidth * .35) return;
+    profileTouch = { id: touch.identifier, x: touch.clientX, y: touch.clientY, dx: 0, direction: null };
+  }, { passive: true });
+  profileOverlay.addEventListener("touchmove", (event) => {
+    if (!profileTouch || event.touches.length !== 1) return;
+    const touch = Array.from(event.touches).find((item) => item.identifier === profileTouch.id);
+    if (!touch) return;
+    const dx = touch.clientX - profileTouch.x;
+    const dy = touch.clientY - profileTouch.y;
+    if (!profileTouch.direction && Math.hypot(dx, dy) >= 10) profileTouch.direction = dx > 0 && Math.abs(dx) > Math.abs(dy) ? "back" : "scroll";
+    if (profileTouch.direction !== "back") return;
+    if (event.cancelable) event.preventDefault();
+    profileTouch.dx = Math.max(0, dx);
+    profileOverlay.style.transform = `translate3d(${profileTouch.dx}px, 0, 0)`;
+  }, { passive: false });
+  profileOverlay.addEventListener("touchend", () => {
+    if (!profileTouch) return;
+    if (profileTouch.direction === "back" && profileTouch.dx >= window.innerWidth * .3) closeModal("profile");
+    profileOverlay.style.removeProperty("transform");
+    profileTouch = null;
+  });
+  profileOverlay.addEventListener("touchcancel", () => { profileTouch = null; profileOverlay.style.removeProperty("transform"); });
   threadOverlay.addEventListener("touchstart", (event) => {
     if (event.touches.length !== 1 || threadClosing || !detailOverlay.hidden) return;
     const touch = event.touches[0];
@@ -1383,10 +1762,8 @@ export function initializeSocialFeed({ db, auth, storage, isAdmin }) {
   root.addEventListener("change", (event) => {
     const form = event.target.closest("#social-feed-compose-form");
     if (!form) return;
-    if (event.target.name === "image") {
-      state.selectedFile = event.target.files?.[0] || null;
-      const name = form.querySelector('[data-role="file-name"]');
-      if (name) name.textContent = state.selectedFile?.name || "未選択";
+    if (event.target.name === "image" || event.target.name === "camera") {
+      if (event.target.files?.[0]) setComposeFile(form, event.target.files[0]);
     } else if (event.target.name === "group") {
       updateSeedMembers(form);
       const memberSelect = form.elements.member;
@@ -1405,18 +1782,31 @@ export function initializeSocialFeed({ db, auth, storage, isAdmin }) {
       }
     }
   });
+  root.addEventListener("input", (event) => {
+    const form = event.target.closest("#social-feed-compose-form");
+    if (form && event.target.name === "text") updateCompose(form);
+  });
   root.addEventListener("submit", (event) => {
     if (event.target.id === "social-feed-compose-form") {
       event.preventDefault();
       const form = event.target;
       const publish = root.querySelector(".social-feed-publish");
       const error = form.querySelector('[data-role="form-error"]');
-      publish.disabled = true;
+      if (composeSubmitting || publish.disabled) return;
+      composeSubmitting = true;
+      form.classList.add("is-submitting");
+      form.elements.text.readOnly = true;
+      updateCompose(form);
       error.textContent = "";
       submitPost(form).catch((reason) => {
         console.error("Social feed post failed:", reason);
         error.textContent = reason?.message || "投稿に失敗しました。もう一度お試しください。";
-      }).finally(() => { publish.disabled = false; });
+      }).finally(() => {
+        composeSubmitting = false;
+        form.classList.remove("is-submitting");
+        form.elements.text.readOnly = false;
+        if (form.isConnected && !modal("compose").hidden) updateCompose(form);
+      });
     } else if (event.target.matches(".social-feed-comment-form")) {
       event.preventDefault();
       const form = event.target;
@@ -1437,7 +1827,10 @@ export function initializeSocialFeed({ db, auth, storage, isAdmin }) {
       animateMediaSheet(true);
       return;
     }
-    ["comments", "detail", "compose"].forEach(closeModal);
+    if (!modal("compose").hidden) { closeCompose(); return; }
+    if (!detailOverlay.hidden) { closeModal("detail"); return; }
+    if (!modal("comments").hidden) { closeModal("comments"); return; }
+    closeModal("profile");
   });
 
   if (enabled && window.currentPageTab === "home") show();
