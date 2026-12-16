@@ -58,7 +58,7 @@ function ensureMyPageLoginButton(user) {
     import { getFunctions, httpsCallable } from "https://www.gstatic.com/firebasejs/10.8.0/firebase-functions.js";
     import { getStorage, ref as storageRef, uploadBytes, getDownloadURL } from "https://www.gstatic.com/firebasejs/10.8.0/firebase-storage.js";
     import { getPersistentFirestore } from "./firestore-db.js?v=20261215-boot-freeze";
-    import { initializeSocialFeed } from "./social-feed.js?v=20261216-profile";
+    import { initializeSocialFeed } from "./social-feed.js?v=20261216-r2";
     import {
       decodeDinoVector,
       deleteDinoVectorEntry,
@@ -1271,7 +1271,7 @@ function postsEmptyHtml(msg, hint, extraClass = "") {
     let activePresentCampaigns = [];
     let currentPageTab = "home";
     window.currentPageTab = currentPageTab;
-    initializeSocialFeed({ db, auth, storage, isAdmin, getPublicProfileStats: rewardCalls.getPublicProfileStats });
+    initializeSocialFeed({ db, auth, isAdmin, getPublicProfileStats: rewardCalls.getPublicProfileStats });
     let postModalReturnTab = null;
     const pendingInviteStorageKey = "pending-registration-invite-code";
     function normalizeInviteCode(raw) {

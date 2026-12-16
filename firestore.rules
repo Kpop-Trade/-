@@ -222,8 +222,8 @@ service cloud.firestore {
     function validSocialPost(data) {
       return data.keys().hasOnly([
           'userId', 'username', 'displayName', 'avatarUrl', 'text', 'groupTag',
-          'memberTag', 'imageUrl', 'videoUrl', 'binderAttached', 'createdAt',
-          'likesCount', 'commentsCount', 'bookmarksCount', 'lastCommentId'
+          'memberTag', 'imageUrl', 'videoUrl', 'thumbnailUrl', 'videoExpiresAt', 'binderAttached', 'createdAt',
+          'likesCount', 'commentsCount', 'bookmarksCount', 'lastCommentId', 'poll'
         ])
         && data.keys().hasAll([
           'userId', 'username', 'displayName', 'avatarUrl', 'text', 'groupTag',
@@ -239,12 +239,57 @@ service cloud.firestore {
         && data.memberTag is string && data.memberTag.size() <= 60
         && data.imageUrl is string && data.imageUrl.size() <= 2048
         && data.get('videoUrl', '') is string && data.get('videoUrl', '').size() <= 2048
+        && (!('thumbnailUrl' in data) && !('videoExpiresAt' in data)
+          || (data.get('videoUrl', '') != ''
+            && data.thumbnailUrl is string && data.thumbnailUrl.size() > 0 && data.thumbnailUrl.size() <= 2048
+            && data.videoExpiresAt is int && data.videoExpiresAt > 0))
         && data.binderAttached is bool
         && data.createdAt is timestamp
         && data.likesCount is int && data.likesCount >= 0
         && data.commentsCount is int && data.commentsCount >= 0
         && data.bookmarksCount is int && data.bookmarksCount >= 0
-        && data.lastCommentId is string && data.lastCommentId.size() <= 150;
+        && data.lastCommentId is string && data.lastCommentId.size() <= 150
+        && (!('poll' in data) || validSocialPoll(data));
+    }
+
+    function validSocialPollOption(options, index) {
+      return options[index] is string && options[index].size() > 0 && options[index].size() <= 25;
+    }
+
+    function validSocialPoll(data) {
+      let poll = data.poll;
+      return poll is map && poll.keys().hasOnly(['options', 'durationHours', 'counts'])
+        && poll.keys().hasAll(['options', 'durationHours', 'counts'])
+        && data.createdAt == request.time
+        && poll.options is list && poll.options.size() >= 2 && poll.options.size() <= 4
+        && validSocialPollOption(poll.options, 0) && validSocialPollOption(poll.options, 1)
+        && (poll.options.size() < 3 || validSocialPollOption(poll.options, 2))
+        && (poll.options.size() < 4 || validSocialPollOption(poll.options, 3))
+        && poll.durationHours in [12, 24, 72, 168]
+        && poll.counts == {'0': 0, '1': 0, '2': 0, '3': 0};
+    }
+
+    function validSocialVoteUpdate(postId) {
+      let votePath = /databases/$(database)/documents/socialPosts/$(postId)/pollVotes/$(request.auth.uid);
+      let choice = getAfter(votePath).data.choice;
+      let key = choice;
+      let before = resource.data.poll;
+      let after = request.resource.data.poll;
+      return isNotSuspended()
+        && 'poll' in resource.data
+        && request.time < resource.data.createdAt + duration.value(before.durationHours, 'h')
+        && !exists(votePath) && existsAfter(votePath)
+        && validSocialVoteChoice(choice, before.options)
+        && request.resource.data.diff(resource.data).affectedKeys().hasOnly(['poll'])
+        && after.diff(before).affectedKeys().hasOnly(['counts'])
+        && after.counts.diff(before.counts).affectedKeys().hasOnly([key])
+        && after.counts[key] == before.counts[key] + 1;
+    }
+
+    function validSocialVoteChoice(choice, options) {
+      return choice in ['0', '1']
+        || (choice == '2' && options.size() >= 3)
+        || (choice == '3' && options.size() >= 4);
     }
 
     function validSocialCounterUpdate(postId, field, collectionName, childId) {
@@ -692,8 +737,38 @@ service cloud.firestore {
       allow update: if isAdmin()
         || validSocialCounterUpdate(postId, 'likesCount', 'likes', request.auth.uid)
         || validSocialCommentCountUpdate(postId)
-        || validSocialCounterUpdate(postId, 'bookmarksCount', 'bookmarks', request.auth.uid);
+        || validSocialCounterUpdate(postId, 'bookmarksCount', 'bookmarks', request.auth.uid)
+        || validSocialVoteUpdate(postId);
       allow delete: if isSignedIn() && (isAdmin() || resource.data.userId == request.auth.uid);
+
+      match /pollVotes/{uid} {
+        function parentPath() {
+          return /databases/$(database)/documents/socialPosts/$(postId);
+        }
+        allow read: if isSignedIn() && (request.auth.uid == uid || isAdmin());
+        allow create: if isNotSuspended() && uid == request.auth.uid
+          && request.resource.data.keys().hasOnly(['choice', 'createdAt'])
+          && request.resource.data.keys().hasAll(['choice', 'createdAt'])
+          && request.resource.data.choice is string
+          && request.resource.data.createdAt == request.time
+          && exists(parentPath())
+          && validSocialVoteForParent();
+        allow update, delete: if false;
+
+        function validSocialVoteForParent() {
+          let before = get(parentPath()).data;
+          let after = getAfter(parentPath()).data;
+          let choice = request.resource.data.choice;
+          let key = choice;
+          return 'poll' in before
+            && request.time < before.createdAt + duration.value(before.poll.durationHours, 'h')
+            && validSocialVoteChoice(choice, before.poll.options)
+            && after.diff(before).affectedKeys().hasOnly(['poll'])
+            && after.poll.diff(before.poll).affectedKeys().hasOnly(['counts'])
+            && after.poll.counts.diff(before.poll.counts).affectedKeys().hasOnly([key])
+            && after.poll.counts[key] == before.poll.counts[key] + 1;
+        }
+      }
 
       match /likes/{uid} {
         function parentPath() {

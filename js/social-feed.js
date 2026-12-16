@@ -16,13 +16,9 @@ import {
   where
 } from "https://www.gstatic.com/firebasejs/10.8.0/firebase-firestore.js";
 import { onAuthStateChanged } from "https://www.gstatic.com/firebasejs/10.8.0/firebase-auth.js";
-import {
-  deleteObject,
-  getDownloadURL,
-  ref as storageRef,
-  uploadBytes
-} from "https://www.gstatic.com/firebasejs/10.8.0/firebase-storage.js";
-
+const UPLOAD_WORKER = "https://mybias-upload-worker.darekatoosyaberi.workers.dev";
+const R2_ORIGIN = "https://pub-6612f3e521bc46d28b3418eff56b5f4c.r2.dev";
+const VIDEO_LIFETIME = 90 * 24 * 60 * 60 * 1000;
 const GROUPS = ["ALL", "ILLIT", "LE SSERAFIM", "Hearts2Hearts", "NewJeans", "aespa", "IVE"];
 const MEMBERS = {
   ILLIT: ["ウォニ", "ミンジュ", "モカ", "イロハ", "ユナ"],
@@ -92,6 +88,7 @@ function icon(name, size = 22) {
     message: '<path d="M21 11.5a8.4 8.4 0 0 1-.9 3.8 8.5 8.5 0 0 1-7.6 4.7 8.4 8.4 0 0 1-3.8-.9L3 21l1.9-5.7a8.4 8.4 0 0 1-.9-3.8 8.5 8.5 0 0 1 4.7-7.6 8.4 8.4 0 0 1 3.8-.9h.5a8.5 8.5 0 0 1 8 8v.5z"/>',
     image: '<rect x="3" y="3" width="18" height="18" rx="3"/><circle cx="8.5" cy="8.5" r="1.5"/><path d="m21 15-5-5L5 21"/>',
     camera: '<path d="M3 7h4l2-3h6l2 3h4v13H3z"/><circle cx="12" cy="13" r="3"/>',
+    poll: '<path d="M4 5h10M4 10h16M4 15h7M4 20h13"/>',
     binder: '<path d="M4 5.5A1.5 1.5 0 0 1 5.5 4H20v16H5.5A1.5 1.5 0 0 1 4 18.5z"/><path d="M8 8h8M8 12h8"/>',
     heart: '<path d="M20.8 4.6a5.5 5.5 0 0 0-7.8 0L12 5.7l-1.1-1.1a5.5 5.5 0 0 0-7.8 7.8l1.1 1.1L12 21l7.8-7.5 1.1-1.1a5.5 5.5 0 0 0-.1-7.8z"/>',
     comment: '<path d="M21 11.5a8.4 8.4 0 0 1-.9 3.8 8.5 8.5 0 0 1-7.6 4.7 8.4 8.4 0 0 1-3.8-.9L3 21l1.9-5.7a8.4 8.4 0 0 1-.9-3.8 8.5 8.5 0 0 1 4.7-7.6 8.4 8.4 0 0 1 3.8-.9h.5a8.5 8.5 0 0 1 8 8v.5z"/>',
@@ -106,7 +103,7 @@ function icon(name, size = 22) {
   return `<svg width="${size}" height="${size}" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">${paths[name] || ""}</svg>`;
 }
 
-export function initializeSocialFeed({ db, auth, storage, isAdmin, getPublicProfileStats }) {
+export function initializeSocialFeed({ db, auth, isAdmin, getPublicProfileStats }) {
   if (window.socialFeed) return window.socialFeed;
 
   const enabled = new URLSearchParams(location.search).get("feed") === "dev";
@@ -114,7 +111,6 @@ export function initializeSocialFeed({ db, auth, storage, isAdmin, getPublicProf
     enabled,
     db,
     auth,
-    storage,
     isAdmin,
     group: "ALL",
     posts: [],
@@ -126,7 +122,11 @@ export function initializeSocialFeed({ db, auth, storage, isAdmin, getPublicProf
     previewPosts: [],
     selectedFile: null,
     binderCache: new Map(),
-    reactionCache: new Map()
+    reactionCache: new Map(),
+    pollVotes: new Map(),
+    pollRevisions: new Map(),
+    voting: new Set(),
+    pollTimers: new Map()
   };
 
   const root = document.createElement("section");
@@ -204,11 +204,14 @@ export function initializeSocialFeed({ db, auth, storage, isAdmin, getPublicProf
   let composePreviewUrl = "";
   let composeCloseTimer = null;
   let composeSubmitting = false;
+  let composeGroup = "ALL";
+  let composeBinder = false;
   let profileState = null;
   let profileRequest = 0;
   let profileTouch = null;
   let detailFromProfile = false;
   let profileReturnHidden = false;
+  const mediaTimers = new Map();
 
   function resetDetailMotion() {
     clearTimeout(detailCloseTimer);
@@ -344,6 +347,144 @@ export function initializeSocialFeed({ db, auth, storage, isAdmin, getPublicProf
     statusEl.textContent = message;
   }
 
+  function pollMarkup(post) {
+    if (!post.poll || !Array.isArray(post.poll.options)) return "";
+    return `<div class="social-feed-poll" data-poll-id="${escapeHtml(post.id)}" aria-label="投票"></div>`;
+  }
+
+  function paintPoll(post) {
+    const poll = post.poll;
+    if (!poll) return;
+    const end = dateOf(post.createdAt)?.getTime() + poll.durationHours * 3600000;
+    if (!Number.isFinite(end)) return;
+    const remaining = end - Date.now();
+    if (remaining > 0 && !state.pollTimers.has(post.id)) {
+      state.pollTimers.set(post.id, setTimeout(() => {
+        state.pollTimers.delete(post.id);
+        paintPoll(post);
+        loadPoll(post);
+      }, remaining));
+    }
+    const vote = state.pollVotes.get(`${currentUser()?.uid || ""}:${post.id}`);
+    const results = remaining <= 0 || vote?.choice != null;
+    const counts = poll.counts || {};
+    const total = poll.options.reduce((sum, _, i) => sum + (Number(counts[i]) || 0), 0);
+    const time = remaining <= 0 ? "終了" : remaining < 3600000 ? `残り${Math.ceil(remaining / 60000)}分` : remaining < 86400000 ? `残り${Math.ceil(remaining / 3600000)}時間` : `残り${Math.ceil(remaining / 86400000)}日`;
+    root.querySelectorAll(`[data-poll-id="${CSS.escape(post.id)}"]`).forEach((target) => {
+      if (!results && currentUser() && !vote) {
+        target.innerHTML = '<p>投票を読み込み中...</p>';
+        return;
+      }
+      if (vote?.error) {
+        target.innerHTML = '<p>投票状態を読み込めませんでした。</p><button type="button" data-action="retry-poll" data-post-id="' + escapeHtml(post.id) + '">再試行</button>';
+        return;
+      }
+      target.innerHTML = poll.options.map((option, i) => {
+        const percent = total ? Math.round((Number(counts[i]) || 0) * 100 / total) : 0;
+        return results
+          ? `<div class="social-feed-poll-result"><span class="social-feed-poll-bar" style="width:${percent}%"></span><span>${escapeHtml(option)}${vote?.choice === i ? " ✓" : ""}</span><strong>${percent}%</strong></div>`
+          : `<button type="button" data-action="vote" data-post-id="${escapeHtml(post.id)}" data-option="${i}" ${state.voting.has(post.id) ? "disabled" : ""}>${escapeHtml(option)}</button>`;
+      }).join("") + `<small>${total}票 · ${time}</small>`;
+    });
+  }
+
+  async function loadPoll(post) {
+    if (!post.poll || post.preview) return;
+    const user = currentUser();
+    const key = `${user?.uid || ""}:${post.id}`;
+    const revision = state.pollRevisions.get(post.id) || 0;
+    try {
+      const latest = await getDoc(doc(db, "socialPosts", post.id));
+      if (!latest.exists() || !latest.data().poll) throw new Error("投票が見つかりません。");
+      const poll = latest.data().poll;
+      const snapshot = user ? await getDoc(doc(db, "socialPosts", post.id, "pollVotes", user.uid)) : null;
+      if ((state.pollRevisions.get(post.id) || 0) !== revision) return;
+      [post, ...state.posts, ...(profileState?.posts || [])].filter((item) => item.id === post.id).forEach((item) => { item.poll = poll; });
+      state.pollVotes.set(key, { choice: snapshot?.exists() ? Number(snapshot.data().choice) : null });
+    } catch (error) {
+      if ((state.pollRevisions.get(post.id) || 0) !== revision) return;
+      console.error("Poll state load failed:", error);
+      state.pollVotes.set(key, { error: true });
+    }
+    paintPoll(post);
+  }
+
+  async function votePoll(post, choice) {
+    const user = currentUser();
+    if (!user) {
+      window.openAuthChoiceModal?.();
+      return;
+    }
+    if (state.voting.has(post.id)) return;
+    state.voting.add(post.id);
+    state.pollRevisions.set(post.id, (state.pollRevisions.get(post.id) || 0) + 1);
+    paintPoll(post);
+    const postRef = doc(db, "socialPosts", post.id);
+    const voteRef = doc(db, "socialPosts", post.id, "pollVotes", user.uid);
+    try {
+      const updated = await runTransaction(db, async (transaction) => {
+        const postSnapshot = await transaction.get(postRef);
+        const voteSnapshot = await transaction.get(voteRef);
+        if (!postSnapshot.exists()) throw new Error("投稿が見つかりません。");
+        const data = postSnapshot.data();
+        if (voteSnapshot.exists()) throw new Error("すでに投票済みです。");
+        if (!data.poll || !Number.isInteger(choice) || choice < 0 || choice >= data.poll.options.length) throw new Error("選択肢が無効です。");
+        const created = dateOf(data.createdAt);
+        if (!created || created.getTime() + data.poll.durationHours * 3600000 <= Date.now()) throw new Error("投票は終了しました。");
+        const counts = { ...data.poll.counts, [choice]: data.poll.counts[choice] + 1 };
+        transaction.set(voteRef, { choice: String(choice), createdAt: serverTimestamp() });
+        transaction.update(postRef, { "poll.counts": counts });
+        return { ...data.poll, counts };
+      });
+      [post, ...state.posts, ...(profileState?.posts || [])].filter((item) => item.id === post.id).forEach((item) => { item.poll = updated; });
+      state.pollVotes.set(`${user.uid}:${post.id}`, { choice });
+    } finally {
+      state.voting.delete(post.id);
+      state.pollRevisions.set(post.id, (state.pollRevisions.get(post.id) || 0) + 1);
+      paintPoll(post);
+      loadPoll(post);
+    }
+  }
+
+  function addPollOption(editor) {
+    const options = editor.querySelector('[data-role="poll-options"]');
+    if (options.children.length >= 4) return;
+    const input = document.createElement("input");
+    input.name = "pollOption";
+    input.maxLength = 25;
+    input.placeholder = `選択肢 ${options.children.length + 1}`;
+    input.setAttribute("aria-label", input.placeholder);
+    options.appendChild(input);
+    editor.querySelector('[data-action="add-poll-option"]').hidden = options.children.length >= 4;
+  }
+
+  function mediaMarkup(post, mode) {
+    const video = safeUrl(post.videoUrl);
+    const expired = video && post.videoExpiresAt && Date.now() > post.videoExpiresAt;
+    const image = safeUrl(video ? post.thumbnailUrl : post.imageUrl);
+    if (expired) return `${image ? `<img src="${escapeHtml(image)}" alt="動画のサムネイル">` : ""}<span class="social-feed-expired-video">動画の公開期間（90日）が終了しました</span>`;
+    if (video && (mode === "detail" || !image)) return `<video src="${escapeHtml(video)}" ${mode === "detail" ? "controls" : ""} preload="metadata" muted playsinline></video>${mode !== "detail" ? '<span class="social-feed-play">▶</span>' : ""}`;
+    return `${image ? `<img src="${escapeHtml(image)}" alt="${video ? "動画のサムネイル" : "投稿画像"}" loading="lazy" referrerpolicy="no-referrer">` : ""}${video ? '<span class="social-feed-play">▶</span>' : ""}`;
+  }
+
+  function scheduleMediaExpiry(post) {
+    if (!post.videoUrl || !Number.isFinite(post.videoExpiresAt) || mediaTimers.has(post.id)) return;
+    const wait = post.videoExpiresAt - Date.now() + 1;
+    if (wait <= 0) return;
+    const timer = setTimeout(() => {
+      mediaTimers.delete(post.id);
+      if (Date.now() <= post.videoExpiresAt) {
+        scheduleMediaExpiry(post);
+        return;
+      }
+      root.querySelectorAll(`[data-media-post-id="${CSS.escape(post.id)}"]`).forEach((element) => {
+        element.querySelectorAll("video").forEach((video) => video.pause());
+        element.innerHTML = mediaMarkup(post, element.dataset.mediaMode);
+      });
+    }, Math.min(wait, 2147483647));
+    mediaTimers.set(post.id, timer);
+  }
+
   function renderPosts(posts, target = postsEl) {
     const fragment = document.createDocumentFragment();
     posts.forEach((post) => {
@@ -366,12 +507,13 @@ export function initializeSocialFeed({ db, auth, storage, isAdmin, getPublicProf
         <div class="social-feed-post-content">
           <div class="social-feed-post-heading">
             <button type="button" class="social-feed-author" data-action="profile" data-post-id="${escapeHtml(post.id)}">
-              <strong>@${escapeHtml(String(post.username || "mybias").replace(/^@/, ""))}</strong><time>${escapeHtml(formatTime(date))}</time>
+              <strong>${escapeHtml(post.displayName || post.username || "ユーザー")}</strong><span>@${escapeHtml(String(post.username || "mybias").replace(/^@/, ""))}</span><time>${escapeHtml(formatTime(date))}</time>
             </button>
             ${post.preview ? '<span class="social-feed-preview-label">プレビュー</span>' : `<button type="button" class="social-feed-icon-button" data-action="post-menu" data-post-id="${escapeHtml(post.id)}" aria-label="その他">${icon("more")}</button>`}
           </div>
           ${post.text ? `<p class="social-feed-text">${renderText(post.text)}</p>` : ""}
-          ${photo || video ? `<button type="button" class="social-feed-photo-button" data-action="detail" data-post-id="${escapeHtml(post.id)}" aria-label="投稿を全画面で表示">${video ? `<video src="${escapeHtml(video)}" preload="metadata" muted playsinline></video><span class="social-feed-play">▶</span>` : `<img src="${escapeHtml(photo)}" alt="投稿画像" loading="lazy" referrerpolicy="no-referrer">`}</button>` : ""}
+          ${pollMarkup(post)}
+          ${photo || video ? `<button type="button" class="social-feed-photo-button" data-action="detail" data-post-id="${escapeHtml(post.id)}" data-media-post-id="${escapeHtml(post.id)}" data-media-mode="preview" aria-label="投稿を全画面で表示">${mediaMarkup(post, "preview")}</button>` : ""}
           ${binder}
           <div class="social-feed-post-actions">
             <button type="button" data-action="like" data-post-id="${escapeHtml(post.id)}" aria-label="いいね"><span class="social-feed-action-icon">${icon("heart")}</span><span data-count="likes">${Number(post.likesCount) || 0}</span></button>
@@ -381,6 +523,8 @@ export function initializeSocialFeed({ db, auth, storage, isAdmin, getPublicProf
       fragment.appendChild(card);
     });
     target.appendChild(fragment);
+    posts.forEach(scheduleMediaExpiry);
+    posts.filter((post) => post.poll).forEach((post) => { paintPoll(post); loadPoll(post); });
     posts.filter((post) => post.binderAttached && !post.preview).forEach((post) => {
       loadBinderPreview(post).catch((error) => console.warn("Public binder preview unavailable:", error?.code || error));
     });
@@ -457,11 +601,9 @@ export function initializeSocialFeed({ db, auth, storage, isAdmin, getPublicProf
 
   function detailSlideMarkup(post) {
     const date = dateOf(post.createdAt);
-    const photo = safeUrl(post.imageUrl);
-    const video = safeUrl(post.videoUrl);
     return `<section class="social-feed-detail-slide" data-slide-post-id="${escapeHtml(post.id)}">
       <div class="social-feed-detail-top"><button type="button" data-action="close-detail" aria-label="戻る">${icon("back", 26)}</button><button type="button" data-action="post-menu" data-post-id="${escapeHtml(post.id)}" aria-label="その他">${icon("more", 26)}</button></div>
-      <div class="social-feed-detail-image">${video ? `<video src="${escapeHtml(video)}" controls muted playsinline preload="metadata"></video>` : `<img src="${escapeHtml(photo)}" alt="投稿画像">`}</div>
+      <div class="social-feed-detail-image" data-media-post-id="${escapeHtml(post.id)}" data-media-mode="detail">${mediaMarkup(post, "detail")}</div>
       <div class="social-feed-detail-rail">
         <button type="button" data-action="like" data-post-id="${escapeHtml(post.id)}" aria-label="いいね">${icon("heart", 28)}<span data-count="likes">${Number(post.likesCount) || 0}</span></button>
         <button type="button" data-action="comments" data-post-id="${escapeHtml(post.id)}" aria-label="コメント">${icon("comment", 28)}<span data-count="comments">${Number(post.commentsCount) || 0}</span></button>
@@ -586,6 +728,7 @@ export function initializeSocialFeed({ db, auth, storage, isAdmin, getPublicProf
     overlay.setAttribute("aria-modal", "true");
     overlay.setAttribute("aria-label", "投稿詳細");
     overlay.innerHTML = `<div class="social-feed-detail-scroller">${mediaPosts.map(detailSlideMarkup).join("")}</div>`;
+    mediaPosts.forEach(scheduleMediaExpiry);
     overlay.classList.remove("social-feed-detail-ui-hidden", "social-feed-detail-dismiss");
     moveNavBehindDetail();
     root.classList.add("social-feed-detail-open");
@@ -633,10 +776,12 @@ export function initializeSocialFeed({ db, auth, storage, isAdmin, getPublicProf
       if (composePreviewUrl) URL.revokeObjectURL(composePreviewUrl);
       composePreviewUrl = "";
       state.selectedFile = null;
-      element.classList.remove("is-open");
+      element.classList.remove("is-open", "keyboard-open");
       element.style.removeProperty("top");
       element.style.removeProperty("bottom");
       element.style.removeProperty("height");
+      element.style.removeProperty("--compose-viewport-top");
+      element.style.removeProperty("--compose-viewport-height");
       root.classList.remove("social-feed-compose-open");
     }
     if (name === "detail") {
@@ -687,27 +832,26 @@ export function initializeSocialFeed({ db, auth, storage, isAdmin, getPublicProf
     const userName = user?.displayName || user?.email?.split("@")[0] || "MyBiasユーザー";
     const avatar = user?.photoURL || "";
     state.selectedFile = null;
+    composeGroup = state.group;
+    composeBinder = false;
     postModal.innerHTML = `
       <form id="social-feed-compose-form" role="dialog" aria-modal="true" aria-label="新しい投稿">
-        <header class="social-feed-compose-header"><button type="button" data-action="close-compose">キャンセル</button><button type="submit" class="social-feed-publish" disabled>ポストする</button></header>
+        <header class="social-feed-compose-header"><button type="button" data-action="close-compose">キャンセル</button><button type="submit" class="social-feed-publish" disabled><span class="social-feed-spinner" aria-hidden="true"></span><span>ポストする</span></button></header>
         <div class="social-feed-compose-groups" role="group" aria-label="投稿先グループ">${GROUPS.map((group) => `<button type="button" data-compose-group="${escapeHtml(group)}" aria-pressed="${group === state.group}">${escapeHtml(group === "NewJeans" || group === "aespa" ? group.toUpperCase() : group)}</button>`).join("")}</div>
-        <input type="hidden" name="group" value="${escapeHtml(state.group)}">
         <input type="file" name="image" accept="image/*,video/mp4,video/webm,video/quicktime" hidden>
         <input type="file" name="camera" accept="image/*" capture="environment" hidden>
-        <input type="checkbox" name="binderAttached" hidden>
         <div class="social-feed-compose-body">
-          ${user ? "" : '<p class="social-feed-login-notice">投稿にはログインが必要です。</p>'}
           <div class="social-feed-compose-entry">${avatarMarkup(avatar, userName, "social-feed-avatar")}<div class="social-feed-compose-content">
             <textarea name="text" maxlength="280" placeholder="いまどうしてる？" aria-label="投稿内容"></textarea>
+            <div class="social-feed-poll-editor" data-role="poll-editor" hidden></div>
             <div class="social-feed-compose-preview" data-role="media-preview" hidden></div>
             <div class="social-feed-compose-attachment" data-role="binder-preview" hidden><span>${icon("binder")} バインダー / 取引リクエスト</span><button type="button" data-action="remove-binder" aria-label="バインダー添付を削除">${icon("close")}</button></div>
-            <div class="social-feed-compose-tags"><label>メンバー<select name="member"><option value="">メンバーを選択</option>${(MEMBERS[state.group] || []).map((member) => `<option value="${escapeHtml(member)}">${escapeHtml(member)}</option>`).join("")}</select></label></div>
             ${admin && enabled ? renderSeedPanel(userName, avatar) : ""}
             <p class="social-feed-form-error" data-role="form-error" role="alert"></p>
           </div></div>
         </div>
         <footer class="social-feed-compose-toolbar"><div class="social-feed-reply-status">🌐 全員が返信できます</div><div class="social-feed-compose-tools">
-          <div><button type="button" data-action="choose-media" aria-label="写真・動画を選択">${icon("image")}</button><button type="button" data-action="choose-camera" aria-label="カメラを起動">${icon("camera")}</button><button type="button" data-action="attach-binder" aria-label="バインダーを添付">${icon("binder")}</button><button type="button" data-action="insert-hashtag" aria-label="ハッシュタグを挿入">#</button></div>
+          <div><button type="button" data-action="choose-media" aria-label="写真・動画を選択">${icon("image")}</button><button type="button" data-action="choose-camera" aria-label="カメラを起動">${icon("camera")}</button><button type="button" data-action="add-poll" aria-label="投票を追加">${icon("poll")}</button><button type="button" data-action="attach-binder" aria-label="バインダーを添付">${icon("binder")}</button><button type="button" data-action="insert-hashtag" aria-label="ハッシュタグを挿入">#</button></div>
           <span class="social-feed-character-count" aria-label="残り280文字"><svg viewBox="0 0 36 36" aria-hidden="true"><circle cx="18" cy="18" r="15"></circle><circle data-role="progress" cx="18" cy="18" r="15"></circle></svg><span data-role="remaining">280</span></span>
         </div></footer>
       </form>`;
@@ -723,12 +867,26 @@ export function initializeSocialFeed({ db, auth, storage, isAdmin, getPublicProf
     const viewport = window.visualViewport;
     const element = modal("compose");
     if (!viewport || element.hidden) return;
-    element.style.top = `${viewport.offsetTop}px`;
-    element.style.bottom = "auto";
-    element.style.height = `${viewport.height}px`;
+    element.style.setProperty("--compose-viewport-top", `${viewport.offsetTop}px`);
+    element.style.setProperty("--compose-viewport-height", `${viewport.height}px`);
+    element.classList.toggle("keyboard-open", viewport.height < window.innerHeight - 100);
   }
   window.visualViewport?.addEventListener("resize", resizeComposeViewport);
   window.visualViewport?.addEventListener("scroll", resizeComposeViewport);
+  onAuthStateChanged(auth, () => {
+    root.querySelectorAll("[data-poll-id]").forEach((element) => {
+      const post = findPost(element.dataset.pollId);
+      if (post) { paintPoll(post); loadPoll(post); }
+    });
+  });
+  setInterval(() => {
+    if (root.hidden) return;
+    const ids = new Set(Array.from(root.querySelectorAll("[data-poll-id]"), (element) => element.dataset.pollId));
+    ids.forEach((id) => {
+      const post = findPost(id);
+      if (post) { paintPoll(post); loadPoll(post); }
+    });
+  }, 60000);
 
   function closeCompose() {
     if (composeSubmitting || modal("compose").hidden || composeCloseTimer) return;
@@ -741,17 +899,20 @@ export function initializeSocialFeed({ db, auth, storage, isAdmin, getPublicProf
     form.querySelector('[data-role="remaining"]').textContent = String(remaining);
     form.querySelector(".social-feed-character-count").setAttribute("aria-label", `残り${remaining}文字`);
     form.querySelector('[data-role="progress"]').style.strokeDashoffset = String(94.25 * remaining / 280);
-    form.querySelector(".social-feed-publish").disabled = composeSubmitting || (!form.elements.text.value.trim() && !state.selectedFile);
-    form.querySelector('[data-role="binder-preview"]').hidden = !form.elements.binderAttached.checked;
+    const poll = form.querySelector('[data-role="poll-editor"]');
+    form.querySelector(".social-feed-publish").disabled = composeSubmitting || (!form.elements.text.value.trim() && !state.selectedFile && poll.hidden);
+    form.querySelector('[data-role="binder-preview"]').hidden = !composeBinder;
   }
 
   function setComposeFile(form, file) {
     if (file && !file.type.startsWith("image/") && !["video/mp4", "video/webm", "video/quicktime"].includes(file.type)) {
+      setComposeFile(form, null);
       form.querySelector('[data-role="form-error"]').textContent = "対応していないファイル形式です。";
       return;
     }
-    if (file && file.type.startsWith("video/") && file.size >= 8 * 1024 * 1024) {
-      form.querySelector('[data-role="form-error"]').textContent = "動画は8MB未満を選択してください。";
+    if (file && file.type.startsWith("video/") && file.size > 10 * 1024 * 1024) {
+      setComposeFile(form, null);
+      form.querySelector('[data-role="form-error"]').textContent = "動画は10MB以下を選択してください。";
       return;
     }
     if (composePreviewUrl) URL.revokeObjectURL(composePreviewUrl);
@@ -796,29 +957,85 @@ export function initializeSocialFeed({ db, auth, storage, isAdmin, getPublicProf
     const select = form.elements.seedMember;
     if (!select) return;
     const previous = select.value;
-    select.innerHTML = `<option value="">なし</option>${(MEMBERS[form.elements.group.value] || []).map((member) => `<option value="${escapeHtml(member)}">${escapeHtml(member)}</option>`).join("")}`;
-    if ((MEMBERS[form.elements.group.value] || []).includes(previous)) select.value = previous;
+    select.innerHTML = `<option value="">なし</option>${(MEMBERS[composeGroup] || []).map((member) => `<option value="${escapeHtml(member)}">${escapeHtml(member)}</option>`).join("")}`;
+    if ((MEMBERS[composeGroup] || []).includes(previous)) select.value = previous;
+  }
+
+  async function encodeWebp(source, width, height, maxDimension, quality) {
+    const scale = Math.min(1, maxDimension / width);
+    const canvas = document.createElement("canvas");
+    canvas.width = Math.max(1, Math.round(width * scale));
+    canvas.height = Math.max(1, Math.round(height * scale));
+    const context = canvas.getContext("2d");
+    if (!context) throw new Error("画像を処理できませんでした。");
+    context.drawImage(source, 0, 0, canvas.width, canvas.height);
+    const blob = await new Promise((resolve) => canvas.toBlob(resolve, "image/webp", quality));
+    if (!blob || blob.type !== "image/webp") throw new Error("この端末ではWebP画像を作成できません。");
+    return blob;
   }
 
   async function compressImage(file) {
-    if (!file || !file.type.startsWith("image/")) throw new Error("画像ファイルを選択してください。");
     const bitmap = await createImageBitmap(file);
     try {
-      const scale = Math.min(1, 1000 / Math.max(bitmap.width, bitmap.height));
-      const canvas = document.createElement("canvas");
-      canvas.width = Math.max(1, Math.round(bitmap.width * scale));
-      canvas.height = Math.max(1, Math.round(bitmap.height * scale));
-      const context = canvas.getContext("2d", { alpha: false });
-      if (!context) throw new Error("画像を処理できませんでした。");
-      context.drawImage(bitmap, 0, 0, canvas.width, canvas.height);
-      const blob = await new Promise((resolve, reject) => {
-        canvas.toBlob((result) => result ? resolve(result) : reject(new Error("画像の圧縮に失敗しました。")), "image/jpeg", 0.82);
-      });
-      if (blob.size >= 8 * 1024 * 1024) throw new Error("画像サイズが大きすぎます。別の画像を選択してください。");
-      return blob;
+      return await encodeWebp(bitmap, bitmap.width, bitmap.height, bitmap.width * 1280 / Math.max(bitmap.width, bitmap.height), 0.82);
     } finally {
       bitmap.close();
     }
+  }
+
+  async function makeVideoThumbnail(file) {
+    if (file.size > 10 * 1024 * 1024) throw new Error("動画は10MB以下を選択してください。");
+    const url = URL.createObjectURL(file);
+    const video = document.createElement("video");
+    video.muted = true;
+    video.playsInline = true;
+    video.preload = "auto";
+    try {
+      await new Promise((resolve, reject) => {
+        const timer = setTimeout(() => finish(new Error("動画の読み込みがタイムアウトしました。")), 15000);
+        function finish(error) {
+          clearTimeout(timer);
+          video.removeEventListener("loadeddata", loaded);
+          video.removeEventListener("error", failed);
+          if (error) reject(error); else resolve();
+        }
+        function loaded() { finish(); }
+        function failed() { finish(new Error("動画を読み込めませんでした。")); }
+        video.addEventListener("loadeddata", loaded);
+        video.addEventListener("error", failed);
+        video.src = url;
+        video.load();
+      });
+      if (!Number.isFinite(video.duration) || video.duration <= 0 || video.duration > 15) throw new Error("動画は15秒以下を選択してください。");
+      if (!video.videoWidth || !video.videoHeight) throw new Error("動画のサイズを読み取れませんでした。");
+      return await encodeWebp(video, video.videoWidth, video.videoHeight, 720, 0.8);
+    } finally {
+      video.removeAttribute("src");
+      video.load();
+      URL.revokeObjectURL(url);
+    }
+  }
+
+  async function uploadMedia(user, blob, kind) {
+    const formData = new FormData();
+    formData.append("file", blob, kind === "video" ? (blob.name || "video") : `${kind}.webp`);
+    formData.append("kind", kind);
+    formData.append("uid", user.uid);
+    const response = await fetch(UPLOAD_WORKER, {
+      method: "POST",
+      headers: { Authorization: `Bearer ${await user.getIdToken()}` },
+      body: formData
+    });
+    if (!response.ok) throw new Error(`メディアのアップロードに失敗しました（${response.status}）。`);
+    const result = await response.json();
+    let url;
+    try {
+      url = new URL(result.url);
+    } catch {
+      throw new Error("アップロード先から無効なURLが返されました。");
+    }
+    if (url.origin !== R2_ORIGIN || url.username || url.password) throw new Error("アップロード先から予期しないURLが返されました。");
+    return url.href;
   }
 
   async function submitPost(form) {
@@ -833,26 +1050,36 @@ export function initializeSocialFeed({ db, auth, storage, isAdmin, getPublicProf
     if (seedMode && (!enabled || !admin)) throw new Error("シード投稿を作成できるのは開発者モードの管理者のみです。");
     const text = form.elements.text.value.trim();
     const imageFile = state.selectedFile;
-    if (!text && !imageFile) throw new Error("本文か写真・動画を入力してください。");
+    const editor = form.querySelector('[data-role="poll-editor"]');
+    const options = editor.hidden ? null : Array.from(editor.querySelectorAll('input[name="pollOption"]'), (input) => input.value.trim());
+    if (!text && !imageFile && !options) throw new Error("本文か写真・動画を入力してください。");
+    if (options && (options.some((option) => !option || option.length > 25) || new Set(options).size !== options.length)) throw new Error("投票の選択肢を重複なく25文字以内ですべて入力してください。");
+    if (options && seedMode) throw new Error("シード投稿には投票を追加できません。");
     if (form.elements.text.value.length > 280) throw new Error("本文は280文字以内で入力してください。");
 
     const postRef = doc(collection(db, "socialPosts"));
-    let uploadedRef = null;
+    let uploadedCount = 0;
     try {
       let imageUrl = "";
       let videoUrl = "";
+      let thumbnailUrl = "";
+      let videoExpiresAt = null;
       if (imageFile) {
         const isVideo = imageFile.type.startsWith("video/");
-        const media = isVideo ? imageFile : await compressImage(imageFile);
-        if (media.size >= 8 * 1024 * 1024) throw new Error("動画は8MB未満を選択してください。");
-        uploadedRef = storageRef(storage, `social-posts/${user.uid}/${postRef.id}/${isVideo ? "video" : "image.jpg"}`);
-        await uploadBytes(uploadedRef, media, { contentType: isVideo ? imageFile.type : "image/jpeg", cacheControl: "public,max-age=31536000" });
-        const url = await getDownloadURL(uploadedRef);
-        if (isVideo) videoUrl = url;
-        else imageUrl = url;
+        if (isVideo) {
+          const thumbnail = await makeVideoThumbnail(imageFile);
+          thumbnailUrl = await uploadMedia(user, thumbnail, "thumb");
+          uploadedCount++;
+          videoUrl = await uploadMedia(user, imageFile, "video");
+          uploadedCount++;
+          videoExpiresAt = Date.now() + VIDEO_LIFETIME;
+        } else {
+          imageUrl = await uploadMedia(user, await compressImage(imageFile), "image");
+          uploadedCount++;
+        }
       }
 
-      const selectedGroup = form.elements.group.value;
+      const selectedGroup = composeGroup;
       const seedUsername = seedMode ? form.elements.seedUsername.value.trim().replace(/^@/, "") : "";
       const seedName = seedMode ? form.elements.seedDisplayName.value.trim() : "";
       const seedAvatar = seedMode ? safeUrl(form.elements.seedAvatar.value) : "";
@@ -877,18 +1104,23 @@ export function initializeSocialFeed({ db, auth, storage, isAdmin, getPublicProf
         avatarUrl: avatarUrl.slice(0, 2048),
         text,
         groupTag: selectedGroup,
-        memberTag: (seedMode ? form.elements.seedMember.value : form.elements.member.value).slice(0, 60),
+        memberTag: (seedMode ? form.elements.seedMember.value : "").slice(0, 60),
         imageUrl: imageUrl.slice(0, 2048),
         videoUrl: videoUrl.slice(0, 2048),
-        binderAttached: form.elements.binderAttached.checked,
+        binderAttached: composeBinder,
         createdAt,
         likesCount: 0,
         commentsCount: 0,
         bookmarksCount: 0,
         lastCommentId: ""
       };
+      if (videoUrl) {
+        post.thumbnailUrl = thumbnailUrl;
+        post.videoExpiresAt = videoExpiresAt;
+      }
+      if (options) post.poll = { options, durationHours: Number(editor.querySelector('[name="pollDuration"]').value), counts: { "0": 0, "1": 0, "2": 0, "3": 0 } };
       await setDoc(postRef, post);
-      uploadedRef = null;
+      uploadedCount = 0;
       closeModal("compose");
       if (state.group === "ALL" || state.group === selectedGroup) {
         if (state.previewPosts.length) {
@@ -904,9 +1136,7 @@ export function initializeSocialFeed({ db, auth, storage, isAdmin, getPublicProf
       }
       window.showToast?.("投稿しました", "success");
     } catch (error) {
-      if (uploadedRef) {
-        await deleteObject(uploadedRef).catch((cleanupError) => console.warn("Social feed image cleanup failed:", cleanupError?.code || cleanupError));
-      }
+      if (uploadedCount) console.error("R2 upload succeeded but posting failed; uploaded objects require cleanup.", { count: uploadedCount });
       throw error;
     }
   }
@@ -1056,7 +1286,8 @@ export function initializeSocialFeed({ db, auth, storage, isAdmin, getPublicProf
             <span><strong>${escapeHtml(post.displayName || post.username || "ユーザー")}</strong><small>@${escapeHtml(String(post.username || "mybias").replace(/^@/, ""))}</small></span>
           </button>
           ${post.text ? `<p class="social-feed-thread-text">${renderText(post.text)}</p>` : ""}
-          ${photo || video ? `<button type="button" class="social-feed-photo-button" data-action="detail" data-post-id="${id}" aria-label="投稿を全画面で表示">${video ? `<video src="${escapeHtml(video)}" preload="metadata" muted playsinline></video><span class="social-feed-play">▶</span>` : `<img src="${escapeHtml(photo)}" alt="投稿画像" referrerpolicy="no-referrer">`}</button>` : ""}
+          ${pollMarkup(post)}
+          ${photo || video ? `<button type="button" class="social-feed-photo-button" data-action="detail" data-post-id="${id}" data-media-post-id="${id}" data-media-mode="preview" aria-label="投稿を全画面で表示">${mediaMarkup(post, "preview")}</button>` : ""}
           <time class="social-feed-thread-date">${escapeHtml(formatPostDate(dateOf(post.createdAt)))}</time>
           <div class="social-feed-thread-actions">
             <button type="button" data-action="focus-reply" aria-label="返信">${icon("comment")}<span data-count="comments">${Number(post.commentsCount) || 0}</span></button>
@@ -1072,6 +1303,8 @@ export function initializeSocialFeed({ db, auth, storage, isAdmin, getPublicProf
     root.classList.add("social-feed-thread-open");
     root.querySelector(".social-feed-thread-backdrop").hidden = false;
     openModal("comments");
+    scheduleMediaExpiry(post);
+    if (post.poll) { paintPoll(post); loadPoll(post); }
     if (!post.preview) {
       syncReactionButton(post.id, "likes", "like");
       syncReactionButton(post.id, "bookmarks", "bookmark");
@@ -1207,7 +1440,7 @@ export function initializeSocialFeed({ db, auth, storage, isAdmin, getPublicProf
     list.replaceChildren();
     renderPosts(profile.posts, list);
     grid.innerHTML = profile.posts.filter((post) => safeUrl(post.imageUrl) || safeUrl(post.videoUrl)).map((post) =>
-      `<button type="button" data-action="detail" data-post-id="${escapeHtml(post.id)}" aria-label="メディアを表示">${safeUrl(post.videoUrl) ? `<video src="${escapeHtml(safeUrl(post.videoUrl))}" preload="metadata" muted playsinline></video>` : `<img src="${escapeHtml(safeUrl(post.imageUrl))}" alt="">`}</button>`).join("");
+      `<button type="button" data-action="detail" data-post-id="${escapeHtml(post.id)}" data-media-post-id="${escapeHtml(post.id)}" data-media-mode="preview" aria-label="メディアを表示">${mediaMarkup(post, "preview")}</button>`).join("");
     overlay.querySelector('[data-role="profile-count"]').textContent = profile.total == null ? `${profile.posts.length}${profile.hasMore ? "件以上" : "件"}のポスト` : `${profile.total}件のポスト`;
     overlay.querySelector('[data-role="profile-status"]').textContent = profile.posts.length ? "" : "まだ投稿がありません。";
     overlay.querySelector('[data-action="profile-more"]').hidden = !profile.hasMore || overlay.querySelector('[data-tab="binder"]').getAttribute("aria-pressed") === "true";
@@ -1294,72 +1527,26 @@ export function initializeSocialFeed({ db, auth, storage, isAdmin, getPublicProf
 
   if (enabled) {
     const myPage = document.getElementById("mypage-section");
-    const account = document.getElementById("mypage-account-area");
-    if (myPage && account) {
-      const history = document.createElement("section");
-      history.className = "social-feed-my-history";
-      history.innerHTML = '<h2>自分のポスト</h2><div data-role="my-posts"></div><p data-role="my-post-status"></p><button type="button" data-role="my-post-more" hidden>さらに読み込む</button>';
-      account.appendChild(history);
-      let owner = null;
-      let generation = 0;
-      async function loadMyPosts(reset = false) {
+    if (myPage) {
+      let openedForVisit = false;
+      function updateMyPageProfile() {
+        if (myPage.classList.contains("hidden")) {
+          openedForVisit = false;
+          if (profileReturnHidden && !modal("profile").hidden) closeModal("profile");
+          return;
+        }
         const user = currentUser();
-        if (!user || myPage.classList.contains("hidden")) return;
-        if (reset || !owner || owner.uid !== user.uid) {
-          generation++;
-          owner = { uid: user.uid, docs: [], cursor: null, more: true, loading: false };
-          history.querySelector('[data-role="my-posts"]').replaceChildren();
-        }
-        const current = owner;
-        if (current.loading || !current.more) return;
-        const id = generation;
-        current.loading = true;
-        const status = history.querySelector('[data-role="my-post-status"]');
-        status.textContent = "読み込み中...";
-        try {
-          let docs;
-          try {
-            const constraints = [where("userId", "==", user.uid), orderBy("createdAt", "desc")];
-            if (current.cursor) constraints.push(startAfter(current.cursor));
-            constraints.push(limit(PAGE_SIZE));
-            docs = (await getDocs(query(collection(db, "socialPosts"), ...constraints))).docs;
-            current.cursor = docs[docs.length - 1] || null;
-            current.more = docs.length === PAGE_SIZE;
-          } catch (error) {
-            if (error?.code !== "failed-precondition") throw error;
-            console.warn("Profile index unavailable; sorting posts locally:", error);
-            docs = (await getDocs(query(collection(db, "socialPosts"), where("userId", "==", user.uid)))).docs;
-            current.more = false;
-          }
-          if (id !== generation) return;
-          current.docs.push(...docs.map((item) => ({ id: item.id, ...item.data() })));
-          current.docs.sort((a, b) => (dateOf(b.createdAt)?.getTime() || 0) - (dateOf(a.createdAt)?.getTime() || 0));
-          history.querySelector('[data-role="my-posts"]').innerHTML = current.docs.map((post) => `<button type="button" class="social-feed-my-post" data-id="${escapeHtml(post.id)}"><strong>@${escapeHtml(post.username || "mybias")}</strong><p>${renderText(post.text || "")}</p>${safeUrl(post.imageUrl) ? `<img src="${escapeHtml(safeUrl(post.imageUrl))}" alt="">` : safeUrl(post.videoUrl) ? '<span>▶ 動画</span>' : ""}</button>`).join("");
-          status.textContent = current.docs.length ? "" : "まだ投稿がありません。";
-          history.querySelector('[data-role="my-post-more"]').hidden = !current.more;
-        } catch (error) {
-          console.error("My posts load failed:", error);
-          if (id === generation) status.textContent = "投稿を読み込めませんでした。";
-        } finally {
-          current.loading = false;
-        }
+        if (!user || openedForVisit) return;
+        openedForVisit = true;
+        openSocialProfile({
+          userId: user.uid,
+          displayName: user.displayName || user.email?.split("@")[0] || "ユーザー",
+          username: user.email?.split("@")[0] || user.uid.slice(0, 12),
+          avatarUrl: user.photoURL || ""
+        });
       }
-      history.addEventListener("click", (event) => {
-        if (event.target.closest('[data-role="my-post-more"]')) loadMyPosts();
-        const item = event.target.closest("[data-id]");
-        const post = owner?.docs.find((entry) => entry.id === item?.dataset.id);
-        if (post) openSocialProfile(post);
-      });
-      root.addEventListener("social-feed-post-deleted", () => loadMyPosts(true));
-      new MutationObserver(() => {
-        history.hidden = myPage.classList.contains("hidden") || !currentUser();
-        if (!history.hidden) loadMyPosts(true);
-      }).observe(myPage, { attributes: true, attributeFilter: ["class"] });
-      history.hidden = true;
-      onAuthStateChanged(auth, () => {
-        history.hidden = myPage.classList.contains("hidden") || !currentUser();
-        if (!history.hidden) loadMyPosts(true);
-      });
+      new MutationObserver(updateMyPageProfile).observe(myPage, { attributes: true, attributeFilter: ["class"] });
+      onAuthStateChanged(auth, updateMyPageProfile);
     }
   }
 
@@ -1384,12 +1571,12 @@ export function initializeSocialFeed({ db, auth, storage, isAdmin, getPublicProf
       animateMediaSheet(true);
       return;
     }
-    const composeGroup = event.target.closest("[data-compose-group]");
-    if (composeGroup) {
-      const form = composeGroup.closest("form");
-      form.elements.group.value = composeGroup.dataset.composeGroup;
-      form.querySelectorAll("[data-compose-group]").forEach((item) => item.setAttribute("aria-pressed", String(item === composeGroup)));
-      form.elements.group.dispatchEvent(new Event("change", { bubbles: true }));
+    const groupChoice = event.target.closest("[data-compose-group]");
+    if (groupChoice) {
+      const form = groupChoice.closest("form");
+      composeGroup = groupChoice.dataset.composeGroup;
+      form.querySelectorAll("[data-compose-group]").forEach((item) => item.setAttribute("aria-pressed", String(item === groupChoice)));
+      updateSeedMembers(form);
       return;
     }
     const groupButton = event.target.closest("[data-group]");
@@ -1424,8 +1611,40 @@ export function initializeSocialFeed({ db, auth, storage, isAdmin, getPublicProf
     else if (action === "remove-media") setComposeFile(button.closest("form"), null);
     else if (action === "attach-binder" || action === "remove-binder") {
       const form = button.closest("form");
-      form.elements.binderAttached.checked = action === "attach-binder";
+      composeBinder = action === "attach-binder";
       updateCompose(form);
+    }
+    else if (action === "add-poll") {
+      const form = button.closest("form");
+      const editor = form.querySelector('[data-role="poll-editor"]');
+      if (editor.hidden) {
+        editor.hidden = false;
+        editor.innerHTML = `<div data-role="poll-options"></div><button type="button" data-action="add-poll-option">＋ 選択肢を追加</button>
+          <label>投票期間<select name="pollDuration"><option value="24">1日</option><option value="12">12時間</option><option value="72">3日</option><option value="168">7日</option></select></label>
+          <button type="button" data-action="remove-poll">投票を削除</button>`;
+        addPollOption(editor);
+        addPollOption(editor);
+      }
+      updateCompose(form);
+    }
+    else if (action === "add-poll-option") addPollOption(button.closest('[data-role="poll-editor"]'));
+    else if (action === "remove-poll") {
+      const form = button.closest("form");
+      const editor = button.closest('[data-role="poll-editor"]');
+      editor.hidden = true;
+      editor.replaceChildren();
+      updateCompose(form);
+    }
+    else if (action === "vote" && post) {
+      votePoll(post, Number(button.dataset.option)).catch((error) => {
+        console.error("Poll vote failed:", error);
+        window.showToast?.(error.message || "投票できませんでした", "error");
+      });
+    }
+    else if (action === "retry-poll" && post) {
+      state.pollVotes.delete(`${currentUser()?.uid || ""}:${post.id}`);
+      paintPoll(post);
+      loadPoll(post);
     }
     else if (action === "insert-hashtag") {
       const form = button.closest("form");
@@ -1764,14 +1983,7 @@ export function initializeSocialFeed({ db, auth, storage, isAdmin, getPublicProf
     if (!form) return;
     if (event.target.name === "image" || event.target.name === "camera") {
       if (event.target.files?.[0]) setComposeFile(form, event.target.files[0]);
-    } else if (event.target.name === "group") {
-      updateSeedMembers(form);
-      const memberSelect = form.elements.member;
-      const selected = memberSelect.value;
-      memberSelect.innerHTML = `<option value="">メンバーを選択</option>${(MEMBERS[form.elements.group.value] || []).map((member) => `<option value="${escapeHtml(member)}">${escapeHtml(member)}</option>`).join("")}`;
-      if ((MEMBERS[form.elements.group.value] || []).includes(selected)) memberSelect.value = selected;
-    }
-    else if (event.target.name === "seedMode") {
+    } else if (event.target.name === "seedMode") {
       form.querySelector(".social-feed-seed-fields").hidden = !event.target.checked;
     } else if (event.target.name === "preset") {
       const preset = event.target.value === "" ? null : loadPresets()[Number(event.target.value)];
@@ -1795,6 +2007,7 @@ export function initializeSocialFeed({ db, auth, storage, isAdmin, getPublicProf
       if (composeSubmitting || publish.disabled) return;
       composeSubmitting = true;
       form.classList.add("is-submitting");
+      form.setAttribute("aria-busy", "true");
       form.elements.text.readOnly = true;
       updateCompose(form);
       error.textContent = "";
@@ -1804,6 +2017,7 @@ export function initializeSocialFeed({ db, auth, storage, isAdmin, getPublicProf
       }).finally(() => {
         composeSubmitting = false;
         form.classList.remove("is-submitting");
+        form.removeAttribute("aria-busy");
         form.elements.text.readOnly = false;
         if (form.isConnected && !modal("compose").hidden) updateCompose(form);
       });
