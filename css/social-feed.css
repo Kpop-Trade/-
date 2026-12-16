@@ -378,9 +378,45 @@
   background: rgba(0, 0, 0, var(--detail-background-opacity, 1));
   transition: background-color .25s ease;
 }
-.social-feed-root.social-feed-detail-open { z-index: 9999; }
+.social-feed-root.social-feed-detail-open,
+.social-feed-root.social-feed-thread-open { z-index: 9999; }
 .social-feed-detail-open .social-feed-comments { z-index: 10000; }
 .social-feed-detail-open .social-feed-comments.social-feed-thread-behind-media { z-index: 860; }
+.social-feed-detail-open .social-feed-media-comments {
+  z-index: 10001;
+  overflow: visible;
+  background: transparent;
+  pointer-events: none;
+}
+.social-feed-media-sheet {
+  position: absolute;
+  right: 0;
+  bottom: 0;
+  left: 0;
+  display: flex;
+  flex-direction: column;
+  height: 64vh;
+  height: 64dvh;
+  max-width: 640px;
+  margin: 0 auto;
+  overflow: hidden;
+  border-radius: 20px 20px 0 0;
+  background: #161618;
+  pointer-events: auto;
+  will-change: transform;
+}
+.social-feed-sheet-handle { flex: 0 0 28px; display: grid; place-items: center; touch-action: none; }
+.social-feed-sheet-handle span { width: 42px; height: 5px; border-radius: 5px; background: #777780; }
+.social-feed-media-sheet > header { display: flex; flex: 0 0 38px; align-items: center; justify-content: center; position: relative; border-bottom: 1px solid #ffffff1a; }
+.social-feed-media-sheet > header button { position: absolute; right: 14px; border: 0; color: #fff; background: transparent; }
+.social-feed-media-sheet .social-feed-comment-list { flex: 1 1 auto; min-height: 0; overflow-y: auto; overscroll-behavior: contain; }
+.social-feed-sheet-active .social-feed-detail-top,
+.social-feed-sheet-active .social-feed-detail-rail,
+.social-feed-sheet-active .social-feed-detail-caption {
+  opacity: var(--sheet-ui-opacity, 1);
+  transition: opacity var(--sheet-duration, 0s);
+  pointer-events: none;
+}
 .social-feed-detail-dragging { transition: none; }
 .social-feed-detail-scroller {
   width: 100%;
@@ -451,7 +487,9 @@
 .social-feed-group-badge { background: #ec4899; }
 .social-feed-member-badge { background: #8b5cf6; }
 
-.social-feed-comments { overflow: hidden; background: #0b0b0d; touch-action: pan-y; }
+.social-feed-thread-backdrop { position: fixed; z-index: 859; inset: 0; background: rgba(0, 0, 0, .35); pointer-events: none; }
+.social-feed-thread-backdrop[hidden] { display: none; }
+.social-feed-comments { z-index: 860; overflow: hidden; background: #0b0b0d; touch-action: pan-y; }
 .social-feed-comments-dialog { display: flex; flex-direction: column; height: 100%; min-height: 0; background: #0b0b0d; }
 .social-feed-comments-dialog > header { flex: 0 0 auto; box-sizing: border-box; background: #0b0b0d; border-bottom: 1px solid #ffffff1a; }
 .social-feed-thread-scroll { flex: 1 1 auto; min-height: 0; overflow-y: auto; overscroll-behavior: contain; }
@@ -466,7 +504,8 @@
 .social-feed-thread-actions button { display: inline-flex; align-items: center; gap: 6px; border: 0; color: #a7a7b0; background: transparent; }
 .social-feed-thread-actions button.is-active { color: #ec4899; }
 .social-feed-thread-dragging { transition: none; }
-.social-feed-thread-settling { transition: transform .25s cubic-bezier(.22, 1, .36, 1); }
+.social-feed-comments.social-feed-thread-settling { transition: transform .26s cubic-bezier(.22, 1, .36, 1); }
+.social-feed-thread-backdrop.social-feed-thread-settling { transition: opacity .26s cubic-bezier(.22, 1, .36, 1); }
 .social-feed-comment-list { padding: 0 16px; }
 .social-feed-comment-list > p { color: #9999a2; font-size: 13px; text-align: center; }
 .social-feed-comment { display: flex; gap: 10px; padding: 14px 0; border-bottom: 1px solid #ffffff1a; }
@@ -478,7 +517,7 @@
 .social-feed-comment strong { font-size: 12px; }
 .social-feed-comment p { margin: 4px 0 0; color: #e1e1e5; font-size: 13px; white-space: pre-wrap; overflow-wrap: anywhere; }
 .social-feed-comment-like { margin-top: 10px; padding: 0; border: 0; color: #9999a2; background: transparent; }
-.social-feed-comment-form { display: flex; flex: 0 0 auto; align-items: center; gap: 8px; padding: 12px 14px calc(12px + env(safe-area-inset-bottom)); border-top: 1px solid #2a2a32; background: #0b0b0d; }
+.social-feed-comment-form { display: flex; flex: 0 0 auto; align-items: center; gap: 8px; padding: 12px 14px calc(12px + env(safe-area-inset-bottom, 0px)); border-top: 1px solid #2a2a32; background: #0b0b0d; }
 .social-feed-comment-form input { flex: 1; min-width: 0; padding: 10px 13px; border: 1px solid #373740; border-radius: 999px; outline: 0; color: #fff; background: #1b1b22; }
 .social-feed-comment-form button { padding: 9px 14px; border: 0; border-radius: 999px; color: white; background: #ec4899; font-weight: 700; }
 .social-feed-comment-form button:disabled { opacity: .5; }

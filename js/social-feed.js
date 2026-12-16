@@ -164,7 +164,9 @@ export function initializeSocialFeed({ db, auth, storage, isAdmin }) {
     </div>
     <div class="social-feed-modal" data-modal="compose" hidden></div>
     <div class="social-feed-modal social-feed-detail" data-modal="detail" hidden></div>
-    <div class="social-feed-modal social-feed-comments" data-modal="comments" hidden></div>`;
+    <div class="social-feed-thread-backdrop" aria-hidden="true" hidden></div>
+    <div class="social-feed-modal social-feed-comments" data-modal="comments" hidden></div>
+    <div class="social-feed-modal social-feed-media-comments" data-modal="media-comments" hidden></div>`;
   document.body.appendChild(root);
   if (enabled) {
     const labels = {
@@ -201,6 +203,10 @@ export function initializeSocialFeed({ db, auth, storage, isAdmin }) {
   let detailAnimationCleanup = null;
   let detailFromThread = false;
   let threadTouch = null;
+  let threadCloseTimer = null;
+  let threadCloseListener = null;
+  let threadClosing = false;
+  let sheetState = null;
 
   function resetDetailMotion() {
     clearTimeout(detailCloseTimer);
@@ -492,7 +498,7 @@ export function initializeSocialFeed({ db, auth, storage, isAdmin }) {
 
   function syncDetailScroll() {
     detailScrollFrame = 0;
-    if (detailOverlay.hidden || detailClosing || !detailMediaPosts.length) return;
+    if (detailOverlay.hidden || detailClosing || sheetState || !detailMediaPosts.length) return;
     const scroller = detailOverlay.querySelector(".social-feed-detail-scroller");
     const height = scroller.clientHeight;
     if (!height) return;
@@ -613,6 +619,7 @@ export function initializeSocialFeed({ db, auth, storage, isAdmin }) {
   function closeModal(name) {
     const element = modal(name);
     if (!element || element.hidden) return;
+    if (name === "detail" && sheetState) cleanupMediaComments();
     element.hidden = true;
     element.setAttribute("aria-hidden", "true");
     if (Array.from(root.querySelectorAll(".social-feed-modal")).every((item) => item.hidden)) {
@@ -629,10 +636,20 @@ export function initializeSocialFeed({ db, auth, storage, isAdmin }) {
       element.replaceChildren();
     }
     if (name === "comments") {
+      clearTimeout(threadCloseTimer);
+      if (threadCloseListener) element.removeEventListener("transitionend", threadCloseListener);
+      threadCloseTimer = null;
+      threadCloseListener = null;
+      threadClosing = false;
       state.commentsPost = null;
       threadTouch = null;
       element.style.removeProperty("transform");
       element.classList.remove("social-feed-thread-dragging", "social-feed-thread-settling");
+      root.classList.remove("social-feed-thread-open");
+      const backdrop = root.querySelector(".social-feed-thread-backdrop");
+      backdrop.hidden = true;
+      backdrop.style.removeProperty("opacity");
+      backdrop.classList.remove("social-feed-thread-settling");
     }
   }
 
@@ -801,7 +818,123 @@ export function initializeSocialFeed({ db, auth, storage, isAdmin }) {
     </article>`;
   }
 
+  async function loadComments(post, overlay) {
+    const list = overlay.querySelector('[data-role="comment-list"]');
+    if (post.preview) {
+      list.innerHTML = [
+        { displayName: "MyBias fan", username: "mybias_fan", text: "素敵な投稿ですね！💕" },
+        { displayName: "トレカ友だち", username: "card_friend", text: "私も大好きです！ #推し活" }
+      ].map(commentMarkup).join("");
+      return;
+    }
+    const submit = overlay.querySelector('.social-feed-comment-form button[type="submit"]');
+    submit.disabled = true;
+    try {
+      const snapshot = await getDocs(query(collection(db, "socialPosts", post.id, "comments"), orderBy("createdAt", "asc"), limit(30)));
+      if (!list.isConnected) return;
+      list.innerHTML = snapshot.empty ? '<p class="social-feed-empty-comments">最初のコメントを投稿しましょう。</p>' : snapshot.docs.map((commentDoc) => commentMarkup(commentDoc.data())).join("");
+    } catch (error) {
+      console.error("Social feed comments load failed:", error);
+      if (list.isConnected) list.textContent = "コメントを読み込めませんでした。";
+    } finally {
+      if (submit.isConnected) submit.disabled = false;
+    }
+  }
+
+  function replyForm(user) {
+    return `<form class="social-feed-comment-form">${avatarMarkup(user?.photoURL, user?.displayName || "♡", "social-feed-avatar social-feed-comment-avatar")}<input name="comment" maxlength="500" placeholder="返信をポスト" aria-label="返信をポスト"><button type="submit" aria-label="送信">送信</button></form>`;
+  }
+
+  function mediaSheetGeometry() {
+    if (!sheetState) return;
+    const { media, sheet } = sheetState;
+    const width = media.offsetWidth;
+    const height = media.offsetHeight;
+    if (!width || !height) return;
+    const viewportHeight = window.innerHeight;
+    const availableHeight = viewportHeight * .36;
+    const scale = Math.min(1, Math.max(1, window.innerWidth - 32) / width, Math.max(1, availableHeight - 32) / height);
+    sheetState.scale = scale;
+    sheetState.y = availableHeight / 2 - (media.offsetTop + height / 2);
+    sheetState.height = sheet.offsetHeight;
+  }
+
+  function applyMediaSheetProgress(progress, duration) {
+    if (!sheetState) return;
+    const { media, sheet, scale, y, height } = sheetState;
+    const transition = duration ? `${duration}s cubic-bezier(0.22, 1, 0.36, 1)` : "0s";
+    media.style.transition = `transform ${transition}, border-radius ${transition}`;
+    sheet.style.transition = `transform ${transition}`;
+    detailOverlay.style.setProperty("--sheet-duration", transition);
+    detailOverlay.style.setProperty("--sheet-ui-opacity", String(progress));
+    const currentScale = scale + (1 - scale) * progress;
+    media.style.transform = `translate3d(0, ${y * (1 - progress)}px, 0) scale(${currentScale})`;
+    media.style.borderRadius = `${16 * (1 - progress) / currentScale}px`;
+    sheet.style.transform = `translate3d(0, ${height * progress}px, 0)`;
+  }
+
+  function cleanupMediaComments() {
+    if (!sheetState) return;
+    const { media, overlay, scroller } = sheetState;
+    clearTimeout(sheetState.timer);
+    media.style.removeProperty("transition");
+    media.style.removeProperty("transform");
+    media.style.removeProperty("border-radius");
+    media.style.removeProperty("will-change");
+    scroller.style.removeProperty("overflow-y");
+    detailOverlay.classList.remove("social-feed-sheet-active");
+    detailOverlay.style.removeProperty("--sheet-ui-opacity");
+    detailOverlay.style.removeProperty("--sheet-duration");
+    overlay.hidden = true;
+    overlay.setAttribute("aria-hidden", "true");
+    overlay.replaceChildren();
+    sheetState = null;
+  }
+
+  function animateMediaSheet(close, duration = .34) {
+    if (!sheetState) return;
+    clearTimeout(sheetState.timer);
+    sheetState.animating = true;
+    sheetState.drag = null;
+    applyMediaSheetProgress(close ? 1 : 0, duration);
+    sheetState.timer = setTimeout(() => {
+      if (!sheetState) return;
+      if (close) cleanupMediaComments();
+      else sheetState.animating = false;
+    }, duration * 1000 + 30);
+  }
+
+  function openMediaComments(post) {
+    if (sheetState || detailClosing) return;
+    const slide = detailOverlay.querySelectorAll(".social-feed-detail-slide")[activeDetailIndex];
+    const media = slide?.querySelector(".social-feed-detail-image img, .social-feed-detail-image video");
+    if (!media || !media.offsetWidth || !media.offsetHeight) {
+      window.showToast?.("メディアの読み込みをお待ちください", "info");
+      return;
+    }
+    const overlay = modal("media-comments");
+    overlay.innerHTML = `<section class="social-feed-media-sheet" role="dialog" aria-modal="true" aria-label="コメント">
+      <div class="social-feed-sheet-handle" aria-label="下にスワイプして閉じる"><span></span></div>
+      <header><strong>コメント</strong><button type="button" data-action="close-media-comments" aria-label="閉じる">${icon("close")}</button></header>
+      <div class="social-feed-comment-list" data-role="comment-list"><p>読み込み中...</p></div>
+      ${replyForm(currentUser())}
+    </section>`;
+    const sheet = overlay.querySelector(".social-feed-media-sheet");
+    const scroller = detailOverlay.querySelector(".social-feed-detail-scroller");
+    sheetState = { overlay, sheet, media, scroller, post, scale: 1, y: 0, height: 0, drag: null, timer: null, animating: false };
+    openModal("media-comments");
+    mediaSheetGeometry();
+    media.style.willChange = "transform, border-radius";
+    scroller.style.overflowY = "hidden";
+    detailOverlay.classList.add("social-feed-sheet-active");
+    applyMediaSheetProgress(1, 0);
+    void sheet.offsetWidth;
+    animateMediaSheet(false);
+    loadComments(post, overlay);
+  }
+
   async function openComments(post) {
+    if (threadClosing) return;
     state.commentsPost = post;
     const overlay = modal("comments");
     const user = currentUser();
@@ -828,31 +961,16 @@ export function initializeSocialFeed({ db, auth, storage, isAdmin }) {
         </article>
         <div class="social-feed-comment-list" data-role="comment-list"><p>読み込み中...</p></div>
       </div>
-      <form class="social-feed-comment-form">${avatarMarkup(user?.photoURL, user?.displayName || "♡", "social-feed-avatar social-feed-comment-avatar")}<input name="comment" maxlength="500" placeholder="返信をポスト" aria-label="返信をポスト"><button type="submit" aria-label="送信">送信</button></form>
+      ${replyForm(user)}
     </div>`;
+    root.classList.add("social-feed-thread-open");
+    root.querySelector(".social-feed-thread-backdrop").hidden = false;
     openModal("comments");
-    const list = overlay.querySelector('[data-role="comment-list"]');
-    if (post.preview) {
-      list.innerHTML = [
-        { displayName: "MyBias fan", username: "mybias_fan", text: "素敵な投稿ですね！💕" },
-        { displayName: "トレカ友だち", username: "card_friend", text: "私も大好きです！ #推し活" }
-      ].map(commentMarkup).join("");
-      return;
+    if (!post.preview) {
+      syncReactionButton(post.id, "likes", "like");
+      syncReactionButton(post.id, "bookmarks", "bookmark");
     }
-    syncReactionButton(post.id, "likes", "like");
-    syncReactionButton(post.id, "bookmarks", "bookmark");
-    const submit = overlay.querySelector('.social-feed-comment-form button[type="submit"]');
-    submit.disabled = true;
-    try {
-      const snapshot = await getDocs(query(collection(db, "socialPosts", post.id, "comments"), orderBy("createdAt", "asc"), limit(30)));
-      if (!list.isConnected) return;
-      list.innerHTML = snapshot.empty ? '<p class="social-feed-empty-comments">最初のコメントを投稿しましょう。</p>' : snapshot.docs.map((commentDoc) => commentMarkup(commentDoc.data())).join("");
-    } catch (error) {
-      console.error("Social feed comments load failed:", error);
-      if (list.isConnected) list.textContent = "コメントを読み込めませんでした。";
-    } finally {
-      if (submit.isConnected) submit.disabled = false;
-    }
+    await loadComments(post, overlay);
   }
 
   async function submitComment(form, post) {
@@ -886,9 +1004,9 @@ export function initializeSocialFeed({ db, auth, storage, isAdmin }) {
       });
     });
     updateCount(post.id, "comments", 1);
-    if (!form.isConnected || state.commentsPost !== post) return;
+    if (!form.isConnected) return;
     form.elements.comment.value = "";
-    const list = modal("comments").querySelector('[data-role="comment-list"]');
+    const list = form.closest(".social-feed-modal").querySelector('[data-role="comment-list"]');
     list.querySelector(".social-feed-empty-comments")?.remove();
     list.insertAdjacentHTML("beforeend", commentMarkup({
       userId: user.uid,
@@ -897,6 +1015,17 @@ export function initializeSocialFeed({ db, auth, storage, isAdmin }) {
       text,
       createdAt: new Date()
     }));
+    if (form.closest('[data-modal="media-comments"]') && state.commentsPost?.id === post.id && !modal("comments").hidden) {
+      const threadList = modal("comments").querySelector('[data-role="comment-list"]');
+      threadList.querySelector(".social-feed-empty-comments")?.remove();
+      threadList.insertAdjacentHTML("beforeend", commentMarkup({
+        userId: user.uid,
+        displayName: user.displayName || user.email?.split("@")[0] || "ユーザー",
+        avatarUrl: user.photoURL,
+        text,
+        createdAt: new Date()
+      }));
+    }
   }
 
   async function sharePost(post) {
@@ -940,6 +1069,11 @@ export function initializeSocialFeed({ db, auth, storage, isAdmin }) {
   }
 
   function onClick(event) {
+    if (sheetState && detailOverlay.contains(event.target) && event.target.closest(".social-feed-detail-image")) {
+      event.stopPropagation();
+      animateMediaSheet(true);
+      return;
+    }
     const groupButton = event.target.closest("[data-group]");
     if (groupButton && root.contains(groupButton)) {
       setGroup(groupButton.dataset.group);
@@ -972,6 +1106,7 @@ export function initializeSocialFeed({ db, auth, storage, isAdmin }) {
     else if (action === "close-compose") closeModal("compose");
     else if (action === "close-detail") animateDetailClose();
     else if (action === "close-comments") closeModal("comments");
+    else if (action === "close-media-comments") animateMediaSheet(true);
     else if (action === "focus-reply") modal("comments").querySelector('input[name="comment"]')?.focus();
     else if (action === "comment-menu" || action === "comment-like") window.showToast?.("この操作はまだ利用できません", "info");
     else if (action === "more") loadPage().catch((error) => {
@@ -990,9 +1125,8 @@ export function initializeSocialFeed({ db, auth, storage, isAdmin }) {
       window.showToast?.("保存状態を更新できませんでした", "error");
     });
     else if (action === "comments" && post) {
-      const currentThread = detailFromThread && state.commentsPost?.id === post.id;
-      if (!detailOverlay.hidden) closeModal("detail");
-      if (!currentThread) openComments(post);
+      if (button.closest(".social-feed-detail")) openMediaComments(post);
+      else openComments(post);
     }
     else if (action === "share" && post) sharePost(post);
     else if (action === "profile" && post) navigateProfile(post);
@@ -1035,6 +1169,39 @@ export function initializeSocialFeed({ db, auth, storage, isAdmin }) {
   }
 
   root.addEventListener("click", onClick);
+  const mediaComments = modal("media-comments");
+  mediaComments.addEventListener("touchstart", (event) => {
+    if (!sheetState || sheetState.animating || event.touches.length !== 1 || !event.target.closest(".social-feed-sheet-handle")) return;
+    const touch = event.touches[0];
+    sheetState.drag = { id: touch.identifier, startY: touch.clientY, lastY: touch.clientY, lastTime: event.timeStamp, velocity: 0, progress: 0 };
+  }, { passive: true });
+  mediaComments.addEventListener("touchmove", (event) => {
+    const drag = sheetState?.drag;
+    if (!drag || event.touches.length !== 1) return;
+    const touch = Array.from(event.touches).find((item) => item.identifier === drag.id);
+    if (!touch) return;
+    if (event.cancelable) event.preventDefault();
+    const elapsed = event.timeStamp - drag.lastTime;
+    if (elapsed > 0) drag.velocity = (touch.clientY - drag.lastY) / elapsed;
+    drag.lastY = touch.clientY;
+    drag.lastTime = event.timeStamp;
+    drag.progress = Math.max(0, Math.min(1, (touch.clientY - drag.startY) / sheetState.height));
+    applyMediaSheetProgress(drag.progress, 0);
+  }, { passive: false });
+  mediaComments.addEventListener("touchend", (event) => {
+    const drag = sheetState?.drag;
+    if (!drag || !Array.from(event.changedTouches).some((touch) => touch.identifier === drag.id)) return;
+    const flick = event.timeStamp - drag.lastTime < 100 && drag.velocity > .5 && drag.progress > 0;
+    animateMediaSheet(drag.progress > .25 || flick, .28);
+  });
+  mediaComments.addEventListener("touchcancel", () => {
+    if (sheetState?.drag) animateMediaSheet(false, .28);
+  });
+  window.addEventListener("resize", () => {
+    if (!sheetState) return;
+    mediaSheetGeometry();
+    applyMediaSheetProgress(sheetState.drag?.progress || 0, 0);
+  });
   root.addEventListener("keydown", (event) => {
     if ((event.key !== "Enter" && event.key !== " ") || !event.target.matches(".social-feed-post")) return;
     const post = findPost(event.target.dataset.postId);
@@ -1044,13 +1211,14 @@ export function initializeSocialFeed({ db, auth, storage, isAdmin }) {
   });
   const threadOverlay = modal("comments");
   threadOverlay.addEventListener("touchstart", (event) => {
-    if (event.touches.length !== 1 || (!detailOverlay.hidden && detailFromThread)) return;
+    if (event.touches.length !== 1 || threadClosing || !detailOverlay.hidden) return;
     const touch = event.touches[0];
-    if (touch.clientX >= 30) return;
-    threadTouch = { id: touch.identifier, x: touch.clientX, y: touch.clientY, direction: null, dx: 0 };
-  }, { passive: true });
+    if (touch.clientX > window.innerWidth * .35) return;
+    threadTouch = { id: touch.identifier, x: touch.clientX, y: touch.clientY, direction: null, dx: 0, lastX: touch.clientX, lastTime: event.timeStamp, velocity: 0 };
+    if (touch.clientX < 35 && !event.target.closest("button, a, input, textarea, select, video") && event.cancelable) event.preventDefault();
+  }, { passive: false });
   threadOverlay.addEventListener("touchmove", (event) => {
-    if (!threadTouch || event.touches.length !== 1) return;
+    if (!threadTouch || threadClosing || event.touches.length !== 1) return;
     const touch = Array.from(event.touches).find((item) => item.identifier === threadTouch.id);
     if (!touch) return;
     const dx = touch.clientX - threadTouch.x;
@@ -1060,29 +1228,53 @@ export function initializeSocialFeed({ db, auth, storage, isAdmin }) {
       if (threadTouch.direction === "back") {
         threadOverlay.classList.remove("social-feed-thread-settling");
         threadOverlay.classList.add("social-feed-thread-dragging");
+        root.querySelector(".social-feed-thread-backdrop").classList.remove("social-feed-thread-settling");
       }
     }
     if (threadTouch.direction !== "back") return;
     if (event.cancelable) event.preventDefault();
+    const elapsed = event.timeStamp - threadTouch.lastTime;
+    if (elapsed > 0) threadTouch.velocity = (touch.clientX - threadTouch.lastX) / elapsed;
+    threadTouch.lastX = touch.clientX;
+    threadTouch.lastTime = event.timeStamp;
     threadTouch.dx = Math.max(0, dx);
     threadOverlay.style.transform = `translate3d(${threadTouch.dx}px, 0, 0)`;
+    root.querySelector(".social-feed-thread-backdrop").style.opacity = String(Math.max(0, 1 - threadTouch.dx / window.innerWidth));
   }, { passive: false });
-  function finishThreadSwipe(cancelled = false) {
+  function finishThreadSwipe(event, cancelled = false) {
     if (!threadTouch) return;
+    if (!cancelled && !Array.from(event.changedTouches).some((touch) => touch.identifier === threadTouch.id)) return;
     const gesture = threadTouch;
     threadTouch = null;
     if (gesture.direction !== "back") return;
     threadOverlay.classList.remove("social-feed-thread-dragging");
     threadOverlay.classList.add("social-feed-thread-settling");
-    if (!cancelled && gesture.dx >= window.innerWidth * .3) {
-      closeModal("comments");
+    const backdrop = root.querySelector(".social-feed-thread-backdrop");
+    backdrop.classList.add("social-feed-thread-settling");
+    const flick = event.timeStamp - gesture.lastTime < 100 && gesture.dx >= 20 && gesture.velocity > .5;
+    if (!cancelled && (gesture.dx >= window.innerWidth * .3 || flick)) {
+      threadClosing = true;
+      threadCloseListener = (transition) => {
+        if (transition.target === threadOverlay && transition.propertyName === "transform") closeModal("comments");
+      };
+      threadOverlay.addEventListener("transitionend", threadCloseListener);
+      threadOverlay.style.transform = "translate3d(100%, 0, 0)";
+      backdrop.style.opacity = "0";
+      threadCloseTimer = setTimeout(() => closeModal("comments"), 350);
     } else {
       threadOverlay.style.transform = "translate3d(0, 0, 0)";
+      backdrop.style.opacity = "1";
     }
   }
-  threadOverlay.addEventListener("touchend", () => finishThreadSwipe());
-  threadOverlay.addEventListener("touchcancel", () => finishThreadSwipe(true));
+  threadOverlay.addEventListener("touchend", (event) => finishThreadSwipe(event));
+  threadOverlay.addEventListener("touchcancel", (event) => finishThreadSwipe(event, true));
   detailOverlay.addEventListener("touchstart", (event) => {
+    if (sheetState) {
+      if (event.touches.length === 1 && event.target.closest(".social-feed-detail-image")) {
+        sheetState.mediaTap = { id: event.touches[0].identifier, x: event.touches[0].clientX, y: event.touches[0].clientY };
+      }
+      return;
+    }
     if (event.touches.length !== 1 || detailClosing || (!modal("comments").hidden && !detailFromThread)) return;
     const image = event.target.closest(".social-feed-detail-image");
     if (!image) return;
@@ -1136,6 +1328,16 @@ export function initializeSocialFeed({ db, auth, storage, isAdmin }) {
     detailOverlay.style.setProperty("--detail-background-opacity", String(Math.max(0, 1 - distance / 300)));
   }, { passive: false });
   detailOverlay.addEventListener("touchend", (event) => {
+    if (sheetState?.mediaTap) {
+      const tap = sheetState.mediaTap;
+      sheetState.mediaTap = null;
+      const touch = Array.from(event.changedTouches).find((item) => item.identifier === tap.id);
+      if (touch && Math.hypot(touch.clientX - tap.x, touch.clientY - tap.y) < 10) {
+        if (event.cancelable) event.preventDefault();
+        animateMediaSheet(true);
+      }
+      return;
+    }
     if (!detailTouch || !state.detailPost || (!modal("comments").hidden && !detailFromThread)) return;
     const touch = Array.from(event.changedTouches).find((item) => item.identifier === detailTouch.id);
     if (!touch) return;
@@ -1221,7 +1423,8 @@ export function initializeSocialFeed({ db, auth, storage, isAdmin }) {
       const submit = form.querySelector('button[type="submit"]');
       if (submit.disabled) return;
       submit.disabled = true;
-      submitComment(form, state.commentsPost).catch((error) => {
+      const post = form.closest('[data-modal="media-comments"]') ? sheetState?.post : state.commentsPost;
+      submitComment(form, post).catch((error) => {
         console.error("Social feed comment failed:", error);
         window.showToast?.("コメントを送信できませんでした", "error");
       }).finally(() => { submit.disabled = false; });
@@ -1230,6 +1433,10 @@ export function initializeSocialFeed({ db, auth, storage, isAdmin }) {
 
   document.addEventListener("keydown", (event) => {
     if (event.key !== "Escape" || root.hidden) return;
+    if (sheetState) {
+      animateMediaSheet(true);
+      return;
+    }
     ["comments", "detail", "compose"].forEach(closeModal);
   });
 
