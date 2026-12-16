@@ -183,6 +183,50 @@ export function initializeSocialFeed({ db, auth, storage, isAdmin }) {
   const moreButton = root.querySelector('[data-action="more"]');
   const modal = (name) => root.querySelector(`[data-modal="${name}"]`);
   const currentUser = () => auth.currentUser || null;
+  const detailOverlay = modal("detail");
+  let detailTouch = null;
+  let detailClosing = false;
+  let detailCloseTimer = null;
+  let navPlaceholder = null;
+
+  function resetDetailMotion() {
+    clearTimeout(detailCloseTimer);
+    detailCloseTimer = null;
+    detailClosing = false;
+    detailTouch = null;
+    detailOverlay.classList.remove("social-feed-detail-settling", "social-feed-detail-dragging");
+    detailOverlay.style.removeProperty("transform");
+    detailOverlay.style.removeProperty("--detail-background-opacity");
+  }
+
+  function moveNavBehindDetail() {
+    const nav = document.getElementById("kpop-bottom-nav");
+    if (!nav || navPlaceholder) return;
+    navPlaceholder = document.createComment("social feed navigation");
+    nav.before(navPlaceholder);
+    root.appendChild(nav);
+  }
+
+  function restoreNav() {
+    if (!navPlaceholder) return;
+    const nav = root.querySelector("#kpop-bottom-nav");
+    if (nav) navPlaceholder.replaceWith(nav);
+    else navPlaceholder.remove();
+    navPlaceholder = null;
+  }
+
+  function animateDetailClose() {
+    if (detailOverlay.hidden || detailClosing) return;
+    detailClosing = true;
+    detailTouch = null;
+    detailOverlay.classList.remove("social-feed-detail-dragging");
+    detailOverlay.classList.add("social-feed-detail-settling");
+    // Commit the drag position before starting the release transition.
+    void detailOverlay.offsetWidth;
+    detailOverlay.style.transform = "translate3d(100%, 0, 0)";
+    detailOverlay.style.setProperty("--detail-background-opacity", "0.4");
+    detailCloseTimer = setTimeout(() => closeModal("detail"), 250);
+  }
   onAuthStateChanged(auth, (user) => {
     quickAvatar.innerHTML = avatarMarkup(user?.photoURL, user?.displayName || user?.email || "♡", "social-feed-avatar");
   });
@@ -403,6 +447,7 @@ export function initializeSocialFeed({ db, auth, storage, isAdmin }) {
   }
 
   async function openDetail(post) {
+    if (detailClosing) return;
     state.detailPost = post;
     const overlay = modal("detail");
     overlay.querySelector("video")?.pause();
@@ -426,6 +471,10 @@ export function initializeSocialFeed({ db, auth, storage, isAdmin }) {
         <p>${renderText(post.text || "")}</p>
         <div class="social-feed-detail-tags">${post.groupTag ? `<span class="social-feed-group-badge">${escapeHtml(post.groupTag)}</span>` : ""}${post.memberTag ? `<span class="social-feed-member-badge">${escapeHtml(post.memberTag)}</span>` : ""}</div>
       </footer>`;
+    if (overlay.hidden) {
+      resetDetailMotion();
+      moveNavBehindDetail();
+    }
     openModal("detail");
     if (post.preview) return;
     await Promise.all([
@@ -465,6 +514,8 @@ export function initializeSocialFeed({ db, auth, storage, isAdmin }) {
     if (name === "detail") {
       element.querySelector("video")?.pause();
       state.detailPost = null;
+      resetDetailMotion();
+      restoreNav();
     }
     if (name === "comments") state.commentsPost = null;
   }
@@ -738,7 +789,7 @@ export function initializeSocialFeed({ db, auth, storage, isAdmin }) {
     }
     else if (action === "start-space") window.showToast?.("LIVE Spaceはまだ利用できません", "info");
     else if (action === "close-compose") closeModal("compose");
-    else if (action === "close-detail") closeModal("detail");
+    else if (action === "close-detail") animateDetailClose();
     else if (action === "close-comments") closeModal("comments");
     else if (action === "more") loadPage().catch((error) => {
       console.error("Social feed pagination failed:", error);
@@ -804,24 +855,83 @@ export function initializeSocialFeed({ db, auth, storage, isAdmin }) {
     event.preventDefault();
     openDetail(post).catch((error) => console.error("Post detail open failed:", error));
   });
-  let touchStart = null;
-  const detailOverlay = modal("detail");
   detailOverlay.addEventListener("touchstart", (event) => {
-    if (event.touches.length !== 1 || event.target.closest("button, video, .social-feed-detail-caption")) return;
-    touchStart = { x: event.touches[0].clientX, y: event.touches[0].clientY };
-  }, { passive: true });
+    if (event.touches.length !== 1 || detailClosing || !modal("comments").hidden) return;
+    const target = event.target;
+    if (target.closest("button")) return;
+    const touch = event.touches[0];
+    detailTouch = {
+      id: touch.identifier,
+      x: touch.clientX,
+      y: touch.clientY,
+      direction: null,
+      deltaX: 0,
+      lastX: touch.clientX,
+      lastTime: event.timeStamp,
+      velocity: 0,
+      inScrollableContent: Boolean(target.closest("video, .social-feed-detail-caption"))
+    };
+    if (touch.clientX < 30 && event.cancelable) event.preventDefault();
+  }, { passive: false });
+  detailOverlay.addEventListener("touchmove", (event) => {
+    if (!detailTouch || event.touches.length !== 1 || detailClosing) return;
+    const touch = Array.from(event.touches).find((item) => item.identifier === detailTouch.id);
+    if (!touch) return;
+    const dx = touch.clientX - detailTouch.x;
+    const dy = touch.clientY - detailTouch.y;
+    if (!detailTouch.direction && Math.max(Math.abs(dx), Math.abs(dy)) >= 10) {
+      detailTouch.direction = Math.abs(dx) > Math.abs(dy) ? "horizontal" : "vertical";
+      if (detailTouch.direction === "horizontal") {
+        detailOverlay.classList.remove("social-feed-detail-settling");
+        detailOverlay.classList.add("social-feed-detail-dragging");
+      }
+    }
+    if (detailTouch.direction !== "horizontal") return;
+    if (event.cancelable) event.preventDefault();
+    const elapsed = event.timeStamp - detailTouch.lastTime;
+    if (elapsed > 0) detailTouch.velocity = (touch.clientX - detailTouch.lastX) / elapsed;
+    detailTouch.lastX = touch.clientX;
+    detailTouch.lastTime = event.timeStamp;
+    detailTouch.deltaX = Math.max(0, dx);
+    detailOverlay.style.transform = `translate3d(${detailTouch.deltaX}px, 0, 0)`;
+    detailOverlay.style.setProperty("--detail-background-opacity", String(Math.max(0.4, 1 - detailTouch.deltaX / window.innerWidth * 0.6)));
+  }, { passive: false });
   detailOverlay.addEventListener("touchend", (event) => {
-    if (!touchStart || !state.detailPost || !modal("comments").hidden) return;
-    const dx = event.changedTouches[0].clientX - touchStart.x;
-    const dy = event.changedTouches[0].clientY - touchStart.y;
-    touchStart = null;
-    if (Math.abs(dy) < 60 || Math.abs(dy) <= Math.abs(dx)) return;
+    if (!detailTouch || !state.detailPost || !modal("comments").hidden) return;
+    const touch = Array.from(event.changedTouches).find((item) => item.identifier === detailTouch.id);
+    if (!touch) return;
+    const gesture = detailTouch;
+    detailTouch = null;
+    const dy = touch.clientY - gesture.y;
+    if (gesture.direction === "horizontal") {
+      if (event.cancelable) event.preventDefault();
+      const recentFlick = event.timeStamp - gesture.lastTime < 100 && gesture.velocity > 0.5;
+      if (gesture.deltaX >= window.innerWidth * 0.3 || (gesture.deltaX >= 20 && recentFlick)) {
+        animateDetailClose();
+      } else {
+        detailOverlay.classList.remove("social-feed-detail-dragging");
+        detailOverlay.classList.add("social-feed-detail-settling");
+        void detailOverlay.offsetWidth;
+        detailOverlay.style.transform = "translate3d(0, 0, 0)";
+        detailOverlay.style.setProperty("--detail-background-opacity", "1");
+      }
+      return;
+    }
+    if (gesture.direction !== "vertical" || gesture.inScrollableContent || Math.abs(dy) < 60) return;
     const mediaPosts = (state.previewPosts.length ? state.previewPosts : state.posts).filter((post) => safeUrl(post.imageUrl) || safeUrl(post.videoUrl));
     const index = mediaPosts.findIndex((post) => post.id === state.detailPost.id);
     const next = mediaPosts[index + (dy < 0 ? 1 : -1)];
     if (next) openDetail(next).catch((error) => console.error("Post detail open failed:", error));
-  }, { passive: true });
-  detailOverlay.addEventListener("touchcancel", () => { touchStart = null; });
+  }, { passive: false });
+  detailOverlay.addEventListener("touchcancel", () => {
+    if (detailTouch?.direction === "horizontal") {
+      detailOverlay.classList.remove("social-feed-detail-dragging");
+      detailOverlay.classList.add("social-feed-detail-settling");
+      detailOverlay.style.transform = "translate3d(0, 0, 0)";
+      detailOverlay.style.setProperty("--detail-background-opacity", "1");
+    }
+    detailTouch = null;
+  });
   root.addEventListener("change", (event) => {
     const form = event.target.closest("#social-feed-compose-form");
     if (!form) return;
