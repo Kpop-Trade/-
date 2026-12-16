@@ -198,6 +198,7 @@
   overflow-wrap: anywhere;
 }
 .social-feed-hashtag { color: #f472b6; font-weight: 650; }
+.social-feed-mention { color: #60a5fa; }
 .social-feed-photo-button {
   position: relative;
   display: block;
@@ -379,6 +380,7 @@
 }
 .social-feed-root.social-feed-detail-open { z-index: 9999; }
 .social-feed-detail-open .social-feed-comments { z-index: 10000; }
+.social-feed-detail-open .social-feed-comments.social-feed-thread-behind-media { z-index: 860; }
 .social-feed-detail-dragging { transition: none; }
 .social-feed-detail-scroller {
   width: 100%;
@@ -449,16 +451,37 @@
 .social-feed-group-badge { background: #ec4899; }
 .social-feed-member-badge { background: #8b5cf6; }
 
-.social-feed-comments-dialog { display: flex; flex-direction: column; }
-.social-feed-comment-list { flex: 1; overflow: auto; padding: 14px; }
+.social-feed-comments { overflow: hidden; background: #0b0b0d; touch-action: pan-y; }
+.social-feed-comments-dialog { display: flex; flex-direction: column; height: 100%; min-height: 0; background: #0b0b0d; }
+.social-feed-comments-dialog > header { flex: 0 0 auto; box-sizing: border-box; background: #0b0b0d; border-bottom: 1px solid #ffffff1a; }
+.social-feed-thread-scroll { flex: 1 1 auto; min-height: 0; overflow-y: auto; overscroll-behavior: contain; }
+.social-feed-thread-post { padding: 16px; background: #161618; border-bottom: 1px solid #ffffff1a; }
+.social-feed-thread-author { display: flex; align-items: center; gap: 10px; padding: 0; border: 0; background: transparent; color: inherit; text-align: left; }
+.social-feed-thread-author strong, .social-feed-thread-author small { display: block; }
+.social-feed-thread-author strong { font-size: 15px; }
+.social-feed-thread-author small { margin-top: 3px; color: #a4a4ac; font-size: 13px; }
+.social-feed-thread-text { margin: 16px 0; color: #f6f6f8; font-size: 19px; line-height: 1.5; white-space: pre-wrap; overflow-wrap: anywhere; }
+.social-feed-thread-date { display: block; padding: 15px 0; color: #9c9ca5; font-size: 13px; border-bottom: 1px solid #ffffff1a; }
+.social-feed-thread-actions { display: flex; align-items: center; justify-content: space-between; padding-top: 12px; }
+.social-feed-thread-actions button { display: inline-flex; align-items: center; gap: 6px; border: 0; color: #a7a7b0; background: transparent; }
+.social-feed-thread-actions button.is-active { color: #ec4899; }
+.social-feed-thread-dragging { transition: none; }
+.social-feed-thread-settling { transition: transform .25s cubic-bezier(.22, 1, .36, 1); }
+.social-feed-comment-list { padding: 0 16px; }
 .social-feed-comment-list > p { color: #9999a2; font-size: 13px; text-align: center; }
-.social-feed-comment { display: flex; gap: 10px; padding: 11px 0; }
+.social-feed-comment { display: flex; gap: 10px; padding: 14px 0; border-bottom: 1px solid #ffffff1a; }
 .social-feed-comment-avatar { width: 36px; height: 36px; }
+.social-feed-comment-body { min-width: 0; flex: 1; }
+.social-feed-comment-heading { display: flex; align-items: center; gap: 6px; min-width: 0; }
+.social-feed-comment-heading > span { overflow: hidden; color: #9999a2; font-size: 12px; text-overflow: ellipsis; white-space: nowrap; }
+.social-feed-comment-heading > button { margin-left: auto; padding: 0; border: 0; color: #9999a2; background: transparent; }
 .social-feed-comment strong { font-size: 12px; }
 .social-feed-comment p { margin: 4px 0 0; color: #e1e1e5; font-size: 13px; white-space: pre-wrap; overflow-wrap: anywhere; }
-.social-feed-comment-form { display: flex; gap: 8px; padding: 12px 14px calc(12px + env(safe-area-inset-bottom)); border-top: 1px solid #2a2a32; }
+.social-feed-comment-like { margin-top: 10px; padding: 0; border: 0; color: #9999a2; background: transparent; }
+.social-feed-comment-form { display: flex; flex: 0 0 auto; align-items: center; gap: 8px; padding: 12px 14px calc(12px + env(safe-area-inset-bottom)); border-top: 1px solid #2a2a32; background: #0b0b0d; }
 .social-feed-comment-form input { flex: 1; min-width: 0; padding: 10px 13px; border: 1px solid #373740; border-radius: 999px; outline: 0; color: #fff; background: #1b1b22; }
-.social-feed-comment-form button { display: grid; width: 40px; place-items: center; border: 0; color: #ff4d8d; background: transparent; }
+.social-feed-comment-form button { padding: 9px 14px; border: 0; border-radius: 999px; color: white; background: #ec4899; font-weight: 700; }
+.social-feed-comment-form button:disabled { opacity: .5; }
 
 body.social-feed-active #market-drafts-fab { display: none !important; }
 body.social-feed-active #kpop-bottom-nav {
