@@ -188,15 +188,28 @@ export function initializeSocialFeed({ db, auth, storage, isAdmin }) {
   let detailClosing = false;
   let detailCloseTimer = null;
   let navPlaceholder = null;
+  let detailMediaPosts = [];
+  let activeDetailIndex = -1;
+  let hiddenThumbnail = null;
+  let detailScrollFrame = 0;
+  let detailAnimationCleanup = null;
 
   function resetDetailMotion() {
     clearTimeout(detailCloseTimer);
+    if (detailAnimationCleanup) detailAnimationCleanup();
+    cancelAnimationFrame(detailScrollFrame);
+    detailScrollFrame = 0;
     detailCloseTimer = null;
     detailClosing = false;
     detailTouch = null;
     detailOverlay.classList.remove("social-feed-detail-settling", "social-feed-detail-dragging");
     detailOverlay.style.removeProperty("transform");
     detailOverlay.style.removeProperty("--detail-background-opacity");
+    root.classList.remove("social-feed-detail-open");
+    if (hiddenThumbnail) hiddenThumbnail.classList.remove("social-feed-thumbnail-hidden");
+    hiddenThumbnail = null;
+    detailMediaPosts = [];
+    activeDetailIndex = -1;
   }
 
   function moveNavBehindDetail() {
@@ -215,18 +228,6 @@ export function initializeSocialFeed({ db, auth, storage, isAdmin }) {
     navPlaceholder = null;
   }
 
-  function animateDetailClose() {
-    if (detailOverlay.hidden || detailClosing) return;
-    detailClosing = true;
-    detailTouch = null;
-    detailOverlay.classList.remove("social-feed-detail-dragging");
-    detailOverlay.classList.add("social-feed-detail-settling");
-    // Commit the drag position before starting the release transition.
-    void detailOverlay.offsetWidth;
-    detailOverlay.style.transform = "translate3d(100%, 0, 0)";
-    detailOverlay.style.setProperty("--detail-background-opacity", "0.4");
-    detailCloseTimer = setTimeout(() => closeModal("detail"), 250);
-  }
   onAuthStateChanged(auth, (user) => {
     quickAvatar.innerHTML = avatarMarkup(user?.photoURL, user?.displayName || user?.email || "♡", "social-feed-avatar");
   });
@@ -335,8 +336,6 @@ export function initializeSocialFeed({ db, auth, storage, isAdmin }) {
       const card = document.createElement("article");
       card.className = "social-feed-post";
       card.dataset.postId = post.id;
-      card.tabIndex = 0;
-      card.setAttribute("aria-label", "投稿詳細を開く");
       const date = dateOf(post.createdAt);
       const photo = safeUrl(post.imageUrl);
       const video = safeUrl(post.videoUrl);
@@ -412,10 +411,6 @@ export function initializeSocialFeed({ db, auth, storage, isAdmin }) {
     root.querySelectorAll(`[data-post-id="${CSS.escape(postId)}"] [data-count="${key}"]`).forEach((el) => {
       el.textContent = String(post[property]);
     });
-    if (state.detailPost?.id === postId) {
-      state.detailPost[property] = post[property];
-      modal("detail").querySelectorAll(`[data-count="${key}"]`).forEach((el) => { el.textContent = String(post[property]); });
-    }
   }
 
   async function toggleReaction(postId, kind) {
@@ -446,20 +441,13 @@ export function initializeSocialFeed({ db, auth, storage, isAdmin }) {
     });
   }
 
-  async function openDetail(post) {
-    if (detailClosing) return;
-    state.detailPost = post;
-    const overlay = modal("detail");
-    overlay.querySelector("video")?.pause();
-    overlay.setAttribute("role", "dialog");
-    overlay.setAttribute("aria-modal", "true");
-    overlay.setAttribute("aria-label", "投稿詳細");
+  function detailSlideMarkup(post) {
     const date = dateOf(post.createdAt);
     const photo = safeUrl(post.imageUrl);
     const video = safeUrl(post.videoUrl);
-    overlay.innerHTML = `
+    return `<section class="social-feed-detail-slide" data-slide-post-id="${escapeHtml(post.id)}">
       <div class="social-feed-detail-top"><button type="button" data-action="close-detail" aria-label="戻る">${icon("back", 26)}</button><button type="button" data-action="post-menu" data-post-id="${escapeHtml(post.id)}" aria-label="その他">${icon("more", 26)}</button></div>
-      <div class="social-feed-detail-image">${video ? `<video src="${escapeHtml(video)}" controls playsinline></video>` : photo ? `<img src="${escapeHtml(photo)}" alt="投稿画像">` : '<div class="social-feed-detail-no-image">写真のない投稿です</div>'}</div>
+      <div class="social-feed-detail-image">${video ? `<video src="${escapeHtml(video)}" controls muted playsinline preload="metadata"></video>` : `<img src="${escapeHtml(photo)}" alt="投稿画像">`}</div>
       <div class="social-feed-detail-rail">
         <button type="button" data-action="like" data-post-id="${escapeHtml(post.id)}" aria-label="いいね">${icon("heart", 28)}<span data-count="likes">${Number(post.likesCount) || 0}</span></button>
         <button type="button" data-action="comments" data-post-id="${escapeHtml(post.id)}" aria-label="コメント">${icon("comment", 28)}<span data-count="comments">${Number(post.commentsCount) || 0}</span></button>
@@ -470,17 +458,122 @@ export function initializeSocialFeed({ db, auth, storage, isAdmin }) {
         <div class="social-feed-detail-author">${avatarMarkup(post.avatarUrl, post.displayName, "social-feed-avatar")}<strong>@${escapeHtml(String(post.username || "mybias").replace(/^@/, ""))}</strong><time>${escapeHtml(formatTime(date))}</time></div>
         <p>${renderText(post.text || "")}</p>
         <div class="social-feed-detail-tags">${post.groupTag ? `<span class="social-feed-group-badge">${escapeHtml(post.groupTag)}</span>` : ""}${post.memberTag ? `<span class="social-feed-member-badge">${escapeHtml(post.memberTag)}</span>` : ""}</div>
-      </footer>`;
-    if (overlay.hidden) {
-      resetDetailMotion();
-      moveNavBehindDetail();
+      </footer>
+    </section>`;
+  }
+
+  function setActiveDetail(index) {
+    const post = detailMediaPosts[index];
+    if (!post) return;
+    if (index !== activeDetailIndex) {
+      if (hiddenThumbnail) hiddenThumbnail.classList.remove("social-feed-thumbnail-hidden");
+      hiddenThumbnail = postsEl.querySelector(`.social-feed-photo-button[data-post-id="${CSS.escape(post.id)}"]`);
+      hiddenThumbnail?.classList.add("social-feed-thumbnail-hidden");
+      activeDetailIndex = index;
+      state.detailPost = post;
+      if (!post.preview) {
+        syncReactionButton(post.id, "likes", "like");
+        syncReactionButton(post.id, "bookmarks", "bookmark");
+      }
     }
+  }
+
+  function syncDetailScroll() {
+    detailScrollFrame = 0;
+    if (detailOverlay.hidden || detailClosing || !detailMediaPosts.length) return;
+    const scroller = detailOverlay.querySelector(".social-feed-detail-scroller");
+    const height = scroller.clientHeight;
+    if (!height) return;
+    const index = Math.max(0, Math.min(detailMediaPosts.length - 1, Math.round(scroller.scrollTop / height)));
+    setActiveDetail(index);
+    const centered = Math.abs(scroller.scrollTop - index * height) < 2;
+    scroller.querySelectorAll(".social-feed-detail-slide video").forEach((video) => {
+      const active = centered && video.closest(".social-feed-detail-slide").dataset.slidePostId === detailMediaPosts[index].id;
+      if (!active && !video.paused) video.pause();
+      if (active && video.paused) video.play().catch((error) => console.warn("Media playback could not start:", error));
+    });
+  }
+
+  function animateDetailClose() {
+    if (detailOverlay.hidden || detailClosing) return;
+    detailClosing = true;
+    detailTouch = null;
+    const media = detailOverlay.querySelectorAll(".social-feed-detail-slide")[activeDetailIndex]?.querySelector(".social-feed-detail-image img, .social-feed-detail-image video");
+    detailOverlay.querySelectorAll("video").forEach((video) => video.pause());
+    detailOverlay.classList.remove("social-feed-detail-dragging");
+    detailOverlay.classList.add("social-feed-detail-dismiss");
+    const fadeOut = () => {
+      detailOverlay.style.setProperty("--detail-background-opacity", "0");
+      if (media) {
+        media.style.transition = "opacity .28s ease";
+        media.style.opacity = "0";
+      }
+      detailCloseTimer = setTimeout(() => closeModal("detail"), 280);
+    };
+    const target = hiddenThumbnail?.getBoundingClientRect();
+    const scrollerRect = root.querySelector(".social-feed-scroll").getBoundingClientRect();
+    const targetVisible = target && target.width && target.height
+      && target.top >= scrollerRect.top && target.bottom <= scrollerRect.bottom
+      && target.left >= 0 && target.right <= window.innerWidth;
+    if (!media || !targetVisible) {
+      fadeOut();
+      return;
+    }
+    const previousTransform = media.style.transform;
+    media.style.transition = "none";
+    media.style.transform = "none";
+    const source = media.getBoundingClientRect();
+    media.style.transform = previousTransform;
+    if (!source.width || !source.height) {
+      fadeOut();
+      return;
+    }
+    void media.offsetWidth;
+    const dx = target.left + target.width / 2 - source.left - source.width / 2;
+    const dy = target.top + target.height / 2 - source.top - source.height / 2;
+    const scaleX = target.width / source.width;
+    const scaleY = target.height / source.height;
+    const radius = parseFloat(getComputedStyle(hiddenThumbnail).borderTopLeftRadius) || 0;
+    media.style.transition = "transform .28s cubic-bezier(.2, .9, .3, 1), border-radius .28s ease";
+    media.style.transform = `translate3d(${dx}px, ${dy}px, 0) scale(${scaleX}, ${scaleY})`;
+    media.style.borderRadius = `${radius / scaleX}px / ${radius / scaleY}px`;
+    detailOverlay.style.setProperty("--detail-background-opacity", "0");
+    const finish = (event) => {
+      if (event && (event.target !== media || event.propertyName !== "transform")) return;
+      closeModal("detail");
+    };
+    media.addEventListener("transitionend", finish);
+    detailAnimationCleanup = () => {
+      media.removeEventListener("transitionend", finish);
+      detailAnimationCleanup = null;
+    };
+    detailCloseTimer = setTimeout(finish, 400);
+  }
+
+  async function openDetail(post) {
+    if (detailClosing) return;
+    const overlay = modal("detail");
+    const mediaPosts = (state.previewPosts.length ? state.previewPosts : state.posts)
+      .filter((item) => safeUrl(item.imageUrl) || safeUrl(item.videoUrl));
+    const index = mediaPosts.findIndex((item) => item.id === post.id);
+    if (index < 0) return;
+    resetDetailMotion();
+    detailMediaPosts = mediaPosts;
+    overlay.setAttribute("role", "dialog");
+    overlay.setAttribute("aria-modal", "true");
+    overlay.setAttribute("aria-label", "投稿詳細");
+    overlay.innerHTML = `<div class="social-feed-detail-scroller">${mediaPosts.map(detailSlideMarkup).join("")}</div>`;
+    overlay.classList.remove("social-feed-detail-ui-hidden", "social-feed-detail-dismiss");
+    moveNavBehindDetail();
+    root.classList.add("social-feed-detail-open");
     openModal("detail");
-    if (post.preview) return;
-    await Promise.all([
-      syncReactionButton(post.id, "likes", "like"),
-      syncReactionButton(post.id, "bookmarks", "bookmark")
-    ]);
+    const scroller = overlay.querySelector(".social-feed-detail-scroller");
+    scroller.scrollTop = index * scroller.clientHeight;
+    setActiveDetail(index);
+    syncDetailScroll();
+    scroller.addEventListener("scroll", () => {
+      if (!detailScrollFrame) detailScrollFrame = requestAnimationFrame(syncDetailScroll);
+    }, { passive: true });
   }
 
   async function syncReactionButton(postId, collectionName, action) {
@@ -512,10 +605,11 @@ export function initializeSocialFeed({ db, auth, storage, isAdmin }) {
     }
     if (name === "compose") state.selectedFile = null;
     if (name === "detail") {
-      element.querySelector("video")?.pause();
+      element.querySelectorAll("video").forEach((video) => video.pause());
       state.detailPost = null;
       resetDetailMotion();
       restoreNav();
+      element.replaceChildren();
     }
     if (name === "comments") state.commentsPost = null;
   }
@@ -771,9 +865,9 @@ export function initializeSocialFeed({ db, auth, storage, isAdmin }) {
     }
     const button = event.target.closest("[data-action]");
     if (!button || !root.contains(button)) {
-      const card = event.target.closest(".social-feed-post");
-      const post = card && root.contains(card) ? findPost(card.dataset.postId) : null;
-      if (post) openDetail(post).catch((error) => console.error("Post detail open failed:", error));
+      if (!detailOverlay.hidden && detailOverlay.contains(event.target) && !event.target.closest("button, a, input, video")) {
+        detailOverlay.classList.toggle("social-feed-detail-ui-hidden");
+      }
       return;
     }
     const action = button.dataset.action;
@@ -848,30 +942,29 @@ export function initializeSocialFeed({ db, auth, storage, isAdmin }) {
   }
 
   root.addEventListener("click", onClick);
-  root.addEventListener("keydown", (event) => {
-    if ((event.key !== "Enter" && event.key !== " ") || !event.target.matches(".social-feed-post")) return;
-    const post = findPost(event.target.dataset.postId);
-    if (!post) return;
-    event.preventDefault();
-    openDetail(post).catch((error) => console.error("Post detail open failed:", error));
-  });
   detailOverlay.addEventListener("touchstart", (event) => {
     if (event.touches.length !== 1 || detailClosing || !modal("comments").hidden) return;
-    const target = event.target;
-    if (target.closest("button")) return;
+    const image = event.target.closest(".social-feed-detail-image");
+    if (!image) return;
+    const media = image.querySelector("img, video");
+    if (!media) return;
     const touch = event.touches[0];
+    if (media.tagName === "VIDEO") {
+      const bounds = media.getBoundingClientRect();
+      if (touch.clientY >= bounds.bottom - 60 && touch.clientY <= bounds.bottom) return;
+    }
+    const scroller = detailOverlay.querySelector(".social-feed-detail-scroller");
     detailTouch = {
       id: touch.identifier,
       x: touch.clientX,
       y: touch.clientY,
+      startedAt: event.timeStamp,
       direction: null,
-      deltaX: 0,
-      lastX: touch.clientX,
-      lastTime: event.timeStamp,
-      velocity: 0,
-      inScrollableContent: Boolean(target.closest("video, .social-feed-detail-caption"))
+      distance: 0,
+      media,
+      scroller,
+      scrollTop: scroller.scrollTop
     };
-    if (touch.clientX < 30 && event.cancelable) event.preventDefault();
   }, { passive: false });
   detailOverlay.addEventListener("touchmove", (event) => {
     if (!detailTouch || event.touches.length !== 1 || detailClosing) return;
@@ -879,22 +972,28 @@ export function initializeSocialFeed({ db, auth, storage, isAdmin }) {
     if (!touch) return;
     const dx = touch.clientX - detailTouch.x;
     const dy = touch.clientY - detailTouch.y;
-    if (!detailTouch.direction && Math.max(Math.abs(dx), Math.abs(dy)) >= 10) {
-      detailTouch.direction = Math.abs(dx) > Math.abs(dy) ? "horizontal" : "vertical";
-      if (detailTouch.direction === "horizontal") {
-        detailOverlay.classList.remove("social-feed-detail-settling");
+    const distance = Math.hypot(dx, dy);
+    if (!detailTouch.direction && distance >= 10) {
+      const verticalFlick = Math.abs(dy) > Math.abs(dx) * 2.5
+        && event.timeStamp - detailTouch.startedAt < 180;
+      detailTouch.direction = verticalFlick ? "scroll" : "drag";
+      if (detailTouch.direction === "drag") {
+        detailTouch.media.style.transition = "none";
         detailOverlay.classList.add("social-feed-detail-dragging");
+      } else {
+        detailTouch.scroller.classList.add("social-feed-detail-scrolling");
       }
     }
-    if (detailTouch.direction !== "horizontal") return;
+    if (!detailTouch.direction) return;
     if (event.cancelable) event.preventDefault();
-    const elapsed = event.timeStamp - detailTouch.lastTime;
-    if (elapsed > 0) detailTouch.velocity = (touch.clientX - detailTouch.lastX) / elapsed;
-    detailTouch.lastX = touch.clientX;
-    detailTouch.lastTime = event.timeStamp;
-    detailTouch.deltaX = Math.max(0, dx);
-    detailOverlay.style.transform = `translate3d(${detailTouch.deltaX}px, 0, 0)`;
-    detailOverlay.style.setProperty("--detail-background-opacity", String(Math.max(0.4, 1 - detailTouch.deltaX / window.innerWidth * 0.6)));
+    detailTouch.distance = distance;
+    if (detailTouch.direction === "scroll") {
+      detailTouch.scroller.scrollTop = detailTouch.scrollTop - dy;
+      return;
+    }
+    const scale = Math.max(0.45, 1 - distance / 500);
+    detailTouch.media.style.transform = `translate3d(${dx}px, ${dy}px, 0) scale(${scale})`;
+    detailOverlay.style.setProperty("--detail-background-opacity", String(Math.max(0, 1 - distance / 300)));
   }, { passive: false });
   detailOverlay.addEventListener("touchend", (event) => {
     if (!detailTouch || !state.detailPost || !modal("comments").hidden) return;
@@ -903,33 +1002,40 @@ export function initializeSocialFeed({ db, auth, storage, isAdmin }) {
     const gesture = detailTouch;
     detailTouch = null;
     const dy = touch.clientY - gesture.y;
-    if (gesture.direction === "horizontal") {
+    if (gesture.direction === "drag") {
       if (event.cancelable) event.preventDefault();
-      const recentFlick = event.timeStamp - gesture.lastTime < 100 && gesture.velocity > 0.5;
-      if (gesture.deltaX >= window.innerWidth * 0.3 || (gesture.deltaX >= 20 && recentFlick)) {
+      if (gesture.distance > 80) {
         animateDetailClose();
       } else {
         detailOverlay.classList.remove("social-feed-detail-dragging");
         detailOverlay.classList.add("social-feed-detail-settling");
-        void detailOverlay.offsetWidth;
-        detailOverlay.style.transform = "translate3d(0, 0, 0)";
+        gesture.media.style.transition = "transform .25s cubic-bezier(.2, .9, .3, 1)";
+        gesture.media.style.transform = "translate3d(0, 0, 0) scale(1)";
         detailOverlay.style.setProperty("--detail-background-opacity", "1");
       }
       return;
     }
-    if (gesture.direction !== "vertical" || gesture.inScrollableContent || Math.abs(dy) < 60) return;
-    const mediaPosts = (state.previewPosts.length ? state.previewPosts : state.posts).filter((post) => safeUrl(post.imageUrl) || safeUrl(post.videoUrl));
-    const index = mediaPosts.findIndex((post) => post.id === state.detailPost.id);
-    const next = mediaPosts[index + (dy < 0 ? 1 : -1)];
-    if (next) openDetail(next).catch((error) => console.error("Post detail open failed:", error));
+    if (gesture.direction === "scroll") {
+      if (event.cancelable) event.preventDefault();
+      gesture.scroller.classList.remove("social-feed-detail-scrolling");
+      const height = gesture.scroller.clientHeight;
+      const start = Math.round(gesture.scrollTop / height);
+      const next = Math.abs(dy) >= 40 ? start + (dy < 0 ? 1 : -1) : start;
+      gesture.scroller.scrollTo({ top: Math.max(0, Math.min(detailMediaPosts.length - 1, next)) * height, behavior: "smooth" });
+      return;
+    }
+    if (event.cancelable) event.preventDefault();
+    detailOverlay.classList.toggle("social-feed-detail-ui-hidden");
   }, { passive: false });
   detailOverlay.addEventListener("touchcancel", () => {
-    if (detailTouch?.direction === "horizontal") {
+    if (detailTouch?.direction === "drag") {
       detailOverlay.classList.remove("social-feed-detail-dragging");
       detailOverlay.classList.add("social-feed-detail-settling");
-      detailOverlay.style.transform = "translate3d(0, 0, 0)";
+      detailTouch.media.style.transition = "transform .25s cubic-bezier(.2, .9, .3, 1)";
+      detailTouch.media.style.transform = "translate3d(0, 0, 0) scale(1)";
       detailOverlay.style.setProperty("--detail-background-opacity", "1");
     }
+    detailTouch?.scroller.classList.remove("social-feed-detail-scrolling");
     detailTouch = null;
   });
   root.addEventListener("change", (event) => {
