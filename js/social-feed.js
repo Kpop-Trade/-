@@ -44,6 +44,7 @@ const escapeHtml = (value) => String(value ?? "").replace(/[&<>"']/g, (char) => 
 
 function safeUrl(value) {
   try {
+    if (!value) return "";
     const url = new URL(String(value || ""), location.href);
     return ["https:", "http:"].includes(url.protocol) ? url.href : "";
   } catch {
@@ -127,7 +128,7 @@ export function initializeSocialFeed({ db, auth, storage, isAdmin }) {
   root.setAttribute("aria-label", "SNS Homeフィード");
   root.innerHTML = `
     <header class="social-feed-header">
-      <div class="social-feed-brand" aria-label="MyBias"><span class="social-feed-brand-mark">♡</span><span>MyBias</span></div>
+      <div class="social-feed-brand" aria-label="MyBias"><span class="social-feed-brand-mark"><svg viewBox="0 0 32 32" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M8 23V12a5 5 0 0 1 10 0v3h3a4 4 0 0 1 0 8H8z"/><path d="M23 7v5M20.5 9.5h5"/></svg></span><span>MyBias</span></div>
       <div class="social-feed-header-actions">
         <button type="button" data-action="notifications" aria-label="通知">${icon("bell")}</button>
         <button type="button" data-action="messages" aria-label="DM">${icon("message")}</button>
@@ -137,16 +138,19 @@ export function initializeSocialFeed({ db, auth, storage, isAdmin }) {
       ${GROUPS.map((group) => `<button type="button" data-group="${escapeHtml(group)}" aria-pressed="${group === "ALL"}">${escapeHtml(group === "NewJeans" || group === "aespa" ? group.toUpperCase() : group)}</button>`).join("")}
     </nav>
     <div class="social-feed-scroll">
-      <button type="button" class="social-feed-quick-post" data-action="compose">
-        <span class="social-feed-quick-avatar">${avatarMarkup("", "♡")}</span>
-        <span class="social-feed-quick-placeholder">いま何してる？<small>トレカ・現場レポを投稿...</small></span>
-        <span class="social-feed-quick-icon">${icon("image")}</span><span class="social-feed-quick-icon">${icon("binder")}</span>
-      </button>
+      <div class="social-feed-quick-post">
+        <button type="button" class="social-feed-quick-compose" data-action="compose" aria-label="投稿を作成">
+          <span class="social-feed-quick-avatar">${avatarMarkup("", "♡")}</span>
+          <span class="social-feed-quick-placeholder">いま何してる？</span>
+        </button>
+        <button type="button" class="social-feed-quick-icon" data-action="compose-image" aria-label="画像を添付して投稿">${icon("image")}</button>
+        <button type="button" class="social-feed-quick-icon" data-action="compose-binder" aria-label="バインダーを添付して投稿">${icon("binder")}</button>
+        <button type="button" class="social-feed-quick-icon" data-action="start-space" aria-label="LIVE Spaceを開始">${icon("audio")}</button>
+      </div>
       <section class="social-feed-spaces" aria-label="LIVE Space">
-        <div class="social-feed-spaces-heading">LIVE Space <small>プレビュー・準備中</small></div>
         <div class="social-feed-spaces-rail">
-          <div class="social-feed-space"><span class="social-feed-space-icon">${icon("audio", 20)}</span><span><strong>カムバックを語ろう</strong><small>音声ルーム</small></span><span class="social-feed-space-badge">準備中</span></div>
-          <div class="social-feed-space"><span class="social-feed-space-icon">${icon("audio", 20)}</span><span><strong>トレカ開封会</strong><small>音声ルーム</small></span><span class="social-feed-space-badge">準備中</span></div>
+          <div class="social-feed-space"><span class="social-feed-space-icon">${icon("audio", 22)}</span><strong>LIVE Space:<br>カムバックを語ろう 🎧</strong></div>
+          <div class="social-feed-space"><span class="social-feed-space-icon">${icon("audio", 22)}</span><strong>トレカ<br>開封会 🎙️</strong></div>
         </div>
       </section>
       <div class="social-feed-posts" aria-live="polite"></div>
@@ -287,6 +291,8 @@ export function initializeSocialFeed({ db, auth, storage, isAdmin }) {
       const card = document.createElement("article");
       card.className = "social-feed-post";
       card.dataset.postId = post.id;
+      card.tabIndex = 0;
+      card.setAttribute("aria-label", "投稿詳細を開く");
       const date = dateOf(post.createdAt);
       const photo = safeUrl(post.imageUrl);
       const video = safeUrl(post.videoUrl);
@@ -295,20 +301,23 @@ export function initializeSocialFeed({ db, auth, storage, isAdmin }) {
         <span><strong>バインダーを見る</strong><small>交換リクエスト</small></span>${icon("arrow")}
       </button>` : "";
       card.innerHTML = `
-        <div class="social-feed-post-heading">
-          <button type="button" class="social-feed-author" data-action="profile" data-post-id="${escapeHtml(post.id)}">
-            ${avatarMarkup(post.avatarUrl, post.displayName, "social-feed-avatar")}
-            <span><strong>${escapeHtml(post.displayName || post.username || "MyBiasユーザー")}</strong><small>@${escapeHtml(String(post.username || "mybias").replace(/^@/, ""))} · ${escapeHtml(formatTime(date))}</small></span>
-          </button>
-          ${post.preview ? '<span class="social-feed-preview-label">プレビュー</span>' : `<button type="button" class="social-feed-icon-button" data-action="post-menu" data-post-id="${escapeHtml(post.id)}" aria-label="その他">${icon("more")}</button>`}
-        </div>
-        ${post.text ? `<p class="social-feed-text">${renderText(post.text)}</p>` : ""}
-        ${photo || video ? `<button type="button" class="social-feed-photo-button" data-action="detail" data-post-id="${escapeHtml(post.id)}" aria-label="投稿を全画面で表示">${video ? `<video src="${escapeHtml(video)}" preload="metadata" muted playsinline></video><span class="social-feed-play">▶</span>` : `<img src="${escapeHtml(photo)}" alt="投稿画像" loading="lazy" referrerpolicy="no-referrer">`}</button>` : ""}
-        ${binder}
-        <div class="social-feed-post-actions">
-          <button type="button" data-action="like" data-post-id="${escapeHtml(post.id)}" aria-label="いいね"><span class="social-feed-action-icon">${icon("heart")}</span><span data-count="likes">${Number(post.likesCount) || 0}</span></button>
-          <button type="button" data-action="comments" data-post-id="${escapeHtml(post.id)}" aria-label="コメント"><span class="social-feed-action-icon">${icon("comment")}</span><span data-count="comments">${Number(post.commentsCount) || 0}</span></button>
-          <button type="button" data-action="bookmark" data-post-id="${escapeHtml(post.id)}" aria-label="ブックマーク"><span class="social-feed-action-icon">${icon("bookmark")}</span><span data-count="bookmarks">${Number(post.bookmarksCount) || 0}</span></button>
+        <button type="button" class="social-feed-post-avatar" data-action="profile" data-post-id="${escapeHtml(post.id)}" aria-label="プロフィールを表示">
+          ${avatarMarkup(post.avatarUrl, post.displayName, "social-feed-avatar")}
+        </button>
+        <div class="social-feed-post-content">
+          <div class="social-feed-post-heading">
+            <button type="button" class="social-feed-author" data-action="profile" data-post-id="${escapeHtml(post.id)}">
+              <strong>@${escapeHtml(String(post.username || "mybias").replace(/^@/, ""))}</strong><time>${escapeHtml(formatTime(date))}</time>
+            </button>
+            ${post.preview ? '<span class="social-feed-preview-label">プレビュー</span>' : `<button type="button" class="social-feed-icon-button" data-action="post-menu" data-post-id="${escapeHtml(post.id)}" aria-label="その他">${icon("more")}</button>`}
+          </div>
+          ${post.text ? `<p class="social-feed-text">${renderText(post.text)}</p>` : ""}
+          ${photo || video ? `<button type="button" class="social-feed-photo-button" data-action="detail" data-post-id="${escapeHtml(post.id)}" aria-label="投稿を全画面で表示">${video ? `<video src="${escapeHtml(video)}" preload="metadata" muted playsinline></video><span class="social-feed-play">▶</span>` : `<img src="${escapeHtml(photo)}" alt="投稿画像" loading="lazy" referrerpolicy="no-referrer">`}</button>` : ""}
+          ${binder}
+          <div class="social-feed-post-actions">
+            <button type="button" data-action="like" data-post-id="${escapeHtml(post.id)}" aria-label="いいね"><span class="social-feed-action-icon">${icon("heart")}</span><span data-count="likes">${Number(post.likesCount) || 0}</span></button>
+            <button type="button" data-action="comments" data-post-id="${escapeHtml(post.id)}" aria-label="コメント"><span class="social-feed-action-icon">${icon("comment")}</span><span data-count="comments">${Number(post.commentsCount) || 0}</span></button>
+          </div>
         </div>`;
       fragment.appendChild(card);
     });
@@ -710,14 +719,24 @@ export function initializeSocialFeed({ db, auth, storage, isAdmin }) {
       return;
     }
     const button = event.target.closest("[data-action]");
-    if (!button || !root.contains(button)) return;
+    if (!button || !root.contains(button)) {
+      const card = event.target.closest(".social-feed-post");
+      const post = card && root.contains(card) ? findPost(card.dataset.postId) : null;
+      if (post) openDetail(post).catch((error) => console.error("Post detail open failed:", error));
+      return;
+    }
     const action = button.dataset.action;
     const post = button.dataset.postId ? findPost(button.dataset.postId) : null;
     if (post?.preview && action !== "detail") {
       window.showToast?.("プレビューのため、この操作は利用できません", "info");
       return;
     }
-    if (action === "compose") renderCompose();
+    if (action === "compose" || action === "compose-image" || action === "compose-binder") {
+      renderCompose();
+      if (action === "compose-image") modal("compose").querySelector('input[name="image"]').click();
+      if (action === "compose-binder") modal("compose").querySelector('input[name="binderAttached"]').checked = true;
+    }
+    else if (action === "start-space") window.showToast?.("LIVE Spaceはまだ利用できません", "info");
     else if (action === "close-compose") closeModal("compose");
     else if (action === "close-detail") closeModal("detail");
     else if (action === "close-comments") closeModal("comments");
@@ -778,6 +797,13 @@ export function initializeSocialFeed({ db, auth, storage, isAdmin }) {
   }
 
   root.addEventListener("click", onClick);
+  root.addEventListener("keydown", (event) => {
+    if ((event.key !== "Enter" && event.key !== " ") || !event.target.matches(".social-feed-post")) return;
+    const post = findPost(event.target.dataset.postId);
+    if (!post) return;
+    event.preventDefault();
+    openDetail(post).catch((error) => console.error("Post detail open failed:", error));
+  });
   let touchStart = null;
   const detailOverlay = modal("detail");
   detailOverlay.addEventListener("touchstart", (event) => {
