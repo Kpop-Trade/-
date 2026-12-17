@@ -15,7 +15,29 @@
   box-shadow: none !important;
   backdrop-filter: none !important;
   -webkit-backdrop-filter: none !important;
+  overflow: visible !important;
   pointer-events: none !important;
+}
+html.glass-ui-ready #kpop-bottom-nav::before {
+  content: "" !important;
+  display: block !important;
+  position: absolute;
+  left: 50%;
+  bottom: 0;
+  z-index: 0;
+  width: 100vw;
+  height: calc(100% + 92px);
+  pointer-events: none;
+  transform: translateX(-50%);
+  background: linear-gradient(
+    to top,
+    #0d0d10 0%,
+    #0d0d10 42%,
+    rgb(13 13 16 / 0.82) 64%,
+    rgb(13 13 16 / 0) 100%
+  ) !important;
+  border: 0 !important;
+  box-shadow: none !important;
 }
 .glass-bottom-nav-host,
 .glass-bottom-shell,
