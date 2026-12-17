@@ -1,0 +1,24 @@
+.glass-ui-original-hidden { display: none !important; }
+.glass-ui-mount { position: relative; box-sizing: border-box; }
+.glass-bottom-nav-host { position: absolute; inset: 4px; z-index: 3; display: block; }
+.glass-bottom-tabs { padding: 0 !important; border-radius: 9999px; background: transparent !important; height: 56px !important; }
+.glass-bottom-tabs [role="radio"] {
+  height: 56px; flex: 1 1 0; min-width: 0; flex-direction: column; gap: 2px;
+  padding: 5px 2px 3px !important; font-size: 10.5px; color: rgba(255,255,255,.72);
+}
+.glass-bottom-tabs [role="radio"][aria-checked="true"] { color: #111111; }
+.glass-bottom-tabs [data-glass-highlight] { background: rgba(255,255,255,.92) !important; }
+.glass-bottom-tabs [role="radio"] > span:not([data-glass-highlight]) { display:flex; flex-direction:column; align-items:center; gap:2px; }
+.glass-bottom-tabs svg { width: 21px; height: 21px; }
+.glass-fab-mount { position: fixed; z-index: 902; right: 16px; bottom: calc(80px + env(safe-area-inset-bottom,0px)); width:56px; height:56px; }
+.glass-social-fab-mount { position: fixed; z-index: 851; right:16px; bottom:calc(76px + env(safe-area-inset-bottom,0px)); width:56px; height:56px; }
+.glass-plus-fab { width:56px !important; height:56px !important; border-radius:9999px !important; padding:0 !important; box-shadow:0 8px 22px rgba(236,72,153,.38); }
+.glass-plus-fab [data-glass-fallback] { display:none; }
+.glass-inline-mount { display:inline-flex; flex:1 1 0; min-width:0; }
+.glass-post-submit-mount,
+.glass-purchase-slide-mount,
+.glass-exchange-slide-mount,
+.glass-confirm-slide-mount:not(:empty) { width:100%; }
+.glass-confirm-slide-mount:empty { display:none; }
+.glass-social-publish-mount { flex:0 0 auto; min-height:38px; }
+.glass-slide-mount { min-height:48px; width:100%; }
