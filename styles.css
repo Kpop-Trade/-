@@ -3446,9 +3446,23 @@ body:has(#group-post-modal:not(.hidden)) #sell-fab {
   min-height: 0 !important;
 }
 body.home-tab #post-list-section,
-body.home-tab #load-more-wrap,
 body.home-tab > footer {
   background-color: #FFFFFF;
+}
+body.home-tab #load-more-wrap {
+  background: transparent !important;
+  background-image: none !important;
+}
+body.home-tab #load-more-wrap button {
+  background: #16171b !important;
+  color: #f4f4f6 !important;
+  border: 1px solid #3a3d48 !important;
+  box-shadow: none !important;
+}
+body.home-tab #load-more-wrap button:hover,
+body.home-tab #load-more-wrap button:active {
+  background: #22232a !important;
+  color: #ffffff !important;
 }
 
 .legal-modal { z-index: 1000010 !important; }
@@ -4049,7 +4063,7 @@ main,
 .page,
 .screen,
 .view,
-header,
+header:not(.owned-card-photo-replace-head),
 .top-bar {
   color: #f4f4f6 !important;
   background-color: #09090b !important;
@@ -6585,4 +6599,10 @@ body.home-tab #market-drafts-fab {
   object-fit: cover;
   border-radius: 8px;
   background: #222;
+}
+
+/* .owned-card-photo-overlay の display:flex が Tailwind .hidden より後に来ても、
+   初期表示で差し替えモーダルを出さない */
+.owned-card-photo-overlay.hidden {
+  display: none !important;
 }

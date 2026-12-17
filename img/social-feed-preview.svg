@@ -1,0 +1,20 @@
+<svg xmlns="http://www.w3.org/2000/svg" width="960" height="720" viewBox="0 0 960 720">
+  <defs>
+    <linearGradient id="bg" x2="1" y2="1"><stop stop-color="#f8dbe8"/><stop offset="1" stop-color="#d8c8ed"/></linearGradient>
+    <linearGradient id="card" x2="1" y2="1"><stop stop-color="#fff5fa"/><stop offset="1" stop-color="#eebed9"/></linearGradient>
+  </defs>
+  <rect width="960" height="720" fill="url(#bg)"/>
+  <circle cx="158" cy="145" r="115" fill="#fff" opacity=".25"/>
+  <circle cx="800" cy="595" r="180" fill="#fff" opacity=".2"/>
+  <g transform="translate(294 62) rotate(7 180 290)">
+    <rect x="12" y="15" width="360" height="580" rx="35" fill="#ad7e9f" opacity=".25"/>
+    <rect width="360" height="580" rx="35" fill="url(#card)" stroke="#fff" stroke-width="8"/>
+    <rect x="24" y="24" width="312" height="410" rx="22" fill="#bba7cc"/>
+    <circle cx="180" cy="196" r="76" fill="#f3d9d3"/>
+    <path d="M75 405c7-95 48-150 105-150s98 55 105 150" fill="#f5edf6"/>
+    <path d="M103 203c-8-94 32-135 78-135s87 41 77 135c-12-52-43-79-77-79s-65 27-78 79" fill="#665567"/>
+    <text x="180" y="504" text-anchor="middle" fill="#a44980" font-family="sans-serif" font-size="30" font-weight="bold">MY BIAS ♡</text>
+    <text x="180" y="545" text-anchor="middle" fill="#a878a0" font-family="sans-serif" font-size="17">PREVIEW</text>
+  </g>
+  <g fill="#fff" opacity=".8"><path d="m140 310 9 23 23 9-23 9-9 23-9-23-23-9 23-9z"/><path d="m812 170 6 16 16 6-16 6-6 16-6-16-16-6 16-6z"/></g>
+</svg>

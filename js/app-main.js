@@ -57,7 +57,8 @@ function ensureMyPageLoginButton(user) {
     import { collection, collectionGroup, addDoc, getDocs, getDoc, getDocFromServer, doc, setDoc, updateDoc, deleteDoc, deleteField, query, where, orderBy, limit, startAfter, onSnapshot, serverTimestamp, increment, runTransaction, writeBatch, getCountFromServer, documentId } from "https://www.gstatic.com/firebasejs/10.8.0/firebase-firestore.js";
     import { getFunctions, httpsCallable } from "https://www.gstatic.com/firebasejs/10.8.0/firebase-functions.js";
     import { getStorage, ref as storageRef, uploadBytes, getDownloadURL } from "https://www.gstatic.com/firebasejs/10.8.0/firebase-storage.js";
-    import { getPersistentFirestore } from "./firestore-db.js";
+    import { getPersistentFirestore } from "./firestore-db.js?v=20261215-boot-freeze";
+    import { initializeSocialFeed } from "./social-feed.js?v=20261216-r2";
     import {
       decodeDinoVector,
       deleteDinoVectorEntry,
@@ -1270,6 +1271,7 @@ function postsEmptyHtml(msg, hint, extraClass = "") {
     let activePresentCampaigns = [];
     let currentPageTab = "home";
     window.currentPageTab = currentPageTab;
+    initializeSocialFeed({ db, auth, isAdmin, getPublicProfileStats: rewardCalls.getPublicProfileStats });
     let postModalReturnTab = null;
     const pendingInviteStorageKey = "pending-registration-invite-code";
     function normalizeInviteCode(raw) {
@@ -3376,6 +3378,31 @@ window.triggerHeartPop = function(button) {
     };
 
     window.switchTab = function(tab) {
+      if (tab !== "home") window.socialFeed?.hide();
+      if (tab === "home" && window.socialFeed?.enabled) {
+        closeDetailModal();
+        window.closeHomeSearch?.();
+        if (window.currentPageTab === "mypage" && window._profileTabMode) window.closeUserProfileModal?.();
+        currentPageTab = "home";
+        window.currentPageTab = "home";
+        document.body.classList.toggle("home-tab", true);
+        document.body.classList.remove("my-page-tab-active", "binder-screen-active");
+        document.documentElement.classList.remove("my-page-tab-active", "binder-screen-active");
+        document.querySelectorAll("#kpop-bottom-nav .kpop-nav-btn").forEach((button) => {
+          const active = button.id === "nav-home";
+          button.classList.toggle("kpop-only-active", active);
+          button.classList.toggle("bg-white/70", active);
+          button.classList.toggle("shadow-sm", active);
+          button.classList.toggle("text-illit-darkPurple", active);
+          button.classList.toggle("text-gray-500", !active);
+          if (active) button.setAttribute("aria-current", "page");
+          else button.removeAttribute("aria-current");
+        });
+        window.LiquidGlass?.nav?.(document.getElementById("kpop-bottom-nav"));
+        window.socialFeed.show();
+        window.scrollTo(0, 0);
+        return;
+      }
       if (!currentUser && ["post", "mycards"].includes(tab)) {
         window.openAuthChoiceModal?.();
         return;
@@ -4423,19 +4450,8 @@ window.triggerHeartPop = function(button) {
         renderTodoListIfOpen();
         if (!document.getElementById("wallet-modal").classList.contains("hidden")) renderWallet();
         if (!document.getElementById("notifications-modal").classList.contains("hidden")) renderNotificationsList();
-        // カタログ未読込のまま同期すると全カードが ILLIT 扱いになり他グループ件数を消すため、準備後に実行
-        (async () => {
-          try {
-            await Promise.all([
-              typeof ensureCatalogCardsLoaded === "function" ? ensureCatalogCardsLoaded() : Promise.resolve(),
-              typeof ensureBinderExportedCatalogLoaded === "function" ? ensureBinderExportedCatalogLoaded() : Promise.resolve(),
-              typeof loadStaticCardPack === "function" ? loadStaticCardPack() : Promise.resolve()
-            ]);
-            await syncOwnedCardRanking({ allowGroupDeletes: true });
-          } catch (rankingBootError) {
-            console.warn("owned ranking boot sync skipped:", rankingBootError?.code || rankingBootError);
-          }
-        })();
+        // catalog.json は約5MB。起動直後に解析すると iOS PWA のメインスレッドが固まる。
+        // 図鑑・画像検索・所持変更のときだけ読む。
         // 公開プロフィールから配送先PIIを分離し、非公開サブコレクションをローカルへマージ
         (async () => {
           try {
