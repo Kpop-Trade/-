@@ -2553,6 +2553,66 @@ service cloud.firestore {
       allow write: if isAdmin();
     }
 
+    match /socialPosts/{postId} {
+      function socialTextOk(value, max) {
+        return value is string && value.size() <= max;
+      }
+      function socialCreateOk() {
+        let data = request.resource.data;
+        return isSignedIn()
+          && isNotSuspended()
+          && data.authorUid == request.auth.uid
+          && socialTextOk(data.authorHandle, 32)
+          && socialTextOk(data.authorName, 40)
+          && socialTextOk(data.authorPhoto, 2000)
+          && socialTextOk(data.text, 2000)
+          && data.group in ['', 'ILLIT', 'LE SSERAFIM', 'Hearts2Hearts', 'aespa', 'IVE', 'NewJeans']
+          && socialTextOk(data.member, 40)
+          && socialTextOk(data.imageUrl, 2000)
+          && data.binderAttached is bool
+          && data.binderThumbs is list
+          && data.binderThumbs.size() <= 4
+          && socialTextOk(data.binderUserId, 128)
+          && data.likeCount == 0
+          && data.commentCount == 0
+          && data.bookmarkCount == 0
+          && data.createdAtMs is int
+          && data.createdAt == request.time;
+      }
+      function socialCountStep(field) {
+        return request.resource.data[field] is int
+          && request.resource.data[field] >= 0
+          && request.resource.data[field] <= resource.data[field] + 1
+          && request.resource.data[field] >= resource.data[field] - 1;
+      }
+
+      allow read: if true;
+      allow create: if socialCreateOk();
+      allow update: if isAdmin() || (
+        isSignedIn()
+        && isNotSuspended()
+        && request.resource.data.diff(resource.data).affectedKeys().hasOnly(['likeCount', 'commentCount', 'bookmarkCount'])
+        && socialCountStep('likeCount')
+        && socialCountStep('commentCount')
+        && socialCountStep('bookmarkCount')
+      );
+      allow delete: if isAdmin() || (isSignedIn() && resource.data.authorUid == request.auth.uid);
+
+      match /comments/{commentId} {
+        allow read: if true;
+        allow create: if isSignedIn()
+          && isNotSuspended()
+          && request.resource.data.uid == request.auth.uid
+          && request.resource.data.handle is string
+          && request.resource.data.handle.size() <= 40
+          && request.resource.data.text is string
+          && request.resource.data.text.size() > 0
+          && request.resource.data.text.size() <= 500
+          && request.resource.data.createdAt == request.time;
+        allow delete: if isAdmin() || (isSignedIn() && resource.data.uid == request.auth.uid);
+      }
+    }
+
     match /live_events/{eventId} {
       allow read: if true;
       allow create, delete: if isAdmin();
