@@ -53,6 +53,14 @@ function BottomNav() {
   const [value, setValue] = useState<NavValue | null>('home')
 
   useEffect(() => {
+    const scrim = document.createElement('div')
+    scrim.className = 'glass-bottom-scrim'
+    scrim.setAttribute('aria-hidden', 'true')
+    document.body.appendChild(scrim)
+    return () => scrim.remove()
+  }, [])
+
+  useEffect(() => {
     const nav = document.getElementById('kpop-bottom-nav')
     if (!nav) return
     const read = () => {

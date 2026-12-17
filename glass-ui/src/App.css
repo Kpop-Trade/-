@@ -1,4 +1,20 @@
 .glass-ui-original-hidden { display: none !important; }
+.glass-bottom-scrim {
+  position: fixed;
+  left: 0;
+  right: 0;
+  bottom: 0;
+  z-index: 890;
+  height: 156px;
+  pointer-events: none;
+  background: linear-gradient(
+    to top,
+    #0d0d10 0%,
+    #0d0d10 34%,
+    rgb(13 13 16 / 0.9) 58%,
+    rgb(13 13 16 / 0) 100%
+  );
+}
 .glass-ui-mount { position: relative; box-sizing: border-box; }
 .glass-bottom-nav-host { position: relative; z-index: 3; display: block; width: 100%; height: 64px; pointer-events: auto; }
 .glass-bottom-shell {
