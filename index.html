@@ -82,7 +82,7 @@
   <script src="https://cdnjs.cloudflare.com/ajax/libs/jszip/3.10.1/jszip.min.js?v=202612140844"></script>
 
   <script src="./js/tailwind-config.js?v=202612140844"></script>
-  <link rel="stylesheet" href="./styles.css?v=20261217-no-splash-photo-modal">
+  <link rel="stylesheet" href="./styles.css?v=20261217-load-more">
   <link rel="stylesheet" href="./css/social-feed.css?v=20261216-r2">
   <link rel="stylesheet" href="./css/smart-card-scanner.css?v=202612140844">
   <link rel="stylesheet" href="./liquid-glass.css?v=202612140844">
@@ -149,15 +149,15 @@
       }
     }
     body.bg-illit-bg {
-      background-color: #FFFFFF;
+      background-color: #09090b;
       margin: 0;
       padding: 0;
     }
     body.home-tab {
-      background-color: #FFFFFF;
+      background-color: #09090b;
     }
     #main-content {
-      background-color: #ffffff;
+      background-color: #09090b;
     }
     body.home-tab .kp-market-header {
       position: fixed !important;
@@ -1997,6 +1997,31 @@ html.kp-ptr-pulling body {
 <style id="login-zindex-fix">
   [id*="login"][id*="modal"], [id*="auth"][id*="modal"], #login-modal, #auth-modal, #guest-login-modal {
     z-index: 2147483647 !important;
+  }
+</style>
+<style id="load-more-tone">
+  body.home-tab,
+  body.home-tab #main-content,
+  body.home-tab #post-list-section,
+  body.home-tab > footer,
+  #load-more-wrap,
+  #search-load-more {
+    background-color: #09090b !important;
+    background-image: none !important;
+  }
+  #load-more-wrap,
+  #search-load-more {
+    background-color: transparent !important;
+  }
+  #load-more-wrap button,
+  #search-load-more button {
+    -webkit-appearance: none !important;
+    appearance: none !important;
+    background: #1c1c1e !important;
+    background-image: none !important;
+    color: #f4f4f6 !important;
+    border: 1px solid #3a3a3c !important;
+    box-shadow: none !important;
   }
 </style>
 </head>

@@ -3213,22 +3213,30 @@ body:has(#group-post-modal:not(.hidden)) #sell-fab {
   min-height: 0 !important;
 }
 body.home-tab #post-list-section,
+body.home-tab #load-more-wrap,
 body.home-tab > footer {
-  background-color: #FFFFFF;
+  background-color: #09090b !important;
+  background-image: none !important;
 }
 body.home-tab #load-more-wrap {
   background: transparent !important;
   background-image: none !important;
 }
-body.home-tab #load-more-wrap button {
-  background: #16171b !important;
+#load-more-wrap button,
+#search-load-more button {
+  -webkit-appearance: none !important;
+  appearance: none !important;
+  background: #1c1c1e !important;
+  background-image: none !important;
   color: #f4f4f6 !important;
-  border: 1px solid #3a3d48 !important;
+  border: 1px solid #3a3a3c !important;
   box-shadow: none !important;
 }
-body.home-tab #load-more-wrap button:hover,
-body.home-tab #load-more-wrap button:active {
-  background: #22232a !important;
+#load-more-wrap button:hover,
+#load-more-wrap button:active,
+#search-load-more button:hover,
+#search-load-more button:active {
+  background: #2c2c2e !important;
   color: #ffffff !important;
 }
 
