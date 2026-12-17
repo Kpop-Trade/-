@@ -3830,7 +3830,7 @@ main,
 .page,
 .screen,
 .view,
-header,
+header:not(.owned-card-photo-replace-head),
 .top-bar {
   color: #f4f4f6 !important;
   background-color: #09090b !important;
@@ -6366,4 +6366,10 @@ body.home-tab #market-drafts-fab {
   object-fit: cover;
   border-radius: 8px;
   background: #222;
+}
+
+/* .owned-card-photo-overlay の display:flex が Tailwind .hidden より後に来ても、
+   初期表示で差し替えモーダルを出さない */
+.owned-card-photo-overlay.hidden {
+  display: none !important;
 }
