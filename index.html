@@ -82,7 +82,7 @@
   <script src="https://cdnjs.cloudflare.com/ajax/libs/jszip/3.10.1/jszip.min.js?v=202612140844"></script>
 
   <script src="./js/tailwind-config.js?v=202612140844"></script>
-  <link rel="stylesheet" href="./styles.css?v=20261217-load-more">
+  <link rel="stylesheet" href="./styles.css?v=20261217-load-more-dark">
   <link rel="stylesheet" href="./css/social-feed.css?v=20261216-r2">
   <link rel="stylesheet" href="./css/smart-card-scanner.css?v=202612140844">
   <link rel="stylesheet" href="./liquid-glass.css?v=202612140844">
@@ -2000,18 +2000,14 @@ html.kp-ptr-pulling body {
   }
 </style>
 <style id="load-more-tone">
-  body.home-tab,
-  body.home-tab #main-content,
-  body.home-tab #post-list-section,
-  body.home-tab > footer,
   #load-more-wrap,
   #search-load-more {
+    background: #09090b !important;
     background-color: #09090b !important;
     background-image: none !important;
-  }
-  #load-more-wrap,
-  #search-load-more {
-    background-color: transparent !important;
+    color: #f4f4f6 !important;
+    color-scheme: dark;
+    box-shadow: none !important;
   }
   #load-more-wrap button,
   #search-load-more button {
@@ -2021,6 +2017,7 @@ html.kp-ptr-pulling body {
     background-image: none !important;
     color: #f4f4f6 !important;
     border: 1px solid #3a3a3c !important;
+    border-radius: 999px !important;
     box-shadow: none !important;
   }
 </style>
@@ -19820,5 +19817,26 @@ function getAiCardVectors() {
 <script src="./mybias-liquid-glass.js"></script>
 <script src="./js/x-integration.js?v=202612140844"></script>
 <script>window.XIntegration&&window.XIntegration.mount()</script>
+<style id="load-more-tone-final">
+  #load-more-wrap,
+  #search-load-more {
+    background: #09090b !important;
+    background-color: #09090b !important;
+    background-image: none !important;
+    color: #f4f4f6 !important;
+    color-scheme: dark;
+  }
+  #load-more-wrap button,
+  #search-load-more button {
+    -webkit-appearance: none !important;
+    appearance: none !important;
+    background: #1c1c1e !important;
+    background-image: none !important;
+    color: #f4f4f6 !important;
+    border: 1px solid #3a3a3c !important;
+    border-radius: 999px !important;
+    box-shadow: none !important;
+  }
+</style>
 </body>
 
