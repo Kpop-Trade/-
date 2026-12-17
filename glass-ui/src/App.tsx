@@ -134,7 +134,7 @@ function BottomNav() {
         options={options}
         size="lg"
         className="glass-bottom-tabs"
-        highlightClassName="glass-bottom-pill bg-black/60"
+        highlightClassName="glass-bottom-pill bg-black/90"
       />
     </div>
   )

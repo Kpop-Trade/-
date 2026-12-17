@@ -66,11 +66,11 @@
 .glass-bottom-tabs [role="radio"][aria-checked="true"],
 .glass-bottom-tabs [role="radio"][aria-checked="true"] svg,
 .glass-bottom-tabs [role="radio"][aria-checked="true"] span {
-  color: #ff4f9a !important;
+  color: #0a84ff !important;
 }
 .glass-bottom-pill,
 .glass-bottom-tabs [data-glass-highlight] {
-  background: rgb(0 0 0 / 0.6) !important;
+  background: rgb(0 0 0 / 0.92) !important;
   -webkit-backdrop-filter: blur(18px) saturate(1.4);
   backdrop-filter: blur(18px) saturate(1.4);
   box-shadow:
