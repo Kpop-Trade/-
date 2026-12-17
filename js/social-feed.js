@@ -139,6 +139,7 @@ export function initializeSocialFeed({ db, auth, isAdmin, getPublicProfileStats 
       <div class="social-feed-brand" aria-label="MyBias"><span class="social-feed-brand-mark"><svg viewBox="0 0 32 32" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M8 23V12a5 5 0 0 1 10 0v3h3a4 4 0 0 1 0 8H8z"/><path d="M23 7v5M20.5 9.5h5"/></svg></span><span>MyBias</span></div>
       <div class="social-feed-header-actions">
         <button type="button" data-action="notifications" aria-label="通知">${icon("bell")}</button>
+        <button type="button" data-action="mypage" aria-label="マイページ"><svg width="22" height="22" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" aria-hidden="true"><circle cx="12" cy="7" r="4"/><path d="M5 21a7 7 0 0 1 14 0"/></svg></button>
         <button type="button" data-action="messages" aria-label="DM">${icon("message")}</button>
       </div>
     </header>
@@ -1680,7 +1681,8 @@ export function initializeSocialFeed({ db, auth, isAdmin, getPublicProfileStats 
       if (!state.previewPosts.length) statusEl.textContent = "追加の投稿を読み込めませんでした。";
     });
     else if (action === "notifications") window.openNotificationsModal?.();
-    else if (action === "messages") window.openTradesModal?.("active");
+    else if (action === "messages") window.openDmModal?.();
+    else if (action === "mypage") document.getElementById("nav-mypage")?.click();
     else if (action === "detail" && post) openDetail(post, Boolean(button.closest(".social-feed-comments"))).catch((error) => console.error("Post detail open failed:", error));
     else if (action === "like" && post) toggleReaction(post.id, "like").catch((error) => {
       console.error("Social feed like failed:", error);

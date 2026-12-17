@@ -625,13 +625,14 @@ body.social-feed-active #kpop-bottom-nav {
   z-index: 900 !important;
   width: 100% !important;
   max-width: none;
-  height: calc(70px + env(safe-area-inset-bottom)) !important;
-  padding: 4px 0 env(safe-area-inset-bottom) !important;
+  height: auto !important;
+  padding: 0 16px calc(8px + env(safe-area-inset-bottom)) !important;
   border: 0 !important;
-  border-top: 1px solid #2a2a32 !important;
   border-radius: 0 !important;
-  background: #18181d !important;
+  background: transparent !important;
   box-shadow: none !important;
+  -webkit-backdrop-filter: none !important;
+  backdrop-filter: none !important;
 }
 body.social-feed-active #kpop-bottom-nav .nav-active-pill { display: none !important; }
 body.social-feed-active #kpop-bottom-nav .kpop-nav-btn.kpop-only-active,

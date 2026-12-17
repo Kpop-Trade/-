@@ -82,7 +82,7 @@
   <script src="https://cdnjs.cloudflare.com/ajax/libs/jszip/3.10.1/jszip.min.js?v=202612140844"></script>
 
   <script src="./js/tailwind-config.js?v=202612140844"></script>
-  <link rel="stylesheet" href="./styles.css?v=20261217-photo-modal">
+  <link rel="stylesheet" href="./styles.css?v=20261217-no-splash-photo-modal">
   <link rel="stylesheet" href="./css/social-feed.css?v=20261216-r2">
   <link rel="stylesheet" href="./css/smart-card-scanner.css?v=202612140844">
   <link rel="stylesheet" href="./liquid-glass.css?v=202612140844">
@@ -94,6 +94,7 @@
   <link rel="stylesheet" href="./itunes-albums.css?v=202612140844">
   <link rel="stylesheet" href="./account-settings.css?v=202612140844">
   <link rel="stylesheet" href="./i18n.css?v=202612140844">
+  <link rel="stylesheet" href="./dist-glass/glass-ui.css">
   <script src="./js/i18n-phrases.js?v=202612140844"></script>
   <script src="./js/i18n.js?v=202612140844"></script>
 
@@ -1989,27 +1990,6 @@ html.kp-ptr-pulling body {
     <input type="checkbox" switch id="ptr-haptic-trigger" tabindex="-1" style="width:44px;height:44px;margin:0;opacity:0.02">
     <label for="ptr-haptic-trigger" id="ptr-haptic-label"></label>
   </div>
-  <div id="app-splash-screen" role="status" aria-label="MyBiasを読み込み中">
-    <div id="app-splash-content" class="app-splash-hero">
-      <div id="app-splash-stage" aria-hidden="true">
-        <svg class="app-splash-peek-card app-splash-peek-card--left" viewBox="0 0 38 58" width="48" height="74" focusable="false" aria-hidden="true">
-          <rect x="0.5" y="0.5" width="37" height="57" rx="7" ry="7" fill="#DE587C"/>
-          <rect x="7" y="9" width="24" height="32" rx="4" ry="4" fill="#FCD5E2" fill-opacity="0.55"/>
-          <circle cx="19" cy="50" r="3.2" fill="#fff" fill-opacity="0.9"/>
-        </svg>
-        <svg class="app-splash-peek-card app-splash-peek-card--right" viewBox="0 0 38 58" width="48" height="74" focusable="false" aria-hidden="true">
-          <rect x="1.25" y="1.25" width="35.5" height="55.5" rx="7" ry="7" fill="#fff" stroke="#DE587C" stroke-width="2.5"/>
-          <rect x="7" y="9" width="24" height="32" rx="4" ry="4" fill="#FCD5E2" fill-opacity="0.72"/>
-          <path fill="#DE587C" d="M19 46.2l1.7 3.4 3.8.6-2.8 2.7.7 3.7-3.4-1.8-3.4 1.8.7-3.7-2.8-2.7 3.8-.6z"/>
-        </svg>
-        <img id="app-splash-logo" src="icon-512.png?v=202612140844" alt="MyBias" onerror="this.hidden=true; document.getElementById('app-splash-fallback').style.display='flex';">
-        <div id="app-splash-fallback" style="display:none" aria-hidden="true">M</div>
-      </div>
-      <p id="app-splash-name" class="brand-logo brand-logo--splash" aria-label="MyBias"><span class="brand-logo-illit">My</span><span class="brand-logo-trade">Bias</span></p>
-      <p id="app-splash-tagline">あなたの推し活を、もっと便利に。</p>
-    </div>
-  </div>
-  <script src="./js/splash.js?v=202612140844"></script>
   <div id="bg-blobs" class="fixed inset-0 -z-10 overflow-hidden pointer-events-none">
     <div class="absolute top-[-10%] left-[-10%] w-[50vw] h-[50vw] bg-pink-300/40 rounded-full mix-blend-multiply filter blur-[80px] animate-blob"></div>
     <div class="absolute top-[20%] right-[-10%] w-[60vw] h-[60vw] bg-purple-300/40 rounded-full mix-blend-multiply filter blur-[80px] animate-blob animation-delay-2000"></div>
@@ -2096,6 +2076,9 @@ html.kp-ptr-pulling body {
             <path d="M9.6 18.3 A2.4 2.4 0 0 0 14.4 18.3" style="fill: none !important;" />
           </svg>
           <span id="notif-badge" class="hidden absolute bg-red-500 text-white text-[8px] font-bold rounded-full w-4 h-4 min-w-0 flex items-center justify-center p-0 border border-white">0</span>
+        </button>
+        <button id="header-mypage-shortcut" type="button" onclick="document.getElementById('nav-mypage').click()" aria-label="マイページ" title="マイページ" style="display:inline-flex;align-items:center;justify-content:center;width:40px;height:40px;border:0;border-radius:50%;background:transparent;color:inherit">
+          <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" width="23" height="23" aria-hidden="true"><circle cx="12" cy="7" r="4"/><path d="M5 21a7 7 0 0 1 14 0"/></svg>
         </button>
         <button id="header-market-trades" type="button" onclick="openTradesModal('active')" aria-label="取引・メッセージ" title="取引・メッセージ">
           <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
@@ -4890,7 +4873,8 @@ html.kp-ptr-pulling body {
   <script src="./js/daily-gacha.js?v=202612140844"></script>
   <script src="./js/auth-last-provider.js?v=202612140844"></script>
   <script type="module" src="./js/app-main.js?v=20261216-r2"></script>
-  <script type="module" src="./js/guest-login-screen.js?v=202612140844"></script>
+  <script type="module" src="./dist-glass/glass-ui.js"></script>
+  <script type="module" src="./js/guest-login-screen.js?v=20261217-no-splash"></script>
 
   <div id="xlogin-help-modal" class="hidden fixed inset-0 z-[10040] modal-backdrop items-end sm:items-center justify-center p-3" style="padding-top: max(12px, env(safe-area-inset-top)); padding-bottom: max(12px, env(safe-area-inset-bottom));" onclick="if(event.target===this) closeGoogleLoginHelp()">
     <div id="xlogin-help-sheet" class="liquid-glass-heavy w-full max-w-sm rounded-[1.75rem] p-5 shadow-2xl border border-white" role="dialog" aria-modal="true" aria-labelledby="xlogin-help-title">

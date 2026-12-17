@@ -68,6 +68,24 @@ async function fixture() {
   return page;
 }
 
+test("header routes DM and My Page to their existing entry points", async () => {
+  const page = await fixture();
+  try {
+    await page.evaluate(() => {
+      window.fixture.dmCalls = 0;
+      window.fixture.myPageCalls = 0;
+      window.openDmModal = () => window.fixture.dmCalls++;
+      const button = document.createElement("button");
+      button.id = "nav-mypage";
+      button.addEventListener("click", () => window.fixture.myPageCalls++);
+      document.body.appendChild(button);
+    });
+    await page.click('[data-action="messages"]');
+    await page.click('[data-action="mypage"]');
+    assert.deepEqual(await page.evaluate(() => [window.fixture.dmCalls, window.fixture.myPageCalls]), [1, 1]);
+  } finally { await page.close(); }
+});
+
 test("compresses and uploads images through the worker", async () => {
   const page = await fixture();
   try {

@@ -2579,6 +2579,86 @@ service cloud.firestore {
     }
 
     // 公開プロフィール用の所持トレカ一覧（collectionPublic 時のみ内容を載せる）
+    match /dmDirectory/{uid} {
+      allow read: if isSignedIn();
+      allow create, update: if isSignedIn() && request.auth.uid == uid
+        && isNotSuspended()
+        && request.resource.data.keys().hasOnly(['name', 'photoURL', 'updatedAt'])
+        && request.resource.data.keys().hasAll(['name', 'photoURL', 'updatedAt'])
+        && request.resource.data.name is string
+        && request.resource.data.name.size() > 0
+        && request.resource.data.name.size() <= 40
+        && request.resource.data.photoURL is string
+        && request.resource.data.photoURL.size() <= 2000
+        && request.resource.data.updatedAt == request.time;
+      allow delete: if isSignedIn() && request.auth.uid == uid;
+    }
+
+    match /dmThreads/{threadId} {
+      function member(data) {
+        return isSignedIn() && data.participants is list
+          && request.auth.uid in data.participants;
+      }
+      function validThread(data) {
+        return data.keys().hasOnly(['participants', 'lastMessage', 'updatedAt', 'unreadBy', 'userMeta'])
+          && data.keys().hasAll(['participants', 'lastMessage', 'updatedAt', 'unreadBy', 'userMeta'])
+          && data.participants is list && data.participants.size() == 2
+          && data.participants[0] is string && data.participants[1] is string
+          && data.participants[0] < data.participants[1]
+          && threadId == data.participants[0] + '_' + data.participants[1]
+          && member(data)
+          && data.lastMessage is string && data.lastMessage.size() > 0 && data.lastMessage.size() <= 2000
+          && data.updatedAt is timestamp
+          && data.unreadBy is string
+          && (data.unreadBy == '' || data.unreadBy in data.participants)
+          && data.userMeta is map
+          && data.userMeta.keys().hasOnly(data.participants)
+          && data.userMeta.keys().hasAll(data.participants)
+          && validMeta(data.userMeta[data.participants[0]])
+          && validMeta(data.userMeta[data.participants[1]]);
+      }
+      function validMeta(meta) {
+        return meta is map && meta.keys().hasOnly(['name', 'photoURL'])
+          && meta.keys().hasAll(['name', 'photoURL'])
+          && meta.name is string && meta.name.size() > 0 && meta.name.size() <= 40
+          && meta.photoURL is string && meta.photoURL.size() <= 2000;
+      }
+      allow get: if isSignedIn() && (!exists(/databases/$(database)/documents/dmThreads/$(threadId)) || member(resource.data));
+      allow list: if isSignedIn() && request.auth.uid in resource.data.participants;
+      allow create: if isNotSuspended() && validThread(request.resource.data)
+        && request.resource.data.updatedAt == request.time
+        && request.resource.data.unreadBy != request.auth.uid
+        && request.resource.data.unreadBy != '';
+      allow update: if isNotSuspended() && member(resource.data)
+        && validThread(request.resource.data)
+        && request.resource.data.participants == resource.data.participants
+        && (
+          (request.resource.data.diff(resource.data).affectedKeys().hasOnly(['unreadBy'])
+            && resource.data.unreadBy == request.auth.uid
+            && request.resource.data.unreadBy == '')
+          || (request.resource.data.updatedAt == request.time
+            && request.resource.data.unreadBy != ''
+            && request.resource.data.unreadBy != request.auth.uid)
+        );
+      allow delete: if false;
+
+      match /messages/{messageId} {
+        function parent() {
+          return /databases/$(database)/documents/dmThreads/$(threadId);
+        }
+        allow read: if isSignedIn() && request.auth.uid in get(parent()).data.participants;
+        allow create: if isNotSuspended()
+          && request.auth.uid in getAfter(parent()).data.participants
+          && request.resource.data.keys().hasOnly(['senderId', 'text', 'createdAt'])
+          && request.resource.data.keys().hasAll(['senderId', 'text', 'createdAt'])
+          && request.resource.data.senderId == request.auth.uid
+          && request.resource.data.text is string
+          && request.resource.data.text.size() > 0 && request.resource.data.text.size() <= 2000
+          && request.resource.data.createdAt == request.time;
+        allow update, delete: if false;
+      }
+    }
+
     match /publicCollections/{uid} {
       allow read: if true;
       allow create, update: if isSignedIn()
