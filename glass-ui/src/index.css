@@ -18,24 +18,19 @@
   overflow: visible !important;
   pointer-events: none !important;
 }
-html.glass-ui-ready #kpop-bottom-nav::before {
-  content: "" !important;
-  display: block !important;
-  position: absolute;
-  left: 50%;
-  bottom: 0;
-  z-index: 0;
-  width: 100vw;
-  height: calc(100% + 92px);
-  pointer-events: none;
-  transform: translateX(-50%);
-  background: linear-gradient(
-    to top,
-    #0d0d10 0%,
-    #0d0d10 42%,
-    rgb(13 13 16 / 0.82) 64%,
-    rgb(13 13 16 / 0) 100%
-  ) !important;
+/* Scrim stops ~10px above the pill. Do not paint a second fade from the nav. */
+html.glass-ui-ready {
+  --glass-bottom-scrim-height: calc(90px + 2 * env(safe-area-inset-bottom, 0px));
+}
+html.glass-ui-ready body.social-feed-active {
+  --glass-bottom-scrim-height: calc(82px + env(safe-area-inset-bottom, 0px));
+}
+html.glass-ui-ready #kpop-bottom-nav::before,
+html.glass-ui-ready #kpop-bottom-nav::after {
+  content: none !important;
+  display: none !important;
+  height: 0 !important;
+  background: none !important;
   border: 0 !important;
   box-shadow: none !important;
 }
@@ -56,8 +51,8 @@ html.glass-ui-ready #kpop-bottom-nav::before {
 .glass-social-fab-mount {
   position: fixed !important;
   right: 16px !important;
-  bottom: calc(82px + env(safe-area-inset-bottom, 0px)) !important;
-  z-index: 950 !important;
+  bottom: calc(var(--glass-bottom-scrim-height, 92px) + 12px) !important;
+  z-index: 960 !important;
 }
 #sell-fab.hidden + .glass-fab-mount,
 body.social-feed-active .glass-fab-mount,
