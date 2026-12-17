@@ -2,6 +2,10 @@
 @import "tailwindcss/theme.css" layer(theme);
 @import "tailwindcss/utilities.css" layer(utilities);
 
+/* Build rewrites this file so theme tokens, properties, and utilities apply only
+   under .glass-ui. @property rules are stripped: they cannot be scoped and they
+   reset the host app's Tailwind variables. See scope-css.mjs. */
+
 /* 元のナビボタンと元の出品ボタンを隠して二重表示・横幅縮小を防ぐ */
 .glass-ui-ready #kpop-bottom-nav > *:not(.glass-bottom-nav-host) {
   display: none !important;

@@ -21,7 +21,7 @@ const roots = new Map<Element, Root>()
 function mountAfter(original: Element, key: string, className: string, render: (host: HTMLElement) => ReactNode) {
   if (original.getAttribute(`data-glass-mounted-${key}`) === 'true') return
   const host = document.createElement('div')
-  host.className = `glass-ui-mount ${className}`
+  host.className = `glass-ui glass-ui-mount ${className}`
   original.setAttribute(`data-glass-mounted-${key}`, 'true')
   original.insertAdjacentElement('afterend', host)
   original.classList.add('glass-ui-original-hidden')
@@ -54,7 +54,7 @@ function BottomNav() {
 
   useEffect(() => {
     const scrim = document.createElement('div')
-    scrim.className = 'glass-bottom-scrim'
+    scrim.className = 'glass-ui glass-bottom-scrim'
     scrim.setAttribute('aria-hidden', 'true')
     document.body.appendChild(scrim)
     return () => scrim.remove()
@@ -189,7 +189,7 @@ function mountIntegrations() {
   if (nav && !nav.querySelector('[data-glass-bottom-host]')) {
     const host = document.createElement('div')
     host.setAttribute('data-glass-bottom-host', '')
-    host.className = 'glass-bottom-nav-host'
+    host.className = 'glass-ui glass-bottom-nav-host'
     nav.appendChild(host)
     const root = createRoot(host)
     roots.set(host, root)
@@ -259,7 +259,7 @@ function mountIntegrations() {
   const confirmYes = document.querySelector<HTMLButtonElement>('#app-confirm-yes')
   if (confirmYes && !confirmYes.hasAttribute('data-glass-confirm-mounted')) {
     const host = document.createElement('div')
-    host.className = 'glass-ui-mount glass-slide-mount glass-confirm-slide-mount'
+    host.className = 'glass-ui glass-ui-mount glass-slide-mount glass-confirm-slide-mount'
     confirmYes.setAttribute('data-glass-confirm-mounted', '')
     confirmYes.insertAdjacentElement('afterend', host)
     const root = createRoot(host)

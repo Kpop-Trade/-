@@ -94,7 +94,23 @@
   <link rel="stylesheet" href="./itunes-albums.css?v=202612140844">
   <link rel="stylesheet" href="./account-settings.css?v=202612140844">
   <link rel="stylesheet" href="./i18n.css?v=202612140844">
-  <link rel="stylesheet" href="./dist-glass/glass-ui.css?v=20261217-scrim-cut">
+  <script>
+    /* Liquid Glass (dist-glass) is preview-only. Its Tailwind v4 @property rules
+       restyle the host app's buttons if the stylesheet is always loaded. */
+    (function () {
+      var q = new URLSearchParams(location.search);
+      var preview = q.get("glass") === "preview" || q.get("glass") === "1";
+      if (!preview) return;
+      var css = document.createElement("link");
+      css.rel = "stylesheet";
+      css.href = "./dist-glass/glass-ui.css?v=20261217-scoped";
+      document.head.appendChild(css);
+      var js = document.createElement("script");
+      js.type = "module";
+      js.src = "./dist-glass/glass-ui.js?v=20261217-scoped";
+      document.head.appendChild(js);
+    })();
+  </script>
   <script src="./js/i18n-phrases.js?v=202612140844"></script>
   <script src="./js/i18n.js?v=202612140844"></script>
 
@@ -4873,7 +4889,6 @@ html.kp-ptr-pulling body {
   <script src="./js/daily-gacha.js?v=202612140844"></script>
   <script src="./js/auth-last-provider.js?v=202612140844"></script>
   <script type="module" src="./js/app-main.js?v=20261216-r2"></script>
-  <script type="module" src="./dist-glass/glass-ui.js?v=20261217-scrim-cut"></script>
   <script type="module" src="./js/guest-login-screen.js?v=20261217-no-splash"></script>
 
   <div id="xlogin-help-modal" class="hidden fixed inset-0 z-[10040] modal-backdrop items-end sm:items-center justify-center p-3" style="padding-top: max(12px, env(safe-area-inset-top)); padding-bottom: max(12px, env(safe-area-inset-bottom));" onclick="if(event.target===this) closeGoogleLoginHelp()">
