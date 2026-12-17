@@ -64,14 +64,15 @@ function BottomNav() {
         setValue('autogo')
         return
       }
-      const active = nav.querySelector('.kpop-only-active') as HTMLElement | null
-      const id = active?.id || nav.querySelector('[aria-current="page"]')?.id
+      const active = nav.querySelector(':scope > .kpop-nav-btn.kpop-only-active') as HTMLElement | null
+      const id = active?.id || nav.querySelector(':scope > [aria-current="page"]')?.id
       const next: NavValue | null =
+        id === 'nav-home' ? 'home' :
         id === 'nav-autogo' ? 'autogo' :
         id === 'nav-post' ? 'collections' :
         id === 'nav-binder' ? 'binder' :
         id === 'nav-mypage' ? null :
-         'home'
+        'home'
       setValue(next)
     }
     read()
@@ -125,7 +126,7 @@ function BottomNav() {
         options={options}
         size="lg"
         className="glass-bottom-tabs"
-        highlightClassName="glass-bottom-pill"
+        highlightClassName="glass-bottom-pill bg-black/60"
       />
     </div>
   )
