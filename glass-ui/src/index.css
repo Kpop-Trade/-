@@ -7,14 +7,25 @@
   display: none !important;
 }
 .glass-ui-ready #kpop-bottom-nav {
-  padding: 4px !important;
+  height: auto !important;
+  padding: 0 16px calc(8px + env(safe-area-inset-bottom, 0px)) !important;
+  background: transparent !important;
+  border: none !important;
+  border-radius: 0 !important;
+  box-shadow: none !important;
+  backdrop-filter: none !important;
+  -webkit-backdrop-filter: none !important;
+  pointer-events: none !important;
 }
 .glass-bottom-nav-host,
+.glass-bottom-shell,
 .glass-bottom-tabs {
   width: 100% !important;
   max-width: 100% !important;
-  display: flex !important;
 }
+.glass-bottom-nav-host { pointer-events: auto !important; }
+
+/* 上に残っている元の出品ボタン（#sell-fab等）を完全に非表示にする */
 .glass-ui-ready #sell-fab,
 .glass-ui-ready .social-feed-compose-fab {
   display: none !important;
@@ -30,100 +41,4 @@
 body.social-feed-active .glass-fab-mount,
 .social-feed-root:has(.social-feed-modal:not([hidden])) .glass-social-fab-mount {
   display: none !important;
-}
-
-/* 上に残っている元の出品ボタン（#sell-fab等）を完全に非表示にする */
-#sell-fab,
-button#sell-fab,
-.fab-sell,
-[data-action="sell"],
-#kpop-sell-fab {
-  display: none !important;
-  visibility: hidden !important;
-  opacity: 0 !important;
-  pointer-events: none !important;
-}
-
-/* 1. ナビバー親コンテナの真っ黒背景を消して完全透明のフロートガラスにする */
-#kpop-bottom-nav {
-  background: rgba(18, 18, 22, 0.28) !important;
-  backdrop-filter: none !important;
-  -webkit-backdrop-filter: none !important;
-  border-top: 1px solid rgba(255, 255, 255, 0.16) !important;
-  box-shadow: 0 -8px 32px rgba(0, 0, 0, 0.35), inset 0 1px 0 rgba(255, 255, 255, 0.22) !important;
-}
-
-/* 2. GlassTabs 自体にも透明ガラスのツヤ・境界線・屈折が映える余白を与える */
-.glass-bottom-tabs {
-  background: rgba(255, 255, 255, 0.06) !important;
-  border: 1px solid rgba(255, 255, 255, 0.18) !important;
-  box-shadow: inset 0 1px 1px rgba(255, 255, 255, 0.28), 0 4px 20px rgba(0, 0, 0, 0.25) !important;
-  border-radius: 999px !important;
-}
-
-/* 3. 上に残っている古いピンクの丸＋ボタンも確実に消す */
-body > button[style*="position: fixed"],
-.fab-container > button:not(.glass-fab-mount *),
-#sell-fab {
-  display: none !important;
-}
-
-/* 外側コンテナ(#kpop-bottom-nav)の黒帯・上枠線・影を完全に消して透明化する */
-#kpop-bottom-nav {
-  background: transparent !important;
-  border: none !important;
-  box-shadow: none !important;
-  backdrop-filter: none !important;
-  -webkit-backdrop-filter: none !important;
-  padding: 0 12px calc(10px + env(safe-area-inset-bottom, 0px)) !important;
-  pointer-events: none !important;
-}
-
-/* 内側の角丸リキッドグラスバーだけを操作可能・高透明ガラスにする */
-.glass-bottom-nav-host {
-  pointer-events: auto !important;
-}
-.glass-bottom-tabs {
-  background: rgba(24, 24, 30, 0.42) !important;
-  backdrop-filter: blur(24px) saturate(180%) !important;
-  -webkit-backdrop-filter: blur(24px) saturate(180%) !important;
-  border: 1px solid rgba(255, 255, 255, 0.22) !important;
-  box-shadow: 0 10px 30px rgba(0, 0, 0, 0.45), inset 0 1px 1px rgba(255, 255, 255, 0.35) !important;
-  border-radius: 999px !important;
-}
-
-/* 黒塗りをやめて高透過ガラスにする */
-.glass-bottom-tabs {
-  background: rgba(255, 255, 255, 0.08) !important;
-  backdrop-filter: blur(18px) saturate(160%) !important;
-  -webkit-backdrop-filter: blur(18px) saturate(160%) !important;
-  border: 1px solid rgba(255, 255, 255, 0.25) !important;
-  box-shadow: 0 8px 32px rgba(0, 0, 0, 0.3), inset 0 1px 1px rgba(255, 255, 255, 0.4) !important;
-}
-
-/* 選択中のピルも白ベタ塗りではなくガラス調に透かす */
-.glass-bottom-tabs [aria-selected="true"],
-.glass-bottom-tabs [data-state="active"] {
-  background: rgba(255, 255, 255, 0.82) !important;
-  backdrop-filter: blur(8px) !important;
-}
-
-/* ナビの枠の重なりを解消: 輪郭はGlassTabs自身のリムだけにする */
-.glass-bottom-tabs {
-  border: none !important;
-  background: rgba(255, 255, 255, 0.07) !important;
-  box-shadow: 0 8px 24px rgba(0, 0, 0, 0.35) !important;
-}
-
-/* 枠を消して、暗い半透明のガラスにする */
-.glass-bottom-tabs,
-.glass-bottom-tabs > * {
-  border: none !important;
-  outline: none !important;
-}
-.glass-bottom-tabs {
-  background: rgba(28, 28, 30, 0.55) !important;
-  -webkit-backdrop-filter: blur(22px) saturate(1.8) !important;
-  backdrop-filter: blur(22px) saturate(1.8) !important;
-  box-shadow: 0 10px 28px rgba(0, 0, 0, 0.45) !important;
 }

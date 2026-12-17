@@ -1,6 +1,7 @@
 import { useEffect, useRef, useState, type ReactNode } from 'react'
 import { createRoot, type Root } from 'react-dom/client'
 import { GlassActionButton } from './components/liquid-glass/glass-action-button'
+import { GlassLayer } from './components/liquid-glass/glass-layer'
 import { GlassButton } from './components/liquid-glass/glass-button'
 import { GlassSlideToConfirm } from './components/liquid-glass/glass-slide-to-confirm'
 import { GlassTabs, type GlassTabOption } from './components/liquid-glass/glass-tabs'
@@ -37,7 +38,7 @@ function NavIcon({ name }: { name: string }) {
     binder: <><path d="M4 19.5A2.5 2.5 0 0 1 6.5 17H20" /><path d="M6.5 2H20v20H6.5A2.5 2.5 0 0 1 4 19.5v-15A2.5 2.5 0 0 1 6.5 2z" /><path d="M8 7h8M8 11h8" /></>,
     dm: <><rect x="3" y="5" width="18" height="14" rx="2" /><path d="m3 7 9 6 9-6" /></>,
   }
-  return <svg viewBox="0 0 24 24" fill={name === 'home' ? 'currentColor' : 'none'} stroke="currentColor" strokeWidth="2" aria-hidden="true">{paths[name]}</svg>
+  return <svg viewBox="0 0 24 24" fill={name === 'home' ? 'currentColor' : 'none'} stroke="currentColor" strokeWidth="2.35" strokeLinecap="round" strokeLinejoin="round" aria-hidden="true">{paths[name]}</svg>
 }
 
 function BottomNav() {
@@ -83,28 +84,50 @@ function BottomNav() {
   }, [])
 
   return (
-    <GlassTabs
-      aria-label="メインメニュー"
-      value={value}
-      onValueChange={(next) => {
-        setValue(next)
-        const ids: Record<Exclude<NavValue, 'dm'>, string> = {
-          home: 'nav-home', autogo: 'nav-autogo', collections: 'nav-post',
-          binder: 'nav-binder',
-        }
-        if (next === 'dm') {
-          if ((window as VanillaWindow).openDmModal) (window as VanillaWindow).openDmModal?.()
-          else console.error('DM is not initialized')
-          if (document.getElementById('x-dm-overlay')?.style.display !== 'flex') setValue(value)
-        } else {
-          document.getElementById(ids[next])?.click()
-        }
-      }}
-      options={options}
-      size="lg"
-      className="glass-bottom-tabs w-full h-[56px] bg-transparent"
-      highlightClassName="bg-white/15"
-    />
+    <div className="glass-bottom-shell">
+      <div className="glass-bottom-fallback" aria-hidden="true" />
+      <GlassLayer
+        material="clear"
+        tint={0.42}
+        blur={28}
+        swell={false}
+        pull={false}
+        optics={{
+          tintColor: 'rgb(72, 72, 78)',
+          saturation: 1.45,
+          frostMix: 1,
+          frostEdge: 1.15,
+          borderColor: 'rgba(255,255,255,0.55)',
+          borderAlpha: 0.42,
+          borderWidth: 1,
+          outlineColor: 'rgba(0,0,0,0.55)',
+          outlineAlpha: 0.4,
+          outlineWidth: 1,
+        }}
+      />
+      <GlassTabs
+        aria-label="メインメニュー"
+        value={value}
+        onValueChange={(next) => {
+          setValue(next)
+          const ids: Record<Exclude<NavValue, 'dm'>, string> = {
+            home: 'nav-home', autogo: 'nav-autogo', collections: 'nav-post',
+            binder: 'nav-binder',
+          }
+          if (next === 'dm') {
+            if ((window as VanillaWindow).openDmModal) (window as VanillaWindow).openDmModal?.()
+            else console.error('DM is not initialized')
+            if (document.getElementById('x-dm-overlay')?.style.display !== 'flex') setValue(value)
+          } else {
+            document.getElementById(ids[next])?.click()
+          }
+        }}
+        options={options}
+        size="lg"
+        className="glass-bottom-tabs"
+        highlightClassName="glass-bottom-pill"
+      />
+    </div>
   )
 }
 
