@@ -2021,6 +2021,79 @@ html.kp-ptr-pulling body {
     box-shadow: none !important;
   }
 </style>
+<style id="readable-dark-modals">
+  #image-viewer.hidden,
+  #buyer-receipt-rating-modal.hidden,
+  #seller-receipt-rating-modal.hidden {
+    display: none !important;
+  }
+  #buyer-receipt-rating-modal,
+  #seller-receipt-rating-modal {
+    background: rgba(0, 0, 0, .72) !important;
+    z-index: 100200 !important;
+  }
+  #buyer-receipt-rating-modal > section,
+  #seller-receipt-rating-modal > section {
+    background: #1c1c1e !important;
+    color: #f4f4f6 !important;
+    border: 1px solid #3a3a3c;
+  }
+  #buyer-receipt-rating-modal > section h3,
+  #seller-receipt-rating-modal > section h3,
+  #buyer-receipt-rating-modal > section p,
+  #seller-receipt-rating-modal > section p,
+  #seller-receipt-rating-form,
+  #seller-receipt-rating-form .text-gray-700,
+  #seller-receipt-rating-form .text-gray-800 {
+    color: #f4f4f6 !important;
+  }
+  #buyer-receipt-rating-modal > section > div > button,
+  #seller-receipt-rating-modal > section > div > button,
+  #buyer-receipt-rating-modal button[data-buyer-rating],
+  #seller-receipt-rating-form button[data-star],
+  #buyer-receipt-rating-modal textarea,
+  #seller-receipt-rating-modal textarea {
+    background: #2c2c2e !important;
+    color: #f4f4f6 !important;
+    border-color: #3a3a3c !important;
+  }
+  #buyer-receipt-rating-submit,
+  #review-submit-btn {
+    background: #16a34a !important;
+    color: #ffffff !important;
+  }
+  #buyer-receipt-rating-submit:disabled {
+    opacity: .45 !important;
+  }
+  #detail-modal,
+  #detail-modal .detail-scroll {
+    background: #09090b !important;
+    color: #f4f4f6 !important;
+  }
+  #detail-modal [class*="text-[#222"],
+  #detail-modal [class*="text-[#555"],
+  #detail-modal [class*="text-[#888"],
+  #detail-item-title,
+  #detail-price,
+  #detail-desc-box,
+  #detail-like-count,
+  #detail-comment-count,
+  #detail-time,
+  #detail-member,
+  #detail-want,
+  #detail-want-box,
+  #detail-payment-lock,
+  #detail-desc-more,
+  #detail-user,
+  #detail-extra {
+    color: #f4f4f6 !important;
+  }
+  #detail-like-btn,
+  #detail-comment-btn {
+    background: #202228 !important;
+    color: #f4f4f6 !important;
+  }
+</style>
 </head>
 <body class="bg-illit-bg min-h-screen text-gray-800 relative overflow-x-hidden home-tab">
   <div id="pwa-status-bar-bg" aria-hidden="true"></div>
@@ -4726,7 +4799,7 @@ html.kp-ptr-pulling body {
     <button id="image-viewer-next" type="button" class="image-viewer-arrow image-viewer-next hidden" aria-label="次の写真" onclick="event.stopPropagation();window.stepImageViewer(1)">›</button>
     <span id="image-viewer-count" class="image-viewer-count hidden"></span>
     <div id="image-viewer-dots" class="image-viewer-dots hidden" onclick="event.stopPropagation()"></div>
-    <button class="absolute top-6 right-6 text-white text-5xl font-bold leading-none hover:scale-110 transition drop-shadow-md" onclick="closeImageViewer()">&times;</button>
+    <button class="absolute text-white font-bold leading-none" style="top:24px;right:16px;left:auto;z-index:3;font-size:40px;color:#fff" onclick="closeImageViewer()">&times;</button>
   </div>
   <script>
     let imageViewerSlides = [];
