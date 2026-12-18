@@ -1094,8 +1094,10 @@ service cloud.firestore {
                           'watchSellers', 'fcmToken', 'fcmTokenUpdatedAt',
                           'favoriteGroups', 'favoriteGroupsUpdatedAt',
                           'xVerified', 'xUsername', 'xFollowersCount', 'xBadgeTier', 'xVerifiedPostId', 'xVerifiedAt', 'xVerifyCode',
-                          'showCollectorBadge', 'displayName', 'photoURL', 'isProfileCompleted', 'onboardingCompleted']) &&
+                          'showCollectorBadge', 'displayName', 'photoURL', 'isProfileCompleted', 'onboardingCompleted',
+                          'hiddenGiveawayCampaignIds']) &&
               (!('showCollectorBadge' in request.resource.data) || request.resource.data.showCollectorBadge is bool) &&
+              (!request.resource.data.diff(resource.data).affectedKeys().hasAny(['hiddenGiveawayCampaignIds']) || (request.resource.data.hiddenGiveawayCampaignIds is list && request.resource.data.hiddenGiveawayCampaignIds.size() <= 40)) &&
               (!request.resource.data.diff(resource.data).affectedKeys().hasAny(['displayName']) || (request.resource.data.displayName is string && request.resource.data.displayName.size() >= 1 && request.resource.data.displayName.size() <= 40)) &&
               (!request.resource.data.diff(resource.data).affectedKeys().hasAny(['photoURL']) || (request.resource.data.photoURL is string && request.resource.data.photoURL.size() <= 2000)) &&
               (!request.resource.data.diff(resource.data).affectedKeys().hasAny(['isProfileCompleted']) || request.resource.data.isProfileCompleted is bool) &&
