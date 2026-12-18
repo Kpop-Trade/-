@@ -1,0 +1,218 @@
+/* App default is light. Dark tokens live only on the three page roots. */
+
+.is-dark-page {
+  --bg: #09090b;
+  --surface: #16171b;
+  --card: #16171b;
+  --text: #f4f4f6;
+  --text-muted: #9ca3af;
+  --border: #262830;
+  --app-bg: #09090b;
+  --app-surface: #16171b;
+  --app-border: #262830;
+  --app-control: #202228;
+  --app-text: #f4f4f6;
+  --app-muted: #9ca3af;
+  color-scheme: dark;
+  background-color: #09090b !important;
+  color: #f4f4f6 !important;
+}
+
+html.is-dark-nav,
+body.is-dark-nav {
+  background-color: #09090b !important;
+  color: #f4f4f6 !important;
+}
+
+#pwa-status-bar-bg {
+  background-color: #ffffff !important;
+}
+
+html.is-dark-nav #pwa-status-bar-bg {
+  background-color: #09090b !important;
+}
+
+/* Bottom nav: light everywhere, dark glass only on the three screens. */
+#kpop-bottom-nav {
+  background: rgba(243, 244, 246, .94) !important;
+  border: 1px solid #e5e7eb !important;
+  box-shadow: 0 8px 24px rgba(17, 24, 39, .08) !important;
+}
+
+#kpop-bottom-nav .kpop-nav-btn,
+#kpop-bottom-nav .kpop-nav-btn > span,
+#kpop-bottom-nav .kpop-nav-btn svg {
+  color: #4b5563 !important;
+}
+
+#kpop-bottom-nav .nav-active-pill {
+  background: #fdf2f8 !important;
+}
+
+#kpop-bottom-nav .kpop-nav-btn.kpop-only-active,
+#kpop-bottom-nav .kpop-nav-btn.kpop-only-active > span {
+  color: #111827 !important;
+}
+
+#kpop-bottom-nav .kpop-nav-btn.kpop-only-active svg {
+  color: #de587c !important;
+}
+
+html.is-dark-nav #kpop-bottom-nav {
+  background: rgba(22, 23, 27, .94) !important;
+  border-color: #262830 !important;
+  box-shadow: none !important;
+}
+
+html.is-dark-nav #kpop-bottom-nav .kpop-nav-btn,
+html.is-dark-nav #kpop-bottom-nav .kpop-nav-btn > span,
+html.is-dark-nav #kpop-bottom-nav .kpop-nav-btn svg {
+  color: #d1d5db !important;
+}
+
+html.is-dark-nav #kpop-bottom-nav .nav-active-pill {
+  background: rgba(255, 255, 255, .14) !important;
+}
+
+html.is-dark-nav #kpop-bottom-nav .kpop-nav-btn.kpop-only-active,
+html.is-dark-nav #kpop-bottom-nav .kpop-nav-btn.kpop-only-active > span,
+html.is-dark-nav #kpop-bottom-nav .kpop-nav-btn.kpop-only-active svg {
+  color: #ffffff !important;
+}
+
+/* Account / address headers stay white even if a parent screen is dark. */
+.account-page,
+.account-page-header,
+header.account-page-header {
+  background: #ffffff !important;
+  color: #111827 !important;
+  border-bottom-color: #e5e7eb !important;
+}
+
+.account-back,
+.account-header-action {
+  background: #f3f4f6 !important;
+  color: #111827 !important;
+  border-color: #e5e7eb !important;
+}
+
+.account-page,
+.account-page .account-row,
+.account-page .account-list,
+.account-page h2,
+.account-page h3,
+.account-page p {
+  color: #111827;
+}
+
+.account-page .account-row-note,
+.account-page .account-hint {
+  color: #6b7280;
+}
+
+/* Sheets and modals. Not descendants of .is-dark-page, so they stay light. */
+#guest-login-screen,
+#xlogin-help-sheet,
+.signup-method-sheet,
+#profile-settings-modal,
+#post-type-sheet,
+#post-modal,
+#listing-guide-modal,
+#listing-drafts-panel,
+#serial-post-modal,
+#group-post-modal,
+#room-modal,
+#wallet-modal .liquid-glass-heavy,
+#wallet-modal .liquid-glass-input,
+#points-modal .liquid-glass-heavy,
+#points-modal .liquid-glass,
+#profile-modal .liquid-glass-heavy,
+#push-prompt-modal .liquid-glass-heavy,
+#notifications-modal {
+  background-color: #ffffff !important;
+  color: #111827 !important;
+  color-scheme: light;
+  border-color: #e5e7eb !important;
+}
+
+#post-type-sheet > div,
+#post-modal.post-modal--listing #post-modal-sheet,
+#post-modal.post-modal--listing #post-modal-header,
+#post-modal.post-modal--listing #post-modal-actions,
+#listing-guide-modal > section,
+#listing-drafts-panel > div,
+#serial-post-modal > .liquid-glass-heavy,
+#group-post-modal > .liquid-glass-heavy,
+#purchase-payment-link-modal > form,
+#price-offer-modal > div,
+#bundle-request-modal > div,
+#exchange-apply-modal > div,
+#trades-modal > div,
+#room-modal,
+#room-modal > .trade-room-page,
+#room-modal .trade-room-header,
+#room-modal .trade-room-content,
+#room-modal .trade-room-status-card,
+#room-modal .trade-room-counterparty,
+#room-modal .trade-room-chat-section,
+#room-modal .trade-room-info-section,
+#digital-binder-page {
+  background: #ffffff !important;
+  color: #111827 !important;
+  border-color: #e5e7eb !important;
+}
+
+#post-modal.post-modal--listing input:not([type="checkbox"]):not([type="radio"]),
+#post-modal.post-modal--listing select,
+#post-modal.post-modal--listing textarea,
+#serial-post-modal input:not([type="checkbox"]):not([type="radio"]),
+#serial-post-modal select,
+#serial-post-modal textarea,
+#group-post-modal input:not([type="checkbox"]):not([type="radio"]),
+#group-post-modal select,
+#group-post-modal textarea,
+#room-modal input:not([type="file"]):not([type="checkbox"]):not([type="radio"]):not([type="hidden"]),
+#room-modal textarea,
+#guest-login-screen input,
+#xlogin-help-sheet input,
+.signup-method-email-fields input,
+#wallet-modal input,
+#points-modal input,
+#profile-modal input,
+#profile-modal textarea,
+#profile-settings-modal input,
+#profile-settings-modal textarea {
+  background: #f3f4f6 !important;
+  color: #111827 !important;
+  border-color: #e5e7eb !important;
+}
+
+#post-type-sheet button,
+#post-modal.post-modal--listing #post-modal-close,
+#post-modal.post-modal--listing #post-secondary-btn,
+#room-modal .trade-room-back,
+#guest-login-screen .gl-card {
+  background: #f3f4f6 !important;
+  color: #111827 !important;
+  border-color: #e5e7eb !important;
+}
+
+#wallet-modal h3,
+#wallet-modal #wallet-pending,
+#wallet-modal .text-gray-800,
+#points-modal,
+#points-modal .text-gray-900,
+#points-modal .text-gray-800 {
+  color: #111827 !important;
+}
+
+#post-modal.post-modal--listing #post-submit-btn,
+#serial-submit-btn,
+#group-submit-btn,
+#room-send,
+#bundle-request-submit,
+#exchange-apply-submit {
+  background: #de587c !important;
+  color: #ffffff !important;
+  border-color: #de587c !important;
+}

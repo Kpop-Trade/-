@@ -82,7 +82,7 @@
   <script src="https://cdnjs.cloudflare.com/ajax/libs/jszip/3.10.1/jszip.min.js?v=202612140844"></script>
 
   <script src="./js/tailwind-config.js?v=202612140844"></script>
-  <link rel="stylesheet" href="./styles.css?v=20261217-photo-modal">
+  <link rel="stylesheet" href="./styles.css?v=20261218-theme-light">
   <link rel="stylesheet" href="./css/social-feed.css?v=20261216-r2">
   <link rel="stylesheet" href="./css/smart-card-scanner.css?v=202612140844">
   <link rel="stylesheet" href="./liquid-glass.css?v=202612140844">
@@ -2408,7 +2408,7 @@ html.kp-ptr-pulling body {
       <div id="likes-posts-container" class="likes-feed-container"></div>
     </section>
 
-    <section id="collections-section" class="collections-page hidden" aria-label="コレクション">
+    <section id="collections-section" class="collections-page is-dark-page hidden" aria-label="コレクション">
       <header class="collections-header">
         <div>
           <p>MY COLLECTION</p>
@@ -2447,12 +2447,12 @@ html.kp-ptr-pulling body {
           <button type="button" id="binder-hub-tab-binder" role="tab" aria-selected="false" onclick="window.setBinderHubTab('binder')" data-i18n="binder.tabBinder">バインダー</button>
         </div>
       </div>
-      <div id="binder-hub-cards-panel" class="binder-hub-panel" role="tabpanel" aria-labelledby="binder-hub-tab-cards"></div>
+      <div id="binder-hub-cards-panel" class="binder-hub-panel is-dark-page" role="tabpanel" aria-labelledby="binder-hub-tab-cards"></div>
       <div id="binder-hub-binder-panel" class="binder-hub-panel hidden" role="tabpanel" aria-labelledby="binder-hub-tab-binder"></div>
     </section>
 
     <!-- Myトレカ ページ（バインダーハブ内のトレカ一覧） -->
-    <section id="mycards-section" class="mycards-page binder-page hidden" role="region" aria-labelledby="mycards-heading" aria-hidden="true">
+    <section id="mycards-section" class="mycards-page binder-page is-dark-page hidden" role="region" aria-labelledby="mycards-heading" aria-hidden="true">
       <header class="mycards-page-header">
         <button type="button" id="mycards-back-btn" class="mycards-back" onclick="window.closeMyCardsModal()" aria-label="戻る">←</button>
         <h2 id="mycards-heading" data-i18n="binder.cardsHeading">トレカ一覧</h2>
@@ -4293,7 +4293,7 @@ html.kp-ptr-pulling body {
   </div>
 
   <!-- 公開プロフィール（フルスクリーン） -->
-  <div id="user-profile-modal" class="fixed inset-0 z-[100050] hidden flex flex-col bg-white" role="dialog" aria-modal="true" aria-labelledby="user-profile-title">
+  <div id="user-profile-modal" class="is-dark-page fixed inset-0 z-[100050] hidden flex flex-col bg-white" role="dialog" aria-modal="true" aria-labelledby="user-profile-title">
     <header class="profile-topbar">
       <div class="profile-topbar-brand">
         <button type="button" id="profile-topbar-back-button" onclick="window.handleProfileTopbarBack()" aria-label="戻る" class="profile-topbar-back">←</button>
@@ -19706,15 +19706,22 @@ function getAiCardVectors() {
     const search = document.getElementById("search-page");
     const searchOpen = !!(search && !search.classList.contains("hidden"));
     const pageLight = searchOpen || activeTab === "home" || activeTab === "mypage";
-    const overlayIds = ["post-modal", "serial-post-modal", "group-post-modal", "edit-modal", "room-modal", "trades-modal", "profile-modal", "notifications-modal", "account-settings-page", "address-book-page", "address-editor-page", "profile-settings-modal", "listing-drafts-panel", "post-type-sheet"];
-    const overlayOpen = overlayIds.some((id) => {
+    const shown = (id) => {
       const el = document.getElementById(id);
-      return !!el && !el.classList.contains("hidden");
-    }) || !!document.querySelector(".modal-backdrop:not(.hidden)") || document.getElementById("user-profile-modal")?.classList.contains("profile-visible");
-    const detailOpen = !document.getElementById("detail-modal")?.classList.contains("hidden");
-    const canvas = pageLight || detailOpen ? "#FFFFFF" : STATUS_BAR_COLOR;
-    const chrome = (pageLight || detailOpen) && !overlayOpen ? "#FFFFFF" : STATUS_BAR_COLOR;
-    const banner = pageLight ? "#FFFFFF" : STATUS_BAR_COLOR;
+      return !!el && !el.classList.contains("hidden") && el.style.display !== "none";
+    };
+    const cardsTab = document.getElementById("binder-hub-tab-cards");
+    const cardsDark = shown("binder-hub-section") && shown("binder-hub-cards-panel") && cardsTab?.getAttribute("aria-selected") !== "false";
+    const profileDark = !!document.getElementById("user-profile-modal")?.classList.contains("profile-visible");
+    const darkScreen = shown("collections-section") || shown("mycards-section") || cardsDark || profileDark;
+    const coverIds = ["account-settings-page", "address-book-page", "address-editor-page", "profile-settings-modal", "wallet-modal", "points-modal", "notifications-modal", "detail-modal", "post-modal", "serial-post-modal", "group-post-modal", "room-modal", "trades-modal", "profile-modal", "post-type-sheet", "listing-drafts-panel", "edit-modal", "push-prompt-modal", "todo-modal", "digital-binder-page"];
+    const covered = coverIds.some((id) => shown(id)) || !!document.querySelector(".modal-backdrop:not(.hidden):not(#user-profile-modal)");
+    const foregroundDark = darkScreen && !covered;
+    document.documentElement.classList.toggle("is-dark-nav", foregroundDark);
+    document.body.classList.toggle("is-dark-nav", foregroundDark);
+    const canvas = foregroundDark ? STATUS_BAR_COLOR : "#FFFFFF";
+    const chrome = canvas;
+    const banner = canvas;
     document.documentElement.classList.toggle("is-light-page", pageLight);
     document.body.classList.toggle("is-light-page", pageLight);
     document.documentElement.classList.toggle("my-page-tab-active", isMyPage);
@@ -19724,7 +19731,7 @@ function getAiCardVectors() {
     document.documentElement.style.backgroundColor = canvas;
     document.documentElement.style.setProperty("--banner-top-color", banner);
     document.body.style.setProperty("background-color", canvas, "important");
-    return { isMyPage, isBinderScreen, useBlackTheme: !pageLight, canvas, chrome, banner, overlayOpen };
+    return { isMyPage, isBinderScreen, useBlackTheme: foregroundDark, canvas, chrome, banner, overlayOpen: covered };
   }
   window.syncThemeByActiveTab = syncThemeByActiveTab;
   function applyPwaThemeColor(colorHex) {
@@ -19841,5 +19848,6 @@ function getAiCardVectors() {
 <script src="./mybias-liquid-glass.js"></script>
 <script src="./js/x-integration.js?v=202612140844"></script>
 <script>window.XIntegration&&window.XIntegration.mount()</script>
+<link rel="stylesheet" href="./css/theme-light.css?v=20261218-theme-light">
 </body>
 
