@@ -2357,7 +2357,7 @@ body:has(#group-post-modal:not(.hidden)) #sell-fab {
   align-items: stretch;
   justify-content: stretch;
   padding: 0 !important;
-  background: #f5f5f5;
+  background: #F5F5F7;
 }
 #post-modal.post-modal--listing #post-modal-sheet {
   max-width: none;
@@ -2366,7 +2366,7 @@ body:has(#group-post-modal:not(.hidden)) #sell-fab {
   max-height: none;
   border-radius: 0;
   box-shadow: none;
-  background: #fff !important;
+  background: #F5F5F7 !important;
   border: 0 !important;
   padding: 0;
   display: flex;
@@ -2422,10 +2422,10 @@ body:has(#group-post-modal:not(.hidden)) #sell-fab {
   gap: 18px;
 }
 #post-modal.post-modal--listing #post-photo-section {
-  background: transparent;
-  border: 0;
-  padding: 0;
-  border-radius: 0;
+  background: #FFFFFF;
+  border: 1px solid #E5E7EB;
+  padding: 14px;
+  border-radius: 14px;
 }
 /* 出品フォームの写真プレビュー・撮影ガイドをコンパクトに */
 #post-photo-preview,
@@ -2467,22 +2467,28 @@ body:has(#group-post-modal:not(.hidden)) #sell-fab {
 #post-modal.post-modal--listing .sell-row.hidden {
   display: none !important;
 }
+#post-modal.post-modal--actual-sell #sell-payment-method-options {
+  display: grid;
+  grid-template-columns: repeat(3, minmax(0, 1fr));
+  gap: 8px;
+}
 #post-modal.post-modal--actual-sell .sell-payment-option {
   width: 100%;
-  min-height: 44px;
-  padding: 10px 12px;
-  border: 1px solid #e5e7eb;
-  border-radius: 12px;
-  background: #fff;
-  color: #374151;
-  font-size: 13px;
-  font-weight: 600;
-  text-align: left;
+  min-height: 40px;
+  padding: 8px 6px;
+  border: 1px solid #E5E7EB;
+  border-radius: 999px;
+  background: #FFFFFF;
+  color: #111827;
+  font-size: 12px;
+  font-weight: 700;
+  text-align: center;
+  line-height: 1.25;
 }
 #post-modal.post-modal--actual-sell .sell-payment-option.is-selected {
-  border-color: #2563eb;
-  background: #eff6ff;
-  color: #1d4ed8;
+  border-color: #E11D48;
+  background: #FFF1F2;
+  color: #E11D48;
 }
 #post-modal.post-modal--listing .sell-row-label {
   font-size: 14px;
@@ -2599,11 +2605,12 @@ body:has(#group-post-modal:not(.hidden)) #sell-fab {
   z-index: 30;
   margin: 0;
   padding: 12px 16px calc(12px + env(safe-area-inset-bottom, 0px));
-  background: #fff;
-  border-top: 1px solid #ebebeb;
+  background: #FFFFFF;
+  border-top: 1px solid #E5E7EB;
   gap: 10px;
   transform: translateZ(0);
   pointer-events: auto;
+  box-shadow: 0 -8px 24px rgba(17, 24, 39, 0.06);
 }
 #post-modal.post-modal--listing #post-modal-actions > button {
   position: relative;
@@ -2776,11 +2783,21 @@ body:has(#group-post-modal:not(.hidden)) #sell-fab {
 #post-modal.post-modal--actual-sell #handover-post-toggle,
 #post-modal.post-modal--actual-sell #listing-guide-card,
 #post-modal.post-modal--actual-sell #exchange-style-box,
-#post-modal.post-modal--actual-sell #member-field-wrap,
 #post-modal.post-modal--actual-sell #bulk-slot-setup-box,
 #post-modal.post-modal--actual-sell #bundle-box,
 #post-modal.post-modal--actual-sell #shipping-row {
   display: none !important;
+}
+/* 売却でもメンバーチップは表示（カテゴリselectは別途隠す） */
+#post-modal.post-modal--actual-sell #member-field-wrap > select,
+#post-modal.post-modal--actual-sell #member-field-wrap > .listing-select-arrow,
+#post-modal.post-modal--actual-sell #member-field-wrap > #label-member {
+  display: none !important;
+}
+#post-modal.post-modal--actual-sell #member-field-wrap {
+  display: block !important;
+  border: 0 !important;
+  min-height: 0 !important;
 }
 /* Keep AI image-search candidates visible in sell listings */
 #post-modal.post-modal--actual-sell #similar-cards-suggest:not(.hidden) {
@@ -2837,43 +2854,29 @@ body:has(#group-post-modal:not(.hidden)) #sell-fab {
 }
 #post-modal.post-modal--actual-sell #condition-container {
   position: relative;
-  display: flex;
-  min-height: 56px;
-  align-items: center;
-  gap: 12px;
-  border-bottom: 1px solid #ededed;
+  display: block;
+  min-height: 0;
+  border-bottom: 0;
 }
 #post-modal.post-modal--actual-sell #condition-container label {
-  flex: 0 0 auto;
-  margin: 0;
-  font-size: 14px;
-  font-weight: 600;
-  color: #222;
+  display: block;
+  margin: 0 0 8px;
+  font-size: 13px;
+  font-weight: 700;
+  color: #111827;
 }
 #post-modal.post-modal--actual-sell #condition-container select {
-  width: auto;
-  max-width: 62%;
-  margin-left: auto;
-  padding: 10px 22px 10px 4px !important;
-  border: 0 !important;
-  border-radius: 0 !important;
-  appearance: none;
-  background: transparent !important;
-  box-shadow: none !important;
-  color: #222;
-  font-size: 14px !important;
-  text-align: right;
+  position: absolute;
+  width: 1px;
+  height: 1px;
+  opacity: 0;
+  pointer-events: none;
 }
 #post-modal.post-modal--actual-sell #condition-container select.is-placeholder {
   color: #999;
 }
 #post-modal.post-modal--actual-sell .listing-select-arrow {
-  display: block;
-  position: absolute;
-  right: 0;
-  color: #999;
-  font-size: 17px;
-  pointer-events: none;
+  display: none !important;
 }
 .listing-select-arrow {
   display: none;
@@ -5400,6 +5403,10 @@ body:not(.home-tab) #sell-fab {
 }
 
 #detail-modal,
+#detail-modal {
+  color-scheme: dark;
+}
+
 #post-type-sheet,
 #post-modal,
 #listing-guide-modal,
@@ -5410,7 +5417,7 @@ body:not(.home-tab) #sell-fab {
 #bundle-request-modal,
 #exchange-apply-modal,
 #trades-modal {
-  color-scheme: dark;
+  color-scheme: light;
 }
 
 #room-modal {
@@ -5596,8 +5603,9 @@ body:not(.home-tab) #sell-fab {
 #bundle-request-modal,
 #exchange-apply-modal,
 #trades-modal {
-  background-color: #09090b !important;
-  color: #f4f4f6 !important;
+  background-color: rgba(17, 24, 39, 0.35) !important;
+  color: #111827 !important;
+  color-scheme: light;
 }
 
 #post-type-sheet > div,
@@ -5611,9 +5619,9 @@ body:not(.home-tab) #sell-fab {
 #bundle-request-modal > div,
 #exchange-apply-modal > div,
 #trades-modal > div {
-  border: 1px solid #262830 !important;
-  background: #16171b !important;
-  color: #f4f4f6 !important;
+  border: 1px solid #E5E7EB !important;
+  background: #F5F5F7 !important;
+  color: #111827 !important;
 }
 
 #post-type-sheet button,
@@ -5623,18 +5631,26 @@ body:not(.home-tab) #sell-fab {
 #post-modal.post-modal--listing #exchange-style-box button,
 #serial-post-modal button:not(#serial-submit-btn),
 #group-post-modal button:not(#group-submit-btn) {
-  border-color: #262830 !important;
-  background: #202228 !important;
-  color: #f4f4f6 !important;
+  border-color: #E5E7EB !important;
+  background: #FFFFFF !important;
+  color: #111827 !important;
 }
 
 #post-modal.post-modal--listing #post-modal-header,
-#post-modal.post-modal--listing #post-modal-actions,
-#post-modal.post-modal--listing,
+#post-modal.post-modal--listing #post-modal-actions {
+  border-color: #E5E7EB !important;
+  background: #FFFFFF !important;
+  color: #111827 !important;
+}
+#post-modal.post-modal--listing {
+  border-color: #E5E7EB !important;
+  background: #F5F5F7 !important;
+  color: #111827 !important;
+}
 #trades-modal > div > div:first-child {
-  border-color: #262830 !important;
-  background: #09090b !important;
-  color: #f4f4f6 !important;
+  border-color: #E5E7EB !important;
+  background: #FFFFFF !important;
+  color: #111827 !important;
 }
 
 #post-modal.post-modal--listing #listing-guide-card,
@@ -5649,15 +5665,15 @@ body:not(.home-tab) #sell-fab {
 #post-modal.post-modal--listing .sell-price-row,
 #post-modal.post-modal--listing .listing-template-option,
 #post-modal.post-modal--listing #listing-description-templates {
-  border-color: #262830 !important;
-  background: #16171b !important;
-  color: #f4f4f6 !important;
+  border-color: #E5E7EB !important;
+  background: #FFFFFF !important;
+  color: #111827 !important;
 }
 
 #post-modal.post-modal--listing #listing-guide-card,
 #post-modal.post-modal--listing #handover-post-toggle,
 #post-modal.post-modal--listing #post-photo-section {
-  border: 1px solid #262830 !important;
+  border: 1px solid #E5E7EB !important;
 }
 
 #post-modal.post-modal--listing input:not([type="checkbox"]):not([type="radio"]),
@@ -5674,9 +5690,9 @@ body:not(.home-tab) #sell-fab {
 #bundle-request-modal input,
 #bundle-request-modal textarea,
 #exchange-apply-modal input:not([type="file"]) {
-  border-color: #2e323d !important;
-  background-color: #202228 !important;
-  color: #f4f4f6 !important;
+  border-color: #E5E7EB !important;
+  background-color: #FFFFFF !important;
+  color: #111827 !important;
 }
 
 #post-modal.post-modal--listing #input-give,
@@ -5687,31 +5703,31 @@ body:not(.home-tab) #sell-fab {
 #post-modal.post-modal--listing #input-price,
 #post-modal.post-modal--listing #input-shipping,
 #post-modal.post-modal--listing.post-modal--actual-sell #condition-container select {
-  border-color: #2e323d !important;
-  background: #202228 !important;
-  color: #f4f4f6 !important;
+  border-color: #E5E7EB !important;
+  background: #FFFFFF !important;
+  color: #111827 !important;
 }
 
 #post-modal.post-modal--listing #input-price.sell-price-input {
-  border: 1px solid #2e323d !important;
+  border: 1px solid #E5E7EB !important;
   border-radius: 9px !important;
-  background: #202228 !important;
-  color: #f4f4f6 !important;
+  background: #FFFFFF !important;
+  color: #111827 !important;
 }
 
 #post-modal .listing-field-error,
 #post-modal .listing-field-error.liquid-glass-input,
 #post-modal .listing-field-error.sell-price-input {
   border-color: #ef4444 !important;
-  background: #3b151b !important;
-  color: #f4f4f6 !important;
+  background: #fff7f7 !important;
+  color: #111827 !important;
 }
 
 #post-modal.post-modal--listing #listing-required-banner:not([hidden]),
 #post-modal.post-modal--listing .draft-save-feedback {
-  border-color: #7f1d1d !important;
-  background: #3b151b !important;
-  color: #fecaca !important;
+  border-color: #fecaca !important;
+  background: #fff1f0 !important;
+  color: #a8071a !important;
 }
 
 #post-modal.post-modal--listing #post-modal-title,
@@ -5725,13 +5741,14 @@ body:not(.home-tab) #sell-fab {
 #post-modal.post-modal--listing #label-price,
 #post-modal.post-modal--listing #label-shipping,
 #post-modal.post-modal--listing .sell-row-label,
+#post-modal.post-modal--listing .listing-card-label,
 #serial-post-modal label,
 #group-post-modal label,
 #purchase-payment-link-modal h3,
 #price-offer-modal h3,
 #bundle-request-modal h3,
 #exchange-apply-modal h3 {
-  color: #f4f4f6 !important;
+  color: #111827 !important;
 }
 
 #post-modal.post-modal--listing #post-modal-close,
@@ -5740,9 +5757,9 @@ body:not(.home-tab) #sell-fab {
 #price-offer-modal button,
 #bundle-request-modal button:not(#bundle-request-submit),
 #exchange-apply-modal button:not(#exchange-apply-submit) {
-  border-color: #262830 !important;
-  background: #202228 !important;
-  color: #f4f4f6 !important;
+  border-color: #E5E7EB !important;
+  background: #FFFFFF !important;
+  color: #111827 !important;
 }
 
 #post-modal.post-modal--listing #post-submit-btn,
@@ -5754,8 +5771,8 @@ body:not(.home-tab) #sell-fab {
 #bundle-request-submit,
 #exchange-apply-submit,
 #room-send {
-  border-color: #ec4899 !important;
-  background: #ec4899 !important;
+  border-color: #E11D48 !important;
+  background: #E11D48 !important;
   color: #fff !important;
 }
 
@@ -5763,33 +5780,34 @@ body:not(.home-tab) #sell-fab {
 #post-modal.post-modal--listing #listing-template-button,
 #post-modal.post-modal--listing #bundle-box > div:first-child,
 #post-modal.post-modal--listing .sell-ship-pill {
-  border-color: #2c2c2e !important;
-  background: #1c1c1e !important;
-  color: #f4f4f6 !important;
+  border-color: #E5E7EB !important;
+  background: #FFFFFF !important;
+  color: #374151 !important;
 }
 
 #post-modal.post-modal--listing #handover-post-toggle .text-slate-900,
 #post-modal.post-modal--listing #bulk-slot-setup-box .text-purple-900,
 #post-modal.post-modal--listing #bulk-slot-setup-box .text-purple-700,
 #post-modal.post-modal--listing #bundle-box > div:first-child span {
-  color: #f4f4f6 !important;
+  color: #111827 !important;
 }
 
 #post-modal.post-modal--listing #exchange-style-box > .grid {
-  background: #202228 !important;
+  background: #F3F4F6 !important;
 }
 
 #post-modal.post-modal--listing #exchange-style-single.bg-white,
 #post-modal.post-modal--listing #exchange-style-bundle.bg-white {
-  background: #ec4899 !important;
-  color: #fff !important;
+  background: #FFFFFF !important;
+  color: #111827 !important;
+  box-shadow: 0 1px 2px rgba(17, 24, 39, 0.08);
 }
 
 #post-modal.post-modal--listing #input-kpop-group {
   appearance: none;
-  border-color: #2c2c2e !important;
-  background: #1c1c1e !important;
-  color: #fff !important;
+  border-color: #E5E7EB !important;
+  background: #FFFFFF !important;
+  color: #111827 !important;
 }
 
 #post-modal.post-modal--listing #post-itunes-albums .itunes-album-rail,
@@ -5800,35 +5818,35 @@ body:not(.home-tab) #sell-fab {
 }
 
 #post-modal.post-modal--listing #post-itunes-albums .itunes-album-card--text {
-  border-color: #2c2c2e !important;
-  background: #1c1c1e !important;
-  color: #f4f4f6 !important;
+  border-color: #E5E7EB !important;
+  background: #FFFFFF !important;
+  color: #374151 !important;
 }
 
 #post-modal.post-modal--listing #post-itunes-albums .itunes-album-card--text .itunes-album-name {
-  color: #f4f4f6 !important;
+  color: #374151 !important;
 }
 
 #post-modal.post-modal--listing #post-itunes-albums .itunes-album-card--text.is-selected {
-  border-color: #ec4899 !important;
-  background: #ec4899 !important;
-  color: #fff !important;
+  border-color: #E11D48 !important;
+  background: #FFF1F2 !important;
+  color: #E11D48 !important;
 }
 
 #post-modal.post-modal--listing #post-itunes-albums .itunes-album-card--text.is-selected .itunes-album-name {
-  color: #fff !important;
+  color: #E11D48 !important;
 }
 
 #post-modal.post-modal--listing .sell-payment-option {
-  border: 1px solid #2c2c2e !important;
-  background: #1c1c1e !important;
-  color: #fff !important;
+  border: 1px solid #E5E7EB !important;
+  background: #FFFFFF !important;
+  color: #111827 !important;
 }
 
 #post-modal.post-modal--listing .sell-payment-option.is-selected {
-  border-color: #ec4899 !important;
-  background: rgba(236, 72, 153, .16) !important;
-  color: #fff !important;
+  border-color: #E11D48 !important;
+  background: #FFF1F2 !important;
+  color: #E11D48 !important;
 }
 
 #post-modal.post-modal--listing .x-import-box {
@@ -5836,17 +5854,24 @@ body:not(.home-tab) #sell-fab {
   width: 100%;
   min-width: 0;
   max-width: 100%;
-  border: 1px solid #2c2c2e;
-  background: #1c1c1e;
-  color: #f4f4f6;
+  border: 1px solid #E5E7EB;
+  background: #FFFFFF;
+  color: #111827;
+  border-radius: 12px;
+  padding: 10px 12px;
 }
 
 #post-modal.post-modal--listing .x-import-box label {
-  color: #f4f4f6;
+  color: #111827;
+  font-weight: 700;
+  font-size: 12px;
 }
 
 #post-modal.post-modal--listing .x-import-row {
   min-width: 0;
+  display: flex;
+  gap: 8px;
+  margin-top: 8px;
 }
 
 #post-modal.post-modal--listing .x-import-row input {
@@ -5855,21 +5880,26 @@ body:not(.home-tab) #sell-fab {
   width: 100%;
   min-width: 0;
   max-width: 100%;
-  border-color: #2c2c2e !important;
-  background: #202228 !important;
-  color: #fff !important;
+  border: 1px solid #E5E7EB !important;
+  background: #FFFFFF !important;
+  color: #111827 !important;
+  border-radius: 10px;
+  padding: 10px 12px;
 }
 
 #post-modal.post-modal--listing .x-import-row button {
   flex-shrink: 0;
   white-space: nowrap;
-  border: 1px solid #2c2c2e;
-  background: #202228;
-  color: #fff;
+  border: 1px solid #E5E7EB;
+  background: #FFFFFF;
+  color: #111827;
+  border-radius: 10px;
+  padding: 10px 12px;
+  font-weight: 700;
 }
 
 #post-modal.post-modal--listing .x-import-status {
-  color: #9ca3af;
+  color: #6B7280;
 }
 
 #room-modal,

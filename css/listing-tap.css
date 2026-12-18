@@ -1,0 +1,301 @@
+/* 出品画面：メルカリ／iOS風ライト・タップ選択 UI */
+
+#post-modal.post-modal--listing #post-modal-body {
+  background: #F5F5F7;
+  gap: 12px !important;
+  padding: 12px 14px 28px !important;
+}
+#post-modal.post-modal--listing #post-modal-body > * {
+  flex-shrink: 0;
+}
+
+#post-modal.post-modal--listing .listing-card {
+  background: #FFFFFF;
+  border: 1px solid #E5E7EB;
+  border-radius: 14px;
+  padding: 14px;
+  color: #111827;
+}
+
+#post-modal.post-modal--listing .listing-card-label {
+  display: block;
+  margin-bottom: 8px;
+  font-size: 13px;
+  font-weight: 700;
+  color: #111827;
+}
+
+#post-modal.post-modal--listing .listing-card-hint {
+  margin: 6px 0 0;
+  font-size: 11px;
+  color: #6B7280;
+  line-height: 1.4;
+}
+
+/* 取引種別セグメント */
+#listing-trade-type {
+  display: grid;
+  grid-template-columns: repeat(3, minmax(0, 1fr));
+  gap: 4px;
+  padding: 4px;
+  background: #FFFFFF;
+  border: 1px solid #E5E7EB;
+  border-radius: 999px;
+}
+#listing-trade-type .listing-trade-btn {
+  min-height: 40px;
+  border: 0;
+  border-radius: 999px;
+  background: transparent;
+  color: #6B7280;
+  font-size: 13px;
+  font-weight: 700;
+}
+#listing-trade-type .listing-trade-btn.is-selected {
+  background: #FFF1F2;
+  color: #E11D48;
+  box-shadow: 0 1px 2px rgba(225, 29, 72, 0.12);
+}
+
+/* チップ共通 */
+#post-modal.post-modal--listing .listing-chip-rail {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 8px;
+}
+#post-modal.post-modal--listing .listing-chip {
+  flex: 0 0 auto;
+  min-height: 34px;
+  padding: 7px 12px;
+  border: 1px solid #E5E7EB;
+  border-radius: 999px;
+  background: #FFFFFF;
+  color: #374151;
+  font-size: 12px;
+  font-weight: 600;
+  line-height: 1.2;
+}
+#post-modal.post-modal--listing .listing-chip.is-selected {
+  border-color: #E11D48;
+  background: #FFF1F2;
+  color: #E11D48;
+}
+
+/* 写真エリア */
+#post-modal.post-modal--listing #post-photo-section.listing-card {
+  background: #FFFFFF !important;
+  border: 1px solid #E5E7EB !important;
+  border-radius: 14px !important;
+  padding: 14px !important;
+}
+#post-modal.post-modal--listing #post-photo-section .listing-photo-actions {
+  display: grid;
+  grid-template-columns: 1fr 1fr;
+  gap: 8px;
+}
+#post-modal.post-modal--listing #post-photo-section .listing-photo-actions button {
+  min-height: 44px;
+  border: 1px solid #E5E7EB !important;
+  border-radius: 12px !important;
+  background: #FFFFFF !important;
+  color: #111827 !important;
+  font-weight: 700 !important;
+  box-shadow: none !important;
+}
+#post-modal.post-modal--listing #post-ai-card-search {
+  grid-column: 1 / -1;
+  background: #E11D48 !important;
+  border-color: #E11D48 !important;
+  color: #FFFFFF !important;
+}
+#post-modal.post-modal--listing #post-ai-card-search:disabled {
+  opacity: 0.4;
+}
+
+/* 折りたたみ補助行 */
+#listing-extras-collapse {
+  background: #FFFFFF;
+  border: 1px solid #E5E7EB;
+  border-radius: 14px;
+  overflow: hidden;
+}
+#listing-extras-collapse > summary {
+  list-style: none;
+  cursor: pointer;
+  padding: 12px 14px;
+  font-size: 13px;
+  font-weight: 700;
+  color: #111827;
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+}
+#listing-extras-collapse > summary::-webkit-details-marker { display: none; }
+#listing-extras-collapse > summary::after {
+  content: "›";
+  color: #9CA3AF;
+  font-size: 18px;
+  transform: rotate(90deg);
+}
+#listing-extras-collapse[open] > summary::after {
+  transform: rotate(-90deg);
+}
+#listing-extras-collapse .listing-extras-body {
+  padding: 0 12px 12px;
+  display: grid;
+  gap: 10px;
+}
+#listing-extras-collapse #listing-template-button {
+  margin: 0;
+}
+#listing-extras-collapse #x-import-host:empty {
+  display: none;
+}
+
+/* グループ select はチップと同期するため視覚的に隠す（アクセシビリティは残す） */
+#post-modal.post-modal--listing #kpop-group-field-wrap > select,
+#post-modal.post-modal--listing #kpop-group-field-wrap > label {
+  position: absolute !important;
+  width: 1px !important;
+  height: 1px !important;
+  padding: 0 !important;
+  margin: -1px !important;
+  overflow: hidden !important;
+  clip: rect(0, 0, 0, 0) !important;
+  white-space: nowrap !important;
+  border: 0 !important;
+}
+#post-modal.post-modal--listing #kpop-group-field-wrap {
+  position: relative;
+}
+
+/* 商品名は折りたたみ */
+#give-field-wrap.listing-give-collapse {
+  background: #FFFFFF;
+  border: 1px solid #E5E7EB;
+  border-radius: 14px;
+  padding: 0;
+  overflow: hidden;
+  min-height: 48px;
+}
+#listing-extras-collapse {
+  min-height: 48px;
+}
+#give-field-wrap.listing-give-collapse > summary {
+  list-style: none;
+  cursor: pointer;
+  padding: 12px 14px;
+  font-size: 13px;
+  font-weight: 700;
+  color: #111827;
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 8px;
+}
+#give-field-wrap.listing-give-collapse > summary::-webkit-details-marker { display: none; }
+#give-field-wrap.listing-give-collapse .listing-give-preview {
+  flex: 1;
+  min-width: 0;
+  text-align: right;
+  font-weight: 600;
+  color: #6B7280;
+  white-space: nowrap;
+  overflow: hidden;
+  text-overflow: ellipsis;
+}
+#give-field-wrap.listing-give-collapse .listing-give-body {
+  padding: 0 14px 14px;
+}
+#give-field-wrap.listing-give-collapse #label-give {
+  margin-bottom: 6px;
+}
+
+/* 価格クイックチップ */
+#listing-price-chips {
+  display: flex;
+  flex-wrap: nowrap;
+  gap: 8px;
+  overflow-x: auto;
+  -webkit-overflow-scrolling: touch;
+  padding-bottom: 2px;
+  margin-bottom: 10px;
+}
+#listing-price-chips .listing-chip {
+  white-space: nowrap;
+}
+
+/* 状態・説明：select を隠してチップで操作 */
+#post-modal.post-modal--listing #condition-container {
+  position: relative;
+  display: block !important;
+  min-height: auto !important;
+  border-bottom: 0 !important;
+  padding: 14px !important;
+}
+#post-modal.post-modal--listing #condition-container > select,
+#post-modal.post-modal--listing #condition-container > .listing-select-arrow {
+  position: absolute !important;
+  width: 1px !important;
+  height: 1px !important;
+  opacity: 0 !important;
+  pointer-events: none !important;
+}
+#post-modal.post-modal--listing #condition-container > label {
+  display: block;
+  margin-bottom: 8px;
+  font-size: 13px;
+  font-weight: 700;
+  color: #111827 !important;
+}
+
+#listing-desc-chips {
+  margin-bottom: 10px;
+}
+
+#post-modal.post-modal--listing #desc-field-wrap.listing-card #input-desc {
+  min-height: 72px;
+}
+
+#post-modal.post-modal--listing #sell-payment-method-row .listing-card-label,
+#post-modal.post-modal--listing #sell-payment-method-row > .block {
+  color: #111827 !important;
+  font-weight: 700;
+  font-size: 13px;
+  margin-bottom: 8px;
+}
+
+/* 売却時の価格カード */
+#post-modal.post-modal--listing .sell-price-card {
+  border: 1px solid #E5E7EB !important;
+  background: #FFFFFF !important;
+}
+#post-modal.post-modal--actual-sell .sell-price-card {
+  background: #FFFFFF !important;
+}
+
+/* 必須矢印ラベルが白で消えないように */
+#post-modal.post-modal--listing .listing-select-arrow {
+  color: #9CA3AF !important;
+}
+#post-modal.post-modal--listing label,
+#post-modal.post-modal--listing .font-medium,
+#post-modal.post-modal--listing .text-gray-700,
+#post-modal.post-modal--listing .text-gray-800,
+#post-modal.post-modal--listing .text-gray-900 {
+  color: #111827 !important;
+}
+#post-modal.post-modal--listing .text-gray-500,
+#post-modal.post-modal--listing .text-gray-600 {
+  color: #6B7280 !important;
+}
+
+/* 種別に応じた表示切替用 */
+#post-modal.post-modal--listing.is-trade-exchange #price-container,
+#post-modal.post-modal--listing.is-trade-exchange #sell-payment-method-row {
+  display: none !important;
+}
+#post-modal.post-modal--listing.is-trade-want #want-container,
+#post-modal.post-modal--listing.is-trade-sell #want-container {
+  display: none !important;
+}

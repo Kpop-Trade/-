@@ -218,14 +218,14 @@
 }
 
 .itunes-album-card--text.is-selected {
-  border-color: #DE587C;
-  background: rgba(222, 88, 124, .08);
+  border-color: #E11D48;
+  background: #FFF1F2;
   box-shadow: none;
   transform: none;
 }
 
 .itunes-album-card--text.is-selected .itunes-album-name {
-  color: #DE587C;
+  color: #E11D48;
 }
 
 .itunes-album-skel--text {

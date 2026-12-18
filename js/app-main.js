@@ -9634,7 +9634,7 @@ window.login = function() { if (typeof window.loginWithGoogle === "function") re
           ? "1,000字以内、商品の状態やサイズ、購入時期などを記載してください"
           : "1,000字以内、例）スリーブ保管・折れなし。写真の状態です。";
         _byId("input-desc").maxLength = 1000;
-        _byId("input-desc").rows = 5;
+        _byId("input-desc").rows = 3;
       }
       if (_byId("label-price")) _byId("label-price").innerText = isBuy ? "希望価格（円）" : "販売価格";
       if (_byId("want-container")) _byId("want-container").classList.toggle("hidden", isBuy || isSell);
@@ -9719,6 +9719,7 @@ window.login = function() { if (typeof window.loginWithGoogle === "function") re
       } else {
         /* alert hidden */ console.log("エラー: post-modal が見つかりません");
       }
+      try { window.ListingTapUI?.onModalOpen?.(postMode); } catch (_) {}
     };
 
     const POST_DRAFT_KEY = "illit_listing_draft_v2";
@@ -9861,6 +9862,7 @@ window.login = function() { if (typeof window.loginWithGoogle === "function") re
         }
       } catch (_) {}
       if (typeof window.syncSellPaymentFields === "function") window.syncSellPaymentFields();
+      try { window.ListingTapUI?.refresh?.(); } catch (_) {}
     }
     window.toggleListingDescriptionTemplates = function() {
       const templates = document.getElementById("listing-description-templates");
@@ -10072,6 +10074,7 @@ window.login = function() { if (typeof window.loginWithGoogle === "function") re
       } catch (albumRestoreErr) {
         console.warn("draft album restore:", albumRestoreErr);
       }
+      try { window.ListingTapUI?.onModalOpen?.(activeMode); } catch (_) {}
     }
 
     function flashDraftSaveSuccess() {
