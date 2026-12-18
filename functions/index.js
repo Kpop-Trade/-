@@ -6477,7 +6477,62 @@ exports.remindUnshippedSales = onSchedule("every 1 hours", async () => {
   }
 });
 
-// 公式共同購入の振込先。一般ユーザーの Firestore 直読みは禁止で、確定済み注文の本人にだけ返す。
+function goBankPayload(bank) {
+  const data = bank || {};
+  return {
+    bankName: String(data.bankName || ""),
+    branchName: String(data.branchName || ""),
+    accountType: String(data.accountType || ""),
+    accountNumber: String(data.accountNumber || ""),
+    accountHolder: String(data.accountHolder || "")
+  };
+}
+
+/** 管理者専用マスタから、注文本人だけが読める private/bank へコピーする */
+async function copyGoBankAccountToOrder(orderId, campaignId) {
+  const id = String(orderId || "").trim();
+  if (!id || id.indexOf("/") !== -1) return null;
+  const campaign = String(campaignId || "official").trim() || "official";
+  const bankSnap = await db.doc("goCampaigns/" + campaign + "/private/bank").get();
+  const payload = goBankPayload(bankSnap.exists ? bankSnap.data() : {});
+  if (!payload.accountNumber) {
+    console.warn("go bank copy skipped: master account missing", { orderId: id, campaign });
+    return payload;
+  }
+  await db.doc("goOrders/" + id + "/private/bank").set({
+    ...payload,
+    sourceCampaignId: campaign,
+    copiedAt: FV.serverTimestamp()
+  }, { merge: true });
+  return payload;
+}
+
+// 応募作成時（初期ステータスは入金待ち）に振込先を本人専用領域へコピーする
+exports.onGoOrderCreated = onDocumentCreated("goOrders/{orderId}", async (event) => {
+  const snap = event.data;
+  if (!snap) return;
+  const order = snap.data() || {};
+  if (order.status !== "awaiting_payment") return;
+  try {
+    await copyGoBankAccountToOrder(event.params.orderId, order.campaignId);
+  } catch (error) {
+    console.error("onGoOrderCreated bank copy failed", event.params.orderId, error);
+  }
+});
+
+// 既存の確認待ち注文を管理者が入金待ちへ変えたときもコピーする
+exports.onGoOrderUpdated = onDocumentUpdated("goOrders/{orderId}", async (event) => {
+  const before = event.data?.before?.data() || {};
+  const after = event.data?.after?.data() || {};
+  if (before.status === "awaiting_payment" || after.status !== "awaiting_payment") return;
+  try {
+    await copyGoBankAccountToOrder(event.params.orderId, after.campaignId);
+  } catch (error) {
+    console.error("onGoOrderUpdated bank copy failed", event.params.orderId, error);
+  }
+});
+
+// 公式共同購入の振込先。マスタは管理者のみ読める。本人は注文ごとのコピー（なければサーバーが補完）を返す。
 exports.getGoBankAccount = onCall(async (request) => {
   if (!request.auth || !request.auth.uid) {
     throw new HttpsError("unauthenticated", "ログインが必要です");
@@ -6495,15 +6550,12 @@ exports.getGoBankAccount = onCall(async (request) => {
     throw new HttpsError("permission-denied", "この注文の振込先は表示できません");
   }
   if (order.status !== "awaiting_payment") {
-    throw new HttpsError("failed-precondition", "購入確定後に振込先を表示します");
+    throw new HttpsError("failed-precondition", "入金待ちの注文だけ振込先を表示します");
   }
-  const bankSnap = await db.doc("goCampaigns/official/private/bank").get();
-  const bank = bankSnap.exists ? (bankSnap.data() || {}) : {};
-  return {
-    bankName: String(bank.bankName || ""),
-    branchName: String(bank.branchName || ""),
-    accountType: String(bank.accountType || ""),
-    accountNumber: String(bank.accountNumber || ""),
-    accountHolder: String(bank.accountHolder || "")
-  };
+  const copySnap = await db.doc("goOrders/" + orderId + "/private/bank").get();
+  if (copySnap.exists && copySnap.data() && copySnap.data().accountNumber) {
+    return goBankPayload(copySnap.data());
+  }
+  const payload = await copyGoBankAccountToOrder(orderId, order.campaignId);
+  return payload || goBankPayload(null);
 });

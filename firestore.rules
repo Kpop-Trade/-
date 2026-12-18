@@ -2824,7 +2824,7 @@ service cloud.firestore {
           ])
           && data.uid == request.auth.uid
           && data.campaignId == 'official'
-          && data.status == 'pending'
+          && data.status == 'awaiting_payment'
           && data.agreedTerms == true
           && data.agreedCancellationPolicy == true
           && data.agreedAt == request.time
@@ -2878,11 +2878,23 @@ service cloud.firestore {
       allow delete: if isAdmin();
 
       match /private/{docId} {
+        function orderDoc() {
+          return get(/databases/$(database)/documents/goOrders/$(orderId)).data;
+        }
         function orderOwner() {
-          return get(/databases/$(database)/documents/goOrders/$(orderId)).data.uid == request.auth.uid;
+          return orderDoc().uid == request.auth.uid;
+        }
+        // 振込先コピーは Admin SDK のみ書き込み。本人は入金待ちのときだけ読める。
+        function goOrderBankReadable() {
+          return docId == 'bank'
+            && isSignedIn()
+            && orderOwner()
+            && orderDoc().status == 'awaiting_payment';
         }
 
-        allow read: if isAdmin() || (isSignedIn() && orderOwner());
+        allow read: if isAdmin()
+          || (isSignedIn() && orderOwner() && docId == 'shipping')
+          || goOrderBankReadable();
         allow create: if isSignedIn()
           && isNotSuspended()
           && docId == 'shipping'
@@ -2906,7 +2918,8 @@ service cloud.firestore {
           && request.resource.data.phone.size() > 0
           && request.resource.data.phone.size() <= 20
           && request.resource.data.updatedAt == request.time;
-        allow update, delete: if isAdmin();
+        // bank の create/update/delete はクライアント不可（Admin SDK のみ）
+        allow update, delete: if isAdmin() && docId != 'bank';
       }
     }
 
