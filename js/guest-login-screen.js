@@ -188,28 +188,39 @@ function ensureStyle() {
       height: 20px;
       display: block;
     }
+    #guest-login-screen .auth-provider-btn {
+      overflow: hidden;
+    }
     #guest-login-screen .auth-last-login-badge {
       position: absolute;
-      top: -8px;
-      right: -4px;
+      top: 50%;
+      right: 12px;
       z-index: 2;
-      padding: 3px 8px;
+      transform: translateY(-50%);
+      padding: 4px 8px;
       border-radius: 9999px;
-      background: #ff2d55;
-      color: #fff;
+      background: #F3F4F6;
+      color: #4B5563;
+      border: 1px solid #E5E7EB;
       font-size: 10px;
-      font-weight: 800;
+      font-weight: 700;
       line-height: 1.2;
       pointer-events: none;
       white-space: nowrap;
     }
+    #guest-login-screen .gl-twitter .auth-last-login-badge,
+    #guest-login-screen #guest-login-twitter .auth-last-login-badge {
+      background: rgba(255, 255, 255, 0.14);
+      color: #F9FAFB;
+      border-color: rgba(255, 255, 255, 0.22);
+    }
+    #guest-login-screen #welcome-line-login-btn .auth-last-login-badge {
+      background: rgba(255, 255, 255, 0.22);
+      color: #FFFFFF;
+      border-color: rgba(255, 255, 255, 0.35);
+    }
     #guest-login-screen .auth-last-login-hint {
-      margin: 0 0 10px;
-      text-align: center;
-      color: #6b7280;
-      font-size: 11px;
-      font-weight: 700;
-      line-height: 1.45;
+      display: none !important;
     }
     #guest-login-screen .gl-skip {
       appearance: none;
@@ -279,7 +290,6 @@ function ensureScreen() {
       <p class="gl-lead" data-i18n="auth.guestLead">アカウントをお持ちでない方はこちら</p>
       <button type="button" class="gl-register" id="guest-login-register" data-i18n="auth.registerMember">新規会員登録</button>
       <div class="gl-divider" data-i18n="auth.existingAccount">アカウントをお持ちの方</div>
-      <p id="guest-auth-last-hint" class="auth-last-login-hint" hidden></p>
       <button type="button" class="gl-google auth-provider-btn" id="guest-login-google" data-auth-provider="google">
         ${GOOGLE_ICON}
         <span data-i18n="auth.googleLogin">Googleでログイン</span>
