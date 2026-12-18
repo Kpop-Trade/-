@@ -91,7 +91,7 @@ html.my-page-tab-active .liquid-nav-dock-bg {
   box-sizing: border-box;
   -webkit-backdrop-filter: blur(16px) saturate(1.4);
   backdrop-filter: blur(16px) saturate(1.4);
-  box-shadow: 0 10px 28px rgba(17, 24, 39, 0.12);
+  box-shadow: 0 2px 10px rgba(0, 0, 0, 0.04);
 }
 
 .liquid-nav-tabs > * {
@@ -105,9 +105,18 @@ html.my-page-tab-active .liquid-nav-dock-bg {
 }
 
 html:not(.is-dark-nav) .liquid-nav-tabs {
-  background: rgba(255, 255, 255, 0.72) !important;
-  border: 1px solid rgba(17, 24, 39, 0.08);
-  color: #111827;
+  background: rgba(255, 255, 255, 0.92) !important;
+  border: 1px solid rgba(0, 0, 0, 0.08);
+  color: #4B5563;
+  box-shadow: 0 2px 10px rgba(0, 0, 0, 0.04);
+}
+
+html:not(.is-dark-nav) .liquid-nav-tabs button {
+  color: #4B5563 !important;
+}
+
+html:not(.is-dark-nav) .liquid-nav-tabs button:hover {
+  color: #222222 !important;
 }
 
 html.is-dark-nav .liquid-nav-tabs {
@@ -117,10 +126,10 @@ html.is-dark-nav .liquid-nav-tabs {
   color: #f4f4f6;
 }
 
-/* Active pill contrast: dark lens on light dock, frosted lens on dark dock. */
+/* Active pill: soft gray lens on light dock, translucent white on dark dock. */
 html:not(.is-dark-nav) .liquid-nav-tabs button:has([data-glass-highlight]),
 html:not(.is-dark-nav) .liquid-nav-tabs button:has([data-glass-highlight]) .liquid-nav-item-label {
-  color: #ffffff !important;
+  color: #1F2937 !important;
 }
 
 html.is-dark-nav .liquid-nav-tabs button:has([data-glass-highlight]),
@@ -138,8 +147,9 @@ html.is-dark-nav .liquid-nav-tabs button:has([data-glass-highlight]) .liquid-nav
 }
 
 .liquid-nav-item-label svg {
-  width: 20px;
-  height: 20px;
+  width: 22px;
+  height: 22px;
+  stroke-width: 1.7;
 }
 
 .liquid-nav-item-label span {

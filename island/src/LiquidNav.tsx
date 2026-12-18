@@ -13,15 +13,16 @@ const TAB_TO_LEGACY: Record<LiquidNavTab, string> = {
 
 function IconHome() {
   return (
-    <svg viewBox="0 0 24 24" aria-hidden="true">
-      <path fill="currentColor" d="M10 20v-6h4v6h5v-8h3L12 3 2 12h3v8z" />
+    <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="1.7" aria-hidden="true">
+      <path strokeLinecap="round" strokeLinejoin="round" d="M3.5 10.5 12 3.5l8.5 7V20a1.5 1.5 0 01-1.5 1.5H5A1.5 1.5 0 013.5 20z" />
+      <path strokeLinecap="round" strokeLinejoin="round" d="M9.5 21.5v-7h5v7" />
     </svg>
   )
 }
 
 function IconSearch() {
   return (
-    <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2" aria-hidden="true">
+    <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="1.7" aria-hidden="true">
       <circle cx="10.8" cy="10.8" r="6.8" />
       <path strokeLinecap="round" d="m16 16 4.2 4.2" />
     </svg>
@@ -30,7 +31,7 @@ function IconSearch() {
 
 function IconCollection() {
   return (
-    <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2" aria-hidden="true">
+    <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="1.7" aria-hidden="true">
       <path strokeLinecap="round" strokeLinejoin="round" d="M4 5.5A1.5 1.5 0 015.5 4H20v16H5.5A1.5 1.5 0 014 18.5z" />
       <path strokeLinecap="round" d="M8 8h8M8 12h8M8 16h5" />
     </svg>
@@ -39,7 +40,7 @@ function IconCollection() {
 
 function IconBinder() {
   return (
-    <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2" aria-hidden="true">
+    <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="1.7" aria-hidden="true">
       <path strokeLinecap="round" strokeLinejoin="round" d="M4 19.5A2.5 2.5 0 016.5 17H20" />
       <path strokeLinecap="round" strokeLinejoin="round" d="M6.5 2H20v20H6.5A2.5 2.5 0 014 19.5v-15A2.5 2.5 0 016.5 2z" />
       <path strokeLinecap="round" d="M8 7h8M8 11h8" />
@@ -49,7 +50,7 @@ function IconBinder() {
 
 function IconMyPage() {
   return (
-    <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2" aria-hidden="true">
+    <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="1.7" aria-hidden="true">
       <path strokeLinecap="round" strokeLinejoin="round" d="M16 7a4 4 0 11-8 0 4 4 0 018 0zM12 14a7 7 0 00-7 7h14a7 7 0 00-7-7z" />
     </svg>
   )
@@ -198,7 +199,7 @@ export function LiquidNav({ initialTab = 'home' }: { initialTab?: LiquidNavTab }
           }}
           options={[...options]}
           size="lg"
-          highlightClassName={dark ? 'bg-white/20 dark:bg-white/20' : 'bg-neutral-900/90'}
+          highlightClassName={dark ? 'bg-white/[0.14] dark:bg-white/[0.14]' : 'bg-[#F0F0F2]'}
           className="liquid-nav-tabs"
         />
       </div>
