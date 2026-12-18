@@ -19802,40 +19802,146 @@ function getAiCardVectors() {
     text-align: left !important;
   }
   #detail-photo-wrap {
-    margin: 8px 12px 0 !important;
-    background: #121214 !important;
+    position: relative !important;
+    display: block !important;
+    margin: 0 0 4px !important;
     overflow: hidden !important;
+    background: #111113 !important;
   }
-  #detail-photos,
-  #detail-photos[style] {
-    height: auto !important;
+  #detail-photos:empty {
+    display: none !important;
+    height: 0 !important;
     min-height: 0 !important;
-    max-height: none !important;
-    background: transparent !important;
+  }
+  #detail-photos:not(:empty) {
+    display: block !important;
+    height: min(78vw, 440px) !important;
+    min-height: 240px !important;
+    max-height: 440px !important;
+    background: #111113 !important;
   }
   #detail-photos .detail-film {
     display: flex !important;
-    height: min(72vw, 420px) !important;
+    height: 100% !important;
+    margin: 0 !important;
     padding: 0 !important;
     gap: 0 !important;
-    background: #121214 !important;
+    background: #111113 !important;
   }
   #detail-photos .detail-film .shot,
   #detail-photos .detail-film.single-slide .shot,
   #detail-photos .bundle-frame {
+    position: relative !important;
     flex: 0 0 100% !important;
     width: 100% !important;
     height: 100% !important;
-    background: #121214 !important;
+    background: #111113 !important;
   }
   #detail-photos img {
+    position: static !important;
     display: block !important;
     width: 100% !important;
     height: 100% !important;
     max-width: none !important;
     max-height: none !important;
     object-fit: contain !important;
-    background: #121214 !important;
+    background: #111113 !important;
+  }
+  #detail-modal .hidden {
+    display: none !important;
+  }
+  #detail-modal .detail-scroll .flex {
+    display: flex !important;
+    flex-direction: row !important;
+    flex-wrap: nowrap !important;
+    align-items: center !important;
+  }
+  #detail-seller-btn {
+    display: flex !important;
+    flex: 1 1 auto !important;
+    flex-direction: row !important;
+    align-items: center !important;
+    gap: 12px !important;
+    width: auto !important;
+    height: auto !important;
+    min-height: 0 !important;
+    margin: 0 !important;
+    padding: 0 !important;
+    border: 0 !important;
+    border-radius: 0 !important;
+    background: transparent !important;
+    box-shadow: none !important;
+  }
+  #detail-user-avatar.hidden,
+  #detail-user-avatar[src=""] {
+    display: none !important;
+  }
+  #detail-user-avatar:not(.hidden),
+  #detail-user-avatar-placeholder {
+    display: flex !important;
+    flex: 0 0 48px !important;
+    width: 48px !important;
+    height: 48px !important;
+    min-width: 48px !important;
+    max-width: 48px !important;
+    max-height: 48px !important;
+    border-radius: 50% !important;
+    overflow: hidden !important;
+  }
+  #detail-comment-photo {
+    display: none !important;
+  }
+  #detail-modal form {
+    display: flex !important;
+    flex-direction: row !important;
+    align-items: center !important;
+    gap: 8px !important;
+    width: 100% !important;
+  }
+  #detail-modal form > label {
+    display: flex !important;
+    flex: 0 0 40px !important;
+    width: 40px !important;
+    height: 40px !important;
+    align-items: center !important;
+    justify-content: center !important;
+    border-radius: 50% !important;
+    overflow: hidden !important;
+  }
+  #detail-comment-input {
+    flex: 1 1 auto !important;
+    min-width: 0 !important;
+    width: auto !important;
+    height: 40px !important;
+    border-radius: 999px !important;
+    border: 1px solid #3a3a3c !important;
+    background: #202228 !important;
+    color: #f4f4f6 !important;
+  }
+  #detail-comment-submit {
+    -webkit-appearance: none !important;
+    appearance: none !important;
+    position: static !important;
+    flex: 0 0 auto !important;
+    width: auto !important;
+    height: 40px !important;
+    border-radius: 999px !important;
+  }
+  #detail-modal .detail-scroll .mb-3.flex > button {
+    -webkit-appearance: none !important;
+    appearance: none !important;
+    width: auto !important;
+    flex: 0 0 auto !important;
+    border-radius: 999px !important;
+    background: #2a2a2e !important;
+    color: #f4f4f6 !important;
+  }
+  #detail-more-btn > span {
+    display: flex !important;
+    flex-direction: column !important;
+    gap: 3px !important;
+    align-items: center !important;
+    justify-content: center !important;
   }
   #detail-image-search-btn.hidden,
   #detail-photo-prev.hidden,
@@ -19866,11 +19972,20 @@ function getAiCardVectors() {
   #detail-follow-btn {
     -webkit-appearance: none !important;
     appearance: none !important;
+    flex: 0 0 auto !important;
     width: auto !important;
+    margin-left: auto !important;
     border-radius: 999px !important;
     background: #2a2a2e !important;
     color: #f4f4f6 !important;
     border: 1px solid #3a3a3c !important;
+  }
+  #detail-modal .detail-scroll .hidden,
+  #detail-modal .hidden {
+    display: none !important;
+  }
+  #detail-modal .justify-between {
+    justify-content: space-between !important;
   }
 </style>
 <script>
