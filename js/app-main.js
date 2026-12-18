@@ -28827,12 +28827,15 @@ window.buildAndDownloadCardPackZip = async function() {
       myCardsTab = tab;
       document.getElementById("mycards-own-panel")?.classList.toggle("hidden", tab !== "own");
       document.getElementById("mycards-share-panel")?.classList.toggle("hidden", tab !== "share");
-      const active = "py-2 rounded-full text-[13px] font-medium bg-white text-gray-900 shadow-sm";
-      const normal = "py-2 rounded-full text-[13px] font-medium text-gray-500";
       const ownTab = document.getElementById("mycards-tab-own");
       const shareTab = document.getElementById("mycards-tab-share");
-      if (ownTab) ownTab.className = tab === "own" ? active : normal;
-      if (shareTab) shareTab.className = tab === "share" ? active : normal;
+      [ownTab, shareTab].forEach((el, index) => {
+        if (!el) return;
+        const on = (index === 0 ? "own" : "share") === tab;
+        el.className = "binder-seg-btn";
+        el.classList.toggle("is-active", on);
+        el.setAttribute("aria-selected", on ? "true" : "false");
+      });
       if (tab === "share") renderMyCardsShareStats();
     };
     window.toggleCollectionPublic = async function(checked) {
@@ -29464,9 +29467,11 @@ window.buildAndDownloadCardPackZip = async function() {
         member: albumScopeLabel ? `${albumScopeLabel} のメンバー` : `${group} のメンバー`,
         cards: "トレカ一覧"
       };
-      const stepNumber = { group: 1, album: 2, member: 3, cards: 4 }[myCardsDirectoryStep] || 1;
-      stepLabel.textContent = `STEP ${stepNumber}`;
+      const kickers = { group: "グループ", album: "アルバム", member: "メンバー", cards: "トレカ" };
+      stepLabel.textContent = kickers[myCardsDirectoryStep] || "";
       titleEl.textContent = labels[myCardsDirectoryStep];
+      const countEl = document.getElementById("mycards-directory-count");
+      if (countEl) countEl.hidden = true;
       backButton.hidden = myCardsDirectoryStep === "group";
       // 「すべてのアルバム」はアルバム一覧タイルで提供するため、旧ショートカットは常に隠す
       allGroupButton.hidden = true;
@@ -29474,7 +29479,7 @@ window.buildAndDownloadCardPackZip = async function() {
       grid.classList.toggle("hidden", myCardsDirectoryStep === "cards");
       // グループ詳細タブ UI は線形フロー（グループ→アルバム→メンバー→トレカ）では使わない
       document.getElementById("mycards-group-detail")?.classList.add("hidden");
-      document.querySelector(".mycards-directory-topline")?.classList.remove("hidden");
+      document.querySelector("#mycards-directory-navigation .mycards-directory-topline")?.classList.toggle("is-root", myCardsDirectoryStep === "group");
       document.querySelector(".mycards-directory-heading")?.classList.remove("hidden");
       if (!grid.dataset.directoryBound) {
         grid.addEventListener("click", event => {
@@ -29530,6 +29535,11 @@ window.buildAndDownloadCardPackZip = async function() {
 
       if (myCardsDirectoryStep === "group") {
         const groups = getMyCardsDirectoryGroups();
+        const countEl = document.getElementById("mycards-directory-count");
+        if (countEl) {
+          countEl.hidden = false;
+          countEl.textContent = String(groups.length);
+        }
         grid.classList.add("is-group-step");
         grid.innerHTML = groups.map(getMyCardsDirectoryGroupTileHtml).join("")
           || `<p class="mycards-directory-empty">グループがありません。</p>`;

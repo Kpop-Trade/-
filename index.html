@@ -89,7 +89,7 @@
   <link rel="stylesheet" href="./mycards-binder.css?v=20261217-photo-modal">
   <link rel="stylesheet" href="./card-3d-view.css?v=202612140844">
   <link rel="stylesheet" href="./digital-binder.css?v=202612140844">
-  <link rel="stylesheet" href="./binder-hub.css?v=202612140844">
+  <link rel="stylesheet" href="./binder-hub.css?v=20261218-binder-top">
   <link rel="stylesheet" href="./kpop-groups.css?v=202612140844">
   <link rel="stylesheet" href="./itunes-albums.css?v=202612140844">
   <link rel="stylesheet" href="./account-settings.css?v=202612140844">
@@ -2441,7 +2441,17 @@ html.kp-ptr-pulling body {
     <!-- バインダーハブ（トレカ一覧 / バインダー） -->
     <section id="binder-hub-section" class="binder-hub-section hidden" aria-label="バインダー" data-i18n-aria="binder.hubTitle">
       <div class="binder-hub-top">
-        <h2 class="binder-hub-title" data-i18n="binder.hubTitle">バインダー</h2>
+        <div class="binder-hub-heading">
+          <h2 class="binder-hub-title" data-i18n="binder.hubTitle">バインダー</h2>
+          <div class="binder-hub-iconbar">
+            <button type="button" class="binder-hub-iconbtn" onclick="window.openMyCardsRankings()" aria-label="ランキング">
+              <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" aria-hidden="true"><path stroke-linecap="round" stroke-linejoin="round" d="M8 21h8M12 17v4M7 4h10v5a5 5 0 0 1-10 0V4z"/><path stroke-linecap="round" d="M7 6H5a3 3 0 0 0 3 3M17 6h2a3 3 0 0 1-3 3"/></svg>
+            </button>
+            <button type="button" class="binder-hub-iconbtn" onclick="generateTradeWantShareImage()" aria-label="譲・求画像">
+              <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" aria-hidden="true"><path stroke-linecap="round" stroke-linejoin="round" d="M4 8h3l2-2h6l2 2h3v10H4V8z"/><circle cx="12" cy="13" r="3.2"/></svg>
+            </button>
+          </div>
+        </div>
         <div class="binder-hub-tabs" role="tablist" aria-label="バインダーの表示切替">
           <button type="button" id="binder-hub-tab-cards" role="tab" aria-selected="true" class="is-active" onclick="window.setBinderHubTab('cards')" data-i18n="binder.tabCards">トレカ一覧</button>
           <button type="button" id="binder-hub-tab-binder" role="tab" aria-selected="false" onclick="window.setBinderHubTab('binder')" data-i18n="binder.tabBinder">バインダー</button>
@@ -2460,19 +2470,21 @@ html.kp-ptr-pulling body {
         <button type="button" id="mycards-share-image-btn" onclick="generateTradeWantShareImage()" class="mycards-header-action" data-i18n="binder.shareImage">譲・求画像</button>
       </header>
       <div class="mycards-page-body space-y-3">
-      <div class="grid grid-cols-2 gap-1 p-1 bg-[#f2f2f2] rounded-full lg-pill-track lg-segment">
-        <button id="mycards-tab-own" onclick="setMyCardsTab('own')" class="py-2 rounded-full text-[13px] font-medium bg-white text-gray-900 shadow-sm" data-i18n="binder.owned">所持</button>
-        <button id="mycards-tab-share" onclick="setMyCardsTab('share')" class="py-2 rounded-full text-[13px] font-medium text-gray-500" data-i18n="binder.share">共有</button>
-      </div>
-      <div id="mycards-own-panel" class="space-y-3">
-        <div class="flex gap-2 items-center flex-wrap">
-          <label class="shrink-0 bg-white border border-gray-200 rounded-full px-4 py-2.5 text-[13px] font-medium text-gray-800 text-center cursor-pointer">
+      <div class="binder-cards-toolrow">
+        <div class="binder-cards-segment" role="tablist" aria-label="所持と共有">
+          <button id="mycards-tab-own" type="button" role="tab" aria-selected="true" onclick="setMyCardsTab('own')" class="binder-seg-btn is-active" data-i18n="binder.owned">所持</button>
+          <button id="mycards-tab-share" type="button" role="tab" aria-selected="false" onclick="setMyCardsTab('share')" class="binder-seg-btn" data-i18n="binder.share">共有</button>
+        </div>
+        <div class="binder-cards-actions">
+          <label class="binder-cards-pill">
             <span data-i18n="binder.findByImage">画像で探す</span>
             <input type="file" accept="image/*" class="hidden" onchange="runMyCardsImageSearch(this)">
           </label>
-          <button type="button" onclick="openSingleGuideCam('mycards')" class="shrink-0 bg-purple-600 text-white font-bold py-2.5 px-3 rounded-full text-[13px] shadow-sm active:scale-95 transition" data-i18n="binder.guideCam">📷 ガイド枠</button>
-          <button type="button" id="mycards-image-search-clear" onclick="clearMyCardsImageSearch()" class="hidden shrink-0 px-2 py-2 text-[12px] text-gray-500">クリア</button>
+          <button type="button" onclick="openSingleGuideCam('mycards')" class="binder-cards-pill is-accent" data-i18n="binder.guideCam">ガイド枠</button>
+          <button type="button" id="mycards-image-search-clear" onclick="clearMyCardsImageSearch()" class="binder-cards-clear hidden">クリア</button>
         </div>
+      </div>
+      <div id="mycards-own-panel" class="space-y-3">
         <div id="mycards-image-search-result" class="hidden"></div>
 
         <div id="mycards-directory-navigation" class="mycards-directory-navigation">
@@ -2499,8 +2511,11 @@ html.kp-ptr-pulling body {
           </div>
           <div class="mycards-directory-heading">
             <div>
-              <span id="mycards-directory-step" class="mycards-directory-step">STEP 1</span>
-              <h3 id="mycards-directory-title">グループを選択</h3>
+              <span id="mycards-directory-step" class="mycards-directory-step">グループ</span>
+              <div class="mycards-directory-title-row">
+                <h3 id="mycards-directory-title">グループを選択</h3>
+                <span id="mycards-directory-count" class="mycards-directory-count" hidden></span>
+              </div>
             </div>
             <button type="button" id="mycards-directory-all-group" class="mycards-directory-shortcut" onclick="window.showAllMyCardsForGroup()" hidden>このグループの全トレカを見る</button>
           </div>
@@ -4905,7 +4920,7 @@ html.kp-ptr-pulling body {
   <script src="./js/ai-support.js?v=202612140844"></script>
   <script src="./js/daily-gacha.js?v=202612140844"></script>
   <script src="./js/auth-last-provider.js?v=202612140844"></script>
-  <script type="module" src="./js/app-main.js?v=20261218-giveaway-hide"></script>
+  <script type="module" src="./js/app-main.js?v=20261218-binder-top"></script>
   <script type="module" src="./js/go-bank.js?v=20261218-go-bank"></script>
   <script type="module" src="./js/guest-login-screen.js?v=202612140844"></script>
 

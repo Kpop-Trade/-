@@ -3,7 +3,7 @@
 .binder-hub-section {
   display: flex;
   flex-direction: column;
-  gap: 12px;
+  gap: 8px;
   min-height: calc(100vh - 140px);
   padding-bottom: calc(88px + env(safe-area-inset-bottom, 0px));
 }
@@ -15,8 +15,38 @@
 .binder-hub-top {
   display: flex;
   flex-direction: column;
-  gap: 10px;
-  padding: 4px 2px 0;
+  gap: 8px;
+  padding: 2px 2px 0;
+}
+
+.binder-hub-heading {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 8px;
+  min-height: 44px;
+}
+
+.binder-hub-iconbar {
+  display: flex;
+  align-items: center;
+  gap: 6px;
+}
+
+.binder-hub-iconbtn {
+  display: grid;
+  width: 40px;
+  height: 40px;
+  place-items: center;
+  border: 1px solid rgba(255, 255, 255, .12);
+  border-radius: 999px;
+  background: #16161a;
+  color: #f4f4f5;
+}
+
+.binder-hub-iconbtn svg {
+  width: 20px;
+  height: 20px;
 }
 
 .binder-hub-title {
@@ -198,9 +228,9 @@
 
 .binder-hub-tabs button.is-active,
 .binder-hub-tabs button[aria-selected="true"] {
-  background: #303036;
-  color: #fff;
-  box-shadow: inset 0 0 0 1px rgba(255, 255, 255, .1);
+  background: #ffffff;
+  color: #111827;
+  box-shadow: none;
 }
 
 .binder-hub-guest {
@@ -236,4 +266,132 @@
 .digital-binder-page.is-hub-panel .digital-binder-header {
   border-color: rgba(255, 255, 255, .12);
   background: rgba(9, 9, 11, .96);
+}
+
+#binder-hub-section .mycards-page.is-hub-panel > .mycards-page-header {
+  display: none !important;
+}
+
+#mycards-section.is-hub-panel .binder-cards-toolrow {
+  display: flex;
+  align-items: center;
+  gap: 6px;
+  min-width: 0;
+}
+
+#mycards-section.is-hub-panel .binder-cards-segment {
+  display: grid;
+  grid-template-columns: 1fr 1fr;
+  flex: 0 1 132px;
+  gap: 2px;
+  padding: 3px;
+  border: 1px solid rgba(255, 255, 255, .1);
+  border-radius: 999px;
+  background: #16161a;
+}
+
+#mycards-section.is-hub-panel .binder-seg-btn {
+  min-height: 32px;
+  padding: 0 8px;
+  border: 0;
+  border-radius: 999px;
+  background: transparent;
+  color: #a1a1aa;
+  font-size: 12px;
+  font-weight: 800;
+  white-space: nowrap;
+}
+
+#mycards-section.is-hub-panel .binder-seg-btn.is-active {
+  background: #ffffff;
+  color: #111827;
+}
+
+#mycards-section.is-hub-panel .binder-cards-actions {
+  display: flex;
+  flex: 1 1 auto;
+  align-items: center;
+  justify-content: flex-end;
+  gap: 6px;
+  min-width: 0;
+}
+
+#mycards-section.is-hub-panel .binder-cards-pill {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  min-height: 32px;
+  padding: 0 10px;
+  border: 1px solid rgba(255, 255, 255, .14);
+  border-radius: 999px;
+  background: #16161a;
+  color: #f4f4f5;
+  font-size: 12px;
+  font-weight: 800;
+  white-space: nowrap;
+}
+
+#mycards-section.is-hub-panel .binder-cards-pill.is-accent {
+  border-color: transparent;
+  background: #7c3aed;
+  color: #ffffff;
+}
+
+#mycards-section.is-hub-panel .binder-cards-clear {
+  padding: 0;
+  border: 0;
+  background: transparent;
+  color: #a1a1aa;
+  font-size: 12px;
+  font-weight: 700;
+  white-space: nowrap;
+}
+
+#binder-hub-section .mycards-directory-navigation {
+  padding: 8px 8px 6px;
+}
+
+#binder-hub-section .mycards-directory-topline.is-root {
+  display: none;
+}
+
+#binder-hub-section .mycards-directory-heading {
+  margin-top: 0;
+}
+
+#binder-hub-section .mycards-directory-step {
+  color: #a1a1aa;
+  font-size: 11px;
+  font-weight: 700;
+  letter-spacing: .02em;
+}
+
+#binder-hub-section .mycards-directory-title-row {
+  display: flex;
+  align-items: center;
+  gap: 6px;
+}
+
+#binder-hub-section .mycards-directory-heading h3 {
+  margin: 1px 0 0;
+  font-size: 14px;
+}
+
+#binder-hub-section .mycards-directory-count {
+  min-width: 18px;
+  padding: 1px 6px;
+  border-radius: 999px;
+  background: rgba(255, 255, 255, .08);
+  color: #d4d4d8;
+  font-size: 11px;
+  font-weight: 800;
+  line-height: 1.4;
+}
+
+#binder-hub-section .mycards-directory-count[hidden] {
+  display: none !important;
+}
+
+#binder-hub-section .mycards-directory-grid {
+  margin-top: 8px;
 }
