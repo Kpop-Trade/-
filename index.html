@@ -2828,7 +2828,7 @@ html.kp-ptr-pulling body {
     <div class="flex items-center justify-between px-1">
       <h2 class="font-bold text-lg text-gray-900 flex items-center gap-2">👑 運営ダッシュボード</h2>
       <span class="flex items-center gap-2">
-        <button type="button" onclick="window.openGoBankAdmin && window.openGoBankAdmin()" class="text-xs font-bold text-white bg-[#DE587C] px-3 py-1.5 rounded-full">銀行振込GO</button>
+        <button type="button" onclick="if(window.openGoBankAdmin){window.openGoBankAdmin()}else if(window.showToast){window.showToast('銀行振込GOを開けませんでした','error')}" class="text-xs font-bold text-white bg-[#DE587C] px-3 py-1.5 rounded-full">銀行振込GO</button>
         <button onclick="closeAdminModal()" class="text-xs font-bold text-gray-500 bg-white/70 border border-white px-3 py-1.5 rounded-full hover:bg-white transition">閉じる</button>
       </span>
     </div>
@@ -3406,7 +3406,7 @@ html.kp-ptr-pulling body {
   }
 </style>
 <link rel="stylesheet" href="./css/light-pages.css?v=20261218-nav-active">
-<link rel="stylesheet" href="./css/go-bank.css?v=20261218-go-bank">
+<link rel="stylesheet" href="./css/go-bank.css?v=20261218-go-admin">
 
 <nav id="kpop-bottom-nav" class="flex items-center lg-nav" aria-label="メインメニュー" data-i18n-aria="nav.mainMenu">
     <span id="nav-active-pill" class="nav-active-pill" aria-hidden="true"></span>
@@ -4927,7 +4927,7 @@ html.kp-ptr-pulling body {
   <script src="./js/daily-gacha.js?v=202612140844"></script>
   <script src="./js/auth-last-provider.js?v=202612140844"></script>
   <script type="module" src="./js/app-main.js?v=20261218-binder-top"></script>
-  <script type="module" src="./js/go-bank.js?v=20261218-go-bank"></script>
+  <script type="module" src="./js/go-bank.js?v=20261218-go-admin"></script>
   <script type="module" src="./js/guest-login-screen.js?v=202612140844"></script>
 
   <div id="xlogin-help-modal" class="hidden fixed inset-0 z-[10040] modal-backdrop items-end sm:items-center justify-center p-3" style="padding-top: max(12px, env(safe-area-inset-top)); padding-bottom: max(12px, env(safe-area-inset-bottom));" onclick="if(event.target===this) closeGoogleLoginHelp()">

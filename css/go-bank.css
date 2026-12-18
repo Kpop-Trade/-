@@ -22,8 +22,8 @@
 #go-bank-modal.is-open {
   position: fixed;
   inset: 0;
-  z-index: 10050;
-  display: flex;
+  z-index: 1000008 !important;
+  display: flex !important;
   align-items: flex-end;
   justify-content: center;
   background: rgba(17, 24, 39, .45);

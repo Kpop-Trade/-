@@ -45,10 +45,22 @@ function setError(id, message) {
 }
 function modal(open) {
   const el = document.getElementById("go-bank-modal");
-  if (!el) return;
+  if (!el) return false;
   el.classList.toggle("is-open", !!open);
   el.setAttribute("aria-hidden", open ? "false" : "true");
+  if (open) {
+    el.style.setProperty("display", "flex", "important");
+    el.style.setProperty("position", "fixed", "important");
+    el.style.setProperty("inset", "0", "important");
+    el.style.setProperty("z-index", "1000008", "important");
+    el.style.setProperty("align-items", "flex-end", "important");
+    el.style.setProperty("justify-content", "center", "important");
+    el.style.setProperty("background", "rgba(17, 24, 39, .45)", "important");
+  } else {
+    ["display", "position", "inset", "z-index", "align-items", "justify-content", "background"].forEach((key) => el.style.removeProperty(key));
+  }
   document.body.style.overflow = open ? "hidden" : "";
+  return true;
 }
 function body() { return document.getElementById("go-bank-body"); }
 function title(text) {
@@ -353,12 +365,22 @@ function adminFields() {
   };
 }
 async function openAdmin() {
-  if (!window.isAdmin?.()) return;
-  modal(true);
+  const dashboard = document.getElementById("admin-section");
+  const dashboardOpen = !!(dashboard && !dashboard.classList.contains("hidden"));
+  const allowed = (typeof window.isAdmin === "function" && window.isAdmin()) || dashboardOpen;
+  if (!allowed) {
+    window.showToast?.("管理者のみ開けます", "error");
+    return;
+  }
+  if (!modal(true)) {
+    window.showToast?.("銀行振込GOの画面を表示できませんでした", "error");
+    return;
+  }
   title("共同購入の管理");
-  const current = campaign || {};
-  const price = Object.fromEntries((current.members || []).map((m) => [m.name, m.unitPrice]));
-  body().innerHTML = `
+  try {
+    const current = campaign || {};
+    const price = Object.fromEntries((current.members || []).map((m) => [m.name, m.unitPrice]));
+    body().innerHTML = `
     <label class="go-bank-check"><input id="go-admin-active" type="checkbox" ${current.active ? "checked" : ""}>募集を公開する（オフまたは終了でバナー非表示）</label>
     <label class="go-bank-label">タイトル</label><input id="go-admin-title" maxlength="80" value="${esc(current.title || "公式 共同購入")}">
     <label class="go-bank-label">バナー文言</label><input id="go-admin-notice" maxlength="80" value="${esc(current.notice || "【公式】共同購入 受付中（銀行振込限定）")}">
@@ -384,11 +406,16 @@ async function openAdmin() {
     </div>
     <div id="go-admin-list"></div>
   `;
-  document.getElementById("go-admin-save").onclick = saveCampaign;
-  document.getElementById("go-bank-save").onclick = saveBank;
-  document.getElementById("go-admin-q").oninput = () => paintAdmin();
-  document.getElementById("go-admin-status").onchange = () => paintAdmin();
-  document.getElementById("go-admin-csv").onclick = exportCsv;
+    document.getElementById("go-admin-save").onclick = saveCampaign;
+    document.getElementById("go-bank-save").onclick = saveBank;
+    document.getElementById("go-admin-q").oninput = () => paintAdmin();
+    document.getElementById("go-admin-status").onchange = () => paintAdmin();
+    document.getElementById("go-admin-csv").onclick = exportCsv;
+  } catch (error) {
+    console.warn(error);
+    window.showToast?.("銀行振込GOを開けませんでした", "error");
+    return;
+  }
   try {
     const snap = await getDoc(doc(db(), "goCampaigns", CAMPAIGN_ID, "private", "bank"));
     const data = snap.exists() ? snap.data() : {};
@@ -397,8 +424,17 @@ async function openAdmin() {
     document.getElementById("go-bank-type").value = data.accountType || "";
     document.getElementById("go-bank-number").value = data.accountNumber || "";
     document.getElementById("go-bank-holder").value = data.accountHolder || "";
-  } catch (error) { console.warn(error); }
-  paintAdmin().catch((error) => console.warn(error));
+  } catch (error) {
+    console.warn(error);
+    setError("go-admin-msg", "振込先を読み込めませんでした");
+    window.showToast?.("振込先を読み込めませんでした", "error");
+  }
+  paintAdmin().catch((error) => {
+    console.warn(error);
+    const list = document.getElementById("go-admin-list");
+    if (list) list.textContent = "応募一覧を読み込めませんでした";
+    window.showToast?.("応募一覧を読み込めませんでした", "error");
+  });
 }
 async function saveCampaign() {
   const button = document.getElementById("go-admin-save");
