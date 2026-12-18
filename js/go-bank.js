@@ -159,11 +159,55 @@ function renderForm(shipping) {
     <label class="go-bank-check"><input id="go-agree-cancel-policy" type="checkbox">確定後のキャンセルは一律20%＋振込手数料がかかることに同意します</label>
     <p id="go-err-agree" class="go-bank-error"></p>
     <button id="go-submit" type="button" class="go-bank-submit">この内容で応募する</button>
+    <div id="go-liquid-confirm" class="liquid-confirm-slot"></div>
     <button type="button" class="go-bank-textbtn" style="width:auto;height:auto;padding:8px 12px;margin-top:10px;font-size:12px" id="go-orders-btn">申込状況を見る</button>
   `;
-  body().querySelectorAll("input").forEach((input) => input.addEventListener("input", paintTotal));
+  const refreshConfirm = () => {
+    paintTotal();
+    syncGoLiquidConfirm();
+  };
+  body().querySelectorAll("input").forEach((input) => {
+    input.addEventListener("input", refreshConfirm);
+    input.addEventListener("change", refreshConfirm);
+  });
   document.getElementById("go-submit").onclick = submitOrder;
   document.getElementById("go-orders-btn").onclick = () => renderMyOrders().catch((e) => alert(e.message || "読み込めませんでした"));
+  mountGoLiquidConfirm();
+}
+
+function goFormReady() {
+  try {
+    const name = document.getElementById("go-name")?.value.trim();
+    const kana = document.getElementById("go-kana")?.value.trim();
+    const zip = document.getElementById("go-zip")?.value.trim();
+    const address1 = document.getElementById("go-address1")?.value.trim();
+    const phone = document.getElementById("go-phone")?.value.trim();
+    const transfer = document.getElementById("go-transfer")?.value.trim();
+    const contact = document.getElementById("go-contact")?.value.trim();
+    const itemsOk = !!totals().items.length;
+    const agreed = ["go-agree-bank", "go-agree-cancel", "go-agree-fee", "go-agree-terms", "go-agree-cancel-policy"].every((id) => document.getElementById(id)?.checked);
+    return !!(name && katakana(kana) && zipOk(zip) && address1 && phone && katakana(transfer) && contact && itemsOk && agreed);
+  } catch (_) {
+    return false;
+  }
+}
+
+function syncGoLiquidConfirm() {
+  window.setLiquidConfirmDisabled?.(!goFormReady());
+}
+
+function mountGoLiquidConfirm() {
+  const host = document.getElementById("go-liquid-confirm");
+  if (!host || typeof window.mountLiquidConfirm !== "function") return;
+  window.mountLiquidConfirm(host, {
+    targetButtonId: "go-submit",
+    label: "スライドして応募する",
+    pendingLabel: "送信中…",
+    successLabel: "応募完了",
+    fillClassName: "bg-[#de587c] text-white",
+    disabled: !goFormReady()
+  });
+  syncGoLiquidConfirm();
 }
 
 function validate() {
@@ -192,8 +236,16 @@ function validate() {
 async function submitOrder() {
   if (submitting) return;
   const form = validate();
-  if (!form) return;
-  if (!uid()) { window.openAuthChoiceModal?.() || window.login?.(); return; }
+  if (!form) {
+    window.resetLiquidConfirm?.();
+    syncGoLiquidConfirm();
+    return;
+  }
+  if (!uid()) {
+    window.resetLiquidConfirm?.();
+    window.openAuthChoiceModal?.() || window.login?.();
+    return;
+  }
   const button = document.getElementById("go-submit");
   submitting = true;
   button.disabled = true;
@@ -233,12 +285,15 @@ async function submitOrder() {
         updatedAt: serverTimestamp()
       }, { merge: true });
     }
+    window.completeLiquidConfirm?.();
     renderSubmitted(orderCode);
   } catch (error) {
     console.warn("go order:", error);
     button.disabled = false;
     button.textContent = "この内容で応募する";
     setError("go-err-agree", "送信できませんでした。ログイン状態と通信を確認してもう一度押してください。");
+    window.resetLiquidConfirm?.();
+    syncGoLiquidConfirm();
   } finally {
     submitting = false;
   }

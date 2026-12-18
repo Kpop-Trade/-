@@ -3405,6 +3405,7 @@ window.triggerHeartPop = function(button) {
           else button.removeAttribute("aria-current");
         });
         window.LiquidGlass?.nav?.(document.getElementById("kpop-bottom-nav"));
+        window.setLiquidNavTab?.("home");
         window.socialFeed.show();
         window.scrollTo(0, 0);
         if (typeof window.updateTopStatusBarColor === "function") window.updateTopStatusBarColor(true);
@@ -3542,6 +3543,7 @@ window.triggerHeartPop = function(button) {
       if (typeof window.LiquidGlass?.nav === "function") {
         window.LiquidGlass.nav(document.getElementById("kpop-bottom-nav"));
       }
+      window.setLiquidNavTab?.(tab === "autogo" ? "search" : tab);
 
       if (tab === 'likes') {
         scheduleTabWork(() => {
@@ -11398,6 +11400,7 @@ window.login = function() { if (typeof window.loginWithGoogle === "function") re
         searchHomeState = { searchText, activeOnly, selectedMember, kindFilter, bundleFilter, sortFilter, imageSearchState };
       }
       searchPageOpen = true;
+      window.setLiquidNavTab?.("search");
       searchResultMode = false;
       searchQuickMode = "";
       searchEasyFilter = "all";
@@ -11444,6 +11447,7 @@ window.login = function() { if (typeof window.loginWithGoogle === "function") re
       const nav = document.querySelector(".lg-nav");
       if (nav) nav.style.removeProperty("z-index");
       searchPageOpen = false;
+      window.setLiquidNavTab?.(window.currentPageTab || "home");
       searchResultMode = false;
       searchQuickMode = "";
       searchEasyFilter = "all";
@@ -16021,6 +16025,17 @@ window.renderHomeThemeSections = function(entries, cardHtmlById) {
       modal.style.setProperty("z-index", "12100", "important");
       modal.style.setProperty("display", "flex", "important");
       window.validatePurchasePaymentLink();
+      const confirmRoot = document.getElementById("liquid-confirm-root");
+      if (confirmRoot) confirmRoot.hidden = false;
+      window.mountLiquidConfirm?.({
+        targetButtonId: "purchase-payment-link-submit",
+        label: "スライドして購入確定",
+        pendingLabel: "購入確定中…",
+        successLabel: "確定しました",
+        fillClassName: "bg-[#ff3b30] text-white",
+        disabled: !!document.getElementById("purchase-payment-link-submit")?.disabled
+      });
+      window.setLiquidConfirmDisabled?.(!!document.getElementById("purchase-payment-link-submit")?.disabled);
       requestAnimationFrame(() => input.focus());
     };
     window.closePurchasePaymentLinkModal = function() {
@@ -16035,6 +16050,9 @@ window.renderHomeThemeSections = function(entries, cardHtmlById) {
         submit.disabled = true;
         submit.textContent = "購入確定する";
       }
+      const confirmRoot = document.getElementById("liquid-confirm-root");
+      if (confirmRoot) confirmRoot.hidden = true;
+      window.resetLiquidConfirm?.();
       window._pendingPaymentLinkPurchasePostId = null;
       window._pendingPaymentLinkPurchaseIndex = null;
     };
@@ -16042,7 +16060,9 @@ window.renderHomeThemeSections = function(entries, cardHtmlById) {
       const input = document.getElementById("purchase-payment-link-input");
       const submit = document.getElementById("purchase-payment-link-submit");
       const link = parseHttpsPaymentLink(input?.value);
-      if (submit) submit.disabled = !link || !input?.checkValidity();
+      const invalid = !link || !input?.checkValidity();
+      if (submit) submit.disabled = invalid;
+      window.setLiquidConfirmDisabled?.(invalid);
       return link;
     };
     window.submitPurchaseWithPaymentLink = async function(event) {
@@ -16057,9 +16077,13 @@ window.renderHomeThemeSections = function(entries, cardHtmlById) {
       const submit = document.getElementById("purchase-payment-link-submit");
       if (index < 0 || !link || !allPosts[index]?.isSell || allPosts[index]?.paymentMethod !== "payment_link") {
         showToast("有効なHTTPS決済リンクを入力してください", "error");
+        window.resetLiquidConfirm?.();
         return;
       }
-      if (!requireShippingInfo()) return;
+      if (!requireShippingInfo()) {
+        window.resetLiquidConfirm?.();
+        return;
+      }
       window._purchasePaymentLinkSubmitting = true;
       if (submit) {
         submit.disabled = true;
@@ -16068,13 +16092,19 @@ window.renderHomeThemeSections = function(entries, cardHtmlById) {
       try {
         const ok = await window.applyToPost(index, { buyerPaymentLink: link });
         // Only close after a real success. Soft failures return false and keep the modal open.
-        if (ok) window.closePurchasePaymentLinkModal();
+        if (ok) {
+          window.completeLiquidConfirm?.();
+          window.closePurchasePaymentLinkModal();
+        } else {
+          window.resetLiquidConfirm?.();
+        }
       } catch (error) {
         console.error("submitPurchaseWithPaymentLink failed:", error);
         const detail = error?.code || error?.message || "";
         showToast(detail
           ? `購入を確定できませんでした（${detail}）。時間をおいて再度お試しください。`
           : "購入を確定できませんでした。時間をおいて再度お試しください。", "error");
+        window.resetLiquidConfirm?.();
       } finally {
         window._purchasePaymentLinkSubmitting = false;
         if (submit && document.getElementById("purchase-payment-link-modal") &&
