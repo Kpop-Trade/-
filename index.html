@@ -82,7 +82,7 @@
   <script src="https://cdnjs.cloudflare.com/ajax/libs/jszip/3.10.1/jszip.min.js?v=202612140844"></script>
 
   <script src="./js/tailwind-config.js?v=202612140844"></script>
-  <link rel="stylesheet" href="./styles.css?v=20261218-search-light">
+  <link rel="stylesheet" href="./styles.css?v=20261218-mypage-profile-fix">
   <link rel="stylesheet" href="./css/social-feed.css?v=20261216-r2">
   <link rel="stylesheet" href="./css/smart-card-scanner.css?v=202612140844">
   <link rel="stylesheet" href="./liquid-glass.css?v=202612140844">
@@ -2636,7 +2636,13 @@ html.kp-ptr-pulling body {
             </div>
             <button id="mypage-login-btn" type="button" onclick="login()" class="mypage-login-btn shrink-0 hidden" data-i18n="common.login">ログイン</button>
           </div>
-          <button id="admin-panel-btn" type="button" onclick="openAdminModal()" class="mypage-admin-link hidden" title="管理者パネル">管理者パネル</button>
+          <button id="admin-panel-btn" type="button" onclick="openAdminModal()" class="mypage-admin-link hidden" title="管理者パネル" aria-label="管理者パネル">
+            <span class="mypage-row-main">
+              <svg class="mypage-row-icon" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.7" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M12 3 4.5 6.5v5.2c0 4.6 3.2 8.1 7.5 9.3 4.3-1.2 7.5-4.7 7.5-9.3V6.5L12 3z"/><path d="M9.5 12.2 11 13.7l3.5-3.5"/></svg>
+              <span>管理者パネル</span>
+            </span>
+            <span class="mypage-row-chevron" aria-hidden="true">›</span>
+          </button>
         </div>
       </div>
 
@@ -3464,7 +3470,7 @@ html.kp-ptr-pulling body {
     pointer-events: none;
   }
 </style>
-<link rel="stylesheet" href="./css/light-pages.css?v=20261218-search-light">
+<link rel="stylesheet" href="./css/light-pages.css?v=20261218-mypage-profile-fix">
 <link rel="stylesheet" href="./css/go-bank.css?v=20261218-go-cancel">
 
 <nav id="kpop-bottom-nav" class="flex items-center lg-nav" aria-label="メインメニュー" data-i18n-aria="nav.mainMenu">
@@ -4985,7 +4991,7 @@ html.kp-ptr-pulling body {
   <script src="./js/ai-support.js?v=202612140844"></script>
   <script src="./js/daily-gacha.js?v=202612140844"></script>
   <script src="./js/auth-last-provider.js?v=20261218-login-modal"></script>
-  <script type="module" src="./js/app-main.js?v=20261218-giveaway-hide"></script>
+  <script type="module" src="./js/app-main.js?v=20261218-mypage-profile-fix"></script>
   <script type="module" src="./js/go-bank.js?v=20261218-go-cancel"></script>
   <script type="module" src="./js/guest-login-screen.js?v=20261218-login-modal"></script>
 
@@ -6141,9 +6147,16 @@ window.ILLIT_CARD_ALBUMS = ILLIT_CARD_ALBUMS;
       });
       const photo = getMyProfilePhoto();
       if (avatar && photo && isProfilePhotoSource(photo)) {
-        avatar.src = photo; avatar.classList.remove("hidden"); placeholder?.classList.add("hidden");
+        avatar.src = photo;
+        avatar.classList.remove("hidden");
+        placeholder?.classList.add("hidden");
       } else if (avatar) {
-        avatar.classList.add("hidden"); placeholder?.classList.remove("hidden");
+        avatar.classList.add("hidden");
+        avatar.removeAttribute("src");
+        try { avatar.src = ""; } catch (_) {}
+        placeholder?.classList.remove("hidden");
+      } else {
+        placeholder?.classList.remove("hidden");
       }
     }
     let loginCalendarData = null;

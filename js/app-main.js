@@ -40,7 +40,9 @@ function ensureGuestLoginBanner() {
     else section.prepend(banner);
   }
   if (!banner) return null;
-  banner.className = "mypage-guest-panel";
+  // className 全置換だと hidden が一瞬消えて残像になるため、必要なクラスだけ付与する
+  banner.classList.add("mypage-guest-panel");
+  banner.classList.remove("mypage-card", "mypage-guest-banner");
   if (!banner.querySelector(".mypage-guest-hero")) {
     banner.innerHTML = `
       <div class="mypage-card mypage-guest-hero">
@@ -73,7 +75,16 @@ function syncMypageAuthUi(user) {
   // Profile-card login button is superseded by the guest hero CTA.
   document.getElementById("mypage-login-btn")?.classList.add("hidden");
 
-  if (!signedIn) clearMypageUserSurface();
+  if (!signedIn) {
+    clearMypageUserSurface();
+  } else {
+    // ログイン表示に切り替えた直後はゲスト用アバターが残らないよう明示的に片側だけ出す準備をする
+    const avatar = document.getElementById("mypage-avatar");
+    const placeholder = document.getElementById("mypage-avatar-placeholder");
+    if (avatar && !avatar.classList.contains("hidden") && placeholder) {
+      placeholder.classList.add("hidden");
+    }
+  }
 }
 
 function syncGuestLoginBanner(user) {
@@ -2527,9 +2538,18 @@ window.triggerHeartPop = function(button) {
       });
       const photo = getMyProfilePhoto();
       if (photo && isProfilePhotoSource(photo)) {
-        avatar.src = photo; avatar.classList.remove("hidden"); placeholder.classList.add("hidden");
+        if (avatar) {
+          avatar.src = photo;
+          avatar.classList.remove("hidden");
+        }
+        placeholder?.classList.add("hidden");
       } else {
-        avatar.classList.add("hidden"); placeholder.classList.remove("hidden");
+        if (avatar) {
+          avatar.classList.add("hidden");
+          avatar.removeAttribute("src");
+          try { avatar.src = ""; } catch (_) {}
+        }
+        placeholder?.classList.remove("hidden");
       }
     }
     const formatJstDateParts = (date = new Date()) => Object.fromEntries(
