@@ -176,9 +176,9 @@
     if (!badge) {
       badge = document.createElement("span");
       badge.className = "auth-last-login-badge";
-      badge.textContent = "前回ログイン";
       button.appendChild(badge);
     }
+    badge.textContent = "前回利用";
     badge.hidden = false;
     button.setAttribute("data-auth-provider", provider);
   }
@@ -188,17 +188,6 @@
     button.classList.remove("has-last-login");
     const badge = button.querySelector(".auth-last-login-badge");
     if (badge) badge.hidden = true;
-  }
-
-  function ensureHintEl(container, hintId) {
-    if (!container) return null;
-    let hint = document.getElementById(hintId);
-    if (hint) return hint;
-    hint = document.createElement("p");
-    hint.id = hintId;
-    hint.className = "auth-last-login-hint";
-    container.appendChild(hint);
-    return hint;
   }
 
   function refreshAuthProviderBadges() {
@@ -227,29 +216,12 @@
       });
     });
 
-    const hintText = last
-      ? `※前回は【${providerLabel(last)}】でログインしました`
-      : "";
-    const hintTargets = [
-      { id: "guest-auth-last-hint", mount: document.querySelector("#guest-login-screen .gl-card") },
-      { id: "signup-auth-last-hint", mount: document.querySelector("#signup-method-modal .signup-method-sheet") }
-    ];
-    hintTargets.forEach(({ id, mount }) => {
-      if (!mount) return;
-      const hint = ensureHintEl(mount, id);
+    // 注意書きテキストはバッジと二重になるため非表示（バッジのみ表示）
+    ["guest-auth-last-hint", "signup-auth-last-hint"].forEach((id) => {
+      const hint = document.getElementById(id);
       if (!hint) return;
-      if (!hintText) {
-        hint.hidden = true;
-        hint.textContent = "";
-        return;
-      }
-      hint.hidden = false;
-      hint.textContent = hintText;
-      // ボタン群の直上に置く（register/divider の後、最初の provider ボタンの前）
-      const firstBtn = mount.querySelector(".gl-google, .signup-method-google, #guest-login-google, .auth-provider-btn");
-      if (firstBtn && hint.nextElementSibling !== firstBtn) {
-        mount.insertBefore(hint, firstBtn);
-      }
+      hint.hidden = true;
+      hint.textContent = "";
     });
   }
 

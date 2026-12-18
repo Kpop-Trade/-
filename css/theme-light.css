@@ -175,6 +175,34 @@ header.account-page-header {
 }
 
 /* Sheets and modals. Not descendants of .is-dark-page, so they stay light. */
+/* Login modal: force light contrast (dark-theme leftovers must not win) */
+#signup-method-modal .signup-method-header h2 {
+  color: #111827 !important;
+}
+#signup-method-modal .signup-method-copy {
+  color: #6B7280 !important;
+}
+#signup-method-modal .signup-method-header > button {
+  background: #F3F4F6 !important;
+  color: #4B5563 !important;
+  border: 0 !important;
+}
+#signup-method-modal .auth-last-login-badge {
+  background: #F3F4F6 !important;
+  color: #4B5563 !important;
+  border-color: #E5E7EB !important;
+}
+#signup-method-modal .signup-method-twitter .auth-last-login-badge {
+  background: rgba(255, 255, 255, 0.14) !important;
+  color: #F9FAFB !important;
+  border-color: rgba(255, 255, 255, 0.22) !important;
+}
+#signup-method-modal .line-auth-pill .auth-last-login-badge {
+  background: rgba(255, 255, 255, 0.22) !important;
+  color: #FFFFFF !important;
+  border-color: rgba(255, 255, 255, 0.35) !important;
+}
+
 #guest-login-screen,
 #xlogin-help-sheet,
 .signup-method-sheet,
