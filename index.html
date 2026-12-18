@@ -1,6 +1,6 @@
 
 <!DOCTYPE html>
-<html lang="ja">
+<html lang="ja" class="is-light-page">
 <head>
   <meta name="referrer" content="origin">
   <script>
@@ -1983,7 +1983,7 @@ html.kp-ptr-pulling body {
   }
 </style>
 </head>
-<body class="bg-illit-bg min-h-screen text-gray-800 relative overflow-x-hidden home-tab">
+<body class="bg-illit-bg min-h-screen text-gray-800 relative overflow-x-hidden home-tab is-light-page">
   <div id="pwa-status-bar-bg" aria-hidden="true"></div>
   <div aria-hidden="true" style="position:fixed;top:0;left:0;width:44px;height:44px;overflow:visible;opacity:0.02;pointer-events:none;z-index:0">
     <input type="checkbox" switch id="ptr-haptic-trigger" tabindex="-1" style="width:44px;height:44px;margin:0;opacity:0.02">
@@ -3383,6 +3383,7 @@ html.kp-ptr-pulling body {
     pointer-events: none;
   }
 </style>
+<link rel="stylesheet" href="./css/light-pages.css?v=20261218-light-pages">
 
 <nav id="kpop-bottom-nav" class="flex items-center lg-nav" aria-label="メインメニュー" data-i18n-aria="nav.mainMenu">
     <span id="nav-active-pill" class="nav-active-pill" aria-hidden="true"></span>
@@ -4889,7 +4890,7 @@ html.kp-ptr-pulling body {
   <script src="./js/ai-support.js?v=202612140844"></script>
   <script src="./js/daily-gacha.js?v=202612140844"></script>
   <script src="./js/auth-last-provider.js?v=202612140844"></script>
-  <script type="module" src="./js/app-main.js?v=20261216-r2"></script>
+  <script type="module" src="./js/app-main.js?v=20261218-light-pages"></script>
   <script type="module" src="./js/guest-login-screen.js?v=202612140844"></script>
 
   <div id="xlogin-help-modal" class="hidden fixed inset-0 z-[10040] modal-backdrop items-end sm:items-center justify-center p-3" style="padding-top: max(12px, env(safe-area-inset-top)); padding-bottom: max(12px, env(safe-area-inset-bottom));" onclick="if(event.target===this) closeGoogleLoginHelp()">
@@ -19688,19 +19689,31 @@ function getAiCardVectors() {
     const activeTab = tabName || "home";
     const isMyPage = activeTab === "mypage";
     const isBinderScreen = ["binder", "collection", "mycards"].includes(activeTab);
-    const useBlackTheme = true;
+    const search = document.getElementById("search-page");
+    const searchOpen = !!(search && !search.classList.contains("hidden"));
+    const pageLight = searchOpen || activeTab === "home" || activeTab === "mypage";
+    const overlayIds = ["detail-modal", "post-modal", "serial-post-modal", "group-post-modal", "edit-modal", "room-modal", "trades-modal", "profile-modal", "notifications-modal", "account-settings-page", "address-book-page", "address-editor-page", "profile-settings-modal", "listing-drafts-panel", "post-type-sheet"];
+    const overlayOpen = overlayIds.some((id) => {
+      const el = document.getElementById(id);
+      return !!el && !el.classList.contains("hidden");
+    }) || !!document.querySelector(".modal-backdrop:not(.hidden)") || document.getElementById("user-profile-modal")?.classList.contains("profile-visible");
+    const canvas = pageLight ? "#FFFFFF" : STATUS_BAR_COLOR;
+    const chrome = pageLight && !overlayOpen ? "#FFFFFF" : STATUS_BAR_COLOR;
+    const banner = pageLight ? "#FFFFFF" : STATUS_BAR_COLOR;
+    document.documentElement.classList.toggle("is-light-page", pageLight);
+    document.body.classList.toggle("is-light-page", pageLight);
     document.documentElement.classList.toggle("my-page-tab-active", isMyPage);
     document.body.classList.toggle("my-page-tab-active", isMyPage);
     document.documentElement.classList.toggle("binder-screen-active", isBinderScreen);
     document.body.classList.toggle("binder-screen-active", isBinderScreen);
-    document.documentElement.style.backgroundColor = STATUS_BAR_COLOR;
-    document.documentElement.style.setProperty("--banner-top-color", STATUS_BAR_COLOR);
-    document.body.style.setProperty("background-color", STATUS_BAR_COLOR, "important");
-    return { isMyPage, isBinderScreen, useBlackTheme };
+    document.documentElement.style.backgroundColor = canvas;
+    document.documentElement.style.setProperty("--banner-top-color", banner);
+    document.body.style.setProperty("background-color", canvas, "important");
+    return { isMyPage, isBinderScreen, useBlackTheme: !pageLight, canvas, chrome, banner, overlayOpen };
   }
   window.syncThemeByActiveTab = syncThemeByActiveTab;
   function applyPwaThemeColor(colorHex) {
-    const tint = STATUS_BAR_COLOR;
+    const tint = colorHex || STATUS_BAR_COLOR;
     document.querySelectorAll('meta[name="theme-color"]').forEach((node) => node.remove());
     const medias = [null, "(prefers-color-scheme: light)", "(prefers-color-scheme: dark)"];
     medias.forEach((media) => {
@@ -19727,26 +19740,43 @@ function getAiCardVectors() {
     }
   }
   function updateTopStatusBarColor(force) {
-    observedBannerTopColor = STATUS_BAR_COLOR;
-    syncThemeByActiveTab();
-    const colorHex = STATUS_BAR_COLOR;
-    const statusColor = STATUS_BAR_COLOR;
+    const theme = syncThemeByActiveTab();
+    const colorHex = theme.chrome;
+    observedBannerTopColor = theme.banner;
     if (!force && colorHex === lastColorHex) {
-      applyPwaThemeColor(statusColor);
+      applyPwaThemeColor(colorHex);
       return;
     }
-    header.style.setProperty("--home-header-background", colorHex);
-    header.style.setProperty("--home-header-border", "1px solid #262830");
-    header.style.setProperty("--home-header-shadow", "none");
-    header.style.setProperty("--home-header-search-background", "#202228");
-    header.style.setProperty("--home-header-icon-color", "#F4F4F6");
-    header.style.setProperty("--home-header-ink", "#F4F4F6");
-    header.style.setProperty("background-color", colorHex, "important");
-    document.body.style.setProperty("--home-feed-tab-color", "#9CA3AF");
-    document.body.style.setProperty("--home-feed-tab-active-background", "#16171B");
-    document.body.style.setProperty("--home-feed-tab-active-color", "#F4F4F6");
-    document.body.style.setProperty("--home-feed-tab-shadow", "none");
-    applyPwaThemeColor(statusColor);
+    if (theme.useBlackTheme) {
+      header.style.setProperty("--home-header-background", "#09090B");
+      header.style.setProperty("--home-header-border", "1px solid #262830");
+      header.style.setProperty("--home-header-shadow", "none");
+      header.style.setProperty("--home-header-search-background", "#202228");
+      header.style.setProperty("--home-header-icon-color", "#F4F4F6");
+      header.style.setProperty("--home-header-ink", "#F4F4F6");
+      header.style.setProperty("background-color", "#09090B", "important");
+      header.style.setProperty("color", "#F4F4F6", "important");
+      header.style.setProperty("border-bottom", "1px solid #262830", "important");
+      document.body.style.setProperty("--home-feed-tab-color", "#9CA3AF");
+      document.body.style.setProperty("--home-feed-tab-active-background", "#16171B");
+      document.body.style.setProperty("--home-feed-tab-active-color", "#F4F4F6");
+      document.body.style.setProperty("--home-feed-tab-shadow", "none");
+    } else {
+      header.style.setProperty("--home-header-background", "#FFFFFF");
+      header.style.setProperty("--home-header-border", "1px solid #E5E7EB");
+      header.style.setProperty("--home-header-shadow", "none");
+      header.style.setProperty("--home-header-search-background", "#F3F4F6");
+      header.style.setProperty("--home-header-icon-color", "#111827");
+      header.style.setProperty("--home-header-ink", "#111827");
+      header.style.setProperty("background-color", "#FFFFFF", "important");
+      header.style.setProperty("color", "#111827", "important");
+      header.style.setProperty("border-bottom", "1px solid #E5E7EB", "important");
+      document.body.style.setProperty("--home-feed-tab-color", "#6B7280");
+      document.body.style.setProperty("--home-feed-tab-active-background", "#FFFFFF");
+      document.body.style.setProperty("--home-feed-tab-active-color", "#111827");
+      document.body.style.setProperty("--home-feed-tab-shadow", "inset 0 -2px 0 #111827");
+    }
+    applyPwaThemeColor(colorHex);
     lastColorHex = colorHex;
   }
   window.updateTopStatusBarColor = updateTopStatusBarColor;

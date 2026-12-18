@@ -1,0 +1,445 @@
+/* Market / Search / My Page only. Other tabs and modals stay on the existing theme.
+   Activated by body.is-light-page (home, mypage, or the search page). */
+
+body.is-light-page {
+  background: #ffffff !important;
+  background-color: #ffffff !important;
+  background-image: none !important;
+}
+
+body.is-light-page.home-tab #main-content,
+body.is-light-page.home-tab #post-list-section,
+body.is-light-page.home-tab > footer,
+body.is-light-page.my-page-tab-active #main-content,
+body.is-light-page.my-page-tab-active #main-content > #mypage-section {
+  background: #ffffff !important;
+  background-color: #ffffff !important;
+  background-image: none !important;
+}
+
+/* Inherited text + Tailwind remap tokens. Scoped to the three pages so modals keep the dark tokens. */
+html.is-light-page {
+  background: var(--pwa-status-bar-color, #ffffff) !important;
+  background-color: var(--pwa-status-bar-color, #ffffff) !important;
+}
+
+body.is-light-page.home-tab #post-list-section,
+body.is-light-page.home-tab #intro-section,
+body.is-light-page.my-page-tab-active #main-content > #mypage-section,
+body.is-light-page #search-page {
+  --app-bg: #ffffff;
+  --app-surface: #f9fafb;
+  --app-border: #e5e7eb;
+  --app-control: #f3f4f6;
+  --app-text: #111827;
+  --app-muted: #6b7280;
+  color: #111827 !important;
+}
+
+/* ----- Market header ----- */
+body.is-light-page.home-tab .kp-market-header {
+  background: #ffffff !important;
+  background-color: #ffffff !important;
+  background-image: none !important;
+  color: #111827 !important;
+  border-bottom: 1px solid #e5e7eb !important;
+  box-shadow: none !important;
+}
+
+body.is-light-page.home-tab .kp-market-header #header-market-title,
+body.is-light-page.home-tab .kp-market-header #header-market-title strong,
+body.is-light-page.home-tab #notif-btn,
+body.is-light-page.home-tab #header-market-trades,
+body.is-light-page.home-tab .header-icon-button,
+body.is-light-page.home-tab .header-profile-button,
+body.is-light-page.home-tab #user-avatar-placeholder,
+body.is-light-page.home-tab .header-photo-search,
+body.is-light-page.home-tab .kp-market-header #user-profile button {
+  color: #111827 !important;
+}
+
+body.is-light-page.home-tab .kp-market-header svg,
+body.is-light-page.home-tab #notif-btn svg,
+body.is-light-page.home-tab #header-market-trades svg,
+body.is-light-page.home-tab .header-icon-button svg,
+body.is-light-page.home-tab .kp-market-header svg [stroke],
+body.is-light-page.home-tab #notif-btn svg [stroke],
+body.is-light-page.home-tab #header-market-trades svg [stroke],
+body.is-light-page.home-tab .header-icon-button svg [stroke],
+body.is-light-page.home-tab #home-search-back svg [stroke] {
+  color: #111827 !important;
+  stroke: #111827 !important;
+}
+
+body.is-light-page.home-tab #notif-btn .notif-ring {
+  border-color: #111827 !important;
+}
+
+body.is-light-page.home-tab #header-searchbar,
+body.is-light-page.home-tab #home-search-panel {
+  background: #f3f4f6 !important;
+  background-image: none !important;
+  border-color: #e5e7eb !important;
+  color: #111827 !important;
+}
+
+body.is-light-page.home-tab #header-searchbar #main-search-input,
+body.is-light-page.home-tab #market-search-input {
+  color: #111827 !important;
+  background: transparent !important;
+  -webkit-text-fill-color: #111827;
+}
+
+body.is-light-page.home-tab #header-searchbar #main-search-input::placeholder,
+body.is-light-page.home-tab #market-search-input::placeholder {
+  color: #6b7280 !important;
+  -webkit-text-fill-color: #6b7280;
+  opacity: 1;
+}
+
+body.is-light-page.home-tab .header-search-icon {
+  color: #6b7280 !important;
+}
+
+/* ----- Market tabs and filter pills ----- */
+body.is-light-page.home-tab #market-control-panel {
+  background: #ffffff !important;
+  color: #111827 !important;
+}
+
+body.is-light-page.home-tab .market-trade-tabs {
+  border-bottom: 1px solid #e5e7eb !important;
+}
+
+body.is-light-page.home-tab .market-trade-tabs button {
+  color: #6b7280 !important;
+  background: transparent !important;
+}
+
+body.is-light-page.home-tab .market-trade-tabs button[aria-pressed="true"] {
+  color: #111827 !important;
+}
+
+body.is-light-page.home-tab .market-trade-tabs button[aria-pressed="true"]::after {
+  background: #111827 !important;
+}
+
+body.is-light-page.home-tab .market-category-pills button,
+body.is-light-page.home-tab .market-status-pills button,
+body.is-light-page.home-tab .market-group-pills button,
+body.is-light-page.home-tab .home-feed-tab {
+  color: #374151 !important;
+  background: #f3f4f6 !important;
+  border-color: #e5e7eb !important;
+}
+
+body.is-light-page.home-tab .market-category-pills button[aria-pressed="true"],
+body.is-light-page.home-tab .market-status-pills button[aria-pressed="true"],
+body.is-light-page.home-tab .market-group-pills button[aria-pressed="true"] {
+  color: #ffffff !important;
+  background: #de587c !important;
+  border-color: #de587c !important;
+}
+
+body.is-light-page.home-tab .home-feed-tabs {
+  background: #f3f4f6 !important;
+  border-color: #e5e7eb !important;
+}
+
+body.is-light-page.home-tab .home-feed-tab[aria-selected="true"] {
+  color: #111827 !important;
+  background: #ffffff !important;
+  box-shadow: inset 0 -2px 0 #111827 !important;
+}
+
+body.is-light-page.home-tab .market-search-field {
+  background: #f3f4f6 !important;
+  border-color: #e5e7eb !important;
+  color: #6b7280 !important;
+}
+
+body.is-light-page.home-tab .market-search-row > button {
+  background: #f3f4f6 !important;
+  color: #111827 !important;
+  border-color: #e5e7eb !important;
+}
+
+/* ----- Market cards (feed only, not detail modal) ----- */
+body.is-light-page.home-tab #posts-container .market-post-card,
+body.is-light-page #search-page #search-results-container .market-post-card {
+  background: #f9fafb !important;
+  border: 1px solid #e5e7eb !important;
+  color: #111827 !important;
+  box-shadow: 0 1px 2px rgba(17, 24, 39, .05);
+}
+
+body.is-light-page.home-tab #posts-container .market-post-meta h3,
+body.is-light-page.home-tab #posts-container .market-post-price,
+body.is-light-page.home-tab #posts-container .market-post-seller-name,
+body.is-light-page #search-page #search-results-container .market-post-meta h3,
+body.is-light-page #search-page #search-results-container .market-post-price,
+body.is-light-page #search-page #search-results-container .market-post-seller-name {
+  color: #111827 !important;
+}
+
+body.is-light-page.home-tab #posts-container .market-post-price-note,
+body.is-light-page.home-tab #posts-container .market-post-transaction,
+body.is-light-page.home-tab #posts-container .market-post-seller,
+body.is-light-page #search-page #search-results-container .market-post-price-note,
+body.is-light-page #search-page #search-results-container .market-post-transaction,
+body.is-light-page #search-page #search-results-container .market-post-seller {
+  color: #6b7280 !important;
+}
+
+body.is-light-page.home-tab #posts-container .market-post-tags span,
+body.is-light-page #search-page #search-results-container .market-post-tags span {
+  background: #f3f4f6 !important;
+  color: #374151 !important;
+}
+
+body.is-light-page.home-tab #posts-container .market-post-time,
+body.is-light-page.home-tab #posts-container .market-post-save,
+body.is-light-page.home-tab #posts-container .market-post-status,
+body.is-light-page #search-page #search-results-container .market-post-time,
+body.is-light-page #search-page #search-results-container .market-post-save,
+body.is-light-page #search-page #search-results-container .market-post-status {
+  color: #ffffff !important;
+}
+
+body.is-light-page.home-tab #posts-container .posts-status,
+body.is-light-page.home-tab #posts-container .kp-empty,
+body.is-light-page #search-page .posts-status {
+  color: #6b7280 !important;
+}
+
+body.is-light-page.home-tab .market-feed-skeleton-card .kpop-skeleton-box {
+  background: linear-gradient(90deg, #f3f4f6 25%, #e5e7eb 50%, #f3f4f6 75%) !important;
+  background-size: 200% 100% !important;
+}
+
+body.is-light-page.home-tab .market-feed-skeleton-card .market-post-tags span,
+body.is-light-page.home-tab .market-feed-skeleton-card .market-post-meta h3,
+body.is-light-page.home-tab .market-feed-skeleton-card .market-post-price {
+  background: #e5e7eb !important;
+  color: transparent !important;
+}
+
+body.is-light-page.home-tab #load-more-wrap button,
+body.is-light-page.home-tab #market-drafts-fab,
+body.is-light-page #search-page #search-load-more button {
+  background: #f3f4f6 !important;
+  color: #111827 !important;
+  border: 1px solid #e5e7eb !important;
+}
+
+body.is-light-page.home-tab #intro-section,
+body.is-light-page.home-tab #intro-section [class~="text-gray-900"],
+body.is-light-page.home-tab #intro-section [class~="text-gray-800"],
+body.is-light-page.home-tab #intro-section [class~="text-gray-700"] {
+  color: #111827 !important;
+}
+
+body.is-light-page.home-tab #intro-section [class~="text-gray-600"],
+body.is-light-page.home-tab #intro-section [class~="text-gray-500"],
+body.is-light-page.home-tab > footer,
+body.is-light-page.home-tab > footer a {
+  color: #6b7280 !important;
+}
+
+body.is-light-page.home-tab #intro-section [class*="bg-white"] {
+  background-color: #ffffff !important;
+  background-image: none !important;
+}
+
+/* ----- Search page (探す) ----- */
+body.is-light-page #search-page {
+  background: #ffffff !important;
+  background-color: #ffffff !important;
+  color: #111827 !important;
+}
+
+body.is-light-page #search-page > div:first-child {
+  background: #ffffff !important;
+  border-bottom: 1px solid #e5e7eb !important;
+}
+
+body.is-light-page #search-page > div:first-child > button {
+  background: #f3f4f6 !important;
+  color: #111827 !important;
+}
+
+body.is-light-page #search-page > div:first-child > div {
+  background: #f3f4f6 !important;
+  border-color: #e5e7eb !important;
+}
+
+body.is-light-page #search-page #search-page-input {
+  color: #111827 !important;
+  background: transparent !important;
+  -webkit-text-fill-color: #111827;
+}
+
+body.is-light-page #search-page #search-page-input::placeholder {
+  color: #6b7280 !important;
+  -webkit-text-fill-color: #6b7280;
+  opacity: 1;
+}
+
+body.is-light-page #search-page > div:first-child svg,
+body.is-light-page #search-page > div:first-child button[aria-label="検索をクリア"] {
+  color: #6b7280 !important;
+}
+
+body.is-light-page #search-page #search-home-content h3,
+body.is-light-page #search-page #search-home-content [class~="text-gray-800"],
+body.is-light-page #search-page #search-home-content [class~="text-gray-700"],
+body.is-light-page #search-page #search-results-view [class~="text-gray-700"],
+body.is-light-page #search-page #saved-searches-list [data-search-action="run"],
+body.is-light-page #search-page #search-history-list [data-search-action="run"],
+body.is-light-page #search-page #search-suggestions [data-search-action="run"],
+body.is-light-page #search-page #search-suggestions [data-search-action="run"] span:first-child {
+  color: #111827 !important;
+}
+
+body.is-light-page #search-page #search-results-view [class~="text-gray-500"],
+body.is-light-page #search-page #search-results-view [class~="text-gray-400"],
+body.is-light-page #search-page #search-suggestions [data-search-action="run"] span:last-child,
+body.is-light-page #search-page #search-history-list [aria-hidden="true"],
+body.is-light-page #search-page #saved-searches-list > p,
+body.is-light-page #search-page #search-history-list > p {
+  color: #6b7280 !important;
+}
+
+body.is-light-page #search-page #search-home-content > .grid:first-child button,
+body.is-light-page #search-page #search-results-view [class~="bg-gray-100"],
+body.is-light-page #search-page #search-results-view .search-filter-chip,
+body.is-light-page #search-page #search-token-row button {
+  background: #f3f4f6 !important;
+  color: #374151 !important;
+  border-color: #e5e7eb !important;
+}
+
+body.is-light-page #search-page #search-results-view [data-search-filter].bg-gray-900,
+body.is-light-page #search-page #search-results-view [data-search-filter][aria-pressed="true"] {
+  background: #de587c !important;
+  color: #ffffff !important;
+  border-color: #de587c !important;
+}
+
+body.is-light-page #search-page #saved-searches-list,
+body.is-light-page #search-page #search-history-list,
+body.is-light-page #search-page #search-results-view .border-gray-100,
+body.is-light-page #search-page #search-results-view .border-y {
+  border-color: #e5e7eb !important;
+}
+
+/* ----- My Page ----- */
+body.is-light-page.my-page-tab-active #main-content > #mypage-section,
+body.is-light-page.my-page-tab-active #main-content > #mypage-section .mypage-page-header,
+body.is-light-page.my-page-tab-active #main-content > #mypage-section .mypage-page-header h1,
+body.is-light-page.my-page-tab-active #main-content > #mypage-section #mypage-name {
+  color: #111827 !important;
+  background-color: transparent;
+}
+
+body.is-light-page.my-page-tab-active #main-content > #mypage-section .mypage-page-header {
+  background: transparent !important;
+  background-image: none !important;
+}
+
+body.is-light-page.my-page-tab-active #main-content > #mypage-section .mypage-page-header p {
+  color: #de587c !important;
+}
+
+body.is-light-page.my-page-tab-active #main-content > #mypage-section #mypage-profile-card {
+  background: #f9fafb !important;
+  background-image: none !important;
+  border: 1px solid #e5e7eb !important;
+  color: #111827 !important;
+}
+
+body.is-light-page.my-page-tab-active #main-content > #mypage-section #mypage-profile-card #mypage-name,
+body.is-light-page.my-page-tab-active #main-content > #mypage-section [class~="text-gray-900"],
+body.is-light-page.my-page-tab-active #main-content > #mypage-section [class~="text-gray-800"] {
+  color: #111827 !important;
+}
+
+body.is-light-page.my-page-tab-active #main-content > #mypage-section #mypage-profile-card [data-i18n="mypage.publicProfileHint"],
+body.is-light-page.my-page-tab-active #main-content > #mypage-section [class~="text-gray-700"],
+body.is-light-page.my-page-tab-active #main-content > #mypage-section [class~="text-gray-600"],
+body.is-light-page.my-page-tab-active #main-content > #mypage-section [class~="text-gray-500"],
+body.is-light-page.my-page-tab-active #main-content > #mypage-section [class~="text-gray-400"] {
+  color: #6b7280 !important;
+}
+
+body.is-light-page.my-page-tab-active #main-content > #mypage-section #mypage-avatar,
+body.is-light-page.my-page-tab-active #main-content > #mypage-section #mypage-avatar-placeholder {
+  background: #f3f4f6 !important;
+  border: 2px solid #e5e7eb !important;
+  color: #111827 !important;
+}
+
+body.is-light-page.my-page-tab-active #main-content > #mypage-section .mypage-avatar-badge {
+  background: #111827 !important;
+  color: #ffffff !important;
+  border: 2px solid #ffffff !important;
+}
+
+body.is-light-page.my-page-tab-active #main-content > #mypage-section #points-row,
+body.is-light-page.my-page-tab-active #main-content > #mypage-section .account-entry,
+body.is-light-page.my-page-tab-active #main-content > #mypage-section .mypage-menu-card {
+  background: #f9fafb !important;
+  background-image: none !important;
+  border: 1px solid #e5e7eb !important;
+  color: #111827 !important;
+}
+
+body.is-light-page.my-page-tab-active #main-content > #mypage-section #points-row > span,
+body.is-light-page.my-page-tab-active #main-content > #mypage-section .account-entry > span:first-child,
+body.is-light-page.my-page-tab-active #main-content > #mypage-section .mypage-menu-card > span:first-child {
+  color: #111827 !important;
+}
+
+body.is-light-page.my-page-tab-active #main-content > #mypage-section .account-entry > span:last-child,
+body.is-light-page.my-page-tab-active #main-content > #mypage-section .mypage-menu-card > span:last-child,
+body.is-light-page.my-page-tab-active #main-content > #mypage-section #points-row svg {
+  color: #6b7280 !important;
+}
+
+body.is-light-page.my-page-tab-active #main-content > #mypage-section #points-row path {
+  stroke: #6b7280 !important;
+}
+
+body.is-light-page.my-page-tab-active #main-content > #mypage-section #guest-login-banner {
+  background: #ffffff !important;
+  border-color: #e5e7eb !important;
+}
+
+body.is-light-page.my-page-tab-active #main-content > #mypage-section button[onclick="logout()"] {
+  background: #ffffff !important;
+  color: #374151 !important;
+  border: 1px solid #e5e7eb !important;
+}
+
+/* ----- Bottom nav on the three light pages only ----- */
+body.is-light-page:not(.social-feed-active) #kpop-bottom-nav {
+  background: rgba(243, 244, 246, .94) !important;
+  border: 1px solid #e5e7eb !important;
+  box-shadow: 0 8px 24px rgba(17, 24, 39, .08) !important;
+}
+
+body.is-light-page:not(.social-feed-active) #kpop-bottom-nav .kpop-nav-btn,
+body.is-light-page:not(.social-feed-active) #kpop-bottom-nav .kpop-nav-btn > span,
+body.is-light-page:not(.social-feed-active) #kpop-bottom-nav .kpop-nav-btn svg {
+  color: #4b5563 !important;
+}
+
+body.is-light-page:not(.social-feed-active) #kpop-bottom-nav .nav-active-pill {
+  background: #de587c !important;
+}
+
+body.is-light-page:not(.social-feed-active) #kpop-bottom-nav .kpop-nav-btn.kpop-only-active,
+body.is-light-page:not(.social-feed-active) #kpop-bottom-nav .kpop-nav-btn.kpop-only-active > span,
+body.is-light-page:not(.social-feed-active) #kpop-bottom-nav .kpop-nav-btn.kpop-only-active svg {
+  color: #ffffff !important;
+}
