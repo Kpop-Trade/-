@@ -2046,13 +2046,16 @@ service cloud.firestore {
           && request.resource.data.senderId == request.auth.uid
           && isTradeParticipant(tradeId)
           && (isDeviceLinked() || get(/databases/$(database)/documents/trades/$(tradeId)).data.get('isXTrade', false) == true);
-        allow update, delete: if isAdmin();
+        // 証拠保全: 送信後の本文・画像・送信者・送信時刻の改ざん／削除を禁止
+        allow update, delete: if false;
       }
 
       // 取引当事者のみが読める配送先共有（完了後に自動削除）
       // 売却: 発送通知後は相手の配送先を読めなくし、プライバシー保護する（本人の自配送先は可）
+      // 管理者は通報調査のため常に読める
       match /shipping/{userId} {
-        allow read: if isTradeParticipant(tradeId)
+        allow read: if isAdmin() || (
+          isTradeParticipant(tradeId)
           && get(/databases/$(database)/documents/trades/$(tradeId)).data.status == 'shipping'
           && (
             request.auth.uid == userId
@@ -2062,7 +2065,8 @@ service cloud.firestore {
                 ? get(/databases/$(database)/documents/trades/$(tradeId)).data.applicantId
                 : get(/databases/$(database)/documents/trades/$(tradeId)).data.ownerId
             , false) != true
-          );
+          )
+        );
         allow create, update: if isNotSuspended()
           && request.auth.uid == userId
           && isTradeParticipant(tradeId)
@@ -2374,8 +2378,13 @@ service cloud.firestore {
 
     match /reports/{reportId} {
       allow read: if isAdmin();
+      // ログインユーザーは自分の reporterId でのみ create（既存投稿通報・取引通報共通）
       allow create: if isNotSuspended()
         && request.resource.data.reporterId == request.auth.uid
+        && (
+          !('reporterUid' in request.resource.data)
+          || request.resource.data.reporterUid == request.auth.uid
+        )
         && isDeviceLinked();
       allow update, delete: if isAdmin();
     }
