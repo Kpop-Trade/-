@@ -4889,7 +4889,7 @@ html.kp-ptr-pulling body {
   <script src="./js/ai-support.js?v=202612140844"></script>
   <script src="./js/daily-gacha.js?v=202612140844"></script>
   <script src="./js/auth-last-provider.js?v=202612140844"></script>
-  <script type="module" src="./js/app-main.js?v=20261216-r2"></script>
+  <script type="module" src="./js/app-main.js?v=20261218-trades"></script>
   <script type="module" src="./js/guest-login-screen.js?v=202612140844"></script>
 
   <div id="xlogin-help-modal" class="hidden fixed inset-0 z-[10040] modal-backdrop items-end sm:items-center justify-center p-3" style="padding-top: max(12px, env(safe-area-inset-top)); padding-bottom: max(12px, env(safe-area-inset-bottom));" onclick="if(event.target===this) closeGoogleLoginHelp()">
@@ -10273,7 +10273,7 @@ window.ILLIT_CARD_ALBUMS = ILLIT_CARD_ALBUMS;
         if (typeof loadPosts === "function" && allPosts.length === 0) { loadingPosts = false; loadPosts(true); }
         if (unsubSusp) { unsubSusp(); unsubSusp = null; }
         document.getElementById("suspended-modal").classList.add("hidden");
-        userData = { profile: {}, blocked: [], likes: [], reads: {}, notifications: [], cancelHistory: [], myCards: {}, collectionPublic: true, customCards: [], cardWatch: {}, points: 0, pointHistory: [], inviteCode: "", loginStamps: [], lastLoginBonusDate: "", lastDailyLotteryDate: "", lastDailyLotteryPoints: 0, registrationBonusGranted: false, profileBonusGranted: false, referredBy: "" }; myTrades = []; myAutoGoEntries = []; updateBadge(); updateNotifBadge();
+        userData = { profile: {}, blocked: [], likes: [], reads: {}, notifications: [], cancelHistory: [], myCards: {}, collectionPublic: true, customCards: [], cardWatch: {}, points: 0, pointHistory: [], inviteCode: "", loginStamps: [], lastLoginBonusDate: "", lastDailyLotteryDate: "", lastDailyLotteryPoints: 0, registrationBonusGranted: false, profileBonusGranted: false, referredBy: "" }; myTrades = []; window.myTrades = myTrades; myAutoGoEntries = []; updateBadge(); updateNotifBadge();
         window.renderRewards();
         prevUnreadCount = -1; prevTradeCountAsOwner = -1;
         updateUserAvatar();
@@ -14348,6 +14348,7 @@ window.ILLIT_CARD_ALBUMS = ILLIT_CARD_ALBUMS;
         (next, error) => onSnapshot(tradesQuery, next, error),
         (snap) => {
         myTrades = snap.docs.map(d => ({ id: d.id, ...d.data() }));
+        window.myTrades = myTrades;
         tradesLoaded = true;
         const lastAct = t => Math.max(tsMillis(t.updatedAt), tsMillis(t.lastMessageAt), tsMillis(t.createdAt));
         myTrades.sort((a, b) => lastAct(b) - lastAct(a));
@@ -14874,7 +14875,8 @@ window.ILLIT_CARD_ALBUMS = ILLIT_CARD_ALBUMS;
     }
     window.renderTradesList = function() {
       const el = document.getElementById("trades-list");
-      if (myTrades.length === 0) { el.innerHTML = '<p class="text-xs text-gray-500 text-center py-6 font-medium bg-white/30 rounded-xl p-4 shadow-inner">取引はありません。</p>'; return; }
+      const trades = Array.isArray(window.myTrades) ? window.myTrades : myTrades;
+      if (trades.length === 0) { el.innerHTML = '<p class="text-xs text-gray-500 text-center py-6 font-medium bg-white/30 rounded-xl p-4 shadow-inner">取引はありません。</p>'; return; }
       const card = (t) => {
         const otherName = currentUser.uid === t.ownerId ? t.applicantName : t.ownerName;
         let note = "";
@@ -14901,9 +14903,9 @@ window.ILLIT_CARD_ALBUMS = ILLIT_CARD_ALBUMS;
             ${note}
           </button>`;
       };
-      const active = myTrades.filter(t => t.status === "negotiating" || t.status === "shipping");
-      const done = myTrades.filter(t => t.status === "completed");
-      const cancelled = myTrades.filter(t => t.status === "cancelled");
+      const active = trades.filter(t => t.status === "negotiating" || t.status === "shipping");
+      const done = trades.filter(t => t.status === "completed");
+      const cancelled = trades.filter(t => t.status === "cancelled");
       const byOther = cancelled.filter(t => { const x = cancelSide(t); return x === "other" || x === "admin"; });
       const byMe = cancelled.filter(t => cancelSide(t) === "me");
       const unknown = cancelled.filter(t => cancelSide(t) === "unknown");
