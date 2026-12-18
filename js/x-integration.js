@@ -671,8 +671,9 @@
   }
 
   function ensureImportBox() {
-    const host = document.getElementById("post-modal-body");
-    if (!host || document.getElementById("x-import-box")) return;
+    if (document.getElementById("x-import-box")) return;
+    const host = document.getElementById("x-import-host") || document.getElementById("post-modal-body");
+    if (!host) return;
     const box = document.createElement("div");
     box.id = "x-import-box";
     box.className = "x-import-box";
@@ -683,7 +684,7 @@
         <button type="button" id="x-import-btn">読み込む</button>
       </div>
       <p id="x-import-status" class="x-import-status" role="status"></p>`;
-    host.insertBefore(box, host.firstChild);
+    host.appendChild(box);
     box.querySelector("#x-import-btn").addEventListener("click", async () => {
       const statusEl = document.getElementById("x-import-status");
       const button = document.getElementById("x-import-btn");

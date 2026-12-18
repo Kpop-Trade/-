@@ -232,8 +232,6 @@ header.account-page-header {
 
 #post-type-sheet > div,
 #post-modal.post-modal--listing #post-modal-sheet,
-#post-modal.post-modal--listing #post-modal-header,
-#post-modal.post-modal--listing #post-modal-actions,
 #listing-guide-modal > section,
 #listing-drafts-panel > div,
 #serial-post-modal > .liquid-glass-heavy,
@@ -249,6 +247,13 @@ header.account-page-header {
   background: #F5F5F7 !important;
   color: #111827 !important;
   border-color: #e5e7eb !important;
+}
+
+#post-modal.post-modal--listing #post-modal-header,
+#post-modal.post-modal--listing #post-modal-actions {
+  background: #FFFFFF !important;
+  color: #111827 !important;
+  border-color: #E5E7EB !important;
 }
 
 #room-modal .trade-room-header,
@@ -308,9 +313,50 @@ header.account-page-header {
 #profile-modal textarea,
 #profile-settings-modal input,
 #profile-settings-modal textarea {
-  background: #f3f4f6 !important;
+  background: #FFFFFF !important;
   color: #111827 !important;
-  border-color: #e5e7eb !important;
+  border-color: #E5E7EB !important;
+}
+
+#post-modal.post-modal--listing .sell-payment-option {
+  border: 1px solid #E5E7EB !important;
+  background: #FFFFFF !important;
+  color: #111827 !important;
+}
+#post-modal.post-modal--listing .sell-payment-option.is-selected {
+  border-color: #E11D48 !important;
+  background: #FFF1F2 !important;
+  color: #E11D48 !important;
+}
+#post-modal.post-modal--listing .listing-chip {
+  border-color: #E5E7EB !important;
+  background: #FFFFFF !important;
+  color: #374151 !important;
+}
+#post-modal.post-modal--listing .listing-chip.is-selected {
+  border-color: #E11D48 !important;
+  background: #FFF1F2 !important;
+  color: #E11D48 !important;
+}
+#post-modal.post-modal--listing .x-import-box,
+#post-modal.post-modal--listing .listing-card,
+#post-modal.post-modal--listing #listing-extras-collapse,
+#post-modal.post-modal--listing #give-field-wrap {
+  background: #FFFFFF !important;
+  color: #111827 !important;
+  border-color: #E5E7EB !important;
+}
+#post-modal.post-modal--listing label,
+#post-modal.post-modal--listing .listing-card-label,
+#post-modal.post-modal--listing #label-give,
+#post-modal.post-modal--listing #label-want,
+#post-modal.post-modal--listing #label-member,
+#post-modal.post-modal--listing #label-condition,
+#post-modal.post-modal--listing #label-desc,
+#post-modal.post-modal--listing #label-price,
+#post-modal.post-modal--listing #label-shipping,
+#post-modal.post-modal--listing #photo-section-label {
+  color: #111827 !important;
 }
 
 #post-type-sheet button,

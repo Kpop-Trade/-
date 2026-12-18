@@ -82,7 +82,8 @@
   <script src="https://cdnjs.cloudflare.com/ajax/libs/jszip/3.10.1/jszip.min.js?v=202612140844"></script>
 
   <script src="./js/tailwind-config.js?v=202612140844"></script>
-  <link rel="stylesheet" href="./styles.css?v=20261219-splash-500">
+  <link rel="stylesheet" href="./styles.css?v=20261219-listing-light">
+  <link rel="stylesheet" href="./css/listing-tap.css?v=20261219-listing-light">
   <link rel="stylesheet" href="./css/social-feed.css?v=20261216-r2">
   <link rel="stylesheet" href="./css/smart-card-scanner.css?v=202612140844">
   <link rel="stylesheet" href="./liquid-glass.css?v=202612140844">
@@ -4056,98 +4057,164 @@ html.kp-ptr-pulling body {
       </div>
       <div id="post-modal-body" class="space-y-3 text-xs md:text-sm overflow-y-auto overscroll-contain flex-1 min-h-0">
 
-<div id="handover-post-toggle" class="p-3 rounded-2xl bg-slate-50 border border-slate-200/80 flex items-center justify-between gap-2">
-  <div>
-    <div class="text-xs font-extrabold text-slate-900">🤝 手渡し交換も対応可能</div>
-    <div class="text-[11px] text-slate-500">会場・対面でQRコードを読み取って取引成立</div>
-  </div>
-  <input type="checkbox" id="post-handover-ok" class="w-5 h-5 accent-black rounded cursor-pointer" />
-</div>
+        <div id="listing-trade-type" role="group" aria-label="取引種別"></div>
 
-        <section id="listing-guide-card" class="space-y-2.5" style="background:#f5f5f7;border-radius:12px;padding:14px">
-          <div class="flex items-center justify-between">
-            <h4 class="text-sm font-bold text-gray-900">🔰 出品ガイド</h4>
-            <button type="button" onclick="document.getElementById('listing-guide-card').classList.add('hidden')" class="w-7 h-7 rounded-full text-gray-500 text-xl leading-none" aria-label="出品ガイドを閉じる">&times;</button>
-          </div>
-          <div class="grid gap-2" style="grid-template-columns:1fr 1fr">
-            <button type="button" onclick="openListingGuideModal('flow')" class="flex items-center justify-between text-left text-xs font-medium text-gray-800" style="background:#ffffff;border:1px solid #e0e0e0;border-radius:8px;padding:12px 14px"><span>取引の流れ</span><span class="text-gray-400">&gt;</span></button>
-            <button type="button" onclick="openListingGuideModal('packing')" class="flex items-center justify-between text-left text-xs font-medium text-gray-800" style="background:#ffffff;border:1px solid #e0e0e0;border-radius:8px;padding:12px 14px"><span>梱包方法</span><span class="text-gray-400">&gt;</span></button>
-            <button type="button" onclick="openListingGuideModal('shipping')" class="flex items-center justify-between text-left text-xs font-medium text-gray-800" style="background:#ffffff;border:1px solid #e0e0e0;border-radius:8px;padding:12px 14px"><span>配送方法</span><span class="text-gray-400">&gt;</span></button>
-          </div>
-        </section>
-        <div id="exchange-style-box" class="hidden space-y-2">
+        <div id="exchange-style-box" class="hidden listing-card space-y-2">
           <div class="grid grid-cols-2 gap-1 p-1 bg-[#f2f2f2] rounded-full">
             <button type="button" id="exchange-style-single" onclick="setExchangeStyle('single')" class="py-2 rounded-full text-[13px] font-medium bg-white text-gray-900 shadow-sm">1枚</button>
             <button type="button" id="exchange-style-bundle" onclick="setExchangeStyle('bundle')" class="py-2 rounded-full text-[13px] font-medium text-gray-500">まとめ</button>
           </div>
           <p id="exchange-style-guide" class="text-[12px] text-gray-600 leading-relaxed"></p>
         </div>
-        <div id="post-photo-section" class="bg-purple-50/70 border border-purple-200/80 rounded-2xl p-3 space-y-2">
-                    <div class="flex items-center justify-between">
-                        <label id="photo-section-label" class="block font-bold text-gray-800">📷 トレカ写真・AI自動入力 <span id="photo-req-label" class="text-pink-600">（必須・最大3枚）</span></label>
-                    </div>
-                    <input id="post-camera-input" type="file" accept="image/*" class="hidden" onchange="addPostPhotos(this)">
-                    <input id="post-photo-input" type="file" accept="image/*" multiple class="hidden" onchange="addPostPhotos(this)">
-                    <div id="post-photo-preview" class="flex flex-wrap gap-2"></div>
-                    <div class="grid grid-cols-2 gap-2">
-                      <button type="button" onclick="window.openSingleGuideCam('post')" class="rounded-xl border border-purple-200 bg-white px-3 py-2.5 text-xs font-bold text-purple-700 shadow-sm">📷 カメラで撮影</button>
-                      <button type="button" onclick="document.getElementById('post-photo-input')?.click()" class="rounded-xl border border-purple-200 bg-white px-3 py-2.5 text-xs font-bold text-purple-700 shadow-sm">🖼️ 写真・ファイルから選ぶ</button>
-                      <button type="button" id="post-ai-card-search" onclick="window.searchPostCardWithAI()" disabled class="col-span-2 rounded-xl bg-purple-600 px-3 py-2.5 text-xs font-bold text-white shadow-sm disabled:cursor-not-allowed disabled:opacity-40">✨ AI画像検索</button>
-                    </div>
-          <div id="inline-guide-cam-box" class="mb-3 rounded-2xl overflow-hidden bg-zinc-950 border border-purple-400/40 shadow-md"><div class="flex items-center justify-between px-2.5 py-1.5 bg-zinc-900 text-white text-xs"><div class="flex gap-1" id="cam-grid-btns"><button type="button" data-g="1x3" class="px-2 py-0.5 rounded bg-white/15 font-bold">1×3</button><button type="button" data-g="2x2" class="px-2 py-0.5 rounded bg-white/15 font-bold">2×2</button><button type="button" data-g="2x3" class="px-2 py-0.5 rounded bg-purple-600 font-bold">2×3</button><button type="button" data-g="3x3" class="px-2 py-0.5 rounded bg-white/15 font-bold">3×3</button></div><div class="flex items-center gap-1 bg-white/10 px-1.5 py-0.5 rounded"><span class="text-[10px] text-white/80">枚数</span><button type="button" id="cam-cnt-minus" class="px-1.5 bg-white/20 rounded font-bold">-</button><span id="cam-cnt-val" class="w-4 text-center font-bold text-cyan-300">6</span><button type="button" id="cam-cnt-plus" class="px-1.5 bg-white/20 rounded font-bold">+</button></div><button type="button" id="cam-torch-btn" class="px-2 py-0.5 rounded bg-white/15 font-bold">🔦 ライト</button></div><div class="relative w-full aspect-[4/3] bg-black flex items-center justify-center"><video id="guide-cam-vid" autoplay playsinline muted class="w-full h-full object-cover"></video><div id="guide-cam-ov" class="absolute inset-0 pointer-events-none"></div><div id="cam-start-msg" class="absolute inset-0 flex flex-col items-center justify-center bg-black/75 text-white text-xs gap-2"><button type="button" id="manual-cam-start" class="px-4 py-2 rounded-full bg-purple-600 font-bold shadow active:scale-95">📷 ガイド枠カメラを起動</button><span class="text-[10px] text-white/70">トレカを枠に合わせて撮影できます</span></div></div><div class="flex items-center justify-between gap-2 px-3 py-2 bg-zinc-900 text-white text-xs"><div class="flex items-center gap-1.5 flex-1"><span>☀️</span><input type="range" id="cam-bright" min="70" max="180" value="115" class="w-full accent-yellow-400"><span id="cam-bright-val" class="w-8 font-mono">115%</span></div><button type="button" id="snap-guide-cam" class="px-4 py-1.5 rounded-full bg-gradient-to-r from-cyan-500 to-purple-600 font-bold text-white shadow active:scale-95 shrink-0">📸 枠ごと撮影</button></div></div><div id="bulk-slot-setup-box" class="hidden mt-2 p-3 rounded-2xl bg-purple-50/90 border border-purple-200 space-y-2">
-            <div class="flex items-center justify-between">
-              <span class="text-xs font-bold text-purple-900">📦 まとめて出品：トレカ枠設定</span>
-              <span id="bulk-slot-count-badge" class="text-[11px] font-bold px-2 py-0.5 rounded-full bg-purple-600 text-white">0枠設定中</span>
-            </div>
-            <p class="text-[11px] text-purple-700 leading-snug">写真を1枚追加してから下のボタンを押すと、写真の上に交換用の枠を配置できます。</p>
-            
+
+        <div id="post-photo-section" class="listing-card space-y-2">
+          <div class="flex items-center justify-between">
+            <label id="photo-section-label" class="block font-bold text-gray-800">写真・AI自動入力 <span id="photo-req-label" class="text-pink-600">（必須・最大3枚）</span></label>
           </div>
-                    <div id="bundle-box" class="hidden space-y-2">
-                      <div onclick="if(typeof openBundleFrameEditor==='function')openBundleFrameEditor()" class="cursor-pointer mb-2 flex items-center justify-between bg-purple-50 border border-purple-200 rounded-xl px-3 py-2">
-                  <span class="text-xs font-bold text-purple-900">🎯 まとめて出品：枠設定ツール</span>
-                  
+          <input id="post-camera-input" type="file" accept="image/*" class="hidden" onchange="addPostPhotos(this)">
+          <input id="post-photo-input" type="file" accept="image/*" multiple class="hidden" onchange="addPostPhotos(this)">
+          <div id="post-photo-preview" class="flex flex-wrap gap-2"></div>
+          <div class="listing-photo-actions">
+            <button type="button" onclick="window.openSingleGuideCam('post')">📷 カメラ</button>
+            <button type="button" onclick="document.getElementById('post-photo-input')?.click()">🖼️ 写真・ファイル</button>
+            <button type="button" id="post-ai-card-search" onclick="window.searchPostCardWithAI()" disabled>✨ AI画像検索</button>
+          </div>
+          <div id="inline-guide-cam-box" class="mb-3 rounded-2xl overflow-hidden bg-zinc-950 border border-gray-200 shadow-md"><div class="flex items-center justify-between px-2.5 py-1.5 bg-zinc-900 text-white text-xs"><div class="flex gap-1" id="cam-grid-btns"><button type="button" data-g="1x3" class="px-2 py-0.5 rounded bg-white/15 font-bold">1×3</button><button type="button" data-g="2x2" class="px-2 py-0.5 rounded bg-white/15 font-bold">2×2</button><button type="button" data-g="2x3" class="px-2 py-0.5 rounded bg-rose-500 font-bold">2×3</button><button type="button" data-g="3x3" class="px-2 py-0.5 rounded bg-white/15 font-bold">3×3</button></div><div class="flex items-center gap-1 bg-white/10 px-1.5 py-0.5 rounded"><span class="text-[10px] text-white/80">枚数</span><button type="button" id="cam-cnt-minus" class="px-1.5 bg-white/20 rounded font-bold">-</button><span id="cam-cnt-val" class="w-4 text-center font-bold text-cyan-300">6</span><button type="button" id="cam-cnt-plus" class="px-1.5 bg-white/20 rounded font-bold">+</button></div><button type="button" id="cam-torch-btn" class="px-2 py-0.5 rounded bg-white/15 font-bold">🔦 ライト</button></div><div class="relative w-full aspect-[4/3] bg-black flex items-center justify-center"><video id="guide-cam-vid" autoplay playsinline muted class="w-full h-full object-cover"></video><div id="guide-cam-ov" class="absolute inset-0 pointer-events-none"></div><div id="cam-start-msg" class="absolute inset-0 flex flex-col items-center justify-center bg-black/75 text-white text-xs gap-2"><button type="button" id="manual-cam-start" class="px-4 py-2 rounded-full bg-rose-500 font-bold shadow active:scale-95">📷 ガイド枠カメラを起動</button><span class="text-[10px] text-white/70">トレカを枠に合わせて撮影できます</span></div></div><div class="flex items-center justify-between gap-2 px-3 py-2 bg-zinc-900 text-white text-xs"><div class="flex items-center gap-1.5 flex-1"><span>☀️</span><input type="range" id="cam-bright" min="70" max="180" value="115" class="w-full accent-yellow-400"><span id="cam-bright-val" class="w-8 font-mono">115%</span></div><button type="button" id="snap-guide-cam" class="px-4 py-1.5 rounded-full bg-rose-500 font-bold text-white shadow active:scale-95 shrink-0">📸 枠ごと撮影</button></div></div>
+          <div id="bulk-slot-setup-box" class="hidden mt-2 p-3 rounded-2xl bg-rose-50 border border-rose-100 space-y-2">
+            <div class="flex items-center justify-between">
+              <span class="text-xs font-bold text-gray-900">📦 まとめて出品：トレカ枠設定</span>
+              <span id="bulk-slot-count-badge" class="text-[11px] font-bold px-2 py-0.5 rounded-full bg-rose-500 text-white">0枠設定中</span>
+            </div>
+            <p class="text-[11px] text-gray-600 leading-snug">写真を1枚追加してから下のボタンを押すと、写真の上に交換用の枠を配置できます。</p>
+          </div>
+          <div id="bundle-box" class="hidden space-y-2">
+            <div onclick="if(typeof openBundleFrameEditor==='function')openBundleFrameEditor()" class="cursor-pointer mb-2 flex items-center justify-between bg-rose-50 border border-rose-100 rounded-xl px-3 py-2">
+              <span class="text-xs font-bold text-gray-900">🎯 まとめて出品：枠設定ツール</span>
+            </div>
+            <div id="bundle-crop-host"></div>
+            <div id="bundle-crop-preview" class="grid grid-cols-4 gap-1"></div>
+            <div id="bundle-detect" class="text-[12px] font-medium text-gray-800"></div>
+          </div>
+          <div id="similar-cards-suggest" class="hidden mt-1 bg-pink-50/90 border border-pink-200 rounded-xl p-2.5"></div>
+        </div>
+
+        <details id="listing-extras-collapse">
+          <summary>XのポストURL・テンプレート</summary>
+          <div class="listing-extras-body">
+            <div id="x-import-host"></div>
+            <button type="button" id="listing-template-button" class="hidden w-full rounded-xl border border-gray-200 bg-white px-4 py-3 text-left text-sm font-bold text-gray-800" onclick="window.toggleListingDescriptionTemplates()">📝 テンプレート</button>
+            <div id="listing-description-templates" class="hidden rounded-xl border border-gray-200 bg-white p-2">
+              <button type="button" class="listing-template-option" onclick="window.insertListingDescriptionTemplate('sleeved')">スリーブに入れて保管していました。状態は写真をご確認ください。</button>
+              <button type="button" class="listing-template-option" onclick="window.insertListingDescriptionTemplate('opened')">開封後すぐに保管しています。目立つ傷や汚れはありません。</button>
+              <button type="button" class="listing-template-option" onclick="window.insertListingDescriptionTemplate('check')">商品は写真の状態です。気になる点があれば購入前にご確認ください。</button>
+            </div>
+          </div>
+        </details>
+
+        <section id="listing-card-info" class="listing-card space-y-3">
+          <div id="kpop-group-field-wrap">
+            <span class="listing-card-label" data-i18n="post.kpopGroup">グループ</span>
+            <div id="listing-group-chips" class="listing-chip-rail" role="group" aria-label="K-POPグループ"></div>
+            <label for="input-kpop-group" class="block font-medium text-gray-700 mb-1">K-POPグループ</label>
+            <select id="input-kpop-group" data-kpop-group-select data-kpop-member-target="input-member" class="liquid-glass-input w-full rounded-xl p-2.5 text-gray-800"></select>
+          </div>
+          <div id="post-itunes-albums-wrap" class="space-y-1">
+            <label class="listing-card-label" data-i18n="post.officialJacket">アルバム <span class="text-pink-600">必須</span></label>
+            <div id="post-itunes-albums" class="itunes-album-host itunes-album-host--text-only" aria-live="off"></div>
+            <p class="listing-card-hint" data-i18n="post.jacketHint">グループ選択後に表示されます。アルバムを選ぶと出品データに登録されます</p>
+          </div>
+          <div id="member-field-wrap">
+            <span class="listing-card-label" id="label-member-chip">メンバー</span>
+            <div id="listing-member-chips" class="listing-chip-rail" role="group" aria-label="メンバー"></div>
+            <label for="input-member" class="block font-medium text-gray-700 mb-1" id="label-member" data-i18n="post.member">対象メンバー</label>
+            <select id="input-member" class="liquid-glass-input w-full rounded-xl p-2.5 text-gray-800 is-placeholder" onchange="this.classList.toggle('is-placeholder', !this.value)">
+              <option value="">必須</option>
+              <option value="ウォニ (Wonhee)">ウォニ (Wonhee)</option>
+              <option value="ミンジュ (Minju)">ミンジュ (Minju)</option>
+              <option value="イロハ (Iroha)">イロハ (Iroha)</option>
+              <option value="モカ (Moka)">モカ (Moka)</option>
+              <option value="ユナ (Yuna)">ユナ (Yuna)</option>
+              <option value="指定なし">指定なし</option>
+            </select>
+            <input id="input-member-custom" type="text" maxlength="40" class="hidden liquid-glass-input w-full rounded-xl p-2.5 text-gray-800" placeholder="メンバー名（任意）">
+            <span class="listing-select-arrow" aria-hidden="true">→</span>
+          </div>
+        </section>
+
+        <details id="give-field-wrap" class="listing-give-collapse">
+          <summary>
+            <span id="label-give-summary">商品名</span>
+            <span id="listing-give-preview" class="listing-give-preview">アルバム / メンバーから自動入力</span>
+          </summary>
+          <div class="listing-give-body">
+            <label id="label-give" class="block font-medium text-gray-700 mb-1" data-i18n="post.give">商品名 <span class="text-[11px] text-gray-500 font-semibold">40字以内</span></label>
+            <input type="text" id="input-give" maxlength="160" class="liquid-glass-input w-full rounded-xl p-2.5 text-gray-800" placeholder="40字以内">
+          </div>
+        </details>
+
+        <div id="want-container" class="listing-card"><label id="label-want" class="listing-card-label" data-i18n="post.want">【求】（希望するもの）</label><input type="text" id="input-want" maxlength="100" class="liquid-glass-input w-full rounded-xl p-2.5 text-gray-800"></div>
+
+        <div id="price-container" class="hidden listing-card">
+          <label id="label-price" class="listing-card-label">希望価格（円）</label>
+          <div id="listing-price-chips" class="listing-chip-rail" role="group" aria-label="価格クイック選択"></div>
+          <div id="price-input-host-buy" class="hidden">
+            <input type="text" id="input-price" class="liquid-glass-input w-full rounded-xl p-2.5 text-gray-800" inputmode="numeric" pattern="[0-9]*" autocomplete="off" placeholder="希望価格" oninput="if(this.type==='text')this.value=this.value.replace(/[^0-9]/g,'')">
+          </div>
+          <div id="sell-price-card" class="hidden">
+            <div class="sell-price-card">
+              <div class="sell-price-card-head">
+                <span class="sell-radio-dot" aria-hidden="true"></span>
+                <div>
+                  <div class="font-bold text-[14px] text-gray-900">価格を設定する</div>
+                  <div class="text-[11px] text-gray-500 mt-0.5">販売手数料：無料（0円）</div>
                 </div>
-                <div id="bundle-crop-host"></div>
-                      <div id="bundle-crop-preview" class="grid grid-cols-4 gap-1"></div>
-                      <div id="bundle-detect" class="text-[12px] font-medium text-gray-800"></div>
-                    </div>
-                    <div id="similar-cards-suggest" class="hidden mt-1 bg-pink-50/90 border border-pink-200 rounded-xl p-2.5"></div>
+              </div>
+              <div class="sell-price-rows">
+                <div class="sell-price-row sell-price-row--input">
+                  <span>販売価格</span>
+                  <div class="sell-price-input-wrap" id="price-input-host-sell">
+                  </div>
                 </div>
-        <button type="button" id="listing-template-button" class="hidden w-full rounded-xl border border-gray-300 bg-white px-4 py-3 text-left text-sm font-bold text-gray-800" onclick="window.toggleListingDescriptionTemplates()">📝 テンプレート</button>
-        <div id="listing-description-templates" class="hidden rounded-xl border border-gray-200 bg-white p-2">
-          <button type="button" class="listing-template-option" onclick="window.insertListingDescriptionTemplate('sleeved')">スリーブに入れて保管していました。状態は写真をご確認ください。</button>
-          <button type="button" class="listing-template-option" onclick="window.insertListingDescriptionTemplate('opened')">開封後すぐに保管しています。目立つ傷や汚れはありません。</button>
-          <button type="button" class="listing-template-option" onclick="window.insertListingDescriptionTemplate('check')">商品は写真の状態です。気になる点があれば購入前にご確認ください。</button>
+              </div>
+            </div>
+          </div>
         </div>
-        <div id="give-field-wrap">
-          <label id="label-give" class="block font-medium text-gray-700 mb-1" data-i18n="post.give">【譲】（出すもの）</label>
-          <input type="text" id="input-give" maxlength="160" class="liquid-glass-input w-full rounded-xl p-2.5 text-gray-800" placeholder="">
-        </div>
-        <div id="want-container"><label id="label-want" class="block font-medium text-gray-700 mb-1" data-i18n="post.want">【求】（希望するもの）</label><input type="text" id="input-want" maxlength="100" class="liquid-glass-input w-full rounded-xl p-2.5 text-gray-800"></div>
-        <div id="kpop-group-field-wrap">
-          <label for="input-kpop-group" class="block font-medium text-gray-700 mb-1" data-i18n="post.kpopGroup">K-POPグループ</label>
-          <select id="input-kpop-group" data-kpop-group-select data-kpop-member-target="input-member" class="liquid-glass-input w-full rounded-xl p-2.5 text-gray-800"></select>
-        </div>
-        <div id="post-itunes-albums-wrap" class="space-y-1">
-          <label class="block font-medium text-gray-700" data-i18n="post.officialJacket">アルバム <span class="text-pink-600">必須</span></label>
-          <div id="post-itunes-albums" class="itunes-album-host itunes-album-host--text-only" aria-live="off"></div>
-          <p class="text-[10px] text-gray-500" data-i18n="post.jacketHint">グループ選択後に表示されます。アルバムを選ぶと出品データに登録されます</p>
-        </div>
-        <div id="member-field-wrap">
-          <label for="input-member" class="block font-medium text-gray-700 mb-1" id="label-member" data-i18n="post.member">対象メンバー</label>
-          <select id="input-member" class="liquid-glass-input w-full rounded-xl p-2.5 text-gray-800 is-placeholder" onchange="this.classList.toggle('is-placeholder', !this.value)">
-            <option value="">必須</option>
-            <option value="ウォニ (Wonhee)">ウォニ (Wonhee)</option>
-            <option value="ミンジュ (Minju)">ミンジュ (Minju)</option>
-            <option value="イロハ (Iroha)">イロハ (Iroha)</option>
-            <option value="モカ (Moka)">モカ (Moka)</option>
-            <option value="ユナ (Yuna)">ユナ (Yuna)</option>
-            <option value="指定なし">指定なし</option>
+
+        <div id="sell-payment-method-row" class="hidden listing-card space-y-1.5">
+          <div class="listing-card-label">決済方法</div>
+          <select id="sell-payment-method" onchange="window.onSellPaymentMethodChange()" class="hidden" aria-hidden="true" tabindex="-1">
+            <option value="azukari">アズカリ（外部決済）</option>
+            <option value="bank_transfer">銀行振込</option>
+            <option value="payment_link">決済リンク</option>
           </select>
-          <input id="input-member-custom" type="text" maxlength="40" class="hidden liquid-glass-input w-full rounded-xl p-2.5 text-gray-800" placeholder="メンバー名（任意）">
+          <div id="sell-payment-method-options" class="grid grid-cols-3 gap-2" role="group" aria-label="決済方法">
+            <button type="button" class="sell-payment-option is-selected" data-payment-method="azukari" aria-pressed="true" onclick="window.selectSellPaymentMethod('azukari')">アズカリ</button>
+            <button type="button" class="sell-payment-option" data-payment-method="payment_link" aria-pressed="false" onclick="window.selectSellPaymentMethod('payment_link')">決済リンク</button>
+            <button type="button" class="sell-payment-option" data-payment-method="bank_transfer" aria-pressed="false" onclick="window.selectSellPaymentMethod('bank_transfer')">銀行振込</button>
+          </div>
+        </div>
+
+        <div id="condition-container" class="listing-card">
+          <label for="input-condition" class="listing-card-label" id="label-condition">商品の状態</label>
+          <div id="listing-condition-chips" class="listing-chip-rail" role="group" aria-label="商品の状態"></div>
+          <select id="input-condition" class="liquid-glass-input w-full rounded-xl p-2.5 text-gray-800 is-placeholder" onchange="this.classList.toggle('is-placeholder', !this.value)">
+            <option value="">必須</option>
+            <option value="new">新品、未使用</option>
+            <option value="near_new">未使用に近い</option>
+            <option value="good">目立った傷や汚れなし</option>
+            <option value="fair">やや傷や汚れあり</option>
+            <option value="poor">傷や汚れあり</option>
+          </select>
           <span class="listing-select-arrow" aria-hidden="true">→</span>
         </div>
-        <div id="shipping-row" class="hidden">
+
+        <div id="desc-field-wrap" class="listing-card">
+          <label id="label-desc" class="listing-card-label">商品説明 <span class="text-[10px] font-bold text-gray-500 bg-gray-100 px-1.5 py-0.5 rounded-full ml-1">任意</span></label>
+          <div id="listing-desc-chips" class="listing-chip-rail" role="group" aria-label="説明ワンタップ挿入"></div>
+          <textarea id="input-desc" maxlength="1000" rows="3" class="liquid-glass-input w-full rounded-xl p-2.5 text-gray-800" placeholder=""></textarea>
+        </div>
+
+        <div id="shipping-row" class="hidden listing-card">
           <div id="shipping-sell-fixed" class="hidden sell-row">
             <span class="sell-row-label">配送方法</span>
             <div class="sell-row-value text-right">
@@ -4171,59 +4238,26 @@ html.kp-ptr-pulling body {
             <p class="text-[11px] text-gray-500 leading-snug">交換はアズカリ対象外です。希望の配送方法を選んでください（相手と相談でも可）。</p>
           </div>
         </div>
-        <div id="sell-payment-method-row" class="hidden space-y-1.5">
-          <div class="block font-medium text-gray-700">決済方法</div>
-          <select id="sell-payment-method" onchange="window.onSellPaymentMethodChange()" class="hidden" aria-hidden="true" tabindex="-1">
-            <option value="azukari">アズカリ（外部決済）</option>
-            <option value="bank_transfer">銀行振込</option>
-            <option value="payment_link">決済リンク</option>
-          </select>
-          <div id="sell-payment-method-options" class="grid grid-cols-1 gap-2" role="group" aria-label="決済方法">
-            <button type="button" class="sell-payment-option is-selected" data-payment-method="azukari" aria-pressed="true" onclick="window.selectSellPaymentMethod('azukari')">アズカリ（外部決済）</button>
-            <button type="button" class="sell-payment-option" data-payment-method="bank_transfer" aria-pressed="false" onclick="window.selectSellPaymentMethod('bank_transfer')">銀行振込</button>
-            <button type="button" class="sell-payment-option" data-payment-method="payment_link" aria-pressed="false" onclick="window.selectSellPaymentMethod('payment_link')">決済リンク</button>
+
+        <div id="handover-post-toggle" class="listing-card flex items-center justify-between gap-2">
+          <div>
+            <div class="text-xs font-extrabold text-slate-900">🤝 手渡し交換も対応可能</div>
+            <div class="text-[11px] text-slate-500">会場・対面でQRコードを読み取って取引成立</div>
           </div>
+          <input type="checkbox" id="post-handover-ok" class="w-5 h-5 accent-rose-500 rounded cursor-pointer" />
         </div>
-        <div id="condition-container">
-          <label for="input-condition" class="block font-medium text-gray-700 mb-1" id="label-condition">商品の状態</label>
-          <select id="input-condition" class="liquid-glass-input w-full rounded-xl p-2.5 text-gray-800 is-placeholder" onchange="this.classList.toggle('is-placeholder', !this.value)">
-            <option value="">必須</option>
-            <option value="new">新品、未使用</option>
-            <option value="near_new">未使用に近い</option>
-            <option value="good">目立った傷や汚れなし</option>
-            <option value="fair">やや傷や汚れあり</option>
-            <option value="poor">傷や汚れあり</option>
-          </select>
-          <span class="listing-select-arrow" aria-hidden="true">→</span>
-        </div>
-        <div id="desc-field-wrap">
-          <label id="label-desc" class="block font-medium text-gray-700 mb-1">説明文・備考（任意）</label>
-          <textarea id="input-desc" maxlength="1000" rows="3" class="liquid-glass-input w-full rounded-xl p-2.5 text-gray-800" placeholder=""></textarea>
-        </div>
-        <div id="price-container" class="hidden">
-          <label id="label-price" class="block font-medium text-gray-700 mb-1">希望価格（円）</label>
-          <div id="price-input-host-buy" class="hidden">
-            <input type="text" id="input-price" class="liquid-glass-input w-full rounded-xl p-2.5 text-gray-800" inputmode="numeric" pattern="[0-9]*" autocomplete="off" placeholder="希望価格" oninput="if(this.type==='text')this.value=this.value.replace(/[^0-9]/g,'')">
+
+        <section id="listing-guide-card" class="listing-card space-y-2.5">
+          <div class="flex items-center justify-between">
+            <h4 class="text-sm font-bold text-gray-900">🔰 出品ガイド</h4>
+            <button type="button" onclick="document.getElementById('listing-guide-card').classList.add('hidden')" class="w-7 h-7 rounded-full text-gray-500 text-xl leading-none" aria-label="出品ガイドを閉じる">&times;</button>
           </div>
-          <div id="sell-price-card" class="hidden">
-            <div class="sell-price-card">
-              <div class="sell-price-card-head">
-                <span class="sell-radio-dot" aria-hidden="true"></span>
-                <div>
-                  <div class="font-bold text-[14px] text-gray-900">価格を設定する</div>
-                  <div class="text-[11px] text-gray-500 mt-0.5">販売手数料：無料（0円）</div>
-                </div>
-              </div>
-              <div class="sell-price-rows">
-                <div class="sell-price-row sell-price-row--input">
-                  <span>販売価格</span>
-                  <div class="sell-price-input-wrap" id="price-input-host-sell">
-                  </div>
-                </div>
-              </div>
-            </div>
+          <div class="grid gap-2" style="grid-template-columns:1fr 1fr">
+            <button type="button" onclick="openListingGuideModal('flow')" class="flex items-center justify-between text-left text-xs font-medium text-gray-800" style="background:#ffffff;border:1px solid #e5e7eb;border-radius:8px;padding:12px 14px"><span>取引の流れ</span><span class="text-gray-400">&gt;</span></button>
+            <button type="button" onclick="openListingGuideModal('packing')" class="flex items-center justify-between text-left text-xs font-medium text-gray-800" style="background:#ffffff;border:1px solid #e5e7eb;border-radius:8px;padding:12px 14px"><span>梱包方法</span><span class="text-gray-400">&gt;</span></button>
+            <button type="button" onclick="openListingGuideModal('shipping')" class="flex items-center justify-between text-left text-xs font-medium text-gray-800" style="background:#ffffff;border:1px solid #e5e7eb;border-radius:8px;padding:12px 14px"><span>配送方法</span><span class="text-gray-400">&gt;</span></button>
           </div>
-        </div>
+        </section>
       </div>
       <div id="listing-required-banner" class="listing-required-banner" hidden role="alert" aria-live="assertive">
         <div class="listing-required-banner__title">必須項目が未入力です</div>
@@ -10817,6 +10851,7 @@ window.ILLIT_CARD_ALBUMS = ILLIT_CARD_ALBUMS;
       } else {
         /* alert hidden */ console.log("エラー: post-modal が見つかりません");
       }
+      try { window.ListingTapUI?.onModalOpen?.(postMode); } catch (_) {}
     };
     // Draft save/open helpers are owned by app-main.js (window.saveListingDraft / openListingDraftsPanel).
     // Keep a resilient fallback here in case app-main has not finished loading.
@@ -18944,6 +18979,7 @@ function getAiCardVectors() {
     }
   </script>
   <script src="./js/listing-form-perf.js?v=202612140844"></script>
+  <script src="./js/listing-tap-ui.js?v=20261219-listing-light"></script>
 
   <!-- 👇 案内用のポップアップモーダル（サイトのデザインに合わせた綺麗な見た目） 👇 -->
   <div id="inAppBrowserPrompt" class="hidden fixed inset-0 z-[9999] modal-backdrop flex items-center justify-center p-4">
@@ -20142,6 +20178,7 @@ function getAiCardVectors() {
 <script src="./mybias-liquid-glass.js"></script>
 <script src="./js/x-integration.js?v=202612140844"></script>
 <script>window.XIntegration&&window.XIntegration.mount()</script>
-<link rel="stylesheet" href="./css/theme-light.css?v=20261219-trade-room-light">
+<link rel="stylesheet" href="./css/theme-light.css?v=20261219-listing-light">
+<link rel="stylesheet" href="./css/listing-tap.css?v=20261219-listing-light-end">
 </body>
 
