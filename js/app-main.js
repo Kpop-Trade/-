@@ -2597,7 +2597,8 @@ window.triggerHeartPop = function(button) {
       request.promise = (async () => {
         const snapshot = await getDocs(query(collection(db, "present_campaigns"), where("status", "==", "active")));
         const campaigns = snapshot.docs
-          .map((campaign) => ({ id: campaign.id, ...campaign.data() }))
+          // Firestore ドキュメント ID を常に優先（data().id で上書きされないようにする）
+          .map((campaign) => ({ ...campaign.data(), id: campaign.id }))
           .sort((a, b) => tsMillis(b.createdAt) - tsMillis(a.createdAt));
         if (cache.campaigns === request) {
           cache.campaigns = { value: campaigns, expiresAt: Date.now() + 30_000 };
@@ -2639,6 +2640,108 @@ window.triggerHeartPop = function(button) {
     window.__invalidatePresentEntryCountCache ||= function(uid, campaignId) {
       window.__presentCampaignReadCache.entries.delete(`${String(uid)}:${String(campaignId)}`);
     };
+    // プレゼント企画お知らせモーダルの非表示フラグ（app-main 側で完結させる）
+    // 以前は index.html インラインのみにヘルパーがあり、起動レースで未定義のまま表示判定が走っていた
+    const HIDE_GIVEAWAY_KEY_PREFIX = "hide_giveaway_modal_";
+    const HIDDEN_GIVEAWAY_IDS_KEY = "hiddenGiveawayCampaignIds";
+    window.__hiddenGiveawayIds = window.__hiddenGiveawayIds instanceof Set
+      ? window.__hiddenGiveawayIds
+      : new Set();
+    window.__giveawayHideStorageKey = function(campaignId) {
+      return `${HIDE_GIVEAWAY_KEY_PREFIX}${String(campaignId || "")}`;
+    };
+    window.__syncHiddenGiveawayIdList = function() {
+      const ids = Array.from(window.__hiddenGiveawayIds).filter(Boolean).slice(-40);
+      try { localStorage.setItem(HIDDEN_GIVEAWAY_IDS_KEY, JSON.stringify(ids)); } catch (_) {}
+      try { sessionStorage.setItem(HIDDEN_GIVEAWAY_IDS_KEY, JSON.stringify(ids)); } catch (_) {}
+      return ids;
+    };
+    window.__readHiddenGiveaways = function() {
+      const takeList = (raw) => {
+        try {
+          const parsed = JSON.parse(raw || "[]");
+          if (Array.isArray(parsed)) {
+            parsed.forEach((id) => { if (id) window.__hiddenGiveawayIds.add(String(id)); });
+          }
+        } catch (_) {}
+      };
+      try { takeList(localStorage.getItem(HIDDEN_GIVEAWAY_IDS_KEY)); } catch (_) {}
+      try { takeList(sessionStorage.getItem(HIDDEN_GIVEAWAY_IDS_KEY)); } catch (_) {}
+      try {
+        for (let i = 0; i < localStorage.length; i++) {
+          const key = localStorage.key(i);
+          if (!key || !key.startsWith(HIDE_GIVEAWAY_KEY_PREFIX)) continue;
+          if (localStorage.getItem(key) === "1") {
+            window.__hiddenGiveawayIds.add(key.slice(HIDE_GIVEAWAY_KEY_PREFIX.length));
+          }
+        }
+      } catch (_) {}
+      const fromUser = window.userData?.hiddenGiveawayCampaignIds;
+      if (Array.isArray(fromUser)) {
+        fromUser.forEach((id) => { if (id) window.__hiddenGiveawayIds.add(String(id)); });
+      }
+      return window.__hiddenGiveawayIds;
+    };
+    window.__rememberHiddenGiveaway = function(id) {
+      const campaignId = String(id || "").trim();
+      if (!campaignId) return;
+      window.__hiddenGiveawayIds.add(campaignId);
+      try { localStorage.setItem(window.__giveawayHideStorageKey(campaignId), "1"); } catch (_) {}
+      try { sessionStorage.setItem(window.__giveawayHideStorageKey(campaignId), "1"); } catch (_) {}
+      const ids = window.__syncHiddenGiveawayIdList();
+      const uid = window.currentUser?.uid;
+      if (uid) {
+        setDoc(doc(db, "users", uid), { hiddenGiveawayCampaignIds: ids }, { merge: true }).catch(() => {});
+      }
+    };
+    window.__clearHiddenGiveaway = function(id) {
+      const campaignId = String(id || "").trim();
+      if (!campaignId) return;
+      window.__hiddenGiveawayIds.delete(campaignId);
+      try { localStorage.removeItem(window.__giveawayHideStorageKey(campaignId)); } catch (_) {}
+      try { sessionStorage.removeItem(window.__giveawayHideStorageKey(campaignId)); } catch (_) {}
+      const ids = window.__syncHiddenGiveawayIdList();
+      const uid = window.currentUser?.uid;
+      if (uid) {
+        setDoc(doc(db, "users", uid), { hiddenGiveawayCampaignIds: ids }, { merge: true }).catch(() => {});
+      }
+    };
+    window.__absorbHiddenGiveaways = function(list) {
+      if (!Array.isArray(list)) return;
+      list.forEach((id) => {
+        const campaignId = String(id || "").trim();
+        if (!campaignId) return;
+        window.__hiddenGiveawayIds.add(campaignId);
+        try { localStorage.setItem(window.__giveawayHideStorageKey(campaignId), "1"); } catch (_) {}
+      });
+      window.__syncHiddenGiveawayIdList();
+      const popup = document.getElementById("present-campaign-popup");
+      const openId = popup?.dataset.campaignId;
+      if (popup && !popup.classList.contains("hidden") && openId && window.__hiddenGiveawayIds.has(String(openId))) {
+        popup.classList.add("hidden");
+      }
+    };
+    window.__presentPopupSessionBlocked = function() {
+      if (window.__presentPopupSessionShown) return true;
+      try { return sessionStorage.getItem("present-popup-session-shown") === "1"; } catch (_) { return false; }
+    };
+    window.__markPresentPopupSession = function() {
+      window.__presentPopupSessionShown = true;
+      try { sessionStorage.setItem("present-popup-session-shown", "1"); } catch (_) {}
+    };
+    window.__persistPresentPopupHidePreference = function(explicitCampaignId) {
+      const popup = document.getElementById("present-campaign-popup");
+      const campaignId = String(
+        explicitCampaignId
+          || popup?.dataset.campaignId
+          || ""
+      ).trim();
+      const hideNext = !!document.getElementById("present-popup-hide")?.checked;
+      if (hideNext) window.__rememberHiddenGiveaway(campaignId);
+      else if (campaignId) window.__clearHiddenGiveaway(campaignId);
+      return hideNext;
+    };
+    window.__readHiddenGiveaways();
     async function renderPresentWinnerHistory() {
       const historyEl = document.getElementById("present-winner-history");
       if (!historyEl) return;
@@ -2684,9 +2787,8 @@ window.triggerHeartPop = function(button) {
         banner.classList.toggle("hidden", !showBanner);
         banner.classList.toggle("flex", showBanner);
       }
-      if (showPopup && currentPageTab === "home" && activePresentCampaigns.length && !window.__presentPopupSessionBlocked?.()) {
-        window.__readHiddenGiveaways?.();
-        const hidden = window.__hiddenGiveawayIds || new Set();
+      if (showPopup && currentPageTab === "home" && activePresentCampaigns.length && !window.__presentPopupSessionBlocked()) {
+        const hidden = window.__readHiddenGiveaways();
         const visible = activePresentCampaigns.some((item) => item?.id && !hidden.has(String(item.id)));
         if (visible) window.openPresentCampaignPopup(true).catch((error) => console.error("Present campaign popup failed:", error));
       }
@@ -2702,30 +2804,37 @@ window.triggerHeartPop = function(button) {
     window.closePresentCampaignPopup = function(dismissToday = true) {
       const popup = document.getElementById("present-campaign-popup");
       const campaignId = popup?.dataset.campaignId || "";
-      const hideNext = !!document.getElementById("present-popup-hide")?.checked;
+      // 閉じる直前に再確認して保存（閉じる / × / 背景タップ共通）
+      window.__persistPresentPopupHidePreference(campaignId);
       popup?.classList.add("hidden");
-      if (hideNext) window.__rememberHiddenGiveaway?.(campaignId);
-      if (dismissToday) window.__markPresentPopupSession?.();
+      if (dismissToday) window.__markPresentPopupSession();
     };
     window.openPresentCampaignPopup = async function(automatic = false) {
-      if (automatic && window.__presentPopupSessionBlocked?.()) return;
-      let campaigns = activePresentCampaigns;
-      if (!campaigns.length) campaigns = await loadActivePresentCampaigns(false);
-      if (!campaigns.length) return;
-      window.__readHiddenGiveaways?.();
-      const hidden = window.__hiddenGiveawayIds || new Set();
-      const campaign = campaigns.find((item) => item?.id && !hidden.has(String(item.id)));
-      if (!campaign) return;
-      const image = /^https:\/\//i.test(String(campaign.imageUrl || ""))
-        ? `<img src="${escapeHtml(campaign.imageUrl)}" alt="" class="max-h-64 w-full rounded-xl bg-white object-contain">` : "";
-      const prizeLabel = campaign.prizeType === "gift" ? "ギフト" : "トレカ";
-      document.getElementById("present-popup-content").innerHTML = `<article class="space-y-3">${image}<h4 class="text-base font-black text-gray-900">${escapeHtml(campaign.title || `${prizeLabel}プレゼント企画`)}</h4><p class="text-xs text-gray-700">${escapeHtml(campaign.prizeDescription || "")}</p><p class="text-[11px] font-bold text-amber-900">${prizeLabel}プレゼント企画（100pt＝1口）</p><button type="button" data-present-enter="${escapeHtml(campaign.id)}" data-present-count="1" class="w-full rounded-full bg-purple-600 py-3 text-sm font-bold text-white disabled:bg-gray-300">100pt＝1口で応募する</button></article>`;
-      const popup = document.getElementById("present-campaign-popup");
-      popup.dataset.campaignId = campaign.id;
-      const hideBox = document.getElementById("present-popup-hide");
-      if (hideBox) hideBox.checked = false;
-      popup.classList.remove("hidden");
-      if (automatic) window.__markPresentPopupSession?.();
+      if (automatic && window.__presentPopupSessionBlocked()) return;
+      if (automatic && window.__presentPopupOpenInFlight) return;
+      if (automatic) window.__presentPopupOpenInFlight = true;
+      try {
+        let campaigns = activePresentCampaigns;
+        if (!campaigns.length) campaigns = await loadActivePresentCampaigns(false);
+        if (!campaigns.length) return;
+        // 描画前に必ず非表示フラグを確認
+        const hidden = window.__readHiddenGiveaways();
+        const campaign = campaigns.find((item) => item?.id && !hidden.has(String(item.id)));
+        if (!campaign) return;
+        if (automatic && window.__presentPopupSessionBlocked()) return;
+        const image = /^https:\/\//i.test(String(campaign.imageUrl || ""))
+          ? `<img src="${escapeHtml(campaign.imageUrl)}" alt="" class="max-h-64 w-full rounded-xl bg-white object-contain">` : "";
+        const prizeLabel = campaign.prizeType === "gift" ? "ギフト" : "トレカ";
+        document.getElementById("present-popup-content").innerHTML = `<article class="space-y-3">${image}<h4 class="text-base font-black text-gray-900">${escapeHtml(campaign.title || `${prizeLabel}プレゼント企画`)}</h4><p class="text-xs text-gray-700">${escapeHtml(campaign.prizeDescription || "")}</p><p class="text-[11px] font-bold text-amber-900">${prizeLabel}プレゼント企画（100pt＝1口）</p><button type="button" data-present-enter="${escapeHtml(campaign.id)}" data-present-count="1" class="w-full rounded-full bg-purple-600 py-3 text-sm font-bold text-white disabled:bg-gray-300">100pt＝1口で応募する</button></article>`;
+        const popup = document.getElementById("present-campaign-popup");
+        popup.dataset.campaignId = String(campaign.id);
+        const hideBox = document.getElementById("present-popup-hide");
+        if (hideBox) hideBox.checked = false;
+        popup.classList.remove("hidden");
+        if (automatic) window.__markPresentPopupSession();
+      } finally {
+        if (automatic) window.__presentPopupOpenInFlight = false;
+      }
     };
     async function enterPresentCampaign(campaignId, count, button) {
       if (!currentUser) {
@@ -2751,20 +2860,33 @@ window.triggerHeartPop = function(button) {
         button.disabled = false;
       }
     }
-    for (const listId of ["present-campaign-list", "present-popup-content"]) {
-      document.getElementById(listId).addEventListener("click", async (event) => {
-        const button = event.target.closest("[data-present-enter]");
-        if (!button) return;
-        if (button.closest("#present-popup-content") && document.getElementById("present-popup-hide")?.checked) {
-          window.__rememberHiddenGiveaway?.(button.dataset.presentEnter);
-        }
-        const count = Number(button.dataset.presentCount || document.getElementById(`present-count-${button.dataset.presentEnter}`)?.value || 1);
-        if (!Number.isSafeInteger(count) || count < 1 || count > 100) {
-          showToast("応募口数を選択してください", "error");
-          return;
-        }
-        await enterPresentCampaign(button.dataset.presentEnter, count, button);
+    if (!window.__presentPopupHideBound) {
+      document.getElementById("present-popup-hide")?.addEventListener("change", () => {
+        const popup = document.getElementById("present-campaign-popup");
+        window.__persistPresentPopupHidePreference(popup?.dataset.campaignId || "");
       });
+      window.__presentPopupHideBound = true;
+    }
+    if (!window.__presentEnterClickBound) {
+      for (const listId of ["present-campaign-list", "present-popup-content"]) {
+        document.getElementById(listId)?.addEventListener("click", async (event) => {
+          const button = event.target.closest("[data-present-enter]");
+          if (!button) return;
+          const fromPopup = !!button.closest("#present-popup-content");
+          if (fromPopup) {
+            // 応募ボタン経由でもチェックONなら確実に保存
+            window.__persistPresentPopupHidePreference(button.dataset.presentEnter);
+          }
+          const count = Number(button.dataset.presentCount || document.getElementById(`present-count-${button.dataset.presentEnter}`)?.value || 1);
+          if (!Number.isSafeInteger(count) || count < 1 || count > 100) {
+            showToast("応募口数を選択してください", "error");
+            return;
+          }
+          await enterPresentCampaign(button.dataset.presentEnter, count, button);
+          if (fromPopup) window.closePresentCampaignPopup(true);
+        });
+      }
+      window.__presentEnterClickBound = true;
     }
     if (!window.__presentWinnerHistoryClickBound) {
       document.getElementById("present-winner-history")?.addEventListener("click", async (event) => {
@@ -4486,7 +4608,7 @@ window.triggerHeartPop = function(button) {
         const nextCollectionPublic = resolveCollectionPublic(d.collectionPublic, hasExplicitCollectionPublic);
         userData = { firestoreDocument: d, profile: d.profile || {}, blocked: nextBlocked, likes: nextLikes, reads: d.reads || {}, notifications: storedNotifs, cancelHistory: d.cancelHistory || [], myCards: d.myCards && typeof d.myCards === "object" ? d.myCards : (userData.myCards || {}), myCardDetails: d.myCardDetails && typeof d.myCardDetails === "object" ? d.myCardDetails : (userData.myCardDetails || {}), collectionPublic: nextCollectionPublic, customCards: Array.isArray(d.customCards) ? d.customCards : (userData.customCards || []), cardWatch: d.cardWatch && typeof d.cardWatch === "object" ? d.cardWatch : {}, shipping: userData.shipping || {}, points: Number(d.points) || 0, collectorPoints: Math.max(0, Number(d.collectorPoints) || 0), uploadedCardCount: Math.max(0, Math.floor(Number(d.uploadedCardCount) || 0)), extraBinderSlots: Math.max(0, Math.floor(Number(d.extraBinderSlots) || 0)), pointHistory: Array.isArray(d.pointHistory) ? d.pointHistory : [], inviteCode: d.inviteCode || "", loginStamps: Array.isArray(d.loginStamps) ? d.loginStamps : [], lastLoginBonusDate: d.lastLoginBonusDate || "", lastDailyLotteryDate: d.lastDailyLotteryDate || "", lastDailyLotteryPoints: Number(d.lastDailyLotteryPoints) || 0, registrationBonusGranted: !!d.registrationBonusGranted, profileBonusGranted: !!d.profileBonusGranted, referredBy: d.referredBy || "", isProfileCompleted: d.isProfileCompleted === true };
         window.userData = userData;
-        window.__absorbHiddenGiveaways?.(d.hiddenGiveawayCampaignIds);
+        window.__absorbHiddenGiveaways(d.hiddenGiveawayCampaignIds);
         resumePendingMyCardsDirectorySelection();
         userData.earlyUploader = d.earlyUploader === true;
         userData.earlyUploaderNumber = Math.max(0, Math.floor(Number(d.earlyUploaderNumber) || 0));
