@@ -1105,6 +1105,7 @@ function postsEmptyHtml(msg, hint, extraClass = "") {
       if (typeof window.openPostModal === "function") window.openPostModal("exchange", groupName);
     };
     let myTrades = [], myAutoGoEntries = [], myOwnedPosts = [], myAutoGoPools = {}, myTradeShipping = {}, myTodoReviews = {};
+    window.myTrades = myTrades;
     let tradesLoaded = false;
     window.myOwnedPosts = myOwnedPosts;
     window.getMyOwnedPosts = function () {
@@ -9120,7 +9121,7 @@ window.login = function() { if (typeof window.loginWithGoogle === "function") re
         if (unsubSusp) { unsubSusp(); unsubSusp = null; }
         document.getElementById("suspended-modal").classList.add("hidden");
         Object.keys(cardPhotoCache).filter(cardId => cardId.startsWith("custom_")).forEach(cardId => delete cardPhotoCache[cardId]);
-        userData = { profile: {}, blocked: [], likes: [], reads: {}, notifications: [], cancelHistory: [], myCards: {}, myCardDetails: {}, collectionPublic: true, customCards: [], cardWatch: {}, points: 0, collectorPoints: 0, uploadedCardCount: 0, extraBinderSlots: 0, pointHistory: [], inviteCode: "", loginStamps: [], lastLoginBonusDate: "", lastDailyLotteryDate: "", lastDailyLotteryPoints: 0, registrationBonusGranted: false, profileBonusGranted: false, referredBy: "" }; myTrades = []; myAutoGoEntries = []; updateUserAvatar(); updateBadge(); updateNotifBadge();
+        userData = { profile: {}, blocked: [], likes: [], reads: {}, notifications: [], cancelHistory: [], myCards: {}, myCardDetails: {}, collectionPublic: true, customCards: [], cardWatch: {}, points: 0, collectorPoints: 0, uploadedCardCount: 0, extraBinderSlots: 0, pointHistory: [], inviteCode: "", loginStamps: [], lastLoginBonusDate: "", lastDailyLotteryDate: "", lastDailyLotteryPoints: 0, registrationBonusGranted: false, profileBonusGranted: false, referredBy: "" }; myTrades = []; window.myTrades = myTrades; myAutoGoEntries = []; updateUserAvatar(); updateBadge(); updateNotifBadge();
         userData.earlyUploader = false;
         userData.earlyUploaderNumber = 0;
         userData.showCollectorBadge = true;
@@ -17045,6 +17046,7 @@ window.renderHomeThemeSections = function(entries, cardHtmlById) {
         (next, error) => onSnapshot(tradesQuery, next, error),
         (snap) => {
         myTrades = snap.docs.map(d => ({ id: d.id, ...d.data() }));
+        window.myTrades = myTrades;
         tradesLoaded = true;
         const lastAct = t => Math.max(tsMillis(t.updatedAt), tsMillis(t.lastMessageAt), tsMillis(t.createdAt));
         myTrades.sort((a, b) => lastAct(b) - lastAct(a));
