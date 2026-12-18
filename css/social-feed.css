@@ -617,7 +617,8 @@
 .social-feed-comment-form button { padding: 9px 14px; border: 0; border-radius: 999px; color: white; background: #ec4899; font-weight: 700; }
 .social-feed-comment-form button:disabled { opacity: .5; }
 
-body.social-feed-active #market-drafts-fab { display: none !important; }
+body.social-feed-active #market-drafts-fab,
+body.social-feed-active #sell-fab { display: none !important; }
 body.social-feed-active #kpop-bottom-nav {
   right: 0 !important;
   bottom: 0 !important;
