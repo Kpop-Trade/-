@@ -1744,6 +1744,11 @@ body {
   overflow-x: hidden !important;
   box-sizing: border-box !important;
 }
+/* Keep search fully in place under detail (no leftover -18% slide offset). */
+body:has(#detail-modal:not(.hidden)) #search-page {
+  transform: none !important;
+  overflow-x: hidden !important;
+}
 #detail-modal .detail-sheet {
   width: 100%;
   max-width: 100%;
@@ -5308,19 +5313,20 @@ body.home-tab #market-drafts-fab {
   color-scheme: dark;
 }
 
+/* Above #search-page (11000): search→detail must fully cover the search underlay. */
 #detail-modal {
-  z-index: 10000 !important;
+  z-index: 12000 !important;
 }
 
 #price-offer-modal,
 #bundle-request-modal,
 #exchange-apply-modal,
 #trades-modal {
-  z-index: 10020 !important;
+  z-index: 12020 !important;
 }
 
 #room-modal {
-  z-index: 10030 !important;
+  z-index: 12030 !important;
 }
 
 #purchase-payment-link-modal {

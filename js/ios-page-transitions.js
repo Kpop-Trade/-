@@ -213,7 +213,14 @@
     // custom open/close animation (detail swipe) causes a one-frame flash.
     setPagePosition(el, "0%", false);
     state.underlay = null;
-    prepareUnderlay(state);
+    // Detail uses its own hero/swipe animation. Do not shift the parent
+    // page (e.g. search) by -18% — that left the search UI stuck sideways
+    // under a lower z-index detail sheet.
+    const parentPage = getParentPage(el.id);
+    if (parentPage) {
+      state.underlay = { type: "page", el: parentPage };
+      setPagePosition(parentPage, "0%", false);
+    }
   }
 
   function finalizeHiddenPage(el) {
