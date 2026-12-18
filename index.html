@@ -82,7 +82,7 @@
   <script src="https://cdnjs.cloudflare.com/ajax/libs/jszip/3.10.1/jszip.min.js?v=202612140844"></script>
 
   <script src="./js/tailwind-config.js?v=202612140844"></script>
-  <link rel="stylesheet" href="./styles.css?v=20261218-login-modal">
+  <link rel="stylesheet" href="./styles.css?v=20261218-search-light">
   <link rel="stylesheet" href="./css/social-feed.css?v=20261216-r2">
   <link rel="stylesheet" href="./css/smart-card-scanner.css?v=202612140844">
   <link rel="stylesheet" href="./liquid-glass.css?v=202612140844">
@@ -1957,7 +1957,7 @@ html.kp-ptr-pulling body {
 <style id="status-bar-overlay-style">
   #search-page {
     z-index: 11000 !important;
-    background: #0F0F10 !important;
+    background: #FFFFFF !important;
   }
   #notifications-modal,
   #todo-modal:not(.hidden) {
@@ -1966,8 +1966,8 @@ html.kp-ptr-pulling body {
   }
   #search-page > div:first-child {
     padding-top: calc(env(safe-area-inset-top, 0px) + 8px);
-    background: #0F0F10 !important;
-    border-color: #262629 !important;
+    background: #FFFFFF !important;
+    border-color: #E5E7EB !important;
   }
   #notifications-modal .notifications-page,
   #notifications-modal .notifications-header {
@@ -3464,7 +3464,7 @@ html.kp-ptr-pulling body {
     pointer-events: none;
   }
 </style>
-<link rel="stylesheet" href="./css/light-pages.css?v=20261218-mypage-guest">
+<link rel="stylesheet" href="./css/light-pages.css?v=20261218-search-light">
 <link rel="stylesheet" href="./css/go-bank.css?v=20261218-go-cancel">
 
 <nav id="kpop-bottom-nav" class="flex items-center lg-nav" aria-label="メインメニュー" data-i18n-aria="nav.mainMenu">
@@ -19849,8 +19849,8 @@ function getAiCardVectors() {
     const cardsDark = shown("binder-hub-section") && shown("binder-hub-cards-panel") && cardsTab?.getAttribute("aria-selected") !== "false";
     const profileDark = !!document.getElementById("user-profile-modal")?.classList.contains("profile-visible");
     const darkScreen = shown("collections-section") || shown("mycards-section") || cardsDark || profileDark;
-    const coverIds = ["account-settings-page", "address-book-page", "address-editor-page", "profile-settings-modal", "wallet-modal", "points-modal", "notifications-modal", "detail-modal", "post-modal", "serial-post-modal", "group-post-modal", "room-modal", "trades-modal", "profile-modal", "post-type-sheet", "listing-drafts-panel", "edit-modal", "push-prompt-modal", "todo-modal", "digital-binder-page"];
-    const covered = coverIds.some((id) => shown(id)) || !!document.querySelector(".modal-backdrop:not(.hidden):not(#user-profile-modal)");
+    const coverIds = ["account-settings-page", "address-book-page", "address-editor-page", "profile-settings-modal", "wallet-modal", "points-modal", "notifications-modal", "detail-modal", "post-modal", "serial-post-modal", "group-post-modal", "room-modal", "trades-modal", "profile-modal", "post-type-sheet", "listing-drafts-panel", "edit-modal", "push-prompt-modal", "todo-modal", "digital-binder-page", "search-page"];
+    const covered = coverIds.some((id) => shown(id)) || searchOpen || !!document.querySelector(".modal-backdrop:not(.hidden):not(#user-profile-modal)");
     const foregroundDark = darkScreen && !covered;
     document.documentElement.classList.toggle("is-dark-nav", foregroundDark);
     document.body.classList.toggle("is-dark-nav", foregroundDark);
@@ -19985,6 +19985,6 @@ function getAiCardVectors() {
 <script src="./mybias-liquid-glass.js"></script>
 <script src="./js/x-integration.js?v=202612140844"></script>
 <script>window.XIntegration&&window.XIntegration.mount()</script>
-<link rel="stylesheet" href="./css/theme-light.css?v=20261218-login-modal">
+<link rel="stylesheet" href="./css/theme-light.css?v=20261218-search-light">
 </body>
 

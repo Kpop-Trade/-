@@ -220,7 +220,10 @@ header.account-page-header {
 #points-modal .liquid-glass,
 #profile-modal .liquid-glass-heavy,
 #push-prompt-modal .liquid-glass-heavy,
-#notifications-modal {
+#notifications-modal,
+#search-page,
+#search-page #search-home-content,
+#search-page #search-results-view {
   background-color: #ffffff !important;
   color: #111827 !important;
   color-scheme: light;
