@@ -1,0 +1,125 @@
+/* Official group-buy banner + sheet. Does not restyle other modals. */
+.go-bank-banner.hidden { display: none !important; }
+.go-bank-banner {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  width: calc(100% - 16px);
+  margin: 8px auto 6px;
+  padding: 8px 12px;
+  border: 1px solid #f9a8d4;
+  border-radius: 12px;
+  background: #fdf2f8;
+  color: #9d174d;
+  font-size: 12px;
+  font-weight: 800;
+  line-height: 1.35;
+  text-align: left;
+}
+.go-bank-banner span:last-child { color: #be185d; font-weight: 900; }
+
+#go-bank-modal { display: none; }
+#go-bank-modal.is-open {
+  position: fixed;
+  inset: 0;
+  z-index: 10050;
+  display: flex;
+  align-items: flex-end;
+  justify-content: center;
+  background: rgba(17, 24, 39, .45);
+}
+.go-bank-sheet {
+  display: flex;
+  flex-direction: column;
+  width: min(100%, 520px);
+  max-height: min(92vh, 900px);
+  min-height: 0;
+  overflow: hidden;
+  border-radius: 22px 22px 0 0;
+  background: #ffffff;
+  color: #111827;
+  box-shadow: 0 -12px 40px rgba(17, 24, 39, .18);
+}
+.go-bank-head, .go-bank-foot { flex-shrink: 0; }
+.go-bank-head {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 12px;
+  padding: 14px 16px;
+  border-bottom: 1px solid #e5e7eb;
+  background: #ffffff;
+}
+.go-bank-head h2 { margin: 0; font-size: 16px; font-weight: 800; color: #111827; }
+.go-bank-head button, .go-bank-textbtn {
+  border: 0;
+  background: #f3f4f6;
+  color: #111827;
+  width: 36px;
+  height: 36px;
+  border-radius: 999px;
+  font-size: 20px;
+  line-height: 1;
+}
+.go-bank-body {
+  flex: 1;
+  min-height: 0;
+  overflow-y: auto;
+  padding: 14px 16px 24px;
+  background: #ffffff;
+}
+.go-bank-note, .go-bank-pay, .go-bank-card {
+  border: 1px solid #fbcfe8;
+  background: #fdf2f8;
+  color: #831843;
+  border-radius: 14px;
+  padding: 10px 12px;
+  font-size: 12px;
+  line-height: 1.5;
+}
+.go-bank-card { border-color: #e5e7eb; background: #f9fafb; color: #111827; margin-top: 10px; }
+.go-bank-label { display: block; margin: 12px 0 4px; font-size: 12px; font-weight: 800; color: #111827; }
+.go-bank-body input, .go-bank-body textarea, .go-bank-body select {
+  width: 100%;
+  box-sizing: border-box;
+  border: 1px solid #e5e7eb;
+  border-radius: 12px;
+  background: #f3f4f6;
+  color: #111827;
+  padding: 10px 12px;
+  font-size: 14px;
+}
+.go-bank-body input::placeholder, .go-bank-body textarea::placeholder { color: #6b7280; }
+.go-bank-row { display: flex; gap: 8px; align-items: center; }
+.go-bank-row input[type="number"] { width: 72px; }
+.go-bank-error { min-height: 1em; margin-top: 4px; color: #be123c; font-size: 11px; font-weight: 700; }
+.go-bank-check { display: flex; gap: 8px; align-items: flex-start; margin-top: 8px; font-size: 12px; color: #374151; }
+.go-bank-check input { width: 18px; height: 18px; margin-top: 2px; }
+.go-bank-total { margin-top: 12px; font-size: 14px; font-weight: 800; color: #111827; }
+.go-bank-submit, .go-bank-copy {
+  width: 100%;
+  margin-top: 14px;
+  border: 0;
+  border-radius: 999px;
+  background: #de587c;
+  color: #ffffff;
+  font-weight: 800;
+  padding: 12px 16px;
+  font-size: 14px;
+}
+.go-bank-submit:disabled { opacity: .6; }
+.go-bank-copy { width: auto; margin: 0; padding: 8px 12px; font-size: 12px; background: #111827; }
+.go-bank-muted { color: #6b7280; font-size: 12px; }
+.go-bank-status {
+  display: inline-block;
+  border-radius: 999px;
+  background: #f3f4f6;
+  color: #374151;
+  padding: 2px 8px;
+  font-size: 11px;
+  font-weight: 800;
+}
+@media (min-width: 640px) {
+  #go-bank-modal.is-open { align-items: center; }
+  .go-bank-sheet { border-radius: 22px; max-height: 86vh; }
+}

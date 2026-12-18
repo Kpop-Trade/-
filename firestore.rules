@@ -2755,6 +2755,121 @@ service cloud.firestore {
       allow delete: if signedIn() && resource.data.uid == request.auth.uid;
     }
 
+    match /goCampaigns/{campaignId} {
+      allow read: if true;
+      allow create, update, delete: if isAdmin();
+
+      match /private/{docId} {
+        allow read: if isSignedIn();
+        allow create, update, delete: if isAdmin();
+      }
+    }
+
+    match /goOrders/{orderId} {
+      function goOrderKeysOk(data) {
+        return data.keys().hasOnly([
+            'orderCode', 'uid', 'campaignId', 'items', 'totalAmount', 'shippingFee',
+            'transferName', 'contact', 'agreedTerms', 'status', 'paymentDeadline',
+            'createdAt', 'updatedAt', 'transferReportedAt', 'transferDate', 'transferMemo'
+          ])
+          && !data.keys().hasAny(['name', 'kana', 'zip', 'address1', 'address2', 'phone']);
+      }
+
+      function goOrderCreateOk() {
+        let data = request.resource.data;
+        return isSignedIn()
+          && isNotSuspended()
+          && goOrderKeysOk(data)
+          && data.keys().hasAll([
+            'orderCode', 'uid', 'campaignId', 'items', 'totalAmount', 'shippingFee',
+            'transferName', 'contact', 'agreedTerms', 'status', 'paymentDeadline',
+            'createdAt', 'updatedAt'
+          ])
+          && data.uid == request.auth.uid
+          && data.campaignId == 'official'
+          && data.status == 'awaiting_payment'
+          && data.agreedTerms == true
+          && data.orderCode is string
+          && data.orderCode.matches('^GO-[A-Z0-9]{4}$')
+          && data.transferName is string
+          && data.transferName.size() > 0
+          && data.transferName.size() <= 40
+          && data.contact is string
+          && data.contact.size() > 0
+          && data.contact.size() <= 80
+          && data.totalAmount is int
+          && data.totalAmount > 0
+          && data.totalAmount <= 2000000
+          && data.shippingFee is int
+          && data.shippingFee >= 0
+          && data.shippingFee <= 100000
+          && data.items is list
+          && data.items.size() > 0
+          && data.items.size() <= 20
+          && data.createdAt == request.time
+          && data.updatedAt == request.time
+          && data.paymentDeadline is timestamp
+          && data.paymentDeadline > request.time
+          && data.paymentDeadline <= request.time + duration.value(7, 'd');
+      }
+
+      function goOrderReportOk() {
+        let next = request.resource.data;
+        return isSignedIn()
+          && isNotSuspended()
+          && resource.data.uid == request.auth.uid
+          && resource.data.status == 'awaiting_payment'
+          && next.status == 'reported'
+          && goOrderKeysOk(next)
+          && next.diff(resource.data).affectedKeys().hasOnly([
+            'status', 'transferReportedAt', 'transferDate', 'transferMemo', 'updatedAt'
+          ])
+          && next.updatedAt == request.time
+          && next.transferReportedAt == request.time
+          && next.transferDate is string
+          && next.transferDate.size() <= 20
+          && next.transferMemo is string
+          && next.transferMemo.size() <= 200;
+      }
+
+      allow read: if isAdmin() || (isSignedIn() && resource.data.uid == request.auth.uid);
+      allow create: if goOrderCreateOk();
+      allow update: if (isAdmin() && goOrderKeysOk(request.resource.data)) || goOrderReportOk();
+      allow delete: if isAdmin();
+
+      match /private/{docId} {
+        function orderOwner() {
+          return get(/databases/$(database)/documents/goOrders/$(orderId)).data.uid == request.auth.uid;
+        }
+
+        allow read: if isAdmin() || (isSignedIn() && orderOwner());
+        allow create: if isSignedIn()
+          && isNotSuspended()
+          && docId == 'shipping'
+          && orderOwner()
+          && request.resource.data.keys().hasOnly([
+            'name', 'kana', 'zip', 'address1', 'address2', 'phone', 'updatedAt'
+          ])
+          && request.resource.data.name is string
+          && request.resource.data.name.size() > 0
+          && request.resource.data.name.size() <= 100
+          && request.resource.data.kana is string
+          && request.resource.data.kana.size() <= 100
+          && request.resource.data.zip is string
+          && request.resource.data.zip.size() <= 12
+          && request.resource.data.address1 is string
+          && request.resource.data.address1.size() > 0
+          && request.resource.data.address1.size() <= 200
+          && request.resource.data.address2 is string
+          && request.resource.data.address2.size() <= 200
+          && request.resource.data.phone is string
+          && request.resource.data.phone.size() > 0
+          && request.resource.data.phone.size() <= 20
+          && request.resource.data.updatedAt == request.time;
+        allow update, delete: if isAdmin();
+      }
+    }
+
     match /venues/{venueId} {
       allow read: if true;
       allow write: if isAdmin();

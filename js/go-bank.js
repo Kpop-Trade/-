@@ -1,0 +1,512 @@
+import { Timestamp, onSnapshot, collection, doc, getDoc, getDocs, setDoc, addDoc, updateDoc, query, where, orderBy, limit, serverTimestamp } from "https://www.gstatic.com/firebasejs/10.8.0/firebase-firestore.js";
+
+const CAMPAIGN_ID = "official";
+const STATUS_LABEL = {
+  awaiting_payment: "入金待ち",
+  reported: "振込報告済み",
+  confirmed: "入金確認済み",
+  preparing: "発送準備中",
+  shipped: "発送済み",
+  cancelled: "キャンセル"
+};
+const MEMBERS = ["ウォニ", "ミンジュ", "イロハ", "モカ", "ユナ"];
+
+let campaign = null;
+let bank = null;
+let submitting = false;
+
+function db() { return window.db; }
+function uid() { return window.currentUser?.uid || window.auth?.currentUser?.uid || ""; }
+function esc(value) {
+  return String(value ?? "").replace(/[&<>"']/g, (ch) => ({ "&": "&", "<": "<", ">": ">", '"': """, "'": "&#39;" }[ch]));
+}
+function yen(n) { return "¥" + Number(n || 0).toLocaleString("ja-JP"); }
+function katakana(value) { return /^[ァ-ヶー\s　]+$/.test(String(value || "").trim()); }
+function zipOk(value) { return /^\d{3}-?\d{4}$/.test(String(value || "").trim()); }
+function code() {
+  const alphabet = "ABCDEFGHJKLMNPQRSTUVWXYZ23456789";
+  const bytes = new Uint8Array(4);
+  crypto.getRandomValues(bytes);
+  return "GO-" + Array.from(bytes, (n) => alphabet[n % alphabet.length]).join("");
+}
+function deadlineDate(hours) {
+  const h = Math.min(168, Math.max(1, Number(hours) || 48));
+  return new Date(Date.now() + h * 60 * 60 * 1000);
+}
+function when(value) {
+  if (!value) return "";
+  const ms = typeof value.toDate === "function" ? value.toDate().getTime() : Date.parse(value);
+  if (!Number.isFinite(ms)) return "";
+  return new Date(ms).toLocaleString("ja-JP", { month: "numeric", day: "numeric", hour: "2-digit", minute: "2-digit" });
+}
+function setError(id, message) {
+  const el = document.getElementById(id);
+  if (el) el.textContent = message || "";
+}
+function modal(open) {
+  const el = document.getElementById("go-bank-modal");
+  if (!el) return;
+  el.classList.toggle("is-open", !!open);
+  el.setAttribute("aria-hidden", open ? "false" : "true");
+  document.body.style.overflow = open ? "hidden" : "";
+}
+function body() { return document.getElementById("go-bank-body"); }
+function title(text) {
+  const el = document.getElementById("go-bank-title");
+  if (el) el.textContent = text;
+}
+
+function offeredMembers() {
+  return (Array.isArray(campaign?.members) ? campaign.members : []).filter((m) => Number(m.unitPrice) > 0 && m.name);
+}
+function selectedItems() {
+  return offeredMembers().map((m) => {
+    const qty = Math.max(0, Math.min(20, Number(document.getElementById("go-qty-" + m.id)?.value) || 0));
+    return { memberId: m.id, memberName: m.name, qty, unitPrice: Number(m.unitPrice) || 0 };
+  }).filter((item) => item.qty > 0);
+}
+function totals() {
+  const items = selectedItems();
+  const goods = items.reduce((sum, item) => sum + item.unitPrice * item.qty, 0);
+  const shippingFee = items.length ? Number(campaign?.shippingFee) || 0 : 0;
+  return { items, goods, shippingFee, total: goods + shippingFee };
+}
+function paintTotal() {
+  const box = document.getElementById("go-total");
+  if (!box) return;
+  const t = totals();
+  box.textContent = t.items.length
+    ? `商品 ${yen(t.goods)} ＋ 送料 ${yen(t.shippingFee)} ＝ 合計 ${yen(t.total)}`
+    : "数量を選ぶと合計金額が出ます";
+}
+
+async function loadShipping() {
+  if (!uid() || typeof window.loadPrivateShipping !== "function") return {};
+  try { return await window.loadPrivateShipping(uid()) || {}; }
+  catch (_) { return {}; }
+}
+
+function renderForm(shipping) {
+  title("公式 共同購入");
+  const members = offeredMembers();
+  const terms = campaign?.termsNote || "アルバム・シリアルの取り扱いは募集要項に従います。転送・転売目的の応募はお断りする場合があります。";
+  body().innerHTML = `
+    <div class="go-bank-note">支払い方法は<strong>銀行振込限定</strong>です。他の決済は使えません。振込先は応募確定後に表示します。</div>
+    <p class="go-bank-muted" style="margin-top:8px">${esc(campaign?.title || "公式共同購入")} / 支払期限 ${esc(campaign?.paymentDeadlineHours || 48)}時間</p>
+    <label class="go-bank-label">氏名</label>
+    <input id="go-name" maxlength="100" value="${esc(shipping.name || "")}" autocomplete="name">
+    <p id="go-err-name" class="go-bank-error"></p>
+    <label class="go-bank-label">フリガナ</label>
+    <input id="go-kana" maxlength="100" value="${esc(shipping.kana || "")}" placeholder="ヤマダ ハナコ" autocomplete="off">
+    <p id="go-err-kana" class="go-bank-error"></p>
+    <label class="go-bank-label">郵便番号</label>
+    <input id="go-zip" maxlength="8" value="${esc(shipping.zip || "")}" inputmode="numeric" placeholder="123-4567" autocomplete="postal-code">
+    <p id="go-err-zip" class="go-bank-error"></p>
+    <label class="go-bank-label">住所</label>
+    <input id="go-address1" maxlength="200" value="${esc(shipping.address1 || "")}" autocomplete="address-line1">
+    <p id="go-err-address" class="go-bank-error"></p>
+    <label class="go-bank-label">建物名・部屋番号（任意）</label>
+    <input id="go-address2" maxlength="200" value="${esc(shipping.address2 || "")}" autocomplete="address-line2">
+    <label class="go-bank-label">電話番号</label>
+    <input id="go-phone" maxlength="20" value="${esc(shipping.phone || "")}" inputmode="tel" autocomplete="tel">
+    <p id="go-err-phone" class="go-bank-error"></p>
+    <label class="go-bank-check"><input id="go-sync" type="checkbox" checked>アカウント設定の配送先にも保存（更新）する</label>
+    <label class="go-bank-label">振込名義（カタカナ）</label>
+    <input id="go-transfer" maxlength="40" placeholder="ヤマダハナコ">
+    <p class="go-bank-muted">配送先の氏名と違っても大丈夫です。振込時は「注文番号＋この名義」にしてください。</p>
+    <p id="go-err-transfer" class="go-bank-error"></p>
+    <label class="go-bank-label">連絡先（X ID またはメール）</label>
+    <input id="go-contact" maxlength="80" placeholder="@example または mail@example.com" autocomplete="email">
+    <p id="go-err-contact" class="go-bank-error"></p>
+    <label class="go-bank-label">希望メンバーと数量</label>
+    ${members.map((m) => `<div class="go-bank-row" style="margin-top:8px"><span style="flex:1;font-size:13px;font-weight:700">${esc(m.name)} <span class="go-bank-muted">${yen(m.unitPrice)}</span></span><input id="go-qty-${esc(m.id)}" type="number" min="0" max="20" value="0" inputmode="numeric" aria-label="${esc(m.name)}の数量"></div>`).join("")}
+    <p id="go-err-items" class="go-bank-error"></p>
+    <div id="go-total" class="go-bank-total">数量を選ぶと合計金額が出ます</div>
+    <label class="go-bank-check"><input id="go-agree-bank" type="checkbox">銀行振込限定であることに同意します</label>
+    <label class="go-bank-check"><input id="go-agree-cancel" type="checkbox">支払期限を過ぎると自動キャンセルになることに同意します</label>
+    <label class="go-bank-check"><input id="go-agree-fee" type="checkbox">振込手数料は応募者負担であることに同意します</label>
+    <label class="go-bank-check"><input id="go-agree-terms" type="checkbox">${esc(terms)}</label>
+    <p id="go-err-agree" class="go-bank-error"></p>
+    <button id="go-submit" type="button" class="go-bank-submit">この内容で応募する</button>
+    <button type="button" class="go-bank-textbtn" style="width:auto;height:auto;padding:8px 12px;margin-top:10px;font-size:12px" id="go-orders-btn">申込状況を見る</button>
+  `;
+  body().querySelectorAll("input").forEach((input) => input.addEventListener("input", paintTotal));
+  document.getElementById("go-submit").onclick = submitOrder;
+  document.getElementById("go-orders-btn").onclick = () => renderMyOrders().catch((e) => alert(e.message || "読み込めませんでした"));
+}
+
+function validate() {
+  const name = document.getElementById("go-name").value.trim();
+  const kana = document.getElementById("go-kana").value.trim();
+  const zip = document.getElementById("go-zip").value.trim();
+  const address1 = document.getElementById("go-address1").value.trim();
+  const phone = document.getElementById("go-phone").value.trim();
+  const transfer = document.getElementById("go-transfer").value.trim();
+  const contact = document.getElementById("go-contact").value.trim();
+  let ok = true;
+  const fail = (id, message) => { setError(id, message); if (message) ok = false; };
+  fail("go-err-name", name ? "" : "氏名を入力してください");
+  fail("go-err-kana", katakana(kana) ? "" : "フリガナはカタカナで入力してください");
+  fail("go-err-zip", zipOk(zip) ? "" : "郵便番号は7桁で入力してください（例: 123-4567）");
+  fail("go-err-address", address1 ? "" : "住所を入力してください");
+  fail("go-err-phone", phone ? "" : "電話番号を入力してください");
+  fail("go-err-transfer", katakana(transfer) ? "" : "振込名義はカタカナで入力してください");
+  fail("go-err-contact", contact ? "" : "X ID またはメールアドレスを入力してください");
+  fail("go-err-items", totals().items.length ? "" : "希望メンバーの数量を1つ以上入れてください");
+  const agreed = ["go-agree-bank", "go-agree-cancel", "go-agree-fee", "go-agree-terms"].every((id) => document.getElementById(id).checked);
+  fail("go-err-agree", agreed ? "" : "注意事項への同意が必要です");
+  return ok ? { name, kana, zip, address1, address2: document.getElementById("go-address2").value.trim(), phone, transfer, contact, sync: document.getElementById("go-sync").checked } : null;
+}
+
+async function submitOrder() {
+  if (submitting) return;
+  const form = validate();
+  if (!form) return;
+  if (!uid()) { window.openAuthChoiceModal?.() || window.login?.(); return; }
+  const button = document.getElementById("go-submit");
+  submitting = true;
+  button.disabled = true;
+  button.textContent = "送信中…";
+  try {
+    const t = totals();
+    const orderCode = code();
+    const ref = await addDoc(collection(db(), "goOrders"), {
+      orderCode,
+      uid: uid(),
+      campaignId: CAMPAIGN_ID,
+      items: t.items,
+      totalAmount: t.total,
+      shippingFee: t.shippingFee,
+      transferName: form.transfer,
+      contact: form.contact,
+      agreedTerms: true,
+      status: "awaiting_payment",
+      paymentDeadline: Timestamp.fromDate(deadlineDate(campaign?.paymentDeadlineHours)),
+      createdAt: serverTimestamp(),
+      updatedAt: serverTimestamp()
+    });
+    await setDoc(doc(db(), "goOrders", ref.id, "private", "shipping"), {
+      name: form.name,
+      kana: form.kana,
+      zip: form.zip,
+      address1: form.address1,
+      address2: form.address2,
+      phone: form.phone,
+      updatedAt: serverTimestamp()
+    });
+    if (form.sync) {
+      await setDoc(doc(db(), "users", uid(), "private", "shipping"), {
+        name: form.name, kana: form.kana, zip: form.zip, address1: form.address1, address2: form.address2, phone: form.phone,
+        updatedAt: serverTimestamp()
+      }, { merge: true });
+    }
+    await ensureBank();
+    renderPaid(orderCode, t.total, deadlineDate(campaign?.paymentDeadlineHours), form.transfer);
+  } catch (error) {
+    console.warn("go order:", error);
+    button.disabled = false;
+    button.textContent = "この内容で応募する";
+    setError("go-err-agree", "送信できませんでした。ログイン状態と通信を確認してもう一度押してください。");
+  } finally {
+    submitting = false;
+  }
+}
+
+function bankText(orderCode, transferName, amount) {
+  const lines = [
+    bank?.bankName, bank?.branchName, bank?.accountType, bank?.accountNumber, bank?.accountHolder
+  ].filter(Boolean);
+  return [
+    `注文番号 ${orderCode}`,
+    `金額 ${yen(amount)}`,
+    `振込名義 ${orderCode} ${transferName}`,
+    ...lines
+  ].join("\n");
+}
+function renderPaid(orderCode, amount, deadline, transferName) {
+  title("振込案内");
+  const info = bankText(orderCode, transferName, amount);
+  body().innerHTML = `
+    <div class="go-bank-pay">
+      <div style="font-size:18px;font-weight:900">注文番号 ${esc(orderCode)}</div>
+      <p>振込金額（税込合計） <strong>${yen(amount)}</strong></p>
+      <p>支払期限 ${esc(deadline.toLocaleString("ja-JP"))} まで</p>
+      <p>振込名義は「${esc(orderCode)} ${esc(transferName)}」にしてください。</p>
+    </div>
+    <div class="go-bank-card">
+      <div style="font-weight:800;margin-bottom:6px">振込先</div>
+      <div>${esc(bank?.bankName || "未設定")} ${esc(bank?.branchName || "")}</div>
+      <div>${esc(bank?.accountType || "")} ${esc(bank?.accountNumber || "口座情報は準備中です")}</div>
+      <div>${esc(bank?.accountHolder || "")}</div>
+      <button type="button" class="go-bank-copy" id="go-copy">振込先をコピー</button>
+    </div>
+    <p class="go-bank-muted" style="margin-top:10px">入金待ちのあいだだけ「振込完了を報告する」が使えます。</p>
+    <button type="button" class="go-bank-submit" id="go-orders-btn">申込状況を見る</button>
+  `;
+  document.getElementById("go-copy").onclick = async () => {
+    try { await navigator.clipboard.writeText(info); document.getElementById("go-copy").textContent = "コピーしました"; }
+    catch (_) { document.getElementById("go-copy").textContent = "コピーできませんでした"; }
+  };
+  document.getElementById("go-orders-btn").onclick = () => renderMyOrders();
+}
+
+async function myOrders() {
+  const snap = await getDocs(query(collection(db(), "goOrders"), where("uid", "==", uid()), limit(50)));
+  return snap.docs.map((d) => ({ id: d.id, ...d.data() })).sort((a, b) => (b.createdAt?.toMillis?.() || 0) - (a.createdAt?.toMillis?.() || 0));
+}
+async function renderMyOrders() {
+  title("申込状況");
+  body().innerHTML = `<p class="go-bank-muted">読み込み中…</p>`;
+  const orders = await myOrders();
+  if (!orders.length) {
+    body().innerHTML = `<p>まだ申込はありません。</p><button type="button" class="go-bank-submit" id="go-back">募集に戻る</button>`;
+    document.getElementById("go-back").onclick = () => openSheet();
+    return;
+  }
+  body().innerHTML = orders.map((order) => `
+    <article class="go-bank-card" data-order="${esc(order.id)}">
+      <div style="display:flex;justify-content:space-between;gap:8px"><strong>${esc(order.orderCode)}</strong><span class="go-bank-status">${esc(STATUS_LABEL[order.status] || order.status)}</span></div>
+      <div class="go-bank-muted">${yen(order.totalAmount)} / 期限 ${esc(when(order.paymentDeadline))}</div>
+      <div style="margin-top:4px">${(order.items || []).map((item) => `${esc(item.memberName)}×${esc(item.qty)}`).join("、")}</div>
+      ${order.status === "awaiting_payment" ? `<label class="go-bank-label">振込日（任意）</label><input id="go-date-${esc(order.id)}" type="date"><label class="go-bank-label">メモ（任意）</label><input id="go-memo-${esc(order.id)}" maxlength="200"><button type="button" class="go-bank-submit" data-report="${esc(order.id)}">振込完了を報告する</button>` : ""}
+    </article>`).join("") + `<button type="button" class="go-bank-submit" id="go-back" style="background:#111827">募集に戻る</button>`;
+  body().querySelectorAll("[data-report]").forEach((button) => {
+    button.onclick = () => reportOrder(button.getAttribute("data-report"), button);
+  });
+  document.getElementById("go-back").onclick = () => openSheet();
+}
+async function reportOrder(id, button) {
+  if (button.disabled) return;
+  button.disabled = true;
+  button.textContent = "送信中…";
+  try {
+    await updateDoc(doc(db(), "goOrders", id), {
+      status: "reported",
+      transferReportedAt: serverTimestamp(),
+      transferDate: document.getElementById("go-date-" + id)?.value || "",
+      transferMemo: document.getElementById("go-memo-" + id)?.value.trim() || "",
+      updatedAt: serverTimestamp()
+    });
+    await renderMyOrders();
+  } catch (error) {
+    button.disabled = false;
+    button.textContent = "振込完了を報告する";
+    button.insertAdjacentHTML("afterend", `<p class="go-bank-error">報告できませんでした。入金待ちの申込だけ報告できます。</p>`);
+    console.warn(error);
+  }
+}
+
+async function ensureBank() {
+  if (bank) return bank;
+  const snap = await getDoc(doc(db(), "goCampaigns", CAMPAIGN_ID, "private", "bank"));
+  bank = snap.exists() ? snap.data() : null;
+  return bank;
+}
+async function openSheet() {
+  if (!campaign?.active) return;
+  if (!uid()) { window.openAuthChoiceModal?.() || window.login?.(); return; }
+  modal(true);
+  body().innerHTML = `<p class="go-bank-muted">読み込み中…</p>`;
+  const shipping = await loadShipping();
+  renderForm(shipping);
+}
+function closeSheet() {
+  modal(false);
+}
+window.openGoBankSheet = openSheet;
+window.closeGoBankSheet = closeSheet;
+
+function applyBanner() {
+  const banner = document.getElementById("go-bank-banner");
+  const text = document.getElementById("go-bank-banner-text");
+  if (!banner) return;
+  const show = !!(campaign && campaign.active);
+  banner.classList.toggle("hidden", !show);
+  if (text && show) text.textContent = campaign.notice || "【公式】共同購入 受付中（銀行振込限定）";
+}
+
+function subscribe() {
+  if (!db() || !onSnapshot) { setTimeout(subscribe, 400); return; }
+  onSnapshot(doc(db(), "goCampaigns", CAMPAIGN_ID), (snap) => {
+    campaign = snap.exists() ? snap.data() : null;
+    bank = null;
+    applyBanner();
+  }, (error) => console.warn("go campaign:", error?.code || error));
+}
+
+function memberId(name) { return encodeURIComponent(name); }
+function adminFields() {
+  const members = MEMBERS.map((name) => ({
+    id: memberId(name),
+    name,
+    unitPrice: Number(document.getElementById("go-admin-price-" + memberId(name))?.value) || 0
+  })).filter((m) => m.unitPrice > 0);
+  return {
+    active: !!document.getElementById("go-admin-active")?.checked,
+    title: document.getElementById("go-admin-title")?.value.trim() || "公式 共同購入",
+    notice: document.getElementById("go-admin-notice")?.value.trim() || "【公式】共同購入 受付中（銀行振込限定）",
+    shippingFee: Number(document.getElementById("go-admin-ship")?.value) || 0,
+    paymentDeadlineHours: Number(document.getElementById("go-admin-hours")?.value) || 48,
+    termsNote: document.getElementById("go-admin-terms")?.value.trim() || "",
+    members,
+    updatedAt: serverTimestamp()
+  };
+}
+async function openAdmin() {
+  if (!window.isAdmin?.()) return;
+  modal(true);
+  title("共同購入の管理");
+  const current = campaign || {};
+  const price = Object.fromEntries((current.members || []).map((m) => [m.name, m.unitPrice]));
+  body().innerHTML = `
+    <label class="go-bank-check"><input id="go-admin-active" type="checkbox" ${current.active ? "checked" : ""}>募集を公開する（オフまたは終了でバナー非表示）</label>
+    <label class="go-bank-label">タイトル</label><input id="go-admin-title" maxlength="80" value="${esc(current.title || "公式 共同購入")}">
+    <label class="go-bank-label">バナー文言</label><input id="go-admin-notice" maxlength="80" value="${esc(current.notice || "【公式】共同購入 受付中（銀行振込限定）")}">
+    <label class="go-bank-label">送料（円）</label><input id="go-admin-ship" type="number" min="0" value="${esc(current.shippingFee ?? 0)}">
+    <label class="go-bank-label">支払期限（時間）</label><input id="go-admin-hours" type="number" min="1" max="168" value="${esc(current.paymentDeadlineHours || 48)}">
+    <label class="go-bank-label">注意事項</label><textarea id="go-admin-terms" maxlength="400" rows="3">${esc(current.termsNote || "")}</textarea>
+    <label class="go-bank-label">メンバー単価（0は募集しない）</label>
+    ${MEMBERS.map((name) => `<div class="go-bank-row" style="margin-top:6px"><span style="flex:1;font-size:13px">${esc(name)}</span><input id="go-admin-price-${esc(memberId(name))}" type="number" min="0" value="${esc(price[name] || 0)}"></div>`).join("")}
+    <button type="button" class="go-bank-submit" id="go-admin-save">募集を保存</button>
+    <p id="go-admin-msg" class="go-bank-error"></p>
+    <h3 style="margin:18px 0 6px;font-size:14px">振込先（ログイン済みだけが読めます）</h3>
+    <input id="go-bank-name" placeholder="銀行名" style="margin-top:6px">
+    <input id="go-bank-branch" placeholder="支店名" style="margin-top:6px">
+    <input id="go-bank-type" placeholder="普通 / 当座" style="margin-top:6px">
+    <input id="go-bank-number" placeholder="口座番号" style="margin-top:6px">
+    <input id="go-bank-holder" placeholder="口座名義" style="margin-top:6px">
+    <button type="button" class="go-bank-submit" id="go-bank-save" style="background:#111827">振込先を保存</button>
+    <h3 style="margin:18px 0 6px;font-size:14px">応募一覧</h3>
+    <input id="go-admin-q" placeholder="注文番号 / 振込名義 / 連絡先">
+    <div class="go-bank-row" style="margin-top:8px">
+      <select id="go-admin-status"><option value="">すべてのステータス</option>${Object.entries(STATUS_LABEL).map(([k, v]) => `<option value="${k}">${esc(v)}</option>`).join("")}</select>
+      <button type="button" class="go-bank-copy" id="go-admin-csv">CSV</button>
+    </div>
+    <div id="go-admin-list"></div>
+  `;
+  document.getElementById("go-admin-save").onclick = saveCampaign;
+  document.getElementById("go-bank-save").onclick = saveBank;
+  document.getElementById("go-admin-q").oninput = () => paintAdmin();
+  document.getElementById("go-admin-status").onchange = () => paintAdmin();
+  document.getElementById("go-admin-csv").onclick = exportCsv;
+  try {
+    const snap = await getDoc(doc(db(), "goCampaigns", CAMPAIGN_ID, "private", "bank"));
+    const data = snap.exists() ? snap.data() : {};
+    document.getElementById("go-bank-name").value = data.bankName || "";
+    document.getElementById("go-bank-branch").value = data.branchName || "";
+    document.getElementById("go-bank-type").value = data.accountType || "";
+    document.getElementById("go-bank-number").value = data.accountNumber || "";
+    document.getElementById("go-bank-holder").value = data.accountHolder || "";
+  } catch (error) { console.warn(error); }
+  paintAdmin().catch((error) => console.warn(error));
+}
+async function saveCampaign() {
+  const button = document.getElementById("go-admin-save");
+  button.disabled = true;
+  try {
+    await setDoc(doc(db(), "goCampaigns", CAMPAIGN_ID), adminFields(), { merge: true });
+    setError("go-admin-msg", "保存しました");
+  } catch (error) {
+    setError("go-admin-msg", "保存できませんでした");
+    console.warn(error);
+  } finally { button.disabled = false; }
+}
+async function saveBank() {
+  const button = document.getElementById("go-bank-save");
+  button.disabled = true;
+  try {
+    await setDoc(doc(db(), "goCampaigns", CAMPAIGN_ID, "private", "bank"), {
+      bankName: document.getElementById("go-bank-name").value.trim(),
+      branchName: document.getElementById("go-bank-branch").value.trim(),
+      accountType: document.getElementById("go-bank-type").value.trim(),
+      accountNumber: document.getElementById("go-bank-number").value.trim(),
+      accountHolder: document.getElementById("go-bank-holder").value.trim(),
+      updatedAt: serverTimestamp()
+    }, { merge: true });
+    bank = null;
+    setError("go-admin-msg", "振込先を保存しました");
+  } catch (error) {
+    setError("go-admin-msg", "振込先を保存できませんでした");
+    console.warn(error);
+  } finally { button.disabled = false; }
+}
+let adminOrders = [];
+async function paintAdmin() {
+  const list = document.getElementById("go-admin-list");
+  if (!list) return;
+  if (!adminOrders.length) {
+    const snap = await getDocs(query(collection(db(), "goOrders"), orderBy("createdAt", "desc"), limit(200)));
+    adminOrders = snap.docs.map((d) => ({ id: d.id, ...d.data() }));
+  }
+  const q = (document.getElementById("go-admin-q")?.value || "").trim().toLowerCase();
+  const status = document.getElementById("go-admin-status")?.value || "";
+  const rows = adminOrders.filter((order) => {
+    if (status && order.status !== status) return false;
+    if (!q) return true;
+    return [order.orderCode, order.transferName, order.contact].join(" ").toLowerCase().includes(q);
+  });
+  list.innerHTML = rows.map((order) => `
+    <article class="go-bank-card">
+      <div style="display:flex;justify-content:space-between;gap:8px"><strong>${esc(order.orderCode)}</strong><span class="go-bank-status">${esc(STATUS_LABEL[order.status] || "")}</span></div>
+      <div class="go-bank-muted">${esc(order.transferName)} / ${esc(order.contact)} / ${yen(order.totalAmount)}</div>
+      <div class="go-bank-row" style="margin-top:8px">
+        <select data-status="${esc(order.id)}">${Object.entries(STATUS_LABEL).map(([k, v]) => `<option value="${k}" ${order.status === k ? "selected" : ""}>${esc(v)}</option>`).join("")}</select>
+        <button type="button" class="go-bank-copy" data-save="${esc(order.id)}">更新</button>
+      </div>
+    </article>`).join("") || `<p class="go-bank-muted">該当する応募はありません。</p>`;
+  list.querySelectorAll("[data-save]").forEach((button) => {
+    button.onclick = async () => {
+      const id = button.getAttribute("data-save");
+      const next = list.querySelector(`[data-status="${id}"]`).value;
+      button.disabled = true;
+      try {
+        await updateDoc(doc(db(), "goOrders", id), { status: next, updatedAt: serverTimestamp() });
+        const row = adminOrders.find((order) => order.id === id);
+        if (row) row.status = next;
+        button.textContent = "更新しました";
+      } catch (error) {
+        button.disabled = false;
+        button.textContent = "失敗";
+        console.warn(error);
+      }
+    };
+  });
+}
+async function exportCsv() {
+  const button = document.getElementById("go-admin-csv");
+  button.disabled = true;
+  button.textContent = "作成中…";
+  try {
+    if (!adminOrders.length) await paintAdmin();
+    const lines = [["注文番号", "ステータス", "金額", "送料", "振込名義", "連絡先", "氏名", "フリガナ", "郵便番号", "住所", "建物", "電話", "内容"]];
+    for (const order of adminOrders) {
+      let ship = {};
+      try {
+        const snap = await getDoc(doc(db(), "goOrders", order.id, "private", "shipping"));
+        ship = snap.exists() ? snap.data() : {};
+      } catch (_) { ship = {}; }
+      lines.push([
+        order.orderCode, STATUS_LABEL[order.status] || order.status, order.totalAmount, order.shippingFee,
+        order.transferName, order.contact, ship.name, ship.kana, ship.zip, ship.address1, ship.address2, ship.phone,
+        (order.items || []).map((item) => `${item.memberName}x${item.qty}`).join(" ")
+      ]);
+    }
+    const csv = lines.map((row) => row.map((cell) => `"${String(cell ?? "").replace(/"/g, '""')}"`).join(",")).join("\n");
+    const blob = new Blob(["\uFEFF" + csv], { type: "text/csv;charset=utf-8" });
+    const a = document.createElement("a");
+    a.href = URL.createObjectURL(blob);
+    a.download = "go-orders.csv";
+    a.click();
+    URL.revokeObjectURL(a.href);
+  } finally {
+    button.disabled = false;
+    button.textContent = "CSV";
+  }
+}
+window.openGoBankAdmin = openAdmin;
+
+if (document.readyState === "loading") document.addEventListener("DOMContentLoaded", subscribe);
+else subscribe();
+document.getElementById("go-bank-modal")?.addEventListener("click", (event) => {
+  if (event.target.id === "go-bank-modal") closeSheet();
+});
