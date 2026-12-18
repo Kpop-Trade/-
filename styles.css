@@ -6006,71 +6006,75 @@ body.home-tab #market-drafts-fab {
   color: #fff !important;
 }
 
+/* Search page is always light — do not inherit dark-nav leftovers. */
 #search-page,
 #search-page #search-home-content,
 #search-page #search-results-view {
-  background-color: #0f0f10 !important;
-  color: #f3f4f6;
+  background-color: #ffffff !important;
+  color: #111827 !important;
+  color-scheme: light;
 }
 
 #search-page > div:first-child {
-  border-color: #262629 !important;
-  background: #0f0f10 !important;
+  border-color: #e5e7eb !important;
+  background: #ffffff !important;
 }
 
 #search-page > div:first-child > button {
-  background: #1c1c1e !important;
-  color: #f3f4f6 !important;
+  background: #f3f4f6 !important;
+  color: #111827 !important;
 }
 
 #search-page > div:first-child > div {
-  border: 1px solid #2c2c2e;
-  background: #1c1c1e !important;
+  border: 1px solid #e5e7eb;
+  background: #f3f4f6 !important;
 }
 
 #search-page #search-page-input {
   border: 0 !important;
   background: transparent !important;
-  color: #fff !important;
+  color: #111827 !important;
+  -webkit-text-fill-color: #111827;
   box-shadow: none !important;
 }
 
 #search-page #search-page-input::placeholder {
-  color: #9ca3af !important;
+  color: #6b7280 !important;
+  -webkit-text-fill-color: #6b7280;
   opacity: 1;
 }
 
 #search-page > div:first-child svg,
 #search-page > div:first-child button[aria-label="検索をクリア"] {
-  color: #9ca3af !important;
+  color: #6b7280 !important;
 }
 
 #search-page #search-home-content > .grid:first-child button {
   min-width: 0;
   padding-right: 8px !important;
   padding-left: 8px !important;
-  border: 1px solid #2c2c2e !important;
-  background: #1c1c1e !important;
-  color: #f3f4f6 !important;
+  border: 1px solid #e5e7eb !important;
+  background: #f3f4f6 !important;
+  color: #374151 !important;
   font-size: 11px !important;
   white-space: nowrap;
 }
 
 #search-page #search-home-content h3 {
-  color: #f3f4f6 !important;
+  color: #111827 !important;
 }
 
 #search-page #saved-searches-list > :not([hidden]) ~ :not([hidden]),
 #search-page #search-history-list > :not([hidden]) ~ :not([hidden]),
 #search-page #search-suggestions [data-search-action="run"] {
-  border-color: #262629 !important;
+  border-color: #e5e7eb !important;
 }
 
 #search-page #saved-searches-list [data-search-action="run"],
 #search-page #search-history-list [data-search-action="run"],
 #search-page #search-suggestions [data-search-action="run"] span:first-child,
 #search-page #search-suggestions [data-search-action="run"] {
-  color: #f3f4f6 !important;
+  color: #111827 !important;
 }
 
 #search-page #search-history-list [aria-hidden="true"],
@@ -6078,7 +6082,7 @@ body.home-tab #market-drafts-fab {
 #search-page #search-history-list button[aria-label],
 #search-page #saved-searches-list > p,
 #search-page #search-history-list > p {
-  color: #9ca3af !important;
+  color: #6b7280 !important;
 }
 
 #search-page #saved-searches-list [data-search-action="favorite"],
@@ -6087,33 +6091,33 @@ body.home-tab #market-drafts-fab {
 }
 
 #search-page #search-suggestions [data-search-action="run"] span:last-child {
-  color: #9ca3af !important;
+  color: #6b7280 !important;
 }
 
 #search-page #search-results-view .border-gray-100 {
-  border-color: #262629 !important;
+  border-color: #e5e7eb !important;
 }
 
 #search-page #search-results-view .text-gray-700 {
-  color: #f3f4f6 !important;
+  color: #374151 !important;
 }
 
 #search-page #search-results-view .text-gray-500,
 #search-page #search-results-view .text-gray-400 {
-  color: #9ca3af !important;
+  color: #6b7280 !important;
 }
 
 #search-page #search-results-view .bg-gray-100,
 #search-page #search-results-view .search-filter-chip,
 #search-page #search-load-more button {
-  border-color: #2c2c2e !important;
-  background: #1c1c1e !important;
-  color: #f3f4f6 !important;
+  border-color: #e5e7eb !important;
+  background: #f3f4f6 !important;
+  color: #374151 !important;
 }
 
 #search-page #search-results-view [data-search-filter].bg-gray-900 {
-  border-color: #ec4899 !important;
-  background: #ec4899 !important;
+  border-color: #de587c !important;
+  background: #de587c !important;
   color: #fff !important;
 }
 
@@ -6122,17 +6126,17 @@ body.home-tab #market-drafts-fab {
 }
 
 #search-page #search-active-only-check {
-  accent-color: #ec4899;
+  accent-color: #de587c;
 }
 
 #search-page #search-token-row button {
-  border-color: #2c2c2e !important;
-  background: #262629 !important;
-  color: #f3f4f6 !important;
+  border-color: #e5e7eb !important;
+  background: #f3f4f6 !important;
+  color: #374151 !important;
 }
 
 #search-page #save-search-button {
-  background: #ec4899 !important;
+  background: #de587c !important;
   color: #fff !important;
 }
 

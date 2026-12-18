@@ -266,13 +266,19 @@ body.is-light-page.home-tab #intro-section [class*="bg-white"] {
 }
 
 /* ----- Search page (探す) ----- */
-body.is-light-page #search-page {
+body.is-light-page #search-page,
+body.is-light-page #search-page #search-home-content,
+body.is-light-page #search-page #search-results-view,
+#search-page,
+#search-page #search-home-content,
+#search-page #search-results-view {
   background: #ffffff !important;
   background-color: #ffffff !important;
   color: #111827 !important;
 }
 
-body.is-light-page #search-page > div:first-child {
+body.is-light-page #search-page > div:first-child,
+#search-page > div:first-child {
   background: #ffffff !important;
   border-bottom: 1px solid #e5e7eb !important;
 }
