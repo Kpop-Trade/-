@@ -5,8 +5,8 @@ function syncGuestLoginBanner(user) {
   if (!banner && rewards && rewards.parentElement) {
     banner = document.createElement("div");
     banner.id = "guest-login-banner";
-    banner.className = "flex items-center justify-between gap-3 bg-white/90 rounded-2xl p-4 border border-purple-200 shadow-sm mb-3";
-    banner.innerHTML = `<div class="min-w-0"><div class="font-bold text-sm text-gray-900">ゲストさん（未ログイン）</div><div class="text-[11px] text-gray-500 mt-0.5">ログインすると取引・出品・手渡しQRが利用できます</div></div><button type="button" onclick="login()" class="shrink-0 bg-gradient-to-r from-purple-500 to-pink-500 text-white text-xs font-bold py-2.5 px-4 rounded-full shadow-sm hover:opacity-90 transition">ログイン</button>`;
+    banner.className = "mypage-card mypage-guest-banner";
+    banner.innerHTML = `<div class="min-w-0"><div class="mypage-guest-title">ゲストさん（未ログイン）</div><div class="mypage-guest-hint">ログインすると取引・出品・手渡しQRが利用できます</div></div><button type="button" onclick="login()" class="mypage-login-btn shrink-0">ログイン</button>`;
     rewards.parentElement.insertBefore(banner, rewards);
   }
   if (banner) banner.classList.toggle("hidden", Boolean(user));
@@ -16,17 +16,20 @@ function syncGuestLoginBanner(user) {
 function ensureMyPageLoginButton(user) {
   const nameEl = document.getElementById("mypage-name");
   if (!nameEl) return;
-  const card = nameEl.closest(".liquid-glass") || nameEl.parentElement?.parentElement;
-  if (!card) return;
+  const host =
+    nameEl.closest(".mypage-profile-main") ||
+    nameEl.closest(".liquid-glass") ||
+    nameEl.parentElement?.parentElement;
+  if (!host) return;
   let btn = document.getElementById("mypage-login-btn");
   if (!btn) {
     btn = document.createElement("button");
     btn.id = "mypage-login-btn";
     btn.type = "button";
     btn.textContent = "ログイン";
-    btn.className = "shrink-0 bg-gradient-to-r from-purple-500 to-pink-500 text-white text-xs font-bold py-2 px-4 rounded-full shadow-sm hover:opacity-90 transition";
+    btn.className = "mypage-login-btn shrink-0";
     btn.onclick = () => { if (typeof login === "function") login(); };
-    card.appendChild(btn);
+    host.appendChild(btn);
   }
   btn.classList.toggle("hidden", Boolean(user));
 }
@@ -35523,8 +35526,8 @@ function ensureLoginUiVisible() {
   if (!banner && rewards && rewards.parentElement) {
     banner = document.createElement("div");
     banner.id = "guest-login-banner";
-    banner.className = "flex items-center justify-between gap-3 bg-white rounded-2xl p-4 border border-purple-200 shadow-sm mb-3";
-    banner.innerHTML = `<div class="min-w-0"><div class="font-bold text-sm text-gray-900">ゲストさん（未ログイン）</div><div class="text-[11px] text-gray-500 mt-0.5">ログインすると予約・出品・取引が利用できます</div></div><button type="button" onclick="login()" class="shrink-0 bg-gradient-to-r from-purple-500 to-pink-500 text-white text-xs font-bold py-2.5 px-4 rounded-full shadow-sm hover:opacity-90 transition">ログイン</button>`;
+    banner.className = "mypage-card mypage-guest-banner";
+    banner.innerHTML = `<div class="min-w-0"><div class="mypage-guest-title">ゲストさん（未ログイン）</div><div class="mypage-guest-hint">ログインすると予約・出品・取引が利用できます</div></div><button type="button" onclick="login()" class="mypage-login-btn shrink-0">ログイン</button>`;
     rewards.parentElement.insertBefore(banner, rewards);
   }
   if (banner) banner.classList.toggle("hidden", Boolean(user));

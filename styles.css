@@ -652,7 +652,7 @@
     }
     body.my-page-tab-active #main-content {
       box-sizing: border-box;
-      padding-bottom: calc(96px + env(safe-area-inset-bottom, 0px)) !important;
+      padding-bottom: calc(148px + env(safe-area-inset-bottom, 0px)) !important;
     }
     body.my-page-tab-active #mypage-section {
       display: block !important;
@@ -1273,12 +1273,16 @@
       will-change: transform;
       background: #09090b;
     }
-    html.my-page-tab-active,
-    body.my-page-tab-active,
+    html.my-page-tab-active:not(.is-light-page),
+    body.my-page-tab-active:not(.is-light-page),
     body.my-page-tab-active #user-profile-modal,
     body.my-page-tab-active #user-profile-body,
     body.my-page-tab-active .profile-topbar {
       background-color: #000000 !important;
+    }
+    html.my-page-tab-active.is-light-page,
+    body.my-page-tab-active.is-light-page {
+      background-color: #F5F5F7 !important;
     }
     body.my-page-tab-active #user-profile-body {
       padding-bottom: calc(80px + env(safe-area-inset-bottom)) !important;
@@ -1446,23 +1450,23 @@
     #profile-settings-content #mypage-section > div:first-child h2 { display: none; }
     .profile-settings-profile-slot { width: min(100%, 720px); margin: 0 auto 12px; }
     #mypage-profile-card {
-      border-color: #e5e7eb !important;
-      background: #f9fafb !important;
+      border-color: rgba(0, 0, 0, 0.04) !important;
+      background: #ffffff !important;
       color: #111827 !important;
     }
     #mypage-profile-card #mypage-name { color: #111827 !important; }
     #mypage-profile-card [data-i18n="mypage.publicProfileHint"] { color: #6b7280 !important; }
     #mypage-profile-card #mypage-avatar-placeholder {
-      border-color: #e5e7eb !important;
+      border-color: rgba(0, 0, 0, 0.06) !important;
       background: #f3f4f6 !important;
     }
     #mypage-rewards-area #points-row {
-      border-color: #e5e7eb !important;
-      background: #ffffff !important;
+      border: 0 !important;
+      background: transparent !important;
       color: #111827 !important;
     }
     #mypage-rewards-area #points-row > span { color: #111827 !important; }
-    #mypage-rewards-area #points-row path { stroke: #111827; }
+    #mypage-rewards-area #points-row path { stroke: #9CA3AF; }
     #user-profile-body { background: #09090b; color: #f4f4f5; }
     .public-profile-shell { width: min(100%, 720px); min-height: 100%; margin: 0 auto; padding: 14px 14px 28px; background: #09090b; }
     .public-profile-skeleton-avatar,
@@ -6101,9 +6105,20 @@ body.home-tab #market-drafts-fab {
 }
 
 .mypage-page {
+  --mypage-bg: #F5F5F7;
+  --mypage-card: #FFFFFF;
+  --mypage-text: #111827;
+  --mypage-muted: #6B7280;
+  --mypage-divider: #F0F0F2;
+  --mypage-icon: #6B7280;
+  --mypage-chevron: #9CA3AF;
+  --mypage-press: #F3F4F6;
+  --mypage-danger: #DC2626;
+  box-sizing: border-box;
   min-height: calc(100dvh - 76px);
-  padding: 16px 0 calc(112px + env(safe-area-inset-bottom, 0px));
-  color: var(--app-text, #f3f4f6);
+  padding: 12px 16px calc(148px + env(safe-area-inset-bottom, 0px));
+  background: var(--mypage-bg);
+  color: var(--mypage-text);
 }
 
 .mypage-page-header {
@@ -6111,44 +6126,343 @@ body.home-tab #market-drafts-fab {
   align-items: center;
   justify-content: space-between;
   gap: 12px;
-  margin-bottom: 18px;
-  padding: 0 2px;
+  margin: 4px 0 16px;
+  padding: 0 4px;
 }
 
 .mypage-page-header p {
-  margin: 0 0 4px;
-  color: var(--app-accent, #ec4899);
-  font-size: 9px;
-  font-weight: 800;
-  letter-spacing: .18em;
+  margin: 0 0 2px;
+  color: var(--mypage-muted);
+  font-size: 10px;
+  font-weight: 700;
+  letter-spacing: .16em;
 }
 
 .mypage-page-header h1 {
   margin: 0;
-  color: #f8fafc;
-  font-size: 23px;
+  color: var(--mypage-text);
+  font-size: 22px;
   font-weight: 800;
+  letter-spacing: -0.02em;
 }
 
+.mypage-stack {
+  display: flex;
+  flex-direction: column;
+  gap: 12px;
+}
+
+.mypage-card {
+  background: var(--mypage-card);
+  border: 1px solid rgba(0, 0, 0, 0.04);
+  border-radius: 15px;
+  box-shadow: 0 1px 2px rgba(15, 23, 42, 0.04);
+  overflow: hidden;
+}
+
+.mypage-section-label {
+  margin: 20px 0 8px;
+  padding-left: 12px;
+  color: var(--mypage-muted);
+  font-size: 12px;
+  font-weight: 700;
+  letter-spacing: 0.02em;
+}
+
+.mypage-profile-card {
+  padding: 14px 16px;
+}
+
+.mypage-profile-main {
+  display: flex;
+  align-items: center;
+  gap: 12px;
+}
+
+.mypage-profile-meta {
+  flex: 1;
+  min-width: 0;
+}
+
+.mypage-profile-name {
+  color: var(--mypage-text);
+  font-size: 16px;
+  font-weight: 800;
+  line-height: 1.25;
+}
+
+.mypage-profile-hint {
+  margin-top: 2px;
+  color: var(--mypage-muted);
+  font-size: 11px;
+  line-height: 1.35;
+}
+
+.mypage-streak-slot {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 6px;
+  margin-top: 8px;
+}
+
+.mypage-login-btn {
+  border: 0;
+  border-radius: 999px;
+  background: #111827;
+  color: #fff;
+  font-size: 12px;
+  font-weight: 700;
+  padding: 8px 14px;
+  line-height: 1.2;
+}
+
+.mypage-login-btn:active {
+  opacity: 0.88;
+}
+
+.mypage-admin-link {
+  display: block;
+  width: 100%;
+  margin-top: 10px;
+  padding: 8px 0 2px;
+  border: 0;
+  border-top: 1px solid var(--mypage-divider);
+  background: transparent;
+  color: #9CA3AF;
+  font-size: 11px;
+  font-weight: 600;
+  text-align: left;
+}
+
+.mypage-admin-link:active {
+  color: #6B7280;
+}
+
+.mypage-guest-banner {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 12px;
+  margin-top: 12px;
+  padding: 14px 16px;
+}
+
+#mypage-section > #mypage-rewards-area {
+  margin-top: 12px;
+}
+
+.mypage-guest-title {
+  color: var(--mypage-text);
+  font-size: 14px;
+  font-weight: 700;
+}
+
+.mypage-guest-hint {
+  margin-top: 2px;
+  color: var(--mypage-muted);
+  font-size: 11px;
+  line-height: 1.4;
+}
+
+.mypage-group {
+  margin-top: 0;
+}
+
+.mypage-group + .mypage-section-label,
+.mypage-card + .mypage-section-label {
+  margin-top: 22px;
+}
+
+#mypage-section .mypage-row,
 #mypage-section .account-entry,
-#mypage-section .mypage-menu-card {
+#mypage-section .mypage-menu-card.mypage-row {
   box-sizing: border-box;
-  min-height: 54px;
-  padding: 16px;
-  border: 1px solid #2c2c2e !important;
-  border-radius: 15px !important;
-  background: #1c1c1e !important;
-  color: #f3f4f6 !important;
+  display: flex;
+  width: 100%;
+  min-height: 50px;
+  align-items: center;
+  justify-content: space-between;
+  gap: 12px;
+  margin: 0;
+  padding: 0 16px;
+  border: 0 !important;
+  border-radius: 0 !important;
+  background: transparent !important;
+  color: var(--mypage-text) !important;
+  text-align: left;
+  text-decoration: none;
+  font-size: 15px;
+  font-weight: 600;
+  transition: background-color .12s ease;
+}
+
+#mypage-section .mypage-row:active,
+#mypage-section .account-entry:active,
+#mypage-section .mypage-menu-card.mypage-row:active {
+  background: var(--mypage-press) !important;
+}
+
+#mypage-section .mypage-group > .mypage-row + .mypage-row,
+#mypage-section .mypage-group > .account-entry + .mypage-row,
+#mypage-section .mypage-group > .mypage-row + .account-entry,
+#mypage-section .mypage-group > .account-entry + .account-entry {
+  position: relative;
+}
+
+#mypage-section .mypage-group > .mypage-row + .mypage-row::before,
+#mypage-section .mypage-group > .account-entry + .mypage-row::before,
+#mypage-section .mypage-group > .mypage-row + .account-entry::before,
+#mypage-section .mypage-group > .account-entry + .account-entry::before {
+  content: "";
+  position: absolute;
+  top: 0;
+  right: 0;
+  left: 48px;
+  height: 1px;
+  background: var(--mypage-divider);
+  pointer-events: none;
+}
+
+.mypage-row-main {
+  display: inline-flex;
+  min-width: 0;
+  align-items: center;
+  gap: 12px;
+  color: inherit;
+}
+
+.mypage-row-copy {
+  display: flex;
+  min-width: 0;
+  flex-direction: column;
+  gap: 1px;
+}
+
+.mypage-row-title {
+  color: var(--mypage-text);
+  font-size: 15px;
+  font-weight: 700;
+  line-height: 1.25;
+}
+
+.mypage-row-sub {
+  color: var(--mypage-muted);
+  font-size: 11px;
+  font-weight: 500;
+  line-height: 1.3;
+}
+
+.mypage-row-icon {
+  flex: 0 0 auto;
+  width: 19px;
+  height: 19px;
+  color: var(--mypage-icon);
+}
+
+.mypage-row-side {
+  display: inline-flex;
+  flex: 0 0 auto;
+  align-items: center;
+  gap: 6px;
+  color: var(--mypage-text);
+  font-size: 15px;
+  font-weight: 700;
+}
+
+.mypage-row-chevron,
+#mypage-section .account-entry > span:last-child,
+#mypage-section .mypage-menu-card > span:last-child {
+  color: var(--mypage-chevron) !important;
+  font-size: 18px;
+  font-weight: 400;
+  line-height: 1;
 }
 
 #mypage-section .account-entry > span:first-child,
 #mypage-section .mypage-menu-card > span:first-child {
-  color: #f3f4f6 !important;
+  color: var(--mypage-text) !important;
 }
 
-#mypage-section .account-entry > span:last-child,
-#mypage-section .mypage-menu-card > span:last-child {
-  color: #9ca3af !important;
+.mypage-points-orb {
+  display: inline-flex;
+  width: 22px;
+  height: 22px;
+  flex: 0 0 auto;
+  align-items: center;
+  justify-content: center;
+  border-radius: 999px;
+  background: #FFB800;
+  color: #fff;
+  font-size: 11px;
+  font-weight: 900;
+}
+
+.mypage-points-prefix {
+  color: var(--mypage-muted);
+  font-size: 12px;
+  font-weight: 700;
+}
+
+.mypage-logout-wrap {
+  margin-top: 24px;
+}
+
+#mypage-section .mypage-logout-btn,
+#mypage-section button.mypage-logout-btn {
+  display: flex;
+  width: 100%;
+  min-height: 50px;
+  align-items: center;
+  justify-content: center;
+  padding: 0 16px;
+  border: 0 !important;
+  border-radius: 0 !important;
+  background: transparent !important;
+  color: var(--mypage-danger) !important;
+  font-size: 15px;
+  font-weight: 700;
+  text-align: center;
+}
+
+#mypage-section .mypage-logout-btn:active {
+  background: var(--mypage-press) !important;
+}
+
+#mypage-section .mypage-avatar-btn {
+  appearance: none;
+  -webkit-appearance: none;
+  display: block;
+  width: 56px;
+  height: 56px;
+  overflow: visible;
+  border: 0 !important;
+  padding: 0 !important;
+  background: transparent !important;
+  border-radius: 999px;
+  line-height: 0;
+  cursor: pointer;
+}
+
+#mypage-section #mypage-avatar,
+#mypage-section #mypage-avatar-placeholder {
+  display: flex;
+  width: 56px !important;
+  height: 56px !important;
+  align-items: center;
+  justify-content: center;
+  overflow: hidden;
+  border: 1px solid rgba(0, 0, 0, 0.06) !important;
+  border-radius: 999px !important;
+  background: #F3F4F6 !important;
+  box-shadow: none !important;
+  object-fit: cover;
+}
+
+#mypage-section #daily-gacha-mypage-badges .dg-badge {
+  border: 1px solid rgba(0, 0, 0, 0.06);
+  background: #F8FAFC;
+  box-shadow: none;
+  color: #7C2D4A;
 }
 
 /* === Auth Screen Contrast & Spacing Fix === */
