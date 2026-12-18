@@ -356,8 +356,46 @@ function ensureAuthLanguageSwitchers(screen) {
   ensureSwitcher(document.getElementById("xlogin-language-switcher"), "mypage");
 }
 
+function dismissSplash() {
+  const splash = document.getElementById("app-splash-screen");
+  if (!splash) return;
+  splash.classList.add("is-hiding");
+  splash.style.display = "none";
+  splash.style.pointerEvents = "none";
+}
+
+function whenSplashFinished() {
+  if (window.__appSplashFinished) return Promise.resolve();
+  if (typeof window.__whenAppSplashFinished === "function") {
+    return window.__whenAppSplashFinished();
+  }
+  return new Promise(function (resolve) {
+    const splash = document.getElementById("app-splash-screen");
+    if (!splash || splash.style.display === "none" || splash.classList.contains("is-hiding")) {
+      resolve();
+      return;
+    }
+    let done = false;
+    const finish = function () {
+      if (done) return;
+      done = true;
+      resolve();
+    };
+    window.addEventListener("app-splash-finished", finish, { once: true });
+    window.setTimeout(finish, 3600);
+  });
+}
+
 function screenEl() {
   return document.getElementById("guest-login-screen");
+}
+
+async function showScreen() {
+  try {
+    await whenSplashFinished();
+  } catch (error) {}
+  dismissSplash();
+  hideScreen();
 }
 
 function hideScreen() {
@@ -436,5 +474,5 @@ function watchAuth(attempt) {
   }
 }
 
-hideScreen();
+showScreen();
 watchAuth(0);

@@ -153,7 +153,7 @@
   window.kpFireHaptic = fireNativeHaptic;
   window.triggerHeavyHaptic = function () { fireNativeHaptic("strong"); };
 
-  // Warm gesture state early so later PTR can reuse AudioContext.
+  // Warm gesture state early so later PTR / splash can reuse AudioContext.
   document.addEventListener("touchstart", function (event) {
     rememberPoint(event);
     resumeAudio();
