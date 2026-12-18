@@ -3380,7 +3380,7 @@ html.kp-ptr-pulling body {
     pointer-events: none;
   }
 </style>
-<link rel="stylesheet" href="./css/light-pages.css?v=20261218-light-pages">
+<link rel="stylesheet" href="./css/light-pages.css?v=20261218-detail-light">
 <link rel="stylesheet" href="./css/go-bank.css?v=20261218-go-bank">
 
 <nav id="kpop-bottom-nav" class="flex items-center lg-nav" aria-label="メインメニュー" data-i18n-aria="nav.mainMenu">
@@ -4366,7 +4366,7 @@ html.kp-ptr-pulling body {
     </div>
   </div>
 
-  <div id="detail-modal" class="fixed inset-0 bg-white hidden z-[70] flex flex-col">
+  <div id="detail-modal" class="is-light-detail fixed inset-0 bg-white hidden z-[70] flex flex-col">
     <div class="detail-sheet">
       <div id="detail-header" class="sticky top-0 z-20 flex items-center justify-between gap-2 px-3 h-12 bg-white shrink-0">
         <button onclick="closeDetailModalWithTransition()" class="w-[38px] h-[38px] rounded-full border-0 bg-[#f3f4f6] text-[#222222] text-lg leading-none flex items-center justify-center" aria-label="戻る">←</button>
@@ -4429,7 +4429,7 @@ html.kp-ptr-pulling body {
             <div id="detail-extra" class="text-[13px] text-gray-500 space-y-1"></div>
             <div id="detail-offers" class="space-y-2"></div>
             <div>
-              <div class="text-[15px] font-bold text-white mb-2.5">商品の説明</div>
+              <div class="detail-section-title">商品の説明</div>
               <div id="detail-desc-box" class="text-[14px] text-[#222222] whitespace-pre-wrap leading-[1.65]" data-i18n-ugc></div>
               <button type="button" id="detail-desc-more" onclick="toggleDetailDescription()" class="hidden mt-2 text-xs font-bold text-gray-500">もっと見る</button>
             </div>
@@ -4447,12 +4447,12 @@ html.kp-ptr-pulling body {
             <div id="detail-seller-items" class="text-[13px]"></div>
             <div>
               <div class="mb-3 flex items-center justify-between">
-                <div class="text-[15px] font-bold text-white">コメント（<span id="detail-comment-heading-count">0</span>）</div>
+                <div class="detail-section-title">コメント（<span id="detail-comment-heading-count">0</span>）</div>
                 <button type="button" onclick="document.getElementById('detail-comment-input').focus()" class="rounded-full bg-gray-100 px-3.5 py-2 text-xs font-bold text-gray-700">💬 コメントする</button>
               </div>
               <div id="detail-comments" class="space-y-3 mb-3"></div>
               <form class="flex gap-2 items-center" onsubmit="submitPostComment(event)">
-                <label aria-label="画像を添付" class="shrink-0 w-10 h-10 rounded-full bg-[#262629] border border-[#38383C] flex items-center justify-center text-[#E5E7EB] cursor-pointer">
+                <label aria-label="画像を添付" class="detail-comment-attach shrink-0 w-10 h-10 rounded-full flex items-center justify-center cursor-pointer">
                   <svg width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><rect x="3" y="4.5" width="18" height="15" rx="2.5"/><circle cx="8.5" cy="9.5" r="1.5"/><path d="m21 15-4.5-4.5L6 19"/></svg>
                   <input id="detail-comment-photo" type="file" accept="image/*" class="hidden" onchange="setCommentPhoto(this)">
                 </label>
@@ -19706,13 +19706,14 @@ function getAiCardVectors() {
     const search = document.getElementById("search-page");
     const searchOpen = !!(search && !search.classList.contains("hidden"));
     const pageLight = searchOpen || activeTab === "home" || activeTab === "mypage";
-    const overlayIds = ["detail-modal", "post-modal", "serial-post-modal", "group-post-modal", "edit-modal", "room-modal", "trades-modal", "profile-modal", "notifications-modal", "account-settings-page", "address-book-page", "address-editor-page", "profile-settings-modal", "listing-drafts-panel", "post-type-sheet"];
+    const overlayIds = ["post-modal", "serial-post-modal", "group-post-modal", "edit-modal", "room-modal", "trades-modal", "profile-modal", "notifications-modal", "account-settings-page", "address-book-page", "address-editor-page", "profile-settings-modal", "listing-drafts-panel", "post-type-sheet"];
     const overlayOpen = overlayIds.some((id) => {
       const el = document.getElementById(id);
       return !!el && !el.classList.contains("hidden");
     }) || !!document.querySelector(".modal-backdrop:not(.hidden)") || document.getElementById("user-profile-modal")?.classList.contains("profile-visible");
-    const canvas = pageLight ? "#FFFFFF" : STATUS_BAR_COLOR;
-    const chrome = pageLight && !overlayOpen ? "#FFFFFF" : STATUS_BAR_COLOR;
+    const detailOpen = !document.getElementById("detail-modal")?.classList.contains("hidden");
+    const canvas = pageLight || detailOpen ? "#FFFFFF" : STATUS_BAR_COLOR;
+    const chrome = (pageLight || detailOpen) && !overlayOpen ? "#FFFFFF" : STATUS_BAR_COLOR;
     const banner = pageLight ? "#FFFFFF" : STATUS_BAR_COLOR;
     document.documentElement.classList.toggle("is-light-page", pageLight);
     document.body.classList.toggle("is-light-page", pageLight);

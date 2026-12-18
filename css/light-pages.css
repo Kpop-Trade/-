@@ -443,3 +443,172 @@ body.is-light-page:not(.social-feed-active) #kpop-bottom-nav .kpop-nav-btn.kpop-
 body.is-light-page:not(.social-feed-active) #kpop-bottom-nav .kpop-nav-btn.kpop-only-active svg {
   color: #ffffff !important;
 }
+
+/* Product detail only. Does not restyle other modals. */
+#detail-modal.is-light-detail {
+  --app-bg: #ffffff;
+  --app-surface: #f9fafb;
+  --app-border: #e5e7eb;
+  --app-control: #f3f4f6;
+  --app-text: #111827;
+  --app-muted: #6b7280;
+  color-scheme: light;
+  background: #ffffff !important;
+  background-color: #ffffff !important;
+  color: #111827 !important;
+}
+
+#detail-modal.is-light-detail .detail-sheet,
+#detail-modal.is-light-detail .detail-scroll,
+body:has(#detail-modal.is-light-detail:not(.hidden)) #detail-modal,
+body:has(#detail-modal.is-light-detail:not(.hidden)) #detail-header,
+#detail-modal.is-light-detail #detail-header,
+#detail-modal.is-light-detail #detail-actions {
+  background: #ffffff !important;
+  background-color: #ffffff !important;
+  color: #111827 !important;
+}
+
+body:has(#detail-modal.is-light-detail:not(.hidden)) #detail-header {
+  border-bottom: 1px solid #e5e7eb !important;
+}
+
+body:has(#detail-modal.is-light-detail:not(.hidden)) #detail-header > button,
+body:has(#detail-modal.is-light-detail:not(.hidden)) #detail-more-btn,
+#detail-modal.is-light-detail #detail-more-btn,
+#detail-modal.is-light-detail #detail-like-btn,
+#detail-modal.is-light-detail #detail-comment-btn,
+#detail-modal.is-light-detail #detail-follow-btn,
+#detail-modal.is-light-detail .detail-comment-attach {
+  background: #f3f4f6 !important;
+  color: #111827 !important;
+  border: 1px solid #e5e7eb !important;
+  box-shadow: none !important;
+}
+
+#detail-modal.is-light-detail #detail-more-btn span span {
+  background: #111827 !important;
+}
+
+#detail-modal.is-light-detail #detail-like-btn svg,
+#detail-modal.is-light-detail #detail-comment-btn svg,
+#detail-modal.is-light-detail #detail-comment-btn svg path,
+#detail-modal.is-light-detail .detail-comment-attach svg {
+  stroke: #111827 !important;
+  color: #111827 !important;
+}
+
+#detail-modal.is-light-detail #detail-like-count,
+#detail-modal.is-light-detail #detail-comment-count {
+  color: #111827 !important;
+}
+
+#detail-modal.is-light-detail #detail-photo-wrap {
+  border: 1px solid #e5e7eb !important;
+  background: #ffffff !important;
+  box-shadow: 0 1px 2px rgba(17, 24, 39, .05);
+}
+
+#detail-modal.is-light-detail #detail-photos,
+#detail-modal.is-light-detail #detail-photos .detail-film,
+#detail-modal.is-light-detail #detail-photos .detail-film .shot,
+#detail-modal.is-light-detail #detail-photos .detail-film .bundle-frame {
+  background: #ffffff !important;
+}
+
+#detail-modal.is-light-detail .detail-photo-side-label,
+#detail-modal.is-light-detail #detail-image-search-btn,
+#detail-modal.is-light-detail #detail-photo-count {
+  background: rgba(0, 0, 0, .55) !important;
+  color: #ffffff !important;
+  border: 0 !important;
+}
+
+#detail-modal.is-light-detail .detail-photo-3d-btn {
+  background: rgba(0, 0, 0, .55) !important;
+  color: #ffffff !important;
+  border: 0 !important;
+  box-shadow: none !important;
+}
+
+#detail-modal.is-light-detail .detail-section-title,
+#detail-modal.is-light-detail #detail-item-title,
+#detail-modal.is-light-detail #detail-title,
+#detail-modal.is-light-detail #detail-price,
+#detail-modal.is-light-detail #detail-price-head,
+#detail-modal.is-light-detail #detail-user,
+#detail-modal.is-light-detail #detail-give,
+#detail-modal.is-light-detail #detail-want,
+#detail-modal.is-light-detail #detail-seller-items,
+#detail-modal.is-light-detail #detail-related,
+#detail-modal.is-light-detail #detail-comments,
+#detail-modal.is-light-detail #detail-menu,
+#detail-modal.is-light-detail #detail-menu button {
+  color: #111827 !important;
+}
+
+#detail-modal.is-light-detail .detail-section-title {
+  font-size: 15px;
+  font-weight: 800;
+  margin-bottom: 10px;
+}
+
+#detail-modal.is-light-detail #detail-condition-box,
+#detail-modal.is-light-detail #detail-time,
+#detail-modal.is-light-detail #detail-price-note,
+#detail-modal.is-light-detail #detail-desc-box,
+#detail-modal.is-light-detail #detail-extra,
+#detail-modal.is-light-detail #detail-rating,
+#detail-modal.is-light-detail #detail-member {
+  color: #6b7280 !important;
+  background: transparent !important;
+  border: 0 !important;
+}
+
+#detail-modal.is-light-detail #detail-menu,
+#detail-modal.is-light-detail #detail-seller-btn,
+#detail-modal.is-light-detail #detail-payment-method,
+#detail-modal.is-light-detail #detail-payment-lock,
+#detail-modal.is-light-detail #detail-offers,
+#detail-modal.is-light-detail #detail-related [data-related-query] {
+  background: #f9fafb !important;
+  color: #111827 !important;
+  border: 1px solid #e5e7eb !important;
+}
+
+#detail-modal.is-light-detail #detail-comment-input {
+  background: #f3f4f6 !important;
+  color: #111827 !important;
+  border: 1px solid #e5e7eb !important;
+}
+
+#detail-modal.is-light-detail #detail-comment-input::placeholder {
+  color: #6b7280 !important;
+}
+
+#detail-modal.is-light-detail #detail-actions {
+  border-top: 1px solid #e5e7eb !important;
+  box-shadow: none !important;
+}
+
+#detail-modal.is-light-detail #detail-actions .detail-bundle-request,
+#detail-modal.is-light-detail #detail-actions button.bg-white\/80,
+#detail-modal.is-light-detail #detail-actions button.bg-teal-50,
+#detail-modal.is-light-detail #detail-seller-items button {
+  background: #f3f4f6 !important;
+  color: #111827 !important;
+  border: 1px solid #e5e7eb !important;
+}
+
+#detail-modal.is-light-detail #detail-actions button.bg-red-50 {
+  background: #fef2f2 !important;
+  color: #dc2626 !important;
+  border: 1px solid #fecaca !important;
+}
+
+#detail-modal.is-light-detail #detail-actions p {
+  background: #f9fafb !important;
+  color: #4b5563 !important;
+  border: 1px solid #e5e7eb !important;
+}
+
