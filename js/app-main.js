@@ -9035,7 +9035,6 @@ window.login = function() { if (typeof window.loginWithGoogle === "function") re
         profileDataServerConfirmedUid = null;
       }
       currentUser = user; window.currentUser = currentUser; window.currentUser = currentUser; window.currentUser = currentUser;
-      document.getElementById("maintenance-screen")?.classList.toggle("hidden", !!isAdmin());
       if (currentPageTab === "mypage") {
         activateMypagePage();
       }
