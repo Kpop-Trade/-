@@ -6476,3 +6476,34 @@ exports.remindUnshippedSales = onSchedule("every 1 hours", async () => {
     }
   }
 });
+
+// 公式共同購入の振込先。一般ユーザーの Firestore 直読みは禁止で、確定済み注文の本人にだけ返す。
+exports.getGoBankAccount = onCall(async (request) => {
+  if (!request.auth || !request.auth.uid) {
+    throw new HttpsError("unauthenticated", "ログインが必要です");
+  }
+  const orderId = String((request.data && request.data.orderId) || "").trim();
+  if (!orderId || orderId.length > 128 || orderId.indexOf("/") !== -1) {
+    throw new HttpsError("invalid-argument", "注文が指定されていません");
+  }
+  const orderSnap = await db.doc("goOrders/" + orderId).get();
+  if (!orderSnap.exists) {
+    throw new HttpsError("not-found", "注文が見つかりません");
+  }
+  const order = orderSnap.data() || {};
+  if (order.uid !== request.auth.uid) {
+    throw new HttpsError("permission-denied", "この注文の振込先は表示できません");
+  }
+  if (order.status !== "awaiting_payment") {
+    throw new HttpsError("failed-precondition", "購入確定後に振込先を表示します");
+  }
+  const bankSnap = await db.doc("goCampaigns/official/private/bank").get();
+  const bank = bankSnap.exists ? (bankSnap.data() || {}) : {};
+  return {
+    bankName: String(bank.bankName || ""),
+    branchName: String(bank.branchName || ""),
+    accountType: String(bank.accountType || ""),
+    accountNumber: String(bank.accountNumber || ""),
+    accountHolder: String(bank.accountHolder || "")
+  };
+});

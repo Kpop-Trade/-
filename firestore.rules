@@ -2762,7 +2762,7 @@ service cloud.firestore {
       allow create, update, delete: if isAdmin();
 
       match /private/{docId} {
-        allow read: if isSignedIn();
+        allow read: if isAdmin();
         allow create, update, delete: if isAdmin();
       }
     }
@@ -2789,7 +2789,7 @@ service cloud.firestore {
           ])
           && data.uid == request.auth.uid
           && data.campaignId == 'official'
-          && data.status == 'awaiting_payment'
+          && data.status == 'pending'
           && data.agreedTerms == true
           && data.orderCode is string
           && data.orderCode.matches('^GO-[A-Z0-9]{4}$')
