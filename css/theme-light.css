@@ -80,6 +80,70 @@ html.is-dark-nav #kpop-bottom-nav .kpop-nav-btn.kpop-only-active svg {
   color: #ffffff !important;
 }
 
+html.is-dark-nav #kpop-bottom-nav .kpop-nav-btn.kpop-only-active svg path,
+html.is-dark-nav #kpop-bottom-nav .kpop-nav-btn.kpop-only-active svg circle {
+  fill: none !important;
+  stroke: currentColor !important;
+}
+
+html.is-dark-nav #kpop-bottom-nav #nav-home.kpop-only-active svg path {
+  fill: currentColor !important;
+  stroke: none !important;
+}
+
+/* Dark screens fill the viewport. The global light reset paints html/body/main/header white. */
+html.is-dark-nav,
+body.is-dark-nav,
+html.is-dark-nav #main-content,
+body.is-dark-nav #main-content {
+  background-color: #09090b !important;
+  color: #f4f4f6 !important;
+}
+
+html.is-dark-nav #main-content,
+body.is-dark-nav #main-content {
+  width: 100% !important;
+  max-width: none !important;
+  margin: 0 !important;
+  padding-right: 0 !important;
+  padding-left: 0 !important;
+  padding-top: env(safe-area-inset-top, 0px) !important;
+}
+
+html.is-dark-nav #main-content > #collections-section,
+html.is-dark-nav #main-content > #binder-hub-section,
+html.is-dark-nav #main-content > #mycards-section {
+  width: 100% !important;
+  max-width: none !important;
+  margin: 0 !important;
+}
+
+#collections-section.is-dark-page,
+#collections-section.is-dark-page .collections-header,
+#binder-hub-section,
+#binder-hub-section header.digital-binder-header,
+#mycards-section.is-dark-page,
+#mycards-section.is-dark-page > .mycards-page-header,
+#user-profile-modal.is-dark-page,
+#user-profile-modal.is-dark-page header.profile-topbar,
+#user-profile-modal.is-dark-page #user-profile-body {
+  background-color: #09090b !important;
+  color: #ffffff !important;
+}
+
+#collections-section.is-dark-page .collections-header h1,
+#collections-section.is-dark-page .collections-header button,
+#user-profile-modal.is-dark-page .profile-topbar-title,
+#binder-hub-section header.digital-binder-header,
+#mycards-section.is-dark-page > .mycards-page-header h2 {
+  color: #ffffff !important;
+}
+
+#collections-section.is-dark-page .collections-header button {
+  background: #202228 !important;
+  border-color: #262830 !important;
+}
+
 /* Account / address headers stay white even if a parent screen is dark. */
 .account-page,
 .account-page-header,

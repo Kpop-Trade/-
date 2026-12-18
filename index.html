@@ -3376,8 +3376,14 @@ html.kp-ptr-pulling body {
   #kpop-bottom-nav .kpop-nav-btn.kpop-only-active > span {
     font-weight: 700 !important;
   }
-  #kpop-bottom-nav .kpop-nav-btn.kpop-only-active svg path {
+  #kpop-bottom-nav .kpop-nav-btn.kpop-only-active svg path,
+  #kpop-bottom-nav .kpop-nav-btn.kpop-only-active svg circle {
+    fill: none !important;
+    stroke: currentColor;
+  }
+  #kpop-bottom-nav #nav-home.kpop-only-active svg path {
     fill: currentColor !important;
+    stroke: none;
   }
   #kpop-bottom-nav .kpop-nav-btn > * { pointer-events: none; }
   #kpop-bottom-nav .nav-active-pill {
@@ -19764,7 +19770,7 @@ function getAiCardVectors() {
   function syncThemeByActiveTab(tabName = window.currentPageTab) {
     const activeTab = tabName || "home";
     const isMyPage = activeTab === "mypage";
-    const isBinderScreen = ["binder", "collection", "mycards"].includes(activeTab);
+    const isBinderScreen = ["binder", "collections", "collection", "mycards"].includes(activeTab);
     const search = document.getElementById("search-page");
     const searchOpen = !!(search && !search.classList.contains("hidden"));
     const pageLight = searchOpen || activeTab === "home" || activeTab === "mypage";
@@ -19910,6 +19916,6 @@ function getAiCardVectors() {
 <script src="./mybias-liquid-glass.js"></script>
 <script src="./js/x-integration.js?v=202612140844"></script>
 <script>window.XIntegration&&window.XIntegration.mount()</script>
-<link rel="stylesheet" href="./css/theme-light.css?v=20261218-theme-light">
+<link rel="stylesheet" href="./css/theme-light.css?v=20261218-dark-screens">
 </body>
 
