@@ -18,7 +18,13 @@ let submitting = false;
 function db() { return window.db; }
 function uid() { return window.currentUser?.uid || window.auth?.currentUser?.uid || ""; }
 function esc(value) {
-  return String(value ?? "").replace(/[&<>"']/g, (ch) => ({ "&": "&", "<": "<", ">": ">", '"': """, "'": "&#39;" }[ch]));
+  return String(value ?? "").replace(/[&<>"']/g, (ch) => {
+    if (ch === "&") return "&" + "amp;";
+    if (ch === "<") return "&" + "lt;";
+    if (ch === ">") return "&" + "gt;";
+    if (ch === '"') return "&" + "quot;";
+    return "&#" + "39;";
+  });
 }
 function yen(n) { return "¥" + Number(n || 0).toLocaleString("ja-JP"); }
 function katakana(value) { return /^[ァ-ヶー\s　]+$/.test(String(value || "").trim()); }
