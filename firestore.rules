@@ -2758,8 +2758,14 @@ service cloud.firestore {
     }
 
     match /goCampaigns/{campaignId} {
+      function goCampaignHasNoBank() {
+        return !request.resource.data.keys().hasAny([
+          'bankName', 'branchName', 'accountType', 'accountNumber', 'accountHolder'
+        ]);
+      }
       allow read: if true;
-      allow create, update, delete: if isAdmin();
+      allow create, update: if isAdmin() && goCampaignHasNoBank();
+      allow delete: if isAdmin();
 
       match /private/{docId} {
         allow read: if isAdmin();

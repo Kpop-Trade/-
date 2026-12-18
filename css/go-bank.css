@@ -119,6 +119,53 @@
   font-size: 11px;
   font-weight: 800;
 }
+#go-bank-modal .go-progress {
+  margin: 0 0 12px;
+  padding: 12px;
+  border: 1px solid #e5e7eb;
+  border-radius: 16px;
+  background: #ffffff;
+  color: #111827;
+}
+#go-bank-modal .go-progress-title { margin: 0; font-size: 13px; font-weight: 800; }
+#go-bank-modal .go-progress ol { list-style: none; margin: 8px 0 0; padding: 0; }
+#go-bank-modal .go-progress li {
+  display: flex;
+  gap: 10px;
+  align-items: flex-start;
+  margin-top: 8px;
+  color: #9ca3af;
+}
+#go-bank-modal .go-progress li span {
+  display: flex;
+  width: 22px;
+  height: 22px;
+  flex-shrink: 0;
+  align-items: center;
+  justify-content: center;
+  border: 1px solid #e5e7eb;
+  border-radius: 999px;
+  background: #ffffff;
+  font-size: 11px;
+  font-weight: 800;
+}
+#go-bank-modal .go-progress li strong { font-size: 13px; }
+#go-bank-modal .go-progress li p { margin: 2px 0 0; color: #4b5563; font-size: 12px; }
+#go-bank-modal .go-progress li.is-done,
+#go-bank-modal .go-progress li.is-now { color: #111827; }
+#go-bank-modal .go-progress li.is-done span { background: #fdf2f8; color: #be185d; border-color: #fbcfe8; }
+#go-bank-modal .go-progress li.is-now span { background: #de587c; color: #ffffff; border-color: #de587c; }
+#go-bank-modal .go-progress-actions { display: flex; flex-wrap: wrap; gap: 6px; margin-top: 8px; }
+#go-bank-modal .go-progress-btn {
+  border: 1px solid #e5e7eb;
+  border-radius: 999px;
+  background: #ffffff;
+  color: #111827;
+  padding: 8px 10px;
+  font-size: 12px;
+  font-weight: 800;
+}
+#go-bank-modal .go-progress-btn.is-now { background: #fdf2f8; color: #9d174d; border-color: #f9a8d4; }
 @media (min-width: 640px) {
   #go-bank-modal.is-open { align-items: center; }
   .go-bank-sheet { border-radius: 22px; max-height: 86vh; }

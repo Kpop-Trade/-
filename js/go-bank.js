@@ -13,6 +13,15 @@ const STATUS_LABEL = {
   cancelled: "キャンセル"
 };
 const MEMBERS = ["ウォニ", "ミンジュ", "イロハ", "モカ", "ユナ"];
+const PROGRESS_STEPS = [
+  ["recruiting", "募集・確認中"],
+  ["collecting", "振込受付中"],
+  ["ordered", "発注完了"],
+  ["shipping_intl", "海外発送・輸送中"],
+  ["arrived", "国内到着・検品中"],
+  ["shipping_jp", "国内発送中"],
+  ["completed", "完了"]
+];
 
 let campaign = null;
 let submitting = false;
@@ -297,19 +306,20 @@ async function renderMyOrders() {
   title("申込状況");
   body().innerHTML = `<p class="go-bank-muted">読み込み中…</p>`;
   const orders = await myOrders();
+  const back = `<button type="button" class="go-bank-submit" id="go-back" style="background:#111827">募集に戻る</button>`;
   if (!orders.length) {
-    body().innerHTML = `<p>まだ申込はありません。</p><button type="button" class="go-bank-submit" id="go-back">募集に戻る</button>`;
+    body().innerHTML = progressHtml() + `<p>まだ申込はありません。</p>` + back;
     document.getElementById("go-back").onclick = () => openSheet();
     return;
   }
-  body().innerHTML = orders.map((order) => `
+  body().innerHTML = progressHtml() + orders.map((order) => `
     <article class="go-bank-card" data-order="${esc(order.id)}">
       <div style="display:flex;justify-content:space-between;gap:8px"><strong>${esc(order.orderCode)}</strong><span class="go-bank-status">${esc(STATUS_LABEL[order.status] || order.status)}</span></div>
       <div class="go-bank-muted">${yen(order.totalAmount)} / 期限 ${esc(when(order.paymentDeadline))}</div>
       <div style="margin-top:4px">${(order.items || []).map((item) => `${esc(item.memberName)}×${esc(item.qty)}`).join("、")}</div>
       ${order.status === "pending" ? `<p class="go-bank-muted" style="margin-top:8px">購入確定後にこの申込の振込先口座を表示します。</p>` : ""}
       ${order.status === "awaiting_payment" ? `<div id="go-pay-${esc(order.id)}" class="go-bank-muted" style="margin-top:8px">振込先を確認しています…</div><label class="go-bank-label">振込日（任意）</label><input id="go-date-${esc(order.id)}" type="date"><label class="go-bank-label">メモ（任意）</label><input id="go-memo-${esc(order.id)}" maxlength="200"><button type="button" class="go-bank-submit" data-report="${esc(order.id)}">振込完了を報告する</button>` : ""}
-    </article>`).join("") + `<button type="button" class="go-bank-submit" id="go-back" style="background:#111827">募集に戻る</button>`;
+    </article>`).join("") + back;
   body().querySelectorAll("[data-report]").forEach((button) => {
     button.onclick = () => reportOrder(button.getAttribute("data-report"), button);
   });
@@ -351,13 +361,39 @@ function closeSheet() {
 window.openGoBankSheet = openSheet;
 window.closeGoBankSheet = closeSheet;
 
+function progressIndex() {
+  const key = campaign?.progressStep || "recruiting";
+  const index = PROGRESS_STEPS.findIndex(([id]) => id === key);
+  return index < 0 ? 0 : index;
+}
+function progressHtml() {
+  const current = progressIndex();
+  const memo = String(campaign?.progressMemo || "").trim();
+  const updated = when(campaign?.progressUpdatedAt);
+  return `<section id="go-progress" class="go-progress" aria-label="進行状況"><p class="go-progress-title">進行状況</p><ol>${PROGRESS_STEPS.map(([, label], index) => {
+    const state = index < current ? "is-done" : index === current ? "is-now" : "is-later";
+    const note = index === current && (memo || updated) ? `<p>${esc(memo)}${memo && updated ? " · " : ""}${esc(updated)}</p>` : "";
+    return `<li class="${state}"><span>${index < current ? "✓" : index + 1}</span><div><strong>${esc(label)}</strong>${note}</div></li>`;
+  }).join("")}</ol></section>`;
+}
+function paintProgress() {
+  const current = document.getElementById("go-progress");
+  if (!current) return;
+  const holder = document.createElement("div");
+  holder.innerHTML = progressHtml();
+  current.replaceWith(holder.firstElementChild);
+}
 function applyBanner() {
   const banner = document.getElementById("go-bank-banner");
   const text = document.getElementById("go-bank-banner-text");
-  if (!banner) return;
-  const show = !!(campaign && campaign.active);
-  banner.classList.toggle("hidden", !show);
-  if (text && show) text.textContent = campaign.notice || "【公式】共同購入 受付中（銀行振込限定）";
+  if (banner) {
+    const show = !!(campaign && campaign.active);
+    banner.classList.toggle("hidden", !show);
+    if (text && show) text.textContent = campaign.notice || "【公式】共同購入 受付中（銀行振込限定）";
+  }
+  paintProgress();
+  const now = document.getElementById("go-progress-now");
+  if (now) now.textContent = "現在：" + PROGRESS_STEPS[progressIndex()][1];
 }
 
 function subscribe() {
@@ -413,6 +449,13 @@ async function openAdmin() {
     ${MEMBERS.map((name) => `<div class="go-bank-row" style="margin-top:6px"><span style="flex:1;font-size:13px">${esc(name)}</span><input id="go-admin-price-${esc(memberId(name))}" type="number" min="0" value="${esc(price[name] || 0)}"></div>`).join("")}
     <button type="button" class="go-bank-submit" id="go-admin-save">募集を保存</button>
     <p id="go-admin-msg" class="go-bank-error"></p>
+    <h3 style="margin:18px 0 6px;font-size:14px">進行状況</h3>
+    <p id="go-progress-now" class="go-bank-muted">現在：${esc(PROGRESS_STEPS[progressIndex()][1])}</p>
+    <label class="go-bank-label">ひとことメモ（任意）</label>
+    <input id="go-progress-memo" maxlength="80" value="${esc(current.progressMemo || "")}" placeholder="例：◯日ごろ到着予定です">
+    <div class="go-progress-actions">
+      ${PROGRESS_STEPS.map(([id, label]) => `<button type="button" class="go-progress-btn${progressIndex() === PROGRESS_STEPS.findIndex(([key]) => key === id) ? " is-now" : ""}" data-progress="${id}">${esc(label)}</button>`).join("")}
+    </div>
     <h3 style="margin:18px 0 6px;font-size:14px">振込先（管理者だけが読めます）</h3>
     <input id="go-bank-name" placeholder="銀行名" style="margin-top:6px">
     <input id="go-bank-branch" placeholder="支店名" style="margin-top:6px">
@@ -430,6 +473,9 @@ async function openAdmin() {
     <div id="go-admin-list"></div>
   `;
     document.getElementById("go-admin-save").onclick = saveCampaign;
+    body().querySelectorAll("[data-progress]").forEach((button) => {
+      button.onclick = () => saveProgress(button.getAttribute("data-progress"), button);
+    });
     document.getElementById("go-bank-save").onclick = saveBank;
     document.getElementById("go-admin-q").oninput = () => paintAdmin();
     document.getElementById("go-admin-status").onchange = () => paintAdmin();
@@ -458,6 +504,27 @@ async function openAdmin() {
     if (list) list.textContent = "応募一覧を読み込めませんでした";
     window.showToast?.("応募一覧を読み込めませんでした", "error");
   });
+}
+async function saveProgress(step, button) {
+  const label = (PROGRESS_STEPS.find(([id]) => id === step) || [, step])[1];
+  if (!window.confirm(`本当に「${label}」にしますか？`)) return;
+  button.disabled = true;
+  try {
+    await setDoc(doc(db(), "goCampaigns", CAMPAIGN_ID), {
+      progressStep: step,
+      progressMemo: document.getElementById("go-progress-memo")?.value.trim().slice(0, 80) || "",
+      progressUpdatedAt: serverTimestamp()
+    }, { merge: true });
+    window.showToast?.("進行状況を更新しました", "success");
+    const now = document.getElementById("go-progress-now");
+    if (now) now.textContent = "現在：" + label;
+    body()?.querySelectorAll("[data-progress]").forEach((el) => {
+      el.classList.toggle("is-now", el.getAttribute("data-progress") === step);
+    });
+  } catch (error) {
+    console.warn(error);
+    window.showToast?.("進行状況を更新できませんでした", "error");
+  } finally { button.disabled = false; }
 }
 async function saveCampaign() {
   const button = document.getElementById("go-admin-save");
