@@ -5072,6 +5072,15 @@ body.home-tab #market-drafts-fab {
   justify-content: center;
 }
 
+/* 出品FABは下書きFABと同じく home-tab で初期表示する。
+   switchTab 未実行の初回ロードでも hidden/flex クラスに依存しない。 */
+body.home-tab #sell-fab {
+  display: flex !important;
+}
+body:not(.home-tab) #sell-fab {
+  display: none !important;
+}
+
 .collections-page {
   min-height: calc(100dvh - 76px);
   padding: 16px 14px 112px;

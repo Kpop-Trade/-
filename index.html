@@ -82,9 +82,9 @@
   <script src="https://cdnjs.cloudflare.com/ajax/libs/jszip/3.10.1/jszip.min.js?v=202612140844"></script>
 
   <script src="./js/tailwind-config.js?v=202612140844"></script>
-  <link rel="stylesheet" href="./styles.css?v=20261219-listing-light">
+  <link rel="stylesheet" href="./styles.css?v=20261219-listing-light-fab">
   <link rel="stylesheet" href="./css/listing-tap.css?v=20261219-listing-light">
-  <link rel="stylesheet" href="./css/social-feed.css?v=20261216-r2">
+  <link rel="stylesheet" href="./css/social-feed.css?v=20261219-sell-fab-init">
   <link rel="stylesheet" href="./css/smart-card-scanner.css?v=202612140844">
   <link rel="stylesheet" href="./liquid-glass.css?v=202612140844">
   <link rel="stylesheet" href="./mycards-binder.css?v=20261217-photo-modal">
@@ -3296,7 +3296,7 @@ html.kp-ptr-pulling body {
     };
   </script>
 
-  <button id="sell-fab" type="button" onclick="openPostTypeSheet()" aria-label="出品・募集を作成" class="market-create-fab hidden fixed z-30 items-center justify-center">
+  <button id="sell-fab" type="button" onclick="openPostTypeSheet()" aria-label="出品・募集を作成" class="market-create-fab flex fixed z-30 items-center justify-center">
     <span aria-hidden="true">＋</span>
   </button>
   <button id="market-drafts-fab" type="button" onclick="window.openListingDraftsPanel && window.openListingDraftsPanel()" aria-label="出品の下書きを開く">下書き</button>
@@ -5081,7 +5081,7 @@ html.kp-ptr-pulling body {
   <script src="./js/ai-support.js?v=202612140844"></script>
   <script src="./js/daily-gacha.js?v=202612140844"></script>
   <script src="./js/auth-last-provider.js?v=20261218-login-modal"></script>
-  <script type="module" src="./js/app-main.js?v=20261219-trade-report"></script>
+  <script type="module" src="./js/app-main.js?v=20261219-sell-fab-init"></script>
   <script type="module" src="./js/go-bank.js?v=20261218-go-cancel"></script>
   <script type="module" src="./js/guest-login-screen.js?v=20261218-login-modal"></script>
 
@@ -7303,6 +7303,15 @@ window.ILLIT_CARD_ALBUMS = ILLIT_CARD_ALBUMS;
         renderHomeFeed();
       }
     };
+    function syncMarketCreateFab(tab) {
+      const fab = document.getElementById("sell-fab");
+      if (!fab) return;
+      const show = tab === "home" && !document.body.classList.contains("social-feed-active");
+      fab.classList.toggle("hidden", !show);
+      fab.classList.toggle("flex", show);
+    }
+    window.syncMarketCreateFab = syncMarketCreateFab;
+
     window.switchTab = function(tab) {
       if (tab !== "home") window.socialFeed?.hide();
       if (tab === "home" && window.socialFeed?.enabled) {
@@ -7326,6 +7335,7 @@ window.ILLIT_CARD_ALBUMS = ILLIT_CARD_ALBUMS;
         });
         window.LiquidGlass?.nav?.(document.getElementById("kpop-bottom-nav"));
         window.socialFeed.show();
+        syncMarketCreateFab("home");
         window.scrollTo(0, 0);
         return;
       }
@@ -7414,9 +7424,7 @@ window.ILLIT_CARD_ALBUMS = ILLIT_CARD_ALBUMS;
       if (adminSec) adminSec.classList.toggle("hidden", tab !== 'admin');
       if (autoGoPage) autoGoPage.classList.toggle("hidden", tab !== 'autogo');
       if (binderHub) binderHub.classList.toggle("hidden", tab !== "binder");
-      const fab = document.getElementById("sell-fab");
-      fab.classList.toggle("hidden", tab !== 'home');
-      fab.classList.toggle("flex", tab === 'home');
+      syncMarketCreateFab(tab);
       if (tab === 'post') scheduleTabWork(() => renderSellTab());
       if (tab === 'mypage') {
         scheduleTabWork(() => {
@@ -7469,6 +7477,8 @@ window.ILLIT_CARD_ALBUMS = ILLIT_CARD_ALBUMS;
       if (typeof window.updateTopStatusBarColor === "function") window.updateTopStatusBarColor();
       if (typeof window.syncNavGlass === "function") window.syncNavGlass();
     };
+    // Initial paint is already home-tab in HTML; sync FAB classes without waiting for a tab switch.
+    syncMarketCreateFab(currentPageTab || "home");
 
     function getOrCreateDeviceId() {
       // Safari プライベート等で localStorage が落ちても、同一セッション内は安定した ID を返す
