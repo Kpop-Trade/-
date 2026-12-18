@@ -2168,7 +2168,7 @@ html.kp-ptr-pulling body {
 
     <div id="search-results-view" class="hidden min-h-0 flex-1 flex flex-col overflow-hidden">
       <!-- Only the top search bar (sibling above) stays fixed; filters scroll with results. -->
-      <div class="min-h-0 flex-1 overflow-y-auto overflow-x-hidden overscroll-contain pb-40">
+      <div class="min-h-0 flex-1 overflow-y-auto overflow-x-hidden overscroll-contain pb-8">
         <div class="px-4 pt-1">
           <div class="text-[11px] font-bold text-gray-500 mb-1" data-i18n="home.albumFilter">アルバムで絞り込み</div>
           <div id="search-itunes-albums" class="itunes-album-host hidden" aria-live="polite"></div>
@@ -2191,6 +2191,9 @@ html.kp-ptr-pulling body {
             <button type="button" onclick="openFilterModal()" class="whitespace-nowrap rounded-full px-2 py-1.5 text-[11px] font-medium text-gray-700">絞り込み</button>
           </div>
         </div>
+        <div class="flex items-center px-4 py-2">
+          <button id="save-search-button" type="button" onclick="saveCurrentSearch()" class="inline-flex items-center gap-1 whitespace-nowrap rounded-full border border-gray-200 bg-white px-3 py-1.5 text-[11px] font-medium text-gray-700 shadow-none" aria-pressed="false"><span class="save-search-heart" aria-hidden="true">♡</span><span class="save-search-label">条件を保存</span></button>
+        </div>
         <div class="px-3 pt-2">
           <div id="search-results-container" style="display:grid;grid-template-columns:repeat(3, 1fr);grid-auto-flow:dense;gap:4px;border-radius:12px;overflow:hidden"></div>
           <div id="search-load-more" class="hidden py-3 text-center">
@@ -2198,7 +2201,6 @@ html.kp-ptr-pulling body {
           </div>
         </div>
       </div>
-      <button id="save-search-button" type="button" onclick="saveCurrentSearch()" class="fixed left-1/2 z-[1002] -translate-x-1/2 whitespace-nowrap rounded-full bg-gray-900 px-6 py-3 text-sm font-bold text-white shadow-lg" style="bottom:calc(6rem + env(safe-area-inset-bottom))">♡ この検索条件を保存する</button>
     </div>
   </div>
 
