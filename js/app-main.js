@@ -3587,6 +3587,16 @@ window.triggerHeartPop = function(button) {
       </div>`;
     };
 
+    function syncMarketCreateFab(tab) {
+      const fab = document.getElementById("sell-fab");
+      if (!fab) return;
+      // Social feed home replaces the market UI; keep the create FAB hidden there.
+      const show = tab === "home" && !document.body.classList.contains("social-feed-active");
+      fab.classList.toggle("hidden", !show);
+      fab.classList.toggle("flex", show);
+    }
+    window.syncMarketCreateFab = syncMarketCreateFab;
+
     window.switchTab = function(tab) {
       if (tab !== "home") window.socialFeed?.hide();
       if (tab === "home" && window.socialFeed?.enabled) {
@@ -3611,6 +3621,7 @@ window.triggerHeartPop = function(button) {
         window.LiquidGlass?.nav?.(document.getElementById("kpop-bottom-nav"));
         window.setLiquidNavTab?.("home");
         window.socialFeed.show();
+        syncMarketCreateFab("home");
         window.scrollTo(0, 0);
         if (typeof window.updateTopStatusBarColor === "function") window.updateTopStatusBarColor(true);
         return;
@@ -3706,9 +3717,7 @@ window.triggerHeartPop = function(button) {
       if (adminSec) adminSec.classList.toggle("hidden", tab !== 'admin');
       if (autoGoPage) autoGoPage.classList.toggle("hidden", tab !== 'autogo');
       if (binderHub) binderHub.classList.toggle("hidden", tab !== "binder");
-      const fab = document.getElementById("sell-fab");
-      fab.classList.toggle("hidden", tab !== 'home');
-      fab.classList.toggle("flex", tab === 'home');
+      syncMarketCreateFab(tab);
       if (tab === 'post') scheduleTabWork(() => renderSellTab());
       if (tab === 'mypage') {
         scheduleTabWork(() => activateMypagePage());
@@ -3758,6 +3767,8 @@ window.triggerHeartPop = function(button) {
       if (typeof window.updateTopStatusBarColor === "function") window.updateTopStatusBarColor();
       if (typeof window.syncNavGlass === "function") window.syncNavGlass();
     };
+    // Initial paint is already home-tab in HTML; sync FAB classes without waiting for a tab switch.
+    syncMarketCreateFab(currentPageTab || "home");
     const mainNav = document.getElementById("kpop-bottom-nav");
     if (mainNav && !mainNav.__myBiasGlassRouteBound) {
       mainNav.__myBiasGlassRouteBound = true;
