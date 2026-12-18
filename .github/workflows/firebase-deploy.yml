@@ -24,6 +24,14 @@ jobs:
         uses: actions/setup-node@v4
         with:
           node-version: "22"
+          cache: npm
+          cache-dependency-path: island/package-lock.json
+
+      - name: Build Liquid Glass islands
+        working-directory: island
+        run: |
+          npm ci
+          npm run build
 
       - name: Deploy Hosting
         env:

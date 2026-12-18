@@ -1,0 +1,164 @@
+@import "tailwindcss";
+
+/* Island dock chrome — host page sets --nav-dock-bg per active screen. */
+:root {
+  --nav-dock-bg: #ffffff;
+}
+
+html.is-dark-nav {
+  --nav-dock-bg: #09090b;
+}
+
+.liquid-nav-shell {
+  position: fixed;
+  left: 0;
+  right: 0;
+  bottom: 0;
+  z-index: 900;
+  pointer-events: none;
+}
+
+.liquid-nav-dock-bg {
+  position: absolute;
+  inset: 0;
+  pointer-events: none;
+  background: linear-gradient(
+    to top,
+    var(--nav-dock-bg) 0%,
+    var(--nav-dock-bg) calc(env(safe-area-inset-bottom, 0px) + 28px),
+    color-mix(in srgb, var(--nav-dock-bg) 72%, transparent) 62%,
+    transparent 100%
+  );
+  transition: background-color 0.28s ease, opacity 0.28s ease;
+  /* background shorthand doesn't transition well; also tint a solid layer */
+  background-color: transparent;
+}
+
+.liquid-nav-dock-bg::before {
+  content: "";
+  position: absolute;
+  left: 0;
+  right: 0;
+  bottom: 0;
+  height: calc(env(safe-area-inset-bottom, 0px) + 36px);
+  background: var(--nav-dock-bg);
+  transition: background-color 0.28s ease;
+}
+
+.liquid-nav-float {
+  pointer-events: auto;
+  position: relative;
+  margin: 0 14px max(10px, env(safe-area-inset-bottom, 0px));
+  transform-origin: center bottom;
+  transform: scale(1) translateY(0);
+  transition:
+    transform 0.25s cubic-bezier(0.22, 1, 0.36, 1),
+    opacity 0.25s ease;
+  will-change: transform;
+}
+
+.liquid-nav-float.is-compact {
+  transform: scale(0.88) translateY(4px);
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .liquid-nav-float,
+  .liquid-nav-dock-bg,
+  .liquid-nav-dock-bg::before {
+    transition: none !important;
+  }
+}
+
+.liquid-nav-tabs {
+  width: 100% !important;
+  max-width: 460px;
+  margin-inline: auto;
+  display: flex !important;
+  border-radius: 9999px !important;
+  min-height: 60px;
+  padding: 4px !important;
+  box-sizing: border-box;
+  -webkit-backdrop-filter: blur(16px) saturate(1.4);
+  backdrop-filter: blur(16px) saturate(1.4);
+  box-shadow: 0 10px 28px rgba(17, 24, 39, 0.12);
+}
+
+.liquid-nav-tabs > * {
+  flex: 1 1 0 !important;
+  min-width: 0 !important;
+  height: auto !important;
+  min-height: 52px !important;
+  padding-inline: 2px !important;
+  flex-direction: column !important;
+  gap: 2px !important;
+}
+
+html:not(.is-dark-nav) .liquid-nav-tabs {
+  background: rgba(255, 255, 255, 0.72) !important;
+  border: 1px solid rgba(17, 24, 39, 0.08);
+  color: #111827;
+}
+
+html.is-dark-nav .liquid-nav-tabs {
+  background: rgba(22, 23, 27, 0.78) !important;
+  border: 1px solid rgba(255, 255, 255, 0.14);
+  box-shadow: 0 10px 28px rgba(0, 0, 0, 0.35);
+  color: #f4f4f6;
+}
+
+/* Active pill contrast: dark lens on light dock, frosted lens on dark dock. */
+html:not(.is-dark-nav) .liquid-nav-tabs button:has([data-glass-highlight]),
+html:not(.is-dark-nav) .liquid-nav-tabs button:has([data-glass-highlight]) .liquid-nav-item-label {
+  color: #ffffff !important;
+}
+
+html.is-dark-nav .liquid-nav-tabs button:has([data-glass-highlight]),
+html.is-dark-nav .liquid-nav-tabs button:has([data-glass-highlight]) .liquid-nav-item-label {
+  color: #ffffff !important;
+}
+
+.liquid-nav-item-label {
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  justify-content: center;
+  gap: 2px;
+  line-height: 1;
+}
+
+.liquid-nav-item-label svg {
+  width: 20px;
+  height: 20px;
+}
+
+.liquid-nav-item-label span {
+  font-size: 10px;
+  font-weight: 700;
+  letter-spacing: -0.02em;
+}
+
+/* Keep main content clear of the floating dock. */
+body.has-liquid-nav #main-content {
+  padding-bottom: calc(96px + env(safe-area-inset-bottom, 0px)) !important;
+}
+
+.liquid-confirm-root {
+  width: 100%;
+  margin-top: 12px;
+}
+
+/* Hide replaced vanilla controls while islands are mounted. */
+#kpop-bottom-nav.liquid-nav-replaced {
+  display: none !important;
+  pointer-events: none !important;
+}
+
+#go-submit.liquid-confirm-replaced,
+#purchase-payment-link-submit.liquid-confirm-replaced {
+  position: absolute !important;
+  width: 1px !important;
+  height: 1px !important;
+  opacity: 0 !important;
+  pointer-events: none !important;
+  overflow: hidden !important;
+}

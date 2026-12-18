@@ -3431,8 +3431,7 @@ html.kp-ptr-pulling body {
       <span class="text-[10.5px] tracking-tight text-[#111111] font-bold" data-i18n="nav.mypage">マイページ</span>
     </button>
   </nav>
-
-
+  <div id="liquid-nav-root" aria-live="polite"></div>
 
   <footer class="max-w-5xl mx-auto px-4 pb-32 text-center text-[11px] text-gray-500 space-x-3 drop-shadow-sm font-bold flex flex-wrap justify-center gap-y-2">
     <a href="/terms" class="underline hover:text-gray-700" data-i18n="footer.terms">利用規約</a>
@@ -4177,6 +4176,7 @@ html.kp-ptr-pulling body {
         <button type="button" onclick="closePurchasePaymentLinkModal()" class="flex-1 rounded-full border border-gray-300 bg-white py-3 text-sm font-bold text-gray-700">キャンセル</button>
         <button id="purchase-payment-link-submit" type="submit" disabled class="flex-1 rounded-full bg-[#ff3b30] py-3 text-sm font-bold text-white disabled:cursor-not-allowed disabled:opacity-40">購入確定する</button>
       </div>
+      <div id="liquid-confirm-root" class="liquid-confirm-slot" hidden></div>
     </form>
   </div>
 
@@ -19010,6 +19010,8 @@ function getAiCardVectors() {
 <script src="./js/nav-glass.js?v=202612140844"></script>
 <script src="./js/liquid-glass.js?v=202612140844"></script>
 <script src="./mybias-liquid-glass.js?v=202612140844"></script>
+<link rel="stylesheet" href="./island/dist/liquid-island.css?v=20261218-liquid-island">
+<script src="./island/dist/liquid-island.js?v=20261218-liquid-island" defer></script>
 
 
 <div id="bulk-slot-editor-modal" class="fixed inset-0 hidden z-[90] bg-black/80 backdrop-blur-sm flex flex-col justify-between p-3">
@@ -19787,6 +19789,7 @@ function getAiCardVectors() {
     const foregroundDark = darkScreen && !covered;
     document.documentElement.classList.toggle("is-dark-nav", foregroundDark);
     document.body.classList.toggle("is-dark-nav", foregroundDark);
+    document.documentElement.classList.toggle("dark", foregroundDark);
     const canvas = foregroundDark ? STATUS_BAR_COLOR : "#FFFFFF";
     const chrome = canvas;
     const banner = canvas;
@@ -19798,6 +19801,7 @@ function getAiCardVectors() {
     document.body.classList.toggle("binder-screen-active", isBinderScreen);
     document.documentElement.style.backgroundColor = canvas;
     document.documentElement.style.setProperty("--banner-top-color", banner);
+    document.documentElement.style.setProperty("--nav-dock-bg", canvas);
     document.body.style.setProperty("background-color", canvas, "important");
     return { isMyPage, isBinderScreen, useBlackTheme: foregroundDark, canvas, chrome, banner, overlayOpen: covered };
   }
