@@ -82,7 +82,7 @@
   <script src="https://cdnjs.cloudflare.com/ajax/libs/jszip/3.10.1/jszip.min.js?v=202612140844"></script>
 
   <script src="./js/tailwind-config.js?v=202612140844"></script>
-  <link rel="stylesheet" href="./styles.css?v=20261218-search-detail-fix">
+  <link rel="stylesheet" href="./styles.css?v=20261219-trade-room-light">
   <link rel="stylesheet" href="./css/social-feed.css?v=20261216-r2">
   <link rel="stylesheet" href="./css/smart-card-scanner.css?v=202612140844">
   <link rel="stylesheet" href="./liquid-glass.css?v=202612140844">
@@ -4753,22 +4753,26 @@ html.kp-ptr-pulling body {
         </section>
         <section id="room-address-box"></section>
         <button id="room-counterparty" type="button" onclick="openSellerProfileFromRoom()" class="trade-room-counterparty w-full"></button>
-        <section class="trade-room-chat-section rounded-2xl border border-gray-200 bg-white">
-          <div id="room-messages" class="trade-room-messages space-y-3 px-3 py-4"></div>
+        <section class="trade-room-chat-section rounded-2xl border border-gray-200 bg-white overflow-hidden">
+          <div class="border-b border-gray-100 px-3 py-3">
+            <h3 class="text-sm font-bold text-gray-900">取引連絡</h3>
+          </div>
+          <div id="room-messages" class="trade-room-messages space-y-4 px-3 py-4"></div>
           <div class="trade-room-quick-replies flex gap-2 overflow-x-auto px-3 py-2 hide-scrollbar">
-            <button type="button" onclick="sendQuickMsg('よろしくおねがいします！')" class="trade-room-chip">👋 よろしくお願いします</button>
-            <button type="button" onclick="sendQuickMsg('水濡れ・折れ防止をして発送いたします！')" class="trade-room-chip">📦 梱包します</button>
-            <button type="button" onclick="sendQuickMsg('本日発送いたしました！到着までお待ちください。')" class="trade-room-chip">📮 発送しました</button>
-            <button type="button" onclick="sendQuickMsg('無事に受け取りました！丁寧な取引ありがとうございました✨')" class="trade-room-chip">✨ 受取完了</button>
-            <button type="button" onclick="sendQuickMsg('アズカリで決済しましょう！取引ルームの「アズカリで決済」ボタンからアプリを開けます。')" class="trade-room-chip">💳 アズカリ案内</button>
+            <button type="button" onclick="sendQuickMsg('よろしくおねがいします！')" class="trade-room-chip">よろしくお願いします</button>
+            <button type="button" onclick="sendQuickMsg('水濡れ・折れ防止をして発送いたします！')" class="trade-room-chip">梱包します</button>
+            <button type="button" onclick="sendQuickMsg('本日発送いたしました！到着までお待ちください。')" class="trade-room-chip">発送しました</button>
+            <button type="button" onclick="sendQuickMsg('無事に受け取りました！丁寧な取引ありがとうございました✨')" class="trade-room-chip">受取完了</button>
+            <button type="button" onclick="sendQuickMsg('アズカリで決済しましょう！取引ルームの「アズカリで決済」ボタンからアプリを開けます。')" class="trade-room-chip">アズカリ案内</button>
           </div>
           <div id="room-composer" class="space-y-2 border-t border-gray-100 p-3">
             <input id="image-input" type="file" accept="image/*" class="hidden" onchange="sendImage(this)">
-            <div class="trade-room-input-wrap relative">
-              <textarea id="room-input" maxlength="1000" rows="3" placeholder="取引メッセージを入力" class="block min-h-[84px] w-full resize-y rounded-xl border border-gray-300 bg-white py-3 pl-3 pr-12 text-base text-gray-900 focus:border-blue-400 focus:outline-none focus:ring-2 focus:ring-blue-100"></textarea>
-              <button id="room-photo" type="button" onclick="document.getElementById('image-input').click()" aria-label="写真を添付" class="absolute bottom-2 right-2 flex h-9 w-9 items-center justify-center rounded-full border border-gray-300 bg-white text-lg text-gray-700">📷</button>
+            <div class="trade-room-input-wrap">
+              <textarea id="room-input" maxlength="1000" rows="4" placeholder="メッセージを入力" class="block min-h-[96px] w-full resize-y rounded-xl border border-gray-300 bg-white px-3 py-3 text-base text-gray-900 focus:border-pink-300 focus:outline-none focus:ring-2 focus:ring-pink-100"></textarea>
             </div>
-            <button id="room-send" type="button" onclick="sendMessage()" class="w-full rounded-xl bg-blue-600 px-4 py-3 text-sm font-bold text-white hover:bg-blue-700">取引メッセージを送る</button>
+            <button id="room-photo" type="button" onclick="document.getElementById('image-input').click()" class="trade-room-attach-btn">ファイルを添付する</button>
+            <button id="room-send" type="button" onclick="sendMessage()" class="trade-room-send-btn">送信する</button>
+            <div class="trade-room-notice">取引連絡ではSNSへの誘導や外部での直接取引を禁止しています。トラブル防止のため、発送・受取・評価は本画面の案内に従って進めてください。</div>
           </div>
         </section>
         <section class="trade-room-info-section rounded-2xl border border-gray-200 bg-white p-3">
@@ -4998,7 +5002,7 @@ html.kp-ptr-pulling body {
   <script src="./js/ai-support.js?v=202612140844"></script>
   <script src="./js/daily-gacha.js?v=202612140844"></script>
   <script src="./js/auth-last-provider.js?v=20261218-login-modal"></script>
-  <script type="module" src="./js/app-main.js?v=20261218-search-detail-fix"></script>
+  <script type="module" src="./js/app-main.js?v=20261219-trade-room-light"></script>
   <script type="module" src="./js/go-bank.js?v=20261218-go-cancel"></script>
   <script type="module" src="./js/guest-login-screen.js?v=20261218-login-modal"></script>
 
@@ -20093,6 +20097,6 @@ function getAiCardVectors() {
 <script src="./mybias-liquid-glass.js"></script>
 <script src="./js/x-integration.js?v=202612140844"></script>
 <script>window.XIntegration&&window.XIntegration.mount()</script>
-<link rel="stylesheet" href="./css/theme-light.css?v=20261218-search-light">
+<link rel="stylesheet" href="./css/theme-light.css?v=20261219-trade-room-light">
 </body>
 

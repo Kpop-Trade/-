@@ -2050,9 +2050,19 @@ service cloud.firestore {
       }
 
       // 取引当事者のみが読める配送先共有（完了後に自動削除）
+      // 売却: 発送通知後は相手の配送先を読めなくし、プライバシー保護する（本人の自配送先は可）
       match /shipping/{userId} {
         allow read: if isTradeParticipant(tradeId)
-          && get(/databases/$(database)/documents/trades/$(tradeId)).data.status == 'shipping';
+          && get(/databases/$(database)/documents/trades/$(tradeId)).data.status == 'shipping'
+          && (
+            request.auth.uid == userId
+            || get(/databases/$(database)/documents/trades/$(tradeId)).data.get('isSell', false) != true
+            || get(/databases/$(database)/documents/trades/$(tradeId)).data.get('shipped', {}).get(
+              get(/databases/$(database)/documents/trades/$(tradeId)).data.get('isBuy', false) == true
+                ? get(/databases/$(database)/documents/trades/$(tradeId)).data.applicantId
+                : get(/databases/$(database)/documents/trades/$(tradeId)).data.ownerId
+            , false) != true
+          );
         allow create, update: if isNotSuspended()
           && request.auth.uid == userId
           && isTradeParticipant(tradeId)

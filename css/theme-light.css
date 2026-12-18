@@ -245,16 +245,47 @@ header.account-page-header {
 #trades-modal > div,
 #room-modal,
 #room-modal > .trade-room-page,
+#room-modal .trade-room-content {
+  background: #F5F5F7 !important;
+  color: #111827 !important;
+  border-color: #e5e7eb !important;
+}
+
 #room-modal .trade-room-header,
-#room-modal .trade-room-content,
 #room-modal .trade-room-status-card,
 #room-modal .trade-room-counterparty,
 #room-modal .trade-room-chat-section,
 #room-modal .trade-room-info-section,
+#room-modal #hq-panel,
+#room-modal .trade-address-card,
 #digital-binder-page {
-  background: #ffffff !important;
+  overflow: hidden;
+  border-radius: 16px !important;
+  background: #FFFFFF !important;
   color: #111827 !important;
   border-color: #e5e7eb !important;
+}
+
+#room-modal .trade-room-header {
+  border-radius: 0 !important;
+}
+
+#room-modal .trade-room-chip {
+  border-color: #D1D5DB !important;
+  background: #F3F4F6 !important;
+  color: #374151 !important;
+}
+
+#room-modal .trade-room-send-btn {
+  background: #FFFFFF !important;
+  color: #EC4899 !important;
+  border-color: #EC4899 !important;
+}
+
+#room-modal .trade-room-attach-btn {
+  background: #FFFFFF !important;
+  color: #374151 !important;
+  border-color: #D1D5DB !important;
 }
 
 #post-modal.post-modal--listing input:not([type="checkbox"]):not([type="radio"]),
@@ -304,10 +335,15 @@ header.account-page-header {
 #post-modal.post-modal--listing #post-submit-btn,
 #serial-submit-btn,
 #group-submit-btn,
-#room-send,
 #bundle-request-submit,
 #exchange-apply-submit {
   background: #de587c !important;
   color: #ffffff !important;
   border-color: #de587c !important;
+}
+
+#room-modal #room-send.trade-room-send-btn {
+  background: #FFFFFF !important;
+  color: #EC4899 !important;
+  border-color: #EC4899 !important;
 }

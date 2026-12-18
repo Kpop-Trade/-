@@ -721,7 +721,7 @@
       min-height: 0;
       overflow: hidden;
       padding: 0;
-      background: #fff !important;
+      background: #F5F5F7 !important;
       backdrop-filter: none !important;
       -webkit-backdrop-filter: none !important;
       overscroll-behavior: none;
@@ -736,6 +736,7 @@
       min-height: 0;
       margin: 0;
       overflow: hidden;
+      background: #F5F5F7;
       animation: none !important;
       transform: none !important;
     }
@@ -746,8 +747,16 @@
       flex: 0 0 auto;
       flex-shrink: 0;
       height: 56px !important;
-      background: #fff;
+      background: #FFFFFF;
       padding-top: env(safe-area-inset-top, 0px);
+    }
+    .trade-room-status-card,
+    .trade-room-info-section,
+    .trade-room-chat-section,
+    .trade-room-counterparty {
+      overflow: hidden;
+      border-radius: 16px;
+      background: #FFFFFF;
     }
     .trade-room-content {
       flex: 1 1 auto;
@@ -761,56 +770,73 @@
       box-shadow: 0 1px 3px rgba(17, 24, 39, 0.06);
     }
     .trade-status-steps {
-      display: grid;
-      grid-template-columns: repeat(3, minmax(0, 1fr));
-      gap: 0.5rem;
-    }
-    .trade-status-steps-four {
-      grid-template-columns: repeat(4, minmax(0, 1fr));
-      gap: 0.25rem;
+      display: flex;
+      align-items: flex-start;
+      justify-content: space-between;
+      gap: 0;
+      width: 100%;
     }
     .trade-status-step {
+      position: relative;
       display: flex;
+      flex: 1 1 0;
       min-width: 0;
-      align-items: center;
-      justify-content: center;
-      gap: 0.3rem;
-      border: 1px solid #e5e7eb;
-      border-radius: 9999px;
-      padding: 0.45rem 0.25rem;
-      color: #6b7280;
-      font-size: 0.7rem;
-      font-weight: 600;
-      white-space: nowrap;
-    }
-    .trade-status-steps-four .trade-status-step {
       flex-direction: column;
-      gap: 0.15rem;
-      min-height: 3.5rem;
-      padding: 0.35rem 0.2rem;
-      font-size: 0.6rem;
-      line-height: 1.2;
-      text-align: center;
-      white-space: normal;
-      overflow-wrap: anywhere;
-    }
-    .trade-status-step-number {
+      align-items: center;
+      gap: 0.35rem;
       color: #9ca3af;
       font-size: 0.65rem;
+      font-weight: 500;
+      line-height: 1.25;
+      text-align: center;
     }
-    .trade-status-step.is-complete {
-      border-color: #bfdbfe;
-      background: #eff6ff;
-      color: #1d4ed8;
+    .trade-status-step:not(:last-child)::after {
+      content: "";
+      position: absolute;
+      top: 13px;
+      left: calc(50% + 16px);
+      right: calc(-50% + 16px);
+      height: 2px;
+      background: #D1D5DB;
+      pointer-events: none;
+    }
+    .trade-status-step.is-complete:not(:last-child)::after,
+    .trade-status-step.is-current:not(:last-child)::after {
+      background: #EC4899;
+    }
+    .trade-status-step-number {
+      display: inline-flex;
+      align-items: center;
+      justify-content: center;
+      width: 26px;
+      height: 26px;
+      border-radius: 9999px;
+      border: 2px solid #D1D5DB;
+      background: #FFFFFF;
+      color: #9ca3af;
+      font-size: 0.7rem;
+      font-weight: 700;
+      line-height: 1;
+      z-index: 1;
+    }
+    .trade-status-step.is-complete .trade-status-step-number {
+      border-color: #EC4899;
+      background: #EC4899;
+      color: #FFFFFF;
     }
     .trade-status-step.is-current {
-      border-color: #7c3aed;
-      background: #f5f3ff;
-      color: #5b21b6;
+      color: #111827;
       font-weight: 700;
     }
     .trade-status-step.is-current .trade-status-step-number {
-      color: #6d28d9;
+      border-color: #EC4899;
+      background: #FFFFFF;
+      color: #EC4899;
+      box-shadow: 0 0 0 2px rgba(236, 72, 153, 0.18);
+    }
+    .trade-status-step.is-complete {
+      color: #EC4899;
+      font-weight: 600;
     }
     .trade-progress-list {
       display: grid;
@@ -848,24 +874,71 @@
       text-align: left;
     }
     .trade-room-chat-section {
-      overflow: hidden;
+      overflow: visible;
+      border-radius: 16px;
+      background: #FFFFFF;
     }
     .trade-room-messages {
       min-height: 120px;
+      max-height: none;
+      overflow: visible;
     }
     .trade-room-chip {
       flex: 0 0 auto;
-      border: 1px solid #dbeafe;
+      border: 1px solid #D1D5DB;
       border-radius: 9999px;
-      background: #eff6ff;
+      background: #F3F4F6;
       padding: 0.45rem 0.75rem;
-      color: #1e40af;
+      color: #374151;
       font-size: 0.75rem;
       font-weight: 600;
       white-space: nowrap;
     }
+    .trade-room-attach-btn,
+    .trade-room-send-btn {
+      display: block;
+      width: 100%;
+      border-radius: 12px;
+      padding: 0.85rem 1rem;
+      font-size: 0.875rem;
+      font-weight: 700;
+      text-align: center;
+    }
+    .trade-room-attach-btn {
+      border: 1px solid #D1D5DB;
+      background: #FFFFFF;
+      color: #374151;
+    }
+    .trade-room-send-btn {
+      border: 1.5px solid #EC4899;
+      background: #FFFFFF;
+      color: #EC4899;
+    }
+    .trade-room-notice {
+      border-radius: 12px;
+      background: #F3F4F6;
+      padding: 0.75rem 0.85rem;
+      color: #6B7280;
+      font-size: 0.7rem;
+      line-height: 1.5;
+    }
+    .trade-room-older-btn {
+      display: flex;
+      width: 100%;
+      align-items: center;
+      justify-content: center;
+      gap: 0.35rem;
+      margin-bottom: 0.75rem;
+      border: 1px solid #E5E7EB;
+      border-radius: 9999px;
+      background: #FFFFFF;
+      padding: 0.55rem 0.85rem;
+      color: #4B5563;
+      font-size: 0.75rem;
+      font-weight: 600;
+    }
     .trade-room-input-wrap textarea {
-      padding-bottom: 2.75rem;
+      min-height: 96px;
     }
     .trade-room-back {
       touch-action: manipulation;
@@ -897,25 +970,51 @@
       margin-bottom: 0.35rem;
     }
     .room-message-bubble {
-      max-width: min(100%, 300px);
+      max-width: min(100%, 92%);
       overflow-wrap: anywhere;
+      border: none;
+    }
+    .room-message-bubble.is-peer {
+      background: #F3F4F6 !important;
+      color: #111827 !important;
+    }
+    .room-message-bubble.is-mine {
+      background: #FFF1F2 !important;
+      color: #111827 !important;
     }
     .room-message-image {
       display: block;
-      max-width: 180px;
-      max-height: 180px;
+      max-width: min(260px, 78vw);
+      max-height: 260px;
       width: auto;
       height: auto;
       object-fit: cover;
-      border-radius: 10px;
+      border-radius: 12px;
     }
-    .room-message-time {
+    .room-message-meta {
+      display: flex;
+      align-items: center;
+      gap: 0.45rem;
       line-height: 1.25;
       padding: 0 0.25rem;
+      color: #9CA3AF;
+      font-size: 0.65rem;
+    }
+    .room-message-meta .i18n-ugc-translate {
+      border: 0;
+      background: transparent;
+      color: #6B7280;
+      font-size: 0.65rem;
+      font-weight: 600;
+      padding: 0;
+    }
+    .room-message-read {
+      color: #EC4899;
+      font-weight: 600;
     }
     #room-composer {
-      padding-top: 0 !important;
-      padding-bottom: 0 !important;
+      padding-top: 0.75rem !important;
+      padding-bottom: 0.75rem !important;
     }
     #trades-modal .bg-\[\#f3f4f6\],
     #trades-list {
@@ -5308,9 +5407,12 @@ body.home-tab #market-drafts-fab {
 #price-offer-modal,
 #bundle-request-modal,
 #exchange-apply-modal,
-#trades-modal,
-#room-modal {
+#trades-modal {
   color-scheme: dark;
+}
+
+#room-modal {
+  color-scheme: light;
 }
 
 /* Above #search-page (11000): search→detail must fully cover the search underlay. */
@@ -5491,8 +5593,7 @@ body.home-tab #market-drafts-fab {
 #price-offer-modal,
 #bundle-request-modal,
 #exchange-apply-modal,
-#trades-modal,
-#room-modal {
+#trades-modal {
   background-color: #09090b !important;
   color: #f4f4f6 !important;
 }
@@ -5570,9 +5671,7 @@ body.home-tab #market-drafts-fab {
 #price-offer-modal input,
 #bundle-request-modal input,
 #bundle-request-modal textarea,
-#exchange-apply-modal input:not([type="file"]),
-#room-modal input:not([type="file"]):not([type="checkbox"]):not([type="radio"]):not([type="hidden"]),
-#room-modal textarea {
+#exchange-apply-modal input:not([type="file"]) {
   border-color: #2e323d !important;
   background-color: #202228 !important;
   color: #f4f4f6 !important;
@@ -5772,11 +5871,20 @@ body.home-tab #market-drafts-fab {
 }
 
 #room-modal,
-#room-modal > .trade-room-page,
-#room-modal .trade-room-header,
+#room-modal > .trade-room-page {
+  background: #F5F5F7 !important;
+  color: #111827 !important;
+}
+
+#room-modal .trade-room-header {
+  background: #FFFFFF !important;
+  color: #111827 !important;
+  border-color: #E5E7EB !important;
+}
+
 #room-modal .trade-room-content {
-  background: #09090b !important;
-  color: #f4f4f6 !important;
+  background: #F5F5F7 !important;
+  color: #111827 !important;
 }
 
 #room-modal .trade-room-status-card,
@@ -5784,74 +5892,58 @@ body.home-tab #market-drafts-fab {
 #room-modal .trade-room-chat-section,
 #room-modal .trade-room-info-section,
 #room-modal #hq-panel,
-#room-modal #room-address-box,
-#room-modal #room-messages > * {
-  border-color: #262830 !important;
-  background: #16171b !important;
-  color: #f4f4f6 !important;
+#room-modal #room-address-box > *,
+#room-modal .trade-address-card {
+  overflow: hidden;
+  border-radius: 16px !important;
+  border-color: #E5E7EB !important;
+  background: #FFFFFF !important;
+  color: #111827 !important;
 }
 
-#room-modal .trade-room-header,
-#room-modal #room-composer {
-  border-color: #262830 !important;
-}
-
-#room-modal .trade-room-back,
-#room-modal #room-photo {
-  border-color: #262830 !important;
-  background: #202228 !important;
-  color: #f4f4f6 !important;
+#room-modal .trade-room-back {
+  border-color: #D1D5DB !important;
+  background: #FFFFFF !important;
+  color: #374151 !important;
 }
 
 #room-modal .trade-room-chip {
-  border-color: #262830 !important;
-  background: #202228 !important;
-  color: #f4f4f6 !important;
+  border-color: #D1D5DB !important;
+  background: #F3F4F6 !important;
+  color: #374151 !important;
 }
 
-#room-modal .trade-status-step,
 #room-modal .trade-progress-badge {
-  border-color: #262830 !important;
-  background: #202228 !important;
-  color: #9ca3af !important;
-}
-
-#room-modal .trade-status-step.is-complete {
-  border-color: #065f46 !important;
-  background: #102a24 !important;
-  color: #a7f3d0 !important;
-}
-
-#room-modal .trade-status-step.is-current {
-  border-color: #9d174d !important;
-  background: #30202a !important;
-  color: #fbcfe8 !important;
+  border-color: #E5E7EB !important;
+  background: #F3F4F6 !important;
+  color: #4B5563 !important;
 }
 
 #room-modal .trade-progress-badge b {
-  color: #f4f4f6 !important;
+  color: #111827 !important;
 }
 
-#room-modal .room-message-bubble {
-  border-color: #262830 !important;
-  background: #202228 !important;
-  color: #f4f4f6 !important;
+#room-modal .room-message-bubble.is-peer {
+  background: #F3F4F6 !important;
+  color: #111827 !important;
 }
 
-#room-modal .room-message-bubble.bg-blue-100 {
-  background: #30202a !important;
-}
-
-#room-modal .room-message-bubble button {
-  border-color: #262830 !important;
-  background: #16171b !important;
-  color: #f4f4f6 !important;
+#room-modal .room-message-bubble.is-mine {
+  background: #FFF1F2 !important;
+  color: #111827 !important;
 }
 
 #room-modal .room-message-bubble a {
   border-color: #ec4899 !important;
   background: #ec4899 !important;
   color: #fff !important;
+}
+
+#room-modal input:not([type="file"]):not([type="checkbox"]):not([type="radio"]):not([type="hidden"]),
+#room-modal textarea {
+  border-color: #D1D5DB !important;
+  background: #FFFFFF !important;
+  color: #111827 !important;
 }
 
 #mycards-stage-cards .binder-progress-card,
