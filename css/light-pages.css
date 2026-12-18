@@ -367,12 +367,32 @@ body.is-light-page.my-page-tab-active #main-content > #mypage-section .mypage-pa
 body.is-light-page.my-page-tab-active #main-content > #mypage-section .mypage-card,
 body.is-light-page.my-page-tab-active #main-content > #mypage-section #mypage-profile-card,
 body.is-light-page.my-page-tab-active #main-content > #mypage-section #mypage-rewards-area,
+body.is-light-page.my-page-tab-active #main-content > #mypage-section #guest-login-banner .mypage-guest-hero,
 body.is-light-page.my-page-tab-active #main-content > #mypage-section #guest-login-banner {
   background: #FFFFFF !important;
   background-image: none !important;
   border: 1px solid rgba(0, 0, 0, 0.04) !important;
   box-shadow: 0 1px 2px rgba(15, 23, 42, 0.04) !important;
   color: #111827 !important;
+}
+
+body.is-light-page.my-page-tab-active #main-content > #mypage-section #guest-login-banner {
+  background: transparent !important;
+  border: 0 !important;
+  box-shadow: none !important;
+}
+
+body.is-light-page.my-page-tab-active #main-content > #mypage-section .mypage-guest-heading {
+  color: #111827 !important;
+}
+
+body.is-light-page.my-page-tab-active #main-content > #mypage-section .mypage-guest-desc {
+  color: #6B7280 !important;
+}
+
+body.is-light-page.my-page-tab-active #main-content > #mypage-section .mypage-guest-cta {
+  background: #111827 !important;
+  color: #ffffff !important;
 }
 
 body.is-light-page.my-page-tab-active #main-content > #mypage-section #mypage-profile-card #mypage-name,

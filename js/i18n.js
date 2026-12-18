@@ -196,6 +196,13 @@
     "mypage.publicProfileHint": { ja: "写真をタップすると公開プロフィール", en: "Tap photo for public profile", ko: "사진을 탭하면 공개 프로필" },
     "mypage.guestTitle": { ja: "ゲストさん（未ログイン）", en: "Guest (not logged in)", ko: "게스트 (미로그인)" },
     "mypage.guestHint": { ja: "ログインすると取引・出品・手渡しQRが利用できます", en: "Log in to trade, list, and use meetup QR", ko: "로그인하면 거래·판매·직거래 QR을 쓸 수 있어요" },
+    "mypage.guestHeading": { ja: "現在ログインしていません", en: "You're not signed in", ko: "로그인되어 있지 않습니다" },
+    "mypage.guestDesc": {
+      ja: "ログインすると、取引・出品・手渡しQR・コレクション保存が利用できます。",
+      en: "Sign in to trade, list items, use meetup QR, and save your collection.",
+      ko: "로그인하면 거래·판매·직거래 QR·컬렉션 저장을 이용할 수 있어요."
+    },
+    "mypage.loginRegister": { ja: "ログイン / 新規登録", en: "Log in / Sign up", ko: "로그인 / 신규 가입" },
     "mypage.points": { ja: "ポイント", en: "Points", ko: "포인트" },
     "mypage.account": { ja: "アカウント設定", en: "Account settings", ko: "계정 설정" },
     "mypage.install": { ja: "アプリ登録（ホーム画面追加）", en: "Install App (Add to Home)", ko: "앱 설치 (홈 화면 추가)" },
