@@ -392,10 +392,16 @@ body.is-light-page.my-page-tab-active #main-content > #mypage-section .mypage-gu
   color: #6B7280 !important;
 }
 
+body.is-light-page.my-page-tab-active #main-content > #mypage-section .mypage-avatar-btn {
+  background: transparent !important;
+  border: 0 !important;
+}
+
 body.is-light-page.my-page-tab-active #main-content > #mypage-section #mypage-avatar,
 body.is-light-page.my-page-tab-active #main-content > #mypage-section #mypage-avatar-placeholder {
   background: #F3F4F6 !important;
   border: 1px solid rgba(0, 0, 0, 0.06) !important;
+  border-radius: 999px !important;
   color: #111827 !important;
 }
 

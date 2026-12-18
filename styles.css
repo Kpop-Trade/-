@@ -6428,13 +6428,34 @@ body.home-tab #market-drafts-fab {
   background: var(--mypage-press) !important;
 }
 
-#mypage-section #mypage-avatar,
-#mypage-section #mypage-avatar-placeholder {
+#mypage-section .mypage-avatar-btn {
+  appearance: none;
+  -webkit-appearance: none;
+  display: block;
   width: 56px;
   height: 56px;
-  border: 1px solid rgba(0, 0, 0, 0.06);
-  background: #F3F4F6;
-  box-shadow: none;
+  overflow: visible;
+  border: 0 !important;
+  padding: 0 !important;
+  background: transparent !important;
+  border-radius: 999px;
+  line-height: 0;
+  cursor: pointer;
+}
+
+#mypage-section #mypage-avatar,
+#mypage-section #mypage-avatar-placeholder {
+  display: flex;
+  width: 56px !important;
+  height: 56px !important;
+  align-items: center;
+  justify-content: center;
+  overflow: hidden;
+  border: 1px solid rgba(0, 0, 0, 0.06) !important;
+  border-radius: 999px !important;
+  background: #F3F4F6 !important;
+  box-shadow: none !important;
+  object-fit: cover;
 }
 
 #mypage-section #daily-gacha-mypage-badges .dg-badge {
