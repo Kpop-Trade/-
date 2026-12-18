@@ -435,13 +435,16 @@ body.is-light-page:not(.social-feed-active) #kpop-bottom-nav .kpop-nav-btn svg {
 }
 
 body.is-light-page:not(.social-feed-active) #kpop-bottom-nav .nav-active-pill {
-  background: #de587c !important;
+  background: #fdf2f8 !important;
 }
 
 body.is-light-page:not(.social-feed-active) #kpop-bottom-nav .kpop-nav-btn.kpop-only-active,
 body.is-light-page:not(.social-feed-active) #kpop-bottom-nav .kpop-nav-btn.kpop-only-active > span,
-body.is-light-page:not(.social-feed-active) #kpop-bottom-nav .kpop-nav-btn.kpop-only-active svg {
-  color: #ffffff !important;
+body.is-light-page:not(.social-feed-active) #kpop-bottom-nav .kpop-nav-btn.kpop-only-active svg,
+body.is-light-page:not(.social-feed-active) #kpop-bottom-nav .kpop-nav-btn.kpop-only-active svg path,
+body.is-light-page:not(.social-feed-active) #kpop-bottom-nav .kpop-nav-btn.kpop-only-active svg circle {
+  color: #111827 !important;
+  stroke: #111827 !important;
 }
 
 /* Product detail only. Does not restyle other modals. */
