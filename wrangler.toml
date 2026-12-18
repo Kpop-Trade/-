@@ -1,0 +1,10 @@
+# Cloudflare Workers Builds runs `npx wrangler preview` on non-main branches.
+# An empty [previews] block is required for those builds to succeed.
+# Production site hosting is Firebase (see .github/workflows); this Worker is
+# only the Git-connected "worker" project used by Workers Builds checks.
+name = "worker"
+main = "cloudflare-worker.js"
+compatibility_date = "2024-12-01"
+workers_dev = true
+
+previews = { }
