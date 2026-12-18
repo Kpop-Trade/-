@@ -3402,6 +3402,7 @@ window.triggerHeartPop = function(button) {
         window.LiquidGlass?.nav?.(document.getElementById("kpop-bottom-nav"));
         window.socialFeed.show();
         window.scrollTo(0, 0);
+        if (typeof window.updateTopStatusBarColor === "function") window.updateTopStatusBarColor(true);
         return;
       }
       if (!currentUser && ["post", "mycards"].includes(tab)) {
