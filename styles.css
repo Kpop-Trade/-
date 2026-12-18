@@ -2099,13 +2099,13 @@ body:has(#detail-modal:not(.hidden)) #search-page {
   opacity: 0;
   pointer-events: none;
 }
-/* 退場開始時点から再生。背景は溜め中まで不透明 → 後半でフェード */
+/* 退場開始時点から再生。合計スプラッシュ ≤ 0.5s 内で ease-out フェード */
 #app-splash-screen.is-exiting {
-  animation: app-splash-bg-fade 0.77s linear both;
+  animation: app-splash-bg-fade 0.28s ease-out both;
   pointer-events: none;
 }
 #app-splash-screen.is-exiting .app-splash-hero {
-  animation: app-splash-hero-exit 0.77s both;
+  animation: app-splash-hero-exit 0.28s ease-out both;
 }
 
 /* 中央ロゴボックスのみ scale（大きめロゴ＋覗きトレカ） */
@@ -2125,7 +2125,7 @@ body:has(#detail-modal:not(.hidden)) #search-page {
   transform-origin: center center;
   will-change: transform, opacity;
   backface-visibility: hidden;
-  animation: app-splash-pop-in 0.35s cubic-bezier(0.22, 0.8, 0.2, 1) both;
+  animation: app-splash-pop-in 0.18s ease-out both;
 }
 #app-splash-stage {
   position: relative;
@@ -2173,13 +2173,13 @@ body:has(#detail-modal:not(.hidden)) #search-page {
 }
 #app-splash-screen.is-ready #app-splash-logo,
 #app-splash-screen.is-ready #app-splash-fallback {
-  animation: app-splash-icon-settle 0.35s cubic-bezier(0.22, 0.8, 0.2, 1) both;
+  animation: app-splash-icon-settle 0.18s ease-out both;
 }
 #app-splash-screen.is-ready .app-splash-peek-card--left {
-  animation: app-splash-card-peek-left 2s cubic-bezier(0.22, 0.82, 0.2, 1) 0.2s both;
+  animation: app-splash-card-peek-left 0.18s ease-out 0.02s both;
 }
 #app-splash-screen.is-ready .app-splash-peek-card--right {
-  animation: app-splash-card-peek-right 2s cubic-bezier(0.22, 0.82, 0.2, 1) 0.24s both;
+  animation: app-splash-card-peek-right 0.18s ease-out 0.04s both;
 }
 #app-splash-name {
   margin: 0;
@@ -2293,27 +2293,20 @@ html.app-splash-playing #kpop-bottom-nav {
   }
 }
 
-/* 背景：scaleなし。溜め中は保持 → 拡大に合わせて opacity のみ */
+/* 背景：scaleなし。ease-out でスッとフェード */
 @keyframes app-splash-bg-fade {
-  0%,
-  43% { opacity: 1; }
-  100% { opacity: 0; }
+  from { opacity: 1; }
+  to { opacity: 0; }
 }
-/* 覗き完了後：溜め縮小 → 大拡大消失 */
+/* 退場：軽いスケールアウト＋フェード（ブツ切りに見えないよう ease-out） */
 @keyframes app-splash-hero-exit {
-  0% {
+  from {
     opacity: 1;
     transform: translate3d(0, 0, 0) scale3d(1, 1, 1);
-    animation-timing-function: cubic-bezier(0.4, 0, 0.2, 1);
   }
-  43% {
-    opacity: 1;
-    transform: translate3d(0, 0, 0) scale3d(0.80, 0.80, 1);
-    animation-timing-function: cubic-bezier(0.22, 1, 0.36, 1);
-  }
-  100% {
+  to {
     opacity: 0;
-    transform: translate3d(0, 0, 0) scale3d(3.8, 3.8, 1);
+    transform: translate3d(0, 0, 0) scale3d(1.08, 1.08, 1);
   }
 }
 

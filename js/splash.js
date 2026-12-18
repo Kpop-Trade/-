@@ -5,12 +5,12 @@
   var dismissed = false;
   var hapticFired = false;
   var finished = false;
-  // 0–0.35s logo → peek cards take ~2s → then X-style shrink/expand
-  var SHOW_MS = 350;
-  var EXIT_START_MS = 2240; // 0.24s delay + 2s peek
-  var EXIT_MS = 770;
-  var HAPTIC_MS = 1100;
-  var HIDE_MS = EXIT_START_MS + EXIT_MS + 40; // ~3050
+  // Total splash ≤ 500ms: brief settle → ease-out fade/scale exit
+  var SHOW_MS = 180;
+  var EXIT_START_MS = 200;
+  var EXIT_MS = 280;
+  var HAPTIC_MS = 120;
+  var HIDE_MS = 500; // EXIT_START_MS + EXIT_MS + safety buffer → cap at 0.5s
 
   function prefersReducedMotion() {
     try {
@@ -87,6 +87,7 @@
     splash.classList.add("is-hiding");
     splash.style.pointerEvents = "none";
     markSplashFinished();
+    // Keep splash painted until exit animation has finished; then remove from layout.
     splash.style.display = "none";
     splash.setAttribute("aria-hidden", "true");
     splash.style.willChange = "auto";
@@ -105,7 +106,7 @@
         resolve();
       }
       window.addEventListener("app-splash-finished", finish, { once: true });
-      window.setTimeout(finish, HIDE_MS + 400);
+      window.setTimeout(finish, HIDE_MS + 200);
     });
   };
 
@@ -124,8 +125,8 @@
   if (prefersReducedMotion()) {
     splash.classList.add("is-reduced-motion");
     armGestureHaptic();
-    window.setTimeout(hideSplash, 420);
-    window.setTimeout(hideSplash, 700);
+    window.setTimeout(hideSplash, 400);
+    window.setTimeout(hideSplash, 500);
   } else {
     splash.classList.add("is-ready");
     armGestureHaptic();
