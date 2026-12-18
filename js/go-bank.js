@@ -120,7 +120,7 @@ function renderForm(shipping) {
   const members = offeredMembers();
   const terms = campaign?.termsNote || "アルバム・シリアルの取り扱いは募集要項に従います。転送・転売目的の応募はお断りする場合があります。";
   body().innerHTML = `
-    <div class="go-bank-note">支払い方法は<strong>銀行振込限定</strong>です。他の決済は使えません。購入確定後に申込状況へ振込先口座を表示します。</div>
+    <div class="go-bank-note">支払い方法は<strong>銀行振込限定</strong>です。他の決済は使えません。応募した時点で入金待ちになり、この注文の本人だけに振込先口座を表示します。</div>
     ${policyCard()}
     <p class="go-bank-muted" style="margin-top:8px">${esc(campaign?.title || "公式共同購入")} / 支払期限 ${esc(campaign?.paymentDeadlineHours || 48)}時間</p>
     <label class="go-bank-label">氏名</label>
@@ -253,6 +253,7 @@ async function submitOrder() {
   try {
     const t = totals();
     const orderCode = code();
+    const paymentDeadline = Timestamp.fromDate(deadlineDate(campaign?.paymentDeadlineHours));
     const ref = await addDoc(collection(db(), "goOrders"), {
       orderCode,
       uid: uid(),
@@ -265,8 +266,8 @@ async function submitOrder() {
       agreedTerms: true,
       agreedCancellationPolicy: true,
       agreedAt: serverTimestamp(),
-      status: "pending",
-      paymentDeadline: Timestamp.fromDate(deadlineDate(campaign?.paymentDeadlineHours)),
+      status: "awaiting_payment",
+      paymentDeadline,
       createdAt: serverTimestamp(),
       updatedAt: serverTimestamp()
     });
@@ -286,7 +287,16 @@ async function submitOrder() {
       }, { merge: true });
     }
     window.completeLiquidConfirm?.();
-    renderSubmitted(orderCode);
+    renderSubmitted({
+      id: ref.id,
+      orderCode,
+      status: "awaiting_payment",
+      totalAmount: t.total,
+      shippingFee: t.shippingFee,
+      transferName: form.transfer,
+      paymentDeadline,
+      items: t.items
+    });
   } catch (error) {
     console.warn("go order:", error);
     button.disabled = false;
@@ -342,18 +352,19 @@ function cancelStoredText(order) {
   });
 }
 
-function renderSubmitted(orderCode) {
+function renderSubmitted(order) {
   title("応募を受け付けました");
   body().innerHTML = `
     <div class="go-bank-pay">
-      <div style="font-size:18px;font-weight:900">注文番号 ${esc(orderCode)}</div>
-      <p>応募を受け付けました。運営が購入を確定すると、申込状況に振込先口座を表示します。</p>
+      <div style="font-size:18px;font-weight:900">注文番号 ${esc(order.orderCode)}</div>
+      <p>応募を受け付けました。ステータスは入金待ちです。下記の振込先へ、支払期限までに銀行振込してください。</p>
+      <div id="go-pay-${esc(order.id)}" class="go-bank-muted" style="margin-top:8px">振込先を確認しています…</div>
     </div>
     ${policyCard()}
-    <p class="go-bank-muted">購入確定前は口座情報を表示しません。</p>
     <button type="button" class="go-bank-submit" id="go-orders-btn">申込状況を見る</button>
   `;
   document.getElementById("go-orders-btn").onclick = () => renderMyOrders();
+  revealBank(order);
 }
 
 function bankCallable() {
@@ -381,7 +392,7 @@ function paintBankSlot(order, account) {
     <div>${esc(account.accountType)} ${esc(account.accountNumber)}</div>
     <div>${esc(account.accountHolder)}</div>
     <div class="go-bank-muted" style="margin-top:6px">振込金額 ${yen(order.totalAmount)} / 期限 ${esc(when(order.paymentDeadline))}</div>
-    <div class="go-bank-muted">振込名義は「${esc(order.orderCode)} ${esc(order.transferName)}」</div>
+    <div class="go-bank-muted">振込名義は「${esc(order.orderCode)} ${esc(order.transferName)}」にしてください</div>
     <button type="button" class="go-bank-copy" id="go-copy-${esc(order.id)}">振込先をコピー</button>
   `;
   const button = document.getElementById("go-copy-" + order.id);
@@ -390,15 +401,36 @@ function paintBankSlot(order, account) {
     catch (_) { button.textContent = "コピーできませんでした"; }
   };
 }
+function sleep(ms) {
+  return new Promise((resolve) => setTimeout(resolve, ms));
+}
+/** 注文ごとの本人専用コピーを読む。未作成なら短いリトライ後に Callable で補完する */
+async function loadOrderBank(orderId) {
+  for (let attempt = 0; attempt < 6; attempt++) {
+    try {
+      const snap = await getDoc(doc(db(), "goOrders", orderId, "private", "bank"));
+      if (snap.exists()) {
+        const data = snap.data() || {};
+        if (data.accountNumber) return data;
+      }
+    } catch (error) {
+      console.warn("go bank copy read:", error?.code || error?.message || error);
+      break;
+    }
+    await sleep(350 * (attempt + 1));
+  }
+  try {
+    const result = await bankCallable()({ orderId });
+    return result.data || null;
+  } catch (error) {
+    console.warn("go bank callable:", error?.code || error?.message || error);
+    return null;
+  }
+}
 async function revealBank(order) {
   if (!uid() || order.status !== "awaiting_payment") return;
-  try {
-    const result = await bankCallable()({ orderId: order.id });
-    paintBankSlot(order, result.data || {});
-  } catch (error) {
-    console.warn("go bank reveal:", error?.code || error?.message || error);
-    paintBankSlot(order, null);
-  }
+  const account = await loadOrderBank(order.id);
+  paintBankSlot(order, account);
 }
 
 async function myOrders() {
@@ -421,7 +453,7 @@ async function renderMyOrders() {
       <div class="go-bank-muted">${yen(order.totalAmount)} / 期限 ${esc(when(order.paymentDeadline))}</div>
       <div style="margin-top:4px">${(order.items || []).map((item) => `${esc(item.memberName)}×${esc(item.qty)}`).join("、")}</div>
       ${order.status === "pending" || order.status === "awaiting_payment" ? policyCard() : ""}
-      ${order.status === "pending" ? `<p class="go-bank-muted" style="margin-top:8px">購入確定後にこの申込の振込先口座を表示します。</p>` : ""}
+      ${order.status === "pending" ? `<p class="go-bank-muted" style="margin-top:8px">確認待ちの申込です。運営が入金待ちにすると振込先が表示されます。</p>` : ""}
       ${order.status === "cancelled" ? `<aside class="go-cancel-policy"><strong>キャンセル内訳</strong><p>${esc(cancelStoredText(order))}</p></aside>` : ""}
       ${order.status === "awaiting_payment" ? `<div id="go-pay-${esc(order.id)}" class="go-bank-muted" style="margin-top:8px">振込先を確認しています…</div><label class="go-bank-label">振込日（任意）</label><input id="go-date-${esc(order.id)}" type="date"><label class="go-bank-label">メモ（任意）</label><input id="go-memo-${esc(order.id)}" maxlength="200"><button type="button" class="go-bank-submit" data-report="${esc(order.id)}">振込完了を報告する</button>` : ""}
     </article>`).join("") + back;
@@ -562,6 +594,8 @@ async function openAdmin() {
       ${PROGRESS_STEPS.map(([id, label]) => `<button type="button" class="go-progress-btn${progressIndex() === PROGRESS_STEPS.findIndex(([key]) => key === id) ? " is-now" : ""}" data-progress="${id}">${esc(label)}</button>`).join("")}
     </div>
     <h3 style="margin:18px 0 6px;font-size:14px">振込先（管理者だけが読めます）</h3>
+    <p class="go-bank-muted">募集公開前に必ず保存してください。応募時に各注文の本人専用領域へコピーされます。</p>
+    <p id="go-bank-warn" class="go-bank-error"></p>
     <input id="go-bank-name" placeholder="銀行名" style="margin-top:6px">
     <input id="go-bank-branch" placeholder="支店名" style="margin-top:6px">
     <input id="go-bank-type" placeholder="普通 / 当座" style="margin-top:6px">
@@ -569,7 +603,7 @@ async function openAdmin() {
     <input id="go-bank-holder" placeholder="口座名義" style="margin-top:6px">
     <button type="button" class="go-bank-submit" id="go-bank-save" style="background:#111827">振込先を保存</button>
     <h3 style="margin:18px 0 6px;font-size:14px">応募一覧</h3>
-    <p class="go-bank-muted">確認待ちを「入金待ち」にすると、その注文の本人だけに振込先を表示します。</p>
+    <p class="go-bank-muted">応募時に自動で「入金待ち」になり、購入者本人だけに振込先を表示します。既存の「確認待ち」は手動で「入金待ち」にすると振込先がコピーされます。</p>
     <input id="go-admin-q" placeholder="注文番号 / 振込名義 / 連絡先">
     <div class="go-bank-row" style="margin-top:8px">
       <select id="go-admin-status"><option value="">すべてのステータス</option>${Object.entries(STATUS_LABEL).map(([k, v]) => `<option value="${k}">${esc(v)}</option>`).join("")}</select>
@@ -598,6 +632,12 @@ async function openAdmin() {
     document.getElementById("go-bank-type").value = data.accountType || "";
     document.getElementById("go-bank-number").value = data.accountNumber || "";
     document.getElementById("go-bank-holder").value = data.accountHolder || "";
+    const warn = document.getElementById("go-bank-warn");
+    if (warn) {
+      warn.textContent = data.accountNumber
+        ? ""
+        : "振込先が未保存です。募集を公開する前に口座情報を保存してください。";
+    }
   } catch (error) {
     console.warn(error);
     setError("go-admin-msg", "振込先を読み込めませんでした");
@@ -635,7 +675,18 @@ async function saveCampaign() {
   const button = document.getElementById("go-admin-save");
   button.disabled = true;
   try {
-    await setDoc(doc(db(), "goCampaigns", CAMPAIGN_ID), adminFields(), { merge: true });
+    const fields = adminFields();
+    if (fields.active) {
+      const bankSnap = await getDoc(doc(db(), "goCampaigns", CAMPAIGN_ID, "private", "bank"));
+      const bank = bankSnap.exists() ? (bankSnap.data() || {}) : {};
+      const number = String(bank.accountNumber || document.getElementById("go-bank-number")?.value || "").trim();
+      if (!number) {
+        setError("go-admin-msg", "振込先を保存してから募集を公開してください");
+        window.showToast?.("振込先未保存のため募集を公開できません", "error");
+        return;
+      }
+    }
+    await setDoc(doc(db(), "goCampaigns", CAMPAIGN_ID), fields, { merge: true });
     setError("go-admin-msg", "保存しました");
   } catch (error) {
     setError("go-admin-msg", "保存できませんでした");
@@ -646,15 +697,18 @@ async function saveBank() {
   const button = document.getElementById("go-bank-save");
   button.disabled = true;
   try {
+    const accountNumber = document.getElementById("go-bank-number").value.trim();
     await setDoc(doc(db(), "goCampaigns", CAMPAIGN_ID, "private", "bank"), {
       bankName: document.getElementById("go-bank-name").value.trim(),
       branchName: document.getElementById("go-bank-branch").value.trim(),
       accountType: document.getElementById("go-bank-type").value.trim(),
-      accountNumber: document.getElementById("go-bank-number").value.trim(),
+      accountNumber,
       accountHolder: document.getElementById("go-bank-holder").value.trim(),
       updatedAt: serverTimestamp()
     }, { merge: true });
     setError("go-admin-msg", "振込先を保存しました");
+    const warn = document.getElementById("go-bank-warn");
+    if (warn) warn.textContent = accountNumber ? "" : "振込先が未保存です。募集を公開する前に口座情報を保存してください。";
   } catch (error) {
     setError("go-admin-msg", "振込先を保存できませんでした");
     console.warn(error);
