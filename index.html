@@ -86,7 +86,7 @@
   <link rel="stylesheet" href="./css/listing-tap.css?v=20261219-listing-light">
   <link rel="stylesheet" href="./css/social-feed.css?v=20261219-sell-fab-init">
   <link rel="stylesheet" href="./css/smart-card-scanner.css?v=202612140844">
-  <link rel="stylesheet" href="./liquid-glass.css?v=202612140844">
+  <link rel="stylesheet" href="./liquid-glass.css?v=20261219-nav-press">
   <link rel="stylesheet" href="./mycards-binder.css?v=20261217-photo-modal">
   <link rel="stylesheet" href="./card-3d-view.css?v=202612140844">
   <link rel="stylesheet" href="./digital-binder.css?v=202612140844">
@@ -3362,6 +3362,7 @@ html.kp-ptr-pulling body {
     pointer-events: none !important;
   }
   #kpop-bottom-nav {
+    --lg-nav-press-scale: 1.045;
     position: fixed !important;
     right: 12px !important;
     bottom: calc(8px + env(safe-area-inset-bottom, 0px)) !important;
@@ -3379,13 +3380,39 @@ html.kp-ptr-pulling body {
     box-shadow: 0 10px 32px rgba(0, 0, 0, .32) !important;
     padding: 4px !important;
     gap: 0 !important;
+    /* Keep transform free for centering; press grow uses independent CSS scale. */
     transform: none !important;
+    transform-origin: center center;
+    scale: 1;
+    will-change: scale;
+    overflow: visible;
+    transition:
+      scale 260ms cubic-bezier(0.34, 1.56, 0.64, 1),
+      box-shadow 260ms cubic-bezier(0.34, 1.56, 0.64, 1);
     -webkit-backdrop-filter: blur(12px) !important;
     backdrop-filter: blur(12px) !important;
     touch-action: manipulation;
     -webkit-tap-highlight-color: transparent;
     user-select: none;
     -webkit-user-select: none;
+  }
+  #kpop-bottom-nav.is-pressing,
+  #kpop-bottom-nav[data-pressing="true"] {
+    scale: var(--lg-nav-press-scale, 1.045);
+    transition:
+      scale 180ms cubic-bezier(0.22, 1, 0.36, 1),
+      box-shadow 180ms cubic-bezier(0.22, 1, 0.36, 1);
+    box-shadow: 0 16px 40px rgba(0, 0, 0, .42) !important;
+  }
+  @media (prefers-reduced-motion: reduce) {
+    #kpop-bottom-nav {
+      --lg-nav-press-scale: 1.02;
+      transition: scale 120ms ease, box-shadow 120ms ease;
+    }
+    #kpop-bottom-nav.is-pressing,
+    #kpop-bottom-nav[data-pressing="true"] {
+      transition: scale 120ms ease, box-shadow 120ms ease;
+    }
   }
   #kpop-bottom-nav::before,
   #kpop-bottom-nav::after {
@@ -3480,7 +3507,7 @@ html.kp-ptr-pulling body {
     pointer-events: none;
   }
 </style>
-<link rel="stylesheet" href="./css/light-pages.css?v=20261218-mypage-profile-fix">
+<link rel="stylesheet" href="./css/light-pages.css?v=20261219-nav-press">
 <link rel="stylesheet" href="./css/go-bank.css?v=20261218-go-cancel">
 
 <nav id="kpop-bottom-nav" class="flex items-center lg-nav" aria-label="メインメニュー" data-i18n-aria="nav.mainMenu">
@@ -19272,7 +19299,7 @@ function getAiCardVectors() {
 <script src="./js/illit-calendar.js?v=202612140844"></script>
 <script src="./js/nav-glass.js?v=202612140844"></script>
 <script src="./js/liquid-glass.js?v=202612140844"></script>
-<script src="./mybias-liquid-glass.js?v=202612140844"></script>
+<script src="./mybias-liquid-glass.js?v=20261219-nav-press"></script>
 <link rel="stylesheet" href="./island/dist/liquid-island.css?v=20261218-liquid-island-fix2">
 <script src="./island/dist/liquid-island.js?v=20261218-liquid-island-fix2" defer></script>
 
@@ -20188,7 +20215,7 @@ function getAiCardVectors() {
 <script src="./mybias-liquid-glass.js"></script>
 <script src="./js/x-integration.js?v=202612140844"></script>
 <script>window.XIntegration&&window.XIntegration.mount()</script>
-<link rel="stylesheet" href="./css/theme-light.css?v=20261219-listing-light">
+<link rel="stylesheet" href="./css/theme-light.css?v=20261219-nav-press">
 <link rel="stylesheet" href="./css/listing-tap.css?v=20261219-listing-light-end">
 </body>
 
