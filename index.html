@@ -82,7 +82,7 @@
   <script src="https://cdnjs.cloudflare.com/ajax/libs/jszip/3.10.1/jszip.min.js?v=202612140844"></script>
 
   <script src="./js/tailwind-config.js?v=202612140844"></script>
-  <link rel="stylesheet" href="./styles.css?v=20261218-mypage-ios">
+  <link rel="stylesheet" href="./styles.css?v=20261218-mypage-guest">
   <link rel="stylesheet" href="./css/social-feed.css?v=20261216-r2">
   <link rel="stylesheet" href="./css/smart-card-scanner.css?v=202612140844">
   <link rel="stylesheet" href="./liquid-glass.css?v=202612140844">
@@ -95,7 +95,7 @@
   <link rel="stylesheet" href="./account-settings.css?v=202612140844">
   <link rel="stylesheet" href="./i18n.css?v=202612140844">
   <script src="./js/i18n-phrases.js?v=202612140844"></script>
-  <script src="./js/i18n.js?v=202612140844"></script>
+  <script src="./js/i18n.js?v=20261218-mypage-guest"></script>
 
 
 
@@ -2601,7 +2601,7 @@ html.kp-ptr-pulling body {
     </section>
 
     <!-- マイページ（ボトムナビと同位のメインタブ） -->
-    <section id="mypage-section" class="mypage-page hidden" aria-label="マイページ">
+    <section id="mypage-section" class="mypage-page is-mypage-guest hidden" aria-label="マイページ">
       <header class="mypage-page-header flex items-center justify-between">
         <div>
           <p>MY PAGE</p>
@@ -2609,7 +2609,19 @@ html.kp-ptr-pulling body {
         </div>
       </header>
 
-      <div id="mypage-account-area" class="mypage-stack">
+      <!-- ゲスト用ヒーロー（#guest-login-banner IDは既存参照互換のため維持） -->
+      <div id="guest-login-banner" class="mypage-guest-panel">
+        <div class="mypage-card mypage-guest-hero">
+          <div class="mypage-guest-icon" aria-hidden="true">
+            <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.7" stroke-linecap="round" stroke-linejoin="round"><circle cx="12" cy="8" r="3.25"/><path d="M5.5 19.2a6.5 6.5 0 0 1 13 0"/></svg>
+          </div>
+          <h2 class="mypage-guest-heading" data-i18n="mypage.guestHeading">現在ログインしていません</h2>
+          <p class="mypage-guest-desc" data-i18n="mypage.guestDesc">ログインすると、取引・出品・手渡しQR・コレクション保存が利用できます。</p>
+          <button type="button" id="mypage-guest-login-cta" onclick="login()" class="mypage-guest-cta" data-i18n="mypage.loginRegister">ログイン / 新規登録</button>
+        </div>
+      </div>
+
+      <div id="mypage-account-area" class="mypage-stack mypage-auth-only hidden">
         <div id="mypage-profile-card" class="mypage-card mypage-profile-card liquid-glass">
           <div class="mypage-profile-main">
             <button type="button" id="mypage-avatar-btn" class="mypage-avatar-btn" onclick="window.previewMyPublicProfile()" aria-label="公開プロフィールを見る">
@@ -2622,21 +2634,13 @@ html.kp-ptr-pulling body {
               <div class="mypage-profile-hint" data-i18n="mypage.publicProfileHint">写真をタップすると公開プロフィール</div>
               <div id="daily-gacha-mypage-badges" class="hidden mypage-streak-slot"></div>
             </div>
-            <button id="mypage-login-btn" type="button" onclick="login()" class="mypage-login-btn shrink-0" data-i18n="common.login">ログイン</button>
+            <button id="mypage-login-btn" type="button" onclick="login()" class="mypage-login-btn shrink-0 hidden" data-i18n="common.login">ログイン</button>
           </div>
           <button id="admin-panel-btn" type="button" onclick="openAdminModal()" class="mypage-admin-link hidden" title="管理者パネル">管理者パネル</button>
         </div>
       </div>
 
-      <div id="guest-login-banner" class="mypage-card mypage-guest-banner">
-        <div class="min-w-0">
-          <div class="mypage-guest-title" data-i18n="mypage.guestTitle">ゲストさん（未ログイン）</div>
-          <div class="mypage-guest-hint" data-i18n="mypage.guestHint">ログインすると取引・出品・手渡しQRが利用できます</div>
-        </div>
-        <button type="button" onclick="login()" class="mypage-login-btn shrink-0" data-i18n="common.login">ログイン</button>
-      </div>
-
-      <div id="mypage-rewards-area" class="mypage-card mypage-group">
+      <div id="mypage-rewards-area" class="mypage-card mypage-group mypage-auth-only hidden">
         <button id="points-row" type="button" onclick="openPointsModal()" class="mypage-row mypage-status-row">
           <span class="mypage-row-main">
             <span class="mypage-points-orb" aria-hidden="true">P</span>
@@ -2657,55 +2661,59 @@ html.kp-ptr-pulling body {
         </button>
       </div>
 
-      <h3 class="mypage-section-label">アカウント・アプリ</h3>
-      <div class="mypage-card mypage-group">
-        <button type="button" class="account-entry mypage-row" onclick="window.openAccountSettings()">
-          <span class="mypage-row-main"><svg class="mypage-row-icon" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.7" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><circle cx="12" cy="8" r="3.25"/><path d="M5.5 19.2a6.5 6.5 0 0 1 13 0"/><path d="M18.5 7.5 20 9l-1.5 1.5M5.5 7.5 4 9l1.5 1.5"/></svg><span data-i18n="mypage.account">アカウント設定</span></span>
-          <span class="mypage-row-chevron" aria-hidden="true">›</span>
-        </button>
-        <button type="button" onclick="openPwaGuideModal()" class="mypage-menu-card mypage-row">
-          <span class="mypage-row-main"><svg class="mypage-row-icon" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.7" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><rect x="7" y="3.5" width="10" height="17" rx="2"/><path d="M11 17.5h2"/><path d="M12 8v4m0 0 1.75-1.75M12 12 10.25 10.25"/></svg><span data-i18n="mypage.install">アプリ登録（ホーム画面追加）</span></span>
-          <span class="mypage-row-chevron" aria-hidden="true">›</span>
-        </button>
-        <button type="button" onclick="openWalletModal()" class="mypage-menu-card mypage-row">
-          <span class="mypage-row-main"><svg class="mypage-row-icon" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.7" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><rect x="3.5" y="6" width="17" height="12.5" rx="2"/><path d="M3.5 10h17"/><path d="M16 14.25h2.5"/></svg><span data-i18n="mypage.wallet">おさいふ・売上管理</span></span>
-          <span class="mypage-row-chevron" aria-hidden="true">›</span>
-        </button>
-        <button type="button" onclick="openProfileModal('block')" class="mypage-menu-card mypage-row">
-          <span class="mypage-row-main"><svg class="mypage-row-icon" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.7" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><circle cx="12" cy="12" r="8.25"/><path d="m7.5 7.5 9 9"/></svg><span data-i18n="mypage.block">ブロック管理</span></span>
-          <span class="mypage-row-chevron" aria-hidden="true">›</span>
-        </button>
+      <div class="mypage-auth-only hidden" data-mypage-auth-block="account">
+        <h3 class="mypage-section-label">アカウント・アプリ</h3>
+        <div class="mypage-card mypage-group">
+          <button type="button" class="account-entry mypage-row" onclick="window.openAccountSettings()">
+            <span class="mypage-row-main"><svg class="mypage-row-icon" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.7" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><circle cx="12" cy="8" r="3.25"/><path d="M5.5 19.2a6.5 6.5 0 0 1 13 0"/><path d="M18.5 7.5 20 9l-1.5 1.5M5.5 7.5 4 9l1.5 1.5"/></svg><span data-i18n="mypage.account">アカウント設定</span></span>
+            <span class="mypage-row-chevron" aria-hidden="true">›</span>
+          </button>
+          <button type="button" onclick="openPwaGuideModal()" class="mypage-menu-card mypage-row">
+            <span class="mypage-row-main"><svg class="mypage-row-icon" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.7" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><rect x="7" y="3.5" width="10" height="17" rx="2"/><path d="M11 17.5h2"/><path d="M12 8v4m0 0 1.75-1.75M12 12 10.25 10.25"/></svg><span data-i18n="mypage.install">アプリ登録（ホーム画面追加）</span></span>
+            <span class="mypage-row-chevron" aria-hidden="true">›</span>
+          </button>
+          <button type="button" onclick="openWalletModal()" class="mypage-menu-card mypage-row">
+            <span class="mypage-row-main"><svg class="mypage-row-icon" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.7" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><rect x="3.5" y="6" width="17" height="12.5" rx="2"/><path d="M3.5 10h17"/><path d="M16 14.25h2.5"/></svg><span data-i18n="mypage.wallet">おさいふ・売上管理</span></span>
+            <span class="mypage-row-chevron" aria-hidden="true">›</span>
+          </button>
+          <button type="button" onclick="openProfileModal('block')" class="mypage-menu-card mypage-row">
+            <span class="mypage-row-main"><svg class="mypage-row-icon" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.7" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><circle cx="12" cy="12" r="8.25"/><path d="m7.5 7.5 9 9"/></svg><span data-i18n="mypage.block">ブロック管理</span></span>
+            <span class="mypage-row-chevron" aria-hidden="true">›</span>
+          </button>
+        </div>
       </div>
 
-      <h3 class="mypage-section-label">ガイド・サポート</h3>
-      <div class="mypage-card mypage-group">
-        <button type="button" onclick="openAzukariGuide()" class="mypage-menu-card mypage-row">
-          <span class="mypage-row-main"><svg class="mypage-row-icon" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.7" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M7 7.5h10v11H7z"/><path d="M9 7.5V6a3 3 0 0 1 6 0v1.5"/><path d="M10 12h4M10 15h4"/></svg><span data-i18n="mypage.azukari">アズカリ決済ガイド</span></span>
-          <span class="mypage-row-chevron" aria-hidden="true">›</span>
-        </button>
-        <button type="button" onclick="openFaq()" class="mypage-menu-card mypage-row">
-          <span class="mypage-row-main"><svg class="mypage-row-icon" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.7" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><circle cx="12" cy="12" r="8.25"/><path d="M9.6 9.4a2.4 2.4 0 1 1 3.3 2.2c-.7.4-1.15.9-1.15 1.7"/><path d="M12 16.6h.01"/></svg><span data-i18n="mypage.faq">FAQ</span></span>
-          <span class="mypage-row-chevron" aria-hidden="true">›</span>
-        </button>
-        <button type="button" onclick="window.openAiSupport ? window.openAiSupport() : window.openInquiry()" class="mypage-menu-card mypage-row">
-          <span class="mypage-row-main"><svg class="mypage-row-icon" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.7" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M5 6.5A2.5 2.5 0 0 1 7.5 4h9A2.5 2.5 0 0 1 19 6.5v7A2.5 2.5 0 0 1 16.5 16H10l-4 3v-3H7.5A2.5 2.5 0 0 1 5 13.5z"/></svg><span data-i18n="mypage.inquiry">お問い合わせ・サポート</span></span>
-          <span class="mypage-row-chevron" aria-hidden="true">›</span>
-        </button>
+      <div id="mypage-public-menu">
+        <h3 class="mypage-section-label">ガイド・サポート</h3>
+        <div class="mypage-card mypage-group">
+          <button type="button" onclick="openAzukariGuide()" class="mypage-menu-card mypage-row">
+            <span class="mypage-row-main"><svg class="mypage-row-icon" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.7" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M7 7.5h10v11H7z"/><path d="M9 7.5V6a3 3 0 0 1 6 0v1.5"/><path d="M10 12h4M10 15h4"/></svg><span data-i18n="mypage.azukari">アズカリ決済ガイド</span></span>
+            <span class="mypage-row-chevron" aria-hidden="true">›</span>
+          </button>
+          <button type="button" onclick="openFaq()" class="mypage-menu-card mypage-row">
+            <span class="mypage-row-main"><svg class="mypage-row-icon" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.7" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><circle cx="12" cy="12" r="8.25"/><path d="M9.6 9.4a2.4 2.4 0 1 1 3.3 2.2c-.7.4-1.15.9-1.15 1.7"/><path d="M12 16.6h.01"/></svg><span data-i18n="mypage.faq">FAQ</span></span>
+            <span class="mypage-row-chevron" aria-hidden="true">›</span>
+          </button>
+          <button type="button" onclick="window.openAiSupport ? window.openAiSupport() : window.openInquiry()" class="mypage-menu-card mypage-row">
+            <span class="mypage-row-main"><svg class="mypage-row-icon" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.7" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M5 6.5A2.5 2.5 0 0 1 7.5 4h9A2.5 2.5 0 0 1 19 6.5v7A2.5 2.5 0 0 1 16.5 16H10l-4 3v-3H7.5A2.5 2.5 0 0 1 5 13.5z"/></svg><span data-i18n="mypage.inquiry">お問い合わせ・サポート</span></span>
+            <span class="mypage-row-chevron" aria-hidden="true">›</span>
+          </button>
+        </div>
+
+        <h3 class="mypage-section-label">規約・ポリシー</h3>
+        <div class="mypage-card mypage-group">
+          <a href="/terms" class="mypage-menu-card mypage-row">
+            <span class="mypage-row-main"><svg class="mypage-row-icon" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.7" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M7 4.5h7l3 3V19.5H7z"/><path d="M14 4.5v3h3"/><path d="M9.5 11h5M9.5 14.5h5"/></svg><span data-i18n="mypage.terms">利用規約</span></span>
+            <span class="mypage-row-chevron" aria-hidden="true">›</span>
+          </a>
+          <a href="/privacy" class="mypage-menu-card mypage-row">
+            <span class="mypage-row-main"><svg class="mypage-row-icon" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.7" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M12 3.75 5.5 6.5v5.1c0 4 2.7 6.9 6.5 8.15 3.8-1.25 6.5-4.15 6.5-8.15V6.5z"/><path d="m9.5 12 1.7 1.7 3.4-3.5"/></svg><span data-i18n="mypage.privacy">プライバシーポリシー</span></span>
+            <span class="mypage-row-chevron" aria-hidden="true">›</span>
+          </a>
+        </div>
       </div>
 
-      <h3 class="mypage-section-label">規約・ポリシー</h3>
-      <div class="mypage-card mypage-group">
-        <a href="/terms" class="mypage-menu-card mypage-row">
-          <span class="mypage-row-main"><svg class="mypage-row-icon" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.7" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M7 4.5h7l3 3V19.5H7z"/><path d="M14 4.5v3h3"/><path d="M9.5 11h5M9.5 14.5h5"/></svg><span data-i18n="mypage.terms">利用規約</span></span>
-          <span class="mypage-row-chevron" aria-hidden="true">›</span>
-        </a>
-        <a href="/privacy" class="mypage-menu-card mypage-row">
-          <span class="mypage-row-main"><svg class="mypage-row-icon" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.7" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M12 3.75 5.5 6.5v5.1c0 4 2.7 6.9 6.5 8.15 3.8-1.25 6.5-4.15 6.5-8.15V6.5z"/><path d="m9.5 12 1.7 1.7 3.4-3.5"/></svg><span data-i18n="mypage.privacy">プライバシーポリシー</span></span>
-          <span class="mypage-row-chevron" aria-hidden="true">›</span>
-        </a>
-      </div>
-
-      <div class="mypage-card mypage-logout-wrap">
+      <div class="mypage-card mypage-logout-wrap mypage-auth-only hidden">
         <button type="button" onclick="logout()" class="mypage-menu-card mypage-logout-btn" data-i18n="common.logout">ログアウト</button>
       </div>
     </section>
@@ -3456,7 +3464,7 @@ html.kp-ptr-pulling body {
     pointer-events: none;
   }
 </style>
-<link rel="stylesheet" href="./css/light-pages.css?v=20261218-mypage-ios">
+<link rel="stylesheet" href="./css/light-pages.css?v=20261218-mypage-guest">
 <link rel="stylesheet" href="./css/go-bank.css?v=20261218-go-cancel">
 
 <nav id="kpop-bottom-nav" class="flex items-center lg-nav" aria-label="メインメニュー" data-i18n-aria="nav.mainMenu">
@@ -4977,7 +4985,7 @@ html.kp-ptr-pulling body {
   <script src="./js/ai-support.js?v=202612140844"></script>
   <script src="./js/daily-gacha.js?v=202612140844"></script>
   <script src="./js/auth-last-provider.js?v=202612140844"></script>
-  <script type="module" src="./js/app-main.js?v=20261218-binder-top"></script>
+  <script type="module" src="./js/app-main.js?v=20261218-mypage-guest"></script>
   <script type="module" src="./js/go-bank.js?v=20261218-go-cancel"></script>
   <script type="module" src="./js/guest-login-screen.js?v=202612140844"></script>
 
@@ -9955,6 +9963,7 @@ window.ILLIT_CARD_ALBUMS = ILLIT_CARD_ALBUMS;
     function holdGuestUiDuringLineAuth() {
       document.getElementById("guest-login-banner")?.classList.add("hidden");
       document.getElementById("mypage-login-btn")?.classList.add("hidden");
+      document.querySelectorAll("#mypage-section .mypage-auth-only").forEach((el) => el.classList.add("hidden"));
     }
     window.__loginWithLineDirect = async function(action = "login") {
       const oauthAction = action === "link" ? "link" : "login";
@@ -10265,6 +10274,8 @@ window.ILLIT_CARD_ALBUMS = ILLIT_CARD_ALBUMS;
         console.error("ログアウト時の通知解除エラー:", error);
         showPushError(error.message || "通知トークンを解除できませんでした。");
       }
+      // SPA: guest mypage immediately (app-main onAuthStateChanged will fully reset state)
+      try { window.syncMypageAuthUi?.(null); } catch (_) {}
       await signOut(auth);
     };
 
@@ -10406,6 +10417,10 @@ window.ILLIT_CARD_ALBUMS = ILLIT_CARD_ALBUMS;
         if (unsubSusp) { unsubSusp(); unsubSusp = null; }
         document.getElementById("suspended-modal").classList.add("hidden");
         userData = { profile: {}, blocked: [], likes: [], reads: {}, notifications: [], cancelHistory: [], myCards: {}, collectionPublic: true, customCards: [], cardWatch: {}, points: 0, pointHistory: [], inviteCode: "", loginStamps: [], lastLoginBonusDate: "", lastDailyLotteryDate: "", lastDailyLotteryPoints: 0, registrationBonusGranted: false, profileBonusGranted: false, referredBy: "" }; myTrades = []; window.myTrades = myTrades; myAutoGoEntries = []; updateBadge(); updateNotifBadge();
+        try {
+          window.syncMypageAuthUi?.(null);
+          fillMyPageHeader?.();
+        } catch (_) {}
         window.renderRewards();
         prevUnreadCount = -1; prevTradeCountAsOwner = -1;
         updateUserAvatar();

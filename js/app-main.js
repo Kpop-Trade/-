@@ -1,37 +1,94 @@
 
-function syncGuestLoginBanner(user) {
+function clearMypageUserSurface() {
+  const nameEl = document.getElementById("mypage-name");
+  if (nameEl) {
+    nameEl.querySelectorAll(
+      ".x-official-badge, .x-mypage-verify-trigger, [data-badge-rendered], .x-verify-badge, .collector-badge"
+    ).forEach((node) => node.remove());
+    const nameText = Array.from(nameEl.childNodes).find((node) => node.nodeType === Node.TEXT_NODE);
+    if (nameText) nameText.nodeValue = "ゲスト";
+    else nameEl.insertBefore(document.createTextNode("ゲスト"), nameEl.firstChild);
+  }
+  const avatar = document.getElementById("mypage-avatar");
+  const placeholder = document.getElementById("mypage-avatar-placeholder");
+  if (avatar) {
+    avatar.removeAttribute("src");
+    try { avatar.src = ""; } catch (_) {}
+    avatar.classList.add("hidden");
+  }
+  if (placeholder) placeholder.classList.remove("hidden");
+  const badges = document.getElementById("daily-gacha-mypage-badges");
+  if (badges) {
+    badges.innerHTML = "";
+    badges.classList.add("hidden");
+  }
+  const pointsBalance = document.getElementById("points-balance");
+  if (pointsBalance) pointsBalance.textContent = "0";
+  const modalBalance = document.getElementById("points-modal-balance");
+  if (modalBalance) modalBalance.textContent = "0";
+  document.getElementById("admin-panel-btn")?.classList.add("hidden");
+}
+
+function ensureGuestLoginBanner() {
   let banner = document.getElementById("guest-login-banner");
-  const rewards = document.getElementById("mypage-rewards-area") || document.getElementById("points-row");
-  if (!banner && rewards && rewards.parentElement) {
+  const section = document.getElementById("mypage-section");
+  if (!banner && section) {
     banner = document.createElement("div");
     banner.id = "guest-login-banner";
-    banner.className = "mypage-card mypage-guest-banner";
-    banner.innerHTML = `<div class="min-w-0"><div class="mypage-guest-title">ゲストさん（未ログイン）</div><div class="mypage-guest-hint">ログインすると取引・出品・手渡しQRが利用できます</div></div><button type="button" onclick="login()" class="mypage-login-btn shrink-0">ログイン</button>`;
-    rewards.parentElement.insertBefore(banner, rewards);
+    const header = section.querySelector(".mypage-page-header");
+    if (header?.nextSibling) section.insertBefore(banner, header.nextSibling);
+    else section.prepend(banner);
   }
-  if (banner) banner.classList.toggle("hidden", Boolean(user));
+  if (!banner) return null;
+  banner.className = "mypage-guest-panel";
+  if (!banner.querySelector(".mypage-guest-hero")) {
+    banner.innerHTML = `
+      <div class="mypage-card mypage-guest-hero">
+        <div class="mypage-guest-icon" aria-hidden="true">
+          <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.7" stroke-linecap="round" stroke-linejoin="round"><circle cx="12" cy="8" r="3.25"/><path d="M5.5 19.2a6.5 6.5 0 0 1 13 0"/></svg>
+        </div>
+        <h2 class="mypage-guest-heading" data-i18n="mypage.guestHeading">現在ログインしていません</h2>
+        <p class="mypage-guest-desc" data-i18n="mypage.guestDesc">ログインすると、取引・出品・手渡しQR・コレクション保存が利用できます。</p>
+        <button type="button" id="mypage-guest-login-cta" onclick="login()" class="mypage-guest-cta" data-i18n="mypage.loginRegister">ログイン / 新規登録</button>
+      </div>`;
+    try { window.MyBiasI18n?.applyI18n?.(banner); } catch (_) {}
+  }
+  return banner;
 }
+
+function syncMypageAuthUi(user) {
+  const signedIn = Boolean(user);
+  const section = document.getElementById("mypage-section");
+  const linePending = Boolean(window.__lineAuthPending) && !signedIn;
+  section?.classList.toggle("is-mypage-guest", !signedIn && !linePending);
+  section?.classList.toggle("is-mypage-signed-in", signedIn);
+
+  const banner = ensureGuestLoginBanner();
+  if (banner) banner.classList.toggle("hidden", signedIn || linePending);
+
+  document.querySelectorAll("#mypage-section .mypage-auth-only").forEach((el) => {
+    el.classList.toggle("hidden", !signedIn);
+  });
+
+  // Profile-card login button is superseded by the guest hero CTA.
+  document.getElementById("mypage-login-btn")?.classList.add("hidden");
+
+  if (!signedIn) clearMypageUserSurface();
+}
+
+function syncGuestLoginBanner(user) {
+  syncMypageAuthUi(user);
+}
+
+window.syncMypageAuthUi = syncMypageAuthUi;
+window.clearMypageUserSurface = clearMypageUserSurface;
 
 
 function ensureMyPageLoginButton(user) {
-  const nameEl = document.getElementById("mypage-name");
-  if (!nameEl) return;
-  const host =
-    nameEl.closest(".mypage-profile-main") ||
-    nameEl.closest(".liquid-glass") ||
-    nameEl.parentElement?.parentElement;
-  if (!host) return;
-  let btn = document.getElementById("mypage-login-btn");
-  if (!btn) {
-    btn = document.createElement("button");
-    btn.id = "mypage-login-btn";
-    btn.type = "button";
-    btn.textContent = "ログイン";
-    btn.className = "mypage-login-btn shrink-0";
-    btn.onclick = () => { if (typeof login === "function") login(); };
-    host.appendChild(btn);
-  }
-  btn.classList.toggle("hidden", Boolean(user));
+  // Guest login CTA lives on #guest-login-banner; keep legacy profile button hidden.
+  const btn = document.getElementById("mypage-login-btn");
+  if (btn) btn.classList.add("hidden");
+  syncMypageAuthUi(user);
 }
 
 
@@ -3240,9 +3297,10 @@ window.triggerHeartPop = function(button) {
       if (!mypage) return;
       mypage.classList.remove("hidden");
       mypage.setAttribute("aria-hidden", "false");
-      fillMyPageHeader();
-      syncGuestLoginBanner(currentUser);
-      ensureMyPageLoginButton(currentUser);
+      const liveUser = currentUser || auth.currentUser || null;
+      syncMypageAuthUi(liveUser);
+      if (liveUser) fillMyPageHeader();
+      else clearMypageUserSurface();
       window.renderRewards?.();
       window.renderMyPageTrustSummary?.();
     };
@@ -8826,6 +8884,10 @@ window.triggerHeartPop = function(button) {
         console.error("ログアウト時の通知解除エラー:", error);
         showPushError(error.message || "通知トークンを解除できませんでした。");
       }
+      // SPA: show guest mypage immediately (don't wait for Firebase round-trip)
+      try {
+        window.syncMypageAuthUi?.(null);
+      } catch (_) {}
       await signOut(auth);
     };
 window.login = function() { if (typeof window.loginWithGoogle === "function") return window.loginWithGoogle(); };
@@ -9017,8 +9079,7 @@ window.login = function() { if (typeof window.loginWithGoogle === "function") re
     window.syncSignedInUi = function(user) {
       const live = user || auth.currentUser || null;
       if (live) window.currentUser = live;
-      ensureMyPageLoginButton(live);
-      syncGuestLoginBanner(live);
+      syncMypageAuthUi(live);
       const nameEl = document.getElementById("mypage-name");
       if (live && nameEl && /^(ゲスト|Guest)/.test((nameEl.textContent || "").trim())) {
         const label = String(live.displayName || "").trim() || "ログイン済み";
@@ -9030,6 +9091,8 @@ window.login = function() { if (typeof window.loginWithGoogle === "function") re
       const mypageLogin = document.getElementById("mypage-login-btn");
       if (live) {
         loginBtn?.classList.add("hidden");
+        mypageLogin?.classList.add("hidden");
+      } else {
         mypageLogin?.classList.add("hidden");
       }
     };
@@ -9137,6 +9200,11 @@ window.login = function() { if (typeof window.loginWithGoogle === "function") re
         userData.earlyUploader = false;
         userData.earlyUploaderNumber = 0;
         userData.showCollectorBadge = true;
+        // Guest mypage + clear residual profile/points/badges (also covers logout from other tabs)
+        try {
+          syncMypageAuthUi(null);
+          fillMyPageHeader();
+        } catch (_) {}
         window.renderRewards();
         prevUnreadCount = -1; prevTradeCountAsOwner = -1;
         window._tradeWatchReady = false;
@@ -35514,24 +35582,10 @@ function liveSignedInUser() {
   return window.__readFirebaseUser?.() || window.currentUser || null;
 }
 
-setInterval(() => { ensureMyPageLoginButton(liveSignedInUser()); }, 4000);
-
-setInterval(() => { syncGuestLoginBanner(liveSignedInUser()); }, 4000);
-
+setInterval(() => { syncMypageAuthUi(liveSignedInUser()); }, 4000);
 
 function ensureLoginUiVisible() {
-  const user = liveSignedInUser();
-  let banner = document.getElementById("guest-login-banner");
-  const rewards = document.getElementById("mypage-rewards-area") || document.getElementById("points-row");
-  if (!banner && rewards && rewards.parentElement) {
-    banner = document.createElement("div");
-    banner.id = "guest-login-banner";
-    banner.className = "mypage-card mypage-guest-banner";
-    banner.innerHTML = `<div class="min-w-0"><div class="mypage-guest-title">ゲストさん（未ログイン）</div><div class="mypage-guest-hint">ログインすると予約・出品・取引が利用できます</div></div><button type="button" onclick="login()" class="mypage-login-btn shrink-0">ログイン</button>`;
-    rewards.parentElement.insertBefore(banner, rewards);
-  }
-  if (banner) banner.classList.toggle("hidden", Boolean(user));
-
+  syncMypageAuthUi(liveSignedInUser());
 }
 setInterval(ensureLoginUiVisible, 4000);
 
