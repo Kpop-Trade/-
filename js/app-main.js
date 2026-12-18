@@ -17661,6 +17661,7 @@ window.renderHomeThemeSections = function(entries, cardHtmlById) {
     window.renderTradesList = function() {
       const el = document.getElementById("trades-list");
       if (!tradesLoaded) {
+        window._tradesListMarkup = "";
         el.innerHTML = `<div class="space-y-3" aria-busy="true" aria-label="取引一覧を読み込み中">
           ${Array.from({ length: 4 }).map(() => `<div class="kp-skel-card p-3.5 space-y-2"><div class="flex items-start gap-3"><div class="kp-skel w-11 h-11 rounded-full shrink-0"></div><div class="flex-1 space-y-2"><div class="kp-skel h-3" style="width:55%"></div><div class="kp-skel h-2.5" style="width:80%"></div><div class="kp-skel h-2.5" style="width:40%"></div></div></div></div>`).join("")}
           <p class="text-center text-[12px] text-gray-500 font-medium pt-1"><span class="kp-loading-spinner" aria-hidden="true"></span> 取引一覧を読み込み中...</p>
@@ -17668,6 +17669,7 @@ window.renderHomeThemeSections = function(entries, cardHtmlById) {
         return;
       }
       if (myTrades.length === 0) {
+        window._tradesListMarkup = "";
         el.innerHTML = '<div class="kp-empty" style="display:block"><div class="text-2xl mb-2" aria-hidden="true">💬</div><p class="text-sm font-bold text-gray-700">まだ取引はありません</p><p class="text-[12px] text-gray-500 mt-1.5 leading-relaxed">出品や購入が始まるとここに表示されます</p></div>';
         return;
       }
@@ -17706,7 +17708,8 @@ window.renderHomeThemeSections = function(entries, cardHtmlById) {
         const price = Number(t.postPrice || 0);
         const priceTxt = price > 0 ? "¥" + price.toLocaleString() : "";
         const hint = nextHint(t);
-        return `<button data-trade-id="${escapeHtml(t.id)}" data-trade-card-status="${escapeHtml(t.status || "")}" class="w-full text-left rounded-2xl bg-white border border-gray-100 shadow-sm border-l-4 ${accent[t.status] || "border-l-gray-200"} ${unread ? "ring-2 ring-pink-200" : ""} px-3.5 py-3.5 active:scale-[0.99] transition">
+        const frame = unread ? "border-2 border-pink-300 bg-pink-50" : "border border-gray-100 bg-white";
+        return `<button data-trade-id="${escapeHtml(t.id)}" data-trade-card-status="${escapeHtml(t.status || "")}" class="w-full text-left rounded-2xl shadow-sm border-l-4 ${accent[t.status] || "border-l-gray-200"} ${frame} px-3.5 py-3.5 active:scale-[0.99] transition">
             <div class="flex gap-3">
               <div class="relative w-11 h-11 rounded-full ${unread ? "bg-pink-100 text-pink-700 ring-2 ring-pink-300" : "bg-purple-100 text-purple-800"} flex items-center justify-center text-base font-black shrink-0">${escapeHtml(initial)}${unread ? '<span class="absolute -top-0.5 -right-0.5 w-3 h-3 rounded-full bg-pink-500 ring-2 ring-white"></span>' : ""}</div>
               <div class="min-w-0 flex-1">
@@ -17753,13 +17756,18 @@ window.renderHomeThemeSections = function(entries, cardHtmlById) {
           <div class="space-y-2.5 p-2.5">${list.length ? list.map(card).join("") : `<p class="text-[12px] text-gray-400 text-center py-5">${emptyText}</p>`}</div>
         </details>`;
       };
-      el.innerHTML = [
+      const html = [
         section("active", "取引中" + (unreadActive ? ` · 未読${unreadActive}` : ""), active, "取引中のものはありません", "bg-amber-50 text-amber-800 border-amber-200"),
         section("done", "完了", done, "", "bg-emerald-50 text-emerald-800 border-emerald-200"),
         section("cancel_other", "キャンセルされたもの", byOther, "", "bg-gray-50 text-gray-600 border-gray-200"),
         section("cancel_me", "キャンセルしたもの", byMe, "", "bg-gray-50 text-gray-600 border-gray-200"),
         section("cancel_unknown", "キャンセル（不明）", unknown, "", "bg-gray-50 text-gray-600 border-gray-200")
       ].join("");
+      if (window._tradesListMarkup !== html) {
+        window._tradesListMarkup = html;
+        el.innerHTML = html;
+      }
+      if (typeof window.applyTradesFilterUI === "function") window.applyTradesFilterUI();
     };
 
     function setRoomLoadStatus(message, retryTradeId = "", loading = false) {
@@ -33699,7 +33707,7 @@ window.handleCarouselSlideTap = function(el) {
   }
 };
 
-// === 取引一覧ステータスフィルター ===
+// === 取引一覧ステータスフィルター（タブはリストの外に固定。DOM監視では付け外ししない） ===
 window._tradesFilterMode = window._tradesFilterMode || "all";
 window.setTradesFilter = function(mode) {
   window._tradesFilterMode = mode || "all";
@@ -33709,12 +33717,12 @@ window.applyTradesFilterUI = function() {
   const wrap = document.getElementById("trades-list");
   if (!wrap) return;
   const mode = window._tradesFilterMode || "all";
-  const btns = wrap.querySelectorAll("[data-trade-card-status]");
+  const cards = wrap.querySelectorAll("[data-trade-card-status]");
   let activeCount = 0;
   let doneCount = 0;
-  btns.forEach(btn => {
+  cards.forEach((btn) => {
     const st = btn.getAttribute("data-trade-card-status") || "";
-    const isDone = (st === "completed" || st === "cancelled");
+    const isDone = st === "completed" || st === "cancelled";
     if (isDone) doneCount++; else activeCount++;
     if (mode === "all") btn.classList.remove("hidden");
     else if (mode === "active") btn.classList.toggle("hidden", isDone);
@@ -33723,17 +33731,15 @@ window.applyTradesFilterUI = function() {
   const totalEl = document.getElementById("tf-count-all");
   const actEl = document.getElementById("tf-count-active");
   const doneEl = document.getElementById("tf-count-done");
-  if (totalEl) totalEl.textContent = btns.length;
-  if (actEl) actEl.textContent = activeCount;
-  if (doneEl) doneEl.textContent = doneCount;
-  ["all", "active", "done"].forEach(m => {
+  if (totalEl) totalEl.textContent = String(cards.length);
+  if (actEl) actEl.textContent = String(activeCount);
+  if (doneEl) doneEl.textContent = String(doneCount);
+  ["all", "active", "done"].forEach((m) => {
     const tab = document.getElementById("tf-tab-" + m);
     if (!tab) return;
-    if (m === mode) {
-      tab.className = "flex-1 py-1.5 rounded-lg text-xs font-bold bg-purple-600 text-white shadow-sm transition";
-    } else {
-      tab.className = "flex-1 py-1.5 rounded-lg text-xs font-bold text-gray-600 hover:bg-gray-100 transition";
-    }
+    tab.className = m === mode
+      ? "flex-1 py-1.5 rounded-lg text-xs font-bold bg-purple-600 text-white shadow-sm"
+      : "flex-1 py-1.5 rounded-lg text-xs font-bold text-gray-600";
   });
 };
 
@@ -33858,82 +33864,6 @@ setTimeout(function() {
     });
   }
 }, 100);
-
-// === 取引一覧UI強化（ステータス絞り込みタブ＋見やすいカード整形） ===
-window._tradesFilterMode = window._tradesFilterMode || "all";
-window.setTradesFilter = function(mode) {
-  window._tradesFilterMode = mode || "all";
-  window.enhanceTradesListUI();
-};
-window.enhanceTradesListUI = function() {
-  const wrap = document.getElementById("trades-list");
-  if (!wrap) return;
-  const cards = Array.from(wrap.querySelectorAll("button[data-trade-id]"));
-  if (!cards.length) return;
-
-  if (!document.getElementById("trades-filter-bar")) {
-    const bar = document.createElement("div");
-    bar.id = "trades-filter-bar";
-    bar.className = "sticky top-0 z-10 bg-gray-100/95 backdrop-blur p-1 rounded-xl flex gap-1 mb-2.5 border border-gray-200 shadow-xs";
-    bar.innerHTML = `
-      <button type="button" id="tf-tab-all" onclick="window.setTradesFilter('all')" class="flex-1 py-1.5 rounded-lg text-xs font-bold bg-purple-600 text-white shadow-sm">すべて (<span id="tf-count-all">0</span>)</button>
-      <button type="button" id="tf-tab-active" onclick="window.setTradesFilter('active')" class="flex-1 py-1.5 rounded-lg text-xs font-bold text-gray-600">進行中 (<span id="tf-count-active">0</span>)</button>
-      <button type="button" id="tf-tab-done" onclick="window.setTradesFilter('done')" class="flex-1 py-1.5 rounded-lg text-xs font-bold text-gray-600">完了 (<span id="tf-count-done">0</span>)</button>
-    `;
-    wrap.insertBefore(bar, wrap.firstChild);
-  }
-
-  const mode = window._tradesFilterMode || "all";
-  let activeCount = 0, doneCount = 0;
-
-  cards.forEach(btn => {
-    const txt = btn.textContent || "";
-    const isDone = txt.includes("取引完了") || txt.includes("キャンセル") || txt.includes("完了済み");
-    const isUnread = txt.includes("新しいメッセージ");
-    if (isDone) doneCount++; else activeCount++;
-
-    // カードの視認性をスッキリ整える
-    if (isUnread) {
-      btn.style.borderColor = "#f472b6";
-      btn.style.borderWidth = "2px";
-      btn.style.backgroundColor = "#fdf2f8";
-    } else if (isDone) {
-      btn.style.opacity = "0.78";
-      btn.style.backgroundColor = "#f9fafb";
-    }
-
-    if (mode === "all") btn.classList.remove("hidden");
-    else if (mode === "active") btn.classList.toggle("hidden", isDone);
-    else if (mode === "done") btn.classList.toggle("hidden", !isDone);
-  });
-
-  const cAll = document.getElementById("tf-count-all");
-  const cAct = document.getElementById("tf-count-active");
-  const cDone = document.getElementById("tf-count-done");
-  if (cAll) cAll.textContent = cards.length;
-  if (cAct) cAct.textContent = activeCount;
-  if (cDone) cDone.textContent = doneCount;
-
-  ["all", "active", "done"].forEach(m => {
-    const tab = document.getElementById("tf-tab-" + m);
-    if (!tab) return;
-    tab.className = (m === mode)
-      ? "flex-1 py-1.5 rounded-lg text-xs font-bold bg-purple-600 text-white shadow-sm"
-      : "flex-1 py-1.5 rounded-lg text-xs font-bold text-gray-600";
-  });
-};
-
-setTimeout(function() {
-  const tWrap = document.getElementById("trades-list");
-  if (tWrap) {
-    new MutationObserver(function() {
-    if (window._enhancingTradesUI) return;
-    window._enhancingTradesUI = true;
-    try { window.enhanceTradesListUI(); } finally { setTimeout(() => { window._enhancingTradesUI = false; }, 120); }
-  }).observe(tWrap, { childList: true });
-    window.enhanceTradesListUI();
-  }
-}, 500);
 
 // === 管理パネル（お知らせ・通知タブ）への写真＋リンク広告UI確実注入 ===
 window.injectAdminTopBannerUI = function() {

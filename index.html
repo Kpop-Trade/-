@@ -4569,18 +4569,21 @@ html.kp-ptr-pulling body {
 
   <!-- 取引一覧 -->
   <div id="trades-modal" class="fixed inset-0 bg-black/40 hidden z-[70] flex items-end sm:items-center justify-center">
-    <div class="bg-[#f3f4f6] w-full max-w-md rounded-t-3xl sm:rounded-3xl shadow-2xl max-h-[88vh] flex flex-col">
-      <div class="flex justify-between items-center px-5 h-14 shrink-0 bg-white/90 border-b border-gray-100 rounded-t-3xl">
+    <div class="bg-[#f3f4f6] w-full max-w-md rounded-t-3xl sm:rounded-3xl shadow-2xl flex flex-col" style="max-height:88vh;min-height:0;overflow:hidden">
+      <div class="flex justify-between items-center px-5 h-14 bg-white/90 border-b border-gray-100 rounded-t-3xl" style="flex-shrink:0">
         <h3 class="font-bold text-[17px] text-gray-900">あなたの取引</h3>
         <button onclick="closeTradesModal()" class="w-9 h-9 rounded-full bg-gray-100 text-gray-500 text-xl leading-none" aria-label="閉じる">×</button>
       </div>
-      
-<button id="open-xtrade-create-button" type="button" class="w-full py-2.5 px-4 mb-2 rounded-2xl bg-black text-white text-xs font-extrabold flex items-center justify-center gap-2 shadow-sm active:scale-95 transition">
-  <span aria-hidden="true">𝕏</span>
-  <span>X合意 取引専用ルームを作る</span>
-</button>
-
-<div id="trades-list" class="px-3.5 py-3 pb-8 space-y-4 overflow-y-auto"></div>
+      <button id="open-xtrade-create-button" type="button" class="w-full py-2.5 px-4 rounded-2xl bg-black text-white text-xs font-extrabold flex items-center justify-center gap-2 shadow-sm active:scale-95 transition" style="flex-shrink:0;margin:8px 14px 0">
+        <span aria-hidden="true">𝕏</span>
+        <span>X合意 取引専用ルームを作る</span>
+      </button>
+      <div id="trades-filter-bar" class="bg-gray-100/95 p-1 rounded-xl flex gap-1 border border-gray-200" style="flex-shrink:0;margin:8px 14px 0">
+        <button type="button" id="tf-tab-all" onclick="window.setTradesFilter('all')" class="flex-1 py-1.5 rounded-lg text-xs font-bold bg-purple-600 text-white shadow-sm">すべて (<span id="tf-count-all">0</span>)</button>
+        <button type="button" id="tf-tab-active" onclick="window.setTradesFilter('active')" class="flex-1 py-1.5 rounded-lg text-xs font-bold text-gray-600">進行中 (<span id="tf-count-active">0</span>)</button>
+        <button type="button" id="tf-tab-done" onclick="window.setTradesFilter('done')" class="flex-1 py-1.5 rounded-lg text-xs font-bold text-gray-600">完了 (<span id="tf-count-done">0</span>)</button>
+      </div>
+      <div id="trades-list" class="px-3.5 py-3 pb-8 space-y-4" style="flex:1;min-height:0;overflow-y:auto"></div>
     </div>
   </div>
 
@@ -4880,7 +4883,7 @@ html.kp-ptr-pulling body {
   <script src="./js/ai-support.js?v=202612140844"></script>
   <script src="./js/daily-gacha.js?v=202612140844"></script>
   <script src="./js/auth-last-provider.js?v=202612140844"></script>
-  <script type="module" src="./js/app-main.js?v=20261218-light-pages"></script>
+  <script type="module" src="./js/app-main.js?v=20261218-trades-stable"></script>
   <script type="module" src="./js/guest-login-screen.js?v=202612140844"></script>
 
   <div id="xlogin-help-modal" class="hidden fixed inset-0 z-[10040] modal-backdrop items-end sm:items-center justify-center p-3" style="padding-top: max(12px, env(safe-area-inset-top)); padding-bottom: max(12px, env(safe-area-inset-bottom));" onclick="if(event.target===this) closeGoogleLoginHelp()">
