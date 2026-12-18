@@ -34,6 +34,17 @@ html.is-dark-nav {
   background-color: transparent;
 }
 
+/* My Page: shorter wash so #F5F5F7 blends into the floating island */
+html.my-page-tab-active .liquid-nav-dock-bg {
+  background: linear-gradient(
+    to top,
+    var(--nav-dock-bg) 0%,
+    var(--nav-dock-bg) calc(env(safe-area-inset-bottom, 0px) + 22px),
+    color-mix(in srgb, var(--nav-dock-bg) 58%, transparent) 58%,
+    transparent 100%
+  );
+}
+
 .liquid-nav-dock-bg::before {
   content: "";
   position: absolute;

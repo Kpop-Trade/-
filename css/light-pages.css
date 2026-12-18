@@ -9,11 +9,16 @@ body.is-light-page {
 
 body.is-light-page.home-tab #main-content,
 body.is-light-page.home-tab #post-list-section,
-body.is-light-page.home-tab > footer,
-body.is-light-page.my-page-tab-active #main-content,
-body.is-light-page.my-page-tab-active #main-content > #mypage-section {
+body.is-light-page.home-tab > footer {
   background: #ffffff !important;
   background-color: #ffffff !important;
+  background-image: none !important;
+}
+
+body.is-light-page.my-page-tab-active #main-content,
+body.is-light-page.my-page-tab-active #main-content > #mypage-section {
+  background: #F5F5F7 !important;
+  background-color: #F5F5F7 !important;
   background-image: none !important;
 }
 
@@ -25,7 +30,6 @@ html.is-light-page {
 
 body.is-light-page.home-tab #post-list-section,
 body.is-light-page.home-tab #intro-section,
-body.is-light-page.my-page-tab-active #main-content > #mypage-section,
 body.is-light-page #search-page {
   --app-bg: #ffffff;
   --app-surface: #f9fafb;
@@ -33,6 +37,16 @@ body.is-light-page #search-page {
   --app-control: #f3f4f6;
   --app-text: #111827;
   --app-muted: #6b7280;
+  color: #111827 !important;
+}
+
+body.is-light-page.my-page-tab-active #main-content > #mypage-section {
+  --app-bg: #F5F5F7;
+  --app-surface: #FFFFFF;
+  --app-border: rgba(0, 0, 0, 0.04);
+  --app-control: #F3F4F6;
+  --app-text: #111827;
+  --app-muted: #6B7280;
   color: #111827 !important;
 }
 
@@ -333,13 +347,12 @@ body.is-light-page #search-page #search-results-view .border-y {
   border-color: #e5e7eb !important;
 }
 
-/* ----- My Page ----- */
+/* ----- My Page (iOS settings / Mercari-style grouped cards) ----- */
 body.is-light-page.my-page-tab-active #main-content > #mypage-section,
 body.is-light-page.my-page-tab-active #main-content > #mypage-section .mypage-page-header,
 body.is-light-page.my-page-tab-active #main-content > #mypage-section .mypage-page-header h1,
 body.is-light-page.my-page-tab-active #main-content > #mypage-section #mypage-name {
   color: #111827 !important;
-  background-color: transparent;
 }
 
 body.is-light-page.my-page-tab-active #main-content > #mypage-section .mypage-page-header {
@@ -348,34 +361,41 @@ body.is-light-page.my-page-tab-active #main-content > #mypage-section .mypage-pa
 }
 
 body.is-light-page.my-page-tab-active #main-content > #mypage-section .mypage-page-header p {
-  color: #de587c !important;
+  color: #6B7280 !important;
 }
 
-body.is-light-page.my-page-tab-active #main-content > #mypage-section #mypage-profile-card {
-  background: #f9fafb !important;
+body.is-light-page.my-page-tab-active #main-content > #mypage-section .mypage-card,
+body.is-light-page.my-page-tab-active #main-content > #mypage-section #mypage-profile-card,
+body.is-light-page.my-page-tab-active #main-content > #mypage-section #mypage-rewards-area,
+body.is-light-page.my-page-tab-active #main-content > #mypage-section #guest-login-banner {
+  background: #FFFFFF !important;
   background-image: none !important;
-  border: 1px solid #e5e7eb !important;
+  border: 1px solid rgba(0, 0, 0, 0.04) !important;
+  box-shadow: 0 1px 2px rgba(15, 23, 42, 0.04) !important;
   color: #111827 !important;
 }
 
 body.is-light-page.my-page-tab-active #main-content > #mypage-section #mypage-profile-card #mypage-name,
-body.is-light-page.my-page-tab-active #main-content > #mypage-section [class~="text-gray-900"],
-body.is-light-page.my-page-tab-active #main-content > #mypage-section [class~="text-gray-800"] {
+body.is-light-page.my-page-tab-active #main-content > #mypage-section .mypage-profile-name,
+body.is-light-page.my-page-tab-active #main-content > #mypage-section .mypage-row-title,
+body.is-light-page.my-page-tab-active #main-content > #mypage-section .account-entry > span:first-child,
+body.is-light-page.my-page-tab-active #main-content > #mypage-section .mypage-menu-card > span:first-child,
+body.is-light-page.my-page-tab-active #main-content > #mypage-section #points-row > span {
   color: #111827 !important;
 }
 
 body.is-light-page.my-page-tab-active #main-content > #mypage-section #mypage-profile-card [data-i18n="mypage.publicProfileHint"],
-body.is-light-page.my-page-tab-active #main-content > #mypage-section [class~="text-gray-700"],
-body.is-light-page.my-page-tab-active #main-content > #mypage-section [class~="text-gray-600"],
-body.is-light-page.my-page-tab-active #main-content > #mypage-section [class~="text-gray-500"],
-body.is-light-page.my-page-tab-active #main-content > #mypage-section [class~="text-gray-400"] {
-  color: #6b7280 !important;
+body.is-light-page.my-page-tab-active #main-content > #mypage-section .mypage-profile-hint,
+body.is-light-page.my-page-tab-active #main-content > #mypage-section .mypage-section-label,
+body.is-light-page.my-page-tab-active #main-content > #mypage-section .mypage-row-sub,
+body.is-light-page.my-page-tab-active #main-content > #mypage-section .mypage-guest-hint {
+  color: #6B7280 !important;
 }
 
 body.is-light-page.my-page-tab-active #main-content > #mypage-section #mypage-avatar,
 body.is-light-page.my-page-tab-active #main-content > #mypage-section #mypage-avatar-placeholder {
-  background: #f3f4f6 !important;
-  border: 2px solid #e5e7eb !important;
+  background: #F3F4F6 !important;
+  border: 1px solid rgba(0, 0, 0, 0.06) !important;
   color: #111827 !important;
 }
 
@@ -387,38 +407,53 @@ body.is-light-page.my-page-tab-active #main-content > #mypage-section .mypage-av
 
 body.is-light-page.my-page-tab-active #main-content > #mypage-section #points-row,
 body.is-light-page.my-page-tab-active #main-content > #mypage-section .account-entry,
-body.is-light-page.my-page-tab-active #main-content > #mypage-section .mypage-menu-card {
-  background: #f9fafb !important;
+body.is-light-page.my-page-tab-active #main-content > #mypage-section .mypage-menu-card.mypage-row {
+  background: transparent !important;
   background-image: none !important;
-  border: 1px solid #e5e7eb !important;
+  border: 0 !important;
+  border-radius: 0 !important;
   color: #111827 !important;
+  box-shadow: none !important;
 }
 
-body.is-light-page.my-page-tab-active #main-content > #mypage-section #points-row > span,
-body.is-light-page.my-page-tab-active #main-content > #mypage-section .account-entry > span:first-child,
-body.is-light-page.my-page-tab-active #main-content > #mypage-section .mypage-menu-card > span:first-child {
-  color: #111827 !important;
+body.is-light-page.my-page-tab-active #main-content > #mypage-section #points-row:active,
+body.is-light-page.my-page-tab-active #main-content > #mypage-section .account-entry:active,
+body.is-light-page.my-page-tab-active #main-content > #mypage-section .mypage-menu-card.mypage-row:active,
+body.is-light-page.my-page-tab-active #main-content > #mypage-section .mypage-logout-btn:active {
+  background: #F3F4F6 !important;
 }
 
+body.is-light-page.my-page-tab-active #main-content > #mypage-section .mypage-row-chevron,
 body.is-light-page.my-page-tab-active #main-content > #mypage-section .account-entry > span:last-child,
-body.is-light-page.my-page-tab-active #main-content > #mypage-section .mypage-menu-card > span:last-child,
-body.is-light-page.my-page-tab-active #main-content > #mypage-section #points-row svg {
-  color: #6b7280 !important;
+body.is-light-page.my-page-tab-active #main-content > #mypage-section .mypage-menu-card > span:last-child {
+  color: #9CA3AF !important;
 }
 
-body.is-light-page.my-page-tab-active #main-content > #mypage-section #points-row path {
-  stroke: #6b7280 !important;
+body.is-light-page.my-page-tab-active #main-content > #mypage-section .mypage-row-icon {
+  color: #6B7280 !important;
 }
 
-body.is-light-page.my-page-tab-active #main-content > #mypage-section #guest-login-banner {
-  background: #ffffff !important;
-  border-color: #e5e7eb !important;
-}
-
+body.is-light-page.my-page-tab-active #main-content > #mypage-section button.mypage-logout-btn,
 body.is-light-page.my-page-tab-active #main-content > #mypage-section button[onclick="logout()"] {
-  background: #ffffff !important;
-  color: #374151 !important;
-  border: 1px solid #e5e7eb !important;
+  background: transparent !important;
+  color: #DC2626 !important;
+  border: 0 !important;
+  box-shadow: none !important;
+}
+
+/* Match floating nav dock wash to mypage canvas */
+body.is-light-page.my-page-tab-active .liquid-nav-dock-bg {
+  background: linear-gradient(
+    to top,
+    #F5F5F7 0%,
+    #F5F5F7 calc(env(safe-area-inset-bottom, 0px) + 22px),
+    color-mix(in srgb, #F5F5F7 58%, transparent) 58%,
+    transparent 100%
+  ) !important;
+}
+
+body.is-light-page.my-page-tab-active .liquid-nav-dock-bg::before {
+  background: #F5F5F7 !important;
 }
 
 /* ----- Bottom nav on the three light pages only ----- */

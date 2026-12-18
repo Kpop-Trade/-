@@ -632,7 +632,9 @@
 
     let mypageHost = document.getElementById("i18n-switcher-mypage");
     if (!mypageHost) {
-      const titleRow = document.querySelector("#mypage-section .flex.items-center.justify-between");
+      const titleRow =
+        document.querySelector("#mypage-section .mypage-page-header") ||
+        document.querySelector("#mypage-section .flex.items-center.justify-between");
       if (titleRow) {
         mypageHost = document.createElement("div");
         mypageHost.id = "i18n-switcher-mypage";
