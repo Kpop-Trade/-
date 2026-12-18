@@ -4743,12 +4743,12 @@ window.triggerHeartPop = function(button) {
     let adminXUsers = [];
     let adminXLoadVersion = 0;
 
-    const ADMIN_ALLOWED_ACTIONS = ["adminSendWarning", "adminSuspendUser", "adminUnsuspendUser", "adminDeletePost", "adminForceCancelTrade", "deleteReportedPost", "markInquiryDone", "markSupportTicketDone", "approveBinderUnlockRequest", "copyText", "adminFixLikes", "adminFixAllLikes", "adminReplyUser", "adminOpenUserDetail", "adminHidePost", "adminUnhidePost", "adminBanDevice", "adminUnbanDevice", "adminReplyInquiry", "adminReplyReport"];
+    const ADMIN_ALLOWED_ACTIONS = ["adminSendWarning", "adminSuspendUser", "adminUnsuspendUser", "adminDeletePost", "adminForceCancelTrade", "deleteReportedPost", "markInquiryDone", "markSupportTicketDone", "approveBinderUnlockRequest", "copyText", "adminFixLikes", "adminFixAllLikes", "adminReplyUser", "adminOpenUserDetail", "adminHidePost", "adminUnhidePost", "adminBanDevice", "adminUnbanDevice", "adminReplyInquiry", "adminReplyReport", "openAdminTradeLogModal", "saveAdminTradeReport"];
     window.copyText = function(t) { navigator.clipboard.writeText(String(t || "")).catch(() => {}); };
     document.addEventListener("click", (e) => {
       const b = e.target.closest("[data-act]"); if (!b || !isAdmin()) return;
       // 管理画面内の data-act のみ
-      if (!b.closest("#admin-content, #admin-user-detail-modal, #admin-section")) return;
+      if (!b.closest("#admin-content, #admin-user-detail-modal, #admin-section, #admin-trade-log-modal")) return;
       const fn = b.dataset.act; if (!ADMIN_ALLOWED_ACTIONS.includes(fn) || typeof window[fn] !== "function") return;
       window[fn](b.dataset.a1, b.dataset.a2);
     });
@@ -6602,26 +6602,43 @@ window.triggerHeartPop = function(button) {
           if (snap.empty) { el.innerHTML = '<p class="text-gray-500 text-center py-6 font-medium">通報はありません。</p>'; return; }
           el.innerHTML = snap.docs.map(d => {
             const data = d.data();
-            const reporterId = data.reporterId || "";
+            const reporterId = data.reporterId || data.reporterUid || "";
             const reporterName = data.reporterName || "通報者";
             const st = data.status || "open";
-            const stLabel = st === "done" ? "完了" : (st === "replied" ? "返信済" : "未対応");
-            const stCls = st === "done" ? "bg-green-100 text-green-700" : (st === "replied" ? "bg-blue-100 text-blue-700" : "bg-red-100 text-red-700");
+            const isTradeReport = data.type === "trade" || !!data.tradeId;
+            const stLabel = st === "done" ? "対応完了" : (st === "reviewing" ? "確認中" : (st === "replied" ? "返信済" : "未対応"));
+            const stCls = st === "done" ? "bg-green-100 text-green-700" : (st === "reviewing" ? "bg-amber-100 text-amber-800" : (st === "replied" ? "bg-blue-100 text-blue-700" : "bg-red-100 text-red-700"));
             const hist = Array.isArray(data.replies) ? data.replies : [];
             const histHtml = hist.length
               ? `<div class="bg-white/80 rounded-lg p-2 border border-red-100 space-y-1">${hist.map(h => `<div class="text-[10px] text-gray-700"><span class="font-bold text-red-700">運営:</span> ${escapeHtml(h.text || "")}<div class="text-[9px] text-gray-400">${escapeHtml(fmtTime(h.at) || "")}</div></div>`).join("")}</div>`
               : "";
+            const typeBadge = isTradeReport
+              ? `<span class="bg-slate-800 text-white px-2 py-0.5 rounded-full font-bold">取引</span>`
+              : `<span class="bg-purple-100 text-purple-700 px-2 py-0.5 rounded-full font-bold">投稿</span>`;
+            const targetLabel = isTradeReport
+              ? `取引ID: ${escapeHtml(data.tradeId || "")}`
+              : `対象: ${escapeHtml(data.postGive || "")}`;
+            const detailHtml = data.detail
+              ? `<div class="text-gray-700 bg-white p-2 rounded-lg border border-red-100 text-xs whitespace-pre-wrap">詳細: ${escapeHtml(data.detail)}</div>`
+              : "";
+            const memoHtml = data.adminMemo
+              ? `<div class="text-[10px] text-gray-600 bg-white/70 p-2 rounded-lg border border-dashed border-red-200">メモ: ${escapeHtml(data.adminMemo)}</div>`
+              : "";
             return `<div class="bg-red-50 border border-red-200 rounded-xl p-3 space-y-1.5 shadow-sm">
               <div class="flex justify-between items-center text-[10px] text-red-700 gap-2">
-                <span>通報者: ${escapeHtml(reporterName)}</span>
+                <span class="flex items-center gap-1.5 flex-wrap">${typeBadge}<span>通報者: ${escapeHtml(reporterName)}</span></span>
                 <span class="flex items-center gap-1"><span class="${stCls} px-2 py-0.5 rounded-full font-bold">${stLabel}</span><span>${fmtTime(data.createdAt)}</span></span>
               </div>
-              <div class="font-bold text-gray-800 text-xs">対象: ${escapeHtml(data.postGive || "")}</div>
+              <div class="font-bold text-gray-800 text-xs">${targetLabel}</div>
+              ${isTradeReport && data.targetUid ? `<div class="text-[10px] text-gray-500 font-mono">相手UID: ${escapeHtml(data.targetUid)}</div>` : ""}
               <div class="text-red-700 bg-white p-2 rounded-lg border border-red-100 text-xs">理由: ${escapeHtml(data.reason || "")}</div>
+              ${detailHtml}
+              ${memoHtml}
               ${histHtml}
               <div class="flex flex-wrap justify-end gap-1.5 pt-1">
+                ${isTradeReport && data.tradeId ? `<button data-act="openAdminTradeLogModal" data-a1="${escapeHtml(data.tradeId)}" data-a2="${escapeHtml(d.id)}" class="bg-slate-800 text-white font-medium px-3 py-1.5 rounded-md text-[10px] hover:bg-slate-900 shadow-sm">取引ログを見る</button>` : ""}
                 ${reporterId ? `<button data-act="adminReplyReport" data-a1="${escapeHtml(d.id)}" data-a2="${escapeHtml(reporterId)}" class="bg-white border border-red-300 text-red-700 font-medium px-3 py-1.5 rounded-md text-[10px] hover:bg-red-100 shadow-sm">返信する</button>` : ""}
-                <button data-act="deleteReportedPost" data-a1="${escapeHtml(data.postId || "")}" data-a2="${escapeHtml(d.id)}" class="bg-red-500 text-white font-medium px-3 py-1.5 rounded-md text-[10px] hover:bg-red-600 shadow-sm">投稿を強制削除</button>
+                ${!isTradeReport ? `<button data-act="deleteReportedPost" data-a1="${escapeHtml(data.postId || "")}" data-a2="${escapeHtml(d.id)}" class="bg-red-500 text-white font-medium px-3 py-1.5 rounded-md text-[10px] hover:bg-red-600 shadow-sm">投稿を強制削除</button>` : ""}
               </div>
             </div>`;
           }).join("");
@@ -6914,6 +6931,154 @@ window.triggerHeartPop = function(button) {
         /* alert hidden */ console.log("返信しました。");
         loadAdminData();
       } catch(e) { console.error(e); /* alert hidden */ console.log("返信に失敗しました。"); }
+    };
+
+    function adminTradeTypeLabel(t) {
+      if (!t) return "不明";
+      if (t.kind === "group") return "共同購入・Auto-GO";
+      if (t.isBundleRequest) return "まとめ購入";
+      if (t.isBundle) return "まとめ取引";
+      if (t.isBuy) return "買取";
+      if (t.isSell) return "譲渡・販売";
+      return "交換";
+    }
+
+    function formatAdminTradeTs(value) {
+      if (!value) return "—";
+      const date = value?.toDate ? value.toDate() : (value?.seconds ? new Date(value.seconds * 1000) : new Date(value));
+      if (!(date instanceof Date) || Number.isNaN(date.getTime())) return "—";
+      return new Intl.DateTimeFormat("ja-JP", {
+        year: "numeric", month: "2-digit", day: "2-digit",
+        hour: "2-digit", minute: "2-digit", second: "2-digit", hourCycle: "h23"
+      }).format(date);
+    }
+
+    window.closeAdminTradeLogModal = function() {
+      const modal = document.getElementById("admin-trade-log-modal");
+      if (modal) modal.classList.add("hidden");
+    };
+
+    window.openAdminTradeLogModal = async function(tradeId, reportId) {
+      if (!isAdmin() || !tradeId) return;
+      const modal = document.getElementById("admin-trade-log-modal");
+      const body = document.getElementById("admin-trade-log-body");
+      if (!modal || !body) return;
+      body.innerHTML = '<p class="text-center text-gray-500 py-8">読み込み中…</p>';
+      modal.classList.remove("hidden");
+      try {
+        const tradeSnap = await getDoc(doc(db, "trades", tradeId));
+        if (!tradeSnap.exists()) {
+          body.innerHTML = '<p class="text-center text-red-600 py-8">取引が見つかりません。</p>';
+          return;
+        }
+        const t = { id: tradeSnap.id, ...tradeSnap.data() };
+        const [msgSnap, shipSnap, reportSnap] = await Promise.all([
+          getDocs(query(collection(db, "trades", tradeId, "messages"), orderBy("createdAt", "asc"))),
+          getDocs(collection(db, "trades", tradeId, "shipping")),
+          reportId ? getDoc(doc(db, "reports", reportId)) : Promise.resolve(null)
+        ]);
+        const report = reportSnap?.exists?.() ? { id: reportSnap.id, ...reportSnap.data() } : (reportId ? { id: reportId } : null);
+        const price = Number(t.postPrice);
+        const sellerId = tradeSellerId(t);
+        const buyerId = tradeBuyerId(t);
+        const shippedMap = t.shipped || {};
+        const shippingRows = shipSnap.docs.map((d) => {
+          const s = d.data() || {};
+          const role = d.id === sellerId ? "出品者" : (d.id === buyerId ? "購入者" : "当事者");
+          return `<div class="rounded-lg border border-gray-200 bg-gray-50 p-2 text-[11px] space-y-0.5">
+            <div class="font-bold text-gray-800">${escapeHtml(role)}（UID: ${escapeHtml(d.id)}）</div>
+            <div>開示日時: ${escapeHtml(formatAdminTradeTs(s.sharedAt))}</div>
+            <div>氏名: ${escapeHtml(s.name || "—")} ／ 〒${escapeHtml(s.zip || "—")}</div>
+            <div class="whitespace-pre-wrap break-words">${escapeHtml([s.address1, s.address2].filter(Boolean).join(" ") || "—")}</div>
+            ${s.phone ? `<div>電話: ${escapeHtml(s.phone)}</div>` : ""}
+          </div>`;
+        }).join("") || '<p class="text-[11px] text-gray-500">配送先の保存データはありません。</p>';
+        const sellerShipped = !!shippedMap[sellerId];
+        const messagesHtml = msgSnap.docs.length
+          ? msgSnap.docs.map((d) => {
+              const m = d.data() || {};
+              const img = m.image && typeof m.image === "string" ? m.image : "";
+              return `<div class="rounded-xl border border-gray-200 bg-white p-2.5 space-y-1">
+                <div class="flex justify-between gap-2 text-[10px] text-gray-500">
+                  <span class="font-bold text-gray-800">${escapeHtml(m.senderName || m.senderId || "不明")}${m.isSystem ? "（システム）" : ""}</span>
+                  <span>${escapeHtml(formatAdminTradeTs(m.createdAt))}</span>
+                </div>
+                <div class="text-[10px] font-mono text-gray-400">senderId: ${escapeHtml(m.senderId || "")}</div>
+                ${m.text ? `<div class="text-xs text-gray-800 whitespace-pre-wrap break-words">${escapeHtml(m.text)}</div>` : ""}
+                ${img ? `<img src="${img}" alt="添付画像" class="mt-1 max-h-48 rounded-lg border border-gray-200 object-contain">` : ""}
+              </div>`;
+            }).join("")
+          : '<p class="text-[11px] text-gray-500">メッセージはありません。</p>';
+        const statusOpts = [
+          ["open", "未対応"],
+          ["reviewing", "確認中"],
+          ["done", "対応完了"]
+        ].map(([v, label]) => `<option value="${v}" ${(report?.status || "open") === v ? "selected" : ""}>${label}</option>`).join("");
+        body.innerHTML = `
+          <section class="space-y-2 rounded-xl border border-gray-200 bg-[#F5F5F7] p-3">
+            <h4 class="text-xs font-bold text-gray-900">取引概要</h4>
+            <dl class="grid grid-cols-1 gap-1 text-[11px] sm:grid-cols-2">
+              <div><dt class="text-gray-500">ステータス</dt><dd class="font-medium">${escapeHtml(STATUS_LABEL[t.status] || t.status || "—")}</dd></div>
+              <div><dt class="text-gray-500">種別</dt><dd class="font-medium">${escapeHtml(adminTradeTypeLabel(t))}</dd></div>
+              <div><dt class="text-gray-500">価格</dt><dd class="font-medium">${Number.isFinite(price) ? `¥${price.toLocaleString("ja-JP")}` : "—"}</dd></div>
+              <div><dt class="text-gray-500">開始日時</dt><dd class="font-medium">${escapeHtml(formatAdminTradeTs(t.createdAt))}</dd></div>
+              <div class="sm:col-span-2"><dt class="text-gray-500">取引ID</dt><dd class="font-mono text-[10px] break-all">${escapeHtml(t.id)}</dd></div>
+              <div class="sm:col-span-2"><dt class="text-gray-500">商品</dt><dd class="font-medium">${escapeHtml(t.postGive || "—")}</dd></div>
+            </dl>
+          </section>
+          <section class="space-y-2 rounded-xl border border-gray-200 bg-white p-3">
+            <h4 class="text-xs font-bold text-gray-900">当事者</h4>
+            <div class="space-y-1 text-[11px]">
+              <div>出品者: <span class="font-medium">${escapeHtml(t.ownerName || "—")}</span> <span class="font-mono text-gray-500">(${escapeHtml(t.ownerId || "")})</span></div>
+              <div>購入者/相手: <span class="font-medium">${escapeHtml(t.applicantName || "—")}</span> <span class="font-mono text-gray-500">(${escapeHtml(t.applicantId || "")})</span></div>
+              <div class="text-gray-500">発送通知: ${sellerShipped ? "済" : "未"} ／ 買取・販売の sellerId=${escapeHtml(sellerId || "—")}</div>
+            </div>
+          </section>
+          <section class="space-y-2 rounded-xl border border-gray-200 bg-white p-3">
+            <h4 class="text-xs font-bold text-gray-900">配送先（調査用）</h4>
+            <p class="text-[10px] text-gray-500">発送通知後も管理画面では保存済みの開示情報を確認できます。当事者画面の非表示ロジックには影響しません。</p>
+            <div class="space-y-2">${shippingRows}</div>
+          </section>
+          <section class="space-y-2 rounded-xl border border-gray-200 bg-white p-3">
+            <h4 class="text-xs font-bold text-gray-900">メッセージ履歴（時系列）</h4>
+            <div class="space-y-2 max-h-[40vh] overflow-y-auto pr-1">${messagesHtml}</div>
+          </section>
+          ${report ? `<section class="space-y-2 rounded-xl border border-amber-200 bg-amber-50/60 p-3">
+            <h4 class="text-xs font-bold text-gray-900">通報ステータス</h4>
+            <label class="block text-[11px] text-gray-600 mb-1">対応状況</label>
+            <select id="admin-trade-report-status" class="w-full rounded-xl border border-gray-300 bg-white p-2 text-sm">${statusOpts}</select>
+            <label class="block text-[11px] text-gray-600 mb-1 mt-2">管理者メモ（任意）</label>
+            <textarea id="admin-trade-report-memo" rows="3" maxlength="1000" class="w-full rounded-xl border border-gray-300 bg-white p-2 text-sm resize-y">${escapeHtml(report.adminMemo || "")}</textarea>
+            <button type="button" data-act="saveAdminTradeReport" data-a1="${escapeHtml(report.id)}" class="mt-2 w-full rounded-full bg-slate-800 py-2.5 text-xs font-bold text-white">ステータス・メモを保存</button>
+          </section>` : ""}
+        `;
+      } catch (e) {
+        console.error(e);
+        body.innerHTML = '<p class="text-center text-red-600 py-8">取引ログの読み込みに失敗しました。</p>';
+      }
+    };
+
+    window.saveAdminTradeReport = async function(reportId) {
+      if (!isAdmin() || !reportId) return;
+      const status = document.getElementById("admin-trade-report-status")?.value || "open";
+      const adminMemo = (document.getElementById("admin-trade-report-memo")?.value || "").trim().slice(0, 1000);
+      if (!["open", "reviewing", "done"].includes(status)) {
+        showToast("不正なステータスです", "error");
+        return;
+      }
+      try {
+        await updateDoc(doc(db, "reports", reportId), {
+          status,
+          adminMemo,
+          updatedAt: serverTimestamp()
+        });
+        await logAdminAction("trade_report_update", reportId, status);
+        showToast("通報ステータスを保存しました", "success");
+        loadAdminData();
+      } catch (e) {
+        console.error(e);
+        showToast("保存に失敗しました", "error");
+      }
     };
 
     window.saveSiteAnnouncement = async function() {
@@ -16089,6 +16254,63 @@ window.renderHomeThemeSections = function(entries, cardHtmlById) {
         await addDoc(collection(db, "reports"), { reporterId: currentUser.uid, reporterName: getMyDisplayName(), postId: p.id, postGive: p.give || "", postUserId: p.userId || "", reason: reason.trim().slice(0, 200), status: "open", replies: [], createdAt: serverTimestamp(), deviceId: getOrCreateDeviceId() });
         showToast("通報を送信しました。ご協力ありがとうございます。", "success");
       } catch(e) { /* alert hidden */ console.log("通報の送信に失敗しました。"); }
+    };
+
+    window.openTradeReportModal = function() {
+      if (!currentUser || !currentTrade) {
+        showToast("取引情報を読み込めませんでした", "error");
+        return;
+      }
+      const modal = document.getElementById("trade-report-modal");
+      const reasonEl = document.getElementById("trade-report-reason");
+      const detailEl = document.getElementById("trade-report-detail");
+      if (reasonEl) reasonEl.value = "";
+      if (detailEl) detailEl.value = "";
+      if (modal) modal.classList.remove("hidden");
+    };
+    window.closeTradeReportModal = function() {
+      const modal = document.getElementById("trade-report-modal");
+      if (modal) modal.classList.add("hidden");
+    };
+    window.submitTradeReport = async function() {
+      if (!currentUser || !currentTrade) {
+        showToast("取引情報を読み込めませんでした", "error");
+        return;
+      }
+      const reason = (document.getElementById("trade-report-reason")?.value || "").trim();
+      const detail = (document.getElementById("trade-report-detail")?.value || "").trim().slice(0, 1000);
+      if (!reason) {
+        showToast("理由を選択してください", "error");
+        return;
+      }
+      const t = currentTrade;
+      const targetUid = currentUser.uid === t.ownerId ? t.applicantId : t.ownerId;
+      const submitBtn = document.getElementById("trade-report-submit");
+      if (submitBtn) submitBtn.disabled = true;
+      try {
+        await addDoc(collection(db, "reports"), {
+          type: "trade",
+          tradeId: t.id,
+          reporterId: currentUser.uid,
+          reporterUid: currentUser.uid,
+          reporterName: getMyDisplayName(),
+          targetUid: targetUid || "",
+          reason,
+          detail,
+          status: "open",
+          adminMemo: "",
+          replies: [],
+          createdAt: serverTimestamp(),
+          deviceId: getOrCreateDeviceId()
+        });
+        closeTradeReportModal();
+        showToast("通報を送信しました。ご協力ありがとうございます。", "success");
+      } catch (e) {
+        console.error(e);
+        showToast("通報の送信に失敗しました", "error");
+      } finally {
+        if (submitBtn) submitBtn.disabled = false;
+      }
     };
     window.toggleGroupClosed = async function(index) {
       const p = allPosts[index]; if (!p || !currentUser || p.userId !== currentUser.uid) return;
