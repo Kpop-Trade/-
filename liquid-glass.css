@@ -89,6 +89,7 @@ button.liquid-glass-input {
 body > nav.lg-nav,
 body > nav.liquid-glass-heavy {
   --lg-blur: 26px;
+  --lg-nav-press-scale: 1.045;
   overflow: visible;
   border-radius: 999px !important;
   padding: 6px 8px !important;
@@ -102,6 +103,26 @@ body > nav.liquid-glass-heavy {
     0 14px 36px rgba(0, 0, 0, 0.14),
     inset 0 1px 1px rgba(255, 255, 255, 0.85),
     inset 0 -0.5px 0 rgba(255, 255, 255, 0.3);
+  transform-origin: center center;
+  scale: 1;
+  will-change: scale;
+  transition:
+    scale 260ms cubic-bezier(0.34, 1.56, 0.64, 1),
+    box-shadow 260ms cubic-bezier(0.34, 1.56, 0.64, 1);
+}
+
+/* Press/drag: bar grows slightly. Use CSS scale (not transform) so
+   translateX / transform:none !important on #kpop-bottom-nav stay intact. */
+body > nav.lg-nav.is-pressing,
+body > nav.lg-nav[data-pressing="true"],
+body > nav.liquid-glass-heavy.is-pressing,
+body > nav.liquid-glass-heavy[data-pressing="true"],
+#kpop-bottom-nav.is-pressing,
+#kpop-bottom-nav[data-pressing="true"] {
+  scale: var(--lg-nav-press-scale, 1.045);
+  transition:
+    scale 180ms cubic-bezier(0.22, 1, 0.36, 1),
+    box-shadow 180ms cubic-bezier(0.22, 1, 0.36, 1);
 }
 
 #nav-glass {
@@ -501,6 +522,20 @@ body > nav {
   .filter-chip {
     transition: none !important;
     animation: none !important;
+  }
+
+  body > nav.lg-nav,
+  body > nav.liquid-glass-heavy,
+  #kpop-bottom-nav {
+    --lg-nav-press-scale: 1.02;
+    transition: scale 120ms ease, box-shadow 120ms ease;
+  }
+
+  body > nav.lg-nav.is-pressing,
+  body > nav.lg-nav[data-pressing="true"],
+  #kpop-bottom-nav.is-pressing,
+  #kpop-bottom-nav[data-pressing="true"] {
+    transition: scale 120ms ease, box-shadow 120ms ease;
   }
 }
 

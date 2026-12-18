@@ -495,6 +495,11 @@ body.is-light-page:not(.social-feed-active) #kpop-bottom-nav {
   box-shadow: 0 8px 24px rgba(17, 24, 39, .08) !important;
 }
 
+body.is-light-page:not(.social-feed-active) #kpop-bottom-nav.is-pressing,
+body.is-light-page:not(.social-feed-active) #kpop-bottom-nav[data-pressing="true"] {
+  box-shadow: 0 14px 36px rgba(17, 24, 39, .16) !important;
+}
+
 body.is-light-page:not(.social-feed-active) #kpop-bottom-nav .kpop-nav-btn,
 body.is-light-page:not(.social-feed-active) #kpop-bottom-nav .kpop-nav-btn > span,
 body.is-light-page:not(.social-feed-active) #kpop-bottom-nav .kpop-nav-btn svg {

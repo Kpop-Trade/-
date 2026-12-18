@@ -39,6 +39,11 @@ html.is-dark-nav #pwa-status-bar-bg {
   box-shadow: 0 8px 24px rgba(17, 24, 39, .08) !important;
 }
 
+#kpop-bottom-nav.is-pressing,
+#kpop-bottom-nav[data-pressing="true"] {
+  box-shadow: 0 14px 36px rgba(17, 24, 39, .16) !important;
+}
+
 #kpop-bottom-nav .kpop-nav-btn,
 #kpop-bottom-nav .kpop-nav-btn > span,
 #kpop-bottom-nav .kpop-nav-btn svg {
@@ -62,6 +67,11 @@ html.is-dark-nav #kpop-bottom-nav {
   background: rgba(22, 23, 27, .94) !important;
   border-color: #262830 !important;
   box-shadow: none !important;
+}
+
+html.is-dark-nav #kpop-bottom-nav.is-pressing,
+html.is-dark-nav #kpop-bottom-nav[data-pressing="true"] {
+  box-shadow: 0 16px 40px rgba(0, 0, 0, .42) !important;
 }
 
 html.is-dark-nav #kpop-bottom-nav .kpop-nav-btn,

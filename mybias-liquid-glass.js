@@ -153,6 +153,7 @@
       /* ===== Navigation bar (iOS 26風・長押しレンズ追従) ===== */
       .lg.lg-nav {
         --lg-tint: .65;
+        --lg-nav-press-scale: 1.045;
         display: grid;
         grid-auto-flow: column;
         grid-auto-columns: minmax(62px, 1fr);
@@ -161,8 +162,30 @@
         gap: 0;
         cursor: default;
         touch-action: none;
-        will-change: auto;
+        transform-origin: center center;
+        scale: 1;
+        will-change: scale;
         -webkit-touch-callout: none;
+        transition:
+          scale 260ms cubic-bezier(0.34, 1.56, 0.64, 1),
+          box-shadow 260ms cubic-bezier(0.34, 1.56, 0.64, 1);
+      }
+      .lg.lg-nav.is-pressing,
+      .lg.lg-nav[data-pressing="true"] {
+        scale: var(--lg-nav-press-scale);
+        transition:
+          scale 180ms cubic-bezier(0.22, 1, 0.36, 1),
+          box-shadow 180ms cubic-bezier(0.22, 1, 0.36, 1);
+        box-shadow:
+          inset 0 0 0 1px rgba(255,255,255,.65),
+          inset 2px 2px 2px -1px rgba(255,255,255,.98),
+          inset -2px -2px 2px -1px rgba(255,255,255,.78),
+          inset 0 0 12px rgba(255,255,255,.22),
+          inset 0 -12px 16px -10px rgba(222,88,124,.10),
+          inset 0 12px 16px -10px rgba(255,255,255,.45),
+          0 0 0 .5px rgba(17,17,26,.08),
+          0 6px 14px rgba(17,17,26,.12),
+          0 18px 36px rgba(17,17,26,.18);
       }
       .lg-nav-item {
         appearance: none;
@@ -232,6 +255,14 @@
 
       @media (prefers-reduced-motion: reduce) {
         .lg { transition: none; }
+        .lg.lg-nav {
+          --lg-nav-press-scale: 1.02;
+          transition: scale 120ms ease, box-shadow 120ms ease;
+        }
+        .lg.lg-nav.is-pressing,
+        .lg.lg-nav[data-pressing="true"] {
+          transition: scale 120ms ease, box-shadow 120ms ease;
+        }
       }
     `;
     document.head.appendChild(style);
@@ -700,10 +731,18 @@
       wake();
     };
 
+    const setPressing = (on) => {
+      el.classList.toggle("is-pressing", !!on);
+      if (on) el.setAttribute("data-pressing", "true");
+      else el.removeAttribute("data-pressing");
+    };
+
     const finish = () => {
       clearTimeout(S.timer);
-      if (!S.down) return;
+      const wasDown = S.down;
       S.down = false;
+      setPressing(false);
+      if (!wasDown) return;
       if (!S.held) return;
       S.held = false;
       el.classList.remove("is-dragging");
@@ -723,6 +762,7 @@
       S.id = e.pointerId;
       S.sx = S.cx = e.clientX;
       S.suppress = false;
+      setPressing(true);
       clearTimeout(S.timer);
       S.timer = setTimeout(() => {
         S.held = true;
@@ -746,6 +786,17 @@
     });
     el.addEventListener("pointerup", finish);
     el.addEventListener("pointercancel", finish);
+    /* touch* は pointer 未対応環境向け。状態トグルは冪等なので二重発火しても安全 */
+    el.addEventListener(
+      "touchstart",
+      (e) => {
+        if (!e.target.closest?.(".lg-nav-item")) return;
+        setPressing(true);
+      },
+      { passive: true }
+    );
+    el.addEventListener("touchend", () => setPressing(false), { passive: true });
+    el.addEventListener("touchcancel", () => setPressing(false), { passive: true });
     el.addEventListener("contextmenu", (e) => e.preventDefault());
 
     items.forEach((b, i) => {
