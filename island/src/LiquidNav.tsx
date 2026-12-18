@@ -199,7 +199,8 @@ export function LiquidNav({ initialTab = 'home' }: { initialTab?: LiquidNavTab }
           }}
           options={[...options]}
           size="lg"
-          highlightClassName={dark ? 'bg-white/[0.14] dark:bg-white/[0.14]' : 'bg-[#F0F0F2]'}
+          /* Dark: elevated dark pill (not near-white). GlassLens uses RGB only. */
+          highlightClassName={dark ? 'bg-[#333338] dark:bg-[#333338]' : 'bg-[#F0F0F2]'}
           className="liquid-nav-tabs"
         />
       </div>
