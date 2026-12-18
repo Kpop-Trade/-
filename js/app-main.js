@@ -13273,6 +13273,12 @@ window.renderHomeThemeSections = function(entries, cardHtmlById) {
       if (sheet) { sheet.style.transition = "none"; sheet.style.transform = ""; }
       modal.classList.add("hidden");
       modal.style.zIndex = "";
+      modal.style.removeProperty("z-index");
+      const searchPage = document.getElementById("search-page");
+      if (searchPage) {
+        searchPage.style.removeProperty("transform");
+        searchPage.scrollLeft = 0;
+      }
       currentDetailIndex = -1;
       currentDetailId = null;
       window._currentDetailPostId = null;

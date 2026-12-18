@@ -82,7 +82,7 @@
   <script src="https://cdnjs.cloudflare.com/ajax/libs/jszip/3.10.1/jszip.min.js?v=202612140844"></script>
 
   <script src="./js/tailwind-config.js?v=202612140844"></script>
-  <link rel="stylesheet" href="./styles.css?v=20261218-mypage-profile-fix">
+  <link rel="stylesheet" href="./styles.css?v=20261218-search-detail-fix">
   <link rel="stylesheet" href="./css/social-feed.css?v=20261216-r2">
   <link rel="stylesheet" href="./css/smart-card-scanner.css?v=202612140844">
   <link rel="stylesheet" href="./liquid-glass.css?v=202612140844">
@@ -1959,6 +1959,10 @@ html.kp-ptr-pulling body {
     z-index: 11000 !important;
     background: #FFFFFF !important;
   }
+  /* Detail must sit above search (11000) so search→detail does not overlap. */
+  #detail-modal {
+    z-index: 12000 !important;
+  }
   #notifications-modal,
   #todo-modal:not(.hidden) {
     z-index: 11000 !important;
@@ -2162,33 +2166,36 @@ html.kp-ptr-pulling body {
       </section>
     </div>
 
-    <div id="search-results-view" class="hidden min-h-0 flex-1 flex flex-col">
-      <div class="px-4 pt-1">
-        <div class="text-[11px] font-bold text-gray-500 mb-1" data-i18n="home.albumFilter">アルバムで絞り込み</div>
-        <div id="search-itunes-albums" class="itunes-album-host hidden" aria-live="polite"></div>
-      </div>
-      <div id="search-token-row" class="flex shrink-0 gap-2 overflow-x-auto px-4 py-2"></div>
-      <div class="flex shrink-0 gap-2 overflow-x-auto px-4 pb-3 text-xs">
-        <span class="shrink-0 rounded-full bg-gray-100 px-3 py-2 font-bold text-gray-500">✨ かんたん絞り込み</span>
-        <button type="button" data-search-filter="active_trade" onclick="setSearchQuickFilter('active_trade')" class="search-filter-chip shrink-0 rounded-full border border-gray-200 bg-white px-3 py-2 text-gray-700">出品中（交換可）</button>
-        <button type="button" data-search-filter="card" onclick="setSearchQuickFilter('card')" class="search-filter-chip shrink-0 rounded-full border border-gray-200 bg-white px-3 py-2 text-gray-700">トレカ</button>
-        <button type="button" data-search-filter="album" onclick="setSearchQuickFilter('album')" class="search-filter-chip shrink-0 rounded-full border border-gray-200 bg-white px-3 py-2 text-gray-700">アルバム</button>
-        <button type="button" data-search-filter="unopened" onclick="setSearchQuickFilter('unopened')" class="search-filter-chip shrink-0 rounded-full border border-gray-200 bg-white px-3 py-2 text-gray-700">未開封</button>
-      </div>
-      <div class="flex shrink-0 items-center justify-between gap-2 border-y border-gray-100 px-4 py-2">
-        <label class="flex items-center gap-1.5 whitespace-nowrap text-[11px] font-medium text-gray-700">
-          <input id="search-active-only-check" type="checkbox" onchange="setSearchActiveOnly(this.checked)" class="h-4 w-4 rounded border-gray-300">
-          <span data-i18n="home.activeOnly">販売中のみ</span>
-        </label>
-        <div class="flex items-center gap-1">
-          <button type="button" onclick="cycleSearchSort()" class="whitespace-nowrap rounded-full px-2 py-1.5 text-[11px] font-medium text-gray-700">↑↓ <span id="search-sort-label">おすすめ順</span></button>
-          <button type="button" onclick="openFilterModal()" class="whitespace-nowrap rounded-full px-2 py-1.5 text-[11px] font-medium text-gray-700">絞り込み</button>
+    <div id="search-results-view" class="hidden min-h-0 flex-1 flex flex-col overflow-hidden">
+      <!-- Only the top search bar (sibling above) stays fixed; filters scroll with results. -->
+      <div class="min-h-0 flex-1 overflow-y-auto overflow-x-hidden overscroll-contain pb-40">
+        <div class="px-4 pt-1">
+          <div class="text-[11px] font-bold text-gray-500 mb-1" data-i18n="home.albumFilter">アルバムで絞り込み</div>
+          <div id="search-itunes-albums" class="itunes-album-host hidden" aria-live="polite"></div>
         </div>
-      </div>
-      <div class="min-h-0 flex-1 overflow-y-auto overscroll-contain px-3 pb-32 pt-2">
-        <div id="search-results-container" style="display:grid;grid-template-columns:repeat(3, 1fr);grid-auto-flow:dense;gap:4px;border-radius:12px;overflow:hidden"></div>
-        <div id="search-load-more" class="hidden py-3 text-center">
-          <button type="button" onclick="window.loadMoreSearchPosts && window.loadMoreSearchPosts()" class="rounded-full border border-gray-200 px-5 py-2 text-xs font-bold text-gray-700">もっと見る</button>
+        <div id="search-token-row" class="flex gap-2 overflow-x-auto px-4 py-2"></div>
+        <div class="flex gap-2 overflow-x-auto px-4 pb-3 text-xs">
+          <span class="shrink-0 rounded-full bg-gray-100 px-3 py-2 font-bold text-gray-500">✨ かんたん絞り込み</span>
+          <button type="button" data-search-filter="active_trade" onclick="setSearchQuickFilter('active_trade')" class="search-filter-chip shrink-0 rounded-full border border-gray-200 bg-white px-3 py-2 text-gray-700">出品中（交換可）</button>
+          <button type="button" data-search-filter="card" onclick="setSearchQuickFilter('card')" class="search-filter-chip shrink-0 rounded-full border border-gray-200 bg-white px-3 py-2 text-gray-700">トレカ</button>
+          <button type="button" data-search-filter="album" onclick="setSearchQuickFilter('album')" class="search-filter-chip shrink-0 rounded-full border border-gray-200 bg-white px-3 py-2 text-gray-700">アルバム</button>
+          <button type="button" data-search-filter="unopened" onclick="setSearchQuickFilter('unopened')" class="search-filter-chip shrink-0 rounded-full border border-gray-200 bg-white px-3 py-2 text-gray-700">未開封</button>
+        </div>
+        <div class="flex items-center justify-between gap-2 border-y border-gray-100 px-4 py-2">
+          <label class="flex items-center gap-1.5 whitespace-nowrap text-[11px] font-medium text-gray-700">
+            <input id="search-active-only-check" type="checkbox" onchange="setSearchActiveOnly(this.checked)" class="h-4 w-4 rounded border-gray-300">
+            <span data-i18n="home.activeOnly">販売中のみ</span>
+          </label>
+          <div class="flex items-center gap-1">
+            <button type="button" onclick="cycleSearchSort()" class="whitespace-nowrap rounded-full px-2 py-1.5 text-[11px] font-medium text-gray-700">↑↓ <span id="search-sort-label">おすすめ順</span></button>
+            <button type="button" onclick="openFilterModal()" class="whitespace-nowrap rounded-full px-2 py-1.5 text-[11px] font-medium text-gray-700">絞り込み</button>
+          </div>
+        </div>
+        <div class="px-3 pt-2">
+          <div id="search-results-container" style="display:grid;grid-template-columns:repeat(3, 1fr);grid-auto-flow:dense;gap:4px;border-radius:12px;overflow:hidden"></div>
+          <div id="search-load-more" class="hidden py-3 text-center">
+            <button type="button" onclick="window.loadMoreSearchPosts && window.loadMoreSearchPosts()" class="rounded-full border border-gray-200 px-5 py-2 text-xs font-bold text-gray-700">もっと見る</button>
+          </div>
         </div>
       </div>
       <button id="save-search-button" type="button" onclick="saveCurrentSearch()" class="fixed left-1/2 z-[1002] -translate-x-1/2 whitespace-nowrap rounded-full bg-gray-900 px-6 py-3 text-sm font-bold text-white shadow-lg" style="bottom:calc(6rem + env(safe-area-inset-bottom))">♡ この検索条件を保存する</button>
@@ -4991,7 +4998,7 @@ html.kp-ptr-pulling body {
   <script src="./js/ai-support.js?v=202612140844"></script>
   <script src="./js/daily-gacha.js?v=202612140844"></script>
   <script src="./js/auth-last-provider.js?v=20261218-login-modal"></script>
-  <script type="module" src="./js/app-main.js?v=20261218-mypage-profile-fix"></script>
+  <script type="module" src="./js/app-main.js?v=20261218-search-detail-fix"></script>
   <script type="module" src="./js/go-bank.js?v=20261218-go-cancel"></script>
   <script type="module" src="./js/guest-login-screen.js?v=20261218-login-modal"></script>
 
@@ -12781,6 +12788,12 @@ window.ILLIT_CARD_ALBUMS = ILLIT_CARD_ALBUMS;
       if (sheet) { sheet.style.transition = "none"; sheet.style.transform = ""; }
       modal.classList.add("hidden");
       modal.style.zIndex = "";
+      modal.style.removeProperty("z-index");
+      const searchPage = document.getElementById("search-page");
+      if (searchPage) {
+        searchPage.style.removeProperty("transform");
+        searchPage.scrollLeft = 0;
+      }
       currentDetailIndex = -1;
       currentDetailId = null;
       window._currentDetailPostId = null;
@@ -19866,13 +19879,18 @@ function getAiCardVectors() {
   document.addEventListener("click", function (e) {
     var item = e.target.closest("#search-results-container > *, #search-results-view [onclick], #search-results-view a, #search-results-view button");
     if (!item) return;
-    // フィルターや戻るボタン以外の投稿カードタップ時、直後に開く詳細モーダルを最前面へ引き上げる
-    if (item.closest("#search-token-row") || item.id === "search-active-only-check") return;
+    // フィルターや戻るボタン以外の投稿カードタップ時、直後に開く詳細モーダルを検索より前面へ
+    if (item.closest("#search-token-row") || item.closest("[data-search-filter]") || item.id === "search-active-only-check") return;
+    if (item.closest("label") && item.closest("#search-results-view") && !item.closest("#search-results-container")) return;
     setTimeout(function () {
       var detail = document.getElementById("detail-modal") || document.getElementById("post-detail-modal") || document.querySelector("[id*=\"detail\"][class*=\"fixed\"]:not(.hidden)");
-      if (detail) {
-        detail.classList.remove("hidden");
-        detail.style.zIndex = "9999";
+      if (detail && !detail.classList.contains("hidden")) {
+        detail.style.setProperty("z-index", "12000", "important");
+        var searchPage = document.getElementById("search-page");
+        if (searchPage) {
+          searchPage.style.setProperty("transform", "none", "important");
+          searchPage.scrollLeft = 0;
+        }
       }
     }, 30);
   }, true);
@@ -20071,7 +20089,7 @@ function getAiCardVectors() {
 <script src="./js/account-settings.js?v=202612140844"></script>
   <script src="./js/digital-binder.js?v=202612140844"></script>
 <script src="./js/binder-hub.js?v=202612140844"></script>
-<script src="./js/ios-page-transitions.js?v=202612140844"></script>
+<script src="./js/ios-page-transitions.js?v=20261218-search-detail-fix"></script>
 <script src="./mybias-liquid-glass.js"></script>
 <script src="./js/x-integration.js?v=202612140844"></script>
 <script>window.XIntegration&&window.XIntegration.mount()</script>
