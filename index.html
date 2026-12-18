@@ -2327,11 +2327,6 @@ html.kp-ptr-pulling body {
           <button type="button" aria-label="並べ替え" onclick="cycleSort()">⇅</button>
           <button type="button" aria-label="詳細フィルター" onclick="openFilterModal()">☷</button>
         </div>
-        <div class="market-category-pills" role="tablist" aria-label="カテゴリ">
-          <button type="button" data-market-category="photocard" aria-pressed="true" onclick="window.setMarketFilter('category','photocard')">フォトカード</button>
-          <button type="button" data-market-category="album" aria-pressed="false" onclick="window.setMarketFilter('category','album')">アルバム</button>
-          <button type="button" data-market-category="goods" aria-pressed="false" onclick="window.setMarketFilter('category','goods')">グッズ</button>
-        </div>
         <div class="market-trade-tabs" role="tablist" aria-label="取引タイプ">
           <button type="button" data-market-trade="sell" aria-pressed="true" onclick="window.setMarketFilter('trade','sell')"><span>売り</span><small>WTS</small></button>
           <button type="button" data-market-trade="exchange" aria-pressed="false" onclick="window.setMarketFilter('trade','exchange')"><span>交換</span><small>WTT</small></button>
@@ -2339,11 +2334,6 @@ html.kp-ptr-pulling body {
         </div>
         <div id="market-group-filters" class="market-group-pills" role="group" aria-label="グループで絞り込み">
           <button type="button" data-market-group="すべて" aria-pressed="true">すべて</button>
-        </div>
-        <div class="market-status-pills" role="tablist" aria-label="出品ステータス">
-          <button type="button" data-market-status="active" aria-pressed="true" onclick="window.setMarketFilter('status','active')">販売中 <span data-market-count="active">0</span></button>
-          <button type="button" data-market-status="reserved" aria-pressed="false" onclick="window.setMarketFilter('status','reserved')">予約済み <span data-market-count="reserved">0</span></button>
-          <button type="button" data-market-status="sold" aria-pressed="false" onclick="window.setMarketFilter('status','sold')">売却済み <span data-market-count="sold">0</span></button>
         </div>
       </section>
 
@@ -3021,9 +3011,9 @@ html.kp-ptr-pulling body {
 
   <script>
     window.__marketUiFilters = window.__marketUiFilters || {
-      category: "photocard",
+      category: "all",
       trade: "sell",
-      status: "active",
+      status: "all",
       query: "",
       group: "すべて"
     };
