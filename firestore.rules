@@ -2777,10 +2777,19 @@ service cloud.firestore {
       function goOrderKeysOk(data) {
         return data.keys().hasOnly([
             'orderCode', 'uid', 'campaignId', 'items', 'totalAmount', 'shippingFee',
-            'transferName', 'contact', 'agreedTerms', 'status', 'paymentDeadline',
-            'createdAt', 'updatedAt', 'transferReportedAt', 'transferDate', 'transferMemo'
+            'transferName', 'contact', 'agreedTerms', 'agreedCancellationPolicy', 'agreedAt',
+            'status', 'paymentDeadline',
+            'createdAt', 'updatedAt', 'transferReportedAt', 'transferDate', 'transferMemo',
+            'cancellationBasis', 'cancellationFee', 'cancellationTransferFee', 'refundAmount', 'cancellationCharge'
           ])
-          && !data.keys().hasAny(['name', 'kana', 'zip', 'address1', 'address2', 'phone']);
+          && !data.keys().hasAny(['name', 'kana', 'zip', 'address1', 'address2', 'phone'])
+          && (!data.keys().hasAny(['cancellationFee']) || (data.cancellationFee is int && data.cancellationFee >= 0 && data.cancellationFee <= 2000000))
+          && (!data.keys().hasAny(['cancellationTransferFee']) || (data.cancellationTransferFee is int && data.cancellationTransferFee >= 0 && data.cancellationTransferFee <= 100000))
+          && (!data.keys().hasAny(['refundAmount']) || (data.refundAmount is int && data.refundAmount >= 0 && data.refundAmount <= 2000000))
+          && (!data.keys().hasAny(['cancellationCharge']) || (data.cancellationCharge is int && data.cancellationCharge >= 0 && data.cancellationCharge <= 2000000))
+          && (!data.keys().hasAny(['cancellationBasis']) || data.cancellationBasis in ['paid', 'unpaid', 'before_confirm'])
+          && (!data.keys().hasAny(['agreedCancellationPolicy']) || data.agreedCancellationPolicy is bool)
+          && (!data.keys().hasAny(['agreedAt']) || data.agreedAt is timestamp);
       }
 
       function goOrderCreateOk() {
@@ -2790,13 +2799,17 @@ service cloud.firestore {
           && goOrderKeysOk(data)
           && data.keys().hasAll([
             'orderCode', 'uid', 'campaignId', 'items', 'totalAmount', 'shippingFee',
-            'transferName', 'contact', 'agreedTerms', 'status', 'paymentDeadline',
+            'transferName', 'contact', 'agreedTerms', 'agreedCancellationPolicy', 'agreedAt',
+            'status', 'paymentDeadline',
             'createdAt', 'updatedAt'
           ])
           && data.uid == request.auth.uid
           && data.campaignId == 'official'
           && data.status == 'pending'
           && data.agreedTerms == true
+          && data.agreedCancellationPolicy == true
+          && data.agreedAt == request.time
+          && !data.keys().hasAny(['cancellationBasis', 'cancellationFee', 'cancellationTransferFee', 'refundAmount', 'cancellationCharge'])
           && data.orderCode is string
           && data.orderCode.matches('^GO-[A-Z0-9]{4}$')
           && data.transferName is string

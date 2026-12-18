@@ -166,6 +166,18 @@
   font-weight: 800;
 }
 #go-bank-modal .go-progress-btn.is-now { background: #fdf2f8; color: #9d174d; border-color: #f9a8d4; }
+#go-bank-modal .go-cancel-policy {
+  margin-top: 10px;
+  padding: 10px 12px;
+  border: 1px solid #e5e7eb;
+  border-radius: 14px;
+  background: #f9fafb;
+  color: #111827;
+}
+#go-bank-modal .go-cancel-policy strong { display: block; margin-bottom: 4px; font-size: 13px; }
+#go-bank-modal .go-cancel-policy p { margin: 4px 0 0; color: #374151; font-size: 12px; line-height: 1.5; }
+#go-bank-modal .go-cancel-box { margin-top: 8px; }
+#go-bank-modal .go-cancel-box[hidden] { display: none !important; }
 @media (min-width: 640px) {
   #go-bank-modal.is-open { align-items: center; }
   .go-bank-sheet { border-radius: 22px; max-height: 86vh; }

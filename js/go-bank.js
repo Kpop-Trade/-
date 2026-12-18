@@ -121,6 +121,7 @@ function renderForm(shipping) {
   const terms = campaign?.termsNote || "アルバム・シリアルの取り扱いは募集要項に従います。転送・転売目的の応募はお断りする場合があります。";
   body().innerHTML = `
     <div class="go-bank-note">支払い方法は<strong>銀行振込限定</strong>です。他の決済は使えません。購入確定後に申込状況へ振込先口座を表示します。</div>
+    ${policyCard()}
     <p class="go-bank-muted" style="margin-top:8px">${esc(campaign?.title || "公式共同購入")} / 支払期限 ${esc(campaign?.paymentDeadlineHours || 48)}時間</p>
     <label class="go-bank-label">氏名</label>
     <input id="go-name" maxlength="100" value="${esc(shipping.name || "")}" autocomplete="name">
@@ -155,6 +156,7 @@ function renderForm(shipping) {
     <label class="go-bank-check"><input id="go-agree-cancel" type="checkbox">支払期限を過ぎると自動キャンセルになることに同意します</label>
     <label class="go-bank-check"><input id="go-agree-fee" type="checkbox">振込手数料は応募者負担であることに同意します</label>
     <label class="go-bank-check"><input id="go-agree-terms" type="checkbox">${esc(terms)}</label>
+    <label class="go-bank-check"><input id="go-agree-cancel-policy" type="checkbox">確定後のキャンセルは一律20%＋振込手数料がかかることに同意します</label>
     <p id="go-err-agree" class="go-bank-error"></p>
     <button id="go-submit" type="button" class="go-bank-submit">この内容で応募する</button>
     <button type="button" class="go-bank-textbtn" style="width:auto;height:auto;padding:8px 12px;margin-top:10px;font-size:12px" id="go-orders-btn">申込状況を見る</button>
@@ -182,7 +184,7 @@ function validate() {
   fail("go-err-transfer", katakana(transfer) ? "" : "振込名義はカタカナで入力してください");
   fail("go-err-contact", contact ? "" : "X ID またはメールアドレスを入力してください");
   fail("go-err-items", totals().items.length ? "" : "希望メンバーの数量を1つ以上入れてください");
-  const agreed = ["go-agree-bank", "go-agree-cancel", "go-agree-fee", "go-agree-terms"].every((id) => document.getElementById(id).checked);
+  const agreed = ["go-agree-bank", "go-agree-cancel", "go-agree-fee", "go-agree-terms", "go-agree-cancel-policy"].every((id) => document.getElementById(id).checked);
   fail("go-err-agree", agreed ? "" : "注意事項への同意が必要です");
   return ok ? { name, kana, zip, address1, address2: document.getElementById("go-address2").value.trim(), phone, transfer, contact, sync: document.getElementById("go-sync").checked } : null;
 }
@@ -209,6 +211,8 @@ async function submitOrder() {
       transferName: form.transfer,
       contact: form.contact,
       agreedTerms: true,
+      agreedCancellationPolicy: true,
+      agreedAt: serverTimestamp(),
       status: "pending",
       paymentDeadline: Timestamp.fromDate(deadlineDate(campaign?.paymentDeadlineHours)),
       createdAt: serverTimestamp(),
@@ -240,6 +244,49 @@ async function submitOrder() {
   }
 }
 
+function policyCard() {
+  return `<aside class="go-cancel-policy"><strong>確定後のキャンセル規定</strong><p>確定（入金待ち）後のキャンセルは、キャンセル料として商品代金の一律20%（端数切り捨て）と、返金時の振込手数料（実費）がかかります。</p><p>入金前でも、確定後のキャンセルはキャンセル料（商品代金の20%）のお支払いが必要です。お支払いがない場合は、今後の利用制限の対象になります。</p></aside>`;
+}
+const PAID_STATUSES = ["reported", "confirmed", "preparing", "shipped"];
+function goodsOf(order) {
+  return Math.max(0, Math.floor(Number(order.totalAmount || 0) - Number(order.shippingFee || 0)));
+}
+function cancelBasis(order) {
+  if (order.status === "cancelled" && order.cancellationBasis) return order.cancellationBasis;
+  if (order.status === "pending") return "before_confirm";
+  if (PAID_STATUSES.includes(order.status)) return "paid";
+  return "unpaid";
+}
+function cancelQuote(order, transferFee) {
+  const goods = goodsOf(order);
+  const basis = cancelBasis(order);
+  const transfer = Math.max(0, Math.min(100000, Math.floor(Number(transferFee) || 0)));
+  const fee = basis === "before_confirm" ? 0 : Math.floor(goods * 0.2);
+  if (basis === "paid") {
+    const raw = Math.floor(Number(order.totalAmount || 0)) - fee - transfer;
+    return { basis, goods, fee, transfer, refund: Math.max(0, raw), charge: raw < 0 ? -raw : 0 };
+  }
+  return { basis, goods, fee, transfer, refund: 0, charge: fee + transfer };
+}
+function cancelPreviewText(quote) {
+  if (quote.basis === "before_confirm") return "確定前のためキャンセル料はありません。";
+  if (quote.basis === "paid") {
+    const refund = `返金額 ${yen(quote.refund)}（キャンセル料 ${yen(quote.fee)} ・ 振込手数料 ${yen(quote.transfer)}）`;
+    return quote.charge ? `${refund} / 不足分の請求 ${yen(quote.charge)}` : refund;
+  }
+  return `請求するキャンセル料 ${yen(quote.charge)}（商品代金の20% ${yen(quote.fee)} ＋ 振込手数料 ${yen(quote.transfer)}）`;
+}
+function cancelStoredText(order) {
+  if (order.cancellationFee == null && order.refundAmount == null && order.cancellationCharge == null) return "キャンセル済みです。";
+  return cancelPreviewText({
+    basis: order.cancellationBasis || "unpaid",
+    fee: Number(order.cancellationFee) || 0,
+    transfer: Number(order.cancellationTransferFee) || 0,
+    refund: Number(order.refundAmount) || 0,
+    charge: Number(order.cancellationCharge) || 0
+  });
+}
+
 function renderSubmitted(orderCode) {
   title("応募を受け付けました");
   body().innerHTML = `
@@ -247,6 +294,7 @@ function renderSubmitted(orderCode) {
       <div style="font-size:18px;font-weight:900">注文番号 ${esc(orderCode)}</div>
       <p>応募を受け付けました。運営が購入を確定すると、申込状況に振込先口座を表示します。</p>
     </div>
+    ${policyCard()}
     <p class="go-bank-muted">購入確定前は口座情報を表示しません。</p>
     <button type="button" class="go-bank-submit" id="go-orders-btn">申込状況を見る</button>
   `;
@@ -317,7 +365,9 @@ async function renderMyOrders() {
       <div style="display:flex;justify-content:space-between;gap:8px"><strong>${esc(order.orderCode)}</strong><span class="go-bank-status">${esc(STATUS_LABEL[order.status] || order.status)}</span></div>
       <div class="go-bank-muted">${yen(order.totalAmount)} / 期限 ${esc(when(order.paymentDeadline))}</div>
       <div style="margin-top:4px">${(order.items || []).map((item) => `${esc(item.memberName)}×${esc(item.qty)}`).join("、")}</div>
+      ${order.status === "pending" || order.status === "awaiting_payment" ? policyCard() : ""}
       ${order.status === "pending" ? `<p class="go-bank-muted" style="margin-top:8px">購入確定後にこの申込の振込先口座を表示します。</p>` : ""}
+      ${order.status === "cancelled" ? `<aside class="go-cancel-policy"><strong>キャンセル内訳</strong><p>${esc(cancelStoredText(order))}</p></aside>` : ""}
       ${order.status === "awaiting_payment" ? `<div id="go-pay-${esc(order.id)}" class="go-bank-muted" style="margin-top:8px">振込先を確認しています…</div><label class="go-bank-label">振込日（任意）</label><input id="go-date-${esc(order.id)}" type="date"><label class="go-bank-label">メモ（任意）</label><input id="go-memo-${esc(order.id)}" maxlength="200"><button type="button" class="go-bank-submit" data-report="${esc(order.id)}">振込完了を報告する</button>` : ""}
     </article>`).join("") + back;
   body().querySelectorAll("[data-report]").forEach((button) => {
@@ -578,16 +628,50 @@ async function paintAdmin() {
         <select data-status="${esc(order.id)}">${Object.entries(STATUS_LABEL).map(([k, v]) => `<option value="${k}" ${order.status === k ? "selected" : ""}>${esc(v)}</option>`).join("")}</select>
         <button type="button" class="go-bank-copy" data-save="${esc(order.id)}">更新</button>
       </div>
+      <div class="go-cancel-box" id="go-cancel-box-${esc(order.id)}" ${order.status === "cancelled" ? "" : "hidden"}>
+        <label class="go-bank-label">返金時の振込手数料（実費・円）</label>
+        <input id="go-cancel-transfer-${esc(order.id)}" type="number" min="0" max="100000" value="${esc(order.cancellationTransferFee || 0)}">
+        <p id="go-cancel-preview-${esc(order.id)}" class="go-bank-muted"></p>
+      </div>
     </article>`).join("") || `<p class="go-bank-muted">該当する応募はありません。</p>`;
+  const paintCancel = (id) => {
+    const order = adminOrders.find((row) => row.id === id);
+    const box = document.getElementById("go-cancel-box-" + id);
+    const preview = document.getElementById("go-cancel-preview-" + id);
+    const selected = list.querySelector(`[data-status="${id}"]`)?.value;
+    if (!order || !box || !preview) return;
+    const show = selected === "cancelled";
+    box.hidden = !show;
+    if (!show) return;
+    const fee = document.getElementById("go-cancel-transfer-" + id)?.value || 0;
+    preview.textContent = cancelPreviewText(cancelQuote(order, fee));
+  };
+  list.querySelectorAll("[data-status]").forEach((select) => {
+    const id = select.getAttribute("data-status");
+    select.onchange = () => paintCancel(id);
+    const input = document.getElementById("go-cancel-transfer-" + id);
+    if (input) input.oninput = () => paintCancel(id);
+    paintCancel(id);
+  });
   list.querySelectorAll("[data-save]").forEach((button) => {
     button.onclick = async () => {
       const id = button.getAttribute("data-save");
       const next = list.querySelector(`[data-status="${id}"]`).value;
+      const row = adminOrders.find((order) => order.id === id);
+      const patch = { status: next, updatedAt: serverTimestamp() };
+      if (next === "cancelled" && row) {
+        const quote = cancelQuote(row, document.getElementById("go-cancel-transfer-" + id)?.value || 0);
+        if (!window.confirm(cancelPreviewText(quote) + "\nこの内容でキャンセルにしますか？")) return;
+        patch.cancellationBasis = quote.basis;
+        patch.cancellationFee = quote.fee;
+        patch.cancellationTransferFee = quote.transfer;
+        patch.refundAmount = quote.refund;
+        patch.cancellationCharge = quote.charge;
+      }
       button.disabled = true;
       try {
-        await updateDoc(doc(db(), "goOrders", id), { status: next, updatedAt: serverTimestamp() });
-        const row = adminOrders.find((order) => order.id === id);
-        if (row) row.status = next;
+        await updateDoc(doc(db(), "goOrders", id), patch);
+        if (row) Object.assign(row, { ...patch, updatedAt: row.updatedAt });
         button.textContent = "更新しました";
       } catch (error) {
         button.disabled = false;
