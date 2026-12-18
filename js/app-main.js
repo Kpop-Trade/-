@@ -11441,6 +11441,26 @@ window.login = function() { if (typeof window.loginWithGoogle === "function") re
       const history = [query, ...readSearchHistory().filter(item => item !== query)].slice(0, 20);
       writeSearchStorage(SEARCH_HISTORY_KEY, history);
     }
+    function isCurrentSearchSaved() {
+      const query = searchText.trim();
+      if (!query) return false;
+      return readSavedSearches().some(item => item.query.toLowerCase() === query.toLowerCase()
+        && item.activeOnly === (activeOnly || searchEasyFilter === "active_trade")
+        && item.member === selectedMember && item.kind === kindFilter && item.bundle === bundleFilter
+        && item.sort === sortFilter && item.easyFilter === searchEasyFilter);
+    }
+    function updateSaveSearchButton() {
+      const button = document.getElementById("save-search-button");
+      if (!button) return;
+      const saved = isCurrentSearchSaved();
+      button.classList.toggle("is-saved", saved);
+      button.setAttribute("aria-pressed", String(saved));
+      const heart = button.querySelector(".save-search-heart");
+      const label = button.querySelector(".save-search-label");
+      if (heart) heart.textContent = saved ? "♥" : "♡";
+      if (label) label.textContent = saved ? "保存済み" : "条件を保存";
+      else button.textContent = saved ? "♥ 保存済み" : "♡ 条件を保存";
+    }
     function renderSearchHistory() {
       const lists = ["search-history-list", "home-search-history-list"]
         .map(id => document.getElementById(id))
@@ -11470,6 +11490,7 @@ window.login = function() { if (typeof window.loginWithGoogle === "function") re
         </div>`;
       }).join("") : '<p class="py-3 text-xs text-gray-400">検索履歴はありません</p>';
       lists.forEach(list => { list.innerHTML = html; });
+      updateSaveSearchButton();
     }
     function renderSearchSuggestions(query) {
       const suggestions = ["search-suggestions", "home-search-suggestions"]
@@ -11567,6 +11588,7 @@ window.login = function() { if (typeof window.loginWithGoogle === "function") re
         button.classList.toggle("bg-white", !active);
         button.classList.toggle("text-gray-700", !active);
       });
+      updateSaveSearchButton();
     }
     window.openHomeSearch = function() {
       const header = document.querySelector(".kp-market-header");
@@ -11756,6 +11778,7 @@ document.addEventListener("DOMContentLoaded",()=>{const mi=document.getElementBy
         && item.sort === sortFilter && item.easyFilter === searchEasyFilter);
       if (exists) {
         showToast("この検索条件は保存済みです", "info");
+        updateSaveSearchButton();
         return;
       }
       searches.unshift({ query, activeOnly: activeOnly || searchEasyFilter === "active_trade", member: selectedMember, kind: kindFilter, bundle: bundleFilter, sort: sortFilter, easyFilter: searchEasyFilter, savedAt: Date.now() });
@@ -11764,6 +11787,7 @@ document.addEventListener("DOMContentLoaded",()=>{const mi=document.getElementBy
         showToast("検索条件を保存しました", "success");
       }
       renderSearchHistory();
+      updateSaveSearchButton();
     };
     document.getElementById("search-page")?.addEventListener("click", event => {
       const button = event.target.closest("[data-search-action]");
