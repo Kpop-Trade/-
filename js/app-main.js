@@ -1214,6 +1214,7 @@ function postsEmptyHtml(msg, hint, extraClass = "") {
     let groupJoins = {}, unsubJoins = null, currentTrade = null, roomMessages = [], unsubRoom = null, unsubMsgs = null, unsubTradeShipping = null, roomTradeShipping = {}, roomPaymentLinkData = null, roomPaymentLinkTradeId = "", roomListingPaymentInfo = null, roomListingPaymentInfoTradeId = "", roomPaymentLinkSubmitting = false;
     let roomLoadTimeout = null, roomLoadToken = 0;
     let roomAddressEditing = false, roomAddressExpanded = null, roomHasRenderedMessages = false;
+    let roomMessagesShowAll = false, roomSellShippingEnsureTradeId = "";
     function resolveCollectionPublic(value, hasExplicit) {
       if (hasExplicit === false) return true;
       if (hasExplicit === true) return !!value;
@@ -8180,18 +8181,18 @@ window.triggerHeartPop = function(button) {
     }
     window.getMyShipping = getMyShipping;
 
-    async function shareMyAddress(fields) {
+    async function shareMyAddress(fields, options = {}) {
       if (!currentTrade || currentTrade.status !== "shipping" || !currentUser) return;
       const ship = pickTradeShippingFields(fields);
       if (!ship.name || !ship.zip || !ship.address1) {
-        showToast("宛名・郵便番号・住所を入力してください", "error");
+        if (!options.silent) showToast("宛名・郵便番号・住所を入力してください", "error");
         roomAddressExpanded = true;
         roomAddressEditing = true;
         renderRoomAddressBox();
         return;
       }
       if (!/^\d{3}-?\d{4}$/.test(ship.zip)) {
-        showToast("郵便番号は7桁で入力してください", "error");
+        if (!options.silent) showToast("郵便番号は7桁で入力してください", "error");
         roomAddressExpanded = true;
         roomAddressEditing = true;
         renderRoomAddressBox();
@@ -8214,7 +8215,7 @@ window.triggerHeartPop = function(button) {
       renderRoomAddressBox();
       updateBadge();
       renderTodoListIfOpen();
-      showToast("配送先をこの取引の相手に開示しました", "success");
+      if (!options.silent) showToast("配送先をこの取引の相手に開示しました", "success");
     }
     window.sendMyAddress = async function() {
       if (!currentTrade || currentTrade.status !== "shipping" || !currentUser) return;
@@ -17068,6 +17069,35 @@ window.renderHomeThemeSections = function(entries, cardHtmlById) {
 
         closeDetailModal();
         if (normalExchange) closeExchangeApplyModal(true);
+        if (isDirectSale) {
+          try {
+            const ship = await (async () => {
+              let next = getMyShipping();
+              try {
+                const privateShipping = await loadPrivateShipping(currentUser.uid);
+                next = { ...next, ...privateShipping };
+                mergeShippingIntoLocalProfile(next);
+              } catch (_) {}
+              return next;
+            })();
+            if (ship?.name?.trim() && ship?.zip?.trim() && ship?.address1?.trim()) {
+              currentTrade = { id: ref.id, ...tradeData, status: "shipping" };
+              await setDoc(tradeShippingRef(ref.id, currentUser.uid), {
+                ...pickTradeShippingFields(ship),
+                sharedAt: serverTimestamp(),
+                sharedBy: currentUser.uid
+              });
+              roomTradeShipping[currentUser.uid] = {
+                ...pickTradeShippingFields(ship),
+                sharedAt: new Date(),
+                sharedBy: currentUser.uid
+              };
+              roomSellShippingEnsureTradeId = ref.id;
+            }
+          } catch (shipErr) {
+            console.warn("sale shipping auto-share on purchase:", shipErr?.code || shipErr);
+          }
+        }
         openTrade(ref.id);
         showToast(
           normalExchange
@@ -17714,7 +17744,8 @@ window.renderHomeThemeSections = function(entries, cardHtmlById) {
             addTask("trade", receiptText, title, null, { id: t.id });
           }
           const shipping = myTradeShipping[t.id] || {};
-          const needsAddress = isExchange || (payFlow && payerId === uid);
+          // 売却は購入確定時に自動共有するため、手動開示TODOは交換（WTT）のみ
+          const needsAddress = isExchange;
           if (needsAddress && !shipping.sharedAt) {
             addTask("trade", "配送先を登録して取引相手に共有してください", title, null, { id: t.id });
           }
@@ -18073,6 +18104,8 @@ window.renderHomeThemeSections = function(entries, cardHtmlById) {
       roomAddressEditing = false;
       roomAddressExpanded = null;
       roomHasRenderedMessages = false;
+      roomMessagesShowAll = false;
+      roomSellShippingEnsureTradeId = "";
       currentTrade = null; roomMessages = []; roomPhotos = []; roomPhotosFor = null; roomBoxKey = null; roomActionsKey = null; reviewState = { tradeId: null, done: null }; selectedRating = 0;
       window.__hqContext = null;
       applyHandoverQrRoleSafely();
@@ -18169,12 +18202,46 @@ window.renderHomeThemeSections = function(entries, cardHtmlById) {
     }
     function formatTradeShippingHtml(ship) {
       if (!ship || !ship.name || !ship.zip || !ship.address1) return "";
-      return `<div class="mt-2 text-[11px] text-gray-800 leading-relaxed bg-white/80 rounded-lg p-2.5 border border-white/80">
+      return `<div class="mt-2 text-[11px] text-gray-800 leading-relaxed bg-white rounded-lg p-2.5 border border-gray-100">
         <div>お名前: ${escapeHtml(ship.name)}</div>
         <div>郵便番号: 〒${escapeHtml(ship.zip)}</div>
         <div>住所: ${escapeHtml(ship.address1)}${ship.address2 ? " " + escapeHtml(ship.address2) : ""}</div>
         ${ship.phone ? `<div>電話番号: ${escapeHtml(ship.phone)}</div>` : ""}
       </div>`;
+    }
+    function isSellTrade(trade = currentTrade) {
+      return !!(trade && trade.isSell === true);
+    }
+    async function ensureSellBuyerShippingShared(trade = currentTrade, options = {}) {
+      const silent = options.silent !== false;
+      if (!trade || !isSellTrade(trade) || trade.status !== "shipping" || !currentUser) return false;
+      const buyerId = tradeBuyerId(trade);
+      if (currentUser.uid !== buyerId) return false;
+      const existing = roomTradeShipping[buyerId];
+      if (existing?.sharedBy === buyerId && existing.name && existing.zip && existing.address1) return true;
+      if (roomSellShippingEnsureTradeId === trade.id) return false;
+      roomSellShippingEnsureTradeId = trade.id;
+      try {
+        let ship = getMyShipping();
+        try {
+          const privateShipping = await loadPrivateShipping(currentUser.uid);
+          ship = { ...ship, ...privateShipping };
+          mergeShippingIntoLocalProfile(ship);
+        } catch (e) {
+          console.warn("auto sell shipping lookup:", e?.code || e);
+        }
+        if (!ship.name?.trim() || !ship.zip?.trim() || !ship.address1?.trim()) {
+          if (!silent) showToast("配送先が未登録です。住所を登録してください", "error");
+          return false;
+        }
+        await shareMyAddress(ship, { silent: true });
+        return true;
+      } catch (e) {
+        console.error("auto share sell shipping failed:", e);
+        roomSellShippingEnsureTradeId = "";
+        if (!silent) showToast("配送先の自動共有に失敗しました", "error");
+        return false;
+      }
     }
     window.toggleRoomAddressDetails = function() {
       roomAddressExpanded = !roomAddressExpanded;
@@ -18190,10 +18257,52 @@ window.renderHomeThemeSections = function(entries, cardHtmlById) {
         return;
       }
       const otherId = currentTrade.ownerId === uid ? currentTrade.applicantId : currentTrade.ownerId;
+      const buyerId = tradeBuyerId(currentTrade);
+      const sellerId = tradeSellerId(currentTrade);
       const mine = (roomTradeShipping && roomTradeShipping[uid]) || {};
       const theirs = (roomTradeShipping && roomTradeShipping[otherId]) || {};
       const myShared = !!(mine.sharedBy === uid && mine.sharedAt && mine.name && mine.zip && mine.address1);
       const theirShared = !!(theirs.sharedBy === otherId && theirs.sharedAt && theirs.name && theirs.zip && theirs.address1);
+      const sellerShipped = flag(currentTrade, "shipped", sellerId);
+
+      // 売却（譲渡・販売）: 購入確定と同時に自動表示、発送通知後は自動非表示
+      if (isSellTrade(currentTrade)) {
+        const isBuyer = uid === buyerId;
+        const isSeller = uid === sellerId;
+        if (isBuyer) {
+          el.innerHTML = `<div class="trade-address-card rounded-2xl border border-gray-200 bg-white p-3 shadow-sm space-y-2">
+            <div class="text-xs font-bold text-gray-900">配送先情報</div>
+            <p class="text-[11px] leading-relaxed text-gray-700">購入時に登録された配送先が出品者に共有されています。</p>
+            ${sellerShipped
+              ? `<p class="rounded-xl bg-gray-50 px-3 py-2 text-[11px] leading-relaxed text-gray-600">発送通知が完了したため、プライバシー保護により出品者画面では配送先情報が非表示になります。</p>`
+              : ""}
+            ${myShared ? `<div class="rounded-xl border border-emerald-100 bg-emerald-50/60 p-2"><p class="text-[10px] font-bold text-emerald-800">共有中の配送先</p>${formatTradeShippingHtml(mine)}</div>` : `<p class="text-[11px] text-amber-700">配送先を確認しています…</p>`}
+          </div>`;
+          if (!myShared) ensureSellBuyerShippingShared(currentTrade).catch(() => {});
+          return;
+        }
+        if (isSeller) {
+          if (sellerShipped) {
+            el.innerHTML = `<div class="trade-address-card rounded-2xl border border-gray-200 bg-white p-3 shadow-sm">
+              <div class="text-xs font-bold text-gray-900">配送先情報</div>
+              <p class="mt-2 rounded-xl bg-gray-50 px-3 py-2.5 text-[11px] leading-relaxed text-gray-700">発送通知が完了したため、プライバシー保護により配送先情報は非表示になりました。</p>
+            </div>`;
+            return;
+          }
+          el.innerHTML = `<div class="trade-address-card rounded-2xl border border-gray-200 bg-white p-3 shadow-sm space-y-2">
+            <div class="text-xs font-bold text-gray-900">購入者の配送先</div>
+            <p class="text-[11px] leading-relaxed text-gray-600">購入確定と同時に共有された配送先です。発送通知後は非表示になります。</p>
+            ${theirShared
+              ? `${formatTradeShippingHtml(theirs)}<button type="button" onclick="copyTradeShipping('${escapeHtml(otherId)}')" class="mt-2 w-full rounded-full border border-pink-200 bg-white px-3 py-2 text-[11px] font-bold text-pink-700">ワンタップコピー</button>`
+              : `<p class="mt-1 text-[11px] text-gray-500">購入者の配送先を取得しています…</p>`}
+          </div>`;
+          return;
+        }
+        el.innerHTML = "";
+        return;
+      }
+
+      // 交換（WTT）: 従来どおり相互開示
       if (roomAddressExpanded === null) roomAddressExpanded = !myShared || theirShared;
       if (!roomAddressExpanded) {
         el.innerHTML = `<button type="button" onclick="toggleRoomAddressDetails()" aria-expanded="false" class="trade-address-summary w-full flex items-center justify-between gap-2 rounded-xl border border-emerald-200 bg-emerald-50/90 px-3 py-2 text-left text-[11px] font-bold text-emerald-900">
@@ -18202,7 +18311,7 @@ window.renderHomeThemeSections = function(entries, cardHtmlById) {
         return;
       }
       const ship = getMyShipping();
-      const editor = roomAddressEditing ? `<form onsubmit="saveAndShareMyAddress(event)" class="rounded-xl border border-purple-200 bg-white/80 p-3 space-y-2">
+      const editor = roomAddressEditing ? `<form onsubmit="saveAndShareMyAddress(event)" class="rounded-xl border border-pink-200 bg-white p-3 space-y-2">
         <p class="text-[11px] font-bold text-gray-800">開示する配送先を確認してください</p>
         <label class="block text-[10px] font-medium text-gray-600">宛名
           <input id="trade-shipping-name" required maxlength="100" autocomplete="name" value="${escapeHtml(ship.name)}" class="mt-1 w-full rounded-lg border border-gray-200 px-3 py-2 text-sm text-gray-900">
@@ -18221,26 +18330,26 @@ window.renderHomeThemeSections = function(entries, cardHtmlById) {
         </label>
         <p class="text-[10px] text-gray-500">配送先情報はこの取引の相手だけに表示され、取引終了後に削除されます。</p>
         <div class="flex gap-2">
-          <button type="submit" class="flex-1 rounded-full bg-purple-700 px-3 py-2 text-xs font-bold text-white">保存して相手に開示</button>
+          <button type="submit" class="flex-1 rounded-full bg-pink-500 px-3 py-2 text-xs font-bold text-white">保存して相手に開示</button>
           <button type="button" onclick="cancelMyShippingEdit()" class="rounded-full border border-gray-200 bg-white px-3 py-2 text-xs font-bold text-gray-600">キャンセル</button>
         </div>
       </form>` : "";
       const ownAction = myShared
         ? `<button type="button" onclick="editMyShipping()" class="w-full rounded-xl border border-emerald-300 bg-emerald-50 px-3 py-2.5 text-xs font-bold text-emerald-800">✅ 配送先を開示済み（内容を確認・再編集）</button>`
-        : `<button type="button" onclick="sendMyAddress()" class="w-full rounded-xl border border-purple-300 bg-purple-700 px-3 py-2.5 text-xs font-bold text-white shadow-sm">📮 配送先情報を相手に開示する</button>`;
-      el.innerHTML = `<div class="trade-address-card rounded-xl border border-purple-200 bg-gradient-to-br from-purple-50/95 to-white/90 p-2.5 shadow-sm space-y-2">
+        : `<button type="button" onclick="sendMyAddress()" class="w-full rounded-xl border border-pink-300 bg-pink-500 px-3 py-2.5 text-xs font-bold text-white shadow-sm">📮 配送先情報を相手に開示する</button>`;
+      el.innerHTML = `<div class="trade-address-card rounded-2xl border border-gray-200 bg-white p-2.5 shadow-sm space-y-2">
         <button type="button" onclick="toggleRoomAddressDetails()" aria-expanded="true" class="w-full flex items-center justify-between text-[10px] font-bold text-gray-600"><span>📦 配送先の詳細</span><span>折りたたむ ▲</span></button>
         <div>
           <div class="text-xs font-bold text-gray-900">配送先情報の共有</div>
           <p class="mt-0.5 text-[10px] leading-snug text-gray-600">入力した配送先は、この取引の相手だけに開示されます。</p>
         </div>
         ${ownAction}
-        ${myShared ? `<div class="rounded-xl border border-emerald-100 bg-white/70 p-2"><p class="text-[10px] font-bold text-emerald-800">あなたの開示済み配送先</p>${formatTradeShippingHtml(mine)}</div>` : ""}
+        ${myShared ? `<div class="rounded-xl border border-emerald-100 bg-white p-2"><p class="text-[10px] font-bold text-emerald-800">あなたの開示済み配送先</p>${formatTradeShippingHtml(mine)}</div>` : ""}
         ${editor}
-        <div class="rounded-xl border border-gray-200 bg-white/70 p-2.5">
+        <div class="rounded-xl border border-gray-200 bg-white p-2.5">
           <p class="text-[11px] font-bold text-gray-800">📦 相手の配送先情報</p>
           ${theirShared
-            ? `${formatTradeShippingHtml(theirs)}<button type="button" onclick="copyTradeShipping('${escapeHtml(otherId)}')" class="mt-2 w-full rounded-full border border-purple-200 bg-white px-3 py-2 text-[11px] font-bold text-purple-800">ワンタップコピー</button>`
+            ? `${formatTradeShippingHtml(theirs)}<button type="button" onclick="copyTradeShipping('${escapeHtml(otherId)}')" class="mt-2 w-full rounded-full border border-pink-200 bg-white px-3 py-2 text-[11px] font-bold text-pink-700">ワンタップコピー</button>`
             : `<p class="mt-1 text-[10px] text-gray-500">相手の配送先開示待ちです</p>`}
         </div>
       </div>`;
@@ -18911,17 +19020,45 @@ window.openAzukariApp = function() {
         return;
       }
       if (unsubTradeShipping) return;
-      unsubTradeShipping = onSnapshot(collection(db, "trades", tradeId, "shipping"), (snap) => {
-        const uid = currentUser?.uid;
-        const otherId = currentTrade && (currentTrade.ownerId === uid ? currentTrade.applicantId : currentTrade.ownerId);
-        const hadOtherAddress = !!(otherId && roomTradeShipping[otherId]?.sharedBy === otherId);
-        roomTradeShipping = {};
-        snap.docs.forEach((d) => { roomTradeShipping[d.id] = d.data() || {}; });
-        if (otherId && !hadOtherAddress && roomTradeShipping[otherId]?.sharedBy === otherId && roomAddressExpanded === false) {
-          roomAddressExpanded = true;
+      const participantIds = Array.isArray(currentTrade?.participants)
+        ? currentTrade.participants.filter(Boolean)
+        : [currentTrade?.ownerId, currentTrade?.applicantId].filter(Boolean);
+      const unsubscribers = participantIds.map((participantId) => onSnapshot(
+        doc(db, "trades", tradeId, "shipping", participantId),
+        (snap) => {
+          const uid = currentUser?.uid;
+          const otherId = currentTrade && (currentTrade.ownerId === uid ? currentTrade.applicantId : currentTrade.ownerId);
+          const hadOtherAddress = !!(otherId && roomTradeShipping[otherId]?.sharedBy === otherId);
+          if (snap.exists()) {
+            roomTradeShipping[participantId] = snap.data() || {};
+          } else {
+            delete roomTradeShipping[participantId];
+          }
+          // 売却で発送通知後は相手配送先をローカルからも落とす
+          if (isSellTrade(currentTrade) && uid === tradeSellerId(currentTrade) && flag(currentTrade, "shipped", uid)) {
+            const buyerId = tradeBuyerId(currentTrade);
+            if (buyerId) delete roomTradeShipping[buyerId];
+          }
+          if (otherId && !hadOtherAddress && roomTradeShipping[otherId]?.sharedBy === otherId && roomAddressExpanded === false) {
+            roomAddressExpanded = true;
+          }
+          renderRoomAddressBox();
+        },
+        (err) => {
+          // 発送後の privacy ルールで相手配送先が読めなくなった場合はローカル表示だけ落とす
+          if (err?.code === "permission-denied") {
+            delete roomTradeShipping[participantId];
+            renderRoomAddressBox();
+            return;
+          }
+          console.warn("trade shipping snapshot:", err?.code || err);
         }
-        renderRoomAddressBox();
-      }, (err) => console.warn("trade shipping snapshot:", err?.code || err));
+      ));
+      unsubTradeShipping = () => {
+        unsubscribers.forEach((stop) => {
+          try { stop(); } catch (_) {}
+        });
+      };
     }
     window.openTrade = function(id) {
       closeTradesModal(); closeDetailModal(); cleanupRoom();
@@ -18969,6 +19106,9 @@ window.openAzukariApp = function() {
             return;
           }
           runRoomSideEffect("Trade shipping subscription could not be updated", () => syncRoomShippingSubscription(tradeId, currentTrade.status));
+          if (isSellTrade(currentTrade) && currentUser?.uid === tradeBuyerId(currentTrade)) {
+            runRoomSideEffect("Sell shipping could not be auto-shared", () => ensureSellBuyerShippingShared(currentTrade));
+          }
           if (typeof renderRoomTaskBanner === "function") {
             runRoomSideEffect("Trade task banner could not be rendered", () => renderRoomTaskBanner());
           }
@@ -19407,17 +19547,32 @@ window.openAzukariApp = function() {
       const buyerId = t.isBuy ? t.ownerId : t.applicantId;
       const sellerId = t.isBuy ? t.applicantId : t.ownerId;
       const buyerSubmittedPaymentLink = isBuyerSubmittedPaymentLinkTrade(t);
-      const stepLabels = buyerSubmittedPaymentLink
-        ? ["購入確定（リンク提出・ロック済み）", "発送通知", "受け取り評価・ロック解除", "受け取り評価・取引完了"]
-        : ["開始", "発送・受取", "完了"];
-      const stepIndex = buyerSubmittedPaymentLink
-        ? (t.status === "completed" ? stepLabels.length
-          : t.buyerRated === true ? 3
-            : flag(t, "shipped", sellerId) ? 2 : 1)
-        : idx;
+      const stepLabels = ["購入確定", "発送通知", "受取評価", "取引完了"];
+      let stepIndex = 0;
+      if (t.status === "completed" || t.status === "done") {
+        stepIndex = 4;
+      } else if (t.status === "cancelled") {
+        stepIndex = 0;
+      } else if (buyerSubmittedPaymentLink || t.isSell === true) {
+        stepIndex = t.buyerRated === true || flag(t, "received", buyerId)
+          ? 3
+          : flag(t, "shipped", sellerId) ? 2 : 1;
+      } else if (t.status === "negotiating") {
+        stepIndex = 0;
+      } else if (flag(t, "received", uid) || flag(t, "received", otherId)) {
+        stepIndex = 3;
+      } else if (flag(t, "shipped", uid) || flag(t, "shipped", otherId)) {
+        stepIndex = 2;
+      } else {
+        stepIndex = 1;
+      }
       document.getElementById("room-steps").innerHTML = t.status === "cancelled"
         ? '<div class="text-center text-xs font-semibold text-gray-600">この取引はキャンセルされました</div>'
-        : `<div class="trade-status-steps${buyerSubmittedPaymentLink ? " trade-status-steps-four" : ""}" aria-label="取引の進行状況">${stepLabels.map((label, i) => `<div class="trade-status-step ${i < stepIndex ? "is-complete" : i === stepIndex ? "is-current" : ""}" ${i === stepIndex ? 'aria-current="step"' : ""}><span class="trade-status-step-number">${["①", "②", "③", "④"][i]}</span><span>${label}</span></div>`).join("")}</div>`;
+        : `<div class="trade-status-steps" aria-label="取引の進行状況">${stepLabels.map((label, i) => {
+            const state = i < stepIndex ? "is-complete" : i === stepIndex ? "is-current" : "";
+            const number = i < stepIndex ? "✓" : String(i + 1);
+            return `<div class="trade-status-step ${state}" ${i === stepIndex ? 'aria-current="step"' : ""}><span class="trade-status-step-number">${number}</span><span>${label}</span></div>`;
+          }).join("")}</div>`;
       const roomInfo = document.getElementById("room-info");
       const showMutualProgress = !isPayTrade(t);
       roomInfo.classList.toggle("hidden", !showMutualProgress);
@@ -19427,7 +19582,7 @@ window.openAzukariApp = function() {
       </div>` : "";
       window.__hqContext = { tradeId: (t && t.id) || (typeof currentTradeId !== "undefined" ? currentTradeId : ""), isOwner: !!(t && t.ownerId === uid), trade: t, uid: uid };
       applyHandoverQrRoleSafely();
-    const btn = "w-full font-medium py-3 rounded-full text-sm transition shadow-md border border-white/40 ", primary = btn + "bg-gradient-to-r from-illit-purple to-illit-accent text-white hover:opacity-90", pinkBtn = btn + "bg-gradient-to-r from-pink-400 to-pink-500 text-white hover:opacity-90";
+    const btn = "w-full font-medium py-3 rounded-full text-sm transition shadow-md border border-white/40 ", primary = btn + "bg-pink-500 text-white hover:bg-pink-600 border-pink-500", pinkBtn = btn + "bg-pink-500 text-white hover:bg-pink-600 border-pink-500";
       let html = "";
       if (t.cancelRequest && t.status === "shipping") {
         const isInitiator = t.cancelRequest.by === uid;
@@ -19460,7 +19615,7 @@ window.openAzukariApp = function() {
               html += `<button type="button" onclick="openBuyerReceiptRatingModal()" class="${btn} bg-green-600 text-white hover:bg-green-700">受け取り評価をする</button>`;
             }
           } else if (uid === sellerId && !myS) {
-            html += `<button type="button" onclick="tradeAction('shipped')" class="${primary}">発送通知をする</button>`;
+            html += `<button type="button" onclick="tradeAction('shipped')" class="${primary}">購入者に発送通知をする</button>`;
           } else if (uid === sellerId) {
             html += `<p class="rounded-xl bg-gray-50 p-3 text-center text-xs text-gray-600">${t.buyerRated === true ? "受け取り評価（購入者の評価）が届きました。決済リンクを確認し、取引画面上部の評価ボタンから評価を送信して取引を完了してください。" : "発送通知済みです。購入者の受け取り評価をお待ちください。"}</p>`;
           }
@@ -19469,19 +19624,25 @@ window.openAzukariApp = function() {
             if (t.isSell === true && t.paymentLinkExpired === true && !myR) {
               html += '<p class="rounded-xl bg-amber-50 p-3 text-center text-xs text-amber-900">決済リンクの期限が切れています。新しいリンクを再登録するまで受け取り評価はできません。</p>';
             } else if (otherS && !myR && t.paymentStatus === "locked_by_admin") {
-              html += `<button type="button" onclick="tradeAction('received')" class="${btn} bg-green-600 text-white hover:bg-green-700">${t.isSell === true ? "受取を確認して評価へ進む" : "商品を受け取りました（受取確認・ロック解除）"}</button>`;
+              html += `<button type="button" onclick="tradeAction('received')" class="${btn} bg-green-600 text-white hover:bg-green-700">${t.isSell === true ? "受け取り評価をする" : "商品を受け取りました（受取確認・ロック解除）"}</button>`;
             } else if (myR) {
               html += `<p class="rounded-xl bg-emerald-50 p-3 text-center text-xs font-medium text-emerald-800">${t.isSell === true ? (t.buyerRated === true ? "受け取り評価を送信済みです。出品者の評価をお待ちください。" : "受取確認済みです。上部のフォームから受け取り評価を送信してください。") : "受取確認済みです。送金リンクのロックを解除しました。"}</p>`;
             }
           } else if (!myS && t.paymentStatus === "locked_by_admin") {
-            html += `<button type="button" onclick="tradeAction('shipped')" class="${primary}">発送通知を行う</button>`;
+            html += `<button type="button" onclick="tradeAction('shipped')" class="${primary}">購入者に発送通知をする</button>`;
           } else if (!myS) {
             html += '<p class="rounded-xl bg-gray-50 p-3 text-center text-xs text-gray-600">購入者から送金リンクが提出されると発送通知を行えます。</p>';
           } else if (t.paymentStatus === "locked_by_admin") {
             html += '<p class="rounded-xl bg-amber-50 p-3 text-center text-xs text-amber-900">発送通知済みです。購入者の受取確認後に送金リンクが公開されます。</p>';
           }
         } else {
-          html += `${!myS ? `<button onclick="tradeAction('shipped')" class="${payFlow ? pinkBtn : primary}">${payFlow ? (iAmPayer ? `${escapeHtml(paymentMethodName(t.paymentMethod || (usesAzukariPayment(t) ? "azukari" : "paypay")))}の支払い完了` : "支払いを確認して発送") : "発送した"}</button>` : ''}${otherS && !myR ? (t.isSell === true && t.paymentLinkExpired === true ? '<p class="rounded-xl bg-amber-50 p-3 text-center text-xs text-amber-900">決済リンクの期限切れ中は受け取り評価できません。新しい決済リンクを再登録してください。</p>' : `<button onclick="tradeAction('received')" class="${btn} bg-green-600 text-white hover:bg-green-700">${t.isSell === true ? "受取を確認して評価へ進む" : "受取確認する"}</button>`) : ''}`;
+          const shipLabel = payFlow
+            ? (iAmPayer
+              ? `${escapeHtml(paymentMethodName(t.paymentMethod || (usesAzukariPayment(t) ? "azukari" : "paypay")))}の支払い完了`
+              : (t.isSell === true ? "購入者に発送通知をする" : "支払いを確認して発送"))
+            : "発送した";
+          const receiveLabel = t.isSell === true ? "受け取り評価をする" : "受取確認する";
+          html += `${!myS ? `<button onclick="tradeAction('shipped')" class="${payFlow ? pinkBtn : primary}">${shipLabel}</button>` : ''}${otherS && !myR ? (t.isSell === true && t.paymentLinkExpired === true ? '<p class="rounded-xl bg-amber-50 p-3 text-center text-xs text-amber-900">決済リンクの期限切れ中は受け取り評価できません。新しい決済リンクを再登録してください。</p>' : `<button onclick="tradeAction('received')" class="${btn} bg-green-600 text-white hover:bg-green-700">${receiveLabel}</button>`) : ''}`;
         }
       } else if (t.status === "completed") {
         html += `<p class="text-xs text-green-700 font-medium text-center bg-white/60 p-3 rounded-xl border border-white shadow-sm">${t.isSell === true && t.ratingsRevealed === true ? "🎉 取引が完了し、双方の評価が公開されました。" : "🎉 取引が完了しました！上部の評価を送ると取引を終えられます。"}</p>`;
@@ -19497,24 +19658,46 @@ window.openAzukariApp = function() {
       renderRoomTradeSummary();
     }
 
-    window.renderMessages = function() {
-      const el = document.getElementById("room-messages"); if (!currentUser) return;
+    window.showOlderRoomMessages = function() {
+      roomMessagesShowAll = true;
+      renderMessages({ preserveScroll: true });
+    };
+    window.renderMessages = function(options = {}) {
+      const el = document.getElementById("room-messages"); if (!currentUser || !el) return;
       const roomContent = document.getElementById("room-content");
       const firstRender = !roomHasRenderedMessages;
-      const nearBottom = roomContent.scrollHeight - roomContent.clientHeight - roomContent.scrollTop < 160;
-      if (roomMessages.length === 0) { roomHasRenderedMessages = false; el.innerHTML = '<p class="py-6 text-center text-sm text-gray-500">メッセージを送信してみましょう 👋</p>'; return; }
+      const nearBottom = roomContent
+        ? roomContent.scrollHeight - roomContent.clientHeight - roomContent.scrollTop < 160
+        : false;
+      if (roomMessages.length === 0) {
+        roomHasRenderedMessages = false;
+        el.innerHTML = '<p class="py-6 text-center text-sm text-gray-500">メッセージを送信してみましょう</p>';
+        return;
+      }
       roomHasRenderedMessages = true;
-      el.innerHTML = roomMessages.map((m, index) => {
+      const visibleLimit = 30;
+      const hasOlder = roomMessages.length > visibleLimit && !roomMessagesShowAll;
+      const visibleMessages = hasOlder ? roomMessages.slice(roomMessages.length - visibleLimit) : roomMessages;
+      const indexOffset = roomMessages.length - visibleMessages.length;
+      let lastPeerIndex = -1;
+      roomMessages.forEach((m, index) => {
+        if (m.senderId && m.senderId !== currentUser.uid) lastPeerIndex = index;
+      });
+      const olderBtn = hasOlder
+        ? `<button type="button" onclick="showOlderRoomMessages()" class="trade-room-older-btn">∧ 古いメッセージを見る</button>`
+        : "";
+      el.innerHTML = olderBtn + visibleMessages.map((m, visibleIndex) => {
+        const index = indexOffset + visibleIndex;
         const mine = m.senderId === currentUser.uid;
-        const bubble = mine ? "bg-blue-100 text-gray-900" : "bg-gray-100 border border-gray-200 text-gray-900";
+        const bubble = mine ? "room-message-bubble is-mine" : "room-message-bubble is-peer";
         const peerPhoto = mine
           ? getMyProfilePhoto()
           : m.senderId === currentTrade?.ownerId
             ? currentTrade.ownerPhoto || (allPosts || []).find((post) => post.userId === m.senderId && isProfilePhotoSource(post.userPhoto))?.userPhoto
             : currentTrade?.applicantPhoto || (allPosts || []).find((post) => post.userId === m.senderId && isProfilePhotoSource(post.userPhoto))?.userPhoto;
-        const senderLabel = mine ? "" : `<div class="mb-1 text-[11px] font-semibold text-gray-600">${escapeHtml(m.senderName || "取引相手")}</div>`;
-        const avatar = !mine ? `<span class="mt-4 flex h-8 w-8 shrink-0 items-center justify-center overflow-hidden rounded-full bg-gray-200 text-base">${isProfilePhotoSource(peerPhoto) ? `<img src="${peerPhoto}" alt="" class="h-full w-full object-cover">` : "👤"}</span>` : "";
-        const imgHtml = isJpegData(m.image) ? `<img src="${m.image}" onclick="viewImage(${index})" class="room-message-image cursor-pointer shadow-sm border border-white/70 ${m.text ? 'mb-1.5' : ''}" alt="添付画像を拡大">` : "";
+        const senderLabel = mine ? "" : `<div class="mb-1 text-[11px] font-semibold text-gray-700">${escapeHtml(m.senderName || "取引相手")}</div>`;
+        const avatar = !mine ? `<span class="mt-5 flex h-9 w-9 shrink-0 items-center justify-center overflow-hidden rounded-full bg-gray-200 text-base">${isProfilePhotoSource(peerPhoto) ? `<img src="${peerPhoto}" alt="" class="h-full w-full object-cover">` : "👤"}</span>` : "";
+        const imgHtml = isJpegData(m.image) ? `<img src="${m.image}" onclick="viewImage(${index})" class="room-message-image cursor-pointer shadow-sm border border-gray-100 ${m.text ? 'mb-1.5' : ''}" alt="添付画像を拡大">` : "";
         const dateValue = m.createdAt?.toDate ? m.createdAt.toDate() : new Date(m.createdAt || Date.now());
         const messageTime = Number.isNaN(dateValue.getTime()) ? "" : new Intl.DateTimeFormat("ja-JP", {
           year: "numeric", month: "2-digit", day: "2-digit", hour: "2-digit", minute: "2-digit", hourCycle: "h23"
@@ -19522,19 +19705,24 @@ window.openAzukariApp = function() {
         let textContent = escapeHtml(m.text);
         if (m.text && m.text.includes("【PayPay受取用 ID】")) {
           const lines = m.text.split("\n"), paypayId = lines[1] ? lines[1].trim() : "";
-          if (paypayId) textContent = `【PayPay受取用 ID】<br><b class="text-pink-600">${escapeHtml(paypayId)}</b><br><button data-copy-paypay="${escapeHtml(paypayId)}" class="mt-2 bg-white/80 text-pink-600 border border-white font-medium text-[10px] px-3 py-1.5 rounded-full shadow-sm hover:bg-white">📋 コピー</button>`;
+          if (paypayId) textContent = `【PayPay受取用 ID】<br><b class="text-pink-600">${escapeHtml(paypayId)}</b><br><button data-copy-paypay="${escapeHtml(paypayId)}" class="mt-2 bg-white text-pink-600 border border-pink-200 font-medium text-[10px] px-3 py-1.5 rounded-full shadow-sm hover:bg-pink-50">📋 コピー</button>`;
         } else if (m.text && m.text.startsWith("【PayPay請求リンク】")) {
           const lines = m.text.split("\n"), url = (lines[1] || "").trim(), amountLine = lines[2] || "";
-          if (PAYPAY_LINK_RE.test(url)) textContent = `【PayPay請求リンク】<br><b class="text-pink-600">${escapeHtml(amountLine)}</b><br><a href="${escapeHtml(url)}" target="_blank" rel="noopener noreferrer" class="inline-block mt-2 bg-gradient-to-r from-pink-400 to-pink-500 text-white font-medium text-xs px-4 py-2 rounded-full no-underline shadow-md border border-white/50">⚡ 支払う</a>`;
+          if (PAYPAY_LINK_RE.test(url)) textContent = `【PayPay請求リンク】<br><b class="text-pink-600">${escapeHtml(amountLine)}</b><br><a href="${escapeHtml(url)}" target="_blank" rel="noopener noreferrer" class="inline-block mt-2 bg-pink-500 text-white font-medium text-xs px-4 py-2 rounded-full no-underline shadow-md">⚡ 支払う</a>`;
         }
-        const ugcAttrs = m.text && !m.text.includes("【PayPay") ? ` data-i18n-ugc data-i18n-source="${escapeHtml(m.text)}"` : "";
-        const textHtml = m.text ? `<div class="room-message-bubble ${bubble} px-4 py-3 rounded-2xl text-sm whitespace-pre-wrap break-words font-normal leading-relaxed"${ugcAttrs}>${textContent}</div>` : "";
-        return `<div class="room-message-row flex ${mine ? 'justify-end' : 'justify-start'} gap-2">${avatar}<div class="flex max-w-[84%] min-w-0 flex-col ${mine ? 'items-end' : 'items-start'}">${senderLabel}${imgHtml}${textHtml}<div class="room-message-time mt-1 px-1 text-[10px] text-gray-500">${messageTime}</div></div></div>`;
+        const textHtml = m.text ? `<div class="${bubble} px-4 py-3 rounded-2xl text-[15px] whitespace-pre-wrap break-words font-normal leading-relaxed">${textContent}</div>` : "";
+        const readLabel = mine && index <= lastPeerIndex ? `<span class="room-message-read">既読</span>` : "";
+        const translateHost = (!mine && m.text && !m.text.includes("【PayPay"))
+          ? `<span class="room-message-translate-host" data-i18n-ugc data-i18n-source="${escapeHtml(m.text)}"></span>`
+          : "";
+        const meta = `<div class="room-message-meta mt-1 ${mine ? "justify-end" : "justify-start"}"><span>${messageTime}</span>${readLabel}${translateHost}</div>`;
+        return `<div class="room-message-row flex ${mine ? 'justify-end' : 'justify-start'} gap-2">${avatar}<div class="flex max-w-[90%] min-w-0 flex-col ${mine ? 'items-end' : 'items-start'}">${senderLabel}${imgHtml}${textHtml}${meta}</div></div>`;
       }).join("");
       el.querySelectorAll("[data-copy-paypay]").forEach(b => b.addEventListener("click", () => copyPayPayId(b.dataset.copyPaypay)));
       if (window.MyBiasI18n && typeof window.MyBiasI18n.ensureTranslateUi === "function") {
         el.querySelectorAll("[data-i18n-ugc]").forEach((node) => window.MyBiasI18n.ensureTranslateUi(node));
       }
+      if (options.preserveScroll) return;
       if (firstRender) {
         roomContent.scrollTop = roomContent.scrollHeight;
         requestAnimationFrame(() => { roomContent.scrollTop = roomContent.scrollHeight; });
@@ -19684,6 +19872,11 @@ window.openAzukariApp = function() {
           currentTrade[field] = {};
         }
         currentTrade[field][userId] = true;
+        if (field === "shipped" && isSellTrade(currentTrade) && userId === tradeSellerId(currentTrade)) {
+          const buyerId = tradeBuyerId(currentTrade);
+          if (buyerId && roomTradeShipping[buyerId]) delete roomTradeShipping[buyerId];
+          renderRoomAddressBox();
+        }
         if (field === "received") {
           window.__localReceivedTrades = window.__localReceivedTrades || {};
           window.__localReceivedTrades[tradeId + "_" + userId] = true;
