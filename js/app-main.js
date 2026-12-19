@@ -22,10 +22,11 @@ function clearMypageUserSurface() {
     badges.innerHTML = "";
     badges.classList.add("hidden");
   }
+  const pointsText = window.__authStateResolved ? "0" : "—";
   const pointsBalance = document.getElementById("points-balance");
-  if (pointsBalance) pointsBalance.textContent = "0";
+  if (pointsBalance) pointsBalance.textContent = pointsText;
   const modalBalance = document.getElementById("points-modal-balance");
-  if (modalBalance) modalBalance.textContent = "0";
+  if (modalBalance) modalBalance.textContent = pointsText;
   document.getElementById("admin-panel-btn")?.classList.add("hidden");
 }
 
@@ -76,7 +77,8 @@ function syncMypageAuthUi(user) {
   document.getElementById("mypage-login-btn")?.classList.add("hidden");
 
   if (!signedIn) {
-    clearMypageUserSurface();
+    // 認証復元前にゲスト扱いで 0 を書き込むと、保有ポイントが初回表示で消える
+    if (window.__authStateResolved) clearMypageUserSurface();
   } else {
     // ログイン表示に切り替えた直後はゲスト用アバターが残らないよう明示的に片側だけ出す準備をする
     const avatar = document.getElementById("mypage-avatar");
@@ -1251,6 +1253,36 @@ function postsEmptyHtml(msg, hint, extraClass = "") {
     let earlyUploaderBadgeImageLoadError = null;
     let pendingEarlyUploaderBadgeImage = "";
     let reviewState = { tradeId: null, done: null }, selectedRating = 0, sendingImage = false, roomBoxKey = null, userData = { profile: {}, blocked: [], likes: [], reads: {}, notifications: [], cancelHistory: [], myCards: {}, myCardDetails: {}, collectionPublic: true, customCards: [], cardWatch: {}, points: 0, collectorPoints: 0, uploadedCardCount: 0, earlyUploader: false, earlyUploaderNumber: 0, showCollectorBadge: true, extraBinderSlots: 0, pointHistory: [], inviteCode: "", loginStamps: [], lastLoginBonusDate: "", lastDailyLotteryDate: "", lastDailyLotteryPoints: 0, registrationBonusGranted: false, profileBonusGranted: false, referredBy: "" };
+    let pointsBalanceLoaded = false;
+    window.__authStateResolved = false;
+    window.__pointsBalanceLoaded = false;
+    function paintPointsBalance() {
+      const signedIn = Boolean(currentUser || auth.currentUser);
+      let text = "0";
+      if (signedIn) {
+        const points = Math.max(0, Number(userData.points) || 0);
+        text = (pointsBalanceLoaded || points > 0) ? String(points) : "—";
+      } else if (!window.__authStateResolved) {
+        text = "—";
+      }
+      const balance = document.getElementById("points-balance");
+      const modal = document.getElementById("points-modal-balance");
+      if (balance) balance.textContent = text;
+      if (modal) modal.textContent = text;
+      document.querySelectorAll("[data-points-balance]").forEach((element) => {
+        element.textContent = text;
+      });
+      window.__pointsBalanceLoaded = pointsBalanceLoaded;
+    }
+    function markPointsBalanceLoaded(points) {
+      if (Number.isFinite(Number(points))) userData.points = Math.max(0, Number(points));
+      pointsBalanceLoaded = true;
+      window.userData = userData;
+      paintPointsBalance();
+    }
+    window.paintPointsBalance = paintPointsBalance;
+    window.markPointsBalanceLoaded = markPointsBalanceLoaded;
+    paintPointsBalance();
     function readCachedCollectorBadgeVisibility(uid) {
       if (!uid) return null;
       try {
@@ -2867,9 +2899,7 @@ window.triggerHeartPop = function(button) {
         const { data } = await rewardCalls.enterPresentCampaign({ campaignId, count });
         window.__invalidatePresentEntryCountCache?.(currentUser.uid, campaignId);
         userData.points = Number(data.totalPoints) || 0;
-        const balance = String(userData.points);
-        document.getElementById("points-balance").textContent = balance;
-        document.getElementById("points-modal-balance").textContent = balance;
+        markPointsBalanceLoaded(userData.points);
         showToast(`${count}口応募しました（${data.costPoints}pt消費）`, "success");
         await Promise.all([window.renderRewards(), loadActivePresentCampaigns(false)]);
       } catch (error) {
@@ -2944,9 +2974,7 @@ window.triggerHeartPop = function(button) {
       const pointsCard = document.getElementById("points-card");
       pointsCard.classList.toggle("hidden", !currentUser);
       document.getElementById("points-login-prompt").classList.toggle("hidden", !!currentUser);
-      const balance = String(currentUser ? Number(userData.points) || 0 : 0);
-      document.getElementById("points-balance").textContent = balance;
-      document.getElementById("points-modal-balance").textContent = balance;
+      paintPointsBalance();
       if (currentUser) {
         document.getElementById("mypage-invite-code").textContent = userData.inviteCode || "準備中";
         const inviteUrl = new URL(location.pathname, location.origin);
@@ -3038,7 +3066,7 @@ window.triggerHeartPop = function(button) {
         userData.loginStamps = Array.isArray(data.loginStamps) ? data.loginStamps : [];
         userData.lastLoginBonusDate = data.lastLoginBonusDate || userData.lastLoginBonusDate;
         updateBadge();
-        document.getElementById("points-balance").textContent = String(userData.points);
+        markPointsBalanceLoaded(userData.points);
         if (data.awarded) {
           showToast(`ログインボーナス +${data.pointsAdded}pt獲得！`, "success");
           window.openLoginCalendar(true);
@@ -3088,6 +3116,7 @@ window.triggerHeartPop = function(button) {
         await new Promise((resolve) => setTimeout(resolve, Math.max(0, 1200 - (Date.now() - startedAt))));
         wheel.classList.remove("is-spinning");
         userData.points = Number(data.totalPoints) || 0;
+        markPointsBalanceLoaded(userData.points);
         userData.lastDailyLotteryDate = data.lastDailyLotteryDate || userData.lastDailyLotteryDate;
         userData.lastDailyLotteryPoints = data.awarded
           ? Number(data.pointsAdded) || 0
@@ -3443,7 +3472,8 @@ window.triggerHeartPop = function(button) {
       const liveUser = currentUser || auth.currentUser || null;
       syncMypageAuthUi(liveUser);
       if (liveUser) fillMyPageHeader();
-      else clearMypageUserSurface();
+      else if (window.__authStateResolved) clearMypageUserSurface();
+      paintPointsBalance();
       window.renderRewards?.();
       window.renderMyPageTrustSummary?.();
     };
@@ -4598,6 +4628,8 @@ window.triggerHeartPop = function(button) {
         (next, error) => onSnapshot(ref, { includeMetadataChanges: true }, next, error),
         (snap) => {
         if (currentUser?.uid !== subscribedUser.uid) return;
+        // キャッシュ未ヒットの空スナップショットで保有ポイントを 0 に戻さない
+        if (!snap.exists() && snap.metadata?.fromCache) return;
         const d = snap.exists() ? snap.data() : {};
         profileDataUid = subscribedUser.uid;
         if (!snap.metadata?.fromCache) profileDataServerConfirmedUid = subscribedUser.uid;
@@ -4641,8 +4673,15 @@ window.triggerHeartPop = function(button) {
         const blockedChanged = nextBlocked.join("\0") !== (userData.blocked || []).join("\0");
         const hasExplicitCollectionPublic = Object.prototype.hasOwnProperty.call(d, "collectionPublic");
         const nextCollectionPublic = resolveCollectionPublic(d.collectionPublic, hasExplicitCollectionPublic);
-        userData = { firestoreDocument: d, profile: d.profile || {}, blocked: nextBlocked, likes: nextLikes, reads: d.reads || {}, notifications: storedNotifs, cancelHistory: d.cancelHistory || [], myCards: d.myCards && typeof d.myCards === "object" ? d.myCards : (userData.myCards || {}), myCardDetails: d.myCardDetails && typeof d.myCardDetails === "object" ? d.myCardDetails : (userData.myCardDetails || {}), collectionPublic: nextCollectionPublic, customCards: Array.isArray(d.customCards) ? d.customCards : (userData.customCards || []), cardWatch: d.cardWatch && typeof d.cardWatch === "object" ? d.cardWatch : {}, shipping: userData.shipping || {}, points: Number(d.points) || 0, collectorPoints: Math.max(0, Number(d.collectorPoints) || 0), uploadedCardCount: Math.max(0, Math.floor(Number(d.uploadedCardCount) || 0)), extraBinderSlots: Math.max(0, Math.floor(Number(d.extraBinderSlots) || 0)), pointHistory: Array.isArray(d.pointHistory) ? d.pointHistory : [], inviteCode: d.inviteCode || "", loginStamps: Array.isArray(d.loginStamps) ? d.loginStamps : [], lastLoginBonusDate: d.lastLoginBonusDate || "", lastDailyLotteryDate: d.lastDailyLotteryDate || "", lastDailyLotteryPoints: Number(d.lastDailyLotteryPoints) || 0, registrationBonusGranted: !!d.registrationBonusGranted, profileBonusGranted: !!d.profileBonusGranted, referredBy: d.referredBy || "", isProfileCompleted: d.isProfileCompleted === true };
+        userData = { firestoreDocument: d, profile: d.profile || {}, blocked: nextBlocked, likes: nextLikes, reads: d.reads || {}, notifications: storedNotifs, cancelHistory: d.cancelHistory || [], myCards: d.myCards && typeof d.myCards === "object" ? d.myCards : (userData.myCards || {}), myCardDetails: d.myCardDetails && typeof d.myCardDetails === "object" ? d.myCardDetails : (userData.myCardDetails || {}), collectionPublic: nextCollectionPublic, customCards: Array.isArray(d.customCards) ? d.customCards : (userData.customCards || []), cardWatch: d.cardWatch && typeof d.cardWatch === "object" ? d.cardWatch : {}, shipping: userData.shipping || {}, points: (snap.exists() && d.points !== undefined && d.points !== null && Number.isFinite(Number(d.points))) ? Math.max(0, Number(d.points)) : (Number(userData.points) || 0), collectorPoints: Math.max(0, Number(d.collectorPoints) || 0), uploadedCardCount: Math.max(0, Math.floor(Number(d.uploadedCardCount) || 0)), extraBinderSlots: Math.max(0, Math.floor(Number(d.extraBinderSlots) || 0)), pointHistory: Array.isArray(d.pointHistory) ? d.pointHistory : [], inviteCode: d.inviteCode || "", loginStamps: Array.isArray(d.loginStamps) ? d.loginStamps : [], lastLoginBonusDate: d.lastLoginBonusDate || "", lastDailyLotteryDate: d.lastDailyLotteryDate || "", lastDailyLotteryPoints: Number(d.lastDailyLotteryPoints) || 0, registrationBonusGranted: !!d.registrationBonusGranted, profileBonusGranted: !!d.profileBonusGranted, referredBy: d.referredBy || "", isProfileCompleted: d.isProfileCompleted === true };
         window.userData = userData;
+        if (!snap.metadata?.fromCache) {
+          pointsBalanceLoaded = true;
+        } else if (snap.exists() && Number(d.points) > 0) {
+          pointsBalanceLoaded = true;
+        }
+        paintPointsBalance();
+        if (pointsBalanceLoaded && snap.exists()) window.saveLocalProfileCache?.(subscribedUser.uid, d);
         window.__absorbHiddenGiveaways(d.hiddenGiveawayCampaignIds);
         resumePendingMyCardsDirectorySelection();
         userData.earlyUploader = d.earlyUploader === true;
@@ -9378,10 +9417,7 @@ window.login = function() { if (typeof window.loginWithGoogle === "function") re
       userData.dailyGachaTotal = Math.max(0, Number(data.total) || 0);
       if (Number.isFinite(Number(data.totalPoints))) {
         userData.points = Math.max(0, Number(data.totalPoints));
-        const pointsBalance = document.getElementById("points-balance");
-        const modalBalance = document.getElementById("points-modal-balance");
-        if (pointsBalance) pointsBalance.textContent = String(userData.points);
-        if (modalBalance) modalBalance.textContent = String(userData.points);
+        markPointsBalanceLoaded(userData.points);
         updateBadge();
       }
       if (!document.getElementById("mypage-section")?.classList.contains("hidden")) window.renderRewards?.();
@@ -9396,10 +9432,7 @@ window.login = function() { if (typeof window.loginWithGoogle === "function") re
       if (currentUser?.uid !== purchaseUid) throw new Error("アカウントが切り替わったため、画面を更新してください。");
       userData.points = Math.max(0, Number(data.totalPoints) || 0);
       userData.extraBinderSlots = Math.max(0, Math.floor(Number(data.extraBinderSlots) || 0));
-      const pointsBalance = document.getElementById("points-balance");
-      const modalBalance = document.getElementById("points-modal-balance");
-      if (pointsBalance) pointsBalance.textContent = String(userData.points);
-      if (modalBalance) modalBalance.textContent = String(userData.points);
+      markPointsBalanceLoaded(userData.points);
       updateBadge();
       if (!document.getElementById("mypage-section")?.classList.contains("hidden")) window.renderRewards?.();
       return {
@@ -9469,13 +9502,17 @@ window.login = function() { if (typeof window.loginWithGoogle === "function") re
       if (!isCurrentAuthEvent()) return;
       if (user && !(await window.__ensureDeviceAccountAllowed(user))) return;
       if (!isCurrentAuthEvent()) return;
+      window.__authStateResolved = true;
       window.syncSignedInUi(user || auth.currentUser);
   ensureMyPageLoginButton(user || auth.currentUser);
       if (currentUser?.uid !== user?.uid) {
         profileDataUid = null;
         profileDataServerConfirmedUid = null;
+        pointsBalanceLoaded = false;
       }
       currentUser = user; window.currentUser = currentUser; window.currentUser = currentUser; window.currentUser = currentUser;
+      if (user?.uid) window.restoreLocalProfileCache?.(user.uid);
+      paintPointsBalance();
       if (currentPageTab === "mypage") {
         activateMypagePage();
       }
@@ -9567,11 +9604,14 @@ window.login = function() { if (typeof window.loginWithGoogle === "function") re
         userData.earlyUploader = false;
         userData.earlyUploaderNumber = 0;
         userData.showCollectorBadge = true;
+        pointsBalanceLoaded = false;
+        window.userData = userData;
         // Guest mypage + clear residual profile/points/badges (also covers logout from other tabs)
         try {
           syncMypageAuthUi(null);
           fillMyPageHeader();
         } catch (_) {}
+        paintPointsBalance();
         window.renderRewards();
         prevUnreadCount = -1; prevTradeCountAsOwner = -1;
         window._tradeWatchReady = false;
@@ -34863,7 +34903,9 @@ window.restoreLocalProfileCache = function(uid) {
     const cached = JSON.parse(raw);
     const target = (typeof window.userData === "object" && window.userData) ? window.userData : null;
     if (cached && target) {
+      const preservedPoints = window.__pointsBalanceLoaded ? target.points : null;
       Object.assign(target, cached);
+      if (preservedPoints != null) target.points = preservedPoints;
       if (cached.profile && typeof cached.profile === "object") {
         target.profile = { ...(target.profile || {}), ...cached.profile };
         target.firestoreDocument = {
@@ -34874,6 +34916,11 @@ window.restoreLocalProfileCache = function(uid) {
       }
       window.userData = target;
       window._lastCachedProfileUid = uid;
+      if (!window.__pointsBalanceLoaded && Number(cached.points) > 0) {
+        window.markPointsBalanceLoaded?.(cached.points);
+      } else {
+        window.paintPointsBalance?.();
+      }
       if (typeof renderHeaderProfile === "function") renderHeaderProfile();
       if (typeof renderMyPage === "function") renderMyPage();
       if (typeof renderMyCards === "function") renderMyCards();
