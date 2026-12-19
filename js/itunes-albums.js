@@ -463,7 +463,7 @@
         (includeAll
           ? (hideArtwork
             ? '<button type="button" class="itunes-album-card itunes-album-card--text' + (selected.key === "ALL" ? " is-selected" : "") + '" data-itunes-key="ALL" aria-pressed="' + (selected.key === "ALL") + '"><span class="itunes-album-name">すべて</span></button>'
-            : '<button type="button" class="itunes-album-card' + (selected.key === "ALL" ? " is-selected" : "") + '" data-itunes-key="ALL" aria-pressed="' + (selected.key === "ALL") + '"><span class="itunes-album-art" style="background:' + escapeHtml(themeFallback(group)) + '"><span class="itunes-album-fallback-glyph">♪</span></span><span class="itunes-album-name">すべて</span></button>')
+            : '<button type="button" class="itunes-album-card itunes-album-card--all' + (selected.key === "ALL" ? " is-selected" : "") + '" data-itunes-key="ALL" aria-pressed="' + (selected.key === "ALL") + '"><span class="itunes-album-art"><span class="itunes-album-fallback-glyph">ALL</span></span><span class="itunes-album-name">すべて</span></button>')
           : "") +
         '<div class="itunes-album-empty-note">' + escapeHtml(state.error ? "アルバムを取得できませんでした" : "公式アルバムが見つかりませんでした") + "</div>" +
         "</div>";
@@ -486,8 +486,8 @@
           ? '<img src="' + escapeHtml(item.artworkUrl) + '" alt="" loading="lazy" decoding="async" referrerpolicy="no-referrer" class="itunes-album-img" onerror="this.style.display=\'none\'">'
           : '<span class="itunes-album-fallback-glyph">' + (item.key === "ALL" ? "ALL" : "♪") + "</span>";
         return (
-          '<button type="button" class="itunes-album-card' + (on ? " is-selected" : "") + '" data-itunes-key="' + escapeHtml(item.key) + '" aria-pressed="' + on + '" title="' + escapeHtml(item.label) + '">' +
-            '<span class="itunes-album-art" style="background:' + escapeHtml(item.fallback) + '">' +
+          '<button type="button" class="itunes-album-card' + (item.key === "ALL" ? " itunes-album-card--all" : "") + (on ? " is-selected" : "") + '" data-itunes-key="' + escapeHtml(item.key) + '" aria-pressed="' + on + '" title="' + escapeHtml(item.label) + '">' +
+            '<span class="itunes-album-art"' + (item.key === "ALL" ? "" : ' style="background:' + escapeHtml(item.fallback) + '"') + ">" +
               art +
               (on ? '<span class="itunes-album-check" aria-hidden="true">✓</span>' : "") +
             "</span>" +

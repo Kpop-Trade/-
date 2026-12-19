@@ -1,7 +1,7 @@
 /* Digital binder — MyBias pink collect-book UI */
 
 .digital-binder-page {
-  --db-pink: #de587c;
+  --db-pink: #ec4899;
   --db-pink-soft: #fcd5e2;
   --db-blush: #fde6ee;
   --db-lavender: #b8a8e8;
@@ -92,8 +92,16 @@
   justify-content: space-between;
   gap: 10px;
   color: var(--db-muted);
-  font-size: 11px;
+  font-size: 12px;
   font-weight: 700;
+}
+
+.digital-binder-unlock-meta {
+  margin: 6px 0 0;
+  color: var(--db-muted);
+  font-size: 11px;
+  font-weight: 650;
+  line-height: 1.45;
 }
 
 .digital-binder-unlock-top strong {
@@ -115,7 +123,7 @@
   display: block;
   height: 100%;
   border-radius: inherit;
-  background: linear-gradient(90deg, var(--db-pink), var(--db-lavender));
+  background: #ec4899;
   box-shadow: 0 0 12px rgba(222, 88, 124, .28);
   transition: width .45s cubic-bezier(.22, 1, .36, 1);
 }
@@ -262,7 +270,7 @@
 
 .digital-binder-library-card {
   display: grid;
-  grid-template-columns: 1fr auto;
+  grid-template-columns: minmax(0, 1fr) auto;
   gap: 8px;
   align-items: stretch;
   overflow: hidden;
@@ -284,9 +292,10 @@
 
 .digital-binder-library-open {
   display: grid;
-  grid-template-columns: 52px 1fr;
+  grid-template-columns: 52px minmax(0, 1fr);
   gap: 12px;
   align-items: center;
+  min-width: 0;
   min-height: 76px;
   padding: 12px 8px 12px 12px;
   border: 0;
@@ -329,10 +338,12 @@
 }
 
 .digital-binder-library-meta {
-  display: inline-flex;
-  align-items: center;
-  gap: 6px;
-  margin-top: 8px;
+  display: block;
+  margin-top: 6px;
+  color: #a1a1aa;
+  font-size: 11px;
+  font-weight: 650;
+  line-height: 1.4;
 }
 
 .digital-binder-chip {
@@ -341,17 +352,20 @@
   min-height: 22px;
   padding: 0 8px;
   border-radius: 999px;
-  background: var(--db-blush);
-  color: var(--db-pink);
+  background: #1c1c22;
+  color: #a1a1aa;
   font-size: 10px;
   font-weight: 800;
 }
 
 .digital-binder-library-delete {
   align-self: center;
+  flex: 0 0 auto;
+  min-width: 0;
   min-height: 40px;
-  margin-right: 10px;
-  padding: 8px 12px;
+  margin-right: 8px;
+  padding: 8px 10px;
+  white-space: nowrap;
   border: 1px solid #ffd0d7;
   border-radius: 12px;
   background: #fff7f8;
@@ -362,9 +376,12 @@
 
 .digital-binder-library-locked-note {
   align-self: center;
+  flex: 0 0 auto;
+  min-width: 0;
   min-height: 40px;
-  margin-right: 10px;
-  padding: 8px 12px;
+  margin-right: 8px;
+  padding: 8px 8px;
+  white-space: nowrap;
   border: 1px solid #e8e0ef;
   border-radius: 12px;
   background: #f7f4fa;
@@ -381,7 +398,7 @@
   margin-top: auto;
   border: 0;
   border-radius: 16px;
-  background: linear-gradient(135deg, var(--db-pink), #e87898 55%, var(--db-lavender));
+  background: #ec4899;
   color: #fff;
   font-size: 14px;
   font-weight: 900;
@@ -425,23 +442,36 @@
 
 .digital-binder-header h1 {
   margin: 0;
-  font-size: 16px;
-  font-weight: 900;
-  letter-spacing: .02em;
+  min-width: 0;
+  flex: 1 1 auto;
+  padding: 0 8px;
+  font-size: 15px;
+  font-weight: 800;
+  letter-spacing: .01em;
+  line-height: 1.3;
+  text-align: center;
+  overflow-wrap: anywhere;
 }
 
-.digital-binder-back,
-.digital-binder-header-spacer {
+.digital-binder-back {
   display: flex;
   width: 40px;
   height: 40px;
   align-items: center;
   justify-content: center;
-  border: 0;
+  border: 1px solid rgba(255, 255, 255, .12);
   border-radius: 50%;
-  background: var(--db-blush);
-  color: var(--db-ink);
+  background: #141418;
+  color: #f4f4f5;
   font-size: 21px;
+}
+
+.digital-binder-header-spacer {
+  display: block;
+  width: 40px;
+  height: 40px;
+  background: transparent;
+  visibility: hidden;
 }
 
 .digital-binder-owner {
@@ -463,7 +493,7 @@
   overflow: visible;
 }
 .digital-binder-owner.has-jacket {
-  padding-right: 178px;
+  padding-right: 14px;
 }
 .digital-binder-owner-brand {
   display: inline-flex;
@@ -484,14 +514,25 @@
   position: relative;
   display: grid;
   grid-template-columns: minmax(0, 1fr);
-  gap: 14px;
+  grid-template-areas:
+    "left"
+    "qr";
+  gap: 12px;
   align-items: start;
   min-width: 0;
-  min-height: 132px;
+  min-height: 0;
+}
+.digital-binder-owner.has-jacket .digital-binder-owner-body {
+  grid-template-columns: minmax(0, 1fr) 112px;
+  grid-template-areas:
+    "left jacket"
+    "qr qr";
+  column-gap: 12px;
 }
 .digital-binder-owner:not(.has-jacket) .digital-binder-owner-body {
   min-height: 0;
 }
+.digital-binder-owner-left { grid-area: left; }
 .digital-binder-owner-left {
   display: grid;
   gap: 8px;
@@ -504,11 +545,12 @@
   z-index: 1;
 }
 .digital-binder-owner-meta {
-  display: inline-flex;
+  display: flex;
   flex-wrap: wrap;
   align-items: center;
   justify-content: flex-start;
   gap: 6px;
+  width: 100%;
   max-width: 100%;
 }
 .digital-binder-owner-title {
@@ -551,7 +593,8 @@
 }
 .digital-binder-owner-qr {
   display: grid;
-  justify-items: center;
+  grid-area: qr;
+  justify-items: start;
   gap: 3px;
   width: 82px;
 }
@@ -575,13 +618,12 @@
   max-width: 100%;
 }
 .digital-binder-owner-right {
-  position: absolute;
-  top: 20px;
-  right: 14px;
-  z-index: 10;
+  position: static;
+  grid-area: jacket;
+  z-index: 1;
   display: block;
-  width: 156px;
-  height: 156px;
+  width: 112px;
+  height: 112px;
   margin: 0;
   padding: 0;
   pointer-events: none;
@@ -592,11 +634,11 @@
 .digital-binder-owner-jacket {
   box-sizing: border-box;
   display: block;
-  width: 156px;
-  height: 156px;
+  width: 112px;
+  height: 112px;
   object-fit: cover;
-  border-radius: 18px;
-  border: 4px solid #ffffff;
+  border-radius: 16px;
+  border: 1px solid rgba(255, 255, 255, .16);
   box-shadow:
     0 14px 28px rgba(42, 36, 48, 0.2),
     0 3px 8px rgba(222, 88, 124, 0.14);
@@ -604,26 +646,22 @@
 }
 @media (max-width: 360px) {
   .digital-binder-owner {
-    padding: 18px 12px 10px;
+    padding: 16px 12px 12px;
     gap: 10px;
   }
-  .digital-binder-owner.has-jacket {
-    padding-right: 164px;
+  .digital-binder-owner.has-jacket .digital-binder-owner-body {
+    grid-template-columns: minmax(0, 1fr) 96px;
   }
   .digital-binder-owner-brand {
-    font-size: 28px;
-  }
-  .digital-binder-owner-body {
-    min-height: 124px;
-    gap: 10px;
+    font-size: 26px;
   }
   .digital-binder-owner-right,
   .digital-binder-owner-jacket {
-    width: 148px;
-    height: 148px;
+    width: 96px;
+    height: 96px;
   }
   .digital-binder-owner-title {
-    max-width: min(100%, 150px);
+    max-width: 100%;
   }
   .digital-binder-owner-qr,
   .digital-binder-owner-qr img {
@@ -631,19 +669,6 @@
   }
   .digital-binder-owner-qr img {
     height: 76px;
-  }
-}
-@media (min-width: 400px) {
-  .digital-binder-owner.has-jacket {
-    padding-right: 184px;
-  }
-  .digital-binder-owner-body {
-    min-height: 176px;
-  }
-  .digital-binder-owner-right,
-  .digital-binder-owner-jacket {
-    width: 156px;
-    height: 156px;
   }
 }
 .digital-binder-jacket-toggle-wrap {
@@ -936,14 +961,12 @@
   margin: 12px 0 4px;
   padding: 10px 12px;
   border-radius: 14px;
-  background: linear-gradient(120deg, rgba(252, 213, 226, .55), rgba(184, 168, 232, .18));
+  background: #141418;
   line-height: 1.5;
 }
 
 .digital-binder-intro::before {
-  content: "💡";
-  flex: 0 0 auto;
-  line-height: 1.3;
+  content: none;
 }
 
 .digital-binder-grid-section {
@@ -1217,8 +1240,26 @@
 }
 
 .digital-binder-grid-actions button[data-action="guide-cam"] {
-  background: linear-gradient(135deg, #7c3aed, #06b6d4);
-  box-shadow: 0 6px 14px rgba(124, 58, 237, .22);
+  display: inline-flex;
+  align-items: center;
+  gap: 6px;
+  background: #ec4899;
+  box-shadow: none;
+}
+
+.digital-binder-guide-cam {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  gap: 6px;
+}
+
+.digital-binder-guide-cam .card-scan-icon,
+.digital-binder-grid-actions .card-scan-icon,
+.digital-binder-finished-empty .card-scan-icon {
+  width: 18px;
+  height: 18px;
+  color: currentColor;
 }
 
 .digital-binder-pager {
@@ -1264,7 +1305,7 @@
 }
 
 .digital-binder-footer button {
-  background: linear-gradient(135deg, var(--db-pink), #e87898 60%, var(--db-lavender));
+  background: #ec4899;
   box-shadow: 0 10px 22px rgba(222, 88, 124, .26);
 }
 
@@ -1723,9 +1764,9 @@
 
 .digital-binder-guide-cam {
   border-style: solid;
-  border-color: rgba(124, 58, 237, .28);
-  background: linear-gradient(135deg, rgba(124, 58, 237, .08), rgba(6, 182, 212, .1));
-  color: #6d28d9;
+  border-color: rgba(255, 255, 255, .14);
+  background: #1c1c22;
+  color: #f4f4f5;
 }
 
 .digital-binder-listing-search-label {
@@ -2114,14 +2155,18 @@
   --db-line: rgba(255, 255, 255, .12);
   --db-blush: #27272a;
   --db-shadow: 0 12px 28px rgba(0, 0, 0, .32);
-  background: #09090b;
+  background: #0a0a0c;
   color: #f4f4f5;
 }
 
 .digital-binder-page .digital-binder-header,
-.digital-binder-page .digital-binder-footer {
-  border-color: rgba(255, 255, 255, .12);
-  background: rgba(9, 9, 11, .94);
+.digital-binder-page .digital-binder-footer,
+.digital-binder-page .digital-binder-main,
+#digital-binder-page main.digital-binder-main {
+  border-color: rgba(255, 255, 255, .08);
+  background: #0a0a0c !important;
+  background-color: #0a0a0c !important;
+  color: #f4f4f5 !important;
 }
 
 .digital-binder-page .digital-binder-header h1,
@@ -2144,9 +2189,9 @@
 .digital-binder-page .digital-binder-dialog,
 .digital-binder-page .digital-binder-quota-lock-card {
   border-color: rgba(255, 255, 255, .12);
-  background: #111114;
+  background: #141418;
   color: #f4f4f5;
-  box-shadow: 0 10px 28px rgba(0, 0, 0, .28);
+  box-shadow: none;
 }
 
 .digital-binder-page .digital-binder-library-card.is-quota-locked {
@@ -2199,8 +2244,8 @@
 .digital-binder-page .digital-binder-setup textarea,
 .digital-binder-page .digital-binder-text-input,
 .digital-binder-page .digital-binder-listing-search {
-  border-color: rgba(255, 255, 255, .18);
-  background: #09090b;
+  border-color: rgba(255, 255, 255, .14);
+  background: #1c1c22;
   color: #f4f4f5;
 }
 
@@ -2212,7 +2257,7 @@
 
 .digital-binder-page .digital-binder-quota-request textarea {
   border-color: rgba(255, 255, 255, .18);
-  background: #09090b;
+  background: #1c1c22;
   color: #f4f4f5;
 }
 
@@ -2271,9 +2316,9 @@
 }
 
 .digital-binder-page .digital-binder-primary {
-  background: linear-gradient(135deg, var(--db-pink), #e87898);
+  background: #ec4899;
   color: #fff;
-  box-shadow: 0 8px 18px rgba(222, 88, 124, .24);
+  box-shadow: none;
 }
 
 .digital-binder-page .digital-binder-grid-actions button[data-action="choose-photos"],
@@ -2326,4 +2371,60 @@
 
 .digital-binder-page .digital-binder-quota-lock {
   background: rgba(0, 0, 0, .76);
+}
+
+.digital-binder-page .digital-binder-create-btn,
+.digital-binder-page .digital-binder-footer button,
+.digital-binder-page .digital-binder-unlock-bar span {
+  background: #ec4899;
+  background-image: none;
+  box-shadow: none;
+}
+
+.digital-binder-page .digital-binder-jacket-toggle,
+.digital-binder-page .digital-binder-intro {
+  border-color: rgba(255, 255, 255, .1);
+  background: #1c1c22;
+  color: #f4f4f5;
+}
+
+.digital-binder-page .digital-binder-library-meta,
+.digital-binder-page .digital-binder-unlock-meta {
+  color: #a1a1aa;
+}
+
+.digital-binder-page .digital-binder-owner-brand,
+.digital-binder-page .digital-binder-owner-brand span {
+  color: #ec4899;
+}
+
+.digital-binder-page .digital-binder-owner-title {
+  display: block;
+  width: auto;
+  max-width: 100%;
+  min-width: 0;
+  background: #1c1c22;
+  border-color: rgba(255, 255, 255, .12);
+  color: #f4f4f5;
+  white-space: normal;
+  overflow-wrap: anywhere;
+}
+
+.digital-binder-page .digital-binder-group-title strong {
+  background: none;
+  color: #f4f4f5;
+  -webkit-text-stroke: 0;
+  filter: none;
+  font-size: clamp(22px, 7vw, 28px);
+}
+
+.digital-binder-footer {
+  background: #0a0a0c;
+  padding: 8px 14px 10px;
+}
+
+.digital-binder-page.is-hub-panel .digital-binder-footer {
+  padding: 8px 0 4px;
+  border-top: 0;
+  background: #0a0a0c;
 }

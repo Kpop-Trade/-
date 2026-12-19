@@ -48,7 +48,9 @@
     sky: { label: "スカイ", background: "#f1f9ff", accent: "#0ea5e9", panel: "#fbfdff", coverA: "#e8f6ff", coverB: "#7dd3fc" },
     mono: { label: "モノ", background: "#f4f4f5", accent: "#52525b", panel: "#ffffff", coverA: "#f4f4f5", coverB: "#52525b" }
   };
-  const COVER_ICONS = ["📒", "💖", "✨", "🎀", "🌸"];
+  const BINDER_COVER_ICON = `<svg viewBox="0 0 24 24" width="22" height="22" fill="none" stroke="currentColor" stroke-width="1.7" aria-hidden="true"><path stroke-linejoin="round" d="M6.5 4.5h9.2A1.8 1.8 0 0 1 17.5 6.3v13.2l-3.4-1.7-3.4 1.7-3.4-1.7-3.4 1.7V6.3A1.8 1.8 0 0 1 6.5 4.5z"/><path stroke-linecap="round" d="M8.2 8.2h7.2M8.2 11.2h5.2"/></svg>`;
+  const SCAN_ICON = `<svg class="card-scan-icon" viewBox="0 0 28 28" width="18" height="18" fill="none" aria-hidden="true"><g stroke="currentColor" stroke-width="1.6" stroke-linecap="round"><path d="M4.2 9.2V5.6A1.4 1.4 0 0 1 5.6 4.2H9.2"/><path d="M18.8 4.2H22.4A1.4 1.4 0 0 1 23.8 5.6V9.2"/><path d="M23.8 18.8V22.4A1.4 1.4 0 0 1 22.4 23.8H18.8"/><path d="M9.2 23.8H5.6A1.4 1.4 0 0 1 4.2 22.4V18.8"/></g><rect x="9.1" y="6.4" width="9.8" height="15.2" rx="1.3" stroke="currentColor" stroke-width="1.45"/><path d="M8.2 14h11.6" stroke="#EC4899" stroke-width="1.5" stroke-linecap="round"/></svg>`;
+  const LOCK_ICON = `<svg viewBox="0 0 24 24" width="18" height="18" fill="none" stroke="currentColor" stroke-width="1.8" aria-hidden="true"><rect x="5" y="11" width="14" height="9" rx="2"/><path stroke-linecap="round" d="M8 11V8a4 4 0 0 1 8 0v3"/></svg>`;
   const STATUS_LABELS = {
     give: "譲",
     want: "求",
@@ -445,12 +447,12 @@
 
   function nextUnlockBadge(n) {
     const N = Math.max(0, Number(n) || 0);
-    if (N < 4) return `🔓 あと ${4 - N} 出品で「1冊あたり4ページ」に解放！`;
-    if (N < 6) return `🔓 あと ${6 - N} 出品で「バインダー上限 6個」に解放！`;
-    if (N < 8) return `🔓 あと ${8 - N} 出品で「1冊あたり5ページ」に解放！`;
-    if (N < 10) return `🔓 あと ${10 - N} 出品で「バインダー上限 8個」に解放！`;
+    if (N < 4) return `あと ${4 - N} 出品で「1冊あたり4ページ」に解放`;
+    if (N < 6) return `あと ${6 - N} 出品で「バインダー上限 6個」に解放`;
+    if (N < 8) return `あと ${8 - N} 出品で「1冊あたり5ページ」に解放`;
+    if (N < 10) return `あと ${10 - N} 出品で「バインダー上限 8個」に解放`;
     const remain = 2 - ((N - 10) % 2);
-    return `👑 8個枠解放済み！あと ${remain} 出品でバインダー枠＋1個追加！`;
+    return `8個枠解放済み。あと ${remain} 出品でバインダー枠＋1個追加`;
   }
 
   function getUnlockState() {
@@ -1075,19 +1077,19 @@
     owner.innerHTML = `
       <div class="digital-binder-owner-body">
         <div class="digital-binder-owner-left">
-          <p class="digital-binder-owner-brand">MyBias<span aria-hidden="true">♥</span></p>
+          <p class="digital-binder-owner-brand">MyBias</p>
           <div class="digital-binder-owner-meta">
             <span class="digital-binder-owner-title">${escapeHtml(title)}</span>
             <span class="digital-binder-owner-mode">${escapeHtml(modeLabel)}</span>
           </div>
           <p class="digital-binder-owner-user">${escapeHtml(handle)}</p>
-          <div class="digital-binder-owner-qr">
-            <img id="digital-binder-owner-qr-img" alt="MyBias QR" width="82" height="82" decoding="async">
-          </div>
           <small class="digital-binder-owner-note">${escapeHtml(lockedNote)}</small>
         </div>
         <div class="digital-binder-owner-right ${jacketUrl ? "" : "is-empty"}" aria-hidden="${jacketUrl ? "false" : "true"}">
-            ${jacketUrl ? `<img class="digital-binder-owner-jacket" id="digital-binder-owner-jacket-img" alt="${escapeHtml(jacketAlbum?.localAlbumName || jacketAlbum?.collectionName || "アルバムジャケット")}" width="156" height="156" decoding="async" referrerpolicy="no-referrer">` : ""}
+            ${jacketUrl ? `<img class="digital-binder-owner-jacket" id="digital-binder-owner-jacket-img" alt="${escapeHtml(jacketAlbum?.localAlbumName || jacketAlbum?.collectionName || "アルバムジャケット")}" width="112" height="112" decoding="async" referrerpolicy="no-referrer">` : ""}
+        </div>
+        <div class="digital-binder-owner-qr">
+          <img id="digital-binder-owner-qr-img" alt="MyBias QR" width="82" height="82" decoding="async">
         </div>
       </div>
       `;
@@ -1290,11 +1292,11 @@
         <span>${total}枚 · ${data.pages[kind] + 1}/${getPageCount(kind)}ページ</span>
       </div>
       <div class="digital-binder-group-title" aria-label="${escapeHtml(binderHeroGroupLabel())}">
-        <span aria-hidden="true">✦</span><strong>${escapeHtml(binderHeroGroupLabel())}</strong><span aria-hidden="true">✦</span>
+        <strong>${escapeHtml(binderHeroGroupLabel())}</strong>
       </div>
       <div class="digital-binder-grid">${pockets}</div>
       ${locked ? "" : `<div class="digital-binder-grid-actions">
-        <button type="button" data-action="guide-cam" data-kind="${kind}">📷 写真を追加（ガイド枠カメラ）</button>
+        <button type="button" data-action="guide-cam" data-kind="${kind}">${SCAN_ICON}<span>写真を追加</span></button>
         <button type="button" data-action="choose-listing" data-kind="${kind}">${kind === "give" ? "出品・所持から選ぶ" : "所持から選ぶ"}</button>
         <button type="button" data-action="add-page" data-kind="${kind}">＋ ページ</button>
       </div>`}
@@ -1322,9 +1324,9 @@
       meta = "出品データ読込中";
       progressPct = 12;
     } else {
-      meta = `公開中${state.activeListings || 0} + 取引中${state.tradingListings || 0} + 完了${state.completedListings || 0}`;
+      meta = `公開中 ${state.activeListings || 0} · 取引中 ${state.tradingListings || 0} · 完了 ${state.completedListings || 0}`;
       badge = state.overLimit
-        ? `🔒 上限超過のため一部バインダーがロック中です。出品を戻すか運営へ解除申請してください。`
+        ? `上限超過のため一部バインダーがロック中です。出品を戻すか運営へ解除申請してください。`
         : (state.nextUnlockBadge || "現在の段階まで解放済みです。");
       const nextGoal = Math.min(
         state.nextBinderTarget || Number.POSITIVE_INFINITY,
@@ -1341,9 +1343,10 @@
     const listingsLabel = state.listingsReady || state.guest ? `${state.listings}個` : "確認中";
     panel.innerHTML = `
       <div class="digital-binder-unlock-top">
-        <strong>有効出品数：${listingsLabel} ｜ バインダー枠：${usedLabel}（最大${pagesLabel}）</strong>
-        <span>${meta}</span>
+        <strong>有効出品数 ${listingsLabel}</strong>
+        <span>枠 ${usedLabel}</span>
       </div>
+      <p class="digital-binder-unlock-meta">${meta} · 最大${pagesLabel}</p>
       <div class="digital-binder-unlock-bar" aria-hidden="true"><span style="width:${progressPct}%"></span></div>
       <p class="digital-binder-unlock-badge">${badge}</p>`;
   }
@@ -1359,7 +1362,7 @@
     const formOpen = host.dataset.formOpen === "1";
     host.innerHTML = `
       <div class="digital-binder-quota-lock-card" role="alertdialog" aria-labelledby="digital-binder-quota-lock-title">
-        <div class="digital-binder-quota-lock-icon" aria-hidden="true">🔒</div>
+        <div class="digital-binder-quota-lock-icon" aria-hidden="true">${LOCK_ICON}</div>
         <h2 id="digital-binder-quota-lock-title">出品数が減少し上限を超えたためロックされています（現在 ${n}出品）</h2>
         <p>閲覧のみ可能です。編集・ページ追加・SNS画像出力はロック中です。運営承認済みのバインダーは対象外です。</p>
         <div class="digital-binder-quota-lock-actions">
@@ -1438,31 +1441,31 @@
     if (!library.length) {
       list.innerHTML = `
         <div class="digital-binder-library-empty">
-          <span class="digital-binder-empty-mark" aria-hidden="true">📒</span>
+          <span class="digital-binder-empty-mark" aria-hidden="true">${BINDER_COVER_ICON}</span>
           <strong>まだバインダーがありません</strong>
           <p>下のボタンから最初の1冊を作成して、<br>譲・求リストをかわいくまとめましょう。</p>
         </div>`;
       return;
     }
-    list.innerHTML = library.map((item, index) => {
-      const icon = COVER_ICONS[index % COVER_ICONS.length];
+    list.innerHTML = library.map((item) => {
       const count = Number(item.cardCount) || 0;
       const quota = isQuotaLocked(item);
       const exportLocked = isExportLocked(item);
+      const metaParts = [
+        `${count}枚`,
+        (THEMES[item.theme] || THEMES.pink).label,
+        exportLocked ? "固定済み" : "",
+        quota ? "上限ロック" : "",
+        (item.adminUnlocked || isAdminUnlocked(item)) ? "運営解除済" : ""
+      ].filter(Boolean);
       return `
       <article class="digital-binder-library-card ${exportLocked || quota ? "is-locked" : ""} ${quota ? "is-quota-locked" : ""}">
         <button type="button" class="digital-binder-library-open" data-action="open-binder" data-id="${escapeHtml(item.id)}">
-          <span class="digital-binder-cover" style="${coverStyle(item.theme)}" aria-hidden="true">${quota ? "🔒" : icon}</span>
+          <span class="digital-binder-cover" style="${coverStyle(item.theme)}" aria-hidden="true">${quota ? LOCK_ICON : BINDER_COVER_ICON}</span>
           <span>
             <strong>${escapeHtml(item.title || "無題のバインダー")}</strong>
             <small>${escapeHtml(item.group || "ILLIT")}</small>
-            <span class="digital-binder-library-meta">
-              <span class="digital-binder-chip">${count}枚入り</span>
-              <span class="digital-binder-chip">${escapeHtml((THEMES[item.theme] || THEMES.pink).label)}</span>
-              ${exportLocked ? `<span class="digital-binder-chip is-locked-chip">固定済み</span>` : ""}
-              ${quota ? `<span class="digital-binder-chip is-locked-chip">上限ロック</span>` : ""}
-              ${item.adminUnlocked || isAdminUnlocked(item) ? `<span class="digital-binder-chip">運営解除済</span>` : ""}
-            </span>
+            <span class="digital-binder-library-meta">${escapeHtml(metaParts.join(" ・ "))}</span>
           </span>
         </button>
         ${exportLocked
@@ -1479,6 +1482,7 @@
     const page = byId("digital-binder-page");
     page?.classList.add("is-library-mode");
     page?.classList.remove("is-editor-mode");
+    window.scrollTo(0, 0);
     const heading = byId("digital-binder-heading");
     if (heading) heading.textContent = "バインダー";
     syncBinderOverageState({ quiet: true });
@@ -1523,7 +1527,7 @@
         <div id="digital-binder-wizard-jacket-toggle-wrap" class="digital-binder-jacket-toggle-wrap hidden">
           <label class="digital-binder-jacket-toggle" for="digital-binder-wizard-show-jacket">
             <input type="checkbox" id="digital-binder-wizard-show-jacket" ${data.showAlbumJacket !== false ? "checked" : ""} onchange="window.updateDigitalBinderShowJacket(this.checked)">
-            <span>🖼️ バインダー右上にアルバムジャケットを表示</span>
+            <span>バインダー右上にアルバムジャケットを表示</span>
           </label>
         </div>`;
       const select = byId("digital-binder-wizard-group");
@@ -1560,15 +1564,15 @@
         <p class="digital-binder-label">このバインダーの用途を選んでください</p>
         <div class="digital-binder-wizard-mode-grid" role="radiogroup" aria-label="譲・求">
           <button type="button" data-wizard-mode="give" class="digital-binder-wizard-mode ${data.mode === "give" ? "is-active" : ""}" aria-pressed="${data.mode === "give"}">
-            <strong>💝 譲</strong>
+            <strong>譲</strong>
             <span>手持ち・交換できるカードをまとめます</span>
           </button>
           <button type="button" data-wizard-mode="want" class="digital-binder-wizard-mode ${data.mode === "want" ? "is-active" : ""}" aria-pressed="${data.mode === "want"}">
-            <strong>💫 求</strong>
+            <strong>求</strong>
             <span>欲しいカードのウィッシュリストにします</span>
           </button>
           <button type="button" data-wizard-mode="combined" class="digital-binder-wizard-mode ${data.mode === "combined" ? "is-active" : ""}" aria-pressed="${data.mode === "combined"}">
-            <strong>📒 まとめ</strong>
+            <strong>まとめ</strong>
             <span>譲と求を1冊にまとめて管理します</span>
           </button>
         </div>`;
@@ -1686,12 +1690,10 @@
     const pageEl = byId("digital-binder-page");
     pageEl?.classList.remove("is-library-mode");
     pageEl?.classList.add("is-editor-mode");
+    window.scrollTo(0, 0);
     const heading = byId("digital-binder-heading");
     if (heading) {
-      const base = data?.setupComplete === false ? "新しいバインダー" : (data?.title || "バインダー編集");
-      heading.textContent = isQuotaLocked()
-        ? `${base}（上限ロック）`
-        : (isExportLocked() ? `${base}（固定）` : base);
+      heading.textContent = data?.setupComplete === false ? "新しいバインダー" : (data?.title || "バインダー編集");
     }
     if (isWizardActive()) {
       wizardStep = Math.min(Math.max(wizardStep || 1, 1), WIZARD_STEPS.length);
@@ -1738,8 +1740,8 @@
     if (exportBtn) {
       exportBtn.disabled = quotaLocked;
       exportBtn.textContent = quotaLocked
-        ? "🔒 上限ロック中（画像出力不可）"
-        : (exportLocked ? "🔒 固定済み · 画像を再出力" : "✨ X投稿用画像を保存");
+        ? "上限ロック中（画像出力不可）"
+        : (exportLocked ? "固定済み · 画像を再出力" : "X投稿用画像を保存");
     }
     const intro = document.querySelector("#digital-binder-editor-content .digital-binder-intro");
     if (intro) {
@@ -2065,7 +2067,7 @@
     const targetSide = side === "back" ? "back" : "front";
     window.openSingleGuideCam("binder-card", {
       inputId: targetSide === "back" ? "digital-binder-card-back-file" : "digital-binder-card-file",
-      fallbackLabel: "📁 アルバムから選ぶ"
+      fallbackLabel: "アルバムから選ぶ"
     });
   };
 
@@ -2187,7 +2189,7 @@
     const statusClass = statusKey === "done" ? "is-done" : statusKey === "hot" ? "is-hot" : statusKey === "want" ? "is-want" : "is-give";
     const imageHtml = item.image
       ? `<img src="${escapeHtml(item.image)}" alt="完成プレビュー" decoding="async">`
-      : `<div class="digital-binder-finished-empty"><span>📷</span><small>写真を選ぶと完成イメージが表示されます</small></div>`;
+      : `<div class="digital-binder-finished-empty"><span>${SCAN_ICON}</span><small>写真を選ぶと完成イメージが表示されます</small></div>`;
     preview.className = "digital-binder-card-preview is-finished-preview";
     preview.innerHTML = `
       <div class="digital-binder-finished-label">完成プレビュー</div>
@@ -3023,10 +3025,6 @@
     context.shadowColor = "rgba(222, 88, 124, .24)";
     context.shadowBlur = 8;
     context.shadowOffsetY = 3;
-    context.fillStyle = "#de587c";
-    context.font = "900 32px Quicksand, Outfit, \"M PLUS Rounded 1c\", sans-serif";
-    context.fillText("✦", centerX - textWidth / 2 - 34, baseline - 22);
-    context.fillText("✦", centerX + textWidth / 2 + 34, baseline - 22);
     context.restore();
   }
 
@@ -3207,7 +3205,7 @@
   }
 
   async function drawGridSection(context, kind, startY, cellWidth, cellHeight, theme, canvasWidth) {
-    const title = kind === "give" ? "💖 譲リスト" : "💫 求リスト";
+    const title = kind === "give" ? "譲リスト" : "求リスト";
     const entries = currentPageItems(kind);
     const left = 36;
     const gap = 14;
