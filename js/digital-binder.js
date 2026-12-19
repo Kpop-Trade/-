@@ -1743,6 +1743,10 @@
         ? "上限ロック中（画像出力不可）"
         : (exportLocked ? "固定済み · 画像を再出力" : "X投稿用画像を保存");
     }
+    const shareBtn = byId("digital-binder-share-btn");
+    if (shareBtn) shareBtn.disabled = quotaLocked || countCards(data) < 1;
+    const copyBtn = byId("digital-binder-share-copy-btn");
+    if (copyBtn) copyBtn.disabled = quotaLocked || countCards(data) < 1;
     const intro = document.querySelector("#digital-binder-editor-content .digital-binder-intro");
     if (intro) {
       intro.textContent = quotaLocked
@@ -3413,6 +3417,19 @@
       notify("画像を書き出せませんでした。画像を減らして再度お試しください。", "error");
     }
   }
+
+  window.getActiveDigitalBinderForShare = function () {
+    if (!data || viewMode !== "editor" || isWizardActive()) return null;
+    try {
+      return JSON.parse(JSON.stringify(data));
+    } catch (error) {
+      return null;
+    }
+  };
+
+  window.getDigitalBinderShareOwnerName = function () {
+    return username();
+  };
 
   window.exportDigitalBinderImage = async function () {
     if (!data) return;

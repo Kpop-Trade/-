@@ -66,24 +66,3 @@ export function layoutLiquidNavPill(bar: HTMLElement) {
   highlight.style.borderRadius = '9999px'
   return box
 }
-
-/** Map an offset-space pill into the bar's current on-screen box (includes press scale). */
-export function liquidNavPillScreenBox(bar: HTMLElement, tab: HTMLElement) {
-  const box = liquidNavPillBox(bar, tab)
-  const barRect = bar.getBoundingClientRect()
-  const tabRect = tab.getBoundingClientRect()
-  const scaleX = bar.offsetWidth ? barRect.width / bar.offsetWidth : 1
-  const scaleY = bar.offsetHeight ? barRect.height / bar.offsetHeight : 1
-  const tabOffsetLeft = offsetLeftWithin(tab, bar)
-  const offsetOriginX = tabRect.left - tabOffsetLeft * scaleX
-  const left = offsetOriginX + box.left * scaleX
-  const width = box.width * scaleX
-  const height = tabRect.height || box.height * scaleY
-  const top = tabRect.top
-  return {
-    x: left - barRect.left + width / 2,
-    y: top - barRect.top + height / 2,
-    w: width,
-    h: height,
-  }
-}

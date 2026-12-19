@@ -2440,6 +2440,48 @@ service cloud.firestore {
     }
 
     // 運営が承認したバインダー上限ロック解除フラグ
+    // X共有用の譲・求バインダー公開スナップショット。URLを知る人は未ログインでも閲覧できる。
+    match /sharedBinders/{binderId} {
+      function sharedBinderWriteOk() {
+        let data = request.resource.data;
+        return isNotSuspended()
+          && binderId.size() > 0
+          && binderId.size() <= 80
+          && data.keys().hasOnly([
+            'binderId', 'ownerUid', 'ownerName', 'title', 'group', 'mode', 'theme',
+            'shared', 'cards', 'createdAt', 'updatedAt'
+          ])
+          && data.binderId == binderId
+          && data.ownerUid == request.auth.uid
+          && data.shared == true
+          && data.ownerName is string
+          && data.ownerName.size() > 0
+          && data.ownerName.size() <= 40
+          && data.title is string
+          && data.title.size() <= 60
+          && data.group is string
+          && data.group.size() > 0
+          && data.group.size() <= 40
+          && data.mode in ['give', 'want', 'combined']
+          && data.theme is string
+          && data.theme.size() <= 20
+          && data.cards is list
+          && data.cards.size() > 0
+          && data.cards.size() <= 90
+          && data.updatedAt is timestamp;
+      }
+
+      allow read: if resource.data.shared == true;
+      allow create: if sharedBinderWriteOk()
+        && request.resource.data.createdAt is timestamp;
+      allow update: if sharedBinderWriteOk()
+        && resource.data.ownerUid == request.auth.uid
+        && request.resource.data.ownerUid == resource.data.ownerUid
+        && request.resource.data.createdAt == resource.data.createdAt;
+      allow delete: if isSignedIn()
+        && (resource.data.ownerUid == request.auth.uid || isAdmin());
+    }
+
     match /binder_admin_unlocks/{unlockId} {
       allow read: if isAdmin() ||
         (isSignedIn() && resource.data.userId == request.auth.uid);
