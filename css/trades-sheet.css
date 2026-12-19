@@ -1,0 +1,425 @@
+/* あなたの取引シート: 下線タブ・コンパクト一覧・ダーク面 */
+
+#trades-modal > .trades-sheet {
+  background: #f5f5f7;
+  color: #111827;
+}
+
+#trades-modal .trades-sheet-head {
+  background: #ffffff;
+  border-bottom: 1px solid #ececef;
+}
+
+#trades-modal #open-xtrade-create-button.trades-xtrade-btn {
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  gap: 8px;
+  width: auto;
+  max-width: none;
+  box-sizing: border-box;
+  margin: 10px 14px 0;
+  padding: 10px 14px;
+  border: 1px solid #e5e7eb;
+  border-radius: 14px;
+  background: #ffffff;
+  color: #111827;
+  font-size: 12px;
+  font-weight: 700;
+  line-height: 1.2;
+  box-shadow: none;
+}
+
+#trades-modal #trades-filter-bar.trades-filter-bar {
+  display: flex;
+  gap: 0;
+  margin: 8px 14px 0;
+  padding: 0;
+  border: 0;
+  border-bottom: 1px solid #e5e7eb;
+  border-radius: 0;
+  background: transparent;
+}
+
+#trades-modal .trades-tab {
+  position: relative;
+  flex: 1 1 0;
+  min-height: 40px;
+  padding: 8px 4px 10px;
+  border: 0;
+  border-radius: 0;
+  background: transparent;
+  color: #6b7280;
+  font-size: 12px;
+  font-weight: 600;
+  box-shadow: none;
+}
+
+#trades-modal .trades-tab.is-active {
+  color: #111827;
+  font-weight: 700;
+  box-shadow: inset 0 -2px 0 #111827;
+}
+
+#trades-modal #trades-list.trades-list {
+  padding: 8px 14px max(2rem, calc(1.5rem + env(safe-area-inset-bottom, 0px)));
+}
+
+#trades-modal .trades-sec {
+  margin: 0;
+  border: 0;
+  background: transparent;
+}
+
+#trades-modal .trades-sec + .trades-sec {
+  margin-top: 4px;
+}
+
+#trades-modal .trades-sec-summary {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 8px;
+  padding: 10px 2px 8px;
+  cursor: pointer;
+  list-style: none;
+}
+
+#trades-modal .trades-sec-summary::-webkit-details-marker {
+  display: none;
+}
+
+#trades-modal .trades-sec-title {
+  color: #6b7280;
+  font-size: 12px;
+  font-weight: 700;
+  letter-spacing: 0.01em;
+}
+
+#trades-modal .trades-sec-count {
+  margin-left: 4px;
+  color: #111827;
+  font-weight: 700;
+}
+
+#trades-modal .trades-sec-chevron {
+  display: block;
+  width: 18px;
+  height: 18px;
+  flex: 0 0 18px;
+  color: #4b5563;
+  transition: transform 0.16s ease;
+}
+
+#trades-modal .trades-sec[open] > .trades-sec-summary .trades-sec-chevron {
+  transform: rotate(180deg);
+}
+
+#trades-modal .trades-sec-body {
+  display: flex;
+  flex-direction: column;
+  gap: 6px;
+}
+
+#trades-modal .trades-card {
+  display: grid;
+  grid-template-columns: 44px minmax(0, 1fr) auto;
+  align-items: center;
+  gap: 10px;
+  width: 100%;
+  padding: 8px 10px;
+  border: 1px solid #ececef;
+  border-radius: 14px;
+  background: #ffffff;
+  text-align: left;
+  box-shadow: none;
+}
+
+#trades-modal .trades-card.is-unread .trades-card-name {
+  color: #111827;
+  font-weight: 700;
+}
+
+#trades-modal .trades-card-thumb {
+  position: relative;
+  width: 44px;
+  height: 44px;
+  overflow: hidden;
+  border-radius: 10px;
+  background: #f3f4f6;
+  color: #4b5563;
+  font-size: 15px;
+  font-weight: 700;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+}
+
+#trades-modal .trades-card-thumb img {
+  width: 100%;
+  height: 100%;
+  object-fit: cover;
+}
+
+#trades-modal .trades-card-main {
+  min-width: 0;
+}
+
+#trades-modal .trades-card-name {
+  display: flex;
+  align-items: center;
+  gap: 6px;
+  min-width: 0;
+  color: #111827;
+  font-size: 14px;
+  font-weight: 600;
+  line-height: 1.3;
+}
+
+#trades-modal .trades-card-name span {
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+#trades-modal .trades-unread-dot {
+  width: 7px;
+  height: 7px;
+  flex: 0 0 7px;
+  border-radius: 50%;
+  background: #ec4899;
+}
+
+#trades-modal .trades-card-sub {
+  margin-top: 2px;
+  overflow: hidden;
+  color: #6b7280;
+  font-size: 12px;
+  font-weight: 500;
+  line-height: 1.35;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+#trades-modal .trades-card.is-unread .trades-card-sub {
+  color: #4b5563;
+}
+
+#trades-modal .trades-unread-label {
+  color: #db2777;
+  font-weight: 600;
+}
+
+#trades-modal .trades-card-side {
+  display: flex;
+  flex-direction: column;
+  align-items: flex-end;
+  gap: 4px;
+  flex: 0 0 auto;
+}
+
+#trades-modal .trades-status {
+  display: inline-flex;
+  align-items: center;
+  padding: 2px 7px;
+  border-radius: 999px;
+  font-size: 10px;
+  font-weight: 700;
+  line-height: 1.4;
+  white-space: nowrap;
+}
+
+#trades-modal .trades-status.is-shipping,
+#trades-modal .trades-status.is-negotiating {
+  background: #fdf2f8;
+  color: #db2777;
+}
+
+#trades-modal .trades-status.is-done,
+#trades-modal .trades-status.is-cancel {
+  background: #f3f4f6;
+  color: #6b7280;
+}
+
+#trades-modal .trades-card-time {
+  color: #9ca3af;
+  font-size: 11px;
+  font-weight: 500;
+  white-space: nowrap;
+}
+
+#trades-modal .trades-card-note {
+  grid-column: 2 / -1;
+  margin-top: -2px;
+  color: #9ca3af;
+  font-size: 11px;
+  line-height: 1.35;
+}
+
+#trades-modal .trades-empty {
+  padding: 28px 12px;
+  text-align: center;
+}
+
+#trades-modal .trades-empty p {
+  margin: 0;
+}
+
+#trades-modal .trades-empty .trades-empty-title {
+  color: #374151;
+  font-size: 14px;
+  font-weight: 700;
+}
+
+#trades-modal .trades-empty .trades-empty-copy {
+  margin-top: 6px;
+  color: #6b7280;
+  font-size: 12px;
+  line-height: 1.5;
+}
+
+#trades-modal .trades-sec-empty {
+  padding: 16px 8px;
+  color: #9ca3af;
+  font-size: 12px;
+  text-align: center;
+}
+
+/* Dark sheets sit on collection/binder screens, including while this modal covers them. */
+html:has(#collections-section:not(.hidden)) #trades-modal,
+html:has(#mycards-section:not(.hidden)) #trades-modal,
+html:has(#binder-hub-section:not(.hidden)) #trades-modal {
+  color-scheme: dark;
+}
+
+html:has(#collections-section:not(.hidden)) #trades-modal > .trades-sheet,
+html:has(#mycards-section:not(.hidden)) #trades-modal > .trades-sheet,
+html:has(#binder-hub-section:not(.hidden)) #trades-modal > .trades-sheet,
+html:has(#collections-section:not(.hidden)) #trades-modal > div,
+html:has(#mycards-section:not(.hidden)) #trades-modal > div,
+html:has(#binder-hub-section:not(.hidden)) #trades-modal > div {
+  background: #0a0a0c !important;
+  color: #f4f4f6 !important;
+  border-color: rgba(255, 255, 255, 0.08) !important;
+}
+
+html:has(#collections-section:not(.hidden)) #trades-modal .trades-sheet-head,
+html:has(#mycards-section:not(.hidden)) #trades-modal .trades-sheet-head,
+html:has(#binder-hub-section:not(.hidden)) #trades-modal .trades-sheet-head,
+html:has(#collections-section:not(.hidden)) #trades-modal > div > div:first-child,
+html:has(#mycards-section:not(.hidden)) #trades-modal > div > div:first-child,
+html:has(#binder-hub-section:not(.hidden)) #trades-modal > div > div:first-child {
+  background: #0a0a0c !important;
+  color: #f4f4f6 !important;
+  border-color: rgba(255, 255, 255, 0.08) !important;
+}
+
+html:has(#collections-section:not(.hidden)) #trades-modal .trades-sheet-head h3,
+html:has(#mycards-section:not(.hidden)) #trades-modal .trades-sheet-head h3,
+html:has(#binder-hub-section:not(.hidden)) #trades-modal .trades-sheet-head h3 {
+  color: #f4f4f6 !important;
+}
+
+html:has(#collections-section:not(.hidden)) #trades-modal .trades-sheet-close,
+html:has(#mycards-section:not(.hidden)) #trades-modal .trades-sheet-close,
+html:has(#binder-hub-section:not(.hidden)) #trades-modal .trades-sheet-close {
+  background: #141418 !important;
+  color: #d4d4d8 !important;
+}
+
+html:has(#collections-section:not(.hidden)) #trades-modal #open-xtrade-create-button.trades-xtrade-btn,
+html:has(#mycards-section:not(.hidden)) #trades-modal #open-xtrade-create-button.trades-xtrade-btn,
+html:has(#binder-hub-section:not(.hidden)) #trades-modal #open-xtrade-create-button.trades-xtrade-btn {
+  border-color: rgba(255, 255, 255, 0.14);
+  background: #141418;
+  color: #f4f4f6;
+}
+
+html:has(#collections-section:not(.hidden)) #trades-modal #trades-filter-bar.trades-filter-bar,
+html:has(#mycards-section:not(.hidden)) #trades-modal #trades-filter-bar.trades-filter-bar,
+html:has(#binder-hub-section:not(.hidden)) #trades-modal #trades-filter-bar.trades-filter-bar {
+  border-bottom-color: rgba(255, 255, 255, 0.08);
+}
+
+html:has(#collections-section:not(.hidden)) #trades-modal .trades-tab,
+html:has(#mycards-section:not(.hidden)) #trades-modal .trades-tab,
+html:has(#binder-hub-section:not(.hidden)) #trades-modal .trades-tab {
+  color: #a1a1aa;
+}
+
+html:has(#collections-section:not(.hidden)) #trades-modal .trades-tab.is-active,
+html:has(#mycards-section:not(.hidden)) #trades-modal .trades-tab.is-active,
+html:has(#binder-hub-section:not(.hidden)) #trades-modal .trades-tab.is-active {
+  color: #f4f4f6;
+  box-shadow: inset 0 -2px 0 #f4f4f6;
+}
+
+html:has(#collections-section:not(.hidden)) #trades-modal .trades-sec-title,
+html:has(#mycards-section:not(.hidden)) #trades-modal .trades-sec-title,
+html:has(#binder-hub-section:not(.hidden)) #trades-modal .trades-sec-title {
+  color: #a1a1aa;
+}
+
+html:has(#collections-section:not(.hidden)) #trades-modal .trades-sec-count,
+html:has(#mycards-section:not(.hidden)) #trades-modal .trades-sec-count,
+html:has(#binder-hub-section:not(.hidden)) #trades-modal .trades-sec-count,
+html:has(#collections-section:not(.hidden)) #trades-modal .trades-card-name,
+html:has(#mycards-section:not(.hidden)) #trades-modal .trades-card-name,
+html:has(#binder-hub-section:not(.hidden)) #trades-modal .trades-card-name,
+html:has(#collections-section:not(.hidden)) #trades-modal .trades-card.is-unread .trades-card-name,
+html:has(#mycards-section:not(.hidden)) #trades-modal .trades-card.is-unread .trades-card-name,
+html:has(#binder-hub-section:not(.hidden)) #trades-modal .trades-card.is-unread .trades-card-name {
+  color: #f4f4f6;
+}
+
+html:has(#collections-section:not(.hidden)) #trades-modal .trades-sec-chevron,
+html:has(#mycards-section:not(.hidden)) #trades-modal .trades-sec-chevron,
+html:has(#binder-hub-section:not(.hidden)) #trades-modal .trades-sec-chevron {
+  color: #d4d4d8;
+}
+
+html:has(#collections-section:not(.hidden)) #trades-modal .trades-card,
+html:has(#mycards-section:not(.hidden)) #trades-modal .trades-card,
+html:has(#binder-hub-section:not(.hidden)) #trades-modal .trades-card {
+  border-color: rgba(255, 255, 255, 0.08);
+  background: #141418;
+}
+
+html:has(#collections-section:not(.hidden)) #trades-modal .trades-card-thumb,
+html:has(#mycards-section:not(.hidden)) #trades-modal .trades-card-thumb,
+html:has(#binder-hub-section:not(.hidden)) #trades-modal .trades-card-thumb {
+  background: #1c1c22;
+  color: #d4d4d8;
+}
+
+html:has(#collections-section:not(.hidden)) #trades-modal .trades-card-sub,
+html:has(#mycards-section:not(.hidden)) #trades-modal .trades-card-sub,
+html:has(#binder-hub-section:not(.hidden)) #trades-modal .trades-card-sub {
+  color: #a1a1aa;
+}
+
+html:has(#collections-section:not(.hidden)) #trades-modal .trades-status.is-shipping,
+html:has(#mycards-section:not(.hidden)) #trades-modal .trades-status.is-shipping,
+html:has(#binder-hub-section:not(.hidden)) #trades-modal .trades-status.is-shipping,
+html:has(#collections-section:not(.hidden)) #trades-modal .trades-status.is-negotiating,
+html:has(#mycards-section:not(.hidden)) #trades-modal .trades-status.is-negotiating,
+html:has(#binder-hub-section:not(.hidden)) #trades-modal .trades-status.is-negotiating {
+  background: rgba(236, 72, 153, 0.14);
+  color: #f9a8d4;
+}
+
+html:has(#collections-section:not(.hidden)) #trades-modal .trades-status.is-done,
+html:has(#mycards-section:not(.hidden)) #trades-modal .trades-status.is-done,
+html:has(#binder-hub-section:not(.hidden)) #trades-modal .trades-status.is-done,
+html:has(#collections-section:not(.hidden)) #trades-modal .trades-status.is-cancel,
+html:has(#mycards-section:not(.hidden)) #trades-modal .trades-status.is-cancel,
+html:has(#binder-hub-section:not(.hidden)) #trades-modal .trades-status.is-cancel {
+  background: #1c1c22;
+  color: #a1a1aa;
+}
+
+html:has(#collections-section:not(.hidden)) #trades-modal .trades-empty .trades-empty-title,
+html:has(#mycards-section:not(.hidden)) #trades-modal .trades-empty .trades-empty-title,
+html:has(#binder-hub-section:not(.hidden)) #trades-modal .trades-empty .trades-empty-title {
+  color: #f4f4f6;
+}
