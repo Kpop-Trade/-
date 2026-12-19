@@ -4515,7 +4515,7 @@ window.triggerHeartPop = function(button) {
           if (placeholder) placeholder.classList.remove("hidden");
         }
       }
-      window.MyBiasSideDrawer?.refreshIdentity?.();
+      window.notifyProfileIdentityChanged?.();
     }
     function getInitialUserProfileName(user) {
       const providerNames = Array.isArray(user?.providerData)
@@ -7724,6 +7724,9 @@ window.triggerHeartPop = function(button) {
         if (pendingProfilePhoto !== null) {
           p.photo = pendingProfilePhoto; // "" の場合は写真削除
           p.photoUpdatedAt = serverTimestamp();
+          // Keep alias fields in sync so header/drawer never read a stale Google/old URL.
+          p.avatarUrl = pendingProfilePhoto || "";
+          p.photoURL = pendingProfilePhoto || "";
         }
         // 写真を触っていないときは既存 photo を維持（上書きしない）
       } else if (profileSection === "paypay") {
@@ -7755,6 +7758,8 @@ window.triggerHeartPop = function(button) {
         if (pendingProfilePhoto !== null) {
           p.photo = pendingProfilePhoto;
           p.photoUpdatedAt = serverTimestamp();
+          p.avatarUrl = pendingProfilePhoto || "";
+          p.photoURL = pendingProfilePhoto || "";
         }
       }
 
@@ -7781,6 +7786,7 @@ window.triggerHeartPop = function(button) {
         }
         profileDataUid = currentUser.uid;
         profileDataServerConfirmedUid = currentUser.uid;
+        window.saveLocalProfileCache?.(currentUser.uid, userData.firestoreDocument);
       } catch (e) {
         console.error(e);
         return /* alert hidden */ console.log("失敗しました。\n" + (e?.code || e?.message || ""));
@@ -7806,6 +7812,7 @@ window.triggerHeartPop = function(button) {
         document.getElementById("user-name").innerText = getMyDisplayName();
         updateUserAvatar();
         fillMyPageHeader();
+        window.notifyProfileIdentityChanged?.();
       }
       updateBadge();
       renderTodoListIfOpen();
@@ -7819,17 +7826,25 @@ window.triggerHeartPop = function(button) {
     }
     function getFirestoreProfilePhoto(data) {
       const profile = data?.profile && typeof data.profile === "object" ? data.profile : {};
-      if (profile.photoUpdatedAt && isProfilePhotoSource(profile.photo)) return profile.photo;
-      if (profile.photoUpdatedAt && profile.photo === "") return "";
+      // Explicit app update/clear always wins over Auth / alias leftovers.
+      if (profile.photoUpdatedAt) {
+        if (isProfilePhotoSource(profile.photo)) return profile.photo;
+        if (profile.photo === "" || profile.photo == null) return "";
+      }
+      // Canonical app fields first (never let stale avatarUrl/photoURL override profile.photo).
+      const canonical = [profile.photo, data?.photo].find(isProfilePhotoSource);
+      if (canonical) return canonical;
       const aliases = ["avatar", "avatarUrl", "avatarURL", "icon", "iconUrl", "iconURL", "image", "imageUrl", "imageURL", "profilePhoto", "profileImage", "photoUrl", "photoURL"];
-      const explicitCandidates = [profile, data || {}]
-        .flatMap(source => aliases.map(field => source[field]))
-        .filter(isProfilePhotoSource);
-      const photoCandidates = [profile.photo, data?.photo].filter(isProfilePhotoSource);
       const authPhoto = currentUser?.photoURL || "";
-      return explicitCandidates.find(photo => photo !== authPhoto) ||
-        photoCandidates.find(photo => photo !== authPhoto) ||
-        explicitCandidates[0] || photoCandidates[0] || null;
+      const providerPhotos = new Set(
+        [authPhoto, ...(Array.isArray(currentUser?.providerData) ? currentUser.providerData.map((p) => p?.photoURL) : [])]
+          .filter(isProfilePhotoSource)
+      );
+      const aliasCandidates = [profile, data || {}]
+        .flatMap(source => aliases.map(field => source[field]))
+        .filter(isProfilePhotoSource)
+        .filter(photo => !providerPhotos.has(photo));
+      return aliasCandidates[0] || null;
     }
     const PLACEHOLDER_PROFILE_NAMES = new Set(["匿名ファン", "ゲスト", "ユーザー", "名無し", "名無しユーザー"]);
     function isUsableProfileName(value) {
@@ -7855,20 +7870,41 @@ window.triggerHeartPop = function(button) {
       return currentUser && profileDataUid === currentUser.uid &&
         userData.profile && Object.keys(userData.profile).length ? userData.profile : null;
     }
+    function ownedAppProfileData() {
+      if (!currentUser) return null;
+      const hasProfileObject = !!(userData?.profile && typeof userData.profile === "object" && Object.keys(userData.profile).length);
+      const hasDoc = !!(userData?.firestoreDocument && typeof userData.firestoreDocument === "object");
+      if (profileDataUid === currentUser.uid || hasDoc || hasProfileObject) {
+        return userData.firestoreDocument || { profile: userData.profile || {} };
+      }
+      return null;
+    }
     function getMyProfilePhoto() {
       if (!currentUser) return "";
-      const sameUserData = profileDataUid === currentUser.uid;
-      const data = sameUserData ? (userData.firestoreDocument || { profile: userData.profile }) : {};
-      const storedPhoto = getFirestoreProfilePhoto(data);
-      if (storedPhoto) return storedPhoto;
+      const data = ownedAppProfileData();
+      if (data) {
+        const storedPhoto = getFirestoreProfilePhoto(data);
+        // null = never set in app doc → initials (do not paint Google Auth over app state)
+        // "" = explicitly cleared in app → initials
+        if (storedPhoto !== null) return storedPhoto;
+        return "";
+      }
+      // Profile doc not loaded yet: provisional Auth photo only until Firestore arrives.
       return authProfilePhoto();
     }
     function authProfilePhoto() {
       const providers = Array.isArray(currentUser?.providerData) ? currentUser.providerData : [];
       return [currentUser?.photoURL, ...providers.map((provider) => provider?.photoURL)].find(isProfilePhotoSource) || "";
     }
+    window.getMyProfilePhoto = getMyProfilePhoto;
     window.getAppProfilePhoto = function() {
       return getMyProfilePhoto();
+    };
+    window.notifyProfileIdentityChanged = function() {
+      try {
+        window.dispatchEvent(new CustomEvent("mybias-profile-updated"));
+      } catch (_) {}
+      window.MyBiasSideDrawer?.refreshIdentity?.();
     };
     window.refreshOpenProfileIdentity = function() {
       const state = window._publicProfileState;
@@ -7910,31 +7946,39 @@ window.triggerHeartPop = function(button) {
     }
     function getMyDisplayName() {
       if (!currentUser) return "匿名ファン";
-      const primary = ["nickname", "nickName", "username", "userName", "user_name", "displayName", "display_name", "fullName"];
-      const sources = profileDataUid === currentUser.uid
+      // App nickname first — never let Auth displayName override a saved app nickname.
+      const nicknameFields = ["nickname", "nickName", "username", "userName", "user_name"];
+      const displayFields = ["displayName", "display_name", "fullName"];
+      const owned = ownedAppProfileData();
+      const sources = owned
         ? [userData.firestoreDocument || {}, { profile: userData.profile || {} }, userData]
         : [];
       for (const data of sources) {
-        const storedName = readProfileName(data, primary);
+        const nick = readProfileName(data, nicknameFields);
+        if (nick) return nick;
+      }
+      for (const data of sources) {
+        const storedName = readProfileName(data, displayFields);
         if (storedName) return storedName;
+      }
+      if (owned) {
+        const handle = [userData.xUsername, userData.profile?.xId, userData.profile?.xUsername, userData.firestoreDocument?.xUsername]
+          .find(isUsableProfileName);
+        if (handle) return String(handle).trim().replace(/^@+/, "");
+        const posts = Array.isArray(allPosts) ? allPosts : [];
+        const postName = posts.find((post) => post?.userId === currentUser.uid && isUsableProfileName(post.userName))?.userName;
+        if (postName) return String(postName).trim();
+        for (const data of sources) {
+          const shippingName = readProfileName(data, ["name"]);
+          if (shippingName) return shippingName;
+        }
+        return "匿名ファン";
       }
       const providerNames = Array.isArray(currentUser.providerData)
         ? currentUser.providerData.map((provider) => provider?.displayName)
         : [];
       const authName = [currentUser.displayName, ...providerNames].find(isUsableProfileName);
       if (authName) return String(authName).trim();
-      if (profileDataUid === currentUser.uid) {
-        const handle = [userData.xUsername, userData.profile?.xId, userData.profile?.xUsername, userData.firestoreDocument?.xUsername]
-          .find(isUsableProfileName);
-        if (handle) return String(handle).trim().replace(/^@+/, "");
-      }
-      const posts = Array.isArray(allPosts) ? allPosts : [];
-      const postName = posts.find((post) => post?.userId === currentUser.uid && isUsableProfileName(post.userName))?.userName;
-      if (postName) return String(postName).trim();
-      for (const data of sources) {
-        const shippingName = readProfileName(data, ["name"]);
-        if (shippingName) return shippingName;
-      }
       return "匿名ファン";
     }
     window.getMyDisplayName = getMyDisplayName;
@@ -8346,6 +8390,7 @@ window.triggerHeartPop = function(button) {
       updateUserAvatar();
       fillMyPageHeader();
       refreshProfilePhotoPreview();
+      window.notifyProfileIdentityChanged?.();
     };
     function getMyShipping() {
       const fromPrivate = userData.shipping || {};
@@ -14458,6 +14503,8 @@ window.renderHomeThemeSections = function(entries, cardHtmlById) {
       if (draft.avatarDataUrl) {
         profilePatch.photo = draft.avatarDataUrl;
         profilePatch.photoUpdatedAt = serverTimestamp();
+        profilePatch.avatarUrl = draft.avatarDataUrl;
+        profilePatch.photoURL = draft.avatarDataUrl;
       }
       const safeProfile = stripShippingFromProfile(profilePatch);
       const showCollectorBadge = draft.showCollectorBadge === true;
@@ -14509,6 +14556,7 @@ window.renderHomeThemeSections = function(entries, cardHtmlById) {
         document.getElementById("user-name")?.replaceChildren(document.createTextNode(getMyDisplayName()));
         updateUserAvatar();
         fillMyPageHeader();
+        window.notifyProfileIdentityChanged?.();
         updateBadge();
         renderCurrentPublicProfile();
         showToast("プロフィールを保存しました。", "success");
@@ -34756,6 +34804,8 @@ window.saveLocalProfileCache = function(uid, data) {
         nickname: profile.nickname || "",
         photo: profile.photo || "",
         avatarUrl: profile.photo || profile.avatarUrl || "",
+        photoURL: profile.photo || profile.photoURL || "",
+        photoUpdatedAt: profile.photoUpdatedAt || null,
         bio: profile.bio || "",
         xId: profile.xId || "",
         twitter: profile.twitter || "",
@@ -34781,12 +34831,24 @@ window.restoreLocalProfileCache = function(uid) {
     const raw = localStorage.getItem("illit_profile_cache_" + uid);
     if (!raw) return;
     const cached = JSON.parse(raw);
-    if (cached && typeof userData === "object" && userData) {
-      Object.assign(userData, cached);
+    const target = (typeof window.userData === "object" && window.userData) ? window.userData : null;
+    if (cached && target) {
+      Object.assign(target, cached);
+      if (cached.profile && typeof cached.profile === "object") {
+        target.profile = { ...(target.profile || {}), ...cached.profile };
+        target.firestoreDocument = {
+          ...(target.firestoreDocument || {}),
+          ...cached,
+          profile: target.profile
+        };
+      }
+      window.userData = target;
       window._lastCachedProfileUid = uid;
       if (typeof renderHeaderProfile === "function") renderHeaderProfile();
       if (typeof renderMyPage === "function") renderMyPage();
       if (typeof renderMyCards === "function") renderMyCards();
+      if (typeof window.refreshCurrentProfileUI === "function") window.refreshCurrentProfileUI(target.firestoreDocument || cached);
+      else window.notifyProfileIdentityChanged?.();
     }
   } catch (_) {}
 };
