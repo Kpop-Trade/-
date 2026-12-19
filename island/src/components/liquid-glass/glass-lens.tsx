@@ -32,7 +32,7 @@
 
 import { useEffect, useRef } from 'react'
 
-import { layoutLiquidNavPill, liquidNavPillScreenBox } from '../../nav-pill'
+import { layoutLiquidNavPill, liquidNavPillBox } from '../../nav-pill'
 import { drawAround } from './dom-snapshot'
 import { GlassStyles } from './glass-layer'
 import { SPRINGS, clamp, getGlassEngine, lerp, stepSpring, surfaceColorOf, type GlassView, type Rgb, type Spring } from './engine'
@@ -93,6 +93,11 @@ function paintOptions(
   redraw: () => void,
 ) {
   const o = root.getBoundingClientRect()
+  // The lens canvas is laid out in the host's unscaled CSS pixels. A press scale on an
+  // ancestor must not bake screen pixels into that canvas, or the labels stay shifted
+  // after the scale returns to 1.
+  const sx = root.offsetWidth ? o.width / root.offsetWidth || 1 : 1
+  const sy = root.offsetHeight ? o.height / root.offsetHeight || 1 : 1
   let lang: string | undefined
   try {
     lang = Intl.getCanonicalLocales(document.documentElement.lang)[0]
@@ -104,26 +109,28 @@ function paintOptions(
     const st = getComputedStyle(el)
     if (st.display === 'none' || st.visibility === 'hidden') return
     const r = el.getBoundingClientRect()
-    const x = r.left - o.left
-    const y = r.top - o.top
+    const x = (r.left - o.left) / sx
+    const y = (r.top - o.top) / sy
+    const rw = r.width / sx
+    const rh = r.height / sy
     if (el instanceof SVGSVGElement) {
-      if (r.width < 1 || r.height < 1) return
-      drawSvg(back, el, through(st.color), x, y, r.width, r.height, redraw)
-      drawSvg(front, el, selectedColor, x, y, r.width, r.height, redraw)
+      if (rw < 1 || rh < 1) return
+      drawSvg(back, el, through(st.color), x, y, rw, rh, redraw)
+      drawSvg(front, el, selectedColor, x, y, rw, rh, redraw)
       return
     }
-    if (st.display !== 'contents' && r.width > 1 && r.height > 1) {
-      const radius = Math.min(parseFloat(st.borderTopLeftRadius) || 0, r.width / 2, r.height / 2)
+    if (st.display !== 'contents' && rw > 1 && rh > 1) {
+      const radius = Math.min(parseFloat(st.borderTopLeftRadius) || 0, rw / 2, rh / 2)
       if (visible(st.backgroundColor)) {
         back.beginPath()
-        back.roundRect(x, y, r.width, r.height, radius)
+        back.roundRect(x, y, rw, rh, radius)
         back.fillStyle = st.backgroundColor
         back.fill()
       }
       const bw = parseFloat(st.borderTopWidth) || 0
       if (bw > 0 && st.borderTopStyle !== 'none' && visible(st.borderTopColor)) {
         back.beginPath()
-        back.roundRect(x + bw / 2, y + bw / 2, r.width - bw, r.height - bw, Math.max(0, radius - bw / 2))
+        back.roundRect(x + bw / 2, y + bw / 2, rw - bw, rh - bw, Math.max(0, radius - bw / 2))
         back.lineWidth = bw
         back.strokeStyle = st.borderTopColor
         back.stroke()
@@ -149,7 +156,7 @@ function paintOptions(
           ctx.textBaseline = 'alphabetic'
           const mt = ctx.measureText(text)
           ctx.fillStyle = color
-          ctx.fillText(text, m.left - o.left, m.top - o.top + (m.height - mt.fontBoundingBoxAscent - mt.fontBoundingBoxDescent) / 2 + mt.fontBoundingBoxAscent)
+          ctx.fillText(text, (m.left - o.left) / sx, (m.top - o.top) / sy + (m.height / sy - mt.fontBoundingBoxAscent - mt.fontBoundingBoxDescent) / 2 + mt.fontBoundingBoxAscent)
         }
       }
     }
@@ -235,8 +242,8 @@ export function GlassLens({ value, orientation, disabled = false }: GlassLensPro
     const options = () =>
       [...root.querySelectorAll<HTMLElement>('[role="radio"], [role="tab"]')].map((el) => {
         if (root.classList.contains('liquid-nav-tabs')) {
-          const pill = liquidNavPillScreenBox(root, el)
-          return { el, x: pill.x, y: pill.y, w: pill.w, h: pill.h }
+          const pill = liquidNavPillBox(root, el)
+          return { el, x: pill.left + pill.width / 2, y: pill.top + pill.height / 2, w: pill.width, h: pill.height }
         }
         const a = root.getBoundingClientRect()
         const b = el.getBoundingClientRect()
@@ -363,11 +370,26 @@ export function GlassLens({ value, orientation, disabled = false }: GlassLensPro
         const padTop = Math.round(tall * 0.3 + 6)
         const padBottom = Math.round(tall * 1.1 + 8)
         const box = root.getBoundingClientRect()
+        const scaleX = root.offsetWidth ? box.width / root.offsetWidth || 1 : 1
+        const scaleY = root.offsetHeight ? box.height / root.offsetHeight || 1 : 1
+        const navBar = root.classList.contains('liquid-nav-tabs')
         // The optics follow the lens's own height, so they scale as it changes size.
         const unit = (mh.x / OPTION_UNITS) * s
         const swell = 1 + TRAVEL_H * p
-        const hx = (mw.x / 2) * (1 + TRAVEL_W * p) * s
-        const hy = (mh.x / 2) * swell * s
+        let hx = (mw.x / 2) * (1 + TRAVEL_W * p) * s
+        let hy = (mh.x / 2) * swell * s
+        let cx = padX + mx.x
+        let cy = padTop + my.x
+        // Keep the swollen nav lens inside the bar. Edge tabs are already clamped at rest;
+        // travel scale would otherwise hang past the rounded frame until the press spring settles.
+        if (navBar) {
+          const barW = root.offsetWidth
+          const barH = root.offsetHeight
+          hx = Math.min(hx, barW / 2)
+          hy = Math.min(hy, barH / 2)
+          cx = clamp(cx, padX + hx, padX + barW - hx)
+          cy = clamp(cy, padTop + hy, padTop + barH - hy)
+        }
         const bevel = lerp(OPTION_UNITS * 0.42, 62 * OPTICS, pc)
         const pill = target.r === null
         // The highlight's corners, growing with the glass; a pill stays a pill.
@@ -378,8 +400,8 @@ export function GlassLens({ value, orientation, disabled = false }: GlassLensPro
           width: root.offsetWidth + 2 * padX,
           height: root.offsetHeight + padTop + padBottom,
           unit,
-          cx: padX + mx.x,
-          cy: padTop + my.x,
+          cx,
+          cy,
           hx,
           hy,
           radius,
@@ -426,8 +448,8 @@ export function GlassLens({ value, orientation, disabled = false }: GlassLensPro
               })
             },
           },
-          screenX: box.left + mx.x,
-          screenY: box.top + my.x,
+          screenX: box.left + (navBar ? mx.x * scaleX : mx.x),
+          screenY: box.top + (navBar ? my.x * scaleY : my.x),
         }
       },
       // The flat highlight hides only once the lens has drawn its first frame.
@@ -448,12 +470,14 @@ export function GlassLens({ value, orientation, disabled = false }: GlassLensPro
 
     const measure = (): Box | null => {
       const navBar = root.classList.contains('liquid-nav-tabs')
-      if (navBar) layoutLiquidNavPill(root)
       const hl = root.querySelector<HTMLElement>('[data-glass-highlight]')
       const el = hl?.parentElement
       if (!hl || !el) return null
       const a = root.getBoundingClientRect()
-      const b = (navBar ? hl : el).getBoundingClientRect()
+      const laid = navBar ? layoutLiquidNavPill(root) : null
+      const b = navBar && laid
+        ? { left: a.left, top: a.top, width: laid.width, height: laid.height }
+        : (navBar ? hl : el).getBoundingClientRect()
       if (b.width < 2 || b.height < 2) return null
       const c = engine.resolveColor(getComputedStyle(hl).backgroundColor)
       const s = engine.resolveColor(surfaceColorOf(root.parentElement))
@@ -472,6 +496,9 @@ export function GlassLens({ value, orientation, disabled = false }: GlassLensPro
       if (!navBar && (st.overflowX !== 'visible' || st.overflowY !== 'visible')) r = Math.max(r, cornerOf(el, b.width, b.height))
       const w = b.width
       const h = b.height
+      if (navBar && laid) {
+        return { x: laid.left + w / 2, y: laid.top + h / 2, w, h, r: r >= Math.min(w, h) / 2 - 0.5 ? null : r }
+      }
       return { x: b.left - a.left + w / 2, y: b.top - a.top + h / 2, w, h, r: r >= Math.min(w, h) / 2 - 0.5 ? null : r }
     }
     const sync = (slide: boolean) => {
@@ -511,8 +538,20 @@ export function GlassLens({ value, orientation, disabled = false }: GlassLensPro
     let downX = 0
     let downY = 0
     let moved = false
-    const localX = (e: PointerEvent) => e.clientX - root.getBoundingClientRect().left
-    const localY = (e: PointerEvent) => e.clientY - root.getBoundingClientRect().top
+    const localX = (e: PointerEvent) => {
+      const rect = root.getBoundingClientRect()
+      const x = e.clientX - rect.left
+      if (!root.classList.contains('liquid-nav-tabs')) return x
+      const scale = root.offsetWidth ? rect.width / root.offsetWidth || 1 : 1
+      return x / scale
+    }
+    const localY = (e: PointerEvent) => {
+      const rect = root.getBoundingClientRect()
+      const y = e.clientY - rect.top
+      if (!root.classList.contains('liquid-nav-tabs')) return y
+      const scale = root.offsetHeight ? rect.height / root.offsetHeight || 1 : 1
+      return y / scale
+    }
     // Glass appears under a press held on another option: it grows out of the press, already
     // clear, while the selected highlight fades. Nothing is chosen until the press is let go.
     const appear = () => {
