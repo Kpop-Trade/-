@@ -18161,7 +18161,7 @@ window.renderHomeThemeSections = function(entries, cardHtmlById) {
       if (navBadge) { navBadge.innerText = n; navBadge.className = "absolute top-1 right-2.5 text-white text-[8px] font-bold rounded-full w-3.5 h-3.5 flex items-center justify-center border border-white " + (unread > 0 ? "bg-pink-500" : "bg-gray-400") + (n === 0 ? " hidden" : ""); }
     }
 
-    const tradeSecOpen = { active: true, done: true, cancel_other: false, cancel_me: false, cancel_unknown: false };
+    const tradeSecOpen = { active: true, done: false, cancel_other: false, cancel_me: false, cancel_unknown: false };
     window.tradeSecToggle = function(id, open) { tradeSecOpen[id] = !!open; };
     window.openTodoModal = function() {
   try { renderTodoList(); } catch (e) { console.error(e); }
@@ -18267,69 +18267,71 @@ window.renderHomeThemeSections = function(entries, cardHtmlById) {
       }
       if (myTrades.length === 0) {
         window._tradesListMarkup = "";
-        el.innerHTML = '<div class="kp-empty" style="display:block"><div class="text-2xl mb-2" aria-hidden="true">💬</div><p class="text-sm font-bold text-gray-700">まだ取引はありません</p><p class="text-[12px] text-gray-500 mt-1.5 leading-relaxed">出品や購入が始まるとここに表示されます</p></div>';
+        el.innerHTML = '<div class="trades-empty"><p class="trades-empty-title">まだ取引はありません</p><p class="trades-empty-copy">出品や購入が始まるとここに表示されます</p></div>';
+        if (typeof window.applyTradesFilterUI === "function") window.applyTradesFilterUI();
         return;
       }
-      const kindLabel = (t) => {
-        if (t.kind === "group") return "共同購入";
-        if (t.isBundle) return "枠取引";
-        if (t.isBuy) return "買取";
-        if (t.isSell) return "購入";
-        return "交換";
-      };
-      const nextHint = (t) => {
-        if (t.status === "negotiating") return "チャットで条件を確認しましょう";
-        if (t.status === "shipping") {
-          const iAmOwner = currentUser && currentUser.uid === t.ownerId;
-          if (usesAzukariPayment(t)) return iAmOwner ? "発送・受取の進捗を確認" : "支払い・受取の進捗を確認";
-          return "発送・住所共有を進めましょう";
-        }
-        if (t.status === "completed") return "取引完了";
-        if (t.status === "cancelled") return "キャンセル済み";
+      const safeImageUrl = (url) => {
+        const value = String(url || "").trim();
+        if (!value) return "";
+        if (/^(https?:|blob:|data:image\/)/i.test(value) || value.startsWith("/") || value.startsWith("./")) return value;
         return "";
       };
-      const accent = { negotiating: "border-l-amber-400", shipping: "border-l-sky-500", completed: "border-l-emerald-500", cancelled: "border-l-gray-300" };
+      const postImage = (post) => {
+        if (!post) return "";
+        if (Array.isArray(post.images) && post.images[0]) return safeImageUrl(post.images[0]);
+        if (Array.isArray(post.imageUrls) && post.imageUrls[0]) return safeImageUrl(post.imageUrls[0]);
+        if (Array.isArray(post.photos) && post.photos[0]) {
+          const photo = post.photos[0];
+          return safeImageUrl(typeof photo === "string" ? photo : (photo.thumb || photo.full || photo.url || ""));
+        }
+        return safeImageUrl(post.thumb || post.imageUrl || post.image || post.photoUrl || post.thumbnail || "");
+      };
+      const cardMedia = (t, otherName) => {
+        const direct = safeImageUrl(t.postImage || t.imageUrl || t.postThumb || t.thumb || "");
+        const post = t.postId ? allPosts.find((p) => p && p.id === t.postId) : null;
+        const cardUrl = direct || postImage(post);
+        if (cardUrl) return `<img src="${escapeHtml(cardUrl)}" alt="">`;
+        const avatar = safeImageUrl(
+          currentUser && currentUser.uid === t.ownerId
+            ? (t.applicantPhoto || t.applicantAvatar || t.applicantAvatarUrl || "")
+            : (t.ownerPhoto || t.ownerAvatar || t.ownerAvatarUrl || "")
+        );
+        if (avatar) return `<img src="${escapeHtml(avatar)}" alt="">`;
+        return escapeHtml(String(otherName || "相").slice(0, 1));
+      };
+      const statusClass = (status) => {
+        if (status === "shipping") return "is-shipping";
+        if (status === "negotiating") return "is-negotiating";
+        if (status === "cancelled") return "is-cancel";
+        return "is-done";
+      };
       const card = (t) => {
         const otherName = currentUser.uid === t.ownerId ? t.applicantName : t.ownerName;
-        const initial = String(otherName || "相").slice(0, 1);
         let note = "";
         if (t.status === "cancelled") {
           const side = cancelSide(t);
           const who = side === "admin" ? "運営によりキャンセル" : (side === "other" ? "相手側のキャンセル" : (side === "me" ? "あなたのキャンセル" : ""));
           const reason = t.cancelRequest && t.cancelRequest.reasonText ? "理由: " + t.cancelRequest.reasonText : "";
           const text = [who, reason].filter(Boolean).join(" ／ ");
-          if (text) note = `<div class="mt-1.5 text-[11px] text-gray-500 leading-snug">${escapeHtml(text)}</div>`;
+          if (text) note = `<div class="trades-card-note">${escapeHtml(text)}</div>`;
         }
         const unread = !!(currentUser && t.lastSenderId !== currentUser.uid && isUnread(t));
         const when = formatRelativeTimeJa(t.lastMessageAt || t.updatedAt || t.createdAt);
-        const price = Number(t.postPrice || 0);
-        const priceTxt = price > 0 ? "¥" + price.toLocaleString() : "";
-        const hint = nextHint(t);
-        const frame = unread ? "border-2 border-pink-300 bg-pink-50" : "border border-gray-100 bg-white";
-        return `<button data-trade-id="${escapeHtml(t.id)}" data-trade-card-status="${escapeHtml(t.status || "")}" class="w-full text-left rounded-2xl shadow-sm border-l-4 ${accent[t.status] || "border-l-gray-200"} ${frame} px-3.5 py-3.5 active:scale-[0.99] transition">
-            <div class="flex gap-3">
-              <div class="relative w-11 h-11 rounded-full ${unread ? "bg-pink-100 text-pink-700 ring-2 ring-pink-300" : "bg-purple-100 text-purple-800"} flex items-center justify-center text-base font-black shrink-0">${escapeHtml(initial)}${unread ? '<span class="absolute -top-0.5 -right-0.5 w-3 h-3 rounded-full bg-pink-500 ring-2 ring-white"></span>' : ""}</div>
-              <div class="min-w-0 flex-1">
-                <div class="flex items-center justify-between gap-2">
-                  <span class="text-[15px] font-bold text-gray-900 truncate">${escapeHtml(otherName || "相手")}さん</span>
-                  <span class="shrink-0 text-[11px] font-bold px-2.5 py-1 rounded-full ${STATUS_CLASS[t.status] || "bg-gray-100 text-gray-600"}">${STATUS_LABEL[t.status] || ""}</span>
-                </div>
-                <div class="mt-1 flex flex-wrap items-center gap-1.5">
-                  <span class="text-[10px] font-bold px-2 py-0.5 rounded-md bg-gray-100 text-gray-600">${kindLabel(t)}</span>
-                  ${priceTxt ? `<span class="text-[12px] font-bold text-gray-800">${priceTxt}</span>` : ""}
-                </div>
-                <div class="mt-1.5 text-[13px] text-gray-800 bg-gray-50 rounded-lg px-2.5 py-1.5 leading-snug line-clamp-1 font-medium border border-gray-100">${escapeHtml(t.postGive || "取引")}</div>
-                ${hint ? `<div class="mt-1.5 inline-flex items-center gap-1 text-[11px] font-bold px-2 py-0.5 rounded-md ${t.status === "completed" || t.status === "cancelled" ? "bg-gray-100 text-gray-500" : "bg-purple-50 text-purple-700"}">${t.status === "completed" || t.status === "cancelled" ? "✓" : "👉"} ${escapeHtml(hint)}</div>` : ""}
-                <div class="mt-1.5 flex items-center justify-between gap-2 text-[11px] text-gray-400">
-                  <span class="flex items-center gap-2">
-                    ${unread ? '<span class="inline-flex items-center gap-1 text-pink-600 font-bold"><span class="w-1.5 h-1.5 rounded-full bg-pink-500"></span>新しいメッセージ</span>' : "<span>ルームを開く</span>"}
-                    ${when ? `<span>· ${escapeHtml(when)}</span>` : ""}
-                  </span>
-                  <span class="text-gray-300 text-sm">›</span>
-                </div>
-                ${note}
-              </div>
-            </div>
+        const sub = unread
+          ? `${escapeHtml(t.postGive || "取引")} · <span class="trades-unread-label">新しいメッセージ</span>`
+          : escapeHtml(t.postGive || "取引");
+        return `<button type="button" data-trade-id="${escapeHtml(t.id)}" data-trade-card-status="${escapeHtml(t.status || "")}" class="trades-card${unread ? " is-unread" : ""}">
+            <span class="trades-card-thumb">${cardMedia(t, otherName)}</span>
+            <span class="trades-card-main">
+              <span class="trades-card-name">${unread ? '<span class="trades-unread-dot" aria-hidden="true"></span>' : ""}<span>${escapeHtml(otherName || "相手")}</span></span>
+              <span class="trades-card-sub">${sub}</span>
+            </span>
+            <span class="trades-card-side">
+              <span class="trades-status ${statusClass(t.status)}">${escapeHtml(STATUS_LABEL[t.status] || "")}</span>
+              ${when ? `<span class="trades-card-time">${escapeHtml(when)}</span>` : ""}
+            </span>
+            ${note}
           </button>`;
       };
       const active = myTrades.filter(t => t.status === "negotiating" || t.status === "shipping");
@@ -18339,26 +18341,23 @@ window.renderHomeThemeSections = function(entries, cardHtmlById) {
       const byMe = cancelled.filter(t => cancelSide(t) === "me");
       const unknown = cancelled.filter(t => cancelSide(t) === "unknown");
       const unreadActive = active.filter(t => isUnread(t)).length;
-      const section = (id, title, list, emptyText, tone) => {
+      const chevron = '<svg class="trades-sec-chevron" viewBox="0 0 20 20" aria-hidden="true"><path d="M5 7.5 10 12.5 15 7.5" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"/></svg>';
+      const section = (id, title, list, emptyText) => {
         if (list.length === 0 && !emptyText) return "";
-        const toneCls = tone || "bg-white text-gray-600 border-gray-200";
-        return `<details id="trades-sec-${id}" class="rounded-2xl bg-white/70 border border-gray-100 overflow-hidden" ${tradeSecOpen[id] ? "open" : ""} ontoggle="tradeSecToggle('${id}', this.open)">
-          <summary class="flex items-center justify-between cursor-pointer list-none [&::-webkit-details-marker]:hidden px-3.5 py-3 bg-white border-b border-gray-50">
-            <span class="inline-flex items-center gap-2">
-              <span class="text-[12px] font-black px-2.5 py-1 rounded-full border ${toneCls}">${title}</span>
-              <span class="text-[13px] font-bold text-gray-800">${list.length}</span>
-            </span>
-            <span class="text-gray-400 text-xs font-bold">開閉 ▾</span>
+        return `<details id="trades-sec-${id}" class="trades-sec" data-trades-sec="${id}" ${tradeSecOpen[id] ? "open" : ""} ontoggle="tradeSecToggle('${id}', this.open)">
+          <summary class="trades-sec-summary">
+            <span class="trades-sec-title">${title}<span class="trades-sec-count">${list.length}</span></span>
+            ${chevron}
           </summary>
-          <div class="space-y-2.5 p-2.5">${list.length ? list.map(card).join("") : `<p class="text-[12px] text-gray-400 text-center py-5">${emptyText}</p>`}</div>
+          <div class="trades-sec-body">${list.length ? list.map(card).join("") : `<p class="trades-sec-empty">${emptyText}</p>`}</div>
         </details>`;
       };
       const html = [
-        section("active", "取引中" + (unreadActive ? ` · 未読${unreadActive}` : ""), active, "取引中のものはありません", "bg-amber-50 text-amber-800 border-amber-200"),
-        section("done", "完了", done, "", "bg-emerald-50 text-emerald-800 border-emerald-200"),
-        section("cancel_other", "キャンセルされたもの", byOther, "", "bg-gray-50 text-gray-600 border-gray-200"),
-        section("cancel_me", "キャンセルしたもの", byMe, "", "bg-gray-50 text-gray-600 border-gray-200"),
-        section("cancel_unknown", "キャンセル（不明）", unknown, "", "bg-gray-50 text-gray-600 border-gray-200")
+        section("active", "取引中" + (unreadActive ? ` · 未読${unreadActive}` : ""), active, "取引中のものはありません"),
+        section("done", "完了", done, ""),
+        section("cancel_other", "キャンセルされたもの", byOther, ""),
+        section("cancel_me", "キャンセルしたもの", byMe, ""),
+        section("cancel_unknown", "キャンセル（不明）", unknown, "")
       ].join("");
       if (window._tradesListMarkup !== html) {
         window._tradesListMarkup = html;
@@ -34770,29 +34769,40 @@ window.applyTradesFilterUI = function() {
   const wrap = document.getElementById("trades-list");
   if (!wrap) return;
   const mode = window._tradesFilterMode || "all";
+  const trades = Array.isArray(window.myTrades) ? window.myTrades : [];
+  const activeCount = trades.filter((t) => t && (t.status === "negotiating" || t.status === "shipping")).length;
+  const doneCount = trades.filter((t) => t && t.status === "completed").length;
   const cards = wrap.querySelectorAll("[data-trade-card-status]");
-  let activeCount = 0;
-  let doneCount = 0;
   cards.forEach((btn) => {
     const st = btn.getAttribute("data-trade-card-status") || "";
-    const isDone = st === "completed" || st === "cancelled";
-    if (isDone) doneCount++; else activeCount++;
+    const isActive = st === "negotiating" || st === "shipping";
+    const isDoneGroup = st === "completed" || st === "cancelled";
     if (mode === "all") btn.classList.remove("hidden");
-    else if (mode === "active") btn.classList.toggle("hidden", isDone);
-    else if (mode === "done") btn.classList.toggle("hidden", !isDone);
+    else if (mode === "active") btn.classList.toggle("hidden", !isActive);
+    else if (mode === "done") btn.classList.toggle("hidden", !isDoneGroup);
+  });
+  wrap.querySelectorAll("[data-trades-sec]").forEach((sec) => {
+    const id = sec.getAttribute("data-trades-sec") || "";
+    const isActiveSec = id === "active";
+    const isDoneSec = id === "done" || id.indexOf("cancel_") === 0;
+    let hide = false;
+    if (mode === "active") hide = !isActiveSec;
+    else if (mode === "done") hide = !isDoneSec;
+    sec.classList.toggle("hidden", hide);
+    if (mode === "done" && id === "done") sec.open = true;
   });
   const totalEl = document.getElementById("tf-count-all");
   const actEl = document.getElementById("tf-count-active");
   const doneEl = document.getElementById("tf-count-done");
-  if (totalEl) totalEl.textContent = String(cards.length);
+  if (totalEl) totalEl.textContent = String(trades.length);
   if (actEl) actEl.textContent = String(activeCount);
   if (doneEl) doneEl.textContent = String(doneCount);
   ["all", "active", "done"].forEach((m) => {
     const tab = document.getElementById("tf-tab-" + m);
     if (!tab) return;
-    tab.className = m === mode
-      ? "flex-1 py-1.5 rounded-lg text-xs font-bold bg-purple-600 text-white shadow-sm"
-      : "flex-1 py-1.5 rounded-lg text-xs font-bold text-gray-600";
+    tab.classList.add("trades-tab");
+    tab.classList.toggle("is-active", m === mode);
+    tab.setAttribute("aria-selected", m === mode ? "true" : "false");
   });
 };
 
