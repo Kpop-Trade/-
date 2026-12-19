@@ -202,7 +202,6 @@ export function LiquidNav({ initialTab = 'home' }: { initialTab?: LiquidNavTab }
       [
         { value: 'home' as const, label: <TabFace icon={<IconHome filled={tab === 'home'} />} text="ホーム" />, 'aria-label': 'ホーム' },
         { value: 'search' as const, label: <TabFace icon={<IconSearch filled={tab === 'search'} />} text="探す" />, 'aria-label': '探す' },
-        { value: 'binder' as const, label: <TabFace icon={<IconBinder filled={tab === 'binder'} />} text="バインダー" />, 'aria-label': 'バインダー' },
         {
           value: 'cart' as const,
           label: (
@@ -218,6 +217,7 @@ export function LiquidNav({ initialTab = 'home' }: { initialTab?: LiquidNavTab }
           ),
           'aria-label': cartCount > 0 ? `カート ${cartCount}点` : 'カート',
         },
+        { value: 'binder' as const, label: <TabFace icon={<IconBinder filled={tab === 'binder'} />} text="バインダー" />, 'aria-label': 'バインダー' },
         { value: 'mypage' as const, label: <TabFace icon={<IconMyPage filled={tab === 'mypage'} />} text="マイページ" />, 'aria-label': 'マイページ' },
       ] as const,
     [tab, cartCount],
