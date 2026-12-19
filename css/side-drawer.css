@@ -1,7 +1,9 @@
 /* X-style left drawer for the market home screen. */
 
 :root {
-  --kp-drawer-duration: 240ms;
+  --kp-drawer-open-duration: 340ms;
+  --kp-drawer-close-duration: 240ms;
+  --kp-drawer-duration: var(--kp-drawer-close-duration);
   --kp-drawer-easing: cubic-bezier(0.32, 0.72, 0, 1);
 }
 
@@ -342,6 +344,8 @@ body.kp-drawer-live #header-drawer-avatar-btn {
 
 @media (prefers-reduced-motion: reduce) {
   :root {
+    --kp-drawer-open-duration: 120ms;
+    --kp-drawer-close-duration: 120ms;
     --kp-drawer-duration: 120ms;
   }
 
