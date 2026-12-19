@@ -24,7 +24,7 @@
     m.className = "hidden fixed inset-0 z-[10000] box-border overflow-hidden bg-black/85 backdrop-blur-sm flex flex-col text-white";
     m.style.cssText = "position:fixed;inset:0;z-index:10000;height:100vh;height:100dvh;display:none;flex-direction:column;overflow:hidden;box-sizing:border-box;padding:0";
     m.innerHTML = `
-      <div id="pe-header" style="flex:0 0 auto;padding-top:calc(12px + env(safe-area-inset-top, 0px));padding-bottom:12px;padding-left:16px;padding-right:16px;display:flex;justify-content:space-between;align-items:center;">
+      <div id="pe-header" style="flex:0 0 auto;padding-top:calc(12px + var(--app-safe-top, env(safe-area-inset-top, 0px)));padding-bottom:12px;padding-left:16px;padding-right:16px;display:flex;justify-content:space-between;align-items:center;">
         <div class="flex w-16 justify-start">
           <button type="button" id="pe-cancel" aria-label="編集をキャンセル" class="flex h-10 w-10 items-center justify-center rounded-full bg-white/15 text-2xl font-bold leading-none">×</button>
         </div>
@@ -39,7 +39,7 @@
         <div class="shrink-0 text-center text-[11px] text-white/70">文字はタップで選択・再タップで編集／ドラッグ・2本指で移動、拡大、回転</div>
       </div>
 
-      <div id="pe-tools" class="w-full max-w-md box-border self-center space-y-2.5 overflow-x-hidden overflow-y-auto rounded-3xl border border-white/10 bg-neutral-900/95 p-3" style="flex:0 1 auto;min-height:0;max-height:48vh;max-height:48dvh;padding-bottom:calc(12px + env(safe-area-inset-bottom, 0px));box-sizing:border-box;overscroll-behavior:contain;">
+      <div id="pe-tools" class="w-full max-w-md box-border self-center space-y-2.5 overflow-x-hidden overflow-y-auto rounded-3xl border border-white/10 bg-neutral-900/95 p-3" style="flex:0 1 auto;min-height:0;max-height:48vh;max-height:48dvh;padding-bottom:calc(12px + var(--app-safe-bottom, env(safe-area-inset-bottom, 0px)));box-sizing:border-box;overscroll-behavior:contain;">
         <!-- テキスト入力バー -->
         <div class="grid w-full grid-cols-[minmax(0,1fr)_auto] gap-1.5">
           <input id="pe-text-in" type="text" placeholder="文字を入力（例：@ID / 譲 / 求 / 12.03）" class="min-w-0 w-full box-border px-3 py-2.5 rounded-xl bg-white/10 border border-white/15 text-xs text-white placeholder-white/50 font-bold" />

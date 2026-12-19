@@ -106,7 +106,7 @@
   flex: 1;
   min-height: 0;
   overflow-y: auto;
-  padding: 14px 16px calc(24px + env(safe-area-inset-bottom));
+  padding: 14px 16px calc(24px + var(--app-safe-bottom, env(safe-area-inset-bottom, 0px)));
   background: transparent;
 }
 .go-bank-note, .go-bank-pay, .go-bank-card {
@@ -338,7 +338,7 @@
   align-items: center;
   justify-content: center;
   background: rgba(17, 24, 39, .88);
-  padding: max(16px, env(safe-area-inset-top)) 12px max(16px, env(safe-area-inset-bottom));
+  padding: max(16px, var(--app-safe-top, env(safe-area-inset-top, 0px))) 12px max(16px, var(--app-safe-bottom, env(safe-area-inset-bottom, 0px)));
 }
 .go-photo-lightbox[hidden] { display: none !important; }
 .go-photo-lightbox img {
@@ -358,7 +358,7 @@
   width: 40px;
   height: 40px;
 }
-.go-photo-lightbox-close { top: max(12px, env(safe-area-inset-top)); right: 12px; }
+.go-photo-lightbox-close { top: max(12px, var(--app-safe-top, env(safe-area-inset-top, 0px))); right: 12px; }
 .go-photo-lightbox-nav.is-prev { left: 8px; }
 .go-photo-lightbox-nav.is-next { right: 8px; }
 .go-photo-lightbox-nav[hidden] { display: none !important; }
@@ -366,7 +366,7 @@
   position: absolute;
   left: 0;
   right: 0;
-  bottom: max(16px, env(safe-area-inset-bottom));
+  bottom: max(16px, var(--app-safe-bottom, env(safe-area-inset-bottom, 0px)));
   margin: 0;
   color: #fff;
   text-align: center;

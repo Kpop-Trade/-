@@ -516,7 +516,7 @@
       body.ai-support-open{overflow:hidden}
       body.ai-support-open #kpop-bottom-nav,
       body.ai-support-open #sell-fab{display:none!important}
-      .ai-support-page-head{position:sticky;top:0;z-index:2;display:grid;grid-template-columns:auto 1fr;align-items:center;gap:10px;padding:calc(10px + env(safe-area-inset-top,0px)) 14px 10px;border-bottom:1px solid rgba(252,213,226,.75);background:rgba(255,247,251,.96);backdrop-filter:blur(10px)}
+      .ai-support-page-head{position:sticky;top:0;z-index:2;display:grid;grid-template-columns:auto 1fr;align-items:center;gap:10px;padding:calc(10px + var(--app-safe-top, env(safe-area-inset-top, 0px))) 14px 10px;border-bottom:1px solid rgba(252,213,226,.75);background:rgba(255,247,251,.96);backdrop-filter:blur(10px)}
       .ai-support-back{border:1px solid rgba(222,88,124,.2);background:#fff;color:#5c5260;border-radius:999px;padding:8px 12px;font-size:12px;font-weight:900;white-space:nowrap}
       .ai-support-head-copy{min-width:0;text-align:center}
       .ai-support-head-copy h1{margin:0;font-size:14px;font-weight:900;line-height:1.35;color:#2a2430}
@@ -530,7 +530,7 @@
       .ai-bubble.is-user{align-self:flex-end;background:linear-gradient(135deg,#de587c,#f0a8bf);color:#fff;border-bottom-right-radius:6px}
       .ai-feedback{display:flex;flex-wrap:wrap;gap:8px;margin-top:8px}
       .ai-feedback button{border-radius:999px;padding:7px 10px;font-size:11px;font-weight:800;border:1px solid rgba(222,88,124,.25);background:#fff7fb;color:#7a3148}
-      .ai-support-compose{position:sticky;bottom:0;z-index:3;display:flex;gap:8px;padding:10px 12px calc(10px + env(safe-area-inset-bottom,0px));border-top:1px solid rgba(240,215,225,.8);background:rgba(255,255,255,.97);backdrop-filter:blur(10px)}
+      .ai-support-compose{position:sticky;bottom:0;z-index:3;display:flex;gap:8px;padding:10px 12px calc(10px + var(--app-safe-bottom, env(safe-area-inset-bottom, 0px)));border-top:1px solid rgba(240,215,225,.8);background:rgba(255,255,255,.97);backdrop-filter:blur(10px)}
       .ai-support-compose input{flex:1;min-width:0;border:1px solid #f0d7e1;border-radius:999px;padding:11px 14px;font-size:14px;outline:none;background:#fff}
       .ai-support-compose button{border:0;border-radius:999px;padding:0 16px;font-weight:900;font-size:12px;color:#fff;background:linear-gradient(135deg,#de587c,#b8a8e8)}
       .ai-ticket-box{margin-top:8px;padding:10px;border-radius:14px;background:#fff7fb;border:1px solid rgba(222,88,124,.18);box-sizing:border-box;width:100%;max-width:100%}

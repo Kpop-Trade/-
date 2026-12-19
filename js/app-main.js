@@ -31634,8 +31634,8 @@ window.buildAndDownloadCardPackZip = async function() {
       modal.style.setProperty("visibility", "visible", "important");
       modal.style.setProperty("opacity", "1", "important");
       modal.style.setProperty("z-index", "99999", "important");
-      modal.style.setProperty("padding-top", "calc(12px + env(safe-area-inset-top, 0px))", "important");
-      modal.style.setProperty("padding-bottom", "calc(12px + env(safe-area-inset-bottom, 0px))", "important");
+      modal.style.setProperty("padding-top", "calc(12px + var(--app-safe-top, env(safe-area-inset-top, 0px)))", "important");
+      modal.style.setProperty("padding-bottom", "calc(12px + var(--app-safe-bottom, env(safe-area-inset-bottom, 0px)))", "important");
       modal.style.setProperty("pointer-events", "auto", "important");
       modal.setAttribute("aria-hidden", "false");
       detailCardId = normalizedId;

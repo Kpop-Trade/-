@@ -20,8 +20,8 @@
   grid-template-columns: 44px 1fr auto;
   align-items: center;
   gap: 8px;
-  min-height: calc(52px + env(safe-area-inset-top, 0px));
-  padding: env(safe-area-inset-top, 0px) 10px 0;
+  min-height: calc(52px + var(--app-safe-top, env(safe-area-inset-top, 0px)));
+  padding: var(--app-safe-top, env(safe-area-inset-top, 0px)) 10px 0;
   border-bottom: 1px solid #eee;
   background: #fff;
 }
@@ -62,7 +62,7 @@
   overflow-y: auto;
   overscroll-behavior: contain;
   -webkit-overflow-scrolling: touch;
-  padding: 12px 14px calc(28px + env(safe-area-inset-bottom, 0px));
+  padding: 12px 14px calc(28px + var(--app-safe-bottom, env(safe-area-inset-bottom, 0px)));
 }
 
 .binder-page {
@@ -567,10 +567,10 @@
 
 #card-detail-modal {
   z-index: 99999 !important;
-  padding: calc(12px + env(safe-area-inset-top)) 16px calc(12px + env(safe-area-inset-bottom));
+  padding: calc(12px + var(--app-safe-top, env(safe-area-inset-top, 0px))) 16px calc(12px + var(--app-safe-bottom, env(safe-area-inset-bottom, 0px)));
 }
 #card-detail-modal .card-detail-dialog {
-  max-height: calc(100dvh - env(safe-area-inset-top) - env(safe-area-inset-bottom) - 24px);
+  max-height: calc(100dvh - var(--app-safe-top, env(safe-area-inset-top, 0px)) - var(--app-safe-bottom, env(safe-area-inset-bottom, 0px)) - 24px);
   overflow-y: auto;
   overscroll-behavior: contain;
   -webkit-overflow-scrolling: touch;

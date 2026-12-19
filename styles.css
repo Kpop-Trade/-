@@ -100,7 +100,7 @@
       align-items: center;
       justify-content: center;
       min-height: 58px;
-      padding: max(8px, env(safe-area-inset-top)) 16px 8px;
+      padding: max(8px, var(--app-safe-top, env(safe-area-inset-top, 0px))) 16px 8px;
       background: #fff;
     }
     .notifications-header h3 {
@@ -610,11 +610,11 @@
     }
     /* ステータスバー分の余白（standaloneでも安全） */
     header.liquid-glass {
-      padding-top: max(0.75rem, env(safe-area-inset-top, 0px));
+      padding-top: max(0.75rem, var(--app-safe-top, env(safe-area-inset-top, 0px)));
     }
     /* 下部ナビのセーフエリア（ホームインジケータと重ならない） */
     body > nav {
-      bottom: calc(1.25rem + env(safe-area-inset-bottom, 0px));
+      bottom: calc(1.25rem + var(--app-safe-bottom, env(safe-area-inset-bottom, 0px)));
       padding-bottom: 0.375rem;
     }
     body.trade-room-open > nav.lg-nav,
@@ -652,7 +652,7 @@
     }
     body.my-page-tab-active #main-content {
       box-sizing: border-box;
-      padding-bottom: calc(148px + env(safe-area-inset-bottom, 0px)) !important;
+      padding-bottom: calc(148px + var(--app-safe-bottom, env(safe-area-inset-bottom, 0px))) !important;
     }
     body.my-page-tab-active #mypage-section {
       display: block !important;
@@ -674,7 +674,7 @@
       max-width: none !important;
       min-height: 100dvh;
       margin: 0 !important;
-      padding: env(safe-area-inset-top, 0px) 0 calc(80px + env(safe-area-inset-bottom, 0px)) !important;
+      padding: var(--app-safe-top, env(safe-area-inset-top, 0px)) 0 calc(80px + var(--app-safe-bottom, env(safe-area-inset-bottom, 0px))) !important;
     }
     body.binder-screen-active #main-content > #binder-hub-section {
       width: 100% !important;
@@ -753,7 +753,7 @@
       flex-shrink: 0;
       height: 56px !important;
       background: #FFFFFF;
-      padding-top: env(safe-area-inset-top, 0px);
+      padding-top: var(--app-safe-top, env(safe-area-inset-top, 0px));
     }
     .trade-room-status-card,
     .trade-room-info-section,
@@ -769,7 +769,7 @@
       overflow-y: auto;
       overscroll-behavior-y: contain;
       -webkit-overflow-scrolling: touch;
-      padding-bottom: max(40px, env(safe-area-inset-bottom, 0px));
+      padding-bottom: max(40px, var(--app-safe-bottom, env(safe-area-inset-bottom, 0px)));
     }
     .trade-room-status-card {
       box-shadow: 0 1px 3px rgba(17, 24, 39, 0.06);
@@ -1023,15 +1023,15 @@
     }
     #trades-modal .bg-\[\#f3f4f6\],
     #trades-list {
-      padding-bottom: max(2rem, calc(1.5rem + env(safe-area-inset-bottom, 0px)));
+      padding-bottom: max(2rem, calc(1.5rem + var(--app-safe-bottom, env(safe-area-inset-bottom, 0px))));
     }
     #post-modal .flex.space-x-2.pt-2,
     #serial-post-modal .flex.space-x-2,
     #group-post-modal .flex.space-x-2 {
-      padding-bottom: max(0.5rem, env(safe-area-inset-bottom, 0px));
+      padding-bottom: max(0.5rem, var(--app-safe-bottom, env(safe-area-inset-bottom, 0px)));
     }
     #price-offer-modal > div {
-      padding-bottom: max(2rem, calc(1.5rem + env(safe-area-inset-bottom, 0px)));
+      padding-bottom: max(2rem, calc(1.5rem + var(--app-safe-bottom, env(safe-area-inset-bottom, 0px))));
     }
 
     /* 二重送信防止中の見た目 */
@@ -1221,7 +1221,7 @@
       width: auto;
       max-width: 480px;
       margin: 0 auto;
-      bottom: calc(96px + env(safe-area-inset-bottom));
+      bottom: calc(96px + var(--app-safe-bottom, env(safe-area-inset-bottom, 0px)));
       z-index: 30;
     }
     /* 見た目・スプリングは liquid-glass.css 側で統一 */
@@ -1305,7 +1305,7 @@
       border-radius: 0 !important;
     }
     #posts-container > div .aspect-square { border-radius: 6px; background: #f2f2f2 !important; }
-    #detail-modal { z-index: 1300; top: 0; right: 0; bottom: 0; left: 0; height: auto; max-height: none; padding-top: env(safe-area-inset-top, 0px); overflow: hidden; box-sizing: border-box; background: #f5f5f5; }
+    #detail-modal { z-index: 1300; top: 0; right: 0; bottom: 0; left: 0; height: auto; max-height: none; padding-top: var(--app-safe-top, env(safe-area-inset-top, 0px)); overflow: hidden; box-sizing: border-box; background: #f5f5f5; }
     #detail-actions {
       position: relative;
       left: auto;
@@ -1320,7 +1320,7 @@
       border: 0;
       box-shadow: none;
     }
-    #detail-modal .detail-scroll { min-height: 0; padding-bottom: calc(120px + env(safe-area-inset-bottom, 0px)); overflow-x: hidden; }
+    #detail-modal .detail-scroll { min-height: 0; padding-bottom: calc(120px + var(--app-safe-bottom, env(safe-area-inset-bottom, 0px))); overflow-x: hidden; }
     #detail-modal .detail-sheet,
     #main-content,
     .kp-market-header {
@@ -1392,7 +1392,7 @@
       background-color: #F5F5F7 !important;
     }
     body.my-page-tab-active #user-profile-body {
-      padding-bottom: calc(80px + env(safe-area-inset-bottom)) !important;
+      padding-bottom: calc(80px + var(--app-safe-bottom, env(safe-area-inset-bottom, 0px))) !important;
     }
     #user-profile-modal.profile-visible { transform: translate3d(0, 0, 0); }
     .profile-topbar {
@@ -1400,8 +1400,8 @@
       display: grid;
       grid-template-columns: minmax(0, 1fr) auto minmax(0, 1fr);
       align-items: center;
-      min-height: calc(58px + env(safe-area-inset-top));
-      padding: env(safe-area-inset-top) 14px 0;
+      min-height: calc(58px + var(--app-safe-top, env(safe-area-inset-top, 0px)));
+      padding: var(--app-safe-top, env(safe-area-inset-top, 0px)) 14px 0;
       border-bottom: 1px solid rgba(255,255,255,.1);
       background: #09090b;
     }
@@ -1481,9 +1481,9 @@
       flex: 0 0 auto;
       align-items: center;
       gap: 10px;
-      min-height: calc(58px + env(safe-area-inset-top));
+      min-height: calc(58px + var(--app-safe-top, env(safe-area-inset-top, 0px)));
       box-sizing: border-box;
-      padding: env(safe-area-inset-top) 14px 0;
+      padding: var(--app-safe-top, env(safe-area-inset-top, 0px)) 14px 0;
       border-bottom: 1px solid #eee;
       background: #fff;
     }
@@ -1521,7 +1521,7 @@
       overflow-y: auto;
       overscroll-behavior: contain;
       margin: 0 auto;
-      padding: 16px 14px calc(24px + env(safe-area-inset-bottom));
+      padding: 16px 14px calc(24px + var(--app-safe-bottom, env(safe-area-inset-bottom, 0px)));
     }
     #user-profile-modal {
       left: 0;
@@ -1536,14 +1536,14 @@
       grid-template-columns: 36px minmax(0, 1fr) 36px;
       align-items: center;
       gap: 12px;
-      min-height: calc(58px + env(safe-area-inset-top));
-      padding: env(safe-area-inset-top) 14px 0;
+      min-height: calc(58px + var(--app-safe-top, env(safe-area-inset-top, 0px)));
+      padding: var(--app-safe-top, env(safe-area-inset-top, 0px)) 14px 0;
       border-bottom: 1px solid #e5e7eb;
       background: #ffffff;
     }
     .profile-settings-header h2 { margin: 0; color: #111827; font-size: 15px; font-weight: 900; text-align: center; }
     .profile-settings-header-spacer { width: 36px; height: 36px; }
-    .profile-settings-content { min-height: 0; flex: 1; overflow-y: auto; overscroll-behavior: contain; padding: 14px 14px calc(24px + env(safe-area-inset-bottom)); }
+    .profile-settings-content { min-height: 0; flex: 1; overflow-y: auto; overscroll-behavior: contain; padding: 14px 14px calc(24px + var(--app-safe-bottom, env(safe-area-inset-bottom, 0px))); }
     body.profile-settings-open .fixed:not(#user-profile-modal):not(#profile-modal):not(#venue-exchange-modal),
     body.profile-settings-open [role="dialog"]:not(#profile-settings-modal):not(#user-profile-modal):not(#profile-modal):not(#venue-exchange-modal) {
       z-index: 100090 !important;
@@ -2406,8 +2406,8 @@ body:has(#group-post-modal:not(.hidden)) #sell-fab {
   flex-shrink: 0;
   background: #fff;
   border-bottom: 1px solid #ebebeb;
-  min-height: calc(60px + env(safe-area-inset-top, 0px));
-  padding: calc(12px + env(safe-area-inset-top, 0px)) 16px 12px;
+  min-height: calc(60px + var(--app-safe-top, env(safe-area-inset-top, 0px)));
+  padding: calc(12px + var(--app-safe-top, env(safe-area-inset-top, 0px))) 16px 12px;
   margin: 0;
   justify-content: center;
 }
@@ -2420,7 +2420,7 @@ body:has(#group-post-modal:not(.hidden)) #sell-fab {
   position: absolute;
   z-index: 20;
   left: 12px;
-  top: calc(12px + env(safe-area-inset-top, 0px));
+  top: calc(12px + var(--app-safe-top, env(safe-area-inset-top, 0px)));
   transform: none;
   width: 36px;
   height: 36px;
@@ -2627,7 +2627,7 @@ body:has(#group-post-modal:not(.hidden)) #sell-fab {
   flex-shrink: 0;
   z-index: 30;
   margin: 0;
-  padding: 12px 16px calc(12px + env(safe-area-inset-bottom, 0px));
+  padding: 12px 16px calc(12px + var(--app-safe-bottom, env(safe-area-inset-bottom, 0px)));
   background: #FFFFFF;
   border-top: 1px solid #E5E7EB;
   gap: 10px;
@@ -2830,7 +2830,7 @@ body:has(#group-post-modal:not(.hidden)) #sell-fab {
   display: flex;
   flex-direction: column;
   gap: 20px;
-  padding: 16px 16px calc(100px + env(safe-area-inset-bottom, 0px));
+  padding: 16px 16px calc(100px + var(--app-safe-bottom, env(safe-area-inset-bottom, 0px)));
 }
 #post-modal.post-modal--actual-sell #sell-payment-method-row:not(.hidden) {
   display: block !important;
@@ -2938,7 +2938,7 @@ body:has(#group-post-modal:not(.hidden)) #sell-fab {
 #post-modal.post-modal--actual-sell #post-modal-actions {
   position: sticky;
   bottom: 0;
-  padding-bottom: calc(12px + env(safe-area-inset-bottom, 0px));
+  padding-bottom: calc(12px + var(--app-safe-bottom, env(safe-area-inset-bottom, 0px)));
 }
 #post-modal.post-modal--actual-sell #post-modal-actions > * {
   margin: 0;
@@ -3003,7 +3003,7 @@ body:has(#group-post-modal:not(.hidden)) #sell-fab {
 #signup-method-modal {
   position: fixed;
   inset: 0;
-  padding: max(16px, env(safe-area-inset-top)) 16px max(16px, env(safe-area-inset-bottom));
+  padding: max(16px, var(--app-safe-top, env(safe-area-inset-top, 0px))) 16px max(16px, var(--app-safe-bottom, env(safe-area-inset-bottom, 0px)));
 }
 .signup-method-sheet {
   box-sizing: border-box;
@@ -3177,7 +3177,7 @@ body:has(#group-post-modal:not(.hidden)) #sell-fab {
   align-items: flex-end;
   justify-content: center;
   padding: 12px;
-  padding-bottom: max(12px, env(safe-area-inset-bottom));
+  padding-bottom: max(12px, var(--app-safe-bottom, env(safe-area-inset-bottom, 0px)));
   background: rgba(10, 10, 14, 0.55);
   box-sizing: border-box;
 }
@@ -4255,7 +4255,7 @@ body.home-tab #home-filter-bar {
 }
 
 body.home-tab #main-content {
-  padding-top: calc(60px + env(safe-area-inset-top, 0px)) !important;
+  padding-top: calc(60px + var(--app-safe-top, env(safe-area-inset-top, 0px))) !important;
 }
 
 body.home-tab #main-content > * {
@@ -4268,10 +4268,10 @@ body.home-tab #post-list-section {
 }
 
 body.home-tab .kp-market-header {
-  height: calc(60px + env(safe-area-inset-top, 0px)) !important;
-  min-height: calc(60px + env(safe-area-inset-top, 0px)) !important;
-  max-height: calc(60px + env(safe-area-inset-top, 0px)) !important;
-  padding-top: env(safe-area-inset-top, 0px) !important;
+  height: calc(60px + var(--app-safe-top, env(safe-area-inset-top, 0px))) !important;
+  min-height: calc(60px + var(--app-safe-top, env(safe-area-inset-top, 0px))) !important;
+  max-height: calc(60px + var(--app-safe-top, env(safe-area-inset-top, 0px))) !important;
+  padding-top: var(--app-safe-top, env(safe-area-inset-top, 0px)) !important;
   border: 0 !important;
   border-bottom: 1px solid #e5e7eb !important;
   background: #ffffff !important;
@@ -4399,7 +4399,7 @@ body.home-tab #notif-badge {
   position: fixed !important;
   right: 16px !important;
   left: auto !important;
-  bottom: calc(128px + env(safe-area-inset-bottom, 0px)) !important;
+  bottom: calc(128px + var(--app-safe-bottom, env(safe-area-inset-bottom, 0px))) !important;
   transform: none !important;
   width: 56px !important;
   height: 56px !important;
@@ -5079,7 +5079,7 @@ textarea::placeholder {
 .market-create-fab {
   position: fixed !important;
   right: 18px !important;
-  bottom: calc(128px + env(safe-area-inset-bottom, 0px)) !important;
+  bottom: calc(128px + var(--app-safe-bottom, env(safe-area-inset-bottom, 0px))) !important;
   z-index: 900 !important;
   width: 56px !important;
   height: 56px !important;
@@ -5096,7 +5096,7 @@ textarea::placeholder {
   display: none;
   position: fixed;
   right: 20px;
-  bottom: calc(88px + env(safe-area-inset-bottom, 0px));
+  bottom: calc(88px + var(--app-safe-bottom, env(safe-area-inset-bottom, 0px)));
   z-index: 949;
   min-height: 26px;
   padding: 0 11px;
@@ -5125,7 +5125,7 @@ body:not(.home-tab) #sell-fab {
 
 .collections-page {
   min-height: calc(100dvh - 76px);
-  padding: 16px 14px calc(128px + env(safe-area-inset-bottom, 0px));
+  padding: 16px 14px calc(128px + var(--app-safe-bottom, env(safe-area-inset-bottom, 0px)));
   color: var(--app-text);
   background: var(--app-bg);
 }
@@ -5233,7 +5233,7 @@ body:not(.home-tab) #sell-fab {
   width: min(100%, 460px);
   max-height: min(92dvh, 760px);
   overflow: auto;
-  padding: 16px 16px calc(16px + env(safe-area-inset-bottom, 0px));
+  padding: 16px 16px calc(16px + var(--app-safe-bottom, env(safe-area-inset-bottom, 0px)));
   border: 1px solid var(--app-border);
   border-radius: 24px 24px 18px 18px;
   background: var(--app-bg);
@@ -6665,7 +6665,7 @@ body:not(.home-tab) #sell-fab {
   --mypage-danger: #DC2626;
   box-sizing: border-box;
   min-height: calc(100dvh - 76px);
-  padding: 12px 16px calc(148px + env(safe-area-inset-bottom, 0px));
+  padding: 12px 16px calc(148px + var(--app-safe-bottom, env(safe-area-inset-bottom, 0px)));
   background: var(--mypage-bg);
   color: var(--mypage-text);
 }
@@ -7369,7 +7369,7 @@ body:not(.home-tab) #sell-fab {
 }
 #single-guide-topbar {
   position: fixed;
-  top: calc(10px + env(safe-area-inset-top, 0px));
+  top: calc(10px + var(--app-safe-top, env(safe-area-inset-top, 0px)));
   left: 12px;
   right: 12px;
   z-index: 5 !important;
@@ -7422,7 +7422,7 @@ body:not(.home-tab) #sell-fab {
   position: fixed;
   left: 0;
   right: 0;
-  bottom: calc(78px + env(safe-area-inset-bottom, 0px));
+  bottom: calc(78px + var(--app-safe-bottom, env(safe-area-inset-bottom, 0px)));
   z-index: 5 !important;
   padding: 0 22px;
 }
@@ -7501,7 +7501,7 @@ body:not(.home-tab) #sell-fab {
   position: fixed;
   left: 16px;
   right: 16px;
-  bottom: calc(168px + env(safe-area-inset-bottom, 0px));
+  bottom: calc(168px + var(--app-safe-bottom, env(safe-area-inset-bottom, 0px)));
   z-index: 9997;
   border-radius: 12px;
   background: rgba(69, 10, 10, 0.92);
@@ -7513,7 +7513,7 @@ body:not(.home-tab) #sell-fab {
   position: fixed;
   left: 16px;
   right: 16px;
-  bottom: calc(92px + env(safe-area-inset-bottom, 0px));
+  bottom: calc(92px + var(--app-safe-bottom, env(safe-area-inset-bottom, 0px)));
   z-index: 50;
   display: flex;
   align-items: center;
@@ -7552,8 +7552,8 @@ body:not(.home-tab) #sell-fab {
   right: 0;
   bottom: 0;
   z-index: 5 !important;
-  height: calc(64px + env(safe-area-inset-bottom, 0px));
-  padding: 8px 12px calc(8px + env(safe-area-inset-bottom, 0px));
+  height: calc(64px + var(--app-safe-bottom, env(safe-area-inset-bottom, 0px)));
+  padding: 8px 12px calc(8px + var(--app-safe-bottom, env(safe-area-inset-bottom, 0px)));
   border-radius: 18px 18px 0 0;
   background: rgba(12, 12, 16, 0.88);
   transition: height 180ms ease;

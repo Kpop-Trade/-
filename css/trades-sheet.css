@@ -62,7 +62,7 @@
 }
 
 #trades-modal #trades-list.trades-list {
-  padding: 8px 14px max(2rem, calc(1.5rem + env(safe-area-inset-bottom, 0px)));
+  padding: 8px 14px max(2rem, calc(1.5rem + var(--app-safe-bottom, env(safe-area-inset-bottom, 0px))));
 }
 
 #trades-modal .trades-sec {
