@@ -5123,6 +5123,247 @@ body:not(.home-tab) #sell-fab {
   background: var(--app-surface);
 }
 
+.collections-header-actions,
+.collections-heading-actions {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+}
+
+.collections-header .collections-register-btn {
+  width: auto;
+  height: 40px;
+  padding: 0 12px;
+  border-radius: 999px;
+  color: #fff;
+  font-size: 12px;
+  font-weight: 800;
+  white-space: nowrap;
+  background: var(--app-accent);
+  border-color: transparent;
+}
+
+.collections-heading-actions button {
+  width: auto;
+  height: auto;
+  padding: 0;
+  border: 0;
+  background: transparent;
+  color: var(--app-muted);
+  font-size: 12px;
+  font-weight: 700;
+}
+
+.collections-heading-actions .collections-register-link {
+  color: var(--app-accent);
+}
+
+.collection-register-modal {
+  position: fixed;
+  inset: 0;
+  z-index: 80;
+  display: flex;
+  align-items: flex-end;
+  justify-content: center;
+  padding: 12px;
+  background: rgba(0, 0, 0, .62);
+}
+
+.collection-register-modal.hidden {
+  display: none;
+}
+
+.collection-register-sheet {
+  width: min(100%, 460px);
+  max-height: min(92dvh, 760px);
+  overflow: auto;
+  padding: 16px 16px calc(16px + env(safe-area-inset-bottom, 0px));
+  border: 1px solid var(--app-border);
+  border-radius: 24px 24px 18px 18px;
+  background: var(--app-bg);
+  color: var(--app-text);
+  box-shadow: 0 18px 40px rgba(0, 0, 0, .28);
+}
+
+#collections-section.is-dark-page ~ .collection-register-modal,
+.collection-register-modal.is-dark-page {
+  --app-bg: #09090b;
+  --app-surface: #16171b;
+  --app-border: #262830;
+  --app-control: #202228;
+  --app-text: #f4f4f6;
+  --app-muted: #9ca3af;
+  --app-accent: #de587c;
+}
+
+.collection-register-head {
+  display: flex;
+  align-items: flex-start;
+  justify-content: space-between;
+  gap: 12px;
+  margin-bottom: 14px;
+}
+
+.collection-register-head p {
+  margin: 0 0 4px;
+  color: var(--app-accent);
+  font-size: 9px;
+  font-weight: 800;
+  letter-spacing: .18em;
+}
+
+.collection-register-head h2 {
+  margin: 0;
+  color: var(--app-text);
+  font-size: 20px;
+  font-weight: 800;
+}
+
+.collection-register-sheet.is-dark-page,
+.collection-register-sheet.is-dark-page .collection-register-head,
+.collection-register-sheet.is-dark-page .collection-register-head h2 {
+  color: #f4f4f6 !important;
+}
+
+.collection-register-sheet.is-dark-page {
+  background: #09090b !important;
+}
+
+.collection-register-close {
+  width: 36px;
+  height: 36px;
+  border: 1px solid var(--app-border);
+  border-radius: 12px;
+  color: var(--app-text);
+  background: var(--app-surface);
+  font-size: 20px;
+  line-height: 1;
+}
+
+.collection-register-photo {
+  margin-bottom: 14px;
+}
+
+.collection-register-preview {
+  display: grid;
+  place-items: center;
+  min-height: 168px;
+  margin-bottom: 10px;
+  overflow: hidden;
+  border: 1px dashed var(--app-border);
+  border-radius: 16px;
+  background: var(--app-surface);
+  color: var(--app-muted);
+  font-size: 12px;
+}
+
+.collection-register-preview img {
+  width: 100%;
+  height: 180px;
+  object-fit: contain;
+  background: #000;
+}
+
+.collection-register-photo-actions,
+.collection-register-actions,
+.collection-register-grid {
+  display: grid;
+  grid-template-columns: 1fr 1fr;
+  gap: 8px;
+}
+
+.collection-register-photo-actions button,
+.collection-register-actions button {
+  min-height: 44px;
+  border: 0;
+  border-radius: 14px;
+  color: #fff;
+  font-size: 12px;
+  font-weight: 800;
+  background: var(--app-accent);
+}
+
+.collection-register-photo-actions .is-secondary,
+.collection-register-actions .is-secondary {
+  color: var(--app-text);
+  background: var(--app-control);
+  border: 1px solid var(--app-border);
+}
+
+.collection-register-field {
+  display: grid;
+  gap: 6px;
+  margin-bottom: 12px;
+  color: var(--app-muted);
+  font-size: 11px;
+  font-weight: 700;
+}
+
+.collection-register-field small {
+  font-weight: 600;
+}
+
+.collection-register-field input {
+  width: 100%;
+  min-height: 42px;
+  padding: 0 12px;
+  border: 1px solid var(--app-border);
+  border-radius: 12px;
+  color: var(--app-text);
+  background: var(--app-surface);
+  font-size: 14px;
+}
+
+.collection-register-chips {
+  display: flex;
+  gap: 6px;
+  overflow-x: auto;
+  padding-bottom: 2px;
+}
+
+.collection-register-chips button {
+  flex: 0 0 auto;
+  min-height: 34px;
+  padding: 0 11px;
+  border: 1px solid var(--app-border);
+  border-radius: 999px;
+  color: var(--app-text);
+  background: var(--app-surface);
+  font-size: 12px;
+  font-weight: 700;
+}
+
+.collection-register-chips button.is-on {
+  color: #fff;
+  background: var(--app-accent);
+  border-color: transparent;
+}
+
+.collection-register-stepper {
+  display: grid;
+  grid-template-columns: 42px 1fr 42px;
+  gap: 6px;
+}
+
+.collection-register-stepper button {
+  border: 1px solid var(--app-border);
+  border-radius: 12px;
+  color: var(--app-text);
+  background: var(--app-control);
+  font-size: 18px;
+}
+
+.collection-register-status {
+  min-height: 18px;
+  margin: 0 0 10px;
+  color: var(--app-muted);
+  font-size: 12px;
+}
+
+.collection-register-actions button:disabled {
+  opacity: .55;
+}
+
 .collections-category-pills {
   margin-bottom: 14px;
 }

@@ -82,7 +82,7 @@
   <script src="https://cdnjs.cloudflare.com/ajax/libs/jszip/3.10.1/jszip.min.js?v=202612140844"></script>
 
   <script src="./js/tailwind-config.js?v=202612140844"></script>
-  <link rel="stylesheet" href="./styles.css?v=20261219-listing-light-fab">
+  <link rel="stylesheet" href="./styles.css?v=20261219-collection-register">
   <link rel="stylesheet" href="./css/listing-tap.css?v=20261219-listing-light">
   <link rel="stylesheet" href="./css/social-feed.css?v=20261219-sell-fab-init">
   <link rel="stylesheet" href="./css/smart-card-scanner.css?v=202612140844">
@@ -2425,7 +2425,10 @@ html.kp-ptr-pulling body {
           <p>MY COLLECTION</p>
           <h1>コレクション</h1>
         </div>
-        <button type="button" onclick="window.switchTab('binder')" aria-label="バインダーを開く">▤</button>
+        <div class="collections-header-actions">
+          <button type="button" class="collections-register-btn" onclick="window.openCollectionCardRegister()">＋ トレカ登録</button>
+          <button type="button" onclick="window.switchTab('binder')" aria-label="バインダーを開く">▤</button>
+        </div>
       </header>
       <div class="collections-category-pills" role="tablist" aria-label="コレクションのカテゴリ">
         <button type="button" data-collection-category="photocard" aria-pressed="true" onclick="window.setCollectionCategory('photocard')">フォトカード</button>
@@ -2443,7 +2446,7 @@ html.kp-ptr-pulling body {
         <div id="collections-insight-content"></div>
       </section>
       <section class="collections-items-section">
-        <div class="collections-section-heading"><h2>コレクションアイテム</h2><button type="button" onclick="window.switchTab('binder')">すべて見る ›</button></div>
+        <div class="collections-section-heading"><h2>コレクションアイテム</h2><div class="collections-heading-actions"><button type="button" class="collections-register-link" onclick="window.openCollectionCardRegister()">＋ トレカ登録</button><button type="button" onclick="window.switchTab('binder')">すべて見る ›</button></div></div>
         <div id="collections-items-grid" class="collections-items-grid"></div>
       </section>
       <div id="collections-breakdown" class="collections-breakdown hidden"></div>
@@ -3732,6 +3735,66 @@ html.kp-ptr-pulling body {
         <button onclick="submitCancelRequest()" class="flex-1 bg-red-500 text-white font-medium py-3 rounded-full hover:bg-red-600 transition text-sm shadow-md">申請する</button>
       </div>
     </div>
+  </div>
+
+  <!-- コレクションからトレカ登録 -->
+  <div id="collection-register-modal" class="collection-register-modal hidden" role="dialog" aria-modal="true" aria-labelledby="collection-register-title" onclick="if(event.target===this)window.closeCollectionCardRegister()">
+    <section class="collection-register-sheet is-dark-page">
+      <div class="collection-register-head">
+        <div>
+          <p>MY COLLECTION</p>
+          <h2 id="collection-register-title">トレカを登録</h2>
+        </div>
+        <button type="button" class="collection-register-close" onclick="window.closeCollectionCardRegister()" aria-label="閉じる">×</button>
+      </div>
+      <div class="collection-register-photo">
+        <div id="collection-register-preview" class="collection-register-preview">
+          <span>写真を追加すると、ここに表示されます</span>
+        </div>
+        <div class="collection-register-photo-actions">
+          <button type="button" onclick="window.captureCollectionCardPhoto('camera')">📷 ガイド枠カメラで撮影</button>
+          <button type="button" class="is-secondary" onclick="window.captureCollectionCardPhoto('library')">🖼️ 写真から選ぶ</button>
+        </div>
+        <input id="collection-register-file" type="file" accept="image/*" hidden>
+      </div>
+      <div class="collection-register-field">
+        <span>グループ</span>
+        <div id="collection-register-groups" class="collection-register-chips" role="listbox" aria-label="グループ"></div>
+      </div>
+      <div class="collection-register-field">
+        <span>メンバー <small>任意</small></span>
+        <div id="collection-register-members" class="collection-register-chips" role="listbox" aria-label="メンバー"></div>
+      </div>
+      <div class="collection-register-grid">
+        <label class="collection-register-field">
+          <span>アルバム <small>任意</small></span>
+          <input id="collection-register-album" type="text" maxlength="60" placeholder="アルバム名" autocomplete="off">
+        </label>
+        <label class="collection-register-field">
+          <span>カード名 <small>任意</small></span>
+          <input id="collection-register-name" type="text" maxlength="60" placeholder="未入力なら自動で付けます" autocomplete="off">
+        </label>
+      </div>
+      <div class="collection-register-grid">
+        <div class="collection-register-field">
+          <span>数量</span>
+          <div class="collection-register-stepper">
+            <button type="button" onclick="window.stepCollectionCardCount(-1)" aria-label="数量を減らす">−</button>
+            <input id="collection-register-count" type="number" min="1" max="99" value="1" inputmode="numeric">
+            <button type="button" onclick="window.stepCollectionCardCount(1)" aria-label="数量を増やす">＋</button>
+          </div>
+        </div>
+        <label class="collection-register-field">
+          <span>取得価格／参考価格 <small>任意</small></span>
+          <input id="collection-register-price" type="number" min="0" step="1" value="0" inputmode="numeric">
+        </label>
+      </div>
+      <p id="collection-register-status" class="collection-register-status" role="status" aria-live="polite"></p>
+      <div class="collection-register-actions">
+        <button type="button" class="is-secondary" onclick="window.closeCollectionCardRegister()">キャンセル</button>
+        <button type="button" id="collection-register-save" onclick="window.saveCollectionCardRegister()">登録する</button>
+      </div>
+    </section>
   </div>
 
   <!-- Myトレカ -->
@@ -5106,7 +5169,7 @@ html.kp-ptr-pulling body {
   <script src="./js/ai-support.js?v=202612140844"></script>
   <script src="./js/daily-gacha.js?v=202612140844"></script>
   <script src="./js/auth-last-provider.js?v=20261218-login-modal"></script>
-  <script type="module" src="./js/app-main.js?v=20261219-sell-fab-init"></script>
+  <script type="module" src="./js/app-main.js?v=20261219-collection-register"></script>
   <script type="module" src="./js/go-bank.js?v=20261219-go-photos"></script>
   <script type="module" src="./js/guest-login-screen.js?v=20261218-login-modal"></script>
 
@@ -20213,7 +20276,7 @@ function getAiCardVectors() {
 <script src="./mybias-liquid-glass.js"></script>
 <script src="./js/x-integration.js?v=202612140844"></script>
 <script>window.XIntegration&&window.XIntegration.mount()</script>
-<link rel="stylesheet" href="./css/theme-light.css?v=20261219-nav-glass">
+<link rel="stylesheet" href="./css/theme-light.css?v=20261219-collection-register">
 <link rel="stylesheet" href="./css/listing-tap.css?v=20261219-listing-light-end">
 </body>
 

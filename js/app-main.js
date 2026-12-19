@@ -29392,6 +29392,270 @@ window.buildAndDownloadCardPackZip = async function() {
         </article>`;
       }).join("") : '<p class="collection-empty">まだデータがありません。Myトレカで所持カードを登録しましょう。</p>';
     };
+
+    const collectionRegisterState = {
+      group: "",
+      member: "",
+      photoFile: null,
+      photoPreview: "",
+      saving: false
+    };
+
+    function collectionRegisterGroups() {
+      const choices = window.getKpopGroupChoices?.() || window.KPOP_GROUPS || ["ILLIT", "ENHYPEN"];
+      return choices.filter(Boolean);
+    }
+
+    function renderCollectionRegisterChips() {
+      const groupHost = document.getElementById("collection-register-groups");
+      const memberHost = document.getElementById("collection-register-members");
+      if (!groupHost || !memberHost) return;
+      const groups = collectionRegisterGroups();
+      if (!collectionRegisterState.group || !groups.includes(collectionRegisterState.group)) {
+        collectionRegisterState.group = window.getInitialKpopGroup?.() || groups[0] || "ILLIT";
+      }
+      groupHost.innerHTML = groups.map((group) =>
+        `<button type="button" class="${group === collectionRegisterState.group ? "is-on" : ""}" data-collection-group="${escapeHtml(group)}">${escapeHtml(group)}</button>`
+      ).join("");
+      const members = (window.getKpopGroupMembers?.(collectionRegisterState.group) || [])
+        .filter((member) => !window.isNonPersonKpopMember?.(member));
+      if (collectionRegisterState.member && !members.includes(collectionRegisterState.member)) {
+        collectionRegisterState.member = "";
+      }
+      memberHost.innerHTML = [
+        `<button type="button" class="${collectionRegisterState.member ? "" : "is-on"}" data-collection-member="">指定なし</button>`,
+        ...members.map((member) =>
+          `<button type="button" class="${member === collectionRegisterState.member ? "is-on" : ""}" data-collection-member="${escapeHtml(member)}">${escapeHtml(member)}</button>`
+        )
+      ].join("");
+    }
+
+    function setCollectionRegisterStatus(message) {
+      const status = document.getElementById("collection-register-status");
+      if (status) status.textContent = message || "";
+    }
+
+    function showCollectionRegisterPreview(src) {
+      const preview = document.getElementById("collection-register-preview");
+      if (!preview) return;
+      preview.innerHTML = src
+        ? `<img src="${escapeHtml(src)}" alt="登録するトレカ写真">`
+        : "<span>写真を追加すると、ここに表示されます</span>";
+    }
+
+    function readCollectionPhotoFile(file) {
+      return new Promise((resolve, reject) => {
+        const reader = new FileReader();
+        reader.onload = () => resolve(String(reader.result || ""));
+        reader.onerror = () => reject(new Error("写真を読み込めませんでした。"));
+        reader.readAsDataURL(file);
+      });
+    }
+
+    async function acceptCollectionRegisterPhoto(file) {
+      if (!file) return;
+      const preview = await readCollectionPhotoFile(file);
+      collectionRegisterState.photoFile = file;
+      collectionRegisterState.photoPreview = preview;
+      showCollectionRegisterPreview(preview);
+      setCollectionRegisterStatus("写真を受け取りました。内容を確認して登録してください。");
+      const modal = document.getElementById("collection-register-modal");
+      modal?.classList.remove("hidden");
+    }
+
+    function collectionRegisterUser() {
+      if (!currentUser && window.currentUser) currentUser = window.currentUser;
+      if (!currentUser) currentUser = window.__readFirebaseUser?.() || null;
+      if (currentUser) window.currentUser = currentUser;
+      return currentUser;
+    }
+
+    window.openCollectionCardRegister = function () {
+      if (!collectionRegisterUser()) {
+        showToast("トレカを登録するにはログインしてください", "error");
+        window.openAuthChoiceModal?.();
+        return;
+      }
+      collectionRegisterState.photoFile = null;
+      collectionRegisterState.photoPreview = "";
+      collectionRegisterState.member = "";
+      collectionRegisterState.saving = false;
+      const album = document.getElementById("collection-register-album");
+      const name = document.getElementById("collection-register-name");
+      const count = document.getElementById("collection-register-count");
+      const price = document.getElementById("collection-register-price");
+      if (album) album.value = "";
+      if (name) name.value = "";
+      if (count) count.value = "1";
+      if (price) price.value = "0";
+      showCollectionRegisterPreview("");
+      setCollectionRegisterStatus("");
+      renderCollectionRegisterChips();
+      document.getElementById("collection-register-modal")?.classList.remove("hidden");
+    };
+
+    window.closeCollectionCardRegister = function () {
+      if (collectionRegisterState.saving) return;
+      document.getElementById("collection-register-modal")?.classList.add("hidden");
+    };
+
+    window.stepCollectionCardCount = function (delta) {
+      const input = document.getElementById("collection-register-count");
+      if (!input) return;
+      const next = Math.max(1, Math.min(99, Math.floor(Number(input.value) || 1) + Number(delta || 0)));
+      input.value = String(next);
+    };
+
+    window.captureCollectionCardPhoto = async function (source) {
+      if (!collectionRegisterUser()) {
+        showToast("トレカを登録するにはログインしてください", "error");
+        window.openAuthChoiceModal?.();
+        return;
+      }
+      const onComplete = async (file) => {
+        await acceptCollectionRegisterPhoto(file);
+      };
+      if (typeof window.openSingleGuideCam !== "function") {
+        showToast("ガイド枠カメラを起動できません。画面を再読み込みしてください。", "error");
+        return;
+      }
+      await window.openSingleGuideCam("collection-register", {
+        onComplete,
+        fallbackLabel: "📁 写真から選ぶ"
+      });
+      if (source === "library") window.chooseSingleGuideFallback?.();
+    };
+
+    window.saveCollectionCardRegister = async function () {
+      if (collectionRegisterState.saving) return;
+      const signedInUser = collectionRegisterUser();
+      if (!signedInUser?.uid) {
+        showToast("トレカを登録するにはログインしてください", "error");
+        window.openAuthChoiceModal?.();
+        return;
+      }
+      const file = collectionRegisterState.photoFile;
+      if (!file) {
+        setCollectionRegisterStatus("先にトレカ写真を撮影するか、写真から選んでください。");
+        return;
+      }
+      const group = window.normalizeKpopGroup?.(collectionRegisterState.group) || collectionRegisterState.group || "ILLIT";
+      const member = String(collectionRegisterState.member || "").trim();
+      const albumName = String(document.getElementById("collection-register-album")?.value || "").trim();
+      const typedName = String(document.getElementById("collection-register-name")?.value || "").trim();
+      const quantity = Math.max(1, Math.min(99, Math.floor(Number(document.getElementById("collection-register-count")?.value) || 1)));
+      const referencePrice = Math.max(0, Math.floor(Number(document.getElementById("collection-register-price")?.value) || 0));
+      const name = (typedName || [member, albumName, "トレカ"].filter(Boolean).join(" ")).slice(0, 60);
+      const saveButton = document.getElementById("collection-register-save");
+      collectionRegisterState.saving = true;
+      if (saveButton) saveButton.disabled = true;
+      setCollectionRegisterStatus("保存しています…");
+      const id = "custom_" + Date.now() + "_" + Math.random().toString(36).slice(2, 8);
+      try {
+        const preview = collectionRegisterState.photoPreview || await readCollectionPhotoFile(file);
+        const compressed = await compressMyCardPhoto(preview, true);
+        if (!compressed) throw new Error("写真を保存用に変換できませんでした。");
+        const storagePath = `users/${currentUser.uid}/myCardPhotos/${id}.jpg`;
+        const blob = file.type === "image/jpeg" ? file : await (await fetch(compressed)).blob();
+        const photoRef = storageRef(storage, storagePath);
+        await uploadBytes(photoRef, blob, { contentType: blob.type || "image/jpeg" });
+        const downloadUrl = await getDownloadURL(photoRef);
+        const category = "enclosed";
+        const uniqueness = typeof cardUniquenessKey === "function"
+          ? cardUniquenessKey({
+            groupId: group,
+            memberId: normalizeMemberKey(member),
+            albumId: albumName || "other",
+            category
+          })
+          : "";
+        const card = {
+          id,
+          name,
+          member,
+          series: albumName,
+          albumId: albumName || "other",
+          albumName,
+          kpopGroup: group,
+          category,
+          uniquenessKey: uniqueness,
+          groupId: group,
+          memberId: normalizeMemberKey(member),
+          custom: true,
+          imageSource: "user",
+          ownerUid: currentUser.uid,
+          ownerName: typeof getMyDisplayName === "function" ? getMyDisplayName() : "",
+          ownerPhoto: typeof getMyProfilePhoto === "function" ? getMyProfilePhoto() : "",
+          imageUrl: compressed,
+          photoUrl: compressed,
+          image: compressed
+        };
+        const list = [...(userData.customCards || []), card];
+        const cards = { ...(userData.myCards || {}), [id]: encodeOwnedCount(quantity) };
+        const details = {
+          ...(userData.myCardDetails || {}),
+          [id]: {
+            registeredAt: new Date().toISOString().slice(0, 10),
+            name,
+            member,
+            series: albumName,
+            album: albumName,
+            albumName,
+            category,
+            kpopGroup: group,
+            group,
+            type: "photocard",
+            imageSource: "user",
+            referencePrice,
+            image: compressed,
+            photoUrl: downloadUrl || compressed,
+            storageUrl: downloadUrl || "",
+            storagePath
+          }
+        };
+        cardPhotoCache[id] = compressed;
+        await saveUserData({ customCards: list, myCards: cards, myCardDetails: details });
+        userData.customCards = list;
+        userData.myCards = cards;
+        userData.myCardDetails = details;
+        cardPhotoCache[id] = compressed;
+        collectionCategory = "photocard";
+        window.renderCollectionsPage?.();
+        window.refreshOwnPublicProfileCollectionFromCache?.();
+        try { await syncPublicOwnedCollection(); } catch (error) {
+          console.warn("公開コレクションの更新に失敗しました:", error?.code || error);
+        }
+        try { await syncOwnedCardRanking({ allowGroupDeletes: true }); } catch (error) {
+          console.warn("コレクション集計の更新に失敗しました:", error?.code || error);
+        }
+        collectionRegisterState.saving = false;
+        window.closeCollectionCardRegister();
+        showToast(quantity > 1 ? `トレカを登録しました（×${quantity}）` : "トレカを登録しました");
+      } catch (error) {
+        console.error("コレクションへのトレカ登録に失敗しました:", error);
+        delete cardPhotoCache[id];
+        setCollectionRegisterStatus("保存できませんでした。通信状態をご確認ください。");
+        showToast("トレカを保存できませんでした。通信状態をご確認ください。", "error");
+      } finally {
+        collectionRegisterState.saving = false;
+        if (saveButton) saveButton.disabled = false;
+      }
+    };
+
+    document.getElementById("collection-register-groups")?.addEventListener("click", (event) => {
+      const button = event.target.closest("[data-collection-group]");
+      if (!button) return;
+      collectionRegisterState.group = button.getAttribute("data-collection-group") || "";
+      collectionRegisterState.member = "";
+      renderCollectionRegisterChips();
+    });
+    document.getElementById("collection-register-members")?.addEventListener("click", (event) => {
+      const button = event.target.closest("[data-collection-member]");
+      if (!button) return;
+      collectionRegisterState.member = button.getAttribute("data-collection-member") || "";
+      renderCollectionRegisterChips();
+    });
+
     window.getMyCardsForDigitalBinder = function(kind) {
       return Object.entries(userData.myCards || {}).flatMap(([cardId]) => {
         const status = getCardStatus(cardId);

@@ -162,6 +162,12 @@ html.is-dark-nav #main-content > #mycards-section {
   border-color: #262830 !important;
 }
 
+#collections-section.is-dark-page .collections-header .collections-register-btn {
+  background: #de587c !important;
+  border-color: transparent !important;
+  color: #ffffff !important;
+}
+
 /* Account / address headers stay white even if a parent screen is dark. */
 .account-page,
 .account-page-header,
