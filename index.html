@@ -5170,7 +5170,7 @@ html.kp-ptr-pulling body {
   <script src="./js/ai-support.js?v=202612140844"></script>
   <script src="./js/daily-gacha.js?v=202612140844"></script>
   <script src="./js/auth-last-provider.js?v=20261218-login-modal"></script>
-  <script type="module" src="./js/app-main.js?v=20261219-side-drawer"></script>
+  <script type="module" src="./js/app-main.js?v=20261219-drawer-profile"></script>
   <script type="module" src="./js/go-bank.js?v=20261219-go-photos"></script>
   <script type="module" src="./js/guest-login-screen.js?v=20261218-login-modal"></script>
 
@@ -7722,6 +7722,11 @@ window.ILLIT_CARD_ALBUMS = ILLIT_CARD_ALBUMS;
       });
     }
     function updateUserAvatar() {
+      // When app-main owns profile state, let its helpers paint header/drawer.
+      if (window.__appMainOwnsFirestoreSubscriptions && typeof window.getAppProfilePhoto === "function") {
+        window.notifyProfileIdentityChanged?.();
+        return;
+      }
       const avatar = document.getElementById("user-avatar");
       const placeholder = document.getElementById("user-avatar-placeholder");
       const photo = getMyProfilePhoto();
@@ -7735,7 +7740,7 @@ window.ILLIT_CARD_ALBUMS = ILLIT_CARD_ALBUMS;
           if (placeholder) placeholder.classList.remove("hidden");
         }
       }
-      window.MyBiasSideDrawer?.refreshIdentity?.();
+      window.notifyProfileIdentityChanged?.();
     }
     function subscribeUserData() {
       if (unsubUser) unsubUser();
@@ -8918,17 +8923,23 @@ window.ILLIT_CARD_ALBUMS = ILLIT_CARD_ALBUMS;
     }
     function getFirestoreProfilePhoto(data) {
       const profile = data?.profile && typeof data.profile === "object" ? data.profile : {};
-      if (profile.photoUpdatedAt && isProfilePhotoSource(profile.photo)) return profile.photo;
-      if (profile.photoUpdatedAt && profile.photo === "") return "";
+      if (profile.photoUpdatedAt) {
+        if (isProfilePhotoSource(profile.photo)) return profile.photo;
+        if (profile.photo === "" || profile.photo == null) return "";
+      }
+      const canonical = [profile.photo, data?.photo].find(isProfilePhotoSource);
+      if (canonical) return canonical;
       const aliases = ["avatar", "avatarUrl", "avatarURL", "icon", "iconUrl", "iconURL", "image", "imageUrl", "imageURL", "profilePhoto", "profileImage", "photoUrl", "photoURL"];
-      const explicitCandidates = [profile, data || {}]
-        .flatMap(source => aliases.map(field => source[field]))
-        .filter(isProfilePhotoSource);
-      const photoCandidates = [profile.photo, data?.photo].filter(isProfilePhotoSource);
       const authPhoto = currentUser?.photoURL || "";
-      return explicitCandidates.find(photo => photo !== authPhoto) ||
-        photoCandidates.find(photo => photo !== authPhoto) ||
-        explicitCandidates[0] || photoCandidates[0] || null;
+      const providerPhotos = new Set(
+        [authPhoto, ...(Array.isArray(currentUser?.providerData) ? currentUser.providerData.map((p) => p?.photoURL) : [])]
+          .filter(isProfilePhotoSource)
+      );
+      const aliasCandidates = [profile, data || {}]
+        .flatMap(source => aliases.map(field => source[field]))
+        .filter(isProfilePhotoSource)
+        .filter(photo => !providerPhotos.has(photo));
+      return aliasCandidates[0] || null;
     }
     const PLACEHOLDER_PROFILE_NAMES = new Set(["匿名ファン", "ゲスト", "ユーザー", "名無し", "名無しユーザー"]);
     function isUsableProfileName(value) {
@@ -8954,20 +8965,36 @@ window.ILLIT_CARD_ALBUMS = ILLIT_CARD_ALBUMS;
       return currentUser && profileDataUid === currentUser.uid &&
         userData.profile && Object.keys(userData.profile).length ? userData.profile : null;
     }
+    function ownedAppProfileData() {
+      if (!currentUser) return null;
+      const hasProfileObject = !!(userData?.profile && typeof userData.profile === "object" && Object.keys(userData.profile).length);
+      const hasDoc = !!(userData?.firestoreDocument && typeof userData.firestoreDocument === "object");
+      if (profileDataUid === currentUser.uid || hasDoc || hasProfileObject) {
+        return userData.firestoreDocument || { profile: userData.profile || {} };
+      }
+      return null;
+    }
     function getMyProfilePhoto() {
       if (!currentUser) return "";
-      const sameUserData = profileDataUid === currentUser.uid;
-      const data = sameUserData ? (userData.firestoreDocument || { profile: userData.profile }) : {};
-      const storedPhoto = getFirestoreProfilePhoto(data);
-      if (storedPhoto) return storedPhoto;
+      const data = ownedAppProfileData();
+      if (data) {
+        const storedPhoto = getFirestoreProfilePhoto(data);
+        if (storedPhoto !== null) return storedPhoto;
+        return "";
+      }
       return authProfilePhoto();
     }
     function authProfilePhoto() {
       const providers = Array.isArray(currentUser?.providerData) ? currentUser.providerData : [];
       return [currentUser?.photoURL, ...providers.map((provider) => provider?.photoURL)].find(isProfilePhotoSource) || "";
     }
+    window.getMyProfilePhoto = getMyProfilePhoto;
     window.getAppProfilePhoto = function() {
       return getMyProfilePhoto();
+    };
+    window.notifyProfileIdentityChanged = window.notifyProfileIdentityChanged || function() {
+      try { window.dispatchEvent(new CustomEvent("mybias-profile-updated")); } catch (_) {}
+      window.MyBiasSideDrawer?.refreshIdentity?.();
     };
     function refreshProfilePhotoPreview() {
       const preview = document.getElementById("profile-photo-preview");
@@ -8985,31 +9012,38 @@ window.ILLIT_CARD_ALBUMS = ILLIT_CARD_ALBUMS;
     }
     function getMyDisplayName() {
       if (!currentUser) return "匿名ファン";
-      const primary = ["nickname", "nickName", "username", "userName", "user_name", "displayName", "display_name", "fullName"];
-      const sources = profileDataUid === currentUser.uid
+      const nicknameFields = ["nickname", "nickName", "username", "userName", "user_name"];
+      const displayFields = ["displayName", "display_name", "fullName"];
+      const owned = ownedAppProfileData();
+      const sources = owned
         ? [userData.firestoreDocument || {}, { profile: userData.profile || {} }, userData]
         : [];
       for (const data of sources) {
-        const storedName = readProfileName(data, primary);
+        const nick = readProfileName(data, nicknameFields);
+        if (nick) return nick;
+      }
+      for (const data of sources) {
+        const storedName = readProfileName(data, displayFields);
         if (storedName) return storedName;
+      }
+      if (owned) {
+        const handle = [userData.xUsername, userData.profile?.xId, userData.profile?.xUsername, userData.firestoreDocument?.xUsername]
+          .find(isUsableProfileName);
+        if (handle) return String(handle).trim().replace(/^@+/, "");
+        const posts = Array.isArray(allPosts) ? allPosts : [];
+        const postName = posts.find((post) => post?.userId === currentUser.uid && isUsableProfileName(post.userName))?.userName;
+        if (postName) return String(postName).trim();
+        for (const data of sources) {
+          const shippingName = readProfileName(data, ["name"]);
+          if (shippingName) return shippingName;
+        }
+        return "匿名ファン";
       }
       const providerNames = Array.isArray(currentUser.providerData)
         ? currentUser.providerData.map((provider) => provider?.displayName)
         : [];
       const authName = [currentUser.displayName, ...providerNames].find(isUsableProfileName);
       if (authName) return String(authName).trim();
-      if (profileDataUid === currentUser.uid) {
-        const handle = [userData.xUsername, userData.profile?.xId, userData.profile?.xUsername, userData.firestoreDocument?.xUsername]
-          .find(isUsableProfileName);
-        if (handle) return String(handle).trim().replace(/^@+/, "");
-      }
-      const posts = Array.isArray(allPosts) ? allPosts : [];
-      const postName = posts.find((post) => post?.userId === currentUser.uid && isUsableProfileName(post.userName))?.userName;
-      if (postName) return String(postName).trim();
-      for (const data of sources) {
-        const shippingName = readProfileName(data, ["name"]);
-        if (shippingName) return shippingName;
-      }
       return "匿名ファン";
     }
     window.getMyDisplayName = getMyDisplayName;
@@ -10666,11 +10700,11 @@ window.ILLIT_CARD_ALBUMS = ILLIT_CARD_ALBUMS;
           claimRegistrationAndInviteBonus(user);
         }
         loginBtn.classList.add("hidden"); lineLoginBtn?.classList.add("hidden"); userProfile.classList.remove("hidden");
-        document.getElementById("user-name").innerText = getMyDisplayName();
-        updateUserAvatar();
-        fillMyPageHeader();
-        // app-main.js が主購読を持つときは二重 onSnapshot / loadPosts / ボーナス請求をスキップ
+        // app-main.js が正規プロフィール（Firestore）を持つときは、ここの Auth フォールバック描画で上書きしない
         if (!deferToAppMain) {
+          document.getElementById("user-name").innerText = getMyDisplayName();
+          updateUserAvatar();
+          fillMyPageHeader();
           subscribeUserData(); subscribeTrades(); subscribeAutoGoEntries(); subscribeSuspension();
           if (typeof loadPosts === "function") { loadingPosts = false; loadPosts(true); }
           setTimeout(() => { if (typeof updateUserAvatar === "function") updateUserAvatar(); }, 800);
@@ -10680,6 +10714,8 @@ window.ILLIT_CARD_ALBUMS = ILLIT_CARD_ALBUMS;
               showPushError(error.message || "通知トークンを更新できませんでした。");
             });
           }
+        } else {
+          window.notifyProfileIdentityChanged?.();
         }
         if (typeof maybeShowPushPrompt === "function") maybeShowPushPrompt();
       } else if (window.__lineAuthPending) {
@@ -20277,7 +20313,7 @@ function getAiCardVectors() {
   <script src="./js/digital-binder.js?v=202612140844"></script>
 <script src="./js/binder-hub.js?v=202612140844"></script>
 <script src="./js/ios-page-transitions.js?v=20261218-search-detail-fix"></script>
-<script src="./js/side-drawer.js?v=20261219-side-drawer"></script>
+<script src="./js/side-drawer.js?v=20261219-drawer-profile"></script>
 <script src="./mybias-liquid-glass.js"></script>
 <script src="./js/x-integration.js?v=202612140844"></script>
 <script>window.XIntegration&&window.XIntegration.mount()</script>

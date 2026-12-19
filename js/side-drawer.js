@@ -156,21 +156,30 @@
   }
 
   function displayName() {
+    // Prefer the same helpers mypage uses — never Auth displayName via DOM leftovers.
     if (typeof window.getMyDisplayName === "function" && currentUser()) {
-      return String(window.getMyDisplayName() || "").trim() || "ゲスト";
+      const name = String(window.getMyDisplayName() || "").trim();
+      if (name) return name;
     }
     const mypage = document.getElementById("mypage-name");
-    const text = mypage ? String(mypage.childNodes[0]?.textContent || mypage.textContent || "").trim() : "";
-    return text || (currentUser() ? "ログイン済み" : "ゲスト");
+    const text = mypage
+      ? String(Array.from(mypage.childNodes).find((n) => n.nodeType === Node.TEXT_NODE)?.nodeValue || "").trim()
+      : "";
+    if (text && text !== "ゲスト" && text !== "Guest") return text;
+    return currentUser() ? "ログイン済み" : "ゲスト";
   }
 
   function profilePhoto() {
+    // Same source as mypage: app profile helpers first. Do not fall back to Auth via #user-avatar.
+    if (typeof window.getMyProfilePhoto === "function") {
+      return String(window.getMyProfilePhoto() || "").trim();
+    }
     if (typeof window.getAppProfilePhoto === "function") {
       return String(window.getAppProfilePhoto() || "").trim();
     }
-    const header = document.getElementById("user-avatar");
-    if (header && !header.classList.contains("hidden") && header.getAttribute("src")) {
-      return header.getAttribute("src");
+    const mypage = document.getElementById("mypage-avatar");
+    if (mypage && !mypage.classList.contains("hidden") && mypage.getAttribute("src")) {
+      return mypage.getAttribute("src");
     }
     return "";
   }
@@ -526,6 +535,7 @@
     document.addEventListener("pointercancel", onPointerUp, true);
     document.addEventListener("keydown", onKey);
     window.addEventListener("i18n-changed", refreshIdentity);
+    window.addEventListener("mybias-profile-updated", refreshIdentity);
     window.addEventListener("resize", () => {
       if (progress > 0) setProgress(progress, false);
     });
@@ -536,10 +546,10 @@
     });
     observer.observe(document.body, { attributes: true, attributeFilter: ["class"] });
 
+    // Keep header/drawer in sync with mypage when profile helpers become available.
     window.setInterval(() => {
       if (document.hidden) return;
-      const fallback = document.getElementById("header-drawer-avatar-fallback");
-      if (fallback) refreshIdentity();
+      refreshIdentity();
     }, 2500);
   }
 
