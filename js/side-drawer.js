@@ -145,6 +145,7 @@
         </div>
       </div>
       <nav class="kp-drawer-nav" aria-label="サイドメニュー">
+
         <button type="button" class="kp-drawer-item" data-drawer-action="profile">${icon('<circle cx="12" cy="8" r="3.25"/><path d="M5.2 19.1c.7-3.1 3.3-4.9 6.8-4.9s6.1 1.8 6.8 4.9"/>')}<span>プロフィール</span></button>
         <button type="button" class="kp-drawer-item" data-drawer-action="go">${icon('<circle cx="9" cy="8.1" r="2.55"/><path d="M4.1 18.4c.55-2.45 2.45-3.85 4.9-3.85s4.35 1.4 4.9 3.85"/><circle cx="16.35" cy="8.7" r="2.15"/><path d="M15.15 14.7c1.85.28 3.35 1.45 3.95 3.45"/>')}<span>共同購入（GO）</span></button>
         <button type="button" class="kp-drawer-item" data-drawer-action="drafts">${icon('<path d="M7.1 3.8h6.9L17.9 8v12.2H7.1z"/><path d="M14 3.8V8h3.9"/><path d="M9.5 12.1h5.1M9.5 15.5h3.6"/>')}<span>下書き</span></button>
@@ -155,6 +156,7 @@
         <hr class="kp-drawer-rule">
         <button type="button" class="kp-drawer-item" data-drawer-action="settings">${icon('<circle cx="12" cy="12" r="3.05"/><path d="M19.2 12.95v-1.9l-1.85-.38a5.9 5.9 0 0 0-.52-1.26l1.08-1.52-1.34-1.34-1.52 1.08a5.9 5.9 0 0 0-1.26-.52L13.4 4.8h-1.9l-.38 1.85a5.9 5.9 0 0 0-1.26.52L8.34 6.09 7 7.43l1.08 1.52a5.9 5.9 0 0 0-.52 1.26L5.7 10.6v1.9l1.86.38c.12.45.3.87.52 1.26L7 15.66 8.34 17l1.52-1.08c.4.23.82.4 1.26.52l.38 1.86h1.9l.38-1.86c.44-.12.86-.29 1.26-.52L16.56 17l1.34-1.34-1.08-1.52c.22-.39.4-.81.52-1.26l1.86-.38z"/>')}<span>設定・プライバシー</span></button>
         <button type="button" class="kp-drawer-item" data-drawer-action="help">${icon('<circle cx="12" cy="12" r="8.15"/><path d="M9.55 9.45a2.45 2.45 0 1 1 3.5 2.22c-.72.4-1.2.92-1.2 1.78"/><path d="M12 16.55h.01"/>')}<span>利用規約・ヘルプセンター</span></button>
+
       </nav>
     `;
     drawer.tabIndex = -1;
@@ -244,6 +246,83 @@
       fallback.classList.remove("hidden");
       fallback.textContent = initialOf(name);
     }
+  }
+
+  function translateLabel(text) {
+    const lang = typeof window.getAppLanguage === "function" ? window.getAppLanguage() : "ja";
+    const local = {
+      "フォロー中": { ja: "フォロー中", en: "Following", ko: "팔로잉" },
+      "フォロワー": { ja: "フォロワー", en: "Followers", ko: "팔로워" }
+    };
+    if (local[text] && local[text][lang]) return local[text][lang];
+    if (typeof window.tr === "function") return window.tr(text);
+    return text;
+  }
+
+  function readCount(value) {
+    const count = Number(value);
+    return Number.isFinite(count) && count >= 0 ? count : null;
+  }
+
+  function socialCount(key) {
+    const data = window.userData && typeof window.userData === "object" ? window.userData : {};
+    const profile = data.profile && typeof data.profile === "object" ? data.profile : {};
+    const docData = data.firestoreDocument && typeof data.firestoreDocument === "object" ? data.firestoreDocument : {};
+    const arrayKey = key === "followerCount" ? "followers" : "following";
+    let best = null;
+    [data[key], docData[key], profile[key]].forEach((value) => {
+      const count = readCount(value);
+      if (count != null && (best == null || count > best)) best = count;
+    });
+    [data[arrayKey], docData[arrayKey], profile[arrayKey]].forEach((value) => {
+      if (!Array.isArray(value)) return;
+      if (best == null || value.length > best) best = value.length;
+    });
+    if (key === "followingCount") {
+      try {
+        const raw = localStorage.getItem("kpop_trade_followed_sellers");
+        if (raw != null) {
+          const cached = JSON.parse(raw || "[]");
+          if (Array.isArray(cached)) {
+            const local = cached.filter((id) => id && id !== currentUser()?.uid).length;
+            if (best == null || local > best) best = local;
+          }
+        }
+      } catch (_) {}
+    }
+    return best;
+  }
+
+  function formatCount(count) {
+    const lang = typeof window.getAppLanguage === "function" ? window.getAppLanguage() : "ja";
+    const locale = lang === "en" ? "en-US" : lang === "ko" ? "ko-KR" : "ja-JP";
+    return Number(count).toLocaleString(locale);
+  }
+
+  function renderSocialStats() {
+    const host = document.getElementById("kp-drawer-stats");
+    if (!host) return;
+    if (!currentUser()) {
+      host.hidden = true;
+      host.innerHTML = "";
+      return;
+    }
+    const following = socialCount("followingCount");
+    const followers = socialCount("followerCount");
+    if (following == null && followers == null) {
+      host.hidden = true;
+      host.innerHTML = "";
+      return;
+    }
+    const parts = [];
+    if (following != null) {
+      parts.push(`<span><strong>${formatCount(following)}</strong> ${translateLabel("フォロー中")}</span>`);
+    }
+    if (followers != null) {
+      parts.push(`<span><strong>${formatCount(followers)}</strong> ${translateLabel("フォロワー")}</span>`);
+    }
+    host.innerHTML = parts.join("");
+    host.hidden = parts.length === 0;
   }
 
   function refreshIdentity() {
@@ -364,6 +443,76 @@
     return width > 0 ? width : Math.min(Math.round(window.innerWidth * 0.82), 360);
   }
 
+  function currentTranslateX(node) {
+    const value = window.getComputedStyle(node).transform;
+    if (!value || value === "none") return 0;
+    if (value.startsWith("matrix3d(")) {
+      const parts = value.slice(9, -1).split(",");
+      return Number(parts[12]) || 0;
+    }
+    if (value.startsWith("matrix(")) {
+      const parts = value.slice(7, -1).split(",");
+      return Number(parts[4]) || 0;
+    }
+    return 0;
+  }
+
+  function cardClipPath(node, radius) {
+    if (!node || radius <= 0) return "";
+    const rect = node.getBoundingClientRect();
+    if (rect.width < 1 || rect.height < 1) return "";
+    const shift = currentTranslateX(node);
+    const left = rect.left - shift;
+    const top = rect.top;
+    const right = left + rect.width;
+    const bottom = top + rect.height;
+    const vw = window.innerWidth;
+    const vh = window.innerHeight;
+    const insetTop = Math.max(0, -top);
+    const insetRight = Math.max(0, right - vw);
+    const insetBottom = Math.max(0, bottom - vh);
+    const insetLeft = Math.max(0, -left);
+    const tl = left <= 1 && top <= 1 ? radius : 0;
+    const tr = right >= vw - 1 && top <= 1 ? radius : 0;
+    const br = right >= vw - 1 && bottom >= vh - 1 ? radius : 0;
+    const bl = left <= 1 && bottom >= vh - 1 ? radius : 0;
+    if (!insetTop && !insetRight && !insetBottom && !insetLeft && !tl && !tr && !br && !bl) return "";
+    return `inset(${insetTop}px ${insetRight}px ${insetBottom}px ${insetLeft}px round ${tl}px ${tr}px ${br}px ${bl}px)`;
+  }
+
+  function applyCardClip(radius) {
+    liveShiftNodes().forEach((node) => {
+      if (!node || node.id === "kp-screen-card") return;
+      const clip = cardClipPath(node, radius);
+      if (clip) node.style.clipPath = clip;
+      else node.style.removeProperty("clip-path");
+    });
+  }
+
+  function clearCardClip() {
+    shiftNodes().forEach((node) => {
+      node.style.removeProperty("clip-path");
+    });
+  }
+
+  function syncHeaderAvatar(nextProgress, transition) {
+    const btn = document.getElementById("header-drawer-avatar-btn");
+    if (!btn) return;
+    btn.style.transition = transition === "none" ? "none" : `opacity ${motionMs()}ms ${EASING}`;
+    btn.style.opacity = String(Math.max(0, 1 - nextProgress));
+    btn.style.pointerEvents = nextProgress > 0.001 ? "none" : "";
+    btn.setAttribute("aria-expanded", nextProgress > 0.5 ? "true" : "false");
+  }
+
+  function clearHeaderAvatar() {
+    const btn = document.getElementById("header-drawer-avatar-btn");
+    if (!btn) return;
+    btn.style.removeProperty("transition");
+    btn.style.removeProperty("opacity");
+    btn.style.removeProperty("pointer-events");
+    btn.setAttribute("aria-expanded", "false");
+  }
+
   function cancelDragFrame() {
     if (!dragFrame) return;
     cancelAnimationFrame(dragFrame);
@@ -414,6 +563,7 @@
       const opacity = node.id === "kp-screen-card" ? fade : null;
       applyMotion(node, transition, `translate3d(${x}px, 0, 0)`, opacity, true);
     });
+    applyCardClip(radius);
 
     applyMotion(
       drawerEl(),
@@ -519,7 +669,10 @@
         node.style.removeProperty("transition");
         node.style.removeProperty("opacity");
         node.style.removeProperty("will-change");
+        node.style.removeProperty("clip-path");
       });
+      clearCardClip();
+      clearHeaderAvatar();
       shiftCache = null;
       const shield = document.getElementById("kp-drawer-shield");
       if (shield) {

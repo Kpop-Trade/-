@@ -54,6 +54,7 @@ body.kp-drawer-closing #kp-drawer-shield {
 
 body.kp-drawer-live #kp-screen-card {
   opacity: 1;
+  overflow: hidden;
 }
 
 #kp-drawer-shield {
@@ -327,6 +328,7 @@ body.kp-drawer-live #header-drawer-avatar-btn {
   width: 24px;
   height: 24px;
   flex: 0 0 auto;
+  stroke-width: 1.8;
 }
 
 .kp-drawer-item[hidden],
