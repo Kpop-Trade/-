@@ -92,7 +92,7 @@ body > nav.liquid-glass-heavy {
   --lg-nav-press-scale: 1.045;
   overflow: visible;
   border-radius: 999px !important;
-  padding: 6px 8px !important;
+  padding: 4px 11px !important;
   background:
     linear-gradient(180deg, rgba(255, 255, 255, 0.62) 0%, rgba(255, 255, 255, 0.32) 100%),
     rgba(255, 255, 255, 0.42);

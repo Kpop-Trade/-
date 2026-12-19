@@ -1,5 +1,6 @@
 import {
   useEffect,
+  useLayoutEffect,
   useMemo,
   useState,
   type PointerEvent as ReactPointerEvent,
@@ -7,6 +8,7 @@ import {
   type TouchEvent as ReactTouchEvent,
 } from 'react'
 import { GlassStyles, GlassTabs } from './components/liquid-glass'
+import { layoutLiquidNavPill } from './nav-pill'
 
 export type LiquidNavTab = 'home' | 'search' | 'collections' | 'binder' | 'mypage'
 
@@ -18,36 +20,64 @@ const TAB_TO_LEGACY: Record<LiquidNavTab, string> = {
   mypage: 'mypage',
 }
 
-function IconHome() {
+function IconHome({ filled = false }: { filled?: boolean }) {
+  if (filled) {
+    return (
+      <svg viewBox="0 0 24 24" fill="currentColor" aria-hidden="true">
+        <path d="M11.3 3.2a1 1 0 011.4 0l8 7.1A1 1 0 0120 12h-1v7.2A1.8 1.8 0 0117.2 21h-3.1v-5.2h-4.2V21H6.8A1.8 1.8 0 015 19.2V12H4a1 1 0 01-.7-1.7l8-7.1z" />
+      </svg>
+    )
+  }
   return (
-    <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="1.7" aria-hidden="true">
+    <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="1.95" aria-hidden="true">
       <path strokeLinecap="round" strokeLinejoin="round" d="M3.5 10.5 12 3.5l8.5 7V20a1.5 1.5 0 01-1.5 1.5H5A1.5 1.5 0 013.5 20z" />
       <path strokeLinecap="round" strokeLinejoin="round" d="M9.5 21.5v-7h5v7" />
     </svg>
   )
 }
 
-function IconSearch() {
+function IconSearch({ filled = false }: { filled?: boolean }) {
+  if (filled) {
+    return (
+      <svg viewBox="0 0 24 24" fill="currentColor" aria-hidden="true">
+        <path fillRule="evenodd" d="M10.8 3.2a7.6 7.6 0 015.98 12.28l3.86 3.86a1.15 1.15 0 01-1.62 1.62l-3.86-3.86A7.6 7.6 0 1110.8 3.2zm0 2.3a5.3 5.3 0 100 10.6 5.3 5.3 0 000-10.6z" />
+      </svg>
+    )
+  }
   return (
-    <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="1.7" aria-hidden="true">
+    <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="1.95" aria-hidden="true">
       <circle cx="10.8" cy="10.8" r="6.8" />
       <path strokeLinecap="round" d="m16 16 4.2 4.2" />
     </svg>
   )
 }
 
-function IconCollection() {
+function IconCollection({ filled = false }: { filled?: boolean }) {
+  if (filled) {
+    return (
+      <svg viewBox="0 0 24 24" fill="currentColor" aria-hidden="true">
+        <path fillRule="evenodd" d="M5.5 3.2h13.2A1.8 1.8 0 0120.5 5v14a1.8 1.8 0 01-1.8 1.8H5.5A1.8 1.8 0 013.7 19V5a1.8 1.8 0 011.8-1.8zM8 8.1a.9.9 0 000 1.8h8a.9.9 0 100-1.8H8zm0 3.6a.9.9 0 000 1.8h8a.9.9 0 100-1.8H8zm0 3.6a.9.9 0 000 1.8h5a.9.9 0 100-1.8H8z" />
+      </svg>
+    )
+  }
   return (
-    <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="1.7" aria-hidden="true">
+    <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="1.95" aria-hidden="true">
       <path strokeLinecap="round" strokeLinejoin="round" d="M4 5.5A1.5 1.5 0 015.5 4H20v16H5.5A1.5 1.5 0 014 18.5z" />
       <path strokeLinecap="round" d="M8 8h8M8 12h8M8 16h5" />
     </svg>
   )
 }
 
-function IconBinder() {
+function IconBinder({ filled = false }: { filled?: boolean }) {
+  if (filled) {
+    return (
+      <svg viewBox="0 0 24 24" fill="currentColor" aria-hidden="true">
+        <path fillRule="evenodd" d="M6.4 2.2H19a1.3 1.3 0 011.3 1.3v17a1.3 1.3 0 01-1.3 1.3H6.4A2.7 2.7 0 013.7 19.1V4.9A2.7 2.7 0 016.4 2.2zm1.7 5.1a.85.85 0 000 1.7h7.2a.85.85 0 100-1.7H8.1zm0 3.6a.85.85 0 000 1.7h7.2a.85.85 0 100-1.7H8.1z" />
+      </svg>
+    )
+  }
   return (
-    <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="1.7" aria-hidden="true">
+    <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="1.95" aria-hidden="true">
       <path strokeLinecap="round" strokeLinejoin="round" d="M4 19.5A2.5 2.5 0 016.5 17H20" />
       <path strokeLinecap="round" strokeLinejoin="round" d="M6.5 2H20v20H6.5A2.5 2.5 0 014 19.5v-15A2.5 2.5 0 016.5 2z" />
       <path strokeLinecap="round" d="M8 7h8M8 11h8" />
@@ -55,9 +85,16 @@ function IconBinder() {
   )
 }
 
-function IconMyPage() {
+function IconMyPage({ filled = false }: { filled?: boolean }) {
+  if (filled) {
+    return (
+      <svg viewBox="0 0 24 24" fill="currentColor" aria-hidden="true">
+        <path d="M12 3.4a4.3 4.3 0 110 8.6 4.3 4.3 0 010-8.6zM5.2 20.2c.5-3.5 3.3-5.8 6.8-5.8s6.3 2.3 6.8 5.8a1 1 0 01-1 1.1H6.2a1 1 0 01-1-1.1z" />
+      </svg>
+    )
+  }
   return (
-    <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="1.7" aria-hidden="true">
+    <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="1.95" aria-hidden="true">
       <path strokeLinecap="round" strokeLinejoin="round" d="M16 7a4 4 0 11-8 0 4 4 0 018 0zM12 14a7 7 0 00-7 7h14a7 7 0 00-7-7z" />
     </svg>
   )
@@ -135,17 +172,17 @@ export function LiquidNav({ initialTab = 'home' }: { initialTab?: LiquidNavTab }
   const options = useMemo(
     () =>
       [
-        { value: 'home' as const, label: <TabFace icon={<IconHome />} text="ホーム" />, 'aria-label': 'ホーム' },
-        { value: 'search' as const, label: <TabFace icon={<IconSearch />} text="探す" />, 'aria-label': '探す' },
+        { value: 'home' as const, label: <TabFace icon={<IconHome filled={tab === 'home'} />} text="ホーム" />, 'aria-label': 'ホーム' },
+        { value: 'search' as const, label: <TabFace icon={<IconSearch filled={tab === 'search'} />} text="探す" />, 'aria-label': '探す' },
         {
           value: 'collections' as const,
-          label: <TabFace icon={<IconCollection />} text="コレクション" />,
+          label: <TabFace icon={<IconCollection filled={tab === 'collections'} />} text="コレクション" />,
           'aria-label': 'コレクション',
         },
-        { value: 'binder' as const, label: <TabFace icon={<IconBinder />} text="バインダー" />, 'aria-label': 'バインダー' },
-        { value: 'mypage' as const, label: <TabFace icon={<IconMyPage />} text="マイページ" />, 'aria-label': 'マイページ' },
+        { value: 'binder' as const, label: <TabFace icon={<IconBinder filled={tab === 'binder'} />} text="バインダー" />, 'aria-label': 'バインダー' },
+        { value: 'mypage' as const, label: <TabFace icon={<IconMyPage filled={tab === 'mypage'} />} text="マイページ" />, 'aria-label': 'マイページ' },
       ] as const,
-    [],
+    [tab],
   )
 
   useEffect(() => {
@@ -207,6 +244,15 @@ export function LiquidNav({ initialTab = 'home' }: { initialTab?: LiquidNavTab }
     }
   }, [pressing])
 
+  useLayoutEffect(() => {
+    const bar = document.querySelector<HTMLElement>('.liquid-nav-tabs')
+    if (!bar) return
+    layoutLiquidNavPill(bar)
+    const ro = new ResizeObserver(() => layoutLiquidNavPill(bar))
+    ro.observe(bar)
+    return () => ro.disconnect()
+  }, [tab, dark])
+
   const onPressStart = (event: ReactPointerEvent | ReactTouchEvent) => {
     if ('button' in event && event.button > 0) return
     setPressing(true)
@@ -235,7 +281,7 @@ export function LiquidNav({ initialTab = 'home' }: { initialTab?: LiquidNavTab }
           options={[...options]}
           size="lg"
           /* Dark: elevated dark pill (not near-white). GlassLens uses RGB only. */
-          highlightClassName={dark ? 'bg-[#333338] dark:bg-[#333338]' : 'bg-[#F0F0F2]'}
+          highlightClassName={dark ? 'bg-white/15' : 'bg-black/[0.065]'}
           className="liquid-nav-tabs"
         />
       </div>
