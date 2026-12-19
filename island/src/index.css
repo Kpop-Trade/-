@@ -9,6 +9,11 @@ html.is-dark-nav {
   --nav-dock-bg: #09090b;
 }
 
+#liquid-nav-root,
+.liquid-nav-shell {
+  overflow: visible;
+}
+
 .liquid-nav-shell {
   position: fixed;
   left: 0;
@@ -16,7 +21,6 @@ html.is-dark-nav {
   bottom: 0;
   z-index: 900;
   pointer-events: none;
-  overflow: visible;
 }
 
 .liquid-nav-dock-bg {
@@ -63,7 +67,7 @@ html.my-page-tab-active .liquid-nav-dock-bg {
   --lg-nav-ty: 0px;
   pointer-events: auto;
   position: relative;
-  margin: 0 14px max(10px, env(safe-area-inset-bottom, 0px));
+  margin: 0 18px max(16px, env(safe-area-inset-bottom, 0px));
   overflow: visible;
   transform-origin: center center;
   transform: scale(var(--lg-nav-base-scale)) translateY(var(--lg-nav-ty));
@@ -98,18 +102,18 @@ html.is-x-webview .liquid-nav-float.is-compact {
     opacity 0.25s ease;
 }
 
-.liquid-nav-float.is-pressing .liquid-nav-tabs,
-.liquid-nav-float[data-pressing="true"] .liquid-nav-tabs {
+.liquid-nav-float.is-pressing .liquid-nav-tabs::before,
+.liquid-nav-float[data-pressing="true"] .liquid-nav-tabs::before {
   box-shadow:
     0 12px 28px rgba(0, 0, 0, 0.16),
-    inset 0 1px 0 rgba(255, 255, 255, 0.92) !important;
+    inset 0 1px 0 rgba(255, 255, 255, 0.92);
 }
 
-html.is-dark-nav .liquid-nav-float.is-pressing .liquid-nav-tabs,
-html.is-dark-nav .liquid-nav-float[data-pressing="true"] .liquid-nav-tabs {
+html.is-dark-nav .liquid-nav-float.is-pressing .liquid-nav-tabs::before,
+html.is-dark-nav .liquid-nav-float[data-pressing="true"] .liquid-nav-tabs::before {
   box-shadow:
     0 16px 40px rgba(0, 0, 0, 0.46),
-    inset 0 1px 0 rgba(255, 255, 255, 0.16) !important;
+    inset 0 1px 0 rgba(255, 255, 255, 0.16);
 }
 
 @media (prefers-reduced-motion: reduce) {
@@ -142,6 +146,22 @@ html.is-dark-nav .liquid-nav-float[data-pressing="true"] .liquid-nav-tabs {
   padding: 4px 11px !important;
   box-sizing: border-box;
   overflow: visible !important;
+  background: transparent !important;
+  border-color: transparent !important;
+  box-shadow: none !important;
+  -webkit-backdrop-filter: none !important;
+  backdrop-filter: none !important;
+}
+
+/* Frost, fill, and clip stay on the bar body so the press lens can hang past the capsule. */
+.liquid-nav-tabs::before {
+  content: "";
+  position: absolute;
+  inset: 0;
+  border-radius: inherit;
+  overflow: hidden;
+  pointer-events: none;
+  z-index: 0;
   -webkit-backdrop-filter: blur(22px) saturate(180%);
   backdrop-filter: blur(22px) saturate(180%);
   box-shadow:
@@ -149,7 +169,7 @@ html.is-dark-nav .liquid-nav-float[data-pressing="true"] .liquid-nav-tabs {
     inset 0 1px 0 rgba(255, 255, 255, 0.9);
 }
 
-.liquid-nav-tabs > * {
+.liquid-nav-tabs > button {
   flex: 1 1 0 !important;
   min-width: 0 !important;
   height: auto !important;
@@ -162,6 +182,45 @@ html.is-dark-nav .liquid-nav-float[data-pressing="true"] .liquid-nav-tabs {
   z-index: 1;
 }
 
+.liquid-nav-tabs > canvas {
+  z-index: 30;
+  pointer-events: none;
+  max-width: none;
+}
+
+/* White rim, faint prism, and lift. Center stays clear so the tab label stays sharp. */
+.liquid-nav-tabs::after {
+  content: "";
+  position: absolute;
+  left: var(--nav-lens-x, 50%);
+  top: var(--nav-lens-y, 50%);
+  width: var(--nav-lens-w, 0px);
+  height: var(--nav-lens-h, 0px);
+  transform: translate(-50%, -50%);
+  border-radius: 9999px;
+  pointer-events: none;
+  z-index: 31;
+  opacity: var(--nav-lens-on, 0);
+  background: transparent;
+  box-shadow:
+    inset 0 0 0 1px rgba(255, 255, 255, 0.88),
+    0 0 0 1px rgba(255, 255, 255, 0.42),
+    -1.5px 0 4px rgba(64, 214, 255, 0.34),
+    1.5px 0 4px rgba(255, 96, 196, 0.26),
+    0 1px 3px rgba(255, 208, 112, 0.28),
+    0 8px 18px rgba(15, 23, 42, 0.16);
+}
+
+html.is-dark-nav .liquid-nav-tabs::after {
+  box-shadow:
+    inset 0 0 0 1px rgba(255, 255, 255, 0.22),
+    0 0 0 1px rgba(186, 220, 255, 0.08),
+    -1px 0 3px rgba(80, 210, 255, 0.14),
+    1px 0 3px rgba(232, 120, 210, 0.12),
+    0 1px 2px rgba(255, 214, 140, 0.1),
+    0 8px 18px rgba(0, 0, 0, 0.32);
+}
+
 .liquid-nav-tabs [data-glass-highlight] {
   top: 0 !important;
   bottom: 0 !important;
@@ -171,9 +230,15 @@ html.is-dark-nav .liquid-nav-float[data-pressing="true"] .liquid-nav-tabs {
 }
 
 html:not(.is-dark-nav) .liquid-nav-tabs {
-  background: rgba(255, 255, 255, 0.78) !important;
-  border: 1px solid rgba(255, 255, 255, 0.85);
+  background: transparent !important;
+  border: 1px solid transparent;
   color: #4B5563;
+  box-shadow: none !important;
+}
+
+html:not(.is-dark-nav) .liquid-nav-tabs::before {
+  background: rgba(255, 255, 255, 0.78);
+  border: 1px solid rgba(255, 255, 255, 0.85);
   box-shadow:
     0 8px 24px rgba(0, 0, 0, 0.10),
     inset 0 1px 0 rgba(255, 255, 255, 0.9);
@@ -193,15 +258,23 @@ html:not(.is-dark-nav) .liquid-nav-tabs [data-glass-highlight] {
 
 /* Dark dock keeps the same inset and wide pill, with a dark frost so labels stay readable. */
 html.is-dark-nav .liquid-nav-tabs {
-  background: rgba(20, 20, 24, 0.78) !important;
+  background: transparent !important;
+  border: 1px solid transparent;
+  box-shadow: none !important;
+  -webkit-backdrop-filter: none !important;
+  backdrop-filter: none !important;
+  color: rgba(255, 255, 255, 0.85);
+  padding: 4px 11px !important;
+}
+
+html.is-dark-nav .liquid-nav-tabs::before {
+  background: rgba(20, 20, 24, 0.78);
   border: 1px solid rgba(255, 255, 255, 0.22);
   box-shadow:
     0 8px 24px rgba(0, 0, 0, 0.36),
     inset 0 1px 0 rgba(255, 255, 255, 0.16);
   -webkit-backdrop-filter: blur(22px) saturate(180%);
   backdrop-filter: blur(22px) saturate(180%);
-  color: rgba(255, 255, 255, 0.85);
-  padding: 4px 11px !important;
 }
 
 html.is-dark-nav .liquid-nav-tabs button {
@@ -235,6 +308,13 @@ html:not(.is-dark-nav) .liquid-nav-tabs button:not(:has([data-glass-highlight]))
 html.is-dark-nav .liquid-nav-tabs button:has([data-glass-highlight]),
 html.is-dark-nav .liquid-nav-tabs button:has([data-glass-highlight]) .liquid-nav-item-label,
 html.is-dark-nav .liquid-nav-tabs button:has([data-glass-highlight]) .liquid-nav-item-label span {
+  color: #ffffff !important;
+}
+
+html.is-dark-nav .liquid-nav-tabs[data-glass-traveling] button,
+html.is-dark-nav .liquid-nav-tabs[data-glass-traveling] .liquid-nav-item-label,
+html.is-dark-nav .liquid-nav-tabs[data-glass-traveling] .liquid-nav-item-label span,
+html.is-dark-nav .liquid-nav-tabs[data-glass-traveling] .liquid-nav-item-label svg {
   color: #ffffff !important;
 }
 
