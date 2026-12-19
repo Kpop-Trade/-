@@ -4494,13 +4494,14 @@ window.triggerHeartPop = function(button) {
         if (shipping && shipping[key] != null) userData.profile[key] = shipping[key];
       });
     }
-    async function loadPrivateShipping(uid) {
+    async function loadPrivateShipping(uid, options = {}) {
       const targetUid = uid || currentUser?.uid;
       if (!targetUid) return {};
       try {
         const snap = await getDoc(shippingPrivateRef(targetUid));
         return snap.exists() ? (snap.data() || {}) : {};
       } catch (e) {
+        if (options?.throwOnError) throw e;
         console.warn("private shipping read:", e?.code || e);
         return {};
       }

@@ -2868,13 +2868,21 @@ service cloud.firestore {
     }
 
     match /goOrders/{orderId} {
+      function goOrderEmailOk(email) {
+        return email is string
+          && email.size() >= 3
+          && email.size() <= 254
+          && email.matches('^[^\\s@]+@[^\\s@]+\\.[^\\s@]+$');
+      }
+
       function goOrderKeysOk(data) {
         return data.keys().hasOnly([
             'orderCode', 'uid', 'campaignId', 'items', 'totalAmount', 'shippingFee',
             'transferName', 'contact', 'agreedTerms', 'agreedCancellationPolicy', 'agreedAt',
             'status', 'paymentDeadline',
             'createdAt', 'updatedAt', 'transferReportedAt', 'transferDate', 'transferMemo',
-            'refund'
+            'refund', 'buyerEmail', 'confirmedAt', 'receiptEmailSentAt', 'receiptEmailTo',
+            'receiptEmailError', 'receiptEmailSendingAt'
           ])
           && !data.keys().hasAny(['name', 'kana', 'zip', 'address1', 'address2', 'phone'])
           && (!data.keys().hasAny(['refund']) || (
@@ -2889,7 +2897,14 @@ service cloud.firestore {
             && (!data.refund.keys().hasAny(['completedAt']) || data.refund.completedAt is timestamp)
           ))
           && (!data.keys().hasAny(['agreedCancellationPolicy']) || data.agreedCancellationPolicy is bool)
-          && (!data.keys().hasAny(['agreedAt']) || data.agreedAt is timestamp);
+          && (!data.keys().hasAny(['agreedAt']) || data.agreedAt is timestamp)
+          && (!data.keys().hasAny(['buyerEmail']) || goOrderEmailOk(data.buyerEmail))
+          && (!data.keys().hasAny(['confirmedAt']) || data.confirmedAt is timestamp)
+          && (!data.keys().hasAny(['receiptEmailSentAt']) || data.receiptEmailSentAt is timestamp)
+          && (!data.keys().hasAny(['receiptEmailTo']) || goOrderEmailOk(data.receiptEmailTo))
+          && (!data.keys().hasAny(['receiptEmailError'])
+            || (data.receiptEmailError is string && data.receiptEmailError.size() <= 200))
+          && (!data.keys().hasAny(['receiptEmailSendingAt']) || data.receiptEmailSendingAt is timestamp);
       }
 
       function goOrderCreateOk() {
@@ -2909,7 +2924,10 @@ service cloud.firestore {
           && data.agreedTerms == true
           && data.agreedCancellationPolicy == true
           && data.agreedAt == request.time
-          && !data.keys().hasAny(['refund'])
+          && !data.keys().hasAny([
+            'refund', 'confirmedAt', 'receiptEmailSentAt', 'receiptEmailTo',
+            'receiptEmailError', 'receiptEmailSendingAt'
+          ])
           && data.orderCode is string
           && data.orderCode.matches('^GO-[A-Z0-9]{4}$')
           && data.transferName is string
@@ -2953,6 +2971,41 @@ service cloud.firestore {
           && next.transferMemo.size() <= 200;
       }
 
+      function goOrderAdminUpdateOk() {
+        let next = request.resource.data;
+        return isAdmin()
+          && goOrderKeysOk(next)
+          && (resource.data.status != 'refund_pending'
+            || next.status in ['refund_pending', 'refunded'])
+          && (resource.data.status != 'refunded' || next.status == 'refunded')
+          && (!resource.data.keys().hasAny(['receiptEmailSentAt'])
+            || next.receiptEmailSentAt == resource.data.receiptEmailSentAt)
+          && (!resource.data.keys().hasAny(['receiptEmailTo'])
+            || next.receiptEmailTo == resource.data.receiptEmailTo)
+          && (
+            !(resource.data.status in ['reported', 'confirmed', 'paid', 'preparing', 'shipped'])
+            || next.status != 'cancelled'
+          )
+          && (
+            next.status != 'refund_pending'
+            || (
+              resource.data.status in ['reported', 'confirmed', 'paid', 'preparing', 'shipped', 'refund_pending']
+              && next.refund.amount == resource.data.totalAmount
+            )
+          )
+          && (
+            next.status != 'refunded'
+            || (
+              resource.data.status == 'refund_pending'
+              && resource.data.refund.amount == resource.data.totalAmount
+              && next.refund.bankDeletedAt == request.time
+              && next.refund.completedAt == request.time
+              && exists(/databases/$(database)/documents/goOrders/$(orderId)/private/refundBank)
+              && !existsAfter(/databases/$(database)/documents/goOrders/$(orderId)/private/refundBank)
+            )
+          );
+      }
+
       function goRefundBankSubmittedOk() {
         let next = request.resource.data;
         return isSignedIn()
@@ -2968,9 +3021,26 @@ service cloud.firestore {
           && (!resource.data.refund.keys().hasAny(['reason']) || next.refund.reason == resource.data.refund.reason);
       }
 
+      function goOrderBuyerReceiptEmailUpdateOk() {
+        let next = request.resource.data;
+        return isSignedIn()
+          && isNotSuspended()
+          && resource.data.uid == request.auth.uid
+          && resource.data.status in [
+            'awaiting_payment', 'reported', 'confirmed', 'paid', 'preparing', 'shipped', 'refund_pending'
+          ]
+          && !resource.data.keys().hasAny(['receiptEmailSentAt', 'receiptEmailSendingAt'])
+          && next.diff(resource.data).affectedKeys().hasOnly(['buyerEmail'])
+          && goOrderEmailOk(next.buyerEmail)
+          && goOrderKeysOk(next);
+      }
+
       allow read: if isAdmin() || (isSignedIn() && resource.data.uid == request.auth.uid);
       allow create: if goOrderCreateOk();
-      allow update: if (isAdmin() && goOrderKeysOk(request.resource.data)) || goOrderReportOk() || goRefundBankSubmittedOk();
+      allow update: if goOrderAdminUpdateOk()
+        || goOrderReportOk()
+        || goRefundBankSubmittedOk()
+        || goOrderBuyerReceiptEmailUpdateOk();
       allow delete: if isAdmin();
 
       match /private/{docId} {
