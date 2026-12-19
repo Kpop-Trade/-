@@ -2,6 +2,7 @@ import {
   useEffect,
   useLayoutEffect,
   useMemo,
+  useRef,
   useState,
   type PointerEvent as ReactPointerEvent,
   type ReactNode,
@@ -163,11 +164,22 @@ function legacyToTab(name: string | null | undefined): LiquidNavTab {
   return 'home'
 }
 
+function isXWebView() {
+  const root = document.documentElement
+  if (root.classList.contains('is-x-webview')) return true
+  if (/Twitter|TwitterAndroid|X\/|X-iOS/i.test(navigator.userAgent || '')) {
+    root.classList.add('is-x-webview')
+    return true
+  }
+  return false
+}
+
 export function LiquidNav({ initialTab = 'home' }: { initialTab?: LiquidNavTab }) {
   const [tab, setTab] = useState<LiquidNavTab>(initialTab)
   const [compact, setCompact] = useState(false)
   const [pressing, setPressing] = useState(false)
   const [dark, setDark] = useState(() => document.documentElement.classList.contains('is-dark-nav'))
+  const pendingNavRef = useRef<LiquidNavTab | null>(null)
 
   const options = useMemo(
     () =>
@@ -210,6 +222,10 @@ export function LiquidNav({ initialTab = 'home' }: { initialTab?: LiquidNavTab }
 
     let lastY = Math.max(0, window.scrollY || window.pageYOffset || 0)
     const onScroll = () => {
+      if (isXWebView()) {
+        setCompact(false)
+        return
+      }
       const y = window.scrollY || window.pageYOffset || 0
       if (y < 0) return
       const dy = y - lastY
@@ -217,7 +233,9 @@ export function LiquidNav({ initialTab = 'home' }: { initialTab?: LiquidNavTab }
       else if (dy >= 20) setCompact(true)
       lastY = y
     }
-    window.addEventListener('scroll', onScroll, { passive: true })
+    if (!isXWebView()) {
+      window.addEventListener('scroll', onScroll, { passive: true })
+    }
 
     return () => {
       window.removeEventListener('liquid-nav-set-tab', onSetTab as EventListener)
@@ -275,8 +293,14 @@ export function LiquidNav({ initialTab = 'home' }: { initialTab?: LiquidNavTab }
           onValueChange={(next) => {
             setTab(next)
             setCompact(false)
-            navigate(next)
-            requestAnimationFrame(applyDockBg)
+            pendingNavRef.current = next
+            // Paint the pill first. Page work waits until the next frame so iOS
+            // can finish the tab switch before binder rendering starts.
+            requestAnimationFrame(() => {
+              if (pendingNavRef.current !== next) return
+              navigate(next)
+              requestAnimationFrame(applyDockBg)
+            })
           }}
           options={[...options]}
           size="lg"

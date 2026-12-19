@@ -3818,11 +3818,10 @@ body.home-tab #load-more-wrap button:active {
   place-items: center;
   border: 1px solid rgba(255,255,255,.18);
   border-radius: 50%;
-  background: rgba(8,8,11,.72);
+  background: rgba(8,8,11,.88);
   color: #fff;
   font-size: 16px;
   line-height: 1;
-  backdrop-filter: blur(8px);
 }
 .mycards-group-card.is-favorite .mycards-group-card-favorite { color: #ff7eb3; }
 .mycards-group-card-copy {

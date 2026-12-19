@@ -1086,8 +1086,8 @@
   background: #fff;
   color: var(--db-ink);
   text-align: left;
-  box-shadow: 0 4px 12px rgba(42, 36, 48, .05);
-  transition: transform .16s ease, box-shadow .16s ease;
+  box-shadow: 0 1px 2px rgba(42, 36, 48, .06);
+  transition: transform .16s ease;
 }
 
 .digital-binder-pocket:active {
