@@ -162,30 +162,32 @@
   }
 
   function displayName() {
-    // Prefer the same helpers mypage uses — never Auth displayName via DOM leftovers.
-    if (typeof window.getMyDisplayName === "function" && currentUser()) {
-      const name = String(window.getMyDisplayName() || "").trim();
-      if (name) return name;
+    const user = currentUser();
+    if (!user) return "ゲスト";
+    // Shared Firestore/cache profile first. Do not read Auth displayName or stale mypage text.
+    if (window.MyBiasProfileIdentity?.resolveDisplayName) {
+      const resolved = String(window.MyBiasProfileIdentity.resolveDisplayName(user, window.userData) || "").trim();
+      if (resolved) return resolved;
+      return "ログイン済み";
     }
-    const mypage = document.getElementById("mypage-name");
-    const text = mypage
-      ? String(Array.from(mypage.childNodes).find((n) => n.nodeType === Node.TEXT_NODE)?.nodeValue || "").trim()
-      : "";
-    if (text && text !== "ゲスト" && text !== "Guest") return text;
-    return currentUser() ? "ログイン済み" : "ゲスト";
+    if (typeof window.getMyDisplayName === "function") {
+      const name = String(window.getMyDisplayName() || "").trim();
+      if (name && name !== "匿名ファン") return name;
+    }
+    return "ログイン済み";
   }
 
   function profilePhoto() {
-    // Same source as mypage: app profile helpers first. Do not fall back to Auth via #user-avatar.
+    const user = currentUser();
+    if (!user) return "";
+    if (window.MyBiasProfileIdentity?.resolvePhoto) {
+      return String(window.MyBiasProfileIdentity.resolvePhoto(user, window.userData) || "").trim();
+    }
     if (typeof window.getMyProfilePhoto === "function") {
       return String(window.getMyProfilePhoto() || "").trim();
     }
     if (typeof window.getAppProfilePhoto === "function") {
       return String(window.getAppProfilePhoto() || "").trim();
-    }
-    const mypage = document.getElementById("mypage-avatar");
-    if (mypage && !mypage.classList.contains("hidden") && mypage.getAttribute("src")) {
-      return mypage.getAttribute("src");
     }
     return "";
   }

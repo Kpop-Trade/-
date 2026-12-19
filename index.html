@@ -5214,7 +5214,7 @@ html.kp-ptr-pulling body {
   <script src="./js/ai-support.js?v=202612140844"></script>
   <script src="./js/daily-gacha.js?v=20261219-like-haptic"></script>
   <script src="./js/auth-last-provider.js?v=20261218-login-modal"></script>
-  <script type="module" src="./js/app-main.js?v=20261219-like-haptic"></script>
+  <script type="module" src="./js/app-main.js?v=20261219-profile-identity"></script>
   <script type="module" src="./js/go-bank.js?v=20261219-go-cart"></script>
   <script type="module" src="./js/guest-login-screen.js?v=20261218-login-modal"></script>
 
@@ -8953,6 +8953,8 @@ window.ILLIT_CARD_ALBUMS = ILLIT_CARD_ALBUMS;
         userData.firestoreDocument = { ...(userData.firestoreDocument || {}), profile: userData.profile };
         profileDataUid = currentUser.uid;
         profileDataServerConfirmedUid = currentUser.uid;
+        window.MyBiasProfileIdentity?.publishSharedProfile?.({ profile: userData.profile });
+        window.saveLocalProfileCache?.(currentUser.uid, userData.firestoreDocument);
       } catch (e) {
         console.error(e);
         return /* alert hidden */ console.log("失敗しました。\n" + (e?.code || e?.message || ""));
@@ -8972,9 +8974,10 @@ window.ILLIT_CARD_ALBUMS = ILLIT_CARD_ALBUMS;
       if (!document.getElementById("mypage-section").classList.contains("hidden")) window.renderRewards();
       renderSellTab();
       if (currentUser) {
-        document.getElementById("user-name").innerText = getMyDisplayName();
+        document.getElementById("user-name").innerText = window.getMyDisplayName?.() || getMyDisplayName();
         updateUserAvatar();
         fillMyPageHeader();
+        window.notifyProfileIdentityChanged?.();
       }
       updateBadge();
       renderTodoListIfOpen();
@@ -9041,22 +9044,27 @@ window.ILLIT_CARD_ALBUMS = ILLIT_CARD_ALBUMS;
     }
     function getMyProfilePhoto() {
       if (!currentUser) return "";
-      const data = ownedAppProfileData();
-      if (data) {
-        const storedPhoto = getFirestoreProfilePhoto(data);
-        if (storedPhoto !== null) return storedPhoto;
-        return "";
+      if (window.MyBiasProfileIdentity?.resolvePhoto) {
+        return window.MyBiasProfileIdentity.resolvePhoto(currentUser, userData);
       }
-      return authProfilePhoto();
+      const data = ownedAppProfileData() || (window.MyBiasProfileIdentity?.hasProfilePayload?.(window.userData) ? window.userData : null);
+      if (data) {
+        const storedPhoto = getFirestoreProfilePhoto(data.firestoreDocument || data);
+        if (storedPhoto !== null) return storedPhoto;
+        return authProfilePhoto();
+      }
+      return "";
     }
     function authProfilePhoto() {
       const providers = Array.isArray(currentUser?.providerData) ? currentUser.providerData : [];
       return [currentUser?.photoURL, ...providers.map((provider) => provider?.photoURL)].find(isProfilePhotoSource) || "";
     }
-    window.getMyProfilePhoto = getMyProfilePhoto;
-    window.getAppProfilePhoto = function() {
-      return getMyProfilePhoto();
-    };
+    if (!window.__appMainOwnsFirestoreSubscriptions || typeof window.getMyProfilePhoto !== "function") {
+      window.getMyProfilePhoto = getMyProfilePhoto;
+      window.getAppProfilePhoto = function() {
+        return getMyProfilePhoto();
+      };
+    }
     window.notifyProfileIdentityChanged = window.notifyProfileIdentityChanged || function() {
       try { window.dispatchEvent(new CustomEvent("mybias-profile-updated")); } catch (_) {}
       window.MyBiasSideDrawer?.refreshIdentity?.();
@@ -9077,6 +9085,9 @@ window.ILLIT_CARD_ALBUMS = ILLIT_CARD_ALBUMS;
     }
     function getMyDisplayName() {
       if (!currentUser) return "匿名ファン";
+      if (window.MyBiasProfileIdentity?.resolveDisplayName) {
+        return window.MyBiasProfileIdentity.resolveDisplayName(currentUser, userData) || "ログイン済み";
+      }
       const nicknameFields = ["nickname", "nickName", "username", "userName", "user_name"];
       const displayFields = ["displayName", "display_name", "fullName"];
       const owned = ownedAppProfileData();
@@ -9111,7 +9122,9 @@ window.ILLIT_CARD_ALBUMS = ILLIT_CARD_ALBUMS;
       if (authName) return String(authName).trim();
       return "匿名ファン";
     }
-    window.getMyDisplayName = getMyDisplayName;
+    if (!window.__appMainOwnsFirestoreSubscriptions || typeof window.getMyDisplayName !== "function") {
+      window.getMyDisplayName = getMyDisplayName;
+    }
 
     let onboardingBound = false;
     let onboardingPendingPhoto = null;
@@ -20457,7 +20470,8 @@ function getAiCardVectors() {
   <script src="./js/digital-binder.js?v=20261219-binder-dark"></script>
 <script src="./js/binder-hub.js?v=20261219-binder-dark"></script>
 <script src="./js/ios-page-transitions.js?v=20261219-swipe-perf"></script>
-<script src="./js/side-drawer.js?v=20261219-drawer-haptic"></script>
+<script src="./js/profile-identity.js?v=20261219-profile-identity"></script>
+<script src="./js/side-drawer.js?v=20261219-profile-identity"></script>
 <script src="./mybias-liquid-glass.js?v=20261219-like-haptic"></script>
 <script src="./js/x-integration.js?v=202612140844"></script>
 <script>window.XIntegration&&window.XIntegration.mount()</script>

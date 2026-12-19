@@ -1253,6 +1253,7 @@ function postsEmptyHtml(msg, hint, extraClass = "") {
     let earlyUploaderBadgeImageLoadError = null;
     let pendingEarlyUploaderBadgeImage = "";
     let reviewState = { tradeId: null, done: null }, selectedRating = 0, sendingImage = false, roomBoxKey = null, userData = { profile: {}, blocked: [], likes: [], reads: {}, notifications: [], cancelHistory: [], myCards: {}, myCardDetails: {}, collectionPublic: true, customCards: [], cardWatch: {}, points: 0, collectorPoints: 0, uploadedCardCount: 0, earlyUploader: false, earlyUploaderNumber: 0, showCollectorBadge: true, extraBinderSlots: 0, pointHistory: [], inviteCode: "", loginStamps: [], lastLoginBonusDate: "", lastDailyLotteryDate: "", lastDailyLotteryPoints: 0, registrationBonusGranted: false, profileBonusGranted: false, referredBy: "" };
+    window.userData = userData;
     let pointsBalanceLoaded = false;
     window.__authStateResolved = false;
     window.__pointsBalanceLoaded = false;
@@ -7928,16 +7929,19 @@ window.triggerHeartPop = function(button) {
     }
     function getMyProfilePhoto() {
       if (!currentUser) return "";
+      if (window.MyBiasProfileIdentity?.resolvePhoto) {
+        return window.MyBiasProfileIdentity.resolvePhoto(currentUser, userData);
+      }
       const data = ownedAppProfileData();
       if (data) {
         const storedPhoto = getFirestoreProfilePhoto(data);
-        // null = never set in app doc → initials (do not paint Google Auth over app state)
+        // null = never set in app doc → Auth only after Firestore is known
         // "" = explicitly cleared in app → initials
         if (storedPhoto !== null) return storedPhoto;
-        return "";
+        return authProfilePhoto();
       }
-      // Profile doc not loaded yet: provisional Auth photo only until Firestore arrives.
-      return authProfilePhoto();
+      // Profile doc not loaded yet: do not flash the Google photo.
+      return "";
     }
     function authProfilePhoto() {
       const providers = Array.isArray(currentUser?.providerData) ? currentUser.providerData : [];
@@ -7993,6 +7997,9 @@ window.triggerHeartPop = function(button) {
     }
     function getMyDisplayName() {
       if (!currentUser) return "匿名ファン";
+      if (window.MyBiasProfileIdentity?.resolveDisplayName) {
+        return window.MyBiasProfileIdentity.resolveDisplayName(currentUser, userData) || "ログイン済み";
+      }
       // App nickname first — never let Auth displayName override a saved app nickname.
       const nicknameFields = ["nickname", "nickName", "username", "userName", "user_name"];
       const displayFields = ["displayName", "display_name", "fullName"];
@@ -9490,7 +9497,8 @@ window.login = function() { if (typeof window.loginWithGoogle === "function") re
       syncMypageAuthUi(live);
       const nameEl = document.getElementById("mypage-name");
       if (live && nameEl && /^(ゲスト|Guest)/.test((nameEl.textContent || "").trim())) {
-        const label = String(live.displayName || "").trim() || "ログイン済み";
+        const resolved = typeof getMyDisplayName === "function" ? String(getMyDisplayName() || "").trim() : "";
+        const label = (resolved && resolved !== "匿名ファン") ? resolved : "ログイン済み";
         const nameText = Array.from(nameEl.childNodes).find((node) => node.nodeType === Node.TEXT_NODE);
         if (nameText) nameText.nodeValue = label;
         else nameEl.insertBefore(document.createTextNode(label), nameEl.firstChild);
