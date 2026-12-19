@@ -107,14 +107,14 @@
   <script src="https://cdnjs.cloudflare.com/ajax/libs/jszip/3.10.1/jszip.min.js?v=202612140844"></script>
 
   <script src="./js/tailwind-config.js?v=202612140844"></script>
-  <link rel="stylesheet" href="./styles.css?v=20261219-x-inapp">
+  <link rel="stylesheet" href="./styles.css?v=20261219-binder-perf">
   <link rel="stylesheet" href="./css/listing-tap.css?v=20261219-listing-light">
   <link rel="stylesheet" href="./css/social-feed.css?v=20261219-x-inapp">
   <link rel="stylesheet" href="./css/smart-card-scanner.css?v=20261219-x-inapp">
   <link rel="stylesheet" href="./liquid-glass.css?v=20261219-x-inapp">
-  <link rel="stylesheet" href="./mycards-binder.css?v=20261219-x-inapp">
+  <link rel="stylesheet" href="./mycards-binder.css?v=20261219-binder-perf">
   <link rel="stylesheet" href="./card-3d-view.css?v=20261219-x-inapp">
-  <link rel="stylesheet" href="./digital-binder.css?v=20261219-binder-share">
+  <link rel="stylesheet" href="./digital-binder.css?v=20261219-binder-perf">
   <link rel="stylesheet" href="./css/binder-x-share.css?v=20261219-binder-share">
   <script>
     (function () {
@@ -139,7 +139,7 @@
       };
     })();
   </script>
-  <link rel="stylesheet" href="./binder-hub.css?v=20261219-x-inapp">
+  <link rel="stylesheet" href="./binder-hub.css?v=20261219-binder-perf">
   <link rel="stylesheet" href="./kpop-groups.css?v=20261219-x-inapp">
   <link rel="stylesheet" href="./itunes-albums.css?v=20261219-binder-dark">
   <link rel="stylesheet" href="./account-settings.css?v=20261219-x-inapp">
@@ -5264,7 +5264,7 @@ html.kp-ptr-pulling body {
   <script src="./js/ai-support.js?v=20261219-x-inapp"></script>
   <script src="./js/daily-gacha.js?v=20261219-haptic-whitelist"></script>
   <script src="./js/auth-last-provider.js?v=20261218-login-modal"></script>
-  <script type="module" src="./js/app-main.js?v=20261219-haptic-whitelist"></script>
+  <script type="module" src="./js/app-main.js?v=20261219-binder-perf"></script>
   <script src="./js/x-in-app-browser.js?v=20261219-x-inapp"></script>
   <script type="module" src="./js/go-bank.js?v=20261219-go-photo-upload"></script>
   <script type="module" src="./js/guest-login-screen.js?v=20261219-x-inapp"></script>
@@ -7649,9 +7649,14 @@ window.ILLIT_CARD_ALBUMS = ILLIT_CARD_ALBUMS;
           .catch((error) => console.error("Home present campaign load failed:", error));
       }
       if (tab === "binder") {
-        scheduleTabWork(() => {
-          if (typeof window.openBinderHub === "function") window.openBinderHub();
-          else if (typeof window.openDigitalBinderPage === "function") window.openDigitalBinderPage();
+        requestAnimationFrame(() => {
+          requestAnimationFrame(() => {
+            setTimeout(() => {
+              if (currentPageTab !== "binder") return;
+              if (typeof window.openBinderHub === "function") window.openBinderHub();
+              else if (typeof window.openDigitalBinderPage === "function") window.openDigitalBinderPage();
+            }, 0);
+          });
         });
       }
 
@@ -20518,7 +20523,7 @@ function getAiCardVectors() {
 })();
 </script>
 <script src="./js/account-settings.js?v=202612140844"></script>
-  <script src="./js/digital-binder.js?v=20261219-binder-share"></script>
+  <script src="./js/digital-binder.js?v=20261219-binder-perf"></script>
   <script src="./js/binder-x-share.js?v=20261219-binder-share3"></script>
 <script src="./js/binder-hub.js?v=20261219-binder-dark"></script>
 <script src="./js/ios-page-transitions.js?v=20261219-swipe-perf"></script>

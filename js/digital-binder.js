@@ -11,6 +11,8 @@
   let unlockListingsCache = null;
   let unlockListingsReady = false;
   let unlockListingsLoading = false;
+  let libraryMemoryKey = "";
+  let libraryRenderKey = "";
   let adminUnlockBinderIds = new Set();
   let userWideAdminUnlocked = false;
   let adminUnlocksLoadedFor = "";
@@ -836,6 +838,8 @@
     } catch (error) {
       console.error("Digital binder index could not be saved:", error);
     }
+    libraryMemoryKey = `${indexKey()}|${uid()}`;
+    libraryRenderKey = "";
   }
 
   function upsertLibraryEntry(binderData) {
@@ -900,7 +904,13 @@
     return recovered;
   }
 
-  function loadLibrary() {
+  function librarySignature() {
+    return library.map((item) => `${item.id}:${item.updatedAt || 0}:${item.cardCount || 0}:${item.locked ? 1 : 0}:${item.adminUnlocked ? 1 : 0}`).join("|");
+  }
+
+  function loadLibrary(options = {}) {
+    const memoryKey = `${indexKey()}|${uid()}`;
+    if (!options.force && libraryMemoryKey === memoryKey && library.length) return;
     library = [];
     try {
       const raw = JSON.parse(localStorage.getItem(indexKey()) || "null");
@@ -929,6 +939,7 @@
     }
     if (!library.length) migrateLegacyBinder();
     recoverLibraryFromStorage();
+    libraryMemoryKey = memoryKey;
   }
 
   function migrateGuestBindersToUser() {
@@ -1261,7 +1272,7 @@
             ? "is-want"
             : "";
       const image = item.image
-        ? `<img src="${escapeHtml(item.image)}" alt="" loading="lazy" decoding="async">`
+        ? `<img src="${escapeHtml(item.image)}" alt="" loading="lazy" decoding="async" width="120" height="168">`
         : `<span class="digital-binder-pocket-placeholder">🃏</span>`;
       const backBadge = item.backImageUrl ? `<span class="digital-binder-back-badge" data-action="flip-pocket" data-kind="${kind}" data-id="${escapeHtml(item.id)}" role="button" tabindex="0" aria-label="裏面写真を3D表示">↻ 3D</span>` : "";
       const albumName = cleanBinderDisplayTitle(item.albumName || "");
@@ -1438,6 +1449,9 @@
     renderUnlockPanel();
     const list = byId("digital-binder-library-list");
     if (!list) return;
+    const nextKey = librarySignature();
+    if (libraryRenderKey === nextKey && list.childElementCount) return;
+    libraryRenderKey = nextKey;
     if (!library.length) {
       list.innerHTML = `
         <div class="digital-binder-library-empty">
@@ -2427,7 +2441,7 @@
     }
     container.innerHTML = filtered.map((item, index) => {
       const image = item.image
-        ? `<img src="${escapeHtml(item.image)}" alt="" loading="lazy">`
+        ? `<img src="${escapeHtml(item.image)}" alt="" loading="lazy" decoding="async" width="56" height="72">`
         : `<span class="digital-binder-listing-placeholder">🃏</span>`;
       return `<button type="button" class="digital-binder-listing-row" data-action="import-listing" data-index="${index}">
         ${image}<span><strong>${escapeHtml(cleanBinderDisplayTitle(item.title) || "トレカ")}</strong><small>${escapeHtml(item.sourceType === "my-card" ? [item.member, item.series, "Myトレカ"].filter(Boolean).join(" · ") : item.member || "出品中")}</small></span>
@@ -2699,12 +2713,24 @@
       return;
     }
     lastBinderOpenAt = now;
-    console.log("[digital-binder] open requested");
     placeDigitalBinderPage(page, { embedded: embedded || hubVisible });
     try {
       migrateGuestBindersToUser();
       loadLibrary();
-      showLibraryView();
+      const list = byId("digital-binder-library-list");
+      const canReuseLibrary = viewMode === "library"
+        && list
+        && list.childElementCount
+        && libraryRenderKey
+        && libraryRenderKey === librarySignature();
+      if (canReuseLibrary) {
+        byId("digital-binder-library")?.classList.remove("hidden");
+        byId("digital-binder-editor-view")?.classList.add("hidden");
+        page.classList.add("is-library-mode");
+        page.classList.remove("is-editor-mode");
+      } else {
+        showLibraryView();
+      }
       Promise.all([refreshUnlockListingsFromFirestore(), refreshAdminUnlocksFromFirestore()])
         .then(() => {
           syncBinderOverageState({ quiet: true });

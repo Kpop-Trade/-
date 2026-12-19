@@ -2,6 +2,7 @@ import {
   useEffect,
   useLayoutEffect,
   useMemo,
+  useRef,
   useState,
   type PointerEvent as ReactPointerEvent,
   type ReactNode,
@@ -178,6 +179,7 @@ export function LiquidNav({ initialTab = 'home' }: { initialTab?: LiquidNavTab }
   const [compact, setCompact] = useState(false)
   const [pressing, setPressing] = useState(false)
   const [dark, setDark] = useState(() => document.documentElement.classList.contains('is-dark-nav'))
+  const pendingNavRef = useRef<LiquidNavTab | null>(null)
 
   const options = useMemo(
     () =>
@@ -291,8 +293,14 @@ export function LiquidNav({ initialTab = 'home' }: { initialTab?: LiquidNavTab }
           onValueChange={(next) => {
             setTab(next)
             setCompact(false)
-            navigate(next)
-            requestAnimationFrame(applyDockBg)
+            pendingNavRef.current = next
+            // Paint the pill first. Page work waits until the next frame so iOS
+            // can finish the tab switch before binder rendering starts.
+            requestAnimationFrame(() => {
+              if (pendingNavRef.current !== next) return
+              navigate(next)
+              requestAnimationFrame(applyDockBg)
+            })
           }}
           options={[...options]}
           size="lg"
