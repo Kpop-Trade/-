@@ -613,6 +613,10 @@
   }
 
   function openOwnProfile() {
+    // Drawer profile is an overlay on the current screen, not the mypage tab.
+    // Keep _profileTabMode off so ← / swipe returns to the screen underneath.
+    window._profileTabMode = false;
+    window._profileViewingOtherFromTab = false;
     if (typeof window.openMyCollectorProfile === "function") {
       window.openMyCollectorProfile();
       return;
