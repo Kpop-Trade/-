@@ -1466,6 +1466,12 @@ function postsEmptyHtml(msg, hint, extraClass = "") {
     let myCardsDirectoryGroupsCache = null;
     let myCardsCatalogSourceSnapshot = null;
     let myCardsListSourceSnapshot = null;
+    let myCardsGroupBuckets = null;
+    let myCardsGroupBucketsSnapshot = null;
+    const myCardsGroupCoverCache = new Map();
+    let myCardsDirectoryPaintKey = "";
+    let myCardsDirectoryRenderToken = 0;
+    let myCardsOpenGeneration = 0;
     let myCardsTemplateStatusVersion = 0;
     let myListingCardIdsCache = null;
     let myCardsLoadMoreObserver = null;
@@ -3729,6 +3735,15 @@ window.triggerHeartPop = function(button) {
       const scheduleTabWork = work => requestAnimationFrame(() => {
         if (currentPageTab === tab) work();
       });
+      const scheduleBinderPaint = work => {
+        requestAnimationFrame(() => {
+          requestAnimationFrame(() => {
+            setTimeout(() => {
+              if (currentPageTab === tab) work();
+            }, 0);
+          });
+        });
+      };
       const presentBanner = document.getElementById("home-present-banner");
       if (presentBanner) {
         const showBanner = tab === "home" && activePresentCampaigns.length > 0;
@@ -3769,7 +3784,7 @@ window.triggerHeartPop = function(button) {
           .catch((error) => console.error("Home present campaign load failed:", error));
       }
       if (tab === "binder") {
-        scheduleTabWork(() => {
+        scheduleBinderPaint(() => {
           if (typeof window.openBinderHub === "function") window.openBinderHub();
           else if (typeof window.openDigitalBinderPage === "function") window.openDigitalBinderPage();
         });
@@ -29138,6 +29153,10 @@ window.buildAndDownloadCardPackZip = async function() {
         myCardsGroupIndexCache.clear();
         myCardsDirectoryAlbumIndexCache.clear();
         myCardsDirectoryAlbumsCache.clear();
+        myCardsGroupBuckets = null;
+        myCardsGroupBucketsSnapshot = null;
+        myCardsGroupCoverCache.clear();
+        myCardsDirectoryPaintKey = "";
         myListingCardIdsCache = null;
         myCardsCatalogSourceSnapshot = {
           ...sources,
@@ -29234,6 +29253,65 @@ window.buildAndDownloadCardPackZip = async function() {
       const normalized = window.normalizeKpopGroup?.(raw) || raw;
       return normalized === selectedGroup;
     }
+    function myCardsCardGroupKey(card) {
+      const raw = String(card?.kpopGroup || card?.group || card?.groupId || card?.groupName || "").trim();
+      if (!raw || raw === "指定なし" || raw === "すべて") return "ILLIT";
+      return window.normalizeKpopGroup?.(raw) || raw;
+    }
+    function addCardToMyCardsGroupBucket(buckets, group, card) {
+      if (!card || card.id == null || !group) return;
+      const annotated = annotateCardImageSource(card);
+      if (!shouldIncludeCardInBinder(annotated)) return;
+      let unique = buckets.get(group);
+      if (!unique) {
+        unique = new Map();
+        buckets.set(group, unique);
+      }
+      const id = String(annotated.id);
+      if (!unique.has(id)) unique.set(id, annotated);
+      else {
+        const prev = unique.get(id);
+        unique.set(id, isUserRegisteredCard(annotated) && !isUserRegisteredCard(prev) ? annotated : prev);
+      }
+    }
+    function ensureMyCardsGroupBuckets() {
+      const sources = getMyCardsIndexSources();
+      if (myCardsGroupBuckets && myCardsCatalogSourcesMatch(myCardsGroupBucketsSnapshot, sources)) {
+        return myCardsGroupBuckets;
+      }
+      const buckets = new Map();
+      const illitAlbumIds = new Set(ILLIT_CARD_ALBUMS.map((album) => album.id));
+      ILLIT_CARD_ALBUMS.forEach((album) => {
+        (album.cards || []).forEach((card) => addCardToMyCardsGroupBucket(buckets, "ILLIT", card));
+      });
+      sources.staticCards.forEach((card) => {
+        const group = myCardsCardGroupKey(card);
+        if (group === "ILLIT") {
+          if (!illitAlbumIds.has(card.albumId) || !cardBelongsToGroup(card, "ILLIT")) return;
+          addCardToMyCardsGroupBucket(buckets, "ILLIT", card);
+          return;
+        }
+        if (cardBelongsToGroup(card, group)) addCardToMyCardsGroupBucket(buckets, group, card);
+      });
+      const absorb = (card) => {
+        const group = myCardsCardGroupKey(card);
+        if (cardBelongsToGroup(card, group)) addCardToMyCardsGroupBucket(buckets, group, card);
+      };
+      sources.catalogCards.forEach(absorb);
+      sources.customCards.forEach(absorb);
+      const resolved = new Map();
+      buckets.forEach((unique, group) => resolved.set(group, Array.from(unique.values())));
+      myCardsGroupBuckets = resolved;
+      myCardsGroupBucketsSnapshot = {
+        ...sources,
+        staticLength: sources.staticCards.length,
+        catalogLength: sources.catalogCards.length,
+        customLength: sources.customCards.length
+      };
+      myCardsGroupIndexCache.clear();
+      myCardsGroupCoverCache.clear();
+      return myCardsGroupBuckets;
+    }
     function getCardsForGroup(group, sort = true) {
       const selectedGroup = window.normalizeKpopGroup?.(group) || "ILLIT";
       const sources = getMyCardsIndexSources();
@@ -29249,29 +29327,7 @@ window.buildAndDownloadCardPackZip = async function() {
         }
         return sort ? cached.sortedCards : cached.cards;
       }
-      const cards = selectedGroup === "ILLIT"
-        ? baseCards.flat()
-        : [];
-      cards.push(...sources.staticCards.filter(card => selectedGroup === "ILLIT"
-        ? ILLIT_CARD_ALBUMS.some(album => album.id === card.albumId) && cardBelongsToGroup(card, "ILLIT")
-        : cardBelongsToGroup(card, selectedGroup)));
-      cards.push(
-        ...sources.catalogCards.filter(card => cardBelongsToGroup(card, selectedGroup)),
-        ...sources.customCards.filter(card => cardBelongsToGroup(card, selectedGroup))
-      );
-      const unique = new Map();
-      cards.forEach((card) => {
-        if (!card || card.id == null) return;
-        const annotated = annotateCardImageSource(card);
-        if (!shouldIncludeCardInBinder(annotated)) return;
-        const id = String(annotated.id);
-        if (!unique.has(id)) unique.set(id, annotated);
-        else {
-          const prev = unique.get(id);
-          unique.set(id, isUserRegisteredCard(annotated) && !isUserRegisteredCard(prev) ? annotated : prev);
-        }
-      });
-      const indexedCards = Array.from(unique.values());
+      const indexedCards = (ensureMyCardsGroupBuckets().get(selectedGroup) || EMPTY_MY_CARDS_ARRAY).slice();
       const entry = {
         ...sources,
         staticLength: sources.staticCards.length,
@@ -29283,8 +29339,33 @@ window.buildAndDownloadCardPackZip = async function() {
         sortedCards: sort ? sortBinderCardsUserFirst(indexedCards) : null,
         sortedOwnedCards: sort ? sources.ownedCards : null
       };
-      setMyCardsIndexCache(myCardsGroupIndexCache, selectedGroup, entry, 12);
+      setMyCardsIndexCache(myCardsGroupIndexCache, selectedGroup, entry, 48);
       return sort ? entry.sortedCards : indexedCards;
+    }
+    function binderDisplayImageUrl(url) {
+      const src = String(url || "").trim();
+      if (!src) return "";
+      return src.replace(/(^|\/)cards_clean\/([^/?#]+)\.jpe?g(?=$|[?#])/i, "$1cards_web/$2.webp");
+    }
+    function binderImageFallbackAttr(original, display) {
+      const full = String(original || "").trim();
+      const shown = String(display || "").trim();
+      if (!full || !shown || full === shown) return "";
+      return ` data-full-src="${escapeHtml(full)}"`;
+    }
+    function myCardsDirectoryPaintSignature() {
+      const sources = getMyCardsIndexSources();
+      return [
+        sources.staticCards.length,
+        sources.catalogCards.length,
+        sources.customCards.length,
+        sources.templateVersion,
+        sources.uid,
+        myCardsDirectoryStep,
+        myCardsGroup,
+        myCardsDirectoryAlbumKey,
+        myCardsMember
+      ].join("|");
     }
     window.getAlbumCards = getAlbumCards;
     window.getMyCardsForGroup = getCardsForGroup;
@@ -29821,12 +29902,19 @@ window.buildAndDownloadCardPackZip = async function() {
       setMyCardsTab("own");
       resetMyCardsVisibleCount();
 
-      // 初回は軽量表示し、データ取得後も最大27枚だけ描画する。
-      renderMyCardsAlbumTabs();
-      renderMyCardsMemberTabs();
-      renderMyCardsDirectory();
-      renderMyCardsList();
+      const grid = document.getElementById("mycards-directory-grid");
+      const expectedGroupCount = getMyCardsDirectoryGroups().length;
+      const paintedGroupCount = grid ? grid.querySelectorAll(".mycards-group-card").length : 0;
+      const canReusePaint = !!(grid && myCardsDirectoryPaintKey && expectedGroupCount > 0 && paintedGroupCount === expectedGroupCount);
+      // 既存のグループ一覧があれば先に見せ、重い再描画は差分があるときだけ行う。
+      if (!canReusePaint) {
+        renderMyCardsAlbumTabs();
+        renderMyCardsMemberTabs();
+        renderMyCardsList();
+      }
 
+      const openGeneration = ++myCardsOpenGeneration;
+      const beforeSignature = myCardsDirectoryPaintSignature();
       try {
         await Promise.all([
           ensureCardPhotosLoaded(myCardsAlbum),
@@ -29838,11 +29926,15 @@ window.buildAndDownloadCardPackZip = async function() {
         console.warn("mycards load:", e);
         showToast("トレカ情報の一部を読み込めませんでした", "error");
       }
+      if (openGeneration !== myCardsOpenGeneration || !isMyCardsPageOpen()) return;
 
-      renderMyCardsAlbumTabs();
-      renderMyCardsMemberTabs();
-      renderMyCardsDirectory();
-      renderMyCardsList({ preserveLimit: true });
+      const afterSignature = myCardsDirectoryPaintSignature();
+      const paintedAfter = grid ? grid.querySelectorAll(".mycards-group-card").length : 0;
+      if (!canReusePaint || beforeSignature !== afterSignature || paintedAfter !== getMyCardsDirectoryGroups().length) {
+        renderMyCardsAlbumTabs();
+        renderMyCardsMemberTabs();
+        renderMyCardsList({ preserveLimit: true });
+      }
       const pub = document.getElementById("mycards-public");
       if (pub) pub.checked = !!userData.collectionPublic;
       renderMyCardsShareStats();
@@ -29898,7 +29990,6 @@ window.buildAndDownloadCardPackZip = async function() {
       }
       renderMyCardsAlbumTabs();
       renderMyCardsMemberTabs();
-      renderMyCardsDirectory();
       renderMyCardsList();
       const pub = document.getElementById("mycards-public");
       if (pub) pub.checked = !!userData.collectionPublic;
@@ -30392,18 +30483,38 @@ window.buildAndDownloadCardPackZip = async function() {
       };
     }
     function getMyCardsDirectoryGroupCover(group) {
+      const sources = getMyCardsIndexSources();
+      const cached = myCardsGroupCoverCache.get(group);
+      if (cached && myCardsCatalogSourcesMatch(cached, sources) && cached.adminCover === (readAdminGroupCoverCache(group)?.coverImageUrl || "")) {
+        return cached.cover;
+      }
       const albums = getMyCardsDirectoryAlbums(group);
       const saved = readAdminGroupCoverCache(group)?.coverImageUrl || "";
       const albumCovers = albums.map(album => ({ album, ...getMyCardsDirectoryAlbumCover(album) }));
       const fallbackCard = getCardsForGroup(group, false).find(card => resolvePhotocardImageUrl(card));
       const cardFallback = fallbackCard ? resolvePhotocardImageUrl(fallbackCard) : "";
       const savedFallback = albumCovers.find(cover => cover.adminCover || cover.itunesCover)?.fallback || cardFallback;
-      if (saved) return { image: saved, fallback: savedFallback };
-      const officialAlbumCover = albumCovers.find(cover => cover.adminCover || cover.itunesCover);
-      if (officialAlbumCover) return { image: officialAlbumCover.image, fallback: officialAlbumCover.fallback || cardFallback };
-      const albumWithCards = albumCovers.find(cover => cover.fallback);
-      if (albumWithCards) return { image: albumWithCards.fallback, fallback: "" };
-      return { image: cardFallback, fallback: "" };
+      let cover;
+      if (saved) cover = { image: saved, fallback: savedFallback };
+      else {
+        const officialAlbumCover = albumCovers.find(item => item.adminCover || item.itunesCover);
+        if (officialAlbumCover) cover = { image: officialAlbumCover.image, fallback: officialAlbumCover.fallback || cardFallback };
+        else {
+          const albumWithCards = albumCovers.find(item => item.fallback);
+          cover = albumWithCards
+            ? { image: albumWithCards.fallback, fallback: "" }
+            : { image: cardFallback, fallback: "" };
+        }
+      }
+      myCardsGroupCoverCache.set(group, {
+        ...sources,
+        staticLength: sources.staticCards.length,
+        catalogLength: sources.catalogCards.length,
+        customLength: sources.customCards.length,
+        adminCover: saved,
+        cover
+      });
+      return cover;
     }
     function ensureMyCardsDirectoryAlbumArt(group, albums) {
       albums.forEach(album => {
@@ -30454,8 +30565,9 @@ window.buildAndDownloadCardPackZip = async function() {
       const cards = getCardsForGroup(group, false);
       const cover = getMyCardsDirectoryGroupCover(group);
       const favorite = (window.getFavoriteKpopGroups?.() || []).includes(group);
+      const coverSrc = binderDisplayImageUrl(cover.image);
       const imageHtml = cover.image
-        ? `<img src="${escapeHtml(cover.image)}" data-fallback-src="${escapeHtml(cover.fallback || "")}" alt="" loading="lazy" decoding="async" onerror="if(this.dataset.fallbackSrc&&this.dataset.fallbackSrc!==this.src){this.src=this.dataset.fallbackSrc;this.dataset.fallbackSrc=''}else{this.remove()}">`
+        ? `<img src="${escapeHtml(coverSrc)}"${binderImageFallbackAttr(cover.image, coverSrc)} data-fallback-src="${escapeHtml(cover.fallback || "")}" alt="" loading="lazy" decoding="async" width="180" height="190" onerror="if(this.dataset.fullSrc&&this.dataset.fullSrc!==this.src){this.src=this.dataset.fullSrc;this.dataset.fullSrc=''}else if(this.dataset.fallbackSrc&&this.dataset.fallbackSrc!==this.src){this.src=this.dataset.fallbackSrc;this.dataset.fallbackSrc=''}else{this.remove()}">`
         : "";
       return `<article class="mycards-group-card${favorite ? " is-favorite" : ""}" data-my-cards-group-cover="${escapeHtml(group)}" style="--member-hue:${(index * 47 + 214) % 360}">
         <span class="mycards-group-card-cover-wrap">
@@ -30498,9 +30610,10 @@ window.buildAndDownloadCardPackZip = async function() {
     function getMyCardsDirectoryTileHtml({ action, key, title, count, ownedCount, countLabel, image, memberPhoto, fallback, initial, hue }) {
       const escapedTitle = escapeHtml(title);
       const imageSource = action === "member" ? memberPhoto : image;
+      const displaySource = action === "member" ? imageSource : binderDisplayImageUrl(imageSource);
       const fallbackSource = action === "member" ? "" : fallback || "";
       const imageHtml = imageSource
-        ? `<img src="${escapeHtml(imageSource)}" data-fallback-src="${escapeHtml(fallbackSource)}" alt="" loading="lazy" decoding="async" onerror="if(this.dataset.fallbackSrc&&this.dataset.fallbackSrc!==this.src){this.src=this.dataset.fallbackSrc;this.dataset.fallbackSrc=''}else{this.remove()}">`
+        ? `<img src="${escapeHtml(displaySource)}"${binderImageFallbackAttr(imageSource, displaySource)} data-fallback-src="${escapeHtml(fallbackSource)}" alt="" loading="lazy" decoding="async" width="120" height="120" onerror="if(this.dataset.fullSrc&&this.dataset.fullSrc!==this.src){this.src=this.dataset.fullSrc;this.dataset.fullSrc=''}else if(this.dataset.fallbackSrc&&this.dataset.fallbackSrc!==this.src){this.src=this.dataset.fallbackSrc;this.dataset.fallbackSrc=''}else{this.remove()}">`
         : "";
       const memberAttribute = action === "member" ? ` data-member="${key === "ALL" ? "ALL" : escapedTitle}"` : "";
       const albumAttribute = action === "album" ? ` data-album="${escapeHtml(key)}"` : "";
@@ -30627,8 +30740,31 @@ window.buildAndDownloadCardPackZip = async function() {
           countEl.textContent = String(groups.length);
         }
         grid.classList.add("is-group-step");
-        grid.innerHTML = groups.map(getMyCardsDirectoryGroupTileHtml).join("")
-          || `<p class="mycards-directory-empty">グループがありません。</p>`;
+        const paintKey = myCardsDirectoryPaintSignature() + "|" + groups.join(",");
+        const paintedCount = grid.querySelectorAll(".mycards-group-card").length;
+        if (paintedCount === groups.length && groups.length > 0) {
+          // カバー差し替えなど、明示的な再描画では一覧をまとめて更新する。
+          grid.innerHTML = groups.map(getMyCardsDirectoryGroupTileHtml).join("");
+          myCardsDirectoryPaintKey = paintKey;
+        } else {
+          const firstBatch = groups.slice(0, 8);
+          const rest = groups.slice(8);
+          grid.innerHTML = firstBatch.map(getMyCardsDirectoryGroupTileHtml).join("")
+            || `<p class="mycards-directory-empty">グループがありません。</p>`;
+          const token = ++myCardsDirectoryRenderToken;
+          if (rest.length) {
+            const appendRest = () => {
+              if (token !== myCardsDirectoryRenderToken || myCardsDirectoryStep !== "group") return;
+              if (!grid.isConnected) return;
+              grid.insertAdjacentHTML("beforeend", rest.map((group, index) => getMyCardsDirectoryGroupTileHtml(group, index + 8)).join(""));
+              myCardsDirectoryPaintKey = paintKey;
+              ensureMyCardsDirectoryGroupCovers();
+            };
+            requestAnimationFrame(() => requestAnimationFrame(appendRest));
+          } else {
+            myCardsDirectoryPaintKey = paintKey;
+          }
+        }
         ensureMyCardsDirectoryGroupCovers();
       } else if (myCardsDirectoryStep === "album") {
         grid.classList.remove("is-group-step");
@@ -31057,9 +31193,9 @@ window.buildAndDownloadCardPackZip = async function() {
           ? `<span class="binder-owner-avatar" title="${escapeHtml(owner.name || "登録ユーザー")}"><img src="${escapeHtml(owner.photo)}" alt="" loading="lazy" decoding="async" onerror="this.parentElement.classList.add('is-fallback');this.remove()"></span>`
           : `<span class="binder-owner-avatar is-fallback" title="${escapeHtml(owner.name || "登録ユーザー")}">👤</span>`)
         : "";
-      const photoSrc = photo;
-      const imgHtml = photoSrc
-        ? `<img src="${escapeHtml(photoSrc)}" data-my-toreca-id="${escapeHtml(String(c.id))}" loading="lazy" decoding="async" alt="${escapeHtml(displayName)}" width="110" height="170" style="filter:none;-webkit-filter:none;opacity:1;cursor:pointer;pointer-events:none" onerror="window.handleCardPhotoError && window.handleCardPhotoError(this)">`
+      const photoSrc = binderDisplayImageUrl(photo);
+      const imgHtml = photo
+        ? `<img src="${escapeHtml(photoSrc)}"${binderImageFallbackAttr(photo, photoSrc)} data-my-toreca-id="${escapeHtml(String(c.id))}" loading="lazy" decoding="async" alt="${escapeHtml(displayName)}" width="110" height="170" style="filter:none;-webkit-filter:none;opacity:1;cursor:pointer;pointer-events:none" onerror="if(this.dataset.fullSrc&&this.dataset.fullSrc!==this.src){this.src=this.dataset.fullSrc;this.dataset.fullSrc='';return} window.handleCardPhotoError && window.handleCardPhotoError(this)">`
         : `<div class="binder-fallback"><span>🃏</span><span>${escapeHtml(nameLabel || displayName || "")}</span></div>`;
       const countPill = isOwned
         ? (count >= 2 ? `<span class="binder-count-pill">×${count}</span>` : `<span class="binder-count-pill" style="background:rgba(16,185,129,.9)">✓</span>`)
