@@ -880,7 +880,10 @@
     modal.querySelector("#smart-card-scanner-close").addEventListener("click", close);
     modal.querySelector("#smart-card-scanner-use").addEventListener("click", usePhoto);
     modal.querySelector("#smart-card-scanner-retake").addEventListener("click", retake);
-    ui.shutter.addEventListener("click", () => capture(false));
+    ui.shutter.addEventListener("click", () => {
+      try { window.kpFireHaptic?.("light"); } catch (_) {}
+      capture(false);
+    });
     modal.querySelector("#smart-card-scanner-gallery").addEventListener("click", chooseGallery);
     modal.querySelector("#smart-card-scanner-recent-handle").addEventListener("click", () => {
       ui.recent.classList.toggle("is-open");
@@ -1286,7 +1289,7 @@
       console.warn("smart card recent thumbnail check failed", error);
     }
     if (auto) {
-      try { navigator.vibrate?.(30); } catch (error) {}
+      try { window.kpFireHaptic?.("light"); } catch (_) {}
     }
     pendingFile = file;
     if (previewUrl) URL.revokeObjectURL(previewUrl);

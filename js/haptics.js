@@ -153,6 +153,104 @@
   window.kpFireHaptic = fireNativeHaptic;
   window.triggerHeavyHaptic = function () { fireNativeHaptic("strong"); };
 
+  // Same control as the like button: iOS Taptic only fires when the tap target
+  // itself is <input type="checkbox" switch>. Programmatic clicks after the
+  // gesture are ignored, so each tappable host gets that overlay.
+  var LIKE_HAPTIC_HOST = "button, a[href], [role='button'], .header-icon-button, .nav-btn";
+  var replayingHostClick = false;
+
+  function hostAlreadyHasLikeSwitch(host) {
+    if (!host || !host.querySelector) return false;
+    if (host.matches && host.matches("input[switch], input.haptic-switch-overlay")) return true;
+    return !!host.querySelector(":scope > input.haptic-switch-overlay, :scope > input[switch]");
+  }
+
+  function shouldSkipLikeHapticHost(host) {
+    if (!host || host.nodeType !== 1) return true;
+    if (host.closest && host.closest("#kp-haptic-pool, #strong-haptic-pool, #kp-haptic-input-0")) return true;
+    if (host.id === "ptr-catcher-input" || host.id === "ptr-haptic-trigger" || host.id === "haptic-switch") return true;
+    if (host.disabled) return false;
+    return false;
+  }
+
+  function ensureHostPosition(host) {
+    try {
+      var position = window.getComputedStyle(host).position;
+      if (!position || position === "static") host.style.position = "relative";
+    } catch (error) {}
+  }
+
+  function replayHostActivation(host) {
+    if (!host || replayingHostClick) return;
+    replayingHostClick = true;
+    try {
+      if (typeof host.click === "function") host.click();
+    } catch (error) {
+    } finally {
+      replayingHostClick = false;
+    }
+  }
+
+  function attachLikeHapticOverlay(host) {
+    if (shouldSkipLikeHapticHost(host) || hostAlreadyHasLikeSwitch(host)) return;
+    if (host.querySelector && host.querySelector("input, textarea, select, button, a[href]")) {
+      // Nested controls keep their own taps; don't cover them with one overlay.
+      if (!host.matches || !host.matches(".market-post-save")) return;
+    }
+    ensureHostPosition(host);
+    var input = document.createElement("input");
+    input.type = "checkbox";
+    input.setAttribute("switch", "");
+    input.className = "haptic-switch-overlay";
+    input.tabIndex = -1;
+    input.setAttribute("aria-hidden", "true");
+    input.addEventListener("click", function (event) {
+      event.stopPropagation();
+    });
+    input.addEventListener("change", function (event) {
+      event.stopPropagation();
+      replayHostActivation(host);
+    });
+    host.appendChild(input);
+  }
+
+  function scanLikeHapticHosts(root) {
+    var scope = root && root.querySelectorAll ? root : document;
+    var hosts = [];
+    try {
+      if (scope.matches && scope.matches(LIKE_HAPTIC_HOST)) hosts.push(scope);
+      scope.querySelectorAll(LIKE_HAPTIC_HOST).forEach(function (host) { hosts.push(host); });
+    } catch (error) {}
+    for (var i = 0; i < hosts.length; i++) attachLikeHapticOverlay(hosts[i]);
+  }
+
+  window.kpAttachLikeHaptic = attachLikeHapticOverlay;
+  window.kpScanLikeHaptics = scanLikeHapticHosts;
+
+  function bootLikeHaptics() {
+    scanLikeHapticHosts(document);
+    if (!window.MutationObserver || !document.documentElement) return;
+    var scanQueued = false;
+    function queueFullScan() {
+      if (scanQueued) return;
+      scanQueued = true;
+      setTimeout(function () {
+        scanQueued = false;
+        scanLikeHapticHosts(document);
+      }, 0);
+    }
+    var observer = new MutationObserver(function (records) {
+      for (var i = 0; i < records.length; i++) {
+        var record = records[i];
+        if (record.type === "childList" && record.addedNodes.length) {
+          queueFullScan();
+          break;
+        }
+      }
+    });
+    observer.observe(document.documentElement, { childList: true, subtree: true });
+  }
+
   // Warm gesture state early so later PTR / splash can reuse AudioContext.
   document.addEventListener("touchstart", function (event) {
     rememberPoint(event);
@@ -163,4 +261,10 @@
     rememberPoint(event);
     resumeAudio();
   }, { passive: true, capture: true });
+
+  if (document.readyState === "loading") {
+    document.addEventListener("DOMContentLoaded", bootLikeHaptics, { once: true });
+  } else {
+    bootLikeHaptics();
+  }
 })();

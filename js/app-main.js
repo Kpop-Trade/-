@@ -2136,12 +2136,20 @@ function postsEmptyHtml(msg, hint, extraClass = "") {
         };
       }
       showToast(title + (message ? `。${message}` : ""), toastType, { durationMs: 5200 });
-      try { window.triggerHaptic?.(); } catch (_) {}
     };
 
     let hapticAudioContext = null;
     window.triggerHaptic = function(mode) {
-      if (typeof navigator !== "undefined" && typeof navigator.vibrate === "function") {
+      // Reuse the like-button switch helper. iOS ignores haptics once the
+      // user-gesture turn has ended, so callers must invoke this synchronously.
+      if (typeof window.kpFireHaptic === "function") {
+        try {
+          window.kpFireHaptic(mode === "light" ? "light" : "strong");
+          if (mode === "light") return;
+        } catch (error) {
+          console.debug("Like haptic helper is unavailable:", error);
+        }
+      } else if (typeof navigator !== "undefined" && typeof navigator.vibrate === "function") {
         try {
           navigator.vibrate(mode === "light" ? 12 : 25);
         } catch (error) {
@@ -10200,10 +10208,10 @@ window.login = function() { if (typeof window.loginWithGoogle === "function") re
           else secondary.textContent = prevText;
         }, 1800);
       }
-      try { window.triggerHaptic?.("light"); } catch (_) {}
     }
 
     window.saveListingDraft = async function() {
+      try { window.triggerHaptic?.("light"); } catch (_) {}
       try {
         const livePhotos = liveListingPostPhotos();
         syncListingPostPhotos(livePhotos);
@@ -10826,6 +10834,7 @@ window.login = function() { if (typeof window.loginWithGoogle === "function") re
     };
 
     window.submitPost = async function() {
+      try { window.triggerHaptic?.(); } catch (_) {}
       if (typeof checkCancelAccountLock === "function" && checkCancelAccountLock()) {
         showToast("いまは出品できません", "error");
         return;
@@ -36356,15 +36365,7 @@ window._changeSavedBannerPhoto = function(idx, input) {
     if (typeof window.triggerHaptic === "function" && !window.triggerHaptic.__boosted) {
       const origHaptic = window.triggerHaptic;
       const boosted = function(pattern) {
-        if (pattern === "light") return origHaptic.apply(this, arguments);
-        try {
-          if (navigator.vibrate) {
-            navigator.vibrate(Array.isArray(pattern) ? pattern.map(n => Math.max(45, n * 2)) : [50, 25, 65]);
-          }
-        } catch (e) {}
-        if (typeof window.triggerStrongHeartHaptic === "function") {
-          window.triggerStrongHeartHaptic();
-        }
+        // triggerHaptic already calls the shared like-button helper synchronously.
         try { return origHaptic.apply(this, arguments); } catch (e) {}
       };
       boosted.__boosted = true;

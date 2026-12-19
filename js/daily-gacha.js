@@ -1293,6 +1293,7 @@
       return;
     }
     if (fromTap) playTearSound(0.8);
+    try { window.kpFireHaptic?.(fromTap ? "strong" : "light"); } catch (_) {}
     const rarity = previewRarity || state?.pendingRarity || "N";
     if (!fromTap && GACHA_FX_CONFIG.resistanceRarities.includes(rarity)
       && !hasResisted) {
@@ -1303,7 +1304,6 @@
       const label = document.querySelector("#daily-gacha-modal [data-dg-tear-label]");
       pack?.classList.add("dg-resisting");
       if (label) label.textContent = "✨ 抵抗している…もう一度なぞって！";
-      triggerVibration(GACHA_FX_CONFIG.vibration.resistance);
       playHeartbeat();
       resistanceTimer = window.setTimeout(() => {
         resistanceTimer = 0;
@@ -1376,6 +1376,15 @@
   }
 
   function triggerVibration(pattern) {
+    const strong = Array.isArray(pattern) ? pattern.some((value) => Number(value) >= 80) : Number(pattern) >= 30;
+    try {
+      if (typeof window.kpFireHaptic === "function") {
+        window.kpFireHaptic(strong ? "strong" : "light");
+        return;
+      }
+    } catch (error) {
+      console.warn("Daily gacha haptic helper is unavailable:", error);
+    }
     if (typeof navigator.vibrate !== "function") return;
     try {
       navigator.vibrate(pattern);
