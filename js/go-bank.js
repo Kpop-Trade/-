@@ -29,6 +29,7 @@ let submitting = false;
 const CART_KEY = "mybias_go_cart_official";
 const QTY_MAX = 20;
 let sheetMode = "shop";
+let cartMemory = null;
 const draftQty = {};
 const GO_PHOTO_MAX = 10;
 const GO_PHOTO_EDGE = 1280;
@@ -100,11 +101,22 @@ function title(text) {
   if (el) el.textContent = text;
 }
 
-function offeredMembers() {
-  return (Array.isArray(campaign?.members) ? campaign.members : []).filter((m) => Number(m.unitPrice) > 0 && m.name);
-}
 function productKind(member) {
   return String(member?.kind || member?.type || member?.category || member?.option || "").trim();
+}
+function productKey(member) {
+  const id = String(member?.id || "").trim();
+  if (id) return id;
+  const name = String(member?.name || member?.memberName || "").trim();
+  const kind = productKind(member);
+  if (!name) return "";
+  return encodeURIComponent(kind ? `${name}/${kind}` : name);
+}
+function offeredMembers() {
+  return (Array.isArray(campaign?.members) ? campaign.members : [])
+    .filter((m) => Number(m.unitPrice) > 0 && (m.name || m.memberName))
+    .map((m) => ({ ...m, id: productKey(m), name: m.name || m.memberName }))
+    .filter((m) => m.id);
 }
 function lineName(member) {
   const name = member?.name || member?.memberName || "";
@@ -114,23 +126,29 @@ function lineName(member) {
 function clampQty(value) {
   return Math.max(0, Math.min(QTY_MAX, Math.floor(Number(value) || 0)));
 }
+function normalizeCartItems(items) {
+  return (Array.isArray(items) ? items : []).map((item) => ({
+    memberId: String(item?.memberId || ""),
+    qty: clampQty(item?.qty)
+  })).filter((item) => item.memberId && item.qty > 0);
+}
 function readStoredCart() {
+  if (cartMemory) return cartMemory.map((item) => ({ ...item }));
   try {
     const raw = JSON.parse(localStorage.getItem(CART_KEY) || "null");
     const items = Array.isArray(raw?.items) ? raw.items : (Array.isArray(raw) ? raw : []);
-    return items.map((item) => ({
-      memberId: String(item?.memberId || ""),
-      qty: clampQty(item?.qty)
-    })).filter((item) => item.memberId && item.qty > 0);
+    cartMemory = normalizeCartItems(items);
   } catch (_) {
-    return [];
+    cartMemory = [];
   }
+  return cartMemory.map((item) => ({ ...item }));
 }
 function writeStoredCart(items) {
+  cartMemory = normalizeCartItems(items);
   try {
     localStorage.setItem(CART_KEY, JSON.stringify({
       campaignId: CAMPAIGN_ID,
-      items: items.map((item) => ({ memberId: item.memberId, qty: clampQty(item.qty) })).filter((item) => item.memberId && item.qty > 0)
+      items: cartMemory.map((item) => ({ memberId: item.memberId, qty: item.qty }))
     }));
   } catch (_) {}
   paintCartBadge();
@@ -186,6 +204,54 @@ function setCartQty(memberId, qty) {
   }
   writeStoredCart(lines);
   return true;
+}
+function goToast(message, type) {
+  const container = document.getElementById("toast-container");
+  if (container) container.style.zIndex = "1000010";
+  window.showToast?.(message, type);
+}
+function flashAddButton(button, text, ok) {
+  if (!button) return;
+  button.textContent = text;
+  button.classList.toggle("is-added", !!ok);
+  button.classList.toggle("is-failed", !ok);
+  const token = String(Date.now());
+  button.dataset.addFlash = token;
+  window.setTimeout(() => {
+    if (!button.isConnected || button.dataset.addFlash !== token) return;
+    button.textContent = "カートに入れる";
+    button.classList.remove("is-added", "is-failed");
+  }, 900);
+}
+let cartAddLock = 0;
+function addToCartFromButton(button) {
+  const now = Date.now();
+  if (now - cartAddLock < 800) return;
+  cartAddLock = now;
+  const id = String(button?.getAttribute("data-add-cart") || "");
+  const member = offeredMembers().find((item) => String(item.id) === id);
+  if (!member) {
+    flashAddButton(button, "追加できません", false);
+    goToast("この商品はカートに追加できません", "error");
+    return;
+  }
+  const current = cartLines().find((line) => line.memberId === String(member.id))?.qty || 0;
+  const add = draftOf(member.id);
+  if (current >= QTY_MAX) {
+    flashAddButton(button, "最大20点です", false);
+    goToast("この商品はカートに最大20点までです", "info");
+    return;
+  }
+  const next = Math.min(QTY_MAX, current + add);
+  if (!setCartQty(member.id, next)) {
+    flashAddButton(button, "追加できません", false);
+    goToast("カートに追加できませんでした", "error");
+    return;
+  }
+  goToast(current + add > QTY_MAX ? "カートに追加しました（最大20点）" : "カートに追加しました", "success");
+  renderShop();
+  const again = body()?.querySelector(`[data-add-cart="${CSS.escape(String(member.id))}"]`);
+  flashAddButton(again, "追加しました", true);
 }
 function draftOf(memberId) {
   const qty = clampQty(draftQty[memberId] || 1);
@@ -739,20 +805,6 @@ function renderShop() {
       draftQty[id] = Math.min(QTY_MAX, draftOf(id) + 1);
       const label = body().querySelector(`[data-draft-qty="${CSS.escape(id)}"]`);
       if (label) label.textContent = String(draftOf(id));
-    };
-  });
-  body().querySelectorAll("[data-add-cart]").forEach((button) => {
-    button.onclick = () => {
-      const id = button.getAttribute("data-add-cart");
-      const current = cartLines().find((line) => line.memberId === String(id))?.qty || 0;
-      const add = draftOf(id);
-      if (current >= QTY_MAX) {
-        window.showToast?.("この商品はカートに最大20点までです", "info");
-        return;
-      }
-      setCartQty(id, current + add);
-      window.showToast?.(current + add > QTY_MAX ? "カートに追加しました（最大20点）" : "カートに追加しました", "success");
-      renderShop();
     };
   });
   document.getElementById("go-open-cart").onclick = () => renderCart();
@@ -1598,5 +1650,33 @@ document.getElementById("go-bank-cart-btn")?.addEventListener("click", () => {
   if (!uid()) { window.openAuthChoiceModal?.() || window.login?.(); return; }
   if (!document.getElementById("go-bank-modal")?.classList.contains("is-open")) modal(true);
   renderCart();
+});
+const goBody = document.getElementById("go-bank-body");
+function goAddButtonFrom(event) {
+  const target = event.target;
+  if (!target || typeof target.closest !== "function") return null;
+  return target.closest("[data-add-cart]");
+}
+goBody?.addEventListener("click", (event) => {
+  const button = goAddButtonFrom(event);
+  if (!button) return;
+  event.preventDefault();
+  addToCartFromButton(button);
+});
+let goAddTouch = null;
+goBody?.addEventListener("touchstart", (event) => {
+  const button = goAddButtonFrom(event);
+  const point = event.changedTouches?.[0];
+  goAddTouch = button && point ? { x: point.clientX, y: point.clientY, id: button.getAttribute("data-add-cart") } : null;
+}, { passive: true });
+goBody?.addEventListener("touchend", (event) => {
+  const button = goAddButtonFrom(event);
+  const point = event.changedTouches?.[0];
+  const start = goAddTouch;
+  goAddTouch = null;
+  if (!button || !point || !start || start.id !== button.getAttribute("data-add-cart")) return;
+  if (Math.abs(point.clientX - start.x) > 12 || Math.abs(point.clientY - start.y) > 12) return;
+  event.preventDefault();
+  addToCartFromButton(button);
 });
 paintCartBadge();
