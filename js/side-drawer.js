@@ -57,6 +57,8 @@
   let settleTarget = null;
   let onSettleEnd = null;
   let closing = false;
+  let pendingAfterClose = null;
+  let afterCloseTimer = 0;
 
   const reduceMotion = () =>
     window.matchMedia && window.matchMedia("(prefers-reduced-motion: reduce)").matches;
@@ -541,6 +543,7 @@
         drawer.style.willChange = "";
       }
       lockScroll(false);
+      flushAfterClose();
     }
     const drawer = drawerEl();
     if (drawer) drawer.setAttribute("aria-hidden", open ? "false" : "true");
@@ -574,10 +577,21 @@
     }
 
     if (open) {
+      pendingAfterClose = null;
+      window.clearTimeout(afterCloseTimer);
+      afterCloseTimer = 0;
       lockScroll(true);
       refreshIdentity();
       drawerEl()?.focus?.({ preventScroll: true });
     }
+  }
+
+  function flushAfterClose() {
+    window.clearTimeout(afterCloseTimer);
+    afterCloseTimer = 0;
+    const next = pendingAfterClose;
+    pendingAfterClose = null;
+    if (typeof next === "function") next();
   }
 
   function openDrawer() {
@@ -588,9 +602,13 @@
     settle(true);
   }
 
-  function closeDrawer() {
+  function closeDrawer(afterClose) {
+    if (typeof afterClose === "function") pendingAfterClose = afterClose;
     if (closing && !dragging) return;
-    if (!open && progress <= 0 && !animating && !dragging) return;
+    if (!open && progress <= 0 && !animating && !dragging) {
+      flushAfterClose();
+      return;
+    }
     settle(false);
   }
 
@@ -605,18 +623,33 @@
     }
     const user = currentUser();
     if (user?.uid && typeof window.openUserProfile === "function") {
-      const name = typeof window.getMyDisplayName === "function" ? window.getMyDisplayName() : "ユーザー";
-      const photo = typeof window.getAppProfilePhoto === "function" ? window.getAppProfilePhoto() : "";
+      const name = (typeof window.getMyDisplayName === "function" && window.getMyDisplayName()) || displayName();
+      const photo = (typeof window.getAppProfilePhoto === "function" && window.getAppProfilePhoto()) || profilePhoto() || "";
       window.openUserProfile(user.uid, name, photo);
     }
   }
 
+  function runProfileAction() {
+    let opened = false;
+    const openProfile = () => {
+      if (opened) return;
+      opened = true;
+      openOwnProfile();
+    };
+    closeDrawer(openProfile);
+    // If the close tween misses transitionend, still open after the drawer is gone.
+    afterCloseTimer = window.setTimeout(openProfile, motionMs(false) + 120);
+  }
+
   function runAction(action) {
+    if (action === "profile") {
+      runProfileAction();
+      return;
+    }
     closeDrawer();
     const delay = reduceMotion() ? REDUCED_MS : Math.min(CLOSE_MS, 180);
     window.setTimeout(() => {
-      if (action === "profile") openOwnProfile();
-      else if (action === "go") window.openAutoGoModal?.();
+      if (action === "go") window.openAutoGoModal?.();
       else if (action === "drafts") window.openListingDraftsPanel?.();
       else if (action === "go-admin") window.openGoBankAdmin?.();
       else if (action === "admin") window.openAdminModal?.();
