@@ -1,4 +1,5 @@
 import { createRoot, type Root } from 'react-dom/client'
+import { BinderHubChrome } from './BinderHubChrome'
 import { LiquidConfirm, type LiquidConfirmOptions } from './LiquidConfirm'
 import { LiquidNav, type LiquidNavTab } from './LiquidNav'
 import './index.css'
@@ -20,6 +21,12 @@ function mountNav(el: Element | null = document.getElementById('liquid-nav-root'
   if (!el) return false
   const initial = legacyTabName((window as Window & { currentPageTab?: string }).currentPageTab)
   ensureRoot(el).render(<LiquidNav initialTab={initial} />)
+  return true
+}
+
+function mountBinderHubChrome(el: Element | null = document.getElementById('binder-hub-glass-root')) {
+  if (!el) return false
+  ensureRoot(el).render(<BinderHubChrome />)
   return true
 }
 
@@ -88,6 +95,7 @@ function setLiquidConfirmDisabled(disabled: boolean) {
 const api = {
   mountLiquidNav: mountNav,
   mountLiquidConfirm: mountConfirm,
+  mountBinderHubChrome,
   setLiquidNavTab,
   resetLiquidConfirm,
   completeLiquidConfirm,
@@ -100,6 +108,7 @@ declare global {
   interface Window {
     mountLiquidNav: typeof mountNav
     mountLiquidConfirm: typeof mountConfirm
+    mountBinderHubChrome: typeof mountBinderHubChrome
     setLiquidNavTab: typeof setLiquidNavTab
     resetLiquidConfirm: typeof resetLiquidConfirm
     completeLiquidConfirm: typeof completeLiquidConfirm
@@ -109,6 +118,7 @@ declare global {
 
 function boot() {
   mountNav()
+  mountBinderHubChrome()
   if (document.getElementById('liquid-confirm-root')) {
     mountConfirm()
   }
@@ -120,4 +130,4 @@ if (document.readyState === 'loading') {
   boot()
 }
 
-export { mountNav as mountLiquidNav, mountConfirm as mountLiquidConfirm, setLiquidNavTab, resetLiquidConfirm }
+export { mountNav as mountLiquidNav, mountConfirm as mountLiquidConfirm, mountBinderHubChrome, setLiquidNavTab, resetLiquidConfirm }
