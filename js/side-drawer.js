@@ -664,11 +664,36 @@
     settle(shouldOpen);
   }
 
+  function fireDrawerOpenHaptic(event) {
+    // iOS Safari only plays checkbox-switch haptics inside a user-gesture turn.
+    // Call this synchronously from click/pointerdown — never from setTimeout/await.
+    try {
+      if (typeof window.kpRememberHapticPoint === "function" && event) {
+        window.kpRememberHapticPoint(event);
+      }
+      if (typeof window.kpFireHaptic === "function") {
+        const point = event && typeof event.clientX === "number"
+          ? { x: event.clientX, y: event.clientY, silentAudio: true }
+          : { silentAudio: true };
+        window.kpFireHaptic("light", point);
+        return;
+      }
+    } catch (_) {}
+    try {
+      if (typeof window.triggerHaptic === "function") {
+        window.triggerHaptic("light");
+        return;
+      }
+    } catch (_) {}
+    try { navigator.vibrate?.(10); } catch (_) {}
+  }
+
   function bindAvatar() {
     const btn = document.getElementById("header-drawer-avatar-btn");
     if (!btn || btn.dataset.drawerBound) return;
     btn.dataset.drawerBound = "1";
     btn.addEventListener("click", (event) => {
+      if (!open && homeReady() && !overlayOpen()) fireDrawerOpenHaptic(event);
       event.preventDefault();
       if (open) closeDrawer();
       else openDrawer();
