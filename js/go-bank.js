@@ -271,6 +271,23 @@ function campaignPhotoPaths(source, count) {
 function photoPathOk(path) {
   return typeof path === "string" && new RegExp("^go/" + CAMPAIGN_ID + "/images/[0-9]+_[A-Za-z0-9]+\\.(jpg|jpeg|webp)$").test(path);
 }
+function photoFailureReason(error) {
+  const code = String(error?.code || "").trim();
+  if (code) return code;
+  const message = String(error?.message || "").trim();
+  return message ? message.slice(0, 120) : "";
+}
+function logPhotoFailure(label, error) {
+  console.error(label, {
+    code: error?.code || "",
+    message: error?.message || String(error || ""),
+    error
+  });
+}
+function photoFailureMessage(base, error) {
+  const reason = photoFailureReason(error);
+  return reason ? `${base}（${reason}）` : base;
+}
 function randomPhotoId() {
   const bytes = new Uint8Array(6);
   crypto.getRandomValues(bytes);
@@ -576,11 +593,11 @@ async function uploadPendingPhotos() {
     window.showToast?.("共同購入の写真を登録しました", "success");
     applyBanner();
   } catch (error) {
-    console.warn("go photo upload:", error);
+    logPhotoFailure("go photo upload", error);
     for (const path of uploaded) {
       try { await deleteGoPhotoFile(path); } catch (_) {}
     }
-    setPhotoMessage("写真を登録できませんでした。管理者権限と通信を確認してください。");
+    setPhotoMessage(photoFailureMessage("写真を登録できませんでした。管理者権限と通信を確認してください。", error));
     window.showToast?.("写真を登録できませんでした", "error");
   } finally {
     photoBusy = false;
@@ -601,14 +618,14 @@ async function deleteSavedPhoto(index) {
     await saveCampaignPhotos(nextUrls, nextPaths);
     try { await deleteGoPhotoFile(path); }
     catch (error) {
-      console.warn("go photo storage delete:", error);
-      setPhotoMessage("一覧からは外しましたが、保存ファイルの削除に失敗しました");
+      logPhotoFailure("go photo storage delete", error);
+      setPhotoMessage(photoFailureMessage("一覧からは外しましたが、保存ファイルの削除に失敗しました", error));
     }
     setPhotoMessage("写真を削除しました");
     applyBanner();
   } catch (error) {
-    console.warn("go photo delete:", error);
-    setPhotoMessage("写真を削除できませんでした");
+    logPhotoFailure("go photo delete", error);
+    setPhotoMessage(photoFailureMessage("写真を削除できませんでした", error));
   } finally {
     photoBusy = false;
     setPhotoProgress("", 0);
@@ -635,13 +652,13 @@ async function replaceSavedPhoto(file, input) {
     nextUrls[index] = url;
     nextPaths[index] = newPath;
     await saveCampaignPhotos(nextUrls, nextPaths);
-    try { await deleteGoPhotoFile(oldPath); } catch (error) { console.warn("go photo replace delete:", error); }
+    try { await deleteGoPhotoFile(oldPath); } catch (error) { logPhotoFailure("go photo replace delete", error); }
     setPhotoMessage("写真を差し替えました");
     applyBanner();
   } catch (error) {
-    console.warn("go photo replace:", error);
+    logPhotoFailure("go photo replace", error);
     if (newPath) { try { await deleteGoPhotoFile(newPath); } catch (_) {} }
-    setPhotoMessage("写真を差し替えできませんでした");
+    setPhotoMessage(photoFailureMessage("写真を差し替えできませんでした", error));
   } finally {
     photoBusy = false;
     setPhotoProgress("", 0);
@@ -663,8 +680,8 @@ async function movePhotoToMain(index) {
     setPhotoMessage("メイン画像を変更しました");
     applyBanner();
   } catch (error) {
-    console.warn("go photo main:", error);
-    setPhotoMessage("メイン画像を変更できませんでした");
+    logPhotoFailure("go photo main", error);
+    setPhotoMessage(photoFailureMessage("メイン画像を変更できませんでした", error));
   } finally {
     photoBusy = false;
     paintAdminPhotos();
