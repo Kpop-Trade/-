@@ -113,7 +113,7 @@ jobs:
             --project illit-7ecd4 \
             --non-interactive
           npx --yes firebase-tools@13 deploy \
-            --only storage \
+            --only storage:illit-7ecd4.firebasestorage.app \
             --project illit-7ecd4 \
-            --non-interactive || echo "Storage rules were not deployed (existing permission error). Firestore rules were deployed separately."
+            --non-interactive
 
