@@ -162,7 +162,81 @@
 }
 .go-bank-submit:disabled { opacity: .6; }
 .go-bank-copy { width: auto; margin: 0; padding: 8px 12px; font-size: 12px; background: #111827; }
+.go-bank-copy.is-copied { background: #047857; }
 .go-bank-muted { color: #6b7280; font-size: 12px; }
+.go-clickpost-tools {
+  margin-top: 12px;
+  padding: 12px;
+  border: 1px solid #f9a8d4;
+  border-radius: 14px;
+  background: #fdf2f8;
+}
+.go-clickpost-tools .go-bank-label { margin-top: 8px; }
+.go-clickpost-import {
+  margin-top: 14px;
+  padding-top: 12px;
+  border-top: 1px solid #f9a8d4;
+}
+.go-clickpost-import h4, .go-clickpost-preview h5 {
+  margin: 0 0 6px;
+  color: #831843;
+  font-size: 13px;
+  font-weight: 800;
+}
+.go-clickpost-import textarea { margin-top: 4px; min-height: 100px; }
+.go-clickpost-preview { margin-top: 10px; }
+.go-clickpost-preview ul { margin: 4px 0 0; padding-left: 20px; color: #9f1239; font-size: 12px; }
+.go-clickpost-preview li { margin-top: 4px; }
+.go-clickpost-preview-match {
+  display: flex;
+  gap: 8px;
+  align-items: flex-start;
+  margin-top: 6px;
+  padding: 8px;
+  border: 1px solid #d1fae5;
+  border-radius: 10px;
+  background: #ecfdf5;
+  color: #065f46;
+  font-size: 12px;
+}
+.go-clickpost-preview-match input { width: 18px; height: 18px; flex: 0 0 auto; margin-top: 1px; }
+.go-clickpost-errors {
+  margin: 8px 0 0;
+  color: #be123c;
+  font-size: 12px;
+  font-weight: 700;
+  white-space: pre-wrap;
+}
+.go-clickpost-recipient {
+  margin-top: 8px;
+  padding: 10px;
+  border: 1px solid #fbcfe8;
+  border-radius: 12px;
+  background: #fff;
+}
+.go-clickpost-select-row, .go-clickpost-copy-row {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 6px;
+}
+.go-clickpost-select-row { justify-content: space-between; }
+.go-clickpost-select-row .go-bank-check { margin: 0; }
+.go-clickpost-copy-row { margin: 8px 0 6px; }
+.go-clickpost-copy-row .go-bank-copy { flex: 1 1 40%; }
+.go-clickpost-tracking {
+  display: flex;
+  flex-direction: column;
+  gap: 4px;
+  margin-top: 10px;
+  padding: 10px 12px;
+  border: 1px solid #a7f3d0;
+  border-radius: 12px;
+  background: #ecfdf5;
+  color: #065f46;
+  font-size: 12px;
+}
+.go-clickpost-tracking a { color: #047857; font-weight: 800; text-decoration: underline; }
 .go-bank-status {
   display: inline-block;
   border-radius: 999px;

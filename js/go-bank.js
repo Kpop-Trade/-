@@ -3,6 +3,8 @@ import { getApp } from "https://www.gstatic.com/firebasejs/10.8.0/firebase-app.j
 import { getFunctions, httpsCallable } from "https://www.gstatic.com/firebasejs/10.8.0/firebase-functions.js";
 import { getAuth, onAuthStateChanged } from "https://www.gstatic.com/firebasejs/10.8.0/firebase-auth.js";
 import { getStorage, ref as storageRef, uploadBytesResumable, getDownloadURL, deleteObject } from "https://www.gstatic.com/firebasejs/10.8.0/firebase-storage.js";
+import { chunkClickPostRecipients, clickPostCsvText, encodeWindows31J, normalizePostalCode, prepareClickPostRecipient } from "./clickpost-csv.mjs?v=20261219-tracking-import";
+import { decodeClickPostCsvBytes, matchClickPostTrackingRows, parseClickPostHistoryCsv, parseClickPostHistoryText } from "./clickpost-tracking.mjs?v=20261219-tracking-import";
 
 const CAMPAIGN_ID = "official";
 const STATUS_LABEL = {
@@ -56,6 +58,7 @@ let galleryState = { urls: [], index: 0 };
 function db() { return window.db; }
 function storage() { return getStorage(getApp()); }
 function uid() { return window.currentUser?.uid || window.auth?.currentUser?.uid || ""; }
+function isGoAdmin() { return typeof window.isAdmin === "function" && window.isAdmin(); }
 function authEmail() { return String(window.auth?.currentUser?.email || window.currentUser?.email || "").trim(); }
 function validEmail(value) { return /^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(String(value || "").trim()); }
 function esc(value) {
@@ -1224,6 +1227,7 @@ function policyCard() {
   return `<aside class="go-cancel-policy"><strong>キャンセル・返金規定</strong><p>※お申し込み・ご入金後の購入者都合によるキャンセル・返金は不可です。商品確保ができなかった場合のみ全額返金いたします。</p></aside>`;
 }
 const PAID_STATUSES = ["reported", "confirmed", "paid", "preparing", "shipped"];
+const CLICKPOST_READY_STATUSES = ["confirmed", "paid"];
 function cancelStoredText(order) {
   return "未入金のため、キャンセル料・返金手続きはありません。";
 }
@@ -1390,6 +1394,16 @@ function buyerRefundHtml(order, refundBank) {
   }
   return "";
 }
+function buyerClickPostTrackingHtml(order) {
+  const trackingNumber = String(order.trackingNumber || "").replace(/\D/g, "");
+  if (order.status !== "shipped" || !/^\d{12}$/.test(trackingNumber)) return "";
+  const trackingUrl = `https://trackings.post.japanpost.jp/services/srv/search/input?requestNo1=${trackingNumber}`;
+  return `<aside class="go-clickpost-tracking">
+    <strong>発送済み</strong>
+    <span>追跡番号：${esc(trackingNumber)}</span>
+    <a href="${trackingUrl}" target="_blank" rel="noopener noreferrer">日本郵便で配送状況を確認</a>
+  </aside>`;
+}
 async function renderMyOrders(orderId = "") {
   setSheetMode("orders");
   title("申込状況");
@@ -1414,6 +1428,7 @@ async function renderMyOrders(orderId = "") {
       ${order.status === "pending" || order.status === "awaiting_payment" ? policyCard() : ""}
       ${order.status === "pending" ? `<p class="go-bank-muted" style="margin-top:8px">確認待ちの申込です。運営が入金待ちにすると振込先が表示されます。</p>` : ""}
       ${order.status === "cancelled" ? `<aside class="go-cancel-policy"><strong>キャンセル内訳</strong><p>${esc(cancelStoredText(order))}</p></aside>` : ""}
+      ${buyerClickPostTrackingHtml(order)}
       ${buyerReceiptEmailHtml(order)}
       ${buyerRefundHtml(order, refundBanks.get(order.id))}
       ${order.status === "awaiting_payment" ? `<div id="go-pay-${esc(order.id)}" class="go-bank-muted" style="margin-top:8px">振込先を確認しています…</div><label class="go-bank-label">振込日（任意）</label><input id="go-date-${esc(order.id)}" type="date"><label class="go-bank-label">メモ（任意）</label><input id="go-memo-${esc(order.id)}" maxlength="200"><button type="button" class="go-bank-submit" data-report="${esc(order.id)}">振込完了を報告する</button>` : ""}
@@ -1741,6 +1756,11 @@ async function openAdmin() {
   setSheetMode("admin");
   title("共同購入の管理");
   adminOrders = [];
+  adminShipping = new Map();
+  clickPostSelectedOrderIds = new Set();
+  clickPostVisibleOrderIds = [];
+  clickPostTrackingPreview = null;
+  clickPostTrackingSelectedOrderIds = new Set();
   try {
     const current = campaign || {};
     const price = Object.fromEntries((current.members || []).map((m) => [m.name, m.unitPrice]));
@@ -1780,6 +1800,24 @@ async function openAdmin() {
       <button type="button" class="go-bank-copy" id="go-admin-refresh">再読込</button>
       <button type="button" class="go-bank-copy" id="go-admin-csv">CSV</button>
     </div>
+    ${isGoAdmin() ? `<section class="go-clickpost-tools" aria-label="クリックポストCSV一括登録">
+      <label class="go-bank-check"><input id="go-clickpost-select-all" type="checkbox">表示中の発送待ち注文を全選択</label>
+      <p class="go-bank-muted" id="go-clickpost-count">選択 0 件</p>
+      <label class="go-bank-label" for="go-clickpost-content">クリックポスト内容品</label>
+      <input id="go-clickpost-content" maxlength="80" value="トレカ（共同購入）">
+      <label class="go-bank-check"><input id="go-clickpost-mark-created" type="checkbox" checked>CSV出力後に「ラベル作成済み」として記録</label>
+      <button type="button" class="go-bank-submit" id="go-admin-clickpost">クリックポストCSV出力</button>
+      <p id="go-clickpost-errors" class="go-clickpost-errors" role="status" aria-live="polite"></p>
+      <div class="go-clickpost-import">
+        <h4>追跡番号の自動取り込み</h4>
+        <label class="go-bank-label" for="go-clickpost-history-file">クリックポストご利用履歴CSV</label>
+        <input id="go-clickpost-history-file" type="file" accept=".csv,text/csv">
+        <label class="go-bank-label" for="go-clickpost-history-text">または履歴画面のテキストを貼り付け</label>
+        <textarea id="go-clickpost-history-text" rows="5" placeholder="氏名と12桁の追跡番号が含まれる履歴テキストを貼り付け"></textarea>
+        <button type="button" class="go-bank-copy" id="go-clickpost-track-preview" style="margin-top:8px">照合プレビューを作成</button>
+        <div id="go-clickpost-track-results" class="go-clickpost-preview" aria-live="polite"></div>
+      </div>
+    </section>` : ""}
     <div id="go-admin-list"></div>
   `;
     syncAdminPhotos(current);
@@ -1801,6 +1839,18 @@ async function openAdmin() {
       }
     };
     document.getElementById("go-admin-csv").onclick = exportCsv;
+    const clickPostButton = document.getElementById("go-admin-clickpost");
+    if (clickPostButton) clickPostButton.onclick = exportClickPostCsv;
+    const clickPostSelectAll = document.getElementById("go-clickpost-select-all");
+    if (clickPostSelectAll) clickPostSelectAll.onchange = (event) => {
+      clickPostVisibleOrderIds.forEach((id) => {
+        if (event.target.checked) clickPostSelectedOrderIds.add(id);
+        else clickPostSelectedOrderIds.delete(id);
+      });
+      syncClickPostSelection();
+    };
+    const trackingPreviewButton = document.getElementById("go-clickpost-track-preview");
+    if (trackingPreviewButton) trackingPreviewButton.onclick = previewClickPostTracking;
   } catch (error) {
     console.warn(error);
     window.showToast?.("銀行振込GOを開けませんでした", "error");
@@ -1897,6 +1947,11 @@ async function saveBank() {
   } finally { button.disabled = false; }
 }
 let adminOrders = [];
+let adminShipping = new Map();
+let clickPostSelectedOrderIds = new Set();
+let clickPostVisibleOrderIds = [];
+let clickPostTrackingPreview = null;
+let clickPostTrackingSelectedOrderIds = new Set();
 async function markRefundPending(orderId, button) {
   const order = adminOrders.find((row) => row.id === orderId);
   if (!order || !PAID_STATUSES.includes(order.status)) {
@@ -1976,9 +2031,221 @@ function adminReceiptEmailHtml(order) {
         : "入金確認メール未送信";
   return `<div class="go-receipt-email-row"><span class="${missing ? "go-receipt-email-missing" : error ? "go-receipt-email-error" : ""}">${statusText}</span><button type="button" class="go-bank-copy" data-receipt-email="${esc(order.id)}">入金確認メールを再送</button></div>`;
 }
+function clickPostRecipientHtml(order, shipping) {
+  const zip = normalizePostalCode(shipping?.zip);
+  const address = [shipping?.address1, shipping?.address2].map((part) => String(part || "").trim()).filter(Boolean).join(" ");
+  const labelCreated = !!order.shippingLabelCreatedAt;
+  const trackingRecorded = !!order.trackingNumber;
+  return `<section class="go-clickpost-recipient">
+    <div class="go-clickpost-select-row">
+      ${labelCreated || trackingRecorded
+        ? `<span class="go-bank-status">${labelCreated ? "ラベル作成済み" : "追跡番号登録済み"}</span>`
+        : `<label class="go-bank-check"><input type="checkbox" data-clickpost-select="${esc(order.id)}" ${clickPostSelectedOrderIds.has(order.id) ? "checked" : ""}>CSV対象に選択</label>`}
+      <span class="go-bank-muted">${esc(shipping?.name || "氏名未登録")} / ${esc(zip || shipping?.zip || "郵便番号未登録")}</span>
+    </div>
+    <div class="go-clickpost-copy-row">
+      <button type="button" class="go-bank-copy" data-copy-clickpost="${esc(order.id)}:zip">郵便番号をコピー</button>
+      <button type="button" class="go-bank-copy" data-copy-clickpost="${esc(order.id)}:name">氏名をコピー</button>
+      <button type="button" class="go-bank-copy" data-copy-clickpost="${esc(order.id)}:address">住所をコピー</button>
+      <button type="button" class="go-bank-copy" data-copy-clickpost="${esc(order.id)}:contents">内容品をコピー</button>
+    </div>
+    <div class="go-bank-muted">${esc(address || "住所未登録")}</div>
+  </section>`;
+}
+function syncClickPostSelection() {
+  const count = document.getElementById("go-clickpost-count");
+  if (count) count.textContent = `選択 ${clickPostSelectedOrderIds.size} 件`;
+  const selectAll = document.getElementById("go-clickpost-select-all");
+  if (selectAll) {
+    selectAll.checked = clickPostVisibleOrderIds.length > 0
+      && clickPostVisibleOrderIds.every((id) => clickPostSelectedOrderIds.has(id));
+    selectAll.indeterminate = !selectAll.checked
+      && clickPostVisibleOrderIds.some((id) => clickPostSelectedOrderIds.has(id));
+  }
+  document.querySelectorAll("[data-clickpost-select]").forEach((input) => {
+    input.checked = clickPostSelectedOrderIds.has(input.getAttribute("data-clickpost-select"));
+  });
+}
+async function copyClickPostField(orderId, field, button) {
+  if (!isGoAdmin()) {
+    window.showToast?.("管理者権限が必要です", "error");
+    return;
+  }
+  const shipping = adminShipping.get(orderId) || {};
+  const content = document.getElementById("go-clickpost-content")?.value.trim() || "";
+  const values = {
+    zip: normalizePostalCode(shipping.zip),
+    name: String(shipping.name || "").trim(),
+    address: [shipping.address1, shipping.address2].map((part) => String(part || "").trim()).filter(Boolean).join(" "),
+    contents: content
+  };
+  const value = values[field];
+  if (!value) {
+    window.showToast?.("コピーする配送先情報がありません", "error");
+    return;
+  }
+  try {
+    if (navigator.clipboard?.writeText) await navigator.clipboard.writeText(value);
+    else {
+      const input = document.createElement("textarea");
+      input.value = value;
+      input.style.position = "fixed";
+      input.style.opacity = "0";
+      document.body.appendChild(input);
+      let copied = false;
+      try {
+        input.select();
+        copied = document.execCommand("copy");
+      } finally {
+        input.remove();
+      }
+      if (!copied) throw new Error("clipboard copy failed");
+    }
+    window.showToast?.("コピーしました", "success");
+    button?.classList.add("is-copied");
+    window.setTimeout(() => button?.classList.remove("is-copied"), 900);
+  } catch (error) {
+    console.warn("go clickpost copy failed:", error);
+    window.showToast?.("コピーできませんでした", "error");
+  }
+}
+function syncClickPostTrackingSelection() {
+  const button = document.getElementById("go-clickpost-track-save");
+  if (button) button.textContent = `選択した${clickPostTrackingSelectedOrderIds.size}件を一括保存・発送済みにする`;
+  document.querySelectorAll("[data-clickpost-tracking-select]").forEach((input) => {
+    input.checked = clickPostTrackingSelectedOrderIds.has(input.getAttribute("data-clickpost-tracking-select"));
+  });
+}
+function renderClickPostTrackingPreview() {
+  const host = document.getElementById("go-clickpost-track-results");
+  if (!host) return;
+  const preview = clickPostTrackingPreview;
+  if (!preview) {
+    host.innerHTML = "";
+    return;
+  }
+  const matched = preview.matched.map(({ record, trackingNumber, order }) => `
+    <label class="go-clickpost-preview-match">
+      <input type="checkbox" data-clickpost-tracking-select="${esc(order.id)}" checked>
+      <span><strong>${esc(order.orderCode || order.id)}</strong> / ${esc(record.name)} / ${esc(trackingNumber)}</span>
+    </label>`).join("");
+  const unmatched = preview.unmatched.map(({ record, trackingNumber, reason }) => `
+    <li>${esc(record.lineNumber ? `行${record.lineNumber}：` : "")}${esc(record.name || "氏名未取得")} / ${esc(trackingNumber || record.trackingNumber || "追跡番号未取得")} — ${esc(reason)}</li>`).join("");
+  host.innerHTML = `
+    <p class="go-bank-muted">一致 ${preview.matched.length}件 / 要確認 ${preview.unmatched.length}件。保存前に対象を確認してください。</p>
+    <h5>一致した注文（自動セット対象）</h5>
+    ${matched || `<p class="go-bank-muted">一致する注文はありません。</p>`}
+    <button type="button" class="go-bank-submit" id="go-clickpost-track-save" ${preview.matched.length ? "" : "disabled"}>選択した${clickPostTrackingSelectedOrderIds.size}件を一括保存・発送済みにする</button>
+    ${unmatched ? `<h5>未一致・要確認</h5><ul>${unmatched}</ul>` : ""}
+  `;
+  host.querySelectorAll("[data-clickpost-tracking-select]").forEach((input) => {
+    input.checked = clickPostTrackingSelectedOrderIds.has(input.getAttribute("data-clickpost-tracking-select"));
+    input.onchange = () => {
+      const id = input.getAttribute("data-clickpost-tracking-select");
+      if (input.checked) clickPostTrackingSelectedOrderIds.add(id);
+      else clickPostTrackingSelectedOrderIds.delete(id);
+      syncClickPostTrackingSelection();
+    };
+  });
+  document.getElementById("go-clickpost-track-save").onclick = saveClickPostTracking;
+  syncClickPostTrackingSelection();
+}
+async function previewClickPostTracking() {
+  const button = document.getElementById("go-clickpost-track-preview");
+  const host = document.getElementById("go-clickpost-track-results");
+  if (!isGoAdmin() || !button || !host) {
+    window.showToast?.("管理者権限が必要です", "error");
+    return;
+  }
+  button.disabled = true;
+  button.textContent = "照合中…";
+  clickPostTrackingPreview = null;
+  clickPostTrackingSelectedOrderIds = new Set();
+  renderClickPostTrackingPreview();
+  try {
+    const file = document.getElementById("go-clickpost-history-file")?.files?.[0];
+    const pastedText = document.getElementById("go-clickpost-history-text")?.value || "";
+    let records;
+    if (file) {
+      const bytes = new Uint8Array(await file.arrayBuffer());
+      records = parseClickPostHistoryCsv(decodeClickPostCsvBytes(bytes));
+    } else if (pastedText.trim()) records = parseClickPostHistoryText(pastedText);
+    else throw new Error("履歴CSVを選択するか、履歴テキストを貼り付けてください");
+    if (!records.length) throw new Error("照合できる履歴行が見つかりませんでした");
+    if (!adminOrders.length) await paintAdmin();
+    const eligible = adminOrders.filter((order) => CLICKPOST_READY_STATUSES.includes(order.status));
+    const candidates = await Promise.all(eligible.map(async (order) => {
+      const snapshot = await getDoc(doc(db(), "goOrders", order.id, "private", "shipping"));
+      const shipping = snapshot.exists() ? snapshot.data() : {};
+      adminShipping.set(order.id, shipping);
+      return { ...order, shipping };
+    }));
+    clickPostTrackingPreview = matchClickPostTrackingRows(records, candidates);
+    clickPostTrackingSelectedOrderIds = new Set(clickPostTrackingPreview.matched.map(({ order }) => order.id));
+    renderClickPostTrackingPreview();
+  } catch (error) {
+    console.error("clickpost tracking preview failed:", error);
+    host.innerHTML = `<p class="go-clickpost-errors" role="alert">${esc(error?.message || "追跡番号を照合できませんでした")}</p>`;
+    window.showToast?.("追跡番号を照合できませんでした", "error");
+  } finally {
+    button.disabled = false;
+    button.textContent = "照合プレビューを作成";
+  }
+}
+async function saveClickPostTracking() {
+  if (!isGoAdmin() || !clickPostTrackingPreview) {
+    window.showToast?.("管理者権限が必要です", "error");
+    return;
+  }
+  const selected = clickPostTrackingPreview.matched.filter(({ order }) =>
+    clickPostTrackingSelectedOrderIds.has(order.id)
+  );
+  if (!selected.length) {
+    window.showToast?.("保存する一致注文を選択してください", "info");
+    return;
+  }
+  if (!window.confirm(`${selected.length}件に追跡番号を登録し、発送済みにします。よろしいですか？`)) return;
+  const button = document.getElementById("go-clickpost-track-save");
+  if (button) {
+    button.disabled = true;
+    button.textContent = "保存中…";
+  }
+  try {
+    const batch = writeBatch(db());
+    selected.forEach(({ order, trackingNumber }) => {
+      batch.update(doc(db(), "goOrders", order.id), {
+        trackingNumber,
+        status: "shipped",
+        shippedAt: serverTimestamp(),
+        updatedAt: serverTimestamp()
+      });
+    });
+    await batch.commit();
+    selected.forEach(({ order, trackingNumber }) => {
+      const current = adminOrders.find((row) => row.id === order.id);
+      if (!current) return;
+      current.trackingNumber = trackingNumber;
+      current.status = "shipped";
+      current.shippedAt = new Date();
+    });
+    clickPostTrackingPreview = null;
+    clickPostTrackingSelectedOrderIds = new Set();
+    await paintAdmin();
+    renderClickPostTrackingPreview();
+    window.showToast?.(`${selected.length}件を発送済みにしました`, "success");
+  } catch (error) {
+    console.error("clickpost tracking save failed:", error);
+    window.showToast?.("追跡番号の保存に失敗しました。注文状態を再読込してください", "error");
+    if (button) {
+      button.disabled = false;
+      button.textContent = "一括保存に失敗しました。再読込して再照合してください";
+    }
+  }
+}
 async function paintAdmin() {
   const list = document.getElementById("go-admin-list");
   if (!list) return;
+  const canManageClickPost = isGoAdmin();
   if (!adminOrders.length) {
     const snap = await getDocs(query(collection(db(), "goOrders"), orderBy("createdAt", "desc"), limit(200)));
     adminOrders = snap.docs.map((d) => ({ id: d.id, ...d.data() }));
@@ -1990,6 +2257,24 @@ async function paintAdmin() {
     if (!q) return true;
     return [order.orderCode, order.transferName, order.contact].join(" ").toLowerCase().includes(q);
   });
+  const eligibleRows = canManageClickPost ? rows.filter((order) => CLICKPOST_READY_STATUSES.includes(order.status)) : [];
+  await Promise.all(eligibleRows.map(async (order) => {
+    if (adminShipping.has(order.id)) return;
+    try {
+      const snap = await getDoc(doc(db(), "goOrders", order.id, "private", "shipping"));
+      adminShipping.set(order.id, snap.exists() ? snap.data() : {});
+    } catch (error) {
+      console.warn("go clickpost shipping read failed:", order.id, error?.code || error);
+      adminShipping.set(order.id, {});
+    }
+  }));
+  const readyIds = new Set(adminOrders
+    .filter((order) => CLICKPOST_READY_STATUSES.includes(order.status) && !order.shippingLabelCreatedAt && !order.trackingNumber)
+    .map((order) => order.id));
+  clickPostSelectedOrderIds = new Set([...clickPostSelectedOrderIds].filter((id) => readyIds.has(id)));
+  clickPostVisibleOrderIds = eligibleRows
+    .filter((order) => !order.shippingLabelCreatedAt && !order.trackingNumber)
+    .map((order) => order.id);
   const refundBanks = new Map();
   await Promise.all(rows.filter((order) => order.status === "refund_pending").map(async (order) => {
     refundBanks.set(order.id, await loadRefundBank(order.id));
@@ -2010,6 +2295,7 @@ async function paintAdmin() {
     <article class="go-bank-card">
       <div style="display:flex;justify-content:space-between;gap:8px"><strong>${esc(order.orderCode)}</strong><span class="go-bank-status">${esc(STATUS_LABEL[order.status] || "")}</span></div>
       <div class="go-bank-muted">${esc(order.transferName)} / ${esc(order.contact)} / ${yen(order.totalAmount)}</div>
+      ${canManageClickPost && CLICKPOST_READY_STATUSES.includes(order.status) ? clickPostRecipientHtml(order, adminShipping.get(order.id)) : ""}
       ${adminReceiptEmailHtml(order)}
       ${statusEditable ? `<div class="go-bank-row" style="margin-top:8px">
         <select data-status="${esc(order.id)}">${Object.entries(STATUS_LABEL).filter(([k]) => !["refund_pending", "refunded"].includes(k)).map(([k, v]) => `<option value="${k}" ${order.status === k ? "selected" : ""}>${esc(v)}</option>`).join("")}</select>
@@ -2022,6 +2308,21 @@ async function paintAdmin() {
       ${order.status === "refunded" ? `<div class="go-bank-muted" style="margin-top:8px">全額返金完了：${yen(order.refund?.amount || order.totalAmount)}${order.refund?.completedAt ? ` / ${esc(when(order.refund.completedAt))}` : ""}</div>` : ""}
     </article>`;
   }).join("") || `<p class="go-bank-muted">該当する応募はありません。</p>`;
+  list.querySelectorAll("[data-clickpost-select]").forEach((input) => {
+    input.onchange = () => {
+      const id = input.getAttribute("data-clickpost-select");
+      if (input.checked) clickPostSelectedOrderIds.add(id);
+      else clickPostSelectedOrderIds.delete(id);
+      syncClickPostSelection();
+    };
+  });
+  list.querySelectorAll("[data-copy-clickpost]").forEach((button) => {
+    button.onclick = () => {
+      const [id, field] = button.getAttribute("data-copy-clickpost").split(":");
+      copyClickPostField(id, field, button);
+    };
+  });
+  syncClickPostSelection();
   list.querySelectorAll("[data-save]").forEach((button) => {
     button.onclick = async () => {
       const id = button.getAttribute("data-save");
@@ -2042,6 +2343,10 @@ async function paintAdmin() {
         await updateDoc(doc(db(), "goOrders", id), patch);
         row.status = next;
         button.textContent = "更新しました";
+        paintAdmin().catch((error) => {
+          console.warn("go admin list refresh after status update failed:", error);
+          window.showToast?.("注文一覧を更新できませんでした", "error");
+        });
       } catch (error) {
         button.disabled = false;
         button.textContent = "失敗";
@@ -2104,6 +2409,108 @@ async function resendGoReceiptEmail(orderId, button) {
     button.disabled = false;
     button.textContent = "入金確認メールを再送";
     window.showToast?.("入金確認メールを再送できませんでした", "error");
+  }
+}
+function clickPostErrorText(errors) {
+  const listed = errors.slice(0, 12).map(({ order, reason }) => `${order.orderCode || order.id}: ${reason}`);
+  if (errors.length > listed.length) listed.push(`ほか ${errors.length - listed.length} 件`);
+  return listed.join("\n");
+}
+async function exportClickPostCsv() {
+  const button = document.getElementById("go-admin-clickpost");
+  const warning = document.getElementById("go-clickpost-errors");
+  if (!button || !isGoAdmin()) {
+    window.showToast?.("管理者権限が必要です", "error");
+    return;
+  }
+  if (warning) warning.textContent = "";
+  const selected = adminOrders.filter((order) =>
+    clickPostSelectedOrderIds.has(order.id)
+    && CLICKPOST_READY_STATUSES.includes(order.status)
+    && !order.shippingLabelCreatedAt
+    && !order.trackingNumber
+  );
+  if (!selected.length) {
+    window.showToast?.("発送待ち注文を選択してください", "info");
+    return;
+  }
+  const contents = document.getElementById("go-clickpost-content")?.value.trim() || "";
+  const validOrders = [];
+  const recipients = [];
+  const errors = [];
+  for (const order of selected) {
+    const result = prepareClickPostRecipient(adminShipping.get(order.id), contents);
+    if (result.error) errors.push({ order, reason: result.error });
+    else {
+      validOrders.push(order);
+      recipients.push(result.recipient);
+    }
+  }
+  if (warning) warning.textContent = errors.length
+    ? `出力対象から除外する注文:\n${clickPostErrorText(errors)}`
+    : "";
+  if (!validOrders.length) {
+    window.showToast?.("出力できる配送先がありません。警告を確認してください", "error");
+    return;
+  }
+  if (errors.length && !window.confirm(`${errors.length}件は住所などに不備があるため除外します。\n${clickPostErrorText(errors)}\n\n有効な${validOrders.length}件だけ出力しますか？`)) return;
+  const fileCount = Math.ceil(validOrders.length / 40);
+  if (fileCount > 1 && !window.confirm(`${validOrders.length}件を${fileCount}個のCSV（1ファイル最大40件）に分割してダウンロードします。続行しますか？`)) return;
+
+  button.disabled = true;
+  button.textContent = "作成中…";
+  let downloadStarted = false;
+  try {
+    const files = [];
+    const chunks = chunkClickPostRecipients(recipients);
+    for (const chunk of chunks) {
+      const csv = clickPostCsvText(chunk);
+      files.push(await encodeWindows31J(csv));
+    }
+    const date = new Date().toISOString().slice(0, 10);
+    files.forEach((bytes, index) => {
+      const blob = new Blob([bytes], { type: "text/csv;charset=Shift_JIS" });
+      const link = document.createElement("a");
+      link.href = URL.createObjectURL(blob);
+      link.download = `clickpost-${date}${fileCount > 1 ? `-${index + 1}` : ""}.csv`;
+      document.body.appendChild(link);
+      link.click();
+      downloadStarted = true;
+      window.setTimeout(() => {
+        URL.revokeObjectURL(link.href);
+        link.remove();
+      }, 1000);
+    });
+    if (document.getElementById("go-clickpost-mark-created")?.checked) {
+      const batch = writeBatch(db());
+      const createdAt = serverTimestamp();
+      validOrders.forEach((order) => {
+        batch.update(doc(db(), "goOrders", order.id), {
+          shippingLabelCreatedAt: createdAt,
+          shippingLabelMemo: "クリックポストCSV出力",
+          updatedAt: serverTimestamp()
+        });
+      });
+      await batch.commit();
+      validOrders.forEach((order) => {
+        order.shippingLabelCreatedAt = new Date();
+        order.shippingLabelMemo = "クリックポストCSV出力";
+        clickPostSelectedOrderIds.delete(order.id);
+      });
+      if (warning && errors.length) warning.textContent += "\nラベル作成済みとして記録しました。";
+      await paintAdmin();
+    }
+    window.showToast?.(`${validOrders.length}件のクリックポストCSVを作成しました`, "success");
+  } catch (error) {
+    console.error("clickpost CSV export failed:", error);
+    const message = downloadStarted
+      ? "CSVのダウンロードを開始しましたが、ラベル作成済みの記録に失敗しました。二重出力・発送を避けるため、注文一覧を再読込して状態を確認してください。"
+      : error?.message || "CSVを作成できませんでした。";
+    if (warning) warning.textContent = message;
+    window.showToast?.(downloadStarted ? "CSV出力後のラベル記録に失敗しました" : "クリックポストCSVを作成できませんでした", "error");
+  } finally {
+    button.disabled = false;
+    button.textContent = "クリックポストCSV出力";
   }
 }
 async function exportCsv() {

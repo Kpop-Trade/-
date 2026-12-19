@@ -2882,7 +2882,8 @@ service cloud.firestore {
             'status', 'paymentDeadline',
             'createdAt', 'updatedAt', 'transferReportedAt', 'transferDate', 'transferMemo',
             'refund', 'buyerEmail', 'confirmedAt', 'receiptEmailSentAt', 'receiptEmailTo',
-            'receiptEmailError', 'receiptEmailSendingAt'
+            'receiptEmailError', 'receiptEmailSendingAt', 'shippingLabelCreatedAt',
+            'shippingLabelMemo', 'trackingNumber', 'shippedAt'
           ])
           && !data.keys().hasAny(['name', 'kana', 'zip', 'address1', 'address2', 'phone'])
           && (!data.keys().hasAny(['refund']) || (
@@ -2904,7 +2905,25 @@ service cloud.firestore {
           && (!data.keys().hasAny(['receiptEmailTo']) || goOrderEmailOk(data.receiptEmailTo))
           && (!data.keys().hasAny(['receiptEmailError'])
             || (data.receiptEmailError is string && data.receiptEmailError.size() <= 200))
-          && (!data.keys().hasAny(['receiptEmailSendingAt']) || data.receiptEmailSendingAt is timestamp);
+          && (!data.keys().hasAny(['receiptEmailSendingAt']) || data.receiptEmailSendingAt is timestamp)
+          && (!data.keys().hasAny(['shippingLabelCreatedAt']) || (
+            data.shippingLabelCreatedAt is timestamp
+            && data.keys().hasAll(['shippingLabelMemo'])
+          ))
+          && (!data.keys().hasAny(['shippingLabelMemo']) || (
+            data.shippingLabelMemo is string
+            && data.shippingLabelMemo.size() <= 100
+            && data.keys().hasAll(['shippingLabelCreatedAt'])
+          ))
+          && (!data.keys().hasAny(['trackingNumber']) || (
+            data.trackingNumber is string
+            && data.trackingNumber.matches('^[0-9]{12}$')
+            && data.keys().hasAll(['shippedAt'])
+          ))
+          && (!data.keys().hasAny(['shippedAt']) || (
+            data.shippedAt is timestamp
+            && data.keys().hasAll(['trackingNumber'])
+          ));
       }
 
       function goOrderCreateOk() {
@@ -2926,7 +2945,8 @@ service cloud.firestore {
           && data.agreedAt == request.time
           && !data.keys().hasAny([
             'refund', 'confirmedAt', 'receiptEmailSentAt', 'receiptEmailTo',
-            'receiptEmailError', 'receiptEmailSendingAt'
+            'receiptEmailError', 'receiptEmailSendingAt', 'shippingLabelCreatedAt',
+            'shippingLabelMemo', 'trackingNumber', 'shippedAt'
           ])
           && data.orderCode is string
           && data.orderCode.matches('^GO-[A-Z0-9]{4}$')
@@ -2982,6 +3002,28 @@ service cloud.firestore {
             || next.receiptEmailSentAt == resource.data.receiptEmailSentAt)
           && (!resource.data.keys().hasAny(['receiptEmailTo'])
             || next.receiptEmailTo == resource.data.receiptEmailTo)
+          && (
+            !next.diff(resource.data).affectedKeys().hasAny(['shippingLabelCreatedAt', 'shippingLabelMemo'])
+            || (
+              next.diff(resource.data).affectedKeys().hasAll(['shippingLabelCreatedAt', 'shippingLabelMemo'])
+              && resource.data.status in ['confirmed', 'paid']
+              && next.status == resource.data.status
+              && !resource.data.keys().hasAny(['shippingLabelCreatedAt'])
+              && next.shippingLabelCreatedAt == request.time
+              && next.shippingLabelMemo == 'クリックポストCSV出力'
+            )
+          )
+          && (
+            !next.diff(resource.data).affectedKeys().hasAny(['trackingNumber', 'shippedAt'])
+            || (
+              next.diff(resource.data).affectedKeys().hasAll(['trackingNumber', 'shippedAt'])
+              && resource.data.status in ['confirmed', 'paid']
+              && next.status == 'shipped'
+              && !resource.data.keys().hasAny(['trackingNumber', 'shippedAt'])
+              && next.trackingNumber.matches('^[0-9]{12}$')
+              && next.shippedAt == request.time
+            )
+          )
           && (
             !(resource.data.status in ['reported', 'confirmed', 'paid', 'preparing', 'shipped'])
             || next.status != 'cancelled'
