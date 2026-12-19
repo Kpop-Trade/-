@@ -347,7 +347,7 @@ function paintAdminPhotos() {
   const saved = document.getElementById("go-photo-saved");
   const pending = document.getElementById("go-photo-pending");
   if (!saved || !pending) return;
-  saved.innerHTML = adminPhotoUrls.map((url, index) => `
+  saved.innerHTML = adminPhotoUrls.length ? adminPhotoUrls.map((url, index) => `
     <figure class="go-photo-thumb">
       <img src="${esc(url)}" alt="登録済み写真 ${index + 1}">
       ${index === 0 ? `<figcaption>メイン</figcaption>` : ""}
@@ -356,7 +356,7 @@ function paintAdminPhotos() {
         <button type="button" data-photo-replace="${index}">差し替え</button>
         <button type="button" data-photo-delete="${index}">削除</button>
       </div>
-    </figure>`).join("") || `<p class="go-bank-muted">まだ写真はありません。画像がなくても募集画面はこれまでどおり表示されます。</p>`;
+    </figure>`).join("") : `<p class="go-bank-muted">まだ写真はありません。未登録でも募集画面は表示されます。</p>`;
   pending.innerHTML = pendingPhotos.map((item, index) => `
     <figure class="go-photo-thumb is-pending">
       <img src="${esc(item.previewUrl)}" alt="アップロード前の写真 ${index + 1}">
