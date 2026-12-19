@@ -4307,6 +4307,7 @@ body.home-tab .header-drawer-avatar-btn {
   overflow: hidden;
   cursor: pointer;
   -webkit-tap-highlight-color: transparent;
+  transition: opacity var(--kp-drawer-duration, 240ms) var(--kp-drawer-easing, cubic-bezier(0.32, 0.72, 0, 1));
 }
 
 #header-drawer-avatar {
