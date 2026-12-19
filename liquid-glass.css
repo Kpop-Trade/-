@@ -252,9 +252,11 @@ header.liquid-glass::after {
   backdrop-filter: blur(12px) saturate(140%);
 }
 
-/* Keep stacking contexts intact — no transform on parents */
-.modal-backdrop,
-[id$="-modal"].fixed,
+/* Keep stacking contexts intact on overlays that are not sliding.
+   Page transitions add .kp-ios-transition-layer and must be free to
+   move with transform; a blanket transform:none !important froze them. */
+.modal-backdrop:not(.kp-ios-transition-layer):not(.kp-slide-active),
+[id$="-modal"].fixed:not(.kp-ios-transition-layer):not(.kp-slide-active),
 #post-type-sheet.fixed,
 #autogo-modal {
   transform: none !important;
@@ -607,20 +609,39 @@ header.kp-market-header::after {
     touch-action: pan-x pan-y;
     overscroll-behavior-x: contain;
   }
+  /* Do not pin transform here. A stylesheet translate3d(0,0,0) fights
+     the inline drag transform on iOS and makes the page stutter. */
   .kp-ios-transition-layer,
   #detail-modal .detail-sheet,
   #detail-modal,
   .modal-backdrop > div,
   #kpop-bottom-nav,
   body > nav {
-    -webkit-transform: translate3d(0, 0, 0);
-    transform: translate3d(0, 0, 0);
     -webkit-backface-visibility: hidden;
     backface-visibility: hidden;
   }
   .kp-ios-transition-layer.is-dragging,
-  #detail-modal .detail-sheet.is-dragging {
+  .kp-ios-transition-layer.is-sliding,
+  #detail-modal .detail-sheet.is-dragging,
+  #detail-modal .detail-sheet.is-sliding {
     will-change: transform;
+  }
+  .kp-ios-transition-layer.is-dragging,
+  .kp-ios-transition-layer.is-dragging *,
+  #detail-modal .detail-sheet.is-dragging,
+  #detail-modal .detail-sheet.is-dragging * {
+    -webkit-backdrop-filter: none !important;
+    backdrop-filter: none !important;
+  }
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .kp-ios-transition-layer,
+  #detail-modal .detail-sheet,
+  .social-feed-profile,
+  .social-feed-comments,
+  .social-feed-compose-modal {
+    transition-duration: 0.01ms !important;
   }
 }
 

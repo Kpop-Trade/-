@@ -17,7 +17,11 @@
     "address-editor-page"
   ];
   const DURATION_MS = 280;
-  const EASING = "cubic-bezier(0.22, 1, 0.36, 1)";
+  const REDUCED_MS = 1;
+  const EASING = "cubic-bezier(0.32, 0.72, 0, 1)";
+  const reduceMotion = () =>
+    window.matchMedia && window.matchMedia("(prefers-reduced-motion: reduce)").matches;
+  const durationMs = () => (reduceMotion() ? REDUCED_MS : DURATION_MS);
   const states = new Map();
   const stack = [];
 
@@ -29,10 +33,13 @@
     .kp-ios-transition-layer {
       backface-visibility: hidden;
       -webkit-backface-visibility: hidden;
+    }
+    .kp-ios-transition-layer.is-dragging,
+    .kp-ios-transition-layer.is-sliding {
       will-change: transform;
     }
-    @media (prefers-reduced-motion: reduce) {
-      .kp-ios-transition-layer { will-change: auto; }
+    .kp-ios-transition-layer.is-dragging {
+      transition: none !important;
     }
   `;
   document.head.appendChild(style);
@@ -82,15 +89,26 @@
   function setTransition(el, enabled) {
     if (!el) return;
     el.classList.add("kp-ios-transition-layer");
-    el.style.transition = enabled
-      ? `transform ${DURATION_MS / 1000}s ${EASING}`
-      : "none";
+    el.classList.toggle("is-sliding", !!enabled);
+    if (!enabled) el.classList.add("is-dragging");
+    else el.classList.remove("is-dragging");
+    el.style.setProperty(
+      "transition",
+      enabled ? `transform ${durationMs() / 1000}s ${EASING}` : "none",
+      "important"
+    );
+  }
+
+  function clearMotionHints(el) {
+    if (!el) return;
+    el.classList.remove("is-dragging", "is-sliding");
+    el.style.removeProperty("transition");
   }
 
   function setPagePosition(el, x, transition) {
     setTransition(el, transition);
     const value = /px|%$/.test(String(x)) ? x : `${x}px`;
-    el.style.transform = `translate3d(${value}, 0, 0)`;
+    el.style.setProperty("transform", `translate3d(${value}, 0, 0)`, "important");
   }
 
   function baseLayers() {
@@ -117,9 +135,10 @@
       if (position === "0%") {
         window.setTimeout(() => {
           if (entry.el.style.transform === entry.transform) {
+            clearMotionHints(entry.el);
             entry.el.style.transition = entry.transition;
           }
-        }, DURATION_MS + 20);
+        }, durationMs() + 20);
       }
     });
   }
@@ -162,7 +181,8 @@
       setPagePosition(el, "0%", true);
       window.setTimeout(() => {
         state.opening = false;
-      }, DURATION_MS + 40);
+        if (!state.closing) clearMotionHints(el);
+      }, durationMs() + 40);
     });
   }
 
@@ -172,7 +192,8 @@
     state.opening = false;
     if (state.hideWithDisplay) el.style.display = "none";
     el.classList.add("hidden");
-    el.style.transform = "translate3d(100%, 0, 0)";
+    el.style.setProperty("transform", "translate3d(100%, 0, 0)", "important");
+    clearMotionHints(el);
     const index = stack.lastIndexOf(el.id);
     if (index !== -1) stack.splice(index, 1);
     state.underlay = null;
@@ -195,7 +216,7 @@
     restoreUnderlay(state, true);
     setPagePosition(el, "100%", true);
     clearTimeout(state.closeTimer);
-    state.closeTimer = window.setTimeout(() => finishClose(el, state), DURATION_MS + 20);
+    state.closeTimer = window.setTimeout(() => finishClose(el, state), durationMs() + 20);
   }
 
   function markVisibleWithoutSlide(el) {
@@ -236,6 +257,7 @@
     const visible = isVisible(el);
     const profileVisible = el.classList.contains("profile-visible");
 
+    if (window.__kpGestureActive) return;
     if (state.closing) {
       if (visible && profileVisible && el.id === "user-profile-modal") {
         clearTimeout(state.closeTimer);
@@ -306,7 +328,7 @@
 
   let gesture = null;
   let gestureFrame = 0;
-  const EDGE_START_PX = 44;
+  const EDGE_START_PX = 28;
   document.addEventListener("touchstart", (event) => {
     if (!event.touches || event.touches.length !== 1) return;
     const page = activeTopPage();
@@ -319,7 +341,10 @@
       page,
       startX: touch.clientX,
       startY: touch.clientY,
-      startAt: Date.now(),
+      lastX: touch.clientX,
+      lastAt: performance.now(),
+      velocity: 0,
+      width: Math.max(1, window.innerWidth),
       dx: 0,
       isSwiping: false
     };
@@ -332,11 +357,26 @@
     const dy = touch.clientY - gesture.startY;
     if (dx <= 0) return;
     if (!gesture.isSwiping) {
-      if (dx < 10 || dx <= Math.abs(dy) * 1.5) return;
+      if (Math.abs(dy) > 12 && Math.abs(dy) > dx) {
+        gesture = null;
+        return;
+      }
+      if (dx < 10 || dx <= Math.abs(dy) * 1.35) return;
       gesture.isSwiping = true;
+      window.__kpGestureActive = true;
       gesture.page.classList.add("is-dragging");
+      setTransition(gesture.page, false);
+      const state = stateFor(gesture.page);
+      if (!state.underlay) prepareUnderlay(state);
+      if (state.underlay?.type === "page") setTransition(state.underlay.el, false);
     }
+    const now = performance.now();
+    const elapsed = Math.max(1, now - gesture.lastAt);
+    gesture.velocity = (touch.clientX - gesture.lastX) / elapsed;
+    gesture.lastX = touch.clientX;
+    gesture.lastAt = now;
     gesture.dx = dx;
+    if (event.cancelable) event.preventDefault();
     if (gestureFrame) return;
     gestureFrame = requestAnimationFrame(() => {
       gestureFrame = 0;
@@ -344,39 +384,58 @@
       const state = stateFor(gesture.page);
       setPagePosition(gesture.page, `${gesture.dx}px`, false);
       if (state.underlay?.type === "page") {
-        const progress = Math.min(gesture.dx / Math.max(1, window.innerWidth), 1);
+        const progress = Math.min(gesture.dx / gesture.width, 1);
         setPagePosition(state.underlay.el, `${-18 + progress * 18}%`, false);
       }
     });
-  }, { passive: true });
+  }, { passive: false });
 
-  function finishGesture() {
+  function finishGesture(event) {
     if (gestureFrame) {
       cancelAnimationFrame(gestureFrame);
       gestureFrame = 0;
     }
     if (!gesture) return;
-    const { page, dx, startAt, isSwiping } = gesture;
+    const current = gesture;
     gesture = null;
+    window.__kpGestureActive = false;
+    const { page, dx, isSwiping, velocity, width } = current;
     page.classList.remove("is-dragging");
     if (!isSwiping) return;
-    const velocity = dx / Math.max(1, Date.now() - startAt);
-    if (dx >= window.innerWidth * 0.3 || (dx >= 40 && velocity > 0.45)) {
+    if (event && event.type === "touchcancel") {
+      const state = stateFor(page);
+      setPagePosition(page, "0%", true);
+      if (state.underlay) setUnderlayPosition(state, state.underlay.type === "page" ? "-18%" : "0%", true);
+      window.setTimeout(() => clearMotionHints(page), durationMs() + 30);
+      return;
+    }
+    const flicked = dx >= 36 && velocity > 0.45;
+    if (dx >= width * 0.28 || flicked) {
       closeAction(page);
       return;
     }
     const state = stateFor(page);
     setPagePosition(page, "0%", true);
     setUnderlayPosition(state, "-18%", true);
+    window.setTimeout(() => {
+      clearMotionHints(page);
+      if (state.underlay?.type === "page") clearMotionHints(state.underlay.el);
+    }, durationMs() + 30);
   }
   document.addEventListener("touchend", finishGesture, { passive: true });
   document.addEventListener("touchcancel", finishGesture, { passive: true });
 
   const observer = new MutationObserver((mutations) => {
+    if (window.__kpGestureActive) return;
     const changed = new Set();
     mutations.forEach((mutation) => {
       if (mutation.type === "attributes") {
-        if (PAGE_IDS.includes(mutation.target.id)) changed.add(mutation.target);
+        if (!PAGE_IDS.includes(mutation.target.id)) return;
+        const el = mutation.target;
+        const sig = el.className + "|" + (el.style.display || "");
+        if (el.__kpPageSig === sig) return;
+        el.__kpPageSig = sig;
+        changed.add(el);
       } else {
         mutation.addedNodes.forEach((node) => {
           if (node.nodeType !== 1) return;

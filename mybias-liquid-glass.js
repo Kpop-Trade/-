@@ -719,8 +719,9 @@
       emit(i);
     };
 
+    let navRect = null;
     const follow = (clientX) => {
-      const r = el.getBoundingClientRect();
+      const r = navRect || el.getBoundingClientRect();
       const first = items[0];
       const lastIt = items[items.length - 1];
       const min = first.offsetLeft - 8;
@@ -745,6 +746,7 @@
       if (!wasDown) return;
       if (!S.held) return;
       S.held = false;
+      navRect = null;
       el.classList.remove("is-dragging");
       lens.removeAttribute("data-lifted");
       items.forEach((b) => b.removeAttribute("data-near"));
@@ -768,6 +770,7 @@
         S.held = true;
         S.suppress = true;
         el.setPointerCapture?.(S.id);
+        navRect = el.getBoundingClientRect();
         el.classList.add("is-dragging");
         lens.setAttribute("data-lifted", "");
         navigator.vibrate?.(8);

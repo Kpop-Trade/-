@@ -42,10 +42,28 @@ body.kp-drawer-live #kp-screen-card {
   top: 0;
   right: 0;
   bottom: 0;
+  left: 0;
   z-index: 1300;
   display: none;
   background: transparent;
   touch-action: none;
+  transform: translate3d(0, 0, 0);
+  -webkit-backface-visibility: hidden;
+  backface-visibility: hidden;
+}
+
+body.kp-drawer-dragging #kp-screen-card,
+body.kp-drawer-dragging #main-content,
+body.kp-drawer-dragging .kp-market-header,
+body.kp-drawer-dragging #kpop-bottom-nav,
+body.kp-drawer-dragging #sell-fab,
+body.kp-drawer-dragging #market-drafts-fab {
+  will-change: transform;
+}
+
+body.kp-drawer-live #kp-screen-card {
+  border-radius: var(--kp-drawer-radius, 0px);
+  box-shadow: -8px 0 28px rgba(0, 0, 0, 0.12);
 }
 
 body.kp-drawer-open #kp-drawer-shield,

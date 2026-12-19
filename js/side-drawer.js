@@ -1,11 +1,11 @@
 (function () {
   "use strict";
 
-  const EDGE_PX = 24;
+  const EDGE_PX = 28;
   const OPEN_RATIO = 0.81;
   const DURATION_MS = 280;
   const REDUCED_MS = 120;
-  const EASING = "cubic-bezier(0.22, 1, 0.36, 1)";
+  const EASING = "cubic-bezier(0.32, 0.72, 0, 1)";
   const LOCK_PX = 8;
 
   const SHIFT_SELECTORS = [
@@ -46,6 +46,12 @@
   let gesture = null;
   let scrollY = 0;
   let settleTimer = 0;
+  let dragFrame = 0;
+  let pendingProgress = 0;
+  let shiftCache = null;
+  let lastX = 0;
+  let lastAt = 0;
+  let velocity = 0;
 
   const reduceMotion = () =>
     window.matchMedia && window.matchMedia("(prefers-reduced-motion: reduce)").matches;
@@ -275,41 +281,49 @@
     ).join("");
   }
 
+  function liveShiftNodes() {
+    if (!shiftCache) shiftCache = shiftNodes();
+    return shiftCache;
+  }
+
   function setProgress(next, animate) {
     progress = Math.max(0, Math.min(1, next));
     const x = progress * openWidth();
-    const radius = progress > 0.02 ? 28 * Math.min(1, progress * 1.15) : 0;
-    const shadow = progress > 0.02 ? `-${Math.round(8 * progress)}px 0 ${Math.round(32 * progress)}px rgba(0, 0, 0, ${0.12 * progress})` : "none";
+    const radius = progress > 0.02 ? 28 : 0;
     const duration = animate ? (reduceMotion() ? REDUCED_MS : DURATION_MS) : 0;
-    const transition = duration
-      ? `transform ${duration}ms ${EASING}, border-radius ${duration}ms ${EASING}, box-shadow ${duration}ms ${EASING}`
-      : "none";
+    const transition = duration ? `transform ${duration}ms ${EASING}` : "none";
 
     // Keep drawer interactive while the close animation runs so the click that
     // follows pointerup can still reach menu buttons (visibility/pointer-events
     // are gated on kp-drawer-live in CSS).
     document.body.classList.toggle("kp-drawer-live", progress > 0.001 || open || dragging || animating);
-    document.body.style.setProperty("--kp-drawer-radius", radius + "px");
+    if (animate || radius !== Number.parseFloat(document.body.style.getPropertyValue("--kp-drawer-radius") || "0")) {
+      document.body.style.setProperty("--kp-drawer-radius", radius + "px");
+    }
 
-    shiftNodes().forEach((node) => {
+    liveShiftNodes().forEach((node) => {
       node.style.setProperty("transition", transition, "important");
       node.style.setProperty("transform", `translate3d(${x}px, 0, 0)`, "important");
     });
 
-    const card = document.getElementById("kp-screen-card");
-    if (card) {
-      card.style.borderRadius = radius + "px";
-      card.style.boxShadow = shadow;
-      card.style.transition = transition;
-    }
-    const header = document.querySelector("header.kp-market-header");
-    if (header) header.style.borderTopLeftRadius = radius + "px";
-
     const shield = document.getElementById("kp-drawer-shield");
-    if (shield) shield.style.left = x + "px";
+    if (shield) {
+      shield.style.transition = transition;
+      shield.style.transform = `translate3d(${x}px, 0, 0)`;
+    }
 
     const btn = document.getElementById("header-drawer-avatar-btn");
     if (btn) btn.setAttribute("aria-expanded", progress > 0.5 ? "true" : "false");
+  }
+
+  function scheduleProgress(next) {
+    pendingProgress = next;
+    if (dragFrame) return;
+    dragFrame = requestAnimationFrame(() => {
+      dragFrame = 0;
+      if (!dragging) return;
+      setProgress(pendingProgress, false);
+    });
   }
 
   function lockScroll(lock) {
@@ -348,8 +362,12 @@
           node.style.removeProperty("transform");
           node.style.removeProperty("transition");
         });
-        const header = document.querySelector("header.kp-market-header");
-        if (header) header.style.borderTopLeftRadius = "";
+        shiftCache = null;
+        const shield = document.getElementById("kp-drawer-shield");
+        if (shield) {
+          shield.style.transition = "";
+          shield.style.transform = "";
+        }
         lockScroll(false);
       }
       const drawer = drawerEl();
@@ -451,6 +469,9 @@
         gesture = null;
         return;
       }
+      lastX = point.clientX;
+      lastAt = performance.now();
+      velocity = 0;
       gesture = {
         mode: "close",
         startX: point.clientX,
@@ -467,6 +488,9 @@
     if (point.clientX > EDGE_PX) return;
     if (target.closest && target.closest("input, textarea, select, [contenteditable='true']")) return;
     if (inHorizontalScroller(target)) return;
+    lastX = point.clientX;
+    lastAt = performance.now();
+    velocity = 0;
     gesture = {
       mode: "open",
       startX: point.clientX,
@@ -502,15 +526,19 @@
       }
       gesture.locked = true;
       dragging = true;
+      shiftCache = shiftNodes();
       document.body.classList.add("kp-drawer-dragging");
       if (!document.body.classList.contains("kp-drawer-open") && gesture.mode === "open") lockScroll(true);
-      refreshIdentity();
     }
 
+    const now = performance.now();
+    velocity = (point.clientX - lastX) / Math.max(1, now - lastAt);
+    lastX = point.clientX;
+    lastAt = now;
     if (event.cancelable) event.preventDefault();
     const width = Math.max(1, openWidth());
-    if (gesture.mode === "open") setProgress(dx / width, false);
-    else setProgress(gesture.startProgress + dx / width, false);
+    if (gesture.mode === "open") scheduleProgress(dx / width);
+    else scheduleProgress(gesture.startProgress + dx / width);
   }
 
   function onPointerUp(event) {
@@ -527,7 +555,15 @@
       if (mode === "close" && Math.abs(dx) < 8 && !isDrawerControl(tapTarget)) closeDrawer();
       return;
     }
-    const shouldOpen = mode === "open" ? progress >= 0.35 || dx > 56 : progress >= 0.65 && dx > -56;
+    if (dragFrame) {
+      cancelAnimationFrame(dragFrame);
+      dragFrame = 0;
+      setProgress(pendingProgress, false);
+    }
+    const flicked = mode === "open" ? velocity > 0.45 && dx > 24 : velocity < -0.45 && dx < -24;
+    const shouldOpen = mode === "open"
+      ? flicked || progress >= 0.35 || dx > 56
+      : !flicked && progress >= 0.65 && dx > -56;
     settle(shouldOpen);
   }
 
@@ -563,6 +599,7 @@
     window.addEventListener("i18n-changed", refreshIdentity);
     window.addEventListener("mybias-profile-updated", refreshIdentity);
     window.addEventListener("resize", () => {
+      shiftCache = null;
       if (progress > 0) setProgress(progress, false);
     });
 
