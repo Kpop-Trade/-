@@ -139,7 +139,7 @@
       };
     })();
   </script>
-  <link rel="stylesheet" href="./binder-hub.css?v=20261219-binder-perf">
+  <link rel="stylesheet" href="./binder-hub.css?v=20261219-cart-nav">
   <link rel="stylesheet" href="./kpop-groups.css?v=20261219-x-inapp">
   <link rel="stylesheet" href="./itunes-albums.css?v=20261219-binder-dark">
   <link rel="stylesheet" href="./account-settings.css?v=20261219-x-inapp">
@@ -2521,7 +2521,7 @@ html.kp-ptr-pulling body {
         </div>
         <div class="collections-header-actions">
           <button type="button" class="collections-register-btn" onclick="window.openCollectionCardRegister()">＋ トレカ登録</button>
-          <button type="button" onclick="window.switchTab('binder')" aria-label="バインダーを開く">▤</button>
+          <button type="button" onclick="window.switchTab('binder')" aria-label="バインダーを開く" class="collections-open-binder">▤</button>
         </div>
       </header>
       <div class="collections-category-tabs" role="tablist" aria-label="コレクションのカテゴリ">
@@ -2540,7 +2540,7 @@ html.kp-ptr-pulling body {
         <div id="collections-insight-content"></div>
       </section>
       <section class="collections-items-section">
-        <div class="collections-section-heading"><h2>コレクションアイテム</h2><button type="button" class="collections-text-link" onclick="window.switchTab('binder')">すべて見る <span aria-hidden="true">›</span></button></div>
+        <div class="collections-section-heading"><h2>コレクションアイテム</h2><button type="button" class="collections-text-link" onclick="window.setBinderHubTab && window.setBinderHubTab('cards')">すべて見る <span aria-hidden="true">›</span></button></div>
         <div id="collections-items-grid" class="collections-items-grid"></div>
       </section>
       <div id="collections-breakdown" class="collections-breakdown hidden"></div>
@@ -2563,10 +2563,21 @@ html.kp-ptr-pulling body {
         <div class="binder-hub-tabs" role="tablist" aria-label="バインダーの表示切替">
           <button type="button" id="binder-hub-tab-cards" role="tab" aria-selected="true" class="is-active" onclick="window.setBinderHubTab('cards')" data-i18n="binder.tabCards">トレカ一覧</button>
           <button type="button" id="binder-hub-tab-binder" role="tab" aria-selected="false" onclick="window.setBinderHubTab('binder')" data-i18n="binder.tabBinder">バインダー</button>
+          <button type="button" id="binder-hub-tab-collection" role="tab" aria-selected="false" onclick="window.setBinderHubTab('collection')">コレクション</button>
         </div>
       </div>
       <div id="binder-hub-cards-panel" class="binder-hub-panel is-dark-page" role="tabpanel" aria-labelledby="binder-hub-tab-cards"></div>
       <div id="binder-hub-binder-panel" class="binder-hub-panel is-dark-page hidden" role="tabpanel" aria-labelledby="binder-hub-tab-binder"></div>
+      <div id="binder-hub-collection-panel" class="binder-hub-panel hidden" role="tabpanel" aria-labelledby="binder-hub-tab-collection"></div>
+    </section>
+
+    <section id="cart-page" class="cart-page hidden" aria-label="カート" aria-hidden="true">
+      <header class="cart-page-head">
+        <button type="button" id="cart-page-back" aria-label="戻る">‹</button>
+        <h1>カート</h1>
+        <span></span>
+      </header>
+      <div id="cart-page-body"></div>
     </section>
 
     <!-- Myトレカ ページ（バインダーハブ内のトレカ一覧） -->
@@ -3601,25 +3612,26 @@ html.kp-ptr-pulling body {
 </style>
 <link rel="stylesheet" href="./css/light-pages.css?v=20261219-x-inapp">
 <link rel="stylesheet" href="./css/side-drawer.css?v=20261219-drawer-profile-close">
-<link rel="stylesheet" href="./css/go-bank.css?v=20261219-cart-add">
+<link rel="stylesheet" href="./css/go-bank.css?v=20261219-cart-nav">
+<link rel="stylesheet" href="./css/go-cart-page.css?v=20261219-cart-nav">
 
 <nav id="kpop-bottom-nav" class="flex items-center lg-nav" aria-label="メインメニュー" data-i18n-aria="nav.mainMenu">
     <span id="nav-active-pill" class="nav-active-pill" aria-hidden="true"></span>
     <button id="nav-home" aria-current="page" class="kpop-nav-btn lg-nav-item kpop-only-active flex-1 rounded-full flex flex-col items-center justify-center gap-0.5">
       <svg viewBox="0 0 24 24"><path d="M10 20v-6h4v6h5v-8h3L12 3 2 12h3v8z"/></svg>
-      <span class="text-[10.5px] tracking-tight text-[#111111] font-bold" data-i18n="nav.home">マーケット</span>
+      <span class="text-[10.5px] tracking-tight text-[#111111] font-bold">ホーム</span>
     </button>
     <button id="nav-autogo" type="button" class="kpop-nav-btn lg-nav-item flex-1 rounded-full flex flex-col items-center justify-center gap-0.5">
       <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" aria-hidden="true"><circle cx="10.8" cy="10.8" r="6.8"/><path stroke-linecap="round" d="m16 16 4.2 4.2"/></svg>
       <span class="text-[10.5px] tracking-tight text-white font-bold">探す</span>
     </button>
-    <button id="nav-post" class="kpop-nav-btn lg-nav-item flex-1 rounded-full flex flex-col items-center justify-center gap-0.5">
-      <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><path stroke-linecap="round" stroke-linejoin="round" d="M4 5.5A1.5 1.5 0 015.5 4H20v16H5.5A1.5 1.5 0 014 18.5z"/><path stroke-linecap="round" d="M8 8h8M8 12h8M8 16h5"/></svg>
-      <span class="text-[10.5px] tracking-tight text-white font-bold">コレクション</span>
-    </button>
     <button id="nav-binder" type="button" class="kpop-nav-btn lg-nav-item flex-1 rounded-full flex flex-col items-center justify-center gap-0.5">
       <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" aria-hidden="true"><path stroke-linecap="round" stroke-linejoin="round" d="M4 19.5A2.5 2.5 0 016.5 17H20"/><path stroke-linecap="round" stroke-linejoin="round" d="M6.5 2H20v20H6.5A2.5 2.5 0 014 19.5v-15A2.5 2.5 0 016.5 2z"/><path stroke-linecap="round" d="M8 7h8M8 11h8"/></svg>
       <span class="text-[10.5px] tracking-tight text-[#111111] font-bold" data-i18n="nav.binder">バインダー</span>
+    </button>
+    <button id="nav-cart" type="button" class="kpop-nav-btn lg-nav-item flex-1 rounded-full flex flex-col items-center justify-center gap-0.5">
+      <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" aria-hidden="true"><path stroke-linecap="round" stroke-linejoin="round" d="M3 4h2.2l1.2 11.2a1.6 1.6 0 001.6 1.4H17a1.6 1.6 0 001.56-1.25L20.2 8H6.2"/><circle cx="9" cy="20" r="1.2" fill="currentColor" stroke="none"/><circle cx="17" cy="20" r="1.2" fill="currentColor" stroke="none"/></svg>
+      <span class="text-[10.5px] tracking-tight text-[#111111] font-bold">カート <b id="nav-cart-count" hidden>0</b></span>
     </button>
     <button id="nav-mypage" class="kpop-nav-btn lg-nav-item flex-1 rounded-full flex flex-col items-center justify-center gap-0.5">
       <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><path stroke-linecap="round" stroke-linejoin="round" d="M16 7a4 4 0 11-8 0 4 4 0 018 0zM12 14a7 7 0 00-7 7h14a7 7 0 00-7-7z"/></svg>
@@ -5264,9 +5276,9 @@ html.kp-ptr-pulling body {
   <script src="./js/ai-support.js?v=20261219-x-inapp"></script>
   <script src="./js/daily-gacha.js?v=20261219-haptic-whitelist"></script>
   <script src="./js/auth-last-provider.js?v=20261218-login-modal"></script>
-  <script type="module" src="./js/app-main.js?v=20261219-binder-perf"></script>
+  <script type="module" src="./js/app-main.js?v=20261219-cart-nav"></script>
   <script src="./js/x-in-app-browser.js?v=20261219-x-inapp"></script>
-  <script type="module" src="./js/go-bank.js?v=20261219-cart-add"></script>
+  <script type="module" src="./js/go-bank.js?v=20261219-cart-nav"></script>
   <script type="module" src="./js/guest-login-screen.js?v=20261219-x-inapp"></script>
 
   <div id="xlogin-help-modal" class="hidden fixed inset-0 z-[10040] modal-backdrop items-end sm:items-center justify-center p-3" style="padding-top: max(12px, var(--app-safe-top, env(safe-area-inset-top, 0px))); padding-bottom: max(12px, var(--app-safe-bottom, env(safe-area-inset-bottom, 0px)));" onclick="if(event.target===this) closeGoogleLoginHelp()">
@@ -7514,6 +7526,10 @@ window.ILLIT_CARD_ALBUMS = ILLIT_CARD_ALBUMS;
     window.syncMarketCreateFab = syncMarketCreateFab;
 
     window.switchTab = function(tab) {
+      if (tab === "collection" || tab === "collections") {
+        window.__binderHubPreferredTab = "collection";
+        tab = "binder";
+      }
       if (tab !== "home") window.socialFeed?.hide();
       if (tab === "home" && window.socialFeed?.enabled) {
         closeDetailModal();
@@ -7522,8 +7538,9 @@ window.ILLIT_CARD_ALBUMS = ILLIT_CARD_ALBUMS;
         currentPageTab = "home";
         window.currentPageTab = "home";
         document.body.classList.toggle("home-tab", true);
-        document.body.classList.remove("my-page-tab-active", "binder-screen-active");
-        document.documentElement.classList.remove("my-page-tab-active", "binder-screen-active");
+        document.body.classList.remove("my-page-tab-active", "binder-screen-active", "cart-screen-active");
+        document.documentElement.classList.remove("my-page-tab-active", "binder-screen-active", "cart-screen-active");
+        document.getElementById("cart-page")?.classList.add("hidden");
         document.querySelectorAll("#kpop-bottom-nav .kpop-nav-btn").forEach((button) => {
           const active = button.id === "nav-home";
           button.classList.toggle("kpop-only-active", active);
@@ -7593,6 +7610,7 @@ window.ILLIT_CARD_ALBUMS = ILLIT_CARD_ALBUMS;
         window._profileViewingOtherFromTab = false;
       }
       const returningHome = tab === "home" && currentPageTab !== "home";
+      if (tab === "cart" && currentPageTab !== "cart") window.__cartReturnTab = currentPageTab || "home";
       currentPageTab = tab;
       window.currentPageTab = tab;
     document.body.classList.toggle("home-tab", tab === "home");
@@ -7600,6 +7618,8 @@ window.ILLIT_CARD_ALBUMS = ILLIT_CARD_ALBUMS;
       document.body.classList.toggle("my-page-tab-active", tab === "mypage");
     document.documentElement.classList.toggle("binder-screen-active", tab === "binder");
     document.body.classList.toggle("binder-screen-active", tab === "binder");
+    document.documentElement.classList.toggle("cart-screen-active", tab === "cart");
+    document.body.classList.toggle("cart-screen-active", tab === "cart");
     if (tab !== "binder") {
       document.documentElement.classList.remove("binder-hub-binder-tab");
       document.body.classList.remove("binder-hub-binder-tab");
@@ -7629,6 +7649,13 @@ window.ILLIT_CARD_ALBUMS = ILLIT_CARD_ALBUMS;
       if (adminSec) adminSec.classList.toggle("hidden", tab !== 'admin');
       if (autoGoPage) autoGoPage.classList.toggle("hidden", tab !== 'autogo');
       if (binderHub) binderHub.classList.toggle("hidden", tab !== "binder");
+      const cartPage = document.getElementById("cart-page");
+      if (cartPage) {
+        const showCart = tab === "cart";
+        cartPage.classList.toggle("hidden", !showCart);
+        cartPage.setAttribute("aria-hidden", showCart ? "false" : "true");
+        if (showCart) window.renderCartPage?.();
+      }
       syncMarketCreateFab(tab);
       if (tab === 'post') scheduleTabWork(() => renderSellTab());
       if (tab === 'mypage') {
@@ -7670,10 +7697,10 @@ window.ILLIT_CARD_ALBUMS = ILLIT_CARD_ALBUMS;
       };
       setNav("nav-home", tab === 'home');
       setNav("nav-autogo", tab === 'autogo');
-      setNav("nav-post", tab === 'collections');
       setNav("nav-binder", tab === 'binder');
+      setNav("nav-cart", tab === 'cart');
       setNav("nav-mypage", tab === 'mypage');
-      const activeNavId = tab === "collections" ? "nav-post" : `nav-${tab}`;
+      const activeNavId = `nav-${tab}`;
       document.querySelectorAll("#kpop-bottom-nav .kpop-nav-btn").forEach((button) => {
         button.classList.toggle("kpop-only-active", button.id === activeNavId);
       });
@@ -19596,8 +19623,8 @@ function getAiCardVectors() {
 <script src="./js/nav-glass.js?v=20261219-swipe-perf"></script>
 <script src="./js/liquid-glass.js?v=202612140844"></script>
 <script src="./mybias-liquid-glass.js?v=20261219-haptic-whitelist"></script>
-<link rel="stylesheet" href="./island/dist/liquid-island.css?v=20261219-lens-clear">
-<script src="./island/dist/liquid-island.js?v=20261219-lens-clear" defer></script>
+<link rel="stylesheet" href="./island/dist/liquid-island.css?v=20261219-cart-nav">
+<script src="./island/dist/liquid-island.js?v=20261219-cart-nav" defer></script>
 
 
 <div id="bulk-slot-editor-modal" class="fixed inset-0 hidden z-[90] bg-black/80 backdrop-blur-sm flex flex-col justify-between p-3">
@@ -20363,6 +20390,7 @@ function getAiCardVectors() {
   function syncThemeByActiveTab(tabName = window.currentPageTab) {
     const activeTab = tabName || "home";
     const isMyPage = activeTab === "mypage";
+    const isCart = activeTab === "cart";
     const isBinderScreen = ["binder", "collections", "collection", "mycards"].includes(activeTab);
     const search = document.getElementById("search-page");
     const searchOpen = !!(search && !search.classList.contains("hidden"));
@@ -20375,7 +20403,7 @@ function getAiCardVectors() {
     const cardsDark = shown("binder-hub-section") && shown("binder-hub-cards-panel") && cardsTab?.getAttribute("aria-selected") !== "false";
     const binderTabDark = shown("binder-hub-section") && shown("binder-hub-binder-panel");
     const profileDark = !!document.getElementById("user-profile-modal")?.classList.contains("profile-visible");
-    const darkScreen = shown("collections-section") || shown("mycards-section") || cardsDark || binderTabDark || profileDark;
+    const darkScreen = !isCart && (shown("collections-section") || shown("mycards-section") || cardsDark || binderTabDark || profileDark);
     const coverIds = ["account-settings-page", "address-book-page", "address-editor-page", "profile-settings-modal", "wallet-modal", "points-modal", "notifications-modal", "detail-modal", "post-modal", "serial-post-modal", "group-post-modal", "room-modal", "trades-modal", "profile-modal", "post-type-sheet", "listing-drafts-panel", "edit-modal", "push-prompt-modal", "todo-modal", "digital-binder-page", "search-page"];
     const binderPage = document.getElementById("digital-binder-page");
     const binderEmbedded = !!(binderPage && binderPage.classList.contains("is-hub-panel") && shown("binder-hub-section"));
@@ -20387,7 +20415,7 @@ function getAiCardVectors() {
     document.documentElement.classList.toggle("is-dark-nav", foregroundDark);
     document.body.classList.toggle("is-dark-nav", foregroundDark);
     document.documentElement.classList.toggle("dark", foregroundDark);
-    const canvas = foregroundDark ? ((shown("collections-section") || shown("binder-hub-section")) ? "#0A0A0C" : STATUS_BAR_COLOR) : (isMyPage ? "#F5F5F7" : "#FFFFFF");
+    const canvas = foregroundDark ? ((shown("collections-section") || shown("binder-hub-section")) ? "#0A0A0C" : STATUS_BAR_COLOR) : ((isMyPage || isCart) ? "#F5F5F7" : "#FFFFFF");
     const chrome = canvas;
     const banner = canvas;
     document.documentElement.classList.toggle("is-light-page", pageLight);
@@ -20396,6 +20424,8 @@ function getAiCardVectors() {
     document.body.classList.toggle("my-page-tab-active", isMyPage);
     document.documentElement.classList.toggle("binder-screen-active", isBinderScreen);
     document.body.classList.toggle("binder-screen-active", isBinderScreen);
+    document.documentElement.classList.toggle("cart-screen-active", isCart);
+    document.body.classList.toggle("cart-screen-active", isCart);
     if (!isBinderScreen || !shown("binder-hub-binder-panel")) {
       document.documentElement.classList.remove("binder-hub-binder-tab");
       document.body.classList.remove("binder-hub-binder-tab");
@@ -20525,7 +20555,8 @@ function getAiCardVectors() {
 <script src="./js/account-settings.js?v=202612140844"></script>
   <script src="./js/digital-binder.js?v=20261219-binder-perf"></script>
   <script src="./js/binder-x-share.js?v=20261219-binder-share3"></script>
-<script src="./js/binder-hub.js?v=20261219-binder-dark"></script>
+<script src="./js/binder-hub.js?v=20261219-cart-nav"></script>
+<script src="./js/go-cart-page.js?v=20261219-cart-nav"></script>
 <script src="./js/ios-page-transitions.js?v=20261219-swipe-perf"></script>
 <script src="./js/profile-identity.js?v=20261219-profile-identity"></script>
 <script src="./js/side-drawer.js?v=20261219-drawer-profile-close"></script>

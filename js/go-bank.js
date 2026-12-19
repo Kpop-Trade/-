@@ -29,6 +29,7 @@ let submitting = false;
 const CART_KEY = "mybias_go_cart_official";
 const QTY_MAX = 20;
 let sheetMode = "shop";
+let checkoutIds = null;
 let cartMemory = null;
 const draftQty = {};
 const GO_PHOTO_MAX = 10;
@@ -174,15 +175,53 @@ function cartLines() {
 function cartCount() {
   return cartLines().reduce((sum, line) => sum + line.qty, 0);
 }
+function checkoutLines() {
+  const lines = cartLines();
+  if (!checkoutIds) return lines;
+  const allow = new Set(checkoutIds.map((id) => String(id)));
+  return lines.filter((line) => allow.has(String(line.memberId)));
+}
+function cartDetail() {
+  const stored = readStoredCart();
+  const lines = cartLines();
+  const known = new Set(lines.map((line) => String(line.memberId)));
+  const missing = campaign ? stored.filter((row) => !known.has(String(row.memberId))) : [];
+  const count = campaign
+    ? lines.reduce((sum, line) => sum + line.qty, 0)
+    : stored.reduce((sum, row) => sum + row.qty, 0);
+  return {
+    ready: !!campaign,
+    active: !!campaign?.active,
+    campaignId: CAMPAIGN_ID,
+    title: campaign?.title || "公式 共同購入",
+    shippingFee: Number(campaign?.shippingFee) || 0,
+    photo: campaignPhotos()[0] || "",
+    lines,
+    stored,
+    missing,
+    count
+  };
+}
+function publishCart() {
+  const detail = cartDetail();
+  window.__goCartDetail = detail;
+  try { window.dispatchEvent(new CustomEvent("go-cart-changed", { detail })); } catch (_) {}
+}
 function paintCartBadge() {
-  const count = cartCount();
+  const count = cartDetail().count;
   const badge = document.getElementById("go-bank-cart-count");
   const btn = document.getElementById("go-bank-cart-btn");
   if (badge) badge.textContent = String(count);
+  const navCount = document.getElementById("nav-cart-count");
+  if (navCount) {
+    navCount.hidden = count < 1;
+    navCount.textContent = count > 99 ? "99+" : String(count);
+  }
   if (btn) {
     btn.hidden = sheetMode === "admin" || sheetMode === "done";
     btn.setAttribute("aria-label", count ? `カート ${count}点` : "カート");
   }
+  publishCart();
 }
 function setSheetMode(mode) {
   sheetMode = mode;
@@ -190,8 +229,12 @@ function setSheetMode(mode) {
 }
 function setCartQty(memberId, qty) {
   const member = offeredMembers().find((item) => String(item.id) === String(memberId));
-  if (!member) return false;
   const nextQty = clampQty(qty);
+  if (!member) {
+    if (nextQty > 0) return false;
+    writeStoredCart(readStoredCart().filter((row) => row.memberId !== String(memberId)));
+    return true;
+  }
   const lines = cartLines().filter((line) => line.memberId !== String(member.id));
   if (nextQty > 0) {
     lines.push({
@@ -258,7 +301,7 @@ function draftOf(memberId) {
   return qty > 0 ? qty : 1;
 }
 function selectedItems() {
-  return cartLines().map((line) => ({
+  return checkoutLines().map((line) => ({
     memberId: line.memberId,
     memberName: line.kind ? `${line.memberName} / ${line.kind}` : line.memberName,
     qty: line.qty,
@@ -289,10 +332,13 @@ function paintTotal() {
 }
 function reconcileCartStorage() {
   if (!campaign) return;
-  writeStoredCart(cartLines());
+  const lines = cartLines();
+  const known = new Set(lines.map((line) => String(line.memberId)));
+  const missing = readStoredCart().filter((row) => !known.has(String(row.memberId)));
+  writeStoredCart(lines.concat(missing));
 }
 function cartLinesHtml(editable) {
-  const lines = cartLines();
+  const lines = editable ? cartLines() : checkoutLines();
   if (!lines.length) return `<p class="go-bank-muted">カートに商品はありません。募集画面から追加してください。</p>`;
   return lines.map((line) => `
     <article class="go-cart-line" data-cart-line="${esc(line.memberId)}">
@@ -755,6 +801,7 @@ async function movePhotoToMain(index) {
 }
 
 function renderShop() {
+  checkoutIds = null;
   reconcileCartStorage();
   setSheetMode("shop");
   title("公式 共同購入");
@@ -814,6 +861,7 @@ function renderShop() {
 }
 
 function renderCart() {
+  checkoutIds = null;
   reconcileCartStorage();
   setSheetMode("cart");
   title("カート");
@@ -1041,7 +1089,9 @@ async function submitOrder() {
         updatedAt: serverTimestamp()
       }, { merge: true });
     }
-    writeStoredCart([]);
+    const ordered = new Set((t.items || []).map((item) => String(item.memberId)));
+    writeStoredCart(readStoredCart().filter((row) => !ordered.has(String(row.memberId))));
+    checkoutIds = null;
     window.completeLiquidConfirm?.();
     renderSubmitted({
       id: ref.id,
@@ -1255,6 +1305,7 @@ async function openSheet() {
 function closeSheet() {
   closeLightbox();
   clearPendingPhotos();
+  checkoutIds = null;
   setSheetMode("shop");
   modal(false);
 }
@@ -1292,6 +1343,28 @@ function refreshOpenCartView() {
 }
 window.openGoBankSheet = openSheet;
 window.closeGoBankSheet = closeSheet;
+window.getGoCartDetail = () => cartDetail();
+window.setGoCartQty = (memberId, qty) => setCartQty(memberId, qty);
+window.removeGoCartIds = (ids) => {
+  const drop = new Set((ids || []).map((id) => String(id)));
+  writeStoredCart(readStoredCart().filter((row) => !drop.has(String(row.memberId))));
+};
+window.openGoCartCheckout = async (memberIds) => {
+  const allow = new Set((memberIds || []).map((id) => String(id || "")).filter(Boolean));
+  const lines = cartLines().filter((line) => allow.has(String(line.memberId)));
+  if (!lines.length) return false;
+  if (!uid()) {
+    window.openAuthChoiceModal?.() || window.login?.();
+    return false;
+  }
+  checkoutIds = lines.map((line) => String(line.memberId));
+  if (!modal(true)) {
+    checkoutIds = null;
+    return false;
+  }
+  await openCheckout();
+  return true;
+};
 
 function progressIndex() {
   const key = campaign?.progressStep || "recruiting";

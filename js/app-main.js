@@ -3643,6 +3643,10 @@ window.triggerHeartPop = function(button) {
     window.syncMarketCreateFab = syncMarketCreateFab;
 
     window.switchTab = function(tab) {
+      if (tab === "collection" || tab === "collections") {
+        window.__binderHubPreferredTab = "collection";
+        tab = "binder";
+      }
       if (tab !== "home") window.socialFeed?.hide();
       if (tab === "home" && window.socialFeed?.enabled) {
         closeDetailModal();
@@ -3651,8 +3655,9 @@ window.triggerHeartPop = function(button) {
         currentPageTab = "home";
         window.currentPageTab = "home";
         document.body.classList.toggle("home-tab", true);
-        document.body.classList.remove("my-page-tab-active", "binder-screen-active");
-        document.documentElement.classList.remove("my-page-tab-active", "binder-screen-active");
+        document.body.classList.remove("my-page-tab-active", "binder-screen-active", "cart-screen-active");
+        document.documentElement.classList.remove("my-page-tab-active", "binder-screen-active", "cart-screen-active");
+        document.getElementById("cart-page")?.classList.add("hidden");
         document.querySelectorAll("#kpop-bottom-nav .kpop-nav-btn").forEach((button) => {
           const active = button.id === "nav-home";
           button.classList.toggle("kpop-only-active", active);
@@ -3725,6 +3730,7 @@ window.triggerHeartPop = function(button) {
         window._profileViewingOtherFromTab = false;
       }
       const returningHome = tab === "home" && currentPageTab !== "home";
+      if (tab === "cart" && currentPageTab !== "cart") window.__cartReturnTab = currentPageTab || "home";
       currentPageTab = tab;
       window.currentPageTab = tab;
       document.body.classList.toggle("home-tab", tab === "home");
@@ -3732,6 +3738,8 @@ window.triggerHeartPop = function(button) {
       document.body.classList.toggle("my-page-tab-active", tab === "mypage");
       document.documentElement.classList.toggle("binder-screen-active", tab === "binder");
       document.body.classList.toggle("binder-screen-active", tab === "binder");
+      document.documentElement.classList.toggle("cart-screen-active", tab === "cart");
+      document.body.classList.toggle("cart-screen-active", tab === "cart");
       const scheduleTabWork = work => requestAnimationFrame(() => {
         if (currentPageTab === tab) work();
       });
@@ -3771,6 +3779,12 @@ window.triggerHeartPop = function(button) {
       if (adminSec) adminSec.classList.toggle("hidden", tab !== 'admin');
       if (autoGoPage) autoGoPage.classList.toggle("hidden", tab !== 'autogo');
       if (binderHub) binderHub.classList.toggle("hidden", tab !== "binder");
+      const cartPage = document.getElementById("cart-page");
+      if (cartPage) {
+        const showCart = tab === "cart";
+        cartPage.classList.toggle("hidden", !showCart);
+        cartPage.setAttribute("aria-hidden", showCart ? "false" : "true");
+      }
       syncMarketCreateFab(tab);
       if (tab === 'post') scheduleTabWork(() => renderSellTab());
       if (tab === 'mypage') {
@@ -3789,6 +3803,7 @@ window.triggerHeartPop = function(button) {
           else if (typeof window.openDigitalBinderPage === "function") window.openDigitalBinderPage();
         });
       }
+      if (tab === "cart") scheduleTabWork(() => window.renderCartPage?.());
 
       const setNav = (id, on, activeColor) => {
         const el = document.getElementById(id);
@@ -3798,10 +3813,10 @@ window.triggerHeartPop = function(button) {
       };
       setNav("nav-home", tab === 'home');
       setNav("nav-autogo", tab === 'autogo');
-      setNav("nav-post", tab === 'collections');
       setNav("nav-binder", tab === 'binder');
+      setNav("nav-cart", tab === 'cart');
       setNav("nav-mypage", tab === 'mypage');
-      const activeNavId = tab === "collections" ? "nav-post" : `nav-${tab}`;
+      const activeNavId = `nav-${tab}`;
       document.querySelectorAll("#kpop-bottom-nav .kpop-nav-btn").forEach((button) => {
         button.classList.toggle("kpop-only-active", button.id === activeNavId);
         if (button.id === activeNavId) button.setAttribute("aria-current", "page");
@@ -3810,7 +3825,7 @@ window.triggerHeartPop = function(button) {
       if (typeof window.LiquidGlass?.nav === "function") {
         window.LiquidGlass.nav(document.getElementById("kpop-bottom-nav"));
       }
-      window.setLiquidNavTab?.(tab === "autogo" ? "search" : tab);
+      window.setLiquidNavTab?.(tab === "autogo" ? "search" : tab === "post" ? "home" : tab);
 
       if (tab === 'likes') {
         scheduleTabWork(() => {
@@ -3840,6 +3855,7 @@ window.triggerHeartPop = function(button) {
           "nav-home": "home",
           "nav-post": "collections",
           "nav-binder": "binder",
+          "nav-cart": "cart",
           "nav-mypage": "mypage"
         }[item.id];
         if (tab && typeof window.switchTab === "function") {
