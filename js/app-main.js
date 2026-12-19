@@ -29319,6 +29319,7 @@ window.buildAndDownloadCardPackZip = async function() {
       return null;
     }
     window.findCardById = findCardById;
+    if (!window.userData) window.userData = userData;
     let collectionCategory = "photocard";
     let collectionsInsightTab = "value";
     window.setCollectionsInsightTab = function (tab) {
@@ -29364,16 +29365,16 @@ window.buildAndDownloadCardPackZip = async function() {
           card.image, card.photo, card.cleanPhoto, card.imageUrl, card.cardImage, card.thumbnail, card.photoUrl
         ].find(value => typeof value === "string" && value.trim())
           || (typeof resolvePhotocardImageUrl === "function" ? resolvePhotocardImageUrl(cardId) : "");
-        const member = details.member || details.memberName || card.member || card.memberName || card.name || "";
+        const member = details.member || details.memberName || card.member || card.memberName || "";
         const album = details.albumName || details.album || card.albumName || card.album || found?.album?.name || "";
         return [{
           id: String(cardId),
-          name: String(details.name || card.name || card.title || "トレカ"),
+          name: String(details.name || card.name || card.title || "").trim(),
           group,
-          member: String(member),
-          memberName: String(member),
-          album: String(album),
-          albumName: String(album),
+          member: String(member).trim(),
+          memberName: String(member).trim(),
+          album: String(album).trim(),
+          albumName: String(album).trim(),
           photo: coercePhotocardUrl(photo || ""),
           image: coercePhotocardUrl(photo || ""),
           quantity,
@@ -29396,20 +29397,35 @@ window.buildAndDownloadCardPackZip = async function() {
       const itemLabel = collectionCategory === "album" ? "保有アルバム" : collectionCategory === "goods" ? "保有グッズ" : "保有トレカ";
 
       document.querySelectorAll("[data-collection-category]").forEach((button) => {
-        button.setAttribute("aria-pressed", String(button.dataset.collectionCategory === collectionCategory));
+        const selected = button.dataset.collectionCategory === collectionCategory;
+        button.setAttribute("aria-selected", String(selected));
+        button.setAttribute("aria-pressed", String(selected));
       });
       document.querySelectorAll("[data-collection-insight]").forEach((button) => {
         button.setAttribute("aria-selected", String(button.dataset.collectionInsight === collectionsInsightTab));
       });
 
+      const genericItemLabel = /^(トレカ|フォトカード|アルバム|グッズ|名称未設定|その他|その他・特典|登録カード|other)$/i;
+      const collectionItemTitle = (item) => {
+        const rawName = String(item.name || "").trim();
+        if (rawName && !genericItemLabel.test(rawName)) return rawName;
+        const memberName = String(item.member || item.memberName || "").trim();
+        if (memberName && !genericItemLabel.test(memberName)) return memberName;
+        const albumName = String(item.albumName || item.album || "").trim();
+        if (albumName && !genericItemLabel.test(albumName)) return albumName;
+        if (collectionCategory === "album") return "アルバム";
+        if (collectionCategory === "goods") return "グッズ";
+        return "名称未設定";
+      };
+
       kpis.innerHTML = `
         <article class="collection-kpi"><span>${itemLabel}</span><strong>${totalCount}<small> 点</small></strong><em>${entries.length} 種類</em></article>
-        <article class="collection-kpi collection-kpi-value"><span>コレクション資産</span><strong>${currency(totalValue)}</strong><button type="button" onclick="window.toggleCollectionsBreakdown()">内訳</button></article>
-        <article class="collection-kpi"><span>収集グループ</span><strong>${groupList.length}<small> グループ</small></strong><em>保有データから集計</em></article>`;
+        <article class="collection-kpi collection-kpi-value"><span>コレクション資産</span><strong>${currency(totalValue)}</strong><button type="button" class="collections-text-link" onclick="window.toggleCollectionsBreakdown()">内訳 <span aria-hidden="true">›</span></button></article>
+        <article class="collection-kpi"><span>収集グループ</span><strong>${groupList.length}<small> グループ</small></strong><em>${totalCount} 枚</em></article>`;
 
       const breakdown = document.getElementById("collections-breakdown");
       if (breakdown) {
-        breakdown.innerHTML = `<div class="collection-breakdown-card"><div class="collections-section-heading"><h3>グループ別資産内訳</h3><button type="button" onclick="window.toggleCollectionsBreakdown()">閉じる</button></div>${groupList.length
+        breakdown.innerHTML = `<div class="collection-breakdown-card"><div class="collections-section-heading"><h3>グループ別資産内訳</h3><button type="button" class="collections-text-link" onclick="window.toggleCollectionsBreakdown()">閉じる</button></div>${groupList.length
           ? groupList.map((group) => `<div class="collection-group-row"><span>${escape(group.name)}</span><strong>${currency(group.value)}</strong></div>`).join("")
           : '<p class="collection-empty">まだデータがありません。</p>'}</div>`;
       }
@@ -29421,24 +29437,27 @@ window.buildAndDownloadCardPackZip = async function() {
           `<article class="collection-group-row"><span>${escape(group.name)}<small>${group.count}枚</small></span><strong>${currency(group.value)}</strong></article>`
         ).join("")}</div>`;
       } else if (collectionsInsightTab === "highlights") {
-        const highlight = entries.slice().sort((a, b) => b.unitValue - a.unitValue)[0];
-        insight.innerHTML = `<article class="collection-highlight">${highlight.photo ? `<img src="${escape(highlight.photo)}" alt="">` : '<div class="collection-highlight-placeholder">✦</div>'}<div><span>最高額コレクション</span><h3>${escape(highlight.name)}</h3><p>${escape(highlight.group)}${highlight.member ? ` · ${escape(highlight.member)}` : ""}</p><strong>${currency(highlight.unitValue)}</strong></div></article>`;
+        const highlight = entries.slice().sort((a, b) => b.unitValue - a.unitValue || b.quantity - a.quantity)[0];
+        const highlightTitle = collectionItemTitle(highlight);
+        insight.innerHTML = `<article class="collection-highlight">${highlight.photo ? `<img src="${escape(highlight.photo)}" alt="">` : '<div class="collection-highlight-placeholder">✦</div>'}<div><span>最高額コレクション</span><h3>${escape(highlightTitle)}</h3><p>${escape(highlight.group)}${highlight.member ? ` · ${escape(highlight.member)}` : ""}</p><strong>${currency(highlight.unitValue)}</strong></div></article>`;
       } else {
-        const maximum = Math.max(1, ...groupList.map((group) => group.value));
-        insight.innerHTML = `<div class="collection-group-list">${groupList.map((group) =>
-          `<article class="collection-value-row"><div><span>${escape(group.name)}</span><strong>${group.count}枚 · ${currency(group.value)}</strong></div><i><b style="width:${Math.max(3, group.value / maximum * 100)}%"></b></i></article>`
-        ).join("")}</div>`;
+        const useCountBars = totalValue <= 0;
+        const maximum = Math.max(1, ...groupList.map((group) => useCountBars ? group.count : group.value));
+        insight.innerHTML = `<div class="collection-group-list">${groupList.map((group) => {
+          const metric = useCountBars ? group.count : group.value;
+          const width = Math.max(group.count > 0 || group.value > 0 ? 12 : 0, metric / maximum * 100);
+          return `<article class="collection-value-row"><div><span>${escape(group.name)}</span><strong>${group.count}枚${useCountBars ? "" : ` · ${currency(group.value)}`}</strong></div><i><b style="width:${width}%"></b></i></article>`;
+        }).join("")}</div>${useCountBars ? '<p class="collection-insight-note">価格を登録すると資産価値で比較できます</p>' : ""}`;
       }
 
       grid.innerHTML = entries.length ? entries.map((item) => {
         const image = item.image || item.photo || item.cleanPhoto || item.imageUrl || item.cardImage || item.thumbnail || "";
-        const memberName = item.member || item.memberName || item.name || "メンバー未設定";
-        const albumName = item.albumName || item.album || item.name;
+        const title = collectionItemTitle(item);
         return `
         <article class="collection-item">
           ${image ? `<img src="${escape(image)}" alt="" loading="lazy">` : '<div class="collection-item-placeholder">✦</div>'}
-          <div class="collection-item-meta"><span>${escape(item.group)}</span><span>${escape(memberName)}</span></div>
-          <h3>${escape(albumName)}</h3>
+          <div class="collection-item-meta"><span>${escape(item.group || "グループ未設定")}</span></div>
+          <h3>${escape(title)}</h3>
           <p>${currency(item.unitValue)} <small>× ${item.quantity}</small></p>
         </article>`;
       }).join("") : '<p class="collection-empty">まだデータがありません。Myトレカで所持カードを登録しましょう。</p>';

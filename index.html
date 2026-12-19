@@ -82,7 +82,7 @@
   <script src="https://cdnjs.cloudflare.com/ajax/libs/jszip/3.10.1/jszip.min.js?v=202612140844"></script>
 
   <script src="./js/tailwind-config.js?v=202612140844"></script>
-  <link rel="stylesheet" href="./styles.css?v=20261219-binder-renewal">
+  <link rel="stylesheet" href="./styles.css?v=20261219-collection-renewal">
   <link rel="stylesheet" href="./css/listing-tap.css?v=20261219-listing-light">
   <link rel="stylesheet" href="./css/social-feed.css?v=20261219-sell-fab-init">
   <link rel="stylesheet" href="./css/smart-card-scanner.css?v=202612140844">
@@ -2422,7 +2422,6 @@ html.kp-ptr-pulling body {
     <section id="collections-section" class="collections-page is-dark-page hidden" aria-label="コレクション">
       <header class="collections-header">
         <div>
-          <p>MY COLLECTION</p>
           <h1>コレクション</h1>
         </div>
         <div class="collections-header-actions">
@@ -2430,23 +2429,23 @@ html.kp-ptr-pulling body {
           <button type="button" onclick="window.switchTab('binder')" aria-label="バインダーを開く">▤</button>
         </div>
       </header>
-      <div class="collections-category-pills" role="tablist" aria-label="コレクションのカテゴリ">
-        <button type="button" data-collection-category="photocard" aria-pressed="true" onclick="window.setCollectionCategory('photocard')">フォトカード</button>
-        <button type="button" data-collection-category="album" aria-pressed="false" onclick="window.setCollectionCategory('album')">アルバム</button>
-        <button type="button" data-collection-category="goods" aria-pressed="false" onclick="window.setCollectionCategory('goods')">グッズ</button>
+      <div class="collections-category-tabs" role="tablist" aria-label="コレクションのカテゴリ">
+        <button type="button" role="tab" data-collection-category="photocard" aria-selected="true" onclick="window.setCollectionCategory('photocard')">フォトカード</button>
+        <button type="button" role="tab" data-collection-category="album" aria-selected="false" onclick="window.setCollectionCategory('album')">アルバム</button>
+        <button type="button" role="tab" data-collection-category="goods" aria-selected="false" onclick="window.setCollectionCategory('goods')">グッズ</button>
       </div>
       <div id="collections-kpis" class="collections-kpis" aria-live="polite"></div>
       <section class="collections-insights">
-        <div class="collections-section-heading"><h2>コレクションインサイト</h2><span>所持データから集計</span></div>
+        <div class="collections-section-heading"><h2>コレクションインサイト</h2></div>
         <div class="collections-insight-tabs" role="tablist" aria-label="インサイト">
-          <button type="button" data-collection-insight="value" aria-selected="true" onclick="window.setCollectionsInsightTab('value')">資産価値</button>
-          <button type="button" data-collection-insight="groups" aria-selected="false" onclick="window.setCollectionsInsightTab('groups')">グループ</button>
-          <button type="button" data-collection-insight="highlights" aria-selected="false" onclick="window.setCollectionsInsightTab('highlights')">ハイライト</button>
+          <button type="button" role="tab" data-collection-insight="value" aria-selected="true" onclick="window.setCollectionsInsightTab('value')">資産価値</button>
+          <button type="button" role="tab" data-collection-insight="groups" aria-selected="false" onclick="window.setCollectionsInsightTab('groups')">グループ</button>
+          <button type="button" role="tab" data-collection-insight="highlights" aria-selected="false" onclick="window.setCollectionsInsightTab('highlights')">ハイライト</button>
         </div>
         <div id="collections-insight-content"></div>
       </section>
       <section class="collections-items-section">
-        <div class="collections-section-heading"><h2>コレクションアイテム</h2><div class="collections-heading-actions"><button type="button" class="collections-register-link" onclick="window.openCollectionCardRegister()">＋ トレカ登録</button><button type="button" onclick="window.switchTab('binder')">すべて見る ›</button></div></div>
+        <div class="collections-section-heading"><h2>コレクションアイテム</h2><button type="button" class="collections-text-link" onclick="window.switchTab('binder')">すべて見る <span aria-hidden="true">›</span></button></div>
         <div id="collections-items-grid" class="collections-items-grid"></div>
       </section>
       <div id="collections-breakdown" class="collections-breakdown hidden"></div>
@@ -5167,7 +5166,7 @@ html.kp-ptr-pulling body {
   <script src="./js/ai-support.js?v=202612140844"></script>
   <script src="./js/daily-gacha.js?v=202612140844"></script>
   <script src="./js/auth-last-provider.js?v=20261218-login-modal"></script>
-  <script type="module" src="./js/app-main.js?v=20261219-binder-renewal"></script>
+  <script type="module" src="./js/app-main.js?v=20261219-collection-renewal3"></script>
   <script type="module" src="./js/go-bank.js?v=20261219-go-photos"></script>
   <script type="module" src="./js/guest-login-screen.js?v=20261218-login-modal"></script>
 
@@ -20183,7 +20182,7 @@ function getAiCardVectors() {
     document.documentElement.classList.toggle("is-dark-nav", foregroundDark);
     document.body.classList.toggle("is-dark-nav", foregroundDark);
     document.documentElement.classList.toggle("dark", foregroundDark);
-    const canvas = foregroundDark ? STATUS_BAR_COLOR : (isMyPage ? "#F5F5F7" : "#FFFFFF");
+    const canvas = foregroundDark ? (shown("collections-section") ? "#0A0A0C" : STATUS_BAR_COLOR) : (isMyPage ? "#F5F5F7" : "#FFFFFF");
     const chrome = canvas;
     const banner = canvas;
     document.documentElement.classList.toggle("is-light-page", pageLight);
@@ -20314,7 +20313,7 @@ function getAiCardVectors() {
 <script src="./mybias-liquid-glass.js"></script>
 <script src="./js/x-integration.js?v=202612140844"></script>
 <script>window.XIntegration&&window.XIntegration.mount()</script>
-<link rel="stylesheet" href="./css/theme-light.css?v=20261219-collection-register">
+<link rel="stylesheet" href="./css/theme-light.css?v=20261219-collection-renewal">
 <link rel="stylesheet" href="./css/listing-tap.css?v=20261219-listing-light-end">
 </body>
 
