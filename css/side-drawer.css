@@ -1,5 +1,10 @@
 /* X-style left drawer for the market home screen. */
 
+:root {
+  --kp-drawer-duration: 240ms;
+  --kp-drawer-easing: cubic-bezier(0.32, 0.72, 0, 1);
+}
+
 #kp-side-drawer {
   position: fixed;
   top: 0;
@@ -16,11 +21,20 @@
   overflow: hidden;
   visibility: hidden;
   pointer-events: none;
+  opacity: 0;
+  transform: translate3d(-100%, 0, 0);
+  -webkit-backface-visibility: hidden;
+  backface-visibility: hidden;
 }
 
 body.kp-drawer-live #kp-side-drawer {
   visibility: visible;
   pointer-events: auto;
+}
+
+body.kp-drawer-closing #kp-side-drawer,
+body.kp-drawer-closing #kp-drawer-shield {
+  pointer-events: none !important;
 }
 
 #kp-screen-card {
@@ -31,6 +45,8 @@ body.kp-drawer-live #kp-side-drawer {
   pointer-events: none;
   opacity: 0;
   transform: translate3d(0, 0, 0);
+  -webkit-backface-visibility: hidden;
+  backface-visibility: hidden;
 }
 
 body.kp-drawer-live #kp-screen-card {
@@ -47,18 +63,29 @@ body.kp-drawer-live #kp-screen-card {
   display: none;
   background: transparent;
   touch-action: none;
+  opacity: 0;
   transform: translate3d(0, 0, 0);
   -webkit-backface-visibility: hidden;
   backface-visibility: hidden;
 }
 
+body.kp-drawer-dragging #kp-side-drawer,
+body.kp-drawer-dragging #kp-drawer-shield,
 body.kp-drawer-dragging #kp-screen-card,
 body.kp-drawer-dragging #main-content,
 body.kp-drawer-dragging .kp-market-header,
 body.kp-drawer-dragging #kpop-bottom-nav,
 body.kp-drawer-dragging #sell-fab,
-body.kp-drawer-dragging #market-drafts-fab {
-  will-change: transform;
+body.kp-drawer-dragging #market-drafts-fab,
+body.kp-drawer-animating #kp-side-drawer,
+body.kp-drawer-animating #kp-drawer-shield,
+body.kp-drawer-animating #kp-screen-card,
+body.kp-drawer-animating #main-content,
+body.kp-drawer-animating .kp-market-header,
+body.kp-drawer-animating #kpop-bottom-nav,
+body.kp-drawer-animating #sell-fab,
+body.kp-drawer-animating #market-drafts-fab {
+  will-change: transform, opacity;
 }
 
 body.kp-drawer-live #kp-screen-card {
@@ -66,6 +93,7 @@ body.kp-drawer-live #kp-screen-card {
   box-shadow: -8px 0 28px rgba(0, 0, 0, 0.12);
 }
 
+body.kp-drawer-live #kp-drawer-shield,
 body.kp-drawer-open #kp-drawer-shield,
 body.kp-drawer-dragging #kp-drawer-shield {
   display: block;
@@ -248,6 +276,12 @@ body.kp-drawer-live .kp-market-header {
 }
 
 @media (prefers-reduced-motion: reduce) {
+  :root {
+    --kp-drawer-duration: 120ms;
+  }
+
+  body.kp-drawer-live #kp-side-drawer,
+  body.kp-drawer-live #kp-drawer-shield,
   body.kp-drawer-live #kp-screen-card,
   body.kp-drawer-live .kp-market-header,
   body.kp-drawer-live #main-content,

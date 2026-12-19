@@ -3,7 +3,7 @@
 
   const EDGE_PX = 28;
   const OPEN_RATIO = 0.81;
-  const DURATION_MS = 280;
+  const DURATION_MS = 240;
   const REDUCED_MS = 120;
   const EASING = "cubic-bezier(0.32, 0.72, 0, 1)";
   const LOCK_PX = 8;
@@ -46,12 +46,16 @@
   let gesture = null;
   let scrollY = 0;
   let settleTimer = 0;
+  let settleToken = 0;
   let dragFrame = 0;
   let pendingProgress = 0;
   let shiftCache = null;
   let lastX = 0;
   let lastAt = 0;
   let velocity = 0;
+  let settleTarget = null;
+  let onSettleEnd = null;
+  let closing = false;
 
   const reduceMotion = () =>
     window.matchMedia && window.matchMedia("(prefers-reduced-motion: reduce)").matches;
@@ -286,31 +290,81 @@
     return shiftCache;
   }
 
+  function motionMs() {
+    return reduceMotion() ? REDUCED_MS : DURATION_MS;
+  }
+
+  function motionTransition(animate) {
+    if (!animate) return "none";
+    const duration = motionMs();
+    return `transform ${duration}ms ${EASING}, opacity ${duration}ms ${EASING}`;
+  }
+
+  function drawerWidth() {
+    const drawer = drawerEl();
+    const width = drawer ? drawer.getBoundingClientRect().width : 0;
+    return width > 0 ? width : Math.min(Math.round(window.innerWidth * 0.82), 360);
+  }
+
+  function cancelDragFrame() {
+    if (!dragFrame) return;
+    cancelAnimationFrame(dragFrame);
+    dragFrame = 0;
+  }
+
+  function clearSettleWatch() {
+    window.clearTimeout(settleTimer);
+    settleTimer = 0;
+    if (settleTarget && onSettleEnd) {
+      settleTarget.removeEventListener("transitionend", onSettleEnd);
+    }
+    settleTarget = null;
+    onSettleEnd = null;
+  }
+
+  function applyMotion(node, transition, transform, opacity, important) {
+    if (!node) return;
+    if (important) {
+      node.style.setProperty("transition", transition, "important");
+      node.style.setProperty("transform", transform, "important");
+      if (opacity != null) node.style.setProperty("opacity", String(opacity), "important");
+      return;
+    }
+    node.style.transition = transition;
+    node.style.transform = transform;
+    if (opacity != null) node.style.opacity = String(opacity);
+  }
+
   function setProgress(next, animate) {
     progress = Math.max(0, Math.min(1, next));
     const x = progress * openWidth();
+    const drawerX = (progress - 1) * drawerWidth();
     const radius = progress > 0.02 ? 28 : 0;
-    const duration = animate ? (reduceMotion() ? REDUCED_MS : DURATION_MS) : 0;
-    const transition = duration ? `transform ${duration}ms ${EASING}` : "none";
+    const transition = motionTransition(animate);
+    const fade = progress;
 
-    // Keep drawer interactive while the close animation runs so the click that
-    // follows pointerup can still reach menu buttons (visibility/pointer-events
-    // are gated on kp-drawer-live in CSS).
+    // Keep the drawer painted while it slides shut. Pointer events are gated
+    // separately so a closing menu cannot block the home screen.
     document.body.classList.toggle("kp-drawer-live", progress > 0.001 || open || dragging || animating);
     if (animate || radius !== Number.parseFloat(document.body.style.getPropertyValue("--kp-drawer-radius") || "0")) {
       document.body.style.setProperty("--kp-drawer-radius", radius + "px");
     }
 
     liveShiftNodes().forEach((node) => {
-      node.style.setProperty("transition", transition, "important");
-      node.style.setProperty("transform", `translate3d(${x}px, 0, 0)`, "important");
+      const opacity = node.id === "kp-screen-card" ? fade : null;
+      applyMotion(node, transition, `translate3d(${x}px, 0, 0)`, opacity, true);
     });
 
+    applyMotion(
+      drawerEl(),
+      transition,
+      `translate3d(${drawerX}px, 0, 0)`,
+      progress > 0.001 || open || dragging || animating ? 1 : 0,
+      false
+    );
+
     const shield = document.getElementById("kp-drawer-shield");
-    if (shield) {
-      shield.style.transition = transition;
-      shield.style.transform = `translate3d(${x}px, 0, 0)`;
-    }
+    applyMotion(shield, transition, `translate3d(${x}px, 0, 0)`, fade, false);
 
     const btn = document.getElementById("header-drawer-avatar-btn");
     if (btn) btn.setAttribute("aria-expanded", progress > 0.5 ? "true" : "false");
@@ -324,6 +378,13 @@
       if (!dragging) return;
       setProgress(pendingProgress, false);
     });
+  }
+
+  function flushMotion() {
+    const drawer = drawerEl();
+    if (drawer) void drawer.offsetWidth;
+    const main = document.getElementById("main-content");
+    if (main) void main.offsetWidth;
   }
 
   function lockScroll(lock) {
@@ -344,35 +405,71 @@
     }
   }
 
-  function settle(toOpen) {
-    dragging = false;
-    open = toOpen;
-    document.body.classList.toggle("kp-drawer-open", open);
-    document.body.classList.remove("kp-drawer-dragging");
-    const duration = reduceMotion() ? REDUCED_MS : DURATION_MS;
-    window.clearTimeout(settleTimer);
-    // Mark animating before setProgress so kp-drawer-live stays on during close.
-    animating = true;
-    setProgress(open ? 1 : 0, true);
-    settleTimer = window.setTimeout(() => {
-      animating = false;
-      if (!open) {
-        document.body.classList.remove("kp-drawer-live");
-        shiftNodes().forEach((node) => {
-          node.style.removeProperty("transform");
-          node.style.removeProperty("transition");
-        });
-        shiftCache = null;
-        const shield = document.getElementById("kp-drawer-shield");
-        if (shield) {
-          shield.style.transition = "";
-          shield.style.transform = "";
-        }
-        lockScroll(false);
+  function finishSettle(token) {
+    if (token !== settleToken) return;
+    settleToken += 1;
+    clearSettleWatch();
+    animating = false;
+    closing = false;
+    document.body.classList.remove("kp-drawer-animating");
+    document.body.classList.remove("kp-drawer-closing");
+    if (!open) {
+      document.body.classList.remove("kp-drawer-live");
+      shiftNodes().forEach((node) => {
+        node.style.removeProperty("transform");
+        node.style.removeProperty("transition");
+        node.style.removeProperty("opacity");
+        node.style.removeProperty("will-change");
+      });
+      shiftCache = null;
+      const shield = document.getElementById("kp-drawer-shield");
+      if (shield) {
+        shield.style.transition = "";
+        shield.style.transform = "";
+        shield.style.opacity = "";
+        shield.style.willChange = "";
       }
       const drawer = drawerEl();
-      if (drawer) drawer.setAttribute("aria-hidden", open ? "false" : "true");
-    }, duration + 20);
+      if (drawer) {
+        drawer.style.transition = "";
+        drawer.style.transform = "";
+        drawer.style.opacity = "";
+        drawer.style.willChange = "";
+      }
+      lockScroll(false);
+    }
+    const drawer = drawerEl();
+    if (drawer) drawer.setAttribute("aria-hidden", open ? "false" : "true");
+  }
+
+  function settle(toOpen) {
+    cancelDragFrame();
+    dragging = false;
+    open = toOpen;
+    closing = !toOpen;
+    document.body.classList.toggle("kp-drawer-open", open);
+    document.body.classList.remove("kp-drawer-dragging");
+    document.body.classList.toggle("kp-drawer-closing", !open);
+    document.body.classList.add("kp-drawer-animating");
+    const duration = motionMs();
+    const token = ++settleToken;
+    clearSettleWatch();
+    // Drop any leftover drag transform/transition before the close or open tween.
+    animating = true;
+    setProgress(progress, false);
+    flushMotion();
+    setProgress(open ? 1 : 0, true);
+
+    const target = drawerEl() || document.getElementById("main-content");
+    onSettleEnd = (event) => {
+      if (event.target !== target) return;
+      if (event.propertyName && event.propertyName !== "transform") return;
+      finishSettle(token);
+    };
+    settleTarget = target;
+    if (target) target.addEventListener("transitionend", onSettleEnd);
+    settleTimer = window.setTimeout(() => finishSettle(token), duration);
+
     if (open) {
       lockScroll(true);
       refreshIdentity();
@@ -389,7 +486,8 @@
   }
 
   function closeDrawer() {
-    if (!open && progress <= 0) return;
+    if (closing && !dragging) return;
+    if (!open && progress <= 0 && !animating && !dragging) return;
     settle(false);
   }
 
@@ -556,8 +654,7 @@
       return;
     }
     if (dragFrame) {
-      cancelAnimationFrame(dragFrame);
-      dragFrame = 0;
+      cancelDragFrame();
       setProgress(pendingProgress, false);
     }
     const flicked = mode === "open" ? velocity > 0.45 && dx > 24 : velocity < -0.45 && dx < -24;
