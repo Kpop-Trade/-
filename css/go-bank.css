@@ -571,3 +571,46 @@
   #go-bank-modal.is-open { align-items: center; }
   .go-bank-sheet { border-radius: 22px; max-height: 86vh; }
 }
+
+html.is-dark-nav #go-bank-modal .go-bank-sheet,
+body.is-dark-nav #go-bank-modal .go-bank-sheet {
+  background: #09090b;
+  color: #f4f4f5;
+  border-color: rgba(255, 255, 255, .12);
+}
+html.is-dark-nav #go-bank-modal .go-bank-sheet::before,
+body.is-dark-nav #go-bank-modal .go-bank-sheet::before {
+  background: linear-gradient(180deg, rgba(39, 39, 42, .82), rgba(9, 9, 11, .96));
+}
+html.is-dark-nav #go-bank-modal .go-bank-head,
+body.is-dark-nav #go-bank-modal .go-bank-head {
+  border-bottom-color: rgba(255, 255, 255, .1);
+  background: transparent;
+}
+html.is-dark-nav #go-bank-modal .go-bank-head h2,
+html.is-dark-nav #go-bank-modal .go-bank-card,
+html.is-dark-nav #go-bank-modal .go-bank-label,
+html.is-dark-nav #go-bank-modal .go-bank-total,
+html.is-dark-nav #go-bank-modal .go-cancel-policy,
+body.is-dark-nav #go-bank-modal .go-bank-head h2,
+body.is-dark-nav #go-bank-modal .go-bank-card,
+body.is-dark-nav #go-bank-modal .go-bank-label,
+body.is-dark-nav #go-bank-modal .go-bank-total,
+body.is-dark-nav #go-bank-modal .go-cancel-policy { color: #f4f4f5; }
+html.is-dark-nav #go-bank-modal .go-bank-card,
+html.is-dark-nav #go-bank-modal .go-cancel-policy,
+body.is-dark-nav #go-bank-modal .go-bank-card,
+body.is-dark-nav #go-bank-modal .go-cancel-policy {
+  border-color: rgba(255, 255, 255, .1);
+  background: rgba(39, 39, 42, .82);
+}
+html.is-dark-nav #go-bank-modal .go-bank-body input,
+html.is-dark-nav #go-bank-modal .go-bank-body textarea,
+html.is-dark-nav #go-bank-modal .go-bank-body select,
+body.is-dark-nav #go-bank-modal .go-bank-body input,
+body.is-dark-nav #go-bank-modal .go-bank-body textarea,
+body.is-dark-nav #go-bank-modal .go-bank-body select {
+  border-color: rgba(255, 255, 255, .12);
+  background: #18181b;
+  color: #f4f4f5;
+}

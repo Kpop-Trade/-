@@ -828,7 +828,7 @@ service cloud.firestore {
           && getAfter(parentPath()).data.lastCommentId == commentId
           && getAfter(parentPath()).data.commentsCount == get(parentPath()).data.get('commentsCount', 0) + 1;
         allow update: if false;
-        allow delete: if isAdmin();
+        allow delete: if isAdmin() && docId != 'bank';
       }
     }
 
@@ -2875,105 +2875,27 @@ service cloud.firestore {
           && email.matches('^[^\\s@]+@[^\\s@]+\\.[^\\s@]+$');
       }
 
-      function goRefundBankAccountOk(account) {
-        return account is map
-          && account.keys().hasOnly([
-            'bankName', 'branchName', 'accountType', 'accountNumber',
-            'accountHolderKana', 'submittedAt'
-          ])
-          && account.keys().hasAll([
-            'bankName', 'branchName', 'accountType', 'accountNumber',
-            'accountHolderKana', 'submittedAt'
-          ])
-          && account.bankName is string
-          && account.bankName.size() > 0
-          && account.bankName.size() <= 60
-          && account.branchName is string
-          && account.branchName.size() > 0
-          && account.branchName.size() <= 60
-          && account.accountType in ['ordinary', 'checking', 'savings']
-          && account.accountNumber is string
-          && account.accountNumber.matches('^[0-9]{4,8}$')
-          && account.accountHolderKana is string
-          && account.accountHolderKana.matches('^[ァ-ヶー\\s　]{1,80}$')
-          && account.submittedAt is timestamp;
-      }
-
-      function goOrderRefundOk(data) {
-        return !data.keys().hasAny(['refund']) || (
-          data.refund is map
-          && data.refund.keys().hasOnly([
-            'reason', 'paidAmount', 'cancellationFee', 'transferFee', 'refundAmount',
-            'bankAccount', 'bankAccountDeletedAt', 'completedAt', 'completedNote'
-          ])
-          && data.refund.keys().hasAll([
-            'reason', 'paidAmount', 'cancellationFee', 'transferFee', 'refundAmount'
-          ])
-          && data.refund.reason in ['buyer', 'organizer']
-          && data.refund.paidAmount is int
-          && data.refund.paidAmount == data.totalAmount
-          && data.refund.cancellationFee is int
-          && data.refund.transferFee is int
-          && data.refund.transferFee >= 0
-          && data.refund.transferFee <= 100000
-          && data.refund.refundAmount is int
-          && data.refund.refundAmount >= 0
-          && data.refund.refundAmount <= data.refund.paidAmount
-          && data.refund.refundAmount == (
-            data.refund.paidAmount > data.refund.cancellationFee + data.refund.transferFee
-              ? data.refund.paidAmount - data.refund.cancellationFee - data.refund.transferFee
-              : 0
-          )
-          && (
-            data.refund.reason == 'buyer'
-              ? data.refund.cancellationFee == (
-                  (data.totalAmount > data.shippingFee
-                    ? data.totalAmount - data.shippingFee
-                    : 0
-                  ) - (
-                    (data.totalAmount > data.shippingFee
-                      ? data.totalAmount - data.shippingFee
-                      : 0
-                    ) % 5
-                  )
-                ) / 5
-              : data.refund.cancellationFee == 0 && data.refund.transferFee == 0
-          )
-          && (!data.refund.keys().hasAny(['bankAccount'])
-            || data.refund.bankAccount == null
-            || goRefundBankAccountOk(data.refund.bankAccount))
-          && (!data.refund.keys().hasAny(['bankAccountDeletedAt'])
-            || data.refund.bankAccountDeletedAt is timestamp)
-          && (!data.refund.keys().hasAny(['completedAt'])
-            || data.refund.completedAt is timestamp)
-          && (!data.refund.keys().hasAny(['completedNote'])
-            || (data.refund.completedNote is string && data.refund.completedNote.size() <= 500))
-          && (data.status != 'refund_pending' || data.refund.refundAmount > 0)
-          && (data.status != 'refunded' || (
-            data.refund.refundAmount > 0
-            && !data.refund.keys().hasAny(['bankAccount'])
-            && data.refund.bankAccountDeletedAt is timestamp
-            && data.refund.completedAt is timestamp
-          ))
-        );
-      }
-
       function goOrderKeysOk(data) {
         return data.keys().hasOnly([
             'orderCode', 'uid', 'campaignId', 'items', 'totalAmount', 'shippingFee',
             'transferName', 'contact', 'agreedTerms', 'agreedCancellationPolicy', 'agreedAt',
             'status', 'paymentDeadline',
             'createdAt', 'updatedAt', 'transferReportedAt', 'transferDate', 'transferMemo',
-            'cancellationBasis', 'cancellationFee', 'cancellationTransferFee', 'refundAmount', 'cancellationCharge',
             'refund', 'buyerEmail', 'confirmedAt', 'receiptEmailSentAt', 'receiptEmailTo',
             'receiptEmailError', 'receiptEmailSendingAt'
           ])
           && !data.keys().hasAny(['name', 'kana', 'zip', 'address1', 'address2', 'phone'])
-          && (!data.keys().hasAny(['cancellationFee']) || (data.cancellationFee is int && data.cancellationFee >= 0 && data.cancellationFee <= 2000000))
-          && (!data.keys().hasAny(['cancellationTransferFee']) || (data.cancellationTransferFee is int && data.cancellationTransferFee >= 0 && data.cancellationTransferFee <= 100000))
-          && (!data.keys().hasAny(['refundAmount']) || (data.refundAmount is int && data.refundAmount >= 0 && data.refundAmount <= 2000000))
-          && (!data.keys().hasAny(['cancellationCharge']) || (data.cancellationCharge is int && data.cancellationCharge >= 0 && data.cancellationCharge <= 2000000))
-          && (!data.keys().hasAny(['cancellationBasis']) || data.cancellationBasis in ['paid', 'unpaid', 'before_confirm'])
+          && (!data.keys().hasAny(['refund']) || (
+            data.refund is map
+            && data.refund.keys().hasOnly(['amount', 'reason', 'bankSubmittedAt', 'bankDeletedAt', 'completedAt'])
+            && data.refund.amount is int
+            && data.refund.amount > 0
+            && data.refund.amount <= 2000000
+            && (!data.refund.keys().hasAny(['reason']) || (data.refund.reason is string && data.refund.reason.size() <= 400))
+            && (!data.refund.keys().hasAny(['bankSubmittedAt']) || data.refund.bankSubmittedAt is timestamp)
+            && (!data.refund.keys().hasAny(['bankDeletedAt']) || data.refund.bankDeletedAt is timestamp)
+            && (!data.refund.keys().hasAny(['completedAt']) || data.refund.completedAt is timestamp)
+          ))
           && (!data.keys().hasAny(['agreedCancellationPolicy']) || data.agreedCancellationPolicy is bool)
           && (!data.keys().hasAny(['agreedAt']) || data.agreedAt is timestamp)
           && (!data.keys().hasAny(['buyerEmail']) || goOrderEmailOk(data.buyerEmail))
@@ -2982,8 +2904,7 @@ service cloud.firestore {
           && (!data.keys().hasAny(['receiptEmailTo']) || goOrderEmailOk(data.receiptEmailTo))
           && (!data.keys().hasAny(['receiptEmailError'])
             || (data.receiptEmailError is string && data.receiptEmailError.size() <= 200))
-          && (!data.keys().hasAny(['receiptEmailSendingAt']) || data.receiptEmailSendingAt is timestamp)
-          && goOrderRefundOk(data);
+          && (!data.keys().hasAny(['receiptEmailSendingAt']) || data.receiptEmailSendingAt is timestamp);
       }
 
       function goOrderCreateOk() {
@@ -3004,9 +2925,8 @@ service cloud.firestore {
           && data.agreedCancellationPolicy == true
           && data.agreedAt == request.time
           && !data.keys().hasAny([
-            'cancellationBasis', 'cancellationFee', 'cancellationTransferFee',
-            'refundAmount', 'cancellationCharge', 'refund', 'confirmedAt',
-            'receiptEmailSentAt', 'receiptEmailTo', 'receiptEmailError', 'receiptEmailSendingAt'
+            'refund', 'confirmedAt', 'receiptEmailSentAt', 'receiptEmailTo',
+            'receiptEmailError', 'receiptEmailSendingAt'
           ])
           && data.orderCode is string
           && data.orderCode.matches('^GO-[A-Z0-9]{4}$')
@@ -3065,41 +2985,40 @@ service cloud.firestore {
           && (
             !(resource.data.status in ['reported', 'confirmed', 'paid', 'preparing', 'shipped'])
             || next.status != 'cancelled'
-            || (next.keys().hasAny(['refund']) && next.refund.refundAmount == 0)
           )
           && (
             next.status != 'refund_pending'
             || (
               resource.data.status in ['reported', 'confirmed', 'paid', 'preparing', 'shipped', 'refund_pending']
-              && next.refund.refundAmount > 0
+              && next.refund.amount == resource.data.totalAmount
             )
           )
           && (
             next.status != 'refunded'
             || (
               resource.data.status == 'refund_pending'
-              && next.refund.refundAmount > 0
-              && resource.data.refund.bankAccount is map
-              && next.refund.bankAccountDeletedAt == request.time
+              && resource.data.refund.amount == resource.data.totalAmount
+              && next.refund.bankDeletedAt == request.time
               && next.refund.completedAt == request.time
-              && !next.refund.keys().hasAny(['bankAccount'])
+              && exists(/databases/$(database)/documents/goOrders/$(orderId)/private/refundBank)
+              && !existsAfter(/databases/$(database)/documents/goOrders/$(orderId)/private/refundBank)
             )
           );
       }
 
-      function goOrderBuyerRefundAccountUpdateOk() {
+      function goRefundBankSubmittedOk() {
         let next = request.resource.data;
         return isSignedIn()
           && isNotSuspended()
           && resource.data.uid == request.auth.uid
           && resource.data.status == 'refund_pending'
-          && resource.data.refund.refundAmount > 0
-          && next.status == resource.data.status
-          && next.diff(resource.data).affectedKeys().hasOnly(['refund'])
-          && next.refund.diff(resource.data.refund).affectedKeys().hasOnly(['bankAccount'])
-          && goRefundBankAccountOk(next.refund.bankAccount)
-          && next.refund.bankAccount.submittedAt == request.time
-          && goOrderKeysOk(next);
+          && next.status == 'refund_pending'
+          && goOrderKeysOk(next)
+          && next.diff(resource.data).affectedKeys().hasOnly(['refund', 'updatedAt'])
+          && next.updatedAt == request.time
+          && next.refund.amount == resource.data.refund.amount
+          && next.refund.bankSubmittedAt == request.time
+          && (!resource.data.refund.keys().hasAny(['reason']) || next.refund.reason == resource.data.refund.reason);
       }
 
       function goOrderBuyerReceiptEmailUpdateOk() {
@@ -3120,7 +3039,7 @@ service cloud.firestore {
       allow create: if goOrderCreateOk();
       allow update: if goOrderAdminUpdateOk()
         || goOrderReportOk()
-        || goOrderBuyerRefundAccountUpdateOk()
+        || goRefundBankSubmittedOk()
         || goOrderBuyerReceiptEmailUpdateOk();
       allow delete: if isAdmin();
 
@@ -3138,10 +3057,40 @@ service cloud.firestore {
             && orderOwner()
             && orderDoc().status == 'awaiting_payment';
         }
+        function refundBankReadable() {
+          return docId == 'refundBank'
+            && isSignedIn()
+            && (isAdmin() || orderOwner());
+        }
+        function refundBankWriteOk() {
+          return docId == 'refundBank'
+            && isSignedIn()
+            && isNotSuspended()
+            && orderOwner()
+            && orderDoc().status == 'refund_pending'
+            && request.resource.data.keys().hasOnly([
+              'bankName', 'branchName', 'accountType', 'accountNumber',
+              'accountHolderKana', 'submittedAt'
+            ])
+            && request.resource.data.bankName is string
+            && request.resource.data.bankName.size() > 0
+            && request.resource.data.bankName.size() <= 40
+            && request.resource.data.branchName is string
+            && request.resource.data.branchName.size() > 0
+            && request.resource.data.branchName.size() <= 40
+            && request.resource.data.accountType in ['ordinary', 'checking', 'savings']
+            && request.resource.data.accountNumber is string
+            && request.resource.data.accountNumber.matches('^[0-9]{4,20}$')
+            && request.resource.data.accountHolderKana is string
+            && request.resource.data.accountHolderKana.size() > 0
+            && request.resource.data.accountHolderKana.size() <= 40
+            && request.resource.data.submittedAt == request.time;
+        }
 
         allow read: if isAdmin()
           || (isSignedIn() && orderOwner() && docId == 'shipping')
-          || goOrderBankReadable();
+          || goOrderBankReadable()
+          || refundBankReadable();
         allow create: if isSignedIn()
           && isNotSuspended()
           && docId == 'shipping'
@@ -3165,8 +3114,10 @@ service cloud.firestore {
           && request.resource.data.phone.size() > 0
           && request.resource.data.phone.size() <= 20
           && request.resource.data.updatedAt == request.time;
-        // bank の create/update/delete はクライアント不可（Admin SDK のみ）
-        allow update, delete: if isAdmin() && docId != 'bank';
+        allow create, update: if refundBankWriteOk();
+        // bank と shipping の create/update/delete は既存ルールに従う
+        allow update: if isAdmin() && docId != 'bank' && docId != 'refundBank';
+        allow delete: if isAdmin();
       }
     }
 
