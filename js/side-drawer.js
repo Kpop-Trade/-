@@ -132,10 +132,6 @@
       </div>
       <nav class="kp-drawer-nav" aria-label="サイドメニュー">
         <button type="button" class="kp-drawer-item" data-drawer-action="profile">${icon('<circle cx="12" cy="8" r="3.2"/><path d="M5.5 19.2a6.5 6.5 0 0 1 13 0"/>')}<span>プロフィール</span></button>
-        <button type="button" class="kp-drawer-item" data-drawer-action="trades">${icon('<path d="M20 11.5a7.5 7.5 0 0 1-7.5 7.5H7l-4 2v-5.5A7.5 7.5 0 1 1 20 11.5Z"/>')}<span>取引・メッセージ</span></button>
-        <button type="button" class="kp-drawer-item" data-drawer-action="notifications">${icon('<path d="M12 4.3c-3.6 0-5.8 2.7-5.8 6.3 0 3.7-1.7 5.9-2.6 6.9-.3.3-.1.8.4.8h16c.5 0 .7-.5.4-.8-.9-1-2.6-3.2-2.6-6.9 0-3.6-2.2-6.3-5.8-6.3Z"/><path d="M9.6 18.3a2.4 2.4 0 0 0 4.8 0"/>')}<span>通知</span></button>
-        <button type="button" class="kp-drawer-item" data-drawer-action="collections">${icon('<rect x="4" y="5" width="16" height="14" rx="2"/><path d="M8 9h8M8 13h5"/>')}<span>コレクション</span></button>
-        <button type="button" class="kp-drawer-item" data-drawer-action="binder">${icon('<path d="M6.5 3H20v18H6.5A2.5 2.5 0 0 1 4 18.5v-13A2.5 2.5 0 0 1 6.5 3Z"/><path d="M8 8h8M8 12h8"/>')}<span>バインダー</span></button>
         <button type="button" class="kp-drawer-item" data-drawer-action="go">${icon('<path d="M12 3v4M12 17v4M4.9 6.5l2.8 2.8M16.3 14.7l2.8 2.8M3 12h4M17 12h4M4.9 17.5l2.8-2.8M16.3 9.3l2.8-2.8"/>')}<span>共同購入（GO）</span></button>
         <button type="button" class="kp-drawer-item" data-drawer-action="drafts">${icon('<path d="M7 4.5h7l3 3V19.5H7z"/><path d="M14 4.5v3h3"/><path d="M9.5 12h5M9.5 15.5h3.5"/>')}<span>下書き</span></button>
         <div class="kp-drawer-admin" id="kp-drawer-admin" hidden>
@@ -384,10 +380,6 @@
     const delay = reduceMotion() ? REDUCED_MS : Math.min(DURATION_MS, 180);
     window.setTimeout(() => {
       if (action === "profile") window.switchTab?.("mypage");
-      else if (action === "trades") window.openTradesModal?.("active");
-      else if (action === "notifications") window.openNotificationsModal?.();
-      else if (action === "collections") window.switchTab?.("collections");
-      else if (action === "binder") window.switchTab?.("binder");
       else if (action === "go") window.openAutoGoModal?.();
       else if (action === "drafts") window.openListingDraftsPanel?.();
       else if (action === "go-admin") window.openGoBankAdmin?.();
