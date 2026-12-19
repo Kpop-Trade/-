@@ -180,21 +180,22 @@
     return "";
   }
 
+  function cleanHandle(raw) {
+    if (window.XIntegration && typeof window.XIntegration.cleanUsername === "function") {
+      return String(window.XIntegration.cleanUsername(raw) || "").trim();
+    }
+    return String(raw || "").trim()
+      .replace(/^@+/, "")
+      .replace(/^https?:\/\/(www\.)?(?:mobile\.)?(x|twitter)\.com\//i, "")
+      .split(/[/?#\s]/)[0]
+      .replace(/^@+/, "");
+  }
+
   function handleText() {
     const data = window.userData || {};
     const profile = data.profile || {};
-    let raw = String(data.xUsername || profile.xUsername || profile.xId || profile.twitter || data.xId || "").trim();
-    if (!raw) return "";
-    const fromUrl = raw.match(/(?:https?:\/\/)?(?:www\.)?(?:twitter\.com|x\.com)\/@?([A-Za-z0-9_]+)/i);
-    if (fromUrl) raw = fromUrl[1];
-    else {
-      raw = raw.replace(/^@+/, "");
-      if (/[\/:?#]/.test(raw)) {
-        const parts = raw.split(/[\/?#]/).filter(Boolean);
-        raw = String(parts[parts.length - 1] || "").replace(/^@+/, "");
-      }
-    }
-    const handle = raw.replace(/[^A-Za-z0-9_]/g, "");
+    const raw = data.xUsername || profile.xUsername || profile.xId || profile.twitter || data.xId || "";
+    const handle = cleanHandle(raw);
     return handle ? "@" + handle : "";
   }
 
@@ -284,7 +285,10 @@
       ? `transform ${duration}ms ${EASING}, border-radius ${duration}ms ${EASING}, box-shadow ${duration}ms ${EASING}`
       : "none";
 
-    document.body.classList.toggle("kp-drawer-live", progress > 0.001 || open || dragging);
+    // Keep drawer interactive while the close animation runs so the click that
+    // follows pointerup can still reach menu buttons (visibility/pointer-events
+    // are gated on kp-drawer-live in CSS).
+    document.body.classList.toggle("kp-drawer-live", progress > 0.001 || open || dragging || animating);
     document.body.style.setProperty("--kp-drawer-radius", radius + "px");
 
     shiftNodes().forEach((node) => {
@@ -331,10 +335,11 @@
     open = toOpen;
     document.body.classList.toggle("kp-drawer-open", open);
     document.body.classList.remove("kp-drawer-dragging");
-    setProgress(open ? 1 : 0, true);
     const duration = reduceMotion() ? REDUCED_MS : DURATION_MS;
     window.clearTimeout(settleTimer);
+    // Mark animating before setProgress so kp-drawer-live stays on during close.
     animating = true;
+    setProgress(open ? 1 : 0, true);
     settleTimer = window.setTimeout(() => {
       animating = false;
       if (!open) {
@@ -372,6 +377,7 @@
 
   function runAction(action) {
     closeDrawer();
+    const delay = reduceMotion() ? REDUCED_MS : Math.min(DURATION_MS, 180);
     window.setTimeout(() => {
       if (action === "profile") window.switchTab?.("mypage");
       else if (action === "go") window.openAutoGoModal?.();
@@ -385,18 +391,27 @@
         if (typeof window.openFaq === "function") window.openFaq();
         else location.href = "/terms";
       }
-    }, reduceMotion() ? REDUCED_MS : DURATION_MS);
+    }, delay);
+  }
+
+  function isDrawerControl(target) {
+    return !!(target && target.closest && target.closest(
+      "#kp-side-drawer [data-drawer-action], #kp-side-drawer [data-drawer-lang]"
+    ));
   }
 
   function onDrawerClick(event) {
+    event.stopPropagation();
     const langBtn = event.target.closest("[data-drawer-lang]");
     if (langBtn) {
+      event.preventDefault();
       window.setAppLanguage?.(langBtn.getAttribute("data-drawer-lang"));
       renderLang();
       return;
     }
     const item = event.target.closest("[data-drawer-action]");
     if (!item) return;
+    event.preventDefault();
     runAction(item.getAttribute("data-drawer-action"));
   }
 
@@ -429,6 +444,13 @@
     if (isNavTarget(target)) return;
 
     if (open || progress > 0.02) {
+      // Let menu / language buttons receive a normal click; do not start a
+      // "tap-to-close" gesture that would call closeDrawer() on pointerup and
+      // strip pointer-events before click fires.
+      if (isDrawerControl(target)) {
+        gesture = null;
+        return;
+      }
       gesture = {
         mode: "close",
         startX: point.clientX,
@@ -498,9 +520,11 @@
     const dx = point.clientX - gesture.startX;
     const wasLocked = gesture.locked;
     const mode = gesture.mode;
+    const tapTarget = event.target;
     gesture = null;
     if (!wasLocked) {
-      if (mode === "close" && Math.abs(dx) < 8) closeDrawer();
+      // Backdrop / empty-area tap closes. Interactive controls are handled by click.
+      if (mode === "close" && Math.abs(dx) < 8 && !isDrawerControl(tapTarget)) closeDrawer();
       return;
     }
     const shouldOpen = mode === "open" ? progress >= 0.35 || dx > 56 : progress >= 0.65 && dx > -56;
