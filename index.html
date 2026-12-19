@@ -82,7 +82,7 @@
   <script src="https://cdnjs.cloudflare.com/ajax/libs/jszip/3.10.1/jszip.min.js?v=202612140844"></script>
 
   <script src="./js/tailwind-config.js?v=202612140844"></script>
-  <link rel="stylesheet" href="./styles.css?v=20261219-side-drawer">
+  <link rel="stylesheet" href="./styles.css?v=20261219-binder-renewal">
   <link rel="stylesheet" href="./css/listing-tap.css?v=20261219-listing-light">
   <link rel="stylesheet" href="./css/social-feed.css?v=20261219-sell-fab-init">
   <link rel="stylesheet" href="./css/smart-card-scanner.css?v=202612140844">
@@ -90,13 +90,13 @@
   <link rel="stylesheet" href="./mycards-binder.css?v=20261217-photo-modal">
   <link rel="stylesheet" href="./card-3d-view.css?v=202612140844">
   <link rel="stylesheet" href="./digital-binder.css?v=202612140844">
-  <link rel="stylesheet" href="./binder-hub.css?v=20261218-binder-top">
+  <link rel="stylesheet" href="./binder-hub.css?v=20261219-binder-renewal">
   <link rel="stylesheet" href="./kpop-groups.css?v=202612140844">
   <link rel="stylesheet" href="./itunes-albums.css?v=202612140844">
   <link rel="stylesheet" href="./account-settings.css?v=202612140844">
   <link rel="stylesheet" href="./i18n.css?v=202612140844">
-  <script src="./js/i18n-phrases.js?v=202612140844"></script>
-  <script src="./js/i18n.js?v=20261218-mypage-guest"></script>
+  <script src="./js/i18n-phrases.js?v=20261219-binder-renewal"></script>
+  <script src="./js/i18n.js?v=20261219-binder-renewal"></script>
 
 
 
@@ -2457,12 +2457,12 @@ html.kp-ptr-pulling body {
       <div class="binder-hub-top">
         <div class="binder-hub-heading">
           <h2 class="binder-hub-title" data-i18n="binder.hubTitle">バインダー</h2>
-          <div class="binder-hub-iconbar">
+          <div id="binder-hub-glass-root" class="binder-hub-iconbar">
             <button type="button" class="binder-hub-iconbtn" onclick="window.openMyCardsRankings()" aria-label="ランキング">
-              <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" aria-hidden="true"><path stroke-linecap="round" stroke-linejoin="round" d="M8 21h8M12 17v4M7 4h10v5a5 5 0 0 1-10 0V4z"/><path stroke-linecap="round" d="M7 6H5a3 3 0 0 0 3 3M17 6h2a3 3 0 0 1-3 3"/></svg>
+              <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" aria-hidden="true"><path stroke-linecap="round" stroke-linejoin="round" d="M8 21h8M12 17v4M7 4h10v5a5 5 0 0 1-10 0V4z"/><path stroke-linecap="round" d="M7 6H5a3 3 0 0 0 3 3M17 6h2a3 3 0 0 1-3 3"/></svg>
             </button>
-            <button type="button" class="binder-hub-iconbtn" onclick="generateTradeWantShareImage()" aria-label="譲・求画像">
-              <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" aria-hidden="true"><path stroke-linecap="round" stroke-linejoin="round" d="M4 8h3l2-2h6l2 2h3v10H4V8z"/><circle cx="12" cy="13" r="3.2"/></svg>
+            <button type="button" class="binder-hub-iconbtn is-scan-fallback" onclick="window.openBinderScanSheet && window.openBinderScanSheet()" aria-label="トレカをスキャン">
+              <svg class="card-scan-icon" viewBox="0 0 28 28" width="28" height="28" fill="none" aria-hidden="true"><g class="card-scan-brackets" stroke="currentColor" stroke-width="1.6" stroke-linecap="round"><path d="M4.2 9.2V5.6A1.4 1.4 0 0 1 5.6 4.2H9.2"/><path d="M18.8 4.2H22.4A1.4 1.4 0 0 1 23.8 5.6V9.2"/><path d="M23.8 18.8V22.4A1.4 1.4 0 0 1 22.4 23.8H18.8"/><path d="M9.2 23.8H5.6A1.4 1.4 0 0 1 4.2 22.4V18.8"/></g><rect x="9.1" y="6.4" width="9.8" height="15.2" rx="1.3" stroke="currentColor" stroke-width="1.45"/><g class="card-scan-line"><path d="M8.2 14h11.6" stroke="#EC4899" stroke-width="1.5" stroke-linecap="round"/></g></svg>
             </button>
           </div>
         </div>
@@ -2480,7 +2480,7 @@ html.kp-ptr-pulling body {
       <header class="mycards-page-header">
         <button type="button" id="mycards-back-btn" class="mycards-back" onclick="window.closeMyCardsModal()" aria-label="戻る">←</button>
         <h2 id="mycards-heading" data-i18n="binder.cardsHeading">トレカ一覧</h2>
-        <button type="button" id="mycards-ranking-btn" class="mycards-header-action" onclick="window.openMyCardsRankings()">🏆 ランキング</button>
+        <button type="button" id="mycards-ranking-btn" class="mycards-header-action" onclick="window.openMyCardsRankings()">ランキング</button>
         <button type="button" id="mycards-share-image-btn" onclick="generateTradeWantShareImage()" class="mycards-header-action" data-i18n="binder.shareImage">譲・求画像</button>
       </header>
       <div class="mycards-page-body space-y-3">
@@ -2490,11 +2490,7 @@ html.kp-ptr-pulling body {
           <button id="mycards-tab-share" type="button" role="tab" aria-selected="false" onclick="setMyCardsTab('share')" class="binder-seg-btn" data-i18n="binder.share">共有</button>
         </div>
         <div class="binder-cards-actions">
-          <label class="binder-cards-pill">
-            <span data-i18n="binder.findByImage">画像で探す</span>
-            <input type="file" accept="image/*" class="hidden" onchange="runMyCardsImageSearch(this)">
-          </label>
-          <button type="button" onclick="openSingleGuideCam('mycards')" class="binder-cards-pill is-accent" data-i18n="binder.guideCam">ガイド枠</button>
+          <input id="mycards-image-search-input" type="file" accept="image/*" class="hidden" onchange="runMyCardsImageSearch(this)">
           <button type="button" id="mycards-image-search-clear" onclick="clearMyCardsImageSearch()" class="binder-cards-clear hidden">クリア</button>
         </div>
       </div>
@@ -2585,6 +2581,7 @@ html.kp-ptr-pulling body {
         <div id="mycards-pie-charts" class="mt-3"></div>
         <button onclick="shareMyCollectionText()" class="w-full bg-black text-white font-medium py-3 rounded-full text-sm shadow-md" data-i18n="binder.shareX">𝕏 で所持状況をシェア</button>
         <button onclick="copyMyCollectionLink()" class="w-full bg-white/80 border border-white text-illit-darkPurple font-medium py-2.5 rounded-full text-sm" data-i18n="binder.copyLink">共有リンクをコピー</button>
+        <button type="button" onclick="generateTradeWantShareImage()" class="w-full bg-white/80 border border-white text-illit-darkPurple font-medium py-2.5 rounded-full text-sm" data-i18n="binder.shareImage">譲・求画像</button>
       </div>
       </div>
     </section>
@@ -5170,7 +5167,7 @@ html.kp-ptr-pulling body {
   <script src="./js/ai-support.js?v=202612140844"></script>
   <script src="./js/daily-gacha.js?v=202612140844"></script>
   <script src="./js/auth-last-provider.js?v=20261218-login-modal"></script>
-  <script type="module" src="./js/app-main.js?v=20261219-drawer-profile"></script>
+  <script type="module" src="./js/app-main.js?v=20261219-binder-renewal"></script>
   <script type="module" src="./js/go-bank.js?v=20261219-go-photos"></script>
   <script type="module" src="./js/guest-login-screen.js?v=20261218-login-modal"></script>
 
@@ -19401,8 +19398,8 @@ function getAiCardVectors() {
 <script src="./js/nav-glass.js?v=20261219-nav-glass"></script>
 <script src="./js/liquid-glass.js?v=202612140844"></script>
 <script src="./mybias-liquid-glass.js?v=20261219-nav-press"></script>
-<link rel="stylesheet" href="./island/dist/liquid-island.css?v=20261219-nav-glass">
-<script src="./island/dist/liquid-island.js?v=20261219-nav-glass" defer></script>
+<link rel="stylesheet" href="./island/dist/liquid-island.css?v=20261219-binder-renewal">
+<script src="./island/dist/liquid-island.js?v=20261219-binder-renewal" defer></script>
 
 
 <div id="bulk-slot-editor-modal" class="fixed inset-0 hidden z-[90] bg-black/80 backdrop-blur-sm flex flex-col justify-between p-3">
@@ -20311,7 +20308,7 @@ function getAiCardVectors() {
 </script>
 <script src="./js/account-settings.js?v=202612140844"></script>
   <script src="./js/digital-binder.js?v=202612140844"></script>
-<script src="./js/binder-hub.js?v=202612140844"></script>
+<script src="./js/binder-hub.js?v=20261219-binder-renewal"></script>
 <script src="./js/ios-page-transitions.js?v=20261218-search-detail-fix"></script>
 <script src="./js/side-drawer.js?v=20261219-drawer-cleanup"></script>
 <script src="./mybias-liquid-glass.js"></script>

@@ -30384,10 +30384,8 @@ window.buildAndDownloadCardPackZip = async function() {
     }
     function getMyCardsDirectoryGroupTileHtml(group, index) {
       const cards = getCardsForGroup(group, false);
-      const albums = getMyCardsDirectoryAlbums(group);
       const cover = getMyCardsDirectoryGroupCover(group);
       const favorite = (window.getFavoriteKpopGroups?.() || []).includes(group);
-      const category = getMyCardsDirectoryGroupCategory(group);
       const imageHtml = cover.image
         ? `<img src="${escapeHtml(cover.image)}" data-fallback-src="${escapeHtml(cover.fallback || "")}" alt="" loading="lazy" decoding="async" onerror="if(this.dataset.fallbackSrc&&this.dataset.fallbackSrc!==this.src){this.src=this.dataset.fallbackSrc;this.dataset.fallbackSrc=''}else{this.remove()}">`
         : "";
@@ -30395,16 +30393,17 @@ window.buildAndDownloadCardPackZip = async function() {
         <span class="mycards-group-card-cover-wrap">
           <button type="button" class="mycards-group-card-cover-action" aria-label="${escapeHtml(group)}のアルバム一覧を開く" data-my-cards-directory-action="group" data-directory-key="${escapeHtml(group)}">
           <span class="mycards-group-card-cover">
-            <span class="mycards-directory-initial">${escapeHtml([...group][0] || "♪")}</span>
+            <span class="mycards-directory-initial">${escapeHtml([...group][0] || "")}</span>
             ${imageHtml}
           </span>
           </button>
-          <button type="button" class="mycards-group-card-favorite" data-group-favorite="${escapeHtml(group)}" aria-label="${favorite ? "お気に入りを解除" : "お気に入りに登録"}" aria-pressed="${favorite}">${favorite ? "★" : "☆"}</button>
+          <button type="button" class="mycards-group-card-favorite" data-group-favorite="${escapeHtml(group)}" aria-label="${favorite ? "お気に入りを解除" : "お気に入りに登録"}" aria-pressed="${favorite}">
+            <svg viewBox="0 0 24 24" width="14" height="14" aria-hidden="true" fill="${favorite ? "currentColor" : "none"}" stroke="currentColor" stroke-width="1.8"><path stroke-linejoin="round" d="M12 3.6 14.5 9l6 .5-4.6 3.9 1.4 5.8L12 16.4 6.7 19.2l1.4-5.8L3.5 9.5l6-.5L12 3.6z"/></svg>
+          </button>
         </span>
         <button type="button" class="mycards-group-card-copy" data-my-cards-directory-action="group" data-directory-key="${escapeHtml(group)}">
             <span class="mycards-group-card-name">${escapeHtml(group)}</span>
-            <span class="mycards-group-card-summary">PC ${cards.length.toLocaleString("ja-JP")} ・ AV ${albums.length.toLocaleString("ja-JP")}</span>
-            ${category ? `<span class="mycards-group-card-category">${escapeHtml(category)}</span>` : ""}
+            <span class="mycards-group-card-summary">${cards.length.toLocaleString("ja-JP")}枚</span>
         </button>
       </article>`;
     }
@@ -30486,7 +30485,9 @@ window.buildAndDownloadCardPackZip = async function() {
       };
       const kickers = { group: "グループ", album: "アルバム", member: "メンバー", cards: "トレカ" };
       stepLabel.textContent = kickers[myCardsDirectoryStep] || "";
+      stepLabel.hidden = myCardsDirectoryStep === "group";
       titleEl.textContent = labels[myCardsDirectoryStep];
+      document.querySelector(".mycards-directory-heading")?.classList.toggle("is-group-heading", myCardsDirectoryStep === "group");
       const countEl = document.getElementById("mycards-directory-count");
       if (countEl) countEl.hidden = true;
       backButton.hidden = myCardsDirectoryStep === "group";

@@ -3762,9 +3762,9 @@ body.home-tab #load-more-wrap button:active {
   position: relative;
   display: block;
   width: 100%;
-  aspect-ratio: 16 / 10;
+  aspect-ratio: 1 / 1.05;
   overflow: hidden;
-  background: linear-gradient(135deg, hsl(var(--member-hue, 260) 50% 24%), #25252c);
+  background: #1a1a1f;
 }
 .mycards-group-card-cover .mycards-directory-initial {
   display: grid;
@@ -3782,6 +3782,7 @@ body.home-tab #load-more-wrap button:active {
   width: 100%;
   height: 100%;
   object-fit: cover;
+  object-position: center top;
 }
 .mycards-group-card-favorite {
   position: absolute;
