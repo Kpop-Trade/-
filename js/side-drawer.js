@@ -3,7 +3,8 @@
 
   const EDGE_PX = 28;
   const OPEN_RATIO = 0.81;
-  const DURATION_MS = 240;
+  const OPEN_MS = 340;
+  const CLOSE_MS = 240;
   const REDUCED_MS = 120;
   const EASING = "cubic-bezier(0.32, 0.72, 0, 1)";
   const LOCK_PX = 8;
@@ -343,13 +344,15 @@
     return shiftCache;
   }
 
-  function motionMs() {
-    return reduceMotion() ? REDUCED_MS : DURATION_MS;
+  function motionMs(toOpen) {
+    if (reduceMotion()) return REDUCED_MS;
+    const opening = toOpen == null ? open : toOpen;
+    return opening ? OPEN_MS : CLOSE_MS;
   }
 
-  function motionTransition(animate) {
+  function motionTransition(animate, toOpen) {
     if (!animate) return "none";
-    const duration = motionMs();
+    const duration = motionMs(toOpen);
     return `transform ${duration}ms ${EASING}, opacity ${duration}ms ${EASING}, border-radius ${duration}ms ${EASING}, box-shadow ${duration}ms ${EASING}`;
   }
 
@@ -388,14 +391,14 @@
     if (opacity != null) node.style.opacity = String(opacity);
   }
 
-  function setProgress(next, animate) {
+  function setProgress(next, animate, toOpen) {
     progress = Math.max(0, Math.min(1, next));
     const x = progress * openWidth();
     const drawerX = (progress - 1) * drawerWidth();
     const live = progress > 0.001 || open || dragging || animating;
     const radiusProgress = !live ? 0 : (dragging ? progress : 1);
     const radius = Math.round(28 * radiusProgress * 10) / 10;
-    const transition = motionTransition(animate);
+    const transition = motionTransition(animate, toOpen);
     const fade = progress;
 
     // Keep the drawer painted while it slides shut. Pointer events are gated
@@ -423,14 +426,14 @@
     if (shield) {
       shield.style.borderRadius = radius + "px";
       shield.style.transition = animate
-        ? `${transition}, border-radius ${motionMs()}ms ${EASING}`
+        ? `${transition}, border-radius ${motionMs(toOpen)}ms ${EASING}`
         : "none";
     }
 
     const btn = document.getElementById("header-drawer-avatar-btn");
     if (btn) {
       btn.setAttribute("aria-expanded", progress > 0.5 ? "true" : "false");
-      btn.style.transition = animate ? `opacity ${motionMs()}ms ${EASING}` : "none";
+      btn.style.transition = animate ? `opacity ${motionMs(toOpen)}ms ${EASING}` : "none";
       btn.style.opacity = String(1 - progress);
       btn.style.pointerEvents = progress > 0.02 ? "none" : "";
     }
@@ -447,10 +450,37 @@
   }
 
   function flushMotion() {
-    const drawer = drawerEl();
-    if (drawer) void drawer.offsetWidth;
-    const main = document.getElementById("main-content");
-    if (main) void main.offsetWidth;
+    // Force layout so the closed transform, opacity, and will-change are committed
+    // before the open/close tween starts. offsetWidth alone can miss a skipped frame on iOS.
+    [
+      drawerEl(),
+      document.getElementById("kp-drawer-shield"),
+      document.getElementById("kp-screen-card"),
+      document.getElementById("main-content")
+    ].forEach((node) => {
+      if (node) void node.getBoundingClientRect();
+    });
+  }
+
+  function armSettleWatch(token, duration) {
+    const target = drawerEl() || document.getElementById("main-content");
+    onSettleEnd = (event) => {
+      if (event.target !== target) return;
+      if (event.propertyName && event.propertyName !== "transform") return;
+      finishSettle(token);
+    };
+    settleTarget = target;
+    if (target) target.addEventListener("transitionend", onSettleEnd);
+    // Keep a small pad so a missed transitionend still finishes after the tween,
+    // without stripping the close transform while the drawer is still sliding.
+    settleTimer = window.setTimeout(() => finishSettle(token), duration + 40);
+  }
+
+  function beginSettleTween(token, toOpen, duration) {
+    if (token !== settleToken) return;
+    flushMotion();
+    setProgress(toOpen ? 1 : 0, true, toOpen);
+    armSettleWatch(token, duration);
   }
 
   function lockScroll(lock) {
@@ -524,24 +554,23 @@
     document.body.classList.remove("kp-drawer-dragging");
     document.body.classList.toggle("kp-drawer-closing", !open);
     document.body.classList.add("kp-drawer-animating");
-    const duration = motionMs();
+    const duration = motionMs(toOpen);
     const token = ++settleToken;
+    const fromRest = toOpen && progress <= 0.001;
     clearSettleWatch();
     // Drop any leftover drag transform/transition before the close or open tween.
     animating = true;
-    setProgress(progress, false);
+    setProgress(progress, false, toOpen);
     flushMotion();
-    setProgress(open ? 1 : 0, true);
-
-    const target = drawerEl() || document.getElementById("main-content");
-    onSettleEnd = (event) => {
-      if (event.target !== target) return;
-      if (event.propertyName && event.propertyName !== "transform") return;
-      finishSettle(token);
-    };
-    settleTarget = target;
-    if (target) target.addEventListener("transitionend", onSettleEnd);
-    settleTimer = window.setTimeout(() => finishSettle(token), duration);
+    if (fromRest && !reduceMotion()) {
+      // Paint the hidden start state for one frame, then start the slide.
+      // Starting in the same turn as visibility/will-change made iOS skip the tween.
+      requestAnimationFrame(() => {
+        requestAnimationFrame(() => beginSettleTween(token, toOpen, duration));
+      });
+    } else {
+      beginSettleTween(token, toOpen, duration);
+    }
 
     if (open) {
       lockScroll(true);
@@ -566,7 +595,7 @@
 
   function runAction(action) {
     closeDrawer();
-    const delay = reduceMotion() ? REDUCED_MS : Math.min(DURATION_MS, 180);
+    const delay = reduceMotion() ? REDUCED_MS : Math.min(CLOSE_MS, 180);
     window.setTimeout(() => {
       if (action === "profile") window.switchTab?.("mypage");
       else if (action === "go") window.openAutoGoModal?.();
