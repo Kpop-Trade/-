@@ -129,7 +129,7 @@
     drawer.setAttribute("aria-label", "メニュー");
     drawer.innerHTML = `
       <div class="kp-drawer-head">
-        <div class="kp-drawer-identity">
+        <button type="button" class="kp-drawer-identity" data-drawer-action="profile" aria-label="プロフィール">
           <div class="kp-drawer-photo" id="kp-drawer-photo"><span id="kp-drawer-photo-fallback">ゲ</span></div>
           <div class="kp-drawer-name-row">
             <p class="kp-drawer-name" id="kp-drawer-name">ゲスト</p>
@@ -137,7 +137,7 @@
           </div>
           <p class="kp-drawer-handle" id="kp-drawer-handle"></p>
           <p class="kp-drawer-stats" id="kp-drawer-stats" hidden></p>
-        </div>
+        </button>
         <div class="kp-drawer-subactions">
           <div class="kp-drawer-lang" id="kp-drawer-lang" role="group" aria-label="言語"></div>
         </div>
@@ -594,11 +594,28 @@
     settle(false);
   }
 
+  function openOwnProfile() {
+    // Drawer profile is an overlay on the current screen, not the mypage tab.
+    // Keep _profileTabMode off so ← / swipe returns to the screen underneath.
+    window._profileTabMode = false;
+    window._profileViewingOtherFromTab = false;
+    if (typeof window.openMyCollectorProfile === "function") {
+      window.openMyCollectorProfile();
+      return;
+    }
+    const user = currentUser();
+    if (user?.uid && typeof window.openUserProfile === "function") {
+      const name = typeof window.getMyDisplayName === "function" ? window.getMyDisplayName() : "ユーザー";
+      const photo = typeof window.getAppProfilePhoto === "function" ? window.getAppProfilePhoto() : "";
+      window.openUserProfile(user.uid, name, photo);
+    }
+  }
+
   function runAction(action) {
     closeDrawer();
     const delay = reduceMotion() ? REDUCED_MS : Math.min(CLOSE_MS, 180);
     window.setTimeout(() => {
-      if (action === "profile") window.switchTab?.("mypage");
+      if (action === "profile") openOwnProfile();
       else if (action === "go") window.openAutoGoModal?.();
       else if (action === "drafts") window.openListingDraftsPanel?.();
       else if (action === "go-admin") window.openGoBankAdmin?.();
