@@ -425,7 +425,6 @@ export function GlassLens({ value, orientation, disabled = false }: GlassLensPro
         // The highlight's corners, growing with the glass; a pill stays a pill.
         const radius = pill ? 999 : Math.min(mr.x * swell * s, hx, hy)
         const darkNav = navBar && document.documentElement.classList.contains('is-dark-nav')
-        const edge = navBar ? clamp(pc) : 0
         return {
           left: -padX,
           top: -padTop,
@@ -442,19 +441,13 @@ export function GlassLens({ value, orientation, disabled = false }: GlassLensPro
           // within the corner, and the bend keeps the depth it has on a pill.
           bevel: pill ? bevel : Math.min(bevel, (radius / unit) * 1.2),
           band: pill ? undefined : bevel * 0.35,
-          shadow: (navBar ? 0.2 : 0.12) * lerp(0.55, 1, pc),
-          shadowSoftness: (navBar ? 28 : 34) * OPTICS * lerp(0.6, 1, pc),
-          shadowOffset: (navBar ? 16 : 22) * OPTICS * lerp(0.5, 1, pc),
+          shadow: (navBar ? 0.05 : 0.12) * lerp(0.55, 1, pc),
+          shadowSoftness: (navBar ? 14 : 34) * OPTICS * lerp(0.6, 1, pc),
+          shadowOffset: (navBar ? 6 : 22) * OPTICS * lerp(0.5, 1, pc),
           strength: navBar && darkNav ? pc * 0.55 : pc,
           color,
           surface,
           edgeClear: 0,
-          border: navBar ? [1, 1, 1] : undefined,
-          borderWidth: navBar ? 1.15 : undefined,
-          borderAlpha: navBar ? (darkNav ? 0.28 : 0.86) * edge : undefined,
-          outline: navBar
-            ? { color: darkNav ? [0.78, 0.9, 1] : [0.92, 0.97, 1], alpha: (darkNav ? 0.14 : 0.34) * edge, width: 1.6 }
-            : undefined,
           refraction: {
             paint: (back, front) => {
               back.translate(padX, padTop)
@@ -473,13 +466,14 @@ export function GlassLens({ value, orientation, disabled = false }: GlassLensPro
             },
             refract: lerp(6, navBar ? 28 : 37, pc) * OPTICS * lerp(0.06, 1, pc),
             magnify: (navBar ? 0.06 : 0.12) * pc,
-            dispersion: (navBar ? 0.42 : 0.12) * pc,
+            dispersion: (navBar ? 0.08 : 0.12) * pc,
             blurCenter: navBar ? lerp(0.15, 1.1, frost) : lerp(0.35, 4, frost),
             blurEdge: navBar ? lerp(1.6, 2.4, frost) : lerp(2.2, 4, frost),
             frost,
           },
           cursorLight: true,
           pointerLight: !navBar,
+          tune: navBar ? { rim: 0.12, rimWidth: 0.45, fresnel: 0.35, mirror: 0.25, caustic: 0.35 } : undefined,
           // What the lens's rim mirrors while it travels (clear): the page around the options.
           reflection: {
             height: tall,
