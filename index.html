@@ -111,7 +111,31 @@
   <link rel="stylesheet" href="./liquid-glass.css?v=20261219-x-inapp">
   <link rel="stylesheet" href="./mycards-binder.css?v=20261219-x-inapp">
   <link rel="stylesheet" href="./card-3d-view.css?v=20261219-x-inapp">
-  <link rel="stylesheet" href="./digital-binder.css?v=20261219-x-inapp">
+  <link rel="stylesheet" href="./digital-binder.css?v=20261219-binder-share">
+  <link rel="stylesheet" href="./css/binder-x-share.css?v=20261219-binder-share">
+  <script>
+    (function () {
+      var KEY = "mybias_share_binder";
+      function valid(id) { return /^[A-Za-z0-9_-]{1,80}$/.test(id || ""); }
+      try {
+        var fromUrl = new URLSearchParams(location.search).get("shareBinder") || "";
+        if (valid(fromUrl)) {
+          sessionStorage.setItem(KEY, fromUrl);
+          localStorage.setItem(KEY, fromUrl);
+          localStorage.setItem(KEY + "_local", JSON.stringify({ id: fromUrl, at: Date.now() }));
+        }
+      } catch (e) {}
+      window.hasPendingSharedBinder = function () {
+        try {
+          var fromUrl = new URLSearchParams(location.search).get("shareBinder") || "";
+          if (valid(fromUrl)) return true;
+          if (valid(sessionStorage.getItem(KEY) || "")) return true;
+          var raw = JSON.parse(localStorage.getItem(KEY + "_local") || "null");
+          return !!(raw && valid(raw.id) && Date.now() - Number(raw.at || 0) < 7200000);
+        } catch (e) { return false; }
+      };
+    })();
+  </script>
   <link rel="stylesheet" href="./binder-hub.css?v=20261219-x-inapp">
   <link rel="stylesheet" href="./kpop-groups.css?v=20261219-x-inapp">
   <link rel="stylesheet" href="./itunes-albums.css?v=20261219-binder-dark">
@@ -19394,7 +19418,11 @@ function getAiCardVectors() {
         </div>
       </main>
       <footer id="digital-binder-footer" class="digital-binder-footer">
-        <button type="button" id="digital-binder-export-btn" onclick="window.exportDigitalBinderImage()">X投稿用画像を保存</button>
+        <button type="button" id="digital-binder-share-btn" onclick="window.shareDigitalBinderToX && window.shareDigitalBinderToX()">Xに共有して交換する</button>
+        <div class="digital-binder-footer-row">
+          <button type="button" id="digital-binder-export-btn" onclick="window.exportDigitalBinderImage()">X投稿用画像を保存</button>
+          <button type="button" id="digital-binder-share-copy-btn" class="digital-binder-share-copy" onclick="window.copyDigitalBinderShareUrl && window.copyDigitalBinderShareUrl()" aria-label="共有リンクをコピー">リンクをコピー</button>
+        </div>
       </footer>
       <div id="digital-binder-quota-lock" class="digital-binder-quota-lock hidden" aria-live="polite"></div>
     </div>
@@ -20487,7 +20515,8 @@ function getAiCardVectors() {
 })();
 </script>
 <script src="./js/account-settings.js?v=202612140844"></script>
-  <script src="./js/digital-binder.js?v=20261219-binder-dark"></script>
+  <script src="./js/digital-binder.js?v=20261219-binder-share"></script>
+  <script src="./js/binder-x-share.js?v=20261219-binder-share3"></script>
 <script src="./js/binder-hub.js?v=20261219-binder-dark"></script>
 <script src="./js/ios-page-transitions.js?v=20261219-swipe-perf"></script>
 <script src="./js/profile-identity.js?v=20261219-profile-identity"></script>

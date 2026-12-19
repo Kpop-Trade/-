@@ -49,6 +49,16 @@ service firebase.storage {
       allow delete: if isOwnerPath(userId);
     }
 
+    // X共有バインダーのトレカ画像。URLを知る閲覧者が表示できるよう公開読み取り。
+    match /shared-binders/{userId}/{binderId}/{fileName} {
+      allow read: if true;
+      allow create, update: if isOwnerPath(userId)
+        && binderId.size() > 0
+        && binderId.size() <= 80
+        && isImage();
+      allow delete: if isOwnerPath(userId);
+    }
+
     // 共同購入の商品写真。募集一覧・詳細で使うため公開読み取り。書き込みは管理者のみ。
     match /go/{goId}/images/{fileName} {
       allow read: if true;

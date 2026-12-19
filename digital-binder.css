@@ -54,8 +54,13 @@
 .digital-binder-overlay.hidden,
 .digital-binder-library.hidden,
 .digital-binder-editor-view.hidden,
+.digital-binder-footer.hidden,
 .digital-binder-dialog-actions .hidden {
   display: none !important;
+}
+
+.digital-binder-page.is-library-mode .digital-binder-footer {
+  display: none;
 }
 
 .digital-binder-library,
