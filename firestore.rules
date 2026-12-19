@@ -2782,8 +2782,41 @@ service cloud.firestore {
           'bankName', 'branchName', 'accountType', 'accountNumber', 'accountHolder'
         ]);
       }
+      function goCampaignImageUrlOk(url) {
+        return url is string && url.size() <= 2048;
+      }
+      function goCampaignImagePathOk(path) {
+        return path is string
+          && path.size() <= 240
+          && path.matches('^go/' + campaignId + '/images/[0-9]+_[A-Za-z0-9]+\\.(jpg|jpeg|webp)$');
+      }
+      function goCampaignImageListOk(items, kind) {
+        return items is list
+          && items.size() <= 10
+          && (items.size() < 1 || (kind == 'url' ? goCampaignImageUrlOk(items[0]) : goCampaignImagePathOk(items[0])))
+          && (items.size() < 2 || (kind == 'url' ? goCampaignImageUrlOk(items[1]) : goCampaignImagePathOk(items[1])))
+          && (items.size() < 3 || (kind == 'url' ? goCampaignImageUrlOk(items[2]) : goCampaignImagePathOk(items[2])))
+          && (items.size() < 4 || (kind == 'url' ? goCampaignImageUrlOk(items[3]) : goCampaignImagePathOk(items[3])))
+          && (items.size() < 5 || (kind == 'url' ? goCampaignImageUrlOk(items[4]) : goCampaignImagePathOk(items[4])))
+          && (items.size() < 6 || (kind == 'url' ? goCampaignImageUrlOk(items[5]) : goCampaignImagePathOk(items[5])))
+          && (items.size() < 7 || (kind == 'url' ? goCampaignImageUrlOk(items[6]) : goCampaignImagePathOk(items[6])))
+          && (items.size() < 8 || (kind == 'url' ? goCampaignImageUrlOk(items[7]) : goCampaignImagePathOk(items[7])))
+          && (items.size() < 9 || (kind == 'url' ? goCampaignImageUrlOk(items[8]) : goCampaignImagePathOk(items[8])))
+          && (items.size() < 10 || (kind == 'url' ? goCampaignImageUrlOk(items[9]) : goCampaignImagePathOk(items[9])));
+      }
+      function goCampaignImagesOk() {
+        let data = request.resource.data;
+        return (!('imageUrls' in data) || goCampaignImageListOk(data.imageUrls, 'url'))
+          && (!('imagePaths' in data) || goCampaignImageListOk(data.imagePaths, 'path'))
+          && (!('coverImageUrl' in data) || goCampaignImageUrlOk(data.coverImageUrl))
+          && (
+            !('imageUrls' in data)
+            || !('imagePaths' in data)
+            || data.imageUrls.size() == data.imagePaths.size()
+          );
+      }
       allow read: if true;
-      allow create, update: if isAdmin() && goCampaignHasNoBank();
+      allow create, update: if isAdmin() && goCampaignHasNoBank() && goCampaignImagesOk();
       allow delete: if isAdmin();
 
       match /private/{docId} {

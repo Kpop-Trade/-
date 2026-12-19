@@ -9,10 +9,22 @@ service firebase.storage {
       return isSignedIn() && request.auth.uid == userId;
     }
 
+    // firestore.rules の isAdmin() と同じ運営UID
+    function isAdmin() {
+      return isSignedIn() && request.auth.uid in [
+        "Ay6VCS8HTgM3RqjDYZ0wKdHrSKz1",
+        "GvVhAmT56GZjsWrl1YRaStB81im1"
+      ];
+    }
+
     function isImage() {
       return request.resource != null
         && request.resource.size < 8 * 1024 * 1024
         && request.resource.contentType.matches('image/(jpeg|jpg|png|webp)');
+    }
+
+    function isGoProductImageName(fileName) {
+      return fileName.matches('^[0-9]+_[A-Za-z0-9]+\\.(jpg|jpeg|webp)$');
     }
 
     // 出品画像: listing-photos/{uid}/{postId}/{file}
@@ -35,6 +47,13 @@ service firebase.storage {
         && request.resource.size < 8 * 1024 * 1024
         && request.resource.contentType.matches('(image/jpeg|video/(mp4|webm|quicktime))');
       allow delete: if isOwnerPath(userId);
+    }
+
+    // 共同購入の商品写真。募集一覧・詳細で使うため公開読み取り。書き込みは管理者のみ。
+    match /go/{goId}/images/{fileName} {
+      allow read: if true;
+      allow create, update: if isAdmin() && isImage() && isGoProductImageName(fileName);
+      allow delete: if isAdmin();
     }
 
     match /{allPaths=**} {

@@ -17,6 +17,16 @@
   text-align: left;
 }
 .go-bank-banner span:last-child { color: #be185d; font-weight: 900; }
+.go-bank-banner-cover {
+  width: 40px;
+  height: 40px;
+  flex-shrink: 0;
+  border-radius: 10px;
+  object-fit: cover;
+  background: #fce7f3;
+}
+.go-bank-banner-cover.hidden { display: none !important; }
+.go-bank-banner span#go-bank-banner-text { flex: 1; min-width: 0; }
 
 #go-bank-modal { display: none; }
 #go-bank-modal.is-open {
@@ -178,6 +188,164 @@
 #go-bank-modal .go-cancel-policy p { margin: 4px 0 0; color: #374151; font-size: 12px; line-height: 1.5; }
 #go-bank-modal .go-cancel-box { margin-top: 8px; }
 #go-bank-modal .go-cancel-box[hidden] { display: none !important; }
+.go-photo-admin { margin-top: 16px; }
+.go-photo-admin h3 { margin: 0 0 6px; font-size: 14px; }
+.go-photo-grid {
+  display: grid;
+  grid-template-columns: repeat(3, minmax(0, 1fr));
+  gap: 8px;
+  margin-top: 8px;
+}
+.go-photo-thumb {
+  position: relative;
+  margin: 0;
+  overflow: hidden;
+  border: 1px solid #e5e7eb;
+  border-radius: 12px;
+  background: #f9fafb;
+}
+.go-photo-thumb img {
+  display: block;
+  width: 100%;
+  aspect-ratio: 1;
+  object-fit: cover;
+  background: #f3f4f6;
+}
+.go-photo-thumb figcaption {
+  position: absolute;
+  top: 6px;
+  left: 6px;
+  border-radius: 999px;
+  background: rgba(17, 24, 39, .78);
+  color: #fff;
+  font-size: 10px;
+  font-weight: 800;
+  padding: 2px 6px;
+}
+.go-photo-thumb-actions {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 4px;
+  padding: 6px;
+}
+.go-photo-thumb-actions button {
+  border: 0;
+  border-radius: 999px;
+  background: #111827;
+  color: #fff;
+  font-size: 10px;
+  font-weight: 800;
+  padding: 5px 7px;
+}
+.go-photo-pick {
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  min-height: 44px;
+  margin-top: 10px;
+  border: 1px dashed #f9a8d4;
+  border-radius: 12px;
+  background: #fdf2f8;
+  color: #9d174d;
+  font-size: 13px;
+  font-weight: 800;
+}
+.go-photo-pick input {
+  position: absolute;
+  width: 1px;
+  height: 1px;
+  opacity: 0;
+  overflow: hidden;
+}
+#go-bank-modal .go-photo-pick { position: relative; }
+.go-photo-progress { margin-top: 10px; }
+.go-photo-progress[hidden] { display: none !important; }
+.go-photo-progress-track {
+  height: 8px;
+  overflow: hidden;
+  border-radius: 999px;
+  background: #f3f4f6;
+}
+.go-photo-progress-track span {
+  display: block;
+  width: 0;
+  height: 100%;
+  background: #de587c;
+}
+.go-photo-gallery { margin: 0 0 12px; }
+.go-photo-track {
+  display: flex;
+  gap: 8px;
+  overflow-x: auto;
+  scroll-snap-type: x mandatory;
+  -webkit-overflow-scrolling: touch;
+  padding-bottom: 2px;
+}
+.go-photo-slide {
+  flex: 0 0 min(86%, 360px);
+  scroll-snap-align: start;
+  border: 0;
+  padding: 0;
+  background: transparent;
+}
+.go-photo-gallery:has(.go-photo-slide:only-child) .go-photo-slide { flex-basis: 100%; }
+.go-photo-slide img {
+  display: block;
+  width: 100%;
+  max-height: 280px;
+  aspect-ratio: 4 / 3;
+  object-fit: cover;
+  border-radius: 16px;
+  background: #f3f4f6;
+}
+.go-photo-hint { margin: 6px 0 0; color: #6b7280; font-size: 11px; }
+.go-photo-lightbox {
+  position: fixed;
+  inset: 0;
+  z-index: 1000012;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  background: rgba(17, 24, 39, .88);
+  padding: max(16px, env(safe-area-inset-top)) 12px max(16px, env(safe-area-inset-bottom));
+}
+.go-photo-lightbox[hidden] { display: none !important; }
+.go-photo-lightbox img {
+  max-width: min(100%, 520px);
+  max-height: 78vh;
+  object-fit: contain;
+  border-radius: 12px;
+}
+.go-photo-lightbox-close,
+.go-photo-lightbox-nav {
+  position: absolute;
+  border: 0;
+  border-radius: 999px;
+  background: rgba(255, 255, 255, .92);
+  color: #111827;
+  font-size: 22px;
+  width: 40px;
+  height: 40px;
+}
+.go-photo-lightbox-close { top: max(12px, env(safe-area-inset-top)); right: 12px; }
+.go-photo-lightbox-nav.is-prev { left: 8px; }
+.go-photo-lightbox-nav.is-next { right: 8px; }
+.go-photo-lightbox-nav[hidden] { display: none !important; }
+.go-photo-lightbox-count {
+  position: absolute;
+  left: 0;
+  right: 0;
+  bottom: max(16px, env(safe-area-inset-bottom));
+  margin: 0;
+  color: #fff;
+  text-align: center;
+  font-size: 12px;
+  font-weight: 800;
+}
+@media (max-width: 390px) {
+  .go-photo-grid { grid-template-columns: repeat(2, minmax(0, 1fr)); }
+  .go-photo-slide img { max-height: 220px; }
+}
 @media (min-width: 640px) {
   #go-bank-modal.is-open { align-items: center; }
   .go-bank-sheet { border-radius: 22px; max-height: 86vh; }
