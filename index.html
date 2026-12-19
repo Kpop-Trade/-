@@ -82,17 +82,17 @@
   <script src="https://cdnjs.cloudflare.com/ajax/libs/jszip/3.10.1/jszip.min.js?v=202612140844"></script>
 
   <script src="./js/tailwind-config.js?v=202612140844"></script>
-  <link rel="stylesheet" href="./styles.css?v=20261219-swipe-perf">
+  <link rel="stylesheet" href="./styles.css?v=20261219-binder-dark">
   <link rel="stylesheet" href="./css/listing-tap.css?v=20261219-listing-light">
   <link rel="stylesheet" href="./css/social-feed.css?v=20261219-swipe-perf">
   <link rel="stylesheet" href="./css/smart-card-scanner.css?v=202612140844">
   <link rel="stylesheet" href="./liquid-glass.css?v=20261219-swipe-perf">
   <link rel="stylesheet" href="./mycards-binder.css?v=20261217-photo-modal">
   <link rel="stylesheet" href="./card-3d-view.css?v=202612140844">
-  <link rel="stylesheet" href="./digital-binder.css?v=202612140844">
-  <link rel="stylesheet" href="./binder-hub.css?v=20261219-binder-renewal">
+  <link rel="stylesheet" href="./digital-binder.css?v=20261219-binder-dark">
+  <link rel="stylesheet" href="./binder-hub.css?v=20261219-binder-dark2">
   <link rel="stylesheet" href="./kpop-groups.css?v=202612140844">
-  <link rel="stylesheet" href="./itunes-albums.css?v=202612140844">
+  <link rel="stylesheet" href="./itunes-albums.css?v=20261219-binder-dark">
   <link rel="stylesheet" href="./account-settings.css?v=202612140844">
   <link rel="stylesheet" href="./i18n.css?v=202612140844">
   <script src="./js/i18n-phrases.js?v=20261219-binder-renewal"></script>
@@ -2516,7 +2516,7 @@ html.kp-ptr-pulling body {
         </div>
       </div>
       <div id="binder-hub-cards-panel" class="binder-hub-panel is-dark-page" role="tabpanel" aria-labelledby="binder-hub-tab-cards"></div>
-      <div id="binder-hub-binder-panel" class="binder-hub-panel hidden" role="tabpanel" aria-labelledby="binder-hub-tab-binder"></div>
+      <div id="binder-hub-binder-panel" class="binder-hub-panel is-dark-page hidden" role="tabpanel" aria-labelledby="binder-hub-tab-binder"></div>
     </section>
 
     <!-- Myトレカ ページ（バインダーハブ内のトレカ一覧） -->
@@ -5206,7 +5206,7 @@ html.kp-ptr-pulling body {
   <script src="./js/card-3d-view.js?v=202612140844"></script>
   <script src="./js/mycards-binder.js?v=202612140844"></script>
   <script src="./js/kpop-groups.js?v=202612140844"></script>
-  <script src="./js/itunes-albums.js?v=202612140844"></script>
+  <script src="./js/itunes-albums.js?v=20261219-binder-dark"></script>
   <script src="./js/listing-persist.js?v=202612140844"></script>
   <script src="./js/ai-support.js?v=202612140844"></script>
   <script src="./js/daily-gacha.js?v=202612140844"></script>
@@ -7529,6 +7529,10 @@ window.ILLIT_CARD_ALBUMS = ILLIT_CARD_ALBUMS;
       document.body.classList.toggle("my-page-tab-active", tab === "mypage");
     document.documentElement.classList.toggle("binder-screen-active", tab === "binder");
     document.body.classList.toggle("binder-screen-active", tab === "binder");
+    if (tab !== "binder") {
+      document.documentElement.classList.remove("binder-hub-binder-tab");
+      document.body.classList.remove("binder-hub-binder-tab");
+    }
       if (typeof window.updateTopStatusBarColor === "function") window.updateTopStatusBarColor();
       const scheduleTabWork = work => requestAnimationFrame(() => {
         if (currentPageTab === tab) work();
@@ -19256,7 +19260,7 @@ function getAiCardVectors() {
   </div>
 
   <!-- 譲・求リスト画像プレビュー -->
-  <div id="digital-binder-page" class="digital-binder-page hidden" role="dialog" aria-modal="true" aria-labelledby="digital-binder-heading">
+  <div id="digital-binder-page" class="digital-binder-page is-dark-page hidden" role="dialog" aria-modal="true" aria-labelledby="digital-binder-heading">
     <header class="digital-binder-header">
       <button type="button" id="digital-binder-back-btn" onclick="window.handleDigitalBinderBack()" class="digital-binder-back" aria-label="戻る">←</button>
       <h1 id="digital-binder-heading" data-i18n="term.digitalBinder">デジタルバインダー</h1>
@@ -19294,7 +19298,7 @@ function getAiCardVectors() {
             <div id="digital-binder-jacket-toggle-wrap" class="digital-binder-jacket-toggle-wrap hidden">
               <label class="digital-binder-jacket-toggle" for="digital-binder-show-jacket">
                 <input type="checkbox" id="digital-binder-show-jacket" checked onchange="window.updateDigitalBinderShowJacket(this.checked)">
-                <span>🖼️ バインダー右上にアルバムジャケットを表示</span>
+                <span>バインダー右上にアルバムジャケットを表示</span>
               </label>
             </div>
             <label class="digital-binder-label" for="digital-binder-title">タイトル</label>
@@ -19311,9 +19315,9 @@ function getAiCardVectors() {
               <button type="button" data-theme="mono" onclick="window.setDigitalBinderTheme('mono')"><span class="digital-binder-theme-swatch" aria-hidden="true"></span>モノ</button>
             </div>
             <div class="digital-binder-tabs" role="tablist" aria-label="バインダー表示">
-              <button type="button" data-mode="give" onclick="window.setDigitalBinderMode('give')">💝 譲</button>
-              <button type="button" data-mode="want" onclick="window.setDigitalBinderMode('want')">💫 求</button>
-              <button type="button" data-mode="combined" onclick="window.setDigitalBinderMode('combined')">📒 まとめ</button>
+              <button type="button" data-mode="give" onclick="window.setDigitalBinderMode('give')">譲</button>
+              <button type="button" data-mode="want" onclick="window.setDigitalBinderMode('want')">求</button>
+              <button type="button" data-mode="combined" onclick="window.setDigitalBinderMode('combined')">まとめ</button>
             </div>
           </section>
           <p class="digital-binder-intro">空きポケットをタップして写真を追加。カードをタップすると編集できます。</p>
@@ -19322,7 +19326,7 @@ function getAiCardVectors() {
         </div>
       </main>
       <footer id="digital-binder-footer" class="digital-binder-footer">
-        <button type="button" id="digital-binder-export-btn" onclick="window.exportDigitalBinderImage()">✨ X投稿用画像を保存</button>
+        <button type="button" id="digital-binder-export-btn" onclick="window.exportDigitalBinderImage()">X投稿用画像を保存</button>
       </footer>
       <div id="digital-binder-quota-lock" class="digital-binder-quota-lock hidden" aria-live="polite"></div>
     </div>
@@ -19374,19 +19378,19 @@ function getAiCardVectors() {
         </select>
         <div class="digital-binder-photo-slots">
           <section class="digital-binder-photo-slot">
-            <strong>📷 表面（オモテ）</strong>
+            <strong>表面（オモテ）</strong>
             <div id="digital-binder-card-front-photo" class="digital-binder-photo-preview"></div>
             <input id="digital-binder-card-file" type="file" accept="image/*" hidden>
             <div class="digital-binder-photo-actions">
-              <button type="button" class="digital-binder-secondary digital-binder-image-pick digital-binder-guide-cam" onclick="window.digitalBinderOpenGuideCamForCard('front')">📷 表面を撮影・選択</button>
+              <button type="button" class="digital-binder-secondary digital-binder-image-pick digital-binder-guide-cam" onclick="window.digitalBinderOpenGuideCamForCard('front')"><svg class="card-scan-icon" viewBox="0 0 28 28" width="18" height="18" fill="none" aria-hidden="true"><g stroke="currentColor" stroke-width="1.6" stroke-linecap="round"><path d="M4.2 9.2V5.6A1.4 1.4 0 0 1 5.6 4.2H9.2"/><path d="M18.8 4.2H22.4A1.4 1.4 0 0 1 23.8 5.6V9.2"/><path d="M23.8 18.8V22.4A1.4 1.4 0 0 1 22.4 23.8H18.8"/><path d="M9.2 23.8H5.6A1.4 1.4 0 0 1 4.2 22.4V18.8"/></g><rect x="9.1" y="6.4" width="9.8" height="15.2" rx="1.3" stroke="currentColor" stroke-width="1.45"/><path d="M8.2 14h11.6" stroke="#EC4899" stroke-width="1.5" stroke-linecap="round"/></svg>表面を撮影・選択</button>
             </div>
           </section>
           <section class="digital-binder-photo-slot">
-            <strong>🔄 背面（ウラ・任意）</strong>
+            <strong>背面（ウラ・任意）</strong>
             <div id="digital-binder-card-back-photo" class="digital-binder-photo-preview"></div>
             <input id="digital-binder-card-back-file" type="file" accept="image/*" hidden>
             <div class="digital-binder-photo-actions">
-              <button type="button" class="digital-binder-secondary digital-binder-image-pick digital-binder-guide-cam" onclick="window.digitalBinderOpenGuideCamForCard('back')">📷 背面を撮影・選択</button>
+              <button type="button" class="digital-binder-secondary digital-binder-image-pick digital-binder-guide-cam" onclick="window.digitalBinderOpenGuideCamForCard('back')"><svg class="card-scan-icon" viewBox="0 0 28 28" width="18" height="18" fill="none" aria-hidden="true"><g stroke="currentColor" stroke-width="1.6" stroke-linecap="round"><path d="M4.2 9.2V5.6A1.4 1.4 0 0 1 5.6 4.2H9.2"/><path d="M18.8 4.2H22.4A1.4 1.4 0 0 1 23.8 5.6V9.2"/><path d="M23.8 18.8V22.4A1.4 1.4 0 0 1 22.4 23.8H18.8"/><path d="M9.2 23.8H5.6A1.4 1.4 0 0 1 4.2 22.4V18.8"/></g><rect x="9.1" y="6.4" width="9.8" height="15.2" rx="1.3" stroke="currentColor" stroke-width="1.45"/><path d="M8.2 14h11.6" stroke="#EC4899" stroke-width="1.5" stroke-linecap="round"/></svg>背面を撮影・選択</button>
               <button type="button" class="digital-binder-secondary digital-binder-back-clear" onclick="window.digitalBinderClearCardImage('back')">削除</button>
             </div>
           </section>
@@ -20266,15 +20270,21 @@ function getAiCardVectors() {
     };
     const cardsTab = document.getElementById("binder-hub-tab-cards");
     const cardsDark = shown("binder-hub-section") && shown("binder-hub-cards-panel") && cardsTab?.getAttribute("aria-selected") !== "false";
+    const binderTabDark = shown("binder-hub-section") && shown("binder-hub-binder-panel");
     const profileDark = !!document.getElementById("user-profile-modal")?.classList.contains("profile-visible");
-    const darkScreen = shown("collections-section") || shown("mycards-section") || cardsDark || profileDark;
+    const darkScreen = shown("collections-section") || shown("mycards-section") || cardsDark || binderTabDark || profileDark;
     const coverIds = ["account-settings-page", "address-book-page", "address-editor-page", "profile-settings-modal", "wallet-modal", "points-modal", "notifications-modal", "detail-modal", "post-modal", "serial-post-modal", "group-post-modal", "room-modal", "trades-modal", "profile-modal", "post-type-sheet", "listing-drafts-panel", "edit-modal", "push-prompt-modal", "todo-modal", "digital-binder-page", "search-page"];
-    const covered = coverIds.some((id) => shown(id)) || searchOpen || !!document.querySelector(".modal-backdrop:not(.hidden):not(#user-profile-modal)");
+    const binderPage = document.getElementById("digital-binder-page");
+    const binderEmbedded = !!(binderPage && binderPage.classList.contains("is-hub-panel") && shown("binder-hub-section"));
+    const covered = coverIds.some((id) => {
+      if (id === "digital-binder-page" && binderEmbedded) return false;
+      return shown(id);
+    }) || searchOpen || !!document.querySelector(".modal-backdrop:not(.hidden):not(#user-profile-modal)");
     const foregroundDark = darkScreen && !covered;
     document.documentElement.classList.toggle("is-dark-nav", foregroundDark);
     document.body.classList.toggle("is-dark-nav", foregroundDark);
     document.documentElement.classList.toggle("dark", foregroundDark);
-    const canvas = foregroundDark ? (shown("collections-section") ? "#0A0A0C" : STATUS_BAR_COLOR) : (isMyPage ? "#F5F5F7" : "#FFFFFF");
+    const canvas = foregroundDark ? ((shown("collections-section") || shown("binder-hub-section")) ? "#0A0A0C" : STATUS_BAR_COLOR) : (isMyPage ? "#F5F5F7" : "#FFFFFF");
     const chrome = canvas;
     const banner = canvas;
     document.documentElement.classList.toggle("is-light-page", pageLight);
@@ -20283,6 +20293,10 @@ function getAiCardVectors() {
     document.body.classList.toggle("my-page-tab-active", isMyPage);
     document.documentElement.classList.toggle("binder-screen-active", isBinderScreen);
     document.body.classList.toggle("binder-screen-active", isBinderScreen);
+    if (!isBinderScreen || !shown("binder-hub-binder-panel")) {
+      document.documentElement.classList.remove("binder-hub-binder-tab");
+      document.body.classList.remove("binder-hub-binder-tab");
+    }
     document.documentElement.style.backgroundColor = canvas;
     document.documentElement.style.setProperty("--banner-top-color", banner);
     document.documentElement.style.setProperty("--nav-dock-bg", canvas);
@@ -20406,14 +20420,14 @@ function getAiCardVectors() {
 })();
 </script>
 <script src="./js/account-settings.js?v=202612140844"></script>
-  <script src="./js/digital-binder.js?v=202612140844"></script>
-<script src="./js/binder-hub.js?v=20261219-binder-renewal"></script>
+  <script src="./js/digital-binder.js?v=20261219-binder-dark"></script>
+<script src="./js/binder-hub.js?v=20261219-binder-dark"></script>
 <script src="./js/ios-page-transitions.js?v=20261219-swipe-perf"></script>
 <script src="./js/side-drawer.js?v=20261219-drawer-haptic"></script>
 <script src="./mybias-liquid-glass.js"></script>
 <script src="./js/x-integration.js?v=202612140844"></script>
 <script>window.XIntegration&&window.XIntegration.mount()</script>
-<link rel="stylesheet" href="./css/theme-light.css?v=20261219-collection-renewal">
+<link rel="stylesheet" href="./css/theme-light.css?v=20261219-binder-dark">
 <link rel="stylesheet" href="./css/trades-sheet.css?v=20261219-trades-sheet">
 <link rel="stylesheet" href="./css/listing-tap.css?v=20261219-listing-light-end">
 </body>

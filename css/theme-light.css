@@ -46,7 +46,8 @@ html.is-dark-nav #pwa-status-bar-bg {
   background-color: #09090b !important;
 }
 
-html.is-dark-nav:has(#collections-section:not(.hidden)) #pwa-status-bar-bg {
+html.is-dark-nav:has(#collections-section:not(.hidden)) #pwa-status-bar-bg,
+html.is-dark-nav:has(#binder-hub-section:not(.hidden)) #pwa-status-bar-bg {
   background-color: #0a0a0c !important;
 }
 
@@ -90,9 +91,11 @@ html.is-dark-nav:has(#collections-section:not(.hidden)) #pwa-status-bar-bg {
 }
 
 html.is-dark-nav #kpop-bottom-nav {
-  background: rgba(22, 23, 27, .94) !important;
-  border-color: #262830 !important;
-  box-shadow: none !important;
+  background: rgba(20, 20, 24, 0.78) !important;
+  border: 1px solid rgba(255, 255, 255, 0.14) !important;
+  box-shadow: 0 8px 24px rgba(0, 0, 0, 0.35), inset 0 1px 0 rgba(255, 255, 255, 0.12) !important;
+  -webkit-backdrop-filter: blur(22px) saturate(180%) !important;
+  backdrop-filter: blur(22px) saturate(180%) !important;
 }
 
 html.is-dark-nav #kpop-bottom-nav.is-pressing,
@@ -139,7 +142,11 @@ body.is-dark-nav #main-content {
 html.is-dark-nav:has(#collections-section:not(.hidden)),
 body.is-dark-nav:has(#collections-section:not(.hidden)),
 html.is-dark-nav:has(#collections-section:not(.hidden)) #main-content,
-body.is-dark-nav:has(#collections-section:not(.hidden)) #main-content {
+body.is-dark-nav:has(#collections-section:not(.hidden)) #main-content,
+html.is-dark-nav:has(#binder-hub-section:not(.hidden)),
+body.is-dark-nav:has(#binder-hub-section:not(.hidden)),
+html.is-dark-nav:has(#binder-hub-section:not(.hidden)) #main-content,
+body.is-dark-nav:has(#binder-hub-section:not(.hidden)) #main-content {
   background-color: #0a0a0c !important;
 }
 
@@ -169,13 +176,15 @@ html.is-dark-nav #main-content > #mycards-section {
 
 #binder-hub-section,
 #binder-hub-section header.digital-binder-header,
+#binder-hub-binder-panel,
+#digital-binder-page,
 #mycards-section.is-dark-page,
 #mycards-section.is-dark-page > .mycards-page-header,
 #user-profile-modal.is-dark-page,
 #user-profile-modal.is-dark-page header.profile-topbar,
 #user-profile-modal.is-dark-page #user-profile-body {
-  background-color: #09090b !important;
-  color: #ffffff !important;
+  background-color: #0a0a0c !important;
+  color: #f4f4f5 !important;
 }
 
 #collections-section.is-dark-page .collections-header h1,
@@ -315,13 +324,43 @@ header.account-page-header {
 #room-modal .trade-room-chat-section,
 #room-modal .trade-room-info-section,
 #room-modal #hq-panel,
-#room-modal .trade-address-card,
-#digital-binder-page {
+#room-modal .trade-address-card {
   overflow: hidden;
   border-radius: 16px !important;
   background: #FFFFFF !important;
   color: #111827 !important;
   border-color: #e5e7eb !important;
+}
+
+#digital-binder-page main,
+#digital-binder-page .digital-binder-main,
+#digital-binder-page header.digital-binder-header {
+  background-color: #0a0a0c !important;
+  background-image: none !important;
+  color: #f4f4f5 !important;
+}
+
+#digital-binder-page,
+#digital-binder-page.is-dark-page {
+  --app-bg: #0a0a0c;
+  --app-surface: #141418;
+  --app-control: #1c1c22;
+  --app-text: #f4f4f5;
+  --app-muted: #a1a1aa;
+  --app-border: rgba(255, 255, 255, .12);
+  --app-accent: #ec4899;
+  color-scheme: dark;
+  background: #0a0a0c !important;
+  color: #f4f4f5 !important;
+  border-color: rgba(255, 255, 255, .08) !important;
+}
+
+#digital-binder-page input:not([type="checkbox"]):not([type="radio"]):not([type="file"]),
+#digital-binder-page select,
+#digital-binder-page textarea {
+  background: #1c1c22 !important;
+  color: #f4f4f5 !important;
+  border-color: rgba(255, 255, 255, .14) !important;
 }
 
 #room-modal .trade-room-header {

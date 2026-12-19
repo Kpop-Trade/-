@@ -211,11 +211,14 @@
   z-index: auto;
   display: flex;
   flex-direction: column;
-  min-height: 62vh;
+  flex: 1 1 auto;
+  min-height: 0;
+  height: 100%;
   overflow: hidden;
-  border: 1px solid rgba(222, 88, 124, .12);
-  border-radius: 22px;
-  box-shadow: 0 10px 28px rgba(222, 88, 124, .08);
+  border: 0;
+  border-radius: 0;
+  box-shadow: none;
+  background: #0a0a0c;
 }
 
 .digital-binder-page.is-hub-panel.hidden {
@@ -223,10 +226,14 @@
 }
 
 .digital-binder-page.is-hub-panel .digital-binder-header {
-  min-height: 52px;
-  padding-top: 0;
-  border-top-left-radius: 22px;
-  border-top-right-radius: 22px;
+  min-height: 48px;
+  padding: 4px 0 8px;
+  border-radius: 0;
+  background: #0a0a0c;
+}
+
+.digital-binder-page.is-hub-panel.is-library-mode .digital-binder-header {
+  display: none;
 }
 
 .digital-binder-page.is-hub-panel.is-library-mode .digital-binder-back {
@@ -236,8 +243,49 @@
 
 .digital-binder-page.is-hub-panel .digital-binder-library,
 .digital-binder-page.is-hub-panel .digital-binder-editor-view {
-  border-bottom-left-radius: 22px;
-  border-bottom-right-radius: 22px;
+  border-radius: 0;
+  background: #0a0a0c;
+}
+
+.digital-binder-page.is-hub-panel .digital-binder-library {
+  padding: 4px 0 8px;
+}
+
+#binder-hub-binder-panel {
+  display: flex;
+  flex: 1 1 auto;
+  flex-direction: column;
+  min-height: 0;
+  background: #0a0a0c;
+}
+
+body.binder-screen-active #binder-hub-section {
+  min-height: 0;
+  padding-bottom: calc(84px + env(safe-area-inset-bottom, 0px));
+}
+
+html.binder-hub-binder-tab,
+body.binder-hub-binder-tab {
+  overflow: hidden !important;
+  overscroll-behavior: none;
+  height: 100%;
+}
+
+body.binder-hub-binder-tab #main-content {
+  height: 100dvh;
+  overflow: hidden !important;
+}
+
+body.binder-screen-active #digital-binder-page.is-hub-panel {
+  inset: auto !important;
+  min-height: 0 !important;
+  height: 100% !important;
+}
+
+body.binder-screen-active #binder-hub-section:has(#binder-hub-binder-panel:not(.hidden)) {
+  height: calc(100dvh - env(safe-area-inset-top, 0px) - 52px);
+  max-height: calc(100dvh - env(safe-area-inset-top, 0px));
+  overflow: hidden;
 }
 
 .binder-hub-section {
@@ -271,14 +319,14 @@
 }
 
 .digital-binder-page.is-hub-panel {
-  border-color: rgba(255, 255, 255, .12);
-  background: #09090b;
-  box-shadow: 0 10px 28px rgba(0, 0, 0, .35);
+  border-color: transparent;
+  background: #0a0a0c;
+  box-shadow: none;
 }
 
 .digital-binder-page.is-hub-panel .digital-binder-header {
-  border-color: rgba(255, 255, 255, .12);
-  background: rgba(9, 9, 11, .96);
+  border-color: rgba(255, 255, 255, .08);
+  background: #0a0a0c;
 }
 
 #binder-hub-section .mycards-page.is-hub-panel > .mycards-page-header {

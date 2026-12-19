@@ -662,8 +662,10 @@
       color: #f4f4f6 !important;
     }
     #binder-hub-cards-panel.is-dark-page,
+    #binder-hub-binder-panel.is-dark-page,
+    #digital-binder-page.is-dark-page,
     #mycards-section.is-dark-page {
-      background-color: #09090b !important;
+      background-color: #0a0a0c !important;
       color: #f4f4f6 !important;
     }
     body.binder-screen-active #main-content {
@@ -680,10 +682,10 @@
       padding-top: 0 !important;
       border-radius: 0 !important;
     }
-    body.binder-screen-active #digital-binder-page {
-      inset: 0 !important;
+    body.binder-screen-active #digital-binder-page.is-hub-panel {
+      inset: auto !important;
       max-width: none !important;
-      min-height: 100dvh;
+      min-height: 0 !important;
       margin: 0 !important;
       border-radius: 0 !important;
     }

@@ -119,6 +119,16 @@
     persistTab(hubTab);
     if (hubTab === "binder") activateBinderPanel();
     else activateCardsPanel();
+    const binderTab = hubTab === "binder";
+    document.documentElement.classList.toggle("binder-hub-binder-tab", binderTab);
+    document.body.classList.toggle("binder-hub-binder-tab", binderTab);
+    if (binderTab) {
+      window.scrollTo(0, 0);
+      document.body.scrollTop = 0;
+      document.documentElement.scrollTop = 0;
+      const main = document.getElementById("main-content");
+      if (main) main.scrollTop = 0;
+    }
     if (typeof window.updateTopStatusBarColor === "function") window.updateTopStatusBarColor();
     const glassRoot = byId("binder-hub-glass-root");
     if (glassRoot) {
@@ -150,6 +160,17 @@
   };
 
   window.getBinderHubTab = function () { return hubTab; };
+
+  function resetBinderTabScroll() {
+    if (!document.body.classList.contains("binder-hub-binder-tab")) return;
+    if (window.scrollY || window.scrollX) window.scrollTo(0, 0);
+    if (document.body.scrollTop) document.body.scrollTop = 0;
+    if (document.documentElement.scrollTop) document.documentElement.scrollTop = 0;
+    const main = document.getElementById("main-content");
+    if (main && main.scrollTop) main.scrollTop = 0;
+  }
+
+  document.addEventListener("scroll", resetBinderTabScroll, { passive: true, capture: true });
 
   window.openBinderScanSheet = function () {
     if (document.querySelector("#binder-hub-glass-root [data-glass-host]")) return;
