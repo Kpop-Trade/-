@@ -4,6 +4,11 @@
   let addressHtml = "";
   let addressLoadedFor = "";
 
+  function cartStorageKey() {
+    const uid = window.__readFirebaseUser?.()?.uid || window.currentUser?.uid || "";
+    return uid ? `${CART_KEY}:user:${encodeURIComponent(uid)}` : CART_KEY;
+  }
+
   function esc(value) {
     return String(value ?? "").replace(/[&<>"']/g, (ch) => {
       if (ch === "&") return "&" + "amp;";
@@ -21,11 +26,14 @@
   }
   function readFallback() {
     try {
-      const raw = JSON.parse(localStorage.getItem(CART_KEY) || "null");
-      const items = Array.isArray(raw?.items) ? raw.items : [];
+      const raw = JSON.parse(localStorage.getItem(cartStorageKey()) || "null");
+      const items = Array.isArray(raw)
+        ? raw
+        : [raw?.items, raw?.cartItems, raw?.cart, raw?.lines, raw?.products].find(Array.isArray)
+          || (raw?.memberId || raw?.productId || raw?.id ? [raw] : []);
       return items.map((item) => ({
-        memberId: String(item?.memberId || ""),
-        qty: Math.max(0, Math.min(20, Math.floor(Number(item?.qty) || 0)))
+        memberId: String(item?.memberId || item?.productId || item?.id || ""),
+        qty: Math.max(0, Math.min(20, Math.floor(Number(item?.qty ?? item?.quantity ?? item?.count) || 0)))
       })).filter((item) => item.memberId && item.qty > 0);
     } catch (_) {
       return [];

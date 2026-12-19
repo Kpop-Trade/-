@@ -231,6 +231,94 @@
 #go-bank-modal .go-cancel-policy p { margin: 4px 0 0; color: #374151; font-size: 12px; line-height: 1.5; }
 #go-bank-modal .go-cancel-box { margin-top: 8px; }
 #go-bank-modal .go-cancel-box[hidden] { display: none !important; }
+.go-refund-panel,
+.go-refund-account {
+  margin-top: 10px;
+  padding: 10px 12px;
+  border: 1px solid var(--lg-stroke, #e5e7eb);
+  border-radius: 14px;
+  background: var(--lg-tint, #f9fafb);
+  color: var(--lg-text, #111827);
+}
+.go-refund-panel > strong,
+.go-refund-account > strong { display: block; margin-bottom: 6px; font-size: 13px; }
+.go-refund-panel > div { display: flex; justify-content: space-between; gap: 12px; margin-top: 4px; font-size: 12px; }
+.go-refund-panel .go-refund-total { margin-top: 8px; padding-top: 7px; border-top: 1px solid var(--lg-stroke, #e5e7eb); font-size: 14px; }
+.go-refund-account p { margin: 4px 0; overflow-wrap: anywhere; font-size: 12px; }
+.go-refund-badge {
+  display: inline-block;
+  margin: 8px 0 0;
+  padding: 3px 9px;
+  border-radius: 999px;
+  background: #fef3c7;
+  color: #92400e;
+  font-size: 11px;
+  font-weight: 800;
+}
+.go-receipt-email-status,
+.go-receipt-email-row {
+  margin: 8px 0 0;
+  padding: 8px 10px;
+  border: 1px solid var(--lg-stroke, #e5e7eb);
+  border-radius: 12px;
+  background: var(--lg-tint, #f9fafb);
+  color: var(--lg-text, #111827);
+  font-size: 11px;
+}
+.go-receipt-email-row { display: flex; align-items: center; justify-content: space-between; gap: 8px; }
+.go-receipt-email-row button { flex-shrink: 0; }
+.go-receipt-email-missing,
+.go-receipt-email-error { color: #b91c1c; font-weight: 800; }
+.go-order-highlight { outline: 2px solid #de587c; outline-offset: 2px; }
+.go-refund-modal {
+  position: fixed;
+  inset: 0;
+  z-index: 1000010;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  padding: 16px;
+  background: rgba(15, 23, 42, .58);
+}
+.go-refund-modal[hidden] { display: none !important; }
+.go-refund-dialog {
+  width: min(100%, 440px);
+  max-height: 85vh;
+  overflow: auto;
+  padding: 18px;
+  border: 0.5px solid var(--lg-stroke, rgba(255, 255, 255, .78));
+  border-radius: 20px;
+  background: var(--lg-tint-strong, rgba(255, 255, 255, .96));
+  color: var(--lg-text, #111827);
+  box-shadow: 0 16px 48px rgba(0, 0, 0, .24);
+  -webkit-backdrop-filter: blur(var(--lg-blur, 22px)) saturate(var(--lg-sat, 180%));
+  backdrop-filter: blur(var(--lg-blur, 22px)) saturate(var(--lg-sat, 180%));
+}
+.go-refund-dialog > strong { font-size: 16px; }
+.go-refund-dialog .go-bank-row > * { flex: 1; }
+.dark #go-bank-modal .go-refund-panel,
+.dark #go-bank-modal .go-refund-account,
+.dark #go-bank-modal .go-refund-dialog {
+  border-color: rgba(148, 163, 184, .35);
+  background: rgba(30, 41, 59, .88);
+  color: #f1f5f9;
+}
+.dark #go-bank-modal .go-refund-panel .go-refund-total { border-color: rgba(148, 163, 184, .35); }
+.dark #go-bank-modal .go-refund-account p { color: #cbd5e1; }
+.dark #go-bank-modal .go-refund-dialog .go-bank-label { color: #f1f5f9; }
+.dark #go-bank-modal .go-receipt-email-status,
+.dark #go-bank-modal .go-receipt-email-row {
+  border-color: rgba(148, 163, 184, .35);
+  background: rgba(30, 41, 59, .88);
+  color: #f1f5f9;
+}
+.dark #go-bank-modal .go-refund-dialog select,
+.dark #go-bank-modal .go-refund-account input,
+.dark #go-bank-modal .go-refund-account select {
+  border-color: rgba(148, 163, 184, .4);
+  background: rgba(15, 23, 42, .8);
+  color: #f1f5f9;
+}
 .go-photo-admin { margin-top: 16px; }
 .go-photo-admin h3 { margin: 0 0 6px; font-size: 14px; }
 .go-photo-grid {
