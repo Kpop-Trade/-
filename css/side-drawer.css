@@ -160,8 +160,17 @@ body.kp-drawer-live #header-drawer-avatar-btn {
 }
 
 .kp-drawer-identity {
+  display: block;
   min-width: 0;
   flex: 1 1 auto;
+  width: 100%;
+  padding: 0;
+  border: 0;
+  background: transparent;
+  color: inherit;
+  font: inherit;
+  text-align: left;
+  cursor: pointer;
 }
 
 .kp-drawer-photo {
@@ -336,6 +345,7 @@ body.kp-drawer-live #header-drawer-avatar-btn {
 }
 
 .kp-drawer-item:focus-visible,
+.kp-drawer-identity:focus-visible,
 .header-drawer-avatar-btn:focus-visible,
 .kp-drawer-lang button:focus-visible {
   outline: 2px solid #1d9bf0;
