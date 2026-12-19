@@ -41,6 +41,28 @@
   <script src="./js/swr-feed-cache.js?v=20261215-boot-freeze"></script>
   <meta charset="UTF-8">
   <meta name="viewport" content="width=device-width, initial-scale=1.0, maximum-scale=1.0, user-scalable=no, viewport-fit=cover">
+  <script>
+    /* X iOS in-app browser: mark before first paint so safe-area CSS can drop the doubled top inset. */
+    (function () {
+      try {
+        var ua = String(navigator.userAgent || "");
+        var ios = /iPhone|iPad|iPod/i.test(ua);
+        var xApp = /Twitter/i.test(ua) || /\bX\/\d/i.test(ua);
+        if (ios && xApp && navigator.standalone !== true) {
+          document.documentElement.setAttribute("data-in-app-browser", "x");
+        }
+      } catch (e) {}
+    })();
+  </script>
+  <style id="app-safe-area-vars">
+    :root {
+      --app-safe-top: env(safe-area-inset-top, 0px);
+      --app-safe-bottom: env(safe-area-inset-bottom, 0px);
+    }
+    html[data-in-app-browser="x"] {
+      --app-safe-top: 0px;
+    }
+  </style>
   <script src="./js/boot-error-overlay.js?v=202612140844"></script>
   <title>MyBias｜K-POPトレカ交換・売買・コレクション</title>
   <meta name="description" content="MyBias（マイバイアス）は、全K-POPグループ対応のトレカ交換・売買・コレクションプラットフォームです。会場手渡しにも対応しています。">
@@ -82,21 +104,22 @@
   <script src="https://cdnjs.cloudflare.com/ajax/libs/jszip/3.10.1/jszip.min.js?v=202612140844"></script>
 
   <script src="./js/tailwind-config.js?v=202612140844"></script>
-  <link rel="stylesheet" href="./styles.css?v=20261219-drawer-look">
+  <link rel="stylesheet" href="./styles.css?v=20261219-x-inapp">
   <link rel="stylesheet" href="./css/listing-tap.css?v=20261219-listing-light">
-  <link rel="stylesheet" href="./css/social-feed.css?v=20261219-swipe-perf">
-  <link rel="stylesheet" href="./css/smart-card-scanner.css?v=202612140844">
-  <link rel="stylesheet" href="./liquid-glass.css?v=20261219-swipe-perf">
-  <link rel="stylesheet" href="./mycards-binder.css?v=20261217-photo-modal">
-  <link rel="stylesheet" href="./card-3d-view.css?v=202612140844">
-  <link rel="stylesheet" href="./digital-binder.css?v=20261219-binder-scroll">
-  <link rel="stylesheet" href="./binder-hub.css?v=20261219-binder-dark2">
-  <link rel="stylesheet" href="./kpop-groups.css?v=202612140844">
+  <link rel="stylesheet" href="./css/social-feed.css?v=20261219-x-inapp">
+  <link rel="stylesheet" href="./css/smart-card-scanner.css?v=20261219-x-inapp">
+  <link rel="stylesheet" href="./liquid-glass.css?v=20261219-x-inapp">
+  <link rel="stylesheet" href="./mycards-binder.css?v=20261219-x-inapp">
+  <link rel="stylesheet" href="./card-3d-view.css?v=20261219-x-inapp">
+  <link rel="stylesheet" href="./digital-binder.css?v=20261219-x-inapp">
+  <link rel="stylesheet" href="./binder-hub.css?v=20261219-x-inapp">
+  <link rel="stylesheet" href="./kpop-groups.css?v=20261219-x-inapp">
   <link rel="stylesheet" href="./itunes-albums.css?v=20261219-binder-dark">
-  <link rel="stylesheet" href="./account-settings.css?v=202612140844">
+  <link rel="stylesheet" href="./account-settings.css?v=20261219-x-inapp">
+  <link rel="stylesheet" href="./css/x-in-app-browser.css?v=20261219-x-inapp">
   <link rel="stylesheet" href="./i18n.css?v=202612140844">
   <script src="./js/i18n-phrases.js?v=20261219-go-cart"></script>
-  <script src="./js/i18n.js?v=20261219-binder-renewal"></script>
+  <script src="./js/i18n.js?v=20261219-x-inapp"></script>
 
 
 
@@ -121,15 +144,15 @@
       top: 0;
       left: 0;
       right: 0;
-      height: max(env(safe-area-inset-top, 0px), 0px);
-      min-height: env(safe-area-inset-top, 0px);
+      height: max(var(--app-safe-top, env(safe-area-inset-top, 0px)), 0px);
+      min-height: var(--app-safe-top, env(safe-area-inset-top, 0px));
       background: var(--pwa-status-bar-color, #FCD5E2) !important;
       z-index: 1001;
       pointer-events: none;
     }
     @supports (padding: max(0px)) {
       #pwa-status-bar-bg {
-        height: env(safe-area-inset-top, 0px);
+        height: var(--app-safe-top, env(safe-area-inset-top, 0px));
       }
     }
     body.bg-illit-bg {
@@ -154,10 +177,10 @@
       z-index: 1000 !important;
       box-sizing: border-box !important;
       flex-shrink: 0 !important;
-      height: calc(60px + env(safe-area-inset-top, 0px)) !important;
-      min-height: calc(60px + env(safe-area-inset-top, 0px)) !important;
-      max-height: calc(60px + env(safe-area-inset-top, 0px)) !important;
-      padding: env(safe-area-inset-top, 0px) 0 0 !important;
+      height: calc(60px + var(--app-safe-top, env(safe-area-inset-top, 0px))) !important;
+      min-height: calc(60px + var(--app-safe-top, env(safe-area-inset-top, 0px))) !important;
+      max-height: calc(60px + var(--app-safe-top, env(safe-area-inset-top, 0px))) !important;
+      padding: var(--app-safe-top, env(safe-area-inset-top, 0px)) 0 0 !important;
       background: var(--home-header-background, #FCD5E2) !important;
       border: var(--home-header-border, none) !important;
       box-shadow: var(--home-header-shadow, none) !important;
@@ -407,7 +430,7 @@
         #FDE6EE 55%,
         #FFFFFF 100%);
       min-height: 0;
-      padding: calc(env(safe-area-inset-top, 0px) + 68px) 14px 14px;
+      padding: calc(var(--app-safe-top, env(safe-area-inset-top, 0px)) + 68px) 14px 14px;
       box-sizing: border-box;
     }
     .home-feed-tabs {
@@ -681,7 +704,7 @@
       position: fixed !important;
       left: 0 !important;
       right: 0 !important;
-      bottom: calc(12px + env(safe-area-inset-bottom, 0px)) !important;
+      bottom: calc(12px + var(--app-safe-bottom, env(safe-area-inset-bottom, 0px))) !important;
       z-index: 1400 !important;
       width: 100% !important;
       max-width: none !important;
@@ -703,7 +726,7 @@
       z-index: 1;
     }
     #detail-modal .detail-scroll {
-      padding-bottom: calc(120px + env(safe-area-inset-bottom, 0px)) !important;
+      padding-bottom: calc(120px + var(--app-safe-bottom, env(safe-area-inset-bottom, 0px))) !important;
     }
     #detail-actions .detail-action-row {
       display: flex !important;
@@ -803,10 +826,10 @@
     }
     #home-search-panel {
       position: absolute;
-      top: calc(60px + env(safe-area-inset-top, 0px));
+      top: calc(60px + var(--app-safe-top, env(safe-area-inset-top, 0px)));
       right: 0;
       left: 0;
-      max-height: calc(100dvh - 60px - env(safe-area-inset-top, 0px));
+      max-height: calc(100dvh - 60px - var(--app-safe-top, env(safe-area-inset-top, 0px)));
       overflow-y: auto;
       padding: 12px 16px 24px;
       background: #fff;
@@ -1187,7 +1210,7 @@ html.kp-ptr-pulling body {
 }
 #kp-ptr-indicator {
   position: fixed;
-  top: calc(env(safe-area-inset-top, 0px) + 8px);
+  top: calc(var(--app-safe-top, env(safe-area-inset-top, 0px)) + 8px);
   left: 50%;
   z-index: 10001;
   width: 24px;
@@ -1796,7 +1819,7 @@ html.kp-ptr-pulling body {
 
 <style id="gllit-peek-banner-fix">
   main {
-    padding-top: calc(52px + env(safe-area-inset-top, 0px)) !important;
+    padding-top: calc(52px + var(--app-safe-top, env(safe-area-inset-top, 0px))) !important;
   }
   #pull-gap,
   main > #intro-section:has(> .hidden:only-child) {
@@ -2015,7 +2038,7 @@ html.kp-ptr-pulling body {
     background: #FFFFFF !important;
   }
   #search-page > div:first-child {
-    padding-top: calc(env(safe-area-inset-top, 0px) + 8px);
+    padding-top: calc(var(--app-safe-top, env(safe-area-inset-top, 0px)) + 8px);
     background: #FFFFFF !important;
     border-color: #E5E7EB !important;
   }
@@ -2024,7 +2047,7 @@ html.kp-ptr-pulling body {
     background: #FFFFFF;
   }
   #notifications-modal .notifications-header {
-    padding-top: calc(env(safe-area-inset-top, 0px) + 8px);
+    padding-top: calc(var(--app-safe-top, env(safe-area-inset-top, 0px)) + 8px);
   }
 </style>
 <style id="login-zindex-fix">
@@ -2067,7 +2090,7 @@ html.kp-ptr-pulling body {
   </div>
 
 
-  <div id="profile-onboarding-modal" class="fixed inset-0 z-[12040] hidden items-center justify-center p-4" style="background:rgba(252,213,226,.96); padding-top:max(16px,env(safe-area-inset-top)); padding-bottom:max(16px,env(safe-area-inset-bottom));" role="dialog" aria-modal="true" aria-labelledby="profile-onboarding-title" aria-hidden="true">
+  <div id="profile-onboarding-modal" class="fixed inset-0 z-[12040] hidden items-center justify-center p-4" style="background:rgba(252,213,226,.96); padding-top:max(16px,var(--app-safe-top, env(safe-area-inset-top, 0px))); padding-bottom:max(16px,var(--app-safe-bottom, env(safe-area-inset-bottom, 0px)));" role="dialog" aria-modal="true" aria-labelledby="profile-onboarding-title" aria-hidden="true">
     <div class="w-full max-w-sm rounded-[1.75rem] border border-white/80 bg-white/95 p-5 shadow-2xl">
       <p class="text-center text-xs font-bold tracking-[0.08em] text-[#DE587C]">MyBias</p>
       <h2 id="profile-onboarding-title" class="mt-1 text-center text-lg font-black text-gray-900" data-i18n="onboarding.title">🎀 初回プロフィール設定</h2>
@@ -3347,9 +3370,9 @@ html.kp-ptr-pulling body {
   <button id="market-drafts-fab" type="button" onclick="window.openListingDraftsPanel && window.openListingDraftsPanel()" aria-label="出品の下書きを開く">下書き</button>
 
   <!-- 下書き一覧 -->
-  <div id="listing-drafts-panel" class="fixed inset-0 modal-backdrop hidden z-[1100] flex items-end md:items-center justify-center" style="padding-bottom:calc(12px + env(safe-area-inset-bottom, 0px))" onclick="if(event.target===this)window.closeListingDraftsPanel()">
+  <div id="listing-drafts-panel" class="fixed inset-0 modal-backdrop hidden z-[1100] flex items-end md:items-center justify-center" style="padding-bottom:calc(12px + var(--app-safe-bottom, env(safe-area-inset-bottom, 0px)))" onclick="if(event.target===this)window.closeListingDraftsPanel()">
     <!-- stopPropagation は付けない: document 委譲の下書きクリックが届かなくなる -->
-    <div class="liquid-glass-heavy w-full max-w-md rounded-t-[2rem] md:rounded-[2rem] p-5 space-y-4 shadow-2xl max-h-[min(88vh,calc(100dvh-24px-env(safe-area-inset-bottom,0px)))] overflow-y-auto" role="dialog" aria-modal="true" aria-label="下書き">
+    <div class="liquid-glass-heavy w-full max-w-md rounded-t-[2rem] md:rounded-[2rem] p-5 space-y-4 shadow-2xl max-h-[min(88vh,calc(100dvh-24px-var(--app-safe-bottom,env(safe-area-inset-bottom,0px))))] overflow-y-auto" role="dialog" aria-modal="true" aria-label="下書き">
       <div class="flex justify-between items-center border-b border-purple-200/50 pb-3">
         <h3 class="font-bold text-base text-gray-800">下書き</h3>
         <button type="button" onclick="window.closeListingDraftsPanel()" class="text-gray-400 hover:text-gray-600 font-bold text-xl leading-none" aria-label="閉じる">&times;</button>
@@ -3410,7 +3433,7 @@ html.kp-ptr-pulling body {
     --lg-nav-press-scale: 1.045;
     position: fixed !important;
     right: 12px !important;
-    bottom: calc(8px + env(safe-area-inset-bottom, 0px)) !important;
+    bottom: calc(8px + var(--app-safe-bottom, env(safe-area-inset-bottom, 0px))) !important;
     left: 12px !important;
     z-index: 900 !important;
     width: auto !important;
@@ -3549,9 +3572,9 @@ html.kp-ptr-pulling body {
     pointer-events: none;
   }
 </style>
-<link rel="stylesheet" href="./css/light-pages.css?v=20261219-nav-glass">
-<link rel="stylesheet" href="./css/side-drawer.css?v=20261219-drawer-open">
-<link rel="stylesheet" href="./css/go-bank.css?v=20261219-go-cart">
+<link rel="stylesheet" href="./css/light-pages.css?v=20261219-x-inapp">
+<link rel="stylesheet" href="./css/side-drawer.css?v=20261219-x-inapp">
+<link rel="stylesheet" href="./css/go-bank.css?v=20261219-x-inapp">
 
 <nav id="kpop-bottom-nav" class="flex items-center lg-nav" aria-label="メインメニュー" data-i18n-aria="nav.mainMenu">
     <span id="nav-active-pill" class="nav-active-pill" aria-hidden="true"></span>
@@ -4577,7 +4600,7 @@ html.kp-ptr-pulling body {
         <button type="button" id="profile-edit-save-button" onclick="window.savePublicProfileEdit()" class="profile-edit-save" hidden>保存</button>
       </div>
     </header>
-    <main id="user-profile-body" class="min-h-0 flex-1 overflow-y-auto bg-white" style="padding-bottom:calc(20px + env(safe-area-inset-bottom))">
+    <main id="user-profile-body" class="min-h-0 flex-1 overflow-y-auto bg-white" style="padding-bottom:calc(20px + var(--app-safe-bottom, env(safe-area-inset-bottom, 0px)))">
       <div class="public-profile-shell public-profile-skeleton" aria-busy="true" aria-label="プロフィールを読み込み中">
         <section class="public-profile-hero">
           <div class="public-profile-hero-top">
@@ -4592,7 +4615,7 @@ html.kp-ptr-pulling body {
     </main>
 
     <div id="all-reviews-modal" class="fixed inset-0 hidden flex items-end justify-center bg-black/50 p-0 sm:items-center sm:p-4" style="position:fixed;inset:0;z-index:99990" onclick="if(event.target===this)window.closeAllReviews()">
-      <section class="flex max-h-[92vh] w-full max-w-md flex-col rounded-t-3xl bg-white p-4 shadow-2xl sm:rounded-3xl" role="dialog" aria-modal="true" aria-labelledby="all-reviews-title" style="padding-bottom:calc(16px + env(safe-area-inset-bottom))">
+      <section class="flex max-h-[92vh] w-full max-w-md flex-col rounded-t-3xl bg-white p-4 shadow-2xl sm:rounded-3xl" role="dialog" aria-modal="true" aria-labelledby="all-reviews-title" style="padding-bottom:calc(16px + var(--app-safe-bottom, env(safe-area-inset-bottom, 0px)))">
         <header class="mb-3 flex shrink-0 items-center justify-between border-b border-gray-100 pb-3">
           <h3 id="all-reviews-title" class="text-base font-black text-gray-900">すべての評価</h3>
           <button type="button" onclick="window.closeAllReviews()" aria-label="閉じる" class="flex h-9 w-9 items-center justify-center rounded-full bg-gray-100 text-xl text-gray-600">×</button>
@@ -4734,7 +4757,7 @@ html.kp-ptr-pulling body {
   </div>
 
   <div id="bundle-request-modal" class="hidden fixed inset-0 z-[90] flex items-end justify-center bg-black/45 sm:items-center sm:p-4" onclick="if(event.target===this)closeBundleRequestModal()">
-    <div class="w-full max-w-lg rounded-t-3xl bg-white p-4 shadow-2xl sm:rounded-3xl" style="max-height:88vh;overflow-y:auto;padding-bottom:calc(16px + env(safe-area-inset-bottom))">
+    <div class="w-full max-w-lg rounded-t-3xl bg-white p-4 shadow-2xl sm:rounded-3xl" style="max-height:88vh;overflow-y:auto;padding-bottom:calc(16px + var(--app-safe-bottom, env(safe-area-inset-bottom, 0px)))">
       <div class="mb-3 flex items-center justify-between">
         <h3 class="text-base font-extrabold text-gray-900">まとめ買い依頼</h3>
         <button type="button" onclick="closeBundleRequestModal()" aria-label="閉じる" class="h-9 w-9 rounded-full bg-gray-100 text-xl text-gray-600">×</button>
@@ -4771,7 +4794,7 @@ html.kp-ptr-pulling body {
 
   <div id="venue-exchange-modal" class="hidden fixed inset-0 bg-white" style="position:fixed;inset:0;z-index:99999" role="dialog" aria-modal="true" aria-labelledby="venue-exchange-title">
     <div class="flex h-full flex-col bg-white">
-      <header class="flex shrink-0 items-center justify-between border-b border-gray-200 px-4" style="padding-top:env(safe-area-inset-top);min-height:calc(56px + env(safe-area-inset-top))">
+      <header class="flex shrink-0 items-center justify-between border-b border-gray-200 px-4" style="padding-top:var(--app-safe-top, env(safe-area-inset-top, 0px));min-height:calc(56px + var(--app-safe-top, env(safe-area-inset-top, 0px)))">
         <button type="button" onclick="window.closeVenueExchange()" class="flex h-10 w-10 items-center justify-center rounded-full bg-gray-100 text-xl text-gray-700" aria-label="閉じる">×</button>
         <h2 id="venue-exchange-title" class="text-base font-black text-gray-900">会場交換</h2>
         <span class="h-10 w-10" aria-hidden="true"></span>
@@ -4780,7 +4803,7 @@ html.kp-ptr-pulling body {
         <button type="button" id="venue-tab-qr" onclick="window.setVenueExchangeTab('qr')" class="rounded-xl bg-gray-900 px-2 py-3 text-sm font-bold text-white">マイQR・読み取り</button>
         <button type="button" id="venue-tab-list" onclick="window.setVenueExchangeTab('list')" class="rounded-xl bg-gray-100 px-2 py-3 text-sm font-bold text-gray-700">交換約束リスト（0件）</button>
       </div>
-      <main class="min-h-0 flex-1 overflow-y-auto px-4 py-4" style="padding-bottom:calc(20px + env(safe-area-inset-bottom))">
+      <main class="min-h-0 flex-1 overflow-y-auto px-4 py-4" style="padding-bottom:calc(20px + var(--app-safe-bottom, env(safe-area-inset-bottom, 0px)))">
         <section id="venue-qr-panel" class="mx-auto flex max-w-md flex-col items-center gap-4">
           <div class="flex w-full items-center gap-3 rounded-2xl bg-gray-50 p-3">
             <img id="venue-my-avatar" class="hidden h-12 w-12 rounded-full object-cover" alt="">
@@ -4831,7 +4854,7 @@ html.kp-ptr-pulling body {
   </div>
 
   <div id="todo-modal" class="hidden flex flex-col" style="position:fixed;inset:0;background:#ffffff;z-index:11000;flex-direction:column;padding-bottom:80px;display:none" onclick="if(event.target===this)closeTodoModal()">
-    <div style="position:relative;display:flex;align-items:center;min-height:calc(56px + env(safe-area-inset-top, 0px));padding:calc(env(safe-area-inset-top, 0px) + 8px) 12px 8px;box-sizing:border-box;background:#ffffff;border-bottom:1px solid #efefef">
+    <div style="position:relative;display:flex;align-items:center;min-height:calc(56px + var(--app-safe-top, env(safe-area-inset-top, 0px)));padding:calc(var(--app-safe-top, env(safe-area-inset-top, 0px)) + 8px) 12px 8px;box-sizing:border-box;background:#ffffff;border-bottom:1px solid #efefef">
         <button type="button" onclick="closeTodoModal();if(window.switchTab)window.switchTab('home');setTimeout(()=>window.updateTopStatusBarColor&&window.updateTopStatusBarColor(),320)" style="width:44px;height:44px;min-width:44px;min-height:44px;border-radius:50%;background:#f5f5f5;display:flex;align-items:center;justify-content:center;color:#111111;font-size:20px;line-height:1" aria-label="戻る">←</button>
         <h3 style="position:absolute;left:50%;transform:translateX(-50%);margin:0;font-size:16px;font-weight:700;color:#222222;white-space:nowrap">やることリスト</h3>
       </div>
@@ -4998,7 +5021,7 @@ html.kp-ptr-pulling body {
   </div>
 
   <div id="buyer-receipt-rating-modal" class="fixed inset-0 z-[99999] hidden flex items-end justify-center bg-black/50 p-0 sm:items-center sm:p-4" style="position:fixed;inset:0;z-index:99999" onclick="if(event.target===this)closeBuyerReceiptRatingModal()">
-    <section class="w-full max-w-md space-y-4 rounded-t-3xl bg-white p-5 shadow-2xl sm:rounded-3xl" role="dialog" aria-modal="true" aria-labelledby="buyer-receipt-rating-title" style="padding-bottom:calc(20px + env(safe-area-inset-bottom))">
+    <section class="w-full max-w-md space-y-4 rounded-t-3xl bg-white p-5 shadow-2xl sm:rounded-3xl" role="dialog" aria-modal="true" aria-labelledby="buyer-receipt-rating-title" style="padding-bottom:calc(20px + var(--app-safe-bottom, env(safe-area-inset-bottom, 0px)))">
       <div class="flex items-center justify-between">
         <h3 id="buyer-receipt-rating-title" class="text-base font-bold text-gray-900">受け取り評価</h3>
         <button type="button" onclick="closeBuyerReceiptRatingModal()" aria-label="閉じる" class="flex h-9 w-9 items-center justify-center rounded-full bg-gray-100 text-xl text-gray-600">×</button>
@@ -5014,7 +5037,7 @@ html.kp-ptr-pulling body {
   </div>
 
   <div id="seller-receipt-rating-modal" class="fixed inset-0 z-[99999] hidden flex items-end justify-center bg-black/50 p-0 sm:items-center sm:p-4" style="position:fixed;inset:0;z-index:99999" onclick="if(event.target===this)closeSellerReceiptRatingModal()">
-    <section class="w-full max-w-md space-y-4 rounded-t-3xl bg-white p-5 shadow-2xl sm:rounded-3xl" role="dialog" aria-modal="true" aria-labelledby="seller-receipt-rating-title" style="padding-bottom:calc(20px + env(safe-area-inset-bottom))">
+    <section class="w-full max-w-md space-y-4 rounded-t-3xl bg-white p-5 shadow-2xl sm:rounded-3xl" role="dialog" aria-modal="true" aria-labelledby="seller-receipt-rating-title" style="padding-bottom:calc(20px + var(--app-safe-bottom, env(safe-area-inset-bottom, 0px)))">
       <div class="flex items-center justify-between">
         <h3 id="seller-receipt-rating-title" class="text-base font-bold text-gray-900">取引評価</h3>
         <button type="button" onclick="closeSellerReceiptRatingModal()" aria-label="閉じる" class="flex h-9 w-9 items-center justify-center rounded-full bg-gray-100 text-xl text-gray-600">×</button>
@@ -5211,14 +5234,15 @@ html.kp-ptr-pulling body {
   <script src="./js/kpop-groups.js?v=202612140844"></script>
   <script src="./js/itunes-albums.js?v=20261219-binder-dark"></script>
   <script src="./js/listing-persist.js?v=202612140844"></script>
-  <script src="./js/ai-support.js?v=202612140844"></script>
-  <script src="./js/daily-gacha.js?v=20261219-like-haptic"></script>
+  <script src="./js/ai-support.js?v=20261219-x-inapp"></script>
+  <script src="./js/daily-gacha.js?v=20261219-x-inapp"></script>
   <script src="./js/auth-last-provider.js?v=20261218-login-modal"></script>
-  <script type="module" src="./js/app-main.js?v=20261219-profile-identity"></script>
+  <script type="module" src="./js/app-main.js?v=20261219-x-inapp"></script>
+  <script src="./js/x-in-app-browser.js?v=20261219-x-inapp"></script>
   <script type="module" src="./js/go-bank.js?v=20261219-go-cart"></script>
-  <script type="module" src="./js/guest-login-screen.js?v=20261218-login-modal"></script>
+  <script type="module" src="./js/guest-login-screen.js?v=20261219-x-inapp"></script>
 
-  <div id="xlogin-help-modal" class="hidden fixed inset-0 z-[10040] modal-backdrop items-end sm:items-center justify-center p-3" style="padding-top: max(12px, env(safe-area-inset-top)); padding-bottom: max(12px, env(safe-area-inset-bottom));" onclick="if(event.target===this) closeGoogleLoginHelp()">
+  <div id="xlogin-help-modal" class="hidden fixed inset-0 z-[10040] modal-backdrop items-end sm:items-center justify-center p-3" style="padding-top: max(12px, var(--app-safe-top, env(safe-area-inset-top, 0px))); padding-bottom: max(12px, var(--app-safe-bottom, env(safe-area-inset-bottom, 0px)));" onclick="if(event.target===this) closeGoogleLoginHelp()">
     <div id="xlogin-help-sheet" class="liquid-glass-heavy w-full max-w-sm rounded-[1.75rem] p-5 shadow-2xl border border-white" role="dialog" aria-modal="true" aria-labelledby="xlogin-help-title">
       <div class="flex items-start justify-between gap-3">
         <h3 id="xlogin-help-title" class="font-bold text-base text-gray-900 leading-snug" data-i18n="auth.browserTitle">ブラウザに移動してください</h3>
@@ -19638,7 +19662,7 @@ function getAiCardVectors() {
     <div id="single-guide-recent-list"></div>
   </section>
 </div>
-<script src="./js/single-guide-cam.js?v=202612140844"></script>
+<script src="./js/single-guide-cam.js?v=20261219-x-inapp"></script>
 
 <script src="./js/guide-cam-mode-sync.js?v=202612140844"></script>
 
@@ -19659,7 +19683,7 @@ function getAiCardVectors() {
 
 <!-- Auto-GO 専用ページ -->
 <div id="autogo-modal" class="hidden w-full">
-  <div class="mx-auto w-full max-w-5xl space-y-4 px-4 pt-4" style="padding-bottom:calc(88px + env(safe-area-inset-bottom, 0px))">
+  <div class="mx-auto w-full max-w-5xl space-y-4 px-4 pt-4" style="padding-bottom:calc(88px + var(--app-safe-bottom, env(safe-area-inset-bottom, 0px)))">
       <div id="ag-my-pool-switcher" class="ag-my-pool-switcher hidden" role="region" aria-label="参加中のAuto-GO企画"></div>
       <!-- Auto-GO 仕組み解説アコーディオン -->
       <div class="hidden">
@@ -19894,15 +19918,15 @@ function getAiCardVectors() {
   #xtrade-create-modal,
   #xtrade-join-modal {
     z-index: 9999;
-    padding-top: max(8px, env(safe-area-inset-top, 0px));
-    padding-bottom: max(8px, env(safe-area-inset-bottom, 0px));
+    padding-top: max(8px, var(--app-safe-top, env(safe-area-inset-top, 0px)));
+    padding-bottom: max(8px, var(--app-safe-bottom, env(safe-area-inset-bottom, 0px)));
   }
   #xtrade-create-modal > div,
   #xtrade-join-modal > div {
-    max-height: calc(90dvh - env(safe-area-inset-top, 0px) - env(safe-area-inset-bottom, 0px));
+    max-height: calc(90dvh - var(--app-safe-top, env(safe-area-inset-top, 0px)) - var(--app-safe-bottom, env(safe-area-inset-bottom, 0px)));
   }
   #xtrade-create-modal .xtrade-modal-header {
-    padding-top: calc(14px + env(safe-area-inset-top, 0px));
+    padding-top: calc(14px + var(--app-safe-top, env(safe-area-inset-top, 0px)));
   }
 </style>
 
@@ -20259,7 +20283,7 @@ function getAiCardVectors() {
 })();
 </script>
 
-<script src="js/post-photo-editor.js?v=202612140844"></script>
+<script src="js/post-photo-editor.js?v=20261219-x-inapp"></script>
   <script src="js/ui-stability-fix.js?v=202612140844"></script>
 <script>
 (function() {
@@ -20473,10 +20497,11 @@ function getAiCardVectors() {
 <script src="./js/profile-identity.js?v=20261219-profile-identity"></script>
 <script src="./js/side-drawer.js?v=20261219-drawer-open"></script>
 <script src="./mybias-liquid-glass.js?v=20261219-like-haptic"></script>
-<script src="./js/x-integration.js?v=202612140844"></script>
+<script src="./js/x-integration.js?v=20261219-x-inapp"></script>
 <script>window.XIntegration&&window.XIntegration.mount()</script>
-<link rel="stylesheet" href="./css/theme-light.css?v=20261219-binder-dark">
-<link rel="stylesheet" href="./css/trades-sheet.css?v=20261219-trades-sheet">
+<link rel="stylesheet" href="./css/theme-light.css?v=20261219-x-inapp">
+<link rel="stylesheet" href="./css/trades-sheet.css?v=20261219-x-inapp">
 <link rel="stylesheet" href="./css/listing-tap.css?v=20261219-listing-light-end">
+<link rel="stylesheet" href="./css/x-in-app-browser.css?v=20261219-x-inapp">
 </body>
 

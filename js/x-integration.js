@@ -421,7 +421,7 @@
       .x-import-box{background:#f5f5f7;border-radius:14px;padding:12px;display:grid;gap:8px}
       .x-import-box label{font-size:12px;font-weight:800;color:#111}
       .x-verify-page[hidden]{display:none!important}
-      .x-verify-page{position:fixed;inset:0;z-index:9990;box-sizing:border-box;overflow-y:auto;overscroll-behavior:contain;background:#f3f4f6;padding:calc(10px + env(safe-area-inset-top,0px)) 16px calc(18px + env(safe-area-inset-bottom,0px));color:#111827}
+      .x-verify-page{position:fixed;inset:0;z-index:9990;box-sizing:border-box;overflow-y:auto;overscroll-behavior:contain;background:#f3f4f6;padding:calc(10px + var(--app-safe-top, env(safe-area-inset-top, 0px))) 16px calc(18px + var(--app-safe-bottom, env(safe-area-inset-bottom, 0px)));color:#111827}
       .x-verify-page-inner{width:min(100%,680px);min-height:100%;margin:0 auto;display:flex;flex-direction:column;gap:14px}
       .x-verify-page-header{position:sticky;top:0;z-index:2;display:grid;grid-template-columns:1fr auto 1fr;align-items:center;gap:8px;padding:9px 0;background:#f3f4f6}
       .x-verify-back{justify-self:start;border:1px solid #d1d5db;border-radius:999px;background:#fff;color:#111827;padding:9px 13px;font-size:13px;font-weight:800;white-space:nowrap}

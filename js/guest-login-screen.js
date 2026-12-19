@@ -35,7 +35,7 @@ function ensureStyle() {
       box-sizing: border-box;
       overflow-y: auto;
       background: #f5f5f5;
-      padding: calc(36px + env(safe-area-inset-top)) 16px calc(28px + env(safe-area-inset-bottom));
+      padding: calc(36px + var(--app-safe-top, env(safe-area-inset-top, 0px))) 16px calc(28px + var(--app-safe-bottom, env(safe-area-inset-bottom, 0px)));
       font-family: "Hiragino Sans", "Hiragino Kaku Gothic ProN", "Noto Sans JP", Meiryo, sans-serif;
       -webkit-font-smoothing: antialiased;
       color: #222;

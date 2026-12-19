@@ -1,0 +1,130 @@
+/* X (Twitter) iOS in-app browser only.
+   Safari and installed PWA keep the env() values via --app-safe-* defaults. */
+
+:root {
+  --app-safe-top: env(safe-area-inset-top, 0px);
+  --app-safe-bottom: env(safe-area-inset-bottom, 0px);
+  --app-vvh: 100dvh;
+  --x-vv-bottom-gap: 0px;
+  --x-safari-hint-height: 0px;
+}
+
+/* The X web view already starts below the status bar, but iOS still reports
+   the screen safe-area-inset-top. Drop that second inset only in this browser. */
+html[data-in-app-browser="x"] {
+  --app-safe-top: 0px;
+  --x-safari-hint-height: 0px;
+}
+
+html[data-in-app-browser="x"],
+html[data-in-app-browser="x"] body {
+  min-height: 100dvh;
+  min-height: var(--app-vvh, 100dvh);
+}
+
+html[data-in-app-browser="x"] body.min-h-screen {
+  min-height: 100dvh !important;
+  min-height: var(--app-vvh, 100dvh) !important;
+}
+
+html[data-in-app-browser="x"] #app-splash-screen {
+  height: 100dvh;
+  height: var(--app-vvh, 100dvh);
+  min-height: 100dvh;
+  min-height: var(--app-vvh, 100dvh);
+}
+
+html[data-in-app-browser="x"] #pwa-status-bar-bg {
+  height: 0 !important;
+  min-height: 0 !important;
+}
+
+/* Liquid Glass nav: keep a small gap above X's bottom bar without stacking
+   a full home-indicator inset on top of chrome the web view already cleared. */
+html[data-in-app-browser="x"] body:not(.social-feed-active) #kpop-bottom-nav {
+  bottom: calc(12px + min(var(--app-safe-bottom, 0px), 8px) + var(--x-vv-bottom-gap, 0px)) !important;
+}
+
+html[data-in-app-browser="x"] #sell-fab,
+html[data-in-app-browser="x"] #sell-fab.market-create-fab,
+html[data-in-app-browser="x"] .market-create-fab {
+  bottom: calc(146px + min(var(--app-safe-bottom, 0px), 8px) + var(--x-vv-bottom-gap, 0px)) !important;
+}
+
+html[data-in-app-browser="x"] #market-drafts-fab {
+  bottom: calc(106px + min(var(--app-safe-bottom, 0px), 8px) + var(--x-vv-bottom-gap, 0px)) !important;
+}
+
+html[data-in-app-browser="x"] body.home-tab #main-content {
+  padding-bottom: calc(112px + min(var(--app-safe-bottom, 0px), 8px) + var(--x-vv-bottom-gap, 0px)) !important;
+}
+
+/* Guest hint sits above the home header and stays out of the feed. */
+#x-safari-hint {
+  display: none;
+}
+
+html[data-in-app-browser="x"].x-safari-hint-open {
+  --x-safari-hint-height: 32px;
+}
+
+html[data-in-app-browser="x"].x-safari-hint-open #x-safari-hint {
+  display: flex;
+  position: fixed;
+  top: 0;
+  left: 0;
+  right: 0;
+  z-index: 1003;
+  box-sizing: border-box;
+  align-items: center;
+  justify-content: center;
+  gap: 8px;
+  height: 32px;
+  padding: 0 36px 0 12px;
+  border-bottom: 1px solid #e5e7eb;
+  background: #f4f4f5;
+  color: #3f3f46;
+  font-size: 11px;
+  font-weight: 600;
+  line-height: 1.2;
+  letter-spacing: 0.01em;
+}
+
+html[data-in-app-browser="x"] #x-safari-hint[hidden],
+html[data-in-app-browser="x"].x-safari-hint-open #x-safari-hint[hidden] {
+  display: none !important;
+}
+
+#x-safari-hint p {
+  margin: 0;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+#x-safari-hint button {
+  position: absolute;
+  top: 4px;
+  right: 6px;
+  width: 24px;
+  height: 24px;
+  border: 0;
+  border-radius: 999px;
+  background: transparent;
+  color: #52525b;
+  font-size: 16px;
+  line-height: 1;
+}
+
+html[data-in-app-browser="x"].x-safari-hint-open body.home-tab .kp-market-header {
+  top: var(--x-safari-hint-height) !important;
+}
+
+html[data-in-app-browser="x"].x-safari-hint-open body.home-tab #main-content {
+  padding-top: calc(60px + var(--app-safe-top, 0px) + var(--x-safari-hint-height)) !important;
+}
+
+html[data-in-app-browser="x"].x-safari-hint-open body.home-tab #home-search-panel {
+  top: calc(60px + var(--app-safe-top, 0px) + var(--x-safari-hint-height));
+  max-height: calc(var(--app-vvh, 100dvh) - 60px - var(--app-safe-top, 0px) - var(--x-safari-hint-height));
+}
