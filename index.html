@@ -89,13 +89,13 @@
   <link rel="stylesheet" href="./liquid-glass.css?v=20261219-swipe-perf">
   <link rel="stylesheet" href="./mycards-binder.css?v=20261217-photo-modal">
   <link rel="stylesheet" href="./card-3d-view.css?v=202612140844">
-  <link rel="stylesheet" href="./digital-binder.css?v=20261219-binder-dark">
+  <link rel="stylesheet" href="./digital-binder.css?v=20261219-binder-scroll">
   <link rel="stylesheet" href="./binder-hub.css?v=20261219-binder-dark2">
   <link rel="stylesheet" href="./kpop-groups.css?v=202612140844">
   <link rel="stylesheet" href="./itunes-albums.css?v=20261219-binder-dark">
   <link rel="stylesheet" href="./account-settings.css?v=202612140844">
   <link rel="stylesheet" href="./i18n.css?v=202612140844">
-  <script src="./js/i18n-phrases.js?v=20261219-binder-renewal"></script>
+  <script src="./js/i18n-phrases.js?v=20261219-go-cart"></script>
   <script src="./js/i18n.js?v=20261219-binder-renewal"></script>
 
 
@@ -2709,7 +2709,7 @@ html.kp-ptr-pulling body {
           </span>
           <span class="mypage-row-side">
             <span class="mypage-points-prefix">P</span>
-            <span id="points-balance">0</span>
+            <span id="points-balance">—</span>
             <span class="mypage-row-chevron" aria-hidden="true">›</span>
           </span>
         </button>
@@ -2908,7 +2908,7 @@ html.kp-ptr-pulling body {
       <div class="liquid-glass-heavy w-full max-w-lg max-h-[92vh] overflow-y-auto rounded-3xl p-4 sm:p-5 space-y-4">
         <div class="flex items-center justify-between gap-3"><h3 class="text-lg font-black text-gray-900">🟡 ポイント</h3><button type="button" onclick="closePointsModal()" aria-label="閉じる" class="w-9 h-9 shrink-0 rounded-full bg-white/80 text-gray-600 text-xl">&times;</button></div>
         <div id="points-card" class="hidden space-y-4">
-          <div class="flex items-center justify-between rounded-2xl bg-white/80 p-4"><div><p class="text-xs text-gray-600">保有ポイント</p><p class="text-2xl font-black text-gray-900"><span id="points-modal-balance">0</span><span class="ml-1 text-sm">pt</span></p></div><button type="button" onclick="openLoginCalendar()" class="shrink-0 rounded-full bg-purple-100 px-3 py-2 text-xs font-bold text-purple-800">📅 カレンダー</button></div>
+          <div class="flex items-center justify-between rounded-2xl bg-white/80 p-4"><div><p class="text-xs text-gray-600">保有ポイント</p><p class="text-2xl font-black text-gray-900"><span id="points-modal-balance">—</span><span class="ml-1 text-sm">pt</span></p></div><button type="button" onclick="openLoginCalendar()" class="shrink-0 rounded-full bg-purple-100 px-3 py-2 text-xs font-bold text-purple-800">📅 カレンダー</button></div>
           <p class="rounded-xl bg-amber-50 p-3 text-xs font-bold text-amber-900">新規登録で100pt、毎日のログインで10pt（2倍デーは20pt）獲得できます。</p>
           <button id="login-bonus-claim-btn" type="button" onclick="claimDailyLoginBonus()" class="w-full rounded-full bg-purple-600 py-2.5 text-xs font-bold text-white disabled:bg-gray-300">ログインボーナスを受け取る</button>
           <div class="rounded-xl bg-white/70 p-3"><p class="mb-2 text-xs font-bold text-gray-700">📅 7日間ログインスタンプ</p><div id="login-stamp-week" class="grid grid-cols-7 gap-1.5"></div></div>
@@ -3551,7 +3551,7 @@ html.kp-ptr-pulling body {
 </style>
 <link rel="stylesheet" href="./css/light-pages.css?v=20261219-nav-glass">
 <link rel="stylesheet" href="./css/side-drawer.css?v=20261219-drawer-close">
-<link rel="stylesheet" href="./css/go-bank.css?v=20261219-go-photos">
+<link rel="stylesheet" href="./css/go-bank.css?v=20261219-go-cart">
 
 <nav id="kpop-bottom-nav" class="flex items-center lg-nav" aria-label="メインメニュー" data-i18n-aria="nav.mainMenu">
     <span id="nav-active-pill" class="nav-active-pill" aria-hidden="true"></span>
@@ -4862,7 +4862,10 @@ html.kp-ptr-pulling body {
     <div class="go-bank-sheet">
       <header class="go-bank-head">
         <h2 id="go-bank-title">公式 共同購入</h2>
-        <button type="button" onclick="window.closeGoBankSheet && window.closeGoBankSheet()" aria-label="閉じる">×</button>
+        <div class="go-bank-head-actions">
+          <button type="button" id="go-bank-cart-btn" class="go-bank-cart-btn" hidden aria-label="カート">カート <span id="go-bank-cart-count">0</span></button>
+          <button type="button" onclick="window.closeGoBankSheet && window.closeGoBankSheet()" aria-label="閉じる">×</button>
+        </div>
       </header>
       <div id="go-bank-body" class="go-bank-body"></div>
     </div>
@@ -5212,7 +5215,7 @@ html.kp-ptr-pulling body {
   <script src="./js/daily-gacha.js?v=20261219-like-haptic"></script>
   <script src="./js/auth-last-provider.js?v=20261218-login-modal"></script>
   <script type="module" src="./js/app-main.js?v=20261219-like-haptic"></script>
-  <script type="module" src="./js/go-bank.js?v=20261219-go-photos"></script>
+  <script type="module" src="./js/go-bank.js?v=20261219-go-cart"></script>
   <script type="module" src="./js/guest-login-screen.js?v=20261218-login-modal"></script>
 
   <div id="xlogin-help-modal" class="hidden fixed inset-0 z-[10040] modal-backdrop items-end sm:items-center justify-center p-3" style="padding-top: max(12px, env(safe-area-inset-top)); padding-bottom: max(12px, env(safe-area-inset-bottom));" onclick="if(event.target===this) closeGoogleLoginHelp()">
@@ -5272,6 +5275,24 @@ html.kp-ptr-pulling body {
     const app = getApps().length ? getApp() : initializeApp(firebaseConfig);
     const storage = getStorage(app);
     window.__listingStorage = { storage, storageRef, uploadBytes, getDownloadURL };
+    // app-main が持つポイント表示・報酬処理を、この後の再定義で上書きしないよう退避する
+    const appMainOwnedRewardFns = window.__appMainOwnsFirestoreSubscriptions ? {
+      renderRewards: window.renderRewards,
+      openPointsModal: window.openPointsModal,
+      closePointsModal: window.closePointsModal,
+      claimDailyLoginBonus: window.claimDailyLoginBonus,
+      openDailyLottery: window.openDailyLottery,
+      closeDailyLottery: window.closeDailyLottery,
+      claimDailyLottery: window.claimDailyLottery,
+      claimProfileBonus: window.claimProfileBonus,
+      claimInviteBonus: window.claimInviteBonus,
+      copyInviteUrl: window.copyInviteUrl,
+      openListingCampaign: window.openListingCampaign,
+      closeListingCampaign: window.closeListingCampaign,
+      openLoginCalendar: window.openLoginCalendar,
+      closeLoginCalendar: window.closeLoginCalendar,
+      renderAdminRewards: window.renderAdminRewards
+    } : null;
     const auth = getAuth(app);
     const rewardCalls = {
       claimDailyLoginBonus: httpsCallable(getFunctions(app, "asia-northeast1"), "claimDailyLoginBonus"),
@@ -10650,11 +10671,14 @@ window.ILLIT_CARD_ALBUMS = ILLIT_CARD_ALBUMS;
       userData.dailyGachaTotal = Math.max(0, Number(data.total) || 0);
       if (Number.isFinite(Number(data.totalPoints))) {
         userData.points = Math.max(0, Number(data.totalPoints));
-        const text = String(userData.points);
-        const header = document.getElementById("points-balance");
-        const modal = document.getElementById("points-modal-balance");
-        if (header) header.textContent = text;
-        if (modal) modal.textContent = text;
+        if (typeof window.markPointsBalanceLoaded === "function") window.markPointsBalanceLoaded(userData.points);
+        else {
+          const text = String(userData.points);
+          const header = document.getElementById("points-balance");
+          const modal = document.getElementById("points-modal-balance");
+          if (header) header.textContent = text;
+          if (modal) modal.textContent = text;
+        }
       }
       if (!document.getElementById("mypage-section")?.classList.contains("hidden")) window.renderRewards?.();
     }
@@ -10688,6 +10712,11 @@ window.ILLIT_CARD_ALBUMS = ILLIT_CARD_ALBUMS;
     if (lineCallbackParams.code || lineCallbackParams.state || lineCallbackParams.error) {
       window.__lineAuthPending = true;
       holdGuestUiDuringLineAuth();
+    }
+    if (appMainOwnedRewardFns) {
+      Object.keys(appMainOwnedRewardFns).forEach((name) => {
+        if (typeof appMainOwnedRewardFns[name] === "function") window[name] = appMainOwnedRewardFns[name];
+      });
     }
     onAuthStateChanged(auth, async (user) => {
       const isCurrentAuthEvent = () =>
@@ -19206,6 +19235,11 @@ function getAiCardVectors() {
     </div>
   </div>
       `;
+    }
+    if (appMainOwnedRewardFns) {
+      Object.keys(appMainOwnedRewardFns).forEach((name) => {
+        if (typeof appMainOwnedRewardFns[name] === "function") window[name] = appMainOwnedRewardFns[name];
+      });
     }
   </script>
   <script src="./js/listing-form-perf.js?v=202612140844"></script>

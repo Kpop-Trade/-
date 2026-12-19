@@ -26,6 +26,10 @@ const PROGRESS_STEPS = [
 
 let campaign = null;
 let submitting = false;
+const CART_KEY = "mybias_go_cart_official";
+const QTY_MAX = 20;
+let sheetMode = "shop";
+const draftQty = {};
 const GO_PHOTO_MAX = 10;
 const GO_PHOTO_EDGE = 1280;
 const GO_PHOTO_QUALITY = 0.82;
@@ -99,11 +103,105 @@ function title(text) {
 function offeredMembers() {
   return (Array.isArray(campaign?.members) ? campaign.members : []).filter((m) => Number(m.unitPrice) > 0 && m.name);
 }
+function productKind(member) {
+  return String(member?.kind || member?.type || member?.category || member?.option || "").trim();
+}
+function lineName(member) {
+  const name = member?.name || member?.memberName || "";
+  const kind = productKind(member) || String(member?.kind || "").trim();
+  return kind ? `${name} / ${kind}` : name;
+}
+function clampQty(value) {
+  return Math.max(0, Math.min(QTY_MAX, Math.floor(Number(value) || 0)));
+}
+function likeHaptic() {
+  // Same synchronous helper the like button uses. Do not defer this call.
+  try { window.triggerHaptic?.(); } catch (_) {}
+}
+function readStoredCart() {
+  try {
+    const raw = JSON.parse(localStorage.getItem(CART_KEY) || "null");
+    const items = Array.isArray(raw?.items) ? raw.items : (Array.isArray(raw) ? raw : []);
+    return items.map((item) => ({
+      memberId: String(item?.memberId || ""),
+      qty: clampQty(item?.qty)
+    })).filter((item) => item.memberId && item.qty > 0);
+  } catch (_) {
+    return [];
+  }
+}
+function writeStoredCart(items) {
+  try {
+    localStorage.setItem(CART_KEY, JSON.stringify({
+      campaignId: CAMPAIGN_ID,
+      items: items.map((item) => ({ memberId: item.memberId, qty: clampQty(item.qty) })).filter((item) => item.memberId && item.qty > 0)
+    }));
+  } catch (_) {}
+  paintCartBadge();
+}
+function cartLines() {
+  const byId = new Map(offeredMembers().map((member) => [String(member.id), member]));
+  const merged = [];
+  readStoredCart().forEach((row) => {
+    const member = byId.get(row.memberId);
+    if (!member) return;
+    const existing = merged.find((line) => line.memberId === row.memberId);
+    if (existing) existing.qty = clampQty(existing.qty + row.qty);
+    else merged.push({
+      memberId: String(member.id),
+      memberName: member.name,
+      kind: productKind(member),
+      qty: row.qty,
+      unitPrice: Number(member.unitPrice) || 0
+    });
+  });
+  return merged.filter((line) => line.qty > 0);
+}
+function cartCount() {
+  return cartLines().reduce((sum, line) => sum + line.qty, 0);
+}
+function paintCartBadge() {
+  const count = cartCount();
+  const badge = document.getElementById("go-bank-cart-count");
+  const btn = document.getElementById("go-bank-cart-btn");
+  if (badge) badge.textContent = String(count);
+  if (btn) {
+    btn.hidden = sheetMode === "admin" || sheetMode === "done";
+    btn.setAttribute("aria-label", count ? `カート ${count}点` : "カート");
+  }
+}
+function setSheetMode(mode) {
+  sheetMode = mode;
+  paintCartBadge();
+}
+function setCartQty(memberId, qty) {
+  const member = offeredMembers().find((item) => String(item.id) === String(memberId));
+  if (!member) return false;
+  const nextQty = clampQty(qty);
+  const lines = cartLines().filter((line) => line.memberId !== String(member.id));
+  if (nextQty > 0) {
+    lines.push({
+      memberId: String(member.id),
+      memberName: member.name,
+      kind: productKind(member),
+      qty: nextQty,
+      unitPrice: Number(member.unitPrice) || 0
+    });
+  }
+  writeStoredCart(lines);
+  return true;
+}
+function draftOf(memberId) {
+  const qty = clampQty(draftQty[memberId] || 1);
+  return qty > 0 ? qty : 1;
+}
 function selectedItems() {
-  return offeredMembers().map((m) => {
-    const qty = Math.max(0, Math.min(20, Number(document.getElementById("go-qty-" + m.id)?.value) || 0));
-    return { memberId: m.id, memberName: m.name, qty, unitPrice: Number(m.unitPrice) || 0 };
-  }).filter((item) => item.qty > 0);
+  return cartLines().map((line) => ({
+    memberId: line.memberId,
+    memberName: line.kind ? `${line.memberName} / ${line.kind}` : line.memberName,
+    qty: line.qty,
+    unitPrice: line.unitPrice
+  }));
 }
 function totals() {
   const items = selectedItems();
@@ -111,13 +209,46 @@ function totals() {
   const shippingFee = items.length ? Number(campaign?.shippingFee) || 0 : 0;
   return { items, goods, shippingFee, total: goods + shippingFee };
 }
+function summaryHtml() {
+  const t = totals();
+  if (!t.items.length) return `<div id="go-total" class="go-bank-total">カートは空です</div>`;
+  return `<div id="go-total" class="go-cart-summary">
+    <div><span>小計</span><strong>${yen(t.goods)}</strong></div>
+    <div><span>送料</span><strong>${yen(t.shippingFee)}</strong></div>
+    <div class="go-cart-summary-total"><span>合計</span><strong>${yen(t.total)}</strong></div>
+  </div>`;
+}
 function paintTotal() {
   const box = document.getElementById("go-total");
   if (!box) return;
-  const t = totals();
-  box.textContent = t.items.length
-    ? `商品 ${yen(t.goods)} ＋ 送料 ${yen(t.shippingFee)} ＝ 合計 ${yen(t.total)}`
-    : "数量を選ぶと合計金額が出ます";
+  const holder = document.createElement("div");
+  holder.innerHTML = summaryHtml();
+  box.replaceWith(holder.firstElementChild);
+}
+function reconcileCartStorage() {
+  if (!campaign) return;
+  writeStoredCart(cartLines());
+}
+function cartLinesHtml(editable) {
+  const lines = cartLines();
+  if (!lines.length) return `<p class="go-bank-muted">カートに商品はありません。募集画面から追加してください。</p>`;
+  return lines.map((line) => `
+    <article class="go-cart-line" data-cart-line="${esc(line.memberId)}">
+      <div class="go-cart-line-main">
+        <strong>${esc(line.memberName)}</strong>
+        ${line.kind ? `<span class="go-bank-muted">${esc(line.kind)}</span>` : ""}
+        <span class="go-bank-muted">${yen(line.unitPrice)} × ${esc(line.qty)}</span>
+      </div>
+      ${editable ? `<div class="go-qty-stepper" role="group" aria-label="${esc(lineName(line))}の数量">
+        <button type="button" data-cart-dec="${esc(line.memberId)}" aria-label="数量を減らす">−</button>
+        <span>${esc(line.qty)}</span>
+        <button type="button" data-cart-inc="${esc(line.memberId)}" aria-label="数量を増やす">＋</button>
+      </div>` : `<span class="go-cart-qty-read">×${esc(line.qty)}</span>`}
+      <div class="go-cart-line-side">
+        <strong>${yen(line.unitPrice * line.qty)}</strong>
+        ${editable ? `<button type="button" class="go-cart-remove" data-cart-remove="${esc(line.memberId)}">削除</button>` : ""}
+      </div>
+    </article>`).join("");
 }
 
 async function loadShipping() {
@@ -544,15 +675,154 @@ async function movePhotoToMain(index) {
   }
 }
 
-function renderForm(shipping) {
+function renderShop() {
+  reconcileCartStorage();
+  setSheetMode("shop");
   title("公式 共同購入");
   const members = offeredMembers();
-  const terms = campaign?.termsNote || "アルバム・シリアルの取り扱いは募集要項に従います。転送・転売目的の応募はお断りする場合があります。";
+  const scrollTop = body()?.scrollTop || 0;
   body().innerHTML = `
     ${galleryHtml(campaignPhotos())}
+    <div class="go-bank-note">支払い方法は<strong>銀行振込限定</strong>です。他の決済は使えません。商品をカートに入れてから、内容を確認して申し込みます。</div>
+    ${policyCard()}
+    <p class="go-bank-muted" style="margin-top:8px">${esc(campaign?.title || "公式共同購入")} / 支払期限 ${esc(campaign?.paymentDeadlineHours || 48)}時間</p>
+    <div class="go-shop-list">
+      ${members.map((m) => {
+        const inCart = cartLines().find((line) => line.memberId === String(m.id))?.qty || 0;
+        const kind = productKind(m);
+        return `<article class="go-shop-card">
+          <div class="go-shop-card-main">
+            <strong>${esc(m.name)}</strong>
+            ${kind ? `<span class="go-bank-muted">${esc(kind)}</span>` : ""}
+            <span>${yen(m.unitPrice)}</span>
+            ${inCart ? `<span class="go-bank-muted">カート内 ${esc(inCart)}</span>` : ""}
+          </div>
+          <div class="go-qty-stepper" role="group" aria-label="${esc(lineName(m))}の追加数量">
+            <button type="button" data-draft-dec="${esc(m.id)}" aria-label="追加数量を減らす">−</button>
+            <span data-draft-qty="${esc(m.id)}">${esc(draftOf(m.id))}</span>
+            <button type="button" data-draft-inc="${esc(m.id)}" aria-label="追加数量を増やす">＋</button>
+          </div>
+          <button type="button" class="go-bank-submit go-shop-add" data-add-cart="${esc(m.id)}">カートに入れる</button>
+        </article>`;
+      }).join("") || `<p class="go-bank-muted">いま申し込める商品はありません。</p>`}
+    </div>
+    <div class="go-cart-dock">
+      ${summaryHtml()}
+      <button type="button" class="go-bank-submit" id="go-open-cart">カートを見る（${esc(cartCount())}）</button>
+      <button type="button" class="go-bank-textbtn go-orders-link" id="go-orders-btn">申込状況を見る</button>
+    </div>
+  `;
+  body().querySelectorAll("[data-draft-dec]").forEach((button) => {
+    button.onclick = () => {
+      const id = button.getAttribute("data-draft-dec");
+      draftQty[id] = Math.max(1, draftOf(id) - 1);
+      const label = body().querySelector(`[data-draft-qty="${CSS.escape(id)}"]`);
+      if (label) label.textContent = String(draftOf(id));
+      likeHaptic();
+    };
+  });
+  body().querySelectorAll("[data-draft-inc]").forEach((button) => {
+    button.onclick = () => {
+      const id = button.getAttribute("data-draft-inc");
+      draftQty[id] = Math.min(QTY_MAX, draftOf(id) + 1);
+      const label = body().querySelector(`[data-draft-qty="${CSS.escape(id)}"]`);
+      if (label) label.textContent = String(draftOf(id));
+      likeHaptic();
+    };
+  });
+  body().querySelectorAll("[data-add-cart]").forEach((button) => {
+    button.onclick = () => {
+      const id = button.getAttribute("data-add-cart");
+      const current = cartLines().find((line) => line.memberId === String(id))?.qty || 0;
+      const add = draftOf(id);
+      if (current >= QTY_MAX) {
+        window.showToast?.("この商品はカートに最大20点までです", "info");
+        return;
+      }
+      likeHaptic();
+      setCartQty(id, current + add);
+      window.showToast?.(current + add > QTY_MAX ? "カートに追加しました（最大20点）" : "カートに追加しました", "success");
+      renderShop();
+    };
+  });
+  document.getElementById("go-open-cart").onclick = () => renderCart();
+  document.getElementById("go-orders-btn").onclick = () => renderMyOrders().catch((e) => alert(e.message || "読み込めませんでした"));
+  bindGallery(body());
+  if (body()) body().scrollTop = scrollTop;
+}
+
+function renderCart() {
+  reconcileCartStorage();
+  setSheetMode("cart");
+  title("カート");
+  const lines = cartLines();
+  body().innerHTML = `
+    <p class="go-bank-muted">数量の変更と削除ができます。内容を確認してから購入手続きへ進みます。</p>
+    <div class="go-cart-list">${cartLinesHtml(true)}</div>
+    ${summaryHtml()}
+    <button type="button" class="go-bank-submit" id="go-checkout" ${lines.length ? "" : "disabled"}>まとめ買い内容を確認して購入へ</button>
+    <button type="button" class="go-bank-submit" id="go-cart-back" style="background:#111827">商品を追加する</button>
+  `;
+  body().querySelectorAll("[data-cart-dec]").forEach((button) => {
+    button.onclick = () => {
+      const id = button.getAttribute("data-cart-dec");
+      const current = cartLines().find((line) => line.memberId === String(id))?.qty || 0;
+      likeHaptic();
+      setCartQty(id, current - 1);
+      renderCart();
+    };
+  });
+  body().querySelectorAll("[data-cart-inc]").forEach((button) => {
+    button.onclick = () => {
+      const id = button.getAttribute("data-cart-inc");
+      const current = cartLines().find((line) => line.memberId === String(id))?.qty || 0;
+      if (current >= QTY_MAX) return;
+      likeHaptic();
+      setCartQty(id, current + 1);
+      renderCart();
+    };
+  });
+  body().querySelectorAll("[data-cart-remove]").forEach((button) => {
+    button.onclick = () => {
+      likeHaptic();
+      setCartQty(button.getAttribute("data-cart-remove"), 0);
+      renderCart();
+    };
+  });
+  document.getElementById("go-checkout").onclick = () => {
+    if (!cartLines().length) return;
+    openCheckout();
+  };
+  document.getElementById("go-cart-back").onclick = () => renderShop();
+}
+
+async function openCheckout() {
+  if (!cartLines().length) {
+    renderCart();
+    return;
+  }
+  setSheetMode("checkout");
+  title("購入内容の確認");
+  body().innerHTML = `<p class="go-bank-muted">読み込み中…</p>`;
+  const shipping = await loadShipping();
+  if (sheetMode !== "checkout") return;
+  renderForm(shipping);
+}
+
+function renderForm(shipping) {
+  setSheetMode("checkout");
+  title("購入内容の確認");
+  const terms = campaign?.termsNote || "アルバム・シリアルの取り扱いは募集要項に従います。転送・転売目的の応募はお断りする場合があります。";
+  body().innerHTML = `
     <div class="go-bank-note">支払い方法は<strong>銀行振込限定</strong>です。他の決済は使えません。応募した時点で入金待ちになり、この注文の本人だけに振込先口座を表示します。</div>
     ${policyCard()}
     <p class="go-bank-muted" style="margin-top:8px">${esc(campaign?.title || "公式共同購入")} / 支払期限 ${esc(campaign?.paymentDeadlineHours || 48)}時間</p>
+    <section class="go-checkout-cart" aria-label="カートの内容">
+      <div class="go-cart-list">${cartLinesHtml(false)}</div>
+      ${summaryHtml()}
+      <button type="button" class="go-bank-textbtn go-orders-link" id="go-edit-cart">カートを編集する</button>
+    </section>
+    <p id="go-err-items" class="go-bank-error"></p>
     <label class="go-bank-label">氏名</label>
     <input id="go-name" maxlength="100" value="${esc(shipping.name || "")}" autocomplete="name">
     <p id="go-err-name" class="go-bank-error"></p>
@@ -578,10 +848,6 @@ function renderForm(shipping) {
     <label class="go-bank-label">連絡先（X ID またはメール）</label>
     <input id="go-contact" maxlength="80" placeholder="@example または mail@example.com" autocomplete="email">
     <p id="go-err-contact" class="go-bank-error"></p>
-    <label class="go-bank-label">希望メンバーと数量</label>
-    ${members.map((m) => `<div class="go-bank-row" style="margin-top:8px"><span style="flex:1;font-size:13px;font-weight:700">${esc(m.name)} <span class="go-bank-muted">${yen(m.unitPrice)}</span></span><input id="go-qty-${esc(m.id)}" type="number" min="0" max="20" value="0" inputmode="numeric" aria-label="${esc(m.name)}の数量"></div>`).join("")}
-    <p id="go-err-items" class="go-bank-error"></p>
-    <div id="go-total" class="go-bank-total">数量を選ぶと合計金額が出ます</div>
     <label class="go-bank-check"><input id="go-agree-bank" type="checkbox">銀行振込限定であることに同意します</label>
     <label class="go-bank-check"><input id="go-agree-cancel" type="checkbox">支払期限を過ぎると自動キャンセルになることに同意します</label>
     <label class="go-bank-check"><input id="go-agree-fee" type="checkbox">振込手数料は応募者負担であることに同意します</label>
@@ -590,10 +856,9 @@ function renderForm(shipping) {
     <p id="go-err-agree" class="go-bank-error"></p>
     <button id="go-submit" type="button" class="go-bank-submit">この内容で応募する</button>
     <div id="go-liquid-confirm" class="liquid-confirm-slot"></div>
-    <button type="button" class="go-bank-textbtn" style="width:auto;height:auto;padding:8px 12px;margin-top:10px;font-size:12px" id="go-orders-btn">申込状況を見る</button>
+    <button type="button" class="go-bank-textbtn go-orders-link" id="go-orders-btn">申込状況を見る</button>
   `;
   const refreshConfirm = () => {
-    paintTotal();
     syncGoLiquidConfirm();
   };
   body().querySelectorAll("input").forEach((input) => {
@@ -601,9 +866,9 @@ function renderForm(shipping) {
     input.addEventListener("change", refreshConfirm);
   });
   document.getElementById("go-submit").onclick = submitOrder;
+  document.getElementById("go-edit-cart").onclick = () => renderCart();
   document.getElementById("go-orders-btn").onclick = () => renderMyOrders().catch((e) => alert(e.message || "読み込めませんでした"));
   mountGoLiquidConfirm();
-  bindGallery(body());
 }
 
 function goFormReady() {
@@ -658,7 +923,7 @@ function validate() {
   fail("go-err-phone", phone ? "" : "電話番号を入力してください");
   fail("go-err-transfer", katakana(transfer) ? "" : "振込名義はカタカナで入力してください");
   fail("go-err-contact", contact ? "" : "X ID またはメールアドレスを入力してください");
-  fail("go-err-items", totals().items.length ? "" : "希望メンバーの数量を1つ以上入れてください");
+  fail("go-err-items", totals().items.length ? "" : "カートに商品を入れてください");
   const agreed = ["go-agree-bank", "go-agree-cancel", "go-agree-fee", "go-agree-terms", "go-agree-cancel-policy"].every((id) => document.getElementById(id).checked);
   fail("go-err-agree", agreed ? "" : "注意事項への同意が必要です");
   return ok ? { name, kana, zip, address1, address2: document.getElementById("go-address2").value.trim(), phone, transfer, contact, sync: document.getElementById("go-sync").checked } : null;
@@ -717,6 +982,7 @@ async function submitOrder() {
         updatedAt: serverTimestamp()
       }, { merge: true });
     }
+    writeStoredCart([]);
     window.completeLiquidConfirm?.();
     renderSubmitted({
       id: ref.id,
@@ -784,6 +1050,7 @@ function cancelStoredText(order) {
 }
 
 function renderSubmitted(order) {
+  setSheetMode("done");
   title("応募を受け付けました");
   body().innerHTML = `
     ${galleryHtml(campaignPhotos())}
@@ -871,13 +1138,14 @@ async function myOrders() {
   return snap.docs.map((d) => ({ id: d.id, ...d.data() })).sort((a, b) => (b.createdAt?.toMillis?.() || 0) - (a.createdAt?.toMillis?.() || 0));
 }
 async function renderMyOrders() {
+  setSheetMode("orders");
   title("申込状況");
   body().innerHTML = `<p class="go-bank-muted">読み込み中…</p>`;
   const orders = await myOrders();
   const back = `<button type="button" class="go-bank-submit" id="go-back" style="background:#111827">募集に戻る</button>`;
   if (!orders.length) {
     body().innerHTML = galleryHtml(campaignPhotos()) + progressHtml() + `<p>まだ申込はありません。</p>` + back;
-    document.getElementById("go-back").onclick = () => openSheet();
+    document.getElementById("go-back").onclick = () => renderShop();
     bindGallery(body());
     return;
   }
@@ -894,7 +1162,7 @@ async function renderMyOrders() {
   body().querySelectorAll("[data-report]").forEach((button) => {
     button.onclick = () => reportOrder(button.getAttribute("data-report"), button);
   });
-  document.getElementById("go-back").onclick = () => openSheet();
+  document.getElementById("go-back").onclick = () => renderShop();
   bindGallery(body());
   orders.filter((order) => order.status === "awaiting_payment").forEach((order) => { revealBank(order); });
 }
@@ -923,14 +1191,45 @@ async function openSheet() {
   if (!campaign?.active) return;
   if (!uid()) { window.openAuthChoiceModal?.() || window.login?.(); return; }
   modal(true);
-  body().innerHTML = `<p class="go-bank-muted">読み込み中…</p>`;
-  const shipping = await loadShipping();
-  renderForm(shipping);
+  renderShop();
 }
 function closeSheet() {
   closeLightbox();
   clearPendingPhotos();
+  setSheetMode("shop");
   modal(false);
+}
+let lastOfferKey = "";
+function offerKey() {
+  return JSON.stringify({
+    active: !!campaign?.active,
+    shippingFee: Number(campaign?.shippingFee) || 0,
+    members: offeredMembers().map((member) => [member.id, member.name, Number(member.unitPrice) || 0, productKind(member)])
+  });
+}
+function refreshOpenCartView() {
+  const key = offerKey();
+  const changed = key !== lastOfferKey;
+  lastOfferKey = key;
+  const modalEl = document.getElementById("go-bank-modal");
+  if (!modalEl?.classList.contains("is-open")) {
+    paintCartBadge();
+    return;
+  }
+  if (!changed) {
+    paintCartBadge();
+    return;
+  }
+  if (sheetMode === "shop") renderShop();
+  else if (sheetMode === "cart") renderCart();
+  else if (sheetMode === "checkout") {
+    const summary = body()?.querySelector(".go-checkout-cart");
+    if (summary) {
+      summary.innerHTML = `<div class="go-cart-list">${cartLinesHtml(false)}</div>${summaryHtml()}<button type="button" class="go-bank-textbtn go-orders-link" id="go-edit-cart">カートを編集する</button>`;
+      document.getElementById("go-edit-cart").onclick = () => renderCart();
+    }
+    syncGoLiquidConfirm();
+  } else paintCartBadge();
 }
 window.openGoBankSheet = openSheet;
 window.closeGoBankSheet = closeSheet;
@@ -992,6 +1291,7 @@ function subscribe() {
   onSnapshot(doc(db(), "goCampaigns", CAMPAIGN_ID), (snap) => {
     campaign = snap.exists() ? snap.data() : null;
     applyBanner();
+    refreshOpenCartView();
   }, (error) => console.warn("go campaign:", error?.code || error));
 }
 
@@ -1025,6 +1325,7 @@ async function openAdmin() {
     window.showToast?.("銀行振込GOの画面を表示できませんでした", "error");
     return;
   }
+  setSheetMode("admin");
   title("共同購入の管理");
   try {
     const current = campaign || {};
@@ -1285,3 +1586,10 @@ else subscribe();
 document.getElementById("go-bank-modal")?.addEventListener("click", (event) => {
   if (event.target.id === "go-bank-modal") closeSheet();
 });
+document.getElementById("go-bank-cart-btn")?.addEventListener("click", () => {
+  if (!campaign?.active || sheetMode === "admin") return;
+  if (!uid()) { window.openAuthChoiceModal?.() || window.login?.(); return; }
+  if (!document.getElementById("go-bank-modal")?.classList.contains("is-open")) modal(true);
+  renderCart();
+});
+paintCartBadge();
