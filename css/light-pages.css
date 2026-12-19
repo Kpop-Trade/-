@@ -476,7 +476,7 @@ body.is-light-page.my-page-tab-active .liquid-nav-dock-bg {
   background: linear-gradient(
     to top,
     #F5F5F7 0%,
-    #F5F5F7 calc(env(safe-area-inset-bottom, 0px) + 22px),
+    #F5F5F7 calc(var(--app-safe-bottom, env(safe-area-inset-bottom, 0px)) + 22px),
     color-mix(in srgb, #F5F5F7 58%, transparent) 58%,
     transparent 100%
   ) !important;

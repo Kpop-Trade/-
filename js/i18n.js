@@ -37,6 +37,7 @@
     "auth.terms": { ja: "利用規約", en: "Terms of Use", ko: "이용약관" },
     "auth.privacy": { ja: "プライバシーポリシー", en: "Privacy Policy", ko: "개인정보처리방침" },
     "auth.browserTitle": { ja: "ブラウザに移動してください", en: "Open this page in your browser", ko: "브라우저에서 이 페이지를 여세요" },
+    "auth.xSafariHint": { ja: "Safariで開くとログインが維持されます", en: "Open in Safari to stay signed in", ko: "Safari에서 열면 로그인이 유지됩니다" },
     "auth.browserLead": { ja: "iPhoneはSafari、AndroidはGoogle（Chrome）で開き直してください。", en: "On iPhone, reopen this page in Safari. On Android, use Google Chrome.", ko: "iPhone에서는 Safari로, Android에서는 Google Chrome으로 다시 열어 주세요." },
     "auth.copyUrl": { ja: "URLをコピー", en: "Copy URL", ko: "URL 복사" },
     "auth.emailLoginPrompt": { ja: "このままメールアドレスで登録・ログインする", en: "Continue with email", ko: "이메일로 계속하기" },

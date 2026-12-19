@@ -217,7 +217,7 @@
       style.textContent = `
         .dg-badge{display:inline-flex;align-items:center;white-space:nowrap;border:1px solid rgba(255,255,255,.75);border-radius:999px;padding:3px 8px;background:rgba(255,255,255,.78);font-size:10px;font-weight:800;color:#5d456c;box-shadow:0 2px 8px #70518514}
         .dg-streak{color:#a34862}.dg-points{color:#8b6a12}
-        .dg-pill{position:fixed;z-index:10030;left:50%;bottom:max(18px,env(safe-area-inset-bottom));transform:translateX(-50%);display:flex;align-items:center;gap:6px;max-width:calc(100vw - 24px);padding:5px;border:1px solid #ffffffb8;border-radius:999px;background:linear-gradient(110deg,#fff8fd,#f4fbff 52%,#fff7e6);box-shadow:0 12px 35px #49315135}
+        .dg-pill{position:fixed;z-index:10030;left:50%;bottom:max(18px,var(--app-safe-bottom, env(safe-area-inset-bottom, 0px)));transform:translateX(-50%);display:flex;align-items:center;gap:6px;max-width:calc(100vw - 24px);padding:5px;border:1px solid #ffffffb8;border-radius:999px;background:linear-gradient(110deg,#fff8fd,#f4fbff 52%,#fff7e6);box-shadow:0 12px 35px #49315135}
         .dg-pill[hidden],.dg-modal[hidden]{display:none}
         .dg-pill-open{border:0;border-radius:999px;background:transparent;padding:10px 14px;color:#604263;font-size:12px;font-weight:800;white-space:nowrap}
         .dg-pill-close{width:32px;height:32px;border:0;border-radius:50%;background:#ffffffa8;color:#705f75;font-size:18px}
@@ -1293,7 +1293,6 @@
       return;
     }
     if (fromTap) playTearSound(0.8);
-    try { window.kpFireHaptic?.(fromTap ? "strong" : "light"); } catch (_) {}
     const rarity = previewRarity || state?.pendingRarity || "N";
     if (!fromTap && GACHA_FX_CONFIG.resistanceRarities.includes(rarity)
       && !hasResisted) {
@@ -1375,22 +1374,8 @@
     if (vibrate && rarity === "UR") triggerVibration(GACHA_FX_CONFIG.vibration.teaser);
   }
 
-  function triggerVibration(pattern) {
-    const strong = Array.isArray(pattern) ? pattern.some((value) => Number(value) >= 80) : Number(pattern) >= 30;
-    try {
-      if (typeof window.kpFireHaptic === "function") {
-        window.kpFireHaptic(strong ? "strong" : "light");
-        return;
-      }
-    } catch (error) {
-      console.warn("Daily gacha haptic helper is unavailable:", error);
-    }
-    if (typeof navigator.vibrate !== "function") return;
-    try {
-      navigator.vibrate(pattern);
-    } catch (error) {
-      console.warn("Daily gacha vibration is unavailable:", error);
-    }
+  function triggerVibration() {
+    // Haptics are limited to drawer open, like, and pull-to-refresh.
   }
 
   async function playRevealSequence(result) {

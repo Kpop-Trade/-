@@ -157,7 +157,7 @@ body.is-dark-nav #main-content {
   margin: 0 !important;
   padding-right: 0 !important;
   padding-left: 0 !important;
-  padding-top: env(safe-area-inset-top, 0px) !important;
+  padding-top: var(--app-safe-top, env(safe-area-inset-top, 0px)) !important;
 }
 
 html.is-dark-nav #main-content > #collections-section,

@@ -2,6 +2,7 @@ import {
   useEffect,
   useLayoutEffect,
   useMemo,
+  useRef,
   useState,
   type PointerEvent as ReactPointerEvent,
   type ReactNode,
@@ -10,15 +11,17 @@ import {
 import { GlassStyles, GlassTabs } from './components/liquid-glass'
 import { layoutLiquidNavPill } from './nav-pill'
 
-export type LiquidNavTab = 'home' | 'search' | 'collections' | 'binder' | 'mypage'
+export type LiquidNavTab = 'home' | 'search' | 'binder' | 'cart' | 'mypage'
 
 const TAB_TO_LEGACY: Record<LiquidNavTab, string> = {
   home: 'home',
   search: 'search',
-  collections: 'collections',
   binder: 'binder',
+  cart: 'cart',
   mypage: 'mypage',
 }
+
+const CART_KEY = 'mybias_go_cart_official'
 
 function IconHome({ filled = false }: { filled?: boolean }) {
   if (filled) {
@@ -52,18 +55,19 @@ function IconSearch({ filled = false }: { filled?: boolean }) {
   )
 }
 
-function IconCollection({ filled = false }: { filled?: boolean }) {
+function IconCart({ filled = false }: { filled?: boolean }) {
   if (filled) {
     return (
       <svg viewBox="0 0 24 24" fill="currentColor" aria-hidden="true">
-        <path fillRule="evenodd" d="M5.5 3.2h13.2A1.8 1.8 0 0120.5 5v14a1.8 1.8 0 01-1.8 1.8H5.5A1.8 1.8 0 013.7 19V5a1.8 1.8 0 011.8-1.8zM8 8.1a.9.9 0 000 1.8h8a.9.9 0 100-1.8H8zm0 3.6a.9.9 0 000 1.8h8a.9.9 0 100-1.8H8zm0 3.6a.9.9 0 000 1.8h5a.9.9 0 100-1.8H8z" />
+        <path fillRule="evenodd" d="M2.2 3.4a1 1 0 011-1H5a1 1 0 01.98.8L6.4 6H20a1 1 0 01.97 1.24l-1.6 6.4A2 2 0 0117.43 15H8.2l.3 1.2a1 1 0 00.97.8H18a1 1 0 110 2H9.47a3 3 0 01-2.9-2.24L4.2 5.4H3.2a1 1 0 01-1-1zm6.3 14.1a1.4 1.4 0 100 2.8 1.4 1.4 0 000-2.8zm8.2 0a1.4 1.4 0 100 2.8 1.4 1.4 0 000-2.8z" />
       </svg>
     )
   }
   return (
     <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="1.95" aria-hidden="true">
-      <path strokeLinecap="round" strokeLinejoin="round" d="M4 5.5A1.5 1.5 0 015.5 4H20v16H5.5A1.5 1.5 0 014 18.5z" />
-      <path strokeLinecap="round" d="M8 8h8M8 12h8M8 16h5" />
+      <path strokeLinecap="round" strokeLinejoin="round" d="M3 4h2.2l1.2 11.2a1.6 1.6 0 001.6 1.4H17a1.6 1.6 0 001.56-1.25L20.2 8H6.2" />
+      <circle cx="9" cy="20" r="1.25" fill="currentColor" stroke="none" />
+      <circle cx="17" cy="20" r="1.25" fill="currentColor" stroke="none" />
     </svg>
   )
 }
@@ -153,14 +157,36 @@ function navigate(tab: LiquidNavTab) {
   w.switchTab?.(TAB_TO_LEGACY[tab])
 }
 
-function legacyToTab(name: string | null | undefined): LiquidNavTab {
+function readStoredCartCount() {
+  const live = (window as Window & { __goCartDetail?: { count?: number } }).__goCartDetail
+  if (live && Number.isFinite(Number(live.count))) return Math.max(0, Math.floor(Number(live.count)))
+  try {
+    const raw = JSON.parse(localStorage.getItem(CART_KEY) || 'null') as { items?: Array<{ qty?: number }> } | null
+    const items = Array.isArray(raw?.items) ? raw.items : []
+    return items.reduce((sum, item) => sum + Math.max(0, Math.min(20, Math.floor(Number(item?.qty) || 0))), 0)
+  } catch {
+    return 0
+  }
+}
+
+function legacyToTab(name: string | null | undefined): LiquidNavTab | null {
   const n = String(name || 'home')
+  if (n === 'post') return null
   if (n === 'search' || n === 'autogo' || n === 'likes') return 'search'
-  if (n === 'collections' || n === 'post' || n === 'collection') return 'collections'
-  if (n === 'binder') return 'binder'
+  if (n === 'cart') return 'cart'
+  if (n === 'binder' || n === 'collections' || n === 'collection' || n === 'mycards') return 'binder'
   if (n === 'mypage') return 'mypage'
-  if (n === 'mycards') return 'collections'
   return 'home'
+}
+
+function isXWebView() {
+  const root = document.documentElement
+  if (root.classList.contains('is-x-webview')) return true
+  if (/Twitter|TwitterAndroid|X\/|X-iOS/i.test(navigator.userAgent || '')) {
+    root.classList.add('is-x-webview')
+    return true
+  }
+  return false
 }
 
 export function LiquidNav({ initialTab = 'home' }: { initialTab?: LiquidNavTab }) {
@@ -168,6 +194,8 @@ export function LiquidNav({ initialTab = 'home' }: { initialTab?: LiquidNavTab }
   const [compact, setCompact] = useState(false)
   const [pressing, setPressing] = useState(false)
   const [dark, setDark] = useState(() => document.documentElement.classList.contains('is-dark-nav'))
+  const [cartCount, setCartCount] = useState(() => readStoredCartCount())
+  const pendingNavRef = useRef<LiquidNavTab | null>(null)
 
   const options = useMemo(
     () =>
@@ -175,14 +203,24 @@ export function LiquidNav({ initialTab = 'home' }: { initialTab?: LiquidNavTab }
         { value: 'home' as const, label: <TabFace icon={<IconHome filled={tab === 'home'} />} text="ホーム" />, 'aria-label': 'ホーム' },
         { value: 'search' as const, label: <TabFace icon={<IconSearch filled={tab === 'search'} />} text="探す" />, 'aria-label': '探す' },
         {
-          value: 'collections' as const,
-          label: <TabFace icon={<IconCollection filled={tab === 'collections'} />} text="コレクション" />,
-          'aria-label': 'コレクション',
+          value: 'cart' as const,
+          label: (
+            <TabFace
+              icon={
+                <span className="liquid-nav-cart-icon">
+                  <IconCart filled={tab === 'cart'} />
+                  <b className="liquid-nav-cart-badge" hidden={cartCount < 1}>{cartCount > 99 ? '99+' : cartCount}</b>
+                </span>
+              }
+              text="カート"
+            />
+          ),
+          'aria-label': cartCount > 0 ? `カート ${cartCount}点` : 'カート',
         },
         { value: 'binder' as const, label: <TabFace icon={<IconBinder filled={tab === 'binder'} />} text="バインダー" />, 'aria-label': 'バインダー' },
         { value: 'mypage' as const, label: <TabFace icon={<IconMyPage filled={tab === 'mypage'} />} text="マイページ" />, 'aria-label': 'マイページ' },
       ] as const,
-    [tab],
+    [tab, cartCount],
   )
 
   useEffect(() => {
@@ -194,11 +232,16 @@ export function LiquidNav({ initialTab = 'home' }: { initialTab?: LiquidNavTab }
     const onSetTab = (event: Event) => {
       const detail = (event as CustomEvent<string>).detail
       const next = legacyToTab(detail)
+      if (!next) return
       setTab(next)
       setCompact(false)
       requestAnimationFrame(applyDockBg)
     }
     window.addEventListener('liquid-nav-set-tab', onSetTab as EventListener)
+    const onCart = () => setCartCount(readStoredCartCount())
+    window.addEventListener('go-cart-changed', onCart)
+    window.addEventListener('storage', onCart)
+    onCart()
 
     const mo = new MutationObserver(() => {
       const nextDark = document.documentElement.classList.contains('is-dark-nav')
@@ -210,6 +253,10 @@ export function LiquidNav({ initialTab = 'home' }: { initialTab?: LiquidNavTab }
 
     let lastY = Math.max(0, window.scrollY || window.pageYOffset || 0)
     const onScroll = () => {
+      if (isXWebView()) {
+        setCompact(false)
+        return
+      }
       const y = window.scrollY || window.pageYOffset || 0
       if (y < 0) return
       const dy = y - lastY
@@ -217,10 +264,14 @@ export function LiquidNav({ initialTab = 'home' }: { initialTab?: LiquidNavTab }
       else if (dy >= 20) setCompact(true)
       lastY = y
     }
-    window.addEventListener('scroll', onScroll, { passive: true })
+    if (!isXWebView()) {
+      window.addEventListener('scroll', onScroll, { passive: true })
+    }
 
     return () => {
       window.removeEventListener('liquid-nav-set-tab', onSetTab as EventListener)
+      window.removeEventListener('go-cart-changed', onCart)
+      window.removeEventListener('storage', onCart)
       window.removeEventListener('scroll', onScroll)
       mo.disconnect()
       document.body.classList.remove('has-liquid-nav')
@@ -251,7 +302,7 @@ export function LiquidNav({ initialTab = 'home' }: { initialTab?: LiquidNavTab }
     const ro = new ResizeObserver(() => layoutLiquidNavPill(bar))
     ro.observe(bar)
     return () => ro.disconnect()
-  }, [tab, dark])
+  }, [tab, dark, cartCount])
 
   const onPressStart = (event: ReactPointerEvent | ReactTouchEvent) => {
     if ('button' in event && event.button > 0) return
@@ -275,8 +326,14 @@ export function LiquidNav({ initialTab = 'home' }: { initialTab?: LiquidNavTab }
           onValueChange={(next) => {
             setTab(next)
             setCompact(false)
-            navigate(next)
-            requestAnimationFrame(applyDockBg)
+            pendingNavRef.current = next
+            // Paint the pill first. Page work waits until the next frame so iOS
+            // can finish the tab switch before binder rendering starts.
+            requestAnimationFrame(() => {
+              if (pendingNavRef.current !== next) return
+              navigate(next)
+              requestAnimationFrame(applyDockBg)
+            })
           }}
           options={[...options]}
           size="lg"

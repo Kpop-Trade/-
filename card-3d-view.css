@@ -48,7 +48,7 @@
   flex-direction: column;
   align-items: center;
   justify-content: center;
-  padding: calc(18px + env(safe-area-inset-top, 0px)) 18px calc(18px + env(safe-area-inset-bottom, 0px));
+  padding: calc(18px + var(--app-safe-top, env(safe-area-inset-top, 0px))) 18px calc(18px + var(--app-safe-bottom, env(safe-area-inset-bottom, 0px)));
   background: #000000;
   color: #fff;
   touch-action: none;
@@ -63,7 +63,7 @@
 
 .card-3d-close {
   position: absolute;
-  top: calc(16px + env(safe-area-inset-top));
+  top: calc(16px + var(--app-safe-top, env(safe-area-inset-top, 0px)));
   right: 16px;
   display: grid;
   width: 44px;
@@ -323,7 +323,7 @@
   display: flex;
   position: absolute;
   left: 50%;
-  bottom: calc(28px + env(safe-area-inset-bottom));
+  bottom: calc(28px + var(--app-safe-bottom, env(safe-area-inset-bottom, 0px)));
   width: max-content;
   transform: translateX(-50%);
   align-items: center;

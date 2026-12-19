@@ -1,0 +1,260 @@
+(function () {
+  const CART_KEY = "mybias_go_cart_official";
+  const selected = new Set();
+  let addressHtml = "";
+  let addressLoadedFor = "";
+
+  function cartStorageKey() {
+    const uid = window.__readFirebaseUser?.()?.uid || window.currentUser?.uid || "";
+    return uid ? `${CART_KEY}:user:${encodeURIComponent(uid)}` : CART_KEY;
+  }
+
+  function esc(value) {
+    return String(value ?? "").replace(/[&<>"']/g, (ch) => {
+      if (ch === "&") return "&" + "amp;";
+      if (ch === "<") return "&" + "lt;";
+      if (ch === ">") return "&" + "gt;";
+      if (ch === '"') return "&" + "quot;";
+      return "&" + "#39;";
+    });
+  }
+  function yen(n) {
+    return "¥" + Number(n || 0).toLocaleString("ja-JP");
+  }
+  function decodeId(id) {
+    try { return decodeURIComponent(String(id || "")); } catch (_) { return String(id || ""); }
+  }
+  function readFallback() {
+    try {
+      const raw = JSON.parse(localStorage.getItem(cartStorageKey()) || "null");
+      const items = Array.isArray(raw)
+        ? raw
+        : [raw?.items, raw?.cartItems, raw?.cart, raw?.lines, raw?.products].find(Array.isArray)
+          || (raw?.memberId || raw?.productId || raw?.id ? [raw] : []);
+      return items.map((item) => ({
+        memberId: String(item?.memberId || item?.productId || item?.id || ""),
+        qty: Math.max(0, Math.min(20, Math.floor(Number(item?.qty ?? item?.quantity ?? item?.count) || 0)))
+      })).filter((item) => item.memberId && item.qty > 0);
+    } catch (_) {
+      return [];
+    }
+  }
+  function detail() {
+    if (typeof window.getGoCartDetail === "function") return window.getGoCartDetail();
+    const stored = readFallback();
+    return {
+      ready: false,
+      active: false,
+      title: "公式 共同購入",
+      shippingFee: 0,
+      photo: "",
+      lines: [],
+      stored,
+      missing: [],
+      count: stored.reduce((sum, row) => sum + row.qty, 0)
+    };
+  }
+  function orderableLines(data) {
+    if (data.ready) return data.lines || [];
+    return (data.stored || []).map((row) => ({
+      memberId: row.memberId,
+      memberName: decodeId(row.memberId),
+      kind: "",
+      qty: row.qty,
+      unitPrice: 0,
+      pending: true
+    }));
+  }
+  const seen = new Set();
+  function syncSelection(lines) {
+    const ids = new Set(lines.map((line) => String(line.memberId)));
+    Array.from(selected).forEach((id) => { if (!ids.has(id)) selected.delete(id); });
+    Array.from(seen).forEach((id) => { if (!ids.has(id)) seen.delete(id); });
+    lines.forEach((line) => {
+      const id = String(line.memberId);
+      if (seen.has(id)) return;
+      seen.add(id);
+      selected.add(id);
+    });
+  }
+  function lineName(line) {
+    const name = line.memberName || decodeId(line.memberId);
+    return line.kind ? `${name} / ${line.kind}` : name;
+  }
+
+  async function loadAddress() {
+    const uid = window.currentUser?.uid || window.auth?.currentUser?.uid || "";
+    if (!uid || typeof window.loadPrivateShipping !== "function") {
+      addressHtml = `<button type="button" class="cart-address" data-cart-address><span>配送先</span><strong>ログインすると住所を表示できます</strong></button>`;
+      addressLoadedFor = "";
+      return;
+    }
+    if (addressLoadedFor === uid && addressHtml) return;
+    let ship = {};
+    try { ship = await window.loadPrivateShipping(uid) || {}; } catch (_) { ship = {}; }
+    const place = [ship.name, ship.zip, ship.address1, ship.address2].filter(Boolean).join(" ");
+    addressHtml = place
+      ? `<button type="button" class="cart-address" data-cart-address><span>配送先</span><strong>${esc(place)}</strong></button>`
+      : `<button type="button" class="cart-address" data-cart-address><span>配送先</span><strong>未登録です。住所を設定</strong></button>`;
+    addressLoadedFor = uid;
+  }
+
+  function render(data) {
+    const root = document.getElementById("cart-page-body");
+    if (!root || document.getElementById("cart-page")?.classList.contains("hidden")) return;
+    const lines = orderableLines(data);
+    const missing = data.ready ? (data.missing || []) : [];
+    if (!lines.length && !missing.length) {
+      selected.clear();
+      seen.clear();
+    } else syncSelection(lines);
+    const checked = lines.filter((line) => selected.has(String(line.memberId)));
+    const goods = checked.reduce((sum, line) => sum + (Number(line.unitPrice) || 0) * line.qty, 0);
+    const shipping = checked.length ? Number(data.shippingFee) || 0 : 0;
+    const total = goods + shipping;
+    const allOn = lines.length > 0 && checked.length === lines.length;
+    const thumb = data.photo
+      ? `<img class="cart-thumb" src="${esc(data.photo)}" alt="">`
+      : `<span class="cart-thumb is-empty" aria-hidden="true"></span>`;
+    const rows = lines.map((line) => {
+      const id = String(line.memberId);
+      const on = selected.has(id);
+      return `<article class="cart-line">
+        <input type="checkbox" data-cart-check="${esc(id)}" ${on ? "checked" : ""} aria-label="${esc(lineName(line))}を選択">
+        ${thumb}
+        <div class="cart-line-copy">
+          <strong>${esc(data.title || "公式 共同購入")}</strong>
+          <span>${esc(line.memberName || decodeId(id))}</span>
+          ${line.kind ? `<span>${esc(line.kind)}</span>` : ""}
+          <em class="cart-tag">共同購入</em>
+        </div>
+      </article>
+      <div class="cart-edit${on ? "" : " is-off"}">
+        <div class="cart-edit-name">${esc(lineName(line))}</div>
+        <button type="button" class="cart-edit-remove" data-cart-remove="${esc(id)}" aria-label="削除">×</button>
+        <div class="cart-stepper">
+          <button type="button" data-cart-dec="${esc(id)}" aria-label="数量を減らす" ${data.ready ? "" : "disabled"}>−</button>
+          <span>${esc(line.qty)}</span>
+          <button type="button" data-cart-inc="${esc(id)}" aria-label="数量を増やす" ${data.ready && line.qty < 20 ? "" : "disabled"}>＋</button>
+        </div>
+        <div class="cart-price">${line.pending ? "確認中" : yen((Number(line.unitPrice) || 0) * line.qty)}</div>
+      </div>`;
+    }).join("");
+    const missingHtml = missing.length ? `<section class="cart-group"><h2>現在申し込めない商品</h2><p class="cart-group-note">募集から外れたため、削除できます。</p>${missing.map((row) => `<div class="cart-line"><span></span><span class="cart-thumb is-empty"></span><div class="cart-line-copy"><strong>${esc(decodeId(row.memberId))}</strong><span>${esc(row.qty)}点</span></div></div>`).join("")}</section>` : "";
+    root.innerHTML = `
+      ${addressHtml}
+      ${lines.length || missing.length ? `<div class="cart-bulk">
+        <label><input type="checkbox" data-cart-all ${allOn ? "checked" : ""}>全て</label>
+        <div class="cart-bulk-actions">
+          ${missing.length ? `<button type="button" class="cart-text-btn" data-cart-drop-missing>品切れ商品を削除</button>` : ""}
+          <button type="button" class="cart-text-btn" data-cart-delete>削除</button>
+        </div>
+      </div>
+      <section class="cart-group">
+        <h2>${esc(data.title || "公式 共同購入")}</h2>
+        <p class="cart-group-note">同時発送される商品をまとめました。入金確認後にまとめて発送します。</p>
+        ${rows || `<p class="cart-group-note">申し込める商品はありません。</p>`}
+        <button type="button" class="cart-outline" data-cart-checkout ${checked.length && data.ready ? "" : "disabled"}>今すぐ申し込む</button>
+      </section>
+      ${missingHtml}
+      <section class="cart-summary" aria-label="ご注文金額">
+        <h2 style="margin:0 0 8px;font-size:15px">ご注文金額</h2>
+        <div><span>商品合計</span><strong>${yen(goods)}</strong></div>
+        <div><span>想定送料</span><strong>${yen(shipping)}</strong></div>
+        <hr>
+        <p class="is-total"><span>合計想定金額</span><strong>${yen(total)}</strong></p>
+      </section>
+      <button type="button" class="cart-pay" data-cart-checkout ${checked.length && data.ready ? "" : "disabled"}>選択した商品を申し込む</button>`
+      : `<div class="cart-empty">
+          <div class="cart-empty-icon" aria-hidden="true"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.7"><path stroke-linecap="round" stroke-linejoin="round" d="M3 4h2.2l1.2 11.2a1.6 1.6 0 001.6 1.4H17a1.6 1.6 0 001.56-1.25L20.2 8H6.2"/><circle cx="9" cy="20" r="1.2" fill="currentColor" stroke="none"/><circle cx="17" cy="20" r="1.2" fill="currentColor" stroke="none"/></svg></div>
+          <p>カートに商品が入っていません（公式・共同購入の商品がここに入ります）</p>
+          <button type="button" class="cart-outline" data-cart-shop>お買い物はこちら</button>
+        </div>`}
+    `;
+  }
+
+  async function paint() {
+    await loadAddress();
+    if (window.currentPageTab === "cart") render(detail());
+  }
+
+  function shop() {
+    const data = detail();
+    if (data.active && typeof window.openGoBankSheet === "function") {
+      window.openGoBankSheet();
+      return;
+    }
+    if (typeof window.openSearchPage === "function") window.openSearchPage();
+    else window.switchTab?.("home");
+  }
+  async function checkout() {
+    const data = detail();
+    const ids = orderableLines(data).filter((line) => selected.has(String(line.memberId)) && !line.pending).map((line) => line.memberId);
+    if (!ids.length) {
+      window.showToast?.("申し込む商品を選択してください", "info");
+      return;
+    }
+    if (typeof window.openGoCartCheckout === "function") await window.openGoCartCheckout(ids);
+    else window.openGoBankSheet?.();
+  }
+
+  document.getElementById("cart-page")?.addEventListener("click", (event) => {
+    const target = event.target.closest("[data-cart-shop],[data-cart-checkout],[data-cart-address],[data-cart-all],[data-cart-check],[data-cart-remove],[data-cart-dec],[data-cart-inc],[data-cart-delete],[data-cart-drop-missing]");
+    if (!target) return;
+    if (target.hasAttribute("data-cart-shop")) { shop(); return; }
+    if (target.hasAttribute("data-cart-address")) {
+      if (typeof window.openAddressBook === "function") window.openAddressBook();
+      else window.showToast?.("住所設定を開けませんでした", "error");
+      addressLoadedFor = "";
+      return;
+    }
+    if (target.hasAttribute("data-cart-checkout")) { checkout(); return; }
+    const data = detail();
+    const lines = orderableLines(data);
+    if (target.hasAttribute("data-cart-all")) {
+      if (target.checked) lines.forEach((line) => selected.add(String(line.memberId)));
+      else selected.clear();
+      render(data);
+      return;
+    }
+    const id = target.getAttribute("data-cart-check") || target.getAttribute("data-cart-remove") || target.getAttribute("data-cart-dec") || target.getAttribute("data-cart-inc");
+    if (target.hasAttribute("data-cart-check") && id) {
+      if (target.checked) selected.add(id);
+      else selected.delete(id);
+      render(data);
+      return;
+    }
+    if (target.hasAttribute("data-cart-delete")) {
+      const ids = lines.filter((line) => selected.has(String(line.memberId))).map((line) => line.memberId);
+      if (!ids.length) { window.showToast?.("削除する商品を選択してください", "info"); return; }
+      window.removeGoCartIds?.(ids);
+      ids.forEach((item) => selected.delete(String(item)));
+      return;
+    }
+    if (target.hasAttribute("data-cart-drop-missing")) {
+      window.removeGoCartIds?.((data.missing || []).map((row) => row.memberId));
+      return;
+    }
+    const current = lines.find((line) => String(line.memberId) === String(id));
+    if (!current || !id) return;
+    if (target.hasAttribute("data-cart-remove")) {
+      window.setGoCartQty?.(id, 0);
+      selected.delete(String(id));
+      return;
+    }
+    if (target.hasAttribute("data-cart-dec")) window.setGoCartQty?.(id, current.qty - 1);
+    if (target.hasAttribute("data-cart-inc")) window.setGoCartQty?.(id, current.qty + 1);
+  });
+
+  window.renderCartPage = paint;
+  window.addEventListener("go-cart-changed", () => { if (window.currentPageTab === "cart") render(detail()); });
+  window.addEventListener("focus", () => {
+    if (window.currentPageTab !== "cart") return;
+    addressLoadedFor = "";
+    paint();
+  });
+  document.getElementById("cart-page-back")?.addEventListener("click", () => {
+    const back = window.__cartReturnTab && window.__cartReturnTab !== "cart" ? window.__cartReturnTab : "home";
+    window.switchTab?.(back);
+  });
+})();

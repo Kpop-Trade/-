@@ -70,8 +70,8 @@ function mountConfirm(
 function legacyTabName(name: string | null | undefined): LiquidNavTab {
   const n = String(name || 'home')
   if (n === 'search' || n === 'autogo' || n === 'likes') return 'search'
-  if (n === 'collections' || n === 'post' || n === 'collection' || n === 'mycards') return 'collections'
-  if (n === 'binder') return 'binder'
+  if (n === 'cart') return 'cart'
+  if (n === 'binder' || n === 'collections' || n === 'collection' || n === 'mycards') return 'binder'
   if (n === 'mypage') return 'mypage'
   return 'home'
 }

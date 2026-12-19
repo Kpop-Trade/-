@@ -7,14 +7,15 @@
   }
 
   function readPreferredTab() {
-    if (window.__binderHubPreferredTab === "cards" || window.__binderHubPreferredTab === "binder") {
+    const allowed = ["cards", "binder", "collection"];
+    if (allowed.includes(window.__binderHubPreferredTab)) {
       const tab = window.__binderHubPreferredTab;
       window.__binderHubPreferredTab = null;
       return tab;
     }
     try {
       const saved = localStorage.getItem("mybias_binder_hub_tab");
-      if (saved === "cards" || saved === "binder") return saved;
+      if (allowed.includes(saved)) return saved;
     } catch (_) {}
     return "cards";
   }
@@ -40,18 +41,13 @@
   }
 
   function setTabButtons(tab) {
-    const cardsBtn = byId("binder-hub-tab-cards");
-    const binderBtn = byId("binder-hub-tab-binder");
-    if (cardsBtn) {
-      const on = tab === "cards";
-      cardsBtn.setAttribute("aria-selected", on ? "true" : "false");
-      cardsBtn.classList.toggle("is-active", on);
-    }
-    if (binderBtn) {
-      const on = tab === "binder";
-      binderBtn.setAttribute("aria-selected", on ? "true" : "false");
-      binderBtn.classList.toggle("is-active", on);
-    }
+    ["cards", "binder", "collection"].forEach((key) => {
+      const button = byId("binder-hub-tab-" + key);
+      if (!button) return;
+      const on = tab === key;
+      button.setAttribute("aria-selected", on ? "true" : "false");
+      button.classList.toggle("is-active", on);
+    });
   }
 
   function showGuestCardsPrompt(show) {
@@ -61,11 +57,19 @@
     void show;
   }
 
+  function hideCollection() {
+    const panel = byId("binder-hub-collection-panel");
+    const collections = byId("collections-section");
+    if (panel) panel.classList.add("hidden");
+    if (collections) collections.classList.add("hidden");
+  }
+
   function activateCardsPanel() {
     const cardsPanel = byId("binder-hub-cards-panel");
     const binderPanel = byId("binder-hub-binder-panel");
     const mycards = byId("mycards-section");
     const binder = byId("digital-binder-page");
+    hideCollection();
     if (cardsPanel) cardsPanel.classList.remove("hidden");
     if (binderPanel) binderPanel.classList.add("hidden");
     if (binder) {
@@ -93,6 +97,7 @@
     const binderPanel = byId("binder-hub-binder-panel");
     const mycards = byId("mycards-section");
     const binder = byId("digital-binder-page");
+    hideCollection();
     if (cardsPanel) cardsPanel.classList.add("hidden");
     if (binderPanel) binderPanel.classList.remove("hidden");
     showGuestCardsPrompt(false);
@@ -112,12 +117,44 @@
     }
   }
 
+  function activateCollectionPanel() {
+    const cardsPanel = byId("binder-hub-cards-panel");
+    const binderPanel = byId("binder-hub-binder-panel");
+    const collectionPanel = byId("binder-hub-collection-panel");
+    const mycards = byId("mycards-section");
+    const binder = byId("digital-binder-page");
+    const collections = byId("collections-section");
+    if (cardsPanel) cardsPanel.classList.add("hidden");
+    if (binderPanel) binderPanel.classList.add("hidden");
+    if (collectionPanel) collectionPanel.classList.remove("hidden");
+    if (mycards) {
+      mycards.classList.add("hidden");
+      mycards.setAttribute("aria-hidden", "true");
+    }
+    if (binder) {
+      binder.classList.add("hidden");
+      binder.setAttribute("aria-hidden", "true");
+    }
+    showGuestCardsPrompt(false);
+    if (collections && collectionPanel && collections.parentElement !== collectionPanel) {
+      collectionPanel.appendChild(collections);
+    }
+    if (collections) {
+      collections.classList.add("is-hub-embedded");
+      collections.classList.remove("hidden");
+    }
+    if (typeof window.renderCollectionsPage === "function") {
+      try { window.renderCollectionsPage(); } catch (error) { console.warn("コレクション表示に失敗:", error); }
+    }
+  }
+
   window.setBinderHubTab = function (tab) {
-    hubTab = tab === "binder" ? "binder" : "cards";
+    hubTab = tab === "binder" || tab === "collection" ? tab : "cards";
     mountPanels();
     setTabButtons(hubTab);
     persistTab(hubTab);
     if (hubTab === "binder") activateBinderPanel();
+    else if (hubTab === "collection") activateCollectionPanel();
     else activateCardsPanel();
     const binderTab = hubTab === "binder";
     document.documentElement.classList.toggle("binder-hub-binder-tab", binderTab);
@@ -153,6 +190,7 @@
       mycards.classList.add("hidden");
       mycards.setAttribute("aria-hidden", "true");
     }
+    hideCollection();
     showGuestCardsPrompt(false);
     if (typeof window.closeDigitalBinderPage === "function") {
       window.closeDigitalBinderPage({ fromTabSwitch: true });

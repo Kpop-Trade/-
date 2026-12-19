@@ -1,6 +1,7 @@
-import { Timestamp, onSnapshot, collection, doc, getDoc, getDocs, setDoc, addDoc, updateDoc, query, where, orderBy, limit, serverTimestamp } from "https://www.gstatic.com/firebasejs/10.8.0/firebase-firestore.js";
+import { Timestamp, onSnapshot, collection, doc, getDoc, getDocs, setDoc, addDoc, updateDoc, query, where, orderBy, limit, serverTimestamp, writeBatch } from "https://www.gstatic.com/firebasejs/10.8.0/firebase-firestore.js";
 import { getApp } from "https://www.gstatic.com/firebasejs/10.8.0/firebase-app.js";
 import { getFunctions, httpsCallable } from "https://www.gstatic.com/firebasejs/10.8.0/firebase-functions.js";
+import { getAuth, onAuthStateChanged } from "https://www.gstatic.com/firebasejs/10.8.0/firebase-auth.js";
 import { getStorage, ref as storageRef, uploadBytesResumable, getDownloadURL, deleteObject } from "https://www.gstatic.com/firebasejs/10.8.0/firebase-storage.js";
 
 const CAMPAIGN_ID = "official";
@@ -9,11 +10,16 @@ const STATUS_LABEL = {
   awaiting_payment: "入金待ち",
   reported: "振込報告済み",
   confirmed: "入金確認済み",
+  paid: "入金確認済み",
   preparing: "発送準備中",
   shipped: "発送済み",
-  cancelled: "キャンセル"
+  cancelled: "キャンセル",
+  refund_pending: "返金待ち",
+  refunded: "返金完了"
 };
 const MEMBERS = ["ウォニ", "ミンジュ", "イロハ", "モカ", "ユナ"];
+const RECEIPT_EMAIL_MISSING = "メールアドレス未登録";
+const CHECKOUT_SHIPPING_TIMEOUT_MS = 15000;
 const PROGRESS_STEPS = [
   ["recruiting", "募集・確認中"],
   ["collecting", "振込受付中"],
@@ -29,6 +35,13 @@ let submitting = false;
 const CART_KEY = "mybias_go_cart_official";
 const QTY_MAX = 20;
 let sheetMode = "shop";
+let checkoutIds = null;
+let cartMemory = null;
+let cartMemoryKey = "";
+let cartMemoryInvalid = false;
+let cartAuthResolved = false;
+let cartOwnerUid = "";
+let cartAuthListenerInstalled = false;
 const draftQty = {};
 const GO_PHOTO_MAX = 10;
 const GO_PHOTO_EDGE = 1280;
@@ -43,6 +56,8 @@ let galleryState = { urls: [], index: 0 };
 function db() { return window.db; }
 function storage() { return getStorage(getApp()); }
 function uid() { return window.currentUser?.uid || window.auth?.currentUser?.uid || ""; }
+function authEmail() { return String(window.auth?.currentUser?.email || window.currentUser?.email || "").trim(); }
+function validEmail(value) { return /^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(String(value || "").trim()); }
 function esc(value) {
   return String(value ?? "").replace(/[&<>"']/g, (ch) => {
     if (ch === "&") return "&" + "amp;";
@@ -100,11 +115,22 @@ function title(text) {
   if (el) el.textContent = text;
 }
 
-function offeredMembers() {
-  return (Array.isArray(campaign?.members) ? campaign.members : []).filter((m) => Number(m.unitPrice) > 0 && m.name);
-}
 function productKind(member) {
   return String(member?.kind || member?.type || member?.category || member?.option || "").trim();
+}
+function productKey(member) {
+  const id = String(member?.id || "").trim();
+  if (id) return id;
+  const name = String(member?.name || member?.memberName || "").trim();
+  const kind = productKind(member);
+  if (!name) return "";
+  return encodeURIComponent(kind ? `${name}/${kind}` : name);
+}
+function offeredMembers() {
+  return (Array.isArray(campaign?.members) ? campaign.members : [])
+    .filter((m) => Number(m.unitPrice) > 0 && (m.name || m.memberName))
+    .map((m) => ({ ...m, id: productKey(m), name: m.name || m.memberName }))
+    .filter((m) => m.id);
 }
 function lineName(member) {
   const name = member?.name || member?.memberName || "";
@@ -114,29 +140,76 @@ function lineName(member) {
 function clampQty(value) {
   return Math.max(0, Math.min(QTY_MAX, Math.floor(Number(value) || 0)));
 }
-function likeHaptic() {
-  // Same synchronous helper the like button uses. Do not defer this call.
-  try { window.triggerHaptic?.(); } catch (_) {}
+function normalizeCartItems(items) {
+  return (Array.isArray(items) ? items : []).map((item) => ({
+    memberId: String(item?.memberId || item?.productId || item?.id || ""),
+    qty: clampQty(item?.qty ?? item?.quantity ?? item?.count)
+  })).filter((item) => item.memberId && item.qty > 0);
 }
-function readStoredCart() {
+function cartStorageKey(ownerUid = cartAuthResolved ? cartOwnerUid : "") {
+  return ownerUid ? `${CART_KEY}:user:${encodeURIComponent(ownerUid)}` : CART_KEY;
+}
+function readCartStorage(key) {
+  let serialized;
   try {
-    const raw = JSON.parse(localStorage.getItem(CART_KEY) || "null");
-    const items = Array.isArray(raw?.items) ? raw.items : (Array.isArray(raw) ? raw : []);
-    return items.map((item) => ({
-      memberId: String(item?.memberId || ""),
-      qty: clampQty(item?.qty)
-    })).filter((item) => item.memberId && item.qty > 0);
-  } catch (_) {
-    return [];
+    serialized = localStorage.getItem(key);
+  } catch (error) {
+    console.error("GO cart storage read failed", { key, error });
+    return { items: [], exists: false, invalid: true };
+  }
+  if (serialized == null) return { items: [], exists: false, invalid: false };
+  try {
+    const raw = JSON.parse(serialized);
+    const items = Array.isArray(raw)
+      ? raw
+      : [raw?.items, raw?.cartItems, raw?.cart, raw?.lines, raw?.products].find(Array.isArray)
+        || (raw?.memberId || raw?.productId || raw?.id ? [raw] : []);
+    return { items: normalizeCartItems(items), exists: true, invalid: false };
+  } catch (error) {
+    console.error("GO cart JSON parse failed", { key, error });
+    return { items: [], exists: true, invalid: true };
   }
 }
-function writeStoredCart(items) {
+function loadCartForCurrentOwner() {
+  const key = cartStorageKey();
+  const saved = readCartStorage(key);
+  if (saved.exists || saved.invalid || key === CART_KEY) return { key, ...saved };
+
+  const legacy = readCartStorage(CART_KEY);
+  if (!legacy.exists || legacy.invalid) return { key, ...legacy };
   try {
-    localStorage.setItem(CART_KEY, JSON.stringify({
+    localStorage.setItem(key, JSON.stringify({
       campaignId: CAMPAIGN_ID,
-      items: items.map((item) => ({ memberId: item.memberId, qty: clampQty(item.qty) })).filter((item) => item.memberId && item.qty > 0)
+      items: legacy.items
     }));
-  } catch (_) {}
+    localStorage.removeItem(CART_KEY);
+  } catch (error) {
+    console.error("GO cart migration failed", { key, error });
+  }
+  return { key, ...legacy };
+}
+function readStoredCart() {
+  const key = cartStorageKey();
+  if (cartMemory && cartMemoryKey === key) return cartMemory.map((item) => ({ ...item }));
+  const saved = loadCartForCurrentOwner();
+  cartMemory = saved.items;
+  cartMemoryKey = saved.key;
+  cartMemoryInvalid = saved.invalid;
+  return cartMemory.map((item) => ({ ...item }));
+}
+function writeStoredCart(items) {
+  const key = cartStorageKey();
+  cartMemory = normalizeCartItems(items);
+  cartMemoryKey = key;
+  cartMemoryInvalid = false;
+  try {
+    localStorage.setItem(key, JSON.stringify({
+      campaignId: CAMPAIGN_ID,
+      items: cartMemory.map((item) => ({ memberId: item.memberId, qty: item.qty }))
+    }));
+  } catch (error) {
+    console.error("GO cart storage write failed", { key, error });
+  }
   paintCartBadge();
 }
 function cartLines() {
@@ -160,15 +233,53 @@ function cartLines() {
 function cartCount() {
   return cartLines().reduce((sum, line) => sum + line.qty, 0);
 }
+function checkoutLines() {
+  const lines = cartLines();
+  if (!checkoutIds) return lines;
+  const allow = new Set(checkoutIds.map((id) => String(id)));
+  return lines.filter((line) => allow.has(String(line.memberId)));
+}
+function cartDetail() {
+  const stored = readStoredCart();
+  const lines = cartLines();
+  const known = new Set(lines.map((line) => String(line.memberId)));
+  const missing = campaign ? stored.filter((row) => !known.has(String(row.memberId))) : [];
+  const count = campaign
+    ? lines.reduce((sum, line) => sum + line.qty, 0)
+    : stored.reduce((sum, row) => sum + row.qty, 0);
+  return {
+    ready: !!campaign,
+    active: !!campaign?.active,
+    campaignId: CAMPAIGN_ID,
+    title: campaign?.title || "公式 共同購入",
+    shippingFee: Number(campaign?.shippingFee) || 0,
+    photo: campaignPhotos()[0] || "",
+    lines,
+    stored,
+    missing,
+    count
+  };
+}
+function publishCart() {
+  const detail = cartDetail();
+  window.__goCartDetail = detail;
+  try { window.dispatchEvent(new CustomEvent("go-cart-changed", { detail })); } catch (_) {}
+}
 function paintCartBadge() {
-  const count = cartCount();
+  const count = cartDetail().count;
   const badge = document.getElementById("go-bank-cart-count");
   const btn = document.getElementById("go-bank-cart-btn");
   if (badge) badge.textContent = String(count);
+  const navCount = document.getElementById("nav-cart-count");
+  if (navCount) {
+    navCount.hidden = count < 1;
+    navCount.textContent = count > 99 ? "99+" : String(count);
+  }
   if (btn) {
     btn.hidden = sheetMode === "admin" || sheetMode === "done";
     btn.setAttribute("aria-label", count ? `カート ${count}点` : "カート");
   }
+  publishCart();
 }
 function setSheetMode(mode) {
   sheetMode = mode;
@@ -176,8 +287,12 @@ function setSheetMode(mode) {
 }
 function setCartQty(memberId, qty) {
   const member = offeredMembers().find((item) => String(item.id) === String(memberId));
-  if (!member) return false;
   const nextQty = clampQty(qty);
+  if (!member) {
+    if (nextQty > 0) return false;
+    writeStoredCart(readStoredCart().filter((row) => row.memberId !== String(memberId)));
+    return true;
+  }
   const lines = cartLines().filter((line) => line.memberId !== String(member.id));
   if (nextQty > 0) {
     lines.push({
@@ -191,12 +306,60 @@ function setCartQty(memberId, qty) {
   writeStoredCart(lines);
   return true;
 }
+function goToast(message, type) {
+  const container = document.getElementById("toast-container");
+  if (container) container.style.zIndex = "1000010";
+  window.showToast?.(message, type);
+}
+function flashAddButton(button, text, ok) {
+  if (!button) return;
+  button.textContent = text;
+  button.classList.toggle("is-added", !!ok);
+  button.classList.toggle("is-failed", !ok);
+  const token = String(Date.now());
+  button.dataset.addFlash = token;
+  window.setTimeout(() => {
+    if (!button.isConnected || button.dataset.addFlash !== token) return;
+    button.textContent = "カートに入れる";
+    button.classList.remove("is-added", "is-failed");
+  }, 900);
+}
+let cartAddLock = 0;
+function addToCartFromButton(button) {
+  const now = Date.now();
+  if (now - cartAddLock < 800) return;
+  cartAddLock = now;
+  const id = String(button?.getAttribute("data-add-cart") || "");
+  const member = offeredMembers().find((item) => String(item.id) === id);
+  if (!member) {
+    flashAddButton(button, "追加できません", false);
+    goToast("この商品はカートに追加できません", "error");
+    return;
+  }
+  const current = cartLines().find((line) => line.memberId === String(member.id))?.qty || 0;
+  const add = draftOf(member.id);
+  if (current >= QTY_MAX) {
+    flashAddButton(button, "最大20点です", false);
+    goToast("この商品はカートに最大20点までです", "info");
+    return;
+  }
+  const next = Math.min(QTY_MAX, current + add);
+  if (!setCartQty(member.id, next)) {
+    flashAddButton(button, "追加できません", false);
+    goToast("カートに追加できませんでした", "error");
+    return;
+  }
+  goToast(current + add > QTY_MAX ? "カートに追加しました（最大20点）" : "カートに追加しました", "success");
+  renderShop();
+  const again = body()?.querySelector(`[data-add-cart="${CSS.escape(String(member.id))}"]`);
+  flashAddButton(again, "追加しました", true);
+}
 function draftOf(memberId) {
   const qty = clampQty(draftQty[memberId] || 1);
   return qty > 0 ? qty : 1;
 }
 function selectedItems() {
-  return cartLines().map((line) => ({
+  return checkoutLines().map((line) => ({
     memberId: line.memberId,
     memberName: line.kind ? `${line.memberName} / ${line.kind}` : line.memberName,
     qty: line.qty,
@@ -227,10 +390,15 @@ function paintTotal() {
 }
 function reconcileCartStorage() {
   if (!campaign) return;
-  writeStoredCart(cartLines());
+  readStoredCart();
+  if (cartMemoryInvalid) return;
+  const lines = cartLines();
+  const known = new Set(lines.map((line) => String(line.memberId)));
+  const missing = readStoredCart().filter((row) => !known.has(String(row.memberId)));
+  writeStoredCart(lines.concat(missing));
 }
 function cartLinesHtml(editable) {
-  const lines = cartLines();
+  const lines = editable ? cartLines() : checkoutLines();
   if (!lines.length) return `<p class="go-bank-muted">カートに商品はありません。募集画面から追加してください。</p>`;
   return lines.map((line) => `
     <article class="go-cart-line" data-cart-line="${esc(line.memberId)}">
@@ -253,8 +421,20 @@ function cartLinesHtml(editable) {
 
 async function loadShipping() {
   if (!uid() || typeof window.loadPrivateShipping !== "function") return {};
-  try { return await window.loadPrivateShipping(uid()) || {}; }
-  catch (_) { return {}; }
+  let timeoutId;
+  try {
+    return await Promise.race([
+      window.loadPrivateShipping(uid(), { throwOnError: true }).then((shipping) => shipping || {}),
+      new Promise((_, reject) => {
+        timeoutId = window.setTimeout(
+          () => reject(new Error("配送先情報の読み込みがタイムアウトしました")),
+          CHECKOUT_SHIPPING_TIMEOUT_MS
+        );
+      })
+    ]);
+  } finally {
+    window.clearTimeout(timeoutId);
+  }
 }
 
 function httpsPhotoUrl(value) {
@@ -274,6 +454,23 @@ function campaignPhotoPaths(source, count) {
 }
 function photoPathOk(path) {
   return typeof path === "string" && new RegExp("^go/" + CAMPAIGN_ID + "/images/[0-9]+_[A-Za-z0-9]+\\.(jpg|jpeg|webp)$").test(path);
+}
+function photoFailureReason(error) {
+  const code = String(error?.code || "").trim();
+  if (code) return code;
+  const message = String(error?.message || "").trim();
+  return message ? message.slice(0, 120) : "";
+}
+function logPhotoFailure(label, error) {
+  console.error(label, {
+    code: error?.code || "",
+    message: error?.message || String(error || ""),
+    error
+  });
+}
+function photoFailureMessage(base, error) {
+  const reason = photoFailureReason(error);
+  return reason ? `${base}（${reason}）` : base;
 }
 function randomPhotoId() {
   const bytes = new Uint8Array(6);
@@ -580,11 +777,11 @@ async function uploadPendingPhotos() {
     window.showToast?.("共同購入の写真を登録しました", "success");
     applyBanner();
   } catch (error) {
-    console.warn("go photo upload:", error);
+    logPhotoFailure("go photo upload", error);
     for (const path of uploaded) {
       try { await deleteGoPhotoFile(path); } catch (_) {}
     }
-    setPhotoMessage("写真を登録できませんでした。管理者権限と通信を確認してください。");
+    setPhotoMessage(photoFailureMessage("写真を登録できませんでした。管理者権限と通信を確認してください。", error));
     window.showToast?.("写真を登録できませんでした", "error");
   } finally {
     photoBusy = false;
@@ -605,14 +802,14 @@ async function deleteSavedPhoto(index) {
     await saveCampaignPhotos(nextUrls, nextPaths);
     try { await deleteGoPhotoFile(path); }
     catch (error) {
-      console.warn("go photo storage delete:", error);
-      setPhotoMessage("一覧からは外しましたが、保存ファイルの削除に失敗しました");
+      logPhotoFailure("go photo storage delete", error);
+      setPhotoMessage(photoFailureMessage("一覧からは外しましたが、保存ファイルの削除に失敗しました", error));
     }
     setPhotoMessage("写真を削除しました");
     applyBanner();
   } catch (error) {
-    console.warn("go photo delete:", error);
-    setPhotoMessage("写真を削除できませんでした");
+    logPhotoFailure("go photo delete", error);
+    setPhotoMessage(photoFailureMessage("写真を削除できませんでした", error));
   } finally {
     photoBusy = false;
     setPhotoProgress("", 0);
@@ -639,13 +836,13 @@ async function replaceSavedPhoto(file, input) {
     nextUrls[index] = url;
     nextPaths[index] = newPath;
     await saveCampaignPhotos(nextUrls, nextPaths);
-    try { await deleteGoPhotoFile(oldPath); } catch (error) { console.warn("go photo replace delete:", error); }
+    try { await deleteGoPhotoFile(oldPath); } catch (error) { logPhotoFailure("go photo replace delete", error); }
     setPhotoMessage("写真を差し替えました");
     applyBanner();
   } catch (error) {
-    console.warn("go photo replace:", error);
+    logPhotoFailure("go photo replace", error);
     if (newPath) { try { await deleteGoPhotoFile(newPath); } catch (_) {} }
-    setPhotoMessage("写真を差し替えできませんでした");
+    setPhotoMessage(photoFailureMessage("写真を差し替えできませんでした", error));
   } finally {
     photoBusy = false;
     setPhotoProgress("", 0);
@@ -667,8 +864,8 @@ async function movePhotoToMain(index) {
     setPhotoMessage("メイン画像を変更しました");
     applyBanner();
   } catch (error) {
-    console.warn("go photo main:", error);
-    setPhotoMessage("メイン画像を変更できませんでした");
+    logPhotoFailure("go photo main", error);
+    setPhotoMessage(photoFailureMessage("メイン画像を変更できませんでした", error));
   } finally {
     photoBusy = false;
     paintAdminPhotos();
@@ -676,6 +873,7 @@ async function movePhotoToMain(index) {
 }
 
 function renderShop() {
+  checkoutIds = null;
   reconcileCartStorage();
   setSheetMode("shop");
   title("公式 共同購入");
@@ -718,7 +916,6 @@ function renderShop() {
       draftQty[id] = Math.max(1, draftOf(id) - 1);
       const label = body().querySelector(`[data-draft-qty="${CSS.escape(id)}"]`);
       if (label) label.textContent = String(draftOf(id));
-      likeHaptic();
     };
   });
   body().querySelectorAll("[data-draft-inc]").forEach((button) => {
@@ -727,22 +924,6 @@ function renderShop() {
       draftQty[id] = Math.min(QTY_MAX, draftOf(id) + 1);
       const label = body().querySelector(`[data-draft-qty="${CSS.escape(id)}"]`);
       if (label) label.textContent = String(draftOf(id));
-      likeHaptic();
-    };
-  });
-  body().querySelectorAll("[data-add-cart]").forEach((button) => {
-    button.onclick = () => {
-      const id = button.getAttribute("data-add-cart");
-      const current = cartLines().find((line) => line.memberId === String(id))?.qty || 0;
-      const add = draftOf(id);
-      if (current >= QTY_MAX) {
-        window.showToast?.("この商品はカートに最大20点までです", "info");
-        return;
-      }
-      likeHaptic();
-      setCartQty(id, current + add);
-      window.showToast?.(current + add > QTY_MAX ? "カートに追加しました（最大20点）" : "カートに追加しました", "success");
-      renderShop();
     };
   });
   document.getElementById("go-open-cart").onclick = () => renderCart();
@@ -752,6 +933,7 @@ function renderShop() {
 }
 
 function renderCart() {
+  checkoutIds = null;
   reconcileCartStorage();
   setSheetMode("cart");
   title("カート");
@@ -767,7 +949,6 @@ function renderCart() {
     button.onclick = () => {
       const id = button.getAttribute("data-cart-dec");
       const current = cartLines().find((line) => line.memberId === String(id))?.qty || 0;
-      likeHaptic();
       setCartQty(id, current - 1);
       renderCart();
     };
@@ -777,14 +958,12 @@ function renderCart() {
       const id = button.getAttribute("data-cart-inc");
       const current = cartLines().find((line) => line.memberId === String(id))?.qty || 0;
       if (current >= QTY_MAX) return;
-      likeHaptic();
       setCartQty(id, current + 1);
       renderCart();
     };
   });
   body().querySelectorAll("[data-cart-remove]").forEach((button) => {
     button.onclick = () => {
-      likeHaptic();
       setCartQty(button.getAttribute("data-cart-remove"), 0);
       renderCart();
     };
@@ -796,7 +975,9 @@ function renderCart() {
   document.getElementById("go-cart-back").onclick = () => renderShop();
 }
 
+let checkoutLoadAttempt = 0;
 async function openCheckout() {
+  const attempt = ++checkoutLoadAttempt;
   if (!cartLines().length) {
     renderCart();
     return;
@@ -804,9 +985,32 @@ async function openCheckout() {
   setSheetMode("checkout");
   title("購入内容の確認");
   body().innerHTML = `<p class="go-bank-muted">読み込み中…</p>`;
-  const shipping = await loadShipping();
-  if (sheetMode !== "checkout") return;
-  renderForm(shipping);
+  try {
+    const shipping = await loadShipping();
+    if (attempt !== checkoutLoadAttempt || sheetMode !== "checkout") return;
+    renderForm(shipping);
+  } catch (error) {
+    if (attempt !== checkoutLoadAttempt || sheetMode !== "checkout") return;
+    console.error("GO checkout preload/render failed", {
+      code: error?.code || "unknown",
+      error
+    });
+    const message = error?.code === "permission-denied"
+      ? "配送先情報の読み込みが許可されませんでした。ログイン状態を確認して再試行してください。"
+      : "購入内容を読み込めませんでした。通信を確認して再試行してください。";
+    body().innerHTML = `
+      <div role="alert">
+        <p class="go-bank-error">${esc(message)}</p>
+        ${error?.code ? `<p class="go-bank-muted">エラーコード: ${esc(error.code)}</p>` : ""}
+        <div class="go-bank-row">
+          <button type="button" class="go-bank-submit" id="go-checkout-retry">再試行</button>
+          <button type="button" class="go-bank-submit" id="go-checkout-close" style="background:#111827">閉じる</button>
+        </div>
+      </div>
+    `;
+    document.getElementById("go-checkout-retry").onclick = () => openCheckout();
+    document.getElementById("go-checkout-close").onclick = () => closeSheet();
+  }
 }
 
 function renderForm(shipping) {
@@ -848,11 +1052,15 @@ function renderForm(shipping) {
     <label class="go-bank-label">連絡先（X ID またはメール）</label>
     <input id="go-contact" maxlength="80" placeholder="@example または mail@example.com" autocomplete="email">
     <p id="go-err-contact" class="go-bank-error"></p>
+    <label class="go-bank-label">購入明細の受け取り用メールアドレス</label>
+    <input id="go-receipt-email" type="email" maxlength="254" value="${esc(authEmail())}" placeholder="mail@example.com" autocomplete="email" required>
+    <p class="go-bank-muted">入金確認後、購入明細をこのアドレスへ送信します。</p>
+    <p id="go-err-receipt-email" class="go-bank-error"></p>
     <label class="go-bank-check"><input id="go-agree-bank" type="checkbox">銀行振込限定であることに同意します</label>
     <label class="go-bank-check"><input id="go-agree-cancel" type="checkbox">支払期限を過ぎると自動キャンセルになることに同意します</label>
     <label class="go-bank-check"><input id="go-agree-fee" type="checkbox">振込手数料は応募者負担であることに同意します</label>
     <label class="go-bank-check"><input id="go-agree-terms" type="checkbox">${esc(terms)}</label>
-    <label class="go-bank-check"><input id="go-agree-cancel-policy" type="checkbox">確定後のキャンセルは一律20%＋振込手数料がかかることに同意します</label>
+    <label class="go-bank-check"><input id="go-agree-cancel-policy" type="checkbox">※お申し込み・ご入金後の購入者都合によるキャンセル・返金は不可です。商品確保ができなかった場合のみ全額返金いたします。</label>
     <p id="go-err-agree" class="go-bank-error"></p>
     <button id="go-submit" type="button" class="go-bank-submit">この内容で応募する</button>
     <div id="go-liquid-confirm" class="liquid-confirm-slot"></div>
@@ -880,9 +1088,10 @@ function goFormReady() {
     const phone = document.getElementById("go-phone")?.value.trim();
     const transfer = document.getElementById("go-transfer")?.value.trim();
     const contact = document.getElementById("go-contact")?.value.trim();
+    const receiptEmail = document.getElementById("go-receipt-email")?.value.trim();
     const itemsOk = !!totals().items.length;
     const agreed = ["go-agree-bank", "go-agree-cancel", "go-agree-fee", "go-agree-terms", "go-agree-cancel-policy"].every((id) => document.getElementById(id)?.checked);
-    return !!(name && katakana(kana) && zipOk(zip) && address1 && phone && katakana(transfer) && contact && itemsOk && agreed);
+    return !!(name && katakana(kana) && zipOk(zip) && address1 && phone && katakana(transfer) && contact && validEmail(receiptEmail) && itemsOk && agreed);
   } catch (_) {
     return false;
   }
@@ -914,6 +1123,7 @@ function validate() {
   const phone = document.getElementById("go-phone").value.trim();
   const transfer = document.getElementById("go-transfer").value.trim();
   const contact = document.getElementById("go-contact").value.trim();
+  const buyerEmail = document.getElementById("go-receipt-email").value.trim();
   let ok = true;
   const fail = (id, message) => { setError(id, message); if (message) ok = false; };
   fail("go-err-name", name ? "" : "氏名を入力してください");
@@ -923,10 +1133,11 @@ function validate() {
   fail("go-err-phone", phone ? "" : "電話番号を入力してください");
   fail("go-err-transfer", katakana(transfer) ? "" : "振込名義はカタカナで入力してください");
   fail("go-err-contact", contact ? "" : "X ID またはメールアドレスを入力してください");
+  fail("go-err-receipt-email", validEmail(buyerEmail) ? "" : "購入明細を受け取るメールアドレスを正しく入力してください");
   fail("go-err-items", totals().items.length ? "" : "カートに商品を入れてください");
   const agreed = ["go-agree-bank", "go-agree-cancel", "go-agree-fee", "go-agree-terms", "go-agree-cancel-policy"].every((id) => document.getElementById(id).checked);
   fail("go-err-agree", agreed ? "" : "注意事項への同意が必要です");
-  return ok ? { name, kana, zip, address1, address2: document.getElementById("go-address2").value.trim(), phone, transfer, contact, sync: document.getElementById("go-sync").checked } : null;
+  return ok ? { name, kana, zip, address1, address2: document.getElementById("go-address2").value.trim(), phone, transfer, contact, buyerEmail, sync: document.getElementById("go-sync").checked } : null;
 }
 
 async function submitOrder() {
@@ -959,6 +1170,7 @@ async function submitOrder() {
       shippingFee: t.shippingFee,
       transferName: form.transfer,
       contact: form.contact,
+      buyerEmail: form.buyerEmail,
       agreedTerms: true,
       agreedCancellationPolicy: true,
       agreedAt: serverTimestamp(),
@@ -982,7 +1194,9 @@ async function submitOrder() {
         updatedAt: serverTimestamp()
       }, { merge: true });
     }
-    writeStoredCart([]);
+    const ordered = new Set((t.items || []).map((item) => String(item.memberId)));
+    writeStoredCart(readStoredCart().filter((row) => !ordered.has(String(row.memberId))));
+    checkoutIds = null;
     window.completeLiquidConfirm?.();
     renderSubmitted({
       id: ref.id,
@@ -1007,48 +1221,45 @@ async function submitOrder() {
 }
 
 function policyCard() {
-  return `<aside class="go-cancel-policy"><strong>確定後のキャンセル規定</strong><p>確定（入金待ち）後のキャンセルは、キャンセル料として商品代金の一律20%（端数切り捨て）と、返金時の振込手数料（実費）がかかります。</p><p>入金前でも、確定後のキャンセルはキャンセル料（商品代金の20%）のお支払いが必要です。お支払いがない場合は、今後の利用制限の対象になります。</p></aside>`;
+  return `<aside class="go-cancel-policy"><strong>キャンセル・返金規定</strong><p>※お申し込み・ご入金後の購入者都合によるキャンセル・返金は不可です。商品確保ができなかった場合のみ全額返金いたします。</p></aside>`;
 }
-const PAID_STATUSES = ["reported", "confirmed", "preparing", "shipped"];
-function goodsOf(order) {
-  return Math.max(0, Math.floor(Number(order.totalAmount || 0) - Number(order.shippingFee || 0)));
-}
-function cancelBasis(order) {
-  if (order.status === "cancelled" && order.cancellationBasis) return order.cancellationBasis;
-  if (order.status === "pending") return "before_confirm";
-  if (PAID_STATUSES.includes(order.status)) return "paid";
-  return "unpaid";
-}
-function cancelQuote(order, transferFee) {
-  const goods = goodsOf(order);
-  const basis = cancelBasis(order);
-  const transfer = Math.max(0, Math.min(100000, Math.floor(Number(transferFee) || 0)));
-  const fee = basis === "before_confirm" ? 0 : Math.floor(goods * 0.2);
-  if (basis === "paid") {
-    const raw = Math.floor(Number(order.totalAmount || 0)) - fee - transfer;
-    return { basis, goods, fee, transfer, refund: Math.max(0, raw), charge: raw < 0 ? -raw : 0 };
-  }
-  return { basis, goods, fee, transfer, refund: 0, charge: fee + transfer };
-}
-function cancelPreviewText(quote) {
-  if (quote.basis === "before_confirm") return "確定前のためキャンセル料はありません。";
-  if (quote.basis === "paid") {
-    const refund = `返金額 ${yen(quote.refund)}（キャンセル料 ${yen(quote.fee)} ・ 振込手数料 ${yen(quote.transfer)}）`;
-    return quote.charge ? `${refund} / 不足分の請求 ${yen(quote.charge)}` : refund;
-  }
-  return `請求するキャンセル料 ${yen(quote.charge)}（商品代金の20% ${yen(quote.fee)} ＋ 振込手数料 ${yen(quote.transfer)}）`;
-}
+const PAID_STATUSES = ["reported", "confirmed", "paid", "preparing", "shipped"];
 function cancelStoredText(order) {
-  if (order.cancellationFee == null && order.refundAmount == null && order.cancellationCharge == null) return "キャンセル済みです。";
-  return cancelPreviewText({
-    basis: order.cancellationBasis || "unpaid",
-    fee: Number(order.cancellationFee) || 0,
-    transfer: Number(order.cancellationTransferFee) || 0,
-    refund: Number(order.refundAmount) || 0,
-    charge: Number(order.cancellationCharge) || 0
-  });
+  return "未入金のため、キャンセル料・返金手続きはありません。";
 }
-
+function buyerReceiptEmailHtml(order) {
+  if (order.receiptEmailSentAt) {
+    return `<p class="go-receipt-email-status">購入明細を送信しました${order.receiptEmailTo ? `（${esc(order.receiptEmailTo)}）` : ""}</p>`;
+  }
+  if (["cancelled", "refunded"].includes(order.status)) return "";
+  return `<div class="go-refund-account"><strong>購入明細の受け取り先</strong>
+    <label class="go-bank-label" for="go-receipt-email-${esc(order.id)}">メールアドレス</label>
+    <input id="go-receipt-email-${esc(order.id)}" type="email" maxlength="254" value="${esc(order.buyerEmail || authEmail())}" placeholder="mail@example.com" autocomplete="email">
+    <p class="go-bank-error" id="go-receipt-email-error-${esc(order.id)}" role="alert"></p>
+    <button type="button" class="go-bank-copy" data-save-receipt-email="${esc(order.id)}">メールアドレスを保存</button>
+  </div>`;
+}
+async function saveBuyerReceiptEmail(orderId, button) {
+  const email = document.getElementById("go-receipt-email-" + orderId)?.value.trim() || "";
+  const errorEl = document.getElementById("go-receipt-email-error-" + orderId);
+  if (!validEmail(email)) {
+    if (errorEl) errorEl.textContent = "メールアドレスを正しく入力してください。";
+    return;
+  }
+  button.disabled = true;
+  button.textContent = "保存中…";
+  try {
+    await updateDoc(doc(db(), "goOrders", orderId), { buyerEmail: email });
+    window.showToast?.("購入明細のメールアドレスを保存しました", "success");
+    await renderMyOrders();
+  } catch (error) {
+    console.warn("go receipt email save:", error?.code || error);
+    if (errorEl) errorEl.textContent = "保存できませんでした。送信済みでないか注文状態をご確認ください。";
+    button.disabled = false;
+    button.textContent = "メールアドレスを保存";
+    window.showToast?.("メールアドレスを保存できませんでした", "error");
+  }
+}
 function renderSubmitted(order) {
   setSheetMode("done");
   title("応募を受け付けました");
@@ -1133,15 +1344,57 @@ async function revealBank(order) {
   paintBankSlot(order, account);
 }
 
-async function myOrders() {
+async function myOrders(orderId = "") {
   const snap = await getDocs(query(collection(db(), "goOrders"), where("uid", "==", uid()), limit(50)));
-  return snap.docs.map((d) => ({ id: d.id, ...d.data() })).sort((a, b) => (b.createdAt?.toMillis?.() || 0) - (a.createdAt?.toMillis?.() || 0));
+  const orders = snap.docs.map((d) => ({ id: d.id, ...d.data() }));
+  if (orderId && !orderId.includes("/") && !orders.some((order) => order.id === orderId)) {
+    const targetSnap = await getDoc(doc(db(), "goOrders", orderId));
+    if (targetSnap.exists() && targetSnap.data()?.uid === uid()) {
+      orders.push({ id: targetSnap.id, ...targetSnap.data() });
+    }
+  }
+  return orders.sort((a, b) => (b.createdAt?.toMillis?.() || 0) - (a.createdAt?.toMillis?.() || 0));
 }
-async function renderMyOrders() {
+function maskAccountNumber(value) {
+  const number = String(value || "").replace(/[^0-9]/g, "");
+  return number ? `****${number.slice(-3)}` : "";
+}
+function refundBankAccountType(value) {
+  return value === "checking" ? "当座" : value === "savings" ? "貯蓄" : "普通";
+}
+async function loadRefundBank(orderId) {
+  try {
+    const snap = await getDoc(doc(db(), "goOrders", orderId, "private", "refundBank"));
+    return snap.exists() ? snap.data() : null;
+  } catch (_) {
+    return null;
+  }
+}
+function buyerRefundHtml(order, refundBank) {
+  if (order.status === "refund_pending") {
+    if (refundBank) {
+      return `<aside class="go-cancel-policy"><strong>返金口座登録済み（振込待ち）</strong><p>${esc(refundBank.bankName)} ${esc(refundBank.branchName)} / ${esc(refundBankAccountType(refundBank.accountType))} / ${esc(maskAccountNumber(refundBank.accountNumber))}</p></aside>`;
+    }
+    return `<aside class="go-cancel-policy"><strong>返金先口座を登録してください</strong>
+      <label class="go-bank-label">銀行名</label><input id="go-refund-bank-${esc(order.id)}" maxlength="40" autocomplete="off">
+      <label class="go-bank-label">支店名</label><input id="go-refund-branch-${esc(order.id)}" maxlength="40" autocomplete="off">
+      <label class="go-bank-label">口座種別</label><select id="go-refund-type-${esc(order.id)}"><option value="ordinary">普通</option><option value="checking">当座</option><option value="savings">貯蓄</option></select>
+      <label class="go-bank-label">口座番号</label><input id="go-refund-number-${esc(order.id)}" maxlength="20" inputmode="numeric" autocomplete="off">
+      <label class="go-bank-label">名義カナ</label><input id="go-refund-holder-${esc(order.id)}" maxlength="40" autocomplete="off" placeholder="ヤマダハナコ">
+      <p id="go-refund-error-${esc(order.id)}" class="go-bank-error"></p>
+      <button type="button" class="go-bank-submit" data-refund-bank="${esc(order.id)}">返金口座を登録する</button>
+    </aside>`;
+  }
+  if (order.status === "refunded") {
+    return `<aside class="go-cancel-policy"><strong>全額返金完了（${yen(order.refund?.amount || order.totalAmount)}${order.refund?.completedAt ? ` / ${esc(when(order.refund.completedAt))}` : ""}）</strong><p>セキュリティのため登録された口座情報は削除されました。</p></aside>`;
+  }
+  return "";
+}
+async function renderMyOrders(orderId = "") {
   setSheetMode("orders");
   title("申込状況");
   body().innerHTML = `<p class="go-bank-muted">読み込み中…</p>`;
-  const orders = await myOrders();
+  const orders = await myOrders(orderId);
   const back = `<button type="button" class="go-bank-submit" id="go-back" style="background:#111827">募集に戻る</button>`;
   if (!orders.length) {
     body().innerHTML = galleryHtml(campaignPhotos()) + progressHtml() + `<p>まだ申込はありません。</p>` + back;
@@ -1149,6 +1402,10 @@ async function renderMyOrders() {
     bindGallery(body());
     return;
   }
+  const refundBanks = new Map();
+  await Promise.all(orders.filter((order) => order.status === "refund_pending").map(async (order) => {
+    refundBanks.set(order.id, await loadRefundBank(order.id));
+  }));
   body().innerHTML = galleryHtml(campaignPhotos()) + progressHtml() + orders.map((order) => `
     <article class="go-bank-card" data-order="${esc(order.id)}">
       <div style="display:flex;justify-content:space-between;gap:8px"><strong>${esc(order.orderCode)}</strong><span class="go-bank-status">${esc(STATUS_LABEL[order.status] || order.status)}</span></div>
@@ -1157,14 +1414,82 @@ async function renderMyOrders() {
       ${order.status === "pending" || order.status === "awaiting_payment" ? policyCard() : ""}
       ${order.status === "pending" ? `<p class="go-bank-muted" style="margin-top:8px">確認待ちの申込です。運営が入金待ちにすると振込先が表示されます。</p>` : ""}
       ${order.status === "cancelled" ? `<aside class="go-cancel-policy"><strong>キャンセル内訳</strong><p>${esc(cancelStoredText(order))}</p></aside>` : ""}
+      ${buyerReceiptEmailHtml(order)}
+      ${buyerRefundHtml(order, refundBanks.get(order.id))}
       ${order.status === "awaiting_payment" ? `<div id="go-pay-${esc(order.id)}" class="go-bank-muted" style="margin-top:8px">振込先を確認しています…</div><label class="go-bank-label">振込日（任意）</label><input id="go-date-${esc(order.id)}" type="date"><label class="go-bank-label">メモ（任意）</label><input id="go-memo-${esc(order.id)}" maxlength="200"><button type="button" class="go-bank-submit" data-report="${esc(order.id)}">振込完了を報告する</button>` : ""}
     </article>`).join("") + back;
   body().querySelectorAll("[data-report]").forEach((button) => {
     button.onclick = () => reportOrder(button.getAttribute("data-report"), button);
   });
+  body().querySelectorAll("[data-refund-bank]").forEach((button) => {
+    button.onclick = () => submitRefundBank(button.getAttribute("data-refund-bank"), button);
+  });
+  body().querySelectorAll("[data-save-receipt-email]").forEach((button) => {
+    button.onclick = () => saveBuyerReceiptEmail(button.getAttribute("data-save-receipt-email"), button);
+  });
   document.getElementById("go-back").onclick = () => renderShop();
   bindGallery(body());
   orders.filter((order) => order.status === "awaiting_payment").forEach((order) => { revealBank(order); });
+}
+async function submitRefundBank(orderId, button) {
+  if (button.disabled) return;
+  const bankName = document.getElementById(`go-refund-bank-${orderId}`)?.value.trim() || "";
+  const branchName = document.getElementById(`go-refund-branch-${orderId}`)?.value.trim() || "";
+  const accountType = document.getElementById(`go-refund-type-${orderId}`)?.value || "";
+  const accountNumber = document.getElementById(`go-refund-number-${orderId}`)?.value.replace(/[^0-9]/g, "") || "";
+  const accountHolderKana = document.getElementById(`go-refund-holder-${orderId}`)?.value.trim() || "";
+  const error = document.getElementById(`go-refund-error-${orderId}`);
+  if (bankName.length > 40 || branchName.length > 40) {
+    if (error) error.textContent = "銀行名・支店名は40文字以内で入力してください";
+    window.showToast?.("入力内容を確認してください", "error");
+    return;
+  }
+  if (!bankName || !branchName) {
+    if (error) error.textContent = "銀行名・支店名を入力してください";
+    window.showToast?.("入力内容を確認してください", "error");
+    return;
+  }
+  if (!["ordinary", "checking", "savings"].includes(accountType) || accountNumber.length < 4 || accountNumber.length > 20) {
+    if (error) error.textContent = "口座種別と口座番号（4〜20桁）を確認してください";
+    window.showToast?.("入力内容を確認してください", "error");
+    return;
+  }
+  if (!katakana(accountHolderKana) || accountHolderKana.length > 40) {
+    if (error) error.textContent = "名義カナをカタカナで入力してください";
+    window.showToast?.("入力内容を確認してください", "error");
+    return;
+  }
+  button.disabled = true;
+  button.textContent = "登録中…";
+  try {
+    const orderRef = doc(db(), "goOrders", orderId);
+    const orderSnap = await getDoc(orderRef);
+    const order = orderSnap.exists() ? orderSnap.data() : null;
+    if (!order || order.uid !== uid() || order.status !== "refund_pending") throw new Error("refund_pending only");
+    const bankRef = doc(db(), "goOrders", orderId, "private", "refundBank");
+    const batch = writeBatch(db());
+    batch.set(bankRef, {
+      bankName,
+      branchName,
+      accountType,
+      accountNumber,
+      accountHolderKana,
+      submittedAt: serverTimestamp()
+    });
+    batch.update(orderRef, {
+      refund: { ...(order.refund || {}), bankSubmittedAt: serverTimestamp() },
+      updatedAt: serverTimestamp()
+    });
+    await batch.commit();
+    window.showToast?.("返金口座を登録しました", "success");
+    await renderMyOrders();
+  } catch (error) {
+    button.disabled = false;
+    button.textContent = "返金口座を登録する";
+    const message = document.getElementById(`go-refund-error-${orderId}`);
+    if (message) message.textContent = "返金口座を登録できませんでした";
+    window.showToast?.("返金口座を登録できませんでした", "error");
+  }
 }
 async function reportOrder(id, button) {
   if (button.disabled) return;
@@ -1196,6 +1521,7 @@ async function openSheet() {
 function closeSheet() {
   closeLightbox();
   clearPendingPhotos();
+  checkoutIds = null;
   setSheetMode("shop");
   modal(false);
 }
@@ -1233,6 +1559,28 @@ function refreshOpenCartView() {
 }
 window.openGoBankSheet = openSheet;
 window.closeGoBankSheet = closeSheet;
+window.getGoCartDetail = () => cartDetail();
+window.setGoCartQty = (memberId, qty) => setCartQty(memberId, qty);
+window.removeGoCartIds = (ids) => {
+  const drop = new Set((ids || []).map((id) => String(id)));
+  writeStoredCart(readStoredCart().filter((row) => !drop.has(String(row.memberId))));
+};
+window.openGoCartCheckout = async (memberIds) => {
+  const allow = new Set((memberIds || []).map((id) => String(id || "")).filter(Boolean));
+  const lines = cartLines().filter((line) => allow.has(String(line.memberId)));
+  if (!lines.length) return false;
+  if (!uid()) {
+    window.openAuthChoiceModal?.() || window.login?.();
+    return false;
+  }
+  checkoutIds = lines.map((line) => String(line.memberId));
+  if (!modal(true)) {
+    checkoutIds = null;
+    return false;
+  }
+  await openCheckout();
+  return true;
+};
 
 function progressIndex() {
   const key = campaign?.progressStep || "recruiting";
@@ -1286,8 +1634,73 @@ function applyBanner() {
   }
 }
 
+function observeCartAuth() {
+  if (cartAuthListenerInstalled) return;
+  let auth;
+  try {
+    auth = getAuth(getApp());
+  } catch (error) {
+    console.error("GO cart auth initialization failed", error);
+    setTimeout(observeCartAuth, 400);
+    return;
+  }
+  cartAuthListenerInstalled = true;
+  onAuthStateChanged(auth, (user) => {
+    const nextUid = String(user?.uid || "");
+    if (cartAuthResolved && nextUid === cartOwnerUid) return;
+    cartAuthResolved = true;
+    cartOwnerUid = nextUid;
+    cartMemory = null;
+    cartMemoryKey = "";
+    cartMemoryInvalid = false;
+    readStoredCart();
+    paintCartBadge();
+  }, (error) => {
+    console.error("GO cart auth state failed", error);
+  });
+}
+
+let goOrderLinkListenerInstalled = false;
+let goOrderLinkOpened = false;
+let goOrderLoginPrompted = false;
+function openLinkedGoOrder() {
+  const orderId = new URLSearchParams(window.location.search).get("goOrder");
+  if (!orderId || goOrderLinkOpened || goOrderLinkListenerInstalled) return;
+  if (!window.auth) {
+    setTimeout(openLinkedGoOrder, 400);
+    return;
+  }
+  goOrderLinkListenerInstalled = true;
+  onAuthStateChanged(window.auth, async (user) => {
+    if (!user) {
+      if (!goOrderLoginPrompted) {
+        goOrderLoginPrompted = true;
+        window.openAuthChoiceModal?.() || window.login?.();
+      }
+      return;
+    }
+    if (goOrderLinkOpened) return;
+    goOrderLinkOpened = true;
+    modal(true);
+    try {
+      await renderMyOrders(orderId);
+      const card = Array.from(body()?.querySelectorAll("[data-order]") || [])
+        .find((element) => element.getAttribute("data-order") === orderId);
+      if (card) {
+        card.scrollIntoView({ behavior: "smooth", block: "center" });
+        card.classList.add("go-order-highlight");
+      }
+    } catch (error) {
+      console.warn("go order deep link:", error?.code || error);
+      window.showToast?.("注文詳細を表示できませんでした", "error");
+    }
+  }, (error) => console.warn("go order auth state:", error?.code || error));
+}
+
 function subscribe() {
   if (!db() || !onSnapshot) { setTimeout(subscribe, 400); return; }
+  observeCartAuth();
+  openLinkedGoOrder();
   onSnapshot(doc(db(), "goCampaigns", CAMPAIGN_ID), (snap) => {
     campaign = snap.exists() ? snap.data() : null;
     applyBanner();
@@ -1327,6 +1740,7 @@ async function openAdmin() {
   }
   setSheetMode("admin");
   title("共同購入の管理");
+  adminOrders = [];
   try {
     const current = campaign || {};
     const price = Object.fromEntries((current.members || []).map((m) => [m.name, m.unitPrice]));
@@ -1363,6 +1777,7 @@ async function openAdmin() {
     <input id="go-admin-q" placeholder="注文番号 / 振込名義 / 連絡先">
     <div class="go-bank-row" style="margin-top:8px">
       <select id="go-admin-status"><option value="">すべてのステータス</option>${Object.entries(STATUS_LABEL).map(([k, v]) => `<option value="${k}">${esc(v)}</option>`).join("")}</select>
+      <button type="button" class="go-bank-copy" id="go-admin-refresh">再読込</button>
       <button type="button" class="go-bank-copy" id="go-admin-csv">CSV</button>
     </div>
     <div id="go-admin-list"></div>
@@ -1376,6 +1791,15 @@ async function openAdmin() {
     document.getElementById("go-bank-save").onclick = saveBank;
     document.getElementById("go-admin-q").oninput = () => paintAdmin();
     document.getElementById("go-admin-status").onchange = () => paintAdmin();
+    document.getElementById("go-admin-refresh").onclick = async () => {
+      adminOrders = [];
+      try {
+        await paintAdmin();
+      } catch (error) {
+        console.warn("go admin refresh:", error?.code || error);
+        window.showToast?.("注文一覧を再読み込みできませんでした", "error");
+      }
+    };
     document.getElementById("go-admin-csv").onclick = exportCsv;
   } catch (error) {
     console.warn(error);
@@ -1473,6 +1897,85 @@ async function saveBank() {
   } finally { button.disabled = false; }
 }
 let adminOrders = [];
+async function markRefundPending(orderId, button) {
+  const order = adminOrders.find((row) => row.id === orderId);
+  if (!order || !PAID_STATUSES.includes(order.status)) {
+    window.showToast?.("入金済み注文だけ全額返金へできます", "error");
+    return;
+  }
+  const reasonInput = window.prompt("理由メモ（任意）", "ショップ在庫切れのため");
+  if (reasonInput === null) return;
+  const reason = reasonInput.trim();
+  if (!window.confirm(`入金額 ${yen(order.totalAmount)} を全額返金対象にしますか？`)) return;
+  button.disabled = true;
+  try {
+    await updateDoc(doc(db(), "goOrders", orderId), {
+      status: "refund_pending",
+      refund: { amount: Math.floor(Number(order.totalAmount) || 0), ...(reason ? { reason } : {}) },
+      updatedAt: serverTimestamp()
+    });
+    order.status = "refund_pending";
+    order.refund = { amount: Math.floor(Number(order.totalAmount) || 0), ...(reason ? { reason } : {}) };
+    window.showToast?.("返金待ちに変更しました", "success");
+    await paintAdmin();
+  } catch (_) {
+    button.disabled = false;
+    window.showToast?.("返金待ちへの変更に失敗しました", "error");
+  }
+}
+async function markRefunded(orderId, button) {
+  if (!window.confirm("振込完了として返金口座を完全削除しますか？")) return;
+  button.disabled = true;
+  try {
+    const orderRef = doc(db(), "goOrders", orderId);
+    const bankRef = doc(db(), "goOrders", orderId, "private", "refundBank");
+    const orderSnap = await getDoc(orderRef);
+    const order = orderSnap.exists() ? orderSnap.data() : null;
+    if (!order || order.status !== "refund_pending") throw new Error("refund_pending required");
+    const batch = writeBatch(db());
+    batch.update(orderRef, {
+      status: "refunded",
+      refund: {
+        ...(order.refund || {}),
+        completedAt: serverTimestamp(),
+        bankDeletedAt: serverTimestamp()
+      },
+      updatedAt: serverTimestamp()
+    });
+    batch.delete(bankRef);
+    await batch.commit();
+    const row = adminOrders.find((item) => item.id === orderId);
+    if (row) {
+      row.status = "refunded";
+      row.refund = {
+        ...(row.refund || {}),
+        completedAt: new Date(),
+        bankDeletedAt: new Date()
+      };
+    }
+    window.showToast?.("返金完了に更新しました", "success");
+    await paintAdmin();
+  } catch (_) {
+    button.disabled = false;
+    window.showToast?.("返金完了の更新に失敗しました", "error");
+  }
+}
+function adminReceiptEmailHtml(order) {
+  if (!["confirmed", "paid", "preparing", "shipped"].includes(order.status)) return "";
+  if (order.receiptEmailSentAt) {
+    return `<p class="go-receipt-email-status">入金確認メール送信済み${order.receiptEmailTo ? `：${esc(order.receiptEmailTo)}` : ""} / ${esc(when(order.receiptEmailSentAt))}</p>`;
+  }
+  const missing = order.receiptEmailError === RECEIPT_EMAIL_MISSING;
+  const error = order.receiptEmailError && !missing;
+  const statusText = missing
+    ? "メアド未登録のため未送信"
+    : error
+      ? `送信失敗：${esc(order.receiptEmailError)}`
+      : order.receiptEmailSendingAt
+        ? "入金確認メール送信中"
+        : "入金確認メール未送信";
+  return `<div class="go-receipt-email-row"><span class="${missing ? "go-receipt-email-missing" : error ? "go-receipt-email-error" : ""}">${statusText}</span><button type="button" class="go-bank-copy" data-receipt-email="${esc(order.id)}">入金確認メールを再送</button></div>`;
+}
 async function paintAdmin() {
   const list = document.getElementById("go-admin-list");
   if (!list) return;
@@ -1487,58 +1990,57 @@ async function paintAdmin() {
     if (!q) return true;
     return [order.orderCode, order.transferName, order.contact].join(" ").toLowerCase().includes(q);
   });
-  list.innerHTML = rows.map((order) => `
+  const refundBanks = new Map();
+  await Promise.all(rows.filter((order) => order.status === "refund_pending").map(async (order) => {
+    refundBanks.set(order.id, await loadRefundBank(order.id));
+  }));
+  list.innerHTML = rows.map((order) => {
+    const bank = refundBanks.get(order.id);
+    const statusEditable = !["refund_pending", "refunded"].includes(order.status);
+    const paid = PAID_STATUSES.includes(order.status);
+    const bankCopy = bank ? [
+      `注文番号 ${order.orderCode || ""}`,
+      `銀行名 ${bank.bankName || ""}`,
+      `支店名 ${bank.branchName || ""}`,
+      `口座種別 ${refundBankAccountType(bank.accountType)}`,
+      `口座番号 ${bank.accountNumber || ""}`,
+      `名義カナ ${bank.accountHolderKana || ""}`
+    ].join("\n") : "";
+    return `
     <article class="go-bank-card">
       <div style="display:flex;justify-content:space-between;gap:8px"><strong>${esc(order.orderCode)}</strong><span class="go-bank-status">${esc(STATUS_LABEL[order.status] || "")}</span></div>
       <div class="go-bank-muted">${esc(order.transferName)} / ${esc(order.contact)} / ${yen(order.totalAmount)}</div>
-      <div class="go-bank-row" style="margin-top:8px">
-        <select data-status="${esc(order.id)}">${Object.entries(STATUS_LABEL).map(([k, v]) => `<option value="${k}" ${order.status === k ? "selected" : ""}>${esc(v)}</option>`).join("")}</select>
+      ${adminReceiptEmailHtml(order)}
+      ${statusEditable ? `<div class="go-bank-row" style="margin-top:8px">
+        <select data-status="${esc(order.id)}">${Object.entries(STATUS_LABEL).filter(([k]) => !["refund_pending", "refunded"].includes(k)).map(([k, v]) => `<option value="${k}" ${order.status === k ? "selected" : ""}>${esc(v)}</option>`).join("")}</select>
         <button type="button" class="go-bank-copy" data-save="${esc(order.id)}">更新</button>
-      </div>
-      <div class="go-cancel-box" id="go-cancel-box-${esc(order.id)}" ${order.status === "cancelled" ? "" : "hidden"}>
-        <label class="go-bank-label">返金時の振込手数料（実費・円）</label>
-        <input id="go-cancel-transfer-${esc(order.id)}" type="number" min="0" max="100000" value="${esc(order.cancellationTransferFee || 0)}">
-        <p id="go-cancel-preview-${esc(order.id)}" class="go-bank-muted"></p>
-      </div>
-    </article>`).join("") || `<p class="go-bank-muted">該当する応募はありません。</p>`;
-  const paintCancel = (id) => {
-    const order = adminOrders.find((row) => row.id === id);
-    const box = document.getElementById("go-cancel-box-" + id);
-    const preview = document.getElementById("go-cancel-preview-" + id);
-    const selected = list.querySelector(`[data-status="${id}"]`)?.value;
-    if (!order || !box || !preview) return;
-    const show = selected === "cancelled";
-    box.hidden = !show;
-    if (!show) return;
-    const fee = document.getElementById("go-cancel-transfer-" + id)?.value || 0;
-    preview.textContent = cancelPreviewText(cancelQuote(order, fee));
-  };
-  list.querySelectorAll("[data-status]").forEach((select) => {
-    const id = select.getAttribute("data-status");
-    select.onchange = () => paintCancel(id);
-    const input = document.getElementById("go-cancel-transfer-" + id);
-    if (input) input.oninput = () => paintCancel(id);
-    paintCancel(id);
-  });
+      </div>` : ""}
+      ${paid ? `<button type="button" class="go-bank-copy" data-refund="${esc(order.id)}" style="margin-top:10px">確保不可・全額返金へ</button>` : ""}
+      ${order.status === "refund_pending" ? `<div class="go-bank-row" style="margin-top:10px"><span class="go-bank-status">${bank ? "入力済み" : "未入力"}</span></div>
+        ${bank ? `<div class="go-cancel-policy" style="margin-top:8px"><pre id="go-refund-copy-${esc(order.id)}" style="white-space:pre-wrap;font-family:inherit;margin:0">${esc(bankCopy)}</pre><button type="button" class="go-bank-copy" data-copy-bank="${esc(order.id)}" style="margin-top:8px">返金口座をコピー</button></div>
+        <button type="button" class="go-bank-submit" data-refund-complete="${esc(order.id)}" style="margin-top:10px">返金完了にする</button>` : ""}` : ""}
+      ${order.status === "refunded" ? `<div class="go-bank-muted" style="margin-top:8px">全額返金完了：${yen(order.refund?.amount || order.totalAmount)}${order.refund?.completedAt ? ` / ${esc(when(order.refund.completedAt))}` : ""}</div>` : ""}
+    </article>`;
+  }).join("") || `<p class="go-bank-muted">該当する応募はありません。</p>`;
   list.querySelectorAll("[data-save]").forEach((button) => {
     button.onclick = async () => {
       const id = button.getAttribute("data-save");
       const next = list.querySelector(`[data-status="${id}"]`).value;
       const row = adminOrders.find((order) => order.id === id);
-      const patch = { status: next, updatedAt: serverTimestamp() };
-      if (next === "cancelled" && row) {
-        const quote = cancelQuote(row, document.getElementById("go-cancel-transfer-" + id)?.value || 0);
-        if (!window.confirm(cancelPreviewText(quote) + "\nこの内容でキャンセルにしますか？")) return;
-        patch.cancellationBasis = quote.basis;
-        patch.cancellationFee = quote.fee;
-        patch.cancellationTransferFee = quote.transfer;
-        patch.refundAmount = quote.refund;
-        patch.cancellationCharge = quote.charge;
+      if (!row) return;
+      if (next === "cancelled" && PAID_STATUSES.includes(row.status)) {
+        window.showToast?.("入金済み注文は購入者都合のキャンセルにはできません", "error");
+        return;
       }
+      if (!window.confirm(next === "cancelled" ? "未入金注文をキャンセルしますか？返金手続きはありません。" : "注文ステータスを更新しますか？")) return;
       button.disabled = true;
       try {
+        const patch = { status: next, updatedAt: serverTimestamp() };
+        if (["confirmed", "paid"].includes(next) && !["confirmed", "paid"].includes(row.status)) {
+          patch.confirmedAt = serverTimestamp();
+        }
         await updateDoc(doc(db(), "goOrders", id), patch);
-        if (row) Object.assign(row, { ...patch, updatedAt: row.updatedAt });
+        row.status = next;
         button.textContent = "更新しました";
       } catch (error) {
         button.disabled = false;
@@ -1547,6 +2049,62 @@ async function paintAdmin() {
       }
     };
   });
+  list.querySelectorAll("[data-copy-bank]").forEach((button) => {
+    button.onclick = async () => {
+      const id = button.getAttribute("data-copy-bank");
+      const text = document.getElementById(`go-refund-copy-${id}`)?.textContent || "";
+      try {
+        await navigator.clipboard.writeText(text);
+        button.textContent = "コピーしました";
+      } catch (_) {
+        window.showToast?.("コピーできませんでした", "error");
+      }
+    };
+  });
+  list.querySelectorAll("[data-refund]").forEach((button) => {
+    button.onclick = () => markRefundPending(button.getAttribute("data-refund"), button);
+  });
+  list.querySelectorAll("[data-refund-complete]").forEach((button) => {
+    button.onclick = () => markRefunded(button.getAttribute("data-refund-complete"), button);
+  });
+  list.querySelectorAll("[data-receipt-email]").forEach((button) => {
+    button.onclick = () => resendGoReceiptEmail(button.getAttribute("data-receipt-email"), button);
+  });
+}
+async function resendGoReceiptEmail(orderId, button) {
+  const order = adminOrders.find((row) => row.id === orderId);
+  if (!order || order.receiptEmailSentAt) return;
+  button.disabled = true;
+  button.textContent = "送信中…";
+  try {
+    const send = httpsCallable(getFunctions(getApp(), "asia-northeast1"), "resendGoReceiptEmail");
+    const result = (await send({ orderId })).data || {};
+    if (result.status === "sent") {
+      order.receiptEmailSentAt = new Date();
+      order.receiptEmailTo = result.to || "";
+      delete order.receiptEmailError;
+      window.triggerHaptic?.("light");
+      window.showToast?.("入金確認メールを送信しました", "success");
+    } else if (result.status === "missing_email") {
+      order.receiptEmailError = RECEIPT_EMAIL_MISSING;
+      window.showToast?.("メールアドレスが未登録です。購入者に登録を依頼してください。", "error");
+    } else if (result.status === "in_progress") {
+      window.showToast?.("入金確認メールを送信中です。少し待って再読み込みしてください。", "info");
+    } else if (result.status === "already_sent") {
+      order.receiptEmailSentAt = new Date();
+      order.receiptEmailTo = result.to || order.receiptEmailTo;
+      window.showToast?.("この注文のメールは送信済みです", "info");
+    } else {
+      order.receiptEmailError = result.error || "送信に失敗しました";
+      window.showToast?.("入金確認メールを送信できませんでした", "error");
+    }
+    await paintAdmin();
+  } catch (error) {
+    console.warn("go receipt resend:", error?.code || error);
+    button.disabled = false;
+    button.textContent = "入金確認メールを再送";
+    window.showToast?.("入金確認メールを再送できませんでした", "error");
+  }
 }
 async function exportCsv() {
   const button = document.getElementById("go-admin-csv");
@@ -1591,5 +2149,33 @@ document.getElementById("go-bank-cart-btn")?.addEventListener("click", () => {
   if (!uid()) { window.openAuthChoiceModal?.() || window.login?.(); return; }
   if (!document.getElementById("go-bank-modal")?.classList.contains("is-open")) modal(true);
   renderCart();
+});
+const goBody = document.getElementById("go-bank-body");
+function goAddButtonFrom(event) {
+  const target = event.target;
+  if (!target || typeof target.closest !== "function") return null;
+  return target.closest("[data-add-cart]");
+}
+goBody?.addEventListener("click", (event) => {
+  const button = goAddButtonFrom(event);
+  if (!button) return;
+  event.preventDefault();
+  addToCartFromButton(button);
+});
+let goAddTouch = null;
+goBody?.addEventListener("touchstart", (event) => {
+  const button = goAddButtonFrom(event);
+  const point = event.changedTouches?.[0];
+  goAddTouch = button && point ? { x: point.clientX, y: point.clientY, id: button.getAttribute("data-add-cart") } : null;
+}, { passive: true });
+goBody?.addEventListener("touchend", (event) => {
+  const button = goAddButtonFrom(event);
+  const point = event.changedTouches?.[0];
+  const start = goAddTouch;
+  goAddTouch = null;
+  if (!button || !point || !start || start.id !== button.getAttribute("data-add-cart")) return;
+  if (Math.abs(point.clientX - start.x) > 12 || Math.abs(point.clientY - start.y) > 12) return;
+  event.preventDefault();
+  addToCartFromButton(button);
 });
 paintCartBadge();

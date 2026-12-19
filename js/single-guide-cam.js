@@ -77,7 +77,7 @@ function forceShowSingleGuideModal() {
       cameraDebugPanel.setAttribute("aria-live", "polite");
       cameraDebugPanel.style.cssText = [
         "position:fixed",
-        "top:calc(58px + env(safe-area-inset-top, 0px))",
+        "top:calc(58px + var(--app-safe-top, env(safe-area-inset-top, 0px)))",
         "left:8px",
         "z-index:2147483000",
         "max-width:calc(100vw - 16px)",

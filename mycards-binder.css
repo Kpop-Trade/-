@@ -20,8 +20,8 @@
   grid-template-columns: 44px 1fr auto;
   align-items: center;
   gap: 8px;
-  min-height: calc(52px + env(safe-area-inset-top, 0px));
-  padding: env(safe-area-inset-top, 0px) 10px 0;
+  min-height: calc(52px + var(--app-safe-top, env(safe-area-inset-top, 0px)));
+  padding: var(--app-safe-top, env(safe-area-inset-top, 0px)) 10px 0;
   border-bottom: 1px solid #eee;
   background: #fff;
 }
@@ -62,7 +62,7 @@
   overflow-y: auto;
   overscroll-behavior: contain;
   -webkit-overflow-scrolling: touch;
-  padding: 12px 14px calc(28px + env(safe-area-inset-bottom, 0px));
+  padding: 12px 14px calc(28px + var(--app-safe-bottom, env(safe-area-inset-bottom, 0px)));
 }
 
 .binder-page {
@@ -216,9 +216,7 @@
   overflow: hidden;
   background: rgba(255, 255, 255, 0.55);
   border: 1px solid rgba(255, 255, 255, 0.85);
-  box-shadow:
-    inset 0 0 0 1px rgba(120, 90, 60, 0.08),
-    0 4px 10px rgba(0, 0, 0, 0.06);
+  box-shadow: inset 0 0 0 1px rgba(120, 90, 60, 0.08);
   cursor: pointer;
   -webkit-tap-highlight-color: transparent;
   contain: layout paint;
@@ -254,29 +252,20 @@
   mix-blend-mode: normal !important;
 }
 .binder-pocket.is-owned {
-  box-shadow:
-    inset 0 0 0 1.5px rgba(16, 185, 129, 0.55),
-    0 6px 14px rgba(16, 185, 129, 0.12);
+  box-shadow: inset 0 0 0 1.5px rgba(16, 185, 129, 0.55);
 }
 .binder-pocket.is-want {
-  box-shadow:
-    inset 0 0 0 1.5px rgba(236, 72, 153, 0.5),
-    0 6px 14px rgba(236, 72, 153, 0.1);
+  box-shadow: inset 0 0 0 1.5px rgba(236, 72, 153, 0.5);
 }
 .binder-pocket.is-trade {
-  box-shadow:
-    inset 0 0 0 1.5px rgba(59, 130, 246, 0.55),
-    0 6px 14px rgba(59, 130, 246, 0.12);
+  box-shadow: inset 0 0 0 1.5px rgba(59, 130, 246, 0.55);
 }
 .binder-pocket.is-missing {
   /* 枠の差だけで未所持を示す（画像はカラーのまま） */
-  box-shadow:
-    inset 0 0 0 1px rgba(120, 90, 60, 0.14),
-    0 4px 10px rgba(0, 0, 0, 0.05);
+  box-shadow: inset 0 0 0 1px rgba(120, 90, 60, 0.14);
 }
 .binder-pocket.is-template {
   opacity: 0.78;
-  filter: saturate(0.92);
 }
 .binder-pocket.is-user-photo {
   opacity: 1;
@@ -567,10 +556,10 @@
 
 #card-detail-modal {
   z-index: 99999 !important;
-  padding: calc(12px + env(safe-area-inset-top)) 16px calc(12px + env(safe-area-inset-bottom));
+  padding: calc(12px + var(--app-safe-top, env(safe-area-inset-top, 0px))) 16px calc(12px + var(--app-safe-bottom, env(safe-area-inset-bottom, 0px)));
 }
 #card-detail-modal .card-detail-dialog {
-  max-height: calc(100dvh - env(safe-area-inset-top) - env(safe-area-inset-bottom) - 24px);
+  max-height: calc(100dvh - var(--app-safe-top, env(safe-area-inset-top, 0px)) - var(--app-safe-bottom, env(safe-area-inset-bottom, 0px)) - 24px);
   overflow-y: auto;
   overscroll-behavior: contain;
   -webkit-overflow-scrolling: touch;
@@ -1177,7 +1166,7 @@
 }
 
 .mycards-page.binder-page #mycards-list .binder-pocket.is-missing {
-  box-shadow: inset 0 0 0 1px rgba(255, 255, 255, .08), 0 4px 10px rgba(0, 0, 0, .28);
+  box-shadow: inset 0 0 0 1px rgba(255, 255, 255, .08);
 }
 
 .mycards-page.binder-page #mycards-list .binder-pocket.is-add-slot {

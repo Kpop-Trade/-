@@ -828,7 +828,7 @@ service cloud.firestore {
           && getAfter(parentPath()).data.lastCommentId == commentId
           && getAfter(parentPath()).data.commentsCount == get(parentPath()).data.get('commentsCount', 0) + 1;
         allow update: if false;
-        allow delete: if isAdmin();
+        allow delete: if isAdmin() && docId != 'bank';
       }
     }
 
@@ -2440,6 +2440,48 @@ service cloud.firestore {
     }
 
     // 運営が承認したバインダー上限ロック解除フラグ
+    // X共有用の譲・求バインダー公開スナップショット。URLを知る人は未ログインでも閲覧できる。
+    match /sharedBinders/{binderId} {
+      function sharedBinderWriteOk() {
+        let data = request.resource.data;
+        return isNotSuspended()
+          && binderId.size() > 0
+          && binderId.size() <= 80
+          && data.keys().hasOnly([
+            'binderId', 'ownerUid', 'ownerName', 'title', 'group', 'mode', 'theme',
+            'shared', 'cards', 'createdAt', 'updatedAt'
+          ])
+          && data.binderId == binderId
+          && data.ownerUid == request.auth.uid
+          && data.shared == true
+          && data.ownerName is string
+          && data.ownerName.size() > 0
+          && data.ownerName.size() <= 40
+          && data.title is string
+          && data.title.size() <= 60
+          && data.group is string
+          && data.group.size() > 0
+          && data.group.size() <= 40
+          && data.mode in ['give', 'want', 'combined']
+          && data.theme is string
+          && data.theme.size() <= 20
+          && data.cards is list
+          && data.cards.size() > 0
+          && data.cards.size() <= 90
+          && data.updatedAt is timestamp;
+      }
+
+      allow read: if resource.data.shared == true;
+      allow create: if sharedBinderWriteOk()
+        && request.resource.data.createdAt is timestamp;
+      allow update: if sharedBinderWriteOk()
+        && resource.data.ownerUid == request.auth.uid
+        && request.resource.data.ownerUid == resource.data.ownerUid
+        && request.resource.data.createdAt == resource.data.createdAt;
+      allow delete: if isSignedIn()
+        && (resource.data.ownerUid == request.auth.uid || isAdmin());
+    }
+
     match /binder_admin_unlocks/{unlockId} {
       allow read: if isAdmin() ||
         (isSignedIn() && resource.data.userId == request.auth.uid);
@@ -2826,22 +2868,43 @@ service cloud.firestore {
     }
 
     match /goOrders/{orderId} {
+      function goOrderEmailOk(email) {
+        return email is string
+          && email.size() >= 3
+          && email.size() <= 254
+          && email.matches('^[^\\s@]+@[^\\s@]+\\.[^\\s@]+$');
+      }
+
       function goOrderKeysOk(data) {
         return data.keys().hasOnly([
             'orderCode', 'uid', 'campaignId', 'items', 'totalAmount', 'shippingFee',
             'transferName', 'contact', 'agreedTerms', 'agreedCancellationPolicy', 'agreedAt',
             'status', 'paymentDeadline',
             'createdAt', 'updatedAt', 'transferReportedAt', 'transferDate', 'transferMemo',
-            'cancellationBasis', 'cancellationFee', 'cancellationTransferFee', 'refundAmount', 'cancellationCharge'
+            'refund', 'buyerEmail', 'confirmedAt', 'receiptEmailSentAt', 'receiptEmailTo',
+            'receiptEmailError', 'receiptEmailSendingAt'
           ])
           && !data.keys().hasAny(['name', 'kana', 'zip', 'address1', 'address2', 'phone'])
-          && (!data.keys().hasAny(['cancellationFee']) || (data.cancellationFee is int && data.cancellationFee >= 0 && data.cancellationFee <= 2000000))
-          && (!data.keys().hasAny(['cancellationTransferFee']) || (data.cancellationTransferFee is int && data.cancellationTransferFee >= 0 && data.cancellationTransferFee <= 100000))
-          && (!data.keys().hasAny(['refundAmount']) || (data.refundAmount is int && data.refundAmount >= 0 && data.refundAmount <= 2000000))
-          && (!data.keys().hasAny(['cancellationCharge']) || (data.cancellationCharge is int && data.cancellationCharge >= 0 && data.cancellationCharge <= 2000000))
-          && (!data.keys().hasAny(['cancellationBasis']) || data.cancellationBasis in ['paid', 'unpaid', 'before_confirm'])
+          && (!data.keys().hasAny(['refund']) || (
+            data.refund is map
+            && data.refund.keys().hasOnly(['amount', 'reason', 'bankSubmittedAt', 'bankDeletedAt', 'completedAt'])
+            && data.refund.amount is int
+            && data.refund.amount > 0
+            && data.refund.amount <= 2000000
+            && (!data.refund.keys().hasAny(['reason']) || (data.refund.reason is string && data.refund.reason.size() <= 400))
+            && (!data.refund.keys().hasAny(['bankSubmittedAt']) || data.refund.bankSubmittedAt is timestamp)
+            && (!data.refund.keys().hasAny(['bankDeletedAt']) || data.refund.bankDeletedAt is timestamp)
+            && (!data.refund.keys().hasAny(['completedAt']) || data.refund.completedAt is timestamp)
+          ))
           && (!data.keys().hasAny(['agreedCancellationPolicy']) || data.agreedCancellationPolicy is bool)
-          && (!data.keys().hasAny(['agreedAt']) || data.agreedAt is timestamp);
+          && (!data.keys().hasAny(['agreedAt']) || data.agreedAt is timestamp)
+          && (!data.keys().hasAny(['buyerEmail']) || goOrderEmailOk(data.buyerEmail))
+          && (!data.keys().hasAny(['confirmedAt']) || data.confirmedAt is timestamp)
+          && (!data.keys().hasAny(['receiptEmailSentAt']) || data.receiptEmailSentAt is timestamp)
+          && (!data.keys().hasAny(['receiptEmailTo']) || goOrderEmailOk(data.receiptEmailTo))
+          && (!data.keys().hasAny(['receiptEmailError'])
+            || (data.receiptEmailError is string && data.receiptEmailError.size() <= 200))
+          && (!data.keys().hasAny(['receiptEmailSendingAt']) || data.receiptEmailSendingAt is timestamp);
       }
 
       function goOrderCreateOk() {
@@ -2861,7 +2924,10 @@ service cloud.firestore {
           && data.agreedTerms == true
           && data.agreedCancellationPolicy == true
           && data.agreedAt == request.time
-          && !data.keys().hasAny(['cancellationBasis', 'cancellationFee', 'cancellationTransferFee', 'refundAmount', 'cancellationCharge'])
+          && !data.keys().hasAny([
+            'refund', 'confirmedAt', 'receiptEmailSentAt', 'receiptEmailTo',
+            'receiptEmailError', 'receiptEmailSendingAt'
+          ])
           && data.orderCode is string
           && data.orderCode.matches('^GO-[A-Z0-9]{4}$')
           && data.transferName is string
@@ -2905,9 +2971,76 @@ service cloud.firestore {
           && next.transferMemo.size() <= 200;
       }
 
+      function goOrderAdminUpdateOk() {
+        let next = request.resource.data;
+        return isAdmin()
+          && goOrderKeysOk(next)
+          && (resource.data.status != 'refund_pending'
+            || next.status in ['refund_pending', 'refunded'])
+          && (resource.data.status != 'refunded' || next.status == 'refunded')
+          && (!resource.data.keys().hasAny(['receiptEmailSentAt'])
+            || next.receiptEmailSentAt == resource.data.receiptEmailSentAt)
+          && (!resource.data.keys().hasAny(['receiptEmailTo'])
+            || next.receiptEmailTo == resource.data.receiptEmailTo)
+          && (
+            !(resource.data.status in ['reported', 'confirmed', 'paid', 'preparing', 'shipped'])
+            || next.status != 'cancelled'
+          )
+          && (
+            next.status != 'refund_pending'
+            || (
+              resource.data.status in ['reported', 'confirmed', 'paid', 'preparing', 'shipped', 'refund_pending']
+              && next.refund.amount == resource.data.totalAmount
+            )
+          )
+          && (
+            next.status != 'refunded'
+            || (
+              resource.data.status == 'refund_pending'
+              && resource.data.refund.amount == resource.data.totalAmount
+              && next.refund.bankDeletedAt == request.time
+              && next.refund.completedAt == request.time
+              && exists(/databases/$(database)/documents/goOrders/$(orderId)/private/refundBank)
+              && !existsAfter(/databases/$(database)/documents/goOrders/$(orderId)/private/refundBank)
+            )
+          );
+      }
+
+      function goRefundBankSubmittedOk() {
+        let next = request.resource.data;
+        return isSignedIn()
+          && isNotSuspended()
+          && resource.data.uid == request.auth.uid
+          && resource.data.status == 'refund_pending'
+          && next.status == 'refund_pending'
+          && goOrderKeysOk(next)
+          && next.diff(resource.data).affectedKeys().hasOnly(['refund', 'updatedAt'])
+          && next.updatedAt == request.time
+          && next.refund.amount == resource.data.refund.amount
+          && next.refund.bankSubmittedAt == request.time
+          && (!resource.data.refund.keys().hasAny(['reason']) || next.refund.reason == resource.data.refund.reason);
+      }
+
+      function goOrderBuyerReceiptEmailUpdateOk() {
+        let next = request.resource.data;
+        return isSignedIn()
+          && isNotSuspended()
+          && resource.data.uid == request.auth.uid
+          && resource.data.status in [
+            'awaiting_payment', 'reported', 'confirmed', 'paid', 'preparing', 'shipped', 'refund_pending'
+          ]
+          && !resource.data.keys().hasAny(['receiptEmailSentAt', 'receiptEmailSendingAt'])
+          && next.diff(resource.data).affectedKeys().hasOnly(['buyerEmail'])
+          && goOrderEmailOk(next.buyerEmail)
+          && goOrderKeysOk(next);
+      }
+
       allow read: if isAdmin() || (isSignedIn() && resource.data.uid == request.auth.uid);
       allow create: if goOrderCreateOk();
-      allow update: if (isAdmin() && goOrderKeysOk(request.resource.data)) || goOrderReportOk();
+      allow update: if goOrderAdminUpdateOk()
+        || goOrderReportOk()
+        || goRefundBankSubmittedOk()
+        || goOrderBuyerReceiptEmailUpdateOk();
       allow delete: if isAdmin();
 
       match /private/{docId} {
@@ -2924,10 +3057,40 @@ service cloud.firestore {
             && orderOwner()
             && orderDoc().status == 'awaiting_payment';
         }
+        function refundBankReadable() {
+          return docId == 'refundBank'
+            && isSignedIn()
+            && (isAdmin() || orderOwner());
+        }
+        function refundBankWriteOk() {
+          return docId == 'refundBank'
+            && isSignedIn()
+            && isNotSuspended()
+            && orderOwner()
+            && orderDoc().status == 'refund_pending'
+            && request.resource.data.keys().hasOnly([
+              'bankName', 'branchName', 'accountType', 'accountNumber',
+              'accountHolderKana', 'submittedAt'
+            ])
+            && request.resource.data.bankName is string
+            && request.resource.data.bankName.size() > 0
+            && request.resource.data.bankName.size() <= 40
+            && request.resource.data.branchName is string
+            && request.resource.data.branchName.size() > 0
+            && request.resource.data.branchName.size() <= 40
+            && request.resource.data.accountType in ['ordinary', 'checking', 'savings']
+            && request.resource.data.accountNumber is string
+            && request.resource.data.accountNumber.matches('^[0-9]{4,20}$')
+            && request.resource.data.accountHolderKana is string
+            && request.resource.data.accountHolderKana.size() > 0
+            && request.resource.data.accountHolderKana.size() <= 40
+            && request.resource.data.submittedAt == request.time;
+        }
 
         allow read: if isAdmin()
           || (isSignedIn() && orderOwner() && docId == 'shipping')
-          || goOrderBankReadable();
+          || goOrderBankReadable()
+          || refundBankReadable();
         allow create: if isSignedIn()
           && isNotSuspended()
           && docId == 'shipping'
@@ -2951,8 +3114,10 @@ service cloud.firestore {
           && request.resource.data.phone.size() > 0
           && request.resource.data.phone.size() <= 20
           && request.resource.data.updatedAt == request.time;
-        // bank の create/update/delete はクライアント不可（Admin SDK のみ）
-        allow update, delete: if isAdmin() && docId != 'bank';
+        allow create, update: if refundBankWriteOk();
+        // bank と shipping の create/update/delete は既存ルールに従う
+        allow update: if isAdmin() && docId != 'bank' && docId != 'refundBank';
+        allow delete: if isAdmin();
       }
     }
 
