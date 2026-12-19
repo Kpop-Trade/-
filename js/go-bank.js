@@ -1,6 +1,7 @@
 import { Timestamp, onSnapshot, collection, doc, getDoc, getDocs, setDoc, addDoc, updateDoc, query, where, orderBy, limit, serverTimestamp } from "https://www.gstatic.com/firebasejs/10.8.0/firebase-firestore.js";
 import { getApp } from "https://www.gstatic.com/firebasejs/10.8.0/firebase-app.js";
 import { getFunctions, httpsCallable } from "https://www.gstatic.com/firebasejs/10.8.0/firebase-functions.js";
+import { getStorage, ref as storageRef, uploadBytesResumable, getDownloadURL, deleteObject } from "https://www.gstatic.com/firebasejs/10.8.0/firebase-storage.js";
 
 const CAMPAIGN_ID = "official";
 const STATUS_LABEL = {
@@ -25,8 +26,18 @@ const PROGRESS_STEPS = [
 
 let campaign = null;
 let submitting = false;
+const GO_PHOTO_MAX = 10;
+const GO_PHOTO_EDGE = 1280;
+const GO_PHOTO_QUALITY = 0.82;
+let adminPhotoUrls = [];
+let adminPhotoPaths = [];
+let pendingPhotos = [];
+let photoBusy = false;
+let photoReplaceIndex = -1;
+let galleryState = { urls: [], index: 0 };
 
 function db() { return window.db; }
+function storage() { return getStorage(getApp()); }
 function uid() { return window.currentUser?.uid || window.auth?.currentUser?.uid || ""; }
 function esc(value) {
   return String(value ?? "").replace(/[&<>"']/g, (ch) => {
@@ -115,11 +126,430 @@ async function loadShipping() {
   catch (_) { return {}; }
 }
 
+function httpsPhotoUrl(value) {
+  return typeof value === "string" && /^https:\/\//i.test(value) && value.length <= 2048 ? value : "";
+}
+function campaignPhotos(source) {
+  const data = source || campaign || {};
+  const urls = Array.isArray(data.imageUrls) ? data.imageUrls.map(httpsPhotoUrl).filter(Boolean) : [];
+  if (urls.length) return urls.slice(0, GO_PHOTO_MAX);
+  const cover = httpsPhotoUrl(data.coverImageUrl);
+  return cover ? [cover] : [];
+}
+function campaignPhotoPaths(source, count) {
+  const data = source || campaign || {};
+  const paths = Array.isArray(data.imagePaths) ? data.imagePaths.filter((path) => typeof path === "string") : [];
+  return paths.slice(0, count);
+}
+function photoPathOk(path) {
+  return typeof path === "string" && new RegExp("^go/" + CAMPAIGN_ID + "/images/[0-9]+_[A-Za-z0-9]+\\.(jpg|jpeg|webp)$").test(path);
+}
+function randomPhotoId() {
+  const bytes = new Uint8Array(6);
+  crypto.getRandomValues(bytes);
+  return Array.from(bytes, (n) => n.toString(16).padStart(2, "0")).join("");
+}
+function loadPhotoBitmap(file) {
+  if (typeof createImageBitmap === "function") {
+    return createImageBitmap(file, { imageOrientation: "from-image" }).catch(() => createImageBitmap(file));
+  }
+  return new Promise((resolve, reject) => {
+    const url = URL.createObjectURL(file);
+    const image = new Image();
+    image.onload = () => { URL.revokeObjectURL(url); resolve(image); };
+    image.onerror = () => { URL.revokeObjectURL(url); reject(new Error("画像を開けませんでした")); };
+    image.src = url;
+  });
+}
+async function compressGoPhoto(file) {
+  const type = String(file?.type || "");
+  const name = String(file?.name || "");
+  if (!file || (type && !type.startsWith("image/") && !/\.(jpe?g|png|webp|heic|heif)$/i.test(name))) {
+    throw new Error("画像ファイルを選んでください");
+  }
+  const source = await loadPhotoBitmap(file);
+  const width = source.width || source.naturalWidth || 0;
+  const height = source.height || source.naturalHeight || 0;
+  if (!width || !height) throw new Error("画像サイズを取得できませんでした");
+  const scale = Math.min(1, GO_PHOTO_EDGE / Math.max(width, height));
+  const canvas = document.createElement("canvas");
+  canvas.width = Math.max(1, Math.round(width * scale));
+  canvas.height = Math.max(1, Math.round(height * scale));
+  const context = canvas.getContext("2d");
+  if (!context) throw new Error("画像を処理できませんでした");
+  context.drawImage(source, 0, 0, canvas.width, canvas.height);
+  if (typeof source.close === "function") source.close();
+  const blob = await new Promise((resolve) => canvas.toBlob(resolve, "image/jpeg", GO_PHOTO_QUALITY));
+  if (!blob) throw new Error("画像を圧縮できませんでした");
+  return blob;
+}
+function uploadGoPhoto(path, blob, onProgress) {
+  return new Promise((resolve, reject) => {
+    const task = uploadBytesResumable(storageRef(storage(), path), blob, { contentType: "image/jpeg" });
+    task.on("state_changed", (snap) => {
+      if (typeof onProgress === "function" && snap.totalBytes) onProgress(snap.bytesTransferred / snap.totalBytes);
+    }, reject, async () => {
+      try { resolve(await getDownloadURL(task.snapshot.ref)); }
+      catch (error) { reject(error); }
+    });
+  });
+}
+async function deleteGoPhotoFile(path) {
+  if (!photoPathOk(path)) return;
+  try { await deleteObject(storageRef(storage(), path)); }
+  catch (error) {
+    if (error?.code !== "storage/object-not-found") throw error;
+  }
+}
+function pathFromDownloadUrl(url) {
+  try {
+    const parsed = new URL(url);
+    const marker = "/o/";
+    const index = parsed.pathname.indexOf(marker);
+    if (index < 0) return "";
+    const path = decodeURIComponent(parsed.pathname.slice(index + marker.length));
+    return photoPathOk(path) ? path : "";
+  } catch (_) {
+    return "";
+  }
+}
+function syncAdminPhotos(source) {
+  adminPhotoUrls = campaignPhotos(source);
+  const stored = campaignPhotoPaths(source, adminPhotoUrls.length);
+  adminPhotoPaths = adminPhotoUrls.map((url, index) => {
+    const path = stored[index] || "";
+    return photoPathOk(path) ? path : pathFromDownloadUrl(url);
+  });
+}
+async function saveCampaignPhotos(urls, paths) {
+  const imageUrls = urls.slice(0, GO_PHOTO_MAX);
+  const imagePaths = paths.slice(0, imageUrls.length);
+  const payload = {
+    imageUrls,
+    coverImageUrl: imageUrls[0] || "",
+    updatedAt: serverTimestamp()
+  };
+  if (imagePaths.length === imageUrls.length && imagePaths.every(photoPathOk)) payload.imagePaths = imagePaths;
+  await setDoc(doc(db(), "goCampaigns", CAMPAIGN_ID), payload, { merge: true });
+  adminPhotoUrls = imageUrls;
+  adminPhotoPaths = imageUrls.map((url, index) => photoPathOk(imagePaths[index]) ? imagePaths[index] : pathFromDownloadUrl(url));
+  if (campaign) {
+    campaign.imageUrls = imageUrls;
+    campaign.imagePaths = payload.imagePaths || adminPhotoPaths;
+    campaign.coverImageUrl = imageUrls[0] || "";
+  }
+}
+function galleryHtml(urls) {
+  if (!urls.length) return "";
+  return `<section class="go-photo-gallery" data-go-gallery aria-label="共同購入の写真">
+    <div class="go-photo-track">${urls.map((url, index) => `<button type="button" class="go-photo-slide" data-go-photo="${index}" aria-label="写真 ${index + 1} を拡大"><img src="${esc(url)}" alt="共同購入の写真 ${index + 1}" loading="${index ? "lazy" : "eager"}" decoding="async"></button>`).join("")}</div>
+    ${urls.length > 1 ? `<p class="go-photo-hint">横にスワイプ、タップで拡大</p>` : `<p class="go-photo-hint">タップで拡大</p>`}
+  </section>`;
+}
+function ensureLightbox() {
+  let box = document.getElementById("go-photo-lightbox");
+  if (box) return box;
+  box = document.createElement("div");
+  box.id = "go-photo-lightbox";
+  box.className = "go-photo-lightbox";
+  box.hidden = true;
+  box.innerHTML = `<button type="button" class="go-photo-lightbox-close" aria-label="閉じる">×</button>
+    <button type="button" class="go-photo-lightbox-nav is-prev" aria-label="前の写真">‹</button>
+    <img alt="共同購入の写真">
+    <button type="button" class="go-photo-lightbox-nav is-next" aria-label="次の写真">›</button>
+    <p class="go-photo-lightbox-count"></p>`;
+  document.body.appendChild(box);
+  box.addEventListener("click", (event) => {
+    if (event.target === box || event.target.classList.contains("go-photo-lightbox-close")) closeLightbox();
+  });
+  box.querySelector(".is-prev").onclick = (event) => { event.stopPropagation(); stepLightbox(-1); };
+  box.querySelector(".is-next").onclick = (event) => { event.stopPropagation(); stepLightbox(1); };
+  let startX = 0;
+  box.addEventListener("touchstart", (event) => { startX = event.changedTouches[0]?.clientX || 0; }, { passive: true });
+  box.addEventListener("touchend", (event) => {
+    const dx = (event.changedTouches[0]?.clientX || 0) - startX;
+    if (Math.abs(dx) > 40) stepLightbox(dx < 0 ? 1 : -1);
+  }, { passive: true });
+  return box;
+}
+function paintLightbox() {
+  const box = ensureLightbox();
+  const url = galleryState.urls[galleryState.index] || "";
+  const image = box.querySelector("img");
+  if (image) image.src = url;
+  const count = box.querySelector(".go-photo-lightbox-count");
+  if (count) count.textContent = galleryState.urls.length > 1 ? `${galleryState.index + 1} / ${galleryState.urls.length}` : "";
+  box.querySelector(".is-prev").hidden = galleryState.urls.length < 2;
+  box.querySelector(".is-next").hidden = galleryState.urls.length < 2;
+}
+function openLightbox(urls, index) {
+  galleryState = { urls: urls.slice(), index: Math.max(0, Math.min(urls.length - 1, index || 0)) };
+  const box = ensureLightbox();
+  box.hidden = false;
+  paintLightbox();
+}
+function closeLightbox() {
+  const box = document.getElementById("go-photo-lightbox");
+  if (box) box.hidden = true;
+}
+function stepLightbox(delta) {
+  if (galleryState.urls.length < 2) return;
+  galleryState.index = (galleryState.index + delta + galleryState.urls.length) % galleryState.urls.length;
+  paintLightbox();
+}
+function bindGallery(root) {
+  const scope = root || document;
+  scope.querySelectorAll("[data-go-gallery]").forEach((gallery) => {
+    const urls = Array.from(gallery.querySelectorAll("img")).map((img) => img.getAttribute("src")).filter(Boolean);
+    gallery.querySelectorAll("[data-go-photo]").forEach((button) => {
+      button.onclick = () => openLightbox(urls, Number(button.getAttribute("data-go-photo")) || 0);
+    });
+  });
+}
+function clearPendingPhotos() {
+  pendingPhotos.forEach((item) => { if (item.previewUrl) URL.revokeObjectURL(item.previewUrl); });
+  pendingPhotos = [];
+  photoReplaceIndex = -1;
+}
+function setPhotoMessage(message) {
+  const el = document.getElementById("go-photo-msg");
+  if (el) el.textContent = message || "";
+}
+function setPhotoProgress(text, ratio) {
+  const box = document.getElementById("go-photo-progress");
+  const label = document.getElementById("go-photo-progress-text");
+  const bar = document.getElementById("go-photo-progress-bar");
+  if (!box) return;
+  const show = !!text;
+  box.hidden = !show;
+  if (label) label.textContent = text || "";
+  if (bar) bar.style.width = Math.max(0, Math.min(100, Math.round((ratio || 0) * 100))) + "%";
+}
+function adminPhotoSectionHtml() {
+  return `<section class="go-photo-admin" id="go-photo-admin">
+    <h3>写真登録</h3>
+    <p class="go-bank-muted">最大${GO_PHOTO_MAX}枚。1枚目が一覧・詳細のメイン画像です。iPhone / iPad ではカメラ撮影または写真ライブラリから選べます。</p>
+    <div id="go-photo-saved" class="go-photo-grid"></div>
+    <div id="go-photo-pending" class="go-photo-grid"></div>
+    <label class="go-photo-pick">写真を選ぶ（カメラ / ライブラリ）
+      <input id="go-photo-input" type="file" accept="image/*" multiple>
+    </label>
+    <input id="go-photo-replace" type="file" accept="image/*" hidden>
+    <div id="go-photo-progress" class="go-photo-progress" hidden>
+      <p id="go-photo-progress-text" class="go-bank-muted"></p>
+      <div class="go-photo-progress-track"><span id="go-photo-progress-bar"></span></div>
+    </div>
+    <button type="button" class="go-bank-submit" id="go-photo-upload">選んだ写真を登録</button>
+    <p id="go-photo-msg" class="go-bank-error"></p>
+  </section>`;
+}
+function paintAdminPhotos() {
+  const saved = document.getElementById("go-photo-saved");
+  const pending = document.getElementById("go-photo-pending");
+  if (!saved || !pending) return;
+  saved.innerHTML = adminPhotoUrls.map((url, index) => `
+    <figure class="go-photo-thumb">
+      <img src="${esc(url)}" alt="登録済み写真 ${index + 1}">
+      ${index === 0 ? `<figcaption>メイン</figcaption>` : ""}
+      <div class="go-photo-thumb-actions">
+        ${index === 0 ? "" : `<button type="button" data-photo-main="${index}">メインにする</button>`}
+        <button type="button" data-photo-replace="${index}">差し替え</button>
+        <button type="button" data-photo-delete="${index}">削除</button>
+      </div>
+    </figure>`).join("") || `<p class="go-bank-muted">まだ写真はありません。画像がなくても募集画面はこれまでどおり表示されます。</p>`;
+  pending.innerHTML = pendingPhotos.map((item, index) => `
+    <figure class="go-photo-thumb is-pending">
+      <img src="${esc(item.previewUrl)}" alt="アップロード前の写真 ${index + 1}">
+      <figcaption>未登録</figcaption>
+      <div class="go-photo-thumb-actions">
+        <button type="button" data-photo-pending-remove="${index}">外す</button>
+      </div>
+    </figure>`).join("");
+  saved.querySelectorAll("[data-photo-main]").forEach((button) => {
+    button.onclick = () => movePhotoToMain(Number(button.getAttribute("data-photo-main")));
+  });
+  saved.querySelectorAll("[data-photo-replace]").forEach((button) => {
+    button.onclick = () => {
+      photoReplaceIndex = Number(button.getAttribute("data-photo-replace"));
+      document.getElementById("go-photo-replace")?.click();
+    };
+  });
+  saved.querySelectorAll("[data-photo-delete]").forEach((button) => {
+    button.onclick = () => deleteSavedPhoto(Number(button.getAttribute("data-photo-delete")));
+  });
+  pending.querySelectorAll("[data-photo-pending-remove]").forEach((button) => {
+    button.onclick = () => {
+      const index = Number(button.getAttribute("data-photo-pending-remove"));
+      const [removed] = pendingPhotos.splice(index, 1);
+      if (removed?.previewUrl) URL.revokeObjectURL(removed.previewUrl);
+      paintAdminPhotos();
+    };
+  });
+  const upload = document.getElementById("go-photo-upload");
+  if (upload) upload.disabled = photoBusy || !pendingPhotos.length;
+}
+function bindAdminPhotoControls() {
+  const input = document.getElementById("go-photo-input");
+  const replace = document.getElementById("go-photo-replace");
+  const upload = document.getElementById("go-photo-upload");
+  if (input) input.onchange = () => addPendingPhotos(input.files, input);
+  if (replace) replace.onchange = () => replaceSavedPhoto(replace.files?.[0], replace);
+  if (upload) upload.onclick = () => uploadPendingPhotos();
+  paintAdminPhotos();
+}
+function addPendingPhotos(fileList, input) {
+  const files = Array.from(fileList || []).filter((file) => {
+    const type = String(file.type || "");
+    return !type || type.startsWith("image/") || /\.(jpe?g|png|webp|heic|heif)$/i.test(file.name || "");
+  });
+  const room = GO_PHOTO_MAX - adminPhotoUrls.length - pendingPhotos.length;
+  if (room <= 0) {
+    setPhotoMessage(`写真は最大${GO_PHOTO_MAX}枚です`);
+    if (input) input.value = "";
+    return;
+  }
+  files.slice(0, room).forEach((file) => {
+    pendingPhotos.push({ file, previewUrl: URL.createObjectURL(file) });
+  });
+  if (files.length > room) setPhotoMessage(`写真は最大${GO_PHOTO_MAX}枚までです。超えた分は追加していません。`);
+  else setPhotoMessage("");
+  if (input) input.value = "";
+  paintAdminPhotos();
+}
+async function uploadPendingPhotos() {
+  if (photoBusy || !pendingPhotos.length) return;
+  if (typeof window.isAdmin === "function" && !window.isAdmin()) {
+    setPhotoMessage("管理者のみ写真を登録できます");
+    return;
+  }
+  photoBusy = true;
+  paintAdminPhotos();
+  const uploaded = [];
+  try {
+    const nextUrls = adminPhotoUrls.slice();
+    const nextPaths = adminPhotoPaths.slice();
+    while (nextPaths.length < nextUrls.length) nextPaths.push("");
+    for (let index = 0; index < pendingPhotos.length; index++) {
+      const item = pendingPhotos[index];
+      setPhotoProgress(`圧縮中 ${index + 1} / ${pendingPhotos.length}`, index / pendingPhotos.length);
+      const blob = await compressGoPhoto(item.file);
+      const path = `go/${CAMPAIGN_ID}/images/${Date.now()}_${randomPhotoId()}.jpg`;
+      setPhotoProgress(`アップロード中 ${index + 1} / ${pendingPhotos.length}`, (index + 0.15) / pendingPhotos.length);
+      const url = await uploadGoPhoto(path, blob, (ratio) => {
+        setPhotoProgress(`アップロード中 ${index + 1} / ${pendingPhotos.length}`, (index + ratio) / pendingPhotos.length);
+      });
+      uploaded.push(path);
+      nextUrls.push(url);
+      nextPaths.push(path);
+    }
+    setPhotoProgress("保存中…", 1);
+    await saveCampaignPhotos(nextUrls, nextPaths);
+    clearPendingPhotos();
+    setPhotoMessage("写真を登録しました");
+    window.showToast?.("共同購入の写真を登録しました", "success");
+    applyBanner();
+  } catch (error) {
+    console.warn("go photo upload:", error);
+    for (const path of uploaded) {
+      try { await deleteGoPhotoFile(path); } catch (_) {}
+    }
+    setPhotoMessage("写真を登録できませんでした。管理者権限と通信を確認してください。");
+    window.showToast?.("写真を登録できませんでした", "error");
+  } finally {
+    photoBusy = false;
+    setPhotoProgress("", 0);
+    paintAdminPhotos();
+  }
+}
+async function deleteSavedPhoto(index) {
+  if (photoBusy || index < 0 || index >= adminPhotoUrls.length) return;
+  if (!window.confirm("この写真を削除しますか？")) return;
+  photoBusy = true;
+  paintAdminPhotos();
+  const path = adminPhotoPaths[index] || "";
+  const nextUrls = adminPhotoUrls.filter((_, i) => i !== index);
+  const nextPaths = adminPhotoPaths.filter((_, i) => i !== index);
+  try {
+    setPhotoProgress("削除中…", 0.4);
+    await saveCampaignPhotos(nextUrls, nextPaths);
+    try { await deleteGoPhotoFile(path); }
+    catch (error) {
+      console.warn("go photo storage delete:", error);
+      setPhotoMessage("一覧からは外しましたが、保存ファイルの削除に失敗しました");
+    }
+    setPhotoMessage("写真を削除しました");
+    applyBanner();
+  } catch (error) {
+    console.warn("go photo delete:", error);
+    setPhotoMessage("写真を削除できませんでした");
+  } finally {
+    photoBusy = false;
+    setPhotoProgress("", 0);
+    paintAdminPhotos();
+  }
+}
+async function replaceSavedPhoto(file, input) {
+  const index = photoReplaceIndex;
+  photoReplaceIndex = -1;
+  if (input) input.value = "";
+  if (!file || photoBusy || index < 0 || index >= adminPhotoUrls.length) return;
+  photoBusy = true;
+  paintAdminPhotos();
+  let newPath = "";
+  try {
+    setPhotoProgress("差し替え中…", 0.2);
+    const blob = await compressGoPhoto(file);
+    newPath = `go/${CAMPAIGN_ID}/images/${Date.now()}_${randomPhotoId()}.jpg`;
+    const url = await uploadGoPhoto(newPath, blob, (ratio) => setPhotoProgress("差し替え中…", 0.2 + ratio * 0.6));
+    const oldPath = adminPhotoPaths[index] || "";
+    const nextUrls = adminPhotoUrls.slice();
+    const nextPaths = adminPhotoPaths.slice();
+    while (nextPaths.length < nextUrls.length) nextPaths.push("");
+    nextUrls[index] = url;
+    nextPaths[index] = newPath;
+    await saveCampaignPhotos(nextUrls, nextPaths);
+    try { await deleteGoPhotoFile(oldPath); } catch (error) { console.warn("go photo replace delete:", error); }
+    setPhotoMessage("写真を差し替えました");
+    applyBanner();
+  } catch (error) {
+    console.warn("go photo replace:", error);
+    if (newPath) { try { await deleteGoPhotoFile(newPath); } catch (_) {} }
+    setPhotoMessage("写真を差し替えできませんでした");
+  } finally {
+    photoBusy = false;
+    setPhotoProgress("", 0);
+    paintAdminPhotos();
+  }
+}
+async function movePhotoToMain(index) {
+  if (photoBusy || index <= 0 || index >= adminPhotoUrls.length) return;
+  photoBusy = true;
+  const nextUrls = adminPhotoUrls.slice();
+  const nextPaths = adminPhotoPaths.slice();
+  while (nextPaths.length < nextUrls.length) nextPaths.push("");
+  const [url] = nextUrls.splice(index, 1);
+  const [path] = nextPaths.splice(index, 1);
+  nextUrls.unshift(url);
+  nextPaths.unshift(path || "");
+  try {
+    await saveCampaignPhotos(nextUrls, nextPaths);
+    setPhotoMessage("メイン画像を変更しました");
+    applyBanner();
+  } catch (error) {
+    console.warn("go photo main:", error);
+    setPhotoMessage("メイン画像を変更できませんでした");
+  } finally {
+    photoBusy = false;
+    paintAdminPhotos();
+  }
+}
+
 function renderForm(shipping) {
   title("公式 共同購入");
   const members = offeredMembers();
   const terms = campaign?.termsNote || "アルバム・シリアルの取り扱いは募集要項に従います。転送・転売目的の応募はお断りする場合があります。";
   body().innerHTML = `
+    ${galleryHtml(campaignPhotos())}
     <div class="go-bank-note">支払い方法は<strong>銀行振込限定</strong>です。他の決済は使えません。応募した時点で入金待ちになり、この注文の本人だけに振込先口座を表示します。</div>
     ${policyCard()}
     <p class="go-bank-muted" style="margin-top:8px">${esc(campaign?.title || "公式共同購入")} / 支払期限 ${esc(campaign?.paymentDeadlineHours || 48)}時間</p>
@@ -173,6 +603,7 @@ function renderForm(shipping) {
   document.getElementById("go-submit").onclick = submitOrder;
   document.getElementById("go-orders-btn").onclick = () => renderMyOrders().catch((e) => alert(e.message || "読み込めませんでした"));
   mountGoLiquidConfirm();
+  bindGallery(body());
 }
 
 function goFormReady() {
@@ -355,6 +786,7 @@ function cancelStoredText(order) {
 function renderSubmitted(order) {
   title("応募を受け付けました");
   body().innerHTML = `
+    ${galleryHtml(campaignPhotos())}
     <div class="go-bank-pay">
       <div style="font-size:18px;font-weight:900">注文番号 ${esc(order.orderCode)}</div>
       <p>応募を受け付けました。ステータスは入金待ちです。下記の振込先へ、支払期限までに銀行振込してください。</p>
@@ -364,6 +796,7 @@ function renderSubmitted(order) {
     <button type="button" class="go-bank-submit" id="go-orders-btn">申込状況を見る</button>
   `;
   document.getElementById("go-orders-btn").onclick = () => renderMyOrders();
+  bindGallery(body());
   revealBank(order);
 }
 
@@ -443,11 +876,12 @@ async function renderMyOrders() {
   const orders = await myOrders();
   const back = `<button type="button" class="go-bank-submit" id="go-back" style="background:#111827">募集に戻る</button>`;
   if (!orders.length) {
-    body().innerHTML = progressHtml() + `<p>まだ申込はありません。</p>` + back;
+    body().innerHTML = galleryHtml(campaignPhotos()) + progressHtml() + `<p>まだ申込はありません。</p>` + back;
     document.getElementById("go-back").onclick = () => openSheet();
+    bindGallery(body());
     return;
   }
-  body().innerHTML = progressHtml() + orders.map((order) => `
+  body().innerHTML = galleryHtml(campaignPhotos()) + progressHtml() + orders.map((order) => `
     <article class="go-bank-card" data-order="${esc(order.id)}">
       <div style="display:flex;justify-content:space-between;gap:8px"><strong>${esc(order.orderCode)}</strong><span class="go-bank-status">${esc(STATUS_LABEL[order.status] || order.status)}</span></div>
       <div class="go-bank-muted">${yen(order.totalAmount)} / 期限 ${esc(when(order.paymentDeadline))}</div>
@@ -461,6 +895,7 @@ async function renderMyOrders() {
     button.onclick = () => reportOrder(button.getAttribute("data-report"), button);
   });
   document.getElementById("go-back").onclick = () => openSheet();
+  bindGallery(body());
   orders.filter((order) => order.status === "awaiting_payment").forEach((order) => { revealBank(order); });
 }
 async function reportOrder(id, button) {
@@ -493,6 +928,8 @@ async function openSheet() {
   renderForm(shipping);
 }
 function closeSheet() {
+  closeLightbox();
+  clearPendingPhotos();
   modal(false);
 }
 window.openGoBankSheet = openSheet;
@@ -531,6 +968,23 @@ function applyBanner() {
   paintProgress();
   const now = document.getElementById("go-progress-now");
   if (now) now.textContent = "現在：" + PROGRESS_STEPS[progressIndex()][1];
+  const cover = document.getElementById("go-bank-banner-cover");
+  if (cover) {
+    const url = campaignPhotos()[0] || "";
+    if (url) {
+      cover.src = url;
+      cover.alt = (campaign?.title || "公式 共同購入") + "の写真";
+      cover.classList.remove("hidden");
+    } else {
+      cover.removeAttribute("src");
+      cover.alt = "";
+      cover.classList.add("hidden");
+    }
+  }
+  if (!photoBusy && document.getElementById("go-photo-admin")) {
+    syncAdminPhotos(campaign);
+    paintAdminPhotos();
+  }
 }
 
 function subscribe() {
@@ -582,6 +1036,7 @@ async function openAdmin() {
     <label class="go-bank-label">送料（円）</label><input id="go-admin-ship" type="number" min="0" value="${esc(current.shippingFee ?? 0)}">
     <label class="go-bank-label">支払期限（時間）</label><input id="go-admin-hours" type="number" min="1" max="168" value="${esc(current.paymentDeadlineHours || 48)}">
     <label class="go-bank-label">注意事項</label><textarea id="go-admin-terms" maxlength="400" rows="3">${esc(current.termsNote || "")}</textarea>
+    ${adminPhotoSectionHtml()}
     <label class="go-bank-label">メンバー単価（0は募集しない）</label>
     ${MEMBERS.map((name) => `<div class="go-bank-row" style="margin-top:6px"><span style="flex:1;font-size:13px">${esc(name)}</span><input id="go-admin-price-${esc(memberId(name))}" type="number" min="0" value="${esc(price[name] || 0)}"></div>`).join("")}
     <button type="button" class="go-bank-submit" id="go-admin-save">募集を保存</button>
@@ -611,6 +1066,8 @@ async function openAdmin() {
     </div>
     <div id="go-admin-list"></div>
   `;
+    syncAdminPhotos(current);
+    bindAdminPhotoControls();
     document.getElementById("go-admin-save").onclick = saveCampaign;
     body().querySelectorAll("[data-progress]").forEach((button) => {
       button.onclick = () => saveProgress(button.getAttribute("data-progress"), button);
