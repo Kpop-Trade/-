@@ -1,4 +1,11 @@
-import { useEffect, useMemo, useState, type ReactNode } from 'react'
+import {
+  useEffect,
+  useMemo,
+  useState,
+  type PointerEvent as ReactPointerEvent,
+  type ReactNode,
+  type TouchEvent as ReactTouchEvent,
+} from 'react'
 import { GlassStyles, GlassTabs } from './components/liquid-glass'
 
 export type LiquidNavTab = 'home' | 'search' | 'collections' | 'binder' | 'mypage'
@@ -122,6 +129,7 @@ function legacyToTab(name: string | null | undefined): LiquidNavTab {
 export function LiquidNav({ initialTab = 'home' }: { initialTab?: LiquidNavTab }) {
   const [tab, setTab] = useState<LiquidNavTab>(initialTab)
   const [compact, setCompact] = useState(false)
+  const [pressing, setPressing] = useState(false)
   const [dark, setDark] = useState(() => document.documentElement.classList.contains('is-dark-nav'))
 
   const options = useMemo(
@@ -183,11 +191,38 @@ export function LiquidNav({ initialTab = 'home' }: { initialTab?: LiquidNavTab }
     }
   }, [])
 
+  /* Keep pressing true across tab drag until the finger/mouse is fully released. */
+  useEffect(() => {
+    if (!pressing) return
+    const end = () => setPressing(false)
+    window.addEventListener('pointerup', end)
+    window.addEventListener('pointercancel', end)
+    window.addEventListener('touchend', end, { passive: true })
+    window.addEventListener('touchcancel', end, { passive: true })
+    return () => {
+      window.removeEventListener('pointerup', end)
+      window.removeEventListener('pointercancel', end)
+      window.removeEventListener('touchend', end)
+      window.removeEventListener('touchcancel', end)
+    }
+  }, [pressing])
+
+  const onPressStart = (event: ReactPointerEvent | ReactTouchEvent) => {
+    if ('button' in event && event.button > 0) return
+    setPressing(true)
+    setCompact(false)
+  }
+
   return (
     <div className="liquid-nav-shell" data-liquid-nav="" data-theme={dark ? 'dark' : 'light'}>
       <GlassStyles />
       <div className="liquid-nav-dock-bg" aria-hidden="true" />
-      <div className={`liquid-nav-float${compact ? ' is-compact' : ''}`}>
+      <div
+        className={`liquid-nav-float${compact ? ' is-compact' : ''}${pressing ? ' is-pressing' : ''}`}
+        data-pressing={pressing ? 'true' : undefined}
+        onPointerDown={onPressStart}
+        onTouchStart={onPressStart}
+      >
         <GlassTabs
           aria-label="メインメニュー"
           value={tab}
