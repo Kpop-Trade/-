@@ -1,0 +1,244 @@
+/* X-style left drawer for the market home screen. */
+
+#kp-side-drawer {
+  position: fixed;
+  top: 0;
+  left: 0;
+  bottom: 0;
+  z-index: 1150;
+  display: flex;
+  flex-direction: column;
+  width: min(82vw, 360px);
+  padding: calc(18px + env(safe-area-inset-top, 0px)) 18px calc(18px + env(safe-area-inset-bottom, 0px));
+  box-sizing: border-box;
+  background: #ffffff;
+  color: #0f1419;
+  overflow: hidden;
+  visibility: hidden;
+  pointer-events: none;
+}
+
+body.kp-drawer-live #kp-side-drawer {
+  visibility: visible;
+  pointer-events: auto;
+}
+
+#kp-screen-card {
+  position: fixed;
+  inset: 0;
+  z-index: 860;
+  background: #ffffff;
+  pointer-events: none;
+  opacity: 0;
+  transform: translate3d(0, 0, 0);
+}
+
+body.kp-drawer-live #kp-screen-card {
+  opacity: 1;
+}
+
+#kp-drawer-shield {
+  position: fixed;
+  top: 0;
+  right: 0;
+  bottom: 0;
+  z-index: 1300;
+  display: none;
+  background: transparent;
+  touch-action: none;
+}
+
+body.kp-drawer-open #kp-drawer-shield,
+body.kp-drawer-dragging #kp-drawer-shield {
+  display: block;
+}
+
+body.kp-drawer-open,
+body.kp-drawer-dragging {
+  overflow: hidden !important;
+  overscroll-behavior: none;
+}
+
+body.kp-drawer-live #main-content,
+body.kp-drawer-live > footer {
+  position: relative;
+  z-index: 870;
+}
+
+body.kp-drawer-live .kp-market-header {
+  border-top-left-radius: var(--kp-drawer-radius, 0px);
+  overflow: hidden;
+}
+
+.kp-drawer-head {
+  display: flex;
+  align-items: flex-start;
+  justify-content: space-between;
+  gap: 12px;
+}
+
+.kp-drawer-identity {
+  min-width: 0;
+  flex: 1 1 auto;
+}
+
+.kp-drawer-photo {
+  width: 44px;
+  height: 44px;
+  border-radius: 50%;
+  overflow: hidden;
+  background: #e5e7eb;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  color: #111827;
+  font-size: 16px;
+  font-weight: 800;
+}
+
+.kp-drawer-photo img {
+  width: 100%;
+  height: 100%;
+  object-fit: cover;
+  display: block;
+}
+
+.kp-drawer-name-row {
+  display: flex;
+  align-items: center;
+  gap: 4px;
+  margin-top: 12px;
+  min-width: 0;
+}
+
+.kp-drawer-name {
+  margin: 0;
+  font-size: 17px;
+  font-weight: 800;
+  line-height: 1.25;
+  color: #0f1419;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+.kp-drawer-badge {
+  display: inline-flex;
+  flex: 0 0 auto;
+  width: 16px;
+  height: 16px;
+}
+
+.kp-drawer-badge svg {
+  width: 16px;
+  height: 16px;
+  display: block;
+}
+
+.kp-drawer-handle {
+  margin: 2px 0 0;
+  color: #536471;
+  font-size: 13px;
+  font-weight: 500;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+.kp-drawer-subactions {
+  display: flex;
+  align-items: center;
+  gap: 4px;
+  flex: 0 0 auto;
+}
+
+.kp-drawer-lang {
+  display: inline-flex;
+  align-items: center;
+  gap: 2px;
+  padding: 3px;
+  border-radius: 999px;
+  background: #f3f4f6;
+}
+
+.kp-drawer-lang button {
+  min-width: 28px;
+  height: 26px;
+  padding: 0 6px;
+  border: 0;
+  border-radius: 999px;
+  background: transparent;
+  color: #536471;
+  font-size: 11px;
+  font-weight: 800;
+}
+
+.kp-drawer-lang button.is-active {
+  background: #ffffff;
+  color: #0f1419;
+  box-shadow: 0 1px 2px rgba(15, 20, 25, 0.08);
+}
+
+.kp-drawer-nav {
+  margin-top: 18px;
+  overflow-y: auto;
+  overscroll-behavior: contain;
+  -webkit-overflow-scrolling: touch;
+  flex: 1 1 auto;
+}
+
+.kp-drawer-item {
+  display: flex;
+  align-items: center;
+  gap: 16px;
+  width: 100%;
+  min-height: 48px;
+  padding: 8px 4px;
+  border: 0;
+  background: transparent;
+  color: #0f1419;
+  font-size: 17px;
+  font-weight: 700;
+  text-align: left;
+  text-decoration: none;
+  cursor: pointer;
+}
+
+.kp-drawer-item svg {
+  width: 24px;
+  height: 24px;
+  flex: 0 0 auto;
+}
+
+.kp-drawer-item[hidden],
+.kp-drawer-admin[hidden] {
+  display: none !important;
+}
+
+.kp-drawer-rule {
+  height: 1px;
+  margin: 10px 0;
+  border: 0;
+  background: #eff3f4;
+}
+
+.kp-drawer-item:focus-visible,
+.header-drawer-avatar-btn:focus-visible,
+.kp-drawer-lang button:focus-visible {
+  outline: 2px solid #1d9bf0;
+  outline-offset: 2px;
+}
+
+@media (prefers-reduced-motion: reduce) {
+  body.kp-drawer-live #kp-screen-card,
+  body.kp-drawer-live .kp-market-header,
+  body.kp-drawer-live #main-content,
+  body.kp-drawer-live > footer,
+  body.kp-drawer-live #pwa-status-bar-bg,
+  body.kp-drawer-live #kpop-bottom-nav,
+  body.kp-drawer-live .liquid-nav-shell,
+  body.kp-drawer-live #sell-fab,
+  body.kp-drawer-live #market-drafts-fab {
+    transition-duration: 120ms !important;
+  }
+}

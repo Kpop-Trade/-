@@ -1,0 +1,554 @@
+(function () {
+  "use strict";
+
+  const EDGE_PX = 24;
+  const OPEN_RATIO = 0.81;
+  const DURATION_MS = 280;
+  const REDUCED_MS = 120;
+  const EASING = "cubic-bezier(0.22, 1, 0.36, 1)";
+  const LOCK_PX = 8;
+
+  const SHIFT_SELECTORS = [
+    "#kp-screen-card",
+    "#pwa-status-bar-bg",
+    "header.kp-market-header",
+    "#main-content",
+    "body > footer",
+    "#kpop-bottom-nav",
+    ".liquid-nav-shell",
+    "#sell-fab",
+    "#market-drafts-fab"
+  ];
+
+  const OVERLAY_SELECTOR = [
+    "#search-page:not(.hidden)",
+    "#detail-modal:not(.hidden)",
+    "#trades-modal:not(.hidden)",
+    "#notifications-modal:not(.hidden)",
+    "#todo-modal:not(.hidden)",
+    "#account-settings-page:not(.hidden)",
+    "#address-book-page:not(.hidden)",
+    "#user-profile-modal.profile-visible",
+    "#listing-drafts-panel:not(.hidden)",
+    "#post-type-sheet:not(.hidden)",
+    "#autogo-modal:not(.hidden)",
+    "#faq-modal:not(.hidden)",
+    "#app-splash-screen:not(.hidden)",
+    "#guest-login-screen:not(.hidden)",
+    "#kpop-group-onboarding:not(.hidden)",
+    "#profile-onboarding:not(.hidden)"
+  ].join(",");
+
+  let progress = 0;
+  let open = false;
+  let dragging = false;
+  let animating = false;
+  let gesture = null;
+  let scrollY = 0;
+  let settleTimer = 0;
+
+  const reduceMotion = () =>
+    window.matchMedia && window.matchMedia("(prefers-reduced-motion: reduce)").matches;
+
+  function openWidth() {
+    return Math.round(window.innerWidth * OPEN_RATIO);
+  }
+
+  function drawerEl() {
+    return document.getElementById("kp-side-drawer");
+  }
+
+  function homeReady() {
+    return document.body.classList.contains("home-tab") &&
+      !document.documentElement.classList.contains("app-splash-playing");
+  }
+
+  function isShown(el) {
+    if (!el || el.classList.contains("hidden") || el.hidden) return false;
+    if (el.getAttribute("aria-hidden") === "true") return false;
+    const style = window.getComputedStyle(el);
+    return style.display !== "none" && style.visibility !== "hidden";
+  }
+
+  function overlayOpen() {
+    try {
+      return OVERLAY_SELECTOR.split(",").some((selector) => isShown(document.querySelector(selector)));
+    } catch (_) {
+      return false;
+    }
+  }
+
+  function shiftNodes() {
+    const nodes = [];
+    SHIFT_SELECTORS.forEach((selector) => {
+      document.querySelectorAll(selector).forEach((node) => {
+        if (!nodes.includes(node)) nodes.push(node);
+      });
+    });
+    return nodes;
+  }
+
+  function ensureDom() {
+    if (!document.getElementById("kp-screen-card")) {
+      const card = document.createElement("div");
+      card.id = "kp-screen-card";
+      card.setAttribute("aria-hidden", "true");
+      document.body.appendChild(card);
+    }
+    if (!document.getElementById("kp-side-drawer")) {
+      document.body.appendChild(buildDrawer());
+    }
+    if (!document.getElementById("kp-drawer-shield")) {
+      const shield = document.createElement("div");
+      shield.id = "kp-drawer-shield";
+      shield.setAttribute("aria-hidden", "true");
+      document.body.appendChild(shield);
+    }
+  }
+
+  function icon(path) {
+    return `<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">${path}</svg>`;
+  }
+
+  function buildDrawer() {
+    const drawer = document.createElement("aside");
+    drawer.id = "kp-side-drawer";
+    drawer.setAttribute("role", "dialog");
+    drawer.setAttribute("aria-modal", "true");
+    drawer.setAttribute("aria-label", "メニュー");
+    drawer.innerHTML = `
+      <div class="kp-drawer-head">
+        <div class="kp-drawer-identity">
+          <div class="kp-drawer-photo" id="kp-drawer-photo"><span id="kp-drawer-photo-fallback">ゲ</span></div>
+          <div class="kp-drawer-name-row">
+            <p class="kp-drawer-name" id="kp-drawer-name">ゲスト</p>
+            <span class="kp-drawer-badge" id="kp-drawer-badge" hidden></span>
+          </div>
+          <p class="kp-drawer-handle" id="kp-drawer-handle"></p>
+        </div>
+        <div class="kp-drawer-subactions">
+          <div class="kp-drawer-lang" id="kp-drawer-lang" role="group" aria-label="言語"></div>
+        </div>
+      </div>
+      <nav class="kp-drawer-nav" aria-label="サイドメニュー">
+        <button type="button" class="kp-drawer-item" data-drawer-action="profile">${icon('<circle cx="12" cy="8" r="3.2"/><path d="M5.5 19.2a6.5 6.5 0 0 1 13 0"/>')}<span>プロフィール</span></button>
+        <button type="button" class="kp-drawer-item" data-drawer-action="trades">${icon('<path d="M20 11.5a7.5 7.5 0 0 1-7.5 7.5H7l-4 2v-5.5A7.5 7.5 0 1 1 20 11.5Z"/>')}<span>取引・メッセージ</span></button>
+        <button type="button" class="kp-drawer-item" data-drawer-action="notifications">${icon('<path d="M12 4.3c-3.6 0-5.8 2.7-5.8 6.3 0 3.7-1.7 5.9-2.6 6.9-.3.3-.1.8.4.8h16c.5 0 .7-.5.4-.8-.9-1-2.6-3.2-2.6-6.9 0-3.6-2.2-6.3-5.8-6.3Z"/><path d="M9.6 18.3a2.4 2.4 0 0 0 4.8 0"/>')}<span>通知</span></button>
+        <button type="button" class="kp-drawer-item" data-drawer-action="collections">${icon('<rect x="4" y="5" width="16" height="14" rx="2"/><path d="M8 9h8M8 13h5"/>')}<span>コレクション</span></button>
+        <button type="button" class="kp-drawer-item" data-drawer-action="binder">${icon('<path d="M6.5 3H20v18H6.5A2.5 2.5 0 0 1 4 18.5v-13A2.5 2.5 0 0 1 6.5 3Z"/><path d="M8 8h8M8 12h8"/>')}<span>バインダー</span></button>
+        <button type="button" class="kp-drawer-item" data-drawer-action="go">${icon('<path d="M12 3v4M12 17v4M4.9 6.5l2.8 2.8M16.3 14.7l2.8 2.8M3 12h4M17 12h4M4.9 17.5l2.8-2.8M16.3 9.3l2.8-2.8"/>')}<span>共同購入（GO）</span></button>
+        <button type="button" class="kp-drawer-item" data-drawer-action="drafts">${icon('<path d="M7 4.5h7l3 3V19.5H7z"/><path d="M14 4.5v3h3"/><path d="M9.5 12h5M9.5 15.5h3.5"/>')}<span>下書き</span></button>
+        <div class="kp-drawer-admin" id="kp-drawer-admin" hidden>
+          <button type="button" class="kp-drawer-item" data-drawer-action="go-admin">${icon('<path d="M4 7h16M4 12h16M4 17h10"/>')}<span>共同購入の管理</span></button>
+          <button type="button" class="kp-drawer-item" data-drawer-action="admin">${icon('<path d="M12 3 4.5 6.5v5.2c0 4.6 3.2 8.1 7.5 9.3 4.3-1.2 7.5-4.7 7.5-9.3V6.5L12 3z"/>')}<span>管理画面</span></button>
+        </div>
+        <hr class="kp-drawer-rule">
+        <button type="button" class="kp-drawer-item" data-drawer-action="settings">${icon('<circle cx="12" cy="12" r="3"/><path d="M12 3.5v2.2M12 18.3v2.2M4.8 6.8l1.6 1.6M17.6 15.6l1.6 1.6M3.5 12h2.2M18.3 12h2.2M4.8 17.2l1.6-1.6M17.6 8.4l1.6-1.6"/>')}<span>設定・プライバシー</span></button>
+        <button type="button" class="kp-drawer-item" data-drawer-action="help">${icon('<circle cx="12" cy="12" r="8.2"/><path d="M9.6 9.5a2.4 2.4 0 1 1 3.4 2.2c-.7.4-1.2.9-1.2 1.8"/><path d="M12 16.6h.01"/>')}<span>利用規約・ヘルプセンター</span></button>
+      </nav>
+    `;
+    drawer.addEventListener("click", onDrawerClick);
+    return drawer;
+  }
+
+  function currentUser() {
+    return window.currentUser || null;
+  }
+
+  function displayName() {
+    if (typeof window.getMyDisplayName === "function" && currentUser()) {
+      return String(window.getMyDisplayName() || "").trim() || "ゲスト";
+    }
+    const mypage = document.getElementById("mypage-name");
+    const text = mypage ? String(mypage.childNodes[0]?.textContent || mypage.textContent || "").trim() : "";
+    return text || (currentUser() ? "ログイン済み" : "ゲスト");
+  }
+
+  function profilePhoto() {
+    if (typeof window.getAppProfilePhoto === "function") {
+      return String(window.getAppProfilePhoto() || "").trim();
+    }
+    const header = document.getElementById("user-avatar");
+    if (header && !header.classList.contains("hidden") && header.getAttribute("src")) {
+      return header.getAttribute("src");
+    }
+    return "";
+  }
+
+  function handleText() {
+    const data = window.userData || {};
+    const profile = data.profile || {};
+    const raw = data.xUsername || profile.xUsername || profile.xId || profile.twitter || data.xId || "";
+    const handle = String(raw || "").trim().replace(/^@+/, "");
+    return handle ? "@" + handle : "";
+  }
+
+  function xLinked() {
+    const data = window.userData || {};
+    const user = Object.assign({}, data, currentUser() || {}, data.profile || {});
+    if (window.XIntegration && typeof window.XIntegration.renderBadge === "function") {
+      const html = window.XIntegration.renderBadge(user, { link: false });
+      return html || "";
+    }
+    return "";
+  }
+
+  function initialOf(name) {
+    const chars = Array.from(String(name || "ゲ").trim());
+    return chars[0] || "ゲ";
+  }
+
+  function paintAvatar(img, fallback, photo, name) {
+    if (!img || !fallback) return;
+    if (photo) {
+      img.src = photo;
+      img.classList.remove("hidden");
+      img.hidden = false;
+      fallback.classList.add("hidden");
+    } else {
+      img.classList.add("hidden");
+      img.removeAttribute("src");
+      fallback.classList.remove("hidden");
+      fallback.textContent = initialOf(name);
+    }
+  }
+
+  function refreshIdentity() {
+    ensureDom();
+    const name = displayName();
+    const photo = profilePhoto();
+    paintAvatar(
+      document.getElementById("header-drawer-avatar"),
+      document.getElementById("header-drawer-avatar-fallback"),
+      photo,
+      name
+    );
+    const photoHost = document.getElementById("kp-drawer-photo");
+    if (photoHost) {
+      photoHost.innerHTML = photo
+        ? `<img src="${photo.replace(/"/g, "")}" alt="">`
+        : `<span>${initialOf(name)}</span>`;
+    }
+    const nameEl = document.getElementById("kp-drawer-name");
+    if (nameEl) nameEl.textContent = name;
+    const handleEl = document.getElementById("kp-drawer-handle");
+    if (handleEl) {
+      const handle = handleText();
+      handleEl.textContent = handle;
+      handleEl.hidden = !handle;
+    }
+    const badge = document.getElementById("kp-drawer-badge");
+    if (badge) {
+      const linked = !!(window.userData && (window.userData.xLinked || window.userData.xVerified || window.userData.xUsername || window.userData.profile?.xUsername));
+      const markup = linked ? xLinked() : "";
+      badge.innerHTML = markup;
+      badge.hidden = !markup;
+    }
+    const admin = document.getElementById("kp-drawer-admin");
+    if (admin) admin.hidden = !(typeof window.isAdmin === "function" && window.isAdmin());
+    renderLang();
+  }
+
+  function renderLang() {
+    const host = document.getElementById("kp-drawer-lang");
+    if (!host) return;
+    const current = typeof window.getAppLanguage === "function" ? window.getAppLanguage() : "ja";
+    const labels = { ja: "JP", en: "EN", ko: "KR" };
+    host.innerHTML = ["ja", "en", "ko"].map((lang) =>
+      `<button type="button" data-drawer-lang="${lang}" class="${lang === current ? "is-active" : ""}" aria-pressed="${lang === current}">${labels[lang]}</button>`
+    ).join("");
+  }
+
+  function setProgress(next, animate) {
+    progress = Math.max(0, Math.min(1, next));
+    const x = progress * openWidth();
+    const radius = progress > 0.02 ? 28 * Math.min(1, progress * 1.15) : 0;
+    const shadow = progress > 0.02 ? `-${Math.round(8 * progress)}px 0 ${Math.round(32 * progress)}px rgba(0, 0, 0, ${0.12 * progress})` : "none";
+    const duration = animate ? (reduceMotion() ? REDUCED_MS : DURATION_MS) : 0;
+    const transition = duration
+      ? `transform ${duration}ms ${EASING}, border-radius ${duration}ms ${EASING}, box-shadow ${duration}ms ${EASING}`
+      : "none";
+
+    document.body.classList.toggle("kp-drawer-live", progress > 0.001 || open || dragging);
+    document.body.style.setProperty("--kp-drawer-radius", radius + "px");
+
+    shiftNodes().forEach((node) => {
+      node.style.setProperty("transition", transition, "important");
+      node.style.setProperty("transform", `translate3d(${x}px, 0, 0)`, "important");
+    });
+
+    const card = document.getElementById("kp-screen-card");
+    if (card) {
+      card.style.borderRadius = radius + "px";
+      card.style.boxShadow = shadow;
+      card.style.transition = transition;
+    }
+    const header = document.querySelector("header.kp-market-header");
+    if (header) header.style.borderTopLeftRadius = radius + "px";
+
+    const shield = document.getElementById("kp-drawer-shield");
+    if (shield) shield.style.left = x + "px";
+
+    const btn = document.getElementById("header-drawer-avatar-btn");
+    if (btn) btn.setAttribute("aria-expanded", progress > 0.5 ? "true" : "false");
+  }
+
+  function lockScroll(lock) {
+    const locked = document.body.dataset.drawerScrollLocked === "1";
+    if (lock) {
+      if (locked) return;
+      scrollY = window.scrollY || window.pageYOffset || 0;
+      document.body.dataset.drawerScrollLocked = "1";
+      document.body.style.top = `-${scrollY}px`;
+      document.body.style.position = "fixed";
+      document.body.style.width = "100%";
+    } else if (locked) {
+      delete document.body.dataset.drawerScrollLocked;
+      document.body.style.position = "";
+      document.body.style.top = "";
+      document.body.style.width = "";
+      window.scrollTo(0, scrollY);
+    }
+  }
+
+  function settle(toOpen) {
+    dragging = false;
+    open = toOpen;
+    document.body.classList.toggle("kp-drawer-open", open);
+    document.body.classList.remove("kp-drawer-dragging");
+    setProgress(open ? 1 : 0, true);
+    const duration = reduceMotion() ? REDUCED_MS : DURATION_MS;
+    window.clearTimeout(settleTimer);
+    animating = true;
+    settleTimer = window.setTimeout(() => {
+      animating = false;
+      if (!open) {
+        document.body.classList.remove("kp-drawer-live");
+        shiftNodes().forEach((node) => {
+          node.style.removeProperty("transform");
+          node.style.removeProperty("transition");
+        });
+        const header = document.querySelector("header.kp-market-header");
+        if (header) header.style.borderTopLeftRadius = "";
+        lockScroll(false);
+      }
+      const drawer = drawerEl();
+      if (drawer) drawer.setAttribute("aria-hidden", open ? "false" : "true");
+    }, duration + 20);
+    if (open) {
+      lockScroll(true);
+      refreshIdentity();
+      drawerEl()?.querySelector(".kp-drawer-item")?.focus?.({ preventScroll: true });
+    }
+  }
+
+  function openDrawer() {
+    if (!homeReady() || overlayOpen()) return;
+    ensureDom();
+    refreshIdentity();
+    if (!document.body.classList.contains("kp-drawer-open")) lockScroll(true);
+    settle(true);
+  }
+
+  function closeDrawer() {
+    if (!open && progress <= 0) return;
+    settle(false);
+  }
+
+  function runAction(action) {
+    closeDrawer();
+    window.setTimeout(() => {
+      if (action === "profile") window.switchTab?.("mypage");
+      else if (action === "trades") window.openTradesModal?.("active");
+      else if (action === "notifications") window.openNotificationsModal?.();
+      else if (action === "collections") window.switchTab?.("collections");
+      else if (action === "binder") window.switchTab?.("binder");
+      else if (action === "go") window.openAutoGoModal?.();
+      else if (action === "drafts") window.openListingDraftsPanel?.();
+      else if (action === "go-admin") window.openGoBankAdmin?.();
+      else if (action === "admin") window.openAdminModal?.();
+      else if (action === "settings") {
+        if (!currentUser()) window.login?.();
+        else window.openAccountSettings?.();
+      } else if (action === "help") {
+        if (typeof window.openFaq === "function") window.openFaq();
+        else location.href = "/terms";
+      }
+    }, reduceMotion() ? REDUCED_MS : DURATION_MS);
+  }
+
+  function onDrawerClick(event) {
+    const langBtn = event.target.closest("[data-drawer-lang]");
+    if (langBtn) {
+      window.setAppLanguage?.(langBtn.getAttribute("data-drawer-lang"));
+      renderLang();
+      return;
+    }
+    const item = event.target.closest("[data-drawer-action]");
+    if (!item) return;
+    runAction(item.getAttribute("data-drawer-action"));
+  }
+
+  function isNavTarget(target) {
+    return !!(target && target.closest && target.closest("#kpop-bottom-nav, #liquid-nav-root, .liquid-nav-shell, .liquid-nav-tabs"));
+  }
+
+  function inHorizontalScroller(target) {
+    let node = target instanceof Element ? target : null;
+    while (node && node !== document.body) {
+      const style = window.getComputedStyle(node);
+      const ox = style.overflowX;
+      if ((ox === "auto" || ox === "scroll") && node.scrollWidth > node.clientWidth + 4) return true;
+      node = node.parentElement;
+    }
+    return false;
+  }
+
+  function pointOf(event) {
+    if (event.touches && event.touches[0]) return event.touches[0];
+    if (event.changedTouches && event.changedTouches[0]) return event.changedTouches[0];
+    return event;
+  }
+
+  function onPointerDown(event) {
+    if (event.pointerType === "mouse" && event.button !== 0) return;
+    if (!homeReady()) return;
+    const point = pointOf(event);
+    const target = event.target;
+    if (isNavTarget(target)) return;
+
+    if (open || progress > 0.02) {
+      gesture = {
+        mode: "close",
+        startX: point.clientX,
+        startY: point.clientY,
+        startProgress: progress,
+        locked: false,
+        fromDrawer: !!(target && target.closest && target.closest("#kp-side-drawer")),
+        pointerId: event.pointerId
+      };
+      return;
+    }
+
+    if (overlayOpen()) return;
+    if (point.clientX > EDGE_PX) return;
+    if (target.closest && target.closest("input, textarea, select, [contenteditable='true']")) return;
+    if (inHorizontalScroller(target)) return;
+    gesture = {
+      mode: "open",
+      startX: point.clientX,
+      startY: point.clientY,
+      startProgress: 0,
+      locked: false,
+      pointerId: event.pointerId
+    };
+  }
+
+  function onPointerMove(event) {
+    if (!gesture) return;
+    if (gesture.pointerId != null && event.pointerId != null && event.pointerId !== gesture.pointerId) return;
+    const point = pointOf(event);
+    const dx = point.clientX - gesture.startX;
+    const dy = point.clientY - gesture.startY;
+
+    if (!gesture.locked) {
+      if (Math.abs(dy) > Math.abs(dx) && Math.abs(dy) > LOCK_PX) {
+        gesture = null;
+        return;
+      }
+      if (Math.abs(dx) < LOCK_PX) return;
+      if (Math.abs(dx) <= Math.abs(dy) * 1.15) return;
+      if (gesture.mode === "open" && dx <= 0) {
+        gesture = null;
+        return;
+      }
+      if (gesture.mode === "close" && dx >= 0) return;
+      if (gesture.mode === "close" && gesture.fromDrawer && Math.abs(dy) >= Math.abs(dx)) {
+        gesture = null;
+        return;
+      }
+      gesture.locked = true;
+      dragging = true;
+      document.body.classList.add("kp-drawer-dragging");
+      if (!document.body.classList.contains("kp-drawer-open") && gesture.mode === "open") lockScroll(true);
+      refreshIdentity();
+    }
+
+    if (event.cancelable) event.preventDefault();
+    const width = Math.max(1, openWidth());
+    if (gesture.mode === "open") setProgress(dx / width, false);
+    else setProgress(gesture.startProgress + dx / width, false);
+  }
+
+  function onPointerUp(event) {
+    if (!gesture) return;
+    if (gesture.pointerId != null && event.pointerId != null && event.pointerId !== gesture.pointerId) return;
+    const point = pointOf(event);
+    const dx = point.clientX - gesture.startX;
+    const wasLocked = gesture.locked;
+    const mode = gesture.mode;
+    gesture = null;
+    if (!wasLocked) {
+      if (mode === "close" && Math.abs(dx) < 8) closeDrawer();
+      return;
+    }
+    const shouldOpen = mode === "open" ? progress >= 0.35 || dx > 56 : progress >= 0.65 && dx > -56;
+    settle(shouldOpen);
+  }
+
+  function bindAvatar() {
+    const btn = document.getElementById("header-drawer-avatar-btn");
+    if (!btn || btn.dataset.drawerBound) return;
+    btn.dataset.drawerBound = "1";
+    btn.addEventListener("click", (event) => {
+      event.preventDefault();
+      if (open) closeDrawer();
+      else openDrawer();
+    });
+  }
+
+  function onKey(event) {
+    if (event.key === "Escape" && (open || progress > 0)) {
+      event.preventDefault();
+      closeDrawer();
+    }
+  }
+
+  function boot() {
+    ensureDom();
+    bindAvatar();
+    refreshIdentity();
+    drawerEl()?.setAttribute("aria-hidden", "true");
+
+    document.addEventListener("pointerdown", onPointerDown, true);
+    document.addEventListener("pointermove", onPointerMove, { passive: false, capture: true });
+    document.addEventListener("pointerup", onPointerUp, true);
+    document.addEventListener("pointercancel", onPointerUp, true);
+    document.addEventListener("keydown", onKey);
+    window.addEventListener("i18n-changed", refreshIdentity);
+    window.addEventListener("resize", () => {
+      if (progress > 0) setProgress(progress, false);
+    });
+
+    const observer = new MutationObserver(() => {
+      if (!document.body.classList.contains("home-tab") && (open || progress > 0)) closeDrawer();
+      bindAvatar();
+    });
+    observer.observe(document.body, { attributes: true, attributeFilter: ["class"] });
+
+    window.setInterval(() => {
+      if (document.hidden) return;
+      const fallback = document.getElementById("header-drawer-avatar-fallback");
+      if (fallback) refreshIdentity();
+    }, 2500);
+  }
+
+  window.MyBiasSideDrawer = {
+    open: openDrawer,
+    close: closeDrawer,
+    refreshIdentity: refreshIdentity
+  };
+
+  if (document.readyState === "loading") document.addEventListener("DOMContentLoaded", boot);
+  else boot();
+})();

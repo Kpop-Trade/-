@@ -4263,30 +4263,55 @@ body.home-tab .kp-market-header-inner {
 
 #header-market-title {
   display: none;
+}
+
+.header-drawer-avatar-btn {
+  display: none;
+}
+
+body.home-tab .header-drawer-avatar-btn {
+  display: inline-flex;
+  flex: 0 0 auto;
   align-items: center;
-  gap: 9px;
-  min-width: 0;
-  color: #f4f4f6;
+  justify-content: center;
+  width: 36px;
+  height: 36px;
+  padding: 0;
+  border: 0;
+  border-radius: 50%;
+  background: #f3f4f6;
+  overflow: hidden;
+  cursor: pointer;
+  -webkit-tap-highlight-color: transparent;
 }
 
-body.home-tab #header-market-title {
-  display: flex;
-  flex: 1 1 auto;
-}
-
-#header-market-title img {
+#header-drawer-avatar {
   display: block;
-  width: 28px;
-  height: 28px;
-  border: 1px solid #262830;
-  border-radius: 8px;
+  width: 36px;
+  height: 36px;
+  border-radius: 50%;
   object-fit: cover;
 }
 
-#header-market-title strong {
-  color: #f4f4f6;
-  font-size: 16px;
+#header-drawer-avatar.hidden {
+  display: none;
+}
+
+#header-drawer-avatar-fallback {
+  display: flex;
+  width: 36px;
+  height: 36px;
+  align-items: center;
+  justify-content: center;
+  border-radius: 50%;
+  background: #e5e7eb;
+  color: #111827;
+  font-size: 14px;
   font-weight: 800;
+}
+
+#header-drawer-avatar-fallback.hidden {
+  display: none;
 }
 
 body.home-tab #header-searchbar {
