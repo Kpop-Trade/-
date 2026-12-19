@@ -2,6 +2,7 @@ const { setGlobalOptions } = require("firebase-functions/v2");
 const { onDocumentCreated, onDocumentUpdated, onDocumentWritten } = require("firebase-functions/v2/firestore");
 const { onCall, HttpsError } = require("firebase-functions/v2/https");
 const { onSchedule } = require("firebase-functions/v2/scheduler");
+const { defineSecret } = require("firebase-functions/params");
 const admin = require("firebase-admin");
 const { randomUUID, randomInt, createHash } = require("crypto");
 // Admin SDK の Storage は GCS 実バケット名（通常 *.appspot.com）を使う
@@ -26,6 +27,10 @@ const DUMMY_PURCHASE_PROOF_PNG = Buffer.from(
 // 公開サイトURL（https・末尾 / まで）— プッシュの click_action / icon もここを参照
 const SITE = "https://mybias.jp/";
 const ADMIN_UIDS = ["Ay6VCS8HTgM3RqjDYZ0wKdHrSKz1", "GvVhAmT56GZjsWrl1YRaStB81im1"];
+const RESEND_API_KEY = defineSecret("RESEND_API_KEY");
+const FROM_EMAIL = defineSecret("FROM_EMAIL");
+const GO_RECEIPT_MISSING_EMAIL = "メールアドレス未登録";
+const GO_RECEIPT_PAID_STATUSES = new Set(["confirmed", "paid", "preparing", "shipped"]);
 const NOTIF_KEEP_MS = 30 * 86400000;
 const expireAt = () => admin.firestore.Timestamp.fromMillis(Date.now() + NOTIF_KEEP_MS);
 
@@ -6558,4 +6563,207 @@ exports.getGoBankAccount = onCall(async (request) => {
   }
   const payload = await copyGoBankAccountToOrder(orderId, order.campaignId);
   return payload || goBankPayload(null);
+});
+
+function goReceiptHtmlEscape(value) {
+  return String(value == null ? "" : value).replace(/[&<>"']/g, (char) => ({
+    "&": "&amp;",
+    "<": "&lt;",
+    ">": "&gt;",
+    "\"": "&quot;",
+    "'": "&#39;"
+  })[char]);
+}
+
+function goReceiptYen(value) {
+  return "¥" + Math.max(0, Math.floor(Number(value) || 0)).toLocaleString("ja-JP");
+}
+
+function goReceiptDate(value) {
+  const date = value && typeof value.toDate === "function" ? value.toDate() : value ? new Date(value) : new Date();
+  return Number.isNaN(date.getTime()) ? new Date().toLocaleString("ja-JP", { timeZone: "Asia/Tokyo" }) : date.toLocaleString("ja-JP", { timeZone: "Asia/Tokyo" });
+}
+
+function buildGoReceiptEmail(order, recipientName, confirmedAt, orderId) {
+  const orderCode = String(order.orderCode || orderId);
+  const items = Array.isArray(order.items) ? order.items : [];
+  const rows = items.map((item) => {
+    const name = String(item.productName || item.name || item.memberName || item.memberId || "商品");
+    const member = String(item.memberName || item.memberId || "—");
+    const type = String(item.purchaseType || item.kind || item.type || "個別");
+    const quantity = Math.max(0, Math.floor(Number(item.qty) || 0));
+    const unitPrice = Math.max(0, Math.floor(Number(item.unitPrice) || 0));
+    const subtotal = unitPrice * quantity;
+    return {
+      text: `${name} / ${member} / ${type} / ${quantity}点 / ${goReceiptYen(unitPrice)} × ${quantity} = ${goReceiptYen(subtotal)}`,
+      html: `<tr><td>${goReceiptHtmlEscape(name)}</td><td>${goReceiptHtmlEscape(member)}</td><td>${goReceiptHtmlEscape(type)}</td><td>${quantity}</td><td>${goReceiptYen(unitPrice)}</td><td>${goReceiptYen(subtotal)}</td></tr>`
+    };
+  });
+  const shippingFee = Math.max(0, Math.floor(Number(order.shippingFee) || 0));
+  const totalAmount = Math.max(0, Math.floor(Number(order.totalAmount) || 0));
+  const goodsAmount = Math.max(0, totalAmount - shippingFee);
+  const detailUrl = `${SITE}?goOrder=${encodeURIComponent(orderId)}`;
+  const subject = `【MyBias】ご入金確認・購入明細のお知らせ（注文番号: #${orderCode}）`;
+  const text = [
+    `${recipientName} 様`,
+    "ご入金を確認しました。購入明細をお知らせします。",
+    `注文番号: #${orderCode}`,
+    `入金確認日時: ${goReceiptDate(confirmedAt)}`,
+    "",
+    "購入内容:",
+    ...rows.map((row) => `・${row.text}`),
+    "",
+    `商品代金: ${goReceiptYen(goodsAmount)}`,
+    `送料: ${goReceiptYen(shippingFee)}`,
+    `合計金額: ${goReceiptYen(totalAmount)}`,
+    "",
+    "入金後に購入者都合でキャンセルする場合は、商品代金の20%と返金時の振込手数料を差し引いて返金します。",
+    `注文詳細: ${detailUrl}`,
+    "MyBias"
+  ].join("\n");
+  const html = `<!doctype html><html lang="ja"><body style="margin:0;padding:24px;background:#f5f5f7;color:#1c1c1e;font-family:Arial,'Hiragino Kaku Gothic ProN',Meiryo,sans-serif">
+    <main style="max-width:680px;margin:auto;padding:24px;background:#fff;border:1px solid #e5e7eb;border-radius:16px">
+      <h1 style="font-size:20px">ご入金確認・購入明細</h1>
+      <p>${goReceiptHtmlEscape(recipientName)} 様<br>ご入金を確認しました。以下の内容をご確認ください。</p>
+      <p><strong>注文番号:</strong> #${goReceiptHtmlEscape(orderCode)}<br><strong>入金確認日時:</strong> ${goReceiptHtmlEscape(goReceiptDate(confirmedAt))}</p>
+      <h2 style="font-size:16px">購入内容</h2>
+      <div style="overflow-x:auto"><table style="width:100%;border-collapse:collapse;font-size:13px">
+        <thead><tr><th align="left">商品名</th><th align="left">メンバー</th><th align="left">個別/セット</th><th>数量</th><th align="right">単価</th><th align="right">小計</th></tr></thead>
+        <tbody>${rows.map((row) => row.html).join("")}</tbody>
+      </table></div>
+      <p>商品代金: <strong>${goReceiptYen(goodsAmount)}</strong><br>送料: ${goReceiptYen(shippingFee)}<br><strong>合計金額: ${goReceiptYen(totalAmount)}</strong></p>
+      <p style="font-size:12px;color:#4b5563">入金後に購入者都合でキャンセルする場合は、商品代金の20%と返金時の振込手数料を差し引いて返金します。</p>
+      <p><a href="${goReceiptHtmlEscape(detailUrl)}" style="display:inline-block;padding:12px 18px;border-radius:999px;background:#de587c;color:#fff;text-decoration:none;font-weight:bold">注文詳細を確認する</a></p>
+      <p style="font-size:12px;color:#6b7280">MyBias</p>
+    </main></body></html>`;
+  return { subject, text, html };
+}
+
+async function sendGoReceiptEmail(orderId) {
+  const orderRef = db.doc(`goOrders/${orderId}`);
+  const initialSnap = await orderRef.get();
+  if (!initialSnap.exists) return { status: "not_found" };
+  const initialOrder = initialSnap.data() || {};
+  if (!GO_RECEIPT_PAID_STATUSES.has(initialOrder.status)) return { status: "not_paid" };
+  if (initialOrder.receiptEmailSentAt) {
+    return { status: "already_sent", to: initialOrder.receiptEmailTo || "" };
+  }
+
+  let authEmail = "";
+  if (!/^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(String(initialOrder.buyerEmail || "").trim()) && initialOrder.uid) {
+    try {
+      authEmail = String((await admin.auth().getUser(initialOrder.uid)).email || "").trim();
+    } catch (error) {
+      if (error.code !== "auth/user-not-found") {
+        const message = String(error.message || "Firebase Authのメールアドレスを取得できませんでした").slice(0, 200);
+        console.error("go receipt auth lookup failed", { orderId, code: error.code || "unknown" });
+        await orderRef.update({ receiptEmailError: message });
+        return { status: "failed", error: message };
+      }
+    }
+  }
+
+  const claimResult = await db.runTransaction(async (transaction) => {
+    const snap = await transaction.get(orderRef);
+    if (!snap.exists) return { status: "not_found" };
+    const order = snap.data() || {};
+    if (!GO_RECEIPT_PAID_STATUSES.has(order.status)) return { status: "not_paid" };
+    if (order.receiptEmailSentAt) return { status: "already_sent", to: order.receiptEmailTo || "" };
+    const to = /^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(String(order.buyerEmail || "").trim())
+      ? String(order.buyerEmail).trim()
+      : authEmail;
+    if (!/^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(to)) {
+      transaction.update(orderRef, {
+        receiptEmailError: GO_RECEIPT_MISSING_EMAIL,
+        receiptEmailSendingAt: FV.delete()
+      });
+      return { status: "missing_email" };
+    }
+    const sendingAt = order.receiptEmailSendingAt;
+    const sendingMillis = sendingAt && typeof sendingAt.toMillis === "function" ? sendingAt.toMillis() : 0;
+    if (sendingMillis && Date.now() - sendingMillis < 10 * 60 * 1000) {
+      return { status: "in_progress" };
+    }
+    transaction.update(orderRef, {
+      receiptEmailSendingAt: admin.firestore.Timestamp.now(),
+      receiptEmailError: FV.delete()
+    });
+    return {
+      status: "claimed",
+      claim: { order, to, confirmedAt: order.confirmedAt || order.updatedAt }
+    };
+  });
+  if (claimResult.status !== "claimed") return claimResult;
+  const claim = claimResult.claim;
+
+  try {
+    const [userSnap, shippingSnap] = await Promise.all([
+      db.collection("users").doc(String(claim.order.uid || "")).get(),
+      orderRef.collection("private").doc("shipping").get()
+    ]);
+    const profile = userSnap.exists ? userSnap.data() || {} : {};
+    const shipping = shippingSnap.exists ? shippingSnap.data() || {} : {};
+    const recipientName = String(profile.displayName || profile.nickname || shipping.name || "お客様").trim();
+    const message = buildGoReceiptEmail(claim.order, recipientName, claim.confirmedAt, orderId);
+    const apiKey = RESEND_API_KEY.value().trim();
+    const from = FROM_EMAIL.value().trim();
+    if (!apiKey || !from) throw new Error("RESEND_API_KEY または FROM_EMAIL が未設定です");
+    const response = await fetch("https://api.resend.com/emails", {
+      method: "POST",
+      headers: {
+        Authorization: `Bearer ${apiKey}`,
+        "Content-Type": "application/json",
+        "Idempotency-Key": `go-receipt-${orderId}`
+      },
+      body: JSON.stringify({ from, to: claim.to, subject: message.subject, text: message.text, html: message.html })
+    });
+    if (!response.ok) throw new Error(`Resend API error (${response.status})`);
+    await orderRef.update({
+      receiptEmailSentAt: FV.serverTimestamp(),
+      receiptEmailTo: claim.to,
+      receiptEmailError: FV.delete(),
+      receiptEmailSendingAt: FV.delete()
+    });
+    return { status: "sent", to: claim.to };
+  } catch (error) {
+    const message = String(error.message || "購入明細メールの送信に失敗しました").slice(0, 200);
+    console.error("go receipt email send failed", { orderId, code: error.code || "unknown", message });
+    try {
+      await orderRef.update({
+        receiptEmailError: message,
+        receiptEmailSendingAt: FV.delete()
+      });
+    } catch (recordError) {
+      console.error("go receipt email error record failed", { orderId, code: recordError.code || "unknown" });
+    }
+    return { status: "failed", error: message };
+  }
+}
+
+exports.onGoReceiptPaid = onDocumentUpdated({
+  document: "goOrders/{orderId}",
+  secrets: [RESEND_API_KEY, FROM_EMAIL]
+}, async (event) => {
+  const before = event.data?.before?.data() || {};
+  const after = event.data?.after?.data() || {};
+  if (GO_RECEIPT_PAID_STATUSES.has(before.status) || !GO_RECEIPT_PAID_STATUSES.has(after.status)) return;
+  try {
+    await sendGoReceiptEmail(event.params.orderId);
+  } catch (error) {
+    console.error("onGoReceiptPaid failed", { orderId: event.params.orderId, code: error.code || "unknown" });
+  }
+});
+
+exports.resendGoReceiptEmail = onCall({
+  secrets: [RESEND_API_KEY, FROM_EMAIL]
+}, async (request) => {
+  assertAdmin(request);
+  const orderId = String(request.data?.orderId || "").trim();
+  if (!orderId || orderId.length > 128 || orderId.includes("/")) {
+    throw new HttpsError("invalid-argument", "注文が指定されていません");
+  }
+  const result = await sendGoReceiptEmail(orderId);
+  if (result.status === "not_found") throw new HttpsError("not-found", "注文が見つかりません");
+  if (result.status === "not_paid") throw new HttpsError("failed-precondition", "入金確認済みの注文だけ送信できます");
+  return result;
 });

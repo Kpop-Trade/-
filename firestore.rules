@@ -2868,13 +2868,105 @@ service cloud.firestore {
     }
 
     match /goOrders/{orderId} {
+      function goOrderEmailOk(email) {
+        return email is string
+          && email.size() >= 3
+          && email.size() <= 254
+          && email.matches('^[^\\s@]+@[^\\s@]+\\.[^\\s@]+$');
+      }
+
+      function goRefundBankAccountOk(account) {
+        return account is map
+          && account.keys().hasOnly([
+            'bankName', 'branchName', 'accountType', 'accountNumber',
+            'accountHolderKana', 'submittedAt'
+          ])
+          && account.keys().hasAll([
+            'bankName', 'branchName', 'accountType', 'accountNumber',
+            'accountHolderKana', 'submittedAt'
+          ])
+          && account.bankName is string
+          && account.bankName.size() > 0
+          && account.bankName.size() <= 60
+          && account.branchName is string
+          && account.branchName.size() > 0
+          && account.branchName.size() <= 60
+          && account.accountType in ['ordinary', 'checking', 'savings']
+          && account.accountNumber is string
+          && account.accountNumber.matches('^[0-9]{4,8}$')
+          && account.accountHolderKana is string
+          && account.accountHolderKana.matches('^[ァ-ヶー\\s　]{1,80}$')
+          && account.submittedAt is timestamp;
+      }
+
+      function goOrderRefundOk(data) {
+        return !data.keys().hasAny(['refund']) || (
+          data.refund is map
+          && data.refund.keys().hasOnly([
+            'reason', 'paidAmount', 'cancellationFee', 'transferFee', 'refundAmount',
+            'bankAccount', 'bankAccountDeletedAt', 'completedAt', 'completedNote'
+          ])
+          && data.refund.keys().hasAll([
+            'reason', 'paidAmount', 'cancellationFee', 'transferFee', 'refundAmount'
+          ])
+          && data.refund.reason in ['buyer', 'organizer']
+          && data.refund.paidAmount is int
+          && data.refund.paidAmount == data.totalAmount
+          && data.refund.cancellationFee is int
+          && data.refund.transferFee is int
+          && data.refund.transferFee >= 0
+          && data.refund.transferFee <= 100000
+          && data.refund.refundAmount is int
+          && data.refund.refundAmount >= 0
+          && data.refund.refundAmount <= data.refund.paidAmount
+          && data.refund.refundAmount == (
+            data.refund.paidAmount > data.refund.cancellationFee + data.refund.transferFee
+              ? data.refund.paidAmount - data.refund.cancellationFee - data.refund.transferFee
+              : 0
+          )
+          && (
+            data.refund.reason == 'buyer'
+              ? data.refund.cancellationFee == (
+                  (data.totalAmount > data.shippingFee
+                    ? data.totalAmount - data.shippingFee
+                    : 0
+                  ) - (
+                    (data.totalAmount > data.shippingFee
+                      ? data.totalAmount - data.shippingFee
+                      : 0
+                    ) % 5
+                  )
+                ) / 5
+              : data.refund.cancellationFee == 0 && data.refund.transferFee == 0
+          )
+          && (!data.refund.keys().hasAny(['bankAccount'])
+            || data.refund.bankAccount == null
+            || goRefundBankAccountOk(data.refund.bankAccount))
+          && (!data.refund.keys().hasAny(['bankAccountDeletedAt'])
+            || data.refund.bankAccountDeletedAt is timestamp)
+          && (!data.refund.keys().hasAny(['completedAt'])
+            || data.refund.completedAt is timestamp)
+          && (!data.refund.keys().hasAny(['completedNote'])
+            || (data.refund.completedNote is string && data.refund.completedNote.size() <= 500))
+          && (data.status != 'refund_pending' || data.refund.refundAmount > 0)
+          && (data.status != 'refunded' || (
+            data.refund.refundAmount > 0
+            && !data.refund.keys().hasAny(['bankAccount'])
+            && data.refund.bankAccountDeletedAt is timestamp
+            && data.refund.completedAt is timestamp
+          ))
+        );
+      }
+
       function goOrderKeysOk(data) {
         return data.keys().hasOnly([
             'orderCode', 'uid', 'campaignId', 'items', 'totalAmount', 'shippingFee',
             'transferName', 'contact', 'agreedTerms', 'agreedCancellationPolicy', 'agreedAt',
             'status', 'paymentDeadline',
             'createdAt', 'updatedAt', 'transferReportedAt', 'transferDate', 'transferMemo',
-            'cancellationBasis', 'cancellationFee', 'cancellationTransferFee', 'refundAmount', 'cancellationCharge'
+            'cancellationBasis', 'cancellationFee', 'cancellationTransferFee', 'refundAmount', 'cancellationCharge',
+            'refund', 'buyerEmail', 'confirmedAt', 'receiptEmailSentAt', 'receiptEmailTo',
+            'receiptEmailError', 'receiptEmailSendingAt'
           ])
           && !data.keys().hasAny(['name', 'kana', 'zip', 'address1', 'address2', 'phone'])
           && (!data.keys().hasAny(['cancellationFee']) || (data.cancellationFee is int && data.cancellationFee >= 0 && data.cancellationFee <= 2000000))
@@ -2883,7 +2975,15 @@ service cloud.firestore {
           && (!data.keys().hasAny(['cancellationCharge']) || (data.cancellationCharge is int && data.cancellationCharge >= 0 && data.cancellationCharge <= 2000000))
           && (!data.keys().hasAny(['cancellationBasis']) || data.cancellationBasis in ['paid', 'unpaid', 'before_confirm'])
           && (!data.keys().hasAny(['agreedCancellationPolicy']) || data.agreedCancellationPolicy is bool)
-          && (!data.keys().hasAny(['agreedAt']) || data.agreedAt is timestamp);
+          && (!data.keys().hasAny(['agreedAt']) || data.agreedAt is timestamp)
+          && (!data.keys().hasAny(['buyerEmail']) || goOrderEmailOk(data.buyerEmail))
+          && (!data.keys().hasAny(['confirmedAt']) || data.confirmedAt is timestamp)
+          && (!data.keys().hasAny(['receiptEmailSentAt']) || data.receiptEmailSentAt is timestamp)
+          && (!data.keys().hasAny(['receiptEmailTo']) || goOrderEmailOk(data.receiptEmailTo))
+          && (!data.keys().hasAny(['receiptEmailError'])
+            || (data.receiptEmailError is string && data.receiptEmailError.size() <= 200))
+          && (!data.keys().hasAny(['receiptEmailSendingAt']) || data.receiptEmailSendingAt is timestamp)
+          && goOrderRefundOk(data);
       }
 
       function goOrderCreateOk() {
@@ -2903,7 +3003,11 @@ service cloud.firestore {
           && data.agreedTerms == true
           && data.agreedCancellationPolicy == true
           && data.agreedAt == request.time
-          && !data.keys().hasAny(['cancellationBasis', 'cancellationFee', 'cancellationTransferFee', 'refundAmount', 'cancellationCharge'])
+          && !data.keys().hasAny([
+            'cancellationBasis', 'cancellationFee', 'cancellationTransferFee',
+            'refundAmount', 'cancellationCharge', 'refund', 'confirmedAt',
+            'receiptEmailSentAt', 'receiptEmailTo', 'receiptEmailError', 'receiptEmailSendingAt'
+          ])
           && data.orderCode is string
           && data.orderCode.matches('^GO-[A-Z0-9]{4}$')
           && data.transferName is string
@@ -2947,9 +3051,77 @@ service cloud.firestore {
           && next.transferMemo.size() <= 200;
       }
 
+      function goOrderAdminUpdateOk() {
+        let next = request.resource.data;
+        return isAdmin()
+          && goOrderKeysOk(next)
+          && (resource.data.status != 'refund_pending'
+            || next.status in ['refund_pending', 'refunded'])
+          && (resource.data.status != 'refunded' || next.status == 'refunded')
+          && (!resource.data.keys().hasAny(['receiptEmailSentAt'])
+            || next.receiptEmailSentAt == resource.data.receiptEmailSentAt)
+          && (!resource.data.keys().hasAny(['receiptEmailTo'])
+            || next.receiptEmailTo == resource.data.receiptEmailTo)
+          && (
+            !(resource.data.status in ['reported', 'confirmed', 'paid', 'preparing', 'shipped'])
+            || next.status != 'cancelled'
+            || (next.keys().hasAny(['refund']) && next.refund.refundAmount == 0)
+          )
+          && (
+            next.status != 'refund_pending'
+            || (
+              resource.data.status in ['reported', 'confirmed', 'paid', 'preparing', 'shipped', 'refund_pending']
+              && next.refund.refundAmount > 0
+            )
+          )
+          && (
+            next.status != 'refunded'
+            || (
+              resource.data.status == 'refund_pending'
+              && next.refund.refundAmount > 0
+              && resource.data.refund.bankAccount is map
+              && next.refund.bankAccountDeletedAt == request.time
+              && next.refund.completedAt == request.time
+              && !next.refund.keys().hasAny(['bankAccount'])
+            )
+          );
+      }
+
+      function goOrderBuyerRefundAccountUpdateOk() {
+        let next = request.resource.data;
+        return isSignedIn()
+          && isNotSuspended()
+          && resource.data.uid == request.auth.uid
+          && resource.data.status == 'refund_pending'
+          && resource.data.refund.refundAmount > 0
+          && next.status == resource.data.status
+          && next.diff(resource.data).affectedKeys().hasOnly(['refund'])
+          && next.refund.diff(resource.data.refund).affectedKeys().hasOnly(['bankAccount'])
+          && goRefundBankAccountOk(next.refund.bankAccount)
+          && next.refund.bankAccount.submittedAt == request.time
+          && goOrderKeysOk(next);
+      }
+
+      function goOrderBuyerReceiptEmailUpdateOk() {
+        let next = request.resource.data;
+        return isSignedIn()
+          && isNotSuspended()
+          && resource.data.uid == request.auth.uid
+          && resource.data.status in [
+            'awaiting_payment', 'reported', 'confirmed', 'paid', 'preparing', 'shipped', 'refund_pending'
+          ]
+          && !resource.data.keys().hasAny(['receiptEmailSentAt', 'receiptEmailSendingAt'])
+          && next.diff(resource.data).affectedKeys().hasOnly(['buyerEmail'])
+          && goOrderEmailOk(next.buyerEmail)
+          && goOrderKeysOk(next);
+      }
+
       allow read: if isAdmin() || (isSignedIn() && resource.data.uid == request.auth.uid);
       allow create: if goOrderCreateOk();
-      allow update: if (isAdmin() && goOrderKeysOk(request.resource.data)) || goOrderReportOk();
+      allow update: if goOrderAdminUpdateOk()
+        || goOrderReportOk()
+        || goOrderBuyerRefundAccountUpdateOk()
+        || goOrderBuyerReceiptEmailUpdateOk();
       allow delete: if isAdmin();
 
       match /private/{docId} {
