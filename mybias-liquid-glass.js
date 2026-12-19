@@ -760,7 +760,6 @@
 
     el.addEventListener("pointerdown", (e) => {
       if (e.button > 0 || !e.target.closest(".lg-nav-item")) return;
-      try { window.kpFireHaptic?.("light", { x: e.clientX, y: e.clientY, silentAudio: true }); } catch (_) {}
       S.down = true;
       S.id = e.pointerId;
       S.sx = S.cx = e.clientX;

@@ -1293,7 +1293,6 @@
       return;
     }
     if (fromTap) playTearSound(0.8);
-    try { window.kpFireHaptic?.(fromTap ? "strong" : "light"); } catch (_) {}
     const rarity = previewRarity || state?.pendingRarity || "N";
     if (!fromTap && GACHA_FX_CONFIG.resistanceRarities.includes(rarity)
       && !hasResisted) {
@@ -1375,22 +1374,8 @@
     if (vibrate && rarity === "UR") triggerVibration(GACHA_FX_CONFIG.vibration.teaser);
   }
 
-  function triggerVibration(pattern) {
-    const strong = Array.isArray(pattern) ? pattern.some((value) => Number(value) >= 80) : Number(pattern) >= 30;
-    try {
-      if (typeof window.kpFireHaptic === "function") {
-        window.kpFireHaptic(strong ? "strong" : "light");
-        return;
-      }
-    } catch (error) {
-      console.warn("Daily gacha haptic helper is unavailable:", error);
-    }
-    if (typeof navigator.vibrate !== "function") return;
-    try {
-      navigator.vibrate(pattern);
-    } catch (error) {
-      console.warn("Daily gacha vibration is unavailable:", error);
-    }
+  function triggerVibration() {
+    // Haptics are limited to drawer open, like, and pull-to-refresh.
   }
 
   async function playRevealSequence(result) {

@@ -3,13 +3,11 @@
   if (!splash) return;
 
   var dismissed = false;
-  var hapticFired = false;
   var finished = false;
   // Total splash ≤ 500ms: brief settle → ease-out fade/scale exit
   var SHOW_MS = 180;
   var EXIT_START_MS = 200;
   var EXIT_MS = 280;
-  var HAPTIC_MS = 120;
   var HIDE_MS = 500; // EXIT_START_MS + EXIT_MS + safety buffer → cap at 0.5s
 
   function prefersReducedMotion() {
@@ -34,44 +32,6 @@
     window.__appSplashFinished = true;
     try {
       window.dispatchEvent(new CustomEvent("app-splash-finished"));
-    } catch (error) {}
-  }
-
-  function firePeekHaptic(event) {
-    if (hapticFired) return;
-    hapticFired = true;
-    var point = undefined;
-    if (event) {
-      try {
-        var touch = event.touches && event.touches[0] || event.changedTouches && event.changedTouches[0] || event;
-        if (touch && typeof touch.clientX === "number") {
-          point = { x: touch.clientX, y: touch.clientY };
-        }
-      } catch (error) {}
-    }
-    try {
-      if (typeof window.kpFireHaptic === "function") {
-        window.kpFireHaptic("strong", point);
-        return;
-      }
-    } catch (error) {}
-    try {
-      if (typeof navigator !== "undefined" && typeof navigator.vibrate === "function") {
-        navigator.vibrate([18, 36, 22]);
-      }
-    } catch (error) {}
-    try {
-      document.getElementById("ptr-haptic-trigger")?.click();
-      document.getElementById("ptr-haptic-label")?.click();
-    } catch (error) {}
-  }
-
-  function pulseAndroidVibrate() {
-    if (hapticFired) return;
-    try {
-      if (typeof navigator !== "undefined" && typeof navigator.vibrate === "function") {
-        navigator.vibrate([18, 36, 22]);
-      }
     } catch (error) {}
   }
 
@@ -110,27 +70,14 @@
     });
   };
 
-  function armGestureHaptic() {
-    var onGesture = function (event) {
-      splash.removeEventListener("touchstart", onGesture, true);
-      splash.removeEventListener("pointerdown", onGesture, true);
-      firePeekHaptic(event);
-    };
-    splash.addEventListener("touchstart", onGesture, { capture: true, passive: true });
-    splash.addEventListener("pointerdown", onGesture, { capture: true, passive: true });
-  }
-
   setSplashPlaying(true);
 
   if (prefersReducedMotion()) {
     splash.classList.add("is-reduced-motion");
-    armGestureHaptic();
     window.setTimeout(hideSplash, 400);
     window.setTimeout(hideSplash, 500);
   } else {
     splash.classList.add("is-ready");
-    armGestureHaptic();
-    window.setTimeout(pulseAndroidVibrate, HAPTIC_MS);
     window.setTimeout(startExit, EXIT_START_MS);
     window.setTimeout(hideSplash, HIDE_MS);
   }

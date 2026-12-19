@@ -124,9 +124,16 @@
    * @param {"light"|"strong"} [strength]
    * @param {{x?:number,y?:number,silentAudio?:boolean}} [opts]
    */
+  function hapticSourceAllowed(opts) {
+    var source = opts && opts.source;
+    return source === "like" || source === "drawer" || source === "ptr";
+  }
+
   function fireNativeHaptic(strength, opts) {
-    var strong = strength === "strong" || strength === true;
     opts = opts || {};
+    // Fail closed: only the explicit whitelist may play a haptic.
+    if (!hapticSourceAllowed(opts)) return;
+    var strong = strength === "strong" || strength === true;
     var x = typeof opts.x === "number" ? opts.x : lastX;
     var y = typeof opts.y === "number" ? opts.y : lastY;
 
@@ -151,12 +158,21 @@
 
   window.kpRememberHapticPoint = rememberPoint;
   window.kpFireHaptic = fireNativeHaptic;
-  window.triggerHeavyHaptic = function () { fireNativeHaptic("strong"); };
+  window.triggerHeavyHaptic = function () { fireNativeHaptic("strong", { source: "ptr" }); };
 
   // Same control as the like button: iOS Taptic only fires when the tap target
   // itself is <input type="checkbox" switch>. Programmatic clicks after the
-  // gesture are ignored, so each tappable host gets that overlay.
-  var LIKE_HAPTIC_HOST = "button, a[href], [role='button'], .header-icon-button, .nav-btn";
+  // gesture are ignored, so only whitelist hosts get that overlay.
+  var LIKE_HAPTIC_HOST = [
+    "#detail-like-btn",
+    ".market-post-save",
+    "[data-search-like-id]",
+    "button[aria-label='いいね']",
+    "button[aria-label='いいねを解除']",
+    "button[aria-label*='いいね']",
+    "button[data-action='like']",
+    "button[data-action='comment-like']"
+  ].join(", ");
   var replayingHostClick = false;
 
   function hostAlreadyHasLikeSwitch(host) {

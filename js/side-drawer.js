@@ -437,6 +437,7 @@
       btn.style.opacity = String(1 - progress);
       btn.style.pointerEvents = progress > 0.02 ? "none" : "";
     }
+    syncDrawerHapticOverlay();
   }
 
   function scheduleProgress(next) {
@@ -775,24 +776,36 @@
       }
       if (typeof window.kpFireHaptic === "function") {
         const point = event && typeof event.clientX === "number"
-          ? { x: event.clientX, y: event.clientY, silentAudio: true }
-          : { silentAudio: true };
+          ? { x: event.clientX, y: event.clientY, silentAudio: true, source: "drawer" }
+          : { silentAudio: true, source: "drawer" };
         window.kpFireHaptic("light", point);
-        return;
-      }
-    } catch (_) {}
-    try {
-      if (typeof window.triggerHaptic === "function") {
-        window.triggerHaptic("light");
         return;
       }
     } catch (_) {}
     try { navigator.vibrate?.(10); } catch (_) {}
   }
 
+  function syncDrawerHapticOverlay() {
+    const btn = document.getElementById("header-drawer-avatar-btn");
+    if (!btn) return;
+    if (typeof window.kpAttachLikeHaptic === "function") {
+      try { window.kpAttachLikeHaptic(btn); } catch (_) {}
+    }
+    const overlay = btn.querySelector(":scope > input.haptic-switch-overlay");
+    if (!overlay) return;
+    // Native switch haptics fire on the tap itself. Keep the overlay active only
+    // while a tap would open the drawer, so closing stays silent.
+    const allowOpenHaptic = !open && homeReady() && !overlayOpen();
+    overlay.disabled = !allowOpenHaptic;
+    overlay.style.pointerEvents = allowOpenHaptic ? "auto" : "none";
+    overlay.setAttribute("aria-hidden", "true");
+  }
+
   function bindAvatar() {
     const btn = document.getElementById("header-drawer-avatar-btn");
-    if (!btn || btn.dataset.drawerBound) return;
+    if (!btn) return;
+    syncDrawerHapticOverlay();
+    if (btn.dataset.drawerBound) return;
     btn.dataset.drawerBound = "1";
     btn.addEventListener("click", (event) => {
       if (!open && homeReady() && !overlayOpen()) fireDrawerOpenHaptic(event);
@@ -830,13 +843,21 @@
     const observer = new MutationObserver(() => {
       if (!document.body.classList.contains("home-tab") && (open || progress > 0)) closeDrawer();
       bindAvatar();
+      syncDrawerHapticOverlay();
     });
     observer.observe(document.body, { attributes: true, attributeFilter: ["class"] });
+    observer.observe(document.documentElement, { attributes: true, attributeFilter: ["class"] });
+    OVERLAY_SELECTOR.split(",").forEach((selector) => {
+      const node = document.querySelector(selector.replace(":not(.hidden)", "").replace(".profile-visible", ""));
+      if (node) observer.observe(node, { attributes: true, attributeFilter: ["class", "hidden", "aria-hidden"] });
+    });
+    window.addEventListener("app-splash-finished", syncDrawerHapticOverlay);
 
     // Keep header/drawer in sync with mypage when profile helpers become available.
     window.setInterval(() => {
       if (document.hidden) return;
       refreshIdentity();
+      syncDrawerHapticOverlay();
     }, 2500);
   }
 

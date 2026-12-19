@@ -2145,7 +2145,7 @@ function postsEmptyHtml(msg, hint, extraClass = "") {
       // user-gesture turn has ended, so callers must invoke this synchronously.
       if (typeof window.kpFireHaptic === "function") {
         try {
-          window.kpFireHaptic(mode === "light" ? "light" : "strong");
+          window.kpFireHaptic(mode === "light" ? "light" : "strong", { source: "like" });
           if (mode === "light") return;
         } catch (error) {
           console.debug("Like haptic helper is unavailable:", error);
@@ -8856,7 +8856,6 @@ window.triggerHeartPop = function(button) {
     }
 
     window.enablePush = async function(skipHaptic = false) {
-      if (!skipHaptic) window.triggerHaptic();
       if (!currentUser || !("Notification" in window) || !("serviceWorker" in navigator)) {
         showPushError("このブラウザはプッシュ通知に対応していません。");
         return;
@@ -8958,7 +8957,6 @@ window.triggerHeartPop = function(button) {
       if (m) m.classList.remove("hidden");
     };
     window.enablePushFromPrompt = async function() {
-      window.triggerHaptic();
       markPushPromptAsked();
       const m = document.getElementById("push-prompt-modal");
       if (m) m.classList.add("hidden");
@@ -10219,7 +10217,6 @@ window.login = function() { if (typeof window.loginWithGoogle === "function") re
     }
 
     window.saveListingDraft = async function() {
-      try { window.triggerHaptic?.("light"); } catch (_) {}
       try {
         const livePhotos = liveListingPostPhotos();
         syncListingPostPhotos(livePhotos);
@@ -10842,7 +10839,6 @@ window.login = function() { if (typeof window.loginWithGoogle === "function") re
     };
 
     window.submitPost = async function() {
-      try { window.triggerHaptic?.(); } catch (_) {}
       if (typeof checkCancelAccountLock === "function" && checkCancelAccountLock()) {
         showToast("いまは出品できません", "error");
         return;
@@ -12067,7 +12063,6 @@ document.addEventListener("DOMContentLoaded",()=>{const mi=document.getElementBy
       }
       searches.unshift({ query, activeOnly: activeOnly || searchEasyFilter === "active_trade", member: selectedMember, kind: kindFilter, bundle: bundleFilter, sort: sortFilter, easyFilter: searchEasyFilter, savedAt: Date.now() });
       if (writeSearchStorage(SAVED_SEARCHES_KEY, searches.slice(0, 30))) {
-        window.triggerHaptic([15, 40, 25]);
         showToast("検索条件を保存しました", "success");
       }
       renderSearchHistory();
@@ -12090,7 +12085,6 @@ document.addEventListener("DOMContentLoaded",()=>{const mi=document.getElementBy
         const next = exists ? searches.filter(item => item.query.toLowerCase() !== query.toLowerCase())
           : [{ query, activeOnly: false, member: "すべて", kind: "all", bundle: "all", sort: "random", easyFilter: "all", savedAt: Date.now() }, ...searches];
         if (writeSearchStorage(SAVED_SEARCHES_KEY, next.slice(0, 30))) {
-          if (!exists) window.triggerHaptic([15, 40, 25]);
           showToast(exists ? "保存した検索を解除しました" : "検索を保存しました", "success");
         }
         renderSearchHistory();
@@ -12127,7 +12121,6 @@ document.addEventListener("DOMContentLoaded",()=>{const mi=document.getElementBy
         const next = exists ? searches.filter(item => item.query.toLowerCase() !== query.toLowerCase())
           : [{ query, activeOnly: false, member: "すべて", kind: "all", bundle: "all", sort: "random", easyFilter: "all", savedAt: Date.now() }, ...searches];
         if (writeSearchStorage(SAVED_SEARCHES_KEY, next.slice(0, 30))) {
-          if (!exists) window.triggerHaptic([15, 40, 25]);
           showToast(exists ? "保存した検索を解除しました" : "検索を保存しました", "success");
         }
         renderSearchHistory();
@@ -12459,7 +12452,6 @@ window.renderHomeThemeSections = function(entries, cardHtmlById) {
           event.stopPropagation();
           const query = button.dataset.themeQuery || "";
           if (button.dataset.homeThemeAction === "follow") {
-            window.triggerHaptic();
             const searches = readSavedSearches();
             const exists = searches.some(item => item.query.toLocaleLowerCase() === query.toLocaleLowerCase());
             const next = exists
@@ -32784,7 +32776,6 @@ window.buildAndDownloadCardPackZip = async function() {
       if (!currentUser || !cardId) return;
       const map = { ...(userData.cardWatch || {}) };
       const on = !!map[cardId];
-      if (!on) window.triggerHaptic([15, 40, 25]);
       try {
         if (on) {
           delete map[cardId];
@@ -36332,14 +36323,12 @@ window._changeSavedBannerPhoto = function(idx, input) {
 })();
 
 
-/* === Global Strong Haptics Booster === */
+/* === Like-button strong haptic helper === */
 (function() {
-  let lastGlobalHaptic = 0;
-
   window.triggerStrongHeartHaptic = function() {
     // Keep this synchronous — delayed switch clicks lose iOS haptics.
     if (typeof window.kpFireHaptic === "function") {
-      try { window.kpFireHaptic("strong"); return; } catch (e) {}
+      try { window.kpFireHaptic("strong", { source: "like" }); return; } catch (e) {}
     }
     try {
       if (navigator.vibrate) navigator.vibrate([55, 25, 75]);
@@ -36386,17 +36375,6 @@ window._changeSavedBannerPhoto = function(idx, input) {
     document.addEventListener("DOMContentLoaded", installStrongHapticOverride);
   }
   setInterval(installStrongHapticOverride, 8000);
-
-  document.addEventListener("pointerdown", function(e) {
-    const target = e.target && e.target.closest ? e.target.closest("button, a, [role='button'], input[type='checkbox'], .header-icon-button, .nav-btn") : null;
-    if (!target) return;
-    const now = Date.now();
-    if (now - lastGlobalHaptic < 90) return;
-    lastGlobalHaptic = now;
-    if (typeof window.triggerStrongHeartHaptic === "function") {
-      window.triggerStrongHeartHaptic();
-    }
-  }, { passive: true, capture: true });
 })();
 
 

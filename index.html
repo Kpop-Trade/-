@@ -1186,7 +1186,7 @@
 </script>
 
 
-<script src="./js/haptics.js?v=20261219-like-haptic"></script>
+<script src="./js/haptics.js?v=20261219-haptic-whitelist"></script>
 <style id="kp-ptr-style">
 html,
 body {
@@ -2082,7 +2082,7 @@ html.kp-ptr-pulling body {
       <p id="app-splash-tagline">あなたの推し活を、もっと便利に。</p>
     </div>
   </div>
-  <script src="./js/splash.js?v=20261219-splash-500"></script>
+  <script src="./js/splash.js?v=20261219-haptic-whitelist"></script>
   <div id="bg-blobs" class="fixed inset-0 -z-10 overflow-hidden pointer-events-none">
     <div class="absolute top-[-10%] left-[-10%] w-[50vw] h-[50vw] bg-pink-300/40 rounded-full mix-blend-multiply filter blur-[80px] animate-blob"></div>
     <div class="absolute top-[20%] right-[-10%] w-[60vw] h-[60vw] bg-purple-300/40 rounded-full mix-blend-multiply filter blur-[80px] animate-blob animation-delay-2000"></div>
@@ -4178,7 +4178,7 @@ html.kp-ptr-pulling body {
         <div>
           <label class="block font-medium text-gray-700 mb-1">🔔 プッシュ通知</label>
           <p id="push-status" class="text-[11px] text-gray-600 mb-2 font-medium"></p>
-          <button id="push-on-btn" type="button" class="relative w-full overflow-hidden bg-purple-100/80 backdrop-blur border border-purple-200 text-illit-darkPurple font-medium py-2.5 rounded-full hover:bg-purple-200 transition shadow-sm">🔔 この端末で通知をオンにする<input type="checkbox" switch class="haptic-switch-overlay" aria-label="この端末で通知をオンにする" onclick="event.stopPropagation()" onchange="event.stopPropagation(); if(this.checked) { this.checked = false; window.enablePush(); }"></button>
+          <button id="push-on-btn" type="button" onclick="window.enablePush()" class="relative w-full overflow-hidden bg-purple-100/80 backdrop-blur border border-purple-200 text-illit-darkPurple font-medium py-2.5 rounded-full hover:bg-purple-200 transition shadow-sm">🔔 この端末で通知をオンにする</button>
           <button id="push-off-btn" onclick="disablePush()" class="hidden w-full bg-white/60 border border-white text-gray-600 font-medium py-2.5 rounded-full hover:bg-white transition shadow-sm">通知をオフにする</button>
           <button id="push-test-btn" type="button" onclick="window.sendTestPush()" class="hidden w-full bg-white border border-purple-200 text-illit-darkPurple font-medium py-2.5 rounded-full hover:bg-purple-50 transition">テスト通知を送信</button>
           <p id="push-test-status" role="status" aria-live="polite" class="text-[11px] text-gray-600"></p>
@@ -5235,11 +5235,11 @@ html.kp-ptr-pulling body {
   <script src="./js/itunes-albums.js?v=20261219-binder-dark"></script>
   <script src="./js/listing-persist.js?v=202612140844"></script>
   <script src="./js/ai-support.js?v=20261219-x-inapp"></script>
-  <script src="./js/daily-gacha.js?v=20261219-x-inapp"></script>
+  <script src="./js/daily-gacha.js?v=20261219-haptic-whitelist"></script>
   <script src="./js/auth-last-provider.js?v=20261218-login-modal"></script>
-  <script type="module" src="./js/app-main.js?v=20261219-x-inapp"></script>
+  <script type="module" src="./js/app-main.js?v=20261219-haptic-whitelist"></script>
   <script src="./js/x-in-app-browser.js?v=20261219-x-inapp"></script>
-  <script type="module" src="./js/go-bank.js?v=20261219-go-cart"></script>
+  <script type="module" src="./js/go-bank.js?v=20261219-haptic-whitelist"></script>
   <script type="module" src="./js/guest-login-screen.js?v=20261219-x-inapp"></script>
 
   <div id="xlogin-help-modal" class="hidden fixed inset-0 z-[10040] modal-backdrop items-end sm:items-center justify-center p-3" style="padding-top: max(12px, var(--app-safe-top, env(safe-area-inset-top, 0px))); padding-bottom: max(12px, var(--app-safe-bottom, env(safe-area-inset-bottom, 0px)));" onclick="if(event.target===this) closeGoogleLoginHelp()">
@@ -9950,7 +9950,6 @@ window.ILLIT_CARD_ALBUMS = ILLIT_CARD_ALBUMS;
     }
 
     window.enablePush = async function(skipHaptic = false) {
-      if (!skipHaptic) window.triggerHaptic();
       if (!currentUser || !("Notification" in window) || !("serviceWorker" in navigator)) {
         showToast("このブラウザはプッシュ通知に対応していません。", "error");
         return;
@@ -10063,7 +10062,6 @@ window.ILLIT_CARD_ALBUMS = ILLIT_CARD_ALBUMS;
       if (m) m.classList.remove("hidden");
     };
     window.enablePushFromPrompt = async function() {
-      window.triggerHaptic();
       markPushPromptAsked();
       const m = document.getElementById("push-prompt-modal");
       if (m) m.classList.add("hidden");
@@ -11459,7 +11457,6 @@ window.ILLIT_CARD_ALBUMS = ILLIT_CARD_ALBUMS;
     };
 
     window.submitPost = async function() {
-      try { window.triggerHaptic?.(); } catch (_) {}
       if (typeof checkCancelAccountLock === "function" && checkCancelAccountLock()) {
         showToast("いまは出品できません", "error");
         return;
@@ -19529,9 +19526,8 @@ function getAiCardVectors() {
         申し込み・メッセージ・出品の更新をすぐ受け取れます。<br>
         この確認は<strong>1回だけ</strong>表示されます。あとからマイページの「プッシュ通知設定」でも変更できます。
       </p>
-      <button type="button" class="relative w-full overflow-hidden bg-gradient-to-r from-illit-purple to-illit-accent text-white font-bold py-3.5 rounded-full shadow-md border border-white/30 text-sm">
+      <button type="button" onclick="window.enablePushFromPrompt()" class="relative w-full overflow-hidden bg-gradient-to-r from-illit-purple to-illit-accent text-white font-bold py-3.5 rounded-full shadow-md border border-white/30 text-sm">
         🔔 通知をオンにする
-        <input type="checkbox" switch class="haptic-switch-overlay" aria-label="通知をオンにする" onclick="event.stopPropagation()" onchange="event.stopPropagation(); if(this.checked) { this.checked = false; window.enablePushFromPrompt(); }">
       </button>
       <button type="button" onclick="dismissPushPrompt()" class="w-full bg-white/70 text-gray-600 border border-white font-medium py-2.5 rounded-full text-sm hover:bg-white transition">
         あとで
@@ -19563,7 +19559,7 @@ function getAiCardVectors() {
 <script src="./js/illit-calendar.js?v=202612140844"></script>
 <script src="./js/nav-glass.js?v=20261219-swipe-perf"></script>
 <script src="./js/liquid-glass.js?v=202612140844"></script>
-<script src="./mybias-liquid-glass.js?v=20261219-like-haptic"></script>
+<script src="./mybias-liquid-glass.js?v=20261219-haptic-whitelist"></script>
 <link rel="stylesheet" href="./island/dist/liquid-island.css?v=20261219-binder-renewal">
 <script src="./island/dist/liquid-island.js?v=20261219-binder-renewal" defer></script>
 
@@ -19673,7 +19669,7 @@ function getAiCardVectors() {
 <script>
   window.GUIDE_CAMERA_CONFIG = Object.assign({ useSmartCardScanner: false }, window.GUIDE_CAMERA_CONFIG || {});
 </script>
-<script src="./js/smart-card-scanner.js?v=20261219-like-haptic"></script>
+<script src="./js/smart-card-scanner.js?v=20261219-haptic-whitelist"></script>
 
 <script src="./js/member-field-toggle.js?v=202612140844"></script>
 
@@ -20495,8 +20491,8 @@ function getAiCardVectors() {
 <script src="./js/binder-hub.js?v=20261219-binder-dark"></script>
 <script src="./js/ios-page-transitions.js?v=20261219-swipe-perf"></script>
 <script src="./js/profile-identity.js?v=20261219-profile-identity"></script>
-<script src="./js/side-drawer.js?v=20261219-drawer-open"></script>
-<script src="./mybias-liquid-glass.js?v=20261219-like-haptic"></script>
+<script src="./js/side-drawer.js?v=20261219-haptic-whitelist"></script>
+<script src="./mybias-liquid-glass.js?v=20261219-haptic-whitelist"></script>
 <script src="./js/x-integration.js?v=20261219-x-inapp"></script>
 <script>window.XIntegration&&window.XIntegration.mount()</script>
 <link rel="stylesheet" href="./css/theme-light.css?v=20261219-x-inapp">

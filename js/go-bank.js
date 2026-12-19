@@ -114,10 +114,6 @@ function lineName(member) {
 function clampQty(value) {
   return Math.max(0, Math.min(QTY_MAX, Math.floor(Number(value) || 0)));
 }
-function likeHaptic() {
-  // Same synchronous helper the like button uses. Do not defer this call.
-  try { window.triggerHaptic?.(); } catch (_) {}
-}
 function readStoredCart() {
   try {
     const raw = JSON.parse(localStorage.getItem(CART_KEY) || "null");
@@ -718,7 +714,6 @@ function renderShop() {
       draftQty[id] = Math.max(1, draftOf(id) - 1);
       const label = body().querySelector(`[data-draft-qty="${CSS.escape(id)}"]`);
       if (label) label.textContent = String(draftOf(id));
-      likeHaptic();
     };
   });
   body().querySelectorAll("[data-draft-inc]").forEach((button) => {
@@ -727,7 +722,6 @@ function renderShop() {
       draftQty[id] = Math.min(QTY_MAX, draftOf(id) + 1);
       const label = body().querySelector(`[data-draft-qty="${CSS.escape(id)}"]`);
       if (label) label.textContent = String(draftOf(id));
-      likeHaptic();
     };
   });
   body().querySelectorAll("[data-add-cart]").forEach((button) => {
@@ -739,7 +733,6 @@ function renderShop() {
         window.showToast?.("この商品はカートに最大20点までです", "info");
         return;
       }
-      likeHaptic();
       setCartQty(id, current + add);
       window.showToast?.(current + add > QTY_MAX ? "カートに追加しました（最大20点）" : "カートに追加しました", "success");
       renderShop();
@@ -767,7 +760,6 @@ function renderCart() {
     button.onclick = () => {
       const id = button.getAttribute("data-cart-dec");
       const current = cartLines().find((line) => line.memberId === String(id))?.qty || 0;
-      likeHaptic();
       setCartQty(id, current - 1);
       renderCart();
     };
@@ -777,14 +769,12 @@ function renderCart() {
       const id = button.getAttribute("data-cart-inc");
       const current = cartLines().find((line) => line.memberId === String(id))?.qty || 0;
       if (current >= QTY_MAX) return;
-      likeHaptic();
       setCartQty(id, current + 1);
       renderCart();
     };
   });
   body().querySelectorAll("[data-cart-remove]").forEach((button) => {
     button.onclick = () => {
-      likeHaptic();
       setCartQty(button.getAttribute("data-cart-remove"), 0);
       renderCart();
     };
