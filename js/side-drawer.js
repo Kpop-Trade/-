@@ -117,7 +117,7 @@
   }
 
   function icon(path) {
-    return `<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">${path}</svg>`;
+    return `<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.75" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">${path}</svg>`;
   }
 
   function buildDrawer() {
@@ -135,24 +135,26 @@
             <span class="kp-drawer-badge" id="kp-drawer-badge" hidden></span>
           </div>
           <p class="kp-drawer-handle" id="kp-drawer-handle"></p>
+          <p class="kp-drawer-stats" id="kp-drawer-stats" hidden></p>
         </div>
         <div class="kp-drawer-subactions">
           <div class="kp-drawer-lang" id="kp-drawer-lang" role="group" aria-label="言語"></div>
         </div>
       </div>
       <nav class="kp-drawer-nav" aria-label="サイドメニュー">
-        <button type="button" class="kp-drawer-item" data-drawer-action="profile">${icon('<circle cx="12" cy="8" r="3.2"/><path d="M5.5 19.2a6.5 6.5 0 0 1 13 0"/>')}<span>プロフィール</span></button>
-        <button type="button" class="kp-drawer-item" data-drawer-action="go">${icon('<path d="M12 3v4M12 17v4M4.9 6.5l2.8 2.8M16.3 14.7l2.8 2.8M3 12h4M17 12h4M4.9 17.5l2.8-2.8M16.3 9.3l2.8-2.8"/>')}<span>共同購入（GO）</span></button>
-        <button type="button" class="kp-drawer-item" data-drawer-action="drafts">${icon('<path d="M7 4.5h7l3 3V19.5H7z"/><path d="M14 4.5v3h3"/><path d="M9.5 12h5M9.5 15.5h3.5"/>')}<span>下書き</span></button>
+        <button type="button" class="kp-drawer-item" data-drawer-action="profile">${icon('<circle cx="12" cy="8" r="3.25"/><path d="M5.2 19.1c.7-3.1 3.3-4.9 6.8-4.9s6.1 1.8 6.8 4.9"/>')}<span>プロフィール</span></button>
+        <button type="button" class="kp-drawer-item" data-drawer-action="go">${icon('<circle cx="9" cy="8.1" r="2.55"/><path d="M4.1 18.4c.55-2.45 2.45-3.85 4.9-3.85s4.35 1.4 4.9 3.85"/><circle cx="16.35" cy="8.7" r="2.15"/><path d="M15.15 14.7c1.85.28 3.35 1.45 3.95 3.45"/>')}<span>共同購入（GO）</span></button>
+        <button type="button" class="kp-drawer-item" data-drawer-action="drafts">${icon('<path d="M7.1 3.8h6.9L17.9 8v12.2H7.1z"/><path d="M14 3.8V8h3.9"/><path d="M9.5 12.1h5.1M9.5 15.5h3.6"/>')}<span>下書き</span></button>
         <div class="kp-drawer-admin" id="kp-drawer-admin" hidden>
-          <button type="button" class="kp-drawer-item" data-drawer-action="go-admin">${icon('<path d="M4 7h16M4 12h16M4 17h10"/>')}<span>共同購入の管理</span></button>
-          <button type="button" class="kp-drawer-item" data-drawer-action="admin">${icon('<path d="M12 3 4.5 6.5v5.2c0 4.6 3.2 8.1 7.5 9.3 4.3-1.2 7.5-4.7 7.5-9.3V6.5L12 3z"/>')}<span>管理画面</span></button>
+          <button type="button" class="kp-drawer-item" data-drawer-action="go-admin">${icon('<path d="M10.2 7.2H19M10.2 12H19M10.2 16.8H19"/><path d="M5.1 7.2 6.3 8.4 8.3 6.2"/><path d="M5.1 12 6.3 13.2 8.3 11"/><path d="M5.1 16.8 6.3 18 8.3 15.8"/>')}<span>共同購入の管理</span></button>
+          <button type="button" class="kp-drawer-item" data-drawer-action="admin">${icon('<path d="M12 3.3 5 6.4v5.05c0 4.35 2.95 7.7 7 8.95 4.05-1.25 7-4.6 7-8.95V6.4L12 3.3z"/><path d="M8.85 12.05 11 14.2l4.25-4.35"/>')}<span>管理画面</span></button>
         </div>
         <hr class="kp-drawer-rule">
-        <button type="button" class="kp-drawer-item" data-drawer-action="settings">${icon('<circle cx="12" cy="12" r="3"/><path d="M12 3.5v2.2M12 18.3v2.2M4.8 6.8l1.6 1.6M17.6 15.6l1.6 1.6M3.5 12h2.2M18.3 12h2.2M4.8 17.2l1.6-1.6M17.6 8.4l1.6-1.6"/>')}<span>設定・プライバシー</span></button>
-        <button type="button" class="kp-drawer-item" data-drawer-action="help">${icon('<circle cx="12" cy="12" r="8.2"/><path d="M9.6 9.5a2.4 2.4 0 1 1 3.4 2.2c-.7.4-1.2.9-1.2 1.8"/><path d="M12 16.6h.01"/>')}<span>利用規約・ヘルプセンター</span></button>
+        <button type="button" class="kp-drawer-item" data-drawer-action="settings">${icon('<circle cx="12" cy="12" r="3.05"/><path d="M19.2 12.95v-1.9l-1.85-.38a5.9 5.9 0 0 0-.52-1.26l1.08-1.52-1.34-1.34-1.52 1.08a5.9 5.9 0 0 0-1.26-.52L13.4 4.8h-1.9l-.38 1.85a5.9 5.9 0 0 0-1.26.52L8.34 6.09 7 7.43l1.08 1.52a5.9 5.9 0 0 0-.52 1.26L5.7 10.6v1.9l1.86.38c.12.45.3.87.52 1.26L7 15.66 8.34 17l1.52-1.08c.4.23.82.4 1.26.52l.38 1.86h1.9l.38-1.86c.44-.12.86-.29 1.26-.52L16.56 17l1.34-1.34-1.08-1.52c.22-.39.4-.81.52-1.26l1.86-.38z"/>')}<span>設定・プライバシー</span></button>
+        <button type="button" class="kp-drawer-item" data-drawer-action="help">${icon('<circle cx="12" cy="12" r="8.15"/><path d="M9.55 9.45a2.45 2.45 0 1 1 3.5 2.22c-.72.4-1.2.92-1.2 1.78"/><path d="M12 16.55h.01"/>')}<span>利用規約・ヘルプセンター</span></button>
       </nav>
     `;
+    drawer.tabIndex = -1;
     drawer.addEventListener("click", onDrawerClick);
     return drawer;
   }
@@ -265,6 +267,7 @@
       handleEl.textContent = handle;
       handleEl.hidden = !handle;
     }
+    paintStats();
     const badge = document.getElementById("kp-drawer-badge");
     if (badge) {
       const linked = !!(window.userData && (window.userData.xLinked || window.userData.xVerified || window.userData.xUsername || window.userData.profile?.xUsername));
@@ -277,10 +280,58 @@
     renderLang();
   }
 
+  function appLang() {
+    return typeof window.getAppLanguage === "function" ? window.getAppLanguage() : "ja";
+  }
+
+  function storedSocialCount(key) {
+    const data = window.userData || {};
+    const profile = data.profile && typeof data.profile === "object" ? data.profile : {};
+    const doc = data.firestoreDocument && typeof data.firestoreDocument === "object" ? data.firestoreDocument : {};
+    const arrayKey = key === "followerCount" ? "followers" : "following";
+    let best = null;
+    [data[key], profile[key], doc[key]].forEach((value) => {
+      const count = Number(value);
+      if (Number.isFinite(count) && count >= 0) best = Math.max(best == null ? 0 : best, Math.floor(count));
+    });
+    [data[arrayKey], profile[arrayKey], doc[arrayKey]].forEach((value) => {
+      if (Array.isArray(value)) best = Math.max(best == null ? 0 : best, value.length);
+    });
+    return best;
+  }
+
+  function formatCount(value) {
+    const lang = appLang();
+    const locale = lang === "ko" ? "ko-KR" : lang === "en" ? "en-US" : "ja-JP";
+    return Number(value || 0).toLocaleString(locale);
+  }
+
+  function paintStats() {
+    const statsEl = document.getElementById("kp-drawer-stats");
+    if (!statsEl) return;
+    if (!currentUser()) {
+      statsEl.hidden = true;
+      statsEl.textContent = "";
+      return;
+    }
+    const following = storedSocialCount("followingCount");
+    const followers = storedSocialCount("followerCount");
+    if (following == null && followers == null) {
+      statsEl.hidden = true;
+      statsEl.textContent = "";
+      return;
+    }
+    const lang = appLang();
+    const followingLabel = lang === "en" ? "Following" : lang === "ko" ? "팔로잉" : "フォロー中";
+    const followersLabel = lang === "en" ? "Followers" : lang === "ko" ? "팔로워" : "フォロワー";
+    statsEl.innerHTML = `<strong>${formatCount(following || 0)}</strong> ${followingLabel}<span class="kp-drawer-stats-gap"></span><strong>${formatCount(followers || 0)}</strong> ${followersLabel}`;
+    statsEl.hidden = false;
+  }
+
   function renderLang() {
     const host = document.getElementById("kp-drawer-lang");
     if (!host) return;
-    const current = typeof window.getAppLanguage === "function" ? window.getAppLanguage() : "ja";
+    const current = appLang();
     const labels = { ja: "JP", en: "EN", ko: "KR" };
     host.innerHTML = ["ja", "en", "ko"].map((lang) =>
       `<button type="button" data-drawer-lang="${lang}" class="${lang === current ? "is-active" : ""}" aria-pressed="${lang === current}">${labels[lang]}</button>`
@@ -299,7 +350,7 @@
   function motionTransition(animate) {
     if (!animate) return "none";
     const duration = motionMs();
-    return `transform ${duration}ms ${EASING}, opacity ${duration}ms ${EASING}`;
+    return `transform ${duration}ms ${EASING}, opacity ${duration}ms ${EASING}, border-radius ${duration}ms ${EASING}, box-shadow ${duration}ms ${EASING}`;
   }
 
   function drawerWidth() {
@@ -341,7 +392,9 @@
     progress = Math.max(0, Math.min(1, next));
     const x = progress * openWidth();
     const drawerX = (progress - 1) * drawerWidth();
-    const radius = progress > 0.02 ? 28 : 0;
+    const live = progress > 0.001 || open || dragging || animating;
+    const radiusProgress = !live ? 0 : (dragging ? progress : 1);
+    const radius = Math.round(28 * radiusProgress * 10) / 10;
     const transition = motionTransition(animate);
     const fade = progress;
 
@@ -367,9 +420,20 @@
 
     const shield = document.getElementById("kp-drawer-shield");
     applyMotion(shield, transition, `translate3d(${x}px, 0, 0)`, fade, false);
+    if (shield) {
+      shield.style.borderRadius = radius + "px";
+      shield.style.transition = animate
+        ? `${transition}, border-radius ${motionMs()}ms ${EASING}`
+        : "none";
+    }
 
     const btn = document.getElementById("header-drawer-avatar-btn");
-    if (btn) btn.setAttribute("aria-expanded", progress > 0.5 ? "true" : "false");
+    if (btn) {
+      btn.setAttribute("aria-expanded", progress > 0.5 ? "true" : "false");
+      btn.style.transition = animate ? `opacity ${motionMs()}ms ${EASING}` : "none";
+      btn.style.opacity = String(1 - progress);
+      btn.style.pointerEvents = progress > 0.02 ? "none" : "";
+    }
   }
 
   function scheduleProgress(next) {
@@ -430,6 +494,13 @@
         shield.style.transform = "";
         shield.style.opacity = "";
         shield.style.willChange = "";
+        shield.style.borderRadius = "";
+      }
+      const avatarBtn = document.getElementById("header-drawer-avatar-btn");
+      if (avatarBtn) {
+        avatarBtn.style.transition = "";
+        avatarBtn.style.opacity = "";
+        avatarBtn.style.pointerEvents = "";
       }
       const drawer = drawerEl();
       if (drawer) {
@@ -475,7 +546,7 @@
     if (open) {
       lockScroll(true);
       refreshIdentity();
-      drawerEl()?.querySelector(".kp-drawer-item")?.focus?.({ preventScroll: true });
+      drawerEl()?.focus?.({ preventScroll: true });
     }
   }
 
