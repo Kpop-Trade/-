@@ -1163,7 +1163,7 @@
 </script>
 
 
-<script src="./js/haptics.js?v=202612140844"></script>
+<script src="./js/haptics.js?v=20261219-like-haptic"></script>
 <style id="kp-ptr-style">
 html,
 body {
@@ -5209,9 +5209,9 @@ html.kp-ptr-pulling body {
   <script src="./js/itunes-albums.js?v=20261219-binder-dark"></script>
   <script src="./js/listing-persist.js?v=202612140844"></script>
   <script src="./js/ai-support.js?v=202612140844"></script>
-  <script src="./js/daily-gacha.js?v=202612140844"></script>
+  <script src="./js/daily-gacha.js?v=20261219-like-haptic"></script>
   <script src="./js/auth-last-provider.js?v=20261218-login-modal"></script>
-  <script type="module" src="./js/app-main.js?v=20261219-trades-sheet"></script>
+  <script type="module" src="./js/app-main.js?v=20261219-like-haptic"></script>
   <script type="module" src="./js/go-bank.js?v=20261219-go-photos"></script>
   <script type="module" src="./js/guest-login-screen.js?v=20261218-login-modal"></script>
 
@@ -6119,7 +6119,6 @@ window.ILLIT_CARD_ALBUMS = ILLIT_CARD_ALBUMS;
         };
       }
       showToast(title + (message ? `。${message}` : ""), toastType, { durationMs: 5200 });
-      try { window.triggerHaptic?.(); } catch (_) {}
     };
 
     function addNotification(text, type = "info", target = null) {
@@ -11394,6 +11393,7 @@ window.ILLIT_CARD_ALBUMS = ILLIT_CARD_ALBUMS;
     };
 
     window.submitPost = async function() {
+      try { window.triggerHaptic?.(); } catch (_) {}
       if (typeof checkCancelAccountLock === "function" && checkCancelAccountLock()) {
         showToast("いまは出品できません", "error");
         return;
@@ -19492,7 +19492,7 @@ function getAiCardVectors() {
 <script src="./js/illit-calendar.js?v=202612140844"></script>
 <script src="./js/nav-glass.js?v=20261219-swipe-perf"></script>
 <script src="./js/liquid-glass.js?v=202612140844"></script>
-<script src="./mybias-liquid-glass.js?v=20261219-swipe-perf"></script>
+<script src="./mybias-liquid-glass.js?v=20261219-like-haptic"></script>
 <link rel="stylesheet" href="./island/dist/liquid-island.css?v=20261219-binder-renewal">
 <script src="./island/dist/liquid-island.js?v=20261219-binder-renewal" defer></script>
 
@@ -19602,7 +19602,7 @@ function getAiCardVectors() {
 <script>
   window.GUIDE_CAMERA_CONFIG = Object.assign({ useSmartCardScanner: false }, window.GUIDE_CAMERA_CONFIG || {});
 </script>
-<script src="./js/smart-card-scanner.js?v=202612140844"></script>
+<script src="./js/smart-card-scanner.js?v=20261219-like-haptic"></script>
 
 <script src="./js/member-field-toggle.js?v=202612140844"></script>
 
@@ -20424,7 +20424,7 @@ function getAiCardVectors() {
 <script src="./js/binder-hub.js?v=20261219-binder-dark"></script>
 <script src="./js/ios-page-transitions.js?v=20261219-swipe-perf"></script>
 <script src="./js/side-drawer.js?v=20261219-drawer-haptic"></script>
-<script src="./mybias-liquid-glass.js"></script>
+<script src="./mybias-liquid-glass.js?v=20261219-like-haptic"></script>
 <script src="./js/x-integration.js?v=202612140844"></script>
 <script>window.XIntegration&&window.XIntegration.mount()</script>
 <link rel="stylesheet" href="./css/theme-light.css?v=20261219-binder-dark">
