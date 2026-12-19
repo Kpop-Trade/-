@@ -4503,16 +4503,19 @@ window.triggerHeartPop = function(button) {
     window.pickShippingFields = pickShippingFields;
     function updateUserAvatar() {
       const avatar = document.getElementById("user-avatar");
-      if (!avatar) return;
       const placeholder = document.getElementById("user-avatar-placeholder");
       const photo = getMyProfilePhoto();
-      if (photo && isProfilePhotoSource(photo)) {
-        avatar.src = photo; avatar.classList.remove("hidden");
-        if (placeholder) placeholder.classList.add("hidden");
-      } else {
-        avatar.classList.add("hidden"); avatar.removeAttribute("src");
-        if (placeholder) placeholder.classList.remove("hidden");
+      const hasPhoto = !!(photo && isProfilePhotoSource(photo));
+      if (avatar) {
+        if (hasPhoto) {
+          avatar.src = photo; avatar.classList.remove("hidden");
+          if (placeholder) placeholder.classList.add("hidden");
+        } else {
+          avatar.classList.add("hidden"); avatar.removeAttribute("src");
+          if (placeholder) placeholder.classList.remove("hidden");
+        }
       }
+      window.MyBiasSideDrawer?.refreshIdentity?.();
     }
     function getInitialUserProfileName(user) {
       const providerNames = Array.isArray(user?.providerData)
