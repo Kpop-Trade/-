@@ -57,23 +57,59 @@ html.my-page-tab-active .liquid-nav-dock-bg {
 }
 
 .liquid-nav-float {
+  --lg-nav-base-scale: 1;
+  --lg-nav-press-scale: 1.045;
+  --lg-nav-ty: 0px;
   pointer-events: auto;
   position: relative;
   margin: 0 14px max(10px, env(safe-area-inset-bottom, 0px));
-  transform-origin: center bottom;
-  transform: scale(1) translateY(0);
+  transform-origin: center center;
+  transform: scale(var(--lg-nav-base-scale)) translateY(var(--lg-nav-ty));
   transition:
-    transform 0.25s cubic-bezier(0.22, 1, 0.36, 1),
+    transform 260ms cubic-bezier(0.34, 1.56, 0.64, 1),
     opacity 0.25s ease;
   will-change: transform;
 }
 
 .liquid-nav-float.is-compact {
-  transform: scale(0.88) translateY(4px);
+  --lg-nav-base-scale: 0.88;
+  --lg-nav-ty: 4px;
+  transition:
+    transform 0.25s cubic-bezier(0.22, 1, 0.36, 1),
+    opacity 0.25s ease;
+}
+
+/* Press/drag: grow the whole floating bar. Composes with compact scale. */
+.liquid-nav-float.is-pressing,
+.liquid-nav-float[data-pressing="true"] {
+  transform: scale(calc(var(--lg-nav-base-scale) * var(--lg-nav-press-scale)))
+    translateY(var(--lg-nav-ty));
+  transition:
+    transform 180ms cubic-bezier(0.22, 1, 0.36, 1),
+    opacity 0.25s ease;
+}
+
+.liquid-nav-float.is-pressing .liquid-nav-tabs,
+.liquid-nav-float[data-pressing="true"] .liquid-nav-tabs {
+  box-shadow: 0 12px 32px rgba(17, 24, 39, 0.16) !important;
+}
+
+html.is-dark-nav .liquid-nav-float.is-pressing .liquid-nav-tabs,
+html.is-dark-nav .liquid-nav-float[data-pressing="true"] .liquid-nav-tabs {
+  box-shadow: 0 16px 40px rgba(0, 0, 0, 0.42) !important;
 }
 
 @media (prefers-reduced-motion: reduce) {
-  .liquid-nav-float,
+  .liquid-nav-float {
+    --lg-nav-press-scale: 1.02;
+    transition: transform 120ms ease, opacity 0.2s ease !important;
+  }
+
+  .liquid-nav-float.is-pressing,
+  .liquid-nav-float[data-pressing="true"] {
+    transition: transform 120ms ease, opacity 0.2s ease !important;
+  }
+
   .liquid-nav-dock-bg,
   .liquid-nav-dock-bg::before {
     transition: none !important;
