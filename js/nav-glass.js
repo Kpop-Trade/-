@@ -6,8 +6,20 @@
     function sync() {
       const btn = buttons.find(button => button.classList.contains("kpop-only-active")) || buttons[0];
       if (!btn) return;
-      pill.style.width = btn.offsetWidth + "px";
-      pill.style.transform = "translate3d(" + btn.offsetLeft + "px,0,0)";
+      const extra = 16;
+      let width = btn.offsetWidth + extra;
+      let left = btn.offsetLeft + btn.offsetWidth / 2 - width / 2;
+      const minLeft = 0;
+      const maxRight = nav.clientWidth;
+      if (width > maxRight - minLeft) {
+        width = Math.max(0, maxRight - minLeft);
+        left = minLeft;
+      } else {
+        if (left < minLeft) left = minLeft;
+        if (left + width > maxRight) left = maxRight - width;
+      }
+      pill.style.width = width + "px";
+      pill.style.transform = "translate3d(" + left + "px,0,0)";
     }
     window.syncNavGlass = function () { requestAnimationFrame(sync); };
     window.addEventListener("resize", window.syncNavGlass);

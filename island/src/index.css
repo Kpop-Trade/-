@@ -16,6 +16,7 @@ html.is-dark-nav {
   bottom: 0;
   z-index: 900;
   pointer-events: none;
+  overflow: visible;
 }
 
 .liquid-nav-dock-bg {
@@ -63,6 +64,7 @@ html.my-page-tab-active .liquid-nav-dock-bg {
   pointer-events: auto;
   position: relative;
   margin: 0 14px max(10px, env(safe-area-inset-bottom, 0px));
+  overflow: visible;
   transform-origin: center center;
   transform: scale(var(--lg-nav-base-scale)) translateY(var(--lg-nav-ty));
   transition:
@@ -91,12 +93,16 @@ html.my-page-tab-active .liquid-nav-dock-bg {
 
 .liquid-nav-float.is-pressing .liquid-nav-tabs,
 .liquid-nav-float[data-pressing="true"] .liquid-nav-tabs {
-  box-shadow: 0 12px 32px rgba(17, 24, 39, 0.16) !important;
+  box-shadow:
+    0 12px 28px rgba(0, 0, 0, 0.16),
+    inset 0 1px 0 rgba(255, 255, 255, 0.92) !important;
 }
 
 html.is-dark-nav .liquid-nav-float.is-pressing .liquid-nav-tabs,
 html.is-dark-nav .liquid-nav-float[data-pressing="true"] .liquid-nav-tabs {
-  box-shadow: 0 16px 40px rgba(0, 0, 0, 0.42) !important;
+  box-shadow:
+    0 16px 40px rgba(0, 0, 0, 0.46),
+    inset 0 1px 0 rgba(255, 255, 255, 0.16) !important;
 }
 
 @media (prefers-reduced-motion: reduce) {
@@ -121,76 +127,107 @@ html.is-dark-nav .liquid-nav-float[data-pressing="true"] .liquid-nav-tabs {
   max-width: 460px;
   margin-inline: auto;
   display: flex !important;
+  align-items: stretch !important;
+  gap: 0 !important;
   border-radius: 9999px !important;
-  min-height: 60px;
-  padding: 4px !important;
+  height: 64px;
+  min-height: 64px;
+  padding: 4px 11px !important;
   box-sizing: border-box;
-  -webkit-backdrop-filter: blur(16px) saturate(1.4);
-  backdrop-filter: blur(16px) saturate(1.4);
-  box-shadow: 0 2px 10px rgba(0, 0, 0, 0.04);
+  overflow: visible !important;
+  -webkit-backdrop-filter: blur(22px) saturate(180%);
+  backdrop-filter: blur(22px) saturate(180%);
+  box-shadow:
+    0 8px 24px rgba(0, 0, 0, 0.10),
+    inset 0 1px 0 rgba(255, 255, 255, 0.9);
 }
 
 .liquid-nav-tabs > * {
   flex: 1 1 0 !important;
   min-width: 0 !important;
   height: auto !important;
-  min-height: 52px !important;
+  min-height: 0 !important;
+  align-self: stretch !important;
   padding-inline: 2px !important;
   flex-direction: column !important;
-  gap: 2px !important;
+  gap: 3px !important;
+  overflow: visible !important;
+  z-index: 1;
+}
+
+.liquid-nav-tabs [data-glass-highlight] {
+  top: 0 !important;
+  bottom: 0 !important;
+  height: auto !important;
+  border-radius: 9999px !important;
+  z-index: 0;
 }
 
 html:not(.is-dark-nav) .liquid-nav-tabs {
-  background: rgba(255, 255, 255, 0.92) !important;
-  border: 1px solid rgba(0, 0, 0, 0.08);
+  background: rgba(255, 255, 255, 0.78) !important;
+  border: 1px solid rgba(255, 255, 255, 0.85);
   color: #4B5563;
-  box-shadow: 0 2px 10px rgba(0, 0, 0, 0.04);
+  box-shadow:
+    0 8px 24px rgba(0, 0, 0, 0.10),
+    inset 0 1px 0 rgba(255, 255, 255, 0.9);
 }
 
 html:not(.is-dark-nav) .liquid-nav-tabs button {
-  color: #4B5563 !important;
+  color: #374151 !important;
 }
 
 html:not(.is-dark-nav) .liquid-nav-tabs button:hover {
-  color: #222222 !important;
+  color: #111827 !important;
 }
 
-/* Dark dock: deep glass shell. Keep padding 4px so the active pill floats evenly. */
+html:not(.is-dark-nav) .liquid-nav-tabs [data-glass-highlight] {
+  background: rgba(0, 0, 0, 0.065) !important;
+}
+
+/* Dark dock keeps the same inset and wide pill, with a dark frost so labels stay readable. */
 html.is-dark-nav .liquid-nav-tabs {
-  background: rgba(20, 20, 24, 0.82) !important;
-  border: 1px solid rgba(255, 255, 255, 0.12);
-  box-shadow: 0 6px 18px rgba(0, 0, 0, 0.28);
-  -webkit-backdrop-filter: blur(20px) saturate(1.35);
-  backdrop-filter: blur(20px) saturate(1.35);
+  background: rgba(20, 20, 24, 0.78) !important;
+  border: 1px solid rgba(255, 255, 255, 0.22);
+  box-shadow:
+    0 8px 24px rgba(0, 0, 0, 0.36),
+    inset 0 1px 0 rgba(255, 255, 255, 0.16);
+  -webkit-backdrop-filter: blur(22px) saturate(180%);
+  backdrop-filter: blur(22px) saturate(180%);
   color: rgba(255, 255, 255, 0.85);
-  padding: 4px !important;
+  padding: 4px 11px !important;
 }
 
 html.is-dark-nav .liquid-nav-tabs button {
-  color: rgba(255, 255, 255, 0.75) !important;
+  color: rgba(255, 255, 255, 0.72) !important;
 }
 
 html.is-dark-nav .liquid-nav-tabs button:hover {
   color: #ffffff !important;
 }
 
-/*
- * Active pill on dark dock: elevated dark glass (not solid white).
- * GlassLens samples RGB without alpha — keep a dark RGB so the liquid
- * lens does not become an opaque white slab over white labels.
- */
 html.is-dark-nav .liquid-nav-tabs [data-glass-highlight] {
-  background: color-mix(in srgb, #ffffff 12%, rgb(20, 20, 24)) !important;
+  background: rgba(255, 255, 255, 0.14) !important;
 }
 
-/* Active pill: soft gray lens on light dock, bright labels on dark dock. */
 html:not(.is-dark-nav) .liquid-nav-tabs button:has([data-glass-highlight]),
-html:not(.is-dark-nav) .liquid-nav-tabs button:has([data-glass-highlight]) .liquid-nav-item-label {
-  color: #1F2937 !important;
+html:not(.is-dark-nav) .liquid-nav-tabs button:has([data-glass-highlight]) .liquid-nav-item-label,
+html:not(.is-dark-nav) .liquid-nav-tabs button:has([data-glass-highlight]) .liquid-nav-item-label span {
+  color: #111827 !important;
+}
+
+html:not(.is-dark-nav) .liquid-nav-tabs button:not(:has([data-glass-highlight])) .liquid-nav-item-label svg {
+  color: #374151;
+  stroke-width: 1.95;
+}
+
+html:not(.is-dark-nav) .liquid-nav-tabs button:not(:has([data-glass-highlight])) .liquid-nav-item-label span {
+  color: #4B5563 !important;
+  font-weight: 500 !important;
 }
 
 html.is-dark-nav .liquid-nav-tabs button:has([data-glass-highlight]),
-html.is-dark-nav .liquid-nav-tabs button:has([data-glass-highlight]) .liquid-nav-item-label {
+html.is-dark-nav .liquid-nav-tabs button:has([data-glass-highlight]) .liquid-nav-item-label,
+html.is-dark-nav .liquid-nav-tabs button:has([data-glass-highlight]) .liquid-nav-item-label span {
   color: #ffffff !important;
 }
 
@@ -199,20 +236,37 @@ html.is-dark-nav .liquid-nav-tabs button:has([data-glass-highlight]) .liquid-nav
   flex-direction: column;
   align-items: center;
   justify-content: center;
-  gap: 2px;
+  gap: 3px;
   line-height: 1;
 }
 
 .liquid-nav-item-label svg {
   width: 22px;
   height: 22px;
-  stroke-width: 1.7;
+  stroke-width: 1.95;
 }
 
 .liquid-nav-item-label span {
   font-size: 10px;
-  font-weight: 700;
+  font-weight: 500;
   letter-spacing: -0.02em;
+  max-width: 100%;
+  white-space: nowrap;
+}
+
+@media (max-width: 360px) {
+  .liquid-nav-item-label span {
+    font-size: 9px;
+    letter-spacing: -0.05em;
+  }
+}
+
+.liquid-nav-tabs button:has([data-glass-highlight]) .liquid-nav-item-label span {
+  font-weight: 600 !important;
+}
+
+.liquid-nav-tabs button:has([data-glass-highlight]) .liquid-nav-item-label svg {
+  fill: currentColor;
 }
 
 /* Keep main content clear of the floating dock. */

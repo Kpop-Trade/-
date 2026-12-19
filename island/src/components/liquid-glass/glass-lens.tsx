@@ -32,6 +32,7 @@
 
 import { useEffect, useRef } from 'react'
 
+import { layoutLiquidNavPill, liquidNavPillScreenBox } from '../../nav-pill'
 import { drawAround } from './dom-snapshot'
 import { GlassStyles } from './glass-layer'
 import { SPRINGS, clamp, getGlassEngine, lerp, stepSpring, surfaceColorOf, type GlassView, type Rgb, type Spring } from './engine'
@@ -233,6 +234,10 @@ export function GlassLens({ value, orientation, disabled = false }: GlassLensPro
     }
     const options = () =>
       [...root.querySelectorAll<HTMLElement>('[role="radio"], [role="tab"]')].map((el) => {
+        if (root.classList.contains('liquid-nav-tabs')) {
+          const pill = liquidNavPillScreenBox(root, el)
+          return { el, x: pill.x, y: pill.y, w: pill.w, h: pill.h }
+        }
         const a = root.getBoundingClientRect()
         const b = el.getBoundingClientRect()
         return { el, x: b.left - a.left + b.width / 2, y: b.top - a.top + b.height / 2, w: b.width, h: b.height }
@@ -442,23 +447,29 @@ export function GlassLens({ value, orientation, disabled = false }: GlassLensPro
     }
 
     const measure = (): Box | null => {
+      const navBar = root.classList.contains('liquid-nav-tabs')
+      if (navBar) layoutLiquidNavPill(root)
       const hl = root.querySelector<HTMLElement>('[data-glass-highlight]')
       const el = hl?.parentElement
       if (!hl || !el) return null
       const a = root.getBoundingClientRect()
-      const b = el.getBoundingClientRect()
+      const b = (navBar ? hl : el).getBoundingClientRect()
       if (b.width < 2 || b.height < 2) return null
       const c = engine.resolveColor(getComputedStyle(hl).backgroundColor)
-      color = [c[0], c[1], c[2]]
       const s = engine.resolveColor(surfaceColorOf(root.parentElement))
       surface = [s[0], s[1], s[2]]
+      // Lens paint uses RGB only. A translucent pill is blended over the surface so the
+      // travelling glass keeps the resting pill's visible colour instead of raw black.
+      color = c[3] < 0.999
+        ? [lerp(s[0], c[0], c[3]), lerp(s[1], c[1], c[3]), lerp(s[2], c[2], c[3])]
+        : [c[0], c[1], c[2]]
       const t = engine.resolveColor(getComputedStyle(root).backgroundColor)
       track = [lerp(s[0], t[0], t[3]), lerp(s[1], t[1], t[3]), lerp(s[2], t[2], t[3])]
       const st = getComputedStyle(el)
       if (!active) selectedColor = st.color
       // The corners the highlight shows: its own, or its option's when the option clips it.
       let r = cornerOf(hl, b.width, b.height)
-      if (st.overflowX !== 'visible' || st.overflowY !== 'visible') r = Math.max(r, cornerOf(el, b.width, b.height))
+      if (!navBar && (st.overflowX !== 'visible' || st.overflowY !== 'visible')) r = Math.max(r, cornerOf(el, b.width, b.height))
       const w = b.width
       const h = b.height
       return { x: b.left - a.left + w / 2, y: b.top - a.top + h / 2, w, h, r: r >= Math.min(w, h) / 2 - 0.5 ? null : r }
