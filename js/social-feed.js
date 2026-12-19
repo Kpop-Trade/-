@@ -1799,12 +1799,27 @@ export function initializeSocialFeed({ db, auth, isAdmin, getPublicProfileStats 
     if (profileTouch.direction !== "back") return;
     if (event.cancelable) event.preventDefault();
     profileTouch.dx = Math.max(0, dx);
+    profileOverlay.style.transition = "none";
     profileOverlay.style.transform = `translate3d(${profileTouch.dx}px, 0, 0)`;
   }, { passive: false });
   profileOverlay.addEventListener("touchend", () => {
     if (!profileTouch) return;
-    if (profileTouch.direction === "back" && profileTouch.dx >= window.innerWidth * .3) closeModal("profile");
-    profileOverlay.style.removeProperty("transform");
+    const shouldClose = profileTouch.direction === "back" && profileTouch.dx >= window.innerWidth * .28;
+    profileOverlay.style.transition = "transform .28s cubic-bezier(0.32, 0.72, 0, 1)";
+    if (shouldClose) {
+      profileOverlay.style.transform = "translate3d(100%, 0, 0)";
+      window.setTimeout(() => {
+        closeModal("profile");
+        profileOverlay.style.removeProperty("transform");
+        profileOverlay.style.removeProperty("transition");
+      }, 280);
+    } else {
+      profileOverlay.style.transform = "translate3d(0, 0, 0)";
+      window.setTimeout(() => {
+        profileOverlay.style.removeProperty("transform");
+        profileOverlay.style.removeProperty("transition");
+      }, 300);
+    }
     profileTouch = null;
   });
   profileOverlay.addEventListener("touchcancel", () => { profileTouch = null; profileOverlay.style.removeProperty("transform"); });
@@ -1836,6 +1851,7 @@ export function initializeSocialFeed({ db, auth, isAdmin, getPublicProfileStats 
     threadTouch.lastX = touch.clientX;
     threadTouch.lastTime = event.timeStamp;
     threadTouch.dx = Math.max(0, dx);
+    threadOverlay.style.transition = "none";
     threadOverlay.style.transform = `translate3d(${threadTouch.dx}px, 0, 0)`;
     root.querySelector(".social-feed-thread-backdrop").style.opacity = String(Math.max(0, 1 - threadTouch.dx / window.innerWidth));
   }, { passive: false });

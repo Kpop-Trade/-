@@ -597,8 +597,8 @@
 .social-feed-thread-actions button { display: inline-flex; align-items: center; gap: 6px; border: 0; color: #a7a7b0; background: transparent; }
 .social-feed-thread-actions button.is-active { color: #ec4899; }
 .social-feed-thread-dragging { transition: none; }
-.social-feed-comments.social-feed-thread-settling { transition: transform .26s cubic-bezier(.22, 1, .36, 1); }
-.social-feed-thread-backdrop.social-feed-thread-settling { transition: opacity .26s cubic-bezier(.22, 1, .36, 1); }
+.social-feed-comments.social-feed-thread-settling { transition: transform .28s cubic-bezier(0.32, 0.72, 0, 1); }
+.social-feed-thread-backdrop.social-feed-thread-settling { transition: opacity .28s ease; }
 .social-feed-comment-list { padding: 0 16px; }
 .social-feed-comment-list > p { color: #9999a2; font-size: 13px; text-align: center; }
 .social-feed-comment { display: flex; gap: 10px; padding: 14px 0; border-bottom: 1px solid #ffffff1a; }

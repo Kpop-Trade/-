@@ -82,11 +82,11 @@
   <script src="https://cdnjs.cloudflare.com/ajax/libs/jszip/3.10.1/jszip.min.js?v=202612140844"></script>
 
   <script src="./js/tailwind-config.js?v=202612140844"></script>
-  <link rel="stylesheet" href="./styles.css?v=20261219-collection-renewal">
+  <link rel="stylesheet" href="./styles.css?v=20261219-swipe-perf">
   <link rel="stylesheet" href="./css/listing-tap.css?v=20261219-listing-light">
-  <link rel="stylesheet" href="./css/social-feed.css?v=20261219-sell-fab-init">
+  <link rel="stylesheet" href="./css/social-feed.css?v=20261219-swipe-perf">
   <link rel="stylesheet" href="./css/smart-card-scanner.css?v=202612140844">
-  <link rel="stylesheet" href="./liquid-glass.css?v=20261219-nav-glass">
+  <link rel="stylesheet" href="./liquid-glass.css?v=20261219-swipe-perf">
   <link rel="stylesheet" href="./mycards-binder.css?v=20261217-photo-modal">
   <link rel="stylesheet" href="./card-3d-view.css?v=202612140844">
   <link rel="stylesheet" href="./digital-binder.css?v=202612140844">
@@ -952,12 +952,18 @@
   }
 }
 .kp-slide-in-right-anim {
-  animation: kpSlideInRight 0.26s cubic-bezier(0.22, 1, 0.36, 1) forwards !important;
+  animation: kpSlideInRight 0.28s cubic-bezier(0.32, 0.72, 0, 1) forwards !important;
   will-change: transform;
 }
 .kp-slide-out-right-anim {
-  animation: kpSlideOutRight 0.22s cubic-bezier(0.22, 1, 0.36, 1) forwards !important;
+  animation: kpSlideOutRight 0.28s cubic-bezier(0.32, 0.72, 0, 1) forwards !important;
   will-change: transform;
+}
+@media (prefers-reduced-motion: reduce) {
+  .kp-slide-in-right-anim,
+  .kp-slide-out-right-anim {
+    animation-duration: 0.01ms !important;
+  }
 }
 </style>
 <script>
@@ -984,8 +990,7 @@
     const candidates = Array.from(document.querySelectorAll("[id], .fixed")).filter(el => {
       if (!isSlideTargetModal(el)) return false;
       if (el.classList.contains("hidden") || el.style.display === "none") return false;
-      const rect = el.getBoundingClientRect();
-      return rect.width > 0 && rect.height > 0;
+      return el.getClientRects().length > 0;
     });
     return candidates.length ? candidates[candidates.length - 1] : null;
   }
@@ -1069,6 +1074,12 @@
     activeSheet = modal.querySelector(":scope > div") || modal;
   }, { passive: true });
 
+  let slideFrame = 0;
+  let slideStartAt = 0;
+  let slideLastX = 0;
+  let slideLastAt = 0;
+  let slideVelocity = 0;
+
   document.addEventListener("touchmove", (e) => {
     if (!activeModal || !activeSheet || !e.touches || e.touches.length !== 1) return;
     const dx = e.touches[0].clientX - startX;
@@ -1078,8 +1089,14 @@
       // 横方向への移動が縦方向より明確に大きい場合のみスワイプ開始
       if (dx > 14 && Math.abs(dx) > Math.abs(dy) * 1.35) {
         isSwiping = true;
+        slideStartAt = performance.now();
+        slideLastX = e.touches[0].clientX;
+        slideLastAt = slideStartAt;
+        slideVelocity = 0;
         activeSheet.classList.remove("kp-slide-in-right-anim");
+        activeSheet.classList.add("is-dragging");
         activeSheet.style.transition = "none";
+        activeSheet.style.willChange = "transform";
       } else if (Math.abs(dy) > 14) {
         activeModal = null;
         return;
@@ -1088,22 +1105,44 @@
 
     if (isSwiping && dx > 0) {
       currentDx = dx;
-      activeSheet.style.transform = "translate3d(" + dx + "px, 0, 0)";
-      activeSheet.style.setProperty("--kp-drag-x", dx + "px");
+      const now = performance.now();
+      const elapsed = Math.max(1, now - slideLastAt);
+      slideVelocity = (e.touches[0].clientX - slideLastX) / elapsed;
+      slideLastX = e.touches[0].clientX;
+      slideLastAt = now;
+      if (e.cancelable) e.preventDefault();
+      if (slideFrame) return;
+      slideFrame = requestAnimationFrame(() => {
+        slideFrame = 0;
+        if (!activeSheet || !isSwiping) return;
+        activeSheet.style.transform = "translate3d(" + currentDx + "px, 0, 0)";
+        activeSheet.style.setProperty("--kp-drag-x", currentDx + "px");
+      });
     }
-  }, { passive: true });
+  }, { passive: false });
 
   document.addEventListener("touchend", () => {
+    if (slideFrame) {
+      cancelAnimationFrame(slideFrame);
+      slideFrame = 0;
+    }
     if (!activeModal || !activeSheet) return;
     if (isSwiping) {
       const threshold = Math.min(110, window.innerWidth * 0.28);
-      if (currentDx >= threshold) {
+      const flicked = currentDx >= 36 && slideVelocity > 0.45;
+      activeSheet.classList.remove("is-dragging");
+      if (currentDx >= threshold || flicked) {
         closeModalWithSlideRight(activeModal);
       } else {
         // 距離が足りなければ元の位置へ滑らかに戻す
-        activeSheet.style.transition = "transform 0.2s cubic-bezier(0.22, 1, 0.36, 1)";
+        activeSheet.style.transition = "transform 0.28s cubic-bezier(0.32, 0.72, 0, 1)";
         activeSheet.style.transform = "translate3d(0, 0, 0)";
         activeSheet.style.setProperty("--kp-drag-x", "0px");
+        const sheet = activeSheet;
+        window.setTimeout(() => {
+          sheet.style.willChange = "";
+          sheet.style.transition = "";
+        }, 300);
       }
     }
     activeModal = null;
@@ -1948,8 +1987,14 @@ html.kp-ptr-pulling body {
 <style id="kp-slide-modal-style">
   #notifications-modal.kp-slide-page,
   #todo-modal.kp-slide-page {
+    transition: transform 0.28s cubic-bezier(0.32, 0.72, 0, 1);
+  }
+  #notifications-modal.kp-slide-page.is-dragging,
+  #todo-modal.kp-slide-page.is-dragging,
+  #notifications-modal.is-dragging,
+  #todo-modal.is-dragging {
+    transition: none !important;
     will-change: transform;
-    transition: transform 0.34s cubic-bezier(0.22, 1, 0.36, 1) !important;
   }
   #todo-modal.kp-slide-page {
     box-shadow: -8px 0 28px rgba(0, 0, 0, 0.08);
@@ -3505,7 +3550,7 @@ html.kp-ptr-pulling body {
   }
 </style>
 <link rel="stylesheet" href="./css/light-pages.css?v=20261219-nav-glass">
-<link rel="stylesheet" href="./css/side-drawer.css?v=20261219-side-drawer">
+<link rel="stylesheet" href="./css/side-drawer.css?v=20261219-swipe-perf">
 <link rel="stylesheet" href="./css/go-bank.css?v=20261219-go-photos">
 
 <nav id="kpop-bottom-nav" class="flex items-center lg-nav" aria-label="メインメニュー" data-i18n-aria="nav.mainMenu">
@@ -19394,9 +19439,9 @@ function getAiCardVectors() {
   </div>
 </div>
 <script src="./js/illit-calendar.js?v=202612140844"></script>
-<script src="./js/nav-glass.js?v=20261219-nav-glass"></script>
+<script src="./js/nav-glass.js?v=20261219-swipe-perf"></script>
 <script src="./js/liquid-glass.js?v=202612140844"></script>
-<script src="./mybias-liquid-glass.js?v=20261219-nav-press"></script>
+<script src="./mybias-liquid-glass.js?v=20261219-swipe-perf"></script>
 <link rel="stylesheet" href="./island/dist/liquid-island.css?v=20261219-binder-renewal">
 <script src="./island/dist/liquid-island.js?v=20261219-binder-renewal" defer></script>
 
@@ -20283,7 +20328,15 @@ function getAiCardVectors() {
   });
   const observeAttributes = (element, attributes) => {
     if (!element) return;
-    new MutationObserver(() => updateTopStatusBarColor(true)).observe(element, {
+    let last = "";
+    new MutationObserver(() => {
+      // Transform writes during swipe-back must not resync the status bar.
+      // That path rewrites theme styles and theme-color meta tags every frame.
+      const sig = element.className + "|" + (element.style.display || "") + "|" + (element.getAttribute("aria-hidden") || "");
+      if (sig === last) return;
+      last = sig;
+      updateTopStatusBarColor(true);
+    }).observe(element, {
       attributes: true,
       attributeFilter: attributes
     });
@@ -20308,8 +20361,8 @@ function getAiCardVectors() {
 <script src="./js/account-settings.js?v=202612140844"></script>
   <script src="./js/digital-binder.js?v=202612140844"></script>
 <script src="./js/binder-hub.js?v=20261219-binder-renewal"></script>
-<script src="./js/ios-page-transitions.js?v=20261218-search-detail-fix"></script>
-<script src="./js/side-drawer.js?v=20261219-drawer-cleanup"></script>
+<script src="./js/ios-page-transitions.js?v=20261219-swipe-perf"></script>
+<script src="./js/side-drawer.js?v=20261219-swipe-perf"></script>
 <script src="./mybias-liquid-glass.js"></script>
 <script src="./js/x-integration.js?v=202612140844"></script>
 <script>window.XIntegration&&window.XIntegration.mount()</script>

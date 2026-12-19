@@ -202,8 +202,10 @@
     document.getElementById("main-content"),
     document.querySelector(".kp-market-header")
   ].filter(Boolean);
-  const RELEASE_EASING = "cubic-bezier(0.16, 1, 0.3, 1)";
-  const CANCEL_EASING = "cubic-bezier(0.22, 1, 0.36, 1)";
+  const RELEASE_EASING = "cubic-bezier(0.32, 0.72, 0, 1)";
+  const CANCEL_EASING = "cubic-bezier(0.32, 0.72, 0, 1)";
+  const reduceMotion = () =>
+    window.matchMedia && window.matchMedia("(prefers-reduced-motion: reduce)").matches;
   let tracking = false;
   let swiping = false;
   let startX = 0;
@@ -260,6 +262,8 @@
       });
     }
     modal.style.removeProperty("background-color");
+    modal.style.removeProperty("--detail-swipe-dim");
+    sheet.classList.remove("is-dragging", "is-sliding");
     tracking = false;
     swiping = false;
     originalSheetStyles = null;
@@ -271,8 +275,8 @@
     if (!tracking) return;
     const dx = Math.min(cachedWidth, Math.max(0, pendingDelta));
     const progress = dx / cachedWidth;
-    sheet.style.transform = `translate3d(${dx}px, 0, 0)`;
-    modal.style.setProperty("background-color", `rgba(17, 24, 39, ${0.28 * (1 - progress)})`, "important");
+    sheet.style.setProperty("transform", `translate3d(${dx}px, 0, 0)`, "important");
+    modal.style.setProperty("--detail-swipe-dim", String(0.28 * (1 - progress)));
   }
 
   function scheduleSwipeFrame(dx) {
@@ -289,28 +293,34 @@
     tracking = false;
     swiping = false;
     const speed = Math.max(0, velocity);
-    const animationMs = shouldClose
-      ? Math.round(340 - Math.min(1, speed / 0.8) * 120)
-      : 280;
+    const animationMs = reduceMotion()
+      ? 1
+      : shouldClose
+        ? Math.round(320 - Math.min(1, speed / 0.8) * 100)
+        : 280;
     const easing = shouldClose ? RELEASE_EASING : CANCEL_EASING;
     const targetX = shouldClose ? cachedWidth : 0;
     const finalRadius = originalSheetStyles?.borderRadius || "0px";
-    sheet.style.transition = `transform ${animationMs}ms ${easing}`;
-    sheet.style.transform = `translate3d(${targetX}px, 0, 0)`;
+    sheet.classList.remove("is-dragging");
+    sheet.classList.add("is-sliding");
+    sheet.style.setProperty("transition", `transform ${animationMs}ms ${easing}`, "important");
+    sheet.style.setProperty("transform", `translate3d(${targetX}px, 0, 0)`, "important");
     sheet.style.borderRadius = shouldClose ? "0px" : finalRadius;
     sheet.style.boxShadow = "none";
-    modal.style.transition = `background-color ${animationMs}ms ${easing}`;
-    modal.style.setProperty("background-color", shouldClose ? "rgba(0, 0, 0, 0)" : "rgba(0, 0, 0, 0.18)", "important");
+    modal.style.transition = `opacity ${animationMs}ms ease`;
+    modal.style.setProperty("--detail-swipe-dim", shouldClose ? "0" : "0.18");
     animationTimer = window.setTimeout(() => {
       animationTimer = 0;
       modal.style.removeProperty("transition");
       if (shouldClose && typeof window.closeDetailModal === "function") {
         // Keep the sheet off-screen while hiding. Restoring transform to 0
         // before/while another transition layer reacts causes a one-frame flash.
-        sheet.style.transition = "none";
-        sheet.style.transform = `translate3d(${cachedWidth}px, 0, 0)`;
+        sheet.style.setProperty("transition", "none", "important");
+        sheet.style.setProperty("transform", `translate3d(${cachedWidth}px, 0, 0)`, "important");
+        sheet.classList.remove("is-sliding");
         window.closeDetailModal();
-        modal.style.removeProperty("background-color");
+        modal.style.removeProperty("--detail-swipe-dim");
+        modal.style.removeProperty("transition");
         originalSheetStyles = null;
         originalHomeStyles = null;
         tracking = false;
@@ -351,7 +361,8 @@
     tracking = true;
     swiping = false;
     homeTargets.forEach(element => { element.style.transition = "none"; });
-    sheet.style.transition = "none";
+    sheet.style.setProperty("transition", "none", "important");
+    sheet.classList.add("is-sliding");
   }, { passive: true });
 
   modal.addEventListener("touchmove", event => {
@@ -376,8 +387,8 @@
       }
       if (dx <= 2) return;
       swiping = true;
+      sheet.classList.add("is-dragging");
       sheet.style.borderRadius = "36px 0 0 0";
-      sheet.style.boxShadow = "-8px 0 24px rgba(0, 0, 0, 0.14)";
     }
     if (dx < 0) {
       tracking = false;
@@ -416,7 +427,7 @@
       }
       deltaX = endTouch.clientX - startX;
     }
-    const shouldClose = deltaX > cachedWidth * 0.30 || velocityX > 0.35;
+    const shouldClose = deltaX > cachedWidth * 0.28 || (deltaX > 36 && velocityX > 0.45);
     finishGesture(shouldClose, velocityX);
   }
 
@@ -443,8 +454,10 @@
       }
       tracking = false;
       swiping = false;
+      modal.style.removeProperty("--detail-swipe-dim");
       modal.style.removeProperty("background-color");
       modal.style.removeProperty("transition");
+      sheet.classList.remove("is-dragging", "is-sliding");
       if (originalHomeStyles) {
         originalHomeStyles.forEach(({ element, transform, transition }) => {
           element.style.transform = transform;
@@ -456,6 +469,7 @@
       return;
     }
     // Reopened: clear any off-screen leftover from the previous swipe-close.
+    sheet.classList.remove("is-dragging", "is-sliding");
     sheet.style.removeProperty("transform");
     sheet.style.removeProperty("transition");
     sheet.style.removeProperty("border-radius");
