@@ -81,6 +81,13 @@ html.my-page-tab-active .liquid-nav-dock-bg {
     opacity 0.25s ease;
 }
 
+/* X in-app browser: keep the floating tab bar at rest size while scrolling. */
+html.is-x-webview .liquid-nav-float,
+html.is-x-webview .liquid-nav-float.is-compact {
+  --lg-nav-base-scale: 1;
+  --lg-nav-ty: 0px;
+}
+
 /* Press/drag: grow the whole floating bar. Composes with compact scale. */
 .liquid-nav-float.is-pressing,
 .liquid-nav-float[data-pressing="true"] {
