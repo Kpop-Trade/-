@@ -51,7 +51,18 @@
       // Full-page OAuth return: stash payload and go back to the app.
       try { sessionStorage.setItem(PENDING_KEY, JSON.stringify(payload)); } catch (_) {}
       try { localStorage.setItem(PENDING_KEY, JSON.stringify(payload)); } catch (_) {}
-      window.location.replace("/");
+      var shareId = "";
+      try {
+        shareId = sessionStorage.getItem("mybias_share_binder") || "";
+        if (!shareId) {
+          var packed = JSON.parse(localStorage.getItem("mybias_share_binder_local") || "null");
+          if (packed && packed.id && Date.now() - Number(packed.at || 0) < 7200000) shareId = packed.id;
+        }
+        if (!shareId) shareId = localStorage.getItem("mybias_share_binder") || "";
+      } catch (e) {}
+      var next = "/";
+      if (/^[A-Za-z0-9_-]{1,80}$/.test(shareId)) next = "/?shareBinder=" + encodeURIComponent(shareId);
+      window.location.replace(next);
     })();
   </script>
 </body>

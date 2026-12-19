@@ -20666,6 +20666,7 @@ window.openAzukariApp = function() {
       const loggedIn = !!(window.currentUser || (typeof auth !== "undefined" && auth.currentUser));
       // Xから来た未ログインは投稿・Auto-GO閲覧を妨げない
       if (!loggedIn && isXInboundVisit()) return;
+      if (!loggedIn && typeof window.hasPendingSharedBinder === "function" && window.hasPendingSharedBinder()) return;
       openTerms(false);
     };
 
