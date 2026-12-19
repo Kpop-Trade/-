@@ -153,14 +153,13 @@
         <h2 style="margin:0 0 8px;font-size:15px">ご注文金額</h2>
         <div><span>商品合計</span><strong>${yen(goods)}</strong></div>
         <div><span>想定送料</span><strong>${yen(shipping)}</strong></div>
-        <div><span>クーポン割引 / ポイント</span><strong>¥0</strong></div>
         <hr>
         <p class="is-total"><span>合計想定金額</span><strong>${yen(total)}</strong></p>
       </section>
       <button type="button" class="cart-pay" data-cart-checkout ${checked.length && data.ready ? "" : "disabled"}>選択した商品を申し込む</button>`
       : `<div class="cart-empty">
           <div class="cart-empty-icon" aria-hidden="true"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.7"><path stroke-linecap="round" stroke-linejoin="round" d="M3 4h2.2l1.2 11.2a1.6 1.6 0 001.6 1.4H17a1.6 1.6 0 001.56-1.25L20.2 8H6.2"/><circle cx="9" cy="20" r="1.2" fill="currentColor" stroke="none"/><circle cx="17" cy="20" r="1.2" fill="currentColor" stroke="none"/></svg></div>
-          <p>カートに商品が入っていません。</p>
+          <p>カートに商品が入っていません（公式・共同購入の商品がここに入ります）</p>
           <button type="button" class="cart-outline" data-cart-shop>お買い物はこちら</button>
         </div>`}
     `;
