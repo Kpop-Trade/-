@@ -158,6 +158,11 @@ body.is-dark-nav.cart-screen-active #main-content {
   font-size: 11px;
   font-weight: 800;
 }
+.cart-tag.is-waiting {
+  border: 1px solid #f1d2dc;
+  background: #fff9fb;
+  color: #9b5368;
+}
 .cart-edit {
   display: grid;
   grid-template-columns: 1fr auto;

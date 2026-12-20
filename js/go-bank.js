@@ -1,4 +1,4 @@
-import { Timestamp, onSnapshot, collection, doc, getDoc, getDocs, setDoc, addDoc, updateDoc, query, where, orderBy, limit, serverTimestamp, writeBatch } from "https://www.gstatic.com/firebasejs/10.8.0/firebase-firestore.js";
+import { Timestamp, onSnapshot, collection, doc, getDoc, getDocs, setDoc, updateDoc, query, where, orderBy, limit, serverTimestamp, writeBatch } from "https://www.gstatic.com/firebasejs/10.8.0/firebase-firestore.js";
 import { getApp } from "https://www.gstatic.com/firebasejs/10.8.0/firebase-app.js";
 import { getFunctions, httpsCallable } from "https://www.gstatic.com/firebasejs/10.8.0/firebase-functions.js";
 import { getAuth, onAuthStateChanged } from "https://www.gstatic.com/firebasejs/10.8.0/firebase-auth.js";
@@ -16,6 +16,7 @@ const STATUS_LABEL = {
   preparing: "発送準備中",
   shipped: "発送済み",
   cancelled: "キャンセル",
+  expired: "期限切れ",
   refund_pending: "返金待ち",
   refunded: "返金完了"
 };
@@ -36,10 +37,12 @@ let campaign = null;
 let submitting = false;
 const CART_KEY = "mybias_go_cart_official";
 const CHECKOUT_CONTACT_KEY = "mybias_go_contact_v1";
-const QTY_MAX = 20;
+const QTY_MAX = 1;
 let sheetMode = "shop";
 let checkoutIds = null;
 let checkoutOverride = null;
+let roundInventory = null;
+let roundInventoryError = "";
 let cartMemory = null;
 let cartMemoryKey = "";
 let cartMemoryInvalid = false;
@@ -119,16 +122,6 @@ function esc(value) {
 function yen(n) { return "¥" + Number(n || 0).toLocaleString("ja-JP"); }
 function katakana(value) { return /^[ァ-ヶー\s　]+$/.test(String(value || "").trim()); }
 function zipOk(value) { return /^\d{3}-?\d{4}$/.test(String(value || "").trim()); }
-function code() {
-  const alphabet = "ABCDEFGHJKLMNPQRSTUVWXYZ23456789";
-  const bytes = new Uint8Array(4);
-  crypto.getRandomValues(bytes);
-  return "GO-" + Array.from(bytes, (n) => alphabet[n % alphabet.length]).join("");
-}
-function deadlineDate(hours) {
-  const h = Math.min(168, Math.max(1, Number(hours) || 48));
-  return new Date(Date.now() + h * 60 * 60 * 1000);
-}
 function when(value) {
   if (!value) return "";
   const ms = typeof value.toDate === "function" ? value.toDate().getTime() : Date.parse(value);
@@ -180,6 +173,31 @@ function offeredMembers() {
     .filter((m) => Number(m.unitPrice) > 0 && (m.name || m.memberName))
     .map((m) => ({ ...m, id: productKey(m), name: m.name || m.memberName }))
     .filter((m) => m.id);
+}
+function roundState() {
+  const members = offeredMembers();
+  const counts = roundInventory?.counts || {};
+  const round = members.length
+    ? Math.min(...members.map((member) => Math.max(0, Number(counts[member.id]) || 0))) + 1
+    : 1;
+  return {
+    round,
+    counts,
+    remaining: members.filter((member) => (Number(counts[member.id]) || 0) < round).length
+  };
+}
+function memberAvailable(memberId) {
+  if (!roundInventory || roundInventoryError) return false;
+  const state = roundState();
+  return (Number(state.counts[String(memberId)]) || 0) === state.round - 1;
+}
+function roundStatusHtml() {
+  if (roundInventoryError) {
+    return `<p class="go-round-status is-error" role="alert">販売状況を確認できませんでした。<button type="button" class="go-round-retry" id="go-round-retry">再試行</button></p>`;
+  }
+  if (!roundInventory) return `<p class="go-round-status" role="status">販売状況を確認中…</p>`;
+  const state = roundState();
+  return `<p class="go-round-status" role="status">ラウンド${state.round} · 次の枠まであと${state.remaining}メンバー</p>`;
 }
 function lineName(member) {
   const name = member?.name || member?.memberName || "";
@@ -317,7 +335,8 @@ function cartLines() {
       memberName: member.name,
       kind: productKind(member),
       qty: row.qty,
-      unitPrice: Number(member.unitPrice) || 0
+      unitPrice: Number(member.unitPrice) || 0,
+      available: memberAvailable(member.id)
     });
   });
   return merged.filter((line) => line.qty > 0);
@@ -347,6 +366,10 @@ function cartDetail() {
     title: campaign?.title || "公式 共同購入",
     shippingFee: Number(campaign?.shippingFee) || 0,
     photo: campaignPhotos()[0] || "",
+    roundReady: !!roundInventory && !roundInventoryError,
+    roundInventoryError: !!roundInventoryError,
+    round: roundState().round,
+    remainingMembers: roundState().remaining,
     lines,
     stored,
     missing,
@@ -380,6 +403,7 @@ function setCartQty(memberId, qty) {
     writeStoredCart(readStoredCart().filter((row) => row.memberId !== String(memberId)));
     return true;
   }
+  if (nextQty > 0 && !memberAvailable(member.id)) return false;
   const lines = cartLines().filter((line) => line.memberId !== String(member.id));
   if (nextQty > 0) {
     lines.push({
@@ -480,11 +504,16 @@ function addToCartFromButton(button) {
     goToast("この商品はカートに追加できません", "error");
     return;
   }
+  if (!memberAvailable(member.id)) {
+    goToast("このメンバーは次の枠待ちです", "info");
+    renderShop();
+    return;
+  }
   const current = cartLines().find((line) => line.memberId === String(member.id))?.qty || 0;
   const add = draftOf(member.id);
   if (current >= QTY_MAX) {
-    flashAddButton(button, "最大20点です", false);
-    goToast("この商品はカートに最大20点までです", "info");
+    flashAddButton(button, "1枚までです", false);
+    goToast("1ラウンドにつき各メンバー1枚までです", "info");
     return;
   }
   const next = Math.min(QTY_MAX, current + add);
@@ -503,6 +532,10 @@ async function buyNowFromButton(button) {
   const member = offeredMembers().find((item) => String(item.id) === id);
   if (!member) {
     goToast("この商品は購入できません", "error");
+    return;
+  }
+  if (!memberAvailable(member.id)) {
+    goToast("このメンバーは次の枠待ちです", "info");
     return;
   }
   if (!uid()) {
@@ -575,11 +608,12 @@ function cartLinesHtml(editable) {
         <strong>${esc(line.memberName)}</strong>
         ${line.kind ? `<span class="go-bank-muted">${esc(line.kind)}</span>` : ""}
         <span class="go-bank-muted">${yen(line.unitPrice)} × ${esc(line.qty)}</span>
+        ${roundInventory && !memberAvailable(line.memberId) ? `<span class="go-round-waiting">次の枠待ち</span>` : ""}
       </div>
       ${editable ? `<div class="go-qty-stepper" role="group" aria-label="${esc(lineName(line))}の数量">
-        <button type="button" data-cart-dec="${esc(line.memberId)}" aria-label="数量を減らす">−</button>
+        <button type="button" data-cart-dec="${esc(line.memberId)}" aria-label="数量を減らす" ${memberAvailable(line.memberId) ? "" : "disabled"}>−</button>
         <span>${esc(line.qty)}</span>
-        <button type="button" data-cart-inc="${esc(line.memberId)}" aria-label="数量を増やす">＋</button>
+        <button type="button" data-cart-inc="${esc(line.memberId)}" aria-label="数量を増やす" disabled>＋</button>
       </div>` : `<span class="go-cart-qty-read">×${esc(line.qty)}</span>`}
       <div class="go-cart-line-side">
         <strong>${yen(line.unitPrice * line.qty)}</strong>
@@ -1062,25 +1096,29 @@ function renderShop() {
     <div class="go-bank-note">支払い方法は<strong>銀行振込限定</strong>です。他の決済は使えません。商品をカートに入れてから、内容を確認して申し込みます。</div>
     ${policyCard()}
     <p class="go-bank-muted" style="margin-top:8px">${esc(campaign?.title || "公式共同購入")} / 支払期限 ${esc(campaign?.paymentDeadlineHours || 48)}時間</p>
+    ${roundStatusHtml()}
     <div class="go-shop-list">
       ${members.map((m) => {
         const inCart = cartLines().find((line) => line.memberId === String(m.id))?.qty || 0;
         const kind = productKind(m);
+        const available = memberAvailable(m.id);
+        const waiting = !!roundInventory && !available;
         return `<article class="go-shop-card">
           <div class="go-shop-card-main">
             <strong>${esc(m.name)}</strong>
             ${kind ? `<span class="go-bank-muted">${esc(kind)}</span>` : ""}
             <span>${yen(m.unitPrice)}</span>
             ${inCart ? `<span class="go-bank-muted">カート内 ${esc(inCart)}</span>` : ""}
+            ${waiting ? `<span class="go-round-waiting">次の枠待ち</span>` : ""}
           </div>
           <div class="go-qty-stepper" role="group" aria-label="${esc(lineName(m))}の追加数量">
-            <button type="button" data-draft-dec="${esc(m.id)}" aria-label="追加数量を減らす">−</button>
+            <button type="button" data-draft-dec="${esc(m.id)}" aria-label="追加数量を減らす" disabled>−</button>
             <span data-draft-qty="${esc(m.id)}">${esc(draftOf(m.id))}</span>
-            <button type="button" data-draft-inc="${esc(m.id)}" aria-label="追加数量を増やす">＋</button>
+            <button type="button" data-draft-inc="${esc(m.id)}" aria-label="追加数量を増やす" disabled>＋</button>
           </div>
           <div class="go-shop-actions">
-            <button type="button" class="go-bank-submit go-shop-buy" data-buy-now="${esc(m.id)}">購入する</button>
-            <button type="button" class="go-bank-submit go-shop-add" data-add-cart="${esc(m.id)}">カートに追加</button>
+            <button type="button" class="go-bank-submit go-shop-buy" data-buy-now="${esc(m.id)}" ${available ? "" : "disabled"}>購入する</button>
+            <button type="button" class="go-bank-submit go-shop-add" data-add-cart="${esc(m.id)}" ${available ? "" : "disabled"}>カートに追加</button>
           </div>
         </article>`;
       }).join("") || `<p class="go-bank-muted">いま申し込める商品はありません。</p>`}
@@ -1110,6 +1148,7 @@ function renderShop() {
   body().querySelectorAll("[data-buy-now]").forEach((button) => {
     button.onclick = () => buyNowFromButton(button);
   });
+  document.getElementById("go-round-retry")?.addEventListener("click", loadGoRoundStatus);
   document.getElementById("go-open-cart").onclick = () => renderCart();
   document.getElementById("go-orders-btn").onclick = openOrderStatus;
   bindGallery(body());
@@ -1127,7 +1166,7 @@ function renderCart() {
     <p class="go-bank-muted">数量の変更と削除ができます。内容を確認してから購入手続きへ進みます。</p>
     <div class="go-cart-list">${cartLinesHtml(true)}</div>
     ${summaryHtml()}
-    <button type="button" class="go-bank-submit" id="go-checkout" ${lines.length ? "" : "disabled"}>まとめ買い内容を確認して購入へ</button>
+    <button type="button" class="go-bank-submit" id="go-checkout" ${lines.length && lines.every((line) => memberAvailable(line.memberId)) ? "" : "disabled"}>まとめ買い内容を確認して購入へ</button>
     <button type="button" class="go-bank-submit" id="go-cart-back" style="background:#111827">商品を追加する</button>
   `;
   body().querySelectorAll("[data-cart-dec]").forEach((button) => {
@@ -1273,6 +1312,7 @@ function renderForm(shipping) {
   body().innerHTML = `
     <div class="go-bank-note">支払い方法は<strong>銀行振込限定</strong>です。他の決済は使えません。応募した時点で入金待ちになり、この注文の本人だけに振込先口座を表示します。</div>
     ${policyCard()}
+    <div id="go-checkout-round-status">${roundStatusHtml()}</div>
     <p class="go-bank-muted" style="margin-top:8px">${esc(campaign?.title || "公式共同購入")} / 支払期限 ${esc(campaign?.paymentDeadlineHours || 48)}時間</p>
     <section class="go-checkout-cart" aria-label="カートの内容">
       <div class="go-cart-list">${cartLinesHtml(false)}</div>
@@ -1338,6 +1378,7 @@ function renderForm(shipping) {
   document.getElementById("go-submit").onclick = submitOrder;
   document.getElementById("go-edit-cart").onclick = () => renderCart();
   document.getElementById("go-orders-btn").onclick = openOrderStatus;
+  document.getElementById("go-round-retry")?.addEventListener("click", loadGoRoundStatus);
   mountGoLiquidConfirm();
 }
 
@@ -1351,7 +1392,8 @@ function goFormReady() {
     const transfer = document.getElementById("go-transfer")?.value.trim();
     const contact = document.getElementById("go-contact")?.value.trim();
     const receiptEmail = document.getElementById("go-receipt-email")?.value.trim();
-    const itemsOk = !!totals().items.length;
+    const items = totals().items;
+    const itemsOk = items.length > 0 && items.every((item) => memberAvailable(item.memberId));
     const agreed = ["go-agree-bank", "go-agree-cancel", "go-agree-fee", "go-agree-terms", "go-agree-cancel-policy"].every((id) => document.getElementById(id)?.checked);
     return !!(name && katakana(kana) && zipOk(zip) && address1 && phone && katakana(transfer) && contact && validEmail(receiptEmail) && itemsOk && agreed);
   } catch (_) {
@@ -1396,7 +1438,13 @@ function validate() {
   fail("go-err-transfer", katakana(transfer) ? "" : "振込名義はカタカナで入力してください");
   fail("go-err-contact", contact ? "" : "X ID またはメールアドレスを入力してください");
   fail("go-err-receipt-email", validEmail(buyerEmail) ? "" : "購入明細を受け取るメールアドレスを正しく入力してください");
-  fail("go-err-items", totals().items.length ? "" : "カートに商品を入れてください");
+  const selected = totals().items;
+  const hasWaitingMember = selected.some((item) => !memberAvailable(item.memberId));
+  fail("go-err-items", !selected.length
+    ? "カートに商品を入れてください"
+    : hasWaitingMember
+      ? "次の枠待ちの商品が含まれています。カートから外してください"
+      : "");
   const agreed = ["go-agree-bank", "go-agree-cancel", "go-agree-fee", "go-agree-terms", "go-agree-cancel-policy"].every((id) => document.getElementById(id).checked);
   fail("go-err-agree", agreed ? "" : "注意事項への同意が必要です");
   return ok ? { name, kana, zip, address1, address2: document.getElementById("go-address2").value.trim(), phone, transfer, contact, buyerEmail, sync: document.getElementById("go-sync").checked } : null;
@@ -1422,40 +1470,32 @@ async function submitOrder() {
   button.textContent = "送信中…";
   try {
     const t = totals();
-    const orderCode = code();
-    const paymentDeadline = Timestamp.fromDate(deadlineDate(campaign?.paymentDeadlineHours));
-    const ref = await addDoc(collection(db(), "goOrders"), {
-      orderCode,
-      uid: uid(),
+    const createOrder = httpsCallable(getFunctions(getApp(), "asia-northeast1"), "createOfficialGoOrder");
+    const response = await createOrder({
       campaignId: CAMPAIGN_ID,
       items: t.items,
-      totalAmount: t.total,
-      shippingFee: t.shippingFee,
-      transferName: form.transfer,
-      contact: form.contact,
-      buyerEmail: form.buyerEmail,
-      agreedTerms: true,
-      agreedCancellationPolicy: true,
-      agreedAt: serverTimestamp(),
-      status: "awaiting_payment",
-      paymentDeadline,
-      createdAt: serverTimestamp(),
-      updatedAt: serverTimestamp()
-    });
-    await setDoc(doc(db(), "goOrders", ref.id, "private", "shipping"), {
-      name: form.name,
-      kana: form.kana,
-      zip: form.zip,
-      address1: form.address1,
-      address2: form.address2,
-      phone: form.phone,
-      updatedAt: serverTimestamp()
+      agreed: true,
+      contact: { contact: form.contact, buyerEmail: form.buyerEmail },
+      shipping: {
+        name: form.name,
+        kana: form.kana,
+        zip: form.zip,
+        address1: form.address1,
+        address2: form.address2,
+        phone: form.phone,
+        transferName: form.transfer
+      }
     });
     if (form.sync) {
-      await setDoc(doc(db(), "users", uid(), "private", "shipping"), {
-        name: form.name, kana: form.kana, zip: form.zip, address1: form.address1, address2: form.address2, phone: form.phone,
-        updatedAt: serverTimestamp()
-      }, { merge: true });
+      try {
+        await setDoc(doc(db(), "users", uid(), "private", "shipping"), {
+          name: form.name, kana: form.kana, zip: form.zip, address1: form.address1, address2: form.address2, phone: form.phone,
+          updatedAt: serverTimestamp()
+        }, { merge: true });
+      } catch (error) {
+        console.warn("GO account shipping sync failed:", error?.code || error);
+        window.showToast?.("申込は完了しましたが、アカウントの配送先を更新できませんでした", "error");
+      }
     }
     if (!checkoutOverride) {
       const ordered = new Set((t.items || []).map((item) => String(item.memberId)));
@@ -1465,20 +1505,24 @@ async function submitOrder() {
     checkoutOverride = null;
     window.completeLiquidConfirm?.();
     renderSubmitted({
-      id: ref.id,
-      orderCode,
+      id: response.data.id,
+      orderCode: response.data.orderCode,
       status: "awaiting_payment",
-      totalAmount: t.total,
-      shippingFee: t.shippingFee,
+      totalAmount: response.data.totalAmount,
+      shippingFee: response.data.shippingFee,
       transferName: form.transfer,
-      paymentDeadline,
+      paymentDeadline: Timestamp.fromMillis(response.data.deadlineAtMs),
       items: t.items
     });
   } catch (error) {
     console.warn("go order:", error);
     button.disabled = false;
     button.textContent = "この内容で応募する";
-    setError("go-err-agree", "送信できませんでした。ログイン状態と通信を確認してもう一度押してください。");
+    if (error?.code === "functions/failed-precondition") {
+      setError("go-err-items", error.message || "販売状況が更新されました。カート内容をご確認ください。");
+    } else {
+      setError("go-err-agree", "送信できませんでした。ログイン状態と通信を確認してもう一度押してください。");
+    }
     window.resetLiquidConfirm?.();
     syncGoLiquidConfirm();
   } finally {
@@ -1876,7 +1920,8 @@ function offerKey() {
   return JSON.stringify({
     active: !!campaign?.active,
     shippingFee: Number(campaign?.shippingFee) || 0,
-    members: offeredMembers().map((member) => [member.id, member.name, Number(member.unitPrice) || 0, productKind(member)])
+    members: offeredMembers().map((member) => [member.id, member.name, Number(member.unitPrice) || 0, productKind(member)]),
+    roundInventory: roundInventory ? [roundInventory.revision, roundInventory.counts] : null
   });
 }
 function refreshOpenCartView() {
@@ -1895,6 +1940,11 @@ function refreshOpenCartView() {
   if (sheetMode === "shop") renderShop();
   else if (sheetMode === "cart") renderCart();
   else if (sheetMode === "checkout") {
+    const roundStatus = body()?.querySelector("#go-checkout-round-status");
+    if (roundStatus) {
+      roundStatus.innerHTML = roundStatusHtml();
+      document.getElementById("go-round-retry")?.addEventListener("click", loadGoRoundStatus);
+    }
     const summary = body()?.querySelector(".go-checkout-cart");
     if (summary) {
       summary.innerHTML = `<div class="go-cart-list">${cartLinesHtml(false)}</div>${summaryHtml()}<button type="button" class="go-bank-textbtn go-orders-link" id="go-edit-cart">カートを編集する</button>`;
@@ -1918,6 +1968,10 @@ window.openGoCartCheckout = async (memberIds) => {
   const allow = new Set((memberIds || []).map((id) => String(id || "")).filter(Boolean));
   const lines = cartLines().filter((line) => allow.has(String(line.memberId)));
   if (!lines.length) return false;
+  if (lines.some((line) => !memberAvailable(line.memberId))) {
+    window.showToast?.("次の枠待ちの商品を外してからお申し込みください", "info");
+    return false;
+  }
   if (!uid()) {
     window.openAuthChoiceModal?.() || window.login?.();
     return false;
@@ -2148,6 +2202,29 @@ function subscribe() {
     applyBanner();
     refreshOpenCartView();
   }, (error) => console.warn("go campaign:", error?.code || error));
+  onSnapshot(doc(db(), "goCampaigns", CAMPAIGN_ID, "rounds", "current"), (snap) => {
+    roundInventory = snap.exists() ? snap.data() : null;
+    if (roundInventory) roundInventoryError = "";
+    refreshOpenCartView();
+  }, (error) => {
+    roundInventoryError = String(error?.message || "販売状況を取得できませんでした");
+    console.warn("go round inventory:", error?.code || error);
+    refreshOpenCartView();
+  });
+  loadGoRoundStatus();
+}
+async function loadGoRoundStatus() {
+  try {
+    const response = await httpsCallable(getFunctions(getApp(), "asia-northeast1"), "getGoRoundStatus")({
+      campaignId: CAMPAIGN_ID
+    });
+    roundInventory = response.data;
+    roundInventoryError = "";
+  } catch (error) {
+    roundInventoryError = String(error?.message || "販売状況を取得できませんでした");
+    console.warn("go round status initialization:", error?.code || error);
+  }
+  refreshOpenCartView();
 }
 
 function memberId(name) { return encodeURIComponent(name); }
@@ -2391,10 +2468,10 @@ async function markRefundPending(orderId, button) {
   if (!window.confirm(`入金額 ${yen(order.totalAmount)} を全額返金対象にしますか？`)) return;
   button.disabled = true;
   try {
-    await updateDoc(doc(db(), "goOrders", orderId), {
+    await httpsCallable(getFunctions(getApp(), "asia-northeast1"), "updateOfficialGoOrderStatus")({
+      orderId,
       status: "refund_pending",
-      refund: { amount: Math.floor(Number(order.totalAmount) || 0), ...(reason ? { reason } : {}) },
-      updatedAt: serverTimestamp()
+      reason
     });
     order.status = "refund_pending";
     order.refund = { amount: Math.floor(Number(order.totalAmount) || 0), ...(reason ? { reason } : {}) };
@@ -2409,23 +2486,10 @@ async function markRefunded(orderId, button) {
   if (!window.confirm("振込完了として返金口座を完全削除しますか？")) return;
   button.disabled = true;
   try {
-    const orderRef = doc(db(), "goOrders", orderId);
-    const bankRef = doc(db(), "goOrders", orderId, "private", "refundBank");
-    const orderSnap = await getDoc(orderRef);
-    const order = orderSnap.exists() ? orderSnap.data() : null;
-    if (!order || order.status !== "refund_pending") throw new Error("refund_pending required");
-    const batch = writeBatch(db());
-    batch.update(orderRef, {
-      status: "refunded",
-      refund: {
-        ...(order.refund || {}),
-        completedAt: serverTimestamp(),
-        bankDeletedAt: serverTimestamp()
-      },
-      updatedAt: serverTimestamp()
+    await httpsCallable(getFunctions(getApp(), "asia-northeast1"), "updateOfficialGoOrderStatus")({
+      orderId,
+      status: "refunded"
     });
-    batch.delete(bankRef);
-    await batch.commit();
     const row = adminOrders.find((item) => item.id === orderId);
     if (row) {
       row.status = "refunded";
@@ -2763,11 +2827,10 @@ async function paintAdmin() {
       if (!window.confirm(next === "cancelled" ? "未入金注文をキャンセルしますか？返金手続きはありません。" : "注文ステータスを更新しますか？")) return;
       button.disabled = true;
       try {
-        const patch = { status: next, updatedAt: serverTimestamp() };
-        if (["confirmed", "paid"].includes(next) && !["confirmed", "paid"].includes(row.status)) {
-          patch.confirmedAt = serverTimestamp();
-        }
-        await updateDoc(doc(db(), "goOrders", id), patch);
+        await httpsCallable(getFunctions(getApp(), "asia-northeast1"), "updateOfficialGoOrderStatus")({
+          orderId: id,
+          status: next
+        });
         row.status = next;
         button.textContent = "更新しました";
         paintAdmin().catch((error) => {

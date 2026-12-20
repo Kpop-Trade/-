@@ -109,37 +109,39 @@
       selected.clear();
       seen.clear();
     } else syncSelection(lines);
-    const checked = lines.filter((line) => selected.has(String(line.memberId)));
+    const checked = lines.filter((line) => selected.has(String(line.memberId)) && line.available);
     const goods = checked.reduce((sum, line) => sum + (Number(line.unitPrice) || 0) * line.qty, 0);
     const shipping = checked.length ? Number(data.shippingFee) || 0 : 0;
     const total = goods + shipping;
     const ordersLink = activeGoOrderCount > 0
       ? `<button type="button" class="cart-go-orders-link" data-cart-orders>共同購入の申込状況を見る（${esc(activeGoOrderCount)}件）</button>`
       : "";
-    const allOn = lines.length > 0 && checked.length === lines.length;
+    const availableLines = lines.filter((line) => line.available);
+    const allOn = availableLines.length > 0 && checked.length === availableLines.length;
     const thumb = data.photo
       ? `<img class="cart-thumb" src="${esc(data.photo)}" alt="">`
       : `<span class="cart-thumb is-empty" aria-hidden="true"></span>`;
     const rows = lines.map((line) => {
       const id = String(line.memberId);
-      const on = selected.has(id);
+      const on = selected.has(id) && line.available;
       return `<article class="cart-line">
-        <input type="checkbox" data-cart-check="${esc(id)}" ${on ? "checked" : ""} aria-label="${esc(lineName(line))}を選択">
+        <input type="checkbox" data-cart-check="${esc(id)}" ${on ? "checked" : ""} ${line.available ? "" : "disabled"} aria-label="${esc(lineName(line))}を選択">
         ${thumb}
         <div class="cart-line-copy">
           <strong>${esc(data.title || "公式 共同購入")}</strong>
           <span>${esc(line.memberName || decodeId(id))}</span>
           ${line.kind ? `<span>${esc(line.kind)}</span>` : ""}
           <em class="cart-tag">共同購入</em>
+          ${line.available ? "" : `<em class="cart-tag is-waiting">${data.roundReady ? "次の枠待ち" : data.roundInventoryError ? "販売状況を取得できません" : "販売状況を確認中"}</em>`}
         </div>
       </article>
       <div class="cart-edit${on ? "" : " is-off"}">
         <div class="cart-edit-name">${esc(lineName(line))}</div>
         <button type="button" class="cart-edit-remove" data-cart-remove="${esc(id)}" aria-label="削除">×</button>
         <div class="cart-stepper">
-          <button type="button" data-cart-dec="${esc(id)}" aria-label="数量を減らす" ${data.ready ? "" : "disabled"}>−</button>
+          <button type="button" data-cart-dec="${esc(id)}" aria-label="数量を減らす" ${data.ready && line.available ? "" : "disabled"}>−</button>
           <span>${esc(line.qty)}</span>
-          <button type="button" data-cart-inc="${esc(id)}" aria-label="数量を増やす" ${data.ready && line.qty < 20 ? "" : "disabled"}>＋</button>
+          <button type="button" data-cart-inc="${esc(id)}" aria-label="数量を増やす" disabled>＋</button>
         </div>
         <div class="cart-price">${line.pending ? "確認中" : yen((Number(line.unitPrice) || 0) * line.qty)}</div>
       </div>`;
@@ -149,7 +151,7 @@
       ${addressHtml}
       ${ordersLink}
       ${lines.length || missing.length ? `<div class="cart-bulk">
-        <label><input type="checkbox" data-cart-all ${allOn ? "checked" : ""}>全て</label>
+        <label><input type="checkbox" data-cart-all ${allOn ? "checked" : ""} ${availableLines.length ? "" : "disabled"}>全て</label>
         <div class="cart-bulk-actions">
           ${missing.length ? `<button type="button" class="cart-text-btn" data-cart-drop-missing>品切れ商品を削除</button>` : ""}
           <button type="button" class="cart-text-btn" data-cart-delete>削除</button>
@@ -158,8 +160,9 @@
       <section class="cart-group">
         <h2>${esc(data.title || "公式 共同購入")}</h2>
         <p class="cart-group-note">同時発送される商品をまとめました。入金確認後にまとめて発送します。</p>
+        ${data.roundReady ? `<p class="cart-group-note">ラウンド${esc(data.round)} · 次の枠まであと${esc(data.remainingMembers)}メンバー</p>` : `<p class="cart-group-note">${data.roundInventoryError ? "販売状況を取得できませんでした。公式共同購入を開いて再試行してください。" : "販売状況を確認中です。確認できるまでお申し込みいただけません。"}</p>`}
         ${rows || `<p class="cart-group-note">申し込める商品はありません。</p>`}
-        <button type="button" class="cart-outline" data-cart-checkout ${checked.length && data.ready ? "" : "disabled"}>今すぐ申し込む</button>
+        <button type="button" class="cart-outline" data-cart-checkout ${checked.length && data.ready && checked.every((line) => line.available) ? "" : "disabled"}>今すぐ申し込む</button>
       </section>
       ${missingHtml}
       <section class="cart-summary" aria-label="ご注文金額">
@@ -169,7 +172,7 @@
         <hr>
         <p class="is-total"><span>合計想定金額</span><strong>${yen(total)}</strong></p>
       </section>
-      <button type="button" class="cart-pay" data-cart-checkout ${checked.length && data.ready ? "" : "disabled"}>選択した商品を申し込む</button>`
+      <button type="button" class="cart-pay" data-cart-checkout ${checked.length && data.ready && checked.every((line) => line.available) ? "" : "disabled"}>選択した商品を申し込む</button>`
       : `<div class="cart-empty">
           <div class="cart-empty-icon" aria-hidden="true"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.7"><path stroke-linecap="round" stroke-linejoin="round" d="M3 4h2.2l1.2 11.2a1.6 1.6 0 001.6 1.4H17a1.6 1.6 0 001.56-1.25L20.2 8H6.2"/><circle cx="9" cy="20" r="1.2" fill="currentColor" stroke="none"/><circle cx="17" cy="20" r="1.2" fill="currentColor" stroke="none"/></svg></div>
           <p>カートに商品が入っていません（公式・共同購入の商品がここに入ります）</p>
@@ -200,7 +203,7 @@
   }
   async function checkout() {
     const data = detail();
-    const ids = orderableLines(data).filter((line) => selected.has(String(line.memberId)) && !line.pending).map((line) => line.memberId);
+    const ids = orderableLines(data).filter((line) => selected.has(String(line.memberId)) && !line.pending && line.available).map((line) => line.memberId);
     if (!ids.length) {
       window.showToast?.("申し込む商品を選択してください", "info");
       return;
@@ -224,7 +227,7 @@
     const data = detail();
     const lines = orderableLines(data);
     if (target.hasAttribute("data-cart-all")) {
-      if (target.checked) lines.forEach((line) => selected.add(String(line.memberId)));
+      if (target.checked) lines.filter((line) => line.available).forEach((line) => selected.add(String(line.memberId)));
       else selected.clear();
       render(data);
       return;
