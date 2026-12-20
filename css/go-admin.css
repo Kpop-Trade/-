@@ -177,6 +177,18 @@ h3 { margin-bottom: 8px; font-size: 14px; }
 .item-list { display: block; margin: 6px 0; color: var(--ink); font-size: 13px; }
 .email-state, .log-row { display: flex; align-items: flex-start; justify-content: space-between; gap: 8px; margin-top: 8px; padding-top: 8px; border-top: 1px solid var(--border); font-size: 12px; }
 .email-state .button { min-height: 34px; padding: 5px 10px; }
+.shipment-group-actions { display: flex; flex-wrap: wrap; gap: 8px; margin-top: 10px; }
+.shipment-group-actions .button { flex: 1; }
+.manual-shipment-current, .manual-shipment-confirm {
+  margin-top: 10px; padding: 10px; border: 1px solid var(--border); border-radius: 12px; background: var(--surface);
+}
+.manual-shipment-current ul, .manual-shipment-confirm ul { display: grid; gap: 6px; margin: 8px 0 0; padding-left: 18px; font-size: 12px; }
+.manual-shipment-candidates { display: grid; gap: 8px; max-height: 38vh; margin-top: 10px; overflow-y: auto; }
+.manual-shipment-candidate { padding: 10px; border: 1px solid var(--border); border-radius: 12px; background: #fff; }
+.manual-shipment-candidate > span { display: grid; min-width: 0; gap: 5px; }
+.manual-shipment-address { display: grid; gap: 8px; margin-top: 12px; color: var(--ink); font-size: 12px; }
+.manual-shipment-address p { margin: 0; color: var(--muted); line-height: 1.6; }
+.manual-shipment-address > span { overflow-wrap: anywhere; color: var(--muted); }
 .selection { display: flex; align-items: flex-start; gap: 9px; }
 .selection input { width: 19px; height: 19px; accent-color: var(--accent); flex-shrink: 0; }
 .selection label, .log-main { flex: 1; min-width: 0; overflow-wrap: anywhere; }

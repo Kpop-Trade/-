@@ -7,12 +7,7 @@ function normalizedName(value) {
 }
 
 function normalizedAddress(shipping = {}) {
-  return [normalizePostalCode(shipping.zip) || String(shipping.zip || ""), shipping.address1, shipping.address2]
-    .map((value) => String(value || "").normalize("NFKC").toLowerCase()
-      .replace(/[\s、,，]/g, "")
-      .replace(/[‐‑‒–—−－]/g, "-"))
-    .filter(Boolean)
-    .join("|");
+  return shipmentAddress(shipping);
 }
 
 function createdAtValue(order) {
@@ -24,12 +19,35 @@ function createdAtValue(order) {
 function shipmentBuyer(order, shipping) {
   const campaignId = String(order.campaignId || "");
   if (!campaignId) return null;
-  if (order.buyerKey) return { campaignId, key: `${campaignId}|buyerKey|${String(order.buyerKey)}` };
-  if (order.uid) return { campaignId, key: `${campaignId}|uid|${order.uid}` };
+  if (order.buyerKey) return { campaignId, key: `${campaignId}|buyerKey|${String(order.buyerKey)}`, identity: String(order.buyerKey) };
+  if (order.uid) return { campaignId, key: `${campaignId}|uid|${order.uid}`, identity: String(order.uid) };
   const email = String(order.buyerEmail || order.contact?.buyerEmail || "").normalize("NFKC").trim().toLowerCase();
   const name = normalizedName(shipping?.name);
   const address = normalizedAddress(shipping);
   return email && (name || address) ? { campaignId, email, name, address } : null;
+}
+
+function shipmentAddress(shipping) {
+  return [normalizePostalCode(shipping?.zip) || String(shipping?.zip || ""), shipping?.address1, shipping?.address2]
+    .map((value) => String(value || "").normalize("NFKC").toLowerCase()
+      .replace(/[\s、,，]/g, "")
+      .replace(/[‐‑‒–—−－]/g, "-"))
+    .filter(Boolean)
+    .join("|");
+}
+
+export function sameShipmentBuyer(leftOrders, rightOrders, shippingByOrderId = new Map()) {
+  return leftOrders.some((left) => rightOrders.some((right) => {
+    const leftBuyer = shipmentBuyer(left, shippingByOrderId.get(left.id) || {});
+    const rightBuyer = shipmentBuyer(right, shippingByOrderId.get(right.id) || {});
+    if (!leftBuyer || !rightBuyer) return false;
+    if (leftBuyer.identity || rightBuyer.identity) {
+      return !!leftBuyer.identity && leftBuyer.identity === rightBuyer.identity;
+    }
+    return leftBuyer.email === rightBuyer.email
+      && ((leftBuyer.name && leftBuyer.name === rightBuyer.name)
+        || (leftBuyer.address && leftBuyer.address === rightBuyer.address));
+  }));
 }
 
 function compactShipmentId(orders) {
@@ -50,10 +68,28 @@ export function isShipmentExcluded(order) {
 }
 
 export function buildShipmentGroups(orders, shippingByOrderId = new Map()) {
-  const groups = [];
+  const automaticGroups = [];
   const keyedGroups = new Map();
+  const manualGroups = new Map();
   for (const order of orders) {
     if (isShipmentExcluded(order)) continue;
+    if (order.shipmentGroupManual === true) {
+      const manualGroupId = String(order.shipmentGroupId || `manual-order-${order.id}`);
+      let group = manualGroups.get(manualGroupId);
+      if (!group) {
+        group = {
+          key: `manual|${manualGroupId}`,
+          manualGroupId,
+          manual: true,
+          campaignId: String(order.campaignId || ""),
+          orders: []
+        };
+        manualGroups.set(manualGroupId, group);
+      }
+      group.orders.push(order);
+      continue;
+    }
+
     const shipping = shippingByOrderId.get(order.id) || {};
     const buyer = shipmentBuyer(order, shipping);
     let group;
@@ -62,28 +98,29 @@ export function buildShipmentGroups(orders, shippingByOrderId = new Map()) {
       if (!group) {
         group = { key: buyer.key, campaignId: buyer.campaignId, orders: [] };
         keyedGroups.set(buyer.key, group);
-        groups.push(group);
+        automaticGroups.push(group);
       }
     } else if (buyer) {
-      group = groups.find((candidate) =>
+      group = automaticGroups.find((candidate) =>
         candidate.campaignId === buyer.campaignId
         && candidate.email === buyer.email
         && ((buyer.name && candidate.names.has(buyer.name)) || (buyer.address && candidate.destinations.has(buyer.address)))
       );
       if (!group) {
         group = { key: `${buyer.campaignId}|guest|${buyer.email}`, campaignId: buyer.campaignId, email: buyer.email, names: new Set(), destinations: new Set(), orders: [] };
-        groups.push(group);
+        automaticGroups.push(group);
       }
       if (buyer.name) group.names.add(buyer.name);
       if (buyer.address) group.destinations.add(buyer.address);
     } else {
       group = { key: `${order.campaignId || ""}|order|${order.id}`, campaignId: String(order.campaignId || ""), orders: [] };
-      groups.push(group);
+      automaticGroups.push(group);
     }
     group.orders.push(order);
   }
 
-  const packageGroups = groups.flatMap((group) => {
+  const packageGroups = [...automaticGroups, ...manualGroups.values()].flatMap((group) => {
+    if (group.manual) return [group];
     const packages = new Map();
     group.orders.forEach((order) => {
       const packageKey = order.shipmentGroupId
@@ -99,9 +136,16 @@ export function buildShipmentGroups(orders, shippingByOrderId = new Map()) {
 
   return packageGroups.map((group) => {
     group.orders.sort((a, b) => createdAtValue(a) - createdAtValue(b) || String(a.id).localeCompare(String(b.id)));
-    group.id = group.orders.find((order) => order.shipmentGroupId)?.shipmentGroupId
+    group.id = group.manualGroupId
+      || group.orders.find((order) => order.shipmentGroupId)?.shipmentGroupId
       || compactShipmentId(group.orders);
+    group.isManual = !!group.manual;
     group.latestOrder = group.orders[group.orders.length - 1];
+    const addressOrderId = group.orders.find((order) =>
+      order.shipmentAddressOrderId
+      && group.orders.some((candidate) => candidate.id === order.shipmentAddressOrderId))?.shipmentAddressOrderId;
+    group.addressOrder = group.orders.find((order) => order.id === addressOrderId) || group.latestOrder;
+    group.campaignIds = new Set(group.orders.map((order) => String(order.campaignId || "")).filter(Boolean));
     group.totalAmount = group.orders.reduce((total, order) => total + (Number(order.totalAmount) || 0), 0);
     group.totalQuantity = group.orders.reduce((total, order) =>
       total + (order.items || []).reduce((itemTotal, item) => itemTotal + (Number(item.qty) || 0), 0), 0);
