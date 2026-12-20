@@ -1,7 +1,7 @@
 import { getApps, getApp, initializeApp } from "https://www.gstatic.com/firebasejs/10.8.0/firebase-app.js";
 import { getAuth, onAuthStateChanged } from "https://www.gstatic.com/firebasejs/10.8.0/firebase-auth.js";
 import {
-  collection, deleteField, doc, getDoc, getDocs, limit, orderBy, query, serverTimestamp, startAfter, Timestamp, updateDoc, writeBatch
+  collection, deleteField, doc, getDoc, getDocs, limit, orderBy, query, serverTimestamp, startAfter, Timestamp, updateDoc, writeBatch, addDoc
 } from "https://www.gstatic.com/firebasejs/10.8.0/firebase-firestore.js";
 import { getFunctions, httpsCallable } from "https://www.gstatic.com/firebasejs/10.8.0/firebase-functions.js";
 import { getPersistentFirestore } from "./firestore-db.js";
@@ -1149,6 +1149,75 @@ async function saveCampaignSchedule(campaignId, button) {
   }
 }
 
+function openCreateRecruitmentSheet() {
+  openSheet(`<div class="sheet-heading"><strong id="sheet-title">新規募集を作成（公式共同購入）</strong></div>
+    <p class="sheet-copy">Auto-GO ではなく公式共同購入として保存されます。受付中の場合、ユーザー側の SHOP タブに表示されます。</p>
+    <label class="campaign-schedule-field">タイトル<input class="field" id="new-campaign-title" type="text" placeholder="例: ILLIT トレカ共同購入" required></label>
+    <label class="campaign-schedule-field">グループ名<input class="field" id="new-campaign-group" type="text" placeholder="例: ILLIT"></label>
+    <label class="campaign-schedule-field">画像URL（1行に1つ）<textarea class="field" id="new-campaign-images" rows="3" placeholder="https://example.com/image1.jpg"></textarea></label>
+    <label class="campaign-schedule-field">価格（税込・送料込）<input class="field" id="new-campaign-price" type="number" min="0" step="1" placeholder="3000"></label>
+    <label class="campaign-schedule-field">メンバー（1行に1名）<textarea class="field" id="new-campaign-members" rows="4" placeholder="ウォニ
+ミンジュ
+イロハ"></textarea></label>
+    <label class="campaign-schedule-field">受付開始（日本時間）<input class="field" id="new-campaign-start" type="datetime-local"></label>
+    <label class="campaign-schedule-field">受付終了（日本時間）<input class="field" id="new-campaign-end" type="datetime-local"></label>
+    <label class="campaign-schedule-field"><input type="checkbox" id="new-campaign-active" checked> 受付中にする</label>
+    <p class="muted">ラウンド／メンバー別在庫は作成後に注文処理時に初期化されます。画像はURLを指定してください（アップロードは別途）。</p>
+    <button class="button" style="width:100%;margin-top:12px" type="button" data-save-new-recruitment>作成して保存</button>
+    <button class="button button-outline" style="width:100%;margin-top:8px" type="button" data-close-sheet>キャンセル</button>`);
+}
+
+async function saveNewRecruitment(button) {
+  const title = ($("#new-campaign-title")?.value || "").trim();
+  if (!title) {
+    showToast("タイトルを入力してください");
+    return;
+  }
+  const group = ($("#new-campaign-group")?.value || "").trim();
+  const imageLines = ($("#new-campaign-images")?.value || "").split(/\n/).map(s => s.trim()).filter(Boolean);
+  const price = Number($("#new-campaign-price")?.value) || 0;
+  const memberLines = ($("#new-campaign-members")?.value || "").split(/\n/).map(s => s.trim()).filter(Boolean);
+  const members = memberLines.map(name => ({ name, memberName: name, unitPrice: price, kind: "" }));
+  const startValue = $("#new-campaign-start")?.value || "";
+  const endValue = $("#new-campaign-end")?.value || "";
+  const startAt = fromJstDateTimeLocal(startValue);
+  const endAt = fromJstDateTimeLocal(endValue);
+  if ((startValue && !startAt) || (endValue && !endAt) || (startAt && endAt && startAt >= endAt)) {
+    showToast("開始・終了日時を確認してください");
+    return;
+  }
+  const active = $("#new-campaign-active")?.checked !== false;
+  button.disabled = true;
+  try {
+    const payload = {
+      title,
+      group: group || "",
+      imageUrls: imageLines,
+      coverImageUrl: imageLines[0] || "",
+      members,
+      unitPrice: price,
+      active,
+      startAt: startAt ? Timestamp.fromDate(startAt) : null,
+      endAt: endAt ? Timestamp.fromDate(endAt) : null,
+      recruitmentStatus: active ? "受付中" : "受付終了",
+      createdAt: serverTimestamp(),
+      updatedAt: serverTimestamp(),
+      type: "official"
+    };
+    const ref = await addDoc(collection(db, "goCampaigns"), payload);
+    state.campaignRecords.set(ref.id, { ...payload, id: ref.id });
+    closeSheet();
+    await loadData();
+    showToast("公式共同購入の募集を作成しました");
+  } catch (error) {
+    console.error("Create recruitment failed", error);
+    showToast(`作成に失敗しました: ${error.message || "不明なエラー"}`);
+  } finally {
+    button.disabled = false;
+  }
+}
+
+
 function canBulkSetStatus(order, nextStatus) {
   if (order.campaignId !== "official" || order.status === nextStatus || order.status === "refunded") return false;
   if (order.status === "refund_pending" && nextStatus !== "refund_pending") return false;
@@ -1555,11 +1624,7 @@ window.refreshGoAdmin = async () => {
 document.addEventListener("click", (event) => {
   const createRecruitment = event.target.closest("[data-open-recruitment-create]");
   if (createRecruitment) {
-    if (typeof window.openAdminRecruitmentCreator === "function") {
-      void window.openAdminRecruitmentCreator();
-    } else {
-      window.location.href = "./admin.html#autogo";
-    }
+    openCreateRecruitmentSheet();
     return;
   }
   const mainTab = event.target.closest("[data-main-tab]");
@@ -1600,6 +1665,11 @@ document.addEventListener("click", (event) => {
   const saveSchedule = event.target.closest("[data-save-campaign-schedule]");
   if (saveSchedule) {
     saveCampaignSchedule(saveSchedule.dataset.saveCampaignSchedule, saveSchedule);
+    return;
+  }
+  const saveNew = event.target.closest("[data-save-new-recruitment]");
+  if (saveNew) {
+    saveNewRecruitment(saveNew);
     return;
   }
   const applyBulk = event.target.closest("[data-apply-bulk-status]");
