@@ -5,6 +5,7 @@ const { onSchedule } = require("firebase-functions/v2/scheduler");
 const { defineSecret } = require("firebase-functions/params");
 const admin = require("firebase-admin");
 const { randomUUID, randomInt, createHash } = require("crypto");
+const { buildGoShippingEmail } = require("./go-shipping-email");
 // Admin SDK の Storage は GCS 実バケット名（通常 *.appspot.com）を使う
 admin.initializeApp({
   storageBucket: "illit-7ecd4.appspot.com"
@@ -6963,6 +6964,156 @@ function buildGoReceiptEmail(order, recipientName, confirmedAt, orderId) {
   return { subject, text, html };
 }
 
+function goOrderCreatedAtMillis(order) {
+  const createdAt = order.createdAt;
+  if (createdAt && typeof createdAt.toMillis === "function") return createdAt.toMillis();
+  if (createdAt instanceof Date) return createdAt.getTime();
+  return Number(createdAt?.seconds || 0) * 1000;
+}
+
+async function sendGoShippingEmailByTracking(orderId) {
+  const orderRef = db.doc(`goOrders/${orderId}`);
+  const initialSnap = await orderRef.get();
+  if (!initialSnap.exists) return { status: "not_found" };
+  const initialOrder = initialSnap.data() || {};
+  const trackingNumber = String(initialOrder.trackingNumber || "");
+  if (initialOrder.status !== "shipped" || !/^\d{12}$/.test(trackingNumber)) return { status: "not_shipped" };
+  if (!initialOrder.uid || !initialOrder.campaignId) return { status: "missing_buyer" };
+
+  const matchingOrders = await db.collection("goOrders")
+    .where("trackingNumber", "==", trackingNumber)
+    .get();
+  const orderDocs = matchingOrders.docs
+    .filter((doc) => {
+      const order = doc.data() || {};
+      return !order.shipmentGroupId
+        && order.uid === initialOrder.uid
+        && order.campaignId === initialOrder.campaignId
+        && order.status === "shipped";
+    })
+    .sort((a, b) => goOrderCreatedAtMillis(a.data()) - goOrderCreatedAtMillis(b.data())
+      || a.id.localeCompare(b.id));
+  if (!orderDocs.length) return { status: "not_shipped" };
+  if (orderDocs.length > 450) throw new Error("同梱注文が多すぎるため発送メールをまとめられません");
+
+  let authEmail = "";
+  if (!orderDocs.some((doc) => /^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(String(doc.data()?.buyerEmail || "").trim()))) {
+    try {
+      authEmail = String((await admin.auth().getUser(initialOrder.uid)).email || "").trim();
+    } catch (error) {
+      if (error.code !== "auth/user-not-found") {
+        console.error("go shipping email auth lookup failed", { orderId, code: error.code || "unknown" });
+        throw error;
+      }
+    }
+  }
+
+  const claimResult = await db.runTransaction(async (transaction) => {
+    const snapshots = [];
+    for (const doc of orderDocs) snapshots.push({ id: doc.id, ref: doc.ref, snap: await transaction.get(doc.ref) });
+    const eligible = snapshots.filter(({ snap }) => {
+      if (!snap.exists) return false;
+      const order = snap.data() || {};
+      return order.uid === initialOrder.uid
+        && order.campaignId === initialOrder.campaignId
+        && order.status === "shipped"
+        && !order.shipmentGroupId
+        && order.trackingNumber === trackingNumber
+        && !order.shippingEmailSentAt;
+    });
+    if (!eligible.length) return { status: "already_sent" };
+    if (eligible.length > 450) throw new Error("同梱注文が多すぎるため発送メールをまとめられません");
+    const nowMillis = Date.now();
+    if (eligible.some(({ snap }) => {
+      const sendingAt = snap.data()?.shippingEmailSendingAt;
+      return sendingAt && typeof sendingAt.toMillis === "function"
+        && nowMillis - sendingAt.toMillis() < 10 * 60 * 1000;
+    })) return { status: "in_progress" };
+
+    const sortedOrders = eligible.map(({ id, snap }) => ({ id, ...snap.data() }))
+      .sort((a, b) => goOrderCreatedAtMillis(a) - goOrderCreatedAtMillis(b) || a.id.localeCompare(b.id));
+    const to = sortedOrders.slice().reverse()
+      .map((order) => String(order.buyerEmail || "").trim())
+      .find((email) => /^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(email))
+      || orderDocs.slice().reverse()
+        .map((doc) => String(doc.data()?.buyerEmail || "").trim())
+        .find((email) => /^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(email))
+      || authEmail;
+    if (!/^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(to)) {
+      for (const { ref } of eligible) {
+        transaction.update(ref, {
+          shippingEmailError: GO_RECEIPT_MISSING_EMAIL,
+          shippingEmailSendingAt: FV.delete()
+        });
+      }
+      return { status: "missing_email" };
+    }
+    for (const { ref } of eligible) {
+      transaction.update(ref, {
+        shippingEmailSendingAt: admin.firestore.Timestamp.now(),
+        shippingEmailError: FV.delete()
+      });
+    }
+    return { status: "claimed", orders: sortedOrders, orderIds: eligible.map(({ id }) => id).sort(), to };
+  });
+  if (claimResult.status !== "claimed") return claimResult;
+
+  const idempotencyKey = `go-shipped-${createHash("sha256")
+    .update(`${initialOrder.campaignId}|${initialOrder.uid}|${trackingNumber}|${claimResult.orderIds.join("|")}`)
+    .digest("hex")}`;
+  try {
+    const message = buildGoShippingEmail(claimResult.orders, trackingNumber);
+    const apiKey = RESEND_API_KEY.value().trim();
+    const from = FROM_EMAIL.value().trim();
+    if (!apiKey || !from) throw new Error("RESEND_API_KEY または FROM_EMAIL が未設定です");
+    const response = await fetch("https://api.resend.com/emails", {
+      method: "POST",
+      headers: {
+        Authorization: `Bearer ${apiKey}`,
+        "Content-Type": "application/json",
+        "Idempotency-Key": idempotencyKey
+      },
+      body: JSON.stringify({ from, to: claimResult.to, subject: message.subject, text: message.text, html: message.html })
+    });
+    if (!response.ok) throw new Error(`Resend API error (${response.status})`);
+    await db.runTransaction(async (transaction) => {
+      const snapshots = [];
+      for (const id of claimResult.orderIds) {
+        const ref = db.doc(`goOrders/${id}`);
+        snapshots.push({ ref, snap: await transaction.get(ref) });
+      }
+      for (const { ref, snap } of snapshots) {
+        if (!snap.exists) continue;
+        const order = snap.data() || {};
+        if (order.status !== "shipped" || order.shipmentGroupId || order.trackingNumber !== trackingNumber) continue;
+        transaction.update(ref, {
+          shippingEmailSentAt: FV.serverTimestamp(),
+          shippingEmailTo: claimResult.to,
+          shippingEmailError: FV.delete(),
+          shippingEmailSendingAt: FV.delete()
+        });
+      }
+    });
+    return { status: "sent", to: claimResult.to, orderIds: claimResult.orderIds };
+  } catch (error) {
+    const message = String(error.message || "発送メールの送信に失敗しました").slice(0, 200);
+    console.error("go shipping email send failed", { orderId, code: error.code || "unknown", message });
+    const batch = db.batch();
+    for (const id of claimResult.orderIds) {
+      batch.update(db.doc(`goOrders/${id}`), {
+        shippingEmailError: message,
+        shippingEmailSendingAt: FV.delete()
+      });
+    }
+    try {
+      await batch.commit();
+    } catch (recordError) {
+      console.error("go shipping email error record failed", { orderId, code: recordError.code || "unknown" });
+    }
+    return { status: "failed", error: message };
+  }
+}
+
 async function sendGoReceiptEmail(orderId, forceResend = false) {
   const orderRef = db.doc(`goOrders/${orderId}`);
   const initialSnap = await orderRef.get();
@@ -7070,11 +7221,36 @@ exports.onGoReceiptPaid = onDocumentUpdated({
 }, async (event) => {
   const before = event.data?.before?.data() || {};
   const after = event.data?.after?.data() || {};
-  if (GO_RECEIPT_PAID_STATUSES.has(before.status) || !GO_RECEIPT_PAID_STATUSES.has(after.status)) return;
+  const enteredPaidStatus = !GO_RECEIPT_PAID_STATUSES.has(before.status)
+    && GO_RECEIPT_PAID_STATUSES.has(after.status);
+  const buyerEmailSavedAfterConfirmation = before.buyerEmail !== after.buyerEmail
+    && GO_RECEIPT_PAID_STATUSES.has(after.status)
+    && !after.receiptEmailSentAt;
+  if (!enteredPaidStatus && !buyerEmailSavedAfterConfirmation) return;
   try {
     await sendGoReceiptEmail(event.params.orderId);
   } catch (error) {
     console.error("onGoReceiptPaid failed", { orderId: event.params.orderId, code: error.code || "unknown" });
+  }
+});
+
+exports.onGoShippingUpdated = onDocumentUpdated({
+  document: "goOrders/{orderId}",
+  secrets: [RESEND_API_KEY, FROM_EMAIL],
+  retry: true
+}, async (event) => {
+  const before = event.data?.before?.data() || {};
+  const after = event.data?.after?.data() || {};
+  if (after.status !== "shipped" || !/^\d{12}$/.test(String(after.trackingNumber || ""))) return;
+  const shippingDetailsChanged = before.status !== after.status
+    || before.trackingNumber !== after.trackingNumber;
+  const buyerEmailSaved = before.buyerEmail !== after.buyerEmail && !after.shippingEmailSentAt;
+  if (!shippingDetailsChanged && !buyerEmailSaved) return;
+  const result = after.shipmentGroupId
+    ? await sendGoShippingEmail(after.shipmentGroupId)
+    : await sendGoShippingEmailByTracking(event.params.orderId);
+  if (result.status === "failed" || result.status === "in_progress") {
+    throw new Error(result.error || "同梱発送メールの送信処理を再試行します");
   }
 });
 
@@ -7237,21 +7413,6 @@ async function sendGoShippingEmail(shipmentGroupId, forceResend = false) {
     return { status: "failed", error: message };
   }
 }
-
-exports.onGoShippingUpdated = onDocumentUpdated({
-  document: "goOrders/{orderId}",
-  secrets: [RESEND_API_KEY, FROM_EMAIL]
-}, async (event) => {
-  const before = event.data?.before?.data() || {};
-  const after = event.data?.after?.data() || {};
-  if (after.status !== "shipped" || !after.trackingNumber || !after.shipmentGroupId
-    || (before.status === "shipped" && before.trackingNumber)) return;
-  try {
-    await sendGoShippingEmail(after.shipmentGroupId);
-  } catch (error) {
-    console.error("onGoShippingUpdated failed", { orderId: event.params.orderId, code: error.code || "unknown" });
-  }
-});
 
 exports.resendGoShippingEmail = onCall({
   secrets: [RESEND_API_KEY, FROM_EMAIL]
