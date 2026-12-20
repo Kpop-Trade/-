@@ -121,11 +121,11 @@ h3 { margin-bottom: 8px; font-size: 14px; }
 .warning-box { margin: 9px 0; padding: 9px; border: 1px solid var(--warn-border); border-radius: 10px; color: var(--warn-ink); background: var(--warn-bg); font-size: 12px; }
 .order-row { margin-top: 11px; padding-top: 11px; border-top: 1px solid var(--border); }
 .order-info { margin: 7px 0; color: var(--muted); font-size: 12px; overflow-wrap: anywhere; }
-.order-actions { display: flex; align-items: center; gap: 8px; margin-top: 8px; }
-.order-actions select { flex: 1; min-width: 0; }
 .order-quick-actions { display: flex; gap: 8px; margin-top: 8px; }
 .order-quick-actions [data-confirm-payment] { flex: 1; }
 .order-quick-actions .button { margin: 0; }
+.order-status-editor { display: grid; gap: 8px; margin-top: 14px; }
+.order-status-editor label { font-size: 12px; }
 .item-list { margin: 6px 0; color: var(--ink); font-size: 13px; }
 .email-state, .log-row { display: flex; align-items: flex-start; justify-content: space-between; gap: 8px; margin-top: 8px; padding-top: 8px; border-top: 1px solid var(--border); font-size: 12px; }
 .email-state .button { min-height: 34px; padding: 5px 10px; }

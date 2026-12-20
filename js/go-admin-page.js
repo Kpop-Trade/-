@@ -24,6 +24,11 @@ const STATUS = {
   shipped: "発送済", cancelled: "キャンセル", expired: "期限切",
   refund_pending: "返金待ち", refunded: "返金完了"
 };
+const STATUS_OPTION_GROUPS = [
+  ["確認・振込", [["pending", "確認待ち"], ["reported", "振込報告済"]]],
+  ["入金・発送", [["awaiting_payment", "入金待ち"], ["confirmed", "入金済"], ["preparing", "発送準備中"], ["shipped", "発送済"]]],
+  ["キャンセル・返金", [["cancelled", "キャンセル"], ["expired", "期限切"], ["refund_pending", "返金待ち"], ["refunded", "返金完了"]]]
+];
 const PAID = new Set(["confirmed", "paid"]);
 const SHIP_READY = new Set(["confirmed", "paid", "preparing"]);
 const pageParams = new URLSearchParams(window.location.search);
@@ -288,18 +293,11 @@ function orderCard(order) {
   const buyerEmail = String(order.buyerEmail || "").trim();
   const contact = String(order.contact || "").trim();
   const distinctContact = contact && contact.toLowerCase() !== buyerEmail.toLowerCase() ? contact : "";
-  const options = Object.entries(STATUS).filter(([key]) => key !== "shipped" || order.status === "shipped").map(([key, label]) =>
-    `<option value="${key}" ${order.status === key ? "selected" : ""}>${esc(label)}</option>`).join("");
   return `<div class="order-row" id="go-order-${esc(order.id)}">
     <div class="order-summary"><strong class="order-code">${esc(order.orderCode || order.id)}</strong><span class="badge">${esc(STATUS[order.status] || order.status)}</span></div>
     <p class="item-list">${(order.items || []).map((item) => `${esc(item.memberName)} × ${esc(item.qty)}`).join("、") || "明細なし"}</p>
     <p class="order-info">振込名義 ${esc(order.transferName || "—")} / 氏名 ${esc(ship.name || "—")} / ${esc(buyerEmail || "メール未登録")}<br>${money(order.totalAmount)}${distinctContact ? ` ・ 連絡先 ${esc(distinctContact)}` : ""}</p>
     ${order.trackingNumber ? `<p class="order-info">追跡番号 <a class="tracking" href="https://trackings.post.japanpost.jp/services/srv/search/input?reqCodeNo=${encodeURIComponent(order.trackingNumber)}" target="_blank" rel="noopener">${esc(order.trackingNumber)}</a></p>` : ""}
-    ${orderEmailHtml(order)}
-    ${order.campaignId === "official" ? `<div class="order-actions">
-      <select class="field" aria-label="注文ステータス" data-status-select="${esc(order.id)}" ${order.status === "shipped" ? "disabled" : ""}>${options}</select>
-      <button class="button" type="button" data-status-save="${esc(order.id)}">更新</button>
-    </div>` : `<p class="muted">この募集のステータス更新は既存の管理機能から行ってください。</p>`}
     <div class="order-quick-actions">
       ${order.campaignId === "official" && ["pending", "reported", "awaiting_payment"].includes(order.status)
         ? `<button class="button button-sm" type="button" data-confirm-payment="${esc(order.id)}">入金確認</button>` : ""}
@@ -637,6 +635,10 @@ function openOrderDetail(orderId) {
   const contact = String(order.contact || "").trim();
   const distinctContact = contact && contact.toLowerCase() !== buyerEmail.toLowerCase() ? contact : "";
   const items = (order.items || []).map((item) => `${esc(item.memberName)} × ${esc(item.qty)}`).join("、") || "明細なし";
+  const selectedStatus = PAID.has(order.status) ? "confirmed" : order.status;
+  const statusOptions = STATUS_OPTION_GROUPS.map(([label, options]) => `<optgroup label="${esc(label)}">${options
+    .map(([value, optionLabel]) => `<option value="${value}" ${selectedStatus === value ? "selected" : ""}>${esc(optionLabel)}</option>`)
+    .join("")}</optgroup>`).join("");
   openSheet(`<div class="sheet-heading"><strong id="sheet-title">${esc(order.orderCode || order.id)} の詳細</strong></div>
     <div class="detail-lines">
       <div><strong>購入者：</strong>${esc(order.transferName || shipping.name || "—")}</div>
@@ -647,6 +649,12 @@ function openOrderDetail(orderId) {
       ${distinctContact ? `<div><strong>連絡先：</strong>${esc(distinctContact)}</div>` : ""}
       <div><strong>メモ：</strong>${esc(order.note || "—")}</div>
     </div>
+    ${orderEmailHtml(order)}
+    ${order.campaignId === "official" ? `<div class="order-status-editor">
+      <label class="muted" for="order-status-${esc(order.id)}">ステータスを手動変更</label>
+      <select class="field" id="order-status-${esc(order.id)}" aria-label="注文ステータス" data-status-select="${esc(order.id)}" ${order.status === "shipped" ? "disabled" : ""}>${statusOptions}</select>
+      <button class="button" style="width:100%;margin-top:8px" type="button" data-status-save="${esc(order.id)}" ${order.status === "shipped" ? "disabled" : ""}>ステータスを更新</button>
+    </div>` : ""}
     <button class="button" style="width:100%;margin-top:14px" type="button" data-close-sheet>閉じる</button>`);
 }
 
@@ -814,15 +822,15 @@ window.setGoAdminTab = (tab) => {
   render();
 };
 
-async function updateOrderStatus(orderId, status) {
+async function updateOrderStatus(orderId, status, button) {
   const select = $(`[data-status-select="${CSS.escape(orderId)}"]`);
-  const button = $(`[data-status-save="${CSS.escape(orderId)}"]`);
-  if (!select || !button) return;
-  if (status) select.value = status;
+  const nextStatus = status || select?.value;
+  if (!nextStatus || (!status && !select) || !button) return;
   button.disabled = true;
   try {
-    await httpsCallable(functions, "updateOfficialGoOrderStatus")({ orderId, status: select.value });
+    await httpsCallable(functions, "updateOfficialGoOrderStatus")({ orderId, status: nextStatus });
     await loadData();
+    closeSheet();
     showToast(`${orderId} の注文状態を更新しました`);
   } catch (error) {
     console.error("GO order status update failed", error);
@@ -993,9 +1001,9 @@ document.addEventListener("click", (event) => {
   const resolveReport = event.target.closest("[data-resolve-report]");
   if (resolveReport) { resolveReports([resolveReport.dataset.resolveReport]); return; }
   const statusSave = event.target.closest("[data-status-save]");
-  if (statusSave) { updateOrderStatus(statusSave.dataset.statusSave); return; }
+  if (statusSave) { updateOrderStatus(statusSave.dataset.statusSave, "", statusSave); return; }
   const paymentConfirm = event.target.closest("[data-confirm-payment]");
-  if (paymentConfirm) { updateOrderStatus(paymentConfirm.dataset.confirmPayment, "confirmed"); return; }
+  if (paymentConfirm) { updateOrderStatus(paymentConfirm.dataset.confirmPayment, "confirmed", paymentConfirm); return; }
   const receipt = event.target.closest("[data-receipt]");
   if (receipt) { sendEmail("receipt", receipt.dataset.receipt); return; }
   const shipping = event.target.closest("[data-shipping-email]");
