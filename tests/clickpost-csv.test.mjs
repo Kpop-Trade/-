@@ -43,7 +43,7 @@ test("quotes CSV fields and emits Windows-31J bytes without a UTF-8 BOM", () => 
   assert.throws(() => encode("配送先 😀"), /出力できない文字/);
 });
 
-test("splits exports at the 40-recipient ClickPost limit", () => {
-  const chunks = chunkClickPostRecipients(Array.from({ length: 41 }, (_, index) => index));
-  assert.deepEqual(chunks.map((chunk) => chunk.length), [40, 1]);
+test("splits large exports into files of at most 40 ClickPost recipients", () => {
+  const chunks = chunkClickPostRecipients(Array.from({ length: 85 }, (_, index) => index));
+  assert.deepEqual(chunks.map((chunk) => chunk.length), [40, 40, 5]);
 });

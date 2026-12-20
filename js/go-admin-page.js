@@ -47,7 +47,7 @@ const state = {
   orders: [], shipping: new Map(), batches: [], emailLogs: [], adminNotifications: [], campaignRecords: new Map(),
   users: [], usersLoaded: false, reports: [], campaignId: "", statusFilter: "all", search: "", selectedGroups: new Set(),
   mainTab: initialTab[0], goSub: initialTab[1], shipFilter: "ready", userFilter: "all", userSearch: "",
-  trackingPreview: null,
+  trackingPreview: null, exportingCsv: false,
   deepLinkOrderId: pageParams.get("orderId") || ""
 };
 if (pageParams.get("filter") === "review") state.statusFilter = "review";
@@ -346,6 +346,7 @@ function shipmentCard(group, kind) {
     <p class="item-list">${esc(items)} / 合計 ${group.totalQuantity}枚 / ${money(group.totalAmount)}</p>
     <p class="order-info">${esc(last.orderCode || last.id)} ・ ${esc(address.name || "氏名なし")} ・ 〒${esc(address.zip || "")}<br>${esc(address.address1 || "")} ${esc(address.address2 || "")}</p>
     ${group.orders.some((order) => order.trackingNumber) ? `<p class="order-info">追跡番号: ${[...new Set(group.orders.map((order) => order.trackingNumber).filter(Boolean))].map((number) => `<a class="tracking" href="https://trackings.post.japanpost.jp/services/srv/search/input?reqCodeNo=${encodeURIComponent(number)}" target="_blank" rel="noopener">${esc(number)}</a>`).join(" / ")}</p>` : ""}
+    ${kind === "exported" && !group.hasUnpaid ? `<button class="button button-outline button-sm" type="button" data-reexport-group="${esc(group.id)}" ${state.exportingCsv ? "disabled" : ""}>再出力</button>` : ""}
   </article>`;
 }
 
@@ -362,6 +363,10 @@ function renderShipping() {
   state.selectedGroups = new Set([...state.selectedGroups].filter((id) => readyIds.has(id)));
   const selectedCount = ready.filter((group) => state.selectedGroups.has(group.id)).length;
   const visibleGroups = state.shipFilter === "hold" ? holds : state.shipFilter === "shipped" ? shipped : ready;
+  const campaignName = state.campaignId
+    ? String(state.campaignRecords.get(state.campaignId)?.title || state.campaignId)
+    : "";
+  const campaignExcludedCount = state.campaignId ? groups.filter((group) => !groupReady(group)).length : 0;
   $("#shipping").innerHTML = `
     <div><h1>発送・クリックポスト</h1><p class="subtle">1梱包につきCSV 1行。未入金混在のグループは出力できません。</p></div>
     <div class="chips" aria-label="発送状況">
@@ -371,8 +376,10 @@ function renderShipping() {
     <article class="panel">
       <div class="section-title"><h2>クリックポストCSV出力</h2><span class="badge">${selectedCount}梱包選択</span></div>
       <p class="muted">Shift-JIS形式・1ファイル最大40梱包。内容品は「トレカ 計○枚」形式で出力します。</p>
-      <div class="ship-actions"><button id="export-csv" class="button button-soft" type="button" ${selectedCount ? "" : "disabled"}>CSV出力</button>
+      <div class="ship-actions"><button id="export-csv" class="button button-soft" type="button" ${selectedCount && !state.exportingCsv ? "" : "disabled"}>CSV出力</button>
       <button id="open-tracking" class="button button-outline" type="button">追跡番号取込</button></div>
+      ${state.campaignId ? `<div class="ship-actions"><button id="export-campaign-csv" class="button button-soft" type="button" ${ready.length && !state.exportingCsv ? "" : "disabled"}>この募集を一括CSV出力（${ready.length}梱包）</button></div>
+        <p class="muted">対象外：${campaignExcludedCount}梱包（同梱保留・出力済・発送済など）</p>` : ""}
       <p id="csv-message" class="muted" role="status"></p>
     </article>
     ${shipmentSection(state.shipFilter === "ready" ? "発送準備OK" : state.shipFilter === "hold" ? "同梱保留" : "発送済", visibleGroups, state.shipFilter)}
@@ -389,6 +396,25 @@ function renderShipping() {
     });
   });
   $("#export-csv").addEventListener("click", openCsvSheet);
+  $("#export-campaign-csv")?.addEventListener("click", (event) => {
+    runClickPostExport({
+      mode: "campaign",
+      campaignId: state.campaignId,
+      campaignName
+    });
+  });
+  $$("[data-reexport-group]", $("#shipping")).forEach((button) => {
+    button.addEventListener("click", () => {
+      const group = groups.find((entry) => entry.id === button.dataset.reexportGroup);
+      if (!group || !window.confirm(`${campaignName || group.campaignId || "この募集"}の${group.orders.length}件の梱包CSVを再出力します。ラベルを二重発行しないよう、既存ラベルの状態を確認してください。`)) return;
+      runClickPostExport({
+        mode: "reexport",
+        groupIds: [group.id],
+        campaignId: group.campaignId,
+        campaignName: String(state.campaignRecords.get(group.campaignId)?.title || group.campaignId || "共同購入")
+      });
+    });
+  });
   $("#open-tracking").addEventListener("click", () => $("#tracking-dialog").showModal());
 }
 
@@ -398,8 +424,31 @@ function shipmentSection(title, groups, kind) {
   </section>`;
 }
 
-async function exportClickPostCsv() {
-  const selectedIds = new Set(state.selectedGroups);
+function safeCsvFilePart(value) {
+  const safe = String(value || "共同購入").normalize("NFKC")
+    .replace(/[\\/:*?"<>|]/g, "_")
+    .replace(/\s+/g, "_")
+    .replace(/[. ]+$/g, "");
+  return Array.from(safe).slice(0, 80).join("") || "共同購入";
+}
+
+async function runClickPostExport(options) {
+  if (state.exportingCsv) return;
+  state.exportingCsv = true;
+  renderShipping();
+  try {
+    await exportClickPostCsv(options);
+  } finally {
+    state.exportingCsv = false;
+    renderShipping();
+  }
+}
+
+async function exportClickPostCsv(options = {}) {
+  const mode = options.mode || "selected";
+  const selectedIds = new Set(options.groupIds || state.selectedGroups);
+  const campaignId = options.campaignId || state.campaignId;
+  const campaignName = options.campaignName || "";
   try {
     await loadData();
   } catch (error) {
@@ -408,10 +457,27 @@ async function exportClickPostCsv() {
     return;
   }
   const message = $("#csv-message");
-  const selected = allGroups().filter((group) => selectedIds.has(group.id));
-  if (!selected.length) return;
-  if (!selected.every(groupReady)) {
+  const groups = allGroups();
+  const selected = mode === "campaign"
+    ? groups.filter((group) => group.campaignId === campaignId && groupReady(group))
+    : groups.filter((group) => selectedIds.has(group.id));
+  if (!selected.length) {
+    if (mode === "campaign") showToast("この募集に発送準備OKの梱包はありません");
+    else showToast("CSV出力対象を確認できませんでした");
+    return;
+  }
+  if (mode === "selected" && !selected.every(groupReady)) {
     message.textContent = "状態が変わった梱包があります。再読込してから選び直してください。";
+    return;
+  }
+  if (mode === "reexport" && !selected.every((group) => !groupShipped(group)
+    && !group.hasUnpaid && group.orders.every((order) => SHIP_READY.has(order.status)))) {
+    message.textContent = "状態が変わった梱包があります。発送準備OKの状態を確認してください。";
+    showToast("状態が変わったため再出力できません");
+    return;
+  }
+  if (mode === "campaign" && !selected.every((group) => group.campaignId === campaignId)) {
+    message.textContent = "募集の状態が変わりました。再読込してからお試しください。";
     return;
   }
   const valid = [];
@@ -423,12 +489,17 @@ async function exportClickPostCsv() {
     if (result.error) issues.push(`${group.latestOrder.orderCode || group.latestOrder.id}: ${result.error}`);
     else { valid.push(group); recipients.push(result.recipient); }
   });
+  const excludedCount = mode === "campaign"
+    ? groups.filter((group) => group.campaignId === campaignId && !groupReady(group)).length
+    : 0;
   if (issues.length) {
     message.textContent = `出力対象から除外: ${issues.join(" / ")}`;
-    if (!valid.length) return;
+    if (!valid.length) {
+      showToast(`CSVを出力できる梱包がありません（住所不備など ${issues.length}梱包）`);
+      return;
+    }
   }
   const button = $("#export-csv");
-  button.disabled = true;
   message.textContent = "CSVを作成しています…";
   try {
     const chunks = chunkClickPostRecipients(recipients);
@@ -439,7 +510,9 @@ async function exportClickPostCsv() {
     for (let index = 0; index < valid.length; index += 40) groupChunks.push(valid.slice(index, index + 40));
     const labels = groupChunks.map((chunk, index) => ({
       batchId: `cp-${Date.now()}-${index + 1}-${crypto.randomUUID().slice(0, 8)}`,
-      fileName: `clickpost-${date}${groupChunks.length > 1 ? `-${index + 1}` : ""}.csv`,
+      fileName: mode === "campaign" || mode === "reexport"
+        ? `${safeCsvFilePart(campaignName)}${mode === "reexport" ? "_再出力" : ""}${groupChunks.length > 1 ? `_part${index + 1}` : ""}_${date}.csv`
+        : `clickpost-${date}${groupChunks.length > 1 ? `-${index + 1}` : ""}.csv`,
       groups: chunk
     }));
     for (const item of labels) {
@@ -484,15 +557,19 @@ async function exportClickPostCsv() {
       window.setTimeout(() => URL.revokeObjectURL(anchor.href), 1000);
     });
     state.selectedGroups.clear();
-    message.textContent = `${valid.length}梱包分を出力しました。${issues.length ? ` 除外: ${issues.join(" / ")}` : ""}`;
+    const excludedText = [
+      excludedCount ? `募集対象外 ${excludedCount}梱包` : "",
+      issues.length ? `住所不備など ${issues.length}梱包` : ""
+    ].filter(Boolean).join("・");
+    message.textContent = `${valid.length}梱包分を出力しました。${excludedText ? ` ${excludedText}を除外しました。` : ""}`;
     await loadData();
-    showToast(`${valid.length}梱包分のCSVを出力しました`);
+    showToast(`${valid.length}梱包分のCSVを出力しました${excludedText ? `（${excludedText}を除外）` : ""}`);
   } catch (error) {
     console.error("GO CSV export failed", error);
     message.textContent = `CSV出力に失敗しました: ${error.message || "不明なエラー"}`;
     showToast("CSV出力に失敗しました");
   } finally {
-    button.disabled = false;
+    if (button) button.disabled = state.exportingCsv;
   }
 }
 
@@ -958,7 +1035,7 @@ document.addEventListener("click", (event) => {
   if (event.target.closest("[data-open-notifications]")) { openNotifications(); return; }
   if (event.target.closest("[data-mark-all-read]")) { markAllNotificationsRead(); return; }
   if (event.target.closest("[data-close-sheet]")) { closeSheet(); return; }
-  if (event.target.closest("[data-confirm-csv]")) { closeSheet(); exportClickPostCsv(); return; }
+  if (event.target.closest("[data-confirm-csv]")) { closeSheet(); runClickPostExport({ mode: "selected" }); return; }
   if (event.target.id === "sheet-backdrop") { closeSheet(); return; }
   const adminRoute = event.target.closest("[data-admin-route]");
   if (adminRoute) {
