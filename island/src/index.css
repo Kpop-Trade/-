@@ -386,6 +386,29 @@ body.has-liquid-nav #main-content {
 .liquid-confirm-root {
   width: 100%;
   margin-top: 12px;
+  box-sizing: border-box;
+}
+
+.liquid-confirm-root [data-glass-host],
+.liquid-confirm-root [data-glass-slide="track"],
+.liquid-confirm-root [data-glass-slide="thumb"] {
+  touch-action: none;
+  user-select: none;
+  -webkit-user-select: none;
+}
+
+.liquid-confirm-root [data-glass-slide="label"],
+.liquid-confirm-root [data-glass-slide="fill"],
+.liquid-confirm-root [data-glass-slide="copy"],
+.liquid-confirm-root [data-glass-slide="band"],
+.liquid-confirm-root [data-glass-slide="bed"],
+.liquid-confirm-root [data-glass-slide="done"],
+.liquid-confirm-root [data-glass-slide="status"] {
+  pointer-events: none;
+}
+
+.liquid-confirm-root [data-glass-host][data-glass-dragging] [data-glass-slide="thumb"] {
+  transition: none !important;
 }
 
 .card-scan-icon {

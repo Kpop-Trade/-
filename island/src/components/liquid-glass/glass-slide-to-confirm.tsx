@@ -615,6 +615,8 @@ export function GlassSlideToConfirm({
     const commit = () => {
       locked = true
       input = 'none'
+      finger = -1
+      delete root.dataset.glassDragging
       root.style.cursor = ''
     }
 
@@ -871,6 +873,7 @@ export function GlassSlideToConfirm({
     const onUp = (e: PointerEvent) => {
       if (input !== 'drag' || e.pointerId !== finger) return
       finger = -1
+      delete root.dataset.glassDragging
       root.style.cursor = ''
       const way = clamp(dragGoal, 0, travel) / travel
       const first = trail[0]
@@ -881,7 +884,11 @@ export function GlassSlideToConfirm({
       wake()
     }
     const onDown = (e: PointerEvent) => {
-      if (e.button !== 0 || input === 'drag' || !usable()) return
+      if (e.button !== 0 || (input === 'drag' && finger !== -1) || !usable()) return
+      measure()
+      const trackBounds = track.getBoundingClientRect()
+      const thumbBounds = thumb.getBoundingClientRect()
+      travel = Math.max(1, trackBounds.width - thumbBounds.width - 2 * pad)
       const at = localX(e)
       const left = pad + x.x
       // Only the thumb starts a slide: a press elsewhere on the track does nothing.
@@ -896,8 +903,17 @@ export function GlassSlideToConfirm({
       try {
         root.setPointerCapture(e.pointerId)
       } catch {}
+      root.dataset.glassDragging = ''
       root.style.cursor = 'grabbing'
       startLens()
+      wake()
+    }
+    const onCancel = (e: PointerEvent) => {
+      if (input !== 'drag' || e.pointerId !== finger) return
+      // A cancelled pointer is not a release: keep the thumb where it was so the user can pick it up again.
+      finger = -1
+      trail = []
+      root.style.cursor = ''
       wake()
     }
     const onKeyDown = (e: KeyboardEvent) => {
@@ -945,6 +961,7 @@ export function GlassSlideToConfirm({
           if (finger !== -1 && root.hasPointerCapture(finger)) root.releasePointerCapture(finger)
           finger = -1
           trail = []
+          delete root.dataset.glassDragging
           root.style.cursor = ''
           input = 'none'
           locked = false
@@ -957,7 +974,7 @@ export function GlassSlideToConfirm({
     root.addEventListener('pointerdown', onDown)
     root.addEventListener('pointermove', onMove)
     root.addEventListener('pointerup', onUp)
-    root.addEventListener('pointercancel', onUp)
+    root.addEventListener('pointercancel', onCancel)
     root.addEventListener('keydown', onKeyDown)
     root.addEventListener('keyup', onKeyUp)
     root.addEventListener('blur', letGo)
@@ -1003,13 +1020,14 @@ export function GlassSlideToConfirm({
       root.removeEventListener('pointerdown', onDown)
       root.removeEventListener('pointermove', onMove)
       root.removeEventListener('pointerup', onUp)
-      root.removeEventListener('pointercancel', onUp)
+      root.removeEventListener('pointercancel', onCancel)
       root.removeEventListener('keydown', onKeyDown)
       root.removeEventListener('keyup', onKeyUp)
       root.removeEventListener('blur', letGo)
       root.style.cursor = ''
       delete root.dataset.glassMoving
       delete root.dataset.glassTraveling
+      delete root.dataset.glassDragging
       root.style.removeProperty('--glass-slide-ink')
       controller.current = null
     }
@@ -1037,12 +1055,12 @@ export function GlassSlideToConfirm({
       data-glass-host=""
       data-state={state}
       data-disabled={disabled ? '' : undefined}
-      className={`relative isolate block w-full cursor-grab touch-pan-y [-webkit-tap-highlight-color:transparent] rounded-full font-medium whitespace-nowrap text-neutral-600 outline-none select-none focus-visible:ring-2 focus-visible:ring-[#3291FF] focus-visible:ring-offset-2 aria-disabled:cursor-default data-[disabled]:cursor-not-allowed data-[disabled]:opacity-40 dark:text-neutral-300 ${s.host} ${className}`}
+      className={`relative isolate block w-full cursor-grab touch-none [-webkit-tap-highlight-color:transparent] rounded-full font-medium whitespace-nowrap text-neutral-600 outline-none select-none focus-visible:ring-2 focus-visible:ring-[#3291FF] focus-visible:ring-offset-2 aria-disabled:cursor-default data-[disabled]:cursor-not-allowed data-[disabled]:opacity-40 dark:text-neutral-300 ${s.host} ${className}`}
     >
       <GlassStyles />
       <canvas ref={canvasRef} aria-hidden style={{ position: 'absolute', zIndex: 30, maxWidth: 'none', pointerEvents: 'none', width: 0, height: 0 }} />
       {/* The track. Once confirmed its left edge retreats into the thumb, carrying the status text. */}
-      <span aria-hidden data-glass-slide="track" className="absolute inset-y-0 right-0 left-0">
+      <span aria-hidden data-glass-slide="track" className="pointer-events-none absolute inset-y-0 right-0 left-0">
         <span data-glass-slide="bed" className="absolute inset-x-0 -inset-y-2 rounded-full bg-black/[0.06] dark:bg-white/[0.1]" style={{ clipPath: REST }} />
         {/* The success disc is rounded, not clipped: a clip-path leaves a dark seam on its edge. */}
         <span data-glass-slide="done" className={`absolute inset-0 rounded-full opacity-0 ${fillClassName}`} />
@@ -1052,7 +1070,7 @@ export function GlassSlideToConfirm({
           </span>
         </span>
       </span>
-      <span aria-hidden data-glass-slide="label" className={`${centered} inset-y-0 right-0 ${s.label} ${failed ? 'text-red-600 dark:text-red-400' : ''}`}>
+      <span aria-hidden data-glass-slide="label" className={`pointer-events-none ${centered} inset-y-0 right-0 ${s.label} ${failed ? 'text-red-600 dark:text-red-400' : ''}`}>
         {shimmers ? (
           // The label dim, and over it the same label lit, under a mask shaped like the band of light.
           // Both wait a band's way off to the left until the shimmer runs (and stay there with reduced motion, where the label is plain).
@@ -1067,7 +1085,7 @@ export function GlassSlideToConfirm({
         )}
       </span>
       {/* The fill the thumb pulls behind it, with its own copy of the label. */}
-      <span aria-hidden data-glass-slide="fill" className={`absolute -top-1 left-1 overflow-hidden rounded-full ${s.fill} ${fillClassName}`} style={{ clipPath: REST }}>
+      <span aria-hidden data-glass-slide="fill" className={`pointer-events-none absolute -top-1 left-1 overflow-hidden rounded-full ${s.fill} ${fillClassName}`} style={{ clipPath: REST }}>
         <span data-glass-slide="copy" className={`${centered} top-1 ${s.copy}`}>
           {text}
         </span>
@@ -1079,7 +1097,7 @@ export function GlassSlideToConfirm({
       <span
         aria-hidden
         data-glass-slide="thumb"
-        className={`absolute top-1 left-1 z-40 flex items-center justify-center text-neutral-900 transition-colors duration-150 ${fill ? '[[data-glass-traveling]_&]:text-[color:var(--glass-slide-ink)]' : 'dark:[[data-glass-traveling]_&]:text-white'} [&_svg]:shrink-0 ${s.thumb}`}
+        className={`absolute top-1 left-1 z-40 flex touch-none select-none items-center justify-center text-neutral-900 transition-colors duration-150 ${fill ? '[[data-glass-traveling]_&]:text-[color:var(--glass-slide-ink)]' : 'dark:[[data-glass-traveling]_&]:text-white'} [&_svg]:shrink-0 ${s.thumb}`}
       >
         <span
           data-glass-slide="disc"
