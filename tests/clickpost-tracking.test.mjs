@@ -60,3 +60,19 @@ test("matches by normalized name and address, but flags address and duplicate-na
   assert.match(result.unmatched[0].reason, /住所が一致しません/);
   assert.match(result.unmatched[1].reason, /複数/);
 });
+
+test("keeps all orders attached to a shipment-group tracking match", () => {
+  const shipmentOrders = [{ id: "one" }, { id: "two" }];
+  const result = matchClickPostTrackingRows(
+    [{ source: "csv", name: "山田花子", zip: "1234567", address: "東京都千代田区 1-2-3", trackingNumber: "123456789012" }],
+    [{
+      id: "two",
+      shipmentGroupId: "shipment-one-two",
+      shipmentOrders,
+      shipping: { name: "山田花子", zip: "1234567", address1: "東京都千代田区", address2: "1-2-3" }
+    }]
+  );
+  assert.equal(result.matched.length, 1);
+  assert.equal(result.matched[0].order.shipmentGroupId, "shipment-one-two");
+  assert.deepEqual(result.matched[0].order.shipmentOrders, shipmentOrders);
+});

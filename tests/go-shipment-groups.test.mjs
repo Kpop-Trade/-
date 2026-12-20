@@ -1,0 +1,59 @@
+import assert from "node:assert/strict";
+import test from "node:test";
+import { buildShipmentGroups, clickPostGroupContents } from "../js/go-shipment-groups.mjs";
+import { prepareClickPostRecipient } from "../js/clickpost-csv.mjs";
+
+test("groups active orders by campaign and uid and excludes cancelled and expired orders", () => {
+  const orders = [
+    { id: "one", campaignId: "go-a", uid: "buyer", status: "confirmed", totalAmount: 100, items: [{ memberName: "ユナ", qty: 1 }] },
+    { id: "two", campaignId: "go-a", uid: "buyer", status: "awaiting_payment", totalAmount: 200, items: [{ memberName: "ユナ", qty: 2 }] },
+    { id: "other-campaign", campaignId: "go-b", uid: "buyer", status: "confirmed" },
+    { id: "cancelled", campaignId: "go-a", uid: "buyer", status: "cancelled" },
+    { id: "expired", campaignId: "go-a", uid: "buyer", status: "expired" }
+  ];
+
+  const groups = buildShipmentGroups(orders);
+  assert.equal(groups.length, 2);
+  const sameCampaign = groups.find((group) => group.campaignId === "go-a");
+  assert.deepEqual(sameCampaign.orders.map((order) => order.id), ["one", "two"]);
+  assert.equal(sameCampaign.totalQuantity, 3);
+  assert.equal(sameCampaign.totalAmount, 300);
+  assert.equal(sameCampaign.hasUnpaid, true);
+});
+
+test("guest orders can match by normalized email and destination when names differ", () => {
+  const orders = [
+    { id: "one", campaignId: "official", buyerEmail: "buyer@example.com", status: "confirmed" },
+    { id: "two", campaignId: "official", buyerEmail: "buyer@example.com", status: "confirmed" }
+  ];
+  const shipping = new Map([
+    ["one", { name: "山田花子", zip: "123-4567", address1: "東京都千代田区", address2: "1-2" }],
+    ["two", { name: "山田太郎", zip: "1234567", address1: "東京都千代田区", address2: "1-2" }]
+  ]);
+  assert.equal(buildShipmentGroups(orders, shipping)[0].orders.length, 2);
+});
+
+test("guest grouping normalizes email and name and flags differing addresses", () => {
+  const orders = [
+    { id: "one", campaignId: "official", buyerEmail: " BUYER@example.com ", status: "confirmed" },
+    { id: "two", campaignId: "official", buyerEmail: "buyer@example.com", status: "confirmed" }
+  ];
+  const shipping = new Map([
+    ["one", { name: "山田 花子", zip: "123-4567", address1: "東京都 千代田区", address2: "1-2" }],
+    ["two", { name: "山田花子", zip: "1234567", address1: "東京都千代田区", address2: "9-9" }]
+  ]);
+  const [group] = buildShipmentGroups(orders, shipping);
+  assert.equal(group.orders.length, 2);
+  assert.equal(group.hasAddressChanges, true);
+  assert.equal(group.latestOrder.id, "two");
+});
+
+test("formats group contents within the ClickPost width and rejects oversized manual contents", () => {
+  const contents = clickPostGroupContents(12, 4);
+  const width = [...contents].reduce((sum, character) =>
+    sum + (character.codePointAt(0) <= 0x7f ? 1 : 2), 0);
+  assert.ok(width <= 30);
+  assert.equal(prepareClickPostRecipient({
+    name: "山田花子", zip: "1234567", address1: "東京都"
+  }, "トレカを大量に詰め合わせています").error, "内容品は全角15文字（半角換算30文字）以内で入力してください");
+});

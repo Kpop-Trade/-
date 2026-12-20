@@ -1,0 +1,103 @@
+import { normalizePostalCode } from "./clickpost-csv.mjs";
+
+const EXCLUDED_STATUSES = new Set(["cancelled", "expired"]);
+
+function normalizedName(value) {
+  return String(value || "").normalize("NFKC").toLowerCase().replace(/\s+/g, "");
+}
+
+function normalizedAddress(shipping = {}) {
+  return [normalizePostalCode(shipping.zip) || String(shipping.zip || ""), shipping.address1, shipping.address2]
+    .map((value) => String(value || "").normalize("NFKC").toLowerCase()
+      .replace(/[\s、,，]/g, "")
+      .replace(/[‐‑‒–—−－]/g, "-"))
+    .filter(Boolean)
+    .join("|");
+}
+
+function createdAtValue(order) {
+  return order.createdAt?.toMillis?.()
+    || (order.createdAt instanceof Date ? order.createdAt.getTime() : 0)
+    || Number(order.createdAt?.seconds || 0) * 1000;
+}
+
+function shipmentBuyer(order, shipping) {
+  const campaignId = String(order.campaignId || "");
+  if (!campaignId) return null;
+  if (order.uid) return { campaignId, key: `${campaignId}|uid|${order.uid}` };
+  const email = String(order.buyerEmail || order.contact?.buyerEmail || "").normalize("NFKC").trim().toLowerCase();
+  const name = normalizedName(shipping?.name);
+  const address = normalizedAddress(shipping);
+  return email && (name || address) ? { campaignId, email, name, address } : null;
+}
+
+export function isShipmentExcluded(order) {
+  return EXCLUDED_STATUSES.has(order?.status);
+}
+
+export function buildShipmentGroups(orders, shippingByOrderId = new Map()) {
+  const groups = [];
+  const keyedGroups = new Map();
+  for (const order of orders) {
+    if (isShipmentExcluded(order)) continue;
+    const shipping = shippingByOrderId.get(order.id) || {};
+    const buyer = shipmentBuyer(order, shipping);
+    let group;
+    if (buyer?.key) {
+      group = keyedGroups.get(buyer.key);
+      if (!group) {
+        group = { key: buyer.key, campaignId: buyer.campaignId, orders: [] };
+        keyedGroups.set(buyer.key, group);
+        groups.push(group);
+      }
+    } else if (buyer) {
+      group = groups.find((candidate) =>
+        candidate.campaignId === buyer.campaignId
+        && candidate.email === buyer.email
+        && ((buyer.name && candidate.names.has(buyer.name)) || (buyer.address && candidate.destinations.has(buyer.address)))
+      );
+      if (!group) {
+        group = { key: `${buyer.campaignId}|guest|${buyer.email}`, campaignId: buyer.campaignId, email: buyer.email, names: new Set(), destinations: new Set(), orders: [] };
+        groups.push(group);
+      }
+      if (buyer.name) group.names.add(buyer.name);
+      if (buyer.address) group.destinations.add(buyer.address);
+    } else {
+      group = { key: `${order.campaignId || ""}|order|${order.id}`, campaignId: String(order.campaignId || ""), orders: [] };
+      groups.push(group);
+    }
+    group.orders.push(order);
+  }
+
+  return groups.map((group) => {
+    group.orders.sort((a, b) => createdAtValue(a) - createdAtValue(b) || String(a.id).localeCompare(String(b.id)));
+    group.id = `shipment-${group.orders.map((order) => order.id).sort().join("-")}`;
+    group.latestOrder = group.orders[group.orders.length - 1];
+    group.totalAmount = group.orders.reduce((total, order) => total + (Number(order.totalAmount) || 0), 0);
+    group.totalQuantity = group.orders.reduce((total, order) =>
+      total + (order.items || []).reduce((itemTotal, item) => itemTotal + (Number(item.qty) || 0), 0), 0);
+    group.items = group.orders.reduce((totals, order) => {
+      for (const item of order.items || []) {
+        const name = String(item.memberName || "");
+        totals.set(name, (totals.get(name) || 0) + (Number(item.qty) || 0));
+      }
+      return totals;
+    }, new Map());
+    group.hasUnpaid = group.orders.some((order) => ["pending", "awaiting_payment", "reported"].includes(order.status));
+    group.addresses = new Set(group.orders
+      .map((order) => normalizedAddress(shippingByOrderId.get(order.id)))
+      .filter(Boolean));
+    group.hasAddressChanges = group.addresses.size > 1;
+    group.hasTracking = group.orders.some((order) => order.trackingNumber);
+    group.hasExistingShipment = group.orders.some((order) => order.trackingNumber || order.shippingLabelCreatedAt);
+    return group;
+  }).sort((a, b) => createdAtValue(b.latestOrder) - createdAtValue(a.latestOrder));
+}
+
+export function clickPostGroupContents(totalQuantity, orderCount) {
+  const quantity = Math.max(0, Math.floor(Number(totalQuantity) || 0));
+  const count = Math.max(0, Math.floor(Number(orderCount) || 0));
+  const options = [`トレカ 計${quantity}枚(${count}件)`, `トレカ 計${quantity}枚`, "トレカ"];
+  return options.find((value) => [...value].reduce((width, character) =>
+    width + (character.codePointAt(0) <= 0x7f || (character.codePointAt(0) >= 0xff61 && character.codePointAt(0) <= 0xff9f) ? 1 : 2), 0) <= 30);
+}

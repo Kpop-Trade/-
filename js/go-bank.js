@@ -3,8 +3,9 @@ import { getApp } from "https://www.gstatic.com/firebasejs/10.8.0/firebase-app.j
 import { getFunctions, httpsCallable } from "https://www.gstatic.com/firebasejs/10.8.0/firebase-functions.js";
 import { getAuth, onAuthStateChanged } from "https://www.gstatic.com/firebasejs/10.8.0/firebase-auth.js";
 import { getStorage, ref as storageRef, uploadBytesResumable, getDownloadURL, deleteObject } from "https://www.gstatic.com/firebasejs/10.8.0/firebase-storage.js";
-import { chunkClickPostRecipients, clickPostCsvText, encodeWindows31J, normalizePostalCode, prepareClickPostRecipient } from "./clickpost-csv.mjs?v=20261219-tracking-import";
+import { chunkClickPostRecipients, clickPostContentsWidth, clickPostCsvText, encodeWindows31J, normalizePostalCode, prepareClickPostRecipient } from "./clickpost-csv.mjs?v=20261220-shipment-groups";
 import { decodeClickPostCsvBytes, matchClickPostTrackingRows, parseClickPostHistoryCsv, parseClickPostHistoryText } from "./clickpost-tracking.mjs?v=20261219-tracking-import";
+import { buildShipmentGroups, clickPostGroupContents, isShipmentExcluded } from "./go-shipment-groups.mjs?v=20261220-shipment-groups";
 
 const CAMPAIGN_ID = "official";
 const STATUS_LABEL = {
@@ -1742,6 +1743,37 @@ function buyerClickPostTrackingHtml(order) {
     <a href="${trackingUrl}" target="_blank" rel="noopener noreferrer">日本郵便で配送状況を確認</a>
   </aside>`;
 }
+function buyerOrderCardHtml(order, initialOpenId, refundBank, showTracking = true) {
+  return `<details class="go-bank-card go-order-card" data-order="${esc(order.id)}"${order.id === initialOpenId ? " open" : ""}>
+    <summary class="go-order-summary">
+      <strong class="go-order-code">${esc(order.orderCode)}</strong>
+      <span class="go-order-items">${(order.items || []).map((item) => `${esc(item.memberName)}×${esc(item.qty)}`).join("、")}</span>
+      <span class="go-order-total">${yen(order.totalAmount)}</span>
+      <span class="go-order-deadline">期限 ${esc(when(order.paymentDeadline))}</span>
+      <span class="go-bank-status">${esc(STATUS_LABEL[order.status] || order.status)}</span>
+    </summary>
+    <div class="go-order-detail">
+      ${order.status === "pending" ? `<p class="go-bank-muted">確認待ちの申込です。運営が入金待ちにすると振込先が表示されます。</p>` : ""}
+      ${order.status === "cancelled" ? `<aside class="go-cancel-policy"><strong>キャンセル内訳</strong><p>${esc(cancelStoredText(order))}</p></aside>` : ""}
+      ${showTracking ? buyerClickPostTrackingHtml(order) : ""}
+      ${buyerRefundHtml(order, refundBank)}
+      ${order.status === "awaiting_payment" ? `<section class="go-transfer-report"><strong>振込名義</strong><div class="go-transfer-name">${esc(order.orderCode)} ${esc(order.transferName)}</div><button type="button" class="go-bank-copy" data-copy-transfer="${esc(order.id)}">振込名義をコピー</button><label class="go-bank-label" for="go-date-${esc(order.id)}">振込日（任意）</label><div class="go-date-field"><input id="go-date-${esc(order.id)}" type="date"></div><label class="go-bank-label" for="go-memo-${esc(order.id)}">メモ（任意）</label><input id="go-memo-${esc(order.id)}" maxlength="200"><button type="button" class="go-bank-submit" data-report="${esc(order.id)}">振込完了を報告する</button></section>` : ""}
+    </div>
+  </details>`;
+}
+function buyerShipmentGroupHtml(group, initialOpenId, refundBanks) {
+  const memberTotals = [...group.items].map(([name, qty]) => `${esc(name)}×${esc(qty)}`).join("、");
+  const shippedOrder = group.orders.slice().reverse().find((order) => order.status === "shipped" && order.trackingNumber);
+  return `<section class="go-bank-card go-shipment-group">
+    <div class="go-shipment-group-heading">
+      <strong>1梱包にまとめて発送（${group.orders.length}件同梱）</strong>
+      <span class="go-bank-status">同梱（${group.orders.length}件・合計${esc(group.totalQuantity)}枚 / ${yen(group.totalAmount)}）</span>
+    </div>
+    <p class="go-bank-muted">${memberTotals || "購入内容を確認できません"}</p>
+    ${shippedOrder ? buyerClickPostTrackingHtml(shippedOrder) : ""}
+    <div class="go-shipment-orders">${group.orders.map((order) => buyerOrderCardHtml(order, initialOpenId, refundBanks.get(order.id), false)).join("")}</div>
+  </section>`;
+}
 async function renderMyOrders(orderId = "") {
   setSheetMode("orders");
   title("申込状況");
@@ -1762,26 +1794,17 @@ async function renderMyOrders(orderId = "") {
   const initialOpenId = orders.find((order) => ["pending", "awaiting_payment"].includes(order.status))?.id;
   const emailOrder = orders.find((order) => !["cancelled", "refunded"].includes(order.status));
   const bankOrder = orders.find((order) => order.status === "awaiting_payment");
+  const shipmentGroups = buildShipmentGroups(orders);
+  const orderCards = shipmentGroups.map((group) => group.orders.length > 1
+    ? buyerShipmentGroupHtml(group, initialOpenId, refundBanks)
+    : buyerOrderCardHtml(group.orders[0], initialOpenId, refundBanks.get(group.orders[0].id)))
+    .concat(orders.filter((order) => isShipmentExcluded(order)).map((order) =>
+      buyerOrderCardHtml(order, initialOpenId, refundBanks.get(order.id))))
+    .join("");
   body().innerHTML = galleryHtml(campaignPhotos()) + progressHtml() + policyCard() +
     (bankOrder ? `<div id="go-pay-${esc(bankOrder.id)}" class="go-bank-muted go-common-info">振込先を確認しています…</div>` : "") +
     (emailOrder ? buyerReceiptEmailHtml(emailOrder) : "") +
-    orders.map((order) => `
-      <details class="go-bank-card go-order-card" data-order="${esc(order.id)}"${order.id === initialOpenId ? " open" : ""}>
-        <summary class="go-order-summary">
-          <strong class="go-order-code">${esc(order.orderCode)}</strong>
-          <span class="go-order-items">${(order.items || []).map((item) => `${esc(item.memberName)}×${esc(item.qty)}`).join("、")}</span>
-          <span class="go-order-total">${yen(order.totalAmount)}</span>
-          <span class="go-order-deadline">期限 ${esc(when(order.paymentDeadline))}</span>
-          <span class="go-bank-status">${esc(STATUS_LABEL[order.status] || order.status)}</span>
-        </summary>
-        <div class="go-order-detail">
-          ${order.status === "pending" ? `<p class="go-bank-muted">確認待ちの申込です。運営が入金待ちにすると振込先が表示されます。</p>` : ""}
-          ${order.status === "cancelled" ? `<aside class="go-cancel-policy"><strong>キャンセル内訳</strong><p>${esc(cancelStoredText(order))}</p></aside>` : ""}
-          ${buyerClickPostTrackingHtml(order)}
-          ${buyerRefundHtml(order, refundBanks.get(order.id))}
-          ${order.status === "awaiting_payment" ? `<section class="go-transfer-report"><strong>振込名義</strong><div class="go-transfer-name">${esc(order.orderCode)} ${esc(order.transferName)}</div><button type="button" class="go-bank-copy" data-copy-transfer="${esc(order.id)}">振込名義をコピー</button><label class="go-bank-label" for="go-date-${esc(order.id)}">振込日（任意）</label><div class="go-date-field"><input id="go-date-${esc(order.id)}" type="date"></div><label class="go-bank-label" for="go-memo-${esc(order.id)}">メモ（任意）</label><input id="go-memo-${esc(order.id)}" maxlength="200"><button type="button" class="go-bank-submit" data-report="${esc(order.id)}">振込完了を報告する</button></section>` : ""}
-        </div>
-      </details>`).join("") + back;
+    orderCards + back;
   const progressDetails = body().querySelector(".go-progress-timeline");
   if (progressDetails) progressDetails.open = false;
   body().querySelectorAll("[data-report]").forEach((button) => {
@@ -2305,7 +2328,7 @@ async function openAdmin() {
       <button type="button" class="go-bank-copy" id="go-admin-csv">CSV</button>
     </div>
     ${isGoAdmin() ? `<section class="go-clickpost-tools" aria-label="クリックポストCSV一括登録">
-      <label class="go-bank-check"><input id="go-clickpost-select-all" type="checkbox">表示中の発送待ち注文を全選択</label>
+      <label class="go-bank-check"><input id="go-clickpost-select-all" type="checkbox">表示中の発送待ち梱包を全選択</label>
       <p class="go-bank-muted" id="go-clickpost-count">選択 0 件</p>
       <label class="go-bank-label" for="go-clickpost-content">クリックポスト内容品</label>
       <input id="go-clickpost-content" maxlength="80" value="トレカ（共同購入）">
@@ -2522,7 +2545,11 @@ function adminReceiptEmailHtml(order) {
         : "入金確認メール未送信";
   return `<div class="go-receipt-email-row"><span class="${missing ? "go-receipt-email-missing" : error ? "go-receipt-email-error" : ""}">${statusText}</span><button type="button" class="go-bank-copy" data-receipt-email="${esc(order.id)}">入金確認メールを再送</button></div>`;
 }
-function clickPostRecipientHtml(order, shipping) {
+function clickPostRecipientHtml(order, shipping, {
+  selectionId = order.id,
+  selectable = true,
+  blockedLabel = "同梱保留"
+} = {}) {
   const zip = normalizePostalCode(shipping?.zip);
   const address = [shipping?.address1, shipping?.address2].map((part) => String(part || "").trim()).filter(Boolean).join(" ");
   const labelCreated = !!order.shippingLabelCreatedAt;
@@ -2531,7 +2558,9 @@ function clickPostRecipientHtml(order, shipping) {
     <div class="go-clickpost-select-row">
       ${labelCreated || trackingRecorded
         ? `<span class="go-bank-status">${labelCreated ? "ラベル作成済み" : "追跡番号登録済み"}</span>`
-        : `<label class="go-bank-check"><input type="checkbox" data-clickpost-select="${esc(order.id)}" ${clickPostSelectedOrderIds.has(order.id) ? "checked" : ""}>CSV対象に選択</label>`}
+        : selectable
+          ? `<label class="go-bank-check"><input type="checkbox" data-clickpost-select="${esc(selectionId)}" ${clickPostSelectedOrderIds.has(selectionId) ? "checked" : ""}>CSV対象に選択</label>`
+          : `<span class="go-bank-status">${esc(blockedLabel)}</span>`}
       <span class="go-bank-muted">${esc(shipping?.name || "氏名未登録")} / ${esc(zip || shipping?.zip || "郵便番号未登録")}</span>
     </div>
     <div class="go-clickpost-copy-row">
@@ -2545,7 +2574,7 @@ function clickPostRecipientHtml(order, shipping) {
 }
 function syncClickPostSelection() {
   const count = document.getElementById("go-clickpost-count");
-  if (count) count.textContent = `選択 ${clickPostSelectedOrderIds.size} 件`;
+  if (count) count.textContent = `選択 ${clickPostSelectedOrderIds.size} 梱包`;
   const selectAll = document.getElementById("go-clickpost-select-all");
   if (selectAll) {
     selectAll.checked = clickPostVisibleOrderIds.length > 0
@@ -2563,7 +2592,15 @@ async function copyClickPostField(orderId, field, button) {
     return;
   }
   const shipping = adminShipping.get(orderId) || {};
-  const content = document.getElementById("go-clickpost-content")?.value.trim() || "";
+  const selectedGroup = buildShipmentGroups(adminOrders, adminShipping)
+    .find((group) => group.orders.some((order) => order.id === orderId));
+  const content = selectedGroup?.orders.length > 1
+    ? clickPostGroupContents(selectedGroup.totalQuantity, selectedGroup.orders.length)
+    : document.getElementById("go-clickpost-content")?.value.trim() || "";
+  if (field === "contents" && clickPostContentsWidth(content) > 30) {
+    window.showToast?.("内容品は全角15文字（半角換算30文字）以内にしてください", "error");
+    return;
+  }
   const values = {
     zip: normalizePostalCode(shipping.zip),
     name: String(shipping.name || "").trim(),
@@ -2602,7 +2639,7 @@ async function copyClickPostField(orderId, field, button) {
 }
 function syncClickPostTrackingSelection() {
   const button = document.getElementById("go-clickpost-track-save");
-  if (button) button.textContent = `選択した${clickPostTrackingSelectedOrderIds.size}件を一括保存・発送済みにする`;
+  if (button) button.textContent = `選択した${clickPostTrackingSelectedOrderIds.size}梱包を一括保存・発送済みにする`;
   document.querySelectorAll("[data-clickpost-tracking-select]").forEach((input) => {
     input.checked = clickPostTrackingSelectedOrderIds.has(input.getAttribute("data-clickpost-tracking-select"));
   });
@@ -2617,16 +2654,16 @@ function renderClickPostTrackingPreview() {
   }
   const matched = preview.matched.map(({ record, trackingNumber, order }) => `
     <label class="go-clickpost-preview-match">
-      <input type="checkbox" data-clickpost-tracking-select="${esc(order.id)}" checked>
-      <span><strong>${esc(order.orderCode || order.id)}</strong> / ${esc(record.name)} / ${esc(trackingNumber)}</span>
+      <input type="checkbox" data-clickpost-tracking-select="${esc(order.shipmentGroupId || order.id)}" checked>
+      <span><strong>${esc((order.shipmentOrders || [order]).map((member) => member.orderCode || member.id).join("、"))}</strong> / ${esc(record.name)} / ${esc(trackingNumber)}</span>
     </label>`).join("");
   const unmatched = preview.unmatched.map(({ record, trackingNumber, reason }) => `
     <li>${esc(record.lineNumber ? `行${record.lineNumber}：` : "")}${esc(record.name || "氏名未取得")} / ${esc(trackingNumber || record.trackingNumber || "追跡番号未取得")} — ${esc(reason)}</li>`).join("");
   host.innerHTML = `
-    <p class="go-bank-muted">一致 ${preview.matched.length}件 / 要確認 ${preview.unmatched.length}件。保存前に対象を確認してください。</p>
-    <h5>一致した注文（自動セット対象）</h5>
+    <p class="go-bank-muted">一致 ${preview.matched.length}梱包 / 要確認 ${preview.unmatched.length}件。保存前に対象を確認してください。</p>
+    <h5>一致した同梱グループ（自動セット対象）</h5>
     ${matched || `<p class="go-bank-muted">一致する注文はありません。</p>`}
-    <button type="button" class="go-bank-submit" id="go-clickpost-track-save" ${preview.matched.length ? "" : "disabled"}>選択した${clickPostTrackingSelectedOrderIds.size}件を一括保存・発送済みにする</button>
+    <button type="button" class="go-bank-submit" id="go-clickpost-track-save" ${preview.matched.length ? "" : "disabled"}>選択した${clickPostTrackingSelectedOrderIds.size}梱包を一括保存・発送済みにする</button>
     ${unmatched ? `<h5>未一致・要確認</h5><ul>${unmatched}</ul>` : ""}
   `;
   host.querySelectorAll("[data-clickpost-tracking-select]").forEach((input) => {
@@ -2664,15 +2701,22 @@ async function previewClickPostTracking() {
     else throw new Error("履歴CSVを選択するか、履歴テキストを貼り付けてください");
     if (!records.length) throw new Error("照合できる履歴行が見つかりませんでした");
     if (!adminOrders.length) await paintAdmin();
-    const eligible = adminOrders.filter((order) => CLICKPOST_READY_STATUSES.includes(order.status));
-    const candidates = await Promise.all(eligible.map(async (order) => {
+    await Promise.all(adminOrders.filter((order) => !isShipmentExcluded(order)).map(async (order) => {
+      if (adminShipping.has(order.id)) return;
       const snapshot = await getDoc(doc(db(), "goOrders", order.id, "private", "shipping"));
-      const shipping = snapshot.exists() ? snapshot.data() : {};
-      adminShipping.set(order.id, shipping);
-      return { ...order, shipping };
+      adminShipping.set(order.id, snapshot.exists() ? snapshot.data() : {});
     }));
+    const candidates = buildShipmentGroups(adminOrders, adminShipping)
+      .filter((group) => group.orders.every((order) => CLICKPOST_READY_STATUSES.includes(order.status))
+        && !group.hasTracking)
+      .map((group) => ({
+        ...group.latestOrder,
+        shipping: adminShipping.get(group.latestOrder.id) || {},
+        shipmentGroupId: group.id,
+        shipmentOrders: group.orders
+      }));
     clickPostTrackingPreview = matchClickPostTrackingRows(records, candidates);
-    clickPostTrackingSelectedOrderIds = new Set(clickPostTrackingPreview.matched.map(({ order }) => order.id));
+    clickPostTrackingSelectedOrderIds = new Set(clickPostTrackingPreview.matched.map(({ order }) => order.shipmentGroupId || order.id));
     renderClickPostTrackingPreview();
   } catch (error) {
     console.error("clickpost tracking preview failed:", error);
@@ -2689,49 +2733,116 @@ async function saveClickPostTracking() {
     return;
   }
   const selected = clickPostTrackingPreview.matched.filter(({ order }) =>
-    clickPostTrackingSelectedOrderIds.has(order.id)
+    clickPostTrackingSelectedOrderIds.has(order.shipmentGroupId || order.id)
   );
   if (!selected.length) {
     window.showToast?.("保存する一致注文を選択してください", "info");
     return;
   }
-  if (!window.confirm(`${selected.length}件に追跡番号を登録し、発送済みにします。よろしいですか？`)) return;
+  const selectedOrderCount = selected.reduce((total, { order }) => total + (order.shipmentOrders || [order]).length, 0);
+  if (!window.confirm(`${selected.length}梱包（${selectedOrderCount}件）に追跡番号を登録し、発送済みにします。よろしいですか？`)) return;
   const button = document.getElementById("go-clickpost-track-save");
   if (button) {
     button.disabled = true;
     button.textContent = "保存中…";
   }
   try {
+    const snapshot = await getDocs(query(collection(db(), "goOrders"), orderBy("createdAt", "desc"), limit(200)));
+    const freshOrders = snapshot.docs.map((document) => ({ id: document.id, ...document.data() }));
+    const freshShipping = new Map();
+    await Promise.all(freshOrders.filter((order) => !isShipmentExcluded(order)).map(async (order) => {
+      const shippingSnapshot = await getDoc(doc(db(), "goOrders", order.id, "private", "shipping"));
+      freshShipping.set(order.id, shippingSnapshot.exists() ? shippingSnapshot.data() : {});
+    }));
+    const candidates = buildShipmentGroups(freshOrders, freshShipping)
+      .filter((group) => group.orders.every((order) => CLICKPOST_READY_STATUSES.includes(order.status))
+        && !group.hasTracking)
+      .map((group) => ({
+        ...group.latestOrder,
+        shipping: freshShipping.get(group.latestOrder.id) || {},
+        shipmentGroupId: group.id,
+        shipmentOrders: group.orders
+      }));
+    const refreshedPreview = matchClickPostTrackingRows(selected.map(({ record }) => record), candidates);
+    if (refreshedPreview.unmatched.length || refreshedPreview.matched.length !== selected.length) {
+      throw new Error("注文状態または配送先が照合後に変わりました。再照合してください");
+    }
+    const refreshedByGroup = new Map(refreshedPreview.matched.map(({ order, trackingNumber }) =>
+      [`${order.shipmentGroupId || order.id}|${trackingNumber}`, order]));
+    const refreshedSelected = selected.map((match) => {
+      const key = `${match.order.shipmentGroupId || match.order.id}|${match.trackingNumber}`;
+      const order = refreshedByGroup.get(key);
+      if (!order) throw new Error("注文状態または配送先が照合後に変わりました。再照合してください");
+      const previousMembers = (match.order.shipmentOrders || [match.order]).map((member) => member.id).sort().join("|");
+      const currentMembers = (order.shipmentOrders || [order]).map((member) => member.id).sort().join("|");
+      if (previousMembers !== currentMembers) throw new Error("同梱グループが更新されました。再照合してください");
+      return { ...match, order };
+    });
     const batch = writeBatch(db());
-    selected.forEach(({ order, trackingNumber }) => {
-      batch.update(doc(db(), "goOrders", order.id), {
-        trackingNumber,
-        status: "shipped",
-        shippedAt: serverTimestamp(),
-        updatedAt: serverTimestamp()
+    refreshedSelected.forEach(({ order, trackingNumber }) => {
+      (order.shipmentOrders || [order]).forEach((member) => {
+        batch.update(doc(db(), "goOrders", member.id), {
+          trackingNumber,
+          status: "shipped",
+          shippedAt: serverTimestamp(),
+          updatedAt: serverTimestamp()
+        });
       });
     });
     await batch.commit();
-    selected.forEach(({ order, trackingNumber }) => {
-      const current = adminOrders.find((row) => row.id === order.id);
-      if (!current) return;
-      current.trackingNumber = trackingNumber;
-      current.status = "shipped";
-      current.shippedAt = new Date();
+    adminOrders = freshOrders;
+    adminShipping = freshShipping;
+    refreshedSelected.forEach(({ order, trackingNumber }) => {
+      (order.shipmentOrders || [order]).forEach((member) => {
+        const current = adminOrders.find((row) => row.id === member.id);
+        if (!current) return;
+        current.trackingNumber = trackingNumber;
+        current.status = "shipped";
+        current.shippedAt = new Date();
+      });
     });
     clickPostTrackingPreview = null;
     clickPostTrackingSelectedOrderIds = new Set();
     await paintAdmin();
     renderClickPostTrackingPreview();
-    window.showToast?.(`${selected.length}件を発送済みにしました`, "success");
+    window.showToast?.(`${selected.length}梱包（${selectedOrderCount}件）を発送済みにしました`, "success");
   } catch (error) {
     console.error("clickpost tracking save failed:", error);
-    window.showToast?.("追跡番号の保存に失敗しました。注文状態を再読込してください", "error");
+    window.showToast?.(error?.message || "追跡番号の保存に失敗しました。注文状態を再読込してください", "error");
     if (button) {
       button.disabled = false;
       button.textContent = "一括保存に失敗しました。再読込して再照合してください";
     }
   }
+}
+function adminOrderControlsHtml(order, bank, grouped = false) {
+  const statusEditable = !["refund_pending", "refunded"].includes(order.status);
+  const paid = PAID_STATUSES.includes(order.status);
+  const statusOptions = Object.entries(STATUS_LABEL)
+    .filter(([key]) => !["refund_pending", "refunded"].includes(key) && (!grouped || key !== "shipped"))
+    .map(([key, label]) => `<option value="${key}" ${order.status === key ? "selected" : ""}>${esc(label)}</option>`)
+    .join("");
+  const bankCopy = bank ? [
+    `注文番号 ${order.orderCode || ""}`,
+    `銀行名 ${bank.bankName || ""}`,
+    `支店名 ${bank.branchName || ""}`,
+    `口座種別 ${refundBankAccountType(bank.accountType)}`,
+    `口座番号 ${bank.accountNumber || ""}`,
+    `名義カナ ${bank.accountHolderKana || ""}`
+  ].join("\n") : "";
+  return `<div class="go-admin-order-info">
+    <div class="go-bank-muted">${esc(order.transferName)} / ${esc(order.contact)} / ${yen(order.totalAmount)}</div>
+    ${adminReceiptEmailHtml(order)}
+    ${statusEditable ? `<div class="go-bank-row" style="margin-top:8px">
+      <select data-status="${esc(order.id)}">${statusOptions}${grouped && order.status === "shipped" ? `<option value="shipped" selected disabled>${esc(STATUS_LABEL.shipped)}（追跡取込）</option>` : ""}</select>
+      <button type="button" class="go-bank-copy" data-save="${esc(order.id)}">更新</button>
+    </div>` : ""}
+    ${paid ? `<button type="button" class="go-bank-copy" data-refund="${esc(order.id)}" style="margin-top:10px">確保不可・全額返金へ</button>` : ""}
+    ${order.status === "refund_pending" ? `<div class="go-bank-row" style="margin-top:10px"><span class="go-bank-status">${bank ? "入力済み" : "未入力"}</span></div>
+      ${bank ? `<div class="go-cancel-policy" style="margin-top:8px"><pre id="go-refund-copy-${esc(order.id)}" style="white-space:pre-wrap;font-family:inherit;margin:0">${esc(bankCopy)}</pre><button type="button" class="go-bank-copy" data-copy-bank="${esc(order.id)}" style="margin-top:8px">返金口座をコピー</button></div>
+      <button type="button" class="go-bank-submit" data-refund-complete="${esc(order.id)}" style="margin-top:10px">返金完了にする</button>` : ""}` : ""}
+    ${order.status === "refunded" ? `<div class="go-bank-muted" style="margin-top:8px">全額返金完了：${yen(order.refund?.amount || order.totalAmount)}${order.refund?.completedAt ? ` / ${esc(when(order.refund.completedAt))}` : ""}</div>` : ""}
+  </div>`;
 }
 async function paintAdmin() {
   const list = document.getElementById("go-admin-list");
@@ -2741,15 +2852,8 @@ async function paintAdmin() {
     const snap = await getDocs(query(collection(db(), "goOrders"), orderBy("createdAt", "desc"), limit(200)));
     adminOrders = snap.docs.map((d) => ({ id: d.id, ...d.data() }));
   }
-  const q = (document.getElementById("go-admin-q")?.value || "").trim().toLowerCase();
-  const status = document.getElementById("go-admin-status")?.value || "";
-  const rows = adminOrders.filter((order) => {
-    if (status && order.status !== status) return false;
-    if (!q) return true;
-    return [order.orderCode, order.transferName, order.contact].join(" ").toLowerCase().includes(q);
-  });
-  const eligibleRows = canManageClickPost ? rows.filter((order) => CLICKPOST_READY_STATUSES.includes(order.status)) : [];
-  await Promise.all(eligibleRows.map(async (order) => {
+  const activeOrders = adminOrders.filter((order) => !isShipmentExcluded(order));
+  await Promise.all((canManageClickPost ? activeOrders : []).map(async (order) => {
     if (adminShipping.has(order.id)) return;
     try {
       const snap = await getDoc(doc(db(), "goOrders", order.id, "private", "shipping"));
@@ -2759,44 +2863,85 @@ async function paintAdmin() {
       adminShipping.set(order.id, {});
     }
   }));
-  const readyIds = new Set(adminOrders
-    .filter((order) => CLICKPOST_READY_STATUSES.includes(order.status) && !order.shippingLabelCreatedAt && !order.trackingNumber)
-    .map((order) => order.id));
+  const shipmentGroups = buildShipmentGroups(adminOrders, adminShipping);
+  const displayedGroups = [
+    ...shipmentGroups,
+    ...adminOrders.filter(isShipmentExcluded).map((order) => ({
+      id: `shipment-${order.id}`,
+      orders: [order],
+      latestOrder: order,
+      items: new Map(),
+      totalAmount: Number(order.totalAmount) || 0,
+      totalQuantity: (order.items || []).reduce((total, item) => total + (Number(item.qty) || 0), 0),
+      hasUnpaid: false,
+      hasAddressChanges: false,
+      hasExistingShipment: !!(order.trackingNumber || order.shippingLabelCreatedAt)
+    }))
+  ];
+  const q = (document.getElementById("go-admin-q")?.value || "").trim().toLowerCase();
+  const status = document.getElementById("go-admin-status")?.value || "";
+  const matchesFilter = (order) =>
+    (!status || order.status === status)
+    && (!q || [order.orderCode, order.transferName, order.contact].join(" ").toLowerCase().includes(q));
+  const visibleGroups = displayedGroups.filter((group) => group.orders.some(matchesFilter));
+  const readyGroups = shipmentGroups.filter((group) =>
+    group.orders.every((order) => CLICKPOST_READY_STATUSES.includes(order.status))
+    && !group.hasExistingShipment
+  );
+  const readyIds = new Set(readyGroups.map((group) => group.id));
   clickPostSelectedOrderIds = new Set([...clickPostSelectedOrderIds].filter((id) => readyIds.has(id)));
-  clickPostVisibleOrderIds = eligibleRows
-    .filter((order) => !order.shippingLabelCreatedAt && !order.trackingNumber)
-    .map((order) => order.id);
+  clickPostVisibleOrderIds = canManageClickPost
+    ? readyGroups.filter((group) => group.orders.some(matchesFilter)).map((group) => group.id)
+    : [];
+  const rows = visibleGroups.flatMap((group) => group.orders);
   const refundBanks = new Map();
   await Promise.all(rows.filter((order) => order.status === "refund_pending").map(async (order) => {
     refundBanks.set(order.id, await loadRefundBank(order.id));
   }));
-  list.innerHTML = rows.map((order) => {
-    const bank = refundBanks.get(order.id);
-    const statusEditable = !["refund_pending", "refunded"].includes(order.status);
-    const paid = PAID_STATUSES.includes(order.status);
-    const bankCopy = bank ? [
-      `注文番号 ${order.orderCode || ""}`,
-      `銀行名 ${bank.bankName || ""}`,
-      `支店名 ${bank.branchName || ""}`,
-      `口座種別 ${refundBankAccountType(bank.accountType)}`,
-      `口座番号 ${bank.accountNumber || ""}`,
-      `名義カナ ${bank.accountHolderKana || ""}`
-    ].join("\n") : "";
-    return `
-    <article class="go-bank-card">
+  list.innerHTML = visibleGroups.map((group) => {
+    const latestOrder = group.latestOrder;
+    const selectable = group.orders.every((order) => CLICKPOST_READY_STATUSES.includes(order.status))
+      && !group.hasExistingShipment;
+    const shipmentContent = canManageClickPost && group.orders.some((order) => CLICKPOST_READY_STATUSES.includes(order.status))
+      ? clickPostRecipientHtml(latestOrder, adminShipping.get(latestOrder.id), {
+        selectionId: group.id,
+        selectable,
+        blockedLabel: group.hasUnpaid
+          ? "未入金あり（同梱保留）"
+          : group.hasTracking
+            ? "追跡番号登録済み"
+            : group.hasExistingShipment
+              ? "ラベル作成済み（再出力不可）"
+              : "同梱保留"
+      })
+      : "";
+    if (group.orders.length > 1) {
+      const items = [...group.items].map(([name, qty]) => `${esc(name)}×${esc(qty)}`).join("、");
+      return `<article class="go-bank-card go-shipment-group">
+        <div class="go-shipment-group-heading">
+          <strong>同梱発送グループ</strong>
+          <span class="go-bank-status">同梱（${group.orders.length}件・合計${esc(group.totalQuantity)}枚 / ${yen(group.totalAmount)}）</span>
+        </div>
+        ${group.hasUnpaid ? `<p class="go-shipment-warning">未入金あり（同梱保留）</p>` : ""}
+        ${group.hasAddressChanges ? `<p class="go-shipment-warning">住所変更あり。最新注文の配送先を採用します。</p>` : ""}
+        <p class="go-bank-muted">${items}</p>
+        ${shipmentContent}
+        <div class="go-shipment-orders">${group.orders.slice().reverse().map((order) => `
+          <details class="go-admin-order">
+            <summary><strong>${esc(order.orderCode || order.id)}</strong><span class="go-bank-status">${esc(STATUS_LABEL[order.status] || order.status)}</span></summary>
+            <div class="go-admin-order-detail">
+              <p class="go-bank-muted">${(order.items || []).map((item) => `${esc(item.memberName)}×${esc(item.qty)}`).join("、")} / ${yen(order.totalAmount)}</p>
+              ${adminOrderControlsHtml(order, refundBanks.get(order.id), true)}
+            </div>
+          </details>`).join("")}</div>
+      </article>`;
+    }
+    const order = group.orders[0];
+    return `<article class="go-bank-card">
       <div style="display:flex;justify-content:space-between;gap:8px"><strong>${esc(order.orderCode)}</strong><span class="go-bank-status">${esc(STATUS_LABEL[order.status] || "")}</span></div>
       <div class="go-bank-muted">${esc(order.transferName)} / ${esc(order.contact)} / ${yen(order.totalAmount)}</div>
-      ${canManageClickPost && CLICKPOST_READY_STATUSES.includes(order.status) ? clickPostRecipientHtml(order, adminShipping.get(order.id)) : ""}
-      ${adminReceiptEmailHtml(order)}
-      ${statusEditable ? `<div class="go-bank-row" style="margin-top:8px">
-        <select data-status="${esc(order.id)}">${Object.entries(STATUS_LABEL).filter(([k]) => !["refund_pending", "refunded"].includes(k)).map(([k, v]) => `<option value="${k}" ${order.status === k ? "selected" : ""}>${esc(v)}</option>`).join("")}</select>
-        <button type="button" class="go-bank-copy" data-save="${esc(order.id)}">更新</button>
-      </div>` : ""}
-      ${paid ? `<button type="button" class="go-bank-copy" data-refund="${esc(order.id)}" style="margin-top:10px">確保不可・全額返金へ</button>` : ""}
-      ${order.status === "refund_pending" ? `<div class="go-bank-row" style="margin-top:10px"><span class="go-bank-status">${bank ? "入力済み" : "未入力"}</span></div>
-        ${bank ? `<div class="go-cancel-policy" style="margin-top:8px"><pre id="go-refund-copy-${esc(order.id)}" style="white-space:pre-wrap;font-family:inherit;margin:0">${esc(bankCopy)}</pre><button type="button" class="go-bank-copy" data-copy-bank="${esc(order.id)}" style="margin-top:8px">返金口座をコピー</button></div>
-        <button type="button" class="go-bank-submit" data-refund-complete="${esc(order.id)}" style="margin-top:10px">返金完了にする</button>` : ""}` : ""}
-      ${order.status === "refunded" ? `<div class="go-bank-muted" style="margin-top:8px">全額返金完了：${yen(order.refund?.amount || order.totalAmount)}${order.refund?.completedAt ? ` / ${esc(when(order.refund.completedAt))}` : ""}</div>` : ""}
+      ${shipmentContent}
+      ${adminOrderControlsHtml(order, refundBanks.get(order.id))}
     </article>`;
   }).join("") || `<p class="go-bank-muted">該当する応募はありません。</p>`;
   list.querySelectorAll("[data-clickpost-select]").forEach((input) => {
@@ -2820,6 +2965,10 @@ async function paintAdmin() {
       const next = list.querySelector(`[data-status="${id}"]`).value;
       const row = adminOrders.find((order) => order.id === id);
       if (!row) return;
+      if (next === "shipped" && button.closest(".go-shipment-group")) {
+        window.showToast?.("同梱注文はクリックポスト追跡番号の一括取込で発送済みにしてください", "error");
+        return;
+      }
       if (next === "cancelled" && PAID_STATUSES.includes(row.status)) {
         window.showToast?.("入金済み注文は購入者都合のキャンセルにはできません", "error");
         return;
@@ -2914,38 +3063,77 @@ async function exportClickPostCsv() {
     return;
   }
   if (warning) warning.textContent = "";
-  const selected = adminOrders.filter((order) =>
-    clickPostSelectedOrderIds.has(order.id)
-    && CLICKPOST_READY_STATUSES.includes(order.status)
-    && !order.shippingLabelCreatedAt
-    && !order.trackingNumber
-  );
-  if (!selected.length) {
+  const selectedIds = new Set(clickPostSelectedOrderIds);
+  if (!selectedIds.size) {
     window.showToast?.("発送待ち注文を選択してください", "info");
     return;
   }
-  const contents = document.getElementById("go-clickpost-content")?.value.trim() || "";
-  const validOrders = [];
+  let selectedGroups;
+  button.disabled = true;
+  button.textContent = "注文状態を確認中…";
+  try {
+    const snapshot = await getDocs(query(collection(db(), "goOrders"), orderBy("createdAt", "desc"), limit(200)));
+    adminOrders = snapshot.docs.map((document) => ({ id: document.id, ...document.data() }));
+    adminShipping = new Map();
+    await Promise.all(adminOrders.filter((order) => !isShipmentExcluded(order)).map(async (order) => {
+      const shippingSnapshot = await getDoc(doc(db(), "goOrders", order.id, "private", "shipping"));
+      adminShipping.set(order.id, shippingSnapshot.exists() ? shippingSnapshot.data() : {});
+    }));
+    selectedGroups = buildShipmentGroups(adminOrders, adminShipping)
+      .filter((group) => selectedIds.has(group.id));
+  } catch (error) {
+    console.error("clickpost order refresh failed:", error);
+    if (warning) warning.textContent = "注文・配送先を最新状態に更新できませんでした。CSVは出力していません。";
+    window.showToast?.("注文状態を再確認できませんでした。再読込してください", "error");
+    button.disabled = false;
+    button.textContent = "クリックポストCSV出力";
+    return;
+  }
+  button.disabled = false;
+  button.textContent = "クリックポストCSV出力";
+  if (!selectedGroups.length) {
+    window.showToast?.("同梱グループを再読込してから選択してください", "error");
+    return;
+  }
+  const currentGroups = selectedGroups;
+  const validGroups = [];
   const recipients = [];
   const errors = [];
-  for (const order of selected) {
+  for (const group of currentGroups) {
+    const order = group.latestOrder;
+    if (group.orders.some((member) => ["pending", "awaiting_payment", "reported"].includes(member.status))) {
+      errors.push({ order, reason: "未入金あり（同梱保留）" });
+      continue;
+    }
+    if (!group.orders.every((member) => CLICKPOST_READY_STATUSES.includes(member.status))) {
+      errors.push({ order, reason: "グループ内の全注文が発送可能な入金確認済みではありません" });
+      continue;
+    }
+    if (group.hasExistingShipment) {
+      errors.push({ order, reason: "ラベル作成済みまたは追跡番号登録済みの注文が含まれています" });
+      continue;
+    }
+    const contents = group.orders.length > 1
+      ? clickPostGroupContents(group.totalQuantity, group.orders.length)
+      : document.getElementById("go-clickpost-content")?.value.trim() || "";
     const result = prepareClickPostRecipient(adminShipping.get(order.id), contents);
     if (result.error) errors.push({ order, reason: result.error });
     else {
-      validOrders.push(order);
+      validGroups.push(group);
       recipients.push(result.recipient);
     }
   }
   if (warning) warning.textContent = errors.length
     ? `出力対象から除外する注文:\n${clickPostErrorText(errors)}`
     : "";
-  if (!validOrders.length) {
+  if (!validGroups.length) {
     window.showToast?.("出力できる配送先がありません。警告を確認してください", "error");
     return;
   }
-  if (errors.length && !window.confirm(`${errors.length}件は住所などに不備があるため除外します。\n${clickPostErrorText(errors)}\n\n有効な${validOrders.length}件だけ出力しますか？`)) return;
-  const fileCount = Math.ceil(validOrders.length / 40);
-  if (fileCount > 1 && !window.confirm(`${validOrders.length}件を${fileCount}個のCSV（1ファイル最大40件）に分割してダウンロードします。続行しますか？`)) return;
+  const orderCount = validGroups.reduce((total, group) => total + group.orders.length, 0);
+  if (errors.length && !window.confirm(`${errors.length}梱包は未入金または住所などに不備があるため除外します。\n${clickPostErrorText(errors)}\n\n有効な${validGroups.length}梱包だけ出力しますか？`)) return;
+  const fileCount = Math.ceil(validGroups.length / 40);
+  if (fileCount > 1 && !window.confirm(`${validGroups.length}梱包を${fileCount}個のCSV（1ファイル最大40件）に分割してダウンロードします。続行しますか？`)) return;
 
   button.disabled = true;
   button.textContent = "作成中…";
@@ -2974,23 +3162,25 @@ async function exportClickPostCsv() {
     if (document.getElementById("go-clickpost-mark-created")?.checked) {
       const batch = writeBatch(db());
       const createdAt = serverTimestamp();
-      validOrders.forEach((order) => {
-        batch.update(doc(db(), "goOrders", order.id), {
-          shippingLabelCreatedAt: createdAt,
-          shippingLabelMemo: "クリックポストCSV出力",
-          updatedAt: serverTimestamp()
+      validGroups.forEach((group) => {
+        group.orders.forEach((order) => {
+          batch.update(doc(db(), "goOrders", order.id), {
+            shippingLabelCreatedAt: createdAt,
+            shippingLabelMemo: "クリックポストCSV出力",
+            updatedAt: serverTimestamp()
+          });
         });
       });
       await batch.commit();
-      validOrders.forEach((order) => {
+      validGroups.forEach((group) => group.orders.forEach((order) => {
         order.shippingLabelCreatedAt = new Date();
         order.shippingLabelMemo = "クリックポストCSV出力";
-        clickPostSelectedOrderIds.delete(order.id);
-      });
+        clickPostSelectedOrderIds.delete(group.id);
+      }));
       if (warning && errors.length) warning.textContent += "\nラベル作成済みとして記録しました。";
       await paintAdmin();
     }
-    window.showToast?.(`${validOrders.length}件のクリックポストCSVを作成しました`, "success");
+    window.showToast?.(`${validGroups.length}梱包（${orderCount}件）分のクリックポストCSVを作成しました`, "success");
   } catch (error) {
     console.error("clickpost CSV export failed:", error);
     const message = downloadStarted
