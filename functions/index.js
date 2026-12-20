@@ -6837,6 +6837,52 @@ async function copyGoBankAccountToOrder(orderId, campaignId) {
   return payload;
 }
 
+const GO_ADMIN_NOTIFICATION_LABELS = {
+  awaiting_payment: "入金待ち",
+  reported: "振込報告済",
+  confirmed: "入金確認済",
+  paid: "入金確認済",
+  shipped: "発送済",
+  cancelled: "キャンセル",
+  expired: "期限切れ"
+};
+
+async function notifyGoAdmins(orderId, order, event) {
+  const label = GO_ADMIN_NOTIFICATION_LABELS[order.status];
+  if (!label) return;
+  const eventKey = createHash("sha256")
+    .update(`${event.id}|${orderId}|${order.status}`)
+    .digest("hex")
+    .slice(0, 40);
+  const orderCode = String(order.orderCode || orderId);
+  await Promise.all(ADMIN_UIDS.map((uid) => notify(uid, {
+    id: `go-admin-${eventKey}`,
+    text: `注文 ${orderCode} が「${label}」になりました。`,
+    type: "info",
+    title: "共同購入の更新",
+    link: { k: "admin", id: "go", url: `${SITE}admin.html#go` },
+    once: true
+  })));
+}
+
+exports.notifyGoAdminsOnOrderCreated = onDocumentCreated("goOrders/{orderId}", async (event) => {
+  const order = event.data?.data() || {};
+  if (order.campaignId !== "official" || order.status !== "awaiting_payment") return;
+  await notifyGoAdmins(event.params.orderId, order, event);
+});
+
+exports.notifyGoAdminsOnOrderUpdated = onDocumentUpdated("goOrders/{orderId}", async (event) => {
+  const before = event.data?.before?.data() || {};
+  const after = event.data?.after?.data() || {};
+  if (after.campaignId !== "official" || !GO_ADMIN_NOTIFICATION_LABELS[after.status]) return;
+  const shippedDetailsChanged = after.status === "shipped"
+    && /^\d{12}$/.test(String(after.trackingNumber || ""))
+    && (before.status !== "shipped" || before.trackingNumber !== after.trackingNumber);
+  const statusLabelChanged = GO_ADMIN_NOTIFICATION_LABELS[before.status] !== GO_ADMIN_NOTIFICATION_LABELS[after.status];
+  if (after.status === "shipped" ? !shippedDetailsChanged : !statusLabelChanged) return;
+  await notifyGoAdmins(event.params.orderId, after, event);
+});
+
 // 応募作成時（初期ステータスは入金待ち）に振込先を本人専用領域へコピーする
 exports.onGoOrderCreated = onDocumentCreated("goOrders/{orderId}", async (event) => {
   const snap = event.data;

@@ -2501,6 +2501,10 @@ window.triggerHeartPop = function(button) {
         }
         return;
       }
+      if (t?.type === "admin") {
+        window.location.assign(t.id === "go" ? "./admin.html#go" : "./admin.html");
+        return;
+      }
       if (!t || !t.type) return;
       if (t.type === "trade" && t.id) {
         closeNotificationsModal();
@@ -4977,6 +4981,10 @@ window.triggerHeartPop = function(button) {
 
     window.openAdminModal = function() { 
       if (!isAdmin()) return; 
+      if (new URLSearchParams(location.search).get("adminConsole") !== "embed") {
+        window.location.assign("./admin.html");
+        return;
+      }
       // 通常ページとして開く（浮きモーダルにしない）
       if (typeof window.switchTab === "function") window.switchTab("admin");
       if (typeof window.switchAdminTab === "function") window.switchAdminTab(adminTab || "stats");

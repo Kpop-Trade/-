@@ -804,7 +804,7 @@
     window.setTimeout(() => {
       if (action === "go") window.openAutoGoModal?.();
       else if (action === "drafts") window.openListingDraftsPanel?.();
-      else if (action === "go-admin") window.location.href = "./go-admin.html";
+      else if (action === "go-admin") window.location.href = "./admin.html#go";
       else if (action === "admin") window.openAdminModal?.();
       else if (action === "settings") {
         if (!currentUser()) window.login?.();

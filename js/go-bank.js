@@ -3254,7 +3254,7 @@ async function exportCsv() {
   }
 }
 window.openGoBankAdmin = () => {
-  window.location.href = "./go-admin.html";
+  window.location.href = "./admin.html#go";
 };
 
 if (document.readyState === "loading") document.addEventListener("DOMContentLoaded", subscribe);
