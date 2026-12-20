@@ -39,7 +39,9 @@ function cleanupLocalStorageCaches(reason = "startup") {
         const parsed = JSON.parse(value);
         const savedAt = Number(parsed?.savedAt || parsed?.at || parsed?.cachedAt || 0);
         stale = savedAt > 0 && Date.now() - savedAt > LOCAL_STORAGE_CACHE_TTL_MS;
-      } catch (_) {}
+      } catch (error) {
+        console.warn("GO admin notification link is invalid:", error?.message || error);
+      }
       if (underQuotaPressure || stale || value.length * 2 > LOCAL_STORAGE_CACHE_MAX_BYTES) {
         candidates.push({ key, bytes: value.length * 2 });
       }
@@ -2502,7 +2504,20 @@ window.triggerHeartPop = function(button) {
         return;
       }
       if (t?.type === "admin") {
-        window.location.assign(t.id === "go" ? "./admin.html#go" : "./admin.html");
+        let goAdminUrl = "";
+        try {
+          const candidate = new URL(n.link?.url || "", window.location.href);
+          if (candidate.origin === window.location.origin && candidate.pathname.endsWith("/go-admin.html")) {
+            goAdminUrl = candidate.href;
+          }
+        } catch (_) {}
+        window.location.assign(goAdminUrl || (t.id === "go" ? "./go-admin.html" : "./admin.html"));
+        return;
+      }
+      if (t?.type === "go" && t.id) {
+        closeNotificationsModal();
+        if (typeof window.openGoOrderStatus === "function") window.openGoOrderStatus(t.id);
+        else window.location.assign("./");
         return;
       }
       if (!t || !t.type) return;

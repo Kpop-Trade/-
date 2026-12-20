@@ -1799,7 +1799,9 @@ async function renderMyOrders(orderId = "") {
   await Promise.all(orders.filter((order) => order.status === "refund_pending").map(async (order) => {
     refundBanks.set(order.id, await loadRefundBank(order.id));
   }));
-  const initialOpenId = orders.find((order) => ["pending", "awaiting_payment"].includes(order.status))?.id;
+  const initialOpenId = orders.some((order) => order.id === orderId)
+    ? orderId
+    : orders.find((order) => ["pending", "awaiting_payment"].includes(order.status))?.id;
   const emailOrder = orders.find((order) => !["cancelled", "refunded"].includes(order.status));
   const bankOrder = orders.find((order) => order.status === "awaiting_payment");
   const shipmentGroups = buildShipmentGroups(orders);
@@ -1840,13 +1842,13 @@ async function renderMyOrders(orderId = "") {
   bindGallery(body());
   if (bankOrder) revealBank(bankOrder);
 }
-function openOrderStatus() {
+function openOrderStatus(orderId = "") {
   if (!uid()) {
     window.openAuthChoiceModal?.() || window.login?.();
     return;
   }
   modal(true);
-  renderMyOrders().catch((error) => {
+  renderMyOrders(orderId).catch((error) => {
     console.warn("go order status:", error?.code || error);
     window.showToast?.("申込状況を表示できませんでした", "error");
   });
@@ -3254,7 +3256,7 @@ async function exportCsv() {
   }
 }
 window.openGoBankAdmin = () => {
-  window.location.href = "./admin.html#go";
+  window.location.href = "./go-admin.html";
 };
 
 if (document.readyState === "loading") document.addEventListener("DOMContentLoaded", subscribe);

@@ -54,6 +54,12 @@ h3 { font-size: 15px; margin-bottom: 8px; }
 .button-outline { color: var(--rose); background: #fff; }
 .button-muted { color: #514a50; border-color: var(--line); background: #fff; }
 .button:disabled { opacity: .55; cursor: wait; }
+.topbar .button { white-space: nowrap; flex-shrink: 0; }
+.notification-badge {
+  flex: 0 0 auto; border: 1px solid var(--rose); border-radius: 999px;
+  padding: 8px 11px; color: var(--rose); background: #fff; white-space: nowrap;
+}
+.notification-badge span { font-weight: 750; }
 .quick-links, .chips, .filters, .actions, .inline-controls { display: flex; align-items: center; flex-wrap: wrap; gap: 8px; }
 .quick-link, .chip {
   border: 1px solid var(--line); border-radius: 999px; padding: 8px 12px;

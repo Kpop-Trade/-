@@ -1,7 +1,7 @@
 import { getApps, getApp, initializeApp } from "https://www.gstatic.com/firebasejs/10.8.0/firebase-app.js";
 import { getAuth, onAuthStateChanged } from "https://www.gstatic.com/firebasejs/10.8.0/firebase-auth.js";
 import {
-  collection, doc, getDoc, getDocs, limit, orderBy, query, serverTimestamp, startAfter, writeBatch
+  collection, doc, getDoc, getDocs, limit, orderBy, query, serverTimestamp, startAfter, updateDoc, writeBatch
 } from "https://www.gstatic.com/firebasejs/10.8.0/firebase-firestore.js";
 import { getFunctions, httpsCallable } from "https://www.gstatic.com/firebasejs/10.8.0/firebase-functions.js";
 import { getPersistentFirestore } from "./firestore-db.js";
@@ -26,15 +26,20 @@ const STATUS = {
 };
 const PAID = new Set(["confirmed", "paid"]);
 const SHIP_READY = new Set(["confirmed", "paid", "preparing"]);
+const pageParams = new URLSearchParams(window.location.search);
+const requestedTab = pageParams.get("tab");
 const app = getApps().length ? getApp() : initializeApp(firebaseConfig);
 const auth = getAuth(app);
 const db = getPersistentFirestore(app);
 const functions = getFunctions(app, "asia-northeast1");
 const state = {
-  orders: [], shipping: new Map(), batches: [], emailLogs: [], campaignRecords: new Map(),
+  orders: [], shipping: new Map(), batches: [], emailLogs: [], adminNotifications: [], campaignRecords: new Map(),
   campaignId: "", statusFilter: "all", search: "", selectedGroups: new Set(),
-  trackingPreview: null, activeTab: "dashboard"
+  trackingPreview: null,
+  activeTab: ["dashboard", "orders", "shipping", "history"].includes(requestedTab) ? requestedTab : "dashboard",
+  deepLinkOrderId: pageParams.get("orderId") || ""
 };
+if (pageParams.get("filter") === "review") state.statusFilter = "review";
 const $ = (selector, root = document) => root.querySelector(selector);
 const $$ = (selector, root = document) => [...root.querySelectorAll(selector)];
 const esc = (value) => String(value ?? "").replace(/[&<>"']/g, (char) => ({
@@ -84,17 +89,33 @@ async function loadData() {
     const shippingSnap = await getDoc(doc(db, "goOrders", order.id, "private", "shipping"));
     state.shipping.set(order.id, shippingSnap.exists() ? shippingSnap.data() : {});
   }));
-  const [batchSnap, emailSnap, campaignSnap] = await Promise.all([
+  const [batchSnap, emailSnap, campaignSnap, notificationSnap] = await Promise.all([
     getDocs(query(collection(db, "goClickPostBatches"), orderBy("createdAt", "desc"), limit(100))),
     getDocs(query(collection(db, "goShipmentEmailLogs"), orderBy("updatedAt", "desc"), limit(100))),
-    getDocs(collection(db, "goCampaigns"))
+    getDocs(collection(db, "goCampaigns")),
+    getDocs(collection(db, "users", auth.currentUser.uid, "notifications"))
   ]);
   state.batches = batchSnap.docs.map((entry) => ({ id: entry.id, ...entry.data() }));
   state.emailLogs = emailSnap.docs.map((entry) => ({ id: entry.id, ...entry.data() }));
+  state.adminNotifications = notificationSnap.docs
+    .map((entry) => ({ id: entry.id, ...entry.data() }))
+    .sort((a, b) => (b.createdAt?.toMillis?.() || 0) - (a.createdAt?.toMillis?.() || 0));
   state.campaignRecords = new Map(campaignSnap.docs.map((entry) => [entry.id, entry.data()]));
   const ids = campaigns();
   if (state.campaignId && !ids.includes(state.campaignId)) state.campaignId = "";
   render();
+  renderNotificationBadge();
+  if (state.deepLinkOrderId) {
+    const target = document.getElementById(`go-order-${state.deepLinkOrderId}`);
+    target?.scrollIntoView({ behavior: "smooth", block: "center" });
+    state.deepLinkOrderId = "";
+  }
+}
+
+function renderNotificationBadge() {
+  const unread = state.adminNotifications.filter((notification) => notification.read !== true).length;
+  const badge = $("#admin-notification-count");
+  if (badge) badge.textContent = unread > 99 ? "99+" : String(unread);
 }
 
 function campaignPicker() {
@@ -200,7 +221,7 @@ function orderCard(order) {
   const ship = state.shipping.get(order.id) || {};
   const options = Object.entries(STATUS).filter(([key]) => key !== "shipped" || order.status === "shipped").map(([key, label]) =>
     `<option value="${key}" ${order.status === key ? "selected" : ""}>${esc(label)}</option>`).join("");
-  return `<div class="order-row">
+  return `<div class="order-row" id="go-order-${esc(order.id)}">
     <div class="order-summary"><strong class="order-code">${esc(order.orderCode || order.id)}</strong><span class="badge">${esc(STATUS[order.status] || order.status)}</span></div>
     <p class="item-list">${(order.items || []).map((item) => `${esc(item.memberName)} × ${esc(item.qty)}`).join("、") || "明細なし"}</p>
     <p class="order-info">振込名義 ${esc(order.transferName || "—")} / 氏名 ${esc(ship.name || "—")} / ${esc(order.buyerEmail || "メール未登録")}<br>${money(order.totalAmount)} ・ ${esc(order.contact || "")}</p>
@@ -490,6 +511,13 @@ async function saveTrackingMatches() {
 }
 
 function renderHistory() {
+  const unreadNotifications = state.adminNotifications.filter((notification) => notification.read !== true);
+  const notificationRows = unreadNotifications.map((notification) => `<div class="log-row">
+    <div class="log-main"><strong>${esc(notification.title || "共同購入の通知")}</strong>
+      <div class="muted">${esc(notification.text || "")} ・ ${esc(dateText(notification.createdAt))}</div>
+      ${notification.link?.url ? `<a class="tracking" href="${esc(notification.link.url)}">注文を開く</a>` : ""}</div>
+    <button class="button button-outline" type="button" data-notification-read="${esc(notification.id)}">既読にする</button>
+  </div>`).join("");
   const batches = state.batches.map((batch) => `<div class="log-row"><div class="log-main"><strong>${esc(batch.fileName || batch.id)}</strong>
     <div class="muted">${esc(dateText(batch.createdAt))} ・ ${Number(batch.packageCount) || 0}梱包 / ${Number(batch.orderCount) || 0}注文</div></div>
     <span class="badge">${esc(batch.batchId || batch.id)}</span></div>`).join("");
@@ -501,8 +529,10 @@ function renderHistory() {
     .map((order) => `<div class="log-row"><div class="log-main"><strong>入金確認 receipt ・ ${esc(order.orderCode || order.id)}</strong>
       <div class="muted">${esc(order.buyerEmail || order.receiptEmailTo || "宛先未登録")} ・ ${esc(order.receiptEmailSentAt ? dateText(order.receiptEmailSentAt) : order.receiptEmailError || "未送信")}</div></div>
       <button class="button button-outline" type="button" data-receipt="${esc(order.id)}">再送</button></div>`).join("");
-  $("#history").innerHTML = `<div><h1>履歴・メール</h1><p class="subtle">CSV出力バッチと入金確認・発送完了メールの送信結果</p></div>
+  $("#history").innerHTML = `<div><h1>履歴・メールログ</h1><p class="subtle">管理者向け通知、CSV出力バッチと入金確認・発送完了メールの送信結果</p></div>
     ${campaignPicker()}
+    <section class="section-card"><div class="section-title"><h2>管理者向け通知（未読 ${unreadNotifications.length}件）</h2></div>
+      <div class="log-list">${notificationRows || `<div class="empty">未読通知はありません。</div>`}</div></section>
     <section class="section-card"><h2>クリックポストCSVバッチ</h2><div class="log-list">${batches || `<div class="empty">出力履歴はありません。</div>`}</div></section>
     <section class="section-card"><h2>発送完了メール（shipping）</h2><div class="log-list">${emails || `<div class="empty">発送メールの記録はありません。</div>`}</div></section>
     <section class="section-card"><h2>入金確認メール（receipt）</h2><div class="log-list">${receiptRows || `<div class="empty">入金確認メールの記録はありません。</div>`}</div></section>`;
@@ -552,6 +582,19 @@ async function sendEmail(type, id) {
   }
 }
 
+async function markNotificationRead(notificationId) {
+  try {
+    await updateDoc(doc(db, "users", auth.currentUser.uid, "notifications", notificationId), { read: true });
+    const notification = state.adminNotifications.find((item) => item.id === notificationId);
+    if (notification) notification.read = true;
+    renderHistory();
+    renderNotificationBadge();
+  } catch (error) {
+    console.error("GO admin notification update failed", error);
+    window.alert(`通知を既読にできませんでした: ${error.message || "不明なエラー"}`);
+  }
+}
+
 document.addEventListener("click", (event) => {
   const tab = event.target.closest("[data-tab]");
   if (tab) { state.activeTab = tab.dataset.tab; render(); return; }
@@ -574,6 +617,8 @@ document.addEventListener("click", (event) => {
   if (receipt) { sendEmail("receipt", receipt.dataset.receipt); return; }
   const shipping = event.target.closest("[data-shipping-email]");
   if (shipping) sendEmail("shipping", shipping.dataset.shippingEmail);
+  const notification = event.target.closest("[data-notification-read]");
+  if (notification) markNotificationRead(notification.dataset.notificationRead);
 });
 document.addEventListener("input", (event) => {
   if (event.target.id === "order-search") {
