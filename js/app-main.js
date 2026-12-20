@@ -12528,7 +12528,7 @@ document.addEventListener("DOMContentLoaded",()=>{const mi=document.getElementBy
     }
     function shopOfficialRecord() {
       const banner = document.getElementById("go-bank-banner");
-      if (!banner || banner.classList.contains("hidden")) return null;
+      if (!banner || banner.dataset.deleted === "true" || banner.classList.contains("hidden")) return null;
       const title = String(document.getElementById("go-bank-banner-text")?.textContent || "公式 共同購入").trim();
       const cover = document.getElementById("go-bank-banner-cover");
       const ended = /受付終了/.test(title);
@@ -12636,24 +12636,14 @@ document.addEventListener("DOMContentLoaded",()=>{const mi=document.getElementBy
       ).join("");
 
       const featured = activeItems.slice(0, 6);
-      const heroItems = featured.length ? featured : [{
-        kind: "official",
-        id: "",
-        title: "公式共同購入",
-        description: "現在受付中の企画はありません",
-        group: "",
-        status: "受付終了",
-        ended: true,
-        image: ""
-      }];
-      track.innerHTML = heroItems.map((item) => {
+      track.innerHTML = featured.map((item) => {
         const image = item.image ? `<img class="shop-hero-image" src="${escapeHtml(item.image)}" alt="" loading="lazy" decoding="async">` : "";
         const subtitle = item.description || item.priceText || "詳細を見て応募できます";
         const content = `${image}<span class="shop-hero-copy"><span class="shop-status">${escapeHtml(item.status)}</span><strong class="shop-hero-title">${escapeHtml(item.title)}</strong><span class="shop-hero-subtitle">${escapeHtml(subtitle)}</span><span class="shop-hero-ship">税込・送料込 · ※日本国内のみ</span><span class="shop-hero-cta">詳細・応募へ <span aria-hidden="true">›</span></span></span>`;
         return shopOpenButton(item, `shop-hero-card${image ? " has-image" : ""}`, content);
       }).join("");
-      dots.innerHTML = heroItems.length > 1
-        ? heroItems.map((_, index) => `<button type="button" class="shop-hero-dot${index === 0 ? " is-active" : ""}" aria-label="バナー ${index + 1}" aria-current="${index === 0 ? "true" : "false"}" onclick="window.selectShopHero(${index})"></button>`).join("")
+      dots.innerHTML = featured.length > 1
+        ? featured.map((_, index) => `<button type="button" class="shop-hero-dot${index === 0 ? " is-active" : ""}" aria-label="バナー ${index + 1}" aria-current="${index === 0 ? "true" : "false"}" onclick="window.selectShopHero(${index})"></button>`).join("")
         : "";
 
       const filtered = items.filter(shopFilterMatches);

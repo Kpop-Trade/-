@@ -74,6 +74,7 @@ function storage() { return getStorage(getApp()); }
 function uid() { return window.currentUser?.uid || window.auth?.currentUser?.uid || ""; }
 function isGoAdmin() { return typeof window.isAdmin === "function" && window.isAdmin(); }
 function authEmail() { return String(window.auth?.currentUser?.email || window.currentUser?.email || "").trim(); }
+function campaignDeleted() { return campaign?.deleted === true || !!campaign?.deletedAt; }
 function campaignStatus() { return goCampaignStatus(campaign); }
 function campaignAccepting() { return campaignStatus() === "受付中"; }
 function campaignStatusNotice(status = campaignStatus()) {
@@ -1119,6 +1120,10 @@ function renderShop() {
   reconcileCartStorage();
   setSheetMode("shop");
   title("公式 共同購入");
+  if (campaignDeleted()) {
+    body().innerHTML = `<p class="go-bank-status" role="status">この募集は削除されました。購入履歴は申込履歴から確認できます。</p>`;
+    return;
+  }
   const members = offeredMembers();
   const accepting = campaignAccepting();
   const recruitmentStatus = campaignStatus();
@@ -1989,6 +1994,10 @@ async function reportOrder(id, button) {
 
 async function openSheet() {
   if (!campaign) return;
+  if (campaignDeleted()) {
+    window.showToast?.("この募集は削除されました", "info");
+    return;
+  }
   if (!uid()) { window.openAuthChoiceModal?.() || window.login?.(); return; }
   modal(true);
   renderShop();
@@ -2126,7 +2135,9 @@ function applyBanner() {
   const banner = document.getElementById("go-bank-banner");
   const text = document.getElementById("go-bank-banner-text");
   if (banner) {
-    const show = !!campaign && (!!campaign.active || !!campaign.startAt || !!campaign.endAt);
+    const deleted = campaignDeleted();
+    const show = !deleted && !!campaign && (!!campaign.active || !!campaign.startAt || !!campaign.endAt);
+    banner.dataset.deleted = String(deleted);
     banner.classList.toggle("hidden", !show);
     if (text && show) text.textContent = campaignBannerText();
   }
