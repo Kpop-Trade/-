@@ -5,7 +5,7 @@ import { getAuth, onAuthStateChanged } from "https://www.gstatic.com/firebasejs/
 import { getStorage, ref as storageRef, uploadBytesResumable, getDownloadURL, deleteObject } from "https://www.gstatic.com/firebasejs/10.8.0/firebase-storage.js";
 import { chunkClickPostRecipients, clickPostContentsWidth, clickPostCsvText, encodeWindows31J, normalizePostalCode, prepareClickPostRecipient } from "./clickpost-csv.mjs?v=20261220-shipment-groups";
 import { decodeClickPostCsvBytes, matchClickPostTrackingRows, parseClickPostHistoryCsv, parseClickPostHistoryText } from "./clickpost-tracking.mjs?v=20261219-tracking-import";
-import { buildShipmentGroups, clickPostGroupContents, isShipmentExcluded } from "./go-shipment-groups.mjs?v=20261220-shipment-groups";
+import { buildShipmentGroups, clickPostGroupContents, isShipmentExcluded } from "./go-shipment-groups.mjs?v=20261220-manual-shipment-groups";
 import { fromJstDateTimeLocal, goCampaignStatus, toJstDateTimeLocal } from "./go-campaign-schedule.mjs?v=20261220-campaign-members";
 import { isCampaignMemberSelected } from "./go-campaign-members.mjs?v=20261220-campaign-members";
 
@@ -2745,9 +2745,10 @@ async function copyClickPostField(orderId, field, button) {
     window.showToast?.("管理者権限が必要です", "error");
     return;
   }
-  const shipping = adminShipping.get(orderId) || {};
   const selectedGroup = buildShipmentGroups(adminOrders, adminShipping)
     .find((group) => group.orders.some((order) => order.id === orderId));
+  const addressOrder = selectedGroup?.addressOrder || adminOrders.find((order) => order.id === orderId);
+  const shipping = adminShipping.get(addressOrder?.id || orderId) || {};
   const content = selectedGroup?.orders.length > 1
     ? clickPostGroupContents(selectedGroup.totalQuantity, selectedGroup.orders.length)
     : document.getElementById("go-clickpost-content")?.value.trim() || "";
@@ -2865,7 +2866,7 @@ async function previewClickPostTracking() {
         && !group.hasTracking)
       .map((group) => ({
         ...group.latestOrder,
-        shipping: adminShipping.get(group.latestOrder.id) || {},
+        shipping: adminShipping.get((group.addressOrder || group.latestOrder).id) || {},
         shipmentGroupId: group.id,
         shipmentOrders: group.orders
       }));
@@ -2913,7 +2914,7 @@ async function saveClickPostTracking() {
         && !group.hasTracking)
       .map((group) => ({
         ...group.latestOrder,
-        shipping: freshShipping.get(group.latestOrder.id) || {},
+        shipping: freshShipping.get((group.addressOrder || group.latestOrder).id) || {},
         shipmentGroupId: group.id,
         shipmentOrders: group.orders
       }));
@@ -3058,7 +3059,7 @@ async function paintAdmin() {
     const selectable = group.orders.every((order) => CLICKPOST_READY_STATUSES.includes(order.status))
       && !group.hasExistingShipment;
     const shipmentContent = canManageClickPost && group.orders.some((order) => CLICKPOST_READY_STATUSES.includes(order.status))
-      ? clickPostRecipientHtml(latestOrder, adminShipping.get(latestOrder.id), {
+      ? clickPostRecipientHtml(latestOrder, adminShipping.get((group.addressOrder || latestOrder).id), {
         selectionId: group.id,
         selectable,
         blockedLabel: group.hasUnpaid
@@ -3074,11 +3075,11 @@ async function paintAdmin() {
       const items = [...group.items].map(([name, qty]) => `${esc(name)}×${esc(qty)}`).join("、");
       return `<article class="go-bank-card go-shipment-group">
         <div class="go-shipment-group-heading">
-          <strong>同梱発送グループ</strong>
+          <strong>${group.isManual ? "手動同梱グループ" : "同梱発送グループ"}</strong>
           <span class="go-bank-status">同梱（${group.orders.length}件・合計${esc(group.totalQuantity)}枚 / ${yen(group.totalAmount)}）</span>
         </div>
         ${group.hasUnpaid ? `<p class="go-shipment-warning">未入金あり（同梱保留）</p>` : ""}
-        ${group.hasAddressChanges ? `<p class="go-shipment-warning">住所変更あり。最新注文の配送先を採用します。</p>` : ""}
+        ${group.hasAddressChanges ? `<p class="go-shipment-warning">住所変更あり。採用する届け先を確認してください。</p>` : ""}
         <p class="go-bank-muted">${items}</p>
         ${shipmentContent}
         <div class="go-shipment-orders">${group.orders.slice().reverse().map((order) => `
@@ -3271,7 +3272,7 @@ async function exportClickPostCsv() {
     const contents = group.orders.length > 1
       ? clickPostGroupContents(group.totalQuantity, group.orders.length)
       : document.getElementById("go-clickpost-content")?.value.trim() || "";
-    const result = prepareClickPostRecipient(adminShipping.get(order.id), contents);
+    const result = prepareClickPostRecipient(adminShipping.get((group.addressOrder || order).id), contents);
     if (result.error) errors.push({ order, reason: result.error });
     else {
       validGroups.push(group);

@@ -2946,6 +2946,7 @@ service cloud.firestore {
             'refund', 'buyerEmail', 'confirmedAt', 'receiptEmailSentAt', 'receiptEmailTo',
             'receiptEmailError', 'receiptEmailSendingAt', 'shippingLabelCreatedAt',
             'shippingLabelMemo', 'trackingNumber', 'shippedAt', 'shipmentGroupId',
+            'shipmentGroupManual', 'shipmentAddressOrderId',
             'csvExportedAt', 'csvExportBatchId', 'shippingEmailSentAt',
             'shippingEmailTo', 'shippingEmailError', 'shippingEmailSendingAt'
           ])
@@ -2975,6 +2976,16 @@ service cloud.firestore {
             && data.shipmentGroupId.size() > 0
             && data.shipmentGroupId.size() <= 500
             && !data.shipmentGroupId.matches('.*[/].*')
+          ))
+          && (!data.keys().hasAny(['shipmentGroupManual']) || (
+            data.shipmentGroupManual is bool
+            && (!data.shipmentGroupManual || data.keys().hasAll(['shipmentGroupId', 'shipmentAddressOrderId']))
+          ))
+          && (!data.keys().hasAny(['shipmentAddressOrderId']) || (
+            data.shipmentAddressOrderId is string
+            && data.shipmentAddressOrderId.size() > 0
+            && data.shipmentAddressOrderId.size() <= 500
+            && !data.shipmentAddressOrderId.matches('.*[/].*')
           ))
           && (!data.keys().hasAny(['csvExportedAt']) || (
             data.csvExportedAt is timestamp
@@ -3054,14 +3065,33 @@ service cloud.firestore {
           && (!resource.data.keys().hasAny(['receiptEmailTo'])
             || next.receiptEmailTo == resource.data.receiptEmailTo)
           && (
+            !next.diff(resource.data).affectedKeys().hasAny(['csvExportedAt', 'csvExportBatchId'])
+            || (
+              next.diff(resource.data).affectedKeys().hasAll(['csvExportedAt', 'csvExportBatchId'])
+              && resource.data.keys().hasAll(['csvExportedAt', 'csvExportBatchId'])
+              && !next.keys().hasAny(['csvExportedAt', 'csvExportBatchId'])
+              && next.shipmentGroupManual == true
+              && next.shipmentGroupId != resource.data.shipmentGroupId
+            )
+          )
+          && (
             !next.diff(resource.data).affectedKeys().hasAny(['shippingLabelCreatedAt', 'shippingLabelMemo'])
             || (
-              next.diff(resource.data).affectedKeys().hasAll(['shippingLabelCreatedAt', 'shippingLabelMemo'])
-              && resource.data.status in ['confirmed', 'paid', 'preparing']
-              && next.status == resource.data.status
-              && !resource.data.keys().hasAny(['shippingLabelCreatedAt'])
-              && next.shippingLabelCreatedAt == request.time
-              && next.shippingLabelMemo == 'クリックポストCSV出力'
+              (
+                next.diff(resource.data).affectedKeys().hasAll(['shippingLabelCreatedAt', 'shippingLabelMemo'])
+                && resource.data.status in ['confirmed', 'paid', 'preparing']
+                && next.status == resource.data.status
+                && !resource.data.keys().hasAny(['shippingLabelCreatedAt'])
+                && next.shippingLabelCreatedAt == request.time
+                && next.shippingLabelMemo == 'クリックポストCSV出力'
+              )
+              || (
+                next.diff(resource.data).affectedKeys().hasAll(['shippingLabelCreatedAt', 'shippingLabelMemo'])
+                && resource.data.keys().hasAll(['shippingLabelCreatedAt', 'shippingLabelMemo'])
+                && !next.keys().hasAny(['shippingLabelCreatedAt', 'shippingLabelMemo'])
+                && next.shipmentGroupManual == true
+                && next.shipmentGroupId != resource.data.shipmentGroupId
+              )
             )
           )
           && (

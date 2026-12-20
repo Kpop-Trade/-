@@ -1,13 +1,13 @@
 import { getApps, getApp, initializeApp } from "https://www.gstatic.com/firebasejs/10.8.0/firebase-app.js";
 import { getAuth, onAuthStateChanged } from "https://www.gstatic.com/firebasejs/10.8.0/firebase-auth.js";
 import {
-  collection, doc, getDoc, getDocs, limit, orderBy, query, serverTimestamp, startAfter, Timestamp, updateDoc, writeBatch
+  collection, deleteField, doc, getDoc, getDocs, limit, orderBy, query, serverTimestamp, startAfter, Timestamp, updateDoc, writeBatch
 } from "https://www.gstatic.com/firebasejs/10.8.0/firebase-firestore.js";
 import { getFunctions, httpsCallable } from "https://www.gstatic.com/firebasejs/10.8.0/firebase-functions.js";
 import { getPersistentFirestore } from "./firestore-db.js";
 import { chunkClickPostRecipients, clickPostCsvText, encodeWindows31J, prepareClickPostRecipient } from "./clickpost-csv.mjs?v=20261220-go-admin";
 import { decodeClickPostCsvBytes, matchClickPostTrackingRows, parseClickPostHistoryCsv, parseClickPostHistoryText } from "./clickpost-tracking.mjs?v=20261220-go-admin";
-import { buildShipmentGroups, clickPostGroupContents, isShipmentExcluded } from "./go-shipment-groups.mjs?v=20261220-go-admin";
+import { buildShipmentGroups, clickPostGroupContents, isShipmentExcluded, sameShipmentBuyer } from "./go-shipment-groups.mjs?v=20261220-manual-shipment-groups";
 import { fromJstDateTimeLocal, goCampaignStatus, toJstDateTimeLocal } from "./go-campaign-schedule.mjs?v=20261220-campaign-management";
 
 const firebaseConfig = {
@@ -53,7 +53,7 @@ const state = {
   orders: [], shipping: new Map(), batches: [], emailLogs: [], adminNotifications: [], campaignRecords: new Map(),
   users: [], usersLoaded: false, reports: [], campaignId: "", statusFilter: "all", search: "", selectedGroups: new Set(),
   mainTab: initialTab[0], goSub: initialTab[1], shipFilter: "ready", userFilter: "all", userSearch: "",
-  trackingPreview: null, exportingCsv: false,
+  trackingPreview: null, exportingCsv: false, manualShipmentDraft: null,
   deepLinkOrderId: pageParams.get("orderId") || ""
 };
 if (pageParams.get("filter") === "review") state.statusFilter = "review";
@@ -90,7 +90,9 @@ const selectableCampaigns = () => campaigns().filter((campaignId) => {
 });
 const filteredOrders = () => state.orders.filter((order) =>
   !state.campaignId || order.campaignId === state.campaignId);
-const allGroups = () => buildShipmentGroups(filteredOrders(), state.shipping);
+const allShipmentGroups = () => buildShipmentGroups(state.orders, state.shipping);
+const allGroups = () => allShipmentGroups().filter((group) =>
+  !state.campaignId || group.orders.some((order) => order.campaignId === state.campaignId));
 const activeReports = () => state.reports.filter((report) => (report.status || "open") !== "done");
 const groupReady = (group) => group.orders.every((order) => SHIP_READY.has(order.status))
   && !group.hasExistingShipment;
@@ -98,6 +100,14 @@ const groupUnshipped = (group) => group.orders.every((order) => SHIP_READY.has(o
   && !group.hasTracking;
 const groupShipped = (group) => group.orders.every((order) => order.status === "shipped" && order.trackingNumber);
 const hasPaymentHold = (group) => group.hasUnpaid
+const MANUAL_SHIPMENT_BLOCKED_STATUSES = new Set(["cancelled", "expired", "refunded", "refund_pending", "shipped"]);
+const canManuallyRegroup = (group) => !!group?.orders?.length
+  && group.orders.every((order) => !MANUAL_SHIPMENT_BLOCKED_STATUSES.has(order.status) && !order.trackingNumber);
+const canSplitShipmentGroup = (group) => !!group?.orders && group.orders.length > 1
+  && group.orders.every((order) => order.status !== "shipped" && !order.trackingNumber);
+const hasCreatedClickPostLabel = (order) => !!(
+  order.csvExportedAt || order.csvExportBatchId || order.shippingLabelCreatedAt || order.shippingLabelMemo
+);
 
 function showError(message) {
   const host = accessStateEl();
@@ -328,7 +338,243 @@ function orderEmailHtml(order) {
   </div>`;
 }
 
-function orderCard(order) {
+function shipmentOrderIds(group) {
+  return group.orders.map((order) => order.id).sort();
+}
+
+function shipmentAddressText(orderId) {
+  const address = state.shipping.get(orderId) || {};
+  return [address.name || "氏名なし", address.zip ? `〒${address.zip}` : "", address.address1, address.address2]
+    .filter(Boolean).join(" ");
+}
+
+function manualShipmentOrder(order) {
+  return `<li><strong>${esc(order.orderCode || order.id)}</strong> ・ ${esc(campaignTitle(order.campaignId))} ・ ${esc(STATUS[order.status] || order.status)} ・ ${esc((order.items || []).reduce((sum, item) => sum + (Number(item.qty) || 0), 0))}枚</li>`;
+}
+
+function renderManualShipmentCandidates() {
+  const draft = state.manualShipmentDraft;
+  if (!draft || draft.mode !== "merge") return;
+  const groups = allShipmentGroups();
+  const base = groups.find((group) => group.id === draft.baseGroupId);
+  if (!base) {
+    state.manualShipmentDraft = null;
+    closeSheet();
+    showToast("元の梱包が見つかりません。注文一覧を更新してください");
+    return;
+  }
+  const candidates = groups.filter((group) => group.id !== base.id && canManuallyRegroup(group))
+    .map((group) => ({
+      group,
+      sameBuyer: sameShipmentBuyer(base.orders, group.orders, state.shipping)
+    }))
+    .sort((left, right) => Number(right.sameBuyer) - Number(left.sameBuyer)
+      || (right.group.latestOrder.createdAt?.toMillis?.() || 0) - (left.group.latestOrder.createdAt?.toMillis?.() || 0));
+  const baseOrders = base.orders.map(manualShipmentOrder).join("");
+  openSheet(`<div class="sheet-heading"><strong id="sheet-title">他の注文と同梱する</strong></div>
+    <p class="sheet-copy">この梱包に追加する未発送注文を選択してください。同一購入者の候補を優先表示しています。別募集・別名義の注文も選べます。</p>
+    <div class="manual-shipment-current"><strong>現在の梱包</strong><ul>${baseOrders}</ul></div>
+    <div class="manual-shipment-candidates">${candidates.map(({ group, sameBuyer }) => `<label class="selection manual-shipment-candidate">
+      <input type="checkbox" data-manual-shipment-candidate="${esc(group.id)}" ${draft.selectedGroupIds.includes(group.id) ? "checked" : ""}>
+      <span><strong>${sameBuyer ? `<span class="pill pill-success">同一購入者</span> ` : ""}${group.orders.map((order) => esc(order.orderCode || order.id)).join("、")}</strong>
+        <span class="muted">${esc([...new Set(group.orders.map((order) => campaignTitle(order.campaignId)))].join(" / "))} ・ ${group.orders.length}件 / ${group.totalQuantity}枚 ・ ${esc(shipmentAddressText(group.addressOrder.id))}</span>
+        ${group.hasExistingShipment ? `<span class="muted">既存CSVラベルあり（結合時に無効化）</span>` : ""}
+      </span>
+    </label>`).join("") || `<div class="empty">同梱できる未発送注文はありません。</div>`}</div>
+    <p class="warning-box" id="manual-shipment-error" role="alert"></p>
+    <button class="button" style="width:100%;margin-top:12px" type="button" data-manual-shipment-next>注文と住所を確認する</button>
+    <button class="button button-outline" style="width:100%;margin-top:8px" type="button" data-close-sheet>キャンセル</button>`);
+}
+
+function renderManualShipmentConfirmation() {
+  const draft = state.manualShipmentDraft;
+  if (!draft) return;
+  const orders = draft.orderIds.map((id) => state.orders.find((order) => order.id === id)).filter(Boolean);
+  const totalQuantity = orders.reduce((sum, order) =>
+    sum + (order.items || []).reduce((itemSum, item) => itemSum + (Number(item.qty) || 0), 0), 0);
+  const hasExistingLabels = orders.some(hasCreatedClickPostLabel);
+  const addressOrder = orders.find((order) => order.id === draft.addressOrderId) || orders[0];
+  const addressOptions = orders.map((order) => `<option value="${esc(order.id)}" ${order.id === addressOrder?.id ? "selected" : ""}>${esc(order.orderCode || order.id)} ・ ${esc(shipmentAddressText(order.id))}</option>`).join("");
+  const split = draft.mode === "split";
+  openSheet(`<div class="sheet-heading"><strong id="sheet-title">${split ? "同梱を解除する" : "同梱内容の確認"}</strong></div>
+    <p class="sheet-copy">${split ? "各注文を別々の梱包に分けます。" : "以下の注文を同一梱包にまとめます。"}</p>
+    <div class="manual-shipment-confirm">
+      <strong>${orders.length}件 / 合計 ${totalQuantity}枚</strong>
+      <ul>${orders.map(manualShipmentOrder).join("")}</ul>
+    </div>
+    ${split ? `<div class="manual-shipment-address"><strong>分割後の届け先</strong><p>各注文それぞれに登録された住所を使用します。</p></div>` :
+      `<label class="manual-shipment-address"><strong>採用する届け先住所</strong>
+        <select class="field" data-manual-shipment-address>${addressOptions}</select>
+        <span>${esc(shipmentAddressText(addressOrder?.id || ""))}</span>
+      </label>`}
+    ${hasExistingLabels ? `<p class="warning-box">出力済みのクリックポストラベルは無効化され、CSV出力記録を解除します。既存ラベルを使用しないことを確認してください。</p>` : ""}
+    ${split ? `<p class="warning-box">発送済み・追跡番号登録済みの注文は分割できません。</p>` : `<p class="warning-box">別募集・別名義の注文を含む場合、注文番号と届け先住所を確認してから確定してください。</p>`}
+    <p class="warning-box" id="manual-shipment-error" role="alert"></p>
+    ${!split ? `<button class="button button-outline" style="width:100%;margin-top:8px" type="button" data-manual-shipment-back>注文選択に戻る</button>` : ""}
+    <button class="button" style="width:100%;margin-top:8px" type="button" data-manual-shipment-save>${split ? "同梱を解除する" : "この内容で同梱する"}</button>
+    <button class="button button-outline" style="width:100%;margin-top:8px" type="button" data-close-sheet>キャンセル</button>`);
+}
+
+function openManualShipmentCandidates(orderId) {
+  const base = allShipmentGroups().find((group) => group.orders.some((order) => order.id === orderId));
+  if (!base || !canManuallyRegroup(base)) {
+    showToast("発送済み・返金済み、または追跡番号登録済みの梱包は変更できません");
+    return;
+  }
+  state.manualShipmentDraft = {
+    mode: "merge",
+    baseGroupId: base.id,
+    selectedGroupIds: [],
+    groupSnapshots: [],
+    orderIds: [],
+    addressOrderId: base.addressOrder?.id || base.latestOrder.id
+  };
+  renderManualShipmentCandidates();
+}
+
+function prepareManualShipmentConfirmation() {
+  const draft = state.manualShipmentDraft;
+  if (!draft || draft.mode !== "merge") return;
+  const selectedIds = $$("#sheet-content [data-manual-shipment-candidate]:checked")
+    .map((input) => input.dataset.manualShipmentCandidate);
+  if (!selectedIds.length) {
+    $("#manual-shipment-error").textContent = "同梱する注文を1件以上選択してください。";
+    return;
+  }
+  const groupsById = new Map(allShipmentGroups().map((group) => [group.id, group]));
+  const selectedGroups = [groupsById.get(draft.baseGroupId), ...selectedIds.map((id) => groupsById.get(id))];
+  if (selectedGroups.some((group) => !group || !canManuallyRegroup(group))) {
+    $("#manual-shipment-error").textContent = "注文状態が変わりました。注文選択からやり直してください。";
+    return;
+  }
+  const orderIds = [...new Set(selectedGroups.flatMap((group) => group.orders.map((order) => order.id)))];
+  if (orderIds.length > 450) {
+    $("#manual-shipment-error").textContent = "一度に変更できる注文は450件までです。対象を分けてください。";
+    return;
+  }
+  draft.selectedGroupIds = selectedIds;
+  draft.groupSnapshots = selectedGroups.map((group) => ({ id: group.id, orderIds: shipmentOrderIds(group) }));
+  draft.orderIds = orderIds;
+  draft.addressOrderId = selectedGroups[0].addressOrder?.id || selectedGroups[0].latestOrder.id;
+  renderManualShipmentConfirmation();
+}
+
+function openManualShipmentSplit(groupId) {
+  const group = allShipmentGroups().find((entry) => entry.id === groupId);
+  if (!canSplitShipmentGroup(group)) {
+    showToast("2件以上の未発送注文がある梱包のみ解除できます");
+    return;
+  }
+  const members = group.isManual
+    ? state.orders.filter((order) => order.shipmentGroupManual === true && order.shipmentGroupId === group.id)
+    : group.orders;
+  if (members.length > 450) {
+    showToast("一度に変更できる注文は450件までです");
+    return;
+  }
+  state.manualShipmentDraft = {
+    mode: "split",
+    sourceGroupId: group.id,
+    groupSnapshots: [{ id: group.id, orderIds: shipmentOrderIds(group) }],
+    visibleOrderIds: shipmentOrderIds(group),
+    orderIds: members.map((order) => order.id),
+    addressOrderId: ""
+  };
+  renderManualShipmentConfirmation();
+}
+
+async function saveManualShipmentGrouping(button) {
+  const draft = state.manualShipmentDraft;
+  if (!draft || button.disabled) return;
+  const label = draft.mode === "split" ? "同梱解除" : "同梱";
+  button.disabled = true;
+  button.textContent = "保存中…";
+  try {
+    await loadData();
+    const groupsById = new Map(allShipmentGroups().map((group) => [group.id, group]));
+    if (draft.mode === "merge") {
+      const currentGroups = draft.groupSnapshots.map((snapshot) => groupsById.get(snapshot.id));
+      const unchanged = currentGroups.every((group, index) => group
+        && canManuallyRegroup(group)
+        && JSON.stringify(shipmentOrderIds(group)) === JSON.stringify(draft.groupSnapshots[index].orderIds));
+      if (!unchanged) throw new Error("注文または届け先の状態が変わりました。選択し直してください");
+      const currentOrderIds = [...new Set(currentGroups.flatMap((group) => group.orders.map((order) => order.id)))];
+      if (JSON.stringify(currentOrderIds.slice().sort()) !== JSON.stringify(draft.orderIds.slice().sort())
+        || !draft.orderIds.includes(draft.addressOrderId)) {
+        throw new Error("注文または届け先の状態が変わりました。選択し直してください");
+      }
+    } else {
+      const group = groupsById.get(draft.sourceGroupId);
+      const currentMembers = group?.isManual
+        ? state.orders.filter((order) => order.shipmentGroupManual === true && order.shipmentGroupId === group.id)
+        : group?.orders || [];
+      const unchanged = group
+        && group.orders.length >= 2
+        && JSON.stringify(shipmentOrderIds(group)) === JSON.stringify(draft.visibleOrderIds)
+        && JSON.stringify(currentMembers.map((order) => order.id).sort()) === JSON.stringify(draft.orderIds.slice().sort())
+        && currentMembers.every((order) => order.status !== "shipped" && !order.trackingNumber);
+      if (!unchanged) throw new Error("梱包の状態が変わりました。注文一覧を更新してください");
+    }
+
+    const batch = writeBatch(db);
+    if (draft.mode === "merge") {
+      const groupId = `manual-${crypto.randomUUID()}`;
+      for (const orderId of draft.orderIds) {
+        const order = state.orders.find((entry) => entry.id === orderId);
+        if (!order) throw new Error("対象注文が見つかりません");
+        const patch = {
+          shipmentGroupId: groupId,
+          shipmentGroupManual: true,
+          shipmentAddressOrderId: draft.addressOrderId,
+          updatedAt: serverTimestamp()
+        };
+        if (order.csvExportedAt || order.csvExportBatchId) {
+          patch.csvExportedAt = deleteField();
+          patch.csvExportBatchId = deleteField();
+        }
+        if (order.shippingLabelCreatedAt || order.shippingLabelMemo) {
+          patch.shippingLabelCreatedAt = deleteField();
+          patch.shippingLabelMemo = deleteField();
+        }
+        batch.update(doc(db, "goOrders", order.id), patch);
+      }
+    } else {
+      for (const orderId of draft.orderIds) {
+        const order = state.orders.find((entry) => entry.id === orderId);
+        if (!order) throw new Error("対象注文が見つかりません");
+        const patch = {
+          shipmentGroupId: `manual-${crypto.randomUUID()}`,
+          shipmentGroupManual: true,
+          shipmentAddressOrderId: order.id,
+          updatedAt: serverTimestamp()
+        };
+        if (order.csvExportedAt || order.csvExportBatchId) {
+          patch.csvExportedAt = deleteField();
+          patch.csvExportBatchId = deleteField();
+        }
+        if (order.shippingLabelCreatedAt || order.shippingLabelMemo) {
+          patch.shippingLabelCreatedAt = deleteField();
+          patch.shippingLabelMemo = deleteField();
+        }
+        batch.update(doc(db, "goOrders", order.id), patch);
+      }
+    }
+    await batch.commit();
+    state.manualShipmentDraft = null;
+    closeSheet();
+    await loadData();
+    showToast(`${draft.mode === "split" ? "同梱を解除" : "注文を同梱"}しました`);
+  } catch (error) {
+    console.error(`GO manual shipment ${label} failed`, error);
+    const errorEl = $("#manual-shipment-error");
+    if (errorEl) errorEl.textContent = error.message || `${label}を保存できませんでした`;
+    showToast(`${label}を保存できませんでした`);
+    button.disabled = false;
+    button.textContent = draft.mode === "split" ? "同梱を解除する" : "この内容で同梱する";
+  }
+}
+
+function orderCard(order, shipmentGroup) {
   const ship = state.shipping.get(order.id) || {};
   const buyerEmail = String(order.buyerEmail || "").trim();
   const contact = String(order.contact || "").trim();
@@ -343,7 +589,10 @@ function orderCard(order) {
       <span class="order-info">振込名義 ${esc(order.transferName || "—")} / 氏名 ${esc(ship.name || "—")} / ${esc(buyerEmail || "メール未登録")}<br>${money(order.totalAmount)}${distinctContact ? ` ・ 連絡先 ${esc(distinctContact)}` : ""}</span>
       ${order.trackingNumber ? `<span class="order-info">追跡番号 ${esc(order.trackingNumber)}</span>` : ""}
     </button>
-    ${canConfirmPayment ? `<div class="order-quick-actions"><button class="button button-sm" type="button" data-confirm-payment="${esc(order.id)}">入金確認</button></div>` : ""}
+    ${canConfirmPayment || (shipmentGroup && canManuallyRegroup(shipmentGroup)) ? `<div class="order-quick-actions">
+      ${canConfirmPayment ? `<button class="button button-sm" type="button" data-confirm-payment="${esc(order.id)}">入金確認</button>` : ""}
+      ${shipmentGroup && canManuallyRegroup(shipmentGroup) ? `<button class="button button-outline button-sm" type="button" data-manual-shipment-start="${esc(order.id)}">他の注文と同梱</button>` : ""}
+    </div>` : ""}
   </article>`;
 }
 
@@ -381,6 +630,7 @@ function renderOrders() {
         : group.orders.some((order) => order.status === "pending") ? 1 : 2;
       return priority(a) - priority(b);
     });
+  const groupByOrderId = new Map(groups.flatMap((group) => group.orders.map((order) => [order.id, group])));
   $("#orders").innerHTML = `
     ${campaignSummaryBar()}
     <div class="status-filter-rail" role="group" aria-label="注文ステータス">
@@ -389,31 +639,36 @@ function renderOrders() {
     </div>
     <div class="filters"><input class="field" id="order-search" placeholder="注文番号・氏名・メール・振込名義で検索" value="${esc(state.search)}"></div>
     <div class="orders-list">${groups.map((group) => `<article class="group-card">
-      <div class="group-head"><strong>同梱発送グループ</strong><span class="badge">${group.orders.length}件 ・ ${money(group.totalAmount)}</span></div>
+      <div class="group-head"><strong>${group.isManual ? "手動同梱グループ" : "同梱発送グループ"}</strong><span class="badge">${group.orders.length}件 ・ ${money(group.totalAmount)}</span></div>
       ${group.hasUnpaid ? `<p class="warning-box">未入金・確認中の注文を含みます。同梱発送は保留中です。</p>` : ""}
-      ${group.hasAddressChanges ? `<p class="warning-box">住所変更あり。最新注文の配送先を採用します。</p>` : ""}
+      ${group.hasAddressChanges ? `<p class="warning-box">住所変更あり。採用する届け先を確認してください。</p>` : ""}
       <p class="item-list">${[...group.items].map(([name, qty]) => `${esc(name)} × ${qty}`).join("、")}</p>
       ${group.orders.slice().reverse()
         .sort((a, b) => Number(b.status === "reported") - Number(a.status === "reported"))
-        .map(orderCard).join("")}
+        .map((order) => orderCard(order, groupByOrderId.get(order.id))).join("")}
     </article>`).join("") || `<div class="empty">該当する注文はありません。</div>`}</div>`;
 }
 
 function shipmentCard(group, kind) {
   const last = group.latestOrder;
-  const address = state.shipping.get(last.id) || {};
+  const addressOrder = group.addressOrder || last;
+  const address = state.shipping.get(addressOrder.id) || {};
   const ready = kind === "ready";
   const items = [...group.items].map(([name, qty]) => `${name}×${qty}`).join("、");
   const alreadyExported = group.orders.some((order) => order.csvExportedAt || order.shippingLabelCreatedAt);
   return `<article class="card">
-    ${ready ? `<div class="selection"><input type="checkbox" data-shipment-select="${esc(group.id)}" ${state.selectedGroups.has(group.id) ? "checked" : ""}><label><span class="group-head"><strong>同梱 ${group.orders.length}件</strong><span class="badge success">発送準備OK</span></span></label></div>` :
+    ${ready ? `<div class="selection"><input type="checkbox" data-shipment-select="${esc(group.id)}" ${state.selectedGroups.has(group.id) ? "checked" : ""}><label><span class="group-head"><strong>${group.isManual ? "手動同梱" : "同梱"} ${group.orders.length}件</strong><span class="badge success">発送準備OK</span></span></label></div>` :
       `<div class="group-head"><strong>${kind === "hold" ? "同梱保留" : kind === "shipped" ? "発送済・追跡番号登録済" : "CSV出力済・未発送"}</strong><span class="badge ${kind === "hold" ? "warning" : ""}">${group.orders.length}件</span></div>`}
     ${group.hasUnpaid ? `<p class="warning-box">未入金・確認中の注文を含みます。CSV出力の対象外です。</p>` : ""}
-    ${group.hasAddressChanges ? `<p class="warning-box">住所変更あり。最新の配送先を使用します。</p>` : ""}
+    ${group.hasAddressChanges ? `<p class="warning-box">住所変更あり。採用する届け先を確認してください。</p>` : ""}
     ${alreadyExported && !groupShipped(group) ? `<p class="warning-box">CSV出力済 ${esc(dateText(last.csvExportedAt || last.shippingLabelCreatedAt))}・未発送です。再出力前にラベル状態を確認してください。</p>` : ""}
     <p class="item-list">${esc(items)} / 合計 ${group.totalQuantity}枚 / ${money(group.totalAmount)}</p>
-    <p class="order-info">${esc(last.orderCode || last.id)} ・ ${esc(address.name || "氏名なし")} ・ 〒${esc(address.zip || "")}<br>${esc(address.address1 || "")} ${esc(address.address2 || "")}</p>
+    <p class="order-info">${group.orders.map((order) => esc(order.orderCode || order.id)).join("、")} ・ ${esc(address.name || "氏名なし")} ・ 〒${esc(address.zip || "")}<br>${esc(address.address1 || "")} ${esc(address.address2 || "")}</p>
     ${group.orders.some((order) => order.trackingNumber) ? `<p class="order-info">追跡番号: ${[...new Set(group.orders.map((order) => order.trackingNumber).filter(Boolean))].map((number) => `<a class="tracking" href="https://trackings.post.japanpost.jp/services/srv/search/input?reqCodeNo=${encodeURIComponent(number)}" target="_blank" rel="noopener">${esc(number)}</a>`).join(" / ")}</p>` : ""}
+    ${canManuallyRegroup(group) || canSplitShipmentGroup(group) ? `<div class="shipment-group-actions">
+      ${canManuallyRegroup(group) ? `<button class="button button-outline button-sm" type="button" data-manual-shipment-start="${esc(group.orders[0].id)}">他の注文と同梱</button>` : ""}
+      ${canSplitShipmentGroup(group) ? `<button class="button button-outline button-sm" type="button" data-manual-shipment-split="${esc(group.id)}">同梱を解除</button>` : ""}
+    </div>` : ""}
     ${kind === "exported" && !group.hasUnpaid ? `<button class="button button-outline button-sm" type="button" data-reexport-group="${esc(group.id)}" ${state.exportingCsv ? "disabled" : ""}>再出力</button>` : ""}
   </article>`;
 }
@@ -434,7 +689,8 @@ function renderShipping() {
   const campaignName = state.campaignId
     ? String(state.campaignRecords.get(state.campaignId)?.title || state.campaignId)
     : "";
-  const campaignExcludedCount = state.campaignId ? groups.filter((group) => !groupReady(group)).length : 0;
+  const campaignExcludedCount = state.campaignId ? groups.filter((group) =>
+    group.orders.some((order) => order.campaignId === state.campaignId) && !groupReady(group)).length : 0;
   $("#shipping").innerHTML = `
     <div><h1>発送・クリックポスト</h1><p class="subtle">1梱包につきCSV 1行。未入金混在のグループは出力できません。</p></div>
     <div class="chips" aria-label="発送状況">
@@ -474,12 +730,13 @@ function renderShipping() {
   $$("[data-reexport-group]", $("#shipping")).forEach((button) => {
     button.addEventListener("click", () => {
       const group = groups.find((entry) => entry.id === button.dataset.reexportGroup);
-      if (!group || !window.confirm(`${campaignName || group.campaignId || "この募集"}の${group.orders.length}件の梱包CSVを再出力します。ラベルを二重発行しないよう、既存ラベルの状態を確認してください。`)) return;
+      const campaignId = state.campaignId || group?.campaignId || "";
+      if (!group || !window.confirm(`${campaignName || state.campaignRecords.get(campaignId)?.title || group.campaignId || "この募集"}の${group.orders.length}件の梱包CSVを再出力します。ラベルを二重発行しないよう、既存ラベルの状態を確認してください。`)) return;
       runClickPostExport({
         mode: "reexport",
         groupIds: [group.id],
-        campaignId: group.campaignId,
-        campaignName: String(state.campaignRecords.get(group.campaignId)?.title || group.campaignId || "共同購入")
+        campaignId,
+        campaignName: String(campaignName || state.campaignRecords.get(campaignId)?.title || group.campaignId || "共同購入")
       });
     });
   });
@@ -525,9 +782,9 @@ async function exportClickPostCsv(options = {}) {
     return;
   }
   const message = $("#csv-message");
-  const groups = allGroups();
+  const groups = allShipmentGroups();
   const selected = mode === "campaign"
-    ? groups.filter((group) => group.campaignId === campaignId && groupReady(group))
+    ? groups.filter((group) => group.orders.some((order) => order.campaignId === campaignId) && groupReady(group))
     : groups.filter((group) => selectedIds.has(group.id));
   if (!selected.length) {
     if (mode === "campaign") showToast("この募集に発送準備OKの梱包はありません");
@@ -544,7 +801,7 @@ async function exportClickPostCsv(options = {}) {
     showToast("状態が変わったため再出力できません");
     return;
   }
-  if (mode === "campaign" && !selected.every((group) => group.campaignId === campaignId)) {
+  if (mode === "campaign" && !selected.every((group) => group.orders.some((order) => order.campaignId === campaignId))) {
     message.textContent = "募集の状態が変わりました。再読込してからお試しください。";
     return;
   }
@@ -552,13 +809,13 @@ async function exportClickPostCsv(options = {}) {
   const recipients = [];
   const issues = [];
   selected.forEach((group) => {
-    const address = state.shipping.get(group.latestOrder.id) || {};
+    const address = state.shipping.get((group.addressOrder || group.latestOrder).id) || {};
     const result = prepareClickPostRecipient(address, clickPostGroupContents(group.totalQuantity, group.orders.length));
     if (result.error) issues.push(`${group.latestOrder.orderCode || group.latestOrder.id}: ${result.error}`);
     else { valid.push(group); recipients.push(result.recipient); }
   });
   const excludedCount = mode === "campaign"
-    ? groups.filter((group) => group.campaignId === campaignId && !groupReady(group)).length
+    ? groups.filter((group) => group.orders.some((order) => order.campaignId === campaignId) && !groupReady(group)).length
     : 0;
   if (issues.length) {
     message.textContent = `出力対象から除外: ${issues.join(" / ")}`;
@@ -655,7 +912,7 @@ async function makeTrackingPreview() {
     const candidates = allGroups().filter(groupUnshipped)
       .map((group) => ({
         ...group.latestOrder,
-        shipping: state.shipping.get(group.latestOrder.id) || {},
+        shipping: state.shipping.get((group.addressOrder || group.latestOrder).id) || {},
         shipmentGroupId: group.id,
         shipmentOrders: group.orders
       }));
@@ -687,7 +944,7 @@ async function saveTrackingMatches() {
   const freshCandidates = allGroups().filter(groupUnshipped)
     .map((group) => ({
       ...group.latestOrder,
-      shipping: state.shipping.get(group.latestOrder.id) || {},
+      shipping: state.shipping.get((group.addressOrder || group.latestOrder).id) || {},
       shipmentGroupId: group.id,
       shipmentOrders: group.orders
     }));
@@ -753,6 +1010,7 @@ function openSheet(html) {
 }
 
 function closeSheet() {
+  state.manualShipmentDraft = null;
   $("#sheet-backdrop").hidden = true;
 }
 
@@ -979,6 +1237,7 @@ async function applyBulkStatus(button) {
 function openOrderDetail(orderId) {
   const order = state.orders.find((entry) => entry.id === orderId);
   if (!order) return;
+  const shipmentGroup = allShipmentGroups().find((group) => group.orders.some((member) => member.id === orderId));
   const shipping = state.shipping.get(order.id) || {};
   const buyerEmail = String(order.buyerEmail || "").trim();
   const contact = String(order.contact || "").trim();
@@ -999,6 +1258,10 @@ function openOrderDetail(orderId) {
       <div><strong>メモ：</strong>${esc(order.note || "—")}</div>
       ${order.trackingNumber ? `<div><strong>追跡番号：</strong><a class="tracking" href="https://trackings.post.japanpost.jp/services/srv/search/input?reqCodeNo=${encodeURIComponent(order.trackingNumber)}" target="_blank" rel="noopener">${esc(order.trackingNumber)}</a></div>` : ""}
     </div>
+    ${shipmentGroup && (canManuallyRegroup(shipmentGroup) || canSplitShipmentGroup(shipmentGroup)) ? `<div class="shipment-group-actions">
+      ${canManuallyRegroup(shipmentGroup) ? `<button class="button button-outline" style="flex:1" type="button" data-manual-shipment-start="${esc(order.id)}">他の注文と同梱する</button>` : ""}
+      ${canSplitShipmentGroup(shipmentGroup) ? `<button class="button button-outline" style="flex:1" type="button" data-manual-shipment-split="${esc(shipmentGroup.id)}">同梱を解除</button>` : ""}
+    </div>` : ""}
     ${orderEmailHtml(order)}
     ${order.campaignId === "official" ? `<div class="order-status-editor">
       <label class="muted" for="order-status-${esc(order.id)}">ステータスを手動変更</label>
@@ -1307,6 +1570,14 @@ document.addEventListener("click", (event) => {
   }
   if (event.target.closest("[data-open-notifications]")) { openNotifications(); return; }
   if (event.target.closest("[data-mark-all-read]")) { markAllNotificationsRead(); return; }
+  const manualShipmentStart = event.target.closest("[data-manual-shipment-start]");
+  if (manualShipmentStart) { openManualShipmentCandidates(manualShipmentStart.dataset.manualShipmentStart); return; }
+  const manualShipmentSplit = event.target.closest("[data-manual-shipment-split]");
+  if (manualShipmentSplit) { openManualShipmentSplit(manualShipmentSplit.dataset.manualShipmentSplit); return; }
+  if (event.target.closest("[data-manual-shipment-next]")) { prepareManualShipmentConfirmation(); return; }
+  if (event.target.closest("[data-manual-shipment-back]")) { renderManualShipmentCandidates(); return; }
+  const manualShipmentSave = event.target.closest("[data-manual-shipment-save]");
+  if (manualShipmentSave) { saveManualShipmentGrouping(manualShipmentSave); return; }
   if (event.target.closest("[data-close-sheet]")) { closeSheet(); return; }
   if (event.target.closest("[data-confirm-csv]")) { closeSheet(); runClickPostExport({ mode: "selected" }); return; }
   if (event.target.id === "sheet-backdrop") { closeSheet(); return; }
@@ -1379,6 +1650,12 @@ document.addEventListener("click", (event) => {
   if (shipping) sendEmail("shipping", shipping.dataset.shippingEmail);
   const notification = event.target.closest("[data-notification-read]");
   if (notification) markNotificationRead(notification.dataset.notificationRead);
+});
+document.addEventListener("change", (event) => {
+  if (event.target.matches("[data-manual-shipment-address]") && state.manualShipmentDraft) {
+    state.manualShipmentDraft.addressOrderId = event.target.value;
+    renderManualShipmentConfirmation();
+  }
 });
 document.addEventListener("input", (event) => {
   if (event.target.id === "order-search") {

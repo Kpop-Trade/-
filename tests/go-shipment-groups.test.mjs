@@ -1,6 +1,6 @@
 import assert from "node:assert/strict";
 import test from "node:test";
-import { buildShipmentGroups, clickPostGroupContents } from "../js/go-shipment-groups.mjs";
+import { buildShipmentGroups, clickPostGroupContents, sameShipmentBuyer } from "../js/go-shipment-groups.mjs";
 import { prepareClickPostRecipient } from "../js/clickpost-csv.mjs";
 
 test("groups active orders by campaign and uid and excludes cancelled and expired orders", () => {
@@ -83,6 +83,55 @@ test("legacy shipped orders without group ids do not block a later package", () 
   assert.equal(groups.length, 2);
   assert.equal(groups.find((group) => group.orders[0].id === "legacy-shipped").hasExistingShipment, true);
   assert.equal(groups.find((group) => group.orders[0].id === "new-paid").hasExistingShipment, false);
+});
+
+test("manual shipment groups take precedence over automatic buyer grouping across campaigns", () => {
+  const orders = [
+    { id: "auto-one", campaignId: "go-a", uid: "buyer", status: "confirmed", items: [{ qty: 1 }] },
+    { id: "auto-two", campaignId: "go-a", uid: "buyer", status: "confirmed", items: [{ qty: 2 }] },
+    { id: "manual-one", campaignId: "go-a", uid: "other", status: "confirmed", shipmentGroupId: "manual-shared", shipmentGroupManual: true, shipmentAddressOrderId: "manual-two", items: [{ qty: 3 }] },
+    { id: "manual-two", campaignId: "go-b", uid: "someone-else", status: "confirmed", shipmentGroupId: "manual-shared", shipmentGroupManual: true, shipmentAddressOrderId: "manual-two", items: [{ qty: 4 }] }
+  ];
+
+  const groups = buildShipmentGroups(orders);
+  const automatic = groups.find((group) => group.orders.some((order) => order.id === "auto-one"));
+  const manual = groups.find((group) => group.id === "manual-shared");
+
+  assert.deepEqual(automatic.orders.map((order) => order.id), ["auto-one", "auto-two"]);
+  assert.deepEqual(manual.orders.map((order) => order.id), ["manual-one", "manual-two"]);
+  assert.equal(manual.totalQuantity, 7);
+  assert.equal(manual.addressOrder.id, "manual-two");
+  assert.deepEqual([...manual.campaignIds].sort(), ["go-a", "go-b"]);
+  assert.deepEqual(
+    buildShipmentGroups(orders).find((group) => group.id === "manual-shared").orders.map((order) => order.id),
+    ["manual-one", "manual-two"]
+  );
+});
+
+test("manually split groups stay separate from automatic groups for the same buyer", () => {
+  const orders = [
+    { id: "one", campaignId: "official", uid: "buyer", status: "confirmed", shipmentGroupId: "manual-one", shipmentGroupManual: true },
+    { id: "two", campaignId: "official", uid: "buyer", status: "confirmed", shipmentGroupId: "manual-two", shipmentGroupManual: true },
+    { id: "three", campaignId: "official", uid: "buyer", status: "confirmed" }
+  ];
+
+  const groups = buildShipmentGroups(orders);
+
+  assert.equal(groups.length, 3);
+  assert.deepEqual(groups.filter((group) => group.isManual).map((group) => group.orders[0].id).sort(), ["one", "two"]);
+  assert.equal(groups.filter((group) => group.isManual).length, 2);
+});
+
+test("manual shipment candidates prioritize the existing automatic buyer identity", () => {
+  const orders = [
+    { id: "same", campaignId: "official", uid: "buyer", status: "confirmed" },
+    { id: "other", campaignId: "official", uid: "other", status: "confirmed" },
+    { id: "other-campaign", campaignId: "go-a", uid: "buyer", status: "confirmed" }
+  ];
+
+  assert.equal(sameShipmentBuyer([orders[0]], [orders[1]]), false);
+  assert.equal(sameShipmentBuyer([orders[0]], [orders[2]]), true);
+  assert.equal(sameShipmentBuyer([orders[0]], [{ ...orders[0], id: "same-buyer" }]), true);
 });
 
 test("formats group contents within the ClickPost width and rejects oversized manual contents", () => {
