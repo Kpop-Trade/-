@@ -38,6 +38,7 @@ const CART_KEY = "mybias_go_cart_official";
 const QTY_MAX = 20;
 let sheetMode = "shop";
 let checkoutIds = null;
+let checkoutOverride = null;
 let cartMemory = null;
 let cartMemoryKey = "";
 let cartMemoryInvalid = false;
@@ -237,6 +238,7 @@ function cartCount() {
   return cartLines().reduce((sum, line) => sum + line.qty, 0);
 }
 function checkoutLines() {
+  if (checkoutOverride) return checkoutOverride.map((line) => ({ ...line }));
   const lines = cartLines();
   if (!checkoutIds) return lines;
   const allow = new Set(checkoutIds.map((id) => String(id)));
@@ -270,17 +272,10 @@ function publishCart() {
 }
 function paintCartBadge() {
   const count = cartDetail().count;
-  const badge = document.getElementById("go-bank-cart-count");
-  const btn = document.getElementById("go-bank-cart-btn");
-  if (badge) badge.textContent = String(count);
   const navCount = document.getElementById("nav-cart-count");
   if (navCount) {
     navCount.hidden = count < 1;
     navCount.textContent = count > 99 ? "99+" : String(count);
-  }
-  if (btn) {
-    btn.hidden = sheetMode === "admin" || sheetMode === "done";
-    btn.setAttribute("aria-label", count ? `カート ${count}点` : "カート");
   }
   publishCart();
 }
@@ -323,7 +318,7 @@ function flashAddButton(button, text, ok) {
   button.dataset.addFlash = token;
   window.setTimeout(() => {
     if (!button.isConnected || button.dataset.addFlash !== token) return;
-    button.textContent = "カートに入れる";
+    button.textContent = "カートに追加";
     button.classList.remove("is-added", "is-failed");
   }, 900);
 }
@@ -352,10 +347,35 @@ function addToCartFromButton(button) {
     goToast("カートに追加できませんでした", "error");
     return;
   }
-  goToast(current + add > QTY_MAX ? "カートに追加しました（最大20点）" : "カートに追加しました", "success");
+  goToast(current + add > QTY_MAX ? "カートに追加されました！（最大20点）" : "カートに追加されました！", "success");
   renderShop();
   const again = body()?.querySelector(`[data-add-cart="${CSS.escape(String(member.id))}"]`);
   flashAddButton(again, "追加しました", true);
+}
+async function buyNowFromButton(button) {
+  const id = String(button?.getAttribute("data-buy-now") || "");
+  const member = offeredMembers().find((item) => String(item.id) === id);
+  if (!member) {
+    goToast("この商品は購入できません", "error");
+    return;
+  }
+  if (!uid()) {
+    window.openAuthChoiceModal?.() || window.login?.();
+    return;
+  }
+  checkoutIds = null;
+  checkoutOverride = [{
+    memberId: String(member.id),
+    memberName: member.name,
+    kind: productKind(member),
+    qty: draftOf(member.id),
+    unitPrice: Number(member.unitPrice) || 0
+  }];
+  if (!modal(true)) {
+    checkoutOverride = null;
+    return;
+  }
+  await openCheckout();
 }
 function draftOf(memberId) {
   const qty = clampQty(draftQty[memberId] || 1);
@@ -877,6 +897,7 @@ async function movePhotoToMain(index) {
 
 function renderShop() {
   checkoutIds = null;
+  checkoutOverride = null;
   reconcileCartStorage();
   setSheetMode("shop");
   title("公式 共同購入");
@@ -903,7 +924,10 @@ function renderShop() {
             <span data-draft-qty="${esc(m.id)}">${esc(draftOf(m.id))}</span>
             <button type="button" data-draft-inc="${esc(m.id)}" aria-label="追加数量を増やす">＋</button>
           </div>
-          <button type="button" class="go-bank-submit go-shop-add" data-add-cart="${esc(m.id)}">カートに入れる</button>
+          <div class="go-shop-actions">
+            <button type="button" class="go-bank-submit go-shop-buy" data-buy-now="${esc(m.id)}">購入する</button>
+            <button type="button" class="go-bank-submit go-shop-add" data-add-cart="${esc(m.id)}">カートに追加</button>
+          </div>
         </article>`;
       }).join("") || `<p class="go-bank-muted">いま申し込める商品はありません。</p>`}
     </div>
@@ -929,6 +953,9 @@ function renderShop() {
       if (label) label.textContent = String(draftOf(id));
     };
   });
+  body().querySelectorAll("[data-buy-now]").forEach((button) => {
+    button.onclick = () => buyNowFromButton(button);
+  });
   document.getElementById("go-open-cart").onclick = () => renderCart();
   document.getElementById("go-orders-btn").onclick = () => renderMyOrders().catch((e) => alert(e.message || "読み込めませんでした"));
   bindGallery(body());
@@ -937,6 +964,7 @@ function renderShop() {
 
 function renderCart() {
   checkoutIds = null;
+  checkoutOverride = null;
   reconcileCartStorage();
   setSheetMode("cart");
   title("カート");
@@ -981,7 +1009,7 @@ function renderCart() {
 let checkoutLoadAttempt = 0;
 async function openCheckout() {
   const attempt = ++checkoutLoadAttempt;
-  if (!cartLines().length) {
+  if (!checkoutLines().length) {
     renderCart();
     return;
   }
@@ -1197,9 +1225,12 @@ async function submitOrder() {
         updatedAt: serverTimestamp()
       }, { merge: true });
     }
-    const ordered = new Set((t.items || []).map((item) => String(item.memberId)));
-    writeStoredCart(readStoredCart().filter((row) => !ordered.has(String(row.memberId))));
+    if (!checkoutOverride) {
+      const ordered = new Set((t.items || []).map((item) => String(item.memberId)));
+      writeStoredCart(readStoredCart().filter((row) => !ordered.has(String(row.memberId))));
+    }
     checkoutIds = null;
+    checkoutOverride = null;
     window.completeLiquidConfirm?.();
     renderSubmitted({
       id: ref.id,
@@ -1537,6 +1568,7 @@ function closeSheet() {
   closeLightbox();
   clearPendingPhotos();
   checkoutIds = null;
+  checkoutOverride = null;
   setSheetMode("shop");
   modal(false);
 }
@@ -2550,12 +2582,6 @@ if (document.readyState === "loading") document.addEventListener("DOMContentLoad
 else subscribe();
 document.getElementById("go-bank-modal")?.addEventListener("click", (event) => {
   if (event.target.id === "go-bank-modal") closeSheet();
-});
-document.getElementById("go-bank-cart-btn")?.addEventListener("click", () => {
-  if (!campaign?.active || sheetMode === "admin") return;
-  if (!uid()) { window.openAuthChoiceModal?.() || window.login?.(); return; }
-  if (!document.getElementById("go-bank-modal")?.classList.contains("is-open")) modal(true);
-  renderCart();
 });
 const goBody = document.getElementById("go-bank-body");
 function goAddButtonFrom(event) {
