@@ -4772,7 +4772,7 @@ textarea::placeholder {
 }
 
 #posts-container:not(.home-theme-grouped) > *:nth-child(6n + 1),
-#posts-container:not(.home-theme-grouped) > *:nth-child(6n + 1):not(.market-feed-skeleton) > div:first-child {
+#posts-container:not(.home-theme-grouped) > *:nth-child(6n + 1) > div:first-child {
   display: block !important;
   grid-column: auto !important;
   grid-row: auto !important;
@@ -4801,23 +4801,21 @@ textarea::placeholder {
   aspect-ratio: 3 / 4.2 !important;
 }
 
-.market-feed-skeleton {
-  grid-column: 1 / -1;
-  width: 100%;
-}
-
-.market-feed-skeleton-grid {
-  display: grid;
-  grid-template-columns: repeat(3, minmax(0, 1fr));
-  align-items: start;
-  gap: 7px;
-  width: 100%;
-}
-
 .market-feed-skeleton-card {
   pointer-events: none;
   min-width: 0;
   overflow: hidden;
+}
+
+.market-feed-skeleton-card .kpop-skeleton-box,
+.market-feed-skeleton-card .market-post-tags span,
+.market-feed-skeleton-card .market-post-meta h3,
+.market-feed-skeleton-card .market-post-price,
+.market-feed-skeleton-card .market-post-avatar,
+.market-feed-skeleton-card .market-post-seller-name {
+  background-size: 200% 100%;
+  animation: kpopSkeletonShimmer 1.5s linear infinite, kpopSkeletonPulse 2.4s ease-in-out infinite;
+  will-change: background-position, opacity;
 }
 
 .market-feed-skeleton-card .kpop-skeleton-box {
@@ -4834,8 +4832,6 @@ textarea::placeholder {
   min-height: 12px;
   border-radius: 4px;
   background: linear-gradient(90deg, #f3f4f6 25%, #e5e7eb 50%, #f3f4f6 75%);
-  background-size: 200% 100%;
-  animation: kpopSkeletonShimmer 1.3s ease-in-out infinite;
   color: transparent;
 }
 
@@ -4854,14 +4850,6 @@ textarea::placeholder {
   min-height: 11px;
 }
 
-#posts-container > .market-feed-skeleton.posts-loading-state,
-#posts-container > .market-feed-skeleton.posts-loading-state:nth-child(6n+1) {
-  align-items: stretch !important;
-  justify-content: flex-start !important;
-  min-height: 0 !important;
-  text-align: left !important;
-}
-
 #posts-container.home-feed-loading {
   min-height: max(70vh, 600px) !important;
 }
@@ -4873,7 +4861,7 @@ textarea::placeholder {
   .market-feed-skeleton-card .market-post-price,
   .market-feed-skeleton-card .market-post-avatar,
   .market-feed-skeleton-card .market-post-seller-name {
-    animation: none !important;
+    animation-duration: 3.8s, 4s;
   }
 }
 

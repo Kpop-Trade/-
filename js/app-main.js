@@ -1214,7 +1214,7 @@ function defaultMyCardsAlbum(group) {
         return window.homeFeedSkeletonMarkup;
       }
       const card = `<article class="market-post-card market-feed-skeleton-card" aria-hidden="true"><div class="market-post-media"><div class="kpop-skeleton-box"></div></div><div class="market-post-meta"><div class="market-post-tags"><span></span><span></span></div><h3></h3><strong class="market-post-price"></strong><div class="market-post-seller"><span class="market-post-avatar"></span><span class="market-post-seller-name"></span></div></div></article>`;
-      return `<div class="home-feed-skeleton posts-loading-state market-feed-skeleton" aria-busy="true" aria-label="読み込み中"><div class="market-feed-skeleton-grid">${card.repeat(6)}</div></div>`;
+      return card.repeat(6);
     }
     
 window.__kpInitialPostsLoaded = window.__kpInitialPostsLoaded || false;
@@ -12737,6 +12737,7 @@ window.renderHomeThemeSections = function(entries, cardHtmlById) {
       if (isHomeFeed && !postsHasLoaded && !postsLoadError) {
         container.classList.remove("home-feed-empty");
         container.classList.add("home-feed-loading");
+        container.setAttribute("aria-busy", "true");
         const skeletonMarkup = homeFeedSkeletonHtml();
         if (window.SWR && window.SWR.renderMarkup) window.SWR.renderMarkup(container, skeletonMarkup);
         else if (container.innerHTML !== skeletonMarkup) container.innerHTML = skeletonMarkup;
@@ -12744,6 +12745,7 @@ window.renderHomeThemeSections = function(entries, cardHtmlById) {
       }
       if (isHomeFeed) {
         container.classList.remove("home-feed-loading");
+        container.removeAttribute("aria-busy");
         container.querySelectorAll(".posts-loading-state, .posts-loading-label").forEach((el) => el.remove());
       }
       const blocked = userData.blocked || [];
@@ -13023,6 +13025,7 @@ window.renderHomeThemeSections = function(entries, cardHtmlById) {
           homeFeedSkeletonVisible = true;
           container.classList.remove("home-theme-grouped");
           container.classList.add("home-feed-loading");
+          container.setAttribute("aria-busy", "true");
           const skeletonMarkup = homeFeedSkeletonHtml();
           if (window.SWR && window.SWR.renderMarkup) window.SWR.renderMarkup(container, skeletonMarkup);
           else if (container.innerHTML !== skeletonMarkup) container.innerHTML = skeletonMarkup;
