@@ -343,6 +343,63 @@ function goToast(message, type) {
   if (container) container.style.zIndex = "1000010";
   window.showToast?.(message, type);
 }
+let cartAddedToastTimer = null;
+let cartAddedToastCleanupTimer = null;
+let cartAddedToastFrame = null;
+function dismissCartAddedToast(toast) {
+  window.clearTimeout(cartAddedToastTimer);
+  window.clearTimeout(cartAddedToastCleanupTimer);
+  if (cartAddedToastFrame !== null) window.cancelAnimationFrame(cartAddedToastFrame);
+  cartAddedToastTimer = null;
+  cartAddedToastFrame = null;
+  if (!toast?.isConnected) return;
+  toast.classList.remove("is-visible");
+  toast.setAttribute("aria-hidden", "true");
+  cartAddedToastCleanupTimer = window.setTimeout(() => {
+    toast.remove();
+    cartAddedToastCleanupTimer = null;
+  }, 260);
+}
+function showCartAddedToast() {
+  window.clearTimeout(cartAddedToastTimer);
+  window.clearTimeout(cartAddedToastCleanupTimer);
+  if (cartAddedToastFrame !== null) window.cancelAnimationFrame(cartAddedToastFrame);
+  cartAddedToastTimer = null;
+  cartAddedToastCleanupTimer = null;
+  cartAddedToastFrame = null;
+
+  let toast = document.getElementById("go-cart-added-toast");
+  if (!toast) {
+    toast = document.createElement("div");
+    toast.id = "go-cart-added-toast";
+    toast.className = "go-cart-added-toast";
+    toast.setAttribute("role", "status");
+    toast.setAttribute("aria-live", "polite");
+    toast.setAttribute("aria-hidden", "true");
+
+    const message = document.createElement("span");
+    message.className = "go-cart-added-toast__message";
+    message.textContent = "商品をカートに追加しました。";
+    const action = document.createElement("button");
+    action.type = "button";
+    action.className = "go-cart-added-toast__action";
+    action.textContent = "カートへ移動 >";
+    action.addEventListener("click", () => {
+      dismissCartAddedToast(toast);
+      renderCart();
+    });
+    toast.append(message, action);
+    document.body.appendChild(toast);
+  }
+
+  toast.classList.remove("is-visible");
+  cartAddedToastFrame = window.requestAnimationFrame(() => {
+    toast.classList.add("is-visible");
+    toast.setAttribute("aria-hidden", "false");
+    cartAddedToastFrame = null;
+  });
+  cartAddedToastTimer = window.setTimeout(() => dismissCartAddedToast(toast), 3500);
+}
 function flashAddButton(button, text, ok) {
   if (!button) return;
   button.textContent = text;
@@ -381,7 +438,7 @@ function addToCartFromButton(button) {
     goToast("カートに追加できませんでした", "error");
     return;
   }
-  goToast(current + add > QTY_MAX ? "カートに追加されました！（最大20点）" : "カートに追加されました！", "success");
+  showCartAddedToast();
   renderShop();
   const again = body()?.querySelector(`[data-add-cart="${CSS.escape(String(member.id))}"]`);
   flashAddButton(again, "追加しました", true);
