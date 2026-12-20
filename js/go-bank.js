@@ -21,7 +21,7 @@ const STATUS_LABEL = {
 };
 const MEMBERS = ["ウォニ", "ミンジュ", "イロハ", "モカ", "ユナ"];
 const RECEIPT_EMAIL_MISSING = "メールアドレス未登録";
-const CHECKOUT_SHIPPING_TIMEOUT_MS = 15000;
+const CHECKOUT_SHIPPING_TIMEOUT_MS = 10000;
 const PROGRESS_STEPS = [
   ["recruiting", "募集・確認中"],
   ["collecting", "振込受付中"],
@@ -443,7 +443,10 @@ function cartLinesHtml(editable) {
 }
 
 async function loadShipping() {
-  if (!uid() || typeof window.loadPrivateShipping !== "function") return {};
+  if (!uid()) throw new Error("ログイン状態を確認できませんでした");
+  if (typeof window.loadPrivateShipping !== "function") {
+    throw new Error("配送先情報を読み込む準備ができていません");
+  }
   let timeoutId;
   try {
     return await Promise.race([
@@ -1007,41 +1010,70 @@ function renderCart() {
 }
 
 let checkoutLoadAttempt = 0;
-async function openCheckout() {
+function cachedCheckoutShipping() {
+  const data = window.userData || {};
+  return { ...(data.profile || {}), ...(data.shipping || {}) };
+}
+
+function refreshCheckoutShipping() {
   const attempt = ++checkoutLoadAttempt;
+  const status = document.getElementById("go-shipping-status");
+  if (status) {
+    status.setAttribute("role", "status");
+    status.className = "go-bank-muted";
+    status.textContent = "配送先情報を確認中…";
+  }
+  loadShipping().then((shipping) => {
+    if (attempt !== checkoutLoadAttempt || sheetMode !== "checkout") return;
+    const fields = {
+      name: "go-name",
+      kana: "go-kana",
+      zip: "go-zip",
+      address1: "go-address1",
+      address2: "go-address2",
+      phone: "go-phone"
+    };
+    Object.entries(fields).forEach(([key, id]) => {
+      const input = document.getElementById(id);
+      if (!input || input === document.activeElement || input.value !== input.dataset.checkoutSeed) return;
+      input.value = String(shipping[key] || "");
+      input.dataset.checkoutSeed = input.value;
+    });
+    if (status) {
+      status.setAttribute("role", "status");
+      status.className = "go-bank-muted";
+      status.textContent = "配送先情報を確認しました。";
+    }
+    syncGoLiquidConfirm();
+  }).catch((error) => {
+    if (attempt !== checkoutLoadAttempt || sheetMode !== "checkout") return;
+    console.warn("GO checkout shipping refresh failed", {
+      code: error?.code || "unknown",
+      error
+    });
+    if (status) {
+      status.setAttribute("role", "alert");
+      status.className = "go-bank-error";
+      const message = error?.message?.includes("タイムアウト")
+        ? "配送先の確認がタイムアウトしました。入力内容はそのまま使えます。"
+        : error?.code === "permission-denied"
+          ? "配送先情報を読み込む権限がありません。入力内容はそのまま使えます。"
+          : "配送先を最新化できませんでした。入力内容はそのまま使えます。";
+      status.innerHTML = `${esc(message)} <button type="button" class="go-bank-textbtn" id="go-shipping-retry" style="width:auto;height:auto;padding:4px 10px;font-size:12px">再試行</button>`;
+      document.getElementById("go-shipping-retry").onclick = refreshCheckoutShipping;
+    }
+  });
+}
+
+function openCheckout() {
   if (!checkoutLines().length) {
     renderCart();
     return;
   }
   setSheetMode("checkout");
   title("購入内容の確認");
-  body().innerHTML = `<p class="go-bank-muted">読み込み中…</p>`;
-  try {
-    const shipping = await loadShipping();
-    if (attempt !== checkoutLoadAttempt || sheetMode !== "checkout") return;
-    renderForm(shipping);
-  } catch (error) {
-    if (attempt !== checkoutLoadAttempt || sheetMode !== "checkout") return;
-    console.error("GO checkout preload/render failed", {
-      code: error?.code || "unknown",
-      error
-    });
-    const message = error?.code === "permission-denied"
-      ? "配送先情報の読み込みが許可されませんでした。ログイン状態を確認して再試行してください。"
-      : "購入内容を読み込めませんでした。通信を確認して再試行してください。";
-    body().innerHTML = `
-      <div role="alert">
-        <p class="go-bank-error">${esc(message)}</p>
-        ${error?.code ? `<p class="go-bank-muted">エラーコード: ${esc(error.code)}</p>` : ""}
-        <div class="go-bank-row">
-          <button type="button" class="go-bank-submit" id="go-checkout-retry">再試行</button>
-          <button type="button" class="go-bank-submit" id="go-checkout-close" style="background:#111827">閉じる</button>
-        </div>
-      </div>
-    `;
-    document.getElementById("go-checkout-retry").onclick = () => openCheckout();
-    document.getElementById("go-checkout-close").onclick = () => closeSheet();
-  }
+  renderForm(cachedCheckoutShipping());
+  refreshCheckoutShipping();
 }
 
 function renderForm(shipping) {
@@ -1057,6 +1089,7 @@ function renderForm(shipping) {
       ${summaryHtml()}
       <button type="button" class="go-bank-textbtn go-orders-link" id="go-edit-cart">カートを編集する</button>
     </section>
+    <p id="go-shipping-status" class="go-bank-muted" role="status">配送先情報を確認中…</p>
     <p id="go-err-items" class="go-bank-error"></p>
     <label class="go-bank-label">氏名</label>
     <input id="go-name" maxlength="100" value="${esc(shipping.name || "")}" autocomplete="name">
@@ -1097,6 +1130,10 @@ function renderForm(shipping) {
     <div id="go-liquid-confirm" class="liquid-confirm-slot"></div>
     <button type="button" class="go-bank-textbtn go-orders-link" id="go-orders-btn">申込状況を見る</button>
   `;
+  ["name", "kana", "zip", "address1", "address2", "phone"].forEach((key) => {
+    const input = document.getElementById(`go-${key}`);
+    if (input) input.dataset.checkoutSeed = input.value;
+  });
   const refreshConfirm = () => {
     syncGoLiquidConfirm();
   };
