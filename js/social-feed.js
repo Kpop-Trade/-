@@ -185,6 +185,18 @@ export function initializeSocialFeed({ db, auth, isAdmin, getPublicProfileStats 
   const moreButton = root.querySelector('[data-action="more"]');
   const modal = (name) => root.querySelector(`[data-modal="${name}"]`);
   const currentUser = () => auth.currentUser || null;
+  const currentDisplayName = (user) => {
+    if (user?.uid && user.uid === currentUser()?.uid && typeof window.getMyDisplayName === "function") {
+      return String(window.getMyDisplayName() || "").trim() || "ユーザー";
+    }
+    return user?.displayName || user?.email?.split("@")[0] || "ユーザー";
+  };
+  const currentAvatarUrl = (user) => {
+    if (user?.uid && user.uid === currentUser()?.uid && typeof window.getMyProfilePhoto === "function") {
+      return String(window.getMyProfilePhoto() || "");
+    }
+    return user?.photoURL || "";
+  };
   const detailOverlay = modal("detail");
   let detailTouch = null;
   let detailClosing = false;
@@ -829,8 +841,8 @@ export function initializeSocialFeed({ db, auth, isAdmin, getPublicProfileStats 
     const user = currentUser();
     const admin = Boolean(isAdmin?.());
     const postModal = modal("compose");
-    const userName = user?.displayName || user?.email?.split("@")[0] || "MyBiasユーザー";
-    const avatar = user?.photoURL || "";
+    const userName = currentDisplayName(user) || "MyBiasユーザー";
+    const avatar = currentAvatarUrl(user);
     state.selectedFile = null;
     composeGroup = state.group;
     composeBinder = false;
@@ -1095,8 +1107,8 @@ export function initializeSocialFeed({ db, auth, isAdmin, getPublicProfileStats 
         localDate = backdate;
       }
       const username = seedMode ? (seedUsername || "mybias_user") : (user.email?.split("@")[0] || user.uid.slice(0, 12));
-      const displayName = seedMode ? (seedName || username) : (user.displayName || username);
-      const avatarUrl = seedMode ? seedAvatar : safeUrl(user.photoURL);
+      const displayName = seedMode ? (seedName || username) : (currentDisplayName(user) || username);
+      const avatarUrl = seedMode ? seedAvatar : safeUrl(currentAvatarUrl(user));
       const post = {
         userId: user.uid,
         username: username.slice(0, 50),
@@ -1178,7 +1190,7 @@ export function initializeSocialFeed({ db, auth, isAdmin, getPublicProfileStats 
   }
 
   function replyForm(user) {
-    return `<form class="social-feed-comment-form">${avatarMarkup(user?.photoURL, user?.displayName || "♡", "social-feed-avatar social-feed-comment-avatar")}<input name="comment" maxlength="500" placeholder="返信をポスト" aria-label="返信をポスト"><button type="submit" aria-label="送信">送信</button></form>`;
+    return `<form class="social-feed-comment-form">${avatarMarkup(currentAvatarUrl(user), currentDisplayName(user) || "♡", "social-feed-avatar social-feed-comment-avatar")}<input name="comment" maxlength="500" placeholder="返信をポスト" aria-label="返信をポスト"><button type="submit" aria-label="送信">送信</button></form>`;
   }
 
   function mediaSheetGeometry() {
@@ -1332,8 +1344,8 @@ export function initializeSocialFeed({ db, auth, isAdmin, getPublicProfileStats 
       if (!postSnapshot.exists()) throw new Error("投稿が見つかりません。");
       transaction.set(commentRef, {
         userId: user.uid,
-        displayName: user.displayName || user.email?.split("@")[0] || "ユーザー",
-        avatarUrl: safeUrl(user.photoURL),
+        displayName: currentDisplayName(user),
+        avatarUrl: safeUrl(currentAvatarUrl(user)),
         text: text.slice(0, 500),
         createdAt: serverTimestamp()
       });
@@ -1349,8 +1361,8 @@ export function initializeSocialFeed({ db, auth, isAdmin, getPublicProfileStats 
     list.querySelector(".social-feed-empty-comments")?.remove();
     list.insertAdjacentHTML("beforeend", commentMarkup({
       userId: user.uid,
-      displayName: user.displayName || user.email?.split("@")[0] || "ユーザー",
-      avatarUrl: user.photoURL,
+      displayName: currentDisplayName(user),
+      avatarUrl: currentAvatarUrl(user),
       text,
       createdAt: new Date()
     }));
@@ -1359,8 +1371,8 @@ export function initializeSocialFeed({ db, auth, isAdmin, getPublicProfileStats 
       threadList.querySelector(".social-feed-empty-comments")?.remove();
       threadList.insertAdjacentHTML("beforeend", commentMarkup({
         userId: user.uid,
-        displayName: user.displayName || user.email?.split("@")[0] || "ユーザー",
-        avatarUrl: user.photoURL,
+        displayName: currentDisplayName(user),
+        avatarUrl: currentAvatarUrl(user),
         text,
         createdAt: new Date()
       }));
@@ -1544,9 +1556,9 @@ export function initializeSocialFeed({ db, auth, isAdmin, getPublicProfileStats 
         openedForVisit = true;
         openSocialProfile({
           userId: user.uid,
-          displayName: user.displayName || user.email?.split("@")[0] || "ユーザー",
+          displayName: currentDisplayName(user),
           username: user.email?.split("@")[0] || user.uid.slice(0, 12),
-          avatarUrl: user.photoURL || ""
+          avatarUrl: currentAvatarUrl(user)
         });
       }
       new MutationObserver(updateMyPageProfile).observe(myPage, { attributes: true, attributeFilter: ["class"] });

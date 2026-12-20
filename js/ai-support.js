@@ -764,7 +764,7 @@
     ).slice(0, 12);
     const payload = {
       userId: window.currentUser.uid,
-      userName: String(window.getMyDisplayName?.() || window.currentUser.displayName || "user").slice(0, 80),
+      userName: String(window.getMyDisplayName?.() || "user").slice(0, 80),
       subject: String(subject || "general").slice(0, 40),
       body: body.slice(0, 1200),
       originalQuestion,

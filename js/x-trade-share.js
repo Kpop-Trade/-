@@ -131,8 +131,8 @@
       return;
     }
 
-    const myName = (window.currentUserProfile && (window.currentUserProfile.nickname || window.currentUserProfile.displayName))
-      || user.displayName
+    const myName = window.getMyDisplayName?.()
+      || (window.currentUserProfile && (window.currentUserProfile.nickname || window.currentUserProfile.displayName))
       || "出品者";
 
     const refs = window.__autoGoRefs || {};
@@ -360,8 +360,8 @@
 
     try {
       const timestamp = typeof serverTimestamp === "function" ? serverTimestamp : () => new Date();
-      const myName = (window.currentUserProfile && (window.currentUserProfile.nickname || window.currentUserProfile.displayName))
-        || user.displayName
+      const myName = window.getMyDisplayName?.()
+        || (window.currentUserProfile && (window.currentUserProfile.nickname || window.currentUserProfile.displayName))
         || "取引相手";
       let tradeId = d.id || "";
       if (tradeId) {
