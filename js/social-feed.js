@@ -1414,7 +1414,11 @@ export function initializeSocialFeed({ db, auth, isAdmin, getPublicProfileStats 
       } catch (error) {
         if (error?.code !== "failed-precondition") throw error;
         console.warn("Profile index unavailable; sorting posts locally:", error);
-        docs = (await getDocs(query(collection(db, "socialPosts"), where("userId", "==", profile.uid)))).docs;
+        docs = (await getDocs(query(
+          collection(db, "socialPosts"),
+          where("userId", "==", profile.uid),
+          limit(PAGE_SIZE)
+        ))).docs;
         profile.hasMore = false;
       }
       if (request !== profileRequest) return;

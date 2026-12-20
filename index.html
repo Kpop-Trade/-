@@ -12430,7 +12430,18 @@ window.ILLIT_CARD_ALBUMS = ILLIT_CARD_ALBUMS;
           window.SWR.writePosts(posts);
           return;
         }
-        localStorage.setItem(POSTS_CACHE_KEY, JSON.stringify({ v: 2, savedAt: Date.now(), posts: posts.slice(0, POSTS_PAGE) }));
+        const safeUrl = (value) => typeof value === "string" && /^https?:\/\/\S{1,1990}$/i.test(value) ? value : "";
+        const cachedPosts = posts.slice(0, POSTS_PAGE).map((post) => {
+          const cached = { ...post };
+          ["thumb", "imageUrl", "photoUrl", "image", "userPhoto", "avatarUrl"].forEach((field) => {
+            if (field in cached) cached[field] = safeUrl(cached[field]);
+          });
+          cached.images = Array.isArray(post.images) ? post.images.slice(0, 1).map(safeUrl).filter(Boolean) : [];
+          ["photos", "photoData", "imageData", "dataUrl", "shippingPhoto", "proofImage", "screenshot"]
+            .forEach((field) => { delete cached[field]; });
+          return cached;
+        });
+        localStorage.setItem(POSTS_CACHE_KEY, JSON.stringify({ v: 2, savedAt: Date.now(), posts: cachedPosts }));
       } catch (error) {
         console.warn("Could not cache home posts:", error);
       }
@@ -17705,15 +17716,16 @@ if(field==="received"){window.__localReceivedTrades=window.__localReceivedTrades
 
     async function idbSet(key, val) {
       const dbInst = await openCacheDB();
-      if (!dbInst) return;
+      if (!dbInst) return false;
       return new Promise((resolve) => {
         try {
           const tx = dbInst.transaction(IDB_STORE, "readwrite");
           tx.objectStore(IDB_STORE).put(val, key);
-          tx.oncomplete = () => resolve();
-          tx.onerror = () => resolve();
+          tx.oncomplete = () => resolve(true);
+          tx.onerror = () => resolve(false);
+          tx.onabort = () => resolve(false);
         } catch (_) {
-          resolve();
+          resolve(false);
         }
       });
     }
@@ -17732,6 +17744,9 @@ if(field==="received"){window.__localReceivedTrades=window.__localReceivedTrades
         }
       });
     }
+    window.idbGet ||= idbGet;
+    window.idbSet ||= idbSet;
+    window.idbDelete ||= idbDelete;
 
     // ===== トレカ画像・カタログ読み込み（GitHub静的パック ＋ IndexedDB優先） =====
     const loadedPhotoAlbums = new Set();
