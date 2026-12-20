@@ -7185,7 +7185,8 @@ function buildGoReceiptEmail(order, recipientName, confirmedAt, orderId) {
     "",
     `商品代金: ${goReceiptYen(goodsAmount)}`,
     `送料: ${goReceiptYen(shippingFee)}`,
-    `合計金額: ${goReceiptYen(totalAmount)}`,
+    `合計金額: ${goReceiptYen(totalAmount)}（税込・送料込）`,
+    "※日本国内のみ（海外発送は対象外です）",
     "",
     "入金後に購入者都合でキャンセルする場合は、商品代金の20%と返金時の振込手数料を差し引いて返金します。",
     `注文詳細: ${detailUrl}`,
@@ -7201,7 +7202,8 @@ function buildGoReceiptEmail(order, recipientName, confirmedAt, orderId) {
         <thead><tr><th align="left">商品名</th><th align="left">メンバー</th><th align="left">個別/セット</th><th>数量</th><th align="right">単価</th><th align="right">小計</th></tr></thead>
         <tbody>${rows.map((row) => row.html).join("")}</tbody>
       </table></div>
-      <p>商品代金: <strong>${goReceiptYen(goodsAmount)}</strong><br>送料: ${goReceiptYen(shippingFee)}<br><strong>合計金額: ${goReceiptYen(totalAmount)}</strong></p>
+      <p>商品代金: <strong>${goReceiptYen(goodsAmount)}</strong><br>送料: ${goReceiptYen(shippingFee)}<br><strong>合計金額: ${goReceiptYen(totalAmount)}（税込・送料込）</strong></p>
+      <p style="font-size:12px;color:#6b7280">※日本国内のみ（海外発送は対象外です）</p>
       <p style="font-size:12px;color:#4b5563">入金後に購入者都合でキャンセルする場合は、商品代金の20%と返金時の振込手数料を差し引いて返金します。</p>
       <p><a href="${goReceiptHtmlEscape(detailUrl)}" style="display:inline-block;padding:12px 18px;border-radius:999px;background:#de587c;color:#fff;text-decoration:none;font-weight:bold">注文詳細を確認する</a></p>
       <p style="font-size:12px;color:#6b7280">MyBias</p>

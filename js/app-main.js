@@ -12649,7 +12649,7 @@ document.addEventListener("DOMContentLoaded",()=>{const mi=document.getElementBy
       track.innerHTML = heroItems.map((item) => {
         const image = item.image ? `<img class="shop-hero-image" src="${escapeHtml(item.image)}" alt="" loading="lazy" decoding="async">` : "";
         const subtitle = item.description || item.priceText || "詳細を見て応募できます";
-        const content = `${image}<span class="shop-hero-copy"><span class="shop-status">${escapeHtml(item.status)}</span><strong class="shop-hero-title">${escapeHtml(item.title)}</strong><span class="shop-hero-subtitle">${escapeHtml(subtitle)}</span><span class="shop-hero-cta">詳細・応募へ <span aria-hidden="true">›</span></span></span>`;
+        const content = `${image}<span class="shop-hero-copy"><span class="shop-status">${escapeHtml(item.status)}</span><strong class="shop-hero-title">${escapeHtml(item.title)}</strong><span class="shop-hero-subtitle">${escapeHtml(subtitle)}</span><span class="shop-hero-ship">税込・送料込 · ※日本国内のみ</span><span class="shop-hero-cta">詳細・応募へ <span aria-hidden="true">›</span></span></span>`;
         return shopOpenButton(item, `shop-hero-card${image ? " has-image" : ""}`, content);
       }).join("");
       dots.innerHTML = heroItems.length > 1
@@ -12661,10 +12661,9 @@ document.addEventListener("DOMContentLoaded",()=>{const mi=document.getElementBy
       grid.innerHTML = filtered.length ? filtered.map((item) => {
         const image = shopImageMarkup(item, "shop-product-image");
         const price = item.price > 0
-          ? `税込 ¥${item.price.toLocaleString("ja-JP")}`
+          ? `¥${item.price.toLocaleString("ja-JP")}`
           : item.priceText || "詳細は応募画面へ";
-        const priceNote = item.price > 0 ? "応募詳細で内容をご確認ください" : "";
-        const content = `<span class="shop-product-image-wrap">${image}<span class="shop-status${item.ended ? " is-ended" : ""}">${escapeHtml(item.status)}</span></span><span class="shop-product-copy"><span class="shop-product-group">${escapeHtml(item.group || (item.kind === "official" ? "公式共同購入" : item.kind === "autogo" ? "Auto-GO" : "共同購入"))}</span><span class="shop-product-title">${escapeHtml(item.title)}</span><span class="shop-product-price">${escapeHtml(price)}</span>${priceNote ? `<span class="shop-product-price-note">${priceNote}</span>` : ""}</span>`;
+        const content = `<span class="shop-product-image-wrap">${image}<span class="shop-status${item.ended ? " is-ended" : ""}">${escapeHtml(item.status)}</span></span><span class="shop-product-copy"><span class="shop-product-group">${escapeHtml(item.group || (item.kind === "official" ? "公式共同購入" : item.kind === "autogo" ? "Auto-GO" : "共同購入"))}</span><span class="shop-product-title">${escapeHtml(item.title)}</span><span class="shop-product-price">${escapeHtml(price)}</span><span class="shop-product-price-note">税込・送料込</span><span class="shop-product-price-note">※日本国内のみ</span></span>`;
         return shopOpenButton(item, "shop-product-card", content);
       }).join("") : '<p class="shop-empty">このカテゴリーの企画はありません。<br>条件を変えてもう一度ご確認ください。</p>';
       requestAnimationFrame(updateShopHeroDots);
