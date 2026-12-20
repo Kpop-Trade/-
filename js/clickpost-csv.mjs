@@ -56,9 +56,17 @@ export function prepareClickPostRecipient(shipping, contents) {
   if (!addressLines) return { error: "住所が4行に収まりません" };
   const itemName = String(contents ?? "").trim();
   if (!itemName) return { error: "内容品を入力してください" };
+  if (clickPostContentsWidth(itemName) > 30) return { error: "内容品は全角15文字（半角換算30文字）以内で入力してください" };
   return {
     recipient: [postalCode, name, "様", ...addressLines, itemName]
   };
+}
+
+export function clickPostContentsWidth(value) {
+  return [...String(value ?? "")].reduce((width, character) => {
+    const codepoint = character.codePointAt(0);
+    return width + (codepoint <= 0x7f || (codepoint >= 0xff61 && codepoint <= 0xff9f) ? 1 : 2);
+  }, 0);
 }
 
 export function clickPostCsvText(recipients) {

@@ -200,9 +200,54 @@
 .go-clickpost-recipient {
   margin-top: 8px;
   padding: 10px;
-  border: 1px solid #fbcfe8;
-  border-radius: 12px;
+  border: 1px solid #e5e7eb;
+  border-radius: 10px;
   background: #fff;
+}
+.go-shipment-group {
+  border: 1px solid #e5e7eb;
+  background: #fff;
+  color: #172033;
+}
+.go-shipment-group-heading {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  justify-content: space-between;
+  gap: 8px;
+}
+.go-shipment-group-heading > strong { color: #C93863; }
+.go-shipment-warning {
+  margin: 8px 0 0;
+  padding: 7px 9px;
+  border: 1px solid #f2c5d1;
+  border-radius: 8px;
+  background: #fff7f9;
+  color: #9f294b;
+  font-weight: 700;
+}
+.go-shipment-orders { margin-top: 10px; }
+.go-shipment-orders > :first-child { margin-top: 0; }
+.go-admin-order {
+  margin-top: 7px;
+  border: 1px solid #e5e7eb;
+  border-radius: 9px;
+  background: #fff;
+}
+.go-admin-order > summary {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 8px;
+  padding: 9px 10px;
+  cursor: pointer;
+}
+.go-admin-order-detail { padding: 0 10px 10px; }
+.go-admin-order-info { margin-top: 7px; }
+#go-bank-modal .go-shipment-group .go-clickpost-tracking {
+  border-color: #f2c5d1;
+  background: #fff7f9;
+  color: #9f294b;
 }
 .go-clickpost-select-row, .go-clickpost-copy-row {
   display: flex;
