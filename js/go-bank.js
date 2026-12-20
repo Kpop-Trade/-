@@ -217,16 +217,31 @@ function writeStoredCart(items, options = {}) {
     cartMutationVersion += 1;
     cartUpdatedAt = Math.max(Date.now(), cartUpdatedAt + 1);
   }
+  const localCart = JSON.stringify({
+    items: cartMemory.map((item) => ({ memberId: item.memberId, qty: item.qty })),
+    updatedAt: cartUpdatedAt
+  });
   try {
-    localStorage.setItem(key, JSON.stringify({
-      campaignId: CAMPAIGN_ID,
-      items: cartMemory.map((item) => ({ memberId: item.memberId, qty: item.qty })),
-      updatedAt: cartUpdatedAt
-    }));
+    localStorage.setItem(key, localCart);
   } catch (error) {
-    console.error("GO cart storage write failed", { key, error });
+    if (error?.name === "QuotaExceededError" || /quota.*exceeded/i.test(String(error?.message || ""))) {
+      window.cleanupLocalStorageCaches?.("GO cart quota");
+      try {
+        localStorage.setItem(key, localCart);
+      } catch (retryError) {
+        console.warn("GO cart localStorage write failed after cache cleanup:", {
+          key, errorName: retryError?.name || error?.name || "Error"
+        });
+      }
+    } else {
+      console.warn("GO cart localStorage write failed:", { key, errorName: error?.name || "Error" });
+    }
   }
-  paintCartBadge();
+  try {
+    paintCartBadge();
+  } catch (error) {
+    console.warn("GO cart badge refresh failed:", error);
+  }
   if (options.localOnly || !cartOwnerUid || !cartAuthResolved) return Promise.resolve();
   const ownerUid = cartOwnerUid;
   const payload = {

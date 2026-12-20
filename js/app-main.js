@@ -1,4 +1,67 @@
 
+const LOCAL_STORAGE_CACHE_KEYS = new Set([
+  "kpop_trade_home_posts_v1",
+  "kpop_trade_fast_posts_v1",
+  "kp_cached_top_banners",
+  "mybias_album_covers_v1",
+  "mybias_early_uploader_badge_image_v1",
+  "mycards_group_album_cache_v1",
+  "itunes_album_art_cache_v1",
+  "kpop_trade_auto_go_pools_v1"
+]);
+const LOCAL_STORAGE_CACHE_PREFIXES = [
+  "mybias-itunes-albums-v3:",
+  "mybias_admin_group_cover_",
+  "mybias_admin_member_photo_"
+];
+const LOCAL_STORAGE_CACHE_MAX_BYTES = 128 * 1024;
+const LOCAL_STORAGE_CACHE_TTL_MS = 30 * 24 * 60 * 60 * 1000;
+
+function isDisposableLocalStorageCache(key) {
+  return LOCAL_STORAGE_CACHE_KEYS.has(key) ||
+    LOCAL_STORAGE_CACHE_PREFIXES.some((prefix) => key.startsWith(prefix));
+}
+
+function cleanupLocalStorageCaches(reason = "startup") {
+  const removed = [];
+  const underQuotaPressure = /quota/i.test(reason);
+  try {
+    const candidates = [];
+    for (let index = 0; index < localStorage.length; index += 1) {
+      const key = localStorage.key(index);
+      if (!key || !isDisposableLocalStorageCache(key) ||
+          key.startsWith("mybias_go_cart_official") ||
+          key.startsWith("kpop-trade-digital-binder-v1:") ||
+          key.startsWith("kpop-trade-digital-binder-index-v1:")) continue;
+      const value = localStorage.getItem(key) || "";
+      let stale = false;
+      try {
+        const parsed = JSON.parse(value);
+        const savedAt = Number(parsed?.savedAt || parsed?.at || parsed?.cachedAt || 0);
+        stale = savedAt > 0 && Date.now() - savedAt > LOCAL_STORAGE_CACHE_TTL_MS;
+      } catch (_) {}
+      if (underQuotaPressure || stale || value.length * 2 > LOCAL_STORAGE_CACHE_MAX_BYTES) {
+        candidates.push({ key, bytes: value.length * 2 });
+      }
+    }
+    candidates.forEach(({ key, bytes }) => {
+      try {
+        localStorage.removeItem(key);
+        removed.push({ key, bytes });
+      } catch (error) {
+        console.warn("Could not remove oversized localStorage cache:", key, error?.name || error);
+      }
+    });
+  } catch (error) {
+    console.warn("localStorage cache cleanup could not run:", error?.name || error);
+  }
+  if (removed.length) console.warn("Removed localStorage caches:", { reason, keys: removed });
+  return removed.length;
+}
+
+window.cleanupLocalStorageCaches = cleanupLocalStorageCaches;
+cleanupLocalStorageCaches();
+
 function clearMypageUserSurface() {
   const nameEl = document.getElementById("mypage-name");
   if (nameEl) {
@@ -2099,6 +2162,11 @@ function postsEmptyHtml(msg, hint, extraClass = "") {
     window.appConfirm = appConfirm;
 
     function showToast(message, type = "info", options = {}) {
+      const text = String(message ?? "");
+      if (/quota(?:\s+has\s+been)?\s+exceeded|quotaexceedederror/i.test(text)) {
+        console.warn("Suppressed localStorage quota toast:", text);
+        return;
+      }
       const container = document.getElementById("toast-container");
       if (!container) return;
       const toast = document.createElement("div");
@@ -2108,7 +2176,7 @@ function postsEmptyHtml(msg, hint, extraClass = "") {
         info: "bg-gradient-to-r from-illit-purple to-illit-accent text-white border-white/40"
       };
       toast.className = `pointer-events-auto px-5 py-3 rounded-2xl shadow-xl text-sm font-bold text-center border toast-enter ${colorMap[type] || colorMap.info}`;
-      toast.textContent = message;
+      toast.textContent = text;
       container.appendChild(toast);
       const holdMs = Number(options.durationMs) > 0 ? Number(options.durationMs) : 3400;
       setTimeout(() => {
@@ -30599,7 +30667,7 @@ window.buildAndDownloadCardPackZip = async function() {
           Object.entries(saved).slice(-500).forEach(([key, entry]) => {
             const url = String(entry?.url || "");
             itunesAlbumArtCache[key] = {
-              url: url ? (safeHttpUrl(url) || (/^data:image\/(?:png|jpeg|webp);base64,/i.test(url) ? url : "")) : "",
+              url: safeHttpUrl(url) || "",
               resolvedAt: Number(entry?.resolvedAt) || 0,
               retryAfter: Number(entry?.retryAfter) || 0
             };
@@ -30612,11 +30680,16 @@ window.buildAndDownloadCardPackZip = async function() {
     }
     function persistItunesAlbumArtCache() {
       const cache = getItunesAlbumArtCache();
-      const entries = Object.entries(cache).slice(-500);
+      const entries = Object.entries(cache)
+        .filter(([, entry]) => !entry.url || safeHttpUrl(entry.url))
+        .slice(-500);
       try {
         localStorage.setItem(ITUNES_ALBUM_ART_CACHE_KEY, JSON.stringify(Object.fromEntries(entries)));
       } catch (error) {
-        console.warn("iTunes album artwork cache could not be saved:", error);
+        console.warn("iTunes album artwork cache could not be saved:", {
+          key: ITUNES_ALBUM_ART_CACHE_KEY,
+          errorName: error?.name || "Error"
+        });
       }
     }
     function getItunesAlbumArtCacheKey(group, albumName) {
