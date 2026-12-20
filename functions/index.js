@@ -2,7 +2,6 @@ const { setGlobalOptions } = require("firebase-functions/v2");
 const { onDocumentCreated, onDocumentUpdated, onDocumentWritten } = require("firebase-functions/v2/firestore");
 const { onCall, HttpsError } = require("firebase-functions/v2/https");
 const { onSchedule } = require("firebase-functions/v2/scheduler");
-const { defineSecret } = require("firebase-functions/params");
 const logger = require("firebase-functions/logger");
 const admin = require("firebase-admin");
 const { randomUUID, randomInt, createHash } = require("crypto");
@@ -29,12 +28,23 @@ const DUMMY_PURCHASE_PROOF_PNG = Buffer.from(
 // 公開サイトURL（https・末尾 / まで）— プッシュの click_action / icon もここを参照
 const SITE = "https://mybias.jp/";
 const ADMIN_UIDS = ["Ay6VCS8HTgM3RqjDYZ0wKdHrSKz1", "GvVhAmT56GZjsWrl1YRaStB81im1"];
-const RESEND_API_KEY = defineSecret("RESEND_API_KEY");
-const FROM_EMAIL = defineSecret("FROM_EMAIL");
 const GO_RECEIPT_MISSING_EMAIL = "メールアドレス未登録";
 const GO_RECEIPT_PAID_STATUSES = new Set(["confirmed", "paid", "preparing", "shipped"]);
 const NOTIF_KEEP_MS = 30 * 86400000;
 const expireAt = () => admin.firestore.Timestamp.fromMillis(Date.now() + NOTIF_KEEP_MS);
+
+function getResendCredentials() {
+  const apiKey = String(process.env.RESEND_API_KEY || "").trim();
+  const from = String(process.env.FROM_EMAIL || "").trim();
+  return apiKey && from ? { apiKey, from } : null;
+}
+
+function logResendSkipped(flow, details = {}) {
+  logger.info("Resend email skipped because email configuration is missing", {
+    flow,
+    ...details
+  });
+}
 
 function inboxCategory({ type, link, text, title }) {
   if (link && link.k === "autogo") return "autogo";
@@ -7176,6 +7186,11 @@ async function sendGoShippingEmailByTracking(orderId) {
   const trackingNumber = String(initialOrder.trackingNumber || "");
   if (initialOrder.status !== "shipped" || !/^\d{12}$/.test(trackingNumber)) return { status: "not_shipped" };
   if (!initialOrder.uid || !initialOrder.campaignId) return { status: "missing_buyer" };
+  const credentials = getResendCredentials();
+  if (!credentials) {
+    logResendSkipped("go-shipping-by-tracking", { orderId });
+    return { status: "skipped_unconfigured" };
+  }
 
   const matchingOrders = await db.collection("goOrders")
     .where("trackingNumber", "==", trackingNumber)
@@ -7260,17 +7275,14 @@ async function sendGoShippingEmailByTracking(orderId) {
     .digest("hex")}`;
   try {
     const message = buildGoShippingEmail(claimResult.orders, trackingNumber);
-    const apiKey = RESEND_API_KEY.value().trim();
-    const from = FROM_EMAIL.value().trim();
-    if (!apiKey || !from) throw new Error("RESEND_API_KEY または FROM_EMAIL が未設定です");
     const response = await fetch("https://api.resend.com/emails", {
       method: "POST",
       headers: {
-        Authorization: `Bearer ${apiKey}`,
+        Authorization: `Bearer ${credentials.apiKey}`,
         "Content-Type": "application/json",
         "Idempotency-Key": idempotencyKey
       },
-      body: JSON.stringify({ from, to: claimResult.to, subject: message.subject, text: message.text, html: message.html })
+      body: JSON.stringify({ from: credentials.from, to: claimResult.to, subject: message.subject, text: message.text, html: message.html })
     });
     if (!response.ok) throw new Error(`Resend API error (${response.status})`);
     await db.runTransaction(async (transaction) => {
@@ -7319,6 +7331,11 @@ async function sendGoReceiptEmail(orderId, forceResend = false) {
   if (!GO_RECEIPT_PAID_STATUSES.has(initialOrder.status)) return { status: "not_paid" };
   if (initialOrder.receiptEmailSentAt && !forceResend) {
     return { status: "already_sent", to: initialOrder.receiptEmailTo || "" };
+  }
+  const credentials = getResendCredentials();
+  if (!credentials) {
+    logResendSkipped("go-receipt", { orderId });
+    return { status: "skipped_unconfigured" };
   }
 
   let authEmail = "";
@@ -7377,17 +7394,14 @@ async function sendGoReceiptEmail(orderId, forceResend = false) {
     const shipping = shippingSnap.exists ? shippingSnap.data() || {} : {};
     const recipientName = String(profile.displayName || profile.nickname || shipping.name || "お客様").trim();
     const message = buildGoReceiptEmail(claim.order, recipientName, claim.confirmedAt, orderId);
-    const apiKey = RESEND_API_KEY.value().trim();
-    const from = FROM_EMAIL.value().trim();
-    if (!apiKey || !from) throw new Error("RESEND_API_KEY または FROM_EMAIL が未設定です");
     const response = await fetch("https://api.resend.com/emails", {
       method: "POST",
       headers: {
-        Authorization: `Bearer ${apiKey}`,
+        Authorization: `Bearer ${credentials.apiKey}`,
         "Content-Type": "application/json",
         "Idempotency-Key": forceResend ? `go-receipt-${orderId}-${randomUUID()}` : `go-receipt-${orderId}`
       },
-      body: JSON.stringify({ from, to: claim.to, subject: message.subject, text: message.text, html: message.html })
+      body: JSON.stringify({ from: credentials.from, to: claim.to, subject: message.subject, text: message.text, html: message.html })
     });
     if (!response.ok) throw new Error(`Resend API error (${response.status})`);
     await orderRef.update({
@@ -7413,8 +7427,7 @@ async function sendGoReceiptEmail(orderId, forceResend = false) {
 }
 
 exports.onGoReceiptPaid = onDocumentUpdated({
-  document: "goOrders/{orderId}",
-  secrets: [RESEND_API_KEY, FROM_EMAIL]
+  document: "goOrders/{orderId}"
 }, async (event) => {
   const before = event.data?.before?.data() || {};
   const after = event.data?.after?.data() || {};
@@ -7433,7 +7446,6 @@ exports.onGoReceiptPaid = onDocumentUpdated({
 
 exports.onGoShippingUpdated = onDocumentUpdated({
   document: "goOrders/{orderId}",
-  secrets: [RESEND_API_KEY, FROM_EMAIL],
   retry: true
 }, async (event) => {
   const before = event.data?.before?.data() || {};
@@ -7451,9 +7463,7 @@ exports.onGoShippingUpdated = onDocumentUpdated({
   }
 });
 
-exports.resendGoReceiptEmail = onCall({
-  secrets: [RESEND_API_KEY, FROM_EMAIL]
-}, async (request) => {
+exports.resendGoReceiptEmail = onCall(async (request) => {
   assertAdmin(request);
   const orderId = String(request.data?.orderId || "").trim();
   if (!orderId || orderId.length > 128 || orderId.includes("/")) {
@@ -7475,6 +7485,11 @@ async function sendGoShippingEmail(shipmentGroupId, forceResend = false) {
   const groupId = String(shipmentGroupId || "").trim();
   if (!groupId || groupId.length > 500 || groupId.includes("/")) {
     throw new HttpsError("invalid-argument", "発送グループが指定されていません");
+  }
+  const credentials = getResendCredentials();
+  if (!credentials) {
+    logResendSkipped("go-shipping-group", { shipmentGroupId: groupId });
+    return { status: "skipped_unconfigured" };
   }
   const logRef = db.doc(`goShipmentEmailLogs/${groupId}`);
   const claim = await db.runTransaction(async (transaction) => {
@@ -7566,19 +7581,16 @@ async function sendGoShippingEmail(shipmentGroupId, forceResend = false) {
   const text = `${recipientName} 様\n\n共同購入の商品を発送しました。\n注文番号: ${orderCodes.join(", ")}\n発送内容: ${contents || "トレカ"}\n追跡番号: ${trackingNumber}\nクリックポスト追跡: ${trackingUrl}\n\nMyBias`;
   const html = `<main style="font-family:sans-serif;line-height:1.8;color:#242126"><h1 style="font-size:20px">発送完了のお知らせ</h1><p>${goShippingHtmlEscape(recipientName)} 様<br>共同購入の商品を発送しました。</p><p><strong>注文番号:</strong> ${goShippingHtmlEscape(orderCodes.join(", "))}<br><strong>発送内容:</strong> ${goShippingHtmlEscape(contents || "トレカ")}<br><strong>追跡番号:</strong> ${goShippingHtmlEscape(trackingNumber)}</p><p><a href="${goShippingHtmlEscape(trackingUrl)}">クリックポストの追跡情報を見る</a></p><p>MyBias</p></main>`;
   try {
-    const apiKey = RESEND_API_KEY.value().trim();
-    const from = FROM_EMAIL.value().trim();
-    if (!apiKey || !from) throw new Error("RESEND_API_KEY または FROM_EMAIL が未設定です");
     const response = await fetch("https://api.resend.com/emails", {
       method: "POST",
       headers: {
-        Authorization: `Bearer ${apiKey}`,
+        Authorization: `Bearer ${credentials.apiKey}`,
         "Content-Type": "application/json",
         "Idempotency-Key": claim.attempt === 1
           ? `go-shipping-${groupId}`
           : `go-shipping-${groupId}-${claim.attempt}`
       },
-      body: JSON.stringify({ from, to, subject, text, html })
+      body: JSON.stringify({ from: credentials.from, to, subject, text, html })
     });
     if (!response.ok) throw new Error(`Resend API error (${response.status})`);
     const sentAt = FV.serverTimestamp();
@@ -7611,9 +7623,7 @@ async function sendGoShippingEmail(shipmentGroupId, forceResend = false) {
   }
 }
 
-exports.resendGoShippingEmail = onCall({
-  secrets: [RESEND_API_KEY, FROM_EMAIL]
-}, async (request) => {
+exports.resendGoShippingEmail = onCall(async (request) => {
   assertAdmin(request);
   const groupId = String(request.data?.shipmentGroupId || "").trim();
   if (!groupId || groupId.length > 500 || groupId.includes("/")) {
