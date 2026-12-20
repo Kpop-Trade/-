@@ -1119,6 +1119,48 @@ service cloud.firestore {
 
       allow delete: if isAdmin();
 
+      match /binders/{binderId} {
+        allow read, write: if isSignedIn()
+          && request.auth.uid == userId
+          && isNotSuspended();
+
+        match /parts/{partId} {
+          allow read: if isSignedIn()
+            && request.auth.uid == userId
+            && isNotSuspended();
+          allow create, update: if isSignedIn()
+            && request.auth.uid == userId
+            && isNotSuspended()
+            && request.resource.data.keys().hasOnly(['index', 'payload'])
+            && request.resource.data.index is int
+            && request.resource.data.payload is string
+            && request.resource.data.payload.size() <= 700000;
+          allow delete: if isSignedIn()
+            && request.auth.uid == userId
+            && isNotSuspended();
+        }
+      }
+
+      match /goCart/{cartId} {
+        allow read: if cartId == 'current'
+          && isSignedIn()
+          && request.auth.uid == userId
+          && isNotSuspended();
+        allow create, update: if cartId == 'current'
+          && isSignedIn()
+          && request.auth.uid == userId
+          && isNotSuspended()
+          && request.resource.data.keys().hasOnly(['campaignId', 'items', 'updatedAt'])
+          && request.resource.data.campaignId is string
+          && request.resource.data.items is list
+          && request.resource.data.items.size() <= 100
+          && request.resource.data.updatedAt is int;
+        allow delete: if cartId == 'current'
+          && isSignedIn()
+          && request.auth.uid == userId
+          && isNotSuspended();
+      }
+
       match /myCards/{cardId} {
         function isPublishedOwnedCard() {
           return resource.data.status in ['owned', 'trade']
