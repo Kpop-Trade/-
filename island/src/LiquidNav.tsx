@@ -11,11 +11,11 @@ import {
 import { GlassStyles, GlassTabs } from './components/liquid-glass'
 import { layoutLiquidNavPill } from './nav-pill'
 
-export type LiquidNavTab = 'home' | 'search' | 'binder' | 'cart' | 'mypage'
+export type LiquidNavTab = 'home' | 'shop' | 'binder' | 'cart' | 'mypage'
 
 const TAB_TO_LEGACY: Record<LiquidNavTab, string> = {
   home: 'home',
-  search: 'search',
+  shop: 'shop',
   binder: 'binder',
   cart: 'cart',
   mypage: 'mypage',
@@ -39,18 +39,11 @@ function IconHome({ filled = false }: { filled?: boolean }) {
   )
 }
 
-function IconSearch({ filled = false }: { filled?: boolean }) {
-  if (filled) {
-    return (
-      <svg viewBox="0 0 24 24" fill="currentColor" aria-hidden="true">
-        <path fillRule="evenodd" d="M10.8 3.2a7.6 7.6 0 015.98 12.28l3.86 3.86a1.15 1.15 0 01-1.62 1.62l-3.86-3.86A7.6 7.6 0 1110.8 3.2zm0 2.3a5.3 5.3 0 100 10.6 5.3 5.3 0 000-10.6z" />
-      </svg>
-    )
-  }
+function IconShop({ filled = false }: { filled?: boolean }) {
   return (
-    <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="1.95" aria-hidden="true">
-      <circle cx="10.8" cy="10.8" r="6.8" />
-      <path strokeLinecap="round" d="m16 16 4.2 4.2" />
+    <svg viewBox="0 0 24 24" fill={filled ? 'currentColor' : 'none'} stroke="currentColor" strokeWidth="1.95" aria-hidden="true">
+      <path strokeLinecap="round" strokeLinejoin="round" d="M5 8h14l1 13H4L5 8Z" />
+      <path strokeLinecap="round" d="M9 8V6a3 3 0 0 1 6 0v2" />
     </svg>
   )
 }
@@ -141,18 +134,6 @@ function applyDockBg() {
 function navigate(tab: LiquidNavTab) {
   const w = window as Window & {
     switchTab?: (tab: string) => void
-    openSearchPage?: () => void
-    closeDetailModal?: () => void
-    closeSearchPage?: () => void
-    closeHomeSearch?: () => void
-  }
-  if (tab === 'search') {
-    ;['closeDetailModal', 'closeSearchPage', 'closeHomeSearch'].forEach((name) => {
-      const fn = w[name as keyof typeof w]
-      if (typeof fn === 'function') (fn as () => void)()
-    })
-    w.openSearchPage?.()
-    return
   }
   w.switchTab?.(TAB_TO_LEGACY[tab])
 }
@@ -172,7 +153,8 @@ function readStoredCartCount() {
 function legacyToTab(name: string | null | undefined): LiquidNavTab | null {
   const n = String(name || 'home')
   if (n === 'post') return null
-  if (n === 'search' || n === 'autogo' || n === 'likes') return 'search'
+  if (n === 'shop' || n === 'autogo') return 'shop'
+  if (n === 'search' || n === 'likes') return 'home'
   if (n === 'cart') return 'cart'
   if (n === 'binder' || n === 'collections' || n === 'collection' || n === 'mycards') return 'binder'
   if (n === 'mypage') return 'mypage'
@@ -201,7 +183,7 @@ export function LiquidNav({ initialTab = 'home' }: { initialTab?: LiquidNavTab }
     () =>
       [
         { value: 'home' as const, label: <TabFace icon={<IconHome filled={tab === 'home'} />} text="ホーム" />, 'aria-label': 'ホーム' },
-        { value: 'search' as const, label: <TabFace icon={<IconSearch filled={tab === 'search'} />} text="探す" />, 'aria-label': '探す' },
+        { value: 'shop' as const, label: <TabFace icon={<IconShop filled={tab === 'shop'} />} text="SHOP" />, 'aria-label': 'SHOP' },
         {
           value: 'cart' as const,
           label: (

@@ -166,7 +166,7 @@ export function initializeSocialFeed({ db, auth, isAdmin, getPublicProfileStats 
   if (enabled) {
     const labels = {
       "nav-home": "Home",
-      "nav-autogo": "Search",
+      "nav-shop": "Shop",
       "nav-post": "Collection",
       "nav-binder": "Binder",
       "nav-mypage": "My Page"

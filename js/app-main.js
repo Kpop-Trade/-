@@ -196,7 +196,7 @@ function ensureMyPageLoginButton(user) {
     import { getFunctions, httpsCallable } from "https://www.gstatic.com/firebasejs/10.8.0/firebase-functions.js";
     import { getStorage, ref as storageRef, uploadBytes, getDownloadURL } from "https://www.gstatic.com/firebasejs/10.8.0/firebase-storage.js";
     import { getPersistentFirestore } from "./firestore-db.js?v=20261215-boot-freeze";
-    import { initializeSocialFeed } from "./social-feed.js?v=20261220-profile-identity-cachefix";
+    import { initializeSocialFeed } from "./social-feed.js?v=20261220-shop-nav-label";
     import {
       decodeDinoVector,
       deleteDinoVectorEntry,
@@ -3763,9 +3763,10 @@ window.triggerHeartPop = function(button) {
         currentPageTab = "home";
         window.currentPageTab = "home";
         document.body.classList.toggle("home-tab", true);
-        document.body.classList.remove("my-page-tab-active", "binder-screen-active", "cart-screen-active");
+        document.body.classList.remove("my-page-tab-active", "binder-screen-active", "cart-screen-active", "shop-tab");
         document.documentElement.classList.remove("my-page-tab-active", "binder-screen-active", "cart-screen-active");
         document.getElementById("cart-page")?.classList.add("hidden");
+        document.getElementById("shop-page")?.classList.add("hidden");
         document.querySelectorAll("#kpop-bottom-nav .kpop-nav-btn").forEach((button) => {
           const active = button.id === "nav-home";
           button.classList.toggle("kpop-only-active", active);
@@ -3842,6 +3843,7 @@ window.triggerHeartPop = function(button) {
       currentPageTab = tab;
       window.currentPageTab = tab;
       document.body.classList.toggle("home-tab", tab === "home");
+      document.body.classList.toggle("shop-tab", tab === "shop");
       document.documentElement.classList.toggle("my-page-tab-active", tab === "mypage");
       document.body.classList.toggle("my-page-tab-active", tab === "mypage");
       document.documentElement.classList.toggle("binder-screen-active", tab === "binder");
@@ -3869,6 +3871,18 @@ window.triggerHeartPop = function(button) {
       const showList = tab === 'home';
       document.getElementById("post-menu-section").classList.toggle("hidden", tab !== 'post');
       document.getElementById("post-list-section").classList.toggle("hidden", !showList);
+      const shopPage = document.getElementById("shop-page");
+      if (shopPage) shopPage.classList.toggle("hidden", tab !== "shop");
+      if (tab === "shop") {
+        scheduleTabWork(() => {
+          window.renderShopPage?.();
+          if (!postsHasLoaded && typeof loadPosts === "function") {
+            loadPosts(true)
+              .then(() => window.renderShopPage?.())
+              .catch((error) => console.error("Shop listings could not be loaded:", error));
+          }
+        });
+      }
       document.getElementById("collections-section")?.classList.toggle("hidden", tab !== "collections");
       if (tab === "collections") scheduleTabWork(() => window.renderCollectionsPage?.());
       const likesList = document.getElementById("likes-list-section");
@@ -3920,11 +3934,11 @@ window.triggerHeartPop = function(button) {
         el.classList.toggle("text-gray-500", !on);
       };
       setNav("nav-home", tab === 'home');
-      setNav("nav-autogo", tab === 'autogo');
+      setNav("nav-shop", tab === 'shop' || tab === 'autogo');
       setNav("nav-binder", tab === 'binder');
       setNav("nav-cart", tab === 'cart');
       setNav("nav-mypage", tab === 'mypage');
-      const activeNavId = `nav-${tab}`;
+      const activeNavId = tab === "autogo" ? "nav-shop" : `nav-${tab}`;
       document.querySelectorAll("#kpop-bottom-nav .kpop-nav-btn").forEach((button) => {
         button.classList.toggle("kpop-only-active", button.id === activeNavId);
         if (button.id === activeNavId) button.setAttribute("aria-current", "page");
@@ -3933,7 +3947,7 @@ window.triggerHeartPop = function(button) {
       if (typeof window.LiquidGlass?.nav === "function") {
         window.LiquidGlass.nav(document.getElementById("kpop-bottom-nav"));
       }
-      window.setLiquidNavTab?.(tab === "autogo" ? "search" : tab === "post" ? "home" : tab);
+      window.setLiquidNavTab?.(tab === "autogo" ? "shop" : tab === "post" ? "home" : tab);
 
       if (tab === 'likes') {
         scheduleTabWork(() => {
@@ -3952,11 +3966,8 @@ window.triggerHeartPop = function(button) {
       mainNav.addEventListener("lg-nav-change", (event) => {
         const item = event.detail?.item;
         if (!item) return;
-        if (item.id === "nav-autogo") {
-          ["closeDetailModal", "closeSearchPage", "closeHomeSearch"].forEach((name) => {
-            if (typeof window[name] === "function") window[name]();
-          });
-          if (typeof window.openSearchPage === "function") window.openSearchPage();
+        if (item.id === "nav-shop") {
+          if (typeof window.switchTab === "function") window.switchTab("shop");
           return;
         }
         const tab = {
@@ -12134,10 +12145,14 @@ window.login = function() { if (typeof window.loginWithGoogle === "function") re
       window.syncSearch(query);
       window.closeHomeSearch();
     };
+    window.openMarketSearchPage = function(input) {
+      window.openSearchPage({ query: String(input?.value || "").trim() });
+    };
     window.openSearchPage = function(options = {}) {
       if (!searchPageOpen) {
         searchHomeState = { searchText, activeOnly, selectedMember, kindFilter, bundleFilter, sortFilter, imageSearchState };
       }
+      const initialQuery = String(options.query || "").trim();
       searchPageOpen = true;
       window.setLiquidNavTab?.("search");
       searchResultMode = false;
@@ -12161,9 +12176,9 @@ window.login = function() { if (typeof window.loginWithGoogle === "function") re
       const nav = document.querySelector(".lg-nav");
       if (nav) nav.style.zIndex = "1001";
       const input = document.getElementById("search-page-input");
-      if (input) input.value = "";
+      if (input) input.value = initialQuery;
       renderSearchPageMode();
-      renderSearchSuggestions("");
+      renderSearchSuggestions(initialQuery);
       if (typeof window.ensureCatalogCardsLoaded === "function") {
         window.ensureCatalogCardsLoaded().then(() => {
           if (searchPageOpen && !searchResultMode) renderSearchSuggestions(input?.value || "");
@@ -12209,6 +12224,17 @@ window.login = function() { if (typeof window.loginWithGoogle === "function") re
       updateImageSearchControls(!!imageSearchState);
       renderPosts();
       if (typeof window.syncHomeFeedTabSelection === "function") window.syncHomeFeedTabSelection();
+      if (window.currentPageTab !== "home" && typeof window.switchTab === "function") {
+        window.switchTab("home");
+      } else {
+        window.setLiquidNavTab?.("home");
+        document.querySelectorAll("#kpop-bottom-nav .kpop-nav-btn").forEach((button) => {
+          const active = button.id === "nav-home";
+          button.classList.toggle("kpop-only-active", active);
+          if (active) button.setAttribute("aria-current", "page");
+          else button.removeAttribute("aria-current");
+        });
+      }
     };
     window.showSearchQuickOptions = function(mode) {
       searchQuickMode = mode === "members" || mode === "categories" ? mode : "";
@@ -12481,6 +12507,210 @@ document.addEventListener("DOMContentLoaded",()=>{const mi=document.getElementBy
       if (p.kind === "serial") return "serial_exchange";
       return "card_exchange";
     }
+
+    const shopState = { category: "すべて", group: "すべて" };
+    const shopCategories = ["すべて", "受付中", "ラキドロ", "受付終了"];
+    function shopPostEnded(post) {
+      const status = String(post.status || "").toLowerCase();
+      const ended = ["closed", "sold", "traded", "completed", "cancelled", "deleted", "hidden"].includes(status);
+      const target = Number(post.target || 0);
+      const joined = Math.max(0, Number(post.joinsCount) || joinsOf(post.id).length);
+      return ended || isExpired(post) || (target > 0 && joined >= target);
+    }
+    function shopGroupName(post) {
+      const raw = String(post.kpopGroup || post.groupName || "").trim();
+      return window.normalizeKpopGroup?.(raw) || raw;
+    }
+    function shopIsLuckyDraw(item) {
+      return /ラキドロ|lucky\s*draw/i.test(`${item.title} ${item.description || ""}`);
+    }
+    function shopFilterMatches(item) {
+      if (shopState.group !== "すべて" && item.group && item.group !== shopState.group) return false;
+      if (shopState.category === "受付中" && item.ended) return false;
+      if (shopState.category === "受付終了" && !item.ended) return false;
+      if (shopState.category === "ラキドロ" && !shopIsLuckyDraw(item)) return false;
+      return true;
+    }
+    function shopImageMarkup(item, className) {
+      return item.image
+        ? `<img class="${className}" src="${escapeHtml(item.image)}" alt="" loading="lazy" decoding="async">`
+        : `<span class="shop-product-placeholder" aria-hidden="true">🛍</span>`;
+    }
+    function shopRecordForPost(post) {
+      const ended = shopPostEnded(post);
+      return {
+        kind: "post",
+        id: String(post.id || ""),
+        title: String(post.give || post.title || "共同購入"),
+        description: String(post.description || post.want || ""),
+        group: shopGroupName(post),
+        status: ended ? "受付終了" : "受付中",
+        ended,
+        image: getPostListImageSrc(post),
+        price: Number(post.price || post.startPrice || post.startingPrice || 0)
+      };
+    }
+    function shopAutoGoRecords() {
+      return Array.from(document.querySelectorAll("#autogo-home-banner .ag-hero-card[data-pool-id]"))
+        .map((card) => ({
+          kind: "autogo",
+          id: String(card.dataset.poolId || ""),
+          title: String(card.querySelector(".ag-hero-title")?.textContent || "Auto-GO").trim(),
+          description: String(card.querySelector(".ag-hero-perk")?.textContent || "").trim(),
+          priceText: String(card.querySelector(".ag-hero-price")?.textContent || "").trim(),
+          group: String(card.dataset.kpopGroup || ""),
+          status: "受付中",
+          ended: false,
+          image: ""
+        }))
+        .filter((item) => item.id);
+    }
+    function shopOfficialRecord() {
+      const banner = document.getElementById("go-bank-banner");
+      if (!banner || banner.classList.contains("hidden")) return null;
+      const title = String(document.getElementById("go-bank-banner-text")?.textContent || "公式 共同購入").trim();
+      const cover = document.getElementById("go-bank-banner-cover");
+      const ended = /受付終了/.test(title);
+      return {
+        kind: "official",
+        id: "",
+        title: title.replace(/^【公式】/, ""),
+        description: "公式共同購入 · 申し込み詳細はこちら",
+        group: "",
+        status: ended ? "受付終了" : "受付中",
+        ended,
+        image: cover && !cover.classList.contains("hidden") ? String(cover.currentSrc || cover.src || "") : "",
+        price: 0
+      };
+    }
+    function shopOpenButton(item, classes, content) {
+      return `<button type="button" class="${classes}" data-shop-open-kind="${escapeHtml(item.kind)}" data-shop-open-id="${escapeHtml(item.id)}">${content}</button>`;
+    }
+    function updateShopHeroDots() {
+      const track = document.getElementById("shop-hero-track");
+      const dots = document.getElementById("shop-hero-dots");
+      if (!track || !dots) return;
+      const cards = Array.from(track.children);
+      if (!cards.length) return;
+      let activeIndex = 0;
+      cards.forEach((card, index) => {
+        if (Math.abs(card.offsetLeft - track.scrollLeft) < Math.abs(cards[activeIndex].offsetLeft - track.scrollLeft)) activeIndex = index;
+      });
+      dots.querySelectorAll(".shop-hero-dot").forEach((dot, index) => {
+        const active = index === activeIndex;
+        dot.classList.toggle("is-active", active);
+        dot.setAttribute("aria-current", active ? "true" : "false");
+      });
+    }
+    window.selectShopHero = function(index) {
+      const track = document.getElementById("shop-hero-track");
+      const card = track?.children?.[Number(index)];
+      if (track && card) track.scrollTo({ left: card.offsetLeft, behavior: "smooth" });
+    };
+    window.setShopCategory = function(category) {
+      shopState.category = shopCategories.includes(category) ? category : "すべて";
+      window.renderShopPage();
+    };
+    window.filterShopGroup = function(group) {
+      shopState.group = String(group || "すべて");
+      window.renderShopPage();
+    };
+    window.openShopItem = function(kind, id) {
+      if (kind === "official") {
+        if (typeof window.openGoBankSheet === "function") window.openGoBankSheet();
+        else showToast("公式共同購入を開けませんでした", "error");
+        return;
+      }
+      if (kind === "autogo") {
+        if (typeof window.openAutoGoModal === "function") window.openAutoGoModal(id || undefined);
+        else showToast("Auto-GOを開けませんでした", "error");
+        return;
+      }
+      const index = allPosts.findIndex((post) => String(post.id || "") === String(id || ""));
+      if (index >= 0) window.openDetailModal(index);
+      else showToast("共同購入の情報を読み込めませんでした", "error");
+    };
+    window.renderShopPage = function() {
+      const page = document.getElementById("shop-page");
+      const track = document.getElementById("shop-hero-track");
+      const dots = document.getElementById("shop-hero-dots");
+      const grid = document.getElementById("shop-products-grid");
+      const categoryChips = document.getElementById("shop-category-chips");
+      const groupSelect = document.getElementById("shop-group-select");
+      if (!page || !track || !dots || !grid || !categoryChips || !groupSelect) return;
+
+      if (!page.__shopInteractionsBound) {
+        page.__shopInteractionsBound = true;
+        page.addEventListener("click", (event) => {
+          const button = event.target.closest("[data-shop-open-kind]");
+          if (button) window.openShopItem(button.dataset.shopOpenKind, button.dataset.shopOpenId);
+        });
+        track.addEventListener("scroll", () => window.updateShopHeroDots(), { passive: true });
+        const homeHero = document.getElementById("autogo-home-banner");
+        if (homeHero && typeof MutationObserver === "function") {
+          new MutationObserver(() => {
+            if (window.currentPageTab === "shop") window.renderShopPage();
+          }).observe(homeHero, { childList: true, subtree: true, characterData: true });
+        }
+        const officialBanner = document.getElementById("go-bank-banner");
+        if (officialBanner && typeof MutationObserver === "function") {
+          new MutationObserver(() => {
+            if (window.currentPageTab === "shop") window.renderShopPage();
+          }).observe(officialBanner, { attributes: true, childList: true, subtree: true, characterData: true });
+        }
+      }
+
+      const groupPosts = allPosts
+        .filter((post) => post && post.kind === "group" && !["deleted", "hidden"].includes(String(post.status || "").toLowerCase()))
+        .map(shopRecordForPost);
+      const autoGoItems = shopAutoGoRecords();
+      const official = shopOfficialRecord();
+      const items = [...(official ? [official] : []), ...autoGoItems, ...groupPosts];
+      const activeItems = items.filter((item) => !item.ended);
+      const groupOptions = ["すべて", "ILLIT", ...groupPosts.map((item) => item.group).filter(Boolean)];
+      const uniqueGroups = Array.from(new Set(groupOptions));
+      if (!uniqueGroups.includes(shopState.group)) shopState.group = "すべて";
+      groupSelect.innerHTML = uniqueGroups.map((group) => `<option value="${escapeHtml(group)}">${escapeHtml(group)}</option>`).join("");
+      groupSelect.value = shopState.group;
+
+      categoryChips.innerHTML = shopCategories.map((category) =>
+        `<button type="button" class="shop-category-chip${shopState.category === category ? " is-active" : ""}" aria-pressed="${shopState.category === category}" onclick="window.setShopCategory('${category}')">${category}</button>`
+      ).join("");
+
+      const featured = activeItems.slice(0, 6);
+      const heroItems = featured.length ? featured : [{
+        kind: "autogo",
+        id: "",
+        title: "共同購入・Auto-GO",
+        description: "アルバム・MD・グッズの募集をチェック",
+        group: "",
+        status: "企画を見る",
+        ended: false,
+        image: ""
+      }];
+      track.innerHTML = heroItems.map((item) => {
+        const image = item.image ? `<img class="shop-hero-image" src="${escapeHtml(item.image)}" alt="" loading="lazy" decoding="async">` : "";
+        const subtitle = item.description || item.priceText || "詳細を見て応募できます";
+        const content = `${image}<span class="shop-hero-copy"><span class="shop-status">${escapeHtml(item.status)}</span><strong class="shop-hero-title">${escapeHtml(item.title)}</strong><span class="shop-hero-subtitle">${escapeHtml(subtitle)}</span><span class="shop-hero-cta">詳細・応募へ <span aria-hidden="true">›</span></span></span>`;
+        return shopOpenButton(item, `shop-hero-card${image ? " has-image" : ""}`, content);
+      }).join("");
+      dots.innerHTML = heroItems.length > 1
+        ? heroItems.map((_, index) => `<button type="button" class="shop-hero-dot${index === 0 ? " is-active" : ""}" aria-label="バナー ${index + 1}" aria-current="${index === 0 ? "true" : "false"}" onclick="window.selectShopHero(${index})"></button>`).join("")
+        : "";
+
+      const filtered = items.filter(shopFilterMatches);
+      document.getElementById("shop-item-count").textContent = `${filtered.length}件`;
+      grid.innerHTML = filtered.length ? filtered.map((item) => {
+        const image = shopImageMarkup(item, "shop-product-image");
+        const price = item.price > 0
+          ? `税込 ¥${item.price.toLocaleString("ja-JP")}`
+          : item.priceText || "価格は応募画面でご確認ください";
+        const priceNote = item.price > 0 ? "応募詳細で内容をご確認ください" : "";
+        const content = `<span class="shop-product-image-wrap">${image}<span class="shop-status${item.ended ? " is-ended" : ""}">${escapeHtml(item.status)}</span></span><span class="shop-product-copy"><span class="shop-product-group">${escapeHtml(item.group || (item.kind === "official" ? "公式共同購入" : item.kind === "autogo" ? "Auto-GO" : "共同購入"))}</span><span class="shop-product-title">${escapeHtml(item.title)}</span><span class="shop-product-price">${escapeHtml(price)}</span>${priceNote ? `<span class="shop-product-price-note">${priceNote}</span>` : ""}</span>`;
+        return shopOpenButton(item, "shop-product-card", content);
+      }).join("") : '<p class="shop-empty">このカテゴリーの企画はありません。<br>条件を変えてもう一度ご確認ください。</p>';
+      requestAnimationFrame(updateShopHeroDots);
+    };
 
     window.openPostTypeSheet = function() {
       if (!currentUser) {

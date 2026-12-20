@@ -2319,6 +2319,46 @@ html.kp-ptr-pulling body {
   </div>
 
   <main id="main-content" class="max-w-5xl mx-auto px-4 pb-6 space-y-6">
+    <section id="shop-page" class="shop-page hidden" aria-label="SHOP">
+      <header class="shop-topbar">
+        <label class="shop-group-picker">
+          <span class="sr-only">グループを選択</span>
+          <select id="shop-group-select" onchange="window.filterShopGroup(this.value)" aria-label="グループを選択">
+            <option value="すべて">すべて</option>
+            <option value="ILLIT">ILLIT</option>
+          </select>
+          <svg viewBox="0 0 24 24" aria-hidden="true"><path d="m7 10 5 5 5-5"/></svg>
+        </label>
+        <div class="shop-topbar-actions">
+          <button type="button" onclick="openNotificationsModal()" aria-label="通知">
+            <svg viewBox="0 0 24 24" aria-hidden="true"><path d="M18 9a6 6 0 0 0-12 0c0 7-3 7-3 9h18c0-2-3-2-3-9"/><path d="M10 21h4"/></svg>
+          </button>
+          <button type="button" onclick="openTradesModal('active')" aria-label="取引・メッセージ">
+            <svg viewBox="0 0 24 24" aria-hidden="true"><path d="M20 11.5a7.5 7.5 0 0 1-7.5 7.5H7l-4 2v-5.5A7.5 7.5 0 1 1 20 11.5Z"/><path d="M8 11h8M8 14.5h5"/></svg>
+          </button>
+          <button type="button" onclick="window.switchTab && window.switchTab('cart')" aria-label="カート">
+            <svg viewBox="0 0 24 24" aria-hidden="true"><path d="M3 4h2.2l1.2 11.2a1.6 1.6 0 0 0 1.6 1.4H17a1.6 1.6 0 0 0 1.56-1.25L20.2 8H6.2"/><circle cx="9" cy="20" r="1"/><circle cx="17" cy="20" r="1"/></svg>
+          </button>
+        </div>
+      </header>
+      <div class="shop-content">
+        <section class="shop-hero" aria-label="受付中の企画">
+          <div id="shop-hero-track" class="shop-hero-track"></div>
+          <div id="shop-hero-dots" class="shop-hero-dots" aria-label="バナーを選択"></div>
+        </section>
+        <section class="shop-products" aria-labelledby="shop-products-title">
+          <div class="shop-products-heading">
+            <div>
+              <p class="shop-eyebrow">MYBIAS MARKET</p>
+              <h1 id="shop-products-title">SHOP</h1>
+            </div>
+            <span id="shop-item-count" class="shop-item-count"></span>
+          </div>
+          <div id="shop-category-chips" class="shop-category-chips" role="group" aria-label="カテゴリーで絞り込み"></div>
+          <div id="shop-products-grid" class="shop-products-grid"></div>
+        </section>
+      </div>
+    </section>
     <section id="intro-section" class="space-y-3">
       <div id="first-visit-welcome" class="hidden relative rounded-2xl border border-purple-100 bg-white/90 px-3 py-2.5 pr-10 shadow-sm">
         <button type="button" onclick="dismissFirstVisitWelcome()" aria-label="閉じる" class="absolute top-2 right-2 w-7 h-7 rounded-full bg-gray-100 text-gray-500 font-bold leading-none">×</button>
@@ -2445,7 +2485,7 @@ html.kp-ptr-pulling body {
         <div class="market-search-row">
           <label class="market-search-field">
             <span aria-hidden="true">⌕</span>
-            <input id="market-search-input" type="search" placeholder="出品者・フォトカードを検索" oninput="window.setMarketFilter('query',this.value)" aria-label="出品者・フォトカードを検索">
+            <input id="market-search-input" type="search" placeholder="出品者・フォトカードを検索" onfocus="window.openMarketSearchPage && window.openMarketSearchPage(this)" oninput="window.setMarketFilter('query',this.value)" aria-label="出品者・フォトカードを検索">
           </label>
           <button type="button" aria-label="並べ替え" onclick="cycleSort()">⇅</button>
           <button type="button" aria-label="詳細フィルター" onclick="openFilterModal()">☷</button>
@@ -3644,6 +3684,7 @@ html.kp-ptr-pulling body {
 <link rel="stylesheet" href="./css/side-drawer.css?v=20261219-drawer-profile-close">
 <link rel="stylesheet" href="./css/go-bank.css?v=20261220-submitted-screen">
 <link rel="stylesheet" href="./css/go-cart-page.css?v=20261219-cart-nav">
+<link rel="stylesheet" href="./css/shop-page.css?v=20261220-shop-layout">
 
 <nav id="kpop-bottom-nav" class="flex items-center lg-nav" aria-label="メインメニュー" data-i18n-aria="nav.mainMenu">
     <span id="nav-active-pill" class="nav-active-pill" aria-hidden="true"></span>
@@ -3651,9 +3692,9 @@ html.kp-ptr-pulling body {
       <svg viewBox="0 0 24 24"><path d="M10 20v-6h4v6h5v-8h3L12 3 2 12h3v8z"/></svg>
       <span class="text-[10.5px] tracking-tight text-[#111111] font-bold">ホーム</span>
     </button>
-    <button id="nav-autogo" type="button" class="kpop-nav-btn lg-nav-item flex-1 rounded-full flex flex-col items-center justify-center gap-0.5">
-      <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" aria-hidden="true"><circle cx="10.8" cy="10.8" r="6.8"/><path stroke-linecap="round" d="m16 16 4.2 4.2"/></svg>
-      <span class="text-[10.5px] tracking-tight text-white font-bold">探す</span>
+    <button id="nav-shop" type="button" class="kpop-nav-btn lg-nav-item flex-1 rounded-full flex flex-col items-center justify-center gap-0.5" aria-label="SHOP">
+      <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" aria-hidden="true"><path stroke-linecap="round" stroke-linejoin="round" d="M5 8h14l1 13H4L5 8Z"/><path stroke-linecap="round" d="M9 8V6a3 3 0 0 1 6 0v2"/></svg>
+      <span class="text-[10.5px] tracking-tight text-[#111111] font-bold">SHOP</span>
     </button>
     <button id="nav-cart" type="button" class="kpop-nav-btn lg-nav-item flex-1 rounded-full flex flex-col items-center justify-center gap-0.5">
       <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" aria-hidden="true"><path stroke-linecap="round" stroke-linejoin="round" d="M3 4h2.2l1.2 11.2a1.6 1.6 0 001.6 1.4H17a1.6 1.6 0 001.56-1.25L20.2 8H6.2"/><circle cx="9" cy="20" r="1.2" fill="currentColor" stroke="none"/><circle cx="17" cy="20" r="1.2" fill="currentColor" stroke="none"/></svg>
@@ -5306,7 +5347,7 @@ html.kp-ptr-pulling body {
   <script src="./js/ai-support.js?v=20261220-profile-identity-cachefix"></script>
   <script src="./js/daily-gacha.js?v=20261220-three-pack"></script>
   <script src="./js/auth-last-provider.js?v=20261218-login-modal"></script>
-  <script type="module" src="./js/app-main.js?v=20261220-profile-identity-cachefix"></script>
+  <script type="module" src="./js/app-main.js?v=20261220-shop-search-return"></script>
   <script src="./js/x-in-app-browser.js?v=20261219-x-inapp"></script>
   <script type="module" src="./js/go-bank.js?v=20261220-manual-shipment-groups"></script>
   <script type="module" src="./js/guest-login-screen.js?v=20261219-x-inapp"></script>
@@ -7685,6 +7726,7 @@ window.ILLIT_CARD_ALBUMS = ILLIT_CARD_ALBUMS;
       currentPageTab = tab;
       window.currentPageTab = tab;
     document.body.classList.toggle("home-tab", tab === "home");
+    document.body.classList.toggle("shop-tab", tab === "shop");
       document.documentElement.classList.toggle("my-page-tab-active", tab === "mypage");
       document.body.classList.toggle("my-page-tab-active", tab === "mypage");
     document.documentElement.classList.toggle("binder-screen-active", tab === "binder");
@@ -7702,6 +7744,16 @@ window.ILLIT_CARD_ALBUMS = ILLIT_CARD_ALBUMS;
       const showList = tab === 'home';
       document.getElementById("post-menu-section").classList.toggle("hidden", tab !== 'post');
       document.getElementById("post-list-section").classList.toggle("hidden", !showList);
+      const shopPage = document.getElementById("shop-page");
+      if (shopPage) shopPage.classList.toggle("hidden", tab !== "shop");
+      if (tab === "shop") scheduleTabWork(() => {
+        window.renderShopPage?.();
+        if (!window.__kpInitialPostsLoaded && typeof window.loadPosts === "function") {
+          window.loadPosts(true)
+            .then(() => window.renderShopPage?.())
+            .catch((error) => console.error("Shop listings could not be loaded:", error));
+        }
+      });
       document.getElementById("collections-section")?.classList.toggle("hidden", tab !== "collections");
       if (tab === "collections") scheduleTabWork(() => window.renderCollectionsPage?.());
       const likesList = document.getElementById("likes-list-section");
@@ -7767,14 +7819,18 @@ window.ILLIT_CARD_ALBUMS = ILLIT_CARD_ALBUMS;
         el.classList.toggle("text-gray-500", !on);
       };
       setNav("nav-home", tab === 'home');
-      setNav("nav-autogo", tab === 'autogo');
+      setNav("nav-shop", tab === 'shop' || tab === 'autogo');
       setNav("nav-binder", tab === 'binder');
       setNav("nav-cart", tab === 'cart');
       setNav("nav-mypage", tab === 'mypage');
-      const activeNavId = `nav-${tab}`;
+      const activeNavId = tab === "autogo" ? "nav-shop" : `nav-${tab}`;
       document.querySelectorAll("#kpop-bottom-nav .kpop-nav-btn").forEach((button) => {
-        button.classList.toggle("kpop-only-active", button.id === activeNavId);
+        const active = button.id === activeNavId;
+        button.classList.toggle("kpop-only-active", active);
+        if (active) button.setAttribute("aria-current", "page");
+        else button.removeAttribute("aria-current");
       });
+      window.setLiquidNavTab?.(tab === "autogo" ? "shop" : tab === "post" ? "home" : tab);
 
       if (tab === 'likes') {
         scheduleTabWork(() => {
@@ -19769,7 +19825,7 @@ function getAiCardVectors() {
 <script src="./js/liquid-glass.js?v=202612140844"></script>
 <script src="./mybias-liquid-glass.js?v=20261219-haptic-whitelist"></script>
 <link rel="stylesheet" href="./island/dist/liquid-island.css?v=20261220-liquid-confirm-slider">
-<script src="./island/dist/liquid-island.js?v=20261220-liquid-confirm-slider" defer></script>
+<script src="./island/dist/liquid-island.js?v=20261220-shop-nav" defer></script>
 
 
 <div id="bulk-slot-editor-modal" class="fixed inset-0 hidden z-[90] bg-black/80 backdrop-blur-sm flex flex-col justify-between p-3">
