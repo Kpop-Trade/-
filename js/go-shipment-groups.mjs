@@ -24,6 +24,7 @@ function createdAtValue(order) {
 function shipmentBuyer(order, shipping) {
   const campaignId = String(order.campaignId || "");
   if (!campaignId) return null;
+  if (order.buyerKey) return { campaignId, key: `${campaignId}|buyerKey|${String(order.buyerKey)}` };
   if (order.uid) return { campaignId, key: `${campaignId}|uid|${order.uid}` };
   const email = String(order.buyerEmail || order.contact?.buyerEmail || "").normalize("NFKC").trim().toLowerCase();
   const name = normalizedName(shipping?.name);

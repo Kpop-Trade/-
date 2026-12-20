@@ -1,0 +1,48 @@
+<!doctype html>
+<html lang="ja">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
+  <meta name="theme-color" content="#ffffff">
+  <meta name="apple-mobile-web-app-capable" content="yes">
+  <meta name="apple-mobile-web-app-status-bar-style" content="default">
+  <meta name="apple-mobile-web-app-title" content="管理コンソール">
+  <link rel="manifest" href="./admin.webmanifest">
+  <link rel="apple-touch-icon" href="./apple-touch-icon.png">
+  <link rel="stylesheet" href="./css/admin.css">
+  <title>MyBias 管理コンソール</title>
+</head>
+<body>
+  <header class="topbar">
+    <a class="brand" href="./" aria-label="MyBiasホーム">MyBias <span>管理コンソール</span></a>
+    <span id="admin-account" class="account" hidden></span>
+  </header>
+  <nav id="admin-sections" class="primary-nav" aria-label="管理セクション" hidden>
+    <button type="button" data-group="overview">概要</button>
+    <button type="button" data-group="go">共同購入（GO）</button>
+    <button type="button" data-group="users">ユーザー・通報</button>
+    <button type="button" data-group="market">投稿・取引</button>
+    <button type="button" data-group="operations">企画・運営</button>
+    <button type="button" data-group="appearance">表示設定</button>
+    <button type="button" data-group="events">公演・座席</button>
+  </nav>
+  <nav id="admin-tools" class="secondary-nav" aria-label="管理ツール" hidden></nav>
+  <main class="page">
+    <section id="access-state" class="notice" role="status" aria-live="polite">管理者権限を確認しています…</section>
+    <section id="console" hidden>
+      <div class="page-heading">
+        <div>
+          <h1 id="page-title">管理コンソール</h1>
+          <p id="page-description">MyBias の運営機能を管理します。</p>
+        </div>
+        <a class="home-link" href="./">アプリへ戻る</a>
+      </div>
+      <div class="frame-shell">
+        <iframe id="admin-frame" title="管理機能" referrerpolicy="same-origin"></iframe>
+      </div>
+      <p id="frame-status" class="frame-status" role="status" aria-live="polite"></p>
+    </section>
+  </main>
+  <script type="module" src="./js/admin.js?v=20261220-admin-console"></script>
+</body>
+</html>

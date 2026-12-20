@@ -21,6 +21,21 @@ test("groups active orders by campaign and uid and excludes cancelled and expire
   assert.equal(sameCampaign.hasUnpaid, true);
 });
 
+test("groups by buyerKey before uid and excludes cancelled and expired buyerKey orders", () => {
+  const orders = [
+    { id: "one", campaignId: "go-a", buyerKey: "shared-buyer", uid: "buyer-one", status: "confirmed" },
+    { id: "two", campaignId: "go-a", buyerKey: "shared-buyer", uid: "buyer-two", status: "reported" },
+    { id: "other-buyer", campaignId: "go-a", buyerKey: "different-buyer", uid: "buyer-one", status: "confirmed" },
+    { id: "cancelled", campaignId: "go-a", buyerKey: "shared-buyer", status: "cancelled" },
+    { id: "expired", campaignId: "go-a", buyerKey: "shared-buyer", status: "expired" }
+  ];
+
+  const groups = buildShipmentGroups(orders);
+  assert.equal(groups.length, 2);
+  assert.deepEqual(groups.find((group) => group.orders.some((order) => order.id === "one")).orders.map((order) => order.id), ["one", "two"]);
+  assert.deepEqual(groups.find((group) => group.orders.some((order) => order.id === "other-buyer")).orders.map((order) => order.id), ["other-buyer"]);
+});
+
 test("guest orders can match by normalized email and destination when names differ", () => {
   const orders = [
     { id: "one", campaignId: "official", buyerEmail: "buyer@example.com", status: "confirmed" },
