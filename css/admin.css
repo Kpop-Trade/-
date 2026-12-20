@@ -19,6 +19,7 @@ button { cursor: pointer; }
   padding: calc(8px + var(--safe-top)) 16px 8px; background: #fff;
   border-bottom: 1px solid var(--line);
 }
+.topbar-actions { display: flex; align-items: center; gap: 8px; min-width: 0; }
 .brand { color: #242126; font-weight: 750; text-decoration: none; }
 .brand span { margin-left: 8px; color: var(--muted); font-size: 13px; font-weight: 550; }
 .account { color: var(--muted); font-size: 12px; }
@@ -54,4 +55,7 @@ h1 { margin: 0; font-size: 22px; }
   .home-link { padding: 8px 10px; font-size: 12px; }
   #admin-frame { height: calc(100dvh - 205px - var(--safe-top) - var(--safe-bottom)); min-height: 500px; }
   .frame-shell { border-radius: 11px; }
+  .topbar { gap: 8px; padding-right: 10px; padding-left: 10px; }
+  .topbar-actions { gap: 6px; }
+  .account { display: none; }
 }

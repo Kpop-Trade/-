@@ -53,11 +53,14 @@ const auth = getAuth(app);
 const $ = (selector, root = document) => root.querySelector(selector);
 const $$ = (selector, root = document) => [...root.querySelectorAll(selector)];
 const frame = $("#admin-frame");
+const frameShell = $(".frame-shell");
+const goShell = $("#go-admin-shell");
 const accessState = $("#access-state");
 const consoleRoot = $("#console");
 let activeGroup = "overview";
 let activeTool = "stats";
 let frameMode = "";
+let goAdminLoadPromise = null;
 let navigationVersion = 0;
 let accessRedirectTimer = 0;
 
@@ -152,6 +155,12 @@ async function waitForLegacyApp(version) {
 function navigateToGroup() {
   setPageHeading();
   const version = ++navigationVersion;
+  const isGo = activeGroup === "go";
+  goShell.hidden = !isGo;
+  frameShell.hidden = isGo;
+  $("#refresh").hidden = !isGo;
+  $(".notification-badge").hidden = !isGo;
+  $("#frame-status").textContent = "";
   if (activeGroup === "events") {
     $("#frame-status").textContent = "公演・座席管理を読み込んでいます…";
     frameMode = "events";
@@ -164,12 +173,16 @@ function navigateToGroup() {
   if (activeGroup === "go") {
     $("#frame-status").textContent = "共同購入管理を読み込んでいます…";
     frameMode = "go";
-    frame.onload = () => {
+    void loadGoAdminEmbed().then(() => {
       if (version !== navigationVersion) return;
       $("#frame-status").textContent = "";
       selectGoTool();
-    };
-    frame.src = "./go-admin.html";
+    }).catch((error) => {
+      console.error("GO admin embed initialization failed", error);
+      if (version === navigationVersion) {
+        $("#frame-status").textContent = error.message || "共同購入管理を読み込めませんでした。";
+      }
+    });
     return;
   }
   if (frameMode === "legacy") {
@@ -195,7 +208,26 @@ function selectGoTool() {
     "go-history": "history"
   }[activeTool];
   if (!goTab) return;
-  frame.contentDocument?.querySelector(`[data-tab="${goTab}"]`)?.click();
+  window.setGoAdminTab?.(goTab);
+}
+
+async function loadGoAdminEmbed() {
+  if (!goAdminLoadPromise) {
+    goAdminLoadPromise = (async () => {
+      const response = await fetch("./go-admin.html", { credentials: "same-origin" });
+      if (!response.ok) throw new Error(`共同購入管理を読み込めませんでした (${response.status})`);
+      const source = new DOMParser().parseFromString(await response.text(), "text/html");
+      const app = source.querySelector("main#app");
+      const dialog = source.querySelector("dialog#tracking-dialog");
+      if (!app || !dialog) throw new Error("共同購入管理のコンテンツが見つかりません");
+      goShell.replaceChildren(app, dialog);
+      await import("./go-admin-page.js?v=20261220-go-admin-embed");
+    })().catch((error) => {
+      goAdminLoadPromise = null;
+      throw error;
+    });
+  }
+  await goAdminLoadPromise;
 }
 
 function selectTool(tool) {
@@ -211,6 +243,21 @@ function selectTool(tool) {
     $("#frame-status").textContent = "";
   }
 }
+
+window.addEventListener("go-admin-tab-change", (event) => {
+  if (activeGroup !== "go") return;
+  const toolByTab = {
+    dashboard: "go-dashboard",
+    orders: "go-orders",
+    shipping: "go-shipping",
+    history: "go-history"
+  };
+  const tool = toolByTab[event.detail?.tab];
+  if (tool && activeTool !== tool) {
+    activeTool = tool;
+    renderTools();
+  }
+});
 
 $("#admin-sections").addEventListener("click", (event) => {
   const button = event.target.closest("[data-group]");

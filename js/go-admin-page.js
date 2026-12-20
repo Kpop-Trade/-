@@ -187,7 +187,8 @@ function renderDashboard() {
 }
 
 function stat(label, value) {
-  return `<div class="stat"><span class="stat-label">${esc(label)}</span><strong class="stat-value">${esc(value)}</strong></div>`;
+  const wide = label === "売上合計" ? " stat-wide" : "";
+  return `<div class="stat${wide}"><span class="stat-label">${esc(label)}</span><strong class="stat-value">${esc(value)}</strong></div>`;
 }
 
 function orderMatches(order, search) {
@@ -545,11 +546,18 @@ function render() {
   $("#shipping").hidden = state.activeTab !== "shipping";
   $("#history").hidden = state.activeTab !== "history";
   $$(".tab").forEach((button) => button.classList.toggle("is-active", button.dataset.tab === state.activeTab));
+  window.dispatchEvent(new CustomEvent("go-admin-tab-change", { detail: { tab: state.activeTab } }));
   renderDashboard();
   renderOrders();
   renderShipping();
   renderHistory();
 }
+
+window.setGoAdminTab = (tab) => {
+  if (!["dashboard", "orders", "shipping", "history"].includes(tab)) return;
+  state.activeTab = tab;
+  render();
+};
 
 async function updateOrderStatus(orderId) {
   const select = $(`[data-status-select="${CSS.escape(orderId)}"]`);

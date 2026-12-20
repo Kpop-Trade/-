@@ -9,13 +9,18 @@
   <meta name="apple-mobile-web-app-title" content="管理コンソール">
   <link rel="manifest" href="./admin.webmanifest">
   <link rel="apple-touch-icon" href="./apple-touch-icon.png">
-  <link rel="stylesheet" href="./css/admin.css">
+  <link rel="stylesheet" href="./css/go-admin.css?v=20261220-go-admin-embed">
+  <link rel="stylesheet" href="./css/admin.css?v=20261220-admin-console-go-embed">
   <title>MyBias 管理コンソール</title>
 </head>
 <body>
   <header class="topbar">
     <a class="brand" href="./" aria-label="MyBiasホーム">MyBias <span>管理コンソール</span></a>
-    <span id="admin-account" class="account" hidden></span>
+    <div class="topbar-actions">
+      <span id="admin-account" class="account" hidden></span>
+      <button id="refresh" class="button button-outline" type="button" hidden>更新</button>
+      <button class="notification-badge" data-tab="history" type="button" hidden>未読 <span id="admin-notification-count">0</span></button>
+    </div>
   </header>
   <nav id="admin-sections" class="primary-nav" aria-label="管理セクション" hidden>
     <button type="button" data-group="overview">概要</button>
@@ -37,12 +42,13 @@
         </div>
         <a class="home-link" href="./">アプリへ戻る</a>
       </div>
+      <section id="go-admin-shell" class="go-admin-shell" hidden></section>
       <div class="frame-shell">
         <iframe id="admin-frame" title="管理機能" referrerpolicy="same-origin"></iframe>
       </div>
       <p id="frame-status" class="frame-status" role="status" aria-live="polite"></p>
     </section>
   </main>
-  <script type="module" src="./js/admin.js?v=20261220-admin-console"></script>
+  <script type="module" src="./js/admin.js?v=20261220-admin-console-go-embed"></script>
 </body>
 </html>
