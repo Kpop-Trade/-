@@ -48,6 +48,19 @@ const state = {
 if (pageParams.get("filter") === "review") state.statusFilter = "review";
 const $ = (selector, root = document) => root.querySelector(selector);
 const $$ = (selector, root = document) => [...root.querySelectorAll(selector)];
+function appRoot() {
+  return document.querySelector("#go-admin-shell #app") || document.querySelector("main#app");
+}
+function accessStateEl() {
+  return appRoot()?.querySelector("#access-state") || document.querySelector("#access-state");
+}
+function adminContentEl() {
+  return appRoot()?.querySelector("#admin-content") || document.querySelector("#admin-content");
+}
+function clearAccessLoading() {
+  const host = accessStateEl();
+  if (host) host.hidden = true;
+}
 const esc = (value) => String(value ?? "").replace(/[&<>"']/g, (char) => ({
   "&": "&amp;", "<": "&lt;", ">": "&gt;", '"': "&quot;", "'": "&#39;"
 }[char]));
@@ -72,7 +85,8 @@ const groupShipped = (group) => group.orders.every((order) => order.status === "
 const hasPaymentHold = (group) => group.hasUnpaid
 
 function showError(message) {
-  const host = $("#access-state");
+  const host = accessStateEl();
+  if (!host) return;
   host.hidden = false;
   host.className = "panel warning-box";
   host.textContent = message;
@@ -752,8 +766,9 @@ function renderOther() {
 }
 
 function render() {
-  $("#access-state").hidden = true;
-  $("#admin-content").hidden = false;
+  clearAccessLoading();
+  const content = adminContentEl();
+  if (content) content.hidden = false;
   $$(".tab-pane").forEach((pane) => { pane.hidden = pane.id !== state.mainTab; });
   $$(".nav-item").forEach((button) => button.classList.toggle("is-active", button.dataset.mainTab === state.mainTab));
   $$(".go-sub-pane").forEach((pane) => { pane.hidden = pane.id !== state.goSub; });
@@ -1012,19 +1027,28 @@ $("#tracking-preview").addEventListener("click", makeTrackingPreview);
 $("#tracking-save").addEventListener("click", saveTrackingMatches);
 
 onAuthStateChanged(auth, async (user) => {
-  if (!user || !ADMIN_UIDS.has(user.uid)) {
-    $("#app").innerHTML = `<section class="panel">${user ? "管理者専用ページです。トップへ戻ります。" : "管理者認証が必要です。トップへ戻ります。"}</section>`;
-    window.setTimeout(() => { window.location.replace("./"); }, 900);
-    return;
-  }
-  $("#access-state").hidden = true;
-  $("#admin-content").hidden = false;
-  $("#orders").innerHTML = `<div class="empty">注文情報を読み込んでいます…</div>`;
-  render();
+  let authorized = false;
   try {
+    if (!user || !ADMIN_UIDS.has(user.uid)) {
+      const app = appRoot() || document.querySelector("#app");
+      if (app) {
+        app.innerHTML = `<section class="panel">${user ? "管理者専用ページです。トップへ戻ります。" : "管理者認証が必要です。トップへ戻ります。"}</section>`;
+      }
+      window.setTimeout(() => { window.location.replace("./"); }, 900);
+      return;
+    }
+    authorized = true;
+    const content = adminContentEl();
+    if (content) content.hidden = false;
+    const orders = appRoot()?.querySelector("#orders") || document.querySelector("#orders");
+    if (orders) orders.innerHTML = `<div class="empty">注文情報を読み込んでいます…</div>`;
+    render();
     await loadData();
   } catch (error) {
     console.error("GO admin initial load failed", error);
     showError(`管理情報を読み込めませんでした: ${error.message || "権限を確認してください"}`);
+    authorized = false;
+  } finally {
+    if (authorized) clearAccessLoading();
   }
 });

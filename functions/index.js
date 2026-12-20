@@ -6572,10 +6572,17 @@ async function readGoInventory(transaction, campaignId, memberIds) {
 }
 
 function writeGoInventory(transaction, inventory, counts) {
+  const safeCounts = {};
+  Object.entries(counts || {}).forEach(([id, count]) => {
+    const key = String(id || "");
+    if (!key) return;
+    const value = Math.floor(Number(count));
+    safeCounts[key] = Number.isFinite(value) ? Math.max(0, value) : 0;
+  });
   transaction.set(inventory.ref, {
     campaignId: "official",
-    counts,
-    revision: inventory.revision + 1,
+    counts: safeCounts,
+    revision: Math.max(0, Math.floor(Number(inventory.revision) || 0)) + 1,
     updatedAt: FV.serverTimestamp()
   });
 }
@@ -6775,8 +6782,11 @@ exports.updateOfficialGoOrderStatus = onCall(async (request) => {
           ...(reason ? { reason } : {})
         };
       } else if (nextStatus === "refunded") {
+        const refund = order.refund && typeof order.refund === "object" ? order.refund : {};
+        const reason = String(refund.reason || "").trim().slice(0, 400);
         patch.refund = {
-          ...(order.refund || {}),
+          amount: Math.floor(Number(refund.amount) || Number(order.totalAmount) || 0),
+          ...(reason ? { reason } : {}),
           completedAt: FV.serverTimestamp(),
           bankDeletedAt: FV.serverTimestamp()
         };

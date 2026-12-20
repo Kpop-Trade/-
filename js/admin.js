@@ -102,7 +102,7 @@ async function loadGoAdminEmbed() {
       const dialog = source.querySelector("dialog#tracking-dialog");
       if (!appElement || !dialog) throw new Error("管理画面のコンテンツが見つかりません");
       goShell.replaceChildren(appElement, dialog);
-      await import("./go-admin-page.js?v=20261220-mobile-admin");
+      await import("./go-admin-page.js?v=20261220-payment-fix");
     })().catch((error) => {
       goAdminLoadPromise = null;
       throw error;
@@ -158,31 +158,35 @@ $("#refresh").addEventListener("click", () => window.refreshGoAdmin?.());
 $("#notifBtn").addEventListener("click", () => window.openGoAdminNotifications?.());
 
 onAuthStateChanged(auth, async (user) => {
-  if (!user || !ADMIN_UIDS.has(user.uid)) {
-    console.warn("Admin console access denied");
-    consoleRoot.hidden = true;
-    $("#admin-home-btn").hidden = true;
-    $("#notifBtn").hidden = true;
-    $("#refresh").hidden = true;
-    frame.removeAttribute("src");
-    setStatus(user ? "管理者専用ページです。トップへ戻ります。" : "管理者認証が必要です。トップへ戻ります。");
-    window.clearTimeout(accessRedirectTimer);
-    accessRedirectTimer = window.setTimeout(() => { window.location.replace("./"); }, 1200);
-    return;
-  }
-  window.clearTimeout(accessRedirectTimer);
-  accessState.hidden = true;
-  consoleRoot.hidden = false;
-  $("#notifBtn").hidden = false;
-  $("#refresh").hidden = false;
+  let authorized = false;
   try {
+    if (!user || !ADMIN_UIDS.has(user.uid)) {
+      console.warn("Admin console access denied");
+      consoleRoot.hidden = true;
+      $("#admin-home-btn").hidden = true;
+      $("#notifBtn").hidden = true;
+      $("#refresh").hidden = true;
+      frame.removeAttribute("src");
+      setStatus(user ? "管理者専用ページです。トップへ戻ります。" : "管理者認証が必要です。トップへ戻ります。");
+      window.clearTimeout(accessRedirectTimer);
+      accessRedirectTimer = window.setTimeout(() => { window.location.replace("./"); }, 1200);
+      return;
+    }
+    authorized = true;
+    window.clearTimeout(accessRedirectTimer);
+    consoleRoot.hidden = false;
+    $("#notifBtn").hidden = false;
+    $("#refresh").hidden = false;
     frameShell.hidden = true;
     goShell.hidden = false;
     await loadGoAdminEmbed();
     const group = location.hash.slice(1);
     if (LEGACY_GROUPS[group]) await openLegacyRoute(group, LEGACY_GROUPS[group][0]);
   } catch (error) {
+    authorized = false;
     console.error("Admin console initialization failed", error);
     setStatus(error.message || "管理画面を読み込めませんでした。");
+  } finally {
+    if (authorized) accessState.hidden = true;
   }
 });
