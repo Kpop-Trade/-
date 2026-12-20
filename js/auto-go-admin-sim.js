@@ -35,7 +35,7 @@
     if (!isAgAdmin()) { toast("管理者権限が必要です", "error"); return; }
     const refs = agRefs();
     if (!refs.db || typeof window.addDoc !== "function") {
-      toast("Firestoreの準備中です。数秒後に再試行してください", "error");
+      toast("接続の準備中です。数秒後にもう一度お試しください。", "error");
       return;
     }
     const minP = Math.min(20, Math.max(5, Number(minThreshold) || 5));
@@ -139,7 +139,7 @@
   async function injectDummiesViaFirestore(poolId, count, fillToMin) {
     const refs = agRefs();
     if (!refs.db || typeof refs.doc !== "function" || typeof refs.runTransaction !== "function") {
-      throw new Error("Firestoreの準備ができていません");
+      throw new Error("接続の準備ができていません。しばらくしてからもう一度お試しください。");
     }
     const poolRef = refs.doc(refs.db, "auto_go_pools", poolId);
     const results = [];
@@ -464,7 +464,7 @@
     panel.innerHTML = '<p class="text-[11px] text-gray-500 p-2">監査ログを読み込み中…</p>';
     const fn = agRefs().adminGetAutoGoAuditLogs;
     if (typeof fn !== "function") {
-      panel.innerHTML = '<p class="text-[11px] text-red-600 p-2">監査APIの準備中です（Functionsデプロイ後に利用可）</p>';
+      panel.innerHTML = '<p class="text-[11px] text-red-600 p-2">監査機能を利用できません。しばらくしてからもう一度お試しください。</p>';
       return;
     }
     try {
@@ -544,7 +544,7 @@
   async function simDummyPurchasesViaFirestore(poolId, mode) {
     const refs = agRefs();
     if (!refs.db || typeof refs.doc !== "function" || typeof refs.getDocs !== "function") {
-      throw new Error("Firestoreの準備ができていません");
+      throw new Error("接続の準備ができていません。しばらくしてからもう一度お試しください。");
     }
     const poolRef = refs.doc(refs.db, "auto_go_pools", poolId);
     const poolSnap = await refs.getDoc(poolRef);
@@ -604,7 +604,7 @@
   async function simDummyReceiptsViaFirestore(poolId) {
     const refs = agRefs();
     if (!refs.db || typeof refs.doc !== "function" || typeof refs.getDocs !== "function") {
-      throw new Error("Firestoreの準備ができていません");
+      throw new Error("接続の準備ができていません。しばらくしてからもう一度お試しください。");
     }
     const poolRef = refs.doc(refs.db, "auto_go_pools", poolId);
     const poolSnap = await refs.getDoc(poolRef);
@@ -709,7 +709,7 @@
   async function simDummyShipmentsViaFirestore(poolId) {
     const refs = agRefs();
     if (!refs.db || typeof refs.doc !== "function" || typeof refs.getDocs !== "function") {
-      throw new Error("Firestoreの準備ができていません");
+      throw new Error("接続の準備ができていません。しばらくしてからもう一度お試しください。");
     }
     const poolRef = refs.doc(refs.db, "auto_go_pools", poolId);
     const poolSnap = await refs.getDoc(poolRef);
@@ -867,7 +867,7 @@
   async function simDummyRevealPhaseViaFirestore(poolId, mode, shortCountdown) {
     const refs = agRefs();
     if (!refs.db || typeof refs.doc !== "function" || typeof refs.getDocs !== "function") {
-      throw new Error("Firestoreの準備ができていません");
+      throw new Error("接続の準備ができていません。しばらくしてからもう一度お試しください。");
     }
     const poolRef = refs.doc(refs.db, "auto_go_pools", poolId);
     const poolSnap = await refs.getDoc(poolRef);

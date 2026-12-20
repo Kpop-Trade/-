@@ -855,7 +855,7 @@ window.triggerAutoGoRecruitmentCloseIfNeeded = function(poolId, poolData) {
 
           const refs = window.__autoGoRefs;
           if (!refs?.db || !refs?.collection || !refs?.serverTimestamp || typeof window.addDoc !== "function") {
-            throw new Error("Firestoreの初期化が完了していません");
+            throw new Error("接続の準備ができていません。しばらくしてからもう一度お試しください。");
           }
           btn = document.getElementById("adm-ag-submit-btn");
           if (btn) { btn.disabled = true; btn.textContent = "公開処理中..."; }
@@ -1086,7 +1086,7 @@ window.triggerAutoGoRecruitmentCloseIfNeeded = function(poolId, poolData) {
       snap.forEach(d => pools.push({ id: d.id, ...d.data() }));
     } catch (err) {
       console.warn("auto_go_pools read warn:", err);
-      permWarn = `<div class="bg-amber-50 border border-amber-200 text-amber-800 text-[11px] font-bold rounded-xl p-2.5">⚠️ Firestoreルールに auto_go_pools の許可を追加してください（現在のUID: ${window.currentUser?.uid || "未ログイン"}）（${err?.code || "error"}: ${err?.message || ""}）</div>`;
+      permWarn = `<div class="bg-amber-50 border border-amber-200 text-amber-800 text-[11px] font-bold rounded-xl p-2.5">⚠️ 一部の情報を読み込めませんでした。時間をおいてもう一度お試しください。</div>`;
     }
     try {
       const settingsSnap = await getDoc(doc(db, "app_settings", "auto_go_lottery"));
@@ -4942,7 +4942,7 @@ window.__agAdminOpsHtml = function(p) {
 window.runAdminAutoGoDummyInject = async function(poolId, count, fillToMin) {
   try {
     if (!refs.functions || typeof refs.httpsCallable !== "function") {
-      throw new Error("Functionsが未初期化です");
+      throw new Error("処理の準備ができていません。しばらくしてからもう一度お試しください。");
     }
     if (typeof showToast === "function") showToast("ダミー参加者を投入中...", "info");
     const fn = refs.httpsCallable(refs.functions, "adminInjectAutoGoDummies");

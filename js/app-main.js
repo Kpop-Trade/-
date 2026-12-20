@@ -6994,7 +6994,7 @@ window.triggerHeartPop = function(button) {
 
       } catch(e) {
         console.error(e);
-        el.innerHTML = `<div class="bg-amber-50 border border-amber-200 rounded-xl p-3 text-xs text-amber-900 text-center"><p class="font-bold mb-1">一部のFirestoreデータを取得できませんでした</p><p class="text-[11px] opacity-80">${escapeHtml(e && e.message ? e.message : "権限またはインデックス未設定")}</p></div>`;
+        el.innerHTML = `<div class="bg-amber-50 border border-amber-200 rounded-xl p-3 text-xs text-amber-900 text-center"><p class="font-bold mb-1">一部のデータを取得できませんでした</p><p class="text-[11px] opacity-80">しばらくしてからもう一度お試しください。</p></div>`;
       }
     }
 
@@ -8971,10 +8971,10 @@ window.triggerHeartPop = function(button) {
       try {
         reg = await navigator.serviceWorker.register("/firebase-messaging-sw.js", { scope: "/", updateViaCache: "none" });
         await navigator.serviceWorker.ready;
-        if (!reg.active) throw new Error("Firebase Messaging Service Worker が有効になっていません。");
+        if (!reg.active) throw new Error("通知機能を準備できませんでした。");
       } catch (swErr) {
         console.error("Service Worker 登録エラー:", swErr);
-        throw new Error(`Service Worker を登録できません（${swErr && swErr.message || swErr}）。firebase-messaging-sw.js がサイトのルートから HTTPS で取得できるか確認してください。`);
+        throw new Error("通知機能を準備できませんでした。しばらくしてからもう一度お試しください。");
       }
 
       const options = { serviceWorkerRegistration: reg, vapidKey: VAPID_KEY };
@@ -9013,15 +9013,15 @@ window.triggerHeartPop = function(button) {
         return "通知権限が拒否されています。ブラウザまたは端末の設定で通知を許可してください。";
       }
       if (code.includes("invalid-vapid-key")) {
-        return "VAPIDキーが無効です。Firebase Console の Web Push 証明書と設定値を確認してください。";
+        return "通知を設定できませんでした。しばらくしてからもう一度お試しください。";
       }
       if (code.includes("failed-service-worker-registration") || code.includes("service-worker")) {
-        return "Service Worker を登録できません。firebase-messaging-sw.js がサイトのルートから HTTPS で取得できるか確認してください。";
+        return "通知機能を準備できませんでした。しばらくしてからもう一度お試しください。";
       }
       if (code.includes("unsupported-browser")) {
-        return "このブラウザは FCM Web Push に対応していません。iOS はホーム画面に追加した PWA でお試しください。";
+        return "このブラウザでは通知を利用できません。iPhone・iPadではホーム画面に追加してお試しください。";
       }
-      return `FCMトークンを取得できませんでした (${code || "unknown"}): ${error && error.message || error}`;
+      return "通知を取得できませんでした。しばらくしてからもう一度お試しください。";
     }
 
     // アプリを開いている間はOSの通知が出ないため、トーストで知らせる
@@ -9074,7 +9074,7 @@ window.triggerHeartPop = function(button) {
         renderSellTab(); showToast("通知をオンにしました！", "success");
       } catch(e){ 
         console.error("プッシュ通知設定エラー:", e);
-        showPushError(e.message || "通知を有効にできませんでした。");
+        showPushError("通知を有効にできませんでした。しばらくしてからもう一度お試しください。");
       }
     };
 
@@ -9102,21 +9102,21 @@ window.triggerHeartPop = function(button) {
         const result = await rewardCalls.sendTestPush();
         const { successCount = 0, failureCount = 0 } = result.data || {};
         if (!successCount) {
-          throw new Error("FCMへの送信に失敗しました。Functions ログと登録トークンを確認してください。");
+          throw new Error("テスト通知を送信できませんでした。");
         }
-        setStatus(`FCM送信成功（成功 ${successCount} / 失敗 ${failureCount}）。アプリを閉じるかバックグラウンドにして受信を確認してください。`);
+        setStatus(`テスト通知を送信しました（成功 ${successCount} / 失敗 ${failureCount}）。アプリを閉じるかバックグラウンドにして受信を確認してください。`);
       } catch (error) {
         console.error("テスト通知送信エラー:", { code: error.code, message: error.message, error });
         const details = error.details && typeof error.details === "object" ? error.details : {};
-        let message = error.message || "テスト通知を送信できませんでした。";
+        let message = "テスト通知を送信できませんでした。しばらくしてからもう一度お試しください。";
         if (String(error.code || "").includes("not-found")) {
-          message = "sendTestPush Cloud Function が見つかりません。asia-northeast1 へのデプロイを確認してください。";
+          message = "通知機能を利用できません。しばらくしてからもう一度お試しください。";
         } else if (details.tokenCount === 0) {
-          message = "FCMトークンが登録されていません。通知をオンにしてから再試行してください。";
+          message = "通知の設定が見つかりません。通知をオンにしてからもう一度お試しください。";
         } else if (Array.isArray(details.errors) && details.errors.length) {
-          message += `（FCMエラー: ${details.errors.join(", ")}）`;
+          message = "通知を送信できませんでした。しばらくしてからもう一度お試しください。";
         }
-        setStatus(`${error.code ? `[${error.code}] ` : ""}${message}`);
+        setStatus(message);
       } finally {
         if (button) button.disabled = false;
       }
@@ -24361,7 +24361,7 @@ window.openAzukariApp = function() {
         </div>
         <div class="liquid-glass rounded-2xl p-3 mb-3 space-y-2.5 border border-indigo-200/60 bg-gradient-to-br from-indigo-50/80 to-purple-50/80">
           <div class="flex items-center justify-between">
-            <div class="text-xs font-bold text-indigo-900">🚀 2400枚大量パック生成（Firestore消費0回）</div>
+            <div class="text-xs font-bold text-indigo-900">🚀 2400枚大量パック生成（高速）</div>
             <span class="text-[10px] font-bold text-indigo-600">クリーンZIP書き出し</span>
           </div>
           <p class="text-[11px] text-gray-600 leading-relaxed">
@@ -24462,10 +24462,10 @@ window.openAzukariApp = function() {
               📦 透かし圧縮してZIPダウンロード
             </button>
             <button id="admin-zip-firestore-btn" onclick="adminRegisterZipPackToFirestore()" class="w-full bg-gradient-to-r from-emerald-500 to-teal-600 text-white text-xs font-bold py-2.5 rounded-full shadow-md">
-              🔥 Firestoreに登録してMyトレカへ反映
+              🔥 画像を登録してMyトレカへ反映
             </button>
             <button id="admin-export-fs-catalog-btn" onclick="adminExportFirestoreToCatalogZip()" class="w-full bg-gradient-to-r from-fuchsia-500 to-pink-500 text-white text-xs font-bold py-2.5 rounded-full shadow-md">
-              ☁️→📦 Firebase写真をcatalog ZIPに一括出力
+              ☁️→📦 登録済み写真をcatalog ZIPに一括出力
             </button>
             <p class="text-[10px] text-gray-500 text-center leading-snug">上2つ: 手元画像の登録　／　下: Firestoreの cardCatalog＋cardPhotos を cards_clean/ と catalog.json / manifest.json に変換</p>
             <div id="admin-zip-progress" class="text-[11px] text-center text-indigo-800 font-medium hidden"></div>
@@ -26310,7 +26310,7 @@ window.openAzukariApp = function() {
         }
 
         const scopeAlbumOnly = await appConfirm(
-          "出力範囲を選んでください。\n\n「はい」= いま選んでいるアルバムのみ\n「戻る」= Firestoreの全カード",
+          "出力範囲を選んでください。\n\n「はい」= いま選んでいるアルバムのみ\n「戻る」= 全カード",
           "このアルバムのみ",
           false
         );
@@ -26320,7 +26320,7 @@ window.openAzukariApp = function() {
 
         const mergeExisting = !!document.getElementById("admin-zip-merge-existing")?.checked;
         const ok = await appConfirm(
-          "Firebase（cardCatalog / cardPhotos）の写真を cards_clean/ と catalog.json / manifest.json のZIPにします。\n\n" +
+          "登録済みの写真を cards_clean/ と catalog.json / manifest.json のZIPにします。\n\n" +
           "範囲: " + (albumFilter ? ("アルバム " + albumFilter) : "全アルバム") +
           (memberFilter && memberFilter !== "ALL" ? (" / メンバー " + (memberFilter === "__NONE__" ? "なし" : memberFilter)) : "") + "\n" +
           "既存catalog.jsonへ追記: " + (mergeExisting ? "する" : "しない（新規のみ）") + "\n\n" +
@@ -26333,7 +26333,7 @@ window.openAzukariApp = function() {
         const btn = document.getElementById("admin-export-fs-catalog-btn");
         const prog = document.getElementById("admin-zip-progress");
         if (btn) btn.disabled = true;
-        if (prog) { prog.classList.remove("hidden"); prog.textContent = "Firestoreからカタログ取得中..."; }
+        if (prog) { prog.classList.remove("hidden"); prog.textContent = "カタログを取得中..."; }
 
         // カタログ一覧
         let list = [];
@@ -26439,13 +26439,13 @@ window.openAzukariApp = function() {
             }
             if (i % 8 === 0) await new Promise(r => setTimeout(r, 0));
           }
-          if (prog) prog.textContent = "既存画像 " + emb + " 枚を同梱しました。Firestore分を取得中...";
+          if (prog) prog.textContent = "既存画像 " + emb + " 枚を同梱しました。写真を取得中...";
         }
 
         let processed = 0, skipped = 0, skippedNoPhoto = 0;
         for (let i = 0; i < list.length; i++) {
           const c = list[i];
-          if (prog) prog.textContent = "Firestore写真... (" + (i + 1) + "/" + list.length + ") 追加" + processed + " / スキップ" + skipped;
+          if (prog) prog.textContent = "写真... (" + (i + 1) + "/" + list.length + ") 追加" + processed + " / スキップ" + skipped;
           await new Promise(r => setTimeout(r, 0));
 
           // すでに静的パックに同じIDがある場合はスキップ（merge時）
@@ -26552,7 +26552,7 @@ window.openAzukariApp = function() {
         a.remove();
         setTimeout(() => URL.revokeObjectURL(url), 15000);
 
-        const msg = "✅ 完了！Firestoreから " + processed + " 枚追加 / スキップ " + skipped +
+        const msg = "✅ 完了！" + processed + " 枚追加 / スキップ " + skipped +
           "（写真なし " + skippedNoPhoto + "）/ catalog合計 " + finalList.length + " 件";
         if (prog) prog.textContent = msg;
         showToast("catalog ZIPをダウンロードしました", "success");
@@ -26713,7 +26713,7 @@ window.buildAndDownloadCardPackZip = async function() {
       const prefix = ((document.getElementById("admin-zip-prefix") && document.getElementById("admin-zip-prefix").value) || "").trim();
       const btn = document.getElementById("admin-zip-firestore-btn");
       const prog = document.getElementById("admin-zip-progress");
-      const origText = btn ? btn.textContent : "🔥 Firestoreに登録してMyトレカへ反映";
+      const origText = btn ? btn.textContent : "🔥 画像を登録してMyトレカへ反映";
 
       if (btn) {
         btn.disabled = true;
@@ -35657,7 +35657,7 @@ window.addAdminTopBanner = async function() {
   if (statusEl) statusEl.textContent = "保存中...";
   try {
     const g = await window._ensureModularFirestore();
-    if (!g || !g.db || !g.doc || !g.setDoc) throw new Error("Firestore接続に失敗しました（再読み込みしてください）");
+    if (!g || !g.db || !g.doc || !g.setDoc) throw new Error("接続に失敗しました。ページを再読み込みしてください。");
     const ref = g.doc(g.db, "siteConfig", "topBanners");
     const nextList = [{ id: String(Date.now()), imageUrl, link, title }, ...(window._adminTopBanners || [])];
     await g.setDoc(ref, { items: nextList, updatedAt: Date.now() }, { merge: true });
@@ -36136,7 +36136,7 @@ window._changeSavedBannerPhoto = function(idx, input) {
 
     const byteLen = new TextEncoder().encode(JSON.stringify({ items: cleaned, updatedAt: Date.now() })).length;
     if (byteLen > 980000) {
-      throw new Error("バナー合計容量(" + Math.round(byteLen / 1024) + "KB)がFirestore上限(1024KB)に近いため、不要なバナーを1〜2件削除してから追加してください");
+      throw new Error("バナーの合計容量が上限に近いため、不要なバナーを1〜2件削除してから追加してください。");
     }
 
     if (typeof _origPersist === "function") {

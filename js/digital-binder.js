@@ -1117,7 +1117,7 @@
         .catch((error) => {
           console.error("Digital binder Firestore write failed:", error);
           setStatus("クラウド同期に失敗しました。端末内のデータは保持されています。");
-          notify("バインダーをFirestoreに同期できませんでした。", "error");
+          notify("バインダーの同期に失敗しました。端末内のデータは保持されています。", "error");
         });
     } else if (!localSaved) {
       setStatus("端末の空き容量不足で保存できませんでした。");
@@ -1498,7 +1498,7 @@
         if (generation === binderSyncGeneration) clearGuestBinderCache();
       }).catch((error) => {
         console.error("Digital binder Firestore migration write failed:", error);
-        notify("一部のバインダーをFirestoreに保存できませんでした。端末内のデータは保持されています。", "error");
+        notify("一部のバインダーを保存できませんでした。端末内のデータは保持されています。", "error");
       });
 
       if (window.onSnapshot) {
@@ -1571,7 +1571,7 @@
       }
     } catch (error) {
       console.error("Digital binder Firestore sync failed:", error);
-      notify("バインダーをFirestoreと同期できませんでした。端末内のデータは保持されています。", "error");
+      notify("バインダーの同期に失敗しました。端末内のデータは保持されています。", "error");
     } finally {
       if (generation === binderSyncGeneration) binderSyncingUid = "";
     }

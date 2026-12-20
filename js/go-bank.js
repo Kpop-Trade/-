@@ -316,7 +316,7 @@ function writeStoredCart(items, options = {}) {
     console.error("GO cart Firestore write failed", { ownerUid, error });
     if (!cartCloudErrorShown) {
       cartCloudErrorShown = true;
-      window.showToast?.("カートをFirestoreに同期できませんでした。端末内のデータは保持されています。", "error");
+      window.showToast?.("カートの同期に失敗しました。端末内のデータは保持されています。", "error");
     }
     return false;
   });
