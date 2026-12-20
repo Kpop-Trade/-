@@ -528,14 +528,10 @@ async function saveManualShipmentGrouping(button) {
           shipmentAddressOrderId: draft.addressOrderId,
           updatedAt: serverTimestamp()
         };
-        if (order.csvExportedAt || order.csvExportBatchId) {
-          patch.csvExportedAt = deleteField();
-          patch.csvExportBatchId = deleteField();
-        }
-        if (order.shippingLabelCreatedAt || order.shippingLabelMemo) {
-          patch.shippingLabelCreatedAt = deleteField();
-          patch.shippingLabelMemo = deleteField();
-        }
+        if ("csvExportedAt" in order) patch.csvExportedAt = deleteField();
+        if ("csvExportBatchId" in order) patch.csvExportBatchId = deleteField();
+        if ("shippingLabelCreatedAt" in order) patch.shippingLabelCreatedAt = deleteField();
+        if ("shippingLabelMemo" in order) patch.shippingLabelMemo = deleteField();
         batch.update(doc(db, "goOrders", order.id), patch);
       }
     } else {
@@ -548,14 +544,10 @@ async function saveManualShipmentGrouping(button) {
           shipmentAddressOrderId: order.id,
           updatedAt: serverTimestamp()
         };
-        if (order.csvExportedAt || order.csvExportBatchId) {
-          patch.csvExportedAt = deleteField();
-          patch.csvExportBatchId = deleteField();
-        }
-        if (order.shippingLabelCreatedAt || order.shippingLabelMemo) {
-          patch.shippingLabelCreatedAt = deleteField();
-          patch.shippingLabelMemo = deleteField();
-        }
+        if ("csvExportedAt" in order) patch.csvExportedAt = deleteField();
+        if ("csvExportBatchId" in order) patch.csvExportBatchId = deleteField();
+        if ("shippingLabelCreatedAt" in order) patch.shippingLabelCreatedAt = deleteField();
+        if ("shippingLabelMemo" in order) patch.shippingLabelMemo = deleteField();
         batch.update(doc(db, "goOrders", order.id), patch);
       }
     }
