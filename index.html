@@ -107,7 +107,7 @@
   <script src="https://cdnjs.cloudflare.com/ajax/libs/jszip/3.10.1/jszip.min.js?v=202612140844"></script>
 
   <script src="./js/tailwind-config.js?v=202612140844"></script>
-  <link rel="stylesheet" href="./styles.css?v=20261220-home-feed-empty-state">
+  <link rel="stylesheet" href="./styles.css?v=20261220-home-official-banner-remove">
   <link rel="stylesheet" href="./css/listing-tap.css?v=20261219-listing-light">
   <link rel="stylesheet" href="./css/social-feed.css?v=20261219-x-inapp">
   <link rel="stylesheet" href="./css/smart-card-scanner.css?v=20261219-x-inapp">
@@ -2320,6 +2320,14 @@ html.kp-ptr-pulling body {
 
   <main id="main-content" class="max-w-5xl mx-auto px-4 pb-6 space-y-6">
     <section id="shop-page" class="shop-page hidden" aria-label="SHOP">
+      <div class="hidden" aria-hidden="true">
+        <button type="button" id="go-bank-banner" class="go-bank-banner hidden" onclick="window.openGoBankSheet && window.openGoBankSheet()">
+          <img id="go-bank-banner-cover" class="go-bank-banner-cover hidden" alt="" width="40" height="40">
+          <span id="go-bank-banner-text">【公式】共同購入 受付中（銀行振込限定）</span>
+          <span class="go-bank-banner-arrow" aria-hidden="true">→</span>
+          <span class="go-bank-banner-ship">税込・送料込 · ※日本国内のみ</span>
+        </button>
+      </div>
       <header class="shop-topbar">
         <label class="shop-group-picker">
           <span class="sr-only">グループを選択</span>
@@ -2495,12 +2503,6 @@ html.kp-ptr-pulling body {
           <button type="button" data-market-trade="exchange" aria-pressed="false" onclick="window.setMarketFilter('trade','exchange')"><span>交換</span><small>WTT</small></button>
           <button type="button" data-market-trade="buy" aria-pressed="false" onclick="window.setMarketFilter('trade','buy')"><span>欲しい</span><small>WTB</small></button>
         </div>
-        <button type="button" id="go-bank-banner" class="go-bank-banner hidden" onclick="window.openGoBankSheet && window.openGoBankSheet()">
-          <img id="go-bank-banner-cover" class="go-bank-banner-cover hidden" alt="" width="40" height="40">
-          <span id="go-bank-banner-text">【公式】共同購入 受付中（銀行振込限定）</span>
-          <span class="go-bank-banner-arrow" aria-hidden="true">→</span>
-          <span class="go-bank-banner-ship">税込・送料込 · ※日本国内のみ</span>
-        </button>
         <div id="market-group-filters" class="market-group-pills" role="group" aria-label="グループで絞り込み">
           <button type="button" data-market-group="すべて" aria-pressed="true">すべて</button>
         </div>
