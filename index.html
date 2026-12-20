@@ -3025,7 +3025,7 @@ html.kp-ptr-pulling body {
     <div class="flex items-center justify-between px-1">
       <h2 class="font-bold text-lg text-gray-900 flex items-center gap-2">👑 運営ダッシュボード</h2>
       <span class="flex items-center gap-2">
-        <a href="./admin.html#go" class="text-xs font-bold text-[#C93863] bg-white border border-[#C93863] px-3 py-1.5 rounded-full">共同購入の管理</a>
+        <a href="./go-admin.html" class="text-xs font-bold text-[#C93863] bg-white border border-[#C93863] px-3 py-1.5 rounded-full">共同購入の管理</a>
         <button onclick="closeAdminModal()" class="text-xs font-bold text-gray-500 bg-white/70 border border-white px-3 py-1.5 rounded-full hover:bg-white transition">閉じる</button>
       </span>
     </div>
@@ -6362,7 +6362,22 @@ window.ILLIT_CARD_ALBUMS = ILLIT_CARD_ALBUMS;
         return;
       }
       if (t?.type === "admin") {
-        window.location.assign(t.id === "go" ? "./admin.html#go" : "./admin.html");
+        let goAdminUrl = "";
+        try {
+          const candidate = new URL(n.link?.url || "", window.location.href);
+          if (candidate.origin === window.location.origin && candidate.pathname.endsWith("/go-admin.html")) {
+            goAdminUrl = candidate.href;
+          }
+        } catch (error) {
+          console.warn("GO admin notification link is invalid:", error?.message || error);
+        }
+        window.location.assign(goAdminUrl || (t.id === "go" ? "./go-admin.html" : "./admin.html"));
+        return;
+      }
+      if (t?.type === "go" && t.id) {
+        closeNotificationsModal();
+        if (typeof window.openGoOrderStatus === "function") window.openGoOrderStatus(t.id);
+        else window.location.assign("./");
         return;
       }
       if (!t || !t.type) return;

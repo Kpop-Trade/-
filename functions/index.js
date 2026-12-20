@@ -6847,20 +6847,64 @@ const GO_ADMIN_NOTIFICATION_LABELS = {
   expired: "期限切れ"
 };
 
-async function notifyGoAdmins(orderId, order, event) {
-  const label = GO_ADMIN_NOTIFICATION_LABELS[order.status];
-  if (!label) return;
+function goOrderItemsText(order) {
+  return (Array.isArray(order.items) ? order.items : [])
+    .map((item) => `${String(item.memberName || "メンバー")} × ${Math.max(0, Number(item.qty) || 0)}`)
+    .join("、");
+}
+
+function goOrderUrl(orderId, filter = "") {
+  const query = new URLSearchParams({ tab: "orders", orderId });
+  if (filter) query.set("filter", filter);
+  return `${SITE}go-admin.html?${query.toString()}`;
+}
+
+function goBuyerOrderUrl(orderId) {
+  return `${SITE}?goOrder=${encodeURIComponent(orderId)}`;
+}
+
+function goNotificationEventId(prefix, event, orderId) {
   const eventKey = createHash("sha256")
-    .update(`${event.id}|${orderId}|${order.status}`)
+    .update(`${event.id}|${orderId}`)
     .digest("hex")
     .slice(0, 40);
+  return `${prefix}-${eventKey}`;
+}
+
+async function notifyGoAdmins(orderId, order, event, eventType) {
+  const label = GO_ADMIN_NOTIFICATION_LABELS[order.status];
+  if (!label) return;
+  const [shippingSnap, userSnap, campaignSnap] = await Promise.all([
+    db.doc(`goOrders/${orderId}/private/shipping`).get(),
+    order.uid ? db.doc(`users/${order.uid}`).get() : Promise.resolve(null),
+    order.campaignId ? db.doc(`goCampaigns/${order.campaignId}`).get() : Promise.resolve(null)
+  ]);
+  const shipping = shippingSnap.exists ? shippingSnap.data() || {} : {};
+  const user = userSnap?.exists ? userSnap.data() || {} : {};
+  const campaign = campaignSnap?.exists ? campaignSnap.data() || {} : {};
+  const buyerName = String(shipping.name || user.displayName || user.profile?.displayName || user.nickname || "購入者").trim();
   const orderCode = String(order.orderCode || orderId);
+  const itemText = goOrderItemsText(order) || "内容なし";
+  const amount = `¥${(Number(order.totalAmount) || 0).toLocaleString("ja-JP")}`;
+  const reportDate = String(order.transferDate || "未入力");
+  const isNewOrder = eventType === "created";
+  const isReported = eventType === "reported";
+  const title = isNewOrder ? "共同購入の新規応募"
+    : isReported ? "共同購入の振込報告"
+      : "共同購入の更新";
+  const text = isNewOrder
+    ? `${campaign.title || "公式共同購入"} / ${buyerName} / ${itemText} / ${amount}`
+    : isReported
+      ? `注文 ${orderCode} / 振込名義 ${order.transferName || "未入力"} / ${amount} / 振込日 ${reportDate}`
+      : `注文 ${orderCode} が「${label}」になりました。`;
+  const filter = isReported ? "review" : "";
+  const notificationId = goNotificationEventId("go-admin", event, orderId);
   await Promise.all(ADMIN_UIDS.map((uid) => notify(uid, {
-    id: `go-admin-${eventKey}`,
-    text: `注文 ${orderCode} が「${label}」になりました。`,
+    id: notificationId,
+    text: text.slice(0, 200),
     type: "info",
-    title: "共同購入の更新",
-    link: { k: "admin", id: "go", url: `${SITE}admin.html#go` },
+    title,
+    link: { k: "admin", id: orderId, url: goOrderUrl(orderId, filter) },
     once: true
   })));
 }
@@ -6868,7 +6912,7 @@ async function notifyGoAdmins(orderId, order, event) {
 exports.notifyGoAdminsOnOrderCreated = onDocumentCreated("goOrders/{orderId}", async (event) => {
   const order = event.data?.data() || {};
   if (order.campaignId !== "official" || order.status !== "awaiting_payment") return;
-  await notifyGoAdmins(event.params.orderId, order, event);
+  await notifyGoAdmins(event.params.orderId, order, event, "created");
 });
 
 exports.notifyGoAdminsOnOrderUpdated = onDocumentUpdated("goOrders/{orderId}", async (event) => {
@@ -6880,7 +6924,98 @@ exports.notifyGoAdminsOnOrderUpdated = onDocumentUpdated("goOrders/{orderId}", a
     && (before.status !== "shipped" || before.trackingNumber !== after.trackingNumber);
   const statusLabelChanged = GO_ADMIN_NOTIFICATION_LABELS[before.status] !== GO_ADMIN_NOTIFICATION_LABELS[after.status];
   if (after.status === "shipped" ? !shippedDetailsChanged : !statusLabelChanged) return;
-  await notifyGoAdmins(event.params.orderId, after, event);
+  await notifyGoAdmins(event.params.orderId, after, event, after.status === "reported" ? "reported" : "updated");
+});
+
+exports.notifyGoBuyerOnOrderCreated = onDocumentCreated("goOrders/{orderId}", async (event) => {
+  const order = event.data?.data() || {};
+  if (order.campaignId !== "official" || order.status !== "awaiting_payment" || !order.uid) return;
+  const deadline = order.paymentDeadline?.toDate?.();
+  const deadlineText = deadline
+    ? new Intl.DateTimeFormat("ja-JP", { timeZone: "Asia/Tokyo", dateStyle: "medium", timeStyle: "short" }).format(deadline)
+    : "注文詳細をご確認ください";
+  const orderCode = String(order.orderCode || event.params.orderId);
+  const text = `注文 ${orderCode}: ${goOrderItemsText(order) || "購入内容"} / 合計 ¥${(Number(order.totalAmount) || 0).toLocaleString("ja-JP")} / 支払期限 ${deadlineText}`;
+  await notify(order.uid, {
+    id: goNotificationEventId("go-buyer-awaiting", event, event.params.orderId),
+    title: "共同購入の応募を受け付けました",
+    text: text.slice(0, 200),
+    type: "success",
+    link: { k: "go", id: event.params.orderId, url: goBuyerOrderUrl(event.params.orderId) },
+    once: true
+  });
+});
+
+exports.notifyGoBuyerOnOrderUpdated = onDocumentUpdated("goOrders/{orderId}", async (event) => {
+  const before = event.data?.before?.data() || {};
+  const after = event.data?.after?.data() || {};
+  const orderId = event.params.orderId;
+  if (after.campaignId !== "official" || !after.uid || before.status === after.status) return;
+  const orderCode = String(after.orderCode || orderId);
+  const link = { k: "go", id: orderId, url: goBuyerOrderUrl(orderId) };
+  if (["confirmed", "paid"].includes(after.status) && !["confirmed", "paid"].includes(before.status)) {
+    await notify(after.uid, {
+      id: goNotificationEventId("go-buyer-paid", event, orderId),
+      title: "共同購入の入金を確認しました",
+      text: `注文 ${orderCode} の入金確認が完了しました。`,
+      type: "success",
+      link,
+      once: true
+    });
+    return;
+  }
+  if (after.status === "cancelled" || after.status === "expired") {
+    const statusText = after.status === "expired" ? "支払期限切れ" : "キャンセル";
+    await notify(after.uid, {
+      id: goNotificationEventId(`go-buyer-${after.status}`, event, orderId),
+      title: `共同購入の${statusText}のお知らせ`,
+      text: `注文 ${orderCode} は${statusText}となり、募集枠を戻しました。`,
+      type: "info",
+      link,
+      once: true
+    });
+  }
+});
+
+exports.notifyGoBuyerOnShipment = onDocumentUpdated("goOrders/{orderId}", async (event) => {
+  const before = event.data?.before?.data() || {};
+  const order = event.data?.after?.data() || {};
+  if (order.campaignId !== "official" || !order.uid || order.status !== "shipped"
+    || !/^\d{12}$/.test(String(order.trackingNumber || ""))
+    || (before.status === "shipped" && before.trackingNumber === order.trackingNumber)) return;
+
+  const ordersSnapshot = order.shipmentGroupId
+    ? await db.collection("goOrders").where("shipmentGroupId", "==", order.shipmentGroupId).get()
+    : await db.collection("goOrders").where("trackingNumber", "==", order.trackingNumber).get();
+  const shippedOrders = ordersSnapshot.docs
+    .map((snapshot) => ({ id: snapshot.id, ...snapshot.data() }))
+    .filter((candidate) => candidate.campaignId === order.campaignId
+      && candidate.uid === order.uid
+      && candidate.status === "shipped"
+      && candidate.trackingNumber === order.trackingNumber
+      && (!order.shipmentGroupId || candidate.shipmentGroupId === order.shipmentGroupId))
+    .sort((a, b) => goOrderCreatedAtMillis(a) - goOrderCreatedAtMillis(b) || a.id.localeCompare(b.id));
+  if (!shippedOrders.length) return;
+
+  const orderCodes = shippedOrders.map((candidate) => candidate.orderCode || candidate.id);
+  const itemTotals = new Map();
+  shippedOrders.forEach((candidate) => (candidate.items || []).forEach((item) => {
+    const name = String(item.memberName || "トレカ");
+    itemTotals.set(name, (itemTotals.get(name) || 0) + (Number(item.qty) || 0));
+  }));
+  const contents = [...itemTotals].map(([name, qty]) => `${name} × ${qty}`).join("、");
+  const text = `注文 ${orderCodes.join(", ")} を発送しました。${contents ? `内容: ${contents}。` : ""}追跡番号: ${order.trackingNumber}`;
+  const groupKey = `${order.campaignId}|${order.uid}|${order.shipmentGroupId || order.trackingNumber}`;
+  const groupHash = createHash("sha256").update(groupKey).digest("hex").slice(0, 40);
+  await notify(order.uid, {
+    id: `go-buyer-shipped-${groupHash}`,
+    title: "共同購入の商品を発送しました",
+    text: text.slice(0, 200),
+    type: "success",
+    link: { k: "go", id: shippedOrders[shippedOrders.length - 1].id,
+      url: goBuyerOrderUrl(shippedOrders[shippedOrders.length - 1].id) },
+    once: true
+  });
 });
 
 // 応募作成時（初期ステータスは入金待ち）に振込先を本人専用領域へコピーする
