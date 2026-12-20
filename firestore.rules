@@ -2945,7 +2945,9 @@ service cloud.firestore {
             'createdAt', 'updatedAt', 'transferReportedAt', 'transferDate', 'transferMemo',
             'refund', 'buyerEmail', 'confirmedAt', 'receiptEmailSentAt', 'receiptEmailTo',
             'receiptEmailError', 'receiptEmailSendingAt', 'shippingLabelCreatedAt',
-            'shippingLabelMemo', 'trackingNumber', 'shippedAt'
+            'shippingLabelMemo', 'trackingNumber', 'shippedAt', 'shipmentGroupId',
+            'csvExportedAt', 'csvExportBatchId', 'shippingEmailSentAt',
+            'shippingEmailTo', 'shippingEmailError', 'shippingEmailSendingAt'
           ])
           && !data.keys().hasAny(['name', 'kana', 'zip', 'address1', 'address2', 'phone'])
           && (!data.keys().hasAny(['refund']) || (
@@ -2968,6 +2970,27 @@ service cloud.firestore {
           && (!data.keys().hasAny(['receiptEmailError'])
             || (data.receiptEmailError is string && data.receiptEmailError.size() <= 200))
           && (!data.keys().hasAny(['receiptEmailSendingAt']) || data.receiptEmailSendingAt is timestamp)
+          && (!data.keys().hasAny(['shipmentGroupId']) || (
+            data.shipmentGroupId is string
+            && data.shipmentGroupId.size() > 0
+            && data.shipmentGroupId.size() <= 500
+            && !data.shipmentGroupId.matches('.*[/].*')
+          ))
+          && (!data.keys().hasAny(['csvExportedAt']) || (
+            data.csvExportedAt is timestamp
+            && data.keys().hasAll(['csvExportBatchId', 'shipmentGroupId'])
+          ))
+          && (!data.keys().hasAny(['csvExportBatchId']) || (
+            data.csvExportBatchId is string
+            && data.csvExportBatchId.size() > 0
+            && data.csvExportBatchId.size() <= 120
+            && data.keys().hasAll(['csvExportedAt'])
+          ))
+          && (!data.keys().hasAny(['shippingEmailSentAt']) || data.shippingEmailSentAt is timestamp)
+          && (!data.keys().hasAny(['shippingEmailTo']) || goOrderEmailOk(data.shippingEmailTo))
+          && (!data.keys().hasAny(['shippingEmailError'])
+            || (data.shippingEmailError is string && data.shippingEmailError.size() <= 200))
+          && (!data.keys().hasAny(['shippingEmailSendingAt']) || data.shippingEmailSendingAt is timestamp)
           && (!data.keys().hasAny(['shippingLabelCreatedAt']) || (
             data.shippingLabelCreatedAt is timestamp
             && data.keys().hasAll(['shippingLabelMemo'])
@@ -3034,7 +3057,7 @@ service cloud.firestore {
             !next.diff(resource.data).affectedKeys().hasAny(['shippingLabelCreatedAt', 'shippingLabelMemo'])
             || (
               next.diff(resource.data).affectedKeys().hasAll(['shippingLabelCreatedAt', 'shippingLabelMemo'])
-              && resource.data.status in ['confirmed', 'paid']
+              && resource.data.status in ['confirmed', 'paid', 'preparing']
               && next.status == resource.data.status
               && !resource.data.keys().hasAny(['shippingLabelCreatedAt'])
               && next.shippingLabelCreatedAt == request.time
@@ -3045,7 +3068,7 @@ service cloud.firestore {
             !next.diff(resource.data).affectedKeys().hasAny(['trackingNumber', 'shippedAt'])
             || (
               next.diff(resource.data).affectedKeys().hasAll(['trackingNumber', 'shippedAt'])
-              && resource.data.status in ['confirmed', 'paid']
+              && resource.data.status in ['confirmed', 'paid', 'preparing']
               && next.status == 'shipped'
               && !resource.data.keys().hasAny(['trackingNumber', 'shippedAt'])
               && next.trackingNumber.matches('^[0-9]{12}$')
@@ -3190,6 +3213,16 @@ service cloud.firestore {
         allow update: if isAdmin() && docId != 'bank' && docId != 'refundBank';
         allow delete: if isAdmin();
       }
+    }
+
+    match /goClickPostBatches/{batchId} {
+      allow read, create, update: if isAdmin();
+      allow delete: if false;
+    }
+
+    match /goShipmentEmailLogs/{shipmentGroupId} {
+      allow read: if isAdmin();
+      allow write: if false;
     }
 
     match /venues/{venueId} {
