@@ -4772,7 +4772,7 @@ textarea::placeholder {
 }
 
 #posts-container:not(.home-theme-grouped) > *:nth-child(6n + 1),
-#posts-container:not(.home-theme-grouped) > *:nth-child(6n + 1):not(.market-feed-skeleton) > div:first-child {
+#posts-container:not(.home-theme-grouped) > *:nth-child(6n + 1) > div:first-child {
   display: block !important;
   grid-column: auto !important;
   grid-row: auto !important;
@@ -4824,6 +4824,17 @@ textarea::placeholder {
   overflow: hidden;
 }
 
+.market-feed-skeleton-card .kpop-skeleton-box,
+.market-feed-skeleton-card .market-post-tags span,
+.market-feed-skeleton-card .market-post-meta h3,
+.market-feed-skeleton-card .market-post-price,
+.market-feed-skeleton-card .market-post-avatar,
+.market-feed-skeleton-card .market-post-seller-name {
+  background-size: 200% 100%;
+  animation: kpopSkeletonShimmer 1.5s linear infinite, kpopSkeletonPulse 2.4s ease-in-out infinite;
+  will-change: background-position, opacity;
+}
+
 .market-feed-skeleton-card .kpop-skeleton-box {
   background: linear-gradient(90deg, #f3f4f6 25%, #e5e7eb 50%, #f3f4f6 75%);
   border-radius: 0;
@@ -4857,14 +4868,6 @@ textarea::placeholder {
 .market-feed-skeleton-card .market-post-seller-name {
   width: 58%;
   min-height: 11px;
-}
-
-#posts-container > .market-feed-skeleton.posts-loading-state,
-#posts-container > .market-feed-skeleton.posts-loading-state:nth-child(6n+1) {
-  align-items: stretch !important;
-  justify-content: flex-start !important;
-  min-height: 0 !important;
-  text-align: left !important;
 }
 
 #posts-container.home-feed-loading {
