@@ -4,6 +4,7 @@ function dateValue(value) {
 }
 
 export function goCampaignStatus(campaign, now = Date.now()) {
+  if (campaign?.deleted === true || campaign?.deletedAt) return "受付終了";
   const startAt = dateValue(campaign?.startAt);
   const endAt = dateValue(campaign?.endAt);
   if (startAt !== null && now < startAt) return "受付前";

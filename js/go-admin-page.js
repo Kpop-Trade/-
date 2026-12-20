@@ -8,7 +8,7 @@ import { getPersistentFirestore } from "./firestore-db.js";
 import { chunkClickPostRecipients, clickPostCsvText, encodeWindows31J, prepareClickPostRecipient } from "./clickpost-csv.mjs?v=20261220-go-admin";
 import { decodeClickPostCsvBytes, matchClickPostTrackingRows, parseClickPostHistoryCsv, parseClickPostHistoryText } from "./clickpost-tracking.mjs?v=20261220-go-admin";
 import { buildShipmentGroups, clickPostGroupContents, isShipmentExcluded } from "./go-shipment-groups.mjs?v=20261220-go-admin";
-import { fromJstDateTimeLocal, goCampaignStatus, toJstDateTimeLocal } from "./go-campaign-schedule.mjs?v=20261220-orders-ui";
+import { fromJstDateTimeLocal, goCampaignStatus, toJstDateTimeLocal } from "./go-campaign-schedule.mjs?v=20261220-campaign-management";
 
 const firebaseConfig = {
   apiKey: "AIzaSyBB1_QTcXpF0Ap72tDaf5_CCUtNBwSlXCs",
@@ -84,6 +84,10 @@ const campaigns = () => [...new Set([
   ...state.orders.map((order) => String(order.campaignId || "")),
   ...state.campaignRecords.keys()
 ].filter(Boolean))].sort();
+const selectableCampaigns = () => campaigns().filter((campaignId) => {
+  const campaign = state.campaignRecords.get(campaignId);
+  return !campaign || (campaign.deleted !== true && !campaign.deletedAt);
+});
 const filteredOrders = () => state.orders.filter((order) =>
   !state.campaignId || order.campaignId === state.campaignId);
 const allGroups = () => buildShipmentGroups(filteredOrders(), state.shipping);
@@ -135,7 +139,7 @@ async function loadData() {
     .sort((a, b) => (b.createdAt?.toMillis?.() || 0) - (a.createdAt?.toMillis?.() || 0));
   state.reports = reportsSnap.docs.map((entry) => ({ id: entry.id, ...entry.data() }));
   state.campaignRecords = new Map(campaignSnap.docs.map((entry) => [entry.id, entry.data()]));
-  const ids = campaigns();
+  const ids = selectableCampaigns();
   if (state.campaignId && !ids.includes(state.campaignId)) state.campaignId = "";
   render();
   renderNotificationBadge();
@@ -166,7 +170,7 @@ function renderNotificationBadge() {
 }
 
 function campaignPicker() {
-  const ids = campaigns();
+  const ids = selectableCampaigns();
   return `<div class="campaign-picker" role="group" aria-label="募集切替">
     <button class="campaign-chip ${!state.campaignId ? "is-active" : ""}" type="button" data-campaign="">すべて</button>
     ${ids.map((id) => {
@@ -198,6 +202,7 @@ function campaignThumbnail(campaignId, className = "campaign-thumbnail") {
 function campaignRecruitmentLabel(campaignId) {
   const campaign = state.campaignRecords.get(campaignId);
   if (!campaign) return "状態未設定";
+  if (campaign.deleted === true || campaign.deletedAt) return "削除済み";
   if ("active" in campaign || campaign.startAt || campaign.endAt) return goCampaignStatus(campaign);
   return String(campaign.recruitmentStatus || campaign.status || "状態未設定");
 }
@@ -349,7 +354,8 @@ function campaignSummaryBar() {
     || order.status === "preparing" || order.status === "shipped").length;
   const unpaid = campaignOrders.filter((order) =>
     ["pending", "awaiting_payment", "reported"].includes(order.status)).length;
-  const hasRecord = state.campaignRecords.has(state.campaignId);
+  const campaign = state.campaignRecords.get(state.campaignId);
+  const hasRecord = !!campaign && campaign.deleted !== true && !campaign.deletedAt;
   return `<section class="campaign-summary-bar" aria-label="${esc(campaignTitle(state.campaignId))}の概要">
     ${campaignThumbnail(state.campaignId, "campaign-summary-thumb")}
     <div class="campaign-summary-copy">
@@ -767,11 +773,75 @@ function openCsvSheet() {
 }
 
 function openCampaignMenu() {
-  if (!state.campaignId) return;
+  const campaign = state.campaignRecords.get(state.campaignId);
+  if (!state.campaignId || !campaign || campaign.deleted === true || campaign.deletedAt) return;
+  const orderCount = state.orders.filter((order) => order.campaignId === state.campaignId).length;
   openSheet(`<div class="sheet-heading"><strong id="sheet-title">${esc(campaignTitle(state.campaignId))}</strong></div>
     <button class="campaign-action-row" type="button" data-campaign-action="schedule">募集期間設定</button>
+    <button class="campaign-action-row" type="button" data-campaign-action="close">途中で締め切る</button>
     <button class="campaign-action-row" type="button" data-campaign-action="bulk-status">一括ステータス更新</button>
+    <button class="campaign-action-row campaign-action-row-danger" type="button" data-campaign-action="delete">この募集を削除${orderCount ? `（注文 ${orderCount}件）` : ""}</button>
     <button class="button button-outline" style="width:100%;margin-top:8px" type="button" data-close-sheet>閉じる</button>`);
+}
+
+async function closeCampaignEarly() {
+  const campaignId = state.campaignId;
+  const campaign = state.campaignRecords.get(campaignId);
+  if (!campaignId || !campaign || campaign.deleted === true || campaign.deletedAt) return;
+  if (!window.confirm(`「${campaignTitle(campaignId)}」の募集を今すぐ締め切りますか？購入者は新規申込できなくなります。`)) return;
+  const endAt = Timestamp.now();
+  try {
+    await updateDoc(doc(db, "goCampaigns", campaignId), {
+      endAt,
+      updatedAt: serverTimestamp()
+    });
+    state.campaignRecords.set(campaignId, { ...campaign, endAt });
+    closeSheet();
+    render();
+    showToast("募集を締め切りました");
+  } catch (error) {
+    console.error("GO campaign early close failed", { campaignId, error });
+    showToast(`募集を締め切れませんでした: ${error.message || "不明なエラー"}`);
+  }
+}
+
+async function deleteCampaignWithConfirmations() {
+  const campaignId = state.campaignId;
+  const campaign = state.campaignRecords.get(campaignId);
+  if (!campaignId || !campaign || campaign.deleted === true || campaign.deletedAt) return;
+  const title = campaignTitle(campaignId);
+  const orderCount = state.orders.filter((order) => order.campaignId === campaignId).length;
+  if (!window.confirm(`本当に「${title}」を削除しますか？関連する注文は ${orderCount} 件です。注文履歴は保持されます。`)) return;
+  if (!window.confirm("削除すると元に戻せません。募集を論理削除し、関連する注文・発送履歴は残します。続けますか？")) return;
+  if (window.prompt(`最終確認：募集名を正確に入力してください。\n${title}`) !== title) {
+    showToast("入力が一致しないため、削除を中止しました");
+    return;
+  }
+  const endAt = Timestamp.now();
+  try {
+    await updateDoc(doc(db, "goCampaigns", campaignId), {
+      deleted: true,
+      deletedAt: serverTimestamp(),
+      active: false,
+      endAt,
+      updatedAt: serverTimestamp()
+    });
+    state.campaignRecords.set(campaignId, {
+      ...campaign,
+      deleted: true,
+      deletedAt: endAt,
+      active: false,
+      endAt
+    });
+    state.campaignId = "";
+    state.selectedGroups.clear();
+    closeSheet();
+    render();
+    showToast(`募集を論理削除しました。注文履歴 ${orderCount} 件は保持されています`);
+  } catch (error) {
+    console.error("GO campaign logical delete failed", { campaignId, error });
+    showToast(`募集を削除できませんでした: ${error.message || "不明なエラー"}`);
+  }
 }
 
 function openCampaignSchedule() {
@@ -1244,7 +1314,9 @@ document.addEventListener("click", (event) => {
   const campaignAction = event.target.closest("[data-campaign-action]");
   if (campaignAction) {
     if (campaignAction.dataset.campaignAction === "schedule") openCampaignSchedule();
+    else if (campaignAction.dataset.campaignAction === "close") closeCampaignEarly();
     else if (campaignAction.dataset.campaignAction === "bulk-status") openBulkStatusSheet();
+    else if (campaignAction.dataset.campaignAction === "delete") deleteCampaignWithConfirmations();
     return;
   }
   const saveSchedule = event.target.closest("[data-save-campaign-schedule]");

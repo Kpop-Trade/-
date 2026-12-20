@@ -6,7 +6,8 @@ import { getStorage, ref as storageRef, uploadBytesResumable, getDownloadURL, de
 import { chunkClickPostRecipients, clickPostContentsWidth, clickPostCsvText, encodeWindows31J, normalizePostalCode, prepareClickPostRecipient } from "./clickpost-csv.mjs?v=20261220-shipment-groups";
 import { decodeClickPostCsvBytes, matchClickPostTrackingRows, parseClickPostHistoryCsv, parseClickPostHistoryText } from "./clickpost-tracking.mjs?v=20261219-tracking-import";
 import { buildShipmentGroups, clickPostGroupContents, isShipmentExcluded } from "./go-shipment-groups.mjs?v=20261220-shipment-groups";
-import { fromJstDateTimeLocal, goCampaignStatus, toJstDateTimeLocal } from "./go-campaign-schedule.mjs?v=20261220-campaign-schedule";
+import { fromJstDateTimeLocal, goCampaignStatus, toJstDateTimeLocal } from "./go-campaign-schedule.mjs?v=20261220-campaign-members";
+import { isCampaignMemberSelected } from "./go-campaign-members.mjs?v=20261220-campaign-members";
 
 const CAMPAIGN_ID = "official";
 const STATUS_LABEL = {
@@ -190,7 +191,7 @@ function offeredMembers() {
   return (Array.isArray(campaign?.members) ? campaign.members : [])
     .filter((m) => Number(m.unitPrice) > 0 && (m.name || m.memberName))
     .map((m) => ({ ...m, id: productKey(m), name: m.name || m.memberName }))
-    .filter((m) => m.id);
+    .filter((m) => m.id && isCampaignMemberSelected(m.id, campaign?.selectedMemberIds));
 }
 function roundState() {
   const members = offeredMembers();
@@ -2326,6 +2327,9 @@ function adminFields() {
     name,
     unitPrice: Number(document.getElementById("go-admin-price-" + memberId(name))?.value) || 0
   })).filter((m) => m.unitPrice > 0);
+  const selectedMemberIds = [...document.querySelectorAll("[data-go-admin-member]")]
+    .filter((checkbox) => checkbox.checked)
+    .map((checkbox) => checkbox.dataset.goAdminMember);
   const startAt = fromJstDateTimeLocal(document.getElementById("go-admin-start-at")?.value);
   const endAt = fromJstDateTimeLocal(document.getElementById("go-admin-end-at")?.value);
   return {
@@ -2338,6 +2342,7 @@ function adminFields() {
     paymentDeadlineHours: Number(document.getElementById("go-admin-hours")?.value) || 48,
     termsNote: document.getElementById("go-admin-terms")?.value.trim() || "",
     members,
+    selectedMemberIds,
     updatedAt: serverTimestamp()
   };
 }
@@ -2381,8 +2386,13 @@ async function openAdmin() {
   try {
     const current = campaign || {};
     const price = Object.fromEntries((current.members || []).map((m) => [m.name, m.unitPrice]));
+    const selectedMemberIds = Array.isArray(current.selectedMemberIds)
+      ? new Set(current.selectedMemberIds.map(String))
+      : new Set(MEMBERS.map(memberId));
+    const allMembersSelected = MEMBERS.every((name) => selectedMemberIds.has(memberId(name)));
     body().innerHTML = `
-    <label class="go-bank-check"><input id="go-admin-active" type="checkbox" ${current.active ? "checked" : ""}>募集を有効にする（オフにすると申込不可）</label>
+    ${current.deleted === true ? `<p class="go-bank-error" role="status">この募集は論理削除済みです。過去の注文履歴を保持するため、購入受付は再開できません。</p>` : ""}
+    <label class="go-bank-check"><input id="go-admin-active" type="checkbox" ${current.active && current.deleted !== true ? "checked" : ""} ${current.deleted === true ? "disabled" : ""}>募集を有効にする（オフにすると申込不可）</label>
     <label class="go-bank-label">タイトル</label><input id="go-admin-title" maxlength="80" value="${esc(current.title || "公式 共同購入")}">
     <label class="go-bank-label">バナー文言</label><input id="go-admin-notice" maxlength="80" value="${esc(current.notice || "【公式】共同購入 受付中（銀行振込限定）")}">
     <label class="go-bank-label">受付開始日時（日本時間・未指定なら即時）</label><input id="go-admin-start-at" type="datetime-local" value="${esc(toJstDateTimeLocal(current.startAt))}">
@@ -2392,8 +2402,15 @@ async function openAdmin() {
     <label class="go-bank-label">支払期限（時間）</label><input id="go-admin-hours" type="number" min="1" max="168" value="${esc(current.paymentDeadlineHours || 48)}">
     <label class="go-bank-label">注意事項</label><textarea id="go-admin-terms" maxlength="400" rows="3">${esc(current.termsNote || "")}</textarea>
     ${adminPhotoSectionHtml()}
-    <label class="go-bank-label">メンバー単価（0は募集しない）</label>
-    ${MEMBERS.map((name) => `<div class="go-bank-row" style="margin-top:6px"><span style="flex:1;font-size:13px">${esc(name)}</span><input id="go-admin-price-${esc(memberId(name))}" type="number" min="0" value="${esc(price[name] || 0)}"></div>`).join("")}
+    <label class="go-bank-label">募集対象メンバー</label>
+    <div class="go-bank-row" style="margin-top:6px">
+      <label class="go-bank-check"><input id="go-admin-members-all" type="checkbox" ${allMembersSelected ? "checked" : ""}>全選択</label>
+      <button type="button" class="go-bank-copy" data-go-admin-members="none">全解除</button>
+    </div>
+    ${MEMBERS.map((name) => `<div class="go-bank-row" style="margin-top:6px">
+      <label class="go-bank-check" style="flex:1"><input type="checkbox" data-go-admin-member="${esc(memberId(name))}" ${selectedMemberIds.has(memberId(name)) ? "checked" : ""}>${esc(name)}</label>
+      <input id="go-admin-price-${esc(memberId(name))}" aria-label="${esc(name)}の単価" type="number" min="0" value="${esc(price[name] || 0)}">
+    </div>`).join("")}
     <button type="button" class="go-bank-submit" id="go-admin-save">募集を保存</button>
     <p id="go-admin-msg" class="go-bank-error"></p>
     <h3 style="margin:18px 0 6px;font-size:14px">進行状況</h3>
@@ -2445,13 +2462,28 @@ async function openAdmin() {
     document.getElementById("go-admin-save").onclick = saveCampaign;
     ["go-admin-active", "go-admin-start-at", "go-admin-end-at"].forEach((id) => {
       document.getElementById(id)?.addEventListener("input", updateAdminRecruitmentStatus);
-    });
-    updateAdminRecruitmentStatus();
-    ["go-admin-active", "go-admin-start-at", "go-admin-end-at"].forEach((id) => {
-      document.getElementById(id)?.addEventListener("input", updateAdminRecruitmentStatus);
       document.getElementById(id)?.addEventListener("change", updateAdminRecruitmentStatus);
     });
     updateAdminRecruitmentStatus();
+    const syncMemberSelection = () => {
+      const checkboxes = [...body().querySelectorAll("[data-go-admin-member]")];
+      const allToggle = document.getElementById("go-admin-members-all");
+      if (allToggle) allToggle.checked = checkboxes.length > 0 && checkboxes.every((checkbox) => checkbox.checked);
+    };
+    body().querySelectorAll("[data-go-admin-member]").forEach((checkbox) => {
+      checkbox.addEventListener("change", syncMemberSelection);
+    });
+    document.getElementById("go-admin-members-all").onchange = (event) => {
+      body().querySelectorAll("[data-go-admin-member]").forEach((checkbox) => {
+        checkbox.checked = event.target.checked;
+      });
+    };
+    body().querySelector('[data-go-admin-members="none"]').onclick = () => {
+      document.getElementById("go-admin-members-all").checked = false;
+      body().querySelectorAll("[data-go-admin-member]").forEach((checkbox) => {
+        checkbox.checked = false;
+      });
+    };
     body().querySelectorAll("[data-progress]").forEach((button) => {
       button.onclick = () => saveProgress(button.getAttribute("data-progress"), button);
     });
@@ -2542,6 +2574,11 @@ async function saveCampaign() {
     if ((startAtValue && !fields.startAt) || (endAtValue && !fields.endAt)
       || (fields.startAt && fields.endAt && fields.startAt.toMillis() >= fields.endAt.toMillis())) {
       setError("go-admin-msg", "受付開始・終了日時を確認してください（終了は開始より後に設定してください）");
+      return;
+    }
+    if (fields.active && !fields.members.some((member) => fields.selectedMemberIds.includes(member.id))) {
+      setError("go-admin-msg", "募集を有効にする場合は、単価を設定した募集対象メンバーを1人以上選択してください");
+      window.showToast?.("募集対象メンバーを選択してください", "error");
       return;
     }
     if (fields.active) {
