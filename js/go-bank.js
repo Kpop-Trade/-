@@ -35,6 +35,7 @@ const PROGRESS_STEPS = [
 let campaign = null;
 let submitting = false;
 const CART_KEY = "mybias_go_cart_official";
+const CHECKOUT_CONTACT_KEY = "mybias_go_contact_v1";
 const QTY_MAX = 20;
 let sheetMode = "shop";
 let checkoutIds = null;
@@ -67,6 +68,44 @@ function storage() { return getStorage(getApp()); }
 function uid() { return window.currentUser?.uid || window.auth?.currentUser?.uid || ""; }
 function isGoAdmin() { return typeof window.isAdmin === "function" && window.isAdmin(); }
 function authEmail() { return String(window.auth?.currentUser?.email || window.currentUser?.email || "").trim(); }
+function checkoutContactCacheKey() { return `${CHECKOUT_CONTACT_KEY}_${uid() || "guest"}`; }
+function readCheckoutContactCache() {
+  try {
+    const raw = window.localStorage.getItem(checkoutContactCacheKey());
+    const cached = raw ? JSON.parse(raw) : {};
+    return cached && typeof cached === "object" && !Array.isArray(cached) ? cached : {};
+  } catch (error) {
+    console.warn("GO checkout contact cache read failed:", error?.name || error);
+    return {};
+  }
+}
+async function saveCheckoutContact(form) {
+  const contact = {
+    name: form.name,
+    kana: form.kana,
+    zip: form.zip,
+    address1: form.address1,
+    address2: form.address2,
+    phone: form.phone,
+    transferName: form.transfer,
+    contact: form.contact,
+    email: form.buyerEmail
+  };
+  try {
+    window.localStorage.setItem(checkoutContactCacheKey(), JSON.stringify(contact));
+  } catch (error) {
+    console.warn("GO checkout contact cache save failed:", error?.name || error);
+  }
+  if (!uid()) return;
+  try {
+    await setDoc(doc(db(), "users", uid(), "private", "goContact"), {
+      ...contact,
+      updatedAt: serverTimestamp()
+    }, { merge: true });
+  } catch (error) {
+    console.warn("GO checkout contact Firestore save failed:", error?.code || error);
+  }
+}
 function validEmail(value) { return /^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(String(value || "").trim()); }
 function esc(value) {
   return String(value ?? "").replace(/[&<>"']/g, (ch) => {
@@ -567,6 +606,11 @@ async function loadShipping() {
   } finally {
     window.clearTimeout(timeoutId);
   }
+}
+
+async function loadCheckoutContact() {
+  const snapshot = await getDoc(doc(db(), "users", uid(), "private", "goContact"));
+  return snapshot.exists() ? snapshot.data() || {} : {};
 }
 
 function httpsPhotoUrl(value) {
@@ -1118,37 +1162,76 @@ function renderCart() {
 let checkoutLoadAttempt = 0;
 function cachedCheckoutShipping() {
   const data = window.userData || {};
-  return { ...(data.profile || {}), ...(data.shipping || {}) };
+  const local = readCheckoutContactCache();
+  const profile = data.profile || {};
+  const shipping = data.shipping || {};
+  const cached = {};
+  ["name", "kana", "zip", "address1", "address2", "phone", "transferName", "contact"].forEach((key) => {
+    cached[key] = String(shipping[key] || profile[key] || local[key] || "");
+  });
+  cached.email = String(profile.email || profile.buyerEmail || data.email || local.email || local.buyerEmail || authEmail()).trim();
+  return cached;
 }
 
 function refreshCheckoutShipping() {
   const attempt = ++checkoutLoadAttempt;
   const status = document.getElementById("go-shipping-status");
+  if (!uid()) {
+    if (status) {
+      status.textContent = Object.keys(readCheckoutContactCache()).length
+        ? "この端末に保存した連絡先を表示しています。"
+        : "ログインするとアカウントに保存した配送先を読み込めます。";
+    }
+    return;
+  }
   if (status) {
     status.setAttribute("role", "status");
     status.className = "go-bank-muted";
     status.textContent = "配送先情報を確認中…";
   }
-  loadShipping().then((shipping) => {
+  Promise.all([
+    loadShipping().then((data) => ({ data })).catch((error) => ({ error })),
+    loadCheckoutContact().then((data) => ({ data })).catch((error) => ({ error }))
+  ]).then(([shippingResult, contactResult]) => {
     if (attempt !== checkoutLoadAttempt || sheetMode !== "checkout") return;
+    const shipping = shippingResult.data || {};
+    const contact = contactResult.data || {};
+    const local = readCheckoutContactCache();
+    if (shippingResult.error) console.warn("GO checkout shipping refresh failed", shippingResult.error?.code || shippingResult.error);
+    if (contactResult.error) console.warn("GO checkout contact refresh failed", contactResult.error?.code || contactResult.error);
+    const userData = window.userData || {};
+    const saved = {
+      ...(userData.profile || {}),
+      ...(userData.shipping || {}),
+      ...shipping,
+      ...contact
+    };
     const fields = {
       name: "go-name",
       kana: "go-kana",
       zip: "go-zip",
       address1: "go-address1",
       address2: "go-address2",
-      phone: "go-phone"
+      phone: "go-phone",
+      transferName: "go-transfer",
+      contact: "go-contact",
+      email: "go-receipt-email"
     };
     Object.entries(fields).forEach(([key, id]) => {
       const input = document.getElementById(id);
       if (!input || input === document.activeElement || input.value !== input.dataset.checkoutSeed) return;
-      input.value = String(shipping[key] || "");
+      const value = saved[key] || local[key] || (key === "email" ? local.buyerEmail || authEmail() : "");
+      input.value = String(value);
       input.dataset.checkoutSeed = input.value;
     });
     if (status) {
       status.setAttribute("role", "status");
-      status.className = "go-bank-muted";
-      status.textContent = "配送先情報を確認しました。";
+      status.className = shippingResult.error && contactResult.error ? "go-bank-error" : "go-bank-muted";
+      status.textContent = shippingResult.error && contactResult.error
+        ? "保存済みの連絡先を確認できませんでした。入力内容はそのまま使えます。"
+        : shippingResult.error || contactResult.error
+          ? "一部の保存済み連絡先を確認できませんでした。入力内容はそのまま使えます。"
+          : "配送先情報を確認しました。";
     }
     syncGoLiquidConfirm();
   }).catch((error) => {
@@ -1216,14 +1299,14 @@ function renderForm(shipping) {
     <p id="go-err-phone" class="go-bank-error"></p>
     <label class="go-bank-check"><input id="go-sync" type="checkbox" checked>アカウント設定の配送先にも保存（更新）する</label>
     <label class="go-bank-label">振込名義（カタカナ）</label>
-    <input id="go-transfer" maxlength="40" placeholder="ヤマダハナコ">
+    <input id="go-transfer" maxlength="40" value="${esc(shipping.transferName || "")}" placeholder="ヤマダハナコ">
     <p class="go-bank-muted">配送先の氏名と違っても大丈夫です。振込時は「注文番号＋この名義」にしてください。</p>
     <p id="go-err-transfer" class="go-bank-error"></p>
     <label class="go-bank-label">連絡先（X ID またはメール）</label>
-    <input id="go-contact" maxlength="80" placeholder="@example または mail@example.com" autocomplete="email">
+    <input id="go-contact" maxlength="80" value="${esc(shipping.contact || "")}" placeholder="@example または mail@example.com" autocomplete="email">
     <p id="go-err-contact" class="go-bank-error"></p>
     <label class="go-bank-label">購入明細の受け取り用メールアドレス</label>
-    <input id="go-receipt-email" type="email" maxlength="254" value="${esc(authEmail())}" placeholder="mail@example.com" autocomplete="email" required>
+    <input id="go-receipt-email" type="email" maxlength="254" value="${esc(shipping.email || authEmail())}" placeholder="mail@example.com" autocomplete="email" required>
     <p class="go-bank-muted">入金確認後、購入明細をこのアドレスへ送信します。</p>
     <p id="go-err-receipt-email" class="go-bank-error"></p>
     <label class="go-bank-check"><input id="go-agree-bank" type="checkbox">銀行振込限定であることに同意します</label>
@@ -1236,8 +1319,12 @@ function renderForm(shipping) {
     <div id="go-liquid-confirm" class="liquid-confirm-slot"></div>
     <button type="button" class="go-bank-textbtn go-orders-link" id="go-orders-btn">申込状況を見る</button>
   `;
-  ["name", "kana", "zip", "address1", "address2", "phone"].forEach((key) => {
-    const input = document.getElementById(`go-${key}`);
+  [
+    ["name", "go-name"], ["kana", "go-kana"], ["zip", "go-zip"],
+    ["address1", "go-address1"], ["address2", "go-address2"], ["phone", "go-phone"],
+    ["transferName", "go-transfer"], ["contact", "go-contact"], ["email", "go-receipt-email"]
+  ].forEach(([, id]) => {
+    const input = document.getElementById(id);
     if (input) input.dataset.checkoutSeed = input.value;
   });
   const refreshConfirm = () => {
@@ -1322,6 +1409,7 @@ async function submitOrder() {
     syncGoLiquidConfirm();
     return;
   }
+  await saveCheckoutContact(form);
   if (!uid()) {
     window.resetLiquidConfirm?.();
     window.openAuthChoiceModal?.() || window.login?.();
