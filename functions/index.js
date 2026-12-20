@@ -6513,6 +6513,19 @@ const GO_ROUND_ACTIVE_STATUSES = new Set([
   "pending", "awaiting_payment", "reported", "confirmed", "paid", "preparing", "shipped", "refund_pending"
 ]);
 
+function goCampaignRecruitmentStatus(campaign, nowMillis = Date.now()) {
+  const dateMillis = (value) => {
+    if (typeof value?.toMillis === "function") return value.toMillis();
+    if (value instanceof Date) return value.getTime();
+    return null;
+  };
+  const startAt = dateMillis(campaign?.startAt);
+  const endAt = dateMillis(campaign?.endAt);
+  if (startAt !== null && nowMillis < startAt) return "受付前";
+  if (endAt !== null && nowMillis >= endAt) return "受付終了";
+  return campaign?.active === true ? "受付中" : "受付終了";
+}
+
 function goMemberKey(member) {
   const id = String(member?.id || "").trim();
   if (id) return id;
@@ -6661,6 +6674,13 @@ exports.createOfficialGoOrder = onCall(async (request) => {
     const campaignSnap = await transaction.get(campaignRef);
     if (!campaignSnap.exists) throw new HttpsError("failed-precondition", "募集内容を読み込めません");
     const campaign = campaignSnap.data() || {};
+    const recruitmentStatus = goCampaignRecruitmentStatus(campaign);
+    if (recruitmentStatus !== "受付中") {
+      throw new HttpsError(
+        "failed-precondition",
+        recruitmentStatus === "受付前" ? "募集開始前のため申込できません" : "現在は申込受付を終了しています"
+      );
+    }
     const members = goOfferedMembers(campaign);
     const membersById = new Map(members.map((member) => [member.id, member]));
     const requestedItems = request.data?.items;
@@ -7460,8 +7480,7 @@ exports.onGoReceiptPaid = onDocumentUpdated({
 
 exports.onGoShippingUpdated = onDocumentUpdated({
   document: "goOrders/{orderId}",
-  secrets: [RESEND_API_KEY, FROM_EMAIL],
-  retry: true
+  secrets: [RESEND_API_KEY, FROM_EMAIL]
 }, async (event) => {
   const before = event.data?.before?.data() || {};
   const after = event.data?.after?.data() || {};
@@ -7470,11 +7489,23 @@ exports.onGoShippingUpdated = onDocumentUpdated({
     || before.trackingNumber !== after.trackingNumber;
   const buyerEmailSaved = before.buyerEmail !== after.buyerEmail && !after.shippingEmailSentAt;
   if (!shippingDetailsChanged && !buyerEmailSaved) return;
-  const result = after.shipmentGroupId
-    ? await sendGoShippingEmail(after.shipmentGroupId)
-    : await sendGoShippingEmailByTracking(event.params.orderId);
-  if (result.status === "failed" || result.status === "in_progress") {
-    throw new Error(result.error || "同梱発送メールの送信処理を再試行します");
+  try {
+    const result = after.shipmentGroupId
+      ? await sendGoShippingEmail(after.shipmentGroupId)
+      : await sendGoShippingEmailByTracking(event.params.orderId);
+    if (result.status === "failed") {
+      logger.error("onGoShippingUpdated email failure recorded", {
+        orderId: event.params.orderId,
+        error: result.error || "unknown"
+      });
+    } else if (result.status === "in_progress") {
+      logger.info("onGoShippingUpdated email already in progress", { orderId: event.params.orderId });
+    }
+  } catch (error) {
+    logger.error("onGoShippingUpdated failed without affecting shipment status", {
+      orderId: event.params.orderId,
+      error: error?.message || String(error)
+    });
   }
 });
 

@@ -308,18 +308,24 @@ function orderCard(order) {
 
 function renderOrders() {
   const search = state.search.trim().toLowerCase();
+  const reportedCount = filteredOrders().filter((order) => order.status === "reported").length;
   const excludedOrders = filteredOrders().filter(isShipmentExcluded).map((order) => ({
     id: `order-${order.id}`, orders: [order], latestOrder: order, totalAmount: Number(order.totalAmount) || 0,
     totalQuantity: (order.items || []).reduce((sum, item) => sum + (Number(item.qty) || 0), 0),
     items: new Map(), hasUnpaid: false, hasAddressChanges: false
   }));
   const groups = [...allGroups(), ...excludedOrders]
-    .filter((group) => group.orders.some((order) => statusFilter(order) && orderMatches(order, search)));
+    .filter((group) => group.orders.some((order) => statusFilter(order) && orderMatches(order, search)))
+    .sort((a, b) => {
+      const priority = (group) => group.orders.some((order) => order.status === "reported") ? 0
+        : group.orders.some((order) => order.status === "pending") ? 1 : 2;
+      return priority(a) - priority(b);
+    });
   $("#orders").innerHTML = `
     <div><div class="section-title"><h1>注文・入金</h1><span class="pill pill-rose">${filteredOrders().length}注文</span></div><p class="subtle">同一募集・同一購入者の注文を同梱発送グループごとに表示します。</p></div>
     <div class="chips" aria-label="注文ステータス">
       ${[["all", "すべて"], ["awaiting", "入金待ち"], ["review", "確認待ち"], ["paid", "入金済"], ["shipped", "発送済"], ["closed", "キャンセル・期限切"]]
-        .map(([key, label]) => `<button class="chip ${state.statusFilter === key ? "is-active" : ""}" type="button" data-status-filter="${key}">${label}</button>`).join("")}
+        .map(([key, label]) => `<button class="chip ${state.statusFilter === key ? "is-active" : ""}" type="button" data-status-filter="${key}">${label}${key === "review" ? ` <span class="badge" title="振込報告済">${reportedCount}</span>` : ""}</button>`).join("")}
     </div>
     <div class="filters"><input class="field" id="order-search" placeholder="注文番号・氏名・メール・振込名義で検索" value="${esc(state.search)}"></div>
     <div class="orders-list">${groups.map((group) => `<article class="group-card">
@@ -327,7 +333,9 @@ function renderOrders() {
       ${group.hasUnpaid ? `<p class="warning-box">未入金・確認中の注文を含みます。同梱発送は保留中です。</p>` : ""}
       ${group.hasAddressChanges ? `<p class="warning-box">住所変更あり。最新注文の配送先を採用します。</p>` : ""}
       <p class="item-list">${[...group.items].map(([name, qty]) => `${esc(name)} × ${qty}`).join("、")}</p>
-      ${group.orders.slice().reverse().map(orderCard).join("")}
+      ${group.orders.slice().reverse()
+        .sort((a, b) => Number(b.status === "reported") - Number(a.status === "reported"))
+        .map(orderCard).join("")}
     </article>`).join("") || `<div class="empty">該当する注文はありません。</div>`}</div>`;
 }
 

@@ -6,6 +6,7 @@ import { getStorage, ref as storageRef, uploadBytesResumable, getDownloadURL, de
 import { chunkClickPostRecipients, clickPostContentsWidth, clickPostCsvText, encodeWindows31J, normalizePostalCode, prepareClickPostRecipient } from "./clickpost-csv.mjs?v=20261220-shipment-groups";
 import { decodeClickPostCsvBytes, matchClickPostTrackingRows, parseClickPostHistoryCsv, parseClickPostHistoryText } from "./clickpost-tracking.mjs?v=20261219-tracking-import";
 import { buildShipmentGroups, clickPostGroupContents, isShipmentExcluded } from "./go-shipment-groups.mjs?v=20261220-shipment-groups";
+import { fromJstDateTimeLocal, goCampaignStatus, toJstDateTimeLocal } from "./go-campaign-schedule.mjs?v=20261220-campaign-schedule";
 
 const CAMPAIGN_ID = "official";
 const STATUS_LABEL = {
@@ -72,6 +73,22 @@ function storage() { return getStorage(getApp()); }
 function uid() { return window.currentUser?.uid || window.auth?.currentUser?.uid || ""; }
 function isGoAdmin() { return typeof window.isAdmin === "function" && window.isAdmin(); }
 function authEmail() { return String(window.auth?.currentUser?.email || window.currentUser?.email || "").trim(); }
+function campaignStatus() { return goCampaignStatus(campaign); }
+function campaignAccepting() { return campaignStatus() === "受付中"; }
+function campaignStatusNotice(status = campaignStatus()) {
+  return status === "受付前"
+    ? "受付開始日時まではお申し込みいただけません。"
+    : status === "受付終了"
+      ? "現在は受付を終了しています。"
+      : "お申し込みを受け付けています。";
+}
+function campaignBannerText() {
+  const status = campaignStatus();
+  const notice = String(campaign?.notice || "【公式】共同購入 受付中（銀行振込限定）");
+  return /受付前|受付中|受付終了/.test(notice)
+    ? notice.replace(/受付前|受付中|受付終了/g, status)
+    : `${notice} / ${status}`;
+}
 function checkoutContactCacheKey() { return `${CHECKOUT_CONTACT_KEY}_${uid() || "guest"}`; }
 function readCheckoutContactCache() {
   try {
@@ -362,7 +379,8 @@ function cartDetail() {
     : stored.reduce((sum, row) => sum + row.qty, 0);
   return {
     ready: !!campaign,
-    active: !!campaign?.active,
+    active: campaignAccepting(),
+    recruitmentStatus: campaignStatus(),
     campaignId: CAMPAIGN_ID,
     title: campaign?.title || "公式 共同購入",
     shippingFee: Number(campaign?.shippingFee) || 0,
@@ -1091,18 +1109,21 @@ function renderShop() {
   setSheetMode("shop");
   title("公式 共同購入");
   const members = offeredMembers();
+  const accepting = campaignAccepting();
+  const recruitmentStatus = campaignStatus();
   const scrollTop = body()?.scrollTop || 0;
   body().innerHTML = `
     ${galleryHtml(campaignPhotos())}
     <div class="go-bank-note">支払い方法は<strong>銀行振込限定</strong>です。他の決済は使えません。商品をカートに入れてから、内容を確認して申し込みます。</div>
     ${policyCard()}
     <p class="go-bank-muted" style="margin-top:8px">${esc(campaign?.title || "公式共同購入")} / 支払期限 ${esc(campaign?.paymentDeadlineHours || 48)}時間</p>
+    <p class="go-bank-status" role="status">募集状態：<strong>${esc(recruitmentStatus)}</strong>。${esc(campaignStatusNotice(recruitmentStatus))}</p>
     ${roundStatusHtml()}
     <div class="go-shop-list">
       ${members.map((m) => {
         const inCart = cartLines().find((line) => line.memberId === String(m.id))?.qty || 0;
         const kind = productKind(m);
-        const available = memberAvailable(m.id);
+        const available = accepting && memberAvailable(m.id);
         const waiting = !!roundInventory && !available;
         return `<article class="go-shop-card">
           <div class="go-shop-card-main">
@@ -1163,11 +1184,14 @@ function renderCart() {
   setSheetMode("cart");
   title("カート");
   const lines = cartLines();
+  const accepting = campaignAccepting();
+  const recruitmentStatus = campaignStatus();
   body().innerHTML = `
     <p class="go-bank-muted">数量の変更と削除ができます。内容を確認してから購入手続きへ進みます。</p>
+    <p class="go-bank-status" role="status">募集状態：<strong>${esc(recruitmentStatus)}</strong>。${esc(campaignStatusNotice(recruitmentStatus))}</p>
     <div class="go-cart-list">${cartLinesHtml(true)}</div>
     ${summaryHtml()}
-    <button type="button" class="go-bank-submit" id="go-checkout" ${lines.length && lines.every((line) => memberAvailable(line.memberId)) ? "" : "disabled"}>まとめ買い内容を確認して購入へ</button>
+    <button type="button" class="go-bank-submit" id="go-checkout" ${accepting && lines.length && lines.every((line) => memberAvailable(line.memberId)) ? "" : "disabled"}>まとめ買い内容を確認して購入へ</button>
     <button type="button" class="go-bank-submit" id="go-cart-back" style="background:#111827">商品を追加する</button>
   `;
   body().querySelectorAll("[data-cart-dec]").forEach((button) => {
@@ -1296,6 +1320,11 @@ function refreshCheckoutShipping() {
 }
 
 function openCheckout() {
+  if (!campaignAccepting()) {
+    window.showToast?.(campaignStatusNotice(), "info");
+    renderCart();
+    return;
+  }
   if (!checkoutLines().length) {
     renderCart();
     return;
@@ -1312,6 +1341,7 @@ function renderForm(shipping) {
   const terms = campaign?.termsNote || "アルバム・シリアルの取り扱いは募集要項に従います。転送・転売目的の応募はお断りする場合があります。";
   body().innerHTML = `
     <div class="go-bank-note">支払い方法は<strong>銀行振込限定</strong>です。他の決済は使えません。応募した時点で入金待ちになり、この注文の本人だけに振込先口座を表示します。</div>
+    <p id="go-checkout-recruitment-state" class="go-bank-status" role="status">募集状態：<strong>${esc(campaignStatus())}</strong></p>
     ${policyCard()}
     <div id="go-checkout-round-status">${roundStatusHtml()}</div>
     <p class="go-bank-muted" style="margin-top:8px">${esc(campaign?.title || "公式共同購入")} / 支払期限 ${esc(campaign?.paymentDeadlineHours || 48)}時間</p>
@@ -1385,6 +1415,7 @@ function renderForm(shipping) {
 
 function goFormReady() {
   try {
+    if (!campaignAccepting()) return false;
     const name = document.getElementById("go-name")?.value.trim();
     const kana = document.getElementById("go-kana")?.value.trim();
     const zip = document.getElementById("go-zip")?.value.trim();
@@ -1403,7 +1434,10 @@ function goFormReady() {
 }
 
 function syncGoLiquidConfirm() {
-  window.setLiquidConfirmDisabled?.(!goFormReady());
+  const disabled = !goFormReady();
+  const submit = document.getElementById("go-submit");
+  if (submit && !submitting) submit.disabled = disabled;
+  window.setLiquidConfirmDisabled?.(disabled);
 }
 
 function mountGoLiquidConfirm() {
@@ -1453,6 +1487,12 @@ function validate() {
 
 async function submitOrder() {
   if (submitting) return;
+  if (!campaignAccepting()) {
+    setError("go-err-items", campaignStatusNotice());
+    window.resetLiquidConfirm?.();
+    syncGoLiquidConfirm();
+    return;
+  }
   const form = validate();
   if (!form) {
     window.resetLiquidConfirm?.();
@@ -1935,7 +1975,7 @@ async function reportOrder(id, button) {
 }
 
 async function openSheet() {
-  if (!campaign?.active) return;
+  if (!campaign) return;
   if (!uid()) { window.openAuthChoiceModal?.() || window.login?.(); return; }
   modal(true);
   renderShop();
@@ -1951,7 +1991,10 @@ function closeSheet() {
 let lastOfferKey = "";
 function offerKey() {
   return JSON.stringify({
-    active: !!campaign?.active,
+    active: campaignAccepting(),
+    recruitmentStatus: campaignStatus(),
+    startAt: campaign?.startAt?.toMillis?.() || 0,
+    endAt: campaign?.endAt?.toMillis?.() || 0,
     shippingFee: Number(campaign?.shippingFee) || 0,
     members: offeredMembers().map((member) => [member.id, member.name, Number(member.unitPrice) || 0, productKind(member)]),
     roundInventory: roundInventory ? [roundInventory.revision, roundInventory.counts] : null
@@ -1973,6 +2016,10 @@ function refreshOpenCartView() {
   if (sheetMode === "shop") renderShop();
   else if (sheetMode === "cart") renderCart();
   else if (sheetMode === "checkout") {
+    const recruitmentState = body()?.querySelector("#go-checkout-recruitment-state");
+    if (recruitmentState) {
+      recruitmentState.innerHTML = `募集状態：<strong>${esc(campaignStatus())}</strong>`;
+    }
     const roundStatus = body()?.querySelector("#go-checkout-round-status");
     if (roundStatus) {
       roundStatus.innerHTML = roundStatusHtml();
@@ -1998,6 +2045,10 @@ window.removeGoCartIds = (ids) => {
   writeStoredCart(readStoredCart().filter((row) => !drop.has(String(row.memberId))));
 };
 window.openGoCartCheckout = async (memberIds) => {
+  if (!campaignAccepting()) {
+    window.showToast?.(campaignStatusNotice(), "info");
+    return false;
+  }
   const allow = new Set((memberIds || []).map((id) => String(id || "")).filter(Boolean));
   const lines = cartLines().filter((line) => allow.has(String(line.memberId)));
   if (!lines.length) return false;
@@ -2062,9 +2113,9 @@ function applyBanner() {
   const banner = document.getElementById("go-bank-banner");
   const text = document.getElementById("go-bank-banner-text");
   if (banner) {
-    const show = !!(campaign && campaign.active);
+    const show = !!campaign && (!!campaign.active || !!campaign.startAt || !!campaign.endAt);
     banner.classList.toggle("hidden", !show);
-    if (text && show) text.textContent = campaign.notice || "【公式】共同購入 受付中（銀行振込限定）";
+    if (text && show) text.textContent = campaignBannerText();
   }
   paintProgress();
   const now = document.getElementById("go-progress-now");
@@ -2234,6 +2285,7 @@ function subscribe() {
     campaign = snap.exists() ? snap.data() : null;
     applyBanner();
     refreshOpenCartView();
+    publishCart();
   }, (error) => console.warn("go campaign:", error?.code || error));
   onSnapshot(doc(db(), "goCampaigns", CAMPAIGN_ID, "rounds", "current"), (snap) => {
     roundInventory = snap.exists() ? snap.data() : null;
@@ -2244,6 +2296,13 @@ function subscribe() {
     console.warn("go round inventory:", error?.code || error);
     refreshOpenCartView();
   });
+  window.setInterval(() => {
+    const text = document.getElementById("go-bank-banner-text");
+    if (text && campaign) text.textContent = campaignBannerText();
+    updateAdminRecruitmentStatus();
+    refreshOpenCartView();
+    publishCart();
+  }, 60 * 1000);
   loadGoRoundStatus();
 }
 async function loadGoRoundStatus() {
@@ -2267,16 +2326,37 @@ function adminFields() {
     name,
     unitPrice: Number(document.getElementById("go-admin-price-" + memberId(name))?.value) || 0
   })).filter((m) => m.unitPrice > 0);
+  const startAt = fromJstDateTimeLocal(document.getElementById("go-admin-start-at")?.value);
+  const endAt = fromJstDateTimeLocal(document.getElementById("go-admin-end-at")?.value);
   return {
     active: !!document.getElementById("go-admin-active")?.checked,
     title: document.getElementById("go-admin-title")?.value.trim() || "公式 共同購入",
     notice: document.getElementById("go-admin-notice")?.value.trim() || "【公式】共同購入 受付中（銀行振込限定）",
+    startAt: startAt ? Timestamp.fromDate(startAt) : null,
+    endAt: endAt ? Timestamp.fromDate(endAt) : null,
     shippingFee: Number(document.getElementById("go-admin-ship")?.value) || 0,
     paymentDeadlineHours: Number(document.getElementById("go-admin-hours")?.value) || 48,
     termsNote: document.getElementById("go-admin-terms")?.value.trim() || "",
     members,
     updatedAt: serverTimestamp()
   };
+}
+function updateAdminRecruitmentStatus() {
+  const status = document.getElementById("go-admin-recruitment-state");
+  if (!status) return;
+  const startValue = document.getElementById("go-admin-start-at")?.value || "";
+  const endValue = document.getElementById("go-admin-end-at")?.value || "";
+  const startAt = fromJstDateTimeLocal(startValue);
+  const endAt = fromJstDateTimeLocal(endValue);
+  if ((startValue && !startAt) || (endValue && !endAt) || (startAt && endAt && startAt >= endAt)) {
+    status.textContent = "募集状態：受付日時を確認してください";
+    return;
+  }
+  status.textContent = `募集状態：${goCampaignStatus({
+    active: !!document.getElementById("go-admin-active")?.checked,
+    startAt,
+    endAt
+  })}`;
 }
 async function openAdmin() {
   const dashboard = document.getElementById("admin-section");
@@ -2302,9 +2382,12 @@ async function openAdmin() {
     const current = campaign || {};
     const price = Object.fromEntries((current.members || []).map((m) => [m.name, m.unitPrice]));
     body().innerHTML = `
-    <label class="go-bank-check"><input id="go-admin-active" type="checkbox" ${current.active ? "checked" : ""}>募集を公開する（オフまたは終了でバナー非表示）</label>
+    <label class="go-bank-check"><input id="go-admin-active" type="checkbox" ${current.active ? "checked" : ""}>募集を有効にする（オフにすると申込不可）</label>
     <label class="go-bank-label">タイトル</label><input id="go-admin-title" maxlength="80" value="${esc(current.title || "公式 共同購入")}">
     <label class="go-bank-label">バナー文言</label><input id="go-admin-notice" maxlength="80" value="${esc(current.notice || "【公式】共同購入 受付中（銀行振込限定）")}">
+    <label class="go-bank-label">受付開始日時（日本時間・未指定なら即時）</label><input id="go-admin-start-at" type="datetime-local" value="${esc(toJstDateTimeLocal(current.startAt))}">
+    <label class="go-bank-label">受付終了日時（日本時間・未指定なら無期限）</label><input id="go-admin-end-at" type="datetime-local" value="${esc(toJstDateTimeLocal(current.endAt))}">
+    <p id="go-admin-recruitment-state" class="go-bank-muted" role="status">募集状態：${esc(campaignStatus())}</p>
     <label class="go-bank-label">送料（円）</label><input id="go-admin-ship" type="number" min="0" value="${esc(current.shippingFee ?? 0)}">
     <label class="go-bank-label">支払期限（時間）</label><input id="go-admin-hours" type="number" min="1" max="168" value="${esc(current.paymentDeadlineHours || 48)}">
     <label class="go-bank-label">注意事項</label><textarea id="go-admin-terms" maxlength="400" rows="3">${esc(current.termsNote || "")}</textarea>
@@ -2360,6 +2443,15 @@ async function openAdmin() {
     syncAdminPhotos(current);
     bindAdminPhotoControls();
     document.getElementById("go-admin-save").onclick = saveCampaign;
+    ["go-admin-active", "go-admin-start-at", "go-admin-end-at"].forEach((id) => {
+      document.getElementById(id)?.addEventListener("input", updateAdminRecruitmentStatus);
+    });
+    updateAdminRecruitmentStatus();
+    ["go-admin-active", "go-admin-start-at", "go-admin-end-at"].forEach((id) => {
+      document.getElementById(id)?.addEventListener("input", updateAdminRecruitmentStatus);
+      document.getElementById(id)?.addEventListener("change", updateAdminRecruitmentStatus);
+    });
+    updateAdminRecruitmentStatus();
     body().querySelectorAll("[data-progress]").forEach((button) => {
       button.onclick = () => saveProgress(button.getAttribute("data-progress"), button);
     });
@@ -2445,6 +2537,13 @@ async function saveCampaign() {
   button.disabled = true;
   try {
     const fields = adminFields();
+    const startAtValue = document.getElementById("go-admin-start-at")?.value || "";
+    const endAtValue = document.getElementById("go-admin-end-at")?.value || "";
+    if ((startAtValue && !fields.startAt) || (endAtValue && !fields.endAt)
+      || (fields.startAt && fields.endAt && fields.startAt.toMillis() >= fields.endAt.toMillis())) {
+      setError("go-admin-msg", "受付開始・終了日時を確認してください（終了は開始より後に設定してください）");
+      return;
+    }
     if (fields.active) {
       const bankSnap = await getDoc(doc(db(), "goCampaigns", CAMPAIGN_ID, "private", "bank"));
       const bank = bankSnap.exists() ? (bankSnap.data() || {}) : {};
@@ -2457,6 +2556,9 @@ async function saveCampaign() {
     }
     await setDoc(doc(db(), "goCampaigns", CAMPAIGN_ID), fields, { merge: true });
     setError("go-admin-msg", "保存しました");
+    campaign = { ...campaign, ...fields };
+    applyBanner();
+    refreshOpenCartView();
   } catch (error) {
     setError("go-admin-msg", "保存できませんでした");
     console.warn(error);
