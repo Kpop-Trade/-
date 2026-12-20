@@ -819,13 +819,13 @@
   async function persistCode(uid, code) {
     const bag = refs();
     if (!bag || typeof bag.updateDoc !== "function") {
-      throw new Error("認証コード保存エラー: Firestoreの準備ができていません");
+      throw new Error("認証コードを保存できませんでした。しばらくしてからもう一度お試しください。");
     }
     try {
       await bag.updateDoc(bag.doc(bag.db, "users", uid), { xVerifyCode: code });
     } catch (error) {
       console.error("X verification code could not be saved:", error);
-      throw new Error("認証コード保存エラー: " + (error && error.code ? error.code : "Firestoreへの保存に失敗しました"));
+      throw new Error("認証コードを保存できませんでした。しばらくしてからもう一度お試しください。");
     }
   }
 
@@ -905,7 +905,7 @@
         await bag.updateDoc(bag.doc(bag.db, "users", uid), userPatch);
       } catch (error) {
         console.error("X verification user profile save failed:", error);
-        throw new Error("Firestore保存エラー（users）: " + (error && error.code ? error.code : "保存に失敗しました"));
+        throw new Error("プロフィールを保存できませんでした。しばらくしてからもう一度お試しください。");
       }
       const publicUser = {
         uid: uid,
@@ -939,7 +939,7 @@
         });
       } catch (error) {
         console.error("X verification public badge update failed:", error);
-        throw new Error("Firestore保存エラー（xPublicBadges）: " + (error && error.code ? error.code : "保存に失敗しました"));
+        throw new Error("認証情報を保存できませんでした。しばらくしてからもう一度お試しください。");
       }
       badgeCache.set(uid, publicUser);
       if (result) {
@@ -951,9 +951,7 @@
       paintBadges();
     } catch (error) {
       console.error("X verification failed during " + stage + ":", error);
-      const reason = error && error.message ? error.message : "予期しないエラー";
-      const code = error && error.code ? " [" + error.code + "]" : "";
-      if (result) result.textContent = stage + "で失敗しました: " + reason + code;
+      if (result) result.textContent = stage + "に失敗しました。しばらくしてからもう一度お試しください。";
     } finally {
       if (button) button.disabled = false;
     }
