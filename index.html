@@ -671,20 +671,40 @@
       0%, 100% { opacity: 1; }
       50% { opacity: .78; }
     }
+    @keyframes kpopSkeletonSweep {
+      to { transform: translate3d(200%, 0, 0); }
+    }
     .kpop-skeleton-box {
+      position: relative;
+      overflow: hidden;
       width: 100%;
       height: 100%;
       min-width: 0;
       min-height: 0;
       background: linear-gradient(90deg, #efefef 25%, #f8f8f8 50%, #efefef 75%);
       background-size: 200% 100%;
+      background-position: 100% 0;
       animation: kpopSkeletonShimmer 1.5s linear infinite, kpopSkeletonPulse 2.4s ease-in-out infinite;
       will-change: background-position, opacity;
       border-radius: 10px;
     }
+    .kpop-skeleton-box::after {
+      position: absolute;
+      inset: 0;
+      background: linear-gradient(90deg, transparent, rgba(255, 255, 255, .42), transparent);
+      content: "";
+      pointer-events: none;
+      transform: translate3d(-100%, 0, 0);
+      animation: kpopSkeletonSweep 1.6s ease-in-out infinite;
+      will-change: transform;
+    }
     .home-feed-skeleton {
-      grid-column: 1 / -1;
+      grid-column: 1 / -1 !important;
       width: 100%;
+    }
+    #posts-container.home-feed-loading {
+      grid-auto-rows: auto !important;
+      overflow: visible !important;
     }
     .home-feed-skeleton-header {
       display: flex;

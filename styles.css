@@ -4801,6 +4801,23 @@ textarea::placeholder {
   aspect-ratio: 3 / 4.2 !important;
 }
 
+.market-feed-skeleton {
+  grid-column: 1 / -1 !important;
+  width: 100%;
+}
+
+#posts-container > .market-feed-skeleton {
+  min-width: 0;
+}
+
+.market-feed-skeleton-grid {
+  display: grid;
+  grid-template-columns: repeat(3, minmax(0, 1fr));
+  align-items: start;
+  gap: 7px;
+  width: 100%;
+}
+
 .market-feed-skeleton-card {
   pointer-events: none;
   min-width: 0;
@@ -4832,6 +4849,9 @@ textarea::placeholder {
   min-height: 12px;
   border-radius: 4px;
   background: linear-gradient(90deg, #f3f4f6 25%, #e5e7eb 50%, #f3f4f6 75%);
+  background-size: 200% 100%;
+  animation: kpopSkeletonShimmer 1.6s linear infinite, kpopSkeletonPulse 2.4s ease-in-out infinite;
+  will-change: background-position, opacity;
   color: transparent;
 }
 
@@ -4855,13 +4875,19 @@ textarea::placeholder {
 }
 
 @media (prefers-reduced-motion: reduce) {
+  .home-feed-skeleton .kpop-skeleton-box,
   .market-feed-skeleton-card .kpop-skeleton-box,
   .market-feed-skeleton-card .market-post-tags span,
   .market-feed-skeleton-card .market-post-meta h3,
   .market-feed-skeleton-card .market-post-price,
   .market-feed-skeleton-card .market-post-avatar,
   .market-feed-skeleton-card .market-post-seller-name {
-    animation-duration: 3.8s, 4s;
+    animation: kpopSkeletonPulse 2.8s ease-in-out infinite !important;
+    will-change: opacity;
+  }
+  .home-feed-skeleton .kpop-skeleton-box::after,
+  .market-feed-skeleton-card .kpop-skeleton-box::after {
+    animation: none !important;
   }
 }
 
