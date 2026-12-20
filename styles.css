@@ -4583,7 +4583,7 @@ textarea::placeholder {
 
 #market-control-panel {
   display: grid;
-  gap: 10px;
+  gap: 6px;
   padding: 10px 8px 12px;
   color: var(--app-text);
   background: var(--app-bg);
