@@ -77,6 +77,12 @@
   let listingOptions = [];
   let bulkKind = "give";
   let persistTimer = 0;
+  let binderSyncUid = "";
+  let binderSyncingUid = "";
+  let binderSyncGeneration = 0;
+  let binderSyncPromise = null;
+  let binderUnsubscribe = null;
+  const binderWriteQueues = new Map();
   let wizardStep = 0;
   let binderAlbumRailMountedFor = "";
   let binderWizardAlbumRailMountedFor = "";
@@ -945,6 +951,10 @@
   function migrateGuestBindersToUser() {
     const userId = String(window.currentUser?.uid || "");
     if (!userId || userId === "guest") return false;
+    if (window.db && window.getDocs) {
+      synchronizeDigitalBinders(window.currentUser);
+      return false;
+    }
     const guestIndex = INDEX_PREFIX + encodeURIComponent("guest");
     let guestBinders = [];
     try {
@@ -1016,9 +1026,19 @@
     if (!data || !storeKey) return false;
     try {
       data.id = activeBinderId || data.id || newId();
-      data.updatedAt = Date.now();
+      data.updatedAt = Math.max(Date.now(), Number(data.updatedAt) + 1 || 0);
       localStorage.setItem(storeKey, JSON.stringify(data));
       upsertLibraryEntry(data);
+      if (isLoggedIn() && window.db && window.doc && window.setDoc) {
+        const ownerUid = String(window.currentUser.uid);
+        const cloudData = JSON.parse(JSON.stringify(data));
+        writeBinderFirestore(ownerUid, cloudData)
+          .catch((error) => {
+            console.error("Digital binder Firestore write failed:", error);
+            setStatus("クラウド同期に失敗しました。端末内のデータは保持されています。");
+            notify("バインダーをFirestoreに同期できませんでした。", "error");
+          });
+      }
       setStatus("自動保存しました");
       return true;
     } catch (error) {
@@ -1028,6 +1048,300 @@
       return false;
     }
   }
+
+  function localBinderCopies(userIds) {
+    const copies = new Map();
+    const prefixes = userIds.map((userId) => STORE_PREFIX + encodeURIComponent(userId) + ":");
+    try {
+      for (let i = 0; i < localStorage.length; i++) {
+        const key = localStorage.key(i);
+        const prefix = prefixes.find((candidate) => key?.startsWith(candidate));
+        if (!prefix) continue;
+        try {
+          const binderId = decodeURIComponent(key.slice(prefix.length));
+          const binder = normalizeData(JSON.parse(localStorage.getItem(key) || "null"), binderId);
+          binder.id = binderId;
+          const current = copies.get(binder.id);
+          if (!current || binder.updatedAt > current.updatedAt) copies.set(binder.id, binder);
+        } catch (error) {
+          console.warn("Digital binder cache entry could not be read:", key, error);
+        }
+      }
+      userIds.forEach((userId) => {
+        const key = STORE_PREFIX + encodeURIComponent(userId);
+        const raw = localStorage.getItem(key);
+        if (!raw) return;
+        try {
+          const binder = normalizeData(JSON.parse(raw));
+          const current = copies.get(binder.id);
+          if (!current || binder.updatedAt > current.updatedAt) copies.set(binder.id, binder);
+        } catch (error) {
+          console.warn("Legacy digital binder cache could not be read:", key, error);
+        }
+      });
+    } catch (error) {
+      console.error("Digital binder cache scan failed:", error);
+    }
+    return copies;
+  }
+
+  function cacheBinderLocally(binder) {
+    const normalized = normalizeData(binder, binder.id);
+    normalized.id = String(binder.id);
+    try {
+      localStorage.setItem(binderStoreKey(normalized.id), JSON.stringify(normalized));
+    } catch (error) {
+      console.error("Digital binder local cache write failed:", error);
+    }
+    return normalized;
+  }
+
+  async function writeBinderFirestoreNow(ownerUid, binder) {
+    const binderRef = window.doc(window.db, "users", ownerUid, "binders", binder.id);
+    const encoded = new TextEncoder().encode(JSON.stringify(binder));
+    const chunkSize = 450000;
+    const chunks = [];
+    for (let offset = 0; offset < encoded.length; offset += chunkSize) {
+      const slice = encoded.subarray(offset, Math.min(offset + chunkSize, encoded.length));
+      let binary = "";
+      for (let i = 0; i < slice.length; i++) binary += String.fromCharCode(slice[i]);
+      chunks.push(btoa(binary));
+    }
+    const partsRef = window.collection(binderRef, "parts");
+    await Promise.all(chunks.map((payload, index) => window.setDoc(
+      window.doc(partsRef, String(index).padStart(4, "0")),
+      { index, payload }
+    )));
+    await window.setDoc(binderRef, {
+      id: binder.id,
+      updatedAt: Number(binder.updatedAt) || Date.now(),
+      payloadChunkCount: chunks.length,
+      payloadVersion: 1
+    });
+    const existing = await window.getDocs(partsRef);
+    await Promise.all(existing.docs
+      .filter((part) => Number(part.data()?.index) >= chunks.length)
+      .map((part) => window.deleteDoc(window.doc(partsRef, part.id))));
+  }
+
+  function writeBinderFirestore(ownerUid, binder) {
+    const key = `${ownerUid}:${binder.id}`;
+    const previous = binderWriteQueues.get(key) || Promise.resolve();
+    const next = previous.catch(() => {}).then(() => writeBinderFirestoreNow(ownerUid, binder));
+    binderWriteQueues.set(key, next);
+    next.finally(() => {
+      if (binderWriteQueues.get(key) === next) binderWriteQueues.delete(key);
+    }).catch(() => {});
+    return next;
+  }
+
+  async function readBinderFirestore(docSnap, ownerUid) {
+    const metadata = docSnap.data() || {};
+    if (!Number(metadata.payloadChunkCount)) return normalizeData(metadata, docSnap.id);
+    const parts = await window.getDocs(window.collection(
+      window.doc(window.db, "users", ownerUid, "binders", docSnap.id),
+      "parts"
+    ));
+    const sorted = parts.docs.slice().sort((a, b) => Number(a.data()?.index) - Number(b.data()?.index));
+    if (sorted.length < Number(metadata.payloadChunkCount)) {
+      throw new Error(`Digital binder payload is incomplete: ${docSnap.id}`);
+    }
+    const binary = sorted.slice(0, Number(metadata.payloadChunkCount))
+      .map((part) => atob(String(part.data()?.payload || ""))).join("");
+    const bytes = Uint8Array.from(binary, (char) => char.charCodeAt(0));
+    const parsed = JSON.parse(new TextDecoder().decode(bytes));
+    return normalizeData(parsed, docSnap.id);
+  }
+
+  async function deleteBinderFirestoreNow(ownerUid, binderId) {
+    const binderRef = window.doc(window.db, "users", ownerUid, "binders", binderId);
+    const parts = await window.getDocs(window.collection(binderRef, "parts"));
+    await Promise.all(parts.docs.map((part) => window.deleteDoc(window.doc(
+      window.collection(binderRef, "parts"),
+      part.id
+    ))));
+    await window.setDoc(binderRef, {
+      id: binderId,
+      deleted: true,
+      updatedAt: Date.now(),
+      payloadChunkCount: 0,
+      payloadVersion: 1
+    });
+  }
+
+  function deleteBinderFirestore(ownerUid, binderId) {
+    const key = `${ownerUid}:${binderId}`;
+    const previous = binderWriteQueues.get(key) || Promise.resolve();
+    const next = previous.catch(() => {}).then(() => deleteBinderFirestoreNow(ownerUid, binderId));
+    binderWriteQueues.set(key, next);
+    next.finally(() => {
+      if (binderWriteQueues.get(key) === next) binderWriteQueues.delete(key);
+    }).catch(() => {});
+    return next;
+  }
+
+  function clearGuestBinderCache() {
+    const prefix = STORE_PREFIX + encodeURIComponent("guest");
+    try {
+      for (let i = localStorage.length - 1; i >= 0; i--) {
+        const key = localStorage.key(i);
+        if (key === prefix || key.startsWith(prefix + ":") || key === INDEX_PREFIX + encodeURIComponent("guest")) {
+          localStorage.removeItem(key);
+        }
+      }
+    } catch (error) {
+      console.error("Guest binder cache cleanup failed:", error);
+    }
+  }
+
+  function synchronizeDigitalBinders(user) {
+    const ownerUid = String(user?.uid || "");
+    if (!ownerUid || !window.db || !window.doc || !window.collection || !window.getDocs) return Promise.resolve();
+    if (binderSyncUid === ownerUid && binderUnsubscribe) return Promise.resolve();
+    if (binderSyncingUid === ownerUid && binderSyncPromise) return binderSyncPromise;
+    const promise = synchronizeDigitalBindersNow(user);
+    binderSyncPromise = promise;
+    promise.finally(() => {
+      if (binderSyncPromise === promise) binderSyncPromise = null;
+    }).catch(() => {});
+    return promise;
+  }
+
+  async function synchronizeDigitalBindersNow(user) {
+    const ownerUid = String(user?.uid || "");
+    const generation = ++binderSyncGeneration;
+    binderUnsubscribe?.();
+    binderUnsubscribe = null;
+    binderSyncUid = ownerUid;
+    binderSyncingUid = ownerUid;
+    loadLibrary({ force: true });
+
+    try {
+      const collectionRef = window.collection(window.db, "users", ownerUid, "binders");
+      const snapshot = await window.getDocs(collectionRef);
+      if (generation !== binderSyncGeneration) return;
+      const localCopies = localBinderCopies([ownerUid, "guest"]);
+      const remote = new Map();
+      const tombstones = new Map();
+      await Promise.all(snapshot.docs.map(async (docSnap) => {
+        const metadata = docSnap.data() || {};
+        if (metadata.deleted === true) {
+          tombstones.set(docSnap.id, Number(metadata.updatedAt) || 0);
+          return;
+        }
+        const value = await readBinderFirestore(docSnap, ownerUid);
+        value.id = docSnap.id;
+        remote.set(docSnap.id, value);
+      }));
+      if (generation !== binderSyncGeneration) return;
+      const merged = new Map(remote);
+      const localWrites = [];
+      localCopies.forEach((local, binderId) => {
+        const deletedAt = tombstones.get(binderId) || 0;
+        if (deletedAt && deletedAt >= Number(local.updatedAt)) {
+          removeLibraryEntry(binderId);
+          return;
+        }
+        const cloud = remote.get(binderId);
+        if (!cloud || Number(local.updatedAt) > Number(cloud.updatedAt)) {
+          merged.set(binderId, local);
+          localWrites.push(local);
+        }
+      });
+
+      library = [];
+      merged.forEach((binder) => {
+        const cached = cacheBinderLocally(binder);
+        library.push(summarizeBinder(cached));
+      });
+      library.sort((a, b) => (b.updatedAt || 0) - (a.updatedAt || 0));
+      saveLibraryIndex();
+      if (data && activeBinderId && merged.has(activeBinderId)) {
+        const latest = merged.get(activeBinderId);
+        if (Number(latest.updatedAt) > Number(data.updatedAt)) data = normalizeData(latest, activeBinderId);
+      }
+
+      Promise.all(localWrites.map((binder) => {
+        const latestLocal = readBinderRaw(binder.id);
+        const payload = latestLocal && Number(latestLocal.updatedAt) > Number(binder.updatedAt)
+          ? latestLocal
+          : binder;
+        return writeBinderFirestore(ownerUid, payload);
+      })).then(() => {
+        if (generation === binderSyncGeneration) clearGuestBinderCache();
+      }).catch((error) => {
+        console.error("Digital binder Firestore migration write failed:", error);
+        notify("一部のバインダーをFirestoreに保存できませんでした。端末内のデータは保持されています。", "error");
+      });
+
+      if (window.onSnapshot) {
+        binderUnsubscribe = window.onSnapshot(collectionRef, async (nextSnapshot) => {
+          try {
+            if (generation !== binderSyncGeneration) return;
+            let changed = false;
+            const changedDocs = nextSnapshot.docChanges()
+              .filter((change) => change.type !== "removed")
+              .map((change) => change.doc);
+            await Promise.all(changedDocs.map(async (docSnap) => {
+              const metadata = docSnap.data() || {};
+              if (metadata.deleted === true) {
+                const local = readBinderRaw(docSnap.id);
+                if (!local || (Number(metadata.updatedAt) || 0) >= Number(local.updatedAt)) {
+                  if (activeBinderId === docSnap.id) {
+                    activeBinderId = "";
+                    data = null;
+                    storeKey = "";
+                  }
+                  removeLibraryEntry(docSnap.id);
+                  changed = true;
+                } else {
+                  writeBinderFirestore(ownerUid, local)
+                    .catch((error) => console.error("Digital binder undelete reconciliation failed:", error));
+                }
+                return;
+              }
+              const cloud = await readBinderFirestore(docSnap, ownerUid);
+              cloud.id = docSnap.id;
+              const local = readBinderRaw(docSnap.id);
+              if (local && Number(local.updatedAt) > Number(cloud.updatedAt)) {
+                writeBinderFirestore(ownerUid, local)
+                  .catch((error) => console.error("Digital binder Firestore reconciliation failed:", error));
+                return;
+              }
+              if (!local || Number(cloud.updatedAt) > Number(local.updatedAt)) {
+                const cached = cacheBinderLocally(cloud);
+                upsertLibraryEntry(cached);
+                if (activeBinderId === docSnap.id) data = normalizeData(cached, docSnap.id);
+                changed = true;
+              }
+            }));
+            if (changed) {
+              if (byId("digital-binder-page") && !byId("digital-binder-page").classList.contains("hidden")) {
+                if (viewMode === "library") renderLibrary();
+                else if (data) render();
+              }
+            }
+          } catch (error) {
+            console.error("Digital binder Firestore snapshot could not be applied:", error);
+            notify("バインダーのクラウドデータを読み込めませんでした。", "error");
+          }
+        }, (error) => {
+          console.error("Digital binder Firestore subscription failed:", error);
+          notify("バインダーのクラウド同期が停止しました。", "error");
+        });
+      }
+      if (byId("digital-binder-page") && !byId("digital-binder-page").classList.contains("hidden")) {
+        if (viewMode === "library") renderLibrary();
+        else if (data) render();
+      }
+    } catch (error) {
+      console.error("Digital binder Firestore sync failed:", error);
+      notify("バインダーをFirestoreと同期できませんでした。端末内のデータは保持されています。", "error");
+    } finally {
+      if (generation === binderSyncGeneration) binderSyncingUid = "";
+    }
+  }
+  window.syncDigitalBindersForUser = synchronizeDigitalBinders;
 
   function setStatus(message) {
     const element = byId("digital-binder-status");
@@ -1907,6 +2221,7 @@
   };
 
   window.createDigitalBinder = async function () {
+    if (isLoggedIn()) await synchronizeDigitalBinders(window.currentUser);
     loadLibrary();
     migrateGuestBindersToUser();
     loadLibrary();
@@ -1954,7 +2269,7 @@
     }
   };
 
-  window.deleteDigitalBinderById = function (binderId) {
+  window.deleteDigitalBinderById = async function (binderId) {
     if (!binderId) return;
     loadLibrary();
     if (isExportedBinder(binderId)) {
@@ -1966,6 +2281,15 @@
     if (isExportedBinder(binderId)) {
       notify("出力済みのバインダーは削除できません", "info");
       return;
+    }
+    if (isLoggedIn() && window.deleteDoc && window.doc && window.db) {
+      try {
+        await deleteBinderFirestore(String(window.currentUser.uid), binderId);
+      } catch (error) {
+        console.error("Digital binder Firestore delete failed:", error);
+        notify("バインダーをクラウドから削除できませんでした。", "error");
+        return;
+      }
     }
     removeLibraryEntry(binderId);
     if (activeBinderId === binderId) {
@@ -3575,4 +3899,34 @@
       }
     }
   });
+
+  window.addEventListener("mybias-auth-state-changed", (event) => {
+    const user = event.detail?.user || null;
+    const nextUid = String(user?.uid || "");
+    if (binderSyncUid !== nextUid) {
+      binderSyncGeneration += 1;
+      binderUnsubscribe?.();
+      binderUnsubscribe = null;
+      binderSyncUid = "";
+      binderSyncingUid = "";
+      binderSyncPromise = null;
+      libraryMemoryKey = "";
+      library = [];
+      data = null;
+      activeBinderId = "";
+      storeKey = "";
+      viewMode = "library";
+      loadLibrary({ force: true });
+      if (byId("digital-binder-page") && !byId("digital-binder-page").classList.contains("hidden")) {
+        showLibraryView();
+      }
+    }
+    if (user?.uid) {
+      synchronizeDigitalBinders(user);
+      return;
+    }
+  });
+  if (window.currentUser?.uid) {
+    window.setTimeout(() => synchronizeDigitalBinders(window.currentUser), 0);
+  }
 })();

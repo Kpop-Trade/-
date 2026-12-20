@@ -45,6 +45,12 @@ let cartMemoryInvalid = false;
 let cartAuthResolved = false;
 let cartOwnerUid = "";
 let cartAuthListenerInstalled = false;
+let cartUnsubscribe = null;
+let cartSyncGeneration = 0;
+let cartUpdatedAt = 0;
+let cartWriteQueue = Promise.resolve();
+let cartMutationVersion = 0;
+let cartCloudErrorShown = false;
 const draftQty = {};
 const GO_PHOTO_MAX = 10;
 const GO_PHOTO_EDGE = 1280;
@@ -150,6 +156,13 @@ function normalizeCartItems(items) {
     qty: clampQty(item?.qty ?? item?.quantity ?? item?.count)
   })).filter((item) => item.memberId && item.qty > 0);
 }
+function mergeCartItems(...sources) {
+  const merged = new Map();
+  sources.flatMap(normalizeCartItems).forEach((item) => {
+    merged.set(item.memberId, clampQty((merged.get(item.memberId) || 0) + item.qty));
+  });
+  return Array.from(merged, ([memberId, qty]) => ({ memberId, qty })).filter((item) => item.qty > 0);
+}
 function cartStorageKey(ownerUid = cartAuthResolved ? cartOwnerUid : "") {
   return ownerUid ? `${CART_KEY}:user:${encodeURIComponent(ownerUid)}` : CART_KEY;
 }
@@ -168,7 +181,12 @@ function readCartStorage(key) {
       ? raw
       : [raw?.items, raw?.cartItems, raw?.cart, raw?.lines, raw?.products].find(Array.isArray)
         || (raw?.memberId || raw?.productId || raw?.id ? [raw] : []);
-    return { items: normalizeCartItems(items), exists: true, invalid: false };
+    return {
+      items: normalizeCartItems(items),
+      updatedAt: Math.max(0, Math.floor(Number(raw?.updatedAt) || 0)),
+      exists: true,
+      invalid: false
+    };
   } catch (error) {
     console.error("GO cart JSON parse failed", { key, error });
     return { items: [], exists: true, invalid: true };
@@ -176,21 +194,7 @@ function readCartStorage(key) {
 }
 function loadCartForCurrentOwner() {
   const key = cartStorageKey();
-  const saved = readCartStorage(key);
-  if (saved.exists || saved.invalid || key === CART_KEY) return { key, ...saved };
-
-  const legacy = readCartStorage(CART_KEY);
-  if (!legacy.exists || legacy.invalid) return { key, ...legacy };
-  try {
-    localStorage.setItem(key, JSON.stringify({
-      campaignId: CAMPAIGN_ID,
-      items: legacy.items
-    }));
-    localStorage.removeItem(CART_KEY);
-  } catch (error) {
-    console.error("GO cart migration failed", { key, error });
-  }
-  return { key, ...legacy };
+  return { key, ...readCartStorage(key) };
 }
 function readStoredCart() {
   const key = cartStorageKey();
@@ -199,22 +203,52 @@ function readStoredCart() {
   cartMemory = saved.items;
   cartMemoryKey = saved.key;
   cartMemoryInvalid = saved.invalid;
+  cartUpdatedAt = saved.updatedAt || 0;
   return cartMemory.map((item) => ({ ...item }));
 }
-function writeStoredCart(items) {
+function writeStoredCart(items, options = {}) {
   const key = cartStorageKey();
   cartMemory = normalizeCartItems(items);
   cartMemoryKey = key;
   cartMemoryInvalid = false;
+  if (options.localOnly) {
+    cartUpdatedAt = Math.max(0, Math.floor(Number(options.updatedAt) || cartUpdatedAt));
+  } else {
+    cartMutationVersion += 1;
+    cartUpdatedAt = Math.max(Date.now(), cartUpdatedAt + 1);
+  }
   try {
     localStorage.setItem(key, JSON.stringify({
       campaignId: CAMPAIGN_ID,
-      items: cartMemory.map((item) => ({ memberId: item.memberId, qty: item.qty }))
+      items: cartMemory.map((item) => ({ memberId: item.memberId, qty: item.qty })),
+      updatedAt: cartUpdatedAt
     }));
   } catch (error) {
     console.error("GO cart storage write failed", { key, error });
   }
   paintCartBadge();
+  if (options.localOnly || !cartOwnerUid || !cartAuthResolved) return Promise.resolve();
+  const ownerUid = cartOwnerUid;
+  const payload = {
+    campaignId: CAMPAIGN_ID,
+    items: cartMemory.map((item) => ({ memberId: item.memberId, qty: item.qty })),
+    updatedAt: cartUpdatedAt
+  };
+  const writePromise = cartWriteQueue.catch(() => {}).then(async () => {
+    if (ownerUid !== cartOwnerUid) return;
+    await setDoc(doc(db(), "users", ownerUid, "goCart", "current"), payload);
+    cartCloudErrorShown = false;
+    return true;
+  }).catch((error) => {
+    console.error("GO cart Firestore write failed", { ownerUid, error });
+    if (!cartCloudErrorShown) {
+      cartCloudErrorShown = true;
+      window.showToast?.("カートをFirestoreに同期できませんでした。端末内のデータは保持されています。", "error");
+    }
+    return false;
+  });
+  cartWriteQueue = writePromise.then(() => {});
+  return writePromise;
 }
 function cartLines() {
   const byId = new Map(offeredMembers().map((member) => [String(member.id), member]));
@@ -1729,16 +1763,85 @@ function observeCartAuth() {
     return;
   }
   cartAuthListenerInstalled = true;
-  onAuthStateChanged(auth, (user) => {
+  onAuthStateChanged(auth, async (user) => {
     const nextUid = String(user?.uid || "");
     if (cartAuthResolved && nextUid === cartOwnerUid) return;
+    const generation = ++cartSyncGeneration;
+    const mutationAtStart = cartMutationVersion;
+    cartUnsubscribe?.();
+    cartUnsubscribe = null;
     cartAuthResolved = true;
     cartOwnerUid = nextUid;
     cartMemory = null;
     cartMemoryKey = "";
     cartMemoryInvalid = false;
-    readStoredCart();
+    cartUpdatedAt = 0;
+    if (!nextUid) {
+      readStoredCart();
+      paintCartBadge();
+      return;
+    }
+
+    const userKey = cartStorageKey(nextUid);
+    const userCache = readCartStorage(userKey);
+    const guestCache = readCartStorage(CART_KEY);
+    let remoteItems = [];
+    let remoteUpdatedAt = 0;
+    let remoteExists = false;
+    try {
+      const snap = await getDoc(doc(db(), "users", nextUid, "goCart", "current"));
+      if (snap.exists()) {
+        const remote = snap.data() || {};
+        remoteItems = normalizeCartItems(remote.items);
+        remoteUpdatedAt = Math.max(0, Math.floor(Number(remote.updatedAt) || 0));
+        remoteExists = true;
+      }
+    } catch (error) {
+      console.error("GO cart Firestore read failed", { ownerUid: nextUid, error });
+      window.showToast?.("クラウドのカートを読み込めませんでした。端末内のデータを確認しています。", "error");
+    }
+    if (generation !== cartSyncGeneration) return;
+
+    let baseItems;
+    if (!remoteExists) {
+      baseItems = userCache.items;
+    } else if (userCache.exists && userCache.updatedAt === 0) {
+      baseItems = mergeCartItems(remoteItems, userCache.items);
+    } else if (userCache.updatedAt > remoteUpdatedAt) {
+      baseItems = userCache.items;
+    } else {
+      baseItems = remoteItems;
+    }
+    const currentItems = cartMutationVersion !== mutationAtStart && cartMemoryKey === userKey
+      ? cartMemory
+      : baseItems;
+    cartMemory = mergeCartItems(guestCache.items, currentItems);
+    cartMemoryKey = userKey;
+    cartMemoryInvalid = false;
+    cartUpdatedAt = Math.max(userCache.updatedAt, remoteUpdatedAt);
+    const merged = cartMemory.map((item) => ({ ...item }));
     paintCartBadge();
+    const savedToCloud = await writeStoredCart(merged);
+    if (generation !== cartSyncGeneration) return;
+    if (savedToCloud) {
+      try {
+        localStorage.removeItem(CART_KEY);
+      } catch (error) {
+        console.error("GO guest cart cleanup failed", error);
+      }
+    }
+
+    cartUnsubscribe = onSnapshot(doc(db(), "users", nextUid, "goCart", "current"), (snap) => {
+      if (generation !== cartSyncGeneration || !snap.exists()) return;
+      const remote = snap.data() || {};
+      const updatedAt = Math.max(0, Math.floor(Number(remote.updatedAt) || 0));
+      if (updatedAt <= cartUpdatedAt) return;
+      cartUpdatedAt = updatedAt;
+      writeStoredCart(remote.items, { localOnly: true, updatedAt });
+    }, (error) => {
+      console.error("GO cart Firestore subscription failed", { ownerUid: nextUid, error });
+      window.showToast?.("カートのクラウド同期が停止しました。", "error");
+    });
   }, (error) => {
     console.error("GO cart auth state failed", error);
   });

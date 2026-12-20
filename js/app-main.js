@@ -298,6 +298,7 @@ window.__autoGoRefs = {
     window.db = db;
     window.__appMainOwnsFirestoreSubscriptions = true;
     window.collection = collection;
+    window.onSnapshot = onSnapshot;
     window.getDocs = getDocs; window.query = query; window.where = where; window.orderBy = orderBy; window.limit = limit; window.getDoc = getDoc; window.doc = doc; window.setDoc = setDoc; window.updateDoc = updateDoc; window.addDoc = addDoc; window.deleteDoc = deleteDoc; window.serverTimestamp = serverTimestamp;
     window.getDocs = getDocs;
     window.addDoc = addDoc;
@@ -9557,6 +9558,7 @@ window.login = function() { if (typeof window.loginWithGoogle === "function") re
         pointsBalanceLoaded = false;
       }
       currentUser = user; window.currentUser = currentUser; window.currentUser = currentUser; window.currentUser = currentUser;
+      window.dispatchEvent(new CustomEvent("mybias-auth-state-changed", { detail: { user: user || null } }));
       if (user?.uid) window.restoreLocalProfileCache?.(user.uid);
       paintPointsBalance();
       if (currentPageTab === "mypage") {
