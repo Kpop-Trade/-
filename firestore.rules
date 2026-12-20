@@ -2944,8 +2944,9 @@ service cloud.firestore {
             'status', 'paymentDeadline',
             'createdAt', 'updatedAt', 'transferReportedAt', 'transferDate', 'transferMemo',
             'refund', 'buyerEmail', 'confirmedAt', 'receiptEmailSentAt', 'receiptEmailTo',
-            'receiptEmailError', 'receiptEmailSendingAt', 'shippingLabelCreatedAt',
-            'shippingLabelMemo', 'trackingNumber', 'shippedAt'
+            'receiptEmailError', 'receiptEmailSendingAt', 'shippingEmailSentAt',
+            'shippingEmailTo', 'shippingEmailError', 'shippingEmailSendingAt',
+            'shippingLabelCreatedAt', 'shippingLabelMemo', 'trackingNumber', 'shippedAt'
           ])
           && !data.keys().hasAny(['name', 'kana', 'zip', 'address1', 'address2', 'phone'])
           && (!data.keys().hasAny(['refund']) || (
@@ -2968,6 +2969,11 @@ service cloud.firestore {
           && (!data.keys().hasAny(['receiptEmailError'])
             || (data.receiptEmailError is string && data.receiptEmailError.size() <= 200))
           && (!data.keys().hasAny(['receiptEmailSendingAt']) || data.receiptEmailSendingAt is timestamp)
+          && (!data.keys().hasAny(['shippingEmailSentAt']) || data.shippingEmailSentAt is timestamp)
+          && (!data.keys().hasAny(['shippingEmailTo']) || goOrderEmailOk(data.shippingEmailTo))
+          && (!data.keys().hasAny(['shippingEmailError'])
+            || (data.shippingEmailError is string && data.shippingEmailError.size() <= 200))
+          && (!data.keys().hasAny(['shippingEmailSendingAt']) || data.shippingEmailSendingAt is timestamp)
           && (!data.keys().hasAny(['shippingLabelCreatedAt']) || (
             data.shippingLabelCreatedAt is timestamp
             && data.keys().hasAll(['shippingLabelMemo'])
