@@ -803,7 +803,7 @@ void consumePendingXOauthCallback();
     const PHOTO_THUMB = { maxSide: 360, quality: 0.82, maxChars: 120000, mime: "image/webp" };
     const FEED_THUMB_SHARP_MIN_CHARS = 55000;
     const CHAT_PHOTO = { maxSide: 1000, quality: 0.75, maxChars: 600000 };
-    const PROFILE_PHOTO = { maxSide: 300, quality: 0.72, maxChars: 90000 };
+    const PROFILE_PHOTO = { maxSide: 256, quality: 0.68, maxChars: 60000 };
     const MAX_POST_PHOTOS = 3;
     function getPostPhotoLimit() {
       return postMode.endsWith("_sell") ? 20 : MAX_POST_PHOTOS;
@@ -8223,6 +8223,8 @@ window.triggerHeartPop = function(button) {
     let onboardingBound = false;
     let onboardingPendingPhoto = null;
     let onboardingBusy = false;
+    let onboardingPhotoBusy = false;
+    let onboardingPhotoRequestId = 0;
     let onboardingInviteLocked = false;
     let onboardingInviteCodeValue = "";
     let onboardingInviteAlreadyApplied = false;
@@ -8272,7 +8274,40 @@ window.triggerHeartPop = function(button) {
       const input = document.getElementById("onboarding-username");
       if (!btn || !input) return;
       const name = String(input.value || "").trim();
-      btn.disabled = onboardingBusy || name.length < 2 || name.length > 20;
+      btn.disabled = onboardingBusy || onboardingPhotoBusy || name.length < 2 || name.length > 20;
+    }
+
+    function withOnboardingTimeout(promise, milliseconds) {
+      let timeoutId;
+      const timeout = new Promise((_, reject) => {
+        timeoutId = setTimeout(() => reject(new Error("プロフィール保存の時間切れ")), milliseconds);
+      });
+      return Promise.race([Promise.resolve(promise), timeout]).finally(() => clearTimeout(timeoutId));
+    }
+
+    function loadOnboardingImage(file) {
+      return new Promise((resolve, reject) => {
+        const image = new Image();
+        const objectUrl = URL.createObjectURL(file);
+        const finish = (error) => {
+          clearTimeout(timeoutId);
+          image.onload = null;
+          image.onerror = null;
+          URL.revokeObjectURL(objectUrl);
+          if (error) reject(error);
+          else resolve(image);
+        };
+        const timeoutId = setTimeout(() => finish(new Error("画像の読み込み時間切れ")), 15000);
+        image.onload = () => {
+          if (!image.naturalWidth || !image.naturalHeight) {
+            finish(new Error("画像を読み込めませんでした"));
+            return;
+          }
+          finish();
+        };
+        image.onerror = () => finish(new Error("画像を読み込めませんでした"));
+        image.src = objectUrl;
+      });
     }
 
     function setOnboardingPhotoPreview(src) {
@@ -8335,14 +8370,29 @@ window.triggerHeartPop = function(button) {
         const file = photoInput.files && photoInput.files[0];
         photoInput.value = "";
         if (!file || !file.type.startsWith("image/")) return;
+        const requestId = ++onboardingPhotoRequestId;
+        onboardingPendingPhoto = null;
+        onboardingPhotoBusy = true;
+        const status = document.getElementById("onboarding-status");
+        if (status) status.textContent = "画像を準備中…";
+        syncOnboardingSubmitEnabled();
         try {
-          const img = await loadImageFromFile(file);
+          const img = await loadOnboardingImage(file);
           const data = compressFromImage(img, PROFILE_PHOTO);
+          if (requestId !== onboardingPhotoRequestId) return;
           onboardingPendingPhoto = data;
           setOnboardingPhotoPreview(data);
         } catch (error) {
-          console.warn("Onboarding photo failed:", error);
-          showToast("画像の処理に失敗しました", "error");
+          if (requestId === onboardingPhotoRequestId) {
+            console.warn("Onboarding photo failed:", error?.code || error);
+            showToast("画像を読み込めませんでした。別の画像をお試しください", "error");
+          }
+        } finally {
+          if (requestId === onboardingPhotoRequestId) {
+            onboardingPhotoBusy = false;
+            if (status?.textContent === "画像を準備中…") status.textContent = "";
+            syncOnboardingSubmitEnabled();
+          }
         }
       });
       username?.addEventListener("input", () => {
@@ -8376,6 +8426,8 @@ window.triggerHeartPop = function(button) {
       const modal = document.getElementById("profile-onboarding-modal");
       if (!modal) return;
       onboardingBusy = false;
+      onboardingPhotoBusy = false;
+      onboardingPhotoRequestId++;
       onboardingPendingPhoto = null;
       const username = document.getElementById("onboarding-username");
       const status = document.getElementById("onboarding-status");
@@ -8414,6 +8466,8 @@ window.triggerHeartPop = function(button) {
       modal.classList.remove("flex");
       modal.setAttribute("aria-hidden", "true");
       document.documentElement.classList.remove("profile-onboarding-open");
+      onboardingPhotoBusy = false;
+      onboardingPhotoRequestId++;
       onboardingPendingPhoto = null;
       onboardingBusy = false;
       onboardingInviteLocked = false;
@@ -8426,7 +8480,7 @@ window.triggerHeartPop = function(button) {
         showToast("ログインが切れているため保存できません。もう一度ログインしてください", "error");
         return;
       }
-      if (onboardingBusy) return;
+      if (onboardingBusy || onboardingPhotoBusy) return;
       const usernameInput = document.getElementById("onboarding-username");
       const inviteInput = document.getElementById("onboarding-invite-code");
       const userErr = document.getElementById("onboarding-username-error");
@@ -8453,7 +8507,7 @@ window.triggerHeartPop = function(button) {
         }
         if (inviteCode && !userData.referredBy && !onboardingInviteAlreadyApplied) {
           if (status) status.textContent = "招待コードを確認中…";
-          const result = await window.claimInviteBonus({ preventDefault() {} });
+          const result = await withOnboardingTimeout(window.claimInviteBonus({ preventDefault() {} }), 15000);
           if (!result?.ok && result?.reason !== "already-claimed") {
             const message = result?.reason === "not-found"
               ? "招待コードが見つかりません"
@@ -8483,13 +8537,7 @@ window.triggerHeartPop = function(button) {
         let photoURL = "";
         if (onboardingPendingPhoto) {
           if (status) status.textContent = "写真をアップロード中…";
-          try {
-            photoURL = await uploadOnboardingAvatar(onboardingPendingPhoto);
-          } catch (photoError) {
-            console.warn("Onboarding photo upload failed:", photoError?.code || photoError);
-            showToast("写真は保存できませんでした。ユーザーネームだけ保存します", "error");
-            photoURL = "";
-          }
+          photoURL = await withOnboardingTimeout(uploadOnboardingAvatar(onboardingPendingPhoto), 20000);
         } else {
           photoURL = getMyProfilePhoto() || String(currentUser.photoURL || "");
         }
@@ -8517,12 +8565,7 @@ window.triggerHeartPop = function(button) {
 
         if (status) status.textContent = "プロフィールを保存中…";
         const userRef = doc(db, "users", currentUser.uid);
-        let userExists = true;
-        try {
-          userExists = (await getDoc(userRef)).exists();
-        } catch (readError) {
-          console.warn("Onboarding profile read failed:", readError?.code || readError);
-        }
+        const userExists = (await withOnboardingTimeout(getDoc(userRef), 12000)).exists();
         const payload = {
           profile: profilePatch,
           displayName,
@@ -8532,7 +8575,7 @@ window.triggerHeartPop = function(button) {
         };
         if (photoURL) payload.photoURL = photoURL;
         if (!userExists) payload.deviceId = getOrCreateDeviceId();
-        await setDoc(userRef, payload, { merge: true });
+        await withOnboardingTimeout(setDoc(userRef, payload, { merge: true }), 20000);
         userData.profile = profilePatch;
         userData.isProfileCompleted = true;
         userData.firestoreDocument = {
@@ -8547,23 +8590,27 @@ window.triggerHeartPop = function(button) {
         profileDataServerConfirmedUid = currentUser.uid;
         markProfileOnboardingDone(currentUser.uid);
         try {
-          await updateProfile(currentUser, {
+          await withOnboardingTimeout(updateProfile(currentUser, {
             displayName,
             ...(photoURL ? { photoURL } : {})
-          });
+          }), 12000);
         } catch (authErr) {
           console.warn("Auth updateProfile skipped:", authErr?.code || authErr);
         }
 
         try {
-          await syncOwnListingProfile();
+          await withOnboardingTimeout(syncOwnListingProfile(), 12000);
         } catch (syncError) {
           console.warn("Listing profile sync failed:", syncError?.code || syncError);
         }
-        document.getElementById("user-name") && (document.getElementById("user-name").innerText = getMyDisplayName());
-        updateUserAvatar();
-        fillMyPageHeader();
-        if (!document.getElementById("mypage-section")?.classList.contains("hidden")) window.renderRewards();
+        try {
+          document.getElementById("user-name") && (document.getElementById("user-name").innerText = getMyDisplayName());
+          updateUserAvatar();
+          fillMyPageHeader();
+          if (!document.getElementById("mypage-section")?.classList.contains("hidden")) window.renderRewards();
+        } catch (uiError) {
+          console.warn("Profile display refresh failed:", uiError?.code || uiError);
+        }
         window.closeProfileOnboarding();
         showToast("プロフィールを保存しました", "success");
       } catch (error) {
@@ -8574,15 +8621,10 @@ window.triggerHeartPop = function(button) {
           ? "ログインが切れているため保存できません。もう一度ログインしてください"
           : code === "permission-denied" || /permission/i.test(raw)
             ? "保存する権限がありません。ログインし直してからもう一度お試しください"
-            : code === "unavailable" || code === "deadline-exceeded" || /network|offline/i.test(raw)
-              ? "通信できないため保存できませんでした。時間をおいて再度お試しください"
-              : code === "already-exists" || /already exists|duplicate/i.test(raw)
-                ? "このユーザーネームはすでに使われています"
-                : code === "invalid-argument"
-                  ? "入力内容を保存できませんでした。写真を外すか、ユーザーネームを短くして再度お試しください"
-                  : "保存に失敗しました。時間をおいて再度お試しください";
+            : "保存に失敗しました。通信環境を確認してもう一度お試しください";
         if (status) status.textContent = message;
         showToast(message, "error");
+      } finally {
         onboardingBusy = false;
         syncOnboardingSubmitEnabled();
         if (submit) submit.textContent = "✨ MyBias をはじめる";
