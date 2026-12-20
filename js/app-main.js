@@ -12511,17 +12511,6 @@ document.addEventListener("DOMContentLoaded",()=>{const mi=document.getElementBy
 
     const shopState = { category: "すべて", group: "すべて" };
     const shopCategories = ["すべて", "受付中", "ラキドロ", "受付終了"];
-    function shopPostEnded(post) {
-      const status = String(post.status || "").toLowerCase();
-      const ended = ["closed", "sold", "traded", "completed", "cancelled", "deleted", "hidden"].includes(status);
-      const target = Number(post.target || 0);
-      const joined = Math.max(0, Number(post.joinsCount) || joinsOf(post.id).length);
-      return ended || isExpired(post) || (target > 0 && joined >= target);
-    }
-    function shopGroupName(post) {
-      const raw = String(post.kpopGroup || post.groupName || "").trim();
-      return window.normalizeKpopGroup?.(raw) || raw;
-    }
     function shopIsLuckyDraw(item) {
       return /ラキドロ|lucky\s*draw/i.test(`${item.title} ${item.description || ""}`);
     }
@@ -12536,35 +12525,6 @@ document.addEventListener("DOMContentLoaded",()=>{const mi=document.getElementBy
       return item.image
         ? `<img class="${className}" src="${escapeHtml(item.image)}" alt="" loading="lazy" decoding="async">`
         : `<span class="shop-product-placeholder" aria-hidden="true">🛍</span>`;
-    }
-    function shopRecordForPost(post) {
-      const ended = shopPostEnded(post);
-      return {
-        kind: "post",
-        id: String(post.id || ""),
-        title: String(post.give || post.title || "共同購入"),
-        description: String(post.description || post.want || ""),
-        group: shopGroupName(post),
-        status: ended ? "受付終了" : "受付中",
-        ended,
-        image: getPostListImageSrc(post),
-        price: Number(post.price || post.startPrice || post.startingPrice || 0)
-      };
-    }
-    function shopAutoGoRecords() {
-      return Array.from(document.querySelectorAll("#autogo-home-banner .ag-hero-card[data-pool-id]"))
-        .map((card) => ({
-          kind: "autogo",
-          id: String(card.dataset.poolId || ""),
-          title: String(card.querySelector(".ag-hero-title")?.textContent || "Auto-GO").trim(),
-          description: String(card.querySelector(".ag-hero-perk")?.textContent || "").trim(),
-          priceText: String(card.querySelector(".ag-hero-price")?.textContent || "").trim(),
-          group: String(card.dataset.kpopGroup || ""),
-          status: "受付中",
-          ended: false,
-          image: ""
-        }))
-        .filter((item) => item.id);
     }
     function shopOfficialRecord() {
       const banner = document.getElementById("go-bank-banner");
@@ -12581,6 +12541,7 @@ document.addEventListener("DOMContentLoaded",()=>{const mi=document.getElementBy
         status: ended ? "受付終了" : "受付中",
         ended,
         image: cover && !cover.classList.contains("hidden") ? String(cover.currentSrc || cover.src || "") : "",
+        priceText: "詳細は応募画面へ",
         price: 0
       };
     }
@@ -12661,14 +12622,10 @@ document.addEventListener("DOMContentLoaded",()=>{const mi=document.getElementBy
         }
       }
 
-      const groupPosts = allPosts
-        .filter((post) => post && post.kind === "group" && !["deleted", "hidden"].includes(String(post.status || "").toLowerCase()))
-        .map(shopRecordForPost);
-      const autoGoItems = shopAutoGoRecords();
       const official = shopOfficialRecord();
-      const items = [...(official ? [official] : []), ...autoGoItems, ...groupPosts];
+      const items = official ? [official] : [];
       const activeItems = items.filter((item) => !item.ended);
-      const groupOptions = ["すべて", "ILLIT", ...groupPosts.map((item) => item.group).filter(Boolean)];
+      const groupOptions = ["すべて", "ILLIT"];
       const uniqueGroups = Array.from(new Set(groupOptions));
       if (!uniqueGroups.includes(shopState.group)) shopState.group = "すべて";
       groupSelect.innerHTML = uniqueGroups.map((group) => `<option value="${escapeHtml(group)}">${escapeHtml(group)}</option>`).join("");
@@ -12680,13 +12637,13 @@ document.addEventListener("DOMContentLoaded",()=>{const mi=document.getElementBy
 
       const featured = activeItems.slice(0, 6);
       const heroItems = featured.length ? featured : [{
-        kind: "autogo",
+        kind: "official",
         id: "",
-        title: "共同購入・Auto-GO",
-        description: "アルバム・MD・グッズの募集をチェック",
+        title: "公式共同購入",
+        description: "現在受付中の企画はありません",
         group: "",
-        status: "企画を見る",
-        ended: false,
+        status: "受付終了",
+        ended: true,
         image: ""
       }];
       track.innerHTML = heroItems.map((item) => {
@@ -12705,7 +12662,7 @@ document.addEventListener("DOMContentLoaded",()=>{const mi=document.getElementBy
         const image = shopImageMarkup(item, "shop-product-image");
         const price = item.price > 0
           ? `税込 ¥${item.price.toLocaleString("ja-JP")}`
-          : item.priceText || "価格は応募画面でご確認ください";
+          : item.priceText || "詳細は応募画面へ";
         const priceNote = item.price > 0 ? "応募詳細で内容をご確認ください" : "";
         const content = `<span class="shop-product-image-wrap">${image}<span class="shop-status${item.ended ? " is-ended" : ""}">${escapeHtml(item.status)}</span></span><span class="shop-product-copy"><span class="shop-product-group">${escapeHtml(item.group || (item.kind === "official" ? "公式共同購入" : item.kind === "autogo" ? "Auto-GO" : "共同購入"))}</span><span class="shop-product-title">${escapeHtml(item.title)}</span><span class="shop-product-price">${escapeHtml(price)}</span>${priceNote ? `<span class="shop-product-price-note">${priceNote}</span>` : ""}</span>`;
         return shopOpenButton(item, "shop-product-card", content);
