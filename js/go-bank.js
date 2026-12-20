@@ -139,6 +139,9 @@ function esc(value) {
   });
 }
 function yen(n) { return "¥" + Number(n || 0).toLocaleString("ja-JP"); }
+function shippingIncludedHtml() {
+  return `<span class="go-price-meta"><em>税込・送料込</em><small>※日本国内のみ</small></span>`;
+}
 function katakana(value) { return /^[ァ-ヶー\s　]+$/.test(String(value || "").trim()); }
 function zipOk(value) { return /^\d{3}-?\d{4}$/.test(String(value || "").trim()); }
 function when(value) {
@@ -606,6 +609,7 @@ function summaryHtml() {
     <div><span>小計</span><strong>${yen(t.goods)}</strong></div>
     <div><span>送料</span><strong>${yen(t.shippingFee)}</strong></div>
     <div class="go-cart-summary-total"><span>合計</span><strong>${yen(t.total)}</strong></div>
+    <p class="go-domestic-note">税込・送料込 · ※日本国内のみ</p>
   </div>`;
 }
 function paintTotal() {
@@ -633,6 +637,7 @@ function cartLinesHtml(editable) {
         <strong>${esc(line.memberName)}</strong>
         ${line.kind ? `<span class="go-bank-muted">${esc(line.kind)}</span>` : ""}
         <span class="go-bank-muted">${yen(line.unitPrice)} × ${esc(line.qty)}</span>
+        ${shippingIncludedHtml()}
         ${roundInventory && !memberAvailable(line.memberId) ? `<span class="go-round-waiting">次の枠待ち</span>` : ""}
       </div>
       ${editable ? `<div class="go-qty-stepper" role="group" aria-label="${esc(lineName(line))}の数量">
@@ -1136,6 +1141,7 @@ function renderShop() {
             <strong>${esc(m.name)}</strong>
             ${kind ? `<span class="go-bank-muted">${esc(kind)}</span>` : ""}
             <span>${yen(m.unitPrice)}</span>
+            ${shippingIncludedHtml()}
             ${inCart ? `<span class="go-bank-muted">カート内 ${esc(inCart)}</span>` : ""}
             ${waiting ? `<span class="go-round-waiting">次の枠待ち</span>` : ""}
           </div>
@@ -1634,6 +1640,7 @@ function renderSubmitted(order) {
     <div class="go-bank-pay">
       <div style="font-size:18px;font-weight:900">注文番号 ${esc(order.orderCode)}</div>
       <p>応募を受け付けました。ステータスは入金待ちです。下記の振込先へ、支払期限までに銀行振込してください。</p>
+      <p class="go-domestic-note">お支払い金額 ${yen(order.totalAmount)}（税込・送料込）<br>※日本国内のみ</p>
       <div id="go-pay-${esc(order.id)}" class="go-bank-muted" style="margin-top:8px">振込先を確認しています…</div>
     </div>
     ${policyCard()}
@@ -1802,7 +1809,7 @@ function buyerOrderCardHtml(order, initialOpenId, refundBank, showTracking = tru
     <summary class="go-order-summary">
       <strong class="go-order-code">${esc(order.orderCode)}</strong>
       <span class="go-order-items">${(order.items || []).map((item) => `${esc(item.memberName)}×${esc(item.qty)}`).join("、")}</span>
-      <span class="go-order-total">${yen(order.totalAmount)}</span>
+      <span class="go-order-total">${yen(order.totalAmount)}<small>税込・送料込 · ※日本国内のみ</small></span>
       <span class="go-order-deadline">期限 ${esc(when(order.paymentDeadline))}</span>
       <span class="go-bank-status">${esc(STATUS_LABEL[order.status] || order.status)}</span>
     </summary>
@@ -1823,7 +1830,7 @@ function buyerShipmentGroupHtml(group, initialOpenId, refundBanks) {
       <strong>1梱包にまとめて発送（${group.orders.length}件同梱）</strong>
       <span class="go-bank-status">同梱（${group.orders.length}件・合計${esc(group.totalQuantity)}枚 / ${yen(group.totalAmount)}）</span>
     </div>
-    <p class="go-bank-muted">${memberTotals || "購入内容を確認できません"}</p>
+    <p class="go-bank-muted">${memberTotals || "購入内容を確認できません"} · 税込・送料込 · ※日本国内のみ</p>
     ${shippedOrder ? buyerClickPostTrackingHtml(shippedOrder) : ""}
     <div class="go-shipment-orders">${group.orders.map((order) => buyerOrderCardHtml(order, initialOpenId, refundBanks.get(order.id), false)).join("")}</div>
   </section>`;

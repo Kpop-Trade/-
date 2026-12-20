@@ -193,7 +193,15 @@ body.is-dark-nav.cart-screen-active #main-content {
   font-size: 18px;
   font-weight: 800;
 }
-.cart-price { align-self: end; font-size: 14px; font-weight: 800; }
+.cart-price { align-self: end; font-size: 14px; font-weight: 800; text-align: right; }
+.cart-price small {
+  display: block;
+  margin-top: 2px;
+  color: #9ca3af;
+  font-size: 11px;
+  font-weight: 500;
+  line-height: 1.35;
+}
 .cart-summary {
   margin-top: 8px;
   padding: 14px;
@@ -209,6 +217,14 @@ body.is-dark-nav.cart-screen-active #main-content {
 }
 .cart-summary hr { border: 0; border-top: 1px solid #e5e7eb; margin: 10px 0; }
 .cart-summary .is-total { font-size: 16px; font-weight: 800; }
+.cart-summary .cart-ship-footnote {
+  display: block;
+  margin: 4px 0 0;
+  color: #9ca3af;
+  font-size: 11px;
+  font-weight: 500;
+  line-height: 1.35;
+}
 .cart-pay {
   width: 100%;
   margin-top: 14px;
@@ -235,6 +251,8 @@ html.is-dark-nav .cart-edit-remove {
   border-color: rgba(255, 255, 255, .14);
 }
 html.is-dark-nav .cart-edit { background: #111114; }
+html.is-dark-nav .cart-price small,
+html.is-dark-nav .cart-ship-footnote,
 html.is-dark-nav .cart-address span,
 html.is-dark-nav .cart-empty p,
 html.is-dark-nav .cart-group-note,

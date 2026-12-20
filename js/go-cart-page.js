@@ -144,7 +144,7 @@
           <span>${esc(line.qty)}</span>
           <button type="button" data-cart-inc="${esc(id)}" aria-label="数量を増やす" disabled>＋</button>
         </div>
-        <div class="cart-price">${line.pending ? "確認中" : yen((Number(line.unitPrice) || 0) * line.qty)}</div>
+        <div class="cart-price">${line.pending ? "確認中" : yen((Number(line.unitPrice) || 0) * line.qty)}<small>税込・送料込<br>※日本国内のみ</small></div>
       </div>`;
     }).join("");
     const missingHtml = missing.length ? `<section class="cart-group"><h2>現在申し込めない商品</h2><p class="cart-group-note">募集から外れたため、削除できます。</p>${missing.map((row) => `<div class="cart-line"><span></span><span class="cart-thumb is-empty"></span><div class="cart-line-copy"><strong>${esc(decodeId(row.memberId))}</strong><span>${esc(row.qty)}点</span></div></div>`).join("")}</section>` : "";
@@ -173,6 +173,7 @@
         <div><span>想定送料</span><strong>${yen(shipping)}</strong></div>
         <hr>
         <p class="is-total"><span>合計想定金額</span><strong>${yen(total)}</strong></p>
+        <p class="cart-ship-footnote"><span>税込・送料込 · ※日本国内のみ</span></p>
       </section>
       <button type="button" class="cart-pay" data-cart-checkout ${checked.length && data.ready && data.active && checked.every((line) => line.available) ? "" : "disabled"}>選択した商品を申し込む</button>`
       : `<div class="cart-empty">
