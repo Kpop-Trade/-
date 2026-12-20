@@ -3,6 +3,7 @@ const { onDocumentCreated, onDocumentUpdated, onDocumentWritten } = require("fir
 const { onCall, HttpsError } = require("firebase-functions/v2/https");
 const { onSchedule } = require("firebase-functions/v2/scheduler");
 const { defineSecret } = require("firebase-functions/params");
+const logger = require("firebase-functions/logger");
 const admin = require("firebase-admin");
 const { randomUUID, randomInt, createHash } = require("crypto");
 const { buildGoShippingEmail } = require("./go-shipping-email");
@@ -6713,77 +6714,91 @@ exports.createOfficialGoOrder = onCall(async (request) => {
 });
 
 exports.updateOfficialGoOrderStatus = onCall(async (request) => {
-  assertAdmin(request);
   const orderId = String(request.data?.orderId || "").trim();
   const nextStatus = String(request.data?.status || "");
-  const allowedStatuses = new Set([
-    "pending", "awaiting_payment", "reported", "confirmed", "paid", "preparing", "shipped",
-    "cancelled", "expired", "refund_pending", "refunded"
-  ]);
-  if (!orderId || orderId.length > 128 || orderId.includes("/") || !allowedStatuses.has(nextStatus)) {
-    throw new HttpsError("invalid-argument", "注文またはステータスが不正です");
+  try {
+    assertAdmin(request);
+    const allowedStatuses = new Set([
+      "pending", "awaiting_payment", "reported", "confirmed", "paid", "preparing", "shipped",
+      "cancelled", "expired", "refund_pending", "refunded"
+    ]);
+    if (!orderId || orderId.length > 128 || orderId.includes("/") || !allowedStatuses.has(nextStatus)) {
+      throw new HttpsError("invalid-argument", "注文またはステータスが不正です");
+    }
+    const orderRef = db.doc(`goOrders/${orderId}`);
+    const refundBankRef = orderRef.collection("private").doc("refundBank");
+    await db.runTransaction(async (transaction) => {
+      const orderSnap = await transaction.get(orderRef);
+      if (!orderSnap.exists) throw new HttpsError("not-found", "注文が見つかりません");
+      const order = orderSnap.data() || {};
+      if (order.campaignId !== "official") throw new HttpsError("failed-precondition", "公式共同購入の注文ではありません");
+      const campaignSnap = await transaction.get(db.doc(`goCampaigns/${order.campaignId}`));
+      const members = goOfferedMembers(campaignSnap.exists ? campaignSnap.data() : null);
+      const inventory = await readGoInventory(transaction, order.campaignId, members.map((member) => member.id));
+      let refundBankSnap = null;
+      if (nextStatus === "refunded") refundBankSnap = await transaction.get(refundBankRef);
+      if (order.status === "refunded" && nextStatus !== "refunded") {
+        throw new HttpsError("failed-precondition", "返金完了後はステータスを変更できません");
+      }
+      if (order.status === "refund_pending" && !["refund_pending", "refunded"].includes(nextStatus)) {
+        throw new HttpsError("failed-precondition", "返金待ち注文のステータスは変更できません");
+      }
+      if (nextStatus === "cancelled" && ["reported", "confirmed", "paid", "preparing", "shipped"].includes(order.status)) {
+        throw new HttpsError("failed-precondition", "入金済み注文はキャンセルできません");
+      }
+      if (nextStatus === "refund_pending"
+        && !["reported", "confirmed", "paid", "preparing", "shipped", "refund_pending"].includes(order.status)) {
+        throw new HttpsError("failed-precondition", "返金対象の注文状態ではありません");
+      }
+      if (nextStatus === "refunded"
+        && (order.status !== "refund_pending" || !refundBankSnap?.exists
+          || Number(order.refund?.amount) !== Number(order.totalAmount))) {
+        throw new HttpsError("failed-precondition", "返金口座が登録された返金待ち注文だけ完了できます");
+      }
+      const oldActive = GO_ROUND_ACTIVE_STATUSES.has(order.status);
+      const newActive = GO_ROUND_ACTIVE_STATUSES.has(nextStatus);
+      const nextCounts = { ...inventory.counts };
+      if (oldActive !== newActive) {
+        Object.entries(goOrderQuantityByMember(order)).forEach(([memberId, qty]) => {
+          if (!(memberId in nextCounts)) return;
+          nextCounts[memberId] = Math.max(0, nextCounts[memberId] + (newActive ? qty : -qty));
+        });
+      }
+      const patch = { status: nextStatus, updatedAt: FV.serverTimestamp() };
+      if (["confirmed", "paid"].includes(nextStatus) && !["confirmed", "paid"].includes(order.status)) {
+        patch.confirmedAt = FV.serverTimestamp();
+      }
+      if (nextStatus === "refund_pending") {
+        const reason = String(request.data?.reason || "").trim().slice(0, 400);
+        patch.refund = {
+          amount: Math.floor(Number(order.totalAmount) || 0),
+          ...(reason ? { reason } : {})
+        };
+      } else if (nextStatus === "refunded") {
+        patch.refund = {
+          ...(order.refund || {}),
+          completedAt: FV.serverTimestamp(),
+          bankDeletedAt: FV.serverTimestamp()
+        };
+        transaction.delete(refundBankRef);
+      }
+      transaction.update(orderRef, patch);
+      writeGoInventory(transaction, inventory, nextCounts);
+    });
+    return { success: true };
+  } catch (error) {
+    if (error instanceof HttpsError) throw error;
+    logger.error("updateOfficialGoOrderStatus failed", {
+      orderId,
+      status: nextStatus,
+      error: {
+        message: error?.message || String(error),
+        code: error?.code || null,
+        stack: error?.stack || null
+      }
+    });
+    throw new HttpsError("internal", "注文状態を更新できませんでした。時間をおいて再度お試しください。");
   }
-  const orderRef = db.doc(`goOrders/${orderId}`);
-  const refundBankRef = orderRef.collection("private").doc("refundBank");
-  await db.runTransaction(async (transaction) => {
-    const orderSnap = await transaction.get(orderRef);
-    if (!orderSnap.exists) throw new HttpsError("not-found", "注文が見つかりません");
-    const order = orderSnap.data() || {};
-    if (order.campaignId !== "official") throw new HttpsError("failed-precondition", "公式共同購入の注文ではありません");
-    const campaignSnap = await transaction.get(db.doc(`goCampaigns/${order.campaignId}`));
-    const members = goOfferedMembers(campaignSnap.exists ? campaignSnap.data() : null);
-    const inventory = await readGoInventory(transaction, order.campaignId, members.map((member) => member.id));
-    let refundBankSnap = null;
-    if (nextStatus === "refunded") refundBankSnap = await transaction.get(refundBankRef);
-    if (order.status === "refunded" && nextStatus !== "refunded") {
-      throw new HttpsError("failed-precondition", "返金完了後はステータスを変更できません");
-    }
-    if (order.status === "refund_pending" && !["refund_pending", "refunded"].includes(nextStatus)) {
-      throw new HttpsError("failed-precondition", "返金待ち注文のステータスは変更できません");
-    }
-    if (nextStatus === "cancelled" && ["reported", "confirmed", "paid", "preparing", "shipped"].includes(order.status)) {
-      throw new HttpsError("failed-precondition", "入金済み注文はキャンセルできません");
-    }
-    if (nextStatus === "refund_pending"
-      && !["reported", "confirmed", "paid", "preparing", "shipped", "refund_pending"].includes(order.status)) {
-      throw new HttpsError("failed-precondition", "返金対象の注文状態ではありません");
-    }
-    if (nextStatus === "refunded"
-      && (order.status !== "refund_pending" || !refundBankSnap?.exists
-        || Number(order.refund?.amount) !== Number(order.totalAmount))) {
-      throw new HttpsError("failed-precondition", "返金口座が登録された返金待ち注文だけ完了できます");
-    }
-    const oldActive = GO_ROUND_ACTIVE_STATUSES.has(order.status);
-    const newActive = GO_ROUND_ACTIVE_STATUSES.has(nextStatus);
-    const nextCounts = { ...inventory.counts };
-    if (oldActive !== newActive) {
-      Object.entries(goOrderQuantityByMember(order)).forEach(([memberId, qty]) => {
-        if (!(memberId in nextCounts)) return;
-        nextCounts[memberId] = Math.max(0, nextCounts[memberId] + (newActive ? qty : -qty));
-      });
-    }
-    const patch = { status: nextStatus, updatedAt: FV.serverTimestamp() };
-    if (["confirmed", "paid"].includes(nextStatus) && !["confirmed", "paid"].includes(order.status)) {
-      patch.confirmedAt = FV.serverTimestamp();
-    }
-    if (nextStatus === "refund_pending") {
-      const reason = String(request.data?.reason || "").trim().slice(0, 400);
-      patch.refund = {
-        amount: Math.floor(Number(order.totalAmount) || 0),
-        ...(reason ? { reason } : {})
-      };
-    } else if (nextStatus === "refunded") {
-      patch.refund = {
-        ...(order.refund || {}),
-        completedAt: FV.serverTimestamp(),
-        bankDeletedAt: FV.serverTimestamp()
-      };
-      transaction.delete(refundBankRef);
-    }
-    transaction.update(orderRef, patch);
-    writeGoInventory(transaction, inventory, nextCounts);
-  });
-  return { success: true };
 });
 
 exports.expireOfficialGoOrders = onSchedule("every 5 minutes", async () => {

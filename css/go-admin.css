@@ -123,6 +123,9 @@ h3 { margin-bottom: 8px; font-size: 14px; }
 .order-info { margin: 7px 0; color: var(--muted); font-size: 12px; overflow-wrap: anywhere; }
 .order-actions { display: flex; align-items: center; gap: 8px; margin-top: 8px; }
 .order-actions select { flex: 1; min-width: 0; }
+.order-quick-actions { display: flex; gap: 8px; margin-top: 8px; }
+.order-quick-actions [data-confirm-payment] { flex: 1; }
+.order-quick-actions .button { margin: 0; }
 .item-list { margin: 6px 0; color: var(--ink); font-size: 13px; }
 .email-state, .log-row { display: flex; align-items: flex-start; justify-content: space-between; gap: 8px; margin-top: 8px; padding-top: 8px; border-top: 1px solid var(--border); font-size: 12px; }
 .email-state .button { min-height: 34px; padding: 5px 10px; }

@@ -271,21 +271,26 @@ function orderEmailHtml(order) {
 
 function orderCard(order) {
   const ship = state.shipping.get(order.id) || {};
+  const buyerEmail = String(order.buyerEmail || "").trim();
+  const contact = String(order.contact || "").trim();
+  const distinctContact = contact && contact.toLowerCase() !== buyerEmail.toLowerCase() ? contact : "";
   const options = Object.entries(STATUS).filter(([key]) => key !== "shipped" || order.status === "shipped").map(([key, label]) =>
     `<option value="${key}" ${order.status === key ? "selected" : ""}>${esc(label)}</option>`).join("");
   return `<div class="order-row" id="go-order-${esc(order.id)}">
     <div class="order-summary"><strong class="order-code">${esc(order.orderCode || order.id)}</strong><span class="badge">${esc(STATUS[order.status] || order.status)}</span></div>
     <p class="item-list">${(order.items || []).map((item) => `${esc(item.memberName)} × ${esc(item.qty)}`).join("、") || "明細なし"}</p>
-    <p class="order-info">振込名義 ${esc(order.transferName || "—")} / 氏名 ${esc(ship.name || "—")} / ${esc(order.buyerEmail || "メール未登録")}<br>${money(order.totalAmount)} ・ ${esc(order.contact || "")}</p>
+    <p class="order-info">振込名義 ${esc(order.transferName || "—")} / 氏名 ${esc(ship.name || "—")} / ${esc(buyerEmail || "メール未登録")}<br>${money(order.totalAmount)}${distinctContact ? ` ・ 連絡先 ${esc(distinctContact)}` : ""}</p>
     ${order.trackingNumber ? `<p class="order-info">追跡番号 <a class="tracking" href="https://trackings.post.japanpost.jp/services/srv/search/input?reqCodeNo=${encodeURIComponent(order.trackingNumber)}" target="_blank" rel="noopener">${esc(order.trackingNumber)}</a></p>` : ""}
     ${orderEmailHtml(order)}
     ${order.campaignId === "official" ? `<div class="order-actions">
       <select class="field" aria-label="注文ステータス" data-status-select="${esc(order.id)}" ${order.status === "shipped" ? "disabled" : ""}>${options}</select>
       <button class="button" type="button" data-status-save="${esc(order.id)}">更新</button>
     </div>` : `<p class="muted">この募集のステータス更新は既存の管理機能から行ってください。</p>`}
-    ${order.campaignId === "official" && ["pending", "reported", "awaiting_payment"].includes(order.status)
-      ? `<button class="button button-sm" style="margin-top:8px;width:100%" type="button" data-confirm-payment="${esc(order.id)}">入金確認</button>` : ""}
-    <button class="button button-outline button-sm" type="button" data-order-detail="${esc(order.id)}">詳細</button>
+    <div class="order-quick-actions">
+      ${order.campaignId === "official" && ["pending", "reported", "awaiting_payment"].includes(order.status)
+        ? `<button class="button button-sm" type="button" data-confirm-payment="${esc(order.id)}">入金確認</button>` : ""}
+      <button class="button button-outline button-sm" type="button" data-order-detail="${esc(order.id)}">詳細</button>
+    </div>
   </div>`;
 }
 
@@ -614,6 +619,9 @@ function openOrderDetail(orderId) {
   const order = state.orders.find((entry) => entry.id === orderId);
   if (!order) return;
   const shipping = state.shipping.get(order.id) || {};
+  const buyerEmail = String(order.buyerEmail || "").trim();
+  const contact = String(order.contact || "").trim();
+  const distinctContact = contact && contact.toLowerCase() !== buyerEmail.toLowerCase() ? contact : "";
   const items = (order.items || []).map((item) => `${esc(item.memberName)} × ${esc(item.qty)}`).join("、") || "明細なし";
   openSheet(`<div class="sheet-heading"><strong id="sheet-title">${esc(order.orderCode || order.id)} の詳細</strong></div>
     <div class="detail-lines">
@@ -621,8 +629,8 @@ function openOrderDetail(orderId) {
       <div><strong>内容：</strong>${items}</div>
       <div><strong>金額：</strong>${money(order.totalAmount)}</div>
       <div><strong>ステータス：</strong>${esc(STATUS[order.status] || order.status)}</div>
-      <div><strong>メール：</strong>${esc(order.buyerEmail || "未登録")}</div>
-      <div><strong>連絡先：</strong>${esc(order.contact || "—")}</div>
+      <div><strong>メール：</strong>${esc(buyerEmail || "未登録")}</div>
+      ${distinctContact ? `<div><strong>連絡先：</strong>${esc(distinctContact)}</div>` : ""}
       <div><strong>メモ：</strong>${esc(order.note || "—")}</div>
     </div>
     <button class="button" style="width:100%;margin-top:14px" type="button" data-close-sheet>閉じる</button>`);
@@ -803,7 +811,19 @@ async function updateOrderStatus(orderId, status) {
     showToast(`${orderId} の注文状態を更新しました`);
   } catch (error) {
     console.error("GO order status update failed", error);
-    showToast(`注文状態を更新できませんでした: ${error.message || "権限または注文状態を確認してください"}`);
+    const code = String(error.code || "").replace(/^functions\//, "");
+    const messages = {
+      unauthenticated: "ログイン状態を確認してください",
+      "permission-denied": "管理者権限がありません",
+      "invalid-argument": "注文またはステータスが不正です",
+      "not-found": "注文が見つかりません",
+      "failed-precondition": error.message || "現在の注文状態では更新できません",
+      internal: error.message && error.message !== "internal"
+        ? error.message
+        : "サーバーでエラーが発生しました。時間をおいて再度お試しください",
+      unavailable: "サーバーに接続できません。時間をおいて再度お試しください"
+    };
+    showToast(`注文状態を更新できませんでした: ${messages[code] || error.message || "不明なエラー"}`);
   } finally {
     button.disabled = false;
   }
@@ -997,6 +1017,10 @@ onAuthStateChanged(auth, async (user) => {
     window.setTimeout(() => { window.location.replace("./"); }, 900);
     return;
   }
+  $("#access-state").hidden = true;
+  $("#admin-content").hidden = false;
+  $("#orders").innerHTML = `<div class="empty">注文情報を読み込んでいます…</div>`;
+  render();
   try {
     await loadData();
   } catch (error) {
