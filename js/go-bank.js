@@ -1536,6 +1536,7 @@ function policyCard() {
 }
 const PAID_STATUSES = ["reported", "confirmed", "paid", "preparing", "shipped"];
 const CLICKPOST_READY_STATUSES = ["confirmed", "paid"];
+const RECEIPT_EMAIL_READY_STATUSES = ["confirmed", "paid", "preparing", "shipped"];
 function cancelStoredText(order) {
   return "未入金のため、キャンセル料・返金手続きはありません。";
 }
@@ -1544,11 +1545,15 @@ function buyerReceiptEmailHtml(order) {
     return `<section class="go-common-info go-receipt-common"><strong>購入明細の受け取り先</strong><p class="go-receipt-email-status">購入明細を送信しました${order.receiptEmailTo ? `（${esc(order.receiptEmailTo)}）` : ""}</p></section>`;
   }
   if (["cancelled", "refunded"].includes(order.status)) return "";
+  const confirmedHint = RECEIPT_EMAIL_READY_STATUSES.includes(order.status)
+    ? "入金確認済みです。メールアドレス保存後に自動送信を試みます。届かない場合は運営へ再送をご依頼ください。"
+    : "入金確認後、購入明細をこのアドレスへ送信します。";
   return `<section class="go-common-info go-receipt-common"><strong>購入明細の受け取り先</strong>
     <label class="go-bank-label" for="go-receipt-email-${esc(order.id)}">メールアドレス</label>
     <input id="go-receipt-email-${esc(order.id)}" type="email" maxlength="254" value="${esc(order.buyerEmail || authEmail())}" placeholder="mail@example.com" autocomplete="email">
+    <p class="go-bank-muted">${confirmedHint}</p>
     <p class="go-bank-error" id="go-receipt-email-error-${esc(order.id)}" role="alert"></p>
-    <button type="button" class="go-bank-copy" data-save-receipt-email="${esc(order.id)}">メールアドレスを保存</button>
+    <button type="button" class="go-bank-copy" data-save-receipt-email="${esc(order.id)}" data-order-status="${esc(order.status)}">メールアドレスを保存</button>
   </section>`;
 }
 async function saveBuyerReceiptEmail(orderId, button) {
@@ -1562,7 +1567,10 @@ async function saveBuyerReceiptEmail(orderId, button) {
   button.textContent = "保存中…";
   try {
     await updateDoc(doc(db(), "goOrders", orderId), { buyerEmail: email });
-    window.showToast?.("購入明細のメールアドレスを保存しました", "success");
+    const message = RECEIPT_EMAIL_READY_STATUSES.includes(button.getAttribute("data-order-status"))
+      ? "メールアドレスを保存しました。確認済み注文のメールを自動送信します。届かない場合は運営へ再送をご依頼ください。"
+      : "購入明細のメールアドレスを保存しました";
+    window.showToast?.(message, "success");
     await renderMyOrders();
   } catch (error) {
     console.warn("go receipt email save:", error?.code || error);
