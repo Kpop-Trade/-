@@ -2790,6 +2790,7 @@ async function saveClickPostTracking() {
     refreshedSelected.forEach(({ order, trackingNumber }) => {
       (order.shipmentOrders || [order]).forEach((member) => {
         batch.update(doc(db(), "goOrders", member.id), {
+          shipmentGroupId: order.shipmentGroupId || order.id,
           trackingNumber,
           status: "shipped",
           shippedAt: serverTimestamp(),
@@ -3168,17 +3169,37 @@ async function exportClickPostCsv() {
       }, 1000);
     });
     if (document.getElementById("go-clickpost-mark-created")?.checked) {
-      const batch = writeBatch(db());
+      let batch = writeBatch(db());
+      let writes = 1;
       const createdAt = serverTimestamp();
-      validGroups.forEach((group) => {
-        group.orders.forEach((order) => {
+      const batchId = `cp-${Date.now()}-${crypto.randomUUID().slice(0, 8)}`;
+      batch.set(doc(db(), "goClickPostBatches", batchId), {
+        batchId,
+        fileName: `clickpost-${new Date().toISOString().slice(0, 10)}.csv`,
+        campaignId: CAMPAIGN_ID,
+        shipmentGroupIds: validGroups.map((group) => group.id),
+        orderCount: validGroups.reduce((total, group) => total + group.orders.length, 0),
+        packageCount: validGroups.length,
+        createdAt
+      });
+      for (const group of validGroups) {
+        for (const order of group.orders) {
+          if (writes >= 450) {
+            await batch.commit();
+            batch = writeBatch(db());
+            writes = 0;
+          }
           batch.update(doc(db(), "goOrders", order.id), {
+            shipmentGroupId: group.id,
+            csvExportedAt: createdAt,
+            csvExportBatchId: batchId,
             shippingLabelCreatedAt: createdAt,
             shippingLabelMemo: "クリックポストCSV出力",
             updatedAt: serverTimestamp()
           });
-        });
-      });
+          writes += 1;
+        }
+      }
       await batch.commit();
       validGroups.forEach((group) => group.orders.forEach((order) => {
         order.shippingLabelCreatedAt = new Date();
@@ -3232,7 +3253,9 @@ async function exportCsv() {
     button.textContent = "CSV";
   }
 }
-window.openGoBankAdmin = openAdmin;
+window.openGoBankAdmin = () => {
+  window.location.href = "./go-admin.html";
+};
 
 if (document.readyState === "loading") document.addEventListener("DOMContentLoaded", subscribe);
 else subscribe();

@@ -48,6 +48,28 @@ test("guest grouping normalizes email and name and flags differing addresses", (
   assert.equal(group.latestOrder.id, "two");
 });
 
+test("persisted shipment groups stay stable and later orders form a separate package", () => {
+  const orders = [
+    { id: "sent-one", campaignId: "official", uid: "buyer", status: "shipped", shipmentGroupId: "shipment-sent-one", trackingNumber: "123456789012" },
+    { id: "new-one", campaignId: "official", uid: "buyer", status: "confirmed" }
+  ];
+  const groups = buildShipmentGroups(orders);
+  assert.equal(groups.length, 2);
+  assert.equal(groups.find((group) => group.orders[0].id === "sent-one").id, "shipment-sent-one");
+  assert.equal(groups.find((group) => group.orders[0].id === "new-one").hasExistingShipment, false);
+});
+
+test("legacy shipped orders without group ids do not block a later package", () => {
+  const orders = [
+    { id: "legacy-shipped", campaignId: "official", uid: "buyer", status: "shipped", trackingNumber: "123456789012" },
+    { id: "new-paid", campaignId: "official", uid: "buyer", status: "confirmed" }
+  ];
+  const groups = buildShipmentGroups(orders);
+  assert.equal(groups.length, 2);
+  assert.equal(groups.find((group) => group.orders[0].id === "legacy-shipped").hasExistingShipment, true);
+  assert.equal(groups.find((group) => group.orders[0].id === "new-paid").hasExistingShipment, false);
+});
+
 test("formats group contents within the ClickPost width and rejects oversized manual contents", () => {
   const contents = clickPostGroupContents(12, 4);
   const width = [...contents].reduce((sum, character) =>

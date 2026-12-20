@@ -6971,7 +6971,7 @@ function goOrderCreatedAtMillis(order) {
   return Number(createdAt?.seconds || 0) * 1000;
 }
 
-async function sendGoShippingEmail(orderId) {
+async function sendGoShippingEmailByTracking(orderId) {
   const orderRef = db.doc(`goOrders/${orderId}`);
   const initialSnap = await orderRef.get();
   if (!initialSnap.exists) return { status: "not_found" };
@@ -6986,7 +6986,8 @@ async function sendGoShippingEmail(orderId) {
   const orderDocs = matchingOrders.docs
     .filter((doc) => {
       const order = doc.data() || {};
-      return order.uid === initialOrder.uid
+      return !order.shipmentGroupId
+        && order.uid === initialOrder.uid
         && order.campaignId === initialOrder.campaignId
         && order.status === "shipped";
     })
@@ -7016,6 +7017,7 @@ async function sendGoShippingEmail(orderId) {
       return order.uid === initialOrder.uid
         && order.campaignId === initialOrder.campaignId
         && order.status === "shipped"
+        && !order.shipmentGroupId
         && order.trackingNumber === trackingNumber
         && !order.shippingEmailSentAt;
     });
@@ -7083,7 +7085,7 @@ async function sendGoShippingEmail(orderId) {
       for (const { ref, snap } of snapshots) {
         if (!snap.exists) continue;
         const order = snap.data() || {};
-        if (order.status !== "shipped" || order.trackingNumber !== trackingNumber) continue;
+        if (order.status !== "shipped" || order.shipmentGroupId || order.trackingNumber !== trackingNumber) continue;
         transaction.update(ref, {
           shippingEmailSentAt: FV.serverTimestamp(),
           shippingEmailTo: claimResult.to,
@@ -7112,13 +7114,13 @@ async function sendGoShippingEmail(orderId) {
   }
 }
 
-async function sendGoReceiptEmail(orderId) {
+async function sendGoReceiptEmail(orderId, forceResend = false) {
   const orderRef = db.doc(`goOrders/${orderId}`);
   const initialSnap = await orderRef.get();
   if (!initialSnap.exists) return { status: "not_found" };
   const initialOrder = initialSnap.data() || {};
   if (!GO_RECEIPT_PAID_STATUSES.has(initialOrder.status)) return { status: "not_paid" };
-  if (initialOrder.receiptEmailSentAt) {
+  if (initialOrder.receiptEmailSentAt && !forceResend) {
     return { status: "already_sent", to: initialOrder.receiptEmailTo || "" };
   }
 
@@ -7141,7 +7143,7 @@ async function sendGoReceiptEmail(orderId) {
     if (!snap.exists) return { status: "not_found" };
     const order = snap.data() || {};
     if (!GO_RECEIPT_PAID_STATUSES.has(order.status)) return { status: "not_paid" };
-    if (order.receiptEmailSentAt) return { status: "already_sent", to: order.receiptEmailTo || "" };
+    if (order.receiptEmailSentAt && !forceResend) return { status: "already_sent", to: order.receiptEmailTo || "" };
     const to = /^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(String(order.buyerEmail || "").trim())
       ? String(order.buyerEmail).trim()
       : authEmail;
@@ -7186,7 +7188,7 @@ async function sendGoReceiptEmail(orderId) {
       headers: {
         Authorization: `Bearer ${apiKey}`,
         "Content-Type": "application/json",
-        "Idempotency-Key": `go-receipt-${orderId}`
+        "Idempotency-Key": forceResend ? `go-receipt-${orderId}-${randomUUID()}` : `go-receipt-${orderId}`
       },
       body: JSON.stringify({ from, to: claim.to, subject: message.subject, text: message.text, html: message.html })
     });
@@ -7244,7 +7246,9 @@ exports.onGoShippingUpdated = onDocumentUpdated({
     || before.trackingNumber !== after.trackingNumber;
   const buyerEmailSaved = before.buyerEmail !== after.buyerEmail && !after.shippingEmailSentAt;
   if (!shippingDetailsChanged && !buyerEmailSaved) return;
-  const result = await sendGoShippingEmail(event.params.orderId);
+  const result = after.shipmentGroupId
+    ? await sendGoShippingEmail(after.shipmentGroupId)
+    : await sendGoShippingEmailByTracking(event.params.orderId);
   if (result.status === "failed" || result.status === "in_progress") {
     throw new Error(result.error || "同梱発送メールの送信処理を再試行します");
   }
@@ -7258,8 +7262,167 @@ exports.resendGoReceiptEmail = onCall({
   if (!orderId || orderId.length > 128 || orderId.includes("/")) {
     throw new HttpsError("invalid-argument", "注文が指定されていません");
   }
-  const result = await sendGoReceiptEmail(orderId);
+  const result = await sendGoReceiptEmail(orderId, request.data?.force === true);
   if (result.status === "not_found") throw new HttpsError("not-found", "注文が見つかりません");
   if (result.status === "not_paid") throw new HttpsError("failed-precondition", "入金確認済みの注文だけ送信できます");
+  return result;
+});
+
+function goShippingHtmlEscape(value) {
+  return String(value || "").replace(/[&<>"']/g, (character) => ({
+    "&": "&amp;", "<": "&lt;", ">": "&gt;", '"': "&quot;", "'": "&#39;"
+  }[character]));
+}
+
+async function sendGoShippingEmail(shipmentGroupId, forceResend = false) {
+  const groupId = String(shipmentGroupId || "").trim();
+  if (!groupId || groupId.length > 500 || groupId.includes("/")) {
+    throw new HttpsError("invalid-argument", "発送グループが指定されていません");
+  }
+  const logRef = db.doc(`goShipmentEmailLogs/${groupId}`);
+  const claim = await db.runTransaction(async (transaction) => {
+    const logSnap = await transaction.get(logRef);
+    const log = logSnap.exists ? logSnap.data() || {} : {};
+    if (log.status === "sent" && !forceResend) {
+      return { status: "already_sent", to: log.to || "" };
+    }
+    const sendingMillis = log.sendingAt?.toMillis?.() || 0;
+    if (sendingMillis && Date.now() - sendingMillis < 10 * 60 * 1000) {
+      return { status: "in_progress", to: log.to || "" };
+    }
+    const attempt = Math.max(0, Number(log.attempt) || 0) + 1;
+    transaction.set(logRef, {
+      shipmentGroupId: groupId,
+      status: "sending",
+      attempt,
+      sendingAt: admin.firestore.Timestamp.now(),
+      updatedAt: FV.serverTimestamp(),
+      error: FV.delete()
+    }, { merge: true });
+    return { status: "claimed", attempt };
+  });
+  if (claim.status !== "claimed") return claim;
+
+  let orderQuery;
+  try {
+    orderQuery = await db.collection("goOrders").where("shipmentGroupId", "==", groupId).get();
+  } catch (error) {
+    const message = String(error.message || "発送グループを読み込めませんでした").slice(0, 200);
+    await logRef.set({
+      shipmentGroupId: groupId, status: "failed", error: message,
+      updatedAt: FV.serverTimestamp(), sendingAt: FV.delete()
+    }, { merge: true });
+    throw error;
+  }
+  const orders = orderQuery.docs.map((snapshot) => ({ id: snapshot.id, ...snapshot.data() }));
+  if (!orders.length || orders.some((order) => order.status !== "shipped" || !/^\d{12}$/.test(String(order.trackingNumber || "")))) {
+    const error = "発送グループの全注文に発送済み状態と追跡番号が必要です";
+    await logRef.set({ status: "failed", error, updatedAt: FV.serverTimestamp(), sendingAt: FV.delete() }, { merge: true });
+    return { status: "failed", error };
+  }
+  orders.sort((a, b) => {
+    const aMillis = a.createdAt?.toMillis?.() || 0;
+    const bMillis = b.createdAt?.toMillis?.() || 0;
+    return aMillis - bMillis || a.id.localeCompare(b.id);
+  });
+  const latest = orders[orders.length - 1];
+  let shippingSnap;
+  try {
+    shippingSnap = await db.doc(`goOrders/${latest.id}/private/shipping`).get();
+  } catch (error) {
+    const message = String(error.message || "配送先を読み込めませんでした").slice(0, 200);
+    await logRef.set({
+      shipmentGroupId: groupId, status: "failed", error: message,
+      updatedAt: FV.serverTimestamp(), sendingAt: FV.delete()
+    }, { merge: true });
+    throw error;
+  }
+  const shipping = shippingSnap.exists ? shippingSnap.data() || {} : {};
+  const validEmail = (value) => /^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(String(value || "").trim());
+  let to = orders.map((order) => String(order.buyerEmail || "").trim()).find(validEmail) || "";
+  if (!validEmail(to) && latest.uid) {
+    try { to = String((await admin.auth().getUser(latest.uid)).email || "").trim(); }
+    catch (error) {
+      if (error.code !== "auth/user-not-found") console.error("go shipping auth lookup failed", { shipmentGroupId: groupId, code: error.code || "unknown" });
+    }
+  }
+  if (!validEmail(to)) {
+    const error = GO_RECEIPT_MISSING_EMAIL;
+    await Promise.all([
+      logRef.set({ status: "failed", error, updatedAt: FV.serverTimestamp(), sendingAt: FV.delete() }, { merge: true }),
+      ...orders.map((order) => db.doc(`goOrders/${order.id}`).update({ shippingEmailError: error }))
+    ]);
+    return { status: "missing_email", error };
+  }
+
+  const trackingNumber = latest.trackingNumber;
+  const orderCodes = orders.map((order) => order.orderCode || order.id);
+  const itemTotals = new Map();
+  orders.forEach((order) => (order.items || []).forEach((item) => {
+    const name = String(item.memberName || "トレカ");
+    itemTotals.set(name, (itemTotals.get(name) || 0) + (Number(item.qty) || 0));
+  }));
+  const contents = [...itemTotals].map(([name, qty]) => `${name} × ${qty}`).join("、");
+  const trackingUrl = `https://trackings.post.japanpost.jp/services/srv/search/input?reqCodeNo=${encodeURIComponent(trackingNumber)}`;
+  const recipientName = String(shipping.name || "お客様").trim();
+  const subject = "【MyBias】共同購入商品の発送が完了しました";
+  const text = `${recipientName} 様\n\n共同購入の商品を発送しました。\n注文番号: ${orderCodes.join(", ")}\n発送内容: ${contents || "トレカ"}\n追跡番号: ${trackingNumber}\nクリックポスト追跡: ${trackingUrl}\n\nMyBias`;
+  const html = `<main style="font-family:sans-serif;line-height:1.8;color:#242126"><h1 style="font-size:20px">発送完了のお知らせ</h1><p>${goShippingHtmlEscape(recipientName)} 様<br>共同購入の商品を発送しました。</p><p><strong>注文番号:</strong> ${goShippingHtmlEscape(orderCodes.join(", "))}<br><strong>発送内容:</strong> ${goShippingHtmlEscape(contents || "トレカ")}<br><strong>追跡番号:</strong> ${goShippingHtmlEscape(trackingNumber)}</p><p><a href="${goShippingHtmlEscape(trackingUrl)}">クリックポストの追跡情報を見る</a></p><p>MyBias</p></main>`;
+  try {
+    const apiKey = RESEND_API_KEY.value().trim();
+    const from = FROM_EMAIL.value().trim();
+    if (!apiKey || !from) throw new Error("RESEND_API_KEY または FROM_EMAIL が未設定です");
+    const response = await fetch("https://api.resend.com/emails", {
+      method: "POST",
+      headers: {
+        Authorization: `Bearer ${apiKey}`,
+        "Content-Type": "application/json",
+        "Idempotency-Key": claim.attempt === 1
+          ? `go-shipping-${groupId}`
+          : `go-shipping-${groupId}-${claim.attempt}`
+      },
+      body: JSON.stringify({ from, to, subject, text, html })
+    });
+    if (!response.ok) throw new Error(`Resend API error (${response.status})`);
+    const sentAt = FV.serverTimestamp();
+    await Promise.all([
+      logRef.set({
+        shipmentGroupId: groupId, status: "sent", attempt: claim.attempt,
+        to, trackingNumber, orderCodes, sentAt, updatedAt: FV.serverTimestamp(),
+        sendingAt: FV.delete(), error: FV.delete()
+      }, { merge: true }),
+      ...orders.map((order) => db.doc(`goOrders/${order.id}`).update({
+        shippingEmailSentAt: sentAt,
+        shippingEmailTo: to,
+        shippingEmailError: FV.delete(),
+        shippingEmailSendingAt: FV.delete()
+      }))
+    ]);
+    return { status: "sent", to };
+  } catch (error) {
+    const message = String(error.message || "発送完了メールの送信に失敗しました").slice(0, 200);
+    console.error("go shipping email send failed", { shipmentGroupId: groupId, code: error.code || "unknown" });
+    await Promise.all([
+      logRef.set({
+        shipmentGroupId: groupId, status: "failed", attempt: claim.attempt,
+        to, trackingNumber, orderCodes, error: message,
+        updatedAt: FV.serverTimestamp(), sendingAt: FV.delete()
+      }, { merge: true }),
+      ...orders.map((order) => db.doc(`goOrders/${order.id}`).update({ shippingEmailError: message }))
+    ]);
+    return { status: "failed", error: message };
+  }
+}
+
+exports.resendGoShippingEmail = onCall({
+  secrets: [RESEND_API_KEY, FROM_EMAIL]
+}, async (request) => {
+  assertAdmin(request);
+  const groupId = String(request.data?.shipmentGroupId || "").trim();
+  if (!groupId || groupId.length > 500 || groupId.includes("/")) {
+    throw new HttpsError("invalid-argument", "発送グループが指定されていません");
+  }
+  const result = await sendGoShippingEmail(groupId, request.data?.force === true);
+  if (result.status === "missing_email") throw new HttpsError("failed-precondition", GO_RECEIPT_MISSING_EMAIL);
   return result;
 });

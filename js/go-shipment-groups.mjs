@@ -31,6 +31,19 @@ function shipmentBuyer(order, shipping) {
   return email && (name || address) ? { campaignId, email, name, address } : null;
 }
 
+function compactShipmentId(orders) {
+  const source = orders.map((order) => String(order.id)).sort().join("|");
+  let first = 0x811c9dc5;
+  let second = 0x9e3779b9;
+  for (let index = 0; index < source.length; index += 1) {
+    const code = source.charCodeAt(index);
+    first = Math.imul(first ^ code, 0x01000193);
+    second = Math.imul(second ^ code, 0x85ebca6b);
+  }
+  const hex = (value) => (value >>> 0).toString(16).padStart(8, "0");
+  return `shipment-${orders.length}-${hex(first)}${hex(second)}`;
+}
+
 export function isShipmentExcluded(order) {
   return EXCLUDED_STATUSES.has(order?.status);
 }
@@ -69,9 +82,24 @@ export function buildShipmentGroups(orders, shippingByOrderId = new Map()) {
     group.orders.push(order);
   }
 
-  return groups.map((group) => {
+  const packageGroups = groups.flatMap((group) => {
+    const packages = new Map();
+    group.orders.forEach((order) => {
+      const packageKey = order.shipmentGroupId
+        ? `shipment|${order.shipmentGroupId}`
+        : (order.trackingNumber || order.shippingLabelCreatedAt)
+          ? `legacy|${group.key}`
+          : "unassigned";
+      if (!packages.has(packageKey)) packages.set(packageKey, { ...group, orders: [] });
+      packages.get(packageKey).orders.push(order);
+    });
+    return [...packages.values()];
+  });
+
+  return packageGroups.map((group) => {
     group.orders.sort((a, b) => createdAtValue(a) - createdAtValue(b) || String(a.id).localeCompare(String(b.id)));
-    group.id = `shipment-${group.orders.map((order) => order.id).sort().join("-")}`;
+    group.id = group.orders.find((order) => order.shipmentGroupId)?.shipmentGroupId
+      || compactShipmentId(group.orders);
     group.latestOrder = group.orders[group.orders.length - 1];
     group.totalAmount = group.orders.reduce((total, order) => total + (Number(order.totalAmount) || 0), 0);
     group.totalQuantity = group.orders.reduce((total, order) =>
