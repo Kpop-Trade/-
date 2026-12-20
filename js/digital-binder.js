@@ -1139,7 +1139,8 @@
         try {
           const binderId = decodeURIComponent(key.slice(prefix.length));
           const stored = JSON.parse(localStorage.getItem(key) || "null");
-          if (!stored || stored.payloadInIndexedDB === true) continue;
+          if (!stored || stored.payloadInIndexedDB === true ||
+              stored.__localImagesOmittedFromStorage === true) continue;
           const binder = normalizeData(stored, binderId);
           binder.id = binderId;
           const userId = decodeURIComponent(prefix.slice(STORE_PREFIX.length, -1));
@@ -1169,7 +1170,10 @@
         const raw = localStorage.getItem(key);
         if (!raw) continue;
         try {
-          const binder = normalizeData(JSON.parse(raw));
+          const parsed = JSON.parse(raw);
+          if (parsed?.payloadInIndexedDB === true ||
+              parsed?.__localImagesOmittedFromStorage === true) return;
+          const binder = normalizeData(parsed);
           const current = copies.get(binder.id);
           if (!current || binder.updatedAt > current.updatedAt) copies.set(binder.id, binder);
         } catch (error) {
@@ -1525,15 +1529,20 @@
               }
               const known = merged.get(docSnap.id) || readBinderRaw(docSnap.id);
               if (known && Number(known.updatedAt) >= (Number(metadata.updatedAt) || 0)) return;
-              const cloud = await readBinderFirestore(docSnap, ownerUid);
-              cloud.id = docSnap.id;
-              merged.set(docSnap.id, cloud);
               const local = readBinderRaw(docSnap.id);
-              if (local && Number(local.updatedAt) > Number(cloud.updatedAt)) {
-                writeBinderFirestore(ownerUid, local)
-                  .catch((error) => console.error("Digital binder Firestore reconciliation failed:", error));
+              const cloudUpdatedAt = Number(metadata.updatedAt) || 0;
+              if (local && Number(local.updatedAt) >= cloudUpdatedAt) {
+                if (Number(local.updatedAt) > cloudUpdatedAt) {
+                  const inMemory = binderPayloadCache.get(binderIdbKey(ownerUid, docSnap.id));
+                  if (inMemory) {
+                    writeBinderFirestore(ownerUid, inMemory)
+                      .catch((error) => console.error("Digital binder Firestore reconciliation failed:", error));
+                  }
+                }
                 return;
               }
+              const cloud = await readBinderFirestore(docSnap, ownerUid);
+              cloud.id = docSnap.id;
               if (!local || Number(cloud.updatedAt) > Number(local.updatedAt)) {
                 const cached = cacheBinderLocally(cloud);
                 upsertLibraryEntry(cached);
