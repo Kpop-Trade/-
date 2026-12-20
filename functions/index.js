@@ -2,6 +2,7 @@ const { setGlobalOptions } = require("firebase-functions/v2");
 const { onDocumentCreated, onDocumentUpdated, onDocumentWritten } = require("firebase-functions/v2/firestore");
 const { onCall, HttpsError } = require("firebase-functions/v2/https");
 const { onSchedule } = require("firebase-functions/v2/scheduler");
+const { defineSecret } = require("firebase-functions/params");
 const logger = require("firebase-functions/logger");
 const admin = require("firebase-admin");
 const { randomUUID, randomInt, createHash } = require("crypto");
@@ -28,14 +29,16 @@ const DUMMY_PURCHASE_PROOF_PNG = Buffer.from(
 // 公開サイトURL（https・末尾 / まで）— プッシュの click_action / icon もここを参照
 const SITE = "https://mybias.jp/";
 const ADMIN_UIDS = ["Ay6VCS8HTgM3RqjDYZ0wKdHrSKz1", "GvVhAmT56GZjsWrl1YRaStB81im1"];
+const RESEND_API_KEY = defineSecret("RESEND_API_KEY");
+const FROM_EMAIL = defineSecret("FROM_EMAIL");
 const GO_RECEIPT_MISSING_EMAIL = "メールアドレス未登録";
 const GO_RECEIPT_PAID_STATUSES = new Set(["confirmed", "paid", "preparing", "shipped"]);
 const NOTIF_KEEP_MS = 30 * 86400000;
 const expireAt = () => admin.firestore.Timestamp.fromMillis(Date.now() + NOTIF_KEEP_MS);
 
 function getResendCredentials() {
-  const apiKey = String(process.env.RESEND_API_KEY || "").trim();
-  const from = String(process.env.FROM_EMAIL || "").trim();
+  const apiKey = String(RESEND_API_KEY.value() || "").trim();
+  const from = String(FROM_EMAIL.value() || "").trim();
   return apiKey && from ? { apiKey, from } : null;
 }
 
@@ -7427,7 +7430,8 @@ async function sendGoReceiptEmail(orderId, forceResend = false) {
 }
 
 exports.onGoReceiptPaid = onDocumentUpdated({
-  document: "goOrders/{orderId}"
+  document: "goOrders/{orderId}",
+  secrets: [RESEND_API_KEY, FROM_EMAIL]
 }, async (event) => {
   const before = event.data?.before?.data() || {};
   const after = event.data?.after?.data() || {};
@@ -7446,6 +7450,7 @@ exports.onGoReceiptPaid = onDocumentUpdated({
 
 exports.onGoShippingUpdated = onDocumentUpdated({
   document: "goOrders/{orderId}",
+  secrets: [RESEND_API_KEY, FROM_EMAIL],
   retry: true
 }, async (event) => {
   const before = event.data?.before?.data() || {};
@@ -7463,7 +7468,9 @@ exports.onGoShippingUpdated = onDocumentUpdated({
   }
 });
 
-exports.resendGoReceiptEmail = onCall(async (request) => {
+exports.resendGoReceiptEmail = onCall({
+  secrets: [RESEND_API_KEY, FROM_EMAIL]
+}, async (request) => {
   assertAdmin(request);
   const orderId = String(request.data?.orderId || "").trim();
   if (!orderId || orderId.length > 128 || orderId.includes("/")) {
@@ -7623,7 +7630,9 @@ async function sendGoShippingEmail(shipmentGroupId, forceResend = false) {
   }
 }
 
-exports.resendGoShippingEmail = onCall(async (request) => {
+exports.resendGoShippingEmail = onCall({
+  secrets: [RESEND_API_KEY, FROM_EMAIL]
+}, async (request) => {
   assertAdmin(request);
   const groupId = String(request.data?.shipmentGroupId || "").trim();
   if (!groupId || groupId.length > 500 || groupId.includes("/")) {
