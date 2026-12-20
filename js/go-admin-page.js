@@ -1,13 +1,14 @@
 import { getApps, getApp, initializeApp } from "https://www.gstatic.com/firebasejs/10.8.0/firebase-app.js";
 import { getAuth, onAuthStateChanged } from "https://www.gstatic.com/firebasejs/10.8.0/firebase-auth.js";
 import {
-  collection, doc, getDoc, getDocs, limit, orderBy, query, serverTimestamp, startAfter, updateDoc, writeBatch
+  collection, doc, getDoc, getDocs, limit, orderBy, query, serverTimestamp, startAfter, Timestamp, updateDoc, writeBatch
 } from "https://www.gstatic.com/firebasejs/10.8.0/firebase-firestore.js";
 import { getFunctions, httpsCallable } from "https://www.gstatic.com/firebasejs/10.8.0/firebase-functions.js";
 import { getPersistentFirestore } from "./firestore-db.js";
 import { chunkClickPostRecipients, clickPostCsvText, encodeWindows31J, prepareClickPostRecipient } from "./clickpost-csv.mjs?v=20261220-go-admin";
 import { decodeClickPostCsvBytes, matchClickPostTrackingRows, parseClickPostHistoryCsv, parseClickPostHistoryText } from "./clickpost-tracking.mjs?v=20261220-go-admin";
 import { buildShipmentGroups, clickPostGroupContents, isShipmentExcluded } from "./go-shipment-groups.mjs?v=20261220-go-admin";
+import { fromJstDateTimeLocal, goCampaignStatus, toJstDateTimeLocal } from "./go-campaign-schedule.mjs?v=20261220-orders-ui";
 
 const firebaseConfig = {
   apiKey: "AIzaSyBB1_QTcXpF0Ap72tDaf5_CCUtNBwSlXCs",
@@ -31,6 +32,11 @@ const STATUS_OPTION_GROUPS = [
 ];
 const PAID = new Set(["confirmed", "paid"]);
 const SHIP_READY = new Set(["confirmed", "paid", "preparing"]);
+const BULK_STATUS_OPTIONS = [
+  ["pending", "確認待ち"], ["awaiting_payment", "入金待ち"], ["reported", "振込報告済"],
+  ["confirmed", "入金済"], ["preparing", "発送準備中"], ["shipped", "発送済"],
+  ["cancelled", "キャンセル"], ["expired", "期限切"], ["refund_pending", "返金待ち"]
+];
 const pageParams = new URLSearchParams(window.location.search);
 const requestedTab = pageParams.get("tab");
 const initialTab = {
@@ -161,10 +167,39 @@ function renderNotificationBadge() {
 
 function campaignPicker() {
   const ids = campaigns();
-  return `<div class="chips" aria-label="募集切替">
-    <button class="chip ${!state.campaignId ? "is-active" : ""}" type="button" data-campaign="">すべて</button>
-    ${ids.map((id) => `<button class="chip ${state.campaignId === id ? "is-active" : ""}" type="button" data-campaign="${esc(id)}">${esc(state.campaignRecords.get(id)?.title || id)}</button>`).join("")}
+  return `<div class="campaign-picker" role="group" aria-label="募集切替">
+    <button class="campaign-chip ${!state.campaignId ? "is-active" : ""}" type="button" data-campaign="">すべて</button>
+    ${ids.map((id) => {
+      return `<button class="campaign-chip ${state.campaignId === id ? "is-active" : ""}" type="button" data-campaign="${esc(id)}">
+        ${campaignThumbnail(id, "campaign-chip-thumb")}
+        <span>${esc(campaignTitle(id))}</span>
+      </button>`;
+    }).join("")}
   </div>`;
+}
+
+function campaignTitle(campaignId) {
+  return String(state.campaignRecords.get(campaignId)?.title || campaignId || "共同購入");
+}
+
+function campaignPhotoUrl(campaignId) {
+  const campaign = state.campaignRecords.get(campaignId) || {};
+  const photo = String(campaign.imageUrls?.[0] || campaign.coverImageUrl || "").trim();
+  return /^https:\/\//i.test(photo) ? photo : "";
+}
+
+function campaignThumbnail(campaignId, className = "campaign-thumbnail") {
+  const photo = campaignPhotoUrl(campaignId);
+  return photo
+    ? `<img class="${className}" src="${esc(photo)}" alt="" loading="lazy">`
+    : `<span class="${className} campaign-thumbnail-placeholder" aria-hidden="true">💿</span>`;
+}
+
+function campaignRecruitmentLabel(campaignId) {
+  const campaign = state.campaignRecords.get(campaignId);
+  if (!campaign) return "状態未設定";
+  if ("active" in campaign || campaign.startAt || campaign.endAt) return goCampaignStatus(campaign);
+  return String(campaign.recruitmentStatus || campaign.status || "状態未設定");
 }
 
 function quickLink(label, tab, filter, campaignId = "") {
@@ -293,17 +328,36 @@ function orderCard(order) {
   const buyerEmail = String(order.buyerEmail || "").trim();
   const contact = String(order.contact || "").trim();
   const distinctContact = contact && contact.toLowerCase() !== buyerEmail.toLowerCase() ? contact : "";
-  return `<div class="order-row" id="go-order-${esc(order.id)}">
-    <div class="order-summary"><strong class="order-code">${esc(order.orderCode || order.id)}</strong><span class="badge">${esc(STATUS[order.status] || order.status)}</span></div>
-    <p class="item-list">${(order.items || []).map((item) => `${esc(item.memberName)} × ${esc(item.qty)}`).join("、") || "明細なし"}</p>
-    <p class="order-info">振込名義 ${esc(order.transferName || "—")} / 氏名 ${esc(ship.name || "—")} / ${esc(buyerEmail || "メール未登録")}<br>${money(order.totalAmount)}${distinctContact ? ` ・ 連絡先 ${esc(distinctContact)}` : ""}</p>
-    ${order.trackingNumber ? `<p class="order-info">追跡番号 <a class="tracking" href="https://trackings.post.japanpost.jp/services/srv/search/input?reqCodeNo=${encodeURIComponent(order.trackingNumber)}" target="_blank" rel="noopener">${esc(order.trackingNumber)}</a></p>` : ""}
-    <div class="order-quick-actions">
-      ${order.campaignId === "official" && ["pending", "reported", "awaiting_payment"].includes(order.status)
-        ? `<button class="button button-sm" type="button" data-confirm-payment="${esc(order.id)}">入金確認</button>` : ""}
-      <button class="button button-outline button-sm" type="button" data-order-detail="${esc(order.id)}">詳細</button>
+  const canConfirmPayment = order.campaignId === "official"
+    && ["pending", "reported", "awaiting_payment"].includes(order.status);
+  return `<article class="order-row" id="go-order-${esc(order.id)}">
+    <button class="order-card-open" type="button" data-order-detail="${esc(order.id)}" aria-label="${esc(order.orderCode || order.id)} の注文詳細を開く">
+      <span class="order-summary"><strong class="order-code">${esc(order.orderCode || order.id)}</strong><span class="badge">${esc(STATUS[order.status] || order.status)}</span></span>
+      <span class="item-list">${(order.items || []).map((item) => `${esc(item.memberName)} × ${esc(item.qty)}`).join("、") || "明細なし"}</span>
+      ${!state.campaignId ? `<span class="order-campaign-meta">${campaignThumbnail(order.campaignId, "order-campaign-thumb")}<span>${esc(campaignTitle(order.campaignId))}</span></span>` : ""}
+      <span class="order-info">振込名義 ${esc(order.transferName || "—")} / 氏名 ${esc(ship.name || "—")} / ${esc(buyerEmail || "メール未登録")}<br>${money(order.totalAmount)}${distinctContact ? ` ・ 連絡先 ${esc(distinctContact)}` : ""}</span>
+      ${order.trackingNumber ? `<span class="order-info">追跡番号 ${esc(order.trackingNumber)}</span>` : ""}
+    </button>
+    ${canConfirmPayment ? `<div class="order-quick-actions"><button class="button button-sm" type="button" data-confirm-payment="${esc(order.id)}">入金確認</button></div>` : ""}
+  </article>`;
+}
+
+function campaignSummaryBar() {
+  if (!state.campaignId) return "";
+  const campaignOrders = filteredOrders();
+  const paid = campaignOrders.filter((order) => PAID.has(order.status)
+    || order.status === "preparing" || order.status === "shipped").length;
+  const unpaid = campaignOrders.filter((order) =>
+    ["pending", "awaiting_payment", "reported"].includes(order.status)).length;
+  const hasRecord = state.campaignRecords.has(state.campaignId);
+  return `<section class="campaign-summary-bar" aria-label="${esc(campaignTitle(state.campaignId))}の概要">
+    ${campaignThumbnail(state.campaignId, "campaign-summary-thumb")}
+    <div class="campaign-summary-copy">
+      <strong>${esc(campaignTitle(state.campaignId))}</strong>
+      <span>${esc(campaignRecruitmentLabel(state.campaignId))} ・ ${campaignOrders.length}件 / 入金済 ${paid} / 未入金 ${unpaid}</span>
     </div>
-  </div>`;
+    <button class="campaign-menu-button" type="button" data-campaign-menu aria-label="募集の操作" ${hasRecord ? "" : "disabled"}>⋯</button>
+  </section>`;
 }
 
 function renderOrders() {
@@ -322,8 +376,8 @@ function renderOrders() {
       return priority(a) - priority(b);
     });
   $("#orders").innerHTML = `
-    <div><div class="section-title"><h1>注文・入金</h1><span class="pill pill-rose">${filteredOrders().length}注文</span></div><p class="subtle">同一募集・同一購入者の注文を同梱発送グループごとに表示します。</p></div>
-    <div class="chips" aria-label="注文ステータス">
+    ${campaignSummaryBar()}
+    <div class="status-filter-rail" role="group" aria-label="注文ステータス">
       ${[["all", "すべて"], ["awaiting", "入金待ち"], ["review", "確認待ち"], ["paid", "入金済"], ["shipped", "発送済"], ["closed", "キャンセル・期限切"]]
         .map(([key, label]) => `<button class="chip ${state.statusFilter === key ? "is-active" : ""}" type="button" data-status-filter="${key}">${label}${key === "review" ? ` <span class="badge" title="振込報告済">${reportedCount}</span>` : ""}</button>`).join("")}
     </div>
@@ -712,6 +766,146 @@ function openCsvSheet() {
     <button class="button button-outline" style="width:100%;margin-top:8px" type="button" data-close-sheet>閉じる</button>`);
 }
 
+function openCampaignMenu() {
+  if (!state.campaignId) return;
+  openSheet(`<div class="sheet-heading"><strong id="sheet-title">${esc(campaignTitle(state.campaignId))}</strong></div>
+    <button class="campaign-action-row" type="button" data-campaign-action="schedule">募集期間設定</button>
+    <button class="campaign-action-row" type="button" data-campaign-action="bulk-status">一括ステータス更新</button>
+    <button class="button button-outline" style="width:100%;margin-top:8px" type="button" data-close-sheet>閉じる</button>`);
+}
+
+function openCampaignSchedule() {
+  const campaignId = state.campaignId;
+  const campaign = state.campaignRecords.get(campaignId);
+  if (!campaignId || !campaign) {
+    showToast("募集情報を読み込めませんでした");
+    return;
+  }
+  openSheet(`<div class="sheet-heading"><strong id="sheet-title">募集期間設定</strong></div>
+    <p class="sheet-copy">${esc(campaignTitle(campaignId))}</p>
+    <label class="campaign-schedule-field">受付開始（日本時間）<input class="field" id="campaign-start-at" type="datetime-local" value="${esc(toJstDateTimeLocal(campaign.startAt))}"></label>
+    <label class="campaign-schedule-field">受付終了（日本時間）<input class="field" id="campaign-end-at" type="datetime-local" value="${esc(toJstDateTimeLocal(campaign.endAt))}"></label>
+    <p class="muted">未設定の項目は開始・終了の制限なしになります。募集の有効/無効設定は変更しません。</p>
+    <button class="button" style="width:100%;margin-top:12px" type="button" data-save-campaign-schedule="${esc(campaignId)}">期間を保存</button>
+    <button class="button button-outline" style="width:100%;margin-top:8px" type="button" data-close-sheet>キャンセル</button>`);
+}
+
+async function saveCampaignSchedule(campaignId, button) {
+  const startValue = $("#campaign-start-at")?.value || "";
+  const endValue = $("#campaign-end-at")?.value || "";
+  const startAt = fromJstDateTimeLocal(startValue);
+  const endAt = fromJstDateTimeLocal(endValue);
+  if ((startValue && !startAt) || (endValue && !endAt) || (startAt && endAt && startAt >= endAt)) {
+    showToast("開始・終了日時を確認してください（終了は開始より後に設定してください）");
+    return;
+  }
+  button.disabled = true;
+  try {
+    const patch = {
+      startAt: startAt ? Timestamp.fromDate(startAt) : null,
+      endAt: endAt ? Timestamp.fromDate(endAt) : null,
+      updatedAt: serverTimestamp()
+    };
+    await updateDoc(doc(db, "goCampaigns", campaignId), patch);
+    state.campaignRecords.set(campaignId, {
+      ...state.campaignRecords.get(campaignId),
+      startAt: patch.startAt,
+      endAt: patch.endAt
+    });
+    closeSheet();
+    render();
+    showToast("募集期間を保存しました");
+  } catch (error) {
+    console.error("GO campaign schedule update failed", { campaignId, error });
+    showToast(`募集期間を保存できませんでした: ${error.message || "不明なエラー"}`);
+  } finally {
+    button.disabled = false;
+  }
+}
+
+function canBulkSetStatus(order, nextStatus) {
+  if (order.campaignId !== "official" || order.status === nextStatus || order.status === "refunded") return false;
+  if (order.status === "refund_pending" && nextStatus !== "refund_pending") return false;
+  if (nextStatus === "cancelled" && ["reported", "confirmed", "paid", "preparing", "shipped"].includes(order.status)) {
+    return false;
+  }
+  if (nextStatus === "refund_pending"
+    && !["reported", "confirmed", "paid", "preparing", "shipped", "refund_pending"].includes(order.status)) {
+    return false;
+  }
+  return true;
+}
+
+function bulkStatusCandidates(nextStatus) {
+  return filteredOrders().filter((order) => canBulkSetStatus(order, nextStatus));
+}
+
+function updateBulkStatusCount() {
+  const select = $("#bulk-status-select");
+  const count = $("#bulk-status-count");
+  const button = $("[data-apply-bulk-status]");
+  if (!select || !count || !button) return;
+  const total = bulkStatusCandidates(select.value).length;
+  count.textContent = `${total}件を更新`;
+  button.disabled = total === 0;
+}
+
+function openBulkStatusSheet() {
+  if (state.campaignId !== "official") {
+    openSheet(`<div class="sheet-heading"><strong id="sheet-title">一括ステータス更新</strong></div>
+      <p class="warning-box">ステータス更新に対応しているのは公式共同購入のみです。</p>
+      <button class="button button-outline" style="width:100%;margin-top:8px" type="button" data-close-sheet>閉じる</button>`);
+    return;
+  }
+  openSheet(`<div class="sheet-heading"><strong id="sheet-title">一括ステータス更新</strong></div>
+    <p class="sheet-copy">${esc(campaignTitle(state.campaignId))}の注文が対象です。各注文をサーバー側で個別に検証して更新します。</p>
+    <label class="campaign-schedule-field">変更後のステータス
+      <select class="field" id="bulk-status-select">${BULK_STATUS_OPTIONS
+        .map(([value, label]) => `<option value="${value}">${esc(label)}</option>`).join("")}</select>
+    </label>
+    <p class="muted" id="bulk-status-count" aria-live="polite"></p>
+    <button class="button" style="width:100%;margin-top:12px" type="button" data-apply-bulk-status>選択したステータスに更新</button>
+    <button class="button button-outline" style="width:100%;margin-top:8px" type="button" data-close-sheet>キャンセル</button>`);
+  updateBulkStatusCount();
+}
+
+async function applyBulkStatus(button) {
+  const nextStatus = $("#bulk-status-select")?.value;
+  const candidates = bulkStatusCandidates(nextStatus);
+  if (!nextStatus || !candidates.length) return;
+  const label = STATUS[nextStatus] || nextStatus;
+  if (!window.confirm(`${campaignTitle(state.campaignId)}の${candidates.length}件を「${label}」に更新します。続行しますか？`)) return;
+  button.disabled = true;
+  button.textContent = "更新中…";
+  const failures = [];
+  let updated = 0;
+  const updateOne = httpsCallable(functions, "updateOfficialGoOrderStatus");
+  for (let offset = 0; offset < candidates.length; offset += 3) {
+    const results = await Promise.all(candidates.slice(offset, offset + 3).map(async (order) => {
+      try {
+        await updateOne({ orderId: order.id, status: nextStatus });
+        return { orderId: order.id, ok: true };
+      } catch (error) {
+        console.error("GO bulk status update failed", { orderId: order.id, nextStatus, error });
+        return { orderId: order.id, ok: false, error };
+      }
+    }));
+    updated += results.filter((result) => result.ok).length;
+    failures.push(...results.filter((result) => !result.ok));
+  }
+  closeSheet();
+  try {
+    await loadData();
+  } catch (error) {
+    console.error("GO bulk status refresh failed", error);
+    showToast(`${updated}件を更新しましたが、一覧を再読込できませんでした`);
+    return;
+  }
+  showToast(failures.length
+    ? `${updated}件を更新、${failures.length}件は状態を確認してください`
+    : `${updated}件を「${label}」に更新しました`);
+}
+
 function openOrderDetail(orderId) {
   const order = state.orders.find((entry) => entry.id === orderId);
   if (!order) return;
@@ -733,6 +927,7 @@ function openOrderDetail(orderId) {
       <div><strong>メール：</strong>${esc(buyerEmail || "未登録")}</div>
       ${distinctContact ? `<div><strong>連絡先：</strong>${esc(distinctContact)}</div>` : ""}
       <div><strong>メモ：</strong>${esc(order.note || "—")}</div>
+      ${order.trackingNumber ? `<div><strong>追跡番号：</strong><a class="tracking" href="https://trackings.post.japanpost.jp/services/srv/search/input?reqCodeNo=${encodeURIComponent(order.trackingNumber)}" target="_blank" rel="noopener">${esc(order.trackingNumber)}</a></div>` : ""}
     </div>
     ${orderEmailHtml(order)}
     ${order.campaignId === "official" ? `<div class="order-status-editor">
@@ -1045,6 +1240,23 @@ document.addEventListener("click", (event) => {
   if (event.target.closest("[data-close-sheet]")) { closeSheet(); return; }
   if (event.target.closest("[data-confirm-csv]")) { closeSheet(); runClickPostExport({ mode: "selected" }); return; }
   if (event.target.id === "sheet-backdrop") { closeSheet(); return; }
+  if (event.target.closest("[data-campaign-menu]")) { openCampaignMenu(); return; }
+  const campaignAction = event.target.closest("[data-campaign-action]");
+  if (campaignAction) {
+    if (campaignAction.dataset.campaignAction === "schedule") openCampaignSchedule();
+    else if (campaignAction.dataset.campaignAction === "bulk-status") openBulkStatusSheet();
+    return;
+  }
+  const saveSchedule = event.target.closest("[data-save-campaign-schedule]");
+  if (saveSchedule) {
+    saveCampaignSchedule(saveSchedule.dataset.saveCampaignSchedule, saveSchedule);
+    return;
+  }
+  const applyBulk = event.target.closest("[data-apply-bulk-status]");
+  if (applyBulk) {
+    applyBulkStatus(applyBulk);
+    return;
+  }
   const adminRoute = event.target.closest("[data-admin-route]");
   if (adminRoute) {
     window.dispatchEvent(new CustomEvent("admin-route-request", {
@@ -1104,6 +1316,7 @@ document.addEventListener("input", (event) => {
     input.focus();
     input.setSelectionRange(input.value.length, input.value.length);
   }
+  if (event.target.id === "bulk-status-select") updateBulkStatusCount();
   if (event.target.id === "user-search") {
     state.userSearch = event.target.value;
     renderUsers();
