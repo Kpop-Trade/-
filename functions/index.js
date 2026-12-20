@@ -2988,8 +2988,9 @@ function publicProfileLabel(value, max = 80) {
   return text && !PUBLIC_PROFILE_PLACEHOLDERS.has(text) ? text : "";
 }
 
-function publicProfileDisplayName(user, profile) {
-  const fields = ["nickname", "nickName", "username", "userName", "displayName", "display_name", "fullName"];
+function publicProfileDisplayName(user, profile, allowLegacyDisplayFields = false) {
+  const fields = ["nickname", "nickName", "username", "userName", "user_name"];
+  if (allowLegacyDisplayFields) fields.push("displayName", "display_name", "fullName");
   const sources = [profile || {}, user || {}];
   for (const field of fields) {
     for (const source of sources) {
@@ -3047,8 +3048,8 @@ exports.getPublicProfileStats = onCall(async (request) => {
     ? userSnapshot.get("profile")
     : {};
   const user = userSnapshot.exists ? (userSnapshot.data() || {}) : {};
-  let displayName = publicProfileDisplayName(user, profile);
-  if (!displayName) {
+  let displayName = publicProfileDisplayName(user, profile, !userSnapshot.exists);
+  if (!displayName && !userSnapshot.exists) {
     try {
       const authUser = await admin.auth().getUser(uid);
       displayName = publicProfileLabel(authUser.displayName);
