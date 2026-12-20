@@ -4772,7 +4772,7 @@ textarea::placeholder {
 }
 
 #posts-container:not(.home-theme-grouped) > *:nth-child(6n + 1),
-#posts-container:not(.home-theme-grouped) > *:nth-child(6n + 1) > div:first-child {
+#posts-container:not(.home-theme-grouped) > *:nth-child(6n + 1):not(.market-feed-skeleton) > div:first-child {
   display: block !important;
   grid-column: auto !important;
   grid-row: auto !important;
