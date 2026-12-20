@@ -116,7 +116,6 @@
       const back = listingPhotoPayload(list[i]).back;
       if (!back) continue;
       docs.push({
-        data: back,
         url: back,
         order: i,
         backOf: i,
@@ -163,7 +162,7 @@
     if (!blob || !blob.size) throw new Error("画像データが空です");
 
     const ext = extensionForMime(mime);
-    const safeKind = kind === "thumb" ? "thumb" : "full";
+    const safeKind = kind === "thumb" || kind === "back" ? kind : "full";
     const path = `listing-photos/${uid}/${postId}/${safeKind}_${Number(index) || 0}.${ext}`;
     const ref = storageRef(storage, path);
     const contentType = mime || "image/jpeg";

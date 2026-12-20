@@ -910,7 +910,9 @@ function defaultMyCardsAlbum(group) {
     };
 
     if (!Array.isArray(window.__sharedAllPosts)) window.__sharedAllPosts = [];
-    let currentUser = null, allPosts = window.__sharedAllPosts, unsubPosts = null, selectedMember = "すべて", selectedKpopGroup = window.getActiveKpopGroupFilter?.() || "すべて", kindFilter = "all", sortFilter = "random", bundleFilter = "all", searchText = "", activeOnly = false, currentDetailIndex = -1, imageSearchState = null, imageSearchToken = 0, imageSearchLoading = false, postImageVectorQueue = Promise.resolve(); window.currentUser = currentUser; window.currentUser = currentUser; window.currentUser = currentUser;
+    let currentUser = null, allPosts = window.__sharedAllPosts, unsubPosts = null, selectedMember = "すべて", selectedKpopGroup = window.getActiveKpopGroupFilter?.() || "すべて", kindFilter = "all", sortFilter = "random", bundleFilter = "all", searchText = "", activeOnly = false, currentDetailIndex = -1, imageSearchState = null, imageSearchToken = 0, imageSearchLoading = false, postImageVectorQueue = Promise.resolve();
+    const postImageVectorCache = new Map();
+    window.currentUser = currentUser; window.currentUser = currentUser; window.currentUser = currentUser;
     function assignAllPosts(next) {
       const list = Array.isArray(next) ? next : [];
       if (!Array.isArray(window.__sharedAllPosts)) window.__sharedAllPosts = [];
@@ -1052,9 +1054,6 @@ function defaultMyCardsAlbum(group) {
       const uploaded = [];
       const persist = window.ListingPersist;
       const storageApi = window.__listingStorage || { storage, storageRef, uploadBytes, getDownloadURL };
-      // 既定は dataURL 直保存（高速）。Storage 利用は明示オプトイン時のみ
-      // window.__listingPreferStorage = true かつ未失敗なら試行（2.2s で打ち切り）
-      const skipStorage = window.__listingPreferStorage !== true || window.__listingStorageUnavailable === true;
       for (let i = 0; i < list.length; i += 1) {
         const local = listingPhotoFullForSave(list[i]);
         if (!local) continue;
@@ -1067,9 +1066,8 @@ function defaultMyCardsAlbum(group) {
           uploaded.push(withBack({ full: local, thumb: localThumb }));
           continue;
         }
-        if (skipStorage || !persist?.uploadListingPhotoSet || !storageApi.storage) {
-          uploaded.push(withBack({ full: local, thumb: localThumb }));
-          continue;
+        if (!persist?.uploadListingPhotoSet || !storageApi.storage) {
+          throw new Error("画像を安全に保存できません。再読み込みしてから再試行してください");
         }
         try {
           const urls = await persist.uploadListingPhotoSet({
@@ -1081,16 +1079,41 @@ function defaultMyCardsAlbum(group) {
             postId,
             index: i,
             photo: list[i],
-            timeoutMs: 2200
+            timeoutMs: 15000
           });
           uploaded.push(withBack(urls));
         } catch (storageError) {
-          console.warn("listing storage upload failed, fallback to dataURL:", storageError);
-          window.__listingStorageUnavailable = true;
-          uploaded.push(withBack({ full: local, thumb: localThumb }));
+          console.error("listing storage upload failed:", storageError);
+          throw new Error("画像をクラウドストレージに保存できませんでした。通信環境を確認して再試行してください");
         }
       }
       return uploaded;
+    }
+    async function persistListingBackDocsToStorage(postId, photos) {
+      const docs = window.ListingPersist?.listingBackDocs?.(photos) || [];
+      if (!docs.length) return [];
+      const persist = window.ListingPersist;
+      const storageApi = window.__listingStorage || { storage, storageRef, uploadBytes, getDownloadURL };
+      if (!persist?.uploadListingImage || !storageApi.storage) {
+        throw new Error("裏面画像を安全に保存できません。再読み込みしてから再試行してください");
+      }
+      return Promise.all(docs.map(async (backDoc) => {
+        const source = backDoc.url || backDoc.data || "";
+        const url = source.startsWith("https://")
+          ? source
+          : await persist.uploadListingImage({
+            storage: storageApi.storage,
+            storageRef: storageApi.storageRef,
+            uploadBytes: storageApi.uploadBytes,
+            getDownloadURL: storageApi.getDownloadURL,
+            uid: currentUser.uid,
+            postId,
+            index: backDoc.backOf ?? backDoc.order,
+            source,
+            kind: "back"
+          });
+        return { ...backDoc, url };
+      }));
     }
     let sendingChatMessage = false, tradeActing = false, applyingToPost = false, submittingReview = false, submittingPriceOffer = false, submittingComment = false;
 
@@ -11117,7 +11140,7 @@ window.login = function() { if (typeof window.loginWithGoogle === "function") re
           const ref = doc(collection(db, "posts"));
           // 先に Storage へ上げ、HTTPS URL だけを Firestore に書く（blob: は絶対に保存しない）
           const uploadedPhotos = await persistListingPhotosToStorage(ref.id, item.photos);
-          const listingBackDocs = window.ListingPersist?.listingBackDocs?.(uploadedPhotos) || [];
+          const listingBackDocs = await persistListingBackDocsToStorage(ref.id, uploadedPhotos);
           if (!isBuy && uploadedPhotos.length < 1) {
             throw new Error("画像のアップロードに失敗しました。通信環境を確認して再試行してください");
           }
@@ -11200,7 +11223,6 @@ window.login = function() { if (typeof window.loginWithGoogle === "function") re
             const photoData = uploadedPhotos[photoIndex].full;
             if (!photoData) continue;
             photoWrites.push(addDoc(collection(db, "posts", ref.id, "photos"), sanitizeListingFirestoreData({
-              data: photoData,
               url: photoData,
               order: photoIndex,
               createdAt: serverTimestamp()
@@ -11210,7 +11232,6 @@ window.login = function() { if (typeof window.loginWithGoogle === "function") re
             const baseData = uploadedPhotos[0].full;
             if (baseData) {
               photoWrites.push(addDoc(collection(db, "posts", ref.id, "photos"), sanitizeListingFirestoreData({
-                data: baseData,
                 url: baseData,
                 order: -1,
                 role: "base",
@@ -11438,8 +11459,11 @@ window.login = function() { if (typeof window.loginWithGoogle === "function") re
       if (dl < todayStr()) return /* alert hidden */ console.log("締切は今日以降の日付を指定してください。");
       submittingGroup = true; const btn = document.getElementById("group-submit-btn"); btn.disabled = true; btn.innerText = "投稿中…";
       try {
-        const ref = await addDoc(collection(db, "posts"), {
-          kind: "group", kpopGroup, photoCount: postPhotos.length, thumb: postPhotos.length > 0 ? postPhotos[0].thumb : "",
+        const ref = doc(collection(db, "posts"));
+        const uploadedPhotos = await persistListingPhotosToStorage(ref.id, postPhotos);
+        const groupBacks = await persistListingBackDocsToStorage(ref.id, uploadedPhotos);
+        await setDoc(ref, {
+          kind: "group", kpopGroup, photoCount: uploadedPhotos.length, thumb: uploadedPhotos[0]?.thumb || "",
           isBuy: false, member, give, want: "", price, target, bundle, bundleNote: bundle === "ng" ? "" : bundleNote,
           shipping: ship, deadline: dl, description: desc, status: "active", joinsCount: 0,
           userId: currentUser.uid, userName: getMyDisplayName(), userPhoto: getMyProfilePhoto(),
@@ -11447,8 +11471,13 @@ window.login = function() { if (typeof window.loginWithGoogle === "function") re
           deviceId: getOrCreateDeviceId(),
           paymentMethod: "azukari"
         });
-        for (let i = 0; i < postPhotos.length; i++) await addDoc(collection(db, "posts", ref.id, "photos"), { data: postPhotos[i].full, order: i, createdAt: serverTimestamp() });
-        const groupBacks = window.ListingPersist?.listingBackDocs?.(postPhotos) || [];
+        for (let i = 0; i < uploadedPhotos.length; i++) {
+          await addDoc(collection(db, "posts", ref.id, "photos"), {
+            url: uploadedPhotos[i].full,
+            order: i,
+            createdAt: serverTimestamp()
+          });
+        }
         for (let b = 0; b < groupBacks.length; b++) {
           await addDoc(collection(db, "posts", ref.id, "photos"), { ...groupBacks[b], createdAt: serverTimestamp() });
         }
@@ -12387,6 +12416,36 @@ document.addEventListener("DOMContentLoaded",()=>{const mi=document.getElementBy
       if (leftNorm === 0 || rightNorm === 0) return null;
       return dot / Math.sqrt(leftNorm * rightNorm);
     }
+    async function loadPostImageVectors(posts) {
+      const byId = new Map();
+      const ids = [];
+      (Array.isArray(posts) ? posts : []).forEach((post) => {
+        if (!post?.id) return;
+        if (Array.isArray(post.imageVector)) {
+          postImageVectorCache.set(post.id, post.imageVector);
+          byId.set(post.id, post.imageVector);
+        } else if (postImageVectorCache.has(post.id)) {
+          byId.set(post.id, postImageVectorCache.get(post.id));
+        } else {
+          ids.push(post.id);
+        }
+      });
+      for (let offset = 0; offset < ids.length; offset += 30) {
+        const batch = ids.slice(offset, offset + 30);
+        const snapshot = await getDocs(query(
+          collection(db, "postImageVectors"),
+          where(documentId(), "in", batch),
+          limit(batch.length)
+        ));
+        snapshot.forEach((vectorDoc) => {
+          const vector = vectorDoc.data()?.vector;
+          if (!Array.isArray(vector) || vector.length !== 768) return;
+          postImageVectorCache.set(vectorDoc.id, vector);
+          byId.set(vectorDoc.id, vector);
+        });
+      }
+      return byId;
+    }
     function getImageSearchPostRanks() {
       if (!imageSearchState) return null;
       const matches = [];
@@ -12394,9 +12453,12 @@ document.addEventListener("DOMContentLoaded",()=>{const mi=document.getElementBy
         if (!post || !post.id || post.status !== "active") continue;
         const catalogMatch = imageSearchState.cards.find(candidate => catalogCardMatchesPost(candidate, post));
         let similarity = null;
-        if (Array.isArray(post.imageVector)) {
+        const postVector = imageSearchState.postVectors?.get(post.id)
+          || postImageVectorCache.get(post.id)
+          || post.imageVector;
+        if (Array.isArray(postVector)) {
           for (const queryVector of imageSearchState.vectors) {
-            const score = cosineSimilarity(queryVector, post.imageVector);
+            const score = cosineSimilarity(queryVector, postVector);
             if (score !== null && (similarity === null || score > similarity)) similarity = score;
           }
         }
@@ -12869,6 +12931,14 @@ window.renderHomeThemeSections = function(entries, cardHtmlById) {
           try { snap = await fetchPostsSnap(true, true); } catch (_) {}
         }
         const list = snap.docs.map(d => ({ id: d.id, ...d.data() }));
+        if (imageSearchState?.vectors?.length) {
+          try {
+            const vectors = await loadPostImageVectors(list);
+            vectors.forEach((vector, postId) => imageSearchState.postVectors.set(postId, vector));
+          } catch (error) {
+            console.warn("Loaded listing image-vector lookup failed:", error?.code || error);
+          }
+        }
         // フォールバック取得時はクライアント側で新しい順に寄せる
         if (list.length && list.every(x => x.createdAt)) {
           list.sort((a, b) => tsMillis(b.createdAt) - tsMillis(a.createdAt));
@@ -22389,9 +22459,12 @@ window.openAzukariApp = function() {
         const vectors = await extractListingImageVectors(dataUrl, false);
         if (!vectors.length) throw new Error("画像ベクトルを生成できませんでした");
         const imageVector = vectors[0];
-        await updateDoc(doc(db, "posts", postId), { imageVector });
-        const localPost = allPosts.find(post => post.id === postId);
-        if (localPost) localPost.imageVector = imageVector;
+        await setDoc(doc(db, "postImageVectors", postId), {
+          postId,
+          vector: imageVector,
+          updatedAt: serverTimestamp()
+        });
+        postImageVectorCache.set(postId, imageVector);
       } catch (error) {
         console.warn("Post image vector save failed:", postId, error?.code || error);
       }
@@ -22843,7 +22916,15 @@ window.openAzukariApp = function() {
           renderPosts();
           return;
         }
-        imageSearchState = { cards, vectors };
+        let postVectors = new Map();
+        if (vectors.length) {
+          try {
+            postVectors = await loadPostImageVectors(allPosts);
+          } catch (error) {
+            console.warn("Listing image-vector lookup failed:", error?.code || error);
+          }
+        }
+        imageSearchState = { cards, vectors, postVectors };
         updateImageSearchControls(true, "画像検索結果（一致度順）");
         window.setAiScanBusy?.(false);
         if (aiSearchError) {
