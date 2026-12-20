@@ -46,6 +46,7 @@
     return {
       ready: false,
       active: false,
+      recruitmentStatus: "受付終了",
       title: "公式 共同購入",
       shippingFee: 0,
       photo: "",
@@ -159,10 +160,11 @@
       </div>
       <section class="cart-group">
         <h2>${esc(data.title || "公式 共同購入")}</h2>
+        <p class="cart-group-note">募集状態：${esc(data.recruitmentStatus || "受付終了")}</p>
         <p class="cart-group-note">同時発送される商品をまとめました。入金確認後にまとめて発送します。</p>
         ${data.roundReady ? `<p class="cart-group-note">ラウンド${esc(data.round)} · 次の枠まであと${esc(data.remainingMembers)}メンバー</p>` : `<p class="cart-group-note">${data.roundInventoryError ? "販売状況を取得できませんでした。公式共同購入を開いて再試行してください。" : "販売状況を確認中です。確認できるまでお申し込みいただけません。"}</p>`}
         ${rows || `<p class="cart-group-note">申し込める商品はありません。</p>`}
-        <button type="button" class="cart-outline" data-cart-checkout ${checked.length && data.ready && checked.every((line) => line.available) ? "" : "disabled"}>今すぐ申し込む</button>
+        <button type="button" class="cart-outline" data-cart-checkout ${checked.length && data.ready && data.active && checked.every((line) => line.available) ? "" : "disabled"}>今すぐ申し込む</button>
       </section>
       ${missingHtml}
       <section class="cart-summary" aria-label="ご注文金額">
@@ -172,7 +174,7 @@
         <hr>
         <p class="is-total"><span>合計想定金額</span><strong>${yen(total)}</strong></p>
       </section>
-      <button type="button" class="cart-pay" data-cart-checkout ${checked.length && data.ready && checked.every((line) => line.available) ? "" : "disabled"}>選択した商品を申し込む</button>`
+      <button type="button" class="cart-pay" data-cart-checkout ${checked.length && data.ready && data.active && checked.every((line) => line.available) ? "" : "disabled"}>選択した商品を申し込む</button>`
       : `<div class="cart-empty">
           <div class="cart-empty-icon" aria-hidden="true"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.7"><path stroke-linecap="round" stroke-linejoin="round" d="M3 4h2.2l1.2 11.2a1.6 1.6 0 001.6 1.4H17a1.6 1.6 0 001.56-1.25L20.2 8H6.2"/><circle cx="9" cy="20" r="1.2" fill="currentColor" stroke="none"/><circle cx="17" cy="20" r="1.2" fill="currentColor" stroke="none"/></svg></div>
           <p>カートに商品が入っていません（公式・共同購入の商品がここに入ります）</p>
@@ -194,7 +196,7 @@
 
   function shop() {
     const data = detail();
-    if (data.active && typeof window.openGoBankSheet === "function") {
+    if (data.ready && typeof window.openGoBankSheet === "function") {
       window.openGoBankSheet();
       return;
     }
