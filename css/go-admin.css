@@ -155,6 +155,7 @@ h3 { margin-bottom: 8px; font-size: 14px; }
   border: 0; border-top: 1px solid var(--border); color: var(--ink); background: #fff;
   text-align: left; font-weight: 650;
 }
+.campaign-action-row-danger { color: #b42318; background: #fff7f6; }
 .campaign-schedule-field { display: grid; gap: 6px; margin-top: 12px; color: var(--ink); font-size: 12px; font-weight: 650; }
 .warning-box { margin: 9px 0; padding: 9px; border: 1px solid var(--warn-border); border-radius: 10px; color: var(--warn-ink); background: var(--warn-bg); font-size: 12px; }
 .order-row { margin-top: 9px; padding: 10px; border: 1px solid var(--border); border-radius: 12px; background: #fff; }

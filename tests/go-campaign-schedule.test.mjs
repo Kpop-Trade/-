@@ -20,6 +20,7 @@ test("classifies campaign reception using inclusive start and exclusive end time
 test("manual deactivation closes reception when the date window is otherwise open", () => {
   assert.equal(goCampaignStatus({ active: false, startAt, endAt }, startAt.getTime()), "受付終了");
   assert.equal(goCampaignStatus({ active: true }), "受付中");
+  assert.equal(goCampaignStatus({ active: true, deleted: true }), "受付終了");
 });
 
 test("converts date inputs in Japan time to and from Firestore dates", () => {

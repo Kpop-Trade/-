@@ -6514,6 +6514,7 @@ const GO_ROUND_ACTIVE_STATUSES = new Set([
 ]);
 
 function goCampaignRecruitmentStatus(campaign, nowMillis = Date.now()) {
+  if (campaign?.deleted === true || campaign?.deletedAt) return "受付終了";
   const dateMillis = (value) => {
     if (typeof value?.toMillis === "function") return value.toMillis();
     if (value instanceof Date) return value.getTime();
@@ -6535,6 +6536,9 @@ function goMemberKey(member) {
 }
 
 function goOfferedMembers(campaign) {
+  const selectedMemberIds = Array.isArray(campaign?.selectedMemberIds)
+    ? new Set(campaign.selectedMemberIds.map(String))
+    : null;
   return (Array.isArray(campaign?.members) ? campaign.members : [])
     .filter((member) => Number(member.unitPrice) > 0 && (member.name || member.memberName))
     .map((member) => ({
@@ -6543,7 +6547,8 @@ function goOfferedMembers(campaign) {
       unitPrice: Math.floor(Number(member.unitPrice) || 0),
       kind: String(member.kind || member.type || member.category || member.option || "").trim()
     }))
-    .filter((member) => member.id && member.unitPrice > 0);
+    .filter((member) => member.id && member.unitPrice > 0
+      && (!selectedMemberIds || selectedMemberIds.has(member.id)));
 }
 
 function goInventoryRef(campaignId) {
