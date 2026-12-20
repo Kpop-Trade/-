@@ -101,11 +101,7 @@
   }
 
   function displayName() {
-    try {
-      const named = window.getMyDisplayName?.();
-      if (named) return String(named).slice(0, 40);
-    } catch (_) {}
-    return String(currentUser()?.displayName || "ユーザー").slice(0, 40);
+    return String(window.getMyDisplayName?.() || "ユーザー").slice(0, 40);
   }
 
   function isInApp() {

@@ -112,8 +112,9 @@
       state.listLoaded = false;
       state.partnerUid = "";
     }
-    const name = document.getElementById("mypage-name")?.textContent?.trim() ||
-      user?.displayName || user?.email || "ユーザー";
+    const name = window.getMyDisplayName?.() ||
+      document.getElementById("mypage-name")?.textContent?.trim() ||
+      user?.email || "ユーザー";
     const avatar = document.getElementById("venue-my-avatar");
     const fallback = document.getElementById("venue-my-avatar-fallback");
     const image = typeof window.getAppProfilePhoto === "function"

@@ -5346,7 +5346,7 @@ html.kp-ptr-pulling body {
   </div>
   <script type="module">
     import { initializeApp, getApps, getApp } from "https://www.gstatic.com/firebasejs/10.8.0/firebase-app.js";
-    import { getAuth, GoogleAuthProvider, signInWithPopup, signInWithRedirect, getRedirectResult, onAuthStateChanged, signOut, updateProfile, signInWithCustomToken } from "https://www.gstatic.com/firebasejs/10.8.0/firebase-auth.js";
+    import { getAuth, GoogleAuthProvider, signInWithPopup, signInWithRedirect, getRedirectResult, onAuthStateChanged, signOut, signInWithCustomToken } from "https://www.gstatic.com/firebasejs/10.8.0/firebase-auth.js";
     import { collection, collectionGroup, addDoc, getDocs, getDoc, getDocFromServer, doc, setDoc, updateDoc, deleteDoc, deleteField, query, where, orderBy, limit, startAfter, onSnapshot, serverTimestamp, increment, runTransaction, writeBatch } from "https://www.gstatic.com/firebasejs/10.8.0/firebase-firestore.js";
     import { getFunctions, httpsCallable } from "https://www.gstatic.com/firebasejs/10.8.0/firebase-functions.js";
     import { getStorage, ref as storageRef, uploadBytes, getDownloadURL } from "https://www.gstatic.com/firebasejs/10.8.0/firebase-storage.js";
@@ -7927,14 +7927,26 @@ window.ILLIT_CARD_ALBUMS = ILLIT_CARD_ALBUMS;
       return [user?.displayName, ...providerNames]
         .find((name) => typeof name === "string" && name.trim())?.trim() || "匿名ファン";
     }
+    function getInitialUserProfilePhoto(user) {
+      const providerPhotos = Array.isArray(user?.providerData)
+        ? user.providerData.map((provider) => provider?.photoURL)
+        : [];
+      return [user?.photoURL, ...providerPhotos].find(isProfilePhotoSource) || "";
+    }
     async function initializeMissingUserProfile(user, ref) {
-      const candidate = getInitialUserProfileName(user);
-      const nickname = candidate && candidate !== "匿名ファン" ? candidate : "";
       await runTransaction(db, async (transaction) => {
         const snap = await transaction.get(ref);
         if (snap.exists()) return;
+        const candidate = getInitialUserProfileName(user);
+        const nickname = candidate && candidate !== "匿名ファン" ? candidate : "";
+        const photo = getInitialUserProfilePhoto(user);
         transaction.set(ref, {
-          ...(nickname ? { profile: { nickname } } : {}),
+          ...(nickname || photo ? {
+            profile: {
+              ...(nickname ? { nickname } : {}),
+              ...(photo ? { photo, avatarUrl: photo, photoURL: photo, photoUpdatedAt: serverTimestamp() } : {})
+            }
+          } : {}),
           deviceId: getOrCreateDeviceId(),
           updatedAt: serverTimestamp()
         }, { merge: true });
@@ -9153,14 +9165,15 @@ window.ILLIT_CARD_ALBUMS = ILLIT_CARD_ALBUMS;
         if (isProfilePhotoSource(profile.photo)) return profile.photo;
         if (profile.photo === "" || profile.photo == null) return "";
       }
-      const canonical = [profile.photo, data?.photo].find(isProfilePhotoSource);
-      if (canonical) return canonical;
-      const aliases = ["avatar", "avatarUrl", "avatarURL", "icon", "iconUrl", "iconURL", "image", "imageUrl", "imageURL", "profilePhoto", "profileImage", "photoUrl", "photoURL"];
-      const authPhoto = currentUser?.photoURL || "";
       const providerPhotos = new Set(
-        [authPhoto, ...(Array.isArray(currentUser?.providerData) ? currentUser.providerData.map((p) => p?.photoURL) : [])]
+        [currentUser?.photoURL, ...(Array.isArray(currentUser?.providerData) ? currentUser.providerData.map((p) => p?.photoURL) : [])]
           .filter(isProfilePhotoSource)
       );
+      const canonical = [profile.photo, data?.photo].find(photo =>
+        isProfilePhotoSource(photo) && (profile.photoUpdatedAt || !providerPhotos.has(photo))
+      );
+      if (canonical) return canonical;
+      const aliases = ["avatar", "avatarUrl", "avatarURL", "icon", "iconUrl", "iconURL", "image", "imageUrl", "imageURL", "profilePhoto", "profileImage", "photoUrl", "photoURL"];
       const aliasCandidates = [profile, data || {}]
         .flatMap(source => aliases.map(field => source[field]))
         .filter(isProfilePhotoSource)
@@ -9209,13 +9222,9 @@ window.ILLIT_CARD_ALBUMS = ILLIT_CARD_ALBUMS;
       if (data) {
         const storedPhoto = getFirestoreProfilePhoto(data.firestoreDocument || data);
         if (storedPhoto !== null) return storedPhoto;
-        return authProfilePhoto();
+        return "";
       }
       return "";
-    }
-    function authProfilePhoto() {
-      const providers = Array.isArray(currentUser?.providerData) ? currentUser.providerData : [];
-      return [currentUser?.photoURL, ...providers.map((provider) => provider?.photoURL)].find(isProfilePhotoSource) || "";
     }
     if (!window.__appMainOwnsFirestoreSubscriptions || typeof window.getMyProfilePhoto !== "function") {
       window.getMyProfilePhoto = getMyProfilePhoto;
@@ -9252,13 +9261,17 @@ window.ILLIT_CARD_ALBUMS = ILLIT_CARD_ALBUMS;
       const sources = owned
         ? [userData.firestoreDocument || {}, { profile: userData.profile || {} }, userData]
         : [];
+      const providerNames = new Set([
+        currentUser.displayName,
+        ...(Array.isArray(currentUser.providerData) ? currentUser.providerData.map((provider) => provider?.displayName) : [])
+      ].filter(isUsableProfileName).map((name) => String(name).trim()));
       for (const data of sources) {
         const nick = readProfileName(data, nicknameFields);
         if (nick) return nick;
       }
       for (const data of sources) {
         const storedName = readProfileName(data, displayFields);
-        if (storedName) return storedName;
+        if (storedName && !providerNames.has(storedName)) return storedName;
       }
       if (owned) {
         const handle = [userData.xUsername, userData.profile?.xId, userData.profile?.xUsername, userData.firestoreDocument?.xUsername]
@@ -9273,11 +9286,6 @@ window.ILLIT_CARD_ALBUMS = ILLIT_CARD_ALBUMS;
         }
         return "匿名ファン";
       }
-      const providerNames = Array.isArray(currentUser.providerData)
-        ? currentUser.providerData.map((provider) => provider?.displayName)
-        : [];
-      const authName = [currentUser.displayName, ...providerNames].find(isUsableProfileName);
-      if (authName) return String(authName).trim();
       return "匿名ファン";
     }
     if (!window.__appMainOwnsFirestoreSubscriptions || typeof window.getMyDisplayName !== "function") {
@@ -9487,8 +9495,7 @@ window.ILLIT_CARD_ALBUMS = ILLIT_CARD_ALBUMS;
       const userErr = document.getElementById("onboarding-username-error");
       if (username) {
         const existing = getOnboardingDisplayNameCandidate();
-        const authName = String(currentUser.displayName || "").trim();
-        username.value = existing && existing !== "匿名ファン" ? existing : (authName || "");
+        username.value = existing && existing !== "匿名ファン" ? existing : "";
       }
       const pending = getPendingInviteCode();
       const alreadyReferred = !!userData.referredBy;
@@ -9588,7 +9595,7 @@ window.ILLIT_CARD_ALBUMS = ILLIT_CARD_ALBUMS;
           if (status) status.textContent = "写真をアップロード中…";
           photoURL = await withOnboardingTimeout(uploadOnboardingAvatar(onboardingPendingPhoto), 20000);
         } else {
-          photoURL = getMyProfilePhoto() || String(currentUser.photoURL || "");
+          photoURL = getMyProfilePhoto();
         }
         if (String(photoURL).startsWith("data:") || String(photoURL).length > 2000) photoURL = "";
 
@@ -9617,12 +9624,10 @@ window.ILLIT_CARD_ALBUMS = ILLIT_CARD_ALBUMS;
         const userExists = (await withOnboardingTimeout(getDoc(userRef), 12000)).exists();
         const payload = {
           profile: profilePatch,
-          displayName,
           isProfileCompleted: true,
           onboardingCompleted: true,
           updatedAt: serverTimestamp()
         };
-        if (photoURL) payload.photoURL = photoURL;
         if (!userExists) payload.deviceId = getOrCreateDeviceId();
         await withOnboardingTimeout(setDoc(userRef, payload, { merge: true }), 20000);
         userData.profile = profilePatch;
@@ -9630,23 +9635,13 @@ window.ILLIT_CARD_ALBUMS = ILLIT_CARD_ALBUMS;
         userData.firestoreDocument = {
           ...(userData.firestoreDocument || {}),
           profile: profilePatch,
-          displayName,
-          photoURL: photoURL || "",
           isProfileCompleted: true,
           onboardingCompleted: true
         };
         profileDataUid = currentUser.uid;
         profileDataServerConfirmedUid = currentUser.uid;
+        window.saveLocalProfileCache?.(currentUser.uid, userData.firestoreDocument);
         markProfileOnboardingDone(currentUser.uid);
-        try {
-          await withOnboardingTimeout(updateProfile(currentUser, {
-            displayName,
-            ...(photoURL ? { photoURL } : {})
-          }), 12000);
-        } catch (authErr) {
-          console.warn("Auth updateProfile skipped:", authErr?.code || authErr);
-        }
-
         try {
           const nameEl = document.getElementById("user-name");
           if (nameEl) nameEl.innerText = getMyDisplayName();
@@ -10807,26 +10802,25 @@ window.ILLIT_CARD_ALBUMS = ILLIT_CARD_ALBUMS;
         const pictureUrl = /^https:\/\//i.test(String(data.pictureUrl || data.linePictureUrl || ""))
           ? String(data.pictureUrl || data.linePictureUrl)
           : "";
-        const authProfile = {};
-        if (displayName && !credential.user.displayName) authProfile.displayName = displayName;
-        if (pictureUrl && !credential.user.photoURL) authProfile.photoURL = pictureUrl;
-        if (Object.keys(authProfile).length) await updateProfile(credential.user, authProfile);
-
         try {
           const userRef = doc(db, "users", credential.user.uid);
-          const userSnapshot = await getDoc(userRef);
-          const currentProfile = userSnapshot.exists() && userSnapshot.data()?.profile
-            && typeof userSnapshot.data().profile === "object"
-            ? userSnapshot.data().profile
-            : {};
-          const profile = { ...currentProfile };
-          if (!String(profile.nickname || profile.displayName || "").trim() && displayName) profile.nickname = displayName;
-          if (!String(profile.photoURL || profile.photoUrl || profile.avatarUrl || "").trim() && pictureUrl) {
-            profile.photoURL = pictureUrl;
-            profile.photo = pictureUrl;
-            profile.photoUpdatedAt = serverTimestamp();
-          }
-          if (Object.keys(profile).length) await setDoc(userRef, { profile, updatedAt: serverTimestamp() }, { merge: true });
+          await runTransaction(db, async (transaction) => {
+            const userSnapshot = await transaction.get(userRef);
+            if (userSnapshot.exists()) return;
+            const profile = {
+              ...(displayName ? { nickname: displayName } : {}),
+              ...(pictureUrl ? {
+                photo: pictureUrl,
+                avatarUrl: pictureUrl,
+                photoURL: pictureUrl,
+                photoUpdatedAt: serverTimestamp()
+              } : {})
+            };
+            transaction.set(userRef, {
+              ...(Object.keys(profile).length ? { profile } : {}),
+              updatedAt: serverTimestamp()
+            }, { merge: true });
+          });
         } catch (profileError) {
           console.warn("LINE profile sync was skipped:", profileError?.code || profileError);
         }
@@ -13947,7 +13941,7 @@ window.ILLIT_CARD_ALBUMS = ILLIT_CARD_ALBUMS;
         ? (selfName && selfName !== "匿名ファン" ? selfName : (serverName && serverName !== "匿名ファン" ? serverName : selfName))
         : (displayName && displayName !== "ユーザー" ? displayName : profileStats.displayName || "ユーザー");
       let photo = isSelf
-        ? (window.getAppProfilePhoto?.() || getMyProfilePhoto() || profileStats.avatarUrl || currentUser?.photoURL || photoUrl || "")
+        ? (window.getAppProfilePhoto?.() || getMyProfilePhoto() || profileStats.avatarUrl || photoUrl || "")
         : (profileStats.avatarUrl || photoUrl || "");
       if (!isSelf && (!photo || !isProfilePhotoSource(photo)) && listings.length) {
         const hit = listings.find(p => p.userPhoto && isProfilePhotoSource(p.userPhoto));

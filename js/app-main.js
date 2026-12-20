@@ -191,7 +191,7 @@ function ensureMyPageLoginButton(user) {
 })();
 
     import { initializeApp, getApps, getApp } from "https://www.gstatic.com/firebasejs/10.8.0/firebase-app.js";
-    import { getAuth, GoogleAuthProvider, TwitterAuthProvider, signInWithPopup, signInWithRedirect, linkWithPopup, linkWithRedirect, getRedirectResult, getAdditionalUserInfo, onAuthStateChanged, signOut, updateProfile, signInWithCustomToken } from "https://www.gstatic.com/firebasejs/10.8.0/firebase-auth.js";
+    import { getAuth, GoogleAuthProvider, TwitterAuthProvider, signInWithPopup, signInWithRedirect, linkWithPopup, linkWithRedirect, getRedirectResult, getAdditionalUserInfo, onAuthStateChanged, signOut, signInWithCustomToken } from "https://www.gstatic.com/firebasejs/10.8.0/firebase-auth.js";
     import { collection, collectionGroup, addDoc, getDocs, getDoc, getDocFromServer, doc, setDoc, updateDoc, deleteDoc, deleteField, query, where, orderBy, limit, startAfter, onSnapshot, serverTimestamp, increment, runTransaction, writeBatch, getCountFromServer, documentId } from "https://www.gstatic.com/firebasejs/10.8.0/firebase-firestore.js";
     import { getFunctions, httpsCallable } from "https://www.gstatic.com/firebasejs/10.8.0/firebase-functions.js";
     import { getStorage, ref as storageRef, uploadBytes, getDownloadURL } from "https://www.gstatic.com/firebasejs/10.8.0/firebase-storage.js";
@@ -573,10 +573,6 @@ window.__autoGoRefs = {
       if (!data.customToken) throw new Error("Custom token was not returned");
       const credential = await signInWithCustomToken(auth, data.customToken);
       const xUser = data.xUser || {};
-      const authProfile = {};
-      if (xUser.name && !credential.user.displayName) authProfile.displayName = xUser.name;
-      if (xUser.profile_image_url && !credential.user.photoURL) authProfile.photoURL = xUser.profile_image_url;
-      if (Object.keys(authProfile).length) await updateProfile(credential.user, authProfile);
       applyXUserToLocalProfile(xUser);
       rememberAuthProvider("twitter");
       if (typeof auth.authStateReady === "function") await auth.authStateReady();
@@ -4742,14 +4738,26 @@ window.triggerHeartPop = function(button) {
       return [user?.displayName, ...providerNames]
         .find((name) => typeof name === "string" && name.trim())?.trim() || "匿名ファン";
     }
+    function getInitialUserProfilePhoto(user) {
+      const providerPhotos = Array.isArray(user?.providerData)
+        ? user.providerData.map((provider) => provider?.photoURL)
+        : [];
+      return [user?.photoURL, ...providerPhotos].find(isProfilePhotoSource) || "";
+    }
     async function initializeMissingUserProfile(user, ref) {
-      const candidate = getInitialUserProfileName(user);
-      const nickname = candidate && candidate !== "匿名ファン" ? candidate : "";
       await runTransaction(db, async (transaction) => {
         const snap = await transaction.get(ref);
         if (snap.exists()) return;
+        const candidate = getInitialUserProfileName(user);
+        const nickname = candidate && candidate !== "匿名ファン" ? candidate : "";
+        const photo = getInitialUserProfilePhoto(user);
         transaction.set(ref, {
-          ...(nickname ? { profile: { nickname } } : {}),
+          ...(nickname || photo ? {
+            profile: {
+              ...(nickname ? { nickname } : {}),
+              ...(photo ? { photo, avatarUrl: photo, photoURL: photo, photoUpdatedAt: serverTimestamp() } : {})
+            }
+          } : {}),
           deviceId: window.getOrCreateDeviceId(),
           updatedAt: serverTimestamp()
         }, { merge: true });
@@ -8062,15 +8070,16 @@ window.triggerHeartPop = function(button) {
         if (isProfilePhotoSource(profile.photo)) return profile.photo;
         if (profile.photo === "" || profile.photo == null) return "";
       }
-      // Canonical app fields first (never let stale avatarUrl/photoURL override profile.photo).
-      const canonical = [profile.photo, data?.photo].find(isProfilePhotoSource);
-      if (canonical) return canonical;
-      const aliases = ["avatar", "avatarUrl", "avatarURL", "icon", "iconUrl", "iconURL", "image", "imageUrl", "imageURL", "profilePhoto", "profileImage", "photoUrl", "photoURL"];
-      const authPhoto = currentUser?.photoURL || "";
+      // Canonical app fields first, but don't treat an unmarked provider photo as an app photo.
       const providerPhotos = new Set(
-        [authPhoto, ...(Array.isArray(currentUser?.providerData) ? currentUser.providerData.map((p) => p?.photoURL) : [])]
+        [currentUser?.photoURL, ...(Array.isArray(currentUser?.providerData) ? currentUser.providerData.map((p) => p?.photoURL) : [])]
           .filter(isProfilePhotoSource)
       );
+      const canonical = [profile.photo, data?.photo].find(photo =>
+        isProfilePhotoSource(photo) && (profile.photoUpdatedAt || !providerPhotos.has(photo))
+      );
+      if (canonical) return canonical;
+      const aliases = ["avatar", "avatarUrl", "avatarURL", "icon", "iconUrl", "iconURL", "image", "imageUrl", "imageURL", "profilePhoto", "profileImage", "photoUrl", "photoURL"];
       const aliasCandidates = [profile, data || {}]
         .flatMap(source => aliases.map(field => source[field]))
         .filter(isProfilePhotoSource)
@@ -8118,17 +8127,13 @@ window.triggerHeartPop = function(button) {
       const data = ownedAppProfileData();
       if (data) {
         const storedPhoto = getFirestoreProfilePhoto(data);
-        // null = never set in app doc → Auth only after Firestore is known
+        // Auth identity is copied to Firestore only during first registration.
         // "" = explicitly cleared in app → initials
         if (storedPhoto !== null) return storedPhoto;
-        return authProfilePhoto();
+        return "";
       }
       // Profile doc not loaded yet: do not flash the Google photo.
       return "";
-    }
-    function authProfilePhoto() {
-      const providers = Array.isArray(currentUser?.providerData) ? currentUser.providerData : [];
-      return [currentUser?.photoURL, ...providers.map((provider) => provider?.photoURL)].find(isProfilePhotoSource) || "";
     }
     window.getMyProfilePhoto = getMyProfilePhoto;
     window.getAppProfilePhoto = function() {
@@ -8190,13 +8195,17 @@ window.triggerHeartPop = function(button) {
       const sources = owned
         ? [userData.firestoreDocument || {}, { profile: userData.profile || {} }, userData]
         : [];
+      const providerNames = new Set([
+        currentUser.displayName,
+        ...(Array.isArray(currentUser.providerData) ? currentUser.providerData.map((provider) => provider?.displayName) : [])
+      ].filter(isUsableProfileName).map((name) => String(name).trim()));
       for (const data of sources) {
         const nick = readProfileName(data, nicknameFields);
         if (nick) return nick;
       }
       for (const data of sources) {
         const storedName = readProfileName(data, displayFields);
-        if (storedName) return storedName;
+        if (storedName && !providerNames.has(storedName)) return storedName;
       }
       if (owned) {
         const handle = [userData.xUsername, userData.profile?.xId, userData.profile?.xUsername, userData.firestoreDocument?.xUsername]
@@ -8211,11 +8220,6 @@ window.triggerHeartPop = function(button) {
         }
         return "匿名ファン";
       }
-      const providerNames = Array.isArray(currentUser.providerData)
-        ? currentUser.providerData.map((provider) => provider?.displayName)
-        : [];
-      const authName = [currentUser.displayName, ...providerNames].find(isUsableProfileName);
-      if (authName) return String(authName).trim();
       return "匿名ファン";
     }
     window.getMyDisplayName = getMyDisplayName;
@@ -8434,8 +8438,7 @@ window.triggerHeartPop = function(button) {
       const userErr = document.getElementById("onboarding-username-error");
       if (username) {
         const existing = getOnboardingDisplayNameCandidate();
-        const authName = String(currentUser.displayName || "").trim();
-        username.value = existing && existing !== "匿名ファン" ? existing : (authName || "");
+        username.value = existing && existing !== "匿名ファン" ? existing : "";
       }
       const pending = getPendingInviteCode();
       const alreadyReferred = !!userData.referredBy;
@@ -8539,7 +8542,7 @@ window.triggerHeartPop = function(button) {
           if (status) status.textContent = "写真をアップロード中…";
           photoURL = await withOnboardingTimeout(uploadOnboardingAvatar(onboardingPendingPhoto), 20000);
         } else {
-          photoURL = getMyProfilePhoto() || String(currentUser.photoURL || "");
+          photoURL = getMyProfilePhoto();
         }
         if (String(photoURL).startsWith("data:") || String(photoURL).length > 2000) photoURL = "";
 
@@ -8568,12 +8571,10 @@ window.triggerHeartPop = function(button) {
         const userExists = (await withOnboardingTimeout(getDoc(userRef), 12000)).exists();
         const payload = {
           profile: profilePatch,
-          displayName,
           isProfileCompleted: true,
           onboardingCompleted: true,
           updatedAt: serverTimestamp()
         };
-        if (photoURL) payload.photoURL = photoURL;
         if (!userExists) payload.deviceId = getOrCreateDeviceId();
         await withOnboardingTimeout(setDoc(userRef, payload, { merge: true }), 20000);
         userData.profile = profilePatch;
@@ -8581,23 +8582,13 @@ window.triggerHeartPop = function(button) {
         userData.firestoreDocument = {
           ...(userData.firestoreDocument || {}),
           profile: profilePatch,
-          displayName,
-          photoURL: photoURL || "",
           isProfileCompleted: true,
           onboardingCompleted: true
         };
         profileDataUid = currentUser.uid;
         profileDataServerConfirmedUid = currentUser.uid;
+        window.saveLocalProfileCache?.(currentUser.uid, userData.firestoreDocument);
         markProfileOnboardingDone(currentUser.uid);
-        try {
-          await withOnboardingTimeout(updateProfile(currentUser, {
-            displayName,
-            ...(photoURL ? { photoURL } : {})
-          }), 12000);
-        } catch (authErr) {
-          console.warn("Auth updateProfile skipped:", authErr?.code || authErr);
-        }
-
         try {
           await withOnboardingTimeout(syncOwnListingProfile(), 12000);
         } catch (syncError) {
@@ -15317,7 +15308,7 @@ window.renderHomeThemeSections = function(entries, cardHtmlById) {
         ? String(stats.profileAccentColor || selfProfile.profileAccentColor)
         : "#a04f9d";
       const displayPhoto = isProfileEditing ? (editorDraft.avatarDataUrl || photo) : (isSelf
-        ? [getMyProfilePhoto(), window.getAppProfilePhoto?.(), photo, stats.avatarUrl, currentUser?.photoURL]
+        ? [getMyProfilePhoto(), window.getAppProfilePhoto?.(), photo, stats.avatarUrl]
             .find((value) => isProfilePhotoSource(value)) || ""
         : (isProfilePhotoSource(photo) ? photo : (isProfilePhotoSource(stats.avatarUrl) ? stats.avatarUrl : photo || "")));
       const avatar = displayPhoto && isProfilePhotoSource(displayPhoto)

@@ -108,10 +108,10 @@
   }
 
   function username() {
-    const user = window.currentUser;
+    const profileName = window.getMyDisplayName?.();
+    if (profileName) return String(profileName);
     const pageName = byId("mypage-name")?.textContent?.trim();
-    if (pageName && pageName !== "ゲスト") return pageName;
-    return String(user?.displayName || "K-POP Fan");
+    return pageName && pageName !== "ゲスト" ? pageName : "K-POP Fan";
   }
 
   function uid() {
@@ -1956,7 +1956,7 @@
     const state = getUnlockState();
     const payload = {
       userId: window.currentUser.uid,
-      userName: String(window.getMyDisplayName?.() || window.currentUser.displayName || "user").slice(0, 80),
+      userName: String(window.getMyDisplayName?.() || "user").slice(0, 80),
       subject: "binder_unlock",
       type: "binder_unlock_request",
       body: reason.slice(0, 1200),

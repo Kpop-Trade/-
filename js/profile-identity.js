@@ -78,23 +78,18 @@
     return "";
   }
 
-  function authName(user) {
-    const providers = Array.isArray(user?.providerData) ? user.providerData : [];
-    const names = [user?.displayName, ...providers.map((provider) => provider?.displayName)];
-    const found = names.find(usableName);
-    return found ? String(found).trim() : "";
-  }
-
-  function authPhoto(user) {
-    const providers = Array.isArray(user?.providerData) ? user.providerData : [];
-    return [user?.photoURL, ...providers.map((provider) => provider?.photoURL)].find(isPhotoSource) || "";
-  }
-
   function providerPhotoSet(user) {
     const providers = Array.isArray(user?.providerData) ? user.providerData : [];
     return new Set(
       [user?.photoURL, ...providers.map((provider) => provider?.photoURL)].filter(isPhotoSource)
     );
+  }
+
+  function providerNames(user) {
+    const providers = Array.isArray(user?.providerData) ? user.providerData : [];
+    return new Set([user?.displayName, ...providers.map((provider) => provider?.displayName)]
+      .filter(usableName)
+      .map((name) => String(name).trim()));
   }
 
   function firestorePhoto(data, user) {
@@ -103,9 +98,11 @@
       if (isPhotoSource(profile.photo)) return profile.photo;
       if (profile.photo === "" || profile.photo == null) return "";
     }
-    const canonical = [profile.photo, data?.photo].find(isPhotoSource);
-    if (canonical) return canonical;
     const blocked = providerPhotoSet(user);
+    const canonical = [profile.photo, data?.photo].find((photo) =>
+      isPhotoSource(photo) && (profile.photoUpdatedAt || !blocked.has(photo))
+    );
+    if (canonical) return canonical;
     const alias = [profile, data || {}]
       .flatMap((source) => PHOTO_ALIASES.map((field) => source?.[field]))
       .find((photo) => isPhotoSource(photo) && !blocked.has(photo));
@@ -115,35 +112,33 @@
     return null;
   }
 
-  function primarySource(user, localData) {
-    return identitySources(user, localData)[0] || null;
-  }
-
   function resolveDisplayName(user, localData) {
     if (!user) return "匿名ファン";
-    const data = primarySource(user, localData);
-    if (!data) return "";
-    const nick = readName(data, NICKNAME_FIELDS) || readName(data.firestoreDocument, NICKNAME_FIELDS);
-    if (nick) return nick;
-    const stored = readName(data, DISPLAY_FIELDS) || readName(data.firestoreDocument, DISPLAY_FIELDS);
-    if (stored) return stored;
-    const named = readName(data, ["name"]) || readName(data.firestoreDocument, ["name"]);
-    if (named) return named;
-    return authName(user) || "匿名ファン";
+    const providerNameSet = providerNames(user);
+    for (const data of identitySources(user, localData)) {
+      const nick = readName(data, NICKNAME_FIELDS) || readName(data.firestoreDocument, NICKNAME_FIELDS);
+      if (nick) return nick;
+      const stored = readName(data, DISPLAY_FIELDS) || readName(data.firestoreDocument, DISPLAY_FIELDS);
+      // Older onboarding wrote the provider label into Firestore; don't surface it as an app profile.
+      if (stored && !providerNameSet.has(stored)) return stored;
+      const named = readName(data, ["name"]) || readName(data.firestoreDocument, ["name"]);
+      if (named) return named;
+    }
+    return "匿名ファン";
   }
 
   function resolvePhoto(user, localData) {
     if (!user) return "";
-    const data = primarySource(user, localData);
-    if (!data) return "";
-    const doc = data.firestoreDocument && typeof data.firestoreDocument === "object" ? data.firestoreDocument : data;
-    const stored = firestorePhoto(doc, user);
-    if (stored !== null) return stored;
-    if (doc !== data) {
-      const nested = firestorePhoto(data, user);
-      if (nested !== null) return nested;
+    for (const data of identitySources(user, localData)) {
+      const doc = data.firestoreDocument && typeof data.firestoreDocument === "object" ? data.firestoreDocument : data;
+      const stored = firestorePhoto(doc, user);
+      if (stored !== null) return stored;
+      if (doc !== data) {
+        const nested = firestorePhoto(data, user);
+        if (nested !== null) return nested;
+      }
     }
-    return authPhoto(user);
+    return "";
   }
 
   function publishSharedProfile(patch) {
