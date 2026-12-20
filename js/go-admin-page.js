@@ -28,15 +28,21 @@ const PAID = new Set(["confirmed", "paid"]);
 const SHIP_READY = new Set(["confirmed", "paid", "preparing"]);
 const pageParams = new URLSearchParams(window.location.search);
 const requestedTab = pageParams.get("tab");
+const initialTab = {
+  dashboard: ["overview", "orders"],
+  orders: ["go", "orders"],
+  shipping: ["go", "shipping"],
+  history: ["go", "history"]
+}[requestedTab] || ["overview", "orders"];
 const app = getApps().length ? getApp() : initializeApp(firebaseConfig);
 const auth = getAuth(app);
 const db = getPersistentFirestore(app);
 const functions = getFunctions(app, "asia-northeast1");
 const state = {
   orders: [], shipping: new Map(), batches: [], emailLogs: [], adminNotifications: [], campaignRecords: new Map(),
-  campaignId: "", statusFilter: "all", search: "", selectedGroups: new Set(),
+  users: [], usersLoaded: false, reports: [], campaignId: "", statusFilter: "all", search: "", selectedGroups: new Set(),
+  mainTab: initialTab[0], goSub: initialTab[1], shipFilter: "ready", userFilter: "all", userSearch: "",
   trackingPreview: null,
-  activeTab: ["dashboard", "orders", "shipping", "history"].includes(requestedTab) ? requestedTab : "dashboard",
   deepLinkOrderId: pageParams.get("orderId") || ""
 };
 if (pageParams.get("filter") === "review") state.statusFilter = "review";
@@ -57,6 +63,7 @@ const campaigns = () => [...new Set([
 const filteredOrders = () => state.orders.filter((order) =>
   !state.campaignId || order.campaignId === state.campaignId);
 const allGroups = () => buildShipmentGroups(filteredOrders(), state.shipping);
+const activeReports = () => state.reports.filter((report) => (report.status || "open") !== "done");
 const groupReady = (group) => group.orders.every((order) => SHIP_READY.has(order.status))
   && !group.hasExistingShipment;
 const groupUnshipped = (group) => group.orders.every((order) => SHIP_READY.has(order.status))
@@ -89,33 +96,48 @@ async function loadData() {
     const shippingSnap = await getDoc(doc(db, "goOrders", order.id, "private", "shipping"));
     state.shipping.set(order.id, shippingSnap.exists() ? shippingSnap.data() : {});
   }));
-  const [batchSnap, emailSnap, campaignSnap, notificationSnap] = await Promise.all([
+  const [batchSnap, emailSnap, campaignSnap, notificationSnap, reportsSnap] = await Promise.all([
     getDocs(query(collection(db, "goClickPostBatches"), orderBy("createdAt", "desc"), limit(100))),
     getDocs(query(collection(db, "goShipmentEmailLogs"), orderBy("updatedAt", "desc"), limit(100))),
     getDocs(collection(db, "goCampaigns")),
-    getDocs(collection(db, "users", auth.currentUser.uid, "notifications"))
+    getDocs(collection(db, "users", auth.currentUser.uid, "notifications")),
+    getDocs(query(collection(db, "reports"), orderBy("createdAt", "desc")))
   ]);
   state.batches = batchSnap.docs.map((entry) => ({ id: entry.id, ...entry.data() }));
   state.emailLogs = emailSnap.docs.map((entry) => ({ id: entry.id, ...entry.data() }));
   state.adminNotifications = notificationSnap.docs
     .map((entry) => ({ id: entry.id, ...entry.data() }))
     .sort((a, b) => (b.createdAt?.toMillis?.() || 0) - (a.createdAt?.toMillis?.() || 0));
+  state.reports = reportsSnap.docs.map((entry) => ({ id: entry.id, ...entry.data() }));
   state.campaignRecords = new Map(campaignSnap.docs.map((entry) => [entry.id, entry.data()]));
   const ids = campaigns();
   if (state.campaignId && !ids.includes(state.campaignId)) state.campaignId = "";
   render();
   renderNotificationBadge();
   if (state.deepLinkOrderId) {
+    state.mainTab = "go";
+    state.goSub = "orders";
+    render();
     const target = document.getElementById(`go-order-${state.deepLinkOrderId}`);
     target?.scrollIntoView({ behavior: "smooth", block: "center" });
     state.deepLinkOrderId = "";
   }
 }
 
+async function loadUsers() {
+  const snapshot = await getDocs(collection(db, "users"));
+  state.users = snapshot.docs.map((entry) => ({ id: entry.id, ...entry.data() }));
+  state.usersLoaded = true;
+  if (state.mainTab === "users") renderUsers();
+}
+
 function renderNotificationBadge() {
   const unread = state.adminNotifications.filter((notification) => notification.read !== true).length;
   const badge = $("#admin-notification-count");
-  if (badge) badge.textContent = unread > 99 ? "99+" : String(unread);
+  if (badge) {
+    badge.textContent = unread > 99 ? "99+" : String(unread);
+    badge.hidden = unread === 0;
+  }
 }
 
 function campaignPicker() {
@@ -136,11 +158,24 @@ function renderDashboard() {
   const count = (predicate) => orders.filter(predicate).length;
   const confirmation = count((order) => order.status === "reported" || order.status === "pending");
   const awaiting = count((order) => order.status === "awaiting_payment");
-  const shipped = count((order) => order.status === "shipped");
   const ready = groups.filter(groupReady).length;
-  const held = groups.filter(hasPaymentHold).length;
-  const sales = orders.filter((order) => PAID.has(order.status) || order.status === "preparing" || order.status === "shipped")
-    .reduce((sum, order) => sum + (Number(order.totalAmount) || 0), 0);
+  const reportCount = activeReports().length;
+  const activities = [
+    ...orders.map((order) => ({
+      at: order.reportedAt || order.createdAt,
+      title: `${order.status === "reported" ? "振込完了報告" : "共同購入の注文"}：${order.transferName || order.orderCode || order.id}`,
+      detail: `${order.orderCode || order.id}・${money(order.totalAmount)}・${STATUS[order.status] || order.status}`,
+      status: STATUS[order.status] || order.status,
+      positive: PAID.has(order.status) || order.status === "shipped"
+    })),
+    ...state.emailLogs.map((log) => ({
+      at: log.sentAt || log.updatedAt,
+      title: `発送完了メール：${log.to || "宛先不明"}`,
+      detail: `${log.orderCodes?.join(", ") || log.shipmentGroupId || log.id}・${dateText(log.sentAt || log.updatedAt)}`,
+      status: log.status === "sent" ? "送信済" : log.status === "failed" ? "送信失敗" : "送信中",
+      positive: log.status === "sent"
+    }))
+  ].sort((a, b) => (b.at?.toMillis?.() || 0) - (a.at?.toMillis?.() || 0)).slice(0, 3);
   const campaignCards = campaigns().map((campaignId) => {
     const campaignOrders = state.orders.filter((order) => order.campaignId === campaignId);
     const campaignGroups = buildShipmentGroups(campaignOrders, state.shipping);
@@ -166,23 +201,39 @@ function renderDashboard() {
       </div>
     </article>`;
   }).join("");
-  $("#dashboard").innerHTML = `
-    <div><h1>共同購入の概要</h1><p class="subtle">募集ごとの注文・入金・発送状況</p></div>
-    ${campaignPicker()}
-    <div class="stats">
-      ${stat("総注文数", orders.length)}
-      ${stat("入金待ち", awaiting)}
-      ${stat("確認待ち", confirmation)}
-      ${stat("発送待ち", ready)}
-      ${stat("発送済", shipped)}
-      ${stat("未入金混在・同梱保留", held)}
-      ${stat("売上合計", money(sales))}
+  $("#overview").innerHTML = `
+    <div><h1>運営概要</h1><p class="subtle">共同購入とユーザー対応の状況</p></div>
+    <div class="kpi-grid">
+      <button class="kpi-tile" type="button" data-main-jump="go" data-go-sub="orders" data-filter="review">
+        <span class="kpi-label">確認待ち</span><strong class="kpi-value accent">${confirmation}</strong>
+      </button>
+      <button class="kpi-tile" type="button" data-main-jump="go" data-go-sub="orders" data-filter="awaiting">
+        <span class="kpi-label">入金待ち</span><strong class="kpi-value">${awaiting}</strong>
+      </button>
+      <button class="kpi-tile" type="button" data-main-jump="go" data-go-sub="shipping" data-ship-filter="ready">
+        <span class="kpi-label">発送準備OK</span><strong class="kpi-value">${ready}</strong>
+      </button>
+      <button class="kpi-tile" type="button" data-open-notifications>
+        <span class="kpi-label">未読通知</span><strong class="kpi-value">${state.adminNotifications.filter((item) => item.read !== true).length}</strong>
+      </button>
     </div>
-    <article class="card"><h2>今やるべきこと</h2><div class="quick-links">
-      ${quickLink(`確認待ち ${confirmation}件を見る`, "orders", "review")}
-      ${quickLink(`発送準備OK ${ready}梱包を見る`, "shipping", "ready")}
-      ${quickLink(`メール履歴を見る（失敗 ${state.emailLogs.filter((log) => log.status === "failed").length}件）`, "history", "failed")}
-    </div></article>
+    <div class="section-label"><span>やること</span></div>
+    <div class="list-group">
+      <button class="list-row" type="button" data-main-jump="go" data-go-sub="orders" data-filter="review">
+        <span class="row-main"><strong class="row-title">入金確認を行う</strong><span class="row-sub">振込報告が届いている注文</span></span><span class="pill pill-rose">${confirmation}件</span>
+      </button>
+      <button class="list-row" type="button" data-main-jump="go" data-go-sub="shipping" data-ship-filter="ready">
+        <span class="row-main"><strong class="row-title">クリックポストCSV出力</strong><span class="row-sub">1梱包1行・Shift-JIS・40件上限</span></span><span class="pill">${ready}梱包</span>
+      </button>
+      <button class="list-row" type="button" data-main-jump="users" data-user-filter="reported">
+        <span class="row-main"><strong class="row-title">通報の確認</strong><span class="row-sub">未対応のユーザー通報</span></span><span class="pill ${reportCount ? "pill-warning" : "pill-success"}">${reportCount}件</span>
+      </button>
+    </div>
+    <div class="section-label"><span>最近のアクティビティ</span></div>
+    <div class="list-group">${activities.map((activity) => `<div class="list-row">
+      <span class="row-main"><strong class="row-title">${esc(activity.title)}</strong><span class="row-sub">${esc(activity.detail)}</span></span>
+      <span class="pill ${activity.positive ? "pill-success" : "pill-rose"}">${esc(activity.status)}</span>
+    </div>`).join("") || `<div class="empty">最近のアクティビティはありません。</div>`}</div>
     <div class="campaign-summaries">${campaignCards || `<div class="empty">募集データはありません。</div>`}</div>`;
 }
 
@@ -232,6 +283,9 @@ function orderCard(order) {
       <select class="field" aria-label="注文ステータス" data-status-select="${esc(order.id)}" ${order.status === "shipped" ? "disabled" : ""}>${options}</select>
       <button class="button" type="button" data-status-save="${esc(order.id)}">更新</button>
     </div>` : `<p class="muted">この募集のステータス更新は既存の管理機能から行ってください。</p>`}
+    ${order.campaignId === "official" && ["pending", "reported", "awaiting_payment"].includes(order.status)
+      ? `<button class="button button-sm" style="margin-top:8px;width:100%" type="button" data-confirm-payment="${esc(order.id)}">入金確認</button>` : ""}
+    <button class="button button-outline button-sm" type="button" data-order-detail="${esc(order.id)}">詳細</button>
   </div>`;
 }
 
@@ -245,8 +299,7 @@ function renderOrders() {
   const groups = [...allGroups(), ...excludedOrders]
     .filter((group) => group.orders.some((order) => statusFilter(order) && orderMatches(order, search)));
   $("#orders").innerHTML = `
-    <div><h1>注文・入金</h1><p class="subtle">同一募集・同一購入者の注文を同梱発送グループごとに表示します。</p></div>
-    ${campaignPicker()}
+    <div><div class="section-title"><h1>注文・入金</h1><span class="pill pill-rose">${filteredOrders().length}注文</span></div><p class="subtle">同一募集・同一購入者の注文を同梱発送グループごとに表示します。</p></div>
     <div class="chips" aria-label="注文ステータス">
       ${[["all", "すべて"], ["awaiting", "入金待ち"], ["review", "確認待ち"], ["paid", "入金済"], ["shipped", "発送済"], ["closed", "キャンセル・期限切"]]
         .map(([key, label]) => `<button class="chip ${state.statusFilter === key ? "is-active" : ""}" type="button" data-status-filter="${key}">${label}</button>`).join("")}
@@ -291,21 +344,26 @@ function renderShipping() {
   const readyIds = new Set(ready.map((group) => group.id));
   state.selectedGroups = new Set([...state.selectedGroups].filter((id) => readyIds.has(id)));
   const selectedCount = ready.filter((group) => state.selectedGroups.has(group.id)).length;
+  const visibleGroups = state.shipFilter === "hold" ? holds : state.shipFilter === "shipped" ? shipped : ready;
   $("#shipping").innerHTML = `
     <div><h1>発送・クリックポスト</h1><p class="subtle">1梱包につきCSV 1行。未入金混在のグループは出力できません。</p></div>
-    ${campaignPicker()}
+    <div class="chips" aria-label="発送状況">
+      ${[["ready", `発送準備OK (${ready.length})`], ["hold", `同梱保留 (${holds.length})`], ["shipped", `発送済 (${shipped.length})`]]
+        .map(([key, label]) => `<button class="chip ${state.shipFilter === key ? "is-active" : ""}" type="button" data-ship-filter="${key}">${label}</button>`).join("")}
+    </div>
     <article class="panel">
       <div class="section-title"><h2>クリックポストCSV出力</h2><span class="badge">${selectedCount}梱包選択</span></div>
       <p class="muted">Shift-JIS形式・1ファイル最大40梱包。内容品は「トレカ 計○枚」形式で出力します。</p>
-      <div class="actions"><button id="export-csv" class="button" type="button" ${selectedCount ? "" : "disabled"}>選択した梱包をCSV出力</button>
-      <button id="open-tracking" class="button button-outline" type="button">ご利用履歴から追跡番号を取り込む</button></div>
+      <div class="ship-actions"><button id="export-csv" class="button button-soft" type="button" ${selectedCount ? "" : "disabled"}>CSV出力</button>
+      <button id="open-tracking" class="button button-outline" type="button">追跡番号取込</button></div>
       <p id="csv-message" class="muted" role="status"></p>
     </article>
-    ${shipmentSection("発送準備OK", ready, "ready")}
-    ${shipmentSection("同梱保留", holds, "hold")}
-    ${shipmentSection("住所変更あり", addressChanges, "address")}
-    ${shipmentSection("CSV出力済・未発送", exportedUnshipped, "exported")}
-    ${shipmentSection("発送済・追跡番号登録済", shipped, "shipped")}`;
+    ${shipmentSection(state.shipFilter === "ready" ? "発送準備OK" : state.shipFilter === "hold" ? "同梱保留" : "発送済", visibleGroups, state.shipFilter)}
+    ${state.shipFilter === "ready" ? `<details class="section-card legacy-shipping-details">
+      <summary>その他の発送状態（住所変更 ${addressChanges.length}・CSV出力済 ${exportedUnshipped.length}）</summary>
+      ${shipmentSection("住所変更あり", addressChanges, "address")}
+      ${shipmentSection("CSV出力済・未発送", exportedUnshipped, "exported")}
+    </details>` : ""}`;
   $$("[data-shipment-select]", $("#shipping")).forEach((input) => {
     input.addEventListener("change", () => {
       if (input.checked) state.selectedGroups.add(input.dataset.shipmentSelect);
@@ -313,7 +371,7 @@ function renderShipping() {
       renderShipping();
     });
   });
-  $("#export-csv").addEventListener("click", exportClickPostCsv);
+  $("#export-csv").addEventListener("click", openCsvSheet);
   $("#open-tracking").addEventListener("click", () => $("#tracking-dialog").showModal());
 }
 
@@ -329,6 +387,7 @@ async function exportClickPostCsv() {
     await loadData();
   } catch (error) {
     $("#csv-message").textContent = `注文状態を再確認できませんでした: ${error.message || "再読込してください"}`;
+    showToast("注文状態を再確認できませんでした");
     return;
   }
   const message = $("#csv-message");
@@ -410,9 +469,11 @@ async function exportClickPostCsv() {
     state.selectedGroups.clear();
     message.textContent = `${valid.length}梱包分を出力しました。${issues.length ? ` 除外: ${issues.join(" / ")}` : ""}`;
     await loadData();
+    showToast(`${valid.length}梱包分のCSVを出力しました`);
   } catch (error) {
     console.error("GO CSV export failed", error);
     message.textContent = `CSV出力に失敗しました: ${error.message || "不明なエラー"}`;
+    showToast("CSV出力に失敗しました");
   } finally {
     button.disabled = false;
   }
@@ -455,7 +516,6 @@ async function saveTrackingMatches() {
   if (!preview) return;
   const chosen = $$("[data-track-match]:checked").map((input) => preview.matched[Number(input.dataset.trackMatch)]);
   if (!chosen.length) return;
-  if (!window.confirm(`${chosen.length}梱包の全注文に追跡番号を登録して発送済みにしますか？`)) return;
   try {
     await loadData();
   } catch (error) {
@@ -505,19 +565,93 @@ async function saveTrackingMatches() {
     for (const next of batches) await next.commit();
     $("#tracking-dialog").close();
     await loadData();
+    state.shipFilter = "shipped";
+    state.mainTab = "go";
+    state.goSub = "shipping";
+    render();
+    showToast(`${refreshed.matched.length}梱包を発送済に更新しました`);
   } catch (error) {
     console.error("GO tracking import failed", error);
     $("#tracking-results").insertAdjacentHTML("afterbegin", `<p class="warning-box">保存に失敗しました: ${esc(error.message)}</p>`);
   }
 }
 
+let toastTimer = 0;
+function showToast(message) {
+  const toast = $("#toast");
+  toast.textContent = message;
+  toast.classList.add("show");
+  window.clearTimeout(toastTimer);
+  toastTimer = window.setTimeout(() => toast.classList.remove("show"), 2400);
+}
+
+function openSheet(html) {
+  $("#sheet-content").innerHTML = html;
+  $("#sheet-backdrop").hidden = false;
+}
+
+function closeSheet() {
+  $("#sheet-backdrop").hidden = true;
+}
+
+function openCsvSheet() {
+  const groups = allGroups();
+  const ready = groups.filter(groupReady);
+  const held = groups.filter((group) => hasPaymentHold(group) && !groupShipped(group));
+  const selected = ready.filter((group) => state.selectedGroups.has(group.id)).length;
+  openSheet(`<div class="sheet-heading"><strong id="sheet-title">クリックポストCSV出力</strong></div>
+    <div class="sheet-copy">
+      <div>・出力対象：<strong>${selected}梱包</strong>（選択済み・1梱包1行）</div>
+      <div>・発送準備OK：${ready.length}梱包</div>
+      <div>・除外（未入金混在）：${held.length}梱包</div>
+      <div>・Shift-JIS / 40件上限 / 内容品15文字以内</div>
+    </div>
+    <button class="button" style="width:100%;margin-top:14px" type="button" data-confirm-csv ${selected ? "" : "disabled"}>CSVをダウンロード</button>
+    <button class="button button-outline" style="width:100%;margin-top:8px" type="button" data-close-sheet>閉じる</button>`);
+}
+
+function openOrderDetail(orderId) {
+  const order = state.orders.find((entry) => entry.id === orderId);
+  if (!order) return;
+  const shipping = state.shipping.get(order.id) || {};
+  const items = (order.items || []).map((item) => `${esc(item.memberName)} × ${esc(item.qty)}`).join("、") || "明細なし";
+  openSheet(`<div class="sheet-heading"><strong id="sheet-title">${esc(order.orderCode || order.id)} の詳細</strong></div>
+    <div class="detail-lines">
+      <div><strong>購入者：</strong>${esc(order.transferName || shipping.name || "—")}</div>
+      <div><strong>内容：</strong>${items}</div>
+      <div><strong>金額：</strong>${money(order.totalAmount)}</div>
+      <div><strong>ステータス：</strong>${esc(STATUS[order.status] || order.status)}</div>
+      <div><strong>メール：</strong>${esc(order.buyerEmail || "未登録")}</div>
+      <div><strong>連絡先：</strong>${esc(order.contact || "—")}</div>
+      <div><strong>メモ：</strong>${esc(order.note || "—")}</div>
+    </div>
+    <button class="button" style="width:100%;margin-top:14px" type="button" data-close-sheet>閉じる</button>`);
+}
+
+function openNotifications() {
+  const unread = state.adminNotifications.filter((item) => item.read !== true).length;
+  const rows = state.adminNotifications.map((notification) => `<div class="order-item-line">
+    <div style="min-width:0;flex:1">
+      <strong>${esc(notification.title || "共同購入の通知")}</strong>
+      <div class="muted">${esc(notification.text || "")} ・ ${esc(dateText(notification.createdAt))}</div>
+      ${notification.link?.url ? `<a class="tracking" href="${esc(notification.link.url)}">注文を開く</a>` : ""}
+    </div>
+    ${notification.read !== true ? `<span class="pill pill-rose">未読</span>` : ""}
+  </div>`).join("");
+  openSheet(`<div class="sheet-heading"><strong id="sheet-title">管理者通知</strong>
+    <button class="button button-outline button-sm" type="button" data-mark-all-read ${unread ? "" : "disabled"}>すべて既読</button></div>
+    ${rows || `<div class="empty">通知はありません。</div>`}
+    <button class="button" style="width:100%;margin-top:14px" type="button" data-close-sheet>閉じる</button>`);
+}
+
 function renderHistory() {
-  const unreadNotifications = state.adminNotifications.filter((notification) => notification.read !== true);
-  const notificationRows = unreadNotifications.map((notification) => `<div class="log-row">
+  const notifications = state.adminNotifications;
+  const unreadCount = notifications.filter((notification) => notification.read !== true).length;
+  const notificationRows = notifications.map((notification) => `<div class="log-row">
     <div class="log-main"><strong>${esc(notification.title || "共同購入の通知")}</strong>
       <div class="muted">${esc(notification.text || "")} ・ ${esc(dateText(notification.createdAt))}</div>
       ${notification.link?.url ? `<a class="tracking" href="${esc(notification.link.url)}">注文を開く</a>` : ""}</div>
-    <button class="button button-outline" type="button" data-notification-read="${esc(notification.id)}">既読にする</button>
+    ${notification.read !== true ? `<button class="button button-outline button-sm" type="button" data-notification-read="${esc(notification.id)}">既読にする</button>` : `<span class="badge success">既読</span>`}
   </div>`).join("");
   const batches = state.batches.map((batch) => `<div class="log-row"><div class="log-main"><strong>${esc(batch.fileName || batch.id)}</strong>
     <div class="muted">${esc(dateText(batch.createdAt))} ・ ${Number(batch.packageCount) || 0}梱包 / ${Number(batch.orderCount) || 0}注文</div></div>
@@ -530,45 +664,146 @@ function renderHistory() {
     .map((order) => `<div class="log-row"><div class="log-main"><strong>入金確認 receipt ・ ${esc(order.orderCode || order.id)}</strong>
       <div class="muted">${esc(order.buyerEmail || order.receiptEmailTo || "宛先未登録")} ・ ${esc(order.receiptEmailSentAt ? dateText(order.receiptEmailSentAt) : order.receiptEmailError || "未送信")}</div></div>
       <button class="button button-outline" type="button" data-receipt="${esc(order.id)}">再送</button></div>`).join("");
-  $("#history").innerHTML = `<div><h1>履歴・メールログ</h1><p class="subtle">管理者向け通知、CSV出力バッチと入金確認・発送完了メールの送信結果</p></div>
-    ${campaignPicker()}
-    <section class="section-card"><div class="section-title"><h2>管理者向け通知（未読 ${unreadNotifications.length}件）</h2></div>
-      <div class="log-list">${notificationRows || `<div class="empty">未読通知はありません。</div>`}</div></section>
+  $("#history").innerHTML = `<div><h1>履歴</h1><p class="subtle">CSV出力履歴・メール送信ログ・管理者通知</p></div>
+    <section class="section-card"><div class="section-title"><h2>管理者向け通知（未読 ${unreadCount}件）</h2>
+      <button class="button button-outline button-sm" type="button" data-mark-all-read ${unreadCount ? "" : "disabled"}>すべて既読</button></div>
+      <div class="log-list">${notificationRows || `<div class="empty">通知はありません。</div>`}</div></section>
     <section class="section-card"><h2>クリックポストCSVバッチ</h2><div class="log-list">${batches || `<div class="empty">出力履歴はありません。</div>`}</div></section>
     <section class="section-card"><h2>発送完了メール（shipping）</h2><div class="log-list">${emails || `<div class="empty">発送メールの記録はありません。</div>`}</div></section>
     <section class="section-card"><h2>入金確認メール（receipt）</h2><div class="log-list">${receiptRows || `<div class="empty">入金確認メールの記録はありません。</div>`}</div></section>`;
 }
 
+function renderUsers() {
+  const q = state.userSearch.trim().toLowerCase();
+  const reportsByUser = new Map();
+  activeReports().forEach((report) => {
+    const userId = report.targetUid || report.postUserId || "";
+    if (!userId) return;
+    if (!reportsByUser.has(userId)) reportsByUser.set(userId, []);
+    reportsByUser.get(userId).push(report);
+  });
+  const reportedIds = new Set(reportsByUser.keys());
+  const filtered = state.users.filter((user) => {
+    if (state.userFilter === "reported" && !reportedIds.has(user.id)) return false;
+    const name = user.displayName || user.nickname || user.nickName || user.name || user.handle || "";
+    return !q || `${name} ${user.username || ""} ${user.id}`.toLowerCase().includes(q);
+  });
+  const userRows = filtered.map((user) => {
+    const name = user.displayName || user.nickname || user.nickName || user.name || user.handle || "ユーザー";
+    const reports = reportsByUser.get(user.id) || [];
+    const dealCount = Number(user.tradeCount ?? user.completedTrades);
+    return `<article class="card">
+      <div class="user-summary"><div class="row-main"><strong class="row-title">${esc(name)}</strong><span class="row-sub">${esc(user.username ? `@${user.username}` : user.id)}${Number.isFinite(dealCount) ? `・取引 ${dealCount}件` : ""}</span></div>
+        <span class="pill ${reports.length ? "pill-warning" : "pill-success"}">${reports.length ? "通報あり" : "通常"}</span></div>
+      ${reports.length ? `<p class="row-sub">${reports.length}件の未対応通報があります</p><button class="button button-soft button-sm" type="button" data-resolve-user="${esc(user.id)}">対応済にする</button>` : ""}
+    </article>`;
+  }).join("");
+  const reportRows = activeReports().map((report) => {
+    const targetUid = report.targetUid || report.postUserId || "";
+    return `<div class="log-row"><div class="log-main"><strong>${esc(report.reporterName || "通報者")} → ${esc(targetUid || "対象ユーザー未特定")}</strong>
+      <div class="muted">${esc(report.reason || "理由なし")} ・ ${esc(dateText(report.createdAt))}</div>
+      ${report.detail ? `<div class="muted">${esc(report.detail)}</div>` : ""}</div>
+      <button class="button button-soft button-sm" type="button" data-resolve-report="${esc(report.id)}">対応済</button></div>`;
+  }).join("");
+  $("#users").innerHTML = `<div><h1>ユーザー</h1><p class="subtle">ユーザー検索と未対応通報</p></div>
+    <div class="filters"><input class="field" id="user-search" type="search" placeholder="ユーザー名・IDで検索" value="${esc(state.userSearch)}"></div>
+    <div class="chips">
+      <button class="chip ${state.userFilter === "all" ? "is-active" : ""}" type="button" data-user-filter="all">すべて</button>
+      <button class="chip ${state.userFilter === "reported" ? "is-active" : ""}" type="button" data-user-filter="reported">通報あり (${reportedIds.size})</button>
+    </div>
+    <div class="user-list">${userRows || `<div class="empty">該当するユーザーはいません。</div>`}</div>
+    <section class="section-card"><div class="section-title"><h2>未対応通報</h2><span class="badge warning">${activeReports().length}件</span></div>
+      <div class="log-list">${reportRows || `<div class="empty">未対応の通報はありません。</div>`}</div></section>`;
+}
+
+function renderOther() {
+  const items = [
+    ["operations", "rewards", "プレゼント企画管理", "開催中の企画・抽選・当選連絡"],
+    ["operations", "broadcast", "お知らせ配信", "アプリ全体・特定ユーザーへの通知"],
+    ["users", "x-verification", "バッジ付与", "認証・イベント参加バッジの管理"],
+    ["users", "users", "ユーザー管理", "プロフィール・アカウント管理"],
+    ["users", "reports", "通報管理（返信・投稿対応）", "通報への返信・投稿削除など既存の対応"],
+    ["operations", "autogo", "共同購入の新規募集", "メンバー枠・締切・ラウンド設定"],
+    ["users", "inquiries", "問合せ対応", "ユーザーからの問い合わせ"],
+    ["users", "support", "AIサポート", "サポートチケットの管理"],
+    ["market", "posts", "投稿管理", "出品投稿の確認・管理"],
+    ["market", "trades", "取引監視", "取引状態の確認・介入"],
+    ["market", "likes", "いいね検証", "不正な反応の確認"],
+    ["market", "cards", "トレカ・アルバム写真", "カード情報・写真の管理"],
+    ["operations", "logs", "操作ログ", "運営操作の履歴"],
+    ["appearance", "group-themes", "Myトレカ背景色", "グループごとの表示設定"],
+    ["appearance", "group-covers", "グループ表紙", "グループカバー画像の管理"],
+    ["appearance", "member-photos", "メンバー写真", "メンバー写真の管理"],
+    ["events", "seat", "公演・座席管理", "公演、座席マップ、会場プリセット"],
+    ["overview", "stats", "運営統計", "アプリ全体の利用状況"]
+  ];
+  $("#other").innerHTML = `<div><h1>企画・他</h1><p class="subtle">既存の運営メニューへ移動します</p></div>
+    <div class="list-group">${items.map(([group, tool, title, sub]) => `<button class="list-row" type="button" data-admin-route="${group}" data-admin-tool="${tool}">
+      <span class="row-main"><strong class="row-title">${title}</strong><span class="row-sub">${sub}</span></span><span class="list-chevron">›</span>
+    </button>`).join("")}</div>`;
+}
+
 function render() {
   $("#access-state").hidden = true;
-  $("#dashboard").hidden = state.activeTab !== "dashboard";
-  $("#orders").hidden = state.activeTab !== "orders";
-  $("#shipping").hidden = state.activeTab !== "shipping";
-  $("#history").hidden = state.activeTab !== "history";
-  $$(".tab").forEach((button) => button.classList.toggle("is-active", button.dataset.tab === state.activeTab));
-  window.dispatchEvent(new CustomEvent("go-admin-tab-change", { detail: { tab: state.activeTab } }));
+  $("#admin-content").hidden = false;
+  $$(".tab-pane").forEach((pane) => { pane.hidden = pane.id !== state.mainTab; });
+  $$(".nav-item").forEach((button) => button.classList.toggle("is-active", button.dataset.mainTab === state.mainTab));
+  $$(".go-sub-pane").forEach((pane) => { pane.hidden = pane.id !== state.goSub; });
+  $$(".seg-btn").forEach((button) => button.classList.toggle("is-active", button.dataset.goSub === state.goSub));
+  $(".campaign-filter").innerHTML = campaignPicker();
   renderDashboard();
   renderOrders();
   renderShipping();
   renderHistory();
+  renderUsers();
+  renderOther();
+  renderNotificationBadge();
+  window.dispatchEvent(new CustomEvent("go-admin-tab-change", { detail: { tab: state.mainTab === "go" ? state.goSub : state.mainTab } }));
+}
+
+function setMainTab(tab) {
+  if (!["overview", "go", "users", "other"].includes(tab)) return;
+  if (state.mainTab !== tab) $(".main-scroll").scrollTop = 0;
+  state.mainTab = tab;
+  render();
+  if (tab === "users" && !state.usersLoaded) {
+    $(".user-list").innerHTML = `<div class="empty">ユーザーを読み込んでいます…</div>`;
+    loadUsers().catch((error) => {
+      console.error("GO admin user load failed", error);
+      $(".user-list").innerHTML = `<div class="warning-box">ユーザーを読み込めませんでした: ${esc(error.message || "不明なエラー")}</div>`;
+    });
+  }
+}
+
+function setGoSub(tab) {
+  if (!["orders", "shipping", "history"].includes(tab)) return;
+  if (state.goSub !== tab) $(".main-scroll").scrollTop = 0;
+  state.goSub = tab;
+  render();
 }
 
 window.setGoAdminTab = (tab) => {
-  if (!["dashboard", "orders", "shipping", "history"].includes(tab)) return;
-  state.activeTab = tab;
+  const mapping = { dashboard: ["overview", "orders"], overview: ["overview", "orders"], orders: ["go", "orders"], shipping: ["go", "shipping"], history: ["go", "history"] };
+  const next = mapping[tab];
+  if (!next) return;
+  state.mainTab = next[0];
+  state.goSub = next[1];
   render();
 };
 
-async function updateOrderStatus(orderId) {
+async function updateOrderStatus(orderId, status) {
   const select = $(`[data-status-select="${CSS.escape(orderId)}"]`);
   const button = $(`[data-status-save="${CSS.escape(orderId)}"]`);
+  if (!select || !button) return;
+  if (status) select.value = status;
   button.disabled = true;
   try {
     await httpsCallable(functions, "updateOfficialGoOrderStatus")({ orderId, status: select.value });
     await loadData();
+    showToast(`${orderId} の注文状態を更新しました`);
   } catch (error) {
     console.error("GO order status update failed", error);
-    window.alert(`注文状態を更新できませんでした: ${error.message || "権限または注文状態を確認してください"}`);
+    showToast(`注文状態を更新できませんでした: ${error.message || "権限または注文状態を確認してください"}`);
   } finally {
     button.disabled = false;
   }
@@ -585,7 +820,7 @@ async function sendEmail(type, id) {
     await loadData();
   } catch (error) {
     console.error("GO email resend failed", error);
-    window.alert(`メールを送信できませんでした: ${error.message || "不明なエラー"}`);
+    showToast(`メールを送信できませんでした: ${error.message || "不明なエラー"}`);
     if (button) { button.disabled = false; button.textContent = "再送"; }
   }
 }
@@ -595,32 +830,137 @@ async function markNotificationRead(notificationId) {
     await updateDoc(doc(db, "users", auth.currentUser.uid, "notifications", notificationId), { read: true });
     const notification = state.adminNotifications.find((item) => item.id === notificationId);
     if (notification) notification.read = true;
-    renderHistory();
-    renderNotificationBadge();
+    render();
   } catch (error) {
     console.error("GO admin notification update failed", error);
-    window.alert(`通知を既読にできませんでした: ${error.message || "不明なエラー"}`);
+    showToast(`通知を既読にできませんでした: ${error.message || "不明なエラー"}`);
   }
 }
 
+async function markAllNotificationsRead() {
+  const unread = state.adminNotifications.filter((item) => item.read !== true);
+  if (!unread.length) return;
+  try {
+    for (let offset = 0; offset < unread.length; offset += 450) {
+      const batch = writeBatch(db);
+      unread.slice(offset, offset + 450).forEach((item) => {
+        batch.update(doc(db, "users", auth.currentUser.uid, "notifications", item.id), { read: true });
+      });
+      await batch.commit();
+    }
+    unread.forEach((item) => { item.read = true; });
+    closeSheet();
+    render();
+    showToast("通知をすべて既読にしました");
+  } catch (error) {
+    console.error("GO admin mark all notifications read failed", error);
+    showToast(`通知を既読にできませんでした: ${error.message || "不明なエラー"}`);
+  }
+}
+
+async function resolveReports(reportIds) {
+  const remaining = reportIds.map((id) => state.reports.find((report) => report.id === id)).filter(Boolean);
+  if (!remaining.length) return;
+  try {
+    for (let offset = 0; offset < remaining.length; offset += 450) {
+      const batch = writeBatch(db);
+      remaining.slice(offset, offset + 450).forEach((report) => {
+        batch.update(doc(db, "reports", report.id), { status: "done", doneAt: serverTimestamp() });
+      });
+      await batch.commit();
+    }
+    await loadData();
+    showToast("通報を対応済みにしました");
+  } catch (error) {
+    console.error("GO admin report resolution failed", error);
+    showToast(`通報を更新できませんでした: ${error.message || "不明なエラー"}`);
+  }
+}
+
+window.openGoAdminNotifications = openNotifications;
+window.reloadGoAdminData = () => Promise.all([loadData(), state.usersLoaded ? loadUsers() : Promise.resolve()])
+  .then(() => showToast("最新の状態に更新しました"))
+  .catch((error) => {
+    console.error("GO admin refresh failed", error);
+    showError(`再読込に失敗しました: ${error.message || "不明なエラー"}`);
+    showToast("データを更新できませんでした");
+  });
+window.refreshGoAdmin = async () => {
+  const button = $("#refresh");
+  const icon = $("#refresh-icon");
+  button.disabled = true;
+  icon?.classList.add("spin");
+  try {
+    await window.reloadGoAdminData();
+  } finally {
+    icon?.classList.remove("spin");
+    button.disabled = false;
+  }
+};
+
 document.addEventListener("click", (event) => {
-  const tab = event.target.closest("[data-tab]");
-  if (tab) { state.activeTab = tab.dataset.tab; render(); return; }
+  const mainTab = event.target.closest("[data-main-tab]");
+  if (mainTab) { setMainTab(mainTab.dataset.mainTab); return; }
+  const goSub = event.target.closest("[data-go-sub]");
+  if (goSub) { setGoSub(goSub.dataset.goSub); return; }
+  const jump = event.target.closest("[data-main-jump]");
+  if (jump) {
+    if (jump.dataset.filter) state.statusFilter = jump.dataset.filter;
+    if (jump.dataset.shipFilter) state.shipFilter = jump.dataset.shipFilter;
+    if (jump.dataset.userFilter) state.userFilter = jump.dataset.userFilter;
+    if (jump.dataset.goSub) state.goSub = jump.dataset.goSub;
+    setMainTab(jump.dataset.mainJump);
+    return;
+  }
+  if (event.target.closest("[data-open-notifications]")) { openNotifications(); return; }
+  if (event.target.closest("[data-mark-all-read]")) { markAllNotificationsRead(); return; }
+  if (event.target.closest("[data-close-sheet]")) { closeSheet(); return; }
+  if (event.target.closest("[data-confirm-csv]")) { closeSheet(); exportClickPostCsv(); return; }
+  if (event.target.id === "sheet-backdrop") { closeSheet(); return; }
+  const adminRoute = event.target.closest("[data-admin-route]");
+  if (adminRoute) {
+    window.dispatchEvent(new CustomEvent("admin-route-request", {
+      detail: { group: adminRoute.dataset.adminRoute, tool: adminRoute.dataset.adminTool }
+    }));
+    return;
+  }
   const campaign = event.target.closest("[data-campaign]");
-  if (campaign) { state.campaignId = campaign.dataset.campaign; state.selectedGroups.clear(); render(); return; }
-  const filter = event.target.closest("[data-status-filter]");
-  if (filter) { state.statusFilter = filter.dataset.statusFilter; renderOrders(); return; }
-  const quick = event.target.closest("[data-quick-tab]");
-  if (quick) {
-    if (quick.dataset.quickCampaign) state.campaignId = quick.dataset.quickCampaign;
-    state.activeTab = quick.dataset.quickTab;
-    if (quick.dataset.quickFilter === "review") state.statusFilter = "review";
-    if (quick.dataset.quickFilter === "ready") state.activeTab = "shipping";
+  if (campaign) {
+    state.campaignId = campaign.dataset.campaign;
+    state.selectedGroups.clear();
     render();
     return;
   }
+  const filter = event.target.closest("[data-status-filter]");
+  if (filter) { state.statusFilter = filter.dataset.statusFilter; renderOrders(); return; }
+  const shipFilter = event.target.closest("[data-ship-filter]");
+  if (shipFilter) { state.shipFilter = shipFilter.dataset.shipFilter; renderShipping(); return; }
+  const userFilter = event.target.closest("[data-user-filter]");
+  if (userFilter) { state.userFilter = userFilter.dataset.userFilter; renderUsers(); return; }
+  const quick = event.target.closest("[data-quick-tab]");
+  if (quick) {
+    if (quick.dataset.quickCampaign) state.campaignId = quick.dataset.quickCampaign;
+    state.mainTab = "go";
+    state.goSub = quick.dataset.quickTab === "shipping" ? "shipping" : "orders";
+    if (quick.dataset.quickFilter === "review") state.statusFilter = "review";
+    if (quick.dataset.quickFilter === "ready") state.goSub = "shipping";
+    render();
+    return;
+  }
+  const detail = event.target.closest("[data-order-detail]");
+  if (detail) { openOrderDetail(detail.dataset.orderDetail); return; }
+  const resolveUser = event.target.closest("[data-resolve-user]");
+  if (resolveUser) {
+    const userId = resolveUser.dataset.resolveUser;
+    resolveReports(activeReports().filter((report) => (report.targetUid || report.postUserId) === userId).map((report) => report.id));
+    return;
+  }
+  const resolveReport = event.target.closest("[data-resolve-report]");
+  if (resolveReport) { resolveReports([resolveReport.dataset.resolveReport]); return; }
   const statusSave = event.target.closest("[data-status-save]");
   if (statusSave) { updateOrderStatus(statusSave.dataset.statusSave); return; }
+  const paymentConfirm = event.target.closest("[data-confirm-payment]");
+  if (paymentConfirm) { updateOrderStatus(paymentConfirm.dataset.confirmPayment, "confirmed"); return; }
   const receipt = event.target.closest("[data-receipt]");
   if (receipt) { sendEmail("receipt", receipt.dataset.receipt); return; }
   const shipping = event.target.closest("[data-shipping-email]");
@@ -636,8 +976,18 @@ document.addEventListener("input", (event) => {
     input.focus();
     input.setSelectionRange(input.value.length, input.value.length);
   }
+  if (event.target.id === "user-search") {
+    state.userSearch = event.target.value;
+    renderUsers();
+    const input = $("#user-search");
+    input.focus();
+    input.setSelectionRange(input.value.length, input.value.length);
+  }
 });
-$("#refresh").addEventListener("click", () => loadData().catch((error) => showError(`再読込に失敗しました: ${error.message}`)));
+if (!$("#admin-frame")) {
+  $("#refresh").addEventListener("click", () => window.refreshGoAdmin());
+  $("#notifBtn").addEventListener("click", openNotifications);
+}
 $("#tracking-preview").addEventListener("click", makeTrackingPreview);
 $("#tracking-save").addEventListener("click", saveTrackingMatches);
 
