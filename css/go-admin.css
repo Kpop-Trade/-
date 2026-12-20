@@ -61,6 +61,10 @@ button { cursor: pointer; -webkit-tap-highlight-color: transparent; }
 .main-scroll { flex: 1; min-height: 0; overflow-y: auto; overflow-x: hidden; -webkit-overflow-scrolling: touch; padding: 14px 14px calc(78px + var(--safe-bottom)); }
 .tab-pane { display: block; }
 .segmented { display: grid; grid-template-columns: repeat(3,minmax(0,1fr)); gap: 4px; padding: 4px; margin-bottom: 12px; border-radius: 12px; background: #ececf2; }
+.campaign-create-toolbar { display: flex; align-items: center; justify-content: space-between; gap: 10px; margin-bottom: 12px; }
+.campaign-create-toolbar h1 { margin: 0; font-size: 17px; font-weight: 800; }
+.campaign-create-empty { margin: 0 0 12px; }
+.campaign-create-empty p { margin: 0 0 12px; }
 .seg-btn { min-width: 0; height: 38px; border: 0; border-radius: 9px; color: var(--muted); background: transparent; font-size: 13px; font-weight: 600; white-space: nowrap; }
 .seg-btn.is-active { color: var(--accent); background: #fff; box-shadow: 0 1px 3px #00000014; }
 .campaign-filter { margin-bottom: 10px; }

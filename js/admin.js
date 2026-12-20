@@ -15,6 +15,7 @@ const LEGACY_GROUPS = {
   users: ["reports", "通報"],
   market: ["posts", "投稿管理"],
   operations: ["rewards", "ポイント・プレゼント企画"],
+  autogo: ["autogo", "Auto-GO"],
   appearance: ["group-themes", "Myトレカ背景色"],
   events: ["seat", "公演・座席管理"]
 };
@@ -95,14 +96,14 @@ async function waitForLegacyApp(version, tool) {
 async function loadGoAdminEmbed() {
   if (!goAdminLoadPromise) {
     goAdminLoadPromise = (async () => {
-      const response = await fetch("./go-admin.html", { credentials: "same-origin" });
+      const response = await fetch("./go-admin.html?v=20261220-new-recruitment-entry", { credentials: "same-origin" });
       if (!response.ok) throw new Error(`共同購入管理を読み込めませんでした (${response.status})`);
       const source = new DOMParser().parseFromString(await response.text(), "text/html");
       const appElement = source.querySelector("main#app");
       const dialog = source.querySelector("dialog#tracking-dialog");
       if (!appElement || !dialog) throw new Error("管理画面のコンテンツが見つかりません");
       goShell.replaceChildren(appElement, dialog);
-      await import("./go-admin-page.js?v=20261220-manual-shipment-rules");
+      await import("./go-admin-page.js?v=20261220-new-recruitment-entry");
     })().catch((error) => {
       goAdminLoadPromise = null;
       throw error;
@@ -146,6 +147,7 @@ window.addEventListener("admin-route-request", (event) => {
   const { group, tool } = event.detail || {};
   void openLegacyRoute(group, tool);
 });
+window.openAdminRecruitmentCreator = () => openLegacyRoute("autogo", "autogo");
 window.addEventListener("hashchange", () => {
   if (showingLegacy) return;
   const group = location.hash.slice(1);
