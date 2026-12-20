@@ -1211,7 +1211,7 @@ function defaultMyCardsAlbum(group) {
       if (typeof window.homeFeedSkeletonMarkup === "string" && window.homeFeedSkeletonMarkup) {
         return window.homeFeedSkeletonMarkup;
       }
-      const card = `<article class="market-post-card market-feed-skeleton-card" aria-hidden="true"><div class="market-post-media"><div class="kpop-skeleton-box"></div></div><div class="market-post-meta"><div class="market-post-tags"><span></span><span></span></div><h3></h3><strong class="market-post-price"></strong></div></article>`;
+      const card = `<article class="market-post-card market-feed-skeleton-card" aria-hidden="true"><div class="market-post-media"><div class="kpop-skeleton-box"></div></div><div class="market-post-meta"><div class="market-post-tags"><span></span><span></span></div><h3></h3><strong class="market-post-price"></strong><div class="market-post-seller"><span class="market-post-avatar"></span><span class="market-post-seller-name"></span></div></div></article>`;
       return `<div class="home-feed-skeleton posts-loading-state market-feed-skeleton" aria-busy="true" aria-label="読み込み中"><div class="market-feed-skeleton-grid">${card.repeat(6)}</div></div>`;
     }
     
@@ -1236,11 +1236,12 @@ function postsEmptyHtml(msg, hint, extraClass = "") {
       </div>`;
     }
     function homePostsEmptyHtml() {
-  if (!window.__kpInitialPostsLoaded && !(window.allPosts && window.allPosts.length) && !window.__kpPostsHasLoaded) return __kpSkeletonCardsHTML();
+      if (!postsHasServerLoaded && !postsLoadError) return homeFeedSkeletonHtml();
       return `<div class="posts-status kp-empty home-posts-empty col-span-full">
+        <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.6" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><circle cx="10.8" cy="10.8" r="6.3"></circle><path d="m15.5 15.5 4.2 4.2"></path></svg>
         <p class="text-sm font-bold text-gray-700">条件に合う募集はありません。</p>
         <p class="text-[12px] text-gray-500 mt-1.5 leading-relaxed">フィルターをリセットするか、キーワードを変えてみてください。</p>
-        <button type="button" onclick="window.resetHomeFiltersAndReload && window.resetHomeFiltersAndReload()" class="mt-3 rounded-full bg-indigo-50 px-4 py-2 text-xs font-bold text-indigo-700">フィルターをリセット</button>
+        <button type="button" onclick="window.resetHomeFiltersAndReload && window.resetHomeFiltersAndReload()" class="mt-4 rounded-full border border-pink-200 bg-pink-50 px-4 py-2 text-xs font-bold text-pink-700">フィルターをリセット</button>
       </div>`;
     }
     window.groupSpecificEmptyHtml = function(groupName) {
@@ -12805,6 +12806,7 @@ window.renderHomeThemeSections = function(entries, cardHtmlById) {
         activeOnly ? 1 : 0,
         imageSearchState ? 1 : 0,
         postsLoadError ? 1 : 0,
+        postsHasServerLoaded ? 1 : 0,
         filtered.map(({ p }) => [
           p.id,
           p.status || "",
@@ -12822,7 +12824,7 @@ window.renderHomeThemeSections = function(entries, cardHtmlById) {
         renderPostCard(p, index, position, isSearchResults)
       );
       container.dataset.kpFeedSig = feedSig;
-      if (isHomeFeed) container.classList.toggle("home-feed-empty", cards.length === 0 && postsHasLoaded && !postsLoadError);
+      if (isHomeFeed) container.classList.toggle("home-feed-empty", cards.length === 0 && postsHasLoaded && postsHasServerLoaded && !postsLoadError);
       const shouldGroupHome = !isSearchResults && container.id === "posts-container"
         && document.body.classList.contains("home-tab") && !searchText.trim()
         && kindFilter === "all" && selectedMember === "すべて" && !imageSearchState
@@ -12840,6 +12842,8 @@ window.renderHomeThemeSections = function(entries, cardHtmlById) {
             ? (isHomeFeed ? homeFeedSkeletonHtml() : postsSkeletonHtml(4))
             : postsLoadError
               ? ""
+              : isHomeFeed && !postsHasServerLoaded
+                ? homeFeedSkeletonHtml()
               : hasSpecificGroup && groupListingCount === 0 && !imageSearchState
                 ? window.groupSpecificEmptyHtml?.(selectedKpopGroup) || postsEmptyHtml("条件に合う募集はありません", "フィルターを外すか、キーワードを変えてみてください")
               : imageSearchState
@@ -12900,7 +12904,7 @@ window.renderHomeThemeSections = function(entries, cardHtmlById) {
     }
     const POSTS_CACHE_KEY = "kpop_trade_home_posts_v1";
     let postsCursor = null, postsHasMore = false, loadingPosts = false, loadPostsGen = 0, homeFeedSkeletonVisible = false;
-    let postsHasLoaded = false, postsLoadError = null;
+    let postsHasLoaded = false, postsHasServerLoaded = false, postsLoadError = null;
     function readPostsCache() {
       try {
         if (window.SWR && typeof window.SWR.readPosts === "function") return window.SWR.readPosts();
@@ -13030,7 +13034,7 @@ window.renderHomeThemeSections = function(entries, cardHtmlById) {
           if (window.SWR) window.SWR.setSyncing(false, "posts");
           if (allPosts.length && lastErr && lastErr.message === "cache-only") {
             postsHasLoaded = true;
-            postsLoadError = null;
+            postsLoadError = new Error("最新の募集を取得できませんでした。");
             renderActivePostViews();
             return;
           }
@@ -13067,6 +13071,7 @@ window.renderHomeThemeSections = function(entries, cardHtmlById) {
           if (snap.docs.length) postsCursor = snap.docs[snap.docs.length - 1];
         }
         postsHasLoaded = true;
+        postsHasServerLoaded = true;
         window.__kpPostsHasLoaded = true;
         window.__kpInitialPostsLoaded = true;
         postsLoadError = null;
@@ -13105,9 +13110,7 @@ window.renderHomeThemeSections = function(entries, cardHtmlById) {
           loadingPosts = false;
           homeFeedSkeletonVisible = false;
           if (window.SWR) window.SWR.setSyncing(false, "posts");
-          if (!(allPosts.length && postsHasLoaded)) {
-            postsLoadError = err instanceof Error ? err : new Error(String(err || "通信エラー"));
-          }
+          postsLoadError = err instanceof Error ? err : new Error(String(err || "通信エラー"));
           renderActivePostViews();
         }
       } finally {

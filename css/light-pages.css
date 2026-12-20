@@ -231,8 +231,11 @@ body.is-light-page.home-tab .market-feed-skeleton-card .kpop-skeleton-box {
 
 body.is-light-page.home-tab .market-feed-skeleton-card .market-post-tags span,
 body.is-light-page.home-tab .market-feed-skeleton-card .market-post-meta h3,
-body.is-light-page.home-tab .market-feed-skeleton-card .market-post-price {
-  background: #e5e7eb !important;
+body.is-light-page.home-tab .market-feed-skeleton-card .market-post-price,
+body.is-light-page.home-tab .market-feed-skeleton-card .market-post-avatar,
+body.is-light-page.home-tab .market-feed-skeleton-card .market-post-seller-name {
+  background: linear-gradient(90deg, #f3f4f6 25%, #e5e7eb 50%, #f3f4f6 75%) !important;
+  background-size: 200% 100% !important;
   color: transparent !important;
 }
 
