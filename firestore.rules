@@ -724,6 +724,21 @@ service cloud.firestore {
       }
     }
 
+    // Search embeddings are fetched only during image search, not with every feed page.
+    match /postImageVectors/{postId} {
+      allow read: if true;
+      allow create, update: if isNotSuspended()
+        && request.resource.data.keys().hasOnly(['postId', 'vector', 'updatedAt'])
+        && request.resource.data.postId == postId
+        && request.resource.data.vector is list
+        && request.resource.data.vector.size() == 768
+        && get(/databases/$(database)/documents/posts/$(postId)).data.userId == request.auth.uid;
+      allow delete: if isSignedIn() && (
+        isAdmin() ||
+        get(/databases/$(database)/documents/posts/$(postId)).data.userId == request.auth.uid
+      );
+    }
+
     // SNS Homeフィードは既存の取引投稿とは別コレクションで管理する。
     match /socialPosts/{postId} {
       allow read: if true;
