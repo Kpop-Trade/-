@@ -9,7 +9,7 @@
   <meta name="apple-mobile-web-app-title" content="MyBias 管理">
   <link rel="manifest" href="./go-admin.webmanifest">
   <link rel="apple-touch-icon" href="./apple-touch-icon.png">
-  <link rel="stylesheet" href="./css/go-admin.css?v=20261220-manual-shipment-groups">
+  <link rel="stylesheet" href="./css/go-admin.css?v=20261220-new-recruitment-entry">
   <title>MyBias 管理 | 共同購入</title>
 </head>
 <body>
@@ -33,6 +33,10 @@
       <div class="main-scroll">
         <section id="overview" class="tab-pane"></section>
         <section id="go" class="tab-pane" hidden>
+          <div class="campaign-create-toolbar">
+            <h1>募集管理</h1>
+            <button class="button" type="button" data-open-recruitment-create>＋ 新規募集を作成</button>
+          </div>
           <div class="segmented" role="tablist" aria-label="共同購入メニュー">
             <button class="seg-btn is-active" type="button" data-go-sub="orders">注文・入金</button>
             <button class="seg-btn" type="button" data-go-sub="shipping">発送</button>
@@ -88,6 +92,6 @@
       </div>
     </form>
   </dialog>
-  <script type="module" src="./js/go-admin-page.js?v=20261220-manual-shipment-rules"></script>
+  <script type="module" src="./js/go-admin-page.js?v=20261220-new-recruitment-entry"></script>
 </body>
 </html>

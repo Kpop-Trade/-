@@ -609,6 +609,8 @@ function campaignSummaryBar() {
 
 function renderOrders() {
   const search = state.search.trim().toLowerCase();
+  const hasRecruitment = [...state.campaignRecords.values()].some((campaign) =>
+    campaign.deleted !== true && !campaign.deletedAt);
   const reportedCount = filteredOrders().filter((order) => order.status === "reported").length;
   const excludedOrders = filteredOrders().filter(isShipmentExcluded).map((order) => ({
     id: `order-${order.id}`, orders: [order], latestOrder: order, totalAmount: Number(order.totalAmount) || 0,
@@ -625,6 +627,10 @@ function renderOrders() {
   const groupByOrderId = new Map(groups.flatMap((group) => group.orders.map((order) => [order.id, group])));
   $("#orders").innerHTML = `
     ${campaignSummaryBar()}
+    ${hasRecruitment ? "" : `<section class="empty campaign-create-empty">
+      <p>募集中の企画はありません。新しい募集を作成できます。</p>
+      <button class="button" type="button" data-open-recruitment-create>＋ 新規募集を作成</button>
+    </section>`}
     <div class="status-filter-rail" role="group" aria-label="注文ステータス">
       ${[["all", "すべて"], ["awaiting", "入金待ち"], ["review", "確認待ち"], ["paid", "入金済"], ["shipped", "発送済"], ["closed", "キャンセル・期限切"]]
         .map(([key, label]) => `<button class="chip ${state.statusFilter === key ? "is-active" : ""}" type="button" data-status-filter="${key}">${label}${key === "review" ? ` <span class="badge" title="振込報告済">${reportedCount}</span>` : ""}</button>`).join("")}
@@ -1547,6 +1553,15 @@ window.refreshGoAdmin = async () => {
 };
 
 document.addEventListener("click", (event) => {
+  const createRecruitment = event.target.closest("[data-open-recruitment-create]");
+  if (createRecruitment) {
+    if (typeof window.openAdminRecruitmentCreator === "function") {
+      void window.openAdminRecruitmentCreator();
+    } else {
+      window.location.href = "./admin.html#autogo";
+    }
+    return;
+  }
   const mainTab = event.target.closest("[data-main-tab]");
   if (mainTab) { setMainTab(mainTab.dataset.mainTab); return; }
   const goSub = event.target.closest("[data-go-sub]");
