@@ -2922,6 +2922,11 @@ service cloud.firestore {
         allow read: if isAdmin();
         allow create, update, delete: if isAdmin();
       }
+
+      match /rounds/{roundId} {
+        allow read: if true;
+        allow write: if false;
+      }
     }
 
     match /goOrders/{orderId} {
@@ -2983,58 +2988,13 @@ service cloud.firestore {
           ));
       }
 
-      function goOrderCreateOk() {
-        let data = request.resource.data;
-        return isSignedIn()
-          && isNotSuspended()
-          && goOrderKeysOk(data)
-          && data.keys().hasAll([
-            'orderCode', 'uid', 'campaignId', 'items', 'totalAmount', 'shippingFee',
-            'transferName', 'contact', 'agreedTerms', 'agreedCancellationPolicy', 'agreedAt',
-            'status', 'paymentDeadline',
-            'createdAt', 'updatedAt'
-          ])
-          && data.uid == request.auth.uid
-          && data.campaignId == 'official'
-          && data.status == 'awaiting_payment'
-          && data.agreedTerms == true
-          && data.agreedCancellationPolicy == true
-          && data.agreedAt == request.time
-          && !data.keys().hasAny([
-            'refund', 'confirmedAt', 'receiptEmailSentAt', 'receiptEmailTo',
-            'receiptEmailError', 'receiptEmailSendingAt', 'shippingLabelCreatedAt',
-            'shippingLabelMemo', 'trackingNumber', 'shippedAt'
-          ])
-          && data.orderCode is string
-          && data.orderCode.matches('^GO-[A-Z0-9]{4}$')
-          && data.transferName is string
-          && data.transferName.size() > 0
-          && data.transferName.size() <= 40
-          && data.contact is string
-          && data.contact.size() > 0
-          && data.contact.size() <= 80
-          && data.totalAmount is int
-          && data.totalAmount > 0
-          && data.totalAmount <= 2000000
-          && data.shippingFee is int
-          && data.shippingFee >= 0
-          && data.shippingFee <= 100000
-          && data.items is list
-          && data.items.size() > 0
-          && data.items.size() <= 20
-          && data.createdAt == request.time
-          && data.updatedAt == request.time
-          && data.paymentDeadline is timestamp
-          && data.paymentDeadline > request.time
-          && data.paymentDeadline <= request.time + duration.value(7, 'd');
-      }
-
       function goOrderReportOk() {
         let next = request.resource.data;
         return isSignedIn()
           && isNotSuspended()
           && resource.data.uid == request.auth.uid
           && resource.data.status == 'awaiting_payment'
+          && resource.data.paymentDeadline > request.time
           && next.status == 'reported'
           && goOrderKeysOk(next)
           && next.diff(resource.data).affectedKeys().hasOnly([
@@ -3051,6 +3011,17 @@ service cloud.firestore {
       function goOrderAdminUpdateOk() {
         let next = request.resource.data;
         return isAdmin()
+          && (
+            !next.diff(resource.data).affectedKeys().hasAny(['status'])
+            || (
+              resource.data.status in [
+                'pending', 'awaiting_payment', 'reported', 'confirmed', 'paid', 'preparing', 'shipped', 'refund_pending'
+              ]
+              && next.status in [
+                'pending', 'awaiting_payment', 'reported', 'confirmed', 'paid', 'preparing', 'shipped', 'refund_pending'
+              ]
+            )
+          )
           && goOrderKeysOk(next)
           && (resource.data.status != 'refund_pending'
             || next.status in ['refund_pending', 'refunded'])
@@ -3135,12 +3106,13 @@ service cloud.firestore {
       }
 
       allow read: if isAdmin() || (isSignedIn() && resource.data.uid == request.auth.uid);
-      allow create: if goOrderCreateOk();
+      // Reservations and release transitions must use the transactional Cloud Functions.
+      allow create: if false;
       allow update: if goOrderAdminUpdateOk()
         || goOrderReportOk()
         || goRefundBankSubmittedOk()
         || goOrderBuyerReceiptEmailUpdateOk();
-      allow delete: if isAdmin();
+      allow delete: if false;
 
       match /private/{docId} {
         function orderDoc() {
