@@ -369,6 +369,7 @@ function paintCartBadge() {
 }
 function setSheetMode(mode) {
   sheetMode = mode;
+  document.getElementById("go-bank-modal")?.classList.toggle("is-orders", mode === "orders");
   paintCartBadge();
 }
 function setCartQty(memberId, qty) {
@@ -1486,7 +1487,7 @@ async function submitOrder() {
 }
 
 function policyCard() {
-  return `<aside class="go-cancel-policy"><strong>キャンセル・返金規定</strong><p>※お申し込み・ご入金後の購入者都合によるキャンセル・返金は不可です。商品確保ができなかった場合のみ全額返金いたします。</p></aside>`;
+  return `<details class="go-cancel-policy"><summary>キャンセル・返金規定</summary><p>お申し込み・ご入金後の購入者都合によるキャンセル・返金はできません。商品を確保できなかった場合のみ全額返金いたします。</p></details>`;
 }
 const PAID_STATUSES = ["reported", "confirmed", "paid", "preparing", "shipped"];
 const CLICKPOST_READY_STATUSES = ["confirmed", "paid"];
@@ -1495,15 +1496,15 @@ function cancelStoredText(order) {
 }
 function buyerReceiptEmailHtml(order) {
   if (order.receiptEmailSentAt) {
-    return `<p class="go-receipt-email-status">購入明細を送信しました${order.receiptEmailTo ? `（${esc(order.receiptEmailTo)}）` : ""}</p>`;
+    return `<section class="go-common-info go-receipt-common"><strong>購入明細の受け取り先</strong><p class="go-receipt-email-status">購入明細を送信しました${order.receiptEmailTo ? `（${esc(order.receiptEmailTo)}）` : ""}</p></section>`;
   }
   if (["cancelled", "refunded"].includes(order.status)) return "";
-  return `<div class="go-refund-account"><strong>購入明細の受け取り先</strong>
+  return `<section class="go-common-info go-receipt-common"><strong>購入明細の受け取り先</strong>
     <label class="go-bank-label" for="go-receipt-email-${esc(order.id)}">メールアドレス</label>
     <input id="go-receipt-email-${esc(order.id)}" type="email" maxlength="254" value="${esc(order.buyerEmail || authEmail())}" placeholder="mail@example.com" autocomplete="email">
     <p class="go-bank-error" id="go-receipt-email-error-${esc(order.id)}" role="alert"></p>
     <button type="button" class="go-bank-copy" data-save-receipt-email="${esc(order.id)}">メールアドレスを保存</button>
-  </div>`;
+  </section>`;
 }
 async function saveBuyerReceiptEmail(orderId, button) {
   const email = document.getElementById("go-receipt-email-" + orderId)?.value.trim() || "";
@@ -1547,12 +1548,12 @@ function renderSubmitted(order) {
 function bankCallable() {
   return httpsCallable(getFunctions(getApp(), "asia-northeast1"), "getGoBankAccount");
 }
-function bankCopyText(order, account) {
+function bankCopyText(account) {
   return [
-    `注文番号 ${order.orderCode || ""}`,
-    `金額 ${yen(order.totalAmount)}`,
-    `振込名義 ${order.orderCode || ""} ${order.transferName || ""}`,
-    account.bankName, account.branchName, account.accountType, account.accountNumber, account.accountHolder
+    `銀行名 ${account.bankName || ""}`,
+    `支店 ${account.branchName || ""}`,
+    `${account.accountType || ""} ${account.accountNumber || ""}`,
+    `名義 ${account.accountHolder || ""}`
   ].filter(Boolean).join("\n");
 }
 function paintBankSlot(order, account) {
@@ -1562,21 +1563,32 @@ function paintBankSlot(order, account) {
     slot.innerHTML = `<p class="go-bank-error">振込先を取得できませんでした。時間をおいて開き直してください。</p>`;
     return;
   }
-  const copyText = bankCopyText(order, account);
+  slot.classList.add("go-bank-account");
   slot.innerHTML = `
-    <div style="font-weight:800;margin:8px 0 6px">振込先</div>
-    <div>${esc(account.bankName)} ${esc(account.branchName)}</div>
-    <div>${esc(account.accountType)} ${esc(account.accountNumber)}</div>
-    <div>${esc(account.accountHolder)}</div>
-    <div class="go-bank-muted" style="margin-top:6px">振込金額 ${yen(order.totalAmount)} / 期限 ${esc(when(order.paymentDeadline))}</div>
-    <div class="go-bank-muted">振込名義は「${esc(order.orderCode)} ${esc(order.transferName)}」にしてください</div>
-    <button type="button" class="go-bank-copy" id="go-copy-${esc(order.id)}">振込先をコピー</button>
+    <strong>振込先</strong>
+    <div class="go-bank-account-row"><span>銀行名</span><b>${esc(account.bankName)}</b><button type="button" class="go-bank-copy" data-bank-copy="bankName">コピー</button></div>
+    <div class="go-bank-account-row"><span>支店</span><b>${esc(account.branchName)}</b><button type="button" class="go-bank-copy" data-bank-copy="branchName">コピー</button></div>
+    <div class="go-bank-account-row"><span>種別／口座番号</span><b>${esc(account.accountType)}／${esc(account.accountNumber)}</b><button type="button" class="go-bank-copy" data-bank-copy="account">コピー</button></div>
+    <div class="go-bank-account-row"><span>名義</span><b>${esc(account.accountHolder)}</b><button type="button" class="go-bank-copy" data-bank-copy="accountHolder">コピー</button></div>
+    <button type="button" class="go-bank-copy" data-bank-copy="all">振込先をまとめてコピー</button>
   `;
-  const button = document.getElementById("go-copy-" + order.id);
-  if (button) button.onclick = async () => {
-    try { await navigator.clipboard.writeText(copyText); button.textContent = "コピーしました"; }
-    catch (_) { button.textContent = "コピーできませんでした"; }
+  const copyValues = {
+    bankName: String(account.bankName || ""),
+    branchName: String(account.branchName || ""),
+    account: `${account.accountType || ""} ${account.accountNumber || ""}`.trim(),
+    accountHolder: String(account.accountHolder || ""),
+    all: bankCopyText(account)
   };
+  slot.querySelectorAll("[data-bank-copy]").forEach((button) => {
+    button.onclick = async () => {
+      try {
+        await navigator.clipboard.writeText(copyValues[button.getAttribute("data-bank-copy")]);
+        button.textContent = "コピーしました";
+      } catch (_) {
+        button.textContent = "コピーできませんでした";
+      }
+    };
+  });
 }
 function sleep(ms) {
   return new Promise((resolve) => setTimeout(resolve, ms));
@@ -1671,9 +1683,9 @@ async function renderMyOrders(orderId = "") {
   title("申込状況");
   body().innerHTML = `<p class="go-bank-muted">読み込み中…</p>`;
   const orders = await myOrders(orderId);
-  const back = `<button type="button" class="go-bank-submit" id="go-back" style="background:#111827">募集に戻る</button>`;
+  const back = `<button type="button" class="go-bank-secondary" id="go-back">募集に戻る</button>`;
   if (!orders.length) {
-    body().innerHTML = galleryHtml(campaignPhotos()) + progressHtml() + `<p>まだ申込はありません。</p>` + back;
+    body().innerHTML = galleryHtml(campaignPhotos()) + progressHtml() + policyCard() + `<p>まだ申込はありません。</p>` + back;
     document.getElementById("go-back").onclick = () => renderShop();
     bindGallery(body());
     return;
@@ -1682,21 +1694,45 @@ async function renderMyOrders(orderId = "") {
   await Promise.all(orders.filter((order) => order.status === "refund_pending").map(async (order) => {
     refundBanks.set(order.id, await loadRefundBank(order.id));
   }));
-  body().innerHTML = galleryHtml(campaignPhotos()) + progressHtml() + orders.map((order) => `
-    <article class="go-bank-card" data-order="${esc(order.id)}">
-      <div style="display:flex;justify-content:space-between;gap:8px"><strong>${esc(order.orderCode)}</strong><span class="go-bank-status">${esc(STATUS_LABEL[order.status] || order.status)}</span></div>
-      <div class="go-bank-muted">${yen(order.totalAmount)} / 期限 ${esc(when(order.paymentDeadline))}</div>
-      <div style="margin-top:4px">${(order.items || []).map((item) => `${esc(item.memberName)}×${esc(item.qty)}`).join("、")}</div>
-      ${order.status === "pending" || order.status === "awaiting_payment" ? policyCard() : ""}
-      ${order.status === "pending" ? `<p class="go-bank-muted" style="margin-top:8px">確認待ちの申込です。運営が入金待ちにすると振込先が表示されます。</p>` : ""}
-      ${order.status === "cancelled" ? `<aside class="go-cancel-policy"><strong>キャンセル内訳</strong><p>${esc(cancelStoredText(order))}</p></aside>` : ""}
-      ${buyerClickPostTrackingHtml(order)}
-      ${buyerReceiptEmailHtml(order)}
-      ${buyerRefundHtml(order, refundBanks.get(order.id))}
-      ${order.status === "awaiting_payment" ? `<div id="go-pay-${esc(order.id)}" class="go-bank-muted" style="margin-top:8px">振込先を確認しています…</div><label class="go-bank-label">振込日（任意）</label><input id="go-date-${esc(order.id)}" type="date"><label class="go-bank-label">メモ（任意）</label><input id="go-memo-${esc(order.id)}" maxlength="200"><button type="button" class="go-bank-submit" data-report="${esc(order.id)}">振込完了を報告する</button>` : ""}
-    </article>`).join("") + back;
+  const initialOpenId = orders.find((order) => ["pending", "awaiting_payment"].includes(order.status))?.id;
+  const emailOrder = orders.find((order) => !["cancelled", "refunded"].includes(order.status));
+  const bankOrder = orders.find((order) => order.status === "awaiting_payment");
+  body().innerHTML = galleryHtml(campaignPhotos()) + progressHtml() + policyCard() +
+    (bankOrder ? `<div id="go-pay-${esc(bankOrder.id)}" class="go-bank-muted go-common-info">振込先を確認しています…</div>` : "") +
+    (emailOrder ? buyerReceiptEmailHtml(emailOrder) : "") +
+    orders.map((order) => `
+      <details class="go-bank-card go-order-card" data-order="${esc(order.id)}"${order.id === initialOpenId ? " open" : ""}>
+        <summary class="go-order-summary">
+          <strong class="go-order-code">${esc(order.orderCode)}</strong>
+          <span class="go-order-items">${(order.items || []).map((item) => `${esc(item.memberName)}×${esc(item.qty)}`).join("、")}</span>
+          <span class="go-order-total">${yen(order.totalAmount)}</span>
+          <span class="go-order-deadline">期限 ${esc(when(order.paymentDeadline))}</span>
+          <span class="go-bank-status">${esc(STATUS_LABEL[order.status] || order.status)}</span>
+        </summary>
+        <div class="go-order-detail">
+          ${order.status === "pending" ? `<p class="go-bank-muted">確認待ちの申込です。運営が入金待ちにすると振込先が表示されます。</p>` : ""}
+          ${order.status === "cancelled" ? `<aside class="go-cancel-policy"><strong>キャンセル内訳</strong><p>${esc(cancelStoredText(order))}</p></aside>` : ""}
+          ${buyerClickPostTrackingHtml(order)}
+          ${buyerRefundHtml(order, refundBanks.get(order.id))}
+          ${order.status === "awaiting_payment" ? `<section class="go-transfer-report"><strong>振込名義</strong><div class="go-transfer-name">${esc(order.orderCode)} ${esc(order.transferName)}</div><button type="button" class="go-bank-copy" data-copy-transfer="${esc(order.id)}">振込名義をコピー</button><label class="go-bank-label" for="go-date-${esc(order.id)}">振込日（任意）</label><div class="go-date-field"><input id="go-date-${esc(order.id)}" type="date"></div><label class="go-bank-label" for="go-memo-${esc(order.id)}">メモ（任意）</label><input id="go-memo-${esc(order.id)}" maxlength="200"><button type="button" class="go-bank-submit" data-report="${esc(order.id)}">振込完了を報告する</button></section>` : ""}
+        </div>
+      </details>`).join("") + back;
+  const progressDetails = body().querySelector(".go-progress-timeline");
+  if (progressDetails) progressDetails.open = false;
   body().querySelectorAll("[data-report]").forEach((button) => {
     button.onclick = () => reportOrder(button.getAttribute("data-report"), button);
+  });
+  body().querySelectorAll("[data-copy-transfer]").forEach((button) => {
+    button.onclick = async () => {
+      const order = orders.find((row) => row.id === button.getAttribute("data-copy-transfer"));
+      if (!order) return;
+      try {
+        await navigator.clipboard.writeText(`${order.orderCode} ${order.transferName}`);
+        button.textContent = "コピーしました";
+      } catch (_) {
+        button.textContent = "コピーできませんでした";
+      }
+    };
   });
   body().querySelectorAll("[data-refund-bank]").forEach((button) => {
     button.onclick = () => submitRefundBank(button.getAttribute("data-refund-bank"), button);
@@ -1706,7 +1742,7 @@ async function renderMyOrders(orderId = "") {
   });
   document.getElementById("go-back").onclick = () => renderShop();
   bindGallery(body());
-  orders.filter((order) => order.status === "awaiting_payment").forEach((order) => { revealBank(order); });
+  if (bankOrder) revealBank(bankOrder);
 }
 async function submitRefundBank(orderId, button) {
   if (button.disabled) return;
@@ -1869,11 +1905,29 @@ function progressHtml() {
   const current = progressIndex();
   const memo = String(campaign?.progressMemo || "").trim();
   const updated = when(campaign?.progressUpdatedAt);
-  return `<section id="go-progress" class="go-progress" aria-label="進行状況"><p class="go-progress-title">進行状況</p><ol>${PROGRESS_STEPS.map(([, label], index) => {
+  const descriptions = [
+    "参加メンバーとお申し込み内容を確認しています。",
+    "お支払いを受け付けています。",
+    "参加分の注文が完了しました。",
+    "商品を海外から輸送しています。",
+    "国内到着後、内容を確認しています。",
+    "商品をお届け先へ発送しています。",
+    "お取引が完了しました。"
+  ];
+  const anchors = ["募集", "発送", "完了"];
+  const nodePosition = current === 0 ? 0 : (current / (PROGRESS_STEPS.length - 1)) * 100;
+  return `<section id="go-progress" class="go-progress" aria-label="進行状況">
+    <div class="go-progress-current"><span class="go-progress-eyebrow">現在の状況</span><strong>${esc(PROGRESS_STEPS[current][1])}</strong><p>${esc(memo || descriptions[current])}</p>${updated ? `<small>更新 ${esc(updated)}</small>` : ""}</div>
+    <div class="go-progress-track" role="img" aria-label="進行状況バー">
+      <span class="go-progress-track-fill" style="width:${nodePosition}%"></span>
+      ${PROGRESS_STEPS.map((_, index) => `<span class="go-progress-node${index < current ? " is-done" : index === current ? " is-now" : ""}" style="left:${(index / (PROGRESS_STEPS.length - 1)) * 100}%">${index < current ? "✓" : index === current ? "●" : ""}</span>`).join("")}
+    </div>
+    <div class="go-progress-anchors">${anchors.map((label) => `<span>${esc(label)}</span>`).join("")}</div>
+    <details class="go-progress-timeline"><summary>進行状況の詳細を見る</summary><ol>${PROGRESS_STEPS.map(([, label], index) => {
     const state = index < current ? "is-done" : index === current ? "is-now" : "is-later";
-    const note = index === current && (memo || updated) ? `<p>${esc(memo)}${memo && updated ? " · " : ""}${esc(updated)}</p>` : "";
-    return `<li class="${state}"><span>${index < current ? "✓" : index + 1}</span><div><strong>${esc(label)}</strong>${note}</div></li>`;
-  }).join("")}</ol></section>`;
+    const note = index === current ? `<p>${esc(memo || descriptions[index])}${memo && updated ? ` · ${esc(updated)}` : ""}</p>` : "";
+    return `<li class="${state}"><span aria-hidden="true">${index < current ? "✓" : index === current ? "●" : ""}</span><div><strong>${esc(label)}</strong>${note}</div></li>`;
+  }).join("")}</ol></details></section>`;
 }
 function paintProgress() {
   const current = document.getElementById("go-progress");
