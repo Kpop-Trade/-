@@ -412,7 +412,12 @@ function paintCartBadge() {
 }
 function setSheetMode(mode) {
   sheetMode = mode;
-  document.getElementById("go-bank-modal")?.classList.toggle("is-orders", mode === "orders");
+  const modal = document.getElementById("go-bank-modal");
+  modal?.classList.toggle("is-orders", mode === "orders");
+  modal?.classList.toggle("is-done", mode === "done");
+  const ordersLink = document.querySelector("#go-bank-modal .go-orders-head-link");
+  if (ordersLink) ordersLink.hidden = mode === "done";
+  document.getElementById("toast-container")?.classList.toggle("go-toast-over-modal", mode === "done");
   paintCartBadge();
 }
 function setCartQty(memberId, qty) {
@@ -1623,7 +1628,7 @@ async function saveBuyerReceiptEmail(orderId, button) {
 }
 function renderSubmitted(order) {
   setSheetMode("done");
-  title("応募を受け付けました");
+  title("応募完了");
   body().innerHTML = `
     ${galleryHtml(campaignPhotos())}
     <div class="go-bank-pay">
@@ -1664,7 +1669,7 @@ function paintBankSlot(order, account) {
     <div class="go-bank-account-row"><span>支店</span><b>${esc(account.branchName)}</b><button type="button" class="go-bank-copy" data-bank-copy="branchName">コピー</button></div>
     <div class="go-bank-account-row"><span>種別／口座番号</span><b>${esc(account.accountType)}／${esc(account.accountNumber)}</b><button type="button" class="go-bank-copy" data-bank-copy="account">コピー</button></div>
     <div class="go-bank-account-row"><span>名義</span><b>${esc(account.accountHolder)}</b><button type="button" class="go-bank-copy" data-bank-copy="accountHolder">コピー</button></div>
-    <button type="button" class="go-bank-copy" data-bank-copy="all">振込先をまとめてコピー</button>
+    <button type="button" class="go-bank-copy go-bank-copy-all" data-bank-copy="all">振込先をまとめてコピー</button>
   `;
   const copyValues = {
     bankName: String(account.bankName || ""),
