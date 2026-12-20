@@ -65,6 +65,19 @@ body.is-dark-nav.cart-screen-active #main-content {
 }
 .cart-address span { color: #6b7280; font-size: 12px; font-weight: 700; }
 .cart-address strong { font-size: 13px; font-weight: 800; }
+.cart-go-orders-link {
+  display: block;
+  width: 100%;
+  margin: 0 0 12px;
+  padding: 12px 14px;
+  border: 1px solid #f1c7d2;
+  border-radius: 14px;
+  background: #fff9fa;
+  color: #a52e51;
+  font-size: 13px;
+  font-weight: 800;
+  text-align: left;
+}
 .cart-empty {
   display: flex;
   min-height: calc(100dvh - 240px - var(--app-safe-top, env(safe-area-inset-top, 0px)) - var(--app-safe-bottom, env(safe-area-inset-bottom, 0px)));

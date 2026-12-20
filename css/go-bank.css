@@ -94,6 +94,16 @@
   font-size: 20px;
   line-height: 1;
 }
+.go-bank-head .go-orders-head-link {
+  width: auto;
+  height: 32px;
+  padding: 0 11px;
+  background: #fff1f4;
+  color: #a52e51;
+  font-size: 12px;
+  font-weight: 800;
+  white-space: nowrap;
+}
 .go-bank-body {
   flex: 1;
   min-height: 0;

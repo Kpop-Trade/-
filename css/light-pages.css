@@ -463,6 +463,22 @@ body.is-light-page.my-page-tab-active #main-content > #mypage-section .mypage-ro
   color: #6B7280 !important;
 }
 
+.mypage-go-orders-badge {
+  display: inline-flex;
+  min-width: 22px;
+  height: 22px;
+  align-items: center;
+  justify-content: center;
+  padding: 0 7px;
+  border-radius: 999px;
+  background: #C93863;
+  color: #ffffff;
+  font-size: 11px;
+  font-weight: 800;
+  line-height: 1;
+}
+.mypage-go-orders-badge[hidden] { display: none; }
+
 body.is-light-page.my-page-tab-active #main-content > #mypage-section button.mypage-logout-btn,
 body.is-light-page.my-page-tab-active #main-content > #mypage-section button[onclick="logout()"] {
   background: transparent !important;

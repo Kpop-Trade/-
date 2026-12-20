@@ -1111,7 +1111,7 @@ function renderShop() {
     button.onclick = () => buyNowFromButton(button);
   });
   document.getElementById("go-open-cart").onclick = () => renderCart();
-  document.getElementById("go-orders-btn").onclick = () => renderMyOrders().catch((e) => alert(e.message || "読み込めませんでした"));
+  document.getElementById("go-orders-btn").onclick = openOrderStatus;
   bindGallery(body());
   if (body()) body().scrollTop = scrollTop;
 }
@@ -1337,7 +1337,7 @@ function renderForm(shipping) {
   });
   document.getElementById("go-submit").onclick = submitOrder;
   document.getElementById("go-edit-cart").onclick = () => renderCart();
-  document.getElementById("go-orders-btn").onclick = () => renderMyOrders().catch((e) => alert(e.message || "読み込めませんでした"));
+  document.getElementById("go-orders-btn").onclick = openOrderStatus;
   mountGoLiquidConfirm();
 }
 
@@ -1540,7 +1540,7 @@ function renderSubmitted(order) {
     ${policyCard()}
     <button type="button" class="go-bank-submit" id="go-orders-btn">申込状況を見る</button>
   `;
-  document.getElementById("go-orders-btn").onclick = () => renderMyOrders();
+  document.getElementById("go-orders-btn").onclick = openOrderStatus;
   bindGallery(body());
   revealBank(order);
 }
@@ -1622,16 +1622,36 @@ async function revealBank(order) {
   paintBankSlot(order, account);
 }
 
-async function myOrders(orderId = "") {
-  const snap = await getDocs(query(collection(db(), "goOrders"), where("uid", "==", uid()), limit(50)));
+async function myOrders(orderId = "", ownerUid = uid()) {
+  const snap = await getDocs(query(collection(db(), "goOrders"), where("uid", "==", ownerUid), limit(50)));
   const orders = snap.docs.map((d) => ({ id: d.id, ...d.data() }));
   if (orderId && !orderId.includes("/") && !orders.some((order) => order.id === orderId)) {
     const targetSnap = await getDoc(doc(db(), "goOrders", orderId));
-    if (targetSnap.exists() && targetSnap.data()?.uid === uid()) {
+    if (targetSnap.exists() && targetSnap.data()?.uid === ownerUid) {
       orders.push({ id: targetSnap.id, ...targetSnap.data() });
     }
   }
   return orders.sort((a, b) => (b.createdAt?.toMillis?.() || 0) - (a.createdAt?.toMillis?.() || 0));
+}
+const ACTIVE_ORDER_STATUSES = new Set(["pending", "awaiting_payment", "reported", "confirmed", "paid", "preparing", "shipped", "refund_pending"]);
+let activeGoOrderCount = 0;
+let goOrderCountRefreshId = 0;
+function publishGoOrderCount(orders) {
+  activeGoOrderCount = orders.filter((order) => ACTIVE_ORDER_STATUSES.has(order.status)).length;
+  const badge = document.getElementById("mypage-go-orders-badge");
+  if (badge) {
+    badge.hidden = activeGoOrderCount < 1;
+    badge.textContent = activeGoOrderCount > 99 ? "99+" : String(activeGoOrderCount);
+  }
+  window.dispatchEvent(new CustomEvent("go-orders-count-changed", { detail: { count: activeGoOrderCount } }));
+  return activeGoOrderCount;
+}
+async function refreshGoOrderStatusCount(ownerUid = uid()) {
+  const refreshId = ++goOrderCountRefreshId;
+  if (!ownerUid) return publishGoOrderCount([]);
+  const orders = await myOrders("", ownerUid);
+  if (refreshId !== goOrderCountRefreshId) return activeGoOrderCount;
+  return publishGoOrderCount(orders);
 }
 function maskAccountNumber(value) {
   const number = String(value || "").replace(/[^0-9]/g, "");
@@ -1683,6 +1703,7 @@ async function renderMyOrders(orderId = "") {
   title("申込状況");
   body().innerHTML = `<p class="go-bank-muted">読み込み中…</p>`;
   const orders = await myOrders(orderId);
+  publishGoOrderCount(orders);
   const back = `<button type="button" class="go-bank-secondary" id="go-back">募集に戻る</button>`;
   if (!orders.length) {
     body().innerHTML = galleryHtml(campaignPhotos()) + progressHtml() + policyCard() + `<p>まだ申込はありません。</p>` + back;
@@ -1743,6 +1764,17 @@ async function renderMyOrders(orderId = "") {
   document.getElementById("go-back").onclick = () => renderShop();
   bindGallery(body());
   if (bankOrder) revealBank(bankOrder);
+}
+function openOrderStatus() {
+  if (!uid()) {
+    window.openAuthChoiceModal?.() || window.login?.();
+    return;
+  }
+  modal(true);
+  renderMyOrders().catch((error) => {
+    console.warn("go order status:", error?.code || error);
+    window.showToast?.("申込状況を表示できませんでした", "error");
+  });
 }
 async function submitRefundBank(orderId, button) {
   if (button.disabled) return;
@@ -1873,6 +1905,9 @@ function refreshOpenCartView() {
 }
 window.openGoBankSheet = openSheet;
 window.closeGoBankSheet = closeSheet;
+window.openGoOrderStatus = openOrderStatus;
+window.getGoOrderStatusCount = () => activeGoOrderCount;
+window.refreshGoOrderStatusCount = refreshGoOrderStatusCount;
 window.getGoCartDetail = () => cartDetail();
 window.setGoCartQty = (memberId, qty) => setCartQty(memberId, qty);
 window.removeGoCartIds = (ids) => {
@@ -1993,8 +2028,14 @@ function observeCartAuth() {
     if (!nextUid) {
       readStoredCart();
       paintCartBadge();
+      refreshGoOrderStatusCount(nextUid).catch((error) => {
+        console.warn("GO order count read failed", error?.code || error);
+      });
       return;
     }
+    refreshGoOrderStatusCount(nextUid).catch((error) => {
+      console.warn("GO order count read failed", error?.code || error);
+    });
 
     const userKey = cartStorageKey(nextUid);
     const userCache = readCartStorage(userKey);
