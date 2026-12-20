@@ -102,7 +102,7 @@ async function loadGoAdminEmbed() {
       const dialog = source.querySelector("dialog#tracking-dialog");
       if (!appElement || !dialog) throw new Error("管理画面のコンテンツが見つかりません");
       goShell.replaceChildren(appElement, dialog);
-      await import("./go-admin-page.js?v=20261220-manual-shipment-groups");
+      await import("./go-admin-page.js?v=20261220-manual-shipment-rules");
     })().catch((error) => {
       goAdminLoadPromise = null;
       throw error;

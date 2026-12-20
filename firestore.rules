@@ -3042,6 +3042,16 @@ service cloud.firestore {
           && next.transferMemo.size() <= 200;
       }
 
+      // 手動同梱・同梱解除。shipmentGroupId が未保存の注文でも参照で落ちないようにする。
+      function goOrderManualRegroup(next) {
+        return next.shipmentGroupManual == true
+          && next.keys().hasAll(['shipmentGroupId', 'shipmentAddressOrderId'])
+          && (
+            !resource.data.keys().hasAny(['shipmentGroupId'])
+            || next.shipmentGroupId != resource.data.shipmentGroupId
+          );
+      }
+
       function goOrderAdminUpdateOk() {
         let next = request.resource.data;
         return isAdmin()
@@ -3066,32 +3076,26 @@ service cloud.firestore {
             || next.receiptEmailTo == resource.data.receiptEmailTo)
           && (
             !next.diff(resource.data).affectedKeys().hasAny(['csvExportedAt', 'csvExportBatchId'])
+            || next.keys().hasAll(['csvExportedAt', 'csvExportBatchId'])
             || (
-              next.diff(resource.data).affectedKeys().hasAll(['csvExportedAt', 'csvExportBatchId'])
-              && resource.data.keys().hasAll(['csvExportedAt', 'csvExportBatchId'])
-              && !next.keys().hasAny(['csvExportedAt', 'csvExportBatchId'])
-              && next.shipmentGroupManual == true
-              && next.shipmentGroupId != resource.data.shipmentGroupId
+              !next.keys().hasAny(['csvExportedAt', 'csvExportBatchId'])
+              && goOrderManualRegroup(next)
             )
           )
           && (
             !next.diff(resource.data).affectedKeys().hasAny(['shippingLabelCreatedAt', 'shippingLabelMemo'])
             || (
-              (
-                next.diff(resource.data).affectedKeys().hasAll(['shippingLabelCreatedAt', 'shippingLabelMemo'])
-                && resource.data.status in ['confirmed', 'paid', 'preparing']
-                && next.status == resource.data.status
-                && !resource.data.keys().hasAny(['shippingLabelCreatedAt'])
-                && next.shippingLabelCreatedAt == request.time
-                && next.shippingLabelMemo == 'クリックポストCSV出力'
-              )
-              || (
-                next.diff(resource.data).affectedKeys().hasAll(['shippingLabelCreatedAt', 'shippingLabelMemo'])
-                && resource.data.keys().hasAll(['shippingLabelCreatedAt', 'shippingLabelMemo'])
-                && !next.keys().hasAny(['shippingLabelCreatedAt', 'shippingLabelMemo'])
-                && next.shipmentGroupManual == true
-                && next.shipmentGroupId != resource.data.shipmentGroupId
-              )
+              next.diff(resource.data).affectedKeys().hasAll(['shippingLabelCreatedAt', 'shippingLabelMemo'])
+              && resource.data.status in ['confirmed', 'paid', 'preparing']
+              && next.status == resource.data.status
+              && !resource.data.keys().hasAny(['shippingLabelCreatedAt'])
+              && next.shippingLabelCreatedAt == request.time
+              && next.shippingLabelMemo == 'クリックポストCSV出力'
+            )
+            || (
+              !next.keys().hasAny(['shippingLabelCreatedAt', 'shippingLabelMemo'])
+              && resource.data.keys().hasAny(['shippingLabelCreatedAt', 'shippingLabelMemo'])
+              && goOrderManualRegroup(next)
             )
           )
           && (
