@@ -12146,7 +12146,8 @@ window.login = function() { if (typeof window.loginWithGoogle === "function") re
       window.closeHomeSearch();
     };
     window.openMarketSearchPage = function(input) {
-      window.openSearchPage({ query: String(input?.value || "").trim() });
+      input?.blur();
+      window.openSearchPage({ query: String(input?.value || "").trim(), focus: true });
     };
     window.openSearchPage = function(options = {}) {
       if (!searchPageOpen) {

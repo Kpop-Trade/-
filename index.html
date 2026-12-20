@@ -2485,7 +2485,7 @@ html.kp-ptr-pulling body {
         <div class="market-search-row">
           <label class="market-search-field">
             <span aria-hidden="true">⌕</span>
-            <input id="market-search-input" type="search" placeholder="出品者・フォトカードを検索" onfocus="window.openMarketSearchPage && window.openMarketSearchPage(this)" oninput="window.setMarketFilter('query',this.value)" aria-label="出品者・フォトカードを検索">
+            <input id="market-search-input" type="search" placeholder="出品者・フォトカードを検索" readonly onpointerdown="event.preventDefault();window.openMarketSearchPage && window.openMarketSearchPage(this)" onfocus="window.openMarketSearchPage && window.openMarketSearchPage(this)" aria-label="出品者・フォトカードを検索">
           </label>
           <button type="button" aria-label="並べ替え" onclick="cycleSort()">⇅</button>
           <button type="button" aria-label="詳細フィルター" onclick="openFilterModal()">☷</button>
@@ -5347,7 +5347,7 @@ html.kp-ptr-pulling body {
   <script src="./js/ai-support.js?v=20261220-profile-identity-cachefix"></script>
   <script src="./js/daily-gacha.js?v=20261220-three-pack"></script>
   <script src="./js/auth-last-provider.js?v=20261218-login-modal"></script>
-  <script type="module" src="./js/app-main.js?v=20261220-shop-search-return"></script>
+  <script type="module" src="./js/app-main.js?v=20261220-home-market-search"></script>
   <script src="./js/x-in-app-browser.js?v=20261219-x-inapp"></script>
   <script type="module" src="./js/go-bank.js?v=20261220-manual-shipment-groups"></script>
   <script type="module" src="./js/guest-login-screen.js?v=20261219-x-inapp"></script>
