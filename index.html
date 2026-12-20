@@ -2783,6 +2783,22 @@ html.kp-ptr-pulling body {
         </button>
       </div>
 
+      <div class="mypage-auth-only hidden">
+        <h3 class="mypage-section-label">取引・購入</h3>
+        <div class="mypage-card mypage-group">
+          <button type="button" class="mypage-menu-card mypage-row" onclick="window.openGoOrderStatus && window.openGoOrderStatus()">
+            <span class="mypage-row-main">
+              <svg class="mypage-row-icon" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.7" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M6 4.5h12v15H6z"/><path d="M9 8h6M9 12h6M9 16h4"/></svg>
+              <span>共同購入の申込状況</span>
+            </span>
+            <span class="mypage-row-side">
+              <span id="mypage-go-orders-badge" class="mypage-go-orders-badge" hidden></span>
+              <span class="mypage-row-chevron" aria-hidden="true">›</span>
+            </span>
+          </button>
+        </div>
+      </div>
+
       <div class="mypage-auth-only hidden" data-mypage-auth-block="account">
         <h3 class="mypage-section-label">アカウント・アプリ</h3>
         <div class="mypage-card mypage-group">
@@ -4925,6 +4941,7 @@ html.kp-ptr-pulling body {
       <header class="go-bank-head">
         <h2 id="go-bank-title">公式 共同購入</h2>
         <div class="go-bank-head-actions">
+          <button type="button" class="go-orders-head-link" onclick="window.openGoOrderStatus && window.openGoOrderStatus()">申込状況を見る</button>
           <button type="button" onclick="window.closeGoBankSheet && window.closeGoBankSheet()" aria-label="閉じる">×</button>
         </div>
       </header>

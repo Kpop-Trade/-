@@ -3,6 +3,7 @@
   const selected = new Set();
   let addressHtml = "";
   let addressLoadedFor = "";
+  let activeGoOrderCount = Number(window.getGoOrderStatusCount?.()) || 0;
 
   function cartStorageKey() {
     const uid = window.__readFirebaseUser?.()?.uid || window.currentUser?.uid || "";
@@ -112,6 +113,9 @@
     const goods = checked.reduce((sum, line) => sum + (Number(line.unitPrice) || 0) * line.qty, 0);
     const shipping = checked.length ? Number(data.shippingFee) || 0 : 0;
     const total = goods + shipping;
+    const ordersLink = activeGoOrderCount > 0
+      ? `<button type="button" class="cart-go-orders-link" data-cart-orders>共同購入の申込状況を見る（${esc(activeGoOrderCount)}件）</button>`
+      : "";
     const allOn = lines.length > 0 && checked.length === lines.length;
     const thumb = data.photo
       ? `<img class="cart-thumb" src="${esc(data.photo)}" alt="">`
@@ -143,6 +147,7 @@
     const missingHtml = missing.length ? `<section class="cart-group"><h2>現在申し込めない商品</h2><p class="cart-group-note">募集から外れたため、削除できます。</p>${missing.map((row) => `<div class="cart-line"><span></span><span class="cart-thumb is-empty"></span><div class="cart-line-copy"><strong>${esc(decodeId(row.memberId))}</strong><span>${esc(row.qty)}点</span></div></div>`).join("")}</section>` : "";
     root.innerHTML = `
       ${addressHtml}
+      ${ordersLink}
       ${lines.length || missing.length ? `<div class="cart-bulk">
         <label><input type="checkbox" data-cart-all ${allOn ? "checked" : ""}>全て</label>
         <div class="cart-bulk-actions">
@@ -175,7 +180,13 @@
 
   async function paint() {
     await loadAddress();
-    if (window.currentPageTab === "cart") render(detail());
+    if (window.currentPageTab === "cart") {
+      activeGoOrderCount = Number(window.getGoOrderStatusCount?.()) || activeGoOrderCount;
+      render(detail());
+      window.refreshGoOrderStatusCount?.().catch((error) => {
+        console.warn("GO order count refresh failed", error?.code || error);
+      });
+    }
   }
 
   function shop() {
@@ -199,9 +210,10 @@
   }
 
   document.getElementById("cart-page")?.addEventListener("click", (event) => {
-    const target = event.target.closest("[data-cart-shop],[data-cart-checkout],[data-cart-address],[data-cart-all],[data-cart-check],[data-cart-remove],[data-cart-dec],[data-cart-inc],[data-cart-delete],[data-cart-drop-missing]");
+    const target = event.target.closest("[data-cart-shop],[data-cart-orders],[data-cart-checkout],[data-cart-address],[data-cart-all],[data-cart-check],[data-cart-remove],[data-cart-dec],[data-cart-inc],[data-cart-delete],[data-cart-drop-missing]");
     if (!target) return;
     if (target.hasAttribute("data-cart-shop")) { shop(); return; }
+    if (target.hasAttribute("data-cart-orders")) { window.openGoOrderStatus?.(); return; }
     if (target.hasAttribute("data-cart-address")) {
       if (typeof window.openAddressBook === "function") window.openAddressBook();
       else window.showToast?.("住所設定を開けませんでした", "error");
@@ -248,6 +260,10 @@
 
   window.renderCartPage = paint;
   window.addEventListener("go-cart-changed", () => { if (window.currentPageTab === "cart") render(detail()); });
+  window.addEventListener("go-orders-count-changed", (event) => {
+    activeGoOrderCount = Number(event.detail?.count) || 0;
+    if (window.currentPageTab === "cart") render(detail());
+  });
   window.addEventListener("focus", () => {
     if (window.currentPageTab !== "cart") return;
     addressLoadedFor = "";
