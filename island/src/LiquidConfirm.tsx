@@ -85,6 +85,7 @@ export function LiquidConfirm({
         pendingLabel={pendingLabel}
         successLabel={successLabel}
         errorLabel={errorLabel}
+        size="lg"
         resetAfter={resetAfter}
         fillClassName={fillClassName}
         hint
