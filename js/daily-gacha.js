@@ -55,6 +55,13 @@
   let audioMuted = false;
   let lastTearSoundAt = 0;
   let fxListenersBound = false;
+  let threeModulePromise = null;
+  let threePack = null;
+  let threePackCanvas = null;
+  let threePackFrame = 0;
+  let threePackLastFrameAt = 0;
+  let lastScissorStep = 0;
+  const THREE_CDN_URL = "https://cdn.jsdelivr.net/npm/three@0.180.0/build/three.module.js";
 
   function escapeHtml(value) {
     return String(value == null ? "" : value).replace(/[&<>"']/g, (char) => ({
@@ -327,6 +334,20 @@
         @keyframes dg-shockwave{to{transform:scale(9);opacity:0}}
         @keyframes dg-screen-shake{20%{transform:translate(4px,-3px)}40%{transform:translate(-4px,3px)}60%{transform:translate(3px,2px)}80%{transform:translate(-2px,-2px)}}
         @keyframes dg-cutin{0%{opacity:0;transform:scale(1.35)}15%{opacity:1;transform:scale(1)}75%{opacity:1}100%{opacity:0;transform:scale(.96)}}
+        .dg-pack{touch-action:none;transform-style:preserve-3d}
+        .dg-pack.dg-webgl-ready{border-color:transparent!important;background:transparent!important;box-shadow:none!important;overflow:visible}
+        .dg-pack.dg-webgl-ready:before,.dg-pack.dg-webgl-ready:after{display:none}
+        .dg-pack-webgl{position:absolute;inset:0;z-index:1;width:100%;height:100%;pointer-events:none}
+        .dg-pack-art{position:absolute;inset:0;z-index:0}
+        .dg-pack.dg-webgl-ready .dg-pack-art{visibility:hidden}
+        .dg-tear-track{z-index:8;touch-action:none}
+        .dg-tear-strip:after{content:"✂";position:absolute;left:50%;top:50%;transform:translate(-50%,-50%);font-size:20px;line-height:1;color:#3c3442;text-shadow:0 1px 2px #fff}
+        .dg-opening-card{position:absolute;left:50%;top:48%;z-index:4;width:min(45vw,176px);aspect-ratio:63/88;overflow:hidden;border:5px solid #fff;border-radius:12px;background:linear-gradient(145deg,#fff,#e4d7ec);box-shadow:0 0 30px var(--dg-glow),0 12px 30px #0008;opacity:0;transform:translate(-50%,105%) rotateY(180deg) scale(.8);backface-visibility:hidden;pointer-events:none}
+        .dg-opening-card.dg-card-lift{animation:dg-opening-card-lift 1.05s cubic-bezier(.16,.76,.22,1) forwards}
+        .dg-opening-card img{display:block;width:100%;height:100%;object-fit:cover}
+        .dg-opening-card:after{content:"";position:absolute;inset:0;background:linear-gradient(145deg,#ffffff88,transparent 42%);pointer-events:none}
+        @keyframes dg-opening-card-lift{0%{opacity:0;transform:translate(-50%,110%) rotateY(180deg) scale(.78)}38%{opacity:1;transform:translate(-50%,-58%) rotateY(90deg) scale(1.04)}70%{opacity:1;transform:translate(-50%,-53%) rotateY(-12deg) scale(1)}100%{opacity:1;transform:translate(-50%,-50%) rotateY(0) scale(1)}}
+        @media(prefers-reduced-motion:reduce){.dg-opening-card.dg-card-lift{animation-duration:.01ms!important}}
         @keyframes dg-ray-spin{to{transform:rotate(360deg)}}
         @keyframes dg-stars{to{background-position:0 100px,0 -100px,0 120px}}
         @media(prefers-reduced-motion:reduce){.dg-pack:before,.dg-card-face:after{animation:none}.dg-card,.dg-pack.dg-tearing,.dg-flash,.dg-confetti i,.dg-cutscene,.dg-pack[data-tease="UR"]{animation-duration:.01ms!important}}
@@ -465,8 +486,10 @@
         const track = event.target.closest("[data-dg-tear-track]");
         if (track) {
           event.preventDefault();
+          if (opening || state?.claimed || tearCompleting || resistanceCooling) return;
           const pack = modal.querySelector(".dg-pack");
           pointerStartX = {
+            mode: "tear",
             x: event.clientX,
             lastX: event.clientX,
             lastTime: performance.now(),
@@ -478,20 +501,35 @@
           pack?.classList.add("dg-pressed");
           applyRarityTeaser(previewRarity);
           playTearSound(0);
-        } else if (event.target.closest(".dg-pack")) {
-          modal.querySelector(".dg-pack")?.classList.add("dg-pressed");
+        } else {
+          const pack = event.target.closest(".dg-pack");
+          if (!pack || opening || state?.claimed) return;
+          event.preventDefault();
+          pointerStartX = {
+            mode: "rotate",
+            x: event.clientX,
+            y: event.clientY,
+            lastX: event.clientX,
+            lastY: event.clientY,
+            lastTime: performance.now(),
+            pointerId: event.pointerId
+          };
+          pack.setPointerCapture?.(event.pointerId);
+          pack.classList.add("dg-pressed");
         }
       });
       modal.addEventListener("pointermove", (event) => {
-        if (pointerStartX) {
+        if (pointerStartX?.mode === "tear") {
           moveTearGesture(event);
+        } else if (pointerStartX?.mode === "rotate") {
+          movePackGesture(event);
         }
         else updatePointerHighlight(event);
       });
       modal.addEventListener("pointerup", (event) => {
         if (pointerStartX == null) return;
         if (pointerStartX.pointerId !== event.pointerId) return;
-        const reachedEnd = tearProgress >= GACHA_FX_CONFIG.swipeThreshold;
+        const reachedEnd = pointerStartX.mode === "tear" && tearProgress >= GACHA_FX_CONFIG.swipeThreshold;
         pointerStartX = null;
         modal.querySelector(".dg-pack")?.classList.remove("dg-pressed");
         if (reachedEnd) {
@@ -502,7 +540,7 @@
       });
       modal.addEventListener("pointercancel", (event) => {
         if (pointerStartX == null || pointerStartX.pointerId !== event.pointerId) return;
-        const reachedEnd = tearProgress >= GACHA_FX_CONFIG.swipeThreshold;
+        const reachedEnd = pointerStartX.mode === "tear" && tearProgress >= GACHA_FX_CONFIG.swipeThreshold;
         pointerStartX = null;
         modal.querySelector(".dg-pack")?.classList.remove("dg-pressed");
         if (reachedEnd) {
@@ -514,7 +552,10 @@
     }
     if (modal.parentElement !== document.body) document.body.appendChild(modal);
     if (!fxListenersBound) {
-      window.addEventListener("resize", prepareFxCanvas, { passive: true });
+      window.addEventListener("resize", () => {
+        prepareFxCanvas();
+        resizeThreePack();
+      }, { passive: true });
       window.addEventListener("deviceorientation", updateDeviceOrientation, { passive: true });
       fxListenersBound = true;
     }
@@ -554,15 +595,19 @@
     });
     if (state.claimed) {
       tearProgress = 0;
+      lastScissorStep = 0;
       hasResisted = false;
       resistanceCooling = false;
       tearCompleting = false;
       clearTimeout(resistanceTimer);
       clearTimeout(tearOpenTimer);
+      cancelAnimationFrame(threePackFrame);
+      threePackFrame = 0;
       resistanceTimer = 0;
       tearOpenTimer = 0;
       tearLine = null;
     }
+    resetThreePack();
     previewRarity = state.claimed ? "" : state.pendingRarity;
     previewPromoted = state.claimed ? false : state.pendingPromoted;
     writeCache();
@@ -875,7 +920,7 @@
       content.innerHTML = `<h2 class="dg-title" id="dg-title">✨ MyBias DAILY PACK</h2><p class="dg-subtitle">本日の結果</p><div class="dg-result-scene"><article class="dg-card" data-rarity="${rarity}" style="opacity:1;transform:none;animation:none"><div class="dg-card-face">${imageUrl ? `<img class="dg-card-image" src="${escapeHtml(imageUrl)}" alt="" decoding="async">` : '<div class="dg-card-image-backdrop"></div>'}<span class="dg-rarity">${rarity}</span><div class="dg-card-copy"><div class="dg-card-name">${escapeHtml(card.name || "本日のコレクションカード")}</div><div class="dg-card-meta">${escapeHtml([card.group, card.albumName, card.member].filter(Boolean).join(" ・ "))}</div></div></div></article></div><div class="dg-result-points">🎉 +${Math.max(0, Number(state.todayPoints) || 0).toLocaleString("ja-JP")} pt 獲得！</div><p class="dg-error" role="status">${escapeHtml(errorText || "演出を簡略表示しています。獲得結果は保存されています。")}</p><button type="button" class="dg-want" data-dg-action="close">閉じる</button>`;
       return;
     }
-    content.innerHTML = `<h2 class="dg-title" id="dg-title">✨ MyBias DAILY PACK</h2><p class="dg-subtitle">1日1回のコレクターズチェックイン</p><div class="dg-pack-stage"><div class="dg-pack"><div class="dg-pack-top"><span class="dg-pack-tear-flap"></span></div><div class="dg-pack-logo">MyBias</div><div class="dg-pack-copy">DAILY PACK</div><div class="dg-pack-mark">✦</div><div class="dg-pack-bottom">COLLECTOR'S CHECK-IN</div><div class="dg-pack-bottom-seal"></div><div class="dg-tear-track" data-dg-tear-track role="slider" tabindex="0" aria-label="パックを左から右になぞって開封" aria-valuemin="0" aria-valuemax="100"><span class="dg-tear-strip"></span></div></div><div class="dg-tear-controls"><span class="dg-tear-label" data-dg-tear-label>← 左から右へなぞって開封 →</span><button type="button" data-dg-action="reveal">タップで開封</button><button type="button" class="dg-sound-toggle" data-dg-action="mute" aria-pressed="${audioMuted}">${audioMuted ? "🔇 効果音 OFF" : "🔊 効果音 ON"}</button></div></div><div class="dg-error" role="status">${escapeHtml(errorText || "表示を復旧しました。開封できます。")}</div>`;
+    content.innerHTML = `<h2 class="dg-title" id="dg-title">✨ MyBias DAILY PACK</h2><p class="dg-subtitle">1日1回のコレクターズチェックイン</p><div class="dg-pack-stage"><div class="dg-pack">${packVisualMarkup()}<div class="dg-tear-track" data-dg-tear-track role="slider" tabindex="0" aria-label="パック上部を左から右へハサミで切って開封" aria-valuemin="0" aria-valuemax="100"><span class="dg-tear-strip"></span></div></div><div class="dg-tear-controls"><span class="dg-tear-label" data-dg-tear-label>← 上部を左から右へチョキチョキ →</span><button type="button" data-dg-action="reveal">タップで開封</button><button type="button" class="dg-sound-toggle" data-dg-action="mute" aria-pressed="${audioMuted}">${audioMuted ? "🔇 効果音 OFF" : "🔊 効果音 ON"}</button></div></div><div class="dg-error" role="status">${escapeHtml(errorText || "表示を復旧しました。開封できます。")}</div>`;
   }
 
   function renderModal(errorText = "") {
@@ -957,6 +1002,7 @@
         try {
           prepareFxCanvas();
           syncTearProgress();
+          prepareThreePack().catch((error) => console.warn("Daily gacha 3D pack could not start:", error));
         } catch (error) {
           console.warn("Daily gacha visual effects are unavailable:", error);
         }
@@ -1005,10 +1051,14 @@
     return `<h2 class="dg-title" id="dg-title">当たったトレカ</h2><p class="dg-subtitle">${list.length ? `${list.length}枚` : "まだパックから出たカードはありません"}</p><div class="dg-table" aria-label="当たったトレカの一覧">${list.length ? `<div class="dg-table-grid">${cards}</div>` : `<p class="dg-table-empty">パックを開封すると、ここに1枚ずつ並びます。</p>`}</div><button type="button" class="dg-collection-open" data-dg-action="collection-back">パックに戻る</button>`;
   }
 
+  function packVisualMarkup() {
+    return `<canvas class="dg-pack-webgl" aria-hidden="true"></canvas><div class="dg-pack-art"><div class="dg-pack-top"><span class="dg-pack-tear-flap"></span></div><div class="dg-pack-logo">MyBias</div><div class="dg-pack-copy">DAILY PACK</div><div class="dg-pack-mark">✦</div><div class="dg-pack-bottom">COLLECTOR'S CHECK-IN</div><div class="dg-pack-bottom-seal"></div></div>`;
+  }
+
   function renderPack() {
     const rarity = previewRarity || state?.pendingRarity || "N";
     const palette = GACHA_FX_CONFIG.palette[rarity] || GACHA_FX_CONFIG.palette.N;
-    return `<div class="dg-pack-stage" data-rarity="${rarity}" style="--dg-accent:${palette.accent};--dg-glow:${palette.glow};--dg-fx-strength:${palette.strength};--dg-reveal-duration:${GACHA_FX_CONFIG.timing[rarity]}ms;--dg-tear-duration:${GACHA_FX_CONFIG.timing.tear}ms;--dg-float-duration:${GACHA_FX_CONFIG.timing.float}ms;--dg-cutin-duration:${GACHA_FX_CONFIG.timing.cutIn}ms;--dg-heartbeat-duration:${GACHA_FX_CONFIG.timing.heartbeat}ms;--dg-card-duration:${GACHA_FX_CONFIG.timing[rarity]}ms;--dg-holo-duration:${GACHA_FX_CONFIG.timing.holo}ms;--dg-replay-duration:${GACHA_FX_CONFIG.timing.replay}ms"><canvas class="dg-fx-canvas" aria-hidden="true"></canvas><div class="dg-pack"><div class="dg-pack-top"><span class="dg-pack-tear-flap"></span></div><div class="dg-pack-logo">MyBias</div><div class="dg-pack-copy">DAILY PACK</div><div class="dg-pack-mark">✦</div><div class="dg-pack-bottom">COLLECTOR'S CHECK-IN</div><div class="dg-pack-bottom-seal"></div><div class="dg-tear-track" data-dg-tear-track role="slider" tabindex="0" aria-label="パックを左から右になぞって開封" aria-valuemin="0" aria-valuemax="100"><span class="dg-tear-strip"></span></div></div><div class="dg-tear-controls"><span class="dg-tear-label" data-dg-tear-label>← 左から右へなぞって開封 →</span><button type="button" data-dg-action="reveal">タップで開封</button><button type="button" class="dg-sound-toggle" data-dg-action="mute" aria-pressed="${audioMuted}">${audioMuted ? "🔇 効果音 OFF" : "🔊 効果音 ON"}</button></div></div>`;
+    return `<div class="dg-pack-stage" data-rarity="${rarity}" style="--dg-accent:${palette.accent};--dg-glow:${palette.glow};--dg-fx-strength:${palette.strength};--dg-reveal-duration:${GACHA_FX_CONFIG.timing[rarity]}ms;--dg-tear-duration:${GACHA_FX_CONFIG.timing.tear}ms;--dg-float-duration:${GACHA_FX_CONFIG.timing.float}ms;--dg-cutin-duration:${GACHA_FX_CONFIG.timing.cutIn}ms;--dg-heartbeat-duration:${GACHA_FX_CONFIG.timing.heartbeat}ms;--dg-card-duration:${GACHA_FX_CONFIG.timing[rarity]}ms;--dg-holo-duration:${GACHA_FX_CONFIG.timing.holo}ms;--dg-replay-duration:${GACHA_FX_CONFIG.timing.replay}ms"><canvas class="dg-fx-canvas" aria-hidden="true"></canvas><div class="dg-pack">${packVisualMarkup()}<div class="dg-tear-track" data-dg-tear-track role="slider" tabindex="0" aria-label="パック上部を左から右へハサミで切って開封" aria-valuemin="0" aria-valuemax="100"><span class="dg-tear-strip"></span></div></div><div class="dg-tear-controls"><span class="dg-tear-label" data-dg-tear-label>← 上部を左から右へチョキチョキ →</span><button type="button" data-dg-action="reveal">タップで開封</button><button type="button" class="dg-sound-toggle" data-dg-action="mute" aria-pressed="${audioMuted}">${audioMuted ? "🔇 効果音 OFF" : "🔊 効果音 ON"}</button></div></div>`;
   }
 
   function safeImageUrl(value) {
@@ -1043,6 +1093,290 @@
     if (flap && !pack.classList.contains("dg-tearing")) {
       flap.style.width = `${tearProgress * 100}%`;
       flap.style.transform = `translate3d(0,${tearProgress * -12}px,0) rotate(${tearProgress * 5}deg)`;
+    }
+  }
+
+  function packBulge(x, y) {
+    const smooth = (edge0, edge1, value) => {
+      const t = Math.max(0, Math.min(1, (value - edge0) / (edge1 - edge0)));
+      return t * t * (3 - 2 * t);
+    };
+    const xRound = 1 - smooth(0.52, 1, Math.abs(x) / 1.1);
+    const yRound = smooth(-1.78, -1.32, y) * (1 - smooth(1.32, 1.78, y));
+    return 0.15 * xRound * yRound;
+  }
+
+  function createPackTexture(THREE, reverse = false) {
+    const canvas = document.createElement("canvas");
+    canvas.width = 512;
+    canvas.height = 768;
+    const context = canvas.getContext("2d");
+    if (!context) throw new Error("DAILY PACK texture canvas is unavailable.");
+    const foil = context.createLinearGradient(0, 0, 512, 768);
+    ["#737786", "#f7f5f2", "#989ba8", "#fffaff", "#858795", "#f2dce9", "#777a89", "#f7f5f3", "#e7e8ee"]
+      .forEach((color, index, colors) => foil.addColorStop(index / (colors.length - 1), color));
+    context.fillStyle = foil;
+    context.fillRect(0, 0, 512, 768);
+    context.save();
+    context.globalAlpha = 0.22;
+    for (let x = -768; x < 1024; x += 38) {
+      context.fillStyle = x % 76 ? "#fff" : "#4f5362";
+      context.fillRect(x, 0, 15, 768);
+    }
+    context.restore();
+    const header = context.createLinearGradient(0, 0, 0, 112);
+    header.addColorStop(0, "#777a88");
+    header.addColorStop(0.45, "#fff");
+    header.addColorStop(1, "#9295a2");
+    context.fillStyle = header;
+    context.fillRect(0, 0, 512, 106);
+    context.fillStyle = "rgba(255,255,255,.92)";
+    context.fillRect(0, 106, 512, 3);
+    context.fillStyle = "#55495e";
+    context.textAlign = "center";
+    context.shadowColor = "#fff";
+    context.shadowBlur = 18;
+    context.font = "900 48px system-ui, sans-serif";
+    context.fillText(reverse ? "MYBIAS" : "MyBias", 256, 258);
+    context.shadowBlur = 0;
+    context.fillStyle = "#5c5268";
+    context.font = "800 21px system-ui, sans-serif";
+    context.fillText(reverse ? "COLLECTOR'S CHECK-IN" : "DAILY PACK", 256, 302);
+    context.beginPath();
+    context.arc(256, 398, 50, 0, Math.PI * 2);
+    context.fillStyle = "rgba(255,255,255,.55)";
+    context.fill();
+    context.strokeStyle = "rgba(255,255,255,.95)";
+    context.lineWidth = 3;
+    context.stroke();
+    context.fillStyle = "#fff";
+    context.font = "900 54px system-ui, sans-serif";
+    context.fillText("✦", 256, 418);
+    context.fillStyle = "#f8f6f7";
+    context.fillRect(0, 716, 512, 52);
+    context.strokeStyle = "rgba(255,255,255,.95)";
+    context.lineWidth = 3;
+    context.setLineDash([12, 9]);
+    context.beginPath();
+    context.moveTo(0, 714);
+    context.lineTo(512, 714);
+    context.stroke();
+    context.setLineDash([]);
+    const texture = new THREE.CanvasTexture(canvas);
+    texture.colorSpace = THREE.SRGBColorSpace;
+    texture.anisotropy = 4;
+    texture.needsUpdate = true;
+    return texture;
+  }
+
+  function createPackPatch(THREE, texture, side, topPatch) {
+    const widthSegments = 48;
+    const heightSegments = 64;
+    const geometry = new THREE.PlaneGeometry(2.2, 3.9, widthSegments, heightSegments);
+    const positions = geometry.attributes.position;
+    for (let i = 0; i < positions.count; i += 1) {
+      const x = positions.getX(i);
+      const y = positions.getY(i);
+      const sealed = Math.abs(y) > 1.69;
+      positions.setZ(i, side * (sealed ? 0.01 : 0.01 + packBulge(x, y)));
+      if (topPatch) positions.setY(i, y - 1.5234375);
+    }
+    positions.needsUpdate = true;
+    geometry.computeVertexNormals();
+    const sourceIndices = geometry.index.array;
+    const indices = [];
+    for (let row = 0; row < heightSegments; row += 1) {
+      for (let column = 0; column < widthSegments; column += 1) {
+        const start = (row * widthSegments + column) * 6;
+        const isUpper = row < 7;
+        if (isUpper !== topPatch) continue;
+        for (let offset = 0; offset < 6; offset += 1) indices.push(sourceIndices[start + offset]);
+      }
+    }
+    if (side < 0) {
+      for (let i = 0; i < indices.length; i += 3) {
+        [indices[i + 1], indices[i + 2]] = [indices[i + 2], indices[i + 1]];
+      }
+    }
+    geometry.setIndex(indices);
+    geometry.computeVertexNormals();
+    if (topPatch) {
+      const uv = geometry.attributes.uv;
+      for (let i = 0; i < uv.count; i += 1) {
+        uv.setY(i, Math.max(0, Math.min(1, (positions.getY(i) + 1.5234375 + 1.95) / 3.9)));
+      }
+      uv.needsUpdate = true;
+    }
+    const material = new THREE.MeshPhysicalMaterial({
+      map: texture,
+      color: 0xffffff,
+      metalness: 0.18,
+      roughness: 0.22,
+      clearcoat: 1,
+      clearcoatRoughness: 0.12,
+      side: THREE.FrontSide,
+      transparent: false,
+      depthWrite: true
+    });
+    const mesh = new THREE.Mesh(geometry, material);
+    mesh.frustumCulled = false;
+    if (topPatch) mesh.position.y = 1.5234375;
+    return mesh;
+  }
+
+  async function prepareThreePack() {
+    const canvas = document.querySelector("#daily-gacha-modal .dg-pack-webgl");
+    const pack = canvas?.closest(".dg-pack");
+    if (!canvas || !pack) {
+      if (!canvas && threePack) {
+        cancelAnimationFrame(threePackFrame);
+        threePackFrame = 0;
+        threePack.renderer.dispose();
+        threePack = null;
+        threePackCanvas = null;
+      }
+      return;
+    }
+    if (threePackCanvas !== canvas) {
+      if (threePack?.renderer) threePack.renderer.dispose();
+      threePack = null;
+      threePackCanvas = canvas;
+    }
+    if (!threePack) {
+      if (!threeModulePromise) {
+        threeModulePromise = import(THREE_CDN_URL).catch((error) => {
+          console.warn("Daily gacha Three.js could not load; using the static pack:", error);
+          return null;
+        });
+      }
+      const THREE = await threeModulePromise;
+      if (!THREE || !canvas.isConnected) return;
+      try {
+        const renderer = new THREE.WebGLRenderer({
+          canvas,
+          alpha: true,
+          antialias: true,
+          powerPreference: "low-power",
+          preserveDrawingBuffer: false
+        });
+        renderer.setPixelRatio(Math.min(window.devicePixelRatio || 1, 1.5));
+        renderer.outputColorSpace = THREE.SRGBColorSpace;
+        renderer.toneMapping = THREE.ACESFilmicToneMapping;
+        const scene = new THREE.Scene();
+        const camera = new THREE.PerspectiveCamera(32, 1, 0.1, 30);
+        camera.position.set(0, 0, 7.3);
+        const root = new THREE.Group();
+        scene.add(root);
+        scene.add(new THREE.HemisphereLight(0xfff5ff, 0x33263f, 2.2));
+        scene.add(new THREE.AmbientLight(0xffffff, 0.55));
+        const keyLight = new THREE.DirectionalLight(0xffffff, 3.4);
+        keyLight.position.set(-3.5, 5, 6);
+        scene.add(keyLight);
+        const rimLight = new THREE.DirectionalLight(0xdca8ff, 3.1);
+        rimLight.position.set(3.5, 1.5, -4);
+        scene.add(rimLight);
+        const frontTexture = createPackTexture(THREE);
+        const backTexture = createPackTexture(THREE, true);
+        const fragment = new THREE.Group();
+        fragment.position.y = 1.5234375;
+        root.add(createPackPatch(THREE, frontTexture, 1, false));
+        root.add(createPackPatch(THREE, backTexture, -1, false));
+        fragment.add(createPackPatch(THREE, frontTexture, 1, true));
+        fragment.add(createPackPatch(THREE, backTexture, -1, true));
+        root.add(fragment);
+        threePack = {
+          THREE, renderer, scene, camera, root, fragment,
+          targetX: 0, targetY: 0, velocityX: 0, velocityY: 0,
+          fragmentDropping: false, fragmentStart: 0, initialFragmentY: 1.5234375
+        };
+        pack.classList.add("dg-webgl-ready");
+        if (pack.classList.contains("dg-tearing")) startThreePackTear();
+        canvas.addEventListener("webglcontextlost", (event) => {
+          event.preventDefault();
+          pack.classList.remove("dg-webgl-ready");
+          console.warn("Daily gacha WebGL context was lost; using the static pack.");
+        }, { once: true });
+      } catch (error) {
+        console.warn("Daily gacha WebGL is unavailable; using the static pack:", error);
+        pack.classList.remove("dg-webgl-ready");
+        return;
+      }
+    }
+    resizeThreePack();
+    if (!threePackFrame && !window.matchMedia?.("(prefers-reduced-motion: reduce)")?.matches) {
+      threePackLastFrameAt = performance.now();
+      threePackFrame = requestAnimationFrame(renderThreePackFrame);
+    } else if (threePack && !threePackFrame) {
+      threePack.renderer.render(threePack.scene, threePack.camera);
+    }
+  }
+
+  function resizeThreePack() {
+    if (!threePack || !threePackCanvas?.isConnected) return;
+    const rect = threePackCanvas.getBoundingClientRect();
+    if (!rect.width || !rect.height) return;
+    threePack.renderer.setSize(rect.width, rect.height, false);
+    threePack.camera.aspect = rect.width / rect.height;
+    threePack.camera.position.z = Math.max(6.7, 7.3 * threePack.camera.aspect / 0.76);
+    threePack.camera.updateProjectionMatrix();
+  }
+
+  function renderThreePackFrame(now) {
+    threePackFrame = 0;
+    if (!threePack || !threePackCanvas?.isConnected || document.getElementById("daily-gacha-modal")?.hidden) return;
+    const delta = Math.min(0.04, Math.max(0, (now - threePackLastFrameAt) / 1000));
+    threePackLastFrameAt = now;
+    threePack.velocityX *= 0.91;
+    threePack.velocityY *= 0.91;
+    threePack.targetX += threePack.velocityX * delta;
+    threePack.targetY += threePack.velocityY * delta;
+    threePack.targetX = Math.max(-0.65, Math.min(0.65, threePack.targetX));
+    threePack.targetY = Math.max(-0.75, Math.min(0.75, threePack.targetY));
+    threePack.root.rotation.x += (threePack.targetX - threePack.root.rotation.x) * 0.12;
+    threePack.root.rotation.y += (threePack.targetY - threePack.root.rotation.y) * 0.12;
+    if (threePack.fragmentDropping) {
+      const elapsed = Math.min(1.2, (now - threePack.fragmentStart) / 1000);
+      threePack.fragment.position.y = threePack.initialFragmentY - 5.2 * elapsed * elapsed;
+      threePack.fragment.rotation.z = -0.5 * elapsed;
+      threePack.fragment.rotation.x = 0.35 * elapsed;
+    }
+    threePack.renderer.render(threePack.scene, threePack.camera);
+    threePackFrame = requestAnimationFrame(renderThreePackFrame);
+  }
+
+  function returnPackToFront() {
+    if (!threePack) return;
+    threePack.targetX = 0;
+    threePack.targetY = 0;
+    threePack.velocityX = 0;
+    threePack.velocityY = 0;
+  }
+
+  function resetThreePack() {
+    if (!threePack) return;
+    threePack.fragmentDropping = false;
+    threePack.fragment.position.set(0, 1.5234375, 0);
+    threePack.fragment.rotation.set(0, 0, 0);
+    threePack.root.rotation.set(0, 0, 0);
+    threePack.targetX = 0;
+    threePack.targetY = 0;
+    threePack.velocityX = 0;
+    threePack.velocityY = 0;
+    if (!threePackFrame && threePackCanvas?.isConnected) {
+      threePack.renderer.render(threePack.scene, threePack.camera);
+    }
+  }
+
+  function startThreePackTear() {
+    if (!threePack) return;
+    threePack.fragmentDropping = true;
+    threePack.fragmentStart = performance.now();
+    threePack.initialFragmentY = 1.5234375;
+    if (!threePackFrame && threePackCanvas?.isConnected) {
+      if (window.matchMedia?.("(prefers-reduced-motion: reduce)")?.matches) {
+        threePack.fragment.position.y = 1.15;
+      }
+      threePack.renderer.render(threePack.scene, threePack.camera);
     }
   }
 
@@ -1183,7 +1517,7 @@
   }
 
   function moveTearGesture(event) {
-    if (!pointerStartX || pointerStartX.pointerId !== event.pointerId) return;
+    if (!pointerStartX || pointerStartX.mode !== "tear" || pointerStartX.pointerId !== event.pointerId) return;
     updatePointerHighlight(event);
     const gesture = pointerStartX;
     const rect = gesture.track.getBoundingClientRect();
@@ -1191,11 +1525,17 @@
     const delta = event.clientX - gesture.x;
     tearProgress = Math.max(0, Math.min(1, gesture.startProgress + delta / rect.width));
     syncTearProgress();
+    returnPackToFront();
     const now = performance.now();
     const speed = Math.abs(event.clientX - gesture.lastX) / Math.max(1, now - gesture.lastTime);
     gesture.lastX = event.clientX;
     gesture.lastTime = now;
     playTearSound(speed);
+    const snipStep = Math.floor(tearProgress / 0.12);
+    if (snipStep > lastScissorStep) {
+      lastScissorStep = snipStep;
+      playScissorSnip(snipStep);
+    }
     const canvasRect = fxCanvas?.getBoundingClientRect();
     if (canvasRect) {
       tearLine = {
@@ -1210,6 +1550,23 @@
         ["#ffffff", "#d9dce6", "#a9afbd"], reducedMotion ? 0.25 : 0.8 + speed);
     }
     if (Math.abs(delta) >= GACHA_FX_CONFIG.minimumSwipe) applyRarityTeaser(previewRarity, false);
+  }
+
+  function movePackGesture(event) {
+    const gesture = pointerStartX;
+    if (!gesture || gesture.mode !== "rotate" || gesture.pointerId !== event.pointerId || !threePack) return;
+    updatePointerHighlight(event);
+    const now = performance.now();
+    const deltaX = event.clientX - gesture.lastX;
+    const deltaY = event.clientY - gesture.lastY;
+    const elapsed = Math.max(1, now - gesture.lastTime);
+    threePack.targetY += deltaX * 0.009;
+    threePack.targetX += deltaY * 0.009;
+    threePack.velocityY = deltaX / elapsed * 0.18;
+    threePack.velocityX = deltaY / elapsed * 0.18;
+    gesture.lastX = event.clientX;
+    gesture.lastY = event.clientY;
+    gesture.lastTime = now;
   }
 
   function toggleMute(button) {
@@ -1269,6 +1626,13 @@
     playTone(frequency, 0.09, "sawtooth", Math.min(0.055, 0.015 + speed * 0.035));
   }
 
+  function playScissorSnip(step) {
+    if (audioMuted) return;
+    const base = step % 2 ? 760 : 620;
+    playTone(base, 0.055, "triangle", 0.045);
+    playTone(base * 0.72, 0.04, "square", 0.018, 0.035);
+  }
+
   function playHeartbeat() {
     const frequency = GACHA_FX_CONFIG.audio.heartbeatHz;
     playTone(frequency, 0.18, "sine", 0.06);
@@ -1293,6 +1657,7 @@
       return;
     }
     if (fromTap) playTearSound(0.8);
+    lastScissorStep = 0;
     const rarity = previewRarity || state?.pendingRarity || "N";
     if (!fromTap && GACHA_FX_CONFIG.resistanceRarities.includes(rarity)
       && !hasResisted) {
@@ -1308,6 +1673,7 @@
         resistanceTimer = 0;
         pack?.classList.remove("dg-resisting", "dg-pressed");
         tearProgress = 0;
+        lastScissorStep = 0;
         tearLine = null;
         resistanceCooling = false;
         tearCompleting = false;
@@ -1318,9 +1684,15 @@
       return;
     }
     const pack = document.querySelector("#daily-gacha-modal .dg-pack");
+    if (fromTap) {
+      tearProgress = 1;
+      syncTearProgress();
+    }
     pack?.querySelector(".dg-pack-top")?.style.removeProperty("transform");
     pack?.classList.add("dg-tearing");
     pack?.closest(".dg-pack-stage")?.classList.add("dg-opening");
+    returnPackToFront();
+    startThreePackTear();
     tearCompleting = true;
     const reducedMotion = window.matchMedia && window.matchMedia("(prefers-reduced-motion: reduce)").matches;
     if (!reducedMotion && !fromTap) {
@@ -1413,8 +1785,21 @@
       cutscene.remove();
     }
     if (rarity === "UR") playFanfare();
+    const openingCard = document.createElement("div");
+    openingCard.className = "dg-opening-card";
+    openingCard.setAttribute("aria-hidden", "true");
+    const cardImage = resolveCardImageById(result.todayCard) || safeImageUrl(result.cardFallbackImageUrl);
+    if (cardImage) openingCard.innerHTML = `<img src="${escapeHtml(cardImage)}" alt="" decoding="async">`;
+    else openingCard.textContent = "✦";
+    stage.appendChild(openingCard);
+    requestAnimationFrame(() => {
+      if (!openingCard.isConnected) return;
+      openingCard.classList.add("dg-card-lift");
+      emitResultBurst(rarity);
+    });
     const duration = reducedMotion ? 120 : GACHA_FX_CONFIG.timing[rarity];
-    await new Promise((resolve) => setTimeout(resolve, duration));
+    await new Promise((resolve) => setTimeout(resolve, Math.max(duration, reducedMotion ? 120 : 1050)));
+    openingCard.remove();
     modal.classList.remove("dg-screen-shake", "dg-suspense");
   }
 
@@ -1494,11 +1879,13 @@
       tearOpenTimer = 0;
       pointerStartX = null;
       tearProgress = 0;
+      lastScissorStep = 0;
       hasResisted = false;
       resistanceCooling = false;
       tearCompleting = false;
       tearLine = null;
     }
+    resetThreePack();
     if (!state) {
       try {
         state = typeof buildLocalPreviewDraw === "function" ? buildLocalPreviewDraw([]) : null;
@@ -1549,6 +1936,8 @@
     }
     clearTimeout(resistanceTimer);
     clearTimeout(tearOpenTimer);
+    cancelAnimationFrame(threePackFrame);
+    threePackFrame = 0;
     resistanceTimer = 0;
     tearOpenTimer = 0;
     resistanceCooling = false;
@@ -1664,6 +2053,7 @@
       if (claimUid !== uid || token !== requestId) return;
       console.error("Daily gacha claim failed:", error);
       if (pack) pack.classList.remove("dg-tearing");
+      resetThreePack();
       if (trigger) trigger.disabled = false;
       tearCompleting = false;
       renderModal(pointsCommitted
