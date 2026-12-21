@@ -387,8 +387,28 @@ html.is-dark-nav .liquid-nav-tabs[data-glass-traveling] .liquid-nav-item-label s
   font-weight: 600 !important;
 }
 
-.liquid-nav-tabs button:has([data-glass-highlight]) .liquid-nav-item-label svg {
+.liquid-nav-tabs .liquid-nav-item-label svg {
+  transition: none !important;
+}
+
+.liquid-nav-tabs .liquid-nav-item-label[data-icon-active] svg {
   fill: currentColor;
+}
+
+html:not(.is-dark-nav) .liquid-nav-tabs .liquid-nav-item-label[data-icon-active] svg {
+  color: #111111 !important;
+}
+
+html:not(.is-dark-nav) .liquid-nav-tabs .liquid-nav-item-label:not([data-icon-active]) svg {
+  color: #374151 !important;
+}
+
+html.is-dark-nav .liquid-nav-tabs .liquid-nav-item-label[data-icon-active] svg {
+  color: #ffffff !important;
+}
+
+html.is-dark-nav .liquid-nav-tabs .liquid-nav-item-label:not([data-icon-active]) svg {
+  color: #d1d5db !important;
 }
 
 /* Keep main content clear of the floating dock. */
