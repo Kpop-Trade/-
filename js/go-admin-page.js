@@ -1181,23 +1181,38 @@ async function encodeCampaignImage(source, width, height) {
   const context = canvas.getContext("2d");
   if (!context) throw new Error("画像を処理できませんでした。");
   context.drawImage(source, 0, 0, canvas.width, canvas.height);
-  const blob = await new Promise((resolve) => canvas.toBlob(resolve, "image/webp", 0.82));
-  if (!blob || blob.type !== "image/webp") throw new Error("この端末ではWebP画像を作成できません。");
-  return blob;
+  const toBlob = (type, quality) => new Promise((resolve, reject) => {
+    try {
+      canvas.toBlob(resolve, type, quality);
+    } catch (error) {
+      reject(error);
+    }
+  });
+  let blob;
+  try {
+    blob = await toBlob("image/webp", 0.82);
+  } catch {
+    blob = null;
+  }
+  if (!blob || blob.type !== "image/webp") {
+    blob = await toBlob("image/jpeg", 0.84);
+    if (!blob || blob.type !== "image/jpeg") throw new Error("画像を圧縮できませんでした。");
+  }
+  return { blob, extension: blob.type === "image/webp" ? "webp" : "jpg" };
 }
 
 async function uploadCampaignImage(file) {
   const user = auth.currentUser;
   if (!user || !ADMIN_UIDS.has(user.uid)) throw new Error("管理者としてログインしてください。");
   const bitmap = await createImageBitmap(file);
-  let blob;
+  let encoded;
   try {
-    blob = await encodeCampaignImage(bitmap, bitmap.width, bitmap.height);
+    encoded = await encodeCampaignImage(bitmap, bitmap.width, bitmap.height);
   } finally {
     bitmap.close();
   }
   const formData = new FormData();
-  formData.append("file", blob, "image.webp");
+  formData.append("file", encoded.blob, `image.${encoded.extension}`);
   formData.append("kind", "image");
   formData.append("uid", user.uid);
   const response = await fetch(CAMPAIGN_IMAGE_UPLOAD_WORKER, {
