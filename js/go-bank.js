@@ -21,7 +21,8 @@ const STATUS_LABEL = {
   cancelled: "キャンセル",
   expired: "期限切れ",
   refund_pending: "返金待ち",
-  refunded: "返金完了"
+  refunded: "返金完了",
+  completed: "完了"
 };
 const MEMBERS = ["ウォニ", "ミンジュ", "イロハ", "モカ", "ユナ"];
 const RECEIPT_EMAIL_MISSING = "メールアドレス未登録";
@@ -68,6 +69,7 @@ let pendingPhotos = [];
 let photoBusy = false;
 let photoReplaceIndex = -1;
 let galleryState = { urls: [], index: 0 };
+let buyerSelectedOrderId = "";
 
 function db() { return window.db; }
 function storage() { return getStorage(getApp()); }
@@ -414,13 +416,18 @@ function paintCartBadge() {
   }
   publishCart();
 }
-function setSheetMode(mode) {
+function setSheetMode(mode, orderMode = "active", detail = false) {
   sheetMode = mode;
-  const modal = document.getElementById("go-bank-modal");
-  modal?.classList.toggle("is-orders", mode === "orders");
-  modal?.classList.toggle("is-done", mode === "done");
-  const ordersLink = document.querySelector("#go-bank-modal .go-orders-head-link");
-  if (ordersLink) ordersLink.hidden = mode === "done";
+  const modalEl = document.getElementById("go-bank-modal");
+  modalEl?.classList.toggle("is-orders", mode === "orders");
+  modalEl?.classList.toggle("is-done", mode === "done");
+  modalEl?.classList.toggle("is-history", mode === "orders" && orderMode === "history");
+  modalEl?.classList.toggle("is-order-detail", mode === "orders" && detail);
+  const back = document.getElementById("go-orders-list-back");
+  if (back) {
+    back.hidden = !(mode === "orders" && detail);
+    back.textContent = orderMode === "history" ? "‹ 履歴一覧へ戻る" : "‹ 一覧へ戻る";
+  }
   document.getElementById("toast-container")?.classList.toggle("go-toast-over-modal", mode === "done");
   paintCartBadge();
 }
@@ -809,11 +816,11 @@ async function saveCampaignPhotos(urls, paths) {
     campaign.coverImageUrl = imageUrls[0] || "";
   }
 }
-function galleryHtml(urls) {
+function galleryHtml(urls, orderDetail = false) {
   if (!urls.length) return "";
-  return `<section class="go-photo-gallery" data-go-gallery aria-label="共同購入の写真">
+  return `<section class="go-photo-gallery${orderDetail ? " go-order-gallery" : ""}" data-go-gallery aria-label="共同購入の写真">
     <div class="go-photo-track">${urls.map((url, index) => `<button type="button" class="go-photo-slide" data-go-photo="${index}" aria-label="写真 ${index + 1} を拡大"><img src="${esc(url)}" alt="共同購入の写真 ${index + 1}" loading="${index ? "lazy" : "eager"}" decoding="async"></button>`).join("")}</div>
-    ${urls.length > 1 ? `<p class="go-photo-hint">横にスワイプ、タップで拡大</p>` : `<p class="go-photo-hint">タップで拡大</p>`}
+    ${orderDetail ? `<span class="go-photo-zoom-badge" aria-hidden="true"><svg viewBox="0 0 20 20" fill="none"><circle cx="8.5" cy="8.5" r="5.5"/><path d="m13 13 4 4M8.5 6v5M6 8.5h5"/></svg></span>` : urls.length > 1 ? `<p class="go-photo-hint">横にスワイプ、タップで拡大</p>` : `<p class="go-photo-hint">タップで拡大</p>`}
   </section>`;
 }
 function ensureLightbox() {
@@ -1121,7 +1128,7 @@ function renderShop() {
   setSheetMode("shop");
   title("公式 共同購入");
   if (campaignDeleted()) {
-    body().innerHTML = `<p class="go-bank-status" role="status">この募集は削除されました。購入履歴は申込履歴から確認できます。</p>`;
+    body().innerHTML = `<p class="go-bank-status" role="status">この募集は削除されました。購入履歴から過去の注文を確認できます。</p>`;
     return;
   }
   const members = offeredMembers();
@@ -1165,7 +1172,7 @@ function renderShop() {
     <div class="go-cart-dock">
       ${summaryHtml()}
       <button type="button" class="go-bank-submit" id="go-open-cart">カートを見る（${esc(cartCount())}）</button>
-      <button type="button" class="go-bank-textbtn go-orders-link" id="go-orders-btn">申込状況を見る</button>
+      <button type="button" class="go-bank-textbtn go-orders-link" id="go-orders-btn">注文情報を見る</button>
     </div>
   `;
   body().querySelectorAll("[data-draft-dec]").forEach((button) => {
@@ -1406,7 +1413,7 @@ function renderForm(shipping) {
     <p id="go-err-agree" class="go-bank-error"></p>
     <button id="go-submit" type="button" class="go-bank-submit">この内容で応募する</button>
     <div id="go-liquid-confirm" class="liquid-confirm-slot"></div>
-    <button type="button" class="go-bank-textbtn go-orders-link" id="go-orders-btn">申込状況を見る</button>
+    <button type="button" class="go-bank-textbtn go-orders-link" id="go-orders-btn">注文情報を見る</button>
   `;
   [
     ["name", "go-name"], ["kana", "go-kana"], ["zip", "go-zip"],
@@ -1598,19 +1605,20 @@ function cancelStoredText(order) {
   return "未入金のため、キャンセル料・返金手続きはありません。";
 }
 function buyerReceiptEmailHtml(order) {
-  if (order.receiptEmailSentAt) {
-    return `<section class="go-common-info go-receipt-common"><strong>購入明細の受け取り先</strong><p class="go-receipt-email-status">購入明細を送信しました${order.receiptEmailTo ? `（${esc(order.receiptEmailTo)}）` : ""}</p></section>`;
-  }
-  if (["cancelled", "refunded"].includes(order.status)) return "";
+  const email = String(order.buyerEmail || "").trim() || "未登録";
   const confirmedHint = RECEIPT_EMAIL_READY_STATUSES.includes(order.status)
     ? "入金確認済みです。メールアドレス保存後に自動送信を試みます。届かない場合は運営へ再送をご依頼ください。"
     : "入金確認後、購入明細をこのアドレスへ送信します。";
-  return `<section class="go-common-info go-receipt-common"><strong>購入明細の受け取り先</strong>
-    <label class="go-bank-label" for="go-receipt-email-${esc(order.id)}">メールアドレス</label>
-    <input id="go-receipt-email-${esc(order.id)}" type="email" maxlength="254" value="${esc(order.buyerEmail || authEmail())}" placeholder="mail@example.com" autocomplete="email">
-    <p class="go-bank-muted">${confirmedHint}</p>
-    <p class="go-bank-error" id="go-receipt-email-error-${esc(order.id)}" role="alert"></p>
-    <button type="button" class="go-bank-copy" data-save-receipt-email="${esc(order.id)}" data-order-status="${esc(order.status)}">メールアドレスを保存</button>
+  return `<section class="go-common-info go-receipt-common">
+    <div class="go-receipt-summary"><span>購入明細の受け取り先：<strong>${esc(email)}</strong></span><button type="button" class="go-receipt-edit" data-toggle-receipt="${esc(order.id)}">変更</button></div>
+    ${order.receiptEmailSentAt ? `<p class="go-receipt-email-status">購入明細を送信しました${order.receiptEmailTo ? `（${esc(order.receiptEmailTo)}）` : ""}</p>` : ""}
+    <div class="go-receipt-editor" data-receipt-editor="${esc(order.id)}" hidden>
+      <label class="go-bank-label" for="go-receipt-email-${esc(order.id)}">メールアドレス</label>
+      <input id="go-receipt-email-${esc(order.id)}" type="email" maxlength="254" value="${esc(order.buyerEmail || authEmail())}" placeholder="mail@example.com" autocomplete="email">
+      <p class="go-bank-muted">${confirmedHint}</p>
+      <p class="go-bank-error" id="go-receipt-email-error-${esc(order.id)}" role="alert"></p>
+      <button type="button" class="go-bank-copy" data-save-receipt-email="${esc(order.id)}" data-order-status="${esc(order.status)}">保存</button>
+    </div>
   </section>`;
 }
 async function saveBuyerReceiptEmail(orderId, button) {
@@ -1628,7 +1636,7 @@ async function saveBuyerReceiptEmail(orderId, button) {
       ? "メールアドレスを保存しました。確認済み注文のメールを自動送信します。届かない場合は運営へ再送をご依頼ください。"
       : "購入明細のメールアドレスを保存しました";
     window.showToast?.(message, "success");
-    await renderMyOrders();
+    await renderMyOrders(buyerSelectedOrderId, buyerOrderViewMode);
   } catch (error) {
     console.warn("go receipt email save:", error?.code || error);
     if (errorEl) errorEl.textContent = "保存できませんでした。送信済みでないか注文状態をご確認ください。";
@@ -1649,7 +1657,7 @@ function renderSubmitted(order) {
       <div id="go-pay-${esc(order.id)}" class="go-bank-muted" style="margin-top:8px">振込先を確認しています…</div>
     </div>
     ${policyCard()}
-    <button type="button" class="go-bank-submit" id="go-orders-btn">申込状況を見る</button>
+    <button type="button" class="go-bank-submit" id="go-orders-btn">注文情報を見る</button>
   `;
   document.getElementById("go-orders-btn").onclick = openOrderStatus;
   bindGallery(body());
@@ -1734,7 +1742,7 @@ async function revealBank(order) {
 }
 
 async function myOrders(orderId = "", ownerUid = uid()) {
-  const snap = await getDocs(query(collection(db(), "goOrders"), where("uid", "==", ownerUid), limit(50)));
+  const snap = await getDocs(query(collection(db(), "goOrders"), where("uid", "==", ownerUid)));
   const orders = snap.docs.map((d) => ({ id: d.id, ...d.data() }));
   if (orderId && !orderId.includes("/") && !orders.some((order) => order.id === orderId)) {
     const targetSnap = await getDoc(doc(db(), "goOrders", orderId));
@@ -1745,6 +1753,10 @@ async function myOrders(orderId = "", ownerUid = uid()) {
   return orders.sort((a, b) => (b.createdAt?.toMillis?.() || 0) - (a.createdAt?.toMillis?.() || 0));
 }
 const ACTIVE_ORDER_STATUSES = new Set(["pending", "awaiting_payment", "reported", "confirmed", "paid", "preparing", "shipped", "refund_pending"]);
+const COMPLETED_ORDER_STATUSES = new Set(["completed", "refunded"]);
+const CANCELLED_ORDER_STATUSES = new Set(["expired", "cancelled"]);
+let buyerOrderViewMode = "active";
+let orderHistoryFilter = "all";
 let activeGoOrderCount = 0;
 let goOrderCountRefreshId = 0;
 function publishGoOrderCount(orders) {
@@ -1809,96 +1821,198 @@ function buyerClickPostTrackingHtml(order) {
     <a href="${trackingUrl}" target="_blank" rel="noopener noreferrer">日本郵便で配送状況を確認</a>
   </aside>`;
 }
-function buyerOrderCardHtml(order, initialOpenId, refundBank, showTracking = true) {
-  return `<details class="go-bank-card go-order-card" data-order="${esc(order.id)}"${order.id === initialOpenId ? " open" : ""}>
-    <summary class="go-order-summary">
-      <strong class="go-order-code">${esc(order.orderCode)}</strong>
-      <span class="go-order-items">${(order.items || []).map((item) => `${esc(item.memberName)}×${esc(item.qty)}`).join("、")}</span>
-      <span class="go-order-total">${yen(order.totalAmount)}<small>税込・送料込 · ※日本国内のみ</small></span>
-      <span class="go-order-deadline">期限 ${esc(when(order.paymentDeadline))}</span>
-      <span class="go-bank-status">${esc(STATUS_LABEL[order.status] || order.status)}</span>
-    </summary>
-    <div class="go-order-detail">
-      ${order.status === "pending" ? `<p class="go-bank-muted">確認待ちの申込です。運営が入金待ちにすると振込先が表示されます。</p>` : ""}
-      ${order.status === "cancelled" ? `<aside class="go-cancel-policy"><strong>キャンセル内訳</strong><p>${esc(cancelStoredText(order))}</p></aside>` : ""}
-      ${showTracking ? buyerClickPostTrackingHtml(order) : ""}
+function orderPhoto(order) {
+  const itemPhoto = (order.items || [])
+    .map((item) => httpsPhotoUrl(item.imageUrl || item.photoUrl || item.image))
+    .find(Boolean);
+  return itemPhoto || campaignPhotos()[0] || "";
+}
+function orderStatusClass(status) {
+  if (CANCELLED_ORDER_STATUSES.has(status)) return "is-muted";
+  if (COMPLETED_ORDER_STATUSES.has(status)) return "is-complete";
+  if (status === "refund_pending") return "is-refund";
+  if (status === "preparing" || status === "shipped") return "is-shipping";
+  return "is-active";
+}
+function buyerOrderListCardHtml(order) {
+  const photo = orderPhoto(order);
+  const orderCode = order.orderCode || order.id;
+  const items = (order.items || []).map((item) => `${esc(item.memberName || "メンバー")}×${esc(item.qty)}`).join("、");
+  return `<button type="button" class="go-order-list-card${orderStatusClass(order.status) === "is-muted" ? " is-muted" : ""}" data-go-order-open="${esc(order.id)}" data-order="${esc(order.id)}">
+    ${photo ? `<img class="go-order-list-thumb" src="${esc(photo)}" alt="" loading="lazy" decoding="async">` : `<span class="go-order-list-thumb is-empty" aria-hidden="true"></span>`}
+    <span class="go-order-list-copy">
+      <strong class="go-order-code">${esc(orderCode)}</strong>
+      <span class="go-order-list-product">${esc(order.productName || order.campaignTitle || campaign?.title || "公式 共同購入")}</span>
+      <span class="go-order-items">${items || "購入内容を確認できません"}</span>
+      <span class="go-order-list-bottom"><strong>${yen(order.totalAmount)}</strong><span class="go-bank-status ${orderStatusClass(order.status)}">${esc(STATUS_LABEL[order.status] || order.status)}</span></span>
+    </span>
+    <span class="go-order-list-chevron" aria-hidden="true">›</span>
+  </button>`;
+}
+function orderProgressIndex(status) {
+  if (COMPLETED_ORDER_STATUSES.has(status)) return 3;
+  if (["reported", "confirmed", "paid"].includes(status)) return 1;
+  if (["preparing", "shipped", "refund_pending"].includes(status)) return 2;
+  return 0;
+}
+function orderProgressHtml(order) {
+  const labels = ["注文受付", "入金確認", "発送準備", "完了"];
+  const current = orderProgressIndex(order.status);
+  return `<ol class="go-order-progress" aria-label="注文の進行状況">${labels.map((label, index) =>
+    `<li class="${index < current ? "is-done" : index === current ? "is-current" : ""}${order.status === "refund_pending" && index === current ? " is-refund" : ""}">
+      <span class="go-order-progress-dot" aria-hidden="true">${index < current ? "✓" : ""}</span><span>${label}</span>
+    </li>`).join("")}</ol>`;
+}
+function readOnlyOrderHistoryHtml(order) {
+  if (order.status === "cancelled") {
+    return `<aside class="go-order-history-note"><strong>キャンセル内訳</strong><p>${esc(cancelStoredText(order))}</p></aside>`;
+  }
+  if (order.status === "expired") {
+    return `<aside class="go-order-history-note"><strong>期限切れ</strong><p>お支払い期限を過ぎたため、自動キャンセルになりました。</p></aside>`;
+  }
+  if (order.status === "refunded") {
+    return `<aside class="go-order-history-note"><strong>返金完了</strong><p>${yen(order.refund?.amount || order.totalAmount)}${order.refund?.completedAt ? ` / ${esc(when(order.refund.completedAt))}` : ""}</p></aside>`;
+  }
+  return "";
+}
+function buyerOrderDetailHtml(order, refundBank, orderMode, trackingOrder) {
+  const isHistory = orderMode === "history";
+  const orderCode = order.orderCode || order.id;
+  const items = Array.isArray(order.items) ? order.items : [];
+  const itemRows = items.map((item) => `<li><span>${esc(item.memberName || "メンバー")} × ${esc(item.qty)}</span><strong>${yen((Number(item.unitPrice) || 0) * (Number(item.qty) || 0))}</strong></li>`).join("");
+  const paymentSlot = !isHistory && order.status === "awaiting_payment"
+    ? `<div id="go-pay-${esc(order.id)}" class="go-bank-muted go-common-info">振込先を確認しています…</div>`
+    : "";
+  const transferReport = !isHistory && order.status === "awaiting_payment"
+    ? `<section class="go-transfer-report"><strong>振込名義</strong><div class="go-transfer-name">${esc(orderCode)} ${esc(order.transferName)}</div><button type="button" class="go-bank-copy" data-copy-transfer="${esc(order.id)}">振込名義をコピー</button><label class="go-bank-label" for="go-date-${esc(order.id)}">振込日（任意）</label><div class="go-date-field"><input id="go-date-${esc(order.id)}" type="date"></div><label class="go-bank-label" for="go-memo-${esc(order.id)}">メモ（任意）</label><input id="go-memo-${esc(order.id)}" maxlength="200"><button type="button" class="go-bank-submit" data-report="${esc(order.id)}">振込完了を報告する</button></section>`
+    : "";
+  const mutableInfo = !isHistory
+    ? `${order.status === "pending" ? `<p class="go-bank-muted">確認待ちの注文です。運営が入金待ちにすると振込先が表示されます。</p>` : ""}
+      ${buyerClickPostTrackingHtml(trackingOrder || order)}
       ${buyerRefundHtml(order, refundBank)}
-      ${order.status === "awaiting_payment" ? `<section class="go-transfer-report"><strong>振込名義</strong><div class="go-transfer-name">${esc(order.orderCode)} ${esc(order.transferName)}</div><button type="button" class="go-bank-copy" data-copy-transfer="${esc(order.id)}">振込名義をコピー</button><label class="go-bank-label" for="go-date-${esc(order.id)}">振込日（任意）</label><div class="go-date-field"><input id="go-date-${esc(order.id)}" type="date"></div><label class="go-bank-label" for="go-memo-${esc(order.id)}">メモ（任意）</label><input id="go-memo-${esc(order.id)}" maxlength="200"><button type="button" class="go-bank-submit" data-report="${esc(order.id)}">振込完了を報告する</button></section>` : ""}
+      ${transferReport}`
+    : `${buyerClickPostTrackingHtml(trackingOrder || order)}${readOnlyOrderHistoryHtml(order)}`;
+  const orderDetails = `<details class="go-order-accordion">
+    <summary>注文詳細・キャンセル/返金規定</summary>
+    <div class="go-order-accordion-content">
+      <ul class="go-order-item-lines">${itemRows || `<li>購入内容を確認できません</li>`}</ul>
+      <p class="go-order-detail-meta">注文日：${esc(when(order.createdAt) || "—")}${order.paymentDeadline ? `　支払期限：${esc(when(order.paymentDeadline))}` : ""}</p>
+      ${paymentSlot}${mutableInfo}
+      <section class="go-order-policy"><strong>キャンセル・返金規定</strong><p>お申し込み・ご入金後の購入者都合によるキャンセル・返金はできません。商品を確保できなかった場合のみ全額返金いたします。</p></section>
     </div>
   </details>`;
-}
-function buyerShipmentGroupHtml(group, initialOpenId, refundBanks) {
-  const memberTotals = [...group.items].map(([name, qty]) => `${esc(name)}×${esc(qty)}`).join("、");
-  const shippedOrder = group.orders.slice().reverse().find((order) => order.status === "shipped" && order.trackingNumber);
-  return `<section class="go-bank-card go-shipment-group">
-    <div class="go-shipment-group-heading">
-      <strong>1梱包にまとめて発送（${group.orders.length}件同梱）</strong>
-      <span class="go-bank-status">同梱（${group.orders.length}件・合計${esc(group.totalQuantity)}枚 / ${yen(group.totalAmount)}）</span>
+  const primaryPhoto = orderPhoto(order);
+  const photos = primaryPhoto
+    ? [primaryPhoto, ...campaignPhotos().filter((url) => url !== primaryPhoto)]
+    : campaignPhotos();
+  return `<section id="go-order-detail" class="go-order-detail-screen" data-order="${esc(order.id)}">
+    ${photos.length ? galleryHtml(photos, true) : `<div class="go-order-photo-empty" aria-label="商品画像なし">商品画像</div>`}
+    <div class="go-order-detail-summary">
+      <div class="go-order-detail-top"><h3>${esc(campaign?.title || "公式 共同購入")}</h3><span class="go-bank-status ${orderStatusClass(order.status)}">${esc(STATUS_LABEL[order.status] || order.status)}</span></div>
+      <p class="go-order-detail-code">${esc(orderCode)}</p>
+      <ul class="go-order-member-lines">${items.map((item) => `<li>${esc(item.memberName || "メンバー")} × ${esc(item.qty)}</li>`).join("") || "<li>購入内容を確認できません</li>"}</ul>
+      <div class="go-order-detail-total"><span>合計（税込・送料込）</span><strong>${yen(order.totalAmount)}</strong></div>
+      <p class="go-order-detail-date">注文日：${esc(when(order.createdAt) || "—")}</p>
     </div>
-    <p class="go-bank-muted">${memberTotals || "購入内容を確認できません"} · 税込・送料込 · ※日本国内のみ</p>
-    ${shippedOrder ? buyerClickPostTrackingHtml(shippedOrder) : ""}
-    <div class="go-shipment-orders">${group.orders.map((order) => buyerOrderCardHtml(order, initialOpenId, refundBanks.get(order.id), false)).join("")}</div>
+    ${!isHistory ? orderProgressHtml(order) : ""}
+    ${orderDetails}
+    ${!isHistory ? buyerReceiptEmailHtml(order) : ""}
   </section>`;
 }
-async function renderMyOrders(orderId = "") {
-  setSheetMode("orders");
-  title("申込状況");
-  body().innerHTML = `<p class="go-bank-muted">読み込み中…</p>`;
-  const orders = await myOrders(orderId);
-  publishGoOrderCount(orders);
-  const back = `<button type="button" class="go-bank-secondary" id="go-back">募集に戻る</button>`;
-  if (!orders.length) {
-    body().innerHTML = galleryHtml(campaignPhotos()) + progressHtml() + policyCard() + `<p>まだ申込はありません。</p>` + back;
-    document.getElementById("go-back").onclick = () => renderShop();
-    bindGallery(body());
-    return;
+function renderBuyerOrderList(orders, orderMode) {
+  const activeOrders = orders.filter((order) => ACTIVE_ORDER_STATUSES.has(order.status));
+  const emailOrder = activeOrders.find((order) => !["cancelled", "refunded"].includes(order.status));
+  let visibleOrders = orderMode === "active" ? activeOrders : orders;
+  if (orderMode === "history" && orderHistoryFilter === "completed") {
+    visibleOrders = visibleOrders.filter((order) => COMPLETED_ORDER_STATUSES.has(order.status));
+  } else if (orderMode === "history" && orderHistoryFilter === "cancelled") {
+    visibleOrders = visibleOrders.filter((order) => CANCELLED_ORDER_STATUSES.has(order.status));
   }
-  const refundBanks = new Map();
-  await Promise.all(orders.filter((order) => order.status === "refund_pending").map(async (order) => {
-    refundBanks.set(order.id, await loadRefundBank(order.id));
-  }));
-  const initialOpenId = orders.some((order) => order.id === orderId)
-    ? orderId
-    : orders.find((order) => ["pending", "awaiting_payment"].includes(order.status))?.id;
-  const emailOrder = orders.find((order) => !["cancelled", "refunded"].includes(order.status));
-  const bankOrder = orders.find((order) => order.status === "awaiting_payment");
-  const shipmentGroups = buildShipmentGroups(orders);
-  const orderCards = shipmentGroups.map((group) => group.orders.length > 1
-    ? buyerShipmentGroupHtml(group, initialOpenId, refundBanks)
-    : buyerOrderCardHtml(group.orders[0], initialOpenId, refundBanks.get(group.orders[0].id)))
-    .concat(orders.filter((order) => isShipmentExcluded(order)).map((order) =>
-      buyerOrderCardHtml(order, initialOpenId, refundBanks.get(order.id))))
-    .join("");
-  body().innerHTML = galleryHtml(campaignPhotos()) + progressHtml() + policyCard() +
-    (bankOrder ? `<div id="go-pay-${esc(bankOrder.id)}" class="go-bank-muted go-common-info">振込先を確認しています…</div>` : "") +
-    (emailOrder ? buyerReceiptEmailHtml(emailOrder) : "") +
-    orderCards + back;
-  const progressDetails = body().querySelector(".go-progress-timeline");
-  if (progressDetails) progressDetails.open = false;
-  body().querySelectorAll("[data-report]").forEach((button) => {
-    button.onclick = () => reportOrder(button.getAttribute("data-report"), button);
+  const filters = orderMode === "history" ? `<div class="go-order-history-filters" role="tablist" aria-label="購入履歴の絞り込み">
+    <button type="button" role="tab" aria-selected="${orderHistoryFilter === "all"}" class="${orderHistoryFilter === "all" ? "is-active" : ""}" data-history-filter="all">すべて</button>
+    <button type="button" role="tab" aria-selected="${orderHistoryFilter === "completed"}" class="${orderHistoryFilter === "completed" ? "is-active" : ""}" data-history-filter="completed">完了</button>
+    <button type="button" role="tab" aria-selected="${orderHistoryFilter === "cancelled"}" class="${orderHistoryFilter === "cancelled" ? "is-active" : ""}" data-history-filter="cancelled">期限切れ・キャンセル</button>
+  </div>` : "";
+  const empty = orderMode === "active"
+    ? `<div class="go-order-empty"><p>進行中の注文はありません。</p><button type="button" class="go-bank-submit" data-open-order-history>購入履歴を見る</button></div>`
+    : `<div class="go-order-empty"><p>${orderHistoryFilter === "all" ? "購入履歴はありません。" : "該当する注文はありません。"}</p></div>`;
+  body().innerHTML = `${filters}${visibleOrders.length ? visibleOrders.map(buyerOrderListCardHtml).join("") : empty}
+    ${visibleOrders.length ? `<p class="go-order-domestic-note">税込・送料込・※日本国内のみ</p>` : ""}
+    ${orderMode === "active" && emailOrder ? buyerReceiptEmailHtml(emailOrder) : ""}`;
+  body().querySelectorAll("[data-go-order-open]").forEach((button) => {
+    button.onclick = () => renderMyOrders(button.getAttribute("data-go-order-open"), orderMode);
   });
-  body().querySelectorAll("[data-copy-transfer]").forEach((button) => {
-    button.onclick = async () => {
-      const order = orders.find((row) => row.id === button.getAttribute("data-copy-transfer"));
-      if (!order) return;
-      try {
-        await navigator.clipboard.writeText(`${order.orderCode} ${order.transferName}`);
-        button.textContent = "コピーしました";
-      } catch (_) {
-        button.textContent = "コピーできませんでした";
-      }
+  body().querySelectorAll("[data-history-filter]").forEach((button) => {
+    button.onclick = () => {
+      orderHistoryFilter = button.getAttribute("data-history-filter") || "all";
+      renderBuyerOrderList(orders, orderMode);
     };
   });
-  body().querySelectorAll("[data-refund-bank]").forEach((button) => {
-    button.onclick = () => submitRefundBank(button.getAttribute("data-refund-bank"), button);
+  body().querySelector("[data-open-order-history]")?.addEventListener("click", openPurchaseHistory);
+  bindReceiptEmailControls();
+}
+function bindReceiptEmailControls() {
+  body().querySelectorAll("[data-toggle-receipt]").forEach((button) => {
+    button.onclick = () => {
+      const editor = body().querySelector(`[data-receipt-editor="${CSS.escape(button.getAttribute("data-toggle-receipt") || "")}"]`);
+      if (!editor) return;
+      editor.hidden = !editor.hidden;
+      if (!editor.hidden) editor.querySelector("input")?.focus();
+    };
   });
   body().querySelectorAll("[data-save-receipt-email]").forEach((button) => {
     button.onclick = () => saveBuyerReceiptEmail(button.getAttribute("data-save-receipt-email"), button);
   });
-  document.getElementById("go-back").onclick = () => renderShop();
-  bindGallery(body());
-  if (bankOrder) revealBank(bankOrder);
+}
+async function renderMyOrders(orderId = "", orderMode = buyerOrderViewMode) {
+  buyerOrderViewMode = orderMode;
+  buyerSelectedOrderId = orderId;
+  setSheetMode("orders", orderMode, !!orderId);
+  title(orderId ? "" : orderMode === "history" ? "購入履歴" : "注文情報");
+  body().innerHTML = `<p class="go-bank-muted">読み込み中…</p>`;
+  const orders = await myOrders(orderId);
+  publishGoOrderCount(orders);
+  if (orderId) {
+    const order = orders.find((row) => row.id === orderId);
+    if (order) {
+      if (!ACTIVE_ORDER_STATUSES.has(order.status)) {
+        orderMode = "history";
+        buyerOrderViewMode = "history";
+      }
+      setSheetMode("orders", orderMode, true);
+      title(order.orderCode || order.id);
+      const refundBank = orderMode !== "history" && order.status === "refund_pending" ? await loadRefundBank(order.id) : null;
+      const shipmentGroup = buildShipmentGroups(orders).find((group) => group.orders.some((row) => row.id === order.id));
+      const shippedOrder = shipmentGroup?.orders.slice().reverse().find((row) => row.status === "shipped" && row.trackingNumber);
+      body().innerHTML = buyerOrderDetailHtml(order, refundBank, orderMode, shippedOrder || order);
+      document.getElementById("go-orders-list-back").onclick = () => renderMyOrders("", orderMode);
+      body().querySelectorAll("[data-report]").forEach((button) => {
+        button.onclick = () => reportOrder(button.getAttribute("data-report"), button);
+      });
+      body().querySelectorAll("[data-copy-transfer]").forEach((button) => {
+        button.onclick = async () => {
+          try {
+            await navigator.clipboard.writeText(`${order.orderCode} ${order.transferName}`);
+            button.textContent = "コピーしました";
+          } catch (_) {
+            button.textContent = "コピーできませんでした";
+          }
+        };
+      });
+      body().querySelectorAll("[data-refund-bank]").forEach((button) => {
+        button.onclick = () => submitRefundBank(button.getAttribute("data-refund-bank"), button);
+      });
+      bindReceiptEmailControls();
+      bindGallery(body());
+      if (orderMode !== "history" && order.status === "awaiting_payment") revealBank(order);
+      return;
+    }
+  }
+  buyerOrderViewMode = orderMode;
+  buyerSelectedOrderId = "";
+  setSheetMode("orders", orderMode, false);
+  title(orderMode === "history" ? "購入履歴" : "注文情報");
+  renderBuyerOrderList(orders, orderMode);
 }
 function openOrderStatus(orderId = "") {
   if (!uid()) {
@@ -1906,9 +2020,21 @@ function openOrderStatus(orderId = "") {
     return;
   }
   modal(true);
-  renderMyOrders(orderId).catch((error) => {
+  renderMyOrders(orderId, "active").catch((error) => {
     console.warn("go order status:", error?.code || error);
-    window.showToast?.("申込状況を表示できませんでした", "error");
+    window.showToast?.("注文情報を表示できませんでした", "error");
+  });
+}
+function openPurchaseHistory() {
+  if (!uid()) {
+    window.openAuthChoiceModal?.() || window.login?.();
+    return;
+  }
+  orderHistoryFilter = "all";
+  modal(true);
+  renderMyOrders("", "history").catch((error) => {
+    console.warn("go order history:", error?.code || error);
+    window.showToast?.("購入履歴を表示できませんでした", "error");
   });
 }
 async function submitRefundBank(orderId, button) {
@@ -1962,7 +2088,7 @@ async function submitRefundBank(orderId, button) {
     });
     await batch.commit();
     window.showToast?.("返金口座を登録しました", "success");
-    await renderMyOrders();
+    await renderMyOrders(orderId, buyerOrderViewMode);
   } catch (error) {
     button.disabled = false;
     button.textContent = "返金口座を登録する";
@@ -1983,7 +2109,7 @@ async function reportOrder(id, button) {
       transferMemo: document.getElementById("go-memo-" + id)?.value.trim() || "",
       updatedAt: serverTimestamp()
     });
-    await renderMyOrders();
+    await renderMyOrders(id, buyerOrderViewMode);
   } catch (error) {
     button.disabled = false;
     button.textContent = "振込完了を報告する";
@@ -2058,6 +2184,7 @@ function refreshOpenCartView() {
 window.openGoBankSheet = openSheet;
 window.closeGoBankSheet = closeSheet;
 window.openGoOrderStatus = openOrderStatus;
+window.openGoPurchaseHistory = openPurchaseHistory;
 window.getGoOrderStatusCount = () => activeGoOrderCount;
 window.refreshGoOrderStatusCount = refreshGoOrderStatusCount;
 window.getGoCartDetail = () => cartDetail();

@@ -481,7 +481,7 @@
     '小計': { ja: '小計', en: 'Subtotal', ko: '소계' },
     '送料': { ja: '送料', en: 'Shipping', ko: '배송비' },
     '合計': { ja: '合計', en: 'Total', ko: '합계' },
-    '申込状況を見る': { ja: '申込状況を見る', en: 'View order status', ko: '신청 현황 보기' },
+    '注文情報を見る': { ja: '注文情報を見る', en: 'View order information', ko: '주문 정보 보기' },
     'この内容で応募する': { ja: 'この内容で応募する', en: 'Apply with these details', ko: '이 내용으로 신청' },
     '支払い方法は銀行振込限定です。他の決済は使えません。商品をカートに入れてから、内容を確認して申し込みます。': { ja: '支払い方法は銀行振込限定です。他の決済は使えません。商品をカートに入れてから、内容を確認して申し込みます。', en: 'Payment is bank transfer only. Add items to the cart, then review and apply.', ko: '결제 방법은 계좌이체만 가능합니다. 장바구니에 담은 뒤 내용을 확인하고 신청합니다.' },
   };
