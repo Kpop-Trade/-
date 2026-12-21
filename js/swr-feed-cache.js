@@ -4,7 +4,8 @@
   var POSTS_KEY = "kpop_trade_home_posts_v1";
   var AUTOGO_KEY = "kpop_trade_auto_go_pools_v1";
   var BANNERS_KEY = "kp_cached_top_banners";
-  var POSTS_MAX = 80;
+  var POSTS_MAX = 50;
+  var POSTS_TTL_MS = 30 * 60 * 1000;
   var POOLS_MAX = 40;
   var BANNER_MAX = 6;
   var BANNER_IMG_MAX = 180000;
@@ -169,7 +170,10 @@
       var raw = localStorage.getItem(key);
       if (!raw) return null;
       var parsed = JSON.parse(raw);
-      if (!parsed || typeof parsed !== "object") return null;
+      if (!parsed || typeof parsed !== "object") {
+        localStorage.removeItem(key);
+        return null;
+      }
       return parsed;
     } catch (error) {
       console.warn("SWR cache read failed:", key, error);
@@ -224,8 +228,21 @@
   function readPosts() {
     var cached = readRaw(POSTS_KEY);
     if (!cached) return null;
+    var savedAt = Number(cached.savedAt);
+    var now = Date.now();
+    if (!Number.isFinite(savedAt) || savedAt <= 0 || savedAt > now || now - savedAt >= POSTS_TTL_MS) {
+      try { localStorage.removeItem(POSTS_KEY); } catch (error) {
+        console.warn("SWR posts cache could not be removed:", error);
+      }
+      return null;
+    }
     var posts = Array.isArray(cached.posts) ? cached.posts : (Array.isArray(cached) ? cached : null);
-    if (!posts) return null;
+    if (!posts) {
+      try { localStorage.removeItem(POSTS_KEY); } catch (error) {
+        console.warn("SWR posts cache could not be removed:", error);
+      }
+      return null;
+    }
     var clean = [];
     for (var i = 0; i < posts.length && clean.length < POSTS_MAX; i++) {
       var post = posts[i];
@@ -234,7 +251,14 @@
       slim.id = post.id;
       clean.push(slim);
     }
-    return clean.length ? clean : null;
+    if (clean.length) {
+      if (clean.length !== posts.length) writeRaw(POSTS_KEY, { v: SCHEMA, savedAt: savedAt, posts: clean });
+      return clean;
+    }
+    try { localStorage.removeItem(POSTS_KEY); } catch (error) {
+      console.warn("SWR posts cache could not be removed:", error);
+    }
+    return null;
   }
 
   function writePosts(posts) {
