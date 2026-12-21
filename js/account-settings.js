@@ -1,12 +1,68 @@
 (function () {
   const PREFECTURES = ["北海道","青森県","岩手県","宮城県","秋田県","山形県","福島県","茨城県","栃木県","群馬県","埼玉県","千葉県","東京都","神奈川県","新潟県","富山県","石川県","福井県","山梨県","長野県","岐阜県","静岡県","愛知県","三重県","滋賀県","京都府","大阪府","兵庫県","奈良県","和歌山県","鳥取県","島根県","岡山県","広島県","山口県","徳島県","香川県","愛媛県","高知県","福岡県","佐賀県","長崎県","熊本県","大分県","宮崎県","鹿児島県","沖縄県"];
+  const ADDRESS_CACHE_PREFIX = "mybias_addresses_v1_";
+  const ADDRESS_CACHE_MAX_AGE = 30 * 24 * 60 * 60 * 1000;
   let addresses = [];
   let defaultId = "";
   let editingId = "";
   let editMode = false;
+  let addressLoadGeneration = 0;
+  let observedAddressUid = "";
 
   function uid() {
     return window.currentUser && window.currentUser.uid;
+  }
+
+  function addressCacheKey(userId) {
+    return `${ADDRESS_CACHE_PREFIX}${userId}`;
+  }
+
+  function clearAddressCache(userId) {
+    if (!userId) return;
+    try {
+      window.localStorage.removeItem(addressCacheKey(userId));
+    } catch (error) {
+      console.warn("Address cache clear failed:", error?.name || error);
+    }
+  }
+
+  function readAddressCache(userId) {
+    try {
+      const raw = window.localStorage.getItem(addressCacheKey(userId));
+      if (!raw) return null;
+      const cached = JSON.parse(raw);
+      const valid = cached && Number.isFinite(cached.savedAt) &&
+        cached.savedAt <= Date.now() + 5 * 60 * 1000 &&
+        Date.now() - cached.savedAt <= ADDRESS_CACHE_MAX_AGE &&
+        Array.isArray(cached.addresses) && cached.addresses.length <= 50 &&
+        cached.addresses.every((item) => item && typeof item.id === "string" && item.id);
+      if (!valid) {
+        clearAddressCache(userId);
+        return null;
+      }
+      const storedAddresses = cached.addresses.map(normalize);
+      const selectedId = storedAddresses.some((item) => item.id === cached.defaultAddressId)
+        ? cached.defaultAddressId
+        : storedAddresses[0]?.id || "";
+      return { addresses: storedAddresses, defaultId: selectedId };
+    } catch (error) {
+      console.warn("Address cache read failed:", error?.name || error);
+      clearAddressCache(userId);
+      return null;
+    }
+  }
+
+  function writeAddressCache(userId = uid()) {
+    if (!userId) return;
+    try {
+      window.localStorage.setItem(addressCacheKey(userId), JSON.stringify({
+        savedAt: Date.now(),
+        addresses,
+        defaultAddressId: defaultId
+      }));
+    } catch (error) {
+      console.warn("Address cache save failed:", error?.name || error);
+    }
   }
 
   function requireUser() {
@@ -83,21 +139,24 @@
     });
   }
 
-  async function loadAddresses() {
-    const userId = uid();
+  async function loadAddresses(userId, generation) {
     if (!userId) return;
     const { fs } = await firestore();
     const snap = await fs.getDoc(shippingRef(fs, userId));
+    if (generation !== addressLoadGeneration || uid() !== userId) return false;
     const data = snap.exists() ? snap.data() : {};
     const stored = Array.isArray(data.addresses) ? data.addresses.map(normalize) : [];
     if (stored.length) {
       addresses = stored;
       defaultId = stored.some((item) => item.id === data.defaultAddressId) ? data.defaultAddressId : stored[0].id;
-      return;
+      writeAddressCache(userId);
+      return true;
     }
     const legacy = fromLegacyShipping(data.name ? data : (window.getMyShipping?.() || {}));
     addresses = legacy ? [legacy] : [];
     defaultId = legacy ? legacy.id : "";
+    writeAddressCache(userId);
+    return true;
   }
 
   async function persist() {
@@ -126,6 +185,8 @@
   function renderAddresses() {
     const list = document.getElementById("address-book-list");
     const editButton = document.getElementById("address-book-edit-btn");
+    const status = document.getElementById("address-book-status");
+    if (status) status.hidden = true;
     if (editButton) editButton.textContent = editMode ? "完了" : "編集";
     if (!list) return;
     if (!addresses.length) {
@@ -141,6 +202,17 @@
       const row = editMode ? "div" : "label";
       return `<${row} class="address-item">${controls}<span class="address-item-main"><strong>${escapeHtml(item.lastName)} ${escapeHtml(item.firstName)}</strong><p>${lines}</p></span></${row}>`;
     }).join("");
+  }
+
+  function showAddressLoadError(message = "住所を読み込めませんでした。", hasCache = false) {
+    const status = document.getElementById("address-book-status");
+    const list = document.getElementById("address-book-list");
+    if (status && hasCache) {
+      status.innerHTML = `${escapeHtml(message)} <button type="button" data-address-retry>再試行</button>`;
+      status.hidden = false;
+    } else if (list) {
+      list.innerHTML = `<p class="account-hint">${escapeHtml(message)} <button type="button" data-address-retry>再試行</button></p>`;
+    }
   }
 
   function fillPrefectures() {
@@ -239,15 +311,33 @@
 
   window.openAddressBook = async function () {
     if (!requireUser()) return;
+    const userId = uid();
+    const generation = ++addressLoadGeneration;
     show("address-book-page");
     const list = document.getElementById("address-book-list");
-    if (list) list.innerHTML = '<p class="account-hint">読み込み中...</p>';
-    try {
-      await loadAddresses();
+    const status = document.getElementById("address-book-status");
+    if (status) {
+      status.hidden = true;
+      status.textContent = "";
+    }
+    const cached = readAddressCache(userId);
+    if (cached) {
+      addresses = cached.addresses;
+      defaultId = cached.defaultId;
       renderAddresses();
+    } else if (list) {
+      list.innerHTML = '<p class="account-hint">読み込み中...</p>';
+    }
+    try {
+      const loaded = await loadAddresses(userId, generation);
+      if (!loaded) return;
+      if (generation !== addressLoadGeneration || uid() !== userId) return;
+      renderAddresses();
+      if (status) status.hidden = true;
     } catch (error) {
       console.error(error);
-      if (list) list.innerHTML = '<p class="account-hint">住所を読み込めませんでした。</p>';
+      if (generation !== addressLoadGeneration || uid() !== userId) return;
+      showAddressLoadError("住所を読み込めませんでした。", !!cached);
       window.showToast?.("住所を読み込めませんでした", "error");
     }
   };
@@ -310,6 +400,7 @@
       addresses = [...addresses, item];
       if (!defaultId) defaultId = item.id;
     }
+    writeAddressCache();
     try {
       await persist();
       window.closeAddressEditor();
@@ -326,8 +417,10 @@
     const selected = event.target?.value;
     if (event.target?.name !== "default-address" || !selected) return;
     defaultId = selected;
+    writeAddressCache();
     try {
       await persist();
+      renderAddresses();
       window.showToast?.("発送時の住所を変更しました", "success");
     } catch (error) {
       console.error(error);
@@ -354,6 +447,7 @@
     if (!window.confirm("この住所を削除しますか？")) return;
     addresses = addresses.filter((item) => item.id !== id);
     if (defaultId === id) defaultId = addresses[0]?.id || "";
+    writeAddressCache();
     try {
       await persist();
       renderAddresses();
@@ -362,6 +456,39 @@
       window.showToast?.("住所を削除できませんでした", "error");
     }
   });
+
+  document.addEventListener("click", (event) => {
+    if (!event.target.closest?.("[data-address-retry]")) return;
+    window.openAddressBook();
+  });
+
+  async function observeAddressAuth() {
+    try {
+      const { onAuthStateChanged } = await import("https://www.gstatic.com/firebasejs/10.8.0/firebase-auth.js");
+      const auth = window.auth;
+      if (!auth) {
+        window.setTimeout(observeAddressAuth, 400);
+        return;
+      }
+      observedAddressUid = auth.currentUser?.uid || "";
+      onAuthStateChanged(auth, (user) => {
+        const nextUid = String(user?.uid || "");
+        if (observedAddressUid && observedAddressUid !== nextUid) {
+          clearAddressCache(observedAddressUid);
+          addresses = [];
+          defaultId = "";
+          addressLoadGeneration++;
+          hide("address-book-page");
+          hide("address-editor-page");
+        }
+        observedAddressUid = nextUid;
+      }, (error) => console.error("Address auth state failed:", error));
+    } catch (error) {
+      console.error("Address auth listener initialization failed:", error);
+    }
+  }
+
+  observeAddressAuth();
 })();
 
 /* proxy service bootstrap (period-limited goods proxy) */

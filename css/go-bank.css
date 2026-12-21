@@ -228,6 +228,16 @@
 .go-bank-copy { width: auto; margin: 0; padding: 8px 12px; font-size: 12px; background: #111827; }
 .go-bank-copy.is-copied { background: #047857; }
 .go-bank-muted { color: #6b7280; font-size: 12px; }
+.go-order-load-error {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 12px;
+  padding: 12px 0;
+  color: #be123c;
+  font-size: 12px;
+}
+.go-order-load-error .go-bank-textbtn { flex: 0 0 auto; }
 .go-clickpost-tools {
   margin-top: 12px;
   padding: 12px;

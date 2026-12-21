@@ -256,6 +256,18 @@ body:has(#account-settings-page:not(.hidden)) #profile-modal {
   line-height: 1.5;
 }
 
+.address-book-status:not([hidden]) {
+  color: #be123c;
+}
+
+.address-book-status [data-address-retry] {
+  margin-left: 6px;
+  border: 0;
+  background: transparent;
+  color: #2563eb;
+  font-weight: 700;
+}
+
 .mypage-avatar-btn {
   position: relative;
   flex: 0 0 auto;
