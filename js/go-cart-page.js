@@ -1,13 +1,100 @@
 (function () {
   const CART_KEY = "mybias_go_cart_official";
+  const CART_VIEW_CACHE_KEY = "mybias_go_cart_view_v1";
   const selected = new Set();
   let addressHtml = "";
   let addressLoadedFor = "";
   let activeGoOrderCount = Number(window.getGoOrderStatusCount?.()) || 0;
+  let paintGeneration = 0;
 
+  function cartViewCacheKey() {
+    const uid = window.__readFirebaseUser?.()?.uid || window.currentUser?.uid || window.auth?.currentUser?.uid || "";
+    return `${CART_VIEW_CACHE_KEY}:${uid ? `user:${encodeURIComponent(uid)}` : "guest"}`;
+  }
   function cartStorageKey() {
     const uid = window.__readFirebaseUser?.()?.uid || window.currentUser?.uid || "";
     return uid ? `${CART_KEY}:user:${encodeURIComponent(uid)}` : CART_KEY;
+  }
+  function readCartViewCache() {
+    try {
+      const raw = JSON.parse(localStorage.getItem(cartViewCacheKey()) || "null");
+      return raw?.version === 1 && raw.detail && Array.isArray(raw.detail.lines) && Array.isArray(raw.detail.stored)
+        ? raw.detail
+        : null;
+    } catch (error) {
+      console.warn("GO cart view cache read failed:", error?.name || error);
+      return null;
+    }
+  }
+  function writeCartViewCache(data) {
+    const detail = {
+      ready: true,
+      active: !!data.active,
+      recruitmentStatus: String(data.recruitmentStatus || "受付終了"),
+      title: String(data.title || "公式 共同購入"),
+      shippingFee: Number(data.shippingFee) || 0,
+      photo: String(data.photo || ""),
+      roundReady: !!data.roundReady,
+      roundInventoryError: !!data.roundInventoryError,
+      round: Number(data.round) || 0,
+      remainingMembers: Number(data.remainingMembers) || 0,
+      lines: (data.lines || []).map((line) => ({
+        memberId: String(line.memberId || ""),
+        memberName: String(line.memberName || ""),
+        kind: String(line.kind || ""),
+        qty: Math.max(0, Math.floor(Number(line.qty) || 0)),
+        unitPrice: Number(line.unitPrice) || 0,
+        available: !!line.available,
+        pending: !!line.pending
+      })).filter((line) => line.memberId && line.qty > 0),
+      stored: (data.stored || []).map((row) => ({
+        memberId: String(row.memberId || ""),
+        qty: Math.max(0, Math.floor(Number(row.qty) || 0))
+      })).filter((row) => row.memberId && row.qty > 0),
+      missing: (data.missing || []).map((row) => ({
+        memberId: String(row.memberId || ""),
+        qty: Math.max(0, Math.floor(Number(row.qty) || 0))
+      })).filter((row) => row.memberId && row.qty > 0),
+      count: Math.max(0, Math.floor(Number(data.count) || 0))
+    };
+    try {
+      localStorage.setItem(cartViewCacheKey(), JSON.stringify({ version: 1, detail }));
+    } catch (error) {
+      console.warn("GO cart view cache save failed:", error?.name || error);
+    }
+    return detail;
+  }
+  function displayDetail(data = detail()) {
+    if (data.ready) return writeCartViewCache(data);
+    const cached = readCartViewCache();
+    if (!cached) return data;
+    const stored = Array.isArray(data.stored) && (data.stored.length || !cached.stored.length)
+      ? data.stored
+      : cached.stored;
+    const cachedLines = new Map(cached.lines.map((line) => [String(line.memberId), line]));
+    const lines = stored.map((row) => {
+      const oldLine = cachedLines.get(String(row.memberId));
+      return oldLine
+        ? { ...oldLine, qty: row.qty }
+        : {
+          memberId: String(row.memberId),
+          memberName: decodeId(row.memberId),
+          kind: "",
+          qty: row.qty,
+          unitPrice: 0,
+          available: false,
+          pending: true
+        };
+    }).filter((line) => line.memberId && line.qty > 0);
+    const updated = {
+      ...cached,
+      lines,
+      stored,
+      missing: [],
+      count: stored.reduce((sum, row) => sum + row.qty, 0)
+    };
+    writeCartViewCache(updated);
+    return { ...updated, cached: true };
   }
 
   function esc(value) {
@@ -94,6 +181,7 @@
     if (addressLoadedFor === uid && addressHtml) return;
     let ship = {};
     try { ship = await window.loadPrivateShipping(uid) || {}; } catch (_) { ship = {}; }
+    if (uid !== (window.currentUser?.uid || window.auth?.currentUser?.uid || "")) return;
     const place = [ship.name, ship.zip, ship.address1, ship.address2].filter(Boolean).join(" ");
     addressHtml = place
       ? `<button type="button" class="cart-address" data-cart-address><span>配送先</span><strong>${esc(place)}</strong></button>`
@@ -104,6 +192,7 @@
   function render(data) {
     const root = document.getElementById("cart-page-body");
     if (!root || document.getElementById("cart-page")?.classList.contains("hidden")) return;
+    const cached = !!data.cached;
     const lines = orderableLines(data);
     const missing = data.ready ? (data.missing || []) : [];
     if (!lines.length && !missing.length) {
@@ -126,7 +215,7 @@
       const id = String(line.memberId);
       const on = selected.has(id) && line.available;
       return `<article class="cart-line">
-        <input type="checkbox" data-cart-check="${esc(id)}" ${on ? "checked" : ""} ${line.available ? "" : "disabled"} aria-label="${esc(lineName(line))}を選択">
+        <input type="checkbox" data-cart-check="${esc(id)}" ${on ? "checked" : ""} ${line.available && !cached ? "" : "disabled"} aria-label="${esc(lineName(line))}を選択">
         ${thumb}
         <div class="cart-line-copy">
           <strong>${esc(data.title || "公式 共同購入")}</strong>
@@ -138,9 +227,9 @@
       </article>
       <div class="cart-edit${on ? "" : " is-off"}">
         <div class="cart-edit-name">${esc(lineName(line))}</div>
-        <button type="button" class="cart-edit-remove" data-cart-remove="${esc(id)}" aria-label="削除">×</button>
+        <button type="button" class="cart-edit-remove" data-cart-remove="${esc(id)}" aria-label="削除" ${cached ? "disabled" : ""}>×</button>
         <div class="cart-stepper">
-          <button type="button" data-cart-dec="${esc(id)}" aria-label="数量を減らす" ${data.ready && line.available ? "" : "disabled"}>−</button>
+          <button type="button" data-cart-dec="${esc(id)}" aria-label="数量を減らす" ${!cached && data.ready && line.available ? "" : "disabled"}>−</button>
           <span>${esc(line.qty)}</span>
           <button type="button" data-cart-inc="${esc(id)}" aria-label="数量を増やす" disabled>＋</button>
         </div>
@@ -152,10 +241,10 @@
       ${addressHtml}
       ${ordersLink}
       ${lines.length || missing.length ? `<div class="cart-bulk">
-        <label><input type="checkbox" data-cart-all ${allOn ? "checked" : ""} ${availableLines.length ? "" : "disabled"}>全て</label>
+        <label><input type="checkbox" data-cart-all ${allOn ? "checked" : ""} ${availableLines.length && !cached ? "" : "disabled"}>全て</label>
         <div class="cart-bulk-actions">
-          ${missing.length ? `<button type="button" class="cart-text-btn" data-cart-drop-missing>品切れ商品を削除</button>` : ""}
-          <button type="button" class="cart-text-btn" data-cart-delete>削除</button>
+          ${missing.length ? `<button type="button" class="cart-text-btn" data-cart-drop-missing ${cached ? "disabled" : ""}>品切れ商品を削除</button>` : ""}
+          <button type="button" class="cart-text-btn" data-cart-delete ${cached ? "disabled" : ""}>削除</button>
         </div>
       </div>
       <section class="cart-group">
@@ -164,7 +253,7 @@
         <p class="cart-group-note">同時発送される商品をまとめました。入金確認後にまとめて発送します。</p>
         ${data.roundReady ? `<p class="cart-group-note">ラウンド${esc(data.round)} · 次の枠まであと${esc(data.remainingMembers)}メンバー</p>` : `<p class="cart-group-note">${data.roundInventoryError ? "販売状況を取得できませんでした。公式共同購入を開いて再試行してください。" : "販売状況を確認中です。確認できるまでお申し込みいただけません。"}</p>`}
         ${rows || `<p class="cart-group-note">申し込める商品はありません。</p>`}
-        <button type="button" class="cart-outline" data-cart-checkout ${checked.length && data.ready && data.active && checked.every((line) => line.available) ? "" : "disabled"}>今すぐ申し込む</button>
+        <button type="button" class="cart-outline" data-cart-checkout ${!cached && checked.length && data.ready && data.active && checked.every((line) => line.available) ? "" : "disabled"}>今すぐ申し込む</button>
       </section>
       ${missingHtml}
       <section class="cart-summary" aria-label="ご注文金額">
@@ -175,7 +264,7 @@
         <p class="is-total"><span>合計想定金額</span><strong>${yen(total)}</strong></p>
         <p class="cart-ship-footnote"><span>税込・送料込 · ※日本国内のみ</span></p>
       </section>
-      <button type="button" class="cart-pay" data-cart-checkout ${checked.length && data.ready && data.active && checked.every((line) => line.available) ? "" : "disabled"}>選択した商品を申し込む</button>`
+      <button type="button" class="cart-pay" data-cart-checkout ${!cached && checked.length && data.ready && data.active && checked.every((line) => line.available) ? "" : "disabled"}>選択した商品を申し込む</button>`
       : `<div class="cart-empty">
           <div class="cart-empty-icon" aria-hidden="true"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.7"><path stroke-linecap="round" stroke-linejoin="round" d="M3 4h2.2l1.2 11.2a1.6 1.6 0 001.6 1.4H17a1.6 1.6 0 001.56-1.25L20.2 8H6.2"/><circle cx="9" cy="20" r="1.2" fill="currentColor" stroke="none"/><circle cx="17" cy="20" r="1.2" fill="currentColor" stroke="none"/></svg></div>
           <p>カートに商品が入っていません（公式・共同購入の商品がここに入ります）</p>
@@ -185,14 +274,41 @@
   }
 
   async function paint() {
+    if (window.currentPageTab !== "cart") return;
+    const generation = ++paintGeneration;
+    activeGoOrderCount = Number(window.getGoOrderStatusCount?.()) || activeGoOrderCount;
+    const uid = window.currentUser?.uid || window.auth?.currentUser?.uid || "";
+    if (addressLoadedFor !== uid) addressHtml = "";
+    const cached = readCartViewCache();
+    const current = detail();
+    if (cached) render({ ...cached, cached: true });
+    else if (current.ready) render(displayDetail(current));
+    else renderLoading();
+    window.refreshGoOrderStatusCount?.().catch((error) => {
+      console.warn("GO order count refresh failed", error?.code || error);
+    });
     await loadAddress();
-    if (window.currentPageTab === "cart") {
-      activeGoOrderCount = Number(window.getGoOrderStatusCount?.()) || activeGoOrderCount;
-      render(detail());
-      window.refreshGoOrderStatusCount?.().catch((error) => {
-        console.warn("GO order count refresh failed", error?.code || error);
-      });
+    if (generation === paintGeneration && window.currentPageTab === "cart") {
+      const latest = detail();
+      const latestCache = readCartViewCache();
+      if (latest.ready || latestCache) render(displayDetail(latest));
+      else renderLoading();
     }
+  }
+  function renderLoading() {
+    const root = document.getElementById("cart-page-body");
+    if (!root || document.getElementById("cart-page")?.classList.contains("hidden")) return;
+    root.innerHTML = `${addressHtml || `<div class="cart-address cart-address-loading"><span>配送先</span><strong>読み込み中…</strong></div>`}
+      <div class="cart-loading" role="status" aria-label="カートを読み込み中">
+        <span class="cart-loading-line is-wide"></span>
+        <span class="cart-loading-line"></span>
+        <span class="cart-loading-line is-short"></span>
+      </div>`;
+  }
+  function updateCartView(data) {
+    if (data?.ready) return displayDetail(data);
+    const cached = displayDetail(data || detail());
+    return cached.cached ? cached : null;
   }
 
   function shop() {
@@ -265,10 +381,20 @@
   });
 
   window.renderCartPage = paint;
-  window.addEventListener("go-cart-changed", () => { if (window.currentPageTab === "cart") render(detail()); });
+  window.addEventListener("go-cart-changed", (event) => {
+    const current = updateCartView(event.detail || detail());
+    if (window.currentPageTab === "cart") {
+      if (current) render(current);
+      else renderLoading();
+    }
+  });
   window.addEventListener("go-orders-count-changed", (event) => {
     activeGoOrderCount = Number(event.detail?.count) || 0;
-    if (window.currentPageTab === "cart") render(detail());
+    if (window.currentPageTab === "cart") {
+      const current = updateCartView(detail());
+      if (current) render(current);
+      else renderLoading();
+    }
   });
   window.addEventListener("focus", () => {
     if (window.currentPageTab !== "cart") return;
