@@ -8,6 +8,7 @@
   let editMode = false;
   let addressLoadGeneration = 0;
   let observedAddressUid = "";
+  let addressChangesPending = false;
 
   function uid() {
     return window.currentUser && window.currentUser.uid;
@@ -100,7 +101,7 @@
   }
 
   function splitName(name) {
-    const parts = String(name || "").trim().split(/\s+/);
+    const parts = String(name || "").trim().split(/[\s　]+/);
     return { lastName: parts[0] || "", firstName: parts.slice(1).join(" ") };
   }
 
@@ -123,6 +124,33 @@
       building: String(item.building || "").trim(),
       phone: String(item.phone || "").trim()
     };
+  }
+
+  function addressShipping(item) {
+    if (!item) return null;
+    return {
+      name: `${item.lastName} ${item.firstName}`.trim(),
+      kana: `${item.lastKana} ${item.firstKana}`.trim(),
+      zip: item.zip,
+      address1: `${item.prefecture}${item.city}`.trim(),
+      address2: item.building,
+      phone: item.phone
+    };
+  }
+
+  function selectedAddressShipping(source) {
+    if (addressChangesPending) {
+      const selected = addresses.find((item) => item.id === defaultId) || addresses[0];
+      return addressShipping(selected);
+    }
+    const sourceAddresses = Array.isArray(source?.addresses) ? source.addresses.map(normalize) : [];
+    if (sourceAddresses.length) {
+      const selected = sourceAddresses.find((item) => item.id === source.defaultAddressId) || sourceAddresses[0];
+      return addressShipping(selected);
+    }
+    const cached = addresses.length ? { addresses, defaultId } : readAddressCache(uid());
+    const selected = cached?.addresses?.find((item) => item.id === cached.defaultId) || cached?.addresses?.[0];
+    return addressShipping(selected);
   }
 
   function fromLegacyShipping(data) {
@@ -149,12 +177,14 @@
     if (stored.length) {
       addresses = stored;
       defaultId = stored.some((item) => item.id === data.defaultAddressId) ? data.defaultAddressId : stored[0].id;
+      addressChangesPending = false;
       writeAddressCache(userId);
       return true;
     }
     const legacy = fromLegacyShipping(data.name ? data : (window.getMyShipping?.() || {}));
     addresses = legacy ? [legacy] : [];
     defaultId = legacy ? legacy.id : "";
+    addressChangesPending = false;
     writeAddressCache(userId);
     return true;
   }
@@ -171,16 +201,56 @@
       address2: selected.building,
       phone: selected.phone
     } : { name: "", zip: "", address1: "", address2: "", phone: "" };
-    if (typeof window.savePrivateShipping === "function") {
-      await window.savePrivateShipping(shipping);
-    }
     const { fs } = await firestore();
     await fs.setDoc(shippingRef(fs, userId), {
       addresses,
       defaultAddressId: defaultId || "",
       updatedAt: fs.serverTimestamp()
     }, { merge: true });
+    if (typeof window.savePrivateShipping === "function") {
+      await window.savePrivateShipping(shipping);
+    }
+    addressChangesPending = false;
+    writeAddressCache(userId);
   }
+
+  window.getSelectedAddressShipping = selectedAddressShipping;
+  window.syncDefaultAddressFromShipping = async function (shipping) {
+    const userId = uid();
+    if (!userId) return;
+    const { fs } = await firestore();
+    const ref = shippingRef(fs, userId);
+    const snapshot = await fs.getDoc(ref);
+    const data = snapshot.exists() ? snapshot.data() || {} : {};
+    const stored = Array.isArray(data.addresses) ? data.addresses.map(normalize) : [];
+    if (!stored.length) return;
+    const selected = stored.find((item) => item.id === data.defaultAddressId) || stored[0];
+    const names = splitName(shipping.name);
+    const kana = splitName(shipping.kana);
+    const address = splitAddress(shipping.address1);
+    const updated = normalize({
+      ...selected,
+      ...names,
+      lastKana: kana.lastName,
+      firstKana: kana.firstName,
+      zip: shipping.zip,
+      ...address,
+      building: shipping.address2,
+      phone: shipping.phone
+    });
+    const nextAddresses = stored.map((item) => item.id === selected.id ? updated : item);
+    const nextDefaultId = selected.id;
+    await fs.setDoc(ref, {
+      addresses: nextAddresses,
+      defaultAddressId: nextDefaultId,
+      updatedAt: fs.serverTimestamp()
+    }, { merge: true });
+    addresses = nextAddresses;
+    defaultId = nextDefaultId;
+    addressChangesPending = false;
+    writeAddressCache(userId);
+    renderAddresses();
+  };
 
   function renderAddresses() {
     const list = document.getElementById("address-book-list");
@@ -400,6 +470,7 @@
       addresses = [...addresses, item];
       if (!defaultId) defaultId = item.id;
     }
+    addressChangesPending = true;
     writeAddressCache();
     try {
       await persist();
@@ -417,6 +488,7 @@
     const selected = event.target?.value;
     if (event.target?.name !== "default-address" || !selected) return;
     defaultId = selected;
+    addressChangesPending = true;
     writeAddressCache();
     try {
       await persist();
@@ -447,6 +519,7 @@
     if (!window.confirm("この住所を削除しますか？")) return;
     addresses = addresses.filter((item) => item.id !== id);
     if (defaultId === id) defaultId = addresses[0]?.id || "";
+    addressChangesPending = true;
     writeAddressCache();
     try {
       await persist();
@@ -477,6 +550,7 @@
           clearAddressCache(observedAddressUid);
           addresses = [];
           defaultId = "";
+          addressChangesPending = false;
           addressLoadGeneration++;
           hide("address-book-page");
           hide("address-editor-page");
