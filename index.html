@@ -115,6 +115,7 @@
   <link rel="stylesheet" href="./mycards-binder.css?v=20261219-binder-perf">
   <link rel="stylesheet" href="./card-3d-view.css?v=20261219-x-inapp">
   <link rel="stylesheet" href="./digital-binder.css?v=20261219-binder-perf">
+  <link rel="stylesheet" href="./owned-binder-v2.css?v=20261221-owned-binder-preview">
   <link rel="stylesheet" href="./css/binder-x-share.css?v=20261219-binder-share">
   <script>
     (function () {
@@ -139,7 +140,7 @@
       };
     })();
   </script>
-  <link rel="stylesheet" href="./binder-hub.css?v=20261219-cart-nav">
+  <link rel="stylesheet" href="./binder-hub.css?v=20261221-owned-binder-preview">
   <link rel="stylesheet" href="./kpop-groups.css?v=20261219-x-inapp">
   <link rel="stylesheet" href="./itunes-albums.css?v=20261219-binder-dark">
   <link rel="stylesheet" href="./account-settings.css?v=20261219-x-inapp">
@@ -2621,11 +2622,97 @@ html.kp-ptr-pulling body {
           <button type="button" id="binder-hub-tab-cards" role="tab" aria-selected="true" class="is-active" onclick="window.setBinderHubTab('cards')" data-i18n="binder.tabCards">トレカ一覧</button>
           <button type="button" id="binder-hub-tab-binder" role="tab" aria-selected="false" onclick="window.setBinderHubTab('binder')" data-i18n="binder.tabBinder">バインダー</button>
           <button type="button" id="binder-hub-tab-collection" role="tab" aria-selected="false" onclick="window.setBinderHubTab('collection')">コレクション</button>
+          <button type="button" id="binder-hub-tab-owned" role="tab" aria-selected="false" onclick="window.setBinderHubTab('owned')">所持バインダー</button>
         </div>
       </div>
       <div id="binder-hub-cards-panel" class="binder-hub-panel is-dark-page" role="tabpanel" aria-labelledby="binder-hub-tab-cards"></div>
       <div id="binder-hub-binder-panel" class="binder-hub-panel is-dark-page hidden" role="tabpanel" aria-labelledby="binder-hub-tab-binder"></div>
       <div id="binder-hub-collection-panel" class="binder-hub-panel hidden" role="tabpanel" aria-labelledby="binder-hub-tab-collection"></div>
+      <div id="binder-hub-owned-panel" class="binder-hub-panel hidden" role="tabpanel" aria-labelledby="binder-hub-tab-owned">
+        <section id="owned-binder-v2" class="binder-v2-root" data-cover="pink" aria-label="所持トレカバインダー">
+          <div class="app">
+            <header class="topbar">
+              <div class="brand">
+                <span class="brand-dot"></span>
+                <span>所持トレカバインダー</span>
+              </div>
+              <div class="controls">
+                <div class="cover-dots" role="group" aria-label="カバーカラー">
+                  <button class="cover-dot" data-color="clear" title="クリア" aria-label="クリア" type="button"></button>
+                  <button class="cover-dot" data-color="pink" title="ミルクピンク" aria-label="ミルクピンク" type="button"></button>
+                  <button class="cover-dot" data-color="ivory" title="アイボリー" aria-label="アイボリー" type="button"></button>
+                  <button class="cover-dot" data-color="lavender" title="ラベンダー" aria-label="ラベンダー" type="button"></button>
+                </div>
+                <button class="sound-btn" id="binder-v2-sound-toggle" type="button" aria-pressed="true">
+                  <span id="binder-v2-sound-icon">♪</span>
+                  <span>効果音</span>
+                </button>
+              </div>
+            </header>
+
+            <main class="stage-wrap" id="binder-v2-stage-wrap">
+              <div class="hint-badge" id="binder-v2-hint">ゆっくりスワイプするとPPリフィルがしおれてたわみます</div>
+              <button class="nav-arrow nav-prev" id="binder-v2-prev" type="button" aria-label="前のページ">
+                <svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.4" stroke-linecap="round" stroke-linejoin="round"><polyline points="15 18 9 12 15 6"/></svg>
+              </button>
+
+              <div class="binder-outer" id="binder-v2-outer">
+                <div class="stack-edge-right" aria-hidden="true"></div>
+                <div class="snap-tab" aria-hidden="true"><div class="snap-button"></div></div>
+                <div class="binder-viewport" id="binder-v2-viewport">
+                  <div class="spine-rail" aria-hidden="true">
+                    <div class="spine-plate"></div>
+                    <div class="ring-group">
+                      <div class="ring-cluster">
+                        <div class="metal-ring"></div><div class="metal-ring"></div><div class="metal-ring"></div>
+                      </div>
+                      <div class="ring-cluster">
+                        <div class="metal-ring"></div><div class="metal-ring"></div><div class="metal-ring"></div>
+                      </div>
+                    </div>
+                  </div>
+                  <div class="pages-area" id="binder-v2-pages-area">
+                    <div class="base-sheet-layer" id="binder-v2-base-sheet"></div>
+                    <div class="under-curl-shadow" id="binder-v2-under-shadow"></div>
+                    <div class="curl-overlay" id="binder-v2-curl-overlay"></div>
+                  </div>
+                </div>
+              </div>
+
+              <button class="nav-arrow nav-next" id="binder-v2-next" type="button" aria-label="次のページ">
+                <svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.4" stroke-linecap="round" stroke-linejoin="round"><polyline points="9 18 15 12 9 6"/></svg>
+              </button>
+            </main>
+
+            <footer class="bottombar">
+              <div class="page-dots" id="binder-v2-page-dots"></div>
+              <span class="page-indicator" id="binder-v2-page-indicator">1 / 1 ページ</span>
+            </footer>
+          </div>
+
+          <div class="inspect-backdrop" id="binder-v2-inspect-backdrop"></div>
+          <div class="flying-card-wrap" id="binder-v2-flying-wrap" style="display:none;">
+            <div class="flying-card-inner" id="binder-v2-flying-inner">
+              <div class="fly-face" id="binder-v2-fly-front"></div>
+              <div class="fly-face fly-back" id="binder-v2-fly-back"></div>
+              <div class="fly-holo" id="binder-v2-fly-holo"></div>
+            </div>
+          </div>
+          <div class="inspect-panel" id="binder-v2-inspect-panel">
+            <div class="inspect-meta">
+              <div>
+                <div class="meta-name" id="binder-v2-meta-name">カード名</div>
+                <div class="meta-sub" id="binder-v2-meta-sub">シリーズ</div>
+              </div>
+              <span class="meta-tag" id="binder-v2-meta-tag">所持</span>
+            </div>
+            <div class="inspect-actions">
+              <button class="pill-btn" id="binder-v2-flip-button" type="button">裏面を見る</button>
+              <button class="pill-btn primary" id="binder-v2-close-inspect" type="button">ポケットに戻す</button>
+            </div>
+          </div>
+        </section>
+      </div>
     </section>
 
     <section id="cart-page" class="cart-page hidden" aria-label="カート" aria-hidden="true">
@@ -20650,8 +20737,9 @@ function getAiCardVectors() {
     const cardsTab = document.getElementById("binder-hub-tab-cards");
     const cardsDark = shown("binder-hub-section") && shown("binder-hub-cards-panel") && cardsTab?.getAttribute("aria-selected") !== "false";
     const binderTabDark = shown("binder-hub-section") && shown("binder-hub-binder-panel");
+    const ownedBinderTabDark = shown("binder-hub-section") && shown("binder-hub-owned-panel");
     const profileDark = !!document.getElementById("user-profile-modal")?.classList.contains("profile-visible");
-    const darkScreen = !isCart && (shown("collections-section") || shown("mycards-section") || cardsDark || binderTabDark || profileDark);
+    const darkScreen = !isCart && (shown("collections-section") || shown("mycards-section") || cardsDark || binderTabDark || ownedBinderTabDark || profileDark);
     const coverIds = ["account-settings-page", "address-book-page", "address-editor-page", "profile-settings-modal", "wallet-modal", "points-modal", "notifications-modal", "detail-modal", "post-modal", "serial-post-modal", "group-post-modal", "room-modal", "trades-modal", "profile-modal", "post-type-sheet", "listing-drafts-panel", "edit-modal", "push-prompt-modal", "todo-modal", "digital-binder-page", "search-page"];
     const binderPage = document.getElementById("digital-binder-page");
     const binderEmbedded = !!(binderPage && binderPage.classList.contains("is-hub-panel") && shown("binder-hub-section"));
@@ -20674,7 +20762,7 @@ function getAiCardVectors() {
     document.body.classList.toggle("binder-screen-active", isBinderScreen);
     document.documentElement.classList.toggle("cart-screen-active", isCart);
     document.body.classList.toggle("cart-screen-active", isCart);
-    if (!isBinderScreen || !shown("binder-hub-binder-panel")) {
+    if (!isBinderScreen || (!shown("binder-hub-binder-panel") && !shown("binder-hub-owned-panel"))) {
       document.documentElement.classList.remove("binder-hub-binder-tab");
       document.body.classList.remove("binder-hub-binder-tab");
     }
@@ -20803,7 +20891,8 @@ function getAiCardVectors() {
 <script src="./js/account-settings.js?v=202612140844"></script>
   <script src="./js/digital-binder.js?v=20261220-profile-identity-cachefix"></script>
   <script src="./js/binder-x-share.js?v=20261220-profile-identity-cachefix"></script>
-<script src="./js/binder-hub.js?v=20261219-cart-nav"></script>
+<script src="./js/owned-binder-v2.js?v=20261221-owned-binder-preview"></script>
+<script src="./js/binder-hub.js?v=20261221-owned-binder-preview"></script>
 <script src="./js/go-cart-page.js?v=20261221-go-orders-history"></script>
 <script src="./js/ios-page-transitions.js?v=20261219-swipe-perf"></script>
 <script src="./js/profile-identity.js?v=20261220-profile-identity-cachefix"></script>
