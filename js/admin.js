@@ -124,14 +124,14 @@ async function waitForLegacyApp(version, tool) {
 async function loadGoAdminEmbed() {
   if (!goAdminLoadPromise) {
     goAdminLoadPromise = (async () => {
-      const response = await fetch("./go-admin.html?v=20261221-admin-auth-isolation", { credentials: "same-origin" });
+      const response = await fetch("./go-admin.html?v=20261221-admin-auth-timeout", { credentials: "same-origin" });
       if (!response.ok) throw new Error(`共同購入管理を読み込めませんでした (${response.status})`);
       const source = new DOMParser().parseFromString(await response.text(), "text/html");
       const appElement = source.querySelector("main#app");
       const dialog = source.querySelector("dialog#tracking-dialog");
       if (!appElement || !dialog) throw new Error("管理画面のコンテンツが見つかりません");
       goShell.replaceChildren(appElement, dialog);
-      await import("./go-admin-page.js?v=20261221-admin-auth-isolation");
+      await import("./go-admin-page.js?v=20261221-admin-auth-timeout");
     })().catch((error) => {
       goAdminLoadPromise = null;
       throw error;
@@ -171,7 +171,7 @@ async function openLegacyRoute(group, tool) {
   }
   frame.onload = () => { void waitForLegacyApp(version, tool); };
   // 管理コンソール埋め込み専用。トップ遷移やホーム再認証を避ける
-  frame.src = "./index.html?adminConsole=embed&v=20261221-admin-auth-isolation";
+  frame.src = "./index.html?adminConsole=embed&v=20261221-admin-auth-timeout";
 }
 
 window.addEventListener("admin-route-request", (event) => {
@@ -192,51 +192,105 @@ $("#notifBtn").addEventListener("click", () => window.openGoAdminNotifications?.
 
 async function bootstrapAdminAuth() {
   setStatus("管理者権限を確認しています…");
-  try {
-    await setPersistence(auth, browserLocalPersistence);
-  } catch (error) {
-    console.warn("Admin auth persistence setup failed", error);
-  }
+  let settled = false;
+  let timeoutId = 0;
 
-  onAuthStateChanged(auth, async (user) => {
-    authGateReady = true;
-    let authorized = false;
+  const showAuthError = (message, canRetry = true) => {
+    if (settled) return;
+    settled = true;
+    window.clearTimeout(timeoutId);
+    accessState.hidden = false;
+    accessState.innerHTML = "";
+    const p = document.createElement("p");
+    p.textContent = message;
+    accessState.appendChild(p);
+    if (canRetry) {
+      const btn = document.createElement("button");
+      btn.type = "button";
+      btn.className = "button button-outline";
+      btn.textContent = "再試行";
+      btn.style.marginTop = "12px";
+      btn.addEventListener("click", () => {
+        settled = false;
+        accessState.textContent = "管理者権限を確認しています…";
+        void bootstrapAdminAuth();
+      });
+      accessState.appendChild(btn);
+    }
+    const home = document.createElement("a");
+    home.href = "./";
+    home.className = "button";
+    home.textContent = "トップへ戻る";
+    home.style.marginTop = "8px";
+    home.style.display = "inline-block";
+    accessState.appendChild(home);
+  };
+
+  timeoutId = window.setTimeout(() => {
+    if (!authGateReady && !settled) {
+      showAuthError("管理者権限の確認がタイムアウトしました（10秒）。ネットワークまたはFirebaseの状態を確認してください。");
+    }
+  }, 10000);
+
+  try {
     try {
-      if (!user || !ADMIN_UIDS.has(user.uid)) {
-        // 一度でも管理者セッションを確立した後の一時的な null は無視
-        if (authorizedSession && !user) {
-          setStatus("認証を再確認しています…");
+      await setPersistence(auth, browserLocalPersistence);
+    } catch (error) {
+      console.warn("Admin auth persistence setup failed", error);
+    }
+
+    onAuthStateChanged(auth, async (user) => {
+      if (settled) return;
+      authGateReady = true;
+      window.clearTimeout(timeoutId);
+      let authorized = false;
+      try {
+        if (!user || !ADMIN_UIDS.has(user.uid)) {
+          // 一度でも管理者セッションを確立した後の一時的な null は無視
+          if (authorizedSession && !user) {
+            setStatus("認証を再確認しています…");
+            return;
+          }
+          authorizedSession = false;
+          console.warn("Admin console access denied");
+          consoleRoot.hidden = true;
+          $("#admin-home-btn").hidden = true;
+          $("#notifBtn").hidden = true;
+          $("#refresh").hidden = true;
+          try { frame.removeAttribute("src"); } catch (_) {}
+          if (!user) {
+            showAuthError("未ログインです。管理者としてログインしてから再度アクセスしてください。", false);
+            // ログイン導線としてトップへ
+            scheduleHomeRedirect("管理者認証が必要です。トップへ戻ります。");
+          } else {
+            scheduleHomeRedirect("管理者専用ページです。トップへ戻ります。");
+          }
           return;
         }
-        authorizedSession = false;
-        console.warn("Admin console access denied");
-        consoleRoot.hidden = true;
-        $("#admin-home-btn").hidden = true;
-        $("#notifBtn").hidden = true;
-        $("#refresh").hidden = true;
-        try { frame.removeAttribute("src"); } catch (_) {}
-        scheduleHomeRedirect(user ? "管理者専用ページです。トップへ戻ります。" : "管理者認証が必要です。トップへ戻ります。");
-        return;
+        authorized = true;
+        authorizedSession = true;
+        settled = true;
+        clearHomeRedirect();
+        consoleRoot.hidden = false;
+        $("#notifBtn").hidden = false;
+        $("#refresh").hidden = false;
+        frameShell.hidden = true;
+        goShell.hidden = false;
+        await loadGoAdminEmbed();
+        const group = location.hash.slice(1);
+        if (LEGACY_GROUPS[group]) await openLegacyRoute(group, LEGACY_GROUPS[group][0]);
+      } catch (error) {
+        authorized = false;
+        console.error("Admin console initialization failed", error);
+        showAuthError("管理者権限の確認に失敗しました: " + (error.message || String(error)));
+      } finally {
+        if (authorized) accessState.hidden = true;
       }
-      authorized = true;
-      authorizedSession = true;
-      clearHomeRedirect();
-      consoleRoot.hidden = false;
-      $("#notifBtn").hidden = false;
-      $("#refresh").hidden = false;
-      frameShell.hidden = true;
-      goShell.hidden = false;
-      await loadGoAdminEmbed();
-      const group = location.hash.slice(1);
-      if (LEGACY_GROUPS[group]) await openLegacyRoute(group, LEGACY_GROUPS[group][0]);
-    } catch (error) {
-      authorized = false;
-      console.error("Admin console initialization failed", error);
-      setStatus(error.message || "管理画面を読み込めませんでした。");
-    } finally {
-      if (authorized) accessState.hidden = true;
-    }
-  });
+    });
+  } catch (error) {
+    console.error("Admin auth bootstrap failed", error);
+    showAuthError("管理者権限の確認に失敗しました: " + (error.message || String(error)));
+  }
 }
 
 void bootstrapAdminAuth();
