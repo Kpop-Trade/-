@@ -352,7 +352,7 @@
     if (!remove) return;
     const id = remove.getAttribute("data-address-delete");
     if (!window.confirm("この住所を削除しますか？")) return;
-    addresses = addresses.filter((item) => item.id === id ? false : true);
+    addresses = addresses.filter((item) => item.id !== id);
     if (defaultId === id) defaultId = addresses[0]?.id || "";
     try {
       await persist();
