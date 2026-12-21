@@ -183,7 +183,7 @@ export function LiquidNav({ initialTab = 'home' }: { initialTab?: LiquidNavTab }
     () =>
       [
         { value: 'home' as const, label: <TabFace icon={<IconHome filled={tab === 'home'} />} text="ホーム" />, 'aria-label': 'ホーム' },
-        { value: 'shop' as const, label: <TabFace icon={<IconShop filled={tab === 'shop'} />} text="SHOP" />, 'aria-label': 'SHOP' },
+        { value: 'shop' as const, label: <TabFace icon={<IconShop filled={tab === 'shop'} />} text="Shop" />, 'aria-label': 'Shop' },
         {
           value: 'cart' as const,
           label: (
