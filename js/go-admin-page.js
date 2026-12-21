@@ -19,6 +19,8 @@ const firebaseConfig = {
   appId: "1:1060277997826:web:e47d21d9edc538bb86321b"
 };
 const ADMIN_UIDS = new Set(["Ay6VCS8HTgM3RqjDYZ0wKdHrSKz1", "GvVhAmT56GZjsWrl1YRaStB81im1"]);
+const CAMPAIGN_IMAGE_UPLOAD_WORKER = "https://mybias-upload-worker.darekatoosyaberi.workers.dev";
+const CAMPAIGN_IMAGE_R2_ORIGIN = "https://pub-6612f3e521bc46d28b3418eff56b5f4c.r2.dev";
 const STATUS = {
   pending: "確認待ち", awaiting_payment: "入金待ち", reported: "振込報告済",
   confirmed: "入金済", paid: "入金済", preparing: "発送準備中",
@@ -53,7 +55,7 @@ const state = {
   orders: [], shipping: new Map(), batches: [], emailLogs: [], adminNotifications: [], campaignRecords: new Map(),
   users: [], usersLoaded: false, reports: [], campaignId: "", statusFilter: "all", search: "", selectedGroups: new Set(),
   mainTab: initialTab[0], goSub: initialTab[1], shipFilter: "ready", userFilter: "all", userSearch: "",
-  trackingPreview: null, exportingCsv: false, manualShipmentDraft: null,
+  trackingPreview: null, exportingCsv: false, manualShipmentDraft: null, campaignImages: [], campaignImageUploading: false,
   deepLinkOrderId: pageParams.get("orderId") || ""
 };
 if (pageParams.get("filter") === "review") state.statusFilter = "review";
@@ -1008,7 +1010,12 @@ function openSheet(html) {
 }
 
 function closeSheet() {
+  if (state.campaignImageUploading) {
+    showToast("画像のアップロード完了をお待ちください");
+    return;
+  }
   state.manualShipmentDraft = null;
+  clearCampaignImages();
   $("#sheet-backdrop").hidden = true;
 }
 
@@ -1149,12 +1156,131 @@ async function saveCampaignSchedule(campaignId, button) {
   }
 }
 
+function clearCampaignImages() {
+  state.campaignImages.forEach((image) => URL.revokeObjectURL(image.previewUrl));
+  state.campaignImages = [];
+  state.campaignImageUploading = false;
+}
+
+function renderCampaignImagePreviews() {
+  const preview = $("#new-campaign-images-preview");
+  if (!preview) return;
+  preview.innerHTML = state.campaignImages.map((image, index) => `<figure class="campaign-image-preview">
+    <img src="${esc(image.previewUrl)}" alt="${esc(image.fileName)}">
+    <button class="button button-outline button-sm" type="button" data-remove-campaign-image="${index}" aria-label="${esc(image.fileName)}を削除" ${state.campaignImageUploading ? "disabled" : ""}>削除</button>
+  </figure>`).join("");
+  const picker = $("#new-campaign-image-files");
+  if (picker) picker.disabled = state.campaignImageUploading;
+}
+
+async function encodeCampaignImage(source, width, height) {
+  const scale = Math.min(1, 1280 / Math.max(width, height));
+  const canvas = document.createElement("canvas");
+  canvas.width = Math.max(1, Math.round(width * scale));
+  canvas.height = Math.max(1, Math.round(height * scale));
+  const context = canvas.getContext("2d");
+  if (!context) throw new Error("画像を処理できませんでした。");
+  context.drawImage(source, 0, 0, canvas.width, canvas.height);
+  const blob = await new Promise((resolve) => canvas.toBlob(resolve, "image/webp", 0.82));
+  if (!blob || blob.type !== "image/webp") throw new Error("この端末ではWebP画像を作成できません。");
+  return blob;
+}
+
+async function uploadCampaignImage(file) {
+  const user = auth.currentUser;
+  if (!user || !ADMIN_UIDS.has(user.uid)) throw new Error("管理者としてログインしてください。");
+  const bitmap = await createImageBitmap(file);
+  let blob;
+  try {
+    blob = await encodeCampaignImage(bitmap, bitmap.width, bitmap.height);
+  } finally {
+    bitmap.close();
+  }
+  const formData = new FormData();
+  formData.append("file", blob, "image.webp");
+  formData.append("kind", "image");
+  formData.append("uid", user.uid);
+  const response = await fetch(CAMPAIGN_IMAGE_UPLOAD_WORKER, {
+    method: "POST",
+    headers: { Authorization: `Bearer ${await user.getIdToken()}` },
+    body: formData
+  });
+  if (!response.ok) throw new Error(`画像のアップロードに失敗しました（${response.status}）。`);
+  const result = await response.json();
+  let url;
+  try {
+    url = new URL(result.url);
+  } catch {
+    throw new Error("アップロード先から無効なURLが返されました。");
+  }
+  if (url.origin !== CAMPAIGN_IMAGE_R2_ORIGIN || url.username || url.password) {
+    throw new Error("アップロード先から予期しないURLが返されました。");
+  }
+  return url.href;
+}
+
+async function uploadCampaignImages(files) {
+  if (state.campaignImageUploading) return;
+  const status = $("#new-campaign-image-status");
+  const selected = Array.from(files);
+  if (!selected.length) return;
+  state.campaignImageUploading = true;
+  renderCampaignImagePreviews();
+  let uploaded = 0;
+  const failures = [];
+  try {
+    for (const file of selected) {
+      if (!file.type.startsWith("image/")) {
+        failures.push(`${file.name}: 画像ファイルを選択してください`);
+        continue;
+      }
+      if (file.size > 10 * 1024 * 1024) {
+        failures.push(`${file.name}: 画像は10MB以下にしてください`);
+        continue;
+      }
+      const image = { fileName: file.name, previewUrl: URL.createObjectURL(file), url: "" };
+      state.campaignImages.push(image);
+      renderCampaignImagePreviews();
+      if (status) status.textContent = `${file.name} をアップロードしています…`;
+      try {
+        image.url = await uploadCampaignImage(file);
+        uploaded += 1;
+      } catch (error) {
+        console.error("Official GO campaign image upload failed", { fileName: file.name, error });
+        failures.push(`${file.name}: ${error.message || "アップロードに失敗しました"}`);
+        state.campaignImages = state.campaignImages.filter((item) => item !== image);
+        URL.revokeObjectURL(image.previewUrl);
+      }
+      renderCampaignImagePreviews();
+    }
+  } finally {
+    state.campaignImageUploading = false;
+    renderCampaignImagePreviews();
+    const picker = $("#new-campaign-image-files");
+    if (picker) picker.value = "";
+  }
+  if (status) {
+    status.textContent = failures.length
+      ? `${uploaded}枚アップロードしました。失敗: ${failures.join(" / ")}`
+      : `${uploaded}枚アップロードしました。`;
+  }
+}
+
 function openCreateRecruitmentSheet() {
+  clearCampaignImages();
   openSheet(`<div class="sheet-heading"><strong id="sheet-title">新規募集を作成（公式共同購入）</strong></div>
     <p class="sheet-copy">Auto-GO ではなく公式共同購入として保存されます。受付中の場合、ユーザー側の SHOP タブに表示されます。</p>
     <label class="campaign-schedule-field">タイトル<input class="field" id="new-campaign-title" type="text" placeholder="例: ILLIT トレカ共同購入" required></label>
     <label class="campaign-schedule-field">グループ名<input class="field" id="new-campaign-group" type="text" placeholder="例: ILLIT"></label>
-    <label class="campaign-schedule-field">画像URL（1行に1つ）<textarea class="field" id="new-campaign-images" rows="3" placeholder="https://example.com/image1.jpg"></textarea></label>
+    <label class="campaign-schedule-field">画像を選択（複数選択可）
+      <input class="field" id="new-campaign-image-files" type="file" accept="image/*" multiple>
+    </label>
+    <p class="muted" id="new-campaign-image-status" role="status" aria-live="polite">選択した画像は自動でアップロードされます（1枚10MB以下）。</p>
+    <div class="campaign-image-grid" id="new-campaign-images-preview"></div>
+    <details class="campaign-image-url">
+      <summary>画像URLを直接入力する（任意）</summary>
+      <label class="campaign-schedule-field">画像URL（1行に1つ）<textarea class="field" id="new-campaign-images" rows="3" placeholder="https://example.com/image1.jpg"></textarea></label>
+    </details>
     <label class="campaign-schedule-field">価格（税込・送料込）<input class="field" id="new-campaign-price" type="number" min="0" step="1" placeholder="3000"></label>
     <label class="campaign-schedule-field">メンバー（1行に1名）<textarea class="field" id="new-campaign-members" rows="4" placeholder="ウォニ
 ミンジュ
@@ -1162,7 +1288,7 @@ function openCreateRecruitmentSheet() {
     <label class="campaign-schedule-field">受付開始（日本時間）<input class="field" id="new-campaign-start" type="datetime-local"></label>
     <label class="campaign-schedule-field">受付終了（日本時間）<input class="field" id="new-campaign-end" type="datetime-local"></label>
     <label class="campaign-schedule-field"><input type="checkbox" id="new-campaign-active" checked> 受付中にする</label>
-    <p class="muted">ラウンド／メンバー別在庫は作成後に注文処理時に初期化されます。画像はURLを指定してください（アップロードは別途）。</p>
+    <p class="muted">ラウンド／メンバー別在庫は作成後に注文処理時に初期化されます。</p>
     <button class="button" style="width:100%;margin-top:12px" type="button" data-save-new-recruitment>作成して保存</button>
     <button class="button button-outline" style="width:100%;margin-top:8px" type="button" data-close-sheet>キャンセル</button>`);
 }
@@ -1174,7 +1300,14 @@ async function saveNewRecruitment(button) {
     return;
   }
   const group = ($("#new-campaign-group")?.value || "").trim();
-  const imageLines = ($("#new-campaign-images")?.value || "").split(/\n/).map(s => s.trim()).filter(Boolean);
+  if (state.campaignImageUploading) {
+    showToast("画像のアップロード完了をお待ちください");
+    return;
+  }
+  const imageLines = [
+    ...state.campaignImages.map((image) => image.url).filter(Boolean),
+    ...($("#new-campaign-images")?.value || "").split(/\n/).map(s => s.trim()).filter(Boolean)
+  ];
   const price = Number($("#new-campaign-price")?.value) || 0;
   const memberLines = ($("#new-campaign-members")?.value || "").split(/\n/).map(s => s.trim()).filter(Boolean);
   const members = memberLines.map(name => ({ name, memberName: name, unitPrice: price, kind: "" }));
@@ -1628,6 +1761,14 @@ document.addEventListener("click", (event) => {
     openCreateRecruitmentSheet();
     return;
   }
+  const removeCampaignImage = event.target.closest("[data-remove-campaign-image]");
+  if (removeCampaignImage && !state.campaignImageUploading) {
+    const index = Number(removeCampaignImage.dataset.removeCampaignImage);
+    const [image] = state.campaignImages.splice(index, 1);
+    if (image) URL.revokeObjectURL(image.previewUrl);
+    renderCampaignImagePreviews();
+    return;
+  }
   const mainTab = event.target.closest("[data-main-tab]");
   if (mainTab) { setMainTab(mainTab.dataset.mainTab); return; }
   const goSub = event.target.closest("[data-go-sub]");
@@ -1730,6 +1871,14 @@ document.addEventListener("click", (event) => {
   if (notification) markNotificationRead(notification.dataset.notificationRead);
 });
 document.addEventListener("change", (event) => {
+  if (event.target.id === "new-campaign-image-files") {
+    uploadCampaignImages(event.target.files).catch((error) => {
+      console.error("Official GO campaign image selection failed", error);
+      const status = $("#new-campaign-image-status");
+      if (status) status.textContent = `画像を処理できませんでした: ${error.message || "不明なエラー"}`;
+    });
+    return;
+  }
   if (event.target.matches("[data-manual-shipment-address]") && state.manualShipmentDraft) {
     state.manualShipmentDraft.addressOrderId = event.target.value;
     renderManualShipmentConfirmation();
