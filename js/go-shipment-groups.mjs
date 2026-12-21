@@ -1,6 +1,6 @@
 import { normalizePostalCode } from "./clickpost-csv.mjs";
 
-const EXCLUDED_STATUSES = new Set(["cancelled", "expired"]);
+const EXCLUDED_STATUSES = new Set(["cancelled", "expired", "refund_pending", "refunded"]);
 
 function normalizedName(value) {
   return String(value || "").normalize("NFKC").toLowerCase().replace(/\s+/g, "");

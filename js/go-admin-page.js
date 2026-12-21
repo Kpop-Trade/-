@@ -7,7 +7,7 @@ import { getFunctions, httpsCallable } from "https://www.gstatic.com/firebasejs/
 import { getPersistentFirestore } from "./firestore-db.js";
 import { chunkClickPostRecipients, clickPostCsvText, encodeWindows31J, prepareClickPostRecipient } from "./clickpost-csv.mjs?v=20261220-go-admin";
 import { decodeClickPostCsvBytes, matchClickPostTrackingRows, parseClickPostHistoryCsv, parseClickPostHistoryText } from "./clickpost-tracking.mjs?v=20261220-go-admin";
-import { buildShipmentGroups, clickPostGroupContents, isShipmentExcluded, sameShipmentBuyer } from "./go-shipment-groups.mjs?v=20261220-manual-shipment-groups";
+import { buildShipmentGroups, clickPostGroupContents, isShipmentExcluded, sameShipmentBuyer } from "./go-shipment-groups.mjs?v=20261221-shipment-exclusions1";
 import { fromJstDateTimeLocal, goCampaignStatus, toJstDateTimeLocal } from "./go-campaign-schedule.mjs?v=20261220-campaign-management";
 
 const firebaseConfig = {

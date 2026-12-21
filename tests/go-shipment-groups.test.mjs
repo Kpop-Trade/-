@@ -3,13 +3,15 @@ import test from "node:test";
 import { buildShipmentGroups, clickPostGroupContents, sameShipmentBuyer } from "../js/go-shipment-groups.mjs";
 import { prepareClickPostRecipient } from "../js/clickpost-csv.mjs";
 
-test("groups active orders by campaign and uid and excludes cancelled and expired orders", () => {
+test("groups active orders by campaign and uid and excludes non-shippable orders", () => {
   const orders = [
     { id: "one", campaignId: "go-a", uid: "buyer", status: "confirmed", totalAmount: 100, items: [{ memberName: "ユナ", qty: 1 }] },
     { id: "two", campaignId: "go-a", uid: "buyer", status: "awaiting_payment", totalAmount: 200, items: [{ memberName: "ユナ", qty: 2 }] },
     { id: "other-campaign", campaignId: "go-b", uid: "buyer", status: "confirmed" },
     { id: "cancelled", campaignId: "go-a", uid: "buyer", status: "cancelled" },
-    { id: "expired", campaignId: "go-a", uid: "buyer", status: "expired" }
+    { id: "expired", campaignId: "go-a", uid: "buyer", status: "expired" },
+    { id: "refund-pending", campaignId: "go-a", uid: "buyer", status: "refund_pending" },
+    { id: "refunded", campaignId: "go-a", uid: "buyer", status: "refunded" }
   ];
 
   const groups = buildShipmentGroups(orders);
@@ -21,13 +23,15 @@ test("groups active orders by campaign and uid and excludes cancelled and expire
   assert.equal(sameCampaign.hasUnpaid, true);
 });
 
-test("groups by buyerKey before uid and excludes cancelled and expired buyerKey orders", () => {
+test("groups by buyerKey before uid and excludes non-shippable buyerKey orders", () => {
   const orders = [
     { id: "one", campaignId: "go-a", buyerKey: "shared-buyer", uid: "buyer-one", status: "confirmed" },
     { id: "two", campaignId: "go-a", buyerKey: "shared-buyer", uid: "buyer-two", status: "reported" },
     { id: "other-buyer", campaignId: "go-a", buyerKey: "different-buyer", uid: "buyer-one", status: "confirmed" },
     { id: "cancelled", campaignId: "go-a", buyerKey: "shared-buyer", status: "cancelled" },
-    { id: "expired", campaignId: "go-a", buyerKey: "shared-buyer", status: "expired" }
+    { id: "expired", campaignId: "go-a", buyerKey: "shared-buyer", status: "expired" },
+    { id: "refund-pending", campaignId: "go-a", buyerKey: "shared-buyer", status: "refund_pending" },
+    { id: "refunded", campaignId: "go-a", buyerKey: "shared-buyer", status: "refunded" }
   ];
 
   const groups = buildShipmentGroups(orders);
