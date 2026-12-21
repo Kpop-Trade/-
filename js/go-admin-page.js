@@ -1461,7 +1461,8 @@ function render() {
   $$(".nav-item").forEach((button) => button.classList.toggle("is-active", button.dataset.mainTab === state.mainTab));
   $$(".go-sub-pane").forEach((pane) => { pane.hidden = pane.id !== state.goSub; });
   $$(".seg-btn").forEach((button) => button.classList.toggle("is-active", button.dataset.goSub === state.goSub));
-  $(".campaign-filter").innerHTML = campaignPicker();
+  const campaignFilter = $(".campaign-filter");
+  if (campaignFilter) campaignFilter.innerHTML = campaignPicker();
   renderDashboard();
   renderOrders();
   renderShipping();
